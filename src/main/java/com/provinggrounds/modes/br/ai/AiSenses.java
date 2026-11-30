@@ -1,0 +1,172 @@
+package com.provinggrounds.modes.br.ai;
+
+import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.special.SpecialWorld;
+import com.provinggrounds.core.TeamManager;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 檔案: AiSenses.java
+ * 目的: AI 的公平感知（反透視）。**AI 的其他程式不可以直接讀敵人的座標**，只能用這裡產生的情報：
+ *   1. 真實目擊：在視野錐與有效視距內、頭／身／腳任一點射線沒有被方塊或煙幕擋住、目標沒有隱身。
+ *   2. 受擊感知：被打到時只知道「大約哪個方向」（加上依難度的誤差），不知道對方位置。
+ *   脫離視線後只剩下最後目擊位置與當時的移動向量。
+ */
+final class AiSenses {
+
+    /** 一筆敵人情報。pos／vel 是最後一次看到時的腳底位置與每 tick 移動量。 */
+    static final class Contact {
+        final UUID id;
+        Vec3 pos = Vec3.ZERO;
+        Vec3 vel = Vec3.ZERO;
+        /** 看得到的那個部位相對腳底的高度（瞄準用）。 */
+        double aimHeight = 1.0;
+        long seenTick;
+        /** 這次連續看見是從哪個 tick 開始（反應時間用）。 */
+        long since;
+        /** 自己現在看得到。 */
+        boolean visible;
+        /** 隊友分享的情報（自己沒親眼看到）。 */
+        boolean shared;
+
+        Contact(UUID id) { this.id = id; }
+
+        Contact copyShared() {
+            Contact c = new Contact(id);
+            c.pos = pos;
+            c.vel = vel;
+            c.aimHeight = aimHeight;
+            c.seenTick = seenTick;
+            c.since = seenTick;
+            c.shared = true;
+            return c;
+        }
+
+        /** 依最後位置與移動向量推算現在大概在哪（最多往前推 30 tick，只推水平方向）。 */
+        Vec3 predicted(long now) {
+            double t = Math.min(30, Math.max(0, now - seenTick));
+            return pos.add(vel.x * t, 0, vel.z * t);
+        }
+    }
+
+    /** 受擊警戒：大約的來源方向（水平單位向量）。 */
+    record Alert(Vec3 dir, long tick) {}
+
+    private static final int SCAN_EVERY = 3;
+    private static final int FORGET_TICKS = 300;
+
+    private final AiPlayer self;
+    final Map<UUID, Contact> contacts = new HashMap<>();
+    @Nullable Alert alert;
+
+    AiSenses(AiPlayer self) { this.self = self; }
+
+    void clear() {
+        contacts.clear();
+        alert = null;
+    }
+
+    void update(long now) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id));
+        if (alert != null && now - alert.tick() > 100) alert = null;
+        if ((now + self.getId()) % SCAN_EVERY != 0) return;
+        for (ServerPlayer t : self.serverLevel().players()) {
+            if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
+            Contact c = contacts.get(t.getUUID());
+            double height = visibleHeight(t);
+            if (Double.isNaN(height)) {
+                if (c != null) c.visible = false;
+                continue;
+            }
+            if (c == null) {
+                c = new Contact(t.getUUID());
+                contacts.put(t.getUUID(), c);
+            }
+            Vec3 p = t.position();
+            if (c.visible && !c.shared && now > c.seenTick && now - c.seenTick <= SCAN_EVERY * 2L) {
+                c.vel = p.subtract(c.pos).scale(1.0 / (now - c.seenTick));
+            } else {
+                c.vel = Vec3.ZERO;
+                c.since = now;
+            }
+            c.pos = p;
+            c.aimHeight = height;
+            c.seenTick = now;
+            c.visible = true;
+            c.shared = false;
+        }
+    }
+
+    /** 看得到目標時回傳看到部位的高度；看不到回傳 NaN。 */
+    private double visibleHeight(ServerPlayer t) {
+        if (t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return Double.NaN;
+        AiDifficulty d = self.difficulty;
+        double range = d.viewRange;
+        if (t.getPose() == Pose.SWIMMING) range *= 0.55;
+        else if (t.isCrouching()) range *= 0.75;
+        if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
+        double dist = self.distanceTo(t);
+        if (dist > range) return Double.NaN;
+        if (dist > 2.5) { // 視野錐（貼身時一定察覺）
+            Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0).subtract(self.getEyePosition()).normalize();
+            double cos = to.dot(Vec3.directionFromRotation(self.getXRot(), self.getYHeadRot()));
+            if (cos < Math.cos(d.fov * 0.5 * Mth.DEG_TO_RAD)) return Double.NaN;
+        }
+        double[] heights = { t.getEyeHeight(), t.getBbHeight() * 0.55, 0.2 }; // 頭、身、腳
+        // 一般先瞄身體：身體看得到就回傳身體
+        int[] order = { 1, 0, 2 };
+        for (int i : order) {
+            if (canSee(self.getEyePosition(), t.position().add(0, heights[i], 0))) return heights[i];
+        }
+        return Double.NaN;
+    }
+
+    /** 兩點之間有沒有視線（玻璃看得穿；煙幕看不穿）。 */
+    boolean canSee(Vec3 from, Vec3 to) {
+        ServerLevel level = self.serverLevel();
+        HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
+        if (hit.getType() != HitResult.Type.MISS) return false;
+        if (SpecialWorld.smokeBlocks(level, from, to)) return false;
+        AABB box = new AABB(from, to).inflate(5);
+        for (Entity smoke : level.getEntities(self, box, x -> x.tickCount > 30 && x.getClass().getSimpleName().equals("SmokeGrenadeEntity"))) {
+            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < 4.0 * 4.0) return false;
+        }
+        return true;
+    }
+
+    private static double segmentDistanceSqr(Vec3 a, Vec3 b, Vec3 p) {
+        Vec3 ab = b.subtract(a);
+        double len = ab.lengthSqr();
+        double t = len < 1e-6 ? 0 : Mth.clamp(p.subtract(a).dot(ab) / len, 0, 1);
+        return a.add(ab.scale(t)).distanceToSqr(p);
+    }
+
+    /** 受到傷害（AiManager 轉來）。來源是自己、隊友或沒有來源位置時不處理。 */
+    void onHurt(DamageSource source, long now) {
+        Entity attacker = source.getEntity();
+        if (attacker == self) return;
+        if (attacker != null && TeamManager.get().isSameTeam(attacker.getUUID(), self.getUUID())) return;
+        Vec3 from = source.getSourcePosition();
+        if (from == null) return;
+        Vec3 dir = new Vec3(from.x - self.getX(), 0, from.z - self.getZ());
+        if (dir.lengthSqr() < 0.01) return;
+        double err = (self.getRandom().nextDouble() * 2 - 1) * self.difficulty.hurtDirError * Mth.DEG_TO_RAD;
+        alert = new Alert(dir.normalize().yRot((float) err), now);
+    }
+}

@@ -2,9 +2,12 @@ package com.provinggrounds.modes.br.ai;
 
 import com.mojang.authlib.GameProfile;
 import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * 檔案: AiPlayer.java
@@ -16,10 +19,24 @@ public class AiPlayer extends ServerPlayer {
 
     public final AiDifficulty difficulty;
     private int errors;
+    private final AiBrain brain;
 
     public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, AiDifficulty difficulty) {
         super(server, level, profile);
         this.difficulty = difficulty;
+        this.brain = new AiBrain(this);
+    }
+
+    /** 正在搜的物資箱（讓隊友避開同一箱）。 */
+    @javax.annotation.Nullable
+    BlockPos brainTarget() { return brain.loot.target(); }
+
+    void hurtBy(DamageSource source) {
+        try {
+            brain.onHurt(source);
+        } catch (RuntimeException e) {
+            reportError(e);
+        }
     }
 
     @Override
@@ -28,11 +45,20 @@ public class AiPlayer extends ServerPlayer {
             connection.resetPosition();
             serverLevel().getChunkSource().move(this); // 一般玩家靠移動封包更新區塊載入，AI 要自己做
         }
-        double px = getX(), py = getY(), pz = getZ();
+        Vec3 before = position();
+        try {
+            brain.tick(); // 決定這 tick 的按鍵輸入
+        } catch (RuntimeException e) {
+            reportError(e);
+        }
         super.tick();
         doTick(); // 一般玩家這一步由網路封包處理觸發：物理、使用物品、藥水效果
-        // 摔落傷害（一般玩家由移動封包計算）
-        doCheckFallDamage(getX() - px, getY() - py, getZ() - pz, onGround());
+        if (brain.isGliding()) {
+            brain.afterPhysics(before);
+        } else {
+            // 摔落傷害（一般玩家由移動封包計算）
+            doCheckFallDamage(getX() - before.x, getY() - before.y, getZ() - before.z, onGround());
+        }
     }
 
     /** AI 出錯時只記錄，不讓伺服器當機。 */

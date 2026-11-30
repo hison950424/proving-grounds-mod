@@ -96,6 +96,23 @@ public final class SpecialWorld {
         level.playSound(null, at.x, at.y, at.z, SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 1f, 0.7f);
     }
 
+    /** from 到 to 的視線有沒有穿過煙幕彈的煙（AI 感知用）。 */
+    public static boolean smokeBlocks(ServerLevel level, Vec3 from, Vec3 to) {
+        if (SMOKES.isEmpty()) return false;
+        double r = SpecialConfig.get().smokeRadius.get();
+        Vec3 d = to.subtract(from);
+        int steps = Math.max(1, (int) Math.ceil(d.length() / 0.75));
+        for (Area a : SMOKES) {
+            if (a.level() != level) continue;
+            for (int i = 0; i <= steps; i++) {
+                Vec3 p = from.add(d.scale(i / (double) steps));
+                double dx = p.x - a.center().x, dz = p.z - a.center().z, dy = p.y - a.center().y;
+                if (dy >= -0.5 && dy <= SMOKE_HEIGHT + 0.3 && dx * dx + dz * dz <= r * r) return true;
+            }
+        }
+        return false;
+    }
+
     public static void addSnowTrail(ServerPlayer p) {
         SpecialProjectile.throwFrom(p, SpecialType.SNOW_WALL, 1.5f);
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 1f, 0.8f);

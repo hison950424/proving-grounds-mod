@@ -1,0 +1,397 @@
+package com.provinggrounds.modes.br.ai;
+
+import com.provinggrounds.block.AltarBlockEntity;
+import com.provinggrounds.compat.LrMedical;
+import com.provinggrounds.compat.TaczBot;
+
+import com.provinggrounds.data.AltarLedger;
+import com.provinggrounds.data.MapRegistry;
+import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.modes.br.Circle;
+import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.special.SpecialItem;
+import com.provinggrounds.special.SpecialSlot;
+import com.provinggrounds.special.SpecialType;
+import com.provinggrounds.special.SpecialUse;
+import net.minecraft.core.BlockPos;
+
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.Set;
+
+/**
+ * 檔案: AiSupport.java
+ * 目的: AI 的生存與合作：撤到掩體吃補品、扶隊友、撿復活牌到祭壇、分享物資（強）、使用特殊道具。
+ *       全部呼叫玩家用的同一套入口（使用物品、F 鍵扶起、祭壇、特殊道具鍵）。
+ */
+final class AiSupport {
+
+    private final AiBrain brain;
+    private final AiPlayer self;
+
+    // 治療
+    private boolean healing;
+    @Nullable private Vec3 cover;
+    private long coverUntil;
+    private int useTicks = -1;
+    private int useTotal;
+    private int countBefore;
+    private ItemStack medicine = ItemStack.EMPTY;
+    // 其他
+    private long nextSpecial;
+    private long nextRevive;
+
+    AiSupport(AiBrain brain) {
+        this.brain = brain;
+        this.self = brain.self;
+    }
+
+    // ── 治療 ─────────────────────────────────────────────────────────────────
+
+    /** 需要治療就開始（先撤到掩體）。 */
+    boolean startHealing(@Nullable AiSenses.Contact threat) {
+        if (healing) return true;
+        float hp = self.getHealth();
+        float low = switch (self.difficulty) { case WEAK -> 30; case MEDIUM -> 45; case STRONG -> 60; };
+        boolean visible = threat != null && threat.visible;
+        boolean need = visible ? hp < low : hp < self.getMaxHealth() * 0.75f;
+        if (!need || AiItems.countMedical(self) == 0) return false;
+        if (visible && threat.predicted(brain.now).distanceTo(self.position()) < 6) return false; // 貼臉了先打
+        healing = true;
+        useTicks = -1;
+        cover = null;
+        if (threat != null) {
+            Vec3 from = threat.predicted(brain.now);
+            cover = findCover(from);
+            if (cover == null) cover = self.position().add(self.position().subtract(from).normalize().scale(10));
+            useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
+        }
+        coverUntil = brain.now + 80;
+        return true;
+    }
+
+    /** 治療流程進行中回傳 true。 */
+    boolean tickHealing(@Nullable AiSenses.Contact threat) {
+        if (!healing) return false;
+        if (threat != null && threat.visible && threat.predicted(brain.now).distanceTo(self.position()) < 5) {
+            stopHealing();
+            return false;
+        }
+        if (cover != null && brain.now < coverUntil) {
+            // 拿刀跑去掩體
+            if (self.getInventory().getItem(HotbarRules.PISTOL).isEmpty()) cover = null;
+            else brain.select(HotbarRules.PISTOL);
+            if (cover != null && !brain.walkTo(cover, 1.2)) return true;
+            cover = null;
+        }
+        if (useTicks < 0) {
+            int from = chooseMedicine();
+            if (from < 0) {
+                stopHealing();
+                return false;
+            }
+            brain.select(HotbarRules.HEAL);
+            HotbarRules.wheelSelect(self, HotbarRules.HEAL, from);
+            ItemStack s = self.getInventory().getItem(HotbarRules.HEAL);
+            if (!AiItems.isMedical(s)) {
+                stopHealing();
+                return false;
+            }
+            medicine = s.copyWithCount(1);
+            countBefore = s.getCount();
+            useTotal = Math.max(20, LrMedical.useTicks(s));
+            useTicks = 0;
+            self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
+            return true;
+        }
+        useTicks++;
+        if (threat != null) brain.lookAt(threat.predicted(brain.now).add(0, 1.4, 0));
+        ItemStack held = self.getInventory().getItem(HotbarRules.HEAL);
+        boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameTags(held, medicine);
+        if (consumed) {
+            stopHealing();
+        } else if (useTicks > useTotal + 10) {
+            // 模組沒有自己結算時：讀條時間已到，照同樣數值消耗一個並回血
+            float amount = AiItems.healAmount(held);
+            self.stopUsingItem();
+            if (amount > 0) {
+                held.shrink(1);
+                self.heal(amount);
+            }
+            stopHealing();
+        }
+        return true;
+    }
+
+    private void stopHealing() {
+        healing = false;
+        useTicks = -1;
+        cover = null;
+        self.stopUsingItem();
+    }
+
+    /** 依缺血量挑醫療品。 */
+    private int chooseMedicine() {
+        float missing = self.getMaxHealth() - self.getHealth();
+        if (missing < 5) return -1;
+        Inventory inv = self.getInventory();
+        int best = -1;
+        double bestScore = Double.MAX_VALUE;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+            double score = Math.abs(AiItems.healAmount(s) - missing);
+            if (score < bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** 找附近一個敵人看不到的站位。 */
+    @Nullable
+    Vec3 findCover(Vec3 threat) {
+        Vec3 eye = threat.add(0, 1.6, 0);
+        for (int radius : new int[] { 3, 6, 10 }) {
+            int start = self.getRandom().nextInt(12);
+            for (int i = 0; i < 12; i++) {
+                double a = (start + i) * Math.PI / 6;
+                BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(), self.getZ() + Math.sin(a) * radius);
+                if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
+                Vec3 at = Vec3.atBottomCenterOf(p);
+                HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+                if (hit.getType() != HitResult.Type.MISS) return at;
+            }
+        }
+        return null;
+    }
+
+    boolean moveToCover(Vec3 threat) {
+        if (cover == null || brain.now > coverUntil) {
+            cover = findCover(threat);
+            coverUntil = brain.now + 60;
+        }
+        if (cover == null) return false;
+        return !brain.walkTo(cover, 1.0);
+    }
+
+    // ── 倒地與扶人 ───────────────────────────────────────────────────────────
+
+    void tickDowned() {
+        stopHealing();
+        if (specialIs(SpecialType.FIRST_AID_SHOT) && !BattleRoyaleMode.get().isSelfReviving(self.getUUID())) {
+            SpecialUse.onKey(self);
+            return;
+        }
+        if (BattleRoyaleMode.get().isSelfReviving(self.getUUID())) return;
+        for (AiPlayer mate : AiSquad.mates(self)) { // 往站著的隊友爬
+            if (mate != self && !BattleRoyaleMode.get().isDowned(mate.getUUID()) && mate.distanceTo(self) > 2) {
+                brain.walkTo(mate.position(), 1.5);
+                brain.sprint = false;
+                return;
+            }
+        }
+    }
+
+    /** 扶倒地隊友。弱幾乎不扶；中在交火空檔扶；強會放煙幕／雪牆掩護。 */
+    boolean tickRevive(@Nullable AiSenses.Contact threat) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        AiDifficulty d = self.difficulty;
+        AiPlayer mate = null;
+        for (AiPlayer m : AiSquad.mates(self)) {
+            if (m != self && br.isDowned(m.getUUID()) && (mate == null || m.distanceTo(self) < mate.distanceTo(self))) mate = m;
+        }
+        if (mate == null) return false;
+        double dist = mate.distanceTo(self);
+        // 只派離倒地者最近的站著隊友去扶，其他人繼續警戒
+        for (AiPlayer other : AiSquad.mates(self)) {
+            if (other != self && other != mate && !br.isDowned(other.getUUID()) && other.distanceTo(mate) < dist - 0.5) return false;
+        }
+        boolean quiet = threat == null || (!threat.visible && brain.now - threat.seenTick > 60);
+        if (d == AiDifficulty.WEAK) {
+            if (!quiet || dist > 6) return false;
+            if (brain.now < nextRevive) return false;
+            if (!br.isReviveIntent(self.getUUID(), mate.getUUID()) && self.getRandom().nextInt(10) != 0) {
+                nextRevive = brain.now + 200;
+                return false;
+            }
+        } else if (d == AiDifficulty.MEDIUM) {
+            if (!quiet || dist > 48) return false;
+        } else {
+            if (dist > 64 || (threat != null && threat.visible && dist > 12)) return false;
+            if (threat != null && brain.now - threat.seenTick < 100 && dist < 10) {
+                useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), threat.predicted(brain.now));
+                if (AiItems.findThrowable(self, AiItems.SMOKE) >= 0
+                    && brain.combat.startThrow(AiItems.SMOKE, mate.position().lerp(threat.predicted(brain.now), 0.5))) return true;
+            }
+        }
+        if (dist > 1.8) {
+            brain.travel(mate.position(), 1.5);
+            return true;
+        }
+        Vec3 at = mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0);
+        brain.lookAt(at);
+        if (brain.angleTo(at) < 8) {
+            if (!br.isReviveIntent(self.getUUID(), mate.getUUID())) br.startReviveByKey(self, mate, false);
+            else if (d == AiDifficulty.STRONG && specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
+        }
+        return true;
+    }
+
+    /** 撿隊友的復活牌、帶到祭壇復活（中／強）。 */
+    boolean tickCards() {
+        if (self.difficulty == AiDifficulty.WEAK) return false;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        Circle circle = br.circle();
+        if (br.teamHeldCards(self.getUUID()) > 0) {
+            BlockPos altar = nearestAltar(br.getMap(), circle);
+            if (altar == null) return false;
+            Vec3 at = Vec3.atBottomCenterOf(altar);
+            double h = Math.sqrt(Math.pow(at.x - self.getX(), 2) + Math.pow(at.z - self.getZ(), 2));
+            if (h > 2.2) {
+                brain.travel(at, 1.8);
+                return true;
+            }
+            if (self.serverLevel().getBlockEntity(altar) instanceof AltarBlockEntity a && !a.isReady()) return false;
+            Vec3 look = at.add(0, 0.8, 0);
+            brain.lookAt(look);
+            if (brain.angleTo(look) < 6) br.onAltarUse(self, altar);
+            return true;
+        }
+        for (Vec3 card : br.teamGroundCards(self.getUUID())) {
+            if (card.distanceTo(self.position()) < 70 && (circle == null || !circle.isOutside(card.x, card.z))) {
+                brain.travel(card, 0.4);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private BlockPos nearestAltar(@Nullable MapRegistry.BRMap map, @Nullable Circle circle) {
+        if (map == null) return null;
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (BlockPos pos : AltarLedger.get(self.server).entries()) {
+            double mx = pos.getX() - map.centerX, mz = pos.getZ() - map.centerZ;
+            if (mx * mx + mz * mz > (map.radius + 32) * (map.radius + 32)) continue;
+            if (circle != null && circle.started() && circle.isOutside(pos.getX(), pos.getZ())) continue;
+            double d = pos.distSqr(self.blockPosition());
+            if (d < bestDist) {
+                bestDist = d;
+                best = pos;
+            }
+        }
+        return best;
+    }
+
+    // ── 閒置：修護甲、分享物資 ───────────────────────────────────────────────
+
+    void idle() {
+        if (specialIs(SpecialType.ARMOR_REPAIR) || specialIs(SpecialType.ARMOR_REPAIR_PLUS)) {
+            for (ItemStack s : self.getArmorSlots()) {
+                if (s.isDamageableItem() && s.getDamageValue() > s.getMaxDamage() * 0.35) {
+                    useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
+                    break;
+                }
+            }
+        }
+        if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);
+        if (self.difficulty == AiDifficulty.STRONG && (brain.now + self.getId()) % 100 == 0) share();
+    }
+
+    /** 把多餘的醫療品、對方槍的子彈、比對方好的備用護甲交給身邊的隊友。 */
+    private void share() {
+        Inventory inv = self.getInventory();
+        for (AiPlayer mate : AiSquad.mates(self)) {
+            if (mate == self || mate.distanceTo(self) > 4 || BattleRoyaleMode.get().isDowned(mate.getUUID())) continue;
+            boolean mateNeedsMed = AiItems.countMedical(mate) == 0 && AiItems.countMedical(self) >= 2;
+            for (int i = 3; i < 36; i++) {
+                ItemStack s = inv.getItem(i);
+                if (s.isEmpty() || !AiItems.usable(self, i)) continue;
+                if (mateNeedsMed && AiItems.isMedical(s)) {
+                    if (give(mate, s, 1)) mateNeedsMed = false;
+                } else if (!matchesGun(self, s) && matchesGun(mate, s)) {
+                    give(mate, s, s.getCount());
+                } else if (s.getItem() instanceof ArmorItem armor) {
+                    EquipmentSlot slot = armor.getEquipmentSlot();
+                    if (AiItems.armorScore(s) > AiItems.armorScore(mate.getItemBySlot(slot)) + 0.5) give(mate, s, 1);
+                }
+            }
+        }
+    }
+
+    private static boolean matchesGun(AiPlayer p, ItemStack ammo) {
+        for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
+            if (TaczBot.isAmmoFor(p.getInventory().getItem(slot), ammo)) return true;
+        }
+        return false;
+    }
+
+    private static boolean give(AiPlayer mate, ItemStack from, int count) {
+        ItemStack part = from.copyWithCount(Math.min(count, from.getCount()));
+        int moved = HotbarRules.insert(mate, part).moved();
+        from.shrink(moved);
+        return moved > 0;
+    }
+
+    // ── 特殊道具 ─────────────────────────────────────────────────────────────
+
+    private boolean specialIs(SpecialType type) {
+        return SpecialItem.typeOf(SpecialSlot.get(self)) == type;
+    }
+
+    /** 身上的特殊道具在清單裡就使用（target != null 時先朝那裡瞄）。 */
+    private boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
+        SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
+        if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
+        if (target != null) {
+            Vec3 d = target.add(0, 0.8, 0).subtract(self.getEyePosition());
+            double h = Math.sqrt(d.x * d.x + d.z * d.z);
+            float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
+            float pitch = (float) -(Mth.atan2(d.y, h) * Mth.RAD_TO_DEG);
+            self.setYRot(yaw);
+            self.setXRot(pitch);
+            self.setYHeadRot(yaw);
+            brain.look(yaw, pitch);
+        }
+        nextSpecial = brain.now + 100;
+        SpecialUse.onKey(self);
+        return true;
+    }
+
+    void combatSpecials(AiSenses.Contact c, double dist) {
+        if (self.difficulty == AiDifficulty.WEAK) return;
+        Vec3 at = c.predicted(brain.now);
+        if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM), null)) return;
+        if (dist > 5 && dist < 30) {
+            if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
+                SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS), at)) return;
+        }
+        if (self.difficulty == AiDifficulty.STRONG && dist < 20) {
+            useSpecial(Set.of(SpecialType.SPACE_SWAPPER, SpecialType.CRUDE_SWAPPER, SpecialType.BRAINWASH, SpecialType.BLIND_ORB,
+                SpecialType.OVERHEAT_CURSE, SpecialType.MISFIRE_CURSE, SpecialType.KNOCKBACK_SHIELD), at);
+        }
+    }
+
+    void pursuitSpecials(AiSenses.Contact c, Vec3 estimate, double dist) {
+        if (self.difficulty != AiDifficulty.STRONG || brain.now - c.seenTick < 10) return;
+        Vec3 ahead = estimate.add(c.vel.scale(20));
+        if (dist < 30 && useSpecial(Set.of(SpecialType.GAS_GRENADE, SpecialType.ROOT_ORB, SpecialType.FIRE_DRILL, SpecialType.SNOW_WALL), ahead)) return;
+        if (dist < 16) useSpecial(Set.of(SpecialType.LAND_MINE, SpecialType.FIRE_MINE, SpecialType.SHOCK_MINE, SpecialType.RECON_MINE), ahead);
+    }
+
+    void zoneSpecials() {
+        useSpecial(Set.of(SpecialType.ZONE_SHELTER, SpecialType.ADRENALINE), null);
+    }
+}

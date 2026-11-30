@@ -220,6 +220,41 @@ public class BattleRoyaleMode {
     /** 目前是否正在進行競技大逃殺對局（含準備、跳傘、對戰、結算）。 */
     public boolean isCompetitiveActive() { return phase != Phase.IDLE && variant == Variant.COMPETITIVE; }
 
+    // ── AI 敵人查詢（只給自己隊伍的公開資訊；敵人位置一律走 AiSenses）──────────
+
+    /** 飛機目前位置、航向與剩下的航程。 */
+    public Vec3 planePosition() { return planeStart.add(planeDir.scale(Math.min(planeTravelled, planeLength))); }
+    public Vec3 planeDirection() { return planeDir; }
+    public double planeRemaining() { return planeLength - planeTravelled; }
+
+    public boolean isChuteOpen(UUID id) {
+        Participant p = participants.get(id);
+        return p != null && p.alive && p.state == PlayerState.CHUTE;
+    }
+
+    /** 同隊地上復活牌的位置。 */
+    public List<Vec3> teamGroundCards(UUID member) {
+        List<Vec3> out = new ArrayList<>();
+        for (Card c : groundCards.values()) {
+            if (!c.victim.equals(member) && TeamManager.get().isSameTeam(c.victim, member)) {
+                out.add(c.entity != null && c.entity.isAlive() ? c.entity.position() : c.lastSafe);
+            }
+        }
+        return out;
+    }
+
+    /** 全隊手上持有、可以到祭壇用掉的復活牌數。 */
+    public int teamHeldCards(UUID member) {
+        Participant p = participants.get(member);
+        return p == null ? 0 : teamCards(p);
+    }
+
+    /** 是否已經在對這位隊友讀扶起條。 */
+    public boolean isReviveIntent(UUID helper, UUID target) {
+        Participant p = participants.get(helper);
+        return p != null && target.equals(p.reviveIntent);
+    }
+
     /** 方塊能不能被爆炸、子彈、火破壞：只有大逃殺進行中、而且在這場地圖圓圈外加 64 格內（BlockProtection 用）。 */
     public boolean allowsBlockDamage(net.minecraft.core.BlockPos pos) {
         MapRegistry.BRMap m = map;

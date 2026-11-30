@@ -10,6 +10,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -95,6 +96,12 @@ public final class AiManager {
             br.forceStop(true);
             GameManager.get().reset();
         }
+    }
+
+    /** AI 受傷：只告訴它傷害大約從哪個方向來。 */
+    @SubscribeEvent
+    public static void onDamage(LivingDamageEvent event) {
+        if (event.getEntity() instanceof AiPlayer ai && event.getAmount() > 0) ai.hurtBy(event.getSource());
     }
 
     @SubscribeEvent

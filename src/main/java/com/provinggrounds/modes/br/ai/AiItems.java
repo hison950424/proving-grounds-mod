@@ -1,0 +1,122 @@
+package com.provinggrounds.modes.br.ai;
+
+import com.provinggrounds.compat.GunClass;
+import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.modes.br.Backpack;
+import com.provinggrounds.modes.br.HotbarRules;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.Set;
+
+/**
+ * 檔案: AiItems.java
+ * 目的: AI 查看自己身上物品的小工具（槍的分類、備彈、醫療品、投擲物、護甲分數）。
+ *       只看玩家本來就能用的格子（鎖住的背包格不算）。
+ */
+final class AiItems {
+
+    static final Set<String> EXPLOSIVES = Set.of("lrtactical:m67", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
+    static final Set<String> FIRE = Set.of("lrtactical:molotov");
+    static final Set<String> FLASH = Set.of("lrtactical:flash_grenade");
+    static final Set<String> SMOKE = Set.of("lrtactical:smoke_grenade");
+
+    private AiItems() {}
+
+    static boolean usable(AiPlayer p, int slot) {
+        return slot < 9 || slot > 35 || !Backpack.locked(p, slot);
+    }
+
+    static boolean isGun(ItemStack s) {
+        return !s.isEmpty() && GunCompat.classify(s) != GunClass.NONE;
+    }
+
+    /** 槍種：pistol／rifle／smg／shotgun／sniper／mg／rpg（查不到時當 rifle）。 */
+    static String gunType(ItemStack gun) {
+        String t = GunCompat.gunType(gun);
+        return t != null ? t : GunCompat.classify(gun) == GunClass.PISTOL ? "pistol" : "rifle";
+    }
+
+    /** 想維持的交戰距離。 */
+    static double preferredRange(String type) {
+        return switch (type) {
+            case "shotgun" -> 6;
+            case "pistol" -> 12;
+            case "smg" -> 13;
+            case "sniper" -> 50;
+            case "rpg" -> 24;
+            case "mg" -> 24;
+            default -> 28;
+        };
+    }
+
+    static boolean isCloseRange(String type) {
+        return type.equals("shotgun") || type.equals("smg") || type.equals("pistol");
+    }
+
+    /** 身上這把槍的備彈數。 */
+    static int reserve(AiPlayer p, ItemStack gun) {
+        Inventory inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (usable(p, i) && TaczBot.isAmmoFor(gun, s)) n += s.getCount();
+        }
+        return n;
+    }
+
+    static boolean hasAmmo(AiPlayer p, ItemStack gun) {
+        return isGun(gun) && (TaczBot.loaded(gun) > 0 || reserve(p, gun) > 0);
+    }
+
+    static boolean isMedical(ItemStack s) {
+        return !s.isEmpty() && s.is(HotbarRules.HEALING);
+    }
+
+    /** 醫療品回復量（AI-2／CAR／Surv12）。 */
+    static float healAmount(ItemStack s) {
+        String id = s.hasTag() ? s.getTag().getString("ConsumableId") : "";
+        return switch (id) {
+            case "lrtactical:ai2" -> 15;
+            case "lrtactical:carfak" -> 50;
+            case "lrtactical:surv12" -> 100;
+            default -> 0;
+        };
+    }
+
+    static String throwableId(ItemStack s) {
+        return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && s.hasTag() ? s.getTag().getString("ThrowableId") : "";
+    }
+
+    /** 找符合種類的投擲物所在格子；沒有回傳 -1。 */
+    static int findThrowable(AiPlayer p, Set<String> ids) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < 36; i++) {
+            if (usable(p, i) && ids.contains(throwableId(inv.getItem(i)))) return i;
+        }
+        return -1;
+    }
+
+    static int countMedical(AiPlayer p) {
+        Inventory inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (usable(p, i) && isMedical(inv.getItem(i))) n += inv.getItem(i).getCount();
+        return n;
+    }
+
+    static int countThrowables(AiPlayer p) {
+        Inventory inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (usable(p, i) && inv.getItem(i).is(HotbarRules.THROWABLE)) n += inv.getItem(i).getCount();
+        return n;
+    }
+
+    /** 護甲好壞分數（不是護甲回傳 0）。 */
+    static double armorScore(ItemStack s) {
+        if (!(s.getItem() instanceof ArmorItem a)) return 0;
+        double durability = s.isDamageableItem() ? 1.0 - s.getDamageValue() / (double) Math.max(1, s.getMaxDamage()) : 1.0;
+        return (1 + a.getDefense() + a.getToughness() * 0.5) * (0.5 + 0.5 * durability);
+    }
+}
