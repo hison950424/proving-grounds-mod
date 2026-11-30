@@ -1,0 +1,55 @@
+package com.provinggrounds.network;
+
+import com.provinggrounds.data.MapImageStore;
+import com.provinggrounds.data.MapRegistry;
+import com.provinggrounds.modes.BattleRoyaleMode;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.network.NetworkEvent;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/**
+ * 檔案: MapPreviewPacket.java
+ * 目的: 客戶端 → 伺服器。任何玩家在大地圖預覽裡換看另一張大逃殺地圖：伺服器回傳那張地圖的清單資料、
+ *       俯視圖、區域名稱與祭壇（只傳給自己，不改大廳選定的地圖）。
+ *       對局中還活著的參賽者不能換（會蓋掉自己小地圖的底圖）。
+ */
+public record MapPreviewPacket(int mapId) {
+
+    /** 每位玩家最短 0.5 秒換一次（俯視圖資料不小，避免連點洗版）。 */
+    private static final long COOLDOWN_MS = 500;
+    private static final Map<UUID, Long> LAST = new HashMap<>();
+
+    public void encode(FriendlyByteBuf buf) {
+        buf.writeVarInt(mapId);
+    }
+
+    public static MapPreviewPacket decode(FriendlyByteBuf buf) {
+        return new MapPreviewPacket(buf.readVarInt());
+    }
+
+    public void handle(Supplier<NetworkEvent.Context> ctx) {
+        ctx.get().enqueueWork(() -> {
+            ServerPlayer p = ctx.get().getSender();
+            if (p == null) return;
+            BattleRoyaleMode br = BattleRoyaleMode.get();
+            if (br.isInPlay() && br.isAliveParticipant(p.getUUID())) return;
+            long now = System.currentTimeMillis();
+            Long last = LAST.get(p.getUUID());
+            if (last != null && now - last < COOLDOWN_MS) return;
+            MapRegistry.BRMap map = MapRegistry.get(p.server).getMap(mapId);
+            if (map == null) return;
+            LAST.put(p.getUUID(), now);
+            PGNetwork.sendTo(p, MenuRequestPacket.build(p));
+            MapImageStore.MapImage img = MapImageStore.get(p.server, map.id);
+            if (img != null) MapImagePacket.sendTo(p, img);
+            else PGNetwork.sendTo(p, new MapImagePacket(map.id, 0, 0, 0, 0, 1, 0, 1, new byte[0]));
+            MapLabelsPacket.sendTo(p, map);
+        });
+        ctx.get().setPacketHandled(true);
+    }
+}

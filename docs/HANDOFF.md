@@ -50,7 +50,7 @@
 ## 5. 進行中／待決定
 - **大逃殺 AI 敵人（網路版本 40，Claude Sonnet 5.5，已提交、尚未編譯、尚未實測）**：下一步是請使用者跑「一鍵編譯與部署.bat」，優先修編譯錯誤，再依 `docs/TESTING.md` A1～A13 實測。程式在 `modes/br/ai/`、`compat/TaczBot`、`compat/LrBot`。
   - 已知簡化：沒有分析建築出口／窄口與縮圈路線截擊（只依敵人移動向量推算與固定側翼偏移）；地雷丟在推算方向；小隊情報是內部分享（沒有畫面標點）；不主動撿地上物（踩到才撿）；不搭本模組的電梯方塊。
-  - 追加（網路版本 42，含標點隊內編號，未編譯）：永久地圖標點 `core/MapMarks`＋`MapMarkSyncPacket`（大地圖左鍵／X）；AI 打玻璃抄近路（`AiPathfinder` 成本＋`MeleeGlassPacket.tryBreakGlassAtAim`）。
+  - 追加（網路版本 43，含標點隊內編號、`MapPreviewPacket` 讓所有玩家切換預覽地圖、近戰打不破鐵欄杆，未編譯）：永久地圖標點 `core/MapMarks`＋`MapMarkSyncPacket`（大地圖左鍵／X）；AI 打玻璃抄近路（`AiPathfinder` 成本＋`MeleeGlassPacket.tryBreakGlassAtAim`）。
   - 追加（同日）：自製 A* 尋路 `AiPathfinder`（走、跳、落下、翻爬、梯子、門）＋`AiNavigator`；AI 翻爬走 `WallClimb.startServer`、位置由 `serverClimbPos` 推進；搜墓碑；偵測器經 `ScannerManager.readings`／`GlowManager.glowFor`。
   - 待使用者決定：AI 頭頂名條目前跟玩家一樣只有同隊看得到（敵人看不到）；競技模式有 AI 時 RP 照算；AI 加入時聊天欄會有「加入遊戲」訊息、佔伺服器人數上限。
 - **v0.40.1（決賽圈 `11.5` 格＋邊界平滑移動＋容器替換背包＋HUD 面板收起與大地圖標題位置調整＋5 張地圖三層高密度升級與原地重建）**：

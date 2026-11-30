@@ -27,6 +27,7 @@ import java.util.List;
  *         大廳預覽時顯示選定地圖的虛線邊界與地形（若玩家位在該地圖範圍內才顯示自己座標）。
  *   操作：滾輪縮放（以滑鼠位置為中心）、左鍵點一下標點（每人一個）、左鍵按住拖曳移動、一般玩家右鍵回到全圖；
  *         管理員右鍵可開啟選單選擇「傳送到此處（TP）」或「重設全圖視角」。
+ *         非對局中所有玩家都能用上方下拉選單切換預覽任一張大逃殺地圖（只影響自己的畫面）。
  */
 public class BigMapScreen extends Screen {
 
@@ -54,7 +55,9 @@ public class BigMapScreen extends Screen {
     private int ctxMapId = -1;
     @Nullable private String ctxNearestLabel;
     private List<String> ctxLabels = List.of();
-    /** 管理員指定預覽的地圖編號（-1 = 依大廳選定地圖）。 */
+    /** 這個畫面開啟後是否已向伺服器要過最新資料。 */
+    private boolean requested;
+    /** 自己指定預覽的地圖編號（-1 = 依大廳選定地圖）。 */
     private int forcedPreviewMapId;
     private int seenMenuVer = Integer.MIN_VALUE;
     private boolean mapDropOpen;
@@ -76,9 +79,11 @@ public class BigMapScreen extends Screen {
         mapY = 28;
         ctxOpen = false;
         mapDropOpen = false;
-        if (ClientMenuData.get() == null) {
+        // 每次打開都要一次最新資料：上次可能預覽過別張地圖，要換回大廳選定那張的俯視圖
+        if (ClientMenuData.get() == null || (!requested && !isInActiveBR() && forcedPreviewMapId < 0)) {
             PGNetwork.sendToServer(new MenuRequestPacket());
         }
+        requested = true;
         seenMenuVer = ClientMenuData.version();
         computeFull();
         if (span <= 0) resetView();
@@ -92,8 +97,8 @@ public class BigMapScreen extends Screen {
         addRenderableWidget(new PGButton(mapX + 66, 5, 64, 18, Component.literal("HUD 設定"), false, false,
             () -> Minecraft.getInstance().setScreen(new HudEditScreen(this))));
 
-        // 管理員於非對局中可直接在上方工具列切換預覽任意一張大逃殺地圖
-        if (isAdmin() && !isInActiveBR()) {
+        // 非對局中所有玩家都可以在上方工具列切換預覽任意一張大逃殺地圖
+        if (!isInActiveBR()) {
             MenuDataPacket menu = ClientMenuData.get();
             if (menu != null && !menu.maps().isEmpty()) {
                 int availW = (mapX + mapSize - 66) - (mapX + 136);
@@ -243,7 +248,7 @@ public class BigMapScreen extends Screen {
                     PGButton.playClick(1.0f);
                     forcedPreviewMapId = chosen.id();
                     seenMapId = Integer.MIN_VALUE;
-                    PGNetwork.sendToServer(com.provinggrounds.network.AdminPanelPacket.run("br_preview", String.valueOf(chosen.id())));
+                    PGNetwork.sendToServer(new com.provinggrounds.network.MapPreviewPacket(chosen.id()));
                     rebuildWidgets();
                     return true;
                 }
