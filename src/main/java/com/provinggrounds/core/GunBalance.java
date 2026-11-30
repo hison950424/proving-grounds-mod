@@ -105,7 +105,7 @@ public final class GunBalance {
         return p;
     }
 
-    /** 設定 pistol_shots_v1 指定的「幾發死」；沒指定回傳 0。 */
+    /** 設定 pistol_shots_v2 指定的「幾發死」；沒指定回傳 0。 */
     private static int pistolShots(ResourceLocation gunId) {
         for (String line : PGConfig.SERVER.pistolShots.get()) {
             String[] kv = line.split("=");
