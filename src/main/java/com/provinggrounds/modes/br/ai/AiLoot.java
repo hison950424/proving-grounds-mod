@@ -75,9 +75,15 @@ final class AiLoot {
         Vec3 center = Vec3.atCenterOf(pos);
         if (self.getEyePosition().distanceTo(center) > 3.0) {
             interrupt();
-            brain.travel(Vec3.atBottomCenterOf(pos), 1.5);
-            // 高度不同的樓層要用真正的高度找路
-            if (Math.abs(pos.getY() - self.getY()) > 1.5) brain.walkTo(Vec3.atBottomCenterOf(pos), 1.5);
+            Vec3 at = Vec3.atBottomCenterOf(pos);
+            if (self.position().distanceTo(at) > 16) {
+                brain.travel(at, 1.5);
+            } else {
+                int gun = brain.combat.bestGunSlot(20);
+                if (gun >= 0) brain.select(gun);
+                // 近距離用箱子真正的高度找路（不同樓層）；走到了還是搆不到就放棄
+                if (brain.walkTo(at, 1.0)) finish();
+            }
             if (brain.nav.failed()) finish();
             return true;
         }

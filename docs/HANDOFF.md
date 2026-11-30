@@ -1,7 +1,7 @@
 # 交接文件（給接手的 Claude 對話）
 
 > 用途：對話記憶（上下文）快滿時，把重點交接給新的對話。**接手的對話先讀完這份**，記憶到 90% 時更新這份文件、提交，再開新對話交接（使用者會提醒）。
-> 最後更新：2026-11-30（12 項更新已寫完並提交，網路版本 38，**尚未編譯、尚未實測**：使用者用「一鍵編譯與部署.bat」編譯，有編譯錯誤會貼回來。清單與測試 P1～P12 在 docs/NEXT_RELEASE_NOTES.md、docs/TESTING.md。規範以 CLAUDE.md 為準：不主動執行建置。）
+> 最後更新：2026-12-01（大逃殺 AI 敵人已寫完並提交，網路版本 40，**尚未編譯、尚未實測**；之前的 12 項更新大多也還沒編譯驗證，最早一批 0.43.0 確認可編譯。使用者用「一鍵編譯與部署.bat」編譯，有編譯錯誤會貼回來。測試在 docs/TESTING.md 最上面。規範以 CLAUDE.md 為準：不主動執行建置。）
 
 ## 1. 使用者與溝通
 - 一律用**繁體中文**；使用者第一次做 Forge 模組、不懂程式：每一步先用白話說明「要做什麼、為什麼、做完會怎樣」，術語第一次出現附一句解釋。
@@ -48,6 +48,9 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **大逃殺 AI 敵人（網路版本 40，Claude Sonnet 5.5，已提交、尚未編譯、尚未實測）**：下一步是請使用者跑「一鍵編譯與部署.bat」，優先修編譯錯誤，再依 `docs/TESTING.md` A1～A13 實測。程式在 `modes/br/ai/`、`compat/TaczBot`、`compat/LrBot`。
+  - 已知簡化：沒有分析建築出口／窄口與縮圈路線截擊（只依敵人移動向量推算與固定側翼偏移）；地雷丟在推算方向；小隊情報是內部分享（沒有畫面標點）；AI 不搜墓碑、不主動撿地上物（踩到才撿）、不會翻爬；偵測器類道具不使用。
+  - 待使用者決定：AI 頭頂名條目前跟玩家一樣只有同隊看得到（敵人看不到）；競技模式有 AI 時 RP 照算；AI 加入時聊天欄會有「加入遊戲」訊息、佔伺服器人數上限。
 - **v0.40.1（決賽圈 `11.5` 格＋邊界平滑移動＋容器替換背包＋HUD 面板收起與大地圖標題位置調整＋5 張地圖三層高密度升級與原地重建）**：
   - `BattleRoyaleMode.tick()` 縮圈時 10Hz 同步＋`ClientBRState.smoothCircle()` 逐幀線性插值驅動 `CircleRenderer`／`HUD`／`BigMapScreen`，消除邊界跳格；`Backpack.handleContainerClick()`＋`ContainerMenuMixin` 支援在其他容器內 Shift+點擊或游標點擊替換背包時將舊背包放回原容器。
   - `HudEditScreen` 支援側邊設定面板「收起／展開設定」；`BigMapScreen.renderMapTitle` 將地圖名稱（含「地圖預覽：xxx」）移至地圖左側顯示（極窄視窗自動退回安全截斷置放），避免與「HUD 設定」按鈕重疊。

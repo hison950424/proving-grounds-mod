@@ -42,6 +42,8 @@ final class AiBrain {
     @Nullable private Vec3 dropVelocity;
 
     private long jumpAt = -1;
+    /** 落地過了（之後祭壇復活的空降直接往下降，不再飛回開局落點）。 */
+    private boolean hasLanded;
     @Nullable private Vec3 wander;
     private long wanderUntil;
 
@@ -84,6 +86,7 @@ final class AiBrain {
             apply();
             return;
         }
+        hasLanded = true;
         senses.update(now);
         if ((now + self.getId()) % 10 == 0) {
             AiSquad squad = AiSquad.of(self.getUUID());
@@ -290,10 +293,11 @@ final class AiBrain {
     }
 
     private void tickDrop(BattleRoyaleMode br) {
-        Vec3 target = landing(br);
+        Vec3 target = hasLanded ? self.position() : landing(br);
         List<AiPlayer> mates = AiSquad.mates(self);
         double a = Math.max(0, mates.indexOf(self)) * Math.PI / 2;
-        double dx = target.x + Math.cos(a) * 3 - self.getX(), dz = target.z + Math.sin(a) * 3 - self.getZ();
+        double spread = hasLanded ? 0 : 3; // 同隊落點稍微散開
+        double dx = target.x + Math.cos(a) * spread - self.getX(), dz = target.z + Math.sin(a) * spread - self.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
         boolean chute = br.isChuteOpen(self.getUUID());
         double speed = Math.min(chute ? 0.35 : 1.1, h / (chute ? 10 : 6));

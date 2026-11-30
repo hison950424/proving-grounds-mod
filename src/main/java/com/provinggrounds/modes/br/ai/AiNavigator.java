@@ -115,14 +115,10 @@ final class AiNavigator {
         ServerLevel level = self.serverLevel();
         Vec3 from = self.position();
         Vec3 flat = new Vec3(target.x - from.x, 0, target.z - from.z);
-        BlockPos dest;
-        if (flat.length() > SEGMENT) {
-            Vec3 mid = from.add(flat.normalize().scale(SEGMENT));
-            BlockPos stand = standPos(level, mid.x, from.y, mid.z);
-            dest = stand != null ? stand : BlockPos.containing(mid);
-        } else {
-            dest = BlockPos.containing(target);
-        }
+        // 太遠就先走到中途點；高度挑附近可以站的位置
+        Vec3 point = flat.length() > SEGMENT ? from.add(flat.normalize().scale(SEGMENT)) : target;
+        BlockPos stand = standPos(level, point.x, point.y, point.z);
+        BlockPos dest = stand != null ? stand : BlockPos.containing(point);
         if (probe == null || probe.level() != level) probe = new Zombie(level);
         probe.setPos(from.x, from.y, from.z);
         probe.setOnGround(true);
