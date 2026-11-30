@@ -167,6 +167,7 @@ public class PGConfig {
     public final ForgeConfigSpec.ConfigValue<String> venueAmmoBox;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> weaponModeThrowables;
     public final ForgeConfigSpec.DoubleValue autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
+    public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
     public final ForgeConfigSpec.IntValue sniperBodyShots, sniperBoltRpm;
     public final ForgeConfigSpec.DoubleValue rifleFalloffStart, rifleFalloffEnd, rifleFalloffMin;
     public final ForgeConfigSpec.DoubleValue smgFalloffStart, smgFalloffEnd, smgFalloffMin;
@@ -452,6 +453,9 @@ public class PGConfig {
                 "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
         autoTtk = builder.comment("步槍、衝鋒槍、機槍、半自動狙擊的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
+        pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
+            .defineList("pistol_shots_v1", java.util.List.of("tacz:cz75=20", "tacz:glock_17=17", "tacz:rhino357=6", "tacz:p320=11", "tacz:b93r=18", "tacz:deagle=6"),
+                o -> o instanceof String);
         shotgunShotDamage = builder.comment("霰彈槍每一發（所有彈丸加起來、近距離）的傷害；50 = 近距離 2 發").defineInRange("shotgun_shot_damage", 50.0, 1.0, 1000.0);
         sniperBoltRpm = builder.comment("射速不超過這個值的狙擊槍算栓動狙擊（其餘照步槍算）").defineInRange("sniper_bolt_rpm", 200, 1, 2000);
         sniperBodyShots = builder.comment("栓動狙擊打身體幾發死（沒穿甲）").defineInRange("sniper_body_shots", 2, 1, 20);

@@ -86,7 +86,8 @@ public final class GunBalance {
                 kind = "sniper";
             }
             case "pistol" -> {
-                target = perShot(hp, c.pistolTtk.get(), rpm, s.magazine());
+                int shots = pistolShots(gunId);
+                target = shots > 0 ? hp / shots + 0.01 : perShot(hp, c.pistolTtk.get(), rpm, s.magazine());
                 kind = "smg";
             }
             case "smg" -> {
@@ -102,6 +103,16 @@ public final class GunBalance {
         Plan p = new Plan(target / s.damage(), head, kind, s.falloff(), s.damage());
         CACHE.put(gunId, p);
         return p;
+    }
+
+    /** 設定 pistol_shots_v1 指定的「幾發死」；沒指定回傳 0。 */
+    private static int pistolShots(ResourceLocation gunId) {
+        for (String line : PGConfig.SERVER.pistolShots.get()) {
+            String[] kv = line.split("=");
+            if (kv.length != 2 || !kv[0].trim().equals(gunId.toString())) continue;
+            try { return Math.max(1, Integer.parseInt(kv[1].trim())); } catch (NumberFormatException ignored) { return 0; }
+        }
+        return 0;
     }
 
     /** 想在 ttk 秒打死 hp 的每發傷害；需要的發數不超過彈匣容量（一個彈匣一定打得死一個人）。 */

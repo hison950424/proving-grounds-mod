@@ -25,20 +25,29 @@
    "cat": "手槍"
   },
   {
-   "id": "b93r",
-   "name": "B93R",
+   "id": "rhino357",
+   "name": "Rhino 357",
    "price": 120,
-   "free": 96,
-   "item": "tacz:modern_kinetic_gun{GunId:\"tacz:b93r\",GunFireMode:\"AUTO\"}",
+   "free": 120,
+   "item": "tacz:modern_kinetic_gun{GunId:\"tacz:rhino357\",GunFireMode:\"SEMI\"}",
    "count": 1,
    "cat": "手槍"
   },
   {
    "id": "p320",
    "name": "SIG P320",
-   "price": 140,
+   "price": 150,
    "free": 112,
    "item": "tacz:modern_kinetic_gun{GunId:\"tacz:p320\",GunFireMode:\"SEMI\"}",
+   "count": 1,
+   "cat": "手槍"
+  },
+  {
+   "id": "b93r",
+   "name": "B93R",
+   "price": 180,
+   "free": 96,
+   "item": "tacz:modern_kinetic_gun{GunId:\"tacz:b93r\",GunFireMode:\"AUTO\"}",
    "count": 1,
    "cat": "手槍"
   },
@@ -46,18 +55,9 @@
    "auto": true,
    "id": "deagle",
    "name": "沙漠之鷹 .50",
-   "price": 140,
+   "price": 220,
    "free": 112,
    "item": "tacz:modern_kinetic_gun{GunId:\"tacz:deagle\",GunFireMode:\"SEMI\"}",
-   "count": 1,
-   "cat": "手槍"
-  },
-  {
-   "id": "rhino357",
-   "name": "Rhino 357",
-   "price": 150,
-   "free": 120,
-   "item": "tacz:modern_kinetic_gun{GunId:\"tacz:rhino357\",GunFireMode:\"SEMI\"}",
    "count": 1,
    "cat": "手槍"
   },

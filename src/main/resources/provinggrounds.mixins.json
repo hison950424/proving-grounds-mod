@@ -25,6 +25,7 @@
     "EntityTrackingRangeMixin"
   ],
   "client": [
+    "ObjectAnimationRunnerMixin",
     "EntityRenderRangeMixin",
     "HumanoidArmsMixin",
     "ProneAnimMixin",
