@@ -1,13 +1,54 @@
 ﻿# 檔案: deploy.ps1
 # 目的: 「一鍵編譯與部署.bat」的第 2～4 步：替換客戶端與伺服器的模組 → 打包客戶端 zip（整包＋只有本模組各一份）到桌面 → 啟動伺服器並篩選報錯。
 #   路徑讀 tools\release.local.json（modsDirs、clientInstance、packName）。-BuildFailed 只顯示紅字（編譯失敗時）。
+#   -NotesOnly：只從 GitHub 抓更新內容輸出兩個 txt 到桌面（不編譯、不替換）。
 #   -AskVersion：編譯前顯示舊版本號、詢問這次的版本，寫回 gradle.properties（版本號要在編譯前定好，jar 檔名與遊戲內顯示都用它）。
-param([switch]$BuildFailed, [switch]$AskVersion)
+param([switch]$BuildFailed, [switch]$AskVersion, [switch]$NotesOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enc = New-Object System.Text.UTF8Encoding $false
 function Stop-Deploy([string]$msg) { Write-Host "停止：$msg" -ForegroundColor Red; exit 1 }
 if ($BuildFailed) { Stop-Deploy '編譯失敗，沒有替換任何檔案。請看上面的錯誤訊息。' }
+
+# 從 GitHub Releases 抓更新內容（公開儲存庫，不需要登入），輸出「所有版本」與「本次」兩個 txt 到桌面。
+# 抓不到只顯示黃字，不中斷部署。
+function Export-ReleaseNotes([string]$ver) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $all = @()
+        for ($page = 1; $page -le 20; $page++) {
+            $batch = @((Invoke-RestMethod -UseBasicParsing -TimeoutSec 30 -Headers @{ 'User-Agent' = 'deploy-script' } `
+                -Uri "https://api.github.com/repos/hison950424/proving-grounds-mod/releases?per_page=100&page=$page") | ForEach-Object { $_ })
+            $all += $batch
+            if ($batch.Count -lt 100) { break }
+        }
+        $all = @($all | Where-Object { -not $_.draft } | Sort-Object { [datetime]$_.published_at } -Descending)
+        if (-not $all) { throw 'GitHub 上沒有任何版本' }
+        $format = {
+            param($r)
+            $date = ([datetime]$r.published_at).ToLocalTime().ToString('yyyy-MM-dd')
+            $body = ("$($r.body)" -replace "`r`n", "`n" -replace "`n", "`r`n").Trim()
+            "========== $($r.tag_name)（$date） ==========`r`n$body`r`n"
+        }
+        $desktop = [Environment]::GetFolderPath('Desktop')
+        $bom = New-Object System.Text.UTF8Encoding $true # 記事本開中文不亂碼
+        $allFile = Join-Path $desktop 'ProvingGrounds_所有版本更新內容.txt'
+        [System.IO.File]::WriteAllText($allFile, (($all | ForEach-Object { & $format $_ }) -join "`r`n"), $bom)
+        $this = $all | Where-Object { $_.tag_name -eq "v$ver" } | Select-Object -First 1
+        $head = ''
+        if (-not $this) {
+            $this = $all[0]
+            $head = "注意：GitHub 上還沒有 v$ver 的發佈說明，以下是目前最新發佈的版本。`r`n`r`n"
+            Write-Host "  GitHub 上還沒有 v$ver，本次更新內容改放最新發佈的 $($this.tag_name)" -ForegroundColor Yellow
+        }
+        $thisFile = Join-Path $desktop 'ProvingGrounds_本次更新內容.txt'
+        [System.IO.File]::WriteAllText($thisFile, $head + (& $format $this), $bom)
+        Write-Host "  更新內容（共 $($all.Count) 個版本）：$allFile" -ForegroundColor Green
+        Write-Host "  本次更新內容：$thisFile" -ForegroundColor Green
+    } catch {
+        Write-Host "  抓不到 GitHub 更新內容（沒有更新 txt）：$($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
 
 $cfg = Get-Content (Join-Path $PSScriptRoot 'release.local.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $modsDirs = @($cfg.modsDirs | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) })
@@ -41,6 +82,12 @@ if ($AskVersion) {
         [System.IO.File]::WriteAllText($propsPath, $props, $enc)
     }
     Write-Host "本次版本：$answer（舊：$current）" -ForegroundColor Green
+    exit 0
+}
+
+if ($NotesOnly) {
+    $v = [regex]::Match((Get-Content (Join-Path $root 'gradle.properties') -Raw), '(?m)^mod_version=(\S+)').Groups[1].Value
+    Export-ReleaseNotes $v
     exit 0
 }
 
@@ -113,6 +160,8 @@ try {
 } finally { $zip.Dispose() }
 Move-Item -LiteralPath $modTmp -Destination $modZip -Force
 Write-Host "  單一模組：$modZip" -ForegroundColor Green
+
+Export-ReleaseNotes $version
 
 # ── 4. 啟動測試伺服器，只顯示報錯 ──
 $serverDir = Split-Path -Parent $modsDirs[0]
