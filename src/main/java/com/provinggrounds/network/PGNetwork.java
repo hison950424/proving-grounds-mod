@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "38"; // 38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "39"; // 39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -115,6 +115,10 @@ public final class PGNetwork {
             ServerStatsRequestPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 伺服器數據介面
         CHANNEL.registerMessage(id++, ServerStatsPacket.class, ServerStatsPacket::encode, ServerStatsPacket::decode,
             ServerStatsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, ActionSoundPacket.class, ActionSoundPacket::encode, ActionSoundPacket::decode,
+            ActionSoundPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 醫療品／投擲物預備聲音轉送
+        CHANNEL.registerMessage(id++, ActionSoundSyncPacket.class, ActionSoundSyncPacket::encode, ActionSoundSyncPacket::decode,
+            ActionSoundSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, ScanSyncPacket.class, ScanSyncPacket::encode, ScanSyncPacket::decode,
             ScanSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 敵人偵測器方位提示
         CHANNEL.registerMessage(id++, WallClimbPacket.class, WallClimbPacket::encode, WallClimbPacket::decode,

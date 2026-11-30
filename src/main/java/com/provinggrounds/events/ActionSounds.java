@@ -1,59 +1,56 @@
 package com.provinggrounds.events;
 
-import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.network.ActionSoundSyncPacket;
+import com.provinggrounds.network.PGNetwork;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * 檔案: ActionSounds.java
- * 目的: 讓旁邊的人聽得到「使用醫療用品」與「投擲物預備」。原模組的這些聲音綁在自己第一人稱的動畫上，別人聽不到，
- *   所以由伺服器在使用者位置播放（不播給使用者本人，他聽原本的就好）。距離可調（設定 [battle_royale.action_sounds]，0 = 關閉）。
- *   醫療品：開始時播一次，使用中每秒再播一次；投擲物：開始預備（拿出拉插銷）時播一次。執行者：伺服器。
+ * 目的: 讓旁邊的人聽到跟使用者第一人稱「一模一樣」的醫療品與投擲物預備聲音，而且有方向與遠近。
+ *   做法：使用者的客戶端播放動畫音效時回報是哪個聲音（ActionSoundPacket），伺服器檢查他確實正在使用這類物品，
+ *   再轉給距離內的其他玩家，在使用者身上播同一個聲音檔。距離設定在 [battle_royale.action_sounds]，0 = 關閉。
+ *   執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ActionSounds {
+
+    /** 每位玩家一秒內最多轉送幾個聲音（防止亂發）。 */
+    private static final int MAX_PER_SECOND = 20;
+    private static final Map<UUID, long[]> RATE = new HashMap<>(); // [起算秒, 次數]
 
     private ActionSounds() {}
 
-    private static boolean isMedical(ItemStack s) {
+    public static boolean isMedical(ItemStack s) {
         return !s.isEmpty() && s.getItem().getClass().getName().equals("me.xjqsh.lrtactical.item.ConsumableItem");
     }
 
-    private static boolean isThrowable(ItemStack s) {
+    public static boolean isThrowable(ItemStack s) {
         return !s.isEmpty() && s.getItem().getClass().getName().equals("me.xjqsh.lrtactical.item.ThrowableItem");
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onStart(LivingEntityUseItemEvent.Start event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer p)) return;
-        if (isMedical(event.getItem())) {
-            play(p, SoundEvents.ARMOR_EQUIP_LEATHER, PGConfig.SERVER.medicalSoundRange.get(), 1.0f);
-        } else if (isThrowable(event.getItem())) {
-            play(p, SoundEvents.TRIPWIRE_CLICK_ON, PGConfig.SERVER.throwableSoundRange.get(), 1.4f);
+    public static void relay(ServerPlayer p, ResourceLocation sound, float volume, float pitch) {
+        if (p.isSpectator() || !p.isUsingItem()) return;
+        double range;
+        if (isMedical(p.getUseItem())) range = PGConfig.SERVER.medicalSoundRange.get();
+        else if (isThrowable(p.getUseItem())) range = PGConfig.SERVER.throwableSoundRange.get();
+        else return;
+        if (range <= 0 || !Float.isFinite(volume) || !Float.isFinite(pitch)) return;
+
+        long second = System.currentTimeMillis() / 1000;
+        long[] r = RATE.computeIfAbsent(p.getUUID(), k -> new long[2]);
+        if (r[0] != second) { r[0] = second; r[1] = 0; }
+        if (++r[1] > MAX_PER_SECOND) return;
+
+        ActionSoundSyncPacket packet = new ActionSoundSyncPacket(p.getId(), sound,
+            Math.max(0f, Math.min(1f, volume)), Math.max(0.5f, Math.min(2f, pitch)), (int) Math.ceil(range));
+        for (ServerPlayer o : p.serverLevel().players()) {
+            if (o != p && o.distanceToSqr(p) <= range * range) PGNetwork.sendTo(o, packet);
         }
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onTick(LivingEntityUseItemEvent.Tick event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer p) || !isMedical(event.getItem())) return;
-        int used = p.getTicksUsingItem();
-        if (used > 0 && used % 20 == 0) play(p, SoundEvents.WOOL_PLACE, PGConfig.SERVER.medicalSoundRange.get(), 0.9f);
-    }
-
-    /** 固定距離的聲音：range 格內聽得到，越遠越小聲。 */
-    private static void play(ServerPlayer p, SoundEvent base, double range, float pitch) {
-        if (range <= 0 || p.isSpectator()) return;
-        ResourceLocation id = base.getLocation();
-        p.level().playSound(p, p.getX(), p.getY(), p.getZ(), SoundEvent.createFixedRangeEvent(id, (float) range),
-            SoundSource.PLAYERS, 1.0f, pitch);
     }
 }
