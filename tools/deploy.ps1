@@ -1,7 +1,8 @@
 ﻿# 檔案: deploy.ps1
 # 目的: 「一鍵編譯與部署.bat」的第 2～4 步：替換客戶端與伺服器的模組 → 打包客戶端 zip 到桌面 → 啟動伺服器並篩選報錯。
 #   路徑讀 tools\release.local.json（modsDirs、clientInstance、packName）。-BuildFailed 只顯示紅字（編譯失敗時）。
-param([switch]$BuildFailed)
+#   -AskVersion：編譯前顯示舊版本號、詢問這次的版本，寫回 gradle.properties（版本號要在編譯前定好，jar 檔名與遊戲內顯示都用它）。
+param([switch]$BuildFailed, [switch]$AskVersion)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enc = New-Object System.Text.UTF8Encoding $false
@@ -12,6 +13,36 @@ $cfg = Get-Content (Join-Path $PSScriptRoot 'release.local.json') -Raw -Encoding
 $modsDirs = @($cfg.modsDirs | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) })
 $instance = [Environment]::ExpandEnvironmentVariables($cfg.clientInstance)
 $mcDir = Join-Path $instance 'minecraft'
+
+# ── 詢問版本號（編譯前） ──
+if ($AskVersion) {
+    $propsPath = Join-Path $root 'gradle.properties'
+    $props = [System.IO.File]::ReadAllText($propsPath)
+    $vm = [regex]::Match($props, '(?m)^mod_version=([^\r\n]*)')
+    if (-not $vm.Success) { Stop-Deploy 'gradle.properties 找不到 mod_version' }
+    $current = $vm.Groups[1].Value.Trim()
+    Write-Host '目前安裝的舊版本：' -ForegroundColor Cyan
+    foreach ($dir in $modsDirs) {
+        $old = @(Get-ChildItem -LiteralPath $dir -File -Filter 'provinggrounds-*.jar' -ErrorAction SilentlyContinue |
+            ForEach-Object { '{0}（{1:yyyy-MM-dd HH:mm}）' -f ($_.BaseName -replace '^provinggrounds-', ''), $_.LastWriteTime })
+        $text = if ($old) { $old -join '、' } else { '沒有安裝' }
+        Write-Host "  $text  ← $dir"
+    }
+    Write-Host "專案目前的版本號：$current" -ForegroundColor Cyan
+    while ($true) {
+        $answer = "$(Read-Host "這次的版本號是多少？（直接按 Enter 沿用 $current，輸入 q 取消）")".Trim()
+        if ($answer -eq 'q') { Stop-Deploy '已取消，沒有編譯也沒有替換任何檔案。' }
+        if (-not $answer) { $answer = $current }
+        if ($answer -match '^\d+\.\d+\.\d+$') { break }
+        Write-Host '格式要是三個數字，例如 0.42.2' -ForegroundColor Yellow
+    }
+    if ($answer -ne $current) {
+        $props = $props.Substring(0, $vm.Index) + "mod_version=$answer" + $props.Substring($vm.Index + $vm.Length)
+        [System.IO.File]::WriteAllText($propsPath, $props, $enc)
+    }
+    Write-Host "本次版本：$answer（舊：$current）" -ForegroundColor Green
+    exit 0
+}
 
 $m = [regex]::Match((Get-Content (Join-Path $root 'gradle.properties') -Raw), '(?m)^mod_version=(\S+)')
 $version = $m.Groups[1].Value
