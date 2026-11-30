@@ -2,7 +2,9 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.core.ProneManager;
 import com.provinggrounds.core.WallClimb;
+import net.minecraft.world.entity.Pose;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.MeleeGlassPacket;
@@ -52,6 +54,10 @@ final class AiBrain {
     private long nextSwing;
     private long glassLockUntil;
     @Nullable private Vec3 wander;
+    private boolean wanderFlat;
+    private static final float TURN_RATE = 40f;
+    /** 這 tick 戰術性蹲下（閃子彈、掩體後換彈）。 */
+    boolean wantCrouch;
     private long wanderUntil;
 
     AiBrain(AiPlayer self) {
@@ -73,8 +79,8 @@ final class AiBrain {
         jump = false;
         sprint = false;
         dropVelocity = null;
-        nav.forceYaw = null;
-        nav.breaking = null;
+        wantCrouch = false;
+        nav.resetOutputs();
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
@@ -92,6 +98,7 @@ final class AiBrain {
         if (br.isDowned(self.getUUID())) {
             loot.interrupt();
             if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
+            senses.update(now);
             support.tickDowned();
             apply();
             return;
@@ -117,6 +124,7 @@ final class AiBrain {
     }
 
     private void think(BattleRoyaleMode br) {
+        if (support.tickReviveLock()) return; // 扶人中：原地不動、不轉向、不做別的事
         if (combat.tickThrow()) return;
         AiSenses.Contact target = combat.chooseTarget();
         if (support.tickHealing(target)) return;
@@ -126,7 +134,7 @@ final class AiBrain {
         if (outside && (target == null || !target.visible)) {
             loot.interrupt();
             support.zoneSpecials();
-            travel(zoneGoal(circle), 3);
+            travelFlat(zoneGoal(circle), 3);
             return;
         }
         if (support.startHealing(target)) { loot.interrupt(); return; }
@@ -140,7 +148,7 @@ final class AiBrain {
         }
         if (circle != null && shouldMoveIn(circle)) {
             loot.interrupt();
-            travel(zoneGoal(circle), 4);
+            travelFlat(zoneGoal(circle), 4);
             return;
         }
         if (support.tickCards()) { loot.interrupt(); return; }
@@ -148,7 +156,7 @@ final class AiBrain {
         if (loot.tick()) return;
         Vec3 squadAlert = AiSquad.of(self.getUUID()).alertFor(self, now);
         if (squadAlert != null) {
-            travel(squadAlert, 4);
+            travelFlat(squadAlert, 4);
             return;
         }
         patrol(br, circle);
@@ -158,6 +166,10 @@ final class AiBrain {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID())) return;
         long t = self.server.getTickCount();
+        if (br.reviveTargetOf(self.getUUID()) != null) { // 扶人時受傷：中斷救援、先應戰
+            br.interruptProgress(self);
+            support.delayRevive(t + 40);
+        }
         AiSenses.Alert before = senses.alert;
         senses.onHurt(source, t);
         if (senses.alert != null && senses.alert != before) {
@@ -200,17 +212,44 @@ final class AiBrain {
         return arrived;
     }
 
-    /** 非交戰的長距離移動：切近戰武器拿移速，接近了再換回槍。高度未知的目標用自己的高度。 */
+    /** 非交戰的長距離移動：切近戰武器拿移速，接近了再換回槍。目標高度是確定的（會找路到那一層）。 */
     void travel(Vec3 goal, double near) {
+        equipForTravel(goal);
+        walk(goal, near, false);
+    }
+
+    /** 同上，但目標只有水平位置（高度不重要）。 */
+    void travelFlat(Vec3 goal, double near) {
         Vec3 flat = new Vec3(goal.x, self.getY(), goal.z);
-        double dist = flat.distanceTo(self.position());
+        equipForTravel(flat);
+        walk(flat, near, true);
+    }
+
+    private void equipForTravel(Vec3 goal) {
+        double dist = goal.distanceTo(self.position());
         if (dist > 16 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
             select(HotbarRules.PISTOL);
         } else {
             int gun = combat.bestGunSlot(20);
             if (gun >= 0) select(gun);
         }
-        walk(flat, near, true);
+    }
+
+    /** 立刻把準心對到某一點（開槍瞄準用，沒有轉身速度限制）。 */
+    void snapLook(Vec3 target) {
+        lookAt(target);
+        self.setYRot(wantYaw);
+        self.setXRot(wantPitch);
+        self.setYHeadRot(wantYaw);
+        self.setYBodyRot(wantYaw);
+    }
+
+    /** 下樓梯時貼著斜坡走（上樓時不做，避免被往下拉）。 */
+    void stickToStairs(boolean wasOnGround) {
+        if (!nav.descending || !wasOnGround || self.onGround() || jump || self.getDeltaMovement().y > 0.01) return;
+        if (self.serverLevel().noCollision(self, self.getBoundingBox().move(0, -0.62, 0))) return;
+        self.move(MoverType.SELF, new Vec3(0, -0.62, 0));
+        self.setOnGround(true);
     }
 
     /** 切換快捷欄格子；切到槍會照玩家流程拔槍。 */
@@ -260,9 +299,8 @@ final class AiBrain {
             look((float) (Mth.atan2(move.z, move.x) * Mth.RAD_TO_DEG) - 90f, 0);
         }
         if (hasLook) {
-            float rate = switch (self.difficulty) { case WEAK -> 12f; case MEDIUM -> 22f; case STRONG -> 35f; };
-            float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, rate);
-            float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
+            float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, TURN_RATE);
+            float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, TURN_RATE);
             self.setYRot(yaw);
             self.setXRot(pitch);
             self.setYHeadRot(yaw);
@@ -270,10 +308,19 @@ final class AiBrain {
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);
-        float slow = self.isUsingItem() ? 0.2f : 1f; // 使用物品時跟玩家一樣變慢
+        boolean crouch = wantCrouch || nav.posture == AiPathfinder.Posture.CROUCH;
+        boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
+        if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
+            ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
+        }
+        boolean crawling = self.getPose() == Pose.SWIMMING;
+        if (crawling) crouch = false;
+        self.setShiftKeyDown(crouch);
+        // 使用物品、蹲下、趴下時跟玩家一樣變慢
+        float slow = self.isUsingItem() ? 0.2f : crouch || crawling ? 0.3f : 1f;
         self.zza = (float) (move.x * -sin + move.z * cos) * slow;
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
-        self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem());
+        self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs);
         self.setJumping(jump);
     }
 
@@ -307,12 +354,14 @@ final class AiBrain {
             wander = near.isEmpty()
                 ? new Vec3(circle != null ? circle.nextX() : map.centerX, self.getY(), circle != null ? circle.nextZ() : map.centerZ)
                 : Vec3.atBottomCenterOf(near.get(self.getRandom().nextInt(near.size())));
+            wanderFlat = near.isEmpty();
             wanderUntil = now + 600;
             nav.stop();
         }
         Vec3 goal = wander;
-        travel(goal, 3);
-        if (new Vec3(goal.x, self.getY(), goal.z).distanceToSqr(self.position()) < 16) wander = null;
+        if (wanderFlat) travelFlat(goal, 3);
+        else travel(goal, 3);
+        if (new Vec3(goal.x, self.getY(), goal.z).distanceToSqr(self.position()) < 16 && Math.abs(goal.y - self.getY()) < 4) wander = null;
     }
 
     // ── 登機與跳傘 ───────────────────────────────────────────────────────────

@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **AI 七項修正（2026-12-01，接續 v0.43.0，網路版本仍 43，已提交、尚未編譯）**：測試 `docs/TESTING.md` B1～B8。重點：`AiPathfinder`（高度權重、樓梯、蹲趴通道、懲罰區）、`AiNavigator`（中心線、中繼點、卡點）、`AiCombat`（掩體探頭循環、提前量）、`AiTactics`（強：撤退方向、出口）、`BattleRoyaleMode.reviveTargetOf／isBeingRevived`。三難度的感知與槍法數值相同（`AiDifficulty` 靜態常數）。
 - **大逃殺 AI 敵人（網路版本 40，Claude Sonnet 5.5，已提交、尚未編譯、尚未實測）**：下一步是請使用者跑「一鍵編譯與部署.bat」，優先修編譯錯誤，再依 `docs/TESTING.md` A1～A13 實測。程式在 `modes/br/ai/`、`compat/TaczBot`、`compat/LrBot`。
   - 已知簡化：沒有分析建築出口／窄口與縮圈路線截擊（只依敵人移動向量推算與固定側翼偏移）；地雷丟在推算方向；小隊情報是內部分享（沒有畫面標點）；不主動撿地上物（踩到才撿）；不搭本模組的電梯方塊。
   - 追加（網路版本 43，含標點隊內編號、`MapPreviewPacket` 讓所有玩家切換預覽地圖、近戰打不破鐵欄杆，未編譯）：永久地圖標點 `core/MapMarks`＋`MapMarkSyncPacket`（大地圖左鍵／X）；AI 打玻璃抄近路（`AiPathfinder` 成本＋`MeleeGlassPacket.tryBreakGlassAtAim`）。

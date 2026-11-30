@@ -46,6 +46,7 @@ public class AiPlayer extends ServerPlayer {
             serverLevel().getChunkSource().move(this); // 一般玩家靠移動封包更新區塊載入，AI 要自己做
         }
         Vec3 before = position();
+        boolean wasOnGround = onGround();
         try {
             brain.tick(); // 決定這 tick 的按鍵輸入
         } catch (RuntimeException e) {
@@ -56,6 +57,7 @@ public class AiPlayer extends ServerPlayer {
         if (brain.overridesMovement()) {
             brain.afterPhysics(before);
         } else {
+            brain.stickToStairs(wasOnGround);
             // 摔落傷害（一般玩家由移動封包計算）
             doCheckFallDamage(getX() - before.x, getY() - before.y, getZ() - before.z, onGround());
         }

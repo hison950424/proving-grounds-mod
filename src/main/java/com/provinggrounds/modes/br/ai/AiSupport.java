@@ -14,6 +14,7 @@ import com.provinggrounds.special.SpecialSlot;
 import com.provinggrounds.special.SpecialType;
 import com.provinggrounds.special.SpecialUse;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -187,26 +188,76 @@ final class AiSupport {
 
     // ── 倒地與扶人 ───────────────────────────────────────────────────────────
 
+    /** 倒地：放棄所有救援目標，只求活命——爬到敵人打不到的掩體後面躺好等隊友。 */
     void tickDowned() {
         stopHealing();
-        if (specialIs(SpecialType.FIRST_AID_SHOT) && !BattleRoyaleMode.get().isSelfReviving(self.getUUID())) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (br.isSelfReviving(self.getUUID()) || br.isBeingRevived(self.getUUID())) { // 被扶中：完全不動
+            cover = null;
+            brain.nav.stop();
+            return;
+        }
+        if (specialIs(SpecialType.FIRST_AID_SHOT)) {
             SpecialUse.onKey(self);
             return;
         }
-        if (BattleRoyaleMode.get().isSelfReviving(self.getUUID())) return;
-        for (AiPlayer mate : AiSquad.mates(self)) { // 往站著的隊友爬
-            if (mate != self && !BattleRoyaleMode.get().isDowned(mate.getUUID()) && mate.distanceTo(self) > 2) {
-                brain.walkTo(mate.position(), 1.5);
-                brain.sprint = false;
-                return;
-            }
+        Vec3 threat = lastThreat();
+        if (threat == null || hidden(threat, self.position().add(0, 0.4, 0))) {
+            brain.nav.stop(); // 沒有威脅方向或已經在掩體後：不動，減少暴露
+            return;
         }
+        if (cover == null || brain.now > coverUntil || !hidden(threat, cover.add(0, 0.4, 0))) {
+            cover = findCover(threat);
+            coverUntil = brain.now + 100;
+        }
+        if (cover != null) {
+            brain.walkTo(cover, 0.5);
+            brain.sprint = false;
+        }
+    }
+
+    /** 敵人最後被看到（或打過來）的大概位置。 */
+    @Nullable
+    private Vec3 lastThreat() {
+        AiSenses.Contact latest = null;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (brain.now - c.seenTick < 200 && (latest == null || c.seenTick > latest.seenTick)) latest = c;
+        }
+        if (latest != null) return latest.pos;
+        AiSenses.Alert a = brain.senses.alert;
+        return a == null ? null : self.position().add(a.dir().scale(20));
+    }
+
+    private boolean hidden(Vec3 threat, Vec3 point) {
+        return self.serverLevel().clip(new ClipContext(threat.add(0, 1.6, 0), point,
+            ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS;
+    }
+
+    void delayRevive(long until) {
+        nextRevive = until;
+    }
+
+    /** 正在扶隊友：每 tick 站定、準心固定對著隊友，直到扶起完成或中斷。 */
+    boolean tickReviveLock() {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        java.util.UUID id = br.reviveTargetOf(self.getUUID());
+        if (id == null) return false;
+        ServerPlayer mate = self.server.getPlayerList().getPlayer(id);
+        if (mate == null) return false;
+        healing = false;
+        self.stopUsingItem();
+        TaczBot.aim(self, false);
+        brain.nav.stop();
+        brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
+        if (self.difficulty == AiDifficulty.STRONG && specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
+        return true;
     }
 
     /** 扶倒地隊友。弱幾乎不扶；中在交火空檔扶；強會放煙幕／雪牆掩護。 */
     boolean tickRevive(@Nullable AiSenses.Contact threat) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         AiDifficulty d = self.difficulty;
+        if (brain.now < nextRevive) return false;
         AiPlayer mate = null;
         for (AiPlayer m : AiSquad.mates(self)) {
             if (m != self && br.isDowned(m.getUUID()) && (mate == null || m.distanceTo(self) < mate.distanceTo(self))) mate = m;
@@ -220,7 +271,6 @@ final class AiSupport {
         boolean quiet = threat == null || (!threat.visible && brain.now - threat.seenTick > 60);
         if (d == AiDifficulty.WEAK) {
             if (!quiet || dist > 6) return false;
-            if (brain.now < nextRevive) return false;
             if (!br.isReviveIntent(self.getUUID(), mate.getUUID()) && self.getRandom().nextInt(10) != 0) {
                 nextRevive = brain.now + 200;
                 return false;
@@ -239,12 +289,10 @@ final class AiSupport {
             brain.travel(mate.position(), 1.5);
             return true;
         }
+        brain.nav.stop();
         Vec3 at = mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0);
-        brain.lookAt(at);
-        if (brain.angleTo(at) < 8) {
-            if (!br.isReviveIntent(self.getUUID(), mate.getUUID())) br.startReviveByKey(self, mate, false);
-            else if (d == AiDifficulty.STRONG && specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
-        }
+        brain.snapLook(at);
+        br.startReviveByKey(self, mate, false);
         return true;
     }
 
@@ -255,6 +303,10 @@ final class AiSupport {
         Circle circle = br.circle();
         if (br.teamHeldCards(self.getUUID()) > 0) {
             BlockPos altar = nearestAltar(br.getMap(), circle);
+        if (altar != null && !self.serverLevel().isLoaded(altar)) {
+            brain.travelFlat(Vec3.atBottomCenterOf(altar), 4);
+            return true;
+        }
             if (altar == null) return false;
             Vec3 at = Vec3.atBottomCenterOf(altar);
             double h = Math.sqrt(Math.pow(at.x - self.getX(), 2) + Math.pow(at.z - self.getZ(), 2));
@@ -372,7 +424,7 @@ final class AiSupport {
     }
 
     /** 身上的特殊道具在清單裡就使用（target != null 時先朝那裡瞄）。 */
-    private boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
+    boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
         SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
         if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
         if (target != null) {

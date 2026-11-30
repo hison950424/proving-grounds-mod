@@ -2,39 +2,30 @@ package com.provinggrounds.modes.br.ai;
 
 /**
  * 檔案: AiDifficulty.java
- * 目的: 大逃殺 AI 敵人的三種難度與各項能力數值（感知、瞄準、反應）。
+ * 目的: 大逃殺 AI 敵人的三種難度。三種難度的槍法與感知能力完全相同（瞄準零誤差、同樣的視距與反應），
+ *       差別只在戰術行為：弱 = 正面硬剛；中 = 掩體探頭、投擲物、小隊情報與救援；強 = 再加上包抄、封退路、煙霧救援與分物資。
  */
 public enum AiDifficulty {
-    //     名稱  顏色       視距 視野角 反應  記憶  瞄準誤差 受擊方向誤差
-    WEAK  ("弱", 0x55FF55,  56, 100, 18,  60, 5.0f, 35f),
-    MEDIUM("中", 0xFFFF55,  80, 120, 11,  80, 2.8f, 20f),
-    STRONG("強", 0xFF5555, 104, 140,  6, 100, 1.4f, 10f);
+    WEAK  ("弱", 0x55FF55),
+    MEDIUM("中", 0xFFFF55),
+    STRONG("強", 0xFF5555);
 
     public final String displayName;
     public final int color;
     /** 有效視距（格）。 */
-    public final double viewRange;
+    public static final double VIEW_RANGE = 104;
     /** 視野錐全角（度）。 */
-    public final double fov;
-    /** 看到敵人後多少 tick 才開始反應。 */
-    public final int reactionTicks;
-    /** 敵人脫離視線後還清楚記得多少 tick（3～5 秒）。 */
-    public final int memoryTicks;
-    /** 瞄準隨機誤差（度，標準差）。 */
-    public final float aimError;
+    public static final double FOV = 140;
+    /** 看到敵人後多少 tick 才開槍。 */
+    public static final int REACTION_TICKS = 4;
+    /** 敵人脫離視線後還清楚記得多少 tick（5 秒）。 */
+    public static final int MEMORY_TICKS = 100;
     /** 受擊時判斷來源方向的誤差（度）。 */
-    public final float hurtDirError;
+    public static final float HURT_DIR_ERROR = 10f;
 
-    AiDifficulty(String displayName, int color, double viewRange, double fov, int reactionTicks, int memoryTicks,
-                 float aimError, float hurtDirError) {
+    AiDifficulty(String displayName, int color) {
         this.displayName = displayName;
         this.color = color;
-        this.viewRange = viewRange;
-        this.fov = fov;
-        this.reactionTicks = reactionTicks;
-        this.memoryTicks = memoryTicks;
-        this.aimError = aimError;
-        this.hurtDirError = hurtDirError;
     }
 
     public static AiDifficulty byOrdinal(int i) {

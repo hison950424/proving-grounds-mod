@@ -232,6 +232,26 @@ public class BattleRoyaleMode {
         return p != null && p.alive && p.state == PlayerState.CHUTE;
     }
 
+    /** 這位參賽者正在扶（已開始讀條或剛按下）的隊友；沒有回傳 null。 */
+    @Nullable
+    public UUID reviveTargetOf(UUID helper) {
+        Participant h = participants.get(helper);
+        if (h == null || !h.alive || h.downed || h.reviveIntent == null) return null;
+        Participant d = participants.get(h.reviveIntent);
+        return d != null && d.alive && d.downed ? d.id : null;
+    }
+
+    /** 倒地中而且有隊友正在扶（含剛開始）。 */
+    public boolean isBeingRevived(UUID id) {
+        Participant d = participants.get(id);
+        if (d == null || !d.downed) return false;
+        if (d.reviver != null && d.reviveTicks > 0) return true;
+        for (Participant h : participants.values()) {
+            if (h.alive && !h.downed && id.equals(h.reviveIntent)) return true;
+        }
+        return false;
+    }
+
     /** 參賽者在自己隊伍裡的編號（依參賽順序，1 起）；不是參賽者回傳 0。 */
     public int teamNumber(UUID id) {
         if (!participants.containsKey(id)) return 0;

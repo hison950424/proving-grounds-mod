@@ -3,7 +3,7 @@ package com.provinggrounds.modes.br.ai;
 import com.provinggrounds.core.BlockProtection;
 import com.provinggrounds.data.BlockLedger;
 import net.minecraft.core.BlockPos;
-
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -12,6 +12,8 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -25,8 +27,10 @@ import java.util.PriorityQueue;
 
 /**
  * 檔案: AiPathfinder.java
- * 目的: 自製的 AI 尋路（A* 演算法），照「玩家能做的動作」找路：
+ * 目的: 自製的 AI 3D 尋路（A* 演算法），照「玩家能做的動作」找路：
  *       走路、斜走、跳上一格、往下跳（3 格內不摔傷）、翻爬 1.5～3 格高的牆、爬梯子、開木門與柵欄門、游泳；
+ *       1.5 格高的通道要蹲下、1 格高的通道要趴下；樓梯是 45 度斜坡（腳底高度算在中央、順著樓梯方向走）。
+ *       高度差的權重很高，目標在別的樓層時會先找通往那一層的路，不會停在正上方打轉。
  *       避開岩漿、火、仙人掌，落水的路比較貴。到不了目標時回傳「最接近目標」的一段路。
  *       可以打破的玻璃（玩家也打得破的地方）算成「多花一點時間的通道」：比繞路划算才會走那裡。
  */
@@ -34,48 +38,63 @@ final class AiPathfinder {
 
     enum Move { WALK, JUMP, DROP, CLIMB, LADDER }
 
-    /** 路徑上的一步：pos = 要站到的位置（腳底中心）。 */
-    record Step(Vec3 pos, Move move) {}
+    /** 通過這一步需要的姿勢。 */
+    enum Posture { STAND, CROUCH, PRONE }
 
-    private static final int MAX_NODES = 2000;
+    /** 路徑上的一步：pos = 要站到的位置（方塊正中央、腳底高度）。stair = 這一步踩在樓梯斜坡上。 */
+    record Step(Vec3 pos, Move move, Posture posture, boolean stair) {}
+
+    /** reached = 有走到目標範圍；否則是最接近的一段。 */
+    record Result(List<Step> steps, boolean reached) {}
+
+    private record Cell(double floor, Posture posture, boolean stair) {}
+
     /** 打破一格玻璃的代價（約等於多走幾格）。 */
     private static final double GLASS_COST = 4;
+    /** 高度每差 1 格，估計成本等於水平走幾格。 */
+    private static final double HEIGHT_WEIGHT = 4.5;
+    /** 卡住過的區域的額外代價。 */
+    private static final double PENALTY_COST = 8;
     private static final int[][] DIRS = { {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1} };
-    private static final double NONE = Double.NaN;
+    private static final Cell NONE = new Cell(Double.NaN, Posture.STAND, false);
 
     private static final class Node {
         final BlockPos pos;
-        final double floor;
+        final Cell cell;
         Node parent;
         Move move = Move.WALK;
         double cost;
         double score;
         boolean closed;
 
-        Node(BlockPos pos, double floor) {
+        Node(BlockPos pos, Cell cell) {
             this.pos = pos;
-            this.floor = floor;
+            this.cell = cell;
         }
     }
 
     private final ServerLevel level;
-    private final Map<BlockPos, Double> floors = new HashMap<>();
+    private final boolean breakGlass;
+    private final boolean canProne;
+    private final Map<BlockPos, Long> penalties;
+    private final Map<BlockPos, Cell> cells = new HashMap<>();
     private final Map<BlockPos, Node> nodes = new HashMap<>();
     private final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.score, b.score));
 
-    private final boolean breakGlass;
-
-    private AiPathfinder(ServerLevel level, boolean breakGlass) {
+    private AiPathfinder(ServerLevel level, boolean breakGlass, boolean canProne, Map<BlockPos, Long> penalties) {
         this.level = level;
         this.breakGlass = breakGlass;
+        this.canProne = canProne;
+        this.penalties = penalties;
     }
 
     /**
      * 找從 from 走到 goal 附近（水平 near 格內；anyHeight = 高度不限）的路。
-     * 回傳空清單 = 完全走不動。
+     * maxNodes = 最多展開幾個節點（跨樓層時給多一點）。回傳空清單 = 完全走不動。
      */
-    static List<Step> find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean canClimb, boolean breakGlass) {
-        return new AiPathfinder(level, breakGlass).search(from, goal, Math.max(0.8, near), anyHeight, canClimb);
+    static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
+                       boolean canProne, Map<BlockPos, Long> penalties, int maxNodes) {
+        return new AiPathfinder(level, breakGlass, canProne, penalties).search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
     }
 
     /** 這格是不是 AI 打得破的玻璃（玻璃、玻璃片，且這個位置允許破壞）。鐵欄杆一律當作打不破。 */
@@ -85,16 +104,22 @@ final class AiPathfinder {
             && BlockProtection.allowsGlassDamage(level, p);
     }
 
-    private List<Step> search(Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean canClimb) {
+    /** 正放的樓梯（有斜坡碰撞的那種）。 */
+    static boolean isStair(BlockState s) {
+        return s.getBlock() instanceof StairBlock && s.getValue(StairBlock.HALF) == Half.BOTTOM;
+    }
+
+    private Result search(Vec3 from, Vec3 goal, double near, boolean anyHeight, int maxNodes) {
         Node start = startNode(from);
-        if (start == null) return List.of();
+        if (start == null) return new Result(List.of(), false);
         nodes.put(start.pos, start);
         start.score = heuristic(start, goal, anyHeight);
         open.add(start);
         Node best = start;
         double bestH = start.score;
+        boolean reached = false;
         int expanded = 0;
-        while (!open.isEmpty() && expanded < MAX_NODES) {
+        while (!open.isEmpty() && expanded < maxNodes) {
             Node n = open.poll();
             if (n.closed) continue;
             n.closed = true;
@@ -105,53 +130,59 @@ final class AiPathfinder {
                 best = n;
             }
             double dx = n.pos.getX() + 0.5 - goal.x, dz = n.pos.getZ() + 0.5 - goal.z;
-            if (dx * dx + dz * dz <= near * near && (anyHeight || Math.abs(n.floor - goal.y) < 1.6)) {
+            if (dx * dx + dz * dz <= near * near && (anyHeight || Math.abs(n.cell.floor() - goal.y) < 1.6)) {
                 best = n;
+                reached = true;
                 break;
             }
-            expand(n, goal, anyHeight, canClimb);
+            expand(n, goal, anyHeight);
         }
         List<Step> out = new ArrayList<>();
         for (Node n = best; n != null && n != start; n = n.parent) {
-            out.add(new Step(new Vec3(n.pos.getX() + 0.5, n.floor, n.pos.getZ() + 0.5), n.move));
+            out.add(new Step(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5), n.move, n.cell.posture(), n.cell.stair()));
         }
         Collections.reverse(out);
-        return out;
+        return new Result(out, reached);
     }
 
     private static double heuristic(Node n, Vec3 goal, boolean anyHeight) {
         double dx = Math.abs(n.pos.getX() + 0.5 - goal.x), dz = Math.abs(n.pos.getZ() + 0.5 - goal.z);
         double flat = Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
-        return (flat + (anyHeight ? 0 : Math.abs(n.floor - goal.y) * 1.2)) * 1.15; // 稍微偏向目標，搜得比較快
+        return (flat + (anyHeight ? 0 : Math.abs(n.cell.floor() - goal.y) * HEIGHT_WEIGHT)) * 1.05;
     }
 
     private Node startNode(Vec3 from) {
         BlockPos base = BlockPos.containing(from.x, from.y + 0.01, from.z);
-        for (int dy : new int[] { 0, 1, -1, -2 }) {
+        for (int dy : new int[] { 0, -1, 1, -2 }) {
             BlockPos p = base.above(dy);
-            double f = floor(p);
-            if (!Double.isNaN(f)) return new Node(p, f);
+            Cell c = cell(p);
+            if (c != NONE) return new Node(p, c);
         }
         // 站在方塊邊緣時，腳下那格不一定可站：看四周
         for (int[] d : DIRS) {
             BlockPos p = base.offset(d[0], 0, d[1]);
-            double f = floor(p);
-            if (!Double.isNaN(f)) return new Node(p, f);
+            Cell c = cell(p);
+            if (c != NONE) return new Node(p, c);
         }
         return null;
     }
 
-    private void expand(Node n, Vec3 goal, boolean anyHeight, boolean canClimb) {
+    private void expand(Node n, Vec3 goal, boolean anyHeight) {
+        boolean fromLow = n.cell.posture() != Posture.STAND;
         for (int[] d : DIRS) {
             boolean diagonal = d[0] != 0 && d[1] != 0;
-            if (diagonal && (!passableColumn(n.pos.getX() + d[0], n.floor, n.pos.getZ())
-                || !passableColumn(n.pos.getX(), n.floor, n.pos.getZ() + d[1]))) continue; // 不切牆角
+            if (diagonal && (fromLow || n.cell.stair()
+                || !passableColumn(n.pos.getX() + d[0], n.cell.floor(), n.pos.getZ())
+                || !passableColumn(n.pos.getX(), n.cell.floor(), n.pos.getZ() + d[1]))) continue; // 不切牆角、樓梯與矮通道不斜走
             int x = n.pos.getX() + d[0], z = n.pos.getZ() + d[1];
             for (int dy = 3; dy >= -4; dy--) {
                 BlockPos p = new BlockPos(x, n.pos.getY() + dy, z);
-                double f = floor(p);
-                if (Double.isNaN(f)) continue;
-                double diff = f - n.floor;
+                Cell c = cell(p);
+                if (c == NONE) continue;
+                double diff = c.floor() - n.cell.floor();
+                boolean low = fromLow || c.posture() != Posture.STAND;
+                boolean stairs = n.cell.stair() || c.stair();
+                if (diagonal && (low || c.stair())) continue;
                 double cost = diagonal ? 1.414 : 1.0;
                 int glass = glassIn(p);
                 if (glass > 0) {
@@ -159,26 +190,31 @@ final class AiPathfinder {
                     cost += GLASS_COST * glass;
                 }
                 Move move;
-                if (diff >= -0.6 && diff <= 0.6) {
+                if (Math.abs(diff) <= (stairs ? 1.1 : 0.6)) {
                     move = Move.WALK;
+                    // 從側面上下樓梯容易滑落：很貴
+                    if (stairs && (!alongStair(n.pos, d) || !alongStair(p, d))) cost += 6;
+                } else if (low) {
+                    continue; // 矮通道裡不能跳、不能爬
                 } else if (diff > 0.6 && diff <= 1.25) {
-                    if (!clear(n.pos.getX(), n.floor + 1.8, f + 1.8, n.pos.getZ())) continue; // 起跳要有頭頂空間
-                    boolean stair = level.getBlockState(p.below()).getBlock() instanceof StairBlock;
-                    move = stair ? Move.WALK : Move.JUMP;
-                    cost += stair ? 0.2 : 0.8;
+                    if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue; // 起跳要有頭頂空間
+                    move = Move.JUMP;
+                    cost += 0.8;
                 } else if (diff < -0.6 && diff >= -3.2) {
-                    if (!clear(x, f + 1.8, n.floor + 1.8, z)) continue; // 往下跳的那一柱不能有東西擋
+                    if (!clear(x, c.floor() + 1.8, n.cell.floor() + 1.8, z)) continue; // 往下跳的那一柱不能有東西擋
                     move = Move.DROP;
                     cost += 0.35 * -diff;
-                } else if (canClimb && !diagonal && diff >= 1.5 && diff <= 3.0) {
-                    if (!clear(n.pos.getX(), n.floor + 1.8, f + 1.8, n.pos.getZ())) continue;
+                } else if (!diagonal && diff >= 1.5 && diff <= 3.0) {
+                    if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue;
                     move = Move.CLIMB;
                     cost += 5;
                 } else {
                     continue;
                 }
+                if (c.posture() == Posture.CROUCH) cost += 1;
+                else if (c.posture() == Posture.PRONE) cost += 2.5;
                 if (level.getFluidState(p).is(FluidTags.WATER)) cost += 2;
-                relax(n, p, f, move, cost, goal, anyHeight);
+                relax(n, p, c, move, cost, goal, anyHeight);
                 if (move == Move.WALK || move == Move.DROP) break; // 同一直行只取最高的可到位置
             }
         }
@@ -187,34 +223,41 @@ final class AiPathfinder {
             BlockPos p = n.pos.above(dy);
             boolean ladder = level.getBlockState(p).is(BlockTags.CLIMBABLE) || level.getBlockState(n.pos).is(BlockTags.CLIMBABLE);
             if (!ladder || glassIn(p) > 0 || !clear(p.getX(), p.getY() + 0.05, p.getY() + 1.8, p.getZ())) continue;
-            double f = level.getBlockState(p).is(BlockTags.CLIMBABLE) ? p.getY() : floor(p);
-            if (!Double.isNaN(f)) relax(n, p, f, Move.LADDER, 1.6, goal, anyHeight);
+            Cell c = level.getBlockState(p).is(BlockTags.CLIMBABLE) ? new Cell(p.getY(), Posture.STAND, false) : cell(p);
+            if (c != NONE) relax(n, p, c, Move.LADDER, 1.6, goal, anyHeight);
         }
     }
 
-    private void relax(Node from, BlockPos pos, double floor, Move move, double stepCost, Vec3 goal, boolean anyHeight) {
+    /** 這個方向是不是順著這格樓梯（不是直樓梯的格子一律可以）。 */
+    private boolean alongStair(BlockPos p, int[] d) {
+        BlockState s = level.getBlockState(p);
+        if (!isStair(s) || s.getValue(StairBlock.SHAPE) != StairsShape.STRAIGHT) return true;
+        Direction facing = s.getValue(StairBlock.FACING);
+        return facing.getAxis() == Direction.Axis.X ? d[1] == 0 : d[0] == 0;
+    }
+
+    private void relax(Node from, BlockPos pos, Cell cell, Move move, double stepCost, Vec3 goal, boolean anyHeight) {
         Node n = nodes.get(pos);
         if (n == null) {
-            n = new Node(pos, floor);
+            n = new Node(pos, cell);
             n.cost = Double.MAX_VALUE;
             nodes.put(pos, n);
         }
-        double cost = from.cost + stepCost;
+        double cost = from.cost + stepCost + (penalties.containsKey(pos) ? PENALTY_COST : 0);
         if (n.closed || cost >= n.cost) return;
+        open.remove(n);
         n.cost = cost;
         n.parent = from;
         n.move = move;
         n.score = cost + heuristic(n, goal, anyHeight);
-        open.remove(n);
         open.add(n);
     }
 
-    /** 這一格能不能站：能的話回傳腳底高度，否則 NaN。 */
-    private double floor(BlockPos p) {
-        Double cached = floors.get(p);
+    private Cell cell(BlockPos p) {
+        Cell cached = cells.get(p);
         if (cached != null) return cached;
-        double result = computeFloor(p);
-        floors.put(p.immutable(), result);
+        Cell result = computeCell(p);
+        cells.put(p.immutable(), result);
         return result;
     }
 
@@ -224,11 +267,18 @@ final class AiPathfinder {
         return (breakable(level, p) ? 1 : 0) + (breakable(level, p.above()) ? 1 : 0);
     }
 
-    private double computeFloor(BlockPos p) {
+    /** 這一格能不能站、腳底高度與需要的姿勢；不能站回傳 NONE。 */
+    private Cell computeCell(BlockPos p) {
         if (!level.isLoaded(p)) return NONE;
         BlockState here = level.getBlockState(p);
         BlockState under = level.getBlockState(p.below());
         if (hazard(here) || hazard(under)) return NONE;
+        if (isStair(here)) { // 樓梯斜坡：中央的腳底高度是半格，頭上空間從樓梯上面那一格算起
+            double f = p.getY() + 0.5;
+            Posture posture = posture(p, p.getY() + 1.02, f);
+            return posture == null ? NONE : new Cell(f, posture, true);
+        }
+        if (isStair(under)) return NONE; // 樓梯正上方由樓梯那一格代表
         VoxelShape shape = openable(here) || (breakGlass && breakable(level, p)) ? null : here.getCollisionShape(level, p);
         double f;
         if (shape != null && !shape.isEmpty()) {
@@ -244,7 +294,17 @@ final class AiPathfinder {
         } else {
             return NONE;
         }
-        return clear(p.getX(), f + 0.02, f + 1.8, p.getZ(), breakGlass) ? f : NONE;
+        Posture posture = posture(p, f + 0.02, f);
+        return posture == null ? NONE : new Cell(f, posture, false);
+    }
+
+    /** 依頭頂淨空決定姿勢：2 格高站著走、1.5 格蹲下、1 格趴下；再矮回傳 null。 */
+    private Posture posture(BlockPos p, double from, double floor) {
+        if (clear(p.getX(), from, floor + 1.8, p.getZ(), breakGlass)) return Posture.STAND;
+        if (clear(p.getX(), from, floor + 1.5, p.getZ(), breakGlass)) return Posture.CROUCH;
+        // 趴下時身高 0.6：一格高的洞鑽得過去（樓梯上不趴）
+        if (canProne && from < floor + 0.5 && clear(p.getX(), from, floor + 0.6, p.getZ(), breakGlass)) return Posture.PRONE;
+        return null;
     }
 
     private boolean passableColumn(int x, double floor, int z) {

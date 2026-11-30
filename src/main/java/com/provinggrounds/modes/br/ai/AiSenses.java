@@ -89,11 +89,13 @@ final class AiSenses {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id));
         if (alert != null && now - alert.tick() > 100) alert = null;
-        if ((now + self.getId()) % SCAN_EVERY != 0) return;
-        readScanners(br, now);
+        // 每 3 tick 全面掃描；已經看著的敵人每 tick 追蹤（瞄準才跟得上）
+        boolean full = (now + self.getId()) % SCAN_EVERY == 0;
+        if (full) readScanners(br, now);
         for (ServerPlayer t : self.serverLevel().players()) {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             Contact c = contacts.get(t.getUUID());
+            if (!full && (c == null || !c.visible || c.shared)) continue;
             double height = visibleHeight(t);
             if (Double.isNaN(height)) {
                 if (c != null) c.visible = false;
@@ -106,7 +108,8 @@ final class AiSenses {
             }
             Vec3 p = t.position();
             if (c.visible && !c.shared && now > c.seenTick && now - c.seenTick <= SCAN_EVERY * 2L) {
-                c.vel = p.subtract(c.pos).scale(1.0 / (now - c.seenTick));
+                // 移動向量稍微平滑（網路造成的位置抖動）
+                c.vel = c.vel.scale(0.4).add(p.subtract(c.pos).scale(0.6 / (now - c.seenTick)));
             } else {
                 c.vel = Vec3.ZERO;
                 c.since = now;
@@ -150,22 +153,21 @@ final class AiSenses {
     /** 看得到目標時回傳看到部位的高度；看不到回傳 NaN。 */
     private double visibleHeight(ServerPlayer t) {
         if (t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return Double.NaN;
-        AiDifficulty d = self.difficulty;
-        double range = d.viewRange;
+        double range = AiDifficulty.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
-        if (glowing) range = Math.max(range, d.viewRange);
+        if (glowing) range = Math.max(range, AiDifficulty.VIEW_RANGE);
         if (dist > range) return Double.NaN;
         if (dist > 2.5) { // 視野錐（貼身時一定察覺）
             Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0).subtract(self.getEyePosition()).normalize();
             double cos = to.dot(Vec3.directionFromRotation(self.getXRot(), self.getYHeadRot()));
-            if (cos < Math.cos(d.fov * 0.5 * Mth.DEG_TO_RAD)) return Double.NaN;
+            if (cos < Math.cos(AiDifficulty.FOV * 0.5 * Mth.DEG_TO_RAD)) return Double.NaN;
         }
-        double[] heights = { t.getEyeHeight(), t.getBbHeight() * 0.55, 0.2 }; // 頭、身、腳
-        // 一般先瞄身體：身體看得到就回傳身體
+        double[] heights = { t.getEyeHeight(), t.getBbHeight() * 0.68, 0.2 }; // 頭、胸、腳
+        // 先瞄胸口，被擋住改瞄頭，再來是腳
         int[] order = { 1, 0, 2 };
         for (int i : order) {
             if (canSee(self.getEyePosition(), t.position().add(0, heights[i], 0))) return heights[i];
@@ -205,7 +207,7 @@ final class AiSenses {
         if (from == null) return;
         Vec3 dir = new Vec3(from.x - self.getX(), 0, from.z - self.getZ());
         if (dir.lengthSqr() < 0.01) return;
-        double err = (self.getRandom().nextDouble() * 2 - 1) * self.difficulty.hurtDirError * Mth.DEG_TO_RAD;
+        double err = (self.getRandom().nextDouble() * 2 - 1) * AiDifficulty.HURT_DIR_ERROR * Mth.DEG_TO_RAD;
         alert = new Alert(dir.normalize().yRot((float) err), now);
     }
 }

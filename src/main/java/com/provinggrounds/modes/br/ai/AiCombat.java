@@ -4,7 +4,9 @@ import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.LrBot;
 import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.core.TeamManager;
+import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.special.SpecialType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
@@ -21,25 +23,42 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * 檔案: AiCombat.java
- * 目的: AI 的交戰：選槍、瞄準（中／強有提前量）、開槍節奏、走位、近戰、投擲物與爆破掩體、追擊與包抄。
+ * 目的: AI 的交戰。
+ *   槍法（所有難度相同）：準心瞬間鎖定胸口／頭部，依子彈速度、阻力與下墜算提前量；超過 8 格一定開鏡。
+ *   走位：邊打邊撤向 4～16 格內的掩體，到了之後「縮在掩體後換彈 → 側移探頭開火 1.5～2.5 秒 → 縮回」循環；
+ *         沒有掩體就不規則左右橫移加間歇蹲起，不會站著不動開槍。
+ *   難度差異只在戰術：中／強會丟投擲物、炸掩體；強會分工包抄、卡出口、用燃燒瓶與地雷等封退路。
  */
 final class AiCombat {
+
+    private enum Stance { APPROACH, HIDE, PEEK }
 
     private final AiBrain brain;
     private final AiPlayer self;
 
-    // 瞄準誤差與點放
-    private float errYaw, errPitch;
-    private long errUntil;
+    // 點放
     private int burst;
     private long holdFireUntil;
-    // 走位
+    // 橫移閃避
     private double strafe = 1;
     private long strafeUntil;
+    private long crouchUntil;
     private long nextMelee;
+    // 掩體
+    @Nullable private Vec3 coverPos, peekPos;
+    @Nullable private UUID coverTarget;
+    private Stance stance = Stance.APPROACH;
+    private long stanceUntil;
+    private long nextCoverSearch;
+    // 出口分析（強）
+    private List<Vec3> exits = List.of();
+    private long nextExitScan;
     // 投擲
     private long nextThrow;
     private int throwTicks = -1;
@@ -55,7 +74,7 @@ final class AiCombat {
     AiSenses.Contact chooseTarget() {
         AiSenses.Contact best = null;
         double bestScore = Double.MAX_VALUE;
-        int keep = self.difficulty.memoryTicks + 80;
+        int keep = AiDifficulty.MEMORY_TICKS + 80;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             long age = brain.now - c.seenTick;
             if (c.visible && age > 4) c.visible = false;
@@ -93,66 +112,90 @@ final class AiCombat {
 
     /** 對目標採取行動。回傳 false = 這 tick 不管他（讓出給其他行為）。 */
     boolean engage(AiSenses.Contact c) {
-        return c.visible ? fight(c) : pursue(c);
+        if (c.visible) return fight(c);
+        // 剛縮回掩體看不到人：繼續掩體循環，不要馬上衝出去追
+        if (coverPos != null && c.id.equals(coverTarget) && brain.now - c.seenTick < 80 && bestGunSlot(20) >= 0) {
+            Vec3 pos = c.predicted(brain.now);
+            brain.snapLook(pos.add(0, c.aimHeight, 0));
+            if (cycleCover(pos)) {
+                tryGrenades(c, pos, self.position().distanceTo(pos));
+                return true;
+            }
+        }
+        return pursue(c);
     }
 
     // ── 看得到敵人 ───────────────────────────────────────────────────────────
 
     private boolean fight(AiSenses.Contact c) {
         long now = brain.now;
-        AiDifficulty d = self.difficulty;
         Vec3 pos = c.predicted(now);
-        Vec3 aim = pos.add(0, c.aimHeight, 0);
         double dist = self.position().distanceTo(pos);
-        if (now - c.since < d.reactionTicks && !c.shared) { // 反應時間
-            brain.lookAt(aim);
-            return true;
-        }
         int slot = bestGunSlot(dist);
         if (slot < 0) return meleeOrFlee(c, dist);
         brain.select(slot);
         ItemStack gun = self.getMainHandItem();
         String type = AiItems.gunType(gun);
-        if (d != AiDifficulty.WEAK) aim = aim.add(c.vel.scale(Math.min(12, dist / 14.0 + 1))); // 提前量
-        brain.lookAt(aim);
-        TaczBot.aim(self, dist > 9);
 
+        // 先決定走位，再瞄準開槍（兩件事同時進行）
+        moveInFight(c, pos, dist, AiItems.preferredRange(type));
+        brain.sprint = false;
+
+        Vec3 aim = leadPoint(c, gun);
+        brain.snapLook(aim);
+        TaczBot.aim(self, dist > 8);
         if (TaczBot.loaded(gun) == 0) {
             if (!TaczBot.isReloading(self)) TaczBot.reload(self);
-        } else if (now >= holdFireUntil && brain.angleTo(aim) < Math.max(5, Math.atan(1.0 / Math.max(1, dist)) * Mth.RAD_TO_DEG * 1.5)
+        } else if (now >= holdFireUntil && (c.shared || now - c.since >= AiDifficulty.REACTION_TICKS)
+            // 遠距離等鏡頭舉好再打（最多等半秒多）
+            && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12)
             && !teammateInLine(aim)) {
             fire(aim, dist);
         }
-        moveInFight(pos, dist, AiItems.preferredRange(type));
         brain.support.combatSpecials(c, dist);
-        if (d == AiDifficulty.WEAK && dist > 8 && dist < 24 && self.getRandom().nextInt(300) == 0) {
+        if (self.difficulty == AiDifficulty.WEAK && dist > 8 && dist < 24 && self.getRandom().nextInt(300) == 0) {
             startThrow(AiItems.EXPLOSIVES, pos);
         }
         return true;
     }
 
+    /** 提前量：依子彈飛行時間推目標的位置，並抬高補償下墜。 */
+    private Vec3 leadPoint(AiSenses.Contact c, ItemStack gun) {
+        Vec3 base = c.predicted(brain.now).add(0, c.aimHeight, 0);
+        double[] b = TaczBot.ballistics(gun);
+        if (b == null || b[0] <= 0.1) return base;
+        Vec3 aim = base;
+        for (int pass = 0; pass < 2; pass++) {
+            double left = aim.distanceTo(self.getEyePosition()), v = b[0], t = 0;
+            while (left > 0 && t < 60) {
+                if (left < v) {
+                    t += left / v;
+                    break;
+                }
+                left -= v;
+                v *= Math.max(0.5, 1 - b[2]);
+                t++;
+            }
+            double drop = b[1] * t * (t + 1) / 2;
+            aim = base.add(c.vel.x * t, c.vel.y * Math.min(t, 3) + drop, c.vel.z * t);
+        }
+        return aim;
+    }
+
     private void fire(Vec3 aim, double dist) {
         long now = brain.now;
-        AiDifficulty d = self.difficulty;
-        if (now >= errUntil) {
-            float spread = d.aimError * (self.hurtTime > 0 ? 1.6f : 1f);
-            errYaw = (float) self.getRandom().nextGaussian() * spread;
-            errPitch = (float) self.getRandom().nextGaussian() * spread * 0.7f;
-            errUntil = now + 4;
-        }
         Vec3 delta = aim.subtract(self.getEyePosition());
         double h = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
-        float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f + errYaw;
-        float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG) + errPitch;
+        float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
+        float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
         self.setSprinting(false);
         brain.sprint = false;
         switch (TaczBot.shoot(self, pitch, yaw)) {
             case FIRED -> {
-                int max = switch (d) { case WEAK -> 3; case MEDIUM -> 5; case STRONG -> 8; };
-                if (dist > 30) max = Math.max(1, max / 2);
-                if (++burst >= max) {
+                // 近中距離連續射擊，遠距離短點射
+                if (dist > 35 && ++burst >= 4) {
                     burst = 0;
-                    holdFireUntil = now + switch (d) { case WEAK -> 18; case MEDIUM -> 9; case STRONG -> 4; };
+                    holdFireUntil = now + 4;
                 }
             }
             case NEED_DRAW -> {
@@ -176,37 +219,150 @@ final class AiCombat {
         return false;
     }
 
-    private void moveInFight(Vec3 enemy, double dist, double preferred) {
+    // ── 掩體與走位 ───────────────────────────────────────────────────────────
+
+    private void moveInFight(AiSenses.Contact c, Vec3 enemy, double dist, double preferred) {
+        if (!c.id.equals(coverTarget)) {
+            coverTarget = c.id;
+            coverPos = null;
+            nextCoverSearch = 0;
+        }
+        if (coverPos == null && brain.now >= nextCoverSearch) {
+            nextCoverSearch = brain.now + 30;
+            findCombatCover(enemy);
+        }
+        if (coverPos == null || !cycleCover(enemy)) dodge(enemy, dist, preferred);
+    }
+
+    /** 掩體循環。掩體失效時回傳 false。 */
+    private boolean cycleCover(Vec3 enemy) {
+        Vec3 cover = coverPos, peek = peekPos;
+        if (cover == null || peek == null) return false;
         long now = brain.now;
-        AiDifficulty d = self.difficulty;
-        Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
-        if (d == AiDifficulty.WEAK) {
-            brain.move = dist > preferred ? to : Vec3.ZERO;
-            return;
+        // 敵人繞過來了、掩體太遠或走不過去：換一個
+        if (!blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()) {
+            coverPos = null;
+            brain.nav.stop();
+            return false;
         }
-        if (now >= strafeUntil) {
-            strafe = self.getRandom().nextBoolean() ? 1 : -1;
-            strafeUntil = now + (d == AiDifficulty.STRONG ? 8 : 18) + self.getRandom().nextInt(14);
-        }
-        Vec3 side = new Vec3(-to.z, 0, to.x).scale(strafe);
-        double forward = dist > preferred + 5 ? 0.9 : dist < preferred - 5 ? -0.7 : 0;
-        if (d == AiDifficulty.STRONG) {
-            // 小隊分工：第 1 位正面壓制，其他人往兩側繞
-            int role = AiSquad.mates(self).indexOf(self) % 3;
-            if (role > 0 && dist > 10) {
-                side = new Vec3(-to.z, 0, to.x).scale(role == 1 ? 1 : -1);
-                forward = 0.35;
-            } else if (role == 0) {
-                side = side.scale(0.7);
+        ItemStack gun = self.getMainHandItem();
+        boolean empty = AiItems.isGun(gun) && TaczBot.loaded(gun) == 0;
+        switch (stance) {
+            case APPROACH -> {
+                if (horizontalSqr(cover) < 0.5) {
+                    stance = Stance.HIDE;
+                    stanceUntil = now + 15 + self.getRandom().nextInt(15);
+                } else {
+                    brain.walkTo(cover, 0.5);
+                }
             }
-            if (dist < 10 && self.onGround() && self.getRandom().nextInt(30) == 0) brain.jump = true;
+            case HIDE -> {
+                brain.wantCrouch = true;
+                if (horizontalSqr(cover) > 0.5) brain.walkTo(cover, 0.4);
+                if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 10 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+                    TaczBot.reload(self);
+                }
+                if (now >= stanceUntil && !TaczBot.isReloading(self)) {
+                    stance = Stance.PEEK;
+                    stanceUntil = now + 30 + self.getRandom().nextInt(21); // 1.5～2.5 秒
+                }
+            }
+            case PEEK -> {
+                if (horizontalSqr(peek) > 0.35) {
+                    brain.walkTo(peek, 0.4);
+                } else { // 探出去後小幅左右晃
+                    Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
+                    brain.move = new Vec3(-to.z, 0, to.x).scale((now / 6) % 2 == 0 ? 0.35 : -0.35);
+                }
+                if (now >= stanceUntil || empty) {
+                    stance = Stance.APPROACH;
+                    brain.nav.stop();
+                }
+            }
         }
-        Vec3 m = to.scale(forward).add(side);
-        brain.move = m.lengthSqr() > 1 ? m.normalize() : m;
-        if (self.horizontalCollision && self.onGround()) {
-            brain.jump = true;
+        brain.sprint = false;
+        return true;
+    }
+
+    /** 找一個敵人打不到、而且旁邊一步就能探頭開火的位置。 */
+    private void findCombatCover(Vec3 enemy) {
+        Vec3 eye = enemy.add(0, 1.6, 0);
+        Vec3 toSelf = new Vec3(self.getX() - enemy.x, 0, self.getZ() - enemy.z).normalize();
+        int role = self.difficulty == AiDifficulty.STRONG ? AiSquad.mates(self).indexOf(self) % 3 : 0;
+        double flank = role == 1 ? 1.0 : role == 2 ? -1.0 : 0; // 強：隊友往兩側拉交叉火力
+        double bestScore = Double.MAX_VALUE;
+        Vec3 bestCover = null, bestPeek = null;
+        for (int radius : new int[] { 4, 6, 8, 11, 14, 16 }) {
+            for (int i = 0; i < 12; i++) {
+                double a = i * Math.PI / 6;
+                BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(),
+                    self.getZ() + Math.sin(a) * radius);
+                if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
+                Vec3 at = Vec3.atBottomCenterOf(p);
+                double score = self.position().distanceTo(at);
+                if (flank != 0) {
+                    Vec3 dir = new Vec3(at.x - enemy.x, 0, at.z - enemy.z).normalize();
+                    Vec3 want = toSelf.yRot((float) (flank * Math.PI / 3));
+                    score += (1 - dir.dot(want)) * 12;
+                }
+                if (score >= bestScore || !blocked(eye, at.add(0, 0.9, 0))) continue;
+                Vec3 to = new Vec3(enemy.x - at.x, 0, enemy.z - at.z).normalize();
+                Vec3 side = new Vec3(-to.z, 0, to.x);
+                for (double off : new double[] { 1.0, -1.0, 1.8, -1.8 }) {
+                    Vec3 q = at.add(side.scale(off));
+                    BlockPos qp = AiNavigator.standPos(self.serverLevel(), q.x, at.y, q.z);
+                    if (qp == null || qp.getY() != p.getY()) continue;
+                    Vec3 peek = Vec3.atBottomCenterOf(qp);
+                    if (!blocked(eye, peek.add(0, 1.5, 0))) {
+                        bestScore = score;
+                        bestCover = at;
+                        bestPeek = peek;
+                        break;
+                    }
+                }
+            }
+            if (bestCover != null && flank == 0) break; // 最近的一圈就夠了
+        }
+        coverPos = bestCover;
+        peekPos = bestPeek;
+        stance = Stance.APPROACH;
+        if (bestCover != null) brain.nav.stop();
+    }
+
+    /** 空曠處：不規則左右橫移＋間歇蹲起，並維持適合這把槍的距離。 */
+    private void dodge(Vec3 enemy, double dist, double preferred) {
+        long now = brain.now;
+        Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
+        if (now >= strafeUntil) {
             strafe = -strafe;
+            strafeUntil = now + 5 + self.getRandom().nextInt(14);
+            if (self.getRandom().nextInt(3) == 0) crouchUntil = now + 4 + self.getRandom().nextInt(6);
         }
+        if (now < crouchUntil) brain.wantCrouch = true;
+        double forward = dist > preferred + 5 ? 0.7 : dist < preferred - 5 ? -0.6 : 0;
+        Vec3 m = to.scale(forward).add(new Vec3(-to.z, 0, to.x).scale(strafe)).normalize();
+        // 不要走下高處：前方一步下面 3 格都是空的就反向
+        BlockPos ahead = BlockPos.containing(self.getX() + m.x, self.getY() - 0.5, self.getZ() + m.z);
+        if (self.onGround() && self.serverLevel().getBlockState(ahead).isAir() && self.serverLevel().getBlockState(ahead.below()).isAir()
+            && self.serverLevel().getBlockState(ahead.below(2)).isAir()) {
+            strafe = -strafe;
+            m = m.scale(-1);
+        }
+        brain.move = m;
+        if (self.horizontalCollision) {
+            strafe = -strafe;
+            if (self.onGround()) brain.jump = true;
+        }
+    }
+
+    private boolean blocked(Vec3 from, Vec3 to) {
+        return self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
+            .getType() != HitResult.Type.MISS;
+    }
+
+    private double horizontalSqr(Vec3 p) {
+        double dx = p.x - self.getX(), dz = p.z - self.getZ();
+        return dx * dx + dz * dz;
     }
 
     private boolean meleeOrFlee(AiSenses.Contact c, double dist) {
@@ -214,18 +370,18 @@ final class AiCombat {
         Vec3 pos = c.predicted(brain.now);
         if (hasMelee && dist < 12) {
             brain.select(HotbarRules.PISTOL);
-            brain.lookAt(pos.add(0, c.aimHeight, 0));
             brain.walkTo(pos, 1.2);
-            if (dist < 2.2 && brain.now >= nextMelee && c.visible) {
+            brain.snapLook(pos.add(0, c.aimHeight, 0));
+            if (dist < 2.4 && brain.now >= nextMelee && c.visible) {
                 Player target = self.serverLevel().getPlayerByUUID(c.id); // 正看著的敵人
                 if (target != null) LrBot.swing(self, target);
-                nextMelee = brain.now + 16;
+                nextMelee = brain.now + 14;
             }
             return true;
         }
         if (dist < 22) { // 沒子彈：拉開距離
             Vec3 away = self.position().add(self.position().subtract(pos).normalize().scale(14));
-            brain.travel(away, 2);
+            brain.travelFlat(away, 2);
             return true;
         }
         return false;
@@ -233,12 +389,30 @@ final class AiCombat {
 
     // ── 脫離視線 ─────────────────────────────────────────────────────────────
 
+    /** 中／強：敵人躲起來時丟投擲物或用爆破武器。有丟（或開始射擊掩體）回傳 true。 */
+    private boolean tryGrenades(AiSenses.Contact c, Vec3 estimate, double dist) {
+        long age = brain.now - c.seenTick;
+        AiDifficulty d = self.difficulty;
+        if (d == AiDifficulty.WEAK || c.rough || age >= AiDifficulty.MEMORY_TICKS || dist <= 7 || dist >= 34) return false;
+        BlockPos cover = breakableCover(estimate.add(0, 1, 0));
+        if (cover != null) {
+            if (shootRpg(Vec3.atCenterOf(cover))) return true;
+            if (startThrow(AiItems.EXPLOSIVES, Vec3.atCenterOf(cover))) return true;
+        }
+        if (d == AiDifficulty.STRONG && age > 15) {
+            Vec3 retreat = exits.isEmpty() ? estimate.add(c.vel.scale(25)) : exits.get(0); // 先封退路
+            if (startThrow(AiItems.FIRE, retreat)) return true;
+        }
+        if (age > 25 && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
+        return d == AiDifficulty.STRONG && age > 15 && startThrow(AiItems.FLASH, estimate);
+    }
+
     private boolean pursue(AiSenses.Contact c) {
         long now = brain.now;
         long age = now - c.seenTick;
         AiDifficulty d = self.difficulty;
         TaczBot.aim(self, false);
-        // 弱：直線追最後目擊點；中／強：超過記憶時間後只靠最後位置＋移動向量推算
+        // 弱：直線追最後目擊點；中／強超過記憶時間後只靠最後位置＋移動向量推算
         Vec3 estimate = d == AiDifficulty.WEAK ? c.pos : c.predicted(now);
         double dist = self.position().distanceTo(estimate);
         if (dist < 2.5 && age > 20) { // 到了沒看到人：放棄這筆情報
@@ -246,20 +420,19 @@ final class AiCombat {
             return false;
         }
         if (bestGunSlot(dist) < 0) return false;
-        if (d != AiDifficulty.WEAK && !c.rough && age < 100 && dist > 7 && dist < 34) {
-            BlockPos cover = breakableCover(estimate.add(0, 1, 0));
-            if (cover != null) {
-                if (shootRpg(Vec3.atCenterOf(cover))) return true;
-                if (startThrow(AiItems.EXPLOSIVES, Vec3.atCenterOf(cover))) return true;
+
+        Vec3 escape = null;
+        if (d == AiDifficulty.STRONG && !c.rough && dist < 48) {
+            escape = AiTactics.escapeDir(c.pos, c.vel, self.position(), BattleRoyaleMode.get().circle());
+            if (now >= nextExitScan) {
+                nextExitScan = now + 40;
+                exits = AiTactics.exits(self.serverLevel(), c.pos, escape);
             }
-            // 躲起來了：中丟手榴彈逼位；強先封退路（燃燒瓶丟在他移動的前方）
-            if (d == AiDifficulty.STRONG && age > 15 && startThrow(AiItems.FIRE, estimate.add(c.vel.scale(25)))) return true;
-            if (age > 25 && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
-            if (d == AiDifficulty.STRONG && age > 15 && startThrow(AiItems.FLASH, estimate)) return true;
         }
+        if (tryGrenades(c, estimate, dist)) return true;
         if (d == AiDifficulty.WEAK && !c.rough && age < 60 && dist > 8 && dist < 22 && self.getRandom().nextInt(100) == 0
             && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
-        if (!c.rough) brain.support.pursuitSpecials(c, estimate, dist);
+        if (!c.rough) brain.support.pursuitSpecials(c, escape != null && !exits.isEmpty() ? exits.get(0) : estimate, dist);
 
         int slot = bestGunSlot(Math.min(dist, 15));
         if (slot >= 0) brain.select(slot);
@@ -268,14 +441,27 @@ final class AiCombat {
             TaczBot.reload(self);
         }
         Vec3 goal = estimate;
-        if (d == AiDifficulty.STRONG) {
-            Vec3 ahead = estimate.add(c.vel.scale(35)); // 往他撤退的方向截
-            Vec3 to = new Vec3(estimate.x - self.getX(), 0, estimate.z - self.getZ()).normalize();
+        if (escape != null) {
+            // 分工：第 1 位正面壓上；其他人卡出口／撤退路線與側翼，形成交叉火力
+            int mates = AiSquad.mates(self).size();
             int role = AiSquad.mates(self).indexOf(self) % 3;
-            double offset = role == 0 ? 0 : role == 1 ? 12 : -12;
-            goal = dist > 12 ? ahead.add(-to.z * offset, 0, to.x * offset) : ahead;
+            Vec3 side = new Vec3(-escape.z, 0, escape.x);
+            if (role == 1) {
+                goal = !exits.isEmpty() ? exits.get(0).add(escape.scale(3)) : estimate.add(escape.scale(14)).add(side.scale(8));
+            } else if (role == 2) {
+                goal = exits.size() > 1 ? exits.get(1) : estimate.add(side.scale(-14));
+            } else if (mates == 1) {
+                goal = !exits.isEmpty() && dist > 10 ? exits.get(0) : estimate.add(escape.scale(Math.min(10, dist * 0.4)));
+            }
+            // 到了卡位點就埋地雷、守著
+            if (role != 0 && horizontalSqr(goal) < 9) {
+                brain.support.useSpecial(Set.of(SpecialType.LAND_MINE, SpecialType.FIRE_MINE, SpecialType.SHOCK_MINE), null);
+                brain.snapLook(estimate.add(0, 1.4, 0));
+                return true;
+            }
         }
-        brain.walkTo(goal, 2);
+        brain.walkTo(goal, 1.5);
+        if (brain.nav.failed()) brain.walkTo(estimate, 1.5);
         if (dist < 28) brain.lookAt(estimate.add(0, 1.4, 0));
         return true;
     }
@@ -298,10 +484,10 @@ final class AiCombat {
             ItemStack gun = self.getInventory().getItem(slot);
             if (!AiItems.hasAmmo(self, gun) || !AiItems.gunType(gun).equals("rpg") || target.distanceTo(self.position()) < 9) continue;
             brain.select(slot);
-            brain.lookAt(target);
+            brain.snapLook(target);
             if (TaczBot.loaded(gun) == 0) {
                 if (!TaczBot.isReloading(self)) TaczBot.reload(self);
-            } else if (brain.angleTo(target) < 4 && brain.now >= holdFireUntil) {
+            } else if (brain.now >= holdFireUntil) {
                 fire(target, target.distanceTo(self.position()));
             }
             return true;
@@ -315,17 +501,21 @@ final class AiCombat {
         if (slot >= 0) brain.select(slot);
         Vec3 point = self.position().add(alert.dir().scale(18));
         if (self.difficulty == AiDifficulty.STRONG && brain.support.moveToCover(self.position().add(alert.dir().scale(24)))) {
-            brain.lookAt(point.add(0, 1.4, 0));
+            brain.snapLook(point.add(0, 1.4, 0));
             return;
         }
-        if (self.difficulty != AiDifficulty.WEAK && brain.now - alert.tick() > 20) brain.walkTo(point, 3);
-        brain.lookAt(point.add(0, 1.4, 0));
+        if (brain.now - alert.tick() > 20) {
+            brain.walkTo(point, 3);
+        } else { // 剛被打：橫移，不站著挨打
+            brain.move = new Vec3(-alert.dir().z, 0, alert.dir().x).scale((brain.now / 8) % 2 == 0 ? 1 : -1);
+        }
+        brain.snapLook(point.add(0, 1.4, 0));
     }
 
     // ── 投擲物 ───────────────────────────────────────────────────────────────
 
     /** 拿指定種類的投擲物朝 target 丟（照玩家流程：換到第 5 格、按住、放開）。 */
-    boolean startThrow(java.util.Set<String> ids, Vec3 target) {
+    boolean startThrow(Set<String> ids, Vec3 target) {
         if (throwTicks >= 0 || brain.now < nextThrow || self.position().distanceTo(target) < 6) return false;
         int from = AiItems.findThrowable(self, ids);
         if (from < 0) return false;
@@ -336,7 +526,7 @@ final class AiCombat {
         self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
         throwAt = target;
-        nextThrow = brain.now + switch (self.difficulty) { case WEAK -> 400; case MEDIUM -> 200; case STRONG -> 120; };
+        nextThrow = brain.now + switch (self.difficulty) { case WEAK -> 400; case MEDIUM -> 160; case STRONG -> 90; };
         return true;
     }
 
@@ -348,6 +538,8 @@ final class AiCombat {
         float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) (-(Mth.atan2(dy, h) * Mth.RAD_TO_DEG) - Math.min(30, h * 0.8)); // 拋物線抬高
         brain.look(yaw, pitch);
+        // 預備投擲時也左右移動
+        brain.move = new Vec3(-dz, 0, dx).normalize().scale((brain.now / 10) % 2 == 0 ? 0.6 : -0.6);
         if (++throwTicks >= 24) {
             self.releaseUsingItem();
             throwTicks = -1;

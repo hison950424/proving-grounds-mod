@@ -136,6 +136,34 @@ public final class TaczBot {
         }
     }
 
+    private static final java.util.Map<Object, double[]> BALLISTICS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 這把槍的子彈飛行資料 {每 tick 速度（格）、每 tick 下墜、每 tick 阻力}；查不到回傳 null。算提前量用。 */
+    @javax.annotation.Nullable
+    public static double[] ballistics(ItemStack gun) {
+        if (!init() || gun.isEmpty()) return null;
+        try {
+            Object g = getIGun.invoke(null, gun);
+            if (g == null) return null;
+            Object id = g.getClass().getMethod("getGunId", ItemStack.class).invoke(g, gun);
+            double[] cached = BALLISTICS.get(id);
+            if (cached != null) return cached;
+            Object opt = Class.forName("com.tacz.guns.api.TimelessAPI")
+                .getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, id);
+            if (!(opt instanceof java.util.Optional<?> o) || o.isEmpty()) return null;
+            Object data = o.get().getClass().getMethod("getGunData").invoke(o.get());
+            Object bullet = data.getClass().getMethod("getBulletData").invoke(data);
+            double[] out = {
+                ((Number) bullet.getClass().getMethod("getSpeed").invoke(bullet)).doubleValue() / 20.0,
+                ((Number) bullet.getClass().getMethod("getGravity").invoke(bullet)).doubleValue(),
+                ((Number) bullet.getClass().getMethod("getFriction").invoke(bullet)).doubleValue() };
+            BALLISTICS.put(id, out);
+            return out;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     /** 這疊物品是不是這把槍的子彈。 */
     public static boolean isAmmoFor(ItemStack gun, ItemStack ammo) {
         if (!init() || gun.isEmpty() || ammo.isEmpty()) return false;

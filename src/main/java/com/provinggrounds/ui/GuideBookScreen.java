@@ -669,7 +669,8 @@ public class GuideBookScreen extends Screen {
             new GuideCard("AI 敵人（管理員在大廳開啟）", "弱／中／強", List.of(
                 "• 娛樂模式：逐一指定每位 AI 的難度，按「加入 AI 敵人」才會編入名單；AI 只和 AI 組隊，真人隊缺人不會補 AI。",
                 "• 競技模式：AI 固定為「強」，按隊伍數量加入滿編 AI 隊。",
-                "• AI 只能靠親眼看到或被打到才知道你在哪裡：煙幕、牆壁、隱形、繞背都對 AI 有效。"
+                "• AI 只能靠親眼看到或被打到才知道你在哪裡：煙幕、牆壁、隱形、繞背都對 AI 有效。",
+                "• 三種難度槍法一樣準，差別在戰術：弱正面硬剛、中會用掩體與救隊友、強會包抄與封退路。"
             ), VisualKind.TEAM_BADGE, ItemStack.EMPTY, "", 0xFF80C8FF)
         )));
 

@@ -91,7 +91,7 @@ final class AiLoot {
             } else {
                 int gun = brain.combat.bestGunSlot(20);
                 if (gun >= 0) brain.select(gun);
-                // 近距離用箱子真正的高度找路（不同樓層）；走到了還是搆不到就放棄
+                // 用箱子真正的高度找路（不同樓層會先找樓梯）；走到了還是搆不到就放棄
                 if (brain.walkTo(at, 1.0)) finish();
             }
             if (brain.nav.failed()) finish();
