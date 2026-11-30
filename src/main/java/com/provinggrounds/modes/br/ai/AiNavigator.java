@@ -25,7 +25,8 @@ import java.util.Map;
  * 檔案: AiNavigator.java
  * 目的: 沿著 AiPathfinder 找到的路走：決定這 tick 往哪走、要不要跳、翻爬、蹲下或趴下，順手開門與打玻璃。
  *       走樓梯與矮通道時對準方塊中央直線通過。目標在別的樓層又找不到路時，先找附近的樓梯、梯子或門當中繼點。
- *       連續 1.5 秒幾乎沒移動就清掉路徑、把那一帶標成高成本再重找。
+ *       連續 1.5 秒都在 2 格內打轉（淨位移不到 2 格）就清掉路徑、把那一帶標成高成本再重找；
+ *       蹲下、趴下、使用物品時本來就走得慢，改用 0.5 格判定。
  *       被矮門楣擋住時先蹲、還過不去就趴；門口與低天花板下不跳；室內原地打轉 2 秒就找通往室外的門、樓梯或玻璃脫困。
  */
 final class AiNavigator {
@@ -429,11 +430,14 @@ final class AiNavigator {
         return true;
     }
 
-    /** 連續 1.5 秒水平幾乎沒動：清路徑、把附近標成高成本、跳開。 */
+    /** 連續 1.5 秒淨水平位移不到 2 格（原地或小範圍迂迴）：清路徑、把附近標成高成本、跳開。 */
     private void checkStuck(long now) {
         if (now - checkTick < STUCK_TICKS) return;
         double dx = self.getX() - checkPos.x, dz = self.getZ() - checkPos.z;
-        if (dx * dx + dz * dz < 0.25) {
+        // 蹲、趴、用物品時 1.5 秒本來就走不到 2 格，避免誤判
+        boolean slow = self.isShiftKeyDown() || self.getPose() == net.minecraft.world.entity.Pose.SWIMMING || self.isUsingItem();
+        double limit = slow ? 0.5 : 2.0;
+        if (dx * dx + dz * dz < limit * limit) {
             stuck++;
             unstickTicks = 10;
             unstickSide = self.getRandom().nextBoolean() ? 1 : -1;
