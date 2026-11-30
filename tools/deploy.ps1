@@ -1,0 +1,99 @@
+﻿# 檔案: deploy.ps1
+# 目的: 「一鍵編譯與部署.bat」的第 2～4 步：替換客戶端與伺服器的模組 → 打包客戶端 zip 到桌面 → 啟動伺服器並篩選報錯。
+#   路徑讀 tools\release.local.json（modsDirs、clientInstance、packName）。-BuildFailed 只顯示紅字（編譯失敗時）。
+param([switch]$BuildFailed)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$enc = New-Object System.Text.UTF8Encoding $false
+function Stop-Deploy([string]$msg) { Write-Host "停止：$msg" -ForegroundColor Red; exit 1 }
+if ($BuildFailed) { Stop-Deploy '編譯失敗，沒有替換任何檔案。請看上面的錯誤訊息。' }
+
+$cfg = Get-Content (Join-Path $PSScriptRoot 'release.local.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$modsDirs = @($cfg.modsDirs | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) })
+$instance = [Environment]::ExpandEnvironmentVariables($cfg.clientInstance)
+$mcDir = Join-Path $instance 'minecraft'
+
+$m = [regex]::Match((Get-Content (Join-Path $root 'gradle.properties') -Raw), '(?m)^mod_version=(\S+)')
+$version = $m.Groups[1].Value
+$jar = Join-Path $root "build\libs\provinggrounds-$version.jar"
+if (-not (Test-Path -LiteralPath $jar)) { Stop-Deploy "找不到編譯好的 $jar" }
+
+# ── 2. 替換模組 ──
+Write-Host "[2/4] 替換模組（$version）" -ForegroundColor Cyan
+$running = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
+    Where-Object { $_.CommandLine -match 'forge/1\.20\.1-[\d.]+/win_args\.txt|Proving Grounds_Client_Mod' }
+if ($running) { Stop-Deploy '伺服器或 Minecraft 客戶端還開著，請全部關閉後再執行一次。' }
+foreach ($dir in $modsDirs) { if (-not (Test-Path -LiteralPath $dir)) { Stop-Deploy "找不到資料夾：$dir" } }
+foreach ($dir in $modsDirs) {
+    Get-ChildItem -LiteralPath $dir -File -Filter '*.jar' |
+        Where-Object { $_.Name -like 'provinggrounds-*.jar' -or $_.Name -like 'proving-grounds-mod*.jar' } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force; Write-Host "  刪除舊版：$($_.FullName)" }
+    Copy-Item -LiteralPath $jar -Destination $dir -Force
+    Write-Host "  已放入：$dir" -ForegroundColor Green
+}
+
+# ── 3. 打包客戶端模組包 ──
+Write-Host '[3/4] 打包客戶端模組包到桌面' -ForegroundColor Cyan
+$packName = $cfg.packName
+$zipPath = Join-Path ([Environment]::GetFolderPath('Desktop')) "$packName.zip"
+$forge = '47.4.8'
+$mmc = Join-Path $instance 'mmc-pack.json'
+if (Test-Path -LiteralPath $mmc) {
+    $f = (Get-Content -LiteralPath $mmc -Raw | ConvertFrom-Json).components | Where-Object { $_.uid -eq 'net.minecraftforge' }
+    if ($f) { $forge = $f.version }
+}
+# 不放進模組包的東西（備份、紀錄、存檔、截圖等）
+$exclude = @('mods-backup', 'tacz_backup', 'logs', 'crash-reports', 'saves', 'screenshots', 'servers.dat_old',
+             'coremods', 'texturepacks', 'server-resource-packs', '.fabric', 'downloads')
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$tmp = "$zipPath.tmp"
+if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+$zip = [System.IO.Compression.ZipFile]::Open($tmp, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    # Modrinth 格式（Prism 可直接匯入）：modrinth.index.json ＋ overrides/
+    $index = [ordered]@{
+        formatVersion = 1; game = 'minecraft'; versionId = $version; name = $packName
+        summary = "Proving Grounds 客戶端（模組 v$version）"
+        files = @(); dependencies = [ordered]@{ minecraft = '1.20.1'; forge = $forge }
+    }
+    $w = New-Object System.IO.StreamWriter($zip.CreateEntry('modrinth.index.json').Open(), $enc)
+    try { $w.Write(($index | ConvertTo-Json -Depth 5)) } finally { $w.Dispose() }
+    foreach ($top in Get-ChildItem -LiteralPath $mcDir -Force) {
+        if ($exclude -contains $top.Name) { continue }
+        $files = if ($top.PSIsContainer) { Get-ChildItem -LiteralPath $top.FullName -Recurse -File -Force } else { @($top) }
+        foreach ($file in $files) {
+            $rel = $file.FullName.Substring($mcDir.Length + 1).Replace('\', '/')
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, "overrides/$rel",
+                [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+} finally { $zip.Dispose() }
+Move-Item -LiteralPath $tmp -Destination $zipPath -Force
+Write-Host "  完成：$zipPath" -ForegroundColor Green
+
+# ── 4. 啟動測試伺服器，只顯示報錯 ──
+$serverDir = Split-Path -Parent $modsDirs[0]
+$winArgs = Get-ChildItem (Join-Path $serverDir 'libraries\net\minecraftforge\forge\*\win_args.txt') | Select-Object -Last 1
+if (-not $winArgs) { Stop-Deploy "在 $serverDir 找不到 Forge 啟動參數" }
+$java = 'C:\Program Files\Java\jdk-17\bin\java.exe'
+if (-not (Test-Path -LiteralPath $java)) { $java = 'java' }
+$rel = $winArgs.FullName.Substring($serverDir.Length + 1).Replace('\', '/')
+$logDir = Join-Path $root 'logs'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$logFile = Join-Path $logDir 'deploy-server.log'
+Write-Host '[4/4] 啟動測試伺服器（只顯示 ERROR／Exception／Mixin；要關閉請在這個視窗輸入 stop 按 Enter）' -ForegroundColor Cyan
+Write-Host "  完整日誌：$logFile"
+Set-Location $serverDir
+$ErrorActionPreference = 'Continue' # java 寫到錯誤輸出時不要中斷腳本
+$writer = New-Object System.IO.StreamWriter($logFile, $false, $enc)
+$writer.AutoFlush = $true
+$count = 0
+try {
+    & $java '@user_jvm_args.txt' "@$rel" nogui 2>&1 | ForEach-Object {
+        $line = "$_"
+        $writer.WriteLine($line)
+        if ($line -match 'ERROR|Exception|Mixin|FATAL|Caused by') { $count++; Write-Host $line -ForegroundColor Red }
+        elseif ($line -match 'Done \(') { Write-Host $line -ForegroundColor Green; Write-Host '  伺服器啟動完成，測完輸入 stop 關閉。' -ForegroundColor Green }
+    }
+} finally { $writer.Dispose() }
+Write-Host "伺服器已結束，共篩出 $count 行報錯／相關訊息。" -ForegroundColor Cyan

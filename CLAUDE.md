@@ -1,0 +1,33 @@
+# Proving Grounds 模組守則（CLAUDE.md 與 GEMINI.md 內容相同；與其他文件衝突時以本檔為準）
+
+## 1. 環境與架構
+- MC 1.20.1／Forge 47.3.0（伺服器 47.4.8）／Java 17；ID `provinggrounds`。以下路徑省略 `src/main/java/com/provinggrounds/`。
+- 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
+- Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
+- 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange
+- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer
+
+## 2. 註冊表
+- 方塊、方塊實體、選單、創造分頁、一般物品：`registry/PGBlocks`
+- 特殊道具物品、藥水效果、實體、音效：`special/SpecialRegistry`
+
+## 3. 現有遊戲機制摘要
+- 大逃殺：`modes/BattleRoyaleMode`、`modes/br/`（含排位 RankSystem）。
+- 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
+- 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`；模式規則 `DomGear`。
+- 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；TACZ 只能在 `compat/` 以反射存取。
+
+特殊道具（62 種）：
+- 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷。
+- 機動：彈簧鞋、靜音靴、傳送珠、回溯點、回溯點加強版、隱形斗篷、強心劑、一雙溜冰鞋、送大家一雙溜冰鞋、無實體化、擬態、殘影分身、重新跳傘器、多人重新跳傘器、多人重新跳傘指定器。
+- 防護：擊退盾、煙幕彈、不死圖騰、護盾泡泡、急救針、護甲修復包、強化護甲修復包、圈外庇護、臨時雪牆。
+- 攻擊控場：致盲珠、擊退風暴彈、地雷、燃燒地雷、震爆地雷、毒氣彈、定身球、火焰鑽頭、雷神錘、雷神錘加強版、磁人手榴彈。
+- 干擾趣味：假的普通箱、假的中階箱、假的高階箱、信號槍、不可控的洗腦工具、賭徒釣竿、沒救的賭徒釣竿、欸你看、欸你們看、欸幹你手上有蟑螂、領域展開:刀戰、敵我不分、被害妄想症、123木頭人、走火詛咒、簡陋的空間交換器、空間交換器、顯示干擾器、過熱詛咒。
+
+## 4. 開發與省額度規範（強制）
+- 全程用繁體中文回覆與寫註解。
+- 嚴禁主動執行 `./gradlew build`、`runServer`、`runClient`、檔案搬移、打包壓縮等耗額度指令；改完只列修改檔案清單，使用者自己跑「一鍵編譯與部署.bat」測試。
+- 新增特殊道具先參考註冊表與現有寫法，不重複掃描無關檔案。
+- Mixin 優先 `@Inject`／`@ModifyVariable`，嚴禁 `@Overwrite`。
+- 新增或修改物品後，同步更新 CLAUDE.md 與 GEMINI.md 的第 3 節。
+- `.json`／`.mcfunction` 用 UTF-8 無 BOM。接手先讀 `docs/HANDOFF.md`；與另一個 AI 輪流，不切分支、不覆蓋他人未提交修改。
