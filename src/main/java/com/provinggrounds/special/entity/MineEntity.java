@@ -26,7 +26,7 @@ import java.util.UUID;
  * 檔案: MineEntity.java
  * 目的: 地雷引擎（計畫書 4 的 B4）：偵查地雷（藍）、地雷（棕）、燃燒地雷（紅橘）、震爆地雷（白）。
  *   - 只有放置者與隊友看得到（MineRenderer 只對同隊畫出來；不能被點到、不能被打到）。
- *   - 敵人進入 mine_trigger_radius（2 格）內觸發，mine_delay_seconds（0.5 秒）後依型別產生效果，效果半徑 mine_effect_radius（3.5 格）。
+ *   - 敵人進入 mine_trigger_radius_v2（3 格）內觸發，mine_delay_seconds（0.5 秒）後依型別產生效果，效果半徑 mine_effect_radius（3.5 格）。
  *   - 每場開始與結束清除（SpecialWorld.cleanup）。
  */
 public class MineEntity extends Entity {

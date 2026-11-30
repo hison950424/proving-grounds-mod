@@ -65,7 +65,7 @@ public final class SpecialConfig {
         shockConcussSeconds = b.comment("衝擊波附帶的震盪秒數").defineInRange("shock_concuss_seconds", 10.0, 0.0, 120.0);
         shockKnockback = b.comment("衝擊波震飛力道（占位）").defineInRange("shock_knockback", 1.6, 0.0, 10.0);
         concussStrength = b.comment("震盪：視角晃動的最大角度（度）。原本的鍵 concuss_strength（6）已停用，改名後預設 12（計畫書 6 A16：晃動 +100%）").defineInRange("concuss_strength_v2", 12.0, 0.0, 45.0);
-        mineTriggerRadius = b.comment("地雷：敵人進入幾格內觸發").defineInRange("mine_trigger_radius", 2.0, 0.5, 10.0);
+        mineTriggerRadius = b.comment("地雷：敵人進入幾格內觸發").defineInRange("mine_trigger_radius_v2", 3.0, 0.5, 10.0);
         mineDelaySeconds = b.comment("地雷：觸發後幾秒產生效果").defineInRange("mine_delay_seconds", 0.5, 0.0, 10.0);
         mineEffectRadius = b.comment("地雷：效果半徑（格）").defineInRange("mine_effect_radius", 3.5, 0.5, 20.0);
         fakeCrateDamage = b.comment("假箱：打開的人受到的傷害").defineInRange("fake_crate_damage", 10.0, 0.0, 1000.0);
