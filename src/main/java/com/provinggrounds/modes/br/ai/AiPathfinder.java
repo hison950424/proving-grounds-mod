@@ -1,5 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.core.BlockProtection;
+import com.provinggrounds.data.BlockLedger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -24,7 +26,8 @@ import java.util.PriorityQueue;
  * 檔案: AiPathfinder.java
  * 目的: 自製的 AI 尋路（A* 演算法），照「玩家能做的動作」找路：
  *       走路、斜走、跳上一格、往下跳（3 格內不摔傷）、翻爬 1.5～3 格高的牆、爬梯子、開木門與柵欄門、游泳；
- *       避開岩漿、火、仙人掌，貼牆與落水的路比較貴。到不了目標時回傳「最接近目標」的一段路。
+ *       避開岩漿、火、仙人掌，落水的路比較貴。到不了目標時回傳「最接近目標」的一段路。
+ *       可以打破的玻璃（玩家也打得破的地方）算成「多花一點時間的通道」：比繞路划算才會走那裡。
  */
 final class AiPathfinder {
 
@@ -34,6 +37,8 @@ final class AiPathfinder {
     record Step(Vec3 pos, Move move) {}
 
     private static final int MAX_NODES = 2000;
+    /** 打破一格玻璃的代價（約等於多走幾格）。 */
+    private static final double GLASS_COST = 4;
     private static final int[][] DIRS = { {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1} };
     private static final double NONE = Double.NaN;
 
@@ -57,16 +62,25 @@ final class AiPathfinder {
     private final Map<BlockPos, Node> nodes = new HashMap<>();
     private final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.score, b.score));
 
-    private AiPathfinder(ServerLevel level) {
+    private final boolean breakGlass;
+
+    private AiPathfinder(ServerLevel level, boolean breakGlass) {
         this.level = level;
+        this.breakGlass = breakGlass;
     }
 
     /**
      * 找從 from 走到 goal 附近（水平 near 格內；anyHeight = 高度不限）的路。
      * 回傳空清單 = 完全走不動。
      */
-    static List<Step> find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean canClimb) {
-        return new AiPathfinder(level).search(from, goal, Math.max(0.8, near), anyHeight, canClimb);
+    static List<Step> find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean canClimb, boolean breakGlass) {
+        return new AiPathfinder(level, breakGlass).search(from, goal, Math.max(0.8, near), anyHeight, canClimb);
+    }
+
+    /** 這格是不是 AI 打得破的玻璃（玻璃、玻璃片、鐵欄杆，且這個位置允許破壞）。 */
+    static boolean breakable(ServerLevel level, BlockPos p) {
+        BlockState s = level.getBlockState(p);
+        return BlockLedger.isGlass(s) && s.getDestroySpeed(level, p) >= 0 && BlockProtection.allowsGlassDamage(level, p);
     }
 
     private List<Step> search(Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean canClimb) {
@@ -137,6 +151,11 @@ final class AiPathfinder {
                 if (Double.isNaN(f)) continue;
                 double diff = f - n.floor;
                 double cost = diagonal ? 1.414 : 1.0;
+                int glass = glassIn(p);
+                if (glass > 0) {
+                    if (diagonal || Math.abs(diff) > 0.6) continue; // 只從正面、平地打穿
+                    cost += GLASS_COST * glass;
+                }
                 Move move;
                 if (diff >= -0.6 && diff <= 0.6) {
                     move = Move.WALK;
@@ -165,7 +184,7 @@ final class AiPathfinder {
         for (int dy : new int[] { 1, -1 }) {
             BlockPos p = n.pos.above(dy);
             boolean ladder = level.getBlockState(p).is(BlockTags.CLIMBABLE) || level.getBlockState(n.pos).is(BlockTags.CLIMBABLE);
-            if (!ladder || !clear(p.getX(), p.getY() + 0.05, p.getY() + 1.8, p.getZ())) continue;
+            if (!ladder || glassIn(p) > 0 || !clear(p.getX(), p.getY() + 0.05, p.getY() + 1.8, p.getZ())) continue;
             double f = level.getBlockState(p).is(BlockTags.CLIMBABLE) ? p.getY() : floor(p);
             if (!Double.isNaN(f)) relax(n, p, f, Move.LADDER, 1.6, goal, anyHeight);
         }
@@ -197,12 +216,18 @@ final class AiPathfinder {
         return result;
     }
 
+    /** 站到這格要打破幾塊玻璃（腳與頭的高度）。 */
+    private int glassIn(BlockPos p) {
+        if (!breakGlass) return 0;
+        return (breakable(level, p) ? 1 : 0) + (breakable(level, p.above()) ? 1 : 0);
+    }
+
     private double computeFloor(BlockPos p) {
         if (!level.isLoaded(p)) return NONE;
         BlockState here = level.getBlockState(p);
         BlockState under = level.getBlockState(p.below());
         if (hazard(here) || hazard(under)) return NONE;
-        VoxelShape shape = openable(here) ? null : here.getCollisionShape(level, p);
+        VoxelShape shape = openable(here) || (breakGlass && breakable(level, p)) ? null : here.getCollisionShape(level, p);
         double f;
         if (shape != null && !shape.isEmpty()) {
             double top = shape.bounds().maxY;
@@ -217,21 +242,25 @@ final class AiPathfinder {
         } else {
             return NONE;
         }
-        return clear(p.getX(), f + 0.02, f + 1.8, p.getZ()) ? f : NONE;
+        return clear(p.getX(), f + 0.02, f + 1.8, p.getZ(), breakGlass) ? f : NONE;
     }
 
     private boolean passableColumn(int x, double floor, int z) {
         return clear(x, floor + 0.62, floor + 1.8, z);
     }
 
-    /** (x, z) 這一柱從 y0 到 y1 玩家身體寬度內沒有碰撞方塊（木門、柵欄門當作可通過，走到時會打開）。 */
     private boolean clear(int x, double y0, double y1, int z) {
+        return clear(x, y0, y1, z, false);
+    }
+
+    /** (x, z) 這一柱從 y0 到 y1 玩家身體寬度內沒有碰撞方塊（木門、柵欄門當作可通過，走到時會打開）。 */
+    private boolean clear(int x, double y0, double y1, int z, boolean throughGlass) {
         AABB box = new AABB(x + 0.2, y0, z + 0.2, x + 0.8, Math.max(y1, y0 + 0.05), z + 0.8);
         // 從下面一格開始檢查：柵欄、牆的碰撞箱會高出自己那一格
         for (int y = (int) Math.floor(y0) - 1; y <= (int) Math.floor(box.maxY); y++) {
             BlockPos p = new BlockPos(x, y, z);
             BlockState s = level.getBlockState(p);
-            if (s.isAir() || openable(s)) continue;
+            if (s.isAir() || openable(s) || (throughGlass && y >= (int) Math.floor(y0) && breakable(level, p))) continue;
             if (hazard(s) && y >= (int) Math.floor(y0)) return false;
             VoxelShape shape = s.getCollisionShape(level, p);
             if (shape.isEmpty()) continue;

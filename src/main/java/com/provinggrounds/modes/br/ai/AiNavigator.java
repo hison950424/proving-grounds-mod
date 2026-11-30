@@ -1,6 +1,8 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.WallClimb;
+import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -36,6 +38,8 @@ final class AiNavigator {
     private int unstickTicks;
     private double unstickSide = 1;
     private int climbJumpTicks;
+    @Nullable private BlockPos glass;
+    private long glassSince;
 
     /** 這 tick 想前進的水平方向（零向量 = 不動）。 */
     Vec3 move = Vec3.ZERO;
@@ -44,6 +48,8 @@ final class AiNavigator {
     @Nullable Float forceYaw;
     /** 正在翻爬的落腳點。 */
     @Nullable Vec3 climbEnd;
+    /** 擋在路上、這 tick 要打破的玻璃。 */
+    @Nullable BlockPos breaking;
 
     AiNavigator(AiPlayer self) { this.self = self; }
 
@@ -56,6 +62,7 @@ final class AiNavigator {
         move = Vec3.ZERO;
         jump = false;
         forceYaw = null;
+        breaking = null;
         stuck = 0;
         climbJumpTicks = 0;
     }
@@ -64,6 +71,7 @@ final class AiNavigator {
     boolean moveTo(Vec3 target, double near, boolean anyHeight, long now) {
         jump = false;
         forceYaw = null;
+        breaking = null;
         double dx = target.x - self.getX(), dz = target.z - self.getZ();
         if (dx * dx + dz * dz <= near * near && (anyHeight || Math.abs(target.y - self.getY()) < 2)) {
             stop();
@@ -81,7 +89,8 @@ final class AiNavigator {
         }
         boolean used = path == null || (index >= path.size() && now - lastSearch >= 8);
         if (climbJumpTicks == 0 && (used || now >= nextRepath) && takeBudget(now)) {
-            path = AiPathfinder.find(self.serverLevel(), self.position(), target, near, anyHeight, true);
+            boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
+            path = AiPathfinder.find(self.serverLevel(), self.position(), target, near, anyHeight, true, hasMelee);
             index = 0;
             lastSearch = now;
             nextRepath = now + 30 + self.getRandom().nextInt(20);
@@ -102,6 +111,26 @@ final class AiNavigator {
                     nz = step.pos().z - self.getZ();
                     ny = step.pos().y - self.getY();
                     h = Math.sqrt(nx * nx + nz * nz);
+                }
+            }
+            // 下一步的位置被玻璃擋著：停下來打破它
+            BlockPos cell = BlockPos.containing(step.pos().x, step.pos().y + 0.01, step.pos().z);
+            for (BlockPos pos : new BlockPos[] { cell.above(), cell }) {
+                if (self.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) < 12
+                    && AiPathfinder.breakable(self.serverLevel(), pos)) {
+                    if (!pos.equals(glass)) {
+                        glass = pos;
+                        glassSince = now;
+                    } else if (now - glassSince > 60) { // 一直打不到：放棄這條路
+                        glass = null;
+                        path = null;
+                        stuck++;
+                        return false;
+                    }
+                    breaking = pos;
+                    checkTick = now; // 打玻璃時站著不算卡住
+                    move = Vec3.ZERO;
+                    return false;
                 }
             }
             dir = h < 0.08 ? Vec3.ZERO : new Vec3(nx / h, 0, nz / h);

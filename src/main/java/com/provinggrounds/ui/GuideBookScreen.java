@@ -640,7 +640,8 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, menuKey, 0xFF60C0FF),
             new GuideCard("大地圖與戰術標點", "團隊情報共享", List.of(
                 "• 大地圖（大逃殺內按大地圖鍵或主選單預覽）：檢視整張地圖、區域名稱、白圈／藍圈、紫色復活祭壇與空投落點。",
-                "• " + pingKey + " 或 滑鼠中鍵（戰術標點）：在準星指向位置建立標記，隊友畫面與大地圖會同步顯示方向與距離。"
+                "• " + pingKey + " 或 滑鼠中鍵（戰術標點）：在準星指向位置建立標記，隊友畫面與大地圖會同步顯示方向與距離。",
+                "• 地圖標點：大地圖左鍵點一下（按住拖曳是移動地圖），或按標點鍵時自動標上；每人一個、不會消失，標新的會取代舊的。"
             ), VisualKind.CIRCLE_DIAGRAM, ItemStack.EMPTY, "", 0xFF60C0FF),
             new GuideCard("介面中移動、輸入法鎖定與 HUD", "操作手感保護", List.of(
                 "• 開啟箱子、背包、選單或大地圖時，仍可用 WASD、" + jumpKey + "、" + quietKey + "、" + sneakKey + "、" + proneKey + " 持續移動閃避（打字時自動暫停）。",

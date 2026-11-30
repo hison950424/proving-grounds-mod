@@ -190,6 +190,7 @@ public final class MapRender {
             float alpha = 1f - Math.min(1f, f.age() / 60f) * 0.7f;
             arrow(g, font, sx, sz, f.yaw(), withAlpha(ENEMY, alpha));
         }
+        drawMarks0(g, font, v, names);
         // 標點（自己黃色、隊友藍色；敵我不分期間隱藏隊友標點）
         for (ClientPing.MapPing p : ClientPing.mapPings()) {
             if (hideMates && !p.self()) continue;
@@ -202,6 +203,30 @@ public final class MapRender {
             int sx = (int) v.px(e.x()), sz = (int) v.pz(e.z());
             box(g, sx, sz, 3, 0xFFFFFFFF);
             box(g, sx, sz, 2, (now / 250) % 2 == 0 ? 0xFFFF3030 : 0xFFB00000);
+        }
+    }
+
+    /** 地圖標點（每人一個、不會過期）：倒三角形尖端指著標的位置；自己黃色、隊友藍色。 */
+    public static void drawMarks(GuiGraphics g, Font font, View v, boolean names) {
+        g.drawManaged(() -> drawMarks0(g, font, v, names));
+    }
+
+    private static void drawMarks0(GuiGraphics g, Font font, View v, boolean names) {
+        net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
+        if (me == null) return;
+        boolean hideMates = me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get());
+        for (com.provinggrounds.network.MapMarkSyncPacket.Mark m : ClientPing.marks()) {
+            boolean self = m.owner().equals(me.getUUID());
+            if (hideMates && !self) continue;
+            int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
+            int c = 0xFF000000 | (self ? 0xFFE040 : ClientTeamColors.MATE);
+            int tx = sx - font.width("▼") / 2, ty = sz - 8;
+            g.drawString(font, "▼", tx - 1, ty, 0xFF000000, false);
+            g.drawString(font, "▼", tx + 1, ty, 0xFF000000, false);
+            g.drawString(font, "▼", tx, ty - 1, 0xFF000000, false);
+            g.drawString(font, "▼", tx, ty + 1, 0xFF000000, false);
+            g.drawString(font, "▼", tx, ty, c, false);
+            if (names && !self) g.drawString(font, m.name(), sx - font.width(m.name()) / 2, ty - 10, c, true);
         }
     }
 

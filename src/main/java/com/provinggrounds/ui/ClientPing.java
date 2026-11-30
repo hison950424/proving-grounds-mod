@@ -37,6 +37,7 @@ import java.util.UUID;
  *   - 標點顯示 5 秒：0～2 秒不透明度 100%、2～5 秒 35%，之後消失；同一個人再標一次會取代上一個標點。
  *   - 標點的位置畫一個記號，下面顯示「離自己幾公尺」（隊友的標點另外顯示是誰標的）；畫在畫面最上層，不會被方塊擋住。
  *   - 小地圖、大地圖上也會畫出標點（MapRender）。
+ *   - 地圖標點（每人一個）不會過期：按 X 或大地圖左鍵點擊更新，清單由伺服器同步（MapMarkSyncPacket）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientPing {
@@ -50,7 +51,26 @@ public final class ClientPing {
     private record Ping(Vec3 pos, String name, boolean self, long start) {}
     private static final Map<UUID, Ping> PINGS = new HashMap<>();
 
+    private static java.util.List<com.provinggrounds.network.MapMarkSyncPacket.Mark> marks = java.util.List.of();
+
     private ClientPing() {}
+
+    public static void receiveMarks(java.util.List<com.provinggrounds.network.MapMarkSyncPacket.Mark> list) {
+        marks = java.util.List.copyOf(list);
+    }
+
+    /** 自己看得到的地圖標點（自己與隊友的）。 */
+    public static java.util.List<com.provinggrounds.network.MapMarkSyncPacket.Mark> marks() {
+        return marks;
+    }
+
+    /** 大地圖左鍵點擊：把自己的地圖標點移到這裡。 */
+    public static void markOnMap(double x, double z) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.isSpectator()) return;
+        PGNetwork.sendToServer(new PingPacket(x, 0, z, true));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.8f, 0.125f));
+    }
 
     public static void receive(PingSyncPacket p) {
         Minecraft mc = Minecraft.getInstance();
@@ -64,13 +84,13 @@ public final class ClientPing {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null) { PINGS.clear(); return; }
+        if (p == null) { PINGS.clear(); marks = java.util.List.of(); return; }
         long now = System.currentTimeMillis();
         PINGS.values().removeIf(g -> now - g.start() > SHOW_MS);
         while (KEY.consumeClick()) {
             if (mc.screen != null || p.isSpectator()) continue;
             Vec3 at = aimed(mc, p);
-            if (at != null) PGNetwork.sendToServer(new PingPacket(at.x, at.y, at.z));
+            if (at != null) PGNetwork.sendToServer(new PingPacket(at.x, at.y, at.z, false));
         }
     }
 

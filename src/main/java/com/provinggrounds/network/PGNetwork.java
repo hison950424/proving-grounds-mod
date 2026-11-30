@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "40"; // 40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "41"; // 41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -101,6 +101,8 @@ public final class PGNetwork {
             PingPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 標點
         CHANNEL.registerMessage(id++, PingSyncPacket.class, PingSyncPacket::encode, PingSyncPacket::decode,
             PingSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 標點同步給隊友
+        CHANNEL.registerMessage(id++, MapMarkSyncPacket.class, MapMarkSyncPacket::encode, MapMarkSyncPacket::decode,
+            MapMarkSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 地圖標點
         CHANNEL.registerMessage(id++, DomGearPacket.class, DomGearPacket::encode, DomGearPacket::decode,
             DomGearPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 佔點特殊物品裝備（計畫書 8）
         CHANNEL.registerMessage(id++, DomGearActionPacket.class, DomGearActionPacket::encode, DomGearActionPacket::decode,

@@ -25,7 +25,7 @@ import java.util.List;
  * 目的: 大地圖與大廳地圖預覽（只在客戶端使用）。遊戲中按 M 打開；大廳為大逃殺模式時也可從選單開啟預覽。
  *   顯示：地形俯視圖、進行中的安全區（白）／下一圈（淺藍虛線）／空投／隊友／敵人／自己；
  *         大廳預覽時顯示選定地圖的虛線邊界與地形（若玩家位在該地圖範圍內才顯示自己座標）。
- *   操作：滾輪縮放（以滑鼠位置為中心）、左鍵拖曳移動、一般玩家右鍵回到全圖；
+ *   操作：滾輪縮放（以滑鼠位置為中心）、左鍵點一下標點（每人一個）、左鍵按住拖曳移動、一般玩家右鍵回到全圖；
  *         管理員右鍵可開啟選單選擇「傳送到此處（TP）」或「重設全圖視角」。
  */
 public class BigMapScreen extends Screen {
@@ -43,6 +43,10 @@ public class BigMapScreen extends Screen {
     private int seenMapId = Integer.MIN_VALUE;
     private long seenMapVer = Long.MIN_VALUE;
     private boolean dragging;
+    /** 按下左鍵的位置；移動超過幾像素才算拖移，沒超過放開就是標點。 */
+    private double pressX, pressY;
+    private boolean dragMoved;
+    private static final double CLICK_SLOP = 3;
 
     private boolean ctxOpen;
     private int ctxX, ctxY, ctxW, ctxH;
@@ -300,13 +304,21 @@ public class BigMapScreen extends Screen {
             else resetView();
             return true;
         }
-        if (button == 0) { dragging = true; return true; }
+        if (button == 0) {
+            dragging = true;
+            dragMoved = false;
+            pressX = mx;
+            pressY = my;
+            return true;
+        }
         return false;
     }
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (dragging && button == 0) {
+            if (!dragMoved && Math.hypot(mx - pressX, my - pressY) <= CLICK_SLOP) return true;
+            dragMoved = true;
             viewX -= dx / mapSize * span;
             viewZ -= dy / mapSize * span;
             clampView();
@@ -317,6 +329,9 @@ public class BigMapScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
+        if (button == 0 && dragging && !dragMoved && inMap(mx, my)) {
+            ClientPing.markOnMap(viewX + (pressX - mapX) / mapSize * span, viewZ + (pressY - mapY) / mapSize * span);
+        }
         dragging = false;
         return super.mouseReleased(mx, my, button);
     }
@@ -374,6 +389,7 @@ public class BigMapScreen extends Screen {
                 MapRender.drawCircle(g, v, lobbyMap.cx(), lobbyMap.cz(), lobbyMap.radius(), MapRender.ZONE, 1.5f, true);
             }
             if (curId >= 0) MapRender.drawAltarMarkers(g, v, ClientMapData.altars(curId));
+            MapRender.drawMarks(g, font, v, true);
             if (cam != null && cam.getX() >= fullX && cam.getX() <= fullX + fullSpan
                     && cam.getZ() >= fullZ && cam.getZ() <= fullZ + fullSpan) {
                 MapRender.drawSelf(g, font, v, cam.getX(), cam.getZ(), cam.getYRot());

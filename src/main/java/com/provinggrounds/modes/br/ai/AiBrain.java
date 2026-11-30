@@ -5,6 +5,8 @@ import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.network.MeleeGlassPacket;
+import net.minecraft.world.InteractionHand;
 import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
@@ -47,6 +49,8 @@ final class AiBrain {
     private boolean hasLanded;
     /** 第一次落地的時間。 */
     long landedAt;
+    private long nextSwing;
+    private long glassLockUntil;
     @Nullable private Vec3 wander;
     private long wanderUntil;
 
@@ -70,6 +74,7 @@ final class AiBrain {
         sprint = false;
         dropVelocity = null;
         nav.forceYaw = null;
+        nav.breaking = null;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
@@ -212,13 +217,39 @@ final class AiBrain {
     void select(int slot) {
         Inventory inv = self.getInventory();
         if (inv.selected == slot) return;
+        if (now < glassLockUntil && slot != HotbarRules.PISTOL) return; // 打玻璃時不要被切走
         self.stopUsingItem();
         TaczBot.aim(self, false);
         inv.selected = slot;
         if (AiItems.isGun(inv.getItem(slot))) TaczBot.draw(self);
     }
 
+    /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
+    private void breakGlass(BlockPos pos) {
+        if (self.getInventory().selected != HotbarRules.PISTOL) {
+            select(HotbarRules.PISTOL);
+            nextSwing = now + 8; // 拔刀時間
+        }
+        glassLockUntil = now + 3;
+        Vec3 d = Vec3.atCenterOf(pos).subtract(self.getEyePosition());
+        float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
+        float pitch = (float) -(Mth.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)) * Mth.RAD_TO_DEG);
+        self.setYRot(yaw);
+        self.setXRot(pitch);
+        self.setYHeadRot(yaw);
+        self.setYBodyRot(yaw);
+        hasLook = false;
+        move = Vec3.ZERO;
+        jump = false;
+        if (now >= nextSwing) {
+            nextSwing = now + 14;
+            self.swing(InteractionHand.MAIN_HAND, true);
+            MeleeGlassPacket.tryBreakGlassAtAim(self);
+        }
+    }
+
     private void apply() {
+        if (nav.breaking != null) breakGlass(nav.breaking);
         if (nav.forceYaw != null) { // 翻爬要正對牆壁
             float yaw = nav.forceYaw;
             self.setYRot(yaw);

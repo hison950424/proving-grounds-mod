@@ -375,6 +375,7 @@ public class BattleRoyaleMode {
         groundCards.clear();
 
         players.addAll(AiManager.spawnAll(server, ais)); // AI 敵人：此時階段還是 IDLE，登入事件不會自己把它們加入
+        com.provinggrounds.core.MapMarks.clear(); // 大廳裡標的點不帶進對局
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
         spotted.clear();
