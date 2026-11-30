@@ -1,5 +1,5 @@
 ﻿# 檔案: deploy.ps1
-# 目的: 「一鍵編譯與部署.bat」的第 2～4 步：替換客戶端與伺服器的模組 → 打包客戶端 zip 到桌面 → 啟動伺服器並篩選報錯。
+# 目的: 「一鍵編譯與部署.bat」的第 2～4 步：替換客戶端與伺服器的模組 → 打包客戶端 zip（整包＋只有本模組各一份）到桌面 → 啟動伺服器並篩選報錯。
 #   路徑讀 tools\release.local.json（modsDirs、clientInstance、packName）。-BuildFailed 只顯示紅字（編譯失敗時）。
 #   -AskVersion：編譯前顯示舊版本號、詢問這次的版本，寫回 gradle.properties（版本號要在編譯前定好，jar 檔名與遊戲內顯示都用它）。
 param([switch]$BuildFailed, [switch]$AskVersion)
@@ -101,6 +101,18 @@ try {
 } finally { $zip.Dispose() }
 Move-Item -LiteralPath $tmp -Destination $zipPath -Force
 Write-Host "  完成：$zipPath" -ForegroundColor Green
+
+# 另外打包一份只有本模組 jar 的 zip（給已經有整包、只需要更新模組的玩家）
+$modZip = Join-Path ([Environment]::GetFolderPath('Desktop')) "provinggrounds-$version.zip"
+$modTmp = "$modZip.tmp"
+if (Test-Path -LiteralPath $modTmp) { Remove-Item -LiteralPath $modTmp -Force }
+$zip = [System.IO.Compression.ZipFile]::Open($modTmp, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $jar, (Split-Path -Leaf $jar),
+        [System.IO.Compression.CompressionLevel]::Optimal)
+} finally { $zip.Dispose() }
+Move-Item -LiteralPath $modTmp -Destination $modZip -Force
+Write-Host "  單一模組：$modZip" -ForegroundColor Green
 
 # ── 4. 啟動測試伺服器，只顯示報錯 ──
 $serverDir = Split-Path -Parent $modsDirs[0]
