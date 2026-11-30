@@ -1,0 +1,104 @@
+package com.provinggrounds.modes.br.ai;
+
+import com.mojang.authlib.GameProfile;
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.GameManager;
+import com.provinggrounds.core.LobbyManager;
+import com.provinggrounds.core.TeamManager;
+import com.provinggrounds.modes.BattleRoyaleMode;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 檔案: AiManager.java
+ * 目的: AI 敵人的生成與移除。開局時依大廳名單（AiRoster）生成、加入玩家清單與隊伍；
+ *       比賽結束、強制停止、伺服器關閉時移除。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+public final class AiManager {
+
+    private static final Map<UUID, AiPlayer> ACTIVE = new LinkedHashMap<>();
+
+    private AiManager() {}
+
+    @Nullable
+    public static AiPlayer get(UUID id) { return ACTIVE.get(id); }
+
+    /** 依名單生成全部 AI（BattleRoyaleMode.start 呼叫）。生成失敗的略過並記錄。 */
+    public static List<ServerPlayer> spawnAll(MinecraftServer server, List<AiRoster.Entry> roster) {
+        despawnAll(server);
+        List<ServerPlayer> out = new ArrayList<>();
+        for (AiRoster.Entry e : roster) {
+            try {
+                out.add(spawn(server, e));
+            } catch (RuntimeException ex) {
+                ProvingGroundsMod.LOGGER.error("Failed to spawn AI {}", e.name(), ex);
+            }
+        }
+        return out;
+    }
+
+    private static AiPlayer spawn(MinecraftServer server, AiRoster.Entry e) {
+        AiIds.add(e.id());
+        AiPlayer p = new AiPlayer(server, server.overworld(), new GameProfile(e.id(), e.name()), e.difficulty());
+        server.getPlayerList().placeNewPlayer(new AiConnection(), p);
+        // 上一場留下的玩家存檔可能是旁觀模式：一律改回參賽狀態
+        p.getPersistentData().remove(LobbyManager.SPECTATOR_TAG);
+        p.getPersistentData().remove(LobbyManager.JOIN_AFTER_TAG);
+        p.getPersistentData().remove(BattleRoyaleMode.RESTORE_TAG);
+        p.stopRiding();
+        p.setGameMode(GameType.ADVENTURE);
+        TeamManager.get().assignTeam(p, TeamManager.Team.of(e.team()));
+        ACTIVE.put(e.id(), p);
+        return p;
+    }
+
+    /** 移除全部 AI。 */
+    public static void despawnAll(MinecraftServer server) {
+        if (ACTIVE.isEmpty()) return;
+        List<AiPlayer> list = new ArrayList<>(ACTIVE.values());
+        ACTIVE.clear();
+        for (AiPlayer p : list) {
+            p.getInventory().clearContent();
+            TeamManager.get().unassign(p);
+            if (server.getPlayerList().getPlayer(p.getUUID()) == p) server.getPlayerList().remove(p);
+        }
+        LobbyManager.get().broadcast();
+    }
+
+    /** 線上有沒有真人。 */
+    public static boolean anyHumanOnline(MinecraftServer server) {
+        return server.getPlayerList().getPlayers().stream().anyMatch(p -> !(p instanceof AiPlayer));
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()) return;
+        MinecraftServer server = event.getServer();
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (!br.isRunning()) {
+            despawnAll(server); // 保險：比賽已經結束
+        } else if (!anyHumanOnline(server)) {
+            ProvingGroundsMod.LOGGER.info("No human players online; stopping the AI match.");
+            br.forceStop(true);
+            GameManager.get().reset();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        despawnAll(event.getServer());
+    }
+}

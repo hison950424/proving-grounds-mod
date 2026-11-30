@@ -35,6 +35,21 @@ public final class AiRoster {
 
     public static void clear() { ENTRIES.clear(); }
 
+    /** 名單是否符合競技規則：全部「強」、每隊剛好 teamSize 人（單排全部孤狼）。 */
+    public static boolean matchesCompetitive(int teamSize) {
+        Map<Integer, Integer> count = new HashMap<>();
+        for (Entry e : ENTRIES) {
+            if (e.difficulty() != AiDifficulty.STRONG) return false;
+            if (teamSize <= 1) {
+                if (e.team() != 0) return false;
+            } else {
+                if (e.team() == 0) return false;
+                count.merge(e.team(), 1, Integer::sum);
+            }
+        }
+        return count.values().stream().allMatch(n -> n == teamSize);
+    }
+
     /** 這批 AI 有幾「隊」（孤狼每人算一隊）。 */
     public static int teamCount() {
         Set<Integer> teams = new HashSet<>();

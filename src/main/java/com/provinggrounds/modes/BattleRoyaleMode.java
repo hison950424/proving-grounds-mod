@@ -15,6 +15,9 @@ import com.provinggrounds.modes.br.CirclePreset;
 import com.provinggrounds.modes.br.LootSpawner;
 import com.provinggrounds.modes.br.RespawnKit;
 import com.provinggrounds.modes.br.SkydiveWings;
+import com.provinggrounds.modes.br.ai.AiIds;
+import com.provinggrounds.modes.br.ai.AiManager;
+import com.provinggrounds.modes.br.ai.AiRoster;
 import com.provinggrounds.network.BRStatePacket;
 import com.provinggrounds.network.KillFeedPacket;
 import com.provinggrounds.network.MapMarkersPacket;
@@ -309,12 +312,16 @@ public class BattleRoyaleMode {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!p.isSpectator() && !com.provinggrounds.core.LobbyManager.isSpectator(p)) players.add(p);
         }
-        int min = PGConfig.SERVER.minPlayersToStart.get();
-        if (players.size() < min) return "人數不足：需要至少 " + min + " 人，目前 " + players.size() + " 人。";
-
         com.provinggrounds.modes.br.RankSystem.Queue resolvedQueue = queue != null ? queue : com.provinggrounds.modes.br.RankSystem.Queue.SOLO;
+        List<AiRoster.Entry> ais = com.provinggrounds.core.LobbyManager.get().aiEnabled() ? AiRoster.entries() : List.of();
+        if (!ais.isEmpty() && players.isEmpty()) return "至少要有 1 位真人參賽才能開始 AI 對局。";
+        int min = PGConfig.SERVER.minPlayersToStart.get();
+        if (players.size() + ais.size() < min) return "人數不足：需要至少 " + min + " 人，目前 " + (players.size() + ais.size()) + " 人。";
         if (variant == Variant.COMPETITIVE) {
-            String teamErr = validateCompetitiveTeams(players, resolvedQueue);
+            if (!ais.isEmpty() && !AiRoster.matchesCompetitive(resolvedQueue.teamSize)) {
+                return "AI 名單不符合競技規則（要全部是「強」且每隊滿編），請清空後重新加入。";
+            }
+            String teamErr = validateCompetitiveTeams(players, resolvedQueue, ais.isEmpty() ? 0 : AiRoster.teamCount());
             if (teamErr != null) return teamErr;
         }
 
@@ -332,6 +339,7 @@ public class BattleRoyaleMode {
         damagers.clear();
         groundCards.clear();
 
+        players.addAll(AiManager.spawnAll(server, ais)); // AI 敵人：此時階段還是 IDLE，登入事件不會自己把它們加入
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
         spotted.clear();
@@ -367,7 +375,7 @@ public class BattleRoyaleMode {
 
     /** 競技模式嚴格隊伍滿員驗證：單排不可組隊；雙／三／四排每隊必須剛好滿人且至少 2 隊。 */
     @Nullable
-    private static String validateCompetitiveTeams(List<ServerPlayer> players, com.provinggrounds.modes.br.RankSystem.Queue queue) {
+    private static String validateCompetitiveTeams(List<ServerPlayer> players, com.provinggrounds.modes.br.RankSystem.Queue queue, int aiTeams) {
         TeamManager tm = TeamManager.get();
         if (queue == com.provinggrounds.modes.br.RankSystem.Queue.SOLO) {
             List<String> grouped = new ArrayList<>();
@@ -378,7 +386,7 @@ public class BattleRoyaleMode {
             if (!grouped.isEmpty()) {
                 return "競技單排不可組隊，請先清除隊伍：" + String.join("、", grouped);
             }
-            if (players.size() < 2) return "競技單排至少需要 2 位玩家。";
+            if (players.size() + aiTeams < 2) return "競技單排至少需要 2 位參賽者。";
             return null;
         }
 
@@ -402,7 +410,7 @@ public class BattleRoyaleMode {
         if (!problems.isEmpty()) {
             return "競技" + queue.displayName + "每隊必須剛好 " + need + " 人才能開始：" + String.join("、", problems);
         }
-        if (byTeam.size() < 2) {
+        if (byTeam.size() + aiTeams < 2) {
             return "競技" + queue.displayName + "至少需要 2 隊滿編隊伍（每隊 " + need + " 人）。";
         }
         return null;
@@ -1376,7 +1384,7 @@ public class BattleRoyaleMode {
         broadcast(Component.literal(part.name + " 取消準備，退出本局。").withStyle(ChatFormatting.YELLOW));
         List<ServerPlayer> remaining = participantPlayers();
         int min = PGConfig.SERVER.minPlayersToStart.get();
-        if (remaining.size() < min) {
+        if (remaining.size() < min || remaining.stream().allMatch(x -> AiIds.isAi(x.getUUID()))) {
             broadcast(Component.literal(String.format("剩下 %d 人，少於最少開始人數 %d 人，取消開局。", remaining.size(), min))
                 .withStyle(ChatFormatting.RED));
             forceStop(false);
@@ -1948,7 +1956,7 @@ public class BattleRoyaleMode {
     private void tickSpectators() {
         if (variant != Variant.COMPETITIVE) return;
         for (Participant part : participants.values()) {
-            if (part.alive || part.returnedToLobby) continue;
+            if (part.alive || part.returnedToLobby || AiIds.isAi(part.id)) continue;
             ServerPlayer p = player(part.id);
             if (p == null) continue;
             Entity cam = p.getCamera();
@@ -1962,6 +1970,7 @@ public class BattleRoyaleMode {
     private void returnEliminatedToLobby(Participant part) {
         if (part.returnedToLobby || variant != Variant.COMPETITIVE) return;
         part.returnedToLobby = true;
+        if (AiIds.isAi(part.id)) return; // AI 淘汰後留在旁觀，比賽結束時移除
         ServerPlayer sp = player(part.id);
         if (sp == null) return;
         restore(sp);
@@ -2194,6 +2203,7 @@ public class BattleRoyaleMode {
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
         java.util.List<UUID> resultViewers = new ArrayList<>(participants.keySet());
         clearState();
+        if (server != null) AiManager.despawnAll(server);
         if (server != null) restoreAllOnline(server);
         if (server != null) com.provinggrounds.data.BlockLedger.endMatch(server); // 地圖方塊還原
         PGNetwork.sendToAll(BRStatePacket.none());
@@ -2221,6 +2231,7 @@ public class BattleRoyaleMode {
         // 空投一律清掉（數量很少，同步處理不會卡），也順便解除強制載入的區塊
         if (level != null) { AirdropManager.cleanupAll(level); com.provinggrounds.modes.br.Tombstones.cleanupAll(level); com.provinggrounds.special.SpecialWorld.cleanup(level.getServer()); }
         clearState();
+        if (server != null) AiManager.despawnAll(server);
         if (server != null) restoreAllOnline(server);
         if (server != null) com.provinggrounds.data.BlockLedger.endMatch(server); // 地圖方塊還原
         PGNetwork.sendToAll(BRStatePacket.none());

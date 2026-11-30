@@ -1,0 +1,42 @@
+package com.provinggrounds.modes.br.ai;
+
+import com.mojang.authlib.GameProfile;
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * 檔案: AiPlayer.java
+ * 目的: AI 敵人本體。它就是一個「伺服器自己操作的玩家」，所以外觀、名條、受擊部位、防具、背包規則、
+ *       倒地、墓碑、戰績全部和真人走同一套程式。沒有客戶端，移動與重力由伺服器每 tick 自己跑。
+ * 執行者：伺服器（世界每 tick 呼叫 tick()）。
+ */
+public class AiPlayer extends ServerPlayer {
+
+    public final AiDifficulty difficulty;
+    private int errors;
+
+    public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, AiDifficulty difficulty) {
+        super(server, level, profile);
+        this.difficulty = difficulty;
+    }
+
+    @Override
+    public void tick() {
+        if (server.getTickCount() % 10 == 0) {
+            connection.resetPosition();
+            serverLevel().getChunkSource().move(this); // 一般玩家靠移動封包更新區塊載入，AI 要自己做
+        }
+        double px = getX(), py = getY(), pz = getZ();
+        super.tick();
+        doTick(); // 一般玩家這一步由網路封包處理觸發：物理、使用物品、藥水效果
+        // 摔落傷害（一般玩家由移動封包計算）
+        doCheckFallDamage(getX() - px, getY() - py, getZ() - pz, onGround());
+    }
+
+    /** AI 出錯時只記錄，不讓伺服器當機。 */
+    void reportError(Throwable t) {
+        if (errors++ < 5) ProvingGroundsMod.LOGGER.error("AI {} error", getGameProfile().getName(), t);
+    }
+}
