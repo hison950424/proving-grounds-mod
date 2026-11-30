@@ -46,6 +46,28 @@ public final class ScannerManager {
         }
     }
 
+    /**
+     * viewer 的偵測器提示（AI 用）。只給玩家 HUD 看得到的資訊：一律有方位；
+     * horizontal（水平距離）2 級以上才有、dy（高度差）3 級才有，沒有時是 NaN。
+     */
+    public record Reading(UUID target, double dirX, double dirZ, double horizontal, double dy) {}
+
+    public static List<Reading> readings(ServerPlayer viewer) {
+        if (SCANS.isEmpty()) return List.of();
+        List<Reading> out = new ArrayList<>();
+        for (Scan s : SCANS) {
+            if (!s.blast() && !viewer.getUUID().equals(s.user())) continue;
+            ServerPlayer t = viewer.server.getPlayerList().getPlayer(s.target());
+            if (t == null || t == viewer || !t.isAlive() || t.isSpectator() || t.level() != viewer.level()) continue;
+            double dx = t.getX() - viewer.getX(), dz = t.getZ() - viewer.getZ();
+            double h = Math.sqrt(dx * dx + dz * dz);
+            if (h < 0.1) continue;
+            out.add(new Reading(s.target(), dx / h, dz / h, s.tier() >= 2 ? h : Double.NaN,
+                s.tier() >= 3 ? t.getY() - viewer.getY() : Double.NaN));
+        }
+        return out;
+    }
+
     public static void clearAll(MinecraftServer server) {
         SCANS.clear();
         send(server);

@@ -246,7 +246,7 @@ final class AiCombat {
             return false;
         }
         if (bestGunSlot(dist) < 0) return false;
-        if (d != AiDifficulty.WEAK && age < 100 && dist > 7 && dist < 34) {
+        if (d != AiDifficulty.WEAK && !c.rough && age < 100 && dist > 7 && dist < 34) {
             BlockPos cover = breakableCover(estimate.add(0, 1, 0));
             if (cover != null) {
                 if (shootRpg(Vec3.atCenterOf(cover))) return true;
@@ -257,9 +257,9 @@ final class AiCombat {
             if (age > 25 && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
             if (d == AiDifficulty.STRONG && age > 15 && startThrow(AiItems.FLASH, estimate)) return true;
         }
-        if (d == AiDifficulty.WEAK && age < 60 && dist > 8 && dist < 22 && self.getRandom().nextInt(100) == 0
+        if (d == AiDifficulty.WEAK && !c.rough && age < 60 && dist > 8 && dist < 22 && self.getRandom().nextInt(100) == 0
             && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
-        brain.support.pursuitSpecials(c, estimate, dist);
+        if (!c.rough) brain.support.pursuitSpecials(c, estimate, dist);
 
         int slot = bestGunSlot(Math.min(dist, 15));
         if (slot >= 0) brain.select(slot);

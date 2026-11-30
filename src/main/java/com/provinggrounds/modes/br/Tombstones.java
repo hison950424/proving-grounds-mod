@@ -132,6 +132,11 @@ public final class Tombstones {
         if (level instanceof ServerLevel sl) Ledger.get(sl).remove(pos);
     }
 
+    /** 目前場上所有墓碑的位置（AI 搜墓碑用）。 */
+    public static List<BlockPos> positions(ServerLevel level) {
+        return new ArrayList<>(Ledger.get(level).entries);
+    }
+
     /** 清除所有記錄中的墓碑（內容直接消失）。 */
     public static void cleanupAll(ServerLevel level) {
         Ledger ledger = Ledger.get(level);

@@ -55,6 +55,11 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
         super(PGBlocks.TOMBSTONE_BE.get(), pos, state);
     }
 
+    /** 墓碑內容（AI 搜墓碑用；關閉時呼叫 stopOpen，空了會自動移除）。 */
+    public SimpleContainer contents() {
+        return items;
+    }
+
     public void setOwner(String name) {
         owner = name;
         setChanged();

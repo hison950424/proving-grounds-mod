@@ -2,6 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Circle;
@@ -44,6 +45,8 @@ final class AiBrain {
     private long jumpAt = -1;
     /** 落地過了（之後祭壇復活的空降直接往下降，不再飛回開局落點）。 */
     private boolean hasLanded;
+    /** 第一次落地的時間。 */
+    long landedAt;
     @Nullable private Vec3 wander;
     private long wanderUntil;
 
@@ -56,8 +59,8 @@ final class AiBrain {
         this.loot = new AiLoot(this);
     }
 
-    /** 跳傘中（移動由這裡接管，不算摔落傷害）。 */
-    boolean isGliding() { return dropVelocity != null; }
+    /** 跳傘或翻爬中（移動由這裡接管，不算摔落傷害）。 */
+    boolean overridesMovement() { return dropVelocity != null || nav.climbEnd != null; }
 
     void tick() {
         now = self.server.getTickCount();
@@ -66,6 +69,7 @@ final class AiBrain {
         jump = false;
         sprint = false;
         dropVelocity = null;
+        nav.forceYaw = null;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
@@ -82,11 +86,21 @@ final class AiBrain {
         }
         if (br.isDowned(self.getUUID())) {
             loot.interrupt();
+            if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
             support.tickDowned();
             apply();
             return;
         }
-        hasLanded = true;
+        if (!hasLanded) {
+            hasLanded = true;
+            landedAt = now;
+        }
+        if (WallClimb.isClimbing(self)) { // 翻爬中雙手騰不出來
+            self.zza = 0;
+            self.xxa = 0;
+            self.setJumping(false);
+            return;
+        }
         senses.update(now);
         if ((now + self.getId()) % 10 == 0) {
             AiSquad squad = AiSquad.of(self.getUUID());
@@ -125,7 +139,7 @@ final class AiBrain {
             return;
         }
         if (support.tickCards()) { loot.interrupt(); return; }
-        support.idle();
+        support.idle(target);
         if (loot.tick()) return;
         Vec3 squadAlert = AiSquad.of(self.getUUID()).alertFor(self, now);
         if (squadAlert != null) {
@@ -170,7 +184,11 @@ final class AiBrain {
 
     /** 走向目標（用找路）。回傳 true = 已到。 */
     boolean walkTo(Vec3 goal, double near) {
-        boolean arrived = nav.moveTo(goal, near, now);
+        return walk(goal, near, false);
+    }
+
+    private boolean walk(Vec3 goal, double near, boolean anyHeight) {
+        boolean arrived = nav.moveTo(goal, near, anyHeight, now);
         move = nav.move;
         jump = nav.jump;
         sprint = true;
@@ -187,7 +205,7 @@ final class AiBrain {
             int gun = combat.bestGunSlot(20);
             if (gun >= 0) select(gun);
         }
-        walkTo(flat, near);
+        walk(flat, near, true);
     }
 
     /** 切換快捷欄格子；切到槍會照玩家流程拔槍。 */
@@ -201,7 +219,13 @@ final class AiBrain {
     }
 
     private void apply() {
-        if (!hasLook && move.lengthSqr() > 0.01) {
+        if (nav.forceYaw != null) { // 翻爬要正對牆壁
+            float yaw = nav.forceYaw;
+            self.setYRot(yaw);
+            self.setYHeadRot(yaw);
+            self.setYBodyRot(yaw);
+            hasLook = false;
+        } else if (!hasLook && move.lengthSqr() > 0.01) {
             look((float) (Mth.atan2(move.z, move.x) * Mth.RAD_TO_DEG) - 90f, 0);
         }
         if (hasLook) {
@@ -312,8 +336,24 @@ final class AiBrain {
         self.setJumping(false);
     }
 
-    /** 物理跑完後：跳傘中用自己算的速度覆蓋這 tick 的移動。 */
+    /** 物理跑完後：翻爬照軌跡移動；跳傘中用自己算的速度覆蓋這 tick 的移動。 */
     void afterPhysics(Vec3 before) {
+        if (nav.climbEnd != null) {
+            Vec3 at = WallClimb.serverClimbPos(self);
+            boolean finished = at == null;
+            if (finished && self.position().distanceToSqr(nav.climbEnd) < 4
+                && !BattleRoyaleMode.get().isDowned(self.getUUID())) at = nav.climbEnd; // 最後一步站上平台
+            if (at != null) {
+                self.setPos(at.x, at.y, at.z);
+                self.setDeltaMovement(Vec3.ZERO);
+                self.fallDistance = 0;
+            }
+            if (finished) {
+                self.setOnGround(true);
+                nav.climbEnd = null;
+            }
+            return;
+        }
         if (dropVelocity == null || !BattleRoyaleMode.get().isAirborne(self.getUUID())) return;
         self.setPos(before.x, before.y, before.z);
         self.move(MoverType.SELF, dropVelocity);

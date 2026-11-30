@@ -53,7 +53,7 @@ public class AiPlayer extends ServerPlayer {
         }
         super.tick();
         doTick(); // 一般玩家這一步由網路封包處理觸發：物理、使用物品、藥水效果
-        if (brain.isGliding()) {
+        if (brain.overridesMovement()) {
             brain.afterPhysics(before);
         } else {
             // 摔落傷害（一般玩家由移動封包計算）

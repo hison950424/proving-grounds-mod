@@ -1,6 +1,8 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.special.GlowManager;
+import com.provinggrounds.special.ScannerManager;
 import com.provinggrounds.special.SpecialWorld;
 import com.provinggrounds.core.TeamManager;
 import net.minecraft.server.level.ServerLevel;
@@ -43,6 +45,8 @@ final class AiSenses {
         boolean visible;
         /** 隊友分享的情報（自己沒親眼看到）。 */
         boolean shared;
+        /** 只知道大概方向（簡略偵測器）：不適合往那裡丟東西。 */
+        boolean rough;
 
         Contact(UUID id) { this.id = id; }
 
@@ -86,6 +90,7 @@ final class AiSenses {
         contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id));
         if (alert != null && now - alert.tick() > 100) alert = null;
         if ((now + self.getId()) % SCAN_EVERY != 0) return;
+        readScanners(br, now);
         for (ServerPlayer t : self.serverLevel().players()) {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             Contact c = contacts.get(t.getUUID());
@@ -94,6 +99,7 @@ final class AiSenses {
                 if (c != null) c.visible = false;
                 continue;
             }
+            c = contacts.get(t.getUUID()); // 看的過程中可能剛建立線索
             if (c == null) {
                 c = new Contact(t.getUUID());
                 contacts.put(t.getUUID(), c);
@@ -110,7 +116,35 @@ final class AiSenses {
             c.seenTick = now;
             c.visible = true;
             c.shared = false;
+            c.rough = false;
         }
+    }
+
+    /** 偵測器（自己用的，或全場可見的爆破系列）與發光地圖紅點：跟玩家 HUD 拿到的資訊一樣多。 */
+    private void readScanners(BattleRoyaleMode br, long now) {
+        for (ScannerManager.Reading r : ScannerManager.readings(self)) {
+            if (!br.isAliveParticipant(r.target()) || TeamManager.get().isSameTeam(r.target(), self.getUUID())) continue;
+            double dist = Double.isNaN(r.horizontal()) ? 24 : r.horizontal();
+            double dy = Double.isNaN(r.dy()) ? 0 : r.dy();
+            clue(r.target(), self.position().add(r.dirX() * dist, dy, r.dirZ() * dist), Double.isNaN(r.horizontal()), now);
+        }
+        for (ServerPlayer t : self.serverLevel().players()) {
+            if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
+            if (GlowManager.glowFor(self, t) == 2) clue(t.getUUID(), new Vec3(t.getX(), self.getY(), t.getZ()), false, now); // 地圖只有平面位置
+        }
+    }
+
+    private void clue(UUID id, Vec3 estimate, boolean rough, long now) {
+        Contact c = contacts.computeIfAbsent(id, Contact::new);
+        if (c.visible && now - c.seenTick <= SCAN_EVERY) return; // 親眼看著的比較準
+        c.pos = estimate;
+        c.vel = Vec3.ZERO;
+        c.aimHeight = 1.0;
+        c.seenTick = now;
+        c.since = now;
+        c.visible = false;
+        c.shared = true;
+        c.rough = rough;
     }
 
     /** 看得到目標時回傳看到部位的高度；看不到回傳 NaN。 */
@@ -122,6 +156,8 @@ final class AiSenses {
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
         double dist = self.distanceTo(t);
+        boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
+        if (glowing) range = Math.max(range, d.viewRange);
         if (dist > range) return Double.NaN;
         if (dist > 2.5) { // 視野錐（貼身時一定察覺）
             Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0).subtract(self.getEyePosition()).normalize();
@@ -133,6 +169,9 @@ final class AiSenses {
         int[] order = { 1, 0, 2 };
         for (int i : order) {
             if (canSee(self.getEyePosition(), t.position().add(0, heights[i], 0))) return heights[i];
+        }
+        if (glowing) { // 隔著牆看到外框：知道位置，但標記為看不到身體部位（不開槍）
+            clue(t.getUUID(), t.position(), false, self.server.getTickCount());
         }
         return Double.NaN;
     }

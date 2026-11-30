@@ -438,6 +438,15 @@ public final class WallClimb {
         }
     }
 
+    /** AI 敵人用（沒有客戶端接管移動）：伺服器上這次翻爬目前應該在的位置；沒在翻爬回傳 null。 */
+    @Nullable
+    public static Vec3 serverClimbPos(ServerPlayer p) {
+        ClimbState s = SERVER_ACTIVE.get(p.getUUID());
+        if (s == null) return null;
+        float frac = Mth.clamp(Math.max(0, s.tick - s.stowTicks) / (float) s.duration, 0.0f, 1.0f);
+        return interpolatePos(s.startPos, s.targetPos, frac);
+    }
+
     // ── 客戶端狀態管理 ──
 
     public static void startClientLocal(Player p, ClimbTarget target) {

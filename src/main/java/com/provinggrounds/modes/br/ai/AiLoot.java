@@ -2,6 +2,13 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.CrateBlockEntity;
+import com.provinggrounds.block.TombstoneBlockEntity;
+import com.provinggrounds.modes.br.Tombstones;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.data.MapRegistry;
@@ -10,6 +17,7 @@ import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.special.SpecialItem;
 import com.provinggrounds.special.SpecialUse;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
@@ -26,7 +34,7 @@ import java.util.Set;
 
 /**
  * 檔案: AiLoot.java
- * 目的: AI 搜刮物資箱：走過去、開箱（假箱照樣中招）、一件一件拿。
+ * 目的: AI 搜刮物資箱與墓碑：走過去、打開（假箱照樣中招）、一件一件拿。墓碑要看得到才會去搜。
  *       拿法遵守玩家的欄位與背包規則（HotbarRules／Backpack），不會超額也不會憑空生出東西。
  */
 final class AiLoot {
@@ -37,7 +45,7 @@ final class AiLoot {
     private final AiPlayer self;
     private final Set<BlockPos> visited = new HashSet<>();
     @Nullable private BlockPos target;
-    @Nullable private CrateBlockEntity open;
+    @Nullable private Container open;
     private long nextTake;
     private long nextSearch;
     private long giveUpAt;
@@ -68,7 +76,9 @@ final class AiLoot {
             brain.nav.stop();
         }
         BlockPos pos = target;
-        if (!(self.serverLevel().getBlockEntity(pos) instanceof CrateBlockEntity crate) || brain.now > giveUpAt) {
+        BlockEntity be = self.serverLevel().getBlockEntity(pos);
+        Container box = be instanceof CrateBlockEntity c ? c : be instanceof TombstoneBlockEntity t ? t.contents() : null;
+        if (box == null || brain.now > giveUpAt) {
             finish();
             return false;
         }
@@ -89,21 +99,21 @@ final class AiLoot {
         }
         brain.lookAt(center);
         if (open == null) {
-            if (crate.isFake()) { // 假箱：跟玩家一樣觸發陷阱
+            if (be instanceof CrateBlockEntity crate && crate.isFake()) { // 假箱：跟玩家一樣觸發陷阱
                 SpecialUse.triggerFakeCrate(self.serverLevel(), pos, self, crate.fakeOwner());
                 finish();
                 return true;
             }
-            crate.startOpen(self);
-            crate.unpackLootTable(self);
-            open = crate;
+            box.startOpen(self);
+            if (be instanceof CrateBlockEntity crate) crate.unpackLootTable(self);
+            open = box;
             self.serverLevel().playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1f);
             nextTake = brain.now + 15;
             return true;
         }
         if (brain.now >= nextTake) {
             nextTake = brain.now + switch (self.difficulty) { case WEAK -> 8; case MEDIUM -> 5; case STRONG -> 3; };
-            if (!takeOne(crate)) finish();
+            if (!takeOne(box)) finish();
         }
         return true;
     }
@@ -123,16 +133,21 @@ final class AiLoot {
         Circle circle = br.circle();
         BlockPos best = null;
         double bestDist = SEARCH * SEARCH;
+        // 看得到的墓碑優先（裝備通常比箱子好）
+        for (BlockPos p : Tombstones.positions(self.serverLevel())) {
+            double d = p.distSqr(self.blockPosition()) * 0.5;
+            if (d >= bestDist || p.distSqr(self.blockPosition()) > 48 * 48 || visited.contains(p) || claimed(p)
+                || !self.serverLevel().isLoaded(p) || !sees(p)) continue;
+            if (circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ())) continue;
+            bestDist = d;
+            best = p;
+        }
         for (BlockPos p : map.lootPoints) {
             double d = p.distSqr(self.blockPosition());
             if (d >= bestDist || visited.contains(p) || !self.serverLevel().isLoaded(p)) continue;
             if (circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ())) continue;
             if (!(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)) continue;
-            boolean claimed = false; // 隊友正在搜這一箱
-            for (AiPlayer mate : AiSquad.mates(self)) {
-                if (mate != self && p.equals(mate.brainTarget())) claimed = true;
-            }
-            if (claimed) continue;
+            if (claimed(p)) continue;
             bestDist = d;
             best = p;
         }
@@ -142,8 +157,22 @@ final class AiLoot {
     @Nullable
     BlockPos target() { return target; }
 
+    /** 隊友正在搜這一個。 */
+    private boolean claimed(BlockPos p) {
+        for (AiPlayer mate : AiSquad.mates(self)) {
+            if (mate != self && p.equals(mate.brainTarget())) return true;
+        }
+        return false;
+    }
+
+    private boolean sees(BlockPos p) {
+        BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), Vec3.atCenterOf(p),
+            ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p);
+    }
+
     /** 依優先順序拿一件想要的東西。沒有想拿的了回傳 false。 */
-    private boolean takeOne(CrateBlockEntity crate) {
+    private boolean takeOne(Container crate) {
         for (int pass = 0; pass < 7; pass++) {
             for (int i = 0; i < crate.getContainerSize(); i++) {
                 ItemStack s = crate.getItem(i);
@@ -167,7 +196,7 @@ final class AiLoot {
     }
 
     /** 走玩家的放置規則放進身上；放不下的留在箱子。 */
-    private boolean insert(CrateBlockEntity crate, int slot, int count) {
+    private boolean insert(Container crate, int slot, int count) {
         ItemStack s = crate.getItem(slot);
         ItemStack part = s.copyWithCount(Math.min(count, s.getCount()));
         int moved = HotbarRules.insert(self, part).moved();
@@ -178,12 +207,12 @@ final class AiLoot {
         return true;
     }
 
-    private boolean takeBackpack(CrateBlockEntity crate, int slot, ItemStack s) {
+    private boolean takeBackpack(Container crate, int slot, ItemStack s) {
         return s.getItem() instanceof BackpackItem && Backpack.level(s) > Backpack.level(self) && insert(crate, slot, 1);
     }
 
     /** 兩把主武器：盡量一近一遠；手槍只在完全沒槍時拿。 */
-    private boolean takeGun(CrateBlockEntity crate, int slot, ItemStack s) {
+    private boolean takeGun(Container crate, int slot, ItemStack s) {
         if (!AiItems.isGun(s)) return false;
         Inventory inv = self.getInventory();
         ItemStack a = inv.getItem(HotbarRules.LARGE_A), b = inv.getItem(HotbarRules.LARGE_B);
@@ -214,7 +243,7 @@ final class AiLoot {
         return true;
     }
 
-    private boolean takeArmor(CrateBlockEntity crate, int slot, ItemStack s) {
+    private boolean takeArmor(Container crate, int slot, ItemStack s) {
         if (!(s.getItem() instanceof ArmorItem armor)) return false;
         EquipmentSlot es = armor.getEquipmentSlot();
         ItemStack worn = self.getItemBySlot(es);
@@ -225,7 +254,7 @@ final class AiLoot {
         return true;
     }
 
-    private boolean takeAmmo(CrateBlockEntity crate, int slot, ItemStack s) {
+    private boolean takeAmmo(Container crate, int slot, ItemStack s) {
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = self.getInventory().getItem(g);
             if (!TaczBot.isAmmoFor(gun, s)) continue;
@@ -237,17 +266,19 @@ final class AiLoot {
         return false;
     }
 
-    private boolean takeOther(CrateBlockEntity crate, int slot, ItemStack s) {
+    private boolean takeOther(Container crate, int slot, ItemStack s) {
         HotbarRules.Kind kind = HotbarRules.kind(s);
         if (kind == HotbarRules.Kind.THROWABLE) return AiItems.countThrowables(self) < 3 && insert(crate, slot, 1);
-        if (kind == HotbarRules.Kind.SPECIAL) return insert(crate, slot, s.getCount()); // 特殊道具欄滿了就放不進去
+        if (kind == HotbarRules.Kind.SPECIAL) { // 只撿會用的；特殊道具欄滿了就放不進去
+            return AiSupport.canUse(SpecialItem.typeOf(s)) && insert(crate, slot, s.getCount());
+        }
         if (kind == HotbarRules.Kind.MELEE) {
             return self.getInventory().getItem(HotbarRules.PISTOL).isEmpty() && insert(crate, slot, 1);
         }
         return false;
     }
 
-    private boolean takeAttachment(CrateBlockEntity crate, int slot, ItemStack s) {
+    private boolean takeAttachment(Container crate, int slot, ItemStack s) {
         if (!GunCompat.isAttachment(s)) return false;
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = self.getInventory().getItem(g);

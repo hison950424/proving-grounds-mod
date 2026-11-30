@@ -297,7 +297,27 @@ final class AiSupport {
 
     // ── 閒置：修護甲、分享物資 ───────────────────────────────────────────────
 
-    void idle() {
+    private static final Set<SpecialType> SCANNERS = Set.of(SpecialType.ENEMY_SCANNER_BASIC, SpecialType.ENEMY_SCANNER,
+        SpecialType.ENEMY_SCANNER_PLUS, SpecialType.BLAST_SCANNER_BASIC, SpecialType.BLAST_SCANNER, SpecialType.BLAST_SCANNER_PLUS,
+        SpecialType.RADAR_PULSE);
+
+    /** AI 會用的特殊道具（不會用的不撿，免得佔住唯一的特殊道具欄）。 */
+    static boolean canUse(@Nullable SpecialType type) {
+        if (type == null) return false;
+        return SCANNERS.contains(type) || switch (type) {
+            case SMOKE_BURST, SNOW_WALL, SHIELD_BUBBLE, TOTEM, ROOT_ORB, GAS_GRENADE, WIND_BOMB, MAGNET_GRENADE, THOR_HAMMER,
+                 THOR_HAMMER_PLUS, SPACE_SWAPPER, CRUDE_SWAPPER, BRAINWASH, BLIND_ORB, OVERHEAT_CURSE, MISFIRE_CURSE,
+                 KNOCKBACK_SHIELD, FIRE_DRILL, LAND_MINE, FIRE_MINE, SHOCK_MINE, RECON_MINE, ZONE_SHELTER, ADRENALINE,
+                 FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN -> true;
+            default -> false;
+        };
+    }
+
+    void idle(@Nullable AiSenses.Contact target) {
+        // 手上沒有敵人情報、落地裝備一下之後：開偵測器找人；偵查地雷放在路上
+        boolean noIntel = target == null || (!target.visible && brain.now - target.seenTick > 100);
+        if (noIntel && brain.now - brain.landedAt > 400) useSpecial(SCANNERS, null);
+        if (noIntel && self.onGround() && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.RECON_MINE), null);
         if (specialIs(SpecialType.ARMOR_REPAIR) || specialIs(SpecialType.ARMOR_REPAIR_PLUS)) {
             for (ItemStack s : self.getArmorSlots()) {
                 if (s.isDamageableItem() && s.getDamageValue() > s.getMaxDamage() * 0.35) {

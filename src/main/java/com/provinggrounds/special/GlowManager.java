@@ -107,6 +107,17 @@ public final class GlowManager {
         };
     }
 
+    /** viewer 現在看得到 target 發光嗎：0 沒有、1 外框（可穿牆看到）、2 連地圖都顯示（AI 感知用，與玩家畫面相同）。 */
+    public static int glowFor(ServerPlayer viewer, ServerPlayer target) {
+        TeamManager teams = TeamManager.get();
+        int level = 0;
+        for (Glow g : GLOWS) {
+            if (!g.target().equals(target.getUUID()) || !canSee(g, viewer, teams)) continue;
+            level = Math.max(level, g.map() && !target.isInvisible() ? 2 : 1);
+        }
+        return level;
+    }
+
     // ── 選目標 ───────────────────────────────────────────────────────────────
 
     /** 存活的敵人（不同隊、不是自己；倒地的人也算）。 */
