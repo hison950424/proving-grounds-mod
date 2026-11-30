@@ -180,6 +180,15 @@ public class BlockLedger extends SavedData {
             || state.instrument() == NoteBlockInstrument.HAT;
     }
 
+    /** 近戰武器打得破的玻璃：玻璃類方塊，但不含鐵欄杆（鐵欄杆打不破；爆炸仍照一般方塊處理與還原）。 */
+    public static boolean isMeleeBreakable(BlockState state) {
+        if (!isGlass(state)) return false;
+        Block b = state.getBlock();
+        // 玻璃片在遊戲裡跟鐵欄杆是同一種類別，用名稱分辨
+        return !(b instanceof IronBarsBlock) || b instanceof StainedGlassPaneBlock
+            || BuiltInRegistries.BLOCK.getKey(b).getPath().contains("glass");
+    }
+
     /** 比賽外：記錄一塊即將被子彈或爆炸打破的玻璃（同一位置只記第一次）。 */
     public void recordGlass(ServerLevel level, BlockPos pos, BlockState state) {
         if (level != level.getServer().overworld() || !isGlass(state)) return;

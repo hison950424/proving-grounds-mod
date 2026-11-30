@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 檔案: MeleeGlassMixin.java
- * 目的: 讓 lrtactical 每把近戰武器在「各自真正的揮刀命中幀」打破準星指到的玻璃／玻璃片／鐵欄杆。
+ * 目的: 讓 lrtactical 每把近戰武器在「各自真正的揮刀命中幀」打破準星指到的玻璃／玻璃片。
  *   lrtactical 每次左／右鍵揮刀都會先檢查該武器的拔刀時間與冷卻，並等待該武器的攻擊延遲（getAttackDelay）
  *   後才送出 CMeleeAttackRequest，由伺服器端 CombatProperties.postAttack 呼叫 IMeleeWeapon.attack。
  *   掛勾在這裡即可自動跟著每把刀不同的輕／重擊與連段時機破玻璃，不再共用固定冷卻。

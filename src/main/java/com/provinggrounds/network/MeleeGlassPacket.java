@@ -19,11 +19,11 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MeleeGlassPacket.java
- * 目的: 拿近戰武器打破玻璃／玻璃片／鐵欄杆（計畫書 6 A6 擴充）。
+ * 目的: 拿近戰武器打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
  *   - lrtactical 刀械：由伺服器端 MeleeGlassMixin 在每把刀各自的真實揮刀命中幀（IMeleeWeapon.attack）
  *     直接呼叫 tryBreakGlassAtAim，因此完全依照該刀的拔刀時間、左／右鍵與連段揮刀延遲與冷卻判定。
  *   - 其他非 lrtactical 的 #provinggrounds:melee 近戰武器：由 ClientMeleeGlass 在點擊時傳送此封包作為後備路徑。
- *   伺服器端驗證：手持近戰武器、未被動作鎖定、目標為玻璃／鐵欄杆、該位置允許破壞（BlockProtection），
+ *   伺服器端驗證：手持近戰武器、未被動作鎖定、目標為玻璃／玻璃片、該位置允許破壞（BlockProtection），
  *   通過後打破（不掉落，並由 BlockLedger 記錄於賽後／開局還原）。
  */
 public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
@@ -41,7 +41,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         return new MeleeGlassPacket(buf.readBlockPos(), buf.readBoolean());
     }
 
-    /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片／鐵欄杆（供 lrtactical 真實命中幀呼叫）。 */
+    /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片（供 lrtactical 真實命中幀呼叫）。 */
     public static void tryBreakGlassAtAim(ServerPlayer p) {
         if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
         if (!p.getMainHandItem().is(GunCompat.MELEE)) return;
@@ -57,7 +57,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         ServerLevel level = p.serverLevel();
         if (!level.isLoaded(targetPos)) return false;
         BlockState state = level.getBlockState(targetPos);
-        if (!BlockLedger.isGlass(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
+        if (!BlockLedger.isMeleeBreakable(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
         if (!BlockProtection.allowsGlassDamage(level, targetPos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
         com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, targetPos, state);

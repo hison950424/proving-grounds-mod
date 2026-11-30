@@ -3,8 +3,7 @@ package com.provinggrounds.modes.br.ai;
 import com.provinggrounds.core.BlockProtection;
 import com.provinggrounds.data.BlockLedger;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.IronBarsBlock;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -82,14 +81,8 @@ final class AiPathfinder {
     /** 這格是不是 AI 打得破的玻璃（玻璃、玻璃片，且這個位置允許破壞）。鐵欄杆一律當作打不破。 */
     static boolean breakable(ServerLevel level, BlockPos p) {
         BlockState s = level.getBlockState(p);
-        return BlockLedger.isGlass(s) && !ironBars(s) && s.getDestroySpeed(level, p) >= 0
+        return BlockLedger.isMeleeBreakable(s) && s.getDestroySpeed(level, p) >= 0
             && BlockProtection.allowsGlassDamage(level, p);
-    }
-
-    /** 鐵欄杆（含其他模組的欄杆）。玻璃片在遊戲裡也是同一種欄杆類別，所以用名稱分辨。 */
-    private static boolean ironBars(BlockState s) {
-        return s.getBlock() instanceof IronBarsBlock
-            && !BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath().contains("glass");
     }
 
     private List<Step> search(Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean canClimb) {
