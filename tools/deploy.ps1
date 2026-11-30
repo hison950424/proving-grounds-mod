@@ -92,7 +92,7 @@ try {
     & $java '@user_jvm_args.txt' "@$rel" nogui 2>&1 | ForEach-Object {
         $line = "$_"
         $writer.WriteLine($line)
-        if ($line -match 'ERROR|Exception|Mixin|FATAL|Caused by') { $count++; Write-Host $line -ForegroundColor Red }
+        if ($line -match '/(ERROR|FATAL)\]|Exception|Caused by|Mixin apply failed|/WARN\] \[mixin.*provinggrounds') { $count++; Write-Host $line -ForegroundColor Red }
         elseif ($line -match 'Done \(') { Write-Host $line -ForegroundColor Green; Write-Host '  伺服器啟動完成，測完輸入 stop 關閉。' -ForegroundColor Green }
     }
 } finally { $writer.Dispose() }
