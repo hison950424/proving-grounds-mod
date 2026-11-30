@@ -52,7 +52,9 @@ final class AiBrain {
     /** 第一次落地的時間。 */
     long landedAt;
     private long nextSwing;
-    private long glassLockUntil;
+    private long glassUntil;
+    private long lastSwitch = -SWITCH_COOLDOWN, grantedTick = -1;
+    private Prio granted = Prio.TRAVEL;
     @Nullable private Vec3 wander;
     private boolean wanderFlat;
     private static final float TURN_RATE = 40f;
@@ -114,6 +116,7 @@ final class AiBrain {
             return;
         }
         senses.update(now);
+        nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             AiSquad squad = AiSquad.of(self.getUUID());
             for (AiSenses.Contact c : senses.contacts.values()) if (c.visible && !c.shared) squad.report(self, c);
@@ -227,11 +230,12 @@ final class AiBrain {
 
     private void equipForTravel(Vec3 goal) {
         double dist = goal.distanceTo(self.position());
-        if (dist > 16 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
-            select(HotbarRules.PISTOL);
+        boolean calm = senses.alert == null && senses.contacts.values().stream().noneMatch(c -> now - c.seenTick < 100);
+        if (calm && dist > 8 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
+            select(HotbarRules.PISTOL, Prio.TRAVEL);
         } else {
             int gun = combat.bestGunSlot(20);
-            if (gun >= 0) select(gun);
+            if (gun >= 0) select(gun, Prio.TRAVEL);
         }
     }
 
@@ -252,24 +256,51 @@ final class AiBrain {
         self.setOnGround(true);
     }
 
-    /** 切換快捷欄格子；切到槍會照玩家流程拔槍。 */
-    void select(int slot) {
+    /** 手持欄位的優先級（後面的比較高）：跑圖 → 打玻璃 → 交戰 → 使用醫療品／投擲物。 */
+    enum Prio { TRAVEL, GLASS, COMBAT, USE }
+
+    /** 一般情況兩次切換之間至少隔 1 秒。 */
+    private static final int SWITCH_COOLDOWN = 20;
+
+    /**
+     * 全部子系統唯一的切換手持格子入口（仲裁器）。切到槍會照玩家流程拔槍。回傳現在手上是不是那一格。
+     *   同一 tick 低優先級不能蓋掉高優先級；切換後 1 秒內不再切換，
+     *   只有「使用醫療品／投擲物」或「突然要開火但手上不是槍」可以打破冷卻。
+     */
+    boolean select(int slot, Prio prio) {
         Inventory inv = self.getInventory();
-        if (inv.selected == slot) return;
-        if (now < glassLockUntil && slot != HotbarRules.PISTOL) return; // 打玻璃時不要被切走
+        if (grantedTick != now) {
+            grantedTick = now;
+            granted = prio;
+        } else if (prio.compareTo(granted) < 0) {
+            return inv.selected == slot;
+        } else {
+            granted = prio;
+        }
+        if (inv.selected == slot) return true;
+        if (prio.compareTo(Prio.GLASS) < 0 && now < glassUntil) return false; // 打玻璃中
+        if (self.isUsingItem() && prio != Prio.USE) return false; // 吃藥、投擲中不能被切走
+        boolean urgent = prio == Prio.USE || (prio == Prio.COMBAT && !AiItems.isGun(inv.getSelected()));
+        if (!urgent && now - lastSwitch < SWITCH_COOLDOWN) return false;
         self.stopUsingItem();
         TaczBot.aim(self, false);
         inv.selected = slot;
+        lastSwitch = now;
         if (AiItems.isGun(inv.getItem(slot))) TaczBot.draw(self);
+        return true;
     }
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
     private void breakGlass(BlockPos pos) {
+        glassUntil = now + 10;
         if (self.getInventory().selected != HotbarRules.PISTOL) {
-            select(HotbarRules.PISTOL);
+            if (!select(HotbarRules.PISTOL, Prio.GLASS)) { // 切換冷卻中：先站著等
+                move = Vec3.ZERO;
+                jump = false;
+                return;
+            }
             nextSwing = now + 8; // 拔刀時間
         }
-        glassLockUntil = now + 3;
         Vec3 d = Vec3.atCenterOf(pos).subtract(self.getEyePosition());
         float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) -(Mth.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)) * Mth.RAD_TO_DEG);
@@ -321,6 +352,8 @@ final class AiBrain {
         self.zza = (float) (move.x * -sin + move.z * cos) * slow;
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
         self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs);
+        // 門口、低天花板下一律不跳（會撞頭原地蹦）
+        if (jump && nav.forceYaw == null && nav.jumpForbidden(move)) jump = false;
         self.setJumping(jump);
     }
 

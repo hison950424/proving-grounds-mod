@@ -5,6 +5,7 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
@@ -25,6 +26,7 @@ import java.util.Map;
  * 目的: 沿著 AiPathfinder 找到的路走：決定這 tick 往哪走、要不要跳、翻爬、蹲下或趴下，順手開門與打玻璃。
  *       走樓梯與矮通道時對準方塊中央直線通過。目標在別的樓層又找不到路時，先找附近的樓梯、梯子或門當中繼點。
  *       連續 1.5 秒幾乎沒移動就清掉路徑、把那一帶標成高成本再重找。
+ *       被矮門楣擋住時先蹲、還過不去就趴；門口與低天花板下不跳；室內原地打轉 2 秒就找通往室外的門、樓梯或玻璃脫困。
  */
 final class AiNavigator {
 
@@ -57,6 +59,23 @@ final class AiNavigator {
     @Nullable private Vec3 waypoint;
     private long waypointUntil;
     private final List<Vec3> usedWaypoints = new ArrayList<>();
+    // 受阻自動降姿
+    private AiPathfinder.Posture forced = AiPathfinder.Posture.STAND;
+    private long forcedUntil;
+    private Vec3 progressPos = Vec3.ZERO;
+    private long progressTick;
+    private int collideTicks;
+    // 室內脫困
+    private Vec3 indoorPos = Vec3.ZERO;
+    private long indoorTick;
+    @Nullable private Vec3 escape;
+    private long escapeUntil;
+    /** 目前可不可以插入脫困路線（交戰中不要）。 */
+    boolean allowEscape = true;
+    // 原地繞圈偵測
+    private Vec3 spinPos = Vec3.ZERO;
+    private long spinTick;
+    private float spinYaw, spinSum;
 
     /** 這 tick 想前進的水平方向（零向量 = 不動）。 */
     Vec3 move = Vec3.ZERO;
@@ -121,8 +140,33 @@ final class AiNavigator {
         if (now - lastCall > 2) { // 剛開始（或重新開始）走
             checkPos = self.position();
             checkTick = now;
+            indoorPos = self.position();
+            indoorTick = now;
+            progressPos = self.position();
+            progressTick = now;
+            resetSpin(now);
         }
         lastCall = now;
+        checkSpinning(now);
+        boolean falling = !self.onGround() && self.fallDistance > 0.8f && !self.isInWater() && !self.onClimbable();
+        if (falling) { // 墜落中：不重找路、不算卡住，繼續往落點推
+            checkTick = now;
+            indoorTick = now;
+            progressTick = now;
+        }
+        checkIndoor(now);
+        if (escape != null) {
+            if (now > escapeUntil || self.serverLevel().canSeeSky(self.blockPosition().above())) {
+                escape = null;
+                path = null;
+            } else {
+                target = escape;
+                near = 0.8;
+                anyHeight = false;
+                dx = target.x - self.getX();
+                dz = target.z - self.getZ();
+            }
+        }
         if (waypoint != null) {
             double wx = waypoint.x - self.getX(), wz = waypoint.z - self.getZ();
             if ((wx * wx + wz * wz < 2.0 && Math.abs(waypoint.y - self.getY()) < 1.5) || now > waypointUntil) {
@@ -133,18 +177,20 @@ final class AiNavigator {
         }
 
         boolean used = path == null || (index >= path.size() && now - lastSearch >= 8);
-        if (climbJumpTicks == 0 && (used || now >= nextRepath)) search(target, near, anyHeight, now);
+        if (climbJumpTicks == 0 && !falling && (used || now >= nextRepath)) search(target, near, anyHeight, now);
         checkStuck(now);
 
         Vec3 dir = Vec3.ZERO;
         boolean careful = false;
         if (path != null && index < path.size()) {
             AiPathfinder.Step step = path.get(index);
-            if (reached(step)) {
+            // 到了（或已經衝過頭）的節點一次推進，避免回頭繞圈
+            for (int skipped = 0; skipped < 3 && reached(step, index + 1 < path.size() ? path.get(index + 1) : null); skipped++) {
                 stepFrom = step.pos();
                 index++;
                 climbJumpTicks = 0;
-                if (index < path.size()) step = path.get(index);
+                if (index >= path.size()) break;
+                step = path.get(index);
             }
             double nx = step.pos().x - self.getX(), nz = step.pos().z - self.getZ(), ny = step.pos().y - self.getY();
             double h = Math.sqrt(nx * nx + nz * nz);
@@ -172,17 +218,21 @@ final class AiNavigator {
             onStairs = step.stair() || AiPathfinder.isStair(self.serverLevel().getBlockState(self.blockPosition()))
                 || AiPathfinder.isStair(self.serverLevel().getBlockState(self.blockPosition().below()));
             descending = onStairs && ny < -0.1;
-            careful = onStairs || posture != AiPathfinder.Posture.STAND;
+            boolean doorway = AiPathfinder.openable(self.serverLevel().getBlockState(cell))
+                || AiPathfinder.openable(self.serverLevel().getBlockState(self.blockPosition()));
+            careful = onStairs || doorway || posture != AiPathfinder.Posture.STAND || forced != AiPathfinder.Posture.STAND;
             dir = h < 0.05 ? Vec3.ZERO : new Vec3(nx / h, 0, nz / h);
-            if (careful) dir = centerLine(step.pos(), dir);
-            openAhead(BlockPos.containing(step.pos()));
+            if (careful && !falling) dir = centerLine(step.pos(), dir);
+            openDoorsAhead();
+            if (!falling) lowerIfBlocked(dir, step, now);
+            if (forced.ordinal() > posture.ordinal()) posture = forced;
             switch (step.move()) {
                 case JUMP -> { if (ny > 0.55 && h < 1.6 && self.onGround()) jump = true; }
                 case CLIMB -> climb(step.pos(), nx, nz, ny, h);
                 case LADDER -> { if (ny > 0.2) jump = true; }
                 default -> {}
             }
-            if (h > 4 || ny < -6) path = null; // 偏離路線太遠：重找
+            if (h > 4 || (ny < -6 && step.move() != AiPathfinder.Move.DROP)) path = null; // 偏離路線太遠：重找
         } else if (path == null) {
             dir = new Vec3(dx, 0, dz).normalize(); // 還沒輪到找路：先直走
         }
@@ -200,10 +250,44 @@ final class AiNavigator {
         return false;
     }
 
-    private boolean reached(AiPathfinder.Step step) {
-        double nx = step.pos().x - self.getX(), nz = step.pos().z - self.getZ();
-        double need = step.stair() || step.posture() != AiPathfinder.Posture.STAND ? 0.28 : 0.45;
-        return nx * nx + nz * nz < need * need && Math.abs(step.pos().y - self.getY()) < 1.0;
+    /** 這個節點算不算完成：夠近，或已經越過中心、朝下一個節點的方向去了。 */
+    private boolean reached(AiPathfinder.Step step, @Nullable AiPathfinder.Step next) {
+        if (Math.abs(step.pos().y - self.getY()) >= 1.0) return false;
+        double wx = self.getX() - step.pos().x, wz = self.getZ() - step.pos().z;
+        double distSqr = wx * wx + wz * wz;
+        // 門口、樓梯、矮通道要走得比較正中，其他中間節點放寬到 0.65 格
+        boolean narrow = step.stair() || step.posture() != AiPathfinder.Posture.STAND
+            || AiPathfinder.openable(self.serverLevel().getBlockState(BlockPos.containing(step.pos().add(0, 0.01, 0))));
+        double need = narrow ? 0.4 : next == null ? 0.45 : 0.65;
+        if (distSqr < need * need) return true;
+        if (next == null || distSqr > (narrow ? 0.49 : 1.44)) return false;
+        double vx = next.pos().x - step.pos().x, vz = next.pos().z - step.pos().z;
+        return wx * vx + wz * vz > 0; // 點積為正：已經跨過這個節點
+    }
+
+    private void resetSpin(long now) {
+        spinPos = self.position();
+        spinTick = now;
+        spinYaw = self.getYRot();
+        spinSum = 0;
+    }
+
+    /** 2 秒內轉超過一圈半卻幾乎沒前進：清掉路徑與導航狀態重新算。 */
+    private void checkSpinning(long now) {
+        spinSum += Math.abs(Mth.wrapDegrees(self.getYRot() - spinYaw));
+        spinYaw = self.getYRot();
+        if (now - spinTick < 40) return;
+        double dx = self.getX() - spinPos.x, dz = self.getZ() - spinPos.z;
+        if (allowEscape && spinSum > 540 && dx * dx + dz * dz < 1.2 * 1.2) {
+            path = null;
+            waypoint = null;
+            escape = null;
+            forced = AiPathfinder.Posture.STAND;
+            climbJumpTicks = 0;
+            nextRepath = now;
+            stuck++;
+        }
+        resetSpin(now);
     }
 
     /** 偏離「上一步到下一步」的中心線時，往中心線修正。 */
@@ -301,6 +385,14 @@ final class AiNavigator {
     /** 面向牆、起跳、在空中抓住牆頂翻上去。 */
     private void climb(Vec3 end, double nx, double nz, double ny, double h) {
         if (ny < 0.5 || h > 1.7) return;
+        if (jumpForbidden(new Vec3(nx / h, 0, nz / h))) { // 門口或頭上有東西：不翻爬，換路
+            if (++climbJumpTicks > 10) {
+                climbJumpTicks = 0;
+                stuck++;
+                path = null;
+            }
+            return;
+        }
         float yaw = (float) (Mth.atan2(nz, nx) * Mth.RAD_TO_DEG) - 90f;
         forceYaw = yaw;
         if (self.onGround()) {
@@ -375,17 +467,129 @@ final class AiNavigator {
         return null;
     }
 
-    /** 前面是關著的木門或柵欄門就打開。 */
-    private void openAhead(BlockPos node) {
+    /** 路線上 2.5 格內關著的木門、柵欄門一律先打開。 */
+    private void openDoorsAhead() {
+        if (path == null) return;
         ServerLevel level = self.serverLevel();
-        for (BlockPos pos : new BlockPos[] { node, node.above() }) {
-            BlockState s = level.getBlockState(pos);
-            if (!AiPathfinder.openable(s) || self.distanceToSqr(Vec3.atBottomCenterOf(pos)) > 6) continue;
-            if (s.getBlock() instanceof DoorBlock door && !s.getValue(DoorBlock.OPEN)) {
-                door.setOpen(self, level, s, pos, true);
-            } else if (s.getBlock() instanceof FenceGateBlock && !s.getValue(FenceGateBlock.OPEN)) {
-                level.setBlock(pos, s.setValue(FenceGateBlock.OPEN, true), 10);
+        for (int i = Math.max(0, index - 1); i < Math.min(path.size(), index + 4); i++) {
+            BlockPos node = BlockPos.containing(path.get(i).pos().add(0, 0.01, 0));
+            for (BlockPos pos : new BlockPos[] { node, node.above() }) {
+                BlockState s = level.getBlockState(pos);
+                if (!AiPathfinder.openable(s) || self.distanceToSqr(Vec3.atBottomCenterOf(pos)) > 2.5 * 2.5 + 1) continue;
+                if (s.getBlock() instanceof DoorBlock door && !s.getValue(DoorBlock.OPEN)) {
+                    door.setOpen(self, level, s, pos, true);
+                } else if (s.getBlock() instanceof FenceGateBlock && !s.getValue(FenceGateBlock.OPEN)) {
+                    level.setBlock(pos, s.setValue(FenceGateBlock.OPEN, true), 10);
+                }
             }
         }
+    }
+
+    /** 門口、或頭上第 3 格有方塊（門楣、矮天花板）時不能跳也不能翻爬。 */
+    boolean jumpForbidden(Vec3 dir) {
+        if (self.isInWater() || self.onClimbable()) return false;
+        ServerLevel level = self.serverLevel();
+        for (double ahead : new double[] { 0, 0.8 }) {
+            BlockPos p = BlockPos.containing(self.getX() + dir.x * ahead, self.getY() + 0.1, self.getZ() + dir.z * ahead);
+            if (AiPathfinder.openable(level.getBlockState(p))) return true;
+            BlockPos head = p.above(2);
+            if (!level.getBlockState(head).getCollisionShape(level, head).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** 身高 height 的身體放在 at 會不會卡到方塊。 */
+    private boolean fits(Vec3 at, double height) {
+        for (double lift : new double[] { 0.02, 0.55 }) { // 半磚、門檻抬一點點就過得去
+            if (self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(at.x - 0.29, at.y + lift, at.z - 0.29,
+                at.x + 0.29, at.y + lift + height - 0.02, at.z + 0.29))) return true;
+        }
+        return false;
+    }
+
+    /** 往前走卡住而且只是頭上空間不夠：先蹲下試試，還不行就趴下；趴下仍過不去才判定此路不通。 */
+    private void lowerIfBlocked(Vec3 dir, AiPathfinder.Step step, long now) {
+        Vec3 at = self.position().add(dir.scale(0.7));
+        if (forced != AiPathfinder.Posture.STAND && now > forcedUntil && fits(self.position(), 1.8) && fits(at, 1.8)) {
+            forced = AiPathfinder.Posture.STAND;
+        }
+        collideTicks = self.horizontalCollision ? collideTicks + 1 : 0;
+        boolean window = now - progressTick >= 7;
+        double dx = self.getX() - progressPos.x, dz = self.getZ() - progressPos.z;
+        boolean stalled = collideTicks >= 4 || (window && dx * dx + dz * dz < 0.04);
+        if (window) {
+            progressPos = self.position();
+            progressTick = now;
+        }
+        if (!stalled || dir.lengthSqr() < 0.1 || step.move() == AiPathfinder.Move.CLIMB || step.move() == AiPathfinder.Move.JUMP) return;
+        collideTicks = 0;
+        progressPos = self.position();
+        progressTick = now;
+        if (fits(at, 1.8)) return; // 不是頭上的問題
+        if (forced == AiPathfinder.Posture.STAND && fits(at, 0.6)) {
+            forced = AiPathfinder.Posture.CROUCH;
+        } else if (forced == AiPathfinder.Posture.CROUCH && fits(at, 0.6) && proneAllowed()) {
+            forced = AiPathfinder.Posture.PRONE;
+        } else {
+            forced = AiPathfinder.Posture.STAND; // 完全封死：換路
+            BlockPos bad = BlockPos.containing(at);
+            penalties.put(bad, now + 300);
+            penalties.put(bad.above(), now + 300);
+            path = null;
+            return;
+        }
+        forcedUntil = now + 30;
+        checkTick = now;
+    }
+
+    /** 室內 2 秒都在原地打轉：找通往室外的門、樓梯口，沒有就找通往室外的玻璃。 */
+    private void checkIndoor(long now) {
+        if (now - indoorTick < 40) return;
+        boolean confined = self.position().distanceToSqr(indoorPos) < 1.5 * 1.5;
+        indoorPos = self.position();
+        indoorTick = now;
+        if (!confined || !allowEscape || escape != null || self.serverLevel().canSeeSky(self.blockPosition().above())) return;
+        escape = findExit();
+        if (escape != null) {
+            escapeUntil = now + 200;
+            path = null;
+            waypoint = null;
+            penalties.clear();
+        }
+    }
+
+    /** 10 格內通往室外的門或樓梯口（外側位置）；沒有就找 4 格內窗戶玻璃外側。 */
+    @Nullable
+    private Vec3 findExit() {
+        ServerLevel level = self.serverLevel();
+        BlockPos base = self.blockPosition();
+        boolean melee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
+        Vec3 door = null, window = null;
+        double doorDist = Double.MAX_VALUE, windowDist = Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.betweenClosed(base.offset(-10, -3, -10), base.offset(10, 3, 10))) {
+            BlockState s = level.getBlockState(p);
+            boolean entrance = (AiPathfinder.openable(s)
+                    && (!(s.getBlock() instanceof DoorBlock) || s.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER))
+                || AiPathfinder.isStair(s);
+            boolean glassPane = melee && Math.abs(p.getX() - base.getX()) <= 4 && Math.abs(p.getZ() - base.getZ()) <= 4
+                && p.getY() - base.getY() >= 0 && p.getY() - base.getY() <= 1 && AiPathfinder.breakable(level, p);
+            if (!entrance && !glassPane) continue;
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos out = p.relative(side, AiPathfinder.isStair(s) ? 2 : 1);
+                if (AiPathfinder.isStair(s)) out = out.above();
+                if (!level.canSeeSky(out.above()) || !level.getBlockState(out).getCollisionShape(level, out).isEmpty()) continue;
+                double d = out.distSqr(base);
+                if (entrance && d < doorDist) {
+                    doorDist = d;
+                    door = Vec3.atBottomCenterOf(out);
+                } else if (glassPane && d < windowDist) {
+                    windowDist = d;
+                    // 窗外的地面（窗台可能比腳底高一格）
+                    BlockPos ground = standPos(level, out.getX() + 0.5, base.getY(), out.getZ() + 0.5);
+                    if (ground != null) window = Vec3.atBottomCenterOf(ground);
+                }
+            }
+        }
+        return door != null ? door : window;
     }
 }

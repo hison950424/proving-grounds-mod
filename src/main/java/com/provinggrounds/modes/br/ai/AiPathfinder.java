@@ -7,7 +7,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.StairBlock;
@@ -28,7 +30,8 @@ import java.util.PriorityQueue;
 /**
  * 檔案: AiPathfinder.java
  * 目的: 自製的 AI 3D 尋路（A* 演算法），照「玩家能做的動作」找路：
- *       走路、斜走、跳上一格、往下跳（3 格內不摔傷）、翻爬 1.5～3 格高的牆、爬梯子、開木門與柵欄門、游泳；
+ *       走路、斜走、跳上一格、往下跳（關閉摔落傷害時任意高度，否則 3 格內）、翻爬 1.5～3 格高的牆、爬梯子、
+ *       開木門與柵欄門（正對門框直走）、游泳；
  *       1.5 格高的通道要蹲下、1 格高的通道要趴下；樓梯是 45 度斜坡（腳底高度算在中央、順著樓梯方向走）。
  *       高度差的權重很高，目標在別的樓層時會先找通往那一層的路，不會停在正上方打轉。
  *       避開岩漿、火、仙人掌，落水的路比較貴。到不了目標時回傳「最接近目標」的一段路。
@@ -74,6 +77,8 @@ final class AiPathfinder {
     }
 
     private final ServerLevel level;
+    /** 世界關閉摔落傷害時：多高都可以直接跳下去。 */
+    private final boolean freeFall;
     private final boolean breakGlass;
     private final boolean canProne;
     private final Map<BlockPos, Long> penalties;
@@ -83,6 +88,7 @@ final class AiPathfinder {
 
     private AiPathfinder(ServerLevel level, boolean breakGlass, boolean canProne, Map<BlockPos, Long> penalties) {
         this.level = level;
+        this.freeFall = !level.getGameRules().getBoolean(GameRules.RULE_FALL_DAMAGE);
         this.breakGlass = breakGlass;
         this.canProne = canProne;
         this.penalties = penalties;
@@ -175,6 +181,7 @@ final class AiPathfinder {
                 || !passableColumn(n.pos.getX() + d[0], n.cell.floor(), n.pos.getZ())
                 || !passableColumn(n.pos.getX(), n.cell.floor(), n.pos.getZ() + d[1]))) continue; // 不切牆角、樓梯與矮通道不斜走
             int x = n.pos.getX() + d[0], z = n.pos.getZ() + d[1];
+            boolean found = false; // 這個方向有沒有走得到或跳得下去的位置
             for (int dy = 3; dy >= -4; dy--) {
                 BlockPos p = new BlockPos(x, n.pos.getY() + dy, z);
                 Cell c = cell(p);
@@ -184,6 +191,10 @@ final class AiPathfinder {
                 boolean stairs = n.cell.stair() || c.stair();
                 if (diagonal && (low || c.stair())) continue;
                 double cost = diagonal ? 1.414 : 1.0;
+                if (isDoorway(n.pos) || isDoorway(p)) {
+                    if (diagonal) continue; // 門口只能正著走，避免擦到門框
+                    if (!alongDoor(n.pos, d) || !alongDoor(p, d)) cost += 4;
+                }
                 int glass = glassIn(p);
                 if (glass > 0) {
                     if (diagonal || Math.abs(diff) > 0.6) continue; // 只從正面、平地打穿
@@ -200,10 +211,10 @@ final class AiPathfinder {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue; // 起跳要有頭頂空間
                     move = Move.JUMP;
                     cost += 0.8;
-                } else if (diff < -0.6 && diff >= -3.2) {
+                } else if (diff < -0.6 && (freeFall || diff >= -3.2)) {
                     if (!clear(x, c.floor() + 1.8, n.cell.floor() + 1.8, z)) continue; // 往下跳的那一柱不能有東西擋
                     move = Move.DROP;
-                    cost += 0.35 * -diff;
+                    cost += dropCost(diff);
                 } else if (!diagonal && diff >= 1.5 && diff <= 3.0) {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue;
                     move = Move.CLIMB;
@@ -215,8 +226,12 @@ final class AiPathfinder {
                 else if (c.posture() == Posture.PRONE) cost += 2.5;
                 if (level.getFluidState(p).is(FluidTags.WATER)) cost += 2;
                 relax(n, p, c, move, cost, goal, anyHeight);
-                if (move == Move.WALK || move == Move.DROP) break; // 同一直行只取最高的可到位置
+                if (move == Move.WALK || move == Move.DROP) { // 同一直行只取最高的可到位置
+                    found = true;
+                    break;
+                }
             }
+            if (!found && freeFall && !diagonal && !fromLow) deepDrop(n, x, z, goal, anyHeight);
         }
         // 梯子、藤蔓：原地上下
         for (int dy : new int[] { 1, -1 }) {
@@ -226,6 +241,42 @@ final class AiPathfinder {
             Cell c = level.getBlockState(p).is(BlockTags.CLIMBABLE) ? new Cell(p.getY(), Posture.STAND, false) : cell(p);
             if (c != NONE) relax(n, p, c, Move.LADDER, 1.6, goal, anyHeight);
         }
+    }
+
+    private double dropCost(double diff) {
+        return freeFall ? 0.2 + Math.min(1.5, -diff * 0.05) : 0.35 * -diff;
+    }
+
+    /** 往前一步是懸空：一路往下找落腳點（屋頂、陽台、懸崖直接跳）。岩漿、虛空不算。 */
+    private void deepDrop(Node n, int x, int z, Vec3 goal, boolean anyHeight) {
+        double from = n.cell.floor();
+        if (!clear(x, from + 0.05, from + 1.8, z)) return; // 走不出去
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int bottom = Math.max(level.getMinBuildHeight(), n.pos.getY() - 160);
+        for (int y = n.pos.getY() - 1; y > bottom; y--) {
+            p.set(x, y, z);
+            Cell c = cell(p.immutable());
+            if (c != NONE) {
+                if (c.floor() < from - 0.6 && clear(x, c.floor() + 1.8, from + 1.8, z)) {
+                    relax(n, p.immutable(), c, Move.DROP, 1 + dropCost(c.floor() - from), goal, anyHeight);
+                }
+                return;
+            }
+            BlockState s = level.getBlockState(p);
+            if (hazard(s) || !s.getCollisionShape(level, p).isEmpty()) return; // 落點不能站
+        }
+    }
+
+    private boolean isDoorway(BlockPos p) {
+        return openable(level.getBlockState(p));
+    }
+
+    /** 是不是正對著門走（門朝向的軸＝穿過的方向）。 */
+    private boolean alongDoor(BlockPos p, int[] d) {
+        BlockState s = level.getBlockState(p);
+        if (!openable(s)) return true;
+        Direction.Axis axis = s.getValue(BlockStateProperties.HORIZONTAL_FACING).getAxis();
+        return axis == Direction.Axis.X ? d[1] == 0 : d[0] == 0;
     }
 
     /** 這個方向是不是順著這格樓梯（不是直樓梯的格子一律可以）。 */

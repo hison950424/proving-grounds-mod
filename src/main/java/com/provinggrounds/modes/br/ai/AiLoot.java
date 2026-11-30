@@ -90,7 +90,7 @@ final class AiLoot {
                 brain.travel(at, 1.5);
             } else {
                 int gun = brain.combat.bestGunSlot(20);
-                if (gun >= 0) brain.select(gun);
+                if (gun >= 0) brain.select(gun, AiBrain.Prio.TRAVEL);
                 // 用箱子真正的高度找路（不同樓層會先找樓梯）；走到了還是搆不到就放棄
                 if (brain.walkTo(at, 1.0)) finish();
             }

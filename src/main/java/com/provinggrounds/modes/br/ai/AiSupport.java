@@ -39,8 +39,11 @@ final class AiSupport {
     private final AiBrain brain;
     private final AiPlayer self;
 
+    /** 血量低於這個比例算殘血。 */
+    private static final float LOW_HEALTH = 0.35f;
     // 治療
     private boolean healing;
+    private long smokeUntil, notBefore;
     @Nullable private Vec3 cover;
     private long coverUntil;
     private int useTicks = -1;
@@ -58,24 +61,40 @@ final class AiSupport {
 
     // ── 治療 ─────────────────────────────────────────────────────────────────
 
-    /** 需要治療就開始（先撤到掩體）。 */
+    /**
+     * 需要治療就開始。看得到敵人時（血量低於 35%）：有掩體就退回掩體打藥；沒掩體但有煙幕彈就丟煙原地打藥；
+     * 沒掩體又沒煙（或沒藥）就不逃，繼續全力開火。看不到敵人時血量低於 75% 就找掩護補血。
+     */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
         if (healing) return true;
-        float hp = self.getHealth();
-        float low = switch (self.difficulty) { case WEAK -> 30; case MEDIUM -> 45; case STRONG -> 60; };
+        float hp = self.getHealth() / self.getMaxHealth();
         boolean visible = threat != null && threat.visible;
-        boolean need = visible ? hp < low : hp < self.getMaxHealth() * 0.75f;
-        if (!need || AiItems.countMedical(self) == 0) return false;
-        if (visible && threat.predicted(brain.now).distanceTo(self.position()) < 6) return false; // 貼臉了先打
-        healing = true;
-        useTicks = -1;
-        cover = null;
-        if (threat != null) {
+        if (hp >= (visible ? LOW_HEALTH : 0.75f) || AiItems.countMedical(self) == 0) return false;
+        Vec3 spot = null;
+        smokeUntil = 0;
+        notBefore = 0;
+        if (visible) {
+            spot = brain.combat.coverPosition();
+            if (spot == null) { // 沒掩體：只有下得了煙才打藥
+                Vec3 from = threat.predicted(brain.now);
+                if (specialIs(SpecialType.SMOKE_BURST) && useSpecial(Set.of(SpecialType.SMOKE_BURST), null)) {
+                    notBefore = brain.now + 10;
+                } else {
+                    Vec3 toEnemy = new Vec3(from.x - self.getX(), 0, from.z - self.getZ()).normalize();
+                    if (!brain.combat.throwSmoke(self.position().add(toEnemy.scale(0.8)))) return false;
+                    notBefore = brain.now + 55; // 丟出去再等煙擴散
+                }
+                smokeUntil = brain.now + 260;
+            }
+        } else if (threat != null) {
             Vec3 from = threat.predicted(brain.now);
-            cover = findCover(from);
-            if (cover == null) cover = self.position().add(self.position().subtract(from).normalize().scale(10));
+            spot = findCover(from);
+            if (spot == null) spot = self.position().add(self.position().subtract(from).normalize().scale(10));
             useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
         }
+        healing = true;
+        useTicks = -1;
+        cover = spot;
         coverUntil = brain.now + 80;
         return true;
     }
@@ -83,14 +102,18 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
-        if (threat != null && threat.visible && threat.predicted(brain.now).distanceTo(self.position()) < 5) {
+        // 敵人又看得到我（煙散了、掩體失效）：停止打藥、立刻回去戰鬥
+        boolean covered = brain.now < smokeUntil || (cover != null && brain.now < coverUntil);
+        boolean shielded = cover == null && smokeUntil == 0 ? hiddenFrom(threat) : covered;
+        if (threat != null && threat.visible && !shielded && brain.now > notBefore) {
             stopHealing();
             return false;
         }
+        if (brain.now < notBefore) return true; // 等煙擴散
         if (cover != null && brain.now < coverUntil) {
             // 拿刀跑去掩體
             if (self.getInventory().getItem(HotbarRules.PISTOL).isEmpty()) cover = null;
-            else brain.select(HotbarRules.PISTOL);
+            else brain.select(HotbarRules.PISTOL, AiBrain.Prio.USE);
             if (cover != null && !brain.walkTo(cover, 1.2)) return true;
             cover = null;
         }
@@ -100,7 +123,7 @@ final class AiSupport {
                 stopHealing();
                 return false;
             }
-            brain.select(HotbarRules.HEAL);
+            brain.select(HotbarRules.HEAL, AiBrain.Prio.USE);
             HotbarRules.wheelSelect(self, HotbarRules.HEAL, from);
             ItemStack s = self.getInventory().getItem(HotbarRules.HEAL);
             if (!AiItems.isMedical(s)) {
@@ -131,6 +154,10 @@ final class AiSupport {
             stopHealing();
         }
         return true;
+    }
+
+    private boolean hiddenFrom(@Nullable AiSenses.Contact threat) {
+        return threat == null || hidden(threat.predicted(brain.now), self.position().add(0, 0.9, 0));
     }
 
     private void stopHealing() {

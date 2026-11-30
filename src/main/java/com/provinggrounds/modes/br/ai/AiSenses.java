@@ -1,5 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.core.Hitbox;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.GlowManager;
 import com.provinggrounds.special.ScannerManager;
@@ -36,8 +37,8 @@ final class AiSenses {
         final UUID id;
         Vec3 pos = Vec3.ZERO;
         Vec3 vel = Vec3.ZERO;
-        /** 看得到的那個部位相對腳底的高度（瞄準用）。 */
-        double aimHeight = 1.0;
+        /** 瞄準點相對腳底的位移：正常是頭部正中心（隨站、蹲、趴改變）；頭被擋住時是看得到的部位。 */
+        Vec3 aim = new Vec3(0, 1.6, 0);
         long seenTick;
         /** 這次連續看見是從哪個 tick 開始（反應時間用）。 */
         long since;
@@ -54,7 +55,7 @@ final class AiSenses {
             Contact c = new Contact(id);
             c.pos = pos;
             c.vel = vel;
-            c.aimHeight = aimHeight;
+            c.aim = aim;
             c.seenTick = seenTick;
             c.since = seenTick;
             c.shared = true;
@@ -96,8 +97,8 @@ final class AiSenses {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             Contact c = contacts.get(t.getUUID());
             if (!full && (c == null || !c.visible || c.shared)) continue;
-            double height = visibleHeight(t);
-            if (Double.isNaN(height)) {
+            Vec3 aim = visibleAim(t);
+            if (aim == null) {
                 if (c != null) c.visible = false;
                 continue;
             }
@@ -115,7 +116,7 @@ final class AiSenses {
                 c.since = now;
             }
             c.pos = p;
-            c.aimHeight = height;
+            c.aim = aim;
             c.seenTick = now;
             c.visible = true;
             c.shared = false;
@@ -142,7 +143,7 @@ final class AiSenses {
         if (c.visible && now - c.seenTick <= SCAN_EVERY) return; // 親眼看著的比較準
         c.pos = estimate;
         c.vel = Vec3.ZERO;
-        c.aimHeight = 1.0;
+        c.aim = new Vec3(0, 1.6, 0);
         c.seenTick = now;
         c.since = now;
         c.visible = false;
@@ -150,9 +151,23 @@ final class AiSenses {
         c.rough = rough;
     }
 
-    /** 看得到目標時回傳看到部位的高度；看不到回傳 NaN。 */
-    private double visibleHeight(ServerPlayer t) {
-        if (t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return Double.NaN;
+    /** 頭部判定框正中心相對腳底的位移。趴下時子彈判定用貼地小框，改瞄眼睛高度（在框內）。 */
+    private static Vec3 headCenter(ServerPlayer t) {
+        if (t.getPose() != Pose.SWIMMING && !t.isPassenger()) {
+            for (Hitbox.PartBox part : Hitbox.computeParts(t, 1f)) {
+                if (part.kind() != 5) continue;
+                double[] w = Hitbox.partToWorld(0, 0, 0, part, (part.minX() + part.maxX()) / 2,
+                    (part.minY() + part.maxY()) / 2, (part.minZ() + part.maxZ()) / 2);
+                return new Vec3(w[0], w[1], w[2]);
+            }
+        }
+        return new Vec3(0, t.getEyeHeight(), 0);
+    }
+
+    /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
+    @Nullable
+    private Vec3 visibleAim(ServerPlayer t) {
+        if (t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
         double range = AiDifficulty.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
@@ -160,22 +175,22 @@ final class AiSenses {
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiDifficulty.VIEW_RANGE);
-        if (dist > range) return Double.NaN;
+        if (dist > range) return null;
         if (dist > 2.5) { // 視野錐（貼身時一定察覺）
             Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0).subtract(self.getEyePosition()).normalize();
             double cos = to.dot(Vec3.directionFromRotation(self.getXRot(), self.getYHeadRot()));
-            if (cos < Math.cos(AiDifficulty.FOV * 0.5 * Mth.DEG_TO_RAD)) return Double.NaN;
+            if (cos < Math.cos(AiDifficulty.FOV * 0.5 * Mth.DEG_TO_RAD)) return null;
         }
-        double[] heights = { t.getEyeHeight(), t.getBbHeight() * 0.68, 0.2 }; // 頭、胸、腳
-        // 先瞄胸口，被擋住改瞄頭，再來是腳
-        int[] order = { 1, 0, 2 };
-        for (int i : order) {
-            if (canSee(self.getEyePosition(), t.position().add(0, heights[i], 0))) return heights[i];
+        // 一律瞄頭部中心；頭被擋住、身體露出來時才打露出的部位
+        Vec3 head = headCenter(t);
+        if (canSee(self.getEyePosition(), t.position().add(head))) return head;
+        for (double h : new double[] { t.getBbHeight() * 0.68, 0.2 }) {
+            if (canSee(self.getEyePosition(), t.position().add(0, h, 0))) return new Vec3(0, h, 0);
         }
         if (glowing) { // 隔著牆看到外框：知道位置，但標記為看不到身體部位（不開槍）
             clue(t.getUUID(), t.position(), false, self.server.getTickCount());
         }
-        return Double.NaN;
+        return null;
     }
 
     /** 兩點之間有沒有視線（玻璃看得穿；煙幕看不穿）。 */
