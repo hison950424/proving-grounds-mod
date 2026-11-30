@@ -619,7 +619,7 @@ public class GuideBookScreen extends Screen {
                 "• 數字鍵 1、2：主副槍械專用格（所有槍械含手槍皆放這兩格，最多攜帶 2 把槍）。",
                 "• 數字鍵 3：近戰武器專用格（匕首／戰術刀等，拔刀移動速度更快）。",
                 "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格，用完自動從背包補位；長按 4 或 5 可開啟輪盤快速切換種類。",
-                "• 醫療用品（單次消耗、用完沒有冷卻、按住使用可連續用）：AI-2 讀條 2 秒回 20（疊 4）｜CAR 5 秒回 50（疊 2）｜Surv12 8 秒回 100（疊 1）。",
+                "• 醫療用品（單次消耗、用完沒有冷卻、按一下右鍵開始使用（再按一次取消））：AI-2 讀條 2 秒回 20（疊 4）｜CAR 5 秒回 50（疊 2）｜Surv12 8 秒回 100（疊 1）。",
                 "• 團隊模式身上最多帶 4 個補品（超過會銷毀）；初始手槍是 CZ75（開局或團隊死鬥重生沒槍時放在第 3 格，商店不販售）；商店手槍由弱到強：Glock 17 → 犀牛 .357 → P320 → B93R → 沙漠之鷹。",
                 "• 數字鍵 6 ～ 9：一般物資格（跳傘期間第 9 格固定為降落傘）；背包滿時按 Z 卸配件絕不會塞進第 1～5 專用格。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "1 - 9", 0xFFE8D060),
@@ -774,7 +774,7 @@ public class GuideBookScreen extends Screen {
                 com.provinggrounds.modes.br.RespawnKit.parse("lrtactical:consumable{ConsumableId:\"lrtactical:" + m[0] + "\"}"), 0xFF58E098,
                 "大逃殺物資箱與空投；團隊模式固定發放 AI-2",
                 m[3],
-                "按住右鍵使用，中途放開就取消；用完沒有冷卻，按住可以接著用下一個。",
+                "按一下右鍵開始使用，使用中再按右鍵或左鍵取消；用完沒有冷卻。",
                 List.of("醫療", "單次消耗")));
         }
         out.add(new ItemEntry("parachute", "降落傘", "Parachute", Category.GEAR,

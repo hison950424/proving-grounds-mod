@@ -16,7 +16,7 @@ import java.util.Optional;
 /**
  * 檔案: LrMedical.java
  * 目的: 大逃殺醫療用品重製：用反射調整 lrtactical 的三種醫療品資料（伺服器與客戶端都套用）。
- *   全部改成單次消耗（沒有多段耐久）、使用後沒有冷卻、按住使用（放開就取消，按住可以連續用下一個）。
+ *   全部改成單次消耗（沒有多段耐久）、使用後沒有冷卻、按一下開始使用（使用中再按右鍵或左鍵取消）。
  *     AI-2（小型）：2 秒、回 20、堆疊 4｜CAR（中型）：5 秒、回 50、堆疊 2｜Surv12（大型）：8 秒、回 100、堆疊 1
  *   資料在每次重新載入／客戶端同步時會被換新，所以每 10 tick 檢查一次，數值不一樣才寫入。
  *   沒裝 lrtactical 或版本改了欄位時只記一次警告，不影響遊戲。
@@ -33,7 +33,7 @@ public final class LrMedical {
 
     private static Method getIndexes, getIndex, getId, getData, getUseDuration;
     private static Field fUse, fCooldown, fStack, fMaxDur, fDurDmg, fHeal, fMode;
-    private static Object holdMode;
+    private static Object toggleMode;
     private static boolean ready, failed;
     private static int serverTicks, clientTicks;
 
@@ -58,8 +58,8 @@ public final class LrMedical {
             fDurDmg = field(data, "durabilityDamage");
             fHeal = field(data, "heal");
             fMode = field(data, "useMode");
-            for (Object mode : fMode.getType().getEnumConstants()) if (((Enum<?>) mode).name().equals("HOLD")) holdMode = mode;
-            if (holdMode == null) throw new NoSuchFieldException("UseMode.HOLD");
+            for (Object mode : fMode.getType().getEnumConstants()) if (((Enum<?>) mode).name().equals("TOGGLE")) toggleMode = mode;
+            if (toggleMode == null) throw new NoSuchFieldException("UseMode.TOGGLE");
             ready = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;
@@ -83,14 +83,14 @@ public final class LrMedical {
                 if (s == null) continue;
                 Object d = getData.invoke(index);
                 if (fUse.getInt(d) == s.useTicks && fHeal.getFloat(d) == s.heal && fStack.getInt(d) == s.stack
-                        && fCooldown.getInt(d) == 0 && fMaxDur.getInt(d) == 0 && fMode.get(d) == holdMode) continue;
+                        && fCooldown.getInt(d) == 0 && fMaxDur.getInt(d) == 0 && fMode.get(d) == toggleMode) continue;
                 fUse.setInt(d, s.useTicks);
                 fHeal.setFloat(d, s.heal);
                 fStack.setInt(d, s.stack);
                 fCooldown.setInt(d, 0);
                 fMaxDur.setInt(d, 0);
                 fDurDmg.setInt(d, 0);
-                fMode.set(d, holdMode);
+                fMode.set(d, toggleMode);
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             failed = true;
