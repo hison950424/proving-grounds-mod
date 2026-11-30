@@ -1,6 +1,7 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.MapMarkSyncPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.server.MinecraftServer;
@@ -21,7 +22,7 @@ import java.util.UUID;
 /**
  * 檔案: MapMarks.java
  * 目的: 地圖標點。每位玩家最多一個，標新的就取代舊的；不會隨時間消失（開新的一局、回大廳時清空）。
- *       只有自己與同隊看得到。來源：大地圖左鍵點擊，或按標點鍵（X）。
+ *       只有自己與同隊看得到。來源：大地圖左鍵點擊，或按標點鍵（X）。標點上顯示擁有者的隊內編號。
  * 執行者：伺服器。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -34,7 +35,7 @@ public final class MapMarks {
     private MapMarks() {}
 
     public static void set(ServerPlayer owner, double x, double z) {
-        MARKS.put(owner.getUUID(), new MapMarkSyncPacket.Mark(owner.getUUID(), owner.getGameProfile().getName(), x, z));
+        MARKS.put(owner.getUUID(), new MapMarkSyncPacket.Mark(owner.getUUID(), owner.getGameProfile().getName(), x, z, 0)); // 編號送出時才算
         sync(owner.server);
     }
 
@@ -48,13 +49,33 @@ public final class MapMarks {
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<MapMarkSyncPacket.Mark> list = new ArrayList<>();
             for (MapMarkSyncPacket.Mark m : MARKS.values()) {
-                if (TeamManager.get().isSameTeam(viewer.getUUID(), m.owner())) list.add(m);
+                if (TeamManager.get().isSameTeam(viewer.getUUID(), m.owner())) {
+                    list.add(new MapMarkSyncPacket.Mark(m.owner(), m.name(), m.x(), m.z(), teamNumber(server, m.owner())));
+                }
             }
             List<MapMarkSyncPacket.Mark> before = SENT.getOrDefault(viewer.getUUID(), List.of());
             if (list.equals(before)) continue;
             SENT.put(viewer.getUUID(), list);
             PGNetwork.sendTo(viewer, new MapMarkSyncPacket(list));
         }
+    }
+
+    /**
+     * 隊內編號（1 起）。對局中依參賽順序排，整局固定（隊友淘汰、掉線也不會遞補）；
+     * 不在對局裡時依線上同隊玩家的名字順序。孤狼是 1。
+     */
+    private static int teamNumber(MinecraftServer server, UUID id) {
+        int inMatch = BattleRoyaleMode.get().teamNumber(id);
+        if (inMatch > 0) return inMatch;
+        List<ServerPlayer> mates = new ArrayList<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (TeamManager.get().isSameTeam(p.getUUID(), id)) mates.add(p);
+        }
+        mates.sort(java.util.Comparator.comparing(p -> p.getGameProfile().getName()));
+        for (int i = 0; i < mates.size(); i++) {
+            if (mates.get(i).getUUID().equals(id)) return i + 1;
+        }
+        return 1;
     }
 
     @SubscribeEvent

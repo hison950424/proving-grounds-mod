@@ -206,7 +206,7 @@ public final class MapRender {
         }
     }
 
-    /** 地圖標點（每人一個、不會過期）：倒三角形尖端指著標的位置；自己黃色、隊友藍色。 */
+    /** 地圖標點（每人一個、不會過期）：倒三角形尖端指著標的位置，上面是隊內編號；自己黃色、隊友藍色。 */
     public static void drawMarks(GuiGraphics g, Font font, View v, boolean names) {
         g.drawManaged(() -> drawMarks0(g, font, v, names));
     }
@@ -226,7 +226,13 @@ public final class MapRender {
             g.drawString(font, "▼", tx, ty - 1, 0xFF000000, false);
             g.drawString(font, "▼", tx, ty + 1, 0xFF000000, false);
             g.drawString(font, "▼", tx, ty, c, false);
-            if (names && !self) g.drawString(font, m.name(), sx - font.width(m.name()) / 2, ty - 10, c, true);
+            // 編號牌：黑框＋標點顏色底＋黑字
+            String num = String.valueOf(m.number());
+            int half = font.width(num) / 2 + 3, top = ty - 10;
+            g.fill(sx - half - 1, top - 1, sx + half + 1, ty + 1, 0xFF000000);
+            g.fill(sx - half, top, sx + half, ty, c);
+            g.drawString(font, num, sx - font.width(num) / 2, top + 1, 0xFF000000, false);
+            if (names && !self) g.drawString(font, m.name(), sx - font.width(m.name()) / 2, top - 11, c, true);
         }
     }
 

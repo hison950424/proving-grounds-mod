@@ -16,8 +16,8 @@ import java.util.function.Supplier;
  */
 public record MapMarkSyncPacket(List<Mark> marks) {
 
-    /** 一個地圖標點（世界座標，只有水平位置）。 */
-    public record Mark(UUID owner, String name, double x, double z) {}
+    /** 一個地圖標點（世界座標，只有水平位置）。number = 擁有者在隊伍裡的編號（1 起）。 */
+    public record Mark(UUID owner, String name, double x, double z, int number) {}
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeVarInt(marks.size());
@@ -26,13 +26,16 @@ public record MapMarkSyncPacket(List<Mark> marks) {
             buf.writeUtf(m.name(), 32);
             buf.writeDouble(m.x());
             buf.writeDouble(m.z());
+            buf.writeVarInt(m.number());
         }
     }
 
     public static MapMarkSyncPacket decode(FriendlyByteBuf buf) {
         int n = Math.min(buf.readVarInt(), 1000);
         List<Mark> list = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) list.add(new Mark(buf.readUUID(), buf.readUtf(32), buf.readDouble(), buf.readDouble()));
+        for (int i = 0; i < n; i++) {
+            list.add(new Mark(buf.readUUID(), buf.readUtf(32), buf.readDouble(), buf.readDouble(), buf.readVarInt()));
+        }
         return new MapMarkSyncPacket(list);
     }
 

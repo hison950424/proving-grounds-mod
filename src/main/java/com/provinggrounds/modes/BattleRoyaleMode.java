@@ -232,6 +232,18 @@ public class BattleRoyaleMode {
         return p != null && p.alive && p.state == PlayerState.CHUTE;
     }
 
+    /** 參賽者在自己隊伍裡的編號（依參賽順序，1 起）；不是參賽者回傳 0。 */
+    public int teamNumber(UUID id) {
+        if (!participants.containsKey(id)) return 0;
+        String team = TeamManager.get().teamKey(id);
+        int n = 0;
+        for (UUID other : participants.keySet()) {
+            if (TeamManager.get().teamKey(other).equals(team)) n++;
+            if (other.equals(id)) break;
+        }
+        return n;
+    }
+
     /** 同隊地上復活牌的位置。 */
     public List<Vec3> teamGroundCards(UUID member) {
         List<Vec3> out = new ArrayList<>();
