@@ -52,7 +52,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue boardLockSeconds;
     public final ForgeConfigSpec.IntValue jumpInvisibleSeconds;
     // 跳傘（計畫書 B1）
-    public final ForgeConfigSpec.DoubleValue skydiveAutoChuteHeight, chuteSink, chuteHorizontal, glidePitchUpMax, chuteDrift;
+    public final ForgeConfigSpec.DoubleValue skydiveAutoChuteHeight, chuteSink, chuteHorizontal, glidePitchUpMax, chuteDrift, glideMaxSpeed;
     public final ForgeConfigSpec.BooleanValue hotbarRulesEnabled;
     public final ForgeConfigSpec.DoubleValue wheelHoldSeconds;
     public final ForgeConfigSpec.BooleanValue uiWalkAllowed;
@@ -257,6 +257,8 @@ public class PGConfig {
             .defineInRange("auto_chute_height", 50.0, 5.0, 300.0);
         glidePitchUpMax = builder.comment("鞘翅滑翔時視角從「正下方」最多能往上抬幾度（75 = 最高只到水平線下 15 度，不能拉高；90 = 可抬到水平；180 = 原版可抬到正上方）")
             .defineInRange("glide_pitch_up_max", 75.0, 0.0, 180.0);
+        glideMaxSpeed = builder.comment("大逃殺鞘翅滑翔的最高飛行速度（格/秒）。原版俯衝極速約 78.4，預設 73.4（降低 5）")
+            .defineInRange("glide_max_speed_v1", 73.4, 10.0, 200.0);
         chuteSink = builder.comment("開傘後的下降速度（格/秒）")
             .defineInRange("chute_sink", 5.0, 0.5, 50.0);
         chuteHorizontal = builder.comment("開傘後用移動鍵操控的最大水平速度（格/秒）")

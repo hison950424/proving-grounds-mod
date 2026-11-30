@@ -132,6 +132,7 @@ public class MineEntity extends Entity {
                     e.hurt(Engines.source(level, owner), (float) (s.landMineDamage.get() * k));
                     e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SpecialConfig.ticks(s.landMineSlowSeconds), 1, false, false, true));
                 }
+                com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
                 level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 0.3, c.z, 1, 0, 0, 0, 0);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.5f, 1.0f);
             }

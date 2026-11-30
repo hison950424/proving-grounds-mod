@@ -2102,6 +2102,9 @@ public class BattleRoyaleMode {
                 team == TeamManager.Team.SOLO ? "孤狼" : team.displayName, colorOf(part.id), place, winner, player(part.id) == null,
                 s.kills, s.assists, Math.round(s.damage), s.aliveTicks / 20, s.revives, s.altarRevives, s.xp));
             data.addMatch(part.id, part.name, PlayerDataManager.MODE_BR, winner, s.kills, s.deaths, s.assists, s.damage, s.aliveTicks);
+            // 另外分開記：娛樂、競技各排位（伺服器數據介面用）
+            data.addMatch(part.id, part.name, variant == Variant.COMPETITIVE ? "br_ranked_" + rankQueue.key : "br_casual",
+                winner, s.kills, s.deaths, s.assists, s.damage, s.aliveTicks);
             if (variant == Variant.COMPETITIVE) {
                 var rd = data.applyRankedMatch(part.id, part.name, rankQueue, place, startTeamCount, s.kills, s.assists);
                 ServerPlayer sp = player(part.id);

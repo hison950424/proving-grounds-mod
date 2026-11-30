@@ -167,26 +167,13 @@ public final class SpecialUse {
                 SpecialWorld.noFallFor(p, 100);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SLIME_JUMP, SoundSource.PLAYERS, 1f, usesLeft >= 2 ? 1.2f : 1.5f);
             }
-            case ENEMY_SCANNER_BASIC, ENEMY_SCANNER -> { // 計畫書 10：無敵人時也可使用，不提示有沒有掃到人
-                ServerPlayer t = GlowManager.randomEnemy(p);
-                if (t != null) GlowManager.add(t, GlowManager.Audience.ONE, p, true, glow);
-                scanSound(p);
-            }
-            case ENEMY_SCANNER_PLUS -> {
-                List<ServerPlayer> team = GlowManager.randomEnemyTeam(p);
-                for (ServerPlayer t : team) GlowManager.add(t, GlowManager.Audience.TEAM, p, true, glow);
-                scanSound(p);
-            }
-            case BLAST_SCANNER_BASIC, BLAST_SCANNER -> {
-                ServerPlayer t = GlowManager.randomEnemy(p);
-                if (t != null) GlowManager.add(t, GlowManager.Audience.ALL, p, type == SpecialType.BLAST_SCANNER, glow);
-                scanSound(p);
-            }
-            case BLAST_SCANNER_PLUS -> {
-                List<ServerPlayer> team = GlowManager.randomEnemyTeam(p);
-                for (ServerPlayer t : team) GlowManager.add(t, GlowManager.Audience.ALL, p, true, glow);
-                scanSound(p);
-            }
+            // 敵人偵測器（重製）：不發光，HUD 顯示最近敵人的方位／距離 5 秒；爆破系列全場都看得到
+            case ENEMY_SCANNER_BASIC -> { ScannerManager.use(p, 1, false); scanSound(p); }
+            case ENEMY_SCANNER -> { ScannerManager.use(p, 2, false); scanSound(p); }
+            case ENEMY_SCANNER_PLUS -> { ScannerManager.use(p, 3, false); scanSound(p); }
+            case BLAST_SCANNER_BASIC -> { ScannerManager.use(p, 1, true); scanSound(p); }
+            case BLAST_SCANNER -> { ScannerManager.use(p, 2, true); scanSound(p); }
+            case BLAST_SCANNER_PLUS -> { ScannerManager.use(p, 3, true); scanSound(p); }
             case RADAR_PULSE -> {
                 double r = s.radarRange.get();
                 for (ServerPlayer t : GlowManager.enemies(p)) {

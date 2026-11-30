@@ -99,6 +99,11 @@ public final class Parkour {
 
     // ── 計時 ──
 
+    /** 每位玩家的跑庫塔個人最佳（tick），伺服器數據介面用。 */
+    public static Map<UUID, Long> bests(MinecraftServer server) {
+        return new HashMap<>(server.overworld().getDataStorage().computeIfAbsent(Data::load, Data::new, "provinggrounds_parkour").best);
+    }
+
     private static boolean inParkour(ServerPlayer p) {
         Venue v = VenueManager.current(p);
         return v != null && "parkour".equals(v.id()) && !p.isSpectator();
@@ -138,6 +143,7 @@ public final class Parkour {
 
     private static void finish(MinecraftServer server, Data d, ServerPlayer p, long ticks) {
         String name = p.getGameProfile().getName();
+        com.provinggrounds.data.PlayerDataManager.get().addRun(p);
         Long old = d.best.get(p.getUUID());
         boolean pb = old == null || ticks < old;
         p.sendSystemMessage(Component.literal("[跑庫塔] 完成！" + fmt(ticks) + (old != null ? "（個人最佳 " + fmt(pb ? ticks : old) + "）" : ""))

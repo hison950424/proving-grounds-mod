@@ -125,7 +125,15 @@ public final class StatsBoard {
             if (s.lastName.isEmpty()) return;
             PlayerDataManager.ModeStats m = s.modes.get(PlayerDataManager.MODE_BR);
             if (m == null) m = new PlayerDataManager.ModeStats();
-            list.add(new StatsLeaderboardPacket.Entry(id, s.lastName, m.wins, m.games, m.kills, m.deaths, m.assists, s.getLevel()));
+            int[] ranks = new int[12];
+            for (RankSystem.Queue q : RankSystem.Queue.values()) {
+                PlayerDataManager.RankStats r = s.ranks.get(q.key);
+                if (r == null) continue;
+                ranks[q.ordinal() * 3] = r.rp;
+                ranks[q.ordinal() * 3 + 1] = r.games;
+                ranks[q.ordinal() * 3 + 2] = r.wins;
+            }
+            list.add(new StatsLeaderboardPacket.Entry(id, s.lastName, m.wins, m.games, m.kills, m.deaths, m.assists, s.getLevel(), ranks));
         });
         return list;
     }

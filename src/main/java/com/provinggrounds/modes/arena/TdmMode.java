@@ -191,6 +191,7 @@ public final class TdmMode extends ArenaMode {
 
     @Override
     protected void onRespawned(ServerPlayer p, ArenaPlayer ap) {
+        if (!hasGun(p)) giveStarterPistol(p, ap); // 身上沒有任何槍：補發初始手槍到第 3 格
         refillConsumables(p, ap, false);
         refillTeamHeals(p, false);
         giveSupportRespawnThrowable(p, ap);

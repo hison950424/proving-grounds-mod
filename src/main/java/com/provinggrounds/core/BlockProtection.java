@@ -80,6 +80,26 @@ public final class BlockProtection {
         return explosionAllowedByMode(ex) && allowsDamage(level, pos);
     }
 
+    /**
+     * 地雷爆炸炸方塊：跟手榴彈一樣受大廳「炸毀方塊」控制（全部或只有投擲物）。
+     * 物資箱、祭壇、墓碑等有資料的方塊與基岩不會被炸；炸掉的方塊不掉落物品，賽後由方塊帳本復原。
+     */
+    public static void mineBlast(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 center, double radius) {
+        int mode = explosionMode();
+        if (mode != BOOM_ALL && mode != BOOM_THROWABLES) return;
+        double r2 = radius * radius;
+        BlockPos base = BlockPos.containing(center);
+        int n = (int) Math.ceil(radius);
+        for (BlockPos p : BlockPos.betweenClosed(base.offset(-n, -n, -n), base.offset(n, n, n))) {
+            if (p.distToCenterSqr(center.x, center.y, center.z) > r2) continue;
+            if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, p)) continue;
+            BlockState st = level.getBlockState(p);
+            if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue;
+            if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
+            level.destroyBlock(p.immutable(), false);
+        }
+    }
+
     private static java.lang.reflect.Field interactionField;
     private static boolean interactionFailed;
     private static java.lang.reflect.Field destroyMultiplierField;

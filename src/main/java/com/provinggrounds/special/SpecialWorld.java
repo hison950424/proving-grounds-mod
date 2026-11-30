@@ -309,6 +309,7 @@ public final class SpecialWorld {
         COLUMNS.clear();
         NO_FALL.clear();
         GlowManager.clearAll(server);
+        ScannerManager.clearAll(server);
         KnockbackShield.restoreAll(server);
         SpecialUse.reset();
         NewSpecials.cleanup(server);

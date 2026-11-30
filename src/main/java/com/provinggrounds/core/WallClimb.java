@@ -44,7 +44,11 @@ import java.util.function.Consumer;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class WallClimb {
 
-    public static final int DURATION_TICKS = 12;
+    /** 三種翻爬：低牆快速跨翻（< 2 格）、標準雙手撐起（2～2.5 格）、高牆全力攀拉（> 2.5 格，或已滯空 0.5 秒以上）。 */
+    public static final int KIND_LOW = 0, KIND_MID = 1, KIND_HIGH = 2;
+    /** 滯空幾 tick 以上一律用高牆動作。 */
+    public static final int LONG_AIR_TICKS = 10;
+    private static final int[] DURATIONS = { 8, 12, 17 };
     public static final int STOW_TICKS = 3;
     public static final int COOLDOWN_TICKS = 10;
     public static final double CANCEL_PUSH_SPEED = 0.28;
@@ -52,7 +56,7 @@ public final class WallClimb {
     public static final float MAX_YAW_OFFSET = 45.0f;
     public static final double MIN_FACING_DOT = Math.cos(Math.toRadians(45.0));
 
-    public record ClimbTarget(BlockPos wallPos, Vec3 targetPos, float yaw) {}
+    public record ClimbTarget(BlockPos wallPos, Vec3 targetPos, float yaw, int kind) {}
 
     private static final class ClimbState {
         final Vec3 startPos;
@@ -61,9 +65,11 @@ public final class WallClimb {
         final int stowTicks;
         final int duration;
         final boolean local;
+        final int kind;
         int tick;
 
-        ClimbState(Vec3 startPos, Vec3 targetPos, float yaw, int stowTicks, int duration, boolean local) {
+        ClimbState(Vec3 startPos, Vec3 targetPos, float yaw, int stowTicks, int duration, boolean local, int kind) {
+            this.kind = kind;
             this.startPos = startPos;
             this.targetPos = targetPos;
             this.yaw = yaw;
@@ -83,6 +89,8 @@ public final class WallClimb {
 
     private static final Map<Integer, ClimbState> CLIENT_ACTIVE = new ConcurrentHashMap<>();
     private static final Map<Integer, Double> CLIENT_GROUND_Y = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> SERVER_AIR = new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> CLIENT_AIR = new ConcurrentHashMap<>();
     private static volatile long clientCooldownUntilMs;
     private static volatile @Nullable Consumer<Player> localFinishHandler;
 
@@ -211,7 +219,19 @@ public final class WallClimb {
             p.getX() + 0.28, ty + 1.78, p.getZ() + 0.28);
         if (!level.noCollision(p, riseBox)) return null;
 
-        return new ClimbTarget(wallPos.immutable(), new Vec3(tx, ty, tz), yaw);
+        int air = level.isClientSide ? CLIENT_AIR.getOrDefault(p.getId(), 0) : SERVER_AIR.getOrDefault(p.getUUID(), 0);
+        return new ClimbTarget(wallPos.immutable(), new Vec3(tx, ty, tz), yaw, kindOf(wallHeight, air));
+    }
+
+    private static int kindOf(double wallHeight, int airTicks) {
+        if (airTicks >= LONG_AIR_TICKS || wallHeight > 2.55) return KIND_HIGH;
+        return wallHeight < 1.95 ? KIND_LOW : KIND_MID;
+    }
+
+    /** 目前翻爬的種類（沒在翻爬 = 標準）。 */
+    public static int kind(Player p) {
+        ClimbState s = p.level().isClientSide ? CLIENT_ACTIVE.get(p.getId()) : SERVER_ACTIVE.get(p.getUUID());
+        return s == null ? KIND_MID : s.kind;
     }
 
     private static boolean canStartBase(Player p) {
@@ -330,14 +350,15 @@ public final class WallClimb {
         com.provinggrounds.compat.TaczRedraw.expect(p, 4000L);
 
         Vec3 start = p.position();
-        SERVER_ACTIVE.put(p.getUUID(), new ClimbState(start, target.targetPos(), yaw, stow, DURATION_TICKS, false));
+        int duration = DURATIONS[target.kind()];
+        SERVER_ACTIVE.put(p.getUUID(), new ClimbState(start, target.targetPos(), yaw, stow, duration, false, target.kind()));
         p.fallDistance = 0.0f;
 
         if (stow == 0) {
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.6f, 1.15f);
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.LADDER_STEP, SoundSource.PLAYERS, 0.5f, 1.25f);
         }
-        PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), yaw, stow, DURATION_TICKS));
+        PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), yaw, stow, duration, target.kind()));
     }
 
     /** 伺服器端：玩家於攀爬中按後退／左／右主動取消攀爬，立即結束鎖定並通知所有客戶端恢復姿勢。 */
@@ -350,7 +371,7 @@ public final class WallClimb {
         MeleeDrawSpeed.restartDraw(p);
         level.playSound(null, p.getX(), p.getY(), p.getZ(),
             SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.45f, 0.9f);
-        PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0));
+        PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0, s.kind));
     }
 
     @SubscribeEvent
@@ -361,6 +382,9 @@ public final class WallClimb {
             if (any.level().isClientSide) CLIENT_GROUND_Y.put(any.getId(), any.getY());
             else SERVER_GROUND_Y.put(any.getUUID(), any.getY());
         }
+        boolean grounded = any.onGround() || any.isInWater() || any.getAbilities().flying; // 滯空計時（高牆動作判定）
+        if (any.level().isClientSide) CLIENT_AIR.merge(any.getId(), 1, (a, b) -> grounded ? 0 : a + b);
+        else SERVER_AIR.merge(any.getUUID(), 1, (a, b) -> grounded ? 0 : a + b);
         if (!(any instanceof ServerPlayer p)) return;
         ClimbState s = SERVER_ACTIVE.get(p.getUUID());
         if (s == null) return;
@@ -371,7 +395,7 @@ public final class WallClimb {
 
         if (p.isDeadOrDying()) {
             SERVER_ACTIVE.remove(p.getUUID());
-            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0));
+            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0, s.kind));
             return;
         }
 
@@ -380,7 +404,7 @@ public final class WallClimb {
         Vec3 expected = interpolatePos(s.startPos, s.targetPos, frac);
         if (p.position().distanceToSqr(expected) > 3.0 * 3.0) {
             SERVER_ACTIVE.remove(p.getUUID());
-            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0));
+            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0, s.kind));
             return;
         }
 
@@ -404,12 +428,13 @@ public final class WallClimb {
         UUID id = event.getEntity().getUUID();
         SERVER_ACTIVE.remove(id);
         SERVER_COOLDOWN.remove(id);
+        SERVER_AIR.remove(id);
     }
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && SERVER_ACTIVE.remove(p.getUUID()) != null) {
-            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), p.getYRot(), 0, 0));
+            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), p.getYRot(), 0, 0, KIND_MID));
         }
     }
 
@@ -418,10 +443,10 @@ public final class WallClimb {
     public static void startClientLocal(Player p, ClimbTarget target) {
         int stow = hasHeldItem(p) ? STOW_TICKS : 0;
         p.stopUsingItem();
-        CLIENT_ACTIVE.put(p.getId(), new ClimbState(p.position(), target.targetPos(), target.yaw(), stow, DURATION_TICKS, true));
+        CLIENT_ACTIVE.put(p.getId(), new ClimbState(p.position(), target.targetPos(), target.yaw(), stow, DURATIONS[target.kind()], true, target.kind()));
     }
 
-    public static void applyClientSync(int entityId, int localPlayerId, Vec3 start, Vec3 target, float yaw, int stowTicks, int duration) {
+    public static void applyClientSync(int entityId, int localPlayerId, Vec3 start, Vec3 target, float yaw, int stowTicks, int duration, int kind) {
         if (duration <= 0) {
             CLIENT_ACTIVE.remove(entityId);
             return;
@@ -430,7 +455,7 @@ public final class WallClimb {
             ClimbState existing = CLIENT_ACTIVE.get(entityId);
             if (existing != null && existing.local) return;
         }
-        CLIENT_ACTIVE.put(entityId, new ClimbState(start, target, yaw, Math.max(0, stowTicks), duration, false));
+        CLIENT_ACTIVE.put(entityId, new ClimbState(start, target, yaw, Math.max(0, stowTicks), duration, false, Math.max(KIND_LOW, Math.min(KIND_HIGH, kind))));
     }
 
     public static boolean isClientClimbing(int entityId) {
@@ -500,6 +525,7 @@ public final class WallClimb {
 
     public static void clearClient() {
         CLIENT_ACTIVE.clear();
+        CLIENT_AIR.clear();
         clientCooldownUntilMs = 0L;
     }
 }

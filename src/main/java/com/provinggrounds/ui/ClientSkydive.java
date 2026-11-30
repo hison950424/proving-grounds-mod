@@ -117,12 +117,27 @@ public final class ClientSkydive {
         if (p.xRotO < minPitch) p.xRotO = minPitch;
     }
 
+    /** 大逃殺鞘翅滑翔的最高速度（glide_max_speed_v1）：超過就把速度等比例縮回上限。 */
+    private static void limitGlideSpeed(LocalPlayer p) {
+        if (!ClientBRState.active() || !p.isFallFlying() || ClientBRState.get().selfState() != ClientBRState.SELF_GLIDE) return;
+        double max = 73.4;
+        try {
+            max = PGConfig.SERVER.glideMaxSpeed.get();
+        } catch (IllegalStateException ignored) {
+            // 設定還沒同步過來：用預設值
+        }
+        double perTick = max / 20.0;
+        var v = p.getDeltaMovement();
+        double len = v.length();
+        if (len > perTick) p.setDeltaMovement(v.scale(perTick / len));
+    }
+
     /** 開傘中：固定下降速度，移動鍵控制水平（前後 = forwardImpulse，左右 = leftImpulse）。 */
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (!(event.player instanceof LocalPlayer p) || !p.level().isClientSide) return;
         limitGlide(p);
-        if (event.phase != TickEvent.Phase.START) return;
+        if (event.phase == TickEvent.Phase.END) { limitGlideSpeed(p); return; }
         if (effectiveState(p) != ClientBRState.SELF_CHUTE) return;
         if (isLocallyLanded(p)) return;
         double sink = 5, horiz = 12, drift = 4;

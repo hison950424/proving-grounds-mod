@@ -45,6 +45,11 @@ public final class Hitbox {
     public static final float CLIMB_Z = 0.14f;
     public static final float CLIMB_LEAN_DEG = 26.0f;
 
+    /** 翻爬時身體前傾角度：低牆跨翻較直、高牆攀拉最斜。 */
+    public static float climbLeanDeg(int kind) {
+        return kind == WallClimb.KIND_LOW ? 14.0f : kind == WallClimb.KIND_HIGH ? 36.0f : CLIMB_LEAN_DEG;
+    }
+
     /** 趴下／站起的平滑曲線（smoothstep），過渡柔和且頭尾速度平緩。 */
     public static float proneEase(float swimAmount) {
         float t = Mth.clamp(swimAmount, 0.0f, 1.0f);
@@ -91,7 +96,8 @@ public final class Hitbox {
         UseAnim mainUseAnim,
         UseAnim offUseAnim,
         boolean chuteOpen,
-        float climbProgress
+        float climbProgress,
+        int climbKind
     ) {
         public static PoseInput fromPlayer(Player p, float pt, float bodyYawDeg, float headYawDeg, float headPitchDeg) {
             boolean stowed = WallClimb.isHandsStowed(p, pt);
@@ -118,7 +124,8 @@ public final class Hitbox {
                 mainUse,
                 offUse,
                 ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater(),
-                WallClimb.progress(p, pt)
+                WallClimb.progress(p, pt),
+                WallClimb.kind(p)
             );
         }
     }
@@ -350,6 +357,27 @@ public final class Hitbox {
             p.leftLeg.z  = Mth.lerp(w, p.leftLeg.z,  -2.2f * liftL);
 
             p.head.xRot = Mth.lerp(w, p.head.xRot, Mth.clamp(headPitchRad - 0.22f, -1.35f, 1.35f));
+
+            if (in.climbKind() == WallClimb.KIND_LOW) {
+                // 低牆跨翻：左手撐牆頂、右手擺開，雙腿併攏往右側掃過
+                p.leftArm.xRot  = Mth.lerp(w, p.leftArm.xRot, -0.85f);
+                p.leftArm.zRot  = Mth.lerp(w, p.leftArm.zRot, -0.25f);
+                p.rightArm.xRot = Mth.lerp(w, p.rightArm.xRot, 0.35f);
+                p.rightArm.zRot = Mth.lerp(w, p.rightArm.zRot, 0.85f);
+                p.rightLeg.xRot = Mth.lerp(w, p.rightLeg.xRot, -0.75f);
+                p.leftLeg.xRot  = Mth.lerp(w, p.leftLeg.xRot, -0.55f);
+                p.rightLeg.zRot = Mth.lerp(w, p.rightLeg.zRot, 0.75f);
+                p.leftLeg.zRot  = Mth.lerp(w, p.leftLeg.zRot, 0.45f);
+            } else if (in.climbKind() == WallClimb.KIND_HIGH) {
+                // 高牆全力攀拉：前半雙手高舉扣住、後半下壓撐上，雙腿大幅交替蹬牆
+                float pull = Mth.clamp((t - 0.45f) / 0.55f, 0.0f, 1.0f);
+                float arm = Mth.lerp(pull, -3.0f, -0.35f);
+                p.rightArm.xRot = Mth.lerp(w, p.rightArm.xRot, arm);
+                p.leftArm.xRot  = Mth.lerp(w, p.leftArm.xRot, arm);
+                float kick = Mth.sin(t * (float) Math.PI * 4.0f) * 0.75f;
+                p.rightLeg.xRot = Mth.lerp(w, p.rightLeg.xRot, -0.85f - kick);
+                p.leftLeg.xRot  = Mth.lerp(w, p.leftLeg.xRot, -0.85f + kick);
+            }
         }
 
         return p;
@@ -438,7 +466,7 @@ public final class Hitbox {
         } else if (in.climbProgress() > 0.0001f) {
             float w = Mth.sin(Mth.clamp(in.climbProgress(), 0.0f, 1.0f) * (float) Math.PI);
             root.translate(0.0f, CLIMB_Y * w, CLIMB_Z * w);
-            root.rotateX((float) Math.toRadians(-CLIMB_LEAN_DEG * w));
+            root.rotateX((float) Math.toRadians(-climbLeanDeg(in.climbKind()) * w));
         }
         root.scale(0.9375f, 0.9375f, 0.9375f);
         root.scale(-1.0f, -1.0f, 1.0f);

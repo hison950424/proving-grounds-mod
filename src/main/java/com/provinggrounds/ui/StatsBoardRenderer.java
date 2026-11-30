@@ -115,8 +115,10 @@ public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEn
 
     private static List<Line> ranking(Minecraft mc) {
         List<Line> out = new ArrayList<>();
+        int queue = ClientStatsBoard.sort().queue;
         out.add(Line.of("大逃殺數據｜全服排行（依" + ClientStatsBoard.sort().label + "）", GOLD));
-        out.add(Line.row(new String[] { "名次", "玩家", "勝場", "場數", "擊殺", "K/D", "等級" }, DIM));
+        out.add(Line.row(queue >= 0 ? new String[] { "名次", "玩家", "段位", "積分", "場數", "勝場", "" }
+            : new String[] { "名次", "玩家", "勝場", "場數", "擊殺", "K/D", "等級" }, DIM));
         List<StatsLeaderboardPacket.Entry> list = ClientStatsBoard.sorted();
         UUID self = mc.player != null ? mc.player.getUUID() : null;
         boolean selfShown = false;
@@ -136,12 +138,19 @@ public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEn
                 }
             }
         }
-        out.add(Line.of("右鍵：個人數據｜蹲下＋右鍵：換排序", DIM));
+        if (queue >= 0 && !selfShown && list.stream().noneMatch(e -> e.id().equals(self))) out.add(Line.of("你還沒打過這個排位", DIM));
+        out.add(Line.of("右鍵：個人數據｜蹲下＋右鍵：換排序（含四種競技牌位）", DIM));
         return out;
     }
 
     private static String[] cells(int rank, StatsLeaderboardPacket.Entry e) {
         String name = e.name().length() > 16 ? e.name().substring(0, 16) : e.name();
+        int queue = ClientStatsBoard.sort().queue;
+        if (queue >= 0) {
+            int rp = e.ranks()[queue * 3];
+            return new String[] { rank + ".", name, com.provinggrounds.modes.br.RankSystem.Tier.forRp(rp).displayName, String.valueOf(rp),
+                String.valueOf(e.ranks()[queue * 3 + 1]), String.valueOf(e.ranks()[queue * 3 + 2]), "" };
+        }
         return new String[] { rank + ".", name, String.valueOf(e.wins()), String.valueOf(e.games()), String.valueOf(e.kills()),
             String.format("%.2f", e.kd()), String.valueOf(e.level()) };
     }

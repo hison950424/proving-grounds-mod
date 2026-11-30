@@ -179,7 +179,7 @@ public final class ArenaManager {
     public static void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
         if (current == null || event.isCanceled() || event.getAmount() <= 0) return;
         if (event.getEntity() instanceof ServerPlayer victim && event.getSource().getEntity() instanceof ServerPlayer attacker) {
-            current.recordDamage(victim, attacker);
+            current.recordDamage(victim, attacker, event.getAmount());
         }
     }
 

@@ -79,6 +79,8 @@ public abstract class ArenaMode {
         public int campTicks;               // 在敵方重生區裡待了幾 tick
         public int offlineSince = -1;       // 掉線的 tick；-1 = 在線
         public int streak;                  // 連殺數
+        public int assists;                 // 本場助攻（結算寫進累計數據）
+        public float damage;                // 本場對敵方造成的傷害
         // 計畫書 9：九大職業計時與團隊死鬥特殊道具累計
         public int reconSec, supportSec;    // 偵察兵 20 秒掃描、支援兵 30 秒補投擲物
         public int tdmSpecialHalfCharges;   // 團隊死鬥特殊道具充能（半格為單位：擊殺 +2、助攻 +1，滿 4 = 2 格給予 1 個並歸零）
@@ -235,16 +237,65 @@ public abstract class ArenaMode {
         p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, MobEffectInstance.INFINITE_DURATION, 1, false, false, true));
         p.addEffect(new MobEffectInstance(MobEffects.SATURATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
         if (usesClasses()) {
-            if (giveGun) {
-                ItemStack gun = GunCompat.createLoadedGun(new net.minecraft.resources.ResourceLocation(ap.cls.gun), ap.cls.fireMode);
-                give(p, gun);
-            }
+            if (giveGun) giveStarterPistol(p, ap);
             refillConsumables(p, ap, false);
             refillTeamHeals(p, false);
             if (giveGun && kind() == GameManager.GameMode.TDM) giveSupportRespawnThrowable(p, ap);
         }
         ensureOne(p, cfg.ammoBox.get());
         p.setHealth(p.getMaxHealth());
+    }
+
+    /**
+     * 發初始手槍到第 3 格（手槍專用格）。身上已經有同一把、或第 3 格已經是槍時不發
+     * （佔點開局會先後呼叫兩次，以前因此拿到兩把）。第 3 格是近戰武器時把它移到其他格。
+     */
+    protected void giveStarterPistol(ServerPlayer p, ArenaPlayer ap) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            net.minecraft.resources.ResourceLocation id = GunCompat.gunId(inv.getItem(i));
+            if (id != null && id.toString().equals(ap.cls.gun)) return;
+        }
+        int slot = com.provinggrounds.modes.br.HotbarRules.PISTOL;
+        ItemStack there = inv.getItem(slot);
+        if (GunCompat.gunId(there) != null) return;
+        ItemStack gun = GunCompat.createLoadedGun(new net.minecraft.resources.ResourceLocation(ap.cls.gun), ap.cls.fireMode);
+        if (gun.isEmpty()) return;
+        inv.setItem(slot, gun);
+        if (!there.isEmpty()) give(p, there);
+    }
+
+    // ── 補品上限 ──
+
+    /** 團隊模式身上最多幾個醫療補品。 */
+    public static final int MAX_TEAM_HEALS = 4;
+
+    private static boolean isHeal(ItemStack s) {
+        return !s.isEmpty() && com.provinggrounds.modes.br.HotbarRules.kind(s) == com.provinggrounds.modes.br.HotbarRules.Kind.HEALING;
+    }
+
+    protected static int countHeals(ServerPlayer p) {
+        Inventory inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) if (isHeal(inv.getItem(i))) n += inv.getItem(i).getCount();
+        return n;
+    }
+
+    /** 超過上限的補品銷毀（從背包後面開始扣，第 4 格最後扣）並提示。 */
+    private void limitHeals(ServerPlayer p) {
+        int extra = countHeals(p) - MAX_TEAM_HEALS;
+        if (extra <= 0) return;
+        Inventory inv = p.getInventory();
+        for (int i = inv.getContainerSize() - 1; i >= 0 && extra > 0; i--) {
+            if (i == com.provinggrounds.modes.br.HotbarRules.HEAL || !isHeal(inv.getItem(i))) continue;
+            int take = Math.min(extra, inv.getItem(i).getCount());
+            inv.getItem(i).shrink(take);
+            extra -= take;
+        }
+        ItemStack main = inv.getItem(com.provinggrounds.modes.br.HotbarRules.HEAL);
+        if (extra > 0 && isHeal(main)) main.shrink(Math.min(extra, main.getCount()));
+        p.inventoryMenu.broadcastChanges();
+        p.displayClientMessage(Component.literal("補品最多攜帶 " + MAX_TEAM_HEALS + " 個，多的已銷毀").withStyle(ChatFormatting.YELLOW), true);
     }
 
     /** 團隊模式補品（計畫書 10）：兩個 AI-2 急救包。limit = 超過 2 個時收回多的（佔點每回合重置）。 */
@@ -262,12 +313,13 @@ public abstract class ArenaMode {
     }
 
     /** 記錄敵方對 victim 造成傷害（ArenaManager.onHurt 呼叫），作為助攻依據。 */
-    public void recordDamage(ServerPlayer victim, ServerPlayer attacker) {
+    public void recordDamage(ServerPlayer victim, ServerPlayer attacker, float amount) {
         if (victim == attacker || endTicks >= 0) return;
         ArenaPlayer vp = players.get(victim.getUUID());
         ArenaPlayer ap = players.get(attacker.getUUID());
         if (vp == null || ap == null || sameSide(vp, ap)) return;
         recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
+        ap.damage += Math.min(amount, victim.getHealth() + victim.getAbsorptionAmount());
     }
 
     /** 結算助攻（所有團隊模式＋槍王之王）：15 秒內造成過傷害的非擊殺敵人獲得助攻音效、旗幟，並於團隊模式補滿 AI-2。 */
@@ -284,6 +336,7 @@ public abstract class ArenaMode {
             com.provinggrounds.core.KillEvents.assist(asst, victimName);
             ArenaPlayer aap = players.get(aid);
             if (aap != null) {
+                aap.assists++;
                 onAssist(asst, aap, victimName);
                 if (kind() == GameManager.GameMode.TDM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
                     addTdmSpecialCharge(asst, aap, 1); // 助攻充能 +0.5 格
@@ -401,6 +454,7 @@ public abstract class ArenaMode {
             }
             if (ticks % 10 == 0 && usesAntiCamp() && cfg.antiCamp.get() && p.gameMode.getGameModeForPlayer() == GameType.ADVENTURE && p.isAlive()) antiCamp(p, ap);
             if (usesClasses() && p.isAlive() && !p.isSpectator()) refreshClassSpeed(p, ap);
+            if (ticks % 5 == 0 && p.isAlive() && !p.isSpectator()) limitHeals(p);
             if (ticks % 20 == 0 && p.isAlive() && !p.isSpectator()) {
                 ensureOne(p, cfg.ammoBox.get());
                 removeLooseAmmo(p);
@@ -460,10 +514,10 @@ public abstract class ArenaMode {
                     ItemStack medTpl = RespawnKit.parse(ArenaClass.Kits.AI2_MEDKIT);
                     // 自己：1 隨機投擲物（未達上限）＋ 1 醫療用品
                     boolean selfThrow = giveRandomThrowable(p, ap);
-                    if (!medTpl.isEmpty()) give(p, medTpl.copy());
-                    p.displayClientMessage(Component.literal(selfThrow
-                        ? "[支援兵] 補給 1 隨機投擲物＋1 醫療用品"
-                        : "[支援兵] 補給 1 醫療用品（投擲物已達上限）").withStyle(ChatFormatting.AQUA), true);
+                    boolean selfMed = !medTpl.isEmpty() && countHeals(p) < MAX_TEAM_HEALS;
+                    if (selfMed) give(p, medTpl.copy());
+                    p.displayClientMessage(Component.literal("[支援兵] 補給" + (selfThrow ? " 1 隨機投擲物" : "（投擲物已達上限）")
+                        + (selfMed ? "＋1 醫療用品" : "（補品已滿）")).withStyle(ChatFormatting.AQUA), true);
                     p.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
 
                     // 6 格內其他隊友：隨機給 1 投擲物（未達 3 個上限）或 1 醫療用品
@@ -471,12 +525,13 @@ public abstract class ArenaMode {
                         ArenaPlayer ma = players.get(mate.getUUID());
                         if (mate == p || ma == null || !sameSide(ap, ma) || !mate.isAlive() || mate.isSpectator()) continue;
                         if (mate.distanceToSqr(p) > 36.0) continue; // 6 格內
-                        boolean wantThrow = level.random.nextBoolean();
+                        boolean healFull = countHeals(mate) >= MAX_TEAM_HEALS; // 補品滿了只給投擲物
+                        boolean wantThrow = healFull || level.random.nextBoolean();
                         boolean gaveThrow = wantThrow && giveRandomThrowable(mate, ma);
                         if (gaveThrow) {
                             mate.displayClientMessage(Component.literal("[支援兵] 補給一顆隨機投擲物").withStyle(ChatFormatting.AQUA), true);
                             mate.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
-                        } else if (!medTpl.isEmpty()) {
+                        } else if (!healFull && !medTpl.isEmpty()) {
                             give(mate, medTpl.copy());
                             mate.displayClientMessage(Component.literal("[支援兵] 補給一個醫療用品").withStyle(ChatFormatting.AQUA), true);
                             mate.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
@@ -1081,6 +1136,12 @@ public abstract class ArenaMode {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             if (p != null) PlayerDataManager.get().addWin(p);
         }
+        // 各團隊模式分開累計（伺服器數據介面）
+        String statKey = kind().name().toLowerCase(java.util.Locale.ROOT);
+        for (ArenaPlayer ap : players.values()) {
+            PlayerDataManager.get().addMatch(ap.id, ap.name, statKey, winners.contains(ap.id), ap.kills, ap.deaths, ap.assists, ap.damage, ticks);
+        }
+        com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         for (ServerPlayer p : online()) {
             p.setInvulnerable(true);
             p.setGameMode(GameType.ADVENTURE);

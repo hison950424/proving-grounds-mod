@@ -16,7 +16,8 @@ import java.util.UUID;
  */
 public record StatsLeaderboardPacket(List<Entry> entries) {
 
-    public record Entry(UUID id, String name, int wins, int games, int kills, int deaths, int assists, int level) {
+    /** ranks：競技四排位（單、雙、三、四）各 3 個數字：積分、場數、勝場。 */
+    public record Entry(UUID id, String name, int wins, int games, int kills, int deaths, int assists, int level, int[] ranks) {
         public double kd() { return deaths == 0 ? kills : (double) kills / deaths; }
     }
 
@@ -26,6 +27,7 @@ public record StatsLeaderboardPacket(List<Entry> entries) {
             buf.writeUUID(e.id()); buf.writeUtf(e.name());
             buf.writeVarInt(e.wins()); buf.writeVarInt(e.games()); buf.writeVarInt(e.kills());
             buf.writeVarInt(e.deaths()); buf.writeVarInt(e.assists()); buf.writeVarInt(e.level());
+            buf.writeVarIntArray(e.ranks());
         }
     }
 
@@ -34,7 +36,7 @@ public record StatsLeaderboardPacket(List<Entry> entries) {
         List<Entry> list = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             list.add(new Entry(buf.readUUID(), buf.readUtf(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarIntArray(12)));
         }
         return new StatsLeaderboardPacket(list);
     }

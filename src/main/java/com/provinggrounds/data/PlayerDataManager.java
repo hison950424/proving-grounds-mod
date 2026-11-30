@@ -93,6 +93,25 @@ public class PlayerDataManager {
         markDirty();
     }
 
+    /** 沒有「場次」概念的累計（迷你死鬥的擊殺／死亡／傷害、跑庫塔完成次數用 addRun）。 */
+    public void addFreeStats(ServerPlayer player, String mode, int kills, int deaths, float damage) {
+        PlayerStats s = getStats(player);
+        s.lastName = player.getGameProfile().getName();
+        ModeStats m = s.mode(mode);
+        m.kills += kills;
+        m.deaths += deaths;
+        m.damage += damage;
+        markDirty();
+    }
+
+    /** 跑庫塔完成一次（記在場數）。 */
+    public void addRun(ServerPlayer player) {
+        PlayerStats s = getStats(player);
+        s.lastName = player.getGameProfile().getName();
+        s.mode("parkour").games++;
+        markDirty();
+    }
+
     /** 競技大逃殺結算：依單／雙／三／四排獨立更新段位積分（RP）、最高分、場次與勝場。 */
     public com.provinggrounds.modes.br.RankSystem.MatchDelta applyRankedMatch(
             UUID id, String name, com.provinggrounds.modes.br.RankSystem.Queue queue,

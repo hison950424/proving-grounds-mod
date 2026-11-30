@@ -15,6 +15,9 @@
 - 大逃殺：`modes/BattleRoyaleMode`、`modes/br/`（含排位 RankSystem）。
 - 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
 - 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`；模式規則 `DomGear`。
+- 醫療品三階數值 `compat/LrMedical`（反射改 lrtactical）；團隊初始手槍 `ArenaClass.Kits.STARTER_PISTOL`、補品上限 4。
+- 敵人偵測器 `special/ScannerManager`（HUD 方位提示，不發光）；地雷炸方塊 `core/BlockProtection.mineBlast`。
+- 伺服器數據介面 `ui/ServerStatsScreen`（各模式累計在 `data/PlayerDataManager`）。
 - 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；TACZ 只能在 `compat/` 以反射存取。
 
 特殊道具（62 種）：

@@ -102,7 +102,12 @@ public final class ClassCombatEvents {
         if (!(event.getEntity() instanceof ServerPlayer p) || !isClass(p, ArenaClass.MEDIC)) return;
         if (!isHealingItem(event.getItem())) return;
         int dur = event.getDuration();
-        if (dur > 1) {
+        if (dur >= 70000) {
+            // lrtactical「切換使用」的物品：總長是 72000，讀完看的是「已經用了幾 tick」。
+            // 直接打 75 折會讓已用時間瞬間超過讀條 → 改成只先扣掉讀條的 25%
+            int need = com.provinggrounds.compat.LrMedical.useTicks(event.getItem());
+            if (need > 0) event.setDuration(dur - (int) Math.round(need * 0.25));
+        } else if (dur > 1) {
             event.setDuration(Math.max(1, (int) Math.round(dur * 0.75)));
         }
         MEDIC_PRE_HP.put(p.getUUID(), p.getHealth());

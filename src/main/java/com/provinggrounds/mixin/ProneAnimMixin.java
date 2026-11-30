@@ -53,7 +53,7 @@ public abstract class ProneAnimMixin {
         } else {
             float w = Mth.sin(climb * (float) Math.PI);
             poseStack.translate(0.0f, Hitbox.CLIMB_Y * w, Hitbox.CLIMB_Z * w);
-            poseStack.mulPose(Axis.XP.rotationDegrees(-Hitbox.CLIMB_LEAN_DEG * w));
+            poseStack.mulPose(Axis.XP.rotationDegrees(-Hitbox.climbLeanDeg(WallClimb.kind(player)) * w));
         }
         ci.cancel();
     }

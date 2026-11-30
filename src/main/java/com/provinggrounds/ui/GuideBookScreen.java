@@ -597,6 +597,7 @@ public class GuideBookScreen extends Screen {
             new GuideCard("翻牆攀爬（大逃殺限定）", "精準 1.5 ～ 3.0 格", List.of(
                 "• 跳躍（" + jumpKey + "）離地後，面對前方 1.5 ～ 3.0 格高的牆面或平台再按一次 " + jumpKey + "，即可雙手撐起翻上頂部。",
                 "• 1 格高方塊不會誤觸發攀爬（直接跳上去即可）；柵欄與石牆（含兩層堆疊）碰撞高度皆為精確每格 1 格。",
+                "• 三種動作：低牆（不到 2 格）快速跨翻｜2～2.5 格雙手撐起｜超過 2.5 格或滯空超過 0.5 秒時全力攀拉（最慢）。",
                 "• 攀爬中途按 S / A / D 可隨時取消並向該方向退開，結束後會自動重新拔出原本主手武器。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, jumpKey + "×2", 0xFF60C0FF),
             new GuideCard("跳傘、電梯與平滑斜坡", "地形快速移動", List.of(
@@ -618,6 +619,8 @@ public class GuideBookScreen extends Screen {
                 "• 數字鍵 1、2：主副槍械專用格（所有槍械含手槍皆放這兩格，最多攜帶 2 把槍）。",
                 "• 數字鍵 3：近戰武器專用格（匕首／戰術刀等，拔刀移動速度更快）。",
                 "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格，用完自動從背包補位；長按 4 或 5 可開啟輪盤快速切換種類。",
+                "• 醫療用品（單次消耗、用完沒有冷卻、按住使用可連續用）：AI-2 讀條 2 秒回 20（疊 4）｜CAR 5 秒回 50（疊 2）｜Surv12 8 秒回 100（疊 1）。",
+                "• 團隊模式身上最多帶 4 個補品（超過會銷毀）；初始手槍是沙漠之鷹，開局或團隊死鬥重生沒槍時放在第 3 格，商店不販售。",
                 "• 數字鍵 6 ～ 9：一般物資格（跳傘期間第 9 格固定為降落傘）；背包滿時按 Z 卸配件絕不會塞進第 1～5 專用格。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "1 - 9", 0xFFE8D060),
             new GuideCard("互動鍵（" + interactKey + "）與特殊道具（" + specialKey + "）", "開箱・救援・技能", List.of(
@@ -696,7 +699,7 @@ public class GuideBookScreen extends Screen {
             new GuideCard("爆破、醫療與補給", "工兵・醫護兵・支援兵", List.of(
                 "• 工兵（100 HP）：自帶雙雷且擊殺刷新，爆炸傷害 +20%、受炸傷害 -50%（限重武／散彈／手槍）。",
                 "• 醫護兵（100 HP）：6 格光環每秒回隊友 2 HP、用補品快 25% 且 6 格隊友共享 50% 回血、扶人 2 秒（限衝鋒／散彈／手槍）。",
-                "• 支援兵（100 HP）：投擲物上限 4 個（其餘職業 3 個）、重生送 1 雷、陣亡清空；每 20 秒自補 1 雷＋1 補品，6 格隊友補 1 雷或 1 補品。"
+                "• 支援兵（100 HP）：投擲物上限 4 個（其餘職業 3 個）、重生送 1 雷、陣亡清空；每 20 秒自補 1 雷＋1 補品，6 格隊友補 1 雷或 1 補品（隊友補品滿 4 個時只給雷）。"
             ), VisualKind.ITEM, new ItemStack(Items.GOLDEN_APPLE), "", 0xFFE8D060)
         )));
 
@@ -762,6 +765,18 @@ public class GuideBookScreen extends Screen {
             "最高容量戰術背包，完整解鎖所有物品欄格位。",
             "決賽圈必備，可囤積足夠煙霧彈、手榴彈與醫療包。",
             List.of("最大容量", "高階物資")));
+        String[][] meds = {
+            { "ai2", "小型醫療用品（AI-2 急救包）", "AI-2", "讀條 2 秒回復 20 HP，單次消耗，最多疊 4 個。" },
+            { "carfak", "中型醫療用品（CAR 急救包）", "CAR First Aid Kit", "讀條 5 秒回復 50 HP，單次消耗，最多疊 2 個。" },
+            { "surv12", "大型醫療用品（Surv12 戰術手術包）", "Surv12 Field Surgical Kit", "讀條 8 秒回復 100 HP，單次消耗，不可堆疊。" } };
+        for (String[] m : meds) {
+            out.add(new ItemEntry("med_" + m[0], m[1], m[2], Category.GEAR,
+                com.provinggrounds.modes.br.RespawnKit.parse("lrtactical:consumable{ConsumableId:\"lrtactical:" + m[0] + "\"}"), 0xFF58E098,
+                "大逃殺物資箱與空投；團隊模式固定發放 AI-2",
+                m[3],
+                "按住右鍵使用，中途放開就取消；用完沒有冷卻，按住可以接著用下一個。",
+                List.of("醫療", "單次消耗")));
+        }
         out.add(new ItemEntry("parachute", "降落傘", "Parachute", Category.GEAR,
             new ItemStack(PGBlocks.PARACHUTE.get()), 0xFF60C0FF,
             "大逃殺開局跳傘／重新跳傘器自動配發",
@@ -888,6 +903,9 @@ public class GuideBookScreen extends Screen {
 
     private static String buildSpecialTip(SpecialType t) {
         if (t.isMine()) return "可放置於門廊、樓梯轉角或物資箱旁，共可使用 2 次。";
+        if (t.name().contains("SCANNER")) return t.name().startsWith("BLAST")
+            ? "畫面上方的橘色箭頭指向目標；全場（含敵人）都看得到同一名目標的方位，適合號召隊友集火。"
+            : "畫面上方的藍色箭頭指向最近的敵人（箭頭朝上 = 正前方），不會讓敵人發光，只有自己看得到。";
         if (t.isFakeCrate()) return "放在熱門房區或空投附近最容易誘敵上鉤。";
         if (t.isBounceBall()) return "善用牆壁反彈 1 次的特性，不用露頭就能把球丟進轉角或房間內！";
         if (t == SpecialType.FIRST_AID_SHOT) return "集「瞬扶隊友、倒地自救、即時補血」三合一，建議留到關鍵交火時機。";

@@ -106,8 +106,11 @@ public class MainMenuScreen extends Screen {
             () -> switchTo(View.VENUES)));
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 70, w, 18, Component.literal("HUD 介面設定"), false, false,
             () -> minecraft.setScreen(new HudEditScreen(this))));
-        addRenderableWidget(new PGButton(x, top + CONTENT_Y + 94, w, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
+        int half = (w - 6) / 2;
+        addRenderableWidget(new PGButton(x, top + CONTENT_Y + 94, half, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
             () -> minecraft.setScreen(new GuideBookScreen(this))));
+        addRenderableWidget(new PGButton(x + half + 6, top + CONTENT_Y + 94, w - half - 6, 18, Component.literal("查看伺服器數據"), false, false,
+            () -> minecraft.setScreen(new ServerStatsScreen(this))));
         LobbyStatePacket lobby = ClientLobbyData.get();
         if (lobby != null && lobby.inLobby() && lobby.gameModeOrdinal() == GameManager.GameMode.BATTLE_ROYALE.ordinal()) {
             MenuDataPacket menu = ClientMenuData.get();

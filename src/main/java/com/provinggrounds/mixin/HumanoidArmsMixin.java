@@ -66,7 +66,8 @@ public abstract class HumanoidArmsMixin {
                 mainUse,
                 offUse,
                 chuteOpen,
-                climb
+                climb,
+                WallClimb.kind(p)
             );
             Hitbox.LimbPose pose = Hitbox.computeLimbPose(input);
             copyToPart(pose.head, m.head);

@@ -360,7 +360,7 @@
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:cms\"}"
+              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
             }
           ]
         },

@@ -151,11 +151,36 @@ public final class ClientWallClimb {
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND || p.isInvisible()) return;
         renderClimbArms(mc.gameRenderer.itemInHandRenderer, event.getPoseStack(), event.getMultiBufferSource(),
-            event.getPackedLight(), WallClimb.progress(p, pt));
+            event.getPackedLight(), WallClimb.progress(p, pt), WallClimb.kind(p));
     }
 
-    private static void renderClimbArms(ItemInHandRenderer renderer, PoseStack ps, MultiBufferSource buf, int light, float t) {
+    private static void renderClimbArms(ItemInHandRenderer renderer, PoseStack ps, MultiBufferSource buf, int light, float t, int kind) {
         if (!ensureArmMethod()) return;
+        if (kind == WallClimb.KIND_LOW) {
+            // 低牆跨翻：左手快速撐一下牆頂就帶過去（只畫左手），鏡頭前的手往右下掃
+            float u = smooth(t);
+            float dip = Mth.sin(t * (float) Math.PI);
+            ps.pushPose();
+            ps.translate(Mth.lerp(u, 0.05f, 0.45f), -0.75f + dip * 0.50f, -0.12f - dip * 0.22f);
+            ps.mulPose(Axis.XP.rotationDegrees(Mth.lerp(u, 10.0f, 55.0f)));
+            ps.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(u, 6.0f, -32.0f)));
+            try {
+                mRenderPlayerArm.invoke(renderer, ps, buf, light, 0.0f, 0.0f, HumanoidArm.LEFT);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {}
+            ps.popPose();
+            return;
+        }
+        if (kind == WallClimb.KIND_HIGH) {
+            // 高牆全力攀拉：雙手舉得更高並多拉一次（前 55% 往上扣、往下拉兩段），之後照標準撐起收尾
+            ps.pushPose();
+            float tug = t < 0.55f ? Mth.sin(t / 0.55f * (float) Math.PI * 2.0f) : 0.0f;
+            ps.translate(0.0f, 0.16f * (1.0f - t) + tug * 0.14f, -0.05f * (1.0f - t));
+            float remapped = t < 0.55f ? Mth.lerp(t / 0.55f, 0.0f, 0.30f) : Mth.lerp((t - 0.55f) / 0.45f, 0.30f, 1.0f);
+            drawSingleClimbArm(renderer, ps, buf, light, remapped, HumanoidArm.LEFT, -1.0f);
+            drawSingleClimbArm(renderer, ps, buf, light, remapped, HumanoidArm.RIGHT, 1.0f);
+            ps.popPose();
+            return;
+        }
         drawSingleClimbArm(renderer, ps, buf, light, t, HumanoidArm.LEFT, -1.0f);
         drawSingleClimbArm(renderer, ps, buf, light, t, HumanoidArm.RIGHT, 1.0f);
     }

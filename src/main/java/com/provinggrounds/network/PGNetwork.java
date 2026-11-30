@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "37"; // 37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "38"; // 38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -111,6 +111,12 @@ public final class PGNetwork {
             IceSkateCrashPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 計畫書 10：溜冰鞋撞牆速度傷害
         CHANNEL.registerMessage(id++, BuildingPacket.class, BuildingPacket::encode, BuildingPacket::decode,
             BuildingPacket::handle, Optional.empty()); // 管理員大逃殺建築生成工具（雙向：開選單／選定建築／復原）
+        CHANNEL.registerMessage(id++, ServerStatsRequestPacket.class, ServerStatsRequestPacket::encode, ServerStatsRequestPacket::decode,
+            ServerStatsRequestPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 伺服器數據介面
+        CHANNEL.registerMessage(id++, ServerStatsPacket.class, ServerStatsPacket::encode, ServerStatsPacket::decode,
+            ServerStatsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, ScanSyncPacket.class, ScanSyncPacket::encode, ScanSyncPacket::decode,
+            ScanSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 敵人偵測器方位提示
         CHANNEL.registerMessage(id++, WallClimbPacket.class, WallClimbPacket::encode, WallClimbPacket::decode,
             WallClimbPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 跳躍後空白鍵翻爬方塊請求
         CHANNEL.registerMessage(id++, WallClimbSyncPacket.class, WallClimbSyncPacket::encode, WallClimbSyncPacket::decode,

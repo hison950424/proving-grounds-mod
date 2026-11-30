@@ -43,6 +43,7 @@ public final class ClientModEvents {
         event.registerAboveAll("ping", ClientPing.OVERLAY); // 標點（不會被方塊擋住）
         event.registerAboveAll("arena_hud", ArenaHud.OVERLAY); // 團隊死鬥／佔點／槍王之王
         event.registerAboveAll("item_wheel", ClientWheel.OVERLAY);
+        event.registerAboveAll("enemy_scanner", com.provinggrounds.special.client.ClientScanner.OVERLAY); // 敵人偵測器方位提示
         event.registerAboveAll("compass", Compass.OVERLAY);
         event.registerAboveAll("damage_indicator", DamageIndicator.OVERLAY);
         event.registerBelowAll("gas_haze", com.provinggrounds.special.client.ClientSpecial.GAS_OVERLAY); // 毒氣薄霧（在所有 HUD 下面）

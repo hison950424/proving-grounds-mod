@@ -23,12 +23,28 @@ public final class ClientStatsBoard {
         KILLS("擊殺", Comparator.comparingInt(StatsLeaderboardPacket.Entry::kills)),
         KD("K/D", Comparator.comparingDouble(StatsLeaderboardPacket.Entry::kd)),
         LEVEL("等級", Comparator.comparingInt(StatsLeaderboardPacket.Entry::level)),
-        ASSISTS("助攻", Comparator.comparingInt(StatsLeaderboardPacket.Entry::assists));
+        ASSISTS("助攻", Comparator.comparingInt(StatsLeaderboardPacket.Entry::assists)),
+        RANK_SOLO("競技單排牌位", 0),
+        RANK_DUO("競技雙排牌位", 1),
+        RANK_TRIO("競技三排牌位", 2),
+        RANK_SQUAD("競技四排牌位", 3);
 
         public final String label;
         final Comparator<StatsLeaderboardPacket.Entry> order;
 
+        /** 排位排行是第幾個排位（0～3）；-1 = 一般排行。 */
+        public final int queue;
+
+        Sort(String label, int queue) {
+            this.label = label;
+            this.queue = queue;
+            Comparator<StatsLeaderboardPacket.Entry> asc = Comparator.<StatsLeaderboardPacket.Entry>comparingInt(e -> e.ranks()[queue * 3])
+                .thenComparingInt(e -> e.ranks()[queue * 3 + 2]);
+            this.order = asc.reversed();
+        }
+
         Sort(String label, Comparator<StatsLeaderboardPacket.Entry> asc) {
+            this.queue = -1;
             this.label = label;
             this.order = asc.reversed().thenComparing(Comparator.comparingInt(StatsLeaderboardPacket.Entry::wins).reversed());
         }
@@ -77,6 +93,7 @@ public final class ClientStatsBoard {
     public static List<StatsLeaderboardPacket.Entry> sorted() {
         if (sortedCache == null) {
             List<StatsLeaderboardPacket.Entry> list = new ArrayList<>(leaderboard);
+            if (sort.queue >= 0) list.removeIf(e -> e.ranks()[sort.queue * 3 + 1] <= 0); // 排位排行只列打過這個排位的人
             list.sort(sort.order);
             sortedCache = list;
         }
