@@ -28,6 +28,6 @@
 - 全程用繁體中文回覆與寫註解。
 - 嚴禁主動執行 `./gradlew build`、`runServer`、`runClient`、檔案搬移、打包壓縮等耗額度指令；改完只列修改檔案清單，使用者自己跑「一鍵編譯與部署.bat」測試。
 - 新增特殊道具先參考註冊表與現有寫法，不重複掃描無關檔案。
-- Mixin 優先 `@Inject`／`@ModifyVariable`，嚴禁 `@Overwrite`。
+- Mixin 優先 `@Inject`／`@ModifyVariable`，嚴禁 `@Overwrite`。原版類別不可用 `@Shadow`（無 refmap，正式環境會失效），改用轉型存取。
 - 新增或修改物品後，同步更新 CLAUDE.md 與 GEMINI.md 的第 3 節。
 - `.json`／`.mcfunction` 用 UTF-8 無 BOM。接手先讀 `docs/HANDOFF.md`；與另一個 AI 輪流，不切分支、不覆蓋他人未提交修改。

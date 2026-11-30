@@ -5,9 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -21,12 +19,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Inventory.class)
 public abstract class PlayerInventoryMixin {
 
-    @Shadow @Final public Player player;
-
     @Inject(method = { "add(ILnet/minecraft/world/item/ItemStack;)Z", "m_36040_" },
             at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$respectHotbarRulesOnAdd(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
         if (slot != -1 || stack.isEmpty()) return;
+        // 不用 @Shadow：本專案沒有 refmap，正式伺服器的欄位是 SRG 名稱（f_35978_）會找不到；轉型直接讀欄位，打包時會自動換名
+        Player player = ((Inventory) (Object) this).player;
         if (!(player instanceof ServerPlayer sp) || !HotbarRules.active(sp)) return;
 
         int before = stack.getCount();
