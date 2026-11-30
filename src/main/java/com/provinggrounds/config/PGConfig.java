@@ -169,6 +169,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
     public final ForgeConfigSpec.DoubleValue cz75HipSpread, cz75AimSpread;
+    public final ForgeConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange;
     public final ForgeConfigSpec.IntValue sniperBodyShots, sniperBoltRpm;
     public final ForgeConfigSpec.DoubleValue rifleFalloffStart, rifleFalloffEnd, rifleFalloffMin;
     public final ForgeConfigSpec.DoubleValue smgFalloffStart, smgFalloffEnd, smgFalloffMin;
@@ -267,6 +268,11 @@ public class PGConfig {
             .defineInRange("chute_horizontal", 12.0, 0.0, 50.0);
         chuteDrift = builder.comment("開傘後不按方向鍵時，自動往面向的方向前進的速度（格/秒；按後退可以抵銷）")
             .defineInRange("chute_drift", 4.0, 0.0, 50.0);
+        builder.pop();
+
+        builder.comment("旁人聽得到的動作聲音（使用者本人聽原本的聲音）").push("action_sounds");
+        medicalSoundRange = builder.comment("使用醫療用品的聲音傳多遠（格）；0 = 別人聽不到").defineInRange("medical_range_v1", 12.0, 0.0, 64.0);
+        throwableSoundRange = builder.comment("投擲物預備（拉插銷）的聲音傳多遠（格）；0 = 別人聽不到").defineInRange("throwable_range_v1", 16.0, 0.0, 64.0);
         builder.pop();
 
 
