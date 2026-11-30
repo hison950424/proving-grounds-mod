@@ -649,8 +649,8 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "EN", 0xFFE8D060)
         )));
 
-        // 4. 大逃殺玩法（一般／競技排位）
-        list.add(new GuideChapter("4. 大逃殺與競技排位", "一般・競技・段位積分", 0xFFE8D060, List.of(
+        // 4. 大逃殺玩法（娛樂／競技排位）
+        list.add(new GuideChapter("4. 大逃殺與競技排位", "娛樂・競技・AI 敵人", 0xFFE8D060, List.of(
             new GuideCard("標準流程：跳傘 → 搜刮 → 縮圈 → 吃雞", "基本規則", List.of(
                 "• 大廳按 " + menuKey + " 點「準備」，全員準備後進入倒數登機；跳傘後搜刮普通／中階／高階／空投物資箱。",
                 "• 升級 1～3 級背包可解鎖更多物品欄；物資箱被破壞或炸毀時不會掉落箱內物品。玻璃可被子彈或近戰打破。",
@@ -664,7 +664,12 @@ public class GuideBookScreen extends Screen {
                 "• 競技模式固定：慢速縮圈、友軍誤傷開、全部爆炸破壞方塊、僅出純戰術型特殊道具（排除整人與過誇張道具）、每人限復活 1 次。",
                 "• 嚴格滿員開局：單排禁組隊；雙／三／四排每隊必須剛好滿 2／3／4 人；孤狼死亡或全隊淘汰後直接返大廳（防報點）。",
                 "• 7 大段位（青銅～戰神，含 1 場降段保護）：≥4 隊為 100% 正常積分，3 隊 75%、2 隊 50%；輸入 /pg rank 查看四排位戰績。"
-            ), VisualKind.TEAM_BADGE, ItemStack.EMPTY, "", 0xFFFF7058)
+            ), VisualKind.TEAM_BADGE, ItemStack.EMPTY, "", 0xFFFF7058),
+            new GuideCard("AI 敵人（管理員在大廳開啟）", "弱／中／強", List.of(
+                "• 娛樂模式：逐一指定每位 AI 的難度，按「加入 AI 敵人」才會編入名單；AI 只和 AI 組隊，真人隊缺人不會補 AI。",
+                "• 競技模式：AI 固定為「強」，按隊伍數量加入滿編 AI 隊。",
+                "• AI 只能靠親眼看到或被打到才知道你在哪裡：煙幕、牆壁、隱形、繞背都對 AI 有效。"
+            ), VisualKind.TEAM_BADGE, ItemStack.EMPTY, "", 0xFF80C8FF)
         )));
 
         // 5. 團隊模式玩法（死鬥・佔點・槍王）
@@ -708,7 +713,7 @@ public class GuideBookScreen extends Screen {
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
                 "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 62 種道具。",
                 "• 【可用 2 次】雪牆、彈簧鞋、殘影分身、所有地雷皆可用兩次；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次。",
-                "• 一般大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
+                "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
             new GuideCard("護甲抗彈率（v5 平衡）", "中高階甲差距明確", List.of(
                 "• 皮革／海龜甲：8%｜鎖鏈／金甲：12%｜鐵甲：18%｜鑽石甲：28%｜獄髓甲：36%。",

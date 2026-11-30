@@ -245,6 +245,7 @@ public class MainMenuScreen extends Screen {
         String[] bdNames = { "關", "全部", "只有槍械", "只有投擲物" };
         int bd = Math.max(0, Math.min(3, blockDamage));
         y = choice(sx, y, sw, "炸毀方塊", comp ? "全部（鎖定）" : bdNames[bd], List.of(bdNames), bd, canEdit && !comp, i -> send(LobbyManager.Action.SET_BLOCK_DAMAGE, i));
+        y = aiRows(sx, y + 6, sw, lobby, canEdit, comp, rq);
         }
         y += 6;
         section(sx, y, "隊伍");
@@ -335,6 +336,78 @@ public class MainMenuScreen extends Screen {
         }
         addRenderableWidget(new PGButton(bx + 3 * (bw + 8), by, bw, BTN_H, Tr.c("common.back"), false, false,
             () -> switchTo(View.MODES)));
+    }
+
+    // ── AI 敵人（大逃殺）─────────────────────────────────────────────────────
+    /** 管理員正在編輯、還沒按「加入」的這批 AI 難度（只存在自己的畫面上）。 */
+    private static final List<Integer> aiDraft = new ArrayList<>();
+    /** 競技模式：準備加入幾隊。 */
+    private static int aiTeamDraft = 1;
+
+    private int aiRows(int sx, int y, int sw, @Nullable LobbyStatePacket lobby, boolean canEdit, boolean comp,
+                       com.provinggrounds.modes.br.RankSystem.Queue rq) {
+        boolean on = lobby != null && lobby.aiEnabled();
+        int count = lobby != null ? lobby.ais().size() : 0;
+        section(sx, y, "AI 敵人");
+        y += 12;
+        y = choice(sx, y, sw, "AI 敵人", on ? "開（已加入 " + count + "）" : "關", OFF_ON, on ? 1 : 0, canEdit,
+            i -> send(LobbyManager.Action.SET_AI_ENABLED, i));
+        if (!on || !canEdit) return y;
+        if (comp) {
+            y = row(sx, y, sw, "難度", "強（競技鎖定）", false, () -> {});
+            y = localStepper(sx, y, sw, "AI 隊數", aiTeamDraft + " 隊×" + rq.teamSize,
+                () -> aiTeamDraft = Math.max(1, aiTeamDraft - 1),
+                () -> aiTeamDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.MAX_AI / rq.teamSize, aiTeamDraft + 1));
+            setting(sx, y, sw, "確認加入 AI 隊伍", true, () -> send(LobbyManager.Action.ADD_AI_TEAMS, aiTeamDraft));
+            y += PITCH;
+        } else {
+            List<String> sizes = List.of("1（孤狼）", "2", "3", "4");
+            int size = Math.max(1, Math.min(4, lobby.aiSquadSize()));
+            y = choice(sx, y, sw, "AI 每隊", sizes.get(size - 1), sizes, size - 1, true,
+                i -> send(LobbyManager.Action.SET_AI_SQUAD, i + 1));
+            y = localStepper(sx, y, sw, "新增人數", aiDraft.size() + " 位",
+                () -> { if (!aiDraft.isEmpty()) aiDraft.remove(aiDraft.size() - 1); },
+                () -> {
+                    if (aiDraft.size() < com.provinggrounds.modes.br.ai.AiRoster.MAX_AI) {
+                        aiDraft.add(aiDraft.isEmpty() ? 1 : aiDraft.get(aiDraft.size() - 1));
+                    }
+                });
+            List<String> levels = java.util.Arrays.stream(com.provinggrounds.modes.br.ai.AiDifficulty.values()).map(d -> d.displayName).toList();
+            for (int k = 0; k < aiDraft.size(); k++) {
+                int idx = k;
+                y = choice(sx, y, sw, "第 " + (k + 1) + " 位", levels.get(aiDraft.get(k)), levels, aiDraft.get(k), true,
+                    i -> { if (idx < aiDraft.size()) aiDraft.set(idx, i); rebuildWidgets(); });
+            }
+            setting(sx, y, sw, "加入 AI 敵人", !aiDraft.isEmpty(), () -> {
+                for (int d : aiDraft) send(LobbyManager.Action.ADD_AI, d);
+                aiDraft.clear();
+                rebuildWidgets();
+            });
+            y += PITCH;
+        }
+        if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
+            UUID id = selected;
+            setting(sx, y, sw, comp ? "移除選取的 AI 隊" : "移除選取的 AI", true, () -> {
+                send(LobbyManager.Action.REMOVE_AI, 0, id);
+                selected = null;
+            });
+            y += PITCH;
+        }
+        if (count > 0) {
+            setting(sx, y, sw, "移除全部 AI", true, () -> send(LobbyManager.Action.CLEAR_AI, 0));
+            y += PITCH;
+        }
+        return y;
+    }
+
+    /** 只改自己畫面上數值的 －／＋ 列。 */
+    private int localStepper(int x, int y, int w, String label, String value, Runnable minus, Runnable plus) {
+        settingRows.add(new SettingRow(x, y, label, null));
+        int bw = 16;
+        setting(x + LABEL_W, y, bw, "－", true, () -> { minus.run(); rebuildWidgets(); });
+        setting(x + LABEL_W + bw + 2, y, Math.max(24, w - LABEL_W - 2 * bw - 4), value, false, () -> {});
+        setting(x + w - bw, y, bw, "＋", true, () -> { plus.run(); rebuildWidgets(); });
+        return y + PITCH;
     }
 
     /** 團隊死鬥／佔點／槍王之王的設定列（值左右各一個 －／＋）。 */
@@ -515,10 +588,29 @@ public class MainMenuScreen extends Screen {
             rows.add(new Row(-1, Tr.t("lobby.unassigned"), TEXT_DIM, null));
             for (LobbyStatePacket.Entry e : unassigned) rows.add(new Row(-1, e.name(), TEXT, e));
         }
+        if (gmo == GameManager.GameMode.BATTLE_ROYALE.ordinal() && lobby.aiEnabled()) addAiRows(lobby);
         List<LobbyStatePacket.Entry> specs = lobby.players().stream().filter(LobbyStatePacket.Entry::spectator).toList();
         rows.add(new Row(-2, Tr.t("lobby.spectators", specs.size()), TEXT_DIM, null));
         for (LobbyStatePacket.Entry e : specs) rows.add(new Row(-2, e.name(), TEXT_DIM, e));
         scroll = Math.max(0, Math.min(scroll, rows.size() - listH / ROW_H));
+    }
+
+    /** 名單裡的 AI 區塊：依 AI 隊伍分組（孤狼放一起）。AI 列的 entry 只用 id／name。 */
+    private void addAiRows(LobbyStatePacket lobby) {
+        List<Integer> teams = lobby.ais().stream().map(LobbyStatePacket.AiEntry::team).distinct().sorted().toList();
+        for (int team : teams) {
+            List<LobbyStatePacket.AiEntry> members = lobby.ais().stream().filter(a -> a.team() == team).toList();
+            TeamManager.Team t = TeamManager.Team.of(team);
+            Integer c = t.color.getColor();
+            int color = 0xFF000000 | (c != null ? c : 0xFFFFFF);
+            String title = team == 0 ? "AI 孤狼" : t.displayName;
+            rows.add(new Row(-3, Tr.t("lobby.team_header", title, members.size()), color, null));
+            for (LobbyStatePacket.AiEntry a : members) {
+                var d = com.provinggrounds.modes.br.ai.AiDifficulty.byOrdinal(a.difficulty());
+                rows.add(new Row(-3, a.name(), 0xFF000000 | d.color,
+                    new LobbyStatePacket.Entry(a.id(), a.name(), -3, true, false, false, false, 0, false)));
+            }
+        }
     }
 
     private void addGroup(LobbyStatePacket lobby, int teamId) {
@@ -555,7 +647,16 @@ public class MainMenuScreen extends Screen {
             Row row = rowAt(mx, my);
             if (row != null) {
                 MenuDataPacket menu = ClientMenuData.get();
-                if (row.entry() != null && menu != null && menu.isOp()) {
+                if (row.team() == -3) {
+                    // AI 列：管理員點一下選取（左欄出現「移除」）；AI 隊伍標題不能點、AI 不能拖到真人隊
+                    if (row.entry() != null && menu != null && menu.isOp()) {
+                        PGButton.playClick(1.0f);
+                        selected = row.entry().id().equals(selected) ? null : row.entry().id();
+                        rebuildWidgets();
+                    } else {
+                        PGButton.playDeny();
+                    }
+                } else if (row.entry() != null && menu != null && menu.isOp()) {
                     // 先不動作：放開時才決定是「點擊選取」還是「拖移換隊」
                     dragId = row.entry().id();
                     dragName = row.entry().name();
@@ -607,7 +708,7 @@ public class MainMenuScreen extends Screen {
     /** 管理員把玩家移到某一隊：1.. 隊伍、0 孤狼、-1 未分隊、-2 觀戰。 */
     private void moveSelected(UUID id, int team) {
         LobbyStatePacket.Entry e = find(ClientLobbyData.get(), id);
-        if (e == null) { PGButton.playDeny(); return; }
+        if (e == null || team == -3) { PGButton.playDeny(); return; }
         if (team == -2) {
             if (e.spectator()) { PGButton.playDeny(); return; }
             send(LobbyManager.Action.SET_SPECTATOR, 1, id);

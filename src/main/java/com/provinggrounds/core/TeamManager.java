@@ -35,6 +35,9 @@ public class TeamManager {
 
         public static final Team SOLO = new Team(0, ChatFormatting.GRAY, "孤狼");
 
+        /** AI 敵人專用隊伍編號起點（真人在大廳選不到這些隊）。 */
+        public static final int AI_BASE = 1000;
+
         public final int id;
         public final ChatFormatting color;
         public final String displayName;
@@ -49,7 +52,8 @@ public class TeamManager {
         public static Team of(int n) {
             if (n <= 0) return SOLO;
             return CACHE.computeIfAbsent(n, k -> new Team(k, COLORS[(k - 1) % COLORS.length],
-                k <= NAMES.length ? NAMES[k - 1] : "第 " + k + " 隊"));
+                k >= AI_BASE ? "AI 第 " + (k - AI_BASE + 1) + " 隊"
+                    : k <= NAMES.length ? NAMES[k - 1] : "第 " + k + " 隊"));
         }
 
         /** 指令用名稱：solo、red/blue/green/yellow 或數字。認不得回傳 null。 */

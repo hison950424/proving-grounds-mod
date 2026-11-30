@@ -5,6 +5,8 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.CirclePreset;
+import com.provinggrounds.modes.br.ai.AiDifficulty;
+import com.provinggrounds.modes.br.ai.AiRoster;
 import com.provinggrounds.network.LobbyStatePacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.ChatFormatting;
@@ -70,7 +72,13 @@ public final class LobbyManager {
         CONFIRM_CLASS,      // 計畫書 10：強制選角階段確認職業（arg = ArenaClass 順序）
         CONFIRM_SPECIAL,    // 計畫書 10：佔點強制選特殊道具階段確認道具（arg = SpecialType 順序）
         SET_ARENA_MAP,      // 管理員：團隊模式場地（arg = arenaMapChoices 索引）
-        SET_RANK_QUEUE      // 管理員：競技大逃殺排位類型（arg = RankSystem.Queue 順序：0 單排、1 雙排、2 三排、3 四排）
+        SET_RANK_QUEUE,     // 管理員：競技大逃殺排位類型（arg = RankSystem.Queue 順序：0 單排、1 雙排、2 三排、3 四排）
+        SET_AI_ENABLED,     // 管理員：AI 敵人開（arg 1）／關（arg 0）
+        SET_AI_SQUAD,       // 管理員：娛樂模式 AI 每隊人數（arg = 1～4）
+        ADD_AI,             // 管理員：娛樂模式加入一位 AI（arg = AiDifficulty 順序）
+        ADD_AI_TEAMS,       // 管理員：競技模式加入滿編「強」AI 隊（arg = 隊數）
+        REMOVE_AI,          // 管理員：移除 target 這位 AI（競技模式整隊移除）
+        CLEAR_AI            // 管理員：移除全部 AI
     }
 
     /** 團隊模式可選場地（id, 名稱），第一個固定是設定檔的經典場地，其餘依 id 排序；客戶端以相同順序顯示。 */
@@ -99,6 +107,11 @@ public final class LobbyManager {
     private com.provinggrounds.modes.br.RankSystem.Queue rankQueue = com.provinggrounds.modes.br.RankSystem.Queue.SOLO;
     private TeamMode teamMode = TeamMode.FREE;
     private int teamCount = 4;
+    private boolean aiEnabled = false;
+    private int aiSquadSize = 4;
+
+    /** AI 敵人總開關。 */
+    public boolean aiEnabled() { return aiEnabled; }
     private WeaponMode weaponMode = WeaponMode.ALL;
     private GameManager.GameMode gameMode = GameManager.GameMode.BATTLE_ROYALE;
     private int tdmKills = -1, tdmMinutes = -1, domScore = -1, gkMultiplier = -1; // -1 = 用伺服器設定的預設值
@@ -428,14 +441,15 @@ public final class LobbyManager {
             }
             default -> {
                 if (!op) { deny(sender, "只有管理員可以這麼做。"); return; }
-                if (!handleAdmin(sender, server, action, arg, target)) return;
+                if (!handleAdmin(sender, server, action, arg, target, targetId)) return;
             }
         }
         dirty = true;
     }
 
     /** 管理員操作。回傳 false 表示沒有變動（已提示原因）。 */
-    private boolean handleAdmin(ServerPlayer sender, MinecraftServer server, Action action, int arg, @Nullable ServerPlayer target) {
+    private boolean handleAdmin(ServerPlayer sender, MinecraftServer server, Action action, int arg, @Nullable ServerPlayer target,
+                                @Nullable UUID targetId) {
         switch (action) {
             case SET_MAP -> {
                 if (MapRegistry.get(server).getMap(arg) == null) return false;
@@ -451,6 +465,7 @@ public final class LobbyManager {
             case SET_VARIANT -> {
                 BattleRoyaleMode.Variant[] all = BattleRoyaleMode.Variant.values();
                 if (arg < 0 || arg >= all.length) return false;
+                if (variant != all[arg]) clearAiForRuleChange(server);
                 variant = all[arg];
                 if (isCompetitiveLobby()) {
                     preset = CirclePreset.SLOW;
@@ -464,7 +479,40 @@ public final class LobbyManager {
                         .withStyle(ChatFormatting.GOLD));
                 }
             }
+            case SET_AI_ENABLED -> {
+                aiEnabled = arg != 0;
+                if (!aiEnabled) AiRoster.clear();
+                broadcastChat(server, Component.literal(aiEnabled ? "[PG] 管理員開啟了 AI 敵人。" : "[PG] 管理員關閉了 AI 敵人（名單已清空）。")
+                    .withStyle(ChatFormatting.AQUA));
+            }
+            case SET_AI_SQUAD -> {
+                if (isCompetitiveLobby()) { deny(sender, "競技模式的 AI 隊伍人數跟著排位類型。"); return false; }
+                aiSquadSize = Math.max(1, Math.min(4, arg));
+                AiRoster.regroup(aiSquadSize);
+            }
+            case ADD_AI -> {
+                if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
+                if (isCompetitiveLobby()) { deny(sender, "競技模式請用「確認加入 AI 隊伍」。"); return false; }
+                if (!AiRoster.addCasual(AiDifficulty.byOrdinal(arg), aiSquadSize)) {
+                    deny(sender, "AI 最多 " + AiRoster.MAX_AI + " 位。");
+                    return false;
+                }
+            }
+            case ADD_AI_TEAMS -> {
+                if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
+                if (!isCompetitiveLobby()) { deny(sender, "只有競技模式用隊伍數加入 AI。"); return false; }
+                int want = Math.max(1, Math.min(AiRoster.MAX_AI, arg));
+                int added = AiRoster.addCompetitiveTeams(want, rankQueue.teamSize);
+                if (added == 0) { deny(sender, "AI 最多 " + AiRoster.MAX_AI + " 位，放不下一整隊了。"); return false; }
+                broadcastChat(server, Component.literal("[PG] 已加入 " + added + " 隊「強」AI（每隊 " + rankQueue.teamSize + " 人）。")
+                    .withStyle(ChatFormatting.AQUA));
+            }
+            case REMOVE_AI -> {
+                if (targetId == null || !AiRoster.remove(targetId, isCompetitiveLobby())) return false;
+            }
+            case CLEAR_AI -> AiRoster.clear();
             case SET_RANK_QUEUE -> {
+                if (rankQueue != com.provinggrounds.modes.br.RankSystem.Queue.byOrdinal(arg) && isCompetitiveLobby()) clearAiForRuleChange(server);
                 rankQueue = com.provinggrounds.modes.br.RankSystem.Queue.byOrdinal(arg);
                 if (isCompetitiveLobby()) {
                     if (rankQueue == com.provinggrounds.modes.br.RankSystem.Queue.SOLO) {
@@ -594,6 +642,13 @@ public final class LobbyManager {
             default -> { return false; }
         }
         return true;
+    }
+
+    /** 娛樂／競技或排位類型改變：AI 編隊規則不同，清掉名單重新加。 */
+    private void clearAiForRuleChange(MinecraftServer server) {
+        if (AiRoster.size() == 0) return;
+        AiRoster.clear();
+        broadcastChat(server, Component.literal("[PG] 模式改變，AI 名單已清空，請重新加入。").withStyle(ChatFormatting.YELLOW));
     }
 
     /** 還沒準備的參賽者名字（開始的管理員自己不算）。 */
@@ -743,6 +798,10 @@ public final class LobbyManager {
                 t == null ? -1 : t.id, ready.contains(p.getUUID()), isSpectator(p), isJoinPending(p), p.hasPermissions(2),
                 chosenClass(p.getUUID()).ordinal(), draftDone.contains(p.getUUID())));
         }
+        List<LobbyStatePacket.AiEntry> ais = new ArrayList<>();
+        for (AiRoster.Entry a : AiRoster.entries()) {
+            ais.add(new LobbyStatePacket.AiEntry(a.id(), a.name(), a.difficulty().ordinal(), a.team()));
+        }
         int map = resolveMapId(server);
         boolean comp = isCompetitiveLobby();
         CirclePreset shownPreset = comp ? CirclePreset.SLOW : preset;
@@ -752,6 +811,7 @@ public final class LobbyManager {
             teamMode.ordinal(), teamCount, countdownTicks < 0 ? -1 : (countdownTicks + 19) / 20, draftPhase,
             shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
-            com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(), players);
+            com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
+            aiEnabled, aiSquadSize, ais, players);
     }
 }

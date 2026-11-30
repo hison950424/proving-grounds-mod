@@ -27,8 +27,14 @@ public record LobbyStatePacket(
     int[] customCircle, // 自訂縮圈：階段數、間隔、速度 × 10、開場等待、最後一圈 %（計畫書 6 D2）
     String arenaMapId, // 團隊模式目前場地 id（ArenaMapRegistry.activeId）
     int rankQueueOrdinal, // 競技模式排位類型（RankSystem.Queue：0 單排、1 雙排、2 三排、3 四排）
+    boolean aiEnabled, // AI 敵人總開關
+    int aiSquadSize, // 娛樂模式 AI 每隊人數
+    List<AiEntry> ais, // 已加入的 AI
     List<Entry> players
 ) {
+
+    /** 一位 AI：difficulty = AiDifficulty 順序；team：0 = 孤狼。 */
+    public record AiEntry(UUID id, String name, int difficulty, int team) {}
 
     /** team：-1 = 未分隊（開局時是孤狼），0 = 孤狼，1… = 隊伍編號。 */
     /** cls：大廳預選的職業（ArenaClass 的順序；團隊死鬥、佔點用）；draftDone：目前強制選擇階段是否已確認。 */
@@ -56,6 +62,15 @@ public record LobbyStatePacket(
         buf.writeVarIntArray(customCircle);
         buf.writeUtf(arenaMapId, 64);
         buf.writeVarInt(rankQueueOrdinal);
+        buf.writeBoolean(aiEnabled);
+        buf.writeVarInt(aiSquadSize);
+        buf.writeVarInt(ais.size());
+        for (AiEntry a : ais) {
+            buf.writeUUID(a.id());
+            buf.writeUtf(a.name(), 32);
+            buf.writeVarInt(a.difficulty());
+            buf.writeVarInt(a.team());
+        }
         buf.writeVarInt(players.size());
         for (Entry e : players) {
             buf.writeUUID(e.id());
@@ -81,6 +96,13 @@ public record LobbyStatePacket(
         int[] customCircle = buf.readVarIntArray(8);
         String arenaMapId = buf.readUtf(64);
         int rankQueue = buf.readVarInt();
+        boolean aiEnabled = buf.readBoolean();
+        int aiSquad = buf.readVarInt();
+        int aiCount = Math.min(buf.readVarInt(), 1000);
+        List<AiEntry> ais = new ArrayList<>(aiCount);
+        for (int i = 0; i < aiCount; i++) {
+            ais.add(new AiEntry(buf.readUUID(), buf.readUtf(32), buf.readVarInt(), buf.readVarInt()));
+        }
         int n = Math.min(buf.readVarInt(), 1000);
         List<Entry> players = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
@@ -91,7 +113,7 @@ public record LobbyStatePacket(
             int cls = buf.readVarInt();
             players.add(new Entry(id, name, team, (f & 1) != 0, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, cls, (f & 16) != 0));
         }
-        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, players);
+        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

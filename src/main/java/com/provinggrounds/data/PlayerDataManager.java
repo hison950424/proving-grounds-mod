@@ -138,6 +138,8 @@ public class PlayerDataManager {
     public PlayerStats getStats(ServerPlayer player) { return getStats(player.getUUID()); }
 
     public PlayerStats getStats(UUID id) {
+        // AI 敵人不留永久紀錄（不進排行榜）：給一份用完就丟的暫存物件
+        if (com.provinggrounds.modes.br.ai.AiIds.isAi(id)) return new PlayerStats();
         if (storage == null) {
             // 理論上不會發生（伺服器啟動後才有玩家）；退而求其次用暫存物件避免崩潰
             ProvingGroundsMod.LOGGER.warn("PlayerDataManager used before attach(); stats will not persist.");

@@ -77,7 +77,7 @@ import java.util.*;
  *   復活同隊所有「牌已被撿起」的死者；他們傳到祭壇上空重新跳傘。祭壇進入冷卻。
  *   競技模式每人一場只能被祭壇復活一次。
  *
- * 一般模式：死亡直接變成自由觀察者。
+ * 娛樂模式：死亡直接變成自由觀察者。
  * 競技模式：死亡後只能觀看同隊存活隊友的視角，整隊淘汰後才變成自由觀察者。
  * 空投（Phase 1c）由 AirdropManager 處理：第 2 階段縮圈結束時開窗。
  *
@@ -87,7 +87,7 @@ public class BattleRoyaleMode {
 
     public enum Phase { IDLE, PREPARING, PLANE, ACTIVE, ENDING }
     public enum Variant {
-        NORMAL("一般"), COMPETITIVE("競技");
+        NORMAL("娛樂"), COMPETITIVE("競技");
         public final String displayName;
         Variant(String displayName) { this.displayName = displayName; }
     }
