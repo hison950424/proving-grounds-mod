@@ -50,8 +50,11 @@ final class AiPathfinder {
      */
     record Step(Vec3 pos, Move move, Posture posture, boolean stair, boolean precise) {}
 
-    /** reached = 有走到目標範圍；否則是最接近的一段。 */
-    record Result(List<Step> steps, boolean reached) {}
+    /** reached = 有走到目標範圍；否則是最接近的一段。enclosed = 能走的地方全部找完了還到不了（被封住）。 */
+    record Result(List<Step> steps, boolean reached, boolean enclosed) {}
+
+    /** 能走的格子少於這個數、又到不了目標，才算被封住。 */
+    private static final int ENCLOSED_CELLS = 700;
 
     private record Cell(double floor, Posture posture, boolean stair) {}
 
@@ -120,7 +123,7 @@ final class AiPathfinder {
 
     private Result search(Vec3 from, Vec3 goal, double near, boolean anyHeight, int maxNodes) {
         Node start = startNode(from);
-        if (start == null) return new Result(List.of(), false);
+        if (start == null) return new Result(List.of(), false, false);
         nodes.put(start.pos, start);
         start.score = heuristic(start, goal, anyHeight);
         open.add(start);
@@ -164,7 +167,8 @@ final class AiPathfinder {
             out.add(new Step(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5), n.move, n.cell.posture(),
                 n.cell.stair(), precise));
         }
-        return new Result(out, reached);
+        boolean enclosed = !reached && open.isEmpty() && expanded < Math.min(maxNodes, ENCLOSED_CELLS);
+        return new Result(out, reached, enclosed);
     }
 
     private static double heuristic(Node n, Vec3 goal, boolean anyHeight) {
@@ -207,6 +211,7 @@ final class AiPathfinder {
                 boolean low = fromLow || c.posture() != Posture.STAND;
                 boolean stairs = n.cell.stair() || c.stair();
                 if (diagonal && (low || c.stair())) continue;
+                if (stairs && !diagonal && !stairLink(n.pos, n.cell, p, c, d)) continue; // 樓梯只能從正面入口、上方出口進出
                 double cost = diagonal ? 1.414 : 1.0;
                 if (isDoorway(n.pos) || isDoorway(p)) {
                     if (diagonal) continue; // 門口只能正著走，避免擦到門框
@@ -220,8 +225,6 @@ final class AiPathfinder {
                 Move move;
                 if (Math.abs(diff) <= (stairs ? 1.1 : 0.6)) {
                     move = Move.WALK;
-                    // 從側面上下樓梯容易滑落：很貴
-                    if (stairs && (!alongStair(n.pos, d) || !alongStair(p, d))) cost += 6;
                 } else if (low) {
                     continue; // 矮通道裡不能跳、不能爬
                 } else if (diff > 0.6 && diff <= 1.25) {
@@ -273,6 +276,8 @@ final class AiPathfinder {
 
     /** 往前一步是懸空：一路往下找落腳點（屋頂、陽台、懸崖直接跳）。岩漿、虛空不算。 */
     private void deepDrop(Node n, int x, int z, Vec3 goal, boolean anyHeight) {
+        // 站在樓梯上不能從側面跳下去
+        if (n.cell.stair() && !alongStair(n.pos, new int[] { x - n.pos.getX(), z - n.pos.getZ() })) return;
         double from = n.cell.floor();
         if (!clear(x, from + 0.05, from + 1.8, z)) return; // 走不出去
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
@@ -301,6 +306,30 @@ final class AiPathfinder {
         if (!openable(s)) return true;
         Direction.Axis axis = s.getValue(BlockStateProperties.HORIZONTAL_FACING).getAxis();
         return axis == Direction.Axis.X ? d[1] == 0 : d[0] == 0;
+    }
+
+    /**
+     * 樓梯格的連通規則（封死從側面抄捷徑）：
+     *   樓梯↔樓梯：順著任一階的方向，或同方向、同高度的並排寬樓梯。
+     *   樓梯↔其他：只能順著樓梯方向；正面（低側）從低處進出，背面（高側）從高處進出。
+     */
+    private boolean stairLink(BlockPos fromPos, Cell from, BlockPos toPos, Cell to, int[] d) {
+        if (from.stair() && to.stair()) {
+            if (alongStair(fromPos, d) || alongStair(toPos, d)) return true;
+            BlockState a = level.getBlockState(fromPos), b = level.getBlockState(toPos);
+            return a.getValue(StairBlock.FACING) == b.getValue(StairBlock.FACING) && Math.abs(from.floor() - to.floor()) < 0.1;
+        }
+        BlockPos stairPos = from.stair() ? fromPos : toPos;
+        if (!alongStair(stairPos, d)) return false;
+        BlockState s = level.getBlockState(stairPos);
+        if (s.getValue(StairBlock.SHAPE) != StairsShape.STRAIGHT) return true;
+        Direction facing = s.getValue(StairBlock.FACING);
+        boolean ascending = d[0] == facing.getStepX() && d[1] == facing.getStepZ();
+        double stairFloor = from.stair() ? from.floor() : to.floor();
+        double other = from.stair() ? to.floor() : from.floor();
+        // 另一格在低側還是高側：從樓梯往上離開、或往下走進樓梯，都代表另一格在高側
+        boolean highSide = from.stair() == ascending;
+        return highSide ? other >= stairFloor + 0.3 : other <= stairFloor + 0.1;
     }
 
     /** 這個方向是不是順著這格樓梯（不是直樓梯的格子一律可以）。 */

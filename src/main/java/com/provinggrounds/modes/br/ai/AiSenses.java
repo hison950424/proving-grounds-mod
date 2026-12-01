@@ -27,7 +27,8 @@ import java.util.UUID;
  * 檔案: AiSenses.java
  * 目的: AI 的公平感知（反透視）。**AI 的其他程式不可以直接讀敵人的座標**，只能用這裡產生的情報：
  *   1. 真實目擊：在視野錐與有效視距內、頭／身／腳任一點射線沒有被方塊或煙幕擋住、目標沒有隱身。
- *   2. 受擊感知：被打到時只知道「大約哪個方向」（加上依難度的誤差），不知道對方位置。
+ *   2. 受擊感知：被打到時只知道「大約哪個方向」（有小誤差），不知道對方位置。
+ *   視野：頭部朝向的前方 180 度（水平）。
  *   脫離視線後只剩下最後目擊位置與當時的移動向量。
  */
 final class AiSenses {
@@ -168,19 +169,15 @@ final class AiSenses {
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
         if (t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
-        double range = AiDifficulty.VIEW_RANGE;
+        double range = AiTuning.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
-        if (glowing) range = Math.max(range, AiDifficulty.VIEW_RANGE);
+        if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);
         if (dist > range) return null;
-        if (dist > 2.5) { // 視野錐（貼身時一定察覺）
-            Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0).subtract(self.getEyePosition()).normalize();
-            double cos = to.dot(Vec3.directionFromRotation(self.getXRot(), self.getYHeadRot()));
-            if (cos < Math.cos(AiDifficulty.FOV * 0.5 * Mth.DEG_TO_RAD)) return null;
-        }
+        if (dist > 2.5 && !inView(t.position())) return null; // 前方半球（貼身時一定察覺）
         // 一律瞄頭部中心；頭被擋住、身體露出來時才打露出的部位
         Vec3 head = headCenter(t);
         if (canSee(self.getEyePosition(), t.position().add(head))) return head;
@@ -191,6 +188,14 @@ final class AiSenses {
             clue(t.getUUID(), t.position(), false, self.server.getTickCount());
         }
         return null;
+    }
+
+    /** 這個點在不在水平視野內（頭部朝向前方 180 度）。 */
+    boolean inView(Vec3 point) {
+        Vec3 forward = Vec3.directionFromRotation(0, self.getYHeadRot());
+        double dx = point.x - self.getX(), dz = point.z - self.getZ();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        return len < 1.0e-3 || (dx * forward.x + dz * forward.z) / len >= Math.cos(AiTuning.FOV * 0.5 * Mth.DEG_TO_RAD) - 1.0e-4;
     }
 
     /** 兩點之間有沒有視線（玻璃看得穿；煙幕看不穿）。 */
@@ -222,7 +227,7 @@ final class AiSenses {
         if (from == null) return;
         Vec3 dir = new Vec3(from.x - self.getX(), 0, from.z - self.getZ());
         if (dir.lengthSqr() < 0.01) return;
-        double err = (self.getRandom().nextDouble() * 2 - 1) * AiDifficulty.HURT_DIR_ERROR * Mth.DEG_TO_RAD;
+        double err = (self.getRandom().nextDouble() * 2 - 1) * AiTuning.HURT_DIR_ERROR * Mth.DEG_TO_RAD;
         alert = new Alert(dir.normalize().yRot((float) err), now);
     }
 }

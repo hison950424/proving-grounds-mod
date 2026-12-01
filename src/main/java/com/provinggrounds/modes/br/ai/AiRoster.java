@@ -20,7 +20,7 @@ import java.util.UUID;
 public final class AiRoster {
 
     /** 一位已加入的 AI。team：0 = 孤狼（單人一隊），否則是 AI 專用隊伍編號。 */
-    public record Entry(UUID id, String name, AiDifficulty difficulty, int team) {}
+    public record Entry(UUID id, String name, int team) {}
 
     /** AI 總數上限（每位 AI 都是一個完整的玩家，太多會拖慢伺服器）。 */
     public static final int MAX_AI = 40;
@@ -35,11 +35,11 @@ public final class AiRoster {
 
     public static void clear() { ENTRIES.clear(); }
 
-    /** 名單是否符合競技規則：全部「強」、每隊剛好 teamSize 人（單排全部孤狼）。 */
+    /** 名單是否符合競技規則：每隊剛好 teamSize 人（單排全部孤狼）。 */
     public static boolean matchesCompetitive(int teamSize) {
         Map<Integer, Integer> count = new HashMap<>();
         for (Entry e : ENTRIES) {
-            if (e.difficulty() != AiDifficulty.STRONG) return false;
+
             if (teamSize <= 1) {
                 if (e.team() != 0) return false;
             } else {
@@ -61,21 +61,23 @@ public final class AiRoster {
         return solo + teams.size();
     }
 
-    /** 娛樂模式：加入一位指定難度的 AI，自動編進還沒滿的 AI 隊（squadSize = 1 時為孤狼）。名單已滿回傳 false。 */
-    public static boolean addCasual(AiDifficulty difficulty, int squadSize) {
-        if (ENTRIES.size() >= MAX_AI) return false;
-        int team = squadSize <= 1 ? 0 : openTeam(squadSize);
-        add(difficulty, team);
-        return true;
+    /** 娛樂模式：加入 count 位 AI，自動編進還沒滿的 AI 隊（squadSize = 1 時為孤狼）。回傳實際加入的人數。 */
+    public static int addCasual(int count, int squadSize) {
+        int added = 0;
+        while (added < count && ENTRIES.size() < MAX_AI) {
+            add(squadSize <= 1 ? 0 : openTeam(squadSize));
+            added++;
+        }
+        return added;
     }
 
-    /** 競技模式：加入 teams 個滿編的「強」AI 隊伍。回傳實際加入的隊數。 */
+    /** 競技模式：加入 teams 個滿編的 AI 隊伍。回傳實際加入的隊數。 */
     public static int addCompetitiveTeams(int teams, int teamSize) {
         int added = 0;
         for (int t = 0; t < teams; t++) {
             if (ENTRIES.size() + teamSize > MAX_AI) break;
             int team = teamSize <= 1 ? 0 : newTeam();
-            for (int i = 0; i < teamSize; i++) add(AiDifficulty.STRONG, team);
+            for (int i = 0; i < teamSize; i++) add(team);
             added++;
         }
         return added;
@@ -101,18 +103,17 @@ public final class AiRoster {
         ENTRIES.clear();
         for (Entry e : old) {
             int team = squadSize <= 1 ? 0 : openTeam(squadSize);
-            ENTRIES.add(new Entry(e.id(), e.name(), e.difficulty(), team));
+            ENTRIES.add(new Entry(e.id(), e.name(), team));
         }
     }
 
-    private static void add(AiDifficulty difficulty, int team) {
+    private static void add(int team) {
         // 名字取最小的空編號；同名永遠同一個 UUID（玩家存檔不會越積越多）
         for (int n = 1; ; n++) {
-            String prefix = String.format("AI%02d_", n);
-            if (ENTRIES.stream().anyMatch(e -> e.name().startsWith(prefix))) continue;
-            String name = prefix + difficulty.displayName;
+            String name = String.format("AI%02d", n);
+            if (ENTRIES.stream().anyMatch(e -> e.name().equals(name))) continue;
             UUID id = UUID.nameUUIDFromBytes(("ProvingGroundsAI:" + name).getBytes(StandardCharsets.UTF_8));
-            ENTRIES.add(new Entry(id, name, difficulty, team));
+            ENTRIES.add(new Entry(id, name, team));
             return;
         }
     }

@@ -3,52 +3,79 @@ package com.provinggrounds.modes.br.ai;
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.block.TombstoneBlockEntity;
-import com.provinggrounds.modes.br.Tombstones;
-import net.minecraft.world.Container;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.data.AirdropLedger;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.item.BackpackItem;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.modes.br.Tombstones;
+import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialItem;
+import com.provinggrounds.special.SpecialSlot;
 import com.provinggrounds.special.SpecialUse;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 檔案: AiLoot.java
- * 目的: AI 搜刮物資箱與墓碑：走過去、打開（假箱照樣中招）、一件一件拿。墓碑要看得到才會去搜。
- *       拿法遵守玩家的欄位與背包規則（HotbarRules／Backpack），不會超額也不會憑空生出東西。
+ * 目的: AI 的搜刮：物資箱、空投箱、墓碑與地上的掉落物。拿法遵守玩家的欄位與背包規則（HotbarRules／Backpack），
+ *       不會超額也不會憑空生出東西。
+ *   開箱規則跟真人一樣：眼睛到箱子中心 4.5 格內、中間沒有方塊擋住、準心實際對準箱子。
+ *   小隊分工：自己用不到、隊友需要的東西，背得下就代拿、走到隊友附近丟給他；背不下就把箱子位置告訴那位隊友。
  */
 final class AiLoot {
 
     private static final double SEARCH = 64;
+    private static final double AIRDROP_SEARCH = 160;
+    private static final double REACH = 4.5;
+    private static final double GROUND_SEARCH = 24;
+    private static final int MAX_PARCELS = 3;
+
+    /** 代拿中的一件物品：要交給誰。 */
+    private record Parcel(UUID to, ItemStack item) {}
 
     private final AiBrain brain;
     private final AiPlayer self;
     private final Set<BlockPos> visited = new HashSet<>();
+    private final Set<UUID> ignored = new HashSet<>();
+    private final List<Parcel> parcels = new ArrayList<>();
+    /** 隊友丟給我、等我去撿的掉落物。 */
+    private final List<ItemEntity> gifts = new ArrayList<>();
     @Nullable private BlockPos target;
+    @Nullable private ItemEntity ground;
     @Nullable private Container open;
     private long nextTake;
     private long nextSearch;
+    private long nextScan;
     private long giveUpAt;
+    private long groundGiveUpAt;
+    private boolean geared;
 
     AiLoot(AiBrain brain) {
         this.brain = brain;
@@ -63,27 +90,41 @@ final class AiLoot {
         }
     }
 
-    boolean tick() {
+    /** geared = 裝備齊全：只順手撿好東西、搜空投與隊友通報的箱子，不再逐箱翻找。 */
+    boolean tick(boolean geared) {
+        this.geared = geared;
         if ((brain.now + self.getId()) % 40 == 0) equipSpareArmor();
-        if (target == null) {
-            if (brain.now < nextSearch) return false;
-            target = findCrate();
-            if (target == null) {
-                nextSearch = brain.now + 60;
-                return false;
-            }
-            giveUpAt = brain.now + 600;
-            brain.nav.stop();
+        deliverNearby();
+        if (open == null && brain.now >= nextScan) {
+            nextScan = brain.now + 20;
+            scanGround();
         }
-        BlockPos pos = target;
+        if (ground != null) return tickGround(ground);
+        if (target == null) {
+            if (brain.now >= nextSearch) {
+                target = findCrate();
+                if (target == null) {
+                    nextSearch = brain.now + 60;
+                } else {
+                    giveUpAt = brain.now + (airdrop(target) ? 1200 : 600);
+                    brain.nav.stop();
+                }
+            }
+            if (target == null) return walkToDeliver();
+        }
+        return tickBox(target);
+    }
+
+    // ── 箱子、空投、墓碑 ─────────────────────────────────────────────────────
+
+    private boolean tickBox(BlockPos pos) {
         BlockEntity be = self.serverLevel().getBlockEntity(pos);
         Container box = be instanceof CrateBlockEntity c ? c : be instanceof TombstoneBlockEntity t ? t.contents() : null;
         if (box == null || brain.now > giveUpAt) {
             finish();
             return false;
         }
-        Vec3 center = Vec3.atCenterOf(pos);
-        if (self.getEyePosition().distanceTo(center) > 3.0) {
+        if (!canReach(pos)) { // 太遠或被方塊擋住：走過去（不能隔牆開箱）
             interrupt();
             Vec3 at = Vec3.atBottomCenterOf(pos);
             if (self.position().distanceTo(at) > 16) {
@@ -97,7 +138,8 @@ final class AiLoot {
             if (brain.nav.failed()) finish();
             return true;
         }
-        brain.lookAt(center);
+        brain.lookAt(center(pos));
+        if (!aimingAt(pos)) return true; // 準心還沒轉到箱子上
         if (open == null) {
             if (be instanceof CrateBlockEntity crate && crate.isFake()) { // 假箱：跟玩家一樣觸發陷阱
                 SpecialUse.triggerFakeCrate(self.serverLevel(), pos, self, crate.fakeOwner());
@@ -112,17 +154,51 @@ final class AiLoot {
             return true;
         }
         if (brain.now >= nextTake) {
-            nextTake = brain.now + switch (self.difficulty) { case WEAK -> 8; case MEDIUM -> 5; case STRONG -> 3; };
-            if (!takeOne(box)) finish();
+            nextTake = brain.now + 3;
+            if (!takeOne(box)) {
+                shareLeftovers(box, pos);
+                finish();
+            }
         }
         return true;
     }
 
+    private AABB bounds(BlockPos pos) {
+        VoxelShape shape = self.serverLevel().getBlockState(pos).getShape(self.serverLevel(), pos);
+        return shape.isEmpty() ? new AABB(pos) : shape.bounds().move(pos);
+    }
+
+    private Vec3 center(BlockPos pos) {
+        return bounds(pos).getCenter();
+    }
+
+    /** 跟玩家一樣搆得到：眼睛到箱子中心 4.5 格內，中間沒有別的方塊。 */
+    private boolean canReach(BlockPos pos) {
+        Vec3 eye = self.getEyePosition(), c = center(pos);
+        if (eye.distanceToSqr(c) > REACH * REACH) return false;
+        BlockHitResult hit = self.serverLevel().clip(new ClipContext(eye, c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
+    /** 準心的射線真的打在箱子上。 */
+    private boolean aimingAt(BlockPos pos) {
+        Vec3 eye = self.getEyePosition();
+        Vec3 look = Vec3.directionFromRotation(self.getXRot(), self.getYRot());
+        return bounds(pos).clip(eye, eye.add(look.scale(REACH + 0.6))).isPresent();
+    }
+
     private void finish() {
         interrupt();
-        if (target != null) visited.add(target);
+        if (target != null) {
+            visited.add(target);
+            AiSquad.of(self.getUUID()).tips.remove(target, self.getUUID());
+        }
         target = null;
         brain.nav.stop();
+    }
+
+    private boolean airdrop(BlockPos p) {
+        return self.serverLevel().getBlockState(p).is(PGBlocks.CRATE_AIRDROP.get());
     }
 
     @Nullable
@@ -133,19 +209,37 @@ final class AiLoot {
         Circle circle = br.circle();
         BlockPos best = null;
         double bestDist = SEARCH * SEARCH;
+        // 隊友通報「這箱裡有你要的東西」
+        for (var tip : AiSquad.of(self.getUUID()).tips.entrySet()) {
+            BlockPos p = tip.getKey();
+            if (!tip.getValue().equals(self.getUUID())) continue;
+            double d = p.distSqr(self.blockPosition()) * 0.3;
+            if (d >= bestDist || !self.serverLevel().isLoaded(p) || outside(circle, p)) continue;
+            bestDist = d;
+            best = p;
+        }
+        // 落地的空投箱（全場廣播過座標）：高價值，搜得比較遠，但不往交戰中心衝
+        for (BlockPos p : AirdropLedger.get(self.server).entries()) {
+            double d = p.distSqr(self.blockPosition());
+            if (d > AIRDROP_SEARCH * AIRDROP_SEARCH || d * 0.12 >= bestDist || visited.contains(p) || claimed(p)
+                || !self.serverLevel().isLoaded(p) || !airdrop(p) || outside(circle, p) || contested(p)) continue;
+            bestDist = d * 0.12;
+            best = p;
+        }
+        if (geared) return best;
         // 看得到的墓碑優先（裝備通常比箱子好）
         for (BlockPos p : Tombstones.positions(self.serverLevel())) {
             double d = p.distSqr(self.blockPosition()) * 0.5;
             if (d >= bestDist || p.distSqr(self.blockPosition()) > 48 * 48 || visited.contains(p) || claimed(p)
                 || !self.serverLevel().isLoaded(p) || !sees(p)) continue;
-            if (circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ())) continue;
+            if (outside(circle, p)) continue;
             bestDist = d;
             best = p;
         }
         for (BlockPos p : map.lootPoints) {
             double d = p.distSqr(self.blockPosition());
             if (d >= bestDist || visited.contains(p) || !self.serverLevel().isLoaded(p)) continue;
-            if (circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ())) continue;
+            if (outside(circle, p)) continue;
             if (!(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)) continue;
             if (claimed(p)) continue;
             bestDist = d;
@@ -154,11 +248,32 @@ final class AiLoot {
         return best;
     }
 
+    private static boolean outside(@Nullable Circle circle, BlockPos p) {
+        return circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ());
+    }
+
+    /** 那附近正在交戰：知道有兩個以上敵人，或眼前就看得到敵人在旁邊。 */
+    private boolean contested(BlockPos p) {
+        Vec3 at = Vec3.atCenterOf(p);
+        int near = 0;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (brain.now - c.seenTick > 200 || c.pos.distanceToSqr(at) > 35 * 35) continue;
+            if (c.visible) return true;
+            near++;
+        }
+        return near >= 2;
+    }
+
     @Nullable
     BlockPos target() { return target; }
 
-    /** 隊友正在搜這一個。 */
+    @Nullable
+    ItemEntity groundTarget() { return ground; }
+
+    /** 隊友正在搜這一個，或已經指定給別的隊友。 */
     private boolean claimed(BlockPos p) {
+        UUID told = AiSquad.of(self.getUUID()).tips.get(p);
+        if (told != null && !told.equals(self.getUUID())) return true;
         for (AiPlayer mate : AiSquad.mates(self)) {
             if (mate != self && p.equals(mate.brainTarget())) return true;
         }
@@ -169,6 +284,257 @@ final class AiLoot {
         BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), Vec3.atCenterOf(p),
             ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p);
+    }
+
+    // ── 地上的掉落物 ─────────────────────────────────────────────────────────
+
+    /** 看視野內的掉落物：自己要的就去撿；自己不要、隊友要的就通報（代拿或叫他來）。 */
+    private void scanGround() {
+        gifts.removeIf(e -> !e.isAlive() || !wants(self, e.getItem()));
+        ignored.removeIf(id -> self.serverLevel().getEntity(id) == null);
+        if (ground != null) return;
+        ItemEntity best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (ItemEntity e : gifts) {
+            double d = e.distanceToSqr(self);
+            if (d < bestDist) {
+                bestDist = d;
+                best = e;
+            }
+        }
+        if (best == null) {
+            Circle circle = BattleRoyaleMode.get().circle();
+            for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
+                    self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
+                double d = e.distanceToSqr(self);
+                if (d >= bestDist || ignored.contains(e.getUUID()) || outside(circle, e.blockPosition())) continue;
+                if (d > 36 && !brain.senses.inView(e.position())) continue;
+                if (!brain.senses.canSee(self.getEyePosition(), e.position().add(0, 0.25, 0)) || claimed(e)) continue;
+                if (wants(self, e.getItem())) {
+                    bestDist = d;
+                    best = e;
+                } else if (parcels.size() < MAX_PARCELS && d < 9 && !e.hasPickUpDelay()) {
+                    carryFor(e);
+                }
+            }
+        }
+        // 正在趕去箱子時，只有很近的掉落物才順路撿
+        if (best == null || (target != null && bestDist > 100 && !gifts.contains(best))) return;
+        ground = best;
+        groundGiveUpAt = brain.now + 200;
+        brain.nav.stop();
+    }
+
+    private boolean claimed(ItemEntity e) {
+        for (AiPlayer mate : AiSquad.mates(self)) {
+            if (mate != self && mate.brainItem() == e) return true;
+        }
+        return false;
+    }
+
+    private boolean tickGround(ItemEntity e) {
+        if (!e.isAlive() || brain.now > groundGiveUpAt || !wants(self, e.getItem()) || brain.nav.failed()) {
+            dropGround();
+            return false;
+        }
+        interrupt();
+        if (self.distanceToSqr(e) > 1.7 * 1.7) {
+            int gun = brain.combat.bestGunSlot(20);
+            if (gun >= 0) brain.select(gun, AiBrain.Prio.TRAVEL);
+            brain.walkTo(e.position(), 0.7);
+            return true;
+        }
+        brain.lookAt(e.position().add(0, 0.2, 0));
+        if (e.hasPickUpDelay()) return true;
+        SimpleContainer box = new SimpleContainer(e.getItem().copy());
+        if (takeOne(box)) {
+            ItemStack rest = box.getItem(0);
+            self.take(e, 1);
+            if (rest.isEmpty()) {
+                e.discard();
+            } else {
+                e.setItem(rest.copy()); // 換下來的舊裝備留在地上
+                e.setPickUpDelay(60);
+            }
+        }
+        dropGround();
+        return true;
+    }
+
+    private void dropGround() {
+        if (ground != null) {
+            ignored.add(ground.getUUID());
+            gifts.remove(ground);
+        }
+        ground = null;
+        brain.nav.stop();
+    }
+
+    // ── 小隊分工 ─────────────────────────────────────────────────────────────
+
+    private List<AiPlayer> standingMates() {
+        List<AiPlayer> out = new ArrayList<>();
+        for (AiPlayer m : AiSquad.mates(self)) {
+            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID())) out.add(m);
+        }
+        return out;
+    }
+
+    /** 這位隊友是否已經有人在幫他帶同一種東西。 */
+    private boolean carrying(UUID mate, ItemStack s) {
+        return parcels.stream().anyMatch(p -> p.to().equals(mate) && p.item().is(s.getItem()));
+    }
+
+    /** 可以代拿的種類（槍放不進背包，只能叫隊友自己來）。 */
+    private static boolean portable(ItemStack s) {
+        return !AiItems.isGun(s) && HotbarRules.kind(s) != HotbarRules.Kind.SPECIAL && !GunCompat.isAttachment(s);
+    }
+
+    private void shareLeftovers(Container box, BlockPos pos) {
+        List<AiPlayer> mates = standingMates();
+        if (mates.isEmpty()) return;
+        for (int i = 0; i < box.getContainerSize(); i++) {
+            ItemStack s = box.getItem(i);
+            if (s.isEmpty() || wants(self, s)) continue;
+            for (AiPlayer mate : mates) {
+                if (!wants(mate, s)) continue;
+                if (portable(s) && parcels.size() < MAX_PARCELS && !carrying(mate.getUUID(), s) && insert(box, i, s.getCount())) {
+                    parcels.add(new Parcel(mate.getUUID(), s.copy()));
+                    box.setChanged();
+                } else if (!carrying(mate.getUUID(), s)) {
+                    AiSquad.of(self.getUUID()).tips.putIfAbsent(pos.immutable(), mate.getUUID());
+                }
+                break;
+            }
+        }
+    }
+
+    /** 腳邊自己用不到的掉落物，隊友需要就先帶著。 */
+    private void carryFor(ItemEntity e) {
+        ItemStack s = e.getItem();
+        if (!portable(s) || s.is(PGBlocks.REVIVE_CARD.get())) return;
+        for (AiPlayer mate : standingMates()) {
+            if (!wants(mate, s) || carrying(mate.getUUID(), s)) continue;
+            ItemStack part = s.copy();
+            int moved = HotbarRules.insert(self, part).moved();
+            if (moved <= 0) return;
+            parcels.add(new Parcel(mate.getUUID(), s.copyWithCount(moved)));
+            self.take(e, moved);
+            if (part.isEmpty()) e.discard();
+            else e.setItem(part);
+            return;
+        }
+    }
+
+    /** 隊友在 4 格內：把代拿的東西丟給他。 */
+    private void deliverNearby() {
+        for (int i = parcels.size() - 1; i >= 0; i--) {
+            Parcel p = parcels.get(i);
+            AiPlayer mate = AiManager.get(p.to());
+            if (mate == null || !BattleRoyaleMode.get().isAliveParticipant(p.to()) || !wants(mate, p.item())) {
+                parcels.remove(i);
+                continue;
+            }
+            if (BattleRoyaleMode.get().isDowned(p.to()) || mate.distanceTo(self) > 4 || !self.hasLineOfSight(mate)) continue;
+            Inventory inv = self.getInventory();
+            for (int slot = 0; slot < 36; slot++) {
+                if (ItemStack.isSameItemSameTags(inv.getItem(slot), p.item())) {
+                    give(mate, inv.getItem(slot), p.item().getCount());
+                    break;
+                }
+            }
+            parcels.remove(i);
+        }
+    }
+
+    /** 面向隊友把東西丟出去，並通知他撿。 */
+    void give(AiPlayer mate, ItemStack from, int count) {
+        if (from.isEmpty()) return;
+        ItemStack part = from.split(Math.min(count, from.getCount()));
+        brain.snapLook(mate.position().add(0, 1.0, 0));
+        ItemEntity thrown = self.drop(part, false, true);
+        if (thrown == null) return;
+        ignored.add(thrown.getUUID());
+        mate.expectGift(thrown);
+    }
+
+    void expectGift(ItemEntity e) {
+        gifts.add(e);
+        nextScan = 0;
+    }
+
+    private boolean walkToDeliver() {
+        for (Parcel p : parcels) {
+            AiPlayer mate = AiManager.get(p.to());
+            if (mate == null || mate.distanceTo(self) > 64 || BattleRoyaleMode.get().isDowned(p.to())) continue;
+            brain.travel(mate.position(), 3);
+            return true;
+        }
+        return false;
+    }
+
+    // ── 拿取規則 ─────────────────────────────────────────────────────────────
+
+    /** 這個人想不想要這件東西（比身上的好、需要補充，而且放得下）。 */
+    static boolean wants(AiPlayer p, ItemStack s) {
+        if (s.isEmpty() || s.is(PGBlocks.REVIVE_CARD.get())) return false;
+        if (s.getItem() instanceof BackpackItem) return Backpack.level(s) > Backpack.level(p);
+        if (AiItems.isGun(s)) return gunSlotFor(p, s) >= 0;
+        if (s.getItem() instanceof ArmorItem armor) {
+            double score = AiItems.armorScore(s);
+            if (score <= AiItems.armorScore(p.getItemBySlot(armor.getEquipmentSlot())) + 0.1) return false;
+            Inventory inv = p.getInventory();
+            for (int i = 5; i < 36; i++) { // 背包裡已經有一件一樣好的備用
+                ItemStack o = inv.getItem(i);
+                if (o.getItem() instanceof ArmorItem a && a.getEquipmentSlot() == armor.getEquipmentSlot()
+                    && AiItems.armorScore(o) >= score - 0.1) return false;
+            }
+            return true;
+        }
+        for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
+            ItemStack gun = p.getInventory().getItem(g);
+            if (TaczBot.isAmmoFor(gun, s)) return AiItems.reserve(p, gun) < ammoCap(gun) / 2 && hasRoom(p, s);
+        }
+        if (AiItems.isMedical(s)) return AiItems.countMedical(p) < 8 && hasRoom(p, s);
+        return switch (HotbarRules.kind(s)) {
+            case THROWABLE -> AiItems.countThrowables(p) < 3 && hasRoom(p, s);
+            case SPECIAL -> AiSupport.canUse(SpecialItem.typeOf(s)) && SpecialSlot.get(p).isEmpty();
+            case MELEE -> p.getInventory().getItem(HotbarRules.PISTOL).isEmpty();
+            default -> false;
+        };
+    }
+
+    private static boolean hasRoom(AiPlayer p, ItemStack s) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < 36; i++) {
+            ItemStack o = inv.getItem(i);
+            if (!HotbarRules.allowedAt(p, i, s)) continue;
+            if (o.isEmpty() || (ItemStack.isSameItemSameTags(o, s) && o.getCount() < o.getMaxStackSize())) return true;
+        }
+        return false;
+    }
+
+    private static int ammoCap(ItemStack gun) {
+        String type = AiItems.gunType(gun);
+        return type.equals("shotgun") ? 36 : type.equals("sniper") ? 40 : type.equals("rpg") ? 6 : 180;
+    }
+
+    /** 兩把主武器：盡量一近一遠；手槍只在完全沒槍時拿。回傳要放進哪一格，不要回傳 -1。 */
+    private static int gunSlotFor(AiPlayer p, ItemStack s) {
+        Inventory inv = p.getInventory();
+        ItemStack a = inv.getItem(HotbarRules.LARGE_A), b = inv.getItem(HotbarRules.LARGE_B);
+        String type = AiItems.gunType(s);
+        if (type.equals("pistol")) return a.isEmpty() && b.isEmpty() ? HotbarRules.LARGE_A : -1;
+        if (a.isEmpty()) return HotbarRules.LARGE_A;
+        if (b.isEmpty()) return HotbarRules.LARGE_B;
+        if (AiItems.gunType(a).equals("pistol")) return HotbarRules.LARGE_A;
+        if (AiItems.gunType(b).equals("pistol")) return HotbarRules.LARGE_B;
+        boolean ca = AiItems.isCloseRange(AiItems.gunType(a)), cb = AiItems.isCloseRange(AiItems.gunType(b));
+        // 兩把同一類射程、新槍剛好是缺的那類：換掉備彈少的那把
+        if (ca == cb && AiItems.isCloseRange(type) != ca && !type.equals("rpg")) {
+            return AiItems.reserve(p, a) <= AiItems.reserve(p, b) ? HotbarRules.LARGE_A : HotbarRules.LARGE_B;
+        }
+        return -1;
     }
 
     /** 依優先順序拿一件想要的東西。沒有想拿的了回傳 false。 */
@@ -211,31 +577,11 @@ final class AiLoot {
         return s.getItem() instanceof BackpackItem && Backpack.level(s) > Backpack.level(self) && insert(crate, slot, 1);
     }
 
-    /** 兩把主武器：盡量一近一遠；手槍只在完全沒槍時拿。 */
     private boolean takeGun(Container crate, int slot, ItemStack s) {
         if (!AiItems.isGun(s)) return false;
-        Inventory inv = self.getInventory();
-        ItemStack a = inv.getItem(HotbarRules.LARGE_A), b = inv.getItem(HotbarRules.LARGE_B);
-        String type = AiItems.gunType(s);
-        int into = -1;
-        if (type.equals("pistol")) {
-            if (a.isEmpty() && b.isEmpty()) into = HotbarRules.LARGE_A;
-        } else if (a.isEmpty()) {
-            into = HotbarRules.LARGE_A;
-        } else if (b.isEmpty()) {
-            into = HotbarRules.LARGE_B;
-        } else if (AiItems.gunType(a).equals("pistol")) {
-            into = HotbarRules.LARGE_A;
-        } else if (AiItems.gunType(b).equals("pistol")) {
-            into = HotbarRules.LARGE_B;
-        } else {
-            boolean ca = AiItems.isCloseRange(AiItems.gunType(a)), cb = AiItems.isCloseRange(AiItems.gunType(b));
-            // 兩把同一類射程、新槍剛好是缺的那類：換掉備彈少的那把
-            if (ca == cb && AiItems.isCloseRange(type) != ca && !type.equals("rpg")) {
-                into = AiItems.reserve(self, a) <= AiItems.reserve(self, b) ? HotbarRules.LARGE_A : HotbarRules.LARGE_B;
-            }
-        }
+        int into = gunSlotFor(self, s);
         if (into < 0) return false;
+        Inventory inv = self.getInventory();
         ItemStack old = inv.getItem(into).copy();
         inv.setItem(into, s.copy());
         crate.setItem(slot, old);
@@ -258,9 +604,7 @@ final class AiLoot {
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = self.getInventory().getItem(g);
             if (!TaczBot.isAmmoFor(gun, s)) continue;
-            String type = AiItems.gunType(gun);
-            int cap = type.equals("shotgun") ? 36 : type.equals("sniper") ? 40 : type.equals("rpg") ? 6 : 180;
-            int want = cap - AiItems.reserve(self, gun);
+            int want = ammoCap(gun) - AiItems.reserve(self, gun);
             return want > 0 && insert(crate, slot, want);
         }
         return false;
@@ -312,4 +656,7 @@ final class AiLoot {
             }
         }
     }
+
+    /** 除錯面板用。 */
+    int sharedItems() { return parcels.size() + gifts.size(); }
 }

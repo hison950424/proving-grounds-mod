@@ -30,10 +30,10 @@ import java.util.UUID;
 /**
  * 檔案: AiCombat.java
  * 目的: AI 的交戰。
- *   槍法（所有難度相同）：準心瞬間鎖定頭部正中心，依子彈速度、阻力與下墜算提前量；超過 8 格一定開鏡。
+ *   槍法：準心瞬間鎖定頭部正中心，依子彈速度、阻力與下墜算提前量；超過 8 格一定開鏡。
  *   走位：邊打邊撤向 4～16 格內的掩體，到了之後側移探頭持續開火，直到看不到人、血量過低或打空彈匣；
  *         打空的瞬間一邊換彈一邊退回掩體，換好再探出去。沒有掩體就左右橫移加間歇蹲起、全程持續開火。
- *   難度差異只在戰術：中／強會丟投擲物、炸掩體；強會分工包抄、卡出口、用燃燒瓶與地雷等封退路。
+ *   戰術：丟投擲物、炸掩體、小隊分工包抄、卡出口、用燃燒瓶與地雷等封退路。
  */
 final class AiCombat {
 
@@ -55,7 +55,7 @@ final class AiCombat {
     private Stance stance = Stance.APPROACH;
     private long stanceUntil;
     private long nextCoverSearch;
-    // 出口分析（強）
+    // 出口分析
     private List<Vec3> exits = List.of();
     private long nextExitScan;
     // 投擲
@@ -73,7 +73,7 @@ final class AiCombat {
     AiSenses.Contact chooseTarget() {
         AiSenses.Contact best = null;
         double bestScore = Double.MAX_VALUE;
-        int keep = AiDifficulty.MEMORY_TICKS + 80;
+        int keep = AiTuning.MEMORY_TICKS + 80;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             long age = brain.now - c.seenTick;
             if (c.visible && age > 4) c.visible = false;
@@ -129,6 +129,13 @@ final class AiCombat {
         return pursue(c);
     }
 
+    /** 交戰中目前的做法（除錯監控顯示用）。 */
+    String describe(AiSenses.Contact c) {
+        if (TaczBot.isReloading(self)) return "邊退邊換彈";
+        if (!c.visible) return "追擊搜索";
+        return coverPos != null ? "掩體交火" : "交火";
+    }
+
     // ── 看得到敵人 ───────────────────────────────────────────────────────────
 
     private boolean fight(AiSenses.Contact c) {
@@ -158,16 +165,13 @@ final class AiCombat {
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= AiDifficulty.REACTION_TICKS)
+        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= AiTuning.REACTION_TICKS)
             // 遠距離等鏡頭舉好再打（最多等半秒多）
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12)
             && !teammateInLine(aim)) {
             fire(aim);
         }
         brain.support.combatSpecials(c, dist);
-        if (self.difficulty == AiDifficulty.WEAK && dist > 8 && dist < 24 && self.getRandom().nextInt(300) == 0) {
-            startThrow(AiItems.EXPLOSIVES, pos);
-        }
         return true;
     }
 
@@ -291,8 +295,8 @@ final class AiCombat {
     private void findCombatCover(Vec3 enemy) {
         Vec3 eye = enemy.add(0, 1.6, 0);
         Vec3 toSelf = new Vec3(self.getX() - enemy.x, 0, self.getZ() - enemy.z).normalize();
-        int role = self.difficulty == AiDifficulty.STRONG ? AiSquad.mates(self).indexOf(self) % 3 : 0;
-        double flank = role == 1 ? 1.0 : role == 2 ? -1.0 : 0; // 強：隊友往兩側拉交叉火力
+        int role = AiSquad.mates(self).indexOf(self) % 3;
+        double flank = role == 1 ? 1.0 : role == 2 ? -1.0 : 0; // 隊友往兩側拉交叉火力
         double bestScore = Double.MAX_VALUE;
         Vec3 bestCover = null, bestPeek = null;
         for (int radius : new int[] { 4, 6, 8, 11, 14, 16 }) {
@@ -392,31 +396,29 @@ final class AiCombat {
 
     // ── 脫離視線 ─────────────────────────────────────────────────────────────
 
-    /** 中／強：敵人躲起來時丟投擲物或用爆破武器。有丟（或開始射擊掩體）回傳 true。 */
+    /** 敵人躲起來時丟投擲物或用爆破武器。有丟（或開始射擊掩體）回傳 true。 */
     private boolean tryGrenades(AiSenses.Contact c, Vec3 estimate, double dist) {
         long age = brain.now - c.seenTick;
-        AiDifficulty d = self.difficulty;
-        if (d == AiDifficulty.WEAK || c.rough || age >= AiDifficulty.MEMORY_TICKS || dist <= 7 || dist >= 34) return false;
+        if (c.rough || age >= AiTuning.MEMORY_TICKS || dist <= 7 || dist >= 34) return false;
         BlockPos cover = breakableCover(estimate.add(0, 1, 0));
         if (cover != null) {
             if (shootRpg(Vec3.atCenterOf(cover))) return true;
             if (startThrow(AiItems.EXPLOSIVES, Vec3.atCenterOf(cover))) return true;
         }
-        if (d == AiDifficulty.STRONG && age > 15) {
+        if (age > 15) {
             Vec3 retreat = exits.isEmpty() ? estimate.add(c.vel.scale(25)) : exits.get(0); // 先封退路
             if (startThrow(AiItems.FIRE, retreat)) return true;
         }
         if (age > 25 && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
-        return d == AiDifficulty.STRONG && age > 15 && startThrow(AiItems.FLASH, estimate);
+        return age > 15 && startThrow(AiItems.FLASH, estimate);
     }
 
     private boolean pursue(AiSenses.Contact c) {
         long now = brain.now;
         long age = now - c.seenTick;
-        AiDifficulty d = self.difficulty;
         TaczBot.aim(self, false);
-        // 弱：直線追最後目擊點；中／強超過記憶時間後只靠最後位置＋移動向量推算
-        Vec3 estimate = d == AiDifficulty.WEAK ? c.pos : c.predicted(now);
+        // 只靠最後位置＋移動向量推算
+        Vec3 estimate = c.predicted(now);
         double dist = self.position().distanceTo(estimate);
         if (dist < 2.5 && age > 20) { // 到了沒看到人：放棄這筆情報
             brain.senses.contacts.remove(c.id);
@@ -425,7 +427,7 @@ final class AiCombat {
         if (bestGunSlot(dist) < 0) return false;
 
         Vec3 escape = null;
-        if (d == AiDifficulty.STRONG && !c.rough && dist < 48) {
+        if (!c.rough && dist < 48) {
             escape = AiTactics.escapeDir(c.pos, c.vel, self.position(), BattleRoyaleMode.get().circle());
             if (now >= nextExitScan) {
                 nextExitScan = now + 40;
@@ -433,8 +435,7 @@ final class AiCombat {
             }
         }
         if (tryGrenades(c, estimate, dist)) return true;
-        if (d == AiDifficulty.WEAK && !c.rough && age < 60 && dist > 8 && dist < 22 && self.getRandom().nextInt(100) == 0
-            && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
+
         if (!c.rough) brain.support.pursuitSpecials(c, escape != null && !exits.isEmpty() ? exits.get(0) : estimate, dist);
 
         int slot = bestGunSlot(Math.min(dist, 15));
@@ -499,12 +500,12 @@ final class AiCombat {
         return false;
     }
 
-    /** 受擊但沒看到人：轉向來源方向警戒；中／強往那邊搜索。 */
+    /** 受擊但沒看到人：轉向來源方向警戒、往那邊搜索。 */
     void investigateAlert(AiSenses.Alert alert) {
         int slot = bestGunSlot(20);
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
         Vec3 point = self.position().add(alert.dir().scale(18));
-        if (self.difficulty == AiDifficulty.STRONG && brain.support.moveToCover(self.position().add(alert.dir().scale(24)))) {
+        if (brain.support.moveToCover(self.position().add(alert.dir().scale(24)))) {
             brain.snapLook(point.add(0, 1.4, 0));
             return;
         }
@@ -529,6 +530,11 @@ final class AiCombat {
         return throwNow(AiItems.SMOKE, target);
     }
 
+    /** 爆破脫困用：丟爆破手榴彈，不受交戰的冷卻與距離限制。 */
+    boolean throwBreach(Vec3 target) {
+        return throwNow(AiItems.EXPLOSIVES, target);
+    }
+
     private boolean throwNow(Set<String> ids, Vec3 target) {
         if (throwTicks >= 0) return false;
         int from = AiItems.findThrowable(self, ids);
@@ -540,7 +546,7 @@ final class AiCombat {
         self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
         throwAt = target;
-        nextThrow = brain.now + switch (self.difficulty) { case WEAK -> 400; case MEDIUM -> 160; case STRONG -> 90; };
+        nextThrow = brain.now + 90;
         return true;
     }
 

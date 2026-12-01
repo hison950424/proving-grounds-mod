@@ -14,7 +14,7 @@ import java.util.UUID;
 /**
  * 檔案: AiSquad.java
  * 目的: AI 小隊共享的資料：共同的跳傘落點，以及隊友「親眼看到或被打到」才有的情報（仍然反透視）。
- *   弱：完全不分享。中：附近（48 格內）隊友收得到。強：全隊都收得到。
+ *   情報全隊都收得到。
  */
 final class AiSquad {
 
@@ -24,30 +24,35 @@ final class AiSquad {
     private static final Map<String, AiSquad> SQUADS = new HashMap<>();
     private static long gameId;
 
+    /** 共享物資記憶：箱子位置 → 指定去拿的隊友。 */
+    final Map<net.minecraft.core.BlockPos, UUID> tips = new HashMap<>();
+
+    /** 完全受困、走不出來的隊友（誰 → 位置）。 */
+    final Map<UUID, Vec3> trapped = new HashMap<>();
+    /** 隊友即將從外面爆破（受困者 → 爆點）。 */
+    final Map<UUID, Vec3> incoming = new HashMap<>();
+
     /** 本隊的跳傘落點。 */
     @Nullable Vec3 landing;
     private final Map<UUID, Report> reports = new HashMap<>();
 
     // 隊友受擊時喊的大概方向
     @Nullable private Vec3 alertPoint;
-    private Vec3 alertFrom = Vec3.ZERO;
+
     private UUID alertSender;
     private long alertTick;
 
     void alert(AiPlayer sender, Vec3 point, long now) {
-        if (sender.difficulty == AiDifficulty.WEAK) return;
         alertPoint = point;
-        alertFrom = sender.position();
+
         alertSender = sender.getUUID();
         alertTick = now;
     }
 
-    /** 隊友 5 秒內受擊的大概位置（中：48 格內才聽得到；弱：不理）。 */
+    /** 隊友 5 秒內受擊的大概位置。 */
     @Nullable
     Vec3 alertFor(AiPlayer self, long now) {
-        if (alertPoint == null || now - alertTick > 100 || self.difficulty == AiDifficulty.WEAK
-            || self.getUUID().equals(alertSender)) return null;
-        if (self.difficulty == AiDifficulty.MEDIUM && self.position().distanceToSqr(alertFrom) > 48 * 48) return null;
+        if (alertPoint == null || now - alertTick > 100 || self.getUUID().equals(alertSender)) return null;
         return alertPoint;
     }
 
@@ -62,7 +67,6 @@ final class AiSquad {
 
     /** 把自己親眼看到的情報告訴隊友。 */
     void report(AiPlayer sender, AiSenses.Contact seen) {
-        if (sender.difficulty == AiDifficulty.WEAK) return;
         Report old = reports.get(seen.id);
         if (old != null && old.contact().seenTick >= seen.seenTick) return;
         reports.put(seen.id, new Report(seen.copyShared(), sender.getUUID(), sender.position()));
@@ -70,11 +74,10 @@ final class AiSquad {
 
     /** 收隊友的情報（比自己知道的新才收）。 */
     void receive(AiPlayer self, Map<UUID, AiSenses.Contact> contacts, long now) {
-        if (self.difficulty == AiDifficulty.WEAK) return;
         reports.values().removeIf(r -> now - r.contact().seenTick > 200 || !BattleRoyaleMode.get().isAliveParticipant(r.contact().id));
         for (Report r : reports.values()) {
             if (r.sender().equals(self.getUUID())) continue;
-            if (self.difficulty == AiDifficulty.MEDIUM && self.position().distanceToSqr(r.from()) > 48 * 48) continue;
+
             AiSenses.Contact mine = contacts.get(r.contact().id);
             if (mine == null || (!mine.visible && mine.seenTick < r.contact().seenTick)) {
                 contacts.put(r.contact().id, r.contact().copyShared());

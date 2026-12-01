@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "43"; // 43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "44"; // 44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -139,6 +139,10 @@ public final class PGNetwork {
             MapLabelActionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 管理員命名／刪除區域名稱
         CHANNEL.registerMessage(id++, AdminPanelPacket.class, AdminPanelPacket::encode, AdminPanelPacket::decode,
             AdminPanelPacket::handle, Optional.empty()); // 管理員控制台工具（雙向：開控制台／執行操作）
+        CHANNEL.registerMessage(id++, SpectateInvPacket.class, SpectateInvPacket::encode, SpectateInvPacket::decode,
+            SpectateInvPacket::handle, Optional.empty()); // 觀戰查看附身目標背包（雙向：請求／內容）
+        CHANNEL.registerMessage(id++, AiDebugPacket.class, AiDebugPacket::encode, AiDebugPacket::decode,
+            AiDebugPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 管理員 AI 行為監控
 
     }
 

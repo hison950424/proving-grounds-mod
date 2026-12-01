@@ -275,6 +275,27 @@ public class BattleRoyaleMode {
         return out;
     }
 
+    /** 圈外每秒扣多少血（第一次縮圈開始前是 0）。 */
+    public double zoneDamagePerSecond() {
+        if (circle == null || !circle.started()) return 0;
+        return PGConfig.SERVER.brDamageBase.get() + PGConfig.SERVER.brDamagePerStage.get() * circle.damageStageIndex();
+    }
+
+    /** 地上有沒有任何復活牌。 */
+    public boolean hasGroundCards() { return !groundCards.isEmpty(); }
+
+    /** 這個人看得到發光外框的復活牌：只有死者同隊、還活著的隊友。 */
+    public List<ItemEntity> glowingCardsFor(UUID viewer) {
+        List<ItemEntity> out = new ArrayList<>();
+        if (!isAliveParticipant(viewer)) return out;
+        for (Card c : groundCards.values()) {
+            if (c.entity != null && c.entity.isAlive() && !c.victim.equals(viewer) && TeamManager.get().isSameTeam(c.victim, viewer)) {
+                out.add(c.entity);
+            }
+        }
+        return out;
+    }
+
     /** 全隊手上持有、可以到祭壇用掉的復活牌數。 */
     public int teamHeldCards(UUID member) {
         Participant p = participants.get(member);
@@ -386,7 +407,7 @@ public class BattleRoyaleMode {
         if (players.size() + ais.size() < min) return "人數不足：需要至少 " + min + " 人，目前 " + (players.size() + ais.size()) + " 人。";
         if (variant == Variant.COMPETITIVE) {
             if (!ais.isEmpty() && !AiRoster.matchesCompetitive(resolvedQueue.teamSize)) {
-                return "AI 名單不符合競技規則（要全部是「強」且每隊滿編），請清空後重新加入。";
+                return "AI 名單不符合競技規則（每隊要滿編），請清空後重新加入。";
             }
             String teamErr = validateCompetitiveTeams(players, resolvedQueue, ais.isEmpty() ? 0 : AiRoster.teamCount());
             if (teamErr != null) return teamErr;
@@ -1681,7 +1702,7 @@ public class BattleRoyaleMode {
 
         ItemEntity e = new ItemEntity(level, pos.x, pos.y + 0.2, pos.z, stack, 0, 0.15, 0);
         e.setInvulnerable(true);   // 不受火、岩漿、爆炸、仙人掌傷害（虛空另外處理）
-        e.setGlowingTag(true);
+        // 不設全體發光：發光外框只送給同隊存活隊友（GlowManager）
         e.lifespan = Integer.MAX_VALUE; // 不自然消失；期限由本類別自己管理
         e.setPickUpDelay(20);
         level.addFreshEntity(e);

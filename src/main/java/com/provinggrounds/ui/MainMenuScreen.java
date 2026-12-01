@@ -339,8 +339,8 @@ public class MainMenuScreen extends Screen {
     }
 
     // ── AI 敵人（大逃殺）─────────────────────────────────────────────────────
-    /** 管理員正在編輯、還沒按「加入」的這批 AI 難度（只存在自己的畫面上）。 */
-    private static final List<Integer> aiDraft = new ArrayList<>();
+    /** 娛樂模式：準備加入幾位 AI（只存在自己的畫面上）。 */
+    private static int aiCountDraft = 4;
     /** 競技模式：準備加入幾隊。 */
     private static int aiTeamDraft = 1;
 
@@ -354,7 +354,7 @@ public class MainMenuScreen extends Screen {
             i -> send(LobbyManager.Action.SET_AI_ENABLED, i));
         if (!on || !canEdit) return y;
         if (comp) {
-            y = row(sx, y, sw, "難度", "強（競技鎖定）", false, () -> {});
+
             y = localStepper(sx, y, sw, "AI 隊數", aiTeamDraft + " 隊×" + rq.teamSize,
                 () -> aiTeamDraft = Math.max(1, aiTeamDraft - 1),
                 () -> aiTeamDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.MAX_AI / rq.teamSize, aiTeamDraft + 1));
@@ -365,24 +365,10 @@ public class MainMenuScreen extends Screen {
             int size = Math.max(1, Math.min(4, lobby.aiSquadSize()));
             y = choice(sx, y, sw, "AI 每隊", sizes.get(size - 1), sizes, size - 1, true,
                 i -> send(LobbyManager.Action.SET_AI_SQUAD, i + 1));
-            y = localStepper(sx, y, sw, "新增人數", aiDraft.size() + " 位",
-                () -> { if (!aiDraft.isEmpty()) aiDraft.remove(aiDraft.size() - 1); },
-                () -> {
-                    if (aiDraft.size() < com.provinggrounds.modes.br.ai.AiRoster.MAX_AI) {
-                        aiDraft.add(aiDraft.isEmpty() ? 1 : aiDraft.get(aiDraft.size() - 1));
-                    }
-                });
-            List<String> levels = java.util.Arrays.stream(com.provinggrounds.modes.br.ai.AiDifficulty.values()).map(d -> d.displayName).toList();
-            for (int k = 0; k < aiDraft.size(); k++) {
-                int idx = k;
-                y = choice(sx, y, sw, "第 " + (k + 1) + " 位", levels.get(aiDraft.get(k)), levels, aiDraft.get(k), true,
-                    i -> { if (idx < aiDraft.size()) aiDraft.set(idx, i); rebuildWidgets(); });
-            }
-            setting(sx, y, sw, "加入 AI 敵人", !aiDraft.isEmpty(), () -> {
-                for (int d : aiDraft) send(LobbyManager.Action.ADD_AI, d);
-                aiDraft.clear();
-                rebuildWidgets();
-            });
+            y = localStepper(sx, y, sw, "AI 人數", aiCountDraft + " 位",
+                () -> aiCountDraft = Math.max(1, aiCountDraft - 1),
+                () -> aiCountDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.MAX_AI, aiCountDraft + 1));
+            setting(sx, y, sw, "加入 AI 敵人", true, () -> send(LobbyManager.Action.ADD_AI, aiCountDraft));
             y += PITCH;
         }
         if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
@@ -606,8 +592,7 @@ public class MainMenuScreen extends Screen {
             String title = team == 0 ? "AI 孤狼" : t.displayName;
             rows.add(new Row(-3, Tr.t("lobby.team_header", title, members.size()), color, null));
             for (LobbyStatePacket.AiEntry a : members) {
-                var d = com.provinggrounds.modes.br.ai.AiDifficulty.byOrdinal(a.difficulty());
-                rows.add(new Row(-3, a.name(), 0xFF000000 | d.color,
+                rows.add(new Row(-3, a.name(), 0xFFFF5555,
                     new LobbyStatePacket.Entry(a.id(), a.name(), -3, true, false, false, false, 0, false)));
             }
         }

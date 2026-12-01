@@ -17,19 +17,28 @@ import net.minecraft.world.phys.Vec3;
  */
 public class AiPlayer extends ServerPlayer {
 
-    public final AiDifficulty difficulty;
     private int errors;
     private final AiBrain brain;
 
-    public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, AiDifficulty difficulty) {
+    public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile) {
         super(server, level, profile);
-        this.difficulty = difficulty;
         this.brain = new AiBrain(this);
     }
 
     /** 正在搜的物資箱（讓隊友避開同一箱）。 */
     @javax.annotation.Nullable
     BlockPos brainTarget() { return brain.loot.target(); }
+
+    /** 正要去撿的掉落物（讓隊友避開）。 */
+    @javax.annotation.Nullable
+    net.minecraft.world.entity.item.ItemEntity brainItem() { return brain.loot.groundTarget(); }
+
+    void expectGift(net.minecraft.world.entity.item.ItemEntity item) { brain.loot.expectGift(item); }
+
+    /** 管理員監控：這位 AI 目前的狀態摘要。 */
+    com.provinggrounds.network.AiDebugPacket.Entry debugEntry() { return brain.debugEntry(); }
+
+    java.util.List<String> debugDetails() { return brain.debugDetails(); }
 
     void hurtBy(DamageSource source) {
         try {

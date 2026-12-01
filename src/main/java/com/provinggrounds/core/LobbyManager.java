@@ -5,7 +5,7 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.CirclePreset;
-import com.provinggrounds.modes.br.ai.AiDifficulty;
+
 import com.provinggrounds.modes.br.ai.AiRoster;
 import com.provinggrounds.network.LobbyStatePacket;
 import com.provinggrounds.network.PGNetwork;
@@ -75,8 +75,8 @@ public final class LobbyManager {
         SET_RANK_QUEUE,     // 管理員：競技大逃殺排位類型（arg = RankSystem.Queue 順序：0 單排、1 雙排、2 三排、3 四排）
         SET_AI_ENABLED,     // 管理員：AI 敵人開（arg 1）／關（arg 0）
         SET_AI_SQUAD,       // 管理員：娛樂模式 AI 每隊人數（arg = 1～4）
-        ADD_AI,             // 管理員：娛樂模式加入一位 AI（arg = AiDifficulty 順序）
-        ADD_AI_TEAMS,       // 管理員：競技模式加入滿編「強」AI 隊（arg = 隊數）
+        ADD_AI,             // 管理員：娛樂模式加入 AI（arg = 人數）
+        ADD_AI_TEAMS,       // 管理員：競技模式加入滿編 AI 隊（arg = 隊數）
         REMOVE_AI,          // 管理員：移除 target 這位 AI（競技模式整隊移除）
         CLEAR_AI            // 管理員：移除全部 AI
     }
@@ -493,7 +493,7 @@ public final class LobbyManager {
             case ADD_AI -> {
                 if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
                 if (isCompetitiveLobby()) { deny(sender, "競技模式請用「確認加入 AI 隊伍」。"); return false; }
-                if (!AiRoster.addCasual(AiDifficulty.byOrdinal(arg), aiSquadSize)) {
+                if (AiRoster.addCasual(Math.max(1, Math.min(AiRoster.MAX_AI, arg)), aiSquadSize) == 0) {
                     deny(sender, "AI 最多 " + AiRoster.MAX_AI + " 位。");
                     return false;
                 }
@@ -504,7 +504,7 @@ public final class LobbyManager {
                 int want = Math.max(1, Math.min(AiRoster.MAX_AI, arg));
                 int added = AiRoster.addCompetitiveTeams(want, rankQueue.teamSize);
                 if (added == 0) { deny(sender, "AI 最多 " + AiRoster.MAX_AI + " 位，放不下一整隊了。"); return false; }
-                broadcastChat(server, Component.literal("[PG] 已加入 " + added + " 隊「強」AI（每隊 " + rankQueue.teamSize + " 人）。")
+                broadcastChat(server, Component.literal("[PG] 已加入 " + added + " 隊 AI（每隊 " + rankQueue.teamSize + " 人）。")
                     .withStyle(ChatFormatting.AQUA));
             }
             case REMOVE_AI -> {
@@ -800,7 +800,7 @@ public final class LobbyManager {
         }
         List<LobbyStatePacket.AiEntry> ais = new ArrayList<>();
         for (AiRoster.Entry a : AiRoster.entries()) {
-            ais.add(new LobbyStatePacket.AiEntry(a.id(), a.name(), a.difficulty().ordinal(), a.team()));
+            ais.add(new LobbyStatePacket.AiEntry(a.id(), a.name(), a.team()));
         }
         int map = resolveMapId(server);
         boolean comp = isCompetitiveLobby();

@@ -72,7 +72,8 @@ public final class GlowManager {
         if (GLOWS.removeIf(g -> g.endTick() <= now)) dirty = true;
         if (!force && !dirty && now % 10 != 0) return;
         dirty = false;
-        if (GLOWS.isEmpty() && SENT.isEmpty()) return;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (GLOWS.isEmpty() && SENT.isEmpty() && !br.hasGroundCards()) return;
         TeamManager teams = TeamManager.get();
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<GlowSyncPacket.Entry> list = new ArrayList<>();
@@ -88,6 +89,12 @@ public final class GlowManager {
                 }
                 // 隱形中的人不會出現在地圖上（外框照樣發光）
                 list.add(new GlowSyncPacket.Entry(t.getId(), (float) t.getX(), (float) t.getZ(), g.map() && !t.isInvisible(), 0xFF3030));
+            }
+            // 復活牌的發光外框：只給死者的同隊存活隊友
+            for (var card : br.glowingCardsFor(viewer.getUUID())) {
+                if (card.level() != viewer.level()) continue;
+                Integer rgb = card.getTeamColor();
+                list.add(new GlowSyncPacket.Entry(card.getId(), (float) card.getX(), (float) card.getZ(), false, rgb));
             }
             if (list.isEmpty()) {
                 if (SENT.remove(viewer.getUUID())) PGNetwork.sendTo(viewer, new GlowSyncPacket(list));

@@ -33,8 +33,8 @@ public record LobbyStatePacket(
     List<Entry> players
 ) {
 
-    /** 一位 AI：difficulty = AiDifficulty 順序；team：0 = 孤狼。 */
-    public record AiEntry(UUID id, String name, int difficulty, int team) {}
+    /** 一位 AI；team：0 = 孤狼。 */
+    public record AiEntry(UUID id, String name, int team) {}
 
     /** team：-1 = 未分隊（開局時是孤狼），0 = 孤狼，1… = 隊伍編號。 */
     /** cls：大廳預選的職業（ArenaClass 的順序；團隊死鬥、佔點用）；draftDone：目前強制選擇階段是否已確認。 */
@@ -68,7 +68,7 @@ public record LobbyStatePacket(
         for (AiEntry a : ais) {
             buf.writeUUID(a.id());
             buf.writeUtf(a.name(), 32);
-            buf.writeVarInt(a.difficulty());
+
             buf.writeVarInt(a.team());
         }
         buf.writeVarInt(players.size());
@@ -101,7 +101,7 @@ public record LobbyStatePacket(
         int aiCount = Math.min(buf.readVarInt(), 1000);
         List<AiEntry> ais = new ArrayList<>(aiCount);
         for (int i = 0; i < aiCount; i++) {
-            ais.add(new AiEntry(buf.readUUID(), buf.readUtf(32), buf.readVarInt(), buf.readVarInt()));
+            ais.add(new AiEntry(buf.readUUID(), buf.readUtf(32), buf.readVarInt()));
         }
         int n = Math.min(buf.readVarInt(), 1000);
         List<Entry> players = new ArrayList<>(n);

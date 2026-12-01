@@ -84,6 +84,7 @@ final class AiNavigator {
     private float spinYaw, spinSum;
     // 樓梯摔落偵測
     private final java.util.ArrayDeque<BlockPos> stairTrail = new java.util.ArrayDeque<>();
+    private long trappedSince = -1;
     private double stairPeak;
     private long stairTick = -1000;
     /** 摔過的樓梯（位置 → 失效時間）；跟卡點懲罰分開，脫困時不會被清掉。 */
@@ -106,6 +107,45 @@ final class AiNavigator {
     boolean walkOnly;
 
     AiNavigator(AiPlayer self) { this.self = self; }
+
+    @Nullable
+    Vec3 goal() { return goal; }
+
+    /** 已經被封住（尋路確認出不去）多久；沒有回傳 0。超過 2 秒沒再尋路就不算。 */
+    long trappedFor(long now) {
+        return trappedSince < 0 || now - lastSearch > 60 ? 0 : now - trappedSince;
+    }
+
+    /** 試算一次走不走得到（受每 tick 尋路額度限制；沒額度當作走不到）。 */
+    boolean reachable(Vec3 to, long now) {
+        if (!takeBudget(now, 2)) return false;
+        boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
+        return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
+            stairBans, NODES_MULTI_FLOOR).reached();
+    }
+
+    /** 目前路線的節點（除錯顯示用）。 */
+    List<Vec3> remainingPath() {
+        List<Vec3> out = new ArrayList<>();
+        if (path != null) for (int i = index; i < path.size(); i++) out.add(path.get(i).pos());
+        return out;
+    }
+
+    int stuckCount() { return stuck; }
+
+    long stuckTimer(long now) { return now - checkTick; }
+
+    /** 路線上約 3 格外的點（走路時頭朝那裡）；沒有路線回傳 null。 */
+    @Nullable
+    Vec3 lookAhead() {
+        if (path == null || index >= path.size()) return null;
+        for (int i = index; i < path.size(); i++) {
+            Vec3 p = path.get(i).pos();
+            double dx = p.x - self.getX(), dz = p.z - self.getZ();
+            if (dx * dx + dz * dz >= 9) return p;
+        }
+        return path.get(path.size() - 1).pos();
+    }
 
     /** 一直走不到目前的目標。 */
     boolean failed() { return stuck >= 6; }
@@ -423,6 +463,8 @@ final class AiNavigator {
             waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES);
         path = r.steps();
         index = 0;
+        if (!r.enclosed()) trappedSince = -1;
+        else if (trappedSince < 0) trappedSince = now;
         stepFrom = self.position();
         lastSearch = now;
         nextRepath = now + 30 + self.getRandom().nextInt(20);

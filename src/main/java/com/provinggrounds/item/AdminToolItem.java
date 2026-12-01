@@ -42,7 +42,8 @@ public class AdminToolItem extends Item {
         MAP_PAINTER("map_painter", "右鍵：選擇地圖，重新繪製大地圖／小地圖的圖片"),
         BUILDING_PLACER("building_placer", "右鍵：在前方生成建築並自動登記物資點｜蹲下＋右鍵：選擇風格與大型建築"),
         BUILDING_UNDO("building_undo", "右鍵：復原最近一次放置的建築（含移除該次新增的物資點）"),
-        ADMIN_PANEL("admin_panel", "右鍵：開啟管理員控制台（地圖生成／陰影修復／團隊場地／方塊還原與重載一鍵操作）");
+        ADMIN_PANEL("admin_panel", "右鍵：開啟管理員控制台（地圖生成／陰影修復／團隊場地／方塊還原與重載一鍵操作）"),
+        AI_DEBUG("ai_debug", "右鍵：開關 AI 行為監控（只有 OP）｜準星對著 AI 右鍵：印出詳細資料");
 
         public final String id;
         public final String hint;
@@ -87,6 +88,7 @@ public class AdminToolItem extends Item {
             }
             case BUILDING_UNDO -> p.sendSystemMessage(BuildingCatalog.undo(p));
             case ADMIN_PANEL -> PGNetwork.sendTo(p, com.provinggrounds.network.AdminPanelPacket.open(p.server));
+            case AI_DEBUG -> com.provinggrounds.modes.br.ai.AiDebug.use(p);
         }
         p.getCooldowns().addCooldown(this, 5); // 避免連點
         return InteractionResultHolder.success(stack);

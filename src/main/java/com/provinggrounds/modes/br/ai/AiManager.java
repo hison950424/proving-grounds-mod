@@ -53,7 +53,7 @@ public final class AiManager {
 
     private static AiPlayer spawn(MinecraftServer server, AiRoster.Entry e) {
         AiIds.add(e.id());
-        AiPlayer p = new AiPlayer(server, server.overworld(), new GameProfile(e.id(), e.name()), e.difficulty());
+        AiPlayer p = new AiPlayer(server, server.overworld(), new GameProfile(e.id(), e.name()));
         server.getPlayerList().placeNewPlayer(new AiConnection(), p);
         // 上一場留下的玩家存檔可能是旁觀模式：一律改回參賽狀態
         p.getPersistentData().remove(LobbyManager.SPECTATOR_TAG);
