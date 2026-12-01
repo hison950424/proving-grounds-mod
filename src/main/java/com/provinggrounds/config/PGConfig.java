@@ -43,6 +43,8 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
     public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
     public final ForgeConfigSpec.BooleanValue brAiPlaybook;
+    public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
+    public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
     public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
@@ -444,7 +446,7 @@ public class PGConfig {
         brAiSilencedRange = builder.comment("裝消音器的槍聲 AI 聽得到的距離（格）").defineInRange("silenced_hearing_range", 20.0, 4.0, 64.0);
         brAiWhizRadius = builder.comment("子彈從 AI 身邊幾格內掠過會讓它警覺").defineInRange("bullet_whiz_radius", 2.5, 0.5, 8.0);
         brAiDropRadius = builder.comment("AI 小隊跳傘落點互斥半徑（格）；地圖寬度的 18% 比這個大時用 18%")
-            .defineInRange("drop_exclusion_radius", 180.0, 48.0, 600.0);
+            .defineInRange("drop_exclusion_radius_v2", 240.0, 48.0, 600.0);
         brAiPlaybook = builder.comment("AI 小隊使用進攻戰術（夾擊、破點、煙幕、假攻）").define("offense_playbook", true);
         builder.pop();
 
@@ -455,6 +457,21 @@ public class PGConfig {
         builder.pop();
 
         builder.pop(); // battle_royale
+
+        builder.comment("伺服器效能").push("server");
+        builder.push("performance");
+        preloadChunksPerTick = builder.comment("大逃殺開局倒數時每 tick 最多預熱幾個區塊（0 = 不預熱）").defineInRange("preload_chunks_per_tick", 20, 0, 64);
+        boardPerTick = builder.comment("倒數結束後每 tick 傳送幾位上飛機").defineInRange("board_per_tick", 3, 1, 100);
+        builder.pop();
+        builder.pop();
+
+        builder.comment("武器調整").push("weapons");
+        builder.comment("狙擊槍與射手步槍（槍械平衡啟用時）").push("sniper");
+        dmrDamageMultiplier = builder.comment("半自動狙擊／射手步槍的身體傷害倍率").defineInRange("dmr_damage_multiplier", 1.2, 0.5, 3.0);
+        dmrHeadMultiplier = builder.comment("半自動狙擊／射手步槍的爆頭倍率至少多少").defineInRange("dmr_head_multiplier", 2.4, 1.0, 10.0);
+        boltHeadMultiplier = builder.comment("栓動狙擊的爆頭倍率至少多少").defineInRange("bolt_head_multiplier", 2.4, 1.0, 10.0);
+        builder.pop();
+        builder.pop();
 
         builder.comment("槍王之王").push("gun_game");
         glassRestoreSeconds = builder.comment("破掉的玻璃幾秒後復原（槍王之王與團隊死鬥共用）").defineInRange("glass_restore_seconds", 15, 1, 600);

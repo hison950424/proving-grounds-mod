@@ -224,7 +224,7 @@ final class AiBrain {
     private final List<BooleanSupplier> tactics = List.of(
         this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
         this::doEvade, this::doHazard, this::doConfused, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
-        this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doPlaybook, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
+        this::doSoloRun, this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doPlaybook, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
@@ -235,7 +235,7 @@ final class AiBrain {
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
     /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
-    private static final int URGENT_TACTICS = 11, ENGAGE_INDEX = 23;
+    private static final int URGENT_TACTICS = 11, ENGAGE_INDEX = 24;
 
     private final AiProgress progress = new AiProgress();
     private final AiAmbush ambush;
@@ -881,9 +881,71 @@ final class AiBrain {
         return near.stream().noneMatch(p -> p.subtract(self.position()).normalize().dot(first) < -0.17);
     }
 
-    /** 在室內，或貼著實心牆、轉角。 */
+    /** 在室內，或貼著實心牆、轉角（獨狼要兩側都有遮蔽才算）。 */
     boolean covered() {
-        return !self.serverLevel().canSeeSky(self.blockPosition().above()) || besideWall();
+        return !self.serverLevel().canSeeSky(self.blockPosition().above())
+            || (mode() == SquadMode.SOLO ? wallSides(2) >= 2 : besideWall());
+    }
+
+    /** reach 格內有幾個方向有跟頭一樣高的實心方塊。 */
+    private int wallSides(int reach) {
+        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.2, self.getZ());
+        int sides = 0;
+        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            for (int d = 1; d <= reach; d++) {
+                BlockPos p = head.relative(side, d);
+                if (self.serverLevel().getBlockState(p).isCollisionShapeFullBlock(self.serverLevel(), p)) {
+                    sides++;
+                    break;
+                }
+            }
+        }
+        return sides;
+    }
+
+    @Nullable private Vec3 soloCover;
+
+    /** 孤狼身在 4 格內沒有任何實心掩體的空地：切刀（有威脅就拿槍蛇行）全速衝向下一棟建築，不在空地停下。 */
+    private boolean doSoloRun() {
+        if (mode() != SquadMode.SOLO || (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 8 * 8)) return false;
+        boolean open = self.serverLevel().canSeeSky(self.blockPosition().above()) && wallSides(4) == 0;
+        if (!open) {
+            soloCover = null;
+            return false;
+        }
+        if (soloCover == null || !zoneAllows(soloCover) || board.banned(BlockPos.containing(soloCover), now)
+            || soloCover.distanceToSqr(self.position()) < 4) {
+            soloCover = null;
+            double best = Double.MAX_VALUE;
+            Circle c = circle;
+            for (LootBuildings.Building b : LootBuildings.all()) {
+                if (b.center().distanceToSqr(self.position()) > 120 * 120 || !zoneAllows(b.center())) continue;
+                Vec3 door = b.entrance(self.serverLevel(), self.position());
+                if (door.distanceToSqr(self.position()) < 4 || board.banned(BlockPos.containing(door), now) || !zoneAllows(door)) continue;
+                double score = door.distanceTo(self.position());
+                if (c != null && c.nextRadius() >= 0) score += Math.hypot(door.x - c.nextX(), door.z - c.nextZ()) * 0.3;
+                if (score < best) {
+                    best = score;
+                    soloCover = door;
+                }
+            }
+            if (soloCover == null) return false;
+        }
+        loot.interrupt();
+        boolean threat = senses.alert != null || (target != null && now - target.seenTick < 60);
+        if (threat) {
+            walkTo(soloCover, 1.0);
+            if (!nav.stairFooting() && move.lengthSqr() > 0.01) { // 蛇行
+                Vec3 m = move.normalize();
+                move = m.add(new Vec3(-m.z, 0, m.x).scale((now / 6) % 2 == 0 ? 0.45 : -0.45)).normalize();
+            }
+        } else {
+            travel(soloCover, 1.0);
+        }
+        if (nav.failed()) return false;
+        forceRun();
+        state = "SPRINT_TO_COVER（孤狼轉點）";
+        return true;
     }
 
     /** 兩格內有跟頭一樣高的實心方塊（貼著牆或轉角）。 */
@@ -1615,8 +1677,9 @@ final class AiBrain {
         double remaining = br.planeRemaining();
         double speed = lastRemaining > remaining ? lastRemaining - remaining : 1.5; // 飛機每 tick 前進幾格
         lastRemaining = remaining;
-        // 各隊在「航線最接近自己落點」的前後 3.5 秒內挑一個時間跳
-        if (along / Math.max(0.1, speed) > squad.jumpOffset && remaining > Math.max(15, speed * 35)) {
+        // 依全航線時間表跳機（各隊分散在航線 10%～88%）
+        double progress = 1 - remaining / Math.max(1, br.planeLength());
+        if (progress < DropSchedule.progress(TeamManager.get().teamKey(self.getUUID()))) {
             jumpAt = -1;
             return;
         }

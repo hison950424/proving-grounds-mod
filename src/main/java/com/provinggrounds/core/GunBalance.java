@@ -79,9 +79,11 @@ public final class GunBalance {
             case "sniper" -> {
                 if (rpm <= c.sniperBoltRpm.get()) {
                     target = hp / c.sniperBodyShots.get() + 0.5;
-                    head = (float) Math.max(s.headMultiplier(), c.sniperHeadMultiplier.get());
+                    head = (float) Math.max(s.headMultiplier(), Math.max(c.sniperHeadMultiplier.get(), c.boltHeadMultiplier.get()));
                 } else {
-                    target = perShot(hp, c.autoTtk.get(), rpm, s.magazine()); // 半自動狙擊（射手步槍）：照步槍算
+                    // 半自動狙擊（射手步槍）：照步槍算再加成，爆頭給高倍率
+                    target = perShot(hp, c.autoTtk.get(), rpm, s.magazine()) * c.dmrDamageMultiplier.get();
+                    head = (float) Math.max(s.headMultiplier(), c.dmrHeadMultiplier.get());
                 }
                 kind = "sniper";
             }

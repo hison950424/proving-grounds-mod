@@ -202,6 +202,13 @@ public class BattleRoyaleMode {
     // 飛機航線
     private Vec3 planeStart = Vec3.ZERO, planeDir = Vec3.ZERO;
     private double planeLength, planeTravelled;
+    /** 開局倒數時分批預熱區塊。 */
+    private final com.provinggrounds.modes.br.ChunkPreloadQueue preload = new com.provinggrounds.modes.br.ChunkPreloadQueue();
+    /** 正在分批登機。 */
+    private final java.util.Deque<UUID> boarding = new java.util.ArrayDeque<>();
+    private boolean boardingStarted;
+    /** 開局前的生物自然生成設定（結束時還原）；null = 沒改過。 */
+    private Boolean savedMobSpawning;
 
     private BattleRoyaleMode() {}
 
@@ -225,6 +232,9 @@ public class BattleRoyaleMode {
     /** 飛機目前位置、航向與剩下的航程。 */
     public Vec3 planePosition() { return planeStart.add(planeDir.scale(Math.min(planeTravelled, planeLength))); }
     public Vec3 planeDirection() { return planeDir; }
+    /** 航線總長。 */
+    public double planeLength() { return planeLength; }
+
     public double planeRemaining() { return planeLength - planeTravelled; }
 
     public boolean isChuteOpen(UUID id) {
@@ -464,6 +474,13 @@ public class BattleRoyaleMode {
         }, (int) Math.floor(mcx - mr), (int) Math.floor(mcz - mr), (int) Math.ceil(mcx + mr), (int) Math.ceil(mcz + mr));
         airdrops = new AirdropManager(level);
         loot = new LootSpawner(level, m, LootSpawner.Mode.SPAWN);
+        planPlane();
+        boarding.clear();
+        boardingStarted = false;
+        preload.start(level, planeStart, planeStart.add(planeDir.scale(planeLength)), m.lootPoints);
+        net.minecraft.world.level.GameRules rules = server.getGameRules();
+        savedMobSpawning = rules.getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING);
+        rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, server);
         phase = Phase.PREPARING;
         phaseTicks = com.provinggrounds.core.LobbyManager.ALL_READY_SECONDS * 20; // 計畫書 7 A3：開局後 10 秒倒數就登機（沒有前置準備階段）
 
@@ -578,6 +595,9 @@ public class BattleRoyaleMode {
 
     private void tickPreparing() {
         if (loot != null) loot.tick();
+        try {
+            preload.tick(PGConfig.SERVER.preloadChunksPerTick.get());
+        } catch (IllegalStateException ignored) {}
         if (phaseTicks > 0) {
             phaseTicks--;
             int sec = phaseTicks / 20;
@@ -614,7 +634,8 @@ public class BattleRoyaleMode {
     // 飛機
     // ═════════════════════════════════════════════════════════════════════════
 
-    private void beginPlane() {
+    /** 開局時就決定航線（倒數期間先預熱沿線區塊）。 */
+    private void planPlane() {
         assert level != null && map != null;
         RandomSource rand = level.getRandom();
         double angle = rand.nextDouble() * Math.PI * 2;
@@ -625,6 +646,32 @@ public class BattleRoyaleMode {
         planeLength = map.radius * 2.2;
         planeStart = pass.subtract(planeDir.scale(planeLength / 2));
         planeTravelled = 0;
+    }
+
+    /** 倒數結束：分批傳送上飛機（真人先、AI 後），全部上機才起飛。 */
+    private void beginPlane() {
+        assert level != null && map != null;
+        if (!boardingStarted) {
+            boardingStarted = true;
+            planeTravelled = 0;
+            boarding.clear();
+            for (Participant part : participants.values()) if (!AiIds.isAi(part.id)) boarding.add(part.id);
+            for (Participant part : participants.values()) if (AiIds.isAi(part.id)) boarding.add(part.id);
+        }
+        float yaw = (float) (Math.toDegrees(Math.atan2(planeDir.z, planeDir.x)) - 90);
+        int budget;
+        try {
+            budget = PGConfig.SERVER.boardPerTick.get();
+        } catch (IllegalStateException e) {
+            budget = 3;
+        }
+        while (budget > 0 && !boarding.isEmpty()) {
+            Participant part = participants.get(boarding.poll());
+            if (part == null) continue;
+            board(part, yaw);
+            budget--;
+        }
+        if (!boarding.isEmpty()) return;
 
         // 倒數期間管理員可能換過隊（/pg team join）：登機前重新同步原版隊伍與開局隊伍數
         List<ServerPlayer> online = new ArrayList<>();
@@ -635,34 +682,35 @@ public class BattleRoyaleMode {
         TeamManager.get().syncVanillaTeams(level.getServer(), online);
         startTeamCount = countAliveTeams();
 
-        float yaw = (float) (Math.toDegrees(Math.atan2(planeDir.z, planeDir.x)) - 90);
-        for (Participant part : participants.values()) {
-            ServerPlayer p = player(part.id);
-            if (p == null || !part.alive) continue;
-            level.getChunk((int) Math.floor(planeStart.x) >> 4, (int) Math.floor(planeStart.z) >> 4);
-            com.provinggrounds.modes.br.HotbarRules.clearKeepMelee(p); // 登機時再清一次，只留近戰武器（第 3 格）
-            p.teleportTo(level, planeStart.x, planeStart.y, planeStart.z, yaw, 0);
-            Display.ItemDisplay carrier = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
-            carrier.moveTo(planeStart.x, planeStart.y, planeStart.z, yaw, 0);
-            level.addFreshEntity(carrier);
-            p.startRiding(carrier, true);
-            part.carrier = carrier;
-            part.state = PlayerState.PLANE;
-            part.boardTick = tickCount;
-            healFull(p); // 上飛機自動回滿血（100）
-            part.jumpGraceUntil = -1;
-            // 飛機上大家擠在一起看不到畫面：全員隱形（沒有粒子、沒有圖示）。同隊因為隊伍設定 seeFriendlyInvisibles 會看到半透明；
-            // 飛機上也不會受傷、不能攻擊（BREvents、GunCompat）。跳出飛機時解除。
-            p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY,
-                net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION, 0, false, false, false));
-            part.stats.startAlive(tickCount); // 存活時間從飛機起飛算起
-            BRMovement.apply(p);
-            // 操作提示只由客戶端 HUD（快捷欄上方）顯示，這裡只給標題，避免同一句話出現兩次
-            title(p, Component.literal("已登機").withStyle(ChatFormatting.GOLD), Component.empty());
-        }
         matchStartTick = tickCount;
         phase = Phase.PLANE;
         broadcast(Component.literal("飛機起飛！任何時候按空白鍵跳出，飛到尾端會自動跳出。").withStyle(ChatFormatting.AQUA));
+    }
+
+    /** 一位參賽者登機。 */
+    private void board(Participant part, float yaw) {
+        ServerPlayer p = player(part.id);
+        if (p == null || !part.alive) return;
+        level.getChunk((int) Math.floor(planeStart.x) >> 4, (int) Math.floor(planeStart.z) >> 4);
+        com.provinggrounds.modes.br.HotbarRules.clearKeepMelee(p); // 登機時再清一次，只留近戰武器（第 3 格）
+        p.teleportTo(level, planeStart.x, planeStart.y, planeStart.z, yaw, 0);
+        Display.ItemDisplay carrier = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
+        carrier.moveTo(planeStart.x, planeStart.y, planeStart.z, yaw, 0);
+        level.addFreshEntity(carrier);
+        p.startRiding(carrier, true);
+        part.carrier = carrier;
+        part.state = PlayerState.PLANE;
+        part.boardTick = tickCount;
+        healFull(p); // 上飛機自動回滿血（100）
+        part.jumpGraceUntil = -1;
+        // 飛機上大家擠在一起看不到畫面：全員隱形（沒有粒子、沒有圖示）。同隊因為隊伍設定 seeFriendlyInvisibles 會看到半透明；
+        // 飛機上也不會受傷、不能攻擊（BREvents、GunCompat）。跳出飛機時解除。
+        p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY,
+            net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION, 0, false, false, false));
+        part.stats.startAlive(tickCount); // 存活時間從飛機起飛算起
+        BRMovement.apply(p);
+        // 操作提示只由客戶端 HUD（快捷欄上方）顯示，這裡只給標題，避免同一句話出現兩次
+        title(p, Component.literal("已登機").withStyle(ChatFormatting.GOLD), Component.empty());
     }
 
     private void tickPlane() {
@@ -2348,6 +2396,14 @@ public class BattleRoyaleMode {
     }
 
     private void clearState() {
+        preload.release();
+        boarding.clear();
+        boardingStarted = false;
+        MinecraftServer running = GameManager.get().getServer();
+        if (savedMobSpawning != null && running != null) {
+            running.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(savedMobSpawning, running);
+            savedMobSpawning = null;
+        }
         phase = Phase.IDLE;
         participants.clear();
         damagers.clear();

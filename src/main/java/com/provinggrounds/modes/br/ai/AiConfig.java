@@ -34,7 +34,7 @@ final class AiConfig {
     static double viewAlertCore() { return get(PGConfig.SERVER.brAiViewAlertCore, 100.0); }
     static double silencedRange() { return get(PGConfig.SERVER.brAiSilencedRange, 20.0); }
     static double whizRadius() { return get(PGConfig.SERVER.brAiWhizRadius, 2.5); }
-    static double dropRadius() { return get(PGConfig.SERVER.brAiDropRadius, 180.0); }
+    static double dropRadius() { return get(PGConfig.SERVER.brAiDropRadius, 240.0); }
     static int bigSquad() { return get(PGConfig.SERVER.brSquadBigSize, 4); }
     static int groupSize() { return get(PGConfig.SERVER.brSquadGroupSize, 4); }
     static boolean playbook() { return get(PGConfig.SERVER.brAiPlaybook, true); }
