@@ -205,8 +205,8 @@ public final class AiRescue {
             Vec3 toward = eye.subtract(body).multiply(1, 0, 1);
             if (toward.lengthSqr() < 0.01) return false;
             Vec3 edge = body.add(toward.normalize().scale(radius));
-            // 沒有實心掩體：只接受可靠的煙（這裡不能讓假掩體靠「擋到視線」過關）
-            if (!brain.senses.safelyBlocked(body, edge) || brain.senses.blockedByBlock(body, edge)) return false;
+            // 沒有實心掩體：可靠的煙蓋住也算（旁邊有沒有假掩體不影響）
+            if (!brain.senses.smokeScreens(body, edge)) return false;
         }
         return true;
     }

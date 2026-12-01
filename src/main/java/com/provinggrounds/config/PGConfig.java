@@ -55,7 +55,8 @@ public class PGConfig {
         brAiForbiddenRadius, brAiForbiddenRelease;
     public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
     public final ForgeConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
-    public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks;
+    public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks, brAiCqcMemory;
+    public final ForgeConfigSpec.DoubleValue brAiCqcSwitchMargin;
     public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
@@ -529,6 +530,10 @@ public class PGConfig {
         brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")
             .defineInRange("cqc_flank_angle", 90.0, 30.0, 180.0);
         brAiCqcCooldown = builder.comment("貼臉豁免觸發後幾 tick 內不再觸發").defineInRange("cqc_override_cooldown_ticks", 10, 0, 100);
+        brAiCqcMemory = builder.comment("貼臉豁免：近距敵人記住幾 tick；記得的人不會再觸發（30 = 1.5 秒）")
+            .defineInRange("cqc_threat_memory_ticks", 30, 0, 200);
+        brAiCqcSwitchMargin = builder.comment("近距內換目標：新敵人要比目前目標近幾格以上")
+            .defineInRange("cqc_target_switch_margin", 2.0, 0.0, 8.0);
         brAiSmokeRadiusRatio = builder.comment("救援判定用的煙霧半徑 = 實際半徑 × 這個比例（邊緣太薄不算）")
             .defineInRange("revive_smoke_radius_ratio", 0.85, 0.3, 1.0);
         brAiSmokeMinTicks = builder.comment("煙還要能維持幾 tick 以上才算遮得住（100 = 5 秒，夠拉完人）")

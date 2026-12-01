@@ -92,6 +92,8 @@ final class AiCombat {
     /** 同一側掩體對同一個目標打多久了。 */
     private long peekSince;
     private boolean swapNow;
+    private long rushedAt = -10, nextFarSearch;
+    @Nullable private Vec3 farCover;
     /** 目標躲起來後槍口鎖在消失點多久（4 秒）。 */
     private static final int PRE_AIM_TICKS = 80;
     /** 躲超過多久用投擲物逼出來（3 秒）。 */
@@ -130,6 +132,12 @@ final class AiCombat {
         // 目標鎖定：鎖定時間內不亂換，除非另一個敵人貼臉
         AIBlackboard board = brain.board;
         AiSenses.Contact held = board.target == null ? null : brain.senses.contacts.get(board.target);
+        // 目標遲滯：目前目標在近距內且看得到，另一位近距敵人要明顯更近（預設 2 格）才換
+        if (held != null && best != null && held != best && held.visible && best.visible && !BattleRoyaleMode.get().isDowned(held.id)) {
+            double range = AiConfig.cqcRange();
+            double mine = held.pos.distanceTo(self.position()), other = best.pos.distanceTo(self.position());
+            if (mine <= range && other <= range && other >= mine - AiConfig.cqcSwitchMargin()) return held;
+        }
         if (held != null && held != best && board.held(AIBlackboard.Lock.TARGET, brain.now)
             && (held.visible || brain.now - held.seenTick < 30)
             && !(best != null && best.visible && best.pos.distanceToSqr(self.position()) < 36)) return held;
@@ -224,7 +232,7 @@ final class AiCombat {
     Vec3 coverPosition() { return coverPos; }
 
     /** 對目標採取行動。回傳 false = 這 tick 不管他（讓出給其他行為）。 */
-    boolean engage(AiSenses.Contact c) {
+    boolean engage(AiSenses.Contact c, boolean pursuit) {
         if (c.visible) return fight(c);
         long hidden = brain.now - c.seenTick;
         double gap = self.position().distanceTo(c.pos);
@@ -239,8 +247,35 @@ final class AiCombat {
                 return true;
             }
         }
-        return pursue(c);
+        if (pursuit) return pursue(c);
+        return watchHidden(c);
     }
+
+    /** 看不到人又不追擊：在原地朝最後位置架槍掃視。太舊的情報回傳 false。 */
+    private boolean watchHidden(AiSenses.Contact c) {
+        if (brain.now - c.seenTick > 160) return false;
+        Vec3 at = c.predicted(brain.now);
+        int slot = bestGunSlot(self.position().distanceTo(at));
+        if (slot < 0) return false;
+        brain.select(slot, AiBrain.Prio.COMBAT);
+        TaczBot.aim(self, true);
+        double swing = Math.sin(brain.now * 0.12) * 3;
+        Vec3 to = at.subtract(self.position()).multiply(1, 0, 1).normalize();
+        brain.lookAt(at.add(-to.z * swing, 1.4, to.x * swing));
+        brain.move = Vec3.ZERO;
+        brain.sprint = false;
+        brain.holdStill();
+        return true;
+    }
+
+    /** 正在衝向掩體、還沒到（這段時間不開槍）。 */
+    boolean rushingCover() { return rushedAt >= brain.now - 1; }
+
+    /** 掩體循環中的躲藏或探頭相位（微操不可以改移動方向）。 */
+    boolean coverHolding() { return coverPos != null && (stance == Stance.HIDE || stance == Stance.PEEK); }
+
+    /** 下一次交戰立刻重新找掩體。 */
+    void requestCoverSearch() { nextCoverSearch = brain.now; }
 
     /** 預瞄架槍：槍口鎖在敵人消失的探頭點，繼續掩體循環或退掩體換彈；一露頭由 fight() 在反應時間內開火。 */
     private boolean holdAngle(AiSenses.Contact c, double dist) {
@@ -254,7 +289,8 @@ final class AiCombat {
             TaczBot.reload(self);
         }
         boolean hiding = TaczBot.isReloading(self);
-        if (hiding && coverPos == null && brain.now >= nextCoverSearch) {
+        boolean covering = brain.arbitrator.state == AiArbitrator.State.COVER;
+        if ((hiding || covering) && coverPos == null && brain.now >= nextCoverSearch) {
             nextCoverSearch = brain.now + 20;
             coverTarget = c.id;
             findCombatCover(c.pos);
@@ -366,6 +402,14 @@ final class AiCombat {
 
         // 先決定走位，再瞄準開槍（兩件事同時進行）
         moveInFight(c, pos, dist, AiItems.preferredRange(type));
+        // 掩體對槍：找到掩體就先全速進去，到了才開槍（貼臉時例外，照打）
+        if (brain.arbitrator.state == AiArbitrator.State.COVER && coverPos != null && stance == Stance.APPROACH
+            && horizontalSqr(coverPos) > 1.5 * 1.5 && dist > AiConfig.cqcRange() && brain.move == brain.nav.move) {
+            rushedAt = now;
+            TaczBot.aim(self, false);
+            brain.forceRun();
+            return true;
+        }
         brain.sprint = false;
         // 遠距離開火時停止左右橫移（移動中散布大）；走向掩體的路線照走
         if (dist >= LONG_RANGE && now >= holdFireUntil && TaczBot.loaded(gun) > 0 && brain.move != brain.nav.move) {
@@ -523,6 +567,34 @@ final class AiCombat {
             if (flank != null && horizontalSqr(flank) > 9 && !brain.nav.failed()) brain.walkTo(flank, 1.5); // 邊打邊繞側翼
             else dodge(enemy, dist, preferred);
         }
+        if (coverPos == null && brain.arbitrator.state == AiArbitrator.State.COVER) driftToCover(enemy);
+    }
+
+    /** 空地橫移時邊打邊往較遠處（16～24 格）的掩體靠。 */
+    private void driftToCover(Vec3 enemy) {
+        if (brain.now >= nextFarSearch) {
+            nextFarSearch = brain.now + 60;
+            farCover = null;
+            Vec3 eye = enemy.add(0, 1.6, 0);
+            search:
+            for (int radius : new int[] { 17, 20, 24 }) {
+                for (int i = 0; i < 12; i++) {
+                    double a = i * Math.PI / 6;
+                    BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(),
+                        self.getZ() + Math.sin(a) * radius);
+                    if (p == null || Math.abs(p.getY() - self.getY()) > 4 || brain.board.banned(p, brain.now)) continue;
+                    Vec3 at = Vec3.atBottomCenterOf(p);
+                    if (!brain.zoneSafe(at) || !AiCover.coverToward(self.serverLevel(), at, eye, 2.0) || !blocked(eye, at.add(0, 0.9, 0))) continue;
+                    farCover = at;
+                    break search;
+                }
+            }
+        }
+        Vec3 far = farCover;
+        if (far == null || brain.move == brain.nav.move) return;
+        Vec3 toward = far.subtract(self.position()).multiply(1, 0, 1).normalize();
+        Vec3 mixed = brain.move.add(toward.scale(0.7));
+        if (mixed.lengthSqr() > 0.01 && brain.zoneSafe(self.position().add(mixed.normalize().scale(1.5)))) brain.move = mixed.normalize();
     }
 
     /** 交叉火力：側翼手要站的方向（敵人 → 自己）；自己是正面壓制手或沒有分工回傳 null。 */
@@ -640,7 +712,7 @@ final class AiCombat {
         Vec3 front = flank ? TeamBlackboard.of(self.getUUID()).suppressDir() : Vec3.ZERO;
         double bestScore = Double.MAX_VALUE;
         Vec3 bestCover = null, bestPeek = null;
-        for (int radius : new int[] { 4, 6, 8, 11, 14, 16 }) {
+        for (int radius : new int[] { 4, 6, 8, 11, 14 }) {
             for (int i = 0; i < 12; i++) {
                 double a = i * Math.PI / 6;
                 BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(),

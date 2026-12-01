@@ -86,6 +86,8 @@ final class AiConfig {
     }
     static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
     static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
+    static int cqcMemoryTicks() { return get(PGConfig.SERVER.brAiCqcMemory, 30); }
+    static double cqcSwitchMargin() { return get(PGConfig.SERVER.brAiCqcSwitchMargin, 2.0); }
     static double reviveSmokeRadiusRatio() { return get(PGConfig.SERVER.brAiSmokeRadiusRatio, 0.85); }
     static int reviveSmokeMinTicks() { return get(PGConfig.SERVER.brAiSmokeMinTicks, 100); }
     static int reviveSmokeExpandTicks() { return get(PGConfig.SERVER.brAiSmokeExpandTicks, 10); }

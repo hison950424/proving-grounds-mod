@@ -362,11 +362,6 @@ final class AiSenses {
         return true;
     }
 
-    /** from 到 to 之間有方塊擋住視線（不算煙）。 */
-    boolean blockedByBlock(Vec3 from, Vec3 to) {
-        return self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
-            .getType() != HitResult.Type.MISS;
-    }
 
     /**
      * 救援用：from 到 to 的視線是否「安全地」斷掉——被方塊擋住，或穿過已完全展開且剩餘時間足夠的煙。
@@ -377,6 +372,12 @@ final class AiSenses {
         if (level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS) {
             return true;
         }
+        return smokeScreens(from, to);
+    }
+
+    /** from 到 to 的視線穿過可靠的煙（已展開、剩餘時間足夠）。跟有沒有方塊無關。 */
+    boolean smokeScreens(Vec3 from, Vec3 to) {
+        ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeRadiusRatio();
         int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
         if (SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left)) return true;

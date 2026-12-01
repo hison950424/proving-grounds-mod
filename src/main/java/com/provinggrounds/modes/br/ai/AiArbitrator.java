@@ -43,10 +43,12 @@ final class AiArbitrator {
     private String detail = "";
     private long lockUntil, decidedAt = -1, variantUntil, nextVariant, nextCrossfire, nextBackstab, retreatFailed = -1;
     private boolean interrupted;
-    // 貼臉豁免
-    @Nullable private java.util.UUID closeId;
-    private double closeAngle;
-    private long closeAngleTick, closeSeen, closeCooldown, closeUntil = -1;
+    // 貼臉豁免：認得的近距敵人（ID → 最後一次在近距內看到的 tick）
+    private final java.util.Map<java.util.UUID, Long> knownCqcThreats = new java.util.HashMap<>();
+    /** 繞背偵測：目前鎖定目標的夾角基準。 */
+    @Nullable private java.util.UUID angleId;
+    private double angleRef;
+    private long angleTick, closeCooldown, closeUntil = -1;
     private float lastRatio = 1;
     /** 最後一次由仲裁器接管身體的 tick（微操層只在這時疊加）。 */
     long actedAt = -1;
@@ -79,43 +81,50 @@ final class AiArbitrator {
     }
 
     /**
-     * 每 tick 檢查：近距離（預設 8 格）出現看得到的新敵人，或原本那位瞬間繞到背後（夾角變化超過 90 度），
-     * 立刻解除主狀態鎖定並改盯他；觸發後 0.5 秒內不再觸發。回傳 true = 這 tick 觸發了。
+     * 每 tick 檢查：近距離（預設 8 格）出現「記憶裡沒有」的看得到的敵人，或鎖定目標瞬間繞到背後（夾角增加超過 90 度），
+     * 立刻解除主狀態鎖定；觸發後 0.5 秒內不再觸發。已經認得的敵人輪流變成最近的那位不會再觸發。
+     * 換目標要新敵人明顯比目前目標近（預設 2 格）。回傳 true = 這 tick 觸發了。
      */
     boolean checkCloseQuarters() {
         if (!AiConfig.cqcEnabled()) return false;
         long now = brain.now;
         double range = AiConfig.cqcRange();
-        AiSenses.Contact near = null;
+        knownCqcThreats.values().removeIf(seen -> now - seen > AiConfig.cqcMemoryTicks());
+        AiSenses.Contact newcomer = null;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             if (!c.visible || c.shared || BattleRoyaleMode.get().isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
-            if (near == null || c.pos.distanceToSqr(self.position()) < near.pos.distanceToSqr(self.position())) near = c;
+            if (knownCqcThreats.put(c.id, now) == null
+                && (newcomer == null || c.pos.distanceToSqr(self.position()) < newcomer.pos.distanceToSqr(self.position()))) newcomer = c;
         }
-        if (near == null) {
-            if (now - closeSeen > 20) closeId = null; // 視線閃一下不算新敵人
-            return false;
-        }
-        closeSeen = now;
-        Vec3 to = near.pos.subtract(self.position());
-        double angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(
-            (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90f - self.getYRot()));
-        boolean appeared = !near.id.equals(closeId);
-        boolean flanked = !appeared && angle - closeAngle > AiConfig.cqcFlankAngle();
-        if (appeared || flanked || now - closeAngleTick >= 5) { // 比較基準每 0.25 秒更新
-            closeId = near.id;
-            closeAngle = angle;
-            closeAngleTick = now;
+        AiSenses.Contact held = brain.board.target == null ? null : brain.senses.contacts.get(brain.board.target);
+        if (held != null && (!held.visible || BattleRoyaleMode.get().isDowned(held.id))) held = null;
+        boolean flanked = false;
+        if (held != null && held.pos.distanceToSqr(self.position()) <= range * range) {
+            Vec3 to = held.pos.subtract(self.position());
+            double angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(
+                (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90f - self.getYRot()));
+            flanked = held.id.equals(angleId) && angle - angleRef > AiConfig.cqcFlankAngle();
+            if (flanked || !held.id.equals(angleId) || now - angleTick >= 5) { // 比較基準每 0.25 秒更新
+                angleId = held.id;
+                angleRef = angle;
+                angleTick = now;
+            }
+        } else {
+            angleId = null;
         }
         // 撤退中背對敵人是正常的，不打斷撤退
-        if ((!appeared && !flanked) || now < closeCooldown || state == State.RETREAT) return false;
+        if ((newcomer == null && !flanked) || now < closeCooldown || state == State.RETREAT) return false;
         closeCooldown = now + AiConfig.cqcCooldown();
         closeUntil = now + AiConfig.cqcCooldown();
         interrupted = true;
         lockUntil = now;
         variant = Variant.NONE;
         variantUntil = 0;
-        brain.board.target = near.id;
-        brain.board.lock(AIBlackboard.Lock.TARGET, now);
+        if (newcomer != null && (held == null || newcomer.pos.distanceTo(self.position())
+            < held.pos.distanceTo(self.position()) - AiConfig.cqcSwitchMargin())) {
+            brain.board.target = newcomer.id;
+            brain.board.lock(AIBlackboard.Lock.TARGET, now);
+        }
         return true;
     }
 
@@ -160,6 +169,7 @@ final class AiArbitrator {
         if (state == null || (want != state && (urgent || now >= lockUntil))) {
             if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
             state = want;
+            if (want == State.COVER) brain.combat.requestCoverSearch(); // 進入掩體對槍：先找掩體
             variant = Variant.NONE;
             variantUntil = 0;
             detail = "";
@@ -186,7 +196,8 @@ final class AiArbitrator {
         if (!standGround && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target)
             || brain.retaliate.retreating() || (variant == Variant.FAKE_RETREAT && now < variantUntil))) return State.RETREAT;
         if (guarding() || (seen && now < closeUntil)) return State.COVER; // 貼臉突發：反打
-        if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
+        if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)
+            || canPursue(target) || (!seen && brain.retaliate.flanking())) return State.PUSH;
         if (seen || (target != null && !target.rough && !target.shared && now - target.seenTick < 80)) return State.COVER;
         return State.SEARCH;
     }
@@ -230,9 +241,9 @@ final class AiArbitrator {
             case PUSH -> push(target);
             case SEARCH -> search(target);
         };
-        if (!done) { // 這個狀態做不出事（含撤退做不到）：解除鎖定，能打就打
+        if (!done) { // 這個狀態做不出事（含撤退做不到）：解除鎖定，能打就打（只有進攻狀態可以追出去）
             lockUntil = brain.now;
-            done = engage(target);
+            done = engage(target, state == State.PUSH);
         }
         if (done) acted();
         return done;
@@ -243,8 +254,15 @@ final class AiArbitrator {
         brain.loot.interrupt();
     }
 
-    /** 交戰的共同限制：獨狼不亂開槍、勸架等時機中不打遠處的人。 */
-    private boolean engage(@Nullable AiSenses.Contact target) {
+    /** 主動追擊搜剿的條件：知道確切位置、已經躲起來超過架槍時間、自己血量健康、人數沒有劣勢。 */
+    private boolean canPursue(@Nullable AiSenses.Contact target) {
+        if (target == null || target.visible || target.rough) return false;
+        long hidden = brain.now - target.seenTick;
+        return hidden >= 80 && hidden < 200 && ratio() >= AiConfig.pushRatio() && !brain.restrained();
+    }
+
+    /** 交戰的共同限制：獨狼不亂開槍、勸架等時機中不打遠處的人。pursue = 看不到人時可以追出去。 */
+    private boolean engage(@Nullable AiSenses.Contact target, boolean pursue) {
         if (target == null) return false;
         // 獨狼：不隨便開槍暴露位置。只打貼臉的、背對自己的，或自己已經被打
         if (brain.mode() == SquadMode.SOLO && brain.senses.hits.isEmpty() && !brain.thirdParty.striking() && !brain.ambush.active()
@@ -256,9 +274,9 @@ final class AiArbitrator {
         if (brain.thirdParty.holding() && brain.senses.hits.isEmpty() && !brain.ambush.active() && !brain.retaliate.active()
             && target.predicted(brain.now).distanceToSqr(self.position()) > 20 * 20) return false;
         brain.nav.priority = 2;
-        if (!brain.combat.engage(target)) return false;
+        if (!brain.combat.engage(target, pursue)) return false;
         brain.state = brain.combat.describe(target);
-        if (target.visible) brain.holdStill(); // 交火架槍中
+        if (target.visible && !brain.combat.rushingCover()) brain.holdStill(); // 交火架槍中
         return true;
     }
 
@@ -457,9 +475,11 @@ final class AiArbitrator {
             return true;
         }
         if (target != null && target.visible && crossfire(target)) return true;
-        if (!engage(target)) return brain.retaliate.tick(target);
+        if (!engage(target, false)) return brain.retaliate.tick(target);
         boolean far = target != null && target.pos.distanceTo(self.position()) >= AiConfig.longBurstRange() && brain.combat.holdingLongGun();
-        detail = far ? "遠距點射" : "換位游擊";
+        if (brain.combat.coverPosition() == null) detail = "OPEN_FIELD_STRAFE 空地橫移";
+        else if (brain.combat.rushingCover()) detail = "移入掩體";
+        else detail = far ? "遠距點射" : "換位游擊";
         return true;
     }
 
@@ -515,7 +535,7 @@ final class AiArbitrator {
         AiPlayer runner = s.guardRunner == null ? null : AiManager.get(s.guardRunner);
         if (at == null || runner == null) {
             s.guardUntil = 0;
-            return engage(target);
+            return engage(target, false);
         }
         detail = Variant.REAR_GUARD.label;
         brain.state = "殿後掩護";
@@ -530,7 +550,7 @@ final class AiArbitrator {
                 brain.snapLook(at.add(0, 1.3, 0));
             }
         } else {
-            if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 10 * 10) return engage(target);
+            if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 10 * 10) return engage(target, false);
             if (self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) brain.select(HotbarRules.PISTOL, AiBrain.Prio.COMBAT);
             brain.walkTo(runner.position(), 4);
             brain.acceptRefusal();
@@ -553,6 +573,14 @@ final class AiArbitrator {
         }
         if (brain.playbook.tick(target)) {
             detail = brain.playbook.label();
+            return true;
+        }
+        if (brain.retaliate.flanking() && brain.retaliate.tick(target)) {
+            detail = "側翼搜剿";
+            return true;
+        }
+        if (canPursue(target) && engage(target, true)) {
+            detail = "追擊搜剿";
             return true;
         }
         return false;
@@ -628,7 +656,7 @@ final class AiArbitrator {
             brain.nav.priority = 2;
             return true;
         }
-        if (target != null && target.visible && engage(target)) { // 鎖定時間內看到人照樣開火
+        if (target != null && target.visible && engage(target, false)) { // 鎖定時間內看到人照樣開火
             detail = "";
             return true;
         }
@@ -650,12 +678,12 @@ final class AiArbitrator {
             detail = "聽聲預瞄";
             return true;
         }
-        if (brain.retaliate.tick(target)) {
+        if (!brain.retaliate.flanking() && brain.retaliate.tick(target)) {
             detail = "掃視懷疑區域";
             return true;
         }
-        if (engage(target)) {
-            detail = "追蹤";
+        if (engage(target, false)) { // 只架槍掃視，不追出去
+            detail = "架槍掃視";
             return true;
         }
         AiSenses.Alert alert = brain.senses.alert;

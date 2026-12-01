@@ -55,6 +55,9 @@ final class AiRetaliate {
 
     boolean active() { return plan != null && brain.now < until && zoneActive(); }
 
+    /** 被分派繞到懷疑區域側翼（主動搜剿，歸進攻狀態執行）。 */
+    boolean flanking() { return zoneActive() && !active() && squad().zoneFlankers.containsKey(self.getUUID()); }
+
     /** 目前選的是背向撤退。 */
     boolean retreating() { return active() && plan == Plan.RETREAT; }
 
