@@ -46,7 +46,12 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
-- **AI 倒地報點／清點後救援（2026-12-01，網路版本 44，已推送、尚未編譯）**：測試 `docs/TESTING.md` L1～L4。AI 只和 AI 組隊，所以報點只對 AI 小隊有作用。注意：兇手一直在附近時隊友會一直不扶（照需求）。對話記憶近 90%，下一批大改請開新對話。
+- **接手重點（2026-12-01 中午）**：
+  - 狀態：`feature/phase1-setup` 最新程式已編譯通過並推上 GitHub；版本 0.43.1（版號只照使用者說的改）、網路版本 44。
+  - 流程：改完 → 提交 → `CHANGELOG.md` 0.43.1 段補內容 → 推送 → `gh release edit v0.43.1 --notes-file <該段>`；不附 jar、不移動標籤。使用者自己跑「一鍵編譯與部署.bat」，回報結果後在本檔與 `TESTING.md` 標記並推送。
+  - 待做：遊戲內實測幾乎都還沒回報（`docs/TESTING.md` C～L，建議先測基本行為、K 彈道、L 救援、I／J 指揮官），修正實測問題優先於新功能。
+  - 注意：AI 主循環是三層狀態機（`AiBrain` 的 `tactics`／`goals` 清單）；定點行為要 `holdStill()`；撤退點要過 `zoneSafe`；指揮官只給建議（`SquadIntent`），不可強制隊員。改 `AiBrain` 用整段刪除時要核對沒有多刪方法（曾發生過）；區域變數不要跟欄位同名（`bag` 曾撞名導致編譯失敗）。
+- **AI 倒地報點／清點後救援（2026-12-01，網路版本 44，已推送、使用者回報 `ca87184` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` L1～L4。AI 只和 AI 組隊，所以報點只對 AI 小隊有作用。注意：兇手一直在附近時隊友會一直不扶（照需求）。對話記憶近 90%，下一批大改請開新對話。
 - **AI 彈道偏高修正（2026-12-01，網路版本 44，已推送、使用者回報 `1391bff` 編譯沒有錯誤、尚未實測）**：原因是 `tacz-common.toml` 的 `GlobalBulletSpeedModifier=2.0` 沒算進 AI 的下墜補償（彈速少一半、補償約多 3～4 倍）；改在子彈生成時量實際初速／gravity／friction。測試 `docs/TESTING.md` K1～K3。
 - **指揮官改非強制大方向／空投提前／AI-2 回 20／落點分散（2026-12-01，網路版本 44，已推送、使用者回報 `8defd6f` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` J1～J5。`SquadOrder` 已刪（改 `SquadIntent`）；舊空投設定 two_chance、min_gap_seconds 停用但保留。復活牌仍有「建議人選」避免擠同一張。對話記憶接近上限時依規則換新對話。
 - **AI 指揮官／圈邊過濾／圈外打藥／背包整理（2026-12-01，網路版本 44，已推送、使用者回報 `4da982c` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` I1～I5。監控器編組連線用 `AiDebugPacket.LINK` 附在 line2（封包格式未變）。簡化處：集火仍由各隊員依分數挑（指揮官看到的敵人加權）；ORDER_MOVE_TO／FLANK 以跟隨指揮官與 `coordinate` 分工實現。
