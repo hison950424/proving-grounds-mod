@@ -1,7 +1,7 @@
 # 交接文件（給接手的 Claude 對話）
 
 > 用途：對話記憶（上下文）快滿時，把重點交接給新的對話。**接手的對話先讀完這份**，記憶到 90% 時更新這份文件、提交，再開新對話交接（使用者會提醒）。
-> 最後更新：2026-12-01（**v0.43.0 已發佈到 GitHub**，網路版本 43，含大逃殺 AI 敵人、地圖標點等；使用者已用部署批次檔編譯並開服，AI 功能的 `docs/TESTING.md` 項目尚待使用者回報。規範以 CLAUDE.md 為準：不主動執行建置。）
+> 最後更新：2026-12-02（第七項 15 種道具已寫完、尚未編譯，見第 5 節最上面。以下為舊紀錄：**v0.43.0 已發佈到 GitHub**，網路版本 43，含大逃殺 AI 敵人、地圖標點等；使用者已用部署批次檔編譯並開服，AI 功能的 `docs/TESTING.md` 項目尚待使用者回報。規範以 CLAUDE.md 為準：不主動執行建置。）
 
 ## 1. 使用者與溝通
 - 一律用**繁體中文**；使用者第一次做 Forge 模組、不懂程式：每一步先用白話說明「要做什麼、為什麼、做完會怎樣」，術語第一次出現附一句解釋。
@@ -46,6 +46,10 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **第七項：15 種新特殊道具（2026-12-02，Claude Sonnet 5.5，尚未編譯；以本條為準，下一條的「尚未開始」作廢）**：提交 7dda960。綜合計畫書 F 全部寫完。下一步請使用者跑「一鍵編譯與部署.bat」，有紅字先修（沒有編譯器自查；風險：新檔 `special/Plan15Specials`、`special/client/ClientPlan15`、兩個新 Mixin `EntitySectionStorageMixin`／`LocalPlayerPushMixin`、`modes/br/ai/AiSpecialEffects`），再測 `docs/TESTING.md` N-0～N-14。
+  - 架構：狀態＝自訂 MobEffect；體型另有 `SizeSyncPacket`（註冊在最後）＋`EntityEvent.Size`；`SpecialType.maxUses()` 取代 `twoUses()`；清理走 `SpecialWorld.cleanup` → `Plan15Specials.cleanup`。
+  - 與計畫書不同：靈敏度不改 `Options`，改在 `EntityTurnMixin` 乘倍率（效果相同、不會污染設定檔）；巨人用「腳底以上方塊無碰撞」避免卡牆（非大逃殺可穿牆，結束回最後站得下的位置）；龍息火場、鉤索是伺服器區域／射線＋粒子，不是 AreaEffectCloud／鉤索實體；炸彈包「2 次」＝丟 1 次＋引爆 1 次；暴雪額外加白霧、AI 視距 24；硫酸雨／龍息傷害 2／6（每 0.5 秒）；飛機上與跳傘中的人不受伺服器卡了影響；毛線路徑每秒重算（每 5 tick 畫）；巨大化破壞方塊受大廳「炸毀方塊」開關控制。
+  - 可能要實測調整：巨人效能（每 2 tick 掃約 2 萬格）、`jumping` ×3 是否太高、AI 用道具時機。
 - **綜合計畫書 `docs/PLAN_v0.44.0_F.md`（2026-12-02，以本條為準）**：已做第一、二、三、五、六項（提交 04b8b89、335412e 與下一個），**尚未編譯**；第四項也已做（閃光彈角度分級、干擾斷情報、分析儀顯示；**硫酸雨／龍息避難留給第七項一起做**）。**第七項（15 項新特殊道具）尚未開始**，由接手的新對話實作。
   - 已修兩個實際崩潰（伺服器 `crash-2026-12-01_23.28.35`：`ArenaManager.onToss` 遞迴；客戶端 `crash-2026-12-01_23.29.11`：`MainMenuScreen` 地圖 `indexOf(null)`）。
   - 與計畫書不同：部署物清理沿用既有 `SpecialWorld.cleanup`（開局／結束原本就呼叫），只在佔點回合開始補一次；沒有另寫 `cleanupMatchDeployables`，新道具的部署物要記得加進 `SpecialWorld.cleanup`。槍王客戶端沒有自己的武器清單 HUD，第二項的客戶端同步防呆沒有對應程式可改。時段選項在大廳畫面（`LobbyStatePacket` 多了 `matchTime` 欄位、動作 `SET_MATCH_TIME`，網路版本照計畫書維持 44，兩端要一起更新）。
