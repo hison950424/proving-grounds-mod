@@ -73,6 +73,7 @@ final class AiBrain {
     /** 最後一次被敵方實體直接打到（毒圈扣血不算）。 */
     long lastEnemyHit = -1;
     final AiBag bag;
+    final AiRescue rescue;
     // 跟隨大方向的遲滯
     private boolean heeding;
     private long heedSwitch;
@@ -119,6 +120,7 @@ final class AiBrain {
         this.kite = new AiKite(this);
         this.thirdParty = new AiThirdParty(this);
         this.bag = new AiBag(this);
+        this.rescue = new AiRescue(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -210,7 +212,7 @@ final class AiBrain {
         this::doEvade, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
         this::doPrefire, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
-        this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalCoverRevive, this::goalHearing, this::goalThirdParty,
+        this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalHearing, this::goalThirdParty,
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
         this::goalHighGround, this::goalPatrol);
     @Nullable private BooleanSupplier tactic, goal;
@@ -406,9 +408,8 @@ final class AiBrain {
     }
 
     private boolean doRevive() {
-        if (!support.tickRevive(target)) return false;
+        if (!rescue.tick(target)) return false;
         loot.interrupt();
-        state = "扶起隊友";
         return true;
     }
 
@@ -732,27 +733,6 @@ final class AiBrain {
         return true;
     }
 
-    /** 人數優勢：有人在扶隊友時，其他人面向外架槍掩護。 */
-    private boolean goalCoverRevive() {
-        if (mode() != SquadMode.FULL) return false;
-        for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (m == self || br.reviveTargetOf(m.getUUID()) == null || m.distanceToSqr(self) > 24 * 24) continue;
-            loot.interrupt();
-            if (m.distanceToSqr(self) > 10 * 10) {
-                walkTo(m.position(), 7);
-            } else {
-                int gun = combat.bestGunSlot(25);
-                if (gun >= 0) select(gun, Prio.COMBAT);
-                holdStill();
-                wantCrouch = true;
-                Vec3 out = self.position().subtract(m.position()).multiply(1, 0, 1);
-                lookAt(self.getEyePosition().add((out.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : out.normalize()).scale(20)));
-            }
-            state = "掩護救援";
-            return true;
-        }
-        return false;
-    }
 
     private boolean doGoal() {
         relax();
@@ -914,6 +894,12 @@ final class AiBrain {
             line3 = String.format("前往 %.0f, %.0f, %.0f（%.0f 格）", nav.goal().x, nav.goal().y, nav.goal().z,
                 nav.goal().distanceTo(self.position()));
         }
+        DownedAlertInfo alert = br.isDowned(self.getUUID()) ? rescue.own() : null;
+        if (alert != null) { // 倒地報點：頭上標方位，紅線指向兇手
+            line1 += " [倒地報點 -> " + alert.compass() + "]";
+            focus = alert.attackerPos.add(0, 1.0, 0);
+            combatFocus = true;
+        }
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
@@ -960,6 +946,7 @@ final class AiBrain {
         if (source.getEntity() != null && source.getEntity() != self
             && !TeamManager.get().isSameTeam(source.getEntity().getUUID(), self.getUUID())) lastEnemyHit = t;
         senses.onHurt(source, t);
+        if (source.getEntity() != null) rescue.noteHit();
         if (senses.alert != null && senses.alert != before) {
             TeamBlackboard.of(self.getUUID()).alert(self, self.position().add(senses.alert.dir().scale(16)), t);
         }

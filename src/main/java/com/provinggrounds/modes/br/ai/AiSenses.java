@@ -148,6 +148,11 @@ final class AiSenses {
         }
     }
 
+    /** 隊友倒地報點給的兇手位置。 */
+    void report(UUID id, Vec3 pos, long seen) {
+        clue(id, pos, false, seen);
+    }
+
     private void clue(UUID id, Vec3 estimate, boolean rough, long now) {
         Contact c = contacts.computeIfAbsent(id, Contact::new);
         if (c.visible && now - c.seenTick <= SCAN_EVERY) return; // 親眼看著的比較準

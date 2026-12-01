@@ -1026,6 +1026,7 @@ public class BattleRoyaleMode {
         part.altarTicks = 0;
         part.altarTarget = null;
         com.provinggrounds.modes.br.ai.AISoundEventBus.downed(victim); // AI 的擊倒提示
+        com.provinggrounds.modes.br.ai.AiRescue.onDowned(victim, source); // 小隊倒地報點
 
         // 強心劑效果中倒地（計畫書 7 C10）：倒地後前 5 秒（不超過強心劑剩下的時間）可以使用任何物品
         var stim = victim.getEffect(com.provinggrounds.special.SpecialRegistry.ADRENALINE.get());

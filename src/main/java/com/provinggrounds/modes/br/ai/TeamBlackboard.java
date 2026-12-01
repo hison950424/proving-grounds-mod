@@ -123,6 +123,9 @@ final class TeamBlackboard {
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
 
+    /** 倒地報點（倒地者 → 情報）。 */
+    final Map<UUID, DownedAlertInfo> downed = new HashMap<>();
+
     /** 倒地隊友身上最近一次放煙的時間。 */
     final Map<UUID, Long> rescueSmoke = new HashMap<>();
 
