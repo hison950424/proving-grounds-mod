@@ -119,12 +119,18 @@ final class AiArbitrator {
         for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) stripped = false;
         boolean exposed = stripped && seen && brain.combat.coverPosition() == null
             && self.serverLevel().canSeeSky(self.blockPosition().above());
-        if ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target) || brain.retaliate.retreating()
-            || (variant == Variant.FAKE_RETREAT && now < variantUntil)) return State.RETREAT;
+        // 救援或掩護中、殘血又沒藥：不盲目逃跑，就近架槍反打
+        boolean standGround = standGround();
+        if (!standGround && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target)
+            || brain.retaliate.retreating() || (variant == Variant.FAKE_RETREAT && now < variantUntil))) return State.RETREAT;
         if (guarding()) return State.COVER;
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
         if (seen || (target != null && !target.rough && !target.shared && now - target.seenTick < 80)) return State.COVER;
         return State.SEARCH;
+    }
+
+    private boolean standGround() {
+        return ratio() < AiConfig.retreatRatio() && AiItems.countMedical(self) == 0 && brain.rescue.involved();
     }
 
     // ── 執行 ─────────────────────────────────────────────────────────────────
@@ -382,7 +388,8 @@ final class AiArbitrator {
             brain.nav.priority = 2;
             return true;
         }
-        if (brain.retaliate.active() && (target == null || !target.visible) && brain.retaliate.tick(target)) {
+        if (brain.retaliate.active() && !(brain.retaliate.retreating() && standGround())
+            && (target == null || !target.visible) && brain.retaliate.tick(target)) {
             detail = "架懷疑區域";
             return true;
         }

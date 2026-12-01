@@ -51,6 +51,9 @@ public class PGConfig {
         brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
     public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
+    public final ForgeConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
+        brAiForbiddenRadius, brAiForbiddenRelease;
+    public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -498,6 +501,21 @@ public class PGConfig {
             .defineInRange("peek_swap_ticks", 70, 40, 200);
         brAiPeekBurstTicks = builder.comment("AI 掩體探頭一次連射幾 tick（實際在這個值到 +8 之間；24 = 1.2～1.6 秒）")
             .defineInRange("peek_burst_ticks", 24, 10, 100);
+        brAiReviveThreatRange = builder.comment("AI 救援安全檢查：倒地點多遠內的已知敵人與懷疑區域算威脅（兇手不限距離）")
+            .defineInRange("revive_threat_range", 45.0, 10.0, 128.0);
+        brAiReviveCoverRadius = builder.comment("AI 救援安全檢查：倒地點幾格內要有掩體或煙擋住威脅方向")
+            .defineInRange("revive_cover_radius", 3.5, 1.0, 12.0);
+        brAiReviveCloseThreat = builder.comment("這麼近有直接看得到的敵人時，一律先打再救")
+            .defineInRange("revive_close_threat_range", 18.0, 4.0, 64.0);
+        brAiReviveSmokeOffset = builder.comment("掩護煙丟在倒地隊友往威脅方向幾格")
+            .defineInRange("revive_smoke_offset", 2.0, 0.0, 8.0);
+        brAiReviveOverwatch = builder.comment("大編制隊伍（超過 group_size 人）最多幾人留在旁邊架槍掩護救援")
+            .defineInRange("revive_overwatch_count", 2, 0, 10);
+        brAiForbiddenRadius = builder.comment("防下水餃：救援者在趕路或讀條時倒下，周圍幾格列為救援禁區")
+            .defineInRange("revive_forbidden_radius", 12.0, 2.0, 32.0);
+        brAiForbiddenSeconds = builder.comment("救援禁區持續幾秒").defineInRange("revive_forbidden_seconds", 15, 1, 120);
+        brAiForbiddenRelease = builder.comment("禁區周圍這麼近已經沒有已知威脅就提前解除")
+            .defineInRange("revive_forbidden_release_range", 40.0, 5.0, 128.0);
         brAiCrossfireAngle = builder.comment("兩名掩體對槍員與目標的夾角小於幾度時，一人橫移到側翼")
             .defineInRange("crossfire_min_angle", 30.0, 0.0, 90.0);
         brAiLongBurstRange = builder.comment("超過這個距離改打 3～5 發短點射，敵人剛縮回補 2～3 發")

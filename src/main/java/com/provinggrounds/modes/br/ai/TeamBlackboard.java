@@ -167,6 +167,15 @@ final class TeamBlackboard {
     /** 倒地隊友身上最近一次放煙的時間。 */
     final Map<UUID, Long> rescueSmoke = new HashMap<>();
 
+    // 救援分工：全隊同一時間只有一位救援者
+    @Nullable UUID rescuer, rescueVictim;
+    long nextRescueAssign;
+    /** 救援者最後一次在趕路或讀條的時間。 */
+    long rescueActive = -1000;
+    /** 救援失敗的死地：中心、建立時間、到期時間。 */
+    record Forbidden(Vec3 center, long since, long until) {}
+    final List<Forbidden> forbidden = new ArrayList<>();
+
     /** 隊長（第一位站著的隊員）每秒分配一次：共同目標、一名正面壓制手，其他人往兩側包抄。 */
     void coordinate(AiPlayer self, long now) {
         if (now < nextAssign) return;

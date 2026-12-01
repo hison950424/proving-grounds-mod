@@ -58,6 +58,14 @@ final class AiConfig {
     static int altCoverWeight() { return get(PGConfig.SERVER.brAiAltCoverWeight, 4); }
     static int peekSwapTicks() { return get(PGConfig.SERVER.brAiPeekSwapTicks, 70); }
     static int peekBurstTicks() { return get(PGConfig.SERVER.brAiPeekBurstTicks, 24); }
+    static double reviveThreatRange() { return get(PGConfig.SERVER.brAiReviveThreatRange, 45.0); }
+    static double reviveCoverRadius() { return get(PGConfig.SERVER.brAiReviveCoverRadius, 3.5); }
+    static double reviveCloseThreat() { return get(PGConfig.SERVER.brAiReviveCloseThreat, 18.0); }
+    static double reviveSmokeOffset() { return get(PGConfig.SERVER.brAiReviveSmokeOffset, 2.0); }
+    static int reviveOverwatch() { return get(PGConfig.SERVER.brAiReviveOverwatch, 2); }
+    static double forbiddenRadius() { return get(PGConfig.SERVER.brAiForbiddenRadius, 12.0); }
+    static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }
+    static double forbiddenReleaseRange() { return get(PGConfig.SERVER.brAiForbiddenRelease, 40.0); }
     static double crossfireAngle() { return get(PGConfig.SERVER.brAiCrossfireAngle, 30.0); }
     static double longBurstRange() { return get(PGConfig.SERVER.brAiLongBurstRange, 35.0); }
     static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }

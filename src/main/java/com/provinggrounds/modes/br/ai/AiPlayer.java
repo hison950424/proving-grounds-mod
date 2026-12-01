@@ -79,6 +79,9 @@ public class AiPlayer extends ServerPlayer {
 
     boolean hasGun() { return brain.combat.bestGunSlot(20) >= 0; }
 
+    /** 正在進攻（包抄、突入）：不適合被指派去救人。 */
+    boolean pushing() { return brain.arbitrator.state == AiArbitrator.State.PUSH && server.getTickCount() - brain.arbitrator.actedAt < 20; }
+
     /** 正在掩體後跟這個目標對槍。 */
     boolean fightingFromCover(java.util.UUID enemy) {
         return brain.arbitrator.state == AiArbitrator.State.COVER && enemy.equals(brain.board.target);

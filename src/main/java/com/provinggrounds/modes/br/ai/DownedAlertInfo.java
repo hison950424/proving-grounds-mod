@@ -28,6 +28,8 @@ final class DownedAlertInfo {
     long lastDanger;
     /** 目前指派去扶的人。 */
     @Nullable UUID rescuer;
+    /** 倒地者最後一次回報「已完全隱蔽」的時間。 */
+    long shelteredAt = -1000;
 
     DownedAlertInfo(UUID victim, Vec3 pos, long bleedUntil, Vec3 dir, @Nullable UUID attacker, Vec3 attackerPos, long tick) {
         this.victim = victim;

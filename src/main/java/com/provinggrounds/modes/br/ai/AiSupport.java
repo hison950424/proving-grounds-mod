@@ -444,6 +444,7 @@ final class AiSupport {
         self.stopUsingItem();
         TaczBot.aim(self, false);
         brain.nav.stop();
+        brain.rescue.noteReading();
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
         return true;

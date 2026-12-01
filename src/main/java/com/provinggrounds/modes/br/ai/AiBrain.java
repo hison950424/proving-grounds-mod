@@ -1191,6 +1191,8 @@ final class AiBrain {
         line1 += status.labels() + senses.label();
         // 第二列固定三段式：主狀態(變體)｜情報｜微操
         line1 += "\n[主狀態: " + arbitrator.stateLabel() + "] | [情報: " + threat.label() + "] | [微操: " + micro.label() + "]";
+        String rescueLabel = rescue.label();
+        if (!rescueLabel.isEmpty()) line1 += "\n" + rescueLabel;
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
