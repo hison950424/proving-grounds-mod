@@ -1,4 +1,8 @@
 {
+  "block.provinggrounds.parkour_start": "跑酷起點方塊",
+  "block.provinggrounds.parkour_checkpoint": "跑酷檢查點方塊",
+  "block.provinggrounds.parkour_function": "跑酷返回方塊（功能）",
+  "block.provinggrounds.parkour_end": "跑酷終點方塊",
   "block.provinggrounds.elevator": "電梯方塊",
   "block.provinggrounds.crate_low": "木箱（低階）",
   "block.provinggrounds.crate_mid": "鐵箱（中階）",

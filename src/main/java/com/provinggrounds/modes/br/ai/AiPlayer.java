@@ -47,7 +47,10 @@ public class AiPlayer extends ServerPlayer {
 
     /** 裝備與血量評分（選指揮官、分派舔包）。 */
     @javax.annotation.Nullable
-    Vec3 takeTossTarget() { return brain.combat.takeTossTarget(); }
+    AiCombat.Toss takeToss() { return brain.combat.takeToss(); }
+
+    /** 自己小隊被偵測器掃到（只知道暴露了，不知道方位）。 */
+    public void scanAlert() { brain.exposedUntil = server.getTickCount() + 100; }
 
     boolean blinded() { return brain.status.blind; }
 

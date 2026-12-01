@@ -55,8 +55,17 @@ public final class ClientForgeEvents {
                 mc.setScreen(new LoadoutScreen(LoadoutScreen.Mode.SPECIAL_FORCED, null));
             }
         }
+        // 淘汰等待結算時，已經開著的選單／大地圖一併關掉
+        if (ClientBRState.isEliminatedWaitingResult()
+                && (mc.screen instanceof MainMenuScreen || mc.screen instanceof BigMapScreen)) {
+            mc.setScreen(null);
+        }
         while (ClientModEvents.OPEN_MENU.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
+            if (ClientBRState.isEliminatedWaitingResult()) {
+                mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("對局尚未結束，結算完成後才能打開選單"), true);
+                continue;
+            }
             byte phase = ClientBRState.get().phase();
             if (com.provinggrounds.client.ClientArenaState.active()) {
                 // 團隊死鬥／佔點／槍王之王：M 開商店（槍王之王沒有商店，顯示戰況與選單按鈕）

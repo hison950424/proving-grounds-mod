@@ -101,16 +101,21 @@ public final class AiManager {
         }
     }
 
-    /** AI 低拋的煙幕：把初速改成輕輕落在預定點（約 8 tick 到）。 */
+    /** AI 丟出的投擲物：生成時照它真實的初速、重力、阻力解算，改成飛向預定落點（低拋煙幕約 8 tick 落地）。 */
     @SubscribeEvent
-    public static void onSmokeSpawn(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || !com.provinggrounds.compat.SmokeTweaks.isSmoke(event.getEntity())
-            || !(event.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile smoke)
-            || !(smoke.getOwner() instanceof AiPlayer ai)) return;
-        net.minecraft.world.phys.Vec3 to = ai.takeTossTarget();
-        if (to == null) return;
-        double t = 8, dx = to.x - smoke.getX(), dy = to.y + 0.1 - smoke.getY(), dz = to.z - smoke.getZ();
-        smoke.setDeltaMovement(dx / t, (dy + 0.07 * t * (t - 1) / 2) / t, dz / t);
+    public static void onThrowableSpawn(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) || !AiBallistics.isThrowable(event.getEntity())
+            || !(event.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile thrown)
+            || !(thrown.getOwner() instanceof AiPlayer ai) || thrown.tickCount > 40) return;
+        AiCombat.Toss toss = ai.takeToss();
+        if (toss == null) return;
+        net.minecraft.world.phys.Vec3 to = toss.to().add(0, 0.15, 0);
+        double speed = thrown.getDeltaMovement().length();
+        if (toss.low()) {
+            thrown.setDeltaMovement(AiBallistics.lob(thrown.position(), to, AiBallistics.gravity(thrown), 8));
+        } else if (speed > 0.1) {
+            thrown.setDeltaMovement(AiBallistics.solve(level, thrown, to, speed));
+        }
     }
 
     /** AI 受傷：只告訴它傷害大約從哪個方向來。 */

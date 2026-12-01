@@ -44,6 +44,17 @@ public final class ClientBRState {
 
     private ClientBRState() {}
 
+    /** 已淘汰、在大廳跑酷塔等整局結束（伺服器送 phase 無＋selfState 已淘汰）。 */
+    public static boolean isEliminatedWaitingResult() {
+        BRStatePacket s = state;
+        return s.phase() == PHASE_NONE && s.selfState() == SELF_DEAD;
+    }
+
+    /** 目前參與著尚未結束的對局（收到大逃殺對局狀態，或團隊模式）。 */
+    public static boolean isInActiveMatch() {
+        return state.phase() != PHASE_NONE || ClientArenaState.active();
+    }
+
     public static void apply(BRStatePacket packet) {
         applyAt(packet, System.nanoTime());
     }

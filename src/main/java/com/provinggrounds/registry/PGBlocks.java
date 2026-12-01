@@ -78,6 +78,25 @@ public final class PGBlocks {
         () -> new BlockItem(ELEVATOR.get(), new Item.Properties()));
 
 
+    /** 跑酷起點、檢查點、返回（功能）、終點方塊；邏輯在 block/ParkourCourse。 */
+    public static final RegistryObject<Block> PARKOUR_START = parkour("parkour_start", com.provinggrounds.block.ParkourBlock.Kind.START, MapColor.EMERALD);
+    public static final RegistryObject<Block> PARKOUR_CHECKPOINT = parkour("parkour_checkpoint", com.provinggrounds.block.ParkourBlock.Kind.CHECKPOINT, MapColor.GOLD);
+    public static final RegistryObject<Block> PARKOUR_FUNCTION = parkour("parkour_function", com.provinggrounds.block.ParkourBlock.Kind.RETURN, MapColor.LAPIS);
+    public static final RegistryObject<Block> PARKOUR_END = parkour("parkour_end", com.provinggrounds.block.ParkourBlock.Kind.END, MapColor.COLOR_RED);
+    public static final RegistryObject<Item> PARKOUR_START_ITEM = parkourItem("parkour_start", PARKOUR_START);
+    public static final RegistryObject<Item> PARKOUR_CHECKPOINT_ITEM = parkourItem("parkour_checkpoint", PARKOUR_CHECKPOINT);
+    public static final RegistryObject<Item> PARKOUR_FUNCTION_ITEM = parkourItem("parkour_function", PARKOUR_FUNCTION);
+    public static final RegistryObject<Item> PARKOUR_END_ITEM = parkourItem("parkour_end", PARKOUR_END);
+
+    private static RegistryObject<Block> parkour(String id, com.provinggrounds.block.ParkourBlock.Kind kind, MapColor color) {
+        return BLOCKS.register(id, () -> new com.provinggrounds.block.ParkourBlock(kind,
+            BlockBehaviour.Properties.of().mapColor(color).strength(1.5f, 6f).sound(SoundType.METAL)));
+    }
+
+    private static RegistryObject<Item> parkourItem(String id, RegistryObject<Block> block) {
+        return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
+    }
+
     public static final RegistryObject<Item> REVIVE_CARD = ITEMS.register("revive_card",
         () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 
@@ -124,6 +143,8 @@ public final class PGBlocks {
                 out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
                 out.accept(ALTAR_ITEM.get());
                 out.accept(ELEVATOR_ITEM.get());
+                out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
+                out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(REVIVE_CARD.get());
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
@@ -159,6 +180,10 @@ public final class PGBlocks {
             event.accept(ALTAR_ITEM);
             event.accept(STATS_BOARD_ITEM);
             event.accept(ELEVATOR_ITEM);
+            event.accept(PARKOUR_START_ITEM);
+            event.accept(PARKOUR_CHECKPOINT_ITEM);
+            event.accept(PARKOUR_FUNCTION_ITEM);
+            event.accept(PARKOUR_END_ITEM);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(BACKPACK_1);

@@ -17,8 +17,11 @@
 - 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
 - 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`；模式規則 `DomGear`。
 - 醫療品三階數值 `compat/LrMedical`（反射改 lrtactical）；團隊初始手槍 `ArenaClass.Kits.STARTER_PISTOL`、補品上限 4。
-- 敵人偵測器 `special/ScannerManager`（HUD 方位提示，不發光）；地雷炸方塊 `core/BlockProtection.mineBlast`。
+- 敵人偵測器 `special/ScannerManager`（HUD 方位提示，不發光；被偵測者整隊只收文字警告、收不到任何方位）；地雷炸方塊 `core/BlockProtection.mineBlast`。
 - 伺服器數據介面 `ui/ServerStatsScreen`（各模式累計在 `data/PlayerDataManager`）。
+- 跑酷方塊 `block/ParkourBlock`／`ParkourCourse`（parkour_start／checkpoint／function／end；放置不可在伺服器端取消；存檔名 provinggrounds_parkour_blocks，勿與跑庫塔 `venue/Parkour` 的 provinggrounds_parkour 重名）。
+- 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
+- AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；TACZ 只能在 `compat/` 以反射存取。
 
 特殊道具（62 種）：

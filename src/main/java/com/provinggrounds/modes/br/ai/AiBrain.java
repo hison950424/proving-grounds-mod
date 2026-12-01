@@ -227,6 +227,35 @@ final class AiBrain {
     @Nullable private AiSenses.Contact target;
     @Nullable private Circle circle;
 
+    /** 自己小隊被偵測器掃到，提高警覺到這個時間（手上保持拿槍）。 */
+    long exposedUntil;
+    /** 5 格內有敵人動靜：這段時間不開箱、不整理背包、不開始非緊急讀條。 */
+    private long closeThreatUntil, lastCloseSound;
+
+    boolean closeThreat() { return now < closeThreatUntil; }
+
+    /** 5 格內出現敵方腳步聲或貼臉的敵人：立刻中斷開箱、整理、讀祭壇與血量還夠時的打藥。 */
+    private boolean checkCloseThreat() {
+        boolean threat = target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 25;
+        for (AiHearing.Heard h : hearing.recent()) {
+            if (h.tick() <= lastCloseSound || now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 25) continue;
+            AISoundEventBus.Kind k = h.kind();
+            if (k != AISoundEventBus.Kind.WALK && k != AISoundEventBus.Kind.SPRINT && k != AISoundEventBus.Kind.BREAK) continue;
+            lastCloseSound = h.tick();
+            threat = true;
+        }
+        if (!threat) return false;
+        boolean fresh = !closeThreat();
+        closeThreatUntil = now + 40;
+        loot.interrupt();
+        if (self.getHealth() > self.getMaxHealth() * 0.5f) support.interruptHealing();
+        if (board.altar != null) {
+            if (br.isReadingAltar(self.getUUID())) br.interruptProgress(self);
+            board.altar = null;
+        }
+        return fresh;
+    }
+
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
@@ -237,7 +266,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency();
+        boolean interrupt = checkEmergency() | checkCloseThreat();
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && tactic.getAsBoolean()) return;
@@ -413,6 +442,7 @@ final class AiBrain {
     }
 
     private boolean doStartHealing() {
+        if (closeThreat() && self.getHealth() > self.getMaxHealth() * 0.5f) return false;
         if (!support.startHealing(target)) return false;
         loot.interrupt();
         state = "撤退補血";
@@ -685,11 +715,33 @@ final class AiBrain {
         return senses.contacts.values().stream().filter(c -> now - c.seenTick < 100 && !c.rough).count() >= 3;
     }
 
-    /** 獨狼在附近有動靜或決賽圈時蹲走（沒有腳步聲）。 */
+    /**
+     * 靜步摸近：聽到或剛看丟的敵人在 14 格內、牆後，而且自己沒在挨打，就蹲走（沒有腳步聲）。
+     * 毒圈逼近、多方夾擊、附近有隊友倒地要救時改回全速。獨狼在附近有動靜或決賽圈時也蹲走。
+     */
     private boolean sneaking() {
-        if (mode() != SquadMode.SOLO || outsideZone() || (target != null && target.visible) || !senses.hits.isEmpty()) return false;
-        if (circle != null && AiHighGround.finale(circle)) return true;
-        return hearing.recent().stream().anyMatch(h -> now - h.tick() < 120 && h.pos().distanceToSqr(self.position()) < 48 * 48);
+        if (outsideZone() || (target != null && target.visible) || senses.hits.stream().anyMatch(h -> now - h.tick() < 60)) return false;
+        if (circle != null && circle.started() && circle.isShrinking() && shouldMoveIn(circle)) return false;
+        if (mode() == SquadMode.SOLO) {
+            if (circle != null && AiHighGround.finale(circle)) return true;
+            if (hearing.recent().stream().anyMatch(h -> now - h.tick() < 120 && h.pos().distanceToSqr(self.position()) < 48 * 48)) return true;
+        }
+        for (AiPlayer mate : TeamBlackboard.mates(self)) {
+            if (mate != self && br != null && br.isDowned(mate.getUUID()) && mate.distanceToSqr(self) < 30 * 30) return false;
+        }
+        List<Vec3> near = new ArrayList<>();
+        for (AiSenses.Contact c : senses.contacts.values()) {
+            if (!c.visible && !c.rough && now - c.seenTick < 200 && c.pos.distanceToSqr(self.position()) < 14 * 14) near.add(c.pos);
+        }
+        for (AiHearing.Heard h : hearing.recent()) {
+            if (now - h.tick() < 120 && h.kind() != AISoundEventBus.Kind.EXPLOSION && h.kind() != AISoundEventBus.Kind.THROW
+                && h.pos().distanceToSqr(self.position()) < 14 * 14
+                && !senses.canSee(self.getEyePosition(), h.pos().add(0, 1.2, 0))) near.add(h.pos());
+        }
+        if (near.isEmpty()) return false;
+        // 兩邊夾擊（方向差超過 100 度）：不潛行
+        Vec3 first = near.get(0).subtract(self.position()).normalize();
+        return near.stream().noneMatch(p -> p.subtract(self.position()).normalize().dot(first) < -0.17);
     }
 
     /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */
@@ -804,6 +856,7 @@ final class AiBrain {
     }
 
     private boolean goalLoot() {
+        if (closeThreat()) return false;
         if (!loot.tick(highGround.geared())) return false;
         if (loot.groundTarget() != null) {
             state = "拾取掉落物";
@@ -1019,7 +1072,7 @@ final class AiBrain {
 
     private void equipForTravel(Vec3 goal) {
         double dist = goal.distanceTo(self.position());
-        boolean calm = senses.alert == null && senses.contacts.values().stream().noneMatch(c -> now - c.seenTick < 100);
+        boolean calm = senses.alert == null && now >= exposedUntil && senses.contacts.values().stream().noneMatch(c -> now - c.seenTick < 100);
         if (calm && dist > 8 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
             select(HotbarRules.PISTOL, Prio.TRAVEL);
         } else {
@@ -1072,7 +1125,8 @@ final class AiBrain {
         if (inv.selected == slot) return true;
         if (prio.compareTo(Prio.GLASS) < 0 && now < glassUntil) return false; // 打玻璃中
         if (self.isUsingItem() && prio != Prio.USE) return false; // 吃藥、投擲中不能被切走
-        boolean urgent = prio == Prio.USE || (prio == Prio.COMBAT && !AiItems.isGun(inv.getSelected()));
+        boolean urgent = prio == Prio.USE || (prio == Prio.COMBAT
+            && (!AiItems.isGun(inv.getSelected()) || TaczBot.loaded(inv.getSelected()) == 0)); // 打空了可以立刻換副武器
         if (!urgent && board.held(AIBlackboard.Lock.SLOT, now)) return false;
         self.stopUsingItem();
         TaczBot.aim(self, false);

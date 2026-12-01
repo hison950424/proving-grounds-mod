@@ -2078,6 +2078,7 @@ public class BattleRoyaleMode {
         ServerPlayer sp = player(part.id);
         if (sp == null) return;
         restore(sp);
+        PGNetwork.sendTo(sp, BRStatePacket.waitingResult()); // restore 會送「無對局」，馬上改回等待結算
         com.provinggrounds.venue.Venue parkour = com.provinggrounds.venue.VenueManager.byId("parkour");
         if (parkour != null) {
             com.provinggrounds.venue.VenueManager.enter(sp, parkour, false);
@@ -2465,7 +2466,10 @@ public class BattleRoyaleMode {
 
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             Participant part = participants.get(p.getUUID());
-            if (part != null && part.returnedToLobby) continue;
+            if (part != null && part.returnedToLobby) {
+                PGNetwork.sendTo(p, BRStatePacket.waitingResult()); // 淘汰等待結算：客戶端鎖住大廳選單
+                continue;
+            }
             byte self = ClientBRState.SELF_NONE;
             byte progressKind = 0, timerKind = ClientBRState.TIMER_NONE, cards = 0;
             float progress = 0;

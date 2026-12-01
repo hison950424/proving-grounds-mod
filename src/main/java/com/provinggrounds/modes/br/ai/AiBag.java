@@ -72,7 +72,7 @@ public final class AiBag {
 
     /** 每秒一次；不在交戰、打藥、投擲、讀祭壇時才整理。 */
     void tick() {
-        if ((brain.now + self.getId()) % 20 != 0 || self.isUsingItem() || brain.support.isHealing() || brain.combat.throwing()
+        if ((brain.now + self.getId()) % 20 != 0 || self.isUsingItem() || brain.support.isHealing() || brain.combat.throwing() || brain.closeThreat()
             || brain.board.altar != null || brain.senses.alert != null
             || brain.senses.contacts.values().stream().anyMatch(c -> brain.now - c.seenTick < 100)) return;
         Inventory inv = self.getInventory();

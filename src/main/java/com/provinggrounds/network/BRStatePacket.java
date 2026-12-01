@@ -39,6 +39,15 @@ public record BRStatePacket(
             (short) 0, (short) 0, (byte) 0, 0f, (byte) 0, 0f, (byte) 0, (short) 0, (byte) 0, List.of());
     }
 
+    /**
+     * 競技模式淘汰後被送到跑庫塔、等本局結束的狀態：phase = 無、selfState = 已淘汰（封包格式不變）。
+     * 客戶端看到這個組合就隱藏大廳選單提示並鎖住選單鍵。
+     */
+    public static BRStatePacket waitingResult() {
+        return new BRStatePacket((byte) 0, 0, false, (byte) 0, (byte) 0, 0, 0, -1, 0, 0, -1,
+            (short) 0, (short) 0, com.provinggrounds.client.ClientBRState.SELF_DEAD, 0f, (byte) 0, 0f, (byte) 0, (short) 0, (byte) 0, List.of());
+    }
+
     public void encode(FriendlyByteBuf buf) {
         buf.writeByte(phase);
         buf.writeVarInt(seconds);

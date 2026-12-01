@@ -145,6 +145,11 @@ final class AiSupport {
 
     boolean isHealing() { return healing; }
 
+    /** 貼臉威脅：中斷正在進行的非緊急打藥。 */
+    void interruptHealing() {
+        if (healing) stopHealing();
+    }
+
     /** 被致盲或震暈：打藥中斷。 */
     void abortHealing() {
         if (healing) stopHealing();
