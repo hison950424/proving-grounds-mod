@@ -84,6 +84,7 @@ public class PGConfig {
     // BR 空投
     public final ForgeConfigSpec.DoubleValue brAirdropTwoChance;
     public final ForgeConfigSpec.IntValue brAirdropMinGapSeconds;
+    public final ForgeConfigSpec.DoubleValue brAirdropPhaseChance, brAirdropPhaseStep;
     public final ForgeConfigSpec.DoubleValue brAirdropRadiusFactor;
     public final ForgeConfigSpec.IntValue brAirdropHeight;
     public final ForgeConfigSpec.DoubleValue brAirdropFallSpeed;
@@ -348,7 +349,11 @@ public class PGConfig {
         builder.pop();
 
         builder.push("airdrop");
-        brAirdropTwoChance = builder.comment("本局掉 2 個空投的機率（其餘掉 1 個）（占位 50%）")
+        brAirdropPhaseChance = builder.comment("第 1 階段縮圈結束時投下空投的機率")
+            .defineInRange("phase1_end_airdrop_chance", 0.65, 0.0, 1.0);
+        brAirdropPhaseStep = builder.comment("之後每過一個階段，投放機率增加多少")
+            .defineInRange("phase_chance_step", 0.1, 0.0, 1.0);
+        brAirdropTwoChance = builder.comment("（已停用：改為每個階段結束各抽一次）")
             .defineInRange("two_chance", 0.5, 0.0, 1.0);
         brAirdropMinGapSeconds = builder.comment("兩個空投之間至少間隔幾秒（占位）")
             .defineInRange("min_gap_seconds", 30, 0, 600);

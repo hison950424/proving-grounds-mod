@@ -201,7 +201,8 @@ final class AiSupport {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
             float amount = AiItems.healAmount(s);
-            int rank = amount == 50 ? 3 : amount == 15 ? 2 : 1;
+            // 只缺一點血時用 AI-2（20），不浪費讀條久的大包
+            int rank = self.getMaxHealth() - self.getHealth() <= 25 && amount == 20 ? 4 : amount == 50 ? 3 : amount == 20 ? 2 : 1;
             if (rank > bestRank) {
                 bestRank = rank;
                 best = i;

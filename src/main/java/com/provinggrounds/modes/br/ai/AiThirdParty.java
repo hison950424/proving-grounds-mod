@@ -68,7 +68,8 @@ final class AiThirdParty {
             squad.nextFight = now + 400;
         }
         if (squad.fight == null) {
-            if (squad.follower(self.getUUID())) return false; // 勸不勸架由指揮官決定
+            // 有指揮官時，大方向是「關注交火區」才主動去勸架
+            if (squad.leader != null && squad.intent != SquadIntent.WATCH_FIGHT) return false;
             if (now < squad.nextFight || now < nextCheck) return false;
             nextCheck = now + 20;
             Vec3 center = listenForFight();
@@ -181,7 +182,6 @@ final class AiThirdParty {
             squad.lootSite = site = null;
         }
         if (site == null) {
-            if (squad.follower(self.getUUID())) return false;
             for (BlockPos p : Tombstones.positions(self.serverLevel())) {
                 if (p.distSqr(self.blockPosition()) > 24 * 24 || squad.looted.contains(p)) continue;
                 AiPlayer poorest = mates.get(0); // 裝備最差的人舔包

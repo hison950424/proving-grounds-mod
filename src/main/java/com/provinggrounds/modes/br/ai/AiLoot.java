@@ -237,8 +237,18 @@ final class AiLoot {
     /** 不該去的地方：圈外、交戰熱區；雙人模式時離隊友太遠的。 */
     private boolean off(@Nullable Circle circle, BlockPos p) {
         if (outside(circle, p) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
-        AiPlayer leader = brain.commander(); // 隊員只在指揮官附近搜
-        return leader != null && leader != self && p.distSqr(leader.blockPosition()) > 16 * 16;
+        return false;
+    }
+
+    /** 手邊正在忙（開著箱子、正要撿東西、快走到箱子）。 */
+    boolean busy() {
+        return open != null || ground != null || (target != null && target.distSqr(self.blockPosition()) < 10 * 10);
+    }
+
+    /** 靠近小隊大方向建議區域的箱子稍微優先。 */
+    private double bias(BlockPos p) {
+        Vec3 point = TeamBlackboard.of(self.getUUID()).intentPoint;
+        return point != null && point.distanceToSqr(Vec3.atBottomCenterOf(p)) < 30 * 30 ? 0.6 : 1;
     }
 
     @Nullable
@@ -258,7 +268,7 @@ final class AiLoot {
         for (BlockPos p : AirdropLedger.get(self.server).entries()) {
             double d = p.distSqr(self.blockPosition());
             if (d > AIRDROP_SEARCH * AIRDROP_SEARCH || d * 0.12 >= bestDist || visited.contains(p) || claimed(p)
-                || !self.serverLevel().isLoaded(p) || !airdrop(p) || off(circle, p) || contested(p) || brain.mode() == SquadMode.SOLO) continue;
+                || !self.serverLevel().isLoaded(p) || !airdrop(p) || off(circle, p) || contested(p) || !brain.wantsAirdrop()) continue;
             bestDist = d * 0.12;
             best = p;
         }
@@ -273,7 +283,7 @@ final class AiLoot {
             best = p;
         }
         for (BlockPos p : map.lootPoints) {
-            double d = p.distSqr(self.blockPosition());
+            double d = p.distSqr(self.blockPosition()) * bias(p);
             if (d >= bestDist || visited.contains(p) || !self.serverLevel().isLoaded(p)) continue;
             if (off(circle, p)) continue;
             if (!(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)) continue;

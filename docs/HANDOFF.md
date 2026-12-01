@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **指揮官改非強制大方向／空投提前／AI-2 回 20／落點分散（2026-12-01，網路版本 44，已推送、尚未編譯）**：測試 `docs/TESTING.md` J1～J5。`SquadOrder` 已刪（改 `SquadIntent`）；舊空投設定 two_chance、min_gap_seconds 停用但保留。復活牌仍有「建議人選」避免擠同一張。對話記憶接近上限時依規則換新對話。
 - **AI 指揮官／圈邊過濾／圈外打藥／背包整理（2026-12-01，網路版本 44，已推送、使用者回報 `4da982c` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` I1～I5。監控器編組連線用 `AiDebugPacket.LINK` 附在 line2（封包格式未變）。簡化處：集火仍由各隊員依分數挑（指揮官看到的敵人加權）；ORDER_MOVE_TO／FLANK 以跟隨指揮官與 `coordinate` 分工實現。
 - **AI 存活模式／祭壇鎖定／直瞄／熱區／空降／爬屋頂（2026-12-01，網路版本 44，已推送、使用者回報 `0ed0e20` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` H1～H8。簡化處：雙人遇滿編的「卡窄口防守」只做到露天撤退、室內不追；獨狼「走建築陰影、避開主幹道」只做蹲走與貼圈邊；熱區是圓形不是網格。
 - **編譯狀態（2026-12-01 10:05）**：使用者回報 `fc45a08` 編譯沒有錯誤（0.43.1 jar，含以下各批 AI 改動）。下一步是遊戲內實測（`docs/TESTING.md` G、F、E、D、C）。

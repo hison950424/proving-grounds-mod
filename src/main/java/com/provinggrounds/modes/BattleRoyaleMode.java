@@ -913,10 +913,8 @@ public class BattleRoyaleMode {
                 playSoundAll(SoundEvents.NOTE_BLOCK_BELL.value(), 0.6f);
             }
             case SHRINK_ENDED -> {
-                // 第 2 階段縮圈結束 → 開啟空投時間窗（到最後一階段縮圈結束）
-                if (airdrops != null && circle.completedStages() == 2) {
-                    airdrops.openWindow(circle.totalStages() - 2, preset.intervalSeconds());
-                }
+                // 從第 1 階段縮圈結束起，每個階段結束依機率投下空投
+                if (airdrops != null) airdrops.onStageEnd(circle);
                 if (circle.finished()) {
                     broadcast(Component.literal("圈已縮到 0。").withStyle(ChatFormatting.RED));
                 } else if (circle.inFinal()) {

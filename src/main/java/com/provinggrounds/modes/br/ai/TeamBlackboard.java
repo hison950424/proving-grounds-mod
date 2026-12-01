@@ -47,6 +47,8 @@ final class TeamBlackboard {
     /** 每位隊員在落點房區裡分配到的降落位置。 */
     final Map<UUID, Vec3> spots = new HashMap<>();
     long nextRedirect;
+    /** 比航線最近點早（正）或晚（負）幾 tick 跳機。 */
+    final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-30, 31);
 
     /** 每 10 tick 重新統計還活著、站著的隊友。 */
     void refreshMode(AiPlayer self, long now) {
@@ -75,8 +77,10 @@ final class TeamBlackboard {
     // 指揮官與總指令
     /** 小隊指揮官；只剩一人站著時沒有指揮官。 */
     @Nullable UUID leader;
-    @Nullable SquadOrder order;
-    long orderTick;
+    /** 指揮官發布的大方向（建議，不是命令）與建議地點。 */
+    @Nullable SquadIntent intent;
+    @Nullable Vec3 intentPoint;
+    private long nextIntent;
     /** 指派去撿牌復活隊友的人。 */
     @Nullable UUID assignee;
     private long nextElect;
@@ -90,7 +94,8 @@ final class TeamBlackboard {
         standing.removeIf(m -> br.isDowned(m.getUUID()));
         if (standing.size() < 2) {
             leader = null;
-            order = null;
+            intent = null;
+            intentPoint = null;
             assignee = null;
             return;
         }
@@ -100,7 +105,14 @@ final class TeamBlackboard {
             for (AiPlayer m : standing) if (m.fitness() > best.fitness()) best = m;
         }
         leader = best.getUUID();
-        order = null;
+        nextIntent = 0;
+    }
+
+    /** 指揮官每 10 tick 看全隊裝備與血量，決定大方向。 */
+    boolean intentDue(long now) {
+        if (now < nextIntent) return false;
+        nextIntent = now + 10;
+        return true;
     }
 
     boolean follower(UUID id) { return leader != null && !leader.equals(id); }

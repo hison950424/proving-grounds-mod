@@ -10,7 +10,7 @@
   "item.lrtactical.ibuprofen": "布洛芬",
   "item.lrtactical.ibuprofen.desc": "布洛芬，止痛並緩解負面狀態。",
   "item.lrtactical.ai2": "AI-2 急救包",
-  "item.lrtactical.ai2.desc": "蘇軍制式急救包，快速止血。",
+  "item.lrtactical.ai2.desc": "蘇軍制式急救包，快速止血（回復 20 HP）。",
   "item.lrtactical.amoxycillin": "安莫西林",
   "item.lrtactical.amoxycillin.desc": "安莫西林，抗生素消炎。",
   "item.lrtactical.carfak": "CAR 急救包",

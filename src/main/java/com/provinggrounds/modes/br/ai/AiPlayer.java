@@ -46,6 +46,8 @@ public class AiPlayer extends ServerPlayer {
     boolean geared() { return brain.highGround.geared(); }
 
     /** 裝備與血量評分（選指揮官、分派舔包）。 */
+    boolean healing() { return brain.support.isHealing(); }
+
     boolean readyForAltar() { return brain.support.combatReady(); }
 
     double fitness() { return brain.gearScore() + getHealth() / 5.0; }

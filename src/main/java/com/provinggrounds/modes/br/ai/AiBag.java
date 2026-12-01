@@ -78,7 +78,7 @@ public final class AiBag {
         Inventory inv = self.getInventory();
         int medical = AiItems.countMedical(self), throwables = AiItems.countThrowables(self);
         // 超量醫療品：先丟回復量小的（AI-2），再丟 CAR，Surv12 最後
-        for (float kind : new float[] { 15, 50, 100 }) {
+        for (float kind : new float[] { 20, 50, 100 }) {
             for (int i = 35; i >= 0 && medical > MAX_MEDICAL; i--) {
                 ItemStack s = inv.getItem(i);
                 if (!AiItems.usable(self, i) || !AiItems.isMedical(s) || AiItems.healAmount(s) != kind) continue;

@@ -27,24 +27,18 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 
 /**
  * 檔案: AirdropManager.java
  * 目的: BR 空投（Phase 1c）。每局一個實例，由 BattleRoyaleMode 在 ACTIVE 階段每 tick 呼叫。
  *
- * 規則（簡報）：
- *   時間窗：第 2 階段縮圈結束 → 最後一階段縮圈結束。
- *   數量：開窗時決定掉 1 或 2 個（two_chance），時間在窗內隨機；兩個之間至少間隔 min_gap_seconds，
- *         且同一時間只會有一個在掉落。
- *   落點：當前圈內隨機（圈半徑 × radius_factor 以內）。
+ * 規則：
+ *   時機：從第 1 階段縮圈結束起，每個階段結束時抽一次（phase1_end_airdrop_chance，之後每階段加 phase_chance_step），
+ *         決賽圈不投；同一時間只會有一個在掉落。
+ *   落點：當前圈內（圈半徑 × radius_factor 以內）的開闊位置。
  *   落下：從 spawn_height 緩降、發光，落地變成空投箱（br:crates/airdrop），全服廣播座標。
- *
- * 時間窗長度用「下限」估算：之後每個階段 = 等待（間隔）+ 縮圈（至少一個間隔），
- * 所以排定的時間一定落在真正的時間窗內。
  *
  * 掉落中的箱子是原版方塊展示實體（block_display，只有外觀、沒有物理），伺服器每 tick 移動它。
  * 掉落期間強制載入該區塊，避免附近沒人時區塊卸載。落點記在 AirdropLedger，結束時清除。
@@ -67,11 +61,9 @@ public class AirdropManager {
 
     private final ServerLevel level;
     private final RandomSource random;
-    /** 排定的投放時間（開窗後第幾 tick），由小到大。 */
-    private final Deque<Integer> schedule = new ArrayDeque<>();
-    private boolean windowOpened = false;
-    private int windowTicks = 0;
     @Nullable private Drop falling;
+    /** 落地空投箱 → 煙霧持續到的時間。 */
+    private final java.util.Map<BlockPos, Long> smoke = new java.util.HashMap<>();
     /** 信號槍召喚的空投（不計入每場空投上限，可以和一般空投同時掉）。 */
     private final List<Drop> flares = new ArrayList<>();
 
@@ -101,33 +93,15 @@ public class AirdropManager {
     // 時間窗
     // ═════════════════════════════════════════════════════════════════════════
 
-    /**
-     * 開啟時間窗（第 2 階段縮圈結束時呼叫一次）。
-     * @param remainingStages 開窗後還剩幾個階段（總階段數 − 2）
-     * @param intervalSeconds 階段間隔秒數
-     */
-    public void openWindow(int remainingStages, int intervalSeconds) {
-        if (windowOpened || remainingStages <= 0) return;
-        windowOpened = true;
-        windowTicks = 0;
-
+    /** 一個縮圈階段剛結束：依機率投下空投（第 1 階段用設定機率，之後遞增）；決賽圈不投。 */
+    public void onStageEnd(Circle circle) {
+        int stage = circle.completedStages();
+        if (stage < 1 || circle.inFinal() || circle.finished()) return;
         PGConfig c = PGConfig.SERVER;
-        int length = remainingStages * 2 * intervalSeconds * 20; // 時間窗長度下限
-        int gap = c.brAirdropMinGapSeconds.get() * 20;
-        int count = random.nextDouble() < c.brAirdropTwoChance.get() ? 2 : 1;
-        if (count == 2 && length <= gap) count = 1; // 窗太短放不下兩個
-
-        if (count == 1) {
-            schedule.add(random.nextInt(Math.max(1, length)));
-        } else {
-            // 兩個時間在 [0, 長度 − 間隔] 均勻抽，排序後第二個往後推一個間隔 → 間隔一定足夠
-            int span = Math.max(1, length - gap);
-            int a = random.nextInt(span), b = random.nextInt(span);
-            schedule.add(Math.min(a, b));
-            schedule.add(Math.max(a, b) + gap);
-        }
-        ProvingGroundsMod.LOGGER.info("Airdrop window opened: length={}s count={} times={}",
-            length / 20, count, schedule.stream().map(t -> t / 20 + "s").toList());
+        double chance = Math.min(1, c.brAirdropPhaseChance.get() + c.brAirdropPhaseStep.get() * (stage - 1));
+        boolean drop = random.nextDouble() < chance;
+        ProvingGroundsMod.LOGGER.info("Airdrop roll after stage {}: chance={} drop={}", stage, chance, drop);
+        if (drop && falling == null) spawn(circle.centerX(), circle.centerZ(), circle.radius());
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -137,13 +111,18 @@ public class AirdropManager {
     public void tick(Circle circle) {
         if (falling != null) tickFalling();
         tickFlares();
-        if (!windowOpened) return;
-        windowTicks++;
-        // 時間到、且目前沒有空投在掉 → 投下（確保一次只掉一個）
-        if (circle.inFinal() || circle.finished()) { schedule.clear(); return; } // 決賽圈不再掉空投（計畫書 7 B）
-        if (falling == null && !schedule.isEmpty() && windowTicks >= schedule.peek()) {
-            schedule.poll();
-            spawn(circle.centerX(), circle.centerZ(), circle.radius());
+        tickSmoke();
+    }
+
+    /** 落地的空投箱持續冒信標煙霧一分鐘。 */
+    private void tickSmoke() {
+        if (level.getGameTime() % 10 != 0) return;
+        long now = level.getGameTime();
+        smoke.values().removeIf(until -> until < now);
+        for (BlockPos p : smoke.keySet()) {
+            if (level.getBlockState(p).is(PGBlocks.CRATE_AIRDROP.get())) {
+                level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, p.getX() + 0.5, p.getY() + 1.2, p.getZ() + 0.5, 0, 0, 1, 0, 0.07);
+            }
         }
     }
 
@@ -161,10 +140,15 @@ public class AirdropManager {
     private void spawn(double cx, double cz, double radius) {
         PGConfig c = PGConfig.SERVER;
         double maxDist = Math.max(0, radius * c.brAirdropRadiusFactor.get());
-        double angle = random.nextDouble() * Math.PI * 2;
-        double dist = Math.sqrt(random.nextDouble()) * maxDist; // 圓內均勻分布
-        int x = Mth.floor(cx + Math.cos(angle) * dist);
-        int z = Mth.floor(cz + Math.sin(angle) * dist);
+        // 圓內均勻抽幾次，挑開闊（周圍高度差小、不是水面）的位置
+        int x = Mth.floor(cx), z = Mth.floor(cz);
+        for (int attempt = 0; attempt < 8; attempt++) {
+            double angle = random.nextDouble() * Math.PI * 2;
+            double dist = Math.sqrt(random.nextDouble()) * maxDist;
+            x = Mth.floor(cx + Math.cos(angle) * dist);
+            z = Mth.floor(cz + Math.sin(angle) * dist);
+            if (open(x, z)) break;
+        }
 
         level.setChunkForced(x >> 4, z >> 4, true); // 掉落期間保持區塊載入
         BlockPos target = groundAt(x, z);
@@ -251,6 +235,7 @@ public class AirdropManager {
             crate.setLootTable(LootSpawner.TABLE_AIRDROP, random.nextLong());
         }
         level.setChunkForced(d.x >> 4, d.z >> 4, false);
+        smoke.put(pos, level.getGameTime() + 1200);
 
         // 落地特效（沿用舊版：爆炸粒子 + 狼煙 + 爆炸音效）
         double px = pos.getX() + 0.5, py = pos.getY() + 0.5, pz = pos.getZ() + 0.5;
@@ -293,6 +278,15 @@ public class AirdropManager {
     // ═════════════════════════════════════════════════════════════════════════
     // 小工具
     // ═════════════════════════════════════════════════════════════════════════
+
+    private boolean open(int x, int z) {
+        BlockPos at = groundAt(x, z);
+        if (!level.getBlockState(at.below()).getFluidState().isEmpty()) return false;
+        for (int[] d : new int[][] { { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 } }) {
+            if (Math.abs(groundAt(x + d[0], z + d[1]).getY() - at.getY()) > 2) return false;
+        }
+        return true;
+    }
 
     /** 找 (x, z) 的落點：地表最高的實心方塊上方第一個可取代的位置（樹葉上也算）。 */
     private BlockPos groundAt(int x, int z) {

@@ -64,10 +64,6 @@ final class AiKite {
         long now = brain.now;
         boolean visible = target != null && target.visible;
         if (target != null) enemy = target.predicted(now);
-        // 指揮官下令全隊撤退
-        TeamBlackboard team = TeamBlackboard.of(self.getUUID());
-        if (phase != Phase.FLEE && now >= nextFlee && team.follower(self.getUUID()) && team.order == SquadOrder.RETREAT
-            && now - team.orderTick < 40 && !enemy.equals(Vec3.ZERO)) startFlee(now);
         if (phase != Phase.FLEE && now >= nextFlee && ((visible && outnumbered()) || exposedAlone())) startFlee(now);
         switch (phase) {
             case NONE -> {

@@ -108,7 +108,7 @@ final class AiItems {
     static float healAmount(ItemStack s) {
         String id = s.hasTag() ? s.getTag().getString("ConsumableId") : "";
         return switch (id) {
-            case "lrtactical:ai2" -> 15;
+            case "lrtactical:ai2" -> 20;
             case "lrtactical:carfak" -> 50;
             case "lrtactical:surv12" -> 100;
             default -> 0;

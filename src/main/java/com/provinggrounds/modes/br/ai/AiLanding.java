@@ -25,9 +25,6 @@ import java.util.Set;
  */
 final class AiLanding {
 
-    /** 一個建築群至少要有幾個物資點（30 格內）。 */
-    private static final int CLUSTER = 6;
-
     private AiLanding() {}
 
     /** 這個落點附近正在降落的敵隊數量（看得到的降落傘）。 */
@@ -87,6 +84,7 @@ final class AiLanding {
             squad.landing = best;
             squad.spots.clear();
             squad.nextRedirect = now + 60;
+            GlobalSquadDropRegistry.reserve(TeamManager.get().teamKey(self.getUUID()), best);
         }
     }
 
@@ -154,26 +152,45 @@ final class AiLanding {
             }
             double dx = p.getX() - from.x, dz = p.getZ() - from.z;
             double along = dx * dir.x + dz * dir.z, side = Math.abs(dx * dir.z - dz * dir.x);
-            if (along > 0 && along < remaining && side < Math.min(160, map.radius * 0.7)) reachable.add(p);
+            if (along > 0 && along < remaining && side < Math.min(220, map.radius * 0.8)) reachable.add(p);
         }
         if (reachable.isEmpty()) return airborne ? null : new Vec3(map.centerX, 0, map.centerZ);
-        Vec3 fallback = null;
-        int fallbackTeams = Integer.MAX_VALUE;
-        // 隨機抽樣比較，讓各隊分散
-        for (int i = 0; i < 40; i++) {
-            BlockPos p = reachable.get(self.getRandom().nextInt(reachable.size()));
-            Vec3 at = Vec3.atBottomCenterOf(p);
-            int teams = enemyTeams(self, at);
-            int near = 0;
-            for (BlockPos q : map.lootPoints) {
-                if (Math.abs(q.getX() - p.getX()) <= 30 && Math.abs(q.getZ() - p.getZ()) <= 30) near++;
-            }
-            if (teams <= 1 && near >= CLUSTER) return at;
-            if (teams < fallbackTeams) {
-                fallbackTeams = teams;
-                fallback = at;
+        // 依 48 格方格分成房區
+        Map<Long, List<BlockPos>> areas = new HashMap<>();
+        for (BlockPos p : reachable) {
+            long key = ((long) Math.floorDiv(p.getX(), 48) << 32) ^ (Math.floorDiv(p.getZ(), 48) & 0xFFFFFFFFL);
+            areas.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
+        }
+        String team = TeamManager.get().teamKey(self.getUUID());
+        var random = self.getRandom();
+        List<Vec3> spots = new ArrayList<>();
+        List<Double> weights = new ArrayList<>();
+        for (List<BlockPos> area : areas.values()) {
+            Vec3 at = Vec3.atBottomCenterOf(area.get(random.nextInt(area.size())));
+            double score = Math.min(14, area.size()) + 2;
+            score *= 0.65 + random.nextDouble() * 0.7; // ±35% 擾動
+            if (enemyTeams(self, at) > 1) score *= 0.2;
+            if (GlobalSquadDropRegistry.taken(team, at.x, at.z)) score *= 0.05; // 別隊訂走了
+            spots.add(at);
+            weights.add(score);
+        }
+        // 只在分數最高的 7 個房區裡按權重抽
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < spots.size(); i++) order.add(i);
+        order.sort(Comparator.comparingDouble((Integer i) -> weights.get(i)).reversed());
+        List<Integer> top = order.subList(0, Math.min(7, order.size()));
+        double total = 0;
+        for (int i : top) total += weights.get(i);
+        double roll = random.nextDouble() * total;
+        Vec3 chosen = spots.get(top.get(0));
+        for (int i : top) {
+            roll -= weights.get(i);
+            if (roll <= 0) {
+                chosen = spots.get(i);
+                break;
             }
         }
-        return fallback;
+        GlobalSquadDropRegistry.reserve(team, chosen);
+        return chosen;
     }
 }
