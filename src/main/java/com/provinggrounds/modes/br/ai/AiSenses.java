@@ -121,6 +121,26 @@ final class AiSenses {
         return "";
     }
 
+    /** 受創鎖敵：直接知道攻擊者在哪，認知累積推滿。 */
+    Contact lock(ServerPlayer t, long now) {
+        Contact c = contacts.computeIfAbsent(t.getUUID(), Contact::new);
+        if (!c.visible) {
+            c.pos = t.position();
+            c.vel = Vec3.ZERO;
+            c.aim = new Vec3(0, 1.3, 0);
+            c.since = now;
+            c.react = 2;
+        }
+        c.seenTick = now;
+        c.shared = false;
+        c.rough = false;
+        Meter m = meters.computeIfAbsent(t.getUUID(), k -> new Meter());
+        m.value = 1;
+        m.tick = now;
+        m.memory = true;
+        return c;
+    }
+
     /** 大概知道威脅在某個方向（帶 error 度誤差）。 */
     void alertFrom(Vec3 toward, double error, long now) {
         Vec3 dir = new Vec3(toward.x, 0, toward.z);

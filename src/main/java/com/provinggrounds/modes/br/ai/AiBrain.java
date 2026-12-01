@@ -127,6 +127,7 @@ final class AiBrain {
         this.pro = new AiPro(this);
         this.suppression = new AiSuppression(this);
         this.playbook = new AiPlaybook(this);
+        this.retaliate = new AiRetaliate(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -223,7 +224,7 @@ final class AiBrain {
 
     private final List<BooleanSupplier> tactics = List.of(
         this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
-        this::doEvade, this::doHazard, this::doConfused, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
+        this::doEvade, this::doHazard, this::doRetaliate, this::doConfused, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
         this::doSoloRun, this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doPlaybook, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
@@ -235,13 +236,14 @@ final class AiBrain {
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
     /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
-    private static final int URGENT_TACTICS = 11, ENGAGE_INDEX = 24;
+    private static final int URGENT_TACTICS = 12, ENGAGE_INDEX = 25;
 
     private final AiProgress progress = new AiProgress();
     private final AiAmbush ambush;
     final AiPro pro;
     private final AiSuppression suppression;
     private final AiPlaybook playbook;
+    private final AiRetaliate retaliate;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     private boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -583,12 +585,12 @@ final class AiBrain {
     private boolean doEngage() {
         if (target == null) return false;
         // 獨狼：不隨便開槍暴露位置。只打貼臉的、背對自己的，或自己已經被打
-        if (mode() == SquadMode.SOLO && senses.hits.isEmpty() && !thirdParty.striking() && !ambush.active() && !strong()) {
+        if (mode() == SquadMode.SOLO && senses.hits.isEmpty() && !thirdParty.striking() && !ambush.active() && !strong() && !retaliate.active()) {
             double d = target.predicted(now).distanceToSqr(self.position());
             if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35)) return false;
         }
         // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
-        if (thirdParty.holding() && senses.hits.isEmpty() && !ambush.active() && target.predicted(now).distanceToSqr(self.position()) > 20 * 20) return false;
+        if (thirdParty.holding() && senses.hits.isEmpty() && !ambush.active() && !retaliate.active() && target.predicted(now).distanceToSqr(self.position()) > 20 * 20) return false;
         nav.priority = 2;
         if (!combat.engage(target)) return false;
         loot.interrupt();
@@ -907,7 +909,7 @@ final class AiBrain {
 
     /** 孤狼身在 4 格內沒有任何實心掩體的空地：切刀（有威脅就拿槍蛇行）全速衝向下一棟建築，不在空地停下。 */
     private boolean doSoloRun() {
-        if (mode() != SquadMode.SOLO || (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 8 * 8)) return false;
+        if (mode() != SquadMode.SOLO || retaliate.active() || (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 8 * 8)) return false;
         boolean open = self.serverLevel().canSeeSky(self.blockPosition().above()) && wallSides(4) == 0;
         if (!open) {
             soloCover = null;
@@ -1265,7 +1267,7 @@ final class AiBrain {
         return c != null && c.started() && c.isOutside(self.getX(), self.getZ());
     }
 
-    void onHurt(DamageSource source) {
+    void onHurt(DamageSource source, float amount, float healthAfter) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID())) return;
         long t = self.server.getTickCount();
@@ -1274,6 +1276,21 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         AiSenses.Alert before = senses.alert;
+        // 挨打太多：直接鎖定攻擊者並選反制策略（覆寫消音迷惘）
+        if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
+            && !br.isDowned(self.getUUID()) && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
+            now = t;
+            if (retaliate.onHit(shooter, amount, healthAfter, t)) {
+                suppression.clear();
+                loot.interrupt();
+                lastEnemyHit = t;
+                rescue.noteHit();
+                senses.onHurt(source, t);
+                board.raiseEmergency(t);
+                tactic = null;
+                return;
+            }
+        }
         // 消音冷槍：不把真實方向寫進記憶與小隊黑板
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter
             && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())
@@ -1303,6 +1320,13 @@ final class AiBrain {
             board.raiseEmergency(now);
             tactic = null;
         }
+    }
+
+    private boolean doRetaliate() {
+        if (!retaliate.tick()) return false;
+        loot.interrupt();
+        nav.priority = 2;
+        return true;
     }
 
     private boolean doConfused() {

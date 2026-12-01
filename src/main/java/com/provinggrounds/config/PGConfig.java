@@ -43,6 +43,8 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
     public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
     public final ForgeConfigSpec.BooleanValue brAiPlaybook;
+    public final ForgeConfigSpec.DoubleValue brAiLockSingle, brAiLockWindow, brAiLockHealth, brAiRetreatRatio, brAiPressRatio;
+    public final ForgeConfigSpec.IntValue brAiLockCooldown;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -461,6 +463,13 @@ public class PGConfig {
         brAiDropRadius = builder.comment("AI 小隊跳傘落點互斥半徑（格）；地圖寬度的 18% 比這個大時用 18%")
             .defineInRange("drop_exclusion_radius_v2", 240.0, 48.0, 600.0);
         brAiPlaybook = builder.comment("AI 小隊使用進攻戰術（夾擊、破點、煙幕、假攻）").define("offense_playbook", true);
+        brAiLockSingle = builder.comment("AI 受創鎖敵：單次傷害門檻（以 20 血為單位，依最大血量等比放大；100 血時 6 = 30）")
+            .defineInRange("damage_lock_single", 6.0, 0.5, 20.0);
+        brAiLockWindow = builder.comment("AI 受創鎖敵：3 秒內累計傷害門檻（以 20 血為單位）").defineInRange("damage_lock_window", 8.0, 0.5, 40.0);
+        brAiLockHealth = builder.comment("AI 受創鎖敵：血量掉到這個比例以下就鎖敵").defineInRange("damage_lock_health_ratio", 0.5, 0.05, 1.0);
+        brAiLockCooldown = builder.comment("AI 受創鎖敵後幾 tick 內不重新選策略").defineInRange("damage_lock_cooldown_ticks", 60, 10, 600);
+        brAiRetreatRatio = builder.comment("血量低於這個比例時選撤退打藥").defineInRange("damage_lock_retreat_ratio", 0.45, 0.05, 1.0);
+        brAiPressRatio = builder.comment("血量高於這個比例才會正面反壓制").defineInRange("damage_lock_press_ratio", 0.65, 0.05, 1.0);
         builder.pop();
 
         builder.comment("大廳分隊與大編制 AI 隊").push("squad");

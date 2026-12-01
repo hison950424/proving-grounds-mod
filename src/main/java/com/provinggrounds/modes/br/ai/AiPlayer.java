@@ -81,9 +81,12 @@ public class AiPlayer extends ServerPlayer {
     @javax.annotation.Nullable
     Vec3 coverSpot() { return brain.combat.coverSpot(); }
 
-    void hurtBy(DamageSource source) {
+    /** 最近一次受傷在護甲減免前的數值。 */
+    float rawDamage;
+
+    void hurtBy(DamageSource source, float amount, float healthAfter) {
         try {
-            brain.onHurt(source);
+            brain.onHurt(source, amount, healthAfter);
         } catch (RuntimeException e) {
             reportError(e);
         }

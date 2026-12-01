@@ -37,6 +37,12 @@ final class AiConfig {
     static double dropRadius() { return get(PGConfig.SERVER.brAiDropRadius, 240.0); }
     static int bigSquad() { return get(PGConfig.SERVER.brSquadBigSize, 4); }
     static int groupSize() { return get(PGConfig.SERVER.brSquadGroupSize, 4); }
+    static double lockSingle() { return get(PGConfig.SERVER.brAiLockSingle, 6.0); }
+    static double lockWindow() { return get(PGConfig.SERVER.brAiLockWindow, 8.0); }
+    static double lockHealthRatio() { return get(PGConfig.SERVER.brAiLockHealth, 0.5); }
+    static int lockCooldownTicks() { return get(PGConfig.SERVER.brAiLockCooldown, 60); }
+    static double retreatRatio() { return get(PGConfig.SERVER.brAiRetreatRatio, 0.45); }
+    static double pressRatio() { return get(PGConfig.SERVER.brAiPressRatio, 0.65); }
     static boolean playbook() { return get(PGConfig.SERVER.brAiPlaybook, true); }
     static boolean discipline() { return get(PGConfig.SERVER.brAiDiscipline, true); }
     static int disciplineStage() { return get(PGConfig.SERVER.brAiDisciplineStage, 4); }

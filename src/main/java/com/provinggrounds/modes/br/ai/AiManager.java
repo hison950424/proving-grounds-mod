@@ -118,10 +118,19 @@ public final class AiManager {
         }
     }
 
+    /** 記下護甲減免前的傷害（受創鎖敵用）。 */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public static void onRawHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
+        if (event.getEntity() instanceof AiPlayer ai) ai.rawDamage = event.getAmount();
+    }
+
     /** AI 受傷：只告訴它傷害大約從哪個方向來。 */
     @SubscribeEvent
     public static void onDamage(LivingDamageEvent event) {
-        if (event.getEntity() instanceof AiPlayer ai && event.getAmount() > 0) ai.hurtBy(event.getSource());
+        if (event.getEntity() instanceof AiPlayer ai && event.getAmount() > 0) {
+            ai.hurtBy(event.getSource(), Math.max(ai.rawDamage, event.getAmount()), ai.getHealth() - event.getAmount());
+            ai.rawDamage = 0;
+        }
     }
 
     @SubscribeEvent

@@ -39,6 +39,9 @@ final class AiSuppression {
         return "";
     }
 
+    /** 已經鎖定攻擊者：解除迷惘。 */
+    void clear() { confusedUntil = 0; }
+
     boolean confused() { return brain.now < confusedUntil; }
 
     /** 這個攻擊者是不是「看不到來源的消音冷槍」。 */
