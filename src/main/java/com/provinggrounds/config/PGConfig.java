@@ -44,6 +44,9 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
     public final ForgeConfigSpec.BooleanValue brAiPlaybook;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
+    public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
+    public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
+    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> airdropScopes;
     public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
     public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
@@ -374,6 +377,16 @@ public class PGConfig {
             .defineInRange("spawn_height", 260, 100, 318);
         brAirdropFallSpeed = builder.comment("空投下降速度（格/秒）")
             .defineInRange("fall_speed", 8.0, 1.0, 60.0);
+        airdropAi2 = builder.comment("空投箱保底 AI-2 數量").defineInRange("guaranteed_ai2", 4, 0, 16);
+        airdropCar = builder.comment("空投箱保底 CAR 急救包數量").defineInRange("guaranteed_car", 2, 0, 8);
+        airdropSurv = builder.comment("空投箱保底 Surv12 手術包數量").defineInRange("guaranteed_surv12", 1, 0, 4);
+        airdropAmmoMin = builder.comment("空投槍最少附幾組子彈").defineInRange("gun_ammo_stacks_min", 2, 0, 6);
+        airdropAmmoMax = builder.comment("空投槍最多附幾組子彈").defineInRange("gun_ammo_stacks_max", 3, 0, 6);
+        airdropNetheriteChance = builder.comment("空投防具每一件各自升級成獄髓的機率（沒中就是鑽石）")
+            .defineInRange("netherite_upgrade_chance", 0.25, 0.0, 1.0);
+        airdropScopes = builder.comment("空投保底高倍鏡抽選清單（配件 ID）").defineList("high_power_scopes",
+            java.util.List.of("tacz:scope_standard_8x", "tacz:scope_elcan_4x", "suffuse:scope_acogta01", "tacz:scope_vudu"),
+            o -> o instanceof String);
         builder.pop();
 
         builder.push("health");
