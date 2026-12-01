@@ -179,6 +179,8 @@ final class AiSenses {
         return new Vec3(0, t.getEyeHeight(), 0);
     }
 
+    private static final double CLOSE_AWARE = 16;
+
     /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
@@ -191,7 +193,7 @@ final class AiSenses {
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);
         if (dist > range) return null;
-        if (dist > 2.5 && !inView(t.position())) return null; // 前方半球（貼身時一定察覺）
+        if (dist > CLOSE_AWARE && !inView(t.position())) return null; // 前方半球；16 格內沒有牆擋著一定察覺
         // 一律瞄頭部中心；頭被擋住、身體露出來時才打露出的部位
         Vec3 head = headCenter(t);
         if (canSee(self.getEyePosition(), t.position().add(head))) return head;

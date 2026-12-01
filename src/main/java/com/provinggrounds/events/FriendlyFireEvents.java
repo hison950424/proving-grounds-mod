@@ -33,6 +33,7 @@ public final class FriendlyFireEvents {
         if (attacker == victim) return true;
         if (!TeamManager.get().isSameTeam(attacker, victim)) return true;
         if (SpecialHooks.forceFriendlyFire(attacker, victim)) return true;
+        if (com.provinggrounds.venue.VenueCombat.openFire(attacker, victim)) return true; // 訓練場、迷你死鬥
         return LobbyManager.get().friendlyFire();
     }
 

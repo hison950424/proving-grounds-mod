@@ -123,6 +123,7 @@ final class AiBrain {
         this.bag = new AiBag(this);
         this.rescue = new AiRescue(this);
         this.status = new AiStatus(this);
+        this.ambush = new AiAmbush(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -142,6 +143,7 @@ final class AiBrain {
         sprint = false;
         dropVelocity = null;
         wantCrouch = false;
+        runForced = false;
         stationary = false;
         nav.priority = 1;
         nav.resetOutputs();
@@ -214,10 +216,10 @@ final class AiBrain {
 
     private final List<BooleanSupplier> tactics = List.of(
         this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
-        this::doEvade, this::doHazard, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
+        this::doEvade, this::doHazard, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
         this::doPrefire, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
-        this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalHearing, this::goalThirdParty,
+        this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
         this::goalHighGround, this::goalPatrol);
     @Nullable private BooleanSupplier tactic, goal;
@@ -226,9 +228,15 @@ final class AiBrain {
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
     /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
-    private static final int URGENT_TACTICS = 9, ENGAGE_INDEX = 17;
+    private static final int URGENT_TACTICS = 10, ENGAGE_INDEX = 18;
 
     private final AiProgress progress = new AiProgress();
+    private final AiAmbush ambush;
+    /** 這 tick 在落地逃逸／搶槍：強制不蹲、衝刺。 */
+    private boolean runForced;
+    private long nextEscapeSmoke;
+
+    void forceRun() { runForced = true; }
     /** 這個行為的移動目標被拒絕（黑名單、圈外、3 秒沒進展）。 */
     private boolean moveRefused;
     /** 這個行為是在進圈或救人：不套用圈外過濾與進展看門狗。 */
@@ -282,6 +290,14 @@ final class AiBrain {
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
         boolean interrupt = checkEmergency() | checkCloseThreat();
+        if (ambush.sense(target)) { // 突襲：1 tick 內放下手邊的事、重新決定
+            loot.interrupt();
+            if (self.isUsingItem() && combat.bestGunSlot(12) >= 0) support.interruptHealing();
+            board.raiseEmergency(now);
+            tactic = null;
+            goal = null;
+            interrupt = true;
+        }
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
@@ -332,7 +348,18 @@ final class AiBrain {
     private boolean crisis() {
         if (now - lastEnemyHit <= 10) return true;
         if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 36) return true;
-        return outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
+        return ambush.active() || outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
+    }
+
+    private boolean doAmbush() {
+        if (!ambush.tick(target)) return false;
+        nav.priority = 2;
+        return true;
+    }
+
+    /** 血量健康、手上有槍：獨狼也敢主動出擊。 */
+    private boolean strong() {
+        return self.getHealth() >= self.getMaxHealth() * 0.75f && combat.bestGunSlot(20) >= 0;
     }
 
     /** 緊急中斷：剛被打、血量剛跌破拉扯門檻、敵人剛貼臉、聽到拉插銷。 */
@@ -484,6 +511,7 @@ final class AiBrain {
     }
 
     private boolean doRush() {
+        if (ambush.active() && combat.bestGunSlot(12) >= 0) return false;
         if (!rushing() || (target != null && target.visible
             && (combat.bestGunSlot(20) >= 0 || target.predicted(now).distanceToSqr(self.position()) <= 16))) return false;
         if (!loot.tick(false)) return false;
@@ -523,12 +551,12 @@ final class AiBrain {
     private boolean doEngage() {
         if (target == null) return false;
         // 獨狼：不隨便開槍暴露位置。只打貼臉的、背對自己的，或自己已經被打
-        if (mode() == SquadMode.SOLO && senses.hits.isEmpty() && !thirdParty.striking()) {
+        if (mode() == SquadMode.SOLO && senses.hits.isEmpty() && !thirdParty.striking() && !ambush.active() && !strong()) {
             double d = target.predicted(now).distanceToSqr(self.position());
             if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35)) return false;
         }
         // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
-        if (thirdParty.holding() && senses.hits.isEmpty() && target.predicted(now).distanceToSqr(self.position()) > 20 * 20) return false;
+        if (thirdParty.holding() && senses.hits.isEmpty() && !ambush.active() && target.predicted(now).distanceToSqr(self.position()) > 20 * 20) return false;
         nav.priority = 2;
         if (!combat.engage(target)) return false;
         loot.interrupt();
@@ -787,7 +815,7 @@ final class AiBrain {
     /** 不追擊：獨狼、雙人離隊友超過 14 格、雙人面對三人以上。 */
     boolean restrained() {
         SquadMode m = mode();
-        if (m == SquadMode.SOLO) return !thirdParty.striking();
+        if (m == SquadMode.SOLO) return !(thirdParty.striking() || strong());
         if (m != SquadMode.DUO) return false;
         AiPlayer mate = partner();
         if (mate != null && mate.distanceToSqr(self) > 14 * 14) return true;
@@ -795,32 +823,42 @@ final class AiBrain {
     }
 
     /**
-     * 靜步摸近：聽到或剛看丟的敵人在 14 格內、牆後，而且自己沒在挨打，就蹲走（沒有腳步聲）。
-     * 毒圈逼近、多方夾擊、附近有隊友倒地要救時改回全速。獨狼在附近有動靜或決賽圈時也蹲走。
+     * 靜步摸近：只在室內或實心牆後、知道 10 格內有看不到的敵人、而且自己沒在挨打時短暫蹲走。
+     * 露天空地一律正常跑；突襲應急、毒圈逼近、多方夾擊、附近有隊友倒地要救時也不蹲。
      */
     private boolean sneaking() {
-        if (outsideZone() || (target != null && target.visible) || senses.hits.stream().anyMatch(h -> now - h.tick() < 60)) return false;
+        if (ambush.active() || outsideZone() || (target != null && target.visible)
+            || senses.hits.stream().anyMatch(h -> now - h.tick() < 60)) return false;
         if (circle != null && circle.started() && circle.isShrinking() && shouldMoveIn(circle)) return false;
-        if (mode() == SquadMode.SOLO) {
-            if (circle != null && AiHighGround.finale(circle)) return true;
-            if (hearing.recent().stream().anyMatch(h -> now - h.tick() < 120 && h.pos().distanceToSqr(self.position()) < 48 * 48)) return true;
-        }
+        if (self.serverLevel().canSeeSky(self.blockPosition().above()) && !besideWall()) return false;
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
             if (mate != self && br != null && br.isDowned(mate.getUUID()) && mate.distanceToSqr(self) < 30 * 30) return false;
         }
         List<Vec3> near = new ArrayList<>();
         for (AiSenses.Contact c : senses.contacts.values()) {
-            if (!c.visible && !c.rough && now - c.seenTick < 200 && c.pos.distanceToSqr(self.position()) < 14 * 14) near.add(c.pos);
+            if (!c.visible && !c.rough && now - c.seenTick < 200 && c.pos.distanceToSqr(self.position()) < 10 * 10) near.add(c.pos);
         }
         for (AiHearing.Heard h : hearing.recent()) {
             if (now - h.tick() < 120 && h.kind() != AISoundEventBus.Kind.EXPLOSION && h.kind() != AISoundEventBus.Kind.THROW
-                && h.pos().distanceToSqr(self.position()) < 14 * 14
+                && h.pos().distanceToSqr(self.position()) < 10 * 10
                 && !senses.canSee(self.getEyePosition(), h.pos().add(0, 1.2, 0))) near.add(h.pos());
         }
         if (near.isEmpty()) return false;
         // 兩邊夾擊（方向差超過 100 度）：不潛行
         Vec3 first = near.get(0).subtract(self.position()).normalize();
         return near.stream().noneMatch(p -> p.subtract(self.position()).normalize().dot(first) < -0.17);
+    }
+
+    /** 兩格內有跟頭一樣高的實心方塊（貼著牆或轉角）。 */
+    private boolean besideWall() {
+        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.2, self.getZ());
+        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            for (int d = 1; d <= 2; d++) {
+                BlockPos p = head.relative(side, d);
+                if (self.serverLevel().getBlockState(p).isCollisionShapeFullBlock(self.serverLevel(), p)) return true;
+            }
+        }
+        return false;
     }
 
     /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */
@@ -906,6 +944,51 @@ final class AiBrain {
         state = "切刀跑圈";
         zoneMove = true;
         travelFlat(zoneGoal(circle), 4);
+        return true;
+    }
+
+    /** 孤狼與雙人殘編的游擊戰術：劣勢拉煙撤離、提早規劃進圈、狀態好就繞側翼收割。 */
+    private boolean goalGuerrilla() {
+        if (mode() == SquadMode.FULL || rushing()) return false;
+        int close = 0;
+        AiSenses.Contact nearest = null;
+        for (AiSenses.Contact c : senses.contacts.values()) {
+            if (now - c.seenTick > 100 || c.pos.distanceToSqr(self.position()) > 40 * 40) continue;
+            close++;
+            if (nearest == null || c.pos.distanceToSqr(self.position()) < nearest.pos.distanceToSqr(self.position())) nearest = c;
+        }
+        boolean weak = self.getHealth() < self.getMaxHealth() * 0.5f || close >= (mode() == SquadMode.SOLO ? 2 : 3);
+        if (weak && nearest != null) {
+            loot.interrupt();
+            if (now >= nextEscapeSmoke && combat.throwSmoke(combat.selfScreen(nearest.pos))) nextEscapeSmoke = now + 400;
+            Vec3 away = self.position().subtract(nearest.pos).multiply(1, 0, 1);
+            away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
+            travelFlat(zoneClamp(self.position().add(away.scale(30))), 3);
+            state = "游擊：撤離轉點";
+            return true;
+        }
+        if (circle != null && circle.nextRadius() >= 0 && circle.secondsLeft() < 90 && !loot.busy()
+            && Math.hypot(self.getX() - circle.nextX(), self.getZ() - circle.nextZ()) > circle.nextRadius() * 0.85) {
+            loot.interrupt();
+            zoneMove = true;
+            travelFlat(zoneGoal(circle), 4);
+            state = "游擊：提早進圈";
+            return true;
+        }
+        if (!strong()) return false;
+        AiHearing.Heard fight = null;
+        for (AiHearing.Heard h : hearing.recent()) {
+            double d = h.pos().distanceToSqr(self.position());
+            if (h.kind() == AISoundEventBus.Kind.GUNFIRE && now - h.tick() < 200 && d > 30 * 30 && d < 64 * 64) fight = h;
+        }
+        if (fight == null) return false;
+        Vec3 to = fight.pos().subtract(self.position()).multiply(1, 0, 1).normalize();
+        double turn = (self.getId() & 1) == 0 ? 18 : -18;
+        Vec3 flank = fight.pos().add(-to.z * turn, 0, to.x * turn);
+        if (!zoneAllows(flank) || flank.distanceToSqr(self.position()) < 6 * 6) return false;
+        loot.interrupt();
+        travelFlat(flank, 4);
+        state = "游擊：繞側翼收割";
         return true;
     }
 
@@ -1334,7 +1417,14 @@ final class AiBrain {
             crouching = wantCrouch;
             board.lock(AIBlackboard.Lock.CROUCH, now);
         }
-        boolean crouch = crouching || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
+        // 露天移動中不該蹲的，立刻站起來（不等鎖定時間）；逃逸搶槍時強制站直衝刺
+        if (crouching && !wantCrouch && (runForced || (move.lengthSqr() > 0.01
+            && self.serverLevel().canSeeSky(self.blockPosition().above())))) crouching = false;
+        if (runForced) {
+            crouching = false;
+            sprint = true;
+        }
+        boolean crouch = (crouching && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
@@ -1447,7 +1537,7 @@ final class AiBrain {
         double remaining = br.planeRemaining();
         double speed = lastRemaining > remaining ? lastRemaining - remaining : 1.5; // 飛機每 tick 前進幾格
         lastRemaining = remaining;
-        // 各隊在「航線最接近自己落點」的前後 1.5 秒內挑一個時間跳
+        // 各隊在「航線最接近自己落點」的前後 2.5 秒內挑一個時間跳
         if (along / Math.max(0.1, speed) > squad.jumpOffset && remaining > Math.max(15, speed * 35)) {
             jumpAt = -1;
             return;

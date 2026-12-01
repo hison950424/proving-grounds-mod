@@ -55,12 +55,34 @@ final class AiLanding {
         return n;
     }
 
+    /** 48 格內正往同一個方向滑翔的別隊成員（平均位置）；沒有回傳 null。 */
+    @Nullable
+    private static Vec3 gliders(AiPlayer self, Vec3 spot) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        TeamManager teams = TeamManager.get();
+        Vec3 heading = spot.subtract(self.position()).multiply(1, 0, 1).normalize();
+        Vec3 sum = Vec3.ZERO;
+        int n = 0;
+        for (var p : self.serverLevel().players()) {
+            if (p == self || !br.isAliveParticipant(p.getUUID()) || !br.isAirborne(p.getUUID())
+                || teams.isSameTeam(p.getUUID(), self.getUUID())
+                || Math.hypot(p.getX() - self.getX(), p.getZ() - self.getZ()) > 48) continue;
+            Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
+            if (look.dot(heading) < 0.5) continue;
+            sum = sum.add(p.position());
+            n++;
+        }
+        return n == 0 ? null : sum.scale(1.0 / n);
+    }
+
     /** 空中改道：原落點擠了兩名以上敵人，改飛最近、沒人爭、盡量在安全區內的房區。 */
     static void redirect(AiPlayer self, long now) {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         Vec3 spot = squad.landing;
         MapRegistry.BRMap map = BattleRoyaleMode.get().getMap();
-        if (spot == null || map == null || now < squad.nextRedirect || divers(self, spot, true) < 2) return;
+        if (spot == null || map == null || now < squad.nextRedirect) return;
+        Vec3 crowd = BattleRoyaleMode.get().isChuteOpen(self.getUUID()) ? gliders(self, spot) : null;
+        if (crowd == null && divers(self, spot, true) < 2) return;
         double height = Math.max(0, self.getY() - spot.y);
         double reach = height * (BattleRoyaleMode.get().isChuteOpen(self.getUUID()) ? 1.0 : 2.0);
         Circle circle = BattleRoyaleMode.get().circle();
@@ -72,6 +94,13 @@ final class AiLanding {
             Vec3 at = Vec3.atBottomCenterOf(p);
             if (at.distanceToSqr(spot) < 40 * 40 || divers(self, at, false) > 0) continue;
             double score = flat;
+            if (crowd != null) { // 有別隊跟著飛：往背離他們的扇區大幅偏轉，越遠越好
+                Vec3 away = self.position().subtract(crowd).multiply(1, 0, 1).normalize();
+                Vec3 to = at.subtract(self.position()).multiply(1, 0, 1).normalize();
+                if (away.dot(to) < 0.25) continue;
+                String key = TeamManager.get().teamKey(self.getUUID());
+                score = -Math.min(160, GlobalSquadDropRegistry.nearest(key, at.x, at.z)) - away.dot(to) * 40 + flat * 0.2;
+            }
             if (circle != null && circle.nextRadius() >= 0) {
                 score += Math.max(0, Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ()) - circle.nextRadius()) * 1.5;
             }
@@ -154,6 +183,7 @@ final class AiLanding {
             double along = dx * dir.x + dz * dir.z, side = Math.abs(dx * dir.z - dz * dir.x);
             if (along > 0 && along < remaining && side < Math.min(220, map.radius * 0.8)) reachable.add(p);
         }
+        if (reachable.isEmpty() && !airborne) reachable.addAll(map.lootPoints); // 航線附近沒有房區：全圖找
         if (reachable.isEmpty()) return airborne ? null : new Vec3(map.centerX, 0, map.centerZ);
         // 依 48 格方格分成房區
         Map<Long, List<BlockPos>> areas = new HashMap<>();
@@ -163,33 +193,45 @@ final class AiLanding {
         }
         String team = TeamManager.get().teamKey(self.getUUID());
         var random = self.getRandom();
+        Circle circle = br.circle();
         List<Vec3> spots = new ArrayList<>();
-        List<Double> weights = new ArrayList<>();
+        List<Double> loot = new ArrayList<>();
+        List<Double> apart = new ArrayList<>();
+        List<Boolean> safe = new ArrayList<>();
         for (List<BlockPos> area : areas.values()) {
             Vec3 at = Vec3.atBottomCenterOf(area.get(random.nextInt(area.size())));
-            double score = Math.min(14, area.size()) + 2;
-            score *= 0.65 + random.nextDouble() * 0.7; // ±35% 擾動
-            if (enemyTeams(self, at) > 1) score *= 0.2;
-            if (GlobalSquadDropRegistry.taken(team, at.x, at.z)) score *= 0.05; // 別隊訂走了
             spots.add(at);
-            weights.add(score);
+            loot.add(Math.min(14, area.size()) / 14.0);
+            apart.add(GlobalSquadDropRegistry.nearest(team, at.x, at.z));
+            safe.add(circle == null || circle.nextRadius() < 0
+                || Math.hypot(at.x - circle.nextX(), at.z - circle.nextZ()) <= circle.nextRadius());
         }
-        // 只在分數最高的 7 個房區裡按權重抽
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < spots.size(); i++) order.add(i);
-        order.sort(Comparator.comparingDouble((Integer i) -> weights.get(i)).reversed());
-        List<Integer> top = order.subList(0, Math.min(7, order.size()));
-        double total = 0;
-        for (int i : top) total += weights.get(i);
-        double roll = random.nextDouble() * total;
-        Vec3 chosen = spots.get(top.get(0));
-        for (int i : top) {
-            roll -= weights.get(i);
-            if (roll <= 0) {
-                chosen = spots.get(i);
-                break;
+        // 只在安全區內的房區裡挑；一個都沒有才全部考慮
+        boolean anySafe = safe.contains(true);
+        boolean contested = apart.stream().anyMatch(d -> d != Double.POSITIVE_INFINITY);
+        List<Integer> pool = new ArrayList<>();
+        for (double tier : GlobalSquadDropRegistry.TIERS) {
+            for (int i = 0; i < spots.size(); i++) {
+                if ((!anySafe || safe.get(i)) && apart.get(i) >= tier) pool.add(i);
             }
+            if (!pool.isEmpty()) break;
         }
+        double widest = 1;
+        for (int i : pool) {
+            if (apart.get(i) != Double.POSITIVE_INFINITY) widest = Math.max(widest, apart.get(i));
+        }
+        Map<Integer, Double> score = new HashMap<>();
+        for (int i : pool) {
+            // 已經有人訂點：距離佔八成、物資兩成；第一隊只看物資加隨機
+            double s = contested ? 0.8 * Math.min(1, apart.get(i) / widest) + 0.2 * loot.get(i)
+                : loot.get(i) * (0.65 + random.nextDouble() * 0.7);
+            if (apart.get(i) < GlobalSquadDropRegistry.FAR) s *= 0.9;
+            if (enemyTeams(self, spots.get(i)) > 1) s *= 0.5;
+            score.put(i, s);
+        }
+        pool.sort(Comparator.comparingDouble((Integer i) -> score.get(i)).reversed());
+        // 前 3 名裡隨機
+        Vec3 chosen = spots.get(pool.get(random.nextInt(Math.min(3, pool.size()))));
         GlobalSquadDropRegistry.reserve(team, chosen);
         return chosen;
     }

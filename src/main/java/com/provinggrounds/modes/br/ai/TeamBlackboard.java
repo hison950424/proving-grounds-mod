@@ -48,7 +48,7 @@ final class TeamBlackboard {
     final Map<UUID, Vec3> spots = new HashMap<>();
     long nextRedirect;
     /** 比航線最近點早（正）或晚（負）幾 tick 跳機。 */
-    final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-30, 31);
+    final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-50, 51);
 
     /** 每 10 tick 重新統計還活著、站著的隊友。 */
     void refreshMode(AiPlayer self, long now) {

@@ -74,6 +74,11 @@ public final class VenueManager {
         return id == null ? null : byId(id);
     }
 
+    /** 走路換區（VenueCombat）：只改所在場地，不傳送、不動物品。 */
+    static void setCurrent(ServerPlayer p, Venue v) {
+        CURRENT.put(p.getUUID(), v.id());
+    }
+
     /** 從選單選第 index 個（visible 的順序）。 */
     public static void goTo(ServerPlayer p, int index) {
         List<Venue> list = visible();
@@ -171,7 +176,8 @@ public final class VenueManager {
             && com.provinggrounds.modes.arena.ArenaManager.isParticipant(attacker.getUUID())) return; // 對戰中照隊伍規則
         Venue v = current(victim), a = current(attacker);
         boolean pvp = v != null && v.has("pvp") && a != null && a.id().equals(v.id());
-        if (!pvp) event.setCanceled(true);
+        // 訓練場彼此打得中（傷害在 VenueCombat 歸零）
+        if (!pvp && !VenueCombat.openFire(attacker, victim)) event.setCanceled(true);
     }
 
     /** respawn 場地：死掉就在場內隨機重生。 */

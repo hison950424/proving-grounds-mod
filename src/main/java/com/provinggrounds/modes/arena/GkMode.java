@@ -51,6 +51,8 @@ public final class GkMode extends ArenaMode {
     /** 每位玩家目前連續「身上沒有武器」的秒數（滿 5 秒自動補發並清除剛剛丟棄的武器）。 */
     private final Map<UUID, Integer> unarmedSeconds = new HashMap<>();
     private int armorTier;
+    /** 冠軍已經產生：同一刻的第二個擊殺不再結算。 */
+    private boolean matchEnded;
 
     public GkMode(MinecraftServer server, int multiplier) {
         super(server);
@@ -136,7 +138,7 @@ public final class GkMode extends ArenaMode {
     /** 擊殺數到門檻就晉級一階；多出來的擊殺帶到下一階段（同一刻兩個擊殺不會被吃掉）。回傳是否結束比賽。 */
     private boolean checkAdvance(Progress pr) {
         int need = needed(pr);
-        if (pr.kills < need || isEnding()) return false;
+        if (pr.kills < need || matchEnded || isEnding()) return false;
         pr.kills -= need;
         return advance(pr);
     }
@@ -324,13 +326,16 @@ public final class GkMode extends ArenaMode {
 
     /** 晉級一階（整隊換武器）；完成最後階段就獲勝。回傳是否結束比賽。 */
     private boolean advance(Progress pr) {
-        pr.stage++;
-        if (pr.stage > stages()) {
+        // 階段永遠停在合法範圍（1～stages）；最後一階完成直接結算，不再往下一格取武器
+        if (pr.stage >= stages()) {
+            if (matchEnded || isEnding()) return true;
+            matchEnded = true;
             Set<UUID> winners = new HashSet<>();
             for (ArenaPlayer ap : players.values()) if (ap.teamKey.equals(pr.key)) winners.add(ap.id);
             endMatch(Component.literal(pr.label + " 成為槍王！").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), winners);
             return true;
         }
+        pr.stage++;
         String cat = order.get(pr.stage - 1).name();
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
@@ -383,8 +388,9 @@ public final class GkMode extends ArenaMode {
     protected String statusLine(ArenaPlayer viewer) {
         Progress pr = progress.get(viewer.teamKey);
         if (pr == null || stages() == 0) return "";
-        String next = pr.stage < stages() ? "　下一階段：" + order.get(pr.stage).name() : "　最後一階段！";
-        return "第 " + pr.stage + "／" + stages() + " 階段：" + order.get(pr.stage - 1).name() + "　擊殺 " + pr.kills + "/" + needed(pr) + next;
+        int stage = Math.max(1, Math.min(stages(), pr.stage));
+        String next = stage < stages() ? "　下一階段：" + order.get(stage).name() : "　最後一階段！";
+        return "第 " + stage + "／" + stages() + " 階段：" + order.get(stage - 1).name() + "　擊殺 " + pr.kills + "/" + needed(pr) + next;
     }
 
     @Override

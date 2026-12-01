@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **突襲應變／跳傘分散／靜步與游擊／槍王崩潰／場地規則（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` R1～R9。槍王崩潰根因：`GkMode.statusLine` 在階段超過上限後仍取 `order.get(stage-1)`；現在階段不再超過上限並加 `matchEnded`。自行決定：交戰中不強制衝刺（TACZ 衝刺時不能開槍），只有無槍逃逸／搶槍強制；場地依 30 格內最近座標切換。
 - **編譯狀態（2026-12-01 14:33）**：使用者回報 `95d07fb` 編譯成功（0.43.1 jar；含 `357f02a`、`91ad911`、`9b834e0`、`95d07fb` 四批）。下一步是遊戲內實測：`docs/TESTING.md` Q、P、N、M 與更早各段；修正實測問題優先於新功能。下面條目寫的「尚未編譯」以本條為準。
 - **AI 防震盪／防死循環（2026-12-01，網路版本 44，尚未編譯）**：安全區硬性過濾（`zoneAllows`）、進展看門狗（`AiProgress`）、黑名單 400 tick（含掉落物 UUID）、行動鎖定 40 tick。測試 `docs/TESTING.md` Q1～Q5；最需留意誤判放棄（繞路、樓梯）。自行決定：倒地爬行、進圈、躲雷、出毒火、看得到敵人時的移動不套用看門狗。
 - **大廳提示／跑酷方塊／偵測器／AI 微操（2026-12-01，Claude Sonnet 5.5，網路版本 44，尚未編譯）**：使用者貼的 5 項需求。下一步請使用者跑「一鍵編譯與部署.bat」（這批連同 `357f02a`、`91ad911` 都還沒確認能編譯），有紅字先修；測試 `docs/TESTING.md` P1～P9。

@@ -343,6 +343,8 @@ final class AiSupport {
         return null;
     }
 
+    boolean hasCover() { return cover != null; }
+
     boolean moveToCover(Vec3 threat) {
         if (cover == null || brain.now > coverUntil) {
             cover = findCover(threat);

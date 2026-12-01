@@ -185,7 +185,7 @@ final class AiHearing {
             && brain.mode() != SquadMode.SOLO) {
             brain.walkTo(focus.pos(), 6);
             brain.moving();
-            brain.sprint = false;
+            if (!self.serverLevel().canSeeSky(self.blockPosition().above())) brain.sprint = false; // 露天照常跑
             brain.lookAt(at);
             return "朝聲源摸點";
         }

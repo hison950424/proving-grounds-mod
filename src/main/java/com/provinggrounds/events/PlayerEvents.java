@@ -49,6 +49,7 @@ public class PlayerEvents {
         if (!GameManager.get().isInGame()) return;
         // BR 的擊殺/死亡/助攻由 BattleRoyaleMode 自己記錄，避免重複計算
         if (GameManager.get().getMode() == GameManager.GameMode.BATTLE_ROYALE) return;
+        if (com.provinggrounds.venue.VenueCombat.inDeathmatch(victim)) return; // 迷你死鬥戰績分開記
 
         // 記錄死亡
         PlayerDataManager.get().addDeath(victim);

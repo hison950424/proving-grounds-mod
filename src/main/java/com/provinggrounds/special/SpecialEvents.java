@@ -86,6 +86,7 @@ public final class SpecialEvents {
         if (!(event.getEntity() instanceof ServerPlayer p) || event.getAmount() <= 0) return;
         var src = event.getSource();
         if (src.is(DamageTypes.FELL_OUT_OF_WORLD) || src.is(DamageTypes.GENERIC_KILL)) return;
+        if (com.provinggrounds.venue.VenueCombat.inTraining(p)) return; // 訓練場不消耗護盾泡泡
         Long popped = BUBBLE_POPPED.get(p.getUUID());
         if (popped != null && p.server.getTickCount() - popped <= 1) {
             // 護盾泡泡剛擋下的那一下：同一發攻擊的其他部分（例如 TACZ 的穿甲傷害是分開扣的）也一起擋掉

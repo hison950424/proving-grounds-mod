@@ -437,6 +437,14 @@ final class AiLoot {
         return true;
     }
 
+    /** 突襲中沒槍：直接去搶這一件。 */
+    void rushGround(ItemEntity e) {
+        if (ground == e) return;
+        ground = e;
+        groundGiveUpAt = brain.now + 200;
+        brain.nav.stop();
+    }
+
     @Nullable
     ItemEntity groundTarget() { return ground; }
 
