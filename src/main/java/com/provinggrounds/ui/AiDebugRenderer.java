@@ -92,9 +92,17 @@ public final class AiDebugRenderer {
             pose.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
             pose.scale(-0.022f, -0.022f, 0.022f);
             Matrix4f m = pose.last().pose();
-            String[] text = { e.line1() + (e.stuck() ? " ⚠受困" : ""), AiDebugPacket.visible(e.line2()), e.line3() };
-            for (int i = 0; i < text.length; i++) {
-                font.drawInBatch(text[i], -font.width(text[i]) / 2f, i * 10, i == 0 ? 0xFFFFE060 : 0xFFFFFFFF, false, m, buffers,
+            // line1 可以含換行：第一列是原本的狀態，之後是戰鬥三段式標籤
+            String[] head = e.line1().split("\n");
+            java.util.List<String> text = new java.util.ArrayList<>();
+            text.add(head[0] + (e.stuck() ? " ⚠受困" : ""));
+            for (int i = 1; i < head.length; i++) text.add(head[i]);
+            text.add(AiDebugPacket.visible(e.line2()));
+            text.add(e.line3());
+            for (int i = 0; i < text.size(); i++) {
+                String row = text.get(i);
+                int color = i == 0 ? 0xFFFFE060 : i < head.length ? 0xFF80E0FF : 0xFFFFFFFF;
+                font.drawInBatch(row, -font.width(row) / 2f, i * 10, color, false, m, buffers,
                     Font.DisplayMode.SEE_THROUGH, 0x60000000, 0xF000F0);
             }
             pose.popPose();

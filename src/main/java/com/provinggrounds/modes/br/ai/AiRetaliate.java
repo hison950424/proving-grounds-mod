@@ -58,12 +58,6 @@ final class AiRetaliate {
     /** 目前選的是背向撤退。 */
     boolean retreating() { return active() && plan == Plan.RETREAT; }
 
-    /** 監控器標籤。 */
-    String label() {
-        TeamBlackboard s = squad();
-        if (!zoneActive()) return "";
-        return " [受擊區域鎖定: " + (s.threatSilenced ? "消音" : "未消音") + "(半徑" + (int) s.threatRadius + "格)]";
-    }
 
     /**
      * 被敵人打中（damage = 實際扣掉的血量）。回傳 true = 達到門檻，已建立懷疑區域（呼叫者不要再寫入攻擊方向）。

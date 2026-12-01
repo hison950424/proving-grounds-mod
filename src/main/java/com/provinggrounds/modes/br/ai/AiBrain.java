@@ -1188,7 +1188,9 @@ final class AiBrain {
             focus = alert.attackerPos.add(0, 1.0, 0);
             combatFocus = true;
         }
-        line1 += status.labels() + suppression.label() + retaliate.label() + senses.label();
+        line1 += status.labels() + senses.label();
+        // 第二列固定三段式：主狀態(變體)｜情報｜微操
+        line1 += "\n[主狀態: " + arbitrator.stateLabel() + "] | [情報: " + threat.label() + "] | [微操: " + micro.label() + "]";
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
@@ -1204,7 +1206,7 @@ final class AiBrain {
             ItemStack s = self.getInventory().getItem(i);
             if (!s.isEmpty()) items.append(i + 1).append(':').append(s.getHoverName().getString()).append('×').append(s.getCount()).append("　");
         }
-        return List.of(e.line1(), AiDebugPacket.visible(e.line2()), e.line3(),
+        return List.of(e.line1().replace("\n", "　"), AiDebugPacket.visible(e.line2()), e.line3(),
             "背包整理丟棄：" + bag.discarded() + " 件",
             "路線剩餘節點：" + e.path().size() + "　卡點次數：" + nav.stuckCount() + "　距上次卡點檢查：" + nav.stuckTimer(now) + " tick",
             "受困時間：" + nav.trappedFor(now) + " tick　裝備齊全：" + (highGround.geared() ? "是" : "否"),

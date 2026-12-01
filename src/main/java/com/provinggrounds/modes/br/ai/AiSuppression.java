@@ -20,7 +20,7 @@ final class AiSuppression {
 
     private final AiBrain brain;
     private final AiPlayer self;
-    private long confusedUntil, confusedSince, flashUntil, lockedUntil, lastTrigger;
+    private long confusedUntil, confusedSince, lockedUntil, lastTrigger;
     private float baseYaw;
     @Nullable private Vec3 retreat;
     @Nullable private UUID counting;
@@ -32,12 +32,6 @@ final class AiSuppression {
         this.self = brain.self;
     }
 
-    /** 監控器標籤。 */
-    String label() {
-        if (brain.now < lockedUntil) return " [受擊: 消音彈道鎖定]";
-        if (brain.now < flashUntil) return " [警戒: 子彈掠過身邊]";
-        return "";
-    }
 
     /** 已經鎖定攻擊者：解除迷惘。 */
     void clear() { confusedUntil = 0; }
@@ -55,7 +49,6 @@ final class AiSuppression {
     /** 子彈掠過（flight = 子彈飛行方向）。 */
     void whiz(ServerPlayer shooter, boolean silenced, Vec3 flight) {
         long now = self.server.getTickCount();
-        flashUntil = now + 30;
         if (brain.senses.sees(shooter.getUUID())) return;
         if (hidden(shooter, silenced)) confuse(now);
         else brain.senses.alertFrom(flight.scale(-1), 20, now);

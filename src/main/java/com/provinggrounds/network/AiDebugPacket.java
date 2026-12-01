@@ -22,6 +22,12 @@ public record AiDebugPacket(List<Entry> entries) {
                         int focusKind, Vec3 focus, boolean stuck) {}
 
     public static final int MAX_PATH = 48;
+    /** 第一列含狀態與戰鬥三段式標籤（以換行分開）。 */
+    private static final int LINE1_MAX = 400;
+
+    private static String clip(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max);
+    }
 
     /** line2 結尾可以附上「指揮官的實體編號」，用這個字元隔開（客戶端畫編隊連線，不顯示文字）。 */
     public static final char LINK = '\u0001';
@@ -46,9 +52,10 @@ public record AiDebugPacket(List<Entry> entries) {
         for (Entry e : entries) {
             buf.writeVarInt(e.entityId());
             writeVec(buf, e.pos());
-            buf.writeUtf(e.line1(), 128);
-            buf.writeUtf(e.line2(), 128);
-            buf.writeUtf(e.line3(), 128);
+            // 超過長度會讓封包編碼失敗，一律先裁短
+            buf.writeUtf(clip(e.line1(), LINE1_MAX), LINE1_MAX);
+            buf.writeUtf(clip(e.line2(), 128), 128);
+            buf.writeUtf(clip(e.line3(), 128), 128);
             int n = Math.min(e.path().size(), MAX_PATH);
             buf.writeVarInt(n);
             for (int i = 0; i < n; i++) writeVec(buf, e.path().get(i));
@@ -64,7 +71,7 @@ public record AiDebugPacket(List<Entry> entries) {
         for (int k = 0; k < count; k++) {
             int id = buf.readVarInt();
             Vec3 pos = readVec(buf);
-            String a = buf.readUtf(128), b = buf.readUtf(128), c = buf.readUtf(128);
+            String a = buf.readUtf(LINE1_MAX), b = buf.readUtf(128), c = buf.readUtf(128);
             int n = Math.min(buf.readVarInt(), MAX_PATH);
             List<Vec3> path = new ArrayList<>(n);
             for (int i = 0; i < n; i++) path.add(readVec(buf));
