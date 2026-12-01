@@ -101,6 +101,20 @@ public final class BlockProtection {
         }
     }
 
+    /** 巨大化可不可以破壞方塊：只有大逃殺進行中，而且大廳的「炸毀方塊」沒有關掉。 */
+    public static boolean giantMayBreak() {
+        return BattleRoyaleMode.get().isInPlay() && explosionMode() != BOOM_OFF;
+    }
+
+    /** 巨大化清掉一格（跟地雷炸方塊同樣的保護：範圍外、墓碑、有資料的方塊、基岩不動；賽後由方塊帳本復原）。 */
+    public static void clearForGiant(net.minecraft.server.level.ServerLevel level, BlockPos p) {
+        BlockState st = level.getBlockState(p);
+        if (st.isAir() || !st.getFluidState().isEmpty()) return;
+        if (level.dimension() != Level.OVERWORLD || !allowsDamage(level, p) || holdsTombstone(level, p)) return;
+        if (st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) return;
+        level.setBlock(p.immutable(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+    }
+
     private static java.lang.reflect.Field interactionField;
     private static boolean interactionFailed;
     private static java.lang.reflect.Field destroyMultiplierField;

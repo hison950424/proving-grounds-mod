@@ -260,6 +260,9 @@ final class AiSenses {
 
     /** 偵測器（自己用的，或全場可見的爆破系列）與發光地圖紅點：跟玩家 HUD 拿到的資訊一樣多。 */
     private void readScanners(BattleRoyaleMode br, long now) {
+        // 「你的褲子脫線鉤到我的鞋子了」：15 秒內知道被鉤住的敵人在哪（道具允許的穿牆情報）
+        ServerPlayer hooked = com.provinggrounds.special.Plan15Specials.traced(self);
+        if (hooked != null && br.isAliveParticipant(hooked.getUUID())) clue(hooked.getUUID(), hooked.position(), false, now);
         for (ScannerManager.Reading r : ScannerManager.readings(self)) {
             if (!br.isAliveParticipant(r.target()) || TeamManager.get().isSameTeam(r.target(), self.getUUID())) continue;
             double dist = Double.isNaN(r.horizontal()) ? 24 : r.horizontal();
@@ -292,7 +295,7 @@ final class AiSenses {
 
     /** 頭部判定框正中心相對腳底的位移。趴下時子彈判定用貼地小框，改瞄眼睛高度（在框內）。 */
     private static Vec3 headCenter(ServerPlayer t) {
-        if (t.getPose() != Pose.SWIMMING && !t.isPassenger()) {
+        if (t.getPose() != Pose.SWIMMING && !t.isPassenger() && com.provinggrounds.special.SpecialHooks.scaleOf(t) == 1f) {
             for (Hitbox.PartBox part : Hitbox.computeParts(t, 1f)) {
                 if (part.kind() != 5) continue;
                 double[] w = Hitbox.partToWorld(0, 0, 0, part, (part.minX() + part.maxX()) / 2,
@@ -306,11 +309,14 @@ final class AiSenses {
     private static final double CLOSE_AWARE = 8;
     /** 中毒氣時最遠看得清楚幾格。 */
     private static final double GAS_VIEW = 12;
+    /** 暴雪中最遠看得清楚幾格（跟玩家的白霧一樣）。 */
+    private static final double SNOW_VIEW = 24;
 
     /** 殘影分身：本人沒被看到時，把看得到的敵方分身當成他本人（會朝分身開火）。 */
     private void seeDecoys(BattleRoyaleMode br, long now) {
         if (self.blinded() || self.lookingUp()) return;
         double range = self.hasEffect(SpecialRegistry.GASSED.get()) ? GAS_VIEW : AiTuning.VIEW_RANGE;
+        if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW);
         for (DecoyEntity decoy : AiFrameCache.decoys(self.serverLevel())) {
             UUID owner = decoy.owner();
             if (decoy.isRemoved() || owner == null || !br.isAliveParticipant(owner)
@@ -358,6 +364,7 @@ final class AiSenses {
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
         if (com.provinggrounds.modes.br.MatchTime.night()) range *= 0.75; // 晚上：看不遠
         if (self.hasEffect(SpecialRegistry.GASSED.get())) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
+        if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW); // 暴雪：跟玩家一樣看不遠
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);

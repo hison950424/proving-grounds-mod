@@ -107,22 +107,22 @@ public class SpecialItem extends Item {
 
     public static int usesLeft(ItemStack stack) {
         SpecialType t = typeOf(stack);
-        if (t == null || !t.twoUses()) return 1;
-        return stack.getTag() != null && stack.getTag().contains(USES_TAG) ? Math.max(1, stack.getTag().getInt(USES_TAG)) : 2;
+        if (t == null || t.maxUses() <= 1) return 1;
+        return stack.getTag() != null && stack.getTag().contains(USES_TAG) ? Math.max(1, stack.getTag().getInt(USES_TAG)) : t.maxUses();
     }
 
     @Override
     public Component getName(ItemStack stack) {
         Component base = super.getName(stack);
-        if (!type.twoUses()) return base;
-        return base.copy().append(Component.literal(" " + usesLeft(stack) + "／2").withStyle(ChatFormatting.GRAY));
+        if (type.maxUses() <= 1) return base;
+        return base.copy().append(Component.literal(" " + usesLeft(stack) + "／" + type.maxUses()).withStyle(ChatFormatting.GRAY));
     }
 
     @Override
-    public boolean isBarVisible(ItemStack stack) { return type.twoUses() && usesLeft(stack) < 2; }
+    public boolean isBarVisible(ItemStack stack) { return type.maxUses() > 1 && usesLeft(stack) < type.maxUses(); }
 
     @Override
-    public int getBarWidth(ItemStack stack) { return Math.round(13f * usesLeft(stack) / 2f); }
+    public int getBarWidth(ItemStack stack) { return Math.round(13f * usesLeft(stack) / type.maxUses()); }
 
     @Override
     public int getBarColor(ItemStack stack) { return 0x55FF55; }

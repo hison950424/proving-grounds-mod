@@ -23,7 +23,7 @@ import java.util.Locale;
  * 目的: 遊戲內「圖文教學＋道具圖鑑」互動介面。
  *   - 分頁 1（圖文教學）：5 大章節（大逃殺流程、團隊模式、戰術操作與快捷鍵、特殊道具機制、管理員工具），
  *     搭配真實物品圖示、按鍵徽章與戰術示意圖。
- *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、62 種特殊道具與 11 種管理工具，
+ *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、77 種特殊道具與 11 種管理工具，
  *     支援分類篩選、中英文關鍵字搜尋與右側詳情卡片（放大圖示、取得來源、效果說明、使用提示）。
  */
 public class GuideBookScreen extends Screen {
@@ -712,9 +712,9 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "62 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "77 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 62 種道具。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 77 種道具。",
                 "• 【可用 2 次】雪牆、彈簧鞋、殘影分身、所有地雷皆可用兩次；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
@@ -840,12 +840,12 @@ public class GuideBookScreen extends Screen {
             "只有 OP 或創造模式可以放置與破壞。",
             List.of("戰績展示", "大廳方塊")));
 
-        // 2. 62 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
+        // 2. 77 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
             tags.add("按 Q 使用");
-            if (t.twoUses()) tags.add("可用 2 次");
+            if (t.maxUses() > 1) tags.add("可用 " + t.maxUses() + " 次");
             if (t.isBounceBall()) tags.add("可反彈牆壁");
             if (t.isMine()) tags.add("地雷陷阱");
             if (t.isFakeCrate()) tags.add("偽裝陷阱");
@@ -898,13 +898,14 @@ public class GuideBookScreen extends Screen {
         return switch (t) {
             case BLIND_ORB, KNOCKBACK_SHIELD, WIND_BOMB, FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH,
                  RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE, GAS_GRENADE, ROOT_ORB, FIRE_DRILL,
-                 THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE -> Category.OFFENSE;
+                 THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, BOMB_PACK,
+                 ACID_RAIN, AIMBOT -> Category.OFFENSE;
             case ADRENALINE, INVIS_CLOAK, SPRING_SHOES, ENEMY_SCANNER_BASIC, ENEMY_SCANNER, ENEMY_SCANNER_PLUS,
                  BLAST_SCANNER_BASIC, BLAST_SCANNER, BLAST_SCANNER_PLUS, WARP_PEARL, SILENT_BOOTS,
                  RADAR_PULSE, DECOY, RECALL, RECALL_PLUS, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET,
-                 ETHEREAL -> Category.MOBILITY;
+                 ETHEREAL, DASH, GRAPPLE_HOOK, SHOELACE, SHRINK_FORM -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC -> Category.DEFENSE;
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM -> Category.DEFENSE;
             default -> Category.CHAOS;
         };
     }
@@ -922,6 +923,9 @@ public class GuideBookScreen extends Screen {
         if (t == SpecialType.FLARE_GUN) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
         if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
+        if (t == SpecialType.BOMB_PACK) return "丟到腳下再引爆可以把自己彈上高處（注意摔落傷害）。";
+        if (t == SpecialType.ACID_RAIN) return "自己也會淋到，先找好屋頂再放。";
+        if (t == SpecialType.SERVER_LAG) return "斷線期間照最後方向一直走，發動前先站定，別走向懸崖。";
         return "放入物品欄上方的特殊物品欄後，隨時按 Q 鍵即可觸發。";
     }
 }

@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 /**
  * 檔案: SpecialType.java
- * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 62 種）。
+ * 目的: 全部特殊道具的清單（計畫書 4、6、9 與 v0.44.0 綜合計畫書，共 77 種）。
  *   每一種：物品 ID（provinggrounds:<id>）、繁體中文名稱、英文名稱、說明、占位貼圖的主色。
  *   箱子出現的權重寫在資料檔 data/br/loot_tables/special.json（改權重不用改程式）。
  */
@@ -70,7 +70,23 @@ public enum SpecialType {
     HUD_JAMMER("hud_jammer", "顯示干擾器", "HUD Jammer", "半徑 20 格內所有玩家（含自己）15 秒內隱藏準心、血條、彈藥數、快捷欄、小地圖等所有抬頭顯示器", 0x505060),
     OVERHEAT_CURSE("overheat_curse", "過熱詛咒", "Overheat Curse", "半徑 20 格內所有玩家（含自己）15 秒內持續拿著同一格快捷欄物品超過 3 秒就會灼傷並震盪", 0xF08020),
     ETHEREAL("ethereal", "無實體化", "Ethereal", "5 秒內進入半透明幽靈狀態，無法攻擊也不受傷害，但可以直接穿過厚度 1 格的任何方塊", 0xB0E0FF),
-    MIMIC("mimic", "擬態", "Mimic", "自動對準最近方塊中心並隨機變成一種物資箱，受到傷害或移動時自動解除，最多持續 60 秒", 0xC09040);
+    MIMIC("mimic", "擬態", "Mimic", "自動對準最近方塊中心並隨機變成一種物資箱，受到傷害或移動時自動解除，最多持續 60 秒", 0xC09040),
+    // ── v0.44.0 綜合計畫書第七項：15 種全向特殊道具（新的一律加在最後） ──
+    HIGH_SENSITIVITY("high_sensitivity", "高敏手感好", "High Sensitivity", "半徑 20 格內所有人（含自己）10 秒內滑鼠靈敏度強制拉到最高", 0xFF60A0),
+    FLOOR_LOOK("floor_look", "ㄟ你踩到...地板了", "You Stepped On The Floor", "強制半徑 20 格內最近的敵人看向地板，1 秒內抬不起頭", 0x907050),
+    STINK_BOMB("stink_bomb", "臭臭彈", "Stink Bomb", "投出（可反彈牆壁 1 次，落地馬上觸發），半徑 5 格內所有人反胃 5 秒（可以用 2 次）", 0x909020),
+    GIANT_FORM("giant_form", "巨大化", "Giant Form", "10 秒內體型放大 30 倍、最大生命 10 倍並回滿血、移動速度 -50%；大逃殺會炸掉並撞碎周圍方塊，其他模式只震飛敵人", 0xE08030),
+    SHRINK_FORM("shrink_form", "縮小化", "Shrink Form", "10 秒內體型縮成三十分之一、最大生命變十分之一、移動速度與跳躍力 +200%，結束回滿血", 0x80E060),
+    SNOW_STORM("snow_storm", "這是我50年不洗頭為你積的一場雪", "Fifty Years Of Dandruff", "以自己為中心半徑 50 格下起 15 秒超大暴雪，範圍內看不遠", 0xE8F4FF),
+    DRAGON_BOMB("dragon_bomb", "龍息彈", "Dragon Breath Bomb", "投出（可反彈牆壁 1 次，落地馬上觸發），留下 8 秒龍息火場，踏進去持續灼燒傷害（可以用 2 次）", 0xA040E0),
+    DASH("dash", "DASH", "DASH", "朝面向的水平方向瞬間衝刺 5 格，撞到牆就停（可以用 2 次）", 0x40E0FF),
+    BOMB_PACK("bomb_pack", "炸彈包", "Satchel Charge", "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 3 格內所有人彈飛", 0x506030),
+    SLOW_BALL("slow_ball", "緩速球", "Slow Ball", "投出（可反彈牆壁 1 次，落地馬上觸發），半徑 5 格內所有人緩速 1 秒（可以用 2 次）", 0x7090B0),
+    GRAPPLE_HOOK("grapple_hook", "鉤索", "Grapple Hook", "朝準心射出 15 格鉤索：撞到牆或沒中扣耐久（共 3 次）；鉤中敵人把他拉到面前，鉤索用掉", 0xA0A0A8),
+    AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030),
+    SHOELACE("shoelace", "你的褲子脫線鉤到我的鞋子了", "Loose Thread", "15 秒內顯示一條通往 45 格內最近敵人腳下的毛線（只有你和隊友看得到）", 0xF040C0),
+    ACID_RAIN("acid_rain", "硫酸雨", "Acid Rain", "以自己為中心半徑 35 格下 12 秒酸雨，頭上沒有遮蔽的人每 0.5 秒受 2 傷害", 0x80E020),
+    SERVER_LAG("server_lag", "欸伺服器卡了", "Server Lag", "場上所有人 5 秒內無法操作、照最後方向一直走，時間到全部瞬間回到原位", 0x707888);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -90,13 +106,21 @@ public enum SpecialType {
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
-    /** 可以用 2 次（臨時雪牆、彈簧鞋、殘影分身、所有地雷）。剩餘次數存在物品 NBT pg_uses。 */
-    public boolean twoUses() { return this == SNOW_WALL || this == SPRING_SHOES || this == DECOY || isMine(); }
+    /** 一個道具可以用幾次（鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
+    public int maxUses() {
+        return switch (this) {
+            case GRAPPLE_HOOK -> 3;
+            case SNOW_WALL, SPRING_SHOES, DECOY, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
+                 STINK_BOMB, DRAGON_BOMB, DASH, BOMB_PACK, SLOW_BALL -> 2;
+            default -> 1;
+        };
+    }
 
     public boolean isMine() { return this == RECON_MINE || this == LAND_MINE || this == FIRE_MINE || this == SHOCK_MINE; }
 
     /** 可以丟出、可反彈牆壁 1 次、落地馬上觸發的球類特殊道具（計畫書 9）。 */
     public boolean isBounceBall() {
-        return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE;
+        return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE
+            || this == STINK_BOMB || this == DRAGON_BOMB || this == SLOW_BALL;
     }
 }

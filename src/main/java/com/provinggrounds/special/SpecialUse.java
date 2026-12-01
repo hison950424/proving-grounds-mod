@@ -97,12 +97,16 @@ public final class SpecialUse {
         if (why != null) { msg(p, why); return; }
         long now = p.server.getTickCount();
         Long last = LAST_USE.get(p.getUUID());
-        if (last != null && now - last < SpecialConfig.get().useCooldownTicks.get()) return;
+        int cooldown = SpecialConfig.get().useCooldownTicks.get();
+        if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // DASH 防連點
+        if (type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null) cooldown = 3; // 引爆不用等冷卻
+        if (last != null && now - last < cooldown) return;
         keepItem = false;
+        consumeAll = false;
         if (!use(p, type)) return;
         LAST_USE.put(p.getUUID(), now);
         if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
-            if (!keepItem && type.twoUses()) {
+            if (!keepItem && !consumeAll && type.maxUses() > 1) {
                 int left = SpecialItem.usesLeft(stack) - 1;
                 if (left > 0) {
                     ItemStack rest = stack.copy();
@@ -117,7 +121,7 @@ public final class SpecialUse {
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
             return;
         }
-        if (type.twoUses()) { // 計畫書 7 C11：可以用 2 次，次數存在物品 NBT
+        if (!consumeAll && type.maxUses() > 1) { // 計畫書 7 C11：可以用多次，次數存在物品 NBT
             int left = SpecialItem.usesLeft(stack) - 1;
             if (left > 0) {
                 ItemStack rest = stack.copy();
@@ -134,6 +138,10 @@ public final class SpecialUse {
 
     /** 這次使用後物品留著（回溯點第一次使用只記錄位置）。 */
     private static boolean keepItem;
+    /** 這次使用把整個物品用掉（鉤索鉤中敵人），不管剩幾次。 */
+    private static boolean consumeAll;
+
+    static void consumeWhole() { consumeAll = true; }
 
     /** 使用一個特殊物品。回傳 false = 沒有用掉（已提示原因）。 */
     private static boolean use(ServerPlayer p, SpecialType type) {
@@ -250,6 +258,12 @@ public final class SpecialUse {
                  RED_LIGHT, MAGNET_GRENADE, MISFIRE_CURSE, CRUDE_SWAPPER, SPACE_SWAPPER,
                  ICE_SKATES, ICE_SKATES_ALL, HUD_JAMMER, OVERHEAT_CURSE, ETHEREAL, MIMIC -> {
                 if (!Plan9Specials.use(p, type)) return false;
+            }
+            // ── v0.44.0 第七項：15 種全向特殊道具（邏輯在 Plan15Specials） ──
+            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL -> SpecialProjectile.throwFrom(p, type, 1.3f);
+            case HIGH_SENSITIVITY, FLOOR_LOOK, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DASH, BOMB_PACK, GRAPPLE_HOOK,
+                 AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG -> {
+                if (!Plan15Specials.use(p, type)) return false;
             }
         }
         return true;

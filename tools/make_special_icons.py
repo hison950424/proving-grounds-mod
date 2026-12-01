@@ -394,6 +394,22 @@ CATEGORY = {
     "ice_skates": "boots", "ice_skates_all": "boots",
     "hud_jammer": "scanner", "overheat_curse": "drill",
     "ethereal": "cloak", "mimic": "crate",
+    # v0.44.0 第七項
+    "high_sensitivity": "brain",
+    "floor_look": "star",
+    "stink_bomb": "orb",
+    "giant_form": "person",
+    "shrink_form": "person",
+    "snow_storm": "snow",
+    "dragon_bomb": "orb",
+    "dash": "boots",
+    "bomb_pack": "mine",
+    "slow_ball": "orb",
+    "grapple_hook": "rod",
+    "aimbot": "scanner",
+    "shoelace": "ring",
+    "acid_rain": "drill",
+    "server_lag": "clock",
 }
 
 def shade(rgb, f):
@@ -436,7 +452,14 @@ def main():
                "brainwash": ("brain", (192, 64, 192)), "downed": ("person", (160, 40, 40)), "stim_free": ("syringe", (224, 64, 64)), "rooted": ("orb", (80, 224, 176)),
                "friend_or_foe": ("person", (208, 80, 128)), "paranoia": ("brain", (176, 32, 64)), "misfire": ("gun", (240, 80, 32)),
                "ice_skates": ("boots", (128, 224, 255)), "hud_jam": ("scanner", (80, 80, 96)), "overheat": ("drill", (240, 128, 32)),
-               "ethereal": ("cloak", (176, 224, 255)), "mimic": ("crate", (192, 144, 64))}
+               "ethereal": ("cloak", (176, 224, 255)), "mimic": ("crate", (192, 144, 64)),
+               "hypersense": ("brain", (255, 96, 160)),
+               "floor_lock": ("star", (144, 112, 80)),
+               "giant": ("person", (224, 128, 48)),
+               "shrunk": ("person", (128, 224, 96)),
+               "blizzard": ("snow", (232, 244, 255)),
+               "aimbot": ("scanner", (255, 48, 48)),
+               "server_lag": ("clock", (112, 120, 136))}
     for name, (shape, rgb) in effects.items():
         rows = [[(0, 0, 0, 0)] * 18] + [[(0, 0, 0, 0)] + r + [(0, 0, 0, 0)] for r in render(shape, rgb)] + [[(0, 0, 0, 0)] * 18]
         png(os.path.join(ROOT, "resources", "assets", "provinggrounds", "textures", "mob_effect", name + ".png"), rows, 18)

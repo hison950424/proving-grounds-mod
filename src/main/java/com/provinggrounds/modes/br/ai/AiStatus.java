@@ -97,7 +97,8 @@ final class AiStatus {
             || harmfulNamed("stun", "concuss", "shock", "emp");
         jammed = self.hasEffect(SpecialRegistry.HUD_JAM.get()) || harmfulNamed("jam", "emp");
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
-            || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned");
+            || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
+            || com.provinggrounds.special.Plan15Specials.inDragonFire(self, 0.5);
     }
 
     String labels() {

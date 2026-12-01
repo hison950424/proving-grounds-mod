@@ -26,6 +26,7 @@ import javax.annotation.Nullable;
  * 目的: 特殊道具丟出去的投擲實體（計畫書 4、6、9）：
  *   - 球類品（臨時雪牆、擊退風暴彈、毒氣彈、定身球、磁人手榴彈）：碰到牆壁或天花板反彈 1 次，碰到地面馬上觸發！
  *   - 傳送珠：不受重力，飛到盡頭或再按 Q 傳送到正下方。
+ *   - 炸彈包：穿過人、黏在碰到的方塊上，等主人再按一次使用鍵引爆（臭臭彈、龍息彈、緩速球也是球類品）。
  *   - 火焰鑽頭：不受重力、穿過玩家；碰到方塊後往內穿透最多 7 格，穿到對面才開始形成扇形灼燒（超過 7 格則失敗）。
  */
 public class SpecialProjectile extends ThrowableItemProjectile {
@@ -66,13 +67,28 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL ? 0f : 0.03f;
     }
 
+    /** 炸彈包穿過生物（只黏方塊）。 */
+    @Override
+    protected boolean canHitEntity(net.minecraft.world.entity.Entity e) {
+        return kind() != SpecialType.BOMB_PACK && super.canHitEntity(e);
+    }
+
     @Override
     public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
         if (start == null) start = position();
         SpecialType k = kind();
-        if (k == SpecialType.SNOW_WALL) {
+        if (k == SpecialType.BOMB_PACK) {
+            if (tickCount > 20 * 60 || !(getOwner() instanceof ServerPlayer o) || !o.isAlive()) { discard(); return; }
+            if (tickCount % 5 == 0) level.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.2, getZ(), 2, 0.03, 0.03, 0.03, 0);
+        } else if (k == SpecialType.STINK_BOMB) {
+            level.sendParticles(ParticleTypes.SNEEZE, getX(), getY(), getZ(), 2, 0.05, 0.05, 0.05, 0.01);
+        } else if (k == SpecialType.DRAGON_BOMB) {
+            level.sendParticles(ParticleTypes.DRAGON_BREATH, getX(), getY(), getZ(), 2, 0.05, 0.05, 0.05, 0.005);
+        } else if (k == SpecialType.SLOW_BALL) {
+            level.sendParticles(ParticleTypes.ITEM_SNOWBALL, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
+        } else if (k == SpecialType.SNOW_WALL) {
             SpecialConfig s = SpecialConfig.get();
             Vec3 pos = position();
             if (Math.hypot(pos.x - start.x, pos.z - start.z) >= s.snowRange.get()) { discard(); return; }
@@ -142,6 +158,17 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             return;
         }
 
+        if (k0 == SpecialType.BOMB_PACK) { // 黏在方塊上
+            if (hit instanceof BlockHitResult bh && !level().isClientSide) {
+                Vec3 at = bh.getLocation().add(Vec3.atLowerCornerOf(bh.getDirection().getNormal()).scale(0.13));
+                setNoGravity(true);
+                setDeltaMovement(Vec3.ZERO);
+                setPos(at.x, at.y, at.z);
+                level().playSound(null, at.x, at.y, at.z, SoundEvents.SLIME_BLOCK_PLACE, SoundSource.PLAYERS, 0.8f, 0.8f);
+            }
+            return;
+        }
+
         // 球類特殊道具（計畫書 9）：撞到牆壁或天花板可反彈 1 次；撞到地面（UP）則是馬上觸發
         if (k0 != null && k0.isBounceBall() && hit instanceof BlockHitResult bh && level() instanceof ServerLevel lv) {
             Direction face = bh.getDirection();
@@ -178,6 +205,15 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             discard();
         } else if (k == SpecialType.MAGNET_GRENADE) {
             Plan9Specials.magnetBurst(level, at);
+            discard();
+        } else if (k == SpecialType.STINK_BOMB) {
+            Plan15Specials.stinkBurst(level, at);
+            discard();
+        } else if (k == SpecialType.DRAGON_BOMB) {
+            Plan15Specials.dragonBurst(level, at, owner);
+            discard();
+        } else if (k == SpecialType.SLOW_BALL) {
+            Plan15Specials.slowBurst(level, at);
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {

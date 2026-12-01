@@ -113,6 +113,8 @@ public final class PGNetwork {
             Plan9SyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 計畫書 9 特殊道具狀態同步
         CHANNEL.registerMessage(id++, IceSkateCrashPacket.class, IceSkateCrashPacket::encode, IceSkateCrashPacket::decode,
             IceSkateCrashPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 計畫書 10：溜冰鞋撞牆速度傷害
+        CHANNEL.registerMessage(id++, SizeSyncPacket.class, SizeSyncPacket::encode, SizeSyncPacket::decode,
+            SizeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 巨大化／縮小化的體型同步
         CHANNEL.registerMessage(id++, BuildingPacket.class, BuildingPacket::encode, BuildingPacket::decode,
             BuildingPacket::handle, Optional.empty()); // 管理員大逃殺建築生成工具（雙向：開選單／選定建築／復原）
         CHANNEL.registerMessage(id++, ServerStatsRequestPacket.class, ServerStatsRequestPacket::encode, ServerStatsRequestPacket::decode,

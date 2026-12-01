@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 目的: 在滑鼠轉動套用到鏡頭的當下直接夾限（只在客戶端）：
  *   1. 翻爬期間限制左右轉頭角度（±45°）。
  *   2. 跳傘鞘翅滑翔期間限制最大抬頭角度（glide_pitch_up_max）。
+ *   3. 高敏手感好：轉動量放大到「靈敏度 100%」（不改玩家設定）；看地板：俯仰角鎖在正下方。
  *   因為是在 Entity.turn 輸入層直接擋住超出的角度變化量，玩家感受到的是乾脆的卡住感，不會有橡皮筋拉回感。
  */
 @Mixin(Entity.class)
@@ -28,12 +29,14 @@ public abstract class EntityTurnMixin {
 
         float minPitch = ClientSkydive.glideMinPitch(local);
         float baseYaw = WallClimb.climbBaseYaw(local);
-        if (Float.isNaN(minPitch) && Float.isNaN(baseYaw)) return;
+        float scale = com.provinggrounds.special.client.ClientPlan15.turnScale(local);
+        boolean floorLock = local.hasEffect(com.provinggrounds.special.SpecialRegistry.FLOOR_LOCK.get());
+        if (Float.isNaN(minPitch) && Float.isNaN(baseYaw) && scale == 1f && !floorLock) return;
 
-        float dPitch = (float) xRotDelta * 0.15f;
-        float dYaw = (float) yRotDelta * 0.15f;
+        float dPitch = (float) xRotDelta * 0.15f * scale;
+        float dYaw = (float) yRotDelta * 0.15f * scale;
 
-        float pitchMin = Float.isNaN(minPitch) ? -90.0f : minPitch;
+        float pitchMin = floorLock ? 90.0f : Float.isNaN(minPitch) ? -90.0f : minPitch;
         float curPitch = local.getXRot();
         float newPitch = Mth.clamp(curPitch + dPitch, pitchMin, 90.0f);
         float appliedPitch = newPitch - curPitch;

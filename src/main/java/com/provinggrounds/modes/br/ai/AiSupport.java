@@ -856,7 +856,9 @@ final class AiSupport {
             case SMOKE_BURST, SNOW_WALL, SHIELD_BUBBLE, TOTEM, ROOT_ORB, GAS_GRENADE, WIND_BOMB, MAGNET_GRENADE, THOR_HAMMER,
                  THOR_HAMMER_PLUS, SPACE_SWAPPER, CRUDE_SWAPPER, BRAINWASH, BLIND_ORB, OVERHEAT_CURSE, MISFIRE_CURSE,
                  KNOCKBACK_SHIELD, FIRE_DRILL, LAND_MINE, FIRE_MINE, SHOCK_MINE, RECON_MINE, ZONE_SHELTER, ADRENALINE,
-                 FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN -> true;
+                 FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN,
+                 HIGH_SENSITIVITY, FLOOR_LOOK, STINK_BOMB, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DRAGON_BOMB, DASH, BOMB_PACK,
+                 SLOW_BALL, GRAPPLE_HOOK, AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG -> true;
             default -> false;
         };
     }
@@ -951,17 +953,24 @@ final class AiSupport {
         if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM), null)) return;
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
-                SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS), at)) return;
+                SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS, SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB,
+                SpecialType.SLOW_BALL, SpecialType.BOMB_PACK), at)) return;
         }
+        if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
+        if (dist < 45 && useSpecial(Set.of(SpecialType.AIMBOT, SpecialType.SHOELACE, SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM), at)) return;
+        if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), at)) return;
         if (dist < 20) {
             useSpecial(Set.of(SpecialType.SPACE_SWAPPER, SpecialType.CRUDE_SWAPPER, SpecialType.BRAINWASH, SpecialType.BLIND_ORB,
-                SpecialType.OVERHEAT_CURSE, SpecialType.MISFIRE_CURSE, SpecialType.KNOCKBACK_SHIELD), at);
+                SpecialType.OVERHEAT_CURSE, SpecialType.MISFIRE_CURSE, SpecialType.KNOCKBACK_SHIELD, SpecialType.FLOOR_LOOK,
+                SpecialType.HIGH_SENSITIVITY, SpecialType.SERVER_LAG, SpecialType.SNOW_STORM, SpecialType.ACID_RAIN), at);
         }
     }
 
     void pursuitSpecials(AiSenses.Contact c, Vec3 estimate, double dist) {
         if (brain.now - c.seenTick < 10) return;
         Vec3 ahead = estimate.add(c.vel.scale(20));
+        if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), ahead)) return;
+        if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), ahead)) return;
         if (dist < 30 && useSpecial(Set.of(SpecialType.GAS_GRENADE, SpecialType.ROOT_ORB, SpecialType.FIRE_DRILL, SpecialType.SNOW_WALL), ahead)) return;
         if (dist < 16) useSpecial(Set.of(SpecialType.LAND_MINE, SpecialType.FIRE_MINE, SpecialType.SHOCK_MINE, SpecialType.RECON_MINE), ahead);
     }

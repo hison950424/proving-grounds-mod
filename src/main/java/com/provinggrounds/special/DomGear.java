@@ -109,6 +109,23 @@ public final class DomGear {
         gear(3, SpecialType.SHIELD_BUBBLE,       25);
         gear(3, SpecialType.TOTEM,               28);
 
+        // v0.44.0 第七項新增
+        gear(1, SpecialType.SLOW_BALL,           5);
+        gear(1, SpecialType.FLOOR_LOOK,          6);
+        gear(1, SpecialType.DASH,                6);
+        gear(2, SpecialType.HIGH_SENSITIVITY,    10);
+        gear(2, SpecialType.SNOW_STORM,          10);
+        gear(2, SpecialType.SHOELACE,            10);
+        gear(2, SpecialType.STINK_BOMB,          11);
+        gear(2, SpecialType.BOMB_PACK,           11);
+        gear(2, SpecialType.ACID_RAIN,           12);
+        gear(2, SpecialType.DRAGON_BOMB,         13);
+        gear(2, SpecialType.GRAPPLE_HOOK,        14);
+        gear(3, SpecialType.SHRINK_FORM,         22);
+        gear(3, SpecialType.SERVER_LAG,          22);
+        gear(3, SpecialType.GIANT_FORM,          24);
+        gear(3, SpecialType.AIMBOT,              28);
+
         // 沒寫的 = 0（室內團隊模式排除）：
         //   大逃殺專屬：信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）
         //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）

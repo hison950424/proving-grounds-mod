@@ -175,6 +175,14 @@ final class AiBrain {
             apply();
             return;
         }
+        if (effects.lagged()) { // 欸伺服器卡了：暫停所有戰術決策、開火、換彈、打藥
+            state = "伺服器延遲中";
+            loot.interrupt();
+            support.abortHealing();
+            TaczBot.aim(self, false);
+            apply(); // 慣性滑行在 effects.afterInput
+            return;
+        }
         TeamBlackboard own = TeamBlackboard.of(self.getUUID());
         own.refreshMode(self, now);
         own.elect(self, now);
@@ -504,7 +512,7 @@ final class AiBrain {
 
     private boolean doHazard() {
         zoneMove = true; // 走出毒火：不過濾
-        return status.tickHazard(target);
+        return status.tickHazard(target) || effects.tickShelter(target);
     }
 
     private boolean doThrow() {
@@ -1645,8 +1653,10 @@ final class AiBrain {
             rate = TRAVEL_TURN_RATE;
         }
         if (status.stunned) rate *= 0.25f;
+        boolean twitchy = effects.oversensitive(); // 高敏手感好：轉很快而且一直甩過頭
+        if (twitchy) rate *= 3;
         if (hasLook) {
-            float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, rate);
+            float yaw = Mth.approachDegrees(self.getYRot(), twitchy ? wantYaw + effects.overshoot(now) : wantYaw, rate);
             float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
             self.setYRot(yaw);
             self.setXRot(pitch);
@@ -1656,6 +1666,14 @@ final class AiBrain {
         // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
         if (senses.alerted() && (target == null || !target.visible) && !combatFocus) {
             self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
+        }
+        float[] lock = effects.aimLock(); // 自瞄：鎖頭（移動方向照鎖定後的角度換算）
+        if (lock != null) {
+            self.setYRot(lock[0]);
+            self.setXRot(lock[1]);
+            self.setYHeadRot(lock[0]);
+            self.setYBodyRot(lock[0]);
+            if (!self.isUsingItem()) TaczBot.aim(self, true);
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);

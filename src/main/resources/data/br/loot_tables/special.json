@@ -313,6 +313,81 @@
           "type": "minecraft:item",
           "name": "provinggrounds:mimic",
           "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:high_sensitivity",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:floor_look",
+          "weight": 9
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:stink_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:giant_form",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:shrink_form",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:snow_storm",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:dragon_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:dash",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:bomb_pack",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:slow_ball",
+          "weight": 9
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:grapple_hook",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:aimbot",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:shoelace",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:acid_rain",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:server_lag",
+          "weight": 4
         }
       ]
     }

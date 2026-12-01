@@ -62,6 +62,21 @@
     "provinggrounds:hud_jammer",
     "provinggrounds:overheat_curse",
     "provinggrounds:ethereal",
-    "provinggrounds:mimic"
+    "provinggrounds:mimic",
+    "provinggrounds:high_sensitivity",
+    "provinggrounds:floor_look",
+    "provinggrounds:stink_bomb",
+    "provinggrounds:giant_form",
+    "provinggrounds:shrink_form",
+    "provinggrounds:snow_storm",
+    "provinggrounds:dragon_bomb",
+    "provinggrounds:dash",
+    "provinggrounds:bomb_pack",
+    "provinggrounds:slow_ball",
+    "provinggrounds:grapple_hook",
+    "provinggrounds:aimbot",
+    "provinggrounds:shoelace",
+    "provinggrounds:acid_rain",
+    "provinggrounds:server_lag"
   ]
 }

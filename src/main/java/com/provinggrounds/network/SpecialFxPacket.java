@@ -13,11 +13,14 @@ import java.util.function.Supplier;
  *   COUGH       咳嗽（視角先上揚再往下）；
  *   DISORIENT   失去方向感：a = 方向（0 前、1 後、2 左、3 右），b = 持續 tick；
  *   RADAR       雷達脈衝：在 (x, y, z) 畫一圈往外擴散的環，a = 半徑；
- *   SELF_REVIVE 自救讀條：a = 剩下 tick、b = 總 tick（a = 0 代表結束）。
+ *   SELF_REVIVE 自救讀條：a = 剩下 tick、b = 總 tick（a = 0 代表結束）；
+ *   AIM_TARGET  自瞄目標：a = 實體編號 + 1（0 代表沒有目標）。
  */
 public record SpecialFxPacket(byte kind, int a, int b, double x, double y, double z) {
 
     public static final byte COUGH = 0, DISORIENT = 1, RADAR = 2, SELF_REVIVE = 3, PEARL = 4, FORCE_LOOK_UP = 5; // PEARL：a = 1 傳送珠飛行中、0 結束；FORCE_LOOK_UP：強制看向正上方
+
+    public static final byte AIM_TARGET = 6;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

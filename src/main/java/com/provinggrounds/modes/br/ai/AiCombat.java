@@ -523,6 +523,11 @@ final class AiCombat {
         brain.sprint = false;
         yaw += brain.effects.yawError(now);
         pitch += brain.effects.pitchError(now);
+        float[] lock = brain.effects.aimLock(); // 自瞄中：直接打最近敵人的頭
+        if (lock != null) {
+            yaw = lock[0];
+            pitch = lock[1];
+        }
         switch (TaczBot.shoot(self, pitch, yaw)) {
             case NEED_DRAW -> {
                 TaczBot.draw(self);

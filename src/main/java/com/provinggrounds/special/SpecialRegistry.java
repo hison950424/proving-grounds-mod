@@ -24,7 +24,7 @@ import java.util.Map;
 
 /**
  * 檔案: SpecialRegistry.java
- * 目的: 特殊物品系統要註冊的東西：34 種特殊物品、擊退盾（拿在手上的那一面盾）、自訂效果、實體。
+ * 目的: 特殊物品系統要註冊的東西：所有特殊物品（SpecialType）、擊退盾（拿在手上的那一面盾）、自訂效果、實體。
  *   特殊物品都在物品標籤 provinggrounds:special（data/provinggrounds/tags/items/special.json）。
  */
 public final class SpecialRegistry {
@@ -69,6 +69,14 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> OVERHEAT      = effect("overheat", MobEffectCategory.HARMFUL, 0xF08020);
     public static final RegistryObject<MobEffect> ETHEREAL      = effect("ethereal", MobEffectCategory.BENEFICIAL, 0xB0E0FF);
     public static final RegistryObject<MobEffect> MIMIC         = effect("mimic", MobEffectCategory.BENEFICIAL, 0xC09040);
+    // v0.44.0 第七項新增效果
+    public static final RegistryObject<MobEffect> HYPERSENSE    = effect("hypersense", MobEffectCategory.HARMFUL, 0xFF60A0);
+    public static final RegistryObject<MobEffect> FLOOR_LOCK    = effect("floor_lock", MobEffectCategory.HARMFUL, 0x907050);
+    public static final RegistryObject<MobEffect> GIANT         = effect("giant", MobEffectCategory.BENEFICIAL, 0xE08030);
+    public static final RegistryObject<MobEffect> SHRUNK        = effect("shrunk", MobEffectCategory.BENEFICIAL, 0x80E060);
+    public static final RegistryObject<MobEffect> BLIZZARD      = effect("blizzard", MobEffectCategory.HARMFUL, 0xE8F4FF);
+    public static final RegistryObject<MobEffect> AIMBOT        = effect("aimbot", MobEffectCategory.BENEFICIAL, 0xFF3030);
+    public static final RegistryObject<MobEffect> SERVER_LAG    = effect("server_lag", MobEffectCategory.HARMFUL, 0x707888);
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",

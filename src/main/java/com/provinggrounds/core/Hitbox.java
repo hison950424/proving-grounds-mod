@@ -500,6 +500,7 @@ public final class Hitbox {
     /** 子彈路線（a → b）有沒有打到人物模型。 */
     public static boolean hitsModel(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p)) return true;
+        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return true; // 巨大化／縮小化：精準部位框是正常大小，改用碰撞箱
         double tol;
         try {
             if (!PGConfig.SERVER.preciseHitbox.get()) return true;
@@ -530,6 +531,7 @@ public final class Hitbox {
     @Nullable
     public static EquipmentSlot armorSlotHit(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p) || p.isPassenger() || p.isFallFlying() || p.isSleeping()) return null;
+        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return null;
         double tol;
         try { tol = PGConfig.SERVER.hitboxTolerance.get(); } catch (IllegalStateException e) { tol = 0.06; }
         List<Snap> snaps = new ArrayList<>();

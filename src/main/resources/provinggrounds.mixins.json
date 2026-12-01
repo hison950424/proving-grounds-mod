@@ -22,7 +22,8 @@
     "ArmorAbsorbMixin",
     "BlockCollisionMixin",
     "PlayerInventoryMixin",
-    "EntityTrackingRangeMixin"
+    "EntityTrackingRangeMixin",
+    "EntitySectionStorageMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -38,7 +39,8 @@
     "GuiGraphicsFillMixin",
     "PlayerSkinMixin",
     "ArmorHideMixin",
-    "LivingRendererMixin"
+    "LivingRendererMixin",
+    "LocalPlayerPushMixin"
   ],
   "injectors": {
     "defaultRequire": 0
