@@ -44,8 +44,11 @@ final class AiPathfinder {
     /** 通過這一步需要的姿勢。 */
     enum Posture { STAND, CROUCH, PRONE }
 
-    /** 路徑上的一步：pos = 要站到的位置（方塊正中央、腳底高度）。stair = 這一步踩在樓梯斜坡上。 */
-    record Step(Vec3 pos, Move move, Posture posture, boolean stair) {}
+    /**
+     * 路徑上的一步：pos = 要站到的位置（方塊正中央、腳底高度）。stair = 這一步踩在樓梯斜坡上。
+     * precise = 樓梯、半磚上下坡與緊鄰的轉角：必須走到正中心才能換下一步，不能切角。
+     */
+    record Step(Vec3 pos, Move move, Posture posture, boolean stair, boolean precise) {}
 
     /** reached = 有走到目標範圍；否則是最接近的一段。 */
     record Result(List<Step> steps, boolean reached) {}
@@ -143,11 +146,24 @@ final class AiPathfinder {
             }
             expand(n, goal, anyHeight);
         }
-        List<Step> out = new ArrayList<>();
-        for (Node n = best; n != null && n != start; n = n.parent) {
-            out.add(new Step(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5), n.move, n.cell.posture(), n.cell.stair()));
+        List<Node> chain = new ArrayList<>();
+        for (Node n = best; n != null && n != start; n = n.parent) chain.add(n);
+        Collections.reverse(chain);
+        // 樓梯格、半磚類的上下坡
+        boolean[] slope = new boolean[chain.size()];
+        for (int i = 0; i < chain.size(); i++) {
+            Node n = chain.get(i);
+            slope[i] = n.cell.stair()
+                || (n.move == Move.WALK && Math.abs(n.cell.floor() - n.parent.cell.floor()) >= 0.3);
         }
-        Collections.reverse(out);
+        List<Step> out = new ArrayList<>();
+        for (int i = 0; i < chain.size(); i++) {
+            Node n = chain.get(i);
+            boolean precise = slope[i] || (i > 0 && slope[i - 1]) || (i + 1 < slope.length && slope[i + 1])
+                || (i == 0 && start.cell.stair());
+            out.add(new Step(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5), n.move, n.cell.posture(),
+                n.cell.stair(), precise));
+        }
         return new Result(out, reached);
     }
 
@@ -179,7 +195,8 @@ final class AiPathfinder {
             boolean diagonal = d[0] != 0 && d[1] != 0;
             if (diagonal && (fromLow || n.cell.stair()
                 || !passableColumn(n.pos.getX() + d[0], n.cell.floor(), n.pos.getZ())
-                || !passableColumn(n.pos.getX(), n.cell.floor(), n.pos.getZ() + d[1]))) continue; // 不切牆角、樓梯與矮通道不斜走
+                || !passableColumn(n.pos.getX(), n.cell.floor(), n.pos.getZ() + d[1])
+                || cutsLedge(n.pos.offset(d[0], 0, 0)) || cutsLedge(n.pos.offset(0, 0, d[1])))) continue; // 不切牆角與懸空轉角、樓梯與矮通道不斜走
             int x = n.pos.getX() + d[0], z = n.pos.getZ() + d[1];
             boolean found = false; // 這個方向有沒有走得到或跳得下去的位置
             for (int dy = 3; dy >= -4; dy--) {
@@ -241,6 +258,13 @@ final class AiPathfinder {
             Cell c = level.getBlockState(p).is(BlockTags.CLIMBABLE) ? new Cell(p.getY(), Posture.STAND, false) : cell(p);
             if (c != NONE) relax(n, p, c, Move.LADDER, 1.6, goal, anyHeight);
         }
+    }
+
+    /** 斜走時旁邊那一格是樓梯、或底下懸空：切過去會滑落。 */
+    private boolean cutsLedge(BlockPos side) {
+        BlockState here = level.getBlockState(side), under = level.getBlockState(side.below());
+        if (isStair(here) || isStair(under)) return true;
+        return here.getCollisionShape(level, side).isEmpty() && under.getCollisionShape(level, side.below()).isEmpty();
     }
 
     private double dropCost(double diff) {

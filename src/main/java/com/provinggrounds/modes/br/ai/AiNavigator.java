@@ -27,6 +27,8 @@ import java.util.Map;
  *       走樓梯與矮通道時對準方塊中央直線通過。目標在別的樓層又找不到路時，先找附近的樓梯、梯子或門當中繼點。
  *       連續 1.5 秒都在 2 格內打轉（淨位移不到 2 格）就清掉路徑、把那一帶標成高成本再重找；
  *       蹲下、趴下、使用物品時本來就走得慢，改用 0.5 格判定。
+ *       樓梯與轉角逐格走到正中心、只用步行速度，腳邊懸空時拉回中心；爬樓梯中途摔落超過 1.5 格，
+ *       那座樓梯 8 秒內算成高成本，改走別條路。
  *       被矮門楣擋住時先蹲、還過不去就趴；門口與低天花板下不跳；室內原地打轉 2 秒就找通往室外的門、樓梯或玻璃脫困。
  */
 final class AiNavigator {
@@ -35,6 +37,9 @@ final class AiNavigator {
     private static final int SEARCHES_PER_TICK = 3;
     private static final int NODES = 2000, NODES_MULTI_FLOOR = 5000;
     private static final int STUCK_TICKS = 30;
+    /** 摔落超過這個高度就算從樓梯上掉下來；那座樓梯懲罰多久。 */
+    private static final double FALL_LIMIT = 1.5;
+    private static final int STAIR_BAN_TICKS = 160;
     private static long budgetTick;
     private static int budgetUsed;
 
@@ -77,6 +82,12 @@ final class AiNavigator {
     private Vec3 spinPos = Vec3.ZERO;
     private long spinTick;
     private float spinYaw, spinSum;
+    // 樓梯摔落偵測
+    private final java.util.ArrayDeque<BlockPos> stairTrail = new java.util.ArrayDeque<>();
+    private double stairPeak;
+    private long stairTick = -1000;
+    /** 摔過的樓梯（位置 → 失效時間）；跟卡點懲罰分開，脫困時不會被清掉。 */
+    private final Map<BlockPos, Long> stairBans = new HashMap<>();
 
     /** 這 tick 想前進的水平方向（零向量 = 不動）。 */
     Vec3 move = Vec3.ZERO;
@@ -91,6 +102,8 @@ final class AiNavigator {
     AiPathfinder.Posture posture = AiPathfinder.Posture.STAND;
     /** 正在走樓梯（不衝刺、不亂跳）；descending = 往下走。 */
     boolean onStairs, descending;
+    /** 正在走樓梯或轉角節點：只能用步行速度。 */
+    boolean walkOnly;
 
     AiNavigator(AiPlayer self) { this.self = self; }
 
@@ -106,6 +119,7 @@ final class AiNavigator {
         posture = AiPathfinder.Posture.STAND;
         onStairs = false;
         descending = false;
+        walkOnly = false;
     }
 
     void stop() {
@@ -185,13 +199,15 @@ final class AiNavigator {
         boolean careful = false;
         if (path != null && index < path.size()) {
             AiPathfinder.Step step = path.get(index);
-            // 到了（或已經衝過頭）的節點一次推進，避免回頭繞圈
+            // 到了（或已經衝過頭）的節點一次推進，避免回頭繞圈；樓梯與轉角一次只推進一格
             for (int skipped = 0; skipped < 3 && reached(step, index + 1 < path.size() ? path.get(index + 1) : null); skipped++) {
+                boolean exact = step.precise();
                 stepFrom = step.pos();
                 index++;
                 climbJumpTicks = 0;
                 if (index >= path.size()) break;
                 step = path.get(index);
+                if (exact) break;
             }
             double nx = step.pos().x - self.getX(), nz = step.pos().z - self.getZ(), ny = step.pos().y - self.getY();
             double h = Math.sqrt(nx * nx + nz * nz);
@@ -221,7 +237,8 @@ final class AiNavigator {
             descending = onStairs && ny < -0.1;
             boolean doorway = AiPathfinder.openable(self.serverLevel().getBlockState(cell))
                 || AiPathfinder.openable(self.serverLevel().getBlockState(self.blockPosition()));
-            careful = onStairs || doorway || posture != AiPathfinder.Posture.STAND || forced != AiPathfinder.Posture.STAND;
+            walkOnly = step.precise() || onStairs;
+            careful = walkOnly || doorway || posture != AiPathfinder.Posture.STAND || forced != AiPathfinder.Posture.STAND;
             dir = h < 0.05 ? Vec3.ZERO : new Vec3(nx / h, 0, nz / h);
             if (careful && !falling) dir = centerLine(step.pos(), dir);
             openDoorsAhead();
@@ -234,7 +251,7 @@ final class AiNavigator {
                 default -> {}
             }
             if (h > 4 || (ny < -6 && step.move() != AiPathfinder.Move.DROP)) path = null; // 偏離路線太遠：重找
-        } else if (path == null) {
+        } else if (path == null && !(self.onGround() && stairFooting())) { // 樓梯上沒有路線時先站穩
             dir = new Vec3(dx, 0, dz).normalize(); // 還沒輪到找路：先直走
         }
         // 樓梯與矮通道不亂跳（跳起來會從斜坡側邊滑下去、撞到門框）
@@ -256,6 +273,7 @@ final class AiNavigator {
         if (Math.abs(step.pos().y - self.getY()) >= 1.0) return false;
         double wx = self.getX() - step.pos().x, wz = self.getZ() - step.pos().z;
         double distSqr = wx * wx + wz * wz;
+        if (step.precise()) return distSqr < 0.3 * 0.3; // 樓梯與轉角：一定要走到正中心
         // 門口、樓梯、矮通道要走得比較正中，其他中間節點放寬到 0.65 格
         boolean narrow = step.stair() || step.posture() != AiPathfinder.Posture.STAND
             || AiPathfinder.openable(self.serverLevel().getBlockState(BlockPos.containing(step.pos().add(0, 0.01, 0))));
@@ -279,7 +297,7 @@ final class AiNavigator {
         spinYaw = self.getYRot();
         if (now - spinTick < 40) return;
         double dx = self.getX() - spinPos.x, dz = self.getZ() - spinPos.z;
-        if (allowEscape && spinSum > 540 && dx * dx + dz * dz < 1.2 * 1.2) {
+        if (allowEscape && spinSum > 540 && dx * dx + dz * dz < 1.2 * 1.2 && Math.abs(self.getY() - spinPos.y) < 1.0) {
             path = null;
             waypoint = null;
             escape = null;
@@ -289,6 +307,85 @@ final class AiNavigator {
             stuck++;
         }
         resetSpin(now);
+    }
+
+    // ── 樓梯安全 ─────────────────────────────────────────────────────────────
+
+    /** 腳下（或身體所在那格）是不是樓梯。 */
+    boolean stairFooting() {
+        ServerLevel level = self.serverLevel();
+        return AiPathfinder.isStair(level.getBlockState(self.blockPosition()))
+            || AiPathfinder.isStair(level.getBlockState(BlockPos.containing(self.getX(), self.getY() - 0.1, self.getZ())));
+    }
+
+    /** (x, z) 腳底往下 1.25 格內有沒有東西可踩。 */
+    private boolean supported(double x, double z) {
+        return !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(x - 0.05, self.getY() - 1.25, z - 0.05,
+            x + 0.05, self.getY() + 0.6, z + 0.05));
+    }
+
+    /** 樓梯邊緣防踩空：前方或腳下懸空時，把前進方向拉回目前這一步（或腳下那一階）的中心。 */
+    Vec3 guardLedge(Vec3 dir, long now) {
+        AiPathfinder.Step step = lastCall == now && path != null && index < path.size() ? path.get(index) : null;
+        if (dir.lengthSqr() < 1.0e-4 || !self.onGround() || self.isInWater() || self.onClimbable()) return dir;
+        if (!stairFooting() && (step == null || !step.precise())) return dir;
+        if (step != null && step.move() != AiPathfinder.Move.WALK) return dir; // 刻意跳下、跳上、翻爬
+        Vec3 ahead = self.position().add(dir.normalize().scale(0.5));
+        if (supported(self.getX(), self.getZ()) && supported(ahead.x, ahead.z)) return dir;
+        BlockPos under = BlockPos.containing(self.getX(), self.getY() - 0.1, self.getZ());
+        Vec3 anchor = step != null ? step.pos() : Vec3.atBottomCenterOf(under);
+        Vec3 to = new Vec3(anchor.x - self.getX(), 0, anchor.z - self.getZ());
+        if (step != null && to.lengthSqr() > 0.01) {
+            Vec3 check = self.position().add(to.normalize().scale(0.5));
+            if (!supported(check.x, check.z)) to = new Vec3(under.getX() + 0.5 - self.getX(), 0, under.getZ() + 0.5 - self.getZ());
+        }
+        Vec3 v = self.getDeltaMovement();
+        self.setDeltaMovement(v.x * 0.3, v.y, v.z * 0.3); // 煞掉往外衝的慣性
+        return to.lengthSqr() < 0.08 * 0.08 ? Vec3.ZERO : to.normalize();
+    }
+
+    /** 每 tick 呼叫：走樓梯時記錄軌跡與最高點，中途摔落就懲罰那座樓梯並重找路。 */
+    void watchFall(long now) {
+        if (self.isInWater() || self.onClimbable()) {
+            stairTrail.clear();
+            stairTick = -1000;
+            return;
+        }
+        if (now - stairTick > 40) stairTrail.clear();
+        if (self.onGround() && stairFooting()) {
+            if (stairTrail.isEmpty() || self.getY() > stairPeak) stairPeak = self.getY();
+            stairTick = now;
+            BlockPos at = BlockPos.containing(self.getX(), self.getY() - 0.1, self.getZ());
+            if (!at.equals(stairTrail.peekLast())) {
+                stairTrail.addLast(at);
+                if (stairTrail.size() > 40) stairTrail.removeFirst();
+            }
+            return;
+        }
+        if (stairTrail.isEmpty()) return;
+        // 走下樓梯每一階都會著地，fallDistance 累積不起來；超過 1 格代表在空中掉
+        if (self.fallDistance <= 1.0f || stairPeak - self.getY() <= FALL_LIMIT) return;
+        boolean planned = path != null && index < path.size() && path.get(index).move() == AiPathfinder.Move.DROP;
+        if (!planned) {
+            for (BlockPos p : stairTrail) ban(p, now);
+            if (path != null) {
+                for (AiPathfinder.Step s : path) {
+                    BlockPos p = BlockPos.containing(s.pos().add(0, 0.01, 0));
+                    if (s.precise() && p.distSqr(stairTrail.peekLast()) < 100) ban(p, now);
+                }
+            }
+            path = null;
+            waypoint = null;
+            nextRepath = now;
+        }
+        stairTrail.clear();
+        stairTick = -1000;
+    }
+
+    private void ban(BlockPos at, long now) {
+        for (BlockPos p : BlockPos.betweenClosed(at.offset(-1, 0, -1), at.offset(1, 1, 1))) {
+            stairBans.put(p.immutable(), now + STAIR_BAN_TICKS);
+        }
     }
 
     /** 偏離「上一步到下一步」的中心線時，往中心線修正。 */
@@ -317,10 +414,13 @@ final class AiNavigator {
         boolean multiFloor = waypoint == null && !anyHeight && Math.abs(target.y - self.getY()) > 2.5;
         if (!takeBudget(now, multiFloor ? 3 : 1)) return;
         penalties.values().removeIf(t -> t < now);
+        stairBans.values().removeIf(t -> t < now);
+        Map<BlockPos, Long> costly = new HashMap<>(penalties);
+        costly.putAll(stairBans);
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 to = waypoint != null ? waypoint : target;
         AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
-            waypoint == null && anyHeight, hasMelee, proneAllowed(), penalties, multiFloor ? NODES_MULTI_FLOOR : NODES);
+            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES);
         path = r.steps();
         index = 0;
         stepFrom = self.position();
@@ -367,7 +467,7 @@ final class AiNavigator {
                     double tx = at.x - target.x, tz = at.z - target.z;
                     double score = Math.sqrt(x * x + z * z) + Math.sqrt(tx * tx + tz * tz) * 0.5
                         + Math.abs(at.y - target.y) * 3 + (door ? 14 : 0);
-                    if (score >= bestScore || at.distanceToSqr(self.position()) < 4 || used(at)) continue;
+                    if (score >= bestScore || at.distanceToSqr(self.position()) < 4 || used(at) || stairBans.containsKey(p)) continue;
                     bestScore = score;
                     best = at;
                 }
@@ -437,7 +537,8 @@ final class AiNavigator {
         // 蹲、趴、用物品時 1.5 秒本來就走不到 2 格，避免誤判
         boolean slow = self.isShiftKeyDown() || self.getPose() == net.minecraft.world.entity.Pose.SWIMMING || self.isUsingItem();
         double limit = slow ? 0.5 : 2.0;
-        if (dx * dx + dz * dz < limit * limit) {
+        // 旋轉樓梯水平繞小圈但高度有在變，不算卡住
+        if (dx * dx + dz * dz < limit * limit && Math.abs(self.getY() - checkPos.y) < 1.0) {
             stuck++;
             unstickTicks = 10;
             unstickSide = self.getRandom().nextBoolean() ? 1 : -1;

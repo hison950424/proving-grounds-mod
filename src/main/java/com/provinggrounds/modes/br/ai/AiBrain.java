@@ -115,6 +115,7 @@ final class AiBrain {
             self.setJumping(false);
             return;
         }
+        nav.watchFall(now);
         senses.update(now);
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
@@ -326,7 +327,15 @@ final class AiBrain {
             self.setYHeadRot(yaw);
             self.setYBodyRot(yaw);
             hasLook = false;
-        } else if (!hasLook && move.lengthSqr() > 0.01) {
+        }
+        // 樓梯上不做戰鬥橫移；找路走的方向再過一次邊緣防踩空
+        if (move != nav.move && self.onGround() && nav.stairFooting()) {
+            move = Vec3.ZERO;
+            jump = false;
+        } else {
+            move = nav.guardLedge(move, now);
+        }
+        if (nav.forceYaw == null && !hasLook && move.lengthSqr() > 0.01) {
             look((float) (Mth.atan2(move.z, move.x) * Mth.RAD_TO_DEG) - 90f, 0);
         }
         if (hasLook) {
@@ -351,7 +360,7 @@ final class AiBrain {
         float slow = self.isUsingItem() ? 0.2f : crouch || crawling ? 0.3f : 1f;
         self.zza = (float) (move.x * -sin + move.z * cos) * slow;
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
-        self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs);
+        self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs && !nav.walkOnly);
         // 門口、低天花板下一律不跳（會撞頭原地蹦）
         if (jump && nav.forceYaw == null && nav.jumpForbidden(move)) jump = false;
         self.setJumping(jump);
