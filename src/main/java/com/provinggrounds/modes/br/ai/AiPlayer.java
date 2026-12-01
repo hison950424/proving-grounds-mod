@@ -54,6 +54,15 @@ public class AiPlayer extends ServerPlayer {
 
     boolean blinded() { return brain.status.blind; }
 
+    /** 有子彈從身邊掠過（BulletWatch）。 */
+    void bulletNear(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
+        try {
+            brain.onWhiz(shooter, silenced, flight);
+        } catch (RuntimeException e) {
+            reportError(e);
+        }
+    }
+
     /** 最近 ticks 內被敵人打過。 */
     boolean hitWithin(int ticks) { return brain.lastEnemyHit >= 0 && server.getTickCount() - brain.lastEnemyHit < ticks; }
 

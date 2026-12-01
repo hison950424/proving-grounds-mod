@@ -315,7 +315,7 @@ final class AiCombat {
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : AiTuning.REACTION_TICKS))
+        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : c.react))
             // 遠距離等鏡頭舉好再打（最多等半秒多）
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
             && !teammateInLine(aim)) {

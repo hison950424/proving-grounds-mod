@@ -40,6 +40,9 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiAimJitter, brAiPeekRetreatDamage, brAiCornerRange, brAiThirstThreatRange,
         brAiBaitRange, brAiDisciplineRadius, brAiDisciplineRange;
     public final ForgeConfigSpec.IntValue brAiDisciplineStage;
+    public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
+    public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
+    public final ForgeConfigSpec.BooleanValue brAiPlaybook;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
@@ -432,6 +435,16 @@ public class PGConfig {
         brAiDisciplineStage = builder.comment("縮完幾個階段後開始忍耐").defineInRange("discipline_after_stage", 4, 1, 20);
         brAiDisciplineRadius = builder.comment("或安全區半徑小於這個值就開始忍耐").defineInRange("discipline_radius", 65.0, 10.0, 500.0);
         brAiDisciplineRange = builder.comment("只忍耐超過這個距離的敵人（格）").defineInRange("discipline_hold_range", 35.0, 10.0, 128.0);
+        brAiCorpseLootTicks = builder.comment("AI 搜一個墓碑最多幾 tick").defineInRange("corpse_loot_ticks", 80, 20, 600);
+        brAiViewCore = builder.comment("AI 主視錐全角（度）：全距離偵測").defineInRange("view_core_degrees", 80.0, 30.0, 180.0);
+        brAiViewTotal = builder.comment("AI 總視野全角（度）：主視錐以外是餘光（近距或跑動、開火的目標才會注意到）")
+            .defineInRange("view_total_degrees", 150.0, 60.0, 360.0);
+        brAiViewAlertCore = builder.comment("交戰或遭冷槍時的主視錐全角（度）").defineInRange("view_alert_core_degrees", 100.0, 30.0, 180.0);
+        brAiSilencedRange = builder.comment("裝消音器的槍聲 AI 聽得到的距離（格）").defineInRange("silenced_hearing_range", 20.0, 4.0, 64.0);
+        brAiWhizRadius = builder.comment("子彈從 AI 身邊幾格內掠過會讓它警覺").defineInRange("bullet_whiz_radius", 2.5, 0.5, 8.0);
+        brAiDropRadius = builder.comment("AI 小隊跳傘落點互斥半徑（格）；地圖寬度的 18% 比這個大時用 18%")
+            .defineInRange("drop_exclusion_radius", 180.0, 48.0, 600.0);
+        brAiPlaybook = builder.comment("AI 小隊使用進攻戰術（夾擊、破點、煙幕、假攻）").define("offense_playbook", true);
         builder.pop();
 
         builder.pop(); // battle_royale

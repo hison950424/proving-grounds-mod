@@ -48,7 +48,7 @@ final class TeamBlackboard {
     final Map<UUID, Vec3> spots = new HashMap<>();
     long nextRedirect;
     /** 比航線最近點早（正）或晚（負）幾 tick 跳機。 */
-    final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-50, 51);
+    final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-70, 71);
 
     /** 每 10 tick 重新統計還活著、站著的隊友。 */
     void refreshMode(AiPlayer self, long now) {
@@ -122,6 +122,15 @@ final class TeamBlackboard {
     private Vec3 suppressDir = new Vec3(1, 0, 0);
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
+
+    // 戰後舔包
+    long lootStart, lootDeadline;
+    boolean lootArrived;
+    // 進攻戰術
+    @Nullable AiPlaybook.Play play;
+    @Nullable Vec3 playTarget;
+    Vec3 playFrom = Vec3.ZERO;
+    long playStart, playUntil, playGo, nextPlay;
 
     /** 決賽圈忍耐中盯著的第三方交火點（THIRD_PARTY_TARGET）。 */
     @Nullable Vec3 thirdPartyTarget;

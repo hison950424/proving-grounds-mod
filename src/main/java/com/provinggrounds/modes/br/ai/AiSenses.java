@@ -51,6 +51,8 @@ final class AiSenses {
         boolean rough;
         /** 看得到的當下，對方是背對自己的。 */
         boolean facingAway;
+        /** 這次發現後多少 tick 才能開火（舉槍反應）。 */
+        int react = AiTuning.REACTION_TICKS;
 
         Contact(UUID id) { this.id = id; }
 
@@ -86,10 +88,90 @@ final class AiSenses {
 
     AiSenses(AiPlayer self) { this.self = self; }
 
+    /** 一個目標的認知累積：0～1，滿了才算發現。 */
+    private static final class Meter {
+        float value;
+        long tick;
+        boolean memory, peripheral;
+    }
+
+    private final Map<UUID, Meter> meters = new HashMap<>();
+    private boolean alerted;
+    /** 這次掃描裡目標在餘光區、遮住一半。 */
+    private boolean lastPeripheral, lastPartial;
+
+    void setAlerted(boolean value) { alerted = value; }
+
+    boolean alerted() { return alerted; }
+
+    /** 現在親眼看著這個人。 */
+    boolean sees(UUID id) {
+        Contact c = contacts.get(id);
+        return c != null && c.visible && !c.shared;
+    }
+
+    /** 監控器：正在累積認知的目標。 */
+    String label() {
+        for (Meter m : meters.values()) {
+            if (m.value > 0 && m.value < 1) return " [視野認知: 累積中 " + (int) (m.value * 100) + "%]";
+        }
+        for (Meter m : meters.values()) {
+            if (m.memory && m.value >= 1 && self.server.getTickCount() - m.tick < 20) return " [視野認知: 記憶豁免鎖定]";
+        }
+        return "";
+    }
+
+    /** 大概知道威脅在某個方向（帶 error 度誤差）。 */
+    void alertFrom(Vec3 toward, double error, long now) {
+        Vec3 dir = new Vec3(toward.x, 0, toward.z);
+        if (dir.lengthSqr() < 1.0e-4) return;
+        double err = (self.getRandom().nextDouble() * 2 - 1) * error * Mth.DEG_TO_RAD;
+        alert = new Alert(dir.normalize().yRot((float) err), now);
+    }
+
+    /** 認知累積：回傳 true = 已經發現。 */
+    private boolean aware(ServerPlayer t, Contact known, long now) {
+        double dist = self.distanceTo(t);
+        Meter m = meters.computeIfAbsent(t.getUUID(), k -> new Meter());
+        long dt = Math.max(1, Math.min(3, now - m.tick));
+        if (now - m.tick > 3 && m.value < 1) m.value = Math.max(0, m.value - 0.03f * (now - m.tick));
+        else if (m.value >= 1 && now - m.tick > 34) m.value = Math.max(0, 1 - 0.03f * (now - m.tick - 34));
+        m.tick = now;
+        if (m.value >= 1) return true;
+        boolean flash = BulletWatch.muzzleFlash(t.getUUID(), now);
+        if (dist <= 8 || flash) { // 貼臉或看到槍口火光：瞬間發現
+            m.value = 1;
+            m.peripheral = false;
+            return true;
+        }
+        m.memory = known != null && now - known.seenTick < 200; // 交過火或隊友報過：10 秒內加速
+        m.peripheral = lastPeripheral;
+        boolean running = t.isSprinting();
+        if (lastPeripheral && dist > 20 && !running) return false;
+        double ticks = dist <= 12 ? 4 : dist <= 25 ? 4 + (dist - 12) / 13 * 5 : dist <= 50 ? 9 + (dist - 25) / 25 * 6 : 15 + Math.min(1, (dist - 50) / 40) * 9;
+        double rate = dt / ticks;
+        if (running) rate *= 1.3;
+        else if (t.isCrouching() || t.getPose() == Pose.SWIMMING) rate *= 0.5;
+        if (lastPartial) rate *= 0.6;
+        if (lastPeripheral) rate *= 0.35;
+        if (m.memory) rate *= 2.5;
+        m.value = (float) Math.min(1, m.value + rate);
+        return m.value >= 1;
+    }
+
+    /** 舉槍反應時間（tick）。 */
+    private int reaction(UUID id, double dist) {
+        Meter m = meters.get(id);
+        int react = dist <= 8 || (m != null && m.memory) ? 2 : alerted ? 2 + self.getRandom().nextInt(2) : 5 + self.getRandom().nextInt(4);
+        if (m != null && m.peripheral && dist > 8) react += 3; // 餘光發現要先轉頭對準
+        return react;
+    }
+
     void clear() {
         contacts.clear();
         alert = null;
         hits.clear();
+        meters.clear();
     }
 
     void update(long now) {
@@ -103,8 +185,16 @@ final class AiSenses {
         for (ServerPlayer t : self.serverLevel().players()) {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             Contact c = contacts.get(t.getUUID());
-            if (!full && (c == null || !c.visible || c.shared)) continue;
+            Meter pending = meters.get(t.getUUID());
+            boolean building = pending != null && pending.value > 0 && pending.value < 1;
+            if (!full && !building && (c == null || !c.visible || c.shared)) continue;
             Vec3 aim = visibleAim(t);
+            if (aim != null && !(c != null && c.visible && !c.shared) && !aware(t, c, now)) aim = null; // 還沒認出來
+            else if (aim != null) {
+                Meter seen = meters.computeIfAbsent(t.getUUID(), k -> new Meter());
+                seen.value = 1;
+                seen.tick = now;
+            }
             if (aim == null) {
                 if (c != null) c.visible = false;
                 continue;
@@ -121,6 +211,7 @@ final class AiSenses {
             } else {
                 c.vel = Vec3.ZERO;
                 c.since = now;
+                c.react = reaction(t.getUUID(), self.distanceTo(t));
             }
             c.pos = p;
             c.aim = aim;
@@ -179,7 +270,15 @@ final class AiSenses {
         return new Vec3(0, t.getEyeHeight(), 0);
     }
 
-    private static final double CLOSE_AWARE = 16;
+    private static final double CLOSE_AWARE = 8;
+
+    /** 目標偏離頭部朝向幾度（水平）。 */
+    private double offAngle(Vec3 point) {
+        Vec3 forward = Vec3.directionFromRotation(0, self.getYHeadRot());
+        Vec3 to = new Vec3(point.x - self.getX(), 0, point.z - self.getZ());
+        if (to.lengthSqr() < 1.0e-4) return 0;
+        return Math.acos(Mth.clamp(to.normalize().dot(forward), -1, 1)) * Mth.RAD_TO_DEG;
+    }
 
     /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
     @Nullable
@@ -193,10 +292,18 @@ final class AiSenses {
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);
         if (dist > range) return null;
-        if (dist > CLOSE_AWARE && !inView(t.position())) return null; // 前方半球；16 格內沒有牆擋著一定察覺
+        // 雙層視錐：主視錐全距離；兩側餘光；總視野以外看不到（8 格內貼身一定察覺）
+        double off = offAngle(t.position());
+        double total = AiConfig.viewTotal() / 2, core = (alerted ? AiConfig.viewAlertCore() : AiConfig.viewCore()) / 2;
+        if (dist > CLOSE_AWARE && !glowing && off > total) return null;
+        lastPeripheral = off > core;
         // 一律瞄頭部中心；頭被擋住、身體露出來時才打露出的部位
         Vec3 head = headCenter(t);
-        if (canSee(self.getEyePosition(), t.position().add(head))) return head;
+        if (canSee(self.getEyePosition(), t.position().add(head))) {
+            lastPartial = !canSee(self.getEyePosition(), t.position().add(0, 0.2, 0));
+            return head;
+        }
+        lastPartial = true;
         for (double h : new double[] { t.getBbHeight() * 0.68, 0.2 }) {
             if (canSee(self.getEyePosition(), t.position().add(0, h, 0))) return new Vec3(0, h, 0);
         }

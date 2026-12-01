@@ -437,6 +437,16 @@ final class AiLoot {
         return true;
     }
 
+    /** 這個位置不用再搜了。 */
+    void skip(BlockPos p) {
+        visited.add(p.immutable());
+        if (p.equals(target)) {
+            interrupt();
+            target = null;
+            brain.nav.stop();
+        }
+    }
+
     /** 突襲中沒槍：直接去搶這一件。 */
     void rushGround(ItemEntity e) {
         if (ground == e) return;

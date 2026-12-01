@@ -28,6 +28,14 @@ final class AiConfig {
     static boolean thirsting() { return get(PGConfig.SERVER.brAiThirsting, true); }
     static double thirstThreatRange() { return get(PGConfig.SERVER.brAiThirstThreatRange, 15.0); }
     static double baitRange() { return get(PGConfig.SERVER.brAiBaitRange, 18.0); }
+    static int corpseLootTicks() { return get(PGConfig.SERVER.brAiCorpseLootTicks, 80); }
+    static double viewCore() { return get(PGConfig.SERVER.brAiViewCore, 80.0); }
+    static double viewTotal() { return get(PGConfig.SERVER.brAiViewTotal, 150.0); }
+    static double viewAlertCore() { return get(PGConfig.SERVER.brAiViewAlertCore, 100.0); }
+    static double silencedRange() { return get(PGConfig.SERVER.brAiSilencedRange, 20.0); }
+    static double whizRadius() { return get(PGConfig.SERVER.brAiWhizRadius, 2.5); }
+    static double dropRadius() { return get(PGConfig.SERVER.brAiDropRadius, 180.0); }
+    static boolean playbook() { return get(PGConfig.SERVER.brAiPlaybook, true); }
     static boolean discipline() { return get(PGConfig.SERVER.brAiDiscipline, true); }
     static int disciplineStage() { return get(PGConfig.SERVER.brAiDisciplineStage, 4); }
     static double disciplineRadius() { return get(PGConfig.SERVER.brAiDisciplineRadius, 65.0); }

@@ -167,47 +167,71 @@ final class AiThirdParty {
 
     // ── 舔包警戒 ─────────────────────────────────────────────────────────────
 
-    /** 打完仗搜墓碑：自己是警戒位就回傳 true（搜刮手回傳 false，照常去搜）。 */
+    /**
+     * 打完仗搜墓碑：周圍 18 格沒有站著的敵人時，指定唯一一位舔包員（離墓碑近、裝備缺口大），其他人外圍警戒。
+     * 搜超過上限或走不到就標記完成、解除警戒。回傳 true = 這 tick 已經決定我要做什麼。
+     */
     boolean tickGuard() {
         long now = brain.now;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         List<AiPlayer> mates = standing();
-        if (mates.size() < 2 || squad.lastCombat == 0 || now - squad.lastCombat > 900 || now - squad.lastCombat < 60) {
+        if (mates.isEmpty() || squad.lastCombat == 0 || now - squad.lastCombat > 900 || now - squad.lastCombat < 60) {
             squad.lootSite = null;
             return false;
         }
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (now - c.seenTick < 60 && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < 18 * 18) return false;
+        }
         BlockPos site = squad.lootSite;
-        if (site != null && (now > squad.siteExpires || !Tombstones.positions(self.serverLevel()).contains(site)
+        if (site != null && (!Tombstones.positions(self.serverLevel()).contains(site)
             || mates.stream().noneMatch(m -> m.getUUID().equals(squad.looter)))) {
             squad.lootSite = site = null;
         }
         if (site == null) {
             for (BlockPos p : Tombstones.positions(self.serverLevel())) {
-                if (p.distSqr(self.blockPosition()) > 24 * 24 || squad.looted.contains(p)) continue;
-                AiPlayer poorest = mates.get(0); // 裝備最差的人舔包
-                for (AiPlayer m : mates) if (m.fitness() < poorest.fitness()) poorest = m;
+                if (p.distSqr(self.blockPosition()) > 24 * 24 || squad.looted.contains(p) || !brain.zoneAllows(Vec3.atCenterOf(p))) continue;
+                double best = Double.MAX_VALUE, top = 0;
+                for (AiPlayer m : mates) top = Math.max(top, m.fitness());
+                for (AiPlayer m : mates) {
+                    double score = Math.sqrt(p.distSqr(m.blockPosition())) - (top - m.fitness()); // 近、缺裝備的優先
+                    if (score < best) {
+                        best = score;
+                        squad.looter = m.getUUID();
+                        squad.lootDeadline = now + Math.max(60, (long) (Math.sqrt(p.distSqr(m.blockPosition())) * 8));
+                    }
+                }
                 squad.lootSite = site = p;
-                squad.looter = poorest.getUUID();
-                squad.siteExpires = now + 400;
+                squad.lootArrived = false;
+                squad.lootStart = now;
                 break;
             }
         }
         if (site == null || site.distSqr(self.blockPosition()) > 40 * 40) return false;
-        UUID looter = squad.looter;
-        if (self.getUUID().equals(looter)) {
-            if (!brain.loot.assign(site)) { // 搜完了
-                squad.looted.add(site);
-                squad.lootSite = null;
+        Vec3 center = Vec3.atBottomCenterOf(site);
+        if (self.getUUID().equals(squad.looter)) {
+            if (!squad.lootArrived && center.distanceToSqr(self.getEyePosition()) < 4.5 * 4.5) {
+                squad.lootArrived = true;
+                squad.lootDeadline = now + AiConfig.corpseLootTicks();
             }
+            if (now > squad.lootDeadline || !brain.loot.assign(site) || !brain.loot.tick(false)) { // 搜完、超時或走不到
+                finishSite(squad, site);
+                return false;
+            }
+            brain.state = "[戰後: 執行舔包中]";
+            return true;
+        }
+        if (now - squad.lootStart > 600) { // 舔包員被別的事絆住太久：解除警戒
+            finishSite(squad, site);
             return false;
         }
         int index = Math.max(0, mates.indexOf(self));
         double angle = index * Math.PI * 2 / mates.size() + 0.5;
-        Vec3 center = Vec3.atBottomCenterOf(site);
         Vec3 spot = center.add(Math.cos(angle) * 6, 0, Math.sin(angle) * 6);
         BlockPos stand = AiNavigator.standPos(self.serverLevel(), spot.x, spot.y, spot.z);
         if (stand != null) spot = Vec3.atBottomCenterOf(stand);
         brain.loot.interrupt();
+        brain.state = "[戰後: 外圍警戒]";
         if (horizontalSqr(spot) > 4 && !brain.nav.failed()) {
             brain.walkTo(spot, 1.2);
             return true;
@@ -220,5 +244,11 @@ final class AiThirdParty {
         out = out.lengthSqr() < 0.01 ? new Vec3(Math.cos(angle), 0, Math.sin(angle)) : out.normalize();
         brain.lookAt(self.getEyePosition().add(out.scale(20)));
         return true;
+    }
+
+    private void finishSite(TeamBlackboard squad, BlockPos site) {
+        squad.looted.add(site);
+        squad.lootSite = null;
+        brain.loot.skip(site);
     }
 }

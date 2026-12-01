@@ -55,7 +55,7 @@ final class AiLanding {
         return n;
     }
 
-    /** 48 格內正往同一個方向滑翔的別隊成員（平均位置）；沒有回傳 null。 */
+    /** 64 格內正往同一個方向滑翔的別隊成員（平均位置）；沒有回傳 null。 */
     @Nullable
     private static Vec3 gliders(AiPlayer self, Vec3 spot) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
@@ -66,7 +66,7 @@ final class AiLanding {
         for (var p : self.serverLevel().players()) {
             if (p == self || !br.isAliveParticipant(p.getUUID()) || !br.isAirborne(p.getUUID())
                 || teams.isSameTeam(p.getUUID(), self.getUUID())
-                || Math.hypot(p.getX() - self.getX(), p.getZ() - self.getZ()) > 48) continue;
+                || Math.hypot(p.getX() - self.getX(), p.getZ() - self.getZ()) > 64) continue;
             Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
             if (look.dot(heading) < 0.5) continue;
             sum = sum.add(p.position());
@@ -181,7 +181,7 @@ final class AiLanding {
             }
             double dx = p.getX() - from.x, dz = p.getZ() - from.z;
             double along = dx * dir.x + dz * dir.z, side = Math.abs(dx * dir.z - dz * dir.x);
-            if (along > 0 && along < remaining && side < Math.min(220, map.radius * 0.8)) reachable.add(p);
+            if (along > 0 && along < remaining && side < Math.min(300, map.radius * 0.95)) reachable.add(p);
         }
         if (reachable.isEmpty() && !airborne) reachable.addAll(map.lootPoints); // 航線附近沒有房區：全圖找
         if (reachable.isEmpty()) return airborne ? null : new Vec3(map.centerX, 0, map.centerZ);
@@ -210,7 +210,9 @@ final class AiLanding {
         boolean anySafe = safe.contains(true);
         boolean contested = apart.stream().anyMatch(d -> d != Double.POSITIVE_INFINITY);
         List<Integer> pool = new ArrayList<>();
-        for (double tier : GlobalSquadDropRegistry.TIERS) {
+        double[] tiers = GlobalSquadDropRegistry.tiers(map.radius * 2);
+        double farRange = tiers[0] * 4 / 3; // 次級排斥（180 → 240）
+        for (double tier : tiers) {
             for (int i = 0; i < spots.size(); i++) {
                 if ((!anySafe || safe.get(i)) && apart.get(i) >= tier) pool.add(i);
             }
@@ -222,10 +224,10 @@ final class AiLanding {
         }
         Map<Integer, Double> score = new HashMap<>();
         for (int i : pool) {
-            // 已經有人訂點：距離佔八成、物資兩成；第一隊只看物資加隨機
-            double s = contested ? 0.8 * Math.min(1, apart.get(i) / widest) + 0.2 * loot.get(i)
+            // 已經有人訂點：距離佔 85%、物資 15%；第一隊只看物資加隨機
+            double s = contested ? 0.85 * Math.min(1, apart.get(i) / widest) + 0.15 * loot.get(i)
                 : loot.get(i) * (0.65 + random.nextDouble() * 0.7);
-            if (apart.get(i) < GlobalSquadDropRegistry.FAR) s *= 0.9;
+            if (apart.get(i) < farRange) s *= 0.9;
             if (enemyTeams(self, spots.get(i)) > 1) s *= 0.5;
             score.put(i, s);
         }

@@ -46,6 +46,12 @@ public final class AiRescue {
         Vec3 from = attacker != null ? attacker.position() : source.getSourcePosition();
         Vec3 at = victim.position();
         if (from == null) from = at;
+        if (attacker instanceof ServerPlayer shooter && shooter.distanceTo(victim) > AiSuppression.CONFUSE_RANGE
+            && com.provinggrounds.compat.GunCompat.isSilenced(shooter.getMainHandItem())) {
+            double a = victim.getRandom().nextDouble() * Math.PI * 2;
+            from = at.add(Math.cos(a) * 20, 0, Math.sin(a) * 20);
+            attacker = null;
+        }
         Vec3 dir = new Vec3(from.x - at.x, 0, from.z - at.z);
         dir = dir.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : dir.normalize();
         long bleed;
@@ -70,28 +76,46 @@ public final class AiRescue {
     @Nullable
     DownedAlertInfo own() { return TeamBlackboard.of(self.getUUID()).downed.get(self.getUUID()); }
 
-    /** 倒地爬向掩體。回傳 false = 沒有報點，交給原本的躲藏方式。 */
+    /** 倒地爬向完全遮住身體的掩體。回傳 false = 沒有報點，交給原本的躲藏方式。 */
     boolean tickDownedCrawl() {
         DownedAlertInfo info = own();
         if (info == null) return false;
         info.pos = self.position();
-        Vec3 eye = info.attackerPos.add(0, 1.6, 0);
-        if (!brain.senses.canSee(eye, self.position().add(0, 0.4, 0))) { // 已經躲好
+        List<Vec3> threats = new java.util.ArrayList<>();
+        threats.add(info.attackerPos.add(0, 1.6, 0));
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (brain.now - c.seenTick < 100 && !c.rough && !BattleRoyaleMode.get().isDowned(c.id)) threats.add(c.pos.add(0, 1.6, 0));
+        }
+        boolean here = occluded(threats, self.position());
+        boolean arrived = crawlTo == null || crawlTo.distanceToSqr(self.position()) <= 0.8 * 0.8;
+        if (here && arrived) { // 整個身體都在掩體後：停下，面向出口戒備
+            crawlTo = null;
             brain.nav.stop();
+            brain.lookAt(info.attackerPos.add(0, 0.6, 0));
+            brain.state = "[倒地: 已完全隱蔽]";
             return true;
         }
-        if (brain.now >= nextCrawlSearch) {
-            nextCrawlSearch = brain.now + 60;
+        if (crawlTo != null && !occluded(threats, crawlTo)) { // 被繞側翼：這個點不安全了
             crawlTo = null;
+            nextCrawlSearch = 0;
+        }
+        if (crawlTo == null && brain.now >= nextCrawlSearch) {
+            nextCrawlSearch = brain.now + 20;
             double best = Double.MAX_VALUE;
             List<AiPlayer> mates = TeamBlackboard.mates(self);
-            for (int r : new int[] { 2, 4, 6, 8 }) {
+            for (double r : new double[] { 1.5, 3, 4.5, 6, 8, 10 }) {
                 for (int i = 0; i < 12; i++) {
                     double a = i * Math.PI / 6;
                     BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
                     if (p == null || Math.abs(p.getY() - self.getY()) > 1.5) continue;
                     Vec3 at = Vec3.atBottomCenterOf(p);
-                    if (!brain.zoneSafe(at) || brain.senses.canSee(eye, at.add(0, 0.4, 0))) continue;
+                    if (!brain.zoneSafe(at) || !occluded(threats, at)) continue;
+                    // 再往掩體內側退一格多，避免露頭露腳
+                    Vec3 away = at.subtract(info.attackerPos).multiply(1, 0, 1).normalize();
+                    BlockPos in = AiNavigator.standPos(self.serverLevel(), at.x + away.x * 1.2, at.y, at.z + away.z * 1.2);
+                    if (in != null && Math.abs(in.getY() - p.getY()) <= 1 && occluded(threats, Vec3.atBottomCenterOf(in))) {
+                        at = Vec3.atBottomCenterOf(in);
+                    }
                     double score = r + Math.max(0, at.subtract(self.position()).normalize().dot(info.dir)) * 8; // 不朝敵人爬
                     for (AiPlayer m : mates) {
                         if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID())) score += Math.min(30, m.position().distanceTo(at)) * 0.2;
@@ -106,6 +130,18 @@ public final class AiRescue {
         if (crawlTo != null) {
             brain.walkTo(crawlTo, 0.5);
             brain.sprint = false;
+        }
+        brain.state = "[倒地: 尋找完全遮蔽掩體]";
+        return true;
+    }
+
+    /** 趴在這裡時，每個威脅位置到身體各處的視線都被方塊擋住。 */
+    private boolean occluded(List<Vec3> threats, Vec3 at) {
+        for (Vec3 eye : threats) {
+            for (double[] o : new double[][] { { 0, 0.15 }, { 0, 0.55 }, { 0.35, 0.35 }, { -0.35, 0.35 } }) {
+                Vec3 side = new Vec3(-(at.z - eye.z), 0, at.x - eye.x).normalize().scale(o[0]);
+                if (brain.senses.canSee(eye, at.add(side).add(0, o[1], 0))) return false;
+            }
         }
         return true;
     }

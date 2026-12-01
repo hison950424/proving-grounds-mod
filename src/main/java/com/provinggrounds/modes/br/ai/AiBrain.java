@@ -125,6 +125,8 @@ final class AiBrain {
         this.status = new AiStatus(this);
         this.ambush = new AiAmbush(this);
         this.pro = new AiPro(this);
+        this.suppression = new AiSuppression(this);
+        this.playbook = new AiPlaybook(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -196,6 +198,8 @@ final class AiBrain {
         nav.watchFall(now);
         status.update();
         status.checkStun();
+        senses.setAlerted(suppression.confused() || senses.alert != null
+            || now - TeamBlackboard.of(self.getUUID()).lastCombat < 100);
         senses.update(now);
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
@@ -219,8 +223,8 @@ final class AiBrain {
 
     private final List<BooleanSupplier> tactics = List.of(
         this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
-        this::doEvade, this::doHazard, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
-        this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
+        this::doEvade, this::doHazard, this::doConfused, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
+        this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doPlaybook, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
@@ -231,11 +235,13 @@ final class AiBrain {
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
     /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
-    private static final int URGENT_TACTICS = 10, ENGAGE_INDEX = 21;
+    private static final int URGENT_TACTICS = 11, ENGAGE_INDEX = 23;
 
     private final AiProgress progress = new AiProgress();
     private final AiAmbush ambush;
     final AiPro pro;
+    private final AiSuppression suppression;
+    private final AiPlaybook playbook;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     private boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -1048,7 +1054,6 @@ final class AiBrain {
 
     private boolean goalGuard() {
         if (!thirdParty.tickGuard()) return false;
-        state = "舔包警戒";
         return true;
     }
 
@@ -1163,7 +1168,7 @@ final class AiBrain {
             focus = alert.attackerPos.add(0, 1.0, 0);
             combatFocus = true;
         }
-        line1 += status.labels();
+        line1 += status.labels() + suppression.label() + senses.label();
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
@@ -1207,6 +1212,15 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         AiSenses.Alert before = senses.alert;
+        // 消音冷槍：不把真實方向寫進記憶與小隊黑板
+        if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter
+            && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())
+            && suppression.hit(shooter, GunCompat.isSilenced(shooter.getMainHandItem()))) {
+            lastEnemyHit = t;
+            loot.interrupt();
+            rescue.noteHit();
+            return;
+        }
         if (source.getEntity() != null && source.getEntity() != self
             && !TeamManager.get().isSameTeam(source.getEntity().getUUID(), self.getUUID())) lastEnemyHit = t;
         senses.onHurt(source, t);
@@ -1214,6 +1228,32 @@ final class AiBrain {
         if (senses.alert != null && senses.alert != before) {
             TeamBlackboard.of(self.getUUID()).alert(self, self.position().add(senses.alert.dir().scale(16)), t);
         }
+    }
+
+    /** 子彈掠過身邊：放下搜刮、進入戒備。 */
+    void onWhiz(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
+        BattleRoyaleMode mode = BattleRoyaleMode.get();
+        if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
+        now = self.server.getTickCount();
+        suppression.whiz(shooter, silenced, flight);
+        if (target == null || !target.visible) {
+            loot.interrupt();
+            board.raiseEmergency(now);
+            tactic = null;
+        }
+    }
+
+    private boolean doConfused() {
+        if (!suppression.tick(target)) return false;
+        loot.interrupt();
+        nav.priority = 2;
+        return true;
+    }
+
+    private boolean doPlaybook() {
+        if (!playbook.tick(target)) return false;
+        loot.interrupt();
+        return true;
     }
 
     // ── 移動與視角 ───────────────────────────────────────────────────────────
@@ -1441,6 +1481,10 @@ final class AiBrain {
             self.setYHeadRot(yaw);
             self.setYBodyRot(yaw);
         }
+        // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
+        if (senses.alerted() && (target == null || !target.visible) && !combatFocus) {
+            self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
+        }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);
         // 戰術性蹲起也要過鎖定時間；通道需要的姿勢不受限
@@ -1571,7 +1615,7 @@ final class AiBrain {
         double remaining = br.planeRemaining();
         double speed = lastRemaining > remaining ? lastRemaining - remaining : 1.5; // 飛機每 tick 前進幾格
         lastRemaining = remaining;
-        // 各隊在「航線最接近自己落點」的前後 2.5 秒內挑一個時間跳
+        // 各隊在「航線最接近自己落點」的前後 3.5 秒內挑一個時間跳
         if (along / Math.max(0.1, speed) > squad.jumpOffset && remaining > Math.max(15, speed * 35)) {
             jumpAt = -1;
             return;

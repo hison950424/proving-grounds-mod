@@ -39,7 +39,7 @@ public final class AISoundEventBus {
 
     public enum Kind { GUNFIRE, EXPLOSION, DOWNED, HEAL, THROW, RELOAD, BREAK, SPRINT, WALK }
 
-    private static final double GUN = 64, SILENCED = 32, BREAK = 24, SPRINT = 20, WALK = 10, RELOAD = 10;
+    private static final double GUN = 64, BREAK = 24, SPRINT = 20, WALK = 10, RELOAD = 10;
     private static final double ERROR = 1.5;
 
     /** 上次檢查腳步時的位置。 */
@@ -79,7 +79,7 @@ public final class AISoundEventBus {
         Long last = LAST_SHOT.get(p.getUUID());
         if (last != null && now - last >= 0 && now - last < 5) return;
         LAST_SHOT.put(p.getUUID(), now);
-        emit(p.getUUID(), Kind.GUNFIRE, p.position(), GunCompat.isSilenced(p.getMainHandItem()) ? SILENCED : GUN);
+        emit(p.getUUID(), Kind.GUNFIRE, p.position(), GunCompat.isSilenced(p.getMainHandItem()) ? AiConfig.silencedRange() : GUN);
     }
 
     /** 打破玻璃、開門、翻爬。 */

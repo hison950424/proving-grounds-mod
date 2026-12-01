@@ -9,14 +9,15 @@ import java.util.Map;
 /**
  * 檔案: GlobalSquadDropRegistry.java
  * 目的: 單局共用的「AI 小隊跳傘落點預訂表」。每隊抽到落點就登記，其他隊依「離所有預訂點最遠」挑房區
- *       （互斥 96 格，找不到依序退到 64、48、不限），讓各隊散在整張地圖。換一局自動清空。
+ *       （互斥 180 格或地圖寬度 18%，找不到依序退到 140、100、64、不限），讓各隊散在整張地圖。換一局自動清空。
  */
 final class GlobalSquadDropRegistry {
 
-    /** 互斥半徑的退讓階段。 */
-    static final double[] TIERS = { 96, 64, 48, 0 };
-    /** 這個距離內還有次級排斥。 */
-    static final double FAR = 128;
+    /** 互斥半徑的退讓階段：基礎值（至少地圖寬度 18%）→ 140 → 100 → 64 → 不限。 */
+    static double[] tiers(double mapWidth) {
+        double base = Math.max(AiConfig.dropRadius(), mapWidth * 0.18);
+        return new double[] { base, Math.min(base, 140), Math.min(base, 100), Math.min(base, 64), 0 };
+    }
 
     private static final Map<String, Vec3> RESERVED = new HashMap<>();
     private static long gameId;
