@@ -353,7 +353,42 @@ public final class DomGear {
             }
             st.partialUsed = false;
             ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
-            if (p != null) refreshSlot(p, st);
+            if (p == null) continue;
+            if (holdsLoot(p)) sync(p); // 撿到的道具還沒用：留著，冷卻照算
+            else refreshSlot(p, st);
+        }
+    }
+
+    // ── 撿到的道具（賭徒釣竿掉的）：暫時換掉整場道具，用完換回來 ──────────────
+
+    /** 特殊物品格裡是撿來的道具（不是整場的代表物品）。 */
+    private static boolean holdsLoot(ServerPlayer p) {
+        ItemStack s = SpecialSlot.get(p);
+        return !s.isEmpty() && !isGearStack(s);
+    }
+
+    /** 佔點撿到特殊道具：手上沒有另一個撿來的道具時，放進特殊物品格。回傳 true = 已撿起。 */
+    public static boolean pickupLoot(ServerPlayer p, net.minecraft.world.entity.item.ItemEntity entity) {
+        if (!active(p) || !SpecialSlot.isSpecial(entity.getItem()) || holdsLoot(p)) return false;
+        ItemStack rest = entity.getItem().copy();
+        ItemStack taken = rest.split(1);
+        SpecialType t = SpecialItem.typeOf(taken);
+        SpecialSlot.set(p, taken);
+        p.take(entity, 1);
+        if (rest.isEmpty()) entity.discard();
+        else entity.setItem(rest);
+        p.displayClientMessage(Component.literal("撿到 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用，用完換回原本的道具）")
+            .withStyle(ChatFormatting.GOLD), true);
+        return true;
+    }
+
+    /** 撿來的道具用掉後（特殊物品格空了）：換回整場道具，冷卻照原本的。 */
+    static void restoreEmptySlots(MinecraftServer server) {
+        if (dom() == null) return;
+        for (Map.Entry<UUID, State> e : STATES.entrySet()) {
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            // 領域展開暫時沒收中的不要補，等它歸還
+            if (p != null && SpecialSlot.get(p).isEmpty() && !Plan9Specials.holdsSpecial(e.getKey())) refreshSlot(p, e.getValue());
         }
     }
 
@@ -364,7 +399,7 @@ public final class DomGear {
         for (UUID id : ids) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             if (p == null) continue;
-            if (isGearStack(SpecialSlot.get(p))) SpecialSlot.clear(p);
+            SpecialSlot.clear(p); // 整場道具與撿到的道具都收回
             NewSpecials.clearGamble(p);
             sync(p);
         }
@@ -387,7 +422,10 @@ public final class DomGear {
     /** 現在不能用的原因（null = 可以用）。只處理特殊物品格裡的佔點代表物品。 */
     @Nullable
     public static String blockReason(ServerPlayer p, ItemStack stack) {
-        if (!isGearStack(stack)) return null;
+        if (!isGearStack(stack)) {
+            DomMode m = dom();
+            return m != null && STATES.containsKey(p.getUUID()) && !m.fighting() ? "準備階段不能使用特殊道具" : null;
+        }
         State st = STATES.get(p.getUUID());
         DomMode d = dom();
         if (st == null || d == null) { SpecialSlot.clear(p); return "比賽已經結束"; } // 比賽外殘留的代表物品
@@ -415,7 +453,7 @@ public final class DomGear {
     /** 傳送珠飛不出去等「退回」：這回合可以再用。回傳 true = 已處理。 */
     public static boolean refund(ServerPlayer p) {
         State st = STATES.get(p.getUUID());
-        if (st == null || dom() == null) return false;
+        if (st == null || dom() == null || st.type != SpecialType.WARP_PEARL) return false; // 撿來的珠子照一般方式退還
         st.cooldown = 0;
         refreshSlot(p, st);
         return true;
@@ -424,7 +462,7 @@ public final class DomGear {
     /** 回溯點逾時自動消失：算已使用並進入對應強度冷卻。回傳 true = 已處理。 */
     public static boolean recallExpired(ServerPlayer p) {
         State st = STATES.get(p.getUUID());
-        if (st == null || dom() == null) return false;
+        if (st == null || dom() == null || !isGearStack(SpecialSlot.get(p))) return false; // 撿來的回溯點：直接消失
         st.cooldown = cooldownRounds(st.type);
         refreshSlot(p, st);
         return true;

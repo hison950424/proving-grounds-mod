@@ -565,7 +565,10 @@ public final class NewSpecials {
         tickRecalls(server, now);
         tickStorms(server);
         tickFreeDives(server);
-        if (now % 10 == 0 && DomGear.matchRunning()) reapplyGamble(server);
+        if (now % 10 == 0 && DomGear.matchRunning()) {
+            reapplyGamble(server);
+            DomGear.restoreEmptySlots(server);
+        }
     }
 
     public static void cleanup(MinecraftServer server) {

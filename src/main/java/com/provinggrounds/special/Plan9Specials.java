@@ -62,6 +62,15 @@ public final class Plan9Specials {
     private static final Set<UUID> FORCED_DROP = new HashSet<>();
     public static boolean isForcedDrop(ServerPlayer p) { return FORCED_DROP.contains(p.getUUID()); }
 
+    /** 這位玩家的特殊道具正被領域展開沒收中。 */
+    static boolean holdsSpecial(UUID id) {
+        for (Domain d : DOMAINS) {
+            SavedGear sg = d.confiscated.get(id);
+            if (sg != null && !sg.special.isEmpty()) return true;
+        }
+        return false;
+    }
+
     // ── 領域展開 ──
     private static final class Domain {
         ServerLevel level;
