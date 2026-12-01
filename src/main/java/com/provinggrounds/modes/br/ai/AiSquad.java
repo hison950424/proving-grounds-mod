@@ -32,6 +32,18 @@ final class AiSquad {
     /** 隊友即將從外面爆破（受困者 → 爆點）。 */
     final Map<UUID, Vec3> incoming = new HashMap<>();
 
+    // 勸架
+    @Nullable Vec3 fight;
+    Vec3 flank = Vec3.ZERO;
+    long fightExpires, lastShot, strikeAt = -1, nextFight;
+    // 舔包警戒
+    /** 最後一次有隊員看到敵人的時間。 */
+    long lastCombat;
+    @Nullable net.minecraft.core.BlockPos lootSite;
+    UUID looter;
+    long siteExpires;
+    final java.util.Set<net.minecraft.core.BlockPos> looted = new java.util.HashSet<>();
+
     /** 本隊的跳傘落點。 */
     @Nullable Vec3 landing;
     private final Map<UUID, Report> reports = new HashMap<>();

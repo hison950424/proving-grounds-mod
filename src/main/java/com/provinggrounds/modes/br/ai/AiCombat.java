@@ -5,6 +5,7 @@ import com.provinggrounds.compat.LrBot;
 import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
 import com.provinggrounds.special.SpecialType;
 import net.minecraft.core.BlockPos;
@@ -60,6 +61,8 @@ final class AiCombat {
     private long nextExitScan;
     // 投擲
     private long nextThrow;
+    private double avoidAngle;
+    private long avoidUntil;
     private int throwTicks = -1;
     @Nullable private Vec3 throwAt;
 
@@ -171,7 +174,7 @@ final class AiCombat {
             && !teammateInLine(aim)) {
             fire(aim);
         }
-        brain.support.combatSpecials(c, dist);
+        if (!conserving(dist)) brain.support.combatSpecials(c, dist);
         return true;
     }
 
@@ -312,6 +315,10 @@ final class AiCombat {
                     Vec3 want = toSelf.yRot((float) (flank * Math.PI / 3));
                     score += (1 - dir.dot(want)) * 12;
                 }
+                if (brain.now < avoidUntil) { // 剛從這個角度退下來：換一邊
+                    double angle = Math.atan2(at.z - enemy.z, at.x - enemy.x);
+                    if (Math.abs(Mth.wrapDegrees((float) Math.toDegrees(angle - avoidAngle))) < 40) score += 20;
+                }
                 if (score >= bestScore || !blocked(eye, at.add(0, 0.9, 0))) continue;
                 Vec3 to = new Vec3(enemy.x - at.x, 0, enemy.z - at.z).normalize();
                 Vec3 side = new Vec3(-to.z, 0, to.x);
@@ -375,7 +382,7 @@ final class AiCombat {
     private boolean meleeOrFlee(AiSenses.Contact c, double dist) {
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 pos = c.predicted(brain.now);
-        if (hasMelee && dist < 12) {
+        if (hasMelee && dist < 4) { // 不拿刀跟遠處拿槍的人對拼
             brain.select(HotbarRules.PISTOL, AiBrain.Prio.COMBAT);
             brain.walkTo(pos, 1.2);
             brain.snapLook(pos.add(c.aim));
@@ -399,7 +406,7 @@ final class AiCombat {
     /** 敵人躲起來時丟投擲物或用爆破武器。有丟（或開始射擊掩體）回傳 true。 */
     private boolean tryGrenades(AiSenses.Contact c, Vec3 estimate, double dist) {
         long age = brain.now - c.seenTick;
-        if (c.rough || age >= AiTuning.MEMORY_TICKS || dist <= 7 || dist >= 34) return false;
+        if (c.rough || age >= AiTuning.MEMORY_TICKS || dist <= 7 || dist >= 34 || conserving(dist)) return false;
         BlockPos cover = breakableCover(estimate.add(0, 1, 0));
         if (cover != null) {
             if (shootRpg(Vec3.atCenterOf(cover))) return true;
@@ -436,7 +443,7 @@ final class AiCombat {
         }
         if (tryGrenades(c, estimate, dist)) return true;
 
-        if (!c.rough) brain.support.pursuitSpecials(c, escape != null && !exits.isEmpty() ? exits.get(0) : estimate, dist);
+        if (!c.rough && !conserving(dist)) brain.support.pursuitSpecials(c, escape != null && !exits.isEmpty() ? exits.get(0) : estimate, dist);
 
         int slot = bestGunSlot(Math.min(dist, 15));
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
@@ -528,6 +535,45 @@ final class AiCombat {
     /** 自保煙幕：不受投擲冷卻與距離限制（丟腳下或敵我之間）。 */
     boolean throwSmoke(Vec3 target) {
         return throwNow(AiItems.SMOKE, target);
+    }
+
+    // ── 給拉扯、規避、決賽圈用 ───────────────────────────────────────────────
+
+    /** 邊移動邊壓制：鎖定頭部持續開火，打空就換彈。移動方向由呼叫者決定。 */
+    void suppress(AiSenses.Contact c) {
+        double dist = self.position().distanceTo(c.predicted(brain.now));
+        int slot = bestGunSlot(dist);
+        if (slot < 0) return;
+        if (!TaczBot.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) brain.select(slot, AiBrain.Prio.COMBAT);
+        ItemStack gun = self.getMainHandItem();
+        if (!AiItems.isGun(gun)) return;
+        if (TaczBot.loaded(gun) == 0 && !TaczBot.isReloading(self) && AiItems.reserve(self, gun) > 0) TaczBot.reload(self);
+        Vec3 aim = leadPoint(c, gun);
+        brain.snapLook(aim);
+        TaczBot.aim(self, dist > 8);
+        if (TaczBot.loaded(gun) > 0 && brain.now >= holdFireUntil && !teammateInLine(aim)) fire(aim);
+        brain.sprint = false;
+    }
+
+    /** 放棄目前的掩體。 */
+    void dropCover() {
+        coverPos = null;
+        peekPos = null;
+        stance = Stance.APPROACH;
+        nextCoverSearch = brain.now + 40;
+    }
+
+    /** 一段時間內找掩體時避開這個方位（換角度反打）。 */
+    void avoidBearing(double angle, long until) {
+        avoidAngle = angle;
+        avoidUntil = until;
+        nextCoverSearch = brain.now;
+    }
+
+    /** 決賽圈守高點時先把投擲物留著（等毒圈收縮逼人移動）。 */
+    private boolean conserving(double dist) {
+        Circle circle = BattleRoyaleMode.get().circle();
+        return dist > 12 && circle != null && !circle.isShrinking() && AiHighGround.finale(circle) && brain.highGround.holding();
     }
 
     /** 爆破脫困用：丟爆破手榴彈，不受交戰的冷卻與距離限制。 */

@@ -34,6 +34,7 @@ public class PGConfig {
     // ── BR：縮圈 ──────────────────────────────────────────────────────────────
     public final ForgeConfigSpec.IntValue brGameDurationSeconds;
     public final ForgeConfigSpec.IntValue brCircleWarnSeconds;
+    public final ForgeConfigSpec.DoubleValue brAiKiteHpRatio;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
     public final ForgeConfigSpec.IntValue brFastFinalHold, brStandardFinalHold, brSlowFinalHold, brCustomFinalHold;
@@ -393,6 +394,11 @@ public class PGConfig {
             .defineInRange("altar_range", 3.0, 1.0, 8.0);
         brAltarRespawnHeight = builder.comment("祭壇復活後重新跳傘的高度（Y）（占位）")
             .defineInRange("altar_respawn_height", 250, 100, 318);
+        builder.pop();
+
+        builder.comment("大逃殺 AI 敵人").push("ai");
+        brAiKiteHpRatio = builder.comment("AI 交戰中剩餘血量低於這個比例（且身上有醫療品）時，改成邊打邊退到掩體補血，再換角度反打")
+            .defineInRange("kite_hp_threshold_ratio", 0.5, 0.10, 0.90);
         builder.pop();
 
         builder.pop(); // battle_royale

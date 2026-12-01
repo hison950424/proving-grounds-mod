@@ -353,6 +353,7 @@ public final class WallClimb {
         int duration = DURATIONS[target.kind()];
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(start, target.targetPos(), yaw, stow, duration, false, target.kind()));
         p.fallDistance = 0.0f;
+        com.provinggrounds.modes.br.ai.AISoundEventBus.noise(p, p.position()); // AI 聽得到翻爬聲
 
         if (stow == 0) {
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.6f, 1.15f);

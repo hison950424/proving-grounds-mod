@@ -40,6 +40,11 @@ public class AiPlayer extends ServerPlayer {
 
     java.util.List<String> debugDetails() { return brain.debugDetails(); }
 
+    /** 聽到敵人的聲音（AISoundEventBus）。 */
+    void hear(AISoundEventBus.Kind kind, Vec3 pos) { brain.hearing.add(kind, pos); }
+
+    boolean geared() { return brain.highGround.geared(); }
+
     void hurtBy(DamageSource source) {
         try {
             brain.onHurt(source);

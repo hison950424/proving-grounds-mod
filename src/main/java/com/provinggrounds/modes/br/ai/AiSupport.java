@@ -142,6 +142,32 @@ final class AiSupport {
 
     boolean isHealing() { return healing; }
 
+    /** 拉扯躲好之後原地補血：優先 CAR，其次 AI-2，再來才是 Surv12。沒藥或不缺血回傳 false。 */
+    boolean startKiteHeal() {
+        if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;
+        Inventory inv = self.getInventory();
+        int best = -1, bestRank = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+            float amount = AiItems.healAmount(s);
+            int rank = amount == 50 ? 3 : amount == 15 ? 2 : 1;
+            if (rank > bestRank) {
+                bestRank = rank;
+                best = i;
+            }
+        }
+        if (best < 0) return false;
+        forcedMedicine = best;
+        healing = true;
+        useTicks = -1;
+        smokeUntil = 0;
+        notBefore = 0;
+        cover = null;
+        brain.nav.stop();
+        return true;
+    }
+
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;

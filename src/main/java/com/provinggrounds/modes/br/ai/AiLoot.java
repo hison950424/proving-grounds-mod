@@ -267,6 +267,19 @@ final class AiLoot {
     @Nullable
     BlockPos target() { return target; }
 
+    /** 小隊指派我去搜這一個。搜過了回傳 false。 */
+    boolean assign(BlockPos p) {
+        if (visited.contains(p)) return false;
+        if (!p.equals(target)) {
+            interrupt();
+            ground = null;
+            target = p;
+            giveUpAt = brain.now + 600;
+            brain.nav.stop();
+        }
+        return true;
+    }
+
     @Nullable
     ItemEntity groundTarget() { return ground; }
 
@@ -539,7 +552,9 @@ final class AiLoot {
 
     /** 依優先順序拿一件想要的東西。沒有想拿的了回傳 false。 */
     private boolean takeOne(Container crate) {
-        for (int pass = 0; pass < 7; pass++) {
+        // 開局速發育：先拿槍和子彈，再護甲、醫療品，背包之後
+        int[] order = brain.rushing() ? new int[] { 1, 3, 2, 4, 0, 5, 6 } : new int[] { 0, 1, 2, 3, 4, 5, 6 };
+        for (int pass : order) {
             for (int i = 0; i < crate.getContainerSize(); i++) {
                 ItemStack s = crate.getItem(i);
                 if (s.isEmpty()) continue;

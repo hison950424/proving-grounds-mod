@@ -6,6 +6,8 @@ import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.special.SpecialType;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -45,6 +47,41 @@ final class AiHighGround {
     AiHighGround(AiBrain brain) {
         this.brain = brain;
         this.self = brain.self;
+    }
+
+    /** 最後 3 個圈。 */
+    static boolean finale(Circle circle) {
+        return circle.started() && circle.totalStages() - circle.completedStages() <= 3;
+    }
+
+    /** 已經站上制高點守著。 */
+    boolean holding() {
+        return spot != null && arrivedAt >= 0 && spot.distanceToSqr(self.position()) < 6;
+    }
+
+    /** 決賽圈守高點時，毒圈一收縮就往低處敵人的進圈路線丟投擲物封路。 */
+    private void lockRoute(Circle circle) {
+        if (!circle.isShrinking() || !finale(circle)) return;
+        double r = Math.max(0, circle.nextRadius());
+        Vec3 enemy = null;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (!c.rough && brain.now - c.seenTick < 200 && c.pos.y < self.getY() - 2) enemy = c.pos;
+        }
+        if (enemy == null) {
+            for (AiHearing.Heard h : brain.hearing.recent()) {
+                if (brain.now - h.tick() < 100 && h.pos().y < self.getY() - 2) enemy = h.pos();
+            }
+        }
+        if (enemy == null) return;
+        Vec3 from = new Vec3(enemy.x - circle.nextX(), 0, enemy.z - circle.nextZ());
+        if (from.length() <= r) return; // 已經在下一圈裡
+        Vec3 entry = new Vec3(circle.nextX(), enemy.y, circle.nextZ()).add(from.normalize().scale(r + 2));
+        double dist = entry.distanceTo(self.position());
+        if (dist < 8 || dist > 34) return;
+        if (!brain.combat.startThrow(AiItems.FIRE, entry) && !brain.combat.startThrow(AiItems.EXPLOSIVES, entry)) {
+            brain.support.useSpecial(Set.of(SpecialType.GAS_GRENADE, SpecialType.ROOT_ORB, SpecialType.FIRE_DRILL,
+                SpecialType.WIND_BOMB), entry);
+        }
     }
 
     /** 裝備齊全了沒。 */
@@ -91,6 +128,7 @@ final class AiHighGround {
             return true;
         }
         if (arrivedAt < 0) arrivedAt = now;
+        if (circle != null) lockRoute(circle);
         int gun = brain.combat.bestGunSlot(40);
         if (gun >= 0) brain.select(gun, AiBrain.Prio.TRAVEL);
         brain.wantCrouch = true;
@@ -137,7 +175,12 @@ final class AiHighGround {
             Vec3 at = Vec3.atBottomCenterOf(p);
             if (used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
             double score = Math.min(20, p.getY() - base) * 4 - Math.sqrt(p.distSqr(self.blockPosition()));
-            if (circle != null) score -= Math.max(0, Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ()) - circle.nextRadius());
+            if (circle != null) {
+                double fromCenter = Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ());
+                score -= Math.max(0, fromCenter - circle.nextRadius());
+                // 中後期偏好圈邊（背後是毒圈）
+                if (circle.completedStages() >= 2) score += Math.min(1, fromCenter / Math.max(1, circle.nextRadius())) * 12;
+            }
             scores.put(p, score);
         }
         List<BlockPos> best = new ArrayList<>(scores.keySet());

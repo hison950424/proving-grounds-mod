@@ -79,18 +79,22 @@ final class AiSenses {
     private final AiPlayer self;
     final Map<UUID, Contact> contacts = new HashMap<>();
     @Nullable Alert alert;
+    /** 最近 3 秒打中自己的各個方向（判斷是否被多方夾擊）。 */
+    final java.util.List<Alert> hits = new java.util.ArrayList<>();
 
     AiSenses(AiPlayer self) { this.self = self; }
 
     void clear() {
         contacts.clear();
         alert = null;
+        hits.clear();
     }
 
     void update(long now) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id));
         if (alert != null && now - alert.tick() > 100) alert = null;
+        hits.removeIf(h -> now - h.tick() > 60);
         // 每 3 tick 全面掃描；已經看著的敵人每 tick 追蹤（瞄準才跟得上）
         boolean full = (now + self.getId()) % SCAN_EVERY == 0;
         if (full) readScanners(br, now);
@@ -229,5 +233,7 @@ final class AiSenses {
         if (dir.lengthSqr() < 0.01) return;
         double err = (self.getRandom().nextDouble() * 2 - 1) * AiTuning.HURT_DIR_ERROR * Mth.DEG_TO_RAD;
         alert = new Alert(dir.normalize().yRot((float) err), now);
+        if (hits.size() >= 12) hits.remove(0);
+        hits.add(alert);
     }
 }

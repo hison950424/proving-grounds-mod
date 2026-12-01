@@ -1,0 +1,229 @@
+package com.provinggrounds.modes.br.ai;
+
+import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.modes.br.Circle;
+import com.provinggrounds.special.SpecialType;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.Set;
+
+/**
+ * 檔案: AiKite.java
+ * 目的: 邊打邊退與換點反打。
+ *   拉扯：血量低於設定 [battle_royale.ai] kite_hp_threshold_ratio（預設 50%）且有藥時，盯著敵人頭部持續開火、
+ *         往後方／側方退到擋得住視線的掩體；完全躲好後把血補滿，再換一個角度（繞側翼、另一側掩體）打回去。
+ *   撤離：同時被兩個以上方向打中，或隊友陣亡只剩自己面對多人時，在敵我之間放煙幕／雪牆／毒氣，邊打邊脫離戰場。
+ */
+final class AiKite {
+
+    private enum Phase { NONE, RETREAT, HEAL, REPEEK, FLEE }
+
+    private final AiBrain brain;
+    private final AiPlayer self;
+    private Phase phase = Phase.NONE;
+    private long until, nextKite, nextFlee;
+    @Nullable private Vec3 cover;
+    @Nullable private Vec3 flank;
+    private Vec3 enemy = Vec3.ZERO;
+    /** 撤退前自己相對敵人的方位（反打時避開同一個角度）。 */
+    private double bearing;
+    private boolean smokePending;
+
+    AiKite(AiBrain brain) {
+        this.brain = brain;
+        this.self = brain.self;
+    }
+
+    private static double threshold() {
+        try {
+            return PGConfig.SERVER.brAiKiteHpRatio.get();
+        } catch (IllegalStateException e) {
+            return 0.5;
+        }
+    }
+
+    String describe() {
+        return switch (phase) {
+            case RETREAT -> "邊打邊退";
+            case HEAL -> "掩體補血";
+            case REPEEK -> "換角度反打";
+            case FLEE -> "脫離戰場";
+            case NONE -> "交火";
+        };
+    }
+
+    boolean tick(@Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        boolean visible = target != null && target.visible;
+        if (target != null) enemy = target.predicted(now);
+        if (phase != Phase.FLEE && now >= nextFlee && visible && outnumbered()) startFlee(now);
+        switch (phase) {
+            case NONE -> {
+                if (!visible || now < nextKite || self.getHealth() >= self.getMaxHealth() * threshold()
+                    || AiItems.countMedical(self) == 0 || brain.combat.bestGunSlot(self.position().distanceTo(enemy)) < 0) return false;
+                cover = retreatCover();
+                if (cover == null) { // 沒有掩體：交給一般的下煙補血／打到底
+                    nextKite = now + 40;
+                    return false;
+                }
+                bearing = Math.atan2(self.getZ() - enemy.z, self.getX() - enemy.x);
+                phase = Phase.RETREAT;
+                until = now + 140;
+                brain.combat.dropCover();
+                brain.nav.stop();
+                return tickRetreat(target);
+            }
+            case RETREAT -> {
+                return tickRetreat(target);
+            }
+            case HEAL -> { // 打藥本身由 AiSupport 進行，走到這裡代表一輪打完或被打斷
+                if (visible) {
+                    end(now, 40);
+                    return false;
+                }
+                if (self.getHealth() < self.getMaxHealth() * 0.95f && now < until && brain.support.startKiteHeal()) return true;
+                phase = Phase.REPEEK;
+                until = now + 140;
+                flank = flankSpot();
+                brain.combat.avoidBearing(bearing, now + 200);
+                brain.nav.stop();
+                return true;
+            }
+            case REPEEK -> {
+                if (visible || flank == null || now > until || brain.nav.failed()) {
+                    end(now, 60);
+                    return false;
+                }
+                int gun = brain.combat.bestGunSlot(20);
+                if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
+                boolean arrived = brain.walkTo(flank, 1.5);
+                brain.sprint = false;
+                brain.lookAt(enemy.add(0, 1.5, 0));
+                if (arrived) end(now, 60);
+                return true;
+            }
+            case FLEE -> {
+                return tickFlee(target);
+            }
+        }
+        return false;
+    }
+
+    private void end(long now, int cooldown) {
+        phase = Phase.NONE;
+        nextKite = now + cooldown;
+        cover = null;
+        flank = null;
+    }
+
+    private boolean tickRetreat(@Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        Vec3 spot = cover;
+        if (spot == null || now > until || brain.nav.failed()) {
+            end(now, 60);
+            return false;
+        }
+        boolean arrived = brain.walkTo(spot, 0.6);
+        brain.sprint = false;
+        if (target != null && target.visible) brain.combat.suppress(target); // 邊退邊壓制
+        else brain.lookAt(enemy.add(0, 1.5, 0));
+        if ((arrived || self.position().distanceToSqr(spot) < 1) && (target == null || !target.visible)) {
+            brain.nav.stop();
+            if (brain.support.startKiteHeal()) {
+                phase = Phase.HEAL;
+                until = now + 500;
+            } else {
+                end(now, 100);
+            }
+        } else if (arrived) { // 到了還看得到：這個掩體沒用
+            cover = retreatCover();
+        }
+        return true;
+    }
+
+    /** 敵人打不到、而且不會更靠近敵人的掩體。 */
+    @Nullable
+    private Vec3 retreatCover() {
+        double mine = self.position().distanceTo(enemy);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            Vec3 at = brain.support.findCover(enemy);
+            if (at != null && at.distanceTo(enemy) >= mine - 2) return at;
+        }
+        return null;
+    }
+
+    /** 換到跟剛才差 60 度以上的位置。 */
+    private Vec3 flankSpot() {
+        double dist = Mth.clamp(self.position().distanceTo(enemy), 10, 30);
+        double side = self.getRandom().nextBoolean() ? 1 : -1;
+        double a = bearing + side * Math.PI / 3;
+        double x = enemy.x + Math.cos(a) * dist, z = enemy.z + Math.sin(a) * dist;
+        var p = AiNavigator.standPos(self.serverLevel(), x, self.getY(), z);
+        return p != null ? Vec3.atBottomCenterOf(p) : new Vec3(x, self.getY(), z);
+    }
+
+    /** 兩個以上不同方向的火力打到自己，或隊友陣亡後只剩一人對兩人以上。 */
+    private boolean outnumbered() {
+        long now = brain.now;
+        var hits = brain.senses.hits;
+        for (int i = 0; i < hits.size(); i++) {
+            for (int j = i + 1; j < hits.size(); j++) {
+                if (now - hits.get(i).tick() < 60 && now - hits.get(j).tick() < 60 && hits.get(i).dir().dot(hits.get(j).dir()) < 0.6) return true;
+            }
+        }
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        long enemies = brain.senses.contacts.values().stream().filter(c -> now - c.seenTick < 100 && !c.rough
+            && c.pos.distanceToSqr(self.position()) < 50 * 50).count();
+        if (enemies < 2) return false;
+        int standing = 0, dead = 0;
+        for (var p : self.serverLevel().players()) {
+            if (!com.provinggrounds.core.TeamManager.get().isSameTeam(p.getUUID(), self.getUUID()) || p == self
+                || !br.isParticipant(p.getUUID())) continue;
+            if (!br.isAliveParticipant(p.getUUID())) dead++;
+            else if (!br.isDowned(p.getUUID())) standing++;
+        }
+        return dead > 0 && standing == 0;
+    }
+
+    private void startFlee(long now) {
+        phase = Phase.FLEE;
+        until = now + 160;
+        smokePending = true;
+        brain.combat.dropCover();
+        brain.nav.stop();
+    }
+
+    private boolean tickFlee(@Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        if (now > until) {
+            nextFlee = now + 300;
+            end(now, 40);
+            return false;
+        }
+        Vec3 away = new Vec3(self.getX() - enemy.x, 0, self.getZ() - enemy.z);
+        away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
+        if (smokePending) { // 敵我之間放東西切斷視線
+            smokePending = false;
+            Vec3 between = self.position().lerp(enemy, 0.35);
+            if (!brain.support.useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
+                && brain.combat.throwSmoke(between)) return true;
+        }
+        Circle circle = BattleRoyaleMode.get().circle();
+        Vec3 dir = away;
+        if (circle != null) { // 往安全區的方向偏（但不能朝著敵人跑）
+            Vec3 zone = new Vec3(circle.nextX() - self.getX(), 0, circle.nextZ() - self.getZ());
+            if (zone.lengthSqr() > 1 && zone.normalize().dot(away) > -0.3) dir = away.add(zone.normalize().scale(0.7)).normalize();
+        }
+        Vec3 goal = self.position().add(dir.scale(14));
+        brain.travelFlat(goal, 2);
+        if (target != null && target.visible && target.predicted(now).distanceToSqr(self.position()) < 35 * 35
+            && brain.combat.bestGunSlot(20) >= 0) {
+            brain.combat.suppress(target);
+            brain.sprint = false;
+        }
+        return true;
+    }
+}

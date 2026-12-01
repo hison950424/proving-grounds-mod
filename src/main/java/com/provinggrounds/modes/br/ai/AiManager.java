@@ -37,6 +37,9 @@ public final class AiManager {
     @Nullable
     public static AiPlayer get(UUID id) { return ACTIVE.get(id); }
 
+    /** 目前場上的 AI。 */
+    static java.util.Collection<AiPlayer> all() { return ACTIVE.values(); }
+
     /** 依名單生成全部 AI（BattleRoyaleMode.start 呼叫）。生成失敗的略過並記錄。 */
     public static List<ServerPlayer> spawnAll(MinecraftServer server, List<AiRoster.Entry> roster) {
         despawnAll(server);

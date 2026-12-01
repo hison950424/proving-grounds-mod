@@ -669,6 +669,7 @@ public class GuideBookScreen extends Screen {
             new GuideCard("AI 敵人（管理員在大廳開啟）", "小隊協同・爆破脫困", List.of(
                 "• 娛樂模式：設定「AI 人數」後按「加入 AI 敵人」；競技模式按隊伍數量加入滿編 AI 隊。AI 只和 AI 組隊。",
                 "• AI 只能靠前方 180 度親眼看到或被打到才知道你在哪裡：煙幕、牆壁、隱形、繞背都對 AI 有效。",
+                "• AI 聽得到槍聲、打藥、拉手榴彈、破窗與腳步聲；蹲走、趴行、靜走它聽不到。",
                 "• AI 沒有難度分級：會分物資給隊友、搜空投、搶制高點、毒圈裡打藥，被封住時用手榴彈炸牆脫困。",
                 "• 管理員：觀戰附身任何人時按背包鍵可看他的物品；「AI 行為除錯監控器」或 /pg debug ai 顯示 AI 狀態。"
             ), VisualKind.TEAM_BADGE, ItemStack.EMPTY, "", 0xFF80C8FF)

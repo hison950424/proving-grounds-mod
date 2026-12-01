@@ -625,8 +625,10 @@ final class AiNavigator {
                 if (!AiPathfinder.openable(s) || self.distanceToSqr(Vec3.atBottomCenterOf(pos)) > 2.5 * 2.5 + 1) continue;
                 if (s.getBlock() instanceof DoorBlock door && !s.getValue(DoorBlock.OPEN)) {
                     door.setOpen(self, level, s, pos, true);
+                    AISoundEventBus.noise(self, Vec3.atCenterOf(pos));
                 } else if (s.getBlock() instanceof FenceGateBlock && !s.getValue(FenceGateBlock.OPEN)) {
                     level.setBlock(pos, s.setValue(FenceGateBlock.OPEN, true), 10);
+                    AISoundEventBus.noise(self, Vec3.atCenterOf(pos));
                 }
             }
         }

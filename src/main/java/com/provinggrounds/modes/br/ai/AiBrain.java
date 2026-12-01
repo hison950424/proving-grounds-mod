@@ -29,9 +29,10 @@ import java.util.List;
 /**
  * 檔案: AiBrain.java
  * 目的: 一位 AI 的行為循環。每 tick 決定要看哪裡、往哪走、做什麼，再轉成跟玩家一樣的「按鍵輸入」。
- *   優先順序：跳傘 → 倒地 → 治療中 → 圈外趕路 → 治療 → 救隊友 → 交戰／追擊 → 受擊警戒 →
- *             進圈 → 復活牌與祭壇 → 爆破脫困／救援 → 搜刮 → 搶制高點（裝備齊全後）→ 巡邏。
- *   敵人的資訊一律來自 {@link AiSenses}（反透視）。
+ *   優先順序：跳傘 → 倒地 → 聽到投擲聲規避 → 治療中 → 圈外趕路 → 開局速發育 → 拉扯／撤離 → 治療 → 救隊友 →
+ *             交戰／追擊 → 受擊警戒 → 爆破脫困／救援 → 進圈（中後期沿圈邊）→ 聽聲反應 → 勸架 → 復活牌與祭壇 →
+ *             舔包警戒 → 搜刮 → 搶制高點（裝備齊全後）→ 巡邏。
+ *   敵人的資訊一律來自 {@link AiSenses}（眼睛）與 {@link AiHearing}（耳朵，只有大概位置），反透視。
  */
 final class AiBrain {
 
@@ -43,6 +44,10 @@ final class AiBrain {
     final AiLoot loot;
     final AiHighGround highGround;
     final AiBreach breach;
+    final AiHearing hearing;
+    final AiKite kite;
+    final AiThirdParty thirdParty;
+    private long nextLandingCheck;
     long now;
     /** 目前在做什麼（除錯監控顯示用）。 */
     String state = "待命";
@@ -82,6 +87,15 @@ final class AiBrain {
         this.loot = new AiLoot(this);
         this.highGround = new AiHighGround(this);
         this.breach = new AiBreach(this);
+        this.hearing = new AiHearing(this);
+        this.kite = new AiKite(this);
+        this.thirdParty = new AiThirdParty(this);
+    }
+
+    /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
+    boolean rushing() {
+        if (!hasLanded || now - landedAt > 300) return false;
+        return combat.bestGunSlot(20) < 0 || self.getArmorValue() == 0 || AiItems.countMedical(self) == 0;
     }
 
     /** 跳傘或翻爬中（移動由這裡接管，不算摔落傷害）。 */
@@ -151,10 +165,12 @@ final class AiBrain {
         if (support.tickReviveLock()) { state = "扶起隊友"; return; } // 扶人中：原地不動、不轉向、不做別的事
         if (combat.tickThrow()) { state = "投擲中"; return; }
         if (breach.tickRetreat()) { state = "炸牆脫困"; return; }
+        if (hearing.tickEvade()) { loot.interrupt(); state = "規避投擲物"; return; }
         AiSenses.Contact target = combat.chooseTarget();
         if (target != null) {
             focus = target.predicted(now).add(target.aim);
             combatFocus = true;
+            if (target.visible) AiSquad.of(self.getUUID()).lastCombat = now;
         }
         if (support.tickHealing(target)) {
             state = circleOutside(br) ? "毒圈打藥" : "撤退補血";
@@ -172,9 +188,18 @@ final class AiBrain {
             travelFlat(zoneGoal(circle), 3);
             return;
         }
+        boolean rushing = rushing();
+        if (rushing && (target == null || !target.visible
+            || (combat.bestGunSlot(20) < 0 && target.predicted(now).distanceToSqr(self.position()) > 16))) {
+            if (loot.tick(false)) { state = "速發育"; return; }
+        }
+        if (kite.tick(target)) { loot.interrupt(); state = kite.describe(); return; }
         if (support.startHealing(target)) { loot.interrupt(); state = "撤退補血"; return; }
         if (support.tickRevive(target)) { loot.interrupt(); state = "扶起隊友"; return; }
-        if (target != null && combat.engage(target)) { loot.interrupt(); state = combat.describe(target); return; }
+        // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
+        boolean waiting = target != null && thirdParty.holding() && senses.hits.isEmpty()
+            && target.predicted(now).distanceToSqr(self.position()) > 20 * 20;
+        if (target != null && !waiting && combat.engage(target)) { loot.interrupt(); state = combat.describe(target); return; }
         focus = null;
         combatFocus = false;
         TaczBot.aim(self, false);
@@ -192,8 +217,14 @@ final class AiBrain {
             travelFlat(zoneGoal(circle), 4);
             return;
         }
+        if (!rushing) {
+            String heard = hearing.react();
+            if (heard != null) { loot.interrupt(); state = heard; return; }
+            if (thirdParty.tickFight()) { loot.interrupt(); state = "勸架"; return; }
+        }
         if (support.tickCards()) { loot.interrupt(); state = "復活隊友"; return; }
         support.idle(target);
+        if (thirdParty.tickGuard()) { state = "舔包警戒"; return; }
         boolean geared = highGround.geared();
         if (loot.tick(geared)) {
             if (loot.groundTarget() != null) {
@@ -249,7 +280,8 @@ final class AiBrain {
         return List.of(e.line1(), e.line2(), e.line3(),
             "路線剩餘節點：" + e.path().size() + "　卡點次數：" + nav.stuckCount() + "　距上次卡點檢查：" + nav.stuckTimer(now) + " tick",
             "受困時間：" + nav.trappedFor(now) + " tick　裝備齊全：" + (highGround.geared() ? "是" : "否"),
-            "敵人情報：" + senses.contacts.size() + " 筆　隊伍共享箱子：" + squad.tips.size() + "　代拿／待撿物品：" + loot.sharedItems(),
+            "敵人情報：" + senses.contacts.size() + " 筆　聽到的聲音：" + hearing.count() + " 筆　隊伍共享箱子：" + squad.tips.size()
+                + "　代拿／待撿物品：" + loot.sharedItems(),
             "醫療品：" + AiItems.countMedical(self) + "　投擲物：" + AiItems.countThrowables(self)
                 + "　背包等級：" + Backpack.level(self),
             "物品：" + bag);
@@ -480,15 +512,22 @@ final class AiBrain {
         double r = c.nextRadius();
         if (r < 0) return c.isOutside(self.getX(), self.getZ());
         double dx = self.getX() - c.nextX(), dz = self.getZ() - c.nextZ();
-        boolean outsideNext = dx * dx + dz * dz > (r * 0.85) * (r * 0.85);
+        double edge = c.completedStages() >= 2 ? 0.93 : 0.85;
+        boolean outsideNext = dx * dx + dz * dz > (r * edge) * (r * edge);
         return outsideNext && (c.isShrinking() || c.secondsLeft() < 45);
     }
 
-    /** 下一圈裡的集合點（同隊同一側）。 */
+    /** 下一圈裡的目的地：前期往圈內集合（同隊同一側）；中後期貼著自己這一側的圈邊走，不穿過圈中心。 */
     private Vec3 zoneGoal(Circle c) {
         double r = Math.max(0, c.nextRadius());
         double angle = (AiSquad.of(self.getUUID()).hashCode() & 0xFFFF) / 65535.0 * Math.PI * 2;
-        return new Vec3(c.nextX() + Math.cos(angle) * r * 0.45, self.getY(), c.nextZ() + Math.sin(angle) * r * 0.45);
+        double depth = 0.45;
+        if (c.completedStages() >= 2) {
+            double dx = self.getX() - c.nextX(), dz = self.getZ() - c.nextZ();
+            if (dx * dx + dz * dz > 1) angle = Math.atan2(dz, dx);
+            depth = 0.86;
+        }
+        return new Vec3(c.nextX() + Math.cos(angle) * r * depth, self.getY(), c.nextZ() + Math.sin(angle) * r * depth);
     }
 
     private void patrol(BattleRoyaleMode br, @Nullable Circle circle) {
@@ -519,23 +558,24 @@ final class AiBrain {
     private Vec3 landing(BattleRoyaleMode br) {
         AiSquad squad = AiSquad.of(self.getUUID());
         if (squad.landing != null) return squad.landing;
-        MapRegistry.BRMap map = br.getMap();
-        if (map == null) return self.position();
-        Vec3 from = br.planePosition(), dir = br.planeDirection();
-        double remaining = br.planeRemaining();
-        List<BlockPos> reachable = new ArrayList<>();
-        for (BlockPos p : map.lootPoints) {
-            double dx = p.getX() - from.x, dz = p.getZ() - from.z;
-            double along = dx * dir.x + dz * dir.z, side = Math.abs(dx * dir.z - dz * dir.x);
-            if (along > 0 && along < remaining && side < Math.min(160, map.radius * 0.7)) reachable.add(p);
-        }
-        squad.landing = reachable.isEmpty() ? new Vec3(map.centerX, 0, map.centerZ)
-            : Vec3.atBottomCenterOf(reachable.get(self.getRandom().nextInt(reachable.size())));
-        return squad.landing;
+        Vec3 picked = AiLanding.pick(self);
+        if (picked == null) return self.position();
+        squad.landing = picked;
+        return picked;
+    }
+
+    /** 原定落點上空出現兩隊以上的降落傘：換一個（隊上第一位負責看）。 */
+    private void avoidCrowd(Vec3 target) {
+        if (now < nextLandingCheck || AiSquad.mates(self).indexOf(self) != 0) return;
+        nextLandingCheck = now + 20;
+        if (AiLanding.enemyTeams(self, target) < 2) return;
+        Vec3 other = AiLanding.pick(self);
+        if (other != null && AiLanding.enemyTeams(self, other) < 2) AiSquad.of(self.getUUID()).landing = other;
     }
 
     private void tickPlane(BattleRoyaleMode br) {
         Vec3 target = landing(br);
+        avoidCrowd(target);
         Vec3 from = br.planePosition(), dir = br.planeDirection();
         double along = (target.x - from.x) * dir.x + (target.z - from.z) * dir.z;
         if (along > 25 && br.planeRemaining() > 15) {
@@ -554,6 +594,7 @@ final class AiBrain {
         double dx = target.x + Math.cos(a) * spread - self.getX(), dz = target.z + Math.sin(a) * spread - self.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
         boolean chute = br.isChuteOpen(self.getUUID());
+        if (!hasLanded && !chute && h > 30) avoidCrowd(target);
         double speed = Math.min(chute ? 0.35 : 1.1, h / (chute ? 10 : 6));
         double vy = chute ? -0.32 : (h < 25 ? -1.0 : -0.45);
         dropVelocity = h < 0.2 ? new Vec3(0, vy, 0) : new Vec3(dx / h * speed, vy, dz / h * speed);
