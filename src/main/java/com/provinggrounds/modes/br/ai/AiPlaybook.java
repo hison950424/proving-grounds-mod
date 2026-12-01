@@ -68,13 +68,19 @@ final class AiPlaybook {
         Vec3 aim = goal.add(0, 1.4, 0);
         switch (squad.play) {
             case PINCER -> {
-                if (index < Math.max(1, mates.size() / 2)) { // 牽制組：壓到 28 格內架著打
+                int per = AiConfig.groupSize();
+                boolean big = mates.size() > AiConfig.bigSquad();
+                if (big && index >= per * 3) { // 大編制：多的人留二線架槍，不擠同一條路
+                    if (dist > 40) brain.walkTo(goal, 36);
+                    else hold(aim);
+                } else if (index < (big ? per : Math.max(1, mates.size() / 2))) { // 牽制組：壓到 28 格內架著打
                     if (dist > 28) brain.walkTo(goal, 26);
                     else if (age % 30 < 10) brain.combat.fireAtPoint(aim);
                     else hold(aim);
                 } else { // 包抄組：先到側翼，再切進去
                     Vec3 dir = goal.subtract(squad.playFrom).multiply(1, 0, 1).normalize();
-                    double side = index % 2 == 0 ? 30 : -30;
+                    double side = big ? (index / per == 1 ? 30 : -30) : index % 2 == 0 ? 30 : -30;
+                    if (big) side += (index % per - 1.5) * 3; // 同一路也左右錯開
                     Vec3 flank = brain.zoneClamp(goal.add(-dir.z * side, 0, dir.x * side));
                     if (age < 160 && flank.distanceToSqr(self.position()) > 8 * 8) brain.travelFlat(flank, 5);
                     else push(goal);

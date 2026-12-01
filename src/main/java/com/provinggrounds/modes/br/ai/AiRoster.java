@@ -22,8 +22,50 @@ public final class AiRoster {
     /** 一位已加入的 AI。team：0 = 孤狼（單人一隊），否則是 AI 專用隊伍編號。 */
     public record Entry(UUID id, String name, int team) {}
 
-    /** AI 總數上限（每位 AI 都是一個完整的玩家，太多會拖慢伺服器）。 */
-    public static final int MAX_AI = 40;
+    /** AI 總數上限（每位 AI 都是一個完整的玩家，太多會拖慢伺服器）；單一隊伍人數不另外設限。 */
+    public static int maxAi() {
+        try {
+            return com.provinggrounds.config.PGConfig.SERVER.brSquadMaxAi.get();
+        } catch (IllegalStateException e) {
+            return 40;
+        }
+    }
+
+    /** 建一支新的 AI 隊並放 count 位。回傳實際加入的人數。 */
+    public static int newSquad(int count) {
+        if (count <= 0 || ENTRIES.size() >= maxAi()) return 0;
+        int team = newTeam(), added = 0;
+        while (added < count && ENTRIES.size() < maxAi()) {
+            add(team);
+            added++;
+        }
+        return added;
+    }
+
+    /** 往現有的 AI 隊加一位。 */
+    public static boolean addToTeam(int team) {
+        if (ENTRIES.size() >= maxAi() || ENTRIES.stream().noneMatch(e -> e.team() == team)) return false;
+        add(team);
+        return true;
+    }
+
+    /** 解散一支 AI 隊（成員一起移除）。 */
+    public static boolean removeTeam(int team) {
+        return team != 0 && ENTRIES.removeIf(e -> e.team() == team);
+    }
+
+    /** 移動一位 AI：team = AI 隊編號、0 = 孤狼、-1 = 新開一隊。 */
+    public static boolean move(UUID id, int team) {
+        for (int i = 0; i < ENTRIES.size(); i++) {
+            Entry e = ENTRIES.get(i);
+            if (!e.id().equals(id)) continue;
+            int to = team < 0 ? newTeam() : team;
+            if (to == e.team() || (to != 0 && team >= 0 && ENTRIES.stream().noneMatch(o -> o.team() == to))) return false;
+            ENTRIES.set(i, new Entry(e.id(), e.name(), to));
+            return true;
+        }
+        return false;
+    }
 
     private static final List<Entry> ENTRIES = new ArrayList<>();
 
@@ -64,7 +106,7 @@ public final class AiRoster {
     /** 娛樂模式：加入 count 位 AI，自動編進還沒滿的 AI 隊（squadSize = 1 時為孤狼）。回傳實際加入的人數。 */
     public static int addCasual(int count, int squadSize) {
         int added = 0;
-        while (added < count && ENTRIES.size() < MAX_AI) {
+        while (added < count && ENTRIES.size() < maxAi()) {
             add(squadSize <= 1 ? 0 : openTeam(squadSize));
             added++;
         }
@@ -75,7 +117,7 @@ public final class AiRoster {
     public static int addCompetitiveTeams(int teams, int teamSize) {
         int added = 0;
         for (int t = 0; t < teams; t++) {
-            if (ENTRIES.size() + teamSize > MAX_AI) break;
+            if (ENTRIES.size() + teamSize > maxAi()) break;
             int team = teamSize <= 1 ? 0 : newTeam();
             for (int i = 0; i < teamSize; i++) add(team);
             added++;

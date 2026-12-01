@@ -27,9 +27,8 @@ public final class TdmMode extends ArenaMode {
     /** 計畫書 9：開局 10 秒準備期間（封住基地出口、自動跳出選角介面）。 */
     private int prepSeconds;
     private int fightTicks;
-    /** 團隊死鬥被破壞的玻璃：每塊獨立於 10 秒（200 tick）後自動復原。 */
-    private record BrokenGlass(net.minecraft.world.level.block.state.BlockState state, int restoreAtTick) {}
-    private final java.util.Map<net.minecraft.core.BlockPos, BrokenGlass> brokenGlass = new java.util.LinkedHashMap<>();
+    /** 被打破的玻璃（隔一段時間復原）。 */
+    private final GlassRestore glass = new GlassRestore();
 
     public TdmMode(MinecraftServer server, int targetKills, int minutes) {
         super(server);
@@ -44,8 +43,7 @@ public final class TdmMode extends ArenaMode {
 
     @Override
     public void onGlassBroken(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState originalState) {
-        net.minecraft.core.BlockPos imm = pos.immutable();
-        brokenGlass.putIfAbsent(imm, new BrokenGlass(originalState, ticks + 200));
+        glass.add(pos, originalState, ticks);
     }
 
     private String stageName() { return stage == 0 ? "早期" : stage == 1 ? "中期" : "後期"; }
@@ -87,12 +85,7 @@ public final class TdmMode extends ArenaMode {
 
     @Override
     protected void onFinish() {
-        if (!brokenGlass.isEmpty()) {
-            for (var e : brokenGlass.entrySet()) {
-                restoreGlassBlock(e.getKey(), e.getValue().state());
-            }
-            brokenGlass.clear();
-        }
+        glass.restoreAll(this::restoreGlassBlock);
         fill(arenaBarriers(), Blocks.AIR.defaultBlockState(), true);
     }
 
@@ -109,16 +102,7 @@ public final class TdmMode extends ArenaMode {
             return;
         }
         fightTicks++;
-        if (!brokenGlass.isEmpty()) {
-            java.util.Iterator<java.util.Map.Entry<net.minecraft.core.BlockPos, BrokenGlass>> it = brokenGlass.entrySet().iterator();
-            while (it.hasNext()) {
-                var e = it.next();
-                if (ticks >= e.getValue().restoreAtTick()) {
-                    restoreGlassBlock(e.getKey(), e.getValue().state());
-                    it.remove();
-                }
-            }
-        }
+        glass.tick(level, ticks, this::restoreGlassBlock);
         if (ticks % 20 != 0) return;
         int e = elapsed();
         int newStage = e >= totalSeconds / 2 ? 2 : e >= totalSeconds / 5 ? 1 : 0;

@@ -43,6 +43,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
     public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
     public final ForgeConfigSpec.BooleanValue brAiPlaybook;
+    public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
@@ -447,7 +448,17 @@ public class PGConfig {
         brAiPlaybook = builder.comment("AI 小隊使用進攻戰術（夾擊、破點、煙幕、假攻）").define("offense_playbook", true);
         builder.pop();
 
+        builder.comment("大廳分隊與大編制 AI 隊").push("squad");
+        brSquadMaxAi = builder.comment("大廳最多可加入幾位 AI（單一隊伍人數不另外設限）").defineInRange("max_ai", 40, 1, 100);
+        brSquadBigSize = builder.comment("AI 隊人數超過這個值時啟用分組落地與路線分流").defineInRange("big_squad_size", 4, 2, 100);
+        brSquadGroupSize = builder.comment("大編制 AI 隊每組幾人").defineInRange("group_size", 4, 2, 10);
+        builder.pop();
+
         builder.pop(); // battle_royale
+
+        builder.comment("槍王之王").push("gun_game");
+        glassRestoreSeconds = builder.comment("破掉的玻璃幾秒後復原（槍王之王與團隊死鬥共用）").defineInRange("glass_restore_seconds", 15, 1, 600);
+        builder.pop();
 
         builder.push("progression");
         xpWin = builder.comment("勝場 XP").defineInRange("xp_win", 50, 0, 10000);

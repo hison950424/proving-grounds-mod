@@ -53,6 +53,15 @@ public final class GkMode extends ArenaMode {
     private int armorTier;
     /** 冠軍已經產生：同一刻的第二個擊殺不再結算。 */
     private boolean matchEnded;
+    /** 被打破的玻璃（隔一段時間復原）。 */
+    private final GlassRestore glass = new GlassRestore();
+
+    @Override public boolean allowsGlassDamage(net.minecraft.core.BlockPos pos) { return true; }
+
+    @Override
+    public void onGlassBroken(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState originalState) {
+        glass.add(pos, originalState, ticks);
+    }
 
     public GkMode(MinecraftServer server, int multiplier) {
         super(server);
@@ -102,6 +111,7 @@ public final class GkMode extends ArenaMode {
 
     @Override
     protected void onFinish() {
+        glass.restoreAll(this::restoreGlassBlock);
         for (UUID id : new ArrayList<>(tossedDrops.keySet())) discardTossedDrops(id);
         tossedDrops.clear();
         unarmedSeconds.clear();
@@ -279,6 +289,7 @@ public final class GkMode extends ArenaMode {
 
     @Override
     protected void tickRules() {
+        glass.tick(level, ticks, this::restoreGlassBlock);
         for (Progress pr : new ArrayList<>(progress.values())) if (checkAdvance(pr)) return;
         if (ticks % 20 != 0) return;
         // 每秒檢查：投擲物階段補彈、醫療包補滿、以及沒有武器 5 秒自動補發本階段武器並清除丟棄武器

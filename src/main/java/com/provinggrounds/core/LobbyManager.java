@@ -78,7 +78,11 @@ public final class LobbyManager {
         ADD_AI,             // 管理員：娛樂模式加入 AI（arg = 人數）
         ADD_AI_TEAMS,       // 管理員：競技模式加入滿編 AI 隊（arg = 隊數）
         REMOVE_AI,          // 管理員：移除 target 這位 AI（競技模式整隊移除）
-        CLEAR_AI            // 管理員：移除全部 AI
+        CLEAR_AI,           // 管理員：移除全部 AI
+        AI_NEW_TEAM,        // 管理員：建立新的 AI 隊（arg = 人數）
+        AI_TEAM_ADD,        // 管理員：往 AI 隊加一位（arg = 隊伍編號）
+        AI_TEAM_REMOVE,     // 管理員：解散 AI 隊（arg = 隊伍編號）
+        SET_AI_TEAM         // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
     }
 
     /** 團隊模式可選場地（id, 名稱），第一個固定是設定檔的經典場地，其餘依 id 排序；客戶端以相同順序顯示。 */
@@ -408,6 +412,8 @@ public final class LobbyManager {
                     deny(sender, "競技" + rankQueue.displayName + "模式不可當孤狼，請加入隊伍（每隊需滿 " + rankQueue.teamSize + " 人）。");
                     return;
                 }
+                if (!SquadValidator.allowed(arg, false)) { deny(sender, "真人不能加入 AI 隊伍。"); return; }
+                if (arg == teamCount + 1 && canCreateTeam()) teamCount = arg; // 建立新隊伍
                 if (arg < 0 || arg > teamCount) return;
                 if (arg == 0 && twoTeams()) { deny(sender, "團隊死鬥、佔點沒有孤狼，請選紅隊或藍隊。"); return; }
                 TeamManager.get().assignTeam(sender, TeamManager.Team.of(arg));
@@ -487,23 +493,23 @@ public final class LobbyManager {
             }
             case SET_AI_SQUAD -> {
                 if (isCompetitiveLobby()) { deny(sender, "競技模式的 AI 隊伍人數跟著排位類型。"); return false; }
-                aiSquadSize = Math.max(1, Math.min(4, arg));
+                aiSquadSize = Math.max(1, Math.min(AiRoster.maxAi(), arg));
                 AiRoster.regroup(aiSquadSize);
             }
             case ADD_AI -> {
                 if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
                 if (isCompetitiveLobby()) { deny(sender, "競技模式請用「確認加入 AI 隊伍」。"); return false; }
-                if (AiRoster.addCasual(Math.max(1, Math.min(AiRoster.MAX_AI, arg)), aiSquadSize) == 0) {
-                    deny(sender, "AI 最多 " + AiRoster.MAX_AI + " 位。");
+                if (AiRoster.addCasual(Math.max(1, Math.min(AiRoster.maxAi(), arg)), aiSquadSize) == 0) {
+                    deny(sender, "AI 最多 " + AiRoster.maxAi() + " 位。");
                     return false;
                 }
             }
             case ADD_AI_TEAMS -> {
                 if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
                 if (!isCompetitiveLobby()) { deny(sender, "只有競技模式用隊伍數加入 AI。"); return false; }
-                int want = Math.max(1, Math.min(AiRoster.MAX_AI, arg));
+                int want = Math.max(1, Math.min(AiRoster.maxAi(), arg));
                 int added = AiRoster.addCompetitiveTeams(want, rankQueue.teamSize);
-                if (added == 0) { deny(sender, "AI 最多 " + AiRoster.MAX_AI + " 位，放不下一整隊了。"); return false; }
+                if (added == 0) { deny(sender, "AI 最多 " + AiRoster.maxAi() + " 位，放不下一整隊了。"); return false; }
                 broadcastChat(server, Component.literal("[PG] 已加入 " + added + " 隊 AI（每隊 " + rankQueue.teamSize + " 人）。")
                     .withStyle(ChatFormatting.AQUA));
             }
@@ -511,6 +517,21 @@ public final class LobbyManager {
                 if (targetId == null || !AiRoster.remove(targetId, isCompetitiveLobby())) return false;
             }
             case CLEAR_AI -> AiRoster.clear();
+            case AI_NEW_TEAM, AI_TEAM_ADD, AI_TEAM_REMOVE, SET_AI_TEAM -> {
+                if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
+                if (isCompetitiveLobby()) { deny(sender, "競技模式的 AI 隊伍固定滿編，請用「確認加入 AI 隊伍」。"); return false; }
+                if (action == Action.SET_AI_TEAM && arg > 0 && !SquadValidator.allowed(arg, true)) {
+                    deny(sender, "AI 不能放進玩家隊伍。");
+                    return false;
+                }
+                boolean changed = switch (action) {
+                    case AI_NEW_TEAM -> AiRoster.newSquad(Math.max(1, arg)) > 0;
+                    case AI_TEAM_ADD -> AiRoster.addToTeam(arg);
+                    case AI_TEAM_REMOVE -> AiRoster.removeTeam(arg);
+                    default -> targetId != null && AiRoster.move(targetId, arg);
+                };
+                if (!changed) { deny(sender, "AI 名單沒有變動（可能已達上限 " + AiRoster.maxAi() + " 位）。"); return false; }
+            }
             case SET_RANK_QUEUE -> {
                 if (rankQueue != com.provinggrounds.modes.br.RankSystem.Queue.byOrdinal(arg) && isCompetitiveLobby()) clearAiForRuleChange(server);
                 rankQueue = com.provinggrounds.modes.br.RankSystem.Queue.byOrdinal(arg);
@@ -589,6 +610,8 @@ public final class LobbyManager {
             }
             case SET_PLAYER_TEAM -> {
                 // arg：1.. 隊伍、0 孤狼、-1 未分隊。觀戰者被拖到隊伍裡 → 先結束觀戰再分隊
+                if (!SquadValidator.allowed(arg, false)) { deny(sender, "真人不能放進 AI 隊伍。"); return false; }
+                if (target != null && arg == teamCount + 1 && canCreateTeam()) teamCount = arg;
                 if (target == null || arg < -1 || arg > teamCount) return false;
                 if (arg == 0 && twoTeams()) return false; // 團隊死鬥、佔點沒有孤狼
                 if (isSpectator(target)) leaveSpectate(target);
@@ -642,6 +665,11 @@ public final class LobbyManager {
             default -> { return false; }
         }
         return true;
+    }
+
+    /** 目前能不能再多開一支玩家隊伍（娛樂大逃殺、槍王之王；團隊死鬥／佔點固定兩隊）。 */
+    private boolean canCreateTeam() {
+        return !isCompetitiveLobby() && !twoTeams() && teamCount < MAX_TEAMS;
     }
 
     /** 娛樂／競技或排位類型改變：AI 編隊規則不同，清掉名單重新加。 */

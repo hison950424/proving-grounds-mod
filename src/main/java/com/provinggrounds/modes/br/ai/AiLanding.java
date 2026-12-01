@@ -127,6 +127,11 @@ final class AiLanding {
         if (map == null) return null;
         ServerLevel level = self.serverLevel();
         Vec3 center = squad.landing;
+        // 大編制：每組 3～4 人分到落點旁 24～48 格的不同建築
+        List<AiPlayer> all = TeamBlackboard.mates(self);
+        int groupSize = AiConfig.groupSize();
+        int group = all.size() > AiConfig.bigSquad() ? Math.max(0, all.indexOf(self)) / groupSize : 0;
+        if (group > 0) center = groupCenter(map, squad.landing, group);
         Map<Vec3, Double> scored = new HashMap<>();
         for (BlockPos p : map.lootPoints) {
             if (Math.abs(p.getX() - center.x) > 30 || Math.abs(p.getZ() - center.z) > 30) continue;
@@ -150,8 +155,9 @@ final class AiLanding {
         List<Vec3> order = new ArrayList<>(scored.keySet());
         order.sort(Comparator.comparingDouble((Vec3 v) -> scored.get(v)).reversed());
         List<Vec3> taken = new ArrayList<>(squad.spots.values());
-        for (AiPlayer mate : TeamBlackboard.mates(self)) {
-            if (squad.spots.containsKey(mate.getUUID())) continue;
+        for (AiPlayer mate : all) {
+            if (squad.spots.containsKey(mate.getUUID())
+                || (all.size() > AiConfig.bigSquad() && all.indexOf(mate) / groupSize != group)) continue;
             for (Vec3 v : order) {
                 if (taken.stream().noneMatch(t -> Math.hypot(t.x - v.x, t.z - v.z) < 9)) {
                     squad.spots.put(mate.getUUID(), v);
@@ -161,6 +167,20 @@ final class AiLanding {
             }
         }
         return squad.spots.get(self.getUUID());
+    }
+
+    /** 第 group 組的落點：離主落點 24～48 格、彼此至少 16 格的建築；不夠就在周圍繞圈分開。 */
+    private static Vec3 groupCenter(MapRegistry.BRMap map, Vec3 main, int group) {
+        List<Vec3> picked = new ArrayList<>();
+        for (BlockPos p : map.lootPoints) {
+            double d = Math.hypot(p.getX() - main.x, p.getZ() - main.z);
+            if (d < 24 || d > 48) continue;
+            Vec3 at = Vec3.atBottomCenterOf(p);
+            if (picked.stream().noneMatch(v -> v.distanceToSqr(at) < 16 * 16)) picked.add(at);
+            if (picked.size() >= group) return picked.get(group - 1);
+        }
+        double angle = group * 2.4;
+        return main.add(Math.cos(angle) * 28, 0, Math.sin(angle) * 28);
     }
 
     /** 挑一個飛得到的落點。 */
