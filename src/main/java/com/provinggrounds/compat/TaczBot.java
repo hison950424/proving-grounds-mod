@@ -14,6 +14,7 @@ import java.util.function.Supplier;
  * 目的: 讓伺服器操作的 AI 像玩家一樣使用 TACZ 槍械（切槍、開鏡、開槍、拉栓、換彈）與查詢彈藥。
  *       全部反射呼叫；換彈照 TACZ 規則從身上的子彈扣，不會憑空產生。沒裝 TACZ 時什麼都不做。
  */
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class TaczBot {
 
     public enum Shot { FIRED, WAIT, NEED_DRAW, NEED_BOLT, NO_AMMO, SPRINTING, FAILED }
@@ -136,32 +137,48 @@ public final class TaczBot {
         }
     }
 
-    private static final java.util.Map<Object, double[]> BALLISTICS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 實際射出的子彈量到的飛行資料，依槍的 ID 記錄。 */
+    private static final java.util.Map<net.minecraft.resources.ResourceLocation, double[]> BALLISTICS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static Field bulletGravity, bulletFriction;
+    private static boolean bulletFieldsTried;
 
-    /** 這把槍的子彈飛行資料 {每 tick 速度（格）、每 tick 下墜、每 tick 阻力}；查不到回傳 null。算提前量用。 */
+    /**
+     * 這把槍子彈的實際飛行資料 {每 tick 初速（格）、每 tick 下墜、每 tick 阻力、出膛點相對眼睛的高度}。
+     * 取自真正射出的子彈實體（含伺服器的全域彈速倍率與配件影響）；這把槍還沒開過第一槍時回傳 null（直瞄）。
+     */
     @javax.annotation.Nullable
     public static double[] ballistics(ItemStack gun) {
-        if (!init() || gun.isEmpty()) return null;
-        try {
-            Object g = getIGun.invoke(null, gun);
-            if (g == null) return null;
-            Object id = g.getClass().getMethod("getGunId", ItemStack.class).invoke(g, gun);
-            double[] cached = BALLISTICS.get(id);
-            if (cached != null) return cached;
-            Object opt = Class.forName("com.tacz.guns.api.TimelessAPI")
-                .getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, id);
-            if (!(opt instanceof java.util.Optional<?> o) || o.isEmpty()) return null;
-            Object data = o.get().getClass().getMethod("getGunData").invoke(o.get());
-            Object bullet = data.getClass().getMethod("getBulletData").invoke(data);
-            double[] out = {
-                ((Number) bullet.getClass().getMethod("getSpeed").invoke(bullet)).doubleValue() / 20.0,
-                ((Number) bullet.getClass().getMethod("getGravity").invoke(bullet)).doubleValue(),
-                ((Number) bullet.getClass().getMethod("getFriction").invoke(bullet)).doubleValue() };
-            BALLISTICS.put(id, out);
-            return out;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return null;
+        var id = GunCompat.gunId(gun);
+        return id == null ? null : BALLISTICS.get(id);
+    }
+
+    /** 子彈生成時量一次它的初速、重力、阻力與出膛位置。 */
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void onBulletSpawn(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) return;
+        var entity = event.getEntity();
+        if (!"com.tacz.guns.entity.EntityKineticBullet".equals(entity.getClass().getName())
+            || !(entity instanceof net.minecraft.world.entity.projectile.Projectile bullet)
+            || !(bullet.getOwner() instanceof LivingEntity shooter)) return;
+        var id = GunCompat.gunId(shooter.getMainHandItem());
+        double speed = entity.getDeltaMovement().length();
+        if (id == null || speed < 0.1) return;
+        if (!bulletFieldsTried) {
+            bulletFieldsTried = true;
+            try {
+                bulletGravity = entity.getClass().getDeclaredField("gravity");
+                bulletGravity.setAccessible(true);
+                bulletFriction = entity.getClass().getDeclaredField("friction");
+                bulletFriction.setAccessible(true);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                ProvingGroundsMod.LOGGER.warn("AI ballistics unavailable, aiming straight: {}", e.toString());
+            }
         }
+        if (bulletGravity == null || bulletFriction == null) return;
+        try {
+            double originDy = Math.max(-0.35, Math.min(0.1, entity.getY() - shooter.getEyeY()));
+            BALLISTICS.put(id, new double[] { speed, bulletGravity.getFloat(entity), bulletFriction.getFloat(entity), originDy });
+        } catch (ReflectiveOperationException | RuntimeException ignored) {}
     }
 
     /** 這疊物品是不是這把槍的子彈。 */

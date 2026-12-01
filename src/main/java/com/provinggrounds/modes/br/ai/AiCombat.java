@@ -45,6 +45,8 @@ final class AiCombat {
 
     private long holdFireUntil;
     private boolean wasReloading;
+    /** 遠距離點射已經打了幾發。 */
+    private int burst;
     // 橫移閃避
     private double strafe = 1;
     private long strafeUntil;
@@ -221,6 +223,11 @@ final class AiCombat {
         // 先決定走位，再瞄準開槍（兩件事同時進行）
         moveInFight(c, pos, dist, AiItems.preferredRange(type));
         brain.sprint = false;
+        // 遠距離開火時停止左右橫移（移動中散布大）；走向掩體的路線照走
+        if (dist >= LONG_RANGE && now >= holdFireUntil && TaczBot.loaded(gun) > 0 && brain.move != brain.nav.move) {
+            brain.move = Vec3.ZERO;
+            brain.wantCrouch = true;
+        }
 
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
@@ -235,41 +242,54 @@ final class AiCombat {
         return true;
     }
 
-    /** 提前量：依子彈飛行時間推目標的位置，並抬高補償下墜。 */
+    /** 超過這個距離改瞄上胸、站定點射。 */
+    private static final double LONG_RANGE = 30;
+
+    /**
+     * 瞄準點。看得到：直瞄當下的頭部（或露出部位），不加移動提前量；30 格以上改瞄頭胸交界，散布往上往下都還打得到人。
+     * 看不到：依最後移動向量推算。兩者都只補這把槍子彈實際的重力下墜（直線彈道不補）。
+     */
     private Vec3 leadPoint(AiSenses.Contact c, ItemStack gun) {
-        if (c.visible) { // 看得到：直瞄當下的頭部（或露出部位），不加移動提前量；只有很遠才補下墜
-            Vec3 point = c.pos.add(c.aim);
-            double[] data = TaczBot.ballistics(gun);
-            double far = point.distanceTo(self.getEyePosition());
-            if (data == null || data[0] <= 0.1 || far < 50) return point;
-            double flight = far / data[0];
-            return point.add(0, data[1] * flight * (flight + 1) / 2, 0);
-        }
-        Vec3 base = c.predicted(brain.now).add(c.aim);
-        double[] b = TaczBot.ballistics(gun);
-        if (b == null || b[0] <= 0.1) return base;
-        Vec3 aim = base;
-        for (int pass = 0; pass < 2; pass++) {
-            double left = aim.distanceTo(self.getEyePosition()), v = b[0], t = 0;
-            while (left > 0 && t < 60) {
-                if (left < v) {
-                    t += left / v;
-                    break;
-                }
-                left -= v;
-                v *= Math.max(0.5, 1 - b[2]);
-                t++;
+        Vec3 eye = self.getEyePosition();
+        Vec3 point;
+        if (c.visible) {
+            point = c.pos.add(c.aim);
+            if (c.aim.y > 1.2 && point.distanceTo(eye) >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        } else {
+            point = c.predicted(brain.now).add(c.aim);
+            double[] b = TaczBot.ballistics(gun);
+            if (b != null) {
+                double t = Math.min(20, point.distanceTo(eye) / b[0]);
+                point = point.add(c.vel.x * t, 0, c.vel.z * t);
             }
-            double drop = b[1] * t * (t + 1) / 2;
-            aim = base.add(c.vel.x * t, c.vel.y * Math.min(t, 3) + drop, c.vel.z * t);
         }
-        return aim;
+        return point.add(0, drop(gun, point), 0);
+    }
+
+    /** 子彈飛到 target 會掉多少格（照實際初速、重力、阻力逐 tick 模擬）；最多補距離的 6%（爆破武器 15%）。 */
+    private double drop(ItemStack gun, Vec3 target) {
+        double[] b = TaczBot.ballistics(gun);
+        if (b == null || b[1] <= 1.0e-5) return 0;
+        Vec3 eye = self.getEyePosition();
+        double left = Math.hypot(target.x - eye.x, target.z - eye.z), v = b[0], vy = 0, fallen = 0;
+        for (int t = 0; t < 80 && left > 0 && v > 0.05; t++) {
+            double part = Math.min(1, left / v); // 最後一個 tick 只飛一部分
+            fallen += -vy * part;
+            left -= v;
+            double keep = Math.max(0, 1 - b[2]);
+            v *= keep;
+            vy = vy * keep - b[1];
+        }
+        double limit = target.distanceTo(eye) * (AiItems.gunType(gun).equals("rpg") ? 0.15 : 0.06);
+        return Math.min(fallen, limit);
     }
 
     /** 開一槍；沒有點放停頓，只受槍本身射速限制。 */
     private void fire(Vec3 aim) {
         long now = brain.now;
-        Vec3 delta = aim.subtract(self.getEyePosition());
+        // 從子彈實際出膛的高度算角度
+        double[] b = TaczBot.ballistics(self.getMainHandItem());
+        Vec3 delta = aim.subtract(self.getEyePosition().add(0, b == null ? 0 : b[3], 0));
         double h = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
@@ -283,6 +303,13 @@ final class AiCombat {
             case NEED_BOLT -> TaczBot.bolt(self);
             case NO_AMMO -> TaczBot.reload(self);
             case FAILED -> holdFireUntil = now + 10;
+            case FIRED -> { // 遠距離點射：打幾發停一下讓槍口收回
+                String type = AiItems.gunType(self.getMainHandItem());
+                if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("smg") || type.equals("mg")) && ++burst >= 4) {
+                    burst = 0;
+                    holdFireUntil = now + 6 + self.getRandom().nextInt(4);
+                }
+            }
             default -> {}
         }
     }
@@ -593,11 +620,12 @@ final class AiCombat {
             if (!AiItems.hasAmmo(self, gun) || !AiItems.gunType(gun).equals("rpg") || target.distanceTo(self.position()) < 9) continue;
             brain.select(slot, AiBrain.Prio.COMBAT);
             if (self.getInventory().selected != slot) continue;
-            brain.snapLook(target);
+            Vec3 aim = target.add(0, drop(gun, target), 0);
+            brain.snapLook(aim);
             if (TaczBot.loaded(gun) == 0) {
                 if (!TaczBot.isReloading(self)) TaczBot.reload(self);
             } else if (brain.now >= holdFireUntil) {
-                fire(target);
+                fire(aim);
             }
             return true;
         }
