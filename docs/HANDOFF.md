@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **批次 6 使用者回報編譯成功（2026-12-01 21:35 的 jar；以本條為準，下一條的「尚未編譯」作廢）**：尚未回報實測與戰報。
 - **批次 6（E-2/E-3，`docs/PLAN_v0.44.0_E2.md`）（2026-12-01 晚上，Claude Sonnet 5.5，尚未編譯；以本條為準）**：下一步請使用者編譯、有紅字先修，測 `docs/TESTING.md` L-1～L-4，戰報跟 `20261201_211216_547.json` 比。
   - 自行決定：三射線套用在撤退／打藥／躲避掩體（`AiSupport.findCover`）與撤退集結點；掩體對槍探頭點、倒地爬行（原有多射線）沒套。高信心＝敵情信心 ≥ 0.5，最多再加 3 筆、範圍用 revive_threat_range。全身掩體看站姿眼高、矮掩體看蹲姿。貼臉中斷適用所有打藥讀條（不限撤退狀態），觸發後 2 秒內不回撤退。超時打藥在「跑向打藥掩體」階段也適用。
   - 可疑未處理：撤退時 `teamRetreatModule` 切換會讓 `AiKite.onAbort` 結束掩體補血流程（批次 5 引入，是否造成撤退死亡未證實）。
