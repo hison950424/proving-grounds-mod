@@ -356,6 +356,7 @@ final class AiSenses {
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
+        if (com.provinggrounds.modes.br.MatchTime.night()) range *= 0.75; // 晚上：看不遠
         if (self.hasEffect(SpecialRegistry.GASSED.get())) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到

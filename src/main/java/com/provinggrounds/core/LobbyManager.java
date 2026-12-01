@@ -82,7 +82,8 @@ public final class LobbyManager {
         AI_NEW_TEAM,        // 管理員：建立新的 AI 隊（arg = 人數）
         AI_TEAM_ADD,        // 管理員：往 AI 隊加一位（arg = 隊伍編號）
         AI_TEAM_REMOVE,     // 管理員：解散 AI 隊（arg = 隊伍編號）
-        SET_AI_TEAM         // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
+        SET_AI_TEAM,        // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
+        SET_MATCH_TIME      // 管理員：大逃殺對局時段（arg 0 白天、1 黃昏、2 晚上、3 隨機）
     }
 
     /** 團隊模式可選場地（id, 名稱），第一個固定是設定檔的經典場地，其餘依 id 排序；客戶端以相同順序顯示。 */
@@ -566,6 +567,11 @@ public final class LobbyManager {
                 com.provinggrounds.config.PGConfig.SERVER.brExplosionBlockDamage.set(arg);
                 com.provinggrounds.config.PGConfig.SERVER.brExplosionBlockDamage.save();
             }
+            case SET_MATCH_TIME -> {
+                if (arg < 0 || arg > 3) return false;
+                com.provinggrounds.config.PGConfig.SERVER.brMatchTime.set(arg);
+                com.provinggrounds.config.PGConfig.SERVER.brMatchTime.save();
+            }
             case SET_WEAPON_MODE -> weaponMode = WeaponMode.byOrdinal(arg);
             case SET_GAME_MODE -> {
                 GameManager.GameMode[] modes = GameManager.GameMode.values();
@@ -837,7 +843,7 @@ public final class LobbyManager {
         int shownBoom = comp ? com.provinggrounds.core.BlockProtection.BOOM_ALL : com.provinggrounds.core.BlockProtection.explosionMode();
         return new LobbyStatePacket(GameManager.get().isInLobby(), map, shownPreset.ordinal(), variant.ordinal(),
             teamMode.ordinal(), teamCount, countdownTicks < 0 ? -1 : (countdownTicks + 19) / 20, draftPhase,
-            shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
+            shownSpecial, friendlyFire(), shownBoom, com.provinggrounds.modes.br.MatchTime.setting(), weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
             aiEnabled, aiSquadSize, ais, players);

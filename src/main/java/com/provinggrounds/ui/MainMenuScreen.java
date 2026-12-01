@@ -256,6 +256,9 @@ public class MainMenuScreen extends Screen {
         String[] bdNames = { "關", "全部", "只有槍械", "只有投擲物" };
         int bd = Math.max(0, Math.min(3, blockDamage));
         y = choice(sx, y, sw, "炸毀方塊", comp ? "全部（鎖定）" : bdNames[bd], List.of(bdNames), bd, canEdit && !comp, i -> send(LobbyManager.Action.SET_BLOCK_DAMAGE, i));
+        String[] times = com.provinggrounds.modes.br.MatchTime.NAMES;
+        int time = Math.max(0, Math.min(times.length - 1, lobby == null ? 0 : lobby.matchTime()));
+        y = choice(sx, y, sw, "對局時段", times[time], List.of(times), time, canEdit, i -> send(LobbyManager.Action.SET_MATCH_TIME, i));
         y = aiRows(sx, y + 6, sw, lobby, canEdit, comp, rq);
         }
         y += 6;

@@ -69,6 +69,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiFanOffset, brAiCoverInset, brAiCoverArrive, brAiCoverConfidence,
         brAiHealSafeDistance, brAiHealBreach;
     public final ForgeConfigSpec.IntValue brAiHealTimeout;
+    public final ForgeConfigSpec.IntValue brMatchTime;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -367,6 +368,8 @@ public class PGConfig {
         brExplosionBlockDamage = builder.comment("大逃殺：爆炸會不會炸毀方塊（只在這場地圖範圍內；祭壇、墓碑不會被炸掉；被炸掉的方塊不掉落；比賽結束自動還原，物資箱除外）。",
                 "0 = 關、1 = 全部、2 = 只有槍械（爆炸彈、火箭、榴彈）、3 = 只有投擲物（手榴彈等）。大廳選單可以切換（計畫書 6 D3）")
             .defineInRange("explosion_block_damage_mode_v1", 1, 0, 3);
+        brMatchTime = builder.comment("大逃殺對局時段：0 白天、1 黃昏、2 晚上、3 隨機（大廳選單也能改）")
+            .defineInRange("match_time_of_day", 0, 0, 3);
         brMeleeSpeedMultiplier = builder.comment("BR 內手上拿著近戰武器（lrtactical 近戰）時的移動速度倍率（1.0 = 原版速度）")
             .defineInRange("melee_speed_multiplier", 1.0, 0.1, 2.0);
         meleeDrawTicks = builder.comment("拿出近戰武器後，拔刀動畫播完才有跑速加成（所有模式）：每把武器的拔刀動畫長度（tick，20 = 1 秒）。",

@@ -93,11 +93,17 @@ public class MineEntity extends Entity {
         SpecialConfig s = SpecialConfig.get();
         ServerPlayer owner = ownerPlayer();
         if (fuse < 0) {
-            if (tickCount < 20) return; // 放下後 1 秒才開始偵測
+            if (tickCount < 30) return; // 放下後 1.5 秒武裝完成
+            // 沒有任何對戰在進行、放置者也不在對戰區（主大廳）：清掉
+            if (tickCount % 20 == 0 && !BattleRoyaleMode.get().isRunning() && !com.provinggrounds.modes.arena.ArenaManager.isRunning()
+                && (owner == null || !Engines.inCombat(owner))) {
+                discard();
+                return;
+            }
             if ((tickCount + getId()) % 5 != 0) return; // 每 5 tick 偵測一次（地雷沒有上限，計畫書 7 C11；錯開每顆的時間）
             double r = s.mineTriggerRadius.get();
             for (LivingEntity e : Engines.livingAround(level, position(), r)) {
-                if (!(e instanceof ServerPlayer p) || !BattleRoyaleMode.get().isAliveParticipant(p.getUUID())) continue;
+                if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
                 if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
                 fuse = SpecialConfig.ticks(s.mineDelaySeconds);
                 level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
@@ -132,7 +138,9 @@ public class MineEntity extends Entity {
                     e.hurt(Engines.source(level, owner), (float) (s.landMineDamage.get() * k));
                     e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SpecialConfig.ticks(s.landMineSlowSeconds), 1, false, false, true));
                 }
-                com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
+                if (BattleRoyaleMode.get().isRunning()) { // 只有大逃殺會炸壞方塊
+                    com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
+                }
                 level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 0.3, c.z, 1, 0, 0, 0, 0);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.5f, 1.0f);
             }

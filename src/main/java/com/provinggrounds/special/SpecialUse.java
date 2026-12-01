@@ -199,6 +199,9 @@ public final class SpecialUse {
             }
             case RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE -> {
                 if (!p.onGround()) { msg(p, "要站在地上才能放地雷"); return false; }
+                if (!Engines.inCombat(p) && !p.isCreative()) { msg(p, "只能在對戰中放地雷"); return false; }
+                var arena = com.provinggrounds.modes.arena.ArenaManager.current();
+                if (arena != null && arena.nearSpawn(p.position(), 5.0)) { msg(p, "重生點附近不能放地雷"); return false; }
                 level.addFreshEntity(MineEntity.create(level, type, p, p.position()));
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.PLAYERS, 0.6f, 0.8f);
             }

@@ -37,8 +37,27 @@ public final class Engines {
     public static boolean ally(@Nullable ServerPlayer by, LivingEntity e) {
         if (by == null) return false;
         if (e == by) return true;
-        if (e instanceof ServerPlayer p) return TeamManager.get().isSameTeam(p.getUUID(), by.getUUID());
-        return false;
+        if (!(e instanceof ServerPlayer p)) return false;
+        var arena = com.provinggrounds.modes.arena.ArenaManager.current();
+        if (arena != null) { // 團隊模式：照比賽的陣營（紅藍隊或槍王的進度隊伍）
+            var a = arena.player(by.getUUID());
+            var b = arena.player(p.getUUID());
+            if (a != null && b != null) {
+                if (a.team != 0 || b.team != 0) return a.team == b.team;
+                return a.teamKey != null && a.teamKey.equals(b.teamKey);
+            }
+        }
+        if (com.provinggrounds.venue.VenueCombat.openFire(by, p)) return false; // 迷你死鬥／訓練場：彼此都是對手
+        return TeamManager.get().isSameTeam(p.getUUID(), by.getUUID());
+    }
+
+    /** 這位玩家現在是不是某一種進行中對戰的參與者（地雷等部署物只在對戰中作用）。主大廳不算。 */
+    public static boolean inCombat(ServerPlayer p) {
+        if (p.isSpectator() || !p.isAlive()) return false;
+        var br = com.provinggrounds.modes.BattleRoyaleMode.get();
+        if (br.isRunning()) return br.isAliveParticipant(p.getUUID());
+        if (com.provinggrounds.modes.arena.ArenaManager.isRunning()) return com.provinggrounds.modes.arena.ArenaManager.isParticipant(p.getUUID());
+        return com.provinggrounds.venue.VenueCombat.inDeathmatch(p) || com.provinggrounds.venue.VenueCombat.inTraining(p);
     }
 
     /** 範圍內的玩家（含分身，分身被衝擊波打到就消失）。 */
