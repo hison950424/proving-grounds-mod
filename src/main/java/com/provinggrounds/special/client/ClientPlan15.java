@@ -51,6 +51,8 @@ public final class ClientPlan15 {
     private static float blizzard;
     private static boolean wasLagged;
     private static Vec3 lastStep = Vec3.ZERO, drift = Vec3.ZERO;
+    /** 斷線那一刻的視角。 */
+    private static float lagYaw, lagPitch;
     /** 這個畫格有沒有幫某個玩家放大（RenderPlayerEvent 前後要對稱）。 */
     private static boolean scaledPose;
 
@@ -118,6 +120,8 @@ public final class ClientPlan15 {
             drift = lastStep.lengthSqr() > 0.64 ? lastStep.normalize().scale(0.8) : lastStep;
             if (mc.screen != null && !allowedWhileLagged(mc.screen)) p.closeContainer();
             p.stopUsingItem();
+            lagYaw = p.getYRot();
+            lagPitch = p.getXRot();
         } else if (!lagged && wasLagged) {
             KeyMapping.setAll(); // 還按著的鍵恢復成按下
         }
@@ -150,6 +154,13 @@ public final class ClientPlan15 {
 
     /** 看地板與自瞄：直接把視角固定到該看的地方。 */
     private static void forceView(LocalPlayer p, float partial) {
+        if (wasLagged && ActionLock.lagged(p)) { // 斷線中：視角固定（包含震盪、咳嗽這類晃動）
+            p.setYRot(lagYaw);
+            p.setXRot(lagPitch);
+            p.yRotO = lagYaw;
+            p.xRotO = lagPitch;
+            return;
+        }
         if (p.hasEffect(SpecialRegistry.FLOOR_LOCK.get())) {
             p.setXRot(90f);
             p.xRotO = 90f;
@@ -239,7 +250,8 @@ public final class ClientPlan15 {
     /** 巨人的頭在方塊裡時，不要整個畫面蓋成方塊貼圖。 */
     @SubscribeEvent
     public static void onBlockOverlay(RenderBlockScreenEffectEvent event) {
-        if (SpecialHooks.isGiant(event.getPlayer()) && event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.BLOCK) {
+        if ((SpecialHooks.isGiant(event.getPlayer()) || SpecialHooks.isEthereal(event.getPlayer()))
+                && event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.BLOCK) {
             event.setCanceled(true);
         }
     }

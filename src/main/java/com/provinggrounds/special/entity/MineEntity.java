@@ -103,8 +103,10 @@ public class MineEntity extends Entity {
             if ((tickCount + getId()) % 5 != 0) return; // 每 5 tick 偵測一次（地雷沒有上限，計畫書 7 C11；錯開每顆的時間）
             double r = s.mineTriggerRadius.get();
             for (LivingEntity e : Engines.livingAround(level, position(), r)) {
-                if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
-                if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
+                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) { // 村民一律觸發
+                    if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
+                    if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
+                }
                 fuse = SpecialConfig.ticks(s.mineDelaySeconds);
                 level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
                 break;
@@ -126,6 +128,8 @@ public class MineEntity extends Entity {
                 for (LivingEntity e : Engines.livingAround(level, c, r)) {
                     if (e instanceof ServerPlayer p && owner != null && !Engines.ally(owner, p)) {
                         GlowManager.add(p, GlowManager.Audience.ONE, owner, true, s.glowSeconds.get());
+                    } else if (e instanceof net.minecraft.world.entity.npc.AbstractVillager) {
+                        e.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.glowSeconds), 0, false, false));
                     }
                 }
                 level.sendParticles(ParticleTypes.GLOW, c.x, c.y + 0.3, c.z, 30, r * 0.4, 0.3, r * 0.4, 0.02);

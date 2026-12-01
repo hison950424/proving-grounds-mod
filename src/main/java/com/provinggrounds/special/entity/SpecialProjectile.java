@@ -96,7 +96,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             long key = ((long) x << 32) ^ (z & 0xffffffffL);
             if (key != lastSnowCol) {
                 lastSnowCol = key;
-                SpecialWorld.recordSnowColumn(level, x, z, pos.y);
+                SpecialWorld.recordSnowColumn(level, x, z, pos.y, getDeltaMovement());
             }
             level.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY(), getZ(), 1, 0.05, 0.05, 0.05, 0);
         } else if (k == SpecialType.WARP_PEARL) {
@@ -192,7 +192,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         SpecialType k = kind();
         Vec3 at = hit.getLocation();
         if (k == SpecialType.SNOW_WALL) {
-            SpecialWorld.recordSnowColumn(level, (int) Math.floor(at.x), (int) Math.floor(at.z), at.y);
+            SpecialWorld.recordSnowColumn(level, (int) Math.floor(at.x), (int) Math.floor(at.z), at.y, getDeltaMovement());
             discard();
         } else if (k == SpecialType.WIND_BOMB) {
             Engines.shockwave(level, at, SpecialConfig.get().windShockRadius.get(), owner);
@@ -207,13 +207,13 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             Plan9Specials.magnetBurst(level, at);
             discard();
         } else if (k == SpecialType.STINK_BOMB) {
-            Plan15Specials.stinkBurst(level, at);
+            Plan15Specials.stinkBurst(level, at, owner);
             discard();
         } else if (k == SpecialType.DRAGON_BOMB) {
             Plan15Specials.dragonBurst(level, at, owner);
             discard();
         } else if (k == SpecialType.SLOW_BALL) {
-            Plan15Specials.slowBurst(level, at);
+            Plan15Specials.slowBurst(level, at, owner);
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {

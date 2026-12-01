@@ -9,6 +9,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -38,16 +40,18 @@ public final class ScannerManager {
 
     /** 使用偵測器：鎖定最近的敵人。沒有敵人也算用掉（不提示有沒有掃到）。 */
     public static void use(ServerPlayer user, int tier, boolean blast) {
-        ServerPlayer nearest = null;
+        LivingEntity nearest = null;
         double best = Double.MAX_VALUE;
-        for (ServerPlayer p : GlowManager.enemies(user)) {
+        List<LivingEntity> candidates = new ArrayList<>(GlowManager.enemies(user));
+        for (LivingEntity t : Targets.all(user.serverLevel())) if (t instanceof AbstractVillager) candidates.add(t);
+        for (LivingEntity p : candidates) {
             if (p.level() != user.level() || !p.isAlive()) continue;
             double d = p.distanceToSqr(user);
             if (d < best) { best = d; nearest = p; }
         }
         if (nearest == null) return;
         SCANS.add(new Scan(user.getUUID(), nearest.getUUID(), tier, blast, user.server.getTickCount() + DURATION_TICKS));
-        warnSquad(nearest, blast);
+        if (nearest instanceof ServerPlayer sp) warnSquad(sp, blast);
     }
 
     /** 被偵測者整隊：只送警告文字，不含任何位置或方向。 */
@@ -73,9 +77,9 @@ public final class ScannerManager {
     }
 
     /** 這筆偵測 viewer 看不看得到方向。 */
-    private static boolean visibleTo(Scan s, ServerPlayer viewer, ServerPlayer target) {
+    private static boolean visibleTo(Scan s, ServerPlayer viewer, LivingEntity target) {
         if (!s.blast()) return viewer.getUUID().equals(s.user());
-        return !viewer.isSpectator() && !sameSquad(viewer, target);
+        return !viewer.isSpectator() && !(target instanceof ServerPlayer sp && sameSquad(viewer, sp));
     }
 
     /**
@@ -88,7 +92,7 @@ public final class ScannerManager {
         if (SCANS.isEmpty()) return List.of();
         List<Reading> out = new ArrayList<>();
         for (Scan s : SCANS) {
-            ServerPlayer t = viewer.server.getPlayerList().getPlayer(s.target());
+            LivingEntity t = Targets.find(viewer.serverLevel(), s.target());
             if (t == null || !visibleTo(s, viewer, t) || t == viewer || !t.isAlive() || t.isSpectator() || t.level() != viewer.level()) continue;
             double dx = t.getX() - viewer.getX(), dz = t.getZ() - viewer.getZ();
             double h = Math.sqrt(dx * dx + dz * dz);
@@ -118,7 +122,7 @@ public final class ScannerManager {
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<ScanSyncPacket.Entry> list = new ArrayList<>();
             for (Scan s : SCANS) {
-                ServerPlayer t = server.getPlayerList().getPlayer(s.target());
+                LivingEntity t = Targets.find(viewer.serverLevel(), s.target());
                 if (t == null || !visibleTo(s, viewer, t) || !t.isAlive() || t.isSpectator() || t.level() != viewer.level()) continue;
                 list.add(new ScanSyncPacket.Entry(t.getX(), t.getY(), t.getZ(), s.tier(), s.blast()));
             }

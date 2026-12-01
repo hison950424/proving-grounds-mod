@@ -90,7 +90,8 @@ public final class SpecialHooks {
      * 讓玩家撞到領域球殼邊界時像撞到方塊一樣立刻停下（斜走可沿球面滑行），不會有被伺服器拉回的橡皮筋感。
      */
     public static net.minecraft.world.phys.Vec3 clampDomainCollision(Entity self, net.minecraft.world.phys.Vec3 step) {
-        if (!(self instanceof Player p) || !p.isAlive() || p.isSpectator()) return step;
+        if (!(self instanceof LivingEntity p) || !(self instanceof Player || self instanceof net.minecraft.world.entity.npc.AbstractVillager)
+                || !p.isAlive() || p.isSpectator()) return step;
         java.util.List<DomainBarrier> list = self.level().isClientSide
             ? CLIENT_DOMAINS
             : Plan9Specials.barriersIn(self.level());

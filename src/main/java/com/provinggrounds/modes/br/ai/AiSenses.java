@@ -261,7 +261,7 @@ final class AiSenses {
     /** 偵測器（自己用的，或全場可見的爆破系列）與發光地圖紅點：跟玩家 HUD 拿到的資訊一樣多。 */
     private void readScanners(BattleRoyaleMode br, long now) {
         // 「你的褲子脫線鉤到我的鞋子了」：15 秒內知道被鉤住的敵人在哪（道具允許的穿牆情報）
-        ServerPlayer hooked = com.provinggrounds.special.Plan15Specials.traced(self);
+        var hooked = com.provinggrounds.special.Plan15Specials.traced(self);
         if (hooked != null && br.isAliveParticipant(hooked.getUUID())) clue(hooked.getUUID(), hooked.position(), false, now);
         for (ScannerManager.Reading r : ScannerManager.readings(self)) {
             if (!br.isAliveParticipant(r.target()) || TeamManager.get().isSameTeam(r.target(), self.getUUID())) continue;

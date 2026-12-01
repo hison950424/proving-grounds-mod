@@ -26,6 +26,10 @@ public abstract class EntityTurnMixin {
     private void provinggrounds$clampCameraTurn(double yRotDelta, double xRotDelta, CallbackInfo ci) {
         LocalPlayer local = Minecraft.getInstance().player;
         if ((Object) this != local || local == null) return;
+        if (com.provinggrounds.special.ActionLock.lagged(local)) { // 欸伺服器卡了：視角也不能動
+            ci.cancel();
+            return;
+        }
 
         float minPitch = ClientSkydive.glideMinPitch(local);
         float baseYaw = WallClimb.climbBaseYaw(local);

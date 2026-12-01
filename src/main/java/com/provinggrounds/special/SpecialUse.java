@@ -199,6 +199,11 @@ public final class SpecialUse {
                         GlowManager.add(t, GlowManager.Audience.ONE, p, true, s.radarSeconds.get(), false); // 敵人不會被通知
                     }
                 }
+                for (net.minecraft.world.entity.LivingEntity v : Targets.around(level, p.position(), r)) {
+                    if (v instanceof net.minecraft.world.entity.npc.AbstractVillager) {
+                        v.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.radarSeconds), 0, false, false));
+                    }
+                }
                 PGNetwork.sendTo(p, new SpecialFxPacket(SpecialFxPacket.RADAR, (int) r, 0, p.getX(), p.getY(), p.getZ()));
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8f, 1.6f);
             }

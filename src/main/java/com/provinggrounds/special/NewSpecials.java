@@ -16,6 +16,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -91,7 +92,7 @@ public final class NewSpecials {
     }
 
     /** 同隊（含自己）用一般魔法傷害（隊伍關閉友傷時也一定會受傷）；敵人算在使用者頭上（擊殺紀錄正確）。 */
-    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, ServerPlayer victim) {
+    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, LivingEntity victim) {
         if (owner == null || Engines.ally(owner, victim)) return level.damageSources().magic();
         return level.damageSources().playerAttack(owner);
     }
@@ -141,9 +142,9 @@ public final class NewSpecials {
 
     public static void brainwash(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (ServerPlayer t : playersAround(level, p.position(), BRAINWASH_RADIUS)) {
+        for (LivingEntity t : Targets.around(level, p.position(), BRAINWASH_RADIUS)) {
             Engines.effect(t, SpecialRegistry.BRAINWASH.get(), BRAINWASH_TICKS, 0);
-            if (t != p) msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
+            if (t != p) Targets.msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
         }
         level.sendParticles(ParticleTypes.WITCH, p.getX(), p.getY() + 1, p.getZ(), 80, 4, 1, 4, 0.1);
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 1f, 1.2f);
@@ -154,7 +155,7 @@ public final class NewSpecials {
     // ═════════════════════════════════════════════════════════════════════════
 
     public static void rootBurst(ServerLevel level, Vec3 at) {
-        for (ServerPlayer t : playersAround(level, at, ROOT_RADIUS)) {
+        for (LivingEntity t : Targets.around(level, at, ROOT_RADIUS)) {
             Engines.effect(t, SpecialRegistry.ROOTED.get(), ROOT_TICKS, 0);
             t.setDeltaMovement(0, Math.min(0, t.getDeltaMovement().y), 0);
             t.hurtMarked = true;
@@ -173,8 +174,7 @@ public final class NewSpecials {
 
     /** 方塊後方的扇形（越往後越寬，最寬 4 格；深度 DRILL_DEPTH）。dir = 鑽頭飛來的方向。 */
     public static void drillBurn(ServerLevel level, Vec3 surface, Vec3 dir, @Nullable ServerPlayer owner) {
-        for (ServerPlayer t : level.players()) {
-            if (!t.isAlive() || t.isSpectator()) continue;
+        for (LivingEntity t : Targets.all(level)) {
             Vec3 v = t.getBoundingBox().getCenter().subtract(surface);
             double along = v.dot(dir);
             if (along < 0 || along > DRILL_DEPTH) continue;
@@ -360,10 +360,10 @@ public final class NewSpecials {
                     double x = s.center.x + Math.cos(a) * d, z = s.center.z + Math.sin(a) * d;
                     Vec3 at = new Vec3(x, groundY(s.level, x, s.center.y, z), z);
                     strike(s.level, at, owner);
-                    for (ServerPlayer t : playersHoriz(s.level, at, THOR_HIT_RADIUS, 3)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
+                    for (LivingEntity t : Targets.horizontal(s.level, at, THOR_HIT_RADIUS, 3)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
                 }
             } else if (s.plus && s.age % 10 == 0) { // 每 0.5 秒：範圍內每個玩家各被一道雷打中
-                for (ServerPlayer t : playersHoriz(s.level, s.center, THOR_RADIUS, 12)) {
+                for (LivingEntity t : Targets.horizontal(s.level, s.center, THOR_RADIUS, 12)) {
                     strike(s.level, t.position(), owner);
                     t.hurt(sourceFor(s.level, owner, t), THOR_PLUS_DAMAGE);
                 }
@@ -482,14 +482,17 @@ public final class NewSpecials {
                 }
             }
             case RESKYDIVE_GROUP -> {
-                for (ServerPlayer t : playersAround(level, me, SKYDIVE_RADIUS)) {
-                    launchSkydive(t, t.getX(), me.y, t.getZ());
+                for (LivingEntity t : Targets.around(level, me, SKYDIVE_RADIUS)) {
+                    if (t instanceof ServerPlayer sp) launchSkydive(sp, t.getX(), me.y, t.getZ());
+                    else if (t instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.skydive(v, t.getX(), me.y, t.getZ());
                 }
             }
             case RESKYDIVE_TARGET -> {
                 Vec3 at = aimPoint(p);
-                for (ServerPlayer t : playersHoriz(level, at, SKYDIVE_RADIUS, 4)) {
-                    launchSkydive(t, me.x + (t.getX() - at.x), me.y, me.z + (t.getZ() - at.z));
+                for (LivingEntity t : Targets.horizontal(level, at, SKYDIVE_RADIUS, 4)) {
+                    double x = me.x + (t.getX() - at.x), z = me.z + (t.getZ() - at.z);
+                    if (t instanceof ServerPlayer sp) launchSkydive(sp, x, me.y, z);
+                    else if (t instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.skydive(v, x, me.y, z);
                 }
             }
             default -> {}

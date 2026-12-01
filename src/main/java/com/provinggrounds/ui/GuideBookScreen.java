@@ -922,7 +922,7 @@ public class GuideBookScreen extends Screen {
         if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時按 Q 閃回。";
         if (t == SpecialType.FLARE_GUN) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
-        if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
+        if (t == SpecialType.ETHEREAL) return "可以直接穿牆撤退或繞背（厚度不限），但持續 5 秒內無法攻擊。";
         if (t == SpecialType.BOMB_PACK) return "丟到腳下再引爆可以把自己彈上高處（注意摔落傷害）。";
         if (t == SpecialType.ACID_RAIN) return "自己也會淋到，先找好屋頂再放。";
         if (t == SpecialType.SERVER_LAG) return "斷線期間照最後方向一直走，發動前先站定，別走向懸崖。";

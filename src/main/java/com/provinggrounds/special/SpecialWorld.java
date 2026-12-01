@@ -157,9 +157,12 @@ public final class SpecialWorld {
     }
 
     /** 臨時雪牆投擲物飛過一格時呼叫：0.5 秒後在該格地面升起雪牆。 */
-    public static void recordSnowColumn(ServerLevel level, int x, int z, double ballY) {
+    public static void recordSnowColumn(ServerLevel level, int x, int z, double ballY, Vec3 motion) {
         long now = level.getServer().getTickCount();
         COLUMNS.add(new SnowColumn(level, x, z, ballY, now + 10));
+        // 兩格厚：往跟飛行方向垂直的那一軸多升一排
+        boolean alongX = Math.abs(motion.x) >= Math.abs(motion.z);
+        COLUMNS.add(new SnowColumn(level, alongX ? x : x + 1, alongX ? z + 1 : z, ballY, now + 10));
     }
 
     private static final String ANCHOR_TAG = "pg_special_anchor";
@@ -221,7 +224,8 @@ public final class SpecialWorld {
             c.pos = c.pos.add(c.dir.scale(step)); // 可穿透方塊：不做碰撞
             c.travelled += step;
             c.level.sendParticles(BLACK, c.pos.x, c.pos.y, c.pos.z, 14, 1.0, 1.0, 1.0, 0);
-            for (Player p : c.level.getEntitiesOfClass(Player.class, new AABB(c.pos, c.pos).inflate(1.5))) {
+            for (LivingEntity p : c.level.getEntitiesOfClass(LivingEntity.class, new AABB(c.pos, c.pos).inflate(1.5),
+                    t -> t instanceof Player || t instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
                 if (p.isSpectator() || p.getUUID().equals(c.owner)) continue; // 使用者本人不會被自己的黑霧致盲（隊友仍會）
                 p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, blind, 0, false, false, true));
             }
@@ -269,7 +273,7 @@ public final class SpecialWorld {
             if (now % 2 == 0) a.level().sendParticles(GREEN, c.x, c.y + 1.5, c.z, 10, 1.2, 1.2, 1.2, 0);
             AABB box = new AABB(c.x - 1.5, c.y - 0.5, c.z - 1.5, c.x + 1.5, c.y + 2.5, c.z + 1.5);
             ServerPlayer owner = a.owner() == null ? null : server.getPlayerList().getPlayer(a.owner());
-            for (ServerPlayer p : a.level().getEntitiesOfClass(ServerPlayer.class, box)) {
+            for (LivingEntity p : a.level().getEntitiesOfClass(LivingEntity.class, box, Targets::valid)) {
                 if (p.isSpectator() || (!s.friendlyFire.get() && owner != null && Engines.ally(owner, p))) continue; // 預設自己與隊友也會中毒氣
                 p.addEffect(new MobEffectInstance(SpecialRegistry.GASSED.get(), linger, 0, false, false, true));
                 MobEffectInstance cur = p.getEffect(MobEffects.POISON);
@@ -389,9 +393,11 @@ public final class SpecialWorld {
             List<Entity> remove = new ArrayList<>();
             for (Entity e : level.getAllEntities()) {
                 if (e instanceof MineEntity || e instanceof DecoyEntity || e instanceof SpecialProjectile || e.getTags().contains(ANCHOR_TAG)) remove.add(e);
+                else if (e instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.cleanup(v);
             }
             remove.forEach(Entity::discard);
         }
+        VillagerEffects.reset();
         // 所有特殊物品效果重置
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             for (var eff : List.of(SpecialRegistry.CONCUSSION, SpecialRegistry.CLOAK, SpecialRegistry.ADRENALINE, SpecialRegistry.SILENT,

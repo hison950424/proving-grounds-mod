@@ -63,7 +63,8 @@ public final class Engines {
     /** 範圍內的玩家（含分身，分身被衝擊波打到就消失）。 */
     public static List<LivingEntity> livingAround(ServerLevel level, Vec3 c, double r) {
         return level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(r),
-            e -> e.isAlive() && !e.isSpectator() && (e instanceof Player || e instanceof DecoyEntity) && e.position().distanceTo(c) <= r);
+            e -> e.isAlive() && !e.isSpectator() && (e instanceof Player || e instanceof DecoyEntity || e instanceof net.minecraft.world.entity.npc.AbstractVillager)
+                && e.position().distanceTo(c) <= r);
     }
 
     /** 衝擊波：用設定檔的預設值。 */

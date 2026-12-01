@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 檔案: BlockCollisionMixin.java
  * 目的: 雙端方塊碰撞箱調整：
- *   1. 無實體化（計畫書 9）：5 秒內可以直接穿過厚度 1 格的任何水平牆壁方塊（不穿地板、不穿基岩／屏障）。
+ *   1. 幽靈化（原名無實體化）：5 秒內可以水平穿過任何厚度的牆壁方塊（不穿地板、不穿基岩／屏障）。
  *   2. 正放樓梯（Half.BOTTOM）改為 45° 平滑斜坡碰撞箱（StairRampShapes），走樓梯時不抖動。
  *   3. 半磚（SlabBlock）與緊鄰下半磚的實心方塊對生物改為平滑斜坡過渡（SlabRampShapes），不影響子彈與掉落物判定。
  *   4. 柵欄、石牆與關閉中的柵欄門碰撞高度改為與一般方塊相同的 1 格（沿用外觀 VoxelShape），可直接跳上／跳過。
@@ -71,24 +71,11 @@ public abstract class BlockCollisionMixin {
             if (e != null && SpecialHooks.isEthereal(e)) {
                 BlockBehaviour.BlockStateBase self = (BlockBehaviour.BlockStateBase) (Object) this;
                 if (!self.is(Blocks.BEDROCK) && !self.is(Blocks.BARRIER)) {
-                    int feetY = (int) Math.floor(e.getY());
-                    if (pos.getY() >= feetY && pos.getY() <= feetY + 2) { // 不穿腳下地板，只穿身體高度的牆
-                        BlockPos pPos = e.blockPosition();
-                        int dx = pos.getX() - pPos.getX();
-                        int dz = pos.getZ() - pPos.getZ();
-                        if (dx == 0 && dz == 0) {
-                            boolean ew = !level.getBlockState(pos.west()).blocksMotion() && !level.getBlockState(pos.east()).blocksMotion();
-                            boolean ns = !level.getBlockState(pos.north()).blocksMotion() && !level.getBlockState(pos.south()).blocksMotion();
-                            if (ew || ns) cir.setReturnValue(Shapes.empty());
-                            return;
-                        }
-                        if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) {
-                            BlockPos beyond = pos.offset(Integer.signum(dx), 0, Integer.signum(dz));
-                            if (!level.getBlockState(beyond).blocksMotion()) {
-                                cir.setReturnValue(Shapes.empty());
-                                return;
-                            }
-                        }
+                    // 只穿身體高度那兩層（水平方向穿牆，不限厚度）；腳下地板與頭上天花板照常擋
+                    int feetY = net.minecraft.util.Mth.ceil(e.getY() - 0.01);
+                    if (pos.getY() >= feetY && pos.getY() <= feetY + 1) {
+                        cir.setReturnValue(Shapes.empty());
+                        return;
                     }
                 }
             }

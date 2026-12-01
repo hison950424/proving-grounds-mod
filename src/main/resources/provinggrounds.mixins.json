@@ -40,7 +40,8 @@
     "PlayerSkinMixin",
     "ArmorHideMixin",
     "LivingRendererMixin",
-    "LocalPlayerPushMixin"
+    "LocalPlayerPushMixin",
+    "GameRendererBobMixin"
   ],
   "injectors": {
     "defaultRequire": 0

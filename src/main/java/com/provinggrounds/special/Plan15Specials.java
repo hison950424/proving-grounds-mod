@@ -71,7 +71,8 @@ public final class Plan15Specials {
     // ── 數值 ─────────────────────────────────────────────────────────────────
     public static final float GIANT_SCALE = 30f, SHRINK_SCALE = 1f / 30f;
     private static final int HYPER_TICKS = 200, FLOOR_TICKS = 20, SIZE_TICKS = 200, AIMBOT_TICKS = 140,
-        TRACE_TICKS = 300, SNOW_TICKS = 300, DRAGON_TICKS = 160, ACID_TICKS = 240, LAG_TICKS = 100;
+        TRACE_TICKS = 300, SNOW_TICKS = 300, DRAGON_TICKS = 160, ACID_TICKS = 240, LAG_TICKS = 100, AREA_TICKS = 200;
+    private static final double AREA_RADIUS = 5;
     private static final double SNOW_RADIUS = 50, ACID_RADIUS = 35, DRAGON_RADIUS = 3.5, AIM_RANGE = 50;
     private static final float DRAGON_DAMAGE = 6f, ACID_DAMAGE = 2f;
 
@@ -104,6 +105,14 @@ public final class Plan15Specials {
 
     private static final Map<UUID, SpecialProjectile> BOMBS = new HashMap<>();
 
+    private static final double DASH_SPEED = 1.25;
+    private static final class Dash {
+        final Vec3 dir;
+        int left = 8;
+        Dash(Vec3 dir) { this.dir = dir; }
+    }
+    private static final Map<UUID, Dash> DASHES = new HashMap<>();
+
     private static List<MobEffect> effects() {
         return List.of(SpecialRegistry.HYPERSENSE.get(), SpecialRegistry.FLOOR_LOCK.get(), SpecialRegistry.GIANT.get(),
             SpecialRegistry.SHRUNK.get(), SpecialRegistry.BLIZZARD.get(), SpecialRegistry.AIMBOT.get(), SpecialRegistry.SERVER_LAG.get());
@@ -113,29 +122,10 @@ public final class Plan15Specials {
         p.displayClientMessage(Component.literal(text).withStyle(color), true);
     }
 
-    private static void sound(ServerPlayer p, net.minecraft.sounds.SoundEvent s, float volume, float pitch) {
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), s, SoundSource.PLAYERS, volume, pitch);
+    private static void sound(LivingEntity p, net.minecraft.sounds.SoundEvent s, float volume, float pitch) {
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), s, SoundSource.PLAYERS, volume, pitch);
     }
 
-    /** 活著、非觀戰、跟 p 不同隊的玩家（含 AI）。 */
-    private static boolean isEnemy(ServerPlayer p, ServerPlayer t) {
-        return t != p && t.isAlive() && !t.isSpectator() && !Engines.ally(p, t);
-    }
-
-    @Nullable
-    private static ServerPlayer nearestEnemy(ServerPlayer p, double radius) {
-        ServerPlayer best = null;
-        double bestDist = radius * radius;
-        for (ServerPlayer t : p.serverLevel().players()) {
-            if (!isEnemy(p, t)) continue;
-            double d = t.distanceToSqr(p);
-            if (d <= bestDist) {
-                bestDist = d;
-                best = t;
-            }
-        }
-        return best;
-    }
 
     // ═════════════════════════════════════════════════════════════════════════
     // 入口（SpecialUse 呼叫；投擲球類在 SpecialUse 直接丟）
@@ -161,9 +151,9 @@ public final class Plan15Specials {
 
     // 1. 高敏手感好
     private static boolean highSensitivity(ServerPlayer p) {
-        for (ServerPlayer t : NewSpecials.playersAround(p.serverLevel(), p.position(), 20)) {
+        for (LivingEntity t : Targets.around(p.serverLevel(), p.position(), 20)) {
             Engines.effect(t, SpecialRegistry.HYPERSENSE.get(), HYPER_TICKS, 0);
-            msg(t, "高敏手感好！靈敏度拉到最高", ChatFormatting.YELLOW);
+            Targets.msg(t, "高敏手感好！靈敏度拉到最高", ChatFormatting.YELLOW);
         }
         sound(p, SoundEvents.NOTE_BLOCK_CHIME.value(), 1.2f, 2.0f);
         return true;
@@ -171,11 +161,11 @@ public final class Plan15Specials {
 
     // 2. ㄟ你踩到...地板了（沒有敵人也能用，不提示）
     private static boolean floorLook(ServerPlayer p) {
-        ServerPlayer t = nearestEnemy(p, 20);
+        LivingEntity t = Targets.nearestEnemy(p, 20);
         if (t != null) {
             Engines.effect(t, SpecialRegistry.FLOOR_LOCK.get(), FLOOR_TICKS, 0);
             t.setXRot(90f);
-            msg(t, "ㄟ你踩到...地板了", ChatFormatting.YELLOW);
+            Targets.msg(t, "ㄟ你踩到...地板了", ChatFormatting.YELLOW);
             sound(t, SoundEvents.MUD_STEP, 1.2f, 0.8f);
         } else {
             sound(p, SoundEvents.MUD_STEP, 0.7f, 0.8f);
@@ -297,36 +287,43 @@ public final class Plan15Specials {
         return true;
     }
 
-    // 8. DASH
+    // 8. DASH：像彈簧鞋一樣用速度衝出去（水平），8 tick × 1.25 格 = 10 格，撞到牆自然停下
     private static boolean dash(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
-        Vec3 dir = Vec3.directionFromRotation(0, p.getYRot());
-        Vec3 start = p.position(), best = start;
-        double lift = 0;
-        for (int i = 1; i <= 20; i++) { // 每步 0.25 格，共 5 格
-            double d = i * 0.25;
-            Vec3 next = new Vec3(start.x + dir.x * d, start.y + lift, start.z + dir.z * d);
-            AABB box = p.getBoundingBox().move(next.subtract(start)).deflate(1.0e-4);
-            if (!level.noCollision(p, box)) {
-                if (lift >= 1.0 || !level.noCollision(p, box.move(0, 0.55, 0))) break; // 矮台階可以跨上去，牆就停
-                lift += 0.55;
-                next = next.add(0, 0.55, 0);
-            }
-            best = next;
-        }
-        if (best.distanceToSqr(start) < 0.04) {
-            msg(p, "前面是牆，衝不出去", ChatFormatting.RED);
-            return false;
-        }
-        for (int i = 0; i <= 10; i++) {
-            Vec3 at = start.lerp(best, i / 10.0);
-            level.sendParticles(ParticleTypes.CLOUD, at.x, at.y + 0.8, at.z, 2, 0.15, 0.3, 0.15, 0.01);
-        }
         if (p.isPassenger()) p.stopRiding();
-        p.teleportTo(best.x, best.y, best.z);
-        p.fallDistance = 0;
-        sound(p, SoundEvents.ENDER_DRAGON_FLAP, 0.8f, 1.8f);
+        Dash d = new Dash(Vec3.directionFromRotation(0, p.getYRot()));
+        DASHES.put(p.getUUID(), d);
+        push(p, d);
+        SpecialWorld.noFallFor(p, 60);
+        sound(p, SoundEvents.SLIME_JUMP, 1f, 1.3f);
         return true;
+    }
+
+    private static void push(ServerPlayer p, Dash d) {
+        BulletHitEvents.allow(p); // 自己的移動
+        p.setDeltaMovement(d.dir.x * DASH_SPEED, Math.max(0, p.getDeltaMovement().y), d.dir.z * DASH_SPEED);
+        p.hurtMarked = true;
+        p.fallDistance = 0;
+        p.serverLevel().sendParticles(ParticleTypes.CLOUD, p.getX(), p.getY() + 0.8, p.getZ(), 3, 0.15, 0.3, 0.15, 0.01);
+        d.left--;
+    }
+
+    private static void tickDashes(MinecraftServer server) {
+        for (Iterator<Map.Entry<UUID, Dash>> it = DASHES.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<UUID, Dash> en = it.next();
+            ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
+            if (p == null || !p.isAlive() || p.isSpectator() || ActionLock.lagged(p) || ActionLock.rooted(p)) {
+                it.remove();
+                continue;
+            }
+            if (en.getValue().left <= 0) { // 衝完：把速度收掉，不要多滑出去
+                BulletHitEvents.allow(p);
+                p.setDeltaMovement(en.getValue().dir.x * 0.2, p.getDeltaMovement().y, en.getValue().dir.z * 0.2);
+                p.hurtMarked = true;
+                it.remove();
+                continue;
+            }
+            push(p, en.getValue());
+        }
     }
 
     // 11. 鉤索
@@ -336,10 +333,10 @@ public final class Plan15Specials {
         BlockHitResult wall = level.clip(new ClipContext(eye, eye.add(look.scale(15)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
         double reach = wall.getType() == HitResult.Type.MISS ? 15 : eye.distanceTo(wall.getLocation());
         Vec3 end = eye.add(look.scale(reach));
-        ServerPlayer target = null;
+        LivingEntity target = null;
         double best = Double.MAX_VALUE;
-        for (ServerPlayer t : level.players()) {
-            if (!isEnemy(p, t)) continue;
+        for (LivingEntity t : Targets.all(level)) {
+            if (!Targets.enemy(p, t)) continue;
             AABB box = t.getBoundingBox().inflate(0.35);
             Optional<Vec3> hit = box.contains(eye) ? Optional.of(eye) : box.clip(eye, end);
             if (hit.isPresent() && eye.distanceToSqr(hit.get()) < best) {
@@ -371,7 +368,7 @@ public final class Plan15Specials {
         if (target.isPassenger()) target.stopRiding();
         target.teleportTo(dest.x, dest.y, dest.z);
         target.fallDistance = 0;
-        msg(target, "你被鉤索拉走了！", ChatFormatting.RED);
+        Targets.msg(target, "你被鉤索拉走了！", ChatFormatting.RED);
         sound(target, SoundEvents.FISHING_BOBBER_RETRIEVE, 1.2f, 0.7f);
         SpecialUse.consumeWhole(); // 命中：整條鉤索用掉
         return true;
@@ -387,29 +384,27 @@ public final class Plan15Specials {
 
     /** 自瞄目標：50 格內最近的敵人（無視牆壁）。沒有自瞄效果回傳 null。 */
     @Nullable
-    public static ServerPlayer aimTarget(ServerPlayer p) {
-        return p.hasEffect(SpecialRegistry.AIMBOT.get()) ? nearestEnemy(p, AIM_RANGE) : null;
+    public static LivingEntity aimTarget(ServerPlayer p) {
+        return p.hasEffect(SpecialRegistry.AIMBOT.get()) ? Targets.nearestEnemy(p, AIM_RANGE) : null;
     }
 
     // 13. 你的褲子脫線鉤到我的鞋子了
     private static boolean shoelace(ServerPlayer p) {
-        ServerPlayer t = nearestEnemy(p, 45);
-        if (t == null) {
-            msg(p, "附近沒有敵人可以鉤住", ChatFormatting.RED);
-            return false;
+        LivingEntity t = Targets.nearestEnemy(p, 45);
+        if (t != null) { // 沒有敵人也能使用（不提示有沒有鉤到人以外的資訊）
+            TRACES.put(p.getUUID(), new Trace(t.getUUID(), p.server.getTickCount() + (long) TRACE_TICKS));
+            msg(p, "線鉤到 " + t.getName().getString() + " 的鞋子了", ChatFormatting.GOLD);
         }
-        TRACES.put(p.getUUID(), new Trace(t.getUUID(), p.server.getTickCount() + (long) TRACE_TICKS));
-        msg(p, "線鉤到 " + t.getGameProfile().getName() + " 的鞋子了", ChatFormatting.GOLD);
         sound(p, SoundEvents.TRIPWIRE_ATTACH, 1.2f, 1.2f);
         return true;
     }
 
     /** AI 用：目前被自己的線鉤住的敵人。 */
     @Nullable
-    public static ServerPlayer traced(ServerPlayer p) {
+    public static LivingEntity traced(ServerPlayer p) {
         Trace tr = TRACES.get(p.getUUID());
         if (tr == null) return null;
-        ServerPlayer t = p.server.getPlayerList().getPlayer(tr.target);
+        LivingEntity t = Targets.find(p.serverLevel(), tr.target);
         return t != null && t.isAlive() && !t.isSpectator() && t.level() == p.level() ? t : null;
     }
 
@@ -418,7 +413,7 @@ public final class Plan15Specials {
             Map.Entry<UUID, Trace> en = it.next();
             Trace tr = en.getValue();
             ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
-            ServerPlayer t = server.getPlayerList().getPlayer(tr.target);
+            LivingEntity t = p == null ? null : Targets.find(p.serverLevel(), tr.target);
             if (now >= tr.end || p == null || t == null || !p.isAlive() || !t.isAlive() || t.isSpectator() || p.level() != t.level()) {
                 it.remove();
                 continue;
@@ -467,13 +462,17 @@ public final class Plan15Specials {
     // 15. 欸伺服器卡了
     private static boolean serverLag(ServerPlayer p) {
         long end = p.server.getTickCount() + (long) LAG_TICKS;
+        for (LivingEntity v : Targets.around(p.serverLevel(), p.position(), 128)) { // 附近的村民也一起卡
+            if (!(v instanceof net.minecraft.world.entity.npc.AbstractVillager) || LAGS.containsKey(v.getUUID())) continue;
+            LAGS.put(v.getUUID(), new Lag(p.serverLevel(), v.position(), v.getYRot(), v.getXRot(), drift(v), end));
+            Engines.effect(v, SpecialRegistry.SERVER_LAG.get(), LAG_TICKS + 10, 0);
+        }
         for (ServerPlayer t : p.server.getPlayerList().getPlayers()) {
             if (!t.isAlive() || t.isSpectator() || LAGS.containsKey(t.getUUID())) continue;
             if (t != p && !Engines.inCombat(t)) continue; // 大廳裡的人不受影響
             var br = BattleRoyaleMode.get();
             if (br.isOnPlane(t.getUUID()) || br.isAirborne(t.getUUID())) continue; // 飛機上、跳傘中不回溯
-            Vec3 drift = new Vec3(t.getX() - t.xOld, 0, t.getZ() - t.zOld);
-            if (drift.lengthSqr() > 0.64) drift = drift.normalize().scale(0.8);
+            Vec3 drift = drift(t);
             BattleRoyaleMode.get().interruptProgress(t);
             t.stopUsingItem();
             t.closeContainer();
@@ -484,17 +483,30 @@ public final class Plan15Specials {
         return true;
     }
 
-    /** AI 用：斷線期間繼續滑行的水平速度。 */
-    public static Vec3 lagDrift(ServerPlayer p) {
+    /** 斷線前一刻的水平移動（每 tick）。 */
+    private static Vec3 drift(LivingEntity t) {
+        Vec3 d = new Vec3(t.getX() - t.xOld, 0, t.getZ() - t.zOld);
+        return d.lengthSqr() > 0.64 ? d.normalize().scale(0.8) : d;
+    }
+
+    /** AI、村民用：斷線期間繼續滑行的水平速度。 */
+    public static Vec3 lagDrift(LivingEntity p) {
         Lag l = LAGS.get(p.getUUID());
         return l == null ? Vec3.ZERO : l.drift;
+    }
+
+    /** AI 用：斷線那一刻的視角 {yaw, pitch}；沒有回傳 null。 */
+    @Nullable
+    public static float[] lagLook(LivingEntity p) {
+        Lag l = LAGS.get(p.getUUID());
+        return l == null ? null : new float[] { l.yaw, l.pitch };
     }
 
     private static void tickLag(MinecraftServer server, long now) {
         for (Iterator<Map.Entry<UUID, Lag>> it = LAGS.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Lag> en = it.next();
             Lag l = en.getValue();
-            ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
+            LivingEntity p = Targets.find(l.level, en.getKey());
             // 效果中途不見（死亡重生、回合重置…）就放棄回溯，不要把人傳回舊位置
             if (p == null || !p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.SERVER_LAG.get())) {
                 if (p != null) p.removeEffect(SpecialRegistry.SERVER_LAG.get());
@@ -505,14 +517,16 @@ public final class Plan15Specials {
             it.remove();
             p.removeEffect(SpecialRegistry.SERVER_LAG.get());
             if (p.isPassenger()) p.stopRiding();
-            p.teleportTo(l.level, l.pos.x, l.pos.y, l.pos.z, l.yaw, l.pitch);
+            if (p instanceof ServerPlayer sp) sp.teleportTo(l.level, l.pos.x, l.pos.y, l.pos.z, l.yaw, l.pitch);
+            else Targets.teleport(p, l.pos, l.yaw, l.pitch);
             p.setYHeadRot(l.yaw);
             p.setDeltaMovement(Vec3.ZERO);
             p.fallDistance = 0;
-            p.connection.send(new ClientboundSetTitlesAnimationPacket(2, 60, 10));
-            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("請按下ALT+F4修復伺服器").withStyle(ChatFormatting.WHITE)));
-            p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("剛剛伺服器延遲了5秒").withStyle(ChatFormatting.WHITE)));
-            p.sendSystemMessage(Component.literal("剛剛伺服器延遲了5秒，請按下ALT+F4修復伺服器").withStyle(ChatFormatting.WHITE));
+            if (!(p instanceof ServerPlayer sp)) continue;
+            sp.connection.send(new ClientboundSetTitlesAnimationPacket(2, 60, 10));
+            sp.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("請按下ALT+F4修復伺服器").withStyle(ChatFormatting.WHITE)));
+            sp.connection.send(new ClientboundSetTitleTextPacket(Component.literal("剛剛伺服器延遲了5秒").withStyle(ChatFormatting.WHITE)));
+            sp.sendSystemMessage(Component.literal("剛剛伺服器延遲了5秒，請按下ALT+F4修復伺服器").withStyle(ChatFormatting.WHITE));
         }
     }
 
@@ -538,8 +552,7 @@ public final class Plan15Specials {
 
     /** 純擊退：半徑 3 格內的人往外彈飛，不傷害、不震盪、不破壞方塊。 */
     private static void detonate(ServerLevel level, Vec3 at) {
-        for (ServerPlayer t : level.players()) {
-            if (!t.isAlive() || t.isSpectator()) continue;
+        for (LivingEntity t : Targets.all(level)) {
             Vec3 center = t.getBoundingBox().getCenter();
             if (center.distanceTo(at) > 3 && t.position().distanceTo(at) > 3) continue;
             Vec3 d = center.subtract(at);
@@ -553,27 +566,23 @@ public final class Plan15Specials {
         level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1f, 1.5f);
     }
 
-    // 3、7、10. 球類落地
-    public static void stinkBurst(ServerLevel level, Vec3 at) {
-        for (ServerPlayer t : NewSpecials.playersAround(level, at, 5)) {
-            t.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 100, 9, false, false, true));
-            msg(t, "好臭！！", ChatFormatting.YELLOW);
-        }
-        level.sendParticles(new DustParticleOptions(new Vector3f(0.55f, 0.5f, 0.1f), 3f), at.x, at.y + 1, at.z, 150, 2.2, 1, 2.2, 0);
+    // 3、7、10. 球類落地：都形成一片區域
+    public static void stinkBurst(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        cloud(level, SpecialType.STINK_BOMB, at, owner, AREA_TICKS);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS, 1.5f, 0.5f);
     }
 
-    public static void slowBurst(ServerLevel level, Vec3 at) {
-        for (ServerPlayer t : NewSpecials.playersAround(level, at, 5)) {
-            t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 1, false, false, true));
-        }
-        level.sendParticles(ParticleTypes.ITEM_SNOWBALL, at.x, at.y + 0.5, at.z, 120, 2.0, 0.5, 2.0, 0.05);
+    public static void slowBurst(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        cloud(level, SpecialType.SLOW_BALL, at, owner, AREA_TICKS);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.HONEY_BLOCK_BREAK, SoundSource.PLAYERS, 1.5f, 0.8f);
     }
 
+    private static void cloud(ServerLevel level, SpecialType kind, Vec3 at, @Nullable ServerPlayer owner, int ticks) {
+        ZONES.add(new Zone(level, kind, at, level.getServer().getTickCount() + (long) ticks, owner == null ? null : owner.getUUID()));
+    }
+
     public static void dragonBurst(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
-        ZONES.add(new Zone(level, SpecialType.DRAGON_BOMB, at, level.getServer().getTickCount() + (long) DRAGON_TICKS,
-            owner == null ? null : owner.getUUID()));
+        cloud(level, SpecialType.DRAGON_BOMB, at, owner, DRAGON_TICKS);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.DRAGON_FIREBALL_EXPLODE, SoundSource.PLAYERS, 1.5f, 1f);
     }
 
@@ -616,14 +625,25 @@ public final class Plan15Specials {
             Vec3 c = z.center;
             long left = z.end - now;
             ServerPlayer owner = z.owner == null ? null : server.getPlayerList().getPlayer(z.owner);
-            if (z.kind == SpecialType.DRAGON_BOMB) {
+            if (z.kind == SpecialType.STINK_BOMB || z.kind == SpecialType.SLOW_BALL) {
+                boolean stink = z.kind == SpecialType.STINK_BOMB;
+                if (left % 4 == 0) {
+                    level.sendParticles(stink ? STINK_DUST : SLOW_DUST, c.x, c.y + 0.8, c.z, 60, AREA_RADIUS * 0.5, 0.6, AREA_RADIUS * 0.5, 0);
+                }
+                if (left % 5 != 0) continue;
+                for (LivingEntity t : Targets.around(level, c, AREA_RADIUS)) {
+                    // 緩速 IV 1 秒（走出去 1 秒內解除）；反胃要夠長畫面才看得出來
+                    t.addEffect(stink ? new MobEffectInstance(MobEffects.CONFUSION, 100, 9, false, false, true)
+                        : new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 3, false, false, true));
+                }
+            } else if (z.kind == SpecialType.DRAGON_BOMB) {
                 if (left % 2 == 0) {
                     level.sendParticles(ParticleTypes.DRAGON_BREATH, c.x, c.y + 0.2, c.z, 40, DRAGON_RADIUS * 0.5, 0.15, DRAGON_RADIUS * 0.5, 0.01);
                     level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.1, c.z, 6, DRAGON_RADIUS * 0.5, 0.05, DRAGON_RADIUS * 0.5, 0.01);
                 }
                 if (left % 10 != 0) continue;
-                for (ServerPlayer t : new ArrayList<>(level.players())) {
-                    if (!t.isAlive() || t.isSpectator() || !inside(z, level, t.position(), DRAGON_RADIUS)) continue;
+                for (LivingEntity t : Targets.all(level)) {
+                    if (!inside(z, level, t.position(), DRAGON_RADIUS)) continue;
                     if (t.getY() < c.y - 1.5 || t.getY() > c.y + 2.5) continue;
                     t.hurt(NewSpecials.sourceFor(level, owner, t), DRAGON_DAMAGE);
                 }
@@ -632,8 +652,8 @@ public final class Plan15Specials {
                     level.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 8, c.z, 250, SNOW_RADIUS * 0.4, 5, SNOW_RADIUS * 0.4, 0.05);
                 }
                 if (left % 5 != 0) continue;
-                for (ServerPlayer t : new ArrayList<>(level.players())) {
-                    if (t.isAlive() && !t.isSpectator() && inside(z, level, t.position(), SNOW_RADIUS)) {
+                for (LivingEntity t : Targets.all(level)) {
+                    if (inside(z, level, t.position(), SNOW_RADIUS)) {
                         Engines.effect(t, SpecialRegistry.BLIZZARD.get(), 12, 0);
                     }
                 }
@@ -641,14 +661,16 @@ public final class Plan15Specials {
                 if (left % 3 == 0) acidParticles(z);
                 if (left % 40 == 0) level.playSound(null, c.x, c.y, c.z, SoundEvents.WEATHER_RAIN, SoundSource.WEATHER, 2f, 0.8f);
                 if (left % 10 != 0) continue;
-                for (ServerPlayer t : new ArrayList<>(level.players())) {
-                    if (!t.isAlive() || t.isSpectator() || !inside(z, level, t.position(), ACID_RADIUS)) continue;
+                for (LivingEntity t : Targets.all(level)) {
+                    if (!inside(z, level, t.position(), ACID_RADIUS)) continue;
                     if (level.canSeeSky(t.blockPosition().above())) t.hurt(NewSpecials.sourceFor(level, owner, t), ACID_DAMAGE);
                 }
             }
         }
     }
 
+    private static final ParticleOptions STINK_DUST = new DustParticleOptions(new Vector3f(0.55f, 0.5f, 0.1f), 3f);
+    private static final ParticleOptions SLOW_DUST = new DustParticleOptions(new Vector3f(0.45f, 0.55f, 0.75f), 2.5f);
     private static final ParticleOptions ACID_DROP = new DustParticleOptions(new Vector3f(0.45f, 1f, 0.1f), 0.9f);
     private static final ParticleOptions ACID_CLOUD = new DustParticleOptions(new Vector3f(0.18f, 0.24f, 0.14f), 4f);
 
@@ -684,12 +706,13 @@ public final class Plan15Specials {
         tickZones(server, now);
         if (now % 5 == 0) tickTraces(server, now);
         tickLag(server, now);
+        tickDashes(server);
         tickSizes(server, now);
         BOMBS.values().removeIf(Entity::isRemoved);
         if (now % 2 == 0) {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 if (p instanceof AiPlayer || !p.hasEffect(SpecialRegistry.AIMBOT.get())) continue;
-                ServerPlayer t = aimTarget(p);
+                LivingEntity t = aimTarget(p);
                 PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.AIM_TARGET, t == null ? 0 : t.getId() + 1, 0));
             }
         }
@@ -780,6 +803,7 @@ public final class Plan15Specials {
     private static void forget(ServerPlayer p) {
         restoreSize(p, false);
         LAGS.remove(p.getUUID());
+        DASHES.remove(p.getUUID());
         TRACES.remove(p.getUUID());
         SpecialProjectile b = BOMBS.remove(p.getUUID());
         if (b != null) b.discard();
@@ -789,6 +813,7 @@ public final class Plan15Specials {
     static void cleanup(MinecraftServer server) {
         ZONES.clear();
         LAGS.clear();
+        DASHES.clear();
         TRACES.clear();
         BOMBS.values().forEach(Entity::discard);
         BOMBS.clear();

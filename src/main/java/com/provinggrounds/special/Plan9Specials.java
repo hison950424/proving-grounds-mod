@@ -24,6 +24,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -186,10 +188,10 @@ public final class Plan9Specials {
 
     // 1. 欸你看（計畫書 10：無敵人時也能使用，不提示有沒有人受到效果）
     private static boolean lookUpOne(ServerPlayer p) {
-        ServerPlayer target = nearestEnemy(p, RADIUS_20);
+        LivingEntity target = Targets.nearestEnemy(p, RADIUS_20);
         if (target != null) {
             forceLookUp(target);
-            msg(target, "欸你看！", ChatFormatting.YELLOW);
+            Targets.msg(target, "欸你看！", ChatFormatting.YELLOW);
             p.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1f, 1.8f);
         } else {
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.8f);
@@ -199,27 +201,33 @@ public final class Plan9Specials {
 
     // 2. 欸你們看
     private static boolean lookUpAll(ServerPlayer p) {
-        for (ServerPlayer t : NewSpecials.playersAround(p.serverLevel(), p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(p.serverLevel(), p.position(), RADIUS_20)) {
             forceLookUp(t);
-            msg(t, "欸你們看！", ChatFormatting.YELLOW);
+            Targets.msg(t, "欸你們看！", ChatFormatting.YELLOW);
         }
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.2f, 1.6f);
         return true;
     }
 
-    private static void forceLookUp(ServerPlayer t) {
+    private static void forceLookUp(LivingEntity t) {
         t.setXRot(-90f);
         if (t instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) { // AI 沒有客戶端
             ai.forceLookUp();
-            return;
+        } else if (t instanceof ServerPlayer sp) {
+            PGNetwork.sendTo(sp, SpecialFxPacket.of(SpecialFxPacket.FORCE_LOOK_UP, 0, 0));
+        } else if (t instanceof AbstractVillager v) {
+            VillagerEffects.lookUp(v);
         }
-        PGNetwork.sendTo(t, SpecialFxPacket.of(SpecialFxPacket.FORCE_LOOK_UP, 0, 0));
     }
 
     // 3. 欸幹你手上有蟑螂（計畫書 10：無敵人或敵人空手時也可使用，不提示有沒有人受影響）
     private static boolean cockroach(ServerPlayer p) {
-        ServerPlayer target = nearestEnemy(p, RADIUS_20);
-        if (target != null && !target.getMainHandItem().isEmpty()) {
+        LivingEntity nearest = Targets.nearestEnemy(p, RADIUS_20);
+        if (nearest instanceof AbstractVillager v && !v.getMainHandItem().isEmpty()) { // 村民：手上的東西掉在地上
+            v.spawnAtLocation(v.getMainHandItem().copy());
+            v.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            p.serverLevel().playSound(null, v.getX(), v.getY(), v.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 1.2f, 1.5f);
+        } else if (nearest instanceof ServerPlayer target && !target.getMainHandItem().isEmpty()) {
             ItemStack copy = target.getMainHandItem().copy();
             target.getInventory().setItem(target.getInventory().selected, ItemStack.EMPTY);
             FORCED_DROP.add(target.getUUID());
@@ -247,8 +255,9 @@ public final class Plan9Specials {
         d.center = p.position();
         d.radius = RADIUS_20;
         d.leftTicks = TICKS_15S;
-        for (ServerPlayer t : NewSpecials.playersAround(level, d.center, d.radius)) {
-            d.inside.add(t.getUUID());
+        for (LivingEntity target : Targets.around(level, d.center, d.radius)) {
+            d.inside.add(target.getUUID());
+            if (!(target instanceof ServerPlayer t)) continue; // 村民關在裡面就好，沒有東西可以沒收
             boolean isCaster = t == p;
             if (mastered && isCaster) {
                 sendTitle(t, "領域展開:刀戰", ChatFormatting.GOLD, "你抓到訣竅了！你的物品不會被沒收！", ChatFormatting.YELLOW, 45);
@@ -367,9 +376,9 @@ public final class Plan9Specials {
     // 5. 敵我不分
     private static boolean friendOrFoe(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (ServerPlayer t : NewSpecials.playersAround(level, p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             Engines.effect(t, SpecialRegistry.FRIEND_OR_FOE.get(), TICKS_15S, 0);
-            msg(t, "敵我不分！15 秒內所有人變史蒂夫、隱藏隊友標記、開啟友軍誤傷！", ChatFormatting.LIGHT_PURPLE);
+            Targets.msg(t, "敵我不分！15 秒內所有人變史蒂夫、隱藏隊友標記、開啟友軍誤傷！", ChatFormatting.LIGHT_PURPLE);
         }
         syncDirty = true;
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ILLUSIONER_MIRROR_MOVE, SoundSource.PLAYERS, 1.2f, 0.9f);
@@ -379,9 +388,9 @@ public final class Plan9Specials {
     // 6. 被害妄想症
     private static boolean paranoia(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (ServerPlayer t : NewSpecials.playersAround(level, p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             Engines.effect(t, SpecialRegistry.PARANOIA.get(), TICKS_15S, 0);
-            msg(t, "被害妄想症發作！15 秒內出現幻覺受擊與假敵人訊號…", ChatFormatting.DARK_RED);
+            Targets.msg(t, "被害妄想症發作！15 秒內出現幻覺受擊與假敵人訊號…", ChatFormatting.DARK_RED);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMBIENT_CAVE.value(), SoundSource.PLAYERS, 1.0f, 0.8f);
         return true;
@@ -391,9 +400,9 @@ public final class Plan9Specials {
     private static boolean redLight(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
         Set<UUID> targets = new HashSet<>();
-        for (ServerPlayer t : NewSpecials.playersAround(level, p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             targets.add(t.getUUID());
-            msg(t, "123 木頭人開始！15 秒內隨機倒數 3、2、1、0，數到 0 時動就會扣 25 血！", ChatFormatting.GOLD);
+            Targets.msg(t, "123 木頭人開始！15 秒內隨機倒數 3、2、1、0，數到 0 時動就會扣 25 血！", ChatFormatting.GOLD);
         }
         var r = level.getRandom();
         int t1 = 15 + r.nextInt(45);       // 第 1 次倒數在 0.75~3 秒間開始（+3秒到0）
@@ -406,13 +415,13 @@ public final class Plan9Specials {
     // 8. 磁人手榴彈（由 SpecialProjectile 觸發）
     public static void magnetBurst(ServerLevel level, Vec3 at) {
         double r = 5.0;
-        for (ServerPlayer t : NewSpecials.playersAround(level, at, r)) {
+        for (LivingEntity t : Targets.around(level, at, r)) {
             BulletHitEvents.allow(t);
             if (t.isPassenger()) t.stopRiding();
             t.teleportTo(at.x, at.y + 0.1, at.z);
             t.setDeltaMovement(Vec3.ZERO);
             t.hurtMarked = true;
-            msg(t, "被磁人手榴彈吸到中心！", ChatFormatting.AQUA);
+            Targets.msg(t, "被磁人手榴彈吸到中心！", ChatFormatting.AQUA);
         }
         DustParticleOptions dust = new DustParticleOptions(new Vector3f(0.2f, 0.7f, 1.0f), 1.8f);
         level.sendParticles(dust, at.x, at.y + 0.5, at.z, 60, 2.5, 0.6, 2.5, 0.1);
@@ -426,9 +435,9 @@ public final class Plan9Specials {
     // 9. 走火詛咒
     private static boolean misfireCurse(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (ServerPlayer t : NewSpecials.playersAround(level, p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             Engines.effect(t, SpecialRegistry.MISFIRE.get(), TICKS_15S, 0);
-            msg(t, "中了走火詛咒！15 秒內拿著槍就會強制開火！", ChatFormatting.RED);
+            Targets.msg(t, "中了走火詛咒！15 秒內拿著槍就會強制開火！", ChatFormatting.RED);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BLAZE_AMBIENT, SoundSource.PLAYERS, 1.0f, 1.3f);
         return true;
@@ -436,42 +445,39 @@ public final class Plan9Specials {
 
     // 10. 簡陋的空間交換器（計畫書 10：人數不足也可使用，不提示有沒有人）
     private static boolean crudeSwapper(ServerPlayer p) {
-        List<ServerPlayer> list = NewSpecials.playersAround(p.serverLevel(), p.position(), RADIUS_20);
+        List<LivingEntity> list = Targets.around(p.serverLevel(), p.position(), RADIUS_20);
         if (list.size() >= 2) {
             Collections.shuffle(list);
-            swapTwo(list.get(0), list.get(1));
+            swapTwo(p.serverLevel(), list.get(0), list.get(1));
         } else {
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7f, 1.1f);
         }
         return true;
     }
 
-    private static void swapTwo(ServerPlayer a, ServerPlayer b) {
+    private static void swapTwo(ServerLevel level, LivingEntity a, LivingEntity b) {
         Vec3 pa = a.position(), pb = b.position();
         float ya = a.getYRot(), xa = a.getXRot(), yb = b.getYRot(), xb = b.getXRot();
-        if (a.isPassenger()) a.stopRiding();
-        if (b.isPassenger()) b.stopRiding();
-        a.teleportTo(a.serverLevel(), pb.x, pb.y, pb.z, yb, xb);
-        b.teleportTo(b.serverLevel(), pa.x, pa.y, pa.z, ya, xa);
-        a.fallDistance = 0; b.fallDistance = 0;
-        a.serverLevel().sendParticles(ParticleTypes.PORTAL, pa.x, pa.y + 1, pa.z, 30, 0.4, 0.8, 0.4, 0.1);
-        a.serverLevel().sendParticles(ParticleTypes.PORTAL, pb.x, pb.y + 1, pb.z, 30, 0.4, 0.8, 0.4, 0.1);
-        a.serverLevel().playSound(null, pb.x, pb.y, pb.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
-        b.serverLevel().playSound(null, pa.x, pa.y, pa.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
-        msg(a, "空間交換！你和 " + b.getGameProfile().getName() + " 互換了位置", ChatFormatting.AQUA);
-        msg(b, "空間交換！你和 " + a.getGameProfile().getName() + " 互換了位置", ChatFormatting.AQUA);
+        Targets.teleport(a, pb, yb, xb);
+        Targets.teleport(b, pa, ya, xa);
+        level.sendParticles(ParticleTypes.PORTAL, pa.x, pa.y + 1, pa.z, 30, 0.4, 0.8, 0.4, 0.1);
+        level.sendParticles(ParticleTypes.PORTAL, pb.x, pb.y + 1, pb.z, 30, 0.4, 0.8, 0.4, 0.1);
+        level.playSound(null, pb.x, pb.y, pb.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
+        level.playSound(null, pa.x, pa.y, pa.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
+        Targets.msg(a, "空間交換！你和 " + b.getName().getString() + " 互換了位置", ChatFormatting.AQUA);
+        Targets.msg(b, "空間交換！你和 " + a.getName().getString() + " 互換了位置", ChatFormatting.AQUA);
     }
 
     // 11. 空間交換器（計畫書 10：人數不足也可使用，不提示有沒有人）
     private static boolean spaceSwapper(ServerPlayer p) {
-        List<ServerPlayer> list = NewSpecials.playersAround(p.serverLevel(), p.position(), RADIUS_20);
+        List<LivingEntity> list = Targets.around(p.serverLevel(), p.position(), RADIUS_20);
         if (list.size() < 2) {
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7f, 0.9f);
             return true;
         }
         List<Vec3> positions = new ArrayList<>();
         List<float[]> rots = new ArrayList<>();
-        for (ServerPlayer t : list) {
+        for (LivingEntity t : list) {
             positions.add(t.position());
             rots.add(new float[] { t.getYRot(), t.getXRot() });
         }
@@ -480,15 +486,13 @@ public final class Plan9Specials {
         for (int i = 0; i < list.size(); i++) order.add(i);
         Collections.shuffle(order);
         for (int i = 0; i < list.size(); i++) {
-            ServerPlayer t = list.get(order.get(i));
+            LivingEntity t = list.get(order.get(i));
             int dst = order.get((i + 1) % list.size());
             Vec3 pos = positions.get(dst);
             float[] rot = rots.get(dst);
-            if (t.isPassenger()) t.stopRiding();
-            t.teleportTo(t.serverLevel(), pos.x, pos.y, pos.z, rot[0], rot[1]);
-            t.fallDistance = 0;
-            t.serverLevel().sendParticles(ParticleTypes.PORTAL, pos.x, pos.y + 1, pos.z, 25, 0.4, 0.8, 0.4, 0.1);
-            msg(t, "全體空間交換！你的位置已隨機調換", ChatFormatting.AQUA);
+            Targets.teleport(t, pos, rot[0], rot[1]);
+            p.serverLevel().sendParticles(ParticleTypes.PORTAL, pos.x, pos.y + 1, pos.z, 25, 0.4, 0.8, 0.4, 0.1);
+            Targets.msg(t, "全體空間交換！你的位置已隨機調換", ChatFormatting.AQUA);
         }
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.2f, 0.9f);
         return true;
@@ -499,35 +503,36 @@ public final class Plan9Specials {
 
     private static boolean iceSkates(ServerPlayer p, boolean all) {
         ServerLevel level = p.serverLevel();
-        List<ServerPlayer> targets = all ? NewSpecials.playersAround(level, p.position(), RADIUS_20) : List.of(p);
-        for (ServerPlayer t : targets) {
+        List<LivingEntity> targets = all ? Targets.around(level, p.position(), RADIUS_20) : List.of(p);
+        for (LivingEntity t : targets) {
             Engines.effect(t, SpecialRegistry.ICE_SKATES.get(), TICKS_15S, 0);
-            msg(t, "穿上溜冰鞋！滑行會持續加速，速度太快撞牆會受傷！", ChatFormatting.AQUA);
+            Targets.msg(t, "穿上溜冰鞋！滑行會持續加速，速度太快撞牆會受傷！", ChatFormatting.AQUA);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 1.0f, 1.5f);
         return true;
     }
 
     /** 溜冰鞋高速撞牆傷害（IceSkateCrashPacket 呼叫）。 */
-    public static void onIceSkateCrash(ServerPlayer p, float speed) {
-        if (!p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.ICE_SKATES.get())) return;
-        long now = p.server.getTickCount();
+    public static void onIceSkateCrash(LivingEntity p, float speed) {
+        if (!p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.ICE_SKATES.get())
+            || !(p.level() instanceof ServerLevel level)) return;
+        long now = level.getServer().getTickCount();
         Long last = LAST_SKATE_CRASH.get(p.getUUID());
         if (last != null && now - last < 8) return; // 防單次碰撞連發
         float s = Math.max(0f, Math.min(2.0f, speed));
         if (s < 0.45f) return;
         LAST_SKATE_CRASH.put(p.getUUID(), now);
         float dmg = Math.max(2f, (s - 0.38f) * 38f); // 依撞牆速度線性比例受傷（約 3~45 HP）
-        p.hurt(p.serverLevel().damageSources().flyIntoWall(), dmg);
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_BIG_FALL, SoundSource.PLAYERS, 1.0f, 0.85f);
-        p.serverLevel().sendParticles(ParticleTypes.CRIT, p.getX(), p.getY() + 1.0, p.getZ(), 14, 0.3, 0.4, 0.3, 0.15);
-        msg(p, "滑行過快撞牆！-" + Math.round(dmg) + " HP", ChatFormatting.RED);
+        p.hurt(level.damageSources().flyIntoWall(), dmg);
+        level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_BIG_FALL, SoundSource.PLAYERS, 1.0f, 0.85f);
+        level.sendParticles(ParticleTypes.CRIT, p.getX(), p.getY() + 1.0, p.getZ(), 14, 0.3, 0.4, 0.3, 0.15);
+        Targets.msg(p, "滑行過快撞牆！-" + Math.round(dmg) + " HP", ChatFormatting.RED);
     }
 
     // 14. 顯示干擾器
     private static boolean hudJammer(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (ServerPlayer t : NewSpecials.playersAround(level, p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             Engines.effect(t, SpecialRegistry.HUD_JAM.get(), TICKS_15S, 0);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 1.0f, 0.5f);
@@ -537,10 +542,10 @@ public final class Plan9Specials {
     // 15. 過熱詛咒
     private static boolean overheatCurse(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (ServerPlayer t : NewSpecials.playersAround(level, p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             Engines.effect(t, SpecialRegistry.OVERHEAT.get(), TICKS_15S, 0);
             OVERHEAT_HOLD.remove(t.getUUID());
-            msg(t, "中了過熱詛咒！15 秒內持續拿同一格物品超過 3 秒會灼傷並震盪！", ChatFormatting.GOLD);
+            Targets.msg(t, "中了過熱詛咒！15 秒內持續拿同一格物品超過 3 秒會灼傷並震盪！", ChatFormatting.GOLD);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_AMBIENT, SoundSource.PLAYERS, 1.2f, 0.8f);
         return true;
@@ -551,7 +556,7 @@ public final class Plan9Specials {
         Engines.effect(p, SpecialRegistry.ETHEREAL.get(), TICKS_5S, 0);
         ETHEREAL_TRACK.add(p.getUUID());
         syncDirty = true;
-        msg(p, "無實體化！5 秒內無法攻擊也不受傷害，可穿過 1 格厚的方塊", ChatFormatting.AQUA);
+        msg(p, "幽靈化！5 秒內無法攻擊也不受傷害，可以穿牆（不限厚度）", ChatFormatting.AQUA);
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.VEX_AMBIENT, SoundSource.PLAYERS, 1.0f, 1.2f);
         return true;
     }
@@ -600,8 +605,7 @@ public final class Plan9Specials {
                 continue;
             }
             // 備用防穿牆保底（正常移動已由 Entity.collide 像撞到方塊般直接擋停，這裡只在傳送／延遲穿過邊界超過 1 格時修正）
-            for (ServerPlayer p : d.level.players()) {
-                if (!p.isAlive() || p.isSpectator()) continue;
+            for (LivingEntity p : Targets.all(d.level)) {
                 Vec3 diff = p.position().subtract(d.center);
                 double dist = diff.length();
                 boolean in = d.inside.contains(p.getUUID());
@@ -641,7 +645,7 @@ public final class Plan9Specials {
                     int num = 3 - rel / 20;
                     for (UUID id : g.targets) {
                         ServerPlayer p = server.getPlayerList().getPlayer(id);
-                        if (p == null || !p.isAlive() || p.isSpectator()) continue;
+                        if (p == null || !p.isAlive() || p.isSpectator()) continue; // 倒數字幕只有玩家看得到
                         sendTitle(p, String.valueOf(num), ChatFormatting.YELLOW, "123 木頭人！數到 0 時不能動", ChatFormatting.WHITE, 18);
                         p.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 1.0f, 1.0f + (3 - num) * 0.25f);
                     }
@@ -650,11 +654,13 @@ public final class Plan9Specials {
                     g.checkAtTick = g.age + 6; // 6 tick 檢查是否仍在移動
                     g.freezePos.clear();
                     for (UUID id : g.targets) {
-                        ServerPlayer p = server.getPlayerList().getPlayer(id);
-                        if (p == null || !p.isAlive() || p.isSpectator()) continue;
-                        g.freezePos.put(id, p.position());
-                        sendTitle(p, "0！別動！", ChatFormatting.RED, "移動就扣 25 HP", ChatFormatting.GOLD, 16);
-                        p.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1.0f, 0.7f);
+                        LivingEntity t = Targets.find(g.level, id);
+                        if (t == null || !Targets.valid(t)) continue;
+                        g.freezePos.put(id, t.position());
+                        if (t instanceof ServerPlayer p) {
+                            sendTitle(p, "0！別動！", ChatFormatting.RED, "移動就扣 25 HP", ChatFormatting.GOLD, 16);
+                            p.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1.0f, 0.7f);
+                        }
                     }
                 }
             }
@@ -662,12 +668,14 @@ public final class Plan9Specials {
                 g.checkAtTick = -1;
                 ServerPlayer owner = g.owner == null ? null : server.getPlayerList().getPlayer(g.owner);
                 for (Map.Entry<UUID, Vec3> e : g.freezePos.entrySet()) {
-                    ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
-                    if (p == null || !p.isAlive() || p.isSpectator()) continue;
-                    if (p.position().distanceToSqr(e.getValue()) > 0.08 * 0.08) {
-                        p.hurt(NewSpecials.sourceFor(g.level, owner, p), 25f);
-                        sendTitle(p, "你動了！-25 HP", ChatFormatting.DARK_RED, "123 木頭人懲罰", ChatFormatting.RED, 25);
-                        p.playNotifySound(SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.8f, 0.8f);
+                    LivingEntity t = Targets.find(g.level, e.getKey());
+                    if (t == null || !Targets.valid(t)) continue;
+                    if (t.position().distanceToSqr(e.getValue()) > 0.08 * 0.08) {
+                        t.hurt(NewSpecials.sourceFor(g.level, owner, t), 25f);
+                        if (t instanceof ServerPlayer p) {
+                            sendTitle(p, "你動了！-25 HP", ChatFormatting.DARK_RED, "123 木頭人懲罰", ChatFormatting.RED, 25);
+                            p.playNotifySound(SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.8f, 0.8f);
+                        }
                     }
                 }
                 g.freezePos.clear();
@@ -727,19 +735,40 @@ public final class Plan9Specials {
         }
     }
 
-    /** 無實體化結束時若剛好停在 1 格牆裡，移到旁邊最近的空方塊避免窒息或卡牆。 */
+    /** 幽靈化結束時若停在方塊裡：傳送到最近的空曠處（站得下、腳下有方塊）。 */
     private static void unstuckIfSuffocating(ServerPlayer p) {
         ServerLevel lv = p.serverLevel();
+        if (fits(lv, p.position())) return;
         BlockPos bp = p.blockPosition();
-        if (lv.getBlockState(bp).getCollisionShape(lv, bp).isEmpty()
-                && lv.getBlockState(bp.above()).getCollisionShape(lv, bp.above()).isEmpty()) return;
-        for (BlockPos cand : new BlockPos[] { bp.north(), bp.south(), bp.east(), bp.west(), bp.above() }) {
-            if (lv.getBlockState(cand).getCollisionShape(lv, cand).isEmpty()
-                    && lv.getBlockState(cand.above()).getCollisionShape(lv, cand.above()).isEmpty()) {
-                p.teleportTo(cand.getX() + 0.5, cand.getY(), cand.getZ() + 0.5);
-                return;
+        Vec3 best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int r = 1; r <= 48 && (best == null || r * r <= bestDist); r++) { // 由內往外一圈一圈找
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    boolean edge = Math.max(Math.abs(dx), Math.abs(dz)) == r;
+                    for (int dy = -4; dy <= 6; dy++) {
+                        if (!edge && !(r == 1 && dx == 0 && dz == 0)) continue;
+                        BlockPos c = bp.offset(dx, dy, dz);
+                        Vec3 at = new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
+                        double d = at.distanceToSqr(p.position());
+                        if (d >= bestDist || lv.getBlockState(c.below()).getCollisionShape(lv, c.below()).isEmpty() || !fits(lv, at)) continue;
+                        best = at;
+                        bestDist = d;
+                    }
+                }
             }
         }
+        if (best == null) { // 周圍全是實心：往上找
+            for (int up = 1; up < 128 && best == null; up++) if (fits(lv, p.position().add(0, up, 0))) best = p.position().add(0, up, 0);
+        }
+        if (best != null) {
+            p.teleportTo(best.x, best.y, best.z);
+            p.fallDistance = 0;
+        }
+    }
+
+    private static boolean fits(ServerLevel lv, Vec3 at) {
+        return lv.noCollision((Entity) null, new AABB(at.x - 0.3, at.y + 0.01, at.z - 0.3, at.x + 0.3, at.y + 1.8, at.z + 0.3));
     }
 
     private static void syncClients(MinecraftServer server) {

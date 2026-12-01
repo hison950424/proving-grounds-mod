@@ -81,7 +81,7 @@ final class AiSpecialEffects {
     @Nullable
     float[] aimLock() {
         if (!has(SpecialRegistry.AIMBOT.get()) || !AiItems.isGun(self.getMainHandItem())) return null;
-        ServerPlayer t = Plan15Specials.aimTarget(self);
+        var t = Plan15Specials.aimTarget(self);
         if (t == null) return null;
         Vec3 d = t.getEyePosition().subtract(self.getEyePosition());
         float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
@@ -218,6 +218,13 @@ final class AiSpecialEffects {
             self.stopUsingItem();
             Vec3 drift = Plan15Specials.lagDrift(self);
             self.setDeltaMovement(drift.x, self.getDeltaMovement().y, drift.z);
+            float[] look = Plan15Specials.lagLook(self); // 視角也卡住
+            if (look != null) {
+                self.setYRot(look[0]);
+                self.setXRot(look[1]);
+                self.setYHeadRot(look[0]);
+                self.setYBodyRot(look[0]);
+            }
             return;
         }
         skate();
