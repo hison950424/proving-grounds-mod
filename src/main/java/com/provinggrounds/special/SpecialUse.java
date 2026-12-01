@@ -103,11 +103,12 @@ public final class SpecialUse {
         if (last != null && now - last < cooldown) return;
         keepItem = false;
         consumeAll = false;
+        boolean detonating = type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null; // 要在使用前判斷
         if (!use(p, type)) return;
         LAST_USE.put(p.getUUID(), now);
         if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
             if (!keepItem && !consumeAll && type.maxUses() > 1) {
-                int left = SpecialItem.usesLeft(stack) - 1;
+                int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
                 if (left > 0) {
                     ItemStack rest = stack.copy();
                     rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
@@ -122,7 +123,7 @@ public final class SpecialUse {
             return;
         }
         if (!consumeAll && type.maxUses() > 1) { // 計畫書 7 C11：可以用多次，次數存在物品 NBT
-            int left = SpecialItem.usesLeft(stack) - 1;
+            int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
             if (left > 0) {
                 ItemStack rest = stack.copy();
                 rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
@@ -142,6 +143,15 @@ public final class SpecialUse {
     private static boolean consumeAll;
 
     static void consumeWhole() { consumeAll = true; }
+
+    /**
+     * 這次用完還剩幾次。炸彈包剩偶數次 = 下一步丟、奇數次 = 下一步引爆；
+     * 丟出去的炸彈沒引爆就不見了（超時、回合清理）時，重丟不扣次數，兩顆都保證能引爆。
+     */
+    private static int usesAfter(SpecialType type, int left, boolean detonating) {
+        if (type == SpecialType.BOMB_PACK && detonating != (left % 2 == 1)) return left;
+        return left - 1;
+    }
 
     /** 使用一個特殊物品。回傳 false = 沒有用掉（已提示原因）。 */
     private static boolean use(ServerPlayer p, SpecialType type) {

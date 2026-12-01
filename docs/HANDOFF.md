@@ -48,7 +48,7 @@
 ## 5. 進行中／待決定
 - **第七項：15 種新特殊道具（2026-12-02，Claude Sonnet 5.5，尚未編譯；以本條為準，下一條的「尚未開始」作廢）**：提交 7dda960。綜合計畫書 F 全部寫完。下一步請使用者跑「一鍵編譯與部署.bat」，有紅字先修（沒有編譯器自查；風險：新檔 `special/Plan15Specials`、`special/client/ClientPlan15`、兩個新 Mixin `EntitySectionStorageMixin`／`LocalPlayerPushMixin`、`modes/br/ai/AiSpecialEffects`），再測 `docs/TESTING.md` N-0～N-14。
   - 架構：狀態＝自訂 MobEffect；體型另有 `SizeSyncPacket`（註冊在最後）＋`EntityEvent.Size`；`SpecialType.maxUses()` 取代 `twoUses()`；清理走 `SpecialWorld.cleanup` → `Plan15Specials.cleanup`。
-  - 與計畫書不同：靈敏度不改 `Options`，改在 `EntityTurnMixin` 乘倍率（效果相同、不會污染設定檔）；巨人用「腳底以上方塊無碰撞」避免卡牆（非大逃殺可穿牆，結束回最後站得下的位置）；龍息火場、鉤索是伺服器區域／射線＋粒子，不是 AreaEffectCloud／鉤索實體；炸彈包「2 次」＝丟 1 次＋引爆 1 次；暴雪額外加白霧、AI 視距 24；硫酸雨／龍息傷害 2／6（每 0.5 秒）；飛機上與跳傘中的人不受伺服器卡了影響；毛線路徑每秒重算（每 5 tick 畫）；巨大化破壞方塊受大廳「炸毀方塊」開關控制。
+  - 與計畫書不同：靈敏度不改 `Options`，改在 `EntityTurnMixin` 乘倍率（效果相同、不會污染設定檔）；巨人用「腳底以上方塊無碰撞」避免卡牆（非大逃殺可穿牆，結束回最後站得下的位置）；龍息火場、鉤索是伺服器區域／射線＋粒子，不是 AreaEffectCloud／鉤索實體；炸彈包＝2 顆（丟＋引爆做兩輪，`maxUses` 4，使用者 2026-12-02 確認）；暴雪額外加白霧、AI 視距 24；硫酸雨／龍息傷害 2／6（每 0.5 秒）；飛機上與跳傘中的人不受伺服器卡了影響；毛線路徑每秒重算（每 5 tick 畫）；巨大化破壞方塊受大廳「炸毀方塊」開關控制。
   - 可能要實測調整：巨人效能（每 2 tick 掃約 2 萬格）、`jumping` ×3 是否太高、AI 用道具時機。
 - **綜合計畫書 `docs/PLAN_v0.44.0_F.md`（2026-12-02，以本條為準）**：已做第一、二、三、五、六項（提交 04b8b89、335412e 與下一個），**尚未編譯**；第四項也已做（閃光彈角度分級、干擾斷情報、分析儀顯示；**硫酸雨／龍息避難留給第七項一起做**）。**第七項（15 項新特殊道具）尚未開始**，由接手的新對話實作。
   - 已修兩個實際崩潰（伺服器 `crash-2026-12-01_23.28.35`：`ArenaManager.onToss` 遞迴；客戶端 `crash-2026-12-01_23.29.11`：`MainMenuScreen` 地圖 `indexOf(null)`）。

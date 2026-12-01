@@ -301,7 +301,7 @@
   "item.provinggrounds.dash": "DASH",
   "item.provinggrounds.dash.desc": "朝面向的水平方向瞬間衝刺 5 格，撞到牆就停（可以用 2 次）",
   "item.provinggrounds.bomb_pack": "炸彈包",
-  "item.provinggrounds.bomb_pack.desc": "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 3 格內所有人彈飛",
+  "item.provinggrounds.bomb_pack.desc": "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 3 格內所有人彈飛（共 2 顆）",
   "item.provinggrounds.slow_ball": "緩速球",
   "item.provinggrounds.slow_ball.desc": "投出（可反彈牆壁 1 次，落地馬上觸發），半徑 5 格內所有人緩速 1 秒（可以用 2 次）",
   "item.provinggrounds.grapple_hook": "鉤索",

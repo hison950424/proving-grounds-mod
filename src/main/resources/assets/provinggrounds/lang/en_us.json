@@ -301,7 +301,7 @@
   "item.provinggrounds.dash": "DASH",
   "item.provinggrounds.dash.desc": "Dash 5 blocks forward, stopping at walls (2 uses)",
   "item.provinggrounds.bomb_pack": "Satchel Charge",
-  "item.provinggrounds.bomb_pack.desc": "First use throws a sticky charge, second use detonates it and launches everyone within 3 blocks",
+  "item.provinggrounds.bomb_pack.desc": "First use throws a sticky charge, second use detonates it and launches everyone within 3 blocks (2 charges)",
   "item.provinggrounds.slow_ball": "Slow Ball",
   "item.provinggrounds.slow_ball.desc": "Bouncing ball: Slowness II within 5 blocks for 1 second (2 uses)",
   "item.provinggrounds.grapple_hook": "Grapple Hook",

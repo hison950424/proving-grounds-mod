@@ -80,7 +80,7 @@ public enum SpecialType {
     SNOW_STORM("snow_storm", "這是我50年不洗頭為你積的一場雪", "Fifty Years Of Dandruff", "以自己為中心半徑 50 格下起 15 秒超大暴雪，範圍內看不遠", 0xE8F4FF),
     DRAGON_BOMB("dragon_bomb", "龍息彈", "Dragon Breath Bomb", "投出（可反彈牆壁 1 次，落地馬上觸發），留下 8 秒龍息火場，踏進去持續灼燒傷害（可以用 2 次）", 0xA040E0),
     DASH("dash", "DASH", "DASH", "朝面向的水平方向瞬間衝刺 5 格，撞到牆就停（可以用 2 次）", 0x40E0FF),
-    BOMB_PACK("bomb_pack", "炸彈包", "Satchel Charge", "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 3 格內所有人彈飛", 0x506030),
+    BOMB_PACK("bomb_pack", "炸彈包", "Satchel Charge", "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 3 格內所有人彈飛（共 2 顆）", 0x506030),
     SLOW_BALL("slow_ball", "緩速球", "Slow Ball", "投出（可反彈牆壁 1 次，落地馬上觸發），半徑 5 格內所有人緩速 1 秒（可以用 2 次）", 0x7090B0),
     GRAPPLE_HOOK("grapple_hook", "鉤索", "Grapple Hook", "朝準心射出 15 格鉤索：撞到牆或沒中扣耐久（共 3 次）；鉤中敵人把他拉到面前，鉤索用掉", 0xA0A0A8),
     AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030),
@@ -106,12 +106,13 @@ public enum SpecialType {
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
-    /** 一個道具可以用幾次（鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
+    /** 一個道具可以用幾次（炸彈包 4＝丟、引爆各兩次；鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
     public int maxUses() {
         return switch (this) {
+            case BOMB_PACK -> 4;
             case GRAPPLE_HOOK -> 3;
             case SNOW_WALL, SPRING_SHOES, DECOY, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
-                 STINK_BOMB, DRAGON_BOMB, DASH, BOMB_PACK, SLOW_BALL -> 2;
+                 STINK_BOMB, DRAGON_BOMB, DASH, SLOW_BALL -> 2;
             default -> 1;
         };
     }
