@@ -110,6 +110,13 @@ final class AiConfig {
     static int indoorExitUp() { return get(PGConfig.SERVER.brAiExitUp, 14); }
     static int indoorExitNodes() { return get(PGConfig.SERVER.brAiExitNodes, 8000); }
     static int deadEndTicks() { return get(PGConfig.SERVER.brAiDeadEndTicks, 100); }
+    static double coverFanOffset() { return get(PGConfig.SERVER.brAiFanOffset, 1.2); }
+    static double coverInsetDepth() { return get(PGConfig.SERVER.brAiCoverInset, 0.55); }
+    static double coverArriveRadius() { return get(PGConfig.SERVER.brAiCoverArrive, 0.75); }
+    static double coverThreatConfidence() { return get(PGConfig.SERVER.brAiCoverConfidence, 0.5); }
+    static int healTimeoutTicks() { return get(PGConfig.SERVER.brAiHealTimeout, 50); }
+    static double healSafeDistance() { return get(PGConfig.SERVER.brAiHealSafeDistance, 18.0); }
+    static double healBreachRange() { return get(PGConfig.SERVER.brAiHealBreach, 6.5); }
     static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
     static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
     static int cqcMemoryTicks() { return get(PGConfig.SERVER.brAiCqcMemory, 30); }

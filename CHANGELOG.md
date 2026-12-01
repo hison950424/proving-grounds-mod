@@ -216,6 +216,13 @@
 - 地下室與封閉建築脫困：受毒圈壓力、撤退或長途轉點時，先找走得到的露天出口（找不到就往上一層的樓梯或門），不管安全區在哪個方向；貼牆磨 1 秒就改找反方向。走出建築後 15 秒內照常尋路。
 - 新設定在 [battle_royale.ai]：cover_ray_budget_per_tick、cover_search_cache_ticks、indoor_exit_radius、indoor_exit_up、indoor_exit_max_nodes、indoor_dead_end_ticks。
 
+### AI 撤退打藥掩體（批次 6）
+- 撤退、打藥、躲避用的掩體要讓敵人原地與左右橫移 1.2 格都看不到才算（三條射線；也考慮小隊敵情表裡信心高的其他威脅）。
+- 停靠點往掩體內側縮 0.55 格，後面站不下就留在原格；到 0.75 格內算到位，沒遮全最多再往內挪一次，然後蹲下。
+- 撤退找掩體超過 2.5 秒：目前位置沒有被直視、或已知敵人都在 18 格外，就原地蹲下打藥。
+- 打藥讀條中 6.5 格內出現看得到的敵人：立刻中斷打藥反打（有槍對射，沒槍有刀就衝上去）。
+- 新設定在 [battle_royale.ai]：cover_fan_offset、cover_inset_depth、cover_arrive_radius、cover_threat_min_confidence、retreat_heal_timeout_ticks、heal_safe_distance、heal_breach_cancel_range。
+
 ## 0.43.0（2026-12-01）
 
 **網路版本 43：伺服器與客戶端要一起更新。**

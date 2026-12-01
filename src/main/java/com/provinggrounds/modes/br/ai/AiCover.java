@@ -1,6 +1,10 @@
 package com.provinggrounds.modes.br.ai;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.Block;
@@ -25,6 +29,8 @@ import net.minecraft.world.phys.Vec3;
  *     ——蹲著（眼高約 1.27）在平地需要約 1.5 格高；倒地爬行的身體一格高就夠；
  *   LOS_ONLY（TIER_0）只擋視線（樹葉、高草；煙幕由 AiSenses 另外判定）。
  *   半磚本身、樓梯、柵欄、矮牆方塊、活板門、門、玻璃、鐵欄杆都不是實心掩體。
+ *   撤退、打藥、躲避用的掩體另外要過「扇形三射線」（{@link #fanBlocked}：敵人原地與左右橫移一步都看不到），
+ *   停靠點往掩體內側縮一點（{@link #inset}，後面沒有空間就留在原格）。
  */
 final class AiCover {
 
@@ -51,6 +57,42 @@ final class AiCover {
         double target = base.getY() + protect;
         double atFace = threatEye.y + (target - threatEye.y) * ((d + 0.5) / (d + 1.0));
         return atFace <= base.getY() + height + 0.01 ? CoverTier.TIER_1_CROUCH : CoverTier.NONE;
+    }
+
+    /** 站姿眼高。 */
+    static final double STAND_EYE = 1.62;
+
+    /** from 到 to 的直線有沒有被方塊擋住。 */
+    static boolean blocked(Level level, Entity self, Vec3 from, Vec3 to) {
+        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
+            .getType() != HitResult.Type.MISS;
+    }
+
+    /**
+     * 扇形三射線：威脅眼睛原位、往左、往右各偏移一段（模擬敵人橫移探頭），三條射向 stop 上方 height 的線都被擋住才算安全。
+     */
+    static boolean fanBlocked(Level level, Entity self, Vec3 stop, Vec3 threatEye, double height) {
+        Vec3 to = stop.add(0, height, 0);
+        Vec3 line = to.subtract(threatEye).multiply(1, 0, 1);
+        if (line.lengthSqr() < 0.01) return false;
+        Vec3 side = new Vec3(-line.z, 0, line.x).normalize().scale(AiConfig.coverFanOffset());
+        return blocked(level, self, threatEye, to) && blocked(level, self, threatEye.subtract(side), to)
+            && blocked(level, self, threatEye.add(side), to);
+    }
+
+    /** 從 at 往背離威脅的方向內縮；那裡站不下（牆、懸空）就回傳原本的 at。 */
+    static Vec3 inset(Level level, Entity self, Vec3 at, Vec3 threatEye) {
+        double depth = AiConfig.coverInsetDepth();
+        Vec3 away = at.subtract(threatEye).multiply(1, 0, 1);
+        if (depth <= 0 || away.lengthSqr() < 0.01) return at;
+        Vec3 deeper = at.add(away.normalize().scale(depth));
+        BlockPos feet = BlockPos.containing(deeper.x, at.y + 0.1, deeper.z);
+        boolean free = level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
+            && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()
+            && !level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()
+            && level.noCollision(self, new AABB(deeper.x - 0.3, at.y + 0.05, deeper.z - 0.3,
+                deeper.x + 0.3, at.y + 1.5, deeper.z + 0.3));
+        return free ? deeper : at;
     }
 
     private static boolean solid(Level level, BlockPos pos) {

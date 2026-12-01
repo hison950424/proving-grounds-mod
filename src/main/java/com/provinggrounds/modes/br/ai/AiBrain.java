@@ -107,6 +107,8 @@ final class AiBrain {
     private static final float TURN_RATE = 40f, TRAVEL_TURN_RATE = 18f;
     /** 這 tick 躲在矮掩體後：一定要蹲著（不受姿勢鎖定限制）。 */
     boolean forceCrouch;
+    /** 這 tick 正在踩進掩體停靠點最後一小段：微操不可以改移動方向。 */
+    boolean precisionStep;
     /** 這 tick 戰術性蹲下（閃子彈、掩體後換彈）。 */
     boolean wantCrouch;
     private long wanderUntil;
@@ -156,6 +158,7 @@ final class AiBrain {
         wantStealthCrouch = false;
         wantCombatDodgeCrouch = false;
         forceCrouch = false;
+        precisionStep = false;
         runForced = false;
         stationary = false;
         nav.priority = 1;
@@ -315,7 +318,8 @@ final class AiBrain {
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
-        boolean ambushedUpClose = arbitrator.checkCloseQuarters(); // 貼臉突發：解除主狀態鎖定、改盯這個人
+        // 貼臉突發：解除主狀態鎖定、改盯這個人；打藥中被貼臉：放下藥反打
+        boolean ambushedUpClose = arbitrator.checkCloseQuarters() | arbitrator.checkHealBreach();
         target = combat.chooseTarget();
         if (target != null) {
             focus = target.predicted(now).add(target.aim);

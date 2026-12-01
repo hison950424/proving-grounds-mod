@@ -28,6 +28,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -58,6 +61,19 @@ final class AiSupport {
     private long nextSpecial;
     private long nextRevive;
 
+    /** 原地打藥（尋點超時保底）：離威脅夠遠時就算看得到也繼續讀。 */
+    private boolean inPlace;
+    /** 到掩體定位後蹲著讀條。 */
+    private boolean healCrouch;
+    /** 目前走向的掩體是對哪個威脅位置找的。 */
+    private Vec3 coverThreat = Vec3.ZERO;
+    /** 最後一次打藥結束（尋點超時從這之後重新算）。 */
+    long healEndedAt = -1000;
+    // 掩體定位微調
+    @Nullable private Vec3 stopKey, stopPoint;
+    private boolean nudged;
+    private long nearSince = -1, stopStep = -1000;
+
     AiSupport(AiBrain brain) {
         this.brain = brain;
         this.self = brain.self;
@@ -71,6 +87,7 @@ final class AiSupport {
      */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
         if (healing) return true;
+        if (breacher() != null) return false; // 敵人貼臉：先打
         float hp = self.getHealth() / self.getMaxHealth();
         boolean visible = threat != null && threat.visible;
         if (hp >= (visible ? LOW_HEALTH : 0.75f) || AiItems.countMedical(self) == 0) return false;
@@ -98,8 +115,123 @@ final class AiSupport {
         healing = true;
         healStart = brain.now;
         useTicks = -1;
+        inPlace = false;
+        healCrouch = false;
         cover = spot;
+        coverThreat = threat == null ? Vec3.ZERO : threat.predicted(brain.now);
         coverUntil = brain.now + 80;
+        return true;
+    }
+
+    // ── 打藥保底與貼臉反打 ────────────────────────────────────────────────────
+
+    /** 自己親眼看到、貼到臉上的敵人（沒有回傳 null）。 */
+    @Nullable
+    AiSenses.Contact breacher() {
+        double range = AiConfig.healBreachRange();
+        if (range <= 0) return null;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        AiSenses.Contact best = null;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (!c.visible || c.shared || br.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
+            if (best == null || c.pos.distanceToSqr(self.position()) < best.pos.distanceToSqr(self.position())) best = c;
+        }
+        return best;
+    }
+
+    /** 正在讀條（或原地準備讀條），不是還在跑向掩體。 */
+    boolean reading() { return healing && (useTicks >= 0 || cover == null); }
+
+    /** 威脅的眼睛位置：指定的主要威脅，加上小隊敵情表裡信心夠高、在範圍內的（最多再三筆）。只用情報。 */
+    private List<Vec3> threatEyes(@Nullable Vec3 primary) {
+        List<Vec3> out = new ArrayList<>();
+        if (primary != null) out.add(primary.add(0, 1.6, 0));
+        long now = brain.now;
+        double range = AiConfig.reviveThreatRange();
+        List<SquadIntel.SharedIntelEntry> known = new ArrayList<>(
+            TeamBlackboard.of(self.getUUID()).enemies.active(now, AiConfig.coverThreatConfidence()));
+        known.sort(Comparator.comparingDouble((SquadIntel.SharedIntelEntry e) -> -e.confidence(now)));
+        int added = 0;
+        for (SquadIntel.SharedIntelEntry e : known) {
+            if (added >= 3) break;
+            if (e.lastKnownPos.distanceToSqr(self.position()) > range * range
+                || (primary != null && e.lastKnownPos.distanceToSqr(primary) < 3 * 3)) continue;
+            out.add(e.lastKnownPos.add(0, 1.6, 0));
+            added++;
+        }
+        return out;
+    }
+
+    /** 保底條件：目前位置對每筆威脅都沒有直視，或最近的威脅超過安全距離。 */
+    private boolean safeHere(List<Vec3> eyes) {
+        double far = AiConfig.healSafeDistance();
+        Vec3 body = self.position().add(0, AiConfig.coverCrouchHeight(), 0);
+        boolean allFar = true, allBlocked = true;
+        for (Vec3 eye : eyes) {
+            if (eye.distanceToSqr(self.getEyePosition()) <= far * far) allFar = false;
+            if (!AiCover.blocked(self.serverLevel(), self, eye, body)) allBlocked = false;
+        }
+        return allFar || allBlocked;
+    }
+
+    /** 撤退找掩體找太久：目前位置還算安全就原地蹲下打藥。 */
+    boolean startHealHere(@Nullable AiSenses.Contact threat) {
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null) return false;
+        if (!safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) return false;
+        healing = true;
+        healStart = brain.now;
+        useTicks = -1;
+        smokeUntil = 0;
+        notBefore = 0;
+        cover = null;
+        inPlace = true;
+        healCrouch = true;
+        brain.nav.stop();
+        return true;
+    }
+
+    /**
+     * 走到掩體停靠點。到容許半徑內後用扇形三射線檢查，沒遮全就往掩體內側微調最多一次。
+     * 回傳 true = 定位完成（不代表一定遮得住）。
+     */
+    boolean approachCover(Vec3 spot, Vec3 threat) {
+        long now = brain.now;
+        if (stopKey == null || stopKey.distanceToSqr(spot) > 0.01 || now - stopStep > 20) {
+            stopKey = spot;
+            stopPoint = spot;
+            nudged = false;
+            nearSince = -1;
+        }
+        stopStep = now;
+        Vec3 to = stopPoint == null ? spot : stopPoint;
+        double dx = to.x - self.getX(), dz = to.z - self.getZ(), dy = Math.abs(to.y - self.getY());
+        double h = Math.sqrt(dx * dx + dz * dz);
+        double radius = nudged ? 0.3 : AiConfig.coverArriveRadius();
+        if (h > radius || dy >= 1.8) {
+            if (h < 1.6 && dy < 0.6) { // 最後一小段直接踩過去（尋路只到方塊中心附近）
+                if (nearSince < 0) nearSince = now;
+                if (now - nearSince > 20) return true; // 一直踩不到：就地算到位
+                brain.move = new Vec3(dx / h, 0, dz / h);
+                brain.sprint = false;
+                brain.precisionStep = true;
+                brain.moving();
+            } else {
+                nearSince = -1;
+                brain.walkTo(to, radius);
+            }
+            return false;
+        }
+        Vec3 eye = threat.add(0, 1.6, 0);
+        if (AiCover.fanBlocked(self.serverLevel(), self, self.position(), eye, AiConfig.coverCrouchHeight())) return true;
+        if (!nudged) {
+            Vec3 deeper = AiCover.inset(self.serverLevel(), self, self.position(), eye);
+            if (deeper.distanceToSqr(self.position()) > 0.1 * 0.1 && brain.zoneSafe(deeper)) {
+                nudged = true;
+                stopPoint = deeper;
+                nearSince = -1;
+                return false;
+            }
+        }
         return true;
     }
 
@@ -160,7 +292,7 @@ final class AiSupport {
      * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。
      */
     boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
         double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
         double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;
         Inventory inv = self.getInventory();
@@ -194,6 +326,8 @@ final class AiSupport {
         healing = true;
         healStart = brain.now;
         useTicks = -1;
+        inPlace = false;
+        healCrouch = false;
         notBefore = brain.now + wait;
         smokeUntil = smoke == 0 ? 0 : brain.now + smoke;
         cover = null;
@@ -203,7 +337,7 @@ final class AiSupport {
 
     /** 假撤退反殺：原地打回復量最小（讀條最短）的藥。沒藥或不缺血回傳 false。 */
     boolean startQuickHeal() {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
         Inventory inv = self.getInventory();
         int best = -1;
         float bestAmount = Float.MAX_VALUE;
@@ -230,7 +364,7 @@ final class AiSupport {
 
     /** 拉扯躲好之後原地補血：優先 CAR，其次 AI-2，再來才是 Surv12。沒藥或不缺血回傳 false。 */
     boolean startKiteHeal() {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
         Inventory inv = self.getInventory();
         int best = -1, bestRank = 0;
         for (int i = 0; i < 36; i++) {
@@ -267,19 +401,32 @@ final class AiSupport {
         // 敵人又看得到我（煙散了、掩體失效）：停止打藥、立刻回去戰鬥
         boolean covered = brain.now < smokeUntil || (cover != null && brain.now < coverUntil);
         boolean shielded = cover == null && smokeUntil == 0 ? hiddenFrom(threat) : covered;
+        if (inPlace && threat != null) { // 原地保底打藥：離得夠遠就繼續讀
+            double far = AiConfig.healSafeDistance();
+            shielded |= threat.pos.distanceToSqr(self.position()) > far * far;
+        }
         if (threat != null && threat.visible && !shielded && brain.now > notBefore) {
             stopHealing();
             return false;
         }
         if (brain.now < notBefore) return true; // 等煙擴散
+        if (cover != null && brain.now - healStart > AiConfig.healTimeoutTicks()
+            && safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) {
+            cover = null; // 跑太久：目前位置安全就原地打
+            inPlace = true;
+            healCrouch = true;
+            brain.nav.stop();
+        }
         if (cover != null && brain.now < coverUntil) {
             // 拿刀跑去掩體
             if (self.getInventory().getItem(HotbarRules.PISTOL).isEmpty()) cover = null;
             else brain.select(HotbarRules.PISTOL, AiBrain.Prio.USE);
-            if (cover != null && !brain.walkTo(cover, 1.2) && !brain.nav.failed()) return true;
+            if (cover != null && !approachCover(cover, coverThreat) && !brain.nav.failed()) return true;
+            healCrouch = true;
             cover = null;
             brain.acceptRefusal(); // 掩體走不到就原地打藥
         }
+        if (healCrouch) brain.forceCrouch = true;
         if (useTicks < 0) {
             int from = chooseMedicine();
             if (from < 0) {
@@ -330,6 +477,9 @@ final class AiSupport {
         useTicks = -1;
         forcedMedicine = -1;
         cover = null;
+        inPlace = false;
+        healCrouch = false;
+        healEndedAt = brain.now;
         self.stopUsingItem();
     }
 
@@ -358,6 +508,7 @@ final class AiSupport {
     /** 一次掩體搜尋的進度（射線用完就停在這裡，下一 tick 接著找）與結果快取。 */
     static final class CoverScan {
         private Vec3 threat = Vec3.ZERO, origin = Vec3.ZERO;
+        private List<Vec3> eyes = List.of();
         private double minDist;
         private int next, start;
         private boolean running;
@@ -386,6 +537,7 @@ final class AiSupport {
         if (same && !s.running && now - s.doneAt < AiConfig.searchCacheTicks()) return s.result; // 快取
         if (!same || !s.running || now - s.lastStep > 10) { // 重新開始
             s.threat = threat;
+            s.eyes = threatEyes(threat);
             s.origin = self.position();
             s.minDist = minDist;
             s.next = 0;
@@ -393,10 +545,9 @@ final class AiSupport {
             s.running = true;
         }
         s.lastStep = now;
-        Vec3 eye = s.threat.add(0, 1.6, 0);
         while (s.next < COVER_RINGS.length * 12) {
             if (!brain.rays.available(now)) return null; // 射線用完：下一 tick 繼續
-            Vec3 at = coverCandidate(s.origin, eye, s.start, s.next++);
+            Vec3 at = coverCandidate(s.origin, s.eyes, s.start, s.next++);
             if (at != null && at.distanceTo(s.threat) >= s.minDist) return done(s, at);
         }
         return done(s, null);
@@ -413,30 +564,41 @@ final class AiSupport {
     /** 不分幀一次找完（只給受擊、開始打藥、致盲這種偶發的一次性決定用）。 */
     @Nullable
     Vec3 findCoverNow(Vec3 threat) {
-        Vec3 eye = threat.add(0, 1.6, 0);
+        List<Vec3> eyes = threatEyes(threat);
         Vec3 origin = self.position();
         int start = self.getRandom().nextInt(12);
         for (int i = 0; i < COVER_RINGS.length * 12; i++) {
-            Vec3 at = coverCandidate(origin, eye, start, i);
+            Vec3 at = coverCandidate(origin, eyes, start, i);
             if (at != null) return at;
         }
         return null;
     }
 
-    /** 第 index 個候選點合格就回傳位置。先做不花射線的檢查。 */
+    /**
+     * 第 index 個候選點合格就回傳停靠點（已往掩體內側縮）。eyes 第一筆是主要威脅。
+     * 先做不花射線的檢查，再要求每筆威脅的扇形三射線都被擋住。
+     */
     @Nullable
-    private Vec3 coverCandidate(Vec3 origin, Vec3 eye, int start, int index) {
+    private Vec3 coverCandidate(Vec3 origin, List<Vec3> eyes, int start, int index) {
         int radius = COVER_RINGS[index / 12];
         double a = (start + index % 12) * Math.PI / 6;
         BlockPos p = AiNavigator.standPos(self.serverLevel(), origin.x + Math.cos(a) * radius, origin.y, origin.z + Math.sin(a) * radius);
         if (p == null || Math.abs(p.getY() - origin.y) > 3) return null;
         Vec3 at = Vec3.atBottomCenterOf(p);
         if (!brain.zoneSafe(at) || brain.board.banned(p, brain.now)) return null; // 掩體一律在安全區內、不挑走不到的
+        Vec3 eye = eyes.get(0);
+        Vec3 stop = AiCover.inset(self.serverLevel(), self, at, eye);
+        if (!brain.zoneSafe(stop)) stop = at;
         // 打藥、撤退、躲藏至少要矮掩體（蹲著遮得住）
-        if (!AiCover.has(self.serverLevel(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)) return null;
-        brain.rays.spend(brain.now, 1);
-        HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
-        return hit.getType() != HitResult.Type.MISS ? at : null;
+        AiCover.CoverTier tier = AiCover.tierAt(self.serverLevel(), stop, eye, 2.0, AiConfig.coverCrouchHeight());
+        if (tier.ordinal() < AiCover.CoverTier.TIER_1_CROUCH.ordinal()) return null;
+        // 全身掩體看站姿眼高，矮掩體看蹲姿眼高
+        double height = tier == AiCover.CoverTier.TIER_2_FULL ? AiCover.STAND_EYE : AiConfig.coverCrouchHeight();
+        for (Vec3 threatEye : eyes) {
+            brain.rays.spend(brain.now, 3);
+            if (!AiCover.fanBlocked(self.serverLevel(), self, stop, threatEye, height)) return null;
+        }
+        return stop;
     }
 
     boolean hasCover() { return cover != null; }
@@ -446,12 +608,20 @@ final class AiSupport {
             Vec3 found = findCover(threat);
             if (!coverPending()) { // 還在找：先沿用舊的掩體
                 cover = found;
+                coverThreat = threat;
                 coverUntil = brain.now + 60;
             }
         }
         if (cover == null) return false;
-        boolean arrived = brain.walkTo(cover, 1.0);
-        if (arrived) crouchBehind(threat);
+        boolean arrived = approachCover(cover, threat);
+        if (arrived) {
+            crouchBehind(threat);
+            Vec3 eye = threat.add(0, 1.6, 0);
+            if (!AiCover.fanBlocked(self.serverLevel(), self, self.position(), eye, AiConfig.coverCrouchHeight())) {
+                brain.forceCrouch = true; // 沒遮全：蹲低
+                if (!hidden(threat, self.position().add(0, AiConfig.coverCrouchHeight(), 0))) coverUntil = brain.now; // 正中都擋不住：重找
+            }
+        }
         return !arrived;
     }
 

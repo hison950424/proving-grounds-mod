@@ -87,6 +87,7 @@ final class AiMicro {
     }
 
     void apply(@Nullable AiSenses.Contact target) {
+        if (brain.precisionStep) return; // 正在踩進掩體：蛇行、側推都停
         spacing();
         if (!AiConfig.microEnabled()) return;
         long now = brain.now;

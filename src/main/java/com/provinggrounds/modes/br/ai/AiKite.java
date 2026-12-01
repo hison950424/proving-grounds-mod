@@ -165,11 +165,11 @@ final class AiKite implements IAiTacticalModule {
             end(now, 60);
             return false;
         }
-        boolean arrived = brain.walkTo(spot, 0.6);
+        boolean arrived = brain.support.approachCover(spot, enemy);
         brain.sprint = false;
         if (target != null && target.visible) brain.combat.suppress(target); // 邊退邊壓制
         else brain.lookAt(enemy.add(0, 1.5, 0));
-        if ((arrived || self.position().distanceToSqr(spot) < 1) && (target == null || !target.visible)) {
+        if (arrived && (target == null || !target.visible)) {
             brain.nav.stop();
             if (brain.support.startKiteHeal()) {
                 phase = Phase.HEAL;

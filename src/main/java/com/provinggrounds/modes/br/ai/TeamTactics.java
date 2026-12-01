@@ -177,7 +177,8 @@ final class TeamTactics {
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 if (!brain.zoneSafe(at)) continue;
                 if (chosen == null) chosen = at; // 沒有掩體時至少有個方向
-                if (AiCover.has(self.serverLevel(), at, worst.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH)) {
+                if (AiCover.has(self.serverLevel(), at, worst.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH)
+                    && AiCover.fanBlocked(self.serverLevel(), self, at, worst.add(0, 1.6, 0), AiConfig.coverCrouchHeight())) {
                     chosen = at;
                     break search;
                 }

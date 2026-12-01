@@ -66,6 +66,9 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
     public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
+    public final ForgeConfigSpec.DoubleValue brAiFanOffset, brAiCoverInset, brAiCoverArrive, brAiCoverConfidence,
+        brAiHealSafeDistance, brAiHealBreach;
+    public final ForgeConfigSpec.IntValue brAiHealTimeout;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -569,6 +572,18 @@ public class PGConfig {
         brAiExitUp = builder.comment("AI 室內脫困：出口最多比自己高幾格").defineInRange("indoor_exit_up", 14, 4, 32);
         brAiExitNodes = builder.comment("AI 室內脫困：找出口的尋路節點上限").defineInRange("indoor_exit_max_nodes", 8000, 2000, 20000);
         brAiDeadEndTicks = builder.comment("AI 室內脫困：貼牆磨不動的方向封鎖幾 tick").defineInRange("indoor_dead_end_ticks", 100, 20, 600);
+        brAiFanOffset = builder.comment("撤退／打藥掩體：敵人左右橫移幾格也要看不到（扇形三射線的偏移；0 = 只看正中）")
+            .defineInRange("cover_fan_offset", 1.2, 0.0, 3.0);
+        brAiCoverInset = builder.comment("掩體停靠點往掩體內側縮幾格（後面站不下就不縮）").defineInRange("cover_inset_depth", 0.55, 0.0, 1.2);
+        brAiCoverArrive = builder.comment("走到掩體停靠點幾格內算到位").defineInRange("cover_arrive_radius", 0.75, 0.3, 1.5);
+        brAiCoverConfidence = builder.comment("掩體與打藥安全檢查：敵情表信心值高於這個值的威脅才算")
+            .defineInRange("cover_threat_min_confidence", 0.5, 0.0, 1.0);
+        brAiHealTimeout = builder.comment("撤退找掩體超過幾 tick 就改在安全的原地打藥（50 = 2.5 秒）")
+            .defineInRange("retreat_heal_timeout_ticks", 50, 10, 400);
+        brAiHealSafeDistance = builder.comment("原地打藥：最近的已知威脅超過這個距離，就算沒遮蔽也開始打")
+            .defineInRange("heal_safe_distance", 18.0, 4.0, 64.0);
+        brAiHealBreach = builder.comment("打藥讀條中這麼近出現看得到的敵人就中斷反打（0 = 關閉）")
+            .defineInRange("heal_breach_cancel_range", 6.5, 0.0, 16.0);
         brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
             .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
         brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")

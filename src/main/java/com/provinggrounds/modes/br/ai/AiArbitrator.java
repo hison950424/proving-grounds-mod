@@ -52,6 +52,8 @@ final class AiArbitrator {
     private double angleRef;
     private long angleTick, closeCooldown, closeUntil = -1;
     private float lastRatio = 1;
+    /** 進入撤退狀態的時間（尋點超時保底用）、貼臉反打持續到的時間。 */
+    private long retreatSince, counterUntil;
     /** 最後一次由仲裁器接管身體的 tick（微操層只在這時疊加）。 */
     long actedAt = -1;
     @Nullable private Vec3 spot;
@@ -160,6 +162,20 @@ final class AiArbitrator {
 
     /** 讀條拉人中：掩護煙快散或敵人重新看得到倒地者就中斷。 */
     boolean abortReading(DownedAlertInfo info) { return brain.now % 5 == 0 && brain.rescue.shouldAbortReading(info); }
+
+    /** 打藥讀條中敵人貼臉破門：立刻放下藥反打（2 秒內不回撤退）。回傳 true = 這 tick 觸發了。 */
+    boolean checkHealBreach() {
+        if (!brain.support.reading()) return false;
+        AiSenses.Contact enemy = brain.support.breacher();
+        if (enemy == null) return false;
+        brain.support.interruptHealing();
+        counterUntil = brain.now + 40;
+        interrupted = true;
+        lockUntil = brain.now;
+        brain.board.target = enemy.id;
+        brain.board.lock(AIBlackboard.Lock.TARGET, brain.now);
+        return true;
+    }
 
     /** 單次受擊重創：解除鎖定，下一 tick 重新挑主狀態。 */
     void interrupt() { interrupted = true; }
@@ -276,6 +292,7 @@ final class AiArbitrator {
             if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
             if (state != want) switchTo(null, context(target)); // 換主狀態：先中止上一個模組
             state = want;
+            if (want == State.RETREAT) retreatSince = now;
             if (want == State.COVER) brain.combat.requestCoverSearch(); // 進入掩體對槍：先找掩體
             variant = Variant.NONE;
             variantUntil = 0;
@@ -289,6 +306,10 @@ final class AiArbitrator {
     private State desired(@Nullable AiSenses.Contact target, boolean cornered) {
         long now = brain.now;
         boolean seen = target != null && target.visible;
+        if (now < counterUntil && seen) { // 貼臉反打：有槍對射，沒槍有刀就衝上去
+            if (armed()) return State.COVER;
+            if (self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) return State.PUSH;
+        }
         if (!armed()) {
             if (cornered) return State.PUSH; // 死角：改近戰
             return seen || brain.ambush.active() || brain.kite.active() ? State.RETREAT : State.SEARCH;
@@ -405,6 +426,12 @@ final class AiArbitrator {
             return run(brain.ambush, ctx) || (brain.kite.active() && run(brain.kite, ctx));
         }
         Vec3 from = threatFrom(target);
+        // 找掩體找太久：目前位置安全就原地蹲下打藥
+        if (now - Math.max(retreatSince, brain.support.healEndedAt) > AiConfig.healTimeoutTicks() && brain.support.startHealHere(target)) {
+            detail = "超時原地打藥";
+            brain.state = "撤退補血";
+            return true;
+        }
         if (variant != Variant.NONE && now >= variantUntil) variant = Variant.NONE;
         if (variant == Variant.NONE && now >= nextVariant && from != null) pickRetreat(target, from);
         if (variant != Variant.NONE) {
