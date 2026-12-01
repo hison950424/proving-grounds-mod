@@ -35,6 +35,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brGameDurationSeconds;
     public final ForgeConfigSpec.IntValue brCircleWarnSeconds;
     public final ForgeConfigSpec.DoubleValue brAiKiteHpRatio;
+    public final ForgeConfigSpec.IntValue brAiDangerZoneSeconds;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
     public final ForgeConfigSpec.IntValue brFastFinalHold, brStandardFinalHold, brSlowFinalHold, brCustomFinalHold;
@@ -399,6 +400,8 @@ public class PGConfig {
         builder.comment("大逃殺 AI 敵人").push("ai");
         brAiKiteHpRatio = builder.comment("AI 交戰中剩餘血量低於這個比例（且身上有醫療品）時，改成邊打邊退到掩體補血，再換角度反打")
             .defineInRange("kite_hp_threshold_ratio", 0.5, 0.10, 0.90);
+        brAiDangerZoneSeconds = builder.comment("AI 被打跑或劣勢交火後，那一帶（半徑 28 格）幾秒內不再回去")
+            .defineInRange("danger_zone_cooldown_seconds", 45, 5, 600);
         builder.pop();
 
         builder.pop(); // battle_royale

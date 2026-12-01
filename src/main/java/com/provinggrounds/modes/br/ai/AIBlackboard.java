@@ -29,6 +29,9 @@ final class AIBlackboard {
     private long emergencyUntil;
     /** 目前鎖定的敵人。 */
     @Nullable UUID target;
+    /** INTERACTING_ALTAR：正在讀的祭壇（期間站定、視角與手持格鎖死）。 */
+    @Nullable BlockPos altar;
+    long altarStart;
     private final Map<BlockPos, Long> banned = new HashMap<>();
     @Nullable private BlockPos failing;
     private int failCount;

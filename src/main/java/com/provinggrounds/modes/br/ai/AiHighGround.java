@@ -42,6 +42,9 @@ final class AiHighGround {
     private long arrivedAt = -1;
     private long giveUpAt;
     private long nextSearch;
+    // 爬屋頂超時
+    private long nearSince = -1;
+    private double bestY;
     private final List<Vec3> used = new ArrayList<>();
 
     AiHighGround(AiBrain brain) {
@@ -128,6 +131,22 @@ final class AiHighGround {
             brain.nav.stop();
         }
         double dx = spot.x - self.getX(), dz = spot.z - self.getZ();
+        // 已經到屋頂外圍卻 3 秒爬不上去：這個點 30 秒內不再試
+        if (dx * dx + dz * dz < 4 * 4 && spot.y - self.getY() > 1.2) {
+            if (nearSince < 0 || self.getY() > bestY + 0.8) {
+                nearSince = now;
+                bestY = self.getY();
+            } else if (now - nearSince >= 60) {
+                brain.board.ban(net.minecraft.core.BlockPos.containing(spot), now);
+                spot = null;
+                nearSince = -1;
+                nextSearch = now;
+                brain.nav.hardReset();
+                return false;
+            }
+        } else {
+            nearSince = -1;
+        }
         if (dx * dx + dz * dz > 1.5 * 1.5 || Math.abs(spot.y - self.getY()) > 1.2) {
             arrivedAt = -1;
             brain.travel(spot, 1.0);
@@ -180,7 +199,8 @@ final class AiHighGround {
             BlockPos p = AiNavigator.standPos(level, c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
             if (p == null || Math.abs(p.getY() - c.getY()) > 2 || p.getY() - base < MIN_RISE) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
-            if (brain.board.banned(p, brain.now) || used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
+            if (brain.board.banned(p, brain.now) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)
+                || used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
             double score = Math.min(20, p.getY() - base) * 4 - Math.sqrt(p.distSqr(self.blockPosition()));
             if (circle != null) {
                 double fromCenter = Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ());
@@ -195,8 +215,10 @@ final class AiHighGround {
         // 只驗證分數最高的幾個走不走得到（尋路很花時間）
         for (int i = 0; i < Math.min(2, best.size()); i++) {
             Vec3 at = Vec3.atBottomCenterOf(best.get(i));
-            if (brain.nav.reachable(at, brain.now)) return at;
-            used.add(at);
+            // 先確認走得到（樓梯、梯子、3 格內可翻的外牆）；到不了的屋頂暫時列入黑名單
+            int checked = brain.nav.checkReach(at, brain.now);
+            if (checked > 0) return at;
+            if (checked < 0) brain.board.ban(best.get(i), brain.now);
         }
         return null;
     }

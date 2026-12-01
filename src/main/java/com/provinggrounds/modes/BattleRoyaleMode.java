@@ -296,6 +296,21 @@ public class BattleRoyaleMode {
         return out;
     }
 
+    /** 正在讀祭壇。 */
+    public boolean isReadingAltar(UUID id) {
+        Participant p = participants.get(id);
+        return p != null && p.altarIntent != null;
+    }
+
+    /** 這個位置附近地上的復活牌還能撿幾秒；沒有期限回傳最大值。 */
+    public int cardSecondsLeft(Vec3 pos) {
+        for (Card c : groundCards.values()) {
+            Vec3 at = c.entity != null && c.entity.isAlive() ? c.entity.position() : c.lastSafe;
+            if (at.distanceToSqr(pos) < 4 && c.deadline >= 0) return Math.max(0, (c.deadline - tickCount) / 20);
+        }
+        return Integer.MAX_VALUE;
+    }
+
     /** 全隊手上持有、可以到祭壇用掉的復活牌數。 */
     public int teamHeldCards(UUID member) {
         Participant p = participants.get(member);

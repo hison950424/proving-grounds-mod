@@ -1,6 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.AltarBlockEntity;
+import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.LrMedical;
 import com.provinggrounds.compat.TaczBot;
 
@@ -422,11 +423,39 @@ final class AiSupport {
         return false;
     }
 
+    /** 有隊友的復活牌要處理（手上有，或掉在地上）。 */
+    boolean cardsPending() {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        return br.teamHeldCards(self.getUUID()) > 0 || !br.teamGroundCards(self.getUUID()).isEmpty();
+    }
+
+    /** 前往祭壇的最低自衛門檻：一把主武器＋至少一個彈匣的備彈，加上任一件護甲（或血量 60% 以上且有藥）。 */
+    boolean combatReady() {
+        boolean gun = false;
+        for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
+            ItemStack s = self.getInventory().getItem(slot);
+            if (!AiItems.isGun(s) || AiItems.gunType(s).equals("pistol")) continue;
+            int magazine = Math.max(1, GunCompat.magazineSize(s));
+            if (AiItems.reserve(self, s) >= magazine) gun = true;
+        }
+        if (!gun) return false;
+        for (ItemStack s : self.getArmorSlots()) if (s.getItem() instanceof ArmorItem) return true;
+        return self.getHealth() >= self.getMaxHealth() * 0.6f && AiItems.countMedical(self) >= 1;
+    }
+
+    /** 最後一圈、沒箱子可搜、牌快過期：允許沒裝備硬撿。 */
+    private boolean desperate(Vec3 card) {
+        Circle circle = BattleRoyaleMode.get().circle();
+        return circle != null && circle.inFinal() && brain.loot.target() == null && BattleRoyaleMode.get().cardSecondsLeft(card) < 12;
+    }
+
     /** 撿隊友的復活牌、帶到祭壇復活。 */
     boolean tickCards() {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         Circle circle = br.circle();
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (br.teamHeldCards(self.getUUID()) > 0) {
+            if (!combatReady()) return false;
             BlockPos altar = nearestAltar(br.getMap(), circle);
         if (altar != null && !self.serverLevel().isLoaded(altar)) {
             brain.travelFlat(Vec3.atBottomCenterOf(altar), 4);
@@ -435,23 +464,67 @@ final class AiSupport {
             if (altar == null) return false;
             Vec3 at = Vec3.atBottomCenterOf(altar);
             double h = Math.sqrt(Math.pow(at.x - self.getX(), 2) + Math.pow(at.z - self.getZ(), 2));
-            if (h > 2.2) {
-                brain.travel(at, 1.8);
+            Vec3 look = at.add(0, 0.8, 0);
+            if (h > 2.4 || !seesAltar(altar, look)) {
+                brain.travel(at, h > 2.4 ? 1.8 : 1.0);
                 return true;
             }
             if (self.serverLevel().getBlockEntity(altar) instanceof AltarBlockEntity a && !a.isReady()) return false;
-            Vec3 look = at.add(0, 0.8, 0);
-            brain.lookAt(look);
-            if (brain.angleTo(look) < 6) br.onAltarUse(self, altar);
+            // 站定、對準、開始讀條，之後由 INTERACTING_ALTAR 鎖定接手
+            brain.nav.stop();
+            brain.move = Vec3.ZERO;
+            brain.holdStill();
+            brain.snapLook(look);
+            br.onAltarUse(self, altar);
+            if (br.isReadingAltar(self.getUUID())) {
+                brain.board.altar = altar.immutable();
+                brain.board.altarStart = brain.now;
+            }
             return true;
         }
         for (Vec3 card : br.teamGroundCards(self.getUUID())) {
-            if (card.distanceTo(self.position()) < 70 && (circle == null || !circle.isOutside(card.x, card.z))) {
-                brain.travel(card, 0.4);
+            if (card.distanceTo(self.position()) >= 70 || (circle != null && circle.isOutside(card.x, card.z))) continue;
+            boolean ready = combatReady();
+            if (!ready && !desperate(card)) continue;
+            TeamDangerZoneMap.Zone zone = squad.dangers.at(card.x, card.z, brain.now);
+            if (zone != null && squad.mode != SquadMode.FULL && brain.now - zone.lastActivity < 200) {
+                watchZone(zone.center);
                 return true;
             }
+            // 摸牌前放煙掩護
+            if ((zone != null || !ready) && card.distanceTo(self.position()) < 14) {
+                Long smoked = squad.rescueSmoke.get(self.getUUID());
+                if ((smoked == null || brain.now - smoked > 400) && brain.combat.throwSmoke(card)) {
+                    squad.rescueSmoke.put(self.getUUID(), brain.now);
+                    return true;
+                }
+            }
+            brain.travel(card, 0.4);
+            return true;
         }
         return false;
+    }
+
+    /** 熱區裡還有動靜：退到熱區外 32 格架槍觀察。 */
+    private void watchZone(Vec3 center) {
+        Vec3 away = new Vec3(self.getX() - center.x, 0, self.getZ() - center.z);
+        away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
+        double dist = Math.hypot(self.getX() - center.x, self.getZ() - center.z);
+        if (dist < 30 || dist > 40) {
+            Vec3 spot = center.add(away.scale(33));
+            brain.travelFlat(spot, 2);
+            return;
+        }
+        int gun = brain.combat.bestGunSlot(32);
+        if (gun >= 0) brain.select(gun, AiBrain.Prio.TRAVEL);
+        brain.holdStill();
+        brain.wantCrouch = true;
+        brain.lookAt(new Vec3(center.x, self.getEyeY(), center.z));
+    }
+
+    private boolean seesAltar(BlockPos altar, Vec3 look) {
+        var hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), look, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(altar) || hit.getBlockPos().equals(altar.above());
     }
 
     @Nullable
@@ -463,6 +536,7 @@ final class AiSupport {
             double mx = pos.getX() - map.centerX, mz = pos.getZ() - map.centerZ;
             if (mx * mx + mz * mz > (map.radius + 32) * (map.radius + 32)) continue;
             if (circle != null && circle.started() && circle.isOutside(pos.getX(), pos.getZ())) continue;
+            if (TeamBlackboard.of(self.getUUID()).dangers.inside(pos.getX(), pos.getZ(), brain.now)) continue; // 剛打過的祭壇不回去
             double d = pos.distSqr(self.blockPosition());
             if (d < bestDist) {
                 bestDist = d;

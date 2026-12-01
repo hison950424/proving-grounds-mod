@@ -61,6 +61,11 @@ final class AiNavigator {
     private int unstickTicks;
     private double unstickSide = 1;
     private int climbJumpTicks;
+    // 屋簷下退後起跳：0 沒有、1 後退中、2 起跳前衝
+    private int eave, eaveTicks;
+    private Vec3 eaveStart = Vec3.ZERO;
+    /** 翻爬需要暫時改走的方向（退後或前衝）。 */
+    @Nullable private Vec3 climbMove;
     @Nullable private BlockPos glass;
     private long glassSince;
     /** 卡住過的位置（位置 → 失效時間）。 */
@@ -128,7 +133,19 @@ final class AiNavigator {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return false;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
-            stairBans, NODES_MULTI_FLOOR).reached();
+            stairBans, NODES_MULTI_FLOOR, dangers(now)).reached();
+    }
+
+    /** 跟 reachable 一樣，但分得出「沒輪到額度」：1 走得到、-1 走不到、0 這次沒算。 */
+    int checkReach(Vec3 to, long now) {
+        if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return 0;
+        boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
+        return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
+            stairBans, NODES_MULTI_FLOOR, dangers(now)).reached() ? 1 : -1;
+    }
+
+    private List<Vec3> dangers(long now) {
+        return TeamBlackboard.of(self.getUUID()).dangers.centers(now);
     }
 
     /** 目前路線的節點（除錯顯示用）。 */
@@ -177,6 +194,7 @@ final class AiNavigator {
         onStairs = false;
         descending = false;
         walkOnly = false;
+        climbMove = null;
     }
 
     void stop() {
@@ -187,6 +205,7 @@ final class AiNavigator {
         resetOutputs();
         stuck = 0;
         climbJumpTicks = 0;
+        eave = 0;
     }
 
     /** 往目標走一步（每 tick 呼叫）。anyHeight = 目標高度不重要。回傳 true = 已到達 near 格以內。 */
@@ -258,7 +277,7 @@ final class AiNavigator {
 
         boolean used = path == null || (index >= path.size() && now - lastSearch >= 8);
         boolean due = used || (now >= nextRepath && !board.locked(AIBlackboard.Lock.PATH, now));
-        if (climbJumpTicks == 0 && !falling && due) search(target, near, anyHeight, now);
+        if (climbJumpTicks == 0 && eave == 0 && !falling && due) search(target, near, anyHeight, now);
         checkStuck(now);
 
         Vec3 dir = Vec3.ZERO;
@@ -330,7 +349,7 @@ final class AiNavigator {
                 if (self.onGround()) jump = true;
             }
         }
-        move = dir;
+        move = climbMove != null ? climbMove : dir;
         return false;
     }
 
@@ -487,7 +506,7 @@ final class AiNavigator {
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 to = waypoint != null ? waypoint : target;
         AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
-            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES);
+            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now));
         path = r.steps();
         index = 0;
         // 一步都走不近：算這個目標失敗一次
@@ -557,8 +576,49 @@ final class AiNavigator {
 
     /** 面向牆、起跳、在空中抓住牆頂翻上去。 */
     private void climb(Vec3 end, double nx, double nz, double ny, double h) {
-        if (ny < 0.5 || h > 1.7) return;
-        if (jumpForbidden(new Vec3(nx / h, 0, nz / h))) { // 門口或頭上有東西：不翻爬，換路
+        if (ny < 0.5 || h > (eave > 0 ? 3.0 : 1.7) || h < 0.05) return;
+        Vec3 forward = new Vec3(nx / h, 0, nz / h);
+        // 頭上有外凸屋簷：先退開一格多，起跳後往前越過屋簷邊緣
+        if (eave == 0 && self.onGround() && !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(
+                self.getX() - 0.29, self.getY() + 1.82, self.getZ() - 0.29, self.getX() + 0.29, end.y + 1.78, self.getZ() + 0.29))) {
+            eave = 1;
+            eaveTicks = 0;
+            eaveStart = self.position();
+        }
+        if (eave > 0) {
+            float face = (float) (Mth.atan2(nz, nx) * Mth.RAD_TO_DEG) - 90f;
+            forceYaw = face;
+            if (eave == 1) {
+                climbMove = forward.scale(-1);
+                if (self.position().distanceToSqr(eaveStart) >= 1.1 * 1.1 || ++eaveTicks > 20) {
+                    eave = 2;
+                    eaveTicks = 0;
+                }
+                return;
+            }
+            climbMove = forward;
+            if (self.onGround()) {
+                jump = true;
+            } else {
+                self.setYRot(face);
+                WallClimb.ClimbTarget landing = WallClimb.findClimbTarget(self);
+                if (landing != null) {
+                    WallClimb.startServer(self, landing.wallPos(), landing.yaw());
+                    if (WallClimb.isClimbing(self)) {
+                        climbEnd = landing.targetPos();
+                        eave = 0;
+                        path = null;
+                    }
+                }
+            }
+            if (++eaveTicks > 30) {
+                eave = 0;
+                stuck++;
+                path = null;
+            }
+            return;
+        }
+        if (AiPathfinder.openable(self.serverLevel().getBlockState(self.blockPosition()))) { // 門口：不翻爬，換路
             if (++climbJumpTicks > 10) {
                 climbJumpTicks = 0;
                 stuck++;

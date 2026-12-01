@@ -118,6 +118,12 @@ final class AiLoot {
     // ── 箱子、空投、墓碑 ─────────────────────────────────────────────────────
 
     private boolean tickBox(BlockPos pos) {
+        if (TeamBlackboard.of(self.getUUID()).dangers.inside(pos.getX(), pos.getZ(), brain.now)) { // 去的路上變成熱區：改搜別的
+            interrupt();
+            target = null;
+            brain.nav.stop();
+            return false;
+        }
         BlockEntity be = self.serverLevel().getBlockEntity(pos);
         Container box = be instanceof CrateBlockEntity c ? c : be instanceof TombstoneBlockEntity t ? t.contents() : null;
         if (box == null || brain.now > giveUpAt) {
@@ -228,6 +234,14 @@ final class AiLoot {
         return null;
     }
 
+    /** 不該去的地方：圈外、交戰熱區；雙人模式時離隊友太遠的。 */
+    private boolean off(@Nullable Circle circle, BlockPos p) {
+        if (outside(circle, p) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
+        AiPlayer leader = brain.partner();
+        return leader != null && TeamBlackboard.mates(self).indexOf(self) > TeamBlackboard.mates(self).indexOf(leader)
+            && p.distSqr(leader.blockPosition()) > 15 * 15;
+    }
+
     @Nullable
     private BlockPos findAmong(BattleRoyaleMode br, MapRegistry.BRMap map, @Nullable Circle circle) {
         BlockPos best = null;
@@ -237,7 +251,7 @@ final class AiLoot {
             BlockPos p = tip.getKey();
             if (!tip.getValue().equals(self.getUUID())) continue;
             double d = p.distSqr(self.blockPosition()) * 0.3;
-            if (d >= bestDist || !self.serverLevel().isLoaded(p) || outside(circle, p)) continue;
+            if (d >= bestDist || !self.serverLevel().isLoaded(p) || off(circle, p)) continue;
             bestDist = d;
             best = p;
         }
@@ -245,7 +259,7 @@ final class AiLoot {
         for (BlockPos p : AirdropLedger.get(self.server).entries()) {
             double d = p.distSqr(self.blockPosition());
             if (d > AIRDROP_SEARCH * AIRDROP_SEARCH || d * 0.12 >= bestDist || visited.contains(p) || claimed(p)
-                || !self.serverLevel().isLoaded(p) || !airdrop(p) || outside(circle, p) || contested(p)) continue;
+                || !self.serverLevel().isLoaded(p) || !airdrop(p) || off(circle, p) || contested(p) || brain.mode() == SquadMode.SOLO) continue;
             bestDist = d * 0.12;
             best = p;
         }
@@ -255,14 +269,14 @@ final class AiLoot {
             double d = p.distSqr(self.blockPosition()) * 0.5;
             if (d >= bestDist || p.distSqr(self.blockPosition()) > 48 * 48 || visited.contains(p) || claimed(p)
                 || !self.serverLevel().isLoaded(p) || !sees(p)) continue;
-            if (outside(circle, p)) continue;
+            if (off(circle, p)) continue;
             bestDist = d;
             best = p;
         }
         for (BlockPos p : map.lootPoints) {
             double d = p.distSqr(self.blockPosition());
             if (d >= bestDist || visited.contains(p) || !self.serverLevel().isLoaded(p)) continue;
-            if (outside(circle, p)) continue;
+            if (off(circle, p)) continue;
             if (!(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)) continue;
             if (claimed(p)) continue;
             bestDist = d;
@@ -343,7 +357,7 @@ final class AiLoot {
             for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
-                if (d >= bestDist || ignored.contains(e.getUUID()) || outside(circle, e.blockPosition())
+                if (d >= bestDist || ignored.contains(e.getUUID()) || off(circle, e.blockPosition())
                     || brain.board.banned(e.blockPosition(), brain.now)) continue;
                 if (d > 36 && !brain.senses.inView(e.position())) continue;
                 if (!brain.senses.canSee(self.getEyePosition(), e.position().add(0, 0.25, 0)) || claimed(e)) continue;
@@ -583,7 +597,7 @@ final class AiLoot {
     /** 依優先順序拿一件想要的東西。沒有想拿的了回傳 false。 */
     private boolean takeOne(Container crate) {
         // 開局速發育：先拿槍和子彈，再護甲、醫療品，背包之後
-        int[] order = brain.rushing() ? new int[] { 1, 3, 2, 4, 0, 5, 6 } : new int[] { 0, 1, 2, 3, 4, 5, 6 };
+        int[] order = brain.rushing() || (brain.support.cardsPending() && !brain.support.combatReady()) ? new int[] { 1, 3, 2, 4, 0, 5, 6 } : new int[] { 0, 1, 2, 3, 4, 5, 6 };
         for (int pass : order) {
             for (int i = 0; i < crate.getContainerSize(); i++) {
                 ItemStack s = crate.getItem(i);

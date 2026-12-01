@@ -21,6 +21,9 @@ final class AiKite {
 
     private enum Phase { NONE, RETREAT, HEAL, REPEEK, FLEE }
 
+    /** 雙人模式提早拉扯的幅度。 */
+    private static final double DUO_BONUS = 0.10;
+
     private final AiBrain brain;
     private final AiPlayer self;
     private Phase phase = Phase.NONE;
@@ -59,10 +62,11 @@ final class AiKite {
         long now = brain.now;
         boolean visible = target != null && target.visible;
         if (target != null) enemy = target.predicted(now);
-        if (phase != Phase.FLEE && now >= nextFlee && visible && outnumbered()) startFlee(now);
+        if (phase != Phase.FLEE && now >= nextFlee && ((visible && outnumbered()) || exposedAlone())) startFlee(now);
         switch (phase) {
             case NONE -> {
-                if (!visible || now < nextKite || self.getHealth() >= self.getMaxHealth() * threshold()
+                double ratio = threshold() + (brain.mode() == SquadMode.DUO ? DUO_BONUS : 0);
+                if (!visible || now < nextKite || self.getHealth() >= self.getMaxHealth() * ratio
                     || AiItems.countMedical(self) == 0 || brain.combat.bestGunSlot(self.position().distanceTo(enemy)) < 0) return false;
                 cover = retreatCover();
                 if (cover == null) { // 沒有掩體：交給一般的下煙補血／打到底
@@ -72,6 +76,7 @@ final class AiKite {
                 bearing = Math.atan2(self.getZ() - enemy.z, self.getX() - enemy.x);
                 phase = Phase.RETREAT;
                 until = now + 140;
+                markDanger(now);
                 brain.combat.dropCover();
                 brain.nav.stop();
                 return tickRetreat(target);
@@ -177,6 +182,8 @@ final class AiKite {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         long enemies = brain.senses.contacts.values().stream().filter(c -> now - c.seenTick < 100 && !c.rough
             && c.pos.distanceToSqr(self.position()) < 50 * 50).count();
+        // 雙人在露天碰上三人以上：不硬拼
+        if (brain.mode() == SquadMode.DUO && enemies >= 3 && self.serverLevel().canSeeSky(self.blockPosition().above())) return true;
         if (enemies < 2) return false;
         int standing = 0, dead = 0;
         for (var p : self.serverLevel().players()) {
@@ -188,7 +195,22 @@ final class AiKite {
         return dead > 0 && standing == 0;
     }
 
+    /** 獨狼挨打時血量低於 65% 或附近有兩個以上敵人：立刻脫離。 */
+    private boolean exposedAlone() {
+        if (brain.mode() != SquadMode.SOLO || brain.senses.hits.isEmpty()) return false;
+        long enemies = brain.senses.contacts.values().stream().filter(c -> brain.now - c.seenTick < 100 && !c.rough
+            && c.pos.distanceToSqr(self.position()) < 50 * 50).count();
+        return enemies >= 2 || self.getHealth() < self.getMaxHealth() * 0.65f;
+    }
+
+    /** 撤退時把交戰中心記成熱區。 */
+    private void markDanger(long now) {
+        Vec3 center = enemy.equals(Vec3.ZERO) ? self.position() : self.position().lerp(enemy, 0.5);
+        TeamBlackboard.of(self.getUUID()).dangers.add(center, now);
+    }
+
     private void startFlee(long now) {
+        markDanger(now);
         phase = Phase.FLEE;
         until = now + 160;
         smokePending = true;
@@ -205,8 +227,13 @@ final class AiKite {
         }
         Vec3 away = new Vec3(self.getX() - enemy.x, 0, self.getZ() - enemy.z);
         away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
-        if (smokePending) { // 敵我之間放東西切斷視線
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        // 雙人交替放煙：隊友剛丟過就先開火掩護
+        boolean mateJustSmoked = brain.mode() == SquadMode.DUO && now - squad.lastSmoke < 60 && !self.getUUID().equals(squad.lastSmoker);
+        if (smokePending && !mateJustSmoked) { // 敵我之間放東西切斷視線
             smokePending = false;
+            squad.lastSmoke = now;
+            squad.lastSmoker = self.getUUID();
             Vec3 between = self.position().lerp(enemy, 0.35);
             if (!brain.support.useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
                 && brain.combat.throwSmoke(between)) return true;

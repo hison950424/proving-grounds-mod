@@ -32,6 +32,46 @@ final class TeamBlackboard {
     /** 隊友即將從外面爆破（受困者 → 爆點）。 */
     final Map<UUID, Vec3> incoming = new HashMap<>();
 
+    // 存活人數與戰術性格
+    SquadMode mode = SquadMode.FULL;
+    private int alive = 1, size = 1;
+    private long nextModeCheck;
+    /** 交戰熱區記憶。 */
+    final TeamDangerZoneMap dangers = new TeamDangerZoneMap();
+    /** 最後交戰中心。 */
+    @Nullable Vec3 lastCombatAt;
+    /** 小隊最近一次丟撤退煙幕的時間與人。 */
+    long lastSmoke;
+    @Nullable UUID lastSmoker;
+    // 空降
+    /** 每位隊員在落點房區裡分配到的降落位置。 */
+    final Map<UUID, Vec3> spots = new HashMap<>();
+    long nextRedirect;
+
+    /** 每 10 tick 重新統計還活著、站著的隊友。 */
+    void refreshMode(AiPlayer self, long now) {
+        if (now < nextModeCheck) return;
+        nextModeCheck = now + 10;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        TeamManager teams = TeamManager.get();
+        int total = 0, living = 0, standing = 0;
+        for (var p : self.server.getPlayerList().getPlayers()) {
+            if (!br.isParticipant(p.getUUID()) || (p != self && !teams.isSameTeam(p.getUUID(), self.getUUID()))) continue;
+            total++;
+            if (!br.isAliveParticipant(p.getUUID())) continue;
+            living++;
+            if (!br.isDowned(p.getUUID())) standing++;
+        }
+        size = Math.max(1, total);
+        alive = living;
+        mode = standing <= 1 ? SquadMode.SOLO : standing == 2 ? SquadMode.DUO : SquadMode.FULL;
+    }
+
+    String modeLabel() { return "[" + mode.label + " " + alive + "/" + size + "]"; }
+
+    /** 小隊是否人數劣勢（有人陣亡或倒地）。 */
+    boolean shortHanded() { return mode != SquadMode.FULL || alive < size; }
+
     // 交叉火力
     @Nullable private UUID crossEnemy, suppressor;
     private Vec3 suppressDir = new Vec3(1, 0, 0);

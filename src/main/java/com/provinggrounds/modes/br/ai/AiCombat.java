@@ -237,6 +237,14 @@ final class AiCombat {
 
     /** 提前量：依子彈飛行時間推目標的位置，並抬高補償下墜。 */
     private Vec3 leadPoint(AiSenses.Contact c, ItemStack gun) {
+        if (c.visible) { // 看得到：直瞄當下的頭部（或露出部位），不加移動提前量；只有很遠才補下墜
+            Vec3 point = c.pos.add(c.aim);
+            double[] data = TaczBot.ballistics(gun);
+            double far = point.distanceTo(self.getEyePosition());
+            if (data == null || data[0] <= 0.1 || far < 50) return point;
+            double flight = far / data[0];
+            return point.add(0, data[1] * flight * (flight + 1) / 2, 0);
+        }
         Vec3 base = c.predicted(brain.now).add(c.aim);
         double[] b = TaczBot.ballistics(gun);
         if (b == null || b[0] <= 0.1) return base;
@@ -498,11 +506,13 @@ final class AiCombat {
             Vec3 retreat = exits.isEmpty() ? estimate.add(c.vel.scale(25)) : exits.get(0); // 先封退路
             if (startThrow(AiItems.FIRE, retreat)) return true;
         }
-        if (age > 25 && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
+        boolean press = brain.mode() == SquadMode.FULL; // 人數優勢：更積極用投擲物逼人
+        if (age > (press ? 10 : 25) && startThrow(AiItems.EXPLOSIVES, estimate)) return true;
         return age > 15 && startThrow(AiItems.FLASH, estimate);
     }
 
     private boolean pursue(AiSenses.Contact c) {
+        if (brain.restrained()) return false; // 雙人落單、人數劣勢、獨狼：不追出去
         long now = brain.now;
         long age = now - c.seenTick;
         TaczBot.aim(self, false);
@@ -674,7 +684,7 @@ final class AiCombat {
         self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
         throwAt = target;
-        nextThrow = brain.now + 90;
+        nextThrow = brain.now + (brain.mode() == SquadMode.FULL ? 60 : 90);
         return true;
     }
 

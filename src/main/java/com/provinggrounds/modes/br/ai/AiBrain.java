@@ -64,6 +64,9 @@ final class AiBrain {
     private long dogTick, dogSeen, escapeUntil, lastReset = -1000;
     private int resets;
     private long nextLandingCheck;
+    // 翻上屋頂後往內踩實
+    private Vec3 settleDir = Vec3.ZERO, settleFrom = Vec3.ZERO;
+    private long settleUntil;
     long now;
     /** 目前在做什麼（除錯監控顯示用）。 */
     String state = "待命";
@@ -168,12 +171,14 @@ final class AiBrain {
             return;
         }
         nav.watchFall(now);
+        TeamBlackboard.of(self.getUUID()).refreshMode(self, now);
         senses.update(now);
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
             for (AiSenses.Contact c : senses.contacts.values()) if (c.visible && !c.shared) squad.report(self, c);
             squad.receive(self, senses.contacts, now);
+            noteDangers(squad);
         }
         think(br);
         watchdog();
@@ -188,12 +193,12 @@ final class AiBrain {
     private static final int TACTIC_EVERY = 5, STRATEGY_EVERY = 10;
 
     private final List<BooleanSupplier> tactics = List.of(
-        this::doReviveLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doEvade, this::doHealing,
-        this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive, this::doPrefire, this::doEngage,
-        this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
+        this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
+        this::doEvade, this::doHealing, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
+        this::doPrefire, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
-        this::goalZone, this::goalHearing, this::goalThirdParty, this::goalCards, this::goalGuard, this::goalLoot,
-        this::goalSupport, this::goalHighGround, this::goalPatrol);
+        this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalCoverRevive, this::goalHearing, this::goalThirdParty,
+        this::goalCards, this::goalGuard, this::goalLoot, this::goalSupport, this::goalHighGround, this::goalPatrol);
     @Nullable private BooleanSupplier tactic, goal;
     private long tacticTick, goalTick;
 
@@ -257,6 +262,45 @@ final class AiBrain {
         if (!support.tickReviveLock()) return false; // 扶人中：原地不動、不轉向、不做別的事
         state = "扶起隊友";
         holdStill();
+        return true;
+    }
+
+    /** 讀祭壇中：站定、準心鎖死祭壇、不換手持格。只有直接受傷或 20 格內看得到敵人才中斷。 */
+    private boolean doAltarLock() {
+        BlockPos altar = board.altar;
+        if (altar == null) return false;
+        boolean hurt = senses.hits.stream().anyMatch(h -> h.tick() > board.altarStart);
+        boolean threat = target != null && target.visible && target.pos.distanceToSqr(self.position()) < 20 * 20;
+        if (hurt || threat || !br.isReadingAltar(self.getUUID())) {
+            if (br.isReadingAltar(self.getUUID())) br.interruptProgress(self);
+            board.altar = null;
+            return false;
+        }
+        nav.stop();
+        move = Vec3.ZERO;
+        jump = false;
+        sprint = false;
+        wantCrouch = false;
+        snapLook(Vec3.atBottomCenterOf(altar).add(0, 0.8, 0));
+        holdStill();
+        focus = null;
+        combatFocus = false;
+        state = "祭壇復活中";
+        return true;
+    }
+
+    /** 剛翻上屋頂：往裡面再走一段踩實。 */
+    private boolean doSettle() {
+        if (now >= settleUntil) return false;
+        Vec3 ahead = self.position().add(settleDir.scale(0.5));
+        boolean edge = self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(ahead.x - 0.05, self.getY() - 1.25, ahead.z - 0.05,
+            ahead.x + 0.05, self.getY() + 0.3, ahead.z + 0.05));
+        if (edge || self.position().distanceToSqr(settleFrom) >= 1.2 * 1.2) {
+            settleUntil = 0;
+            return false;
+        }
+        move = settleDir;
+        state = "登上屋頂";
         return true;
     }
 
@@ -352,6 +396,11 @@ final class AiBrain {
 
     private boolean doEngage() {
         if (target == null) return false;
+        // 獨狼：不隨便開槍暴露位置。只打貼臉的、背對自己的，或自己已經被打
+        if (mode() == SquadMode.SOLO && senses.hits.isEmpty() && !thirdParty.striking()) {
+            double d = target.predicted(now).distanceToSqr(self.position());
+            if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35)) return false;
+        }
         // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
         if (thirdParty.holding() && senses.hits.isEmpty() && target.predicted(now).distanceToSqr(self.position()) > 20 * 20) return false;
         nav.priority = 2;
@@ -387,7 +436,109 @@ final class AiBrain {
         return true;
     }
 
+    // ── 小隊性格 ──
+
+    SquadMode mode() { return TeamBlackboard.of(self.getUUID()).mode; }
+
+    /** 雙人模式的另一位站著的 AI 隊友；其他模式回傳 null。 */
+    @Nullable
+    AiPlayer partner() {
+        if (mode() != SquadMode.DUO) return null;
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID())) return m;
+        }
+        return null;
+    }
+
+    /** 不追擊：獨狼、雙人離隊友超過 14 格、雙人面對三人以上。 */
+    boolean restrained() {
+        SquadMode m = mode();
+        if (m == SquadMode.SOLO) return !thirdParty.striking();
+        if (m != SquadMode.DUO) return false;
+        AiPlayer mate = partner();
+        if (mate != null && mate.distanceToSqr(self) > 14 * 14) return true;
+        return senses.contacts.values().stream().filter(c -> now - c.seenTick < 100 && !c.rough).count() >= 3;
+    }
+
+    /** 獨狼在附近有動靜或決賽圈時蹲走（沒有腳步聲）。 */
+    private boolean sneaking() {
+        if (mode() != SquadMode.SOLO || outsideZone() || (target != null && target.visible) || !senses.hits.isEmpty()) return false;
+        if (circle != null && AiHighGround.finale(circle)) return true;
+        return hearing.recent().stream().anyMatch(h -> now - h.tick() < 120 && h.pos().distanceToSqr(self.position()) < 48 * 48);
+    }
+
+    /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */
+    private void noteDangers(TeamBlackboard squad) {
+        for (AiSenses.Contact c : senses.contacts.values()) {
+            if (c.visible) {
+                squad.dangers.activity(c.pos, now);
+                squad.lastCombatAt = self.position().lerp(c.pos, 0.5);
+            }
+        }
+        for (AiHearing.Heard h : hearing.recent()) {
+            if (h.kind() == AISoundEventBus.Kind.GUNFIRE) squad.dangers.activity(h.pos(), h.tick());
+        }
+        long since = now - squad.lastCombat;
+        if (squad.lastCombat > 0 && since >= 40 && since < 60 && squad.lastCombatAt != null
+            && (squad.shortHanded() || self.getHealth() < self.getMaxHealth() * 0.5f)) {
+            squad.dangers.add(squad.lastCombatAt, now);
+        }
+    }
+
     // ── 戰略層 ──
+
+    /** 獨狼：撿牌復活隊友最優先；裝備不到門檻先找武器。其他模式：有牌可撿但沒裝備也先找武器。 */
+    private boolean goalSoloCards() {
+        if (!support.cardsPending()) return false;
+        if (!support.combatReady() && loot.tick(false)) {
+            state = "先找武器（要復活隊友）";
+            return true;
+        }
+        if (mode() != SquadMode.SOLO || !support.tickCards()) return false;
+        loot.interrupt();
+        state = "潛行復活隊友";
+        return true;
+    }
+
+    /** 雙人模式：分開超過 13 格就靠攏（後面的人跟上，前面的人等）。 */
+    private boolean goalRegroup() {
+        AiPlayer mate = partner();
+        if (mate == null || mate.distanceToSqr(self) <= 13 * 13) return false;
+        loot.interrupt();
+        if (TeamBlackboard.mates(self).indexOf(self) > TeamBlackboard.mates(self).indexOf(mate)) {
+            state = "靠攏隊友";
+            travel(mate.position(), 8);
+            return true;
+        }
+        if (mate.distanceToSqr(self) <= 15 * 15) return false;
+        state = "掩護等隊友";
+        holdStill();
+        wantCrouch = true;
+        lookAt(self.getEyePosition().add(self.position().subtract(mate.position()).multiply(1, 0, 1).normalize().scale(20)));
+        return true;
+    }
+
+    /** 人數優勢：有人在扶隊友時，其他人面向外架槍掩護。 */
+    private boolean goalCoverRevive() {
+        if (mode() != SquadMode.FULL) return false;
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m == self || br.reviveTargetOf(m.getUUID()) == null || m.distanceToSqr(self) > 24 * 24) continue;
+            loot.interrupt();
+            if (m.distanceToSqr(self) > 10 * 10) {
+                walkTo(m.position(), 7);
+            } else {
+                int gun = combat.bestGunSlot(25);
+                if (gun >= 0) select(gun, Prio.COMBAT);
+                holdStill();
+                wantCrouch = true;
+                Vec3 out = self.position().subtract(m.position()).multiply(1, 0, 1);
+                lookAt(self.getEyePosition().add((out.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : out.normalize()).scale(20)));
+            }
+            state = "掩護救援";
+            return true;
+        }
+        return false;
+    }
 
     private boolean doGoal() {
         relax();
@@ -530,7 +681,7 @@ final class AiBrain {
     AiDebugPacket.Entry debugEntry() {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         String team = TeamManager.get().getTeamOrSolo(self.getUUID()).displayName;
-        String line1 = "[" + team + " #" + br.teamNumber(self.getUUID()) + "] " + state;
+        String line1 = TeamBlackboard.of(self.getUUID()).modeLabel() + " [" + team + " #" + br.teamNumber(self.getUUID()) + "] " + state;
         String line2 = String.format("血量 %.0f/%.0f　護甲 %d", self.getHealth(), self.getMaxHealth(), self.getArmorValue());
         String line3 = "無目標";
         if (focus != null) {
@@ -560,6 +711,8 @@ final class AiBrain {
                 + "　代拿／待撿物品：" + loot.sharedItems(),
             "醫療品：" + AiItems.countMedical(self) + "　投擲物：" + AiItems.countThrowables(self)
                 + "　背包等級：" + Backpack.level(self),
+            "小隊模式：" + squad.modeLabel() + "　交戰熱區：" + squad.dangers.centers(now).size() + " 處　祭壇鎖定："
+                + (board.altar == null ? "無" : board.altar.toShortString()),
             "走不到的黑名單：" + board.bannedCount() + "　看門狗重置：" + resets + " 次　緊急中斷中：" + (board.emergency(now) ? "是" : "否"),
             "物品：" + bag);
     }
@@ -616,6 +769,10 @@ final class AiBrain {
         move = nav.move;
         jump = nav.jump;
         sprint = true;
+        if (sneaking()) {
+            sprint = false;
+            wantCrouch = true;
+        }
         return arrived;
     }
 
@@ -670,6 +827,7 @@ final class AiBrain {
      */
     boolean select(int slot, Prio prio) {
         Inventory inv = self.getInventory();
+        if (board.altar != null) return inv.selected == slot; // 讀祭壇中不換手
         if (grantedTick != now) {
             grantedTick = now;
             granted = prio;
@@ -729,7 +887,7 @@ final class AiBrain {
             hasLook = false;
         }
         // 樓梯上不做戰鬥橫移；找路走的方向再過一次邊緣防踩空
-        if (move != nav.move && now >= escapeUntil && self.onGround() && nav.stairFooting()) {
+        if (move != nav.move && now >= escapeUntil && now >= settleUntil && self.onGround() && nav.stairFooting()) {
             move = Vec3.ZERO;
             jump = false;
         } else {
@@ -801,10 +959,16 @@ final class AiBrain {
         double r = Math.max(0, c.nextRadius());
         double angle = (TeamBlackboard.of(self.getUUID()).hashCode() & 0xFFFF) / 65535.0 * Math.PI * 2;
         double depth = 0.45;
-        if (c.completedStages() >= 2) {
+        if (c.completedStages() >= 2 || mode() == SquadMode.SOLO) {
             double dx = self.getX() - c.nextX(), dz = self.getZ() - c.nextZ();
             if (dx * dx + dz * dz > 1) angle = Math.atan2(dz, dx);
             depth = 0.86;
+        }
+        // 目的地剛好在熱區：沿圈換一個角度
+        TeamDangerZoneMap dangers = TeamBlackboard.of(self.getUUID()).dangers;
+        for (double turn : new double[] { 0, 0.7, -0.7, 1.4, -1.4 }) {
+            double x = c.nextX() + Math.cos(angle + turn) * r * depth, z = c.nextZ() + Math.sin(angle + turn) * r * depth;
+            if (!dangers.inside(x, z, now)) return new Vec3(x, self.getY(), z);
         }
         return new Vec3(c.nextX() + Math.cos(angle) * r * depth, self.getY(), c.nextZ() + Math.sin(angle) * r * depth);
     }
@@ -843,7 +1007,7 @@ final class AiBrain {
         return picked;
     }
 
-    /** 原定落點上空出現兩隊以上的降落傘：換一個（隊上第一位負責看）。 */
+    /** 飛機上：原定落點上空出現兩隊以上的降落傘：換一個（隊上第一位負責看）。 */
     private void avoidCrowd(Vec3 target) {
         if (now < nextLandingCheck || TeamBlackboard.mates(self).indexOf(self) != 0) return;
         nextLandingCheck = now + 20;
@@ -866,22 +1030,40 @@ final class AiBrain {
     }
 
     private void tickDrop(BattleRoyaleMode br) {
-        Vec3 target = hasLanded ? self.position() : landing(br);
-        List<AiPlayer> mates = TeamBlackboard.mates(self);
-        double a = Math.max(0, mates.indexOf(self)) * Math.PI / 2;
-        double spread = hasLanded ? 0 : 3; // 同隊落點稍微散開
-        double dx = target.x + Math.cos(a) * spread - self.getX(), dz = target.z + Math.sin(a) * spread - self.getZ();
+        Vec3 aim;
+        if (hasLanded) {
+            aim = self.position();
+        } else {
+            List<AiPlayer> mates = TeamBlackboard.mates(self);
+            if ((now + self.getId()) % 5 == 0 && !mates.isEmpty()) { // 空中每 5 tick 重看落點
+                AiPlayer lead = mates.stream().filter(m -> br.isAirborne(m.getUUID())).findFirst().orElse(self);
+                if (lead == self) AiLanding.redirect(self, now);
+            }
+            aim = landing(br);
+            Vec3 mine = self.getY() - aim.y < 90 ? AiLanding.memberSpot(self) : null; // 低空：各降各的屋頂
+            if (mine != null) {
+                aim = mine;
+            } else {
+                double a = Math.max(0, mates.indexOf(self)) * Math.PI / 2;
+                aim = aim.add(Math.cos(a) * 9, 0, Math.sin(a) * 9);
+            }
+        }
+        double dx = aim.x - self.getX(), dz = aim.z - self.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
         boolean chute = br.isChuteOpen(self.getUUID());
-        if (!hasLanded && !chute && h > 30) avoidCrowd(target);
-        double speed = Math.min(chute ? 0.35 : 1.1, h / (chute ? 10 : 6));
+        double speed = Math.min(chute ? 0.45 : 1.1, h / 6);
         double vy = chute ? -0.32 : (h < 25 ? -1.0 : -0.45);
-        dropVelocity = h < 0.2 ? new Vec3(0, vy, 0) : new Vec3(dx / h * speed, vy, dz / h * speed);
-        float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f;
+        double above = self.getY() - aim.y;
+        if (!hasLanded && h > 3 && above < h * 0.7) vy = Math.max(vy, -0.14); // 高度不夠：放平滑過去，別落在牆外
+        float yaw = self.getYRot();
+        if (h > 0.3) yaw = Mth.approachDegrees(yaw, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f, 15);
         self.setYRot(yaw);
         self.setYHeadRot(yaw);
         self.setYBodyRot(yaw);
-        self.zza = 0;
+        // 遠處照機頭方向滑，接近後直接對準落點
+        Vec3 heading = h > 8 ? Vec3.directionFromRotation(0, yaw) : new Vec3(dx / Math.max(h, 0.01), 0, dz / Math.max(h, 0.01));
+        dropVelocity = h < 0.2 ? new Vec3(0, vy, 0) : new Vec3(heading.x * speed, vy, heading.z * speed);
+        self.zza = h > 0.5 ? 1 : 0; // 持續推進
         self.xxa = 0;
         self.setJumping(false);
     }
@@ -901,6 +1083,10 @@ final class AiBrain {
             if (finished) {
                 self.setOnGround(true);
                 nav.climbEnd = null;
+                // 翻上去之後往屋內再踩一段，才恢復戰鬥走位
+                settleDir = Vec3.directionFromRotation(0, self.getYRot());
+                settleFrom = self.position();
+                settleUntil = self.server.getTickCount() + 20;
             }
             return;
         }

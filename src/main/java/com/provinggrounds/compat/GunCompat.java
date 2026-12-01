@@ -59,6 +59,14 @@ public final class GunCompat {
         return active == null || gun.isEmpty() ? null : active.installedAttachmentId(gun, type);
     }
 
+    /** 這把槍一個彈匣的容量；查不到回傳 0。 */
+    public static int magazineSize(net.minecraft.world.item.ItemStack gun) {
+        if (active == null || gun.isEmpty()) return 0;
+        var id = active.gunId(gun);
+        var stats = id == null ? null : active.gunStats(id);
+        return stats == null ? 0 : stats.magazine();
+    }
+
     /** 物品的槍械分類；沒有槍械模組時一律 NONE。 */
     public static GunClass classify(net.minecraft.world.item.ItemStack stack) {
         return active == null ? GunClass.NONE : active.classify(stack);

@@ -49,6 +49,8 @@ final class AiSenses {
         boolean shared;
         /** 只知道大概方向（簡略偵測器）：不適合往那裡丟東西。 */
         boolean rough;
+        /** 看得到的當下，對方是背對自己的。 */
+        boolean facingAway;
 
         Contact(UUID id) { this.id = id; }
 
@@ -122,6 +124,9 @@ final class AiSenses {
             }
             c.pos = p;
             c.aim = aim;
+            Vec3 look = Vec3.directionFromRotation(0, t.getYHeadRot());
+            Vec3 toMe = new Vec3(self.getX() - p.x, 0, self.getZ() - p.z).normalize();
+            c.facingAway = look.dot(toMe) < -0.2;
             c.seenTick = now;
             c.visible = true;
             c.shared = false;

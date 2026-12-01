@@ -46,10 +46,17 @@ final class AiThirdParty {
     }
 
     private boolean ready() {
+        float need = brain.mode() == SquadMode.FULL ? 0.7f : 0.9f;
         for (AiPlayer m : standing()) {
-            if (!m.geared() || m.getHealth() < m.getMaxHealth() * 0.9f) return false;
+            if (!m.geared() || m.getHealth() < m.getMaxHealth() * need) return false;
         }
         return true;
+    }
+
+    /** 時機到了、正在切入收割。 */
+    boolean striking() {
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        return squad.fight != null && squad.strikeAt >= 0 && brain.now >= squad.strikeAt;
     }
 
     /** 勸架中回傳 true。 */
@@ -81,7 +88,8 @@ final class AiThirdParty {
         int index = Math.max(0, standing().indexOf(self));
         Vec3 spot = flank.add((index % 2) * 2, 0, (index / 2) * 2);
         boolean there = horizontalSqr(spot) < 9;
-        if (squad.strikeAt < 0 && (downed || (there && now - squad.lastShot >= 30))) {
+        // 獨狼只撿現成的：要聽到有人倒地才出手
+        if (squad.strikeAt < 0 && (downed || (there && brain.mode() != SquadMode.SOLO && now - squad.lastShot >= 30))) {
             squad.strikeAt = now + 40 + self.getRandom().nextInt(20);
         }
         if (squad.strikeAt >= 0 && now >= squad.strikeAt) { // 切入收割
@@ -116,12 +124,13 @@ final class AiThirdParty {
         for (AiHearing.Heard h : brain.hearing.recent()) {
             if ((h.kind() != Kind.GUNFIRE && h.kind() != Kind.DOWNED) || brain.now - h.tick() > 120) continue;
             double d = h.pos().distanceTo(self.position());
-            if (d < 30 || d > 66) continue;
+            if (d < (brain.mode() == SquadMode.FULL ? 20 : 30) || d > 66) continue;
             shots.add(h.pos());
             first = Math.min(first, h.tick());
             last = Math.max(last, h.tick());
         }
-        if (shots.size() < 5 || last - first < 30) return null;
+        boolean eager = brain.mode() == SquadMode.FULL;
+        if (shots.size() < (eager ? 3 : 5) || last - first < (eager ? 15 : 30)) return null;
         Vec3 a = shots.get(shots.size() - 1);
         Vec3 b = null;
         for (Vec3 s : shots) {

@@ -88,6 +88,9 @@ final class AiPathfinder {
     private final boolean breakGlass;
     private final boolean canProne;
     private final Map<BlockPos, Long> penalties;
+    /** 交戰熱區中心：穿過的節點成本很高。 */
+    private List<Vec3> dangers = List.of();
+    private static final double DANGER_COST = 5;
     private final Map<BlockPos, Cell> cells = new HashMap<>();
     private final Map<BlockPos, Node> nodes = new HashMap<>();
     private final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.score, b.score));
@@ -105,8 +108,10 @@ final class AiPathfinder {
      * maxNodes = 最多展開幾個節點（跨樓層時給多一點）。回傳空清單 = 完全走不動。
      */
     static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
-                       boolean canProne, Map<BlockPos, Long> penalties, int maxNodes) {
-        return new AiPathfinder(level, breakGlass, canProne, penalties).search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
+                       boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers) {
+        AiPathfinder finder = new AiPathfinder(level, breakGlass, canProne, penalties);
+        finder.dangers = dangers;
+        return finder.search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
     }
 
     /** 這格是不是 AI 打得破的玻璃（玻璃、玻璃片，且這個位置允許破壞）。鐵欄杆一律當作打不破。 */
@@ -236,7 +241,12 @@ final class AiPathfinder {
                     move = Move.DROP;
                     cost += dropCost(diff);
                 } else if (!diagonal && diff >= 1.5 && diff <= 3.0) {
-                    if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue;
+                    if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) {
+                        // 頭上是外凸屋簷：退後一格起跳翻得上去才算
+                        if (!clear(n.pos.getX() - d[0], n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ() - d[1])
+                            || cell(n.pos.offset(-d[0], 0, -d[1])) == NONE) continue;
+                        cost += 3;
+                    }
                     move = Move.CLIMB;
                     cost += 5;
                 } else {
@@ -348,6 +358,13 @@ final class AiPathfinder {
             nodes.put(pos, n);
         }
         double cost = from.cost + stepCost + (penalties.containsKey(pos) ? PENALTY_COST : 0);
+        for (Vec3 d : dangers) {
+            double dx = pos.getX() + 0.5 - d.x, dz = pos.getZ() + 0.5 - d.z;
+            if (dx * dx + dz * dz <= TeamDangerZoneMap.RADIUS * TeamDangerZoneMap.RADIUS) {
+                cost += DANGER_COST * stepCost;
+                break;
+            }
+        }
         if (n.closed || cost >= n.cost) return;
         open.remove(n);
         n.cost = cost;

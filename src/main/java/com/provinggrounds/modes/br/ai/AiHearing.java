@@ -180,7 +180,8 @@ final class AiHearing {
         TaczBot.aim(self, dist > 8);
         brain.lookAt(at);
         // 近處交火聲：架一下槍後，全隊狀態好就摸過去
-        if (priority(focus.kind()) >= 3 && focusUntil - now < 25 && self.getHealth() > self.getMaxHealth() * 0.7f) {
+        if (priority(focus.kind()) >= 3 && focusUntil - now < 25 && self.getHealth() > self.getMaxHealth() * 0.7f
+            && brain.mode() != SquadMode.SOLO) {
             brain.walkTo(focus.pos(), 6);
             brain.moving();
             brain.sprint = false;
