@@ -21,15 +21,16 @@
 - 伺服器數據介面 `ui/ServerStatsScreen`（各模式累計在 `data/PlayerDataManager`）。
 - 跑酷方塊 `block/ParkourBlock`／`ParkourCourse`（parkour_start／checkpoint／function／end；放置不可在伺服器端取消；存檔名 provinggrounds_parkour_blocks，勿與跑庫塔 `venue/Parkour` 的 provinggrounds_parkour 重名）。
 - 大廳子區域戰鬥 `venue/VenueCombat`（訓練場傷害歸零、迷你死鬥快速重生與配裝還原；30 格內依最近場地座標換區）。
-- AI 突襲應急 `AiAmbush`（`doAmbush` 戰術，威脅持續 60 tick）；跳傘分散 `AiLanding.pick`＋`GlobalSquadDropRegistry.TIERS`；游擊 `AiBrain.goalGuerrilla`。
+- AI 突襲應急 `AiAmbush`（由仲裁器呼叫，威脅持續 60 tick）；跳傘分散 `AiLanding.pick`＋`GlobalSquadDropRegistry.TIERS`；游擊 `AiBrain.goalGuerrilla`。
 - AI 高分段戰術 `AiPro`（轉角預瞄、補殺／架屍、決賽圈忍耐）；開關與數值在 `AiConfig`（[battle_royale.ai]）。蹲姿分三種旗標：`wantCrouch`（定點）、`wantStealthCrouch`（靜步）、`wantCombatDodgeCrouch`（蹲射，不受姿勢鎖定）。
 - AI 感知：視錐與認知累積在 `AiSenses`（總視野 150 度、8 格內瞬發）；子彈掠過與槍口火光 `BulletWatch`；消音冷槍 `AiSuppression`（不可把攻擊者座標寫進記憶）。
-- AI 進攻戰術 `AiPlaybook`；戰後舔包分派 `AiThirdParty.tickGuard`；新增戰術要同步改 `URGENT_TACTICS`／`ENGAGE_INDEX`。
+- AI 進攻戰術 `AiPlaybook`；戰後舔包分派 `AiThirdParty.tickGuard`；新增戰術要同步改 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
 - 大廳分隊：陣營隔離 `core/SquadValidator`（AI 隊編號 >= 1000）；AI 名單與上限 `AiRoster`（[battle_royale.squad]）。對戰玻璃復原 `modes/arena/GlassRestore`（[gun_game] glass_restore_seconds）。
 - 開局流程：`planPlane`（開局決定航線）→ `modes/br/ChunkPreloadQueue` 預熱 → `beginPlane` 分批登機；AI 跳機時間表 `DropSchedule`。狙擊數值 [weapons.sniper]（`core/GunBalance`）。
 - 空投保底戰利品 `modes/br/AirdropLoot`（戰利品表 br:crates/airdrop 只放槍、非瞄準鏡配件、投擲物；數值 [battle_royale.airdrop]）。
 - AI 受創反制 `AiRetaliate`（門檻為實際血量 [battle_royale.ai] zone_*；只能用偏移過的懷疑區域 `TeamBlackboard.threatCenter`，15 格內開火才可精準鎖定）。
-- AI 目標規範：新目標一律先過 `AiBrain.zoneAllows`；移動一律走 `walkTo／travel`（`AiProgress` 3 秒無進展→黑名單 400 tick）；進圈、躲雷、出毒火要設 `zoneMove`；戰術／目標有 40 tick 鎖定（`crisis`、`urgent` 例外），新增戰術要更新 `URGENT_TACTICS`／`ENGAGE_INDEX`。
+- AI 目標規範：新目標一律先過 `AiBrain.zoneAllows`；移動一律走 `walkTo／travel`（`AiProgress` 3 秒無進展→黑名單 400 tick）；進圈、躲雷、出毒火要設 `zoneMove`；戰術／目標有 40 tick 鎖定（`crisis`、`urgent` 例外），新增戰術要更新 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
+- AI 戰鬥架構（0.44.0）：情報層 `ThreatContext`（感官只寫情報）→ 仲裁器 `AiArbitrator` 的 4 個互斥主狀態（撤退打藥／掩體對槍／進攻／警戒架角，鎖定 30～40 tick，重創、跌破撤退血量、無槍貼臉才可插隊）→ 微操副層 `AiMicro`（只改當 tick 的移動與蹲跳，不改目的地）。`AiRetaliate`、`AiSuppression`、`AiAmbush`、`AiPlaybook`、`AiPro`、`AiKite` 只是主狀態的執行者：戰鬥行為加進仲裁器的狀態或變體，不要再往 `tactics` 清單加戰鬥戰術。監控器第二列固定 `[主狀態] | [情報] | [微操]`。數值在 [battle_royale.ai]。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；TACZ 只能在 `compat/` 以反射存取。
