@@ -322,6 +322,18 @@ final class AiBrain {
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
         boolean interrupt = checkEmergency() | checkCloseThreat() | ambushedUpClose;
+        if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
+        if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
+            TeamBlackboard squadNow = TeamBlackboard.of(self.getUUID());
+            if (isCommander()) {
+                if (now % 20 == 0) planIntent(squadNow);
+                if (TeamTactics.advantage(this)) {
+                    squadNow.intent = SquadIntent.ADVANCE;
+                    squadNow.intentPoint = squadNow.advantageAt;
+                }
+            }
+            TeamTactics.assignRoles(this);
+        }
         if (ambush.sense(target)) { // 突襲：1 tick 內放下手邊的事、重新決定
             loot.interrupt();
             if (self.isUsingItem() && combat.bestGunSlot(12) >= 0) support.interruptHealing();
@@ -1284,6 +1296,8 @@ final class AiBrain {
                 (self.getRandom().nextDouble() * 2 - 1) * error);
             TeamBlackboard.of(self.getUUID()).enemies.note(shooter.getUUID(), about,
                 near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
+            TeamBlackboard.of(self.getUUID()).mateHitAt = t;
+            TeamBlackboard.of(self.getUUID()).mateHitFrom = about;
         }
         AiSenses.Alert before = senses.alert;
         // 挨打太多：推出懷疑威脅區域並選反制策略（不寫入攻擊者的真實方向）

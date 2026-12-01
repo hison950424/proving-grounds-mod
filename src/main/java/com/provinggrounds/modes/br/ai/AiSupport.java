@@ -458,7 +458,13 @@ final class AiSupport {
         brain.nav.stop();
         brain.rescue.noteReading();
         for (DownedAlertInfo d : TeamBlackboard.of(self.getUUID()).downed.values()) {
-            if (d.victim.equals(id)) crouchBehind(d.attackerPos); // 矮掩體後蹲著拉人
+            if (!d.victim.equals(id)) continue;
+            crouchBehind(d.attackerPos); // 矮掩體後蹲著拉人
+            if (brain.now % 5 == 0 && brain.rescue.shouldAbortReading(d)) { // 煙快散或敵人繞出視線：主動中斷
+                br.interruptProgress(self);
+                delayRevive(brain.now + 40);
+                return false;
+            }
         }
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);

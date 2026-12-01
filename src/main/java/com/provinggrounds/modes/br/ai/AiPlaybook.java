@@ -63,14 +63,17 @@ final class AiPlaybook {
 
     private boolean canStart(TeamBlackboard squad, @Nullable AiSenses.Contact target) {
         long now = brain.now;
+        boolean rush = TeamTactics.advantage(brain); // 優勢窗口：不用等敵人躲滿 3 秒
         if (now < squad.nextPlay || !self.getUUID().equals(squad.leader) || target == null || target.visible || target.rough
-            || now - target.seenTick < 60 || now - target.seenTick > 200 || squad.intent == SquadIntent.REGROUP) return false;
+            || now - target.seenTick < (rush ? 10 : 60) || now - target.seenTick > 200
+            || (!rush && squad.intent == SquadIntent.REGROUP)) return false;
         double dist = target.pos.distanceTo(self.position());
         if (dist < 14 || dist > 60) return false;
         List<AiPlayer> mates = standing();
         if (mates.size() < 2) return false;
+        double need = rush ? AiConfig.advantageHealth() : AiConfig.pushRatio();
         for (AiPlayer m : mates) { // 全隊血量達標、都有槍才進攻
-            if (m.getHealth() < m.getMaxHealth() * AiConfig.pushRatio() || !m.hasGun()) return false;
+            if (m.getHealth() < m.getMaxHealth() * need || !m.hasGun()) return false;
         }
         return true;
     }
@@ -138,7 +141,8 @@ final class AiPlaybook {
                 if (big && index >= per * 3) { // 大編制：多的人留二線架槍，不擠同一條路
                     if (dist > 40) brain.walkTo(goal, 36);
                     else hold(aim);
-                } else if (index < (big ? per : Math.max(1, mates.size() / 2))) { // 牽制組：壓到 28 格內架著打
+                } else if (!big && TeamTactics.role(self) != null ? TeamTactics.role(self) != TeamTactics.Role.FLANKER
+                    : index < (big ? per : Math.max(1, mates.size() / 2))) { // 牽制組：壓到 28 格內架著打
                     if (dist > 28) brain.walkTo(goal, 26);
                     else if (age % 30 < 10) brain.combat.fireAtPoint(aim);
                     else hold(aim);
@@ -228,7 +232,10 @@ final class AiPlaybook {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (self.serverLevel().canSeeSky(BlockPos.containing(goal).above()) || !self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)
             || self.position().distanceToSqr(goal) > 30 * 30) return false;
-        if (TeamBlackboard.mates(self).stream().noneMatch(m -> m.hitWithin(80))) return false;
+        // 正門被架住（隊友挨打）或已經有隊友佔著正門：走側面的窗
+        double mine = self.position().distanceTo(goal);
+        if (TeamBlackboard.mates(self).stream().noneMatch(m -> m.hitWithin(80)
+            || (m != self && m.position().distanceTo(goal) < Math.min(7, mine)))) return false;
         if (windowFor != squad.playStart) {
             windowFor = squad.playStart;
             findWindow(goal);

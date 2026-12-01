@@ -253,6 +253,20 @@ final class TeamBlackboard {
     long siteExpires;
     final java.util.Set<net.minecraft.core.BlockPos> looted = new java.util.HashSet<>();
 
+    // 優勢窗口
+    long advantageUntil;
+    @Nullable Vec3 advantageAt;
+    String advantageWhy = "";
+    // 角色分工
+    final Map<UUID, TeamTactics.Role> roles = new HashMap<>();
+    long rolesUntil;
+    // 統一撤退集結點
+    @Nullable Vec3 retreatAnchorPos;
+    long retreatUntil, retreatPlanned = -1000;
+    // 隊友剛中彈的大概威脅位置（壓制手回擊用）
+    long mateHitAt = -1000;
+    @Nullable Vec3 mateHitFrom;
+
     /** 本隊決定跳機的時間（-1 = 還沒到）。 */
     long dropTick = -1;
     long nextLandingPick;

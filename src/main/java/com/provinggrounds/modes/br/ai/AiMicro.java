@@ -44,7 +44,25 @@ final class AiMicro {
     /** 監控器文字。 */
     String label() { return brain.now - noteTick <= 10 ? note : "無"; }
 
+    /** 戰鬥中跟隊友疊在一起時往側邊推開（掩體躲藏／探頭、扶人時不推）。 */
+    private void spacing() {
+        long now = brain.now;
+        double min = AiConfig.spacingDistance();
+        if (min <= 0 || brain.arbitrator.actedAt != now || brain.combat.throwing() || self.isUsingItem() || brain.nav.stairFooting()
+            || (brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding())
+            || com.provinggrounds.modes.BattleRoyaleMode.get().reviveTargetOf(self.getUUID()) != null) return;
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m == self || m.distanceToSqr(self) >= min * min || com.provinggrounds.modes.BattleRoyaleMode.get().isDowned(m.getUUID())) continue;
+            Vec3 away = self.position().subtract(m.position()).multiply(1, 0, 1);
+            away = away.lengthSqr() < 0.01 ? new Vec3(self.getId() % 2 == 0 ? 1 : -1, 0, 0) : away.normalize();
+            Vec3 want = brain.move.lengthSqr() > 0.01 ? brain.move.normalize().add(away.scale(0.5)) : away.scale(0.6);
+            steer(want);
+            return;
+        }
+    }
+
     void apply(@Nullable AiSenses.Contact target) {
+        spacing();
         if (!AiConfig.microEnabled()) return;
         long now = brain.now;
         boolean retreating = brain.arbitrator.retreating() && brain.support.isHealing();

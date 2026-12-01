@@ -367,6 +367,13 @@ final class AiSenses {
      * 救援用：from 到 to 的視線是否「安全地」斷掉——被方塊擋住，或穿過已完全展開且剩餘時間足夠的煙。
      * 剛丟出、還在飛、快散掉的煙都不算。
      */
+    /** 同上，但煙只要還能維持 minRemaining tick 就算（讀條中監看用）。 */
+    boolean stillBlocked(Vec3 from, Vec3 to, int minRemaining) {
+        if (self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
+            .getType() != HitResult.Type.MISS) return true;
+        return smokeScreens(from, to, minRemaining);
+    }
+
     boolean safelyBlocked(Vec3 from, Vec3 to) {
         ServerLevel level = self.serverLevel();
         if (level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS) {
@@ -376,10 +383,12 @@ final class AiSenses {
     }
 
     /** from 到 to 的視線穿過可靠的煙（已展開、剩餘時間足夠）。跟有沒有方塊無關。 */
-    boolean smokeScreens(Vec3 from, Vec3 to) {
+    boolean smokeScreens(Vec3 from, Vec3 to) { return smokeScreens(from, to, AiConfig.reviveSmokeMinTicks()); }
+
+    private boolean smokeScreens(Vec3 from, Vec3 to, int left) {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeRadiusRatio();
-        int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
+        int expand = AiConfig.reviveSmokeExpandTicks();
         if (SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left)) return true;
         double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
         AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);

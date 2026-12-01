@@ -28,6 +28,7 @@
 - 敵情統一記在 `TeamBlackboard.enemies`（`SquadIntel`，只在感知事件寫入）。
 - AI 掩體判定一律用 `AiCover.CoverTier`（`has`／`tierAt`／`hidesDowned`，假掩體不算）；救援視線用 `AiSenses.safelyBlocked`（煙要展開且剩餘時間足夠），一般感知用 `canSee`。
 - AI 統計 `AiMatchStatsTracker`（只收資料、不可影響決策）與管理員道具 `ai_tactical_analyzer`（`item/AiTacticalAnalyzerItem`，只在創造分頁、不進戰利品）；熱開關 [battle_royale.ai] enableMicroOverlays／enableCqcLockBreak／enableSafeRevive／autoExportStatsJson。
+- AI 小隊層戰術 `TeamTactics`（優勢窗口、角色分工、統一撤退集結點，寫進 `TeamBlackboard`；個人保命優先）。
 - AI 進攻戰術 `AiPlaybook`；戰後舔包分派 `AiThirdParty.tickGuard`；新增戰術要同步改 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
 - 大廳分隊：陣營隔離 `core/SquadValidator`（AI 隊編號 >= 1000）；AI 名單與上限 `AiRoster`（[battle_royale.squad]）。對戰玻璃復原 `modes/arena/GlassRestore`（[gun_game] glass_restore_seconds）。
 - 開局流程：`planPlane`（開局決定航線）→ `modes/br/ChunkPreloadQueue` 預熱 → `beginPlane` 分批登機；AI 跳機時間表 `DropSchedule`。狙擊數值 [weapons.sniper]（`core/GunBalance`）；擊殺時間基準與白名單 [weapons.balance]（步槍 1.5／衝鋒槍 1.3／機槍 1.55 秒；狙擊、手槍、霰彈、爆破沿用舊值），客戶端面板 `ui/GunTooltip` 用同一套算式。

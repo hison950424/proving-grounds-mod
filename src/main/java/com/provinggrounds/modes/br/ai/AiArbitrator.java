@@ -42,7 +42,7 @@ final class AiArbitrator {
     /** 這 tick 做的事（監控器顯示在主狀態括號裡）。 */
     private String detail = "";
     private long lockUntil, decidedAt = -1, variantUntil, nextVariant, nextCrossfire, nextBackstab, retreatFailed = -1;
-    private boolean interrupted;
+    private boolean interrupted, wasRush;
     // 貼臉豁免：認得的近距敵人（ID → 最後一次在近距內看到的 tick）
     private final java.util.Map<java.util.UUID, Long> knownCqcThreats = new java.util.HashMap<>();
     /** 繞背偵測：目前鎖定目標的夾角基準。 */
@@ -155,10 +155,12 @@ final class AiArbitrator {
         boolean crossed = hp < AiConfig.retreatRatio() && lastRatio >= AiConfig.retreatRatio();
         lastRatio = hp;
         boolean cornered = !armed() && target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 4 * 4;
-        boolean urgent = interrupted || crossed || (cornered && state != State.PUSH);
+        boolean rush = TeamTactics.advantage(brain);
+        boolean urgent = interrupted || crossed || (cornered && state != State.PUSH) || (rush && !wasRush);
+        wasRush = rush;
         interrupted = false;
         // 情報失效、也沒有進行中的戰術：離開戰鬥
-        if (!brain.threat.valid() && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
+        if (!brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
             && !brain.retaliate.active() && !brain.suppression.confused() && now >= variantUntil) {
             state = null;
             variant = Variant.NONE;
@@ -196,6 +198,8 @@ final class AiArbitrator {
         if (!standGround && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target)
             || brain.retaliate.retreating() || (variant == Variant.FAKE_RETREAT && now < variantUntil))) return State.RETREAT;
         if (guarding() || (seen && now < closeUntil)) return State.COVER; // 貼臉突發：反打
+        // 優勢窗口：沒有殘血的人一起壓上
+        if (TeamTactics.advantage(brain) && ratio() >= AiConfig.advantageHealth()) return State.PUSH;
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)
             || canPursue(target) || (!seen && brain.retaliate.flanking())) return State.PUSH;
         if (seen || (target != null && !target.rough && !target.shared && now - target.seenTick < 80)) return State.COVER;
@@ -305,6 +309,19 @@ final class AiArbitrator {
             }
             variant = Variant.NONE;
             variantUntil = 0;
+        }
+        // 全隊統一撤退：離集結點遠就先往那裡撤（敵人不在臉上時）
+        TeamTactics.planRetreat(brain);
+        TeamBlackboard team = squad();
+        Vec3 anchor = team.retreatAnchorPos;
+        if (anchor != null && now < team.retreatUntil && anchor.distanceToSqr(self.position()) > 6 * 6 && !brain.nav.failed()
+            && (target == null || !target.visible || target.pos.distanceToSqr(self.position()) > 14 * 14)) {
+            brain.travelFlat(anchor, 3);
+            brain.acceptRefusal();
+            brain.forceRun();
+            detail = "統一撤退";
+            brain.state = "統一撤退";
+            return true;
         }
         detail = "撤向掩體";
         if (brain.kite.tick(target)) {
@@ -469,6 +486,17 @@ final class AiArbitrator {
             brain.nav.priority = 2;
             return true;
         }
+        // 壓制手：隊友剛中彈、自己沒看到人，朝同一方向開火換血
+        TeamBlackboard team = squad();
+        Vec3 from = team.mateHitFrom;
+        if (TeamTactics.role(self) == TeamTactics.Role.SUPPRESSOR && from != null && now - team.mateHitAt < 20
+            && (target == null || !target.visible) && from.distanceToSqr(self.position()) < 45 * 45
+            && brain.combat.fireAtPoint(from.add(0, 1.4, 0))) {
+            brain.holdStill();
+            detail = "壓制換血";
+            brain.state = "壓制換血";
+            return true;
+        }
         if (brain.retaliate.active() && !(brain.retaliate.retreating() && standGround())
             && (target == null || !target.visible) && brain.retaliate.tick(target)) {
             detail = "架懷疑區域";
@@ -575,6 +603,7 @@ final class AiArbitrator {
             detail = brain.playbook.label();
             return true;
         }
+        if (rush(target)) return true;
         if (brain.retaliate.flanking() && brain.retaliate.tick(target)) {
             detail = "側翼搜剿";
             return true;
@@ -584,6 +613,34 @@ final class AiArbitrator {
             return true;
         }
         return false;
+    }
+
+    /** 優勢窗口：看得到就邊打邊逼近，看不到就朝破綻位置壓上。 */
+    private boolean rush(@Nullable AiSenses.Contact target) {
+        if (!TeamTactics.advantage(brain)) return false;
+        TeamBlackboard s = squad();
+        Vec3 at = s.advantageAt;
+        if (at == null) return false;
+        if (target != null && target.visible) {
+            if (target.pos.distanceToSqr(self.position()) > 16 * 16) {
+                brain.combat.suppress(target);
+                brain.walkTo(target.pos, 10);
+            } else if (!engage(target, true)) {
+                return false;
+            }
+        } else {
+            if (at.distanceToSqr(self.position()) < 4 * 4) {
+                s.advantageUntil = 0; // 到了沒人：結束
+                return false;
+            }
+            int gun = brain.combat.bestGunSlot(self.position().distanceTo(at));
+            if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
+            brain.walkTo(at, 3);
+            brain.lookAt(at.add(0, 1.4, 0));
+        }
+        detail = "優勢壓上(" + s.advantageWhy + ")";
+        brain.state = "優勢壓上";
+        return true;
     }
 
     private boolean canBackstab(@Nullable AiSenses.Contact target) {

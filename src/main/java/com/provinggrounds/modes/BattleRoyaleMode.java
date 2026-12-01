@@ -244,6 +244,11 @@ public class BattleRoyaleMode {
 
     /** 這位參賽者正在扶（已開始讀條或剛按下）的隊友；沒有回傳 null。 */
     @Nullable
+    public int reviveTicksLeft(UUID downed) {
+        Participant d = participants.get(downed);
+        return d == null ? 0 : Math.max(0, PGConfig.SERVER.brReviveSeconds.get() * 20 - d.reviveTicks);
+    }
+
     public UUID reviveTargetOf(UUID helper) {
         Participant h = participants.get(helper);
         if (h == null || !h.alive || h.downed || h.reviveIntent == null) return null;

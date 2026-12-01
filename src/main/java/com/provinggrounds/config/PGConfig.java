@@ -62,6 +62,8 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiIntelMemory;
     public final ForgeConfigSpec.DoubleValue brAiDropExclusive, brAiDropLateralMin, brAiDropLateralMax, brAiDropMaxDistance, brAiDropDive;
     public final ForgeConfigSpec.IntValue brAiDropSpacing;
+    public final ForgeConfigSpec.DoubleValue brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
+    public final ForgeConfigSpec.IntValue brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
     public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
@@ -482,6 +484,16 @@ public class PGConfig {
         brAiViewAlertCore = builder.comment("交戰或遭冷槍時的主視錐全角（度）").defineInRange("view_alert_core_degrees", 100.0, 30.0, 180.0);
         brAiSilencedRange = builder.comment("裝消音器的槍聲 AI 聽得到的距離（格）").defineInRange("silenced_hearing_range", 20.0, 4.0, 64.0);
         brAiWhizRadius = builder.comment("子彈從 AI 身邊幾格內掠過會讓它警覺").defineInRange("bullet_whiz_radius", 2.5, 0.5, 8.0);
+        brAiAdvantageHealth = builder.comment("優勢窗口：全隊平均血量與個人血量至少這個比例才壓上")
+            .defineInRange("advantage_min_health_ratio", 0.55, 0.2, 1.0);
+        brAiAdvantageRange = builder.comment("優勢窗口：多近聽到敵人倒地、打藥、換彈算破綻").defineInRange("advantage_hear_range", 25.0, 5.0, 64.0);
+        brAiAdvantageTicks = builder.comment("優勢窗口持續幾 tick").defineInRange("advantage_ticks", 100, 20, 600);
+        brAiRoleTicks = builder.comment("小隊角色分配鎖定幾 tick").defineInRange("role_lock_ticks", 100, 20, 600);
+        brAiSpacing = builder.comment("戰鬥中隊友間距小於幾格就側向推開（0 = 關閉）").defineInRange("squad_spacing_distance", 3.5, 0.0, 8.0);
+        brAiPathExposed = builder.comment("救援路徑連續暴露超過幾格就先遮蔽").defineInRange("revive_path_exposed_limit", 4.0, 1.0, 32.0);
+        brAiAbortSmoke = builder.comment("讀條中：煙剩不到幾 tick 視為快散（剩餘讀條比這短就撐完）")
+            .defineInRange("revive_abort_smoke_ticks", 30, 0, 200);
+        brAiEmergencyBleed = builder.comment("倒地者剩幾 tick 流血死亡時放寬救援條件").defineInRange("revive_emergency_bleed_ticks", 100, 0, 600);
         brAiDropExclusive = builder.comment("AI 跳傘：別隊已登記的落點幾格內不能再選").defineInRange("drop_exclusive_distance", 160.0, 120.0, 200.0);
         brAiDropLateralMin = builder.comment("AI 跳傘：優先挑航線兩側橫向至少幾格的房區").defineInRange("drop_lateral_min", 60.0, 0.0, 180.0);
         brAiDropLateralMax = builder.comment("AI 跳傘：優先挑航線兩側橫向最多幾格的房區").defineInRange("drop_lateral_max", 140.0, 20.0, 300.0);

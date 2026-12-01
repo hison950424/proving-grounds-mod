@@ -82,6 +82,9 @@ public class AiPlayer extends ServerPlayer {
 
     boolean hasGun() { return brain.combat.bestGunSlot(20) >= 0; }
 
+    /** 正在撤退打藥狀態。 */
+    boolean retreating() { return brain.arbitrator.retreating() && server.getTickCount() - brain.arbitrator.actedAt < 40; }
+
     /** 聽到敵方槍聲：記進小隊敵情表（只有大概位置）。 */
     void noteGunfire(Vec3 heard, boolean silenced) {
         if (brain.status.deaf || brain.status.blind) return;

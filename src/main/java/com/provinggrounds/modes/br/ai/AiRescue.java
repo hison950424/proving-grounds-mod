@@ -92,6 +92,53 @@ public final class AiRescue {
         squad.rescueActive = self.server.getTickCount();
     }
 
+    private long pathChecked = -1000;
+    @Nullable private Vec3 exposedAt;
+
+    /** 流血快死了（預設剩 5 秒內）。 */
+    private boolean dying(DownedAlertInfo info) { return info.bleedUntil - brain.now <= AiConfig.emergencyBleedTicks(); }
+
+    /** 讀條中：快拉起來了就撐完；否則有威脅重新看得到倒地者（含煙快散掉）就中斷。 */
+    boolean shouldAbortReading(DownedAlertInfo info) {
+        if (!AiConfig.safeReviveEnabled() || dying(info)
+            || BattleRoyaleMode.get().reviveTicksLeft(info.victim) <= AiConfig.abortSmokeTicks()) return false;
+        Vec3 body = info.pos.add(0, 0.5, 0);
+        for (Vec3 eye : threatEyes(info)) {
+            if (!brain.senses.stillBlocked(eye, body, AiConfig.abortSmokeTicks())) return true;
+        }
+        return false;
+    }
+
+    /** 走過去的路上有沒有連續一段暴露在敵方槍線（每 2.5 格抽樣）；有就回傳那段中點。 */
+    @Nullable
+    private Vec3 exposedStretch(DownedAlertInfo info, List<Vec3> threats) {
+        if (brain.now - pathChecked < 20) return exposedAt;
+        pathChecked = brain.now;
+        exposedAt = null;
+        if (threats.isEmpty()) return null;
+        List<Vec3> route = brain.nav.route(info.pos, brain.now);
+        if (route.isEmpty()) route = List.of(info.pos);
+        Vec3 from = self.position();
+        double run = 0;
+        Vec3 start = null;
+        for (Vec3 node : route) {
+            double length = from.distanceTo(node);
+            for (double d = 0; d < length; d += 2.5) {
+                Vec3 p = from.lerp(node, d / length);
+                if (exposed(threats, p)) {
+                    if (start == null) start = p;
+                    run += 2.5;
+                    if (run >= AiConfig.pathExposedLimit() + 1) return exposedAt = start.lerp(p, 0.5);
+                } else {
+                    run = 0;
+                    start = null;
+                }
+            }
+            from = node;
+        }
+        return null;
+    }
+
     /** 附近有隊友倒地（這時沒藥的人不盲目撤退，就地架槍掩護）。 */
     boolean involved() {
         for (DownedAlertInfo d : TeamBlackboard.of(self.getUUID()).downed.values()) {
@@ -249,6 +296,8 @@ public final class AiRescue {
         if (!AiConfig.safeReviveEnabled()) return true; // 開關關閉：不做安全閘門（原本的清點條件仍在）
         List<Vec3> threats = threatEyes(info);
         if (threats.isEmpty()) return true;
+        // 瀕死緊急放寬：只要有矮掩體擋著，或一顆煙罩在人身上就搶拉
+        if (dying(info) && (solidCovered(threats, info.pos, 2.0) || brain.senses.smokeCovers(info.pos))) return true;
         return !exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || covered(threats, info.pos));
     }
 
@@ -298,6 +347,7 @@ public final class AiRescue {
                 if (br.isDowned(m.getUUID()) || m.getUUID().equals(d.victim) || m.distanceToSqr(d.pos) > 64 * 64) continue;
                 float ratio = m.getHealth() / m.getMaxHealth();
                 double score = Math.sqrt(m.distanceToSqr(d.pos)) - ratio * 20 + (m.pushing() ? 30 : 0)
+                    - (TeamTactics.role(m) == TeamTactics.Role.MEDIC_REARGUARD ? 20 : 0)
                     + (ratio < AiConfig.retreatRatio() ? 40 : 0) + (blocked ? 200 : safe ? 0 : 60)
                     - (m.getUUID().equals(squad.rescuer) && d.victim.equals(squad.rescueVictim) ? 8 : 0); // 避免一直換人
                 if (score < bestScore) {
@@ -374,14 +424,16 @@ public final class AiRescue {
         boolean rescuer = self.getUUID().equals(squad.rescuer);
         boolean blocked = forbidden(squad, info);
         // 近處有直接看得到的敵人：先打（救援優先級一律較低）
-        double close = AiConfig.reviveCloseThreat();
+        double close = dying(info) ? 12 : AiConfig.reviveCloseThreat();
+        double near = dying(info) ? 12 : CLEAR;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             if (c.visible && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < close * close) {
                 if (rescuer) gaveUp(info, AiMatchStatsTracker.GiveUp.CLOSE_THREAT);
                 return false;
             }
         }
-        if (target != null && target.visible && (target.id.equals(info.attacker) || target.pos.distanceToSqr(info.pos) < CLEAR * CLEAR)) {
+        if (target != null && target.visible && ((!dying(info) && target.id.equals(info.attacker))
+            || target.pos.distanceToSqr(info.pos) < near * near)) {
             if (rescuer) gaveUp(info, AiMatchStatsTracker.GiveUp.CLOSE_THREAT);
             return false;
         }
@@ -424,7 +476,18 @@ public final class AiRescue {
             return smokePending && target == null && holdPost(info);
         }
         boolean quiet = now - info.lastDanger >= QUIET;
-        if (quiet && !brain.support.reviveDelayed()) { // 敵人視線已由安全閘門（敵情表）把關
+        if ((quiet || dying(info)) && !brain.support.reviveDelayed()) { // 敵人視線已由安全閘門（敵情表）把關
+            // 走過去的路會長段暴露：先丟煙遮路，沒煙就等
+            Vec3 gap = AiConfig.safeReviveEnabled() && !dying(info) && mate.distanceTo(self) > 3 ? exposedStretch(info, threats) : null;
+            if (gap != null) {
+                show("[救援判定: 路徑暴露-先遮蔽]");
+                if (smoker == null && AiItems.findThrowable(self, AiItems.SMOKE) >= 0 && (smoked == null || now - smoked > 100)
+                    && brain.combat.throwSmoke(gap)) {
+                    squad.rescueSmoke.put(info.victim, now);
+                    return true;
+                }
+                return holdPost(info);
+            }
             show(smokeUp ? "[救援判定: 煙幕掩護生效-執行安全救援]" : "[救援判定: 掩體遮蔽-執行安全救援]");
             squad.rescueActive = now;
             brain.state = "扶起隊友";

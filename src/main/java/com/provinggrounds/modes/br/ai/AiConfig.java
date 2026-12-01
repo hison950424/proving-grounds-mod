@@ -34,6 +34,14 @@ final class AiConfig {
     static double viewAlertCore() { return get(PGConfig.SERVER.brAiViewAlertCore, 100.0); }
     static double silencedRange() { return get(PGConfig.SERVER.brAiSilencedRange, 20.0); }
     static double whizRadius() { return get(PGConfig.SERVER.brAiWhizRadius, 2.5); }
+    static double advantageHealth() { return get(PGConfig.SERVER.brAiAdvantageHealth, 0.55); }
+    static double advantageHearRange() { return get(PGConfig.SERVER.brAiAdvantageRange, 25.0); }
+    static int advantageTicks() { return get(PGConfig.SERVER.brAiAdvantageTicks, 100); }
+    static int roleTicks() { return get(PGConfig.SERVER.brAiRoleTicks, 100); }
+    static double spacingDistance() { return get(PGConfig.SERVER.brAiSpacing, 3.5); }
+    static double pathExposedLimit() { return get(PGConfig.SERVER.brAiPathExposed, 4.0); }
+    static int abortSmokeTicks() { return get(PGConfig.SERVER.brAiAbortSmoke, 30); }
+    static int emergencyBleedTicks() { return get(PGConfig.SERVER.brAiEmergencyBleed, 100); }
     static double dropExclusive() { return get(PGConfig.SERVER.brAiDropExclusive, 160.0); }
     static double dropLateralMin() { return get(PGConfig.SERVER.brAiDropLateralMin, 60.0); }
     static double dropLateralMax() { return get(PGConfig.SERVER.brAiDropLateralMax, 140.0); }
