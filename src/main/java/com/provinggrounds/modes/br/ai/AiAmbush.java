@@ -115,7 +115,7 @@ final class AiAmbush implements IAiTacticalModule {
         brain.snapLook(target.pos.add(target.aim));
         if (brain.now >= nextMelee && dist < 2.6) {
             Player enemy = self.serverLevel().getPlayerByUUID(target.id); // 正看著的敵人
-            if (enemy != null) {
+            if (enemy != null && self.distanceToSqr(enemy) < 3.5 * 3.5) { // 本人真的在旁邊（看到的可能是分身）
                 if (blade) {
                     LrBot.swing(self, enemy);
                 } else {

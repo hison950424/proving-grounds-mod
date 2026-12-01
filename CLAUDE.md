@@ -28,6 +28,7 @@
 - 敵情統一記在 `TeamBlackboard.enemies`（`SquadIntel`，只在感知事件寫入）。
 - AI 掩體判定一律用 `AiCover.CoverTier`（`has`／`tierAt`／`hidesDowned`，假掩體不算）；救援視線用 `AiSenses.safelyBlocked`（煙要展開且剩餘時間足夠），一般感知用 `canSee`。
 - AI 統計 `AiMatchStatsTracker`（只收資料、不可影響決策）與管理員道具 `ai_tactical_analyzer`（`item/AiTacticalAnalyzerItem`，只在創造分頁、不進戰利品）；熱開關 [battle_royale.ai] enableMicroOverlays／enableCqcLockBreak／enableSafeRevive／autoExportStatsJson。
+- 特殊道具對 AI：真人靠客戶端產生的效果（新增或修改道具時要一起做 AI 版）放 `modes/br/ai/AiSpecialEffects`，影響視覺的放 `AiSenses`（毒氣、擬態、殘影分身、敵我不分）。
 - AI 撤退打藥掩體：一律走 `AiSupport.findCover`（`AiCover.fanBlocked` 扇形三射線＋`AiCover.inset` 內縮）與 `approachCover`（到位半徑、最多內挪一次；`brain.precisionStep` 時微操停手）；超時原地打藥 `startHealHere`、讀條中貼臉反打 `AiArbitrator.checkHealBreach`。
 - AI 小隊層戰術 `TeamTactics`（優勢窗口、角色分工、統一撤退集結點，寫進 `TeamBlackboard`；個人保命優先）。
 - AI 進攻戰術 `AiPlaybook`；戰後舔包分派 `AiThirdParty.tickGuard`；新增戰術要同步改 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。

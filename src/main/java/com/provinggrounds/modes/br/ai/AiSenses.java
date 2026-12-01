@@ -4,6 +4,8 @@ import com.provinggrounds.core.Hitbox;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.GlowManager;
 import com.provinggrounds.special.ScannerManager;
+import com.provinggrounds.special.SpecialRegistry;
+import com.provinggrounds.special.entity.DecoyEntity;
 import com.provinggrounds.special.SpecialWorld;
 import com.provinggrounds.core.TeamManager;
 import net.minecraft.server.level.ServerLevel;
@@ -190,6 +192,7 @@ final class AiSenses {
     private int reaction(UUID id, double dist) {
         Meter m = meters.get(id);
         int react = dist <= 8 || (m != null && m.memory) ? 2 : alerted ? 2 + self.getRandom().nextInt(2) : 5 + self.getRandom().nextInt(4);
+        if (self.confusedSides()) react += 8; // 敵我不分：先猶豫是誰
         if (m != null && m.peripheral && dist > 8) react += 3; // 餘光發現要先轉頭對準
         return react;
     }
@@ -203,14 +206,16 @@ final class AiSenses {
 
     void update(long now) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id));
+        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id)
+            || (TeamManager.get().isSameTeam(c.id, self.getUUID()) && !self.confusedSides())); // 效果結束：忘掉認錯的隊友
         if (alert != null && now - alert.tick() > 100) alert = null;
         hits.removeIf(h -> now - h.tick() > 60);
         // 每 3 tick 全面掃描；已經看著的敵人每 tick 追蹤（瞄準才跟得上）
         boolean full = (now + self.getId()) % SCAN_EVERY == 0;
-        if (full) readScanners(br, now);
+        if (full && !self.hudJammed()) readScanners(br, now);
         for (ServerPlayer t : self.serverLevel().players()) {
-            if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
+            if (t == self || !br.isAliveParticipant(t.getUUID())
+                || (TeamManager.get().isSameTeam(t.getUUID(), self.getUUID()) && !self.mistakes(t))) continue;
             Contact c = contacts.get(t.getUUID());
             Meter pending = meters.get(t.getUUID());
             boolean building = pending != null && pending.value > 0 && pending.value < 1;
@@ -250,6 +255,7 @@ final class AiSenses {
             c.shared = false;
             c.rough = false;
         }
+        seeDecoys(br, now);
     }
 
     /** 偵測器（自己用的，或全場可見的爆破系列）與發光地圖紅點：跟玩家 HUD 拿到的資訊一樣多。 */
@@ -298,6 +304,40 @@ final class AiSenses {
     }
 
     private static final double CLOSE_AWARE = 8;
+    /** 中毒氣時最遠看得清楚幾格。 */
+    private static final double GAS_VIEW = 12;
+
+    /** 殘影分身：本人沒被看到時，把看得到的敵方分身當成他本人（會朝分身開火）。 */
+    private void seeDecoys(BattleRoyaleMode br, long now) {
+        if (self.blinded() || self.lookingUp()) return;
+        double range = self.hasEffect(SpecialRegistry.GASSED.get()) ? GAS_VIEW : AiTuning.VIEW_RANGE;
+        for (DecoyEntity decoy : AiFrameCache.decoys(self.serverLevel())) {
+            UUID owner = decoy.owner();
+            if (decoy.isRemoved() || owner == null || !br.isAliveParticipant(owner)
+                || TeamManager.get().isSameTeam(owner, self.getUUID())) continue;
+            Contact c = contacts.get(owner);
+            if (c != null && c.visible && !c.shared) continue; // 本人（或另一個分身）正看著
+            Vec3 at = decoy.position();
+            if (self.distanceTo(decoy) > range || (self.distanceTo(decoy) > CLOSE_AWARE && offAngle(at) > AiConfig.viewTotal() / 2)
+                || !canSee(self.getEyePosition(), at.add(0, 1.6, 0))) continue;
+            if (c == null) {
+                c = new Contact(owner);
+                contacts.put(owner, c);
+            }
+            if (now - c.seenTick > 3) {
+                c.since = now;
+                c.react = reaction(owner, self.distanceTo(decoy));
+            }
+            c.pos = at;
+            c.vel = decoy.getDeltaMovement().multiply(1, 0, 1);
+            c.aim = new Vec3(0, 1.6, 0);
+            c.seenTick = now;
+            c.visible = true;
+            c.shared = false;
+            c.rough = false;
+            c.facingAway = false;
+        }
+    }
 
     /** 目標偏離頭部朝向幾度（水平）。 */
     private double offAngle(Vec3 point) {
@@ -310,11 +350,13 @@ final class AiSenses {
     /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
-        if (self.blinded() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
+        if (self.blinded() || self.lookingUp() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())
+            || t.hasEffect(SpecialRegistry.MIMIC.get())) return null; // 擬態：看起來就是一個箱子
         double range = AiTuning.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
+        if (self.hasEffect(SpecialRegistry.GASSED.get())) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);

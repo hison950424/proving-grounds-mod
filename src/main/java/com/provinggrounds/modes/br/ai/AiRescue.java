@@ -437,6 +437,7 @@ public final class AiRescue {
 
     /** 處理倒地隊友。回傳 false = 讓出給戰鬥或其他行為。 */
     boolean tick(@Nullable AiSenses.Contact target) {
+        if (brain.effects.brainwashed()) return false; // 洗腦：不能按互動鍵扶人
         BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         squad.downed.values().removeIf(d -> {

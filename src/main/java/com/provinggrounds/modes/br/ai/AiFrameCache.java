@@ -2,6 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.SmokeTweaks;
 import com.provinggrounds.core.TeamManager;
+import com.provinggrounds.special.entity.DecoyEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
@@ -23,6 +24,8 @@ final class AiFrameCache {
     @Nullable private static ServerLevel smokeLevel;
     private static final List<Entity> SMOKES = new ArrayList<>();
 
+    private static final List<DecoyEntity> DECOYS = new ArrayList<>();
+
     private static long teamTick = -1;
     private static final Map<String, List<AiPlayer>> TEAMS = new HashMap<>();
 
@@ -42,7 +45,14 @@ final class AiFrameCache {
         teamTick = -1;
         smokeLevel = null;
         SMOKES.clear();
+        DECOYS.clear();
         TEAMS.clear();
+    }
+
+    /** 這個世界目前的殘影分身（不含掉線分身），跟煙幕清單同一趟掃出來。 */
+    static List<DecoyEntity> decoys(ServerLevel level) {
+        smokes(level);
+        return DECOYS;
     }
 
     /** 這個世界目前的煙幕彈實體（含還沒冒煙的；呼叫端照舊檢查實體 tick 數）。 */
@@ -52,8 +62,11 @@ final class AiFrameCache {
             smokeTick = now;
             smokeLevel = level;
             SMOKES.clear();
+            DECOYS.clear();
             for (Entity e : level.getAllEntities()) {
-                if (e != null && SmokeTweaks.isSmoke(e)) SMOKES.add(e);
+                if (e == null) continue;
+                if (SmokeTweaks.isSmoke(e)) SMOKES.add(e);
+                else if (e instanceof DecoyEntity d && !d.isBody()) DECOYS.add(d);
             }
         }
         return SMOKES;

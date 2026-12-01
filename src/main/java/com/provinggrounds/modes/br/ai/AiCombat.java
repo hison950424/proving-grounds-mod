@@ -508,6 +508,7 @@ final class AiCombat {
     /** 開一槍；沒有點放停頓，只受槍本身射速限制。 */
     private void fire(Vec3 aim) {
         long now = brain.now;
+        if (brain.effects.lookingUp()) return; // 正抬頭看天
         if (brain.status.stunned) { // 準心晃動
             aim = aim.add((self.getRandom().nextDouble() - 0.5) * 2.4, (self.getRandom().nextDouble() - 0.5) * 1.6,
                 (self.getRandom().nextDouble() - 0.5) * 2.4);
@@ -520,6 +521,8 @@ final class AiCombat {
         float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
         self.setSprinting(false);
         brain.sprint = false;
+        yaw += brain.effects.yawError(now);
+        pitch += brain.effects.pitchError(now);
         switch (TaczBot.shoot(self, pitch, yaw)) {
             case NEED_DRAW -> {
                 TaczBot.draw(self);
@@ -544,6 +547,7 @@ final class AiCombat {
 
     /** 射線上有隊友就先不開槍。 */
     private boolean teammateInLine(Vec3 aim) {
+        if (brain.effects.confusedSides()) return false; // 敵我不分：分不出擋在前面的是誰
         Vec3 eye = self.getEyePosition();
         for (ServerPlayer p : self.serverLevel().players()) {
             if (p == self || p.isSpectator() || !TeamManager.get().isSameTeam(p.getUUID(), self.getUUID())) continue;
@@ -869,7 +873,7 @@ final class AiCombat {
             brain.snapLook(pos.add(c.aim));
             if (dist < 2.4 && brain.now >= nextMelee && c.visible) {
                 Player target = self.serverLevel().getPlayerByUUID(c.id); // 正看著的敵人
-                if (target != null) LrBot.swing(self, target);
+                if (target != null && self.distanceToSqr(target) < 3.5 * 3.5) LrBot.swing(self, target); // 看到的可能是分身
                 nextMelee = brain.now + 14;
             }
             return true;
@@ -1131,7 +1135,7 @@ final class AiCombat {
     }
 
     private boolean throwNow(Set<String> ids, Vec3 target) {
-        if (throwTicks >= 0) return false;
+        if (throwTicks >= 0 || brain.effects.brainwashed()) return false; // 洗腦：切不到投擲物
         int from = AiItems.findThrowable(self, ids);
         if (from < 0) return false;
         brain.select(HotbarRules.THROW, AiBrain.Prio.USE);

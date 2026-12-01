@@ -136,6 +136,7 @@ final class AiBrain {
         this.threat = new ThreatContext(this);
         this.arbitrator = new AiArbitrator(this);
         this.micro = new AiMicro(this);
+        this.effects = new AiSpecialEffects(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -218,13 +219,17 @@ final class AiBrain {
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-            for (AiSenses.Contact c : senses.contacts.values()) if (c.visible && !c.shared) squad.report(self, c);
-            squad.receive(self, senses.contacts, now);
+            for (AiSenses.Contact c : senses.contacts.values()) {
+                if (c.visible && !c.shared && !TeamManager.get().isSameTeam(c.id, self.getUUID())) squad.report(self, c);
+            }
+            if (!effects.jammed()) squad.receive(self, senses.contacts, now); // 顯示干擾器：看不到隊友標的情報
             noteDangers(squad);
         }
+        effects.tick(now);
         think(br);
         micro.apply(target);
-        bag.tick();
+        if (!effects.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
+        if (effects.rooted()) holdStill(); // 定身中不算卡住
         watchdog();
         apply();
         AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode()); // 只記錄，不影響行為
@@ -254,6 +259,8 @@ final class AiBrain {
     private static final int URGENT_TACTICS = 9, RETREAT_INDEX = 13, REVIVE_INDEX = 15, COMBAT_INDEX = 17;
     /** 這 tick 的射線預算。 */
     final AiRayBudget rays = new AiRayBudget();
+    /** 特殊道具的強制效果（真人靠客戶端產生的那些）。 */
+    final AiSpecialEffects effects;
 
     private final AiProgress progress = new AiProgress();
     // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
@@ -941,6 +948,7 @@ final class AiBrain {
     /** 自己親眼看到（或偵測器給的）敵人寫進小隊敵情表。 */
     private void noteSightings(TeamBlackboard squad) {
         for (AiSenses.Contact c : senses.contacts.values()) {
+            if (TeamManager.get().isSameTeam(c.id, self.getUUID())) continue; // 認錯的隊友不寫進敵情表
             if (c.visible && !c.shared) {
                 if ((now + self.getId()) % 5 == 0) squad.enemies.note(c.id, c.pos, 1, 1, now);
             } else if (c.rough && now - c.seenTick < 2) {
@@ -1497,6 +1505,7 @@ final class AiBrain {
     boolean select(int slot, Prio prio) {
         Inventory inv = self.getInventory();
         if (board.altar != null) return inv.selected == slot; // 讀祭壇中不換手
+        if (effects.brainwashed()) return inv.selected == slot; // 洗腦：不能切換快捷欄
         if (grantedTick != now) {
             grantedTick = now;
             granted = prio;
@@ -1628,6 +1637,7 @@ final class AiBrain {
         // 門口、低天花板下一律不跳（會撞頭原地蹦）
         if (jump && nav.forceYaw == null && nav.jumpForbidden(move)) jump = false;
         self.setJumping(jump);
+        effects.afterInput();
     }
 
     // ── 圈與巡邏 ─────────────────────────────────────────────────────────────

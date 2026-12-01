@@ -57,6 +57,18 @@ public class AiPlayer extends ServerPlayer {
 
     boolean blinded() { return brain.status.blind; }
 
+    /** 被「欸你看」叫到抬頭（特殊道具呼叫）。 */
+    public void forceLookUp() { brain.effects.lookUp(); }
+
+    boolean lookingUp() { return brain.effects.lookingUp(); }
+
+    /** 敵我不分：是不是把這位隊友認成敵人。 */
+    boolean mistakes(net.minecraft.server.level.ServerPlayer mate) { return brain.effects.mistakes(mate); }
+
+    boolean hudJammed() { return brain.effects.jammed(); }
+
+    boolean confusedSides() { return brain.effects.confusedSides(); }
+
     /** 有子彈從身邊掠過（BulletWatch）。 */
     void bulletNear(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
         try {

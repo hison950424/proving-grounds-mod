@@ -799,6 +799,7 @@ final class AiNavigator {
 
     /** 面向牆、起跳、在空中抓住牆頂翻上去。 */
     private void climb(Vec3 end, double nx, double nz, double ny, double h) {
+        if (com.provinggrounds.special.ActionLock.rooted(self)) return; // 定身：不能翻爬
         if (ny < 0.5 || h > (eave > 0 ? 3.0 : 1.7) || h < 0.05) return;
         Vec3 forward = new Vec3(nx / h, 0, nz / h);
         // 頭上有外凸屋簷：先退開一格多，起跳後往前越過屋簷邊緣

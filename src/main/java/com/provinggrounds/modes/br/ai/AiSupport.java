@@ -87,7 +87,7 @@ final class AiSupport {
      */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
         if (healing) return true;
-        if (breacher() != null) return false; // 敵人貼臉：先打
+        if (breacher() != null || brain.effects.brainwashed()) return false; // 敵人貼臉：先打；洗腦：切不到醫療品
         float hp = self.getHealth() / self.getMaxHealth();
         boolean visible = threat != null && threat.visible;
         if (hp >= (visible ? LOW_HEALTH : 0.75f) || AiItems.countMedical(self) == 0) return false;
@@ -176,7 +176,8 @@ final class AiSupport {
 
     /** 撤退找掩體找太久：目前位置還算安全就原地蹲下打藥。 */
     boolean startHealHere(@Nullable AiSenses.Contact threat) {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null
+            || brain.effects.brainwashed()) return false;
         if (!safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) return false;
         healing = true;
         healStart = brain.now;
@@ -242,7 +243,7 @@ final class AiSupport {
     boolean startZoneHealing(Circle circle, @Nullable AiSenses.Contact threat) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         double dps = br.zoneDamagePerSecond();
-        if (healing || dps <= 0) return false;
+        if (healing || dps <= 0 || brain.effects.brainwashed()) return false;
         if (threat != null && (threat.visible || (brain.now - threat.seenTick < 60 && threat.pos.distanceToSqr(self.position()) < 15 * 15))) return false;
         if (brain.senses.alert != null && brain.now - brain.senses.alert.tick() < 40) return false;
         double survive = self.getHealth() / dps; // 幾秒後倒地
@@ -292,7 +293,7 @@ final class AiSupport {
      * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。
      */
     boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
         double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
         double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;
         Inventory inv = self.getInventory();
@@ -337,7 +338,7 @@ final class AiSupport {
 
     /** 假撤退反殺：原地打回復量最小（讀條最短）的藥。沒藥或不缺血回傳 false。 */
     boolean startQuickHeal() {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
         Inventory inv = self.getInventory();
         int best = -1;
         float bestAmount = Float.MAX_VALUE;
@@ -364,7 +365,7 @@ final class AiSupport {
 
     /** 拉扯躲好之後原地補血：優先 CAR，其次 AI-2，再來才是 Surv12。沒藥或不缺血回傳 false。 */
     boolean startKiteHeal() {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
         Inventory inv = self.getInventory();
         int best = -1, bestRank = 0;
         for (int i = 0; i < 36; i++) {
@@ -428,6 +429,10 @@ final class AiSupport {
         }
         if (healCrouch) brain.forceCrouch = true;
         if (useTicks < 0) {
+            if (brain.effects.brainwashed()) { // 洗腦：切不到醫療品那一格
+                stopHealing();
+                return false;
+            }
             int from = chooseMedicine();
             if (from < 0) {
                 stopHealing();
@@ -742,6 +747,7 @@ final class AiSupport {
 
     /** 撿隊友的復活牌、帶到祭壇復活。 */
     boolean tickCards() {
+        if (brain.effects.brainwashed()) return false; // 洗腦：不能互動撿牌與讀祭壇
         BattleRoyaleMode br = BattleRoyaleMode.get();
         Circle circle = br.circle();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());

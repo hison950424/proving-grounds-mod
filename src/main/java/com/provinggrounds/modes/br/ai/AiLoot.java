@@ -92,6 +92,7 @@ final class AiLoot {
 
     /** geared = 裝備齊全：只順手撿好東西、搜空投與隊友通報的箱子，不再逐箱翻找。 */
     boolean tick(boolean geared) {
+        if (brain.effects.brainwashed()) return false; // 洗腦：不能互動開箱
         this.geared = geared;
         if ((brain.now + self.getId()) % 40 == 0) equipSpareArmor();
         deliverNearby();

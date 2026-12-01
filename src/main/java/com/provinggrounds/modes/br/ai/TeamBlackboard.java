@@ -197,7 +197,7 @@ final class TeamBlackboard {
         double best = Double.MAX_VALUE;
         for (AiPlayer m : standing) {
             for (AiSenses.Contact c : m.contacts().values()) {
-                if (!c.visible || c.shared) continue;
+                if (!c.visible || c.shared || TeamManager.get().isSameTeam(c.id, m.getUUID())) continue;
                 double score = c.pos.distanceTo(m.position()) - (c.id.equals(crossEnemy) ? 200 : 0)
                     - (m.getUUID().equals(leader) ? 120 : 0) // 指揮官看到的敵人優先
                     - (m.getUUID().equals(suppressor) ? 100 : 0);
