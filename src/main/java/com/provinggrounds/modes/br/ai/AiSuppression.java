@@ -44,6 +44,9 @@ final class AiSuppression {
 
     boolean confused() { return brain.now < confusedUntil; }
 
+    /** 迷惘時猜的威脅方向（隨便挑的一邊，不是敵人位置）。 */
+    Vec3 guess() { return retreat != null ? retreat : self.position().add(20, 0, 0); }
+
     /** 這個攻擊者是不是「看不到來源的消音冷槍」。 */
     boolean hidden(ServerPlayer shooter, boolean silenced) {
         return silenced && shooter.distanceTo(self) > CONFUSE_RANGE && !brain.senses.sees(shooter.getUUID());

@@ -134,6 +134,9 @@ final class TeamBlackboard {
     /** 側翼包抄的人 → 左（1）或右（-1）。 */
     final Map<UUID, Integer> zoneFlankers = new HashMap<>();
 
+    /** 全隊最近一筆有效威脅情報（統一情報層寫入）。 */
+    @Nullable ThreatContext.Intel intel;
+
     // 進攻戰術
     @Nullable AiPlaybook.Play play;
     @Nullable Vec3 playTarget;

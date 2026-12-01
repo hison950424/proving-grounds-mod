@@ -53,6 +53,8 @@ final class AiBrain {
     final AiHearing hearing;
     final AiKite kite;
     final AiThirdParty thirdParty;
+    /** 統一威脅情報層。 */
+    final ThreatContext threat;
     final AIBlackboard board = new AIBlackboard();
     // 緊急中斷偵測
     private long lastHit;
@@ -128,6 +130,7 @@ final class AiBrain {
         this.suppression = new AiSuppression(this);
         this.playbook = new AiPlaybook(this);
         this.retaliate = new AiRetaliate(this);
+        this.threat = new ThreatContext(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -160,6 +163,7 @@ final class AiBrain {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
+            threat.clear();
             apply();
             return;
         }
@@ -241,7 +245,7 @@ final class AiBrain {
     private final AiProgress progress = new AiProgress();
     private final AiAmbush ambush;
     final AiPro pro;
-    private final AiSuppression suppression;
+    final AiSuppression suppression;
     private final AiPlaybook playbook;
     private final AiRetaliate retaliate;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
@@ -309,10 +313,10 @@ final class AiBrain {
             loot.interrupt();
             if (self.isUsingItem() && combat.bestGunSlot(12) >= 0) support.interruptHealing();
             board.raiseEmergency(now);
-            tactic = null;
             goal = null;
             interrupt = true;
         }
+        threat.update(target);
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
