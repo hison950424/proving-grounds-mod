@@ -46,6 +46,9 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **新任務交接（2026-12-01 晚上，上一個對話記憶約 83% 交接）**：使用者送來 `docs/PLAN_v0.44.0.md`（版號升 0.44.0、物資箱強化、AI 戰鬥架構收斂重構），**尚未開始實作**。版號依使用者要求改為 0.44.0（網路版本是否同步改要看程式裡的版本標籤；計畫書寫「連線版本一致」，未指定網路協定號 44 是否變動，動手前先確認程式寫法，不確定就問使用者）。AI 重構很大，建議分批提交：版號＋物資箱 → 情報層 ThreatContext → 主狀態仲裁（取代 AiRetaliate／AiSuppression／AiPlaybook／AiAmbush／AiPro 等各自搶權）→ 微操副層 → 監控器格式；每批可各自編譯。
+  - 注意：目前 AI 程式在 `modes/br/ai/`，戰術清單在 `AiBrain.tactics`（改順序要同步 `URGENT_TACTICS`／`ENGAGE_INDEX`）；使用者之前所有批次都已編譯成功（`2e90dac`），但遊戲內幾乎沒實測。
+  - 工作方式（上一個對話實測有效）：Windows 上用 `py`（`python` 是假的商店捷徑）寫小腳本做精確取代、保留 UTF-8 無 BOM 與換行；發佈頁用 `gh release edit`。0.44.0 是新版號：CHANGELOG 新增 0.44.0 段、建 `v0.44.0` 標籤與 Release（不附 jar，因為部署批次檔從 GitHub Releases 抓更新內容），舊標籤不動。
 - **接手重點（2026-12-01 18:03）**：`2e90dac` 編譯成功（jar 18:03，含 874265d、54ba03f、6c5c62a、08705bc、e319d42、2e90dac 六批）。下一步是遊戲內實測（`docs/TESTING.md` Y、X、W、V、U、T 與更早各段），修正實測問題優先於新功能。下面條目寫的「尚未編譯」以本條為準。版本 0.43.1、網路版本 44。流程：改完 → 提交 → CHANGELOG 0.43.1 段 → 推 `feature/phase1-setup` → `gh release edit v0.43.1 --notes-file <該段>`（不附 jar）；不自己編譯；繁體中文白話回覆。對話記憶約 82%，到 90% 提醒使用者並開新對話（把這條規則帶過去）。
 - **AI 懷疑威脅區域（2026-12-01，網路版本 44，尚未編譯）**：取代上一批的精準鎖定；測試 `docs/TESTING.md` Y1～Y4。874265d 起共六批都還沒確認能編譯；下一步一定先請使用者編譯。對話記憶約 83%。
 - **AI 受創鎖敵（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` X1～X3。自行決定：傷害門檻 6／8 視為 20 血單位（100 血時 30／40）。874265d 起的批次都還沒確認能編譯；下一步先請使用者編譯。對話記憶約 80%。
