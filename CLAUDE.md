@@ -13,7 +13,7 @@
 
 ## 3. 現有遊戲機制摘要
 - 大逃殺：`modes/BattleRoyaleMode`、`modes/br/`（含排位 RankSystem）。模式分「娛樂」「競技」。
-- AI 敵人：`modes/br/ai/`（大廳名單 `AiRoster`、本體 `AiPlayer`＝假的 ServerPlayer、反透視感知 `AiSenses`、行為 `AiBrain`／`AiCombat`／`AiSupport`／`AiLoot`、自製尋路 `AiPathfinder`／`AiNavigator`、追擊戰術 `AiTactics`、搶制高點 `AiHighGround`、爆破脫困與救援 `AiBreach`、聽覺 `AISoundEventBus`／`AiHearing`（只給聲音種類與 ±1.5 格的大概位置）、拉扯換點 `AiKite`（門檻 `[battle_royale.ai] kite_hp_threshold_ratio`）、勸架與舔包警戒 `AiThirdParty`、落點 `AiLanding`、數值 `AiTuning`、管理員監控 `AiDebug`＝道具 `ai_debug`／`/pg debug ai`；沒有難度分級、視野前方 180 度、開箱需 4.5 格內無遮擋且準心對準；觀戰附身按背包鍵唯讀看目標物品 `SpectateInvPacket`；復活牌發光只送同隊存活隊友）；槍與近戰走 `compat/TaczBot`、`compat/LrBot`。AI 程式不可直接讀敵人座標；AI 不寫入玩家永久數據。
+- AI 敵人：`modes/br/ai/`（大廳名單 `AiRoster`、本體 `AiPlayer`＝假的 ServerPlayer、反透視感知 `AiSenses`、行為 `AiBrain`／`AiCombat`／`AiSupport`／`AiLoot`、自製尋路 `AiPathfinder`／`AiNavigator`、追擊戰術 `AiTactics`、搶制高點 `AiHighGround`、爆破脫困與救援 `AiBreach`、聽覺 `AISoundEventBus`／`AiHearing`（只給聲音種類與 ±1.5 格的大概位置）、拉扯換點 `AiKite`（門檻 `[battle_royale.ai] kite_hp_threshold_ratio`）、勸架與舔包警戒 `AiThirdParty`、落點 `AiLanding`、三層狀態機在 `AiBrain`（戰略 10 tick／戰術 5 tick／執行每 tick，新行為加進 `tactics` 或 `goals`）、黑板 `AIBlackboard`（鎖定時間、失敗目標黑名單）與小隊 `TeamBlackboard`（原 AiSquad，含交叉火力分工）、尋路排隊 `AiPathScheduler`、10 秒進度看門狗（定點行為要呼叫 `holdStill()`）、數值 `AiTuning`、管理員監控 `AiDebug`＝道具 `ai_debug`／`/pg debug ai`；沒有難度分級、視野前方 180 度、開箱需 4.5 格內無遮擋且準心對準；觀戰附身按背包鍵唯讀看目標物品 `SpectateInvPacket`；復活牌發光只送同隊存活隊友）；槍與近戰走 `compat/TaczBot`、`compat/LrBot`。AI 程式不可直接讀敵人座標；AI 不寫入玩家永久數據。
 - 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
 - 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`；模式規則 `DomGear`。
 - 醫療品三階數值 `compat/LrMedical`（反射改 lrtactical）；團隊初始手槍 `ArenaClass.Kits.STARTER_PISTOL`、補品上限 4。

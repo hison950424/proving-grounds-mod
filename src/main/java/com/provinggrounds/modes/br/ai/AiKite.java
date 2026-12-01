@@ -37,7 +37,7 @@ final class AiKite {
         this.self = brain.self;
     }
 
-    private static double threshold() {
+    static double threshold() {
         try {
             return PGConfig.SERVER.brAiKiteHpRatio.get();
         } catch (IllegalStateException e) {

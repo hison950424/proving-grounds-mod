@@ -46,6 +46,8 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **發佈規則（2026-12-01 起）**：每次更新完成後把更新內容寫進 `CHANGELOG.md`（版號由使用者指定，目前 0.43.1）並推上 GitHub；**不發佈 jar**、不建 Release／標籤，除非使用者另外要求。
+- **AI 分層狀態機＋小隊戰術（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` G1～G8。`AiSquad` 改名 `TeamBlackboard`。看門狗不保證百分之百脫困（沒有傳送保底）。
 - **AI 聽覺＋冠軍戰術（2026-12-01，網路版本 44，已提交、尚未編譯）**：測試 `docs/TESTING.md` F1～F10。簡化處：聲音位置不做牆壁衰減；勸架只靠聽到的槍聲位置分兩群；清邊只調整目的地到圈邊（尋路不避開圈中心）；封路只在有目擊／聲音情報且敵人較低時丟投擲物。
 - **AI 13 項更新（2026-12-01，網路版本 44，已提交、尚未編譯）**：測試 `docs/TESTING.md` E1～E14。`AiDifficulty` 已刪除（改 `AiTuning`）；新增 `AiHighGround`、`AiBreach`、`AiDebug`、`SpectateInvPacket`／`SpectateInventoryScreen`、`AiDebugPacket`／`AiDebugRenderer`。簡化處：制高點只抽樣評估高度與物資點、爆破只處理四個水平方向 1～2 格牆、監控器圖示借用望遠鏡。
 - **AI 旋轉樓梯防摔（2026-12-01，網路版本 43，已提交、尚未編譯）**：`AiPathfinder.Step.precise`、`AiNavigator.guardLedge/watchFall/stairBans`；測試 `docs/TESTING.md` D1～D4。接續 0.43.1（需求裡寫的 v0.43.4 是筆誤，使用者已確認）。

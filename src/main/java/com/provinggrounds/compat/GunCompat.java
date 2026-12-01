@@ -41,6 +41,24 @@ public final class GunCompat {
         return active != null && active.canAttach(gun, attachment);
     }
 
+    /** 配件的部位（SCOPE、EXTENDED_MAG…）；查不到回傳 null。 */
+    @javax.annotation.Nullable
+    public static String attachmentType(net.minecraft.world.item.ItemStack attachment) {
+        return active == null ? null : active.attachmentType(attachment);
+    }
+
+    /** 配件 ID；查不到回傳 null。 */
+    @javax.annotation.Nullable
+    public static String attachmentId(net.minecraft.world.item.ItemStack attachment) {
+        return active == null ? null : active.attachmentId(attachment);
+    }
+
+    /** 槍上某部位目前裝的配件 ID；空著回傳空字串，查不到回傳 null。 */
+    @javax.annotation.Nullable
+    public static String installedAttachmentId(net.minecraft.world.item.ItemStack gun, String type) {
+        return active == null || gun.isEmpty() ? null : active.installedAttachmentId(gun, type);
+    }
+
     /** 物品的槍械分類；沒有槍械模組時一律 NONE。 */
     public static GunClass classify(net.minecraft.world.item.ItemStack stack) {
         return active == null ? GunClass.NONE : active.classify(stack);

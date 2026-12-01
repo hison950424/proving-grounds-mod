@@ -139,6 +139,7 @@ final class AiLoot {
             return true;
         }
         brain.lookAt(center(pos));
+        brain.holdStill();
         if (!aimingAt(pos)) return true; // 準心還沒轉到箱子上
         if (open == null) {
             if (be instanceof CrateBlockEntity crate && crate.isFake()) { // 假箱：跟玩家一樣觸發陷阱
@@ -161,6 +162,15 @@ final class AiLoot {
             }
         }
         return true;
+    }
+
+    /** 看門狗：放棄目前要去的箱子或掉落物（箱子 30 秒內不再去）。 */
+    void abandon() {
+        if (target != null) {
+            brain.board.ban(target, brain.now);
+            finish();
+        }
+        if (ground != null) dropGround();
     }
 
     private AABB bounds(BlockPos pos) {
@@ -191,7 +201,7 @@ final class AiLoot {
         interrupt();
         if (target != null) {
             visited.add(target);
-            AiSquad.of(self.getUUID()).tips.remove(target, self.getUUID());
+            TeamBlackboard.of(self.getUUID()).tips.remove(target, self.getUUID());
         }
         target = null;
         brain.nav.stop();
@@ -207,10 +217,23 @@ final class AiLoot {
         MapRegistry.BRMap map = br.getMap();
         if (map == null) return null;
         Circle circle = br.circle();
+        BlockPos found = findAmong(br, map, circle);
+        return found != null && brain.board.banned(found, brain.now) ? skipBanned(found) : found;
+    }
+
+    /** 選到黑名單裡的：記成搜過，下一輪換別的。 */
+    @Nullable
+    private BlockPos skipBanned(BlockPos p) {
+        visited.add(p);
+        return null;
+    }
+
+    @Nullable
+    private BlockPos findAmong(BattleRoyaleMode br, MapRegistry.BRMap map, @Nullable Circle circle) {
         BlockPos best = null;
         double bestDist = SEARCH * SEARCH;
         // 隊友通報「這箱裡有你要的東西」
-        for (var tip : AiSquad.of(self.getUUID()).tips.entrySet()) {
+        for (var tip : TeamBlackboard.of(self.getUUID()).tips.entrySet()) {
             BlockPos p = tip.getKey();
             if (!tip.getValue().equals(self.getUUID())) continue;
             double d = p.distSqr(self.blockPosition()) * 0.3;
@@ -285,9 +308,9 @@ final class AiLoot {
 
     /** 隊友正在搜這一個，或已經指定給別的隊友。 */
     private boolean claimed(BlockPos p) {
-        UUID told = AiSquad.of(self.getUUID()).tips.get(p);
+        UUID told = TeamBlackboard.of(self.getUUID()).tips.get(p);
         if (told != null && !told.equals(self.getUUID())) return true;
-        for (AiPlayer mate : AiSquad.mates(self)) {
+        for (AiPlayer mate : TeamBlackboard.mates(self)) {
             if (mate != self && p.equals(mate.brainTarget())) return true;
         }
         return false;
@@ -320,7 +343,8 @@ final class AiLoot {
             for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
-                if (d >= bestDist || ignored.contains(e.getUUID()) || outside(circle, e.blockPosition())) continue;
+                if (d >= bestDist || ignored.contains(e.getUUID()) || outside(circle, e.blockPosition())
+                    || brain.board.banned(e.blockPosition(), brain.now)) continue;
                 if (d > 36 && !brain.senses.inView(e.position())) continue;
                 if (!brain.senses.canSee(self.getEyePosition(), e.position().add(0, 0.25, 0)) || claimed(e)) continue;
                 if (wants(self, e.getItem())) {
@@ -339,7 +363,7 @@ final class AiLoot {
     }
 
     private boolean claimed(ItemEntity e) {
-        for (AiPlayer mate : AiSquad.mates(self)) {
+        for (AiPlayer mate : TeamBlackboard.mates(self)) {
             if (mate != self && mate.brainItem() == e) return true;
         }
         return false;
@@ -387,7 +411,7 @@ final class AiLoot {
 
     private List<AiPlayer> standingMates() {
         List<AiPlayer> out = new ArrayList<>();
-        for (AiPlayer m : AiSquad.mates(self)) {
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
             if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID())) out.add(m);
         }
         return out;
@@ -415,7 +439,7 @@ final class AiLoot {
                     parcels.add(new Parcel(mate.getUUID(), s.copy()));
                     box.setChanged();
                 } else if (!carrying(mate.getUUID(), s)) {
-                    AiSquad.of(self.getUUID()).tips.putIfAbsent(pos.immutable(), mate.getUUID());
+                    TeamBlackboard.of(self.getUUID()).tips.putIfAbsent(pos.immutable(), mate.getUUID());
                 }
                 break;
             }
@@ -493,6 +517,12 @@ final class AiLoot {
         if (s.isEmpty() || s.is(PGBlocks.REVIVE_CARD.get())) return false;
         if (s.getItem() instanceof BackpackItem) return Backpack.level(s) > Backpack.level(p);
         if (AiItems.isGun(s)) return gunSlotFor(p, s) >= 0;
+        if (GunCompat.isAttachment(s)) {
+            for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
+                if (AiItems.attachmentUpgrade(p.getInventory().getItem(g), s)) return true;
+            }
+            return false;
+        }
         if (s.getItem() instanceof ArmorItem armor) {
             double score = AiItems.armorScore(s);
             if (score <= AiItems.armorScore(p.getItemBySlot(armor.getEquipmentSlot())) + 0.1) return false;
@@ -641,16 +671,20 @@ final class AiLoot {
         if (!GunCompat.isAttachment(s)) return false;
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = self.getInventory().getItem(g);
-            if (!AiItems.isGun(gun) || !GunCompat.canAttach(gun, s)) continue;
+            if (!AiItems.attachmentUpgrade(gun, s)) continue;
             ItemStack old = GunCompat.installAttachment(self, gun, s.copyWithCount(1));
             if (old == null) continue;
-            if (!old.isEmpty()) { // 原本就有配件：裝回去，不換
-                GunCompat.installAttachment(self, gun, old);
-                continue;
-            }
             ItemStack rest = s.copy();
             rest.shrink(1);
-            crate.setItem(slot, rest);
+            if (rest.isEmpty()) {
+                crate.setItem(slot, old); // 換下來的舊配件放回原處
+            } else {
+                crate.setItem(slot, rest);
+                if (!old.isEmpty()) {
+                    HotbarRules.insert(self, old);
+                    if (!old.isEmpty()) HotbarRules.dropAtFeet(self, old);
+                }
+            }
             return true;
         }
         return false;

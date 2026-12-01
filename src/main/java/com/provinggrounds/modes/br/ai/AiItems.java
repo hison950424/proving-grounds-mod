@@ -52,6 +52,35 @@ final class AiItems {
         };
     }
 
+    /** 槍上裝的是高倍鏡（TACZ 的 scope_ 系列；sight_ 是紅點之類）。 */
+    static boolean scoped(ItemStack gun) {
+        String id = GunCompat.installedAttachmentId(gun, "SCOPE");
+        return id != null && id.contains("scope");
+    }
+
+    /** 這個配件裝到這把槍上算不算升級：該部位空著、步槍／狙擊把紅點換成倍鏡、擴容彈匣換更高級。 */
+    static boolean attachmentUpgrade(ItemStack gun, ItemStack attachment) {
+        if (!isGun(gun) || !GunCompat.canAttach(gun, attachment)) return false;
+        String type = GunCompat.attachmentType(attachment), id = GunCompat.attachmentId(attachment);
+        if (type == null || id == null) return false;
+        String now = GunCompat.installedAttachmentId(gun, type);
+        if (now == null) return false;
+        if (now.isEmpty()) return true;
+        if (type.equals("SCOPE")) {
+            String kind = gunType(gun);
+            return (kind.equals("rifle") || kind.equals("sniper")) && id.contains("scope") && !now.contains("scope");
+        }
+        return type.equals("EXTENDED_MAG") && magLevel(id) > magLevel(now);
+    }
+
+    /** 擴容彈匣等級（ID 裡最後一個數字）。 */
+    private static int magLevel(String id) {
+        for (int i = id.length() - 1; i >= 0; i--) {
+            if (Character.isDigit(id.charAt(i))) return id.charAt(i) - '0';
+        }
+        return 0;
+    }
+
     static boolean isCloseRange(String type) {
         return type.equals("shotgun") || type.equals("smg") || type.equals("pistol");
     }

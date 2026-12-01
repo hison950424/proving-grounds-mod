@@ -12,16 +12,16 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 檔案: AiSquad.java
+ * 檔案: TeamBlackboard.java
  * 目的: AI 小隊共享的資料：共同的跳傘落點，以及隊友「親眼看到或被打到」才有的情報（仍然反透視）。
  *   情報全隊都收得到。
  */
-final class AiSquad {
+final class TeamBlackboard {
 
     /** 一筆分享情報。from = 分享者當時位置。 */
     record Report(AiSenses.Contact contact, UUID sender, Vec3 from) {}
 
-    private static final Map<String, AiSquad> SQUADS = new HashMap<>();
+    private static final Map<String, TeamBlackboard> SQUADS = new HashMap<>();
     private static long gameId;
 
     /** 共享物資記憶：箱子位置 → 指定去拿的隊友。 */
@@ -31,6 +31,76 @@ final class AiSquad {
     final Map<UUID, Vec3> trapped = new HashMap<>();
     /** 隊友即將從外面爆破（受困者 → 爆點）。 */
     final Map<UUID, Vec3> incoming = new HashMap<>();
+
+    // 交叉火力
+    @Nullable private UUID crossEnemy, suppressor;
+    private Vec3 suppressDir = new Vec3(1, 0, 0);
+    private long crossUntil, nextAssign;
+    private final Map<UUID, Integer> sides = new HashMap<>();
+
+    /** 倒地隊友身上最近一次放煙的時間。 */
+    final Map<UUID, Long> rescueSmoke = new HashMap<>();
+
+    /** 隊長（第一位站著的隊員）每秒分配一次：共同目標、一名正面壓制手，其他人往兩側包抄。 */
+    void coordinate(AiPlayer self, long now) {
+        if (now < nextAssign) return;
+        List<AiPlayer> standing = mates(self);
+        standing.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
+        if (standing.isEmpty() || standing.get(0) != self) return;
+        nextAssign = now + 20;
+        if (standing.size() < 2) {
+            crossUntil = 0;
+            return;
+        }
+        // 目標：原本的還看得到就沿用，否則挑任何隊員看得到、最近的
+        UUID chosen = null;
+        AiPlayer front = null;
+        AiSenses.Contact seen = null;
+        double best = Double.MAX_VALUE;
+        for (AiPlayer m : standing) {
+            for (AiSenses.Contact c : m.contacts().values()) {
+                if (!c.visible || c.shared) continue;
+                double score = c.pos.distanceTo(m.position()) - (c.id.equals(crossEnemy) ? 200 : 0)
+                    - (m.getUUID().equals(suppressor) ? 100 : 0);
+                if (score < best) {
+                    best = score;
+                    chosen = c.id;
+                    front = m;
+                    seen = c;
+                }
+            }
+        }
+        if (front == null) return; // 暫時沒人看到：沿用到過期
+        crossEnemy = chosen;
+        crossUntil = now + 100;
+        Vec3 dir = new Vec3(front.getX() - seen.pos.x, 0, front.getZ() - seen.pos.z);
+        if (dir.lengthSqr() > 0.01) suppressDir = dir.normalize();
+        if (!front.getUUID().equals(suppressor)) sides.clear();
+        suppressor = front.getUUID();
+        int next = 1;
+        for (AiPlayer m : standing) {
+            if (m == front) continue;
+            Vec3 mine = new Vec3(m.getX() - seen.pos.x, 0, m.getZ() - seen.pos.z);
+            double cross = suppressDir.z * mine.x - suppressDir.x * mine.z; // 目前偏向哪一側
+            if (!sides.containsKey(m.getUUID())) {
+                sides.put(m.getUUID(), Math.abs(cross) > 6 ? (cross > 0 ? 1 : -1) : next);
+                next = -next;
+            }
+        }
+    }
+
+    /** 目前小隊集火的目標；沒有回傳 null。 */
+    @Nullable
+    UUID focusEnemy(long now) { return now < crossUntil ? crossEnemy : null; }
+
+    /** 0 = 不用包抄（壓制手、沒分工、目標不同）；±1 = 往哪一側包抄。 */
+    int flankSide(UUID self, @Nullable UUID enemy, long now) {
+        if (now >= crossUntil || enemy == null || !enemy.equals(crossEnemy) || self.equals(suppressor)) return 0;
+        return sides.getOrDefault(self, 0);
+    }
+
+    /** 敵人 → 正面壓制手的水平方向。 */
+    Vec3 suppressDir() { return suppressDir; }
 
     // 勸架
     @Nullable Vec3 fight;
@@ -68,13 +138,13 @@ final class AiSquad {
         return alertPoint;
     }
 
-    static AiSquad of(UUID member) {
+    static TeamBlackboard of(UUID member) {
         long now = BattleRoyaleMode.get().currentGameId();
         if (now != gameId) {
             SQUADS.clear();
             gameId = now;
         }
-        return SQUADS.computeIfAbsent(TeamManager.get().teamKey(member), k -> new AiSquad());
+        return SQUADS.computeIfAbsent(TeamManager.get().teamKey(member), k -> new TeamBlackboard());
     }
 
     /** 把自己親眼看到的情報告訴隊友。 */

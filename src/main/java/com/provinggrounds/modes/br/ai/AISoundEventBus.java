@@ -37,9 +37,9 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AISoundEventBus {
 
-    public enum Kind { GUNFIRE, EXPLOSION, DOWNED, HEAL, THROW, BREAK, SPRINT, WALK }
+    public enum Kind { GUNFIRE, EXPLOSION, DOWNED, HEAL, THROW, RELOAD, BREAK, SPRINT, WALK }
 
-    private static final double GUN = 64, SILENCED = 32, BREAK = 24, SPRINT = 20, WALK = 10;
+    private static final double GUN = 64, SILENCED = 32, BREAK = 24, SPRINT = 20, WALK = 10, RELOAD = 10;
     private static final double ERROR = 1.5;
 
     /** 上次檢查腳步時的位置。 */
@@ -129,6 +129,7 @@ public final class AISoundEventBus {
                 if (ActionSounds.isMedical(p.getUseItem())) emit(p.getUUID(), Kind.HEAL, p.position(), medical);
                 else if (ActionSounds.isThrowable(p.getUseItem())) emit(p.getUUID(), Kind.THROW, p.position(), throwable);
             }
+            if (com.provinggrounds.compat.TaczBot.isReloading(p)) emit(p.getUUID(), Kind.RELOAD, p.position(), RELOAD);
             Vec3 before = LAST_POS.put(p.getUUID(), p.position());
             if (before == null) continue;
             double dx = p.getX() - before.x, dz = p.getZ() - before.z, moved = dx * dx + dz * dz;

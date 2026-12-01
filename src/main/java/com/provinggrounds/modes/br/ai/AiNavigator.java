@@ -29,21 +29,25 @@ import java.util.Map;
  *       蹲下、趴下、使用物品時本來就走得慢，改用 0.5 格判定。
  *       樓梯與轉角逐格走到正中心、只用步行速度，腳邊懸空時拉回中心；爬樓梯中途摔落超過 1.5 格，
  *       那座樓梯 8 秒內算成高成本，改走別條路。
+ *       完整尋路要向 AiPathScheduler 排隊拿額度；同一個目標連續兩次走不到就列入黑板黑名單 30 秒。
  *       被矮門楣擋住時先蹲、還過不去就趴；門口與低天花板下不跳；室內原地打轉 2 秒就找通往室外的門、樓梯或玻璃脫困。
  */
 final class AiNavigator {
 
-    /** 每個伺服器 tick 最多幾單位的尋路（跨樓層的大範圍搜尋算 3 單位）。 */
-    private static final int SEARCHES_PER_TICK = 3;
     private static final int NODES = 2000, NODES_MULTI_FLOOR = 5000;
     private static final int STUCK_TICKS = 30;
     /** 摔落超過這個高度就算從樓梯上掉下來；那座樓梯懲罰多久。 */
     private static final double FALL_LIMIT = 1.5;
     private static final int STAIR_BAN_TICKS = 160;
-    private static long budgetTick;
-    private static int budgetUsed;
 
     private final AiPlayer self;
+    private final AIBlackboard board;
+    /** 尋路排隊優先級（2 緊急、1 一般）。 */
+    int priority = 1;
+    /** 目前的目標在黑名單裡，拒絕前往。 */
+    private boolean refused;
+    /** 目前的目標只看水平位置（不列入黑名單）。 */
+    private boolean flatGoal;
     @Nullable private List<AiPathfinder.Step> path;
     private int index;
     private Vec3 stepFrom = Vec3.ZERO;
@@ -106,7 +110,10 @@ final class AiNavigator {
     /** 正在走樓梯或轉角節點：只能用步行速度。 */
     boolean walkOnly;
 
-    AiNavigator(AiPlayer self) { this.self = self; }
+    AiNavigator(AiPlayer self, AIBlackboard board) {
+        this.self = self;
+        this.board = board;
+    }
 
     @Nullable
     Vec3 goal() { return goal; }
@@ -118,7 +125,7 @@ final class AiNavigator {
 
     /** 試算一次走不走得到（受每 tick 尋路額度限制；沒額度當作走不到）。 */
     boolean reachable(Vec3 to, long now) {
-        if (!takeBudget(now, 2)) return false;
+        if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return false;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
             stairBans, NODES_MULTI_FLOOR).reached();
@@ -148,7 +155,17 @@ final class AiNavigator {
     }
 
     /** 一直走不到目前的目標。 */
-    boolean failed() { return stuck >= 6; }
+    boolean failed() { return refused || stuck >= 6; }
+
+    /** 看門狗：丟掉所有路徑與脫困狀態重新來。 */
+    void hardReset() {
+        stop();
+        penalties.clear();
+        escape = null;
+        forced = AiPathfinder.Posture.STAND;
+        nextRepath = 0;
+        refused = false;
+    }
 
     /** 每 tick 開始時清掉輸出。 */
     void resetOutputs() {
@@ -175,10 +192,18 @@ final class AiNavigator {
     /** 往目標走一步（每 tick 呼叫）。anyHeight = 目標高度不重要。回傳 true = 已到達 near 格以內。 */
     boolean moveTo(Vec3 target, double near, boolean anyHeight, long now) {
         resetOutputs();
+        refused = false;
         double dx = target.x - self.getX(), dz = target.z - self.getZ();
         if (dx * dx + dz * dz <= near * near && (anyHeight || Math.abs(target.y - self.getY()) < 1.8)) {
             stop();
             return true;
+        }
+        flatGoal = anyHeight;
+        if (!anyHeight && board.banned(BlockPos.containing(target), now)) { // 試過兩次走不到：30 秒內不去
+            path = null;
+            goal = target;
+            refused = true;
+            return false;
         }
         double changed = goal == null ? Double.MAX_VALUE
             : Math.pow(goal.x - target.x, 2) + Math.pow(goal.z - target.z, 2) + (anyHeight ? 0 : Math.pow(goal.y - target.y, 2) * 4);
@@ -232,7 +257,8 @@ final class AiNavigator {
         }
 
         boolean used = path == null || (index >= path.size() && now - lastSearch >= 8);
-        if (climbJumpTicks == 0 && !falling && (used || now >= nextRepath)) search(target, near, anyHeight, now);
+        boolean due = used || (now >= nextRepath && !board.locked(AIBlackboard.Lock.PATH, now));
+        if (climbJumpTicks == 0 && !falling && due) search(target, near, anyHeight, now);
         checkStuck(now);
 
         Vec3 dir = Vec3.ZERO;
@@ -452,7 +478,8 @@ final class AiNavigator {
 
     private void search(Vec3 target, double near, boolean anyHeight, long now) {
         boolean multiFloor = waypoint == null && !anyHeight && Math.abs(target.y - self.getY()) > 2.5;
-        if (!takeBudget(now, multiFloor ? 3 : 1)) return;
+        if (!AiPathScheduler.acquire(self.getUUID(), priority, now)) return;
+        board.lock(AIBlackboard.Lock.PATH, now);
         penalties.values().removeIf(t -> t < now);
         stairBans.values().removeIf(t -> t < now);
         Map<BlockPos, Long> costly = new HashMap<>(penalties);
@@ -463,6 +490,9 @@ final class AiNavigator {
             waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES);
         path = r.steps();
         index = 0;
+        // 一步都走不近：算這個目標失敗一次
+        if (!anyHeight && !r.reached() && goal != null && (r.steps().isEmpty()
+            || r.steps().get(r.steps().size() - 1).pos().distanceToSqr(self.position()) < 2.25)) board.fail(goal, now);
         if (!r.enclosed()) trappedSince = -1;
         else if (trappedSince < 0) trappedSince = now;
         stepFrom = self.position();
@@ -562,15 +592,6 @@ final class AiNavigator {
         }
     }
 
-    private static boolean takeBudget(long now, int units) {
-        if (now != budgetTick) {
-            budgetTick = now;
-            budgetUsed = 0;
-        }
-        if (budgetUsed >= SEARCHES_PER_TICK) return false;
-        budgetUsed += units;
-        return true;
-    }
 
     /** 連續 1.5 秒淨水平位移不到 2 格（原地或小範圍迂迴）：清路徑、把附近標成高成本、跳開。 */
     private void checkStuck(long now) {
@@ -582,6 +603,7 @@ final class AiNavigator {
         // 旋轉樓梯水平繞小圈但高度有在變，不算卡住
         if (dx * dx + dz * dz < limit * limit && Math.abs(self.getY() - checkPos.y) < 1.0) {
             stuck++;
+            if (!flatGoal && goal != null) board.fail(goal, now); // 移動超時
             unstickTicks = 10;
             unstickSide = self.getRandom().nextBoolean() ? 1 : -1;
             BlockPos at = path != null && index < path.size() ? BlockPos.containing(path.get(index).pos()) : self.blockPosition();
@@ -590,8 +612,9 @@ final class AiNavigator {
             }
             path = null;
             waypoint = null;
-        } else if (stuck > 0 && dx * dx + dz * dz > 9) {
-            stuck--;
+        } else if (dx * dx + dz * dz > 9) {
+            board.progressed();
+            if (stuck > 0) stuck--;
         }
         checkPos = self.position();
         checkTick = now;

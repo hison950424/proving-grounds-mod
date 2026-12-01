@@ -66,6 +66,15 @@ public interface GunAdapter {
     /** 這個物品是不是槍械配件（瞄具、槍口、握把、槍托、雷射、擴充彈匣…；子彈不算）。兩端都可呼叫。 */
     default boolean isAttachment(net.minecraft.world.item.ItemStack stack) { return false; }
 
+    /** 配件的部位名稱；查不到回傳 null。 */
+    default String attachmentType(net.minecraft.world.item.ItemStack attachment) { return null; }
+
+    /** 配件 ID；查不到回傳 null。 */
+    default String attachmentId(net.minecraft.world.item.ItemStack attachment) { return null; }
+
+    /** 槍上某部位的配件 ID；空著回傳空字串，查不到回傳 null。 */
+    default String installedAttachmentId(net.minecraft.world.item.ItemStack gun, String type) { return null; }
+
     /** 這把槍能不能裝這個配件（只看能不能裝，不管槍上是不是已經裝了同類型）。兩端都可呼叫。 */
     default boolean canAttach(net.minecraft.world.item.ItemStack gun, net.minecraft.world.item.ItemStack attachment) { return false; }
 

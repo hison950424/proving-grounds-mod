@@ -55,6 +55,13 @@ final class AiBreach {
         return AiItems.findThrowable(self, AiItems.EXPLOSIVES) >= 0;
     }
 
+    boolean retreating() { return blast != null; }
+
+    /** 看門狗保底：附近有可以炸的牆、規則允許、身上有手榴彈就直接炸。 */
+    boolean force(@Nullable Circle circle) {
+        return allowed() && armed() && blast == null && blow(circle);
+    }
+
     /** 丟完正在退開躲爆炸。 */
     boolean tickRetreat() {
         if (blast == null) return false;
@@ -72,6 +79,7 @@ final class AiBreach {
             }
         }
         brain.nav.stop();
+        brain.holdStill();
         brain.wantCrouch = true; // 退到底了：蹲下
         brain.lookAt(blast);
         return true;
@@ -106,7 +114,7 @@ final class AiBreach {
 
     /** 自己受困時求援與自救。回傳 true = 這 tick 在處理脫困。 */
     boolean tickEscape(@Nullable Circle circle) {
-        AiSquad squad = AiSquad.of(self.getUUID());
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         // 有隊友正要從外面炸：退到離牆最遠處蹲著等
         Vec3 incoming = squad.incoming.remove(self.getUUID());
         if (incoming != null) {
@@ -120,7 +128,11 @@ final class AiBreach {
         }
         squad.trapped.put(self.getUUID(), self.position());
         if (!allowed()) return false;
-        if (!armed() || brain.now < nextTry) return false;
+        return armed() && brain.now >= nextTry && blow(circle);
+    }
+
+    /** 朝目標方向的薄牆丟手榴彈，丟出去後退開。 */
+    private boolean blow(@Nullable Circle circle) {
         Vec3 goal = brain.nav.goal();
         if (goal == null || horizontalSqr(goal, self.position()) < 4) {
             goal = circle != null ? new Vec3(circle.nextX(), self.getY(), circle.nextZ()) : self.position().add(10, 0, 0);
@@ -149,7 +161,7 @@ final class AiBreach {
     /** 牆外的隊友：走到受困隊友的牆邊、保持安全距離丟手榴彈。 */
     boolean tickRescue() {
         if (!allowed() || !armed()) return false;
-        AiSquad squad = AiSquad.of(self.getUUID());
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (rescuing == null) {
             if (brain.now < nextTry || (brain.now + self.getId()) % 20 != 0) return false;
             for (Map.Entry<UUID, Vec3> e : squad.trapped.entrySet()) {

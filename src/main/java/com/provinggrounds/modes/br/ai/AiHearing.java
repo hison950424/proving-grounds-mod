@@ -53,6 +53,62 @@ final class AiHearing {
 
     int count() { return sounds.size(); }
 
+    /** 有還沒處理的投擲預備聲（緊急中斷）。 */
+    boolean newThrow() {
+        for (Heard h : sounds) {
+            if (h.kind() == Kind.THROW && h.tick() > evadedTick && brain.now - h.tick() <= 1) return true;
+        }
+        return false;
+    }
+
+    // ── 轉角提前開火 ─────────────────────────────────────────────────────────
+
+    @Nullable private Vec3 prefireAt;
+    private long prefireUntil, fireUntil, prefireUsed;
+
+    /**
+     * 10 格內牆後／門後的敵人正在換彈或打藥：壓上去，繞出轉角、推開門看得到聲源位置的瞬間先開火 0.5 秒。
+     */
+    boolean tickPrefire(@Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        if (target != null && target.visible) { // 看到人了：交給正常交戰
+            prefireAt = null;
+            return false;
+        }
+        if (prefireAt == null) {
+            if (self.getHealth() < self.getMaxHealth() * 0.4f || brain.combat.bestGunSlot(6) < 0) return false;
+            for (Heard h : recent()) {
+                if ((h.kind() != Kind.HEAL && h.kind() != Kind.RELOAD) || h.tick() <= prefireUsed || now - h.tick() > 20
+                    || h.pos().distanceToSqr(self.position()) > 10 * 10) continue;
+                if (brain.senses.canSee(self.getEyePosition(), h.pos().add(0, 1.2, 0))) continue; // 沒隔牆不用預射
+                prefireAt = h.pos();
+                prefireUntil = now + 60;
+                fireUntil = 0;
+            }
+            if (prefireAt == null) return false;
+        }
+        Vec3 point = prefireAt.add(0, 1.2, 0);
+        if (now > prefireUntil || (fireUntil > 0 && now > fireUntil) || (fireUntil == 0 && brain.nav.failed())) {
+            prefireAt = null;
+            prefireUsed = now + 40;
+            return false;
+        }
+        if (fireUntil == 0) {
+            if (brain.senses.canSee(self.getEyePosition(), point)) {
+                fireUntil = now + 10;
+            } else {
+                int gun = brain.combat.bestGunSlot(6);
+                if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
+                brain.walkTo(prefireAt, 1.0);
+                brain.sprint = false;
+                brain.lookAt(point);
+                return true;
+            }
+        }
+        brain.combat.fireAtPoint(point);
+        return true;
+    }
+
     /** 聽到拉插銷：馬上離開掩體死角、拉開距離。 */
     boolean tickEvade() {
         for (Heard h : recent()) {
@@ -77,7 +133,7 @@ final class AiHearing {
         return switch (kind) {
             case HEAL -> 5;
             case GUNFIRE, EXPLOSION, DOWNED -> 4;
-            case BREAK -> 3;
+            case BREAK, RELOAD -> 3;
             case SPRINT -> 2;
             case WALK -> 1;
             case THROW -> 0;
@@ -113,7 +169,9 @@ final class AiHearing {
         int gun = brain.combat.bestGunSlot(dist);
         if (gun < 0) return null;
         brain.select(gun, AiBrain.Prio.COMBAT);
+        brain.holdStill();
         if (focus.kind() == Kind.HEAL && self.getHealth() > self.getMaxHealth() * 0.5f) {
+            brain.moving();
             boolean arrived = brain.walkTo(focus.pos(), 1.5);
             brain.lookAt(at);
             if (arrived || brain.nav.failed()) focusUntil = now;
@@ -124,6 +182,7 @@ final class AiHearing {
         // 近處交火聲：架一下槍後，全隊狀態好就摸過去
         if (priority(focus.kind()) >= 3 && focusUntil - now < 25 && self.getHealth() > self.getMaxHealth() * 0.7f) {
             brain.walkTo(focus.pos(), 6);
+            brain.moving();
             brain.sprint = false;
             brain.lookAt(at);
             return "朝聲源摸點";

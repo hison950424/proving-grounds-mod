@@ -84,6 +84,12 @@ final class AiHighGround {
         }
     }
 
+    /** 看門狗：放棄目前的制高點。 */
+    void abandon() {
+        if (spot != null) used.add(spot);
+        spot = null;
+    }
+
     /** 裝備齊全了沒。 */
     boolean geared() {
         boolean gun = false;
@@ -128,6 +134,7 @@ final class AiHighGround {
             return true;
         }
         if (arrivedAt < 0) arrivedAt = now;
+        brain.holdStill();
         if (circle != null) lockRoute(circle);
         int gun = brain.combat.bestGunSlot(40);
         if (gun >= 0) brain.select(gun, AiBrain.Prio.TRAVEL);
@@ -173,7 +180,7 @@ final class AiHighGround {
             BlockPos p = AiNavigator.standPos(level, c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
             if (p == null || Math.abs(p.getY() - c.getY()) > 2 || p.getY() - base < MIN_RISE) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
-            if (used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
+            if (brain.board.banned(p, brain.now) || used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
             double score = Math.min(20, p.getY() - base) * 4 - Math.sqrt(p.distSqr(self.blockPosition()));
             if (circle != null) {
                 double fromCenter = Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ());

@@ -45,6 +45,13 @@ public class AiPlayer extends ServerPlayer {
 
     boolean geared() { return brain.highGround.geared(); }
 
+    /** 這位 AI 目前的敵人情報（隊內分工用）。 */
+    java.util.Map<java.util.UUID, AiSenses.Contact> contacts() { return brain.senses.contacts; }
+
+    /** 目前佔用的掩體。 */
+    @javax.annotation.Nullable
+    Vec3 coverSpot() { return brain.combat.coverSpot(); }
+
     void hurtBy(DamageSource source) {
         try {
             brain.onHurt(source);

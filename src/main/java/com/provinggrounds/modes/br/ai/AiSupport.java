@@ -356,20 +356,37 @@ final class AiSupport {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (brain.now < nextRevive) return false;
         AiPlayer mate = null;
-        for (AiPlayer m : AiSquad.mates(self)) {
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
             if (m != self && br.isDowned(m.getUUID()) && (mate == null || m.distanceTo(self) < mate.distanceTo(self))) mate = m;
         }
         if (mate == null) return false;
         double dist = mate.distanceTo(self);
         // 只派離倒地者最近的站著隊友去扶，其他人繼續警戒
-        for (AiPlayer other : AiSquad.mates(self)) {
+        for (AiPlayer other : TeamBlackboard.mates(self)) {
             if (other != self && other != mate && !br.isDowned(other.getUUID()) && other.distanceTo(mate) < dist - 0.5) return false;
         }
         if (dist > 64 || (threat != null && threat.visible && dist > 12)) return false;
-        if (threat != null && brain.now - threat.seenTick < 100 && dist < 10) {
-            useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), threat.predicted(brain.now));
-            if (AiItems.findThrowable(self, AiItems.SMOKE) >= 0
-                && brain.combat.startThrow(AiItems.SMOKE, mate.position().lerp(threat.predicted(brain.now), 0.5))) return true;
+        // 先看倒地處危不危險：暴露在敵人槍線下就要先放煙
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        Long smoked = squad.rescueSmoke.get(mate.getUUID());
+        boolean covered = smoked != null && brain.now - smoked < 300;
+        Vec3 danger = dangerNear(mate);
+        if (!covered && danger != null && !hidden(danger, mate.position().add(0, 0.5, 0)) && dist < 30) {
+            boolean placed = specialIs(SpecialType.SNOW_WALL) && useSpecial(Set.of(SpecialType.SNOW_WALL), danger);
+            if (!placed && dist < 5) placed = useSpecial(Set.of(SpecialType.SMOKE_BURST), null);
+            if (!placed) placed = brain.combat.throwSmoke(mate.position());
+            if (placed) {
+                squad.rescueSmoke.put(mate.getUUID(), brain.now);
+                return true;
+            }
+            // 沒有掩護手段：敵人在近處露臉就先打；剛剛還有槍聲、人影就等空檔
+            if (threat != null && threat.visible && threat.pos.distanceToSqr(self.position()) < 25 * 25) return false;
+            if (enemyActive(mate, 40)) return false;
+        }
+        if (smoked != null && brain.now - smoked < 50) { // 等煙散開再靠過去讀條
+            if (dist > 4) brain.travel(mate.position(), 3);
+            else brain.nav.stop();
+            return true;
         }
         if (dist > 1.8) {
             brain.travel(mate.position(), 1.5);
@@ -380,6 +397,29 @@ final class AiSupport {
         brain.snapLook(at);
         br.startReviveByKey(self, mate, false);
         return true;
+    }
+
+    /** 倒地隊友附近最近的敵方威脅位置（5 秒內的目擊，或 3 秒內的槍聲）；沒有回傳 null。 */
+    @Nullable
+    private Vec3 dangerNear(ServerPlayer mate) {
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (!c.rough && brain.now - c.seenTick < 100 && c.pos.distanceToSqr(mate.position()) < 45 * 45) return c.pos;
+        }
+        for (AiHearing.Heard h : brain.hearing.recent()) {
+            if (h.kind() == AISoundEventBus.Kind.GUNFIRE && brain.now - h.tick() < 60 && h.pos().distanceToSqr(mate.position()) < 30 * 30) return h.pos();
+        }
+        return null;
+    }
+
+    /** ticks 內倒地處附近還有敵人的動靜（看到人或聽到槍聲）。 */
+    private boolean enemyActive(ServerPlayer mate, int ticks) {
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (brain.now - c.seenTick < ticks && c.pos.distanceToSqr(mate.position()) < 45 * 45) return true;
+        }
+        for (AiHearing.Heard h : brain.hearing.recent()) {
+            if (h.kind() == AISoundEventBus.Kind.GUNFIRE && brain.now - h.tick() < ticks && h.pos().distanceToSqr(mate.position()) < 30 * 30) return true;
+        }
+        return false;
     }
 
     /** 撿隊友的復活牌、帶到祭壇復活。 */
@@ -470,7 +510,7 @@ final class AiSupport {
     /** 把多餘的醫療品、對方槍的子彈、比對方好的備用護甲交給身邊的隊友。 */
     private void share() {
         Inventory inv = self.getInventory();
-        for (AiPlayer mate : AiSquad.mates(self)) {
+        for (AiPlayer mate : TeamBlackboard.mates(self)) {
             if (mate == self || mate.distanceTo(self) > 4 || BattleRoyaleMode.get().isDowned(mate.getUUID())) continue;
             boolean mateNeedsMed = AiItems.countMedical(mate) == 0 && AiItems.countMedical(self) >= 2;
             for (int i = 3; i < 36; i++) {

@@ -503,6 +503,44 @@ public class TaczGunAdapter implements GunAdapter {
         }
     }
 
+    @Override
+    public String attachmentType(net.minecraft.world.item.ItemStack attachment) {
+        if (attachment.isEmpty() || !installApi()) return null;
+        try {
+            Object iAtt = getIAttachment.invoke(null, attachment);
+            return iAtt == null ? null : String.valueOf(getAttachmentType.invoke(iAtt, attachment));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public String attachmentId(net.minecraft.world.item.ItemStack attachment) {
+        if (attachment.isEmpty() || !installApi()) return null;
+        try {
+            Object iAtt = getIAttachment.invoke(null, attachment);
+            return iAtt == null ? null : String.valueOf(getAttachmentId.invoke(iAtt, attachment)).toLowerCase(java.util.Locale.ROOT);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public String installedAttachmentId(net.minecraft.world.item.ItemStack gunStack, String type) {
+        if (gunStack.isEmpty() || !installApi()) return null;
+        try {
+            Object iGun = getIGun.invoke(null, gunStack);
+            if (iGun == null) return null;
+            Class<?> typeClass = Class.forName("com.tacz.guns.api.item.attachment.AttachmentType");
+            Object slot = typeClass.getMethod("valueOf", String.class).invoke(null, type);
+            Object old = getAttachmentOfType.invoke(iGun, gunStack, slot);
+            if (!(old instanceof net.minecraft.world.item.ItemStack s) || s.isEmpty()) return "";
+            return attachmentId(s);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     // ── 假槍聲（第四份計畫書 33 號）────────────────────────────────────────────
     // 用 TACZ 自己的封包 ServerMessageSound（槍 ID、聲音名稱 "shoot"）綁在一個實體上，送給追蹤那個實體的玩家。
 

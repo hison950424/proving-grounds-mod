@@ -77,18 +77,48 @@ final class AiCombat {
         AiSenses.Contact best = null;
         double bestScore = Double.MAX_VALUE;
         int keep = AiTuning.MEMORY_TICKS + 80;
+        UUID squadFocus = TeamBlackboard.of(self.getUUID()).focusEnemy(brain.now);
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             long age = brain.now - c.seenTick;
             if (c.visible && age > 4) c.visible = false;
             if (!c.visible && age > keep) continue;
             double score = c.predicted(brain.now).distanceTo(self.position()) + (c.visible ? 0 : 100 + age * 0.5);
             if (c.shared) score += 20;
+            if (c.id.equals(squadFocus)) score -= 12; // 小隊集火目標
             if (score < bestScore) {
                 bestScore = score;
                 best = c;
             }
         }
+        // 目標鎖定：鎖定時間內不亂換，除非另一個敵人貼臉
+        AIBlackboard board = brain.board;
+        AiSenses.Contact held = board.target == null ? null : brain.senses.contacts.get(board.target);
+        if (held != null && held != best && board.held(AIBlackboard.Lock.TARGET, brain.now)
+            && (held.visible || brain.now - held.seenTick < 30)
+            && !(best != null && best.visible && best.pos.distanceToSqr(self.position()) < 36)) return held;
+        if (best != null && !best.id.equals(board.target)) {
+            board.target = best.id;
+            board.lock(AIBlackboard.Lock.TARGET, brain.now);
+        }
         return best;
+    }
+
+    boolean throwing() { return throwTicks >= 0; }
+
+    @Nullable
+    Vec3 coverSpot() { return coverPos; }
+
+    /** 提前開火：朝聲音的位置打（還沒看到人）。回傳 false = 沒有可用的槍。 */
+    boolean fireAtPoint(Vec3 point) {
+        int slot = bestGunSlot(self.position().distanceTo(point));
+        if (slot < 0) return false;
+        brain.select(slot, AiBrain.Prio.COMBAT);
+        ItemStack gun = self.getMainHandItem();
+        if (!AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
+        brain.snapLook(point);
+        if (!teammateInLine(point)) fire(point);
+        brain.sprint = false;
+        return true;
     }
 
     /** 依距離挑第 1、2 格裡有子彈的槍；都沒有回傳 -1。爆破武器只留給掩體。 */
@@ -100,7 +130,7 @@ final class AiCombat {
             if (!AiItems.hasAmmo(self, gun)) continue;
             String type = AiItems.gunType(gun);
             if (type.equals("rpg") && dist < 10) continue; // 太近用爆破武器會炸到自己
-            double score = Math.abs(AiItems.preferredRange(type) - dist);
+            double score = rangeScore(gun, type, dist);
             if (TaczBot.loaded(gun) == 0) score += 15;
             if (type.equals("rpg")) score += 60;
             if (self.getInventory().selected == slot) score -= 5; // 避免一直切來切去
@@ -110,6 +140,33 @@ final class AiCombat {
             }
         }
         return best;
+    }
+
+    /** 這把槍在這個距離合不合用（越低越好）：15 格內偏衝鋒槍、霰彈、步槍；35 格外偏狙擊與裝倍鏡的步槍。 */
+    private static double rangeScore(ItemStack gun, String type, double dist) {
+        if (dist < 15) {
+            return switch (type) {
+                case "smg" -> 0;
+                case "shotgun" -> dist < 10 ? 2 : 8;
+                case "rifle" -> AiItems.scoped(gun) ? 18 : 5;
+                case "mg" -> 10;
+                case "pistol" -> 12;
+                case "sniper" -> 40;
+                default -> 25;
+            };
+        }
+        if (dist > 35) {
+            return switch (type) {
+                case "sniper" -> 0;
+                case "rifle" -> AiItems.scoped(gun) ? 3 : 12;
+                case "mg" -> 16;
+                case "smg" -> 30;
+                case "pistol" -> 36;
+                case "shotgun" -> 60;
+                default -> 25;
+            };
+        }
+        return Math.abs(AiItems.preferredRange(type) - dist);
     }
 
     /** 目前可用的掩體位置（沒有回傳 null）。 */
@@ -244,7 +301,28 @@ final class AiCombat {
             nextCoverSearch = brain.now + 30;
             findCombatCover(enemy);
         }
-        if (coverPos == null || !cycleCover(enemy)) dodge(enemy, dist, preferred);
+        if (coverPos == null || !cycleCover(enemy)) {
+            Vec3 flank = flankPoint(enemy, dist);
+            if (flank != null && horizontalSqr(flank) > 9 && !brain.nav.failed()) brain.walkTo(flank, 1.5); // 邊打邊繞側翼
+            else dodge(enemy, dist, preferred);
+        }
+    }
+
+    /** 交叉火力：側翼手要站的方向（敵人 → 自己）；自己是正面壓制手或沒有分工回傳 null。 */
+    @Nullable
+    private Vec3 flankDir() {
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        int side = squad.flankSide(self.getUUID(), coverTarget, brain.now);
+        return side == 0 ? null : squad.suppressDir().yRot((float) (side * Math.toRadians(70)));
+    }
+
+    @Nullable
+    private Vec3 flankPoint(Vec3 enemy, double dist) {
+        Vec3 dir = flankDir();
+        if (dir == null || dist < 10) return null;
+        Vec3 at = enemy.add(dir.scale(Math.min(25, dist)));
+        BlockPos p = AiNavigator.standPos(self.serverLevel(), at.x, self.getY(), at.z);
+        return p == null ? null : Vec3.atBottomCenterOf(p);
     }
 
     /** 掩體循環。掩體失效時回傳 false。 */
@@ -297,9 +375,9 @@ final class AiCombat {
     /** 找一個敵人打不到、而且旁邊一步就能探頭開火的位置。 */
     private void findCombatCover(Vec3 enemy) {
         Vec3 eye = enemy.add(0, 1.6, 0);
-        Vec3 toSelf = new Vec3(self.getX() - enemy.x, 0, self.getZ() - enemy.z).normalize();
-        int role = AiSquad.mates(self).indexOf(self) % 3;
-        double flank = role == 1 ? 1.0 : role == 2 ? -1.0 : 0; // 隊友往兩側拉交叉火力
+        Vec3 want = flankDir(); // 側翼手：跟正面壓制手拉開角度
+        boolean flank = want != null;
+        Vec3 front = flank ? TeamBlackboard.of(self.getUUID()).suppressDir() : Vec3.ZERO;
         double bestScore = Double.MAX_VALUE;
         Vec3 bestCover = null, bestPeek = null;
         for (int radius : new int[] { 4, 6, 8, 11, 14, 16 }) {
@@ -310,10 +388,14 @@ final class AiCombat {
                 if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 double score = self.position().distanceTo(at);
-                if (flank != 0) {
+                if (flank) {
                     Vec3 dir = new Vec3(at.x - enemy.x, 0, at.z - enemy.z).normalize();
-                    Vec3 want = toSelf.yRot((float) (flank * Math.PI / 3));
                     score += (1 - dir.dot(want)) * 12;
+                    if (dir.dot(front) > 0.7) score += 25; // 跟壓制手夾角不到 45 度
+                }
+                for (AiPlayer mate : TeamBlackboard.mates(self)) { // 不擠同一個掩體
+                    Vec3 theirs = mate == self ? null : mate.coverSpot();
+                    if (theirs != null && theirs.distanceToSqr(at) < 3.5 * 3.5) score += 30;
                 }
                 if (brain.now < avoidUntil) { // 剛從這個角度退下來：換一邊
                     double angle = Math.atan2(at.z - enemy.z, at.x - enemy.x);
@@ -335,7 +417,7 @@ final class AiCombat {
                     }
                 }
             }
-            if (bestCover != null && flank == 0) break; // 最近的一圈就夠了
+            if (bestCover != null && !flank) break; // 最近的一圈就夠了
         }
         coverPos = bestCover;
         peekPos = bestPeek;
@@ -454,8 +536,8 @@ final class AiCombat {
         Vec3 goal = estimate;
         if (escape != null) {
             // 分工：第 1 位正面壓上；其他人卡出口／撤退路線與側翼，形成交叉火力
-            int mates = AiSquad.mates(self).size();
-            int role = AiSquad.mates(self).indexOf(self) % 3;
+            int mates = TeamBlackboard.mates(self).size();
+            int role = TeamBlackboard.mates(self).indexOf(self) % 3;
             Vec3 side = new Vec3(-escape.z, 0, escape.x);
             if (role == 1) {
                 goal = !exits.isEmpty() ? exits.get(0).add(escape.scale(3)) : estimate.add(escape.scale(14)).add(side.scale(8));

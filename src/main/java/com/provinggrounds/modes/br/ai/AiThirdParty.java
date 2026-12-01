@@ -35,12 +35,12 @@ final class AiThirdParty {
 
     /** 正在等時機：遠處看到敵人也先不開槍。 */
     boolean holding() {
-        AiSquad squad = AiSquad.of(self.getUUID());
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         return squad.fight != null && brain.now < squad.fightExpires && (squad.strikeAt < 0 || brain.now < squad.strikeAt);
     }
 
     private List<AiPlayer> standing() {
-        List<AiPlayer> out = new ArrayList<>(AiSquad.mates(self));
+        List<AiPlayer> out = new ArrayList<>(TeamBlackboard.mates(self));
         out.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
         return out;
     }
@@ -55,7 +55,7 @@ final class AiThirdParty {
     /** 勸架中回傳 true。 */
     boolean tickFight() {
         long now = brain.now;
-        AiSquad squad = AiSquad.of(self.getUUID());
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (squad.fight != null && (now > squad.fightExpires || (squad.strikeAt >= 0 && now > squad.strikeAt + 200))) {
             squad.fight = null;
             squad.nextFight = now + 400;
@@ -102,6 +102,7 @@ final class AiThirdParty {
         int gun = brain.combat.bestGunSlot(30);
         if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
         TaczBot.aim(self, true);
+        brain.holdStill();
         brain.wantCrouch = true;
         brain.lookAt(center.add(0, 1.3, 0));
         return true;
@@ -158,7 +159,7 @@ final class AiThirdParty {
     /** 打完仗搜墓碑：自己是警戒位就回傳 true（搜刮手回傳 false，照常去搜）。 */
     boolean tickGuard() {
         long now = brain.now;
-        AiSquad squad = AiSquad.of(self.getUUID());
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         List<AiPlayer> mates = standing();
         if (mates.size() < 2 || squad.lastCombat == 0 || now - squad.lastCombat > 900 || now - squad.lastCombat < 60) {
             squad.lootSite = null;
@@ -202,6 +203,7 @@ final class AiThirdParty {
         }
         int gun = brain.combat.bestGunSlot(25);
         if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
+        brain.holdStill();
         brain.wantCrouch = true;
         Vec3 out = new Vec3(self.getX() - center.x, 0, self.getZ() - center.z);
         out = out.lengthSqr() < 0.01 ? new Vec3(Math.cos(angle), 0, Math.sin(angle)) : out.normalize();
