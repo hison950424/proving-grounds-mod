@@ -46,14 +46,15 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **編譯狀態（2026-12-01 10:05）**：使用者回報 `fc45a08` 編譯沒有錯誤（0.43.1 jar，含以下各批 AI 改動）。下一步是遊戲內實測（`docs/TESTING.md` G、F、E、D、C）。
 - **發佈規則（2026-12-01 起）**：每次更新完成後把更新內容寫進 `CHANGELOG.md`（版號由使用者指定，目前 0.43.1）並推上 GitHub；**不發佈 jar**、不建 Release／標籤，除非使用者另外要求。
-- **AI 分層狀態機＋小隊戰術（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` G1～G8。`AiSquad` 改名 `TeamBlackboard`。看門狗不保證百分之百脫困（沒有傳送保底）。
-- **AI 聽覺＋冠軍戰術（2026-12-01，網路版本 44，已提交、尚未編譯）**：測試 `docs/TESTING.md` F1～F10。簡化處：聲音位置不做牆壁衰減；勸架只靠聽到的槍聲位置分兩群；清邊只調整目的地到圈邊（尋路不避開圈中心）；封路只在有目擊／聲音情報且敵人較低時丟投擲物。
-- **AI 13 項更新（2026-12-01，網路版本 44，已提交、尚未編譯）**：測試 `docs/TESTING.md` E1～E14。`AiDifficulty` 已刪除（改 `AiTuning`）；新增 `AiHighGround`、`AiBreach`、`AiDebug`、`SpectateInvPacket`／`SpectateInventoryScreen`、`AiDebugPacket`／`AiDebugRenderer`。簡化處：制高點只抽樣評估高度與物資點、爆破只處理四個水平方向 1～2 格牆、監控器圖示借用望遠鏡。
-- **AI 旋轉樓梯防摔（2026-12-01，網路版本 43，已提交、尚未編譯）**：`AiPathfinder.Step.precise`、`AiNavigator.guardLedge/watchFall/stairBans`；測試 `docs/TESTING.md` D1～D4。接續 0.43.1（需求裡寫的 v0.43.4 是筆誤，使用者已確認）。
-- **AI 跳落／瞄頭／移動／武器仲裁（2026-12-01，接續 0.43.1，網路版本 43，已提交、尚未編譯）**：測試 `docs/TESTING.md` C1～C8。手持欄位一律走 `AiBrain.select(slot, Prio)`；跳落依世界 `fallDamage` 規則；脫困在 `AiNavigator`。上一批（ec8775f）使用者已編成 0.43.1。對話記憶約 85%，接近交接門檻。
-- **AI 七項修正（2026-12-01，接續 v0.43.0，網路版本仍 43，已提交、尚未編譯）**：測試 `docs/TESTING.md` B1～B8。重點：`AiPathfinder`（高度權重、樓梯、蹲趴通道、懲罰區）、`AiNavigator`（中心線、中繼點、卡點）、`AiCombat`（掩體探頭循環、提前量）、`AiTactics`（強：撤退方向、出口）、`BattleRoyaleMode.reviveTargetOf／isBeingRevived`。三難度的感知與槍法數值相同（`AiDifficulty` 靜態常數）。
-- **大逃殺 AI 敵人（網路版本 40，Claude Sonnet 5.5，已提交、尚未編譯、尚未實測）**：下一步是請使用者跑「一鍵編譯與部署.bat」，優先修編譯錯誤，再依 `docs/TESTING.md` A1～A13 實測。程式在 `modes/br/ai/`、`compat/TaczBot`、`compat/LrBot`。
+- **AI 分層狀態機＋小隊戰術（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` G1～G8。`AiSquad` 改名 `TeamBlackboard`。看門狗不保證百分之百脫困（沒有傳送保底）。
+- **AI 聽覺＋冠軍戰術（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` F1～F10。簡化處：聲音位置不做牆壁衰減；勸架只靠聽到的槍聲位置分兩群；清邊只調整目的地到圈邊（尋路不避開圈中心）；封路只在有目擊／聲音情報且敵人較低時丟投擲物。
+- **AI 13 項更新（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` E1～E14。`AiDifficulty` 已刪除（改 `AiTuning`）；新增 `AiHighGround`、`AiBreach`、`AiDebug`、`SpectateInvPacket`／`SpectateInventoryScreen`、`AiDebugPacket`／`AiDebugRenderer`。簡化處：制高點只抽樣評估高度與物資點、爆破只處理四個水平方向 1～2 格牆、監控器圖示借用望遠鏡。
+- **AI 旋轉樓梯防摔（2026-12-01，網路版本 43，尚未實測）**：`AiPathfinder.Step.precise`、`AiNavigator.guardLedge/watchFall/stairBans`；測試 `docs/TESTING.md` D1～D4。接續 0.43.1（需求裡寫的 v0.43.4 是筆誤，使用者已確認）。
+- **AI 跳落／瞄頭／移動／武器仲裁（2026-12-01，接續 0.43.1，網路版本 43，尚未實測）**：測試 `docs/TESTING.md` C1～C8。手持欄位一律走 `AiBrain.select(slot, Prio)`；跳落依世界 `fallDamage` 規則；脫困在 `AiNavigator`。上一批（ec8775f）使用者已編成 0.43.1。對話記憶約 85%，接近交接門檻。
+- **AI 七項修正（2026-12-01，接續 v0.43.0，網路版本仍 43，尚未實測）**：測試 `docs/TESTING.md` B1～B8。重點：`AiPathfinder`（高度權重、樓梯、蹲趴通道、懲罰區）、`AiNavigator`（中心線、中繼點、卡點）、`AiCombat`（掩體探頭循環、提前量）、`AiTactics`（強：撤退方向、出口）、`BattleRoyaleMode.reviveTargetOf／isBeingRevived`。三難度的感知與槍法數值相同（`AiDifficulty` 靜態常數）。
+- **大逃殺 AI 敵人（網路版本 40，Claude Sonnet 5.5，尚未實測）**：下一步是請使用者跑「一鍵編譯與部署.bat」，優先修編譯錯誤，再依 `docs/TESTING.md` A1～A13 實測。程式在 `modes/br/ai/`、`compat/TaczBot`、`compat/LrBot`。
   - 已知簡化：沒有分析建築出口／窄口與縮圈路線截擊（只依敵人移動向量推算與固定側翼偏移）；地雷丟在推算方向；小隊情報是內部分享（沒有畫面標點）；不主動撿地上物（踩到才撿）；不搭本模組的電梯方塊。
   - 追加（網路版本 43，含標點隊內編號、`MapPreviewPacket` 讓所有玩家切換預覽地圖、近戰打不破鐵欄杆，未編譯）：永久地圖標點 `core/MapMarks`＋`MapMarkSyncPacket`（大地圖左鍵／X）；AI 打玻璃抄近路（`AiPathfinder` 成本＋`MeleeGlassPacket.tryBreakGlassAtAim`）。
   - 追加（同日）：自製 A* 尋路 `AiPathfinder`（走、跳、落下、翻爬、梯子、門）＋`AiNavigator`；AI 翻爬走 `WallClimb.startServer`、位置由 `serverClimbPos` 推進；搜墓碑；偵測器經 `ScannerManager.readings`／`GlowManager.glowFor`。
