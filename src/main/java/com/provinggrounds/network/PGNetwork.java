@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "44"; // 44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "0.44.0"; // 自 0.44.0 起連線版本標籤改用版本號字串；0.44.0 = AI 戰鬥重構、44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),

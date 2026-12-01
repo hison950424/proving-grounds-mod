@@ -7,7 +7,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 120,
+          "weight": 150,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -18,7 +18,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 110,
+          "weight": 138,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -29,7 +29,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 110,
+          "weight": 138,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -40,7 +40,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 110,
+          "weight": 138,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -51,7 +51,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 110,
+          "weight": 138,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -62,7 +62,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 110,
+          "weight": 138,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -73,7 +73,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 100,
+          "weight": 125,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -84,7 +84,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 90,
+          "weight": 113,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -95,7 +95,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 100,
+          "weight": 125,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -106,7 +106,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 90,
+          "weight": 113,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -117,7 +117,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 80,
+          "weight": 100,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -128,7 +128,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 80,
+          "weight": 100,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -139,7 +139,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 90,
+          "weight": 113,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -150,7 +150,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 70,
+          "weight": 88,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -161,7 +161,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 70,
+          "weight": 88,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -172,7 +172,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 70,
+          "weight": 88,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -183,7 +183,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 80,
+          "weight": 100,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -194,7 +194,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 60,
+          "weight": 75,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -205,7 +205,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 110,
+          "weight": 138,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -216,7 +216,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 100,
+          "weight": 125,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -227,7 +227,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 100,
+          "weight": 125,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -238,7 +238,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 100,
+          "weight": 125,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -249,7 +249,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 85,
+          "weight": 106,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -260,7 +260,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 100,
+          "weight": 125,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -271,7 +271,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 90,
+          "weight": 113,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -282,7 +282,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 90,
+          "weight": 113,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -293,7 +293,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 85,
+          "weight": 106,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -304,7 +304,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 90,
+          "weight": 113,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -315,7 +315,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 70,
+          "weight": 88,
           "functions": [
             {
               "function": "minecraft:set_nbt",

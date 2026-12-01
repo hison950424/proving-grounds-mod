@@ -57,7 +57,7 @@ table = {
         {"rolls": {"type": "minecraft:uniform", "min": 2, "max": 3}, "entries": pick(ATTACH)},
         {"rolls": 2, "entries": pick(ARMOR)},
         {"rolls": {"type": "minecraft:uniform", "min": 2, "max": 3}, "entries": pick(MEDICAL)},
-        {"rolls": {"type": "minecraft:uniform", "min": 1, "max": 2}, "entries": pick(THROW)},
+        {"rolls": {"type": "minecraft:uniform", "min": 1, "max": 3}, "entries": pick(THROW)},
         {"rolls": {"type": "minecraft:uniform", "min": 4, "max": 6}, "entries": ammo["entries"]},
         {"rolls": 1, "entries": [
             {"type": "minecraft:item", "name": "provinggrounds:backpack_3", "weight": 70},

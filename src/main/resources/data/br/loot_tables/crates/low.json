@@ -2,7 +2,7 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": { "min": 2, "max": 7 },
+      "rolls": { "min": 2, "max": 8 },
       "entries": [
         { "type": "minecraft:loot_table", "name": "br:pools/general", "weight": 30 },
         { "type": "minecraft:loot_table", "name": "br:pools/medical", "weight": 50 },
@@ -46,7 +46,7 @@
       "rolls": 1,
       "entries": [
         { "type": "minecraft:empty", "weight": 82 },
-        { "type": "minecraft:item", "name": "provinggrounds:backpack_1", "weight": 18 }
+        { "type": "minecraft:item", "name": "provinggrounds:backpack_1", "weight": 23 }
       ]
     }
   ]
