@@ -84,7 +84,14 @@ final class AiSpecialEffects {
         double error = 0;
         if (brainwashed()) error += Math.sin(now * 0.11 + self.getId()) * 7;
         if (jammed()) error += (self.getRandom().nextDouble() - 0.5) * 5;
+        if (shaky()) error += (self.getRandom().nextDouble() - 0.5) * 6;
         return (float) error;
+    }
+
+    /** 反胃、緩速、虛弱：手不穩。 */
+    private boolean shaky() {
+        return has(net.minecraft.world.effect.MobEffects.CONFUSION) || has(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN)
+            || has(net.minecraft.world.effect.MobEffects.WEAKNESS);
     }
 
     /** 開槍時準心要偏幾度（上下）。 */

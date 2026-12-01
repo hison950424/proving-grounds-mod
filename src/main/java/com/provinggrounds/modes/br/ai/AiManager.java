@@ -127,6 +127,17 @@ public final class AiManager {
         }
     }
 
+    /** 閃光彈引爆（實體消失的瞬間）：每位 AI 依距離、遮擋與夾角判定致盲。 */
+    @SubscribeEvent
+    public static void onFlashDetonate(net.minecraftforge.event.entity.EntityLeaveLevelEvent event) {
+        net.minecraft.world.entity.Entity e = event.getEntity();
+        if (ACTIVE.isEmpty() || event.getLevel().isClientSide() || e.getRemovalReason() == null || !e.getRemovalReason().shouldDestroy()
+            || !"me.xjqsh.lrtactical.entity.StunGrenadeEntity".equals(e.getClass().getName())) return;
+        for (AiPlayer ai : ACTIVE.values()) {
+            if (ai.level() == event.getLevel()) ai.flashed(e.position());
+        }
+    }
+
     /** AI 受傷：只告訴它傷害大約從哪個方向來。 */
     @SubscribeEvent
     public static void onDamage(LivingDamageEvent event) {

@@ -57,6 +57,9 @@ public class AiPlayer extends ServerPlayer {
 
     boolean blinded() { return brain.status.blind; }
 
+    /** 附近有閃光彈引爆。 */
+    void flashed(Vec3 at) { brain.status.flash(at); }
+
     /** 被「欸你看」叫到抬頭（特殊道具呼叫）。 */
     public void forceLookUp() { brain.effects.lookUp(); }
 

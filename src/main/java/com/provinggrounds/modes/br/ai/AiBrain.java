@@ -220,9 +220,9 @@ final class AiBrain {
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
             for (AiSenses.Contact c : senses.contacts.values()) {
-                if (c.visible && !c.shared && !TeamManager.get().isSameTeam(c.id, self.getUUID())) squad.report(self, c);
+                if (!status.jammed && c.visible && !c.shared && !TeamManager.get().isSameTeam(c.id, self.getUUID())) squad.report(self, c);
             }
-            if (!effects.jammed()) squad.receive(self, senses.contacts, now); // 顯示干擾器：看不到隊友標的情報
+            if (!status.jammed) squad.receive(self, senses.contacts, now); // 干擾中：收不到也送不出小隊情報
             noteDangers(squad);
         }
         effects.tick(now);
@@ -1309,6 +1309,7 @@ final class AiBrain {
             mode.isDowned(self.getUUID()) ? "　（倒地）" : "", state));
         out.add("主狀態：" + arbitrator.stateLabel() + "　鎖定剩餘 " + arbitrator.lockRemaining() + " tick　變體：" + arbitrator.variantLabel()
             + "　微操：" + micro.label());
+        out.add("異常狀態：" + status.describeEffects());
         out.add("情報：" + threat.label() + (threat.valid() && threat.type == ThreatContext.Type.SUSPECTED_ZONE
             ? "（懷疑區域半徑 " + (int) threat.radius + " 格）" : "") + "　視覺認知槽最高 " + senses.recognition() + "%");
         StringBuilder guns = new StringBuilder("武器：");
