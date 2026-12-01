@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **計畫書 A 批次 1：分析儀與統計（2026-12-01 晚上，尚未編譯）**：下一步請使用者編譯（墓碑、安全救援、邊界防護、本批一起），有紅字先修；測試 A-1～A-5。自行決定：熱開關用「組合循環」（全開→各關一項→全關）；切換頻率以戰鬥時間計算；道具貼圖借用原版重生指南針。後續批次依使用者的計畫書（可參考 docs/AI_REVIEW.md）。
 - **AI 邊界防護（第四份 0.44.0 計畫書，2026-12-01 晚上，尚未編譯）**：`AiCover`、`AiArbitrator.checkCloseQuarters`、`AiSenses.safelyBlocked`。下一步請使用者編譯（墓碑、安全救援、本批一起），有紅字先修；測試 E-1～E-3、R-A～R-E、G-1。自行決定：掩體要兩格高完整方塊（矮牆一格高不算，AI 可能更常找不到掩體）；撤退中不套貼臉解鎖；治療找掩體（`AiSupport.findCover`）沒套用新判定。
 - **AI 安全救援（第三份 0.44.0 計畫書，2026-12-01 晚上，尚未編譯）**：下一步請使用者編譯（連同墓碑那批），有紅字先修；測試 `docs/TESTING.md` R-A～R-E。自行決定：任何視線都算暴露（不另判敵人面向）；掩體條件照計畫書 3.5 格（偏嚴，若常常不扶就調 revive_cover_radius）；保留舊規則「2.5 秒沒中彈、20 格內看得到倒地點的敵人」不扶；掩護與包抄沿用仲裁器原條件，沒有強制指派 PUSH；救援者挑選用距離代替「離掩體最近」。
 - **墓碑不可摧毀（2026-12-01 18:55，尚未編譯）**：`TombstoneBlock` 覆寫爆炸／生物破壞；`BlockProtection.holdsTombstone` 保護墓碑與正下方一格。伺服器 mods 裡有 18:41 編出的 `provinggrounds-0.44.0.jar`（含 TTK 版本 c2272de，推定那次編譯成功，使用者尚未明講、尚未回報實測）。測試 `docs/TESTING.md` G-1。

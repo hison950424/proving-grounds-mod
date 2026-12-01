@@ -1075,6 +1075,7 @@ public class BattleRoyaleMode {
         part.altarTarget = null;
         com.provinggrounds.modes.br.ai.AISoundEventBus.downed(victim); // AI 的擊倒提示
         com.provinggrounds.modes.br.ai.AiRescue.onDowned(victim, source); // 小隊倒地報點
+        com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onDowned(victim);
 
         // 強心劑效果中倒地（計畫書 7 C10）：倒地後前 5 秒（不超過強心劑剩下的時間）可以使用任何物品
         var stim = victim.getEffect(com.provinggrounds.special.SpecialRegistry.ADRENALINE.get());
@@ -1346,6 +1347,7 @@ public class BattleRoyaleMode {
     public void interruptProgress(ServerPlayer p) {
         Participant part = participants.get(p.getUUID());
         if (part == null || (part.reviveIntent == null && part.altarIntent == null)) return;
+        if (part.reviveIntent != null) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onReviveInterrupted(p);
         part.reviveIntent = null;
         part.altarIntent = null;
         resetAltar(part);
@@ -1354,6 +1356,7 @@ public class BattleRoyaleMode {
 
     private void revive(ServerPlayer dp, Participant d, ServerPlayer helper) {
         clearDowned(dp, d);
+        com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onRevived(dp, helper);
         d.downedBy = null;
         damagers.remove(d.id);
         dp.setHealth((float) Math.min(PGConfig.SERVER.brReviveHealth.get(), dp.getMaxHealth()));
@@ -1385,6 +1388,7 @@ public class BattleRoyaleMode {
             if (downer != null && isParticipant(downer.getUUID()) && !TeamManager.get().isSameTeam(downer, victim)) killer = downer;
         }
 
+        com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onEliminated(victim, killer);
         data.addDeath(victim);
         part.stats.deaths++;
         part.stats.stopAlive(tickCount);
@@ -2358,6 +2362,7 @@ public class BattleRoyaleMode {
     private void finish() {
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
         java.util.List<UUID> resultViewers = new ArrayList<>(participants.keySet());
+        com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onMatchEnd();
         clearState();
         if (server != null) AiManager.despawnAll(server);
         if (server != null) restoreAllOnline(server);
@@ -2380,6 +2385,7 @@ public class BattleRoyaleMode {
     public void forceStop(boolean cleanLoot) {
         if (phase == Phase.IDLE) return;
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
+        com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onMatchEnd();
         releaseAll();
         if (cleanLoot && level != null && map != null) {
             new LootSpawner(level, map, LootSpawner.Mode.CLEAR).runToCompletion();

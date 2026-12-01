@@ -40,6 +40,9 @@ public class AiPlayer extends ServerPlayer {
 
     java.util.List<String> debugDetails() { return brain.debugDetails(); }
 
+    /** 分析儀對這一位右鍵時印出的即時診斷。 */
+    public java.util.List<String> tacticalSnapshot() { return brain.tacticalSnapshot(); }
+
     /** 聽到敵人的聲音（AISoundEventBus）。 */
     void hear(AISoundEventBus.Kind kind, Vec3 pos) { brain.hearing.add(kind, pos); }
 

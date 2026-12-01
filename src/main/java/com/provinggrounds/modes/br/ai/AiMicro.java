@@ -45,6 +45,7 @@ final class AiMicro {
     String label() { return brain.now - noteTick <= 10 ? note : "無"; }
 
     void apply(@Nullable AiSenses.Contact target) {
+        if (!AiConfig.microEnabled()) return;
         long now = brain.now;
         boolean retreating = brain.arbitrator.retreating() && brain.support.isHealing();
         if (brain.arbitrator.actedAt != now && !retreating) return;

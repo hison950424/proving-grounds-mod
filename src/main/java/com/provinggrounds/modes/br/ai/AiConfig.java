@@ -67,6 +67,23 @@ final class AiConfig {
     static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }
     static double forbiddenReleaseRange() { return get(PGConfig.SERVER.brAiForbiddenRelease, 40.0); }
     static double cqcRange() { return get(PGConfig.SERVER.brAiCqcRange, 8.0); }
+    static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
+    static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
+    static boolean safeReviveEnabled() { return get(PGConfig.SERVER.brAiEnableSafeRevive, true); }
+    static boolean autoExportStats() { return get(PGConfig.SERVER.brAiAutoExportStats, true); }
+
+    /** 分析儀切換開關：寫回伺服器設定檔。 */
+    static void setToggles(boolean micro, boolean cqc, boolean safeRevive) {
+        try {
+            PGConfig c = PGConfig.SERVER;
+            c.brAiEnableMicro.set(micro);
+            c.brAiEnableCqc.set(cqc);
+            c.brAiEnableSafeRevive.set(safeRevive);
+            c.brAiEnableSafeRevive.save();
+        } catch (IllegalStateException ignored) {
+            // 設定還沒載入：不處理
+        }
+    }
     static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
     static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
     static double reviveSmokeRadiusRatio() { return get(PGConfig.SERVER.brAiSmokeRadiusRatio, 0.85); }

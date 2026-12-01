@@ -56,6 +56,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
     public final ForgeConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
     public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks;
+    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -518,6 +519,11 @@ public class PGConfig {
         brAiForbiddenSeconds = builder.comment("救援禁區持續幾秒").defineInRange("revive_forbidden_seconds", 15, 1, 120);
         brAiForbiddenRelease = builder.comment("禁區周圍這麼近已經沒有已知威脅就提前解除")
             .defineInRange("revive_forbidden_release_range", 40.0, 5.0, 128.0);
+        brAiEnableMicro = builder.comment("AI 微操層開關（蛇行、弧形繞背、閃身騙槍等）。AI 戰術除錯分析儀蹲下右鍵可切換")
+            .define("enableMicroOverlays", true);
+        brAiEnableCqc = builder.comment("AI 貼臉解除戰鬥狀態鎖定開關").define("enableCqcLockBreak", true);
+        brAiEnableSafeRevive = builder.comment("AI 安全救援閘門與救援禁區開關").define("enableSafeRevive", true);
+        brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
         brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
             .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
         brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")

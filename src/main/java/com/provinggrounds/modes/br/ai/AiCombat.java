@@ -550,6 +550,8 @@ final class AiCombat {
         // 敵人繞過來了、掩體太遠或走不過去：換一個
         if (!blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()
             || brain.board.banned(BlockPos.containing(cover), now) || brain.board.banned(BlockPos.containing(peek), now)) {
+            AiMatchStatsTracker.coverDropped(self.getUUID(), !blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) ? "敵人看得到掩體後方"
+                : self.position().distanceToSqr(cover) > 22 * 22 ? "離掩體太遠" : "掩體走不到");
             coverPos = null;
             brain.nav.stop();
             return false;
@@ -585,6 +587,7 @@ final class AiCombat {
                 brain.nav.stop();
             } else {
                 avoidBearing(Math.atan2(self.getZ() - enemy.z, self.getX() - enemy.x), now + 100);
+                AiMatchStatsTracker.coverDropped(self.getUUID(), "換側探頭失敗，換掩體");
                 coverPos = null;
                 brain.nav.stop();
                 return false;
@@ -677,6 +680,7 @@ final class AiCombat {
             }
             if (bestCover != null && !flank) break; // 最近的一圈就夠了
         }
+        if (bestCover == null) AiMatchStatsTracker.coverDropped(self.getUUID(), "附近沒有有效實心掩體");
         coverPos = bestCover;
         peekPos = bestPeek;
         peekSince = brain.now;

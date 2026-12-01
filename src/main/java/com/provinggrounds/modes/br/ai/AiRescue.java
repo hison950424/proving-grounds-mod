@@ -248,7 +248,12 @@ public final class AiRescue {
         return false;
     }
 
+    private void gaveUp(DownedAlertInfo info, AiMatchStatsTracker.GiveUp reason) {
+        AiMatchStatsTracker.giveUp(self.getUUID(), info.victim, reason, brain.now);
+    }
+
     private boolean safeToRevive(DownedAlertInfo info) {
+        if (!AiConfig.safeReviveEnabled()) return true; // 開關關閉：不做安全閘門（原本的清點條件仍在）
         List<Vec3> threats = threatEyes(info);
         if (threats.isEmpty()) return true;
         return !exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || covered(threats, info.pos));
@@ -256,6 +261,7 @@ public final class AiRescue {
 
     /** 這個倒地點在不在生效中的救援禁區裡（順便解除條件已達成的禁區）。 */
     private boolean forbidden(TeamBlackboard squad, DownedAlertInfo info) {
+        if (!AiConfig.safeReviveEnabled()) return false;
         long now = brain.now;
         double radius = AiConfig.forbiddenRadius();
         squad.forbidden.removeIf(f -> now >= f.until());
@@ -345,7 +351,13 @@ public final class AiRescue {
     boolean tick(@Nullable AiSenses.Contact target) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        squad.downed.values().removeIf(d -> !br.isAliveParticipant(d.victim) || !br.isDowned(d.victim));
+        squad.downed.values().removeIf(d -> {
+            if (br.isAliveParticipant(d.victim) && br.isDowned(d.victim)) return false;
+            if (!br.isAliveParticipant(d.victim)) {
+                AiMatchStatsTracker.giveUp(self.getUUID(), d.victim, AiMatchStatsTracker.GiveUp.VICTIM_DEAD, brain.now);
+            }
+            return true;
+        });
         if (squad.downed.isEmpty()) return false;
         assign(squad);
         DownedAlertInfo info = squad.rescueVictim == null ? null : squad.downed.get(squad.rescueVictim);
@@ -370,9 +382,15 @@ public final class AiRescue {
         // 近處有直接看得到的敵人：先打（救援優先級一律較低）
         double close = AiConfig.reviveCloseThreat();
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (c.visible && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < close * close) return false;
+            if (c.visible && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < close * close) {
+                if (rescuer) gaveUp(info, AiMatchStatsTracker.GiveUp.CLOSE_THREAT);
+                return false;
+            }
         }
-        if (target != null && target.visible && (target.id.equals(info.attacker) || target.pos.distanceToSqr(info.pos) < CLEAR * CLEAR)) return false;
+        if (target != null && target.visible && (target.id.equals(info.attacker) || target.pos.distanceToSqr(info.pos) < CLEAR * CLEAR)) {
+            if (rescuer) gaveUp(info, AiMatchStatsTracker.GiveUp.CLOSE_THREAT);
+            return false;
+        }
 
         List<Vec3> threats = threatEyes(info);
         boolean safe = safeToRevive(info);
@@ -388,6 +406,7 @@ public final class AiRescue {
         }
         if (blocked) {
             show("[救援鎖定: 觸發防下水餃禁區(" + AiConfig.forbiddenTicks() / 20 + "s)-轉為掩體反打]");
+            if (rescuer) gaveUp(info, AiMatchStatsTracker.GiveUp.FORBIDDEN);
             return false;
         }
         if (!rescuer) return overwatch(squad, info, target);
@@ -396,6 +415,7 @@ public final class AiRescue {
                 show("[救援判定: 暴露禁區-等待煙幕]");
             } else {
                 show("[救援判定: 等待倒地爬入掩體]");
+                gaveUp(info, AiMatchStatsTracker.GiveUp.NO_SMOKE);
             }
             // 沒生效前絕不走進去：看得到敵人交給戰鬥，否則在原地架槍等
             return smokePending && target == null && holdPost(info);

@@ -123,6 +123,10 @@ public final class PGBlocks {
         }
     }
 
+    /** AI 戰術除錯分析儀（管理員專用，只在創造分頁）。 */
+    public static final RegistryObject<Item> AI_TACTICAL_ANALYZER =
+        ITEMS.register("ai_tactical_analyzer", () -> new com.provinggrounds.item.AiTacticalAnalyzerItem());
+
     /** 墓碑畫面（跟物品欄一樣的分區）。 */
     public static final DeferredRegister<net.minecraft.world.inventory.MenuType<?>> MENUS =
         DeferredRegister.create(ForgeRegistries.MENU_TYPES, ProvingGroundsMod.MOD_ID);
@@ -139,6 +143,7 @@ public final class PGBlocks {
             .displayItems((params, out) -> {
                 // 管理員會用到的全部放這裡（看板、箱子、祭壇、背包、工具），不用到各個原版分頁找
                 ADMIN_TOOLS.values().forEach(r -> out.accept(r.get()));
+                out.accept(AI_TACTICAL_ANALYZER.get());
                 out.accept(STATS_BOARD_ITEM.get());
                 out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
                 out.accept(ALTAR_ITEM.get());

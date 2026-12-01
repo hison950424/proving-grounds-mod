@@ -14,6 +14,7 @@
   "block.provinggrounds.tombstone": "墓碑",
   "item.provinggrounds.float_text": "浮空文字工具",
   "item.provinggrounds.ai_debug": "AI 行為除錯監控器",
+  "item.provinggrounds.ai_tactical_analyzer": "AI 戰術除錯分析儀",
   "item.provinggrounds.text_eraser": "清除浮空文字工具",
   "item.provinggrounds.spawn_placer": "箱子生成點放置工具",
   "item.provinggrounds.spawn_viewer": "箱子生成點顯示工具",

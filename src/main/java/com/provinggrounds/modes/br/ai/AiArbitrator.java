@@ -62,11 +62,28 @@ final class AiArbitrator {
 
     boolean retreating() { return state == State.RETREAT; }
 
+    long lockRemaining() { return Math.max(0, lockUntil - brain.now); }
+
+    String variantLabel() { return variant == Variant.NONE ? (detail.isEmpty() ? "無" : detail) : variant.label; }
+
+    /** 統計用：這 tick 算在哪個狀態。 */
+    AiMatchStatsTracker.Mode statsMode() {
+        boolean healingRetreat = state == State.RETREAT && brain.support.isHealing();
+        if (state == null || (actedAt != brain.now && !healingRetreat)) return AiMatchStatsTracker.Mode.EXPLORE;
+        return switch (state) {
+            case RETREAT -> AiMatchStatsTracker.Mode.RETREAT_HEAL;
+            case COVER -> AiMatchStatsTracker.Mode.SEEK_COVER_ENGAGE;
+            case PUSH -> AiMatchStatsTracker.Mode.PUSH_FLANK;
+            case SEARCH -> AiMatchStatsTracker.Mode.SEARCH_ALERT;
+        };
+    }
+
     /**
      * 每 tick 檢查：近距離（預設 8 格）出現看得到的新敵人，或原本那位瞬間繞到背後（夾角變化超過 90 度），
      * 立刻解除主狀態鎖定並改盯他；觸發後 0.5 秒內不再觸發。回傳 true = 這 tick 觸發了。
      */
     boolean checkCloseQuarters() {
+        if (!AiConfig.cqcEnabled()) return false;
         long now = brain.now;
         double range = AiConfig.cqcRange();
         AiSenses.Contact near = null;
@@ -141,6 +158,7 @@ final class AiArbitrator {
         }
         State want = desired(target, cornered);
         if (state == null || (want != state && (urgent || now >= lockUntil))) {
+            if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
             state = want;
             variant = Variant.NONE;
             variantUntil = 0;
@@ -200,6 +218,7 @@ final class AiArbitrator {
         if (state == State.RETREAT && retreatFailed != brain.now) return false;
         if (brain.pro.tickDiscipline(target)) { // 決賽圈忍耐不開火
             detail = "忍耐不開火";
+            if (state != null && state != State.SEARCH) AiMatchStatsTracker.stateSwitch();
             state = State.SEARCH;
             acted();
             return true;

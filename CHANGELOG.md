@@ -33,6 +33,11 @@
 - 救援看煙更嚴格：煙要引爆展開完成、還能維持 5 秒以上、且以實際半徑的 85% 計算，才算擋住視線。
 - 新設定在 [battle_royale.ai]（cqc_*、revive_smoke_*）。
 
+### AI 戰術除錯分析儀與統計
+- 新管理員道具「AI 戰術除錯分析儀」（創造模式 Proving Grounds 分頁）：右鍵看全場 AI 統計、對 AI 右鍵看單隻診斷、蹲下右鍵切換開關、蹲下左鍵匯出 JSON 戰報並歸零。
+- 統計狀態時間占比、切換頻率、擊殺死亡與死亡時狀態、卡住脫困、救援成功／中斷／放棄原因；對局結束自動匯出到伺服器 logs/provinggrounds/ai_stats/。
+- 新開關在 [battle_royale.ai]：enableMicroOverlays、enableCqcLockBreak、enableSafeRevive、autoExportStatsJson。
+
 ### 墓碑
 - 墓碑不會被任何爆炸摧毀，爆炸也炸不掉墓碑正下方那一格（墓碑不會掉進炸出來的洞）。
 
