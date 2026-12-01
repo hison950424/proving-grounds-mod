@@ -1232,7 +1232,7 @@ final class AiBrain {
             focus = alert.attackerPos.add(0, 1.0, 0);
             combatFocus = true;
         }
-        line1 += status.labels() + suppression.label() + senses.label();
+        line1 += status.labels() + suppression.label() + retaliate.label() + senses.label();
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
@@ -1276,7 +1276,7 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         AiSenses.Alert before = senses.alert;
-        // 挨打太多：直接鎖定攻擊者並選反制策略（覆寫消音迷惘）
+        // 挨打太多：推出懷疑威脅區域並選反制策略（不寫入攻擊者的真實方向）
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
             && !br.isDowned(self.getUUID()) && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
             now = t;
@@ -1285,7 +1285,6 @@ final class AiBrain {
                 loot.interrupt();
                 lastEnemyHit = t;
                 rescue.noteHit();
-                senses.onHurt(source, t);
                 board.raiseEmergency(t);
                 tactic = null;
                 return;
@@ -1323,7 +1322,7 @@ final class AiBrain {
     }
 
     private boolean doRetaliate() {
-        if (!retaliate.tick()) return false;
+        if (!retaliate.tick(target)) return false;
         loot.interrupt();
         nav.priority = 2;
         return true;

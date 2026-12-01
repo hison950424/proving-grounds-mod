@@ -126,6 +126,14 @@ final class TeamBlackboard {
     // 戰後舔包
     long lootStart, lootDeadline;
     boolean lootArrived;
+    // 受創推出的懷疑威脅區域（全隊共享）
+    @Nullable Vec3 threatCenter;
+    double threatRadius;
+    boolean threatSilenced;
+    long threatUntil;
+    /** 側翼包抄的人 → 左（1）或右（-1）。 */
+    final Map<UUID, Integer> zoneFlankers = new HashMap<>();
+
     // 進攻戰術
     @Nullable AiPlaybook.Play play;
     @Nullable Vec3 playTarget;

@@ -37,12 +37,17 @@ final class AiConfig {
     static double dropRadius() { return get(PGConfig.SERVER.brAiDropRadius, 240.0); }
     static int bigSquad() { return get(PGConfig.SERVER.brSquadBigSize, 4); }
     static int groupSize() { return get(PGConfig.SERVER.brSquadGroupSize, 4); }
-    static double lockSingle() { return get(PGConfig.SERVER.brAiLockSingle, 6.0); }
-    static double lockWindow() { return get(PGConfig.SERVER.brAiLockWindow, 8.0); }
-    static double lockHealthRatio() { return get(PGConfig.SERVER.brAiLockHealth, 0.5); }
+    static double zoneSingle() { return get(PGConfig.SERVER.brAiZoneSingle, 25.0); }
+    static double zoneWindow() { return get(PGConfig.SERVER.brAiZoneWindow, 30.0); }
+    static double zoneHealth() { return get(PGConfig.SERVER.brAiZoneHealth, 50.0); }
+    static double retreatHealth() { return get(PGConfig.SERVER.brAiRetreatHealth, 45.0); }
+    static double pressHealth() { return get(PGConfig.SERVER.brAiPressHealth, 70.0); }
+    static double loudError() { return get(PGConfig.SERVER.brAiLoudError, 6.0); }
+    static double loudRadius() { return get(PGConfig.SERVER.brAiLoudRadius, 12.0); }
+    static double silencedError() { return get(PGConfig.SERVER.brAiSilencedError, 14.0); }
+    static double silencedRadius() { return get(PGConfig.SERVER.brAiSilencedRadius, 22.0); }
+    static int zoneTicks() { return get(PGConfig.SERVER.brAiZoneSeconds, 8) * 20; }
     static int lockCooldownTicks() { return get(PGConfig.SERVER.brAiLockCooldown, 60); }
-    static double retreatRatio() { return get(PGConfig.SERVER.brAiRetreatRatio, 0.45); }
-    static double pressRatio() { return get(PGConfig.SERVER.brAiPressRatio, 0.65); }
     static boolean playbook() { return get(PGConfig.SERVER.brAiPlaybook, true); }
     static boolean discipline() { return get(PGConfig.SERVER.brAiDiscipline, true); }
     static int disciplineStage() { return get(PGConfig.SERVER.brAiDisciplineStage, 4); }
