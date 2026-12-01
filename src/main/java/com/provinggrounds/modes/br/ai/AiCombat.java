@@ -50,7 +50,21 @@ final class AiCombat {
     // 橫移閃避
     private double strafe = 1;
     private long strafeUntil;
-    private long crouchUntil;
+    private long nextCrouchToggle;
+    private boolean dodgeDown;
+    /** 這 tick 附近正在蹲射閃避（監控器顯示）。 */
+    private long dodgedAt;
+    // 提前量的慣性：目標突然變向時，沿用舊速度幾 tick
+    @Nullable private UUID leadTarget;
+    private Vec3 leadVel = Vec3.ZERO;
+    private long velChangedAt = -1;
+    private int velLag;
+    private Vec3 jitter = Vec3.ZERO;
+    private long nextJitter;
+    // 掩體探頭複合行動
+    private long burstUntil;
+    private float peekHealth;
+    private int peekArmor;
     private long nextMelee;
     // 掩體
     @Nullable private Vec3 coverPos, peekPos;
@@ -90,13 +104,15 @@ final class AiCombat {
         AiSenses.Contact best = null;
         double bestScore = Double.MAX_VALUE;
         int keep = AiTuning.MEMORY_TICKS + 80;
-        UUID squadFocus = TeamBlackboard.of(self.getUUID()).focusEnemy(brain.now);
+        TeamBlackboard own = TeamBlackboard.of(self.getUUID());
+        UUID squadFocus = brain.now < own.releaseUntil && own.releaseFocus != null ? own.releaseFocus : own.focusEnemy(brain.now);
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             long age = brain.now - c.seenTick;
             if (c.visible && age > 4) c.visible = false;
             if (!c.visible && age > keep) continue;
             double score = c.predicted(brain.now).distanceTo(self.position()) + (c.visible ? 0 : 100 + age * 0.5);
             if (c.shared) score += 20;
+            if (BattleRoyaleMode.get().isDowned(c.id)) score += 60; // 站著的敵人優先
             if (c.id.equals(squadFocus)) score -= 12; // 小隊集火目標
             if (score < bestScore) {
                 bestScore = score;
@@ -253,6 +269,8 @@ final class AiCombat {
 
     /** 交戰中目前的做法（除錯監控顯示用）。 */
     String describe(AiSenses.Contact c) {
+        if (brain.now - dodgedAt <= 2) return "[閃避: 蹲射中]";
+        if (coverPos != null) return "[複合行動: 掩體探頭]";
         if (TaczBot.isReloading(self)) return "邊退邊換彈";
         if (!c.visible) return "追擊搜索";
         return coverPos != null ? "掩體交火" : "交火";
@@ -297,9 +315,9 @@ final class AiCombat {
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= AiTuning.REACTION_TICKS)
+        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : AiTuning.REACTION_TICKS))
             // 遠距離等鏡頭舉好再打（最多等半秒多）
-            && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12)
+            && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
             && !teammateInLine(aim)) {
             fire(aim);
         }
@@ -311,24 +329,55 @@ final class AiCombat {
     private static final double LONG_RANGE = 30;
 
     /**
-     * 瞄準點。看得到：直瞄當下的頭部（或露出部位），不加移動提前量；30 格以上改瞄頭胸交界，散布往上往下都還打得到人。
-     * 看不到：依最後移動向量推算。兩者都只補這把槍子彈實際的重力下墜（直線彈道不補）。
+     * 瞄準點：目標位置＋依子彈實際飛行時間的提前量（變向有慣性延遲）＋這把槍的重力下墜補償＋隨距離放大的小偏移。
+     * 30 格以上瞄上胸中心。
      */
     private Vec3 leadPoint(AiSenses.Contact c, ItemStack gun) {
         Vec3 eye = self.getEyePosition();
-        Vec3 point;
-        if (c.visible) {
-            point = c.pos.add(c.aim);
-            if (c.aim.y > 1.2 && point.distanceTo(eye) >= LONG_RANGE) point = point.add(0, -0.28, 0);
-        } else {
-            point = c.predicted(brain.now).add(c.aim);
-            double[] b = TaczBot.ballistics(gun);
-            if (b != null) {
-                double t = Math.min(20, point.distanceTo(eye) / b[0]);
-                point = point.add(c.vel.x * t, 0, c.vel.z * t);
+        Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(c.aim);
+        double dist = point.distanceTo(eye);
+        if (c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        Vec3 vel = laggedVelocity(c);
+        double[] b = TaczBot.ballistics(gun);
+        if (b != null && AiConfig.velocityLead()) {
+            double left = Math.hypot(point.x - eye.x, point.z - eye.z), v = b[0], t = 0;
+            while (left > 0 && v > 0.05 && t < 20) { // 逐 tick 算飛行時間（含阻力）
+                t += Math.min(1, left / v);
+                left -= v;
+                v *= Math.max(0, 1 - b[2]);
             }
+            // 垂直方向只在明顯升降（滑翔、墜落）時補
+            point = point.add(vel.x * t, Math.abs(vel.y) > 0.15 ? vel.y * t : 0, vel.z * t);
         }
-        return point.add(0, drop(gun, point), 0);
+        point = point.add(0, drop(gun, point), 0);
+        if (brain.now >= nextJitter) {
+            nextJitter = brain.now + 4;
+            var random = self.getRandom();
+            jitter = new Vec3(random.nextDouble() * 2 - 1, (random.nextDouble() * 2 - 1) * 0.5, random.nextDouble() * 2 - 1);
+        }
+        return point.add(jitter.scale(AiConfig.jitter() * Math.min(3, dist / LONG_RANGE)));
+    }
+
+    /** 目標速度：急停或反向時，4～6 tick 之後才跟上。 */
+    private Vec3 laggedVelocity(AiSenses.Contact c) {
+        if (!c.id.equals(leadTarget)) {
+            leadTarget = c.id;
+            leadVel = c.vel;
+            velChangedAt = -1;
+        } else if (c.vel.distanceToSqr(leadVel) > 0.08 * 0.08) {
+            if (velChangedAt < 0) {
+                velChangedAt = brain.now;
+                velLag = 4 + self.getRandom().nextInt(3);
+            }
+            if (brain.now - velChangedAt >= velLag) {
+                leadVel = c.vel;
+                velChangedAt = -1;
+            }
+        } else {
+            leadVel = c.vel;
+            velChangedAt = -1;
+        }
+        return leadVel;
     }
 
     /** 子彈飛到 target 會掉多少格（照實際初速、重力、阻力逐 tick 模擬）；最多補距離的 6%（爆破武器 15%）。 */
@@ -444,6 +493,16 @@ final class AiCombat {
         ItemStack gun = self.getMainHandItem();
         boolean empty = AiItems.isGun(gun) && TaczBot.loaded(gun) == 0;
         boolean reloading = TaczBot.isReloading(self);
+        // 探頭中被重擊或破甲：立刻縮回（同一個複合行動內部，不受行動鎖定限制）
+        int armor = 0;
+        for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armor++;
+        if (stance == Stance.PEEK && (peekHealth - self.getHealth() > self.getMaxHealth() * AiConfig.peekDamageRatio() || armor < peekArmor)) {
+            stance = Stance.APPROACH;
+            burstUntil = 0;
+            brain.nav.stop();
+        }
+        peekHealth = self.getHealth();
+        peekArmor = armor;
         // 同一側對槍超過 4 秒還沒解決：換到掩體另一側探頭，另一側不能用就換掩體
         if (now - peekSince > 80 + 20) peekSince = now; // 中斷過循環：重新計時
         else if (now - peekSince > 80) {
@@ -477,16 +536,20 @@ final class AiCombat {
                 if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 10 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
                     TaczBot.reload(self);
                 }
-                if (now >= stanceUntil && !TaczBot.isReloading(self) && !empty) stance = Stance.PEEK;
+                if (now >= stanceUntil && !TaczBot.isReloading(self) && !empty) {
+                    stance = Stance.PEEK;
+                    burstUntil = 0;
+                }
             }
             case PEEK -> {
                 if (horizontalSqr(peek) > 0.35) {
                     brain.walkTo(peek, 0.4);
-                } else { // 探出去後小幅左右晃
+                } else { // 定點連射，探出去後小幅左右晃
+                    if (burstUntil == 0) burstUntil = now + 16 + self.getRandom().nextInt(15);
                     Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
                     brain.move = new Vec3(-to.z, 0, to.x).scale((now / 6) % 2 == 0 ? 0.35 : -0.35);
                 }
-                if (empty || reloading) { // 打空或換彈就縮回掩體（血量過低由治療流程接手、看不到人由 engage 處理）
+                if (empty || reloading || (burstUntil > 0 && now >= burstUntil)) { // 打空或換彈就縮回掩體（血量過低由治療流程接手、看不到人由 engage 處理）
                     stance = Stance.APPROACH;
                     brain.nav.stop();
                 }
@@ -554,12 +617,18 @@ final class AiCombat {
     private void dodge(Vec3 enemy, double dist, double preferred) {
         long now = brain.now;
         Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
-        if (now >= strafeUntil) {
-            strafe = -strafe;
-            strafeUntil = now + 5 + self.getRandom().nextInt(14);
-            if (self.getRandom().nextInt(3) == 0) crouchUntil = now + 4 + self.getRandom().nextInt(6);
+        if (now >= strafeUntil) { // 不規則橫移
+            if (self.getRandom().nextInt(4) != 0) strafe = -strafe;
+            strafeUntil = now + 4 + self.getRandom().nextInt(10);
         }
-        if (now < crouchUntil) brain.wantCrouch = true;
+        if (AiConfig.crouchSpam()) { // 每 4～7 tick 蹲起一次
+            if (now >= nextCrouchToggle) {
+                dodgeDown = !dodgeDown;
+                nextCrouchToggle = now + 4 + self.getRandom().nextInt(4);
+            }
+            brain.wantCombatDodgeCrouch = dodgeDown;
+            dodgedAt = now;
+        }
         double forward = dist > preferred + 5 ? 0.7 : dist < preferred - 5 ? -0.6 : 0;
         Vec3 m = to.scale(forward).add(new Vec3(-to.z, 0, to.x).scale(strafe)).normalize();
         if (!brain.zoneSafe(self.position().add(m.scale(1.5)))) { // 不往圈外閃

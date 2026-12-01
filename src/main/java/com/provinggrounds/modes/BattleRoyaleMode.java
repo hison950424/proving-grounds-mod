@@ -2108,6 +2108,9 @@ public class BattleRoyaleMode {
     // ═════════════════════════════════════════════════════════════════════════
 
     /** 存活隊伍數（倒地也算存活）。 */
+    /** 存活隊伍數（AI 戰術用）。 */
+    public int aliveTeamCount() { return countAliveTeams(); }
+
     private int countAliveTeams() {
         Set<String> teams = new HashSet<>();
         for (Participant part : participants.values()) {

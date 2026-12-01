@@ -146,6 +146,15 @@ final class AiNavigator {
             stairBans, NODES_MULTI_FLOOR, dangers(now)).reached() ? 1 : -1;
     }
 
+    /** 走到 to 附近的路線節點（只用來推算轉角，不改目前路線）；沒配到尋路額度回傳空清單。 */
+    List<Vec3> route(Vec3 to, long now) {
+        List<Vec3> out = new ArrayList<>();
+        if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return out;
+        for (AiPathfinder.Step step : AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, false, false,
+            stairBans, 600, dangers(now)).steps()) out.add(step.pos());
+        return out;
+    }
+
     private List<Vec3> dangers(long now) {
         return TeamBlackboard.of(self.getUUID()).dangers.centers(now);
     }

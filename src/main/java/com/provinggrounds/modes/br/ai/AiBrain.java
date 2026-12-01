@@ -124,6 +124,7 @@ final class AiBrain {
         this.rescue = new AiRescue(this);
         this.status = new AiStatus(this);
         this.ambush = new AiAmbush(this);
+        this.pro = new AiPro(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -143,6 +144,8 @@ final class AiBrain {
         sprint = false;
         dropVelocity = null;
         wantCrouch = false;
+        wantStealthCrouch = false;
+        wantCombatDodgeCrouch = false;
         runForced = false;
         stationary = false;
         nav.priority = 1;
@@ -217,7 +220,7 @@ final class AiBrain {
     private final List<BooleanSupplier> tactics = List.of(
         this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
         this::doEvade, this::doHazard, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
-        this::doPrefire, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
+        this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
@@ -228,10 +231,14 @@ final class AiBrain {
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
     /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
-    private static final int URGENT_TACTICS = 10, ENGAGE_INDEX = 18;
+    private static final int URGENT_TACTICS = 10, ENGAGE_INDEX = 21;
 
     private final AiProgress progress = new AiProgress();
     private final AiAmbush ambush;
+    final AiPro pro;
+    /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
+    private boolean wantStealthCrouch;
+    boolean wantCombatDodgeCrouch;
     /** 這 tick 在落地逃逸／搶槍：強制不蹲、衝刺。 */
     private boolean runForced;
     private long nextEscapeSmoke;
@@ -541,8 +548,27 @@ final class AiBrain {
         return true;
     }
 
+    private boolean doDiscipline() {
+        if (!pro.tickDiscipline(target)) return false;
+        loot.interrupt();
+        return true;
+    }
+
+    private boolean doDowned() {
+        if (!pro.tickDowned(target)) return false;
+        loot.interrupt();
+        nav.priority = 2;
+        return true;
+    }
+
+    private boolean doCorner() {
+        if (!pro.tickCorner(target)) return false;
+        loot.interrupt();
+        return true;
+    }
+
     private boolean doPrefire() {
-        if (!hearing.tickPrefire(target)) return false;
+        if (pro.holding() || !hearing.tickPrefire(target)) return false;
         loot.interrupt();
         state = "提前開火";
         return true;
@@ -827,16 +853,16 @@ final class AiBrain {
      * 露天空地一律正常跑；突襲應急、毒圈逼近、多方夾擊、附近有隊友倒地要救時也不蹲。
      */
     private boolean sneaking() {
-        if (ambush.active() || outsideZone() || (target != null && target.visible)
+        if (ambush.active() || outsideZone() || (target != null && target.visible && !target.facingAway)
             || senses.hits.stream().anyMatch(h -> now - h.tick() < 60)) return false;
         if (circle != null && circle.started() && circle.isShrinking() && shouldMoveIn(circle)) return false;
-        if (self.serverLevel().canSeeSky(self.blockPosition().above()) && !besideWall()) return false;
+        if (!covered()) return false;
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
             if (mate != self && br != null && br.isDowned(mate.getUUID()) && mate.distanceToSqr(self) < 30 * 30) return false;
         }
         List<Vec3> near = new ArrayList<>();
         for (AiSenses.Contact c : senses.contacts.values()) {
-            if (!c.visible && !c.rough && now - c.seenTick < 200 && c.pos.distanceToSqr(self.position()) < 10 * 10) near.add(c.pos);
+            if ((!c.visible || c.facingAway) && !c.rough && now - c.seenTick < 200 && c.pos.distanceToSqr(self.position()) < 10 * 10) near.add(c.pos);
         }
         for (AiHearing.Heard h : hearing.recent()) {
             if (now - h.tick() < 120 && h.kind() != AISoundEventBus.Kind.EXPLOSION && h.kind() != AISoundEventBus.Kind.THROW
@@ -847,6 +873,11 @@ final class AiBrain {
         // 兩邊夾擊（方向差超過 100 度）：不潛行
         Vec3 first = near.get(0).subtract(self.position()).normalize();
         return near.stream().noneMatch(p -> p.subtract(self.position()).normalize().dot(first) < -0.17);
+    }
+
+    /** 在室內，或貼著實心牆、轉角。 */
+    boolean covered() {
+        return !self.serverLevel().canSeeSky(self.blockPosition().above()) || besideWall();
     }
 
     /** 兩格內有跟頭一樣高的實心方塊（貼著牆或轉角）。 */
@@ -1240,7 +1271,7 @@ final class AiBrain {
         sprint = true;
         if (sneaking()) {
             sprint = false;
-            wantCrouch = true;
+            wantStealthCrouch = true;
         }
         return arrived;
     }
@@ -1413,18 +1444,21 @@ final class AiBrain {
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);
         // 戰術性蹲起也要過鎖定時間；通道需要的姿勢不受限
-        if (wantCrouch != crouching && !board.locked(AIBlackboard.Lock.CROUCH, now)) {
-            crouching = wantCrouch;
+        boolean held = wantCrouch || wantStealthCrouch;
+        if (held != crouching && !board.locked(AIBlackboard.Lock.CROUCH, now)) {
+            crouching = held;
             board.lock(AIBlackboard.Lock.CROUCH, now);
         }
         // 露天移動中不該蹲的，立刻站起來（不等鎖定時間）；逃逸搶槍時強制站直衝刺
-        if (crouching && !wantCrouch && (runForced || (move.lengthSqr() > 0.01
+        boolean wanted = wantCrouch || wantStealthCrouch;
+        if (crouching && !wanted && (runForced || (move.lengthSqr() > 0.01
             && self.serverLevel().canSeeSky(self.blockPosition().above())))) crouching = false;
         if (runForced) {
             crouching = false;
             sprint = true;
         }
-        boolean crouch = (crouching && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
+        // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
+        boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）

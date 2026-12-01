@@ -123,6 +123,12 @@ final class TeamBlackboard {
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
 
+    /** 決賽圈忍耐中盯著的第三方交火點（THIRD_PARTY_TARGET）。 */
+    @Nullable Vec3 thirdPartyTarget;
+    long thirdPartyUntil, releaseUntil;
+    /** 收割時全隊集火的人。 */
+    @Nullable UUID releaseFocus;
+
     /** 小隊已搜完的建築編號。 */
     final java.util.Set<Integer> searched = new java.util.HashSet<>();
 

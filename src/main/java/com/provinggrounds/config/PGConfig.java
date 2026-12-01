@@ -36,6 +36,10 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brCircleWarnSeconds;
     public final ForgeConfigSpec.DoubleValue brAiKiteHpRatio;
     public final ForgeConfigSpec.IntValue brAiDangerZoneSeconds;
+    public final ForgeConfigSpec.BooleanValue brAiCrouchSpam, brAiVelocityLead, brAiCornerPreaim, brAiThirsting, brAiDiscipline;
+    public final ForgeConfigSpec.DoubleValue brAiAimJitter, brAiPeekRetreatDamage, brAiCornerRange, brAiThirstThreatRange,
+        brAiBaitRange, brAiDisciplineRadius, brAiDisciplineRange;
+    public final ForgeConfigSpec.IntValue brAiDisciplineStage;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
@@ -414,6 +418,20 @@ public class PGConfig {
             .defineInRange("kite_hp_threshold_ratio", 0.5, 0.10, 0.90);
         brAiDangerZoneSeconds = builder.comment("AI 被打跑或劣勢交火後，那一帶（半徑 28 格）幾秒內不再回去")
             .defineInRange("danger_zone_cooldown_seconds", 45, 5, 600);
+        brAiCrouchSpam = builder.comment("AI 在開闊處對槍時快速蹲起閃避").define("combat_crouch_spam", true);
+        brAiVelocityLead = builder.comment("AI 瞄準移動目標時加提前量（依子彈實際飛行時間，變向有 4～6 tick 慣性延遲）").define("aim_velocity_lead", true);
+        brAiAimJitter = builder.comment("AI 30 格處的瞄準隨機偏移（格），越遠越大；0 = 沒有偏移").defineInRange("aim_jitter", 0.12, 0.0, 1.0);
+        brAiPeekRetreatDamage = builder.comment("AI 探頭射擊時單次掉血超過最大血量這個比例就立刻縮回")
+            .defineInRange("peek_retreat_damage_ratio", 0.25, 0.05, 1.0);
+        brAiCornerPreaim = builder.comment("AI 聽到近處動靜時預瞄轉角").define("corner_preaim", true);
+        brAiCornerRange = builder.comment("預瞄轉角的聽聲距離（格）").defineInRange("corner_preaim_range", 12.0, 4.0, 32.0);
+        brAiThirsting = builder.comment("AI 會補殺倒地敵人，或架著倒地敵人等救援者").define("thirsting", true);
+        brAiThirstThreatRange = builder.comment("這麼近有站著的敵人正對自己時不補殺").defineInRange("thirst_threat_range", 15.0, 4.0, 64.0);
+        brAiBaitRange = builder.comment("這麼近有倒地者的隊友動靜時改成架屍釣魚").defineInRange("bait_range", 18.0, 4.0, 64.0);
+        brAiDiscipline = builder.comment("決賽圈忍耐不開火（等勸架時機）").define("final_circle_discipline", true);
+        brAiDisciplineStage = builder.comment("縮完幾個階段後開始忍耐").defineInRange("discipline_after_stage", 4, 1, 20);
+        brAiDisciplineRadius = builder.comment("或安全區半徑小於這個值就開始忍耐").defineInRange("discipline_radius", 65.0, 10.0, 500.0);
+        brAiDisciplineRange = builder.comment("只忍耐超過這個距離的敵人（格）").defineInRange("discipline_hold_range", 35.0, 10.0, 128.0);
         builder.pop();
 
         builder.pop(); // battle_royale

@@ -54,6 +54,9 @@ public class AiPlayer extends ServerPlayer {
 
     boolean blinded() { return brain.status.blind; }
 
+    /** 最近 ticks 內被敵人打過。 */
+    boolean hitWithin(int ticks) { return brain.lastEnemyHit >= 0 && server.getTickCount() - brain.lastEnemyHit < ticks; }
+
     boolean healing() { return brain.support.isHealing(); }
 
     boolean readyForAltar() { return brain.support.combatReady(); }
