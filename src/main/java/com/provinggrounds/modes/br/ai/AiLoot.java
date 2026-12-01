@@ -237,9 +237,8 @@ final class AiLoot {
     /** 不該去的地方：圈外、交戰熱區；雙人模式時離隊友太遠的。 */
     private boolean off(@Nullable Circle circle, BlockPos p) {
         if (outside(circle, p) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
-        AiPlayer leader = brain.partner();
-        return leader != null && TeamBlackboard.mates(self).indexOf(self) > TeamBlackboard.mates(self).indexOf(leader)
-            && p.distSqr(leader.blockPosition()) > 15 * 15;
+        AiPlayer leader = brain.commander(); // 隊員只在指揮官附近搜
+        return leader != null && leader != self && p.distSqr(leader.blockPosition()) > 16 * 16;
     }
 
     @Nullable
@@ -357,7 +356,7 @@ final class AiLoot {
             for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
-                if (d >= bestDist || ignored.contains(e.getUUID()) || off(circle, e.blockPosition())
+                if (d >= bestDist || ignored.contains(e.getUUID()) || brain.bag.ignores(e) || off(circle, e.blockPosition())
                     || brain.board.banned(e.blockPosition(), brain.now)) continue;
                 if (d > 36 && !brain.senses.inView(e.position())) continue;
                 if (!brain.senses.canSee(self.getEyePosition(), e.position().add(0, 0.25, 0)) || claimed(e)) continue;
@@ -506,7 +505,20 @@ final class AiLoot {
         ItemEntity thrown = self.drop(part, false, true);
         if (thrown == null) return;
         ignored.add(thrown.getUUID());
+        brain.bag.remember(thrown);
         mate.expectGift(thrown);
+    }
+
+    /** 這件是不是正在幫隊友帶的。 */
+    boolean reserved(ItemStack s) {
+        return parcels.stream().anyMatch(p -> ItemStack.isSameItemSameTags(p.item(), s));
+    }
+
+    /** 改成帶去給隊友。已經在帶太多、或同一種在帶了回傳 false。 */
+    boolean queueParcel(AiPlayer mate, ItemStack s, int count) {
+        if (parcels.size() >= MAX_PARCELS || carrying(mate.getUUID(), s)) return false;
+        parcels.add(new Parcel(mate.getUUID(), s.copyWithCount(Math.min(count, s.getCount()))));
+        return true;
     }
 
     void expectGift(ItemEntity e) {
@@ -550,11 +562,11 @@ final class AiLoot {
         }
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
-            if (TaczBot.isAmmoFor(gun, s)) return AiItems.reserve(p, gun) < ammoCap(gun) / 2 && hasRoom(p, s);
+            if (TaczBot.isAmmoFor(gun, s)) return hasRoom(p, s); // 合用的子彈不設上限
         }
-        if (AiItems.isMedical(s)) return AiItems.countMedical(p) < 8 && hasRoom(p, s);
+        if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
         return switch (HotbarRules.kind(s)) {
-            case THROWABLE -> AiItems.countThrowables(p) < 3 && hasRoom(p, s);
+            case THROWABLE -> AiItems.countThrowables(p) < AiBag.MAX_THROWABLES && hasRoom(p, s);
             case SPECIAL -> AiSupport.canUse(SpecialItem.typeOf(s)) && SpecialSlot.get(p).isEmpty();
             case MELEE -> p.getInventory().getItem(HotbarRules.PISTOL).isEmpty();
             default -> false;
@@ -571,10 +583,6 @@ final class AiLoot {
         return false;
     }
 
-    private static int ammoCap(ItemStack gun) {
-        String type = AiItems.gunType(gun);
-        return type.equals("shotgun") ? 36 : type.equals("sniper") ? 40 : type.equals("rpg") ? 6 : 180;
-    }
 
     /** 兩把主武器：盡量一近一遠；手槍只在完全沒槍時拿。回傳要放進哪一格，不要回傳 -1。 */
     private static int gunSlotFor(AiPlayer p, ItemStack s) {
@@ -607,7 +615,8 @@ final class AiLoot {
                     case 1 -> takeGun(crate, i, s);
                     case 2 -> takeArmor(crate, i, s);
                     case 3 -> takeAmmo(crate, i, s);
-                    case 4 -> AiItems.isMedical(s) && AiItems.countMedical(self) < 8 && insert(crate, i, s.getCount());
+                    case 4 -> AiItems.isMedical(s) && AiItems.countMedical(self) < AiBag.MAX_MEDICAL
+                        && insert(crate, i, AiBag.MAX_MEDICAL - AiItems.countMedical(self));
                     case 5 -> takeOther(crate, i, s);
                     default -> takeAttachment(crate, i, s);
                 };
@@ -663,15 +672,14 @@ final class AiLoot {
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = self.getInventory().getItem(g);
             if (!TaczBot.isAmmoFor(gun, s)) continue;
-            int want = ammoCap(gun) - AiItems.reserve(self, gun);
-            return want > 0 && insert(crate, slot, want);
+            return insert(crate, slot, s.getCount());
         }
         return false;
     }
 
     private boolean takeOther(Container crate, int slot, ItemStack s) {
         HotbarRules.Kind kind = HotbarRules.kind(s);
-        if (kind == HotbarRules.Kind.THROWABLE) return AiItems.countThrowables(self) < 3 && insert(crate, slot, 1);
+        if (kind == HotbarRules.Kind.THROWABLE) return AiItems.countThrowables(self) < AiBag.MAX_THROWABLES && insert(crate, slot, 1);
         if (kind == HotbarRules.Kind.SPECIAL) { // 只撿會用的；特殊道具欄滿了就放不進去
             return AiSupport.canUse(SpecialItem.typeOf(s)) && insert(crate, slot, s.getCount());
         }

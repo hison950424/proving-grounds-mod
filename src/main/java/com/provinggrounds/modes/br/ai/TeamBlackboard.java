@@ -72,6 +72,39 @@ final class TeamBlackboard {
     /** 小隊是否人數劣勢（有人陣亡或倒地）。 */
     boolean shortHanded() { return mode != SquadMode.FULL || alive < size; }
 
+    // 指揮官與總指令
+    /** 小隊指揮官；只剩一人站著時沒有指揮官。 */
+    @Nullable UUID leader;
+    @Nullable SquadOrder order;
+    long orderTick;
+    /** 指派去撿牌復活隊友的人。 */
+    @Nullable UUID assignee;
+    private long nextElect;
+
+    /** 每 10 tick 檢查指揮官：陣亡、倒地、斷線就從站著的隊員挑裝備與血量最好的接任；開局（還在空中）由 1 號擔任。 */
+    void elect(AiPlayer self, long now) {
+        if (now < nextElect) return;
+        nextElect = now + 10;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        List<AiPlayer> standing = mates(self);
+        standing.removeIf(m -> br.isDowned(m.getUUID()));
+        if (standing.size() < 2) {
+            leader = null;
+            order = null;
+            assignee = null;
+            return;
+        }
+        if (leader != null && standing.stream().anyMatch(m -> m.getUUID().equals(leader))) return;
+        AiPlayer best = standing.get(0);
+        if (!br.isOnPlane(best.getUUID()) && !br.isAirborne(best.getUUID())) {
+            for (AiPlayer m : standing) if (m.fitness() > best.fitness()) best = m;
+        }
+        leader = best.getUUID();
+        order = null;
+    }
+
+    boolean follower(UUID id) { return leader != null && !leader.equals(id); }
+
     // 交叉火力
     @Nullable private UUID crossEnemy, suppressor;
     private Vec3 suppressDir = new Vec3(1, 0, 0);
@@ -86,7 +119,8 @@ final class TeamBlackboard {
         if (now < nextAssign) return;
         List<AiPlayer> standing = mates(self);
         standing.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
-        if (standing.isEmpty() || standing.get(0) != self) return;
+        // 有指揮官時只有指揮官分配集火與包抄
+        if (standing.isEmpty() || (leader != null ? !self.getUUID().equals(leader) : standing.get(0) != self)) return;
         nextAssign = now + 20;
         if (standing.size() < 2) {
             crossUntil = 0;
@@ -101,6 +135,7 @@ final class TeamBlackboard {
             for (AiSenses.Contact c : m.contacts().values()) {
                 if (!c.visible || c.shared) continue;
                 double score = c.pos.distanceTo(m.position()) - (c.id.equals(crossEnemy) ? 200 : 0)
+                    - (m.getUUID().equals(leader) ? 120 : 0) // 指揮官看到的敵人優先
                     - (m.getUUID().equals(suppressor) ? 100 : 0);
                 if (score < best) {
                     best = score;

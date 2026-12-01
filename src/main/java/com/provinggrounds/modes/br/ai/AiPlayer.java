@@ -45,6 +45,13 @@ public class AiPlayer extends ServerPlayer {
 
     boolean geared() { return brain.highGround.geared(); }
 
+    /** 裝備與血量評分（選指揮官、分派舔包）。 */
+    boolean readyForAltar() { return brain.support.combatReady(); }
+
+    double fitness() { return brain.gearScore() + getHealth() / 5.0; }
+
+    boolean ignoresDrop(net.minecraft.world.entity.item.ItemEntity item) { return brain.bag.ignores(item); }
+
     /** 這位 AI 目前的敵人情報（隊內分工用）。 */
     java.util.Map<java.util.UUID, AiSenses.Contact> contacts() { return brain.senses.contacts; }
 

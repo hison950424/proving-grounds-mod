@@ -330,7 +330,7 @@ final class AiCombat {
         if (dir == null || dist < 10) return null;
         Vec3 at = enemy.add(dir.scale(Math.min(25, dist)));
         BlockPos p = AiNavigator.standPos(self.serverLevel(), at.x, self.getY(), at.z);
-        return p == null ? null : Vec3.atBottomCenterOf(p);
+        return p == null || !brain.zoneSafe(Vec3.atBottomCenterOf(p)) ? null : Vec3.atBottomCenterOf(p);
     }
 
     /** 掩體循環。掩體失效時回傳 false。 */
@@ -409,7 +409,7 @@ final class AiCombat {
                     double angle = Math.atan2(at.z - enemy.z, at.x - enemy.x);
                     if (Math.abs(Mth.wrapDegrees((float) Math.toDegrees(angle - avoidAngle))) < 40) score += 20;
                 }
-                if (score >= bestScore || !blocked(eye, at.add(0, 0.9, 0))) continue;
+                if (score >= bestScore || !brain.zoneSafe(at) || !blocked(eye, at.add(0, 0.9, 0))) continue;
                 Vec3 to = new Vec3(enemy.x - at.x, 0, enemy.z - at.z).normalize();
                 Vec3 side = new Vec3(-to.z, 0, to.x);
                 for (double off : new double[] { 1.0, -1.0, 1.8, -1.8 }) {
@@ -417,7 +417,7 @@ final class AiCombat {
                     BlockPos qp = AiNavigator.standPos(self.serverLevel(), q.x, at.y, q.z);
                     if (qp == null || qp.getY() != p.getY()) continue;
                     Vec3 peek = Vec3.atBottomCenterOf(qp);
-                    if (!blocked(eye, peek.add(0, 1.5, 0))) {
+                    if (brain.zoneSafe(peek) && !blocked(eye, peek.add(0, 1.5, 0))) {
                         bestScore = score;
                         bestCover = at;
                         bestPeek = peek;
@@ -445,6 +445,11 @@ final class AiCombat {
         if (now < crouchUntil) brain.wantCrouch = true;
         double forward = dist > preferred + 5 ? 0.7 : dist < preferred - 5 ? -0.6 : 0;
         Vec3 m = to.scale(forward).add(new Vec3(-to.z, 0, to.x).scale(strafe)).normalize();
+        if (!brain.zoneSafe(self.position().add(m.scale(1.5)))) { // 不往圈外閃
+            strafe = -strafe;
+            m = m.scale(-1);
+            if (!brain.zoneSafe(self.position().add(m.scale(1.5)))) m = Vec3.ZERO;
+        }
         // 不要走下高處：前方一步下面 3 格都是空的就反向
         BlockPos ahead = BlockPos.containing(self.getX() + m.x, self.getY() - 0.5, self.getZ() + m.z);
         if (self.onGround() && self.serverLevel().getBlockState(ahead).isAir() && self.serverLevel().getBlockState(ahead.below()).isAir()
@@ -484,7 +489,7 @@ final class AiCombat {
             return true;
         }
         if (dist < 22) { // 沒子彈：拉開距離
-            Vec3 away = self.position().add(self.position().subtract(pos).normalize().scale(14));
+            Vec3 away = brain.zoneClamp(self.position().add(self.position().subtract(pos).normalize().scale(14)));
             brain.travelFlat(away, 2);
             return true;
         }

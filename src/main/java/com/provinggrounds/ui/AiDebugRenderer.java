@@ -55,6 +55,15 @@ public final class AiDebugRenderer {
             Entity entity = mc.level.getEntity(e.entityId());
             Vec3 feet = entity != null ? entity.getPosition(event.getPartialTick()) : e.pos();
             Vec3 from = feet.add(0, 0.2, 0);
+            int link = e.line2().indexOf(AiDebugPacket.LINK);
+            if (link >= 0) { // 隊員 → 指揮官的淡色編隊連線
+                try {
+                    Entity lead = mc.level.getEntity(Integer.parseInt(e.line2().substring(link + 1)));
+                    if (lead != null) line(pose, lines, feet.add(0, 1.0, 0), lead.getPosition(event.getPartialTick()).add(0, 1.0, 0), 0.6f, 0.8f, 1f);
+                } catch (NumberFormatException ignored) {
+                    // 格式不對就不畫
+                }
+            }
             for (Vec3 node : e.path()) {
                 Vec3 to = node.add(0, 0.2, 0);
                 line(pose, lines, from, to, 0.2f, 1f, 0.3f);
@@ -83,7 +92,7 @@ public final class AiDebugRenderer {
             pose.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
             pose.scale(-0.022f, -0.022f, 0.022f);
             Matrix4f m = pose.last().pose();
-            String[] text = { e.line1() + (e.stuck() ? " ⚠受困" : ""), e.line2(), e.line3() };
+            String[] text = { e.line1() + (e.stuck() ? " ⚠受困" : ""), AiDebugPacket.visible(e.line2()), e.line3() };
             for (int i = 0; i < text.length; i++) {
                 font.drawInBatch(text[i], -font.width(text[i]) / 2f, i * 10, i == 0 ? 0xFFFFE060 : 0xFFFFFFFF, false, m, buffers,
                     Font.DisplayMode.SEE_THROUGH, 0x60000000, 0xF000F0);

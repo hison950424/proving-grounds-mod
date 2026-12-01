@@ -58,10 +58,16 @@ final class AiKite {
         };
     }
 
+    boolean fleeing() { return phase == Phase.FLEE; }
+
     boolean tick(@Nullable AiSenses.Contact target) {
         long now = brain.now;
         boolean visible = target != null && target.visible;
         if (target != null) enemy = target.predicted(now);
+        // 指揮官下令全隊撤退
+        TeamBlackboard team = TeamBlackboard.of(self.getUUID());
+        if (phase != Phase.FLEE && now >= nextFlee && team.follower(self.getUUID()) && team.order == SquadOrder.RETREAT
+            && now - team.orderTick < 40 && !enemy.equals(Vec3.ZERO)) startFlee(now);
         if (phase != Phase.FLEE && now >= nextFlee && ((visible && outnumbered()) || exposedAlone())) startFlee(now);
         switch (phase) {
             case NONE -> {
@@ -166,6 +172,9 @@ final class AiKite {
         double side = self.getRandom().nextBoolean() ? 1 : -1;
         double a = bearing + side * Math.PI / 3;
         double x = enemy.x + Math.cos(a) * dist, z = enemy.z + Math.sin(a) * dist;
+        Vec3 safe = brain.zoneClamp(new Vec3(x, self.getY(), z));
+        x = safe.x;
+        z = safe.z;
         var p = AiNavigator.standPos(self.serverLevel(), x, self.getY(), z);
         return p != null ? Vec3.atBottomCenterOf(p) : new Vec3(x, self.getY(), z);
     }
@@ -228,8 +237,8 @@ final class AiKite {
         Vec3 away = new Vec3(self.getX() - enemy.x, 0, self.getZ() - enemy.z);
         away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        // 雙人交替放煙：隊友剛丟過就先開火掩護
-        boolean mateJustSmoked = brain.mode() == SquadMode.DUO && now - squad.lastSmoke < 60 && !self.getUUID().equals(squad.lastSmoker);
+        // 一次一人放煙：隊友剛丟過就先開火掩護
+        boolean mateJustSmoked = now - squad.lastSmoke < 60 && !self.getUUID().equals(squad.lastSmoker);
         if (smokePending && !mateJustSmoked) { // 敵我之間放東西切斷視線
             smokePending = false;
             squad.lastSmoke = now;
@@ -244,7 +253,16 @@ final class AiKite {
             Vec3 zone = new Vec3(circle.nextX() - self.getX(), 0, circle.nextZ() - self.getZ());
             if (zone.lengthSqr() > 1 && zone.normalize().dot(away) > -0.3) dir = away.add(zone.normalize().scale(0.7)).normalize();
         }
-        Vec3 goal = self.position().add(dir.scale(14));
+        // 圈邊撤退：正後方出圈就改走切線或往圈內
+        Vec3 goal = null;
+        for (double turn : new double[] { 0, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6 }) {
+            Vec3 at = self.position().add(dir.yRot((float) turn).scale(14));
+            if (brain.zoneSafe(at)) {
+                goal = at;
+                break;
+            }
+        }
+        if (goal == null) goal = brain.zoneClamp(self.position().add(dir.scale(14)));
         brain.travelFlat(goal, 2);
         if (target != null && target.visible && target.predicted(now).distanceToSqr(self.position()) < 35 * 35
             && brain.combat.bestGunSlot(20) >= 0) {

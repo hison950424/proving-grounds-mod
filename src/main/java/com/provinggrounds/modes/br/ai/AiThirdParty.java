@@ -68,6 +68,7 @@ final class AiThirdParty {
             squad.nextFight = now + 400;
         }
         if (squad.fight == null) {
+            if (squad.follower(self.getUUID())) return false; // 勸不勸架由指揮官決定
             if (now < squad.nextFight || now < nextCheck) return false;
             nextCheck = now + 20;
             Vec3 center = listenForFight();
@@ -180,12 +181,13 @@ final class AiThirdParty {
             squad.lootSite = site = null;
         }
         if (site == null) {
+            if (squad.follower(self.getUUID())) return false;
             for (BlockPos p : Tombstones.positions(self.serverLevel())) {
                 if (p.distSqr(self.blockPosition()) > 24 * 24 || squad.looted.contains(p)) continue;
-                AiPlayer nearest = mates.get(0);
-                for (AiPlayer m : mates) if (m.blockPosition().distSqr(p) < nearest.blockPosition().distSqr(p)) nearest = m;
+                AiPlayer poorest = mates.get(0); // 裝備最差的人舔包
+                for (AiPlayer m : mates) if (m.fitness() < poorest.fitness()) poorest = m;
                 squad.lootSite = site = p;
-                squad.looter = nearest.getUUID();
+                squad.looter = poorest.getUUID();
                 squad.siteExpires = now + 400;
                 break;
             }

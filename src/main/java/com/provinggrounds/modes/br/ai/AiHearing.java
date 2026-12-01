@@ -116,7 +116,7 @@ final class AiHearing {
             evadedTick = brain.now + 60;
             Vec3 away = new Vec3(self.getX() - h.pos().x, 0, self.getZ() - h.pos().z);
             away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
-            evadeSpot = self.position().add(away.scale(9));
+            evadeSpot = brain.zoneClamp(self.position().add(away.scale(9)));
             evadeUntil = brain.now + 50;
             brain.combat.dropCover();
             brain.nav.stop();

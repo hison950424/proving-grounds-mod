@@ -23,6 +23,14 @@ public record AiDebugPacket(List<Entry> entries) {
 
     public static final int MAX_PATH = 48;
 
+    /** line2 結尾可以附上「指揮官的實體編號」，用這個字元隔開（客戶端畫編隊連線，不顯示文字）。 */
+    public static final char LINK = '\u0001';
+
+    public static String visible(String line) {
+        int at = line.indexOf(LINK);
+        return at < 0 ? line : line.substring(0, at);
+    }
+
     private static void writeVec(FriendlyByteBuf buf, Vec3 v) {
         buf.writeFloat((float) v.x);
         buf.writeFloat((float) v.y);

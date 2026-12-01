@@ -53,6 +53,7 @@ final class AiSupport {
     private ItemStack medicine = ItemStack.EMPTY;
     /** 毒圈打藥時指定要用的那一格（-1 = 照缺血量挑）。 */
     private int forcedMedicine = -1;
+    private long healStart;
     // 其他
     private long nextSpecial;
     private long nextRevive;
@@ -92,10 +93,11 @@ final class AiSupport {
         } else if (threat != null) {
             Vec3 from = threat.predicted(brain.now);
             spot = findCover(from);
-            if (spot == null) spot = self.position().add(self.position().subtract(from).normalize().scale(10));
+            if (spot == null) spot = brain.zoneClamp(self.position().add(self.position().subtract(from).normalize().scale(10)));
             useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
         }
         healing = true;
+        healStart = brain.now;
         useTicks = -1;
         cover = spot;
         coverUntil = brain.now + 80;
@@ -133,6 +135,7 @@ final class AiSupport {
         if (best < 0) return false;
         forcedMedicine = best;
         healing = true;
+        healStart = brain.now;
         useTicks = -1;
         smokeUntil = 0;
         notBefore = 0;
@@ -142,6 +145,52 @@ final class AiSupport {
     }
 
     boolean isHealing() { return healing; }
+
+    /**
+     * 圈外殘血保命：被看得到的敵人盯著時先往腳下丟煙／雪牆再打藥；沒被盯著就原地打。
+     * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。
+     */
+    boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
+        if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;
+        double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
+        double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;
+        Inventory inv = self.getInventory();
+        int best = -1;
+        float bestAmount = Float.MAX_VALUE;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+            if (Math.max(20, LrMedical.useTicks(s)) / 20.0 + 0.3 >= survive) continue;
+            float amount = AiItems.healAmount(s);
+            if (amount < bestAmount) { // 回復量小＝讀條短
+                bestAmount = amount;
+                best = i;
+            }
+        }
+        if (best < 0) return false;
+        long wait = 0, smoke = 0;
+        if (threat != null && threat.visible) {
+            if (specialIs(SpecialType.SNOW_WALL) && useSpecial(Set.of(SpecialType.SNOW_WALL), threat.predicted(brain.now))) {
+                wait = 10;
+            } else if (specialIs(SpecialType.SMOKE_BURST) && useSpecial(Set.of(SpecialType.SMOKE_BURST), null)) {
+                wait = 10;
+            } else if (brain.combat.throwSmoke(self.position())) {
+                wait = 50;
+            } else {
+                return false; // 沒東西擋：先打或先跑
+            }
+            smoke = 260;
+        }
+        forcedMedicine = best;
+        healing = true;
+        healStart = brain.now;
+        useTicks = -1;
+        notBefore = brain.now + wait;
+        smokeUntil = smoke == 0 ? 0 : brain.now + smoke;
+        cover = null;
+        brain.nav.stop();
+        return true;
+    }
 
     /** 拉扯躲好之後原地補血：優先 CAR，其次 AI-2，再來才是 Surv12。沒藥或不缺血回傳 false。 */
     boolean startKiteHeal() {
@@ -161,6 +210,7 @@ final class AiSupport {
         if (best < 0) return false;
         forcedMedicine = best;
         healing = true;
+        healStart = brain.now;
         useTicks = -1;
         smokeUntil = 0;
         notBefore = 0;
@@ -172,6 +222,11 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
+        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算）；躲在自己放的煙裡時照打
+        if (brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
+            stopHealing();
+            return false;
+        }
         // 敵人又看得到我（煙散了、掩體失效）：停止打藥、立刻回去戰鬥
         boolean covered = brain.now < smokeUntil || (cover != null && brain.now < coverUntil);
         boolean shielded = cover == null && smokeUntil == 0 ? hiddenFrom(threat) : covered;
@@ -269,6 +324,7 @@ final class AiSupport {
                 BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(), self.getZ() + Math.sin(a) * radius);
                 if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
+                if (!brain.zoneSafe(at)) continue; // 掩體一律在安全區內
                 HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
                 if (hit.getType() != HitResult.Type.MISS) return at;
             }
@@ -593,6 +649,9 @@ final class AiSupport {
                 if (mateNeedsMed && AiItems.isMedical(s)) {
                     brain.loot.give(mate, s, 1);
                     return; // 一次丟一件
+                } else if (matchesGun(self, s) && starving(mate, s) && s.getCount() > 1) { // 同口徑只在隊友快沒子彈時分一半
+                    brain.loot.give(mate, s, s.getCount() / 2);
+                    return;
                 } else if (!matchesGun(self, s) && matchesGun(mate, s) && AiLoot.wants(mate, s)) {
                     brain.loot.give(mate, s, s.getCount());
                     return;
@@ -602,6 +661,15 @@ final class AiSupport {
                 }
             }
         }
+    }
+
+    /** 隊友拿著吃這種子彈的槍，備彈不到一個彈匣。 */
+    private static boolean starving(AiPlayer p, ItemStack ammo) {
+        for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
+            ItemStack gun = p.getInventory().getItem(slot);
+            if (TaczBot.isAmmoFor(gun, ammo) && AiItems.reserve(p, gun) < Math.max(5, GunCompat.magazineSize(gun))) return true;
+        }
+        return false;
     }
 
     private static boolean matchesGun(AiPlayer p, ItemStack ammo) {
