@@ -34,7 +34,12 @@ final class AiConfig {
     static double viewAlertCore() { return get(PGConfig.SERVER.brAiViewAlertCore, 100.0); }
     static double silencedRange() { return get(PGConfig.SERVER.brAiSilencedRange, 20.0); }
     static double whizRadius() { return get(PGConfig.SERVER.brAiWhizRadius, 2.5); }
-    static double dropRadius() { return get(PGConfig.SERVER.brAiDropRadius, 240.0); }
+    static double dropExclusive() { return get(PGConfig.SERVER.brAiDropExclusive, 160.0); }
+    static double dropLateralMin() { return get(PGConfig.SERVER.brAiDropLateralMin, 60.0); }
+    static double dropLateralMax() { return get(PGConfig.SERVER.brAiDropLateralMax, 140.0); }
+    static double dropMaxDistance() { return get(PGConfig.SERVER.brAiDropMaxDistance, 180.0); }
+    static double dropDiveDistance() { return get(PGConfig.SERVER.brAiDropDive, 25.0); }
+    static int dropSpacing() { return get(PGConfig.SERVER.brAiDropSpacing, 35); }
     static int bigSquad() { return get(PGConfig.SERVER.brSquadBigSize, 4); }
     static int groupSize() { return get(PGConfig.SERVER.brSquadGroupSize, 4); }
     static double zoneSingle() { return get(PGConfig.SERVER.brAiZoneSingle, 25.0); }

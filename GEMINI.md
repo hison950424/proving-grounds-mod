@@ -21,7 +21,7 @@
 - 伺服器數據介面 `ui/ServerStatsScreen`（各模式累計在 `data/PlayerDataManager`）。
 - 跑酷方塊 `block/ParkourBlock`／`ParkourCourse`（parkour_start／checkpoint／function／end；放置不可在伺服器端取消；存檔名 provinggrounds_parkour_blocks，勿與跑庫塔 `venue/Parkour` 的 provinggrounds_parkour 重名）。
 - 大廳子區域戰鬥 `venue/VenueCombat`（訓練場傷害歸零、迷你死鬥快速重生與配裝還原；30 格內依最近場地座標換區）。
-- AI 突襲應急 `AiAmbush`（由仲裁器呼叫，威脅持續 60 tick）；跳傘分散 `AiLanding.pick`＋`GlobalSquadDropRegistry.TIERS`；游擊 `AiBrain.goalGuerrilla`。
+- AI 突襲應急 `AiAmbush`（由仲裁器呼叫，威脅持續 60 tick）；跳傘分散 `AiLanding.pickFromPlane`＋`GlobalSquadDropRegistry`（排他距離與跳機錯峰；不可讀敵人空中位置）；游擊 `AiBrain.goalGuerrilla`。
 - AI 高分段戰術 `AiPro`（轉角預瞄、補殺／架屍、決賽圈忍耐）；開關與數值在 `AiConfig`（[battle_royale.ai]）。蹲姿分三種旗標：`wantCrouch`（定點）、`wantStealthCrouch`（靜步）、`wantCombatDodgeCrouch`（蹲射，不受姿勢鎖定）。
 - AI 感知：視錐與認知累積在 `AiSenses`（總視野 150 度、8 格內瞬發）；子彈掠過與槍口火光 `BulletWatch`；消音冷槍 `AiSuppression`（不可把攻擊者座標寫進記憶）。
 - AI 安全救援 `AiRescue`（安全閘門、掩護煙、`TeamBlackboard.forbidden` 救援禁區、全隊單一救援者、倒地完全遮蔽爬行）；其他地方不要直接呼叫 `startReviveByKey`。

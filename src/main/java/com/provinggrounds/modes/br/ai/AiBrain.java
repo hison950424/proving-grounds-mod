@@ -67,7 +67,6 @@ final class AiBrain {
     private Vec3 dogPos = Vec3.ZERO, escapeDir = Vec3.ZERO;
     private long dogTick, dogSeen, escapeUntil, lastReset = -1000;
     private int resets;
-    private long nextLandingCheck;
     private double lastRemaining;
     // 翻上屋頂後往內踩實
     private Vec3 settleDir = Vec3.ZERO, settleFrom = Vec3.ZERO;
@@ -1661,42 +1660,42 @@ final class AiBrain {
 
     // ── 登機與跳傘 ───────────────────────────────────────────────────────────
 
+    /** 空中的目標落點；還沒選好（被航線尾端送下來）就由指揮官在附近挑一個。 */
     private Vec3 landing(BattleRoyaleMode br) {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (squad.landing != null) return squad.landing;
         if (squad.follower(self.getUUID())) return self.position(); // 落點由指揮官決定
-        Vec3 picked = AiLanding.pick(self);
+        Vec3 picked = AiLanding.pickAirborne(self);
         if (picked == null) return self.position();
         squad.landing = picked;
         return picked;
     }
 
-    /** 飛機上：原定落點上空出現兩隊以上的降落傘：換一個（隊上第一位負責看）。 */
-    private void avoidCrowd(Vec3 target) {
-        if (now < nextLandingCheck || TeamBlackboard.of(self.getUUID()).follower(self.getUUID())) return;
-        nextLandingCheck = now + 20;
-        if (AiLanding.enemyTeams(self, target) < 2) return;
-        Vec3 other = AiLanding.pick(self);
-        if (other != null && AiLanding.enemyTeams(self, other) < 2) TeamBlackboard.of(self.getUUID()).landing = other;
-    }
-
     private void tickPlane(BattleRoyaleMode br) {
-        Vec3 target = landing(br);
-        if (TeamBlackboard.of(self.getUUID()).landing == null) return; // 等指揮官選落點
-        avoidCrowd(target);
-        Vec3 from = br.planePosition(), dir = br.planeDirection();
-        double along = (target.x - from.x) * dir.x + (target.z - from.z) * dir.z;
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         double remaining = br.planeRemaining();
         double speed = lastRemaining > remaining ? lastRemaining - remaining : 1.5; // 飛機每 tick 前進幾格
         lastRemaining = remaining;
-        // 依全航線時間表跳機（各隊分散在航線 10%～88%）
-        double progress = 1 - remaining / Math.max(1, br.planeLength());
-        if (progress < DropSchedule.progress(TeamManager.get().teamKey(self.getUUID()))) {
-            jumpAt = -1;
+        if (squad.landing == null) {
+            // 飛到本隊的時段（時間表平均分散在航線上）就由指揮官選落點
+            double progress = 1 - remaining / Math.max(1, br.planeLength());
+            if (!squad.follower(self.getUUID()) && now >= squad.nextLandingPick
+                && (progress >= DropSchedule.progress(TeamManager.get().teamKey(self.getUUID())) - 0.04 || remaining < 200)) {
+                squad.nextLandingPick = now + 10;
+                squad.landing = AiLanding.pickFromPlane(self);
+            }
             return;
         }
-        if (jumpAt < 0) jumpAt = now + self.getRandom().nextInt(8); // 隊友前後幾乎同時跳
+        if (squad.dropTick < 0) {
+            Vec3 from = br.planePosition(), dir = br.planeDirection();
+            double along = (squad.landing.x - from.x) * dir.x + (squad.landing.z - from.z) * dir.z;
+            // 飛到航線上離落點最近的位置（正要開始遠離）才跳；各隊之間錯開
+            if (along > speed * 1.5 && remaining > 60) return;
+            if (!GlobalSquadDropRegistry.mayJump(now, AiConfig.dropSpacing()) && remaining > 60) return;
+            squad.dropTick = now;
+            GlobalSquadDropRegistry.jumped(now);
+        }
+        if (jumpAt < 0) jumpAt = squad.dropTick + self.getRandom().nextInt(8); // 隊友前後幾乎同時跳
         if (now >= jumpAt) br.onSkydiveKey(self);
     }
 
@@ -1706,9 +1705,6 @@ final class AiBrain {
             aim = self.position();
         } else {
             List<AiPlayer> mates = TeamBlackboard.mates(self);
-            if ((now + self.getId()) % 5 == 0 && !mates.isEmpty()) { // 空中每 5 tick 重看落點
-                if (!TeamBlackboard.of(self.getUUID()).follower(self.getUUID())) AiLanding.redirect(self, now);
-            }
             aim = landing(br);
             Vec3 mine = self.getY() - aim.y < 90 ? AiLanding.memberSpot(self) : null; // 低空：各降各的屋頂
             if (mine != null) {
@@ -1721,9 +1717,14 @@ final class AiBrain {
         double dx = aim.x - self.getX(), dz = aim.z - self.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
         boolean chute = br.isChuteOpen(self.getUUID());
-        double speed = Math.min(chute ? 0.45 : 1.1, h / 6);
-        double vy = chute ? -0.32 : (h < 25 ? -1.0 : -0.45);
         double above = self.getY() - aim.y;
+        double dive = AiConfig.dropDiveDistance();
+        boolean diving = !hasLanded && h <= dive;
+        // 進到落點上方：收傘快速俯衝（跟玩家按空白鍵一樣；跳傘中不吃摔落傷害）
+        if (diving && chute && above > 6) br.onSkydiveKey(self);
+        // 遠處全速滑翔；近處快速下降
+        double speed = h > dive ? (chute ? 0.45 : 1.1) : Math.min(chute ? 0.45 : 1.1, h / 6);
+        double vy = chute ? -0.32 : diving ? -1.2 : -0.45;
         if (!hasLanded && h > 3 && above < h * 0.7) vy = Math.max(vy, -0.14); // 高度不夠：放平滑過去，別落在牆外
         float yaw = self.getYRot();
         if (h > 0.3) yaw = Mth.approachDegrees(yaw, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f, 15);

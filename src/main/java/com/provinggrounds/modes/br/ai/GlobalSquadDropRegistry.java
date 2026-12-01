@@ -8,19 +8,14 @@ import java.util.Map;
 
 /**
  * 檔案: GlobalSquadDropRegistry.java
- * 目的: 單局共用的「AI 小隊跳傘落點預訂表」。每隊抽到落點就登記，其他隊依「離所有預訂點最遠」挑房區
- *       （互斥 240 格或地圖寬度 22%，找不到依序退到 180、130、80、不限），讓各隊散在整張地圖。換一局自動清空。
+ * 目的: 單局共用的「AI 小隊跳傘落點登記表」與跳機錯峰時間。選定落點立刻登記，別隊在排他距離內不能再選。
+ *       換一局自動清空。
  */
 final class GlobalSquadDropRegistry {
 
-    /** 互斥半徑的退讓階段：基礎值（至少地圖寬度 22%）→ 180 → 130 → 80 → 不限。 */
-    static double[] tiers(double mapWidth) {
-        double base = Math.max(AiConfig.dropRadius(), mapWidth * 0.22);
-        return new double[] { base, Math.min(base, 180), Math.min(base, 130), Math.min(base, 80), 0 };
-    }
-
     private static final Map<String, Vec3> RESERVED = new HashMap<>();
     private static long gameId;
+    private static long lastJump = -1000;
 
     private GlobalSquadDropRegistry() {}
 
@@ -28,6 +23,7 @@ final class GlobalSquadDropRegistry {
         long now = BattleRoyaleMode.get().currentGameId();
         if (now != gameId) {
             RESERVED.clear();
+            lastJump = -1000;
             gameId = now;
         }
     }
@@ -36,6 +32,17 @@ final class GlobalSquadDropRegistry {
     static void reserve(String team, Vec3 spot) {
         sync();
         RESERVED.put(team, spot);
+    }
+
+    /** 離上一支小隊跳機是否已經隔得夠久。 */
+    static boolean mayJump(long now, int spacing) {
+        sync();
+        return now - lastJump >= spacing;
+    }
+
+    static void jumped(long now) {
+        sync();
+        lastJump = now;
     }
 
     /** 到別隊最近預訂點的距離；還沒有人訂回傳無限大。 */

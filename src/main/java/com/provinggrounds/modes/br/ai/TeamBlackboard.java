@@ -253,6 +253,10 @@ final class TeamBlackboard {
     long siteExpires;
     final java.util.Set<net.minecraft.core.BlockPos> looted = new java.util.HashSet<>();
 
+    /** 本隊決定跳機的時間（-1 = 還沒到）。 */
+    long dropTick = -1;
+    long nextLandingPick;
+
     /** 本隊的跳傘落點。 */
     @Nullable Vec3 landing;
     private final Map<UUID, Report> reports = new HashMap<>();
