@@ -846,10 +846,10 @@ final class AiBrain {
     List<String> debugDetails() {
         AiDebugPacket.Entry e = debugEntry();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        StringBuilder bag = new StringBuilder();
+        StringBuilder items = new StringBuilder();
         for (int i = 0; i < 36; i++) {
             ItemStack s = self.getInventory().getItem(i);
-            if (!s.isEmpty()) bag.append(i + 1).append(':').append(s.getHoverName().getString()).append('×').append(s.getCount()).append("　");
+            if (!s.isEmpty()) items.append(i + 1).append(':').append(s.getHoverName().getString()).append('×').append(s.getCount()).append("　");
         }
         return List.of(e.line1(), AiDebugPacket.visible(e.line2()), e.line3(),
             "背包整理丟棄：" + bag.discarded() + " 件",
@@ -862,7 +862,7 @@ final class AiBrain {
             "小隊模式：" + squad.modeLabel() + "　交戰熱區：" + squad.dangers.centers(now).size() + " 處　祭壇鎖定："
                 + (board.altar == null ? "無" : board.altar.toShortString()),
             "走不到的黑名單：" + board.bannedCount() + "　看門狗重置：" + resets + " 次　緊急中斷中：" + (board.emergency(now) ? "是" : "否"),
-            "物品：" + bag);
+            "物品：" + items);
     }
 
     private boolean circleOutside(BattleRoyaleMode br) {
