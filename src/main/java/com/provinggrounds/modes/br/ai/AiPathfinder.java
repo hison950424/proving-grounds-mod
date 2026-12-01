@@ -169,8 +169,11 @@ final class AiPathfinder {
             Node n = chain.get(i);
             boolean precise = slope[i] || (i > 0 && slope[i - 1]) || (i + 1 < slope.length && slope[i + 1])
                 || (i == 0 && start.cell.stair());
-            out.add(new Step(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5), n.move, n.cell.posture(),
-                n.cell.stair(), precise));
+            Vec3 at = new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5);
+            if (!precise && n.move == Move.WALK && !openable(level.getBlockState(n.pos))) {
+                at = at.add(awayFromWall(n.pos, 1, 0), 0, awayFromWall(n.pos, 0, 1)); // 路線稍微離開實心牆
+            }
+            out.add(new Step(at, n.move, n.cell.posture(), n.cell.stair(), precise));
         }
         boolean enclosed = !reached && open.isEmpty() && expanded < Math.min(maxNodes, ENCLOSED_CELLS);
         return new Result(out, reached, enclosed);
@@ -271,6 +274,14 @@ final class AiPathfinder {
             Cell c = level.getBlockState(p).is(BlockTags.CLIMBABLE) ? new Cell(p.getY(), Posture.STAND, false) : cell(p);
             if (c != NONE) relax(n, p, c, Move.LADDER, 1.6, goal, anyHeight);
         }
+    }
+
+    /** 這個軸向只有一側貼牆時，往另一側偏 0.12 格。 */
+    private double awayFromWall(BlockPos p, int dx, int dz) {
+        BlockPos plus = p.offset(dx, 1, dz), minus = p.offset(-dx, 1, -dz);
+        boolean a = !level.getBlockState(plus).getCollisionShape(level, plus).isEmpty();
+        boolean b = !level.getBlockState(minus).getCollisionShape(level, minus).isEmpty();
+        return a == b ? 0 : a ? -0.12 : 0.12;
     }
 
     /** 斜走時旁邊那一格是樓梯、或底下懸空：切過去會滑落。 */

@@ -123,6 +123,9 @@ final class TeamBlackboard {
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
 
+    /** 小隊已搜完的建築編號。 */
+    final java.util.Set<Integer> searched = new java.util.HashSet<>();
+
     /** 倒地報點（倒地者 → 情報）。 */
     final Map<UUID, DownedAlertInfo> downed = new HashMap<>();
 

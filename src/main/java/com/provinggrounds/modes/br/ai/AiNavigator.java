@@ -61,6 +61,8 @@ final class AiNavigator {
     private int unstickTicks;
     private double unstickSide = 1;
     private int climbJumpTicks;
+    private int wallTicks, slideTicks;
+    private Vec3 slideDir = Vec3.ZERO;
     // 屋簷下退後起跳：0 沒有、1 後退中、2 起跳前衝
     private int eave, eaveTicks;
     private Vec3 eaveStart = Vec3.ZERO;
@@ -169,6 +171,13 @@ final class AiNavigator {
             if (dx * dx + dz * dz >= 9) return p;
         }
         return path.get(path.size() - 1).pos();
+    }
+
+    /** 一段時間內避開這一帶（毒火）。 */
+    void avoid(Vec3 at, long until) {
+        BlockPos base = BlockPos.containing(at);
+        for (BlockPos p : BlockPos.betweenClosed(base.offset(-3, -1, -3), base.offset(3, 1, 3))) penalties.put(p.immutable(), until);
+        path = null;
     }
 
     /** 一直走不到目前的目標。 */
@@ -348,6 +357,22 @@ final class AiNavigator {
                 dir = dir.yRot((float) (unstickSide * Math.PI * 0.45));
                 if (self.onGround()) jump = true;
             }
+        }
+        // 擦著牆走不動：沿牆面切向滑 0.3 秒
+        wallTicks = self.horizontalCollision && !jump && dir.lengthSqr() > 0.1 ? wallTicks + 1 : 0;
+        if (wallTicks >= 4 && slideTicks == 0) {
+            Vec3 side = new Vec3(-dir.z, 0, dir.x);
+            Vec3 probe = self.position().add(side.scale(0.5));
+            boolean free = self.serverLevel().noCollision(self, self.getBoundingBox().move(side.x * 0.4, 0.05, side.z * 0.4));
+            Vec3 wanted = path != null && index < path.size() ? path.get(index).pos() : probe;
+            slideDir = free && wanted.distanceToSqr(probe) <= wanted.distanceToSqr(self.position().subtract(side.scale(0.5)))
+                ? side : side.scale(-1);
+            slideTicks = 6;
+            wallTicks = 0;
+        }
+        if (slideTicks > 0) {
+            slideTicks--;
+            dir = slideDir.add(dir.scale(0.3)).normalize();
         }
         move = climbMove != null ? climbMove : dir;
         return false;

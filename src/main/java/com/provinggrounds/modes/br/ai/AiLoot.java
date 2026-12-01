@@ -104,13 +104,13 @@ final class AiLoot {
             if (brain.now >= nextSearch) {
                 target = findCrate();
                 if (target == null) {
-                    nextSearch = brain.now + 60;
+                    nextSearch = brain.now + 8;
                 } else {
                     giveUpAt = brain.now + (airdrop(target) ? 1200 : 600);
                     brain.nav.stop();
                 }
             }
-            if (target == null) return walkToDeliver();
+            if (target == null) return walkToDeliver() || (!geared && explore());
         }
         return tickBox(target);
     }
@@ -234,6 +234,94 @@ final class AiLoot {
         return null;
     }
 
+    // ── 找房子、進屋巡房 ─────────────────────────────────────────────────────
+
+    private static final double INDOOR_SIGHT = 14;
+    @Nullable private LootBuildings.Building house;
+    private final List<Vec3> roomsLeft = new ArrayList<>();
+    private boolean inside;
+    private long houseUntil, lookUntil;
+    private float lookYaw;
+
+    private boolean glimpse(BlockPos p) {
+        Vec3 c = center(p);
+        if (!brain.senses.inView(c)) return false;
+        BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p);
+    }
+
+    /** 沒看到任何箱子時：挑一棟還沒搜過的建築，從入口進去一間一間看；看完記成搜過。 */
+    private boolean explore() {
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        if (house != null && (squad.searched.contains(house.id) || brain.now > houseUntil
+            || off(BattleRoyaleMode.get().circle(), BlockPos.containing(house.center())))) {
+            squad.searched.add(house.id);
+            house = null;
+        }
+        if (house == null) {
+            Circle circle = BattleRoyaleMode.get().circle();
+            double best = 150 * 150;
+            for (LootBuildings.Building b : LootBuildings.all()) {
+                double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
+                if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))) continue;
+                best = d;
+                house = b;
+            }
+            if (house == null) return false;
+            houseUntil = brain.now + 1600;
+            inside = false;
+            roomsLeft.clear();
+            brain.nav.stop();
+        }
+        if (!inside) {
+            Vec3 door = house.entrance(self.serverLevel(), self.position());
+            boolean indoors = house.contains(self.position()) && !self.serverLevel().canSeeSky(self.blockPosition().above());
+            if (!indoors && self.position().distanceToSqr(door) > 2.2) {
+                brain.travel(door, 1.0);
+                if (brain.nav.failed()) squad.searched.add(house.id);
+                return true;
+            }
+            inside = true;
+            roomsLeft.clear();
+            roomsLeft.addAll(house.rooms(self.serverLevel()));
+            houseUntil = brain.now + 900;
+        }
+        if (brain.now < lookUntil) { // 站定轉頭看一圈
+            brain.holdStill();
+            lookYaw += 14;
+            brain.look(lookYaw, 12);
+            return true;
+        }
+        roomsLeft.removeIf(r -> r.distanceToSqr(self.position()) < 6);
+        Vec3 next = null;
+        double nextScore = Double.MAX_VALUE;
+        for (Vec3 r : roomsLeft) {
+            double d = r.distanceToSqr(self.position()) + Math.abs(r.y - self.getY()) * 60; // 同一層先看完
+            if (d < nextScore) {
+                nextScore = d;
+                next = r;
+            }
+        }
+        if (next == null) {
+            squad.searched.add(house.id);
+            house = null;
+            return true;
+        }
+        int gun = brain.combat.bestGunSlot(10);
+        if (gun >= 0) brain.select(gun, AiBrain.Prio.TRAVEL);
+        boolean arrived = brain.walkTo(next, 1.2);
+        brain.sprint = false;
+        if (arrived || brain.nav.failed()) {
+            roomsLeft.remove(next);
+            if (arrived) {
+                lookUntil = brain.now + 26;
+                lookYaw = self.getYRot();
+            }
+            brain.nav.stop();
+        }
+        return true;
+    }
+
     /** 不該去的地方：圈外、交戰熱區；雙人模式時離隊友太遠的。 */
     private boolean off(@Nullable Circle circle, BlockPos p) {
         if (outside(circle, p) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
@@ -284,7 +372,9 @@ final class AiLoot {
         }
         for (BlockPos p : map.lootPoints) {
             double d = p.distSqr(self.blockPosition()) * bias(p);
-            if (d >= bestDist || visited.contains(p) || !self.serverLevel().isLoaded(p)) continue;
+            // 物資箱要親眼看到才知道在哪：14 格內、在視野裡、中間沒有方塊
+            if (p.distSqr(self.blockPosition()) > INDOOR_SIGHT * INDOOR_SIGHT || d >= bestDist || visited.contains(p)
+                || !self.serverLevel().isLoaded(p) || !glimpse(p)) continue;
             if (off(circle, p)) continue;
             if (!(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)) continue;
             if (claimed(p)) continue;

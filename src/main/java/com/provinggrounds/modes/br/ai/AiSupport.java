@@ -146,6 +146,11 @@ final class AiSupport {
 
     boolean isHealing() { return healing; }
 
+    /** 被致盲或震暈：打藥中斷。 */
+    void abortHealing() {
+        if (healing) stopHealing();
+    }
+
     /**
      * 圈外殘血保命：被看得到的敵人盯著時先往腳下丟煙／雪牆再打藥；沒被盯著就原地打。
      * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。

@@ -39,6 +39,7 @@ final class AiHearing {
     }
 
     void add(Kind kind, Vec3 pos) {
+        if (brain.status.deaf || brain.status.blind) return; // 耳鳴聽不清
         long now = self.server.getTickCount();
         sounds.removeIf(h -> now - h.tick() > KEEP);
         if (sounds.size() > 80) sounds.remove(0);

@@ -74,6 +74,7 @@ final class AiBrain {
     long lastEnemyHit = -1;
     final AiBag bag;
     final AiRescue rescue;
+    final AiStatus status;
     // 跟隨大方向的遲滯
     private boolean heeding;
     private long heedSwitch;
@@ -121,6 +122,7 @@ final class AiBrain {
         this.thirdParty = new AiThirdParty(this);
         this.bag = new AiBag(this);
         this.rescue = new AiRescue(this);
+        this.status = new AiStatus(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -186,6 +188,8 @@ final class AiBrain {
             return;
         }
         nav.watchFall(now);
+        status.update();
+        status.checkStun();
         senses.update(now);
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
@@ -208,8 +212,8 @@ final class AiBrain {
     private static final int TACTIC_EVERY = 5, STRATEGY_EVERY = 10;
 
     private final List<BooleanSupplier> tactics = List.of(
-        this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
-        this::doEvade, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
+        this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
+        this::doEvade, this::doHazard, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
         this::doPrefire, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalHearing, this::goalThirdParty,
@@ -235,7 +239,7 @@ final class AiBrain {
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
         boolean interrupt = checkEmergency();
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
-        boolean evaluate = tactic == null || interrupt || pending || now - tacticTick >= TACTIC_EVERY;
+        boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && tactic.getAsBoolean()) return;
         for (BooleanSupplier option : tactics) {
             if (option.getAsBoolean()) {
@@ -318,6 +322,14 @@ final class AiBrain {
         move = settleDir;
         state = "登上屋頂";
         return true;
+    }
+
+    private boolean doBlinded() {
+        return status.tickBlind();
+    }
+
+    private boolean doHazard() {
+        return status.tickHazard(target);
     }
 
     private boolean doThrow() {
@@ -900,6 +912,7 @@ final class AiBrain {
             focus = alert.attackerPos.add(0, 1.0, 0);
             combatFocus = true;
         }
+        line1 += status.labels();
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
@@ -1018,10 +1031,15 @@ final class AiBrain {
     /** 立刻把準心對到某一點（開槍瞄準用，沒有轉身速度限制）。 */
     void snapLook(Vec3 target) {
         lookAt(target);
-        self.setYRot(wantYaw);
-        self.setXRot(wantPitch);
-        self.setYHeadRot(wantYaw);
-        self.setYBodyRot(wantYaw);
+        float yaw = wantYaw, pitch = wantPitch;
+        if (status.stunned) { // 震盪中轉不快
+            yaw = Mth.approachDegrees(self.getYRot(), yaw, TURN_RATE * 0.25f);
+            pitch = Mth.approachDegrees(self.getXRot(), pitch, TURN_RATE * 0.25f);
+        }
+        self.setYRot(yaw);
+        self.setXRot(pitch);
+        self.setYHeadRot(yaw);
+        self.setYBodyRot(yaw);
     }
 
     /** 下樓梯時貼著斜坡走（上樓時不做，避免被往下拉）。 */
@@ -1125,6 +1143,7 @@ final class AiBrain {
             look(yaw, 0);
             rate = TRAVEL_TURN_RATE;
         }
+        if (status.stunned) rate *= 0.25f;
         if (hasLook) {
             float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, rate);
             float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
@@ -1150,6 +1169,7 @@ final class AiBrain {
         self.setShiftKeyDown(crouch);
         // 使用物品、蹲下、趴下時跟玩家一樣變慢
         float slow = self.isUsingItem() ? 0.2f : crouch || crawling ? 0.3f : 1f;
+        if (status.stunned) slow *= 0.4f;
         self.zza = (float) (move.x * -sin + move.z * cos) * slow;
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
         self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs && !nav.walkOnly);
@@ -1193,10 +1213,12 @@ final class AiBrain {
         if (map == null) return;
         if (wander == null || now > wanderUntil || nav.failed()) {
             List<BlockPos> near = new ArrayList<>();
-            for (BlockPos p : map.lootPoints) {
-                if (board.banned(p, now) || (circle != null && circle.isOutside(p.getX(), p.getZ()))) continue;
+            TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+            for (LootBuildings.Building b : LootBuildings.all()) { // 往還沒搜過的建築走（只知道建築，不知道箱子）
+                BlockPos p = BlockPos.containing(b.center());
+                if (squad.searched.contains(b.id) || board.banned(p, now) || (circle != null && circle.isOutside(p.getX(), p.getZ()))) continue;
                 double d = p.distSqr(self.blockPosition());
-                if (d > 20 * 20 && d < 140 * 140) near.add(p);
+                if (d > 20 * 20 && d < 140 * 140) near.add(BlockPos.containing(b.entrance(self.serverLevel(), self.position())));
             }
             wander = near.isEmpty()
                 ? new Vec3(circle != null ? circle.nextX() : map.centerX, self.getY(), circle != null ? circle.nextZ() : map.centerZ)

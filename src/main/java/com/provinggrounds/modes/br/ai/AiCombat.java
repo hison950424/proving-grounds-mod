@@ -287,6 +287,10 @@ final class AiCombat {
     /** 開一槍；沒有點放停頓，只受槍本身射速限制。 */
     private void fire(Vec3 aim) {
         long now = brain.now;
+        if (brain.status.stunned) { // 準心晃動
+            aim = aim.add((self.getRandom().nextDouble() - 0.5) * 2.4, (self.getRandom().nextDouble() - 0.5) * 1.6,
+                (self.getRandom().nextDouble() - 0.5) * 2.4);
+        }
         // 從子彈實際出膛的高度算角度
         double[] b = TaczBot.ballistics(self.getMainHandItem());
         Vec3 delta = aim.subtract(self.getEyePosition().add(0, b == null ? 0 : b[3], 0));
