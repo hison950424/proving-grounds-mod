@@ -41,7 +41,7 @@ final class AiArbitrator {
     private Variant variant = Variant.NONE;
     /** 這 tick 做的事（監控器顯示在主狀態括號裡）。 */
     private String detail = "";
-    private long lockUntil, decidedAt = -1, variantUntil, nextVariant, nextCrossfire, nextBackstab;
+    private long lockUntil, decidedAt = -1, variantUntil, nextVariant, nextCrossfire, nextBackstab, retreatFailed = -1;
     private boolean interrupted;
     private float lastRatio = 1;
     /** 最後一次由仲裁器接管身體的 tick（微操層只在這時疊加）。 */
@@ -134,14 +134,20 @@ final class AiArbitrator {
         decide(target);
         if (state != State.RETREAT) return false;
         boolean done = retreat(target);
-        if (done) acted();
-        else lockUntil = brain.now; // 做不出任何撤退動作：解除鎖定
+        if (done) {
+            acted();
+        } else {
+            lockUntil = brain.now; // 做不出任何撤退動作：解除鎖定
+            retreatFailed = brain.now;
+        }
         return done;
     }
 
     /** 其他三個主狀態。 */
     boolean tickCombat(@Nullable AiSenses.Contact target) {
         decide(target);
+        // 撤退狀態歸 tickRetreat 管；只有它這 tick 確定做不出事，才讓出來開火
+        if (state == State.RETREAT && retreatFailed != brain.now) return false;
         if (brain.pro.tickDiscipline(target)) { // 決賽圈忍耐不開火
             detail = "忍耐不開火";
             state = State.SEARCH;
