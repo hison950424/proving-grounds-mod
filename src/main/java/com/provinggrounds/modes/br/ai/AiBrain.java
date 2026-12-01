@@ -522,6 +522,18 @@ final class AiBrain {
 
     /** 看門狗觸發後的強制脫離：朝一個方向衝跳。 */
     private boolean doWatchdogEscape() {
+        Vec3 around = detour;
+        if (around != null) { // 繞行中：走到或超時、走不到、遇敵就結束
+            if (now >= detourUntil || nav.failed() || (target != null && target.visible)
+                || around.distanceToSqr(self.position()) < 2.25) {
+                detour = null;
+            } else {
+                zoneMove = true; // 繞路不套用圈外與進展過濾
+                walkTo(around, 1.0);
+                state = "繞路脫困";
+                return true;
+            }
+        }
         if (now >= escapeUntil) return false;
         state = "強制脫困";
         move = escapeDir;
@@ -1153,6 +1165,47 @@ final class AiBrain {
 
     // ── 進度看門狗 ───────────────────────────────────────────────────────────
 
+    // 同一點反覆脫困：次數、起點、繞行中繼點
+    private int stuckStreak;
+    private Vec3 streakPos = Vec3.ZERO;
+    @Nullable private Vec3 detour;
+    private long detourUntil;
+    /** 連續脫困幾次、淨移動不到幾格就改繞路；黑名單多久。 */
+    private static final int STREAK_LIMIT = 3, DETOUR_BAN_TICKS = 200;
+    private static final double STREAK_RADIUS = 3;
+
+    /**
+     * 跑圈、搜刮時在同一點連續脫困：把目前目標與朝它走的那一帶封 10 秒，改走側向 60～120 度的繞行中繼點。
+     * 回傳 true = 已經改成繞路。
+     */
+    private boolean tryDetour(Vec3 here) {
+        if (stuckStreak == 0 || Math.hypot(here.x - streakPos.x, here.z - streakPos.z) >= STREAK_RADIUS) {
+            stuckStreak = 0;
+            streakPos = here;
+        }
+        stuckStreak++;
+        if (stuckStreak < STREAK_LIMIT || (target != null && target.visible)) return false;
+        Vec3 goal = nav.goal();
+        if (goal == null) goal = circle != null ? new Vec3(circle.nextX(), here.y, circle.nextZ()) : here.add(1, 0, 0);
+        Vec3 toward = goal.subtract(here).multiply(1, 0, 1);
+        toward = toward.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : toward.normalize();
+        board.ban(BlockPos.containing(goal), now, DETOUR_BAN_TICKS);
+        nav.avoid(here.add(toward.scale(4)), now + DETOUR_BAN_TICKS);
+        int first = self.getRandom().nextBoolean() ? 1 : -1;
+        for (int degrees : new int[] { 90, 60, 120 }) {
+            for (int side : new int[] { first, -first }) {
+                Vec3 q = here.add(toward.yRot((float) Math.toRadians(side * degrees)).scale(9));
+                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, here.y, q.z);
+                if (p == null || Math.abs(p.getY() - here.y) > 4 || board.banned(p, now) || !nav.reachable(Vec3.atBottomCenterOf(p), now)) continue;
+                detour = Vec3.atBottomCenterOf(p);
+                detourUntil = now + DETOUR_BAN_TICKS;
+                stuckStreak = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 這 tick 是定點架槍、打藥、扶人之類該站著的事，看門狗不計時。 */
     void holdStill() { stationary = true; }
 
@@ -1187,6 +1240,7 @@ final class AiBrain {
         crouching = false;
         self.setShiftKeyDown(false);
         if (ProneManager.isProne(self.getUUID())) ProneManager.toggle(self);
+        if (tryDetour(p)) return;
         if (breach.force(circle)) return;
         // 室內不朝安全區方向直線硬推（只會貼牆磨）：改找出口
         if (nav.enclosed(now)) {

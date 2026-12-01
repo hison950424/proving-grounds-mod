@@ -46,6 +46,11 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **綜合計畫書 `docs/PLAN_v0.44.0_F.md`（2026-12-02，以本條為準）**：已做第一、二、三、五、六項（提交 04b8b89、335412e 與下一個），**尚未編譯**；**第四項（AI 異常狀態聯動）與第七項（15 項新特殊道具）尚未開始**，由接手的新對話實作。
+  - 已修兩個實際崩潰（伺服器 `crash-2026-12-01_23.28.35`：`ArenaManager.onToss` 遞迴；客戶端 `crash-2026-12-01_23.29.11`：`MainMenuScreen` 地圖 `indexOf(null)`）。
+  - 與計畫書不同：部署物清理沿用既有 `SpecialWorld.cleanup`（開局／結束原本就呼叫），只在佔點回合開始補一次；沒有另寫 `cleanupMatchDeployables`，新道具的部署物要記得加進 `SpecialWorld.cleanup`。槍王客戶端沒有自己的武器清單 HUD，第二項的客戶端同步防呆沒有對應程式可改。時段選項在大廳畫面（`LobbyStatePacket` 多了 `matchTime` 欄位、動作 `SET_MATCH_TIME`，網路版本照計畫書維持 44，兩端要一起更新）。
+  - 第四項提示：AI 已處理 lrtactical blind／deafened、原版失明／反胃、CONCUSSION、毒氣（`AiStatus`、`AiSenses`、`AiSpecialEffects`）；缺的是閃光彈角度分級、EMP 類斷小隊情報、硫酸雨／龍息避難、分析儀顯示。
+  - 第七項提示：新道具照 `SpecialType`＋`SpecialUse`＋`SpecialWorld.cleanup`；客戶端效果要同時做 AI 版（`AiSpecialEffects`）；體型縮放類要雙端 `EntityDimensions` 與還原保險；TACZ 只能在 `compat/` 反射。
 - **特殊道具對 AI 生效（2026-12-01 晚上，Claude Sonnet 5.5，尚未編譯；以本條為準）**：新檔 `AiSpecialEffects`（走火、溜冰、定身、抬頭、洗腦、妄想、干擾、敵我不分）；毒氣／擬態／分身在 `AiSenses`。自行決定：敵我不分認錯機率 35%（寫死）、抬頭 20～30 tick、毒氣視距 12、洗腦時 AI 不能開始打藥。沒改：123 木頭人（扣血本來就生效，AI 不會刻意站住）、過熱詛咒（扣血本來就生效，AI 不會刻意換格）。測試 `docs/TESTING.md` S-1～S-7。
 - **批次 6 使用者回報編譯成功（2026-12-01 21:35 的 jar；以本條為準，下一條的「尚未編譯」作廢）**：尚未回報實測與戰報。
 - **批次 6（E-2/E-3，`docs/PLAN_v0.44.0_E2.md`）（2026-12-01 晚上，Claude Sonnet 5.5，尚未編譯；以本條為準）**：下一步請使用者編譯、有紅字先修，測 `docs/TESTING.md` L-1～L-4，戰報跟 `20261201_211216_547.json` 比。
