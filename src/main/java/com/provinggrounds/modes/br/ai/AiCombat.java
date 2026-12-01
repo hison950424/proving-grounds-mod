@@ -435,7 +435,8 @@ final class AiCombat {
         if (cover == null || peek == null) return false;
         long now = brain.now;
         // 敵人繞過來了、掩體太遠或走不過去：換一個
-        if (!blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()) {
+        if (!blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()
+            || brain.board.banned(BlockPos.containing(cover), now) || brain.board.banned(BlockPos.containing(peek), now)) {
             coverPos = null;
             brain.nav.stop();
             return false;
@@ -508,7 +509,7 @@ final class AiCombat {
                 double a = i * Math.PI / 6;
                 BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(),
                     self.getZ() + Math.sin(a) * radius);
-                if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
+                if (p == null || Math.abs(p.getY() - self.getY()) > 3 || brain.board.banned(p, brain.now)) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 double score = self.position().distanceTo(at);
                 if (flank) {

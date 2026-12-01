@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **AI 防震盪／防死循環（2026-12-01，網路版本 44，尚未編譯）**：安全區硬性過濾（`zoneAllows`）、進展看門狗（`AiProgress`）、黑名單 400 tick（含掉落物 UUID）、行動鎖定 40 tick。測試 `docs/TESTING.md` Q1～Q5；最需留意誤判放棄（繞路、樓梯）。自行決定：倒地爬行、進圈、躲雷、出毒火、看得到敵人時的移動不套用看門狗。
 - **大廳提示／跑酷方塊／偵測器／AI 微操（2026-12-01，Claude Sonnet 5.5，網路版本 44，尚未編譯）**：使用者貼的 5 項需求。下一步請使用者跑「一鍵編譯與部署.bat」（這批連同 `357f02a`、`91ad911` 都還沒確認能編譯），有紅字先修；測試 `docs/TESTING.md` P1～P9。
   - 自行決定（待使用者確認）：「功能方塊」做成踩了回檢查點的返回方塊；一般偵測器也會警告被偵測隊伍；爆破系列第三方隊伍仍看得到方向；投擲物只保證第一落點，落地彈跳沿用模組物理。
   - 舊跑酷方塊曾因嚴重 BUG 移除；舊碼與跑庫塔共用存檔名（可能是崩潰原因，推測未驗證）。

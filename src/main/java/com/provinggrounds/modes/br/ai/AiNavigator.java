@@ -180,6 +180,28 @@ final class AiNavigator {
         path = null;
     }
 
+    /** 目標在黑名單或圈外：不走，讓呼叫者當成走不到。 */
+    void refuse() {
+        stop();
+        refused = true;
+    }
+
+    /** 拒絕只算當下這一 tick，下一 tick 清掉（卡住次數另外累計）。 */
+    void clearRefusal() { refused = false; }
+
+    /** 沿目前路線還要走幾格；沒有路線回傳 NaN。 */
+    double pathLeft() {
+        if (path == null || index >= path.size()) return Double.NaN;
+        Vec3 from = self.position();
+        double sum = 0;
+        for (int i = index; i < path.size(); i++) {
+            Vec3 to = path.get(i).pos();
+            sum += from.distanceTo(to);
+            from = to;
+        }
+        return sum;
+    }
+
     /** 一直走不到目前的目標。 */
     boolean failed() { return refused || stuck >= 6; }
 

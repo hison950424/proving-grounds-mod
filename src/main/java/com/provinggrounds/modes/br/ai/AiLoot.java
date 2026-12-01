@@ -99,6 +99,7 @@ final class AiLoot {
             nextScan = brain.now + 20;
             scanGround();
         }
+        dropOutside();
         if (ground != null) return tickGround(ground);
         if (target == null) {
             if (brain.now >= nextSearch) {
@@ -113,6 +114,31 @@ final class AiLoot {
             if (target == null) return walkToDeliver() || (!geared && explore());
         }
         return tickBox(target);
+    }
+
+    /** 縮圈後落到圈外的舊目標：清掉並永久忽略。 */
+    private void dropOutside() {
+        if (target != null && !brain.zoneAllows(Vec3.atCenterOf(target))) {
+            interrupt();
+            visited.add(target);
+            TeamBlackboard.of(self.getUUID()).tips.remove(target, self.getUUID());
+            target = null;
+            brain.nav.stop();
+        }
+        if (ground != null && !brain.zoneAllows(ground.position())) dropGround();
+    }
+
+    /** 走向 spot 的路走不成：手上鎖定的就是它的話，20 秒內不再選（不算搜過）。 */
+    void blocked(Vec3 spot) {
+        if (target != null && Vec3.atBottomCenterOf(target).distanceToSqr(spot) < 6) {
+            interrupt();
+            brain.board.ban(target, brain.now);
+            target = null;
+        }
+        if (ground != null && ground.position().distanceToSqr(spot) < 6) {
+            brain.board.ban(ground.getUUID(), brain.now);
+            ground = null;
+        }
     }
 
     // ── 箱子、空投、墓碑 ─────────────────────────────────────────────────────
@@ -221,17 +247,7 @@ final class AiLoot {
     private BlockPos findCrate() {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         MapRegistry.BRMap map = br.getMap();
-        if (map == null) return null;
-        Circle circle = br.circle();
-        BlockPos found = findAmong(br, map, circle);
-        return found != null && brain.board.banned(found, brain.now) ? skipBanned(found) : found;
-    }
-
-    /** 選到黑名單裡的：記成搜過，下一輪換別的。 */
-    @Nullable
-    private BlockPos skipBanned(BlockPos p) {
-        visited.add(p);
-        return null;
+        return map == null ? null : findAmong(br, map, br.circle());
     }
 
     // ── 找房子、進屋巡房 ─────────────────────────────────────────────────────
@@ -253,17 +269,21 @@ final class AiLoot {
     /** 沒看到任何箱子時：挑一棟還沒搜過的建築，從入口進去一間一間看；看完記成搜過。 */
     private boolean explore() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        if (house != null && (squad.searched.contains(house.id) || brain.now > houseUntil
-            || off(BattleRoyaleMode.get().circle(), BlockPos.containing(house.center())))) {
-            squad.searched.add(house.id);
+        if (house != null && (squad.searched.contains(house.id) || brain.now > houseUntil || !brain.zoneAllows(house.center()))) {
+            squad.searched.add(house.id); // 搜完、超時或落到圈外：永久不再去
             house = null;
+        }
+        if (house != null && (brain.board.banned(BlockPos.containing(house.center()), brain.now)
+            || off(BattleRoyaleMode.get().circle(), BlockPos.containing(house.center())))) {
+            house = null; // 暫時去不了：換一棟
         }
         if (house == null) {
             Circle circle = BattleRoyaleMode.get().circle();
             double best = 150 * 150;
             for (LootBuildings.Building b : LootBuildings.all()) {
                 double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
-                if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))) continue;
+                if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))
+                    || brain.board.banned(BlockPos.containing(b.entrance(self.serverLevel(), self.position())), brain.now)) continue;
                 best = d;
                 house = b;
             }
@@ -278,7 +298,11 @@ final class AiLoot {
             boolean indoors = house.contains(self.position()) && !self.serverLevel().canSeeSky(self.blockPosition().above());
             if (!indoors && self.position().distanceToSqr(door) > 2.2) {
                 brain.travel(door, 1.0);
-                if (brain.nav.failed()) squad.searched.add(house.id);
+                if (brain.nav.failed()) { // 入口走不到：這棟 20 秒內不再選
+                    brain.board.ban(BlockPos.containing(house.center()), brain.now);
+                    brain.board.ban(BlockPos.containing(door), brain.now);
+                    house = null;
+                }
                 return true;
             }
             inside = true;
@@ -292,7 +316,8 @@ final class AiLoot {
             brain.look(lookYaw, 12);
             return true;
         }
-        roomsLeft.removeIf(r -> r.distanceToSqr(self.position()) < 6);
+        roomsLeft.removeIf(r -> r.distanceToSqr(self.position()) < 6 || !brain.zoneAllows(r)
+            || brain.board.banned(BlockPos.containing(r), brain.now));
         Vec3 next = null;
         double nextScore = Double.MAX_VALUE;
         for (Vec3 r : roomsLeft) {
@@ -324,7 +349,7 @@ final class AiLoot {
 
     /** 不該去的地方：圈外、交戰熱區；雙人模式時離隊友太遠的。 */
     private boolean off(@Nullable Circle circle, BlockPos p) {
-        if (outside(circle, p) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
+        if (!brain.zoneAllows(Vec3.atCenterOf(p)) || brain.board.banned(p, brain.now) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
         return false;
     }
 
@@ -384,10 +409,6 @@ final class AiLoot {
         return best;
     }
 
-    private static boolean outside(@Nullable Circle circle, BlockPos p) {
-        return circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ());
-    }
-
     /** 那附近正在交戰：知道有兩個以上敵人，或眼前就看得到敵人在旁邊。 */
     private boolean contested(BlockPos p) {
         Vec3 at = Vec3.atCenterOf(p);
@@ -405,7 +426,7 @@ final class AiLoot {
 
     /** 小隊指派我去搜這一個。搜過了回傳 false。 */
     boolean assign(BlockPos p) {
-        if (visited.contains(p)) return false;
+        if (visited.contains(p) || !brain.zoneAllows(Vec3.atCenterOf(p)) || brain.board.banned(p, brain.now)) return false;
         if (!p.equals(target)) {
             interrupt();
             ground = null;
@@ -446,7 +467,7 @@ final class AiLoot {
         double bestDist = Double.MAX_VALUE;
         for (ItemEntity e : gifts) {
             double d = e.distanceToSqr(self);
-            if (d < bestDist) {
+            if (d < bestDist && brain.zoneAllows(e.position()) && !brain.board.banned(e.getUUID(), brain.now)) {
                 bestDist = d;
                 best = e;
             }
@@ -457,7 +478,8 @@ final class AiLoot {
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
                 if (d >= bestDist || ignored.contains(e.getUUID()) || brain.bag.ignores(e) || off(circle, e.blockPosition())
-                    || brain.board.banned(e.blockPosition(), brain.now)) continue;
+                    || brain.board.banned(e.blockPosition(), brain.now) || brain.board.banned(e.getUUID(), brain.now)
+                    || !brain.zoneAllows(e.position())) continue;
                 if (d > 36 && !brain.senses.inView(e.position())) continue;
                 if (!brain.senses.canSee(self.getEyePosition(), e.position().add(0, 0.25, 0)) || claimed(e)) continue;
                 if (wants(self, e.getItem())) {
@@ -629,7 +651,8 @@ final class AiLoot {
     private boolean walkToDeliver() {
         for (Parcel p : parcels) {
             AiPlayer mate = AiManager.get(p.to());
-            if (mate == null || mate.distanceTo(self) > 64 || BattleRoyaleMode.get().isDowned(p.to())) continue;
+            if (mate == null || mate.distanceTo(self) > 64 || BattleRoyaleMode.get().isDowned(p.to())
+                || !brain.zoneAllows(mate.position())) continue;
             brain.travel(mate.position(), 3);
             return true;
         }

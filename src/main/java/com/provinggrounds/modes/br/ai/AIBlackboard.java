@@ -22,7 +22,7 @@ final class AIBlackboard {
     /** 狀態切換後的最短鎖定時間。 */
     static final int LOCK_TICKS = 18;
     /** 目標連續失敗幾次進黑名單、關多久。 */
-    private static final int FAILS = 2, BAN_TICKS = 600;
+    private static final int FAILS = 2, BAN_TICKS = 400;
 
     private final Map<Lock, Long> locks = new EnumMap<>(Lock.class);
     /** 緊急中斷持續到的時間。 */
@@ -80,12 +80,24 @@ final class AIBlackboard {
         failCount = 0;
     }
 
-    void ban(BlockPos p, long now) { banned.put(p, now + BAN_TICKS); }
+    void ban(BlockPos p, long now) { banned.put(p.immutable(), now + BAN_TICKS); }
+
+    private final Map<java.util.UUID, Long> bannedItems = new HashMap<>();
+
+    void ban(java.util.UUID entity, long now) { bannedItems.put(entity, now + BAN_TICKS); }
+
+    boolean banned(java.util.UUID entity, long now) {
+        Long until = bannedItems.get(entity);
+        return until != null && now < until;
+    }
 
     boolean banned(BlockPos p, long now) {
         if (banned.isEmpty()) return false;
         banned.values().removeIf(t -> t < now);
-        for (BlockPos b : banned.keySet()) if (b.distSqr(p) <= 2) return true;
+        for (BlockPos b : banned.keySet()) { // 水平相鄰、高度差 2 格內算同一個目標
+            int dx = b.getX() - p.getX(), dz = b.getZ() - p.getZ();
+            if (dx * dx + dz * dz <= 2 && Math.abs(b.getY() - p.getY()) <= 2) return true;
+        }
         return false;
     }
 

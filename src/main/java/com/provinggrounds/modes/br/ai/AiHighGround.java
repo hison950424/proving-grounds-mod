@@ -115,7 +115,7 @@ final class AiHighGround {
     /** 正在前往或守著制高點回傳 true。 */
     boolean tick(@Nullable Circle circle) {
         long now = brain.now;
-        if (spot != null && (outside(circle, spot.x, spot.z) || (arrivedAt >= 0 && now - arrivedAt > HOLD_TICKS)
+        if (spot != null && (!brain.zoneAllows(spot) || outside(circle, spot.x, spot.z) || (arrivedAt >= 0 && now - arrivedAt > HOLD_TICKS)
             || (arrivedAt < 0 && (now > giveUpAt || brain.nav.failed())))) {
             used.add(spot);
             if (used.size() > 6) used.remove(0);
@@ -150,6 +150,10 @@ final class AiHighGround {
         if (dx * dx + dz * dz > 1.5 * 1.5 || Math.abs(spot.y - self.getY()) > 1.2) {
             arrivedAt = -1;
             brain.travel(spot, 1.0);
+            if (brain.nav.failed()) { // 走不到或被黑名單擋下：換一個
+                abandon();
+                return false;
+            }
             return true;
         }
         if (arrivedAt < 0) arrivedAt = now;
@@ -199,7 +203,7 @@ final class AiHighGround {
             BlockPos p = AiNavigator.standPos(level, c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
             if (p == null || Math.abs(p.getY() - c.getY()) > 2 || p.getY() - base < MIN_RISE) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
-            if (brain.board.banned(p, brain.now) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)
+            if (brain.board.banned(p, brain.now) || !brain.zoneAllows(Vec3.atBottomCenterOf(p)) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)
                 || used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
             double score = Math.min(20, p.getY() - base) * 4 - Math.sqrt(p.distSqr(self.blockPosition()));
             if (circle != null) {

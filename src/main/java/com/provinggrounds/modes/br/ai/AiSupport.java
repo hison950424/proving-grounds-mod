@@ -249,8 +249,9 @@ final class AiSupport {
             // 拿刀跑去掩體
             if (self.getInventory().getItem(HotbarRules.PISTOL).isEmpty()) cover = null;
             else brain.select(HotbarRules.PISTOL, AiBrain.Prio.USE);
-            if (cover != null && !brain.walkTo(cover, 1.2)) return true;
+            if (cover != null && !brain.walkTo(cover, 1.2) && !brain.nav.failed()) return true;
             cover = null;
+            brain.acceptRefusal(); // 掩體走不到就原地打藥
         }
         if (useTicks < 0) {
             int from = chooseMedicine();
@@ -334,7 +335,7 @@ final class AiSupport {
                 BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(), self.getZ() + Math.sin(a) * radius);
                 if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
-                if (!brain.zoneSafe(at)) continue; // 掩體一律在安全區內
+                if (!brain.zoneSafe(at) || brain.board.banned(p, brain.now)) continue; // 掩體一律在安全區內、不挑走不到的
                 HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
                 if (hit.getType() != HitResult.Type.MISS) return at;
             }

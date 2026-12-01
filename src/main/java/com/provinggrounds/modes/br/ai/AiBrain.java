@@ -145,6 +145,7 @@ final class AiBrain {
         stationary = false;
         nav.priority = 1;
         nav.resetOutputs();
+        nav.clearRefusal();
         focus = null;
         combatFocus = false;
         state = "待命";
@@ -220,7 +221,21 @@ final class AiBrain {
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
         this::goalHighGround, this::goalPatrol);
     @Nullable private BooleanSupplier tactic, goal;
-    private long tacticTick, goalTick;
+    private long tacticTick, goalTick, tacticStart, goalStart;
+
+    /** 行動最短鎖定時間（2 秒）。 */
+    private static final int COMMIT_TICKS = 40;
+    /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
+    private static final int URGENT_TACTICS = 9, ENGAGE_INDEX = 17;
+
+    private final AiProgress progress = new AiProgress();
+    /** 這個行為的移動目標被拒絕（黑名單、圈外、3 秒沒進展）。 */
+    private boolean moveRefused;
+    /** 這個行為是在進圈或救人：不套用圈外過濾與進展看門狗。 */
+    private boolean zoneMove;
+
+    /** 目標被拒絕但行為自己有替代做法（例如原地打藥），不算失敗。 */
+    void acceptRefusal() { moveRefused = false; }
 
     // 這 tick 的情境
     private BattleRoyaleMode br;
@@ -269,15 +284,55 @@ final class AiBrain {
         boolean interrupt = checkEmergency() | checkCloseThreat();
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
-        if (!evaluate && tactic.getAsBoolean()) return;
-        for (BooleanSupplier option : tactics) {
-            if (option.getAsBoolean()) {
-                tactic = option;
+        if (!evaluate && run(tactic)) return;
+        BooleanSupplier held = evaluate ? tactic : null; // 剛跑過又失敗的不再重跑
+        // 行動鎖定：切到一個行動後至少做 2 秒；只有保命類戰術、看得到敵人的交戰與三種最高危機能搶走
+        if (held != null && now - tacticStart < COMMIT_TICKS && !crisis()) {
+            for (BooleanSupplier option : tactics) {
+                if (option != held && urgent(option) && run(option)) {
+                    choose(option);
+                    return;
+                }
+            }
+            if (run(held)) {
                 tacticTick = now;
                 return;
             }
         }
+        for (BooleanSupplier option : tactics) {
+            if (run(option)) {
+                choose(option);
+                return;
+            }
+        }
         tactic = null;
+    }
+
+    private void choose(BooleanSupplier option) {
+        if (option != tactic) tacticStart = now;
+        tactic = option;
+        tacticTick = now;
+    }
+
+    /** 執行一個行為；做到一半發現目標在黑名單或圈外就當成沒做成，換下一個。 */
+    private boolean run(BooleanSupplier option) {
+        moveRefused = false;
+        zoneMove = false;
+        boolean done = option.getAsBoolean();
+        return done && !moveRefused;
+    }
+
+    /** 不受行動鎖定限制的戰術（清單前段的保命項目，加上看得到敵人時的交戰）。 */
+    private boolean urgent(BooleanSupplier option) {
+        int i = tactics.indexOf(option);
+        return i >= 0 && (i < URGENT_TACTICS || (i == ENGAGE_INDEX && target != null && target.visible));
+    }
+
+    /** 三種最高危機：剛被敵人打中、敵人在 6 格內、毒圈正要吞掉自己。 */
+    private boolean crisis() {
+        if (now - lastEnemyHit <= 10) return true;
+        if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 36) return true;
+        return outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
     }
 
     /** 緊急中斷：剛被打、血量剛跌破拉扯門檻、敵人剛貼臉、聽到拉插銷。 */
@@ -358,6 +413,7 @@ final class AiBrain {
     }
 
     private boolean doHazard() {
+        zoneMove = true; // 走出毒火：不過濾
         return status.tickHazard(target);
     }
 
@@ -385,6 +441,7 @@ final class AiBrain {
     }
 
     private boolean doEvade() {
+        zoneMove = true; // 躲手榴彈：不過濾
         if (!hearing.tickEvade()) return false;
         loot.interrupt();
         state = "規避投擲物";
@@ -420,6 +477,7 @@ final class AiBrain {
             state = "炸牆脫困";
         } else {
             state = "切刀跑圈";
+            zoneMove = true;
             travelFlat(zoneGoal(circle), 3);
         }
         return true;
@@ -591,7 +649,7 @@ final class AiBrain {
         if (AiItems.countMedical(self) < 2) return false;
         for (AiPlayer m : TeamBlackboard.mates(self)) {
             if (m == self || br.isDowned(m.getUUID()) || m.getHealth() >= m.getMaxHealth() * 0.4f
-                || AiItems.countMedical(m) > 0 || m.distanceToSqr(self) > 48 * 48) continue;
+                || AiItems.countMedical(m) > 0 || m.distanceToSqr(self) > 48 * 48 || !zoneAllows(m.position())) continue;
             for (int i = 0; i < 36; i++) {
                 ItemStack s = self.getInventory().getItem(i);
                 if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
@@ -621,7 +679,7 @@ final class AiBrain {
             heeding = want;
             heedSwitch = now;
         }
-        if (point == null || busy) return false;
+        if (point == null || busy || !zoneAllows(point)) return false;
         if (heeding) {
             state = "響應意向：" + (squad.intent == null ? "" : squad.intent.label);
             travel(point, 10);
@@ -667,11 +725,32 @@ final class AiBrain {
 
     // ── 安全區邊界 ──
 
-    /** 撤退、掩體、包抄點必須在目前圈內 2 格以上；自己已經在邊界外時只接受更靠內的點。 */
+    /** 圈內保留的緩衝格數。 */
+    private static final double ZONE_MARGIN = 3.0;
+
+    private static boolean within(double x, double z, double cx, double cz, double radius) {
+        return Math.hypot(x - cx, z - cz) <= Math.max(radius * 0.5, radius - ZONE_MARGIN);
+    }
+
+    /**
+     * 能不能把這個位置當搜刮、轉點、高點目標：在目前圈內 3 格以上；下一圈快到了（收縮中或 45 秒內）也要在下一圈內。
+     */
+    boolean zoneAllows(Vec3 p) {
+        Circle c = BattleRoyaleMode.get().circle();
+        if (c == null) return true;
+        if (c.started() && !within(p.x, p.z, c.centerX(), c.centerZ(), c.radius())) return false;
+        double r = c.nextRadius();
+        if (r < 0 || !(c.isShrinking() || c.secondsLeft() < 45)) return true;
+        // 跟 shouldMoveIn 用同一條線，避免挑到「走過去又被進圈邏輯叫回來」的目標
+        double edge = c.completedStages() >= 2 ? 0.93 : 0.85;
+        return Math.hypot(p.x - c.nextX(), p.z - c.nextZ()) <= Math.min(r * edge, Math.max(r * 0.5, r - ZONE_MARGIN));
+    }
+
+    /** 撤退、掩體、包抄點必須在目前圈內 3 格以上；自己已經在邊界外時只接受更靠內的點。 */
     boolean zoneSafe(Vec3 p) {
         Circle c = BattleRoyaleMode.get().circle();
         if (c == null || !c.started()) return true;
-        double limit = Math.max(0, c.radius() - 2);
+        double limit = Math.max(c.radius() * 0.5, c.radius() - ZONE_MARGIN);
         double here = Math.hypot(self.getX() - c.centerX(), self.getZ() - c.centerZ());
         double there = Math.hypot(p.x - c.centerX(), p.z - c.centerZ());
         return there <= limit || (here > limit && there < here - 0.5);
@@ -681,7 +760,7 @@ final class AiBrain {
     Vec3 zoneClamp(Vec3 p) {
         Circle c = BattleRoyaleMode.get().circle();
         if (c == null || !c.started()) return p;
-        double limit = Math.max(0, c.radius() - 2.5);
+        double limit = Math.max(c.radius() * 0.5, c.radius() - ZONE_MARGIN - 0.5);
         double dx = p.x - c.centerX(), dz = p.z - c.centerZ(), d = Math.hypot(dx, dz);
         return d <= limit || d < 0.01 ? p : new Vec3(c.centerX() + dx / d * limit, p.y, c.centerZ() + dz / d * limit);
     }
@@ -781,7 +860,7 @@ final class AiBrain {
     private boolean goalRegroup() {
         AiPlayer mate = partner();
         // 房區發育時各自分棟搜刮，不拉近距離
-        if (mate == null || TeamBlackboard.of(self.getUUID()).intent == SquadIntent.DEVELOP || loot.busy()
+        if (mate == null || !zoneAllows(mate.position()) || TeamBlackboard.of(self.getUUID()).intent == SquadIntent.DEVELOP || loot.busy()
             || mate.distanceToSqr(self) <= 13 * 13) return false;
         loot.interrupt();
         if (!isCommander()) {
@@ -806,14 +885,17 @@ final class AiBrain {
             planIntent(squad);
             assignRevive(squad);
         }
-        if (goal != null && now - goalTick < STRATEGY_EVERY && goal.getAsBoolean()) return true;
+        // 目標鎖定 2 秒；之後每 10 tick 重新挑一次
+        if (goal != null && (now - goalTick < STRATEGY_EVERY || (now - goalStart < COMMIT_TICKS && !crisis())) && run(goal)) return true;
         for (BooleanSupplier option : goals) {
-            if (option.getAsBoolean()) {
+            if (run(option)) {
+                if (option != goal) goalStart = now;
                 goal = option;
                 goalTick = now;
                 return true;
             }
         }
+        moveRefused = false; // 全部都走不成：doGoal 本身不能再被當成失敗
         goal = null;
         return false;
     }
@@ -822,6 +904,7 @@ final class AiBrain {
         if (circle == null || !shouldMoveIn(circle)) return false;
         loot.interrupt();
         state = "切刀跑圈";
+        zoneMove = true;
         travelFlat(zoneGoal(circle), 4);
         return true;
     }
@@ -872,7 +955,7 @@ final class AiBrain {
 
     private boolean goalSupport() {
         Vec3 squadAlert = TeamBlackboard.of(self.getUUID()).alertFor(self, now);
-        if (squadAlert == null) return false;
+        if (squadAlert == null || !zoneAllows(squadAlert)) return false;
         state = "支援隊友";
         travelFlat(squadAlert, 4);
         return true;
@@ -919,6 +1002,7 @@ final class AiBrain {
         wander = null;
         nav.hardReset();
         board.clearLocks();
+        progress.clear();
         tactic = null;
         goal = null;
         crouching = false;
@@ -1046,7 +1130,28 @@ final class AiBrain {
     }
 
     private boolean walk(Vec3 goal, double near, boolean anyHeight) {
+        // 非戰鬥移動：黑名單與圈外目標一律不走；3 秒沒進展就列入黑名單 20 秒
+        boolean watch = !zoneMove && !outsideZone() && (target == null || !target.visible)
+            && !BattleRoyaleMode.get().isDowned(self.getUUID());
+        Vec3 spot = anyHeight ? new Vec3(goal.x, self.getY(), goal.z) : goal;
+        if (watch) {
+            Circle c = BattleRoyaleMode.get().circle();
+            boolean outsideGoal = c != null && c.started() && !within(goal.x, goal.z, c.centerX(), c.centerZ(), c.radius());
+            if (outsideGoal || board.banned(BlockPos.containing(spot), now)) {
+                if (outsideGoal) giveUp(spot);
+                return refuseMove();
+            }
+        }
         boolean arrived = nav.moveTo(goal, near, anyHeight, now);
+        if (watch) {
+            if (arrived) {
+                progress.arrived(spot);
+            } else if (!status.stunned && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
+                && progress.stalled(spot, self.position(), nav.pathLeft(), now)) {
+                giveUp(spot);
+                return refuseMove();
+            }
+        }
         move = nav.move;
         jump = nav.jump;
         sprint = true;
@@ -1055,6 +1160,22 @@ final class AiBrain {
             wantCrouch = true;
         }
         return arrived;
+    }
+
+    private boolean refuseMove() {
+        nav.refuse();
+        move = Vec3.ZERO;
+        jump = false;
+        sprint = false;
+        moveRefused = true;
+        return false;
+    }
+
+    /** 放棄一個走不到的目標：進黑名單，正在鎖定它的搜刮與巡邏一起清掉。 */
+    private void giveUp(Vec3 spot) {
+        board.ban(BlockPos.containing(spot), now);
+        loot.blocked(spot);
+        if (wander != null && Math.hypot(wander.x - spot.x, wander.z - spot.z) < 2) wander = null;
     }
 
     /** 非交戰的長距離移動：切近戰武器拿移速，接近了再換回槍。目標高度是確定的（會找路到那一層）。 */
@@ -1265,19 +1386,27 @@ final class AiBrain {
     private void patrol(BattleRoyaleMode br, @Nullable Circle circle) {
         MapRegistry.BRMap map = br.getMap();
         if (map == null) return;
+        if (wander != null && !zoneAllows(wander)) wander = null; // 縮圈後落到圈外：作廢
         if (wander == null || now > wanderUntil || nav.failed()) {
             List<BlockPos> near = new ArrayList<>();
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
             for (LootBuildings.Building b : LootBuildings.all()) { // 往還沒搜過的建築走（只知道建築，不知道箱子）
                 BlockPos p = BlockPos.containing(b.center());
-                if (squad.searched.contains(b.id) || board.banned(p, now) || (circle != null && circle.isOutside(p.getX(), p.getZ()))) continue;
+                if (squad.searched.contains(b.id) || board.banned(p, now) || !zoneAllows(b.center())) continue;
                 double d = p.distSqr(self.blockPosition());
-                if (d > 20 * 20 && d < 140 * 140) near.add(BlockPos.containing(b.entrance(self.serverLevel(), self.position())));
+                if (d <= 20 * 20 || d >= 140 * 140) continue;
+                BlockPos door = BlockPos.containing(b.entrance(self.serverLevel(), self.position()));
+                if (!board.banned(door, now) && zoneAllows(Vec3.atBottomCenterOf(door))) near.add(door);
             }
             wander = near.isEmpty()
                 ? new Vec3(circle != null ? circle.nextX() : map.centerX, self.getY(), circle != null ? circle.nextZ() : map.centerZ)
                 : Vec3.atBottomCenterOf(near.get(self.getRandom().nextInt(near.size())));
             wanderFlat = near.isEmpty();
+            if (wanderFlat && (board.banned(BlockPos.containing(wander), now) || !zoneAllows(wander))) {
+                // 預設的圈中心走不到：改在自己附近挑一點
+                double a = self.getRandom().nextDouble() * Math.PI * 2;
+                wander = zoneClamp(self.position().add(Math.cos(a) * 16, 0, Math.sin(a) * 16));
+            }
             wanderUntil = now + 600;
             nav.stop();
         }
