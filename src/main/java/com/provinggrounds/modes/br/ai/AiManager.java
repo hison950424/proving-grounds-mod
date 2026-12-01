@@ -66,6 +66,7 @@ public final class AiManager {
         p.setGameMode(GameType.ADVENTURE);
         TeamManager.get().assignTeam(p, TeamManager.Team.of(e.team()));
         ACTIVE.put(e.id(), p);
+        AiFrameCache.invalidate();
         return p;
     }
 
@@ -74,6 +75,7 @@ public final class AiManager {
         if (ACTIVE.isEmpty()) return;
         List<AiPlayer> list = new ArrayList<>(ACTIVE.values());
         ACTIVE.clear();
+        AiFrameCache.invalidate();
         for (AiPlayer p : list) {
             p.getInventory().clearContent();
             TeamManager.get().unassign(p);
@@ -89,6 +91,10 @@ public final class AiManager {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.START && !ACTIVE.isEmpty()) { // tick 開頭：重建煙幕與小隊名單快取
+            AiFrameCache.refresh(ACTIVE.values().iterator().next().serverLevel());
+            return;
+        }
         if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()) return;
         MinecraftServer server = event.getServer();
         BattleRoyaleMode br = BattleRoyaleMode.get();

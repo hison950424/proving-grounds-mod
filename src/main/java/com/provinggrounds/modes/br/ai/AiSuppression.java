@@ -14,7 +14,7 @@ import java.util.UUID;
  *   消音且 15 格外、不在視野裡：只知道被打（迷惘），蛇行衝向掩體再大幅度左右張望；不會拿到攻擊者座標。
  *   同一人連續消音命中 3 發以上，才把方向縮小到 ±25 度。
  */
-final class AiSuppression {
+final class AiSuppression implements IAiTacticalModule {
 
     static final double CONFUSE_RANGE = 15;
 
@@ -85,6 +85,16 @@ final class AiSuppression {
         }
         confusedUntil = now + 80;
     }
+
+    @Override
+    public boolean canExecute(Context ctx) { return confused() && (ctx.target() == null || !ctx.target().visible); }
+
+    @Override
+    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
+
+    /** 迷惘時間與猜測方向是感知結果，保留；這裡沒有私有的執行暫存。 */
+    @Override
+    public void onAbort(Context ctx) { }
 
     /** 迷惘求生。看得到敵人或沒在迷惘回傳 false。 */
     boolean tick(@Nullable AiSenses.Contact target) {

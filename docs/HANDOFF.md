@@ -46,6 +46,9 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **批次 5（E 計畫，`docs/PLAN_v0.44.0_E.md`）（2026-12-01 晚上，Claude Sonnet 5.5，尚未編譯）**：下一步一定先請使用者跑「一鍵編譯與部署.bat」，有紅字先修（改動大：`AiArbitrator`、新檔 `IAiTacticalModule`／`AiFrameCache`／`AiRayBudget`、`AiNavigator`、`AiPathfinder`），再依 `docs/TESTING.md` K-1～K-6 實測，戰報跟 `20261201_204536_047.json`（批次 4：擊殺 8、死亡 12、撤退中死亡 6、非戰鬥 5、卡住 19、切換 14.0/分、救援 2／中斷 0、進攻 5.4%）比較。
+  - 自行決定／與計畫書不同：射線預算是**每位 AI** 每 tick 12 條（不是全伺服器共用）；受擊應變、開始打藥、致盲找掩體仍當場找完；`AiHighGround` 本身不用射線所以沒改，分幀的是打法高點 `highSpot`；出口不是掃格子再試路，改成一次由近到遠展開的路徑搜尋（找到的點一定走得到，節點上限 8000）；走出建築後 15 秒不再觸發脫困（避免進出打轉，寫死）；撤退只有擠在一起時才走到獨立站位（避免延後打藥）；非戰鬥行為仍保留 2 秒鎖定。
+  - 待辦：撤退中死亡仍高；`suffuse:ptrd41` 傷害錯誤（每發約 3）未修。
 - **接手重點（2026-12-01 晚上，上一個對話記憶約 86%；下一個大計畫書請在新對話做）**：
   - 版本 0.44.0、網路版本 "44"。流程：改程式 → 提交（Co-Authored-By 寫實際模型）→ CHANGELOG 0.44.0 段 → TESTING → 本檔 → 推 `feature/phase1-setup` → `gh release edit v0.44.0 --notes-file <0.44.0 整段>`（不附 jar、不移動標籤）。不自己編譯；使用者跑「一鍵編譯與部署.bat」。
   - 使用者每批會附 AI 戰報 JSON（伺服器 `logs/provinggrounds/ai_stats/`）和下一份計畫書（另一個「計畫 AI」寫的，參考 `docs/AI_REVIEW.md`）；回覆時用白話比較戰報、列出與計畫書不同之處。

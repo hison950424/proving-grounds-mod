@@ -263,6 +263,8 @@ final class TeamBlackboard {
     // 統一撤退集結點
     @Nullable Vec3 retreatAnchorPos;
     long retreatUntil, retreatPlanned = -1000;
+    /** 集結點掩體後每位隊員自己的站位（相距 1.5～2 格）。 */
+    final Map<UUID, Vec3> retreatSlots = new HashMap<>();
     // 隊友剛中彈的大概威脅位置（壓制手回擊用）
     long mateHitAt = -1000;
     @Nullable Vec3 mateHitFrom;
@@ -326,14 +328,12 @@ final class TeamBlackboard {
 
     /** 同隊還活著的 AI 隊友（含自己），固定順序。 */
     static List<AiPlayer> mates(AiPlayer self) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
         List<AiPlayer> out = new ArrayList<>();
-        for (var p : self.serverLevel().players()) {
-            if (p instanceof AiPlayer ai && BattleRoyaleMode.get().isAliveParticipant(ai.getUUID())
-                && (ai == self || TeamManager.get().isSameTeam(ai.getUUID(), self.getUUID()))) {
-                out.add(ai);
-            }
+        // 名單每 tick 只整理一次（AiFrameCache）；回傳新清單，呼叫端可以自己刪減
+        for (AiPlayer ai : AiFrameCache.team(TeamManager.get().teamKey(self.getUUID()), self.server.getTickCount())) {
+            if (br.isAliveParticipant(ai.getUUID()) && ai.serverLevel() == self.serverLevel() && !ai.isRemoved()) out.add(ai);
         }
-        out.sort(java.util.Comparator.comparing(AiPlayer::getUUID));
         return out;
     }
 }

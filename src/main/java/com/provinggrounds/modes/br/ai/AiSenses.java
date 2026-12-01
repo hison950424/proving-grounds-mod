@@ -354,9 +354,9 @@ final class AiSenses {
         HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
         if (hit.getType() != HitResult.Type.MISS) return false;
         if (SpecialWorld.smokeBlocks(level, from, to)) return false;
-        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);
-        for (Entity smoke : level.getEntities(self, box, x -> x.tickCount >= com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK && com.provinggrounds.compat.SmokeTweaks.isSmoke(x))) {
-            double radius = com.provinggrounds.compat.SmokeTweaks.radius();
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius();
+        for (Entity smoke : AiFrameCache.smokes(level)) { // 每 tick 快取一次的全場煙幕清單
+            if (smoke.isRemoved() || smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK) continue;
             if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return false;
         }
         return true;
@@ -391,9 +391,8 @@ final class AiSenses {
         int expand = AiConfig.reviveSmokeExpandTicks();
         if (SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left)) return true;
         double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
-        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);
-        for (Entity smoke : level.getEntities(self, box, com.provinggrounds.compat.SmokeTweaks::isSmoke)) {
-            if (smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
+        for (Entity smoke : AiFrameCache.smokes(level)) {
+            if (smoke.isRemoved() || smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
                 || com.provinggrounds.compat.SmokeTweaks.remainingTicks(smoke) < left) continue;
             if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return true;
         }
@@ -407,9 +406,9 @@ final class AiSenses {
         int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
         if (SpecialWorld.smokeCovers(level, pos, ratio, expand, left)) return true;
         double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
-        AABB box = new AABB(pos, pos).inflate(radius + 1, 4, radius + 1);
-        for (Entity smoke : level.getEntities(self, box, com.provinggrounds.compat.SmokeTweaks::isSmoke)) {
-            if (smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
+        for (Entity smoke : AiFrameCache.smokes(level)) {
+            if (smoke.isRemoved() || Math.abs(smoke.getY() - pos.y) > 4
+                || smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
                 || com.provinggrounds.compat.SmokeTweaks.remainingTicks(smoke) < left) continue;
             double dx = smoke.getX() - pos.x, dz = smoke.getZ() - pos.z;
             if (dx * dx + dz * dz <= radius * radius) return true;

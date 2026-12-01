@@ -67,6 +67,19 @@ final class AiHearing {
     @Nullable private Vec3 prefireAt;
     private long prefireUntil, fireUntil, prefireUsed;
 
+    /** 仲裁器用的模組：轉角提前開火。 */
+    final IAiTacticalModule prefire = IAiTacticalModule.of(c -> wantsPrefire(c.target()), c -> tickPrefire(c.target()), c -> {
+        prefireAt = null;
+        fireUntil = 0;
+    });
+
+    private boolean wantsPrefire(@Nullable AiSenses.Contact target) {
+        if (target != null && target.visible) return false;
+        if (prefireAt != null) return true;
+        return recent().stream().anyMatch(h -> (h.kind() == Kind.HEAL || h.kind() == Kind.RELOAD) && h.tick() > prefireUsed
+            && h.pos().distanceToSqr(brain.self.position()) <= 10 * 10);
+    }
+
     /**
      * 10 格內牆後／門後的敵人正在換彈或打藥：壓上去，繞出轉角、推開門看得到聲源位置的瞬間先開火 0.5 秒。
      */

@@ -186,5 +186,43 @@ final class TeamTactics {
         if (chosen == null) return;
         squad.retreatAnchorPos = chosen;
         squad.retreatUntil = now + 120;
+        assignSlots(brain, squad, team, chosen, away, worst.add(0, 1.6, 0));
+    }
+
+    /** 集結點左右與後排排開站位：每人一格、彼此至少 1.5 格；有掩體的位置優先。 */
+    private static void assignSlots(AiBrain brain, TeamBlackboard squad, List<AiPlayer> team, Vec3 anchor, Vec3 away, Vec3 threatEye) {
+        AiPlayer self = brain.self;
+        squad.retreatSlots.clear();
+        Vec3 side = new Vec3(-away.z, 0, away.x);
+        List<Vec3> covered = new ArrayList<>(), open = new ArrayList<>();
+        for (int row = 0; row <= 2; row++) { // 往遠離敵人的方向分排
+            for (int k : new int[] { 0, 1, -1, 2, -2, 3, -3 }) {
+                Vec3 q = anchor.add(side.scale(k * 1.75)).add(away.scale(row * 1.75));
+                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, anchor.y, q.z);
+                if (p == null || Math.abs(p.getY() - anchor.y) > 1.5) continue;
+                Vec3 at = Vec3.atBottomCenterOf(p);
+                if (!brain.zoneSafe(at)) continue;
+                boolean hidden = AiCover.has(self.serverLevel(), at, threatEye, 2.0, AiCover.CoverTier.TIER_1_CROUCH);
+                (hidden ? covered : open).add(at);
+            }
+        }
+        covered.addAll(open);
+        List<Vec3> taken = new ArrayList<>();
+        for (AiPlayer m : team) { // 固定順序分配，每個人挑還沒被佔、離自己最近的有利位置
+            Vec3 best = null;
+            double bestScore = Double.MAX_VALUE;
+            for (int i = 0; i < covered.size(); i++) {
+                Vec3 at = covered.get(i);
+                if (taken.stream().anyMatch(t -> t.distanceToSqr(at) < 1.5 * 1.5)) continue;
+                double score = i * 2 + m.position().distanceTo(at); // 排在前面的（有掩體、靠集結點）優先
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = at;
+                }
+            }
+            if (best == null) continue;
+            taken.add(best);
+            squad.retreatSlots.put(m.getUUID(), best);
+        }
     }
 }

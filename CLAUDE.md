@@ -34,7 +34,10 @@
 - 開局流程：`planPlane`（開局決定航線）→ `modes/br/ChunkPreloadQueue` 預熱 → `beginPlane` 分批登機；AI 跳機時間表 `DropSchedule`。狙擊數值 [weapons.sniper]（`core/GunBalance`）；擊殺時間基準與白名單 [weapons.balance]（步槍 1.5／衝鋒槍 1.3／機槍 1.55 秒；狙擊、手槍、霰彈、爆破沿用舊值），客戶端面板 `ui/GunTooltip` 用同一套算式。
 - 空投保底戰利品 `modes/br/AirdropLoot`（戰利品表 br:crates/airdrop 只放槍、非瞄準鏡配件、投擲物；數值 [battle_royale.airdrop]）。
 - AI 受創反制 `AiRetaliate`（門檻為實際血量 [battle_royale.ai] zone_*；只能用偏移過的懷疑區域 `TeamBlackboard.threatCenter`，15 格內開火才可精準鎖定）。
-- AI 目標規範：新目標一律先過 `AiBrain.zoneAllows`；移動一律走 `walkTo／travel`（`AiProgress` 3 秒無進展→黑名單 400 tick）；進圈、躲雷、出毒火要設 `zoneMove`；戰術／目標有 40 tick 鎖定（`crisis`、`urgent` 例外），新增戰術要更新 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
+- AI 目標規範：新目標一律先過 `AiBrain.zoneAllows`；移動一律走 `walkTo／travel`（`AiProgress` 3 秒無進展→黑名單 400 tick）；進圈、躲雷、出毒火要設 `zoneMove`；只有非戰鬥戰術／目標有 40 tick 鎖定，戰鬥的維持與打斷只寫在 `AiArbitrator`「持續與打斷」一節（`crisis`、`combatUrgent`、`holds`、`rescueUrgent`、`abortReading`、`checkCloseQuarters`），新增戰術要更新 `URGENT_TACTICS`／`RETREAT_INDEX`／`REVIVE_INDEX`／`COMBAT_INDEX`。
+- AI 戰鬥模組一律實作 `IAiTacticalModule`（`canExecute` 要準，否則會一直中止上一個模組；`onAbort` 只清私有執行暫存），只由仲裁器 `run／switchTo` 呼叫。
+- AI 效能：煙幕與小隊名單讀 `AiFrameCache`（每 tick 一次，不要自己掃實體）；大範圍射線搜尋要走 `AiRayBudget`（`brain.rays`）分幀，呼叫端要分得出「還在找」（`coverPending`）與「沒有」。
+- AI 室內脫困 `AiNavigator.exitDetour`＋`AiPathfinder.findExit`（`AiBrain.walk` 設 `nav.leaveBuilding`）；室內不可用直線向量朝遠方目標硬推。
 - AI 戰鬥架構（0.44.0）：情報層 `ThreatContext`（感官只寫情報）→ 仲裁器 `AiArbitrator` 的 4 個互斥主狀態（撤退打藥／掩體對槍／進攻／警戒架角，鎖定 30～40 tick，重創、跌破撤退血量、無槍貼臉才可插隊）→ 微操副層 `AiMicro`（只改當 tick 的移動與蹲跳，不改目的地）。`AiRetaliate`、`AiSuppression`、`AiAmbush`、`AiPlaybook`、`AiPro`、`AiKite` 只是主狀態的執行者：戰鬥行為加進仲裁器的狀態或變體，不要再往 `tactics` 清單加戰鬥戰術。監控器第二列固定 `[主狀態] | [情報] | [微操]`。數值在 [battle_royale.ai]。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。

@@ -22,7 +22,7 @@ import java.util.List;
  *   A 背向區域封煙撤退打藥、B 進掩體架那一區（可丟雷逼人）、C 正面搜索壓制＋隊友側翼包抄。
  *   只有親眼看到人，或對方在 15 格內開火，才升級成精準鎖定。
  */
-final class AiRetaliate {
+final class AiRetaliate implements IAiTacticalModule {
 
     private static final double PRECISE_RANGE = 15;
 
@@ -103,7 +103,7 @@ final class AiRetaliate {
         thrown = false;
         boolean armorGone = true;
         for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armorGone = false;
-        Vec3 cover = brain.support.findCover(center);
+        Vec3 cover = brain.support.findCoverNow(center);
         boolean coverNear = cover != null && cover.distanceToSqr(self.position()) <= 12 * 12;
         ItemStack gun = self.getMainHandItem();
         boolean ammo = AiItems.isGun(gun) ? TaczBot.loaded(gun) >= 8 : brain.combat.bestGunSlot(center.distanceTo(self.position())) >= 0;
@@ -122,6 +122,24 @@ final class AiRetaliate {
         mates.removeIf(m -> m == self || BattleRoyaleMode.get().isDowned(m.getUUID()));
         for (int i = 0; i < Math.min(2, mates.size()); i++) s.zoneFlankers.put(mates.get(i).getUUID(), i == 0 ? 1 : -1);
     }
+
+    @Override
+    public boolean canExecute(Context ctx) {
+        if (!zoneActive()) {
+            plan = null;
+            return false;
+        }
+        boolean seen = ctx.target() != null && ctx.target().visible;
+        if (!active()) return !seen && squad().zoneFlankers.containsKey(self.getUUID());
+        return plan == Plan.RETREAT || !seen;
+    }
+
+    @Override
+    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
+
+    /** 受擊區域與應變方案是小隊判斷，保留；這裡沒有私有的執行暫存。 */
+    @Override
+    public void onAbort(Context ctx) { }
 
     /** 戰術行為：需要接管回傳 true。 */
     boolean tick(@Nullable AiSenses.Contact target) {
@@ -178,6 +196,7 @@ final class AiRetaliate {
                 brain.state = plan.label;
                 return true;
             }
+            if (brain.support.coverPending()) return true; // 掩體還在找：先別丟東西
             if (!thrown && dist <= 35) {
                 thrown = true;
                 if (brain.combat.startThrow(AiItems.EXPLOSIVES, center) || brain.combat.startThrow(AiItems.FLASH, center)) return true;

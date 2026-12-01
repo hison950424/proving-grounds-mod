@@ -245,10 +245,12 @@ final class AiBrain {
     @Nullable private BooleanSupplier tactic, goal;
     private long tacticTick, goalTick, tacticStart, goalStart;
 
-    /** 行動最短鎖定時間（2 秒）。 */
+    /** 非戰鬥行動的最短鎖定時間（2 秒）。戰鬥行為的維持與打斷只由 AiArbitrator 決定。 */
     private static final int COMMIT_TICKS = 40;
-    /** tactics 前幾項（致盲～毒火）不受鎖定限制；撤退狀態與戰鬥狀態在清單中的位置。 */
-    private static final int URGENT_TACTICS = 9, RETREAT_INDEX = 13, COMBAT_INDEX = 17;
+    /** tactics 前幾項（致盲～毒火）不受鎖定限制；撤退狀態、扶人與戰鬥狀態在清單中的位置。 */
+    private static final int URGENT_TACTICS = 9, RETREAT_INDEX = 13, REVIVE_INDEX = 15, COMBAT_INDEX = 17;
+    /** 這 tick 的射線預算。 */
+    final AiRayBudget rays = new AiRayBudget();
 
     private final AiProgress progress = new AiProgress();
     // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
@@ -346,8 +348,12 @@ final class AiBrain {
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
         BooleanSupplier held = evaluate ? tactic : null; // 剛跑過又失敗的不再重跑
-        // 行動鎖定：切到一個行動後至少做 2 秒；只有保命類戰術、看得到敵人的交戰與三種最高危機能搶走
-        if (held != null && now - tacticStart < COMMIT_TICKS && !crisis()) {
+        // 行動鎖定：非戰鬥行動切過去後至少做 2 秒；戰鬥行為不另外計時，由仲裁器決定要不要維持。
+        // 維持期間只有保命類戰術、緊急的戰鬥與搶拉能搶走；最高危機時整張清單重新挑
+        int at = held == null ? -1 : tactics.indexOf(held);
+        boolean keep = at == RETREAT_INDEX || at == COMBAT_INDEX ? arbitrator.holds(target)
+            : held != null && now - tacticStart < COMMIT_TICKS && !arbitrator.crisis(target);
+        if (held != null && keep) {
             for (BooleanSupplier option : tactics) {
                 if (option != held && urgent(option) && run(option)) {
                     choose(option);
@@ -382,18 +388,17 @@ final class AiBrain {
         return done && !moveRefused;
     }
 
-    /** 不受行動鎖定限制的戰術（清單前段的保命項目，加上看得到敵人時的交戰）。 */
+    /** 不受行動鎖定限制的戰術（清單前段的保命項目；緊急的戰鬥與搶拉由仲裁器認定）。 */
     private boolean urgent(BooleanSupplier option) {
         int i = tactics.indexOf(option);
         return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX
-            || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused())));
+            || (i == COMBAT_INDEX && arbitrator.combatUrgent(target))
+            || (i == REVIVE_INDEX && arbitrator.rescueUrgent()));
     }
 
-    /** 三種最高危機：剛被敵人打中、敵人在 6 格內、毒圈正要吞掉自己。 */
-    private boolean crisis() {
-        if (now - lastEnemyHit <= 10) return true;
-        if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 36) return true;
-        return ambush.active() || outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
+    /** 人在圈外，或毒圈正在收、自己還沒進下一圈。 */
+    boolean zonePressure() {
+        return outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
     }
 
     private boolean doRetreat() {
@@ -1003,7 +1008,7 @@ final class AiBrain {
             assignRevive(squad);
         }
         // 目標鎖定 2 秒；之後每 10 tick 重新挑一次
-        if (goal != null && (now - goalTick < STRATEGY_EVERY || (now - goalStart < COMMIT_TICKS && !crisis())) && run(goal)) return true;
+        if (goal != null && (now - goalTick < STRATEGY_EVERY || (now - goalStart < COMMIT_TICKS && !arbitrator.crisis(target))) && run(goal)) return true;
         for (BooleanSupplier option : goals) {
             if (run(option)) {
                 if (option != goal) goalStart = now;
@@ -1171,6 +1176,11 @@ final class AiBrain {
         self.setShiftKeyDown(false);
         if (ProneManager.isProne(self.getUUID())) ProneManager.toggle(self);
         if (breach.force(circle)) return;
+        // 室內不朝安全區方向直線硬推（只會貼牆磨）：改找出口
+        if (nav.enclosed(now)) {
+            nav.requestExit(now);
+            return;
+        }
         Vec3 to = circle != null ? new Vec3(circle.nextX() - p.x, 0, circle.nextZ() - p.z) : new Vec3(1, 0, 0);
         to = to.lengthSqr() < 1 ? new Vec3(1, 0, 0) : to.normalize();
         if (again) to = to.yRot((float) (self.getRandom().nextDouble() * Math.PI * 2)); // 上次沒用：換方向
@@ -1383,8 +1393,15 @@ final class AiBrain {
                 return refuseMove();
             }
         }
+        // 受毒圈壓力、撤退或長途轉點而人在室內：先找出口，不把遠方座標直接餵給尋路
+        double flat = Math.hypot(goal.x - self.getX(), goal.z - self.getZ());
+        boolean pressure = zoneMove || outsideZone();
+        boolean transfer = target == null || !target.visible || arbitrator.retreating();
+        nav.leaveBuilding = !BattleRoyaleMode.get().isDowned(self.getUUID())
+            && ((pressure && flat > 12) || (transfer && flat > AiConfig.indoorExitRadius()));
         boolean arrived = nav.moveTo(goal, near, anyHeight, now);
-        if (watch) {
+        nav.leaveBuilding = false;
+        if (watch && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算「沒進展」
             if (arrived) {
                 progress.arrived(spot);
             } else if (!status.stunned && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2

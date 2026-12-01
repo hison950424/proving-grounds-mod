@@ -31,6 +31,8 @@ import java.util.Map;
  *       那座樓梯 8 秒內算成高成本，改走別條路。
  *       完整尋路要向 AiPathScheduler 排隊拿額度；同一個目標連續兩次走不到就列入黑板黑名單 30 秒。
  *       被矮門楣擋住時先蹲、還過不去就趴；門口與低天花板下不跳；室內原地打轉 2 秒就找通往室外的門、樓梯或玻璃脫困。
+ *       受毒圈壓力、撤退或長途轉點而人在封閉室內時（呼叫端設 leaveBuilding），不直接朝遠方目標找路，
+ *       先走到走得到的露天位置（或往上一層的樓梯、門）；貼牆磨 1 秒就把那個方向暫時封掉、改找反方向。
  */
 final class AiNavigator {
 
@@ -117,9 +119,157 @@ final class AiNavigator {
     /** 正在走樓梯或轉角節點：只能用步行速度。 */
     boolean walkOnly;
 
+    // 出屋脫困
+    /** 呼叫端：這次移動如果人在封閉室內，要先走出去。 */
+    boolean leaveBuilding;
+    /** 目前的出屋中繼點。 */
+    @Nullable private Vec3 exit;
+    private long exitUntil, exitSearchAt, exitRequestUntil, exitGraceUntil, enclosedAt = -100;
+    /** 剛從建築走出來後這段時間照常尋路（路線可能本來就要穿過房子，避免進進出出）。 */
+    private static final int EXIT_GRACE = 300;
+    private boolean enclosedNow;
+    /** 走過的中繼點（避免上了樓又走回頭）。 */
+    private final List<Vec3> visitedExits = new ArrayList<>();
+    @Nullable private Vec3 deadEnd;
+    private long deadEndUntil;
+    private int scrapeTicks;
+    private Vec3 scrapeFrom = Vec3.ZERO, lastDir = Vec3.ZERO;
+
     AiNavigator(AiPlayer self, AIBlackboard board) {
         this.self = self;
         this.board = board;
+    }
+
+    /** 正在走出屋中繼點。 */
+    boolean exiting() { return exit != null; }
+
+    /** 看門狗：10 秒內的移動一律先找出口。 */
+    void requestExit(long now) {
+        exitRequestUntil = now + 200;
+        exitSearchAt = now;
+        path = null;
+    }
+
+    /** 封閉室內：頭上看不到天空，而且（6 格內有天花板、兩面以上實心牆）或位置低於周圍露天地面。每 10 tick 算一次。 */
+    boolean enclosed(long now) {
+        if (now - enclosedAt < 10) return enclosedNow;
+        enclosedAt = now;
+        ServerLevel level = self.serverLevel();
+        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.5, self.getZ());
+        if (AiPathfinder.openSky(level, head)) return enclosedNow = false;
+        boolean ceiling = false;
+        for (int dy = 1; dy <= 6 && !ceiling; dy++) {
+            BlockPos p = head.above(dy);
+            ceiling = !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+        }
+        int walls = 0;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            for (int d = 1; d <= 6; d++) {
+                BlockPos p = head.relative(side, d);
+                if (level.getBlockState(p).isCollisionShapeFullBlock(level, p)) {
+                    walls++;
+                    break;
+                }
+            }
+        }
+        if (ceiling && walls >= 2) return enclosedNow = true;
+        int surface = Integer.MAX_VALUE; // 周圍 24 格外最低的露天高度
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos p = head.relative(side, 24);
+            if (level.isLoaded(p)) surface = Math.min(surface,
+                level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getX(), p.getZ()));
+        }
+        return enclosedNow = surface != Integer.MAX_VALUE && self.getY() < surface - 2;
+    }
+
+    /** NONE 照常走；WAIT 等尋路額度、先站著；GO 改走出屋中繼點。 */
+    private enum Detour { NONE, WAIT, GO }
+
+    private Detour exitDetour(long now) {
+        if (!((leaveBuilding && now >= exitGraceUntil) || now < exitRequestUntil)) {
+            if (exit != null) path = null;
+            exit = null;
+            scrapeTicks = 0;
+            return Detour.NONE;
+        }
+        if (!enclosed(now)) { // 到露天了：切回正常跑圈
+            if (exit != null) {
+                path = null;
+                exitGraceUntil = now + EXIT_GRACE;
+            }
+            exit = null;
+            exitRequestUntil = 0;
+            visitedExits.clear();
+            scrapeTicks = 0;
+            return Detour.NONE;
+        }
+        // 連續 20 tick 貼著牆、幾乎沒移動：這個方向是死胡同
+        if (self.horizontalCollision) {
+            if (scrapeTicks++ == 0) scrapeFrom = self.position();
+            if (scrapeTicks >= 20) {
+                double sx = self.getX() - scrapeFrom.x, sz = self.getZ() - scrapeFrom.z;
+                if (sx * sx + sz * sz < 0.4 * 0.4 && lastDir.lengthSqr() > 0.01) {
+                    deadEnd = lastDir.normalize();
+                    deadEndUntil = now + AiConfig.deadEndTicks();
+                    exit = null;
+                    path = null;
+                    exitSearchAt = now;
+                }
+                scrapeTicks = 0;
+            }
+        } else {
+            scrapeTicks = 0;
+        }
+        if (exit != null) {
+            double ex = exit.x - self.getX(), ez = exit.z - self.getZ();
+            boolean there = ex * ex + ez * ez < 1.0 && Math.abs(exit.y - self.getY()) < 1.5;
+            if (there || now > exitUntil) {
+                visitedExits.add(exit);
+                if (visitedExits.size() > 8) visitedExits.remove(0);
+                exit = null;
+                path = null;
+                exitSearchAt = now;
+                enclosedAt = -100; // 到點了：立刻重看是不是已經在戶外，別用舊的結果又往別處找
+                if (!enclosed(now)) {
+                    exitGraceUntil = now + EXIT_GRACE;
+                    exitRequestUntil = 0;
+                    visitedExits.clear();
+                    return Detour.NONE;
+                }
+            }
+        }
+        if (exit == null) {
+            if (now < exitSearchAt) return Detour.NONE; // 剛剛找不到：先照常走
+            if (!AiPathScheduler.acquire(self.getUUID(), 2, now)) return Detour.WAIT;
+            exitSearchAt = now + 40;
+            Vec3 here = self.position();
+            Vec3 blocked = deadEnd != null && now < deadEndUntil ? deadEnd : null;
+            Map<BlockPos, Long> costly = new HashMap<>(penalties);
+            costly.putAll(stairBans);
+            AiPathfinder.Exit found = AiPathfinder.findExit(self.serverLevel(), here,
+                self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE), proneAllowed(), costly,
+                AiConfig.indoorExitNodes(), AiConfig.indoorExitRadius(), AiConfig.indoorExitUp(), at -> {
+                    for (Vec3 seen : visitedExits) if (seen.distanceToSqr(at) < 9) return false;
+                    if (blocked == null) return true;
+                    Vec3 to = at.subtract(here).multiply(1, 0, 1);
+                    return to.lengthSqr() > 0.01 && to.normalize().dot(blocked) <= -0.5; // 只看反方向 120～240 度
+                }, dangers(now));
+            if (found == null || found.steps().isEmpty()) {
+                visitedExits.clear();
+                return Detour.NONE;
+            }
+            exit = found.pos();
+            exitUntil = now + 300;
+            path = found.steps();
+            index = 0;
+            stepFrom = here;
+            lastSearch = now;
+            nextRepath = now + 60;
+            stuck = 0;
+        }
+        waypoint = null;
+        escape = null;
+        return Detour.GO;
     }
 
     @Nullable
@@ -240,6 +390,7 @@ final class AiNavigator {
     void stop() {
         goal = null;
         path = null;
+        exit = null;
         waypoint = null;
         usedWaypoints.clear();
         resetOutputs();
@@ -293,7 +444,20 @@ final class AiNavigator {
             indoorTick = now;
             progressTick = now;
         }
-        checkIndoor(now);
+        Detour detour = exitDetour(now);
+        if (detour == Detour.WAIT) { // 室內等尋路額度：不朝牆硬推
+            checkTick = now;
+            return false;
+        }
+        if (detour == Detour.GO && exit != null) {
+            target = exit;
+            near = 0.8;
+            anyHeight = false;
+            dx = target.x - self.getX();
+            dz = target.z - self.getZ();
+        } else {
+            checkIndoor(now);
+        }
         if (escape != null) {
             if (now > escapeUntil || self.serverLevel().canSeeSky(self.blockPosition().above())) {
                 escape = null;
@@ -376,7 +540,8 @@ final class AiNavigator {
                 default -> {}
             }
             if (h > 4 || (ny < -6 && step.move() != AiPathfinder.Move.DROP)) path = null; // 偏離路線太遠：重找
-        } else if (path == null && !(self.onGround() && stairFooting())) { // 樓梯上沒有路線時先站穩
+        } else if (path == null && !(self.onGround() && stairFooting()) // 樓梯上沒有路線時先站穩
+            && !(leaveBuilding && now >= exitGraceUntil && enclosed(now))) { // 封閉室內不用直線硬推
             dir = new Vec3(dx, 0, dz).normalize(); // 還沒輪到找路：先直走
         }
         // 樓梯與矮通道不亂跳（跳起來會從斜坡側邊滑下去、撞到門框）
@@ -406,6 +571,7 @@ final class AiNavigator {
             dir = slideDir.add(dir.scale(0.3)).normalize();
         }
         move = climbMove != null ? climbMove : dir;
+        if (move.lengthSqr() > 0.01) lastDir = move;
         return false;
     }
 
@@ -552,7 +718,7 @@ final class AiNavigator {
     }
 
     private void search(Vec3 target, double near, boolean anyHeight, long now) {
-        boolean multiFloor = waypoint == null && !anyHeight && Math.abs(target.y - self.getY()) > 2.5;
+        boolean multiFloor = exit == null && waypoint == null && !anyHeight && Math.abs(target.y - self.getY()) > 2.5;
         if (!AiPathScheduler.acquire(self.getUUID(), priority, now)) return;
         board.lock(AIBlackboard.Lock.PATH, now);
         penalties.values().removeIf(t -> t < now);
@@ -562,11 +728,12 @@ final class AiNavigator {
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 to = waypoint != null ? waypoint : target;
         AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
-            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now));
+            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly,
+            exit != null ? AiConfig.indoorExitNodes() : multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now));
         path = r.steps();
         index = 0;
         // 一步都走不近：算這個目標失敗一次
-        if (!anyHeight && !r.reached() && goal != null && (r.steps().isEmpty()
+        if (exit == null && !anyHeight && !r.reached() && goal != null && (r.steps().isEmpty()
             || r.steps().get(r.steps().size() - 1).pos().distanceToSqr(self.position()) < 2.25)) board.fail(goal, now);
         if (!r.enclosed()) trappedSince = -1;
         else if (trappedSince < 0) trappedSince = now;
@@ -719,7 +886,7 @@ final class AiNavigator {
         // 旋轉樓梯水平繞小圈但高度有在變，不算卡住
         if (dx * dx + dz * dz < limit * limit && Math.abs(self.getY() - checkPos.y) < 1.0) {
             stuck++;
-            if (!flatGoal && goal != null) board.fail(goal, now); // 移動超時
+            if (exit == null && !flatGoal && goal != null) board.fail(goal, now); // 移動超時
             unstickTicks = 10;
             unstickSide = self.getRandom().nextBoolean() ? 1 : -1;
             BlockPos at = path != null && index < path.size() ? BlockPos.containing(path.get(index).pos()) : self.blockPosition();

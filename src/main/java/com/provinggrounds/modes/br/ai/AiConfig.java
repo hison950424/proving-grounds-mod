@@ -104,6 +104,12 @@ final class AiConfig {
             // 設定還沒載入：不處理
         }
     }
+    static int rayBudget() { return get(PGConfig.SERVER.brAiRayBudget, 12); }
+    static int searchCacheTicks() { return get(PGConfig.SERVER.brAiSearchCache, 10); }
+    static int indoorExitRadius() { return get(PGConfig.SERVER.brAiExitRadius, 28); }
+    static int indoorExitUp() { return get(PGConfig.SERVER.brAiExitUp, 14); }
+    static int indoorExitNodes() { return get(PGConfig.SERVER.brAiExitNodes, 8000); }
+    static int deadEndTicks() { return get(PGConfig.SERVER.brAiDeadEndTicks, 100); }
     static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
     static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
     static int cqcMemoryTicks() { return get(PGConfig.SERVER.brAiCqcMemory, 30); }

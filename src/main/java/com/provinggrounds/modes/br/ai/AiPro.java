@@ -33,9 +33,43 @@ final class AiPro {
     /** 每把槍看過的最大裝彈量（估彈匣容量用）。 */
     private final Map<String, Integer> capacity = new HashMap<>();
 
+    /** 仲裁器用的三個模組：倒地補殺／架屍、聽聲轉角預瞄、決賽圈忍耐。 */
+    final IAiTacticalModule downedModule, corner, discipline;
+
     AiPro(AiBrain brain) {
         this.brain = brain;
         this.self = brain.self;
+        this.downedModule = IAiTacticalModule.of(c -> wantsDowned(c.target()), c -> tickDowned(c.target()), c -> {
+            downed = null;
+            reloadUntil = 0;
+        });
+        this.corner = IAiTacticalModule.of(c -> wantsCorner(c.target()), c -> tickCorner(c.target()), c -> {
+            edge = null;
+            sound = null;
+        });
+        // 忍耐的盯梢點是小隊共享的，中止時不清
+        this.discipline = IAiTacticalModule.of(c -> shouldHold(c.target()), c -> holdFire(), c -> { });
+    }
+
+    /** 有補殺／架屍可做（先打站著的敵人）。 */
+    private boolean wantsDowned(@Nullable AiSenses.Contact target) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (target != null && target.visible && !br.isDowned(target.id)) return false;
+        if (brain.now < reloadUntil) return true;
+        if (!AiConfig.thirsting()) return false;
+        if (downed != null) return true;
+        return brain.senses.contacts.values().stream().anyMatch(c -> c.visible && br.isDowned(c.id)
+            && c.pos.distanceToSqr(self.position()) <= 30 * 30);
+    }
+
+    /** 轉角預瞄進行中，或剛聽到可以架角的動靜。 */
+    private boolean wantsCorner(@Nullable AiSenses.Contact target) {
+        if (!AiConfig.cornerAim() || (target != null && target.visible) || brain.combat.bestGunSlot(8) < 0) return false;
+        if (edge != null) return true;
+        if (brain.now < cornerCooldown || !brain.covered()) return false;
+        double range = AiConfig.cornerRange();
+        return brain.hearing.recent().stream().anyMatch(h -> brain.now - h.tick() <= 10
+            && h.pos().distanceToSqr(self.position()) <= range * range);
     }
 
     /** 剛在架角：露頭時反應更快。 */
@@ -200,7 +234,8 @@ final class AiPro {
 
     // ── 決賽圈忍耐開火 ───────────────────────────────────────────────────────
 
-    boolean tickDiscipline(@Nullable AiSenses.Contact target) {
+    /** 判斷這 tick 要不要忍住不開火（順便更新小隊的盯梢點與收割時機）。 */
+    private boolean shouldHold(@Nullable AiSenses.Contact target) {
         long now = brain.now;
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         BattleRoyaleMode br = BattleRoyaleMode.get();
@@ -245,7 +280,13 @@ final class AiPro {
             }
         }
         // 靠近的敵人不在忍耐範圍
-        if (target != null && target.visible && target.pos.distanceTo(self.position()) <= range) return false;
+        return target == null || !target.visible || target.pos.distanceTo(self.position()) > range;
+    }
+
+    /** 忍耐：原地架著盯梢點。 */
+    private boolean holdFire() {
+        Vec3 hot = TeamBlackboard.of(self.getUUID()).thirdPartyTarget;
+        if (hot == null) return false;
         TaczBot.aim(self, true);
         brain.lookAt(hot.add(0, 1.3, 0));
         brain.move = Vec3.ZERO;

@@ -17,7 +17,7 @@ import java.util.Set;
  *         往後方／側方退到擋得住視線的掩體；完全躲好後把血補滿，再換一個角度（繞側翼、另一側掩體）打回去。
  *   撤離：同時被兩個以上方向打中，或隊友陣亡只剩自己面對多人時，在敵我之間放煙幕／雪牆／毒氣，邊打邊脫離戰場。
  */
-final class AiKite {
+final class AiKite implements IAiTacticalModule {
 
     private enum Phase { NONE, RETREAT, HEAL, REPEEK, FLEE }
 
@@ -34,6 +34,24 @@ final class AiKite {
     /** 撤退前自己相對敵人的方位（反打時避開同一個角度）。 */
     private double bearing;
     private boolean smokePending;
+    /** 撤退掩體自己的分幀搜尋進度（不跟一般搜尋互相蓋掉）。 */
+    private final AiSupport.CoverScan scan = new AiSupport.CoverScan();
+
+    @Override
+    public boolean canExecute(Context ctx) { return wants(ctx.target()); }
+
+    @Override
+    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
+
+    /** 被換掉：結束這一輪拉扯／撤離。 */
+    @Override
+    public void onAbort(Context ctx) {
+        if (phase == Phase.NONE) return;
+        if (phase == Phase.FLEE) nextFlee = ctx.now() + 100;
+        smokePending = false;
+        end(ctx.now(), 40);
+        brain.nav.stop();
+    }
 
     AiKite(AiBrain brain) {
         this.brain = brain;
@@ -86,7 +104,7 @@ final class AiKite {
                     || AiItems.countMedical(self) == 0 || brain.combat.bestGunSlot(self.position().distanceTo(enemy)) < 0) return false;
                 cover = retreatCover();
                 if (cover == null) { // 沒有掩體：交給一般的下煙補血／打到底
-                    nextKite = now + 40;
+                    if (!scan.pending()) nextKite = now + 40; // 還在分幀找的話下一 tick 再看
                     return false;
                 }
                 bearing = Math.atan2(self.getZ() - enemy.z, self.getX() - enemy.x);
@@ -160,7 +178,8 @@ final class AiKite {
                 end(now, 100);
             }
         } else if (arrived) { // 到了還看得到：這個掩體沒用
-            cover = retreatCover();
+            Vec3 better = retreatCover();
+            if (!scan.pending()) cover = better;
         }
         return true;
     }
@@ -169,11 +188,7 @@ final class AiKite {
     @Nullable
     private Vec3 retreatCover() {
         double mine = self.position().distanceTo(enemy);
-        for (int attempt = 0; attempt < 3; attempt++) {
-            Vec3 at = brain.support.findCover(enemy);
-            if (at != null && at.distanceTo(enemy) >= mine - 2) return at;
-        }
-        return null;
+        return brain.support.findCover(scan, enemy, mine - 2);
     }
 
     /** 換到跟剛才差 60 度以上的位置。 */

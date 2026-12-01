@@ -65,6 +65,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
     public final ForgeConfigSpec.IntValue brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
     public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
+    public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -560,6 +561,14 @@ public class PGConfig {
         brAiEnableCqc = builder.comment("AI 貼臉解除戰鬥狀態鎖定開關").define("enableCqcLockBreak", true);
         brAiEnableSafeRevive = builder.comment("AI 安全救援閘門與救援禁區開關").define("enableSafeRevive", true);
         brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
+        brAiRayBudget = builder.comment("AI 分幀：每位 AI 每 tick 找掩體、倒地遮蔽點、高點最多用幾條射線，用完順延下一 tick")
+            .defineInRange("cover_ray_budget_per_tick", 12, 4, 200);
+        brAiSearchCache = builder.comment("AI 掩體搜尋與倒地遮蔽檢查的結果快取幾 tick").defineInRange("cover_search_cache_ticks", 10, 1, 60);
+        brAiExitRadius = builder.comment("AI 室內脫困：找出口的水平半徑（格）；撤退或轉點超過這個距離時室內先找出口")
+            .defineInRange("indoor_exit_radius", 28, 8, 48);
+        brAiExitUp = builder.comment("AI 室內脫困：出口最多比自己高幾格").defineInRange("indoor_exit_up", 14, 4, 32);
+        brAiExitNodes = builder.comment("AI 室內脫困：找出口的尋路節點上限").defineInRange("indoor_exit_max_nodes", 8000, 2000, 20000);
+        brAiDeadEndTicks = builder.comment("AI 室內脫困：貼牆磨不動的方向封鎖幾 tick").defineInRange("indoor_dead_end_ticks", 100, 20, 600);
         brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
             .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
         brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")

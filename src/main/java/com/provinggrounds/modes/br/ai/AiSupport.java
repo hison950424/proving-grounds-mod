@@ -91,7 +91,7 @@ final class AiSupport {
             }
         } else if (threat != null) {
             Vec3 from = threat.predicted(brain.now);
-            spot = findCover(from);
+            spot = findCoverNow(from); // 開始打藥是一次性決定：當場找完
             if (spot == null) spot = brain.zoneClamp(self.position().add(self.position().subtract(from).normalize().scale(10)));
             useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
         }
@@ -353,33 +353,101 @@ final class AiSupport {
         return best;
     }
 
-    /** 找附近一個敵人看不到的站位。 */
+    private static final int[] COVER_RINGS = { 3, 6, 10 };
+
+    /** 一次掩體搜尋的進度（射線用完就停在這裡，下一 tick 接著找）與結果快取。 */
+    static final class CoverScan {
+        private Vec3 threat = Vec3.ZERO, origin = Vec3.ZERO;
+        private double minDist;
+        private int next, start;
+        private boolean running;
+        private long doneAt = -1000, lastStep = -1000;
+        @Nullable private Vec3 result;
+
+        /** 還沒找完（回傳的 null 不代表附近沒有掩體）。 */
+        boolean pending() { return running; }
+    }
+
+    /** 一般用的掩體搜尋進度。 */
+    private final CoverScan scan = new CoverScan();
+
+    boolean coverPending() { return scan.pending(); }
+
+    /** 找附近一個敵人看不到的站位。回傳 null 而 coverPending() 為 true 代表還在分幀搜尋。 */
     @Nullable
-    Vec3 findCover(Vec3 threat) {
+    Vec3 findCover(Vec3 threat) { return findCover(scan, threat, 0); }
+
+    /** minDist = 掩體離威脅至少幾格。 */
+    @Nullable
+    Vec3 findCover(CoverScan s, Vec3 threat, double minDist) {
+        long now = brain.now;
+        boolean same = s.threat.distanceToSqr(threat) < 4 * 4 && s.origin.distanceToSqr(self.position()) < 3 * 3
+            && Math.abs(s.minDist - minDist) < 3;
+        if (same && !s.running && now - s.doneAt < AiConfig.searchCacheTicks()) return s.result; // 快取
+        if (!same || !s.running || now - s.lastStep > 10) { // 重新開始
+            s.threat = threat;
+            s.origin = self.position();
+            s.minDist = minDist;
+            s.next = 0;
+            s.start = self.getRandom().nextInt(12);
+            s.running = true;
+        }
+        s.lastStep = now;
+        Vec3 eye = s.threat.add(0, 1.6, 0);
+        while (s.next < COVER_RINGS.length * 12) {
+            if (!brain.rays.available(now)) return null; // 射線用完：下一 tick 繼續
+            Vec3 at = coverCandidate(s.origin, eye, s.start, s.next++);
+            if (at != null && at.distanceTo(s.threat) >= s.minDist) return done(s, at);
+        }
+        return done(s, null);
+    }
+
+    @Nullable
+    private Vec3 done(CoverScan s, @Nullable Vec3 result) {
+        s.running = false;
+        s.doneAt = brain.now;
+        s.result = result;
+        return result;
+    }
+
+    /** 不分幀一次找完（只給受擊、開始打藥、致盲這種偶發的一次性決定用）。 */
+    @Nullable
+    Vec3 findCoverNow(Vec3 threat) {
         Vec3 eye = threat.add(0, 1.6, 0);
-        for (int radius : new int[] { 3, 6, 10 }) {
-            int start = self.getRandom().nextInt(12);
-            for (int i = 0; i < 12; i++) {
-                double a = (start + i) * Math.PI / 6;
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(), self.getZ() + Math.sin(a) * radius);
-                if (p == null || Math.abs(p.getY() - self.getY()) > 3) continue;
-                Vec3 at = Vec3.atBottomCenterOf(p);
-                if (!brain.zoneSafe(at) || brain.board.banned(p, brain.now)) continue; // 掩體一律在安全區內、不挑走不到的
-                HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
-                // 打藥、撤退、躲藏至少要矮掩體（蹲著遮得住）
-                if (hit.getType() != HitResult.Type.MISS
-                    && AiCover.has(self.serverLevel(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)) return at;
-            }
+        Vec3 origin = self.position();
+        int start = self.getRandom().nextInt(12);
+        for (int i = 0; i < COVER_RINGS.length * 12; i++) {
+            Vec3 at = coverCandidate(origin, eye, start, i);
+            if (at != null) return at;
         }
         return null;
+    }
+
+    /** 第 index 個候選點合格就回傳位置。先做不花射線的檢查。 */
+    @Nullable
+    private Vec3 coverCandidate(Vec3 origin, Vec3 eye, int start, int index) {
+        int radius = COVER_RINGS[index / 12];
+        double a = (start + index % 12) * Math.PI / 6;
+        BlockPos p = AiNavigator.standPos(self.serverLevel(), origin.x + Math.cos(a) * radius, origin.y, origin.z + Math.sin(a) * radius);
+        if (p == null || Math.abs(p.getY() - origin.y) > 3) return null;
+        Vec3 at = Vec3.atBottomCenterOf(p);
+        if (!brain.zoneSafe(at) || brain.board.banned(p, brain.now)) return null; // 掩體一律在安全區內、不挑走不到的
+        // 打藥、撤退、躲藏至少要矮掩體（蹲著遮得住）
+        if (!AiCover.has(self.serverLevel(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)) return null;
+        brain.rays.spend(brain.now, 1);
+        HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        return hit.getType() != HitResult.Type.MISS ? at : null;
     }
 
     boolean hasCover() { return cover != null; }
 
     boolean moveToCover(Vec3 threat) {
         if (cover == null || brain.now > coverUntil) {
-            cover = findCover(threat);
-            coverUntil = brain.now + 60;
+            Vec3 found = findCover(threat);
+            if (!coverPending()) { // 還在找：先沿用舊的掩體
+                cover = found;
+                coverUntil = brain.now + 60;
+            }
         }
         if (cover == null) return false;
         boolean arrived = brain.walkTo(cover, 1.0);
@@ -415,8 +483,11 @@ final class AiSupport {
             return;
         }
         if (cover == null || brain.now > coverUntil || !hidden(threat, cover.add(0, 0.4, 0))) {
-            cover = findCover(threat);
-            coverUntil = brain.now + 100;
+            Vec3 found = findCover(threat);
+            if (!coverPending()) {
+                cover = found;
+                coverUntil = brain.now + 100;
+            }
         }
         if (cover != null) {
             brain.walkTo(cover, 0.5);
@@ -460,7 +531,7 @@ final class AiSupport {
         for (DownedAlertInfo d : TeamBlackboard.of(self.getUUID()).downed.values()) {
             if (!d.victim.equals(id)) continue;
             crouchBehind(d.attackerPos); // 矮掩體後蹲著拉人
-            if (brain.now % 5 == 0 && brain.rescue.shouldAbortReading(d)) { // 煙快散或敵人繞出視線：主動中斷
+            if (brain.arbitrator.abortReading(d)) { // 煙快散或敵人繞出視線：主動中斷
                 br.interruptProgress(self);
                 delayRevive(brain.now + 40);
                 return false;

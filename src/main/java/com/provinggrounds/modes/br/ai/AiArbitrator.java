@@ -17,6 +17,8 @@ import javax.annotation.Nullable;
  *   撤退打藥 > 掩體對槍／進攻 > 警戒架角。切換後至少鎖定 30～40 tick，只有「單次受擊重創、血量跌破撤退線、
  *   無槍被貼臉」可以插隊。各戰術模組（受創反制、消音迷惘、突襲、進攻戰術、聽聲預瞄、交戰）都只是主狀態的執行者，
  *   不再各自搶控制權。每個主狀態底下再依地形與隊況指派一個變體。
+ *   戰鬥的「維持多久、什麼情況可以打斷」只有這一層（見「持續與打斷」一節），AiBrain 不另外計時。
+ *   執行模組一律走 {@link IAiTacticalModule}：換模組前先呼叫上一個的 onAbort。
  */
 final class AiArbitrator {
 
@@ -54,10 +56,110 @@ final class AiArbitrator {
     long actedAt = -1;
     @Nullable private Vec3 spot;
 
+    /** 最後一個啟動的執行模組。 */
+    @Nullable private IAiTacticalModule active;
+    // 仲裁器自己的模組（其他模組就是各個戰術類別）
+    private final IAiTacticalModule combatModule, basicRetreat, teamRetreatModule, fakeRetreatModule, smokeDivertModule,
+        altCoverModule, rearGuardModule, crossfireModule, backstabModule;
+
     AiArbitrator(AiBrain brain) {
         this.brain = brain;
         this.self = brain.self;
+        // 交戰：掩體對槍、追擊、壓制射擊、優勢壓上、受擊警戒
+        this.combatModule = IAiTacticalModule.of(c -> true, c -> engage(c.target(), state == State.PUSH), c -> brain.combat.abort());
+        // 一般撤退（撤向掩體、打藥）：沒有私有狀態
+        this.basicRetreat = IAiTacticalModule.of(c -> true, c -> coverRetreat(c.target()), c -> { });
+        this.teamRetreatModule = IAiTacticalModule.of(c -> rallyPoint(c.target()) != null, c -> teamRetreat(c.target()),
+            c -> brain.nav.stop());
+        this.fakeRetreatModule = variantModule(Variant.FAKE_RETREAT, c -> fakeRetreat(c.target()));
+        this.smokeDivertModule = variantModule(Variant.SMOKE_DIVERT, c -> smokeDivert());
+        this.altCoverModule = variantModule(Variant.ALT_COVER, c -> altCover(threatFrom(c.target())));
+        this.rearGuardModule = IAiTacticalModule.of(c -> guarding(), c -> rearGuard(c.target()), c -> brain.nav.stop());
+        this.crossfireModule = IAiTacticalModule.of(
+            c -> c.target() != null && c.target().visible && (variant == Variant.CROSSFIRE || planCrossfire(c.target())),
+            c -> crossfire(c.target()), c -> clearVariant(Variant.CROSSFIRE));
+        this.backstabModule = IAiTacticalModule.of(
+            c -> (variant == Variant.SILENT_BACK && c.now() < variantUntil) || canBackstab(c.target()),
+            c -> backstab(c.target()), c -> clearVariant(Variant.SILENT_BACK));
     }
+
+    private IAiTacticalModule variantModule(Variant mine, java.util.function.Predicate<IAiTacticalModule.Context> tick) {
+        return IAiTacticalModule.of(c -> variant == mine, tick, c -> clearVariant(mine));
+    }
+
+    /** 中止某個變體：只清自己的資料（新變體已經設好時不能蓋掉它）。 */
+    private void clearVariant(Variant mine) {
+        brain.nav.stop();
+        if (variant != mine) return;
+        variant = Variant.NONE;
+        variantUntil = 0;
+        spot = null;
+    }
+
+    // ── 模組切換 ─────────────────────────────────────────────────────────────
+
+    private IAiTacticalModule.Context context(@Nullable AiSenses.Contact target) {
+        return new IAiTacticalModule.Context(brain, target, brain.now);
+    }
+
+    /** 換到另一個模組：先中止上一個（含微操位移覆蓋、下蹲鎖、這 tick 的移動輸入）。next = null 代表全部停掉。 */
+    private void switchTo(@Nullable IAiTacticalModule next, IAiTacticalModule.Context ctx) {
+        IAiTacticalModule old = active;
+        if (old == next) return;
+        active = next;
+        if (old == null) return;
+        old.onAbort(ctx);
+        brain.micro.abort();
+        brain.board.unlock(AIBlackboard.Lock.CROUCH);
+        brain.move = Vec3.ZERO;
+        brain.jump = false;
+        brain.wantCrouch = false;
+        brain.wantCombatDodgeCrouch = false;
+    }
+
+    /** 輪得到就啟動這個模組並做一 tick。 */
+    private boolean run(IAiTacticalModule module, IAiTacticalModule.Context ctx) {
+        if (!module.canExecute(ctx)) return false;
+        switchTo(module, ctx);
+        return module.tickExecute(ctx);
+    }
+
+    /** 交戰模組裡的其他動作（壓制射擊、優勢壓上、受擊警戒）：只切換模組。 */
+    private void useCombat(@Nullable AiSenses.Contact target) {
+        switchTo(combatModule, context(target));
+    }
+
+    /** 用交戰模組打（追不追出去由呼叫者決定）。 */
+    private boolean fight(@Nullable AiSenses.Contact target, boolean pursue) {
+        if (target == null) return false;
+        useCombat(target);
+        return engage(target, pursue);
+    }
+
+    // ── 持續與打斷（戰鬥唯一的一層；AiBrain 只來這裡問） ─────────────────────
+
+    /** 三種最高危機：剛被敵人打中、敵人在 6 格內、突襲中或毒圈正要吞掉自己。任何行動鎖定都要讓開。 */
+    boolean crisis(@Nullable AiSenses.Contact target) {
+        if (brain.now - brain.lastEnemyHit <= 10) return true;
+        if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 36) return true;
+        return brain.ambush.active() || brain.zonePressure();
+    }
+
+    /** 戰鬥現在很急：可以搶走其他行動。 */
+    boolean combatUrgent(@Nullable AiSenses.Contact target) {
+        return (target != null && target.visible) || brain.ambush.active() || brain.retaliate.active() || brain.suppression.confused();
+    }
+
+    /** 正在做戰鬥行為時要不要繼續（只讓保命與緊急項目插隊）：看主狀態鎖定時間與戰況。 */
+    boolean holds(@Nullable AiSenses.Contact target) {
+        return state != null && !crisis(target) && (lockRemaining() > 0 || combatUrgent(target));
+    }
+
+    /** 隊友快流血死了、輪得到自己：搶拉可以插隊。 */
+    boolean rescueUrgent() { return brain.rescue.emergencyPull(); }
+
+    /** 讀條拉人中：掩護煙快散或敵人重新看得到倒地者就中斷。 */
+    boolean abortReading(DownedAlertInfo info) { return brain.now % 5 == 0 && brain.rescue.shouldAbortReading(info); }
 
     /** 單次受擊重創：解除鎖定，下一 tick 重新挑主狀態。 */
     void interrupt() { interrupted = true; }
@@ -118,6 +220,7 @@ final class AiArbitrator {
         closeUntil = now + AiConfig.cqcCooldown();
         interrupted = true;
         lockUntil = now;
+        if (active == crossfireModule || active == backstabModule) switchTo(null, context(held));
         variant = Variant.NONE;
         variantUntil = 0;
         if (newcomer != null && (held == null || newcomer.pos.distanceTo(self.position())
@@ -162,6 +265,7 @@ final class AiArbitrator {
         // 情報失效、也沒有進行中的戰術：離開戰鬥
         if (!brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
             && !brain.retaliate.active() && !brain.suppression.confused() && now >= variantUntil) {
+            switchTo(null, context(target));
             state = null;
             variant = Variant.NONE;
             detail = "";
@@ -170,6 +274,7 @@ final class AiArbitrator {
         State want = desired(target, cornered);
         if (state == null || (want != state && (urgent || now >= lockUntil))) {
             if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
+            if (state != want) switchTo(null, context(target)); // 換主狀態：先中止上一個模組
             state = want;
             if (want == State.COVER) brain.combat.requestCoverSearch(); // 進入掩體對槍：先找掩體
             variant = Variant.NONE;
@@ -231,7 +336,7 @@ final class AiArbitrator {
         decide(target);
         // 撤退狀態歸 tickRetreat 管；只有它這 tick 確定做不出事，才讓出來開火
         if (state == State.RETREAT && retreatFailed != brain.now) return false;
-        if (brain.pro.tickDiscipline(target)) { // 決賽圈忍耐不開火
+        if (run(brain.pro.discipline, context(target))) { // 決賽圈忍耐不開火
             detail = "忍耐不開火";
             if (state != null && state != State.SEARCH) AiMatchStatsTracker.stateSwitch();
             state = State.SEARCH;
@@ -247,7 +352,7 @@ final class AiArbitrator {
         };
         if (!done) { // 這個狀態做不出事（含撤退做不到）：解除鎖定，能打就打（只有進攻狀態可以追出去）
             lockUntil = brain.now;
-            done = engage(target, state == State.PUSH);
+            done = fight(target, state == State.PUSH);
         }
         if (done) acted();
         return done;
@@ -286,24 +391,30 @@ final class AiArbitrator {
 
     // ── 撤退打藥 ─────────────────────────────────────────────────────────────
 
+    @Nullable
+    private Vec3 threatFrom(@Nullable AiSenses.Contact target) {
+        return target != null ? target.predicted(brain.now) : brain.threat.valid() ? brain.threat.pos : null;
+    }
+
     private boolean retreat(@Nullable AiSenses.Contact target) {
         long now = brain.now;
         brain.nav.priority = 2;
+        IAiTacticalModule.Context ctx = context(target);
         if (!armed()) { // 落地無槍：搶槍或逃向掩體
             detail = "無槍脫逃";
-            return brain.ambush.tick(target) || (brain.kite.active() && brain.kite.tick(target));
+            return run(brain.ambush, ctx) || (brain.kite.active() && run(brain.kite, ctx));
         }
-        Vec3 from = target != null ? target.predicted(now) : brain.threat.valid() ? brain.threat.pos : null;
+        Vec3 from = threatFrom(target);
         if (variant != Variant.NONE && now >= variantUntil) variant = Variant.NONE;
         if (variant == Variant.NONE && now >= nextVariant && from != null) pickRetreat(target, from);
         if (variant != Variant.NONE) {
-            boolean ok = switch (variant) {
-                case FAKE_RETREAT -> fakeRetreat(target);
-                case SMOKE_DIVERT -> smokeDivert();
-                case ALT_COVER -> altCover(from);
-                default -> false;
+            IAiTacticalModule module = switch (variant) {
+                case FAKE_RETREAT -> fakeRetreatModule;
+                case SMOKE_DIVERT -> smokeDivertModule;
+                case ALT_COVER -> altCoverModule;
+                default -> null;
             };
-            if (ok) {
+            if (module != null && run(module, ctx)) {
                 detail = variant.label;
                 return true;
             }
@@ -312,23 +423,50 @@ final class AiArbitrator {
         }
         // 全隊統一撤退：離集結點遠就先往那裡撤（敵人不在臉上時）
         TeamTactics.planRetreat(brain);
-        TeamBlackboard team = squad();
-        Vec3 anchor = team.retreatAnchorPos;
-        if (anchor != null && now < team.retreatUntil && anchor.distanceToSqr(self.position()) > 6 * 6 && !brain.nav.failed()
-            && (target == null || !target.visible || target.pos.distanceToSqr(self.position()) > 14 * 14)) {
-            brain.travelFlat(anchor, 3);
-            brain.acceptRefusal();
-            brain.forceRun();
-            detail = "統一撤退";
-            brain.state = "統一撤退";
-            return true;
-        }
+        if (run(teamRetreatModule, ctx)) return true;
         detail = "撤向掩體";
-        if (brain.kite.tick(target)) {
+        if (run(brain.kite, ctx)) {
             brain.state = brain.kite.describe();
             return true;
         }
-        if (brain.retaliate.retreating() && brain.retaliate.tick(target)) return true;
+        if (brain.retaliate.retreating() && run(brain.retaliate, ctx)) return true;
+        return run(basicRetreat, ctx);
+    }
+
+    /**
+     * 這 tick 要不要往集結點走：離自己的站位超過 6 格就走過去；已經到附近但跟隊友擠在一起，就走到分配的獨立站位。
+     * 敵人在臉上、找不到路或集結點過期回傳 null。
+     */
+    @Nullable
+    private Vec3 rallyPoint(@Nullable AiSenses.Contact target) {
+        TeamBlackboard team = squad();
+        Vec3 anchor = team.retreatAnchorPos;
+        if (anchor == null || brain.now >= team.retreatUntil || brain.nav.failed()
+            || (target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 14 * 14)) return null;
+        Vec3 mine = team.retreatSlots.getOrDefault(self.getUUID(), anchor);
+        double d = mine.distanceToSqr(self.position());
+        if (d > 6 * 6) return mine;
+        if (d <= 0.8 * 0.8 || !team.retreatSlots.containsKey(self.getUUID())) return null;
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceToSqr(self) < 1.5 * 1.5) return mine;
+        }
+        return null;
+    }
+
+    private boolean teamRetreat(@Nullable AiSenses.Contact target) {
+        Vec3 to = rallyPoint(target);
+        if (to == null) return false;
+        brain.travelFlat(to, 0.7);
+        brain.acceptRefusal();
+        brain.forceRun();
+        detail = "統一撤退";
+        brain.state = "統一撤退";
+        return true;
+    }
+
+    /** 打藥或撤向掩體。 */
+    private boolean coverRetreat(@Nullable AiSenses.Contact target) {
+        Vec3 from = threatFrom(target);
         if (!brain.closeThreat() || ratio() <= 0.5f) {
             if (brain.support.startHealing(target)) {
                 brain.state = "撤退補血";
@@ -340,7 +478,7 @@ final class AiArbitrator {
             Vec3 away = self.position().subtract(from).multiply(1, 0, 1);
             away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
             brain.travelFlat(brain.zoneClamp(self.position().add(away.scale(14))), 2);
-        } else if (brain.move.lengthSqr() < 0.01) { // 已經在掩體後又打不了藥：讓出去對槍或做別的
+        } else if (brain.move.lengthSqr() < 0.01 && !brain.support.coverPending()) { // 已經在掩體後又打不了藥：讓出去對槍或做別的
             return false;
         }
         brain.acceptRefusal();
@@ -469,7 +607,8 @@ final class AiArbitrator {
 
     private boolean altCover(@Nullable Vec3 from) {
         if (from == null) return false;
-        if (!brain.support.moveToCover(from)) return false; // 到了掩體：改走一般撤退（打藥）
+        // 到了掩體：改走一般撤退（打藥）。掩體還在分幀搜尋中：先留在這個變體
+        if (!brain.support.moveToCover(from) && !brain.support.coverPending()) return false;
         brain.acceptRefusal();
         brain.forceRun();
         brain.state = "交替掩護撤退";
@@ -480,8 +619,9 @@ final class AiArbitrator {
 
     private boolean cover(@Nullable AiSenses.Contact target) {
         long now = brain.now;
-        if (guarding()) return rearGuard(target);
-        if (brain.pro.tickDowned(target)) {
+        IAiTacticalModule.Context ctx = context(target);
+        if (guarding()) return run(rearGuardModule, ctx);
+        if (run(brain.pro.downedModule, ctx)) {
             detail = "補殺架屍";
             brain.nav.priority = 2;
             return true;
@@ -490,20 +630,22 @@ final class AiArbitrator {
         TeamBlackboard team = squad();
         Vec3 from = team.mateHitFrom;
         if (TeamTactics.role(self) == TeamTactics.Role.SUPPRESSOR && from != null && now - team.mateHitAt < 20
-            && (target == null || !target.visible) && from.distanceToSqr(self.position()) < 45 * 45
-            && brain.combat.fireAtPoint(from.add(0, 1.4, 0))) {
-            brain.holdStill();
-            detail = "壓制換血";
-            brain.state = "壓制換血";
-            return true;
+            && (target == null || !target.visible) && from.distanceToSqr(self.position()) < 45 * 45) {
+            useCombat(target);
+            if (brain.combat.fireAtPoint(from.add(0, 1.4, 0))) {
+                brain.holdStill();
+                detail = "壓制換血";
+                brain.state = "壓制換血";
+                return true;
+            }
         }
         if (brain.retaliate.active() && !(brain.retaliate.retreating() && standGround())
-            && (target == null || !target.visible) && brain.retaliate.tick(target)) {
+            && (target == null || !target.visible) && run(brain.retaliate, ctx)) {
             detail = "架懷疑區域";
             return true;
         }
-        if (target != null && target.visible && crossfire(target)) return true;
-        if (!engage(target, false)) return brain.retaliate.tick(target);
+        if (run(crossfireModule, ctx)) return true;
+        if (!fight(target, false)) return run(brain.retaliate, ctx);
         boolean far = target != null && target.pos.distanceTo(self.position()) >= AiConfig.longBurstRange() && brain.combat.holdingLongGun();
         if (brain.combat.coverPosition() == null) detail = "OPEN_FIELD_STRAFE 空地橫移";
         else if (brain.combat.rushingCover()) detail = "移入掩體";
@@ -514,20 +656,23 @@ final class AiArbitrator {
     /** 兩名掩體對槍員跟目標的夾角太小：其中一人橫移 10～16 格到側翼。 */
     private boolean crossfire(AiSenses.Contact target) {
         long now = brain.now;
-        if (variant == Variant.CROSSFIRE) {
-            Vec3 to = spot;
-            if (to == null || now >= variantUntil || brain.nav.failed() || to.distanceToSqr(self.position()) < 4) {
-                variant = Variant.NONE;
-                variantUntil = 0;
-                return false;
-            }
-            brain.combat.suppress(target);
-            brain.walkTo(to, 1.0);
-            brain.acceptRefusal();
-            detail = Variant.CROSSFIRE.label;
-            brain.state = "交叉火力轉位";
-            return true;
+        Vec3 to = spot;
+        if (to == null || now >= variantUntil || brain.nav.failed() || to.distanceToSqr(self.position()) < 4) {
+            variant = Variant.NONE;
+            variantUntil = 0;
+            return false;
         }
+        brain.combat.suppress(target);
+        brain.walkTo(to, 1.0);
+        brain.acceptRefusal();
+        detail = Variant.CROSSFIRE.label;
+        brain.state = "交叉火力轉位";
+        return true;
+    }
+
+    /** 需要的話挑一個側翼位置並設成交叉火力變體。 */
+    private boolean planCrossfire(AiSenses.Contact target) {
+        long now = brain.now;
         if (now < nextCrossfire) return false;
         nextCrossfire = now + 40;
         Vec3 mine = self.position().subtract(target.pos).multiply(1, 0, 1).normalize();
@@ -549,7 +694,7 @@ final class AiArbitrator {
                 spot = Vec3.atBottomCenterOf(p);
                 brain.combat.dropCover();
                 brain.nav.stop();
-                return crossfire(target);
+                return true;
             }
         }
         return false;
@@ -590,25 +735,27 @@ final class AiArbitrator {
 
     private boolean push(@Nullable AiSenses.Contact target) {
         brain.nav.priority = 2;
+        IAiTacticalModule.Context ctx = context(target);
         if (!armed()) {
             if (target == null || !target.visible) return false;
             detail = "死角近戰";
+            switchTo(brain.ambush, ctx);
             return brain.ambush.fist(target, self.position().distanceTo(target.pos));
         }
-        if (backstab(target)) {
+        if (run(backstabModule, ctx)) {
             detail = Variant.SILENT_BACK.label;
             return true;
         }
-        if (brain.playbook.tick(target)) {
+        if (run(brain.playbook, ctx)) {
             detail = brain.playbook.label();
             return true;
         }
         if (rush(target)) return true;
-        if (brain.retaliate.flanking() && brain.retaliate.tick(target)) {
+        if (brain.retaliate.flanking() && run(brain.retaliate, ctx)) {
             detail = "側翼搜剿";
             return true;
         }
-        if (canPursue(target) && engage(target, true)) {
+        if (canPursue(target) && fight(target, true)) {
             detail = "追擊搜剿";
             return true;
         }
@@ -621,6 +768,7 @@ final class AiArbitrator {
         TeamBlackboard s = squad();
         Vec3 at = s.advantageAt;
         if (at == null) return false;
+        useCombat(target);
         if (target != null && target.visible) {
             if (target.pos.distanceToSqr(self.position()) > 16 * 16) {
                 brain.combat.suppress(target);
@@ -708,43 +856,45 @@ final class AiArbitrator {
     // ── 警戒架角 ─────────────────────────────────────────────────────────────
 
     private boolean search(@Nullable AiSenses.Contact target) {
-        if (brain.pro.tickDowned(target)) {
+        IAiTacticalModule.Context ctx = context(target);
+        if (run(brain.pro.downedModule, ctx)) {
             detail = "補殺架屍";
             brain.nav.priority = 2;
             return true;
         }
-        if (target != null && target.visible && engage(target, false)) { // 鎖定時間內看到人照樣開火
+        if (target != null && target.visible && fight(target, false)) { // 鎖定時間內看到人照樣開火
             detail = "";
             return true;
         }
         brain.nav.priority = 2;
-        if (brain.suppression.tick(target)) {
+        if (run(brain.suppression, ctx)) {
             detail = "迷惘掃視";
             return true;
         }
-        if (brain.ambush.active() && brain.ambush.tick(target)) {
+        if (run(brain.ambush, ctx)) {
             detail = "架槍";
             return true;
         }
-        if (!brain.pro.holding() && brain.hearing.tickPrefire(target)) {
+        if (!brain.pro.holding() && run(brain.hearing.prefire, ctx)) {
             detail = "提前開火";
             brain.state = "提前開火";
             return true;
         }
-        if (brain.pro.tickCorner(target)) {
+        if (run(brain.pro.corner, ctx)) {
             detail = "聽聲預瞄";
             return true;
         }
-        if (!brain.retaliate.flanking() && brain.retaliate.tick(target)) {
+        if (!brain.retaliate.flanking() && run(brain.retaliate, ctx)) {
             detail = "掃視懷疑區域";
             return true;
         }
-        if (engage(target, false)) { // 只架槍掃視，不追出去
+        if (fight(target, false)) { // 只架槍掃視，不追出去
             detail = "架槍掃視";
             return true;
         }
         AiSenses.Alert alert = brain.senses.alert;
         if (alert == null || brain.now - alert.tick() >= 80) return false;
+        useCombat(target);
         brain.relax();
         brain.combat.investigateAlert(alert);
         detail = "受擊警戒";

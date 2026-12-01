@@ -21,7 +21,7 @@ import javax.annotation.Nullable;
  *   沒槍時三段反制：貼臉或被堵住 → 近戰繞圈揮擊；10 格內有槍或物資箱 → 蛇行衝過去搶；否則蛇行逃向掩體並呼叫隊友。
  *   有槍時把敵蹤交給小隊，開火交給交戰行為；只聽到槍聲時架槍朝聲源。
  */
-final class AiAmbush {
+final class AiAmbush implements IAiTacticalModule {
 
     private static final int HOLD = 60;
     private static final double NOTICE = 16, GUN_SOUND = 14, GRAB = 10, MELEE = 4;
@@ -64,6 +64,18 @@ final class AiAmbush {
         }
         return fresh;
     }
+
+    @Override
+    public boolean canExecute(Context ctx) {
+        return active() && threat != null && (ctx.target() == null || brain.combat.bestGunSlot(12) < 0);
+    }
+
+    @Override
+    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
+
+    /** 突襲威脅是感知結果，保留；清掉被堵牆角的計時。 */
+    @Override
+    public void onAbort(Context ctx) { cornerSince = 0; }
 
     /** 戰術行為：有需要接管回傳 true。 */
     boolean tick(@Nullable AiSenses.Contact target) {

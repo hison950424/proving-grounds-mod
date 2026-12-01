@@ -17,7 +17,7 @@ import java.util.List;
  *   煙牆隔離（煙擋槍線後貼近）、雙線夾擊（沒有高點時一半牽制一半繞側翼）。
  *   屋內目標、正門被架住時，一部分人改從一樓玻璃窗破窗突入。
  */
-final class AiPlaybook {
+final class AiPlaybook implements IAiTacticalModule {
 
     enum Play {
         VERTICAL("立體夾擊"), BREACH("閃震破點"), SMOKE("煙牆隔離"), PINCER("雙線夾擊");
@@ -32,6 +32,35 @@ final class AiPlaybook {
     @Nullable private Vec3 window;
     @Nullable private BlockPos glass;
     private long windowFor = -1, windowUntil;
+    // 高點掃描分幀進度
+    private Vec3 highAround = Vec3.ZERO;
+    private int highNext;
+    private boolean highRunning;
+    private long highStep = -1000;
+
+    @Override
+    public boolean canExecute(Context ctx) {
+        if (!AiConfig.playbook()) return false;
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        AiSenses.Contact target = ctx.target();
+        if (squad.play == null) return canStart(squad, target);
+        if (target == null || !target.visible) return true;
+        double d = target.pos.distanceToSqr(self.position());
+        return d < 12 * 12 || (squad.play == Play.BREACH && rushing(squad) && d <= 5 * 5); // 貼身：tick 內收掉打法或衝上去
+    }
+
+    @Override
+    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
+
+    /** 小隊打法是共享的，保留；清掉自己找到的破窗點與進行中的高點掃描。 */
+    @Override
+    public void onAbort(Context ctx) {
+        window = null;
+        glass = null;
+        windowFor = -1;
+        windowUntil = 0;
+        highRunning = false;
+    }
 
     AiPlaybook(AiBrain brain) {
         this.brain = brain;
@@ -88,7 +117,10 @@ final class AiPlaybook {
         if (squad.play != null && (now > squad.playUntil || mates.size() < 2)) end(squad);
         if (squad.play == null) {
             if (!canStart(squad, target) || target == null) return false;
-            choose(squad, mates, target.pos);
+            if (!choose(squad, mates, target.pos)) { // 高點還在分幀掃描：原地架著
+                hold(target.pos.add(0, 1.4, 0));
+                return true;
+            }
         }
         Vec3 goal = squad.playTarget;
         if (goal == null || squad.play == null) return false;
@@ -284,7 +316,10 @@ final class AiPlaybook {
         }
     }
 
-    private void choose(TeamBlackboard squad, List<AiPlayer> mates, Vec3 enemy) {
+    /** 回傳 false = 高點還沒掃完，下一 tick 再決定。 */
+    private boolean choose(TeamBlackboard squad, List<AiPlayer> mates, Vec3 enemy) {
+        Vec3 high = highSpot(enemy);
+        if (high == null && highRunning) return false;
         boolean smoke = false, ordnance = false;
         for (AiPlayer m : mates) {
             if (AiItems.findThrowable(m, AiItems.SMOKE) >= 0) smoke = true;
@@ -293,7 +328,6 @@ final class AiPlaybook {
         }
         boolean indoor = !self.serverLevel().canSeeSky(BlockPos.containing(enemy).above());
         boolean open = self.serverLevel().canSeeSky(BlockPos.containing(self.position().lerp(enemy, 0.5)).above(2));
-        Vec3 high = highSpot(enemy);
         // 依地形篩出能用的打法，再按設定權重抽一個
         int breach = indoor && ordnance ? AiConfig.breachWeight() : 0;
         int wall = smoke && open ? AiConfig.smokeWallWeight() : 0;
@@ -311,24 +345,37 @@ final class AiPlaybook {
         squad.playStart = brain.now;
         squad.playUntil = brain.now + DURATION;
         squad.playGo = 0;
+        return true;
     }
 
     /** 目標附近比他高 3 格以上、看得到他的站位（2 樓、屋頂、鄰近高點）。 */
     @Nullable
     private Vec3 highSpot(Vec3 enemy) {
-        for (int up : new int[] { 4, 7 }) {
-            for (int radius : new int[] { 6, 11, 16 }) {
-                for (int i = 0; i < 8; i++) {
-                    double a = i * Math.PI / 4;
-                    BlockPos p = AiNavigator.standPos(self.serverLevel(), enemy.x + Math.cos(a) * radius, enemy.y + up,
-                        enemy.z + Math.sin(a) * radius);
-                    if (p == null || p.getY() < enemy.y + 3) continue;
-                    Vec3 at = Vec3.atBottomCenterOf(p);
-                    if (brain.zoneSafe(at) && !brain.board.banned(p, brain.now)
-                        && brain.senses.canSee(at.add(0, 1.6, 0), enemy.add(0, 1.4, 0))) return at;
-                }
+        long now = brain.now;
+        if (!highRunning || highAround.distanceToSqr(enemy) > 4 * 4 || now - highStep > 10) {
+            highRunning = true;
+            highAround = enemy;
+            highNext = 0;
+        }
+        highStep = now;
+        int[] ups = { 4, 7 }, radii = { 6, 11, 16 };
+        while (highNext < ups.length * radii.length * 8) {
+            if (!brain.rays.available(now)) return null; // 射線用完：下一 tick 繼續
+            int n = highNext++;
+            int up = ups[n / 24], radius = radii[n / 8 % 3];
+            double a = (n % 8) * Math.PI / 4;
+            BlockPos p = AiNavigator.standPos(self.serverLevel(), highAround.x + Math.cos(a) * radius, highAround.y + up,
+                highAround.z + Math.sin(a) * radius);
+            if (p == null || p.getY() < highAround.y + 3) continue;
+            Vec3 at = Vec3.atBottomCenterOf(p);
+            if (!brain.zoneSafe(at) || brain.board.banned(p, now)) continue;
+            brain.rays.spend(now, 1);
+            if (brain.senses.canSee(at.add(0, 1.6, 0), highAround.add(0, 1.4, 0))) {
+                highRunning = false;
+                return at;
             }
         }
+        highRunning = false;
         return null;
     }
 

@@ -87,7 +87,7 @@ final class AiStatus {
             interrupt();
             cover = null;
             if (memory != null) {
-                Vec3 spot = brain.support.findCover(memory);
+                Vec3 spot = brain.support.findCoverNow(memory);
                 if (spot != null && spot.distanceToSqr(self.position()) < 5 * 5) cover = spot;
                 if (self.getRandom().nextFloat() < 0.6f && !brain.combat.throwSmoke(self.position())) brain.combat.throwBreach(memory);
             } else if (self.getRandom().nextFloat() < 0.6f) {
