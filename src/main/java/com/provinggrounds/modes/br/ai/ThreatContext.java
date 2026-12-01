@@ -9,7 +9,7 @@ import java.util.UUID;
  * 檔案: ThreatContext.java
  * 目的: 統一威脅情報層（每位 AI 一份）。視覺、槍聲、消音迷惘、懷疑區域、子彈掠過、受擊、腳步聲
  *   都只在這裡彙整成一筆「目前最重要的威脅」，由它告訴戰鬥仲裁器 {@link AiArbitrator} 有沒有事要處理；
- *   感官本身不決定做什麼。有效情報同步寫進小隊黑板。
+ *   感官本身不決定做什麼。沒有即時情報時查小隊共享敵情表（{@link SquadIntel}）。
  *   反透視：資料一律來自 AiSenses、AiHearing 與各受擊模組給的偏移位置。
  */
 final class ThreatContext {
@@ -20,8 +20,6 @@ final class ThreatContext {
         Type(String label) { this.label = label; }
     }
 
-    /** 分享給小隊的一筆情報。 */
-    record Intel(Type type, Vec3 pos, double radius, int level, long tick, UUID sender) {}
 
     /** 沒有新情報時，舊情報再保留幾 tick。 */
     private static final int KEEP = 60;
@@ -69,22 +67,14 @@ final class ThreatContext {
         } else if (brain.suppression.confused()) { // 消音冷槍：不知道方向
             set(Type.SUSPECTED_ZONE, null, brain.suppression.guess(), AiConfig.silencedRadius(), 45);
         } else if (!heard(now)) {
-            if (target != null) { // 太舊、太粗略或隊友給的情報
+            SquadIntel.SharedIntelEntry known = squad.enemies.best(here, 24, now); // 小隊敵情表
+            if (known != null) {
+                set(Type.SUSPECTED_ZONE, null, known.lastKnownPos, known.radius(now), (int) (known.confidence(now) * 50));
+            } else if (target != null) { // 太舊、太粗略或隊友給的情報
                 set(Type.SUSPECTED_ZONE, null, target.predicted(now), 8, 25);
-            } else {
-                Intel mate = squad.intel; // 自己沒情報：沿用附近隊友剛回報的
-                if (mate != null && !mate.sender().equals(self.getUUID()) && now - mate.tick() < 20
-                    && mate.level() >= 50 && mate.pos().distanceToSqr(here) < 20 * 20) {
-                    set(Type.SUSPECTED_ZONE, null, mate.pos(), Math.max(6, mate.radius()), mate.level() * 6 / 10);
-                    return; // 轉述的情報不再回寫
-                }
-                if (!valid()) clear();
-                return;
+            } else if (!valid()) {
+                clear();
             }
-        }
-        if (threatLevel >= 35 && (squad.intel == null || now - squad.intel.tick() > 20 || squad.intel.level() <= threatLevel
-            || squad.intel.sender().equals(self.getUUID()))) {
-            squad.intel = new Intel(type, pos, radius, threatLevel, now, self.getUUID());
         }
     }
 

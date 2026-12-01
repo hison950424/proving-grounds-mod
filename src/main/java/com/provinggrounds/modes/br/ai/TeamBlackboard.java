@@ -134,8 +134,8 @@ final class TeamBlackboard {
     /** 側翼包抄的人 → 左（1）或右（-1）。 */
     final Map<UUID, Integer> zoneFlankers = new HashMap<>();
 
-    /** 全隊最近一筆有效威脅情報（統一情報層寫入）。 */
-    @Nullable ThreatContext.Intel intel;
+    /** 小隊共享敵情記憶表（約 18 秒）。 */
+    final SquadIntel enemies = new SquadIntel();
 
     // 進攻戰術
     @Nullable AiPlaybook.Play play;
@@ -166,6 +166,8 @@ final class TeamBlackboard {
 
     /** 倒地隊友身上最近一次放煙的時間。 */
     final Map<UUID, Long> rescueSmoke = new HashMap<>();
+    /** 煙丟歪、已經補丟過一次的倒地者。 */
+    final java.util.Set<UUID> rescueRetried = new java.util.HashSet<>();
 
     // 救援分工：全隊同一時間只有一位救援者
     @Nullable UUID rescuer, rescueVictim;

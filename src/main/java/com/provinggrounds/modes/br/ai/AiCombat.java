@@ -584,7 +584,8 @@ final class AiCombat {
                         self.getZ() + Math.sin(a) * radius);
                     if (p == null || Math.abs(p.getY() - self.getY()) > 4 || brain.board.banned(p, brain.now)) continue;
                     Vec3 at = Vec3.atBottomCenterOf(p);
-                    if (!brain.zoneSafe(at) || !AiCover.coverToward(self.serverLevel(), at, eye, 2.0) || !blocked(eye, at.add(0, 0.9, 0))) continue;
+                    if (!brain.zoneSafe(at) || !AiCover.has(self.serverLevel(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)
+                        || !blocked(eye, at.add(0, 0.9, 0))) continue;
                     farCover = at;
                     break search;
                 }
@@ -620,9 +621,11 @@ final class AiCombat {
         if (cover == null || peek == null) return false;
         long now = brain.now;
         // 敵人繞過來了、掩體太遠或走不過去：換一個
-        if (!blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()
+        boolean covering = blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0))
+            && AiCover.has(self.serverLevel(), cover, enemy.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH);
+        if (!covering || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()
             || brain.board.banned(BlockPos.containing(cover), now) || brain.board.banned(BlockPos.containing(peek), now)) {
-            AiMatchStatsTracker.coverDropped(self.getUUID(), !blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0)) ? "敵人看得到掩體後方"
+            AiMatchStatsTracker.coverDropped(self.getUUID(), !covering ? "掩體對這個敵人已經沒用"
                 : self.position().distanceToSqr(cover) > 22 * 22 ? "離掩體太遠" : "掩體走不到");
             coverPos = null;
             brain.nav.stop();
@@ -733,17 +736,23 @@ final class AiCombat {
                     double angle = Math.atan2(at.z - enemy.z, at.x - enemy.x);
                     if (Math.abs(Mth.wrapDegrees((float) Math.toDegrees(angle - avoidAngle))) < 40) score += 20;
                 }
-                if (score >= bestScore || !brain.zoneSafe(at) || !blocked(eye, at.add(0, 0.9, 0))
-                    || !AiCover.coverToward(self.serverLevel(), at, eye, 2.0)) continue; // 半磚、樓梯、玻璃後面不算掩體
+                if (score >= bestScore || !brain.zoneSafe(at) || !blocked(eye, at.add(0, 0.9, 0))) continue;
+                AiCover.CoverTier tier = AiCover.tierAt(self.serverLevel(), at, eye, 2.0, AiConfig.coverCrouchHeight());
+                if (tier.ordinal() < AiCover.CoverTier.TIER_1_CROUCH.ordinal()) continue; // 假掩體不算
+                double total = score + (tier == AiCover.CoverTier.TIER_2_FULL ? 0 : 6); // 全身掩體優先
+                if (total >= bestScore) continue;
                 Vec3 to = new Vec3(enemy.x - at.x, 0, enemy.z - at.z).normalize();
                 Vec3 side = new Vec3(-to.z, 0, to.x);
-                for (double off : new double[] { 1.0, -1.0, 1.8, -1.8 }) {
+                // 矮掩體可以原地站起來開火
+                double[] offsets = tier == AiCover.CoverTier.TIER_1_CROUCH ? new double[] { 0, 1.0, -1.0, 1.8, -1.8 }
+                    : new double[] { 1.0, -1.0, 1.8, -1.8 };
+                for (double off : offsets) {
                     Vec3 q = at.add(side.scale(off));
                     BlockPos qp = AiNavigator.standPos(self.serverLevel(), q.x, at.y, q.z);
                     if (qp == null || qp.getY() != p.getY()) continue;
                     Vec3 peek = Vec3.atBottomCenterOf(qp);
                     if (brain.zoneSafe(peek) && !blocked(eye, peek.add(0, 1.5, 0))) {
-                        bestScore = score;
+                        bestScore = total;
                         bestCover = at;
                         bestPeek = peek;
                         break;

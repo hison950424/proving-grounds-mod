@@ -302,6 +302,8 @@ final class AiSupport {
         }
         useTicks++;
         if (threat != null) brain.lookAt(threat.predicted(brain.now).add(0, 1.4, 0));
+        if (threat != null) crouchBehind(threat.predicted(brain.now));
+        else if (brain.threat.valid()) crouchBehind(brain.threat.pos);
         ItemStack held = self.getInventory().getItem(HotbarRules.HEAL);
         boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameTags(held, medicine);
         if (consumed) {
@@ -364,7 +366,9 @@ final class AiSupport {
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 if (!brain.zoneSafe(at) || brain.board.banned(p, brain.now)) continue; // 掩體一律在安全區內、不挑走不到的
                 HitResult hit = self.serverLevel().clip(new ClipContext(eye, at.add(0, 1.2, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
-                if (hit.getType() != HitResult.Type.MISS) return at;
+                // 打藥、撤退、躲藏至少要矮掩體（蹲著遮得住）
+                if (hit.getType() != HitResult.Type.MISS
+                    && AiCover.has(self.serverLevel(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)) return at;
             }
         }
         return null;
@@ -378,7 +382,15 @@ final class AiSupport {
             coverUntil = brain.now + 60;
         }
         if (cover == null) return false;
-        return !brain.walkTo(cover, 1.0);
+        boolean arrived = brain.walkTo(cover, 1.0);
+        if (arrived) crouchBehind(threat);
+        return !arrived;
+    }
+
+    /** 目前位置對這個威脅只有矮掩體時蹲下。 */
+    void crouchBehind(Vec3 threat) {
+        if (AiCover.tierAt(self.serverLevel(), self.position(), threat.add(0, 1.6, 0), 2.0, AiConfig.coverCrouchHeight())
+            == AiCover.CoverTier.TIER_1_CROUCH) brain.forceCrouch = true;
     }
 
     // ── 倒地與扶人 ───────────────────────────────────────────────────────────
@@ -445,6 +457,9 @@ final class AiSupport {
         TaczBot.aim(self, false);
         brain.nav.stop();
         brain.rescue.noteReading();
+        for (DownedAlertInfo d : TeamBlackboard.of(self.getUUID()).downed.values()) {
+            if (d.victim.equals(id)) crouchBehind(d.attackerPos); // 矮掩體後蹲著拉人
+        }
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
         return true;

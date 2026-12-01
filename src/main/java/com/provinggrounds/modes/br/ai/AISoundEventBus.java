@@ -58,8 +58,12 @@ public final class AISoundEventBus {
         return !source.isSpectator() && br.isAliveParticipant(source.getUUID()) && !br.isOnPlane(source.getUUID());
     }
 
-    /** 廣播一個聲音。owner = 發出聲音的人（可以是 null）；同隊與自己聽到也不處理。 */
     private static void emit(@Nullable UUID owner, Kind kind, Vec3 pos, double radius) {
+        emit(owner, kind, pos, radius, false);
+    }
+
+    /** 廣播一個聲音。owner = 發出聲音的人（可以是 null）；同隊與自己聽到也不處理。quiet = 裝了消音器的槍聲。 */
+    private static void emit(@Nullable UUID owner, Kind kind, Vec3 pos, double radius, boolean quiet) {
         if (radius <= 0) return;
         TeamManager teams = TeamManager.get();
         BattleRoyaleMode br = BattleRoyaleMode.get();
@@ -69,6 +73,7 @@ public final class AISoundEventBus {
             var random = ai.getRandom();
             Vec3 heard = pos.add((random.nextDouble() * 2 - 1) * ERROR, (random.nextDouble() - 0.5), (random.nextDouble() * 2 - 1) * ERROR);
             ai.hear(kind, heard);
+            if (kind == Kind.GUNFIRE) ai.noteGunfire(heard, quiet);
         }
     }
 
@@ -79,7 +84,8 @@ public final class AISoundEventBus {
         Long last = LAST_SHOT.get(p.getUUID());
         if (last != null && now - last >= 0 && now - last < 5) return;
         LAST_SHOT.put(p.getUUID(), now);
-        emit(p.getUUID(), Kind.GUNFIRE, p.position(), GunCompat.isSilenced(p.getMainHandItem()) ? AiConfig.silencedRange() : GUN);
+        boolean silenced = GunCompat.isSilenced(p.getMainHandItem());
+        emit(p.getUUID(), Kind.GUNFIRE, p.position(), silenced ? AiConfig.silencedRange() : GUN, silenced);
     }
 
     /** 打破玻璃、開門、翻爬。 */

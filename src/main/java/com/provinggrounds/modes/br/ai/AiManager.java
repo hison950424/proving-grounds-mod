@@ -112,7 +112,10 @@ public final class AiManager {
         net.minecraft.world.phys.Vec3 to = toss.to().add(0, 0.15, 0);
         double speed = thrown.getDeltaMovement().length();
         if (toss.low()) {
-            thrown.setDeltaMovement(AiBallistics.lob(thrown.position(), to, AiBallistics.gravity(thrown), 8));
+            // 近距離輕拋：飛久一點、初速低，落地才不會彈飛十幾格
+            double h = Math.hypot(to.x - thrown.getX(), to.z - thrown.getZ());
+            int flight = h <= AiConfig.lightThrowRange() ? net.minecraft.util.Mth.clamp((int) Math.round(h * 1.4), 10, 16) : 16;
+            thrown.setDeltaMovement(AiBallistics.lob(thrown.position(), to, AiBallistics.gravity(thrown), flight));
         } else if (speed > 0.1) {
             thrown.setDeltaMovement(AiBallistics.solve(level, thrown, to, speed, toss.high()));
         }

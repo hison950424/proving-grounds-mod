@@ -136,6 +136,21 @@ public final class SpecialWorld {
         return false;
     }
 
+    /** 這個點在不在某團可靠煙霧的中心範圍內（水平距離 ≤ 半徑 × centerRatio）。 */
+    public static boolean smokeCovers(ServerLevel level, Vec3 pos, double centerRatio, int expandTicks, int minRemaining) {
+        if (SMOKES.isEmpty()) return false;
+        double r = SpecialConfig.get().smokeRadius.get() * centerRatio;
+        long total = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
+        long now = level.getServer().getTickCount();
+        for (Area a : SMOKES) {
+            long left = a.end() - now;
+            if (a.level() != level || left < minRemaining || total - left < expandTicks) continue;
+            double dx = pos.x - a.center().x, dz = pos.z - a.center().z, dy = pos.y - a.center().y;
+            if (dy >= -1 && dy <= SMOKE_HEIGHT && dx * dx + dz * dz <= r * r) return true;
+        }
+        return false;
+    }
+
     public static void addSnowTrail(ServerPlayer p) {
         SpecialProjectile.throwFrom(p, SpecialType.SNOW_WALL, 1.5f);
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 1f, 0.8f);

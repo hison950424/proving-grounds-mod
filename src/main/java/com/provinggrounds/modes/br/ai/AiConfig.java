@@ -61,7 +61,14 @@ final class AiConfig {
     static double reviveThreatRange() { return get(PGConfig.SERVER.brAiReviveThreatRange, 45.0); }
     static double reviveCoverRadius() { return get(PGConfig.SERVER.brAiReviveCoverRadius, 3.5); }
     static double reviveCloseThreat() { return get(PGConfig.SERVER.brAiReviveCloseThreat, 18.0); }
-    static double reviveSmokeOffset() { return get(PGConfig.SERVER.brAiReviveSmokeOffset, 2.0); }
+    static double reviveSmokeOffset() { return get(PGConfig.SERVER.brAiReviveSmokeOffset, 1.5); }
+    static double reviveSmokeCenterRatio() { return get(PGConfig.SERVER.brAiSmokeCenterRatio, 0.75); }
+    static double lightThrowRange() { return get(PGConfig.SERVER.brAiLightThrowRange, 12.0); }
+    static double coverCrouchHeight() { return get(PGConfig.SERVER.brAiCoverCrouchHeight, 1.27); }
+    static double coverDownedHeight() { return get(PGConfig.SERVER.brAiCoverDownedHeight, 0.6); }
+    static int intelMemoryTicks() { return get(PGConfig.SERVER.brAiIntelMemory, 360); }
+    static double intelDecay() { return get(PGConfig.SERVER.brAiIntelDecay, 0.055); }
+    static double intelMinConfidence() { return get(PGConfig.SERVER.brAiIntelMinConfidence, 0.25); }
     static int reviveOverwatch() { return get(PGConfig.SERVER.brAiReviveOverwatch, 2); }
     static double forbiddenRadius() { return get(PGConfig.SERVER.brAiForbiddenRadius, 12.0); }
     static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }

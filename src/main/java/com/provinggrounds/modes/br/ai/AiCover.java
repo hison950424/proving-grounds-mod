@@ -5,6 +5,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -13,21 +14,43 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * 檔案: AiCover.java
- * 目的: AI 共用的「有效實心掩體」判定。半磚、樓梯、柵欄、矮牆、活板門、門、樹葉、玻璃與鐵欄杆都是假掩體；
- *   要上下兩格都是完整、不透明的實心方塊才算（遮得住蹲爬的身體和站姿胸口以上）。
- *   用在：救援安全檢查、倒地爬行找掩蔽、單人空地判斷、掩體對槍找點位。
+ * 目的: AI 唯一的掩體判定。三個等級：
+ *   FULL（TIER_2）上下兩格都是完整不透明實心方塊，站著蹲著都遮得住；
+ *   CROUCH（TIER_1）矮掩體（一格實心方塊，或再疊一塊下半磚），而且照幾何算從威脅眼睛射向受保護高度的線真的被擋住
+ *     ——蹲著（眼高約 1.27）在平地需要約 1.5 格高；倒地爬行的身體一格高就夠；
+ *   LOS_ONLY（TIER_0）只擋視線（樹葉、高草；煙幕由 AiSenses 另外判定）。
+ *   半磚本身、樓梯、柵欄、矮牆方塊、活板門、門、玻璃、鐵欄杆都不是實心掩體。
  */
 final class AiCover {
 
+    /** 由低到高。 */
+    enum CoverTier { NONE, TIER_0_LOS_ONLY, TIER_1_CROUCH, TIER_2_FULL }
+
     private AiCover() {}
 
-    /** basePos（腳的高度）與它上面那格都是完整實心不透明方塊。 */
-    static boolean isValidSolidCover(Level level, BlockPos basePos) {
-        return solid(level, basePos) && solid(level, basePos.above());
+    /** basePos 這一柱對「蹲著躲在後面的人」是哪一級掩體。 */
+    static CoverTier evaluateCoverTier(Level level, BlockPos basePos, Vec3 threatPos) {
+        return evaluate(level, basePos, threatPos, AiConfig.coverCrouchHeight());
+    }
+
+    /** protect = 要保護的高度（蹲著眼高或倒地身高）。 */
+    private static CoverTier evaluate(Level level, BlockPos base, Vec3 threatEye, double protect) {
+        BlockState state = level.getBlockState(base);
+        if (state.getBlock() instanceof LeavesBlock || state.getBlock() instanceof DoublePlantBlock) return CoverTier.TIER_0_LOS_ONLY;
+        if (!solid(level, base)) return CoverTier.NONE;
+        if (solid(level, base.above())) return CoverTier.TIER_2_FULL;
+        BlockState top = level.getBlockState(base.above());
+        double height = top.getBlock() instanceof SlabBlock && top.getValue(SlabBlock.TYPE) == SlabType.BOTTOM ? 1.5 : 1.0;
+        // 人站在方塊後面約一格：從威脅眼睛射向受保護高度的線，經過方塊靠人這一面時要低於方塊頂
+        double d = Math.hypot(base.getX() + 0.5 - threatEye.x, base.getZ() + 0.5 - threatEye.z);
+        double target = base.getY() + protect;
+        double atFace = threatEye.y + (target - threatEye.y) * ((d + 0.5) / (d + 1.0));
+        return atFace <= base.getY() + height + 0.01 ? CoverTier.TIER_1_CROUCH : CoverTier.NONE;
     }
 
     private static boolean solid(Level level, BlockPos pos) {
@@ -39,16 +62,29 @@ final class AiCover {
         return state.isSolidRender(level, pos) && Block.isShapeFullBlock(state.getCollisionShape(level, pos));
     }
 
-    /** 站在 feet、往 toward 的水平方向 reach 格內有沒有有效實心掩體。 */
-    static boolean coverToward(Level level, Vec3 feet, Vec3 toward, double reach) {
-        Vec3 dir = toward.subtract(feet).multiply(1, 0, 1);
-        if (dir.lengthSqr() < 0.01) return false;
+    /** 站在 feet、往威脅方向 reach 格內最好的掩體等級。protect = 要保護的高度。 */
+    static CoverTier tierAt(Level level, Vec3 feet, Vec3 threatEye, double reach, double protect) {
+        CoverTier best = CoverTier.NONE;
+        Vec3 dir = threatEye.subtract(feet).multiply(1, 0, 1);
+        if (dir.lengthSqr() < 0.01) return best;
         dir = dir.normalize();
         BlockPos own = BlockPos.containing(feet.x, feet.y + 0.2, feet.z);
         for (double d = 0.4; d <= reach + 0.01; d += 0.4) {
             BlockPos p = BlockPos.containing(feet.x + dir.x * d, feet.y + 0.2, feet.z + dir.z * d);
-            if (!p.equals(own) && isValidSolidCover(level, p)) return true;
+            if (p.equals(own)) continue;
+            CoverTier t = evaluate(level, p, threatEye, protect);
+            if (t.ordinal() > best.ordinal()) best = t;
         }
-        return false;
+        return best;
+    }
+
+    /** 站著或蹲著的人在這裡有沒有至少 min 級的掩體。 */
+    static boolean has(Level level, Vec3 feet, Vec3 threatEye, double reach, CoverTier min) {
+        return tierAt(level, feet, threatEye, reach, AiConfig.coverCrouchHeight()).ordinal() >= min.ordinal();
+    }
+
+    /** 倒地爬行的身體在這裡有沒有至少矮掩體。 */
+    static boolean hidesDowned(Level level, Vec3 feet, Vec3 threatEye, double reach) {
+        return tierAt(level, feet, threatEye, reach, AiConfig.coverDownedHeight()).ordinal() >= CoverTier.TIER_1_CROUCH.ordinal();
     }
 }

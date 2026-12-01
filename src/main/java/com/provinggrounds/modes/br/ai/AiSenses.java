@@ -391,6 +391,23 @@ final class AiSenses {
         return false;
     }
 
+    /** 這個點是不是真的被可靠的煙罩住（水平距離在煙半徑的一定比例內），不是只擦到邊緣。 */
+    boolean smokeCovers(Vec3 pos) {
+        ServerLevel level = self.serverLevel();
+        double ratio = AiConfig.reviveSmokeCenterRatio();
+        int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
+        if (SpecialWorld.smokeCovers(level, pos, ratio, expand, left)) return true;
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
+        AABB box = new AABB(pos, pos).inflate(radius + 1, 4, radius + 1);
+        for (Entity smoke : level.getEntities(self, box, com.provinggrounds.compat.SmokeTweaks::isSmoke)) {
+            if (smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
+                || com.provinggrounds.compat.SmokeTweaks.remainingTicks(smoke) < left) continue;
+            double dx = smoke.getX() - pos.x, dz = smoke.getZ() - pos.z;
+            if (dx * dx + dz * dz <= radius * radius) return true;
+        }
+        return false;
+    }
+
     private static double segmentDistanceSqr(Vec3 a, Vec3 b, Vec3 p) {
         Vec3 ab = b.subtract(a);
         double len = ab.lengthSqr();

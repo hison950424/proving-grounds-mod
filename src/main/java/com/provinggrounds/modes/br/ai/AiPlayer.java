@@ -82,6 +82,12 @@ public class AiPlayer extends ServerPlayer {
 
     boolean hasGun() { return brain.combat.bestGunSlot(20) >= 0; }
 
+    /** 聽到敵方槍聲：記進小隊敵情表（只有大概位置）。 */
+    void noteGunfire(Vec3 heard, boolean silenced) {
+        if (brain.status.deaf || brain.status.blind) return;
+        TeamBlackboard.of(getUUID()).enemies.sound(heard, silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), server.getTickCount());
+    }
+
     /** 正在進攻（包抄、突入）：不適合被指派去救人。 */
     boolean pushing() { return brain.arbitrator.state == AiArbitrator.State.PUSH && server.getTickCount() - brain.arbitrator.actedAt < 20; }
 

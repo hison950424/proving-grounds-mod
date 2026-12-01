@@ -106,6 +106,8 @@ final class AiBrain {
     @Nullable private Vec3 wander;
     private boolean wanderFlat;
     private static final float TURN_RATE = 40f, TRAVEL_TURN_RATE = 18f;
+    /** 這 tick 躲在矮掩體後：一定要蹲著（不受姿勢鎖定限制）。 */
+    boolean forceCrouch;
     /** 這 tick 戰術性蹲下（閃子彈、掩體後換彈）。 */
     boolean wantCrouch;
     private long wanderUntil;
@@ -154,6 +156,7 @@ final class AiBrain {
         wantCrouch = false;
         wantStealthCrouch = false;
         wantCombatDodgeCrouch = false;
+        forceCrouch = false;
         runForced = false;
         stationary = false;
         nav.priority = 1;
@@ -186,6 +189,7 @@ final class AiBrain {
             loot.interrupt();
             if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
             senses.update(now);
+            noteSightings(TeamBlackboard.of(self.getUUID()));
             state = "倒地求生";
             support.tickDowned();
             apply();
@@ -208,6 +212,7 @@ final class AiBrain {
         senses.setAlerted(suppression.confused() || senses.alert != null
             || now - TeamBlackboard.of(self.getUUID()).lastCombat < 100);
         senses.update(now);
+        noteSightings(TeamBlackboard.of(self.getUUID()));
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
@@ -853,7 +858,8 @@ final class AiBrain {
         int sides = 0;
         for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             for (int d = 1; d <= reach; d++) {
-                if (AiCover.isValidSolidCover(self.serverLevel(), feet.relative(side, d))) {
+                if (AiCover.evaluateCoverTier(self.serverLevel(), feet.relative(side, d), self.position())
+                    == AiCover.CoverTier.TIER_2_FULL) {
                     sides++;
                     break;
                 }
@@ -910,6 +916,17 @@ final class AiBrain {
     /** 兩格內有有效實心掩體（貼著牆或轉角）。 */
     private boolean besideWall() {
         return wallSides(2) > 0;
+    }
+
+    /** 自己親眼看到（或偵測器給的）敵人寫進小隊敵情表。 */
+    private void noteSightings(TeamBlackboard squad) {
+        for (AiSenses.Contact c : senses.contacts.values()) {
+            if (c.visible && !c.shared) {
+                if ((now + self.getId()) % 5 == 0) squad.enemies.note(c.id, c.pos, 1, 1, now);
+            } else if (c.rough && now - c.seenTick < 2) {
+                squad.enemies.note(c.id, c.pos, 8, 0.6, c.seenTick);
+            }
+        }
     }
 
     /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */
@@ -1258,6 +1275,17 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         if (amount >= AiConfig.emergencyHit()) arbitrator.interrupt(); // 重創：允許打破主狀態鎖定
+        // 受擊寫進敵情表：近距離知道位置，遠距離只知道偏移過的大概區域
+        if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
+            && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
+            boolean near = shooter.distanceTo(self) <= 15;
+            boolean silenced = GunCompat.isSilenced(shooter.getMainHandItem());
+            double error = near ? 0 : silenced ? AiConfig.silencedError() : AiConfig.loudError();
+            Vec3 about = shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,
+                (self.getRandom().nextDouble() * 2 - 1) * error);
+            TeamBlackboard.of(self.getUUID()).enemies.note(shooter.getUUID(), about,
+                near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
+        }
         AiSenses.Alert before = senses.alert;
         // 挨打太多：推出懷疑威脅區域並選反制策略（不寫入攻擊者的真實方向）
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
@@ -1548,7 +1576,8 @@ final class AiBrain {
             sprint = true;
         }
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
-        boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
+        boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
+            || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）

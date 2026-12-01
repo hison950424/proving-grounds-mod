@@ -57,6 +57,9 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
     public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks, brAiCqcMemory;
     public final ForgeConfigSpec.DoubleValue brAiCqcSwitchMargin;
+    public final ForgeConfigSpec.DoubleValue brAiSmokeCenterRatio, brAiLightThrowRange, brAiCoverCrouchHeight, brAiCoverDownedHeight,
+        brAiIntelDecay, brAiIntelMinConfidence;
+    public final ForgeConfigSpec.IntValue brAiIntelMemory;
     public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
@@ -512,7 +515,19 @@ public class PGConfig {
         brAiReviveCloseThreat = builder.comment("這麼近有直接看得到的敵人時，一律先打再救")
             .defineInRange("revive_close_threat_range", 18.0, 4.0, 64.0);
         brAiReviveSmokeOffset = builder.comment("掩護煙丟在倒地隊友往威脅方向幾格")
-            .defineInRange("revive_smoke_offset", 2.0, 0.0, 8.0);
+            .defineInRange("revive_smoke_offset_v2", 1.5, 0.0, 8.0);
+        brAiSmokeCenterRatio = builder.comment("救援用煙要真的罩住人：煙中心與倒地者的水平距離不超過半徑 × 這個比例")
+            .defineInRange("revive_smoke_center_ratio", 0.75, 0.2, 1.0);
+        brAiLightThrowRange = builder.comment("AI 丟煙：這個距離內用輕拋（初速低、不亂彈）")
+            .defineInRange("smoke_light_throw_range", 12.0, 2.0, 32.0);
+        brAiCoverCrouchHeight = builder.comment("掩體判定：蹲著要遮住的高度（格）。調低會讓一格高的矮牆也算蹲姿掩體，但實際上頭會露出來")
+            .defineInRange("cover_crouch_protect_height", 1.27, 0.5, 1.62);
+        brAiCoverDownedHeight = builder.comment("掩體判定：倒地爬行要遮住的高度（格）")
+            .defineInRange("cover_downed_protect_height", 0.6, 0.2, 1.2);
+        brAiIntelMemory = builder.comment("小隊敵情最多記幾 tick（360 = 18 秒）").defineInRange("intel_memory_ticks", 360, 300, 400);
+        brAiIntelDecay = builder.comment("敵情信心值每秒下降多少").defineInRange("intel_decay_per_second", 0.055, 0.01, 0.2);
+        brAiIntelMinConfidence = builder.comment("信心值至少多少的敵情才拿來判斷威脅與救援安全")
+            .defineInRange("intel_min_confidence", 0.25, 0.1, 1.0);
         brAiReviveOverwatch = builder.comment("大編制隊伍（超過 group_size 人）最多幾人留在旁邊架槍掩護救援")
             .defineInRange("revive_overwatch_count", 2, 0, 10);
         brAiForbiddenRadius = builder.comment("防下水餃：救援者在趕路或讀條時倒下，周圍幾格列為救援禁區")

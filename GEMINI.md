@@ -25,7 +25,8 @@
 - AI 高分段戰術 `AiPro`（轉角預瞄、補殺／架屍、決賽圈忍耐）；開關與數值在 `AiConfig`（[battle_royale.ai]）。蹲姿分三種旗標：`wantCrouch`（定點）、`wantStealthCrouch`（靜步）、`wantCombatDodgeCrouch`（蹲射，不受姿勢鎖定）。
 - AI 感知：視錐與認知累積在 `AiSenses`（總視野 150 度、8 格內瞬發）；子彈掠過與槍口火光 `BulletWatch`；消音冷槍 `AiSuppression`（不可把攻擊者座標寫進記憶）。
 - AI 安全救援 `AiRescue`（安全閘門、掩護煙、`TeamBlackboard.forbidden` 救援禁區、全隊單一救援者、倒地完全遮蔽爬行）；其他地方不要直接呼叫 `startReviveByKey`。
-- AI 掩體判定一律用 `AiCover`（假掩體不算）；救援視線用 `AiSenses.safelyBlocked`（煙要展開且剩餘時間足夠），一般感知用 `canSee`。
+- 敵情統一記在 `TeamBlackboard.enemies`（`SquadIntel`，只在感知事件寫入）。
+- AI 掩體判定一律用 `AiCover.CoverTier`（`has`／`tierAt`／`hidesDowned`，假掩體不算）；救援視線用 `AiSenses.safelyBlocked`（煙要展開且剩餘時間足夠），一般感知用 `canSee`。
 - AI 統計 `AiMatchStatsTracker`（只收資料、不可影響決策）與管理員道具 `ai_tactical_analyzer`（`item/AiTacticalAnalyzerItem`，只在創造分頁、不進戰利品）；熱開關 [battle_royale.ai] enableMicroOverlays／enableCqcLockBreak／enableSafeRevive／autoExportStatsJson。
 - AI 進攻戰術 `AiPlaybook`；戰後舔包分派 `AiThirdParty.tickGuard`；新增戰術要同步改 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
 - 大廳分隊：陣營隔離 `core/SquadValidator`（AI 隊編號 >= 1000）；AI 名單與上限 `AiRoster`（[battle_royale.squad]）。對戰玻璃復原 `modes/arena/GlassRestore`（[gun_game] glass_restore_seconds）。
