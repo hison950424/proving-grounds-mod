@@ -46,6 +46,8 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **TTK 平衡＋0.43.1 併入 0.44.0（2026-12-01 晚上，尚未編譯；以本條為準）**：使用者第二份計畫書；網路版本改回 **44**（取代下一條「改成字串 0.44.0」的描述）。使用者確認過：照 1.5 秒做（雖然比原本 2.2 秒快）。自行決定：傷害用 `100 / 發數`（不用計畫書的無條件進位）；半自動狙擊保留舊值（約 1.75 秒，不套 14～20）；空投槍沒有另列白名單（清單裡的槍一般高階箱也有，列了反而變弱）；手槍、爆破武器不動；面板只加物品提示，沒改 TACZ 自己的數值欄。發現但沒修：`ptrd41`（射速 1200、單發彈匣）被當半自動狙擊，每發只有約 3 傷害（改版前就是）。
+  - 使用者要求移除 GitHub 上的 v0.43.1（內容已併入 CHANGELOG 0.44.0）；刪除要先跟使用者確認，結果記在這裡。發佈內容改用 `gh release edit v0.44.0`，標籤不移動。
 - **v0.44.0 已實作並推送（2026-12-01 晚上，Claude Sonnet 5.5），尚未編譯**：下一步一定先請使用者跑「一鍵編譯與部署.bat」並回報；有紅字就修（沒有編譯器自查過，風險集中在 `modes/br/ai/` 的新舊檔案），修完提交、推送、`gh release edit v0.44.0`（標籤不移動）。之後依 `docs/TESTING.md` Z1～Z13 實測。
   - 版本：`mod_version=0.44.0`；`PGNetwork.VERSION` 由數字 "44" 改為字串 "0.44.0"（照計畫書「連線版本一致」；下面舊條目的「網路版本 44」是歷史紀錄）。
   - AI 架構見 CLAUDE.md 第 3 節「AI 戰鬥架構」：`ThreatContext` → `AiArbitrator` → `AiMicro`；`AiBrain.tactics` 的戰鬥戰術只剩 `doRetreat`／`doCombat`。

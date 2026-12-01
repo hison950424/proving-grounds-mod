@@ -57,6 +57,7 @@ final class AiConfig {
     static int smokeDivertWeight() { return get(PGConfig.SERVER.brAiSmokeDivertWeight, 3); }
     static int altCoverWeight() { return get(PGConfig.SERVER.brAiAltCoverWeight, 4); }
     static int peekSwapTicks() { return get(PGConfig.SERVER.brAiPeekSwapTicks, 70); }
+    static int peekBurstTicks() { return get(PGConfig.SERVER.brAiPeekBurstTicks, 24); }
     static double crossfireAngle() { return get(PGConfig.SERVER.brAiCrossfireAngle, 30.0); }
     static double longBurstRange() { return get(PGConfig.SERVER.brAiLongBurstRange, 35.0); }
     static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }

@@ -99,6 +99,13 @@ public final class GunCompat {
         return active != null && !gun.isEmpty() && active.isSilenced(gun);
     }
 
+    /** 這把槍經過槍械平衡後的實際數值（面板顯示用）；不是槍或算不出來回傳 null。 */
+    @javax.annotation.Nullable
+    public static com.provinggrounds.core.GunBalance.Info balanceInfo(net.minecraft.world.item.ItemStack stack) {
+        net.minecraft.resources.ResourceLocation id = gunId(stack);
+        return id == null ? null : com.provinggrounds.core.GunBalance.describe(id, active.gunStats(id));
+    }
+
     /** 槍的 ID；沒有槍械模組或不是槍時回傳 null。 */
     @javax.annotation.Nullable
     public static net.minecraft.resources.ResourceLocation gunId(net.minecraft.world.item.ItemStack stack) {

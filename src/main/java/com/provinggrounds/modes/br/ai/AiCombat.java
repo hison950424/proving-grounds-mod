@@ -614,7 +614,8 @@ final class AiCombat {
                 if (horizontalSqr(peek) > 0.35) {
                     brain.walkTo(peek, 0.4);
                 } else { // 定點連射，探出去後小幅左右晃
-                    if (burstUntil == 0) burstUntil = now + 16 + self.getRandom().nextInt(15);
+                    // 一次探頭連射 1.2～1.6 秒：夠完成一次擊殺，被反打時也來得及縮回
+                    if (burstUntil == 0) burstUntil = now + AiConfig.peekBurstTicks() + self.getRandom().nextInt(9);
                     Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
                     brain.move = new Vec3(-to.z, 0, to.x).scale((now / 6) % 2 == 0 ? 0.35 : -0.35);
                 }

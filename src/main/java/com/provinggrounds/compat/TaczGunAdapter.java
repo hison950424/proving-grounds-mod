@@ -263,12 +263,13 @@ public class TaczGunAdapter implements GunAdapter {
     // ── 槍械平衡（GunBalance）────────────────────────────────────────────────
     // 讀 TACZ 的槍械資料（類型、射速、傷害、彈丸數、爆頭倍率、距離減傷表），在 EntityHurtByGunEvent.Pre 改這一發的傷害。
 
-    private final java.util.Map<net.minecraft.resources.ResourceLocation, java.util.Optional<com.provinggrounds.core.GunBalance.Stats>> statsCache =
+    private final java.util.Map<net.minecraft.resources.ResourceLocation, com.provinggrounds.core.GunBalance.Stats> statsCache =
         new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override
     public com.provinggrounds.core.GunBalance.Stats gunStats(net.minecraft.resources.ResourceLocation gunId) {
-        return statsCache.computeIfAbsent(gunId, TaczGunAdapter::readStats).orElse(null);
+        // 查不到的不記起來：客戶端剛進伺服器時槍械資料可能還沒同步
+        return statsCache.computeIfAbsent(gunId, id -> readStats(id).orElse(null));
     }
 
     private static java.util.Optional<com.provinggrounds.core.GunBalance.Stats> readStats(net.minecraft.resources.ResourceLocation gunId) {

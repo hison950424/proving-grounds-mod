@@ -10,10 +10,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: GunBalance.java
- * 目的: 槍械傷害平衡（所有模式通用，伺服器端）。目標：整體 TTK 約 2.5 秒（穿全套鐵甲、近距離、全部打身體）。
+ * 目的: 槍械傷害平衡（所有模式通用，傷害在伺服器端套用；客戶端只拿同一套算式顯示數值）。
+ *   目標：無甲、100 血、有效距離內全打身體約 1.5 秒打死（0.44.0 起；數值在 [weapons.balance]）。
+ *   白名單（狙擊槍、爆破武器、ttk_balance_whitelist 列出的槍）沿用改版前的舊基準 [gun_balance] auto_ttk_v2。
  *
  *   不改槍械包的檔案：子彈命中、扣血之前（槍械適配層的傷害調整），依每把槍自己的射速重新決定每發傷害：
- *     全自動／半自動槍：沒穿甲時 TTK = 類型目標（步槍、衝鋒槍、機槍 auto_ttk；手槍 pistol_ttk）
+ *     全自動／半自動槍：沒穿甲時 TTK = 類型目標（步槍、衝鋒槍、機槍各自的 [weapons.balance] target_ttk_*；手槍 pistol_ttk）
  *       → 需要的發數 n = floor(TTK × 每秒發數) + 1，每發傷害 = 最大血量 ÷ n（多一點點，確保 n 發剛好打死）。
  *       所以射速快的槍每發傷害低、射速慢的每發高，但同類型打死人的時間差不多；手感差異（射速、後座、彈匣）保留。
  *     栓動狙擊槍（射速 ≤ sniper_bolt_rpm）：打身體 sniper_body_shots 發（預設 2），爆頭倍率至少 sniper_head_multiplier（一發爆頭）。
@@ -64,6 +66,12 @@ public final class GunBalance {
         Plan cached = CACHE.get(gunId);
         if (cached != null) return cached;
         if (s == null || s.damage() <= 0) return null;
+        Plan p = compute(gunId, s);
+        CACHE.put(gunId, p);
+        return p;
+    }
+
+    private static Plan compute(ResourceLocation gunId, Stats s) {
         PGConfig c = PGConfig.SERVER;
         double hp = c.brMaxHealth.get();
         double rpm = Math.max(1, s.rpm());
@@ -71,6 +79,8 @@ public final class GunBalance {
         double target;            // 每發（所有彈丸加起來）要打多少
         float head = 0;
         String kind;
+        double legacy = c.autoTtk.get(); // 舊基準：白名單沿用
+        boolean listed = c.weaponTtkWhitelist.get().contains(gunId.toString());
         switch (type) {
             case "shotgun" -> {
                 target = c.shotgunShotDamage.get();
@@ -80,11 +90,16 @@ public final class GunBalance {
                 if (rpm <= c.sniperBoltRpm.get()) {
                     target = hp / c.sniperBodyShots.get() + 0.5;
                     head = (float) Math.max(s.headMultiplier(), Math.max(c.sniperHeadMultiplier.get(), c.boltHeadMultiplier.get()));
+                } else if (listed || c.weaponKeepSniperLegacy.get()) {
+                    // 半自動狙擊（特調保留）：舊基準再加成，爆頭給高倍率
+                    target = perShot(hp, legacy, rpm, s.magazine()) * c.dmrDamageMultiplier.get();
+                    head = (float) Math.max(s.headMultiplier(), c.dmrHeadMultiplier.get());
                 } else {
-                    // 半自動狙擊（射手步槍）：照步槍算再加成，爆頭給高倍率
-                    target = perShot(hp, c.autoTtk.get(), rpm, s.magazine()) * c.dmrDamageMultiplier.get();
+                    target = perShot(hp, c.weaponTtkRifle.get(), rpm, s.magazine()) * c.weaponDamageScale.get();
                     head = (float) Math.max(s.headMultiplier(), c.dmrHeadMultiplier.get());
                 }
+                // 特調狙擊只允許獨立調整爆頭倍率上限，不動身體傷害
+                head = (float) Math.min(head, c.weaponSniperHeadMax.get());
                 kind = "sniper";
             }
             case "pistol" -> {
@@ -93,18 +108,49 @@ public final class GunBalance {
                 kind = "smg";
             }
             case "smg" -> {
-                target = perShot(hp, c.autoTtk.get(), rpm, s.magazine());
+                target = autoShot(hp, listed, legacy, c.weaponTtkSmg.get(), rpm, s.magazine());
                 kind = "smg";
             }
-            default -> { // rifle、mg、其他
-                target = perShot(hp, c.autoTtk.get(), rpm, s.magazine());
+            case "mg" -> {
+                target = autoShot(hp, listed, legacy, c.weaponTtkLmg.get(), rpm, s.magazine());
+                kind = "rifle";
+            }
+            case "rpg" -> { // 爆破武器不屬於連射基準：維持舊值
+                target = perShot(hp, legacy, rpm, s.magazine());
+                kind = "rifle";
+            }
+            default -> { // rifle、其他
+                target = autoShot(hp, listed, legacy, c.weaponTtkRifle.get(), rpm, s.magazine());
                 kind = "rifle";
             }
         }
         // TACZ 的 damage 是一發的總傷害（霰彈會平均分到每顆彈丸），所以倍率 = 目標 ÷ 原始
-        Plan p = new Plan(target / s.damage(), head, kind, s.falloff(), s.damage());
-        CACHE.put(gunId, p);
-        return p;
+        return new Plan(target / s.damage(), head, kind, s.falloff(), s.damage());
+    }
+
+    /** 連射槍每發傷害：白名單沿用舊基準，其他用類型的目標 TTK 再乘整體倍率。 */
+    private static double autoShot(double hp, boolean listed, double legacy, double ttk, double rpm, int magazine) {
+        return listed ? perShot(hp, legacy, rpm, magazine)
+            : perShot(hp, ttk, rpm, magazine) * PGConfig.SERVER.weaponDamageScale.get();
+    }
+
+    /** 給客戶端面板顯示：身體每發傷害（霰彈是所有彈丸加起來）、爆頭倍率、無甲打身體幾發死。 */
+    public record Info(float body, float headMultiplier, int shots, boolean shotgun) {}
+
+    /** 不用快取（客戶端換伺服器後設定可能不同）；槍械平衡關閉或算不出來回傳 null。 */
+    @Nullable
+    public static Info describe(ResourceLocation gunId, @Nullable Stats s) {
+        if (!enabled() || s == null || s.damage() <= 0) return null;
+        try {
+            Plan p = compute(gunId, s);
+            float body = (float) (p.multiplier() * p.rawDamage());
+            if (body <= 0) return null;
+            float head = p.headMultiplier() > 0 ? p.headMultiplier() : s.headMultiplier();
+            int shots = (int) Math.ceil(PGConfig.SERVER.brMaxHealth.get() / body - 1.0e-4);
+            return new Info(body, head, Math.max(1, shots), "shotgun".equals(s.type()));
+        } catch (IllegalStateException e) {
+            return null; // 設定還沒同步
+        }
     }
 
     /** 設定 pistol_shots_v2 指定的「幾發死」；沒指定回傳 0。 */
@@ -138,7 +184,7 @@ public final class GunBalance {
         double start, end, min;
         switch (kind) {
             case "sniper" -> { return 1.0; }
-            case "shotgun" -> { start = c.shotgunFalloffStart.get(); end = c.shotgunFalloffEnd.get(); min = c.shotgunFalloffMin.get(); }
+            case "shotgun" -> { start = c.weaponShotgunFullRange.get(); end = c.shotgunFalloffEnd.get(); min = c.shotgunFalloffMin.get(); }
             case "smg" -> { start = c.smgFalloffStart.get(); end = c.smgFalloffEnd.get(); min = c.smgFalloffMin.get(); }
             default -> { start = c.rifleFalloffStart.get(); end = c.rifleFalloffEnd.get(); min = c.rifleFalloffMin.get(); }
         }

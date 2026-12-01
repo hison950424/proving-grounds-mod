@@ -48,7 +48,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiZoneSeconds;
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
-        brAiPeekSwapTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
+        brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
     public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
@@ -56,6 +56,10 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
     public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> airdropScopes;
     public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
+    public final ForgeConfigSpec.DoubleValue weaponTtkRifle, weaponTtkSmg, weaponTtkLmg, weaponDamageScale,
+        weaponShotgunFullRange, weaponSniperHeadMax;
+    public final ForgeConfigSpec.BooleanValue weaponKeepSniperLegacy;
+    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> weaponTtkWhitelist;
     public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
@@ -492,6 +496,8 @@ public class PGConfig {
         brAiAltCoverWeight = builder.comment("撤退變體權重：交替掩護撤退").defineInRange("variant_alt_cover_weight", 4, 0, 100);
         brAiPeekSwapTicks = builder.comment("同一側掩體對槍累積幾 tick 就換位（實際在這個值到 +10 之間）")
             .defineInRange("peek_swap_ticks", 70, 40, 200);
+        brAiPeekBurstTicks = builder.comment("AI 掩體探頭一次連射幾 tick（實際在這個值到 +8 之間；24 = 1.2～1.6 秒）")
+            .defineInRange("peek_burst_ticks", 24, 10, 100);
         brAiCrossfireAngle = builder.comment("兩名掩體對槍員與目標的夾角小於幾度時，一人橫移到側翼")
             .defineInRange("crossfire_min_angle", 30.0, 0.0, 90.0);
         brAiLongBurstRange = builder.comment("超過這個距離改打 3～5 發短點射，敵人剛縮回補 2～3 發")
@@ -529,6 +535,21 @@ public class PGConfig {
         dmrDamageMultiplier = builder.comment("半自動狙擊／射手步槍的身體傷害倍率").defineInRange("dmr_damage_multiplier", 1.2, 0.5, 3.0);
         dmrHeadMultiplier = builder.comment("半自動狙擊／射手步槍的爆頭倍率至少多少").defineInRange("dmr_head_multiplier", 2.4, 1.0, 10.0);
         boltHeadMultiplier = builder.comment("栓動狙擊的爆頭倍率至少多少").defineInRange("bolt_head_multiplier", 2.4, 1.0, 10.0);
+        builder.pop();
+        builder.comment("擊殺時間（TTK）基準：無甲、100 血、有效距離內全打身體。防具減傷曲線仍在 [bulletproof]。").push("balance");
+        weaponTtkRifle = builder.comment("突擊步槍與射手步槍的目標 TTK（秒）").defineInRange("target_ttk_rifle", 1.5, 0.3, 10.0);
+        weaponTtkSmg = builder.comment("衝鋒槍的目標 TTK（秒）").defineInRange("target_ttk_smg", 1.3, 0.3, 10.0);
+        weaponTtkLmg = builder.comment("輕機槍的目標 TTK（秒）").defineInRange("target_ttk_lmg", 1.55, 0.3, 10.0);
+        weaponDamageScale = builder.comment("上面三類槍算出傷害後再乘的整體倍率（白名單不受影響）").defineInRange("ttk_damage_scale", 1.0, 0.1, 5.0);
+        weaponKeepSniperLegacy = builder.comment("半自動狙擊槍保留特調數值（舊基準 [gun_balance] auto_ttk_v2 × dmr_damage_multiplier）")
+            .define("keep_sniper_legacy", true);
+        weaponTtkWhitelist = builder.comment("白名單：列在這裡的槍沿用舊基準，不受新的 TTK 影響。格式：槍ID，例如 \"tacz:m249\"。",
+                "栓動狙擊、霰彈槍、手槍、爆破武器本來就不受新基準影響，不用列。")
+            .defineListAllowEmpty(List.of("ttk_balance_whitelist"), () -> List.<String>of(), o -> o instanceof String);
+        weaponSniperHeadMax = builder.comment("狙擊槍爆頭倍率上限（只在覺得狙擊太強時調低；10 = 不設限）")
+            .defineInRange("sniper_head_multiplier_max", 10.0, 1.0, 10.0);
+        weaponShotgunFullRange = builder.comment("霰彈槍幾格內全額傷害（超過後套 [gun_balance] shotgun_falloff_min_v2）")
+            .defineInRange("shotgun_full_damage_range", 8.0, 0.0, 100.0);
         builder.pop();
         builder.pop();
 
@@ -597,7 +618,7 @@ public class PGConfig {
                 "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
                 "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}", "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
                 "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
-        autoTtk = builder.comment("步槍、衝鋒槍、機槍、半自動狙擊的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
+        autoTtk = builder.comment("舊基準 TTK（秒）：只給白名單、半自動狙擊與爆破武器沿用；步槍、衝鋒槍、機槍改看 [weapons.balance]").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
         pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
             .defineList("pistol_shots_v2", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4"),
@@ -614,7 +635,7 @@ public class PGConfig {
         smgFalloffStart = builder.comment("衝鋒槍、手槍：幾格內全額傷害").defineInRange("smg_falloff_start_v2", 25.0, 0.0, 500.0); // 兩段：25 格內全額
         smgFalloffEnd = builder.comment("衝鋒槍、手槍：到幾格時降到最低").defineInRange("smg_falloff_end", 40.0, 0.0, 500.0);
         smgFalloffMin = builder.comment("衝鋒槍、手槍：最遠的傷害比例").defineInRange("smg_falloff_min_v2", 0.7, 0.0, 1.0); // 超過 25 格 70%
-        shotgunFalloffStart = builder.comment("霰彈槍：幾格內全額傷害").defineInRange("shotgun_falloff_start_v2", 10.0, 0.0, 500.0); // 兩段：10 格內全額
+        shotgunFalloffStart = builder.comment("（0.44.0 起不再使用，改看 [weapons.balance] shotgun_full_damage_range）霰彈槍：幾格內全額傷害").defineInRange("shotgun_falloff_start_v2", 10.0, 0.0, 500.0); // 兩段：10 格內全額
         shotgunFalloffEnd = builder.comment("霰彈槍：到幾格時降到最低").defineInRange("shotgun_falloff_end", 15.0, 0.0, 500.0);
         shotgunFalloffMin = builder.comment("霰彈槍：最遠的傷害比例").defineInRange("shotgun_falloff_min_v2", 0.5, 0.0, 1.0); // 超過 10 格 50%
         builder.pop();
