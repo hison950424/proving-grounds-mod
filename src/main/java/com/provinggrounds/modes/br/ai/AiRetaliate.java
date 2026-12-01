@@ -55,6 +55,9 @@ final class AiRetaliate {
 
     boolean active() { return plan != null && brain.now < until && zoneActive(); }
 
+    /** 目前選的是背向撤退。 */
+    boolean retreating() { return active() && plan == Plan.RETREAT; }
+
     /** 監控器標籤。 */
     String label() {
         TeamBlackboard s = squad();
@@ -163,10 +166,6 @@ final class AiRetaliate {
             }
             brain.acceptRefusal();
             brain.forceRun();
-            if (brain.move.lengthSqr() > 0.01 && !brain.nav.stairFooting()) {
-                Vec3 m = brain.move.normalize();
-                brain.move = m.add(new Vec3(-m.z, 0, m.x).scale((now / 6) % 2 == 0 ? 0.45 : -0.45)).normalize();
-            }
             brain.state = plan.label;
             return true;
         }

@@ -198,6 +198,14 @@ final class AiCombat {
         return Math.abs(AiItems.preferredRange(type) - dist);
     }
 
+    /** 手上是步槍、射手步槍或狙擊槍。 */
+    boolean holdingLongGun() {
+        ItemStack gun = self.getMainHandItem();
+        if (!AiItems.isGun(gun)) return false;
+        String type = AiItems.gunType(gun);
+        return type.equals("rifle") || type.equals("sniper") || type.equals("dmr");
+    }
+
     /** 目前可用的掩體位置（沒有回傳 null）。 */
     @Nullable
     Vec3 coverPosition() { return coverPos; }

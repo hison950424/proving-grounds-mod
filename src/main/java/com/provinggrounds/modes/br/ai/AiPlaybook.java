@@ -1,7 +1,10 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -9,13 +12,15 @@ import java.util.List;
 
 /**
  * 檔案: AiPlaybook.java
- * 目的: 小隊進攻戰術。敵人躲起來超過 3 秒、距離 14～60 格、至少兩人站著時，指揮官依地形與投擲物挑一種：
- *   雙線夾擊（一半正面牽制、一半繞側翼）、投擲物破點（丟完同步衝）、煙幕推進、假攻誘敵（打幾秒後撤退埋伏）。
+ * 目的: 「進攻」主狀態的小隊打法。敵人躲起來超過 3 秒、距離 14～60 格、至少兩人站著、全隊血量達標時，
+ *   指揮官依地形與投擲物挑一種：立體夾擊（一人上高處俯射、其他人同步突入）、閃震破點（丟完切刀衝房）、
+ *   煙牆隔離（煙擋槍線後貼近）、雙線夾擊（沒有高點時一半牽制一半繞側翼）。
+ *   屋內目標、正門被架住時，一部分人改從一樓玻璃窗破窗突入。
  */
 final class AiPlaybook {
 
     enum Play {
-        PINCER("雙線夾擊"), BREACH("投擲物破點"), SMOKE("煙幕推進"), FEINT("假攻誘敵");
+        VERTICAL("立體夾擊"), BREACH("閃震破點"), SMOKE("煙牆隔離"), PINCER("雙線夾擊");
         final String label;
         Play(String label) { this.label = label; }
     }
@@ -24,6 +29,9 @@ final class AiPlaybook {
 
     private final AiBrain brain;
     private final AiPlayer self;
+    @Nullable private Vec3 window;
+    @Nullable private BlockPos glass;
+    private long windowFor = -1, windowUntil;
 
     AiPlaybook(AiBrain brain) {
         this.brain = brain;
@@ -36,6 +44,39 @@ final class AiPlaybook {
         return out;
     }
 
+    /** 監控器：目前的打法。 */
+    String label() {
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        return squad.play == null ? "" : squad.play.label;
+    }
+
+    /** 有進行中的打法要執行，或自己是指揮官而且現在可以發起。 */
+    boolean wants(@Nullable AiSenses.Contact target) {
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        if (!AiConfig.playbook()) return false;
+        if (squad.play != null) {
+            // 看得到敵人時回到掩體對槍；破點突入中例外
+            return target == null || !target.visible || (squad.play == Play.BREACH && rushing(squad));
+        }
+        return canStart(squad, target);
+    }
+
+    private boolean canStart(TeamBlackboard squad, @Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        if (now < squad.nextPlay || !self.getUUID().equals(squad.leader) || target == null || target.visible || target.rough
+            || now - target.seenTick < 60 || now - target.seenTick > 200 || squad.intent == SquadIntent.REGROUP) return false;
+        double dist = target.pos.distanceTo(self.position());
+        if (dist < 14 || dist > 60) return false;
+        List<AiPlayer> mates = standing();
+        if (mates.size() < 2) return false;
+        for (AiPlayer m : mates) { // 全隊血量達標、都有槍才進攻
+            if (m.getHealth() < m.getMaxHealth() * AiConfig.pushRatio() || !m.hasGun()) return false;
+        }
+        return true;
+    }
+
+    private boolean rushing(TeamBlackboard squad) { return squad.playGo > 0 && brain.now >= squad.playGo; }
+
     boolean tick(@Nullable AiSenses.Contact target) {
         long now = brain.now;
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
@@ -43,15 +84,20 @@ final class AiPlaybook {
         List<AiPlayer> mates = standing();
         if (squad.play != null && (now > squad.playUntil || mates.size() < 2)) end(squad);
         if (squad.play == null) {
-            if (now < squad.nextPlay || !self.getUUID().equals(squad.leader) || mates.size() < 2 || target == null || target.visible
-                || target.rough || now - target.seenTick < 60 || now - target.seenTick > 200
-                || self.getHealth() < self.getMaxHealth() * 0.6f) return false;
-            double dist = target.pos.distanceTo(self.position());
-            if (dist < 14 || dist > 60) return false;
+            if (!canStart(squad, target) || target == null) return false;
             choose(squad, mates, target.pos);
         }
         Vec3 goal = squad.playTarget;
-        if (goal == null) return false;
+        if (goal == null || squad.play == null) return false;
+        boolean breaching = squad.play == Play.BREACH && rushing(squad);
+        if (breaching && target != null && target.visible) {
+            // 衝房中：貼身用刀，遠一點交給一般交戰
+            double d = target.pos.distanceTo(self.position());
+            if (d <= 5 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
+                brain.state = "[進攻戰術: 閃震破點]";
+                return brain.ambush.fist(target, d);
+            }
+        }
         // 貼身交火交給一般戰鬥
         if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 12 * 12) {
             end(squad);
@@ -63,10 +109,29 @@ final class AiPlaybook {
         double dist = goal.distanceTo(self.position());
         int gun = brain.combat.bestGunSlot(dist);
         if (gun < 0) return false;
-        if (!brain.combat.throwing()) brain.select(gun, AiBrain.Prio.COMBAT);
+        boolean windowing = now < windowUntil; // 破窗中：讓近戰武器留在手上
+        if (!brain.combat.throwing() && !breaching && !windowing) brain.select(gun, AiBrain.Prio.COMBAT);
         brain.state = "[進攻戰術: " + squad.play.label + "]";
         Vec3 aim = goal.add(0, 1.4, 0);
         switch (squad.play) {
+            case VERTICAL -> {
+                Vec3 high = squad.playHigh;
+                if (index == 0 && high != null) { // 高處手：上去俯射
+                    if (high.distanceToSqr(self.position()) > 2 * 2) {
+                        if (brain.nav.failed() || age > 240) squad.playHigh = null;
+                        else brain.walkTo(high, 1.5);
+                    } else {
+                        if (squad.playGo == 0) squad.playGo = now;
+                        if (age % 40 < 8) brain.combat.fireAtPoint(aim);
+                        else hold(aim);
+                    }
+                } else { // 一樓組：到門外待命，高處手就位（或等太久）一起進
+                    if (squad.playGo == 0 && (age > 160 || high == null)) squad.playGo = now;
+                    if (rushing(squad)) push(goal, index);
+                    else if (dist > 18) brain.walkTo(goal, 16);
+                    else hold(aim);
+                }
+            }
             case PINCER -> {
                 int per = AiConfig.groupSize();
                 boolean big = mates.size() > AiConfig.bigSquad();
@@ -83,29 +148,39 @@ final class AiPlaybook {
                     if (big) side += (index % per - 1.5) * 3; // 同一路也左右錯開
                     Vec3 flank = brain.zoneClamp(goal.add(-dir.z * side, 0, dir.x * side));
                     if (age < 160 && flank.distanceToSqr(self.position()) > 8 * 8) brain.travelFlat(flank, 5);
-                    else push(goal);
+                    else push(goal, index);
                 }
             }
             case BREACH -> {
                 if (squad.playGo > 0) {
-                    if (now >= squad.playGo) push(goal);
-                    else hold(aim);
-                } else if (brain.combat.startThrow(AiItems.EXPLOSIVES, goal) || brain.combat.startThrow(AiItems.FLASH, goal)
-                    || brain.combat.startThrow(AiItems.FIRE, goal)) {
-                    squad.playGo = now + 70; // 出手到生效約 2 秒，之後一起衝
-                } else if (dist < 14) { // 等投擲的人，保持安全距離
+                    if (now >= squad.playGo) {
+                        if (windowing) {
+                            // 破窗中不換手
+                        } else if (dist <= 10 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
+                            brain.select(HotbarRules.PISTOL, AiBrain.Prio.COMBAT);
+                        } else {
+                            brain.select(gun, AiBrain.Prio.COMBAT);
+                        }
+                        push(goal, index);
+                    } else {
+                        waitSide(squad, goal, index, aim);
+                    }
+                } else if (index == thrower(mates) && (brain.combat.startThrow(AiItems.FLASH, goal)
+                    || brain.combat.startThrow(AiItems.EXPLOSIVES, goal) || brain.combat.startThrow(AiItems.FIRE, goal))) {
+                    squad.playGo = now + 50; // 出手到生效，之後一起衝
+                } else if (dist < 3.5) { // 等投擲的人，保持安全距離
                     Vec3 away = self.position().subtract(goal).multiply(1, 0, 1).normalize();
                     brain.walkTo(brain.zoneClamp(self.position().add(away.scale(6))), 2);
-                } else if (dist > 26) {
-                    brain.walkTo(goal, 22);
+                } else if (index == thrower(mates) && dist > 22) {
+                    brain.walkTo(goal, 18);
                 } else {
-                    hold(aim);
-                    if (age > 120) squad.playGo = now; // 丟不出來就直接上
+                    waitSide(squad, goal, index, aim);
+                    if (age > 140) squad.playGo = now; // 丟不出來就直接上
                 }
             }
             case SMOKE -> {
                 if (squad.playGo > 0) {
-                    if (now >= squad.playGo) push(goal);
+                    if (now >= squad.playGo) push(goal, index);
                     else hold(aim);
                 } else if (brain.combat.startThrow(AiItems.SMOKE, self.position().lerp(goal, 0.55))) {
                     squad.playGo = now + 50;
@@ -114,20 +189,27 @@ final class AiPlaybook {
                     if (age > 100) squad.playGo = now;
                 }
             }
-            case FEINT -> {
-                if (age < 60) {
-                    if (dist > 36) brain.walkTo(goal, 32);
-                    else if (age % 20 < 10) brain.combat.fireAtPoint(aim);
-                    else hold(aim);
-                } else {
-                    Vec3 back = goal.subtract(squad.playFrom).multiply(1, 0, 1).normalize().scale(-24);
-                    Vec3 ambush = brain.zoneClamp(goal.add(back).add((index - 1) * 3, 0, (index % 2) * 3));
-                    if (ambush.distanceToSqr(self.position()) > 5 * 5 && age < 200) brain.travelFlat(ambush, 3);
-                    else hold(aim);
-                }
-            }
         }
         return true;
+    }
+
+    /** 隊裡第一位身上有投擲物的人負責丟。 */
+    private int thrower(List<AiPlayer> mates) {
+        for (int i = 0; i < mates.size(); i++) {
+            AiPlayer m = mates.get(i);
+            if (AiItems.findThrowable(m, AiItems.FLASH) >= 0 || AiItems.findThrowable(m, AiItems.EXPLOSIVES) >= 0
+                || AiItems.findThrowable(m, AiItems.FIRE) >= 0) return i;
+        }
+        return 0;
+    }
+
+    /** 等待突入：在目標外幾格、左右錯開側身等。 */
+    private void waitSide(TeamBlackboard squad, Vec3 goal, int index, Vec3 aim) {
+        Vec3 back = squad.playFrom.subtract(goal).multiply(1, 0, 1).normalize();
+        Vec3 side = new Vec3(-back.z, 0, back.x).scale((index % 2 == 0 ? 1 : -1) * (1.5 + index / 2));
+        Vec3 at = brain.zoneClamp(goal.add(back.scale(5)).add(side));
+        if (at.distanceToSqr(self.position()) > 2.5 * 2.5 && !brain.nav.failed()) brain.travelFlat(at, 1.5);
+        else hold(aim);
     }
 
     private void hold(Vec3 aim) {
@@ -136,8 +218,62 @@ final class AiPlaybook {
         brain.lookAt(aim);
     }
 
-    private void push(Vec3 goal) {
+    private void push(Vec3 goal, int index) {
+        if (index % 2 == 1 && enterByWindow(goal)) return;
         if (brain.walkTo(goal, 3) || brain.nav.failed()) end(TeamBlackboard.of(self.getUUID()));
+    }
+
+    /** 屋內目標、正門被架住（隊友剛挨打）：找側面一樓玻璃窗，貼到 2 格邊揮刀破窗邊跳進去。 */
+    private boolean enterByWindow(Vec3 goal) {
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        if (self.serverLevel().canSeeSky(BlockPos.containing(goal).above()) || !self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)
+            || self.position().distanceToSqr(goal) > 30 * 30) return false;
+        if (TeamBlackboard.mates(self).stream().noneMatch(m -> m.hitWithin(80))) return false;
+        if (windowFor != squad.playStart) {
+            windowFor = squad.playStart;
+            findWindow(goal);
+        }
+        Vec3 at = window;
+        BlockPos pane = glass;
+        if (at == null || pane == null || brain.nav.failed()) return false;
+        if (self.serverLevel().getBlockState(pane).isAir()) { // 破了：跳進去
+            if (self.position().distanceToSqr(Vec3.atCenterOf(pane)) < 0.8) {
+                window = null;
+                return false;
+            }
+            brain.move = Vec3.atBottomCenterOf(pane).subtract(self.position()).multiply(1, 0, 1).normalize();
+            brain.jump = true;
+        } else if (self.getEyePosition().distanceToSqr(Vec3.atCenterOf(pane)) <= 2.5 * 2.5) {
+            brain.breakGlass(pane);
+            brain.jump = true;
+        } else {
+            brain.walkTo(at, 0.8);
+        }
+        windowUntil = brain.now + 10;
+        return true;
+    }
+
+    /** 目標周圍 6 格、一樓高度、外側站得住的玻璃（挑離正面進攻路線最偏的）。 */
+    private void findWindow(Vec3 goal) {
+        window = null;
+        glass = null;
+        var level = self.serverLevel();
+        Vec3 front = self.position().subtract(goal).multiply(1, 0, 1).normalize();
+        double best = Double.MAX_VALUE;
+        BlockPos center = BlockPos.containing(goal);
+        for (BlockPos p : BlockPos.betweenClosed(center.offset(-6, 0, -6), center.offset(6, 2, 6))) {
+            if (!level.isLoaded(p) || level.getBlockState(p).getSoundType() != SoundType.GLASS) continue;
+            Vec3 out = Vec3.atCenterOf(p).subtract(goal).multiply(1, 0, 1).normalize();
+            BlockPos stand = AiNavigator.standPos(level, p.getX() + 0.5 + out.x * 1.3, p.getY() - 1, p.getZ() + 0.5 + out.z * 1.3);
+            if (stand == null || Math.abs(stand.getY() - p.getY()) > 2 || !level.canSeeSky(stand.above())) continue; // 只找站在屋外的窗
+            Vec3 at = Vec3.atBottomCenterOf(stand);
+            double score = Math.abs(out.dot(front)) * 10 + at.distanceTo(self.position());
+            if (score < best && brain.zoneSafe(at)) {
+                best = score;
+                window = at;
+                glass = p.immutable();
+            }
+        }
     }
 
     private void choose(TeamBlackboard squad, List<AiPlayer> mates, Vec3 enemy) {
@@ -149,22 +285,49 @@ final class AiPlaybook {
         }
         boolean indoor = !self.serverLevel().canSeeSky(BlockPos.containing(enemy).above());
         boolean open = self.serverLevel().canSeeSky(BlockPos.containing(self.position().lerp(enemy, 0.5)).above(2));
-        Play pick;
-        if (smoke && open && (indoor || enemy.y > self.getY() + 3)) pick = Play.SMOKE;
-        else if (indoor && ordnance) pick = Play.BREACH;
-        else if (indoor && self.getRandom().nextBoolean()) pick = Play.FEINT;
-        else pick = Play.PINCER;
+        Vec3 high = highSpot(enemy);
+        // 依地形篩出能用的打法，再按設定權重抽一個
+        int breach = indoor && ordnance ? AiConfig.breachWeight() : 0;
+        int wall = smoke && open ? AiConfig.smokeWallWeight() : 0;
+        int vertical = high != null ? AiConfig.verticalWeight() : 0;
+        int total = breach + wall + vertical;
+        Play pick = Play.PINCER;
+        if (total > 0) {
+            int roll = self.getRandom().nextInt(total);
+            pick = roll < breach ? Play.BREACH : roll < breach + wall ? Play.SMOKE : Play.VERTICAL;
+        }
         squad.play = pick;
         squad.playTarget = enemy;
         squad.playFrom = self.position();
+        squad.playHigh = high;
         squad.playStart = brain.now;
         squad.playUntil = brain.now + DURATION;
         squad.playGo = 0;
     }
 
+    /** 目標附近比他高 3 格以上、看得到他的站位（2 樓、屋頂、鄰近高點）。 */
+    @Nullable
+    private Vec3 highSpot(Vec3 enemy) {
+        for (int up : new int[] { 4, 7 }) {
+            for (int radius : new int[] { 6, 11, 16 }) {
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4;
+                    BlockPos p = AiNavigator.standPos(self.serverLevel(), enemy.x + Math.cos(a) * radius, enemy.y + up,
+                        enemy.z + Math.sin(a) * radius);
+                    if (p == null || p.getY() < enemy.y + 3) continue;
+                    Vec3 at = Vec3.atBottomCenterOf(p);
+                    if (brain.zoneSafe(at) && !brain.board.banned(p, brain.now)
+                        && brain.senses.canSee(at.add(0, 1.6, 0), enemy.add(0, 1.4, 0))) return at;
+                }
+            }
+        }
+        return null;
+    }
+
     private void end(TeamBlackboard squad) {
         squad.play = null;
         squad.playTarget = null;
+        squad.playHigh = null;
         squad.nextPlay = brain.now + COOLDOWN;
     }
 }

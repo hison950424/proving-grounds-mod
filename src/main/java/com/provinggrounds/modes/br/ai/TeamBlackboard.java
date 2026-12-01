@@ -140,6 +140,15 @@ final class TeamBlackboard {
     // 進攻戰術
     @Nullable AiPlaybook.Play play;
     @Nullable Vec3 playTarget;
+    /** 立體夾擊的高點。 */
+    @Nullable Vec3 playHigh;
+    // 交替掩護撤退：殿後的人、先跑的人、要點射的方向
+    @Nullable UUID guard, guardRunner;
+    @Nullable Vec3 guardAt;
+    long guardUntil;
+    // 沉默摸背：集火目標與倒數結束時間
+    @Nullable UUID backstabTarget;
+    long backstabAt;
     Vec3 playFrom = Vec3.ZERO;
     long playStart, playUntil, playGo, nextPlay;
 

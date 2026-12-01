@@ -77,6 +77,13 @@ public class AiPlayer extends ServerPlayer {
     /** 這位 AI 目前的敵人情報（隊內分工用）。 */
     java.util.Map<java.util.UUID, AiSenses.Contact> contacts() { return brain.senses.contacts; }
 
+    boolean hasGun() { return brain.combat.bestGunSlot(20) >= 0; }
+
+    /** 正在掩體後跟這個目標對槍。 */
+    boolean fightingFromCover(java.util.UUID enemy) {
+        return brain.arbitrator.state == AiArbitrator.State.COVER && enemy.equals(brain.board.target);
+    }
+
     /** 目前佔用的掩體。 */
     @javax.annotation.Nullable
     Vec3 coverSpot() { return brain.combat.coverSpot(); }

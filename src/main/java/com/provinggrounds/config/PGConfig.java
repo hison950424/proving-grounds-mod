@@ -47,6 +47,9 @@ public class PGConfig {
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
     public final ForgeConfigSpec.IntValue brAiZoneSeconds;
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
+    public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
+        brAiPeekSwapTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
+    public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -476,6 +479,25 @@ public class PGConfig {
         brAiSilencedError = builder.comment("有消音：懷疑區域中心偏移最多幾格").defineInRange("zone_silenced_error", 14.0, 0.0, 60.0);
         brAiSilencedRadius = builder.comment("有消音：懷疑區域半徑").defineInRange("zone_silenced_radius", 22.0, 2.0, 96.0);
         brAiZoneSeconds = builder.comment("懷疑區域維持幾秒").defineInRange("zone_seconds", 8, 2, 60);
+        brAiStateLock = builder.comment("AI 戰鬥主狀態切換後至少鎖定幾 tick（實際在這個值 ±5 之間）")
+            .defineInRange("combat_state_lock_ticks", 35, 30, 100);
+        brAiEmergencyHit = builder.comment("單次扣血達到這個值可以打破主狀態鎖定（實際血量，滿血 100）")
+            .defineInRange("emergency_hit_hp", 25.0, 1.0, 100.0);
+        brAiRetreatRatio = builder.comment("血量低於這個比例（且有藥）進入撤退打藥狀態；跌破的瞬間打破鎖定")
+            .defineInRange("retreat_state_health_ratio", 0.45, 0.05, 0.95);
+        brAiPushRatio = builder.comment("全隊血量都高於這個比例才主動進攻").defineInRange("push_health_ratio", 0.70, 0.30, 1.0);
+        brAiFakeRetreatWeight = builder.comment("撤退變體權重：假撤退反殺（0 = 不用）").defineInRange("variant_fake_retreat_weight", 3, 0, 100);
+        brAiSmokeDivertWeight = builder.comment("撤退變體權重：聲東擊西煙霧轉向").defineInRange("variant_smoke_divert_weight", 3, 0, 100);
+        brAiAltCoverWeight = builder.comment("撤退變體權重：交替掩護撤退").defineInRange("variant_alt_cover_weight", 4, 0, 100);
+        brAiPeekSwapTicks = builder.comment("同一側掩體對槍累積幾 tick 就換位（實際在這個值到 +10 之間）")
+            .defineInRange("peek_swap_ticks", 70, 40, 200);
+        brAiCrossfireAngle = builder.comment("兩名掩體對槍員與目標的夾角小於幾度時，一人橫移到側翼")
+            .defineInRange("crossfire_min_angle", 30.0, 0.0, 90.0);
+        brAiLongBurstRange = builder.comment("超過這個距離改打 3～5 發短點射，敵人剛縮回補 2～3 發")
+            .defineInRange("long_burst_range", 35.0, 20.0, 128.0);
+        brAiVerticalWeight = builder.comment("進攻打法權重：立體夾擊（要有高點）").defineInRange("variant_vertical_weight", 4, 0, 100);
+        brAiBreachWeight = builder.comment("進攻打法權重：閃震破點（目標在屋內且有投擲物）").defineInRange("variant_breach_weight", 5, 0, 100);
+        brAiSmokeWallWeight = builder.comment("進攻打法權重：煙牆隔離（開闊地且有煙）").defineInRange("variant_smoke_wall_weight", 4, 0, 100);
         builder.pop();
 
         builder.comment("大廳分隊與大編制 AI 隊").push("squad");

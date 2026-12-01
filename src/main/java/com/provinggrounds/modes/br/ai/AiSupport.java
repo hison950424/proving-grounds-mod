@@ -201,6 +201,33 @@ final class AiSupport {
         return true;
     }
 
+    /** 假撤退反殺：原地打回復量最小（讀條最短）的藥。沒藥或不缺血回傳 false。 */
+    boolean startQuickHeal() {
+        if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;
+        Inventory inv = self.getInventory();
+        int best = -1;
+        float bestAmount = Float.MAX_VALUE;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+            float amount = AiItems.healAmount(s);
+            if (amount < bestAmount) {
+                bestAmount = amount;
+                best = i;
+            }
+        }
+        if (best < 0) return false;
+        forcedMedicine = best;
+        healing = true;
+        healStart = brain.now;
+        useTicks = -1;
+        smokeUntil = 0;
+        notBefore = 0;
+        cover = null;
+        brain.nav.stop();
+        return true;
+    }
+
     /** 拉扯躲好之後原地補血：優先 CAR，其次 AI-2，再來才是 Surv12。沒藥或不缺血回傳 false。 */
     boolean startKiteHeal() {
         if (healing || self.getMaxHealth() - self.getHealth() < 5) return false;

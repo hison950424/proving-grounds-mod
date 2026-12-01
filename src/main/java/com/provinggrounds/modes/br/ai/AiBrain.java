@@ -131,6 +131,7 @@ final class AiBrain {
         this.playbook = new AiPlaybook(this);
         this.retaliate = new AiRetaliate(this);
         this.threat = new ThreatContext(this);
+        this.arbitrator = new AiArbitrator(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -228,8 +229,8 @@ final class AiBrain {
 
     private final List<BooleanSupplier> tactics = List.of(
         this::doBlinded, this::doReviveLock, this::doAltarLock, this::doThrow, this::doBreachRetreat, this::doWatchdogEscape, this::doSettle,
-        this::doEvade, this::doHazard, this::doRetaliate, this::doConfused, this::doAmbush, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doKite, this::doStartHealing, this::doRevive,
-        this::doSoloRun, this::doDiscipline, this::doDowned, this::doPrefire, this::doCorner, this::doPlaybook, this::doEngage, this::doAlert, this::doBreachEscape, this::doBreachRescue, this::doGoal);
+        this::doEvade, this::doHazard, this::doHealing, this::doZoneHealFirst, this::doZoneRun, this::doRush, this::doRetreat, this::doStartHealing, this::doRevive,
+        this::doSoloRun, this::doCombat, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
         this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
@@ -239,17 +240,19 @@ final class AiBrain {
 
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
-    /** tactics 前幾項（致盲～毒火）不受鎖定限制；交戰在清單中的位置。 */
-    private static final int URGENT_TACTICS = 12, ENGAGE_INDEX = 25;
+    /** tactics 前幾項（致盲～毒火）不受鎖定限制；撤退狀態與戰鬥狀態在清單中的位置。 */
+    private static final int URGENT_TACTICS = 9, RETREAT_INDEX = 13, COMBAT_INDEX = 17;
 
     private final AiProgress progress = new AiProgress();
-    private final AiAmbush ambush;
+    // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
+    final AiAmbush ambush;
     final AiPro pro;
     final AiSuppression suppression;
-    private final AiPlaybook playbook;
-    private final AiRetaliate retaliate;
+    final AiPlaybook playbook;
+    final AiRetaliate retaliate;
+    final AiArbitrator arbitrator;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
-    private boolean wantStealthCrouch;
+    boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
     /** 這 tick 在落地逃逸／搶槍：強制不蹲、衝刺。 */
     private boolean runForced;
@@ -360,7 +363,8 @@ final class AiBrain {
     /** 不受行動鎖定限制的戰術（清單前段的保命項目，加上看得到敵人時的交戰）。 */
     private boolean urgent(BooleanSupplier option) {
         int i = tactics.indexOf(option);
-        return i >= 0 && (i < URGENT_TACTICS || (i == ENGAGE_INDEX && target != null && target.visible));
+        return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX
+            || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused())));
     }
 
     /** 三種最高危機：剛被敵人打中、敵人在 6 格內、毒圈正要吞掉自己。 */
@@ -370,14 +374,16 @@ final class AiBrain {
         return ambush.active() || outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
     }
 
-    private boolean doAmbush() {
-        if (!ambush.tick(target)) return false;
-        nav.priority = 2;
-        return true;
+    private boolean doRetreat() {
+        return arbitrator.tickRetreat(target);
+    }
+
+    private boolean doCombat() {
+        return arbitrator.tickCombat(target);
     }
 
     /** 血量健康、手上有槍：獨狼也敢主動出擊。 */
-    private boolean strong() {
+    boolean strong() {
         return self.getHealth() >= self.getMaxHealth() * 0.75f && combat.bestGunSlot(20) >= 0;
     }
 
@@ -396,7 +402,7 @@ final class AiBrain {
     }
 
     /** 離開戰鬥狀態：收起瞄準、清掉監控上的敵人目標。 */
-    private void relax() {
+    void relax() {
         focus = null;
         combatFocus = false;
         TaczBot.aim(self, false);
@@ -530,7 +536,7 @@ final class AiBrain {
     }
 
     private boolean doRush() {
-        if (ambush.active() && combat.bestGunSlot(12) >= 0) return false;
+        if (ambush.active()) return false; // 突襲中：交給戰鬥狀態
         if (!rushing() || (target != null && target.visible
             && (combat.bestGunSlot(20) >= 0 || target.predicted(now).distanceToSqr(self.position()) <= 16))) return false;
         if (!loot.tick(false)) return false;
@@ -538,13 +544,6 @@ final class AiBrain {
         return true;
     }
 
-    private boolean doKite() {
-        if (!kite.tick(target)) return false;
-        loot.interrupt();
-        nav.priority = 2;
-        state = kite.describe();
-        return true;
-    }
 
     private boolean doStartHealing() {
         if (closeThreat() && self.getHealth() > self.getMaxHealth() * 0.5f) return false;
@@ -560,57 +559,6 @@ final class AiBrain {
         return true;
     }
 
-    private boolean doDiscipline() {
-        if (!pro.tickDiscipline(target)) return false;
-        loot.interrupt();
-        return true;
-    }
-
-    private boolean doDowned() {
-        if (!pro.tickDowned(target)) return false;
-        loot.interrupt();
-        nav.priority = 2;
-        return true;
-    }
-
-    private boolean doCorner() {
-        if (!pro.tickCorner(target)) return false;
-        loot.interrupt();
-        return true;
-    }
-
-    private boolean doPrefire() {
-        if (pro.holding() || !hearing.tickPrefire(target)) return false;
-        loot.interrupt();
-        state = "提前開火";
-        return true;
-    }
-
-    private boolean doEngage() {
-        if (target == null) return false;
-        // 獨狼：不隨便開槍暴露位置。只打貼臉的、背對自己的，或自己已經被打
-        if (mode() == SquadMode.SOLO && senses.hits.isEmpty() && !thirdParty.striking() && !ambush.active() && !strong() && !retaliate.active()) {
-            double d = target.predicted(now).distanceToSqr(self.position());
-            if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35)) return false;
-        }
-        // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
-        if (thirdParty.holding() && senses.hits.isEmpty() && !ambush.active() && !retaliate.active() && target.predicted(now).distanceToSqr(self.position()) > 20 * 20) return false;
-        nav.priority = 2;
-        if (!combat.engage(target)) return false;
-        loot.interrupt();
-        state = combat.describe(target);
-        if (target.visible) holdStill(); // 交火架槍中
-        return true;
-    }
-
-    private boolean doAlert() {
-        if (senses.alert == null || now - senses.alert.tick() >= 80) return false;
-        relax();
-        loot.interrupt();
-        combat.investigateAlert(senses.alert);
-        state = "受擊警戒";
-        return true;
-    }
 
     private boolean doBreachEscape() {
         if (!breach.tickEscape(circle)) return false;
@@ -1279,6 +1227,7 @@ final class AiBrain {
             br.interruptProgress(self);
             support.delayRevive(t + 40);
         }
+        if (amount >= AiConfig.emergencyHit()) arbitrator.interrupt(); // 重創：允許打破主狀態鎖定
         AiSenses.Alert before = senses.alert;
         // 挨打太多：推出懷疑威脅區域並選反制策略（不寫入攻擊者的真實方向）
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
@@ -1290,7 +1239,6 @@ final class AiBrain {
                 lastEnemyHit = t;
                 rescue.noteHit();
                 board.raiseEmergency(t);
-                tactic = null;
                 return;
             }
         }
@@ -1321,28 +1269,7 @@ final class AiBrain {
         if (target == null || !target.visible) {
             loot.interrupt();
             board.raiseEmergency(now);
-            tactic = null;
         }
-    }
-
-    private boolean doRetaliate() {
-        if (!retaliate.tick(target)) return false;
-        loot.interrupt();
-        nav.priority = 2;
-        return true;
-    }
-
-    private boolean doConfused() {
-        if (!suppression.tick(target)) return false;
-        loot.interrupt();
-        nav.priority = 2;
-        return true;
-    }
-
-    private boolean doPlaybook() {
-        if (!playbook.tick(target)) return false;
-        loot.interrupt();
-        return true;
     }
 
     // ── 移動與視角 ───────────────────────────────────────────────────────────
@@ -1501,7 +1428,7 @@ final class AiBrain {
     }
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
-    private void breakGlass(BlockPos pos) {
+    void breakGlass(BlockPos pos) {
         glassUntil = now + 10;
         if (self.getInventory().selected != HotbarRules.PISTOL) {
             if (!select(HotbarRules.PISTOL, Prio.GLASS)) { // 切換冷卻中：先站著等

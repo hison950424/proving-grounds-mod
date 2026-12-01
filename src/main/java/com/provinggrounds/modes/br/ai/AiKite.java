@@ -60,6 +60,20 @@ final class AiKite {
 
     boolean fleeing() { return phase == Phase.FLEE; }
 
+    /** 拉扯或脫離戰場進行中。 */
+    boolean active() { return phase != Phase.NONE; }
+
+    /** 仲裁器用：現在是否該進入撤退狀態（進行中，或條件剛成立）。 */
+    boolean wants(@Nullable AiSenses.Contact target) {
+        if (phase != Phase.NONE) return true;
+        long now = brain.now;
+        boolean visible = target != null && target.visible;
+        if (now >= nextFlee && ((visible && outnumbered()) || exposedAlone())) return true;
+        double ratio = threshold() + (brain.mode() == SquadMode.DUO ? DUO_BONUS : 0);
+        return visible && now >= nextKite && self.getHealth() < self.getMaxHealth() * ratio && AiItems.countMedical(self) > 0
+            && brain.combat.bestGunSlot(20) >= 0;
+    }
+
     boolean tick(@Nullable AiSenses.Contact target) {
         long now = brain.now;
         boolean visible = target != null && target.visible;

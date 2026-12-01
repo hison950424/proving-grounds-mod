@@ -93,7 +93,7 @@ final class AiAmbush {
     }
 
     /** 貼身肉搏：鎖定、繞圈側移、持續揮擊。 */
-    private boolean fist(AiSenses.Contact target, double dist) {
+    boolean fist(AiSenses.Contact target, double dist) {
         boolean blade = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         if (blade) brain.select(HotbarRules.PISTOL, AiBrain.Prio.COMBAT);
         Vec3 to = target.pos.subtract(self.position()).multiply(1, 0, 1);

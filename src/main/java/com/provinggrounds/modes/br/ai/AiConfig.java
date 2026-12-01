@@ -49,6 +49,19 @@ final class AiConfig {
     static int zoneTicks() { return get(PGConfig.SERVER.brAiZoneSeconds, 8) * 20; }
     static int lockCooldownTicks() { return get(PGConfig.SERVER.brAiLockCooldown, 60); }
     static boolean playbook() { return get(PGConfig.SERVER.brAiPlaybook, true); }
+    static int lockTicks() { return get(PGConfig.SERVER.brAiStateLock, 35); }
+    static double emergencyHit() { return get(PGConfig.SERVER.brAiEmergencyHit, 25.0); }
+    static double retreatRatio() { return get(PGConfig.SERVER.brAiRetreatRatio, 0.45); }
+    static double pushRatio() { return get(PGConfig.SERVER.brAiPushRatio, 0.70); }
+    static int fakeRetreatWeight() { return get(PGConfig.SERVER.brAiFakeRetreatWeight, 3); }
+    static int smokeDivertWeight() { return get(PGConfig.SERVER.brAiSmokeDivertWeight, 3); }
+    static int altCoverWeight() { return get(PGConfig.SERVER.brAiAltCoverWeight, 4); }
+    static int peekSwapTicks() { return get(PGConfig.SERVER.brAiPeekSwapTicks, 70); }
+    static double crossfireAngle() { return get(PGConfig.SERVER.brAiCrossfireAngle, 30.0); }
+    static double longBurstRange() { return get(PGConfig.SERVER.brAiLongBurstRange, 35.0); }
+    static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }
+    static int breachWeight() { return get(PGConfig.SERVER.brAiBreachWeight, 5); }
+    static int smokeWallWeight() { return get(PGConfig.SERVER.brAiSmokeWallWeight, 4); }
     static boolean discipline() { return get(PGConfig.SERVER.brAiDiscipline, true); }
     static int disciplineStage() { return get(PGConfig.SERVER.brAiDisciplineStage, 4); }
     static double disciplineRadius() { return get(PGConfig.SERVER.brAiDisciplineRadius, 65.0); }
