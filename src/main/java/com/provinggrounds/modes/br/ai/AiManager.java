@@ -114,7 +114,7 @@ public final class AiManager {
         if (toss.low()) {
             thrown.setDeltaMovement(AiBallistics.lob(thrown.position(), to, AiBallistics.gravity(thrown), 8));
         } else if (speed > 0.1) {
-            thrown.setDeltaMovement(AiBallistics.solve(level, thrown, to, speed));
+            thrown.setDeltaMovement(AiBallistics.solve(level, thrown, to, speed, toss.high()));
         }
     }
 

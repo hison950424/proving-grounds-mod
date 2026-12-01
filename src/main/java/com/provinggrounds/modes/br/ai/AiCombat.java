@@ -45,8 +45,15 @@ final class AiCombat {
 
     private long holdFireUntil;
     private boolean wasReloading;
-    /** 遠距離點射已經打了幾發。 */
-    private int burst;
+    /** 遠距離點射已經打了幾發、這一輪打幾發。 */
+    private int burst, burstLimit = 4;
+    // 敵人剛縮回時的補射
+    private long suppressSeen = -1, nextSuppress;
+    private int suppressLeft;
+    /** 同一側掩體打多久要換位（每次找到掩體時抽）。 */
+    private int swapTicks = 70;
+    /** 下一次投擲走高拋（越過矮牆、反斜坡）。 */
+    private boolean highToss;
     // 橫移閃避
     private double strafe = 1;
     private long strafeUntil;
@@ -79,11 +86,12 @@ final class AiCombat {
     private long nextThrow;
     private boolean lowToss;
     /** 剛出手的投擲物要飛去哪、是不是低拋。 */
-    record Toss(Vec3 to, boolean low) {}
+    record Toss(Vec3 to, boolean low, boolean high) {}
     @Nullable private Toss pendingToss;
     private long pendingTossUntil;
     /** 同一側掩體對同一個目標打多久了。 */
     private long peekSince;
+    private boolean swapNow;
     /** 目標躲起來後槍口鎖在消失點多久（4 秒）。 */
     private static final int PRE_AIM_TICKS = 80;
     /** 躲超過多久用投擲物逼出來（3 秒）。 */
@@ -160,6 +168,11 @@ final class AiCombat {
             String type = AiItems.gunType(gun);
             if (type.equals("rpg") && dist < 10) continue; // 太近用爆破武器會炸到自己
             double score = rangeScore(gun, type, dist);
+            // 依距離切槍：同時帶遠程與近距武器時，遠的用遠程點射、近的用高射速
+            if (dist > AiConfig.longGunRange() && (type.equals("sniper") || type.equals("dmr")
+                || (type.equals("rifle") && AiItems.scoped(gun)))) score -= 20;
+            if (dist <= AiConfig.shortGunRange() && (type.equals("smg") || (type.equals("rifle") && !AiItems.scoped(gun))
+                || (type.equals("shotgun") && dist < 10))) score -= 20;
             if (TaczBot.loaded(gun) == 0) score += 15;
             if (type.equals("rpg")) score += 60;
             if (self.getInventory().selected == slot) score -= 5; // 避免一直切來切去
@@ -232,7 +245,8 @@ final class AiCombat {
     /** 預瞄架槍：槍口鎖在敵人消失的探頭點，繼續掩體循環或退掩體換彈；一露頭由 fight() 在反應時間內開火。 */
     private boolean holdAngle(AiSenses.Contact c, double dist) {
         if (!TaczBot.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) {
-            int close = closeSidearm(dist);
+            int close = closeSidearm(c, dist);
+            if (close >= 0) brain.micro.note("秒切副武");
             brain.select(close >= 0 ? close : bestGunSlot(dist), AiBrain.Prio.COMBAT);
         }
         ItemStack gun = self.getMainHandItem();
@@ -250,13 +264,38 @@ final class AiCombat {
         TaczBot.aim(self, !hiding && dist > 8);
         brain.sprint = false;
         brain.holdStill();
-        tryGrenades(c, c.pos, dist);
+        if (!hiding && !suppressLeftover(c, dist)) tryGrenades(c, c.pos, dist);
         return true;
     }
 
-    /** 貼臉（6 格內）且手上的槍打空或正在換彈：回傳另一把有子彈的手槍／衝鋒槍等的欄位；不需要換回傳 -1。 */
-    private int closeSidearm(double dist) {
-        if (dist > 6) return -1;
+    /** 中遠距：敵人剛縮回去，朝掩體邊緣再補 2～3 發。這 tick 有在壓制回傳 true。 */
+    private boolean suppressLeftover(AiSenses.Contact c, double dist) {
+        long hidden = brain.now - c.seenTick;
+        if (dist < AiConfig.longBurstRange() || hidden < 2 || hidden > 30) return false;
+        if (suppressSeen != c.seenTick) {
+            suppressSeen = c.seenTick;
+            suppressLeft = 2 + self.getRandom().nextInt(2);
+        }
+        ItemStack gun = self.getMainHandItem();
+        if (suppressLeft <= 0 || !AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
+        String type = AiItems.gunType(gun);
+        if (type.equals("rpg") || type.equals("shotgun")) return false;
+        Vec3 aim = c.pos.add(c.aim).add(0, drop(gun, c.pos), 0);
+        brain.snapLook(aim);
+        if (brain.now >= holdFireUntil && brain.now >= nextSuppress && !teammateInLine(aim)) {
+            suppressLeft--;
+            nextSuppress = brain.now + 5;
+            fire(aim);
+        }
+        return true;
+    }
+
+    /**
+     * 手上的槍打空或正在換彈，而且敵人貼臉（6 格內）或在近距離正對著自己（預設 15 格）：
+     * 回傳另一把有子彈的手槍／衝鋒槍等的欄位；不需要換回傳 -1。
+     */
+    private int closeSidearm(AiSenses.Contact c, double dist) {
+        if (dist > swapRange(c)) return -1;
         ItemStack held = self.getMainHandItem();
         if (AiItems.isGun(held) && TaczBot.loaded(held) > 0 && !TaczBot.isReloading(self)) return -1;
         int best = -1;
@@ -275,6 +314,11 @@ final class AiCombat {
         return best;
     }
 
+    /** 打空時多近要改用副武器。 */
+    private static double swapRange(AiSenses.Contact c) {
+        return c.visible && !c.facingAway ? AiConfig.reloadSwapRange() : 6;
+    }
+
     /** 交戰中目前的做法（除錯監控顯示用）。 */
     String describe(AiSenses.Contact c) {
         if (brain.now - dodgedAt <= 2) return "[閃避: 蹲射中]";
@@ -291,11 +335,20 @@ final class AiCombat {
         Vec3 pos = c.predicted(now);
         double dist = self.position().distanceTo(pos);
         int slot = bestGunSlot(dist);
-        int sidearm = closeSidearm(dist);
+        int sidearm = closeSidearm(c, dist);
         // 貼臉時沿用已經切出來的副武器，不切回打空的主武器
         ItemStack held = self.getMainHandItem();
-        boolean keepHeld = dist <= 6 && AiItems.isGun(held) && TaczBot.loaded(held) > 0 && !TaczBot.isReloading(self);
+        boolean keepHeld = AiItems.isGun(held) && TaczBot.loaded(held) > 0 && !TaczBot.isReloading(self)
+            && (dist <= 6 || (dist <= swapRange(c) && slot >= 0 && TaczBot.loaded(self.getInventory().getItem(slot)) == 0));
         if (slot < 0 && sidearm < 0 && !keepHeld) return meleeOrFlee(c, dist);
+        // 打空又沒有副武器、敵人就在臉上：直接改用近戰，不當面換彈
+        if (sidearm < 0 && !keepHeld && dist < 4 && c.visible && !c.facingAway
+            && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)
+            && (!AiItems.isGun(held) || TaczBot.loaded(held) == 0)) {
+            brain.micro.note("秒切副武");
+            return meleeOrFlee(c, dist);
+        }
+        if (sidearm >= 0) brain.micro.note("秒切副武");
         if (sidearm >= 0) brain.select(sidearm, AiBrain.Prio.COMBAT);
         // 其他情況彈匣打空時不急著換另一把：同一把一邊換彈一邊撤
         else if (!keepHeld && (!TaczBot.isReloading(self) || !AiItems.isGun(held))) brain.select(slot, AiBrain.Prio.COMBAT);
@@ -431,8 +484,11 @@ final class AiCombat {
             case FAILED -> holdFireUntil = now + 10;
             case FIRED -> { // 遠距離點射：打幾發停一下讓槍口收回
                 String type = AiItems.gunType(self.getMainHandItem());
-                if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("smg") || type.equals("mg")) && ++burst >= 4) {
+                if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("dmr") || type.equals("smg") || type.equals("mg"))
+                    && ++burst >= burstLimit) {
                     burst = 0;
+                    // 超過遠距點射距離：每次 3～5 發
+                    burstLimit = h >= AiConfig.longBurstRange() ? 3 + self.getRandom().nextInt(3) : 4;
                     holdFireUntil = now + 6 + self.getRandom().nextInt(4);
                 }
             }
@@ -504,6 +560,8 @@ final class AiCombat {
         // 探頭中被重擊或破甲：立刻縮回（同一個複合行動內部，不受行動鎖定限制）
         int armor = 0;
         for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armor++;
+        // 探頭時中彈代表這一側被架住了：下一輪換位（兩次換位至少隔 2 秒）
+        if (stance == Stance.PEEK && peekHealth - self.getHealth() > 0.5f && now - peekSince > 40) swapNow = true;
         if (stance == Stance.PEEK && (peekHealth - self.getHealth() > self.getMaxHealth() * AiConfig.peekDamageRatio() || armor < peekArmor)) {
             stance = Stance.APPROACH;
             burstUntil = 0;
@@ -511,10 +569,13 @@ final class AiCombat {
         }
         peekHealth = self.getHealth();
         peekArmor = armor;
-        // 同一側對槍超過 4 秒還沒解決：換到掩體另一側探頭，另一側不能用就換掩體
-        if (now - peekSince > 80 + 20) peekSince = now; // 中斷過循環：重新計時
-        else if (now - peekSince > 80) {
+        // 同一側對槍超過 3.5～4 秒還沒解決、被打中或被丟雷：換到掩體另一側探頭，另一側不能用就換掩體
+        boolean forced = swapNow;
+        swapNow = false;
+        if (!forced && now - peekSince > swapTicks + 20) peekSince = now; // 中斷過循環：重新計時
+        else if (forced || now - peekSince > swapTicks) {
             peekSince = now;
+            swapTicks = AiConfig.peekSwapTicks() + self.getRandom().nextInt(11);
             Vec3 other = new Vec3(cover.x * 2 - peek.x, peek.y, cover.z * 2 - peek.z);
             BlockPos stand = AiNavigator.standPos(self.serverLevel(), other.x, peek.y, other.z);
             Vec3 at = stand == null ? null : Vec3.atBottomCenterOf(stand);
@@ -704,9 +765,19 @@ final class AiCombat {
             if (cover != null && shootRpg(Vec3.atCenterOf(cover))) return true;
         }
         if (age < FLUSH_TICKS || c.shared || dist < 8 || dist > 28) return false;
-        if (startThrow(AiItems.EXPLOSIVES, c.pos)) return true;
-        if (startThrow(AiItems.FLASH, c.pos)) return true;
-        return startThrow(AiItems.FIRE, exits.isEmpty() ? c.pos : exits.get(0)); // 沒雷也沒閃光：封退路
+        // 屋內目標：照低平彈道穿門洞貼地進去；露天躲在矮牆、反斜坡後：高拋越過障礙
+        boolean outdoors = self.serverLevel().canSeeSky(BlockPos.containing(c.pos).above());
+        if (startThrow(AiItems.EXPLOSIVES, c.pos) || startThrow(AiItems.FLASH, c.pos)) {
+            highToss = outdoors;
+            return true;
+        }
+        // 沒雷也沒閃光：燃燒瓶優先丟倒地敵人身邊（他的隊友會去扶），再來封退路
+        Vec3 block = exits.isEmpty() ? c.pos : exits.get(0);
+        for (AiSenses.Contact other : brain.senses.contacts.values()) {
+            if (BattleRoyaleMode.get().isDowned(other.id) && brain.now - other.seenTick < 100
+                && other.pos.distanceToSqr(c.pos) < 15 * 15) block = other.pos;
+        }
+        return startThrow(AiItems.FIRE, block);
     }
 
     private boolean pursue(AiSenses.Contact c) {
@@ -860,7 +931,7 @@ final class AiCombat {
 
     /** 放開投擲物。 */
     private void release(boolean low) {
-        pendingToss = new Toss(throwAt, low);
+        pendingToss = new Toss(throwAt, low, highToss && !low);
         pendingTossUntil = brain.now + 5;
         self.releaseUsingItem();
         throwTicks = -1;
@@ -883,6 +954,11 @@ final class AiCombat {
         TaczBot.aim(self, dist > 8);
         if (TaczBot.loaded(gun) > 0 && brain.now >= holdFireUntil && !teammateInLine(aim)) fire(aim);
         brain.sprint = false;
+    }
+
+    /** 這一側被鎖定了（投擲物落在附近）：下一輪換位。 */
+    void requestSwap() {
+        if (coverPos != null && brain.now - peekSince > 40) swapNow = true;
     }
 
     /** 放棄目前的掩體。 */
@@ -923,6 +999,7 @@ final class AiCombat {
         throwTicks = 0;
         throwAt = target;
         lowToss = false;
+        highToss = false;
         nextThrow = brain.now + (brain.mode() == SquadMode.FULL ? 60 : 90);
         return true;
     }

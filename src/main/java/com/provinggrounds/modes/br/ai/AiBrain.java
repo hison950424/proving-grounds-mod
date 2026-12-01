@@ -132,6 +132,7 @@ final class AiBrain {
         this.retaliate = new AiRetaliate(this);
         this.threat = new ThreatContext(this);
         this.arbitrator = new AiArbitrator(this);
+        this.micro = new AiMicro(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -215,6 +216,7 @@ final class AiBrain {
             noteDangers(squad);
         }
         think(br);
+        micro.apply(target);
         bag.tick();
         watchdog();
         apply();
@@ -251,6 +253,8 @@ final class AiBrain {
     final AiPlaybook playbook;
     final AiRetaliate retaliate;
     final AiArbitrator arbitrator;
+    /** 微操副層。 */
+    final AiMicro micro;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;

@@ -50,6 +50,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
+    public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -498,6 +499,14 @@ public class PGConfig {
         brAiVerticalWeight = builder.comment("進攻打法權重：立體夾擊（要有高點）").defineInRange("variant_vertical_weight", 4, 0, 100);
         brAiBreachWeight = builder.comment("進攻打法權重：閃震破點（目標在屋內且有投擲物）").defineInRange("variant_breach_weight", 5, 0, 100);
         brAiSmokeWallWeight = builder.comment("進攻打法權重：煙牆隔離（開闊地且有煙）").defineInRange("variant_smoke_wall_weight", 4, 0, 100);
+        brAiJiggleChance = builder.comment("微操：面對架著轉角的敵人時，每 5 秒有這個機率做一次閃身騙槍（0 = 不做）")
+            .defineInRange("micro_jiggle_peek_chance", 0.35, 0.0, 1.0);
+        brAiCloseArcRange = builder.comment("微操：這個距離內交火時弧形繞背＋瞬蹲（0 = 不做）")
+            .defineInRange("micro_close_arc_range", 8.0, 0.0, 16.0);
+        brAiReloadSwapRange = builder.comment("微操：主武器打空且敵人在這麼近且正對自己時，立刻切手槍／衝鋒槍／近戰")
+            .defineInRange("micro_reload_swap_range", 15.0, 6.0, 40.0);
+        brAiLongGunRange = builder.comment("微操：超過這個距離偏好狙擊／裝瞄準鏡的步槍").defineInRange("micro_long_gun_range", 32.0, 20.0, 128.0);
+        brAiShortGunRange = builder.comment("微操：這個距離內偏好衝鋒槍／低倍步槍（近距霰彈）").defineInRange("micro_short_gun_range", 22.0, 5.0, 40.0);
         builder.pop();
 
         builder.comment("大廳分隊與大編制 AI 隊").push("squad");

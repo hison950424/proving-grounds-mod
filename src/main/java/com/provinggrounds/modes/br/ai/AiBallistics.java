@@ -61,8 +61,8 @@ final class AiBallistics {
         return new Vec3((to.x - from.x) / sum, (to.y - from.y + fall) / sum, (to.z - from.z) / sum);
     }
 
-    /** 用投擲物原本的出手速度，解出打中 to 的速度向量。打不到時回傳最接近的角度。 */
-    static Vec3 solve(ServerLevel level, Entity e, Vec3 to, double speed) {
+    /** 用投擲物原本的出手速度，解出打中 to 的速度向量。打不到時回傳最接近的角度。high = 優先走高拋弧線。 */
+    static Vec3 solve(ServerLevel level, Entity e, Vec3 to, double speed, boolean high) {
         Vec3 from = e.position();
         double g = gravity(e);
         double dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, h = Math.sqrt(dx * dx + dz * dz);
@@ -99,6 +99,7 @@ final class AiBallistics {
             prevError = error;
         }
         arcs.sort(Comparator.comparingInt(Arc::ticks)); // 低平的先試
+        if (high) java.util.Collections.reverse(arcs);
 
         int fuse = life(e);
         Arc pick = null;

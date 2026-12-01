@@ -62,6 +62,11 @@ final class AiConfig {
     static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }
     static int breachWeight() { return get(PGConfig.SERVER.brAiBreachWeight, 5); }
     static int smokeWallWeight() { return get(PGConfig.SERVER.brAiSmokeWallWeight, 4); }
+    static double jiggleChance() { return get(PGConfig.SERVER.brAiJiggleChance, 0.35); }
+    static double closeArcRange() { return get(PGConfig.SERVER.brAiCloseArcRange, 8.0); }
+    static double reloadSwapRange() { return get(PGConfig.SERVER.brAiReloadSwapRange, 15.0); }
+    static double longGunRange() { return get(PGConfig.SERVER.brAiLongGunRange, 32.0); }
+    static double shortGunRange() { return get(PGConfig.SERVER.brAiShortGunRange, 22.0); }
     static boolean discipline() { return get(PGConfig.SERVER.brAiDiscipline, true); }
     static int disciplineStage() { return get(PGConfig.SERVER.brAiDisciplineStage, 4); }
     static double disciplineRadius() { return get(PGConfig.SERVER.brAiDisciplineRadius, 65.0); }

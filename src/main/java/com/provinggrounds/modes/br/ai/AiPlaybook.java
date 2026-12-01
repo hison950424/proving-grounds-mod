@@ -250,6 +250,7 @@ final class AiPlaybook {
             brain.walkTo(at, 0.8);
         }
         windowUntil = brain.now + 10;
+        brain.micro.note("破窗突入");
         return true;
     }
 

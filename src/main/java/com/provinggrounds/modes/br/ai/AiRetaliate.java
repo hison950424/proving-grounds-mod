@@ -135,6 +135,7 @@ final class AiRetaliate {
         long now = brain.now;
         TeamBlackboard s = squad();
         Vec3 center = s.threatCenter;
+        if (center == null) return false;
         boolean seen = target != null && target.visible;
         Integer side = s.zoneFlankers.get(self.getUUID());
         if (!active()) {

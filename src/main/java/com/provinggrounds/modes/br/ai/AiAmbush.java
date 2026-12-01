@@ -166,10 +166,11 @@ final class AiAmbush {
         return true;
     }
 
-    /** 衝刺中不規則左右變向（保持大致朝前，才跑得起來）。 */
+    /** 衝刺中不規則左右變向（保持大致朝前，才跑得起來）。撤退狀態中的蛇行由微操層做，這裡不重複。 */
     private void zigzag(Vec3 enemy) {
         brain.forceRun();
-        if (brain.move.lengthSqr() < 0.01 || brain.nav.stairFooting() || self.position().distanceToSqr(enemy) > 40 * 40) return;
+        if (brain.arbitrator.retreating() || brain.move.lengthSqr() < 0.01 || brain.nav.stairFooting()
+            || self.position().distanceToSqr(enemy) > 40 * 40) return;
         Vec3 m = brain.move.normalize();
         long phase = (brain.now + self.getId()) / 7;
         double swing = (phase * 31 % 5 < 2 ? -0.45 : 0.45) * (phase % 2 == 0 ? 1 : -1);
