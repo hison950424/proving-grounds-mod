@@ -119,6 +119,24 @@ public final class GkMode extends ArenaMode {
 
     private int stages() { return order.size(); }
 
+    /** 階段索引一律夾在清單範圍內（清單為空回傳 0，呼叫端要先看 stages()）。 */
+    private int safeTier(int tier) { return Math.max(0, Math.min(stages() - 1, tier)); }
+
+    /** 清單是空的或武器做不出來時的保底手槍。 */
+    private static final String FALLBACK_PISTOL = "tacz:glock_17";
+
+    /** 這一階的武器；做不出來就往前找上一階能用的，再不行給保底手槍。 */
+    private ItemStack getWeaponForTier(int tier) {
+        for (int i = Math.min(safeTier(tier), weapons.size() - 1); i >= 0; i--) {
+            ItemStack weapon = weaponStack(weapons.get(i));
+            if (weapon != null && !weapon.isEmpty()) return weapon;
+        }
+        com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: no usable weapon for tier {}, giving fallback pistol.", tier);
+        ResourceLocation id = ResourceLocation.tryParse(FALLBACK_PISTOL);
+        ItemStack pistol = id == null ? null : GunCompat.createLoadedGun(id, null);
+        return pistol == null ? ItemStack.EMPTY : pistol;
+    }
+
     /** 隊伍照大廳的分隊（沒分隊的人當孤狼，每人一隊）。 */
     @Override
     protected void assignTeams(List<ServerPlayer> participants) {
@@ -259,7 +277,7 @@ public final class GkMode extends ArenaMode {
     /** 清掉舊階段的武器、發這一階段的武器與配件。 */
     private void giveStage(ServerPlayer p, ArenaPlayer ap) {
         Progress pr = progress.get(ap.teamKey);
-        int idx = Math.max(0, Math.min(stages() - 1, (pr == null ? 1 : pr.stage) - 1));
+        int idx = safeTier((pr == null ? 1 : pr.stage) - 1);
         Inventory inv = p.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
@@ -269,14 +287,13 @@ public final class GkMode extends ArenaMode {
                 inv.setItem(i, ItemStack.EMPTY);
             }
         }
-        if (stages() == 0) return;
-        ItemStack weapon = weaponStack(weapons.get(idx));
+        ItemStack weapon = getWeaponForTier(idx);
         if (!weapon.isEmpty()) {
             // 放在手上那一格
             if (inv.getSelected().isEmpty()) inv.setItem(inv.selected, weapon);
             else give(p, weapon);
         }
-        for (String a : stageAttachments.get(idx)) give(p, RespawnKit.parse(a));
+        if (idx < stageAttachments.size()) for (String a : stageAttachments.get(idx)) give(p, RespawnKit.parse(a));
     }
 
     private static ItemStack weaponStack(ArenaData.GkEntry e) {
@@ -295,12 +312,13 @@ public final class GkMode extends ArenaMode {
         // 每秒檢查：投擲物階段補彈、醫療包補滿、以及沒有武器 5 秒自動補發本階段武器並清除丟棄武器
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
+            if (ap == null || p.isRemoved()) continue;
             Progress pr = progress.get(ap.teamKey);
-            if (pr == null || stages() == 0 || p.isSpectator() || !p.isAlive()) {
+            if (pr == null || stages() == 0 || weapons.isEmpty() || p.isSpectator() || !p.isAlive()) {
                 unarmedSeconds.remove(p.getUUID());
                 continue;
             }
-            ArenaData.GkEntry e = weapons.get(Math.min(stages() - 1, pr.stage - 1));
+            ArenaData.GkEntry e = weapons.get(Math.min(safeTier(pr.stage - 1), weapons.size() - 1));
             if (e.gun() == null && e.item() != null && e.item().startsWith("lrtactical:throwable")) {
                 ItemStack t = RespawnKit.parse(e.item());
                 if (!t.isEmpty() && count(p, t) == 0) give(p, t);
@@ -347,10 +365,10 @@ public final class GkMode extends ArenaMode {
             return true;
         }
         pr.stage++;
-        String cat = order.get(pr.stage - 1).name();
-        for (ServerPlayer p : online()) {
+        String cat = order.get(safeTier(pr.stage - 1)).name();
+        for (ServerPlayer p : new ArrayList<>(online())) {
             ArenaPlayer ap = players.get(p.getUUID());
-            if (!ap.teamKey.equals(pr.key)) continue;
+            if (ap == null || p.isRemoved() || !ap.teamKey.equals(pr.key)) continue;
             unarmedSeconds.remove(p.getUUID());
             discardTossedDrops(p.getUUID());
             giveStage(p, ap);
@@ -391,7 +409,7 @@ public final class GkMode extends ArenaMode {
     }
 
     private ScoreLine line(Progress pr) {
-        String cat = stages() == 0 ? "" : order.get(Math.min(stages() - 1, pr.stage - 1)).name();
+        String cat = stages() == 0 ? "" : order.get(safeTier(pr.stage - 1)).name();
         return new ScoreLine(pr.color, pr.label, pr.stage, stages(), cat + " " + pr.kills + "/" + needed(pr));
     }
 
