@@ -46,7 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
-- **AI 存活模式／祭壇鎖定／直瞄／熱區／空降／爬屋頂（2026-12-01，網路版本 44，已推送、尚未編譯）**：測試 `docs/TESTING.md` H1～H8。簡化處：雙人遇滿編的「卡窄口防守」只做到露天撤退、室內不追；獨狼「走建築陰影、避開主幹道」只做蹲走與貼圈邊；熱區是圓形不是網格。
+- **AI 存活模式／祭壇鎖定／直瞄／熱區／空降／爬屋頂（2026-12-01，網路版本 44，已推送、使用者回報 `0ed0e20` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` H1～H8。簡化處：雙人遇滿編的「卡窄口防守」只做到露天撤退、室內不追；獨狼「走建築陰影、避開主幹道」只做蹲走與貼圈邊；熱區是圓形不是網格。
 - **編譯狀態（2026-12-01 10:05）**：使用者回報 `fc45a08` 編譯沒有錯誤（0.43.1 jar，含以下各批 AI 改動）。下一步是遊戲內實測（`docs/TESTING.md` G、F、E、D、C）。
 - **發佈規則（2026-12-01 起）**：每次更新完成後把更新內容寫進 `CHANGELOG.md`（版號由使用者指定，目前 0.43.1）並推上 GitHub；並在 GitHub 建立／更新 `v<版本>` 的 Release（只有更新內容，**不附 jar**），因為「一鍵編譯與部署.bat」是從 GitHub Releases 抓更新內容。新版號：建標籤＋Release；同版號再更新：`gh release edit` 改內容（標籤不移動、不 --force）。
 - **AI 分層狀態機＋小隊戰術（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` G1～G8。`AiSquad` 改名 `TeamBlackboard`。看門狗不保證百分之百脫困（沒有傳送保底）。
