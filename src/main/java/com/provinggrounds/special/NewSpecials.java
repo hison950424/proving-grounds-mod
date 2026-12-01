@@ -268,7 +268,7 @@ public final class NewSpecials {
                 for (int i = 0; i < items; i++) {
                     ItemStack s = com.provinggrounds.modes.arena.ArenaManager.isRunning()
                         ? DomGear.randomArena(level) : SpecialLoot.roll(level);
-                    if (!s.isEmpty() && !DomGear.blockLoot(p)) HotbarRules.dropAtFeet(p, s); // 佔點：整場只有一種，不掉
+                    if (!s.isEmpty()) HotbarRules.dropAtFeet(p, s);
                 }
                 changeMaxHealth(p, hp);
                 p.heal((float) hp);
@@ -300,6 +300,30 @@ public final class NewSpecials {
         GAMBLE.put(p.getUUID(), total);
         if (total != 0) attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, "pg_gamble_health", total, AttributeModifier.Operation.ADDITION));
         if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
+    }
+
+    /** 佔點換回合前先記下所有人的賭徒增減（清理會一起清掉）。 */
+    public static Map<UUID, Double> saveGamble() { return new HashMap<>(GAMBLE); }
+
+    /** 清理完把賭徒增減放回去。 */
+    public static void restoreGamble(MinecraftServer server, Map<UUID, Double> saved) {
+        GAMBLE.putAll(saved);
+        reapplyGamble(server);
+    }
+
+    /** 重生、重新連線後身上的屬性會不見：照紀錄補回去（滿血的人補到新的上限）。 */
+    private static void reapplyGamble(MinecraftServer server) {
+        for (Map.Entry<UUID, Double> e : GAMBLE.entrySet()) {
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            if (p == null || !p.isAlive() || e.getValue() == 0) continue;
+            AttributeInstance attr = p.getAttribute(Attributes.MAX_HEALTH);
+            if (attr == null || attr.getModifier(GAMBLE_MOD) != null) continue;
+            boolean full = p.getHealth() >= p.getMaxHealth() - 0.01f;
+            double total = e.getValue();
+            if (attr.getValue() + total < 2) total = 2 - attr.getValue();
+            attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, "pg_gamble_health", total, AttributeModifier.Operation.ADDITION));
+            if (full || p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
+        }
     }
 
     /** 移除賭徒釣竿的最大生命增減（祭壇復活、這場結束）。 */
@@ -541,6 +565,7 @@ public final class NewSpecials {
         tickRecalls(server, now);
         tickStorms(server);
         tickFreeDives(server);
+        if (now % 10 == 0 && DomGear.matchRunning()) reapplyGamble(server);
     }
 
     public static void cleanup(MinecraftServer server) {

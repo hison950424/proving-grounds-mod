@@ -46,6 +46,7 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **團隊死鬥／佔點道具調整（2026-12-02，尚未編譯）**：TDM 重生銷毀舊道具換新；佔點賭徒會掉道具（`DomGear.blockLoot` 已刪）、生命增減整場保留（`NewSpecials.saveGamble／restoreGamble／reapplyGamble`）。測試 M-1、M-2。待使用者回覆：佔點特殊格被整場道具佔住，掉在地上的道具目前撿不起來，要不要能撿。
 - **第七項：15 種新特殊道具（2026-12-02，Claude Sonnet 5.5，尚未編譯；以本條為準，下一條的「尚未開始」作廢）**：提交 7dda960。綜合計畫書 F 全部寫完。下一步請使用者跑「一鍵編譯與部署.bat」，有紅字先修（沒有編譯器自查；風險：新檔 `special/Plan15Specials`、`special/client/ClientPlan15`、兩個新 Mixin `EntitySectionStorageMixin`／`LocalPlayerPushMixin`、`modes/br/ai/AiSpecialEffects`），再測 `docs/TESTING.md` N-0～N-14。
   - 架構：狀態＝自訂 MobEffect；體型另有 `SizeSyncPacket`（註冊在最後）＋`EntityEvent.Size`；`SpecialType.maxUses()` 取代 `twoUses()`；清理走 `SpecialWorld.cleanup` → `Plan15Specials.cleanup`。
   - 與計畫書不同：靈敏度不改 `Options`，改在 `EntityTurnMixin` 乘倍率（效果相同、不會污染設定檔）；巨人用「腳底以上方塊無碰撞」避免卡牆（非大逃殺可穿牆，結束回最後站得下的位置）；龍息火場、鉤索是伺服器區域／射線＋粒子，不是 AreaEffectCloud／鉤索實體；炸彈包＝2 顆（丟＋引爆做兩輪，`maxUses` 4，使用者 2026-12-02 確認）；暴雪額外加白霧、AI 視距 24；硫酸雨／龍息傷害 2／6（每 0.5 秒）；飛機上與跳傘中的人不受伺服器卡了影響；毛線路徑每秒重算（每 5 tick 畫）；巨大化破壞方塊受大廳「炸毀方塊」開關控制。

@@ -105,7 +105,9 @@ public final class DomMode extends ArenaMode {
         restoreRoundGlass();
         recentDamagers.clear();
         clearFloorItems();
+        var gamble = com.provinggrounds.special.NewSpecials.saveGamble(); // 賭徒釣竿的最大生命增減整場保留
         com.provinggrounds.special.SpecialWorld.cleanup(server); // 上一回合的地雷、假箱、煙霧、分身與道具效果清掉
+        com.provinggrounds.special.NewSpecials.restoreGamble(server, gamble);
         for (Point pt : points) { pt.open = false; pt.progress = 0; setFloor(pt, false); }
         openRandomPoint(false);
         phase = Phase.PREP;

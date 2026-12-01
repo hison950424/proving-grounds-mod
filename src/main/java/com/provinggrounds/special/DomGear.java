@@ -430,10 +430,8 @@ public final class DomGear {
         return true;
     }
 
-    /** 賭徒釣竿在佔點不會掉出特殊物品（整場只能一種）。回傳 true = 已處理（不掉）。 */
-    public static boolean blockLoot(ServerPlayer p) {
-        return active(p);
-    }
+    /** 佔點比賽進行中（賭徒釣竿的生命增減要整場補回去）。 */
+    static boolean matchRunning() { return dom() != null; }
 
     private static void msg(ServerPlayer p, String text) {
         p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
