@@ -101,6 +101,18 @@ public final class AiManager {
         }
     }
 
+    /** AI 低拋的煙幕：把初速改成輕輕落在預定點（約 8 tick 到）。 */
+    @SubscribeEvent
+    public static void onSmokeSpawn(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide() || !com.provinggrounds.compat.SmokeTweaks.isSmoke(event.getEntity())
+            || !(event.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile smoke)
+            || !(smoke.getOwner() instanceof AiPlayer ai)) return;
+        net.minecraft.world.phys.Vec3 to = ai.takeTossTarget();
+        if (to == null) return;
+        double t = 8, dx = to.x - smoke.getX(), dy = to.y + 0.1 - smoke.getY(), dz = to.z - smoke.getZ();
+        smoke.setDeltaMovement(dx / t, (dy + 0.07 * t * (t - 1) / 2) / t, dz / t);
+    }
+
     /** AI 受傷：只告訴它傷害大約從哪個方向來。 */
     @SubscribeEvent
     public static void onDamage(LivingDamageEvent event) {

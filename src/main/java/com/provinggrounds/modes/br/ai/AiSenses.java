@@ -218,9 +218,10 @@ final class AiSenses {
         HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
         if (hit.getType() != HitResult.Type.MISS) return false;
         if (SpecialWorld.smokeBlocks(level, from, to)) return false;
-        AABB box = new AABB(from, to).inflate(5);
-        for (Entity smoke : level.getEntities(self, box, x -> x.tickCount > 30 && x.getClass().getSimpleName().equals("SmokeGrenadeEntity"))) {
-            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < 4.0 * 4.0) return false;
+        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);
+        for (Entity smoke : level.getEntities(self, box, x -> x.tickCount >= com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK && com.provinggrounds.compat.SmokeTweaks.isSmoke(x))) {
+            double radius = com.provinggrounds.compat.SmokeTweaks.radius();
+            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return false;
         }
         return true;
     }

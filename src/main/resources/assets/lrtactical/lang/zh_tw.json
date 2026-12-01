@@ -28,7 +28,7 @@
   "item.lrtactical.rgn": "RGN 手榴彈",
   "item.lrtactical.rgn.desc": "蘇製攻擊型手榴彈，殺傷半徑大。",
   "item.lrtactical.smoke_grenade": "M18 煙霧彈",
-  "item.lrtactical.smoke_grenade.desc": "釋放大片煙霧，\n遮蔽視線、掩護移動。",
+  "item.lrtactical.smoke_grenade.desc": "丟出 0.5 秒後冒煙；煙霧半徑 +2 格、持續 +3 秒。",
   "item.lrtactical.flash_grenade": "閃光彈",
   "item.lrtactical.flash_grenade.desc": "強光致盲、巨響失聰，\n背對或遠離可以避開。",
   "item.lrtactical.molotov": "汽油彈",

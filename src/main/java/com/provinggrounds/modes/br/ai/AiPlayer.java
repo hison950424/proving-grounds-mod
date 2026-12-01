@@ -46,6 +46,9 @@ public class AiPlayer extends ServerPlayer {
     boolean geared() { return brain.highGround.geared(); }
 
     /** 裝備與血量評分（選指揮官、分派舔包）。 */
+    @javax.annotation.Nullable
+    Vec3 takeTossTarget() { return brain.combat.takeTossTarget(); }
+
     boolean blinded() { return brain.status.blind; }
 
     boolean healing() { return brain.support.isHealing(); }

@@ -89,7 +89,9 @@ final class AiStatus {
             if (memory != null) {
                 Vec3 spot = brain.support.findCover(memory);
                 if (spot != null && spot.distanceToSqr(self.position()) < 5 * 5) cover = spot;
-                if (self.getRandom().nextFloat() < 0.6f && !brain.combat.throwSmoke(memory)) brain.combat.throwBreach(memory);
+                if (self.getRandom().nextFloat() < 0.6f && !brain.combat.throwSmoke(self.position())) brain.combat.throwBreach(memory);
+            } else if (self.getRandom().nextFloat() < 0.6f) {
+                brain.combat.throwSmoke(self.position()); // 方向不明：丟腳下
             }
             for (AiSenses.Contact c : brain.senses.contacts.values()) c.visible = false;
         }

@@ -1159,7 +1159,7 @@ final class AiBrain {
             crouching = wantCrouch;
             board.lock(AIBlackboard.Lock.CROUCH, now);
         }
-        boolean crouch = crouching || nav.posture == AiPathfinder.Posture.CROUCH;
+        boolean crouch = crouching || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）

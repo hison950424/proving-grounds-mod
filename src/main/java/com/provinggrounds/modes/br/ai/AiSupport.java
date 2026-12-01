@@ -84,9 +84,8 @@ final class AiSupport {
                 if (specialIs(SpecialType.SMOKE_BURST) && useSpecial(Set.of(SpecialType.SMOKE_BURST), null)) {
                     notBefore = brain.now + 10;
                 } else {
-                    Vec3 toEnemy = new Vec3(from.x - self.getX(), 0, from.z - self.getZ()).normalize();
-                    if (!brain.combat.throwSmoke(self.position().add(toEnemy.scale(0.8)))) return false;
-                    notBefore = brain.now + 55; // 丟出去再等煙擴散
+                    if (!brain.combat.throwSmoke(brain.combat.selfScreen(from))) return false;
+                    notBefore = brain.now + 22; // 低拋＋0.5 秒引爆
                 }
                 smokeUntil = brain.now + 260;
             }
@@ -179,8 +178,8 @@ final class AiSupport {
                 wait = 10;
             } else if (specialIs(SpecialType.SMOKE_BURST) && useSpecial(Set.of(SpecialType.SMOKE_BURST), null)) {
                 wait = 10;
-            } else if (brain.combat.throwSmoke(self.position())) {
-                wait = 50;
+            } else if (brain.combat.throwSmoke(brain.combat.selfScreen(threat.predicted(brain.now)))) {
+                wait = 22;
             } else {
                 return false; // 沒東西擋：先打或先跑
             }

@@ -46,6 +46,11 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **接手（2026-12-01 下午，上一個對話記憶 91% 交接）**：
+  - 規則：繁體中文白話回覆；不自己編譯；改完提交 → CHANGELOG 0.43.1 段 → 推 `feature/phase1-setup` → `gh release edit v0.43.1 --notes-file <該段>`（不附 jar、不移動標籤）；版號只照使用者說的改；網路版本 44。**對話記憶到 90% 要在回覆開頭提醒、更新本檔、提交、開新對話並把這條規則帶過去。**
+  - 尚未確認編譯：`357f02a`（AI 負面狀態、兩階段進屋搜刮）與其後的煙幕彈那批。下一步先請使用者跑「一鍵編譯與部署.bat」，有紅字先修。
+  - 煙幕彈：模組固定第 40 tick 冒煙（資料的 fuse_time 無效），`SmokeTweaks` 以撥快實體 tickCount 達成；低拋靠改投擲物初速（`AiManager.onSmokeSpawn`）。需實測客戶端粒子與持續時間。
+  - 之後以遊戲實測回報的問題優先於新功能。
 - **AI 負面狀態／兩階段進屋搜刮（2026-12-01，網路版本 44，已推送、尚未編譯）**：測試 `docs/TESTING.md` M1～M6。建築是把物資點依距離聚類（寬 40 格內），入口優先用門；沒有分析牆上破洞。地圖物資點座標仍用於落點、聚類建築與搶高點，開箱目標只來自視線。對話記憶已約 9 成，下一批工作請開新對話。
 - **接手重點（2026-12-01 中午）**：
   - 狀態：`feature/phase1-setup` 最新程式已編譯通過並推上 GitHub；版本 0.43.1（版號只照使用者說的改）、網路版本 44。

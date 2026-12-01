@@ -63,6 +63,8 @@ final class AiCombat {
     private long nextExitScan;
     // 投擲
     private long nextThrow;
+    private boolean lowToss;
+    @Nullable private Vec3 tossTarget;
     private double avoidAngle;
     private long avoidUntil;
     private int throwTicks = -1;
@@ -661,9 +663,30 @@ final class AiCombat {
         return throwNow(ids, target);
     }
 
-    /** 自保煙幕：不受投擲冷卻與距離限制（丟腳下或敵我之間）。 */
+    /** 煙幕一律蹲下低拋到 target（自己或倒地隊友身邊）：不受投擲冷卻與距離限制。 */
     boolean throwSmoke(Vec3 target) {
-        return throwNow(AiItems.SMOKE, target);
+        if (!throwNow(AiItems.SMOKE, target)) return false;
+        lowToss = true;
+        return true;
+    }
+
+    /** 自保封煙點：朝威脅方向前推 1.2 格；方向不明或被多方打時就丟腳下。 */
+    Vec3 selfScreen(@Nullable Vec3 threat) {
+        var hits = brain.senses.hits;
+        boolean crossfire = hits.size() > 1 && hits.stream().anyMatch(h -> h.dir().dot(hits.get(0).dir()) < 0.5);
+        if (threat == null || crossfire) return self.position();
+        Vec3 dir = new Vec3(threat.x - self.getX(), 0, threat.z - self.getZ());
+        return dir.lengthSqr() < 1 ? self.position() : self.position().add(dir.normalize().scale(1.2));
+    }
+
+    boolean lowTossing() { return throwTicks >= 0 && lowToss; }
+
+    /** 剛出手的低拋煙幕要飛去哪（給生成事件修正初速）；取過一次就清掉。 */
+    @Nullable
+    Vec3 takeTossTarget() {
+        Vec3 t = tossTarget;
+        tossTarget = null;
+        return t;
     }
 
     // ── 給拉扯、規避、決賽圈用 ───────────────────────────────────────────────
@@ -721,6 +744,7 @@ final class AiCombat {
         self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
         throwAt = target;
+        lowToss = false;
         nextThrow = brain.now + (brain.mode() == SquadMode.FULL ? 60 : 90);
         return true;
     }
@@ -731,6 +755,20 @@ final class AiCombat {
         double dx = throwAt.x - self.getX(), dz = throwAt.z - self.getZ(), dy = throwAt.y - self.getEyeY();
         double h = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f;
+        if (lowToss) { // 蹲下、看向近處地面、輕輕拋出
+            brain.wantCrouch = true;
+            brain.move = Vec3.ZERO;
+            brain.look(h < 0.4 ? self.getYRot() : yaw, h < 0.4 ? 80f : (float) -(Mth.atan2(dy, h) * Mth.RAD_TO_DEG));
+            self.setShiftKeyDown(true);
+            if (++throwTicks >= 10) {
+                tossTarget = throwAt;
+                self.releaseUsingItem();
+                tossTarget = null;
+                throwTicks = -1;
+                throwAt = null;
+            }
+            return true;
+        }
         float pitch = (float) (-(Mth.atan2(dy, h) * Mth.RAD_TO_DEG) - Math.min(30, h * 0.8)); // 拋物線抬高
         brain.look(yaw, pitch);
         // 預備投擲時也左右移動

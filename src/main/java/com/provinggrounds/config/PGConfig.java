@@ -36,6 +36,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brCircleWarnSeconds;
     public final ForgeConfigSpec.DoubleValue brAiKiteHpRatio;
     public final ForgeConfigSpec.IntValue brAiDangerZoneSeconds;
+    public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
     public final ForgeConfigSpec.IntValue brFastFinalHold, brStandardFinalHold, brSlowFinalHold, brCustomFinalHold;
@@ -400,6 +401,12 @@ public class PGConfig {
             .defineInRange("altar_range", 3.0, 1.0, 8.0);
         brAltarRespawnHeight = builder.comment("祭壇復活後重新跳傘的高度（Y）（占位）")
             .defineInRange("altar_respawn_height", 250, 100, 318);
+        builder.pop();
+
+        builder.comment("煙幕彈（lrtactical）").push("smoke_grenade");
+        smokeFuseSeconds = builder.comment("丟出後幾秒開始冒煙").defineInRange("fuse_seconds", 0.5, 0.0, 2.0);
+        smokeExtraSeconds = builder.comment("濃煙比原本多持續幾秒").defineInRange("extra_duration_seconds", 3.0, 0.0, 60.0);
+        smokeExtraRadius = builder.comment("濃煙半徑比原本多幾格").defineInRange("extra_radius", 2.0, 0.0, 8.0);
         builder.pop();
 
         builder.comment("大逃殺 AI 敵人").push("ai");

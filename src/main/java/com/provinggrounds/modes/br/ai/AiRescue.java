@@ -158,16 +158,23 @@ public final class AiRescue {
         Vec3 threatEye = info.attackerPos.add(0, 1.6, 0);
         Long smoked = squad.rescueSmoke.get(info.victim);
         boolean screened = attackerGone || !brain.senses.canSee(threatEye, info.pos.add(0, 0.5, 0))
-            || (smoked != null && now - smoked >= 20 && now - smoked < 300);
+            || (smoked != null && now - smoked >= 22 && now - smoked < 300);
         boolean quiet = now - info.lastDanger >= QUIET;
         int gun = brain.combat.bestGunSlot(24);
 
         // 第二階段：暴露中就建立掩護
         if (!screened && (smoked == null || now - smoked > 300)) {
-            Vec3 between = info.pos.add(info.dir.scale(3));
-            if (self.position().distanceToSqr(between) < 28 * 28) {
-                boolean placed = brain.support.useSpecial(Set.of(SpecialType.SNOW_WALL), between)
-                    || brain.combat.throwSmoke(between);
+            // 煙丟在倒地隊友身邊朝敵方 1.2 格；攻擊來源不明就丟腳下。要先靠到 6 格內才低拋
+            Vec3 near = info.attacker == null ? info.pos : info.pos.add(info.dir.scale(1.2));
+            boolean canSmoke = rescuer && AiItems.findThrowable(self, AiItems.SMOKE) >= 0;
+            if (canSmoke && self.position().distanceToSqr(info.pos) > 6 * 6) {
+                brain.travel(info.pos.add(info.dir.scale(-4)), 1.5);
+                brain.state = "[救援前清點搜索] 靠近丟煙";
+                return true;
+            }
+            if (self.position().distanceToSqr(info.pos) <= 28 * 28) {
+                boolean placed = brain.support.useSpecial(Set.of(SpecialType.SNOW_WALL), near)
+                    || (canSmoke && brain.combat.throwSmoke(near));
                 if (placed) {
                     squad.rescueSmoke.put(info.victim, now);
                     brain.state = "[救援前清點搜索] 放掩護";
