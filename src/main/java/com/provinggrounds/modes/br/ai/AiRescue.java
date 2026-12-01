@@ -119,7 +119,7 @@ public final class AiRescue {
         info.pos = self.position();
         List<Vec3> threats = threatEyes(info);
         if (threats.isEmpty()) threats.add(info.attackerPos.add(0, 1.6, 0));
-        boolean here = occluded(threats, self.position());
+        boolean here = occluded(threats, self.position()) && covered(threats, self.position());
         boolean arrived = crawlTo == null || crawlTo.distanceToSqr(self.position()) <= 0.8 * 0.8;
         if (here && arrived) { // 整個身體都在掩體後：停下，通知隊友可以來扶
             crawlTo = null;
@@ -131,7 +131,7 @@ public final class AiRescue {
             return true;
         }
         info.shelteredAt = -1000;
-        if (crawlTo != null && !occluded(threats, crawlTo)) { // 被繞側翼：這個點不安全了
+        if (crawlTo != null && (!occluded(threats, crawlTo) || !solidCovered(threats, crawlTo, 2.0))) { // 被繞側翼：這個點不安全了
             crawlTo = null;
             nextCrawlSearch = 0;
         }
@@ -145,11 +145,12 @@ public final class AiRescue {
                     BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
                     if (p == null || Math.abs(p.getY() - self.getY()) > 1.5) continue;
                     Vec3 at = Vec3.atBottomCenterOf(p);
-                    if (!brain.zoneSafe(at) || !occluded(threats, at)) continue;
+                    if (!brain.zoneSafe(at) || !occluded(threats, at) || !solidCovered(threats, at, 2.0)) continue;
                     // 再往掩體內側退一格多，避免露頭露腳
                     Vec3 away = at.subtract(info.attackerPos).multiply(1, 0, 1).normalize();
                     BlockPos in = AiNavigator.standPos(self.serverLevel(), at.x + away.x * 1.2, at.y, at.z + away.z * 1.2);
-                    if (in != null && Math.abs(in.getY() - p.getY()) <= 1 && occluded(threats, Vec3.atBottomCenterOf(in))) {
+                    if (in != null && Math.abs(in.getY() - p.getY()) <= 1 && occluded(threats, Vec3.atBottomCenterOf(in))
+                        && solidCovered(threats, Vec3.atBottomCenterOf(in), 2.0)) {
                         at = Vec3.atBottomCenterOf(in);
                     }
                     double score = r + Math.max(0, at.subtract(self.position()).normalize().dot(info.dir)) * 8; // 不朝敵人爬
@@ -181,8 +182,31 @@ public final class AiRescue {
         for (Vec3 eye : threats) {
             for (double[] o : new double[][] { { 0, 0.15 }, { 0, 0.55 }, { 0.35, 0.35 }, { -0.35, 0.35 } }) {
                 Vec3 side = new Vec3(-(at.z - eye.z), 0, at.x - eye.x).normalize().scale(o[0]);
-                if (brain.senses.canSee(eye, at.add(side).add(0, o[1], 0))) return false;
+                if (!brain.senses.safelyBlocked(eye, at.add(side).add(0, o[1], 0))) return false;
             }
+        }
+        return true;
+    }
+
+    /** 每個威脅方向 reach 格內都有有效實心掩體（假掩體不算）。 */
+    private boolean solidCovered(List<Vec3> threats, Vec3 at, double reach) {
+        for (Vec3 eye : threats) {
+            if (!AiCover.coverToward(self.serverLevel(), at, eye, reach)) return false;
+        }
+        return true;
+    }
+
+    /** 每個威脅方向在這個點旁邊都有有效實心掩體，或穿不過可靠的煙。 */
+    private boolean covered(List<Vec3> threats, Vec3 pos) {
+        double radius = AiConfig.reviveCoverRadius();
+        Vec3 body = pos.add(0, 0.5, 0);
+        for (Vec3 eye : threats) {
+            if (AiCover.coverToward(self.serverLevel(), pos, eye, radius)) continue;
+            Vec3 toward = eye.subtract(body).multiply(1, 0, 1);
+            if (toward.lengthSqr() < 0.01) return false;
+            Vec3 edge = body.add(toward.normalize().scale(radius));
+            // 沒有實心掩體：只接受可靠的煙（這裡不能讓假掩體靠「擋到視線」過關）
+            if (!brain.senses.safelyBlocked(body, edge) || brain.senses.blockedByBlock(body, edge)) return false;
         }
         return true;
     }
@@ -219,27 +243,15 @@ public final class AiRescue {
     /** 有任何威脅看得到倒地的身體。 */
     private boolean exposed(List<Vec3> threats, Vec3 pos) {
         for (Vec3 eye : threats) {
-            if (brain.senses.canSee(eye, pos.add(0, 0.3, 0)) || brain.senses.canSee(eye, pos.add(0, 0.9, 0))) return true;
+            if (!brain.senses.safelyBlocked(eye, pos.add(0, 0.3, 0)) || !brain.senses.safelyBlocked(eye, pos.add(0, 0.9, 0))) return true;
         }
         return false;
-    }
-
-    /** 每個威脅方向在倒地點旁邊幾格內都有東西擋著（方塊或煙）。 */
-    private boolean nearCover(List<Vec3> threats, Vec3 pos) {
-        double radius = AiConfig.reviveCoverRadius();
-        Vec3 body = pos.add(0, 0.5, 0);
-        for (Vec3 eye : threats) {
-            Vec3 toward = eye.subtract(body).multiply(1, 0, 1);
-            if (toward.lengthSqr() < 0.01) return false;
-            if (brain.senses.canSee(body, body.add(toward.normalize().scale(radius)))) return false;
-        }
-        return true;
     }
 
     private boolean safeToRevive(DownedAlertInfo info) {
         List<Vec3> threats = threatEyes(info);
         if (threats.isEmpty()) return true;
-        return !exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || nearCover(threats, info.pos));
+        return !exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || covered(threats, info.pos));
     }
 
     /** 這個倒地點在不在生效中的救援禁區裡（順便解除條件已達成的禁區）。 */
@@ -365,12 +377,12 @@ public final class AiRescue {
         List<Vec3> threats = threatEyes(info);
         boolean safe = safeToRevive(info);
         Long smoked = squad.rescueSmoke.get(info.victim);
-        boolean smokePending = smoked != null && now - smoked < 80;
+        boolean smokePending = smoked != null && now - smoked < 80; // 飛行、引爆、展開中
         boolean smokeUp = smoked != null && now - smoked >= 22 && now - smoked < 300;
 
         // 暴露中：身上有煙的人丟煙（不必是救援者）
         AiPlayer smoker = safe ? null : smoker(info);
-        if (smoker == self && (smoked == null || now - smoked > 300)) {
+        if (smoker == self && (smoked == null || now - smoked > 200)) { // 上一顆快散了就補丟
             show("[救援判定: 暴露禁區-等待煙幕]");
             if (throwCover(squad, info, threats)) return true;
         }
@@ -380,7 +392,7 @@ public final class AiRescue {
         }
         if (!rescuer) return overwatch(squad, info, target);
         if (!safe) {
-            if (smoker != null && (smoked == null || smokePending || smoker != self)) {
+            if (smokePending || (smoker != null && (smoked == null || smoker != self))) {
                 show("[救援判定: 暴露禁區-等待煙幕]");
             } else {
                 show("[救援判定: 等待倒地爬入掩體]");

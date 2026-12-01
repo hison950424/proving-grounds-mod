@@ -54,6 +54,8 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
         brAiForbiddenRadius, brAiForbiddenRelease;
     public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
+    public final ForgeConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
+    public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
     public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
@@ -516,6 +518,16 @@ public class PGConfig {
         brAiForbiddenSeconds = builder.comment("救援禁區持續幾秒").defineInRange("revive_forbidden_seconds", 15, 1, 120);
         brAiForbiddenRelease = builder.comment("禁區周圍這麼近已經沒有已知威脅就提前解除")
             .defineInRange("revive_forbidden_release_range", 40.0, 5.0, 128.0);
+        brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
+            .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
+        brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")
+            .defineInRange("cqc_flank_angle", 90.0, 30.0, 180.0);
+        brAiCqcCooldown = builder.comment("貼臉豁免觸發後幾 tick 內不再觸發").defineInRange("cqc_override_cooldown_ticks", 10, 0, 100);
+        brAiSmokeRadiusRatio = builder.comment("救援判定用的煙霧半徑 = 實際半徑 × 這個比例（邊緣太薄不算）")
+            .defineInRange("revive_smoke_radius_ratio", 0.85, 0.3, 1.0);
+        brAiSmokeMinTicks = builder.comment("煙還要能維持幾 tick 以上才算遮得住（100 = 5 秒，夠拉完人）")
+            .defineInRange("revive_smoke_min_remaining_ticks", 100, 0, 600);
+        brAiSmokeExpandTicks = builder.comment("煙引爆後幾 tick 才算展開完成").defineInRange("revive_smoke_expand_ticks", 10, 0, 100);
         brAiCrossfireAngle = builder.comment("兩名掩體對槍員與目標的夾角小於幾度時，一人橫移到側翼")
             .defineInRange("crossfire_min_angle", 30.0, 0.0, 90.0);
         brAiLongBurstRange = builder.comment("超過這個距離改打 3～5 發短點射，敵人剛縮回補 2～3 發")

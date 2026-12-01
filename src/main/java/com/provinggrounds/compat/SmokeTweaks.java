@@ -53,6 +53,16 @@ public final class SmokeTweaks {
         return BASE_RADIUS + extraRadius();
     }
 
+    /** 這顆煙幕彈的煙還剩幾 tick（讀實體的存活上限）；讀不到回傳 0（當作不可靠）。 */
+    public static int remainingTicks(Entity e) {
+        try {
+            Object max = e.getClass().getMethod("getLife").invoke(e);
+            return max instanceof Number n ? Math.max(0, n.intValue() - e.tickCount) : 0;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return 0;
+        }
+    }
+
     @SubscribeEvent
     public static void onSpawn(EntityJoinLevelEvent event) {
         Entity e = event.getEntity();

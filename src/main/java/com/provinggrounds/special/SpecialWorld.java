@@ -113,6 +113,29 @@ public final class SpecialWorld {
         return false;
     }
 
+    /**
+     * 救援用的嚴格版：視線要穿過「已展開至少 expandTicks、還能維持 minRemaining 以上」的煙，
+     * 半徑打 radiusRatio 折（煙邊緣太薄不算）。
+     */
+    public static boolean smokeOccludes(ServerLevel level, Vec3 from, Vec3 to, double radiusRatio, int expandTicks, int minRemaining) {
+        if (SMOKES.isEmpty()) return false;
+        double r = SpecialConfig.get().smokeRadius.get() * radiusRatio;
+        long total = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
+        long now = level.getServer().getTickCount();
+        Vec3 d = to.subtract(from);
+        int steps = Math.max(1, (int) Math.ceil(d.length() / 0.75));
+        for (Area a : SMOKES) {
+            long left = a.end() - now;
+            if (a.level() != level || left < minRemaining || total - left < expandTicks) continue;
+            for (int i = 0; i <= steps; i++) {
+                Vec3 p = from.add(d.scale(i / (double) steps));
+                double dx = p.x - a.center().x, dz = p.z - a.center().z, dy = p.y - a.center().y;
+                if (dy >= -0.5 && dy <= SMOKE_HEIGHT + 0.3 && dx * dx + dz * dz <= r * r) return true;
+            }
+        }
+        return false;
+    }
+
     public static void addSnowTrail(ServerPlayer p) {
         SpecialProjectile.throwFrom(p, SpecialType.SNOW_WALL, 1.5f);
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 1f, 0.8f);

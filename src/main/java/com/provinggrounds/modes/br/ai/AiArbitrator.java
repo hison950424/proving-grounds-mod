@@ -43,6 +43,10 @@ final class AiArbitrator {
     private String detail = "";
     private long lockUntil, decidedAt = -1, variantUntil, nextVariant, nextCrossfire, nextBackstab, retreatFailed = -1;
     private boolean interrupted;
+    // 貼臉豁免
+    @Nullable private java.util.UUID closeId;
+    private double closeAngle;
+    private long closeAngleTick, closeSeen, closeCooldown, closeUntil = -1;
     private float lastRatio = 1;
     /** 最後一次由仲裁器接管身體的 tick（微操層只在這時疊加）。 */
     long actedAt = -1;
@@ -57,6 +61,46 @@ final class AiArbitrator {
     void interrupt() { interrupted = true; }
 
     boolean retreating() { return state == State.RETREAT; }
+
+    /**
+     * 每 tick 檢查：近距離（預設 8 格）出現看得到的新敵人，或原本那位瞬間繞到背後（夾角變化超過 90 度），
+     * 立刻解除主狀態鎖定並改盯他；觸發後 0.5 秒內不再觸發。回傳 true = 這 tick 觸發了。
+     */
+    boolean checkCloseQuarters() {
+        long now = brain.now;
+        double range = AiConfig.cqcRange();
+        AiSenses.Contact near = null;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (!c.visible || c.shared || BattleRoyaleMode.get().isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
+            if (near == null || c.pos.distanceToSqr(self.position()) < near.pos.distanceToSqr(self.position())) near = c;
+        }
+        if (near == null) {
+            if (now - closeSeen > 20) closeId = null; // 視線閃一下不算新敵人
+            return false;
+        }
+        closeSeen = now;
+        Vec3 to = near.pos.subtract(self.position());
+        double angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(
+            (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90f - self.getYRot()));
+        boolean appeared = !near.id.equals(closeId);
+        boolean flanked = !appeared && angle - closeAngle > AiConfig.cqcFlankAngle();
+        if (appeared || flanked || now - closeAngleTick >= 5) { // 比較基準每 0.25 秒更新
+            closeId = near.id;
+            closeAngle = angle;
+            closeAngleTick = now;
+        }
+        // 撤退中背對敵人是正常的，不打斷撤退
+        if ((!appeared && !flanked) || now < closeCooldown || state == State.RETREAT) return false;
+        closeCooldown = now + AiConfig.cqcCooldown();
+        closeUntil = now + AiConfig.cqcCooldown();
+        interrupted = true;
+        lockUntil = now;
+        variant = Variant.NONE;
+        variantUntil = 0;
+        brain.board.target = near.id;
+        brain.board.lock(AIBlackboard.Lock.TARGET, now);
+        return true;
+    }
 
     /** 監控器：主狀態（變體）。 */
     String stateLabel() {
@@ -123,7 +167,7 @@ final class AiArbitrator {
         boolean standGround = standGround();
         if (!standGround && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target)
             || brain.retaliate.retreating() || (variant == Variant.FAKE_RETREAT && now < variantUntil))) return State.RETREAT;
-        if (guarding()) return State.COVER;
+        if (guarding() || (seen && now < closeUntil)) return State.COVER; // 貼臉突發：反打
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
         if (seen || (target != null && !target.rough && !target.shared && now - target.seenTick < 80)) return State.COVER;
         return State.SEARCH;

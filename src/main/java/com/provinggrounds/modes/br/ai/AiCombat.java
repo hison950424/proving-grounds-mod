@@ -658,7 +658,8 @@ final class AiCombat {
                     double angle = Math.atan2(at.z - enemy.z, at.x - enemy.x);
                     if (Math.abs(Mth.wrapDegrees((float) Math.toDegrees(angle - avoidAngle))) < 40) score += 20;
                 }
-                if (score >= bestScore || !brain.zoneSafe(at) || !blocked(eye, at.add(0, 0.9, 0))) continue;
+                if (score >= bestScore || !brain.zoneSafe(at) || !blocked(eye, at.add(0, 0.9, 0))
+                    || !AiCover.coverToward(self.serverLevel(), at, eye, 2.0)) continue; // 半磚、樓梯、玻璃後面不算掩體
                 Vec3 to = new Vec3(enemy.x - at.x, 0, enemy.z - at.z).normalize();
                 Vec3 side = new Vec3(-to.z, 0, to.x);
                 for (double off : new double[] { 1.0, -1.0, 1.8, -1.8 }) {

@@ -308,6 +308,7 @@ final class AiBrain {
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
+        boolean ambushedUpClose = arbitrator.checkCloseQuarters(); // 貼臉突發：解除主狀態鎖定、改盯這個人
         target = combat.chooseTarget();
         if (target != null) {
             focus = target.predicted(now).add(target.aim);
@@ -315,7 +316,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency() | checkCloseThreat();
+        boolean interrupt = checkEmergency() | checkCloseThreat() | ambushedUpClose;
         if (ambush.sense(target)) { // 突襲：1 tick 內放下手邊的事、重新決定
             loot.interrupt();
             if (self.isUsingItem() && combat.bestGunSlot(12) >= 0) support.interruptHealing();
@@ -845,14 +846,13 @@ final class AiBrain {
             || (mode() == SquadMode.SOLO ? wallSides(2) >= 2 : besideWall());
     }
 
-    /** reach 格內有幾個方向有跟頭一樣高的實心方塊。 */
+    /** reach 格內有幾個方向有有效實心掩體（兩格高的完整方塊，假掩體不算）。 */
     private int wallSides(int reach) {
-        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.2, self.getZ());
+        BlockPos feet = BlockPos.containing(self.getX(), self.getY() + 0.2, self.getZ());
         int sides = 0;
         for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             for (int d = 1; d <= reach; d++) {
-                BlockPos p = head.relative(side, d);
-                if (self.serverLevel().getBlockState(p).isCollisionShapeFullBlock(self.serverLevel(), p)) {
+                if (AiCover.isValidSolidCover(self.serverLevel(), feet.relative(side, d))) {
                     sides++;
                     break;
                 }
@@ -906,16 +906,9 @@ final class AiBrain {
         return true;
     }
 
-    /** 兩格內有跟頭一樣高的實心方塊（貼著牆或轉角）。 */
+    /** 兩格內有有效實心掩體（貼著牆或轉角）。 */
     private boolean besideWall() {
-        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.2, self.getZ());
-        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
-            for (int d = 1; d <= 2; d++) {
-                BlockPos p = head.relative(side, d);
-                if (self.serverLevel().getBlockState(p).isCollisionShapeFullBlock(self.serverLevel(), p)) return true;
-            }
-        }
-        return false;
+        return wallSides(2) > 0;
     }
 
     /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */

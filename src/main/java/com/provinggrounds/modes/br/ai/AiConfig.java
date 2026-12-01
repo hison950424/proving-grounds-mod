@@ -66,6 +66,12 @@ final class AiConfig {
     static double forbiddenRadius() { return get(PGConfig.SERVER.brAiForbiddenRadius, 12.0); }
     static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }
     static double forbiddenReleaseRange() { return get(PGConfig.SERVER.brAiForbiddenRelease, 40.0); }
+    static double cqcRange() { return get(PGConfig.SERVER.brAiCqcRange, 8.0); }
+    static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
+    static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
+    static double reviveSmokeRadiusRatio() { return get(PGConfig.SERVER.brAiSmokeRadiusRatio, 0.85); }
+    static int reviveSmokeMinTicks() { return get(PGConfig.SERVER.brAiSmokeMinTicks, 100); }
+    static int reviveSmokeExpandTicks() { return get(PGConfig.SERVER.brAiSmokeExpandTicks, 10); }
     static double crossfireAngle() { return get(PGConfig.SERVER.brAiCrossfireAngle, 30.0); }
     static double longBurstRange() { return get(PGConfig.SERVER.brAiLongBurstRange, 35.0); }
     static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }

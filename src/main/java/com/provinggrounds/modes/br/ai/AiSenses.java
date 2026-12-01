@@ -355,6 +355,34 @@ final class AiSenses {
         return true;
     }
 
+    /** from 到 to 之間有方塊擋住視線（不算煙）。 */
+    boolean blockedByBlock(Vec3 from, Vec3 to) {
+        return self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
+            .getType() != HitResult.Type.MISS;
+    }
+
+    /**
+     * 救援用：from 到 to 的視線是否「安全地」斷掉——被方塊擋住，或穿過已完全展開且剩餘時間足夠的煙。
+     * 剛丟出、還在飛、快散掉的煙都不算。
+     */
+    boolean safelyBlocked(Vec3 from, Vec3 to) {
+        ServerLevel level = self.serverLevel();
+        if (level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS) {
+            return true;
+        }
+        double ratio = AiConfig.reviveSmokeRadiusRatio();
+        int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
+        if (SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left)) return true;
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
+        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);
+        for (Entity smoke : level.getEntities(self, box, com.provinggrounds.compat.SmokeTweaks::isSmoke)) {
+            if (smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
+                || com.provinggrounds.compat.SmokeTweaks.remainingTicks(smoke) < left) continue;
+            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return true;
+        }
+        return false;
+    }
+
     private static double segmentDistanceSqr(Vec3 a, Vec3 b, Vec3 p) {
         Vec3 ab = b.subtract(a);
         double len = ab.lengthSqr();
