@@ -122,6 +122,12 @@ final class TeamBlackboard {
     private Vec3 suppressDir = new Vec3(1, 0, 0);
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
+    /** 這輪被指派側翼包抄的人（最多 2 位，計畫書 04）；其他非壓制手的人留在掩體對槍。 */
+    private final java.util.Set<UUID> flankers = new java.util.HashSet<>();
+    /** 殘血或補血／換彈中的敵人：全隊優先集火（有效 4 秒）。 */
+    @Nullable private UUID focusTarget;
+    private long focusUntil;
+    static final int FOCUS_TICKS = 80;
 
     // 戰後舔包
     long lootStart, lootDeadline;
@@ -198,7 +204,10 @@ final class TeamBlackboard {
         for (AiPlayer m : standing) {
             for (AiSenses.Contact c : m.contacts().values()) {
                 if (!c.visible || c.shared || TeamManager.get().isSameTeam(c.id, m.getUUID())) continue;
-                double score = c.pos.distanceTo(m.position()) - (c.id.equals(crossEnemy) ? 200 : 0)
+                // 正面架槍手優先挑「離掩體最近」的人（沒有掩體的人加罰分）
+                Vec3 mc = m.coverSpot();
+                double coverPenalty = mc == null ? 25 : Math.min(25, mc.distanceTo(m.position()) * 2);
+                double score = c.pos.distanceTo(m.position()) + coverPenalty - (c.id.equals(crossEnemy) ? 200 : 0)
                     - (m.getUUID().equals(leader) ? 120 : 0) // 指揮官看到的敵人優先
                     - (m.getUUID().equals(suppressor) ? 100 : 0);
                 if (score < best) {
@@ -217,6 +226,8 @@ final class TeamBlackboard {
         if (!front.getUUID().equals(suppressor)) sides.clear();
         suppressor = front.getUUID();
         int next = 1;
+        List<AiPlayer> others = new ArrayList<>();
+        Map<UUID, Double> angle = new HashMap<>();
         for (AiPlayer m : standing) {
             if (m == front) continue;
             Vec3 mine = new Vec3(m.getX() - seen.pos.x, 0, m.getZ() - seen.pos.z);
@@ -225,8 +236,32 @@ final class TeamBlackboard {
                 sides.put(m.getUUID(), Math.abs(cross) > 6 ? (cross > 0 ? 1 : -1) : next);
                 next = -next;
             }
+            others.add(m);
+            angle.put(m.getUUID(), Math.abs(cross)); // 離正面軸線越遠，側翼角度越好
         }
+        // 同一時間最多 2 位側翼；角度最好的優先，其餘留在掩體對槍
+        others.sort((a, b) -> Double.compare(angle.get(b.getUUID()), angle.get(a.getUUID())));
+        flankers.clear();
+        for (int i = 0; i < Math.min(2, others.size()); i++) flankers.add(others.get(i).getUUID());
     }
+
+    /** 計畫書 04：這個人這輪是不是側翼包抄手（只有兩人以上交戰同一目標時才有分工）。 */
+    boolean isFlanker(UUID id, long now) { return now < crossUntil && flankers.contains(id); }
+
+    /** 兩人以上正在對付同一個目標、而且這個人不是側翼：留在掩體正面壓制。 */
+    boolean mustHoldCover(UUID id, @Nullable UUID enemy, long now) {
+        return now < crossUntil && enemy != null && enemy.equals(crossEnemy) && !flankers.contains(id) && (sides.size() > 0 || suppressor != null);
+    }
+
+    /** 標記優先集火目標（4 秒）。 */
+    void markFocus(UUID enemy, long now) {
+        focusTarget = enemy;
+        focusUntil = now + FOCUS_TICKS;
+    }
+
+    /** 有效的優先集火目標；沒有回傳 null。 */
+    @Nullable
+    UUID priorityFocus(long now) { return now < focusUntil ? focusTarget : null; }
 
     /** 目前小隊集火的目標；沒有回傳 null。 */
     @Nullable
@@ -234,7 +269,7 @@ final class TeamBlackboard {
 
     /** 0 = 不用包抄（壓制手、沒分工、目標不同）；±1 = 往哪一側包抄。 */
     int flankSide(UUID self, @Nullable UUID enemy, long now) {
-        if (now >= crossUntil || enemy == null || !enemy.equals(crossEnemy) || self.equals(suppressor)) return 0;
+        if (now >= crossUntil || enemy == null || !enemy.equals(crossEnemy) || self.equals(suppressor) || !flankers.contains(self)) return 0;
         return sides.getOrDefault(self, 0);
     }
 

@@ -115,6 +115,39 @@ final class AiBallistics {
         return velocity(pick != null ? pick.angle() : bestAngle, speed, ux, uz);
     }
 
+    /**
+     * 估算沿拋物線飛到 to 要幾 tick（掐雷用，跟 {@link #solve} 同一套彈道）。
+     * 低平弧線飛行時間短、高拋弧線長；打不到回傳 -1。
+     */
+    static int flightTicks(Vec3 from, Vec3 to, double speed, double g, boolean high) {
+        double dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, h = Math.sqrt(dx * dx + dz * dz);
+        if (h < 0.3) return 0;
+        List<Integer> ticks = new ArrayList<>();
+        double prevAngle = 0, prevError = Double.NaN;
+        for (int deg = -85; deg <= 85; deg++) {
+            double a = Math.toRadians(deg);
+            double[] r = miss(a, speed, g, h, dy);
+            double error = r == null ? Double.NaN : r[0];
+            if (!Double.isNaN(error) && !Double.isNaN(prevError) && (prevError < 0) != (error < 0)) {
+                double lo = prevAngle, hi = a;
+                for (int i = 0; i < 30; i++) {
+                    double mid = (lo + hi) / 2;
+                    double[] m = miss(mid, speed, g, h, dy);
+                    if (m == null) break;
+                    if ((m[0] < 0) == (prevError < 0)) lo = mid;
+                    else hi = mid;
+                }
+                double[] m = miss((lo + hi) / 2, speed, g, h, dy);
+                if (m != null && Math.abs(m[0]) < 0.5) ticks.add((int) m[1]);
+            }
+            prevAngle = a;
+            prevError = error;
+        }
+        if (ticks.isEmpty()) return -1;
+        java.util.Collections.sort(ticks);
+        return high ? ticks.get(ticks.size() - 1) : ticks.get(0);
+    }
+
     private static Vec3 velocity(double angle, double speed, double ux, double uz) {
         double flat = Math.cos(angle) * speed;
         return new Vec3(ux * flat, Math.sin(angle) * speed, uz * flat);

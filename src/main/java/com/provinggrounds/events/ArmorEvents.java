@@ -50,6 +50,10 @@ public class ArmorEvents {
     /** TACZ 命中事件（扣血之前）呼叫，記下是否爆頭。 */
     public static void recordHit(Entity target, Entity bullet, boolean headshot) {
         long now = target.level().getGameTime();
+        if (bullet instanceof net.minecraft.world.entity.projectile.Projectile proj
+            && proj.getOwner() instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
+            com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onShotHit(headshot); // 只記錄 AI 的命中率
+        }
         if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != now); // 清掉舊紀錄
         net.minecraft.world.phys.Vec3 v = bullet.getDeltaMovement();
         EquipmentSlot slot = com.provinggrounds.core.Hitbox.armorSlotHit(target, bullet.position().subtract(v), bullet.position().add(v));

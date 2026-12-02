@@ -69,6 +69,11 @@ final class AiSupport {
     private Vec3 coverThreat = Vec3.ZERO;
     /** 最後一次打藥結束（尋點超時從這之後重新算）。 */
     long healEndedAt = -1000;
+    /** 最後一次判定「空地沒有掩體也沒有煙、不能站樁補血」的時間（仲裁器看這個決定改邊退邊打）。 */
+    long openFieldAt = -1000;
+    private static final int OPEN_FIELD_COOLDOWN = 40;
+    /** 統計用：讀條中而且身邊沒有遮蔽（0.5 秒更新一次）。 */
+    private boolean readingOpen;
     // 掩體定位微調
     @Nullable private Vec3 stopKey, stopPoint;
     private boolean nudged;
@@ -91,17 +96,23 @@ final class AiSupport {
         float hp = self.getHealth() / self.getMaxHealth();
         boolean visible = threat != null && threat.visible;
         if (hp >= (visible ? LOW_HEALTH : 0.75f) || AiItems.countMedical(self) == 0) return false;
+        // 剛判定過空地沒辦法補：先不要重複嘗試（讓出去邊退邊打）
+        if (brain.now - openFieldAt < OPEN_FIELD_COOLDOWN) return false;
         Vec3 spot = null;
         smokeUntil = 0;
         notBefore = 0;
         if (visible) {
+            Vec3 from = threat.predicted(brain.now);
             spot = brain.combat.coverPosition();
-            if (spot == null) { // 沒掩體：只有下得了煙才打藥
-                Vec3 from = threat.predicted(brain.now);
+            if (spot == null) spot = findCoverNow(from); // 半徑 10 格內找實心掩體（計畫書 01：無掩體不開補）
+            if (spot == null) { // 空地：腳下下得了煙才打藥，沒煙就不原地讀條（改邊退邊打）
                 if (specialIs(SpecialType.SMOKE_BURST) && useSpecial(Set.of(SpecialType.SMOKE_BURST), null)) {
                     notBefore = brain.now + 10;
                 } else {
-                    if (!brain.combat.throwSmoke(brain.combat.selfScreen(from))) return false;
+                    if (!brain.combat.throwSmoke(brain.combat.selfScreen(from))) {
+                        openFieldAt = brain.now;
+                        return false;
+                    }
                     notBefore = brain.now + 22; // 低拋＋0.5 秒引爆
                 }
                 smokeUntil = brain.now + 260;
@@ -109,14 +120,17 @@ final class AiSupport {
         } else if (threat != null) {
             Vec3 from = threat.predicted(brain.now);
             spot = findCoverNow(from); // 開始打藥是一次性決定：當場找完
-            if (spot == null) spot = brain.zoneClamp(self.position().add(self.position().subtract(from).normalize().scale(10)));
+            if (spot == null && !safeHere(threatEyes(from))) { // 找不到掩體、這裡也不安全：不背對敵人逃跑、也不站樁
+                openFieldAt = brain.now;
+                return false;
+            }
             useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
         }
         healing = true;
         healStart = brain.now;
         useTicks = -1;
-        inPlace = false;
-        healCrouch = false;
+        inPlace = spot == null && smokeUntil == 0; // 這裡本來就安全（看不到或夠遠）：原地蹲著打
+        healCrouch = inPlace;
         cover = spot;
         coverThreat = threat == null ? Vec3.ZERO : threat.predicted(brain.now);
         coverUntil = brain.now + 80;
@@ -419,17 +433,30 @@ final class AiSupport {
             brain.nav.stop();
         }
         if (cover != null && brain.now < coverUntil) {
-            // 拿刀跑去掩體
-            if (self.getInventory().getItem(HotbarRules.PISTOL).isEmpty()) cover = null;
-            else brain.select(HotbarRules.PISTOL, AiBrain.Prio.USE);
+            // 前 1.5 秒敵人還看得到時：槍口對著敵人邊側身後退邊點射壓制，不把後背丟給敵人；之後才拿刀快跑
+            boolean sideStep = threat != null && threat.visible && brain.now - healStart < SIDESTEP_TICKS
+                && brain.combat.bestGunSlot(threat.pos.distanceTo(self.position())) >= 0;
+            if (sideStep) {
+                brain.combat.suppress(threat);
+            } else if (self.getInventory().getItem(HotbarRules.PISTOL).isEmpty()) {
+                cover = null;
+            } else {
+                brain.select(HotbarRules.PISTOL, AiBrain.Prio.USE);
+            }
             if (cover != null && !approachCover(cover, coverThreat) && !brain.nav.failed()) return true;
             healCrouch = true;
             cover = null;
-            brain.acceptRefusal(); // 掩體走不到就原地打藥
+            brain.acceptRefusal(); // 掩體走不到就原地（下面會檢查有沒有遮蔽）
         }
         if (healCrouch) brain.forceCrouch = true;
         if (useTicks < 0) {
             if (brain.effects.brainwashed()) { // 洗腦：切不到醫療品那一格
+                stopHealing();
+                return false;
+            }
+            // 無掩體不開補：要確認自己跟已知敵人之間有實心方塊擋著（或有自己放的煙、或是毒圈保命等特例）才掏藥
+            if (forcedMedicine < 0 && !inPlace && smokeUntil == 0 && !shieldedNow(threat)) {
+                openFieldAt = brain.now;
                 stopHealing();
                 return false;
             }
@@ -453,12 +480,14 @@ final class AiSupport {
             return true;
         }
         useTicks++;
+        if (useTicks % 10 == 1) readingOpen = brain.now >= smokeUntil && !shieldedNow(threat); // 統計用
         if (threat != null) brain.lookAt(threat.predicted(brain.now).add(0, 1.4, 0));
         if (threat != null) crouchBehind(threat.predicted(brain.now));
         else if (brain.threat.valid()) crouchBehind(brain.threat.pos);
         ItemStack held = self.getInventory().getItem(HotbarRules.HEAL);
         boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameTags(held, medicine);
         if (consumed) {
+            AiMatchStatsTracker.healCompleted(self.getUUID());
             stopHealing();
         } else if (useTicks > useTotal + 10) {
             // 模組沒有自己結算時：讀條時間已到，照同樣數值消耗一個並回血
@@ -468,9 +497,27 @@ final class AiSupport {
                 held.shrink(1);
                 self.heal(amount);
             }
+            AiMatchStatsTracker.healCompleted(self.getUUID());
             stopHealing();
         }
         return true;
+    }
+
+    /** 前幾秒的側身壓制撤退時間。 */
+    private static final int SIDESTEP_TICKS = 30;
+
+    /** 自己跟所有已知敵人之間都有實心方塊擋住（共用 {@link AiCoverEvaluator}）。沒有已知威脅回傳 true。 */
+    private boolean shieldedNow(@Nullable AiSenses.Contact threat) {
+        List<Vec3> eyes = threatEyes(threat != null && (threat.visible || brain.now - threat.seenTick < 100)
+            ? threat.predicted(brain.now) : null);
+        return AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), self.position(), eyes);
+    }
+
+    /** 統計用：目前打藥的階段。0 = 沒在打藥、1 = 還在跑向掩體、2 = 有遮蔽讀條、3 = 空地讀條。 */
+    int healPhase() {
+        if (!healing) return 0;
+        if (useTicks < 0) return 1;
+        return readingOpen ? 3 : 2;
     }
 
     private boolean hiddenFrom(@Nullable AiSenses.Contact threat) {
@@ -640,6 +687,7 @@ final class AiSupport {
 
     /** 倒地：放棄所有救援目標，只求活命——爬到敵人打不到的掩體後面躺好等隊友。 */
     void tickDowned() {
+        brain.combat.dropThrow(); // 掐雷中倒地：手雷鬆手掉落
         stopHealing();
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (br.isSelfReviving(self.getUUID()) || br.isBeingRevived(self.getUUID())) { // 被扶中：完全不動
@@ -952,6 +1000,7 @@ final class AiSupport {
             brain.look(yaw, pitch);
         }
         nextSpecial = brain.now + cooldown;
+        AiMatchStatsTracker.gadget("special:" + type.name().toLowerCase());
         SpecialUse.onKey(self);
         return true;
     }

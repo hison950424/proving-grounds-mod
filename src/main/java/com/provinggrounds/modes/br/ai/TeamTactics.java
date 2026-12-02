@@ -91,6 +91,32 @@ final class TeamTactics {
         return brain.now < squad.advantageUntil && squad.advantageAt != null;
     }
 
+    // ── 殘血集火 ─────────────────────────────────────────────────────────────
+
+    /**
+     * 計畫書 04：每 5 tick 看自己親眼看到的敵人，血量低於 40%、或旁邊聽到他在補血／換彈，
+     * 就在小隊黑板標成優先集火目標（4 秒）；25 格內看得到他的隊友會優先轉火。
+     * （血量取自「親眼看到」的敵人；看不到的不讀。）
+     */
+    static void detectFocus(AiBrain brain) {
+        long now = brain.now;
+        AiPlayer self = brain.self;
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (!c.visible || c.shared || br.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > 40 * 40) continue;
+            net.minecraft.server.level.ServerPlayer p = self.server.getPlayerList().getPlayer(c.id);
+            boolean weak = p != null && p.getHealth() < p.getMaxHealth() * 0.4f;
+            if (!weak) {
+                for (AiHearing.Heard h : brain.hearing.recent()) {
+                    if (now - h.tick() > 20 || h.pos().distanceToSqr(c.pos) > 6 * 6) continue;
+                    if (h.kind() == AISoundEventBus.Kind.HEAL || h.kind() == AISoundEventBus.Kind.RELOAD) weak = true;
+                }
+            }
+            if (weak) squad.markFocus(c.id, now);
+        }
+    }
+
     // ── 角色分工 ─────────────────────────────────────────────────────────────
 
     /** 衝鋒槍、霰彈、沒裝瞄準鏡的步槍算近戰火力。 */

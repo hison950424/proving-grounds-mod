@@ -2,6 +2,11 @@ package com.provinggrounds.modes.br.ai;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.server.level.ServerPlayer;
@@ -60,6 +65,21 @@ public final class AiMatchStatsTracker {
     private static final Map<String, Long> SEEN = new HashMap<>();
     private static final Map<UUID, String> LAST_GIVE_UP = new HashMap<>(), LAST_COVER = new HashMap<>();
     private static int switches, kills, deaths, openDeaths, stuck, revives, interrupted;
+    // 計畫書 05：細分診斷
+    /** 撤退補血的細分：跑向掩體途中死亡、空地讀條時死亡、成功補完次數。 */
+    private static int diedRunning, diedHealingInOpen, healsCompleted;
+    private static int shotsFired, shotsHit, headshots;
+    private static final Map<String, Integer> GADGETS = new LinkedHashMap<>();
+    private static final Map<String, Integer> OSCILLATIONS = new HashMap<>();
+    private static final Map<String, Integer> STUCK_SPOTS = new HashMap<>();
+    /** 每位 AI 最近一次狀態轉換（從哪來、到哪去、什麼時候）：偵測 2 秒內來回切換。 */
+    private static final Map<UUID, long[]> LAST_CHANGE = new HashMap<>();
+    /** 倒地／死亡當下的撤退補血階段（0 沒有、1 跑向掩體、2 有遮蔽讀條、3 空地讀條）。 */
+    private static final Map<UUID, Integer> HEAL_PHASE = new HashMap<>();
+    private static long startTick = -1, lastTick = -1;
+    private static int botPeak;
+    /** 來回切換的判定窗口（2 秒）。 */
+    private static final int OSCILLATION_WINDOW = 40;
 
     private AiMatchStatsTracker() {}
 
@@ -82,16 +102,67 @@ public final class AiMatchStatsTracker {
         LAST_GIVE_UP.clear();
         LAST_COVER.clear();
         switches = kills = deaths = openDeaths = stuck = revives = interrupted = 0;
+        diedRunning = diedHealingInOpen = healsCompleted = 0;
+        shotsFired = shotsHit = headshots = 0;
+        GADGETS.clear();
+        OSCILLATIONS.clear();
+        STUCK_SPOTS.clear();
+        LAST_CHANGE.clear();
+        HEAL_PHASE.clear();
+        startTick = lastTick = -1;
+        botPeak = 0;
         exported = false;
     }
 
     // ── 埋點 ─────────────────────────────────────────────────────────────────
 
     /** 每 tick：這位站著的 AI 目前在哪個狀態。 */
-    static void tick(UUID ai, Mode mode) {
+    static void tick(UUID ai, Mode mode) { tick(ai, mode, 0, 0); }
+
+    /** healPhase = 撤退補血階段（見 HEAL_PHASE）；now = 這 tick 的時間（偵測來回切換用）。 */
+    static void tick(UUID ai, Mode mode, int healPhase, long now) {
         ensure();
         TICKS.merge(mode, 1L, Long::sum);
-        LAST.put(ai, mode);
+        Mode prev = LAST.put(ai, mode);
+        if (healPhase > 0) HEAL_PHASE.put(ai, healPhase);
+        else HEAL_PHASE.remove(ai);
+        if (startTick < 0) startTick = now;
+        lastTick = Math.max(lastTick, now);
+        if (prev != null && prev != mode) {
+            long[] last = LAST_CHANGE.get(ai); // {從, 到, tick}
+            if (last != null && last[0] == mode.ordinal() && last[1] == prev.ordinal() && now - last[2] <= OSCILLATION_WINDOW) {
+                // 2 秒內 A→B 又 B→A：記一次來回，名稱固定（依狀態順序排序）
+                Mode a = prev.ordinal() < mode.ordinal() ? prev : mode, b = a == prev ? mode : prev;
+                OSCILLATIONS.merge(a.name() + "<->" + b.name(), 1, Integer::sum);
+            }
+            LAST_CHANGE.put(ai, new long[] { prev.ordinal(), mode.ordinal(), now });
+        }
+    }
+
+    /** AI 開了一槍。 */
+    static void shotFired() {
+        ensure();
+        shotsFired++;
+    }
+
+    /** AI 的子彈打中了人。 */
+    public static void onShotHit(boolean headshot) {
+        ensure();
+        shotsHit++;
+        if (headshot) headshots++;
+    }
+
+    /** AI 實際用掉一件道具（煙霧彈、手榴彈、閃光彈、醫療品、特殊道具…）。 */
+    static void gadget(String kind) {
+        ensure();
+        GADGETS.merge(kind, 1, Integer::sum);
+    }
+
+    /** 成功打完一次補品。 */
+    static void healCompleted(UUID ai) {
+        ensure();
+        healsCompleted++;
+        gadget("medical");
     }
 
     static void stateSwitch() {
@@ -102,6 +173,25 @@ public final class AiMatchStatsTracker {
     static void stuck() {
         ensure();
         stuck++;
+    }
+
+    /** 卡住脫困：順便記下卡在哪個方塊（往移動方向的前方、腳下、頭頂找第一個非空氣的方塊）。 */
+    static void stuck(ServerLevel level, BlockPos feet, Vec3 dir) {
+        stuck();
+        try {
+            Vec3 d = dir.multiply(1, 0, 0 + 1);
+            BlockPos ahead = d.lengthSqr() < 0.01 ? feet : feet.offset((int) Math.round(d.normalize().x), 0, (int) Math.round(d.normalize().z));
+            BlockPos[] around = { ahead, ahead.above(), feet.above(), feet, feet.below() };
+            for (BlockPos p : around) {
+                BlockState state = level.getBlockState(p);
+                if (state.isAir()) continue;
+                String name = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+                STUCK_SPOTS.merge(name + " @ (" + p.getX() + ", " + p.getY() + ", " + p.getZ() + ")", 1, Integer::sum);
+                return;
+            }
+        } catch (RuntimeException ignored) {
+            // 統計不影響行為
+        }
     }
 
     static void giveUp(UUID rescuer, UUID victim, GiveUp reason, long now) {
@@ -127,6 +217,19 @@ public final class AiMatchStatsTracker {
         Mode mode = LAST.getOrDefault(victim.getUUID(), Mode.EXPLORE);
         DOWNED_IN.put(victim.getUUID(), mode);
         DOWNED_OPEN.put(victim.getUUID(), mode == Mode.SEEK_COVER_ENGAGE && ai.coverSpot() == null);
+        noteHealDeath(victim.getUUID(), mode);
+    }
+
+    /** 倒地（或淘汰）當下若在撤退補血：分成「跑向掩體途中」與「空地讀條」兩種死法，每個人每次倒地只算一次。 */
+    private static void noteHealDeath(UUID id, Mode mode) {
+        if (mode != Mode.RETREAT_HEAL) {
+            HEAL_PHASE.remove(id);
+            return;
+        }
+        Integer phase = HEAL_PHASE.remove(id);
+        if (phase == null || phase == 0 || phase == 1) diedRunning++;
+        else if (phase == 3) diedHealingInOpen++;
+        // phase == 2：有遮蔽下被打死，不算進這兩類
     }
 
     /** 大逃殺：有人被扶起。 */
@@ -238,6 +341,28 @@ public final class AiMatchStatsTracker {
         JsonObject sw = new JsonObject();
         toggles.forEach(sw::addProperty);
         root.add("toggles", sw);
+        // ── 計畫書 05：新增的細分診斷（原有欄位完全不動）──
+        JsonObject meta = new JsonObject();
+        meta.addProperty("mode", "battle_royale");
+        meta.addProperty("aiTier", AiDifficultyResolver.global().name());
+        meta.addProperty("botCount", Math.max(botPeak, LAST.size()));
+        meta.addProperty("durationSeconds", startTick < 0 ? 0 : Math.max(0, (lastTick - startTick) / 20));
+        root.add("meta", meta);
+        JsonObject heal = new JsonObject();
+        heal.addProperty("diedWhileRunning", diedRunning);
+        heal.addProperty("diedHealingInOpen", diedHealingInOpen);
+        heal.addProperty("healsCompleted", healsCompleted);
+        root.add("retreatHealBreakdown", heal);
+        JsonObject gear = new JsonObject();
+        gear.addProperty("shotsFired", shotsFired);
+        gear.addProperty("shotsHit", shotsHit);
+        gear.addProperty("headshots", headshots);
+        JsonObject used = new JsonObject();
+        GADGETS.forEach(used::addProperty);
+        gear.add("gadgetsUsed", used);
+        root.add("combatAndGadgets", gear);
+        root.add("topStateOscillations", top(OSCILLATIONS, 3));
+        root.add("stuckHotspots", top(STUCK_SPOTS, 3));
         try {
             Path dir = FMLPaths.GAMEDIR.get().resolve("logs").resolve("provinggrounds").resolve("ai_stats");
             Files.createDirectories(dir);
@@ -248,6 +373,14 @@ public final class AiMatchStatsTracker {
             ProvingGroundsMod.LOGGER.warn("AI stats export failed: {}", e.toString());
             return null;
         }
+    }
+
+    /** 取次數最多的前 n 筆。 */
+    private static JsonObject top(Map<String, Integer> counts, int n) {
+        JsonObject out = new JsonObject();
+        counts.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(n)
+            .forEach(e -> out.addProperty(e.getKey(), e.getValue()));
+        return out;
     }
 
     /** 匯出成功才清空計數器；回傳檔案路徑。 */

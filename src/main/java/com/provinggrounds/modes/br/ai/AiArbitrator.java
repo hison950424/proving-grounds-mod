@@ -54,6 +54,9 @@ final class AiArbitrator {
     private float lastRatio = 1;
     /** 進入撤退狀態的時間（尋點超時保底用）、貼臉反打持續到的時間。 */
     private long retreatSince, counterUntil;
+    /** 計畫書 02：進入對槍／進攻／警戒後的最短駐留（遲滯鎖）；只有血量 < 25% 或 4 格內貼臉可以打破。 */
+    private long dwellUntil;
+    private static final int DWELL_TICKS = 35;
     /** 最後一次由仲裁器接管身體的 tick（微操層只在這時疊加）。 */
     long actedAt = -1;
     @Nullable private Vec3 spot;
@@ -276,10 +279,13 @@ final class AiArbitrator {
         boolean cornered = !armed() && target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 4 * 4;
         boolean rush = TeamTactics.advantage(brain);
         boolean urgent = interrupted || crossed || (cornered && state != State.PUSH) || (rush && !wasRush);
+        // 遲滯鎖：駐留期間（35 tick）擋住一般切換；血量 < 25% 或有人貼到 4 格內才可以強制打破
+        boolean closeFace = target != null && target.visible && target.pos.distanceToSqr(self.position()) < 4 * 4;
+        boolean dwelling = state != null && state != State.RETREAT && now < dwellUntil && hp >= 0.25f && !closeFace;
         wasRush = rush;
         interrupted = false;
         // 情報失效、也沒有進行中的戰術：離開戰鬥
-        if (!brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
+        if (!dwelling && !brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
             && !brain.retaliate.active() && !brain.suppression.confused() && now >= variantUntil) {
             switchTo(null, context(target));
             state = null;
@@ -288,7 +294,7 @@ final class AiArbitrator {
             return;
         }
         State want = desired(target, cornered);
-        if (state == null || (want != state && (urgent || now >= lockUntil))) {
+        if (state == null || (want != state && !dwelling && (urgent || now >= lockUntil))) {
             if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
             if (state != want) switchTo(null, context(target)); // 換主狀態：先中止上一個模組
             state = want;
@@ -298,6 +304,7 @@ final class AiArbitrator {
             variantUntil = 0;
             detail = "";
             spot = null;
+            dwellUntil = now + DWELL_TICKS;
             int base = AiConfig.lockTicks();
             lockUntil = now + base - 5 + self.getRandom().nextInt(11);
         }
@@ -321,15 +328,43 @@ final class AiArbitrator {
             && self.serverLevel().canSeeSky(self.blockPosition().above());
         // 救援或掩護中、殘血又沒藥：不盲目逃跑，就近架槍反打
         boolean standGround = standGround();
-        if (!standGround && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target)
+        // 空地沒掩體又沒煙：不站樁補血、不背對敵人逃跑，直接邊退邊打（2 秒內不重進撤退）
+        boolean openField = now - brain.support.openFieldAt < 40 && seen;
+        if (!standGround && !openField && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target)
             || brain.retaliate.retreating() || (variant == Variant.FAKE_RETREAT && now < variantUntil))) return State.RETREAT;
         if (guarding() || (seen && now < closeUntil)) return State.COVER; // 貼臉突發：反打
         // 優勢窗口：沒有殘血的人一起壓上
         if (TeamTactics.advantage(brain) && ratio() >= AiConfig.advantageHealth()) return State.PUSH;
-        if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)
-            || canPursue(target) || (!seen && brain.retaliate.flanking())) return State.PUSH;
+        if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
+        // 計畫書 02／04：中遠距接敵先對槍；只有被指派的側翼、或有理由（敵人殘血／補血換彈／隊友正面牽制）才側翼包抄
+        if (flankAllowed(target) && (canPursue(target) || (!seen && brain.retaliate.flanking()) || splitFlank(target))) return State.PUSH;
         if (seen || (target != null && !target.rough && !target.shared && now - target.seenTick < 80)) return State.COVER;
         return State.SEARCH;
+    }
+
+    /** 兩人以上交戰同一目標、而且自己被指派側翼（目標看得到、中遠距、血量夠）。 */
+    private boolean splitFlank(@Nullable AiSenses.Contact target) {
+        if (target == null || !target.visible || ratio() < AiConfig.pushRatio()
+            || target.pos.distanceToSqr(self.position()) <= 12 * 12) return false;
+        return squad().isFlanker(self.getUUID(), brain.now) && target.id.equals(squad().focusEnemy(brain.now));
+    }
+
+    /**
+     * 能不能走側翼：兩人以上分工時只有被指派的側翼手可以；其他情況 12 格內自由，
+     * 12 格以外要敵人殘血、敵人在補血換彈、或隊友已經正面架槍牽制。
+     */
+    private boolean flankAllowed(@Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        if (target == null) return true;
+        TeamBlackboard sq = squad();
+        if (sq.mustHoldCover(self.getUUID(), target.id, now)) return false;
+        if (sq.isFlanker(self.getUUID(), now) && target.id.equals(sq.focusEnemy(now))) return true;
+        if (target.pos.distanceToSqr(self.position()) <= 12 * 12) return true;
+        if (target.id.equals(sq.priorityFocus(now))) return true; // 殘血、補血或換彈中
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m != self && m.fightingFromCover(target.id)) return true; // 隊友已正面架槍
+        }
+        return false;
     }
 
     private boolean standGround() {
@@ -501,10 +536,15 @@ final class AiArbitrator {
             }
         }
         if (from == null) return false;
+        // 撤退的前 1.5 秒敵人還看得到：槍口對著敵人邊側身後退邊點射壓制，不把後背丟給敵人
+        boolean sideStep = target != null && target.visible && brain.now - retreatSince < 30 && armed();
+        if (sideStep) brain.combat.suppress(target);
         if (!brain.support.moveToCover(from) && !brain.support.hasCover()) {
-            Vec3 away = self.position().subtract(from).multiply(1, 0, 1);
-            away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
-            brain.travelFlat(brain.zoneClamp(self.position().add(away.scale(14))), 2);
+            // 附近找不到掩體：不背對敵人直線逃跑，讓出去改邊退邊打（空地且沒煙時由 openField 擋住再進撤退）
+            if (!brain.support.coverPending()) {
+                brain.support.openFieldAt = brain.now;
+                return false;
+            }
         } else if (brain.move.lengthSqr() < 0.01 && !brain.support.coverPending()) { // 已經在掩體後又打不了藥：讓出去對槍或做別的
             return false;
         }
@@ -782,11 +822,31 @@ final class AiArbitrator {
             detail = "側翼搜剿";
             return true;
         }
+        if (splitFlank(target) && flankRoute(target)) return true;
         if (canPursue(target) && fight(target, true)) {
             detail = "追擊搜剿";
             return true;
         }
         return false;
+    }
+
+    /** 側翼手：朝正面壓制手的 70 度側邊繞到離目標約 14 格的位置，途中照樣朝目標壓制射擊。 */
+    private boolean flankRoute(AiSenses.Contact target) {
+        TeamBlackboard sq = squad();
+        int side = sq.flankSide(self.getUUID(), target.id, brain.now);
+        if (side == 0) return false;
+        Vec3 dir = sq.suppressDir().yRot((float) (side * Math.toRadians(70)));
+        Vec3 want = target.pos.add(dir.scale(14));
+        BlockPos p = AiNavigator.standPos(self.serverLevel(), want.x, self.getY(), want.z);
+        if (p == null || Math.abs(p.getY() - self.getY()) > 4 || !brain.zoneSafe(Vec3.atBottomCenterOf(p))
+            || Vec3.atBottomCenterOf(p).distanceToSqr(self.position()) < 4 * 4) return false;
+        useCombat(target);
+        brain.combat.suppress(target);
+        brain.walkTo(Vec3.atBottomCenterOf(p), 2);
+        brain.acceptRefusal();
+        detail = "側翼包抄";
+        brain.state = "側翼包抄";
+        return true;
     }
 
     /** 優勢窗口：看得到就邊打邊逼近，看不到就朝破綻位置壓上。 */

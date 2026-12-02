@@ -243,7 +243,7 @@ final class AiBrain {
         if (effects.rooted()) holdStill(); // 定身中不算卡住
         watchdog();
         apply();
-        AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode()); // 只記錄，不影響行為
+        AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode(), support.healPhase(), now); // 只記錄，不影響行為
     }
 
     // ── 三層狀態機 ───────────────────────────────────────────────────────────
@@ -333,6 +333,23 @@ final class AiBrain {
         return fresh;
     }
 
+    /**
+     * 計畫書 02：搜刮（開箱、撿東西）時每 5 tick 掃一次 24 格內的敵方腳步聲與槍聲，
+     * 一有近身威脅就中斷搜刮、鎖住 2 秒不准再搜（改由聽聲預瞄與交戰接手，進掩體接戰）。
+     */
+    private boolean checkLootAlert() {
+        if (now % 5 != 0 || (loot.target() == null && loot.groundTarget() == null)) return false;
+        for (AiHearing.Heard h : hearing.recent()) {
+            if (now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 24 * 24) continue;
+            AISoundEventBus.Kind k = h.kind();
+            if (k != AISoundEventBus.Kind.WALK && k != AISoundEventBus.Kind.SPRINT && k != AISoundEventBus.Kind.GUNFIRE) continue;
+            loot.interrupt();
+            closeThreatUntil = Math.max(closeThreatUntil, now + 40);
+            return true;
+        }
+        return false;
+    }
+
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
@@ -347,6 +364,8 @@ final class AiBrain {
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
         boolean interrupt = checkEmergency() | checkCloseThreat() | ambushedUpClose;
         if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
+        if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
+        interrupt |= checkLootAlert();
         if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
             TeamBlackboard squadNow = TeamBlackboard.of(self.getUUID());
             if (isCommander()) {
@@ -1237,7 +1256,7 @@ final class AiBrain {
         boolean again = now - lastReset < 600;
         lastReset = now;
         resets++;
-        AiMatchStatsTracker.stuck();
+        AiMatchStatsTracker.stuck(self.serverLevel(), self.blockPosition(), move.lengthSqr() > 0.01 ? move : self.getLookAngle());
         dogPos = p;
         dogTick = now;
         loot.abandon();

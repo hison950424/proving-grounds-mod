@@ -236,7 +236,7 @@ public final class AiRescue {
             crawlCandidate = null;
         }
         nextCrawlSearch = now + 20;
-        double[] radii = { 1.5, 3, 4.5, 6, 8, 10, 13 };
+        double[] radii = { 1.5, 3, 4.5, 6, 8, 10, 13, 15 };
         List<AiPlayer> mates = TeamBlackboard.mates(self);
         while (crawlNext < radii.length * 12) {
             if (!brain.rays.available(now)) return;
@@ -343,7 +343,18 @@ public final class AiRescue {
         if (threats.isEmpty()) return true;
         // 瀕死緊急放寬：只要有矮掩體擋著，或一顆煙罩在人身上就搶拉
         if (dying(info) && (solidCovered(threats, info.pos, 2.0) || brain.senses.smokeCovers(info.pos))) return true;
-        return !exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || covered(threats, info.pos));
+        if (!exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || covered(threats, info.pos))) return true;
+        return shelteredEnough(info, threats);
+    }
+
+    /**
+     * 計畫書 03：倒地隊友在室內，或跟所有已知敵人之間視線都被實心方塊完全擋住，
+     * 而且 14 格內沒有直接交火的敵人：不用煙也可以直接去扶（共用 {@link AiCoverEvaluator}）。
+     */
+    private boolean shelteredEnough(DownedAlertInfo info, List<Vec3> threats) {
+        if (AiCoverEvaluator.nearestThreat(info.pos, threats) <= 14) return false;
+        return AiCoverEvaluator.isIndoors(self.serverLevel(), info.pos)
+            || AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), info.pos, threats, AiCoverEvaluator.DOWNED);
     }
 
     /** 這個倒地點在不在生效中的救援禁區裡（順便解除條件已達成的禁區）。 */
@@ -532,7 +543,7 @@ public final class AiRescue {
                     squad.rescueSmoke.put(info.victim, now);
                     return true;
                 }
-                return holdPost(info);
+                if (!shelteredEnough(info, threats)) return holdPost(info); // 隊友已躲好：沒煙也直接過去
             }
             show(smokeUp ? "[救援判定: 煙幕掩護生效-執行安全救援]" : "[救援判定: 掩體遮蔽-執行安全救援]");
             squad.rescueActive = now;

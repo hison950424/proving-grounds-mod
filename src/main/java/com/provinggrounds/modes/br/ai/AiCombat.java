@@ -125,6 +125,7 @@ final class AiCombat {
         int keep = AiTuning.MEMORY_TICKS + 80;
         TeamBlackboard own = TeamBlackboard.of(self.getUUID());
         UUID squadFocus = brain.now < own.releaseUntil && own.releaseFocus != null ? own.releaseFocus : own.focusEnemy(brain.now);
+        UUID priority = own.priorityFocus(brain.now);
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             long age = brain.now - c.seenTick;
             if (c.visible && age > 4) c.visible = false;
@@ -133,6 +134,7 @@ final class AiCombat {
             if (c.shared) score += 20;
             if (BattleRoyaleMode.get().isDowned(c.id)) score += 60; // 站著的敵人優先
             if (c.id.equals(squadFocus)) score -= 12; // 小隊集火目標
+            if (c.id.equals(priority) && c.visible && c.pos.distanceToSqr(self.position()) <= 25 * 25) score -= 70; // 殘血集火（計畫書 04）
             if (score < bestScore) {
                 bestScore = score;
                 best = c;
@@ -572,6 +574,7 @@ final class AiCombat {
             case NO_AMMO -> TaczBot.reload(self);
             case FAILED -> holdFireUntil = now + 10;
             case FIRED -> { // 遠距離點射：打幾發停一下讓槍口收回
+                AiMatchStatsTracker.shotFired();
                 String type = AiItems.gunType(self.getMainHandItem());
                 if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("dmr") || type.equals("smg") || type.equals("mg"))
                     && ++burst >= burstLimit) {
@@ -1111,6 +1114,7 @@ final class AiCombat {
         self.releaseUsingItem();
         throwTicks = -1;
         throwAt = null;
+        cookHold = -1;
     }
 
     // ── 給拉扯、規避、決賽圈用 ───────────────────────────────────────────────
@@ -1174,6 +1178,42 @@ final class AiCombat {
         return throwNow(AiItems.EXPLOSIVES, target);
     }
 
+    /**
+     * 可以掐雷的定時引信手雷：{ 預備 tick, 引信 life_time, 出手初速, 重力 }（對應各手雷資料的 prepare_time／life_time／initial_speed／gravity）。
+     * 碰地瞬爆型（煙、閃光、燃燒瓶）與沒開 cookable 的 RGN 不在表內，維持原本的投擲流程。
+     */
+    private static final java.util.Map<String, double[]> COOK = java.util.Map.of(
+        "lrtactical:m67", new double[] { 5, 50, 1.1, 0.07 },
+        "suffuse:m24", new double[] { 20, 75, 0.9, 0.07 },
+        "suffuse:m24_cluster", new double[] { 20, 75, 0.7, 0.09 });
+    /** 引信安全緩衝：飛行時間再多留這麼多 tick，避免半空中提前爆。 */
+    private static final int COOK_BUFFER = 4;
+    private String throwId = "";
+    /** 這次投擲要握住幾 tick 才放開（-1 = 還沒算）。 */
+    private int cookHold = -1;
+
+    /** 這次投擲握幾 tick：預備拔插銷 + 掐雷 T_cook = max(0, 引信 - 飛行 - 緩衝)；不能掐的照舊 24。 */
+    private int holdTicks() {
+        double[] spec = COOK.get(throwId);
+        if (spec == null || throwAt == null) return 24;
+        if (cookHold < 0) {
+            int flight = AiBallistics.flightTicks(self.getEyePosition(), throwAt, spec[2], spec[3], highToss);
+            int cook = flight < 0 || flight + COOK_BUFFER >= spec[1] ? 0 : (int) spec[1] - flight - COOK_BUFFER;
+            cookHold = (int) spec[0] + cook;
+        }
+        return cookHold;
+    }
+
+    /** 被擊倒、震暈等：握著的手雷直接鬆手，照原版物理掉在身邊、依剩餘引信爆炸（不會憑空消失）。 */
+    void dropThrow() {
+        if (throwTicks < 0) return;
+        self.releaseUsingItem();
+        throwTicks = -1;
+        throwAt = null;
+        pendingToss = null;
+        cookHold = -1;
+    }
+
     private boolean throwNow(Set<String> ids, Vec3 target) {
         if (throwTicks >= 0 || brain.effects.brainwashed()) return false; // 洗腦：切不到投擲物
         int from = AiItems.findThrowable(self, ids);
@@ -1184,6 +1224,10 @@ final class AiCombat {
         if (!ids.contains(AiItems.throwableId(stack))) return false;
         self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
+        throwId = AiItems.throwableId(stack);
+        cookHold = -1;
+        AiMatchStatsTracker.gadget(ids == AiItems.SMOKE ? "smoke" : ids == AiItems.FLASH ? "flash" : ids == AiItems.EXPLOSIVES ? "grenade"
+            : ids == AiItems.FIRE ? "molotov" : "throwable");
         throwAt = target;
         lowToss = false;
         highToss = false;
@@ -1194,6 +1238,10 @@ final class AiCombat {
     /** 投擲進行中回傳 true（這 tick 只做投擲）。 */
     boolean tickThrow() {
         if (throwTicks < 0 || throwAt == null) return false;
+        if (brain.status.stunned || BattleRoyaleMode.get().isDowned(self.getUUID())) { // 掐雷中被打斷：鬆手掉落
+            dropThrow();
+            return false;
+        }
         double dx = throwAt.x - self.getX(), dz = throwAt.z - self.getZ(), dy = throwAt.y - self.getEyeY();
         double h = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f;
@@ -1209,7 +1257,7 @@ final class AiCombat {
         brain.look(yaw, pitch);
         // 預備投擲時也左右移動
         brain.move = new Vec3(-dz, 0, dx).normalize().scale((brain.now / 10) % 2 == 0 ? 0.6 : -0.6);
-        if (++throwTicks >= 24) release(false);
+        if (++throwTicks >= holdTicks()) release(false);
         return true;
     }
 }
