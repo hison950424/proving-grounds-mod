@@ -239,9 +239,11 @@ public final class PlanGSpecials {
         final java.util.List<Vec3> points = new java.util.ArrayList<>();
         Vec3 head, dir;
         final long start;
+        final int id;
         final Map<UUID, Long> burned = new HashMap<>();
         Wall(ServerLevel level, UUID owner, Vec3 head, Vec3 dir, long start) {
             this.level = level; this.owner = owner; this.head = head; this.dir = dir; this.start = start;
+            this.id = (int) ((start * 31L + owner.hashCode()) & 0x7fffffff);
         }
     }
     private static final java.util.List<Wall> WALLS = new java.util.ArrayList<>();
@@ -284,13 +286,8 @@ public final class PlanGSpecials {
                 }
                 w.head = new Vec3(w.head.x, y, w.head.z);
                 w.points.add(w.head);
-            }
-            if (now % 2 == 0) {
-                for (int i = 0; i < w.points.size(); i += 5) {
-                    Vec3 q = w.points.get(i);
-                    w.level.sendParticles(ParticleTypes.FLAME, q.x, q.y + w.level.getRandom().nextDouble() * 4, q.z, 2, 0.15, 0.1, 0.15, 0.01);
-                    w.level.sendParticles(ParticleTypes.LARGE_SMOKE, q.x, q.y + 2 + w.level.getRandom().nextDouble() * 2, q.z, 1, 0.2, 0.2, 0.2, 0.0);
-                }
+                PGNetwork.sendToAll(new com.provinggrounds.network.SpecialFxPacket(com.provinggrounds.network.SpecialFxPacket.WALL,
+                    w.id, (int) (140 - age), w.head.x, w.head.y, w.head.z)); // 客戶端自己畫牆（不用粒子）
             }
             for (LivingEntity t : Targets.all(w.level)) { // 穿過或碰到的人（含自己）灼燒 3 秒、每秒 5 傷害
                 Long last = w.burned.get(t.getUUID());

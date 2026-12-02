@@ -23,6 +23,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte AIM_TARGET = 6;
     /** 攝影機改看某個實體：a = 實體編號 + 1（0 = 還原）。視角互換與無人機用。 */
     public static final byte CAMERA = 7;
+    /** 火牆新增一個牆點：a = 牆編號、b = 剩餘 tick、(x, y, z) = 牆點（客戶端 ClientFireWall 畫牆）。 */
+    public static final byte WALL = 8;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 
