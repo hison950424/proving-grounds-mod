@@ -1018,7 +1018,9 @@ public class MainMenuScreen extends Screen {
                 else if (hover && op) g.fill(x, ry, x + w, ry + ROW_H, 0x20FFFFFF);
                 if (!e.spectator()) g.drawString(font, e.ready() ? "✔" : "·", x + 12, ry + 2, e.ready() ? READY : TEXT_DIM, false);
                 String name = e.name() + (e.op() ? Tr.t("lobby.admin_tag") : "") + (e.joinPending() ? Tr.t("lobby.pending_tag") : "");
-                g.drawString(font, font.plainSubstrByWidth(name, w - 26), x + 22, ry + 2, row.color(), false);
+                String tier = e.team() == -3 ? AiTierLabel.suffix(e.name()) : ""; // AI 列：名字後面接強度標籤（先截名字，標籤不被截掉）
+                int tierW = tier.isEmpty() ? 0 : font.width(tier);
+                g.drawString(font, font.plainSubstrByWidth(name, w - 26 - tierW) + tier, x + 22, ry + 2, row.color(), false);
             }
         }
         if (list.size() > visible) {
