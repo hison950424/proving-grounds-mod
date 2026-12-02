@@ -539,8 +539,8 @@ public final class AiRescue {
             brain.state = "扶起隊友";
             CoverPlan plan = coverPlan(info, threats);
             if (plan != null) { // 倒地者旁邊有掩體：先到掩體後方，一格高掩體要趴下才讀條
-                boolean near = self.position().distanceToSqr(plan.stand()) <= 0.9 * 0.9 || mate.distanceTo(self) <= 1.2;
-                if (!near) {
+                boolean atCover = self.position().distanceToSqr(plan.stand()) <= 0.9 * 0.9 || mate.distanceTo(self) <= 1.2;
+                if (!atCover) {
                     show("[救援判定: 移動至掩體後方]");
                     brain.walkTo(plan.stand(), 0.5);
                     brain.sprint = false;
