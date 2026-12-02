@@ -1184,8 +1184,8 @@ final class AiCombat {
      */
     private static final java.util.Map<String, double[]> COOK = java.util.Map.of(
         "lrtactical:m67", new double[] { 5, 50, 1.1, 0.07 },
-        "suffuse:m24", new double[] { 20, 75, 0.9, 0.07 },
-        "suffuse:m24_cluster", new double[] { 20, 75, 0.7, 0.09 });
+        "suffuse:m24", new double[] { 5, 55, 0.9, 0.07 },
+        "suffuse:m24_cluster", new double[] { 5, 55, 0.7, 0.09 });
     /** 引信安全緩衝：飛行時間再多留這麼多 tick，避免半空中提前爆。 */
     private static final int COOK_BUFFER = 4;
     private String throwId = "";
@@ -1202,6 +1202,28 @@ final class AiCombat {
             cookHold = (int) spec[0] + cook;
         }
         return cookHold;
+    }
+
+    /** 轉向保底：掐雷手雷出手前，準心要對準目標（水平與俯仰偏差在閾值內），否則最多握到第 10 tick。 */
+    private static final int AIM_HOLD_MIN = 10;
+    private static final float AIM_TOLERANCE = 8f;
+
+    /**
+     * 這 tick 能不能放手。24 型、集束、M67 共用：先握滿 預備 + 掐雷；
+     * 還沒對準就等到「對準」或「第 10 tick」；等轉向的這幾 tick 引信照樣在燒，
+     * 所以若再等會讓 飛行 + 緩衝 超過剩餘引信，就不等了直接放手。
+     */
+    private boolean releaseReady(float yaw, float pitch) {
+        int hold = holdTicks();
+        if (throwTicks < hold) return false;
+        double[] spec = COOK.get(throwId);
+        if (spec == null) return true; // 不能掐的投擲物：維持原本流程
+        boolean aimed = Math.abs(Mth.wrapDegrees(self.getYRot() - yaw)) <= AIM_TOLERANCE
+            && Math.abs(Mth.wrapDegrees(self.getXRot() - pitch)) <= AIM_TOLERANCE;
+        if (aimed || throwTicks >= AIM_HOLD_MIN) return true;
+        double burned = throwTicks - spec[0]; // 預備結束後已經燒掉的引信
+        int flight = AiBallistics.flightTicks(self.getEyePosition(), throwAt, spec[2], spec[3], highToss);
+        return flight >= 0 && burned + 1 + flight + COOK_BUFFER >= spec[1];
     }
 
     /** 被擊倒、震暈等：握著的手雷直接鬆手，照原版物理掉在身邊、依剩餘引信爆炸（不會憑空消失）。 */
@@ -1257,7 +1279,8 @@ final class AiCombat {
         brain.look(yaw, pitch);
         // 預備投擲時也左右移動
         brain.move = new Vec3(-dz, 0, dx).normalize().scale((brain.now / 10) % 2 == 0 ? 0.6 : -0.6);
-        if (++throwTicks >= holdTicks()) release(false);
+        throwTicks++;
+        if (releaseReady(yaw, pitch)) release(false);
         return true;
     }
 }
