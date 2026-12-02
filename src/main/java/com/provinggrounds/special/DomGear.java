@@ -166,6 +166,7 @@ public final class DomGear {
 
     /** 強度：1 弱、2 中、3 強、0 團隊模式不能用。 */
     public static int tier(SpecialType t) {
+        if (t == SpecialType.RESKYDIVE || t == SpecialType.RESKYDIVE_GROUP || t == SpecialType.RESKYDIVE_TARGET) return 0; // 跳傘器只有大逃殺能用（連設定覆寫也不行）
         try {
             List<? extends String> list = PGConfig.SERVER.arena.domGearTiers.get();
             if (list != cachedList) {

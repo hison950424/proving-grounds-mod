@@ -90,7 +90,7 @@ public final class ClientPlanG {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
         LocalPlayer p = Minecraft.getInstance().player;
-        if (p != null && p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) { event.setCanceled(true); return; }
+        if (p != null && (p.hasEffect(SpecialRegistry.DRONE_CTRL.get()) || p.hasEffect(SpecialRegistry.VIEW_SWAP.get()))) { event.setCanceled(true); return; } // 無人機遙控、視角互換：看不到自己的手
         if (p != null && p.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) { // 全反擊護盾：第一人稱畫一面舉起的變色盾牌
             event.setCanceled(true);
             var ps = event.getPoseStack();
@@ -135,8 +135,13 @@ public final class ClientPlanG {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onHideHud(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
         LocalPlayer p = Minecraft.getInstance().player;
-        if (p == null || !p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) return;
+        if (p == null) return;
+        boolean drone = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
+        boolean swap = p.hasEffect(SpecialRegistry.VIEW_SWAP.get()); // 視角互換：只隱藏快捷欄與物品名稱
+        if (!drone && !swap) return;
         var id = event.getOverlay();
+        if (!drone && id != net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.HOTBAR.type()
+            && id != net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.ITEM_NAME.type()) return;
         if (id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.HOTBAR.type()
             || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.PLAYER_HEALTH.type()
             || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.FOOD_LEVEL.type()

@@ -44,9 +44,9 @@ public final class ZoneFx {
         zone(level, center, RING, radius, 0, rgb12, ticks);
     }
 
-    /** 包住某個生物身體的半透明外殼（燃燒、過熱、無實體化），ticks 要略大於呼叫間隔。 */
+    /** （已停用）原本是包住某個生物身體的半透明外殼；現在什麼都不畫。 */
     public static void body(ServerLevel level, net.minecraft.world.entity.Entity e, int rgb12, int ticks) {
-        zone(level, e.position(), CYLINDER, Math.max(0.4, e.getBbWidth() * 0.8), e.getBbHeight() + 0.1, rgb12, ticks);
+        // 特殊道具修復計畫 06：跟隨玩家本體移動的貼身圓形光環會遮擋視野，一律不再畫（保留方法讓呼叫端不用改）
     }
 
     /** 兩點之間畫一條線（絆線雷射用），只送給指定觀看者。id 要兩端一致。 */

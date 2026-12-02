@@ -50,9 +50,9 @@ public enum SpecialType {
     GAMBLER_ROD_PLUS("gambler_rod_plus", "沒救的賭徒釣竿", "Hopeless Gambler's Rod", "各 25%：掉 2 個特殊道具＋最大生命 +10｜掉 4 個＋最大生命 +20｜受 50 傷害、最大生命 -10、震盪 5 秒｜受 100 傷害、最大生命 -20、震盪 5 秒", 0xB02020),
     THOR_HAMMER("thor_hammer", "雷神錘", "Thor's Hammer", "準心指的地點水平半徑 10 格內每 0.2 秒隨機落 3 道雷，持續 5 秒（包括自己）", 0x80A0FF),
     THOR_HAMMER_PLUS("thor_hammer_plus", "雷神錘加強版", "Thor's Hammer+", "準心指的地點水平半徑 10 格內的所有玩家，每 0.5 秒被雷打中一次，持續 5 秒（包括自己）", 0x4060FF),
-    RESKYDIVE("reskydive", "重新跳傘器", "Re-Skydiver", "把自己傳送到目前位置上方 300 格，重新跳傘（所有模式皆可使用）", 0x60B0E0),
-    RESKYDIVE_GROUP("reskydive_group", "多人重新跳傘器", "Group Re-Skydiver", "自身半徑 5 格內所有玩家（包括自己）傳送到你上方 300 格，重新跳傘（所有模式皆可使用）", 0x3090C0),
-    RESKYDIVE_TARGET("reskydive_target", "多人重新跳傘指定器", "Targeted Re-Skydiver", "準心指的地點水平半徑 5 格內所有玩家傳送到你上方 300 格，重新跳傘（所有模式皆可使用）", 0x2070A0),
+    RESKYDIVE("reskydive", "重新跳傘器", "Re-Skydiver", "把自己傳送到目前位置上方 300 格，重新跳傘（只能在大逃殺使用）", 0x60B0E0),
+    RESKYDIVE_GROUP("reskydive_group", "多人重新跳傘器", "Group Re-Skydiver", "自身半徑 5 格內所有玩家（包括自己）傳送到你上方 300 格，重新跳傘（只能在大逃殺使用）", 0x3090C0),
+    RESKYDIVE_TARGET("reskydive_target", "多人重新跳傘指定器", "Targeted Re-Skydiver", "準心指的地點水平半徑 5 格內所有玩家傳送到你上方 300 格，重新跳傘（只能在大逃殺使用）", 0x2070A0),
     // ── 計畫書 9：新增 17 種特殊道具 ──
     LOOK_UP_ONE("look_up_one", "欸你看", "Hey Look!", "強制以自身半徑 20 格內距離自己最近的敵人看向最上方", 0xF0D060),
     LOOK_UP_ALL("look_up_all", "欸你們看", "Hey Everyone Look!", "強制以自身半徑 20 格內所有人（包含自己）看向最上方", 0xE0B030),
@@ -95,7 +95,7 @@ public enum SpecialType {
     BLIND_SNIPER("blind_sniper", "盲狙大師", "Blind Sniper", "半徑 15 格內所有人（含自己）8 秒內不能開鏡，只能腰射", 0x909090),
     HEAVY_GUN("heavy_gun", "這把槍太重了", "This Gun Is Heavy", "15 格內最近的敵人 6 秒內開鏡速度慢 3 倍、移動速度 -30%", 0x707070),
     EMPTY_MAG("empty_mag", "你媽有告訴你你忘記換彈了嗎", "Forgot To Reload", "15 格內最近的敵人手上那把槍的子彈瞬間清空，必須換彈", 0xB09060),
-    UPDRAFT("updraft", "升空風場", "Updraft", "投出（一直反彈到碰地板），落地處升起 12 格高的上升氣流 12 秒，進去的人被往上吹", 0x80E0E0),
+    UPDRAFT("updraft", "升空風場", "Updraft", "投出（一直反彈到碰地板），落地處升起 17 格高、半徑加大 1 格的上升氣流 12 秒，進去的人被往上吹", 0x80E0E0),
     QUICK_CEMENT("quick_cement", "快乾水泥", "Quick Cement", "投出（一直反彈到碰地板），落地處築起寬 4 格、高 2 格的水泥矮牆 12 秒（只佔空位，不破壞建築）", 0x909090),
     SPRING_PAD("spring_pad", "彈簧跳板", "Spring Pad", "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被彈得更高（比以前多 7 格）、落地不摔傷", 0x60E060),
     FREEZE_BOMB("freeze_bomb", "冰凍彈", "Freeze Bomb", "投出反彈落地後凍結半徑 5 格地面 8 秒，使範圍內目標進入慣性滑行狀態（離開範圍即解除）", 0x80C0FF),
@@ -111,7 +111,7 @@ public enum SpecialType {
     CHICKEN_STRIKE("chicken_strike", "阿拉花瓜", "Alahuakbar", "朝準心標記一個點（最遠 25 格），天上用降落傘降下 12 隻爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
     FAKE_FLARE("fake_flare", "信號槍", "Flare Gun", "在你的位置召喚一個空投（會通知全體玩家）", 0xF04040), // 刻意跟真的信號槍一模一樣：實際效果是假空投陷阱（打開噴臭氣與閃光）
     VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
-    DRONE("drone", "無人偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；潛行鍵退出，期間本體強制蹲下不動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060);
+    DRONE("drone", "無人偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；跳躍上升、蹲下下降、再按特殊道具鍵 1 秒後引爆，期間本體強制蹲下不動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060);
 
     public final String id, zh, en, desc;
     public final int color;

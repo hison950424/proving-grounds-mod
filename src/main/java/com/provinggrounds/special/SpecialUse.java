@@ -80,6 +80,7 @@ public final class SpecialUse {
         boolean dom = DomGear.active(p); // 佔點的整場特殊物品（計畫書 8）
         if (!SpecialConfig.enabledSafe() && !dom) { msg(p, "特殊道具模式已關閉"); return; }
         if (!canUseNow(p)) { msg(p, "觀戰中不能使用特殊道具"); return; }
+        if (PlanGSpecials.detonateDrone(p)) return; // 遙控無人偵察機中：特殊道具鍵 = 引爆
         if (KnockbackShield.active(p)) {
             if (ActionLock.blocksSpecial(p)) { msg(p, "現在不能使用"); return; }
             KnockbackShield.charge(p);
@@ -265,6 +266,7 @@ public final class SpecialUse {
             case THOR_HAMMER -> NewSpecials.thor(p, false);
             case THOR_HAMMER_PLUS -> NewSpecials.thor(p, true);
             case RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET -> {
+                if (!BattleRoyaleMode.get().isInPlay()) { msg(p, "跳傘器只能在大逃殺使用"); return false; } // 非大逃殺模式一律禁用
                 if (!NewSpecials.reSkydive(p, type)) return false;
             }
             // ── 計畫書 9：新增 17 種特殊道具 ──

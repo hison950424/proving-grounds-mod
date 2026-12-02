@@ -98,7 +98,8 @@ public final class KillHud {
     }
 
     private static void play(SoundEvent s, float pitch, float vol) {
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(s, pitch, vol));
+        // 特殊道具修復計畫 12：擊殺提示音的音調整體下調 35%（×0.65；原版音調下限 0.5）
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(s, Math.max(0.5f, pitch * 0.65f), vol));
     }
 
     private static void render(GuiGraphics g, int w, int h) {
@@ -164,6 +165,18 @@ public final class KillHud {
             }
         }
         g.drawString(font, text, -tw / 2, 1, c, true);
+        if (icon.headshot() && !isAssist && !isKnock) {
+            // 爆頭擊殺旗幟（特殊道具修復計畫 11）：旗幟正中央疊一個紅色空心圓環（RGB 220,30,30），外直徑約旗幟寬度的 40%、線寬 2.5 像素
+            float cx = 0f, cy = 4.5f, ro = bw * 0.2f, ri = ro - 2.5f;
+            int ring = (alpha << 24) | 0xDC1E1E;
+            int R = (int) Math.ceil(ro);
+            for (int yy = -R; yy <= R; yy++) {
+                for (int xx = -R; xx <= R; xx++) {
+                    float d = (float) Math.sqrt(xx * xx + yy * yy);
+                    if (d <= ro && d >= ri) g.fill((int) cx + xx, (int) cy + yy, (int) cx + xx + 1, (int) cy + yy + 1, ring);
+                }
+            }
+        }
         g.pose().popPose();
     }
 

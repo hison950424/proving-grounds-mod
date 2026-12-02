@@ -192,7 +192,7 @@ public final class PlanGSpecials {
         switch (k) {
             case UPDRAFT -> {
                 ZONES.add(new Zone(level, k, at, now + 240, id, Vec3.ZERO));
-                ZoneFx.zone(level, at, ZoneFx.CYLINDER, 0.5, 12, ZoneFx.CYAN, 240); // 青白色 1×1×12 光柱
+                ZoneFx.zone(level, at, ZoneFx.CYLINDER, 1.5, 17, ZoneFx.CYAN, 240); // 青白色光柱：半徑 1.5、高 17 格
                 level.playSound(null, at.x, at.y, at.z, SoundEvents.ELYTRA_FLYING, SoundSource.PLAYERS, 1.5f, 0.6f);
             }
             case SPRING_PAD -> {
@@ -472,9 +472,23 @@ public final class PlanGSpecials {
             Engines.effect(p, SpecialRegistry.ROOTED.get(), 210, 0);
             Engines.effect(p, SpecialRegistry.DRONE_CTRL.get(), 210, 0);
             PGNetwork.sendTo(p, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, ent.getId() + 1, 0));
-            msg(p, "遙控無人機：潛行鍵退出", ChatFormatting.GREEN);
+            msg(p, "遙控無人機：跳躍上升、蹲下下降、特殊道具鍵引爆", ChatFormatting.GREEN);
         }
         sound(p, SoundEvents.BEE_LOOP_AGGRESSIVE, 1f, 1.6f);
+        return true;
+    }
+
+    /** 遙控中再按特殊道具鍵：走和被打爆一樣的流程（1 秒後閃光＋半徑 3 格爆炸），使用者回到本體。回傳 true = 這次按鍵已被無人機吃掉。 */
+    public static boolean detonateDrone(ServerPlayer p) {
+        Drone d = DRONES.get(p.getUUID());
+        if (d == null || d.ai) return false;
+        long now = p.server.getTickCount();
+        if (!d.ent.isRemoved()) {
+            Vec3 at = d.ent.position();
+            FLASHES.add(new Flash(d.level, at, now + 20L));
+            BOOMS.add(new Boom(d.level, at, now + 20L, p.getUUID()));
+        }
+        endDrone(p.getUUID(), d, p.server);
         return true;
     }
 
@@ -511,7 +525,7 @@ public final class PlanGSpecials {
                 endDrone(en.getKey(), d, server);
                 continue;
             }
-            if (now >= d.end || (!d.ai && (d.bits & 32) != 0)) { endDrone(en.getKey(), d, server); continue; }
+            if (now >= d.end) { endDrone(en.getKey(), d, server); continue; } // 時間到（10 秒）；蹲下鍵現在是往下飛，不再退出
             Vec3 eye = d.ent.getEyePosition();
             if (d.ai) { // AI：自動飛向最近的敵人
                 LivingEntity t = Targets.nearestEnemy(p, 40);
@@ -530,6 +544,7 @@ public final class PlanGSpecials {
             if ((d.bits & 4) != 0) v = v.subtract(right);
             if ((d.bits & 8) != 0) v = v.add(right);
             if ((d.bits & 16) != 0) v = v.add(0, 1, 0);
+            if ((d.bits & 32) != 0) v = v.add(0, -1, 0); // 蹲下：垂直下降（與跳躍上升對稱）
             if (v.lengthSqr() > 1.0e-4) d.ent.move(net.minecraft.world.entity.MoverType.SELF, v.normalize().scale(0.35));
             d.ent.setYRot(d.yaw);
             d.ent.setXRot(d.pitch);
@@ -590,7 +605,7 @@ public final class PlanGSpecials {
             if (hp != null) hp.setBaseValue(30);
             chicken.setHealth(30);
             var sp = chicken.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
-            if (sp != null) sp.setBaseValue(0.36); // 比原本慢 10%
+            if (sp != null) sp.setBaseValue(0.1); // 與一般玩家走路速度相同
             s.level.addFreshEntity(chicken);
             CHICKENS.put(chicken, s.owner);
         }
@@ -601,7 +616,7 @@ public final class PlanGSpecials {
             if (c.onGround() || c.isInWater()) { MELON_LANDED.add(c); c.closeChute(); } // 第一次碰地之後，降落傘永久關閉
             if (!MELON_LANDED.contains(c) && !c.onGround() && !c.isInWater()) { // 降落傘階段：只有第一次降落才緩降
                 Vec3 v = c.getDeltaMovement();
-                c.setDeltaMovement(v.x * 0.9, Math.max(v.y, -0.1), v.z * 0.9);
+                c.setDeltaMovement(v.x * 0.9, Math.max(v.y, -0.15), v.z * 0.9); // 降落速度 +50%（原 -0.1）
                 c.fallDistance = 0;
                                 continue;
             }
@@ -615,8 +630,7 @@ public final class PlanGSpecials {
                 if (d < best) { best = d; target = t; }
             }
             if (target == null) continue;
-            c.getNavigation().moveTo(target, 2.2);
-                // （速度已由基礎移速 0.36 降 10%）
+            c.getNavigation().moveTo(target, 1.0); // 速度倍率 1.0 ＝ 玩家正常移動速度
             if (best <= 1.8 * 1.8) { // 貼身自爆：範圍擊飛與傷害；只有大逃殺才炸地形
                 Vec3 at = c.position();
                 Engines.shockwave(level, at, 4, 30, 20, owner, true);
@@ -679,7 +693,7 @@ public final class PlanGSpecials {
             if (e == null) return false;
             if (e instanceof net.minecraft.world.entity.projectile.Projectile pr && thrower != null) pr.setOwner(thrower);
             callIfPresent(e, "setItem", new ItemStack(item));
-            callIfPresent(e, "setLife", life);
+            if (life > 0) callIfPresent(e, "setLife", life); // 0 = 沿用物品資料的壽命（煙霧彈要等引信 10 tick 才冒煙，不能縮短）
             callIfPresent(e, "setGravity", 0.07f);
             callIfPresent(e, "setShouldBounce", true);
             callIfPresent(e, "setBounceFactor", 0.7f);
@@ -879,6 +893,12 @@ public final class PlanGSpecials {
         tickTunnels(now, false);
         tickShields(server, now);
         if (ZONES.isEmpty()) return;
+        for (Zone z : ZONES) { // 升空風場結束：送停止音效封包，風聲立刻消失
+            if (z.kind() == SpecialType.UPDRAFT && z.end() <= now) {
+                var stop = new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(SoundEvents.ELYTRA_FLYING.getLocation(), SoundSource.PLAYERS);
+                for (ServerPlayer sp : z.level().players()) if (sp.distanceToSqr(z.c().x, z.c().y, z.c().z) < 64 * 64) sp.connection.send(stop);
+            }
+        }
         ZONES.removeIf(z -> z.end() <= now);
         for (Zone z : new java.util.ArrayList<>(ZONES)) {
             ServerLevel level = z.level();
@@ -887,7 +907,7 @@ public final class PlanGSpecials {
                 case UPDRAFT -> {
                     for (LivingEntity t : Targets.all(level)) {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
-                        if (dx * dx + dz * dz > 0.8 * 0.8 || t.getY() < c.y - 0.5 || t.getY() > c.y + 12) continue;
+                        if (dx * dx + dz * dz > 1.8 * 1.8 || t.getY() < c.y - 0.5 || t.getY() > c.y + 17) continue;
                         t.fallDistance = 0;
                         if (t instanceof ServerPlayer rp && !(rp instanceof AiPlayer)) continue; // 真人的升力由客戶端算（ClientZones.updraftLift），伺服器硬推會把水平速度洗掉
                         Vec3 v = t.getDeltaMovement();

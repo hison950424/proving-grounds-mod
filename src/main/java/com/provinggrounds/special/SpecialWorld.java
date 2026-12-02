@@ -90,7 +90,7 @@ public final class SpecialWorld {
         Area area = new Area(p.serverLevel(), p.position(), end, p.getUUID());
         SMOKES.add(area); // 這份資料給 AI 判斷視線用
         // 煙霧本身用 lrtactical 原版煙霧彈實體（找不到才用我們自己畫的煙柱）
-        if (PlanGSpecials.spawnLrGrenade(p.serverLevel(), "smoke_grenade", "smoke_grenade", 2, p.position().add(0, 0.3, 0), p, Vec3.ZERO)) LR_SMOKES.add(area);
+        if (PlanGSpecials.spawnLrGrenade(p.serverLevel(), "smoke_grenade", "smoke_grenade", 0, p.position().add(0, 0.3, 0), p, Vec3.ZERO)) LR_SMOKES.add(area);
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1f, 0.6f);
     }
 

@@ -1011,7 +1011,9 @@ public class BattleRoyaleMode {
     public void onDamaged(ServerPlayer victim, DamageSource source, float amount) {
         if (amount <= 0 || !inPlay()) return;
         Participant vp = participants.get(victim.getUUID());
-        if (vp != null) { vp.altarTicks = 0; vp.altarTarget = null; }
+        boolean zoneHit = source.is(DamageTypes.OUTSIDE_BORDER); // 毒圈（縮圈）傷害：照扣血，但不打斷扶人與祭壇讀條
+        if (vp != null && !zoneHit) { vp.altarTicks = 0; vp.altarTarget = null; }
+        if (!zoneHit && source.getEntity() != null && source.getEntity() != victim) interruptProgress(victim); // 被敵人的槍械、爆炸、近戰打到：中斷讀條
         if (vp != null && vp.selfReviveTicks >= 0) { // 受擊就取消自救（不消耗急救針）
             vp.selfReviveTicks = -1;
             vp.progressKind = ClientBRState.PROGRESS_NONE;
