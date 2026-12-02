@@ -194,7 +194,7 @@ public class MineEntity extends Entity {
             Long cool = tripCool.get(e.getUUID());
             if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：在他面前推出一顆 1 秒後引爆的閃光彈
                 tripCool.put(e.getUUID(), now + 60);
-                PlanGSpecials.flashTrap(level, e);
+                PlanGSpecials.flashTrap(level, e, owner != null ? owner : level.getServer().getPlayerList().getPlayer(owner()));
                 other.discard(); // 計畫書 H 二-17(2)：觸發後節點 A、B 與雷射線整組銷毀
                 discard();
                 return;

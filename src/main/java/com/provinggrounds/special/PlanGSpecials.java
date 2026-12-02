@@ -651,9 +651,54 @@ public final class PlanGSpecials {
         PENDING_NODE.put(owner.getUUID(), node.getUUID());
     }
 
+    /** 用 Forge 註冊表＋反射在指定位置生成 lrtactical 閃光彈實體（1 秒短引信、低拋）。失敗（版本不符）回傳 false，改用舊的模擬。 */
+    private static boolean spawnLrFlash(ServerLevel level, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
+        try {
+            var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("lrtactical", "stun_grenade"));
+            var item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("lrtactical", "flash_grenade"));
+            if (type == null || item == null || item == net.minecraft.world.item.Items.AIR) return false;
+            net.minecraft.world.entity.Entity e = type.create(level);
+            if (e == null) return false;
+            if (e instanceof net.minecraft.world.entity.projectile.Projectile pr && thrower != null) pr.setOwner(thrower);
+            callIfPresent(e, "setItem", new ItemStack(item));
+            callIfPresent(e, "setLife", 20);
+            callIfPresent(e, "setGravity", 0.07f);
+            callIfPresent(e, "setShouldBounce", true);
+            callIfPresent(e, "setBounceFactor", 0.7f);
+            e.setPos(pos.x, pos.y, pos.z);
+            e.setDeltaMovement(motion);
+            level.addFreshEntity(e);
+            return true;
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /** 以名稱找單一參數的方法並呼叫（參數型別 int／float／boolean 會自動對應）；找不到就略過。 */
+    private static void callIfPresent(Object target, String name, Object arg) {
+        for (java.lang.reflect.Method m : target.getClass().getMethods()) {
+            if (!m.getName().equals(name) || m.getParameterCount() != 1) continue;
+            Class<?> t = m.getParameterTypes()[0];
+            try {
+                Object a = arg;
+                if (arg instanceof Number n) {
+                    if (t == int.class) a = n.intValue();
+                    else if (t == float.class) a = n.floatValue();
+                    else if (t == double.class) a = n.doubleValue();
+                }
+                m.invoke(target, a);
+                return;
+            } catch (ReflectiveOperationException | IllegalArgumentException ignored) {}
+        }
+    }
+
     /** 敵人碰到絆線：在他面朝的方向低拋出一顆 1 秒後引爆的閃光彈。 */
-    public static void flashTrap(ServerLevel level, LivingEntity victim) {
+    public static void flashTrap(ServerLevel level, LivingEntity victim, @Nullable LivingEntity thrower) {
         Vec3 pos = victim.position().add(Vec3.directionFromRotation(0, victim.getYRot()).scale(1.5)).add(0, 0.3, 0);
+        if (spawnLrFlash(level, pos, thrower, Vec3.directionFromRotation(0, victim.getYRot()).scale(0.25).add(0, 0.1, 0))) { // 計畫書 H 二-17(3)：原版 lrtactical 閃光彈
+            level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
+            return;
+        }
         FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + 20L));
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
     }
@@ -898,7 +943,13 @@ public final class PlanGSpecials {
 
     /** 微型黑洞每 tick（SpecialProjectile 呼叫）：2 秒後開始吸半徑 7 格內的人與掉落物，10 秒後消失。 */
     public static void tickBlackHole(ServerLevel level, net.minecraft.world.entity.Entity core) {
-        if (core.tickCount >= 200) { core.discard(); return; }
+        if (core.tickCount >= 200) { // 計畫書 H 二-8：坍縮銷毀瞬間，送停止音效封包給附近玩家，環境音立刻停掉
+            var stop = new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
+                net.minecraft.sounds.SoundEvents.PORTAL_AMBIENT.getLocation(), SoundSource.PLAYERS);
+            for (ServerPlayer sp : level.players()) if (sp.distanceToSqr(core) < 64 * 64) sp.connection.send(stop);
+            core.discard();
+            return;
+        }
         Vec3 c = core.position();
         level.sendParticles(ParticleTypes.PORTAL, c.x, c.y, c.z, 6, 0.2, 0.2, 0.2, 0.3);
         level.sendParticles(ParticleTypes.SQUID_INK, c.x, c.y, c.z, 2, 0.1, 0.1, 0.1, 0);
