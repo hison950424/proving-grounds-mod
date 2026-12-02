@@ -39,6 +39,7 @@ import java.util.Locale;
  *   /pg map  list | set <id> <x> <z> <radius> [name] | here <id> <radius> [name] | remove <id>
  *            | render <id> | render cancel   （產生大地圖／小地圖俯視圖）
  *   /pg loot add [map] | remove [map] | list [map] | count [map] | clear <map> confirm
+ *   /pg clearspecial <玩家>  清空特殊道具欄
  *   /pg loot import <map>   舊 Datapack 箱子 marker 轉成點位，存檔確認後刪掉 marker
  *   /pg loot markers import <map> | purge <map> confirm | cancel   （分開做：只匯入／只刪除）
  *   /pg team join <players> <team> | leave <players> | list | clear
@@ -75,6 +76,18 @@ public class PGCommand {
                         int n = com.provinggrounds.data.BlockLedger.endMatch(ctx.getSource().getServer());
 
                         ok(ctx.getSource(), "已還原 " + n + " 個方塊。", true);
+                        return n;
+                    })))
+                // 清空特殊道具欄（/pg clearspecial <玩家>，可用 @a、@s）
+                .then(Commands.literal("clearspecial").requires(OP)
+                    .then(Commands.argument("players", EntityArgument.players()).executes(ctx -> {
+                        int n = 0;
+                        for (ServerPlayer p : EntityArgument.getPlayers(ctx, "players")) {
+                            if (com.provinggrounds.special.SpecialSlot.get(p).isEmpty()) continue;
+                            com.provinggrounds.special.SpecialSlot.clear(p);
+                            n++;
+                        }
+                        ok(ctx.getSource(), "已清空 " + n + " 位玩家的特殊道具欄。", true);
                         return n;
                     })))
                 // 彈藥分類檢查
