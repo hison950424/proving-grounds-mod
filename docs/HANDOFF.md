@@ -46,6 +46,9 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **計畫書 H（`docs/PLAN_v0.44.0_H.md`：特殊道具視覺、物理、音效與機制優化；2026-12-02，尚未編譯）**：
+  - 已做（提交見 git log）：二-7 炸彈包 4 格、二-8 黑洞數值（音效停止封包沒做：目前音效只是每秒一次的一次性音效，沒有持續音可停）、二-2 升空風場拿掉緩降與水平減速、二-4 彈簧跳板拿掉緩降、二-12 X 光 20 秒、二-14 的「擋攻擊鍵」部分（`ClientPlanG.onInteract`；伺服器端 handleInteract 攔截與互動距離放寬**沒做**）、改名（冷凍彈、阿拉花瓜）、二-15 信號彈名稱說明顏色同信號槍（音效本來就用同一個）。
+  - 待做：一-1 全面移除粒子（改客戶端渲染，工程最大）、一-2 每個道具專屬貼圖（`tools/make_special_icons.py` 目前用共用形狀＋顏色）、一-3 碰地即觸發（`SpecialProjectile` 的 `LAND_SPEED` 條件改掉）、二-1 換彈癌真換彈、二-3 水泥尺寸（目前寬 4 高 2 要實測）、二-5/6 冷凍彈與溜冰鞋滑行物理與反向拉扯減弱（`ClientPlan9Specials` 溜冰鞋）、二-9 火牆世界邊界風格不透明牆、二-10 穿牆術斜向＋保留上方附著物、二-11 死屍偽裝假陣亡訊息改用大逃殺標準格式、二-13 無人機隱藏手與 Hotbar、二-14 伺服器端攔截、二-16 阿拉花瓜改自訂實體與小村民模型、二-17 閃光絆線三項。
 - **計畫書 G（`docs/PLAN_v0.44.0_G.md`：AI 趴下救援、反彈物理、陷阱規則、26 項新道具；2026-12-02 起，尚未編譯）進度**：
   - 批次 1 已做：第一章（`AiRescue.coverPlan`＋`AiBrain.wantProne`）、第二章（`SpecialProjectile` 彈到地板才觸發、100 tick 超時；臨時雪牆維持舊規則）、第三章地雷部分（`MineEntity` 10 HP 可打爆、`special/TrapRules`、單一發現者顯形、每 tick 線段偵測、AI 避障 `AiPlayer.avoidTrap`）。**與計畫書不同**：發現者只播微弱蜂鳴、沒有高亮輪廓；沒有另做視線阻隔檢測（原本地雷就沒有視線條件）。
   - 批次 2 已做（提交見 git log）：道具 3 大頭模式（`BIG_HEAD`，外觀旗標走新封包 `PlayerFlagsPacket`＋`SpecialHooks.hasFlag`；爆頭框在 `Hitbox` 用 `headExtra`）、4 鍵盤進水（`KEYBOARD_WET`）、5 GO TO SLEEP、8 震盪聲波彈（`SONIC_BOMB`，用 lrtactical:deafened 效果）、16 盲狙大師（`TaczBot.aim` 擋＋`ClientGunAim`）、17 這把槍太重了（移速用效果屬性、開鏡變慢＝按住 0.6 秒才開鏡的近似）、20 清空彈匣（`TaczBot.setLoaded`）、21 換彈癌；全在 `special/PlanGSpecials`＋`special/client/ClientPlanG`。

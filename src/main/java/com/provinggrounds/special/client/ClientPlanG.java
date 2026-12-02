@@ -40,6 +40,16 @@ public final class ClientPlanG {
         return p != null && camSet && p.hasEffect(SpecialRegistry.VIEW_SWAP.get());
     }
 
+    /** 視角互換中攻擊／使用：原版會用「攝影機視角」找目標，可能鎖到自己而被伺服器以「試圖攻擊無效實體」踢出，所以直接擋掉（槍械模組的開火不受影響）。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onInteract(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
+        if ((event.isAttack() || event.isUseItem()) && (swapActive() || Minecraft.getInstance().player != null
+                && Minecraft.getInstance().player.hasEffect(SpecialRegistry.VIEW_SWAP.get()))) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+        }
+    }
+
     @SubscribeEvent
     public static void onClientTick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;

@@ -80,7 +80,7 @@ public enum SpecialType {
     SNOW_STORM("snow_storm", "這是我50年不洗頭為你積的一場雪", "Fifty Years Of Dandruff", "以自己為中心半徑 50 格下起 15 秒超大暴雪，範圍內看不遠", 0xE8F4FF),
     DRAGON_BOMB("dragon_bomb", "龍息彈", "Dragon Breath Bomb", "投出（可反彈牆壁 1 次，落地馬上觸發），留下 8 秒龍息火場，踏進去持續灼燒傷害（可以用 2 次）", 0xA040E0),
     DASH("dash", "DASH", "DASH", "朝面向的水平方向高速衝刺約 10 格，撞到牆就停（可以用 2 次）", 0x40E0FF),
-    BOMB_PACK("bomb_pack", "炸彈包", "Satchel Charge", "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 3 格內所有人彈飛（共 2 顆）", 0x506030),
+    BOMB_PACK("bomb_pack", "炸彈包", "Satchel Charge", "第一次使用：丟出會黏住的炸彈包；再次使用：遙控引爆，把半徑 4 格內所有人彈飛（共 2 顆）", 0x506030),
     SLOW_BALL("slow_ball", "緩速球", "Slow Ball", "投出（可反彈牆壁 1 次，落地馬上觸發），形成持續 10 秒的緩速區域（半徑 5 格），裡面的人緩速 IV（可以用 2 次）", 0x7090B0),
     GRAPPLE_HOOK("grapple_hook", "鉤索", "Grapple Hook", "朝準心射出 15 格鉤索：撞到牆或沒中扣耐久（共 3 次）；鉤中敵人把他拉到面前，鉤索用掉", 0xA0A0A8),
     AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030),
@@ -99,7 +99,7 @@ public enum SpecialType {
     UPDRAFT("updraft", "升空風場", "Updraft", "投出（一直反彈到碰地板），落地處升起 12 格高的上升氣流 12 秒，進去的人被往上吹", 0x80E0E0),
     QUICK_CEMENT("quick_cement", "快乾水泥", "Quick Cement", "投出（一直反彈到碰地板），落地處築起寬 4 格、高 2 格的水泥矮牆 12 秒（只佔空位，不破壞建築）", 0x909090),
     SPRING_PAD("spring_pad", "彈簧跳板", "Spring Pad", "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被高高彈起、落地不摔傷", 0x60E060),
-    FREEZE_BOMB("freeze_bomb", "液態氮冷凍彈", "Liquid Nitrogen Bomb", "投出（一直反彈到碰地板），落地後半徑 5 格結冰 8 秒，冰面上的人移動速度大減", 0x80C0FF),
+    FREEZE_BOMB("freeze_bomb", "冷凍彈", "Freeze Bomb", "投出（一直反彈到碰地板），落地後半徑 5 格結冰 8 秒，冰面上的人移動速度大減", 0x80C0FF),
     FAKE_SOUND("fake_sound", "假聲產生器", "Fake Sound Box", "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位", 0xD0A060),
     BLACK_HOLE("black_hole", "微型黑洞", "Micro Black Hole", "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 7 格內的人與掉落物吸過去，10 秒後消失", 0x302040),
     FIRE_WALL("fire_wall", "火牆", "Fire Wall", "沿準心方向在地上往前燒出 8 格長、4 格高的火牆（延伸時轉視角會跟著轉），7 秒；擋住視線，穿過的人灼燒 3 秒", 0xF06000),
@@ -108,10 +108,10 @@ public enum SpecialType {
     REFLECT_SHIELD("reflect_shield", "反彈護盾", "Reflect Shield", "舉起 3 秒的能量護盾，正面打來的子彈與投擲物傷害完全無效，並原封不動反彈給攻擊者", 0x60C0FF),
     BULLET_TIME("bullet_time", "領域展開:子彈時間", "Domain Expansion: Bullet Time", "展開半徑 8 格的藍色結界 7 秒，結界內的子彈與投擲物速度降低 80%", 0x4060E0),
     FAKE_CORPSE("fake_corpse", "死屍偽裝", "Play Dead", "原地留下一座假墓碑並廣播假的陣亡訊息，自己隱身 5 秒、移動速度 +40%（開槍、使用物品或時間到就現形）；敵人打開假墓碑會發光 3 秒並震盪", 0x806060),
-    XRAY("xray", "X 光透視眼鏡", "X-Ray Goggles", "5 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）", 0xE0E0E0),
+    XRAY("xray", "X 光透視眼鏡", "X-Ray Goggles", "20 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）", 0xE0E0E0),
     FLASH_TRIPWIRE("flash_tripwire", "閃光絆線", "Flash Tripwire", "投出兩個節點（碰到方塊就黏住），5 格內連成雷射絆線；敵人碰到絆線，在他面前 1 秒後炸出一顆閃光彈（可以用 2 次）", 0xFF4040),
-    CHICKEN_STRIKE("chicken_strike", "呼叫空炸雞", "Chicken Airstrike", "朝準心標記一個點（最遠 25 格），天上用降落傘降下 12 隻爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
-    FAKE_FLARE("fake_flare", "信號彈", "Decoy Flare", "在你的位置召喚一個看起來跟真的一模一樣的空投（會通知全體玩家）；敵人打開不會有物資，而是噴出臭氣與閃光（只有大逃殺能用）", 0xE06060),
+    CHICKEN_STRIKE("chicken_strike", "阿拉花瓜", "Alahuakbar", "朝準心標記一個點（最遠 25 格），天上用降落傘降下 12 隻爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
+    FAKE_FLARE("fake_flare", "信號槍", "Flare Gun", "在你的位置召喚一個空投（會通知全體玩家）", 0xF04040), // 刻意跟真的信號槍一模一樣：實際效果是假空投陷阱（打開噴臭氣與閃光）
     VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
     DRONE("drone", "無人機偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；潛行鍵退出，期間本體不能動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060);
 

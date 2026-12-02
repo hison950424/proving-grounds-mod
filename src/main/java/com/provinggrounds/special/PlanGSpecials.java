@@ -173,7 +173,7 @@ public final class PlanGSpecials {
                 sound(p, SoundEvents.WITHER_DEATH, 0.6f, 1.6f);
             }
             case XRAY -> {
-                XRAYS.put(p.getUUID(), p.server.getTickCount() + 100L);
+                XRAYS.put(p.getUUID(), p.server.getTickCount() + 400L); // 20 秒
                 sound(p, SoundEvents.SPYGLASS_USE, 1.2f, 1.2f);
             }
             case FAKE_SOUND -> {
@@ -795,10 +795,9 @@ public final class PlanGSpecials {
                         if (dx * dx + dz * dz > 0.8 * 0.8 || t.getY() < c.y - 0.5 || t.getY() > c.y + 12) continue;
                         Vec3 v = t.getDeltaMovement();
                         com.provinggrounds.events.BulletHitEvents.allow(t);
-                        t.setDeltaMovement(v.x * 0.9, Math.min(0.45, Math.max(v.y, -0.2) + 0.12), v.z * 0.9);
+                        t.setDeltaMovement(v.x, Math.min(0.45, v.y + 0.075), v.z); // 每 tick 往上 0.075（約 1.5 格／秒²）；水平完全自由、離柱就掉下去
                         t.hurtMarked = true;
                         t.fallDistance = 0;
-                        t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.SLOW_FALLING, 60, 0, false, false, false)); // 落地減緩摔落
                     }
                 }
                 case SPRING_PAD -> {
@@ -815,7 +814,7 @@ public final class PlanGSpecials {
                         t.hurtMarked = true;
                         t.fallDistance = 0;
                         if (t instanceof ServerPlayer sp) SpecialWorld.noFallFor(sp, 200);
-                        t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.SLOW_FALLING, 100, 0, false, false, false)); // 單次彈射落地前不摔傷
+
                         level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.SLIME_JUMP, SoundSource.PLAYERS, 1.2f, 0.8f);
                     }
                 }
@@ -875,15 +874,15 @@ public final class PlanGSpecials {
         level.sendParticles(ParticleTypes.PORTAL, c.x, c.y, c.z, 6, 0.2, 0.2, 0.2, 0.3);
         level.sendParticles(ParticleTypes.SQUID_INK, c.x, c.y, c.z, 2, 0.1, 0.1, 0.1, 0);
         if (core.tickCount < 40) return;
-        java.util.List<net.minecraft.world.entity.Entity> pulled = new java.util.ArrayList<>(Targets.around(level, c, 7));
-        pulled.addAll(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, core.getBoundingBox().inflate(7)));
+        java.util.List<net.minecraft.world.entity.Entity> pulled = new java.util.ArrayList<>(Targets.around(level, c, 8.5));
+        pulled.addAll(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, core.getBoundingBox().inflate(8.5)));
         for (net.minecraft.world.entity.Entity e : pulled) {
             Vec3 to = c.subtract(e.position().add(0, e.getBbHeight() * 0.5, 0));
             double dist = to.length();
             if (dist < 0.5) continue;
-            double pull = 0.05 + 0.1 * (1 - Math.min(1, dist / 7));
+            double pull = 2.0 * (0.05 + 0.1 * (1 - Math.min(1, dist / 8.5))); // 吸力 2 倍
             Vec3 v = e.getDeltaMovement().add(to.normalize().scale(pull));
-            if (v.length() > 0.9) v = v.normalize().scale(0.9);
+            if (v.length() > 1.5) v = v.normalize().scale(1.5);
             com.provinggrounds.events.BulletHitEvents.allow(e);
             e.setDeltaMovement(v);
             e.hurtMarked = true;

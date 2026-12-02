@@ -554,7 +554,7 @@ public final class Plan15Specials {
     private static void detonate(ServerLevel level, Vec3 at) {
         for (LivingEntity t : Targets.all(level)) {
             Vec3 center = t.getBoundingBox().getCenter();
-            if (center.distanceTo(at) > 3 && t.position().distanceTo(at) > 3) continue;
+            if (center.distanceTo(at) > 4 && t.position().distanceTo(at) > 4) continue; // 彈飛半徑 4 格
             Vec3 d = center.subtract(at);
             Vec3 flat = new Vec3(d.x, 0, d.z);
             flat = flat.lengthSqr() < 1.0e-4 ? Vec3.ZERO : flat.normalize();

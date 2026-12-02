@@ -279,7 +279,7 @@ public final class SpecialUse {
             case SONIC_BOMB -> SpecialProjectile.throwFrom(p, type, 1.4f);
             case FLASH_TRIPWIRE -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case UPDRAFT, QUICK_CEMENT, SPRING_PAD, FREEZE_BOMB, STATIC_COIL -> SpecialProjectile.throwFrom(p, type, 1.3f);
-            case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.2f); // 每秒約 4 格
+            case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.275f); // 每秒約 5.5 格
             // ── 計畫書 G：邏輯在 PlanGSpecials ──
             case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FORCE_RELOAD, FAKE_SOUND,
                  FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE,
