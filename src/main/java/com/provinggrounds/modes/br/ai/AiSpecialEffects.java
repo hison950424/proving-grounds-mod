@@ -72,6 +72,10 @@ final class AiSpecialEffects {
 
     boolean lagged() { return ActionLock.lagged(self); }
 
+    boolean keysInverted() { return has(SpecialRegistry.KEY_INVERT.get()); }
+
+    boolean sleepy() { return has(SpecialRegistry.SLEEPY.get()); }
+
     /** 高敏手感好：轉頭速度倍率與過衝角度。 */
     boolean oversensitive() { return has(SpecialRegistry.HYPERSENSE.get()); }
 

@@ -1703,6 +1703,17 @@ final class AiBrain {
         }
         boolean crawling = self.getPose() == Pose.SWIMMING;
         if (crawling) crouch = false;
+        if (effects.keysInverted()) { // 你的鍵盤進水了：前後左右反過來、跳與蹲互換
+            boolean swap = jump;
+            jump = crouch;
+            crouch = swap;
+            move = move.scale(-1);
+        }
+        if (effects.sleepy()) { // GO TO SLEEP：只能潛行慢走
+            jump = false;
+            sprint = false;
+            crouch = true;
+        }
         self.setShiftKeyDown(crouch);
         // 使用物品、蹲下、趴下時跟玩家一樣變慢
         float slow = self.isUsingItem() ? 0.2f : crouch || crawling ? 0.3f : 1f;

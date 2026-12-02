@@ -110,7 +110,8 @@ public final class VillagerEffects {
         if (has(v, SpecialRegistry.HYPERSENSE.get())) turn(v, (v.getRandom().nextFloat() - 0.5f) * 140);
         boolean dizzy = has(v, MobEffects.CONFUSION) || has(v, MobEffects.BLINDNESS) || has(v, SpecialRegistry.CONCUSSION.get())
             || has(v, SpecialRegistry.GASSED.get()) || has(v, SpecialRegistry.BRAINWASH.get()) || has(v, SpecialRegistry.PARANOIA.get())
-            || has(v, SpecialRegistry.FRIEND_OR_FOE.get()) || has(v, SpecialRegistry.HUD_JAM.get()) || has(v, SpecialRegistry.BLIZZARD.get());
+            || has(v, SpecialRegistry.FRIEND_OR_FOE.get()) || has(v, SpecialRegistry.HUD_JAM.get()) || has(v, SpecialRegistry.BLIZZARD.get())
+            || has(v, SpecialRegistry.KEY_INVERT.get()) || has(v, SpecialRegistry.SLEEPY.get());
         if (dizzy && !frozen) {
             turn(v, (float) Math.sin(now * 0.5 + v.getId()) * 18);
             if ((now + v.getId()) % 20 == 0) {

@@ -20,7 +20,7 @@ public final class TaczBot {
     public enum Shot { FIRED, WAIT, NEED_DRAW, NEED_BOLT, NO_AMMO, SPRINTING, FAILED }
 
     private static Method fromLiving, draw, shoot, reload, aim, bolt, dataHolder, reloadState, stateType, isReloading;
-    private static Method getIGun, ammoCount, inBarrel, getIAmmo, ammoOfGun;
+    private static Method getIGun, ammoCount, inBarrel, getIAmmo, ammoOfGun, setAmmoCount, setInBarrel;
     private static Field baseTimestamp;
     private static boolean ready, failed;
 
@@ -46,6 +46,10 @@ public final class TaczBot {
             getIGun = gun.getMethod("getIGunOrNull", ItemStack.class);
             ammoCount = gun.getMethod("getCurrentAmmoCount", ItemStack.class);
             inBarrel = gun.getMethod("hasBulletInBarrel", ItemStack.class);
+            try { // 清空／設定子彈用（沒有這兩個方法時只是少了那兩個道具的效果）
+                setAmmoCount = gun.getMethod("setCurrentAmmoCount", ItemStack.class, int.class);
+                setInBarrel = gun.getMethod("setBulletInBarrel", ItemStack.class, boolean.class);
+            } catch (NoSuchMethodException ignored) {}
             Class<?> ammo = Class.forName("com.tacz.guns.api.item.IAmmo");
             getIAmmo = ammo.getMethod("getIAmmoOrNull", ItemStack.class);
             ammoOfGun = ammo.getMethod("isAmmoOfGun", ItemStack.class, ItemStack.class);
@@ -70,7 +74,19 @@ public final class TaczBot {
         } catch (ReflectiveOperationException | RuntimeException ignored) {}
     }
 
+    /** 直接設定槍裡的子彈數（彈匣＋槍膛）；清空彈匣、強制換彈道具用。 */
+    public static void setLoaded(ItemStack gun, int ammo, boolean chamber) {
+        if (!init() || gun.isEmpty() || setAmmoCount == null) return;
+        try {
+            Object g = getIGun.invoke(null, gun);
+            if (g == null) return;
+            setAmmoCount.invoke(g, gun, ammo);
+            setInBarrel.invoke(g, gun, chamber);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {}
+    }
+
     public static void aim(LivingEntity e, boolean aiming) {
+        if (aiming && e.hasEffect(com.provinggrounds.special.SpecialRegistry.NO_ADS.get())) return; // 盲狙大師：不能開鏡（AI 也一樣）
         if (!init()) return;
         try {
             aim.invoke(op(e), aiming);

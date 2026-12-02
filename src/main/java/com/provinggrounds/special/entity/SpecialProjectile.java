@@ -229,6 +229,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         } else if (k == SpecialType.SLOW_BALL) {
             Plan15Specials.slowBurst(level, at, owner);
             discard();
+        } else if (k == SpecialType.SONIC_BOMB) {
+            PlanGSpecials.sonicBurst(level, at);
+            discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {
                 Vec3 n = Vec3.atLowerCornerOf(bh.getDirection().getNormal());

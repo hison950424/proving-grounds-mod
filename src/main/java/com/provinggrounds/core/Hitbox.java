@@ -497,6 +497,9 @@ public final class Hitbox {
             kind);
     }
 
+    /** 這次判定的頭部額外寬度（大頭模式；每次判定前由 hitsModel／armorSlotHit 設定）。 */
+    private static double headExtra;
+
     /** 子彈路線（a → b）有沒有打到人物模型。 */
     public static boolean hitsModel(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p)) return true;
@@ -509,6 +512,7 @@ public final class Hitbox {
             return true;
         }
         if (p.isPassenger() || p.isFallFlying() || p.isSleeping()) return true;
+        headExtra = p.hasEffect(com.provinggrounds.special.SpecialRegistry.BIG_HEAD.get()) ? 0.25 : 0; // 大頭模式：頭的判定框放大約 3 倍
         if (check(Snap.capture(p), a, b, tol)) return true;
         Deque<Snap> hist = HISTORY.get(p.getUUID());
         if (hist != null) for (Snap s : hist) if (check(s, a, b, tol)) return true;
@@ -532,6 +536,7 @@ public final class Hitbox {
     public static EquipmentSlot armorSlotHit(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p) || p.isPassenger() || p.isFallFlying() || p.isSleeping()) return null;
         if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return null;
+        headExtra = p.hasEffect(com.provinggrounds.special.SpecialRegistry.BIG_HEAD.get()) ? 0.25 : 0;
         double tol;
         try { tol = PGConfig.SERVER.hitboxTolerance.get(); } catch (IllegalStateException e) { tol = 0.06; }
         List<Snap> snaps = new ArrayList<>();
@@ -559,7 +564,8 @@ public final class Hitbox {
 
     /** 把世界線段 (a → b) 用反矩陣轉進 PartBox 的局部模型空間做 AABB 相交，回傳 {進入點 t, 局部 y}。 */
     @Nullable
-    private static double[] segmentEntry(Vec3 a, Vec3 b, double ox, double oy, double oz, PartBox p, double tol) {
+    private static double[] segmentEntry(Vec3 a, Vec3 b, double ox, double oy, double oz, PartBox p, double tolBase) {
+        double tol = p.kind() == 5 ? tolBase + headExtra : tolBase;
         Matrix4f inv = new Matrix4f(p.partToEntity()).invert();
         Vector3f la = inv.transformPosition((float) (a.x - ox), (float) (a.y - oy), (float) (a.z - oz), new Vector3f());
         Vector3f lb = inv.transformPosition((float) (b.x - ox), (float) (b.y - oy), (float) (b.z - oz), new Vector3f());

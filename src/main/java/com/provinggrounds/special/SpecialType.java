@@ -86,7 +86,16 @@ public enum SpecialType {
     AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030),
     SHOELACE("shoelace", "你的褲子脫線鉤到我的鞋子了", "Loose Thread", "15 秒內顯示一條通往 45 格內最近敵人腳下的毛線（只有你和隊友看得到）；附近沒有敵人也能使用", 0xF040C0),
     ACID_RAIN("acid_rain", "硫酸雨", "Acid Rain", "以自己為中心半徑 35 格下 12 秒酸雨，頭上沒有遮蔽的人每 0.5 秒受 2 傷害", 0x80E020),
-    SERVER_LAG("server_lag", "欸伺服器卡了", "Server Lag", "場上所有人 5 秒內無法操作、視角固定、沒有走路晃動、照最後方向一直走，時間到全部瞬間回到原位", 0x707888);
+    SERVER_LAG("server_lag", "欸伺服器卡了", "Server Lag", "場上所有人 5 秒內無法操作、視角固定、沒有走路晃動、照最後方向一直走，時間到全部瞬間回到原位", 0x707888),
+    // ── 計畫書 G 第四章：新道具（新的一律加在最後） ──
+    BIG_HEAD("big_head", "大頭模式", "Big Head Mode", "半徑 20 格內所有人（含自己）8 秒內頭放大 3 倍，爆頭判定也跟著變大", 0xF0B080),
+    KEYBOARD_WET("keyboard_wet", "你的鍵盤進水了", "Wet Keyboard", "15 格內最近的敵人 6 秒內移動、跳蹲按鍵全部反過來", 0x60A0D0),
+    GO_TO_SLEEP("go_to_sleep", "GO TO SLEEP", "GO TO SLEEP", "半徑 8 格內所有人（含自己）7 秒內眼皮越來越重（畫面漸黑）、只能潛行慢走", 0x302060),
+    SONIC_BOMB("sonic_bomb", "震盪聲波彈", "Sonic Bomb", "投出（撞到任何東西就觸發，不反彈），半徑 8 格內所有人耳鳴 5 秒（聽不到聲音）", 0xC0C0FF),
+    BLIND_SNIPER("blind_sniper", "盲狙大師", "Blind Sniper", "半徑 15 格內所有人（含自己）8 秒內不能開鏡，只能腰射", 0x909090),
+    HEAVY_GUN("heavy_gun", "這把槍太重了", "This Gun Is Heavy", "15 格內最近的敵人 6 秒內開鏡速度慢 3 倍、移動速度 -30%", 0x707070),
+    EMPTY_MAG("empty_mag", "你媽有告訴你你忘記換彈了嗎", "Forgot To Reload", "15 格內最近的敵人手上那把槍的子彈瞬間清空，必須換彈", 0xB09060),
+    FORCE_RELOAD("force_reload", "換彈癌發作", "Reload Fever", "半徑 15 格內所有人（含自己）立刻強制換彈（不管彈匣滿不滿）", 0xA0C060);
 
     public final String id, zh, en, desc;
     public final int color;

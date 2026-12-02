@@ -365,6 +365,7 @@ final class AiSenses {
         if (com.provinggrounds.modes.br.MatchTime.night()) range *= 0.75; // 晚上：看不遠
         if (self.hasEffect(SpecialRegistry.GASSED.get())) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
         if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW); // 暴雪：跟玩家一樣看不遠
+        if (self.hasEffect(SpecialRegistry.SLEEPY.get())) range *= 0.4; // GO TO SLEEP：視距大幅衰減
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);

@@ -190,6 +190,7 @@ public final class SpecialWorld {
         NewSpecials.tick(server);
         Plan9Specials.tick(server);
         Plan15Specials.tick(server);
+        PlanGSpecials.tick(server);
         if (now % 20 == 0) {
             NO_FALL.values().removeIf(t -> t < now);
             for (ServerLevel l : server.getAllLevels()) expireSnow(l);
@@ -375,6 +376,7 @@ public final class SpecialWorld {
         NewSpecials.cleanup(server);
         Plan9Specials.cleanup(server);
         Plan15Specials.cleanup(server);
+        PlanGSpecials.cleanup(server);
         for (ServerLevel level : server.getAllLevels()) {
             Ledger l = Ledger.getIfLoaded(level);
             if (l != null) {

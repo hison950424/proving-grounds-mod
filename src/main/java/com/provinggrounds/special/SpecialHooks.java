@@ -28,6 +28,18 @@ public final class SpecialHooks {
     /** 場上有沒有巨大化的玩家（伺服器端／客戶端各一個旗標；實體搜尋範圍要放大）。 */
     public static volatile boolean serverGiant, clientGiant;
 
+    /** 客戶端同步：每位玩家身上的外觀旗標（PlayerFlagsPacket）。 */
+    private static volatile Map<UUID, Integer> clientFlags = Map.of();
+
+    public static void setClientFlags(Map<UUID, Integer> flags) { clientFlags = Map.copyOf(flags); }
+
+    /** 這個玩家身上有沒有某個外觀旗標（客戶端查同步名單，伺服器查效果）。 */
+    public static boolean hasFlag(Entity e, int flag) {
+        if (!(e instanceof Player)) return false;
+        if (e.level().isClientSide) return (clientFlags.getOrDefault(e.getUUID(), 0) & flag) != 0;
+        return flag == PlanGSpecials.FLAG_BIG_HEAD && e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.BIG_HEAD.get());
+    }
+
     private SpecialHooks() {}
 
     /** 這個實體目前的體型倍率（1 = 正常）。兩端都能問。 */
@@ -81,6 +93,7 @@ public final class SpecialHooks {
         CLIENT_ETHEREAL.clear();
         CLIENT_MIMIC.clear();
         CLIENT_SCALE.clear();
+        clientFlags = Map.of();
         clientGiant = false;
         CLIENT_DOMAINS = java.util.List.of();
     }

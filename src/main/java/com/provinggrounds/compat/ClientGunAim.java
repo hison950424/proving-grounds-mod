@@ -29,6 +29,7 @@ import java.lang.reflect.Method;
 public final class ClientGunAim {
 
     private static boolean ready, failed, wasDrawing;
+    private static int heavyHeld;
     private static Method fromLiving, getDrawCoolDown, cancelReload, fromLocal, isAim, aim, shoot, drawGun;
     private static KeyMapping aimKey;
 
@@ -131,7 +132,8 @@ public final class ClientGunAim {
         if (p == null || mc.screen != null || event.getAction() != GLFW.GLFW_PRESS || !init()) return;
         InputConstants.Key key = aimKey.getKey();
         if (key.getType() != InputConstants.Type.MOUSE || key.getValue() != event.getButton()) return;
-        if (drawing(p) || com.provinggrounds.core.WallClimb.isClientClimbing(p.getId())) event.setCanceled(true);
+        if (drawing(p) || com.provinggrounds.core.WallClimb.isClientClimbing(p.getId())
+            || p.hasEffect(com.provinggrounds.special.SpecialRegistry.NO_ADS.get())) event.setCanceled(true);
     }
 
     /** 2、3. 每個 tick：切槍中或攀爬中就關掉開鏡；切槍結束時還按著開鏡鍵就開鏡。 */
@@ -149,6 +151,17 @@ public final class ClientGunAim {
             if (!climbing && wasDrawing && !draw && mc.screen == null && physicallyDown(mc, aimKey.getKey())) {
                 aimKey.setDown(true); // 一直按著右鍵：動畫跑完就開鏡（按住模式）
                 aim.invoke(cop, true);
+            }
+            if (p.hasEffect(com.provinggrounds.special.SpecialRegistry.NO_ADS.get())) { // 盲狙大師：開鏡一律關掉
+                if (Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);
+            } else if (p.hasEffect(com.provinggrounds.special.SpecialRegistry.HEAVY_GUN.get())) { // 這把槍太重了：按住開鏡鍵要 0.6 秒才真的開鏡（約慢 3 倍）
+                boolean held = !draw && mc.screen == null && physicallyDown(mc, aimKey.getKey());
+                heavyHeld = held ? heavyHeld + 1 : 0;
+                boolean aimNow = Boolean.TRUE.equals(isAim.invoke(cop));
+                if (held && heavyHeld < 12 && aimNow) aim.invoke(cop, false);
+                else if (held && heavyHeld == 12 && !aimNow) aim.invoke(cop, true);
+            } else {
+                heavyHeld = 0;
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // 取不到就不處理

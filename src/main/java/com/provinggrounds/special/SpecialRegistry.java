@@ -77,6 +77,14 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> BLIZZARD      = effect("blizzard", MobEffectCategory.HARMFUL, 0xE8F4FF);
     public static final RegistryObject<MobEffect> AIMBOT        = effect("aimbot", MobEffectCategory.BENEFICIAL, 0xFF3030);
     public static final RegistryObject<MobEffect> SERVER_LAG    = effect("server_lag", MobEffectCategory.HARMFUL, 0x707888);
+    // 計畫書 G
+    public static final RegistryObject<MobEffect> BIG_HEAD      = effect("big_head", MobEffectCategory.NEUTRAL, 0xF0B080);
+    public static final RegistryObject<MobEffect> KEY_INVERT    = effect("key_invert", MobEffectCategory.HARMFUL, 0x60A0D0);
+    public static final RegistryObject<MobEffect> SLEEPY        = effect("sleepy", MobEffectCategory.HARMFUL, 0x302060);
+    public static final RegistryObject<MobEffect> NO_ADS        = effect("no_ads", MobEffectCategory.HARMFUL, 0x909090);
+    public static final RegistryObject<MobEffect> HEAVY_GUN    = EFFECTS.register("heavy_gun", () -> new MobEffect(MobEffectCategory.HARMFUL, 0x707070) {}
+        .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, "7c1d8a52-3b0e-4e9f-8a6d-2f4b9c1e5a07", -0.3,
+            net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",

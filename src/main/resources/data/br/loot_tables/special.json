@@ -316,6 +316,46 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:big_head",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:keyboard_wet",
+          "weight": 9
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:go_to_sleep",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:sonic_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:blind_sniper",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:heavy_gun",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:empty_mag",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:force_reload",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:high_sensitivity",
           "weight": 7
         },

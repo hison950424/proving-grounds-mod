@@ -395,6 +395,15 @@ CATEGORY = {
     "hud_jammer": "scanner", "overheat_curse": "drill",
     "ethereal": "cloak", "mimic": "crate",
     # v0.44.0 第七項
+    "big_head": "person",
+    "keyboard_wet": "scanner",
+    "go_to_sleep": "brain",
+    "sonic_bomb": "orb",
+    "blind_sniper": "scanner",
+    "heavy_gun": "gun",
+    "empty_mag": "kit",
+    "force_reload": "kit",
+    # v0.44.0 第七項
     "high_sensitivity": "brain",
     "floor_look": "star",
     "stink_bomb": "orb",
@@ -459,7 +468,12 @@ def main():
                "shrunk": ("person", (128, 224, 96)),
                "blizzard": ("snow", (232, 244, 255)),
                "aimbot": ("scanner", (255, 48, 48)),
-               "server_lag": ("clock", (112, 120, 136))}
+               "server_lag": ("clock", (112, 120, 136)),
+               "big_head": ("person", (240, 176, 128)),
+               "key_invert": ("scanner", (96, 160, 208)),
+               "sleepy": ("brain", (48, 32, 96)),
+               "no_ads": ("scanner", (144, 144, 144)),
+               "heavy_gun": ("gun", (112, 112, 112))}
     for name, (shape, rgb) in effects.items():
         rows = [[(0, 0, 0, 0)] * 18] + [[(0, 0, 0, 0)] + r + [(0, 0, 0, 0)] for r in render(shape, rgb)] + [[(0, 0, 0, 0)] * 18]
         png(os.path.join(ROOT, "resources", "assets", "provinggrounds", "textures", "mob_effect", name + ".png"), rows, 18)
