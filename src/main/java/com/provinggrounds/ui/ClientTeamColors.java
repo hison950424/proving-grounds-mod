@@ -47,4 +47,13 @@ public final class ClientTeamColors {
         if (mc.player == null || p == mc.player || !isMate(p.getGameProfile().getName())) return;
         event.setContent(Component.literal(p.getGameProfile().getName()).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(MATE))));
     }
+
+    /** 計畫書 N：AI 的頭上名字後面附強度標籤。只改內容；名條要不要顯示（距離、視線、隱藏）完全沿用原本規則。 */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOW)
+    public static void onAiTierNameTag(RenderNameTagEvent event) {
+        if (!(event.getEntity() instanceof Player p)) return;
+        String suffix = AiTierLabel.suffix(p.getGameProfile().getName());
+        if (suffix.isEmpty()) return;
+        event.setContent(event.getContent().copy().append(Component.literal(suffix)));
+    }
 }

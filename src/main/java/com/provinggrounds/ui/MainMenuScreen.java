@@ -634,7 +634,7 @@ public class MainMenuScreen extends Screen {
             int code = team == 0 ? AI_SOLO_ROW : team;
             aiList.add(new Row(code, (team != 0 && team == selectedAiTeam ? "▶ " : "") + Tr.t("lobby.team_header", title, members.size()), color, null));
             for (LobbyStatePacket.AiEntry a : members) {
-                String tag = a.tier() < 0 ? "" : " [" + TIERS.get(a.tier()).substring(0, 1) + "]"; // 單體強度覆寫標記
+                String tag = com.provinggrounds.modes.br.ai.AiDifficultyResolver.Tier.byOrdinal(a.tier() < 0 ? lobby.aiTier() : a.tier()).suffix(); // 生效強度標籤
                 aiList.add(new Row(code, a.name() + tag, 0xFFFF5555,
                     new LobbyStatePacket.Entry(a.id(), a.name(), -3, true, false, false, false, 0, false)));
             }

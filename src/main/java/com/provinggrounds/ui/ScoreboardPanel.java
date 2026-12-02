@@ -81,7 +81,7 @@ public final class ScoreboardPanel {
         for (ArenaStatePacket.Row r : s.board()) {
             if (r.name().equals(me)) g.fill(2, y - 1, pw - 2, y + rowH - 1, 0x30FFFFFF);
             int nameColor = r.online() ? 0xFF000000 | r.color() : 0xFF808080;
-            String name = r.online() ? r.name() : r.name() + "（離線）";
+            String name = r.online() ? AiTierLabel.decorate(r.name()) : r.name() + "（離線）";
             g.drawString(font, font.plainSubstrByWidth(name, cK - 10), 6, y, nameColor, false);
             g.drawString(font, String.valueOf(r.kills()), cK, y, 0xFFFFFFFF, false);
             g.drawString(font, String.valueOf(r.deaths()), cD, y, 0xFFFFFFFF, false);
@@ -122,7 +122,7 @@ public final class ScoreboardPanel {
             if (r.name().equals(me)) g.fill(2, y - 1, pw - 2, y + rowH - 1, 0x30FFFFFF);
             boolean dead = r.state() == com.provinggrounds.network.BRBoardPacket.DEAD;
             int nameColor = dead ? 0xFF707070 : 0xFF000000 | r.color();
-            g.drawString(font, font.plainSubstrByWidth(r.name(), cK - 10), 6, y, nameColor, false);
+            g.drawString(font, font.plainSubstrByWidth(AiTierLabel.decorate(r.name()), cK - 10), 6, y, nameColor, false);
             g.drawString(font, String.valueOf(r.kills()), cK, y, 0xFFFFFFFF, false);
             String st = dead ? "陣亡" : r.state() == com.provinggrounds.network.BRBoardPacket.DOWNED ? "倒地" : "存活";
             int stColor = dead ? 0xFFE04848 : r.state() == com.provinggrounds.network.BRBoardPacket.DOWNED ? 0xFFE8C040 : 0xFF4CC864;

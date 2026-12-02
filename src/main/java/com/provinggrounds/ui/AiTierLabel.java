@@ -1,0 +1,30 @@
+package com.provinggrounds.ui;
+
+import com.provinggrounds.client.ClientLobbyData;
+import com.provinggrounds.modes.br.ai.AiDifficultyResolver;
+import com.provinggrounds.network.LobbyStatePacket;
+
+/**
+ * 檔案: AiTierLabel.java
+ * 目的: 計畫書 N：客戶端名稱格式化共用工具。名字是名單裡的 AI 時，後面附上目前生效強度的彩色標籤
+ *       （[強] 紅、[中] 黃、[弱] 綠）。只用在「顯示」；隊伍、選取等比對一律用原始名稱。
+ *       資料來自大廳狀態封包（切換強度時伺服器會廣播），所以名條、擊殺播報、記分板、選單同步更新。
+ */
+public final class AiTierLabel {
+
+    private AiTierLabel() {}
+
+    /** 這個名字是 AI 的話回傳後綴（含開頭空白與色碼），否則空字串。 */
+    public static String suffix(String name) {
+        LobbyStatePacket d = ClientLobbyData.get();
+        if (d == null || name == null) return "";
+        for (LobbyStatePacket.AiEntry a : d.ais()) {
+            if (a.name().equals(name)) {
+                return AiDifficultyResolver.Tier.byOrdinal(a.tier() < 0 ? d.aiTier() : a.tier()).suffix();
+            }
+        }
+        return "";
+    }
+
+    public static String decorate(String name) { return name + suffix(name); }
+}

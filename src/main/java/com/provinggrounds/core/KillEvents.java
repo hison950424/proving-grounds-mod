@@ -106,6 +106,8 @@ public final class KillEvents {
     }
 
     private static void announceEnded(net.minecraft.server.MinecraftServer server, String name, int streak, String by) {
+        name = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(name); // 計畫書 N：AI 名字後附強度標籤
+        by = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(by);
         Component msg = Component.literal(name + " 的 " + streak + " 連殺被" + (by.isEmpty() ? "" : " " + by + " ") + "終結了！")
             .withStyle(ChatFormatting.GOLD);
         server.getPlayerList().broadcastSystemMessage(msg, false);
