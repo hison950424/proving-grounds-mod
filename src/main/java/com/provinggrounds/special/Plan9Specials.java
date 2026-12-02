@@ -427,6 +427,8 @@ public final class Plan9Specials {
         for (int i = 0; i < 40; i++) {
             double a = i * Math.PI * 2 / 40;
         }
+        ZoneFx.burst(level, at.add(0, 0.5, 0), r, 0x3AF, 14); // 磁力吸引波
+        ZoneFx.ring(level, at, r, 0x3AF, 14);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 1.4f, 1.5f);
     }
 
@@ -458,6 +460,8 @@ public final class Plan9Specials {
         float ya = a.getYRot(), xa = a.getXRot(), yb = b.getYRot(), xb = b.getXRot();
         Targets.teleport(a, pb, yb, xb);
         Targets.teleport(b, pa, ya, xa);
+        ZoneFx.burst(level, pa.add(0, 1, 0), 1.2, 0x84F, 12);
+        ZoneFx.burst(level, pb.add(0, 1, 0), 1.2, 0x84F, 12);
         level.playSound(null, pb.x, pb.y, pb.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
         level.playSound(null, pa.x, pa.y, pa.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
         Targets.msg(a, "空間交換！你和 " + b.getName().getString() + " 互換了位置", ChatFormatting.AQUA);
@@ -487,6 +491,7 @@ public final class Plan9Specials {
             Vec3 pos = positions.get(dst);
             float[] rot = rots.get(dst);
             Targets.teleport(t, pos, rot[0], rot[1]);
+            ZoneFx.burst(p.serverLevel(), pos.add(0, 1, 0), 1.2, 0x84F, 12);
             Targets.msg(t, "全體空間交換！你的位置已隨機調換", ChatFormatting.AQUA);
         }
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.2f, 0.9f);
@@ -519,6 +524,7 @@ public final class Plan9Specials {
         LAST_SKATE_CRASH.put(p.getUUID(), now);
         float dmg = Math.max(2f, (s - 0.38f) * 38f); // 依撞牆速度線性比例受傷（約 3~45 HP）
         p.hurt(level.damageSources().flyIntoWall(), dmg);
+        ZoneFx.burst(level, p.position().add(0, 1, 0), 1.0, ZoneFx.WHITE, 8);
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_BIG_FALL, SoundSource.PLAYERS, 1.0f, 0.85f);
         Targets.msg(p, "滑行過快撞牆！-" + Math.round(dmg) + " HP", ChatFormatting.RED);
     }
@@ -691,6 +697,7 @@ public final class Plan9Specials {
                     if (tr.ticks >= 60 && (tr.ticks - 60) % 20 == 0) {
                         p.hurt(p.serverLevel().damageSources().onFire(), 6f);
                         Engines.concuss(p, 40);
+                        ZoneFx.body(p.serverLevel(), p, ZoneFx.ORANGE, 14);
                         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.8f, 1.4f);
                         msg(p, "過熱詛咒！手持同一格超過 3 秒，快切換快捷欄！", ChatFormatting.RED);
                     }
@@ -719,6 +726,7 @@ public final class Plan9Specials {
             if (p.hasEffect(SpecialRegistry.ETHEREAL.get())) {
                 ETHEREAL_TRACK.add(id);
                 if (p.tickCount % 4 == 0) {
+                    ZoneFx.body(p.serverLevel(), p, 0xADF, 6); // 幽靈化的淡藍外殼
                 }
             } else if (ETHEREAL_TRACK.remove(id)) {
                 syncDirty = true;

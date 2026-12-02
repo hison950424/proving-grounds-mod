@@ -69,6 +69,7 @@ public class MineEntity extends Entity {
         if (level().isClientSide || isRemoved() || amount <= 0) return false;
         hp -= amount;
         if (hp <= 0 && level() instanceof ServerLevel lv) { // 被打爆：直接消失，不爆炸
+            com.provinggrounds.special.ZoneFx.burst(lv, position().add(0, 0.3, 0), 0.6, com.provinggrounds.special.ZoneFx.GRAY, 8);
             lv.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8f, 1.2f);
             discard();
         }
@@ -234,6 +235,7 @@ public class MineEntity extends Entity {
                         e.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.glowSeconds), 0, false, false));
                     }
                 }
+                com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.3, 0), r, 0x6FF, 16); // 偵查地雷的探測波
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
             case LAND_MINE -> {
@@ -246,6 +248,8 @@ public class MineEntity extends Entity {
                 if (BattleRoyaleMode.get().isRunning()) { // 只有大逃殺會炸壞方塊
                     com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
                 }
+                com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.5, 0), Math.max(2.5, r * 0.8), com.provinggrounds.special.ZoneFx.ORANGE, 12);
+                com.provinggrounds.special.ZoneFx.ring(level, c, r, com.provinggrounds.special.ZoneFx.WHITE, 12);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.5f, 1.0f);
             }
             case FIRE_MINE -> {
@@ -253,6 +257,8 @@ public class MineEntity extends Entity {
                     if (!ff && Engines.ally(owner, e)) continue;
                     SpecialWorld.burn(e, owner, SpecialConfig.ticks(s.fireMineSeconds), s.fireMineDamage.get().floatValue());
                 }
+                com.provinggrounds.special.ZoneFx.zone(level, c, com.provinggrounds.special.ZoneFx.DISC, r, 1.2, com.provinggrounds.special.ZoneFx.ORANGE, 30);
+                com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.5, 0), r * 0.7, com.provinggrounds.special.ZoneFx.RED, 12);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
             case SHOCK_MINE -> Engines.shockwave(level, c, r, owner);

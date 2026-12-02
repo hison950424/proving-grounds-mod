@@ -358,6 +358,8 @@ public final class PlanGSpecials {
             TUNNELS.add(new Opened(level, c, st, end, exitAt));
             level.setBlock(c, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2); // 只通知客戶端（UPDATE_CLIENTS），不觸發鄰近方塊更新，上方附著物不掉落
         }
+        ZoneFx.burst(level, eye.add(dir.scale(tStart)), 1.5, 0x84F, 12); // 穿牆術的入口與出口閃光
+        ZoneFx.burst(level, exitAt.add(0, 1, 0), 1.5, 0x84F, 12);
         sound(p, SoundEvents.ENDERMAN_TELEPORT, 1f, 0.5f);
         return true;
     }
@@ -548,6 +550,7 @@ public final class PlanGSpecials {
             it.remove();
             ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
             Engines.shockwave(b.level(), b.pos(), 3, 20, 0, owner, true); // 半徑 3 格：衝擊波與傷害
+            ZoneFx.burst(b.level(), b.pos().add(0, 0.5, 0), 3.0, ZoneFx.ORANGE, 12); // 炸彈包火球
             if (BattleRoyaleMode.get().isRunning()) com.provinggrounds.core.BlockProtection.mineBlast(b.level(), b.pos(), 3.0); // 只有大逃殺炸地形
         }
     }
@@ -716,6 +719,7 @@ public final class PlanGSpecials {
             it.remove();
             ServerLevel level = f.level();
             Vec3 c = f.pos();
+            ZoneFx.burst(level, c, 3.0, ZoneFx.WHITE, 6); // 閃光（白色爆閃）
             for (LivingEntity t : Targets.around(level, c, 14)) { // 正面 80 刻、側面 45 刻、背對不受影響（跟 AI 的閃光規則一致）
                 Vec3 eye = t.getEyePosition();
                 if (level.clip(new net.minecraft.world.level.ClipContext(c, eye, net.minecraft.world.level.ClipContext.Block.COLLIDER,
@@ -828,6 +832,7 @@ public final class PlanGSpecials {
                 reflecting = false;
             }
         }
+        if (victim.level() instanceof ServerLevel vl) ZoneFx.burst(vl, victim.position().add(0, 1.2, 0), 0.9, ZoneFx.BLUE, 6);
         victim.level().playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1f, 1.6f);
     }
 
@@ -978,6 +983,7 @@ public final class PlanGSpecials {
             else Engines.concuss(t, 100); // 沒有槍械模組：退而求其次用震盪
         }
         ZoneFx.zone(level, at, ZoneFx.DISC, 8.0, 0, ZoneFx.GRAY, 15);
+        ZoneFx.ring(level, at, 8.0, ZoneFx.WHITE, 14);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 1.5f, 1.3f);
     }
 

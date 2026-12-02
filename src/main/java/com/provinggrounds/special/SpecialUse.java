@@ -354,6 +354,7 @@ public final class SpecialUse {
         level.removeBlock(pos, false);
         SpecialWorld.forgetFakeCrate(level, pos);
         Vec3 c = Vec3.atCenterOf(pos);
+        ZoneFx.burst(level, c, 1.8, ZoneFx.ORANGE, 10);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.3f);
         opener.hurt(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(),
             s.fakeCrateDamage.get().floatValue());

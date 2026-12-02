@@ -128,6 +128,7 @@ public final class VillagerEffects {
             if (++s.hot >= 60 && (s.hot - 60) % 20 == 0) {
                 v.hurt(level.damageSources().onFire(), 6f);
                 Engines.concuss(v, 40);
+                ZoneFx.body(level, v, ZoneFx.ORANGE, 14);
             }
         } else {
             s.hot = 0;

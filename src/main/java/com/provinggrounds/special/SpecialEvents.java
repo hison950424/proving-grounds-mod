@@ -103,6 +103,7 @@ public final class SpecialEvents {
             Engines.addExtraHealth(p, s.bubbleAbsorption.get().floatValue());
             int speed = SpecialConfig.ticks(s.bubbleSpeedSeconds);
             if (speed > 0) Engines.effect(p, SpecialRegistry.BUBBLE_SPEED.get(), speed, 0);
+            ZoneFx.burst(p.serverLevel(), p.position().add(0, 1, 0), 1.4, 0x6CF, 12);
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 1.2f, 1.2f);
             return;
         }
@@ -129,6 +130,7 @@ public final class SpecialEvents {
         Engines.addExtraHealth(p, s.totemAbsorption.get().floatValue());
         int regen = SpecialConfig.ticks(s.totemRegenSeconds);
         if (regen > 0) p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, regen, 0, false, false, true));
+        ZoneFx.burst(p.serverLevel(), p.position().add(0, 1, 0), 2.2, ZoneFx.YELLOW, 16);
         float vol = s.totemSoundVolume.get().floatValue();
         if (vol > 0) p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, vol, 1f);
     }

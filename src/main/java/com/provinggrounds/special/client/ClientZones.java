@@ -28,7 +28,7 @@ import java.util.Map;
 public final class ClientZones {
 
     private static final class Zone {
-        int shape; float r, h; int rgb; Vec3 c; long expire;
+        int shape; float r, h; int rgb; Vec3 c; long expire; int total;
     }
     private static final class Line {
         Vec3 a, b; int rgb; long expire;
@@ -44,14 +44,15 @@ public final class ClientZones {
 
     public static void addZone(int a, int ticks, double x, double y, double z) {
         Zone zn = new Zone();
-        zn.shape = a & 3;
-        zn.r = ((a >> 2) & 255) / 4f;
-        zn.h = ((a >> 10) & 63) / 2f;
-        zn.rgb = (a >>> 16) & 0xFFF;
+        zn.shape = a & 7;
+        zn.r = ((a >> 3) & 255) / 4f;
+        zn.h = ((a >> 11) & 63) / 2f;
+        zn.rgb = (a >>> 17) & 0xFFF;
         zn.c = new Vec3(x, y, z);
         zn.expire = tick + ticks;
+        zn.total = Math.max(1, ticks);
         // 同一位置同形狀的舊區域直接取代（持續更新用，例如黑洞核心）
-        ZONES.removeIf(o -> o.shape == zn.shape && o.c.distanceToSqr(zn.c) < 0.25 && Math.abs(o.r - zn.r) < 0.01);
+        if (zn.shape != 3 && zn.shape != 4) ZONES.removeIf(o -> o.shape == zn.shape && o.c.distanceToSqr(zn.c) < 0.25 && Math.abs(o.r - zn.r) < 0.01);
         ZONES.add(zn);
     }
 
@@ -90,9 +91,14 @@ public final class ClientZones {
         Matrix4f m = ps.last().pose();
         for (Zone z : ZONES) {
             float cr = ((z.rgb >> 8) & 15) / 15f, cg = ((z.rgb >> 4) & 15) / 15f, cb = (z.rgb & 15) / 15f;
+            float life = Math.max(0f, Math.min(1f, (z.expire - tick) / (float) z.total)); // 1 → 0
             switch (z.shape) {
-                case 0 -> prism(vc, m, z, cr, cg, cb);
-                case 1 -> sphere(vc, m, z, cr, cg, cb);
+                case 0 -> prism(vc, m, z, cr, cg, cb, 1f, false);
+                case 1 -> sphere(vc, m, z, z.r, cr, cg, cb, 1f);
+                case 3 -> sphere(vc, m, z, z.r * (float) Math.sqrt(1f - life), cr, cg, cb, 0.25f + 2.6f * life); // 由小變大、淡出
+                case 4 -> ringShape(vc, m, z, z.r * (float) Math.sqrt(1f - life), cr, cg, cb, life);
+                case 5 -> prism(vc, m, z, cr, cg, cb, 3.2f, true);
+                case 6 -> sphere(vc, m, z, z.r, cr, cg, cb, 3.5f);
                 default -> disc(vc, m, z, cr, cg, cb);
             }
         }
@@ -110,30 +116,37 @@ public final class ClientZones {
     }
 
     /** 直立多邊形光柱（外側面片，雙面靠 lightning 不剔除）。 */
-    private static void prism(VertexConsumer vc, Matrix4f m, Zone z, float r, float g, float b) {
+    private static void prism(VertexConsumer vc, Matrix4f m, Zone z, float r, float g, float b, float am, boolean caps) {
         int n = 12;
         for (int i = 0; i < n; i++) {
             double a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
             double x0 = z.c.x + Math.cos(a0) * z.r, z0 = z.c.z + Math.sin(a0) * z.r;
             double x1 = z.c.x + Math.cos(a1) * z.r, z1 = z.c.z + Math.sin(a1) * z.r;
-            v(vc, m, x0, z.c.y, z0, r, g, b, 0.35f);
-            v(vc, m, x1, z.c.y, z1, r, g, b, 0.35f);
-            v(vc, m, x1, z.c.y + z.h, z1, r, g, b, 0.12f);
-            v(vc, m, x0, z.c.y + z.h, z0, r, g, b, 0.12f);
+            v(vc, m, x0, z.c.y, z0, r, g, b, Math.min(1f, 0.35f * am));
+            v(vc, m, x1, z.c.y, z1, r, g, b, Math.min(1f, 0.35f * am));
+            v(vc, m, x1, z.c.y + z.h, z1, r, g, b, Math.min(1f, caps ? 0.35f * am : 0.12f * am));
+            v(vc, m, x0, z.c.y + z.h, z0, r, g, b, Math.min(1f, caps ? 0.35f * am : 0.12f * am));
+            if (caps) { // 頂蓋
+                v(vc, m, z.c.x, z.c.y + z.h, z.c.z, r, g, b, 0.8f);
+                v(vc, m, z.c.x, z.c.y + z.h, z.c.z, r, g, b, 0.8f);
+                v(vc, m, x1, z.c.y + z.h, z1, r, g, b, 0.8f);
+                v(vc, m, x0, z.c.y + z.h, z0, r, g, b, 0.8f);
+            }
         }
     }
 
     /** 經緯線球面（半透明）。 */
-    private static void sphere(VertexConsumer vc, Matrix4f m, Zone z, float r, float g, float b) {
+    private static void sphere(VertexConsumer vc, Matrix4f m, Zone z, float rad, float r, float g, float b, float am) {
+        float al = Math.min(1f, 0.22f * am);
         int lat = 10, lon = 16;
         for (int i = 0; i < lat; i++) {
             double p0 = Math.PI * i / lat - Math.PI / 2, p1 = Math.PI * (i + 1) / lat - Math.PI / 2;
             for (int j = 0; j < lon; j++) {
                 double t0 = Math.PI * 2 * j / lon, t1 = Math.PI * 2 * (j + 1) / lon;
-                v(vc, m, z.c.x + z.r * Math.cos(p0) * Math.cos(t0), z.c.y + z.r * Math.sin(p0), z.c.z + z.r * Math.cos(p0) * Math.sin(t0), r, g, b, 0.22f);
-                v(vc, m, z.c.x + z.r * Math.cos(p0) * Math.cos(t1), z.c.y + z.r * Math.sin(p0), z.c.z + z.r * Math.cos(p0) * Math.sin(t1), r, g, b, 0.22f);
-                v(vc, m, z.c.x + z.r * Math.cos(p1) * Math.cos(t1), z.c.y + z.r * Math.sin(p1), z.c.z + z.r * Math.cos(p1) * Math.sin(t1), r, g, b, 0.22f);
-                v(vc, m, z.c.x + z.r * Math.cos(p1) * Math.cos(t0), z.c.y + z.r * Math.sin(p1), z.c.z + z.r * Math.cos(p1) * Math.sin(t0), r, g, b, 0.22f);
+                v(vc, m, z.c.x + rad * Math.cos(p0) * Math.cos(t0), z.c.y + rad * Math.sin(p0), z.c.z + rad * Math.cos(p0) * Math.sin(t0), r, g, b, al);
+                v(vc, m, z.c.x + rad * Math.cos(p0) * Math.cos(t1), z.c.y + rad * Math.sin(p0), z.c.z + rad * Math.cos(p0) * Math.sin(t1), r, g, b, al);
+                v(vc, m, z.c.x + rad * Math.cos(p1) * Math.cos(t1), z.c.y + rad * Math.sin(p1), z.c.z + rad * Math.cos(p1) * Math.sin(t1), r, g, b, al);
+                v(vc, m, z.c.x + rad * Math.cos(p1) * Math.cos(t0), z.c.y + rad * Math.sin(p1), z.c.z + rad * Math.cos(p1) * Math.sin(t0), r, g, b, al);
             }
         }
     }
@@ -154,6 +167,25 @@ public final class ClientZones {
             v(vc, m, x1, y, z1, r, g, b, 0.5f);
             v(vc, m, x1, y + 0.5, z1, r, g, b, 0.05f);
             v(vc, m, x0, y + 0.5, z0, r, g, b, 0.05f);
+        }
+    }
+
+    /** 擴散衝擊波環：半徑 rad 的細環（寬 0.5、高 0.4），隨 life 淡出。 */
+    private static void ringShape(VertexConsumer vc, Matrix4f m, Zone z, float rad, float r, float g, float b, float life) {
+        int n = 28;
+        double y = z.c.y + 0.1;
+        float al = Math.min(1f, 0.9f * life + 0.05f);
+        for (int i = 0; i < n; i++) {
+            double a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
+            double ri = Math.max(0, rad - 0.5);
+            v(vc, m, z.c.x + Math.cos(a0) * ri, y, z.c.z + Math.sin(a0) * ri, r, g, b, al * 0.4f);
+            v(vc, m, z.c.x + Math.cos(a1) * ri, y, z.c.z + Math.sin(a1) * ri, r, g, b, al * 0.4f);
+            v(vc, m, z.c.x + Math.cos(a1) * rad, y, z.c.z + Math.sin(a1) * rad, r, g, b, al);
+            v(vc, m, z.c.x + Math.cos(a0) * rad, y, z.c.z + Math.sin(a0) * rad, r, g, b, al);
+            v(vc, m, z.c.x + Math.cos(a0) * rad, y, z.c.z + Math.sin(a0) * rad, r, g, b, al);
+            v(vc, m, z.c.x + Math.cos(a1) * rad, y, z.c.z + Math.sin(a1) * rad, r, g, b, al);
+            v(vc, m, z.c.x + Math.cos(a1) * rad, y + 0.6, z.c.z + Math.sin(a1) * rad, r, g, b, 0f);
+            v(vc, m, z.c.x + Math.cos(a0) * rad, y + 0.6, z.c.z + Math.sin(a0) * rad, r, g, b, 0f);
         }
     }
 

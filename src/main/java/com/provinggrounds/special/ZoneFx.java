@@ -13,7 +13,8 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class ZoneFx {
 
-    public static final int CYLINDER = 0, SPHERE = 1, DISC = 2;
+    /** BURST = 由小變大並淡出的球（爆炸、傳送閃光）；RING = 由小變大並淡出的地面環（衝擊波）；SOLID_* = 幾乎不透明（煙霧、黑霧）。 */
+    public static final int CYLINDER = 0, SPHERE = 1, DISC = 2, BURST = 3, RING = 4, SOLID_CYL = 5, SOLID_SPHERE = 6;
     public static final int CYAN = 0x6FF, PURPLE = 0x84A, BLUE_ICE = 0x9DF, GREEN = 0x4C4, BLUE = 0x58F, YELLOW = 0xFD3,
         ORANGE = 0xF82, RED = 0xE33, OLIVE = 0x8A3, WHITE = 0xEEF, DARK = 0x213, GRAY = 0x889;
 
@@ -22,7 +23,7 @@ public final class ZoneFx {
     private static int pack(int shape, double radius, double height, int rgb12) {
         int r = Math.max(0, Math.min(255, (int) Math.round(radius * 4)));
         int h = Math.max(0, Math.min(63, (int) Math.round(height * 2)));
-        return (shape & 3) | (r << 2) | (h << 10) | ((rgb12 & 0xFFF) << 16);
+        return (shape & 7) | (r << 3) | (h << 11) | ((rgb12 & 0xFFF) << 17);
     }
 
     /** 在 center 畫一個持續 ticks 的區域外觀（附近 128 格的玩家都收到）。 */
@@ -31,6 +32,21 @@ public final class ZoneFx {
         for (ServerPlayer p : level.players()) {
             if (p.distanceToSqr(center) <= 128.0 * 128.0) PGNetwork.sendTo(p, pk);
         }
+    }
+
+    /** 爆發：由小變大並淡出的球，ticks 內結束。 */
+    public static void burst(ServerLevel level, Vec3 center, double radius, int rgb12, int ticks) {
+        zone(level, center, BURST, radius, 0, rgb12, ticks);
+    }
+
+    /** 衝擊波環：由小變大並淡出的地面環。 */
+    public static void ring(ServerLevel level, Vec3 center, double radius, int rgb12, int ticks) {
+        zone(level, center, RING, radius, 0, rgb12, ticks);
+    }
+
+    /** 包住某個生物身體的半透明外殼（燃燒、過熱、無實體化），ticks 要略大於呼叫間隔。 */
+    public static void body(ServerLevel level, net.minecraft.world.entity.Entity e, int rgb12, int ticks) {
+        zone(level, e.position(), CYLINDER, Math.max(0.4, e.getBbWidth() * 0.8), e.getBbHeight() + 0.1, rgb12, ticks);
     }
 
     /** 兩點之間畫一條線（絆線雷射用），只送給指定觀看者。id 要兩端一致。 */

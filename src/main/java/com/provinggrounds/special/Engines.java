@@ -95,6 +95,8 @@ public final class Engines {
             e.hurtMarked = true; // 玩家的移動由客戶端決定：要把速度送回去
             if (concussTicks > 0) concuss(e, concussTicks);
         }
+        ZoneFx.ring(level, c, radius, ZoneFx.WHITE, 12); // 衝擊波環（客戶端畫）
+        ZoneFx.burst(level, c.add(0, 0.5, 0), radius * 0.6, ZoneFx.GRAY, 10);
         level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.0f, 1.4f);
     }
 

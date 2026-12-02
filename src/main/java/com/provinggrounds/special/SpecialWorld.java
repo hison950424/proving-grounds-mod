@@ -217,6 +217,7 @@ public final class SpecialWorld {
             for (ServerLevel l : server.getAllLevels()) { e = l.getEntity(en.getKey()); if (e != null) break; }
             if (!(e instanceof LivingEntity le) || !le.isAlive() || b.ticks()[0]-- <= 0) { it.remove(); continue; }
             ServerLevel level = (ServerLevel) le.level();
+            if (b.ticks()[0] % 4 == 0) ZoneFx.body(level, le, ZoneFx.ORANGE, 6); // 燃燒中的火焰外殼
             if (b.ticks()[0] % 20 == 0) {
                 ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
                 le.hurt(owner != null ? level.damageSources().playerAttack(owner) : level.damageSources().onFire(), b.damage());
@@ -235,6 +236,7 @@ public final class SpecialWorld {
             Cloud c = it.next();
             c.pos = c.pos.add(c.dir.scale(step)); // 可穿透方塊：不做碰撞
             c.travelled += step;
+            ZoneFx.zone(c.level, c.pos, ZoneFx.SOLID_SPHERE, 1.3, 0, ZoneFx.DARK, 3); // 黑霧（幾乎不透明）
             for (LivingEntity p : c.level.getEntitiesOfClass(LivingEntity.class, new AABB(c.pos, c.pos).inflate(1.5),
                     t -> t instanceof Player || t instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
                 if (p.isSpectator() || p.getUUID().equals(c.owner)) continue; // 使用者本人不會被自己的黑霧致盲（隊友仍會）
@@ -257,6 +259,7 @@ public final class SpecialWorld {
         ParticleOptions lr = smokeParticle();
         for (Area a : SMOKES) {
             RandomSource rnd = a.level().getRandom();
+            if (now % 10 == 0) ZoneFx.zone(a.level(), a.center(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14); // 整片實心的煙霧柱
             int n = Math.max(4, (int) Math.round(r * r * 0.6)); // 面積越大，每 tick 的煙越多
             for (int i = 0; i < n; i++) {
                 // 平放的圓柱（計畫書 6 A17）：水平方向在半徑 r 的圓裡均勻取點，高度貼地 0～SMOKE_HEIGHT 格，整片實心
@@ -279,6 +282,7 @@ public final class SpecialWorld {
         int poison = SpecialConfig.ticks(s.gasPoisonSeconds);
         for (Area a : GASES) {
             Vec3 c = a.center();
+            if (now % 10 == 0) ZoneFx.zone(a.level(), c.add(0, 1.0, 0), ZoneFx.SPHERE, 1.6, 0, ZoneFx.OLIVE, 14); // 毒氣團
             AABB box = new AABB(c.x - 1.5, c.y - 0.5, c.z - 1.5, c.x + 1.5, c.y + 2.5, c.z + 1.5);
             ServerPlayer owner = a.owner() == null ? null : server.getPlayerList().getPlayer(a.owner());
             for (LivingEntity p : a.level().getEntitiesOfClass(LivingEntity.class, box, Targets::valid)) {

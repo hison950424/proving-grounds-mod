@@ -83,6 +83,20 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
         if (start == null) start = position();
         SpecialType k = kind();
+        if (k != null) { // 飛行拖尾：客戶端畫的小光球（取代伺服器粒子）
+            int trail = switch (k) {
+                case WARP_PEARL -> 0x84F;
+                case FIRE_DRILL -> 0xF82;
+                case GAS_GRENADE, STINK_BOMB -> 0x8A3;
+                case MAGNET_GRENADE, SLOW_BALL -> 0x5AF;
+                case ROOT_ORB -> 0x4DA;
+                case DRAGON_BOMB -> 0xC4F;
+                case SNOW_WALL -> 0xEEF;
+                case BOMB_PACK -> 0x889;
+                default -> -1;
+            };
+            if (trail >= 0 && (k != SpecialType.BOMB_PACK || tickCount % 5 == 0)) com.provinggrounds.special.ZoneFx.zone(level, position(), com.provinggrounds.special.ZoneFx.SPHERE, 0.3, 0, trail, 2);
+        }
         if (tickCount >= BOUNCE_TIMEOUT && k != null && k.isBounceBall() && k != SpecialType.SNOW_WALL) { // 彈太久：就地觸發
             burst(level, k, position(), null, getOwner() instanceof ServerPlayer o ? o : null);
             return;

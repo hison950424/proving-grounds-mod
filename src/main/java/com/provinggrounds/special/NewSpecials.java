@@ -146,6 +146,7 @@ public final class NewSpecials {
             Engines.effect(t, SpecialRegistry.BRAINWASH.get(), BRAINWASH_TICKS, 0);
             if (t != p) Targets.msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
         }
+        ZoneFx.burst(level, p.position().add(0, 1, 0), BRAINWASH_RADIUS, 0xA4C, 18); // 紫色洗腦波
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 1f, 1.2f);
     }
 
@@ -162,6 +163,8 @@ public final class NewSpecials {
         for (int i = 0; i < 48; i++) { // 地上畫一圈範圍
             double a = i * Math.PI * 2 / 48;
         }
+        ZoneFx.zone(level, at, ZoneFx.DISC, ROOT_RADIUS, 0, 0x4DA, Math.max(20, ROOT_TICKS)); // 地上的藤蔓範圍
+        ZoneFx.burst(level, at.add(0, 0.5, 0), ROOT_RADIUS * 0.6, 0x4DA, 12);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 1.5f, 0.6f);
     }
 
@@ -184,6 +187,10 @@ public final class NewSpecials {
 
     /** 鑽頭穿透到對面時的火焰粒子：從對面出口往後噴成扇形。 */
     public static void drillParticles(ServerLevel level, Vec3 surface, Vec3 dir) {
+        for (int k = 1; k <= 4; k++) { // 往後噴出的扇形火焰（由窄到寬的橘色球）
+            double d = DRILL_DEPTH * k / 4.0;
+            ZoneFx.zone(level, surface.add(dir.scale(d)), ZoneFx.SPHERE, Math.min(DRILL_HALF_WIDTH, 0.6 + d * 0.45), 0, ZoneFx.ORANGE, 5);
+        }
         var r = level.getRandom();
         for (int i = 0; i < 6; i++) {
             double d = 0.2 + r.nextDouble() * (DRILL_DEPTH - 0.2);
@@ -212,6 +219,7 @@ public final class NewSpecials {
         if (to == null || to != p.level()) { RECALLS.remove(p.getUUID()); msg(p, "回溯點在別的世界，已取消", ChatFormatting.RED); return 1; }
         RECALLS.remove(p.getUUID());
         if (p.isPassenger()) p.stopRiding();
+        ZoneFx.burst(to, p.position().add(0, 1, 0), 1.3, 0x84F, 12); // 離開與抵達的傳送閃光
         p.teleportTo(r.pos().x, r.pos().y, r.pos().z);
         p.fallDistance = 0;
         if (r.type() == SpecialType.RECALL_PLUS) p.setHealth(Math.min(p.getMaxHealth(), Math.max(1f, r.health())));
@@ -237,6 +245,7 @@ public final class NewSpecials {
             if (now % 5 == 0 && p.level().dimension() == r.dim()) { // 位置的特效（所有人都看得到，計畫書 7 C3）
                 ServerLevel l = p.serverLevel();
                 Vec3 c = r.pos();
+                ZoneFx.zone(l, c, ZoneFx.CYLINDER, 0.4, 2.5, 0x4DF, 12); // 回溯點光柱（所有人都看得到）
             }
             if (now % 20 == 0) {
                 long left = (r.until() - now) / 20;
@@ -265,6 +274,7 @@ public final class NewSpecials {
                 changeMaxHealth(p, hp);
                 p.heal((float) hp);
                 msg(p, "賭贏了！掉出 " + items + " 個特殊道具，最大生命 +" + (int) hp, ChatFormatting.GOLD);
+                ZoneFx.burst(level, p.position().add(0, 1, 0), 1.6, ZoneFx.YELLOW, 14);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1f, 1.2f);
             }
             default -> {
@@ -272,6 +282,7 @@ public final class NewSpecials {
                 double hp = (roll == 2 ? 5 : 10) * k;
                 changeMaxHealth(p, -hp);
                 msg(p, "賭輸了！受到 " + (int) dmg + " 傷害，最大生命 -" + (int) hp, ChatFormatting.DARK_RED);
+                ZoneFx.burst(level, p.position().add(0, 1, 0), 1.4, ZoneFx.RED, 14);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WITHER_HURT, SoundSource.PLAYERS, 1f, 0.8f);
                 Engines.concuss(p, 5 * 20);
                 p.hurt(level.damageSources().magic(), dmg);
@@ -359,6 +370,8 @@ public final class NewSpecials {
                 }
             }
             if (s.age % 10 == 0) { // 範圍邊框
+                ZoneFx.zone(s.level, s.center, ZoneFx.RING, THOR_RADIUS, 0, ZoneFx.YELLOW, 1); // 電弧圈（客戶端畫）
+                ZoneFx.zone(s.level, s.center, ZoneFx.DISC, THOR_RADIUS, 0, ZoneFx.YELLOW, 12);
                 for (int i = 0; i < 120; i++) {
                     double a = i * Math.PI * 2 / 120;
                     double x = s.center.x + Math.cos(a) * THOR_RADIUS, z = s.center.z + Math.sin(a) * THOR_RADIUS;
