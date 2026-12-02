@@ -60,6 +60,9 @@ public class AiPlayer extends ServerPlayer {
     /** 附近有閃光彈引爆。 */
     void flashed(Vec3 at) { brain.status.flash(at); }
 
+    /** 自己發現了一個陷阱：記進個人避障記憶（不廣播給隊友）。 */
+    public void avoidTrap(net.minecraft.world.phys.Vec3 at) { brain.nav.avoid(at, server.getTickCount() + 1200); }
+
     /** 被「欸你看」叫到抬頭（特殊道具呼叫）。 */
     public void forceLookUp() { brain.effects.lookUp(); }
 

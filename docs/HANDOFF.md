@@ -46,6 +46,9 @@
 - 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
 
 ## 5. 進行中／待決定
+- **計畫書 G（`docs/PLAN_v0.44.0_G.md`：AI 趴下救援、反彈物理、陷阱規則、26 項新道具；2026-12-02 起，尚未編譯）進度**：
+  - 批次 1 已做：第一章（`AiRescue.coverPlan`＋`AiBrain.wantProne`）、第二章（`SpecialProjectile` 彈到地板才觸發、100 tick 超時；臨時雪牆維持舊規則）、第三章地雷部分（`MineEntity` 10 HP 可打爆、`special/TrapRules`、單一發現者顯形、每 tick 線段偵測、AI 避障 `AiPlayer.avoidTrap`）。**與計畫書不同**：發現者只播微弱蜂鳴、沒有高亮輪廓；沒有另做視線阻隔檢測（原本地雷就沒有視線條件）。
+  - 批次 2～4 待做：26 項道具（簡單效果類 → 部署物類 → 複雜類），做法沿用 `Plan15Specials`／`Targets`／`VillagerEffects`，新道具加在 `SpecialType` 最後，清理走 `SpecialWorld.cleanup`。完成一項就在這裡記一行。
 - **道具調整＋村民（2026-12-02，尚未編譯；以本條為準，上面第七項舊描述中 DASH／緩速球／臭臭彈的行為作廢）**：使用者要求所有道具效果也作用在村民 → 新檔 `special/Targets`（選目標）、`special/VillagerEffects`（村民行為效果）、`mixin/GameRendererBobMixin`。DASH 改速度衝刺（8 tick×1.25）、緩速球／臭臭彈改 10 秒區域、幽靈化（enum 仍叫 `ETHEREAL`）穿牆不限厚、雪牆兩格厚、毛線沒敵人也能用、伺服器卡了鎖視角與晃動。自行決定：村民一律算敵人；暈眩類＝亂走轉頭；雷達／偵查地雷讓村民原版發光；伺服器卡了只影響使用者 128 格內村民；領域展開把村民關在裡面但不沒收物品。AI 看得到偵測器結果但仍不攻擊村民。測試 V-1～V-7。
 - **團隊死鬥／佔點道具調整（2026-12-02，尚未編譯）**：TDM 重生銷毀舊道具換新；佔點賭徒會掉道具（`DomGear.blockLoot` 已刪）、生命增減整場保留（`NewSpecials.saveGamble／restoreGamble／reapplyGamble`）。測試 M-1、M-2。使用者確認要能撿：`DomGear.pickupLoot`（暫時換掉整場道具）＋`restoreEmptySlots`（每 10 tick 補回）。測試 M-3。
 - **第七項：15 種新特殊道具（2026-12-02，Claude Sonnet 5.5，尚未編譯；以本條為準，下一條的「尚未開始」作廢）**：提交 7dda960。綜合計畫書 F 全部寫完。下一步請使用者跑「一鍵編譯與部署.bat」，有紅字先修（沒有編譯器自查；風險：新檔 `special/Plan15Specials`、`special/client/ClientPlan15`、兩個新 Mixin `EntitySectionStorageMixin`／`LocalPlayerPushMixin`、`modes/br/ai/AiSpecialEffects`），再測 `docs/TESTING.md` N-0～N-14。

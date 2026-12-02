@@ -4,6 +4,7 @@ import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.SpecialType;
+import com.provinggrounds.core.ProneManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -536,6 +537,30 @@ public final class AiRescue {
             show(smokeUp ? "[救援判定: 煙幕掩護生效-執行安全救援]" : "[救援判定: 掩體遮蔽-執行安全救援]");
             squad.rescueActive = now;
             brain.state = "扶起隊友";
+            CoverPlan plan = coverPlan(info, threats);
+            if (plan != null) { // 倒地者旁邊有掩體：先到掩體後方，一格高掩體要趴下才讀條
+                boolean near = self.position().distanceToSqr(plan.stand()) <= 0.9 * 0.9 || mate.distanceTo(self) <= 1.2;
+                if (!near) {
+                    show("[救援判定: 移動至掩體後方]");
+                    brain.walkTo(plan.stand(), 0.5);
+                    brain.sprint = false;
+                    if (self.position().distanceToSqr(info.pos) < 5 * 5) brain.wantCrouch = true;
+                    return true;
+                }
+                if (plan.prone()) {
+                    brain.wantProne = true;
+                    if (!ProneManager.isProne(self.getUUID()) && now - proneWaitSince < 40) { // 等趴下完成（冷卻或頭頂太矮時最多等 2 秒）
+                        if (proneWaitSince < 0 || now - proneWaitSince > 200) proneWaitSince = now;
+                        show("[救援判定: 一格高掩體-趴下]");
+                        brain.holdStill();
+                        return true;
+                    }
+                    show("[救援判定: 一格高掩體-趴下救援]");
+                } else {
+                    brain.wantCrouch = true;
+                    show("[救援判定: 兩格以上掩體-蹲姿救援]");
+                }
+            }
             if (mate.distanceTo(self) > 1.8) {
                 brain.travel(info.pos, 1.5);
                 return true;
@@ -547,6 +572,41 @@ public final class AiRescue {
         }
         show("[救援判定: 等待槍線安靜]");
         return holdPost(info);
+    }
+
+    private long proneWaitSince = -1000;
+
+    /** 救援站位：站在掩體後方的哪一點、要不要趴下（掩體只有 1 格高）。 */
+    private record CoverPlan(Vec3 stand, boolean prone) {}
+
+    /**
+     * 倒地者朝威脅方向 2.5 格內有實心掩體時：掩體高 1 格 → 趴下救援，2 格以上 → 蹲姿；
+     * 站位選在倒地者「背對威脅」那一側或兩旁（都在掩體後面）。沒有掩體回傳 null（照原本的方式救）。
+     */
+    @Nullable
+    private CoverPlan coverPlan(DownedAlertInfo info, List<Vec3> threats) {
+        if (threats.isEmpty()) return null;
+        var lv = self.serverLevel();
+        Vec3 v = info.pos;
+        Vec3 eye = threats.get(0);
+        for (Vec3 t : threats) if (t.distanceToSqr(v) < eye.distanceToSqr(v)) eye = t;
+        Vec3 d = new Vec3(eye.x - v.x, 0, eye.z - v.z);
+        if (d.lengthSqr() < 0.25) return null;
+        d = d.normalize();
+        int height = 0;
+        for (double t = 0.7; t <= 2.5 && height == 0; t += 0.5) {
+            BlockPos c = BlockPos.containing(v.x + d.x * t, v.y + 0.1, v.z + d.z * t);
+            int h = 0;
+            while (h < 3 && lv.getBlockState(c.above(h)).isCollisionShapeFullBlock(lv, c.above(h))) h++;
+            height = h;
+        }
+        if (height == 0) return null;
+        Vec3 perp = new Vec3(-d.z, 0, d.x);
+        for (Vec3 off : new Vec3[] { d.scale(-1.0), perp, perp.scale(-1) }) {
+            BlockPos p = AiNavigator.standPos(lv, v.x + off.x, v.y, v.z + off.z);
+            if (p != null && Math.abs(p.getY() - v.y) <= 1) return new CoverPlan(Vec3.atBottomCenterOf(p), height == 1);
+        }
+        return null;
     }
 
     /** 其他隊員：看得到敵人就交給戰鬥（掩體對槍或包抄）；否則在外圍架槍。大編制只留少數人，不圍在倒地者身邊。 */

@@ -31,6 +31,10 @@ import javax.annotation.Nullable;
  */
 public class SpecialProjectile extends ThrowableItemProjectile {
 
+    /** 可反彈球類彈到地板時，垂直速度低於這個值才算落地；超過這個 tick 數就地觸發（防卡死）。 */
+    private static final double LAND_SPEED = 0.3;
+    private static final int BOUNCE_TIMEOUT = 100;
+
     private Vec3 start;
     /** 球類品已經反彈的次數（最多反彈牆壁 1 次）。 */
     private int bounces = 0;
@@ -79,6 +83,10 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
         if (start == null) start = position();
         SpecialType k = kind();
+        if (tickCount >= BOUNCE_TIMEOUT && k != null && k.isBounceBall() && k != SpecialType.SNOW_WALL) { // 彈太久：就地觸發
+            burst(level, k, position(), null, getOwner() instanceof ServerPlayer o ? o : null);
+            return;
+        }
         if (k == SpecialType.BOMB_PACK) {
             if (tickCount > 20 * 60 || !(getOwner() instanceof ServerPlayer o) || !o.isAlive()) { discard(); return; }
             if (tickCount % 5 == 0) level.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.2, getZ(), 2, 0.03, 0.03, 0.03, 0);
@@ -169,15 +177,19 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             return;
         }
 
-        // 球類特殊道具（計畫書 9）：撞到牆壁或天花板可反彈 1 次；撞到地面（UP）則是馬上觸發
+        // 可反彈的球類（計畫書 G 第二章）：撞牆、天花板一律彈性反射、不提前引爆，彈到地板（垂直速度夠慢）才觸發；
+        // 超過 100 tick 在 tick() 強制觸發。臨時雪牆維持舊規則（反彈 1 次、碰地馬上觸發）。
         if (k0 != null && k0.isBounceBall() && hit instanceof BlockHitResult bh && level() instanceof ServerLevel lv) {
             Direction face = bh.getDirection();
-            if (face != Direction.UP && bounces < 1) {
+            boolean fresh = k0 != SpecialType.SNOW_WALL;
+            Vec3 vel0 = getDeltaMovement();
+            boolean landed = face == Direction.UP && (!fresh || Math.abs(vel0.y) < LAND_SPEED);
+            if (!landed && (fresh || (face != Direction.UP && bounces < 1))) {
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
                 Vec3 vel = getDeltaMovement();
                 double dot = vel.dot(n);
-                Vec3 refl = vel.subtract(n.scale(2.0 * dot)).scale(0.72);
+                Vec3 refl = vel.subtract(n.scale(2.0 * dot)).scale(face == Direction.UP ? 0.75 : 0.7);
                 Vec3 pos = bh.getLocation().add(n.scale(0.15));
                 setPos(pos.x, pos.y, pos.z);
                 setDeltaMovement(refl);
@@ -188,9 +200,11 @@ public class SpecialProjectile extends ThrowableItemProjectile {
 
         super.onHit(hit);
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
-        ServerPlayer owner = getOwner() instanceof ServerPlayer p ? p : null;
-        SpecialType k = kind();
-        Vec3 at = hit.getLocation();
+        burst(level, kind(), hit.getLocation(), hit, getOwner() instanceof ServerPlayer p ? p : null);
+    }
+
+    /** 落地（或超過 5 秒）：依道具種類觸發效果。 */
+    private void burst(ServerLevel level, @Nullable SpecialType k, Vec3 at, @Nullable HitResult hit, @Nullable ServerPlayer owner) {
         if (k == SpecialType.SNOW_WALL) {
             SpecialWorld.recordSnowColumn(level, (int) Math.floor(at.x), (int) Math.floor(at.z), at.y, getDeltaMovement());
             discard();

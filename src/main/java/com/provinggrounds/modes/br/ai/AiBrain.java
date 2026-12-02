@@ -111,6 +111,8 @@ final class AiBrain {
     boolean precisionStep;
     /** 這 tick 戰術性蹲下（閃子彈、掩體後換彈）。 */
     boolean wantCrouch;
+    /** 這 tick 要趴下（救援一格高掩體後的倒地隊友）。 */
+    boolean wantProne;
     private long wanderUntil;
 
     AiBrain(AiPlayer self) {
@@ -156,6 +158,7 @@ final class AiBrain {
         sprint = false;
         dropVelocity = null;
         wantCrouch = false;
+        wantProne = false;
         wantStealthCrouch = false;
         wantCombatDodgeCrouch = false;
         forceCrouch = false;
@@ -1694,7 +1697,7 @@ final class AiBrain {
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
             || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
-        boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
+        boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne;
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
         }

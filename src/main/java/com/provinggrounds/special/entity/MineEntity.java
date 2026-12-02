@@ -35,7 +35,12 @@ public class MineEntity extends Entity {
     private static final EntityDataAccessor<String> TEAM = SynchedEntityData.defineId(MineEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(MineEntity.class, EntityDataSerializers.STRING);
 
+    /** 看得到這顆地雷的敵人（單一發現者永久顯形，計畫書 G 第三章）。 */
+    private static final EntityDataAccessor<String> REVEALED = SynchedEntityData.defineId(MineEntity.class, EntityDataSerializers.STRING);
+
     private int fuse = -1;
+    /** 生命值：任何傷害都能打掉（打掉不爆炸）。 */
+    private float hp = 10f;
 
     public MineEntity(EntityType<? extends MineEntity> type, Level level) {
         super(type, level);
@@ -56,6 +61,19 @@ public class MineEntity extends Entity {
         entityData.define(TYPE, (byte) SpecialType.LAND_MINE.ordinal());
         entityData.define(TEAM, "");
         entityData.define(OWNER, "");
+        entityData.define(REVEALED, "");
+    }
+
+    @Override
+    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (level().isClientSide || isRemoved() || amount <= 0) return false;
+        hp -= amount;
+        if (hp <= 0 && level() instanceof ServerLevel lv) { // 被打爆：直接消失，不爆炸
+            lv.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.2, getZ(), 12, 0.2, 0.1, 0.2, 0.02);
+            lv.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8f, 1.2f);
+            discard();
+        }
+        return true;
     }
 
     public SpecialType mineType() {
@@ -100,16 +118,23 @@ public class MineEntity extends Entity {
                 discard();
                 return;
             }
-            if ((tickCount + getId()) % 5 != 0) return; // 每 5 tick 偵測一次（地雷沒有上限，計畫書 7 C11；錯開每顆的時間）
+            // 每 tick 偵測：用「上一 tick 到這一 tick」的移動線段判定，衝刺、高速跑過也不會漏掉
             double r = s.mineTriggerRadius.get();
-            for (LivingEntity e : Engines.livingAround(level, position(), r)) {
-                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) { // 村民一律觸發
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(r + 4, 3, r + 4), Targets::valid)) {
+                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) { // 村民一律敵對
                     if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
                     if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
                 }
-                fuse = SpecialConfig.ticks(s.mineDelaySeconds);
-                level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
-                break;
+                double dy = e.getY() - getY();
+                if (dy < -2 || dy > 3) continue;
+                double reach = e.getBbWidth() * 0.5 + 0.15;
+                double dist = TrapRules.sweepDistance(e, position());
+                if (dist <= r + 1.0 + reach) reveal(e); // 靠近到「觸發距離 +1 格」：只有他看得到這顆地雷
+                if (dist <= r + reach) {
+                    fuse = SpecialConfig.ticks(s.mineDelaySeconds);
+                    level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
+                    break;
+                }
             }
             return;
         }
@@ -167,11 +192,20 @@ public class MineEntity extends Entity {
         return id == null || getServer() == null ? null : getServer().getPlayerList().getPlayer(id);
     }
 
-    @Override
-    public boolean isPickable() { return false; }
+    /** 這位敵人發現地雷了：永久對他顯形（AI 把它記進自己的避障記憶，不告訴隊友）。 */
+    private void reveal(LivingEntity e) {
+        String now = entityData.get(REVEALED);
+        if (TrapRules.revealedTo(now, e.getUUID())) return;
+        entityData.set(REVEALED, TrapRules.add(now, e.getUUID()));
+        if (e instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) ai.avoidTrap(position());
+        else if (e instanceof ServerPlayer sp) sp.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 0.35f, 1.8f);
+    }
 
     @Override
-    public boolean isAttackable() { return false; }
+    public boolean isPickable() { return true; } // 可以被子彈、近戰打到
+
+    @Override
+    public boolean isAttackable() { return true; }
 
     @Override
     public boolean canBeCollidedWith() { return false; }
@@ -197,6 +231,7 @@ public class MineEntity extends Entity {
     public boolean visibleTo(@Nullable Entity viewer) {
         if (viewer == null) return false;
         if (viewer.getStringUUID().equals(entityData.get(OWNER))) return true;
+        if (tickCount < TrapRules.VISIBLE_TICKS || TrapRules.revealedTo(entityData.get(REVEALED), viewer.getUUID())) return true;
         String t = team();
         return !t.isEmpty() && viewer.getTeam() != null && t.equals(viewer.getTeam().getName());
     }
