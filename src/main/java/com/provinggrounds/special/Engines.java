@@ -95,9 +95,6 @@ public final class Engines {
             e.hurtMarked = true; // 玩家的移動由客戶端決定：要把速度送回去
             if (concussTicks > 0) concuss(e, concussTicks);
         }
-        level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 0.5, c.z, 3, radius * 0.3, 0.2, radius * 0.3, 0);
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK, c.x, c.y + 0.5, c.z, 12, radius * 0.5, 0.2, radius * 0.5, 0);
-        level.sendParticles(ParticleTypes.CLOUD, c.x, c.y + 0.3, c.z, 30, radius * 0.4, 0.1, radius * 0.4, 0.15);
         level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.0f, 1.4f);
     }
 

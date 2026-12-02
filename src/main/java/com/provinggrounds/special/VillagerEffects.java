@@ -128,7 +128,6 @@ public final class VillagerEffects {
             if (++s.hot >= 60 && (s.hot - 60) % 20 == 0) {
                 v.hurt(level.damageSources().onFire(), 6f);
                 Engines.concuss(v, 40);
-                level.sendParticles(ParticleTypes.FLAME, v.getX(), v.getY() + 1.1, v.getZ(), 10, 0.3, 0.3, 0.3, 0.02);
             }
         } else {
             s.hot = 0;

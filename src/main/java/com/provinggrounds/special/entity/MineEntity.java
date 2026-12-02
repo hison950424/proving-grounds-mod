@@ -69,7 +69,6 @@ public class MineEntity extends Entity {
         if (level().isClientSide || isRemoved() || amount <= 0) return false;
         hp -= amount;
         if (hp <= 0 && level() instanceof ServerLevel lv) { // 被打爆：直接消失，不爆炸
-            lv.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.2, getZ(), 12, 0.2, 0.1, 0.2, 0.02);
             lv.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8f, 1.2f);
             discard();
         }
@@ -235,7 +234,6 @@ public class MineEntity extends Entity {
                         e.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.glowSeconds), 0, false, false));
                     }
                 }
-                level.sendParticles(ParticleTypes.GLOW, c.x, c.y + 0.3, c.z, 30, r * 0.4, 0.3, r * 0.4, 0.02);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
             case LAND_MINE -> {
@@ -248,7 +246,6 @@ public class MineEntity extends Entity {
                 if (BattleRoyaleMode.get().isRunning()) { // 只有大逃殺會炸壞方塊
                     com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
                 }
-                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 0.3, c.z, 1, 0, 0, 0, 0);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.5f, 1.0f);
             }
             case FIRE_MINE -> {
@@ -256,7 +253,6 @@ public class MineEntity extends Entity {
                     if (!ff && Engines.ally(owner, e)) continue;
                     SpecialWorld.burn(e, owner, SpecialConfig.ticks(s.fireMineSeconds), s.fireMineDamage.get().floatValue());
                 }
-                level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.3, c.z, 80, r * 0.4, 0.3, r * 0.4, 0.05);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
             case SHOCK_MINE -> Engines.shockwave(level, c, r, owner);

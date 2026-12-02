@@ -182,7 +182,6 @@ public class DecoyEntity extends PathfinderMob {
     /** 冒煙消失。 */
     public void poof() {
         if (level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 20, 0.3, 0.6, 0.3, 0.02);
             sl.playSound(null, getX(), getY(), getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.6f, 1.4f);
         }
         discard();

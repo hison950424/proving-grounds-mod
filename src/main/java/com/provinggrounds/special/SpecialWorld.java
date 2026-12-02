@@ -217,7 +217,6 @@ public final class SpecialWorld {
             for (ServerLevel l : server.getAllLevels()) { e = l.getEntity(en.getKey()); if (e != null) break; }
             if (!(e instanceof LivingEntity le) || !le.isAlive() || b.ticks()[0]-- <= 0) { it.remove(); continue; }
             ServerLevel level = (ServerLevel) le.level();
-            if (b.ticks()[0] % 4 == 0) level.sendParticles(ParticleTypes.FLAME, le.getX(), le.getY() + 1, le.getZ(), 3, 0.3, 0.5, 0.3, 0.01);
             if (b.ticks()[0] % 20 == 0) {
                 ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
                 le.hurt(owner != null ? level.damageSources().playerAttack(owner) : level.damageSources().onFire(), b.damage());
@@ -236,7 +235,6 @@ public final class SpecialWorld {
             Cloud c = it.next();
             c.pos = c.pos.add(c.dir.scale(step)); // 可穿透方塊：不做碰撞
             c.travelled += step;
-            c.level.sendParticles(BLACK, c.pos.x, c.pos.y, c.pos.z, 14, 1.0, 1.0, 1.0, 0);
             for (LivingEntity p : c.level.getEntitiesOfClass(LivingEntity.class, new AABB(c.pos, c.pos).inflate(1.5),
                     t -> t instanceof Player || t instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
                 if (p.isSpectator() || p.getUUID().equals(c.owner)) continue; // 使用者本人不會被自己的黑霧致盲（隊友仍會）
@@ -267,9 +265,7 @@ public final class SpecialWorld {
                 double dy = 0.2 + rnd.nextDouble() * SMOKE_HEIGHT;
                 double x = a.center().x + dx, y = a.center().y + dy, z = a.center().z + dz;
                 if (lr != null) {
-                    for (ServerPlayer p : a.level().players()) a.level().sendParticles(p, lr, true, x, y, z, 1, 0, 0, 0, 0);
                 } else {
-                    a.level().sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y, z, 1, 0.2, 0.2, 0.2, 0.005);
                 }
             }
         }
@@ -283,7 +279,6 @@ public final class SpecialWorld {
         int poison = SpecialConfig.ticks(s.gasPoisonSeconds);
         for (Area a : GASES) {
             Vec3 c = a.center();
-            if (now % 2 == 0) a.level().sendParticles(GREEN, c.x, c.y + 1.5, c.z, 10, 1.2, 1.2, 1.2, 0);
             AABB box = new AABB(c.x - 1.5, c.y - 0.5, c.z - 1.5, c.x + 1.5, c.y + 2.5, c.z + 1.5);
             ServerPlayer owner = a.owner() == null ? null : server.getPlayerList().getPlayer(a.owner());
             for (LivingEntity p : a.level().getEntitiesOfClass(LivingEntity.class, box, Targets::valid)) {

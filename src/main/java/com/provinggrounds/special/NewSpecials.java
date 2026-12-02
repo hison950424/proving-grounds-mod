@@ -146,7 +146,6 @@ public final class NewSpecials {
             Engines.effect(t, SpecialRegistry.BRAINWASH.get(), BRAINWASH_TICKS, 0);
             if (t != p) Targets.msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
         }
-        level.sendParticles(ParticleTypes.WITCH, p.getX(), p.getY() + 1, p.getZ(), 80, 4, 1, 4, 0.1);
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 1f, 1.2f);
     }
 
@@ -160,10 +159,8 @@ public final class NewSpecials {
             t.setDeltaMovement(0, Math.min(0, t.getDeltaMovement().y), 0);
             t.hurtMarked = true;
         }
-        level.sendParticles(ParticleTypes.ENCHANTED_HIT, at.x, at.y + 0.3, at.z, 40, ROOT_RADIUS * 0.5, 0.2, ROOT_RADIUS * 0.5, 0.05);
         for (int i = 0; i < 48; i++) { // 地上畫一圈範圍
             double a = i * Math.PI * 2 / 48;
-            level.sendParticles(ParticleTypes.END_ROD, at.x + Math.cos(a) * ROOT_RADIUS, at.y + 0.1, at.z + Math.sin(a) * ROOT_RADIUS, 1, 0, 0, 0, 0);
         }
         level.playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 1.5f, 0.6f);
     }
@@ -193,9 +190,7 @@ public final class NewSpecials {
             double w = Math.min(DRILL_HALF_WIDTH, 0.6 + d * 0.45);
             Vec3 jitter = new Vec3(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).scale(w * 0.4);
             Vec3 at = surface.add(dir.scale(d)).add(jitter);
-            level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 0, dir.x, dir.y, dir.z, 0.08);
         }
-        level.sendParticles(ParticleTypes.LAVA, surface.x, surface.y, surface.z, 1, 0.1, 0.1, 0.1, 0);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -217,7 +212,6 @@ public final class NewSpecials {
         if (to == null || to != p.level()) { RECALLS.remove(p.getUUID()); msg(p, "回溯點在別的世界，已取消", ChatFormatting.RED); return 1; }
         RECALLS.remove(p.getUUID());
         if (p.isPassenger()) p.stopRiding();
-        to.sendParticles(ParticleTypes.REVERSE_PORTAL, p.getX(), p.getY() + 1, p.getZ(), 40, 0.3, 0.8, 0.3, 0.05);
         p.teleportTo(r.pos().x, r.pos().y, r.pos().z);
         p.fallDistance = 0;
         if (r.type() == SpecialType.RECALL_PLUS) p.setHealth(Math.min(p.getMaxHealth(), Math.max(1f, r.health())));
@@ -243,8 +237,6 @@ public final class NewSpecials {
             if (now % 5 == 0 && p.level().dimension() == r.dim()) { // 位置的特效（所有人都看得到，計畫書 7 C3）
                 ServerLevel l = p.serverLevel();
                 Vec3 c = r.pos();
-                l.sendParticles(RECALL_DUST, c.x, c.y + 0.1, c.z, 6, 0.3, 0.02, 0.3, 0);
-                l.sendParticles(ParticleTypes.END_ROD, c.x, c.y + 0.2 + (now % 40) / 20.0, c.z, 1, 0.05, 0.05, 0.05, 0);
             }
             if (now % 20 == 0) {
                 long left = (r.until() - now) / 20;
@@ -274,7 +266,6 @@ public final class NewSpecials {
                 p.heal((float) hp);
                 msg(p, "賭贏了！掉出 " + items + " 個特殊道具，最大生命 +" + (int) hp, ChatFormatting.GOLD);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1f, 1.2f);
-                level.sendParticles(ParticleTypes.HAPPY_VILLAGER, p.getX(), p.getY() + 1, p.getZ(), 20, 0.5, 0.6, 0.5, 0);
             }
             default -> {
                 float dmg = (roll == 2 ? 25 : 75) * k;
@@ -282,7 +273,6 @@ public final class NewSpecials {
                 changeMaxHealth(p, -hp);
                 msg(p, "賭輸了！受到 " + (int) dmg + " 傷害，最大生命 -" + (int) hp, ChatFormatting.DARK_RED);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WITHER_HURT, SoundSource.PLAYERS, 1f, 0.8f);
-                level.sendParticles(ParticleTypes.ANGRY_VILLAGER, p.getX(), p.getY() + 1, p.getZ(), 8, 0.5, 0.6, 0.5, 0);
                 Engines.concuss(p, 5 * 20);
                 p.hurt(level.damageSources().magic(), dmg);
             }
@@ -372,7 +362,6 @@ public final class NewSpecials {
                 for (int i = 0; i < 120; i++) {
                     double a = i * Math.PI * 2 / 120;
                     double x = s.center.x + Math.cos(a) * THOR_RADIUS, z = s.center.z + Math.sin(a) * THOR_RADIUS;
-                    s.level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, s.center.y + 0.2, z, 1, 0, 0.1, 0, 0);
                 }
             }
             s.age++;

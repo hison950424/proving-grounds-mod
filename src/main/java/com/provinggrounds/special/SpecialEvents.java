@@ -104,7 +104,6 @@ public final class SpecialEvents {
             int speed = SpecialConfig.ticks(s.bubbleSpeedSeconds);
             if (speed > 0) Engines.effect(p, SpecialRegistry.BUBBLE_SPEED.get(), speed, 0);
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 1.2f, 1.2f);
-            p.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GLOW, p.getX(), p.getY() + 1, p.getZ(), 30, 0.5, 0.8, 0.5, 0.05);
             return;
         }
         if (KnockbackShield.tryBlock(p, src, event.getAmount())) event.setCanceled(true);
@@ -130,7 +129,6 @@ public final class SpecialEvents {
         Engines.addExtraHealth(p, s.totemAbsorption.get().floatValue());
         int regen = SpecialConfig.ticks(s.totemRegenSeconds);
         if (regen > 0) p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, regen, 0, false, false, true));
-        p.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.TOTEM_OF_UNDYING, p.getX(), p.getY() + 1, p.getZ(), 60, 0.4, 0.8, 0.4, 0.4);
         float vol = s.totemSoundVolume.get().floatValue();
         if (vol > 0) p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, vol, 1f);
     }

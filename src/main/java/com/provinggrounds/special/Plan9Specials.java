@@ -424,10 +424,8 @@ public final class Plan9Specials {
             Targets.msg(t, "被磁人手榴彈吸到中心！", ChatFormatting.AQUA);
         }
         DustParticleOptions dust = new DustParticleOptions(new Vector3f(0.2f, 0.7f, 1.0f), 1.8f);
-        level.sendParticles(dust, at.x, at.y + 0.5, at.z, 60, 2.5, 0.6, 2.5, 0.1);
         for (int i = 0; i < 40; i++) {
             double a = i * Math.PI * 2 / 40;
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x + Math.cos(a) * r, at.y + 0.2, at.z + Math.sin(a) * r, 1, 0, 0, 0, 0);
         }
         level.playSound(null, at.x, at.y, at.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 1.4f, 1.5f);
     }
@@ -460,8 +458,6 @@ public final class Plan9Specials {
         float ya = a.getYRot(), xa = a.getXRot(), yb = b.getYRot(), xb = b.getXRot();
         Targets.teleport(a, pb, yb, xb);
         Targets.teleport(b, pa, ya, xa);
-        level.sendParticles(ParticleTypes.PORTAL, pa.x, pa.y + 1, pa.z, 30, 0.4, 0.8, 0.4, 0.1);
-        level.sendParticles(ParticleTypes.PORTAL, pb.x, pb.y + 1, pb.z, 30, 0.4, 0.8, 0.4, 0.1);
         level.playSound(null, pb.x, pb.y, pb.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
         level.playSound(null, pa.x, pa.y, pa.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.1f);
         Targets.msg(a, "空間交換！你和 " + b.getName().getString() + " 互換了位置", ChatFormatting.AQUA);
@@ -491,7 +487,6 @@ public final class Plan9Specials {
             Vec3 pos = positions.get(dst);
             float[] rot = rots.get(dst);
             Targets.teleport(t, pos, rot[0], rot[1]);
-            p.serverLevel().sendParticles(ParticleTypes.PORTAL, pos.x, pos.y + 1, pos.z, 25, 0.4, 0.8, 0.4, 0.1);
             Targets.msg(t, "全體空間交換！你的位置已隨機調換", ChatFormatting.AQUA);
         }
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.2f, 0.9f);
@@ -525,7 +520,6 @@ public final class Plan9Specials {
         float dmg = Math.max(2f, (s - 0.38f) * 38f); // 依撞牆速度線性比例受傷（約 3~45 HP）
         p.hurt(level.damageSources().flyIntoWall(), dmg);
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_BIG_FALL, SoundSource.PLAYERS, 1.0f, 0.85f);
-        level.sendParticles(ParticleTypes.CRIT, p.getX(), p.getY() + 1.0, p.getZ(), 14, 0.3, 0.4, 0.3, 0.15);
         Targets.msg(p, "滑行過快撞牆！-" + Math.round(dmg) + " HP", ChatFormatting.RED);
     }
 
@@ -697,7 +691,6 @@ public final class Plan9Specials {
                     if (tr.ticks >= 60 && (tr.ticks - 60) % 20 == 0) {
                         p.hurt(p.serverLevel().damageSources().onFire(), 6f);
                         Engines.concuss(p, 40);
-                        p.serverLevel().sendParticles(ParticleTypes.FLAME, p.getX(), p.getY() + 1.1, p.getZ(), 10, 0.3, 0.3, 0.3, 0.02);
                         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.8f, 1.4f);
                         msg(p, "過熱詛咒！手持同一格超過 3 秒，快切換快捷欄！", ChatFormatting.RED);
                     }
@@ -726,7 +719,6 @@ public final class Plan9Specials {
             if (p.hasEffect(SpecialRegistry.ETHEREAL.get())) {
                 ETHEREAL_TRACK.add(id);
                 if (p.tickCount % 4 == 0) {
-                    p.serverLevel().sendParticles(ParticleTypes.SOUL, p.getX(), p.getY() + 0.9, p.getZ(), 2, 0.25, 0.4, 0.25, 0.01);
                 }
             } else if (ETHEREAL_TRACK.remove(id)) {
                 syncDirty = true;
