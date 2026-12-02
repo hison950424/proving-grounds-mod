@@ -395,6 +395,8 @@ CATEGORY = {
     "hud_jammer": "scanner", "overheat_curse": "drill",
     "ethereal": "cloak", "mimic": "crate",
     # v0.44.0 第七項
+    "chicken_strike": "person",
+    # v0.44.0 第七項
     "flash_tripwire": "mine",
     # v0.44.0 第七項
     "fake_corpse": "person",

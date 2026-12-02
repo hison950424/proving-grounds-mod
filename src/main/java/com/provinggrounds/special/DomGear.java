@@ -151,6 +151,7 @@ public final class DomGear {
 
         gear(1, SpecialType.XRAY,                7);
         gear(2, SpecialType.FLASH_TRIPWIRE,      12);
+        gear(3, SpecialType.CHICKEN_STRIKE,      24);
         gear(2, SpecialType.FAKE_CORPSE,         12);
 
         // 沒寫的 = 0（室內團隊模式排除）：

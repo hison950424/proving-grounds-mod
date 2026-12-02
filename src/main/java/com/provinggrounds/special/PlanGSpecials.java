@@ -3,6 +3,7 @@ package com.provinggrounds.special;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.PlayerFlagsPacket;
 import com.provinggrounds.modes.br.ai.AiPlayer;
@@ -107,6 +108,19 @@ public final class PlanGSpecials {
             case FORCE_RELOAD -> {
                 for (LivingEntity t : Targets.around(level, p.position(), 15)) forceReload(t);
                 sound(p, SoundEvents.CROSSBOW_LOADING_END, 1.2f, 0.8f);
+            }
+            case CHICKEN_STRIKE -> {
+                Vec3 eye = p.getEyePosition(), look = Vec3.directionFromRotation(0, p.getYRot());
+                Vec3 flat = look; // 水平投影最遠 25 格：沿準心往前找落點，再貼到地面
+                var hit = level.clip(new net.minecraft.world.level.ClipContext(eye, eye.add(p.getLookAngle().scale(25)),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                Vec3 mark = hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? p.position().add(flat.scale(25)) : hit.getLocation();
+                BlockPos g = BlockPos.containing(mark.x, mark.y + 1, mark.z);
+                for (int k = 0; k < 40 && level.getBlockState(g).isAir(); k++) g = g.below();
+                Vec3 ground = Vec3.atBottomCenterOf(g.above());
+                STRIKES.add(new Strike(level, p.getUUID(), ground, p.server.getTickCount()));
+                level.sendParticles(ParticleTypes.FLAME, ground.x, ground.y + 0.2, ground.z, 40, 0.4, 3, 0.4, 0.05);
+                sound(p, SoundEvents.FIREWORK_ROCKET_LAUNCH, 1.5f, 0.7f);
             }
             case FIRE_WALL -> {
                 Vec3 dir = Vec3.directionFromRotation(0, p.getYRot());
@@ -342,6 +356,75 @@ public final class PlanGSpecials {
         }
     }
 
+    // ── 呼叫空炸雞 ───────────────────────────────────────────────────────────
+
+    /** 一次空襲：每 3 tick 從高空放下一隻，共 12 隻。 */
+    private static final class Strike {
+        final ServerLevel level;
+        final UUID owner;
+        final Vec3 ground;
+        final long start;
+        int spawned;
+        Strike(ServerLevel level, UUID owner, Vec3 ground, long start) { this.level = level; this.owner = owner; this.ground = ground; this.start = start; }
+    }
+    private static final java.util.List<Strike> STRIKES = new java.util.ArrayList<>();
+    /** 爆炸雞（原版雞 30 HP）→ 放置者。 */
+    private static final Map<net.minecraft.world.entity.animal.Chicken, UUID> CHICKENS = new java.util.IdentityHashMap<>();
+
+    private static void tickChickens(MinecraftServer server, long now) {
+        for (java.util.Iterator<Strike> it = STRIKES.iterator(); it.hasNext(); ) {
+            Strike s = it.next();
+            if (now - s.start < 20 || (now - s.start) % 3 != 0) continue;
+            if (s.spawned >= 12) { it.remove(); continue; }
+            s.spawned++;
+            var chicken = net.minecraft.world.entity.EntityType.CHICKEN.create(s.level);
+            if (chicken == null) continue;
+            var r = s.level.getRandom();
+            chicken.moveTo(s.ground.x + (r.nextDouble() - 0.5) * 8, s.ground.y + 35 + r.nextInt(6), s.ground.z + (r.nextDouble() - 0.5) * 8, r.nextFloat() * 360, 0);
+            chicken.setCustomName(net.minecraft.network.chat.Component.literal("爆炸雞").withStyle(ChatFormatting.RED));
+            chicken.setCustomNameVisible(true);
+            chicken.setPersistenceRequired();
+            var hp = chicken.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+            if (hp != null) hp.setBaseValue(30);
+            chicken.setHealth(30);
+            var sp = chicken.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            if (sp != null) sp.setBaseValue(0.4);
+            s.level.addFreshEntity(chicken);
+            CHICKENS.put(chicken, s.owner);
+        }
+        for (java.util.Iterator<Map.Entry<net.minecraft.world.entity.animal.Chicken, UUID>> it = CHICKENS.entrySet().iterator(); it.hasNext(); ) {
+            var en = it.next();
+            var c = en.getKey();
+            if (c.isRemoved() || !c.isAlive() || !(c.level() instanceof ServerLevel level)) { it.remove(); continue; } // 被打死：直接消失，不爆炸
+            if (!c.onGround() && !c.isInWater()) { // 降落傘階段：緩降
+                Vec3 v = c.getDeltaMovement();
+                c.setDeltaMovement(v.x * 0.9, Math.max(v.y, -0.1), v.z * 0.9);
+                c.fallDistance = 0;
+                if (now % 3 == 0) level.sendParticles(ParticleTypes.CLOUD, c.getX(), c.getY() + 1.4, c.getZ(), 3, 0.35, 0.05, 0.35, 0);
+                continue;
+            }
+            if ((now + c.getId()) % 5 != 0) continue;
+            ServerPlayer owner = server.getPlayerList().getPlayer(en.getValue());
+            LivingEntity target = null;
+            double best = Double.MAX_VALUE;
+            for (LivingEntity t : Targets.all(level)) {
+                if (owner != null ? !Targets.enemy(owner, t) : t.getUUID().equals(en.getValue())) continue;
+                double d = t.distanceToSqr(c);
+                if (d < best) { best = d; target = t; }
+            }
+            if (target == null) continue;
+            c.getNavigation().moveTo(target, 2.2);
+            if (best <= 1.8 * 1.8) { // 貼身自爆：範圍擊飛與傷害；只有大逃殺才炸地形
+                Vec3 at = c.position();
+                Engines.shockwave(level, at, 4, 30, 20, owner, true);
+                if (BattleRoyaleMode.get().isRunning()) com.provinggrounds.core.BlockProtection.mineBlast(level, at.add(0, 0.3, 0), 2.5);
+                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 0.5, at.z, 1, 0, 0, 0, 0);
+                c.discard();
+                it.remove();
+            }
+        }
+    }
+
     // ── 閃光絆線 ─────────────────────────────────────────────────────────────
 
     private static final Map<UUID, UUID> PENDING_NODE = new HashMap<>();
@@ -509,6 +592,7 @@ public final class PlanGSpecials {
 
     private static void tickZones(MinecraftServer server, long now) {
         tickFlashes(now);
+        tickChickens(server, now);
         tickCorpseAndXray(server, now);
         tickWalls(server, now);
         tickTunnels(now, false);
@@ -675,6 +759,9 @@ public final class PlanGSpecials {
 
     static void cleanup(MinecraftServer server) {
         tickTunnels(0, true); // 通道一定要在清理時復原
+        for (var c : CHICKENS.keySet()) c.discard();
+        CHICKENS.clear();
+        STRIKES.clear();
         PENDING_NODE.clear();
         FLASHES.clear();
         for (Fake f : FAKE_TOMBS) {
