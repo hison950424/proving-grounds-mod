@@ -98,6 +98,7 @@ public final class SpecialWorld {
 
     /** from 到 to 的視線有沒有穿過煙幕彈的煙（AI 感知用）。 */
     public static boolean smokeBlocks(ServerLevel level, Vec3 from, Vec3 to) {
+        if (PlanGSpecials.wallBlocks(level, from, to)) return true; // 火牆也擋視線
         if (SMOKES.isEmpty()) return false;
         double r = SpecialConfig.get().smokeRadius.get();
         Vec3 d = to.subtract(from);

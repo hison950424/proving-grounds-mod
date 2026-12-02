@@ -353,5 +353,16 @@
   "item.provinggrounds.fake_sound": "Fake Sound Box",
   "item.provinggrounds.fake_sound.desc": "Plays fake footsteps, landings, reloads and healing around you for 15 seconds",
   "item.provinggrounds.black_hole": "Micro Black Hole",
-  "item.provinggrounds.black_hole.desc": "Slow-moving black hole that pulls in everyone and every item within 7 blocks"
+  "item.provinggrounds.black_hole.desc": "Slow-moving black hole that pulls in everyone and every item within 7 blocks",
+  "item.provinggrounds.fire_wall": "Fire Wall",
+  "item.provinggrounds.fire_wall.desc": "Burns an 8 block long, 4 block tall wall of fire for 7 seconds that blocks sight and ignites anyone who touches it",
+  "item.provinggrounds.phase_tunnel": "Phase Tunnel",
+  "item.provinggrounds.phase_tunnel.desc": "Opens an 8 second tunnel through a wall up to 5 blocks thick",
+  "item.provinggrounds.static_coil": "Static Coil",
+  "item.provinggrounds.static_coil.desc": "Bouncing coil: when an enemy comes near it opens a 6 block arc field for 10 seconds (2 uses)",
+  "item.provinggrounds.reflect_shield": "Reflect Shield",
+  "item.provinggrounds.reflect_shield.desc": "A 3 second shield that reflects frontal bullets and thrown damage back to the attacker",
+  "item.provinggrounds.bullet_time": "Domain Expansion: Bullet Time",
+  "item.provinggrounds.bullet_time.desc": "An 8 block bubble for 7 seconds that slows bullets and projectiles by 80%",
+  "effect.provinggrounds.reflect_shield": "Reflect Shield"
 }

@@ -277,10 +277,11 @@ public final class SpecialUse {
             // ── v0.44.0 第七項：15 種全向特殊道具（邏輯在 Plan15Specials） ──
             case STINK_BOMB, DRAGON_BOMB, SLOW_BALL -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case SONIC_BOMB -> SpecialProjectile.throwFrom(p, type, 1.4f);
-            case UPDRAFT, QUICK_CEMENT, SPRING_PAD, FREEZE_BOMB -> SpecialProjectile.throwFrom(p, type, 1.3f);
+            case UPDRAFT, QUICK_CEMENT, SPRING_PAD, FREEZE_BOMB, STATIC_COIL -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.2f); // 每秒約 4 格
             // ── 計畫書 G：邏輯在 PlanGSpecials ──
-            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FORCE_RELOAD, FAKE_SOUND -> {
+            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FORCE_RELOAD, FAKE_SOUND,
+                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME -> {
                 if (!PlanGSpecials.use(p, type)) return false;
             }
             case HIGH_SENSITIVITY, FLOOR_LOOK, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DASH, BOMB_PACK, GRAPPLE_HOOK,

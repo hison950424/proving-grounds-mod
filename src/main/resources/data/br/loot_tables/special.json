@@ -316,6 +316,31 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:fire_wall",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:phase_tunnel",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:static_coil",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:reflect_shield",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:bullet_time",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:updraft",
           "weight": 8
         },

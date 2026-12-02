@@ -95,6 +95,7 @@ public class MineEntity extends Entity {
             case RECON_MINE -> 0x3070F0;
             case FIRE_MINE -> 0xF06020;
             case SHOCK_MINE -> 0xF0F0F0;
+            case STATIC_COIL -> 0x40C0F0;
             default -> 0x704020;
         };
     }
@@ -110,6 +111,10 @@ public class MineEntity extends Entity {
         if (!(level() instanceof ServerLevel level)) return;
         SpecialConfig s = SpecialConfig.get();
         ServerPlayer owner = ownerPlayer();
+        if (field >= 0) { // 靜電線圈：電弧領域進行中
+            tickField(level, owner);
+            return;
+        }
         if (fuse < 0) {
             if (tickCount < 30) return; // 放下後 1.5 秒武裝完成
             // 沒有任何對戰在進行、放置者也不在對戰區（主大廳）：清掉
@@ -139,8 +144,42 @@ public class MineEntity extends Entity {
             return;
         }
         if (fuse-- > 0) return;
+        if (mineType() == SpecialType.STATIC_COIL) { // 不爆炸：展開 10 秒電弧領域，線圈本身還在（可被打掉）
+            field = 200;
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 0.8f, 2f);
+            return;
+        }
         detonate(level, owner);
         discard();
+    }
+
+    /** 電弧領域剩餘 tick（-1 = 還在待機）。 */
+    private int field = -1;
+
+    /** 半徑 6 格：每秒電 1 點、輕微視角抖動、打斷打藥與救援讀條。 */
+    private void tickField(ServerLevel level, @Nullable ServerPlayer owner) {
+        Vec3 c = position();
+        if (field % 4 == 0) {
+            for (int i = 0; i < 16; i++) {
+                double a = i * Math.PI / 8 + field * 0.1;
+                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x + Math.cos(a) * 6, c.y + 0.2, c.z + Math.sin(a) * 6, 1, 0, 0.4, 0, 0.02);
+            }
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 0.5, c.z, 4, 0.3, 0.3, 0.3, 0.05);
+        }
+        if (field % 20 == 0) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6, 3, 6), Targets::valid)) {
+                if (e.position().distanceToSqr(c) > 36) continue;
+                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
+                    if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
+                    if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
+                    BattleRoyaleMode.get().interruptProgress(p); // 打藥、救援、開箱讀條全部中斷
+                }
+                e.hurt(Engines.source(level, owner), 1.0f);
+                Engines.concuss(e, 25);
+                level.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 0.4f, 2f);
+            }
+        }
+        if (--field <= 0) discard();
     }
 
     private void detonate(ServerLevel level, @Nullable ServerPlayer owner) {

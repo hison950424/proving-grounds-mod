@@ -18,6 +18,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -33,7 +34,12 @@ import java.util.UUID;
  *   震盪聲波彈、盲狙大師、這把槍太重了、清空彈匣、換彈癌發作。
  *   狀態用自訂 MobEffect 表示（到期自動還原；死亡、回合清理時 SpecialWorld.cleanup 再清一次）。
  */
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class PlanGSpecials {
+
+    private static void msg(ServerPlayer p, String text, ChatFormatting color) {
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal(text).withStyle(color), true);
+    }
 
     private static final int BIG_HEAD_TICKS = 160, KEY_TICKS = 120, SLEEP_TICKS = 140, NO_ADS_TICKS = 160, HEAVY_TICKS = 120;
 
@@ -46,7 +52,7 @@ public final class PlanGSpecials {
 
     static java.util.List<MobEffect> effects() {
         return java.util.List.of(SpecialRegistry.BIG_HEAD.get(), SpecialRegistry.KEY_INVERT.get(), SpecialRegistry.SLEEPY.get(),
-            SpecialRegistry.NO_ADS.get(), SpecialRegistry.HEAVY_GUN.get());
+            SpecialRegistry.NO_ADS.get(), SpecialRegistry.HEAVY_GUN.get(), SpecialRegistry.REFLECT_SHIELD.get());
     }
 
     public static boolean use(ServerPlayer p, SpecialType type) {
@@ -102,6 +108,20 @@ public final class PlanGSpecials {
                 for (LivingEntity t : Targets.around(level, p.position(), 15)) forceReload(t);
                 sound(p, SoundEvents.CROSSBOW_LOADING_END, 1.2f, 0.8f);
             }
+            case FIRE_WALL -> {
+                Vec3 dir = Vec3.directionFromRotation(0, p.getYRot());
+                WALLS.add(new Wall(level, p.getUUID(), p.position().add(dir.scale(1.0)), dir, p.server.getTickCount()));
+                sound(p, SoundEvents.BLAZE_SHOOT, 1.4f, 0.6f);
+            }
+            case PHASE_TUNNEL -> { if (!tunnel(p)) return false; }
+            case REFLECT_SHIELD -> {
+                Engines.effect(p, SpecialRegistry.REFLECT_SHIELD.get(), 60, 0);
+                sound(p, SoundEvents.BEACON_ACTIVATE, 1f, 1.8f);
+            }
+            case BULLET_TIME -> {
+                ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 140L, p.getUUID(), Vec3.ZERO));
+                sound(p, SoundEvents.CONDUIT_ACTIVATE, 1.4f, 0.6f);
+            }
             case FAKE_SOUND -> {
                 ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 300L, p.getUUID(), Vec3.ZERO));
                 sound(p, SoundEvents.NOTE_BLOCK_BIT.value(), 0.8f, 1.5f);
@@ -135,6 +155,10 @@ public final class PlanGSpecials {
                 level.playSound(null, at.x, at.y, at.z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1.5f, 0.5f);
             }
             case QUICK_CEMENT -> cement(level, at, owner, flight);
+            case STATIC_COIL -> {
+                if (owner != null) level.addFreshEntity(com.provinggrounds.special.entity.MineEntity.create(level, k, owner, at));
+                level.playSound(null, at.x, at.y, at.z, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 1f, 1.6f);
+            }
             default -> {}
         }
     }
@@ -154,7 +178,196 @@ public final class PlanGSpecials {
         level.playSound(null, at.x, at.y, at.z, SoundEvents.STONE_PLACE, SoundSource.PLAYERS, 1.5f, 0.7f);
     }
 
+    // ── 火牆 ─────────────────────────────────────────────────────────────────
+
+    private static final class Wall {
+        final ServerLevel level;
+        final UUID owner;
+        final java.util.List<Vec3> points = new java.util.ArrayList<>();
+        Vec3 head, dir;
+        final long start;
+        final Map<UUID, Long> burned = new HashMap<>();
+        Wall(ServerLevel level, UUID owner, Vec3 head, Vec3 dir, long start) {
+            this.level = level; this.owner = owner; this.head = head; this.dir = dir; this.start = start;
+        }
+    }
+    private static final java.util.List<Wall> WALLS = new java.util.ArrayList<>();
+    private static final java.util.Set<UUID> SLOWED = new java.util.HashSet<>();
+    private static final net.minecraft.core.particles.DustParticleOptions BLUE =
+        new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.3f, 0.5f, 1f), 1.2f);
+
+    /** 這條視線有沒有穿過火牆（AI 的 canSee 用；整面牆高 4 格）。 */
+    public static boolean wallBlocks(ServerLevel level, Vec3 from, Vec3 to) {
+        if (WALLS.isEmpty()) return false;
+        Vec3 d = to.subtract(from);
+        int steps = Math.max(1, (int) Math.ceil(d.length() / 0.5));
+        for (Wall w : WALLS) {
+            if (w.level != level) continue;
+            for (int i = 0; i <= steps; i++) {
+                Vec3 p = from.add(d.scale(i / (double) steps));
+                for (int k = 0; k < w.points.size(); k += 2) {
+                    Vec3 q = w.points.get(k);
+                    double dx = p.x - q.x, dz = p.z - q.z;
+                    if (dx * dx + dz * dz < 0.5 * 0.5 && p.y >= q.y - 0.3 && p.y <= q.y + 4) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void tickWalls(MinecraftServer server, long now) {
+        if (WALLS.isEmpty()) return;
+        WALLS.removeIf(w -> now - w.start >= 140);
+        for (Wall w : WALLS) {
+            ServerPlayer owner = server.getPlayerList().getPlayer(w.owner);
+            long age = now - w.start;
+            if (age < 40 && w.points.size() < 40) { // 每 tick 延伸 0.2 格（每秒 4 格），前 2 秒跟著準心偏轉
+                if (age < 40 && owner != null && owner.isAlive()) w.dir = Vec3.directionFromRotation(0, owner.getYRot());
+                w.head = w.head.add(w.dir.scale(0.2));
+                BlockPos below = BlockPos.containing(w.head.x, w.head.y, w.head.z);
+                double y = w.head.y;
+                for (int k = 0; k < 6; k++) { // 貼著地面長（地面高低變化時跟著）
+                    if (!w.level.getBlockState(below.below(k)).getCollisionShape(w.level, below.below(k)).isEmpty()) { y = below.getY() - k + 1; break; }
+                }
+                w.head = new Vec3(w.head.x, y, w.head.z);
+                w.points.add(w.head);
+            }
+            if (now % 2 == 0) {
+                for (int i = 0; i < w.points.size(); i += 5) {
+                    Vec3 q = w.points.get(i);
+                    w.level.sendParticles(ParticleTypes.FLAME, q.x, q.y + w.level.getRandom().nextDouble() * 4, q.z, 2, 0.15, 0.1, 0.15, 0.01);
+                    w.level.sendParticles(ParticleTypes.LARGE_SMOKE, q.x, q.y + 2 + w.level.getRandom().nextDouble() * 2, q.z, 1, 0.2, 0.2, 0.2, 0.0);
+                }
+            }
+            for (LivingEntity t : Targets.all(w.level)) { // 穿過或碰到的人（含自己）灼燒 3 秒、每秒 5 傷害
+                Long last = w.burned.get(t.getUUID());
+                if (last != null && now - last < 20) continue;
+                for (int i = 0; i < w.points.size(); i += 2) {
+                    Vec3 q = w.points.get(i);
+                    double dx = t.getX() - q.x, dz = t.getZ() - q.z;
+                    if (dx * dx + dz * dz < 0.8 * 0.8 && t.getY() < q.y + 4 && t.getY() + t.getBbHeight() > q.y) {
+                        SpecialWorld.burn(t, owner == null || Engines.ally(owner, t) ? null : owner, 60, 5f);
+                        w.burned.put(t.getUUID(), now);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 穿牆術 ───────────────────────────────────────────────────────────────
+
+    private record Opened(ServerLevel level, BlockPos pos, net.minecraft.world.level.block.state.BlockState original, long end, Vec3 exit) {}
+    private static final java.util.List<Opened> TUNNELS = new java.util.ArrayList<>();
+
+    /** 沿準心水平方向穿 5 格內的牆：腳與頭兩格高、寬 1 格。回傳 false = 沒有牆或太厚。 */
+    private static boolean tunnel(ServerPlayer p) {
+        ServerLevel level = p.serverLevel();
+        Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
+        boolean alongX = Math.abs(look.x) >= Math.abs(look.z);
+        int sx = alongX ? (look.x >= 0 ? 1 : -1) : 0, sz = alongX ? 0 : (look.z >= 0 ? 1 : -1);
+        BlockPos cur = p.blockPosition();
+        int start = -1;
+        for (int i = 1; i <= 3 && start < 0; i++) { // 牆要在 3 格內開始
+            BlockPos c = cur.offset(sx * i, 0, sz * i);
+            if (solid(level, c) || solid(level, c.above())) start = i;
+        }
+        if (start < 0) { msg(p, "前面 3 格內沒有牆", ChatFormatting.RED); return false; }
+        java.util.List<BlockPos> cells = new java.util.ArrayList<>();
+        int i = start;
+        BlockPos exit = null;
+        for (; i < start + 6; i++) {
+            BlockPos c = cur.offset(sx * i, 0, sz * i);
+            if (!solid(level, c) && !solid(level, c.above())) { exit = c; break; }
+            cells.add(c);
+            cells.add(c.above());
+        }
+        if (exit == null) { msg(p, "牆太厚了（要 5 格以下）", ChatFormatting.RED); return false; }
+        for (BlockPos c : cells) {
+            var st = level.getBlockState(c);
+            if (st.hasBlockEntity() || st.is(net.minecraft.world.level.block.Blocks.BEDROCK) || st.is(net.minecraft.world.level.block.Blocks.BARRIER)) {
+                msg(p, "這面牆打不穿", ChatFormatting.RED);
+                return false;
+            }
+        }
+        long end = p.server.getTickCount() + 160L;
+        Vec3 exitAt = Vec3.atBottomCenterOf(exit);
+        for (BlockPos c : cells) {
+            var st = level.getBlockState(c);
+            if (st.isAir()) continue;
+            TUNNELS.add(new Opened(level, c, st, end, exitAt));
+            level.setBlock(c, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL, c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.05);
+        }
+        sound(p, SoundEvents.ENDERMAN_TELEPORT, 1f, 0.5f);
+        return true;
+    }
+
+    private static boolean solid(ServerLevel level, BlockPos p) {
+        return !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+    }
+
+    private static void tickTunnels(long now, boolean all) {
+        if (TUNNELS.isEmpty()) return;
+        for (java.util.Iterator<Opened> it = TUNNELS.iterator(); it.hasNext(); ) {
+            Opened o = it.next();
+            if (!all && o.end() > now) continue;
+            it.remove();
+            for (LivingEntity t : Targets.all(o.level())) { // 還在通道裡的人先送到出口，免得被牆卡住
+                if (t.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(o.pos()))) Targets.teleport(t, o.exit(), t.getYRot(), t.getXRot());
+            }
+            if (o.level().getBlockState(o.pos()).isAir()) o.level().setBlock(o.pos(), o.original(), 2); // 精準復原
+        }
+    }
+
+    // ── 反彈護盾 ─────────────────────────────────────────────────────────────
+
+    private static boolean reflecting;
+
+    /** 正面（±60 度）打來的傷害全部取消，原封不動丟回攻擊者身上。 */
+    @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public static void onAttack(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (reflecting || event.getAmount() <= 0 || victim.level().isClientSide || !victim.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) return;
+        var src = event.getSource();
+        net.minecraft.world.entity.Entity origin = src.getDirectEntity() != null ? src.getDirectEntity() : src.getEntity();
+        Vec3 from = origin != null ? origin.position() : src.getSourcePosition();
+        if (from == null) return;
+        Vec3 to = new Vec3(from.x - victim.getX(), 0, from.z - victim.getZ());
+        if (to.lengthSqr() > 1.0e-4 && Vec3.directionFromRotation(0, victim.getYHeadRot()).dot(to.normalize()) < Math.cos(Math.toRadians(60))) return;
+        event.setCanceled(true);
+        net.minecraft.world.entity.Entity shooter = src.getEntity();
+        if (shooter instanceof LivingEntity target && target != victim) {
+            reflecting = true;
+            try {
+                target.hurt(victim instanceof Player pl ? victim.level().damageSources().playerAttack(pl) : src, event.getAmount());
+            } finally {
+                reflecting = false;
+            }
+        }
+        victim.level().playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1f, 1.6f);
+        if (victim.level() instanceof ServerLevel lv) lv.sendParticles(ParticleTypes.CRIT, victim.getX(), victim.getY() + 1.2, victim.getZ(), 8, 0.4, 0.4, 0.4, 0.2);
+    }
+
+    private static void tickShields(MinecraftServer server, long now) {
+        if (now % 3 != 0) return;
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (!p.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) continue;
+            Vec3 f = Vec3.directionFromRotation(0, p.getYHeadRot());
+            Vec3 side = new Vec3(-f.z, 0, f.x);
+            for (int i = -6; i <= 6; i += 2) { // 身前一面半透明的藍色盾牌
+                for (int h = 0; h < 3; h++) {
+                    Vec3 q = p.position().add(f.scale(1.2)).add(side.scale(i * 0.15)).add(0, 0.4 + h * 0.5, 0);
+                    p.serverLevel().sendParticles(BLUE, q.x, q.y, q.z, 1, 0, 0, 0, 0);
+                }
+            }
+        }
+    }
+
     private static void tickZones(MinecraftServer server, long now) {
+        tickWalls(server, now);
+        tickTunnels(now, false);
+        tickShields(server, now);
         if (ZONES.isEmpty()) return;
         ZONES.removeIf(z -> z.end() <= now);
         for (Zone z : new java.util.ArrayList<>(ZONES)) {
@@ -204,6 +417,21 @@ public final class PlanGSpecials {
                             level.sendParticles(ParticleTypes.ITEM_SNOWBALL, t.getX(), t.getY() + 0.1, t.getZ(), 5, 0.2, 0.05, 0.2, 0.02);
                             level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 0.6f, 1.6f);
                         }
+                    }
+                }
+                case BULLET_TIME -> {
+                    var r = level.getRandom();
+                    if (now % 2 == 0) { // 球面結界的光點
+                        for (int i = 0; i < 24; i++) {
+                            double th = r.nextDouble() * Math.PI * 2, ph = Math.acos(2 * r.nextDouble() - 1);
+                            level.sendParticles(BLUE, c.x + 8 * Math.sin(ph) * Math.cos(th), c.y + 1 + 8 * Math.cos(ph), c.z + 8 * Math.sin(ph) * Math.sin(th), 1, 0, 0, 0, 0);
+                        }
+                    }
+                    for (net.minecraft.world.entity.projectile.Projectile pr : level.getEntitiesOfClass(net.minecraft.world.entity.projectile.Projectile.class,
+                            new net.minecraft.world.phys.AABB(c, c).inflate(8))) {
+                        if (pr.position().distanceToSqr(c) > 64 || !SLOWED.add(pr.getUUID())) continue; // 每顆進結界只減速一次
+                        pr.setDeltaMovement(pr.getDeltaMovement().scale(0.2));
+                        pr.hurtMarked = true;
                     }
                 }
                 case FAKE_SOUND -> {
@@ -301,6 +529,9 @@ public final class PlanGSpecials {
     }
 
     static void cleanup(MinecraftServer server) {
+        tickTunnels(0, true); // 通道一定要在清理時復原
+        WALLS.clear();
+        SLOWED.clear();
         ZONES.clear();
         PAD_COOL.clear();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) for (MobEffect e : effects()) p.removeEffect(e);

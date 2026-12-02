@@ -101,7 +101,12 @@ public enum SpecialType {
     SPRING_PAD("spring_pad", "彈簧跳板", "Spring Pad", "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被高高彈起、落地不摔傷", 0x60E060),
     FREEZE_BOMB("freeze_bomb", "液態氮冷凍彈", "Liquid Nitrogen Bomb", "投出（一直反彈到碰地板），落地後半徑 5 格結冰 8 秒，冰面上的人移動速度大減", 0x80C0FF),
     FAKE_SOUND("fake_sound", "假聲產生器", "Fake Sound Box", "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位", 0xD0A060),
-    BLACK_HOLE("black_hole", "微型黑洞", "Micro Black Hole", "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 7 格內的人與掉落物吸過去，10 秒後消失", 0x302040);
+    BLACK_HOLE("black_hole", "微型黑洞", "Micro Black Hole", "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 7 格內的人與掉落物吸過去，10 秒後消失", 0x302040),
+    FIRE_WALL("fire_wall", "火牆", "Fire Wall", "沿準心方向在地上往前燒出 8 格長、4 格高的火牆（延伸時轉視角會跟著轉），7 秒；擋住視線，穿過的人灼燒 3 秒", 0xF06000),
+    PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 5 格內的牆（厚度 5 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0),
+    STATIC_COIL("static_coil", "靜電線圈", "Static Coil", "投出（一直反彈到碰地板），落地待機；敵人靠近就展開半徑 6 格的電弧領域 10 秒，每秒電人、打斷打藥與救援（線圈可被打掉）（可以用 2 次）", 0x40C0F0),
+    REFLECT_SHIELD("reflect_shield", "反彈護盾", "Reflect Shield", "舉起 3 秒的能量護盾，正面打來的子彈與投擲物傷害完全無效，並原封不動反彈給攻擊者", 0x60C0FF),
+    BULLET_TIME("bullet_time", "領域展開:子彈時間", "Domain Expansion: Bullet Time", "展開半徑 8 格的藍色結界 7 秒，結界內的子彈與投擲物速度降低 80%", 0x4060E0);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -125,6 +130,7 @@ public enum SpecialType {
     public int maxUses() {
         return switch (this) {
             case BOMB_PACK -> 4;
+            case STATIC_COIL -> 2;
             case GRAPPLE_HOOK -> 3;
             case SNOW_WALL, SPRING_SHOES, DECOY, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
                  STINK_BOMB, DRAGON_BOMB, DASH, SLOW_BALL -> 2;
@@ -138,6 +144,6 @@ public enum SpecialType {
     public boolean isBounceBall() {
         return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE
             || this == STINK_BOMB || this == DRAGON_BOMB || this == SLOW_BALL
-            || this == UPDRAFT || this == QUICK_CEMENT || this == SPRING_PAD || this == FREEZE_BOMB;
+            || this == UPDRAFT || this == QUICK_CEMENT || this == SPRING_PAD || this == FREEZE_BOMB || this == STATIC_COIL;
     }
 }

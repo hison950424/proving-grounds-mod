@@ -243,7 +243,8 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         } else if (k == SpecialType.SONIC_BOMB) {
             PlanGSpecials.sonicBurst(level, at);
             discard();
-        } else if (k == SpecialType.UPDRAFT || k == SpecialType.QUICK_CEMENT || k == SpecialType.SPRING_PAD || k == SpecialType.FREEZE_BOMB) {
+        } else if (k == SpecialType.UPDRAFT || k == SpecialType.QUICK_CEMENT || k == SpecialType.SPRING_PAD || k == SpecialType.FREEZE_BOMB
+                || k == SpecialType.STATIC_COIL) {
             PlanGSpecials.landed(level, k, at, owner, start == null ? Vec3.ZERO : at.subtract(start));
             discard();
         } else if (k == SpecialType.WARP_PEARL) {

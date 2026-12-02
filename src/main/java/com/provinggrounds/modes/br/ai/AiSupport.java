@@ -859,7 +859,8 @@ final class AiSupport {
                  FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN,
                  HIGH_SENSITIVITY, FLOOR_LOOK, STINK_BOMB, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DRAGON_BOMB, DASH, BOMB_PACK,
                  SLOW_BALL, GRAPPLE_HOOK, AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG,
-                 SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER, FREEZE_BOMB, BLACK_HOLE -> true;
+                 SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER, FREEZE_BOMB, BLACK_HOLE,
+                 FIRE_WALL, STATIC_COIL, REFLECT_SHIELD, BULLET_TIME -> true;
             default -> false;
         };
     }
@@ -951,11 +952,13 @@ final class AiSupport {
 
     void combatSpecials(AiSenses.Contact c, double dist) {
         Vec3 at = c.predicted(brain.now);
-        if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM), null)) return;
+        if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.REFLECT_SHIELD, SpecialType.BULLET_TIME), null)) return;
+        if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return;
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
                 SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS, SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB,
-                SpecialType.SLOW_BALL, SpecialType.BOMB_PACK, SpecialType.SONIC_BOMB, SpecialType.FREEZE_BOMB, SpecialType.BLACK_HOLE), at)) return;
+                SpecialType.SLOW_BALL, SpecialType.BOMB_PACK, SpecialType.SONIC_BOMB, SpecialType.FREEZE_BOMB, SpecialType.BLACK_HOLE,
+                SpecialType.STATIC_COIL), at)) return;
         }
         if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
         if (dist < 45 && useSpecial(Set.of(SpecialType.AIMBOT, SpecialType.SHOELACE, SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM), at)) return;

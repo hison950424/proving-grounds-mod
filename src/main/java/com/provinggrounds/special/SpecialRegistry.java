@@ -82,6 +82,7 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> KEY_INVERT    = effect("key_invert", MobEffectCategory.HARMFUL, 0x60A0D0);
     public static final RegistryObject<MobEffect> SLEEPY        = effect("sleepy", MobEffectCategory.HARMFUL, 0x302060);
     public static final RegistryObject<MobEffect> NO_ADS        = effect("no_ads", MobEffectCategory.HARMFUL, 0x909090);
+    public static final RegistryObject<MobEffect> REFLECT_SHIELD = effect("reflect_shield", MobEffectCategory.BENEFICIAL, 0x60C0FF);
     public static final RegistryObject<MobEffect> HEAVY_GUN    = EFFECTS.register("heavy_gun", () -> new MobEffect(MobEffectCategory.HARMFUL, 0x707070) {}
         .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, "7c1d8a52-3b0e-4e9f-8a6d-2f4b9c1e5a07", -0.3,
             net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
