@@ -29,6 +29,9 @@ public class AiPlayer extends ServerPlayer {
     @javax.annotation.Nullable
     BlockPos brainTarget() { return brain.loot.target(); }
 
+    /** 正在巡的建築編號（讓隊友分散到不同棟；沒有回傳 -1）。 */
+    int brainHouse() { return brain.loot.houseId(); }
+
     /** 正要去撿的掉落物（讓隊友避開）。 */
     @javax.annotation.Nullable
     net.minecraft.world.entity.item.ItemEntity brainItem() { return brain.loot.groundTarget(); }
