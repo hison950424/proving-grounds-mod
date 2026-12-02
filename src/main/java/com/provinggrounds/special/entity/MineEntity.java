@@ -123,6 +123,10 @@ public class MineEntity extends Entity {
                 discard();
                 return;
             }
+            if (mineType() == SpecialType.FLASH_TRIPWIRE) { // 閃光絆線節點：偵測與畫線交給 tickTripwire
+                tickTripwire(level, owner);
+                return;
+            }
             // 每 tick 偵測：用「上一 tick 到這一 tick」的移動線段判定，衝刺、高速跑過也不會漏掉
             double r = s.mineTriggerRadius.get();
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(r + 4, 3, r + 4), Targets::valid)) {
@@ -151,6 +155,48 @@ public class MineEntity extends Entity {
         }
         detonate(level, owner);
         discard();
+    }
+
+    // ── 閃光絆線（兩個節點各是一個 MineEntity，互相記對方；一端被打掉整條拆除） ──
+    @Nullable private UUID partner;
+    private final java.util.Map<UUID, Long> tripCool = new java.util.HashMap<>();
+    private static final net.minecraft.core.particles.DustParticleOptions LASER =
+        new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 0.1f, 0.1f), 0.6f);
+
+    public void setPartner(UUID id) { partner = id; }
+
+    private void tickTripwire(ServerLevel level, @Nullable ServerPlayer owner) {
+        if (partner == null) return;
+        if (!(level.getEntity(partner) instanceof MineEntity other) || other.isRemoved()) { // 另一端被打掉：整條拆除
+            discard();
+            return;
+        }
+        if (getUUID().compareTo(partner) > 0) return; // 只由其中一端偵測、畫線
+        Vec3 a = position().add(0, 0.1, 0), b = other.position().add(0, 0.1, 0);
+        if (tickCount % 4 == 0) { // 雷射線：放置者、隊友、發現過的人才看得到
+            int n = Math.max(1, (int) (a.distanceTo(b) / 0.4));
+            for (ServerPlayer v : level.players()) {
+                if (v.distanceToSqr(a.x, a.y, a.z) > 48 * 48 || !(visibleTo(v) || other.visibleTo(v))) continue;
+                for (int i = 0; i <= n; i++) {
+                    Vec3 q = a.lerp(b, i / (double) n);
+                    level.sendParticles(v, LASER, true, q.x, q.y, q.z, 1, 0, 0, 0, 0);
+                }
+            }
+        }
+        long now = level.getGameTime();
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(a, b).inflate(3), Targets::valid)) {
+            if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
+                if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
+                if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
+            }
+            double dist = TrapRules.bodyToSegment(e, a, b);
+            if (dist <= 1.0 + 0.1) { reveal(e); other.reveal(e); } // 靠近到 1 格：只有他永遠看得到
+            Long cool = tripCool.get(e.getUUID());
+            if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：在他面前推出一顆 1 秒後引爆的閃光彈
+                tripCool.put(e.getUUID(), now + 60);
+                PlanGSpecials.flashTrap(level, e);
+            }
+        }
     }
 
     /** 電弧領域剩餘 tick（-1 = 還在待機）。 */

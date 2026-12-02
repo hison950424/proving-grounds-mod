@@ -31,6 +31,26 @@ public final class TrapRules {
         return segmentDistance(point.x, point.z, e.xOld, e.zOld, e.getX(), e.getZ());
     }
 
+    /** 3D 點到線段 a-b 的最短距離（閃光絆線用）。 */
+    public static double pointSegment(Vec3 p, Vec3 a, Vec3 b) {
+        Vec3 ab = b.subtract(a);
+        double len2 = ab.lengthSqr();
+        double t = len2 < 1.0e-9 ? 0 : Math.max(0, Math.min(1, p.subtract(a).dot(ab) / len2));
+        return p.distanceTo(a.add(ab.scale(t)));
+    }
+
+    /** 實體這一 tick 移動路徑上的幾個身體採樣點（腳、腰、頭）到線段 a-b 的最短距離。 */
+    public static double bodyToSegment(Entity e, Vec3 a, Vec3 b) {
+        double h = e.getBbHeight();
+        double best = Double.MAX_VALUE;
+        for (int s = 0; s <= 3; s++) {
+            double f = s / 3.0;
+            double x = e.xOld + (e.getX() - e.xOld) * f, y = e.yOld + (e.getY() - e.yOld) * f, z = e.zOld + (e.getZ() - e.zOld) * f;
+            for (double k : new double[] { 0.1, 0.5, 0.9 }) best = Math.min(best, pointSegment(new Vec3(x, y + h * k, z), a, b));
+        }
+        return best;
+    }
+
     /** 點 (px, pz) 到線段 (ax, az)-(bx, bz) 的最短距離。 */
     public static double segmentDistance(double px, double pz, double ax, double az, double bx, double bz) {
         double dx = bx - ax, dz = bz - az;

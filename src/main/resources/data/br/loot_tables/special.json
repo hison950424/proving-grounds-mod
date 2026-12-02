@@ -316,6 +316,11 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:flash_tripwire",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:fake_corpse",
           "weight": 6
         },

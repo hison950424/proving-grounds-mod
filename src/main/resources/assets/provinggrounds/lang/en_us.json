@@ -368,5 +368,7 @@
   "item.provinggrounds.fake_corpse": "Play Dead",
   "item.provinggrounds.fake_corpse.desc": "Leaves a fake tombstone and a fake death message, then turns you invisible for 5 seconds",
   "item.provinggrounds.xray": "X-Ray Goggles",
-  "item.provinggrounds.xray.desc": "For 5 seconds, see outlines of moving players within 20 blocks through walls"
+  "item.provinggrounds.xray.desc": "For 5 seconds, see outlines of moving players within 20 blocks through walls",
+  "item.provinggrounds.flash_tripwire": "Flash Tripwire",
+  "item.provinggrounds.flash_tripwire.desc": "Throw two nodes that stick to blocks and link into a laser tripwire; enemies who touch it get a flashbang in the face (2 uses)"
 }

@@ -342,6 +342,68 @@ public final class PlanGSpecials {
         }
     }
 
+    // ── 閃光絆線 ─────────────────────────────────────────────────────────────
+
+    private static final Map<UUID, UUID> PENDING_NODE = new HashMap<>();
+    private record Flash(ServerLevel level, Vec3 pos, long end) {}
+    private static final java.util.List<Flash> FLASHES = new java.util.ArrayList<>();
+
+    /** 節點黏上方塊：第一個等第二個；第二個在 5 格內且中間沒方塊擋住就連成絆線。 */
+    public static void nodeLanded(ServerLevel level, Vec3 at, net.minecraft.core.Direction face, @Nullable ServerPlayer owner) {
+        if (owner == null) return;
+        Vec3 pos = at.add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.12)).subtract(0, face == net.minecraft.core.Direction.UP ? 0.12 : 0, 0);
+        var node = com.provinggrounds.special.entity.MineEntity.create(level, SpecialType.FLASH_TRIPWIRE, owner, pos);
+        level.addFreshEntity(node);
+        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_ATTACH, SoundSource.PLAYERS, 1f, 1.4f);
+        UUID prevId = PENDING_NODE.get(owner.getUUID());
+        if (prevId != null && level.getEntity(prevId) instanceof com.provinggrounds.special.entity.MineEntity prev && !prev.isRemoved()) {
+            Vec3 a = prev.position().add(0, 0.1, 0), b = node.position().add(0, 0.1, 0);
+            boolean clear = level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, owner)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+            if (a.distanceTo(b) <= 5.0 && clear) {
+                prev.setPartner(node.getUUID());
+                node.setPartner(prev.getUUID());
+                PENDING_NODE.remove(owner.getUUID());
+                msg(owner, "絆線已連上", ChatFormatting.GREEN);
+                return;
+            }
+            msg(owner, "兩個節點要在 5 格內、中間不能有方塊；這個節點改當新的起點", ChatFormatting.YELLOW);
+        }
+        PENDING_NODE.put(owner.getUUID(), node.getUUID());
+    }
+
+    /** 敵人碰到絆線：在他面朝的方向低拋出一顆 1 秒後引爆的閃光彈。 */
+    public static void flashTrap(ServerLevel level, LivingEntity victim) {
+        Vec3 pos = victim.position().add(Vec3.directionFromRotation(0, victim.getYRot()).scale(1.5)).add(0, 0.3, 0);
+        FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + 20L));
+        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
+    }
+
+    private static void tickFlashes(long now) {
+        for (java.util.Iterator<Flash> it = FLASHES.iterator(); it.hasNext(); ) {
+            Flash f = it.next();
+            if (f.end() > now) {
+                if (now % 4 == 0) f.level().sendParticles(ParticleTypes.FIREWORK, f.pos().x, f.pos().y, f.pos().z, 2, 0.05, 0.05, 0.05, 0.01);
+                continue;
+            }
+            it.remove();
+            ServerLevel level = f.level();
+            Vec3 c = f.pos();
+            for (LivingEntity t : Targets.around(level, c, 14)) { // 正面 80 刻、側面 45 刻、背對不受影響（跟 AI 的閃光規則一致）
+                Vec3 eye = t.getEyePosition();
+                if (level.clip(new net.minecraft.world.level.ClipContext(c, eye, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, t)).getType() != net.minecraft.world.phys.HitResult.Type.MISS) continue;
+                Vec3 to = c.subtract(eye).normalize();
+                double angle = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, to.dot(t.getLookAngle())))));
+                int ticks = angle <= 75 ? 80 : angle <= 135 ? 45 : 0;
+                if (ticks > 0) t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.BLINDNESS, ticks, 0, false, false, true));
+            }
+            level.sendParticles(ParticleTypes.FLASH, c.x, c.y, c.z, 1, 0, 0, 0, 0);
+            level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 30, 0.6, 0.6, 0.6, 0.2);
+            level.playSound(null, c.x, c.y, c.z, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 2f, 0.6f);
+        }
+    }
+
     // ── 死屍偽裝、X 光 ───────────────────────────────────────────────────────
 
     private record Fake(ServerLevel level, BlockPos pos) {}
@@ -446,6 +508,7 @@ public final class PlanGSpecials {
     }
 
     private static void tickZones(MinecraftServer server, long now) {
+        tickFlashes(now);
         tickCorpseAndXray(server, now);
         tickWalls(server, now);
         tickTunnels(now, false);
@@ -612,6 +675,8 @@ public final class PlanGSpecials {
 
     static void cleanup(MinecraftServer server) {
         tickTunnels(0, true); // 通道一定要在清理時復原
+        PENDING_NODE.clear();
+        FLASHES.clear();
         for (Fake f : FAKE_TOMBS) {
             if (f.level().getBlockEntity(f.pos()) instanceof com.provinggrounds.block.TombstoneBlockEntity t && t.isFake()) f.level().removeBlock(f.pos(), false);
         }

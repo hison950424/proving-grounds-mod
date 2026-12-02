@@ -240,6 +240,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         } else if (k == SpecialType.SLOW_BALL) {
             Plan15Specials.slowBurst(level, at, owner);
             discard();
+        } else if (k == SpecialType.FLASH_TRIPWIRE) { // 碰到方塊黏住成為絆線節點；打到生物就掉在原地
+            PlanGSpecials.nodeLanded(level, at, hit instanceof BlockHitResult bh ? bh.getDirection() : Direction.UP, owner);
+            discard();
         } else if (k == SpecialType.SONIC_BOMB) {
             PlanGSpecials.sonicBurst(level, at);
             discard();
