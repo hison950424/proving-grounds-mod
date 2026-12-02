@@ -364,5 +364,9 @@
   "item.provinggrounds.reflect_shield.desc": "A 3 second shield that reflects frontal bullets and thrown damage back to the attacker",
   "item.provinggrounds.bullet_time": "Domain Expansion: Bullet Time",
   "item.provinggrounds.bullet_time.desc": "An 8 block bubble for 7 seconds that slows bullets and projectiles by 80%",
-  "effect.provinggrounds.reflect_shield": "Reflect Shield"
+  "effect.provinggrounds.reflect_shield": "Reflect Shield",
+  "item.provinggrounds.fake_corpse": "Play Dead",
+  "item.provinggrounds.fake_corpse.desc": "Leaves a fake tombstone and a fake death message, then turns you invisible for 5 seconds",
+  "item.provinggrounds.xray": "X-Ray Goggles",
+  "item.provinggrounds.xray.desc": "For 5 seconds, see outlines of moving players within 20 blocks through walls"
 }

@@ -364,5 +364,9 @@
   "item.provinggrounds.reflect_shield.desc": "舉起 3 秒的能量護盾，正面打來的子彈與投擲物傷害完全無效，並原封不動反彈給攻擊者",
   "item.provinggrounds.bullet_time": "領域展開:子彈時間",
   "item.provinggrounds.bullet_time.desc": "展開半徑 8 格的藍色結界 7 秒，結界內的子彈與投擲物速度降低 80%",
-  "effect.provinggrounds.reflect_shield": "反彈護盾"
+  "effect.provinggrounds.reflect_shield": "反彈護盾",
+  "item.provinggrounds.fake_corpse": "死屍偽裝",
+  "item.provinggrounds.fake_corpse.desc": "原地留下一座假墓碑並廣播假的陣亡訊息，自己隱身 5 秒、移動速度 +40%（開槍、使用物品或時間到就現形）；敵人打開假墓碑會發光 3 秒並震盪",
+  "item.provinggrounds.xray": "X 光透視眼鏡",
+  "item.provinggrounds.xray.desc": "5 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）"
 }

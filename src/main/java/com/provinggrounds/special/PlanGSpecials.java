@@ -122,6 +122,28 @@ public final class PlanGSpecials {
                 ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 140L, p.getUUID(), Vec3.ZERO));
                 sound(p, SoundEvents.CONDUIT_ACTIVATE, 1.4f, 0.6f);
             }
+            case FAKE_CORPSE -> {
+                BlockPos pos = p.blockPosition();
+                if (!level.getBlockState(pos).isAir()) pos = pos.above();
+                if (level.getBlockState(pos).isAir()) {
+                    level.setBlockAndUpdate(pos, com.provinggrounds.registry.PGBlocks.TOMBSTONE.get().defaultBlockState());
+                    if (level.getBlockEntity(pos) instanceof com.provinggrounds.block.TombstoneBlockEntity t) {
+                        t.setOwner(p.getGameProfile().getName());
+                        t.markFake(p.getUUID());
+                        FAKE_TOMBS.add(new Fake(level, pos));
+                    }
+                }
+                p.server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "☠ " + p.getGameProfile().getName() + " 已陣亡").withStyle(ChatFormatting.RED), false); // 偽造的陣亡播報
+                p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY, 100, 0, false, false, false));
+                p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 100, 1, false, false, false));
+                CORPSE.put(p.getUUID(), p.server.getTickCount() + 100L);
+                sound(p, SoundEvents.WITHER_DEATH, 0.6f, 1.6f);
+            }
+            case XRAY -> {
+                XRAYS.put(p.getUUID(), p.server.getTickCount() + 100L);
+                sound(p, SoundEvents.SPYGLASS_USE, 1.2f, 1.2f);
+            }
             case FAKE_SOUND -> {
                 ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 300L, p.getUUID(), Vec3.ZERO));
                 sound(p, SoundEvents.NOTE_BLOCK_BIT.value(), 0.8f, 1.5f);
@@ -320,6 +342,65 @@ public final class PlanGSpecials {
         }
     }
 
+    // ── 死屍偽裝、X 光 ───────────────────────────────────────────────────────
+
+    private record Fake(ServerLevel level, BlockPos pos) {}
+    private static final java.util.List<Fake> FAKE_TOMBS = new java.util.ArrayList<>();
+    private static final Map<UUID, Long> CORPSE = new HashMap<>();
+    private static final Map<UUID, Long> XRAYS = new HashMap<>();
+    private static boolean shootHooked;
+
+    /** 敵人打開假墓碑：發光 3 秒、震盪 3 秒，假墓碑消失。 */
+    public static void fakeCorpseOpened(ServerPlayer opener, BlockPos pos, @Nullable UUID owner) {
+        ServerLevel level = opener.serverLevel();
+        ServerPlayer o = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
+        if (o != null && Engines.ally(o, opener)) return;
+        GlowManager.add(opener, GlowManager.Audience.ALL, null, false, 3.0);
+        Engines.concuss(opener, 60);
+        level.removeBlock(pos, false);
+        FAKE_TOMBS.removeIf(f -> f.pos().equals(pos));
+        level.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 2, 0.2, 0.2, 0.2, 0);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.5f);
+    }
+
+    /** 開槍、使用物品、打到人：隱身解除。 */
+    private static void breakCorpseCloak(LivingEntity e) {
+        if (CORPSE.remove(e.getUUID()) != null) e.removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+    }
+
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void onUseItem(net.minecraftforge.event.entity.living.LivingEntityUseItemEvent.Start event) {
+        if (!event.getEntity().level().isClientSide) breakCorpseCloak(event.getEntity());
+    }
+
+    private static void tickCorpseAndXray(MinecraftServer server, long now) {
+        if (!shootHooked) { // 開槍的通知（只註冊一次）
+            shootHooked = true;
+            GunCompat.onShoot(shooter -> { if (!shooter.level().isClientSide) breakCorpseCloak(shooter); });
+        }
+        CORPSE.entrySet().removeIf(e -> {
+            if (e.getValue() > now) return false;
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            if (p != null) p.removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+            return true;
+        });
+        if (XRAYS.isEmpty() || now % 4 != 0) return;
+        XRAYS.values().removeIf(end -> end <= now);
+        for (Map.Entry<UUID, Long> en : XRAYS.entrySet()) {
+            ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
+            if (p == null || !p.isAlive()) continue;
+            for (LivingEntity t : Targets.around(p.serverLevel(), p.position(), 20)) {
+                if (t == p || t.getDeltaMovement().horizontalDistanceSqr() < 0.0004 && Math.abs(t.getY() - t.yOld) < 0.05) continue; // 不動的不顯示
+                if (t instanceof AiPlayer) {
+                    // AI 不會被「看」，但要讓它知道自己被透視也沒意義；照一般玩家處理
+                }
+                if (t instanceof ServerPlayer tp) GlowManager.add(tp, GlowManager.Audience.ONE, p, false, 0.4, false);
+                else t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, 8, 0, false, false));
+                if (p instanceof AiPlayer ai && t instanceof ServerPlayer tp2 && !Engines.ally(p, tp2)) ai.xrayClue(tp2.getUUID(), tp2.position()); // AI：隔牆知道移動中的敵人在哪
+            }
+        }
+    }
+
     // ── 反彈護盾 ─────────────────────────────────────────────────────────────
 
     private static boolean reflecting;
@@ -365,6 +446,7 @@ public final class PlanGSpecials {
     }
 
     private static void tickZones(MinecraftServer server, long now) {
+        tickCorpseAndXray(server, now);
         tickWalls(server, now);
         tickTunnels(now, false);
         tickShields(server, now);
@@ -530,6 +612,12 @@ public final class PlanGSpecials {
 
     static void cleanup(MinecraftServer server) {
         tickTunnels(0, true); // 通道一定要在清理時復原
+        for (Fake f : FAKE_TOMBS) {
+            if (f.level().getBlockEntity(f.pos()) instanceof com.provinggrounds.block.TombstoneBlockEntity t && t.isFake()) f.level().removeBlock(f.pos(), false);
+        }
+        FAKE_TOMBS.clear();
+        CORPSE.clear();
+        XRAYS.clear();
         WALLS.clear();
         SLOWED.clear();
         ZONES.clear();

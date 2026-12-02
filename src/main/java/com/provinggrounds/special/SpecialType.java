@@ -106,7 +106,9 @@ public enum SpecialType {
     PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 5 格內的牆（厚度 5 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0),
     STATIC_COIL("static_coil", "靜電線圈", "Static Coil", "投出（一直反彈到碰地板），落地待機；敵人靠近就展開半徑 6 格的電弧領域 10 秒，每秒電人、打斷打藥與救援（線圈可被打掉）（可以用 2 次）", 0x40C0F0),
     REFLECT_SHIELD("reflect_shield", "反彈護盾", "Reflect Shield", "舉起 3 秒的能量護盾，正面打來的子彈與投擲物傷害完全無效，並原封不動反彈給攻擊者", 0x60C0FF),
-    BULLET_TIME("bullet_time", "領域展開:子彈時間", "Domain Expansion: Bullet Time", "展開半徑 8 格的藍色結界 7 秒，結界內的子彈與投擲物速度降低 80%", 0x4060E0);
+    BULLET_TIME("bullet_time", "領域展開:子彈時間", "Domain Expansion: Bullet Time", "展開半徑 8 格的藍色結界 7 秒，結界內的子彈與投擲物速度降低 80%", 0x4060E0),
+    FAKE_CORPSE("fake_corpse", "死屍偽裝", "Play Dead", "原地留下一座假墓碑並廣播假的陣亡訊息，自己隱身 5 秒、移動速度 +40%（開槍、使用物品或時間到就現形）；敵人打開假墓碑會發光 3 秒並震盪", 0x806060),
+    XRAY("xray", "X 光透視眼鏡", "X-Ray Goggles", "5 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）", 0xE0E0E0);
 
     public final String id, zh, en, desc;
     public final int color;

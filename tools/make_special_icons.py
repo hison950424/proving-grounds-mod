@@ -395,6 +395,9 @@ CATEGORY = {
     "hud_jammer": "scanner", "overheat_curse": "drill",
     "ethereal": "cloak", "mimic": "crate",
     # v0.44.0 第七項
+    "fake_corpse": "person",
+    "xray": "scanner",
+    # v0.44.0 第七項
     "fire_wall": "drill",
     "phase_tunnel": "cloak",
     "static_coil": "mine",

@@ -860,7 +860,7 @@ final class AiSupport {
                  HIGH_SENSITIVITY, FLOOR_LOOK, STINK_BOMB, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DRAGON_BOMB, DASH, BOMB_PACK,
                  SLOW_BALL, GRAPPLE_HOOK, AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG,
                  SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER, FREEZE_BOMB, BLACK_HOLE,
-                 FIRE_WALL, STATIC_COIL, REFLECT_SHIELD, BULLET_TIME -> true;
+                 FIRE_WALL, STATIC_COIL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY -> true;
             default -> false;
         };
     }
@@ -954,6 +954,7 @@ final class AiSupport {
         Vec3 at = c.predicted(brain.now);
         if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.REFLECT_SHIELD, SpecialType.BULLET_TIME), null)) return;
         if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return;
+        if (self.getHealth() < 50 && useSpecial(Set.of(SpecialType.FAKE_CORPSE), null)) return; // 快撐不住：裝死脫身
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
                 SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS, SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB,

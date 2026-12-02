@@ -316,6 +316,16 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:fake_corpse",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:xray",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:fire_wall",
           "weight": 7
         },

@@ -149,6 +149,9 @@ public final class DomGear {
         gear(2, SpecialType.REFLECT_SHIELD,      13);
         gear(3, SpecialType.BULLET_TIME,         24);
 
+        gear(1, SpecialType.XRAY,                7);
+        gear(2, SpecialType.FAKE_CORPSE,         12);
+
         // 沒寫的 = 0（室內團隊模式排除）：
         //   大逃殺專屬：信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）
         //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）
