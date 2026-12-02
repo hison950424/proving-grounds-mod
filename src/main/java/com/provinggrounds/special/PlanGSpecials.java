@@ -313,29 +313,31 @@ public final class PlanGSpecials {
     private record Opened(ServerLevel level, BlockPos pos, net.minecraft.world.level.block.state.BlockState original, long end, Vec3 exit) {}
     private static final java.util.List<Opened> TUNNELS = new java.util.ArrayList<>();
 
-    /** 沿準心水平方向穿 5 格內的牆：腳與頭兩格高、寬 1 格。回傳 false = 沒有牆或太厚。 */
+    /** 沿準心 3D 視線（含水平斜角與上下斜角）穿厚度 5 格以下的牆：通道截面寬 2、高 2。回傳 false = 沒有牆或太厚。 */
     private static boolean tunnel(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
-        boolean alongX = Math.abs(look.x) >= Math.abs(look.z);
-        int sx = alongX ? (look.x >= 0 ? 1 : -1) : 0, sz = alongX ? 0 : (look.z >= 0 ? 1 : -1);
-        BlockPos cur = p.blockPosition();
-        int start = -1;
-        for (int i = 1; i <= 3 && start < 0; i++) { // 牆要在 3 格內開始
-            BlockPos c = cur.offset(sx * i, 0, sz * i);
-            if (solid(level, c) || solid(level, c.above())) start = i;
+        Vec3 eye = p.getEyePosition();
+        Vec3 dir = p.getLookAngle().normalize();
+        boolean alongX = Math.abs(dir.x) >= Math.abs(dir.z);
+        int px = alongX ? 0 : 1, pz = alongX ? 1 : 0; // 截面水平方向（垂直於視線的主軸）
+        double tStart = -1, tEnd = -1;
+        for (double t = 0.3; t <= 9.0; t += 0.25) {
+            BlockPos b = BlockPos.containing(eye.add(dir.scale(t)));
+            boolean wall = solid(level, b) || solid(level, b.below());
+            if (tStart < 0) {
+                if (wall) { tStart = t; }
+                else if (t > 3.5) break; // 牆要在 3.5 格內開始
+            } else if (!wall) { tEnd = t; break; }
         }
-        if (start < 0) { msg(p, "前面 3 格內沒有牆", ChatFormatting.RED); return false; }
-        java.util.List<BlockPos> cells = new java.util.ArrayList<>();
-        int i = start;
-        BlockPos exit = null;
-        for (; i < start + 6; i++) {
-            BlockPos c = cur.offset(sx * i, 0, sz * i);
-            if (!solid(level, c) && !solid(level, c.above())) { exit = c; break; }
-            cells.add(c);
-            cells.add(c.above());
+        if (tStart < 0) { msg(p, "準心前方 3 格內沒有牆", ChatFormatting.RED); return false; }
+        if (tEnd < 0 || tEnd - tStart > 5.0) { msg(p, "牆太厚了（要 5 格以下）", ChatFormatting.RED); return false; }
+        java.util.Set<BlockPos> cells = new java.util.LinkedHashSet<>();
+        for (double t = tStart; t < tEnd + 0.25; t += 0.25) {
+            BlockPos b = BlockPos.containing(eye.add(dir.scale(t)));
+            for (BlockPos c : new BlockPos[] { b, b.below(), b.offset(px, 0, pz), b.offset(px, -1, pz) }) {
+                if (solid(level, c) && !isAttachment(level.getBlockState(c))) cells.add(c);
+            }
         }
-        if (exit == null) { msg(p, "牆太厚了（要 5 格以下）", ChatFormatting.RED); return false; }
         for (BlockPos c : cells) {
             var st = level.getBlockState(c);
             if (st.hasBlockEntity() || st.is(net.minecraft.world.level.block.Blocks.BEDROCK) || st.is(net.minecraft.world.level.block.Blocks.BARRIER)) {
@@ -344,16 +346,26 @@ public final class PlanGSpecials {
             }
         }
         long end = p.server.getTickCount() + 160L;
-        Vec3 exitAt = Vec3.atBottomCenterOf(exit);
+        BlockPos exitBase = BlockPos.containing(eye.add(dir.scale(tEnd + 0.3))).below();
+        Vec3 exitAt = Vec3.atBottomCenterOf(exitBase);
         for (BlockPos c : cells) {
             var st = level.getBlockState(c);
             if (st.isAir()) continue;
             TUNNELS.add(new Opened(level, c, st, end, exitAt));
-            level.setBlock(c, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+            level.setBlock(c, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2); // 只通知客戶端（UPDATE_CLIENTS），不觸發鄰近方塊更新，上方附著物不掉落
             level.sendParticles(ParticleTypes.REVERSE_PORTAL, c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.05);
         }
         sound(p, SoundEvents.ENDERMAN_TELEPORT, 1f, 0.5f);
         return true;
+    }
+
+    /** 附著在方塊上的機能方塊（地毯、按鈕、壓力板、火把、紅石線、軌道、拉桿）：開通道時跳過、保留。 */
+    private static boolean isAttachment(net.minecraft.world.level.block.state.BlockState st) {
+        var b = st.getBlock();
+        return b instanceof net.minecraft.world.level.block.CarpetBlock || b instanceof net.minecraft.world.level.block.ButtonBlock
+            || b instanceof net.minecraft.world.level.block.BasePressurePlateBlock || b instanceof net.minecraft.world.level.block.TorchBlock
+            || b instanceof net.minecraft.world.level.block.RedStoneWireBlock || b instanceof net.minecraft.world.level.block.BaseRailBlock
+            || b instanceof net.minecraft.world.level.block.LeverBlock;
     }
 
     private static boolean solid(ServerLevel level, BlockPos p) {
@@ -632,7 +644,14 @@ public final class PlanGSpecials {
                 msg(owner, "絆線已連上", ChatFormatting.GREEN);
                 return;
             }
-            msg(owner, "兩個節點要在 5 格內、中間不能有方塊；這個節點改當新的起點", ChatFormatting.YELLOW);
+            // 計畫書 H 二-17(1)：第二個節點失敗 → 清掉兩個節點、完整返還 1 個道具
+            prev.discard();
+            node.discard();
+            PENDING_NODE.remove(owner.getUUID());
+            ItemStack back = new ItemStack(SpecialRegistry.item(SpecialType.FLASH_TRIPWIRE));
+            if (!SpecialSlot.tryInsert(owner, back)) com.provinggrounds.modes.br.HotbarRules.dropAtFeet(owner, back);
+            msg(owner, "放置失敗（兩個節點要在 5 格內、中間不能有方塊），已清除節點並返還道具", ChatFormatting.YELLOW);
+            return;
         }
         PENDING_NODE.put(owner.getUUID(), node.getUUID());
     }
@@ -839,8 +858,8 @@ public final class PlanGSpecials {
                     for (LivingEntity t : Targets.all(level)) {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
                         if (dx * dx + dz * dz > 5 * 5 || Math.abs(t.getY() - c.y) > 2.5 || !t.onGround()) continue;
-                        // 冰上移動速度大減（緩速 III 約 -45%）；腳下碎冰與踩冰聲
-                        t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 12, 2, false, false, false));
+                        // 計畫書 H 二-5：冰上套用跟溜冰鞋完全相同的滑行物理（短效果每 5 tick 續上，離開範圍約 0.35 秒內恢復）；腳下碎冰與踩冰聲
+                        t.addEffect(new MobEffectInstance(SpecialRegistry.ICE_SKATES.get(), 7, 0, false, false, false));
                         if (t.getDeltaMovement().horizontalDistanceSqr() > 0.0004) {
                             level.sendParticles(ParticleTypes.ITEM_SNOWBALL, t.getX(), t.getY() + 0.1, t.getZ(), 5, 0.2, 0.05, 0.2, 0.02);
                             level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 0.6f, 1.6f);

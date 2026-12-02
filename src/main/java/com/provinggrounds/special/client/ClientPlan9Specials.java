@@ -161,8 +161,10 @@ public final class ClientPlan9Specials {
                             sliding = true;
                         } else {
                             // 緩緩轉向＋速度線性上升
-                            slideDirX = slideDirX * 0.82 + ix * 0.18;
-                            slideDirZ = slideDirZ * 0.82 + iz * 0.18;
+                            // 計畫書 H 二-6：輸入方向與目前滑行方向相反時，反向拉扯力道降為 55%（減弱 45%），避免速度突變
+                            double pull = (slideDirX * ix + slideDirZ * iz) < 0 ? 0.18 * 0.55 : 0.18;
+                            slideDirX = slideDirX * (1 - pull) + ix * pull;
+                            slideDirZ = slideDirZ * (1 - pull) + iz * pull;
                             double dl = Math.hypot(slideDirX, slideDirZ);
                             if (dl > 1e-4) { slideDirX /= dl; slideDirZ /= dl; }
                             slideSpeed = Math.min(1.45, slideSpeed + 0.014);
