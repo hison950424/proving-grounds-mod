@@ -95,7 +95,13 @@ public enum SpecialType {
     BLIND_SNIPER("blind_sniper", "盲狙大師", "Blind Sniper", "半徑 15 格內所有人（含自己）8 秒內不能開鏡，只能腰射", 0x909090),
     HEAVY_GUN("heavy_gun", "這把槍太重了", "This Gun Is Heavy", "15 格內最近的敵人 6 秒內開鏡速度慢 3 倍、移動速度 -30%", 0x707070),
     EMPTY_MAG("empty_mag", "你媽有告訴你你忘記換彈了嗎", "Forgot To Reload", "15 格內最近的敵人手上那把槍的子彈瞬間清空，必須換彈", 0xB09060),
-    FORCE_RELOAD("force_reload", "換彈癌發作", "Reload Fever", "半徑 15 格內所有人（含自己）立刻強制換彈（不管彈匣滿不滿）", 0xA0C060);
+    FORCE_RELOAD("force_reload", "換彈癌發作", "Reload Fever", "半徑 15 格內所有人（含自己）立刻強制換彈（不管彈匣滿不滿）", 0xA0C060),
+    UPDRAFT("updraft", "升空風場", "Updraft", "投出（一直反彈到碰地板），落地處升起 12 格高的上升氣流 12 秒，進去的人被往上吹", 0x80E0E0),
+    QUICK_CEMENT("quick_cement", "快乾水泥", "Quick Cement", "投出（一直反彈到碰地板），落地處築起寬 4 格、高 2 格的水泥矮牆 12 秒（只佔空位，不破壞建築）", 0x909090),
+    SPRING_PAD("spring_pad", "彈簧跳板", "Spring Pad", "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被高高彈起、落地不摔傷", 0x60E060),
+    FREEZE_BOMB("freeze_bomb", "液態氮冷凍彈", "Liquid Nitrogen Bomb", "投出（一直反彈到碰地板），落地後半徑 5 格結冰 8 秒，冰面上的人移動速度大減", 0x80C0FF),
+    FAKE_SOUND("fake_sound", "假聲產生器", "Fake Sound Box", "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位", 0xD0A060),
+    BLACK_HOLE("black_hole", "微型黑洞", "Micro Black Hole", "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 7 格內的人與掉落物吸過去，10 秒後消失", 0x302040);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -131,6 +137,7 @@ public enum SpecialType {
     /** 可以丟出、可反彈牆壁 1 次、落地馬上觸發的球類特殊道具（計畫書 9）。 */
     public boolean isBounceBall() {
         return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE
-            || this == STINK_BOMB || this == DRAGON_BOMB || this == SLOW_BALL;
+            || this == STINK_BOMB || this == DRAGON_BOMB || this == SLOW_BALL
+            || this == UPDRAFT || this == QUICK_CEMENT || this == SPRING_PAD || this == FREEZE_BOMB;
     }
 }

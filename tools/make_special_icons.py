@@ -395,6 +395,13 @@ CATEGORY = {
     "hud_jammer": "scanner", "overheat_curse": "drill",
     "ethereal": "cloak", "mimic": "crate",
     # v0.44.0 第七項
+    "updraft": "chute",
+    "quick_cement": "crate",
+    "spring_pad": "boots",
+    "freeze_bomb": "orb",
+    "fake_sound": "ring",
+    "black_hole": "ring",
+    # v0.44.0 第七項
     "big_head": "person",
     "keyboard_wet": "scanner",
     "go_to_sleep": "brain",

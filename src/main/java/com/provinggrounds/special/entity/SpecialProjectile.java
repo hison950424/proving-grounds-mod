@@ -68,7 +68,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
     @Override
     protected float getGravity() {
         SpecialType k = kind();
-        return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL ? 0f : 0.03f;
+        return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL || k == SpecialType.BLACK_HOLE ? 0f : 0.03f;
     }
 
     /** 炸彈包穿過生物（只黏方塊）。 */
@@ -85,6 +85,10 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         SpecialType k = kind();
         if (tickCount >= BOUNCE_TIMEOUT && k != null && k.isBounceBall() && k != SpecialType.SNOW_WALL) { // 彈太久：就地觸發
             burst(level, k, position(), null, getOwner() instanceof ServerPlayer o ? o : null);
+            return;
+        }
+        if (k == SpecialType.BLACK_HOLE) {
+            PlanGSpecials.tickBlackHole(level, this);
             return;
         }
         if (k == SpecialType.BOMB_PACK) {
@@ -166,6 +170,13 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             return;
         }
 
+        if (k0 == SpecialType.BLACK_HOLE) { // 碰到方塊或生物就停下來懸在那裡
+            if (!level().isClientSide) {
+                setDeltaMovement(Vec3.ZERO);
+                setNoGravity(true);
+            }
+            return;
+        }
         if (k0 == SpecialType.BOMB_PACK) { // 黏在方塊上
             if (hit instanceof BlockHitResult bh && !level().isClientSide) {
                 Vec3 at = bh.getLocation().add(Vec3.atLowerCornerOf(bh.getDirection().getNormal()).scale(0.13));
@@ -231,6 +242,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             discard();
         } else if (k == SpecialType.SONIC_BOMB) {
             PlanGSpecials.sonicBurst(level, at);
+            discard();
+        } else if (k == SpecialType.UPDRAFT || k == SpecialType.QUICK_CEMENT || k == SpecialType.SPRING_PAD || k == SpecialType.FREEZE_BOMB) {
+            PlanGSpecials.landed(level, k, at, owner, start == null ? Vec3.ZERO : at.subtract(start));
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {

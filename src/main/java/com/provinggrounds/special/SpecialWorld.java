@@ -157,6 +157,17 @@ public final class SpecialWorld {
     }
 
     /** 臨時雪牆投擲物飛過一格時呼叫：0.5 秒後在該格地面升起雪牆。 */
+    /** 臨時水泥：只放在空氣上，到期（或每場清理）自動拆掉；記在存檔，伺服器重開也清得掉。 */
+    public static void placeCement(ServerLevel level, BlockPos pos, long expireGameTime) {
+        if (!level.getBlockState(pos).isAir()) return;
+        level.setBlock(pos, CEMENT.defaultBlockState(), 3);
+        Ledger l = Ledger.get(level);
+        l.snow.put(pos.asLong(), expireGameTime);
+        l.setDirty();
+    }
+
+    private static final net.minecraft.world.level.block.Block CEMENT = Blocks.GRAY_CONCRETE;
+
     public static void recordSnowColumn(ServerLevel level, int x, int z, double ballY, Vec3 motion) {
         long now = level.getServer().getTickCount();
         COLUMNS.add(new SnowColumn(level, x, z, ballY, now + 10));
@@ -335,7 +346,7 @@ public final class SpecialWorld {
         boolean changed = ledger.snow.entrySet().removeIf(e -> {
             if (e.getValue() > now) return false;
             BlockPos p = BlockPos.of(e.getKey());
-            if (level.isLoaded(p) && level.getBlockState(p).is(Blocks.SNOW_BLOCK)) level.removeBlock(p, false);
+            if (level.isLoaded(p) && (level.getBlockState(p).is(Blocks.SNOW_BLOCK) || level.getBlockState(p).is(CEMENT))) level.removeBlock(p, false);
             return true;
         });
         if (changed) ledger.setDirty();
@@ -382,7 +393,7 @@ public final class SpecialWorld {
             if (l != null) {
                 for (long key : l.snow.keySet()) {
                     BlockPos p = BlockPos.of(key);
-                    if (level.getBlockState(p).is(Blocks.SNOW_BLOCK)) level.removeBlock(p, false);
+                    if (level.getBlockState(p).is(Blocks.SNOW_BLOCK) || level.getBlockState(p).is(CEMENT)) level.removeBlock(p, false);
                 }
                 for (long key : l.crates) {
                     BlockPos p = BlockPos.of(key);

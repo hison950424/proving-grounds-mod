@@ -136,6 +136,13 @@ public final class DomGear {
         gear(2, SpecialType.GO_TO_SLEEP,         10);
         gear(2, SpecialType.BLIND_SNIPER,        10);
 
+        gear(1, SpecialType.FAKE_SOUND,          5);
+        gear(1, SpecialType.QUICK_CEMENT,        7);
+        gear(2, SpecialType.SPRING_PAD,          9);
+        gear(2, SpecialType.FREEZE_BOMB,         11);
+        gear(2, SpecialType.UPDRAFT,             11);
+        gear(3, SpecialType.BLACK_HOLE,          22);
+
         // 沒寫的 = 0（室內團隊模式排除）：
         //   大逃殺專屬：信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）
         //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）

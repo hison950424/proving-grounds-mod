@@ -859,7 +859,7 @@ final class AiSupport {
                  FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN,
                  HIGH_SENSITIVITY, FLOOR_LOOK, STINK_BOMB, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DRAGON_BOMB, DASH, BOMB_PACK,
                  SLOW_BALL, GRAPPLE_HOOK, AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG,
-                 SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER -> true;
+                 SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER, FREEZE_BOMB, BLACK_HOLE -> true;
             default -> false;
         };
     }
@@ -955,7 +955,7 @@ final class AiSupport {
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
                 SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS, SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB,
-                SpecialType.SLOW_BALL, SpecialType.BOMB_PACK, SpecialType.SONIC_BOMB), at)) return;
+                SpecialType.SLOW_BALL, SpecialType.BOMB_PACK, SpecialType.SONIC_BOMB, SpecialType.FREEZE_BOMB, SpecialType.BLACK_HOLE), at)) return;
         }
         if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
         if (dist < 45 && useSpecial(Set.of(SpecialType.AIMBOT, SpecialType.SHOELACE, SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM), at)) return;

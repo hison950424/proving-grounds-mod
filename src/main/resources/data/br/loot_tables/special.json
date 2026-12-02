@@ -316,6 +316,36 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:updraft",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:quick_cement",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:spring_pad",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:freeze_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fake_sound",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:black_hole",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:big_head",
           "weight": 7
         },

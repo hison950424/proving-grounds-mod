@@ -341,5 +341,17 @@
   "effect.provinggrounds.key_invert": "Wet Keyboard",
   "effect.provinggrounds.sleepy": "Sleepy",
   "effect.provinggrounds.no_ads": "No Scope",
-  "effect.provinggrounds.heavy_gun": "Heavy Gun"
+  "effect.provinggrounds.heavy_gun": "Heavy Gun",
+  "item.provinggrounds.updraft": "Updraft",
+  "item.provinggrounds.updraft.desc": "Bouncing ball: a 12 block tall updraft column for 12 seconds",
+  "item.provinggrounds.quick_cement": "Quick Cement",
+  "item.provinggrounds.quick_cement.desc": "Bouncing ball: a 4x2 cement wall for 12 seconds (only fills empty space)",
+  "item.provinggrounds.spring_pad": "Spring Pad",
+  "item.provinggrounds.spring_pad.desc": "Bouncing ball: a spring pad for 15 seconds that launches anyone who steps on it",
+  "item.provinggrounds.freeze_bomb": "Liquid Nitrogen Bomb",
+  "item.provinggrounds.freeze_bomb.desc": "Bouncing ball: freezes the ground in 5 blocks for 8 seconds, slowing everyone on it",
+  "item.provinggrounds.fake_sound": "Fake Sound Box",
+  "item.provinggrounds.fake_sound.desc": "Plays fake footsteps, landings, reloads and healing around you for 15 seconds",
+  "item.provinggrounds.black_hole": "Micro Black Hole",
+  "item.provinggrounds.black_hole.desc": "Slow-moving black hole that pulls in everyone and every item within 7 blocks"
 }

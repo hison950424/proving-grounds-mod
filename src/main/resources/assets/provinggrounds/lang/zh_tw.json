@@ -341,5 +341,17 @@
   "effect.provinggrounds.key_invert": "鍵盤進水",
   "effect.provinggrounds.sleepy": "昏昏欲睡",
   "effect.provinggrounds.no_ads": "無法開鏡",
-  "effect.provinggrounds.heavy_gun": "槍太重"
+  "effect.provinggrounds.heavy_gun": "槍太重",
+  "item.provinggrounds.updraft": "升空風場",
+  "item.provinggrounds.updraft.desc": "投出（一直反彈到碰地板），落地處升起 12 格高的上升氣流 12 秒，進去的人被往上吹",
+  "item.provinggrounds.quick_cement": "快乾水泥",
+  "item.provinggrounds.quick_cement.desc": "投出（一直反彈到碰地板），落地處築起寬 4 格、高 2 格的水泥矮牆 12 秒（只佔空位，不破壞建築）",
+  "item.provinggrounds.spring_pad": "彈簧跳板",
+  "item.provinggrounds.spring_pad.desc": "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被高高彈起、落地不摔傷",
+  "item.provinggrounds.freeze_bomb": "液態氮冷凍彈",
+  "item.provinggrounds.freeze_bomb.desc": "投出（一直反彈到碰地板），落地後半徑 5 格結冰 8 秒，冰面上的人移動速度大減",
+  "item.provinggrounds.fake_sound": "假聲產生器",
+  "item.provinggrounds.fake_sound.desc": "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位",
+  "item.provinggrounds.black_hole": "微型黑洞",
+  "item.provinggrounds.black_hole.desc": "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 7 格內的人與掉落物吸過去，10 秒後消失"
 }
