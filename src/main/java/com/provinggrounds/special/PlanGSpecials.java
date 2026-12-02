@@ -560,7 +560,7 @@ public final class PlanGSpecials {
     }
     private static final java.util.List<Strike> STRIKES = new java.util.ArrayList<>();
     /** 爆炸雞（原版雞 30 HP）→ 放置者。 */
-    private static final Map<net.minecraft.world.entity.animal.Chicken, UUID> CHICKENS = new java.util.IdentityHashMap<>();
+    private static final Map<com.provinggrounds.special.entity.BoomMelonEntity, UUID> CHICKENS = new java.util.IdentityHashMap<>();
 
     private static void tickChickens(MinecraftServer server, long now) {
         for (java.util.Iterator<Strike> it = STRIKES.iterator(); it.hasNext(); ) {
@@ -568,11 +568,10 @@ public final class PlanGSpecials {
             if (now - s.start < 20 || (now - s.start) % 3 != 0) continue;
             if (s.spawned >= 12) { it.remove(); continue; }
             s.spawned++;
-            var chicken = net.minecraft.world.entity.EntityType.CHICKEN.create(s.level);
-            if (chicken == null) continue;
+            var chicken = com.provinggrounds.special.entity.BoomMelonEntity.create(s.level); // 自訂實體，不走原版生成管線
             var r = s.level.getRandom();
             chicken.moveTo(s.ground.x + (r.nextDouble() - 0.5) * 8, s.ground.y + 35 + r.nextInt(6), s.ground.z + (r.nextDouble() - 0.5) * 8, r.nextFloat() * 360, 0);
-            chicken.setCustomName(net.minecraft.network.chat.Component.literal("爆炸雞").withStyle(ChatFormatting.RED));
+            chicken.setCustomName(net.minecraft.network.chat.Component.literal("阿拉花瓜").withStyle(ChatFormatting.RED));
             chicken.setCustomNameVisible(true);
             chicken.setPersistenceRequired();
             var hp = chicken.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
@@ -583,7 +582,7 @@ public final class PlanGSpecials {
             s.level.addFreshEntity(chicken);
             CHICKENS.put(chicken, s.owner);
         }
-        for (java.util.Iterator<Map.Entry<net.minecraft.world.entity.animal.Chicken, UUID>> it = CHICKENS.entrySet().iterator(); it.hasNext(); ) {
+        for (java.util.Iterator<Map.Entry<com.provinggrounds.special.entity.BoomMelonEntity, UUID>> it = CHICKENS.entrySet().iterator(); it.hasNext(); ) {
             var en = it.next();
             var c = en.getKey();
             if (c.isRemoved() || !c.isAlive() || !(c.level() instanceof ServerLevel level)) { it.remove(); continue; } // 被打死：直接消失，不爆炸
@@ -591,8 +590,7 @@ public final class PlanGSpecials {
                 Vec3 v = c.getDeltaMovement();
                 c.setDeltaMovement(v.x * 0.9, Math.max(v.y, -0.1), v.z * 0.9);
                 c.fallDistance = 0;
-                if (now % 3 == 0) level.sendParticles(ParticleTypes.CLOUD, c.getX(), c.getY() + 1.4, c.getZ(), 3, 0.35, 0.05, 0.35, 0);
-                continue;
+                                continue;
             }
             if ((now + c.getId()) % 5 != 0) continue;
             ServerPlayer owner = server.getPlayerList().getPlayer(en.getValue());

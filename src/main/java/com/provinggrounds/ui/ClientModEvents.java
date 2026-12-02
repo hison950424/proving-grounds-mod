@@ -62,6 +62,7 @@ public final class ClientModEvents {
         // 特殊物品的實體（計畫書 4）
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.MINE.get(), com.provinggrounds.special.client.MineRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.DECOY.get(), com.provinggrounds.special.client.DecoyRenderer::new);
+        event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.BOOM_MELON.get(), com.provinggrounds.special.client.BoomMelonRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
     }
 

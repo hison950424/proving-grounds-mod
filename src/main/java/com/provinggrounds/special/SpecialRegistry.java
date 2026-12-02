@@ -96,6 +96,9 @@ public final class SpecialRegistry {
     public static final RegistryObject<EntityType<DecoyEntity>> DECOY = ENTITIES.register("decoy",
         () -> EntityType.Builder.<DecoyEntity>of(DecoyEntity::new, MobCategory.MISC).sized(0.6f, 1.8f)
             .clientTrackingRange(10).build("decoy"));
+    public static final RegistryObject<EntityType<com.provinggrounds.special.entity.BoomMelonEntity>> BOOM_MELON = ENTITIES.register("boom_melon",
+        () -> EntityType.Builder.<com.provinggrounds.special.entity.BoomMelonEntity>of(com.provinggrounds.special.entity.BoomMelonEntity::new, MobCategory.MISC)
+            .sized(0.6f, 1.95f).clientTrackingRange(10).build("boom_melon"));
     public static final RegistryObject<EntityType<SpecialProjectile>> PROJECTILE = ENTITIES.register("special_projectile",
         () -> EntityType.Builder.<SpecialProjectile>of(SpecialProjectile::new, MobCategory.MISC).sized(0.25f, 0.25f)
             .clientTrackingRange(8).updateInterval(2).build("special_projectile"));
@@ -122,6 +125,7 @@ public final class SpecialRegistry {
 
     private static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(DECOY.get(), DecoyEntity.createAttributes().build());
+        event.put(BOOM_MELON.get(), com.provinggrounds.special.entity.BoomMelonEntity.createAttributes().build());
     }
 
     public static Item item(SpecialType t) { return ITEM.get(t).get(); }
