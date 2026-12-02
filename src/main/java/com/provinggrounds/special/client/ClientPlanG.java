@@ -50,6 +50,30 @@ public final class ClientPlanG {
         }
     }
 
+    /** 無人機遙控中（計畫書 H 二-13）：隱藏第一人稱手與手持物。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p != null && p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) event.setCanceled(true);
+    }
+
+    /** 無人機遙控中：隱藏 Hotbar、血量、飢餓、護甲、經驗條，只保留準心與其他提示。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onHideHud(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || !p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) return;
+        var id = event.getOverlay();
+        if (id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.HOTBAR.type()
+            || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.PLAYER_HEALTH.type()
+            || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.FOOD_LEVEL.type()
+            || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.ARMOR_LEVEL.type()
+            || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.AIR_LEVEL.type()
+            || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.EXPERIENCE_BAR.type()
+            || id == net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.ITEM_NAME.type()) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent
     public static void onClientTick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;

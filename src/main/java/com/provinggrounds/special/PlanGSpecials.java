@@ -165,8 +165,7 @@ public final class PlanGSpecials {
                         FAKE_TOMBS.add(new Fake(level, pos));
                     }
                 }
-                p.server.getPlayerList().broadcastSystemMessage(net.minecraft.network.chat.Component.literal(
-                    "☠ " + p.getGameProfile().getName() + " 已陣亡").withStyle(ChatFormatting.RED), false); // 偽造的陣亡播報
+                fakeKillFeed(p); // 偽造的陣亡播報：與大逃殺真的淘汰同一個擊殺資訊封包
                 p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY, 100, 0, false, false, false));
                 p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 100, 1, false, false, false));
                 CORPSE.put(p.getUUID(), p.server.getTickCount() + 100L);
@@ -677,6 +676,22 @@ public final class PlanGSpecials {
     private static final Map<UUID, Long> CORPSE = new HashMap<>();
     private static final Map<UUID, Long> XRAYS = new HashMap<>();
     private static boolean shootHooked;
+
+    /** 死屍偽裝（計畫書 H 二-11）：用大逃殺標準的擊殺資訊封包（KillFeedPacket）播一則假陣亡，假擊殺者隨機取一位場上敵人。 */
+    private static void fakeKillFeed(ServerPlayer victim) {
+        java.util.List<ServerPlayer> foes = new java.util.ArrayList<>();
+        for (ServerPlayer o : victim.server.getPlayerList().getPlayers()) {
+            if (o == victim || !o.isAlive() || o.isSpectator()) continue;
+            if (com.provinggrounds.core.TeamManager.get().isSameTeam(o, victim)) continue;
+            foes.add(o);
+        }
+        ServerPlayer killer = foes.isEmpty() ? null : foes.get(victim.getRandom().nextInt(foes.size()));
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        int flags = killer == null ? 0 : com.provinggrounds.network.KillNoticePacket.flags(victim.getRandom().nextInt(4) == 0);
+        PGNetwork.sendToAll(new com.provinggrounds.network.KillFeedPacket(
+            killer != null ? killer.getGameProfile().getName() : "", killer != null ? br.colorOf(killer.getUUID()) : 0xFFFFFF,
+            victim.getGameProfile().getName(), br.colorOf(victim.getUUID()), false, flags));
+    }
 
     /** 敵人打開假墓碑：發光 3 秒、震盪 3 秒，假墓碑消失。 */
     public static void fakeCorpseOpened(ServerPlayer opener, BlockPos pos, @Nullable UUID owner) {

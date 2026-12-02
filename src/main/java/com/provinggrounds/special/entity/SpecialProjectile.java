@@ -193,8 +193,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         if (k0 != null && k0.isBounceBall() && hit instanceof BlockHitResult bh && level() instanceof ServerLevel lv) {
             Direction face = bh.getDirection();
             boolean fresh = k0 != SpecialType.SNOW_WALL;
-            Vec3 vel0 = getDeltaMovement();
-            boolean landed = face == Direction.UP && (!fresh || Math.abs(vel0.y) < LAND_SPEED);
+            boolean landed = face == Direction.UP; // 計畫書 H 一-3：碰到地板一律馬上觸發（不再看垂直速度）
             if (!landed && (fresh || (face != Direction.UP && bounces < 1))) {
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());

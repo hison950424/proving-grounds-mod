@@ -23,7 +23,8 @@
     "BlockCollisionMixin",
     "PlayerInventoryMixin",
     "EntityTrackingRangeMixin",
-    "EntitySectionStorageMixin"
+    "EntitySectionStorageMixin",
+    "InteractSelfMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
