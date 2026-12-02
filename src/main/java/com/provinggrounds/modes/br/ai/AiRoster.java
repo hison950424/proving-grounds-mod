@@ -75,7 +75,10 @@ public final class AiRoster {
 
     public static int size() { return ENTRIES.size(); }
 
-    public static void clear() { ENTRIES.clear(); }
+    public static void clear() {
+        ENTRIES.clear();
+        AiDifficultyResolver.clearOverrides();
+    }
 
     /** 名單是否符合競技規則：每隊剛好 teamSize 人（單排全部孤狼）。 */
     public static boolean matchesCompetitive(int teamSize) {
@@ -132,9 +135,13 @@ public final class AiRoster {
         if (target == null) return false;
         if (wholeTeam && target.team() != 0) {
             int team = target.team();
-            ENTRIES.removeIf(e -> e.team() == team);
+            ENTRIES.removeIf(e -> {
+                if (e.team() == team) AiDifficultyResolver.clearOverride(e.id());
+                return e.team() == team;
+            });
         } else {
             ENTRIES.remove(target);
+            AiDifficultyResolver.clearOverride(target.id());
         }
         return true;
     }

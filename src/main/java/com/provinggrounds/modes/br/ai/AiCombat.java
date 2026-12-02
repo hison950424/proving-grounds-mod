@@ -67,6 +67,10 @@ final class AiCombat {
     private long velChangedAt = -1;
     private int velLag;
     private Vec3 jitter = Vec3.ZERO;
+    /** 計畫書 M：目前這輪瞄準的部位（每 5 tick 或換目標重抽）。 */
+    private AiDifficultyResolver.Part aimPart = AiDifficultyResolver.Part.HEAD;
+    private long nextAimRoll;
+    @Nullable private java.util.UUID aimPartTarget;
     private long nextJitter;
     // 掩體探頭複合行動
     private long burstUntil;
@@ -318,7 +322,7 @@ final class AiCombat {
         if (suppressLeft <= 0 || !AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
         String type = AiItems.gunType(gun);
         if (type.equals("rpg") || type.equals("shotgun")) return false;
-        Vec3 aim = c.pos.add(c.aim).add(0, drop(gun, c.pos), 0);
+        Vec3 aim = c.pos.add(tierAim(c)).add(0, drop(gun, c.pos), 0);
         brain.snapLook(aim);
         if (brain.now >= holdFireUntil && brain.now >= nextSuppress && !teammateInLine(aim)) {
             suppressLeft--;
@@ -441,9 +445,9 @@ final class AiCombat {
      */
     private Vec3 leadPoint(AiSenses.Contact c, ItemStack gun) {
         Vec3 eye = self.getEyePosition();
-        Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(c.aim);
+        Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(tierAim(c));
         double dist = point.distanceTo(eye);
-        if (c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        if (c.aim.y > 1.2 && aimPart == AiDifficultyResolver.Part.HEAD && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
         double[] b = TaczBot.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {
@@ -463,6 +467,24 @@ final class AiCombat {
             jitter = new Vec3(random.nextDouble() * 2 - 1, (random.nextDouble() * 2 - 1) * 0.5, random.nextDouble() * 2 - 1);
         }
         return point.add(jitter.scale(AiConfig.jitter() * Math.min(3, dist / LONG_RANGE)));
+    }
+
+    /**
+     * 計畫書 M：依這隻 AI 的有效強度抽頭／身體／腳。只改瞄準點高度；頭被擋住（c.aim 已經是看得到的部位）時照原樣。
+     * 沒有任何人為打偏，命中與否交給槍的散布與後座力。
+     */
+    private Vec3 tierAim(AiSenses.Contact c) {
+        if (c.aim.y <= 1.2) return c.aim;
+        if (brain.now >= nextAimRoll || !c.id.equals(aimPartTarget)) {
+            nextAimRoll = brain.now + 5;
+            aimPartTarget = c.id;
+            aimPart = AiDifficultyResolver.roll(AiDifficultyResolver.getEffectiveTier(self), self.getRandom());
+        }
+        return switch (aimPart) {
+            case HEAD -> c.aim;
+            case TORSO -> new Vec3(c.aim.x, c.aim.y * 0.62, c.aim.z);
+            case LEGS -> new Vec3(c.aim.x, c.aim.y * 0.22, c.aim.z);
+        };
     }
 
     /** 目標速度：急停或反向時，4～6 tick 之後才跟上。 */

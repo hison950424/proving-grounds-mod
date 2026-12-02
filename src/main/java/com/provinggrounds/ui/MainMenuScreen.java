@@ -397,8 +397,13 @@ public class MainMenuScreen extends Screen {
                 y += PITCH;
             }
         }
+        y = choice(sx, y, sw, "AI 槍法強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
+            i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
             UUID id = selected;
+            int own = lobby.ais().stream().filter(a -> a.id().equals(id)).findFirst().map(LobbyStatePacket.AiEntry::tier).orElse(-1);
+            y = choice(sx, y, sw, "選取 AI 強度", own < 0 ? "跟隨全域" : TIERS.get(own), TIERS_ONE, own + 1, canEdit,
+                i -> send(LobbyManager.Action.SET_AI_TIER_ONE, i - 1, id));
             setting(sx, y, sw, comp ? "移除選取的 AI 隊" : "移除選取的 AI", true, () -> {
                 send(LobbyManager.Action.REMOVE_AI, 0, id);
                 selected = null;
@@ -538,6 +543,9 @@ public class MainMenuScreen extends Screen {
     }
 
     private static final List<String> OFF_ON = List.of("關", "開");
+    /** 計畫書 M：AI 槍法強度（順序＝AiDifficultyResolver.Tier）。 */
+    private static final List<String> TIERS = List.of("弱（30%頭）", "中（60%頭）", "強（90%頭）");
+    private static final List<String> TIERS_ONE = List.of("跟隨全域", "弱（30%頭）", "中（60%頭）", "強（90%頭）");
     private static final List<String> TEAM_MODES = java.util.Arrays.stream(LobbyManager.TeamMode.values()).map(m -> m.displayName).toList();
 
     /** 一列下拉選單（使用者回饋：取代「點一下換下一個」）。value = 按鈕上顯示的字；點按鈕展開 options，選一個呼叫 pick。 */
@@ -626,7 +634,8 @@ public class MainMenuScreen extends Screen {
             int code = team == 0 ? AI_SOLO_ROW : team;
             aiList.add(new Row(code, (team != 0 && team == selectedAiTeam ? "▶ " : "") + Tr.t("lobby.team_header", title, members.size()), color, null));
             for (LobbyStatePacket.AiEntry a : members) {
-                aiList.add(new Row(code, a.name(), 0xFFFF5555,
+                String tag = a.tier() < 0 ? "" : " [" + TIERS.get(a.tier()).substring(0, 1) + "]"; // 單體強度覆寫標記
+                aiList.add(new Row(code, a.name() + tag, 0xFFFF5555,
                     new LobbyStatePacket.Entry(a.id(), a.name(), -3, true, false, false, false, 0, false)));
             }
         }

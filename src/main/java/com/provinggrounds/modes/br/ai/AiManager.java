@@ -42,7 +42,7 @@ public final class AiManager {
 
     /** 依名單生成全部 AI（BattleRoyaleMode.start 呼叫）。生成失敗的略過並記錄。 */
     public static List<ServerPlayer> spawnAll(MinecraftServer server, List<AiRoster.Entry> roster) {
-        despawnAll(server);
+        despawn(server);
         List<ServerPlayer> out = new ArrayList<>();
         for (AiRoster.Entry e : roster) {
             try {
@@ -70,8 +70,13 @@ public final class AiManager {
         return p;
     }
 
-    /** 移除全部 AI。 */
+    /** 移除全部 AI（對局結束）：單體強度覆寫一併清空。 */
     public static void despawnAll(MinecraftServer server) {
+        AiDifficultyResolver.clearOverrides();
+        despawn(server);
+    }
+
+    private static void despawn(MinecraftServer server) {
         if (ACTIVE.isEmpty()) return;
         List<AiPlayer> list = new ArrayList<>(ACTIVE.values());
         ACTIVE.clear();
