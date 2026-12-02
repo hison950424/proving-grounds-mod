@@ -23,7 +23,7 @@ import java.util.Locale;
  * 目的: 遊戲內「圖文教學＋道具圖鑑」互動介面。
  *   - 分頁 1（圖文教學）：5 大章節（大逃殺流程、團隊模式、戰術操作與快捷鍵、特殊道具機制、管理員工具），
  *     搭配真實物品圖示、按鍵徽章與戰術示意圖。
- *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、100 種特殊道具與 11 種管理工具，
+ *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、101 種特殊道具與 11 種管理工具，
  *     支援分類篩選、中英文關鍵字搜尋與右側詳情卡片（放大圖示、取得來源、效果說明、使用提示）。
  */
 public class GuideBookScreen extends Screen {
@@ -712,9 +712,9 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "100 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "101 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 100 種道具。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 101 種道具。",
                 "• 【可用 2 次】雪牆、彈簧鞋、殘影分身、所有地雷皆可用兩次；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
@@ -840,7 +840,7 @@ public class GuideBookScreen extends Screen {
             "只有 OP 或創造模式可以放置與破壞。",
             List.of("戰績展示", "大廳方塊")));
 
-        // 2. 100 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
+        // 2. 101 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();

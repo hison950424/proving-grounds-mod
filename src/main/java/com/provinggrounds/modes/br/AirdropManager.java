@@ -53,6 +53,8 @@ public class AirdropManager {
         double y;
         BlockPos target;
         @Nullable Entity display;
+        /** 信號彈的假空投：放置者（落地後這個箱子是誘餌）。 */
+        @Nullable java.util.UUID fakeOwner;
 
         Drop(int x, double y, int z, BlockPos target) {
             this.x = x; this.y = y; this.z = z; this.target = target;
@@ -172,7 +174,10 @@ public class AirdropManager {
      * 信號槍（計畫書 4 的 18 號）：在玩家的 x、z 召喚一個空投，不計入每場空投上限，並通知全體玩家。
      * 空投位置照常顯示在地圖上。
      */
-    public void flareDrop(net.minecraft.server.level.ServerPlayer p) {
+    public void flareDrop(net.minecraft.server.level.ServerPlayer p) { flareDrop(p, false); }
+
+    /** fake = 信號彈的假空投（外觀、通知都跟真的一樣，落地後打開會噴臭氣與閃光）。 */
+    public void flareDrop(net.minecraft.server.level.ServerPlayer p, boolean fake) {
         PGConfig c = PGConfig.SERVER;
         int x = Mth.floor(p.getX()), z = Mth.floor(p.getZ());
         level.setChunkForced(x >> 4, z >> 4, true);
@@ -181,6 +186,7 @@ public class AirdropManager {
         AirdropLedger.get(level.getServer()).add(target);
         Drop d = new Drop(x, startY, z, target);
         d.display = createDisplay(x, startY, z);
+        if (fake) d.fakeOwner = p.getUUID();
         flares.add(d);
         broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
             .append(Component.literal(String.format("有人發射了信號槍，正在召喚空投！座標：X=%d  Z=%d", x, z)).withStyle(ChatFormatting.YELLOW)));
@@ -232,7 +238,8 @@ public class AirdropManager {
 
         level.setBlock(pos, PGBlocks.CRATE_AIRDROP.get().defaultBlockState(), Block.UPDATE_ALL);
         if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
-            crate.setLootTable(LootSpawner.TABLE_AIRDROP, random.nextLong());
+            if (d.fakeOwner != null) crate.makeFake(d.fakeOwner);
+            else crate.setLootTable(LootSpawner.TABLE_AIRDROP, random.nextLong());
         }
         level.setChunkForced(d.x >> 4, d.z >> 4, false);
         smoke.put(pos, level.getGameTime() + 1200);

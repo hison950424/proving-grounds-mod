@@ -282,7 +282,7 @@ public final class SpecialUse {
             case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.2f); // 每秒約 4 格
             // ── 計畫書 G：邏輯在 PlanGSpecials ──
             case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FORCE_RELOAD, FAKE_SOUND,
-                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE -> {
+                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE -> {
                 if (!PlanGSpecials.use(p, type)) return false;
             }
             case HIGH_SENSITIVITY, FLOOR_LOOK, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DASH, BOMB_PACK, GRAPPLE_HOOK,
@@ -344,6 +344,10 @@ public final class SpecialUse {
 
     /** 假箱被打開（CrateBlock.use 呼叫）：受傷、發光、震盪，假箱立刻銷毀。放置者與隊友打開也會觸發。 */
     public static void triggerFakeCrate(ServerLevel level, BlockPos pos, ServerPlayer opener, @Nullable UUID ownerId) {
+        if (level.getBlockState(pos).is(PGBlocks.CRATE_AIRDROP.get())) { // 信號彈的假空投：噴臭氣與閃光
+            PlanGSpecials.fakeAirdropOpened(level, pos, opener, ownerId);
+            return;
+        }
         SpecialConfig s = SpecialConfig.get();
         ServerPlayer owner = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
         level.removeBlock(pos, false);

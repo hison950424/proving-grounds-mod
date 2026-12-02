@@ -372,5 +372,7 @@
   "item.provinggrounds.flash_tripwire": "Flash Tripwire",
   "item.provinggrounds.flash_tripwire.desc": "Throw two nodes that stick to blocks and link into a laser tripwire; enemies who touch it get a flashbang in the face (2 uses)",
   "item.provinggrounds.chicken_strike": "Chicken Airstrike",
-  "item.provinggrounds.chicken_strike.desc": "Marks a point up to 25 blocks away; 12 parachuting exploding chickens drop in, chase the nearest enemy and blow up"
+  "item.provinggrounds.chicken_strike.desc": "Marks a point up to 25 blocks away; 12 parachuting exploding chickens drop in, chase the nearest enemy and blow up",
+  "item.provinggrounds.fake_flare": "Decoy Flare",
+  "item.provinggrounds.fake_flare.desc": "Calls a decoy airdrop that looks real; opening it releases stink gas and flashbangs instead of loot (Battle Royale only)"
 }

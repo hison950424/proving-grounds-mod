@@ -316,6 +316,11 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:fake_flare",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:chicken_strike",
           "weight": 3
         },

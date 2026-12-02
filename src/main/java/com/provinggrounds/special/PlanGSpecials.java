@@ -109,6 +109,12 @@ public final class PlanGSpecials {
                 for (LivingEntity t : Targets.around(level, p.position(), 15)) forceReload(t);
                 sound(p, SoundEvents.CROSSBOW_LOADING_END, 1.2f, 0.8f);
             }
+            case FAKE_FLARE -> {
+                var airdrops = BattleRoyaleMode.get().airdrops();
+                if (airdrops == null || !BattleRoyaleMode.get().isInPlay()) { msg(p, "現在不能召喚空投", ChatFormatting.RED); return false; }
+                airdrops.flareDrop(p, true);
+                sound(p, SoundEvents.FIREWORK_ROCKET_LAUNCH, 2f, 0.8f);
+            }
             case CHICKEN_STRIKE -> {
                 Vec3 eye = p.getEyePosition(), look = Vec3.directionFromRotation(0, p.getYRot());
                 Vec3 flat = look; // 水平投影最遠 25 格：沿準心往前找落點，再貼到地面
@@ -354,6 +360,16 @@ public final class PlanGSpecials {
             }
             if (o.level().getBlockState(o.pos()).isAir()) o.level().setBlock(o.pos(), o.original(), 2); // 精準復原
         }
+    }
+
+    /** 假空投被打開：沒有物資，噴出臭氣與閃光（臭臭彈區域＋立刻引爆的閃光），箱子消失。 */
+    public static void fakeAirdropOpened(ServerLevel level, BlockPos pos, ServerPlayer opener, @Nullable UUID ownerId) {
+        ServerPlayer owner = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
+        Vec3 c = Vec3.atCenterOf(pos);
+        level.removeBlock(pos, false);
+        Plan15Specials.stinkBurst(level, c.add(0, 0.5, 0), owner);
+        for (int i = 0; i < 3; i++) FLASHES.add(new Flash(level, c.add((i - 1) * 0.8, 1.0, 0), level.getServer().getTickCount() + 2L + i * 3L));
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.2f, 1.2f);
     }
 
     // ── 呼叫空炸雞 ───────────────────────────────────────────────────────────
