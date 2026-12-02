@@ -316,6 +316,16 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:view_swap",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:drone",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:fake_flare",
           "weight": 4
         },

@@ -111,7 +111,9 @@ public enum SpecialType {
     XRAY("xray", "X 光透視眼鏡", "X-Ray Goggles", "5 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）", 0xE0E0E0),
     FLASH_TRIPWIRE("flash_tripwire", "閃光絆線", "Flash Tripwire", "投出兩個節點（碰到方塊就黏住），5 格內連成雷射絆線；敵人碰到絆線，在他面前 1 秒後炸出一顆閃光彈（可以用 2 次）", 0xFF4040),
     CHICKEN_STRIKE("chicken_strike", "呼叫空炸雞", "Chicken Airstrike", "朝準心標記一個點（最遠 25 格），天上用降落傘降下 12 隻爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
-    FAKE_FLARE("fake_flare", "信號彈", "Decoy Flare", "在你的位置召喚一個看起來跟真的一模一樣的空投（會通知全體玩家）；敵人打開不會有物資，而是噴出臭氣與閃光（只有大逃殺能用）", 0xE06060);
+    FAKE_FLARE("fake_flare", "信號彈", "Decoy Flare", "在你的位置召喚一個看起來跟真的一模一樣的空投（會通知全體玩家）；敵人打開不會有物資，而是噴出臭氣與閃光（只有大逃殺能用）", 0xE06060),
+    VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
+    DRONE("drone", "無人機偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；潛行鍵退出，期間本體不能動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060);
 
     public final String id, zh, en, desc;
     public final int color;

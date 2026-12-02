@@ -374,5 +374,11 @@
   "item.provinggrounds.chicken_strike": "Chicken Airstrike",
   "item.provinggrounds.chicken_strike.desc": "Marks a point up to 25 blocks away; 12 parachuting exploding chickens drop in, chase the nearest enemy and blow up",
   "item.provinggrounds.fake_flare": "Decoy Flare",
-  "item.provinggrounds.fake_flare.desc": "Calls a decoy airdrop that looks real; opening it releases stink gas and flashbangs instead of loot (Battle Royale only)"
+  "item.provinggrounds.fake_flare.desc": "Calls a decoy airdrop that looks real; opening it releases stink gas and flashbangs instead of loot (Battle Royale only)",
+  "item.provinggrounds.view_swap": "Not My View",
+  "item.provinggrounds.view_swap.desc": "Swaps your screen with the nearest enemy within 25 blocks for 6 seconds; each of you still controls your own body",
+  "item.provinggrounds.drone": "Recon Drone",
+  "item.provinggrounds.drone.desc": "Remote-control a 75 HP recon drone for up to 10 seconds; enemies in its view are marked for you and your team",
+  "effect.provinggrounds.view_swap": "View Swap",
+  "effect.provinggrounds.drone_ctrl": "Drone Control"
 }

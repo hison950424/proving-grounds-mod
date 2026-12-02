@@ -847,7 +847,7 @@ final class AiSupport {
 
     private static final Set<SpecialType> SCANNERS = Set.of(SpecialType.ENEMY_SCANNER_BASIC, SpecialType.ENEMY_SCANNER,
         SpecialType.ENEMY_SCANNER_PLUS, SpecialType.BLAST_SCANNER_BASIC, SpecialType.BLAST_SCANNER, SpecialType.BLAST_SCANNER_PLUS,
-        SpecialType.RADAR_PULSE);
+        SpecialType.RADAR_PULSE, SpecialType.DRONE);
 
     /** AI 會用的特殊道具（不會用的不撿，免得佔住唯一的特殊道具欄）。 */
     static boolean canUse(@Nullable SpecialType type) {
@@ -860,7 +860,7 @@ final class AiSupport {
                  HIGH_SENSITIVITY, FLOOR_LOOK, STINK_BOMB, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DRAGON_BOMB, DASH, BOMB_PACK,
                  SLOW_BALL, GRAPPLE_HOOK, AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG,
                  SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER, FREEZE_BOMB, BLACK_HOLE,
-                 FIRE_WALL, STATIC_COIL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE -> true;
+                 FIRE_WALL, STATIC_COIL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, VIEW_SWAP -> true;
             default -> false;
         };
     }
@@ -955,6 +955,7 @@ final class AiSupport {
         if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.REFLECT_SHIELD, SpecialType.BULLET_TIME), null)) return;
         if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return;
         if (dist > 8 && dist < 24 && useSpecial(Set.of(SpecialType.CHICKEN_STRIKE), at)) return;
+        if (dist < 25 && useSpecial(Set.of(SpecialType.VIEW_SWAP), at)) return;
         if (self.getHealth() < 50 && useSpecial(Set.of(SpecialType.FAKE_CORPSE), null)) return; // 快撐不住：裝死脫身
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,

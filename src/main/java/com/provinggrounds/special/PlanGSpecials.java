@@ -53,7 +53,8 @@ public final class PlanGSpecials {
 
     static java.util.List<MobEffect> effects() {
         return java.util.List.of(SpecialRegistry.BIG_HEAD.get(), SpecialRegistry.KEY_INVERT.get(), SpecialRegistry.SLEEPY.get(),
-            SpecialRegistry.NO_ADS.get(), SpecialRegistry.HEAVY_GUN.get(), SpecialRegistry.REFLECT_SHIELD.get());
+            SpecialRegistry.NO_ADS.get(), SpecialRegistry.HEAVY_GUN.get(), SpecialRegistry.REFLECT_SHIELD.get(),
+            SpecialRegistry.VIEW_SWAP.get(), SpecialRegistry.DRONE_CTRL.get());
     }
 
     public static boolean use(ServerPlayer p, SpecialType type) {
@@ -109,6 +110,17 @@ public final class PlanGSpecials {
                 for (LivingEntity t : Targets.around(level, p.position(), 15)) forceReload(t);
                 sound(p, SoundEvents.CROSSBOW_LOADING_END, 1.2f, 0.8f);
             }
+            case VIEW_SWAP -> {
+                LivingEntity t = Targets.nearestEnemy(p, 25); // 沒有敵人也能用，不提示
+                if (t != null) {
+                    long end = p.server.getTickCount() + 120L;
+                    SWAPS.add(new Swap(p.getUUID(), t.getUUID(), end));
+                    swapView(p, t);
+                    if (t instanceof ServerPlayer tp) swapView(tp, p);
+                }
+                sound(p, SoundEvents.ENDERMAN_STARE, 1f, 1.5f);
+            }
+            case DRONE -> { if (!launchDrone(p)) return false; }
             case FAKE_FLARE -> {
                 var airdrops = BattleRoyaleMode.get().airdrops();
                 if (airdrops == null || !BattleRoyaleMode.get().isInPlay()) { msg(p, "現在不能召喚空投", ChatFormatting.RED); return false; }
@@ -372,6 +384,161 @@ public final class PlanGSpecials {
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.2f, 1.2f);
     }
 
+    // ── 這不是我的視角 ───────────────────────────────────────────────────────
+
+    private record Swap(UUID a, UUID b, long end) {}
+    private static final java.util.List<Swap> SWAPS = new java.util.ArrayList<>();
+
+    private static void swapView(ServerPlayer viewer, net.minecraft.world.entity.Entity target) {
+        Engines.effect(viewer, SpecialRegistry.VIEW_SWAP.get(), 130, 0);
+        if (!(viewer instanceof AiPlayer)) PGNetwork.sendTo(viewer, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, target.getId() + 1, 0));
+    }
+
+    private static void endSwapFor(@Nullable LivingEntity e) {
+        if (!(e instanceof ServerPlayer sp)) return;
+        sp.removeEffect(SpecialRegistry.VIEW_SWAP.get());
+        if (!(sp instanceof AiPlayer)) PGNetwork.sendTo(sp, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, 0, 0));
+    }
+
+    private static void tickSwaps(MinecraftServer server, long now) {
+        for (java.util.Iterator<Swap> it = SWAPS.iterator(); it.hasNext(); ) {
+            Swap s = it.next();
+            ServerPlayer a = server.getPlayerList().getPlayer(s.a());
+            LivingEntity b = a == null ? null : Targets.find(a.serverLevel(), s.b());
+            if (now >= s.end() || a == null || !a.isAlive() || b == null || !b.isAlive()) { // 時間到或任一方死亡：立刻還原
+                endSwapFor(a);
+                endSwapFor(b);
+                it.remove();
+            }
+        }
+    }
+
+    // ── 無人機偵察機 ─────────────────────────────────────────────────────────
+
+    private static final class Drone {
+        final ServerLevel level;
+        final net.minecraft.world.entity.Mob ent;
+        final long end;
+        final boolean ai;
+        float yaw, pitch;
+        int bits;
+        Drone(ServerLevel level, net.minecraft.world.entity.Mob ent, long end, boolean ai) { this.level = level; this.ent = ent; this.end = end; this.ai = ai; }
+    }
+    private static final Map<UUID, Drone> DRONES = new HashMap<>();
+    private record Boom(ServerLevel level, Vec3 pos, long end, @Nullable UUID owner) {}
+    private static final java.util.List<Boom> BOOMS = new java.util.ArrayList<>();
+
+    private static boolean launchDrone(ServerPlayer p) {
+        if (DRONES.containsKey(p.getUUID())) { msg(p, "無人機還在飛", ChatFormatting.RED); return false; }
+        ServerLevel level = p.serverLevel();
+        var ent = net.minecraft.world.entity.EntityType.ALLAY.create(level);
+        if (ent == null) return false;
+        Vec3 at = p.getEyePosition().add(Vec3.directionFromRotation(p.getXRot(), p.getYRot()).scale(1.5));
+        ent.moveTo(at.x, at.y, at.z, p.getYRot(), p.getXRot());
+        ent.setNoAi(true);
+        ent.setNoGravity(true);
+        ent.setSilent(true);
+        ent.setPersistenceRequired();
+        ent.setCustomName(net.minecraft.network.chat.Component.literal("無人機").withStyle(ChatFormatting.GREEN));
+        var hp = ent.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        if (hp != null) hp.setBaseValue(75);
+        ent.setHealth(75);
+        level.addFreshEntity(ent);
+        boolean ai = p instanceof AiPlayer;
+        Drone d = new Drone(level, ent, p.server.getTickCount() + 200L, ai);
+        d.yaw = p.getYRot();
+        d.pitch = p.getXRot();
+        DRONES.put(p.getUUID(), d);
+        if (!ai) { // 本體進入遙控狀態：不能動，畫面換成無人機
+            Engines.effect(p, SpecialRegistry.ROOTED.get(), 210, 0);
+            Engines.effect(p, SpecialRegistry.DRONE_CTRL.get(), 210, 0);
+            PGNetwork.sendTo(p, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, ent.getId() + 1, 0));
+            msg(p, "遙控無人機：潛行鍵退出", ChatFormatting.GREEN);
+        }
+        sound(p, SoundEvents.BEE_LOOP_AGGRESSIVE, 1f, 1.6f);
+        return true;
+    }
+
+    public static void droneInput(ServerPlayer p, float yaw, float pitch, int bits) {
+        Drone d = DRONES.get(p.getUUID());
+        if (d != null && !d.ai) {
+            d.yaw = yaw;
+            d.pitch = Math.max(-90f, Math.min(90f, pitch));
+            d.bits = bits;
+        }
+    }
+
+    private static void endDrone(UUID owner, Drone d, MinecraftServer server) {
+        DRONES.remove(owner);
+        if (!d.ent.isRemoved()) d.ent.discard();
+        ServerPlayer p = server.getPlayerList().getPlayer(owner);
+        if (p != null && !d.ai) {
+            p.removeEffect(SpecialRegistry.ROOTED.get());
+            p.removeEffect(SpecialRegistry.DRONE_CTRL.get());
+            PGNetwork.sendTo(p, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, 0, 0));
+        }
+    }
+
+    private static void tickDrones(MinecraftServer server, long now) {
+        for (java.util.Iterator<Map.Entry<UUID, Drone>> it = new HashMap<>(DRONES).entrySet().iterator(); it.hasNext(); ) {
+            var en = it.next();
+            Drone d = en.getValue();
+            ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
+            if (p == null || !p.isAlive()) { endDrone(en.getKey(), d, server); continue; }
+            if (d.ent.isRemoved() || !d.ent.isAlive()) { // 被打爆：1 秒後閃光＋爆炸
+                Vec3 at = d.ent.position();
+                FLASHES.add(new Flash(d.level, at, now + 20L));
+                BOOMS.add(new Boom(d.level, at, now + 20L, en.getKey()));
+                endDrone(en.getKey(), d, server);
+                continue;
+            }
+            if (now >= d.end || (!d.ai && (d.bits & 32) != 0)) { endDrone(en.getKey(), d, server); continue; }
+            Vec3 eye = d.ent.getEyePosition();
+            if (d.ai) { // AI：自動飛向最近的敵人
+                LivingEntity t = Targets.nearestEnemy(p, 40);
+                if (t != null) {
+                    Vec3 to = t.getEyePosition().subtract(eye);
+                    d.yaw = (float) (Math.atan2(to.z, to.x) * 180 / Math.PI) - 90f;
+                    d.pitch = (float) -(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z)) * 180 / Math.PI);
+                    d.bits = to.lengthSqr() > 36 ? 1 : 0;
+                }
+            }
+            Vec3 look = Vec3.directionFromRotation(d.pitch, d.yaw), flat = Vec3.directionFromRotation(0, d.yaw);
+            Vec3 right = new Vec3(-flat.z, 0, flat.x);
+            Vec3 v = Vec3.ZERO;
+            if ((d.bits & 1) != 0) v = v.add(look);
+            if ((d.bits & 2) != 0) v = v.subtract(look);
+            if ((d.bits & 4) != 0) v = v.subtract(right);
+            if ((d.bits & 8) != 0) v = v.add(right);
+            if ((d.bits & 16) != 0) v = v.add(0, 1, 0);
+            if (v.lengthSqr() > 1.0e-4) d.ent.move(net.minecraft.world.entity.MoverType.SELF, v.normalize().scale(0.35));
+            d.ent.setYRot(d.yaw);
+            d.ent.setXRot(d.pitch);
+            d.ent.setYHeadRot(d.yaw);
+            d.ent.setYBodyRot(d.yaw);
+            if (now % 5 == 0) { // 鏡頭視線內（40 度、30 格、沒被擋住）的敵人：標記發光 1 秒
+                for (LivingEntity t : Targets.all(d.level)) {
+                    if (!Targets.enemy(p, t) || t.distanceToSqr(d.ent) > 900) continue;
+                    Vec3 to = t.getEyePosition().subtract(eye);
+                    if (to.normalize().dot(look) < Math.cos(Math.toRadians(40))) continue;
+                    if (d.level.clip(new net.minecraft.world.level.ClipContext(eye, t.getEyePosition(), net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, d.ent)).getType() != net.minecraft.world.phys.HitResult.Type.MISS) continue;
+                    if (t instanceof ServerPlayer tp) GlowManager.add(tp, GlowManager.Audience.TEAM, p, false, 1.0, false);
+                    else t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, 22, 0, false, false));
+                }
+            }
+        }
+        for (java.util.Iterator<Boom> it = BOOMS.iterator(); it.hasNext(); ) {
+            Boom b = it.next();
+            if (b.end() > now) continue;
+            it.remove();
+            ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
+            Engines.shockwave(b.level(), b.pos(), 3, 20, 0, owner, true); // 半徑 3 格：衝擊波與傷害
+            if (BattleRoyaleMode.get().isRunning()) com.provinggrounds.core.BlockProtection.mineBlast(b.level(), b.pos(), 3.0); // 只有大逃殺炸地形
+            b.level().sendParticles(ParticleTypes.EXPLOSION, b.pos().x, b.pos().y, b.pos().z, 3, 0.5, 0.5, 0.5, 0);
+        }
+    }
+
     // ── 呼叫空炸雞 ───────────────────────────────────────────────────────────
 
     /** 一次空襲：每 3 tick 從高空放下一隻，共 12 隻。 */
@@ -609,6 +776,8 @@ public final class PlanGSpecials {
     private static void tickZones(MinecraftServer server, long now) {
         tickFlashes(now);
         tickChickens(server, now);
+        tickSwaps(server, now);
+        tickDrones(server, now);
         tickCorpseAndXray(server, now);
         tickWalls(server, now);
         tickTunnels(now, false);
@@ -775,6 +944,14 @@ public final class PlanGSpecials {
 
     static void cleanup(MinecraftServer server) {
         tickTunnels(0, true); // 通道一定要在清理時復原
+        for (Swap s : new java.util.ArrayList<>(SWAPS)) {
+            ServerPlayer a = server.getPlayerList().getPlayer(s.a());
+            endSwapFor(a);
+            if (a != null) endSwapFor(Targets.find(a.serverLevel(), s.b()));
+        }
+        SWAPS.clear();
+        for (var en : new HashMap<>(DRONES).entrySet()) endDrone(en.getKey(), en.getValue(), server);
+        BOOMS.clear();
         for (var c : CHICKENS.keySet()) c.discard();
         CHICKENS.clear();
         STRIKES.clear();

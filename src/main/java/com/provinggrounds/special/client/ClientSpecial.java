@@ -122,6 +122,7 @@ public final class ClientSpecial {
             case SpecialFxPacket.PEARL -> SpecialHotbar.pearlFlying = fx.a() != 0;
             case SpecialFxPacket.FORCE_LOOK_UP -> ClientPlan9Specials.forceLookUp();
             case SpecialFxPacket.AIM_TARGET -> ClientPlan15.setAimTarget(fx.a());
+            case SpecialFxPacket.CAMERA -> ClientPlanG.setCamera(fx.a());
             case SpecialFxPacket.DISORIENT -> { } // 舊版伺服器的通知：現在由客戶端在毒氣效果期間自己處理
             case SpecialFxPacket.RADAR -> {
                 radarStart = System.currentTimeMillis();

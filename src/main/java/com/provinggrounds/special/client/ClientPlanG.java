@@ -28,6 +28,41 @@ public final class ClientPlanG {
 
     private ClientPlanG() {}
 
+    // ── 攝影機（視角互換、無人機） ──────────────────────────────────────────
+    private static int camId = -1;
+    private static boolean camSet;
+
+    public static void setCamera(int idPlusOne) { camId = idPlusOne - 1; }
+
+    /** 視角互換中：本體照樣被操控。 */
+    public static boolean swapActive() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p != null && camSet && p.hasEffect(SpecialRegistry.VIEW_SWAP.get());
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) { camSet = false; camId = -1; return; }
+        boolean drone = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
+        if ((drone || p.hasEffect(SpecialRegistry.VIEW_SWAP.get())) && camId >= 0) {
+            var c = mc.level.getEntity(camId);
+            if (c != null && mc.getCameraEntity() != c) { mc.setCameraEntity(c); camSet = true; }
+        } else if (camSet) { // 效果結束或被清掉：鏡頭還給自己
+            mc.setCameraEntity(p);
+            camSet = false;
+            camId = -1;
+        }
+        if (drone && mc.screen == null) { // 遙控：把視角與按鍵送給伺服器
+            var o = mc.options;
+            int bits = (o.keyUp.isDown() ? 1 : 0) | (o.keyDown.isDown() ? 2 : 0) | (o.keyLeft.isDown() ? 4 : 0)
+                | (o.keyRight.isDown() ? 8 : 0) | (o.keyJump.isDown() ? 16 : 0) | (o.keyShift.isDown() ? 32 : 0);
+            com.provinggrounds.network.PGNetwork.sendToServer(new com.provinggrounds.network.DroneInputPacket(p.getYRot(), p.getXRot(), bits));
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onMovementInput(MovementInputUpdateEvent event) {
         if (!(event.getEntity() instanceof LocalPlayer p)) return;

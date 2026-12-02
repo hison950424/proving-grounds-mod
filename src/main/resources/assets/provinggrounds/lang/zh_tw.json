@@ -374,5 +374,11 @@
   "item.provinggrounds.chicken_strike": "呼叫空炸雞",
   "item.provinggrounds.chicken_strike.desc": "朝準心標記一個點（最遠 25 格），天上用降落傘降下 12 隻爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事",
   "item.provinggrounds.fake_flare": "信號彈",
-  "item.provinggrounds.fake_flare.desc": "在你的位置召喚一個看起來跟真的一模一樣的空投（會通知全體玩家）；敵人打開不會有物資，而是噴出臭氣與閃光（只有大逃殺能用）"
+  "item.provinggrounds.fake_flare.desc": "在你的位置召喚一個看起來跟真的一模一樣的空投（會通知全體玩家）；敵人打開不會有物資，而是噴出臭氣與閃光（只有大逃殺能用）",
+  "item.provinggrounds.view_swap": "這不是我的視角",
+  "item.provinggrounds.view_swap.desc": "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體",
+  "item.provinggrounds.drone": "無人機偵察機",
+  "item.provinggrounds.drone.desc": "放出一台可遙控的偵察機（75 血，最多飛 10 秒；潛行鍵退出，期間本體不能動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸",
+  "effect.provinggrounds.view_swap": "視角互換",
+  "effect.provinggrounds.drone_ctrl": "遙控無人機"
 }

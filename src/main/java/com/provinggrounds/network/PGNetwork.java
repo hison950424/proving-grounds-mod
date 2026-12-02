@@ -117,6 +117,8 @@ public final class PGNetwork {
             SizeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 巨大化／縮小化的體型同步
         CHANNEL.registerMessage(id++, PlayerFlagsPacket.class, PlayerFlagsPacket::encode, PlayerFlagsPacket::decode,
             PlayerFlagsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 計畫書 G：外觀旗標（大頭等）
+        CHANNEL.registerMessage(id++, DroneInputPacket.class, DroneInputPacket::encode, DroneInputPacket::decode,
+            DroneInputPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 無人機遙控輸入
         CHANNEL.registerMessage(id++, BuildingPacket.class, BuildingPacket::encode, BuildingPacket::decode,
             BuildingPacket::handle, Optional.empty()); // 管理員大逃殺建築生成工具（雙向：開選單／選定建築／復原）
         CHANNEL.registerMessage(id++, ServerStatsRequestPacket.class, ServerStatsRequestPacket::encode, ServerStatsRequestPacket::decode,

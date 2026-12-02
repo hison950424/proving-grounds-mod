@@ -21,6 +21,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte COUGH = 0, DISORIENT = 1, RADAR = 2, SELF_REVIVE = 3, PEARL = 4, FORCE_LOOK_UP = 5; // PEARL：a = 1 傳送珠飛行中、0 結束；FORCE_LOOK_UP：強制看向正上方
 
     public static final byte AIM_TARGET = 6;
+    /** 攝影機改看某個實體：a = 實體編號 + 1（0 = 還原）。視角互換與無人機用。 */
+    public static final byte CAMERA = 7;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

@@ -41,7 +41,8 @@
     "ArmorHideMixin",
     "LivingRendererMixin",
     "LocalPlayerPushMixin",
-    "GameRendererBobMixin"
+    "GameRendererBobMixin",
+    "LocalPlayerCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 0

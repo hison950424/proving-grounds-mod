@@ -395,6 +395,9 @@ CATEGORY = {
     "hud_jammer": "scanner", "overheat_curse": "drill",
     "ethereal": "cloak", "mimic": "crate",
     # v0.44.0 第七項
+    "view_swap": "star",
+    "drone": "scanner",
+    # v0.44.0 第七項
     "fake_flare": "gun",
     # v0.44.0 第七項
     "chicken_strike": "person",
@@ -496,7 +499,9 @@ def main():
                "sleepy": ("brain", (48, 32, 96)),
                "no_ads": ("scanner", (144, 144, 144)),
                "heavy_gun": ("gun", (112, 112, 112)),
-               "reflect_shield": ("shield", (96, 192, 255))}
+               "reflect_shield": ("shield", (96, 192, 255)),
+               "view_swap": ("star", (128, 160, 255)),
+               "drone_ctrl": ("scanner", (96, 160, 96))}
     for name, (shape, rgb) in effects.items():
         rows = [[(0, 0, 0, 0)] * 18] + [[(0, 0, 0, 0)] + r + [(0, 0, 0, 0)] for r in render(shape, rgb)] + [[(0, 0, 0, 0)] * 18]
         png(os.path.join(ROOT, "resources", "assets", "provinggrounds", "textures", "mob_effect", name + ".png"), rows, 18)

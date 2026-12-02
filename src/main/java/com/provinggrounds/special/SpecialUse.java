@@ -282,7 +282,8 @@ public final class SpecialUse {
             case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.2f); // 每秒約 4 格
             // ── 計畫書 G：邏輯在 PlanGSpecials ──
             case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FORCE_RELOAD, FAKE_SOUND,
-                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE -> {
+                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE,
+                 VIEW_SWAP, DRONE -> {
                 if (!PlanGSpecials.use(p, type)) return false;
             }
             case HIGH_SENSITIVITY, FLOOR_LOOK, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DASH, BOMB_PACK, GRAPPLE_HOOK,
