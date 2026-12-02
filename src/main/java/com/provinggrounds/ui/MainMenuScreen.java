@@ -544,8 +544,8 @@ public class MainMenuScreen extends Screen {
 
     private static final List<String> OFF_ON = List.of("關", "開");
     /** 計畫書 M：AI 槍法強度（順序＝AiDifficultyResolver.Tier）。 */
-    private static final List<String> TIERS = List.of("弱（30%頭）", "中（60%頭）", "強（90%頭）");
-    private static final List<String> TIERS_ONE = List.of("跟隨全域", "弱（30%頭）", "中（60%頭）", "強（90%頭）");
+    private static final List<String> TIERS = List.of("弱（30%頭）", "中（60%頭）", "強（90%頭）", "惡夢（100%頭）");
+    private static final List<String> TIERS_ONE = List.of("跟隨全域", "弱（30%頭）", "中（60%頭）", "強（90%頭）", "惡夢（100%頭）");
     private static final List<String> TEAM_MODES = java.util.Arrays.stream(LobbyManager.TeamMode.values()).map(m -> m.displayName).toList();
 
     /** 一列下拉選單（使用者回饋：取代「點一下換下一個」）。value = 按鈕上顯示的字；點按鈕展開 options，選一個呼叫 pick。 */

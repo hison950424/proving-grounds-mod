@@ -70,6 +70,9 @@ final class AiCombat {
     /** 計畫書 M：目前這輪瞄準的部位（每 5 tick 或換目標重抽）。 */
     private AiDifficultyResolver.Part aimPart = AiDifficultyResolver.Part.HEAD;
     private long nextAimRoll;
+    @Nullable private java.util.UUID delayTarget;
+    private long delaySince = -1;
+    private int delayTicks;
     @Nullable private java.util.UUID aimPartTarget;
     private long nextJitter;
     // 掩體探頭複合行動
@@ -426,7 +429,7 @@ final class AiCombat {
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : c.react))
+        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : firstShotDelay(c)))
             // 遠距離等鏡頭舉好再打（最多等半秒多）
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
             && !teammateInLine(aim)) {
@@ -467,6 +470,16 @@ final class AiCombat {
             jitter = new Vec3(random.nextDouble() * 2 - 1, (random.nextDouble() * 2 - 1) * 0.5, random.nextDouble() * 2 - 1);
         }
         return point.add(jitter.scale(AiConfig.jitter() * Math.min(3, dist / LONG_RANGE)));
+    }
+
+    /** 計畫書 O：首發反應時間依強度，每次「重新發現」（c.since 改變）抽一次；持續交火不重抽。 */
+    private int firstShotDelay(AiSenses.Contact c) {
+        if (!c.id.equals(delayTarget) || c.since != delaySince) {
+            delayTarget = c.id;
+            delaySince = c.since;
+            delayTicks = AiDifficultyResolver.sampleFirstShotDelayTicks(AiDifficultyResolver.getEffectiveTier(self), self.getRandom());
+        }
+        return delayTicks;
     }
 
     /**
