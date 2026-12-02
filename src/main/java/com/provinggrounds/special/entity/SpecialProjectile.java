@@ -93,13 +93,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         }
         if (k == SpecialType.BOMB_PACK) {
             if (tickCount > 20 * 60 || !(getOwner() instanceof ServerPlayer o) || !o.isAlive()) { discard(); return; }
-            if (tickCount % 5 == 0) level.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.2, getZ(), 2, 0.03, 0.03, 0.03, 0);
         } else if (k == SpecialType.STINK_BOMB) {
-            level.sendParticles(ParticleTypes.SNEEZE, getX(), getY(), getZ(), 2, 0.05, 0.05, 0.05, 0.01);
         } else if (k == SpecialType.DRAGON_BOMB) {
-            level.sendParticles(ParticleTypes.DRAGON_BREATH, getX(), getY(), getZ(), 2, 0.05, 0.05, 0.05, 0.005);
         } else if (k == SpecialType.SLOW_BALL) {
-            level.sendParticles(ParticleTypes.ITEM_SNOWBALL, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
         } else if (k == SpecialType.SNOW_WALL) {
             SpecialConfig s = SpecialConfig.get();
             Vec3 pos = position();
@@ -110,21 +106,14 @@ public class SpecialProjectile extends ThrowableItemProjectile {
                 lastSnowCol = key;
                 SpecialWorld.recordSnowColumn(level, x, z, pos.y, getDeltaMovement());
             }
-            level.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY(), getZ(), 1, 0.05, 0.05, 0.05, 0);
         } else if (k == SpecialType.WARP_PEARL) {
-            level.sendParticles(ParticleTypes.PORTAL, getX(), getY(), getZ(), 3, 0.1, 0.1, 0.1, 0.1);
             SpecialConfig s = SpecialConfig.get();
             double horiz = Math.hypot(getX() - start.x, getZ() - start.z);
             if (horiz >= s.pearlRange.get() || tickCount >= SpecialConfig.ticks(s.pearlSeconds)) warpBelow();
         } else if (k == SpecialType.GAS_GRENADE) {
-            level.sendParticles(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.4f, 0.8f, 0.1f), 1f),
-                getX(), getY(), getZ(), 1, 0, 0, 0, 0);
         } else if (k == SpecialType.MAGNET_GRENADE) {
-            level.sendParticles(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.2f, 0.65f, 1.0f), 1.1f),
-                getX(), getY(), getZ(), 2, 0.05, 0.05, 0.05, 0);
         } else if (k == SpecialType.FIRE_DRILL) {
             if (stuckTicks < 0) {
-                level.sendParticles(ParticleTypes.FLAME, getX(), getY(), getZ(), 1, 0.02, 0.02, 0.02, 0.005);
                 if (tickCount >= NewSpecials.DRILL_FLY_TICKS) { discard(); return; }
             } else {
                 setDeltaMovement(Vec3.ZERO);
@@ -136,7 +125,6 @@ public class SpecialProjectile extends ThrowableItemProjectile {
                 if (++stuckTicks >= NewSpecials.DRILL_STUCK_TICKS) { discard(); return; }
             }
         } else if (k == SpecialType.ROOT_ORB) {
-            level.sendParticles(ParticleTypes.END_ROD, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
         }
         if (getY() < level.getMinBuildHeight() - 16) {
             if (k == SpecialType.WARP_PEARL) refund("傳送珠掉出世界，已退還");

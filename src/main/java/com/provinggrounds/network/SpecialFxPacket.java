@@ -25,6 +25,10 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte CAMERA = 7;
     /** 火牆新增一個牆點：a = 牆編號、b = 剩餘 tick、(x, y, z) = 牆點（客戶端 ClientFireWall 畫牆）。 */
     public static final byte WALL = 8;
+    /** 區域外觀（special/ZoneFx）：a = 打包的形狀／半徑／高度／顏色、b = 持續 tick、(x, y, z) = 中心。 */
+    public static final byte ZONE = 9;
+    /** 雷射線：LINE_A = 起點（a = 線編號、b = 持續 tick | 顏色 << 16），LINE_B = 終點（a = 線編號）。 */
+    public static final byte LINE_A = 10, LINE_B = 11;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

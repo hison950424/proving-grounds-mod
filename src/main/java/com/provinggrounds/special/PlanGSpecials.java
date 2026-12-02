@@ -137,7 +137,7 @@ public final class PlanGSpecials {
                 for (int k = 0; k < 40 && level.getBlockState(g).isAir(); k++) g = g.below();
                 Vec3 ground = Vec3.atBottomCenterOf(g.above());
                 STRIKES.add(new Strike(level, p.getUUID(), ground, p.server.getTickCount()));
-                level.sendParticles(ParticleTypes.FLAME, ground.x, ground.y + 0.2, ground.z, 40, 0.4, 3, 0.4, 0.05);
+                ZoneFx.zone(level, ground, ZoneFx.CYLINDER, 0.4, 31, ZoneFx.ORANGE, 60);
                 sound(p, SoundEvents.FIREWORK_ROCKET_LAUNCH, 1.5f, 0.7f);
             }
             case FIRE_WALL -> {
@@ -152,6 +152,7 @@ public final class PlanGSpecials {
             }
             case BULLET_TIME -> {
                 ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 140L, p.getUUID(), Vec3.ZERO));
+                ZoneFx.zone(level, p.position().add(0, 1, 0), ZoneFx.SPHERE, 8.0, 0, ZoneFx.BLUE, 140);
                 sound(p, SoundEvents.CONDUIT_ACTIVATE, 1.4f, 0.6f);
             }
             case FAKE_CORPSE -> {
@@ -197,14 +198,17 @@ public final class PlanGSpecials {
         switch (k) {
             case UPDRAFT -> {
                 ZONES.add(new Zone(level, k, at, now + 240, id, Vec3.ZERO));
+                ZoneFx.zone(level, at, ZoneFx.CYLINDER, 0.5, 12, ZoneFx.CYAN, 240); // 青白色 1×1×12 光柱
                 level.playSound(null, at.x, at.y, at.z, SoundEvents.ELYTRA_FLYING, SoundSource.PLAYERS, 1.5f, 0.6f);
             }
             case SPRING_PAD -> {
                 ZONES.add(new Zone(level, k, at, now + 300, id, Vec3.ZERO));
+                ZoneFx.zone(level, at, ZoneFx.DISC, 0.9, 0, ZoneFx.GREEN, 300);
                 level.playSound(null, at.x, at.y, at.z, SoundEvents.SLIME_BLOCK_PLACE, SoundSource.PLAYERS, 1.2f, 1.4f);
             }
             case FREEZE_BOMB -> {
                 ZONES.add(new Zone(level, k, at, now + 160, id, Vec3.ZERO));
+                ZoneFx.zone(level, at, ZoneFx.DISC, 5.0, 0, ZoneFx.BLUE_ICE, 160); // 半徑 5 格冰霜層
                 level.playSound(null, at.x, at.y, at.z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1.5f, 0.5f);
             }
             case QUICK_CEMENT -> cement(level, at, owner, flight);
@@ -223,7 +227,10 @@ public final class PlanGSpecials {
         boolean alongX = Math.abs(f.x) >= Math.abs(f.z); // 往 X 飛：牆沿著 Z 排開
         BlockPos base = BlockPos.containing(at.x, at.y + 0.2, at.z);
         long expire = level.getGameTime() + 240;
-        for (int i = -2; i <= 1; i++) {
+        // 計畫書 H 二-3：以落點為中心左右各 2 格，總寬精準 4 格（方塊中心落在 [c-2, c+2) 的 4 格）、高 2 格
+        double lateral = alongX ? at.z : at.x;
+        int first = (int) Math.ceil(lateral - 2.5) - (alongX ? base.getZ() : base.getX());
+        for (int i = first; i < first + 4; i++) {
             for (int y = 0; y <= 1; y++) {
                 SpecialWorld.placeCement(level, base.offset(alongX ? 0 : i, y, alongX ? i : 0), expire);
             }
@@ -350,7 +357,6 @@ public final class PlanGSpecials {
             if (st.isAir()) continue;
             TUNNELS.add(new Opened(level, c, st, end, exitAt));
             level.setBlock(c, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2); // 只通知客戶端（UPDATE_CLIENTS），不觸發鄰近方塊更新，上方附著物不掉落
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL, c.getX() + 0.5, c.getY() + 0.5, c.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.05);
         }
         sound(p, SoundEvents.ENDERMAN_TELEPORT, 1f, 0.5f);
         return true;
@@ -543,7 +549,6 @@ public final class PlanGSpecials {
             ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
             Engines.shockwave(b.level(), b.pos(), 3, 20, 0, owner, true); // 半徑 3 格：衝擊波與傷害
             if (BattleRoyaleMode.get().isRunning()) com.provinggrounds.core.BlockProtection.mineBlast(b.level(), b.pos(), 3.0); // 只有大逃殺炸地形
-            b.level().sendParticles(ParticleTypes.EXPLOSION, b.pos().x, b.pos().y, b.pos().z, 3, 0.5, 0.5, 0.5, 0);
         }
     }
 
@@ -607,7 +612,6 @@ public final class PlanGSpecials {
                 Vec3 at = c.position();
                 Engines.shockwave(level, at, 4, 30, 20, owner, true);
                 if (BattleRoyaleMode.get().isRunning()) com.provinggrounds.core.BlockProtection.mineBlast(level, at.add(0, 0.3, 0), 2.5);
-                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 0.5, at.z, 1, 0, 0, 0, 0);
                 c.discard();
                 it.remove();
             }
@@ -707,7 +711,6 @@ public final class PlanGSpecials {
         for (java.util.Iterator<Flash> it = FLASHES.iterator(); it.hasNext(); ) {
             Flash f = it.next();
             if (f.end() > now) {
-                if (now % 4 == 0) f.level().sendParticles(ParticleTypes.FIREWORK, f.pos().x, f.pos().y, f.pos().z, 2, 0.05, 0.05, 0.05, 0.01);
                 continue;
             }
             it.remove();
@@ -722,8 +725,6 @@ public final class PlanGSpecials {
                 int ticks = angle <= 75 ? 80 : angle <= 135 ? 45 : 0;
                 if (ticks > 0) t.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.BLINDNESS, ticks, 0, false, false, true));
             }
-            level.sendParticles(ParticleTypes.FLASH, c.x, c.y, c.z, 1, 0, 0, 0, 0);
-            level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 30, 0.6, 0.6, 0.6, 0.2);
             level.playSound(null, c.x, c.y, c.z, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 2f, 0.6f);
         }
     }
@@ -761,7 +762,6 @@ public final class PlanGSpecials {
         Engines.concuss(opener, 60);
         level.removeBlock(pos, false);
         FAKE_TOMBS.removeIf(f -> f.pos().equals(pos));
-        level.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 2, 0.2, 0.2, 0.2, 0);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.5f);
     }
 
@@ -829,7 +829,6 @@ public final class PlanGSpecials {
             }
         }
         victim.level().playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1f, 1.6f);
-        if (victim.level() instanceof ServerLevel lv) lv.sendParticles(ParticleTypes.CRIT, victim.getX(), victim.getY() + 1.2, victim.getZ(), 8, 0.4, 0.4, 0.4, 0.2);
     }
 
     private static void tickShields(MinecraftServer server, long now) {
@@ -838,12 +837,7 @@ public final class PlanGSpecials {
             if (!p.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) continue;
             Vec3 f = Vec3.directionFromRotation(0, p.getYHeadRot());
             Vec3 side = new Vec3(-f.z, 0, f.x);
-            for (int i = -6; i <= 6; i += 2) { // 身前一面半透明的藍色盾牌
-                for (int h = 0; h < 3; h++) {
-                    Vec3 q = p.position().add(f.scale(1.2)).add(side.scale(i * 0.15)).add(0, 0.4 + h * 0.5, 0);
-                    p.serverLevel().sendParticles(BLUE, q.x, q.y, q.z, 1, 0, 0, 0, 0);
-                }
-            }
+            ZoneFx.zone(p.serverLevel(), p.position(), ZoneFx.CYLINDER, 1.0, 2.2, ZoneFx.BLUE, 5); // 客戶端畫的半透明藍色護盾
         }
     }
 
@@ -863,7 +857,6 @@ public final class PlanGSpecials {
             Vec3 c = z.c();
             switch (z.kind()) {
                 case UPDRAFT -> {
-                    if (now % 2 == 0) level.sendParticles(ParticleTypes.CLOUD, c.x, c.y + 6, c.z, 6, 0.3, 6, 0.3, 0.02);
                     for (LivingEntity t : Targets.all(level)) {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
                         if (dx * dx + dz * dz > 0.8 * 0.8 || t.getY() < c.y - 0.5 || t.getY() > c.y + 12) continue;
@@ -875,7 +868,6 @@ public final class PlanGSpecials {
                     }
                 }
                 case SPRING_PAD -> {
-                    if (now % 4 == 0) level.sendParticles(ParticleTypes.ITEM_SLIME, c.x, c.y + 0.1, c.z, 4, 0.4, 0.05, 0.4, 0);
                     for (LivingEntity t : Targets.all(level)) {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
                         if (dx * dx + dz * dz > 0.9 * 0.9 || t.getY() < c.y - 0.3 || t.getY() > c.y + 1.0) continue;
@@ -893,7 +885,6 @@ public final class PlanGSpecials {
                     }
                 }
                 case FREEZE_BOMB -> {
-                    if (now % 4 == 0) level.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 0.1, c.z, 40, 2.5, 0.05, 2.5, 0.01);
                     if (now % 5 != 0) continue;
                     for (LivingEntity t : Targets.all(level)) {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
@@ -901,19 +892,12 @@ public final class PlanGSpecials {
                         // 計畫書 H 二-5：冰上套用跟溜冰鞋完全相同的滑行物理（短效果每 5 tick 續上，離開範圍約 0.35 秒內恢復）；腳下碎冰與踩冰聲
                         t.addEffect(new MobEffectInstance(SpecialRegistry.ICE_SKATES.get(), 7, 0, false, false, false));
                         if (t.getDeltaMovement().horizontalDistanceSqr() > 0.0004) {
-                            level.sendParticles(ParticleTypes.ITEM_SNOWBALL, t.getX(), t.getY() + 0.1, t.getZ(), 5, 0.2, 0.05, 0.2, 0.02);
                             level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 0.6f, 1.6f);
                         }
                     }
                 }
                 case BULLET_TIME -> {
                     var r = level.getRandom();
-                    if (now % 2 == 0) { // 球面結界的光點
-                        for (int i = 0; i < 24; i++) {
-                            double th = r.nextDouble() * Math.PI * 2, ph = Math.acos(2 * r.nextDouble() - 1);
-                            level.sendParticles(BLUE, c.x + 8 * Math.sin(ph) * Math.cos(th), c.y + 1 + 8 * Math.cos(ph), c.z + 8 * Math.sin(ph) * Math.sin(th), 1, 0, 0, 0, 0);
-                        }
-                    }
                     for (net.minecraft.world.entity.projectile.Projectile pr : level.getEntitiesOfClass(net.minecraft.world.entity.projectile.Projectile.class,
                             new net.minecraft.world.phys.AABB(c, c).inflate(8))) {
                         if (pr.position().distanceToSqr(c) > 64 || !SLOWED.add(pr.getUUID())) continue; // 每顆進結界只減速一次
@@ -951,9 +935,9 @@ public final class PlanGSpecials {
             return;
         }
         Vec3 c = core.position();
-        level.sendParticles(ParticleTypes.PORTAL, c.x, c.y, c.z, 6, 0.2, 0.2, 0.2, 0.3);
-        level.sendParticles(ParticleTypes.SQUID_INK, c.x, c.y, c.z, 2, 0.1, 0.1, 0.1, 0);
+        if (core.tickCount % 5 == 0) ZoneFx.zone(level, c, ZoneFx.SPHERE, 0.7, 0, ZoneFx.DARK, 7); // 黑色核心（客戶端畫）
         if (core.tickCount < 40) return;
+        if (core.tickCount % 5 == 0) ZoneFx.zone(level, c, ZoneFx.SPHERE, 8.5, 0, ZoneFx.PURPLE, 7); // 牽引範圍
         java.util.List<net.minecraft.world.entity.Entity> pulled = new java.util.ArrayList<>(Targets.around(level, c, 8.5));
         pulled.addAll(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, core.getBoundingBox().inflate(8.5)));
         for (net.minecraft.world.entity.Entity e : pulled) {
@@ -993,8 +977,7 @@ public final class PlanGSpecials {
             if (deaf != null) t.addEffect(new MobEffectInstance(deaf, 100, 0, false, false, true));
             else Engines.concuss(t, 100); // 沒有槍械模組：退而求其次用震盪
         }
-        level.sendParticles(ParticleTypes.SONIC_BOOM, at.x, at.y + 0.5, at.z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.CLOUD, at.x, at.y + 0.3, at.z, 40, 3.5, 0.3, 3.5, 0.05);
+        ZoneFx.zone(level, at, ZoneFx.DISC, 8.0, 0, ZoneFx.GRAY, 15);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 1.5f, 1.3f);
     }
 

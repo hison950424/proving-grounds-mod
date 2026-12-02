@@ -215,7 +215,6 @@ public final class Plan15Specials {
             }
         }
         Engines.shockwave(level, c, 15, 25, 0, p, true);
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 3, c.z, 3, 4, 2, 4, 0);
     }
 
     /** 巨大化期間：碰撞箱碰到的方塊清掉（只有大逃殺）。 */
@@ -303,7 +302,6 @@ public final class Plan15Specials {
         p.setDeltaMovement(d.dir.x * DASH_SPEED, Math.max(0, p.getDeltaMovement().y), d.dir.z * DASH_SPEED);
         p.hurtMarked = true;
         p.fallDistance = 0;
-        p.serverLevel().sendParticles(ParticleTypes.CLOUD, p.getX(), p.getY() + 0.8, p.getZ(), 3, 0.15, 0.3, 0.15, 0.01);
         d.left--;
     }
 
@@ -346,11 +344,7 @@ public final class Plan15Specials {
         }
         Vec3 tip = target != null ? target.getBoundingBox().getCenter() : end;
         Vec3 hand = eye.add(0, -0.3, 0);
-        int n = Math.max(4, (int) (hand.distanceTo(tip) * 4));
-        for (int i = 0; i <= n; i++) {
-            Vec3 at = hand.lerp(tip, i / (double) n);
-            level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 1, 0, 0, 0, 0);
-        }
+        for (ServerPlayer v : level.players()) ZoneFx.line(v, 0x5000 + p.getId(), hand, tip, ZoneFx.WHITE, 8); // 鉤索繩（客戶端畫）
         sound(p, SoundEvents.FISHING_BOBBER_THROW, 1f, 0.6f);
         if (target == null) {
             msg(p, "鉤索落空，扣 1 點耐久", ChatFormatting.GRAY);
@@ -427,14 +421,9 @@ public final class Plan15Specials {
             for (ServerPlayer v : level.players()) {
                 if (!(v instanceof AiPlayer) && (v == p || Engines.ally(p, v))) viewers.add(v);
             }
-            DustParticleOptions thread = new DustParticleOptions(new Vector3f(1f, 0.25f, 0.75f), 1f);
             for (int i = 0; i + 1 < line.size(); i++) {
-                Vec3 a = line.get(i), b = line.get(i + 1);
-                int n = Math.max(1, (int) Math.ceil(a.distanceTo(b) / 0.5));
-                for (int k = 0; k < n; k++) {
-                    Vec3 at = a.lerp(b, k / (double) n);
-                    for (ServerPlayer v : viewers) level.sendParticles(v, thread, true, at.x, at.y + 0.15, at.z, 1, 0, 0, 0, 0);
-                }
+                Vec3 a = line.get(i).add(0, 0.15, 0), b = line.get(i + 1).add(0, 0.15, 0);
+                for (ServerPlayer v : viewers) ZoneFx.line(v, 0x6000 + p.getId() * 64 + (i & 63), a, b, 0xF4A, 12); // 粉紅毛線（客戶端畫）
             }
         }
     }
@@ -562,7 +551,6 @@ public final class Plan15Specials {
             t.setDeltaMovement(flat.x * 2.0, 1.0, flat.z * 2.0);
             t.hurtMarked = true;
         }
-        level.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y + 0.3, at.z, 4, 0.8, 0.5, 0.8, 0);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1f, 1.5f);
     }
 
@@ -627,9 +615,7 @@ public final class Plan15Specials {
             ServerPlayer owner = z.owner == null ? null : server.getPlayerList().getPlayer(z.owner);
             if (z.kind == SpecialType.STINK_BOMB || z.kind == SpecialType.SLOW_BALL) {
                 boolean stink = z.kind == SpecialType.STINK_BOMB;
-                if (left % 4 == 0) {
-                    level.sendParticles(stink ? STINK_DUST : SLOW_DUST, c.x, c.y + 0.8, c.z, 60, AREA_RADIUS * 0.5, 0.6, AREA_RADIUS * 0.5, 0);
-                }
+                if (left % 10 == 0) ZoneFx.zone(level, c, ZoneFx.DISC, AREA_RADIUS, 0, stink ? ZoneFx.OLIVE : ZoneFx.BLUE_ICE, 12);
                 if (left % 5 != 0) continue;
                 for (LivingEntity t : Targets.around(level, c, AREA_RADIUS)) {
                     // 緩速 IV 1 秒（走出去 1 秒內解除）；反胃要夠長畫面才看得出來
@@ -637,10 +623,7 @@ public final class Plan15Specials {
                         : new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 3, false, false, true));
                 }
             } else if (z.kind == SpecialType.DRAGON_BOMB) {
-                if (left % 2 == 0) {
-                    level.sendParticles(ParticleTypes.DRAGON_BREATH, c.x, c.y + 0.2, c.z, 40, DRAGON_RADIUS * 0.5, 0.15, DRAGON_RADIUS * 0.5, 0.01);
-                    level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.1, c.z, 6, DRAGON_RADIUS * 0.5, 0.05, DRAGON_RADIUS * 0.5, 0.01);
-                }
+                if (left % 10 == 0) ZoneFx.zone(level, c, ZoneFx.DISC, DRAGON_RADIUS, 0, ZoneFx.ORANGE, 12);
                 if (left % 10 != 0) continue;
                 for (LivingEntity t : Targets.all(level)) {
                     if (!inside(z, level, t.position(), DRAGON_RADIUS)) continue;
@@ -648,9 +631,7 @@ public final class Plan15Specials {
                     t.hurt(NewSpecials.sourceFor(level, owner, t), DRAGON_DAMAGE);
                 }
             } else if (z.kind == SpecialType.SNOW_STORM) {
-                if (left % 4 == 0) { // 範圍外的人也看得到那一團雪
-                    level.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 8, c.z, 250, SNOW_RADIUS * 0.4, 5, SNOW_RADIUS * 0.4, 0.05);
-                }
+                if (left % 10 == 0) ZoneFx.zone(level, c, ZoneFx.CYLINDER, SNOW_RADIUS, 12, ZoneFx.WHITE, 12); // 範圍外的人也看得到那一團雪
                 if (left % 5 != 0) continue;
                 for (LivingEntity t : Targets.all(level)) {
                     if (inside(z, level, t.position(), SNOW_RADIUS)) {
@@ -658,7 +639,7 @@ public final class Plan15Specials {
                     }
                 }
             } else if (z.kind == SpecialType.ACID_RAIN) {
-                if (left % 3 == 0) acidParticles(z);
+                if (left % 10 == 0) ZoneFx.zone(level, c, ZoneFx.CYLINDER, ACID_RADIUS, 16, ZoneFx.GREEN, 12);
                 if (left % 40 == 0) level.playSound(null, c.x, c.y, c.z, SoundEvents.WEATHER_RAIN, SoundSource.WEATHER, 2f, 0.8f);
                 if (left % 10 != 0) continue;
                 for (LivingEntity t : Targets.all(level)) {
@@ -673,29 +654,6 @@ public final class Plan15Specials {
     private static final ParticleOptions SLOW_DUST = new DustParticleOptions(new Vector3f(0.45f, 0.55f, 0.75f), 2.5f);
     private static final ParticleOptions ACID_DROP = new DustParticleOptions(new Vector3f(0.45f, 1f, 0.1f), 0.9f);
     private static final ParticleOptions ACID_CLOUD = new DustParticleOptions(new Vector3f(0.18f, 0.24f, 0.14f), 4f);
-
-    /** 每位附近的真人身邊畫綠色雨滴與頭上的烏雲（整個範圍都畫太耗流量）。 */
-    private static void acidParticles(Zone z) {
-        ServerLevel level = z.level;
-        RandomSource r = level.getRandom();
-        for (ServerPlayer v : level.players()) {
-            if (v instanceof AiPlayer || !inside(z, level, v.position(), ACID_RADIUS + 32)) continue;
-            for (int i = 0; i < 30; i++) {
-                double x = v.getX() + (r.nextDouble() - 0.5) * 24, wz = v.getZ() + (r.nextDouble() - 0.5) * 24;
-                double dx = x - z.center.x, dz = wz - z.center.z;
-                if (dx * dx + dz * dz > ACID_RADIUS * ACID_RADIUS) continue;
-                BlockPos at = BlockPos.containing(x, v.getY() + 1 + r.nextDouble() * 7, wz);
-                if (!level.canSeeSky(at)) continue; // 屋頂下面不畫雨
-                level.sendParticles(v, i % 3 == 0 ? ParticleTypes.FALLING_SPORE_BLOSSOM : ACID_DROP, false,
-                    x, at.getY() + r.nextDouble(), wz, 1, 0, 0, 0, 0);
-            }
-            for (int i = 0; i < 8; i++) {
-                double a = r.nextDouble() * Math.PI * 2, d = Math.sqrt(r.nextDouble()) * ACID_RADIUS;
-                level.sendParticles(v, ACID_CLOUD, true, z.center.x + Math.cos(a) * d, z.center.y + 16 + r.nextDouble() * 2,
-                    z.center.z + Math.sin(a) * d, 4, 1.5, 0.4, 1.5, 0);
-            }
-        }
-    }
 
     // ═════════════════════════════════════════════════════════════════════════
     // 每 tick（SpecialWorld.tick 呼叫）

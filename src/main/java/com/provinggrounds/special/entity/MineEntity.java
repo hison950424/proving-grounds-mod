@@ -174,13 +174,9 @@ public class MineEntity extends Entity {
         if (getUUID().compareTo(partner) > 0) return; // 只由其中一端偵測、畫線
         Vec3 a = position().add(0, 0.1, 0), b = other.position().add(0, 0.1, 0);
         if (tickCount % 4 == 0) { // 雷射線：放置者、隊友、發現過的人才看得到
-            int n = Math.max(1, (int) (a.distanceTo(b) / 0.4));
             for (ServerPlayer v : level.players()) {
                 if (v.distanceToSqr(a.x, a.y, a.z) > 48 * 48 || !(visibleTo(v) || other.visibleTo(v))) continue;
-                for (int i = 0; i <= n; i++) {
-                    Vec3 q = a.lerp(b, i / (double) n);
-                    level.sendParticles(v, LASER, true, q.x, q.y, q.z, 1, 0, 0, 0, 0);
-                }
+                com.provinggrounds.special.ZoneFx.line(v, 0x7000 + getId(), a, b, 0xF22, 6); // 紅色雷射線（客戶端畫）
             }
         }
         long now = level.getGameTime();
@@ -208,13 +204,7 @@ public class MineEntity extends Entity {
     /** 半徑 6 格：每秒電 1 點、輕微視角抖動、打斷打藥與救援讀條。 */
     private void tickField(ServerLevel level, @Nullable ServerPlayer owner) {
         Vec3 c = position();
-        if (field % 4 == 0) {
-            for (int i = 0; i < 16; i++) {
-                double a = i * Math.PI / 8 + field * 0.1;
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x + Math.cos(a) * 6, c.y + 0.2, c.z + Math.sin(a) * 6, 1, 0, 0.4, 0, 0.02);
-            }
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 0.5, c.z, 4, 0.3, 0.3, 0.3, 0.05);
-        }
+        if (field % 4 == 0) com.provinggrounds.special.ZoneFx.zone(level, c, com.provinggrounds.special.ZoneFx.DISC, 6.0, 0, com.provinggrounds.special.ZoneFx.YELLOW, 6); // 電弧領域（客戶端畫）
         if (field % 20 == 0) {
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6, 3, 6), Targets::valid)) {
                 if (e.position().distanceToSqr(c) > 36) continue;
