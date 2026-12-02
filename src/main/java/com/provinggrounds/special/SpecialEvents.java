@@ -59,6 +59,8 @@ public final class SpecialEvents {
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
         Totem.tick(p);
+        if (p.hasEffect(SpecialRegistry.SLEEPY.get())) p.setPose(net.minecraft.world.entity.Pose.SWIMMING); // GO TO SLEEP：強制趴下（AI 也一樣）
+        else if (p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) p.setPose(net.minecraft.world.entity.Pose.CROUCHING); // 遙控無人機：本體蹲著不動
         com.provinggrounds.core.Hitbox.record(p); // 精準命中的位置記錄（延遲補償用）
         KnockbackShield.tick(p);
         if (p.tickCount % 20 == 0) KnockbackShield.sanity(p);

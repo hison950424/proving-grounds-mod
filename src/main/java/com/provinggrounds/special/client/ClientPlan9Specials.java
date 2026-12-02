@@ -160,14 +160,19 @@ public final class ClientPlan9Specials {
                             slideSpeed = Math.max(0.24, Math.hypot(dm.x, dm.z));
                             sliding = true;
                         } else {
-                            // 緩緩轉向＋速度線性上升
-                            // 計畫書 H 二-6：輸入方向與目前滑行方向相反時，反向拉扯力道降為 55%（減弱 45%），避免速度突變
-                            double pull = (slideDirX * ix + slideDirZ * iz) < 0 ? 0.18 * 0.55 : 0.18;
-                            slideDirX = slideDirX * (1 - pull) + ix * pull;
-                            slideDirZ = slideDirZ * (1 - pull) + iz * pull;
-                            double dl = Math.hypot(slideDirX, slideDirZ);
-                            if (dl > 1e-4) { slideDirX /= dl; slideDirZ /= dl; }
-                            slideSpeed = Math.min(1.45, slideSpeed + 0.014);
+                            double dot = slideDirX * ix + slideDirZ * iz;
+                            if (dot < -0.3) {
+                                // 反向輸入：先平順煞車（不轉向、不反向彈射），停到很慢才改朝新方向起步
+                                slideSpeed = Math.max(0.0, slideSpeed - 0.04);
+                                if (slideSpeed <= 0.08) { slideDirX = ix; slideDirZ = iz; slideSpeed = 0.08; }
+                            } else {
+                                // 緩緩轉向＋速度線性上升
+                                slideDirX = slideDirX * (1 - 0.18) + ix * 0.18;
+                                slideDirZ = slideDirZ * (1 - 0.18) + iz * 0.18;
+                                double dl = Math.hypot(slideDirX, slideDirZ);
+                                if (dl > 1e-4) { slideDirX /= dl; slideDirZ /= dl; }
+                                slideSpeed = Math.min(1.45, slideSpeed + 0.014);
+                            }
                         }
                         p.setDeltaMovement(slideDirX * slideSpeed, dm.y, slideDirZ * slideSpeed);
                     }
@@ -196,6 +201,10 @@ public final class ClientPlan9Specials {
     public static void onNameTag(RenderNameTagEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        if (mc.player.hasEffect(SpecialRegistry.VIEW_SWAP.get())) { // 視角互換：看不到任何人的 ID
+            event.setResult(Event.Result.DENY);
+            return;
+        }
         if (SpecialHooks.showAsSteve(mc.player, event.getEntity())) {
             event.setResult(Event.Result.DENY);
             return;

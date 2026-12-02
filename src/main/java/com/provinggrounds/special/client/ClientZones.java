@@ -74,7 +74,28 @@ public final class ClientZones {
         if (Minecraft.getInstance().level == null) { clear(); return; }
         tick++;
         ZONES.removeIf(z -> z.expire <= tick);
+        updraftLift();
         LINES.values().removeIf(l -> l.expire <= tick);
+    }
+
+    private static int liftTicks;
+
+    /** 升空風場（計畫書「特殊道具修復」19）：踏進青白光柱就自動往上加速升空；水平完全自由、離開光柱立刻恢復重力。玩家移動由客戶端決定，所以升力在這裡算。 */
+    private static void updraftLift() {
+        var p = Minecraft.getInstance().player;
+        if (p == null || p.isSpectator() || p.getAbilities().flying) { liftTicks = 0; return; }
+        boolean in = false;
+        for (Zone z : ZONES) {
+            if (z.shape != 0 || z.rgb != 0x6FF || z.h < 11.9f || z.r > 0.55f) continue;
+            double dx = p.getX() - z.c.x, dz = p.getZ() - z.c.z;
+            if (dx * dx + dz * dz <= 0.8 * 0.8 && p.getY() >= z.c.y - 0.5 && p.getY() <= z.c.y + z.h) { in = true; break; }
+        }
+        if (!in) { liftTicks = 0; return; }
+        liftTicks++;
+        Vec3 v = p.getDeltaMovement();
+        double add = Math.min(0.2, 0.1 + 0.004 * liftTicks); // 越升越快
+        p.setDeltaMovement(v.x, Math.min(0.75, v.y + add), v.z);
+        p.fallDistance = 0;
     }
 
     @SubscribeEvent
@@ -89,7 +110,9 @@ public final class ClientZones {
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
         Matrix4f m = ps.last().pose();
+        boolean first = mc.options.getCameraType().isFirstPerson() && mc.player != null;
         for (Zone z : ZONES) {
+            if (first && z.r <= 2.6f && insideZone(z, cam)) continue; // 第一人稱：附在自己身上的特效不要擋在眼前
             float cr = ((z.rgb >> 8) & 15) / 15f, cg = ((z.rgb >> 4) & 15) / 15f, cb = (z.rgb & 15) / 15f;
             float life = Math.max(0f, Math.min(1f, (z.expire - tick) / (float) z.total)); // 1 → 0
             switch (z.shape) {
@@ -102,6 +125,7 @@ public final class ClientZones {
                 default -> disc(vc, m, z, cr, cg, cb);
             }
         }
+        acidRain(vc, m, cam, event.getPartialTick());
         for (Line l : LINES.values()) {
             if (l.a == null || l.b == null) continue;
             float cr = ((l.rgb >> 8) & 15) / 15f, cg = ((l.rgb >> 4) & 15) / 15f, cb = (l.rgb & 15) / 15f;
@@ -109,6 +133,44 @@ public final class ClientZones {
         }
         ps.popPose();
         buffers.endBatch(type);
+    }
+
+    private static double hash(int n) {
+        double x = Math.sin(n * 12.9898) * 43758.5453;
+        return x - Math.floor(x);
+    }
+
+    /** 硫酸雨：人在酸雨範圍內（大圓柱、綠色）時，在視野周圍畫一條條往下掉的深綠雨絲（只在客戶端畫，不用粒子）。 */
+    private static void acidRain(VertexConsumer vc, Matrix4f m, Vec3 cam, float pt) {
+        boolean in = false;
+        for (Zone z : ZONES) {
+            if (z.shape != 0 || z.rgb != 0x4C4 || z.r < 30f) continue;
+            double dx = cam.x - z.c.x, dz = cam.z - z.c.z;
+            if (dx * dx + dz * dz < z.r * z.r) { in = true; break; }
+        }
+        if (!in) return;
+        double fall = (tick + pt) * 0.9;
+        for (int i = 0; i < 200; i++) {
+            double x = cam.x + (hash(i * 3 + 1) - 0.5) * 32, z = cam.z + (hash(i * 3 + 2) - 0.5) * 32;
+            double y = cam.y + 14 - (fall + hash(i * 3 + 3) * 28) % 28;
+            double dx = cam.x - x, dz = cam.z - z, len = Math.max(0.001, Math.hypot(dx, dz));
+            double px = -dz / len * 0.02, pz = dx / len * 0.02;
+            float r = 0.05f, g = 0.4f, b = 0.08f;
+            v(vc, m, x - px, y, z - pz, r, g, b, 0.0f);
+            v(vc, m, x + px, y, z + pz, r, g, b, 0.0f);
+            v(vc, m, x + px, y + 1.6, z + pz, r, g, b, 0.6f);
+            v(vc, m, x - px, y + 1.6, z - pz, r, g, b, 0.6f);
+        }
+    }
+
+    /** 鏡頭有沒有在這個區域裡面（圓柱／球）。 */
+    private static boolean insideZone(Zone z, Vec3 cam) {
+        double dx = cam.x - z.c.x, dz = cam.z - z.c.z;
+        return switch (z.shape) {
+            case 0, 5 -> dx * dx + dz * dz < z.r * z.r && cam.y >= z.c.y && cam.y <= z.c.y + z.h;
+            case 1, 6 -> dx * dx + (cam.y - z.c.y) * (cam.y - z.c.y) + dz * dz < z.r * z.r;
+            default -> false;
+        };
     }
 
     private static void v(VertexConsumer vc, Matrix4f m, double x, double y, double z, float r, float g, float b, float a) {

@@ -29,6 +29,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte ZONE = 9;
     /** 雷射線：LINE_A = 起點（a = 線編號、b = 持續 tick | 顏色 << 16），LINE_B = 終點（a = 線編號）。 */
     public static final byte LINE_A = 10, LINE_B = 11;
+    /** 螢幕震盪（a = 持續 tick）。 */
+    public static final byte SHAKE = 12;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

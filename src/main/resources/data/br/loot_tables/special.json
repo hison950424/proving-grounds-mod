@@ -371,11 +371,6 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:bullet_time",
-          "weight": 3
-        },
-        {
-          "type": "minecraft:item",
           "name": "provinggrounds:updraft",
           "weight": 8
         },
@@ -437,11 +432,6 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:empty_mag",
-          "weight": 8
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:force_reload",
           "weight": 8
         },
         {

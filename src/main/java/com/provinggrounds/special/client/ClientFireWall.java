@@ -82,12 +82,12 @@ public final class ClientFireWall {
         int flow = (int) (clientTick / 3);
         for (CWall w : WALLS.values()) {
             List<Vec3> pts = w.points;
-            for (int i = 0; i < pts.size() - 1; i += 5) {
-                Vec3 a = pts.get(i), b = pts.get(Math.min(i + 5, pts.size() - 1));
+            for (int i = 0; i < pts.size() - 1; i += 3) {
+                Vec3 a = pts.get(i), b = pts.get(Math.min(i + 3, pts.size() - 1));
                 if (a == b) continue;
                 for (int j = 0; j < (int) HEIGHT; j++) {
                     quad(vc, pose, a, b, j, lava, 0f);
-                    TextureAtlasSprite f = ((i / 5 + j + flow) & 1) == 0 ? fire0 : fire1; // 斜向輪流流動
+                    TextureAtlasSprite f = ((i / 3 + j + flow) & 1) == 0 ? fire0 : fire1; // 斜向輪流流動
                     quad(vc, pose, a, b, j, f, 0.01f);
                 }
             }

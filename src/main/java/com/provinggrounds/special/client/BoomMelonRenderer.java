@@ -40,7 +40,7 @@ public class BoomMelonRenderer extends LivingEntityRenderer<BoomMelonEntity, Vil
     @Override
     public void render(BoomMelonEntity e, float yaw, float partial, PoseStack ps, MultiBufferSource buf, int light) {
         super.render(e, yaw, partial, ps, buf, light);
-        if (e.onGround() || e.isInWater()) return;
+        if (!e.chuteOpen() || e.onGround() || e.isInWater()) return;
         var atlas = Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
         TextureAtlasSprite red = atlas.apply(RED), white = atlas.apply(WHITE);
         VertexConsumer vc = buf.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS));

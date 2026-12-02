@@ -148,7 +148,7 @@ public final class ClientPlan15 {
             double x = p.getX() + (r.nextDouble() - 0.5) * 24, y = p.getY() - 1 + r.nextDouble() * 9, z = p.getZ() + (r.nextDouble() - 0.5) * 24;
             Particle flake = mc.particleEngine.createParticle(ParticleTypes.SNOWFLAKE, x, y, z,
                 0.25 + r.nextDouble() * 0.15, -0.08, (r.nextDouble() - 0.5) * 0.2);
-            if (flake != null) flake.scale(2.5f);
+            if (flake != null) flake.scale(7.5f);
         }
     }
 

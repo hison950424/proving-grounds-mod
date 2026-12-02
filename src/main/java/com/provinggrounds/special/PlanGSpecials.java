@@ -62,6 +62,9 @@ public final class PlanGSpecials {
         switch (type) {
             case BIG_HEAD -> {
                 for (LivingEntity t : Targets.around(level, p.position(), 20)) Engines.effect(t, SpecialRegistry.BIG_HEAD.get(), BIG_HEAD_TICKS, 0);
+                for (var melon : CHICKENS.keySet()) { // 阿拉花瓜（不是 Targets 的對象）也一起變大頭
+                    if (melon.level() == level && melon.position().distanceTo(p.position()) <= 20) melon.addEffect(new MobEffectInstance(SpecialRegistry.BIG_HEAD.get(), BIG_HEAD_TICKS, 0, false, false, false));
+                }
                 sound(p, SoundEvents.SLIME_BLOCK_PLACE, 1.2f, 0.6f);
             }
             case KEYBOARD_WET -> {
@@ -106,10 +109,6 @@ public final class PlanGSpecials {
                 }
                 sound(p, SoundEvents.DISPENSER_FAIL, 1f, 1.2f);
             }
-            case FORCE_RELOAD -> {
-                for (LivingEntity t : Targets.around(level, p.position(), 15)) forceReload(t);
-                sound(p, SoundEvents.CROSSBOW_LOADING_END, 1.2f, 0.8f);
-            }
             case VIEW_SWAP -> {
                 LivingEntity t = Targets.nearestEnemy(p, 25); // 沒有敵人也能用，不提示
                 if (t != null) {
@@ -147,13 +146,8 @@ public final class PlanGSpecials {
             }
             case PHASE_TUNNEL -> { if (!tunnel(p)) return false; }
             case REFLECT_SHIELD -> {
-                Engines.effect(p, SpecialRegistry.REFLECT_SHIELD.get(), 60, 0);
+                Engines.effect(p, SpecialRegistry.REFLECT_SHIELD.get(), 100, 0); // 5 秒
                 sound(p, SoundEvents.BEACON_ACTIVATE, 1f, 1.8f);
-            }
-            case BULLET_TIME -> {
-                ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 140L, p.getUUID(), Vec3.ZERO));
-                ZoneFx.zone(level, p.position().add(0, 1, 0), ZoneFx.SPHERE, 8.0, 0, ZoneFx.BLUE, 140);
-                sound(p, SoundEvents.CONDUIT_ACTIVATE, 1.4f, 0.6f);
             }
             case FAKE_CORPSE -> {
                 BlockPos pos = p.blockPosition();
@@ -163,7 +157,7 @@ public final class PlanGSpecials {
                     if (level.getBlockEntity(pos) instanceof com.provinggrounds.block.TombstoneBlockEntity t) {
                         t.setOwner(p.getGameProfile().getName());
                         t.markFake(p.getUUID());
-                        FAKE_TOMBS.add(new Fake(level, pos));
+                        FAKE_TOMBS.add(new Fake(level, pos, p.getUUID()));
                     }
                 }
                 fakeKillFeed(p); // 偽造的陣亡播報：與大逃殺真的淘汰同一個擊殺資訊封包
@@ -224,16 +218,22 @@ public final class PlanGSpecials {
     private static void cement(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner, Vec3 flight) {
         Vec3 f = new Vec3(flight.x, 0, flight.z);
         if (f.lengthSqr() < 0.01 && owner != null) f = Vec3.directionFromRotation(0, owner.getYRot());
-        boolean alongX = Math.abs(f.x) >= Math.abs(f.z); // 往 X 飛：牆沿著 Z 排開
+        f = f.normalize();
+        double px = -f.z, pz = f.x; // 垂直於飛行方向的牆面方向（任意水平角度）
         BlockPos base = BlockPos.containing(at.x, at.y + 0.2, at.z);
         long expire = level.getGameTime() + 240;
-        // 計畫書 H 二-3：以落點為中心左右各 2 格，總寬精準 4 格（方塊中心落在 [c-2, c+2) 的 4 格）、高 2 格
-        double lateral = alongX ? at.z : at.x;
-        int first = (int) Math.ceil(lateral - 2.5) - (alongX ? base.getZ() : base.getX());
-        for (int i = first; i < first + 4; i++) {
-            for (int y = 0; y <= 1; y++) {
-                SpecialWorld.placeCement(level, base.offset(alongX ? 0 : i, y, alongX ? i : 0), expire);
-            }
+        // 以落點為中心左右各 2 格、總寬 4 格；沿牆面方向密集取樣、把斜向相接的方塊補成四向相連（不留縫），高 2 格
+        java.util.LinkedHashSet<Long> cells = new java.util.LinkedHashSet<>();
+        int lx = Integer.MIN_VALUE, lz = Integer.MIN_VALUE;
+        for (double t = -2.0; t <= 2.0001; t += 0.125) {
+            int cx = (int) Math.floor(at.x + px * t), cz = (int) Math.floor(at.z + pz * t);
+            if (lx != Integer.MIN_VALUE && cx != lx && cz != lz) cells.add(((long) cx << 32) | ((long) lz & 0xFFFFFFFFL)); // 斜著跨格：補一格，兩格才相連
+            cells.add(((long) cx << 32) | ((long) cz & 0xFFFFFFFFL));
+            lx = cx; lz = cz;
+        }
+        for (long key : cells) {
+            int cx = (int) (key >> 32), cz = (int) key;
+            for (int y = 0; y <= 1; y++) SpecialWorld.placeCement(level, new BlockPos(cx, base.getY() + y, cz), expire);
         }
         level.playSound(null, at.x, at.y, at.z, SoundEvents.STONE_PLACE, SoundSource.PLAYERS, 1.5f, 0.7f);
     }
@@ -277,15 +277,18 @@ public final class PlanGSpecials {
         return false;
     }
 
+    private static final int WALL_FORM = 38;   // 15 格 ÷ 每 tick 0.4 格
+    private static final int WALL_HOLD = 240;  // 整道牆成形後再維持 12 秒
+
     private static void tickWalls(MinecraftServer server, long now) {
         if (WALLS.isEmpty()) return;
-        WALLS.removeIf(w -> now - w.start >= 140);
+        WALLS.removeIf(w -> now - w.start >= WALL_FORM + WALL_HOLD);
         for (Wall w : WALLS) {
             ServerPlayer owner = server.getPlayerList().getPlayer(w.owner);
             long age = now - w.start;
-            if (age < 40 && w.points.size() < 40) { // 每 tick 延伸 0.2 格（每秒 4 格），前 2 秒跟著準心偏轉
-                if (age < 40 && owner != null && owner.isAlive()) w.dir = Vec3.directionFromRotation(0, owner.getYRot());
-                w.head = w.head.add(w.dir.scale(0.2));
+            if (age < WALL_FORM) { // 每 tick 延伸 0.4 格（每秒 8 格、共 15 格），成形期間跟著準心偏轉
+                if (owner != null && owner.isAlive()) w.dir = Vec3.directionFromRotation(0, owner.getYRot());
+                w.head = w.head.add(w.dir.scale(0.4));
                 BlockPos below = BlockPos.containing(w.head.x, w.head.y, w.head.z);
                 double y = w.head.y;
                 for (int k = 0; k < 6; k++) { // 貼著地面長（地面高低變化時跟著）
@@ -294,7 +297,7 @@ public final class PlanGSpecials {
                 w.head = new Vec3(w.head.x, y, w.head.z);
                 w.points.add(w.head);
                 PGNetwork.sendToAll(new com.provinggrounds.network.SpecialFxPacket(com.provinggrounds.network.SpecialFxPacket.WALL,
-                    w.id, (int) (140 - age), w.head.x, w.head.y, w.head.z)); // 客戶端自己畫牆（不用粒子）
+                    w.id, (int) (WALL_FORM + WALL_HOLD - age), w.head.x, w.head.y, w.head.z)); // 客戶端自己畫牆（不用粒子）
             }
             for (LivingEntity t : Targets.all(w.level)) { // 穿過或碰到的人（含自己）灼燒 3 秒、每秒 5 傷害
                 Long last = w.burned.get(t.getUUID());
@@ -568,6 +571,7 @@ public final class PlanGSpecials {
     }
     private static final java.util.List<Strike> STRIKES = new java.util.ArrayList<>();
     /** 爆炸雞（原版雞 30 HP）→ 放置者。 */
+    private static final java.util.Set<com.provinggrounds.special.entity.BoomMelonEntity> MELON_LANDED = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static final Map<com.provinggrounds.special.entity.BoomMelonEntity, UUID> CHICKENS = new java.util.IdentityHashMap<>();
 
     private static void tickChickens(MinecraftServer server, long now) {
@@ -586,15 +590,16 @@ public final class PlanGSpecials {
             if (hp != null) hp.setBaseValue(30);
             chicken.setHealth(30);
             var sp = chicken.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
-            if (sp != null) sp.setBaseValue(0.4);
+            if (sp != null) sp.setBaseValue(0.36); // 比原本慢 10%
             s.level.addFreshEntity(chicken);
             CHICKENS.put(chicken, s.owner);
         }
         for (java.util.Iterator<Map.Entry<com.provinggrounds.special.entity.BoomMelonEntity, UUID>> it = CHICKENS.entrySet().iterator(); it.hasNext(); ) {
             var en = it.next();
             var c = en.getKey();
-            if (c.isRemoved() || !c.isAlive() || !(c.level() instanceof ServerLevel level)) { it.remove(); continue; } // 被打死：直接消失，不爆炸
-            if (!c.onGround() && !c.isInWater()) { // 降落傘階段：緩降
+            if (c.isRemoved() || !c.isAlive() || !(c.level() instanceof ServerLevel level)) { it.remove(); MELON_LANDED.remove(c); continue; } // 被打死：直接消失，不爆炸
+            if (c.onGround() || c.isInWater()) { MELON_LANDED.add(c); c.closeChute(); } // 第一次碰地之後，降落傘永久關閉
+            if (!MELON_LANDED.contains(c) && !c.onGround() && !c.isInWater()) { // 降落傘階段：只有第一次降落才緩降
                 Vec3 v = c.getDeltaMovement();
                 c.setDeltaMovement(v.x * 0.9, Math.max(v.y, -0.1), v.z * 0.9);
                 c.fallDistance = 0;
@@ -611,6 +616,7 @@ public final class PlanGSpecials {
             }
             if (target == null) continue;
             c.getNavigation().moveTo(target, 2.2);
+                // （速度已由基礎移速 0.36 降 10%）
             if (best <= 1.8 * 1.8) { // 貼身自爆：範圍擊飛與傷害；只有大逃殺才炸地形
                 Vec3 at = c.position();
                 Engines.shockwave(level, at, 4, 30, 20, owner, true);
@@ -660,15 +666,20 @@ public final class PlanGSpecials {
 
     /** 用 Forge 註冊表＋反射在指定位置生成 lrtactical 閃光彈實體（1 秒短引信、低拋）。失敗（版本不符）回傳 false，改用舊的模擬。 */
     private static boolean spawnLrFlash(ServerLevel level, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
+        return spawnLrGrenade(level, "stun_grenade", "flash_grenade", 20, pos, thrower, motion);
+    }
+
+    /** 在原地生成 lrtactical 的原版手雷實體（用 Forge 註冊表與反射；找不到就回傳 false 讓呼叫端用備用做法）。 */
+    public static boolean spawnLrGrenade(ServerLevel level, String entityPath, String itemPath, int life, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
         try {
-            var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("lrtactical", "stun_grenade"));
-            var item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("lrtactical", "flash_grenade"));
+            var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("lrtactical", entityPath));
+            var item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("lrtactical", itemPath));
             if (type == null || item == null || item == net.minecraft.world.item.Items.AIR) return false;
             net.minecraft.world.entity.Entity e = type.create(level);
             if (e == null) return false;
             if (e instanceof net.minecraft.world.entity.projectile.Projectile pr && thrower != null) pr.setOwner(thrower);
             callIfPresent(e, "setItem", new ItemStack(item));
-            callIfPresent(e, "setLife", 20);
+            callIfPresent(e, "setLife", life);
             callIfPresent(e, "setGravity", 0.07f);
             callIfPresent(e, "setShouldBounce", true);
             callIfPresent(e, "setBounceFactor", 0.7f);
@@ -735,7 +746,7 @@ public final class PlanGSpecials {
 
     // ── 死屍偽裝、X 光 ───────────────────────────────────────────────────────
 
-    private record Fake(ServerLevel level, BlockPos pos) {}
+    private record Fake(ServerLevel level, BlockPos pos, UUID owner) {}
     private static final java.util.List<Fake> FAKE_TOMBS = new java.util.ArrayList<>();
     private static final Map<UUID, Long> CORPSE = new HashMap<>();
     private static final Map<UUID, Long> XRAYS = new HashMap<>();
@@ -771,7 +782,19 @@ public final class PlanGSpecials {
 
     /** 開槍、使用物品、打到人：隱身解除。 */
     private static void breakCorpseCloak(LivingEntity e) {
-        if (CORPSE.remove(e.getUUID()) != null) e.removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+        if (CORPSE.remove(e.getUUID()) != null) {
+            e.removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+            removeFakeTombs(e.getUUID());
+        }
+    }
+
+    /** 偽裝結束（時間到、開槍、使用物品）：這個人留下的假墓碑一併消失。 */
+    private static void removeFakeTombs(UUID owner) {
+        FAKE_TOMBS.removeIf(f -> {
+            if (!f.owner().equals(owner)) return false;
+            if (f.level().getBlockEntity(f.pos()) instanceof com.provinggrounds.block.TombstoneBlockEntity t && t.isFake()) f.level().removeBlock(f.pos(), false);
+            return true;
+        });
     }
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
@@ -788,6 +811,7 @@ public final class PlanGSpecials {
             if (e.getValue() > now) return false;
             ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
             if (p != null) p.removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+            removeFakeTombs(e.getKey());
             return true;
         });
         if (XRAYS.isEmpty() || now % 4 != 0) return;
@@ -842,7 +866,6 @@ public final class PlanGSpecials {
             if (!p.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) continue;
             Vec3 f = Vec3.directionFromRotation(0, p.getYHeadRot());
             Vec3 side = new Vec3(-f.z, 0, f.x);
-            ZoneFx.zone(p.serverLevel(), p.position(), ZoneFx.CYLINDER, 1.0, 2.2, ZoneFx.BLUE, 5); // 客戶端畫的半透明藍色護盾
         }
     }
 
@@ -865,6 +888,8 @@ public final class PlanGSpecials {
                     for (LivingEntity t : Targets.all(level)) {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
                         if (dx * dx + dz * dz > 0.8 * 0.8 || t.getY() < c.y - 0.5 || t.getY() > c.y + 12) continue;
+                        t.fallDistance = 0;
+                        if (t instanceof ServerPlayer rp && !(rp instanceof AiPlayer)) continue; // 真人的升力由客戶端算（ClientZones.updraftLift），伺服器硬推會把水平速度洗掉
                         Vec3 v = t.getDeltaMovement();
                         com.provinggrounds.events.BulletHitEvents.allow(t);
                         t.setDeltaMovement(v.x, Math.min(0.45, v.y + 0.075), v.z); // 每 tick 往上 0.075（約 1.5 格／秒²）；水平完全自由、離柱就掉下去
@@ -881,7 +906,7 @@ public final class PlanGSpecials {
                         PAD_COOL.put(t.getUUID(), now + 12);
                         com.provinggrounds.events.BulletHitEvents.allow(t);
                         Vec3 v = t.getDeltaMovement();
-                        t.setDeltaMovement(v.x, 1.6, v.z); // 約等於跳躍提升 XII
+                        t.setDeltaMovement(v.x, 2.05, v.z); // 比以前多彈 7 格（約 16 格高）
                         t.hurtMarked = true;
                         t.fallDistance = 0;
                         if (t instanceof ServerPlayer sp) SpecialWorld.noFallFor(sp, 200);
@@ -899,15 +924,6 @@ public final class PlanGSpecials {
                         if (t.getDeltaMovement().horizontalDistanceSqr() > 0.0004) {
                             level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 0.6f, 1.6f);
                         }
-                    }
-                }
-                case BULLET_TIME -> {
-                    var r = level.getRandom();
-                    for (net.minecraft.world.entity.projectile.Projectile pr : level.getEntitiesOfClass(net.minecraft.world.entity.projectile.Projectile.class,
-                            new net.minecraft.world.phys.AABB(c, c).inflate(8))) {
-                        if (pr.position().distanceToSqr(c) > 64 || !SLOWED.add(pr.getUUID())) continue; // 每顆進結界只減速一次
-                        pr.setDeltaMovement(pr.getDeltaMovement().scale(0.2));
-                        pr.hurtMarked = true;
                     }
                 }
                 case FAKE_SOUND -> {
@@ -964,23 +980,13 @@ public final class PlanGSpecials {
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), s, SoundSource.PLAYERS, volume, pitch);
     }
 
-    /** 換彈癌發作：手上有槍就強制進入換彈（彈匣滿的先少一發，才會真的播放換彈）。 */
-    private static void forceReload(LivingEntity t) {
-        ItemStack gun = t.getMainHandItem();
-        if (GunCompat.gunId(gun) == null) return;
-        int max = GunCompat.magazineSize(gun);
-        if (max > 0 && TaczBot.loaded(gun) >= max) TaczBot.setLoaded(gun, max - 1, false);
-        if (t instanceof ServerPlayer sp) sp.inventoryMenu.broadcastChanges();
-        TaczBot.reload(t);
-        Targets.msg(t, "換彈癌發作！", ChatFormatting.RED);
-    }
-
-    /** 震盪聲波彈落地：半徑 8 格內所有人耳鳴 5 秒（用閃光彈的耳鳴效果；AI 因此聽不到腳步與槍聲）。 */
+    /** 震盪聲波彈落地：半徑 8 格內所有人螢幕震盪 3 秒、耳鳴 10 秒（用閃光彈的耳鳴效果；AI 因此聽不到腳步與槍聲）。 */
     public static void sonicBurst(ServerLevel level, Vec3 at) {
         MobEffect deaf = ForgeRegistries.MOB_EFFECTS.getValue(new ResourceLocation("lrtactical", "deafened"));
         for (LivingEntity t : Targets.around(level, at, 8)) {
-            if (deaf != null) t.addEffect(new MobEffectInstance(deaf, 100, 0, false, false, true));
-            else Engines.concuss(t, 100); // 沒有槍械模組：退而求其次用震盪
+            if (deaf != null) t.addEffect(new MobEffectInstance(deaf, 200, 0, false, false, true)); // 耳鳴 10 秒
+            else Engines.concuss(t, 200); // 沒有槍械模組：退而求其次用震盪
+            if (t instanceof ServerPlayer sp && !(sp instanceof AiPlayer)) PGNetwork.sendTo(sp, new com.provinggrounds.network.SpecialFxPacket(com.provinggrounds.network.SpecialFxPacket.SHAKE, 60, 0, 0, 0, 0)); // 螢幕震盪 3 秒
         }
         ZoneFx.zone(level, at, ZoneFx.DISC, 8.0, 0, ZoneFx.GRAY, 15);
         ZoneFx.ring(level, at, 8.0, ZoneFx.WHITE, 14);
@@ -1022,6 +1028,7 @@ public final class PlanGSpecials {
         BOOMS.clear();
         for (var c : CHICKENS.keySet()) c.discard();
         CHICKENS.clear();
+        MELON_LANDED.clear();
         STRIKES.clear();
         PENDING_NODE.clear();
         FLASHES.clear();

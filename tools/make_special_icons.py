@@ -411,7 +411,6 @@ CATEGORY = {
     "phase_tunnel": "cloak",
     "static_coil": "mine",
     "reflect_shield": "shield",
-    "bullet_time": "ring",
     # v0.44.0 第七項
     "updraft": "chute",
     "quick_cement": "crate",
@@ -427,7 +426,6 @@ CATEGORY = {
     "blind_sniper": "scanner",
     "heavy_gun": "gun",
     "empty_mag": "kit",
-    "force_reload": "kit",
     # v0.44.0 第七項
     "high_sensitivity": "brain",
     "floor_look": "star",
@@ -708,16 +706,132 @@ def g_lag():
     _rect(g, 4, 12, 5, 13, "k"); _rect(g, 7, 12, 8, 13, "k"); _rect(g, 10, 12, 11, 13, "k"); _line(g, 1, 1, 14, 14, "w")
     return g
 
+# ── 特殊道具修復計畫 05：舊道具的專屬形狀 ──
+def _mine_base(g):
+    _disc(g, 8, 10, 5, "#", "o"); _rect(g, 4, 12, 12, 13, "o")
+    for x in (3, 8, 13): _rect(g, x, 4 if x == 8 else 6, x, 6 if x == 8 else 7, "o")
+    return g
+
+def g_mine_recon():
+    g = _mine_base(_new()); _disc(g, 8, 10, 2, "w", "k"); _set(g, 8, 10, "k"); _line(g, 8, 5, 8, 1, "w"); _set(g, 7, 1, "w"); _set(g, 9, 1, "w")
+    return g
+
+def g_mine_land():
+    g = _mine_base(_new()); _line(g, 6, 8, 10, 12, "k"); _line(g, 10, 8, 6, 12, "k"); _rect(g, 8, 4, 8, 5, "w")
+    return g
+
+def g_mine_fire():
+    g = _mine_base(_new())
+    _line(g, 8, 3, 6, 7, "w"); _line(g, 8, 3, 10, 7, "w"); _line(g, 8, 5, 8, 8, "+"); _rect(g, 7, 7, 9, 9, "+")
+    return g
+
+def g_mine_shock():
+    g = _mine_base(_new())
+    _line(g, 9, 2, 6, 8, "w"); _line(g, 6, 8, 10, 8, "w"); _line(g, 10, 8, 7, 13, "w")
+    return g
+
+def _scanner(bars, blast):
+    g = _new()
+    _box(g, 3, 6, 12, 14, "#"); _rect(g, 5, 8, 10, 11, "k")
+    for i in range(bars): _rect(g, 5 + i * 2, 12 - i, 5 + i * 2, 11, "w") if False else _rect(g, 5 + i * 2, 11 - i, 5 + i * 2, 11, "w")
+    _line(g, 8, 6, 8, 2, "o"); _disc(g, 8, 2, 1, "w", "o")
+    if blast: _disc(g, 13, 13, 2, "k", "w"); _set(g, 14, 11, "+")
+    return g
+
+def g_scan_b1(): return _scanner(1, False)
+def g_scan_b2(): return _scanner(2, False)
+def g_scan_b3(): return _scanner(3, False)
+def g_blast_b1(): return _scanner(1, True)
+def g_blast_b2(): return _scanner(2, True)
+def g_blast_b3(): return _scanner(3, True)
+
+def _crate(stars):
+    g = _new()
+    _box(g, 2, 4, 13, 13, "#")
+    _rect(g, 2, 8, 13, 8, "o"); _rect(g, 7, 4, 8, 13, "o")
+    for i in range(stars): _set(g, 4 + i * 3, 6, "w") if False else _set(g, 4 + i * 3, 6, "+")
+    _set(g, 7, 2, "w"); _set(g, 8, 2, "w"); _set(g, 8, 3, "w")
+    return g
+
+def g_crate_low(): return _crate(1)
+def g_crate_mid(): return _crate(2)
+def g_crate_high(): return _crate(3)
+
+def _syringe(cross):
+    g = _new()
+    _line(g, 2, 13, 6, 9, "w"); _line(g, 3, 14, 7, 10, "w")
+    _box(g, 6, 3, 11, 9, "w", "o") if False else None
+    for i in range(6): _line(g, 5 + i, 10 - i, 6 + i, 11 - i, "#")
+    _line(g, 5, 11, 12, 4, "o"); _line(g, 12, 3, 14, 1, "w"); _line(g, 10, 3, 14, 7, "k")
+    if cross:
+        _rect(g, 8, 7, 10, 7, "+"); _rect(g, 9, 6, 9, 8, "+")
+    else:
+        _set(g, 8, 8, "+"); _set(g, 9, 7, "+")
+    return g
+
+def g_adrenaline(): return _syringe(False)
+def g_firstaid(): return _syringe(True)
+
+def g_gas():
+    g = _new()
+    _box(g, 5, 4, 10, 14, "#"); _rect(g, 6, 2, 9, 3, "o"); _rect(g, 7, 1, 8, 1, "w")
+    _disc(g, 12, 5, 2, "+", "#"); _disc(g, 3, 6, 2, "+", "#"); _disc(g, 12, 10, 1, "+", "#")
+    _rect(g, 6, 8, 9, 9, "k"); _set(g, 7, 11, "w"); _set(g, 8, 11, "w")
+    return g
+
+def g_smoke():
+    g = _new()
+    _disc(g, 5, 9, 4, "w", "#"); _disc(g, 10, 7, 4, "w", "#"); _disc(g, 9, 11, 3, "w", "#"); _rect(g, 2, 14, 14, 14, "o")
+    return g
+
+def g_snowwall():
+    g = _new()
+    _rect(g, 1, 3, 14, 5, "w"); _rect(g, 1, 6, 14, 13, "o")
+    for y in (7, 10): _rect(g, 2, y, 13, y + 1, "#")
+    for x in (5, 10): _rect(g, x, 6, x, 13, "o")
+    _set(g, 3, 2, "w"); _set(g, 8, 1, "w"); _set(g, 12, 2, "w")
+    return g
+
+def g_ghost():
+    g = _new()
+    _disc(g, 8, 7, 5, "w", "#"); _rect(g, 3, 8, 13, 13, "w"); _rect(g, 3, 13, 13, 13, "#")
+    for x in (3, 7, 11): _rect(g, x, 13, x + 1, 14, ".")
+    _rect(g, 6, 6, 6, 8, "k"); _rect(g, 10, 6, 10, 8, "k"); _rect(g, 7, 10, 9, 10, "k")
+    return g
+
+def _skate(x):
+    g_ = []
+    return g_
+
+def g_skate():
+    g = _new()
+    _rect(g, 4, 2, 7, 9, "#"); _rect(g, 4, 9, 13, 11, "#"); _rect(g, 3, 12, 14, 12, "w"); _rect(g, 12, 12, 14, 13, "w")
+    _rect(g, 4, 2, 7, 3, "o"); _line(g, 4, 13, 13, 13, "+"); _set(g, 14, 12, "w")
+    return g
+
+def g_skate_all():
+    g = _new()
+    for dx in (0, 5):
+        _rect(g, 1 + dx, 2, 3 + dx, 8, "#"); _rect(g, 1 + dx, 8, 7 + dx, 10, "#"); _rect(g, 0 + dx, 11, 8 + dx, 11, "w")
+    _set(g, 14, 2, "+"); _set(g, 13, 3, "+"); _set(g, 15, 3, "+"); _set(g, 14, 4, "+")
+    return g
+
 GEN = {
-    "chicken_strike": g_villager_chute, "flash_tripwire": g_tripwire, "force_reload": g_reload, "empty_mag": g_empty_mag,
+    "chicken_strike": g_villager_chute, "flash_tripwire": g_tripwire, "empty_mag": g_empty_mag,
     "freeze_bomb": g_ice, "quick_cement": g_brick, "spring_pad": g_springpad, "phase_tunnel": g_tunnel,
     "fire_wall": g_firewall, "black_hole": g_blackhole, "updraft": g_updraft, "static_coil": g_coil,
-    "bullet_time": g_bullettime, "fake_sound": g_fakesound, "big_head": g_bighead, "keyboard_wet": g_keyboard,
+    "fake_sound": g_fakesound, "big_head": g_bighead, "keyboard_wet": g_keyboard,
     "go_to_sleep": g_sleep, "sonic_bomb": g_sonic, "blind_sniper": g_sniper, "heavy_gun": g_heavy,
     "high_sensitivity": g_sens, "floor_look": g_floorlook, "stink_bomb": g_stink, "giant_form": g_giant,
     "shrink_form": g_shrink, "snow_storm": g_snowflake, "dragon_bomb": g_dragon, "dash": g_dash,
     "bomb_pack": g_bombpack, "slow_ball": g_slowball, "grapple_hook": g_grapple, "aimbot": g_aimbot,
     "shoelace": g_shoelace, "acid_rain": g_acid, "server_lag": g_lag,
+    "recon_mine": g_mine_recon, "land_mine": g_mine_land, "fire_mine": g_mine_fire, "shock_mine": g_mine_shock,
+    "enemy_scanner_basic": g_scan_b1, "enemy_scanner": g_scan_b2, "enemy_scanner_plus": g_scan_b3,
+    "blast_scanner_basic": g_blast_b1, "blast_scanner": g_blast_b2, "blast_scanner_plus": g_blast_b3,
+    "fake_crate_low": g_crate_low, "fake_crate_mid": g_crate_mid, "fake_crate_high": g_crate_high,
+    "adrenaline": g_adrenaline, "first_aid_shot": g_firstaid, "gas_grenade": g_gas, "smoke_burst": g_smoke,
+    "snow_wall": g_snowwall, "ethereal": g_ghost, "ice_skates": g_skate, "ice_skates_all": g_skate_all,
 }
 
 def shade(rgb, f):

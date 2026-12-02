@@ -127,7 +127,6 @@ public final class DomGear {
         gear(3, SpecialType.AIMBOT,              28);
 
         // 計畫書 G 批次 2
-        gear(1, SpecialType.FORCE_RELOAD,        5);
         gear(1, SpecialType.BIG_HEAD,            6);
         gear(1, SpecialType.SONIC_BOMB,          6);
         gear(1, SpecialType.HEAVY_GUN,           6);
@@ -147,7 +146,6 @@ public final class DomGear {
         gear(2, SpecialType.FIRE_WALL,           11);
         gear(2, SpecialType.STATIC_COIL,         12);
         gear(2, SpecialType.REFLECT_SHIELD,      13);
-        gear(3, SpecialType.BULLET_TIME,         24);
 
         gear(1, SpecialType.XRAY,                7);
         gear(2, SpecialType.FLASH_TRIPWIRE,      12);

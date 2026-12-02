@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 /**
  * 檔案: PlayerFlagsPacket.java
  * 目的: 伺服器 → 客戶端。每位玩家（含 AI）身上的特殊道具外觀旗標（位元），別人身上的效果客戶端本來看不到：
- *   1 = 大頭模式；之後的道具（反彈護盾等）接著用 2、4、8…。沒有旗標的人不在清單裡。
+ *   1 = 大頭模式；之後的道具（全反擊護盾等）接著用 2、4、8…。沒有旗標的人不在清單裡。
  */
 public record PlayerFlagsPacket(Map<UUID, Integer> flags) {
 

@@ -58,6 +58,7 @@ public final class SpecialWorld {
     private static final Map<UUID, Burn> BURNS = new HashMap<>();
     private static final List<Cloud> BLIND = new ArrayList<>();
     private static final List<Area> SMOKES = new ArrayList<>();
+    private static final List<Area> LR_SMOKES = new ArrayList<>();
     /** 煙幕彈圓柱的高度（格）：比人高一點，站著蹲著都被遮住。 */
     private static final double SMOKE_HEIGHT = 3.2;
     private static final List<Area> GASES = new ArrayList<>();
@@ -86,7 +87,10 @@ public final class SpecialWorld {
 
     public static void addSmoke(ServerPlayer p) {
         long end = p.server.getTickCount() + SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
-        SMOKES.add(new Area(p.serverLevel(), p.position(), end, p.getUUID()));
+        Area area = new Area(p.serverLevel(), p.position(), end, p.getUUID());
+        SMOKES.add(area); // 這份資料給 AI 判斷視線用
+        // 煙霧本身用 lrtactical 原版煙霧彈實體（找不到才用我們自己畫的煙柱）
+        if (PlanGSpecials.spawnLrGrenade(p.serverLevel(), "smoke_grenade", "smoke_grenade", 2, p.position().add(0, 0.3, 0), p, Vec3.ZERO)) LR_SMOKES.add(area);
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1f, 0.6f);
     }
 
@@ -172,9 +176,6 @@ public final class SpecialWorld {
     public static void recordSnowColumn(ServerLevel level, int x, int z, double ballY, Vec3 motion) {
         long now = level.getServer().getTickCount();
         COLUMNS.add(new SnowColumn(level, x, z, ballY, now + 10));
-        // 兩格厚：往跟飛行方向垂直的那一軸多升一排
-        boolean alongX = Math.abs(motion.x) >= Math.abs(motion.z);
-        COLUMNS.add(new SnowColumn(level, alongX ? x : x + 1, alongX ? z + 1 : z, ballY, now + 10));
     }
 
     private static final String ANCHOR_TAG = "pg_special_anchor";
@@ -255,11 +256,12 @@ public final class SpecialWorld {
     private static void tickSmoke(long now) {
         if (SMOKES.isEmpty()) return;
         SMOKES.removeIf(a -> a.end() <= now);
+        LR_SMOKES.removeIf(a -> a.end() <= now);
         double r = SpecialConfig.get().smokeRadius.get();
         ParticleOptions lr = smokeParticle();
         for (Area a : SMOKES) {
             RandomSource rnd = a.level().getRandom();
-            if (now % 10 == 0) ZoneFx.zone(a.level(), a.center(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14); // 整片實心的煙霧柱
+            if (now % 10 == 0 && !LR_SMOKES.contains(a)) ZoneFx.zone(a.level(), a.center(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14); // 整片實心的煙霧柱
             int n = Math.max(4, (int) Math.round(r * r * 0.6)); // 面積越大，每 tick 的煙越多
             for (int i = 0; i < n; i++) {
                 // 平放的圓柱（計畫書 6 A17）：水平方向在半徑 r 的圓裡均勻取點，高度貼地 0～SMOKE_HEIGHT 格，整片實心
@@ -282,8 +284,8 @@ public final class SpecialWorld {
         int poison = SpecialConfig.ticks(s.gasPoisonSeconds);
         for (Area a : GASES) {
             Vec3 c = a.center();
-            if (now % 10 == 0) ZoneFx.zone(a.level(), c.add(0, 1.0, 0), ZoneFx.SPHERE, 1.6, 0, ZoneFx.OLIVE, 14); // 毒氣團
-            AABB box = new AABB(c.x - 1.5, c.y - 0.5, c.z - 1.5, c.x + 1.5, c.y + 2.5, c.z + 1.5);
+            if (now % 10 == 0) ZoneFx.zone(a.level(), c.add(0, 1.0, 0), ZoneFx.SPHERE, 3.6, 0, ZoneFx.OLIVE, 14); // 毒氣團
+            AABB box = new AABB(c.x - 3.5, c.y - 0.5, c.z - 3.5, c.x + 3.5, c.y + 3.5, c.z + 3.5);
             ServerPlayer owner = a.owner() == null ? null : server.getPlayerList().getPlayer(a.owner());
             for (LivingEntity p : a.level().getEntitiesOfClass(LivingEntity.class, box, Targets::valid)) {
                 if (p.isSpectator() || (!s.friendlyFire.get() && owner != null && Engines.ally(owner, p))) continue; // 預設自己與隊友也會中毒氣
@@ -375,6 +377,7 @@ public final class SpecialWorld {
         BURNS.clear();
         BLIND.clear();
         SMOKES.clear();
+        LR_SMOKES.clear();
         GASES.clear();
         for (SnowTrail t : SNOW) t.ball.discard();
         SNOW.clear();

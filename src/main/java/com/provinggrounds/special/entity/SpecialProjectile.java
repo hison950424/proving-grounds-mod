@@ -40,6 +40,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
     private int bounces = 0;
     /** 臨時雪牆：記錄上一個格子，沿途升起雪牆。 */
     private long lastSnowCol = Long.MIN_VALUE;
+    private int lastSnowX, lastSnowZ;
     /** 火焰鑽頭：黏住後經過的 tick（-1 = 還在飛）、穿透後的對面出口位置與飛來的方向。 */
     private int stuckTicks = -1;
     private Vec3 drillExit, drillDir;
@@ -117,7 +118,11 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             int x = (int) Math.floor(pos.x), z = (int) Math.floor(pos.z);
             long key = ((long) x << 32) ^ (z & 0xffffffffL);
             if (key != lastSnowCol) {
+                if (lastSnowCol != Long.MIN_VALUE && x != lastSnowX && z != lastSnowZ) // 斜著飛：補中間一格，牆才不會有縫（仍只有 1 格厚）
+                    SpecialWorld.recordSnowColumn(level, x, lastSnowZ, pos.y, getDeltaMovement());
                 lastSnowCol = key;
+                lastSnowX = x;
+                lastSnowZ = z;
                 SpecialWorld.recordSnowColumn(level, x, z, pos.y, getDeltaMovement());
             }
         } else if (k == SpecialType.WARP_PEARL) {

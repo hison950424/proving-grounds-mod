@@ -571,6 +571,15 @@ public final class Plan15Specials {
 
     public static void dragonBurst(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
         cloud(level, SpecialType.DRAGON_BOMB, at, owner, DRAGON_TICKS);
+        // 視覺：原版的龍息雲（AreaEffectCloud，粒子由客戶端自己產生）；沒有任何藥水效果，傷害仍走上面的 cloud 區域
+        var breath = new net.minecraft.world.entity.AreaEffectCloud(level, at.x, at.y, at.z);
+        breath.setRadius((float) DRAGON_RADIUS);
+        breath.setDuration(DRAGON_TICKS);
+        breath.setWaitTime(0);
+        breath.setRadiusPerTick(0f);
+        breath.setParticle(net.minecraft.core.particles.ParticleTypes.DRAGON_BREATH);
+        if (owner != null) breath.setOwner(owner);
+        level.addFreshEntity(breath);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.DRAGON_FIREBALL_EXPLODE, SoundSource.PLAYERS, 1.5f, 1f);
     }
 

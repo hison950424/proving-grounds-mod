@@ -244,7 +244,6 @@ public final class SpecialUse {
                     if (!br.startSelfRevive(p)) { msg(p, "已經在自救了"); return false; }
                 } else if (!br.instantRevive(p)) {
                     // 計畫書 7 C7：沒倒地、也沒在扶隊友 → 立刻回復 25 血
-                    if (p.getHealth() >= p.getMaxHealth()) { msg(p, "血量已經是滿的"); return false; }
                     p.heal(25f);
                     level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.4f, 1.8f);
                 }
@@ -281,8 +280,8 @@ public final class SpecialUse {
             case UPDRAFT, QUICK_CEMENT, SPRING_PAD, FREEZE_BOMB, STATIC_COIL -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.275f); // 每秒約 5.5 格
             // ── 計畫書 G：邏輯在 PlanGSpecials ──
-            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FORCE_RELOAD, FAKE_SOUND,
-                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, BULLET_TIME, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE,
+            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FAKE_SOUND,
+                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE,
                  VIEW_SWAP, DRONE -> {
                 if (!PlanGSpecials.use(p, type)) return false;
             }
