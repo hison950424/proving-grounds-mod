@@ -2370,6 +2370,7 @@ public class BattleRoyaleMode {
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
         java.util.List<UUID> resultViewers = new ArrayList<>(participants.keySet());
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onMatchEnd();
+        com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
         clearState();
         if (server != null) AiManager.despawnAll(server);
         if (server != null) restoreAllOnline(server);
@@ -2393,6 +2394,7 @@ public class BattleRoyaleMode {
         if (phase == Phase.IDLE) return;
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onMatchEnd();
+        com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
         releaseAll();
         if (cleanLoot && level != null && map != null) {
             new LootSpawner(level, map, LootSpawner.Mode.CLEAR).runToCompletion();

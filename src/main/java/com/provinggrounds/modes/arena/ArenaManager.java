@@ -165,11 +165,13 @@ public final class ArenaManager {
     public static void forceStop() {
         ArenaMode m = current;
         if (m == null) return;
+        com.provinggrounds.core.IncendiaryAttributionTracker.clear();
         current = null;
         m.finish();
     }
 
     static void clear(ArenaMode m) {
+        com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
         if (current == m) current = null;
     }
 
