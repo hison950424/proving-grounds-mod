@@ -87,7 +87,8 @@ public final class IncendiaryAttributionTracker {
             List<? extends AreaEffectCloud> clouds = level.getEntities(EntityTypeTest.forClass(AreaEffectCloud.class),
                 c -> c.isAlive() && isLrCloud(c) && c.getOwner() != null && ignites(c));
             for (AreaEffectCloud cloud : clouds) {
-                if (!(cloud.getOwner() instanceof LivingEntity owner)) continue;
+                LivingEntity owner = cloud.getOwner();
+                if (owner == null) continue;
                 double r = Math.max(0.5, cloud.getRadius());
                 for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, cloud.getBoundingBox().inflate(0.5, 1.5, 0.5))) {
                     if (!victim.isAlive() || !victim.isOnFire()) continue;
@@ -119,7 +120,7 @@ public final class IncendiaryAttributionTracker {
         ServerPlayer attacker = victim.getServer().getPlayerList().getPlayer(r.attacker());
         if (attacker == null || attacker.isRemoved() || attacker == victim) return; // 自己燒死自己：維持環境死亡，不算擊殺
         if (victim instanceof Player && TeamManager.get().isSameTeam(attacker.getUUID(), victim.getUUID())) return; // 隊友誤傷：不算擊殺
-        DamageSource credited = victim.damageSources().source(src.typeHolder().unwrapKey().orElse(DamageTypes.ON_FIRE), attacker);
+        DamageSource credited = new DamageSource(src.typeHolder(), (Entity) null, attacker);
         event.setCanceled(true);
         reentry = true;
         try {
