@@ -852,7 +852,7 @@ final class AiSupport {
     /** AI 會用的特殊道具（不會用的不撿，免得佔住唯一的特殊道具欄）。 */
     static boolean canUse(@Nullable SpecialType type) {
         if (type == null) return false;
-        return SCANNERS.contains(type) || switch (type) {
+        return SCANNERS.contains(type) || AiGadgetEvaluator.supported(type) || switch (type) {
             case SMOKE_BURST, SNOW_WALL, SHIELD_BUBBLE, TOTEM, ROOT_ORB, GAS_GRENADE, WIND_BOMB, MAGNET_GRENADE, THOR_HAMMER,
                  THOR_HAMMER_PLUS, SPACE_SWAPPER, CRUDE_SWAPPER, BRAINWASH, BLIND_ORB, OVERHEAT_CURSE, MISFIRE_CURSE,
                  KNOCKBACK_SHIELD, FIRE_DRILL, LAND_MINE, FIRE_MINE, SHOCK_MINE, RECON_MINE, ZONE_SHELTER, ADRENALINE,
@@ -879,6 +879,7 @@ final class AiSupport {
             }
         }
         if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);
+        gadgetIdle(target, noIntel);
         if ((brain.now + self.getId()) % 100 == 0) share();
     }
 
@@ -933,10 +934,15 @@ final class AiSupport {
 
     /** 身上的特殊道具在清單裡就使用（target != null 時先朝那裡瞄）。 */
     boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
+        return trigger(types, target == null ? null : target.add(0, 0.8, 0), 100);
+    }
+
+    /** 同上，但直接瞄指定點（不加高度），冷卻可自訂（閃光絆線兩個節點要連著放）。 */
+    private boolean trigger(Set<SpecialType> types, @Nullable Vec3 aimPoint, int cooldown) {
         SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
         if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
-        if (target != null) {
-            Vec3 d = target.add(0, 0.8, 0).subtract(self.getEyePosition());
+        if (aimPoint != null) {
+            Vec3 d = aimPoint.subtract(self.getEyePosition());
             double h = Math.sqrt(d.x * d.x + d.z * d.z);
             float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
             float pitch = (float) -(Mth.atan2(d.y, h) * Mth.RAD_TO_DEG);
@@ -945,13 +951,14 @@ final class AiSupport {
             self.setYHeadRot(yaw);
             brain.look(yaw, pitch);
         }
-        nextSpecial = brain.now + 100;
+        nextSpecial = brain.now + cooldown;
         SpecialUse.onKey(self);
         return true;
     }
 
     void combatSpecials(AiSenses.Contact c, double dist) {
         Vec3 at = c.predicted(brain.now);
+        if (gadgetCombat(c, dist, at)) return;
         if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.REFLECT_SHIELD), null)) return;
         if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return;
         if (dist > 8 && dist < 24 && useSpecial(Set.of(SpecialType.CHICKEN_STRIKE), at)) return;
@@ -976,6 +983,7 @@ final class AiSupport {
 
     void pursuitSpecials(AiSenses.Contact c, Vec3 estimate, double dist) {
         if (brain.now - c.seenTick < 10) return;
+        if (gadgetPursuit(c, estimate, dist)) return;
         Vec3 ahead = estimate.add(c.vel.scale(20));
         if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), ahead)) return;
         if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), ahead)) return;
@@ -985,5 +993,211 @@ final class AiSupport {
 
     void zoneSpecials() {
         useSpecial(Set.of(SpecialType.ZONE_SHELTER, SpecialType.ADRENALINE), null);
+    }
+
+    // ── 計畫書 L：新增特殊道具（分類見 AiGadgetEvaluator）────────────────────────
+    // 規則：只用自己看得到或隊友分享的情報（Contact），不偷看沒看見的敵人座標；
+    //       非大逃殺不使用會動到方塊的穿牆術；效果有時限的道具都由道具本身負責到期與清理。
+
+    private long recallAt;
+    @Nullable private Vec3 tripwireB;
+    private long tripwireBAt;
+    private Vec3 motionPos = Vec3.ZERO;
+    private long stillSince;
+    private long motionTick = -1;
+
+    private float hpFrac() { return self.getHealth() / self.getMaxHealth(); }
+
+    private boolean isBr() { return BattleRoyaleMode.get().isInPlay(); }
+
+    /** 每 tick 最多更新一次：水平幾乎沒動的起點（被牆擋住用）。 */
+    private void trackMotion() {
+        if (motionTick == brain.now) return;
+        motionTick = brain.now;
+        if (Math.hypot(self.getX() - motionPos.x, self.getZ() - motionPos.z) > 0.6) {
+            motionPos = self.position();
+            stillSince = brain.now;
+        }
+    }
+
+    /** 目前看得到（且不是只知道大概方向）的敵人數。 */
+    private int visibleEnemies(double radius) {
+        int n = 0;
+        for (AiSenses.Contact k : brain.senses.contacts.values()) {
+            if (k.visible && !k.rough && !k.shared && k.pos.distanceToSqr(self.position()) <= radius * radius) n++;
+        }
+        return n;
+    }
+
+    /** 身邊 r 格內有沒有活著的隊友。 */
+    private boolean mateNear(double r) {
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceTo(self) <= r) return true;
+        }
+        return false;
+    }
+
+    private boolean solidAt(BlockPos pos) {
+        return !self.serverLevel().getBlockState(pos).getCollisionShape(self.serverLevel(), pos).isEmpty();
+    }
+
+    /** 往威脅方向 3 格內有沒有擋身體的方塊（當掩體）。 */
+    private boolean coverToward(Vec3 threat) {
+        Vec3 dir = threat.subtract(self.position()).multiply(1, 0, 1);
+        if (dir.lengthSqr() < 1.0e-4) return false;
+        dir = dir.normalize();
+        for (int i = 1; i <= 3; i++) {
+            BlockPos p = BlockPos.containing(self.getX() + dir.x * i, self.getY() + 0.5, self.getZ() + dir.z * i);
+            if (solidAt(p) && solidAt(p.above())) return true;
+        }
+        return false;
+    }
+
+    /** 沿水平方向從眼睛往前走，量第一道牆的厚度；沒有牆或超過上限回 -1。 */
+    private int wallThickness(Vec3 dirNorm, int max) {
+        Vec3 eye = self.getEyePosition();
+        int start = -1, count = 0;
+        for (int i = 1; i <= 12; i++) {
+            BlockPos p = BlockPos.containing(eye.add(dirNorm.scale(i * 0.5)));
+            boolean solid = solidAt(p);
+            if (start < 0) {
+                if (!solid) continue;
+                if (i > 6) return -1; // 牆太遠（> 3 格）
+                start = i;
+            }
+            if (solid) count++;
+            else return count / 2 <= max ? Math.max(1, count / 2) : -1;
+        }
+        return -1;
+    }
+
+    /** 戰鬥中（combatSpecials 最前面）：回傳 true 表示這一輪已用掉一件。 */
+    private boolean gadgetCombat(AiSenses.Contact c, double dist, Vec3 at) {
+        trackMotion();
+        float hp = hpFrac();
+        boolean vis = c.visible && !c.rough;
+        int near = visibleEnemies(20);
+        // 保命：被圍或殘血 → 風場／彈簧跳板丟腳下；殘血 → 幽靈化、隱形斗篷、回溯點
+        if ((hp < 0.45f || near >= 2) && useSpecial(Set.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD), self.position())) return true;
+        if (hp < 0.40f && useSpecial(Set.of(SpecialType.ETHEREAL), null)) return true;
+        if (hp < 0.40f && dist < 45 && useSpecial(Set.of(SpecialType.INVIS_CLOAK), null)) return true;
+        if (recallAt != 0 && (hp < 0.35f || (hp < 0.5f && near >= 2)) && useSpecial(Set.of(SpecialType.RECALL, SpecialType.RECALL_PLUS), null)) {
+            recallAt = 0;
+            return true;
+        }
+        if (hp < 0.35f && dist < 20 && useSpecial(Set.of(SpecialType.WARP_PEARL),
+            self.position().add(self.position().subtract(at).multiply(1, 0, 1).normalize().scale(24)))) return true;
+        // 掩體：沒有近掩體就往威脅前方 2 格丟水泥
+        if (vis && dist > 6 && dist < 40 && !coverToward(at)) {
+            Vec3 dir = at.subtract(self.position()).multiply(1, 0, 1);
+            if (dir.lengthSqr() > 1.0e-4 && trigger(Set.of(SpecialType.QUICK_CEMENT),
+                self.position().add(dir.normalize().scale(2)).add(0, 0.2, 0), 100)) return true;
+        }
+        // 擾亂
+        if (vis && dist < 8 && (!mateNear(8) || hp > 0.6f) && useSpecial(Set.of(SpecialType.GO_TO_SLEEP), at)) return true;
+        if (vis && dist < 18 && useSpecial(Set.of(SpecialType.BIG_HEAD), at)) return true;
+        if (vis && dist > 3 && dist < 20 && useSpecial(Set.of(SpecialType.LOOK_UP_ONE, SpecialType.COCKROACH), at)) return true;
+        if (vis && dist < 20 && (hp < 0.4f || near >= 2) && useSpecial(Set.of(SpecialType.LOOK_UP_ALL), at)) return true;
+        if (vis && dist < 20 && near >= 2 && useSpecial(Set.of(SpecialType.FRIEND_OR_FOE), at)) return true;
+        if (vis && dist > 5 && dist < 20 && useSpecial(Set.of(SpecialType.PARANOIA), at)) return true;
+        if (vis && dist < 20 && useSpecial(Set.of(SpecialType.HUD_JAMMER), at)) return true;
+        if (vis && hp > 0.55f && dist < 20 && c.vel.horizontalDistanceSqr() > 0.004 && useSpecial(Set.of(SpecialType.RED_LIGHT), at)) return true;
+        // 欺敵
+        if (vis && dist > 10 && dist < 40 && (hp < 0.7f || !coverToward(at)) && useSpecial(Set.of(SpecialType.DECOY), at)) return true;
+        // 衝鋒：中遠距離瞬移到珍珠落點
+        if (vis && hp > 0.5f && dist > 15 && dist < 30 && useSpecial(Set.of(SpecialType.WARP_PEARL), at)) return true;
+        return false;
+    }
+
+    /** 追人／撤退時：被牆擋住就穿過去。 */
+    private boolean gadgetPursuit(AiSenses.Contact c, Vec3 estimate, double dist) {
+        trackMotion();
+        boolean blocked = brain.now - stillSince > 60;
+        if (blocked && hpFrac() < 0.40f && useSpecial(Set.of(SpecialType.ETHEREAL), null)) return true;
+        if (blocked && isBr() && dist < 40) {
+            Vec3 dir = estimate.subtract(self.position()).multiply(1, 0, 1);
+            if (dir.lengthSqr() > 1.0e-4) {
+                dir = dir.normalize();
+                int t = wallThickness(dir, 5);
+                if (t > 0 && trigger(Set.of(SpecialType.PHASE_TUNNEL), self.getEyePosition().add(dir.scale(3)), 100)) return true;
+            }
+        }
+        if (dist > 15 && dist < 30 && hpFrac() > 0.5f && useSpecial(Set.of(SpecialType.WARP_PEARL), estimate)) return true;
+        if (dist < 20 && hpFrac() > 0.55f && c.vel.horizontalDistanceSqr() > 0.004
+            && useSpecial(Set.of(SpecialType.RED_LIGHT), estimate)) return true;
+        return false;
+    }
+
+    /** 非戰鬥：趕路增益、佈置、欺敵、賭徒釣竿。 */
+    private void gadgetIdle(@Nullable AiSenses.Contact target, boolean noIntel) {
+        trackMotion();
+        // 閃光絆線第二個節點：A 丟出後馬上接著丟 B
+        if (tripwireB != null) {
+            if (brain.now - tripwireBAt > 40) tripwireB = null;
+            else if (brain.now >= tripwireBAt && trigger(Set.of(SpecialType.FLASH_TRIPWIRE), tripwireB, 100)) {
+                tripwireB = null;
+                return;
+            }
+        }
+        boolean calm = noIntel;
+        boolean combatNear = target != null && (target.visible || brain.now - target.seenTick < 200);
+        // 回溯點：知道有敵人在 15–50 格內、還沒放過 → 先記位置，之後殘血回來
+        if (recallAt != 0 && brain.now - recallAt > 380) recallAt = 0;
+        if (recallAt == 0 && target != null && !target.rough && self.onGround()) {
+            double d = target.pos.distanceTo(self.position());
+            if (d > 15 && d < 50 && useSpecial(Set.of(SpecialType.RECALL, SpecialType.RECALL_PLUS), null)) {
+                recallAt = brain.now;
+                nextSpecial = brain.now + 20; // 第一次不消耗，第二次要等到殘血，這裡只做短冷卻
+                return;
+            }
+        }
+        // 偽裝：打藥、讀條時放假聲；搶箱時放假箱
+        if (healing && useSpecial(Set.of(SpecialType.FAKE_SOUND), null)) return;
+        if (brain.loot.busy() && useSpecial(Set.of(SpecialType.FAKE_CRATE_LOW, SpecialType.FAKE_CRATE_MID, SpecialType.FAKE_CRATE_HIGH), null)) return;
+        // 殘血被追：擬態或幽靈化躲起來
+        if (combatNear && hpFrac() < 0.5f && !healing && useSpecial(Set.of(SpecialType.MIMIC), null)) return;
+        // 室內／撤退轉角：佈閃光絆線
+        if (!combatNear && !healing && self.onGround() && !self.serverLevel().canSeeSky(self.blockPosition())
+            && specialIs(SpecialType.FLASH_TRIPWIRE) && brain.now >= nextSpecial && planTripwire()) return;
+        if (!calm) return;
+        // 以下只在沒有敵人情報時用
+        if (isBr() && !brain.zonePressure() && visibleEnemies(25) == 0 && !healing) {
+            if (useSpecial(Set.of(SpecialType.FAKE_FLARE), null)) return;
+        }
+        if (isBr() && visibleEnemies(20) == 0 && !healing && !brain.loot.busy() && self.onGround()
+            && useSpecial(Set.of(SpecialType.GAMBLER_ROD, SpecialType.GAMBLER_ROD_PLUS), null)) return;
+        // 趕路增益：真的在移動時才用
+        if (self.getDeltaMovement().horizontalDistanceSqr() > 0.004 && !healing && !brain.loot.busy()) {
+            useSpecial(AiGadgetEvaluator.of(AiGadgetEvaluator.Tag.BOOST).stream()
+                .filter(t -> t == SpecialType.SPRING_SHOES || t == SpecialType.SILENT_BOOTS
+                    || t == SpecialType.ICE_SKATES || t == SpecialType.ICE_SKATES_ALL)
+                .collect(java.util.stream.Collectors.toSet()), null);
+        }
+    }
+
+    /** 找兩面 4.5 格內、相距 1.5–4.8 格的牆，丟 A 並預約 B。 */
+    private boolean planTripwire() {
+        Vec3 eye = self.getEyePosition();
+        Vec3[] hits = new Vec3[8];
+        for (int i = 0; i < 8; i++) {
+            Vec3 dir = new Vec3(Math.cos(i * Math.PI / 4), -0.15, Math.sin(i * Math.PI / 4));
+            HitResult h = self.serverLevel().clip(new ClipContext(eye, eye.add(dir.normalize().scale(4.5)),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+            if (h.getType() != HitResult.Type.MISS) hits[i] = h.getLocation();
+        }
+        for (int i = 0; i < 8; i++) {
+            if (hits[i] == null) continue;
+            for (int k = 2; k <= 4; k++) { // 相隔 2–4 個方位（90°–180°）
+                Vec3 b = hits[(i + k) % 8];
+                if (b == null) continue;
+                double d = hits[i].distanceTo(b);
+                if (d >= 1.5 && d <= 4.8 && trigger(Set.of(SpecialType.FLASH_TRIPWIRE), hits[i], 20)) {
+                    tripwireB = b;
+                    tripwireBAt = brain.now + 12;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
