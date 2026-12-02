@@ -843,7 +843,7 @@ final class AiLoot {
         }
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
-            if (TaczBot.isAmmoFor(gun, s)) return hasRoom(p, s); // 合用的子彈不設上限
+            if (TaczBot.isAmmoFor(gun, s)) return AiAmmoManager.accepts(p, s) && hasRoom(p, s); // 合用的子彈：上限 6 彈匣（U-01）
         }
         if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
         return switch (HotbarRules.kind(s)) {
@@ -950,13 +950,12 @@ final class AiLoot {
     }
 
     private boolean takeAmmo(Container crate, int slot, ItemStack s) {
-        for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
-            ItemStack gun = self.getInventory().getItem(g);
-            if (!TaczBot.isAmmoFor(gun, s)) continue;
-            return insert(crate, slot, s.getCount());
-        }
-        return false;
+        int room = AiAmmoManager.remaining(self, s); // 只拿到上限為止，多的留在箱內（U-01）
+        return room > 0 && insert(crate, slot, Math.min(room, s.getCount()));
     }
+
+    /** 是否正在翻箱子。 */
+    boolean opening() { return open != null; }
 
     private boolean takeOther(Container crate, int slot, ItemStack s) {
         HotbarRules.Kind kind = HotbarRules.kind(s);

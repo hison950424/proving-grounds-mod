@@ -59,7 +59,14 @@ public final class AiBag {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onPickup(EntityItemPickupEvent event) {
-        if (event.getEntity() instanceof AiPlayer ai && ai.ignoresDrop(event.getItem())) event.setCanceled(true);
+        if (!(event.getEntity() instanceof AiPlayer ai)) return;
+        if (ai.ignoresDrop(event.getItem())) {
+            event.setCanceled(true);
+            return;
+        }
+        // U-01：子彈只撿自己槍用得到、而且還沒滿 6 彈匣的（沒有槍時一律不撿，留給別人）
+        ItemStack s = event.getItem().getItem();
+        if (s.is(GunCompat.AMMO) && !AiAmmoManager.accepts(ai, s)) event.setCanceled(true);
     }
 
     /** 記住自己丟出去的掉落物。 */
@@ -75,6 +82,8 @@ public final class AiBag {
         if ((brain.now + self.getId()) % 20 != 0 || self.isUsingItem() || brain.support.isHealing() || brain.combat.throwing() || brain.closeThreat()
             || brain.board.altar != null || brain.senses.alert != null
             || brain.senses.contacts.values().stream().anyMatch(c -> brain.now - c.seenTick < 100)) return;
+        if (AiAmmoManager.purgeUnusedAndExcessAmmo(brain)) return; // U-02：用不到的口徑與超額備彈（換槍、開完箱後下一秒就會處理）
+        if (AiAmmoManager.tryRedistributeWithSquad(brain)) return; // U-03：脫戰 6 格內同口徑均分
         Inventory inv = self.getInventory();
         int medical = AiItems.countMedical(self), throwables = AiItems.countThrowables(self);
         // 超量醫療品：先丟回復量小的（AI-2），再丟 CAR，Surv12 最後
@@ -130,7 +139,7 @@ public final class AiBag {
     }
 
     /** 丟掉；附近有缺這樣東西的隊友就改成帶去給他。 */
-    private void discard(ItemStack s, int count) {
+    void discard(ItemStack s, int count) {
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
             if (mate == self || mate.distanceTo(self) > 24 || BattleRoyaleMode.get().isDowned(mate.getUUID())
                 || !AiLoot.wants(mate, s)) continue;
