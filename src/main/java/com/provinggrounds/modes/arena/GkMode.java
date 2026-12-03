@@ -24,7 +24,7 @@ import java.util.*;
  * 檔案: GkMode.java
  * 目的: 槍王之王（照舊版 gamemode/gk）。所有隊伍（含孤狼）都能參加，沒有商店、沒有職業。
  *   計畫書 AP-04：固定 9 階（沒有投擲物階段）。每位參賽者各自抽：第 1～7 階是 7 把互不重複的隨機槍、
- *   第 8 階從自己那 7 把裡隨機挑 1 把、第 9 階近戰（沒有任何特殊道具就立刻補 1 個、移速 +100%）。
+ *   第 8 階從自己那 7 把裡隨機挑 1 把、第 9 階近戰（沒有任何特殊道具滿 15 秒補 1 個、移速 +100%）。
  *   每把槍另外抽好 6 類配件各 2 個。隊伍累積擊殺「人數 × 倍率」就整隊晉級；最後一階段完成就獲勝。
  *   計畫書 AP-05：死亡重生時沒有任何特殊道具就補 1 個。
  *   重生在 126 個隨機重生點之一，血量 100；開局隨機一種防具（無／皮革／金／鐵，不會壞、脫不掉）。
@@ -45,6 +45,8 @@ public final class GkMode extends ArenaMode {
 
     /** 計畫書 AP-04：總階數、不重複槍階數。 */
     private static final int STAGES = 9, UNIQUE_GUNS = 7;
+    /** 第 9 階身上沒有特殊道具要等多久才補發（tick）。 */
+    private static final int FINAL_SPECIAL_DELAY = 15 * 20;
     private static final UUID FINAL_SPEED_ID = UUID.fromString("c2b7f4a1-6d38-4e0b-9a52-7f1c3e8d4b96");
 
     /** 一個階段的裝備：武器、顯示名稱、配件。 */
@@ -56,6 +58,8 @@ public final class GkMode extends ArenaMode {
     private final List<ArenaData.GkEntry> meleePool = new ArrayList<>();
     /** 每位玩家自己的 9 階裝備。 */
     private final Map<UUID, List<Stage>> loadouts = new HashMap<>();
+    /** 第 9 階的玩家從哪個 tick 起身上沒有特殊道具。 */
+    private final Map<UUID, Integer> noSpecialSince = new HashMap<>();
     private final Map<String, Progress> progress = new LinkedHashMap<>();
     /** 每位玩家丟在地上尚未清除的武器實體 UUID。 */
     private final Map<UUID, List<UUID>> tossedDrops = new HashMap<>();
@@ -388,13 +392,18 @@ public final class GkMode extends ArenaMode {
         }
     }
 
-    /** 計畫書 AP-04：第 9 階期間移速 +100%，身上沒有任何特殊道具就立刻補 1 個。 */
+    /** 計畫書 AP-04：第 9 階期間移速 +100%，身上沒有任何特殊道具滿 15 秒補 1 個（死亡、拿到道具就重新計時）。 */
     private void tickFinalStage(ServerPlayer p) {
         ArenaPlayer ap = players.get(p.getUUID());
         Progress pr = ap == null ? null : progress.get(ap.teamKey);
         boolean on = pr != null && stages() > 0 && pr.stage >= STAGES && p.isAlive() && !p.isSpectator() && ap.respawnAt < 0;
         setFinalSpeed(p, on);
-        if (on && ticks % 2 == 0) grantSpecialIfNone(p, "最終階段補給");
+        if (!on || com.provinggrounds.special.DomGear.hasAnySpecial(p)) {
+            noSpecialSince.remove(p.getUUID());
+        } else if (ticks - noSpecialSince.computeIfAbsent(p.getUUID(), k -> ticks) >= FINAL_SPECIAL_DELAY) {
+            noSpecialSince.remove(p.getUUID());
+            grantSpecialIfNone(p, "最終階段補給");
+        }
     }
 
     private static void setFinalSpeed(ServerPlayer p, boolean on) {

@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       locked        ＝全部動作（飛撲滯空、窺探），道具也鎖。
  *       weaponsLocked ＝武器（開槍、開鏡、換彈、揮擊）：locked＋翻爬中＋飛撲落地後 10 tick（AP-09）＋翻爬／窺探衝刺滯空（AP-10，落地當 tick 解除）。
  *       fireLocked    ＝開火與揮擊：weaponsLocked＋團隊死鬥重生區保護中（AP-08，可以開鏡）。
- *       另提供飛撲與衝刺滯空的水平速度上限 3.5 格／秒（AP-11，由 DashSpeedCapMixin 套在移動上）。
+ *       另提供飛撲與衝刺滯空的水平速度上限 8 格／秒（AP-11，由 DashSpeedCapMixin 套在移動上）。
  *       窺探（AO）中連投擲物也不行。
  *       計畫書 AN：移動方向飛撲滯空期間（不含原地跳趴）禁止開槍、開鏡、換彈、近戰、
  *       使用非投擲道具與補品；投擲物（provinggrounds:throwable 標籤＝lrtactical:throwable）放行；視角不鎖。
@@ -42,8 +42,8 @@ public final class DiveLock {
 
     /** AP-09：飛撲碰地後的武器冷卻（tick）。 */
     public static final int LAND_COOLDOWN = 10;
-    /** AP-11：水平合速度上限（格／tick）＝3.5 格／秒。 */
-    public static final double MAX_HORIZONTAL = 3.5D / 20.0D;
+    /** AP-11：水平合速度上限（格／tick）＝8 格／秒（原計畫 3.5，實測前依手感調高）。 */
+    public static final double MAX_HORIZONTAL = 8.0D / 20.0D;
     /** 衝刺剛開始的幾 tick 不看接地旗標（可能還是舊值）。 */
     private static final int DASH_GRACE = 2;
     /** 保險：一直碰不到地也最多鎖這麼久。 */
