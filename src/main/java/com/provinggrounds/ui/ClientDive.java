@@ -57,7 +57,7 @@ public final class ClientDive {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null || !com.provinggrounds.core.DiveLock.locked(p)) return;
         var held = p.getItemInHand(event.getHand());
-        if (event.isAttack() || (event.isUseItem() && !held.isEmpty() && !com.provinggrounds.core.DiveLock.throwable(held))) {
+        if (event.isAttack() || (event.isUseItem() && !held.isEmpty() && !com.provinggrounds.core.DiveLock.allows(p, held))) {
             event.setCanceled(true);
             event.setSwingHand(false);
         }

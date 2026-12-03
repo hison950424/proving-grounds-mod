@@ -313,6 +313,7 @@ public final class ProneManager {
         if (p.isSpectator() || !p.isAlive()) return "現在不能趴下";
         if (BRDowned.isDowned(p)) return "倒地中不能趴下";
         if (p.isPassenger()) return "騎乘中不能趴下";
+        if (WallClimb.isPeeking(p)) return "現在不能趴下"; // 計畫書 AO
         if (BattleRoyaleMode.get().isAirborne(p.getUUID())) return "跳傘中不能趴下";
         return null; // 計畫書 10：空中也可以直接趴下
     }

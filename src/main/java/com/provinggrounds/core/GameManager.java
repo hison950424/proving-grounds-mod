@@ -55,6 +55,7 @@ public class GameManager {
             ProvingGroundsMod.LOGGER.warn("startGame called but state is {}; ignoring.", state);
             return false;
         }
+        if (server != null) WallClimb.endAllPeeks(server); // 計畫書 AO：窺探不跨局
         this.mode = selectedMode;
         this.state = GameState.IN_GAME;
         activePlayers.clear();
@@ -71,6 +72,7 @@ public class GameManager {
 
     /** 乾淨地重置所有狀態，回到大廳。可由管理員指令或正常結算後觸發。 */
     public void reset() {
+        if (server != null) WallClimb.endAllPeeks(server);
         // 若 BR 還在跑（例如管理員中途重置），先停止並還原玩家；已結束時這行不做事
         com.provinggrounds.modes.BattleRoyaleMode.get().forceStop(false);
         com.provinggrounds.modes.arena.ArenaManager.forceStop(); // 團隊死鬥／佔點／槍王之王：還原參賽者

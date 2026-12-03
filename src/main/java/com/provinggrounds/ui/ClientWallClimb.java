@@ -34,6 +34,7 @@ import java.lang.reflect.Method;
  * 目的: 客戶端「跳躍後再按空白鍵翻爬方塊」輸入偵測、第一人稱雙手撐起與切槍／切刀動畫控制（只在客戶端）：
  *   1. 僅在離地跳躍狀態（!p.onGround()）且非跳傘／趴下／開介面時按下空白鍵 → 偵測前方 ±45° 內不高於頭頂的方塊，觸發翻爬。
  *   2. 攀爬期間於 RenderHandEvent 先向下收起物品並隱藏手持模型，改繪製第一人稱雙手伸前抓牆再撐起的動作。
+ *   4. 計畫書 AO：大逃殺以外同樣的按法改成「窺探」懸掛；空白／前進鬆手垂直掉落，後／左／右衝刺彈離；第一人稱不畫手、不顯示文字。
  *   3. 翻上平台瞬間重置原版舉起高度並重播 TACZ 槍械／lrtactical 近戰刀械切出動畫（重新切刀畫面）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -48,9 +49,12 @@ public final class ClientWallClimb {
         // 只有大逃殺裡、自己落地存活時能翻爬（大廳、團隊死鬥、佔點、槍王之王按空白鍵只是普通跳躍）
         WallClimb.setClientModeAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE);
+        // 計畫書 AO：不在大逃殺裡的人改用窺探
+        WallClimb.setClientPeekAllowed(p ->
+            com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_NONE);
     }
 
-    private static boolean jumpWas, backWas, leftWas, rightWas;
+    private static boolean jumpWas, forwardWas, backWas, leftWas, rightWas;
     private static Field fMainHeight, fOMainHeight, fOffHeight, fOOffHeight;
     private static boolean heightFieldsReady, heightFieldsFailed;
     private static Method mRenderPlayerArm;
@@ -77,7 +81,33 @@ public final class ClientWallClimb {
         leftWas = leftDown;
         rightWas = rightDown;
 
+        boolean forwardDown = mc.screen == null && mc.options.keyUp.isDown();
+        boolean forwardPressed = forwardDown && !forwardWas;
+        forwardWas = forwardDown;
+
         var in = event.getInput();
+        if (WallClimb.isPeeking(p)) { // 計畫書 AO：只認「新按下」的鍵（起跳掛邊時本來就按著前進）
+            if (jumpPressed || forwardPressed) {
+                if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
+            } else if (backPressed || leftPressed || rightPressed) {
+                float fwd = backDown ? -1.0f : 0.0f;
+                float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
+                if (fwd == 0.0f && strafe == 0.0f) fwd = -1.0f;
+                if (cancelWithDash(p, strafe, fwd)) {
+                    in.forwardImpulse = fwd;
+                    in.leftImpulse = strafe;
+                    in.jumping = false;
+                    in.shiftKeyDown = false;
+                    return;
+                }
+            }
+            in.forwardImpulse = 0.0f;
+            in.leftImpulse = 0.0f;
+            in.jumping = false;
+            in.shiftKeyDown = false;
+            if (p.isUsingItem()) p.stopUsingItem();
+            return;
+        }
         if (WallClimb.isClientClimbing(p.getId())) {
             boolean cancelTriggered = backPressed || leftPressed || rightPressed
                 || (backDown && WallClimb.clientClimbTick(p.getId()) >= 2);
@@ -85,16 +115,7 @@ public final class ClientWallClimb {
                 float fwd = backDown ? -1.0f : 0.0f;
                 float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
                 if (fwd == 0.0f && strafe == 0.0f) fwd = -1.0f;
-                double len = Math.hypot(strafe, fwd);
-                double nx = strafe / len;
-                double nz = fwd / len;
-                float rad = p.getYRot() * ((float) Math.PI / 180.0F);
-                double sin = Math.sin(rad);
-                double cos = Math.cos(rad);
-                double dirX = nx * cos - nz * sin;
-                double dirZ = nz * cos + nx * sin;
-                if (WallClimb.cancelClientLocal(p, dirX, dirZ)) {
-                    PGNetwork.sendToServer(WallClimbPacket.cancel());
+                if (cancelWithDash(p, strafe, fwd)) {
                     in.forwardImpulse = fwd;
                     in.leftImpulse = strafe;
                     in.jumping = false;
@@ -115,12 +136,26 @@ public final class ClientWallClimb {
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
 
         WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);
+        if (target == null) target = WallClimb.findPeekTarget(p); // 大逃殺以外
         if (target == null) return;
 
         in.jumping = false;
         WallClimb.startClientLocal(p, target);
         ClientGunAim.cancelForClimb(p);
         PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), target.yaw()));
+    }
+
+    /** 翻爬取消與窺探脫離共用：依方向鍵（相對目前視角）推離牆面並通知伺服器。 */
+    private static boolean cancelWithDash(LocalPlayer p, float strafe, float fwd) {
+        double len = Math.hypot(strafe, fwd);
+        double nx = strafe / len;
+        double nz = fwd / len;
+        float rad = p.getYRot() * ((float) Math.PI / 180.0F);
+        double sin = Math.sin(rad);
+        double cos = Math.cos(rad);
+        if (!WallClimb.cancelClientLocal(p, nx * cos - nz * sin, nz * cos + nx * sin)) return false;
+        PGNetwork.sendToServer(WallClimbPacket.cancel());
+        return true;
     }
 
     private static boolean isSkydiveActive(LocalPlayer p) {
@@ -138,6 +173,7 @@ public final class ClientWallClimb {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || !WallClimb.isClientClimbing(p.getId())) return;
+        if (WallClimb.isPeeking(p)) { event.setCanceled(true); return; } // 窺探：第一人稱不畫手與物品，視野乾淨
 
         float pt = event.getPartialTick();
         if (!WallClimb.isHandsStowed(p, pt)) {
@@ -246,6 +282,7 @@ public final class ClientWallClimb {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             jumpWas = false;
+            forwardWas = false;
             backWas = false;
             leftWas = false;
             rightWas = false;
