@@ -384,10 +384,6 @@
    "name": "投擲物",
    "items": [
     {
-     "item": "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}",
-     "count": 3
-    },
-    {
      "item": "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}",
      "count": 3
     },

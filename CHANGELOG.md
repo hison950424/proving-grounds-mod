@@ -73,6 +73,9 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### 槍王之王投擲物階段
+- `arena/gk.json` 的「投擲物」分類移除燃燒瓶，只留爆炸類（M67、RGN、M24、M24 子母彈）。
+
 ### 防具耐久 ×0.4、煙霧盤點、滿包卸配件、AI 四面八方警戒（計畫書 AG，尚未編譯）
 - **AG-01 防具耐久：** `ItemStackMixin.getMaxDamage`（原本就有全域倍率 `armor_durability_multiplier`，預設 2.0）新增「大逃殺進行中」分支：伺服器用 `BattleRoyaleMode.isRunning()`、客戶端用同步下來的 `ClientBRState.active()`（兩邊都是「對局階段不是閒置」），防具最大耐久改為 `max(1, round(原版耐久 × armor_durability_multiplier × 0.4))`（現行耐久＝原版×全域倍率，預設 2.0，再 ×0.4；**修訂 7841802 原本取代倍率的做法**；非大逃殺維持原本倍率）；護甲修復包的 +25% 仍疊在後面。涵蓋所有 `ArmorItem`（頭、胸、腿、腳，含擴充模組的防具）。
 - **AG-02 lrtactical 煙霧（修訂，查到根因並修復）：** 玩家與 AI 手上的煙幕彈本來就是 lrtactical 真物品（`lrtactical:throwable{ThrowableId:"lrtactical:smoke_grenade"}`），沒有問題。壞的是**特殊道具煙幕（`SpecialWorld.addSmoke` → `PlanGSpecials.spawnLrGrenade`）**：0.44.0 的 cb14e9c 寫成 `ForgeRegistries.ITEMS.getValue("lrtactical:smoke_grenade")`，但 lrtactical 0.4.3 的物品註冊表只有 `lrtactical:throwable`／`consumable`／`melee` 等（用 javap 查 `ModItems` 確認），沒有 smoke_grenade 這個物品 → 查到空氣 → 函式回傳 false → 一律退回我們自製的 `ZoneFx` 圓柱煙（`SOLID_CYL`），所以看到的不是 lrtactical 煙霧。沒有任何 Mixin／事件監聽器攔截 lrtactical 煙霧（`provinggrounds.mixins.json` 沒有目標 lrtactical 煙霧的項目；`SmokeTweaks` 只調引信與壽命）。修法：改成建 `lrtactical:throwable` 物品並寫入 `ThrowableId`，優先反射呼叫 lrtactical 自己的 `IThrowable.of(stack).getThrowableIndex(stack).createEntity(stack, thrower)`（帶入引信 10 tick、壽命 400 等資料），沒有投擲者或失敗才用 `SmokeGrenadeEntity` 實體類型＋`setItem`。同一個 bug 也影響絆線閃光彈（`flash_grenade`），一併修好。無版本／渲染卡點；但客戶端若有 EntityCulling／Embeddium 之類改動粒子或實體顯示的模組，仍需實測確認 `smoke_cloud` 粒子正常（尚未編譯）。
