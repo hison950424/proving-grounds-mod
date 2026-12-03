@@ -77,6 +77,23 @@ public final class AiMatchStatsTracker {
     /** 倒地／死亡當下的撤退補血階段（0 沒有、1 跑向掩體、2 有遮蔽讀條、3 空地讀條）。 */
     private static final Map<UUID, Integer> HEAL_PHASE = new HashMap<>();
     private static long startTick = -1, lastTick = -1;
+    // ── 計畫書 AL-04：遙測 V2（只在記憶體累加，匯出時一次寫盤）──
+    private static int diedByZone, diedCoverSplash, diedNoCover;
+    private static int dcAiKill, dcPlayerKill, dcZone, dcFallSelf;
+    private static final int PEEKS = AiCornerPeek.Variant.values().length;
+    private static final int[] PK_TRIG = new int[PEEKS], PK_FIRE = new int[PEEKS], PK_KILL = new int[PEEKS], PK_DEATH = new int[PEEKS];
+    private static int midairDives;
+    private static final Map<UUID, long[]> LAST_PEEK = new HashMap<>(); // {身法, 觸發 tick, 是否已記開火}
+    private static long reactTicks;
+    private static int reactCount;
+    private static final Map<UUID, String> REACT_SEEN = new HashMap<>();
+    private static final int[] DIST_KILLS = new int[3], DIST_DEATHS = new int[3];
+    private static long sectorTicks;
+    private static int flankedNoAlert, armorBreaks, gearUnarmed, gearNoArmor, gearFull;
+    /** 倒地當下是「有遮蔽讀條」階段的人（AL-04：掩體內被炸／穿射）。 */
+    private static final java.util.Set<UUID> HEAL_COVERED = new java.util.HashSet<>();
+    private static final Map<UUID, int[]> GEAR = new HashMap<>(); // {無主武器, 無甲, 全裝}
+    private static final Map<UUID, net.minecraft.world.item.ItemStack[]> ARMOR = new HashMap<>();
     private static int botPeak;
     /** 來回切換的判定窗口（2 秒）。 */
     private static final int OSCILLATION_WINDOW = 40;
@@ -110,6 +127,24 @@ public final class AiMatchStatsTracker {
         LAST_CHANGE.clear();
         HEAL_PHASE.clear();
         startTick = lastTick = -1;
+        diedByZone = diedCoverSplash = diedNoCover = 0;
+        dcAiKill = dcPlayerKill = dcZone = dcFallSelf = 0;
+        java.util.Arrays.fill(PK_TRIG, 0);
+        java.util.Arrays.fill(PK_FIRE, 0);
+        java.util.Arrays.fill(PK_KILL, 0);
+        java.util.Arrays.fill(PK_DEATH, 0);
+        midairDives = 0;
+        LAST_PEEK.clear();
+        reactTicks = 0;
+        reactCount = 0;
+        REACT_SEEN.clear();
+        java.util.Arrays.fill(DIST_KILLS, 0);
+        java.util.Arrays.fill(DIST_DEATHS, 0);
+        sectorTicks = 0;
+        flankedNoAlert = armorBreaks = gearUnarmed = gearNoArmor = gearFull = 0;
+        GEAR.clear();
+        HEAL_COVERED.clear();
+        ARMOR.clear();
         botPeak = 0;
         exported = false;
     }
@@ -139,10 +174,74 @@ public final class AiMatchStatsTracker {
         }
     }
 
-    /** AI 開了一槍。 */
-    static void shotFired() {
+    /** AI 開了一槍。target＝當下鎖定的敵人（可能 null）：首發反應時間與轉角拉出「露頭開火」在這裡記。 */
+    static void shotFired(UUID ai, @Nullable AiSenses.Contact target, long now) {
         ensure();
         shotsFired++;
+        long[] pk = LAST_PEEK.get(ai);
+        if (pk != null && pk[2] == 0 && now - pk[1] <= 60) {
+            pk[2] = 1;
+            PK_FIRE[(int) pk[0]]++;
+        }
+        if (target != null && target.visible) {
+            String key = target.id + ":" + target.since;
+            if (!key.equals(REACT_SEEN.put(ai, key))) {
+                reactTicks += Math.max(0, now - target.since);
+                reactCount++;
+            }
+        }
+    }
+
+    // ── 計畫書 AL-04 埋點 ──
+    static void peekTriggered(UUID ai, AiCornerPeek.Variant v, long now) {
+        ensure();
+        PK_TRIG[v.ordinal()]++;
+        LAST_PEEK.put(ai, new long[] { v.ordinal(), now, 0 });
+    }
+
+    /** AI 空中跳趴飛撲啟動（ProneManager）。 */
+    public static void midairDive() {
+        ensure();
+        midairDives++;
+    }
+
+    static void sectorWatchTick() {
+        ensure();
+        sectorTicks++;
+    }
+
+    static void flankedWithoutAlert() {
+        ensure();
+        flankedNoAlert++;
+    }
+
+    /** 每 tick：記下裝備快照（陣亡分布用），並偵測快碎的防具突然消失（碎甲）。 */
+    static void gearTick(AiPlayer ai) {
+        ensure();
+        UUID id = ai.getUUID();
+        var armor = ai.getInventory().armor;
+        net.minecraft.world.item.ItemStack[] prev = ARMOR.computeIfAbsent(id, k -> new net.minecraft.world.item.ItemStack[armor.size()]);
+        int worn = 0;
+        for (int i = 0; i < armor.size(); i++) {
+            net.minecraft.world.item.ItemStack cur = armor.get(i), was = prev[i];
+            if (!cur.isEmpty()) worn++;
+            if (cur.isEmpty() && was != null && !was.isEmpty() && ai.isAlive() && was.isDamageableItem()
+                && was.getDamageValue() >= was.getMaxDamage() * 0.8) armorBreaks++;
+            prev[i] = cur.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : cur.copy();
+        }
+        boolean armed = false;
+        for (int slot = com.provinggrounds.modes.br.HotbarRules.LARGE_A; slot <= com.provinggrounds.modes.br.HotbarRules.LARGE_B; slot++) {
+            if (AiItems.isGun(ai.getInventory().getItem(slot))) armed = true;
+        }
+        GEAR.put(id, new int[] { armed ? 0 : 1, worn == 0 ? 1 : 0, armed && worn == armor.size() ? 1 : 0 });
+    }
+
+    private static int bucket(double d) { return d <= 15 ? 0 : d <= 45 ? 1 : 2; }
+
+    /** 傷害來源分類：毒圈。 */
+    private static boolean byZone(ServerPlayer v) {
+        var s = v.getLastDamageSource();
+        return s != null && s.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER);
     }
 
     /** AI 的子彈打中了人。 */
@@ -218,6 +317,13 @@ public final class AiMatchStatsTracker {
         DOWNED_IN.put(victim.getUUID(), mode);
         DOWNED_OPEN.put(victim.getUUID(), mode == Mode.SEEK_COVER_ENGAGE && ai.coverSpot() == null);
         noteHealDeath(victim.getUUID(), mode);
+        if (mode == Mode.RETREAT_HEAL) {
+            var src = victim.getLastDamageSource();
+            if (byZone(victim)) diedByZone++;
+            else if (src != null && (src.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION) || src.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)
+                || HEAL_COVERED.contains(victim.getUUID()))) diedCoverSplash++;
+            else diedNoCover++;
+        }
     }
 
     /** 倒地（或淘汰）當下若在撤退補血：分成「跑向掩體途中」與「空地讀條」兩種死法，每個人每次倒地只算一次。 */
@@ -227,6 +333,8 @@ public final class AiMatchStatsTracker {
             return;
         }
         Integer phase = HEAL_PHASE.remove(id);
+        if (phase != null && phase == 2) HEAL_COVERED.add(id);
+        else HEAL_COVERED.remove(id);
         if (phase == null || phase == 0 || phase == 1) diedRunning++;
         else if (phase == 3) diedHealingInOpen++;
         // phase == 2：有遮蔽下被打死，不算進這兩類
@@ -250,10 +358,31 @@ public final class AiMatchStatsTracker {
     /** 大逃殺：有人被淘汰。 */
     public static void onEliminated(ServerPlayer victim, @Nullable ServerPlayer killer) {
         ensure();
-        if (killer instanceof AiPlayer && killer != victim) kills++;
+        long now = victim.server.getTickCount();
+        double dist = killer == null || killer == victim ? -1 : killer.distanceTo(victim);
+        if (killer instanceof AiPlayer && killer != victim) {
+            kills++;
+            if (dist >= 0) DIST_KILLS[bucket(dist)]++;
+            long[] pk = LAST_PEEK.get(killer.getUUID());
+            if (pk != null && now - pk[1] <= 60) PK_KILL[(int) pk[0]]++;
+        }
         if (!(victim instanceof AiPlayer ai)) return;
         deaths++;
         UUID id = victim.getUUID();
+        if (killer instanceof AiPlayer && killer != victim) dcAiKill++;
+        else if (killer != null && killer != victim) dcPlayerKill++;
+        else if (byZone(victim)) dcZone++;
+        else dcFallSelf++;
+        if (dist >= 0) DIST_DEATHS[bucket(dist)]++;
+        long[] vp = LAST_PEEK.get(id);
+        if (vp != null && now - vp[1] <= 60) PK_DEATH[(int) vp[0]]++;
+        int[] g = GEAR.remove(id);
+        if (g != null) {
+            gearUnarmed += g[0];
+            gearNoArmor += g[1];
+            gearFull += g[2];
+        }
+        ARMOR.remove(id);
         Mode mode = DOWNED_IN.containsKey(id) ? DOWNED_IN.remove(id) : LAST.getOrDefault(id, Mode.EXPLORE);
         DEATH_BY_MODE.merge(mode, 1, Integer::sum);
         Boolean open = DOWNED_OPEN.remove(id);
@@ -352,7 +481,50 @@ public final class AiMatchStatsTracker {
         heal.addProperty("diedWhileRunning", diedRunning);
         heal.addProperty("diedHealingInOpen", diedHealingInOpen);
         heal.addProperty("healsCompleted", healsCompleted);
+        heal.addProperty("diedByZoneDamage", diedByZone);
+        heal.addProperty("diedInCoverSplashOrWallbang", diedCoverSplash);
+        heal.addProperty("diedNoCoverFound", diedNoCover);
         root.add("retreatHealBreakdown", heal);
+        JsonObject causes = new JsonObject();
+        causes.addProperty("aiKill", dcAiKill);
+        causes.addProperty("playerKill", dcPlayerKill);
+        causes.addProperty("zoneDamage", dcZone);
+        causes.addProperty("fallOrSelfDamage", dcFallSelf);
+        root.add("deathCauses", causes);
+        JsonObject peeks = new JsonObject();
+        for (AiCornerPeek.Variant v : AiCornerPeek.Variant.values()) {
+            JsonObject one = new JsonObject();
+            int i = v.ordinal();
+            one.addProperty("triggers", PK_TRIG[i]);
+            one.addProperty("spottedAndFired", PK_FIRE[i]);
+            one.addProperty("killsWithin3s", PK_KILL[i]);
+            one.addProperty("deathsWithin3s", PK_DEATH[i]);
+            peeks.add(v.name(), one);
+        }
+        peeks.addProperty("midairDiveTriggers", midairDives);
+        root.add("peekStats", peeks);
+        JsonObject metrics = new JsonObject();
+        metrics.addProperty("avgFirstShotReactionTicks", reactCount == 0 ? 0 : Math.round(reactTicks * 10.0 / reactCount) / 10.0);
+        JsonObject ranges = new JsonObject();
+        String[] names = { "close_0_15m", "mid_15_45m", "far_45m_plus" };
+        for (int i = 0; i < 3; i++) {
+            JsonObject one = new JsonObject();
+            one.addProperty("kills", DIST_KILLS[i]);
+            one.addProperty("deaths", DIST_DEATHS[i]);
+            ranges.add(names[i], one);
+        }
+        metrics.add("engagementDistanceBreakdown", ranges);
+        root.add("combatMetricsV2", metrics);
+        JsonObject squad = new JsonObject();
+        squad.addProperty("sectorWatchActiveTicks", sectorTicks);
+        squad.addProperty("flankedWithoutAlertCount", flankedNoAlert);
+        squad.addProperty("armorBreaksCount", armorBreaks);
+        JsonObject tiers = new JsonObject();
+        tiers.addProperty("unarmed", gearUnarmed);
+        tiers.addProperty("noOrBrokenArmor", gearNoArmor);
+        tiers.addProperty("fullGear", gearFull);
+        squad.add("deathGearTierBreakdown", tiers);
+        root.add("squadAndGearMetrics", squad);
         JsonObject gear = new JsonObject();
         gear.addProperty("shotsFired", shotsFired);
         gear.addProperty("shotsHit", shotsHit);

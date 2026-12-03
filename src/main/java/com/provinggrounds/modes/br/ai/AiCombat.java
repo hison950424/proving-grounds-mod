@@ -575,7 +575,7 @@ final class AiCombat {
             case NEED_BOLT -> TaczBot.bolt(self);
             case NO_AMMO -> TaczBot.reload(self);
             case FAILED -> holdFireUntil = now + 10;
-            case FIRED -> AiMatchStatsTracker.shotFired(); // 計畫書 AD：不再有遠距離點射上限與強制停火，開停火由戰況條件決定
+            case FIRED -> AiMatchStatsTracker.shotFired(self.getUUID(), brain.target(), now); // 計畫書 AD：不再有遠距離點射上限與強制停火，開停火由戰況條件決定
             default -> {}
         }
     }

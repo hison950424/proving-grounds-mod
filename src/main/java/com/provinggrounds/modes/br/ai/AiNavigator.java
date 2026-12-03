@@ -529,7 +529,15 @@ final class AiNavigator {
             walkOnly = step.precise() || onStairs;
             careful = walkOnly || doorway || posture != AiPathfinder.Posture.STAND || forced != AiPathfinder.Posture.STAND;
             dir = h < 0.05 ? Vec3.ZERO : new Vec3(nx / h, 0, nz / h);
-            if (careful && !falling) dir = centerLine(step.pos(), dir);
+            Vec3 aim = step.pos();
+            if ((onStairs || doorway || self.serverLevel().getBlockState(cell).getBlock() instanceof net.minecraft.world.level.block.SlabBlock) && !falling) {
+                aim = corridorAim(step.pos(), dir); // 計畫書 AL-02：樓梯／半磚／門框：往通道中心偏 0.35 格
+                if (aim != step.pos()) {
+                    double ax = aim.x - self.getX(), az = aim.z - self.getZ(), al = Math.hypot(ax, az);
+                    if (al > 0.35) dir = new Vec3(ax / al, 0, az / al);
+                }
+            }
+            if (careful && !falling) dir = centerLine(aim, dir);
             openDoorsAhead();
             if (!falling) lowerIfBlocked(dir, step, now);
             if (forced.ordinal() > posture.ordinal()) posture = forced;
@@ -705,6 +713,23 @@ final class AiNavigator {
         Vec3 side = off.subtract(axis.scale(off.dot(axis)));
         if (side.lengthSqr() < 0.12 * 0.12) return straight;
         return straight.subtract(side.scale(3)).normalize();
+    }
+
+    /** 目標點兩側只有一側有牆（腳或頭的高度）時，往空的那側偏 0.35 格；兩側一樣就不動。 */
+    private Vec3 corridorAim(Vec3 to, Vec3 dir) {
+        if (dir.lengthSqr() < 0.01) return to;
+        Vec3 perp = new Vec3(-dir.z, 0, dir.x);
+        boolean left = walled(to.add(perp.scale(0.55))), right = walled(to.add(perp.scale(-0.55)));
+        return left == right ? to : to.add(perp.scale(left ? -0.35 : 0.35));
+    }
+
+    private boolean walled(Vec3 p) {
+        ServerLevel level = self.serverLevel();
+        for (double h : new double[] { 0.7, 1.4 }) {
+            BlockPos b = BlockPos.containing(p.x, p.y + h, p.z);
+            if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) return true;
+        }
+        return false;
     }
 
     private long holeStepTick = -100;

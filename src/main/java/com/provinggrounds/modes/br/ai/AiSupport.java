@@ -92,6 +92,7 @@ final class AiSupport {
      */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
         if (healing) return true;
+        if (brain.zoneRunUrgent()) return false; // AL-01：先跑圈
         if (breacher() != null || brain.effects.brainwashed()) return false; // 敵人貼臉：先打；洗腦：切不到醫療品
         float hp = self.getHealth() / self.getMaxHealth();
         boolean visible = threat != null && threat.visible;
@@ -190,7 +191,7 @@ final class AiSupport {
 
     /** 撤退找掩體找太久：目前位置還算安全就原地蹲下打藥。 */
     boolean startHealHere(@Nullable AiSenses.Contact threat) {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null
+        if (healing || brain.zoneRunUrgent() || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null
             || brain.effects.brainwashed()) return false;
         if (!safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) return false;
         healing = true;
@@ -307,7 +308,7 @@ final class AiSupport {
      * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。
      */
     boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
+        if (healing || brain.zoneRunUrgent() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
         double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
         double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;
         Inventory inv = self.getInventory();
@@ -408,6 +409,10 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
+        if (brain.zoneRunUrgent()) { // AL-01
+            stopHealing();
+            return false;
+        }
         // 打藥中只有敵人直接打到才中斷（毒圈扣血不算）；躲在自己放的煙裡時照打
         if (brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
             stopHealing();

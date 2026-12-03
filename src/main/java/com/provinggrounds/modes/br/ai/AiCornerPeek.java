@@ -99,6 +99,7 @@ final class AiCornerPeek {
         active = true;
         startedAt = now;
         jumped = false;
+        AiMatchStatsTracker.peekTriggered(self.getUUID(), variant, now);
         return true;
     }
 

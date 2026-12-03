@@ -73,6 +73,13 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### AI 圈外跑圈優先、防卡頓、撤退掩護、遙測 V2（計畫書 AL，尚未編譯）
+- **AL-01：** `AiBrain.zoneRunUrgent()`：圈外（或圈正在收、跑到下一圈＋4 秒打藥超過收縮倒數），血量 < 跑圈預計損血（距離＋2 格 ÷ 5 格/秒 × 每秒圈傷）＋4 → 中斷打藥、`doZoneRun` 最高優先全速跑圈；`AiSupport.startHealing／startZonePriorityHeal／startHealHere／tickHealing` 同步禁止原地讀條。沒有做「邊跑邊用瞬發補品」：專案醫療品都有讀條時間。
+- **AL-02：** `AiNavigator.corridorAim`：樓梯／半磚／門框路段，若目標點只有一側有牆，往空側偏 0.35 格；`AiBrain.microUnstick`：移動中連續 10 tick 水平位移 < 0.15 格（排除架點、讀條、使用物品、開箱、趴下、翻爬）→ 小跳＋垂直側移 0.35 格，冷卻 20 tick。
+- **AL-03：** 仲裁器首次切入 `RETREAT` 時呼叫 `AiBrain.onRetreatStart`：先丟煙（`combat.throwSmoke`，80 tick 內不重複）；丟不了且敵人 25 格內可見、可趴（AH-02）、頭頂與前方 1.5／3 格安全 → 朝掩體（沒掩體就遠離敵人）跳起、1～3 tick 空中趴下觸發 AH-01 飛撲。
+- **AL-04 遙測 V2（`AiMatchStatsTracker`，只在記憶體累加、對局結束寫入 JSON、新局清零）：** `retreatHealBreakdown` 增 `diedByZoneDamage`／`diedInCoverSplashOrWallbang`／`diedNoCoverFound`；新增 `deathCauses`、`peekStats`（五種身法 triggers／spottedAndFired／killsWithin3s／deathsWithin3s＋midairDiveTriggers）、`combatMetricsV2`、`squadAndGearMetrics`。
+  - 定義限制：「掩體內被炸／穿射」＝爆炸或燃燒傷害，或倒地時正在有遮蔽讀條階段（木柵欄穿射無法單獨辨識）；碎甲＝耐久已用 ≥80% 的防具突然從身上消失（只算 AI）；`flankedWithoutAlertCount`＝扇區警戒中、5 秒沒挨打、被 >60° 側後方打到；`sectorWatchActiveTicks` 以每隻 AI tick 累加。
+
 ### AI 轉角拉出新增「拉出後蹲下」與五向權重（計畫書 AK，尚未編譯）
 - `AiCornerPeek` 新增 `PEEK_THEN_CROUCH`：露頭取得視線（或抵達露身點）瞬間蹲下 30～50 tick（`wantsCrouch()`，由 `AiBrain` 套蹲下時併入），目標消滅／失去視線超過 5 tick／AI 死亡就提早解除；不走 ProneManager，不受 AH-02 冷卻。
 - 權重（直接／跳拉／蹲下／趴下／跳趴）：惡夢、強 近中距 20×5，遠距 45/10/25/15/5；中 近中距 45/10/25/15/5，遠距 65/5/20/10/0；弱 100% 直接。

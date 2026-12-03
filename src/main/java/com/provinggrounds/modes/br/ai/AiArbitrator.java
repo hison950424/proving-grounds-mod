@@ -297,8 +297,12 @@ final class AiArbitrator {
         if (state == null || (want != state && !dwelling && (urgent || now >= lockUntil))) {
             if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
             if (state != want) switchTo(null, context(target)); // 換主狀態：先中止上一個模組
+            State previous = state;
             state = want;
-            if (want == State.RETREAT) retreatSince = now;
+            if (want == State.RETREAT) {
+                retreatSince = now;
+                if (previous != State.RETREAT) brain.onRetreatStart(target); // 計畫書 AL-03：撤退瞬間封煙／飛撲
+            }
             if (want == State.COVER) brain.combat.requestCoverSearch(); // 進入掩體對槍：先找掩體
             variant = Variant.NONE;
             variantUntil = 0;

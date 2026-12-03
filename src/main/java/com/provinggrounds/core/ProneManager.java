@@ -145,6 +145,7 @@ public final class ProneManager {
             speed = 0.1;
         }
         DIVING.put(id, dir.scale(speed * 2.0)); // +100%
+        if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDive(); // AL-04
     }
 
     /** 對局結束、死亡、重生、切模式、換附身：同一 tick 清空飛撲旗標與全部冷卻。 */

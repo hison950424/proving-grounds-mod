@@ -169,6 +169,7 @@ final class AiBrain {
         stationary = false;
         nav.priority = 1;
         nav.resetOutputs();
+        AiMatchStatsTracker.gearTick(self); // AL-04 裝備快照／碎甲
         nav.clearRefusal();
         focus = null;
         combatFocus = false;
@@ -311,6 +312,8 @@ final class AiBrain {
     // 這 tick 的情境
     private BattleRoyaleMode br;
     @Nullable private AiSenses.Contact target;
+
+    @Nullable AiSenses.Contact target() { return target; }
     @Nullable private Circle circle;
 
     /** 自己小隊被偵測器掃到，提高警覺到這個時間（手上保持拿槍）。 */
@@ -394,6 +397,13 @@ final class AiBrain {
             interrupt = true;
         }
         threat.update(target);
+        if (!status.blind && !status.hazard && zoneRunUrgent()) { // AL-01：血量撐不到安全區：中斷打藥、最高優先跑圈
+            support.interruptHealing();
+            if (run(urgentZoneRun)) {
+                choose(urgentZoneRun);
+                return;
+            }
+        }
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
@@ -423,6 +433,8 @@ final class AiBrain {
         }
         tactic = null;
     }
+
+    private final BooleanSupplier urgentZoneRun = this::doZoneRun;
 
     private void choose(BooleanSupplier option) {
         if (option != tactic) tacticStart = now;
@@ -483,6 +495,26 @@ final class AiBrain {
         focus = null;
         combatFocus = false;
         TaczBot.aim(self, false);
+    }
+
+    /**
+     * 計畫書 AL-01：跑圈優先。在圈外（或圈正在收、趕到下一圈＋打藥時間超過收縮倒數）時，
+     * 目前血量撐不住「跑進安全區的預計損血＋4 點餘裕」就回傳 true：禁止原地讀條，全速跑圈。
+     */
+    boolean zoneRunUrgent() {
+        if (circle == null || !circle.started()) return false;
+        double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
+        if (dps <= 0) return false;
+        final double speed = 5.0, healSeconds = 4.0; // 格／秒、估計醫療讀條秒數
+        double dist;
+        if (outsideZone()) {
+            dist = circle.distanceOutside(self.getX(), self.getZ()) + 2;
+        } else {
+            if (!circle.isShrinking() || !shouldMoveIn(circle) || circle.nextRadius() < 0) return false;
+            dist = Math.max(0, Math.hypot(self.getX() - circle.nextX(), self.getZ() - circle.nextZ()) - circle.nextRadius()) + 2;
+            if (dist / speed + healSeconds <= circle.secondsLeft()) return false;
+        }
+        return self.getHealth() < dist / speed * dps + 4.0;
     }
 
     private boolean outsideZone() {
@@ -608,11 +640,12 @@ final class AiBrain {
     }
 
     private boolean doZoneRun() {
-        if (!outsideZone() || (target != null && target.visible)) return false;
+        boolean urgentRun = zoneRunUrgent();
+        if (!urgentRun && (!outsideZone() || (target != null && target.visible))) return false;
         loot.interrupt();
         nav.priority = 2;
         support.zoneSpecials();
-        if (support.startZoneHealing(circle, target)) {
+        if (!urgentRun && support.startZoneHealing(circle, target)) {
             state = "毒圈打藥";
         } else if (breach.tickEscape(circle)) {
             state = "炸牆脫困";
@@ -1402,6 +1435,13 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         if (amount >= AiConfig.emergencyHit()) arbitrator.interrupt(); // 重創：允許打破主狀態鎖定
+        // AL-04：扇區警戒中（最近 1 秒內）、5 秒內沒挨打過，卻被側面／背後（>60°）開第一槍
+        if (t - lastSectorTick <= 20 && (lastEnemyHit < 0 || t - lastEnemyHit > 100) && source.getEntity() instanceof net.minecraft.server.level.ServerPlayer from
+            && from != self && !TeamManager.get().isSameTeam(from.getUUID(), self.getUUID())) {
+            Vec3 to = from.position().subtract(self.position()).multiply(1, 0, 1);
+            Vec3 face = Vec3.directionFromRotation(0, self.getYHeadRot());
+            if (to.lengthSqr() > 0.01 && to.normalize().dot(face) < 0.5) AiMatchStatsTracker.flankedWithoutAlert();
+        }
         // 受擊寫進敵情表：近距離知道位置，遠距離只知道偏移過的大概區域
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
             && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
@@ -1665,6 +1705,7 @@ final class AiBrain {
 
     /** AG-04：這 tick 正在看自己的警戒扇區（此時不做原本的左右 45° 擺頭）。 */
     private boolean sectorActive;
+    private long lastSectorTick = -1000;
     private float sweepOffset;
     private long nextSweep;
 
@@ -1692,6 +1733,74 @@ final class AiBrain {
         }
         look(center + sweepOffset, 0);
         sectorActive = true;
+        lastSectorTick = now;
+        AiMatchStatsTracker.sectorWatchTick();
+    }
+
+    // ── 計畫書 AL-02／AL-03 ──
+    private long nextEvasionSmoke, evadeDiveAt = -1000, microCooldown, stillSince = -1;
+    private Vec3 evadeDir = Vec3.ZERO, stillAt = Vec3.ZERO;
+
+    /** AL-03：首次切進撤退打藥的瞬間：有煙且 80 tick 內沒封煙就封煙，否則敵人 25 格內可見、地形安全時朝遠離方向跳趴飛撲。 */
+    void onRetreatStart(@Nullable AiSenses.Contact threat) {
+        if (threat == null) return;
+        Vec3 from = threat.predicted(now);
+        if (now >= nextEvasionSmoke && combat.throwSmoke(combat.selfScreen(from))) {
+            nextEvasionSmoke = now + 80;
+            return;
+        }
+        if (!threat.visible || from.distanceToSqr(self.position()) > 25 * 25 || !self.onGround()
+            || !com.provinggrounds.core.ProneManager.canProneNow(self)) return;
+        Vec3 away = self.position().subtract(from).multiply(1, 0, 1);
+        Vec3 spot = combat.coverPosition();
+        if (spot != null && spot.distanceToSqr(self.position()) > 4) away = spot.subtract(self.position()).multiply(1, 0, 1);
+        if (away.lengthSqr() < 0.01) return;
+        Vec3 d = away.normalize();
+        var level = self.serverLevel();
+        if (!level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0))) return; // 頭頂淨空
+        for (double k : new double[] { 1.5, 3.0 }) { // 前方立足地
+            if (!level.noCollision(self, self.getBoundingBox().move(d.x * k, 0.6, d.z * k))) return;
+            net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(self.getX() + d.x * k, self.getY(), self.getZ() + d.z * k);
+            boolean floor = false;
+            for (int dy = 0; dy <= 2 && !floor; dy++) {
+                net.minecraft.core.BlockPos b = at.below(dy + 1);
+                floor = level.getBlockState(b).isFaceSturdy(level, b, net.minecraft.core.Direction.UP)
+                    && !level.getFluidState(at.below(dy)).is(net.minecraft.tags.FluidTags.LAVA);
+            }
+            if (!floor) return;
+        }
+        evadeDir = d;
+        evadeDiveAt = now;
+    }
+
+    /** AL-03 撤退飛撲進行中：第 0 tick 起跳，1～3 tick 空中趴下（ProneManager 啟動 AH-01 飛撲）。 */
+    private void applyEvadeDive() {
+        long since = now - evadeDiveAt;
+        if (since < 0 || since > 12 || (since > 4 && self.onGround())) return;
+        move = evadeDir;
+        if (since == 0) jump = true;
+        else wantProne = true;
+    }
+
+    /** AL-02：移動中連續 10 tick 水平位移不到 0.15 格（排除架點、讀條、使用物品）：小跳＋垂直側移 0.35 格，冷卻 20 tick。 */
+    private void microUnstick() {
+        if (move.lengthSqr() < 0.04 || stationary || self.isUsingItem() || support.isHealing() || loot.opening() || self.isPassenger()
+            || self.getPose() == Pose.SWIMMING || nav.forceYaw != null || overridesMovement()) {
+            stillSince = -1;
+            return;
+        }
+        if (stillSince < 0 || Math.hypot(self.getX() - stillAt.x, self.getZ() - stillAt.z) >= 0.15) {
+            stillSince = now;
+            stillAt = self.position();
+            return;
+        }
+        if (now - stillSince < 10 || now < microCooldown || !self.onGround()) return;
+        microCooldown = now + 20;
+        stillSince = -1;
+        Vec3 side = new Vec3(-move.z, 0, move.x).normalize().scale(self.getRandom().nextBoolean() ? 0.35 : -0.35);
+        if (!self.serverLevel().noCollision(self, self.getBoundingBox().move(side))) side = side.scale(-1);
+        self.move(MoverType.SELF, side);
+        jump = true;
     }
 
     private void apply() {
@@ -1767,6 +1876,8 @@ final class AiBrain {
             crouching = false;
             sprint = true;
         }
+        microUnstick();
+        applyEvadeDive();
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
             || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH || peek.wantsCrouch();
