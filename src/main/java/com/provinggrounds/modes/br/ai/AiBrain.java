@@ -1758,7 +1758,7 @@ final class AiBrain {
         Vec3 d = away.normalize();
         var level = self.serverLevel();
         if (!level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0))) return; // 頭頂淨空
-        for (double k : new double[] { 1.5, 3.0 }) { // 前方立足地
+        for (double k : new double[] { 1.5, 2.5, 3.5 }) { // 前方立足地（AM-03：檢查到 3.5 格）
             if (!level.noCollision(self, self.getBoundingBox().move(d.x * k, 0.6, d.z * k))) return;
             net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(self.getX() + d.x * k, self.getY(), self.getZ() + d.z * k);
             boolean floor = false;
@@ -1771,6 +1771,7 @@ final class AiBrain {
         }
         evadeDir = d;
         evadeDiveAt = now;
+        com.provinggrounds.core.ProneManager.setMoveIntent(self, d); // AM-03：撤退方向寫入飛撲採樣
     }
 
     /** AL-03 撤退飛撲進行中：第 0 tick 起跳，1～3 tick 空中趴下（ProneManager 啟動 AH-01 飛撲）。 */

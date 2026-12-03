@@ -19,7 +19,7 @@ import java.util.List;
  *     向左或右 1.5～3.0 格橫移就能取得對敵視線 → 進入拉出。全程面朝敵人預瞄（頭胸高度），橫向側移（垂直視線）切出掩體邊緣；
  *     一旦任一 Hitbox 取得視線，仲裁器自然交給交戰模組開火（沿用 AiReactionHelper／偏好部位 0 tick 轉移）。
  *   AI-02 四種身法：直接拉出／跳拉（距邊緣約 0.6～1.0 格起跳）／拉出後趴下（取得視線或抵達露身點立刻趴）／跳趴拉出（起跳後 1～2 tick 空中趴下，
- *     沿橫移方向獲得 AH-01 的 +100% 飛撲加速，落地維持趴地）。趴下一律走 ProneManager（AH-02 冷卻同一套，不繞後門）。
+ *     沿橫移方向獲得 AM 的移動方向飛撲（3.0x、2.0x 重力；前方立足地面查到 3.5 格），落地維持趴地）。趴下一律走 ProneManager（AH-02 冷卻同一套，不繞後門）。
  *   AI-03 權重（依難度與距離 D）與降級：趴下冷卻未過→降級；頭頂不足 1 格→不跳；拉出點與前方 2 格沒立足地→不用進階身法；
  *     每次拉出後 40～60 tick 行為冷卻。
  * 執行者：AiArbitrator（search 階段呼叫 {@link #module}）；趴下姿勢由 AiBrain 套用時額外詢問 {@link #wantsProne}。
@@ -170,12 +170,14 @@ final class AiCornerPeek {
         boolean floorAhead = hasFloor(level, dest.add(dir.scale(2.0)));
         boolean canJump = floorAhead && level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0)); // 頭頂 1 格＋前方 2 格立足
         boolean canProne = ProneManager.canProneNow(self); // AH-02 冷卻
+        // AM-03：飛撲 3.0x，跳趴前方立足地面要檢查到 3.5 格
+        boolean diveFloor = floorAhead && hasFloor(level, dest.add(dir.scale(1.0))) && hasFloor(level, dest.add(dir.scale(3.5)));
         // 降級鏈：被擋時優先降成「拉出後蹲下」（不受趴下冷卻與跳躍淨空限制，只要前方有立足地），其次直接拉出
         Variant fallback = floorAhead ? Variant.PEEK_THEN_CROUCH : Variant.NORMAL_PEEK;
         switch (v) {
             case JUMP_PEEK -> { if (!canJump) v = fallback; }
             case PEEK_THEN_PRONE -> { if (!canProne) v = fallback; }
-            case JUMP_PRONE_DIVE_PEEK -> { if (!canJump) v = fallback; else if (!canProne) v = Variant.JUMP_PEEK; }
+            case JUMP_PRONE_DIVE_PEEK -> { if (!canJump) v = fallback; else if (!canProne || !diveFloor) v = Variant.JUMP_PEEK; }
             case PEEK_THEN_CROUCH -> { if (!floorAhead) v = Variant.NORMAL_PEEK; }
             default -> { }
         }
@@ -204,6 +206,7 @@ final class AiCornerPeek {
             brain.jump = true;
             jumped = true;
             jumpTick = now;
+            if (variant == Variant.JUMP_PRONE_DIVE_PEEK) ProneManager.setMoveIntent(self, dir); // AM-03：沿轉角開口方向飛撲
         }
         if (variant == Variant.JUMP_PRONE_DIVE_PEEK && jumped && !self.onGround() && now - jumpTick >= 1 && now - jumpTick <= 3) {
             proneHold = now + 40; // 離地 1～2 tick 後空中趴下 → ProneManager 啟動 AH-01 飛撲

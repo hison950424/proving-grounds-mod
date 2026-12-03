@@ -23,8 +23,9 @@ import java.util.*;
  *   站起來：頭上要有空間，否則提示「上方空間不足」。
  *   計畫書 AH-02（兩段式起臥冷卻）：站起來要「完全接觸地面」（空中趴下後凍結、落地當 tick 才開始倒數起身冷卻）；
  *   站起來後要「姿勢真的恢復站立」才開始倒數再趴下冷卻（站穩前凍結、不能中途再趴下）。冷卻秒數沿用 prone.cooldown_seconds_v2（預設 0.5 秒＝10 tick）。
- *   計畫書 AH-01（空中飛撲）：站立／蹲下起跳後在空中趴下 → 水平速度 ×2（沿當下水平移動方向，沒有速度就沿視角），維持到落地當 tick 結束；
- *   已趴地直接起跳不觸發；與其他加速取較大值（Math.max）不相乘。玩家與 AI 都走這裡（AI 也是呼叫 toggle）。
+ *   計畫書 AH-01／AM（空中趴下）：站立／蹲下起跳後在空中趴下。有水平移動 → 移動方向飛撲（鎖定方向、水平 3.0x、可自由轉頭）；
+ *   原地垂直起跳 → 不飛撲、空中操控 2.0x。兩者重力 2.0x，落地當 tick 結束。已趴地直接起跳不套用。
+ *   玩家的移動由客戶端套用（DiveStatePacket → ClientDive），AI 由伺服器套用；玩家與 AI 都走 toggle。
  *   上述狀態出現時（例如被擊倒、搭上飛機）自動解除趴下。
  *   趴下名單有變動就廣播給所有玩家（ProneSyncPacket），各客戶端自己套用姿勢與放慢動畫。
  * 執行者：伺服器（WorldEvents 每 tick 呼叫 tick()；客戶端按鍵經 ProneTogglePacket 呼叫 toggle()）。
@@ -42,8 +43,16 @@ public final class ProneManager {
     private static final Map<UUID, Long> REPRONE_AT = new HashMap<>();
     /** 上一次在地面時是不是趴著（已趴地直接起跳不算飛撲）。 */
     private static final Set<UUID> GROUND_PRONE = new HashSet<>();
-    /** 空中飛撲中：水平速度向量（已含 ×2）。 */
-    private static final Map<UUID, net.minecraft.world.phys.Vec3> DIVING = new HashMap<>();
+    /** 空中趴下中（計畫書 AM）：dive＝移動方向飛撲，否則原地跳趴；兩者都有 2.0x 重力。 */
+    private record Air(boolean dive, net.minecraft.world.phys.Vec3 dir, double base) {}
+    private static final Map<UUID, Air> DIVING = new HashMap<>();
+    /** AI 指定的移動方向（轉角橫向拉出、撤退飛撲），到指定遊戲刻前有效。 */
+    private static final Map<UUID, Map.Entry<net.minecraft.world.phys.Vec3, Long>> INTENT = new HashMap<>();
+    /** 基準水平速度的上下限（格／tick：步行～衝刺跳）。 */
+    private static final double BASE_MIN = 0.2158, BASE_MAX = 0.40;
+
+    /** 客戶端回報的移動資訊（玩家移動以客戶端為準，伺服器端的玩家速度不可靠）。 */
+    public record MoveHint(boolean moving, double dx, double dz, double speed) {}
     /** AI 穿孔洞跳趴（AE-04）不當飛撲：到這個遊戲刻前不觸發。 */
     private static final Map<UUID, Long> NO_DIVE_UNTIL = new HashMap<>();
     private static boolean dirty;
@@ -63,7 +72,9 @@ public final class ProneManager {
      * toCrouch＝趴著按蹲下鍵（AJ-02）：沒趴著就忽略（蹲下鍵絕不會讓人趴下）；
      * 照 AH-02 起身冷卻校驗，頭頂要有蹲下姿態（1.5 格）的淨空，通過後解除趴下，之後蹲下鍵還按著就是蹲下姿態。
      */
-    public static void toggle(ServerPlayer p, boolean toCrouch) {
+    public static void toggle(ServerPlayer p, boolean toCrouch) { toggle(p, toCrouch, null); }
+
+    public static void toggle(ServerPlayer p, boolean toCrouch, @javax.annotation.Nullable MoveHint hint) {
         if (!PGConfig.SERVER.proneEnabled.get()) return;
         if (toCrouch && !PRONE.contains(p.getUUID())) return;
         long now = p.level().getGameTime();
@@ -108,7 +119,7 @@ public final class ProneManager {
             if (inAir) {
                 AIR_PRONE.add(id);          // 落地當 tick 才開始倒數起身冷卻
                 STAND_AT.put(id, Long.MAX_VALUE);
-                tryStartDive(p, now);
+                tryStartDive(p, now, hint);
             } else {
                 STAND_AT.put(id, now + cooldownTicks());
             }
@@ -127,35 +138,79 @@ public final class ProneManager {
     /** AE-04：AI 穿孔洞時的跳趴不要當成空中飛撲。 */
     public static void suppressDive(UUID id, long untilTick) { NO_DIVE_UNTIL.put(id, untilTick); }
 
-    /** AH-01：站立／蹲下起跳、空中切換趴下 → 啟動飛撲（水平速度 ×2，沿當下水平移動方向）。 */
-    private static void tryStartDive(ServerPlayer p, long now) {
+    /** AI 下一次空中趴下要用的移動方向（水平單位向量），20 tick 內有效。 */
+    public static void setMoveIntent(ServerPlayer p, net.minecraft.world.phys.Vec3 dir) {
+        INTENT.put(p.getUUID(), Map.entry(dir, p.level().getGameTime() + 20));
+    }
+
+    /**
+     * 計畫書 AM：站立／蹲下起跳、空中切換趴下。有水平移動 → 移動方向飛撲（鎖定方向、水平 3.0x）；
+     * 原地垂直起跳 → 非飛撲空中趴下（空中操控 2.0x）。兩者都套 2.0x 重力直到落地。
+     */
+    private static void tryStartDive(ServerPlayer p, long now, @javax.annotation.Nullable MoveHint hint) {
         UUID id = p.getUUID();
         if (GROUND_PRONE.contains(id)) return;                        // 趴著直接起跳
         Long no = NO_DIVE_UNTIL.get(id);
-        if (no != null && now <= no) return;
+        if (no != null && now <= no) return;                          // AE-04 穿孔洞：完全不套
         if (p.isFallFlying() || p.getAbilities().flying || p.onClimbable() || p.isInWater() || p.isPassenger()) return;
-        net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
-        net.minecraft.world.phys.Vec3 h = new net.minecraft.world.phys.Vec3(v.x, 0, v.z);
-        double speed = h.length();
-        net.minecraft.world.phys.Vec3 dir;
-        if (speed > 0.02) {
-            dir = h.scale(1.0 / speed);
-        } else {
-            dir = net.minecraft.world.phys.Vec3.directionFromRotation(0, p.getYRot()); // 零向量 → 水平視角朝向
-            speed = 0.1;
+        boolean ai = p instanceof com.provinggrounds.modes.br.ai.AiPlayer;
+        boolean moving = false;
+        net.minecraft.world.phys.Vec3 dir = net.minecraft.world.phys.Vec3.ZERO;
+        double speed = 0;
+        if (ai) {
+            net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
+            double h = Math.hypot(v.x, v.z);
+            var want = INTENT.remove(id);
+            if (want != null && now <= want.getValue()) {
+                moving = true;
+                dir = want.getKey();
+                speed = h;
+            } else if (h > 0.05) {
+                moving = true;
+                dir = new net.minecraft.world.phys.Vec3(v.x / h, 0, v.z / h);
+                speed = h;
+            }
+        } else if (hint != null && hint.moving()) {
+            double len = Math.hypot(hint.dx(), hint.dz());
+            if (len > 0.01 && Double.isFinite(len) && Double.isFinite(hint.speed())) {
+                moving = true;
+                dir = new net.minecraft.world.phys.Vec3(hint.dx() / len, 0, hint.dz() / len);
+                speed = hint.speed();
+            }
         }
-        DIVING.put(id, dir.scale(speed * 2.0)); // +100%
-        if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDive(); // AL-04
+        Air air = new Air(moving, dir, Math.max(BASE_MIN, Math.min(BASE_MAX, speed)));
+        DIVING.put(id, air);
+        if (ai) {
+            if (moving) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDive(); // AL-04
+        } else {
+            PGNetwork.sendTo(p, new com.provinggrounds.network.DiveStatePacket(true, air.dive(), dir.x, dir.z, air.base()));
+        }
+    }
+
+    /** AI（伺服器端移動）逐 tick 套用；玩家由客戶端 ClientDive 套用同一套公式。 */
+    private static void applyAirPhysics(ServerPlayer p, Air air) {
+        net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
+        double y = v.y - 0.08; // 2.0x 重力
+        if (air.dive()) {
+            p.setDeltaMovement(air.dir().x * air.base() * 3.0, y, air.dir().z * air.base() * 3.0);
+        } else {
+            double sin = Math.sin(Math.toRadians(p.getYRot())), cos = Math.cos(Math.toRadians(p.getYRot()));
+            double x = p.xxa * cos - p.zza * sin, z = p.zza * cos + p.xxa * sin;
+            p.setDeltaMovement(v.x + x * 0.02, y, v.z + z * 0.02); // 空中操控 2.0x
+        }
     }
 
     /** 對局結束、死亡、重生、切模式、換附身：同一 tick 清空飛撲旗標與全部冷卻。 */
     private static void forget(UUID id) {
         STAND_AT.remove(id); AIR_PRONE.remove(id); STANDING_UP.remove(id); REPRONE_AT.remove(id);
-        GROUND_PRONE.remove(id); DIVING.remove(id); NO_DIVE_UNTIL.remove(id);
+        GROUND_PRONE.remove(id); DIVING.remove(id); NO_DIVE_UNTIL.remove(id); INTENT.remove(id);
     }
 
     /** 立刻解除趴下（遊戲開始／結束還原時用）；不動姿勢以外的東西。 */
     public static void clear(ServerPlayer p) {
+        if (DIVING.containsKey(p.getUUID()) && !(p instanceof com.provinggrounds.modes.br.ai.AiPlayer)) {
+            PGNetwork.sendTo(p, new com.provinggrounds.network.DiveStatePacket(false, false, 0, 0, 0));
+        }
         forget(p.getUUID());
         if (PRONE.remove(p.getUUID())) {
             if (!BRDowned.isDowned(p)) p.setForcedPose(null);
@@ -204,19 +259,12 @@ public final class ProneManager {
                 if (PRONE.contains(sid)) GROUND_PRONE.add(sid); else GROUND_PRONE.remove(sid);
                 if (AIR_PRONE.remove(sid)) STAND_AT.put(sid, now + cooldownTicks()); // 第一段：落地當 tick 才開始倒數
             }
-            net.minecraft.world.phys.Vec3 dv = DIVING.get(sid);
-            if (dv != null) {
+            Air air = DIVING.get(sid);
+            if (air != null) {
                 if (grounded || !PRONE.contains(sid) || sp.isFallFlying()) {
-                    DIVING.remove(sid); // 落地當 tick 立刻結束，不加滑行
-                } else {
-                    net.minecraft.world.phys.Vec3 cur = sp.getDeltaMovement();
-                    // 與其他水平加速取較大值，不相乘
-                    if (Math.hypot(cur.x, cur.z) < dv.horizontalDistance() - 1.0E-4 || cur.x * dv.x + cur.z * dv.z <= 0) {
-                        sp.setDeltaMovement(dv.x, cur.y, dv.z);
-                        if (!(sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) && sp.connection != null) {
-                            sp.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(sp));
-                        }
-                    }
+                    DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
+                } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
+                    applyAirPhysics(sp, air);
                 }
             }
         }

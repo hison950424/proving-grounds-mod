@@ -1,0 +1,91 @@
+package com.provinggrounds.ui;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.ClientDiveData;
+import com.provinggrounds.network.ProneTogglePacket;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/**
+ * 檔案: ClientDive.java
+ * 目的: 計畫書 AM（只在客戶端）：
+ *   - 按趴下鍵時回報「實際移動方向」（水平速度，沒有速度就用方向鍵輸入；起跳時有移動也算），伺服器據此決定飛撲或原地跳趴。
+ *   - 收到伺服器的空中趴下狀態後逐 tick 套用：飛撲＝沿鎖定方向 3.0x（可自由轉頭）；原地跳趴＝空中操控 2.0x；兩者多加 -0.08 重力。
+ *     落地／入水／攀爬／上載具／飛行／死亡／觀戰的當 tick 立即停止。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+public final class ClientDive {
+
+    private static ClientDiveData.State state;
+    private static LocalPlayer owner;
+    private static Vec3 takeoffDir = Vec3.ZERO;
+    private static double takeoffSpeed;
+    private static boolean takeoffMoving;
+
+    private ClientDive() {}
+
+    /** 方向鍵輸入換成世界水平向量（跟原版 moveRelative 同一個旋轉）。 */
+    private static Vec3 inputWorld(LocalPlayer p) {
+        float side = p.input.leftImpulse, fwd = p.input.forwardImpulse;
+        double sin = Math.sin(Math.toRadians(p.getYRot())), cos = Math.cos(Math.toRadians(p.getYRot()));
+        return new Vec3(side * cos - fwd * sin, 0, fwd * cos + side * sin);
+    }
+
+    /** 趴下鍵要送出的封包（附目前／起跳時的實際移動方向）。 */
+    public static ProneTogglePacket togglePacket(LocalPlayer p) {
+        Vec3 v = p.getDeltaMovement();
+        double speed = Math.hypot(v.x, v.z);
+        Vec3 in = inputWorld(p);
+        if (speed > 0.05) return new ProneTogglePacket(false, true, v.x / speed, v.z / speed, speed);
+        if (in.lengthSqr() > 1.0e-4) {
+            Vec3 d = in.normalize();
+            return new ProneTogglePacket(false, true, d.x, d.z, speed);
+        }
+        if (!p.onGround() && takeoffMoving) return new ProneTogglePacket(false, true, takeoffDir.x, takeoffDir.z, takeoffSpeed);
+        return new ProneTogglePacket(false, false, 0, 0, 0);
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.isPaused()) {
+            if (p == null) state = null;
+            return;
+        }
+        if (p.onGround()) { // 記住起跳那一刻有沒有在移動
+            Vec3 v = p.getDeltaMovement();
+            double speed = Math.hypot(v.x, v.z);
+            Vec3 in = inputWorld(p);
+            takeoffMoving = speed > 0.05 || in.lengthSqr() > 1.0e-4;
+            takeoffDir = speed > 0.05 ? new Vec3(v.x / speed, 0, v.z / speed) : in.lengthSqr() > 1.0e-4 ? in.normalize() : Vec3.ZERO;
+            takeoffSpeed = speed;
+        }
+        if (ClientDiveData.takeStop()) state = null;
+        ClientDiveData.State next = ClientDiveData.takePending();
+        if (next != null) {
+            state = next;
+            owner = p;
+        }
+        if (state == null) return;
+        if (p != owner || !p.isAlive() || p.isSpectator() || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger()
+            || p.isFallFlying() || p.getAbilities().flying) {
+            state = null;
+            return;
+        }
+        Vec3 v = p.getDeltaMovement();
+        double y = v.y - 0.08; // 2.0x 重力
+        if (state.dive()) {
+            p.setDeltaMovement(state.dx() * state.base() * 3.0, y, state.dz() * state.base() * 3.0);
+        } else {
+            Vec3 extra = inputWorld(p).scale(0.02); // 再給一份原版空中加速度＝2.0x
+            p.setDeltaMovement(v.x + extra.x, y, v.z + extra.z);
+        }
+    }
+}

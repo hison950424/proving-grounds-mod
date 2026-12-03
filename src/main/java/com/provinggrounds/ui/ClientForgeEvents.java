@@ -99,7 +99,7 @@ public final class ClientForgeEvents {
             if (now - lastProneRequest < 250) continue;
             // 計畫書 10：在空中就可以直接趴下（移除 onGround 限制）
             lastProneRequest = now;
-            PGNetwork.sendToServer(new com.provinggrounds.network.ProneTogglePacket());
+            PGNetwork.sendToServer(ClientDive.togglePacket(mc.player)); // 計畫書 AM：附實際移動方向
         }
         // 計畫書 AJ-02：趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下；蹲下鍵不會讓人趴下，也沒有連按偵測）
         boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null;

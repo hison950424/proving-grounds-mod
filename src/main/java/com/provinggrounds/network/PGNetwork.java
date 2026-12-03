@@ -157,6 +157,8 @@ public final class PGNetwork {
             SyncPossessedTargetPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 附身目標的唯讀快照（計畫書 Y-01，單點定向）
         CHANNEL.registerMessage(id++, PossessMenuPacket.class, PossessMenuPacket::encode, PossessMenuPacket::decode,
             PossessMenuPacket::handle, Optional.empty()); // 跑酷塔隊友觀戰選單（計畫書 Y-03，雙向）
+        CHANNEL.registerMessage(id++, DiveStatePacket.class, DiveStatePacket::encode, DiveStatePacket::decode,
+            DiveStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 空中趴下移動規則（計畫書 AM）
 
     }
 
