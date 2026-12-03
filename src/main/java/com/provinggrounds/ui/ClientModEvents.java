@@ -46,6 +46,7 @@ public final class ClientModEvents {
         event.registerAboveAll("item_wheel", ClientWheel.OVERLAY);
         event.registerAboveAll("enemy_scanner", com.provinggrounds.special.client.ClientScanner.OVERLAY); // 敵人偵測器方位提示
         event.registerAboveAll("compass", Compass.OVERLAY);
+        event.registerAboveAll("possess_hud", PossessHud.OVERLAY); // 附身觀戰的快捷欄與狀態（計畫書 Y-02）
         event.registerAboveAll("damage_indicator", DamageIndicator.OVERLAY);
         event.registerBelowAll("gas_haze", com.provinggrounds.special.client.ClientSpecial.GAS_OVERLAY); // 毒氣薄霧（在所有 HUD 下面）
         event.registerAboveAll("interact_hint", ClientInteract.HINT_OVERLAY); // 準星下方的 F 互動提示
@@ -93,5 +94,6 @@ public final class ClientModEvents {
         event.register(ClientInteract.INTERACT); // 互動（預設 F；計畫書 5）
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）
         event.register(ClientPing.KEY); // 標點（預設 X）
+        event.register(PossessMenuScreen.KEY); // 跑酷塔隊友觀戰選單（預設 H）
     }
 }

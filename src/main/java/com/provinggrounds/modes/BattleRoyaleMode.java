@@ -2144,7 +2144,7 @@ public class BattleRoyaleMode {
         com.provinggrounds.venue.Venue parkour = com.provinggrounds.venue.VenueManager.byId("parkour");
         if (parkour != null) {
             com.provinggrounds.venue.VenueManager.enter(sp, parkour, false);
-            sp.sendSystemMessage(Component.literal("[競技] 你已淘汰並傳送至跑庫塔（本局結束後將自動結算排位積分）。")
+            sp.sendSystemMessage(Component.literal("[競技] 你已淘汰並傳送至跑庫塔（本局結束後將自動結算排位積分；按 H 可觀戰還活著的隊友）。")
                 .withStyle(ChatFormatting.YELLOW));
         } else {
             sp.sendSystemMessage(Component.literal("[競技] 你已淘汰並返回大廳（本局結束後將自動結算排位積分）。")

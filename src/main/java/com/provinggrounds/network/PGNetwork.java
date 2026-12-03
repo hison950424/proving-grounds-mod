@@ -153,6 +153,10 @@ public final class PGNetwork {
             ReviveProgressPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 非大逃殺模式的扶起讀條（計畫書 V-04）
         CHANNEL.registerMessage(id++, MapDeathMarkSyncPacket.class, MapDeathMarkSyncPacket::encode, MapDeathMarkSyncPacket::decode,
             MapDeathMarkSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 同隊隊友死亡位置（計畫書 V-06）
+        CHANNEL.registerMessage(id++, SyncPossessedTargetPacket.class, SyncPossessedTargetPacket::encode, SyncPossessedTargetPacket::decode,
+            SyncPossessedTargetPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 附身目標的唯讀快照（計畫書 Y-01，單點定向）
+        CHANNEL.registerMessage(id++, PossessMenuPacket.class, PossessMenuPacket::encode, PossessMenuPacket::decode,
+            PossessMenuPacket::handle, Optional.empty()); // 跑酷塔隊友觀戰選單（計畫書 Y-03，雙向）
 
     }
 
