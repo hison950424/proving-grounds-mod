@@ -45,11 +45,11 @@ final class AiCombat {
 
     private long holdFireUntil;
     private boolean wasReloading;
-    /** 遠距離點射已經打了幾發、這一輪打幾發。 */
-    private int burst, burstLimit = 4;
-    // 敵人剛縮回時的補射
-    private long suppressSeen = -1, nextSuppress;
-    private int suppressLeft;
+    /** 計畫書 AD：掩體後短暫壓制窗口——哪一次「最後看到」的時間、這次窗口抽到幾 tick（10～20）。 */
+    private long suppressSeen = -1;
+    private int suppressLen;
+    /** 最近一次處於「看得到敵人」交火的 tick（探頭是否仍在交火用）。 */
+    private long lastFightTick = -100;
     /** 同一側掩體打多久要換位（每次找到掩體時抽）。 */
     private int swapTicks = 70;
     /** 下一次投擲走高拋（越過矮牆、反斜坡）。 */
@@ -246,6 +246,7 @@ final class AiCombat {
     /** 對目標採取行動。回傳 false = 這 tick 不管他（讓出給其他行為）。 */
     boolean engage(AiSenses.Contact c, boolean pursuit) {
         if (c.visible) return fight(c);
+        if (suppressiveTail(c)) return true;
         long hidden = brain.now - c.seenTick;
         double gap = self.position().distanceTo(c.pos);
         if (hidden <= PRE_AIM_TICKS && !c.shared && !c.rough && gap > 2.5 && gap < 40 && bestGunSlot(gap) >= 0) return holdAngle(c, gap);
@@ -312,29 +313,37 @@ final class AiCombat {
         TaczBot.aim(self, !hiding && dist > 8);
         brain.sprint = false;
         brain.holdStill();
-        if (!hiding && !suppressLeftover(c, dist)) tryGrenades(c, c.pos, dist);
+        if (!hiding) tryGrenades(c, c.pos, dist);
         return true;
     }
 
-    /** 中遠距：敵人剛縮回去，朝掩體邊緣再補 2～3 發。這 tick 有在壓制回傳 true。 */
-    private boolean suppressLeftover(AiSenses.Contact c, double dist) {
+    /**
+     * 計畫書 AD-01：掩體後短暫壓制射擊。原本看得到的敵人整個縮進實心掩體（9 點全被擋，c.visible=false）後，
+     * 朝最後可見部位繼續火力壓制 10～20 tick（每個「最後看到」抽一次長度），再主動鬆開板機；
+     * 期間敵人再探出，c.visible 變回 true，由 fight() 接手（偏好部位 0 tick 轉移，AC-01）。
+     * 條件：彈匣餘彈 > 25%、沒在換彈、不是火箭筒、射線上沒有隊友；對方是共享情報／粗略位置的線索不壓制。
+     * 這 tick 有在壓制回傳 true。
+     */
+    private boolean suppressiveTail(AiSenses.Contact c) {
         long hidden = brain.now - c.seenTick;
-        if (dist < AiConfig.longBurstRange() || hidden < 2 || hidden > 30) return false;
+        if (hidden < 1 || hidden > 20 || c.shared || c.rough) return false;
         if (suppressSeen != c.seenTick) {
             suppressSeen = c.seenTick;
-            suppressLeft = 2 + self.getRandom().nextInt(2);
+            suppressLen = 10 + self.getRandom().nextInt(11);
         }
+        if (hidden > suppressLen || brain.now - lastFightTick > 3) return false; // 只有「剛剛還在交火」才壓制
         ItemStack gun = self.getMainHandItem();
-        if (suppressLeft <= 0 || !AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
+        if (!AiItems.isGun(gun) || TaczBot.isReloading(self)) return false;
         String type = AiItems.gunType(gun);
-        if (type.equals("rpg") || type.equals("shotgun")) return false;
-        Vec3 aim = c.pos.add(tierAim(c)).add(0, drop(gun, c.pos), 0);
+        if (type.equals("rpg")) return false;
+        int loaded = TaczBot.loaded(gun), mag = GunCompat.magazineSize(gun);
+        if (loaded <= 0 || (mag > 0 && loaded * 4 <= mag)) return false;
+        Vec3 aim = c.pos.add(c.aim).add(0, drop(gun, c.pos), 0);
         brain.snapLook(aim);
-        if (brain.now >= holdFireUntil && brain.now >= nextSuppress && !teammateInLine(aim)) {
-            suppressLeft--;
-            nextSuppress = brain.now + 5;
-            fire(aim);
-        }
+        TaczBot.aim(self, false);
+        brain.move = Vec3.ZERO;
+        brain.holdStill();
+        if (brain.now >= holdFireUntil && !teammateInLine(aim)) fire(aim);
         return true;
     }
 
@@ -380,6 +389,7 @@ final class AiCombat {
 
     private boolean fight(AiSenses.Contact c) {
         long now = brain.now;
+        lastFightTick = now;
         Vec3 pos = c.predicted(now);
         double dist = self.position().distanceTo(pos);
         int slot = bestGunSlot(dist);
@@ -564,17 +574,7 @@ final class AiCombat {
             case NEED_BOLT -> TaczBot.bolt(self);
             case NO_AMMO -> TaczBot.reload(self);
             case FAILED -> holdFireUntil = now + 10;
-            case FIRED -> { // 遠距離點射：打幾發停一下讓槍口收回
-                AiMatchStatsTracker.shotFired();
-                String type = AiItems.gunType(self.getMainHandItem());
-                if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("dmr") || type.equals("smg") || type.equals("mg"))
-                    && ++burst >= burstLimit) {
-                    burst = 0;
-                    // 超過遠距點射距離：每次 3～5 發
-                    burstLimit = h >= AiConfig.longBurstRange() ? 3 + self.getRandom().nextInt(3) : 4;
-                    holdFireUntil = now + 6 + self.getRandom().nextInt(4);
-                }
-            }
+            case FIRED -> AiMatchStatsTracker.shotFired(); // 計畫書 AD：不再有遠距離點射上限與強制停火，開停火由戰況條件決定
             default -> {}
         }
     }
@@ -745,7 +745,7 @@ final class AiCombat {
                     Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
                     brain.move = new Vec3(-to.z, 0, to.x).scale((now / 6) % 2 == 0 ? 0.35 : -0.35);
                 }
-                if (empty || reloading || (burstUntil > 0 && now >= burstUntil)) { // 打空或換彈就縮回掩體（血量過低由治療流程接手、看不到人由 engage 處理）
+                if (empty || reloading || (burstUntil > 0 && now >= burstUntil && now - lastFightTick > 2)) { // 打空或換彈就縮回掩體（血量過低由治療流程接手、看不到人由 engage 處理）
                     stance = Stance.APPROACH;
                     brain.nav.stop();
                 }
@@ -1153,6 +1153,7 @@ final class AiCombat {
         nextCoverSearch = brain.now;
         swapNow = false;
         burstUntil = 0;
+        suppressSeen = -1;
         farCover = null;
         farNext = -1;
     }
