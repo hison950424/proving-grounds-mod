@@ -35,9 +35,33 @@ final class AiVisibilityHelper {
         this.self = self;
     }
 
-    void clear() { hiddenUntil.clear(); }
+    void clear() { hiddenUntil.clear(); prefs.clear(); }
 
-    /** 第一個看得到的部位；全部被擋回傳 null。 */
+    /** 本次交戰的偏好部位：惡夢固定頭；其餘依各強度爆頭率抽頭或胸口。交戰期間固定，目標斷線超過 {@link #PREF_KEEP} tick 才重抽。 */
+    private record Pref(boolean head, long last) {}
+
+    private static final int PREF_KEEP = 60;
+    private final Map<UUID, Pref> prefs = new HashMap<>();
+
+    private boolean preferHead(ServerPlayer t, long now) {
+        Pref p = prefs.get(t.getUUID());
+        if (p == null || now - p.last > PREF_KEEP) {
+            AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
+            boolean head = tier == AiDifficultyResolver.Tier.NIGHTMARE
+                || AiDifficultyResolver.roll(tier, self.getRandom()) == AiDifficultyResolver.Part.HEAD;
+            p = new Pref(head, now);
+        } else {
+            p = new Pref(p.head, now);
+        }
+        prefs.put(t.getUUID(), p);
+        return p.head;
+    }
+
+    /**
+     * 計畫書 AC-01 的唯一入口 resolveBestVisibleHitboxPoint：這個 tick 看得到的最佳部位，全部被擋回傳 null。
+     * 順序：偏好部位（頭或胸口）→ 另一個（胸口或頭）→ 腳踝 → 其餘 6 點。每 tick 都從偏好部位重新評估，
+     * 偏好部位一探出來，回傳值當 tick 就換成它（呼叫端直接用，不經過任何反應時間倒數）；縮回去就自然退到次優。
+     */
     @Nullable
     Spot findFirstVisibleHitboxPoint(ServerPlayer t) {
         long now = self.server.getTickCount();
@@ -48,12 +72,14 @@ final class AiVisibilityHelper {
         double width = Math.max(box.getXsize(), box.getZsize());
 
         Vec3 head = AiSenses.headCenter(t);
-        if (senses.canSee(eye, base.add(head))) return new Spot(head, true);
         Vec3 chest = new Vec3(0, height * 0.75, 0);
-        if (senses.canSee(eye, base.add(chest))) return new Spot(chest, false);
+        boolean headFirst = preferHead(t, now);
+        Spot first = headFirst ? new Spot(head, true) : new Spot(chest, false);
+        Spot second = headFirst ? new Spot(chest, false) : new Spot(head, true);
+        if (senses.canSee(eye, base.add(first.offset()))) return first;
+        if (senses.canSee(eye, base.add(second.offset()))) return second;
         Vec3 ankleC = new Vec3(0, Math.min(0.3 + height * 0.03, height * 0.2), 0);
-        Vec3 ankleProbe = ankleC;
-        if (senses.canSee(eye, base.add(ankleProbe))) return new Spot(ankleProbe, false);
+        if (senses.canSee(eye, base.add(ankleC))) return new Spot(ankleC, false);
 
         Long skip = hiddenUntil.get(t.getUUID());
         if (skip != null && now < skip) return null;

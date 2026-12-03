@@ -67,13 +67,9 @@ final class AiCombat {
     private long velChangedAt = -1;
     private int velLag;
     private Vec3 jitter = Vec3.ZERO;
-    /** 計畫書 M：目前這輪瞄準的部位（每 5 tick 或換目標重抽）。 */
-    private AiDifficultyResolver.Part aimPart = AiDifficultyResolver.Part.HEAD;
-    private long nextAimRoll;
     @Nullable private java.util.UUID delayTarget;
     private long delaySince = -1;
     private int delayTicks;
-    @Nullable private java.util.UUID aimPartTarget;
     private long nextJitter;
     // 掩體探頭複合行動
     private long burstUntil;
@@ -457,7 +453,7 @@ final class AiCombat {
         Vec3 eye = self.getEyePosition();
         Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(tierAim(c));
         double dist = point.distanceTo(eye);
-        if (c.aim.y > 1.2 && c.aimHead && aimPart == AiDifficultyResolver.Part.HEAD && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        if (c.aim.y > 1.2 && c.aimHead && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
         double[] b = TaczBot.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {
@@ -494,17 +490,7 @@ final class AiCombat {
      * 沒有任何人為打偏，命中與否交給槍的散布與後座力。
      */
     private Vec3 tierAim(AiSenses.Contact c) {
-        if (c.aim.y <= 1.2 || !c.aimHead) return c.aim; // AB-02：露出來的不是頭，就直接打那個部位
-        if (brain.now >= nextAimRoll || !c.id.equals(aimPartTarget)) {
-            nextAimRoll = brain.now + 5;
-            aimPartTarget = c.id;
-            aimPart = AiDifficultyResolver.roll(AiDifficultyResolver.getEffectiveTier(self), self.getRandom());
-        }
-        return switch (aimPart) {
-            case HEAD -> c.aim;
-            case TORSO -> new Vec3(c.aim.x, c.aim.y * 0.62, c.aim.z);
-            case LEGS -> new Vec3(c.aim.x, c.aim.y * 0.22, c.aim.z);
-        };
+        return c.aim; // AC-01：部位選擇（偏好頭／胸口、露出什麼打什麼）已在 AiVisibilityHelper 每 tick 決定，這裡不再抽樣
     }
 
     /** 目標速度：急停或反向時，4～6 tick 之後才跟上。 */
