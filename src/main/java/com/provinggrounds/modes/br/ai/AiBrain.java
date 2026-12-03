@@ -1769,7 +1769,7 @@ final class AiBrain {
         }
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
-            || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
+            || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH || peek.wantsCrouch();
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne || peek.wantsProne();
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 /**
- * 檔案: AiCornerPeek.java
+ * 檔案: AiCornerPeek.java（計畫書 AK：新增第五種「拉出後蹲下」與五向權重）
  * 目的: 計畫書 AI：轉角橫向側移拉出（Strafe Peek）與四種進階身法。
  *   AI-01 判定：看不到敵人，但敵人最後已知位置（親眼、隊友分享、聲音）25 格內，AI 主動進攻（不殘血、不在用藥／換彈、有槍），
  *     向左或右 1.5～3.0 格橫移就能取得對敵視線 → 進入拉出。全程面朝敵人預瞄（頭胸高度），橫向側移（垂直視線）切出掩體邊緣；
@@ -26,7 +26,7 @@ import java.util.List;
  */
 final class AiCornerPeek {
 
-    enum Variant { NORMAL_PEEK, JUMP_PEEK, PEEK_THEN_PRONE, JUMP_PRONE_DIVE_PEEK }
+    enum Variant { NORMAL_PEEK, JUMP_PEEK, PEEK_THEN_PRONE, JUMP_PRONE_DIVE_PEEK, PEEK_THEN_CROUCH }
 
     private static final double INTEL_RANGE = 25.0;
     private static final int INTEL_TICKS = 80, SOUND_TICKS = 40, MAX_TICKS = 40;
@@ -39,7 +39,7 @@ final class AiCornerPeek {
     private Variant variant = Variant.NORMAL_PEEK;
     @Nullable private java.util.UUID enemyId;
     private Vec3 enemy = Vec3.ZERO, dest = Vec3.ZERO, dir = Vec3.ZERO;
-    private long startedAt, cooldownUntil, proneHold, jumpTick = -100;
+    private long startedAt, cooldownUntil, proneHold, crouchHold, jumpTick = -100;
     private boolean jumped;
 
     AiCornerPeek(AiBrain brain) {
@@ -50,6 +50,17 @@ final class AiCornerPeek {
 
     /** 拉出後趴地壓制中：AiBrain 套用姿勢時併入（冷卻與起身仍由 ProneManager 管）。 */
     boolean wantsProne() { return brain.now < proneHold; }
+
+    /** 計畫書 AK：拉出後蹲下壓制中（30～50 tick，目標消滅或失去視線就提早解除；不受 AH-02 趴下冷卻限制）。 */
+    boolean wantsCrouch() {
+        if (brain.now >= crouchHold) return false;
+        if (!self.isAlive()) { crouchHold = 0; return false; }
+        if (enemyId != null) {
+            AiSenses.Contact c = brain.senses.contacts.get(enemyId);
+            if (c == null || (!c.visible && brain.now - c.seenTick > 5)) { crouchHold = 0; return false; }
+        }
+        return true;
+    }
 
     // ── 判定 ─────────────────────────────────────────────────────────────────
 
@@ -140,29 +151,32 @@ final class AiCornerPeek {
     private Variant chooseVariant(double dist) {
         AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
         boolean near = dist <= 15;
-        // 順序：直接 / 跳拉 / 拉出後趴下 / 跳趴
+        // 順序：直接 / 跳拉 / 拉出後蹲下 / 拉出後趴下 / 跳趴（計畫書 AK 五向權重）
         int[] w;
         switch (tier) {
-            case NIGHTMARE, STRONG -> w = near ? new int[] { 25, 25, 25, 25 } : new int[] { 55, 15, 25, 5 };
-            case MEDIUM -> w = near ? new int[] { 55, 20, 20, 5 } : new int[] { 75, 5, 20, 0 };
-            default -> w = new int[] { 100, 0, 0, 0 };
+            case NIGHTMARE, STRONG -> w = near ? new int[] { 20, 20, 20, 20, 20 } : new int[] { 45, 10, 25, 15, 5 };
+            case MEDIUM -> w = near ? new int[] { 45, 10, 25, 15, 5 } : new int[] { 65, 5, 20, 10, 0 };
+            default -> w = new int[] { 100, 0, 0, 0, 0 };
         }
+        Variant[] order = { Variant.NORMAL_PEEK, Variant.JUMP_PEEK, Variant.PEEK_THEN_CROUCH, Variant.PEEK_THEN_PRONE, Variant.JUMP_PRONE_DIVE_PEEK };
         int roll = self.getRandom().nextInt(100), acc = 0, pick = 0;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < w.length; i++) {
             acc += w[i];
             if (roll < acc) { pick = i; break; }
         }
-        Variant v = Variant.values()[pick];
-        // 趴下冷卻（AH-02）：未歸零 → 降級
-        if ((v == Variant.PEEK_THEN_PRONE || v == Variant.JUMP_PRONE_DIVE_PEEK) && !ProneManager.canProneNow(self)) {
-            v = v == Variant.JUMP_PRONE_DIVE_PEEK ? Variant.JUMP_PEEK : Variant.NORMAL_PEEK;
-        }
-        // 頭頂淨空 1 格、前方 2 格立足地（跳類）
-        if (v == Variant.JUMP_PEEK || v == Variant.JUMP_PRONE_DIVE_PEEK) {
-            ServerLevel level = self.serverLevel();
-            boolean headroom = level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0));
-            boolean ahead = hasFloor(level, dest.add(dir.scale(2.0)));
-            if (!headroom || !ahead) v = Variant.NORMAL_PEEK;
+        Variant v = order[pick];
+        ServerLevel level = self.serverLevel();
+        boolean floorAhead = hasFloor(level, dest.add(dir.scale(2.0)));
+        boolean canJump = floorAhead && level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0)); // 頭頂 1 格＋前方 2 格立足
+        boolean canProne = ProneManager.canProneNow(self); // AH-02 冷卻
+        // 降級鏈：被擋時優先降成「拉出後蹲下」（不受趴下冷卻與跳躍淨空限制，只要前方有立足地），其次直接拉出
+        Variant fallback = floorAhead ? Variant.PEEK_THEN_CROUCH : Variant.NORMAL_PEEK;
+        switch (v) {
+            case JUMP_PEEK -> { if (!canJump) v = fallback; }
+            case PEEK_THEN_PRONE -> { if (!canProne) v = fallback; }
+            case JUMP_PRONE_DIVE_PEEK -> { if (!canJump) v = fallback; else if (!canProne) v = Variant.JUMP_PEEK; }
+            case PEEK_THEN_CROUCH -> { if (!floorAhead) v = Variant.NORMAL_PEEK; }
+            default -> { }
         }
         return v;
     }
@@ -194,9 +208,13 @@ final class AiCornerPeek {
             proneHold = now + 40; // 離地 1～2 tick 後空中趴下 → ProneManager 啟動 AH-01 飛撲
         }
         if (variant == Variant.PEEK_THEN_PRONE && rem < 0.3) proneHold = now + 40;
+        if (variant == Variant.PEEK_THEN_CROUCH && rem < 0.3) startCrouch();
         if (rem < 0.3 && !jumped) { end(); return false; } // 到露身點卻沒看到人：收尾（冷卻後再評估）
         return true;
     }
+
+    /** 蹲下壓制 30～50 tick。 */
+    private void startCrouch() { crouchHold = brain.now + 30 + self.getRandom().nextInt(21); }
 
     private void end() {
         active = false;
@@ -209,6 +227,10 @@ final class AiCornerPeek {
         if (variant == Variant.PEEK_THEN_PRONE && enemyId != null) {
             AiSenses.Contact c = brain.senses.contacts.get(enemyId);
             if (c != null && c.visible && ProneManager.canProneNow(self)) proneHold = brain.now + 40;
+        }
+        if (variant == Variant.PEEK_THEN_CROUCH && enemyId != null) {
+            AiSenses.Contact c = brain.senses.contacts.get(enemyId);
+            if (c != null && c.visible) startCrouch(); // 露頭取得視線的瞬間蹲下
         }
         end();
     }
