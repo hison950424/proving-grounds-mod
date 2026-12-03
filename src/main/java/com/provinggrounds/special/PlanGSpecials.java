@@ -648,20 +648,23 @@ public final class PlanGSpecials {
 
     // ── 閃光絆線 ─────────────────────────────────────────────────────────────
 
-    private static final Map<UUID, UUID> PENDING_NODE = new HashMap<>();
+    private record NodeKey(UUID owner, SpecialType type) {}
+    /** 每個人每種絆線各自等第二個節點（不同種類不會互相連線）。 */
+    private static final Map<NodeKey, UUID> PENDING_NODE = new HashMap<>();
     /** 絆線兩個節點的最大距離（格）。 */
     private static final double TRIPWIRE_RANGE = 10.0;
     private record Flash(ServerLevel level, Vec3 pos, long end) {}
     private static final java.util.List<Flash> FLASHES = new java.util.ArrayList<>();
 
     /** 節點黏上方塊：第一個等第二個；第二個在 10 格內且中間沒方塊擋住就連成絆線。 */
-    public static void nodeLanded(ServerLevel level, Vec3 at, net.minecraft.core.Direction face, @Nullable ServerPlayer owner) {
+    public static void nodeLanded(ServerLevel level, SpecialType type, Vec3 at, net.minecraft.core.Direction face, @Nullable ServerPlayer owner) {
         if (owner == null) return;
         Vec3 pos = at.add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.12)).subtract(0, face == net.minecraft.core.Direction.UP ? 0.12 : 0, 0);
-        var node = com.provinggrounds.special.entity.MineEntity.create(level, SpecialType.FLASH_TRIPWIRE, owner, pos);
+        var node = com.provinggrounds.special.entity.MineEntity.create(level, type, owner, pos);
         level.addFreshEntity(node);
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_ATTACH, SoundSource.PLAYERS, 1f, 1.4f);
-        UUID prevId = PENDING_NODE.get(owner.getUUID());
+        NodeKey key = new NodeKey(owner.getUUID(), type);
+        UUID prevId = PENDING_NODE.get(key);
         if (prevId != null && level.getEntity(prevId) instanceof com.provinggrounds.special.entity.MineEntity prev && !prev.isRemoved()) {
             Vec3 a = prev.position().add(0, 0.1, 0), b = node.position().add(0, 0.1, 0);
             boolean clear = level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
@@ -669,7 +672,7 @@ public final class PlanGSpecials {
             if (a.distanceTo(b) <= TRIPWIRE_RANGE && clear) {
                 prev.setPartner(node.getUUID());
                 node.setPartner(prev.getUUID());
-                PENDING_NODE.remove(owner.getUUID());
+                PENDING_NODE.remove(key);
                 msg(owner, "絆線已連上", ChatFormatting.GREEN);
                 return;
             }
@@ -677,17 +680,16 @@ public final class PlanGSpecials {
             //（第一條失敗＝回到全滿 4 次；第二條失敗＝回到一半 2 次）
             prev.discard();
             node.discard();
-            PENDING_NODE.remove(owner.getUUID());
-            refundTripwire(owner);
+            PENDING_NODE.remove(key);
+            refundTripwire(owner, type);
             msg(owner, "放置失敗（兩個節點要在 10 格內、中間不能有方塊），已清除節點並返還 2 次", ChatFormatting.YELLOW);
             return;
         }
-        PENDING_NODE.put(owner.getUUID(), node.getUUID());
+        PENDING_NODE.put(key, node.getUUID());
     }
 
     /** 把一條失敗絆線的 2 次還回去：優先加回手上同一個道具，放不進去才另給一個剩 2 次的。 */
-    private static void refundTripwire(ServerPlayer owner) {
-        SpecialType type = SpecialType.FLASH_TRIPWIRE;
+    private static void refundTripwire(ServerPlayer owner, SpecialType type) {
         if (DomGear.refundUses(owner, type, 2)) return; // 佔點的整場道具
         ItemStack held = SpecialSlot.get(owner);
         if (SpecialItem.typeOf(held) == type && !DomGear.isGearStack(held) && SpecialItem.usesLeft(held) + 2 <= type.maxUses()) {
@@ -775,6 +777,18 @@ public final class PlanGSpecials {
                 return;
             } catch (ReflectiveOperationException | IllegalArgumentException ignored) {}
         }
+    }
+
+    /** 敵人碰到絆線：依絆線種類觸發。震盪／定身＝在他腳下往下丟出震盪聲波彈／定身球。 */
+    public static void tripTrap(ServerLevel level, SpecialType type, LivingEntity victim, @Nullable ServerPlayer thrower) {
+        if (type == SpecialType.FLASH_TRIPWIRE) {
+            flashTrap(level, victim, thrower);
+            return;
+        }
+        SpecialType ball = type == SpecialType.QUAKE_TRIPWIRE ? SpecialType.SONIC_BOMB : SpecialType.ROOT_ORB;
+        Vec3 pos = victim.position().add(0, 0.5, 0);
+        com.provinggrounds.special.entity.SpecialProjectile.dropDown(level, ball, pos, thrower);
+        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
     }
 
     /** 絆線閃光彈引信（tick）＝0.5 秒。 */

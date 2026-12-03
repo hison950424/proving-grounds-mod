@@ -32,7 +32,8 @@ final class AiGadgetEvaluator {
     static {
         TAGS.put(Tag.RETREAT, EnumSet.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD, SpecialType.ETHEREAL,
             SpecialType.INVIS_CLOAK, SpecialType.RECALL, SpecialType.RECALL_PLUS));
-        TAGS.put(Tag.COVER, EnumSet.of(SpecialType.QUICK_CEMENT, SpecialType.FLASH_TRIPWIRE));
+        TAGS.put(Tag.COVER, EnumSet.of(SpecialType.QUICK_CEMENT, SpecialType.FLASH_TRIPWIRE,
+            SpecialType.QUAKE_TRIPWIRE, SpecialType.ROOT_TRIPWIRE));
         TAGS.put(Tag.DISRUPT, EnumSet.of(SpecialType.GO_TO_SLEEP, SpecialType.BIG_HEAD, SpecialType.LOOK_UP_ONE,
             SpecialType.LOOK_UP_ALL, SpecialType.COCKROACH, SpecialType.FRIEND_OR_FOE, SpecialType.PARANOIA,
             SpecialType.RED_LIGHT, SpecialType.HUD_JAMMER));

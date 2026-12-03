@@ -96,6 +96,9 @@ public class MineEntity extends Entity {
             case FIRE_MINE -> 0xF06020;
             case SHOCK_MINE -> 0xF0F0F0;
             case STATIC_COIL -> 0x40C0F0;
+            case FLASH_TRIPWIRE -> 0xFF4040;
+            case QUAKE_TRIPWIRE -> 0xA070F0;
+            case ROOT_TRIPWIRE -> 0x50E0B0;
             default -> 0x704020;
         };
     }
@@ -123,7 +126,7 @@ public class MineEntity extends Entity {
                 discard();
                 return;
             }
-            if (mineType() == SpecialType.FLASH_TRIPWIRE) { // 閃光絆線節點：偵測與畫線交給 tickTripwire
+            if (mineType().isTripwire()) { // 絆線節點：偵測與畫線交給 tickTripwire
                 tickTripwire(level, owner);
                 return;
             }
@@ -157,13 +160,21 @@ public class MineEntity extends Entity {
         discard();
     }
 
-    // ── 閃光絆線（兩個節點各是一個 MineEntity，互相記對方；一端被打掉整條拆除） ──
+    // ── 絆線（閃光／震盪／定身；兩個節點各是一個 MineEntity，互相記對方；一端被打掉整條拆除） ──
     @Nullable private UUID partner;
     private final java.util.Map<UUID, Long> tripCool = new java.util.HashMap<>();
     private static final net.minecraft.core.particles.DustParticleOptions LASER =
         new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 0.1f, 0.1f), 0.6f);
 
     public void setPartner(UUID id) { partner = id; }
+
+    private int wireColor() {
+        return switch (mineType()) {
+            case QUAKE_TRIPWIRE -> 0xA7F;
+            case ROOT_TRIPWIRE -> 0x4DA;
+            default -> 0xF22;
+        };
+    }
 
     private void tickTripwire(ServerLevel level, @Nullable ServerPlayer owner) {
         if (partner == null) return;
@@ -176,7 +187,7 @@ public class MineEntity extends Entity {
         if (tickCount % 4 == 0) { // 雷射線：放置者、隊友、發現過的人才看得到
             for (ServerPlayer v : level.players()) {
                 if (v.distanceToSqr(a.x, a.y, a.z) > 48 * 48 || !(visibleTo(v) || other.visibleTo(v))) continue;
-                com.provinggrounds.special.ZoneFx.line(v, 0x7000 + getId(), a, b, 0xF22, 6); // 紅色雷射線（客戶端畫）
+                com.provinggrounds.special.ZoneFx.line(v, 0x7000 + getId(), a, b, wireColor(), 6); // 雷射線（客戶端畫，顏色分種類）
             }
         }
         long now = level.getGameTime();
@@ -188,9 +199,9 @@ public class MineEntity extends Entity {
             double dist = TrapRules.bodyToSegment(e, a, b);
             if (dist <= 1.0 + 0.1) { reveal(e); other.reveal(e); } // 靠近到 1 格：只有他永遠看得到
             Long cool = tripCool.get(e.getUUID());
-            if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：在他面前推出一顆 0.5 秒後引爆的閃光彈
+            if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：依種類觸發
                 tripCool.put(e.getUUID(), now + 60);
-                PlanGSpecials.flashTrap(level, e, owner != null ? owner : level.getServer().getPlayerList().getPlayer(owner()));
+                PlanGSpecials.tripTrap(level, mineType(), e, owner != null ? owner : level.getServer().getPlayerList().getPlayer(owner()));
                 other.discard(); // 計畫書 H 二-17(2)：觸發後節點 A、B 與雷射線整組銷毀
                 discard();
                 return;

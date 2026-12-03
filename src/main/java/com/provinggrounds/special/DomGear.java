@@ -148,6 +148,8 @@ public final class DomGear {
 
         gear(1, SpecialType.XRAY,                7);
         gear(2, SpecialType.FLASH_TRIPWIRE,      12);
+        gear(2, SpecialType.QUAKE_TRIPWIRE,      12);
+        gear(2, SpecialType.ROOT_TRIPWIRE,       12);
         gear(3, SpecialType.CHICKEN_STRIKE,      24);
         gear(2, SpecialType.DRONE,               13);
         gear(2, SpecialType.VIEW_SWAP,           12);

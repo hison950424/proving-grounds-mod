@@ -1076,6 +1076,13 @@ final class AiSupport {
     //       非大逃殺不使用會動到方塊的穿牆術；效果有時限的道具都由道具本身負責到期與清理。
 
     private long recallAt;
+    private static final Set<SpecialType> TRIPWIRES = Set.of(SpecialType.FLASH_TRIPWIRE, SpecialType.QUAKE_TRIPWIRE, SpecialType.ROOT_TRIPWIRE);
+
+    private boolean holdsTripwire() {
+        SpecialType t = SpecialItem.typeOf(SpecialSlot.get(self));
+        return t != null && t.isTripwire();
+    }
+
     @Nullable private Vec3 tripwireB;
     private long tripwireBAt;
     private Vec3 motionPos = Vec3.ZERO;
@@ -1210,7 +1217,7 @@ final class AiSupport {
         // 閃光絆線第二個節點：A 丟出後馬上接著丟 B
         if (tripwireB != null) {
             if (brain.now - tripwireBAt > 40) tripwireB = null;
-            else if (brain.now >= tripwireBAt && trigger(Set.of(SpecialType.FLASH_TRIPWIRE), tripwireB, 100)) {
+            else if (brain.now >= tripwireBAt && trigger(TRIPWIRES, tripwireB, 100)) {
                 tripwireB = null;
                 return;
             }
@@ -1234,7 +1241,7 @@ final class AiSupport {
         if (combatNear && hpFrac() < 0.5f && !healing && useSpecial(Set.of(SpecialType.MIMIC), null)) return;
         // 室內／撤退轉角：佈閃光絆線
         if (!combatNear && !healing && self.onGround() && !self.serverLevel().canSeeSky(self.blockPosition())
-            && specialIs(SpecialType.FLASH_TRIPWIRE) && brain.now >= nextSpecial && planTripwire()) return;
+            && holdsTripwire() && brain.now >= nextSpecial && planTripwire()) return;
         if (!calm) return;
         // 以下只在沒有敵人情報時用
         if (isBr() && !brain.zonePressure() && visibleEnemies(25) == 0 && !healing) {
@@ -1267,7 +1274,7 @@ final class AiSupport {
                 Vec3 b = hits[(i + k) % 8];
                 if (b == null) continue;
                 double d = hits[i].distanceTo(b);
-                if (d >= 1.5 && d <= 9.5 && trigger(Set.of(SpecialType.FLASH_TRIPWIRE), hits[i], 20)) {
+                if (d >= 1.5 && d <= 9.5 && trigger(TRIPWIRES, hits[i], 20)) {
                     tripwireB = b;
                     tripwireBAt = brain.now + 12;
                     return true;

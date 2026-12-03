@@ -33,6 +33,8 @@ public class MineRenderer extends EntityRenderer<MineEntity> {
             case SHOCK_MINE -> Blocks.WHITE_CARPET.defaultBlockState();
             case STATIC_COIL -> Blocks.LIGHT_BLUE_CARPET.defaultBlockState();
             case FLASH_TRIPWIRE -> Blocks.RED_CARPET.defaultBlockState();
+            case QUAKE_TRIPWIRE -> Blocks.PURPLE_CARPET.defaultBlockState();
+            case ROOT_TRIPWIRE -> Blocks.CYAN_CARPET.defaultBlockState();
             default -> Blocks.BROWN_CARPET.defaultBlockState();
         };
         pose.pushPose();

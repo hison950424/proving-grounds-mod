@@ -60,6 +60,17 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         return e;
     }
 
+    /** 絆線觸發：在指定位置往下丟出一顆球（主人離線時可以是 null）。 */
+    public static void dropDown(ServerLevel level, SpecialType kind, Vec3 pos, @Nullable ServerPlayer owner) {
+        SpecialProjectile e = new SpecialProjectile(SpecialRegistry.PROJECTILE.get(), level);
+        if (owner != null) e.setOwner(owner);
+        e.setPos(pos.x, pos.y, pos.z);
+        e.setItem(new ItemStack(SpecialRegistry.item(kind)));
+        e.setDeltaMovement(0, -0.4, 0);
+        e.start = e.position();
+        level.addFreshEntity(e);
+    }
+
     @Nullable
     public SpecialType kind() { return SpecialItem.typeOf(getItem()); }
 
@@ -246,8 +257,8 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         } else if (k == SpecialType.SLOW_BALL) {
             Plan15Specials.slowBurst(level, at, owner);
             discard();
-        } else if (k == SpecialType.FLASH_TRIPWIRE) { // 碰到方塊黏住成為絆線節點；打到生物就掉在原地
-            PlanGSpecials.nodeLanded(level, at, hit instanceof BlockHitResult bh ? bh.getDirection() : Direction.UP, owner);
+        } else if (k != null && k.isTripwire()) { // 碰到方塊黏住成為絆線節點；打到生物就掉在原地
+            PlanGSpecials.nodeLanded(level, k, at, hit instanceof BlockHitResult bh ? bh.getDirection() : Direction.UP, owner);
             discard();
         } else if (k == SpecialType.SONIC_BOMB) {
             PlanGSpecials.sonicBurst(level, at);

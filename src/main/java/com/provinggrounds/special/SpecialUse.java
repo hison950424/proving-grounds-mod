@@ -279,7 +279,7 @@ public final class SpecialUse {
             // ── v0.44.0 第七項：15 種全向特殊道具（邏輯在 Plan15Specials） ──
             case STINK_BOMB, DRAGON_BOMB, SLOW_BALL -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case SONIC_BOMB -> SpecialProjectile.throwFrom(p, type, 1.4f);
-            case FLASH_TRIPWIRE -> SpecialProjectile.throwFrom(p, type, 1.3f);
+            case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case UPDRAFT, QUICK_CEMENT, SPRING_PAD, FREEZE_BOMB, STATIC_COIL -> SpecialProjectile.throwFrom(p, type, 1.3f);
             case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.275f); // 每秒約 5.5 格
             // ── 計畫書 G：邏輯在 PlanGSpecials ──

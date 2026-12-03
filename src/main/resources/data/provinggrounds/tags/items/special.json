@@ -68,6 +68,8 @@
     "provinggrounds:fake_flare",
     "provinggrounds:chicken_strike",
     "provinggrounds:flash_tripwire",
+    "provinggrounds:quake_tripwire",
+    "provinggrounds:root_tripwire",
     "provinggrounds:fake_corpse",
     "provinggrounds:xray",
     "provinggrounds:fire_wall",

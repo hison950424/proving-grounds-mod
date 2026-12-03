@@ -111,7 +111,9 @@ public enum SpecialType {
     CHICKEN_STRIKE("chicken_strike", "阿拉花瓜", "Alahuakbar", "朝準心標記一個點（最遠 25 格），在標點上方 10 格用降落傘召喚 5 支爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
     FAKE_FLARE("fake_flare", "信號槍", "Flare Gun", "在你的位置召喚一個空投（會通知全體玩家）", 0xF04040), // 刻意跟真的信號槍一模一樣：實際效果是假空投陷阱（打開噴臭氣與閃光）
     VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
-    DRONE("drone", "無人偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；跳躍上升、蹲下下降、再按特殊道具鍵 1 秒後引爆，期間本體強制蹲下不動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060);
+    DRONE("drone", "無人偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；跳躍上升、蹲下下降、再按特殊道具鍵 1 秒後引爆，期間本體強制蹲下不動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060),
+    QUAKE_TRIPWIRE("quake_tripwire", "震盪絆線", "Quake Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆震盪聲波彈（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0xA070F0),
+    ROOT_TRIPWIRE("root_tripwire", "定身絆線", "Root Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆定身球（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0x50E0B0);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -131,10 +133,10 @@ public enum SpecialType {
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
-    /** 一個道具可以用幾次（炸彈包 4＝丟、引爆各兩次；閃光絆線 4＝兩條絆線各兩個節點；鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
+    /** 一個道具可以用幾次（炸彈包 4＝丟、引爆各兩次；三種絆線 4＝兩條絆線各兩個節點；鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
     public int maxUses() {
         return switch (this) {
-            case BOMB_PACK, FLASH_TRIPWIRE -> 4; // 閃光絆線：4 個節點＝2 條絆線
+            case BOMB_PACK, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> 4; // 絆線：4 個節點＝2 條絆線
             case STATIC_COIL -> 2;
             case GRAPPLE_HOOK -> 3;
             case SNOW_WALL, SPRING_SHOES, DECOY, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
@@ -142,6 +144,9 @@ public enum SpecialType {
             default -> 1;
         };
     }
+
+    /** 兩個節點連成雷射線的絆線類道具（閃光／震盪／定身）。 */
+    public boolean isTripwire() { return this == FLASH_TRIPWIRE || this == QUAKE_TRIPWIRE || this == ROOT_TRIPWIRE; }
 
     public boolean isMine() { return this == RECON_MINE || this == LAND_MINE || this == FIRE_MINE || this == SHOCK_MINE; }
 

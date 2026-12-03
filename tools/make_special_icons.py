@@ -402,7 +402,7 @@ CATEGORY = {
     # v0.44.0 第七項
     "chicken_strike": "person",
     # v0.44.0 第七項
-    "flash_tripwire": "mine",
+    "flash_tripwire": "mine", "quake_tripwire": "mine", "root_tripwire": "mine",
     # v0.44.0 第七項
     "fake_corpse": "person",
     "xray": "scanner",
@@ -817,7 +817,7 @@ def g_skate_all():
     return g
 
 GEN = {
-    "chicken_strike": g_villager_chute, "flash_tripwire": g_tripwire, "empty_mag": g_empty_mag,
+    "chicken_strike": g_villager_chute, "flash_tripwire": g_tripwire, "quake_tripwire": g_tripwire, "root_tripwire": g_tripwire, "empty_mag": g_empty_mag,
     "freeze_bomb": g_ice, "quick_cement": g_brick, "spring_pad": g_springpad, "phase_tunnel": g_tunnel,
     "fire_wall": g_firewall, "black_hole": g_blackhole, "updraft": g_updraft, "static_coil": g_coil,
     "fake_sound": g_fakesound, "big_head": g_bighead, "keyboard_wet": g_keyboard,

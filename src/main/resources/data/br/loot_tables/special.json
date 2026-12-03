@@ -341,6 +341,16 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:quake_tripwire",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:root_tripwire",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:fake_corpse",
           "weight": 6
         },
