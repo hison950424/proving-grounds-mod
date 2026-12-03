@@ -23,6 +23,12 @@ public abstract class PlayerSkinMixin {
         AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
         if (SpecialHooks.showAsSteve(Minecraft.getInstance().player, self)) {
             cir.setReturnValue(DefaultPlayerSkin.getDefaultSkin());
+            return;
+        }
+        // AB-03：附身中，本地玩家的第一人稱手臂改畫被附身目標的皮膚
+        if (self == Minecraft.getInstance().player) {
+            AbstractClientPlayer t = com.provinggrounds.client.PossessClientState.targetPlayer();
+            if (t != null && t != self) cir.setReturnValue(t.getSkinTextureLocation());
         }
     }
 

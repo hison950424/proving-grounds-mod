@@ -27,6 +27,7 @@ public final class PossessClientState {
     @Nullable private static ItemStack[] savedHotbar;
     private static ItemStack savedOffhand = ItemStack.EMPTY;
     private static int savedSelected;
+    private static float aimSmooth;
 
     private PossessClientState() {}
 
@@ -41,6 +42,7 @@ public final class PossessClientState {
 
     public static void clear() {
         snapshot = null;
+        aimSmooth = 0f;
         restoreProxy();
     }
 
@@ -61,6 +63,7 @@ public final class PossessClientState {
         if (s == null) return null;
         if (System.currentTimeMillis() - updatedMs > 1500) {
             snapshot = null;
+            aimSmooth = 0f;
             restoreProxy();
             return null;
         }
@@ -95,9 +98,34 @@ public final class PossessClientState {
             savedOffhand = inv.offhand.get(0).copy();
             savedSelected = inv.selected;
         }
-        for (int i = 0; i < 9; i++) inv.items.set(i, i < s.hotbar().size() ? s.hotbar().get(i).copy() : ItemStack.EMPTY);
-        inv.offhand.set(0, s.offhand().copy());
-        inv.selected = Math.max(0, Math.min(8, s.selected()));
+        // AB-03 差異式代理：只有內容真的變了才換掉那一格，避免每 tick 新物件讓第一人稱手持物重新「舉起」而上下抖動
+        for (int i = 0; i < 9; i++) {
+            ItemStack want = i < s.hotbar().size() ? s.hotbar().get(i) : ItemStack.EMPTY;
+            if (!sameStack(inv.items.get(i), want)) inv.items.set(i, want.copy());
+        }
+        if (!sameStack(inv.offhand.get(0), s.offhand())) inv.offhand.set(0, s.offhand().copy());
+        int sel = Math.max(0, Math.min(8, s.selected()));
+        if (inv.selected != sel) inv.selected = sel;
+        // 瞄準進度每個客戶端 tick 往伺服器快照靠近（快照 2 tick 一次，這裡補間）
+        float goal = s.aiming() ? Math.max(0.02f, s.aimingProgress()) : 0f;
+        aimSmooth += (goal - aimSmooth) * 0.5f;
+        if (Math.abs(goal - aimSmooth) < 0.01f) aimSmooth = goal;
+    }
+
+    private static boolean sameStack(ItemStack a, ItemStack b) {
+        return ItemStack.matches(a, b);
+    }
+
+    /** 目前平滑後的目標瞄準進度（0～1），給 FOV 事件用；沒附身回 0。 */
+    public static float aimSmooth() { return current() == null ? 0f : aimSmooth; }
+
+    /** 附身目標的皮膚（給第一人稱手臂用）；找不到回 null。 */
+    @Nullable
+    public static net.minecraft.client.player.AbstractClientPlayer targetPlayer() {
+        SyncPossessedTargetPacket s = current();
+        Minecraft mc = Minecraft.getInstance();
+        if (s == null || mc.level == null) return null;
+        return mc.level.getEntity(s.targetId()) instanceof net.minecraft.client.player.AbstractClientPlayer a ? a : null;
     }
 
     private static void restoreProxy() {
@@ -110,5 +138,6 @@ public final class PossessClientState {
             inv.selected = savedSelected;
         }
         savedHotbar = null;
+        aimSmooth = 0f;
     }
 }

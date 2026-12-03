@@ -92,8 +92,12 @@ public final class SpectatorPossessManager {
                 if (TaczBot.isAmmoFor(held, s)) reserve += s.getCount();
             }
         }
+        boolean gun = loaded >= 0;
+        float aimP = gun ? Math.max(0f, Math.min(1f, com.provinggrounds.compat.GunCompat.aimProgress(t))) : 0f;
+        boolean aiming = aimP > 0.02f;
+        boolean reloading = gun && com.provinggrounds.compat.GunCompat.isReloading(t);
         return new SyncPossessedTargetPacket(t.getId(), t.getGameProfile().getName(), hotbar, t.getOffhandItem().copy(), inv.selected,
-            t.getHealth(), t.getMaxHealth(), t.getArmorValue(), loaded, reserve);
+            t.getHealth(), t.getMaxHealth(), t.getArmorValue(), loaded, reserve, aiming, aimP, reloading);
     }
 
     // ── Y-03 大逃殺陣亡：自動附身隊友／跑酷塔 ─────────────────────────────────

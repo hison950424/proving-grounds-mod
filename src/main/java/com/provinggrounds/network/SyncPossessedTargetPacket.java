@@ -13,13 +13,14 @@ import java.util.function.Supplier;
 /**
  * 檔案: SyncPossessedTargetPacket.java
  * 目的: 伺服器 → 單一觀戰者（計畫書 Y-01，絕不廣播）。被附身目標的唯讀快照：9 格快捷欄、副手、選中格、
- *       血量／護甲、槍膛與備彈。targetId = -1 代表解除附身（客戶端清空快照）。
+ *       血量／護甲、槍膛與備彈，以及 AB-03 追加的瞄準／瞄準進度／換彈中。targetId = -1 代表解除附身（客戶端清空快照）。
  */
 public record SyncPossessedTargetPacket(int targetId, String name, List<ItemStack> hotbar, ItemStack offhand, int selected,
-                                        float health, float maxHealth, int armor, int loaded, int reserve) {
+                                        float health, float maxHealth, int armor, int loaded, int reserve,
+                                        boolean aiming, float aimingProgress, boolean reloading) {
 
     public static SyncPossessedTargetPacket clear() {
-        return new SyncPossessedTargetPacket(-1, "", List.of(), ItemStack.EMPTY, 0, 0, 0, 0, -1, -1);
+        return new SyncPossessedTargetPacket(-1, "", List.of(), ItemStack.EMPTY, 0, 0, 0, 0, -1, -1, false, 0f, false);
     }
 
     public boolean isClear() { return targetId < 0; }
@@ -36,6 +37,9 @@ public record SyncPossessedTargetPacket(int targetId, String name, List<ItemStac
         buf.writeVarInt(armor);
         buf.writeVarInt(loaded + 1);
         buf.writeVarInt(reserve + 1);
+        buf.writeBoolean(aiming); // AB-03：追加欄位，放在最後
+        buf.writeFloat(aimingProgress);
+        buf.writeBoolean(reloading);
     }
 
     public static SyncPossessedTargetPacket decode(FriendlyByteBuf buf) {
@@ -45,7 +49,8 @@ public record SyncPossessedTargetPacket(int targetId, String name, List<ItemStac
         List<ItemStack> hotbar = new ArrayList<>(9);
         for (int i = 0; i < 9; i++) hotbar.add(buf.readItem());
         return new SyncPossessedTargetPacket(id, name, hotbar, buf.readItem(), buf.readByte(), buf.readFloat(), buf.readFloat(),
-            buf.readVarInt(), buf.readVarInt() - 1, buf.readVarInt() - 1);
+            buf.readVarInt(), buf.readVarInt() - 1, buf.readVarInt() - 1,
+            buf.readBoolean(), buf.readFloat(), buf.readBoolean());
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

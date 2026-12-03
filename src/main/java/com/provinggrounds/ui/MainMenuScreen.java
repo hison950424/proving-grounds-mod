@@ -109,7 +109,7 @@ public class MainMenuScreen extends Screen {
     private void initHome() {
         int w = Math.min(220, panelW - 28), x = left + (panelW - w) / 2;
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 6, w, 22, Component.literal("開始遊戲"), true, false,
-            () -> switchTo(View.MODES)));
+            () -> switchTo(isAdminNow() ? View.MODES : View.LOBBY))); // AB-01：非管理員跳過模式選擇頁，直接看伺服器目前模式的大廳頁
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 38, w, 22, Component.literal("場地選擇"), false, false,
             () -> switchTo(View.VENUES)));
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 70, w, 18, Component.literal("HUD 介面設定"), false, false,
@@ -349,7 +349,13 @@ public class MainMenuScreen extends Screen {
             addRenderableWidget(force);
         }
         addRenderableWidget(new PGButton(bx + 3 * (bw + 8), by, bw, BTN_H, Tr.c("common.back"), false, false,
-            () -> switchTo(View.MODES)));
+            () -> switchTo(isAdminNow() ? View.MODES : View.HOME)));
+    }
+
+    /** AB-01：伺服器同步來的管理員標記（hasPermissions(2)）；還沒同步到時當管理員，維持原本的模式選擇流程。 */
+    private static boolean isAdminNow() {
+        MenuDataPacket menu = ClientMenuData.get();
+        return menu == null || menu.isOp();
     }
 
     // ── AI 敵人（大逃殺）─────────────────────────────────────────────────────

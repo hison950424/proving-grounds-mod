@@ -457,7 +457,7 @@ final class AiCombat {
         Vec3 eye = self.getEyePosition();
         Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(tierAim(c));
         double dist = point.distanceTo(eye);
-        if (c.aim.y > 1.2 && aimPart == AiDifficultyResolver.Part.HEAD && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        if (c.aim.y > 1.2 && c.aimHead && aimPart == AiDifficultyResolver.Part.HEAD && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
         double[] b = TaczBot.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {
@@ -494,7 +494,7 @@ final class AiCombat {
      * 沒有任何人為打偏，命中與否交給槍的散布與後座力。
      */
     private Vec3 tierAim(AiSenses.Contact c) {
-        if (c.aim.y <= 1.2) return c.aim;
+        if (c.aim.y <= 1.2 || !c.aimHead) return c.aim; // AB-02：露出來的不是頭，就直接打那個部位
         if (brain.now >= nextAimRoll || !c.id.equals(aimPartTarget)) {
             nextAimRoll = brain.now + 5;
             aimPartTarget = c.id;

@@ -73,6 +73,11 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### 非管理員直入模式、AI 局部露出鎖定、附身第一人稱修復（計畫書 AB，尚未編譯）
+- **AB-01：** 非管理員（`isOp=false`）在大廳按「開始遊戲」直接進入伺服器目前模式的頁面，不再先看模式選擇；該頁的返回鍵回到首頁。管理員行為不變。
+- **AB-02：** 新增 `AiVisibilityHelper`：頭、胸、腳踝三點先測，都被擋才補測腹、雙肩、雙膝、雙腳踝共 9 點，依碰撞箱高度寬度取點（相容 30 倍／1 倍／30 倍／大頭）；任何部位露出就視為可見並鎖定，瞄準點用露出的那一點（非頭部時不做爆頭預判與頭部下壓）。看不見的結果快取 5 tick。可擊碎玻璃（`BlockLedger.isMeleeBreakable`）視為可穿透視線。開火仍受 `AiReactionHelper` 的遇敵反應時間限制。移除原本「只露部分身體」的 0.6 警覺懲罰。
+- **AB-03：** 附身第一人稱：手持物代理改成差異式（內容沒變不再每 tick 重設，主副手高度不再上下抖動）；第一人稱手臂改畫被附身目標的皮膚（`PlayerSkinMixin`）；`SyncPossessedTargetPacket` 結尾追加 `aiming／aimingProgress／reloading`（伺服器端用 `GunCompat.aimProgress` 與新增的 `isReloading` 反射），客戶端每 tick 補間並用 `ViewportEvent.ComputeFov` 依進度縮小視角（最多 -35%）。結束附身、切換目標、死亡、對局結束時清空進度並還原背包。封包格式有變，網路版本維持 44（開發版需伺服器與客戶端同批更新）。
+
 ### AI 即時戰術決策反應時間統一階梯（計畫書 AA，尚未編譯）
 - 新增 `AiReactionHelper`（`modes/br/ai`）：全系統唯一的反應時間入口。四檔：惡夢 0～1、強 15～20、中 30～35、弱 45～50 tick；八個獨立通道（遇敵開火、遠距狙擊、破玻璃、倒地通報、受擊轉向、手榴彈閃避、切換目標、保命道具），每通道非重置倒數：刺激第一次出現才抽樣，連續受擊或每 tick 重複偵測不會歸零，刺激消失（或 10 tick 沒人再呼叫）才回閒置。
 - 已接入：首發開火（`AiCombat.firstShotDelay`，`AiDifficultyResolver.Tier` 的數值改引用這裡）、受擊轉向（`AiCombat.investigateAlert`）、手榴彈閃避（`AiHearing.tickEvade`）、切換目標（`AiCombat.chooseTarget`）、保命道具（`AiSupport.trigger`：雪牆、煙幕、水泥、反彈護盾與保命／掩體類）、遠距狙擊應變（`AiAntiSniper`）、破玻璃（`AiBrain.breakGlass`）、倒地通報決策（`AiRescue.tick` 的 `decide` 之前）。

@@ -33,6 +33,14 @@ public final class ClientForgeEvents {
 
     private ClientForgeEvents() {}
 
+    /** AB-03：附身中目標在瞄準，視角依瞄準進度縮小（只調 FOV，不碰 TACZ 的狙擊鏡 PiP）。 */
+    @SubscribeEvent
+    public static void onPossessFov(net.minecraftforge.client.event.ViewportEvent.ComputeFov event) {
+        float a = com.provinggrounds.client.PossessClientState.aimSmooth();
+        if (a <= 0f) return;
+        event.setFOV(event.getFOV() * (1.0 - 0.35 * a));
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;

@@ -644,6 +644,28 @@ public class TaczGunAdapter implements GunAdapter {
         }
     }
 
+    private static Method getSynReloadState, getReloadStateType;
+    private static boolean reloadApiFailed;
+
+    /** 反射 IGunOperator.getSynReloadState().getStateType()，名稱不是 NOT_RELOADING 就算換彈中；任何失敗都回 false。 */
+    @Override
+    public boolean isReloading(LivingEntity entity) {
+        if (entity == null || reloadApiFailed || !ensureOperatorApi()) return false;
+        try {
+            Object operator = fromLivingEntity.invoke(null, entity);
+            if (operator == null) return false;
+            if (getSynReloadState == null) getSynReloadState = operator.getClass().getMethod("getSynReloadState");
+            Object state = getSynReloadState.invoke(operator);
+            if (state == null) return false;
+            if (getReloadStateType == null) getReloadStateType = state.getClass().getMethod("getStateType");
+            Object type = getReloadStateType.invoke(state);
+            return type != null && !"NOT_RELOADING".equals(String.valueOf(type));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            reloadApiFailed = true;
+            return false;
+        }
+    }
+
     @Override
     public void cancelGunAction(LivingEntity entity) {
         if (entity == null || !ensureOperatorApi()) return;
