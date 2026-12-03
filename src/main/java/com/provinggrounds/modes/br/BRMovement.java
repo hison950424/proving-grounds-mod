@@ -80,9 +80,25 @@ public final class BRMovement {
         if (attr == null) return;
         attr.removeModifier(SPEED_ID);
         attr.removeModifier(DOWNED_ID);
+        attr.removeModifier(DASH_ID);
     }
 
     // ── 倒地緩速（伺服器端） ─────────────────────────────────────────────────
+
+    private static final UUID DASH_ID = UUID.fromString("3a9e5c71-d4b2-4f08-b6c3-81e7a0d92f5b");
+
+    /** Z-03：攀爬取消衝刺，移速 +100%（與其他加成相乘，約 2.0 倍）。 */
+    public static void applyDash(ServerPlayer player) {
+        AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (attr == null) return;
+        attr.removeModifier(DASH_ID);
+        attr.addTransientModifier(new AttributeModifier(DASH_ID, "pg_br_mantle_dash", 1.0, AttributeModifier.Operation.MULTIPLY_TOTAL));
+    }
+
+    public static void removeDash(ServerPlayer player) {
+        AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (attr != null) attr.removeModifier(DASH_ID);
+    }
 
     private static final UUID DOWNED_ID = UUID.fromString("b1d4e7a3-2c5f-4e91-8a3d-6f0c9b2e1d47");
 

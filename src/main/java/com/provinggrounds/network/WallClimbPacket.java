@@ -33,7 +33,7 @@ public record WallClimbPacket(BlockPos wallPos, float yaw) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer sender = ctx.get().getSender();
             if (sender != null) {
-                if (Float.isNaN(yaw)) WallClimb.cancelServer(sender);
+                if (Float.isNaN(yaw)) WallClimb.cancelServerByInput(sender);
                 else WallClimb.startServer(sender, wallPos, yaw);
             }
         });

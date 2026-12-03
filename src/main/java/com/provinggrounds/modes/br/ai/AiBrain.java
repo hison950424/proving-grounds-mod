@@ -139,6 +139,7 @@ final class AiBrain {
         this.arbitrator = new AiArbitrator(this);
         this.micro = new AiMicro(this);
         this.effects = new AiSpecialEffects(this);
+        this.antiSniper = new AiAntiSniper(this);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -175,6 +176,7 @@ final class AiBrain {
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
             threat.clear();
+            antiSniper.clear();
             apply();
             return;
         }
@@ -239,6 +241,7 @@ final class AiBrain {
         effects.tick(now);
         think(br);
         micro.apply(target);
+        antiSniper.apply(target); // Z-01：被遠距狙擊時接管這 tick 的蛇行、跳躍、趴下與封煙
         if (!effects.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
         if (effects.rooted()) holdStill(); // 定身中不算卡住
         watchdog();
@@ -283,6 +286,8 @@ final class AiBrain {
     final AiArbitrator arbitrator;
     /** 微操副層。 */
     final AiMicro micro;
+    /** Z-01 遠距狙擊應變（群組 D 的隊友倒地應變共用）。 */
+    final AiAntiSniper antiSniper;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -1403,6 +1408,8 @@ final class AiBrain {
                 (self.getRandom().nextDouble() * 2 - 1) * error);
             TeamBlackboard.of(self.getUUID()).enemies.note(shooter.getUUID(), about,
                 near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
+            now = t;
+            antiSniper.onFire(shooter, about, t); // Z-01：遠距狙擊應變
             TeamBlackboard.of(self.getUUID()).mateHitAt = t;
             TeamBlackboard.of(self.getUUID()).mateHitFrom = about;
         }
@@ -1443,6 +1450,11 @@ final class AiBrain {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
         if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
         now = self.server.getTickCount();
+        if (!TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) { // Z-01：子彈擦身也算遭遇遠距狙擊
+            double err = silenced ? AiConfig.silencedError() : AiConfig.loudError();
+            antiSniper.onFire(shooter, shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * err, 0,
+                (self.getRandom().nextDouble() * 2 - 1) * err), now);
+        }
         suppression.whiz(shooter, silenced, flight);
         if (target == null || !target.visible) {
             loot.interrupt();

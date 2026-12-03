@@ -44,7 +44,8 @@
     "LocalPlayerPushMixin",
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
-    "GameRendererPossessMixin"
+    "GameRendererPossessMixin",
+    "LaserBeamMixin"
   ],
   "injectors": {
     "defaultRequire": 0

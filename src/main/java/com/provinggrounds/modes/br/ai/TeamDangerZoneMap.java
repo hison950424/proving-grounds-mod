@@ -19,12 +19,15 @@ final class TeamDangerZoneMap {
 
     static final class Zone {
         final Vec3 center;
+        /** 這一區的半徑（一般交戰熱區 28 格；Z-04 倒地危險區域 12 格）。 */
+        double radius;
         long expires;
         /** 最後一次在這一區看到敵人或聽到槍聲的時間。 */
         long lastActivity;
 
-        Zone(Vec3 center, long expires, long now) {
+        Zone(Vec3 center, double radius, long expires, long now) {
             this.center = center;
+            this.radius = radius;
             this.expires = expires;
             this.lastActivity = now;
         }
@@ -41,16 +44,22 @@ final class TeamDangerZoneMap {
     }
 
     void add(Vec3 center, long now) {
+        add(center, now, RADIUS, duration());
+    }
+
+    /** Z-04：指定半徑與持續時間的區域（例如隊友倒地後的敵人位置：半徑 12 格、200 tick）。 */
+    void add(Vec3 center, long now, double radius, long ticks) {
         prune(now);
         for (Zone z : zones) {
             if (flatSqr(z.center, center.x, center.z) < 14 * 14) { // 同一個地方：延長冷卻
-                z.expires = now + duration();
+                z.expires = Math.max(z.expires, now + ticks);
+                z.radius = Math.max(z.radius, radius);
                 z.lastActivity = now;
                 return;
             }
         }
         if (zones.size() >= 12) zones.remove(0);
-        zones.add(new Zone(center, now + duration(), now));
+        zones.add(new Zone(center, radius, now + ticks, now));
     }
 
     /** 這個座標所在的熱區；沒有回傳 null。 */
@@ -58,7 +67,7 @@ final class TeamDangerZoneMap {
     Zone at(double x, double z, long now) {
         prune(now);
         for (Zone zone : zones) {
-            if (flatSqr(zone.center, x, z) <= RADIUS * RADIUS) return zone;
+            if (flatSqr(zone.center, x, z) <= zone.radius * zone.radius) return zone;
         }
         return null;
     }

@@ -30,8 +30,22 @@ final class DownedAlertInfo {
     @Nullable UUID rescuer;
     /** 倒地者最後一次回報「已完全隱蔽」的時間。 */
     long shelteredAt = -1000;
+    /** Z-04：倒地瞬間攻擊者到倒地者的距離，與攻擊者手上的槍種（pistol／rifle／smg／shotgun／sniper…，不明為空字串）。 */
+    final double range;
+    final String weapon;
+    /** Z-04：隊友分流後的下一步決策。null＝還沒人做決定（這段時間兇手位置即時追蹤）。 */
+    @Nullable Plan plan;
+    long decidedAt = -1000;
+    /** MID 且隊友 ≥2 人時被指派火力壓制的人。 */
+    @Nullable UUID suppressor;
 
-    DownedAlertInfo(UUID victim, Vec3 pos, long bleedUntil, Vec3 dir, @Nullable UUID attacker, Vec3 attackerPos, long tick) {
+    /** 依距離／武器分流：遠距封煙防狙擊、近距架槍反打、中距分工壓制。 */
+    enum Plan { FAR, MID, NEAR }
+
+    DownedAlertInfo(UUID victim, Vec3 pos, long bleedUntil, Vec3 dir, @Nullable UUID attacker, Vec3 attackerPos, long tick,
+                    double range, String weapon) {
+        this.range = range;
+        this.weapon = weapon;
         this.victim = victim;
         this.pos = pos;
         this.bleedUntil = bleedUntil;

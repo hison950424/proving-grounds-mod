@@ -1082,6 +1082,11 @@ final class AiCombat {
     }
 
     /** 煙幕一律蹲下低拋到 target（自己或倒地隊友身邊）：不受投擲冷卻與距離限制。 */
+    /** Z-04：近距離逼退敵人——閃光彈優先、沒有就丟手榴彈。 */
+    boolean throwPush(Vec3 target) {
+        return throwNow(AiItems.FLASH, target) || throwNow(AiItems.EXPLOSIVES, target);
+    }
+
     boolean throwSmoke(Vec3 target) {
         if (!throwNow(AiItems.SMOKE, target)) return false;
         lowToss = true;

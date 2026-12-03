@@ -52,6 +52,9 @@ public final class WallClimb {
     public static final int STOW_TICKS = 3;
     public static final int COOLDOWN_TICKS = 10;
     public static final double CANCEL_PUSH_SPEED = 0.28;
+    /** Z-03：A/S/D 取消攀爬的爆發衝刺——持續 12 tick、移速 +100%（總 2.0 倍）、無冷卻；起手推力同步加倍。 */
+    public static final int DASH_TICKS = 12;
+    public static final double CANCEL_DASH_PUSH_SPEED = CANCEL_PUSH_SPEED * 2.0;
     public static final double CANCEL_PUSH_UP = 0.06;
     public static final float MAX_YAW_OFFSET = 45.0f;
     public static final double MIN_FACING_DOT = Math.cos(Math.toRadians(45.0));
@@ -85,6 +88,8 @@ public final class WallClimb {
 
     private static final Map<UUID, ClimbState> SERVER_ACTIVE = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> SERVER_COOLDOWN = new ConcurrentHashMap<>();
+    /** Z-03：衝刺到期的遊戲 tick（伺服器）。 */
+    private static final Map<UUID, Long> SERVER_DASH_UNTIL = new ConcurrentHashMap<>();
     private static final Map<UUID, Double> SERVER_GROUND_Y = new ConcurrentHashMap<>();
 
     private static final Map<Integer, ClimbState> CLIENT_ACTIVE = new ConcurrentHashMap<>();
@@ -364,8 +369,32 @@ public final class WallClimb {
 
     /** 伺服器端：玩家於攀爬中按後退／左／右主動取消攀爬，立即結束鎖定並通知所有客戶端恢復姿勢。 */
     public static void cancelServer(ServerPlayer p) {
+        cancelServerImpl(p);
+    }
+
+    /** Z-03：玩家按 A/S/D 取消攀爬（封包路徑）——取消成功後給 12 tick 的 +100% 衝刺（大逃殺限定，翻爬本來就只有大逃殺能用）。 */
+    public static void cancelServerByInput(ServerPlayer p) {
+        if (!cancelServerImpl(p)) return;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (!br.isInPlay() || !br.isAliveParticipant(p.getUUID())) return;
+        SERVER_DASH_UNTIL.put(p.getUUID(), p.serverLevel().getGameTime() + DASH_TICKS);
+        com.provinggrounds.modes.br.BRMovement.applyDash(p);
+    }
+
+    /** 清除衝刺（對局結束、死亡、登出、到期）。 */
+    public static void clearDash(ServerPlayer p) {
+        if (SERVER_DASH_UNTIL.remove(p.getUUID()) != null) com.provinggrounds.modes.br.BRMovement.removeDash(p);
+    }
+
+    /** 整場結束：所有人的衝刺一律清掉。 */
+    public static void clearAllDash(net.minecraft.server.MinecraftServer server) {
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) clearDash(sp);
+        SERVER_DASH_UNTIL.clear();
+    }
+
+    private static boolean cancelServerImpl(ServerPlayer p) {
         ClimbState s = SERVER_ACTIVE.remove(p.getUUID());
-        if (s == null) return;
+        if (s == null) return false;
         ServerLevel level = p.serverLevel();
         SERVER_COOLDOWN.put(p.getUUID(), level.getGameTime() + COOLDOWN_TICKS);
         p.fallDistance = 0.0f;
@@ -373,6 +402,7 @@ public final class WallClimb {
         level.playSound(null, p.getX(), p.getY(), p.getZ(),
             SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.45f, 0.9f);
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), s.yaw, 0, 0, s.kind));
+        return true;
     }
 
     @SubscribeEvent
@@ -387,6 +417,11 @@ public final class WallClimb {
         if (any.level().isClientSide) CLIENT_AIR.merge(any.getId(), 1, (a, b) -> grounded ? 0 : a + b);
         else SERVER_AIR.merge(any.getUUID(), 1, (a, b) -> grounded ? 0 : a + b);
         if (!(any instanceof ServerPlayer p)) return;
+        Long dashUntil = SERVER_DASH_UNTIL.get(p.getUUID());
+        if (dashUntil != null) {
+            BattleRoyaleMode br = BattleRoyaleMode.get();
+            if (p.serverLevel().getGameTime() >= dashUntil || p.isDeadOrDying() || !br.isInPlay() || !br.isAliveParticipant(p.getUUID())) clearDash(p);
+        }
         ClimbState s = SERVER_ACTIVE.get(p.getUUID());
         if (s == null) return;
 
@@ -430,6 +465,7 @@ public final class WallClimb {
         SERVER_ACTIVE.remove(id);
         SERVER_COOLDOWN.remove(id);
         SERVER_AIR.remove(id);
+        SERVER_DASH_UNTIL.remove(id);
     }
 
     @SubscribeEvent
@@ -483,7 +519,7 @@ public final class WallClimb {
         ClimbState s = CLIENT_ACTIVE.remove(localPlayer.getId());
         if (s == null || !s.local) return false;
         clientCooldownUntilMs = System.currentTimeMillis() + COOLDOWN_TICKS * 50L;
-        localPlayer.setDeltaMovement(dirX * CANCEL_PUSH_SPEED, CANCEL_PUSH_UP, dirZ * CANCEL_PUSH_SPEED);
+        localPlayer.setDeltaMovement(dirX * CANCEL_DASH_PUSH_SPEED, CANCEL_PUSH_UP, dirZ * CANCEL_DASH_PUSH_SPEED);
         localPlayer.fallDistance = 0.0f;
         Consumer<Player> cb = localFinishHandler;
         if (cb != null) cb.accept(localPlayer);

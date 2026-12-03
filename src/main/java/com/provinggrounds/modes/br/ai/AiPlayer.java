@@ -36,6 +36,9 @@ public class AiPlayer extends ServerPlayer {
     @javax.annotation.Nullable
     net.minecraft.world.entity.item.ItemEntity brainItem() { return brain.loot.groundTarget(); }
 
+    /** Z-04：隊友倒地報點，喚醒這位 AI 重新評估戰術。 */
+    void wakeForCallout(long now) { brain.board.raiseEmergency(now); }
+
     void expectGift(net.minecraft.world.entity.item.ItemEntity item) { brain.loot.expectGift(item); }
 
     /** 管理員監控：這位 AI 目前的狀態摘要。 */
