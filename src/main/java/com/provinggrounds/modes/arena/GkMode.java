@@ -23,8 +23,10 @@ import java.util.*;
 /**
  * 檔案: GkMode.java
  * 目的: 槍王之王（照舊版 gamemode/gk）。所有隊伍（含孤狼）都能參加，沒有商店、沒有職業。
- *   開局把九個武器類別打亂順序，每類隨機選一把（所有隊伍一樣）；每階段也先選好 6 類配件各 2 個。
- *   隊伍累積擊殺「人數 × 倍率」就整隊換下一階段的武器；最後一階段完成就獲勝。
+ *   計畫書 AP-04：固定 9 階（沒有投擲物階段）。每位參賽者各自抽：第 1～7 階是 7 把互不重複的隨機槍、
+ *   第 8 階從自己那 7 把裡隨機挑 1 把、第 9 階近戰（沒有任何特殊道具就立刻補 1 個、移速 +100%）。
+ *   每把槍另外抽好 6 類配件各 2 個。隊伍累積擊殺「人數 × 倍率」就整隊晉級；最後一階段完成就獲勝。
+ *   計畫書 AP-05：死亡重生時沒有任何特殊道具就補 1 個。
  *   重生在 126 個隨機重生點之一，血量 100；開局隨機一種防具（無／皮革／金／鐵，不會壞、脫不掉）。
  */
 public final class GkMode extends ArenaMode {
@@ -41,10 +43,19 @@ public final class GkMode extends ArenaMode {
     /** 槍王之王丟棄槍械的專屬拾取者 NBT 標記（除了丟棄者本人以外無法撿起）。 */
     private static final String GK_OWNER_TAG = "pg_gk_owner";
 
+    /** 計畫書 AP-04：總階數、不重複槍階數。 */
+    private static final int STAGES = 9, UNIQUE_GUNS = 7;
+    private static final UUID FINAL_SPEED_ID = UUID.fromString("c2b7f4a1-6d38-4e0b-9a52-7f1c3e8d4b96");
+
+    /** 一個階段的裝備：武器、顯示名稱、配件。 */
+    private record Stage(ArenaData.GkEntry weapon, String label, List<String> attachments) {}
+
     private final int multiplier;
-    private final List<ArenaData.GkCategory> order = new ArrayList<>();
-    private final List<ArenaData.GkEntry> weapons = new ArrayList<>();      // 每階段的武器
-    private final List<List<String>> stageAttachments = new ArrayList<>();  // 每階段的配件
+    /** 可抽的槍（含類別名稱）與近戰武器。 */
+    private final List<Map.Entry<ArenaData.GkEntry, String>> gunPool = new ArrayList<>();
+    private final List<ArenaData.GkEntry> meleePool = new ArrayList<>();
+    /** 每位玩家自己的 9 階裝備。 */
+    private final Map<UUID, List<Stage>> loadouts = new HashMap<>();
     private final Map<String, Progress> progress = new LinkedHashMap<>();
     /** 每位玩家丟在地上尚未清除的武器實體 UUID。 */
     private final Map<UUID, List<UUID>> tossedDrops = new HashMap<>();
@@ -111,13 +122,14 @@ public final class GkMode extends ArenaMode {
 
     @Override
     protected void onFinish() {
+        for (ServerPlayer p : online()) setFinalSpeed(p, false);
         glass.restoreAll(this::restoreGlassBlock);
         for (UUID id : new ArrayList<>(tossedDrops.keySet())) discardTossedDrops(id);
         tossedDrops.clear();
         unarmedSeconds.clear();
     }
 
-    private int stages() { return order.size(); }
+    private int stages() { return gunPool.isEmpty() ? 0 : STAGES; }
 
     /** 階段索引一律夾在清單範圍內（清單為空回傳 0，呼叫端要先看 stages()）。 */
     private int safeTier(int tier) { return Math.max(0, Math.min(stages() - 1, tier)); }
@@ -125,16 +137,61 @@ public final class GkMode extends ArenaMode {
     /** 清單是空的或武器做不出來時的保底手槍。 */
     private static final String FALLBACK_PISTOL = "tacz:glock_17";
 
+    /** 這位玩家的 9 階裝備（第一次用到時抽好，整場固定）。 */
+    private List<Stage> loadout(UUID id) {
+        return loadouts.computeIfAbsent(id, k -> rollLoadout());
+    }
+
+    private List<Stage> rollLoadout() {
+        Random rand = new Random();
+        List<Map.Entry<ArenaData.GkEntry, String>> pool = new ArrayList<>(gunPool);
+        Collections.shuffle(pool, rand);
+        List<Stage> out = new ArrayList<>();
+        for (int i = 0; i < UNIQUE_GUNS && !pool.isEmpty(); i++) {
+            var pick = pool.get(i % pool.size()); // 槍池不到 7 把（槍包缺很多）才會重複
+            out.add(new Stage(pick.getKey(), pick.getValue(), rollAttachments(rand)));
+        }
+        Stage again = out.get(rand.nextInt(out.size())); // 第 8 階：前 7 階的其中一把
+        out.add(new Stage(again.weapon(), "復刻" + again.label(), again.attachments()));
+        ArenaData.GkEntry melee = meleePool.isEmpty() ? new ArenaData.GkEntry(null, "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}", 1)
+            : meleePool.get(rand.nextInt(meleePool.size()));
+        out.add(new Stage(melee, "近戰", List.of()));
+        return out;
+    }
+
+    private static List<String> rollAttachments(Random rand) {
+        Map<String, List<String>> pools = ArenaData.gkAttachments();
+        List<String> att = new ArrayList<>();
+        for (String type : ATTACH_TYPES) {
+            List<String> pool = pools.getOrDefault(type, List.of());
+            for (int i = 0; i < 2 && !pool.isEmpty(); i++) att.add(pool.get(rand.nextInt(pool.size())));
+        }
+        return att;
+    }
+
     /** 這一階的武器；做不出來就往前找上一階能用的，再不行給保底手槍。 */
-    private ItemStack getWeaponForTier(int tier) {
-        for (int i = Math.min(safeTier(tier), weapons.size() - 1); i >= 0; i--) {
-            ItemStack weapon = weaponStack(weapons.get(i));
+    private ItemStack getWeaponForTier(List<Stage> list, int tier) {
+        for (int i = Math.min(safeTier(tier), list.size() - 1); i >= 0; i--) {
+            ItemStack weapon = weaponStack(list.get(i).weapon());
             if (weapon != null && !weapon.isEmpty()) return weapon;
         }
         com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: no usable weapon for tier {}, giving fallback pistol.", tier);
         ResourceLocation id = ResourceLocation.tryParse(FALLBACK_PISTOL);
         ItemStack pistol = id == null ? null : GunCompat.createLoadedGun(id, null);
         return pistol == null ? ItemStack.EMPTY : pistol;
+    }
+
+    /** 這個人目前階段的裝備（還沒有槍池時回傳 null）。 */
+    @javax.annotation.Nullable
+    private Stage stageOf(UUID id, Progress pr) {
+        if (stages() == 0) return null;
+        List<Stage> list = loadout(id);
+        return list.get(Math.min(safeTier(pr.stage - 1), list.size() - 1));
+    }
+
+    private boolean armedFor(ServerPlayer p, Stage st) {
+        if (st.weapon().gun() != null) return hasGun(p);
+        return st.weapon().item() != null && count(p, RespawnKit.parse(st.weapon().item())) > 0;
     }
 
     /** 隊伍照大廳的分隊（沒分隊的人當孤狼，每人一隊）。 */
@@ -212,39 +269,23 @@ public final class GkMode extends ArenaMode {
 
     @Override
     protected void onStart() {
-        Random rand = new Random();
-
-        order.addAll(ArenaData.gkCategories());
-        Collections.shuffle(order, rand);
-        Map<String, List<String>> pools = ArenaData.gkAttachments();
         java.util.Set<String> known = knownGuns();
-        for (ArenaData.GkCategory c : new ArrayList<>(order)) {
-            // 武器清單裡有 TACZ 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）
-            List<ArenaData.GkEntry> ok = new ArrayList<>();
+        for (ArenaData.GkCategory c : ArenaData.gkCategories()) {
+            if (c.name().equals("投擲物")) continue; // 計畫書 AP-04：沒有投擲物階段
             for (ArenaData.GkEntry e : c.items()) {
-                if (e.gun() != null && !known.isEmpty() && !known.contains(e.gun())) {
-                    com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: unknown gun id {} in category {}, skipped.", e.gun(), c.name());
-                    continue;
-                }
-                ok.add(e);
-            }
-            if (ok.isEmpty()) {
-                com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: category {} has no usable weapon, removed from this match.", c.name());
-                order.remove(c);
-                continue;
-            }
-            weapons.add(ok.get(rand.nextInt(ok.size())));
-
-            List<String> att = new ArrayList<>();
-            if (c.takesAttachments()) {
-                for (String type : ATTACH_TYPES) {
-                    List<String> pool = pools.getOrDefault(type, List.of());
-                    for (int i = 0; i < 2 && !pool.isEmpty(); i++) att.add(pool.get(rand.nextInt(pool.size())));
+                if (e.gun() != null) {
+                    // 武器清單裡有 TACZ 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）
+                    if (!known.isEmpty() && !known.contains(e.gun())) {
+                        com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: unknown gun id {} in category {}, skipped.", e.gun(), c.name());
+                        continue;
+                    }
+                    gunPool.add(Map.entry(e, c.name()));
+                } else if (e.item() != null && e.item().startsWith("lrtactical:melee")) {
+                    meleePool.add(e);
                 }
             }
-            stageAttachments.add(att);
         }
-        armorTier = rand.nextInt(4); // 0 無、1 皮革、2 金、3 鐵
+        armorTier = new Random().nextInt(4); // 0 無、1 皮革、2 金、3 鐵
         clearFloorItems();
         clearGkFloorItems();
     }
@@ -296,13 +337,15 @@ public final class GkMode extends ArenaMode {
                 inv.setItem(i, ItemStack.EMPTY);
             }
         }
-        ItemStack weapon = getWeaponForTier(idx);
+        if (stages() == 0) return;
+        List<Stage> list = loadout(p.getUUID());
+        ItemStack weapon = getWeaponForTier(list, idx);
         if (!weapon.isEmpty()) {
             // 放在手上那一格
             if (inv.getSelected().isEmpty()) inv.setItem(inv.selected, weapon);
             else give(p, weapon);
         }
-        if (idx < stageAttachments.size()) for (String a : stageAttachments.get(idx)) give(p, RespawnKit.parse(a));
+        if (idx < list.size()) for (String a : list.get(idx).attachments()) give(p, RespawnKit.parse(a));
     }
 
     private static ItemStack weaponStack(ArenaData.GkEntry e) {
@@ -317,41 +360,59 @@ public final class GkMode extends ArenaMode {
     protected void tickRules() {
         glass.tick(level, ticks, this::restoreGlassBlock);
         for (Progress pr : new ArrayList<>(progress.values())) if (checkAdvance(pr)) return;
+        for (ServerPlayer p : online()) tickFinalStage(p);
         if (ticks % 20 != 0) return;
-        // 每秒檢查：投擲物階段補彈、醫療包補滿、以及沒有武器 5 秒自動補發本階段武器並清除丟棄武器
+        // 每秒檢查：醫療包補滿、以及沒有武器 5 秒自動補發本階段武器並清除丟棄武器
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
             if (ap == null || p.isRemoved()) continue;
             Progress pr = progress.get(ap.teamKey);
-            if (pr == null || stages() == 0 || weapons.isEmpty() || p.isSpectator() || !p.isAlive()) {
+            if (pr == null || stages() == 0 || p.isSpectator() || !p.isAlive()) {
                 unarmedSeconds.remove(p.getUUID());
                 continue;
             }
-            ArenaData.GkEntry e = weapons.get(Math.min(safeTier(pr.stage - 1), weapons.size() - 1));
-            if (e.gun() == null && e.item() != null && e.item().startsWith("lrtactical:throwable")) {
-                ItemStack t = RespawnKit.parse(e.item());
-                if (!t.isEmpty() && count(p, t) == 0) give(p, t);
+            if (armedFor(p, stageOf(p.getUUID(), pr))) {
                 unarmedSeconds.remove(p.getUUID());
             } else {
-                boolean armed = e.gun() != null
-                    ? hasGun(p)
-                    : (e.item() != null && count(p, RespawnKit.parse(e.item())) > 0);
-                if (armed) {
+                int sec = unarmedSeconds.merge(p.getUUID(), 1, Integer::sum);
+                if (sec >= 5) {
                     unarmedSeconds.remove(p.getUUID());
+                    discardTossedDrops(p.getUUID());
+                    giveStage(p, ap);
+                    p.displayClientMessage(Component.literal("已自動補發本階段武器並清除丟棄的武器").withStyle(ChatFormatting.GOLD), true);
                 } else {
-                    int sec = unarmedSeconds.merge(p.getUUID(), 1, Integer::sum);
-                    if (sec >= 5) {
-                        unarmedSeconds.remove(p.getUUID());
-                        discardTossedDrops(p.getUUID());
-                        giveStage(p, ap);
-                        p.displayClientMessage(Component.literal("已自動補發本階段武器並清除丟棄的武器").withStyle(ChatFormatting.GOLD), true);
-                    } else {
-                        p.displayClientMessage(Component.literal("沒有武器：" + (5 - sec) + " 秒後自動補發本階段武器").withStyle(ChatFormatting.YELLOW), true);
-                    }
+                    p.displayClientMessage(Component.literal("沒有武器：" + (5 - sec) + " 秒後自動補發本階段武器").withStyle(ChatFormatting.YELLOW), true);
                 }
             }
             ensureOne(p, cfg.gkMedkit.get());
         }
+    }
+
+    /** 計畫書 AP-04：第 9 階期間移速 +100%，身上沒有任何特殊道具就立刻補 1 個。 */
+    private void tickFinalStage(ServerPlayer p) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        Progress pr = ap == null ? null : progress.get(ap.teamKey);
+        boolean on = pr != null && stages() > 0 && pr.stage >= STAGES && p.isAlive() && !p.isSpectator() && ap.respawnAt < 0;
+        setFinalSpeed(p, on);
+        if (on && ticks % 2 == 0) grantSpecialIfNone(p, "最終階段補給");
+    }
+
+    private static void setFinalSpeed(ServerPlayer p, boolean on) {
+        var attr = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        if (attr == null) return;
+        boolean has = attr.getModifier(FINAL_SPEED_ID) != null;
+        if (on && !has) {
+            attr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(FINAL_SPEED_ID, "pg_gk_final_speed", 1.0,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
+        } else if (!on && has) {
+            attr.removeModifier(FINAL_SPEED_ID);
+        }
+    }
+
+    /** 計畫書 AP-04／AP-05：沒有任何特殊道具就發 1 個（走團隊死鬥同一個發放介面；特殊道具模式關閉時不發）。 */
+    private static void grantSpecialIfNone(ServerPlayer p, String why) {
+        if (!com.provinggrounds.special.SpecialConfig.enabledSafe() || com.provinggrounds.special.DomGear.hasAnySpecial(p)) return;
+        com.provinggrounds.special.DomGear.giveRandom(p, why);
     }
 
     @Override
@@ -374,7 +435,6 @@ public final class GkMode extends ArenaMode {
             return true;
         }
         pr.stage++;
-        String cat = order.get(safeTier(pr.stage - 1)).name();
         for (ServerPlayer p : new ArrayList<>(online())) {
             ArenaPlayer ap = players.get(p.getUUID());
             if (ap == null || p.isRemoved() || !ap.teamKey.equals(pr.key)) continue;
@@ -382,9 +442,10 @@ public final class GkMode extends ArenaMode {
             discardTossedDrops(p.getUUID());
             giveStage(p, ap);
             p.playNotifySound(SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.MASTER, 1f, 1.2f);
-            p.displayClientMessage(Component.literal("晉級！第 " + pr.stage + " 階段：" + cat).withStyle(ChatFormatting.GOLD), true);
+            Stage st = stageOf(p.getUUID(), pr);
+            p.displayClientMessage(Component.literal("晉級！第 " + pr.stage + " 階段：" + (st == null ? "" : st.label())).withStyle(ChatFormatting.GOLD), true);
         }
-        broadcast(Component.literal("[槍王] " + pr.label + " 晉級到第 " + pr.stage + "／" + stages() + " 階段（" + cat + "）").withStyle(ChatFormatting.YELLOW));
+        broadcast(Component.literal("[槍王] " + pr.label + " 晉級到第 " + pr.stage + "／" + stages() + " 階段").withStyle(ChatFormatting.YELLOW));
         return false;
     }
 
@@ -393,10 +454,12 @@ public final class GkMode extends ArenaMode {
     protected void doRespawn(ServerPlayer p, ArenaPlayer ap) {
         super.doRespawn(p, ap);
         unarmedSeconds.remove(p.getUUID());
-        if (!hasGun(p) && count(p, RespawnKit.parse("lrtactical:melee")) == 0) {
+        Progress pr = progress.get(ap.teamKey);
+        if (pr != null && stages() > 0 && !armedFor(p, stageOf(p.getUUID(), pr))) {
             discardTossedDrops(p.getUUID());
             giveStage(p, ap);
         }
+        grantSpecialIfNone(p, "死亡重生補給"); // 計畫書 AP-05
     }
 
     @Override
@@ -418,7 +481,7 @@ public final class GkMode extends ArenaMode {
     }
 
     private ScoreLine line(Progress pr) {
-        String cat = stages() == 0 ? "" : order.get(safeTier(pr.stage - 1)).name();
+        String cat = stages() == 0 ? "" : pr.stage >= STAGES ? "近戰" : "槍械";
         return new ScoreLine(pr.color, pr.label, pr.stage, stages(), cat + " " + pr.kills + "/" + needed(pr));
     }
 
@@ -427,8 +490,9 @@ public final class GkMode extends ArenaMode {
         Progress pr = progress.get(viewer.teamKey);
         if (pr == null || stages() == 0) return "";
         int stage = Math.max(1, Math.min(stages(), pr.stage));
-        String next = stage < stages() ? "　下一階段：" + order.get(stage).name() : "　最後一階段！";
-        return "第 " + stage + "／" + stages() + " 階段：" + order.get(stage - 1).name() + "　擊殺 " + pr.kills + "/" + needed(pr) + next;
+        List<Stage> list = loadout(viewer.id);
+        String next = stage < stages() ? "　下一階段：" + list.get(stage).label() : "　最後一階段！";
+        return "第 " + stage + "／" + stages() + " 階段：" + list.get(stage - 1).label() + "　擊殺 " + pr.kills + "/" + needed(pr) + next;
     }
 
     @Override

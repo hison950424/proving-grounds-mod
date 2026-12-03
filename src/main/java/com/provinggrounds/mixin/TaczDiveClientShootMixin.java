@@ -20,7 +20,7 @@ public abstract class TaczDiveClientShootMixin {
 
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void provinggrounds$noShootWhileDiving(CallbackInfoReturnable<Object> cir) {
-        if (!DiveLock.locked(Minecraft.getInstance().player)) return;
+        if (!DiveLock.fireLocked(Minecraft.getInstance().player)) return;
         try {
             Class<?> result = Class.forName("com.tacz.guns.api.entity.ShootResult");
             for (Object r : result.getEnumConstants()) {
@@ -36,6 +36,6 @@ public abstract class TaczDiveClientShootMixin {
 
     @Inject(method = "chargeShoot", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void provinggrounds$noChargeWhileDiving(boolean keyDown, CallbackInfoReturnable<Boolean> cir) {
-        if (DiveLock.locked(Minecraft.getInstance().player)) cir.setReturnValue(false);
+        if (DiveLock.fireLocked(Minecraft.getInstance().player)) cir.setReturnValue(false);
     }
 }

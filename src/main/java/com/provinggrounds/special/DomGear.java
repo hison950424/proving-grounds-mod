@@ -118,7 +118,6 @@ public final class DomGear {
         gear(2, SpecialType.SHOELACE,            10);
         gear(2, SpecialType.STINK_BOMB,          11);
         gear(2, SpecialType.BOMB_PACK,           11);
-        gear(2, SpecialType.ACID_RAIN,           12);
         gear(2, SpecialType.DRAGON_BOMB,         13);
         gear(2, SpecialType.GRAPPLE_HOOK,        14);
         gear(3, SpecialType.SHRINK_FORM,         22);
@@ -164,9 +163,25 @@ public final class DomGear {
     private static List<? extends String> cachedMarkupList;
     private static Map<SpecialType, Integer> cachedMarkupOverrides = Map.of();
 
+    /** 計畫書 AP-06：大逃殺以外的模式一律排除：圈外庇護、信號槍（含長得一樣的假信號槍）、跳傘器、硫酸雨。 */
+    public static boolean battleRoyaleOnly(SpecialType t) {
+        return switch (t) {
+            case ZONE_SHELTER, FLARE_GUN, FAKE_FLARE, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET, ACID_RAIN -> true;
+            default -> false;
+        };
+    }
+
+    /** 身上有沒有任何特殊道具（特殊物品格、背包，或被領域展開暫時沒收中）。 */
+    public static boolean hasAnySpecial(ServerPlayer p) {
+        if (!SpecialSlot.get(p).isEmpty() || Plan9Specials.holdsSpecial(p.getUUID())) return true;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) if (SpecialSlot.isSpecial(inv.getItem(i))) return true;
+        return SpecialSlot.isSpecial(p.containerMenu.getCarried());
+    }
+
     /** 強度：1 弱、2 中、3 強、0 團隊模式不能用。 */
     public static int tier(SpecialType t) {
-        if (t == SpecialType.RESKYDIVE || t == SpecialType.RESKYDIVE_GROUP || t == SpecialType.RESKYDIVE_TARGET) return 0; // 跳傘器只有大逃殺能用（連設定覆寫也不行）
+        if (battleRoyaleOnly(t)) return 0; // 計畫書 AP-06：大逃殺專屬（連設定覆寫也不行）
         try {
             List<? extends String> list = PGConfig.SERVER.arena.domGearTiers.get();
             if (list != cachedList) {

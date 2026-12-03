@@ -20,16 +20,16 @@ public abstract class LrDiveClientMeleeMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private static void provinggrounds$noHeldMelee(TickEvent.ClientTickEvent event, CallbackInfo ci) {
-        if (DiveLock.locked(Minecraft.getInstance().player)) ci.cancel();
+        if (DiveLock.fireLocked(Minecraft.getInstance().player)) ci.cancel();
     }
 
     @Inject(method = "onNormalAttack", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private static void provinggrounds$noNormalMelee(InputEvent.MouseButton.Post event, CallbackInfo ci) {
-        if (DiveLock.locked(Minecraft.getInstance().player)) ci.cancel();
+        if (DiveLock.fireLocked(Minecraft.getInstance().player)) ci.cancel();
     }
 
     @Inject(method = "onSpAttack", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private static void provinggrounds$noSpecialMelee(InputEvent.MouseButton.Post event, CallbackInfo ci) {
-        if (DiveLock.locked(Minecraft.getInstance().player)) ci.cancel();
+        if (DiveLock.fireLocked(Minecraft.getInstance().player)) ci.cancel();
     }
 }

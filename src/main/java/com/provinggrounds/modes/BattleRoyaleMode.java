@@ -481,6 +481,7 @@ public class BattleRoyaleMode {
         AirdropManager.cleanupAll(level); // 清掉上一局（例如當機）殘留的空投
         com.provinggrounds.modes.br.Tombstones.cleanupAll(level); // 以及墓碑
         com.provinggrounds.special.SpecialWorld.cleanup(level.getServer()); // 以及特殊物品（地雷、假箱、分身、雪牆…）
+        com.provinggrounds.core.MatchStartCleanup.run(server); // 計畫書 AP-01：地板掉落物與殘留投射物
         // 方塊還原：大廳被打破的玻璃、上一局沒來得及還原的方塊（例如中途當機）先修回去，
         // 再開始記錄這張地圖（圓圈外加 64 格）裡所有方塊的變化，比賽結束時還原
         int fixed = com.provinggrounds.data.BlockLedger.get(server).restoreAll(level);

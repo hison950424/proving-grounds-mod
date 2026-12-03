@@ -34,7 +34,7 @@ import java.lang.reflect.Method;
  * 目的: 客戶端「跳躍後再按空白鍵翻爬方塊」輸入偵測、第一人稱雙手撐起與切槍／切刀動畫控制（只在客戶端）：
  *   1. 僅在離地跳躍狀態（!p.onGround()）且非跳傘／趴下／開介面時按下空白鍵 → 偵測前方 ±45° 內不高於頭頂的方塊，觸發翻爬。
  *   2. 攀爬期間於 RenderHandEvent 先向下收起物品並隱藏手持模型，改繪製第一人稱雙手伸前抓牆再撐起的動作。
- *   4. 計畫書 AO：大逃殺以外同樣的按法改成「窺探」懸掛；空白／前進鬆手垂直掉落，後／左／右衝刺彈離；第一人稱不畫手、不顯示文字。
+ *   4. 計畫書 AO：大逃殺以外同樣的按法改成「窺探」懸掛；空白／前進鬆手垂直掉落，後／左／右衝刺彈離；不顯示文字；第一人稱只畫雙手抓牆（AP-12）。
  *   3. 翻上平台瞬間重置原版舉起高度並重播 TACZ 槍械／lrtactical 近戰刀械切出動畫（重新切刀畫面）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -173,7 +173,14 @@ public final class ClientWallClimb {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || !WallClimb.isClientClimbing(p.getId())) return;
-        if (WallClimb.isPeeking(p)) { event.setCanceled(true); return; } // 窺探：第一人稱不畫手與物品，視野乾淨
+        if (WallClimb.isPeeking(p)) { // 窺探：不畫手上物品，只畫雙手抓牆（計畫書 AP-12：翻爬動畫定格在一半）
+            event.setCanceled(true);
+            if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
+                renderClimbArms(mc.gameRenderer.itemInHandRenderer, event.getPoseStack(), event.getMultiBufferSource(),
+                    event.getPackedLight(), WallClimb.PEEK_ARM_POSE, WallClimb.KIND_PEEK);
+            }
+            return;
+        }
 
         float pt = event.getPartialTick();
         if (!WallClimb.isHandsStowed(p, pt)) {

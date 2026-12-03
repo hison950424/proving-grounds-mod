@@ -358,6 +358,16 @@ public final class Hitbox {
 
             p.head.xRot = Mth.lerp(w, p.head.xRot, Mth.clamp(headPitchRad - 0.22f, -1.35f, 1.35f));
 
+            if (in.climbKind() == WallClimb.KIND_PEEK) { // 計畫書 AP-12：窺探雙手＝翻爬動畫 50% 那一格
+                float half = WallClimb.PEEK_ARM_POSE;
+                p.rightArm.xRot = Mth.lerp(half, -2.55f, -0.45f);
+                p.leftArm.xRot  = p.rightArm.xRot;
+                p.rightArm.yRot = -0.16f;
+                p.leftArm.yRot  = 0.16f;
+                p.rightArm.zRot = 0.14f;
+                p.leftArm.zRot  = -0.14f;
+            }
+
             if (in.climbKind() == WallClimb.KIND_LOW) {
                 // 低牆跨翻：左手撐牆頂、右手擺開，雙腿併攏往右側掃過
                 p.leftArm.xRot  = Mth.lerp(w, p.leftArm.xRot, -0.85f);

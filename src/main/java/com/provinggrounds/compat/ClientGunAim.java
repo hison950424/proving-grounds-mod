@@ -145,7 +145,7 @@ public final class ClientGunAim {
         if (p == null || !init()) return;
         boolean draw = drawing(p);
         boolean climbing = com.provinggrounds.core.WallClimb.isClientClimbing(p.getId());
-        boolean diving = com.provinggrounds.core.DiveLock.locked(p); // 計畫書 AN：飛撲中一律收鏡
+        boolean diving = com.provinggrounds.core.DiveLock.weaponsLocked(p); // 計畫書 AN／AP：飛撲、落地冷卻、衝刺中一律收鏡
         try {
             Object cop = fromLocal.invoke(null, p);
             if ((draw || climbing || diving) && Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);

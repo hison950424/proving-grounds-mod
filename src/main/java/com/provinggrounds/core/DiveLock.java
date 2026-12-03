@@ -8,6 +8,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -17,10 +19,18 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: DiveLock.java
- * 目的: 計畫書 AN／AO：飛撲與窺探的戰鬥動作鎖定閘門。窺探（AO）中連投擲物也不行。
+ * 目的: 計畫書 AN／AO／AP：飛撲、窺探、翻爬與衝刺的戰鬥動作鎖定閘門。三層：
+ *       locked        ＝全部動作（飛撲滯空、窺探），道具也鎖。
+ *       weaponsLocked ＝武器（開槍、開鏡、換彈、揮擊）：locked＋翻爬中＋飛撲落地後 10 tick（AP-09）＋翻爬／窺探衝刺滯空（AP-10，落地當 tick 解除）。
+ *       fireLocked    ＝開火與揮擊：weaponsLocked＋團隊死鬥重生區保護中（AP-08，可以開鏡）。
+ *       另提供飛撲與衝刺滯空的水平速度上限 3.5 格／秒（AP-11，由 DashSpeedCapMixin 套在移動上）。
+ *       窺探（AO）中連投擲物也不行。
  *       計畫書 AN：移動方向飛撲滯空期間（不含原地跳趴）禁止開槍、開鏡、換彈、近戰、
  *       使用非投擲道具與補品；投擲物（provinggrounds:throwable 標籤＝lrtactical:throwable）放行；視角不鎖。
  *       不另設計時器：伺服器直接問 ProneManager 的飛撲旗標（計畫書 AM-01）；客戶端問伺服器同步下來的同一個旗標。
@@ -30,7 +40,143 @@ import javax.annotation.Nullable;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class DiveLock {
 
+    /** AP-09：飛撲碰地後的武器冷卻（tick）。 */
+    public static final int LAND_COOLDOWN = 10;
+    /** AP-11：水平合速度上限（格／tick）＝3.5 格／秒。 */
+    public static final double MAX_HORIZONTAL = 3.5D / 20.0D;
+    /** 衝刺剛開始的幾 tick 不看接地旗標（可能還是舊值）。 */
+    private static final int DASH_GRACE = 2;
+    /** 保險：一直碰不到地也最多鎖這麼久。 */
+    private static final int DASH_MAX = 200;
+
+    // 伺服器：用伺服器 tick；客戶端：用自己的 tick 計數。網路執行緒也會讀。
+    private static final Map<UUID, Integer> LAND_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> DASH_SINCE = new ConcurrentHashMap<>();
+    private static volatile int clientTick;
+    private static volatile int clientLandUntil;
+    private static volatile int clientDashSince = -1;
+
     private DiveLock() {}
+
+    private static boolean local(Player p) { return p.level().isClientSide && p.isLocalPlayer(); }
+
+    /** AP-09：飛撲結束且碰地。 */
+    public static void startLandCooldown(Player p) {
+        if (!p.level().isClientSide) {
+            if (p.getServer() != null) LAND_UNTIL.put(p.getUUID(), p.getServer().getTickCount() + LAND_COOLDOWN);
+        } else if (p.isLocalPlayer()) {
+            clientLandUntil = clientTick + LAND_COOLDOWN;
+        }
+    }
+
+    /** AP-10：翻爬取消／窺探脫離的衝刺開始（落地前不能用武器）。 */
+    public static void startDash(Player p) {
+        if (!p.level().isClientSide) {
+            if (p.getServer() != null) DASH_SINCE.put(p.getUUID(), p.getServer().getTickCount());
+        } else if (p.isLocalPlayer()) {
+            clientDashSince = clientTick;
+        }
+    }
+
+    private static boolean cooling(Player p) {
+        if (p.level().isClientSide) {
+            // 伺服器同步的飛撲旗標還在、人已經碰地：客戶端控制器下一 tick 才會開始倒數，中間不能漏
+            return p.isLocalPlayer() && p.isAlive() && (clientTick < clientLandUntil || (ClientDiveData.diving() && p.onGround()));
+        }
+        if (ProneManager.divePendingLanding(p)) return true;
+        Integer until = LAND_UNTIL.get(p.getUUID());
+        return until != null && p.getServer() != null && p.getServer().getTickCount() < until;
+    }
+
+    /** 翻爬／窺探衝刺滯空中。碰地（或入水、抓梯子、上載具）的當下就回傳 false。 */
+    public static boolean dashing(Player p) {
+        boolean client = p.level().isClientSide;
+        if (client && !p.isLocalPlayer()) return false;
+        Integer since = client ? (clientDashSince < 0 ? null : Integer.valueOf(clientDashSince)) : DASH_SINCE.get(p.getUUID());
+        if (since == null || (!client && p.getServer() == null)) return false;
+        int age = (client ? clientTick : p.getServer().getTickCount()) - since;
+        if (!p.isAlive() || p.isSpectator() || age > DASH_MAX || (age >= DASH_GRACE && !airborne(p))) {
+            if (client) clientDashSince = -1; else DASH_SINCE.remove(p.getUUID());
+            return false;
+        }
+        return true;
+    }
+
+    /** 死亡、重生、登出、切模式：清掉冷卻與衝刺鎖。 */
+    public static void clear(UUID id) {
+        LAND_UNTIL.remove(id);
+        DASH_SINCE.remove(id);
+    }
+
+    /** 對局開始／重置。 */
+    public static void clearAll() {
+        LAND_UNTIL.clear();
+        DASH_SINCE.clear();
+    }
+
+    public static void clearClient() {
+        clientLandUntil = 0;
+        clientDashSince = -1;
+    }
+
+    public static boolean weaponsLocked(@Nullable Entity e) {
+        if (!(e instanceof Player p)) return false;
+        if (p.level().isClientSide && !p.isLocalPlayer()) return false;
+        return locked(p) || WallClimb.isClimbing(p) || cooling(p) || dashing(p);
+    }
+
+    public static boolean fireLocked(@Nullable Entity e) {
+        if (weaponsLocked(e)) return true;
+        if (!(e instanceof Player p)) return false;
+        if (!p.level().isClientSide) return com.provinggrounds.modes.arena.ArenaManager.spawnShielded(p);
+        return local(p) && com.provinggrounds.client.ClientSpawnShield.active();
+    }
+
+    /** AP-11：這個人現在要不要受水平速度上限（飛撲滯空或衝刺滯空）。 */
+    public static boolean speedCapped(Player p) {
+        if (dashing(p)) return true;
+        if (p.level().isClientSide) return p.isLocalPlayer() && ClientDiveData.diving() && airborne(p);
+        return ProneManager.isMidairDiving(p);
+    }
+
+    /** 水平分量超過上限就照原方向等比例縮小。 */
+    public static Vec3 capHorizontal(Vec3 v) {
+        double h = Math.hypot(v.x, v.z);
+        if (h <= MAX_HORIZONTAL || h < 1.0e-9) return v;
+        double k = MAX_HORIZONTAL / h;
+        return new Vec3(v.x * k, v.y, v.z * k);
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) clientTick++;
+    }
+
+    /** 落地當 tick 就把衝刺鎖拿掉（避免落地後又跳起來時還算在衝刺）。 */
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) dashing(event.player);
+    }
+
+    @SubscribeEvent
+    public static void onDeath(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
+        if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer p) clear(p.getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event) {
+        clear(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+        clear(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onGameMode(net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangeGameModeEvent event) {
+        clear(event.getEntity().getUUID());
+    }
 
     /** 這個實體現在是否被飛撲鎖住。客戶端只認得自己（本地玩家）。 */
     public static boolean locked(@Nullable Entity e) {
@@ -56,7 +202,9 @@ public final class DiveLock {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        if (!locked(event.getEntity()) || allows(event.getEntity(), event.getItemStack())) return;
+        boolean blocked = (locked(event.getEntity()) && !allows(event.getEntity(), event.getItemStack()))
+            || (com.provinggrounds.core.MeleeReach.holdingMelee(event.getEntity()) && fireLocked(event.getEntity()));
+        if (!blocked) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.FAIL);
     }
@@ -69,12 +217,12 @@ public final class DiveLock {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (locked(event.getEntity())) event.setCanceled(true);
+        if (weaponsLocked(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onAttack(AttackEntityEvent event) {
-        if (locked(event.getEntity())) event.setCanceled(true); // 近戰
+        if (fireLocked(event.getEntity())) event.setCanceled(true); // 近戰
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

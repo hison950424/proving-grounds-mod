@@ -129,12 +129,12 @@ public final class BRMovement {
             player.setDeltaMovement(v.x, Math.min(v.y, 0), v.z);
             return;
         }
-        // 大逃殺套用伺服器同步的跳躍高度；團隊死鬥（kind == 1）也套用大逃殺的跳躍與取消疾跑前衝規則（計畫書 10）
+        // 大逃殺套用伺服器同步的跳躍高度；所有團隊模式也套用大逃殺的跳躍與取消疾跑前衝規則（計畫書 10／AP-07；移速維持原版）
         if (state.jumpHeight() > 0 && state.selfState() == ClientBRState.SELF_ALIVE) {
             adjustJump(player, state.jumpHeight());
             return;
         }
-        if (com.provinggrounds.client.ClientArenaState.active() && com.provinggrounds.client.ClientArenaState.get().kind() == 1) {
+        if (com.provinggrounds.client.ClientArenaState.active()) {
             double jh = 1.10;
             try { jh = PGConfig.SERVER.brJumpHeight.get(); } catch (IllegalStateException ignored) {}
             if (jh > 0) adjustJump(player, jh);

@@ -575,7 +575,7 @@ public final class PlanGSpecials {
 
     // ── 呼叫空炸雞 ───────────────────────────────────────────────────────────
 
-    /** 一次空襲：每 3 tick 從高空放下一隻，共 12 隻。 */
+    /** 一次空襲：每 3 tick 在標點上方 10 格放下一隻，共 5 隻（計畫書 AP-02）。 */
     private static final class Strike {
         final ServerLevel level;
         final UUID owner;
@@ -585,6 +585,10 @@ public final class PlanGSpecials {
         Strike(ServerLevel level, UUID owner, Vec3 ground, long start) { this.level = level; this.owner = owner; this.ground = ground; this.start = start; }
     }
     private static final java.util.List<Strike> STRIKES = new java.util.ArrayList<>();
+    private static final int STRIKE_COUNT = 5;
+    private static final double STRIKE_HEIGHT = 10.0;
+    /** 緊湊散佈陣列：中心一隻、四方各一隻。 */
+    private static final double[][] STRIKE_OFFSETS = { { 0, 0 }, { 1.2, 0 }, { -1.2, 0 }, { 0, 1.2 }, { 0, -1.2 } };
     /** 爆炸雞（原版雞 30 HP）→ 放置者。 */
     private static final java.util.Set<com.provinggrounds.special.entity.BoomMelonEntity> MELON_LANDED = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static final Map<com.provinggrounds.special.entity.BoomMelonEntity, UUID> CHICKENS = new java.util.IdentityHashMap<>();
@@ -593,11 +597,12 @@ public final class PlanGSpecials {
         for (java.util.Iterator<Strike> it = STRIKES.iterator(); it.hasNext(); ) {
             Strike s = it.next();
             if (now - s.start < 20 || (now - s.start) % 3 != 0) continue;
-            if (s.spawned >= 12) { it.remove(); continue; }
+            if (s.spawned >= STRIKE_COUNT) { it.remove(); continue; }
+            double[] off = STRIKE_OFFSETS[s.spawned];
             s.spawned++;
             var chicken = com.provinggrounds.special.entity.BoomMelonEntity.create(s.level); // 自訂實體，不走原版生成管線
             var r = s.level.getRandom();
-            chicken.moveTo(s.ground.x + (r.nextDouble() - 0.5) * 8, s.ground.y + 35 + r.nextInt(6), s.ground.z + (r.nextDouble() - 0.5) * 8, r.nextFloat() * 360, 0);
+            chicken.moveTo(s.ground.x + off[0], s.ground.y + STRIKE_HEIGHT, s.ground.z + off[1], r.nextFloat() * 360, 0);
             chicken.setCustomName(net.minecraft.network.chat.Component.literal("阿拉花瓜").withStyle(ChatFormatting.RED));
             chicken.setCustomNameVisible(true);
             chicken.setPersistenceRequired();

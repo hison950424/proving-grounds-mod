@@ -159,6 +159,8 @@ public final class PGNetwork {
             PossessMenuPacket::handle, Optional.empty()); // 跑酷塔隊友觀戰選單（計畫書 Y-03，雙向）
         CHANNEL.registerMessage(id++, DiveStatePacket.class, DiveStatePacket::encode, DiveStatePacket::decode,
             DiveStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 空中趴下移動規則（計畫書 AM）
+        CHANNEL.registerMessage(id++, SpawnShieldPacket.class, SpawnShieldPacket::encode, SpawnShieldPacket::decode,
+            SpawnShieldPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 團隊死鬥重生區保護（計畫書 AP-08）
 
     }
 

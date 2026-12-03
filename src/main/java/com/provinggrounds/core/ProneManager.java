@@ -68,6 +68,12 @@ public final class ProneManager {
         return air != null && air.dive() && DiveLock.airborne(p);
     }
 
+    /** 計畫書 AP-09：飛撲中的人已經碰地、這一 tick 還沒結算（伺服器端）。 */
+    static boolean divePendingLanding(net.minecraft.world.entity.player.Player p) {
+        Air air = DIVING.get(p.getUUID());
+        return air != null && air.dive() && p.onGround();
+    }
+
     public static int cooldownTicks() {
         return (int) Math.round(PGConfig.SERVER.proneCooldownSeconds.get() * 20);
     }
@@ -203,7 +209,7 @@ public final class ProneManager {
         net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
         double y = v.y - 0.08; // 2.0x 重力
         if (air.dive()) {
-            p.setDeltaMovement(air.dir().x * air.base() * 3.0, y, air.dir().z * air.base() * 3.0);
+            p.setDeltaMovement(DiveLock.capHorizontal(new net.minecraft.world.phys.Vec3(air.dir().x * air.base() * 3.0, y, air.dir().z * air.base() * 3.0))); // AP-11
         } else {
             double sin = Math.sin(Math.toRadians(p.getYRot())), cos = Math.cos(Math.toRadians(p.getYRot()));
             double x = p.xxa * cos - p.zza * sin, z = p.zza * cos + p.xxa * sin;
@@ -274,6 +280,7 @@ public final class ProneManager {
             if (air != null) {
                 if (grounded || !PRONE.contains(sid) || sp.isFallFlying()) {
                     DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
+                    if (air.dive() && sp.onGround()) DiveLock.startLandCooldown(sp); // AP-09：碰地後 10 tick 不能用武器
                 } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
                     applyAirPhysics(sp, air);
                     if (air.dive()) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDiveAirborne(sid, server.getTickCount()); // AN：露頭開火從落地起算

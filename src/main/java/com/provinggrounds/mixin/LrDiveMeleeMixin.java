@@ -24,7 +24,7 @@ public abstract class LrDiveMeleeMixin {
     private static void provinggrounds$noMeleeWhileDiving(@Coerce Object message, Supplier<NetworkEvent.Context> context, CallbackInfo ci) {
         NetworkEvent.Context ctx = context.get();
         // 網路執行緒上只讀旗標與玩家狀態，不改任何東西
-        if (ctx.getSender() != null && DiveLock.locked(ctx.getSender())) {
+        if (ctx.getSender() != null && DiveLock.fireLocked(ctx.getSender())) {
             ctx.setPacketHandled(true);
             ci.cancel();
         }

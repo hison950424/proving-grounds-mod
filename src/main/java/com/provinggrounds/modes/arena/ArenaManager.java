@@ -140,6 +140,11 @@ public final class ArenaManager {
         return current != null && e instanceof ServerPlayer p && current.blocksFire(p.getUUID());
     }
 
+    /** 計畫書 AP-08：重生區單向無敵中（伺服器端）。 */
+    public static boolean spawnShielded(net.minecraft.world.entity.Entity e) {
+        return current != null && e instanceof ServerPlayer p && current.hasSpawnShield(p.getUUID());
+    }
+
     /** 開槍：結束重生保護。 */
     public static void onShoot(net.minecraft.world.entity.LivingEntity e) {
         if (current != null && e instanceof ServerPlayer p) current.endProtection(p.getUUID());
@@ -154,7 +159,8 @@ public final class ArenaManager {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onAttack(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
         if (current == null || !(event.getEntity() instanceof ServerPlayer victim)) return;
-        if ((current.loadoutOpen() || current.isProtected(victim.getUUID())) && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)) {
+        if ((current.loadoutOpen() || current.isProtected(victim.getUUID())) && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)
+            && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
             event.setCanceled(true);
             return;
         }

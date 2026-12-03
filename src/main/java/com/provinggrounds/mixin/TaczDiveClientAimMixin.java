@@ -18,6 +18,6 @@ public abstract class TaczDiveClientAimMixin {
 
     @Inject(method = "aim", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void provinggrounds$noAimWhileDiving(boolean aiming, CallbackInfo ci) {
-        if (aiming && DiveLock.locked(Minecraft.getInstance().player)) ci.cancel();
+        if (aiming && DiveLock.weaponsLocked(Minecraft.getInstance().player)) ci.cancel();
     }
 }

@@ -376,7 +376,7 @@
   "item.provinggrounds.flash_tripwire": "Flash Tripwire",
   "item.provinggrounds.flash_tripwire.desc": "Throw two nodes that stick to blocks and link into a laser tripwire; enemies who touch it get a flashbang in the face (2 uses)",
   "item.provinggrounds.chicken_strike": "Alahuakbar",
-  "item.provinggrounds.chicken_strike.desc": "Marks a point up to 25 blocks away; 12 parachuting exploding chickens drop in, chase the nearest enemy and blow up",
+  "item.provinggrounds.chicken_strike.desc": "Marks a point up to 25 blocks away; 5 parachuting exploding chickens appear 10 blocks above it, chase the nearest enemy and blow up",
   "item.provinggrounds.fake_flare": "Flare Gun",
   "item.provinggrounds.fake_flare.desc": "在你的位置召喚一個空投（會通知全體玩家）",
   "item.provinggrounds.view_swap": "Not My View",

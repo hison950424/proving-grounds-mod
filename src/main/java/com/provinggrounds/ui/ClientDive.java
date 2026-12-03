@@ -55,9 +55,13 @@ public final class ClientDive {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
     public static void onInteract(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         LocalPlayer p = Minecraft.getInstance().player;
-        if (p == null || !com.provinggrounds.core.DiveLock.locked(p)) return;
+        if (p == null) return;
         var held = p.getItemInHand(event.getHand());
-        if (event.isAttack() || (event.isUseItem() && !held.isEmpty() && !com.provinggrounds.core.DiveLock.allows(p, held))) {
+        boolean attack = event.isAttack() && com.provinggrounds.core.DiveLock.fireLocked(p);
+        boolean use = event.isUseItem() && !held.isEmpty()
+            && ((com.provinggrounds.core.DiveLock.locked(p) && !com.provinggrounds.core.DiveLock.allows(p, held))
+                || (com.provinggrounds.core.MeleeReach.holdingMelee(p) && com.provinggrounds.core.DiveLock.fireLocked(p)));
+        if (attack || use) {
             event.setCanceled(true);
             event.setSwingHand(false);
         }
@@ -72,6 +76,8 @@ public final class ClientDive {
             if (p == null) {
                 state = null;
                 ClientDiveData.ended();
+                com.provinggrounds.core.DiveLock.clearClient();
+                com.provinggrounds.client.ClientSpawnShield.set(false);
             }
             return;
         }
@@ -83,6 +89,11 @@ public final class ClientDive {
             takeoffDir = speed > 0.05 ? new Vec3(v.x / speed, 0, v.z / speed) : in.lengthSqr() > 1.0e-4 ? in.normalize() : Vec3.ZERO;
             takeoffSpeed = speed;
         }
+        if (owner != null && p != owner) { // 重生或換世界：舊身體的冷卻不帶過來
+            com.provinggrounds.core.DiveLock.clearClient();
+            owner = null;
+            state = null;
+        }
         if (ClientDiveData.takeStop()) state = null;
         ClientDiveData.State next = ClientDiveData.takePending();
         if (next != null) {
@@ -93,14 +104,16 @@ public final class ClientDive {
         if (state == null) return;
         if (p != owner || !p.isAlive() || p.isSpectator() || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger()
             || p.isFallFlying() || p.getAbilities().flying) {
+            boolean landed = state.dive() && p == owner && p.isAlive() && p.onGround();
             state = null;
             ClientDiveData.ended();
+            if (landed) com.provinggrounds.core.DiveLock.startLandCooldown(p); // AP-09
             return;
         }
         Vec3 v = p.getDeltaMovement();
         double y = v.y - 0.08; // 2.0x 重力
         if (state.dive()) {
-            p.setDeltaMovement(state.dx() * state.base() * 3.0, y, state.dz() * state.base() * 3.0);
+            p.setDeltaMovement(com.provinggrounds.core.DiveLock.capHorizontal(new Vec3(state.dx() * state.base() * 3.0, y, state.dz() * state.base() * 3.0))); // AP-11
         } else {
             Vec3 extra = inputWorld(p).scale(0.02); // 再給一份原版空中加速度＝2.0x
             p.setDeltaMovement(v.x + extra.x, y, v.z + extra.z);

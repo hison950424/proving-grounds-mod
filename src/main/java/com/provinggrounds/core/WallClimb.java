@@ -54,8 +54,10 @@ public final class WallClimb {
     public static final int PEEK_TICKS = 100, PEEK_RISE_TICKS = 5, PEEK_COOLDOWN_TICKS = 15;
     /** 窺探時眼睛高出牆頂緣面的距離。 */
     public static final double PEEK_EYE_ABOVE = 0.30;
-    /** 窺探時第三人稱與 Hitbox 固定採用的翻爬動畫進度（雙手扣住牆緣）。 */
+    /** 窺探時第三人稱與 Hitbox 身體固定採用的翻爬動畫進度（身體只微傾）。 */
     private static final float PEEK_POSE = 0.2f;
+    /** 計畫書 AP-12：窺探時雙手定格在翻爬動畫的一半（第一人稱與第三人稱手臂）。 */
+    public static final float PEEK_ARM_POSE = 0.5f;
     /** 滯空幾 tick 以上一律用高牆動作。 */
     public static final int LONG_AIR_TICKS = 10;
     private static final int[] DURATIONS = { 8, 12, 17 };
@@ -552,6 +554,7 @@ public final class WallClimb {
     public static void cancelServerByInput(ServerPlayer p) {
         boolean peek = isPeeking(p); // 計畫書 AO：窺探按後／左／右＝同一套衝刺
         if (!cancelServerImpl(p)) return;
+        DiveLock.startDash(p); // 計畫書 AP-10／AP-11：衝刺滯空不能用武器、水平速度封頂
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!peek && (!br.isInPlay() || !br.isAliveParticipant(p.getUUID()))) return;
         SERVER_DASH_UNTIL.put(p.getUUID(), p.serverLevel().getGameTime() + DASH_TICKS);
@@ -703,7 +706,8 @@ public final class WallClimb {
         ClimbState s = CLIENT_ACTIVE.remove(localPlayer.getId());
         if (s == null || !s.local) return false;
         clientCooldownUntilMs = System.currentTimeMillis() + (s.peek() ? PEEK_COOLDOWN_TICKS : COOLDOWN_TICKS) * 50L;
-        localPlayer.setDeltaMovement(dirX * CANCEL_DASH_PUSH_SPEED, CANCEL_PUSH_UP, dirZ * CANCEL_DASH_PUSH_SPEED);
+        DiveLock.startDash(localPlayer); // 計畫書 AP-10
+        localPlayer.setDeltaMovement(DiveLock.capHorizontal(new Vec3(dirX * CANCEL_DASH_PUSH_SPEED, CANCEL_PUSH_UP, dirZ * CANCEL_DASH_PUSH_SPEED))); // AP-11
         localPlayer.fallDistance = 0.0f;
         Consumer<Player> cb = localFinishHandler;
         if (cb != null && !s.peek()) cb.accept(localPlayer);

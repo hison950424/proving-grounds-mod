@@ -45,7 +45,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
     public static void tryBreakGlassAtAim(ServerPlayer p) {
         if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
         if (!p.getMainHandItem().is(GunCompat.MELEE)) return;
-        double reach = p.isCreative() ? 5.0 : 4.5;
+        double reach = p.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH; // 計畫書 AP-03
         Vec3 eye = p.getEyePosition();
         Vec3 end = eye.add(p.getLookAngle().scale(reach));
         BlockHitResult hit = p.serverLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
@@ -71,7 +71,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
             if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
             if (!p.getMainHandItem().is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(p.getMainHandItem())) return;
             ServerLevel level = p.serverLevel();
-            if (!level.isLoaded(pos) || p.getEyePosition().distanceToSqr(pos.getCenter()) > 5.5 * 5.5) return;
+            if (!level.isLoaded(pos) || p.getEyePosition().distanceToSqr(pos.getCenter()) > (p.isCreative() ? 5.5 * 5.5 : 3.2 * 3.2)) return; // 方塊中心：2.25 格＋半格對角
             long now = level.getGameTime();
             Long last = LAST.get(p.getUUID());
             int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;
