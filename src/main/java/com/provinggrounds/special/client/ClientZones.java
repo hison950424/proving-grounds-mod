@@ -31,7 +31,7 @@ public final class ClientZones {
         int shape; float r, h; int rgb; Vec3 c; long expire; int total;
     }
     private static final class Line {
-        Vec3 a, b; int rgb; long expire;
+        Vec3 a, b; int rgb; long expire; boolean box;
     }
 
     private static final List<Zone> ZONES = new ArrayList<>();
@@ -61,6 +61,7 @@ public final class ClientZones {
         l.a = new Vec3(x, y, z);
         l.expire = tick + (packed & 0xFFFF);
         l.rgb = (packed >>> 16) & 0xFFF;
+        l.box = (packed & com.provinggrounds.special.ZoneFx.LINE_BOX) != 0;
     }
 
     public static void lineEnd(int id, double x, double y, double z) {
@@ -128,7 +129,8 @@ public final class ClientZones {
         for (Line l : LINES.values()) {
             if (l.a == null || l.b == null) continue;
             float cr = ((l.rgb >> 8) & 15) / 15f, cg = ((l.rgb >> 4) & 15) / 15f, cb = (l.rgb & 15) / 15f;
-            ribbon(vc, m, l.a, l.b, 0.03f, cr, cg, cb);
+            if (l.box) box(vc, m, l.a, l.b, 0.03f, cr, cg, cb);
+            else ribbon(vc, m, l.a, l.b, 0.03f, cr, cg, cb);
         }
         ps.popPose();
         buffers.endBatch(type);
@@ -283,7 +285,30 @@ public final class ClientZones {
         }
     }
 
-    /** 細長雙面緞帶（雷射線）。 */
+    /** 正長方體光束（絆線雷射）：從 a 到 b、截面為邊長 2w 的正方形，四個側面加兩端端蓋，面朝外。 */
+    private static void box(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, float w, float r, float g, float bl) {
+        Vec3 d = b.subtract(a);
+        if (d.lengthSqr() < 1e-6) return;
+        d = d.normalize();
+        Vec3 u = d.cross(new Vec3(0, 1, 0));
+        u = u.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : u.normalize();
+        Vec3 up = u.cross(d).normalize().scale(w);
+        u = u.scale(w);
+        Vec3[] c = { u.scale(-1).subtract(up), u.subtract(up), u.add(up), up.subtract(u) };
+        for (int i = 0; i < 4; i++) {
+            Vec3 p = c[i], q = c[(i + 1) % 4];
+            float shade = i == 2 ? 1.0f : i == 0 ? 0.55f : 0.75f; // 上面亮、下面暗，看得出立體
+            quad(vc, m, a.add(p), b.add(p), b.add(q), a.add(q), r * shade, g * shade, bl * shade);
+        }
+        quad(vc, m, a.add(c[0]), a.add(c[1]), a.add(c[2]), a.add(c[3]), r, g, bl);
+        quad(vc, m, b.add(c[3]), b.add(c[2]), b.add(c[1]), b.add(c[0]), r, g, bl);
+    }
+
+    private static void quad(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, float r, float g, float b) {
+        for (Vec3 p : new Vec3[] { p0, p1, p2, p3 }) v(vc, m, p.x, p.y, p.z, r, g, b, 0.8f);
+    }
+
+    /** 細長雙面緞帶（鉤索繩、毛線）。 */
     private static void ribbon(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, float w, float r, float g, float bl) {
         Vec3 d = b.subtract(a);
         Vec3 side = new Vec3(-d.z, 0, d.x);

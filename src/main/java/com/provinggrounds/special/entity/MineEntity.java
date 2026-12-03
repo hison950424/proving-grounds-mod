@@ -187,7 +187,7 @@ public class MineEntity extends Entity {
         if (tickCount % 4 == 0) { // 雷射線：放置者、隊友、發現過的人才看得到
             for (ServerPlayer v : level.players()) {
                 if (v.distanceToSqr(a.x, a.y, a.z) > 48 * 48 || !(visibleTo(v) || other.visibleTo(v))) continue;
-                com.provinggrounds.special.ZoneFx.line(v, 0x7000 + getId(), a, b, wireColor(), 6); // 雷射線（客戶端畫，顏色分種類）
+                com.provinggrounds.special.ZoneFx.beam(v, 0x7000 + getId(), a, b, wireColor(), 6); // 正長方體雷射（客戶端畫，顏色分種類）
             }
         }
         long now = level.getGameTime();

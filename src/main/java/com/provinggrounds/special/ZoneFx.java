@@ -49,9 +49,21 @@ public final class ZoneFx {
         // 特殊道具修復計畫 06：跟隨玩家本體移動的貼身圓形光環會遮擋視野，一律不再畫（保留方法讓呼叫端不用改）
     }
 
-    /** 兩點之間畫一條線（絆線雷射用），只送給指定觀看者。id 要兩端一致。 */
+    /** LINE_A 封包裡「畫成正長方體」的旗標位元（低 16 位元是時間、16～27 是顏色）。 */
+    public static final int LINE_BOX = 1 << 28;
+
+    /** 兩點之間畫一條扁平的線（鉤索繩、毛線），只送給指定觀看者。id 要兩端一致。 */
     public static void line(ServerPlayer viewer, int id, Vec3 a, Vec3 b, int rgb12, int ticks) {
-        PGNetwork.sendTo(viewer, new SpecialFxPacket(SpecialFxPacket.LINE_A, id, ticks | (rgb12 << 16), a.x, a.y, a.z));
+        send(viewer, id, a, b, ticks | (rgb12 << 16));
+    }
+
+    /** 兩點之間畫一根正長方體光束（絆線雷射）。 */
+    public static void beam(ServerPlayer viewer, int id, Vec3 a, Vec3 b, int rgb12, int ticks) {
+        send(viewer, id, a, b, ticks | (rgb12 << 16) | LINE_BOX);
+    }
+
+    private static void send(ServerPlayer viewer, int id, Vec3 a, Vec3 b, int packed) {
+        PGNetwork.sendTo(viewer, new SpecialFxPacket(SpecialFxPacket.LINE_A, id, packed, a.x, a.y, a.z));
         PGNetwork.sendTo(viewer, new SpecialFxPacket(SpecialFxPacket.LINE_B, id, 0, b.x, b.y, b.z));
     }
 }
