@@ -177,6 +177,7 @@ final class AiBrain {
             senses.clear();
             threat.clear();
             antiSniper.clear();
+            AiReactionHelper.clear(self); // AA：死亡／重生／對局外一律清空反應通道
             apply();
             return;
         }
@@ -1627,6 +1628,12 @@ final class AiBrain {
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
     void breakGlass(BlockPos pos) {
+        // AA：GLASS_BREACH——先過難度反應時間才動手；等待期間原地等（連續呼叫不重置計時）
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GLASS_BREACH, true, now)) {
+            move = Vec3.ZERO;
+            jump = false;
+            return;
+        }
         glassUntil = now + 10;
         if (self.getInventory().selected != HotbarRules.PISTOL) {
             if (!select(HotbarRules.PISTOL, Prio.GLASS)) { // 切換冷卻中：先站著等

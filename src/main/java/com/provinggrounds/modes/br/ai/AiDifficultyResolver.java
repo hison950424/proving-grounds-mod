@@ -18,16 +18,16 @@ public final class AiDifficultyResolver {
 
     /** 順序固定（網路與選單用 ordinal）：弱 0、中 1、強 2、惡夢 3。 */
     public enum Tier {
-        WEAK("弱", 30, 49, 'a', 12, 16),
-        MEDIUM("中", 60, 28, 'e', 8, 10),
-        STRONG("強", 90, 7, 'c', 4, 6),
+        WEAK("弱", 30, 49, 'a', AiReactionHelper.WEAK_MIN, AiReactionHelper.WEAK_MAX),
+        MEDIUM("中", 60, 28, 'e', AiReactionHelper.MEDIUM_MIN, AiReactionHelper.MEDIUM_MAX),
+        STRONG("強", 90, 7, 'c', AiReactionHelper.STRONG_MIN, AiReactionHelper.STRONG_MAX),
         /** 計畫書 O：最高難度，100% 鎖頭、首發 0～2 tick；放最後（網路與選單用 ordinal）。 */
-        NIGHTMARE("惡夢", 100, 0, '5', 0, 2);
+        NIGHTMARE("惡夢", 100, 0, '5', AiReactionHelper.NIGHTMARE_MIN, AiReactionHelper.NIGHTMARE_MAX);
 
         public final String zh;
         /** 名稱後綴的顏色碼：弱綠、中黃、強紅。 */
         public final char color;
-        /** 首發反應時間（tick，含頭尾）：從未鎖定 → 首次發現到第一槍。 */
+        /** 即時戰術決策的反應時間（tick，含頭尾；數值來源 AiReactionHelper）：首發開火、狙擊應變、破玻璃、倒地通報等共用。 */
         public final int reactMin, reactMax;
         /** 鎖頭機率（%）。 */
         public final int headPct;
@@ -92,7 +92,7 @@ public final class AiDifficultyResolver {
     public static int getHeadshotWeight(Tier tier) { return tier.headPct; }
 
     public static int sampleFirstShotDelayTicks(Tier tier, RandomSource random) {
-        return tier.reactMin + random.nextInt(tier.reactMax - tier.reactMin + 1);
+        return tier.reactMin + (tier.reactMax > tier.reactMin ? random.nextInt(tier.reactMax - tier.reactMin + 1) : 0);
     }
 
     /** 例如「[惡夢]」（不含色碼）。 */

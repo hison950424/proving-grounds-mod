@@ -448,7 +448,7 @@ public final class AiRescue {
         Vec3 at = info.pos.add(toward.scale(AiConfig.reviveSmokeOffset()));
         if (self.position().distanceToSqr(info.pos) > 28 * 28) {
             brain.travel(info.pos.add(self.position().subtract(info.pos).normalize().scale(24)), 2);
-        } else if (brain.support.useSpecial(Set.of(SpecialType.SNOW_WALL), at) || brain.combat.throwSmoke(at)) {
+        } else if (brain.support.useSpecialDecided(Set.of(SpecialType.SNOW_WALL), at) || brain.combat.throwSmoke(at)) {
             squad.rescueSmoke.put(info.victim, brain.now);
         } else {
             return false;
@@ -489,6 +489,10 @@ public final class AiRescue {
                     brain.senses.report(info.attacker, enemy.position(), now);
                 }
             }
+            // AA：SQUAD_CALLOUT——收到通報後依難度反應時間才啟動下一步決策；等待期間不開始支援行動（正在讀條救人的不受影響）
+            if (br.reviveTargetOf(self.getUUID()) == null
+                && !AiReactionHelper.check(self, AiReactionHelper.Channel.SQUAD_CALLOUT, true, now)) return false;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.SQUAD_CALLOUT);
             decide(squad, info, now);
         }
         if (info.plan != null && now - info.decidedAt < PLAN_ACTIVE_TICKS && br.reviveTargetOf(self.getUUID()) == null

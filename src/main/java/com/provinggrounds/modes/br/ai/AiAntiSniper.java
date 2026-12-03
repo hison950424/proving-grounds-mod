@@ -43,6 +43,8 @@ final class AiAntiSniper {
     private long activeUntil;
     @Nullable private Vec3 threat;
     private boolean allowSmoke = true;
+    @Nullable private Vec3 pending;
+    private long pendingAt;
     private long dropUntil = -1, nextDrop, nextJump, nextSwing, nextSmoke;
     private int swingSign = 1;
     // 掩體分幀搜尋（射線預算用完就順延到下一 tick）
@@ -84,6 +86,7 @@ final class AiAntiSniper {
     boolean active() { return brain.now < activeUntil; }
 
     void clear() {
+        pending = null;
         activeUntil = 0;
         dropUntil = -1;
         coverSpot = null;
@@ -99,7 +102,8 @@ final class AiAntiSniper {
         double range = effectiveRange(self.getMainHandItem());
         if (d <= FAR && d <= range) return; // 還在對槍距離內：照一般戰鬥
         if (hasMarksmanGun() && self.getHealth() >= self.getMaxHealth() * 0.7f) return; // 自己有狙擊槍而且血夠：可以對狙
-        engage(about, now, true);
+        pending = about; // AA：ANTI_SNIPER——先過難度反應時間，apply() 每 tick 倒數，到了才真正啟動
+        pendingAt = now;
     }
 
     /** 啟動（或延長）防狙擊應變。allowSmoke=false 時不自己封煙（隊友倒地由救援流程統一丟煙）。 */
@@ -119,6 +123,16 @@ final class AiAntiSniper {
     /** 每 tick 在微操之後呼叫：應變中就接管這 tick 的移動、跳、趴、丟煙。 */
     void apply(@Nullable AiSenses.Contact target) {
         long now = brain.now;
+        if (pending != null) {
+            if (now - pendingAt > AiReactionHelper.MAX_DELAY + 20) { // 刺激早就消失：放棄這次
+                pending = null;
+                AiReactionHelper.release(self, AiReactionHelper.Channel.ANTI_SNIPER);
+            } else if (AiReactionHelper.check(self, AiReactionHelper.Channel.ANTI_SNIPER, true, now)) {
+                engage(pending, now, true);
+                pending = null;
+                AiReactionHelper.release(self, AiReactionHelper.Channel.ANTI_SNIPER);
+            }
+        }
         if (now >= activeUntil || threat == null) {
             dropUntil = -1;
             return;
@@ -157,8 +171,8 @@ final class AiAntiSniper {
         // 封煙／掩體道具：空曠處（最近掩體 > 10 格）朝視線中軸放
         if (allowSmoke && !prone && !atCover && coverDist > SMOKE_COVER_DIST && now >= nextSmoke) {
             Vec3 at = pos.add(to.scale(Math.min(5.0, 2.5 + flat.length() * 0.05)));
-            if (brain.combat.throwSmoke(at) || brain.support.useSpecial(Set.of(SpecialType.SMOKE_BURST), at)
-                || brain.support.useSpecial(Set.of(SpecialType.SNOW_WALL, SpecialType.QUICK_CEMENT, SpecialType.REFLECT_SHIELD), at)) {
+            if (brain.combat.throwSmoke(at) || brain.support.useSpecialDecided(Set.of(SpecialType.SMOKE_BURST), at)
+                || brain.support.useSpecialDecided(Set.of(SpecialType.SNOW_WALL, SpecialType.QUICK_CEMENT, SpecialType.REFLECT_SHIELD), at)) {
                 nextSmoke = now + 160;
                 show("[狙擊應變: 視線中軸封煙]");
                 return;

@@ -461,6 +461,7 @@ public class BattleRoyaleMode {
         com.provinggrounds.core.MapMarks.clear(); // 大廳裡標的點不帶進對局
         com.provinggrounds.core.MapDeathMarks.clear();
         if (server != null) com.provinggrounds.core.WallClimb.clearAllDash(server); // Z-03 衝刺不跨局
+        com.provinggrounds.modes.br.ai.AiReactionHelper.clearAll(); // AA 反應通道不跨局
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
         spotted.clear();
@@ -2359,6 +2360,7 @@ public class BattleRoyaleMode {
         com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
         com.provinggrounds.core.MapDeathMarks.clear();
         if (server != null) com.provinggrounds.core.WallClimb.clearAllDash(server); // Z-03 衝刺不跨局
+        com.provinggrounds.modes.br.ai.AiReactionHelper.clearAll(); // AA 反應通道不跨局
         clearState();
         if (server != null) AiManager.despawnAll(server);
         if (server != null) restoreAllOnline(server);
@@ -2385,6 +2387,7 @@ public class BattleRoyaleMode {
         com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
         com.provinggrounds.core.MapDeathMarks.clear();
         if (server != null) com.provinggrounds.core.WallClimb.clearAllDash(server); // Z-03 衝刺不跨局
+        com.provinggrounds.modes.br.ai.AiReactionHelper.clearAll(); // AA 反應通道不跨局
         releaseAll();
         if (cleanLoot && level != null && map != null) {
             new LootSpawner(level, map, LootSpawner.Mode.CLEAR).runToCompletion();

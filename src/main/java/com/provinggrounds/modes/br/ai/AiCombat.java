@@ -153,8 +153,13 @@ final class AiCombat {
             && (held.visible || brain.now - held.seenTick < 30)
             && !(best != null && best.visible && best.pos.distanceToSqr(self.position()) < 36)) return held;
         if (best != null && !best.id.equals(board.target)) {
+            // AA：TARGET_SWITCH——原本有目標、現在要換人時，先過反應時間（連續呼叫不重置計時）；第一次索敵不套用（由首發開火處理）
+            if (held != null && !AiReactionHelper.check(self, AiReactionHelper.Channel.TARGET_SWITCH, true, brain.now)) return held;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.TARGET_SWITCH);
             board.target = best.id;
             board.lock(AIBlackboard.Lock.TARGET, brain.now);
+        } else {
+            AiReactionHelper.release(self, AiReactionHelper.Channel.TARGET_SWITCH);
         }
         return best;
     }
@@ -479,7 +484,7 @@ final class AiCombat {
         if (!c.id.equals(delayTarget) || c.since != delaySince) {
             delayTarget = c.id;
             delaySince = c.since;
-            delayTicks = AiDifficultyResolver.sampleFirstShotDelayTicks(AiDifficultyResolver.getEffectiveTier(self), self.getRandom());
+            delayTicks = AiReactionHelper.sampleDelay(self); // AA：ENGAGE_FIRE 通道（同一次發現只抽一次，持續交火不重抽）
         }
         return delayTicks;
     }
@@ -1049,6 +1054,8 @@ final class AiCombat {
 
     /** 受擊但沒看到人：轉向來源方向警戒、往那邊搜索。 */
     void investigateAlert(AiSenses.Alert alert) {
+        // AA：HIT_TURN——視野外受擊後，依難度反應時間才轉向反擊（連續受擊不重置計時；取代舊的固定轉向延遲）
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.HIT_TURN, true, brain.now)) return;
         int slot = bestGunSlot(20);
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
         Vec3 point = self.position().add(alert.dir().scale(18));

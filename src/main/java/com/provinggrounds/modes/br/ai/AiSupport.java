@@ -982,13 +982,32 @@ final class AiSupport {
 
     /** 身上的特殊道具在清單裡就使用（target != null 時先朝那裡瞄）。 */
     boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
-        return trigger(types, target == null ? null : target.add(0, 0.8, 0), 100);
+        return trigger(types, target == null ? null : target.add(0, 0.8, 0), 100, true);
+    }
+
+    /** AA：決策本身已經過反應時間（狙擊應變、倒地通報）時用，不再疊一層保命道具的反應延遲。 */
+    boolean useSpecialDecided(Set<SpecialType> types, @Nullable Vec3 target) {
+        return trigger(types, target == null ? null : target.add(0, 0.8, 0), 100, false);
+    }
+
+    /** AA：保命類道具（掩體牆、煙幕、護盾、脫身）施放前要過 GADGET_DEFENSE 反應時間。 */
+    private static boolean defensive(SpecialType t) {
+        return t == SpecialType.SNOW_WALL || t == SpecialType.SMOKE_BURST || t == SpecialType.QUICK_CEMENT || t == SpecialType.REFLECT_SHIELD
+            || AiGadgetEvaluator.of(AiGadgetEvaluator.Tag.RETREAT).contains(t) || AiGadgetEvaluator.of(AiGadgetEvaluator.Tag.COVER).contains(t);
     }
 
     /** 同上，但直接瞄指定點（不加高度），冷卻可自訂（閃光絆線兩個節點要連著放）。 */
     private boolean trigger(Set<SpecialType> types, @Nullable Vec3 aimPoint, int cooldown) {
+        return trigger(types, aimPoint, cooldown, true);
+    }
+
+    private boolean trigger(Set<SpecialType> types, @Nullable Vec3 aimPoint, int cooldown, boolean gated) {
         SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
         if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
+        if (gated && defensive(type)) {
+            if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GADGET_DEFENSE, true, brain.now)) return false;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.GADGET_DEFENSE);
+        }
         if (aimPoint != null) {
             Vec3 d = aimPoint.subtract(self.getEyePosition());
             double h = Math.sqrt(d.x * d.x + d.z * d.z);
