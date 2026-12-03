@@ -26,6 +26,7 @@ import java.util.*;
  *   計畫書 AH-01／AM（空中趴下）：站立／蹲下起跳後在空中趴下。有水平移動 → 移動方向飛撲（鎖定方向、水平 3.0x、可自由轉頭）；
  *   原地垂直起跳 → 不飛撲、空中操控 2.0x。兩者重力 2.0x，落地當 tick 結束。已趴地直接起跳不套用。
  *   玩家的移動由客戶端套用（DiveStatePacket → ClientDive），AI 由伺服器套用；玩家與 AI 都走 toggle。
+ *   計畫書 AN：移動方向飛撲滯空期間由 DiveLock 鎖住開槍、開鏡與非投擲道具（查 isMidairDiving）。
  *   上述狀態出現時（例如被擊倒、搭上飛機）自動解除趴下。
  *   趴下名單有變動就廣播給所有玩家（ProneSyncPacket），各客戶端自己套用姿勢與放慢動畫。
  * 執行者：伺服器（WorldEvents 每 tick 呼叫 tick()；客戶端按鍵經 ProneTogglePacket 呼叫 toggle()）。
@@ -45,7 +46,7 @@ public final class ProneManager {
     private static final Set<UUID> GROUND_PRONE = new HashSet<>();
     /** 空中趴下中（計畫書 AM）：dive＝移動方向飛撲，否則原地跳趴；兩者都有 2.0x 重力。 */
     private record Air(boolean dive, net.minecraft.world.phys.Vec3 dir, double base) {}
-    private static final Map<UUID, Air> DIVING = new HashMap<>();
+    private static final Map<UUID, Air> DIVING = new java.util.concurrent.ConcurrentHashMap<>(); // AN：近戰封包會在網路執行緒查詢
     /** AI 指定的移動方向（轉角橫向拉出、撤退飛撲），到指定遊戲刻前有效。 */
     private static final Map<UUID, Map.Entry<net.minecraft.world.phys.Vec3, Long>> INTENT = new HashMap<>();
     /** 基準水平速度的上下限（格／tick：步行～衝刺跳）。 */
@@ -60,6 +61,12 @@ public final class ProneManager {
     private ProneManager() {}
 
     public static boolean isProne(UUID id) { return PRONE.contains(id); }
+
+    /** 計畫書 AM-01 的移動方向飛撲滯空中（原地跳趴不算）。落地當下就回傳 false。伺服器端查詢；客戶端請問 DiveLock。 */
+    public static boolean isMidairDiving(net.minecraft.world.entity.player.Player p) {
+        Air air = DIVING.get(p.getUUID());
+        return air != null && air.dive() && DiveLock.airborne(p);
+    }
 
     public static int cooldownTicks() {
         return (int) Math.round(PGConfig.SERVER.proneCooldownSeconds.get() * 20);
@@ -180,6 +187,10 @@ public final class ProneManager {
         }
         Air air = new Air(moving, dir, Math.max(BASE_MIN, Math.min(BASE_MAX, speed)));
         DIVING.put(id, air);
+        if (moving) { // 計畫書 AN-01：進入飛撲當下收鏡、取消換彈、中斷非投擲道具的讀條
+            com.provinggrounds.compat.GunCompat.cancelGunAction(p);
+            if (p.isUsingItem() && !DiveLock.throwable(p.getUseItem())) p.stopUsingItem();
+        }
         if (ai) {
             if (moving) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDive(); // AL-04
         } else {
@@ -265,6 +276,7 @@ public final class ProneManager {
                     DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
                 } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
                     applyAirPhysics(sp, air);
+                    if (air.dive()) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDiveAirborne(sid, server.getTickCount()); // AN：露頭開火從落地起算
                 }
             }
         }

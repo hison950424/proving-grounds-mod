@@ -83,7 +83,7 @@ public final class AiMatchStatsTracker {
     private static final int PEEKS = AiCornerPeek.Variant.values().length;
     private static final int[] PK_TRIG = new int[PEEKS], PK_FIRE = new int[PEEKS], PK_KILL = new int[PEEKS], PK_DEATH = new int[PEEKS];
     private static int midairDives;
-    private static final Map<UUID, long[]> LAST_PEEK = new HashMap<>(); // {身法, 觸發 tick, 是否已記開火}
+    private static final Map<UUID, long[]> LAST_PEEK = new HashMap<>(); // {身法, 觸發 tick, 是否已記開火, 露頭開火起算 tick}
     private static long reactTicks;
     private static int reactCount;
     private static final Map<UUID, String> REACT_SEEN = new HashMap<>();
@@ -179,7 +179,7 @@ public final class AiMatchStatsTracker {
         ensure();
         shotsFired++;
         long[] pk = LAST_PEEK.get(ai);
-        if (pk != null && pk[2] == 0 && now - pk[1] <= 60) {
+        if (pk != null && pk[2] == 0 && now - pk[3] <= 60) {
             pk[2] = 1;
             PK_FIRE[(int) pk[0]]++;
         }
@@ -196,7 +196,13 @@ public final class AiMatchStatsTracker {
     static void peekTriggered(UUID ai, AiCornerPeek.Variant v, long now) {
         ensure();
         PK_TRIG[v.ordinal()]++;
-        LAST_PEEK.put(ai, new long[] { v.ordinal(), now, 0 });
+        LAST_PEEK.put(ai, new long[] { v.ordinal(), now, 0, now });
+    }
+
+    /** 計畫書 AN：跳趴拉出飛撲滯空中不能開火，「露頭開火」的 3 秒改從落地起算（滯空期間逐 tick 往後推）。 */
+    public static void midairDiveAirborne(UUID ai, long now) {
+        long[] pk = LAST_PEEK.get(ai);
+        if (pk != null && pk[0] == AiCornerPeek.Variant.JUMP_PRONE_DIVE_PEEK.ordinal()) pk[3] = now;
     }
 
     /** AI 空中跳趴飛撲啟動（ProneManager）。 */

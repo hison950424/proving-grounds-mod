@@ -25,7 +25,9 @@
     "EntityTrackingRangeMixin",
     "EntitySectionStorageMixin",
     "InteractSelfMixin",
-    "AttachmentUnloadDropMixin"
+    "AttachmentUnloadDropMixin",
+    "TaczDiveAimMixin",
+    "LrDiveMeleeMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -46,7 +48,10 @@
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
     "GameRendererPossessMixin",
-    "LaserBeamMixin"
+    "LaserBeamMixin",
+    "TaczDiveClientAimMixin",
+    "TaczDiveClientShootMixin",
+    "LrDiveClientMeleeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

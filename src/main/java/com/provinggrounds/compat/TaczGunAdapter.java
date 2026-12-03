@@ -26,6 +26,7 @@ public class TaczGunAdapter implements GunAdapter {
         "com.tacz.guns.api.event.common.GunShootEvent",
         "com.tacz.guns.api.event.common.GunMeleeEvent",
         "com.tacz.guns.api.event.common.GunReloadEvent",
+        "com.tacz.guns.api.event.common.GunFireEvent", // 連發中的後續子彈（EVENTS[0] 必須維持是 GunShootEvent）
     };
 
     @Override

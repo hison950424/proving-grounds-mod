@@ -91,6 +91,7 @@ final class AiSupport {
      * 沒掩體又沒煙（或沒藥）就不逃，繼續全力開火。看不到敵人時血量低於 75% 就找掩護補血。
      */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
+        if (com.provinggrounds.core.ProneManager.isMidairDiving(self)) return false; // 計畫書 AN：飛撲中不能打藥
         if (healing) return true;
         if (brain.zoneRunUrgent()) return false; // AL-01：先跑圈
         if (breacher() != null || brain.effects.brainwashed()) return false; // 敵人貼臉：先打；洗腦：切不到醫療品
@@ -191,6 +192,7 @@ final class AiSupport {
 
     /** 撤退找掩體找太久：目前位置還算安全就原地蹲下打藥。 */
     boolean startHealHere(@Nullable AiSenses.Contact threat) {
+        if (com.provinggrounds.core.ProneManager.isMidairDiving(self)) return false; // 計畫書 AN：飛撲中不能打藥
         if (healing || brain.zoneRunUrgent() || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null
             || brain.effects.brainwashed()) return false;
         if (!safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) return false;
@@ -308,6 +310,7 @@ final class AiSupport {
      * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。
      */
     boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
+        if (com.provinggrounds.core.ProneManager.isMidairDiving(self)) return false; // 計畫書 AN：飛撲中不能打藥
         if (healing || brain.zoneRunUrgent() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
         double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
         double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;

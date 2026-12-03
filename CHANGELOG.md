@@ -73,6 +73,15 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### 飛撲滯空期間禁止開槍、收鏡、鎖非投擲道具（計畫書 AN，尚未編譯）
+- **唯一狀態源：** 新增 `core/DiveLock.locked(entity)`：伺服器查 `ProneManager.isMidairDiving`（AM-01 的飛撲旗標），客戶端查同步下來的 `ClientDiveData.diving()`；沒有另外的計時器。落地／入水／攀爬／載具是即時判斷，當 tick 解禁。原地跳趴不受限。
+- **進入飛撲當下：** 收鏡、取消換彈、中斷非投擲道具的讀條（`ProneManager.tryStartDive`；客戶端 `ClientDive`）。
+- **開火／換彈／槍托：** `GunCompat` 阻擋器加上 `DiveLock`，`TaczGunAdapter` 多掛 `GunFireEvent`（連發後續子彈）；客戶端 `TaczDiveClientShootMixin` 在 TACZ `LocalPlayerShoot.shoot／chargeShoot` 最前面擋（沒有空槍音效、動畫、後座力）。
+- **開鏡：** `TaczDiveClientAimMixin`、`TaczDiveAimMixin`（伺服器）擋 `aim(true)`；`ClientGunAim` 每 tick 收鏡，落地時還按著開鏡鍵就當 tick 開鏡。按住開火鍵（含半自動）落地當 tick 擊發。
+- **道具與近戰：** `DiveLock` 事件擋非投擲道具的使用與讀條、拿道具點方塊、左鍵攻擊／挖掘；特殊道具欄整個擋（`SpecialUse.onKey`，含無人機引爆、傳送珠、擊退盾衝撞）；lrtactical 近戰用 `LrDiveMeleeMixin`／`LrDiveClientMeleeMixin`。`provinggrounds:throwable` 標籤（lrtactical:throwable）放行。
+- **AI：** `TaczBot` 的開火／開鏡／換彈、`LrBot.swing`、`AiSupport` 三個開始打藥入口在飛撲中直接拒絕。
+- **遙測：** `JUMP_PRONE_DIVE_PEEK` 的 `spottedAndFired` 3 秒窗口改從落地起算。
+
 ### 移動方向飛撲 3.0x 與 2.0x 重力（計畫書 AM，尚未編譯；取代 AH-01 的數值與方向）
 - **順帶修掉 AH-01 的缺陷：** 伺服器端玩家的 `getDeltaMovement()` 不反映客戶端移動，AH 版幾乎都落到「沿視角、基準 0.1」的分支（這就是飛撲朝準星的原因）。現在移動資訊由客戶端回報，玩家的移動規則也改由客戶端套用。
 - **分支：** `ProneManager.tryStartDive`：有水平移動（水平速度 > 0.05、方向鍵輸入或起跳時在移動；AI 用速度或指定的移動方向）→ 飛撲：鎖定世界方向、水平＝基準×3.0（基準＝當下水平速度，限制在 0.2158～0.40 格/tick）、可自由轉頭。原地垂直起跳 → 非飛撲：不鎖向，額外再給一份原版空中加速度（2.0x 操控；`xxa/zza×0.02`，趴姿輸入本來就是 0.3 倍）。兩者每 tick 多 -0.08 垂直速度（2.0x 重力）；落地／入水／攀爬／載具當 tick 停止。

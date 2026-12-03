@@ -17,6 +17,7 @@ import net.minecraftforge.fml.common.Mod;
  *   - 按趴下鍵時回報「實際移動方向」（水平速度，沒有速度就用方向鍵輸入；起跳時有移動也算），伺服器據此決定飛撲或原地跳趴。
  *   - 收到伺服器的空中趴下狀態後逐 tick 套用：飛撲＝沿鎖定方向 3.0x（可自由轉頭）；原地跳趴＝空中操控 2.0x；兩者多加 -0.08 重力。
  *     落地／入水／攀爬／上載具／飛行／死亡／觀戰的當 tick 立即停止。
+ *   - 計畫書 AN：進入飛撲當下收鏡、取消換彈；滯空中擋掉左鍵攻擊與非投擲道具的右鍵（開火／開鏡另由 mixin 擋）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientDive {
@@ -50,13 +51,28 @@ public final class ClientDive {
         return new ProneTogglePacket(false, false, 0, 0, 0);
     }
 
+    /** 計畫書 AN-01：飛撲滯空中左鍵（近戰／挖掘）與非投擲道具的右鍵在客戶端就擋掉。 */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public static void onInteract(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || !com.provinggrounds.core.DiveLock.locked(p)) return;
+        var held = p.getItemInHand(event.getHand());
+        if (event.isAttack() || (event.isUseItem() && !held.isEmpty() && !com.provinggrounds.core.DiveLock.throwable(held))) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+        }
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.isPaused()) {
-            if (p == null) state = null;
+            if (p == null) {
+                state = null;
+                ClientDiveData.ended();
+            }
             return;
         }
         if (p.onGround()) { // 記住起跳那一刻有沒有在移動
@@ -72,11 +88,13 @@ public final class ClientDive {
         if (next != null) {
             state = next;
             owner = p;
+            if (next.dive()) com.provinggrounds.compat.ClientGunAim.cancelForClimb(p); // AN-01：收鏡、取消換彈
         }
         if (state == null) return;
         if (p != owner || !p.isAlive() || p.isSpectator() || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger()
             || p.isFallFlying() || p.getAbilities().flying) {
             state = null;
+            ClientDiveData.ended();
             return;
         }
         Vec3 v = p.getDeltaMovement();

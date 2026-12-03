@@ -169,7 +169,8 @@ public final class GunCompat {
         if (ModList.get().isLoaded("tacz")) {
             GunAdapter adapter = new TaczGunAdapter();
             active = adapter;
-            if (adapter.registerBlocker(e -> com.provinggrounds.special.ActionLock.blocksActions(e) || com.provinggrounds.modes.arena.ArenaManager.blocksFire(e))) {
+            if (adapter.registerBlocker(e -> com.provinggrounds.special.ActionLock.blocksActions(e) || com.provinggrounds.modes.arena.ArenaManager.blocksFire(e)
+                    || com.provinggrounds.core.DiveLock.locked(e))) {
                 ProvingGroundsMod.LOGGER.info("Gun adapter enabled: {}", adapter.name());
             }
             adapter.registerHitListener(ArmorEvents::recordHit); // 防彈：記錄爆頭

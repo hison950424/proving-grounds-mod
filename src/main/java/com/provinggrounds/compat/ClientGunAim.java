@@ -28,7 +28,7 @@ import java.lang.reflect.Method;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGunAim {
 
-    private static boolean ready, failed, wasDrawing;
+    private static boolean ready, failed, wasDrawing, wasDiving;
     private static int heavyHeld;
     private static Method fromLiving, getDrawCoolDown, cancelReload, fromLocal, isAim, aim, shoot, drawGun;
     private static KeyMapping aimKey;
@@ -145,9 +145,15 @@ public final class ClientGunAim {
         if (p == null || !init()) return;
         boolean draw = drawing(p);
         boolean climbing = com.provinggrounds.core.WallClimb.isClientClimbing(p.getId());
+        boolean diving = com.provinggrounds.core.DiveLock.locked(p); // 計畫書 AN：飛撲中一律收鏡
         try {
             Object cop = fromLocal.invoke(null, p);
-            if ((draw || climbing) && Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);
+            if ((draw || climbing || diving) && Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);
+            if (wasDiving && !diving && !draw && !climbing && mc.screen == null && GunCompat.holdsGun(p) && physicallyDown(mc, aimKey.getKey())
+                && !p.hasEffect(com.provinggrounds.special.SpecialRegistry.NO_ADS.get())) {
+                aimKey.setDown(true); // AN-02：落地時還按著開鏡鍵：當 tick 就開鏡
+                aim.invoke(cop, true);
+            }
             if (!climbing && wasDrawing && !draw && mc.screen == null && physicallyDown(mc, aimKey.getKey())) {
                 aimKey.setDown(true); // 一直按著右鍵：動畫跑完就開鏡（按住模式）
                 aim.invoke(cop, true);
@@ -167,6 +173,7 @@ public final class ClientGunAim {
             // 取不到就不處理
         }
         wasDrawing = draw;
+        wasDiving = diving;
     }
 
     /** 現在是不是正在開鏡（互動提示在開鏡時不顯示）。 */

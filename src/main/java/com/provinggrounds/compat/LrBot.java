@@ -38,6 +38,7 @@ public final class LrBot {
 
     /** 用手上的近戰武器打目標一下；不是 lrtactical 武器時用原版攻擊。 */
     public static void swing(Player p, Entity target) {
+        if (com.provinggrounds.core.DiveLock.locked(p)) return; // 計畫書 AN：飛撲中不能近戰
         ItemStack held = p.getMainHandItem();
         p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
         if (init()) {

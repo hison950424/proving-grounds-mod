@@ -13,12 +13,19 @@ public final class ClientDiveData {
 
     private static volatile State pending;
     private static volatile boolean stop;
+    private static volatile boolean diving;
 
     private ClientDiveData() {}
 
-    public static void start(State s) { pending = s; stop = false; }
+    public static void start(State s) { pending = s; stop = false; diving = s.dive(); }
 
-    public static void stop() { pending = null; stop = true; }
+    public static void stop() { pending = null; stop = true; diving = false; }
+
+    /** 本地玩家的移動方向飛撲旗標（伺服器同步下來的同一個狀態，計畫書 AN 的鎖定查詢用）。 */
+    public static boolean diving() { return diving; }
+
+    /** 客戶端偵測到飛撲結束（落地、死亡、換世界）。 */
+    public static void ended() { diving = false; }
 
     @Nullable
     public static State takePending() {
