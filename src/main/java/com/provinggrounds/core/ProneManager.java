@@ -57,8 +57,15 @@ public final class ProneManager {
     }
 
     /** 玩家按下趴下鍵。 */
-    public static void toggle(ServerPlayer p) {
+    public static void toggle(ServerPlayer p) { toggle(p, false); }
+
+    /**
+     * toCrouch＝趴著按蹲下鍵（AJ-02）：沒趴著就忽略（蹲下鍵絕不會讓人趴下）；
+     * 照 AH-02 起身冷卻校驗，頭頂要有蹲下姿態（1.5 格）的淨空，通過後解除趴下，之後蹲下鍵還按著就是蹲下姿態。
+     */
+    public static void toggle(ServerPlayer p, boolean toCrouch) {
         if (!PGConfig.SERVER.proneEnabled.get()) return;
+        if (toCrouch && !PRONE.contains(p.getUUID())) return;
         long now = p.level().getGameTime();
         UUID id = p.getUUID();
         if (PRONE.contains(id)) {
@@ -72,8 +79,8 @@ public final class ProneManager {
                 actionBar(p, "動作冷卻中…");
                 return;
             }
-            if (!hasRoomToStand(p)) {
-                actionBar(p, "上方空間不足，無法站起來");
+            if (!(toCrouch ? hasRoomFor(p, Pose.CROUCHING) : hasRoomToStand(p))) {
+                actionBar(p, toCrouch ? "上方空間不足，無法切換為蹲下" : "上方空間不足，無法站起來");
                 return;
             }
             PRONE.remove(id);
@@ -250,8 +257,10 @@ public final class ProneManager {
     }
 
     /** 站起來的話會不會卡進方塊。 */
-    private static boolean hasRoomToStand(ServerPlayer p) {
-        AABB box = p.getDimensions(Pose.STANDING).makeBoundingBox(p.position()).deflate(1.0E-7);
+    private static boolean hasRoomToStand(ServerPlayer p) { return hasRoomFor(p, Pose.STANDING); }
+
+    private static boolean hasRoomFor(ServerPlayer p, Pose pose) {
+        AABB box = p.getDimensions(pose).makeBoundingBox(p.position()).deflate(1.0E-7);
         return p.level().noCollision(p, box);
     }
 

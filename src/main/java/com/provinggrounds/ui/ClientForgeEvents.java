@@ -101,11 +101,23 @@ public final class ClientForgeEvents {
             lastProneRequest = now;
             PGNetwork.sendToServer(new com.provinggrounds.network.ProneTogglePacket());
         }
+        // 計畫書 AJ-02：趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下；蹲下鍵不會讓人趴下，也沒有連按偵測）
+        boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null;
+        if (sneakDown && !sneakWasDown && mc.player != null && mc.player.onGround()
+            && com.provinggrounds.client.ClientProneData.isProne(mc.player.getUUID())) {
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - lastProneRequest >= 250) {
+                lastProneRequest = nowMs;
+                PGNetwork.sendToServer(new com.provinggrounds.network.ProneTogglePacket(true));
+            }
+        }
+        sneakWasDown = sneakDown;
         updateCrawlPoses(mc);
         syncBodyYaw(mc);
     }
 
     private static long lastProneRequest = 0;
+    private static boolean sneakWasDown;
 
     /**
      * 任何時候（大廳、BR、觀戰）：
