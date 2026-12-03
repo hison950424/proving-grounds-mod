@@ -1251,7 +1251,7 @@ final class AiSupport {
         }
     }
 
-    /** 找兩面 4.5 格內、相距 1.5–4.8 格的牆，丟 A 並預約 B。 */
+    /** 找兩面 4.5 格內、相距 1.5–9.5 格的牆，丟 A 並預約 B。 */
     private boolean planTripwire() {
         Vec3 eye = self.getEyePosition();
         Vec3[] hits = new Vec3[8];
@@ -1267,7 +1267,7 @@ final class AiSupport {
                 Vec3 b = hits[(i + k) % 8];
                 if (b == null) continue;
                 double d = hits[i].distanceTo(b);
-                if (d >= 1.5 && d <= 4.8 && trigger(Set.of(SpecialType.FLASH_TRIPWIRE), hits[i], 20)) {
+                if (d >= 1.5 && d <= 9.5 && trigger(Set.of(SpecialType.FLASH_TRIPWIRE), hits[i], 20)) {
                     tripwireB = b;
                     tripwireBAt = brain.now + 12;
                     return true;

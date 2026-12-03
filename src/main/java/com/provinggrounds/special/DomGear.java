@@ -503,6 +503,19 @@ public final class DomGear {
         return true;
     }
 
+    /** 多次使用的整場道具放置失敗（閃光絆線）：退回 n 次；已經進冷卻的解除冷卻。回傳 true = 已處理。 */
+    static boolean refundUses(ServerPlayer p, SpecialType type, int n) {
+        State st = STATES.get(p.getUUID());
+        if (st == null || dom() == null || st.type != type || holdsLoot(p)) return false;
+        int left = st.cooldown > 0 || SpecialSlot.get(p).isEmpty() ? 0 : SpecialItem.usesLeft(SpecialSlot.get(p));
+        left = Math.min(type.maxUses(), left + n);
+        st.cooldown = 0;
+        st.partialUsed = left < type.maxUses();
+        refreshSlot(p, st);
+        SpecialSlot.set(p, PlanGSpecials.withUses(SpecialSlot.get(p).copy(), left));
+        return true;
+    }
+
     /** 回溯點逾時自動消失：算已使用並進入對應強度冷卻。回傳 true = 已處理。 */
     public static boolean recallExpired(ServerPlayer p) {
         State st = STATES.get(p.getUUID());

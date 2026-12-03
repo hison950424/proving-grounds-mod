@@ -649,10 +649,12 @@ public final class PlanGSpecials {
     // ── 閃光絆線 ─────────────────────────────────────────────────────────────
 
     private static final Map<UUID, UUID> PENDING_NODE = new HashMap<>();
+    /** 絆線兩個節點的最大距離（格）。 */
+    private static final double TRIPWIRE_RANGE = 10.0;
     private record Flash(ServerLevel level, Vec3 pos, long end) {}
     private static final java.util.List<Flash> FLASHES = new java.util.ArrayList<>();
 
-    /** 節點黏上方塊：第一個等第二個；第二個在 5 格內且中間沒方塊擋住就連成絆線。 */
+    /** 節點黏上方塊：第一個等第二個；第二個在 10 格內且中間沒方塊擋住就連成絆線。 */
     public static void nodeLanded(ServerLevel level, Vec3 at, net.minecraft.core.Direction face, @Nullable ServerPlayer owner) {
         if (owner == null) return;
         Vec3 pos = at.add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.12)).subtract(0, face == net.minecraft.core.Direction.UP ? 0.12 : 0, 0);
@@ -664,23 +666,44 @@ public final class PlanGSpecials {
             Vec3 a = prev.position().add(0, 0.1, 0), b = node.position().add(0, 0.1, 0);
             boolean clear = level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, owner)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
-            if (a.distanceTo(b) <= 5.0 && clear) {
+            if (a.distanceTo(b) <= TRIPWIRE_RANGE && clear) {
                 prev.setPartner(node.getUUID());
                 node.setPartner(prev.getUUID());
                 PENDING_NODE.remove(owner.getUUID());
                 msg(owner, "絆線已連上", ChatFormatting.GREEN);
                 return;
             }
-            // 計畫書 H 二-17(1)：第二個節點失敗 → 清掉兩個節點、完整返還 1 個道具
+            // 計畫書 H 二-17(1)：第二個節點失敗 → 清掉兩個節點、返還這條絆線用掉的 2 次
+            //（第一條失敗＝回到全滿 4 次；第二條失敗＝回到一半 2 次）
             prev.discard();
             node.discard();
             PENDING_NODE.remove(owner.getUUID());
-            ItemStack back = new ItemStack(SpecialRegistry.item(SpecialType.FLASH_TRIPWIRE));
-            if (!SpecialSlot.tryInsert(owner, back)) com.provinggrounds.modes.br.HotbarRules.dropAtFeet(owner, back);
-            msg(owner, "放置失敗（兩個節點要在 5 格內、中間不能有方塊），已清除節點並返還道具", ChatFormatting.YELLOW);
+            refundTripwire(owner);
+            msg(owner, "放置失敗（兩個節點要在 10 格內、中間不能有方塊），已清除節點並返還 2 次", ChatFormatting.YELLOW);
             return;
         }
         PENDING_NODE.put(owner.getUUID(), node.getUUID());
+    }
+
+    /** 把一條失敗絆線的 2 次還回去：優先加回手上同一個道具，放不進去才另給一個剩 2 次的。 */
+    private static void refundTripwire(ServerPlayer owner) {
+        SpecialType type = SpecialType.FLASH_TRIPWIRE;
+        if (DomGear.refundUses(owner, type, 2)) return; // 佔點的整場道具
+        ItemStack held = SpecialSlot.get(owner);
+        if (SpecialItem.typeOf(held) == type && !DomGear.isGearStack(held) && SpecialItem.usesLeft(held) + 2 <= type.maxUses()) {
+            SpecialSlot.set(owner, withUses(held.copy(), SpecialItem.usesLeft(held) + 2));
+            return;
+        }
+        ItemStack back = withUses(new ItemStack(SpecialRegistry.item(type)), 2);
+        if (!SpecialSlot.tryInsert(owner, back)) com.provinggrounds.modes.br.HotbarRules.dropAtFeet(owner, back);
+    }
+
+    /** 設定剩餘次數（全滿時拿掉標籤，跟全新的一樣）。 */
+    static ItemStack withUses(ItemStack stack, int uses) {
+        SpecialType t = SpecialItem.typeOf(stack);
+        if (t != null && uses < t.maxUses()) stack.getOrCreateTag().putInt(SpecialItem.USES_TAG, uses);
+        else if (stack.getTag() != null) stack.getTag().remove(SpecialItem.USES_TAG);
+        return stack;
     }
 
     /** 用 Forge 註冊表＋反射在指定位置生成 lrtactical 閃光彈實體（0.5 秒短引信、低拋）。失敗（版本不符）回傳 false，改用舊的模擬。 */

@@ -107,7 +107,7 @@ public enum SpecialType {
     REFLECT_SHIELD("reflect_shield", "全反擊護盾", "Reflect Shield", "舉起變色護盾 5 秒，正面打來的子彈與投擲物傷害完全無效，並全額反彈給攻擊者", 0x60C0FF),
     FAKE_CORPSE("fake_corpse", "死屍偽裝", "Play Dead", "原地留下一座假墓碑並廣播假的陣亡訊息，自己隱身 5 秒、移動速度 +40%（開槍、使用物品或時間到就現形）；敵人打開假墓碑會發光 3 秒並震盪", 0x806060),
     XRAY("xray", "X 光透視眼鏡", "X-Ray Goggles", "20 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）", 0xE0E0E0),
-    FLASH_TRIPWIRE("flash_tripwire", "閃光絆線", "Flash Tripwire", "投出兩個節點（碰到方塊就黏住），5 格內連成雷射絆線；敵人碰到絆線，在他面前 0.5 秒後炸出一顆閃光彈（可以用 2 次）", 0xFF4040),
+    FLASH_TRIPWIRE("flash_tripwire", "閃光絆線", "Flash Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他面前 0.5 秒後炸出一顆閃光彈（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0xFF4040),
     CHICKEN_STRIKE("chicken_strike", "阿拉花瓜", "Alahuakbar", "朝準心標記一個點（最遠 25 格），在標點上方 10 格用降落傘召喚 5 支爆炸雞，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
     FAKE_FLARE("fake_flare", "信號槍", "Flare Gun", "在你的位置召喚一個空投（會通知全體玩家）", 0xF04040), // 刻意跟真的信號槍一模一樣：實際效果是假空投陷阱（打開噴臭氣與閃光）
     VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
@@ -131,11 +131,11 @@ public enum SpecialType {
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
-    /** 一個道具可以用幾次（炸彈包 4＝丟、引爆各兩次；鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
+    /** 一個道具可以用幾次（炸彈包 4＝丟、引爆各兩次；閃光絆線 4＝兩條絆線各兩個節點；鉤索 3；臨時雪牆、彈簧鞋、殘影分身、地雷等 2；其他 1）。剩餘次數存在物品 NBT pg_uses。 */
     public int maxUses() {
         return switch (this) {
-            case BOMB_PACK -> 4;
-            case STATIC_COIL, FLASH_TRIPWIRE -> 2;
+            case BOMB_PACK, FLASH_TRIPWIRE -> 4; // 閃光絆線：4 個節點＝2 條絆線
+            case STATIC_COIL -> 2;
             case GRAPPLE_HOOK -> 3;
             case SNOW_WALL, SPRING_SHOES, DECOY, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
                  STINK_BOMB, DRAGON_BOMB, DASH, SLOW_BALL -> 2;
