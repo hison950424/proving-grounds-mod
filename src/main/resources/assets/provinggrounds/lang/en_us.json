@@ -357,7 +357,7 @@
   "item.provinggrounds.fire_wall": "Fire Wall",
   "item.provinggrounds.fire_wall.desc": "Burns an 8 block long, 4 block tall wall of fire for 7 seconds that blocks sight and ignites anyone who touches it",
   "item.provinggrounds.phase_tunnel": "Phase Tunnel",
-  "item.provinggrounds.phase_tunnel.desc": "Opens an 8 second tunnel through a wall up to 5 blocks thick",
+  "item.provinggrounds.phase_tunnel.desc": "Opens an 8 second tunnel through a wall up to 12 blocks thick",
   "item.provinggrounds.static_coil": "Static Coil",
   "item.provinggrounds.static_coil.desc": "Bouncing coil: when an enemy comes near it opens a 6 block arc field for 10 seconds (2 uses)",
   "item.provinggrounds.reflect_shield": "Full Counter Shield",

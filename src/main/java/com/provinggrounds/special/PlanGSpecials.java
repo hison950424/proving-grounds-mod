@@ -320,7 +320,7 @@ public final class PlanGSpecials {
     private record Opened(ServerLevel level, BlockPos pos, net.minecraft.world.level.block.state.BlockState original, long end, Vec3 exit) {}
     private static final java.util.List<Opened> TUNNELS = new java.util.ArrayList<>();
 
-    /** 沿準心 3D 視線（含水平斜角與上下斜角）穿厚度 5 格以下的牆：通道截面寬 2、高 2。回傳 false = 沒有牆或太厚。 */
+    /** 沿準心 3D 視線（含水平斜角與上下斜角）穿厚度 12 格以下的牆：通道截面寬 2、高 2。回傳 false = 沒有牆或太厚。 */
     private static boolean tunnel(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
         Vec3 eye = p.getEyePosition();
@@ -328,7 +328,7 @@ public final class PlanGSpecials {
         boolean alongX = Math.abs(dir.x) >= Math.abs(dir.z);
         int px = alongX ? 0 : 1, pz = alongX ? 1 : 0; // 截面水平方向（垂直於視線的主軸）
         double tStart = -1, tEnd = -1;
-        for (double t = 0.3; t <= 9.0; t += 0.25) {
+        for (double t = 0.3; t <= 17.0; t += 0.25) {
             BlockPos b = BlockPos.containing(eye.add(dir.scale(t)));
             boolean wall = solid(level, b) || solid(level, b.below());
             if (tStart < 0) {
@@ -337,7 +337,7 @@ public final class PlanGSpecials {
             } else if (!wall) { tEnd = t; break; }
         }
         if (tStart < 0) { msg(p, "準心前方 3 格內沒有牆", ChatFormatting.RED); return false; }
-        if (tEnd < 0 || tEnd - tStart > 5.0) { msg(p, "牆太厚了（要 5 格以下）", ChatFormatting.RED); return false; }
+        if (tEnd < 0 || tEnd - tStart > 12.0) { msg(p, "牆太厚了（要 12 格以下）", ChatFormatting.RED); return false; }
         java.util.Set<BlockPos> cells = new java.util.LinkedHashSet<>();
         for (double t = tStart; t < tEnd + 0.25; t += 0.25) {
             BlockPos b = BlockPos.containing(eye.add(dir.scale(t)));

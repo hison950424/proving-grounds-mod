@@ -357,7 +357,7 @@
   "item.provinggrounds.fire_wall": "火牆",
   "item.provinggrounds.fire_wall.desc": "沿準心方向在地上往前燒出 15 格長、4 格高的火牆（每秒 8 格，延伸時轉視角會跟著轉），整道成形後維持 12 秒；擋住視線，穿過的人灼燒 3 秒",
   "item.provinggrounds.phase_tunnel": "穿牆術",
-  "item.provinggrounds.phase_tunnel.desc": "對著 5 格內的牆（厚度 5 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀",
+  "item.provinggrounds.phase_tunnel.desc": "對著 5 格內的牆（厚度 12 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀",
   "item.provinggrounds.static_coil": "靜電線圈",
   "item.provinggrounds.static_coil.desc": "投出（一直反彈到碰地板），落地待機；敵人靠近就展開半徑 6 格的電弧領域 10 秒，每秒電人、打斷打藥與救援（線圈可被打掉）（可以用 2 次）",
   "item.provinggrounds.reflect_shield": "全反擊護盾",

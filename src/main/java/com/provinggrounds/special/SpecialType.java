@@ -102,7 +102,7 @@ public enum SpecialType {
     FAKE_SOUND("fake_sound", "假聲產生器", "Fake Sound Box", "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位", 0xD0A060),
     BLACK_HOLE("black_hole", "微型黑洞", "Micro Black Hole", "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 7 格內的人與掉落物吸過去，10 秒後消失", 0x302040),
     FIRE_WALL("fire_wall", "火牆", "Fire Wall", "沿準心方向在地上往前燒出 15 格長、4 格高的火牆（每秒 8 格，延伸時轉視角會跟著轉），整道成形後維持 12 秒；擋住視線，穿過的人灼燒 3 秒", 0xF06000),
-    PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 5 格內的牆（厚度 5 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0),
+    PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 5 格內的牆（厚度 12 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0),
     STATIC_COIL("static_coil", "靜電線圈", "Static Coil", "投出（一直反彈到碰地板），落地待機；敵人靠近就展開半徑 6 格的電弧領域 10 秒，每秒電人、打斷打藥與救援（線圈可被打掉）（可以用 2 次）", 0x40C0F0),
     REFLECT_SHIELD("reflect_shield", "全反擊護盾", "Reflect Shield", "舉起變色護盾 5 秒，正面打來的子彈與投擲物傷害完全無效，並全額反彈給攻擊者", 0x60C0FF),
     FAKE_CORPSE("fake_corpse", "死屍偽裝", "Play Dead", "原地留下一座假墓碑並廣播假的陣亡訊息，自己隱身 5 秒、移動速度 +40%（開槍、使用物品或時間到就現形）；敵人打開假墓碑會發光 3 秒並震盪", 0x806060),
