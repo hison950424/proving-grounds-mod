@@ -332,6 +332,63 @@ final class TeamBlackboard {
         return alertPoint;
     }
 
+    // ── 計畫書 AG-04：警戒扇區分工 ────────────────────────────────────────────
+
+    /** 正在「警戒中、沒交戰」的隊員 → 最近一次回報的 tick 與位置。 */
+    private final Map<UUID, Long> watchTick = new HashMap<>();
+    private final Map<UUID, Vec3> watchPos = new HashMap<>();
+    /** 小隊最近一次有人看到敵人／受擊／收到通報的 tick（這之後 SECTOR_RELEASE tick 內不分散）。 */
+    private long engagedTick = -1000;
+    private float sectorBase;
+    private long sectorBaseAt = -1000;
+    static final int SECTOR_RELEASE = 60;
+
+    /** 有隊員交戰、被打或收到通報：立即解除分散，轉入協同作戰。 */
+    void noteEngaged(long now) { engagedTick = now; }
+
+    void noteWatching(AiPlayer self, long now) {
+        watchTick.put(self.getUUID(), now);
+        watchPos.put(self.getUUID(), self.position());
+    }
+
+    /**
+     * 這名隊員的負責方位角（Minecraft 偏航角）；不用分散時回傳 null。
+     * 條件：同隊至少 2 名「警戒中」的存活 AI、最近 SECTOR_RELEASE tick 內沒人交戰。
+     * 角度：依 UUID 排序取順位 i，n 人均分 → 第 i 人負責 基準 + i × 360 / n（2 人 0/180、3 人 0/120/240、4 人 0/90/180/270）。
+     * 基準軸＝警戒隊員的中心指向主威脅方向（最近交火點 → 隊友通報點 → 下一個圈中心），三者都沒有就 0。
+     */
+    @Nullable
+    Float sectorYaw(AiPlayer self, long now) {
+        if (now - engagedTick < SECTOR_RELEASE) return null;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        List<UUID> ids = new ArrayList<>();
+        for (Map.Entry<UUID, Long> e : watchTick.entrySet()) {
+            if (now - e.getValue() <= 10 && br.isAliveParticipant(e.getKey()) && !br.isDowned(e.getKey())) ids.add(e.getKey());
+        }
+        if (ids.size() < 2 || !ids.contains(self.getUUID())) return null;
+        java.util.Collections.sort(ids);
+        int n = ids.size(), idx = ids.indexOf(self.getUUID());
+        if (now - sectorBaseAt >= 40) {
+            sectorBaseAt = now;
+            double cx = 0, cz = 0;
+            for (UUID id : ids) {
+                Vec3 p = watchPos.get(id);
+                if (p != null) { cx += p.x; cz += p.z; }
+            }
+            cx /= n;
+            cz /= n;
+            Vec3 threat = lastCombatAt != null ? lastCombatAt : alertPoint;
+            double tx, tz;
+            boolean has = true;
+            if (threat != null) { tx = threat.x; tz = threat.z; }
+            else if (br.circle() != null) { tx = br.circle().nextX(); tz = br.circle().nextZ(); }
+            else { tx = cx; tz = cz; has = false; }
+            sectorBase = has && (tx - cx) * (tx - cx) + (tz - cz) * (tz - cz) > 1
+                ? (float) (Math.atan2(tz - cz, tx - cx) * 57.29577951308232) - 90f : 0f;
+        }
+        return sectorBase + idx * (360f / n);
+    }
+
     static TeamBlackboard of(UUID member) {
         long now = BattleRoyaleMode.get().currentGameId();
         if (now != gameId) {

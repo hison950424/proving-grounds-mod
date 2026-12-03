@@ -1661,7 +1661,39 @@ final class AiBrain {
         }
     }
 
+    /** AG-04：這 tick 正在看自己的警戒扇區（此時不做原本的左右 45° 擺頭）。 */
+    private boolean sectorActive;
+    private float sweepOffset;
+    private long nextSweep;
+
+    /**
+     * 計畫書 AG-04：同隊至少 2 名 AI 警戒（沒交戰、沒在走、沒有別的模組要看東西）時，依人數均分四面八方扇區，
+     * 各自在扇區中心 ±35° 內每 25～45 tick 換一個微調角緩慢掃視；任何隊員看到敵人、被打或收到通報就立即解除。
+     */
+    private void sectorWatch() {
+        sectorActive = false;
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        boolean engaged = (target != null && target.visible) || combatFocus || senses.alert != null
+            || squad.alertFor(self, now) != null || senses.contacts.values().stream().anyMatch(c -> c.visible);
+        if (engaged) {
+            squad.noteEngaged(now);
+            return;
+        }
+        if (hasLook || move.lengthSqr() > 0.01 || !senses.alerted() || self.isUsingItem() || support.isHealing()
+            || loot.opening() || combat.throwing() || nav.forceYaw != null) return;
+        squad.noteWatching(self, now);
+        Float center = squad.sectorYaw(self, now);
+        if (center == null) return;
+        if (now >= nextSweep) {
+            nextSweep = now + 25 + self.getRandom().nextInt(21);
+            sweepOffset = (self.getRandom().nextFloat() * 2f - 1f) * 35f;
+        }
+        look(center + sweepOffset, 0);
+        sectorActive = true;
+    }
+
     private void apply() {
+        sectorWatch();
         if (nav.breaking != null) breakGlass(nav.breaking);
         if (nav.forceYaw != null) { // 翻爬要正對牆壁
             float yaw = nav.forceYaw;
@@ -1706,7 +1738,7 @@ final class AiBrain {
             self.setYBodyRot(yaw);
         }
         // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
-        if (senses.alerted() && (target == null || !target.visible) && !combatFocus) {
+        if (!sectorActive && senses.alerted() && (target == null || !target.visible) && !combatFocus) {
             self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
         }
         float[] lock = effects.aimLock(); // 自瞄：鎖頭（移動方向照鎖定後的角度換算）

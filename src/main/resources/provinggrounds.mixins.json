@@ -24,7 +24,8 @@
     "PlayerInventoryMixin",
     "EntityTrackingRangeMixin",
     "EntitySectionStorageMixin",
-    "InteractSelfMixin"
+    "InteractSelfMixin",
+    "AttachmentUnloadDropMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",

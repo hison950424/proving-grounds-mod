@@ -20,6 +20,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin {
 
+    /** 大逃殺防具耐久倍率（計畫書 AG-01）：保留 40%。 */
+    @org.spongepowered.asm.mixin.Unique
+    private static final float BR_ARMOR_DURABILITY = 0.4f;
+
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean provinggrounds$brActive() {
+        try {
+            if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                return com.provinggrounds.client.ClientBRState.active();
+            }
+            return com.provinggrounds.modes.BattleRoyaleMode.get().isRunning();
+        } catch (Throwable t) {
+            return false; // 模式還沒初始化（主畫面等）：當作沒有大逃殺
+        }
+    }
+
     @Inject(method = { "getMaxDamage", "m_41776_" }, at = @At("RETURN"), cancellable = true, remap = false)
     private void provinggrounds$armorDurability(CallbackInfoReturnable<Integer> cir) {
         ItemStack self = (ItemStack) (Object) this;
@@ -36,6 +52,14 @@ public abstract class ItemStackMixin {
         double bonus = 0;
         if (boosted) {
             try { bonus = PGConfig.SERVER.special.armorRepairDuraBonus.get(); } catch (IllegalStateException e) { bonus = 0.25; }
+        }
+        // 計畫書 AG-01：大逃殺進行中（雙端各自判斷：伺服器看對局階段、客戶端看同步下來的階段）所有防具改為原數值 × 0.4，
+        // 取代上面的全域倍率（非大逃殺維持原本倍率）；公式 max(1, round(原耐久 × 0.4))，護甲修復包的 +25% 仍疊在後面。
+        if (provinggrounds$brActive()) {
+            int base = cir.getReturnValue(); // RETURN 時回傳的是原版值（全域倍率尚未套用）
+            double scaled = Math.max(1, Math.round(base * BR_ARMOR_DURABILITY)) * (1 + bonus);
+            cir.setReturnValue((int) Math.max(1, Math.round(scaled)));
+            return;
         }
         if (mult != 1.0 || bonus != 0) cir.setReturnValue((int) Math.round(cir.getReturnValue() * mult * (1 + bonus)));
     }

@@ -73,6 +73,12 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### 防具耐久 ×0.4、煙霧盤點、滿包卸配件、AI 四面八方警戒（計畫書 AG，尚未編譯）
+- **AG-01 防具耐久：** `ItemStackMixin.getMaxDamage`（原本就有全域倍率 `armor_durability_multiplier`，預設 2.0）新增「大逃殺進行中」分支：伺服器用 `BattleRoyaleMode.isRunning()`、客戶端用同步下來的 `ClientBRState.active()`（兩邊都是「對局階段不是閒置」），防具最大耐久改為 `max(1, round(原版耐久 × 0.4))`，**取代**全域倍率（非大逃殺維持原本倍率）；護甲修復包的 +25% 仍疊在後面。涵蓋所有 `ArmorItem`（頭、胸、腿、腳，含擴充模組的防具）。
+- **AG-02 lrtactical 煙霧：** 盤點結果＝專案本來就全部走 lrtactical 原生煙霧，沒有需要改的程式：玩家與 AI 的煙幕彈就是 `lrtactical:smoke_grenade` 物品／`SmokeGrenadeEntity`（`AiItems.SMOKE`、`AiCombat.throwSmoke`、`SmokeTweaks` 調引信與半徑）；特殊道具煙幕（`SpecialWorld.addSmoke`）也用 `PlanGSpecials.spawnLrGrenade` 生成 lrtactical 實體。只有「找不到 lrtactical 實體類別」時才退回我們自己畫的煙柱（`ZoneFx`），這是缺模組保底，不是日常路徑。AI 視線遮斷沿用既有的 `SmokeTweaks.radius()` 與 `SpecialWorld.smokeBlocks`。沒有遇到技術卡點。
+- **AG-03 滿包卸配件：** 新增 `mixin/AttachmentUnloadDropMixin`（`@Pseudo`，目標 TACZ `ClientMessageUnloadAttachment`）：把伺服器端處理卸除時的 `Inventory.add(配件)` 換成「放得進就放；放不進就把剩下的配件生成在玩家腳下（Y+0.1、水平速度 0、`setPickUpDelay(15)`），仍回報成功讓 TACZ 把配件從槍上拆掉」。配件不會被吞也不會複製（拆槍動作在 add 之後）。
+- **AG-04 AI 四面八方警戒：** `TeamBlackboard` 新增警戒扇區分配（`noteWatching/noteEngaged/sectorYaw`）：同隊至少 2 名「警戒中且沒交戰」的存活 AI，依 UUID 排序均分 360°（2 人 0／180、3 人 0／120／240、4 人 0／90／180／270），基準軸＝警戒隊員中心指向最近交火點→隊友通報點→下一個圈中心（都沒有就 0）。`AiBrain.sectorWatch`（在 `apply()` 一開始）讓每人看自己的扇區，並在中心 ±35° 內每 25～45 tick 換一次微調角；任何隊員看到敵人、被打或收到通報就 `noteEngaged`，之後 60 tick 內不分散。有扇區時不再做原本的左右 45° 擺頭。
+
 ### 大逃殺第 2 圈縮圈起 AI 保底彈藥（計畫書 AF，尚未編譯）
 - **生效窗口：** `BattleRoyaleMode.aiAmmoFloorActive()`：對局進行中且圈已縮完 1 階段並正在縮第 2 階段（`completedStages()==1 && isShrinking()`），或已縮完 2 階段以上（0 起算的階段索引 1 ＝ 計畫書的「第 2 圈」）；第 1 圈、第 2 圈縮圈前、對局結束（`circle` 清空）都不生效。只在大逃殺有 AI，其他模式沒有。
 - **發放：** `AiAmmoManager.guaranteeFloor`（`AiBrain.tick` 每 tick 呼叫、內部每 20 tick 巡一次；手上槍空膛時每 5 tick）：快捷欄每把 tacz 槍，用 `AmmoCategories.fullStackFor`（沿用既有的槍→彈藥 ID 與堆疊上限查詢，新增整組版本）取得該口徑一整組；整個背包同口徑備彈（`AiItems.reserve`，不含槍膛）不到一組就直接給一整組。同口徑多把槍只給一次；查不到口徑的槍略過。
