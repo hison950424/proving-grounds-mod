@@ -1475,7 +1475,7 @@ public class BattleRoyaleMode {
             ? Component.literal("隊友可在 " + mmss(c.brCardGroundSeconds.get()) + " 內撿起你的復活牌").withStyle(ChatFormatting.GRAY)
             : Component.literal("剩餘 " + teamsLeft + " 隊").withStyle(ChatFormatting.GRAY);
         title(victim, Component.literal("已淘汰").withStyle(ChatFormatting.RED), sub);
-        if (competitive) attachToTeammate(victim);
+        if (competitive && !AiIds.isAi(part.id)) com.provinggrounds.core.SpectatorPossessManager.beginDeathWatch(victim); // Y：隊友還活著就直接附身，不傳跑酷塔
 
         resolveTeams();
     }
@@ -2075,6 +2075,7 @@ public class BattleRoyaleMode {
         damagers.remove(vp.id);
         vp.stats.startAlive(tickCount);
 
+        com.provinggrounds.core.SpectatorPossessManager.release(v); // Y：復活後解除附身／跑酷塔狀態
         if (v.getCamera() != v) v.setCamera(v);
         v.setGameMode(GameType.ADVENTURE);
         v.getInventory().clearContent();
@@ -2121,15 +2122,7 @@ public class BattleRoyaleMode {
 
     private void tickSpectators() {
         if (variant != Variant.COMPETITIVE) return;
-        for (Participant part : participants.values()) {
-            if (part.alive || part.returnedToLobby || AiIds.isAi(part.id)) continue;
-            ServerPlayer p = player(part.id);
-            if (p == null) continue;
-            Entity cam = p.getCamera();
-            boolean watchingTeammate = cam != p && cam instanceof ServerPlayer target
-                && isAliveParticipant(target.getUUID()) && TeamManager.get().isSameTeam(target, p);
-            if (!watchingTeammate) attachToTeammate(p);
-        }
+        // 陣亡者的觀戰（附身隊友／跑酷塔／蹲下脫離）全部交給 SpectatorPossessManager 每 tick 處理（計畫書 Y）
     }
 
     /** 競技模式：孤狼死亡或隊伍全滅後直接送至跑庫塔（無跑庫塔時退回大廳；保留 participants 紀錄以供本局結束結算 RP）。 */
@@ -2139,30 +2132,19 @@ public class BattleRoyaleMode {
         if (AiIds.isAi(part.id)) return; // AI 淘汰後留在旁觀，比賽結束時移除
         ServerPlayer sp = player(part.id);
         if (sp == null) return;
+        com.provinggrounds.core.SpectatorPossessManager.release(sp); // 先放開附身視角，再走原本的送跑酷塔流程
         restore(sp);
         PGNetwork.sendTo(sp, BRStatePacket.waitingResult()); // restore 會送「無對局」，馬上改回等待結算
         com.provinggrounds.venue.Venue parkour = com.provinggrounds.venue.VenueManager.byId("parkour");
         if (parkour != null) {
             com.provinggrounds.venue.VenueManager.enter(sp, parkour, false);
-            sp.sendSystemMessage(Component.literal("[競技] 你已淘汰並傳送至跑庫塔（本局結束後將自動結算排位積分；按 H 可觀戰還活著的隊友）。")
+            com.provinggrounds.core.SpectatorPossessManager.markTower(sp);
+            sp.sendSystemMessage(Component.literal("[競技] 你已淘汰並傳送至跑庫塔（本局結束後將自動結算排位積分）。")
                 .withStyle(ChatFormatting.YELLOW));
         } else {
             sp.sendSystemMessage(Component.literal("[競技] 你已淘汰並返回大廳（本局結束後將自動結算排位積分）。")
                 .withStyle(ChatFormatting.YELLOW));
         }
-    }
-
-    /** 把觀察者鎖到一位存活隊友的視角；整隊淘汰時放開成自由觀察者。 */
-    private void attachToTeammate(ServerPlayer spectator) {
-        for (Participant other : participants.values()) {
-            if (!other.alive || !TeamManager.get().isSameTeam(other.id, spectator.getUUID())) continue;
-            ServerPlayer mate = player(other.id);
-            if (mate != null) {
-                spectator.setCamera(mate);
-                return;
-            }
-        }
-        if (spectator.getCamera() != spectator) spectator.setCamera(spectator);
     }
 
     // ═════════════════════════════════════════════════════════════════════════

@@ -60,8 +60,13 @@ public final class ClientForgeEvents {
                 && (mc.screen instanceof MainMenuScreen || mc.screen instanceof BigMapScreen)) {
             mc.setScreen(null);
         }
+        com.provinggrounds.client.PossessClientState.tickProxy(); // 附身觀戰：對方的手持物代理到本地第一人稱（計畫書 Y）
         while (ClientModEvents.OPEN_MENU.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
+            if (com.provinggrounds.client.PossessClientState.menuState() != 0) { // 大逃殺陣亡：觀戰／跑酷塔選單
+                mc.setScreen(new PossessMenuScreen());
+                continue;
+            }
             if (ClientBRState.isEliminatedWaitingResult()) {
                 mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("對局尚未結束，結算完成後才能打開選單"), true);
                 continue;
@@ -220,6 +225,7 @@ public final class ClientForgeEvents {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientMenuData.clear();
+        com.provinggrounds.client.PossessClientState.reset();
         com.provinggrounds.client.ClientLobbyData.clear();
         com.provinggrounds.client.ClientMapData.clear();
         com.provinggrounds.client.ClientTaskProgress.clear();

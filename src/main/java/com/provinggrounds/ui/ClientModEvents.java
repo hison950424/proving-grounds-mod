@@ -94,6 +94,5 @@ public final class ClientModEvents {
         event.register(ClientInteract.INTERACT); // 互動（預設 F；計畫書 5）
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）
         event.register(ClientPing.KEY); // 標點（預設 X）
-        event.register(PossessMenuScreen.KEY); // 跑酷塔隊友觀戰選單（預設 H）
     }
 }

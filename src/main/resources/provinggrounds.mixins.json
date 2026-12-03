@@ -43,7 +43,8 @@
     "LivingRendererMixin",
     "LocalPlayerPushMixin",
     "GameRendererBobMixin",
-    "LocalPlayerCameraMixin"
+    "LocalPlayerCameraMixin",
+    "GameRendererPossessMixin"
   ],
   "injectors": {
     "defaultRequire": 0

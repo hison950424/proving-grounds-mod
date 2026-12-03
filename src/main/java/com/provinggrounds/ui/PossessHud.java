@@ -84,14 +84,5 @@ public final class PossessHud {
             g.renderItem(s.offhand(), ox + 2, y0 + 2);
             g.renderItemDecorations(font, s.offhand(), ox + 2, y0 + 2);
         }
-        // 手持物放大預覽（右下；第一人稱手臂本身的渲染見 HANDOFF）
-        ItemStack held = s.selected() >= 0 && s.selected() < s.hotbar().size() ? s.hotbar().get(s.selected()) : ItemStack.EMPTY;
-        if (!held.isEmpty()) {
-            g.pose().pushPose();
-            g.pose().translate(w - 70, h - 70, 0);
-            g.pose().scale(3f, 3f, 1f);
-            g.renderItem(held, 0, 0);
-            g.pose().popPose();
-        }
     }
 }
