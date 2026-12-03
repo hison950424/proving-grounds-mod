@@ -60,6 +60,7 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void onRegisterRenderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.STATS_BOARD_BE.get(), StatsBoardRenderer::new);
+        event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.TOMBSTONE_BE.get(), TombstoneRenderer::new);
         // 特殊物品的實體（計畫書 4）
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.MINE.get(), com.provinggrounds.special.client.MineRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.DECOY.get(), com.provinggrounds.special.client.DecoyRenderer::new);

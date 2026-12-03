@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 檔案: InteractEvents.java
  * 目的: 右鍵互動規則（計畫書 5 的 B1、B2；客戶端與伺服器都會觸發，兩邊都擋才不會畫面閃動）。
  *   1. 只處理主手：副手的右鍵事件一律取消（原版會先試主手、再試副手）。
- *   2. 手上拿槍時，右鍵不和方塊、實體互動（右鍵只開鏡）；要互動按 F（互動鍵）。
+ *   2. 手上拿槍或補品時，右鍵不和方塊、實體互動（拿槍右鍵只開鏡、拿補品右鍵只打藥）；要互動按 F（互動鍵）。
  *      F 鍵的互動：客戶端設 CLIENT_BYPASS、伺服器收到 InteractKeyPacket.MARK 後 3 tick 內放行。
  *   3. 扶人、祭壇讀條的中斷：使用物品（補品、投擲物…）、開槍、特殊物品、受傷。
  *
@@ -64,10 +64,19 @@ public final class InteractEvents {
         if (!interacted) br.startAltarByKey(p);
     }
 
-    /** 這次右鍵要不要擋：副手一律擋；主手拿槍、不是 F 鍵就擋。 */
+    /** 主手拿著補品（繃帶、急救包、止痛藥、能量飲料、腎上腺素、團隊職業補藥…）。 */
+    private static boolean holdsHealing(Player p) {
+        return com.provinggrounds.modes.br.HotbarRules.kind(p.getMainHandItem()) == com.provinggrounds.modes.br.HotbarRules.Kind.HEALING;
+    }
+
+    /**
+     * 這次右鍵要不要擋：副手一律擋；主手拿槍或拿補品、不是 F 鍵就擋。
+     * 計畫書 AE-03：拿補品時右鍵只打藥（取消方塊／實體互動後結果是 PASS，原版會接著走「使用物品」＝開始打藥讀條），
+     * 開門、開箱、開墓碑要按互動鍵（預設 F；與拿槍時同一條 InteractKeyPacket 路徑）。空手、拿刀、拿投擲物不受影響。
+     */
     private static boolean block(Player p, InteractionHand hand) {
         if (hand == InteractionHand.OFF_HAND) return true;
-        return GunCompat.holdsGun(p) && !byKey(p);
+        return (GunCompat.holdsGun(p) || holdsHealing(p)) && !byKey(p);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

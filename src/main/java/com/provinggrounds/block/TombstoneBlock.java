@@ -87,13 +87,20 @@ public class TombstoneBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
+        return RenderShape.ENTITYBLOCK_ANIMATED; // 計畫書 AE-02：交給 TombstoneRenderer 畫（可變半透明）；不畫方塊模型
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         return SHAPE;
+    }
+
+    /** 計畫書 AE-02：無實體——玩家、AI、投擲物與子彈直接穿過；互動外框（getShape）保留。 */
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return Shapes.empty();
     }
 
     @Nullable

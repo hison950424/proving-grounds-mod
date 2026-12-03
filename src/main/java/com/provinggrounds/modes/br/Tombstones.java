@@ -108,14 +108,46 @@ public final class Tombstones {
         }
     }
 
-    /** 往上找第一格可以放墓碑的位置（空氣或可取代的方塊，例如草、雪）。 */
+    /** 這格能不能放墓碑：空氣或可取代方塊，而且沒有既有墓碑。 */
+    private static boolean isFree(ServerLevel level, BlockPos p) {
+        if (p.getY() < level.getMinBuildHeight() || p.getY() >= level.getMaxBuildHeight() - 1) return false;
+        BlockState state = level.getBlockState(p);
+        return (state.isAir() || state.canBeReplaced()) && !state.is(PGBlocks.TOMBSTONE.get());
+    }
+
+    /** 下方有可站立的支撐（墓碑本身沒有碰撞，不算支撐，避免疊在別人身上）。 */
+    private static boolean supported(ServerLevel level, BlockPos p) {
+        BlockPos below = p.below();
+        BlockState s = level.getBlockState(below);
+        return !s.is(PGBlocks.TOMBSTONE.get()) && !s.getCollisionShape(level, below).isEmpty();
+    }
+
+    /**
+     * 計畫書 AE-02 防重疊：先照舊往上找 8 格（但不疊在既有墓碑上），找不到、或死亡點那格已有墓碑時，
+     * 以死亡點為中心做螺旋搜尋：半徑 1～5 格（由近到遠），每個水平位置先試同高度、再試上 1 格、下 1 格，
+     * 取第一個「空氣／可取代、沒有墓碑、下方有支撐」的位置。全部都沒有才回傳 null（照原版掉落）。
+     */
     @Nullable
     private static BlockPos findSpot(ServerLevel level, BlockPos start) {
         if (start.getY() < level.getMinBuildHeight() || start.getY() >= level.getMaxBuildHeight() - 1) return null;
         BlockPos.MutableBlockPos m = start.mutable();
         for (int i = 0; i < 8 && m.getY() < level.getMaxBuildHeight() - 1; i++, m.move(0, 1, 0)) {
-            BlockState state = level.getBlockState(m);
-            if (state.isAir() || state.canBeReplaced()) return m.immutable();
+            if (isFree(level, m) && !level.getBlockState(m.below()).is(PGBlocks.TOMBSTONE.get())) return m.immutable();
+        }
+        for (int r = 1; r <= 5; r++) {
+            List<int[]> ring = new ArrayList<>();
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) == r) ring.add(new int[] { dx, dz });
+                }
+            }
+            ring.sort(java.util.Comparator.comparingInt(a -> a[0] * a[0] + a[1] * a[1]));
+            for (int[] d : ring) {
+                for (int dy : new int[] { 0, 1, -1 }) {
+                    BlockPos c = start.offset(d[0], dy, d[1]);
+                    if (isFree(level, c) && supported(level, c)) return c;
+                }
+            }
         }
         return null;
     }

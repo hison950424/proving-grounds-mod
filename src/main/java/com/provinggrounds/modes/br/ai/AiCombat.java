@@ -247,6 +247,7 @@ final class AiCombat {
     boolean engage(AiSenses.Contact c, boolean pursuit) {
         if (c.visible) return fight(c);
         if (suppressiveTail(c)) return true;
+        if (brain.breach.wallBang(c)) return true; // AE-04：敵人躲在可破壞牆後，投雷炸開
         long hidden = brain.now - c.seenTick;
         double gap = self.position().distanceTo(c.pos);
         if (hidden <= PRE_AIM_TICKS && !c.shared && !c.rough && gap > 2.5 && gap < 40 && bestGunSlot(gap) >= 0) return holdAngle(c, gap);

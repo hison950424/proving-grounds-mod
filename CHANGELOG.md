@@ -73,6 +73,12 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### 木柵欄穿透、無實體墓碑、補品限定互動鍵、AI 跳趴與炸牆（計畫書 AE，尚未編譯）
+- **AE-01 木柵欄子彈穿透：** 子彈是否被方塊擋住由 TACZ 的方塊標籤 `tacz:bullet_ignore` 決定（命中就直接穿過，傷害不衰減）。我們槍械包 `immersive_ballistic` 的這個標籤（`replace:true`）加入 `#minecraft:wooden_fences` 與 `#minecraft:fence_gates`（伺服器與兩個 Prism 客戶端實例的檔案，不在 git 裡）；鐵欄杆原本就在清單（2026-11-25 使用者決定），地獄磚柵欄與石牆沒加。AI 視線：`BlockLedger.isBulletPassable`（同樣兩個標籤）由 `AiSenses.canSee`（`AiVisibilityHelper` 也走這支）一併放行。
+- **AE-02 墓碑：** `TombstoneBlock.getCollisionShape` 改為空（玩家、AI、投擲物與子彈直接穿過；互動外框 `getShape` 保留，開啟與重力掉落、爆炸免疫照舊）。`Tombstones.findSpot` 防重疊：先照舊往上找 8 格（但不疊在既有墓碑上），否則以死亡點為中心螺旋搜尋半徑 1～5 格（由近到遠），每個水平位置依序試同高、上 1、下 1，取第一個「空氣／可取代、沒有墓碑、下方有支撐」的位置。客戶端改由新增的 `ui/TombstoneRenderer`（方塊實體渲染器，`getRenderShape = ENTITYBLOCK_ANIMATED`）畫：準星指著或眼睛／腳離中心 ≤ 2.5 格時不透明度 0.30，否則 1.00。
+- **AE-03 補品限定互動鍵：** `InteractEvents.block` 把「主手拿補品（`HotbarRules.Kind.HEALING`）」和「拿槍」同樣處理：右鍵不和方塊／實體互動（取消後結果 PASS，原版接著走使用物品＝打藥讀條），開門、開箱、開墓碑要按專案互動鍵（`ClientInteract.INTERACT`，預設 F；與拿槍時同一條 `InteractKeyPacket` 路徑）。空手、拿刀、拿投擲物不受影響。
+- **AE-04 AI：** ① 1x1 孔洞：`AiPathfinder` 允許從站立格跳進「離地 1 格、目的格需趴下」的格子；`AiNavigator.holeJumpProne` 先站著起跳，身體升到入口高度（差 ≤ 0.3 格）才切趴下並給前向推力，穿出後由原姿勢規則站起（`ProneManager` 檢查頭頂淨空）；`AiBrain` 的低天花板禁跳規則對這一步放行。② 炸牆：`AiBreach.wallBang`（沿用爆破脫困的牆體搜尋、投擲與退避流程）——敵人線索在 3～12 格、這 tick 看不到、中間隔著 1～2 格可破壞薄牆、手上有爆破手榴彈、`BlockProtection` 允許投擲物炸方塊時，經 `AiReactionHelper` 新通道 `WALL_BREACH` 的難度反應時間後朝牆腳投雷，之後走既有退開躲爆，牆炸開後由原追擊路線穿過。
+
 ### AI 自主開停火與掩體後壓制（計畫書 AD，尚未編譯）
 - **AD-01 移除固定開火上限（`AiCombat`）：** ① `fire()` 裡「30 格以上步槍／精準射手／衝鋒槍／機槍每 3～5 發強制停 6～9 tick」的遠距點射（`burst/burstLimit`）整段移除；② 掩體探頭的固定連射時限（`AiConfig.peekBurstTicks` + 隨機 8，約 1.2～1.6 秒）不再在「仍在交火」時強制縮回，只有打空、換彈或敵人已經 2 tick 沒看到才縮回；③ 舊的「遠距敵人縮回後補 2～3 發」（`suppressLeftover`）移除。保留的只有技術性停頓（拔槍、射擊失敗重試）與首發反應時間（`AiReactionHelper`）。
 - **掩體後短暫壓制（`suppressiveTail`）：** 剛才還在交火的敵人整個縮回掩體（`c.visible=false`）後，朝最後可見部位（含重力補償）再壓 10～20 tick（每次最後看到抽一次長度）：彈匣 > 25%、沒換彈、不是火箭筒、射線沒有隊友才壓；期間敵人再探出就由 `fight()` 接手（AC 偏好部位 0 tick 轉移）。共享情報與粗略位置的線索不壓制。目標切換或 `abort()` 重置計時。

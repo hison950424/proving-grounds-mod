@@ -297,8 +297,8 @@ final class AiPathfinder {
                 Move move;
                 if (Math.abs(diff) <= (stairs ? 1.1 : 0.6)) {
                     move = Move.WALK;
-                } else if (low) {
-                    continue; // 矮通道裡不能跳、不能爬
+                } else if (low && !(!fromLow && c.posture() == Posture.PRONE && diff > 0.6 && diff <= 1.25)) {
+                    continue; // 矮通道裡不能跳、不能爬（計畫書 AE-04 例外：從站立格跳進離地 1 格的 1x1 單格趴下孔洞）
                 } else if (diff > 0.6 && diff <= 1.25) {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue; // 起跳要有頭頂空間
                     move = Move.JUMP;

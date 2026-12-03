@@ -181,6 +181,15 @@ public class BlockLedger extends SavedData {
     }
 
     /** 近戰武器打得破的玻璃：玻璃類方塊，但不含鐵欄杆（鐵欄杆打不破；爆炸仍照一般方塊處理與還原）。 */
+    /**
+     * 計畫書 AE-01：子彈打得穿的原版木柵欄與木柵欄門（#minecraft:wooden_fences、#minecraft:fence_gates，開關都算）。
+     * 子彈那邊由槍械包的 tacz:bullet_ignore 標籤放行；AI 視線（AiSenses.canSee）共用這支，確保打得穿的地方也看得穿。
+     * 鐵欄杆與地獄磚柵欄不在這裡。
+     */
+    public static boolean isBulletPassable(BlockState state) {
+        return state.is(net.minecraft.tags.BlockTags.WOODEN_FENCES) || state.is(net.minecraft.tags.BlockTags.FENCE_GATES);
+    }
+
     public static boolean isMeleeBreakable(BlockState state) {
         if (!isGlass(state)) return false;
         Block b = state.getBlock();

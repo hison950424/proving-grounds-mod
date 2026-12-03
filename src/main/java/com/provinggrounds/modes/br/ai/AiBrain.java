@@ -1760,7 +1760,7 @@ final class AiBrain {
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
         self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs && !nav.walkOnly);
         // 門口、低天花板下一律不跳（會撞頭原地蹦）
-        if (jump && nav.forceYaw == null && nav.jumpForbidden(move)) jump = false;
+        if (jump && nav.forceYaw == null && !nav.holeJumping(now) && nav.jumpForbidden(move)) jump = false;
         self.setJumping(jump);
         effects.afterInput();
     }

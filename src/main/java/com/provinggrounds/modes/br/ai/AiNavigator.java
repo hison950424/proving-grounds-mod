@@ -533,6 +533,7 @@ final class AiNavigator {
             openDoorsAhead();
             if (!falling) lowerIfBlocked(dir, step, now);
             if (forced.ordinal() > posture.ordinal()) posture = forced;
+            holeJumpProne(step, ny, dir, now);
             switch (step.move()) {
                 case JUMP -> { if (ny > 0.55 && h < 1.6 && self.onGround()) jump = true; }
                 case CLIMB -> climb(step.pos(), nx, nz, ny, h);
@@ -704,6 +705,28 @@ final class AiNavigator {
         Vec3 side = off.subtract(axis.scale(off.dot(axis)));
         if (side.lengthSqr() < 0.12 * 0.12) return straight;
         return straight.subtract(side.scale(3)).normalize();
+    }
+
+    private long holeStepTick = -100;
+
+    /** 計畫書 AE-04：這 tick 正在做「跳進離地 1 格的 1x1 孔洞」（給 AiBrain 的低天花板禁跳規則放行）。 */
+    boolean holeJumping(long now) { return now - holeStepTick <= 2; }
+
+    /**
+     * 計畫書 AE-04：離地 1 格的 1x1 單格孔洞（路線上的 JUMP 步、目的格需要趴下）。
+     * 先站著起跳（不提前趴下，趴著跳不起來）；身體升到孔洞入口高度（還差 0.3 格以內）才切換趴下，並給一點前向推力滑進去；
+     * 穿出孔洞後下一步不再需要趴下，就由原本的姿勢規則（ProneManager 會檢查頭頂 2 格淨空）站起來。
+     */
+    private void holeJumpProne(AiPathfinder.Step step, double ny, Vec3 dir, long now) {
+        if (step.move() != AiPathfinder.Move.JUMP || step.posture() != AiPathfinder.Posture.PRONE) return;
+        holeStepTick = now;
+        if (ny > 0.3) {
+            posture = AiPathfinder.Posture.STAND;
+            forced = AiPathfinder.Posture.STAND;
+            return;
+        }
+        posture = AiPathfinder.Posture.PRONE;
+        if (dir.lengthSqr() > 0.01) self.setDeltaMovement(self.getDeltaMovement().add(dir.x * 0.05, 0, dir.z * 0.05));
     }
 
     /** 前方 1.5 格內有矮通道就提前蹲下／趴下。 */

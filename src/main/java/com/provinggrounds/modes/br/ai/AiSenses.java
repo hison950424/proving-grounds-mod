@@ -418,8 +418,9 @@ final class AiSenses {
                 clear = true;
                 break;
             }
-            if (!(hit instanceof net.minecraft.world.phys.BlockHitResult bhr)
-                || !com.provinggrounds.data.BlockLedger.isMeleeBreakable(level.getBlockState(bhr.getBlockPos()))) return false;
+            if (!(hit instanceof net.minecraft.world.phys.BlockHitResult bhr)) return false;
+            net.minecraft.world.level.block.state.BlockState bs = level.getBlockState(bhr.getBlockPos());
+            if (!com.provinggrounds.data.BlockLedger.isMeleeBreakable(bs) && !com.provinggrounds.data.BlockLedger.isBulletPassable(bs)) return false;
             start = hit.getLocation().add(step);
         }
         if (!clear) return false;

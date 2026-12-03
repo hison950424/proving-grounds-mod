@@ -30,7 +30,7 @@ public final class AiReactionHelper {
     public static final int MAX_DELAY = WEAK_MAX;
 
     /** 反應通道：彼此獨立，「等著破玻璃」不會擋住「背後受擊的轉向」。 */
-    enum Channel { ENGAGE_FIRE, ANTI_SNIPER, GLASS_BREACH, SQUAD_CALLOUT, HIT_TURN, GRENADE_DODGE, TARGET_SWITCH, GADGET_DEFENSE }
+    enum Channel { ENGAGE_FIRE, ANTI_SNIPER, GLASS_BREACH, SQUAD_CALLOUT, HIT_TURN, GRENADE_DODGE, TARGET_SWITCH, GADGET_DEFENSE, WALL_BREACH }
 
     private static final class Slot {
         long due;
