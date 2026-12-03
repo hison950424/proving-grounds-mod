@@ -59,9 +59,16 @@ final class AiAmmoManager {
     static int cap(AiPlayer p, ItemStack ammo) {
         if (ammo.isEmpty() || !ammo.is(GunCompat.AMMO)) return 0;
         int best = 0;
+        boolean floor = BattleRoyaleMode.get().aiAmmoFloorActive();
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
             if (AiItems.isGun(gun) && TaczBot.isAmmoFor(gun, ammo)) best = Math.max(best, magSize(gun) * MAG_LIMIT);
+        }
+        if (floor) { // AF-01：保底補給期間，快捷欄任何槍用得到的口徑都要留，上限至少兩組（不足一組時補一組，不會被當超額丟掉）
+            for (int g = 0; g < 9; g++) {
+                ItemStack gun = p.getInventory().getItem(g);
+                if (AiItems.isGun(gun) && TaczBot.isAmmoFor(gun, ammo)) best = Math.max(best, ammo.getMaxStackSize() * 2);
+            }
         }
         return best;
     }
@@ -96,6 +103,56 @@ final class AiAmmoManager {
     /** 能不能撿這疊（地面掉落物／隊友給的）：口徑對而且還沒滿。 */
     static boolean accepts(AiPlayer p, ItemStack ammo) {
         return remaining(p, ammo) > 0;
+    }
+
+    // ── AF-01 保底彈藥 ───────────────────────────────────────────────────────
+
+    /**
+     * 計畫書 AF-01：第 2 圈開始縮圈起到對局結束，每 20 tick（以及手上那把槍空膛又沒備彈時每 5 tick）巡一次：
+     * 快捷欄每把需要實體彈藥的 tacz 槍，對應口徑備彈（整個背包、不含槍膛）不到一組（彈藥資料的堆疊上限）就直接給一整組。
+     * 同口徑的多把槍只給一次。滿格時先合併；仍放不下就丟一個非關鍵雜物（不丟：槍、彈藥、補品、投擲物、近戰、背包、特殊物品）騰格。
+     * 只加不減：搜箱、撿墓碑彈藥與隊友均分（U-03）照舊運作。
+     */
+    static void guaranteeFloor(AiBrain brain) {
+        AiPlayer self = brain.self;
+        if (!BattleRoyaleMode.get().aiAmmoFloorActive() || BattleRoyaleMode.get().isDowned(self.getUUID())) return;
+        long now = brain.now;
+        ItemStack held = self.getMainHandItem();
+        boolean urgent = AiItems.isGun(held) && TaczBot.loaded(held) == 0 && (now + self.getId()) % 5 == 0;
+        if ((now + self.getId()) % 20 != 0 && !urgent) return;
+        java.util.Set<String> done = new java.util.HashSet<>();
+        for (int g = 0; g < 9; g++) {
+            ItemStack gun = self.getInventory().getItem(g);
+            if (!AiItems.isGun(gun)) continue;
+            ItemStack pack = com.provinggrounds.compat.AmmoCategories.fullStackFor(gun);
+            if (pack.isEmpty() || !done.add(pack.getTag().getString("AmmoId"))) continue; // 查不到口徑（特殊武器）就略過
+            if (AiItems.reserve(self, gun) >= pack.getCount()) continue;
+            give(brain, pack);
+        }
+    }
+
+    private static void give(AiBrain brain, ItemStack pack) {
+        AiPlayer self = brain.self;
+        HotbarRules.insert(self, pack);
+        if (pack.isEmpty()) return;
+        // 滿格：丟一個雜物騰出格子再放一次
+        Inventory inv = self.getInventory();
+        for (int i = 35; i >= 9; i--) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || s.isEmpty() || isKeeper(self, s)) continue;
+            self.drop(inv.removeItemNoUpdate(i), false, true);
+            HotbarRules.insert(self, pack);
+            break;
+        }
+        if (!pack.isEmpty()) HotbarRules.dropAtFeet(self, pack); // 仍放不下：落在腳下（不吞掉）
+    }
+
+    /** 關鍵物品：槍、任何子彈、補品、投擲物、近戰、背包、特殊物品。 */
+    private static boolean isKeeper(AiPlayer p, ItemStack s) {
+        if (AiItems.isGun(s) || s.is(GunCompat.AMMO) || s.is(GunCompat.MELEE)) return true;
+        HotbarRules.Kind k = HotbarRules.kind(s);
+        return k == HotbarRules.Kind.HEALING || k == HotbarRules.Kind.THROWABLE || k == HotbarRules.Kind.BACKPACK
+            || k == HotbarRules.Kind.SPECIAL || k == HotbarRules.Kind.SHIELD || k == HotbarRules.Kind.LARGE || k == HotbarRules.Kind.PISTOL;
     }
 
     // ── U-02 清理 ────────────────────────────────────────────────────────────

@@ -73,6 +73,12 @@
 - **Z-04 AI 倒地通報：** 隊友倒地時記下攻擊者距離與槍種並喚醒同隊 AI；決策前兇手位置即時鎖定，第一位啟動下一步決策的隊友依距離與武器分流（遠距封煙防狙擊、近距閃光彈／手榴彈逼退並反打、中距 2 人以上分工壓制與封煙、只剩 1 人先找掩體周旋），並立即結束追蹤、把兇手位置轉成半徑 12 格、200 tick 的小隊危險區域（`TeamDangerZoneMap` 區域現在各自有半徑）。
 - **Z-05 雷射配件強化：** 伺服器、客戶端與 `run` 三處 `tacz` 槍包的 10 個帶雷射配件（5 個預設雷射、垂直握把 Ranger、4 個 Suffuse 雷射）正面屬性強化 3 倍、負面屬性不動。乘數類的「減幅」乘 3（例如擴散 ×0.7 → ×0.1），並設下限 ×0.05。
 
+### 大逃殺第 2 圈縮圈起 AI 保底彈藥（計畫書 AF，尚未編譯）
+- **生效窗口：** `BattleRoyaleMode.aiAmmoFloorActive()`：對局進行中且圈已縮完 1 階段並正在縮第 2 階段（`completedStages()==1 && isShrinking()`），或已縮完 2 階段以上（0 起算的階段索引 1 ＝ 計畫書的「第 2 圈」）；第 1 圈、第 2 圈縮圈前、對局結束（`circle` 清空）都不生效。只在大逃殺有 AI，其他模式沒有。
+- **發放：** `AiAmmoManager.guaranteeFloor`（`AiBrain.tick` 每 tick 呼叫、內部每 20 tick 巡一次；手上槍空膛時每 5 tick）：快捷欄每把 tacz 槍，用 `AmmoCategories.fullStackFor`（沿用既有的槍→彈藥 ID 與堆疊上限查詢，新增整組版本）取得該口徑一整組；整個背包同口徑備彈（`AiItems.reserve`，不含槍膛）不到一組就直接給一整組。同口徑多把槍只給一次；查不到口徑的槍略過。
+- **滿格：** `HotbarRules.insert` 先合併／放空格，放不下才丟一個非關鍵雜物（保留槍、任何彈藥、補品、投擲物、近戰、背包、特殊物品、盾）再放，還是放不下就掉在腳下（不吞掉）。
+- **和既有邏輯共存：** 只加不減，搜箱、撿墓碑彈藥、隊友均分（U-03）都沒動。`AiAmmoManager.cap`（備彈上限）在生效窗口內把快捷欄所有槍的口徑都納入、上限至少兩組，避免保底給的子彈被「超額／用不到」清理立刻丟掉。
+
 ### 木柵欄穿透、無實體墓碑、補品限定互動鍵、AI 跳趴與炸牆（計畫書 AE，尚未編譯）
 - **AE-01 木柵欄子彈穿透：** 子彈是否被方塊擋住由 TACZ 的方塊標籤 `tacz:bullet_ignore` 決定（命中就直接穿過，傷害不衰減）。我們槍械包 `immersive_ballistic` 的這個標籤（`replace:true`）加入 `#minecraft:wooden_fences` 與 `#minecraft:fence_gates`（伺服器與兩個 Prism 客戶端實例的檔案，不在 git 裡）；鐵欄杆原本就在清單（2026-11-25 使用者決定），地獄磚柵欄與石牆沒加。AI 視線：`BlockLedger.isBulletPassable`（同樣兩個標籤）由 `AiSenses.canSee`（`AiVisibilityHelper` 也走這支）一併放行。
 - **AE-02 墓碑：** `TombstoneBlock.getCollisionShape` 改為空（玩家、AI、投擲物與子彈直接穿過；互動外框 `getShape` 保留，開啟與重力掉落、爆炸免疫照舊）。`Tombstones.findSpot` 防重疊：先照舊往上找 8 格（但不疊在既有墓碑上），否則以死亡點為中心螺旋搜尋半徑 1～5 格（由近到遠），每個水平位置依序試同高、上 1、下 1，取第一個「空氣／可取代、沒有墓碑、下方有支撐」的位置。客戶端改由新增的 `ui/TombstoneRenderer`（方塊實體渲染器，`getRenderShape = ENTITYBLOCK_ANIMATED`）畫：準星指著或眼睛／腳離中心 ≤ 2.5 格時不透明度 0.30，否則 1.00。

@@ -402,6 +402,16 @@ public class BattleRoyaleMode {
         return p != null && p.alive && (isDroppingState(p.state) || tickCount <= p.fallImmuneUntil);
     }
 
+    /**
+     * 計畫書 AF-01：第 2 圈開始縮圈（Circle 階段索引 stageIndex 從 0 起算：completedStages()==1 且正在縮＝第 2 階段縮圈開始）
+     * 起到這局結束為止。第 1 圈（含第 2 階段縮圈前的等待）與非大逃殺回傳 false；對局結束時 circle 已清空，自然失效。
+     */
+    public boolean aiAmmoFloorActive() {
+        if (phase != Phase.ACTIVE || circle == null) return false;
+        int done = circle.completedStages();
+        return done >= 2 || (done == 1 && circle.isShrinking());
+    }
+
     private boolean inPlay() {
         return phase == Phase.PLANE || phase == Phase.ACTIVE;
     }

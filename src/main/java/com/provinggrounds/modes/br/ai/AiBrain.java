@@ -243,6 +243,7 @@ final class AiBrain {
         think(br);
         micro.apply(target);
         antiSniper.apply(target); // Z-01：被遠距狙擊時接管這 tick 的蛇行、跳躍、趴下與封煙
+        AiAmmoManager.guaranteeFloor(this); // AF-01：第 2 圈縮圈起，每口徑不足一組就補一組
         if (!effects.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
         if (effects.rooted()) holdStill(); // 定身中不算卡住
         watchdog();
