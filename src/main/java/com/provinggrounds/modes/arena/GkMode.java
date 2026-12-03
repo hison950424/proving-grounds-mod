@@ -246,6 +246,15 @@ public final class GkMode extends ArenaMode {
         }
         armorTier = rand.nextInt(4); // 0 無、1 皮革、2 金、3 鐵
         clearFloorItems();
+        clearGkFloorItems();
+    }
+
+    /** 開局清掉槍王之王場地的地板物品：除了預設範圍，再涵蓋所有槍王重生點周圍（它們不一定在紅藍重生點附近）。 */
+    private void clearGkFloorItems() {
+        for (Vec3 v : arenaGkSpawns()) {
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(v, v).inflate(80, 40, 80);
+            for (net.minecraft.world.entity.item.ItemEntity e : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, box)) e.discard();
+        }
     }
 
     @Override

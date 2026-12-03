@@ -75,6 +75,7 @@
 
 ### 槍王之王投擲物階段
 - `arena/gk.json` 的「投擲物」分類移除燃燒瓶，只留爆炸類（M67、RGN、M24、M24 子母彈）。
+- 開局清地板物品：原本只以紅藍重生點為中心清，現在另外涵蓋所有槍王重生點周圍 80×40×80 範圍（`GkMode.clearGkFloorItems`，尚未編譯）。
 
 ### 防具耐久 ×0.4、煙霧盤點、滿包卸配件、AI 四面八方警戒（計畫書 AG，尚未編譯）
 - **AG-01 防具耐久：** `ItemStackMixin.getMaxDamage`（原本就有全域倍率 `armor_durability_multiplier`，預設 2.0）新增「大逃殺進行中」分支：伺服器用 `BattleRoyaleMode.isRunning()`、客戶端用同步下來的 `ClientBRState.active()`（兩邊都是「對局階段不是閒置」），防具最大耐久改為 `max(1, round(原版耐久 × armor_durability_multiplier × 0.4))`（現行耐久＝原版×全域倍率，預設 2.0，再 ×0.4；**修訂 7841802 原本取代倍率的做法**；非大逃殺維持原本倍率）；護甲修復包的 +25% 仍疊在後面。涵蓋所有 `ArmorItem`（頭、胸、腿、腳，含擴充模組的防具）。
