@@ -720,6 +720,7 @@ final class AiNavigator {
     private void holeJumpProne(AiPathfinder.Step step, double ny, Vec3 dir, long now) {
         if (step.move() != AiPathfinder.Move.JUMP || step.posture() != AiPathfinder.Posture.PRONE) return;
         holeStepTick = now;
+        com.provinggrounds.core.ProneManager.suppressDive(self.getUUID(), self.level().getGameTime() + 20); // AH-01：穿孔洞的跳趴不算空中飛撲
         if (ny > 0.3) {
             posture = AiPathfinder.Posture.STAND;
             forced = AiPathfinder.Posture.STAND;
