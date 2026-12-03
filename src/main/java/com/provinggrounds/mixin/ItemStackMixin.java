@@ -54,10 +54,10 @@ public abstract class ItemStackMixin {
             try { bonus = PGConfig.SERVER.special.armorRepairDuraBonus.get(); } catch (IllegalStateException e) { bonus = 0.25; }
         }
         // 計畫書 AG-01：大逃殺進行中（雙端各自判斷：伺服器看對局階段、客戶端看同步下來的階段）所有防具改為原數值 × 0.4，
-        // 取代上面的全域倍率（非大逃殺維持原本倍率）；公式 max(1, round(原耐久 × 0.4))，護甲修復包的 +25% 仍疊在後面。
+        // 在現行耐久（原版 × armor_durability_multiplier）上再乘 0.4；公式 max(1, round(原版耐久 × 全域倍率 × 0.4))，護甲修復包的 +25% 仍疊在後面。
         if (provinggrounds$brActive()) {
             int base = cir.getReturnValue(); // RETURN 時回傳的是原版值（全域倍率尚未套用）
-            double scaled = Math.max(1, Math.round(base * BR_ARMOR_DURABILITY)) * (1 + bonus);
+            double scaled = Math.max(1, Math.round(base * mult * BR_ARMOR_DURABILITY)) * (1 + bonus); // 現行耐久（原版 × 全域倍率）再 × 0.4
             cir.setReturnValue((int) Math.max(1, Math.round(scaled)));
             return;
         }

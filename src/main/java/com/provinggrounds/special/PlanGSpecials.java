@@ -686,13 +686,22 @@ public final class PlanGSpecials {
     /** 在原地生成 lrtactical 的原版手雷實體（用 Forge 註冊表與反射；找不到就回傳 false 讓呼叫端用備用做法）。 */
     public static boolean spawnLrGrenade(ServerLevel level, String entityPath, String itemPath, int life, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
         try {
-            var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("lrtactical", entityPath));
-            var item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("lrtactical", itemPath));
-            if (type == null || item == null || item == net.minecraft.world.item.Items.AIR) return false;
-            net.minecraft.world.entity.Entity e = type.create(level);
-            if (e == null) return false;
+            // lrtactical 沒有「lrtactical:smoke_grenade」這個物品：所有投擲物都是 lrtactical:throwable ＋ NBT ThrowableId
+            // （舊版查 ITEMS.getValue("lrtactical:smoke_grenade") 會得到空氣 → 一律回傳 false → 退回自製圓柱煙霧，這就是煙霧不是 lrtactical 的根因）
+            var item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("lrtactical", "throwable"));
+            if (item == null || item == net.minecraft.world.item.Items.AIR) return false;
+            ItemStack stack = new ItemStack(item);
+            stack.getOrCreateTag().putString("ThrowableId", "lrtactical:" + itemPath);
+            net.minecraft.world.entity.Entity e = null;
+            if (thrower != null) e = createViaIndex(stack, thrower); // 優先走 lrtactical 自己的 ThrowableIndex.createEntity（帶入引信、壽命、重力等資料）
+            if (e == null) {
+                var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("lrtactical", entityPath));
+                if (type == null) return false;
+                e = type.create(level);
+                if (e == null) return false;
+                callIfPresent(e, "setItem", stack);
+            }
             if (e instanceof net.minecraft.world.entity.projectile.Projectile pr && thrower != null) pr.setOwner(thrower);
-            callIfPresent(e, "setItem", new ItemStack(item));
             if (life > 0) callIfPresent(e, "setLife", life); // 0 = 沿用物品資料的壽命（煙霧彈要等引信 10 tick 才冒煙，不能縮短）
             callIfPresent(e, "setGravity", 0.07f);
             callIfPresent(e, "setShouldBounce", true);
@@ -703,6 +712,22 @@ public final class PlanGSpecials {
             return true;
         } catch (RuntimeException | LinkageError ex) {
             return false;
+        }
+    }
+
+    /** 反射呼叫 IThrowable.of(stack).getThrowableIndex(stack).get().createEntity(stack, thrower)；任何一步失敗回傳 null。 */
+    @Nullable
+    private static net.minecraft.world.entity.Entity createViaIndex(ItemStack stack, LivingEntity thrower) {
+        try {
+            Object it = Class.forName("me.xjqsh.lrtactical.api.item.IThrowable").getMethod("of", ItemStack.class).invoke(null, stack);
+            if (it == null) return null;
+            Object opt = it.getClass().getMethod("getThrowableIndex", ItemStack.class).invoke(it, stack);
+            if (!(opt instanceof java.util.Optional<?> o) || o.isEmpty()) return null;
+            Object idx = o.get();
+            Object ent = idx.getClass().getMethod("createEntity", ItemStack.class, LivingEntity.class).invoke(idx, stack, thrower);
+            return ent instanceof net.minecraft.world.entity.Entity en ? en : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            return null;
         }
     }
 
