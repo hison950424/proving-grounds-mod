@@ -188,7 +188,7 @@ public class MineEntity extends Entity {
             double dist = TrapRules.bodyToSegment(e, a, b);
             if (dist <= 1.0 + 0.1) { reveal(e); other.reveal(e); } // 靠近到 1 格：只有他永遠看得到
             Long cool = tripCool.get(e.getUUID());
-            if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：在他面前推出一顆 1 秒後引爆的閃光彈
+            if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：在他面前推出一顆 0.5 秒後引爆的閃光彈
                 tripCool.put(e.getUUID(), now + 60);
                 PlanGSpecials.flashTrap(level, e, owner != null ? owner : level.getServer().getPlayerList().getPlayer(owner()));
                 other.discard(); // 計畫書 H 二-17(2)：觸發後節點 A、B 與雷射線整組銷毀

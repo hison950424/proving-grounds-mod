@@ -683,9 +683,9 @@ public final class PlanGSpecials {
         PENDING_NODE.put(owner.getUUID(), node.getUUID());
     }
 
-    /** 用 Forge 註冊表＋反射在指定位置生成 lrtactical 閃光彈實體（1 秒短引信、低拋）。失敗（版本不符）回傳 false，改用舊的模擬。 */
+    /** 用 Forge 註冊表＋反射在指定位置生成 lrtactical 閃光彈實體（0.5 秒短引信、低拋）。失敗（版本不符）回傳 false，改用舊的模擬。 */
     private static boolean spawnLrFlash(ServerLevel level, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
-        return spawnLrGrenade(level, "stun_grenade", "flash_grenade", 20, pos, thrower, motion);
+        return spawnLrGrenade(level, "stun_grenade", "flash_grenade", FLASH_TRAP_DELAY, pos, thrower, motion);
     }
 
     /** 在原地生成 lrtactical 的原版手雷實體（用 Forge 註冊表與反射；找不到就回傳 false 讓呼叫端用備用做法）。 */
@@ -754,14 +754,25 @@ public final class PlanGSpecials {
         }
     }
 
-    /** 敵人碰到絆線：在他面朝的方向低拋出一顆 1 秒後引爆的閃光彈。 */
+    /** 絆線閃光彈引信（tick）＝0.5 秒。 */
+    private static final int FLASH_TRAP_DELAY = 10;
+    /** 絆線閃光彈在觸發者面前幾格投出。 */
+    private static final double FLASH_TRAP_DISTANCE = 2.5;
+
+    /** 敵人碰到絆線：在他面朝的方向 2.5 格處低拋出一顆 0.5 秒後引爆的閃光彈。 */
     public static void flashTrap(ServerLevel level, LivingEntity victim, @Nullable LivingEntity thrower) {
-        Vec3 pos = victim.position().add(Vec3.directionFromRotation(0, victim.getYRot()).scale(1.5)).add(0, 0.3, 0);
+        Vec3 from = victim.position().add(0, 0.3, 0);
+        Vec3 pos = from.add(Vec3.directionFromRotation(0, victim.getYRot()).scale(FLASH_TRAP_DISTANCE));
+        var wall = level.clip(new net.minecraft.world.level.ClipContext(from, pos, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            net.minecraft.world.level.ClipContext.Fluid.NONE, victim));
+        if (wall.getType() != net.minecraft.world.phys.HitResult.Type.MISS) { // 面前有牆：停在牆前，不投到牆後面
+            pos = wall.getLocation().subtract(pos.subtract(from).normalize().scale(0.2));
+        }
         if (spawnLrFlash(level, pos, thrower, Vec3.directionFromRotation(0, victim.getYRot()).scale(0.25).add(0, 0.1, 0))) { // 計畫書 H 二-17(3)：原版 lrtactical 閃光彈
             level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
             return;
         }
-        FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + 20L));
+        FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + FLASH_TRAP_DELAY));
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
     }
 
