@@ -246,7 +246,7 @@ public class BattleRoyaleMode {
     @Nullable
     public int reviveTicksLeft(UUID downed) {
         Participant d = participants.get(downed);
-        return d == null ? 0 : Math.max(0, PGConfig.SERVER.brReviveSeconds.get() * 20 - d.reviveTicks);
+        return d == null ? 0 : Math.max(0, com.provinggrounds.core.ReviveConfigHelper.BR_TICKS - d.reviveTicks);
     }
 
     public UUID reviveTargetOf(UUID helper) {
@@ -459,6 +459,7 @@ public class BattleRoyaleMode {
 
         players.addAll(AiManager.spawnAll(server, ais)); // AI 敵人：此時階段還是 IDLE，登入事件不會自己把它們加入
         com.provinggrounds.core.MapMarks.clear(); // 大廳裡標的點不帶進對局
+        com.provinggrounds.core.MapDeathMarks.clear();
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
         spotted.clear();
@@ -1161,7 +1162,7 @@ public class BattleRoyaleMode {
 
     private void tickDowned() {
         PGConfig c = PGConfig.SERVER;
-        int reviveTotal = c.brReviveSeconds.get() * 20;
+        int reviveTotal = com.provinggrounds.core.ReviveConfigHelper.BR_TICKS;
         Set<UUID> busy = new HashSet<>();
         for (Participant d : new ArrayList<>(participants.values())) {
             if (!d.alive || !d.downed) continue;
@@ -1438,6 +1439,7 @@ public class BattleRoyaleMode {
         // 屍體位置：掉進虛空時用最後站穩的位置
 
         Vec3 corpse = safePos(victim, part);
+        com.provinggrounds.core.MapDeathMarks.add(part.id, part.name, corpse, victim.server.getTickCount()); // V-06：同隊地圖骷髏標記
         clearDowned(victim, part);
         dropHeldCards(victim, part, corpse);
 
@@ -2064,6 +2066,7 @@ public class BattleRoyaleMode {
         vp.alive = true;
         vp.finalDead = false;
         vp.downed = false;
+        com.provinggrounds.core.MapDeathMarks.remove(vp.id); // V-06：復活後移除死亡標記
         vp.state = PlayerState.GLIDE;
         vp.lastSkydiveToggle = tickCount;
         vp.groundTicks = 0;
@@ -2371,6 +2374,7 @@ public class BattleRoyaleMode {
         java.util.List<UUID> resultViewers = new ArrayList<>(participants.keySet());
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onMatchEnd();
         com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
+        com.provinggrounds.core.MapDeathMarks.clear();
         clearState();
         if (server != null) AiManager.despawnAll(server);
         if (server != null) restoreAllOnline(server);
@@ -2395,6 +2399,7 @@ public class BattleRoyaleMode {
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onMatchEnd();
         com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
+        com.provinggrounds.core.MapDeathMarks.clear();
         releaseAll();
         if (cleanLoot && level != null && map != null) {
             new LootSpawner(level, map, LootSpawner.Mode.CLEAR).runToCompletion();

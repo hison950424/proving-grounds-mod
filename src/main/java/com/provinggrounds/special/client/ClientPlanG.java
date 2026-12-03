@@ -2,6 +2,7 @@ package com.provinggrounds.special.client;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.special.PlanGSpecials;
+import com.provinggrounds.special.EntityScaleManager;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
 import net.minecraft.client.Minecraft;
@@ -228,7 +229,7 @@ public final class ClientPlanG {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenderPre(RenderPlayerEvent.Pre event) {
-        if (SpecialHooks.hasFlag(event.getEntity(), PlanGSpecials.FLAG_BIG_HEAD)) headScale(event.getRenderer().getModel(), 3f);
+        if (SpecialHooks.hasFlag(event.getEntity(), PlanGSpecials.FLAG_BIG_HEAD)) headScale(event.getRenderer().getModel(), EntityScaleManager.BIG_HEAD);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -243,7 +244,7 @@ public final class ClientPlanG {
         if (!(e instanceof net.minecraft.world.entity.npc.Villager) && !(e instanceof com.provinggrounds.special.entity.BoomMelonEntity)) return;
         if (e.hasEffect(SpecialRegistry.BIG_HEAD.get()) && event.getRenderer().getModel() instanceof net.minecraft.client.model.HeadedModel hm) {
             var h = hm.getHead();
-            h.xScale = h.yScale = h.zScale = 3f;
+            h.xScale = h.yScale = h.zScale = EntityScaleManager.BIG_HEAD;
         }
     }
 

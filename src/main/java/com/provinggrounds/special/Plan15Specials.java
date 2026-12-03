@@ -69,7 +69,7 @@ public final class Plan15Specials {
     private Plan15Specials() {}
 
     // ── 數值 ─────────────────────────────────────────────────────────────────
-    public static final float GIANT_SCALE = 30f, SHRINK_SCALE = 1f / 30f;
+    public static final float GIANT_SCALE = EntityScaleManager.GIANT, SHRINK_SCALE = EntityScaleManager.SHRINK;
     private static final int HYPER_TICKS = 200, FLOOR_TICKS = 20, SIZE_TICKS = 200, AIMBOT_TICKS = 140,
         TRACE_TICKS = 300, SNOW_TICKS = 300, DRAGON_TICKS = 160, ACID_TICKS = 240, LAG_TICKS = 100, AREA_TICKS = 200;
     private static final double AREA_RADIUS = 5;
@@ -229,7 +229,7 @@ public final class Plan15Specials {
     }
 
     private static boolean standsAt(ServerLevel level, Vec3 at) {
-        return level.noCollision((Entity) null, new AABB(at.x - 0.3, at.y + 0.01, at.z - 0.3, at.x + 0.3, at.y + 1.8, at.z + 0.3));
+        return EntityScaleManager.standsAt(level, at);
     }
 
     /** 體型還原。heal = 順便回滿血（時間到、回合清理）。 */
@@ -246,10 +246,13 @@ public final class Plan15Specials {
         if (p.isAlive()) {
             if (heal) p.setHealth(p.getMaxHealth());
             else if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
-            // 變回正常大小時卡在方塊裡（巨大化可以穿牆）：回到最後一個站得下的位置
-            if (!p.isSpectator() && !standsAt(p.serverLevel(), p.position()) && standsAt(p.serverLevel(), s.safe)) {
-                p.teleportTo(s.safe.x, s.safe.y, s.safe.z);
+            // 變回正常大小時卡在方塊裡：先推到半徑 3 格、上方 2 格內最近的空位，找不到才回到最後一個站得下的位置（V-02）
+            if (!p.isSpectator() && !standsAt(p.serverLevel(), p.position())) {
+                Vec3 spot = EntityScaleManager.findSafeSpot(p.serverLevel(), p.position());
+                if (spot == null && standsAt(p.serverLevel(), s.safe)) spot = s.safe;
+                if (spot != null) p.teleportTo(spot.x, spot.y, spot.z);
             }
+            EntityScaleManager.grantInWallImmunity(p); // 1 秒窒息免疫
             p.fallDistance = 0;
             SpecialWorld.noFallFor(p, 100);
         }
@@ -716,7 +719,7 @@ public final class Plan15Specials {
     @SubscribeEvent
     public static void onSize(EntityEvent.Size event) {
         if (!(event.getEntity() instanceof Player p) || p.level() == null) return;
-        float f = SpecialHooks.scaleOf(p);
+        float f = EntityScaleManager.bodyScale(p);
         if (f == 1f) return;
         float eye = event.getNewEyeHeight();
         event.setNewSize(event.getNewSize().scale(f));
@@ -740,7 +743,7 @@ public final class Plan15Specials {
 
     @SubscribeEvent
     public static void onAttack(LivingAttackEvent event) {
-        if (event.getSource().is(DamageTypes.IN_WALL) && event.getEntity().hasEffect(SpecialRegistry.GIANT.get())) event.setCanceled(true);
+        if (event.getSource().is(DamageTypes.IN_WALL) && (event.getEntity().hasEffect(SpecialRegistry.GIANT.get()) || EntityScaleManager.inWallImmune(event.getEntity()))) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -769,6 +772,7 @@ public final class Plan15Specials {
     /** 這位玩家身上本檔的狀態全部清掉（死亡、重生、登出、回合清理）。 */
     private static void forget(ServerPlayer p) {
         restoreSize(p, false);
+        EntityScaleManager.clear(p.getUUID());
         LAGS.remove(p.getUUID());
         DASHES.remove(p.getUUID());
         TRACES.remove(p.getUUID());
@@ -789,6 +793,7 @@ public final class Plan15Specials {
             for (MobEffect e : effects()) p.removeEffect(e);
         }
         SIZES.clear();
+        EntityScaleManager.clearAll();
         updateGiantFlag();
         syncSizes(server);
     }

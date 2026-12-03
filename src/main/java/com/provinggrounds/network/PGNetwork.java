@@ -149,6 +149,10 @@ public final class PGNetwork {
             SpectateInvPacket::handle, Optional.empty()); // 觀戰查看附身目標背包（雙向：請求／內容）
         CHANNEL.registerMessage(id++, AiDebugPacket.class, AiDebugPacket::encode, AiDebugPacket::decode,
             AiDebugPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 管理員 AI 行為監控
+        CHANNEL.registerMessage(id++, ReviveProgressPacket.class, ReviveProgressPacket::encode, ReviveProgressPacket::decode,
+            ReviveProgressPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 非大逃殺模式的扶起讀條（計畫書 V-04）
+        CHANNEL.registerMessage(id++, MapDeathMarkSyncPacket.class, MapDeathMarkSyncPacket::encode, MapDeathMarkSyncPacket::decode,
+            MapDeathMarkSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 同隊隊友死亡位置（計畫書 V-06）
 
     }
 

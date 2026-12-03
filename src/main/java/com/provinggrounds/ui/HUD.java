@@ -37,7 +37,12 @@ public final class HUD {
         Font font = mc.font;
         renderTaskProgress(g, font, w);
         BRStatePacket s = ClientBRState.get();
-        if (s.phase() == ClientBRState.PHASE_NONE) return;
+        if (s.phase() == ClientBRState.PHASE_NONE) {
+            // 非大逃殺模式：扶起讀條沿用大逃殺的畫法與位置（計畫書 V-04）
+            byte rk = com.provinggrounds.client.ClientReviveState.kind();
+            if (rk != 0) renderProgress(g, font, rk, com.provinggrounds.client.ClientReviveState.progress(), w, h - 92 - 26);
+            return;
+        }
 
         // 每個元件照原本的位置畫，HudLayout 負責玩家自訂的位置、大小、開關（主選單「HUD 介面設定」）
         renderMinimap(g, font, s, mc, w, h);
@@ -224,12 +229,12 @@ public final class HUD {
             panel(g, x, y, boxW, 20);
             g.drawString(font, hint, x + PAD + 2, y + 6, color, false);
         }
-        renderProgress(g, font, s, w, y - 26);
+        renderProgress(g, font, s.progressKind(), s.progress(), w, y - 26);
     }
 
     /** 讀條：扶起隊友 / 被扶起 / 啟動祭壇。 */
-    private static void renderProgress(GuiGraphics g, Font font, BRStatePacket s, int w, int y) {
-        String label = switch (s.progressKind()) {
+    private static void renderProgress(GuiGraphics g, Font font, byte kind, float progress, int w, int y) {
+        String label = switch (kind) {
             case ClientBRState.PROGRESS_REVIVING -> Tr.t("hud.progress.reviving");
             case ClientBRState.PROGRESS_BEING_REVIVED -> Tr.t("hud.progress.being_revived");
             case ClientBRState.PROGRESS_ALTAR -> Tr.t("hud.progress.altar");
@@ -240,7 +245,7 @@ public final class HUD {
         panel(g, x, y, boxW, 22);
         g.drawString(font, label, x + PAD + 2, y + 3, TEXT, false);
         int barX = x + PAD + 2, barW = boxW - PAD * 2 - 4, barY = y + 15;
-        float p = Math.max(0f, Math.min(1f, s.progress()));
+        float p = Math.max(0f, Math.min(1f, progress));
         g.fill(barX, barY, barX + barW, barY + 3, 0xFF2A3344);
         g.fill(barX, barY, barX + (int) (barW * p), barY + 3, ACCENT);
     }

@@ -168,7 +168,7 @@ public final class MapRender {
                 case MapMarkersPacket.AIRDROP_FALLING -> { if ((now / 300) % 2 == 0) airdropBox(g, sx, sz); }
                 case MapMarkersPacket.ENEMY -> {
                     float alpha = 1f - Math.min(1f, m.age() / 60f) * 0.7f;
-                    arrow(g, font, sx, sz, m.yaw(), withAlpha(ENEMY, alpha));
+                    arrow(g, font, sx, sz, m.yaw(), withAlpha(ENEMY, alpha), ENEMY_RING_IN, ENEMY_RING_OUT); // V-07：敵人高對比外框
                 }
                 case MapMarkersPacket.TEAMMATE_DOWNED -> {
                     if (hideMates) break;
@@ -179,7 +179,7 @@ public final class MapRender {
                 default -> { // 隊友（一律藍色，使用者回饋）、觀戰時的所有玩家（照隊伍顏色）
                     if (hideMates && m.kind() == MapMarkersPacket.TEAMMATE) break;
                     int c = 0xFF000000 | (m.kind() == MapMarkersPacket.TEAMMATE ? ClientTeamColors.MATE : m.color());
-                    arrow(g, font, sx, sz, m.yaw(), c);
+                    arrow(g, font, sx, sz, m.yaw(), c, MATE_RING_IN, MATE_RING_OUT); // V-07：隊友高對比外框
                     if (names) label(g, font, sx, sz, m.name(), c);
                 }
             }
@@ -188,8 +188,9 @@ public final class MapRender {
         for (var f : com.provinggrounds.special.client.ClientPlan9Specials.fakeEnemies()) {
             int sx = (int) v.px(f.x()), sz = (int) v.pz(f.z());
             float alpha = 1f - Math.min(1f, f.age() / 60f) * 0.7f;
-            arrow(g, font, sx, sz, f.yaw(), withAlpha(ENEMY, alpha));
+            arrow(g, font, sx, sz, f.yaw(), withAlpha(ENEMY, alpha), ENEMY_RING_IN, ENEMY_RING_OUT);
         }
+        drawDeaths0(g, font, v);
         drawMarks0(g, font, v, names);
         // 標點（自己黃色、隊友藍色；敵我不分期間隱藏隊友標點）
         for (ClientPing.MapPing p : ClientPing.mapPings()) {
@@ -220,19 +221,16 @@ public final class MapRender {
             if (hideMates && !self) continue;
             int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
             int c = 0xFF000000 | (self ? 0xFFE040 : ClientTeamColors.MATE);
-            int tx = sx - font.width("▼") / 2, ty = sz - 8;
-            g.drawString(font, "▼", tx - 1, ty, 0xFF000000, false);
-            g.drawString(font, "▼", tx + 1, ty, 0xFF000000, false);
-            g.drawString(font, "▼", tx, ty - 1, 0xFF000000, false);
-            g.drawString(font, "▼", tx, ty + 1, 0xFF000000, false);
-            g.drawString(font, "▼", tx, ty, c, false);
-            // 編號牌：黑框＋標點顏色底＋黑字
-            String num = String.valueOf(m.number());
-            int half = font.width(num) / 2 + 3, top = ty - 10;
-            g.fill(sx - half - 1, top - 1, sx + half + 1, ty + 1, 0xFF000000);
-            g.fill(sx - half, top, sx + half, ty, c);
-            g.drawString(font, num, sx - font.width(num) / 2, top + 1, 0xFF000000, false);
-            if (names && !self) g.drawString(font, m.name(), sx - font.width(m.name()) / 2, top - 11, c, true);
+            // V-05：標點縮小一半、改成菱形＋準星（和圓形／箭頭的人物圖示明顯不同）；標籤「[標記] 玩家名稱 (距離m)」
+            diamond(g, sx, sz, 4, 0xFF000000);
+            diamond(g, sx, sz, 3, c);
+            g.fill(sx - 6, sz, sx - 4, sz + 1, 0xFF000000);
+            g.fill(sx + 5, sz, sx + 7, sz + 1, 0xFF000000);
+            g.fill(sx, sz - 6, sx + 1, sz - 4, 0xFF000000);
+            g.fill(sx, sz + 5, sx + 1, sz + 7, 0xFF000000);
+            int dist = (int) Math.round(Math.hypot(m.x() - me.getX(), m.z() - me.getZ()));
+            String text = Tr.t("map.mark_label", m.name(), dist);
+            if (names) g.drawString(font, text, sx - font.width(text) / 2, sz - 16, c, true);
         }
     }
 
@@ -295,14 +293,53 @@ public final class MapRender {
     }
 
 
-    /** 箭頭（▲ 字元旋轉）：yaw 0 = 朝南（畫面下方）。 */
-    private static void arrow(GuiGraphics g, Font font, int sx, int sz, float yaw, int color) {
+    /** 隊友：白色內框＋黑色外框；敵人：黑色內框＋亮紅外框（V-07，任何地形底色都清楚）。 */
+    private static final int MATE_RING_IN = 0xFFFFFFFF, MATE_RING_OUT = 0xFF000000;
+    private static final int ENEMY_RING_IN = 0xFF000000, ENEMY_RING_OUT = 0xFFFF2020;
+
+    /** 箭頭（▲ 字元旋轉）：yaw 0 = 朝南（畫面下方）。ringIn／ringOut 是 1、2 像素寬的內外描邊。 */
+    private static void arrow(GuiGraphics g, Font font, int sx, int sz, float yaw, int color, int ringIn, int ringOut) {
         g.pose().pushPose();
         g.pose().translate(sx, sz, 0);
         g.pose().mulPose(Axis.ZP.rotationDegrees(yaw + 180));
-        g.drawString(font, "▲", -font.width("▲") / 2 + 1, -4, 0xFF000000, false); // 黑邊
-        g.drawString(font, "▲", -font.width("▲") / 2, -4, color, false);
+        int ox = -font.width("▲") / 2;
+        for (int r = 2; r >= 1; r--) {
+            int ring = r == 2 ? ringOut : ringIn;
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dy = -r; dy <= r; dy++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != r) continue;
+                    g.drawString(font, "▲", ox + dx, -4 + dy, ring, false);
+                }
+            }
+        }
+        g.drawString(font, "▲", ox, -4, color, false);
         g.pose().popPose();
+    }
+
+    /** 同隊隊友的死亡位置：骷髏＋「[陣亡] 玩家名稱」（V-06；固定螢幕像素大小）。 */
+    private static void drawDeaths0(GuiGraphics g, Font font, View v) {
+        for (com.provinggrounds.network.MapDeathMarkSyncPacket.Mark m : ClientPing.deaths()) {
+            int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
+            if (sx < v.x() - 40 || sx > v.x() + v.w() + 40 || sz < v.y() - 20 || sz > v.y() + v.h() + 20) continue;
+            outlinedText(g, font, "☠", sx - font.width("☠") / 2, sz - 4, 0xFFFFFFFF);
+            String text = Tr.t("map.death_label", m.name());
+            g.drawString(font, text, sx - font.width(text) / 2, sz - 15, 0xFFFF6060, true);
+        }
+    }
+
+    private static void outlinedText(GuiGraphics g, Font font, String s, int x, int y, int color) {
+        for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, 1}, {-1, 1}, {1, -1}}) {
+            g.drawString(font, s, x + d[0], y + d[1], 0xFF000000, false);
+        }
+        g.drawString(font, s, x, y, color, false);
+    }
+
+    /** 菱形（填滿，半徑 r 個介面像素）：每列寬度隨距離中心遞減。 */
+    private static void diamond(GuiGraphics g, int cx, int cy, int r, int color) {
+        for (int dy = -r; dy <= r; dy++) {
+            int half = r - Math.abs(dy);
+            g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, color);
+        }
     }
 
     /** 空投標記：原本的方塊（半徑 3）縮成 35%（AIRDROP_SCALE）。像素不能切一半，所以用縮放畫。 */

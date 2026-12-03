@@ -438,7 +438,7 @@ public class PGConfig {
             .defineInRange("downed_health_v2", 50.0, 1.0, 1024.0);
         brDownedSpeedPenalty = builder.comment("倒地時移動速度減少的比例（0.4 = 減少 40%，剩原本的 60%）。v3：原本 0.7（剩 30%），倒地移動速度改為原本的 2 倍")
             .defineInRange("speed_penalty_v3", 0.4, 0.0, 1.0);
-        brReviveSeconds = builder.comment("隊友蹲下扶起需要的秒數")
+        brReviveSeconds = builder.comment("（已不使用：扶起時間固定由 ReviveConfigHelper 決定，大逃殺 8 秒、其他模式 5.35 秒）")
             .defineInRange("revive_seconds", 10, 1, 60);
         brReviveRange = builder.comment("扶起距離（格）")
             .defineInRange("revive_range", 2.0, 1.0, 6.0);

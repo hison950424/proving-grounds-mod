@@ -129,6 +129,8 @@
   "provinggrounds.map.tp_here": "傳送到此處",
   "provinggrounds.map.reset_view": "重設全圖視角",
   "provinggrounds.map.downed_name": "%s（倒地）",
+  "provinggrounds.map.mark_label": "[標記] %s (%sm)",
+  "provinggrounds.map.death_label": "[陣亡] %s",
   "item.provinggrounds.blind_orb": "致盲珠",
   "item.provinggrounds.blind_orb.desc": "往前方推出一團 3×3 黑霧（可穿牆），碰到的人致盲 5 秒",
   "item.provinggrounds.adrenaline": "強心劑",
