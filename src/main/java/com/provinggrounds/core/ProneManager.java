@@ -280,7 +280,7 @@ public final class ProneManager {
             if (air != null) {
                 if (grounded || !PRONE.contains(sid) || sp.isFallFlying()) {
                     DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
-                    if (air.dive() && sp.onGround()) DiveLock.startLandCooldown(sp); // AP-09：碰地後 10 tick 不能用武器
+                    if (air.dive() && sp.onGround()) DiveLock.startLandCooldown(sp); // AP-09：碰地後 5 tick 不能用武器
                 } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
                     applyAirPhysics(sp, air);
                     if (air.dive()) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDiveAirborne(sid, server.getTickCount()); // AN：露頭開火從落地起算

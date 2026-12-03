@@ -331,19 +331,24 @@ public final class Hitbox {
             }
         }
 
-        // 9. 翻爬台階／牆面動畫（雙手上抓撐起＋雙腿交替提膝上踏，與 ProneAnimMixin／Hitbox 完全同步）
+        // 9. 翻爬台階／牆面動畫（雙手往前伸→扣住→往下施力撐起＋雙腿交替提膝上踏，與 ProneAnimMixin／Hitbox 完全同步）
         if (!in.chuteOpen() && in.swimAmount() <= 0.0001f && in.climbProgress() > 0.0001f) {
             float t = Mth.clamp(in.climbProgress(), 0.0f, 1.0f);
             float w = Mth.sin(t * (float) Math.PI);
-            float alt = Mth.sin(t * ((float) Math.PI * 2.0f)) * 0.25f;
+            float alt = Mth.sin(t * ((float) Math.PI * 2.0f)) * 0.12f;
+            // 手臂自己的權重：起手與收尾才和原姿勢混合，中段完整呈現伸手與下壓
+            float aw = smooth(t / 0.2f) * (1.0f - smooth((t - 0.85f) / 0.15f));
+            boolean high = in.climbKind() == WallClimb.KIND_HIGH;
 
-            float armBase = Mth.lerp(t, -2.55f, -0.45f);
-            p.rightArm.xRot = Mth.lerp(w, p.rightArm.xRot, armBase - alt);
-            p.leftArm.xRot  = Mth.lerp(w, p.leftArm.xRot,  armBase + alt);
-            p.rightArm.yRot = Mth.lerp(w, p.rightArm.yRot, -0.16f);
-            p.leftArm.yRot  = Mth.lerp(w, p.leftArm.yRot,   0.16f);
-            p.rightArm.zRot = Mth.lerp(w, p.rightArm.zRot,  0.14f);
-            p.leftArm.zRot  = Mth.lerp(w, p.leftArm.zRot,  -0.14f);
+            // 前伸（舉到肩上前方）→ 扣住牆頂（約水平前伸）→ 往下施力到身側
+            float armX = keyed(t, ARM_T, high ? ARM_X_HIGH : ARM_X);
+            float armZ = keyed(t, ARM_T, ARM_Z);
+            p.rightArm.xRot = Mth.lerp(aw, p.rightArm.xRot, armX - alt);
+            p.leftArm.xRot  = Mth.lerp(aw, p.leftArm.xRot,  armX + alt);
+            p.rightArm.yRot = Mth.lerp(aw, p.rightArm.yRot, -0.12f);
+            p.leftArm.yRot  = Mth.lerp(aw, p.leftArm.yRot,   0.12f);
+            p.rightArm.zRot = Mth.lerp(aw, p.rightArm.zRot,  armZ);
+            p.leftArm.zRot  = Mth.lerp(aw, p.leftArm.zRot,  -armZ);
 
             float liftR = Mth.sin(t * (float) Math.PI);
             float liftL = Mth.sin(Mth.clamp((t - 0.18f) / 0.82f, 0.0f, 1.0f) * (float) Math.PI);
@@ -358,20 +363,17 @@ public final class Hitbox {
 
             p.head.xRot = Mth.lerp(w, p.head.xRot, Mth.clamp(headPitchRad - 0.22f, -1.35f, 1.35f));
 
-            if (in.climbKind() == WallClimb.KIND_PEEK) { // 計畫書 AP-12：窺探雙手＝翻爬動畫 50% 那一格
-                float half = WallClimb.PEEK_ARM_POSE;
-                p.rightArm.xRot = Mth.lerp(half, -2.55f, -0.45f);
-                p.leftArm.xRot  = p.rightArm.xRot;
-                p.rightArm.yRot = -0.16f;
-                p.leftArm.yRot  = 0.16f;
-                p.rightArm.zRot = 0.14f;
-                p.leftArm.zRot  = -0.14f;
+            if (in.climbKind() == WallClimb.KIND_PEEK) { // 計畫書 AP-12：窺探＝雙手往前伸、撐在牆頂上不動
+                p.rightArm.xRot = PEEK_ARM_X;
+                p.leftArm.xRot  = PEEK_ARM_X;
+                p.rightArm.yRot = -0.10f;
+                p.leftArm.yRot  = 0.10f;
+                p.rightArm.zRot = 0.06f;
+                p.leftArm.zRot  = -0.06f;
             }
 
             if (in.climbKind() == WallClimb.KIND_LOW) {
-                // 低牆跨翻：左手撐牆頂、右手擺開，雙腿併攏往右側掃過
-                p.leftArm.xRot  = Mth.lerp(w, p.leftArm.xRot, -0.85f);
-                p.leftArm.zRot  = Mth.lerp(w, p.leftArm.zRot, -0.25f);
+                // 低牆跨翻：左手照樣前伸下壓撐牆頂、右手擺開，雙腿併攏往右側掃過
                 p.rightArm.xRot = Mth.lerp(w, p.rightArm.xRot, 0.35f);
                 p.rightArm.zRot = Mth.lerp(w, p.rightArm.zRot, 0.85f);
                 p.rightLeg.xRot = Mth.lerp(w, p.rightLeg.xRot, -0.75f);
@@ -379,11 +381,7 @@ public final class Hitbox {
                 p.rightLeg.zRot = Mth.lerp(w, p.rightLeg.zRot, 0.75f);
                 p.leftLeg.zRot  = Mth.lerp(w, p.leftLeg.zRot, 0.45f);
             } else if (in.climbKind() == WallClimb.KIND_HIGH) {
-                // 高牆全力攀拉：前半雙手高舉扣住、後半下壓撐上，雙腿大幅交替蹬牆
-                float pull = Mth.clamp((t - 0.45f) / 0.55f, 0.0f, 1.0f);
-                float arm = Mth.lerp(pull, -3.0f, -0.35f);
-                p.rightArm.xRot = Mth.lerp(w, p.rightArm.xRot, arm);
-                p.leftArm.xRot  = Mth.lerp(w, p.leftArm.xRot, arm);
+                // 高牆全力攀拉：手臂用舉得更高的 ARM_X_HIGH（見上），雙腿大幅交替蹬牆
                 float kick = Mth.sin(t * (float) Math.PI * 4.0f) * 0.75f;
                 p.rightLeg.xRot = Mth.lerp(w, p.rightLeg.xRot, -0.85f - kick);
                 p.leftLeg.xRot  = Mth.lerp(w, p.leftLeg.xRot, -0.85f + kick);
@@ -391,6 +389,26 @@ public final class Hitbox {
         }
 
         return p;
+    }
+
+    // 翻爬手臂關鍵格（xRot：-π/2＝水平前伸、-π＝高舉、0＝垂下；已含身體前傾的補償）
+    private static final float[] ARM_T      = { 0.00f, 0.30f, 0.45f, 0.80f, 1.00f };
+    private static final float[] ARM_X      = { -1.20f, -2.35f, -2.05f, -0.55f, -0.30f };
+    private static final float[] ARM_X_HIGH = { -1.60f, -3.00f, -2.70f, -0.35f, -0.25f };
+    private static final float[] ARM_Z      = { 0.06f, 0.06f, 0.10f, 0.22f, 0.12f };
+    /** 窺探時雙臂往前伸撐住牆頂的角度。 */
+    private static final float PEEK_ARM_X = -1.90f;
+
+    private static float smooth(float v) {
+        float c = Mth.clamp(v, 0.0f, 1.0f);
+        return c * c * (3.0f - 2.0f * c);
+    }
+
+    private static float keyed(float t, float[] times, float[] values) {
+        for (int i = 1; i < times.length; i++) {
+            if (t <= times[i]) return Mth.lerp(smooth((t - times[i - 1]) / (times[i] - times[i - 1])), values[i - 1], values[i]);
+        }
+        return values[values.length - 1];
     }
 
     private static void applyItemArmPose(PartTransform arm, PartTransform otherArm, PartTransform head,

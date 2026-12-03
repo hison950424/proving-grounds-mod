@@ -1,7 +1,7 @@
 package com.provinggrounds.ui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientProneData;
@@ -11,12 +11,21 @@ import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.WallClimbPacket;
 import com.provinggrounds.special.client.ClientPlan9Specials;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
@@ -25,16 +34,18 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 
 /**
  * 檔案: ClientWallClimb.java
  * 目的: 客戶端「跳躍後再按空白鍵翻爬方塊」輸入偵測、第一人稱雙手撐起與切槍／切刀動畫控制（只在客戶端）：
  *   1. 僅在離地跳躍狀態（!p.onGround()）且非跳傘／趴下／開介面時按下空白鍵 → 偵測前方 ±45° 內不高於頭頂的方塊，觸發翻爬。
- *   2. 攀爬期間於 RenderHandEvent 先向下收起物品並隱藏手持模型，改繪製第一人稱雙手伸前抓牆再撐起的動作。
- *   4. 計畫書 AO：大逃殺以外同樣的按法改成「窺探」懸掛；空白／前進鬆手垂直掉落，後／左／右衝刺彈離；不顯示文字；第一人稱只畫雙手抓牆（AP-12）。
+ *   2. 攀爬期間於 RenderHandEvent 先向下收起物品並隱藏手持模型，改繪製第一人稱雙手往前伸、扣住後往下施力撐起的動作。
+ *   4. 計畫書 AO：大逃殺以外同樣的按法改成「窺探」懸掛；空白／前進鬆手垂直掉落，後／左／右衝刺彈離；不顯示文字；第一人稱只畫雙手前伸撐住牆頂（AP-12）。
  *   3. 翻上平台瞬間重置原版舉起高度並重播 TACZ 槍械／lrtactical 近戰刀械切出動畫（重新切刀畫面）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -57,9 +68,6 @@ public final class ClientWallClimb {
     private static boolean jumpWas, forwardWas, backWas, leftWas, rightWas;
     private static Field fMainHeight, fOMainHeight, fOffHeight, fOOffHeight;
     private static boolean heightFieldsReady, heightFieldsFailed;
-    private static Method mRenderPlayerArm;
-    private static boolean armMethodReady, armMethodFailed;
-
     private ClientWallClimb() {}
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -167,17 +175,16 @@ public final class ClientWallClimb {
         return ClientPlan9Specials.freeSkydiveState(p.getUUID()) != 0;
     }
 
-    /** 攀爬中第一人稱：前 4 tick（STOW_TICKS）收起手上物品／刀／槍，之後隱藏物品並繪製雙手前抓＋撐起手臂動畫。 */
+    /** 攀爬中第一人稱：先收起手上物品／刀／槍（STOW_TICKS），之後隱藏物品並繪製雙手前伸＋下壓撐起的動畫。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderHand(RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || !WallClimb.isClientClimbing(p.getId())) return;
-        if (WallClimb.isPeeking(p)) { // 窺探：不畫手上物品，只畫雙手抓牆（計畫書 AP-12：翻爬動畫定格在一半）
+        if (WallClimb.isPeeking(p)) { // 窺探：不畫手上物品，只畫雙手往前伸撐住牆頂（計畫書 AP-12）
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                renderClimbArms(mc.gameRenderer.itemInHandRenderer, event.getPoseStack(), event.getMultiBufferSource(),
-                    event.getPackedLight(), WallClimb.PEEK_ARM_POSE, WallClimb.KIND_PEEK);
+                renderPeekArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
             }
             return;
         }
@@ -193,89 +200,108 @@ public final class ClientWallClimb {
 
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND || p.isInvisible()) return;
-        renderClimbArms(mc.gameRenderer.itemInHandRenderer, event.getPoseStack(), event.getMultiBufferSource(),
-            event.getPackedLight(), WallClimb.progress(p, pt), WallClimb.kind(p));
+        renderClimbArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(),
+            WallClimb.progress(p, pt), WallClimb.kind(p));
     }
 
-    private static void renderClimbArms(ItemInHandRenderer renderer, PoseStack ps, MultiBufferSource buf, int light, float t, int kind) {
-        if (!ensureArmMethod()) return;
+    // 第一人稱手臂關鍵格（鏡頭座標：+X 右、+Y 上、-Z 前；以右手寫，左手鏡射）：{手掌 x,y,z, 手臂後段指向點 x,y,z}
+    private static final float[] KEY_T = { 0.00f, 0.30f, 0.45f, 0.80f, 1.00f };
+    private static final float[][] KEY_ARM = {
+        { 0.38f, -0.75f, -0.55f, 0.55f, -1.25f, -0.10f }, // 畫面下方
+        { 0.30f, -0.08f, -0.95f, 0.48f, -0.60f, -0.35f }, // 往前伸出去
+        { 0.30f, -0.18f, -0.90f, 0.48f, -0.60f, -0.33f }, // 手掌按上牆頂
+        { 0.30f, -0.42f, -0.68f, 0.52f, -0.22f, -0.12f }, // 往下施力：手肘抬到手掌上方後側
+        { 0.36f, -0.80f, -0.55f, 0.55f, -0.75f, -0.05f }, // 收手
+    };
+    private static final float[] PEEK_LOW  = { 0.40f, -0.80f, -0.55f, 0.55f, -1.20f, -0.10f };
+    private static final float[] PEEK_HOLD = { 0.32f, -0.30f, -0.85f, 0.52f, -0.68f, -0.28f };
+
+    /** 窺探：雙手從下方往前伸出去撐住牆頂，之後只留很小的呼吸起伏。 */
+    private static void renderPeekArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
+        float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / WallClimb.PEEK_RISE_TICKS);
+        float[] k = mix(PEEK_LOW, PEEK_HOLD, in);
+        float breath = Mth.sin((p.tickCount + pt) * 0.12f) * 0.008f * in;
+        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, breath);
+        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, breath);
+    }
+
+    private static void renderClimbArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float t, int kind) {
         if (kind == WallClimb.KIND_LOW) {
-            // 低牆跨翻：左手快速撐一下牆頂就帶過去（只畫左手），鏡頭前的手往右下掃
-            float u = smooth(t);
-            float dip = Mth.sin(t * (float) Math.PI);
-            ps.pushPose();
-            ps.translate(Mth.lerp(u, 0.05f, 0.45f), -0.75f + dip * 0.50f, -0.12f - dip * 0.22f);
-            ps.mulPose(Axis.XP.rotationDegrees(Mth.lerp(u, 10.0f, 55.0f)));
-            ps.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(u, 6.0f, -32.0f)));
-            try {
-                mRenderPlayerArm.invoke(renderer, ps, buf, light, 0.0f, 0.0f, HumanoidArm.LEFT);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {}
-            ps.popPose();
+            // 低牆跨翻：只用左手，靠畫面中間一點伸出去壓一下牆頂就帶過去
+            drawArm(p, ps, buf, light, sample(t), HumanoidArm.LEFT, -0.10f, 0.0f);
             return;
         }
+        float lift = 0.0f;
         if (kind == WallClimb.KIND_HIGH) {
-            // 高牆全力攀拉：雙手舉得更高並多拉一次（前 55% 往上扣、往下拉兩段），之後照標準撐起收尾
-            ps.pushPose();
+            // 高牆全力攀拉：雙手伸得更高，前 55% 多拉扯一下，之後照標準下壓收尾
             float tug = t < 0.55f ? Mth.sin(t / 0.55f * (float) Math.PI * 2.0f) : 0.0f;
-            ps.translate(0.0f, 0.16f * (1.0f - t) + tug * 0.14f, -0.05f * (1.0f - t));
-            float remapped = t < 0.55f ? Mth.lerp(t / 0.55f, 0.0f, 0.30f) : Mth.lerp((t - 0.55f) / 0.45f, 0.30f, 1.0f);
-            drawSingleClimbArm(renderer, ps, buf, light, remapped, HumanoidArm.LEFT, -1.0f);
-            drawSingleClimbArm(renderer, ps, buf, light, remapped, HumanoidArm.RIGHT, 1.0f);
-            ps.popPose();
-            return;
+            lift = 0.15f * smooth(t / 0.25f) * (1.0f - smooth((t - 0.55f) / 0.30f)) + tug * 0.08f;
+            t = t < 0.55f ? Mth.lerp(t / 0.55f, 0.0f, 0.45f) : Mth.lerp((t - 0.55f) / 0.45f, 0.45f, 1.0f);
         }
-        drawSingleClimbArm(renderer, ps, buf, light, t, HumanoidArm.LEFT, -1.0f);
-        drawSingleClimbArm(renderer, ps, buf, light, t, HumanoidArm.RIGHT, 1.0f);
+        float[] k = sample(t);
+        float stagger = Mth.sin(t * ((float) Math.PI * 2.0f)) * 0.03f; // 左右手微幅交替，有出力節奏
+        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, lift - stagger);
+        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, lift + stagger);
     }
 
-    private static void drawSingleClimbArm(ItemInHandRenderer renderer, PoseStack ps, MultiBufferSource buf,
-                                           int light, float t, HumanoidArm arm, float side) {
-        float yOff;
-        float zOff;
-        float xInward;
-        float pitchDeg;
-        float yawDeg;
-        float rollDeg;
-        if (t < 0.25f) {
-            // 第一段：雙手快速前伸抬高，明確扣住牆頂邊緣
-            float u = smooth(t / 0.25f);
-            yOff = Mth.lerp(u, -0.52f, 0.42f);
-            zOff = Mth.lerp(u, 0.16f, -0.34f);
-            xInward = Mth.lerp(u, 0.06f, -0.14f);
-            pitchDeg = Mth.lerp(u, -22.0f, 28.0f);
-            yawDeg = Mth.lerp(u, -6.0f, -16.0f);
-            rollDeg = Mth.lerp(u, -4.0f, -14.0f);
-        } else if (t < 0.78f) {
-            // 第二段：雙手用力下壓撐起身體（大幅度往下拉＋手腕外展撐頂）
-            float u = smooth((t - 0.25f) / 0.53f);
-            yOff = Mth.lerp(u, 0.42f, -0.56f);
-            zOff = Mth.lerp(u, -0.34f, -0.04f);
-            xInward = -0.14f - Mth.sin(u * (float) Math.PI) * 0.06f;
-            pitchDeg = Mth.lerp(u, 28.0f, 68.0f);
-            yawDeg = Mth.lerp(u, -16.0f, -22.0f);
-            rollDeg = Mth.lerp(u, -14.0f, -24.0f);
-        } else {
-            // 第三段：推離平台並迅速收手準備切回武器
-            float u = smooth((t - 0.78f) / 0.22f);
-            yOff = Mth.lerp(u, -0.56f, -0.92f);
-            zOff = Mth.lerp(u, -0.04f, 0.20f);
-            xInward = Mth.lerp(u, -0.14f, 0.04f);
-            pitchDeg = Mth.lerp(u, 68.0f, 12.0f);
-            yawDeg = Mth.lerp(u, -22.0f, -8.0f);
-            rollDeg = Mth.lerp(u, -24.0f, -6.0f);
+    private static float[] sample(float t) {
+        for (int i = 1; i < KEY_T.length; i++) {
+            if (t <= KEY_T[i]) return mix(KEY_ARM[i - 1], KEY_ARM[i], smooth((t - KEY_T[i - 1]) / (KEY_T[i] - KEY_T[i - 1])));
         }
-        // 左右手微幅交替撐起，增強攀爬出力節奏感
-        float stagger = side * Mth.sin(t * ((float) Math.PI * 2.0f)) * 0.055f;
+        return KEY_ARM[KEY_ARM.length - 1];
+    }
+
+    private static float[] mix(float[] a, float[] b, float u) {
+        float[] out = new float[a.length];
+        for (int i = 0; i < a.length; i++) out[i] = Mth.lerp(u, a[i], b[i]);
+        return out;
+    }
+
+    /**
+     * 直接畫玩家模型的手臂（含袖子）：把手掌端放在指定位置、手臂軸指向前方、手背朝上。
+     * 不走原版 renderPlayerArm，因為它會呼叫 setupAnim，套到我們的第三人稱翻爬姿勢後手臂會歪掉。
+     */
+    private static void drawArm(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float[] k,
+                                HumanoidArm arm, float xShift, float yShift) {
+        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p) instanceof PlayerRenderer renderer)) return;
+        PlayerModel<AbstractClientPlayer> model = renderer.getModel();
+        boolean right = arm == HumanoidArm.RIGHT;
+        float side = right ? 1.0f : -1.0f;
+
+        Vector3f hand = new Vector3f(side * (k[0] + xShift), k[1] + yShift, k[2]);
+        Vector3f tail = new Vector3f(side * (k[3] + xShift), k[4] + yShift, k[5]);
+        Vector3f axis = new Vector3f(hand).sub(tail).normalize(); // 模型手臂的 +Y（肩→手）
+        Vector3f up = new Vector3f(side * 0.35f, 1.0f, 0.2f);
+        up.sub(new Vector3f(axis).mul(up.dot(axis))).normalize(); // 手背方向
+        Vector3f x = new Vector3f(up).mul(-side);                  // 手臂外側面（右手模型 -X、左手 +X）朝上
+        Vector3f z = new Vector3f(x).cross(axis);
+        Matrix3f basis = new Matrix3f().setColumn(0, x).setColumn(1, axis).setColumn(2, z);
+
+        boolean slim = "slim".equals(p.getModelName());
+        float centerX = -side * (slim ? 0.5f : 1.0f) / 16.0f;
 
         ps.pushPose();
-        ps.translate(side * xInward, yOff + stagger, zOff - stagger * 0.6f);
-        ps.mulPose(Axis.XP.rotationDegrees(pitchDeg));
-        ps.mulPose(Axis.YP.rotationDegrees(side * yawDeg));
-        ps.mulPose(Axis.ZP.rotationDegrees(side * rollDeg));
-        try {
-            mRenderPlayerArm.invoke(renderer, ps, buf, light, 0.0f, 0.0f, arm);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {}
+        ps.translate(hand.x, hand.y, hand.z);
+        ps.mulPose(new Quaternionf().setFromNormalized(basis));
+        ps.scale(0.9f, 1.25f, 0.9f); // 拉長一點，肩膀那端才不會露在畫面裡
+        ps.translate(-centerX, -10.0f / 16.0f, 0.0f);
+        ResourceLocation skin = p.getSkinTextureLocation();
+        drawPart(right ? model.rightArm : model.leftArm, ps, buf.getBuffer(RenderType.entitySolid(skin)), light);
+        if (p.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE)) {
+            drawPart(right ? model.rightSleeve : model.leftSleeve, ps, buf.getBuffer(RenderType.entityTranslucent(skin)), light);
+        }
         ps.popPose();
+    }
+
+    /** 暫時把部件歸零來畫，畫完還原（模型是共用的）。 */
+    private static void drawPart(ModelPart part, PoseStack ps, VertexConsumer consumer, int light) {
+        PartPose saved = part.storePose();
+        boolean visible = part.visible;
+        part.loadPose(PartPose.ZERO);
+        part.visible = true;
+        part.render(ps, consumer, light, OverlayTexture.NO_OVERLAY);
+        part.loadPose(saved);
+        part.visible = visible;
     }
 
     private static float smooth(float v) {
@@ -333,22 +359,6 @@ public final class ClientWallClimb {
         } catch (RuntimeException e) {
             heightFieldsFailed = true;
             ProvingGroundsMod.LOGGER.warn("ItemInHandRenderer height fields unavailable: {}", e.toString());
-            return false;
-        }
-    }
-
-    private static boolean ensureArmMethod() {
-        if (armMethodReady) return true;
-        if (armMethodFailed) return false;
-        try {
-            mRenderPlayerArm = ObfuscationReflectionHelper.findMethod(
-                ItemInHandRenderer.class, "m_109346_",
-                PoseStack.class, MultiBufferSource.class, int.class, float.class, float.class, HumanoidArm.class);
-            armMethodReady = true;
-            return true;
-        } catch (RuntimeException e) {
-            armMethodFailed = true;
-            ProvingGroundsMod.LOGGER.warn("ItemInHandRenderer.renderPlayerArm unavailable: {}", e.toString());
             return false;
         }
     }

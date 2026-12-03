@@ -56,8 +56,6 @@ public final class WallClimb {
     public static final double PEEK_EYE_ABOVE = 0.30;
     /** 窺探時第三人稱與 Hitbox 身體固定採用的翻爬動畫進度（身體只微傾）。 */
     private static final float PEEK_POSE = 0.2f;
-    /** 計畫書 AP-12：窺探時雙手定格在翻爬動畫的一半（第一人稱與第三人稱手臂）。 */
-    public static final float PEEK_ARM_POSE = 0.5f;
     /** 滯空幾 tick 以上一律用高牆動作。 */
     public static final int LONG_AIR_TICKS = 10;
     private static final int[] DURATIONS = { 8, 12, 17 };

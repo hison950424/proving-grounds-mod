@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
  * 檔案: DashSpeedCapMixin.java
- * 目的: 計畫書 AP-11：飛撲與翻爬／窺探衝刺滯空期間，水平移動量封頂 0.4 格／tick（8 格／秒）。
+ * 目的: 計畫書 AP-11：飛撲與翻爬／窺探衝刺滯空期間，水平移動量封頂 0.65 格／tick（13 格／秒）。
  *       只管自己移動的那一方（MoverType.SELF）：本地玩家（客戶端）與 AI（伺服器）。
  *       伺服器驗證真人移動走 MoverType.PLAYER，不能動，否則會把人拉回去。
  */
