@@ -109,6 +109,14 @@ public final class ProneManager {
         dirty = true;
     }
 
+    /** AH-02：現在能不能按趴下（不在趴下、站穩了、再趴下冷卻歸零）。AI 轉角拉出降級判斷用。 */
+    public static boolean canProneNow(ServerPlayer p) {
+        UUID id = p.getUUID();
+        if (!PGConfig.SERVER.proneEnabled.get() || PRONE.contains(id) || STANDING_UP.containsKey(id)) return false;
+        Long rp = REPRONE_AT.get(id);
+        return (rp == null || p.level().getGameTime() >= rp) && cannotProne(p) == null;
+    }
+
     /** AE-04：AI 穿孔洞時的跳趴不要當成空中飛撲。 */
     public static void suppressDive(UUID id, long untilTick) { NO_DIVE_UNTIL.put(id, untilTick); }
 

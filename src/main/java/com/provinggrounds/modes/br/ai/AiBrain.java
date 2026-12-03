@@ -132,6 +132,7 @@ final class AiBrain {
         this.status = new AiStatus(this);
         this.ambush = new AiAmbush(this);
         this.pro = new AiPro(this);
+        this.peek = new AiCornerPeek(this);
         this.suppression = new AiSuppression(this);
         this.playbook = new AiPlaybook(this);
         this.retaliate = new AiRetaliate(this);
@@ -282,6 +283,7 @@ final class AiBrain {
     // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
     final AiAmbush ambush;
     final AiPro pro;
+    final AiCornerPeek peek;
     final AiSuppression suppression;
     final AiPlaybook playbook;
     final AiRetaliate retaliate;
@@ -1768,7 +1770,7 @@ final class AiBrain {
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
             || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
-        boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne;
+        boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne || peek.wantsProne();
         if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
         }

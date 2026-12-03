@@ -967,6 +967,10 @@ final class AiArbitrator {
             brain.state = "提前開火";
             return true;
         }
+        if (run(brain.peek.module, ctx)) { // 計畫書 AI：轉角橫向側移拉出（brain.state 由模組自己寫）
+            detail = "轉角拉出";
+            return true;
+        }
         if (run(brain.pro.corner, ctx)) {
             detail = "聽聲預瞄";
             return true;
