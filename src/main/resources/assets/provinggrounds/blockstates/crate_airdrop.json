@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "open=false": { "model": "provinggrounds:block/crate_airdrop" },
+    "open=true": { "model": "provinggrounds:block/crate_airdrop" }
+  }
+}

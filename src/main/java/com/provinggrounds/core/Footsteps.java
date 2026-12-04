@@ -1,0 +1,265 @@
+package com.provinggrounds.core;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.modes.br.ai.AiPlayer;
+import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.network.TacticalStepPacket;
+import com.provinggrounds.special.SpecialHooks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 檔案: Footsteps.java
+ * 目的: Phase 3 立體空間腳步與落地聲系統（所有模式通用，兩端共用）：
+ *   - 五種移動姿態（衝刺 28m、一般 18m、靜走 9m、趴爬 6m、蹲走 4m）＋ 落地音效（一般 22m、飛撲砸地 32m）。
+ *   - 衝刺首步（靜止／非衝刺切換進衝刺的第一步）額外 +12% 音量強化轉角預警。
+ *   - 草植、樹葉、砂礫、鐵金屬、玻璃等高頻材質自動柔化（音量 ×0.78、音高 ×0.92）。
+ *   - 伺服器端分發 TacticalStepPacket 給可聽見距離內的人類玩家；客戶端本人 0ms 本地播放。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+public final class Footsteps {
+
+    @FunctionalInterface
+    public interface LocalAudioHandler {
+        void play(int actorId, ResourceLocation soundId, double x, double y, double z,
+                  SpatialFootstepMath.PoseKind pose, SpatialFootstepMath.Relation relation,
+                  boolean firstSprintStep, boolean highFreqMaterial);
+    }
+
+    private static volatile LocalAudioHandler localHandler;
+
+    /** 伺服器：正在靜走的玩家。 */
+    private static final Set<UUID> QUIET = ConcurrentHashMap.newKeySet();
+    /** 客戶端：自己是否正在靜走（ClientMovement 每 tick 更新）。 */
+    public static volatile boolean localQuiet;
+
+    /** 衝刺首步偵測（伺服器 & 客戶端各記一組）：上次是否處於衝刺狀態。 */
+    private static final Set<UUID> SERVER_WAS_SPRINTING = ConcurrentHashMap.newKeySet();
+    private static volatile boolean clientWasSprinting;
+
+    /** 落地去重與滯空追蹤（避免 playBlockFallSound 與 onGround 切換同幀重複播音）。 */
+    private static final Map<UUID, Integer> SERVER_AIR_TICKS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> SERVER_LAST_LAND_TICK = new ConcurrentHashMap<>();
+    private static final Set<UUID> SERVER_WAS_DIVING = ConcurrentHashMap.newKeySet();
+    private static int clientAirTicks;
+    private static boolean clientWasDiving;
+    private static long clientLastLandMs;
+
+    private Footsteps() {}
+
+    public static void setLocalAudioHandler(@Nullable LocalAudioHandler handler) {
+        localHandler = handler;
+    }
+
+    public static void setQuiet(UUID id, boolean quiet) {
+        if (quiet) QUIET.add(id); else QUIET.remove(id);
+    }
+
+    public static boolean quiet(Player p) {
+        if (!p.isInWater() && p.getPose() == Pose.SWIMMING) return false;
+        return p.level().isClientSide ? (p.isLocalPlayer() && localQuiet) : QUIET.contains(p.getUUID());
+    }
+
+    public static void clearClient() {
+        localQuiet = false;
+        clientWasSprinting = false;
+        clientAirTicks = 0;
+        clientWasDiving = false;
+        clientLastLandMs = 0L;
+    }
+
+    public static void clearServerPlayer(UUID id) {
+        QUIET.remove(id);
+        SERVER_WAS_SPRINTING.remove(id);
+        SERVER_AIR_TICKS.remove(id);
+        SERVER_LAST_LAND_TICK.remove(id);
+        SERVER_WAS_DIVING.remove(id);
+    }
+
+    /** 判定是否屬於高頻尖銳材質（草植、樹葉、砂礫／砂、鐵金屬、玻璃等），套用 0.78x 音量 × 0.92x 音高柔化。 */
+    public static boolean isHighFrequencyMaterial(SoundType st) {
+        return st == SoundType.METAL || st == SoundType.ANVIL || st == SoundType.CHAIN
+            || st == SoundType.COPPER || st == SoundType.NETHERITE_BLOCK || st == SoundType.LANTERN
+            || st == SoundType.GLASS || st == SoundType.AMETHYST || st == SoundType.AMETHYST_CLUSTER || st == SoundType.CALCITE
+            || st == SoundType.GRAVEL || st == SoundType.SAND || st == SoundType.SUSPICIOUS_SAND || st == SoundType.SUSPICIOUS_GRAVEL
+            || st == SoundType.SNOW || st == SoundType.POWDER_SNOW
+            || st == SoundType.GRASS || st == SoundType.MOSS || st == SoundType.MOSS_CARPET
+            || st == SoundType.AZALEA_LEAVES || st == SoundType.CHERRY_LEAVES
+            || st == SoundType.VINE || st == SoundType.BAMBOO_SAPLING || st == SoundType.CROP || st == SoundType.ROOTED_DIRT;
+    }
+
+    public static SpatialFootstepMath.PoseKind detectPose(Player p) {
+        if (!p.isInWater() && (p.getPose() == Pose.SWIMMING || (!p.level().isClientSide && ProneManager.isProne(p.getUUID())))) {
+            return SpatialFootstepMath.PoseKind.PRONE_CRAWL;
+        }
+        if (p.isShiftKeyDown() || p.isCrouching()) {
+            return SpatialFootstepMath.PoseKind.SNEAK;
+        }
+        if (quiet(p)) {
+            return SpatialFootstepMath.PoseKind.SLOW_WALK;
+        }
+        if (p.isSprinting()) {
+            return SpatialFootstepMath.PoseKind.SPRINT;
+        }
+        return SpatialFootstepMath.PoseKind.WALK;
+    }
+
+    /** 玩家腳步聲主入口（EntitySpecialMixin 攔截原版 playStepSound 後呼叫）。 */
+    public static boolean play(Player p, BlockPos pos, BlockState state) {
+        if (state.liquid()) return false;
+        if (SpecialHooks.silent(p) || p.isSpectator()) return true;
+
+        SoundType st = state.getSoundType(p.level(), pos, p);
+        ResourceLocation soundId = st.getStepSound().getLocation();
+        boolean highFreq = isHighFrequencyMaterial(st);
+        SpatialFootstepMath.PoseKind pose = detectPose(p);
+
+        if (p.level().isClientSide) {
+            if (!p.isLocalPlayer()) return true; // 遠端玩家腳步由伺服器 TacticalStepPacket 精準同步，不重複觸發
+            boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !clientWasSprinting;
+            clientWasSprinting = (pose == SpatialFootstepMath.PoseKind.SPRINT);
+            LocalAudioHandler h = localHandler;
+            if (h != null) {
+                h.play(p.getId(), soundId, p.getX(), p.getY(), p.getZ(),
+                    pose, SpatialFootstepMath.Relation.SELF, firstSprint, highFreq);
+            }
+            return true;
+        }
+
+        if (!(p instanceof ServerPlayer sp)) return false;
+        boolean wasSprint = SERVER_WAS_SPRINTING.contains(sp.getUUID());
+        boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !wasSprint;
+        if (pose == SpatialFootstepMath.PoseKind.SPRINT) SERVER_WAS_SPRINTING.add(sp.getUUID());
+        else SERVER_WAS_SPRINTING.remove(sp.getUUID());
+
+        dispatchFromServer(sp, soundId, pose, firstSprint, highFreq);
+        return true;
+    }
+
+    /** 原版跌落音效攔截入口（LivingSpecialMixin）。 */
+    public static void playLandingFromVanillaFall(Player p) {
+        boolean dive = !p.level().isClientSide && ProneManager.isMidairDiving(p);
+        playLanding(p, dive);
+    }
+
+    /** 播放獨立的落地／飛撲砸地音效（一般 22m / Pitch 0.82，飛撲 32m / Pitch 0.75）。 */
+    public static void playLanding(Player p, boolean dive) {
+        if (p == null || p.isSpectator() || SpecialHooks.silent(p)) return;
+        BlockPos below = BlockPos.containing(p.getX(), p.getY() - 0.2, p.getZ());
+        BlockState state = p.level().getBlockState(below);
+        if (state.isAir()) {
+            below = p.getOnPos();
+            state = p.level().getBlockState(below);
+        }
+        SoundType st = state.getSoundType(p.level(), below, p);
+        ResourceLocation soundId = st.getFallSound().getLocation();
+        boolean highFreq = isHighFrequencyMaterial(st);
+        SpatialFootstepMath.PoseKind pose = dive ? SpatialFootstepMath.PoseKind.LAND_DIVE : SpatialFootstepMath.PoseKind.LAND_NORMAL;
+
+        if (p.level().isClientSide) {
+            if (!p.isLocalPlayer()) return;
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - clientLastLandMs < 180L) return;
+            clientLastLandMs = nowMs;
+            LocalAudioHandler h = localHandler;
+            if (h != null) {
+                h.play(p.getId(), soundId, p.getX(), p.getY(), p.getZ(),
+                    pose, SpatialFootstepMath.Relation.SELF, false, highFreq);
+            }
+            return;
+        }
+
+        if (!(p instanceof ServerPlayer sp)) return;
+        long now = sp.server.getTickCount();
+        Long last = SERVER_LAST_LAND_TICK.get(sp.getUUID());
+        if (last != null && now - last < 4L) return;
+        SERVER_LAST_LAND_TICK.put(sp.getUUID(), now);
+        dispatchFromServer(sp, soundId, pose, false, highFreq);
+    }
+
+    /** 客戶端每 tick 偵測本人跳躍／飛撲落地（確保低高度跳躍與飛撲砸地不漏播）。 */
+    public static void tickClientLanding(Player p, boolean localDivingNow) {
+        if (p == null || !p.level().isClientSide || !p.isLocalPlayer()) return;
+        if (!p.isAlive() || p.isSpectator() || p.isInWater() || p.onClimbable() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) {
+            clientAirTicks = 0;
+            clientWasDiving = false;
+            return;
+        }
+        if (p.onGround()) {
+            if (clientAirTicks >= 4 || clientWasDiving) {
+                playLanding(p, clientWasDiving);
+            }
+            clientAirTicks = 0;
+            clientWasDiving = false;
+        } else {
+            clientAirTicks++;
+            if (localDivingNow) clientWasDiving = true;
+        }
+    }
+
+    /** 伺服器每 tick 追蹤一般跳躍／AI 落地音效與衝刺狀態清理。 */
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        MinecraftServer server = event.getServer();
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            if (!sp.isAlive() || sp.isSpectator()) {
+                SERVER_AIR_TICKS.remove(sp.getUUID());
+                SERVER_WAS_SPRINTING.remove(sp.getUUID());
+                SERVER_WAS_DIVING.remove(sp.getUUID());
+                continue;
+            }
+            if (!sp.isSprinting()) SERVER_WAS_SPRINTING.remove(sp.getUUID());
+            if (sp.isInWater() || sp.onClimbable() || sp.isPassenger() || sp.isFallFlying() || sp.getAbilities().flying) {
+                SERVER_AIR_TICKS.remove(sp.getUUID());
+                SERVER_WAS_DIVING.remove(sp.getUUID());
+                continue;
+            }
+            if (sp.onGround()) {
+                int air = SERVER_AIR_TICKS.getOrDefault(sp.getUUID(), 0);
+                boolean dive = SERVER_WAS_DIVING.remove(sp.getUUID()) || ProneManager.divePendingLanding(sp);
+                if (air >= 4 || dive) {
+                    playLanding(sp, dive);
+                }
+                SERVER_AIR_TICKS.put(sp.getUUID(), 0);
+            } else {
+                SERVER_AIR_TICKS.merge(sp.getUUID(), 1, Integer::sum);
+                if (ProneManager.isMidairDiving(sp)) SERVER_WAS_DIVING.add(sp.getUUID());
+            }
+        }
+    }
+
+    private static void dispatchFromServer(ServerPlayer actor, ResourceLocation soundId,
+                                         SpatialFootstepMath.PoseKind pose,
+                                         boolean firstSprintStep, boolean highFreqMaterial) {
+        MinecraftServer server = actor.server;
+        TeamManager tm = TeamManager.get();
+        double limitSq = (pose.maxRange + 4.0) * (pose.maxRange + 4.0);
+        for (ServerPlayer listener : server.getPlayerList().getPlayers()) {
+            if (listener == actor || listener instanceof AiPlayer) continue;
+            if (listener.level() != actor.level()) continue;
+            if (listener.distanceToSqr(actor) > limitSq) continue;
+            SpatialFootstepMath.Relation rel = tm.isSameTeam(listener, actor)
+                ? SpatialFootstepMath.Relation.TEAMMATE
+                : SpatialFootstepMath.Relation.ENEMY;
+            PGNetwork.sendTo(listener, new TacticalStepPacket(
+                actor.getId(), soundId, actor.getX(), actor.getY(), actor.getZ(),
+                pose, rel, firstSprintStep, highFreqMaterial));
+        }
+    }
+}

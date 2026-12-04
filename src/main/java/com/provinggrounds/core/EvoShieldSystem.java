@@ -1,0 +1,681 @@
+package com.provinggrounds.core;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.modes.BattleRoyaleMode;
+import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.modes.br.ai.AiPlayer;
+import com.provinggrounds.network.ArmorShieldSyncPacket;
+import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.registry.PGBlocks;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterial;
+import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 檔案: EvoShieldSystem.java
+ * 目的: APEX 式四部位進化護甲系統（Evo Shield）。
+ *   - 四階護甲容量（頭 20% / 胸 40% / 腿 28% / 靴 12%）：
+ *       T1 皮革（白）：50（頭 10、胸 20、腿 14、靴 6），累計傷害 150 升 T2
+ *       T2 鐵（藍）：  75（頭 15、胸 30、腿 21、靴 9），累計傷害 450（+300）升 T3
+ *       T3 鑽石（紫）：100（頭 20、胸 40、腿 28、靴 12），累計傷害 950（+500）升 T4
+ *       T4 獄髓（紅）：125（頭 25、胸 50、腿 35、靴 15）
+ *   - 單體直接攻擊只扣命中部位護盾，打穿與 0 護盾直擊皆 1:1 進本體 HP。
+ *   - 爆炸與毒圈（OUTSIDE_BORDER）依 20% / 40% / 28% / 12% 同時扣除各部位，已碎部位直接進 HP。
+ *   - 脫戰滿 8 秒（160 tick）且在安全區內，依 頭 -> 胸 -> 腿 -> 靴 順序每秒被動恢復 3.0 護盾。
+ *   - 僅大逃殺啟用傷害累積進化；非 BR 模式沿用既有固定階護甲與護盾池，不進化。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+public final class EvoShieldSystem {
+
+    public static final String TAG_SHIELD = "pg_evo_shield";
+    public static final int PASSIVE_DELAY_TICKS = 8 * 20; // 160 ticks
+    public static final double PASSIVE_REGEN_PER_TICK = 3.0 / 20.0; // +3 HP/s
+
+    /** 部位順序：0=HEAD, 1=CHEST, 2=LEGS, 3=FEET。 */
+    public static final EquipmentSlot[] SLOTS = {
+        EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
+    /** 部位護盾分攤比例（總和 1.00）：頭 20% / 胸 40% / 腿 28% / 靴 12%。 */
+    public static final double[] SLOT_SHARE = { 0.20, 0.40, 0.28, 0.12 };
+
+    /** 進化門檻（累計有效對敵傷害）。 */
+    public static final double EVO_T2_THRESHOLD = 150.0;
+    public static final double EVO_T3_THRESHOLD = 450.0;
+    public static final double EVO_T4_THRESHOLD = 950.0;
+
+    public enum Tier {
+        NONE(0, 0, 0, 0, 0, 0xFF666E7A),
+        T1(1, 10, 20, 14, 6, 0xFFF2F5F8),   // 白（皮革）
+        T2(2, 15, 30, 21, 9, 0xFF3FA9F5),   // 藍（鐵）
+        T3(3, 20, 40, 28, 12, 0xFFB066FF),  // 紫（鑽石）
+        T4(4, 25, 50, 35, 15, 0xFFE84848);  // 紅（獄髓）
+
+        public final int level;
+        public final double head, chest, legs, feet;
+        public final int color;
+
+        Tier(int level, double head, double chest, double legs, double feet, int color) {
+            this.level = level;
+            this.head = head;
+            this.chest = chest;
+            this.legs = legs;
+            this.feet = feet;
+            this.color = color;
+        }
+
+        public double maxForSlot(int idx) {
+            return switch (idx) {
+                case 0 -> head;
+                case 1 -> chest;
+                case 2 -> legs;
+                case 3 -> feet;
+                default -> 0;
+            };
+        }
+
+        public double totalMax() { return head + chest + legs + feet; }
+
+        public Tier next() {
+            return switch (this) {
+                case NONE -> T1;
+                case T1 -> T2;
+                case T2 -> T3;
+                case T3, T4 -> T4;
+            };
+        }
+    }
+
+    public record SingleHitResult(double absorbed, double hpDamage, boolean brokeSlot) {}
+
+    public record DistributedHitResult(double absorbed, double hpDamage, int brokeMask, int hitMask) {}
+
+    private static final class PlayerState {
+        long lastCombatTick = -10000L;
+        double evoDamage = 0.0;
+        int lastBrokenMask = -1;
+        long lastBatteryChargeTick = -100L;
+        int hitSlotMask = 0;
+        long hitFlashUntilTick = 0L;
+        boolean chargingBattery = false;
+        int lastSyncHash = Integer.MIN_VALUE;
+        long lastSyncTick = -100L;
+    }
+
+    private static final Map<UUID, PlayerState> STATES = new ConcurrentHashMap<>();
+
+    private EvoShieldSystem() {}
+
+    // ── 純邏輯與數值計算（可直接由 JUnit 單元測試驗證）────────────────────────
+
+    public static int slotIndex(@Nullable EquipmentSlot slot) {
+        if (slot == null) return -1;
+        return switch (slot) {
+            case HEAD -> 0;
+            case CHEST -> 1;
+            case LEGS -> 2;
+            case FEET -> 3;
+            default -> -1;
+        };
+    }
+
+    public static Tier tierForMaterial(@Nullable ArmorMaterial material) {
+        if (material == null) return Tier.NONE;
+        if (material == ArmorMaterials.LEATHER || material == ArmorMaterials.TURTLE) return Tier.T1;
+        if (material == ArmorMaterials.IRON || material == ArmorMaterials.CHAIN || material == ArmorMaterials.GOLD) return Tier.T2;
+        if (material == ArmorMaterials.DIAMOND) return Tier.T3;
+        if (material == ArmorMaterials.NETHERITE) return Tier.T4;
+        return Tier.T1;
+    }
+
+    public static Tier tierOf(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)) return Tier.NONE;
+        return tierForMaterial(armor.getMaterial());
+    }
+
+    @Nullable
+    public static Item armorItemFor(Tier tier, EquipmentSlot slot) {
+        return switch (tier) {
+            case T1 -> switch (slot) {
+                case HEAD -> Items.LEATHER_HELMET;
+                case CHEST -> Items.LEATHER_CHESTPLATE;
+                case LEGS -> Items.LEATHER_LEGGINGS;
+                case FEET -> Items.LEATHER_BOOTS;
+                default -> null;
+            };
+            case T2 -> switch (slot) {
+                case HEAD -> Items.IRON_HELMET;
+                case CHEST -> Items.IRON_CHESTPLATE;
+                case LEGS -> Items.IRON_LEGGINGS;
+                case FEET -> Items.IRON_BOOTS;
+                default -> null;
+            };
+            case T3 -> switch (slot) {
+                case HEAD -> Items.DIAMOND_HELMET;
+                case CHEST -> Items.DIAMOND_CHESTPLATE;
+                case LEGS -> Items.DIAMOND_LEGGINGS;
+                case FEET -> Items.DIAMOND_BOOTS;
+                default -> null;
+            };
+            case T4 -> switch (slot) {
+                case HEAD -> Items.NETHERITE_HELMET;
+                case CHEST -> Items.NETHERITE_CHESTPLATE;
+                case LEGS -> Items.NETHERITE_LEGGINGS;
+                case FEET -> Items.NETHERITE_BOOTS;
+                default -> null;
+            };
+            default -> null;
+        };
+    }
+
+    public static Tier targetTierForDamage(double cumulativeDamage) {
+        if (cumulativeDamage >= EVO_T4_THRESHOLD) return Tier.T4;
+        if (cumulativeDamage >= EVO_T3_THRESHOLD) return Tier.T3;
+        if (cumulativeDamage >= EVO_T2_THRESHOLD) return Tier.T2;
+        return Tier.T1;
+    }
+
+    public static double nextThresholdForDamage(double cumulativeDamage) {
+        if (cumulativeDamage < EVO_T2_THRESHOLD) return EVO_T2_THRESHOLD;
+        if (cumulativeDamage < EVO_T3_THRESHOLD) return EVO_T3_THRESHOLD;
+        if (cumulativeDamage < EVO_T4_THRESHOLD) return EVO_T4_THRESHOLD;
+        return 0.0;
+    }
+
+    public static double currentTierFloor(double cumulativeDamage) {
+        if (cumulativeDamage >= EVO_T4_THRESHOLD) return EVO_T4_THRESHOLD;
+        if (cumulativeDamage >= EVO_T3_THRESHOLD) return EVO_T3_THRESHOLD;
+        if (cumulativeDamage >= EVO_T2_THRESHOLD) return EVO_T2_THRESHOLD;
+        return 0.0;
+    }
+
+    /** 單部位進化後保留已損缺口並加上階段差額。 */
+    public static double evolvedShield(Tier from, Tier to, int slotIdx, double currentShield) {
+        double oldMax = from.maxForSlot(slotIdx);
+        double newMax = to.maxForSlot(slotIdx);
+        if (newMax <= oldMax) return Math.max(0.0, Math.min(newMax, currentShield));
+        double damagedGap = Math.max(0.0, oldMax - Math.max(0.0, currentShield));
+        return Math.max(0.0, Math.min(newMax, newMax - damagedGap));
+    }
+
+    /** 單體攻擊（子彈、近戰）計算：只扣 hitSlotIdx，打穿溢傷與 0 護盾 1:1 進 HP。 */
+    public static SingleHitResult resolveSingleHit(double[] shields, int hitSlotIdx, double damage) {
+        if (damage <= 0) return new SingleHitResult(0, 0, false);
+        if (hitSlotIdx < 0 || hitSlotIdx >= 4) return new SingleHitResult(0, damage, false);
+        double before = Math.max(0.0, shields[hitSlotIdx]);
+        if (before <= 1e-6) {
+            shields[hitSlotIdx] = 0.0;
+            return new SingleHitResult(0, damage, false);
+        }
+        double absorbed = Math.min(before, damage);
+        double after = before - absorbed;
+        if (after <= 1e-6) after = 0.0;
+        shields[hitSlotIdx] = after;
+        boolean broke = before > 1e-6 && after <= 1e-6;
+        return new SingleHitResult(absorbed, damage - absorbed, broke);
+    }
+
+    /** 範圍 / 毒圈計算：20% / 40% / 28% / 12% 同時對四部位扣減，不足或已碎者直接轉 HP（不轉嫁他部）。 */
+    public static DistributedHitResult resolveDistributedHit(double[] shields, double damage) {
+        if (damage <= 0) return new DistributedHitResult(0, 0, 0, 0);
+        double totalAbsorbed = 0.0;
+        double totalHp = 0.0;
+        int brokeMask = 0;
+        int hitMask = 0;
+        for (int i = 0; i < 4; i++) {
+            double share = damage * SLOT_SHARE[i];
+            double before = Math.max(0.0, shields[i]);
+            if (before <= 1e-6) {
+                shields[i] = 0.0;
+                totalHp += share;
+                continue;
+            }
+            hitMask |= (1 << i);
+            double absorbed = Math.min(before, share);
+            double after = before - absorbed;
+            if (after <= 1e-6) after = 0.0;
+            shields[i] = after;
+            totalAbsorbed += absorbed;
+            totalHp += (share - absorbed);
+            if (after <= 1e-6) brokeMask |= (1 << i);
+        }
+        return new DistributedHitResult(totalAbsorbed, totalHp, brokeMask, hitMask);
+    }
+
+    /** 依嚴格順序 頭 -> 胸 -> 腿 -> 靴 補盾（被動回充與電池共用）；回傳實際消耗/補入的護盾總量。 */
+    public static double applyRechargeStrictOrder(double[] shields, double[] maxShields, double budget) {
+        if (budget <= 1e-6) return 0.0;
+        double remaining = budget;
+        double used = 0.0;
+        for (int i = 0; i < 4 && remaining > 1e-6; i++) {
+            double max = maxShields[i];
+            if (max <= 0) continue;
+            double cur = Math.max(0.0, shields[i]);
+            double gap = max - cur;
+            if (gap <= 1e-6) continue;
+            double fill = Math.min(gap, remaining);
+            double updated = cur + fill;
+            if (max - updated <= 1e-6) updated = max;
+            shields[i] = updated;
+            remaining -= fill;
+            used += fill;
+        }
+        return used;
+    }
+
+    // ── ItemStack 護盾存取 ────────────────────────────────────────────────────
+
+    public static double maxShield(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)) return 0.0;
+        int idx = slotIndex(armor.getEquipmentSlot());
+        return idx < 0 ? 0.0 : tierForMaterial(armor.getMaterial()).maxForSlot(idx);
+    }
+
+    public static double getShield(ItemStack stack) {
+        double max = maxShield(stack);
+        if (max <= 0) return 0.0;
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains(TAG_SHIELD)) return max;
+        double val = tag.getDouble(TAG_SHIELD);
+        if (val <= 1e-6) return 0.0;
+        return Math.min(max, val);
+    }
+
+    public static void setShield(ItemStack stack, double shield) {
+        double max = maxShield(stack);
+        if (max <= 0) return;
+        double clamped = Math.max(0.0, Math.min(max, shield));
+        if (clamped <= 1e-6) clamped = 0.0;
+        stack.getOrCreateTag().putDouble(TAG_SHIELD, clamped);
+        stack.setDamageValue(0); // 護盾值改由 NBT 管理，絕不讓原版耐久損毀防具
+    }
+
+    public static ItemStack initializeArmor(ItemStack stack) {
+        double max = maxShield(stack);
+        if (max > 0) {
+            CompoundTag tag = stack.getOrCreateTag();
+            if (!tag.contains(TAG_SHIELD)) tag.putDouble(TAG_SHIELD, max);
+            stack.setDamageValue(0);
+        }
+        return stack;
+    }
+
+    /** 給 AI / 換甲判斷分數：未破高階 > 已破高階。 */
+    public static double armorScore(ItemStack stack) {
+        Tier t = tierOf(stack);
+        if (t == Tier.NONE) return 0.0;
+        double max = maxShield(stack);
+        double cur = getShield(stack);
+        double ratio = max > 0 ? cur / max : 0.0;
+        if (cur <= 1e-6) {
+            // 全碎仍保留階級價值（等待充能），但不如尚有護盾的同階或可用低階
+            return t.level * 10.0;
+        }
+        return t.level * 100.0 + cur + ratio * 10.0;
+    }
+
+    /** 玩家是否處於可進行傷害累積進化的大逃殺局內狀態。 */
+    public static boolean isEvoModeActive(@Nullable ServerPlayer player) {
+        if (player == null) return false;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        return br.isRunning() && br.isAliveParticipant(player.getUUID()) && !br.isDowned(player.getUUID());
+    }
+
+    /** 這個 DamageSource 是否應由 APEX 護盾引擎接管（跳過原版護甲與耐久扣減）。 */
+    public static boolean handlesDamage(DamageSource source) {
+        if (source == null) return false;
+        if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return false;
+        if (source.is(DamageTypeTags.IS_FALL)) return false;
+        return true;
+    }
+
+    public static boolean isDistributedDamage(DamageSource source) {
+        return source.is(DamageTypes.OUTSIDE_BORDER)
+            || source.is(DamageTypeTags.IS_EXPLOSION)
+            || source.is(DamageTypes.LAVA)
+            || source.is(DamageTypes.IN_FIRE)
+            || source.is(DamageTypes.ON_FIRE);
+    }
+
+    // ── 戰鬥結算入口（ArmorEvents 呼叫）─────────────────────────────────────
+
+    public static float processHurt(LivingEntity target, DamageSource source, float rawAmount, @Nullable EquipmentSlot hitSlot) {
+        if (rawAmount <= 0 || target.level().isClientSide || !(target instanceof ServerPlayer victim)) {
+            return rawAmount;
+        }
+        long now = victim.server.getTickCount();
+        PlayerState vs = state(victim.getUUID());
+        vs.lastCombatTick = now;
+
+        double[] shields = readWornShields(victim);
+        double hpDamage;
+        double shieldDealt;
+        int brokeMask = 0;
+        int hitMask = 0;
+
+        if (isDistributedDamage(source)) {
+            DistributedHitResult res = resolveDistributedHit(shields, rawAmount);
+            hpDamage = res.hpDamage();
+            shieldDealt = res.absorbed();
+            brokeMask = res.brokeMask();
+            hitMask = res.hitMask();
+        } else {
+            int idx = slotIndex(hitSlot);
+            if (idx < 0) idx = 1; // 無法判定位址時（如純近戰沒射線）預設打擊胸甲
+            hitMask = (1 << idx);
+            SingleHitResult res = resolveSingleHit(shields, idx, rawAmount);
+            hpDamage = res.hpDamage();
+            shieldDealt = res.absorbed();
+            if (res.brokeSlot()) brokeMask = (1 << idx);
+        }
+
+        writeWornShields(victim, shields);
+        if (shieldDealt > 0 && hitMask != 0) {
+            vs.hitSlotMask |= hitMask;
+            vs.hitFlashUntilTick = now + 5;
+        }
+
+        // 對敵人造成的「有效實質傷害」計入統計與 BR Evo 進化（含打在護盾與尚未溢殺的本體血量）
+        double cappedHpDmg = Math.min(hpDamage, victim.getHealth());
+        double effectiveDealt = shieldDealt + cappedHpDmg;
+        Entity attackerEntity = source.getEntity();
+        ServerPlayer attacker = attackerEntity instanceof ServerPlayer sp && sp != victim ? sp : null;
+        if (attacker != null && effectiveDealt > 0) {
+            onEffectiveEnemyDamage(attacker, victim, shieldDealt, effectiveDealt, now);
+        }
+
+        // 四部位碎甲音效（打穿最後一擊且敵人將立刻被擊殺時，不重疊過響）
+        boolean lethalSoon = victim.getHealth() - hpDamage <= 0.01f;
+        if (brokeMask != 0 && !lethalSoon) {
+            playBreakAudio(victim, attacker, brokeMask);
+        }
+
+        syncPlayerArmorState(victim, true);
+        return (float) Math.max(0.0, hpDamage);
+    }
+
+    private static void onEffectiveEnemyDamage(ServerPlayer attacker, ServerPlayer victim, double shieldDealt, double effectiveDealt, long now) {
+        if (TeamManager.get().isSameTeam(attacker, victim)) return;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (br.isRunning() && br.isAliveParticipant(victim.getUUID()) && br.isParticipant(attacker.getUUID())) {
+            br.recordShieldOrTotalDamage(victim, attacker, shieldDealt, effectiveDealt);
+            if (isEvoModeActive(attacker)) {
+                accumulateEvoDamage(attacker, effectiveDealt);
+            }
+            return;
+        }
+        if (com.provinggrounds.modes.arena.ArenaManager.isRunning() && shieldDealt > 0) {
+            var mode = com.provinggrounds.modes.arena.ArenaManager.current();
+            if (mode != null) mode.recordDamage(victim, attacker, (float) shieldDealt);
+        }
+    }
+
+    /** 累積攻擊者的 BR 實質傷害，達門檻瞬間升級低階現存護甲並保留已損缺口＋階段差額。 */
+    public static void accumulateEvoDamage(ServerPlayer attacker, double dealt) {
+        if (dealt <= 0) return;
+        PlayerState ps = state(attacker.getUUID());
+        Tier beforeTier = targetTierForDamage(ps.evoDamage);
+        ps.evoDamage += dealt;
+        Tier target = targetTierForDamage(ps.evoDamage);
+        if (target.level <= beforeTier.level) return;
+
+        boolean upgradedAny = false;
+        for (int i = 0; i < 4; i++) {
+            EquipmentSlot slot = SLOTS[i];
+            ItemStack cur = attacker.getItemBySlot(slot);
+            if (cur.isEmpty() || !(cur.getItem() instanceof ArmorItem)) continue;
+            Tier curTier = tierOf(cur);
+            if (curTier == Tier.NONE || curTier.level >= target.level) continue;
+
+            Item nextItem = armorItemFor(target, slot);
+            if (nextItem == null) continue;
+            double oldShield = getShield(cur);
+            double newShield = evolvedShield(curTier, target, i, oldShield);
+
+            ItemStack upgraded = new ItemStack(nextItem);
+            if (cur.hasTag()) upgraded.setTag(cur.getTag().copy());
+            setShield(upgraded, newShield);
+            attacker.setItemSlot(slot, upgraded);
+            upgradedAny = true;
+        }
+
+        if (upgradedAny) {
+            // 柔和的進化音效（上限 0.65f，不與碎甲 / 擊殺爆音）
+            playNotify(attacker, SoundEvents.AMETHYST_CLUSTER_STEP, 0.55f, 1.35f + target.level * 0.1f);
+            playNotify(attacker, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.45f, 1.15f + target.level * 0.12f);
+            String label = switch (target) {
+                case T2 -> "T2 藍甲";
+                case T3 -> "T3 紫甲";
+                case T4 -> "T4 紅甲（滿階）";
+                default -> "";
+            };
+            attacker.displayClientMessage(
+                Component.literal("✦ 進化護甲升級：" + label).withStyle(switch (target) {
+                    case T2 -> ChatFormatting.AQUA;
+                    case T3 -> ChatFormatting.LIGHT_PURPLE;
+                    case T4 -> ChatFormatting.RED;
+                    default -> ChatFormatting.WHITE;
+                }), true);
+        }
+        syncPlayerArmorState(attacker, true);
+    }
+
+    /** 依部位播放明確有別的碎甲音：頭 1.15 / 胸 0.85 / 腿 0.98 / 靴 1.08，音量 <= 0.80f。 */
+    private static void playBreakAudio(ServerPlayer victim, @Nullable ServerPlayer attacker, int brokeMask) {
+        // 若同一次多部位破碎（例如大炸彈），優先取最重要部位避免多聲部爆音
+        int primary = (brokeMask & 2) != 0 ? 1 : (brokeMask & 1) != 0 ? 0 : (brokeMask & 4) != 0 ? 2 : 3;
+        float pitch = switch (primary) {
+            case 0 -> 1.15f; // 頭盔：清脆高音
+            case 1 -> 0.85f; // 胸甲：沉重主甲破裂
+            case 2 -> 0.98f; // 護腿：中音
+            default -> 1.08f; // 靴子：短促中高音
+        };
+        playNotify(victim, SoundEvents.GLASS_BREAK, 0.72f, pitch);
+        playNotify(victim, SoundEvents.SHIELD_BREAK, 0.42f, pitch * 0.92f);
+        if (attacker != null && attacker != victim && !(attacker instanceof AiPlayer)) {
+            playNotify(attacker, SoundEvents.GLASS_BREAK, 0.78f, pitch);
+            playNotify(attacker, SoundEvents.AMETHYST_BLOCK_BREAK, 0.48f, pitch * 1.05f);
+        }
+    }
+
+    private static void playNotify(ServerPlayer target, net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {
+        if (target == null || target instanceof AiPlayer || target.connection == null) return;
+        double clampedVol = Math.min(0.80f, Math.max(0.05f, vol));
+        target.connection.send(new ClientboundSoundPacket(
+            BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.PLAYERS,
+            target.getX(), target.getY(), target.getZ(), (float) clampedVol, pitch, target.getRandom().nextLong()));
+    }
+
+    // ── 被動恢復 + 玩家電池讀條狀態 + 雙端同步 ───────────────────────────────
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        MinecraftServer server = event.getServer();
+        long now = server.getTickCount();
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (!p.isAlive() || p.isSpectator()) continue;
+            if (br.isRunning() && br.isProtected(p.getUUID())) continue;
+
+            PlayerState ps = state(p.getUUID());
+            boolean safeZone = !br.isRunning() || !br.isOutsideZone(p);
+            boolean batteryActive = isChargingBattery(p, now);
+            ps.chargingBattery = batteryActive;
+
+            // 脫戰 >= 8s 且在安全區內（非倒地中），按 頭 -> 胸 -> 腿 -> 靴 每秒恢復 3.0 護盾
+            boolean downed = br.isRunning() && br.isDowned(p.getUUID());
+            if (!downed && safeZone && now - ps.lastCombatTick >= PASSIVE_DELAY_TICKS) {
+                rechargePlayerStrictOrder(p, PASSIVE_REGEN_PER_TICK);
+            }
+
+            if (now >= ps.hitFlashUntilTick) ps.hitSlotMask = 0;
+
+            boolean force = (now - ps.lastSyncTick) >= 10 || ps.lastSyncHash != computeSyncHash(p, ps);
+            syncPlayerArmorState(p, force);
+        }
+    }
+
+    /** 用於護甲電池階段 2 注入護盾，回傳實際注入消耗量。 */
+    public static double chargeByBattery(ServerPlayer p, double amount) {
+        if (p == null || amount <= 0) return 0.0;
+        PlayerState ps = state(p.getUUID());
+        ps.lastBatteryChargeTick = p.server.getTickCount();
+        ps.chargingBattery = true;
+        double used = rechargePlayerStrictOrder(p, amount);
+        if (used > 0) syncPlayerArmorState(p, true);
+        return used;
+    }
+
+    public static double totalMissingShield(ServerPlayer p) {
+        double miss = 0.0;
+        for (EquipmentSlot slot : SLOTS) {
+            ItemStack st = p.getItemBySlot(slot);
+            double max = maxShield(st);
+            if (max > 0) miss += Math.max(0.0, max - getShield(st));
+        }
+        return miss;
+    }
+
+    public static void repairAllFull(ServerPlayer p) {
+        for (EquipmentSlot slot : SLOTS) {
+            ItemStack st = p.getItemBySlot(slot);
+            double max = maxShield(st);
+            if (max > 0) setShield(st, max);
+        }
+        syncPlayerArmorState(p, true);
+    }
+
+    public static void equipStarterT1(ServerPlayer p) {
+        for (EquipmentSlot slot : SLOTS) {
+            Item item = armorItemFor(Tier.T1, slot);
+            if (item != null) p.setItemSlot(slot, initializeArmor(new ItemStack(item)));
+        }
+        PlayerState ps = state(p.getUUID());
+        ps.evoDamage = 0.0;
+        ps.lastCombatTick = p.server.getTickCount();
+        syncPlayerArmorState(p, true);
+    }
+
+    public static void resetPlayer(UUID id) {
+        STATES.remove(id);
+    }
+
+    public static boolean isChargingBattery(ServerPlayer p, long now) {
+        ItemStack active = p.getUseItem();
+        if (!active.isEmpty() && active.is(PGBlocks.ARMOR_BATTERY.get())) {
+            int elapsed = active.getUseDuration() - p.getUseItemRemainingTicks();
+            return elapsed >= 15 && elapsed < 62;
+        }
+        PlayerState ps = STATES.get(p.getUUID());
+        return ps != null && (now - ps.lastBatteryChargeTick) <= 2;
+    }
+
+    public static double rechargePlayerStrictOrder(ServerPlayer p, double budget) {
+        double[] shields = readWornShields(p);
+        double[] max = readMaxShields(p);
+        double used = applyRechargeStrictOrder(shields, max, budget);
+        if (used > 0) writeWornShields(p, shields);
+        return used;
+    }
+
+    public static double[] readWornShields(LivingEntity e) {
+        double[] s = new double[4];
+        for (int i = 0; i < 4; i++) s[i] = getShield(e.getItemBySlot(SLOTS[i]));
+        return s;
+    }
+
+    public static double[] readMaxShields(LivingEntity e) {
+        double[] m = new double[4];
+        for (int i = 0; i < 4; i++) m[i] = maxShield(e.getItemBySlot(SLOTS[i]));
+        return m;
+    }
+
+    private static void writeWornShields(LivingEntity e, double[] shields) {
+        for (int i = 0; i < 4; i++) {
+            ItemStack stack = e.getItemBySlot(SLOTS[i]);
+            if (maxShield(stack) > 0) setShield(stack, shields[i]);
+        }
+    }
+
+    public static int computeBrokenMask(LivingEntity e) {
+        int mask = 0;
+        for (int i = 0; i < 4; i++) {
+            ItemStack st = e.getItemBySlot(SLOTS[i]);
+            if (maxShield(st) > 0 && getShield(st) <= 1e-6) mask |= (1 << i);
+        }
+        return mask;
+    }
+
+    private static int computeSyncHash(ServerPlayer p, PlayerState ps) {
+        int h = computeBrokenMask(p) | (ps.hitSlotMask << 4) | (ps.chargingBattery ? 256 : 0);
+        h = 31 * h + (int) Math.round(ps.evoDamage);
+        for (int i = 0; i < 4; i++) {
+            ItemStack st = p.getItemBySlot(SLOTS[i]);
+            h = 31 * h + tierOf(st).level;
+            h = 31 * h + (int) Math.round(getShield(st) * 10.0);
+        }
+        return h;
+    }
+
+    public static void syncPlayerArmorState(ServerPlayer p, boolean force) {
+        PlayerState ps = state(p.getUUID());
+        int brokenMask = computeBrokenMask(p);
+        long now = p.server.getTickCount();
+        if (brokenMask != ps.lastBrokenMask) {
+            ps.lastBrokenMask = brokenMask;
+            PGNetwork.sendToAll(ArmorShieldSyncPacket.publicMask(p.getId(), brokenMask, ps.chargingBattery));
+        } else if (ps.chargingBattery && (now % 4 == 0)) {
+            PGNetwork.sendToAll(ArmorShieldSyncPacket.publicMask(p.getId(), brokenMask, true));
+        }
+
+        if (!(p instanceof AiPlayer) && force) {
+            ps.lastSyncTick = now;
+            ps.lastSyncHash = computeSyncHash(p, ps);
+            float[] cur = new float[4];
+            float[] max = new float[4];
+            int[] tiers = new int[4];
+            for (int i = 0; i < 4; i++) {
+                ItemStack st = p.getItemBySlot(SLOTS[i]);
+                tiers[i] = tierOf(st).level;
+                cur[i] = (float) getShield(st);
+                max[i] = (float) maxShield(st);
+            }
+            boolean evoActive = isEvoModeActive(p);
+            float nextDmg = evoActive ? (float) nextThresholdForDamage(ps.evoDamage) : 0f;
+            float curDmg = evoActive ? (float) ps.evoDamage : 0f;
+            PGNetwork.sendTo(p, ArmorShieldSyncPacket.ownerFull(
+                p.getId(), brokenMask, ps.chargingBattery, tiers, cur, max, ps.hitSlotMask, curDmg, nextDmg));
+        }
+    }
+
+    private static PlayerState state(UUID id) {
+        return STATES.computeIfAbsent(id, k -> new PlayerState());
+    }
+}

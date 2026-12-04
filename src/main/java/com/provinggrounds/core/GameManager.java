@@ -55,6 +55,8 @@ public class GameManager {
             ProvingGroundsMod.LOGGER.warn("startGame called but state is {}; ignoring.", state);
             return false;
         }
+        if (server != null) WallClimb.endAllPeeks(server); // 計畫書 AO：窺探不跨局
+        DiveLock.clearAll(); // 計畫書 AP：落地冷卻與衝刺鎖不跨局
         this.mode = selectedMode;
         this.state = GameState.IN_GAME;
         activePlayers.clear();
@@ -71,10 +73,18 @@ public class GameManager {
 
     /** 乾淨地重置所有狀態，回到大廳。可由管理員指令或正常結算後觸發。 */
     public void reset() {
+        if (server != null) WallClimb.endAllPeeks(server);
+        DiveLock.clearAll();
+        // 若 BR 還在跑（例如管理員中途重置），先停止並還原玩家；已結束時這行不做事
+        com.provinggrounds.modes.BattleRoyaleMode.get().forceStop(false);
+        com.provinggrounds.modes.arena.ArenaManager.forceStop(); // 團隊死鬥／佔點／槍王之王：還原參賽者
         state = GameState.LOBBY;
         mode  = GameMode.NONE;
         activePlayers.clear();
         TeamManager.get().reset();
+        MapMarks.clear(); // 地圖標點只保留到這局結束
+        DisconnectBodies.clearAll(server); // 掉線分身與離線狀態（計畫書 7 D）
+        LobbyManager.get().onReturnToLobby(server); // 觀戰者「本局結束後加入」、清掉準備狀態
         ProvingGroundsMod.LOGGER.info("Game reset to LOBBY.");
     }
 
