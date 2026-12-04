@@ -60,11 +60,19 @@ public final class ArenaCommand {
             .then(Commands.literal("info").executes(c -> {
                 var cats = ArenaData.gkCategories();
                 var active = ArenaMapRegistry.get(c.getSource().getServer()).active(PGConfig.SERVER.arena);
+                String campSummary = active.antiCampSquare()
+                    ? String.format("方形（紅 北%d/南%d/西%d/東%d，藍 北%d/南%d/西%d/東%d）",
+                        active.redCampBounds().north(), active.redCampBounds().south(),
+                        active.redCampBounds().west(), active.redCampBounds().east(),
+                        active.blueCampBounds().north(), active.blueCampBounds().south(),
+                        active.blueCampBounds().west(), active.blueCampBounds().east())
+                    : "圓形（半徑 " + active.antiCampRadius() + " 格）";
                 StringBuilder sb = new StringBuilder("目前團隊場地：" + active.name() + " (" + active.id() + ")"
                     + "｜紅隊重生 " + active.redSpawns().size()
                     + "｜藍隊重生 " + active.blueSpawns().size()
                     + "｜據點 " + active.domPoints().size()
                     + "｜槍王重生點 " + active.gkSpawns().size()
+                    + "\n重生點保護：" + campSummary
                     + "\n商店 " + ArenaData.shop().size() + " 項（" + String.join("、", ArenaData.shopCategories()) + "）\n槍王：");
                 for (var cat : cats) sb.append(cat.name()).append(" ").append(cat.items().size()).append("　");
                 sb.append("\n配件池：");
@@ -86,6 +94,7 @@ public final class ArenaCommand {
                     return 0;
                 }))
                 .then(Commands.literal("list").executes(c -> listMaps(c.getSource())))
+                .then(Commands.literal("preview").executes(c -> toggleCampPreview(c.getSource())))
                 .then(Commands.literal("select")
                     .then(Commands.argument("id", StringArgumentType.word())
                         .suggests((ctx, b) -> {
@@ -224,6 +233,13 @@ public final class ArenaCommand {
         p.teleportTo(src.getServer().overworld(), pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
         src.sendSuccess(() -> Component.literal(String.format("已傳送至「%s」紅隊基地 (%.1f, %.1f, %.1f)。", label, pos.x, pos.y, pos.z))
             .withStyle(ChatFormatting.AQUA), false);
+        return 1;
+    }
+
+    private static int toggleCampPreview(CommandSourceStack src) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        com.provinggrounds.network.PGNetwork.sendTo(p,
+            com.provinggrounds.network.AdminPanelPacket.campSync(src.getServer(), "camp_toggle"));
         return 1;
     }
 

@@ -1,5 +1,6 @@
 package com.provinggrounds.ui;
 
+import com.provinggrounds.client.ArenaCampPreview;
 import com.provinggrounds.data.BRMapGenerator;
 import com.provinggrounds.network.AdminPanelPacket;
 import com.provinggrounds.network.MapPickPacket;
@@ -9,14 +10,21 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * 檔案: AdminPanelScreen.java
- * 目的: 管理員控制台工具（右鍵開啟）。採三頁籤清晰分區：
- *   - 分頁 1「大逃殺地圖」：左側單選指定地圖（或全部 5 張），右側自由勾選重製區域（大區域／小區域／野區／小掩體）
- *     並提供先刪舊區域再重製、光照修復、重繪俯視圖與單張／全套新建地圖。
- *   - 分頁 2「團隊場地」：場地切換、生成／重建「黑曜地堡」、傳送與場地詳情。
- *   - 分頁 3「系統與工具」：方塊還原、重置回大廳、取消背景作業、重載設定、狀態查詢與領取全套管理工具。
+ * 目的: 管理員控制台工具（右鍵開啟）。採四頁籤清晰分區：
+ *   - 分頁 1「大逃殺地圖」：左側單選指定地圖（或全部 5 張），右側自由勾選重製區域。
+ *   - 分頁 2「團隊場地」：場地切換、生成／重建「黑曜地堡」，以及「重生點保護區」即時編輯器
+ *     （支援圓形／方形、滾輪微調、以目前站位一鍵抓取邊界／半徑、世界 3D 預覽開關與 2D 即時俯視尺寸圖）。
+ *   - 分頁 3「建圖工具」：整合浮空文字、物資點、建築放置與復原工具。
+ *   - 分頁 4「系統維護」：方塊還原、重置回大廳、重載設定與統計查詢。
  */
 public class AdminPanelScreen extends Screen {
 
@@ -26,12 +34,18 @@ public class AdminPanelScreen extends Screen {
     private static final int ACCENT   = 0xFFE8D060;
     private static final int TEXT     = 0xFFEAECEF;
     private static final int DIM      = 0xFF9AA4B4;
+    private static final int GREEN    = 0xFF55E68A;
+    private static final int RED_COL  = 0xFFFF5555;
+    private static final int BLUE_COL = 0xFF55B8FF;
     private static final int ROW_SEL  = 0x45E8D060;
     private static final int ROW_HOV  = 0x24FFFFFF;
 
     private enum Tab { BR_MAP, ARENA, TOOLS, SYSTEM }
 
+    private record WheelTarget(int x, int y, int w, int h, int sideIdx) {}
+
     private final AdminPanelPacket info;
+    private String currentArenaId;
     private Tab tab = Tab.BR_MAP;
     /** -1 = 全部 5 張預設地圖；>= 0 = info.brMaps() 索引。 */
     private int selectedMapIdx;
@@ -50,33 +64,28 @@ public class AdminPanelScreen extends Screen {
     private final int[] campRed = { 25, 25, 25, 25 };
     private final int[] campBlue = { 25, 25, 25, 25 };
 
+    private final List<WheelTarget> wheelTargets = new ArrayList<>();
+    private String campFeedback = "";
+    private long campFeedbackUntil = 0L;
+
     private int left, top, panelW, panelH;
     private int bodyTop, bodyBottom, listX, listW, rightX, rightW;
 
     private AdminPanelScreen(AdminPanelPacket info) {
         super(Component.literal("PG 管理員控制台"));
         this.info = info;
+        this.currentArenaId = info.activeArenaId();
         this.selectedMapIdx = info.brMaps().isEmpty() ? -1 : 0;
-        // 解析目前啟用團隊場地的重生保護設定（"<c|s>:<radius>:<rN,rS,rW,rE>:<bN,bS,bW,bE>"）
-        if (info.arg() != null && info.arg().contains(":")) {
-            String[] p = info.arg().split(":");
-            String sh = p[0].trim();
-            this.campSquare = "s".equalsIgnoreCase(sh) || "square".equalsIgnoreCase(sh);
-            try { this.campRadius = Math.max(2, Math.min(128, Integer.parseInt(p[1].trim()))); } catch (NumberFormatException ignored) {}
-            parseSideCsv(p.length >= 3 ? p[2] : "", this.campRed, this.campRadius);
-            parseSideCsv(p.length >= 4 ? p[3] : "", this.campBlue, this.campRadius);
-        }
+        loadFromPreviewSaved();
     }
 
-    private static void parseSideCsv(String csv, int[] dst, int fallback) {
-        int fb = Math.max(1, Math.min(128, fallback));
-        for (int i = 0; i < 4; i++) dst[i] = fb;
-        if (csv == null || csv.isBlank()) return;
-        String[] s = csv.split(",");
-        if (s.length < 4) return;
-        for (int i = 0; i < 4; i++) {
-            try { dst[i] = Math.max(1, Math.min(128, Integer.parseInt(s[i].trim()))); } catch (NumberFormatException ignored) {}
-        }
+    private void loadFromPreviewSaved() {
+        this.campSquare = ArenaCampPreview.savedSquare();
+        this.campRadius = ArenaCampPreview.savedRadius();
+        int[] sr = ArenaCampPreview.savedRedCopy();
+        int[] sb = ArenaCampPreview.savedBlueCopy();
+        System.arraycopy(sr, 0, this.campRed, 0, 4);
+        System.arraycopy(sb, 0, this.campBlue, 0, 4);
     }
 
     private static String encodeSideCsv(int[] a) {
@@ -87,21 +96,40 @@ public class AdminPanelScreen extends Screen {
         Minecraft.getInstance().setScreen(new AdminPanelScreen(info));
     }
 
+    /** 伺服器回傳最新保護區與場地重生點後，保留視窗不關閉並即時刷新介面與世界預覽。 */
+    public static void onCampSynced(String arenaId, String payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof AdminPanelScreen scr) {
+            boolean mapChanged = arenaId != null && !arenaId.isBlank() && !arenaId.equals(scr.currentArenaId);
+            if (arenaId != null && !arenaId.isBlank()) {
+                scr.currentArenaId = arenaId;
+            }
+            scr.loadFromPreviewSaved();
+            if (scr.tab == Tab.ARENA) {
+                scr.syncDraftToPreview();
+            }
+            scr.campFeedback = mapChanged ? "已切換場地並載入保護區尺寸" : "✓ 已套用儲存並同步世界預覽";
+            scr.campFeedbackUntil = System.currentTimeMillis() + 4000L;
+            scr.init();
+        }
+    }
+
     @Override
     protected void init() {
-        panelW = Math.min(470, width - 16);
-        panelH = Math.min(314, height - 16);
+        panelW = Math.min(536, width - 16);
+        panelH = Math.min(350, height - 16);
         left = (width - panelW) / 2;
         top = (height - panelH) / 2;
 
         bodyTop = top + 34;
         bodyBottom = top + panelH - 28;
         listX = left + 10;
-        listW = Math.min(156, panelW / 3);
+        listW = Math.min(168, panelW / 3);
         rightX = listX + listW + 10;
         rightW = left + panelW - 10 - rightX;
 
         clearWidgets();
+        wheelTargets.clear();
 
         // 頂部 4 個分頁按鈕 + 關閉
         int tabY = top + 8;
@@ -116,9 +144,15 @@ public class AdminPanelScreen extends Screen {
         addRenderableWidget(new PGButton(left + panelW - 64, tabY, 54, 18, Component.literal("關閉"),
             false, false, this::onClose));
 
-        // 底部狀態列右側常駐「取消目前作業」按鈕（所有分頁皆可直接一鍵中止背景任務）
+        // 底部狀態列右側常駐「取消目前作業」按鈕
         boolean hasJob = info.jobStatus() != null && !info.jobStatus().isBlank() && !info.jobStatus().contains("閒置");
         addBtn(left + panelW - 96, bodyBottom + 7, 86, 16, "取消目前作業", hasJob, hasJob, () -> exec("br_cancel", ""));
+
+        if (tab == Tab.ARENA) {
+            syncDraftToPreview();
+        } else {
+            ArenaCampPreview.clearDraft();
+        }
 
         switch (tab) {
             case BR_MAP -> initBrTab();
@@ -134,6 +168,16 @@ public class AdminPanelScreen extends Screen {
         init();
     }
 
+    private void syncDraftToPreview() {
+        ArenaCampPreview.setDraft(campSquare, campRadius, campRed, campBlue);
+    }
+
+    @Override
+    public void onClose() {
+        ArenaCampPreview.clearDraft();
+        super.onClose();
+    }
+
     // ── 分頁 1：大逃殺地圖 ──────────────────────────────────────────────────
 
     private void initBrTab() {
@@ -141,7 +185,6 @@ public class AdminPanelScreen extends Screen {
         int w = rightW - 16;
         int hw = (w - 6) / 2;
 
-        // 1. 區域勾選（2×2 整齊排列）
         int y = bodyTop + 20;
         addToggle(x, y, hw, "大區域", layerMajor, () -> { layerMajor = !layerMajor; init(); });
         addToggle(x + hw + 6, y, hw, "小區域", layerSmall, () -> { layerSmall = !layerSmall; init(); });
@@ -149,7 +192,6 @@ public class AdminPanelScreen extends Screen {
         addToggle(x, y, hw, "野區微據點", layerWild, () -> { layerWild = !layerWild; init(); });
         addToggle(x + hw + 6, y, hw, "小掩體", layerCover, () -> { layerCover = !layerCover; init(); });
 
-        // 2. 重製操作（先刪舊區域再重做）
         y += 38;
         int mask = currentMask();
         boolean hasSelection = mask != 0 && (!info.brMaps().isEmpty());
@@ -195,7 +237,6 @@ public class AdminPanelScreen extends Screen {
             }
         });
 
-        // 3. 新建地圖區
         y += 34;
         addBtn(x, y, w, 18, "一鍵新建全部 5 張大逃殺地圖", false, true, () -> exec("br_gen_all", ""));
         y += 22;
@@ -207,104 +248,206 @@ public class AdminPanelScreen extends Screen {
         }
     }
 
-    // ── 分頁 2：團隊場地 ────────────────────────────────────────────────────
+    // ── 分頁 2：團隊場地與重生點保護設定 ────────────────────────────────────
 
     private void initArenaTab() {
-        int x = left + 18;
-        int w = panelW - 36;
+        int x = left + 16;
+        int w = panelW - 32;
         int hw = (w - 8) / 2;
 
-        // 場地切換列
-        int y = bodyTop + 34;
+        // 頂端右側：常駐世界 3D 預覽框開關（不關窗）
+        boolean pinned = ArenaCampPreview.isPinnedInWorld();
+        addBtn(left + panelW - 142, bodyTop + 4, 126, 16,
+            pinned ? "關窗保留世界框：開" : "關窗保留世界框：關", pinned, true, () -> {
+                ArenaCampPreview.togglePinnedInWorld();
+                init();
+            });
+
+        // 場地切換列（切換後不關窗，立刻同步該地圖的保護區尺寸與重生點）
+        int y = bodyTop + 26;
         int col = 0;
         for (MenuDataPacket.ArenaMapEntry am : info.arenaMaps()) {
-            boolean isActive = am.id().equals(info.activeArenaId());
+            boolean isActive = am.id().equals(currentArenaId);
             int bx = x + (col % 2) * (hw + 8);
-            int by = y + (col / 2) * 24;
-            addBtn(bx, by, hw, 20, (isActive ? "● " : "") + am.name(), isActive, !isActive,
-                () -> exec("arena_select", am.id()));
+            int by = y + (col / 2) * 21;
+            addBtn(bx, by, hw, 18, (isActive ? "● " : "") + am.name(), isActive, !isActive,
+                () -> PGNetwork.sendToServer(AdminPanelPacket.run("arena_select", am.id())));
             col++;
         }
 
-        // 操作按鈕
+        // 場地操作（整併為單排 4 顆精簡按鈕）
         int rows = Math.max(1, (info.arenaMaps().size() + 1) / 2);
-        int ay = y + rows * 24 + 18;
-        addBtn(x, ay, hw, 18, "生成「黑曜地堡」室內地圖", true, true, () -> exec("arena_gen", ""));
-        addBtn(x + hw + 8, ay, hw, 18, "原地重建「黑曜地堡」", false, true, () -> exec("arena_regen", ""));
-        ay += 22;
-        addBtn(x, ay, hw, 18, "傳送至目前團隊場地", false, true, () -> exec("arena_tp", info.activeArenaId()));
-        addBtn(x + hw + 8, ay, hw, 18, "查看目前場地詳情", false, true, () -> exec("arena_info", ""));
+        int ay = y + rows * 21 + 4;
+        int qGap = 4;
+        int qw = (w - qGap * 3) / 4;
+        addBtn(x, ay, qw, 18, "生成黑曜地堡", true, true, () -> exec("arena_gen", ""));
+        addBtn(x + qw + qGap, ay, qw, 18, "原地重建地堡", false, true, () -> exec("arena_regen", ""));
+        addBtn(x + (qw + qGap) * 2, ay, qw, 18, "傳送至此場地", false, true, () -> exec("arena_tp", currentArenaId));
+        addBtn(x + (qw + qGap) * 3, ay, w - (qw + qGap) * 3, 18, "場地詳情", false, true, () -> exec("arena_info", ""));
 
-        // 自訂目前場地重生點保護形狀與大小（圓形為半徑；方形支援紅／藍隊各自獨立調整北、南、西、東四邊）
-        int cy = ay + 34;
-        Runnable applyCamp = () -> exec("arena_camp",
-            info.activeArenaId() + ":" + (campSquare ? "s" : "c") + ":" + campRadius
-                + ":" + encodeSideCsv(campRed) + ":" + encodeSideCsv(campBlue));
+        // ── 重生點保護區設定（左欄控制 + 右欄即時 2D 俯視尺寸圖） ──
+        int sepY = ay + 24;
+        int leftW = Math.min(308, w - 188);
+        int cy = sepY + 18;
+
+        Runnable applyCamp = () -> PGNetwork.sendToServer(AdminPanelPacket.run("arena_camp",
+            currentArenaId + ":" + (campSquare ? "s" : "c") + ":" + campRadius
+                + ":" + encodeSideCsv(campRed) + ":" + encodeSideCsv(campBlue)));
+
+        boolean dirty = ArenaCampPreview.isDirty();
+        var mc = Minecraft.getInstance();
+        double px = mc.player != null ? mc.player.getX() : 0;
+        double pz = mc.player != null ? mc.player.getZ() : 0;
+        boolean hasPlayer = mc.player != null;
 
         if (!campSquare) {
-            int shapeW = 92;
-            int stepW = 30;
-            int applyW = 72;
+            int shapeW = 94;
+            int applyW = 104;
+            int resetW = Math.max(70, leftW - shapeW - applyW - 8);
             addBtn(x, cy, shapeW, 18, "形狀：圓形", false, true, () -> { campSquare = true; init(); });
-            int sx = x + shapeW + 6;
-            addBtn(sx, cy, stepW, 18, "-5", false, campRadius > 2, () -> { campRadius = Math.max(2, campRadius - 5); init(); });
-            addBtn(sx + stepW + 3, cy, stepW, 18, "-1", false, campRadius > 2, () -> { campRadius = Math.max(2, campRadius - 1); init(); });
-            int valW = Math.max(46, w - (shapeW + 6 + (stepW + 3) * 4 + applyW + 6));
-            int vx = sx + (stepW + 3) * 2;
-            addBtn(vx, cy, valW, 18, campRadius + " 格", false, false, () -> {});
-            int px = vx + valW + 3;
-            addBtn(px, cy, stepW, 18, "+1", false, campRadius < 128, () -> { campRadius = Math.min(128, campRadius + 1); init(); });
-            addBtn(px + stepW + 3, cy, stepW, 18, "+5", false, campRadius < 128, () -> { campRadius = Math.min(128, campRadius + 5); init(); });
-            addBtn(x + w - applyW, cy, applyW, 18, "套用設定", true, true, applyCamp);
-        } else {
-            int shapeW = 68;
-            int teamW = 74;
-            int mirW = 98;
-            int applyW = Math.max(66, w - (shapeW + 4 + teamW + 4 + mirW + 4 + mirW + 4));
-            String otherName = campEditBlue ? "紅" : "藍";
-            int[] cur = campEditBlue ? campBlue : campRed;
-            int[] other = campEditBlue ? campRed : campBlue;
+            addBtn(x + shapeW + 4, cy, resetW, 18, "重設 25 格", false, campRadius != 25, () -> {
+                campRadius = 25;
+                init();
+            });
+            addBtn(x + leftW - applyW, cy, applyW, 18, dirty ? "● 套用儲存" : "套用儲存", true, true, applyCamp);
 
+            // 圓形半徑步進 + 滾輪區
+            int ry = cy + 28;
+            int b10 = 32, b5 = 28, b1 = 24;
+            int valW = Math.max(58, leftW - (b10 + b5 + b1) * 2 - 12);
+            int bx = x;
+            addBtn(bx, ry, b10, 20, "-10", false, campRadius > 2, () -> adjustCircle(-10));
+            bx += b10 + 2;
+            addBtn(bx, ry, b5, 20, "-5", false, campRadius > 2, () -> adjustCircle(-5));
+            bx += b5 + 2;
+            addBtn(bx, ry, b1, 20, "-1", false, campRadius > 2, () -> adjustCircle(-1));
+            bx += b1 + 2;
+            addBtn(bx, ry, valW, 20, campRadius + " 格", false, false, () -> {});
+            wheelTargets.add(new WheelTarget(bx, ry, valW, 20, -1));
+            bx += valW + 2;
+            addBtn(bx, ry, b1, 20, "+1", false, campRadius < 128, () -> adjustCircle(1));
+            bx += b1 + 2;
+            addBtn(bx, ry, b5, 20, "+5", false, campRadius < 128, () -> adjustCircle(5));
+            bx += b5 + 2;
+            addBtn(bx, ry, leftW - (bx - x), 20, "+10", false, campRadius < 128, () -> adjustCircle(10));
+
+            // 依站位算半徑（紅／藍各一顆）
+            int py = ry + 26;
+            int rDist = hasPlayer ? ArenaCampPreview.computeCircleFromPlayer(ArenaCampPreview.redSpawns(), px, pz) : -1;
+            int bDist = hasPlayer ? ArenaCampPreview.computeCircleFromPlayer(ArenaCampPreview.blueSpawns(), px, pz) : -1;
+            int phw = (leftW - 4) / 2;
+            addBtn(x, py, phw, 20,
+                rDist > 0 ? "依站位距紅隊：" + rDist + " 格" : "靠近紅隊可抓半徑",
+                rDist > 0, rDist > 0, () -> { campRadius = rDist; init(); });
+            addBtn(x + phw + 4, py, leftW - phw - 4, 20,
+                bDist > 0 ? "依站位距藍隊：" + bDist + " 格" : "靠近藍隊可抓半徑",
+                bDist > 0, bDist > 0, () -> { campRadius = bDist; init(); });
+        } else {
+            // 第一行：形狀 / 隊伍切換 / 套用儲存
+            int shapeW = 86;
+            int teamW = 92;
+            int applyW = Math.max(96, leftW - shapeW - teamW - 8);
             addBtn(x, cy, shapeW, 18, "形狀：方形", true, true, () -> { campSquare = false; init(); });
             addBtn(x + shapeW + 4, cy, teamW, 18, campEditBlue ? "編輯：藍隊" : "編輯：紅隊", true, true, () -> {
                 campEditBlue = !campEditBlue;
                 init();
             });
-            addBtn(x + shapeW + 4 + teamW + 4, cy, mirW, 18, "東西鏡像→" + otherName, false, true, () -> {
-                other[0] = cur[0]; other[1] = cur[1]; other[2] = cur[3]; other[3] = cur[2];
-                init();
-            });
-            addBtn(x + shapeW + 4 + teamW + 4 + mirW + 4, cy, mirW, 18, "南北鏡像→" + otherName, false, true, () -> {
-                other[0] = cur[1]; other[1] = cur[0]; other[2] = cur[2]; other[3] = cur[3];
-                init();
-            });
-            addBtn(x + w - applyW, cy, applyW, 18, "套用設定", true, true, applyCamp);
+            addBtn(x + leftW - applyW, cy, applyW, 18, dirty ? "● 套用儲存" : "套用儲存", true, true, applyCamp);
 
-            // 2×2 四邊微調（北 -Z、南 +Z、西 -X、東 +X）
+            String otherName = campEditBlue ? "紅" : "藍";
+            int[] cur = campEditBlue ? campBlue : campRed;
+            int[] other = campEditBlue ? campRed : campBlue;
+
+            // 第二行：對稱鏡像與四邊統一
+            int my = cy + 21;
+            int mw = (leftW - 9) / 4;
+            addBtn(x, my, mw, 17, "東西→" + otherName, false, true, () -> {
+                other[0] = cur[0]; other[1] = cur[1]; other[2] = cur[3]; other[3] = cur[2];
+                campFeedback = "已將" + (campEditBlue ? "藍" : "紅") + "隊東西鏡像套用至" + otherName + "隊（記得按套用儲存）";
+                campFeedbackUntil = System.currentTimeMillis() + 3000L;
+                init();
+            });
+            addBtn(x + mw + 3, my, mw, 17, "對角→" + otherName, false, true, () -> {
+                other[0] = cur[1]; other[1] = cur[0]; other[2] = cur[3]; other[3] = cur[2];
+                campFeedback = "已 180° 對角鏡像套用至" + otherName + "隊（記得按套用儲存）";
+                campFeedbackUntil = System.currentTimeMillis() + 3000L;
+                init();
+            });
+            addBtn(x + (mw + 3) * 2, my, mw, 17, "南北→" + otherName, false, true, () -> {
+                other[0] = cur[1]; other[1] = cur[0]; other[2] = cur[2]; other[3] = cur[3];
+                campFeedback = "已南北鏡像套用至" + otherName + "隊（記得按套用儲存）";
+                campFeedbackUntil = System.currentTimeMillis() + 3000L;
+                init();
+            });
+            addBtn(x + (mw + 3) * 3, my, leftW - (mw + 3) * 3, 17, "四邊統一", false, true, () -> {
+                int v = cur[0];
+                Arrays.fill(cur, v);
+                campFeedback = "已將四邊統一為 " + v + " 格";
+                campFeedbackUntil = System.currentTimeMillis() + 2500L;
+                init();
+            });
+
+            // 4 行清楚方位調整（北 -Z / 南 +Z / 西 -X / 東 +X），每列附「設到這」
+            List<Vec3> activeSpawns = campEditBlue ? ArenaCampPreview.blueSpawns() : ArenaCampPreview.redSpawns();
             String[] sideNames = { "北 -Z", "南 +Z", "西 -X", "東 +X" };
+            int lblW = 54, b5 = 26, b1 = 22, setW = 58;
+            int valW = Math.max(48, leftW - (lblW + 2 + b5 + 2 + b1 + 2 + b1 + 2 + b5 + 3 + setW));
             for (int i = 0; i < 4; i++) {
                 final int idx = i;
-                int cx = x + (i % 2) * (hw + 8);
-                int ry = cy + 22 + (i / 2) * 22;
+                int ry = my + 21 + i * 20;
                 int val = cur[idx];
-                int lblW = 46, b5 = 26, b1 = 24;
-                int vw = Math.max(38, hw - (lblW + 3 + b5 + 2 + b1 + 2 + b1 + 2 + b5 + 2));
-                addBtn(cx, ry, lblW, 18, sideNames[idx], false, false, () -> {});
-                int bx = cx + lblW + 3;
-                addBtn(bx, ry, b5, 18, "-5", false, val > 1, () -> { cur[idx] = Math.max(1, cur[idx] - 5); init(); });
+                int atPlayer = hasPlayer ? ArenaCampPreview.computeSideFromPlayer(activeSpawns, px, pz, idx) : -1;
+
+                addBtn(x, ry, lblW, 18, sideNames[idx], atPlayer > 0, false, () -> {});
+                int bx = x + lblW + 2;
+                addBtn(bx, ry, b5, 18, "-5", false, val > 1, () -> adjustSide(cur, idx, -5));
                 bx += b5 + 2;
-                addBtn(bx, ry, b1, 18, "-1", false, val > 1, () -> { cur[idx] = Math.max(1, cur[idx] - 1); init(); });
+                addBtn(bx, ry, b1, 18, "-1", false, val > 1, () -> adjustSide(cur, idx, -1));
                 bx += b1 + 2;
-                addBtn(bx, ry, vw, 18, val + "格", false, false, () -> {});
-                bx += vw + 2;
-                addBtn(bx, ry, b1, 18, "+1", false, val < 128, () -> { cur[idx] = Math.min(128, cur[idx] + 1); init(); });
+                addBtn(bx, ry, valW, 18, val + " 格", false, false, () -> {});
+                wheelTargets.add(new WheelTarget(bx, ry, valW, 18, idx));
+                bx += valW + 2;
+                addBtn(bx, ry, b1, 18, "+1", false, val < 128, () -> adjustSide(cur, idx, 1));
                 bx += b1 + 2;
-                addBtn(bx, ry, b5, 18, "+5", false, val < 128, () -> { cur[idx] = Math.min(128, cur[idx] + 5); init(); });
+                addBtn(bx, ry, b5, 18, "+5", false, val < 128, () -> adjustSide(cur, idx, 5));
+                bx += b5 + 3;
+                addBtn(bx, ry, leftW - (bx - x), 18,
+                    atPlayer > 0 ? "設為 " + atPlayer : "未在此側",
+                    atPlayer > 0 && atPlayer != val, atPlayer > 0,
+                    () -> { cur[idx] = atPlayer; init(); });
             }
+
+            // 最底下：全自動依站位抓最近隊伍＋方向
+            int smartY = my + 21 + 4 * 20 + 2;
+            ArenaCampPreview.SideTarget st = hasPlayer ? ArenaCampPreview.detectPlayerSideTarget(px, pz) : null;
+            String smartLabel = st != null
+                ? String.format("一鍵抓目前站位：【%s隊 %s】→ %d 格",
+                    st.team() == 0 ? "紅" : "藍", sideNames[st.sideIdx()], st.distance())
+                : "站在紅或藍基地外圍方向即可一鍵抓取邊界";
+            addBtn(x, smartY, leftW, 18, smartLabel, st != null, st != null, () -> {
+                if (st == null) return;
+                campEditBlue = (st.team() == 1);
+                int[] targetArr = campEditBlue ? campBlue : campRed;
+                targetArr[st.sideIdx()] = st.distance();
+                campFeedback = String.format("已設定%s隊 %s 為 %d 格（請按套用儲存）",
+                    campEditBlue ? "藍" : "紅", sideNames[st.sideIdx()], st.distance());
+                campFeedbackUntil = System.currentTimeMillis() + 3500L;
+                init();
+            });
         }
     }
 
-    // ── 分頁 3：建圖工具（整合全部既有管理工具）────────────────────────────
+    private void adjustCircle(int delta) {
+        campRadius = ArenaCampPreview.clampRadius(campRadius + delta);
+        init();
+    }
+
+    private void adjustSide(int[] arr, int idx, int delta) {
+        arr[idx] = ArenaCampPreview.clampSide(arr[idx] + delta);
+        init();
+    }
+
+    // ── 分頁 3：建圖工具 ────────────────────────────────────────────────────
 
     private void initToolsTab() {
         int x = left + 18;
@@ -312,13 +455,11 @@ public class AdminPanelScreen extends Screen {
         int tw = (w - 12) / 3;
         int hw = (w - 8) / 2;
 
-        // 1. 浮空文字
         int y = bodyTop + 22;
         addBtn(x, y, tw, 20, "新增浮空文字", true, true, () -> exec("tool_float_text", ""));
         addBtn(x + tw + 6, y, tw, 20, "刪除最近文字", false, true, () -> exec("tool_text_eraser", ""));
         addBtn(x + (tw + 6) * 2, y, tw, 20, "復原刪除文字", false, true, () -> exec("tool_text_undo", ""));
 
-        // 2. 物資生成點與地圖
         y += 42;
         addBtn(x, y, tw, 20, "顯示／隱藏物資點", true, true, () -> exec("tool_spawn_viewer", ""));
         addBtn(x + tw + 6, y, tw, 20, "轉換舊箱子標記", false, true, () -> exec("tool_crate_converter", ""));
@@ -327,7 +468,6 @@ public class AdminPanelScreen extends Screen {
         addBtn(x, y, hw, 18, "領取：物資點放置工具", false, true, () -> exec("tool_give_one", "spawn_placer"));
         addBtn(x + hw + 8, y, hw, 18, "領取：物資點移除工具", false, true, () -> exec("tool_give_one", "spawn_remover"));
 
-        // 3. 建築藍圖與復原
         y += 40;
         addBtn(x, y, tw, 20, "選擇建築藍圖", true, true, () -> exec("tool_building_pick", ""));
         addBtn(x + tw + 6, y, tw, 20, "復原最近建築", false, true, () -> exec("tool_building_undo", ""));
@@ -384,14 +524,14 @@ public class AdminPanelScreen extends Screen {
         onClose();
     }
 
-    // ── 滑鼠互動（左側地圖清單選取）────────────────────────────────────────
+    // ── 滑鼠互動 ────────────────────────────────────────────────────────────
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
         if (tab == Tab.BR_MAP && button == 0 && mx >= listX && mx < listX + listW && my >= bodyTop + 18 && my < bodyBottom) {
             int row = ((int) my - (bodyTop + 20) + mapScroll) / 24;
-            int totalRows = info.brMaps().size() + (info.brMaps().isEmpty() ? 0 : 1); // 最後一列為「全部 5 張預設」
+            int totalRows = info.brMaps().size() + (info.brMaps().isEmpty() ? 0 : 1);
             if (row >= 0 && row < totalRows) {
                 selectedMapIdx = (row == info.brMaps().size()) ? -1 : row;
                 deleteConfirmUntil = 0L;
@@ -412,6 +552,21 @@ public class AdminPanelScreen extends Screen {
             mapScroll = Math.max(0, Math.min(maxScroll, mapScroll + (delta > 0 ? -20 : 20)));
             return true;
         }
+        if (tab == Tab.ARENA) {
+            for (WheelTarget wt : wheelTargets) {
+                if (mx >= wt.x() && mx < wt.x() + wt.w() && my >= wt.y() && my < wt.y() + wt.h()) {
+                    int step = (delta > 0 ? 1 : -1) * (hasShiftDown() ? 5 : 1);
+                    if (wt.sideIdx() < 0) {
+                        adjustCircle(step);
+                    } else {
+                        int[] cur = campEditBlue ? campBlue : campRed;
+                        adjustSide(cur, wt.sideIdx(), step);
+                    }
+                    PGButton.playClick(1.05f);
+                    return true;
+                }
+            }
+        }
         return super.mouseScrolled(mx, my, delta);
     }
 
@@ -427,19 +582,17 @@ public class AdminPanelScreen extends Screen {
 
         switch (tab) {
             case BR_MAP -> renderBrTab(g, mouseX, mouseY);
-            case ARENA -> renderArenaTab(g);
+            case ARENA -> renderArenaTab(g, mouseX, mouseY);
             case TOOLS -> renderToolsTab(g);
             case SYSTEM -> renderSystemTab(g);
         }
 
-        // 底部狀態列（右側預留給常駐「取消目前作業」按鈕）
         String status = font.plainSubstrByWidth("目前作業：" + info.jobStatus(), panelW - 116);
         g.drawString(font, status, left + 12, bodyBottom + 11, DIM, false);
         super.render(g, mouseX, mouseY, partial);
     }
 
     private void renderBrTab(GuiGraphics g, int mouseX, int mouseY) {
-        // 左欄：地圖清單
         g.fill(listX - 1, bodyTop - 1, listX + listW + 1, bodyBottom + 1, BORDER);
         g.fill(listX, bodyTop, listX + listW, bodyBottom, PANEL);
         g.drawString(font, "選擇重製地圖", listX + 6, bodyTop + 5, ACCENT, false);
@@ -476,7 +629,6 @@ public class AdminPanelScreen extends Screen {
         }
         g.disableScissor();
 
-        // 右欄：區域勾選與操作
         g.fill(rightX - 1, bodyTop - 1, rightX + rightW + 1, bodyBottom + 1, BORDER);
         g.fill(rightX, bodyTop, rightX + rightW, bodyBottom, PANEL);
 
@@ -486,35 +638,175 @@ public class AdminPanelScreen extends Screen {
         g.drawString(font, "3. 從零新建地圖", rightX + 8, bodyTop + 151, DIM, false);
     }
 
-    private void renderArenaTab(GuiGraphics g) {
+    private void renderArenaTab(GuiGraphics g, int mouseX, int mouseY) {
         int x = left + 10;
         int w = panelW - 20;
         g.fill(x - 1, bodyTop - 1, x + w + 1, bodyBottom + 1, BORDER);
         g.fill(x, bodyTop, x + w, bodyBottom, PANEL);
 
         String activeLabel = info.arenaMaps().stream()
-            .filter(a -> a.id().equals(info.activeArenaId()))
+            .filter(a -> a.id().equals(currentArenaId))
             .map(MenuDataPacket.ArenaMapEntry::name)
-            .findFirst().orElse(info.activeArenaId());
+            .findFirst().orElse(ArenaCampPreview.mapName());
         g.drawString(font, "目前團隊場地：" + activeLabel, x + 8, bodyTop + 8, ACCENT, false);
-        g.drawString(font, "點選切換場地：", x + 8, bodyTop + 22, DIM, false);
 
         int rows = Math.max(1, (info.arenaMaps().size() + 1) / 2);
-        int sepY = bodyTop + 34 + rows * 24 + 4;
+        int ay = bodyTop + 26 + rows * 21 + 4;
+        int sepY = ay + 24;
         g.fill(x + 8, sepY, x + w - 8, sepY + 1, BORDER);
-        g.drawString(font, "黑曜地堡與場地操作", x + 8, sepY + 4, DIM, false);
 
-        int sepY2 = sepY + 58;
-        g.fill(x + 8, sepY2, x + w - 8, sepY2 + 1, BORDER);
-        g.drawString(font, "目前場地重生點保護自訂（每張地圖獨立儲存）", x + 8, sepY2 + 5, ACCENT, false);
-        if (campSquare) {
-            int sumY = sepY2 + 84;
-            if (sumY + 10 < bodyBottom) {
-                String summary = String.format("紅隊：北%d 南%d 西%d 東%d  ｜  藍隊：北%d 南%d 西%d 東%d",
-                    campRed[0], campRed[1], campRed[2], campRed[3],
-                    campBlue[0], campBlue[1], campBlue[2], campBlue[3]);
-                g.drawString(font, summary, x + 8, sumY, DIM, false);
+        boolean dirty = ArenaCampPreview.isDirty();
+        g.drawString(font, "重生點保護區（滾輪可微調數值｜背景即時預覽）", x + 8, sepY + 5, ACCENT, false);
+        String syncBadge = dirty ? "● 未套用" : "✓ 已套用";
+        int badgeColor = dirty ? ACCENT : GREEN;
+        g.drawString(font, syncBadge, left + panelW - 20 - font.width(syncBadge), sepY + 5, badgeColor, false);
+
+        // 左欄補充說明（圓形模式目前大小或操作提示）
+        int ix = left + 16;
+        int iw = panelW - 32;
+        int leftW = Math.min(308, iw - 188);
+        int cy = sepY + 18;
+        if (!campSquare) {
+            String curText = String.format("目前大小：圓形 半徑 %d 格（直徑 %d 格，紅藍共用）", campRadius, campRadius * 2);
+            g.drawString(font, curText, ix, cy + 92, TEXT, false);
+            g.drawString(font, "提示：在數字框上滾動滾輪可 ±1（按住 Shift ±5）", ix, cy + 105, DIM, false);
+        }
+
+        // 回饋訊息條
+        if (!campFeedback.isEmpty() && System.currentTimeMillis() < campFeedbackUntil) {
+            g.drawString(font, font.plainSubstrByWidth(campFeedback, leftW), ix, bodyBottom - 13, GREEN, false);
+        }
+
+        // 滾輪框懸停高亮外框
+        for (WheelTarget wt : wheelTargets) {
+            boolean hov = mouseX >= wt.x() && mouseX < wt.x() + wt.w() && mouseY >= wt.y() && mouseY < wt.y() + wt.h();
+            if (hov) {
+                g.fill(wt.x(), wt.y(), wt.x() + wt.w(), wt.y() + 1, ACCENT);
+                g.fill(wt.x(), wt.y() + wt.h() - 1, wt.x() + wt.w(), wt.y() + wt.h(), ACCENT);
             }
+        }
+
+        // 右欄：即時 2D 俯視尺寸圖＋精確總寬×深數字
+        int mapX = ix + leftW + 8;
+        int mapW = iw - leftW - 8;
+        int mapY = cy;
+        int mapH = Math.max(118, bodyBottom - mapY - 6);
+        renderCampMinimapCard(g, mapX, mapY, mapW, mapH);
+    }
+
+    private void renderCampMinimapCard(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w, y + h, 0xCC0D121B);
+        g.fill(x, y, x + w, y + 1, BORDER);
+        g.fill(x, y + h - 1, x + w, y + h, BORDER);
+        g.fill(x, y, x + 1, y + h, BORDER);
+        g.fill(x + w - 1, y, x + w, y + h, BORDER);
+
+        g.drawString(font, "即時俯視尺寸圖 (上北)", x + 6, y + 5, ACCENT, false);
+
+        int padTop = 18;
+        int padBot = 46;
+        int boxH = Math.max(48, h - padTop - padBot);
+        int boxW = w - 20;
+        int cx0 = x + 10;
+        int cy0 = y + padTop;
+        int cx1 = cx0 + boxW;
+        int cy1 = cy0 + boxH;
+        g.fill(cx0, cy0, cx1, cy1, 0xFF0A0E16);
+        // 中心十字軸
+        int midX = (cx0 + cx1) / 2;
+        int midY = (cy0 + cy1) / 2;
+        g.fill(cx0, midY, cx1, midY + 1, 0x30FFFFFF);
+        g.fill(midX, cy0, midX + 1, cy1, 0x30FFFFFF);
+        g.drawString(font, "N", midX - 2, cy0 + 2, 0x80EAECEF, false);
+        g.drawString(font, "S", midX - 2, cy1 - 9, 0x80EAECEF, false);
+        g.drawString(font, "W", cx0 + 2, midY - 4, 0x80EAECEF, false);
+        g.drawString(font, "E", cx1 - 8, midY - 4, 0x80EAECEF, false);
+
+        List<Vec3> rs = ArenaCampPreview.redSpawns();
+        List<Vec3> bs = ArenaCampPreview.blueSpawns();
+        ArenaCampPreview.BoundsBox rb = ArenaCampPreview.teamBoundsBox(rs, campSquare, campRadius, campRed);
+        ArenaCampPreview.BoundsBox bb = ArenaCampPreview.teamBoundsBox(bs, campSquare, campRadius, campBlue);
+
+        if (rb != null || bb != null) {
+            double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+            if (rb != null) {
+                minX = Math.min(minX, rb.minX()); maxX = Math.max(maxX, rb.maxX());
+                minZ = Math.min(minZ, rb.minZ()); maxZ = Math.max(maxZ, rb.maxZ());
+            }
+            if (bb != null) {
+                minX = Math.min(minX, bb.minX()); maxX = Math.max(maxX, bb.maxX());
+                minZ = Math.min(minZ, bb.minZ()); maxZ = Math.max(maxZ, bb.maxZ());
+            }
+            double span = Math.max(12.0, Math.max(maxX - minX, maxZ - minZ));
+            double mapMidX = (minX + maxX) * 0.5;
+            double mapMidZ = (minZ + maxZ) * 0.5;
+            double scale = (Math.min(boxW, boxH) - 10) / span;
+
+            drawMinimapZone(g, rb, campSquare, mapMidX, mapMidZ, midX, midY, scale, 0x55FF3A3A, RED_COL, rs);
+            drawMinimapZone(g, bb, campSquare, mapMidX, mapMidZ, midX, midY, scale, 0x553DA6FF, BLUE_COL, bs);
+
+            var mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                int px = midX + (int) Math.round((mc.player.getX() - mapMidX) * scale);
+                int pz = midY + (int) Math.round((mc.player.getZ() - mapMidZ) * scale);
+                if (px >= cx0 + 2 && px <= cx1 - 3 && pz >= cy0 + 2 && pz <= cy1 - 3) {
+                    g.fill(px - 2, pz - 2, px + 2, pz + 2, GREEN);
+                }
+            }
+        } else {
+            g.drawString(font, "無重生點資料", cx0 + 16, midY - 4, DIM, false);
+        }
+
+        // 下方精確尺寸文字摘要
+        int ty = y + h - 41;
+        String rSum = "紅：" + ArenaCampPreview.formatSizeSummary(rs, campSquare, campRadius, campRed);
+        String bSum = "藍：" + ArenaCampPreview.formatSizeSummary(bs, campSquare, campRadius, campBlue);
+        g.drawString(font, font.plainSubstrByWidth(rSum, w - 10), x + 6, ty, RED_COL, false);
+        g.drawString(font, font.plainSubstrByWidth(bSum, w - 10), x + 6, ty + 11, BLUE_COL, false);
+        String savedTxt = "已存：" + (ArenaCampPreview.savedSquare()
+            ? ("方形 " + (campEditBlue
+                ? ("藍N" + ArenaCampPreview.savedBlueCopy()[0] + "/S" + ArenaCampPreview.savedBlueCopy()[1] + "/W" + ArenaCampPreview.savedBlueCopy()[2] + "/E" + ArenaCampPreview.savedBlueCopy()[3])
+                : ("紅N" + ArenaCampPreview.savedRedCopy()[0] + "/S" + ArenaCampPreview.savedRedCopy()[1] + "/W" + ArenaCampPreview.savedRedCopy()[2] + "/E" + ArenaCampPreview.savedRedCopy()[3])))
+            : ("圓形 R=" + ArenaCampPreview.savedRadius()));
+        g.drawString(font, font.plainSubstrByWidth(savedTxt, w - 10), x + 6, ty + 23, DIM, false);
+    }
+
+    private void drawMinimapZone(GuiGraphics g, @Nullable ArenaCampPreview.BoundsBox box, boolean square,
+                                 double mapMidX, double mapMidZ, int midX, int midY, double scale,
+                                 int fillCol, int borderCol, List<Vec3> spawns) {
+        if (box == null) return;
+        int x0 = midX + (int) Math.round((box.minX() - mapMidX) * scale);
+        int x1 = midX + (int) Math.round((box.maxX() - mapMidX) * scale);
+        int z0 = midY + (int) Math.round((box.minZ() - mapMidZ) * scale);
+        int z1 = midY + (int) Math.round((box.maxZ() - mapMidZ) * scale);
+        if (x1 <= x0) x1 = x0 + 1;
+        if (z1 <= z0) z1 = z0 + 1;
+        if (square) {
+            g.fill(x0, z0, x1, z1, fillCol);
+            g.fill(x0, z0, x1, z0 + 1, borderCol);
+            g.fill(x0, z1 - 1, x1, z1, borderCol);
+            g.fill(x0, z0, x0 + 1, z1, borderCol);
+            g.fill(x1 - 1, z0, x1, z1, borderCol);
+        } else {
+            // 圓形：用近似圓／削角輪廓明確區分於方形
+            int rx = Math.max(1, (x1 - x0) / 2);
+            int rz = Math.max(1, (z1 - z0) / 2);
+            int cx = (x0 + x1) / 2;
+            int cz = (z0 + z1) / 2;
+            for (int dz = -rz; dz <= rz; dz++) {
+                double ny = rz > 0 ? dz / (double) rz : 0;
+                double nxMax = Math.sqrt(Math.max(0.0, 1.0 - ny * ny));
+                int halfSpan = Math.max(1, (int) Math.round(rx * nxMax));
+                g.fill(cx - halfSpan, cz + dz, cx + halfSpan + 1, cz + dz + 1, fillCol);
+                g.fill(cx - halfSpan, cz + dz, cx - halfSpan + 1, cz + dz + 1, borderCol);
+                g.fill(cx + halfSpan, cz + dz, cx + halfSpan + 1, cz + dz + 1, borderCol);
+            }
+        }
+        for (Vec3 s : spawns) {
+            int sx = midX + (int) Math.round((s.x - mapMidX) * scale);
+            int sz = midY + (int) Math.round((s.z - mapMidZ) * scale);
+            g.fill(sx - 1, sz - 1, sx + 1, sz + 1, 0xFFFFFFFF);
         }
     }
 

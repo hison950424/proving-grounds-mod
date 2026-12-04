@@ -3,6 +3,7 @@ package com.provinggrounds.ui;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.ArenaCampPreview;
 import com.provinggrounds.client.ClientArenaState;
 import com.provinggrounds.config.PGClientConfig;
 import com.provinggrounds.network.ArenaStatePacket;
@@ -42,9 +43,15 @@ public final class ArenaWorldRenderer {
 
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || !ClientArenaState.active()) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        if (!ClientArenaState.active()) {
+            if (ArenaCampPreview.shouldRenderWorld(mc.player)) {
+                renderCampPreview(event, mc);
+            }
+            return;
+        }
         ArenaStatePacket s = ClientArenaState.get();
         if (s.markers().isEmpty()) return;
         var cfg = PGClientConfig.CLIENT;
@@ -203,7 +210,13 @@ public final class ArenaWorldRenderer {
 
     private static void renderScreen(GuiGraphics g, int w, int h) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui || !ClientArenaState.active()) return;
+        if (mc.player == null || mc.options.hideGui) return;
+        if (!ClientArenaState.active()) {
+            if (mc.screen == null && ArenaCampPreview.isPinnedInWorld() && ArenaCampPreview.shouldRenderWorld(mc.player)) {
+                renderCampPreviewHud(g, mc, w);
+            }
+            return;
+        }
         ArenaStatePacket s = ClientArenaState.get();
         var cfg = PGClientConfig.CLIENT;
         Vec3 me = mc.player.position();
@@ -260,5 +273,262 @@ public final class ArenaWorldRenderer {
             }
         }
         return new double[] { fallback, fallback, fallback, fallback };
+    }
+
+    // ── 管理員非對戰期間「團隊場地重生點保護區」3D 世界即時預覽 ─────────────────
+
+    private static void renderCampPreviewHud(GuiGraphics g, Minecraft mc, int w) {
+        boolean sq = ArenaCampPreview.effectiveSquare();
+        int r = ArenaCampPreview.effectiveRadius();
+        int[] red = ArenaCampPreview.effectiveRedCopy();
+        int[] blue = ArenaCampPreview.effectiveBlueCopy();
+        String redDesc = ArenaCampPreview.formatSizeSummary(ArenaCampPreview.redSpawns(), sq, r, red);
+        String blueDesc = ArenaCampPreview.formatSizeSummary(ArenaCampPreview.blueSpawns(), sq, r, blue);
+        String line = String.format("保護區預覽 [%s]｜紅隊：%s｜藍隊：%s",
+            ArenaCampPreview.mapName(), redDesc, blueDesc);
+        int tw = mc.font.width(line);
+        g.fill(w / 2 - tw / 2 - 6, 4, w / 2 + tw / 2 + 6, 17, 0x80101620);
+        g.drawString(mc.font, line, w / 2 - tw / 2, 7, 0xFFE8D060, false);
+    }
+
+    private static void renderCampPreview(RenderLevelStageEvent event, Minecraft mc) {
+        Camera cam = event.getCamera();
+        Vec3 c = cam.getPosition();
+        PoseStack ps = event.getPoseStack();
+        ps.pushPose();
+        ps.translate(-c.x, -c.y, -c.z);
+        Matrix4f m = ps.last().pose();
+
+        boolean sq = ArenaCampPreview.effectiveSquare();
+        int rad = ArenaCampPreview.effectiveRadius();
+        int[] redB = ArenaCampPreview.effectiveRedCopy();
+        int[] blueB = ArenaCampPreview.effectiveBlueCopy();
+        boolean dirty = ArenaCampPreview.isDirty();
+        java.util.List<Vec3> redSpawns = ArenaCampPreview.redSpawns();
+        java.util.List<Vec3> blueSpawns = ArenaCampPreview.blueSpawns();
+
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        RenderSystem.depthMask(false);
+        BufferBuilder b = Tesselator.getInstance().getBuilder();
+
+        // 1. 半透明紅／藍外圍牆面（僅繪製合併後的最外圈邊界，多重生點不重疊混濁）
+        b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        drawPreviewWalls(b, m, redSpawns, sq, rad, redB, 0xFF3A3A, dirty ? 0.17f : 0.14f);
+        drawPreviewWalls(b, m, blueSpawns, sq, rad, blueB, 0x3DA6FF, dirty ? 0.17f : 0.14f);
+        BufferUploader.drawWithShader(b.end());
+
+        // 2. 清晰線框（地板框、胸口高度框、二樓高度框、垂直角柱與重生點十字中心）
+        b.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
+        int redWire = dirty ? 0xFFE860 : 0xFF5555;
+        int blueWire = dirty ? 0xFFE860 : 0x55B8FF;
+        drawPreviewWire(b, m, redSpawns, sq, rad, redB, redWire, 0xFF3A3A);
+        drawPreviewWire(b, m, blueSpawns, sq, rad, blueB, blueWire, 0x3DA6FF);
+        BufferUploader.drawWithShader(b.end());
+
+        // 3. 浮空尺寸與方位標籤（穿牆可見）
+        MultiBufferSource.BufferSource buf = mc.renderBuffers().bufferSource();
+        drawPreviewLabels(ps, cam, mc.font, buf, c, "紅隊重生保護", redSpawns, sq, rad, redB, 0xFFFF7070, dirty);
+        drawPreviewLabels(ps, cam, mc.font, buf, c, "藍隊重生保護", blueSpawns, sq, rad, blueB, 0xFF70BFFF, dirty);
+        buf.endBatch();
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        ps.popPose();
+    }
+
+    private static void drawPreviewWalls(BufferBuilder b, Matrix4f m, java.util.List<Vec3> spawns,
+                                         boolean sq, int rad, int[] sides, int rgb, float alpha) {
+        if (spawns.isEmpty()) return;
+        if (!sq) {
+            int seg = 64;
+            for (int i = 0; i < spawns.size(); i++) {
+                Vec3 s = spawns.get(i);
+                double y0 = s.y - 2, y1 = s.y + 12;
+                for (int k = 0; k < seg; k++) {
+                    double a0 = 2 * Math.PI * k / seg;
+                    double a1 = 2 * Math.PI * (k + 1) / seg;
+                    double am = (a0 + a1) * 0.5;
+                    double mx = s.x + Math.cos(am) * rad, mz = s.z + Math.sin(am) * rad;
+                    if (isCoveredByOtherCircle(mx, mz, i, spawns, rad)) continue;
+                    quadV(b, m, s.x + Math.cos(a0) * rad, s.z + Math.sin(a0) * rad,
+                        s.x + Math.cos(a1) * rad, s.z + Math.sin(a1) * rad, y0, y1, rgb, alpha);
+                }
+            }
+            return;
+        }
+        int bn = sides[0], bs = sides[1], bw = sides[2], be = sides[3];
+        for (int i = 0; i < spawns.size(); i++) {
+            Vec3 s = spawns.get(i);
+            double y0 = s.y - 2, y1 = s.y + 12;
+            for (double[] seg : outerSegmentsH(s.x - bw, s.x + be, s.z - bn, i, spawns, sides)) {
+                quadV(b, m, seg[0], s.z - bn, seg[1], s.z - bn, y0, y1, rgb, alpha);
+            }
+            for (double[] seg : outerSegmentsH(s.x - bw, s.x + be, s.z + bs, i, spawns, sides)) {
+                quadV(b, m, seg[1], s.z + bs, seg[0], s.z + bs, y0, y1, rgb, alpha);
+            }
+            for (double[] seg : outerSegmentsV(s.z - bn, s.z + bs, s.x - bw, i, spawns, sides)) {
+                quadV(b, m, s.x - bw, seg[0], s.x - bw, seg[1], y0, y1, rgb, alpha);
+            }
+            for (double[] seg : outerSegmentsV(s.z - bn, s.z + bs, s.x + be, i, spawns, sides)) {
+                quadV(b, m, s.x + be, seg[1], s.x + be, seg[0], y0, y1, rgb, alpha);
+            }
+        }
+    }
+
+    private static void drawPreviewWire(BufferBuilder b, Matrix4f m, java.util.List<Vec3> spawns,
+                                        boolean sq, int rad, int[] sides, int lineRgb, int centerRgb) {
+        if (spawns.isEmpty()) return;
+        // 每個重生點中心畫地板十字＋短柱
+        for (Vec3 s : spawns) {
+            line(b, m, s.x - 0.6, s.y + 0.05, s.z, s.x + 0.6, s.y + 0.05, s.z, centerRgb, 0.95f);
+            line(b, m, s.x, s.y + 0.05, s.z - 0.6, s.x, s.y + 0.05, s.z + 0.6, centerRgb, 0.95f);
+            line(b, m, s.x, s.y, s.z, s.x, s.y + 3.0, s.z, centerRgb, 0.95f);
+        }
+        double[] heights = { 0.06, 2.25, 6.5 };
+        if (!sq) {
+            int seg = 64;
+            for (int i = 0; i < spawns.size(); i++) {
+                Vec3 s = spawns.get(i);
+                for (int k = 0; k < seg; k++) {
+                    double a0 = 2 * Math.PI * k / seg;
+                    double a1 = 2 * Math.PI * (k + 1) / seg;
+                    double am = (a0 + a1) * 0.5;
+                    double mx = s.x + Math.cos(am) * rad, mz = s.z + Math.sin(am) * rad;
+                    if (isCoveredByOtherCircle(mx, mz, i, spawns, rad)) continue;
+                    double x0 = s.x + Math.cos(a0) * rad, z0 = s.z + Math.sin(a0) * rad;
+                    double x1 = s.x + Math.cos(a1) * rad, z1 = s.z + Math.sin(a1) * rad;
+                    for (double h : heights) {
+                        line(b, m, x0, s.y + h, z0, x1, s.y + h, z1, lineRgb, 0.95f);
+                    }
+                    if (k % 8 == 0) {
+                        line(b, m, x0, s.y - 1, z0, x0, s.y + 12, z0, lineRgb, 0.7f);
+                    }
+                }
+            }
+            return;
+        }
+        int bn = sides[0], bs = sides[1], bw = sides[2], be = sides[3];
+        for (int i = 0; i < spawns.size(); i++) {
+            Vec3 s = spawns.get(i);
+            for (double[] seg : outerSegmentsH(s.x - bw, s.x + be, s.z - bn, i, spawns, sides)) {
+                for (double h : heights) line(b, m, seg[0], s.y + h, s.z - bn, seg[1], s.y + h, s.z - bn, lineRgb, 0.95f);
+                line(b, m, seg[0], s.y - 1, s.z - bn, seg[0], s.y + 12, s.z - bn, lineRgb, 0.75f);
+                line(b, m, seg[1], s.y - 1, s.z - bn, seg[1], s.y + 12, s.z - bn, lineRgb, 0.75f);
+            }
+            for (double[] seg : outerSegmentsH(s.x - bw, s.x + be, s.z + bs, i, spawns, sides)) {
+                for (double h : heights) line(b, m, seg[0], s.y + h, s.z + bs, seg[1], s.y + h, s.z + bs, lineRgb, 0.95f);
+                line(b, m, seg[0], s.y - 1, s.z + bs, seg[0], s.y + 12, s.z + bs, lineRgb, 0.75f);
+                line(b, m, seg[1], s.y - 1, s.z + bs, seg[1], s.y + 12, s.z + bs, lineRgb, 0.75f);
+            }
+            for (double[] seg : outerSegmentsV(s.z - bn, s.z + bs, s.x - bw, i, spawns, sides)) {
+                for (double h : heights) line(b, m, s.x - bw, s.y + h, seg[0], s.x - bw, s.y + h, seg[1], lineRgb, 0.95f);
+            }
+            for (double[] seg : outerSegmentsV(s.z - bn, s.z + bs, s.x + be, i, spawns, sides)) {
+                for (double h : heights) line(b, m, s.x + be, s.y + h, seg[0], s.x + be, s.y + h, seg[1], lineRgb, 0.95f);
+            }
+        }
+    }
+
+    private static void drawPreviewLabels(PoseStack ps, Camera cam, Font font, MultiBufferSource.BufferSource buf,
+                                          Vec3 camPos, String title, java.util.List<Vec3> spawns,
+                                          boolean sq, int rad, int[] sides, int argb, boolean dirty) {
+        ArenaCampPreview.BoundsBox box = ArenaCampPreview.teamBoundsBox(spawns, sq, rad, sides);
+        if (box == null) return;
+        String summary = ArenaCampPreview.formatSizeSummary(spawns, sq, rad, sides);
+        String topTxt = title + "｜" + summary + (dirty ? " [未套用預覽]" : "");
+        billboardText(ps, cam, font, buf, camPos, box.centerX(), box.maxY() + 4.5, box.centerZ(), topTxt, argb);
+        if (sq) {
+            double y = box.minY() + 2.4;
+            billboardText(ps, cam, font, buf, camPos, box.centerX(), y, box.minZ(), "北(-Z) " + sides[0] + "格", argb);
+            billboardText(ps, cam, font, buf, camPos, box.centerX(), y, box.maxZ(), "南(+Z) " + sides[1] + "格", argb);
+            billboardText(ps, cam, font, buf, camPos, box.minX(), y, box.centerZ(), "西(-X) " + sides[2] + "格", argb);
+            billboardText(ps, cam, font, buf, camPos, box.maxX(), y, box.centerZ(), "東(+X) " + sides[3] + "格", argb);
+        }
+    }
+
+    private static void billboardText(PoseStack ps, Camera cam, Font font, MultiBufferSource.BufferSource buf,
+                                      Vec3 camPos, double x, double y, double z, String text, int argb) {
+        double dist = camPos.distanceTo(new Vec3(x, y, z));
+        if (dist > 220) return;
+        ps.pushPose();
+        ps.translate(x, y, z);
+        ps.mulPose(cam.rotation());
+        float sc = (float) (0.024 * Math.max(1.0, dist / 14.0));
+        ps.scale(-sc, -sc, sc);
+        font.drawInBatch(text, -font.width(text) / 2f, 0, argb, false, ps.last().pose(), buf,
+            Font.DisplayMode.SEE_THROUGH, 0x70000000, LightTexture.FULL_BRIGHT);
+        ps.popPose();
+    }
+
+    private static void line(BufferBuilder b, Matrix4f m, double x0, double y0, double z0,
+                             double x1, double y1, double z1, int rgb, float a) {
+        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, bl = rgb & 255, al = (int) (a * 255);
+        b.vertex(m, (float) x0, (float) y0, (float) z0).color(r, g, bl, al).endVertex();
+        b.vertex(m, (float) x1, (float) y1, (float) z1).color(r, g, bl, al).endVertex();
+    }
+
+    private static boolean isCoveredByOtherCircle(double mx, double mz, int selfIdx, java.util.List<Vec3> spawns, int rad) {
+        double r2 = (double) rad * rad;
+        for (int j = 0; j < spawns.size(); j++) {
+            if (j == selfIdx) continue;
+            Vec3 o = spawns.get(j);
+            double d2 = (mx - o.x) * (mx - o.x) + (mz - o.z) * (mz - o.z);
+            if (d2 < r2 - 0.05) return true;
+            if (j < selfIdx && Math.abs(d2 - r2) <= 0.05) return true;
+        }
+        return false;
+    }
+
+    private static java.util.List<double[]> outerSegmentsH(double x0, double x1, double zLine, int selfIdx,
+                                                           java.util.List<Vec3> spawns, int[] sides) {
+        java.util.List<double[]> cur = new java.util.ArrayList<>();
+        cur.add(new double[] { x0, x1 });
+        int bn = sides[0], bs = sides[1], bw = sides[2], be = sides[3];
+        for (int j = 0; j < spawns.size(); j++) {
+            if (j == selfIdx) continue;
+            Vec3 o = spawns.get(j);
+            double oz0 = o.z - bn, oz1 = o.z + bs;
+            boolean strictInsideZ = zLine > oz0 + 1e-4 && zLine < oz1 - 1e-4;
+            boolean sameLineZ = j < selfIdx && (Math.abs(zLine - oz0) <= 1e-4 || Math.abs(zLine - oz1) <= 1e-4);
+            if (!strictInsideZ && !sameLineZ) continue;
+            cur = subtractInterval(cur, o.x - bw, o.x + be);
+            if (cur.isEmpty()) break;
+        }
+        return cur;
+    }
+
+    private static java.util.List<double[]> outerSegmentsV(double z0, double z1, double xLine, int selfIdx,
+                                                           java.util.List<Vec3> spawns, int[] sides) {
+        java.util.List<double[]> cur = new java.util.ArrayList<>();
+        cur.add(new double[] { z0, z1 });
+        int bn = sides[0], bs = sides[1], bw = sides[2], be = sides[3];
+        for (int j = 0; j < spawns.size(); j++) {
+            if (j == selfIdx) continue;
+            Vec3 o = spawns.get(j);
+            double ox0 = o.x - bw, ox1 = o.x + be;
+            boolean strictInsideX = xLine > ox0 + 1e-4 && xLine < ox1 - 1e-4;
+            boolean sameLineX = j < selfIdx && (Math.abs(xLine - ox0) <= 1e-4 || Math.abs(xLine - ox1) <= 1e-4);
+            if (!strictInsideX && !sameLineX) continue;
+            cur = subtractInterval(cur, o.z - bn, o.z + bs);
+            if (cur.isEmpty()) break;
+        }
+        return cur;
+    }
+
+    private static java.util.List<double[]> subtractInterval(java.util.List<double[]> list, double cut0, double cut1) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        for (double[] seg : list) {
+            if (cut1 <= seg[0] + 1e-4 || cut0 >= seg[1] - 1e-4) {
+                out.add(seg);
+            } else {
+                if (cut0 > seg[0] + 1e-4) out.add(new double[] { seg[0], cut0 });
+                if (cut1 < seg[1] - 1e-4) out.add(new double[] { cut1, seg[1] });
+            }
+        }
+        return out;
     }
 }
