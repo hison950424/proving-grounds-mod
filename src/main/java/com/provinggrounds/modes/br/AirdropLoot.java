@@ -70,6 +70,7 @@ public final class AirdropLoot {
         medical(groups, "lrtactical:ai2", ai2);
         medical(groups, "lrtactical:carfak", car);
         medical(groups, "lrtactical:surv12", surv);
+        groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY.get(), 2)));
         groups.add(List.of(new ItemStack(PGBlocks.BACKPACK_3.get())));
         if (guns && !scopes.isEmpty()) {
             Item attachment = item("tacz", "attachment");
@@ -83,7 +84,8 @@ public final class AirdropLoot {
             { Items.DIAMOND_HELMET, Items.NETHERITE_HELMET }, { Items.DIAMOND_CHESTPLATE, Items.NETHERITE_CHESTPLATE },
             { Items.DIAMOND_LEGGINGS, Items.NETHERITE_LEGGINGS }, { Items.DIAMOND_BOOTS, Items.NETHERITE_BOOTS } };
         for (Item[] piece : armor) {
-            groups.add(List.of(new ItemStack(random.nextFloat() < netherite ? piece[1] : piece[0])));
+            groups.add(List.of(com.provinggrounds.core.EvoShieldSystem.initializeArmor(
+                new ItemStack(random.nextFloat() < netherite ? piece[1] : piece[0]))));
         }
 
         // 放得下的前提下加入其他東西，再用空格補滿後整組打亂

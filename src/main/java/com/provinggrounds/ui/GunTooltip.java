@@ -26,8 +26,12 @@ public final class GunTooltip {
         GunBalance.Info info = GunCompat.balanceInfo(event.getItemStack());
         if (info == null) return;
         String shot = info.shotgun() ? "整發" : "每發";
-        event.getToolTip().add(Component.literal(String.format("實際傷害（%s）身體 %.1f／爆頭 %.1f", shot, info.body(),
-            info.body() * info.headMultiplier())).withStyle(ChatFormatting.GOLD));
-        event.getToolTip().add(Component.literal("無甲打身體 " + info.shots() + " 發擊倒（不含配件加成）").withStyle(ChatFormatting.GRAY));
+        event.getToolTip().add(Component.literal(String.format("實際傷害（%s）身體 %.1f／爆頭 %.1f（%.2fx）", shot, info.body(),
+            info.body() * info.headMultiplier(), info.headMultiplier())).withStyle(ChatFormatting.GOLD));
+        int t3Shots = (int) Math.ceil(140.0 / info.body() - 1.0e-4); // 對 T3 紫甲（100HP + 胸甲40，若只打胸甲為140 EHP；滿破200總護盾亦供參考）
+        int total200Shots = (int) Math.ceil(200.0 / info.body() - 1.0e-4);
+        event.getToolTip().add(Component.literal(
+            String.format("無甲 %d 發｜擊穿 T3 胸側 %d 發｜200 總甲血 %d 發", info.shots(), t3Shots, total200Shots))
+            .withStyle(ChatFormatting.GRAY));
     }
 }

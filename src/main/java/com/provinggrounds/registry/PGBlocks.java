@@ -114,6 +114,8 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.BackpackItem(2, new Item.Properties().rarity(Rarity.UNCOMMON)));
     public static final RegistryObject<Item> BACKPACK_3 = ITEMS.register("backpack_3",
         () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
+    public static final RegistryObject<Item> ARMOR_BATTERY = ITEMS.register("armor_battery",
+        () -> new com.provinggrounds.item.ArmorBatteryItem(new Item.Properties().rarity(Rarity.UNCOMMON)));
 
     /** 管理員工具物品（計畫書 B6～B10），放在專屬的創造模式分頁「PG 管理工具」。 */
     public static final java.util.Map<com.provinggrounds.item.AdminToolItem.Tool, RegistryObject<Item>> ADMIN_TOOLS = new java.util.EnumMap<>(com.provinggrounds.item.AdminToolItem.Tool.class);
@@ -151,6 +153,7 @@ public final class PGBlocks {
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
+                out.accept(ARMOR_BATTERY.get());
                 out.accept(REVIVE_CARD.get());
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));

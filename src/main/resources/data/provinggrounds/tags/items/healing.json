@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    { "id": "lrtactical:consumable", "required": false }
+    { "id": "lrtactical:consumable", "required": false },
+    { "id": "provinggrounds:armor_battery", "required": false }
   ]
 }

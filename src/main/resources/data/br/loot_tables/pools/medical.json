@@ -180,6 +180,11 @@
           "type": "minecraft:item",
           "name": "lrtactical:flash_shield",
           "weight": 60
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:armor_battery",
+          "weight": 220
         }
       ]
     }

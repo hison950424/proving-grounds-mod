@@ -60,49 +60,25 @@ public class ArmorEvents {
         HITS.put(target.getId(), new Hit(bullet.getId(), headshot, now, slot));
     }
 
-    /** 子彈的一般部分：原版的全身護甲減傷不套用，改由這裡只算被打中的那一件（ArmorAbsorbMixin 呼叫）。 */
+    /** 判斷這次傷害是否由 APEX 護盾系統接管（排除虛空、/kill 與摔落）。 */
     public static boolean handlesArmor(DamageSource source) {
-        try {
-            return PGConfig.SERVER.bulletproofEnabled.get() && source.is(BULLETS) && !source.is(DamageTypeTags.BYPASSES_ARMOR);
-        } catch (IllegalStateException e) {
-            return false;
-        }
+        return com.provinggrounds.core.EvoShieldSystem.handlesDamage(source);
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    @SubscribeEvent(priority = EventPriority.NORMAL)
     public void onHurt(LivingHurtEvent event) {
-        PGConfig cfg = PGConfig.SERVER;
         DamageSource source = event.getSource();
-        if (!handlesArmor(source)) return; // 穿甲部分、非子彈：照原版
+        if (!handlesArmor(source)) return;
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide) return;
+        if (target.level().isClientSide || event.getAmount() <= 0) return;
 
         EquipmentSlot slot = lookupSlot(target, source);
-        if (slot == null) {
+        if (slot == null && !com.provinggrounds.core.EvoShieldSystem.isDistributedDamage(source)) {
             Boolean headshot = lookupHeadshot(target, source);
             slot = Boolean.TRUE.equals(headshot) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST;
         }
-        ItemStack piece = target.getItemBySlot(slot);
-        if (!(piece.getItem() instanceof ArmorItem armor)) return; // 那個部位沒穿：不減傷
-        float amount = event.getAmount();
-        double reduction = fullSetReduction(armor.getMaterial(), cfg);
-        // 強化護甲修復包：該件護甲抗彈係數 +1.5%（不可疊加）
-        if (piece.getTag() != null && piece.getTag().getBoolean(com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) {
-            double bonus;
-            try { bonus = cfg.special.armorPlusBulletproofBonus.get(); } catch (IllegalStateException e) { bonus = 0.015; }
-            reduction = Math.min(0.95, reduction + bonus);
-        }
-        float reduced = (float) (amount * (1.0 - reduction));
-        if (!cfg.bulletIgnoresVanillaArmor.get()) { // 預設 true：子彈只算防彈率，不吃原版護甲值
-            reduced = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(reduced, armor.getDefense(), armor.getToughness());
-        }
-        event.setAmount(Math.max(0, reduced));
-        // 耐久只扣被打中的那一件
-        if (!piece.isEmpty() && amount > 0) {
-            int dmg = Math.max(1, (int) (amount / 4.0f));
-            final EquipmentSlot s = slot;
-            piece.hurtAndBreak(dmg, target, e -> e.broadcastBreakEvent(s));
-        }
+        float remainingHpDamage = com.provinggrounds.core.EvoShieldSystem.processHurt(target, source, event.getAmount(), slot);
+        event.setAmount(remainingHpDamage);
     }
 
     /** 這次傷害打中的部位；沒有紀錄或判斷不出來回傳 null。 */

@@ -76,18 +76,37 @@ public abstract class HumanoidArmsMixin {
             copyToPart(pose.leftArm, m.leftArm);
             copyToPart(pose.rightLeg, m.rightLeg);
             copyToPart(pose.leftLeg, m.leftLeg);
+            applyBatteryArmPose(p, m);
             return;
         }
 
         // 開傘中：雙手舉高抓傘繩（帶輕微風吹晃動）
-        if (!chuteOpen) return;
-        float sway = (float) Math.sin(ageInTicks * 0.08f) * 0.05f;
-        m.rightArm.xRot = (float) Math.PI + 0.15f + sway;
-        m.leftArm.xRot = (float) Math.PI + 0.15f - sway;
-        m.rightArm.yRot = 0f;
-        m.leftArm.yRot = 0f;
-        m.rightArm.zRot = 0.35f;
-        m.leftArm.zRot = -0.35f;
+        if (chuteOpen) {
+            float sway = (float) Math.sin(ageInTicks * 0.08f) * 0.05f;
+            m.rightArm.xRot = (float) Math.PI + 0.15f + sway;
+            m.leftArm.xRot = (float) Math.PI + 0.15f - sway;
+            m.rightArm.yRot = 0f;
+            m.leftArm.yRot = 0f;
+            m.rightArm.zRot = 0.35f;
+            m.leftArm.zRot = -0.35f;
+        }
+        applyBatteryArmPose(p, m);
+    }
+
+    private static void applyBatteryArmPose(Player p, HumanoidModel<?> m) {
+        if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
+        int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
+        float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 10.0f));
+        boolean right = (p.getUsedItemHand() == InteractionHand.MAIN_HAND)
+            == (p.getMainArm() == HumanoidArm.RIGHT);
+        ModelPart arm = right ? m.rightArm : m.leftArm;
+        float wobble = elapsed >= 15 ? (float) Math.sin(elapsed * 0.6f) * 0.045f : 0f;
+        float targetX = -1.92f + wobble;
+        float targetY = m.head.yRot + (right ? -0.35f : 0.35f);
+        float targetZ = right ? -0.52f : 0.52f;
+        arm.xRot = arm.xRot + (targetX - arm.xRot) * lift;
+        arm.yRot = arm.yRot + (targetY - arm.yRot) * lift;
+        arm.zRot = arm.zRot + (targetZ - arm.zRot) * lift;
     }
 
     private static void copyToPart(Hitbox.PartTransform src, ModelPart dst) {

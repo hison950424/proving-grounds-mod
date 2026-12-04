@@ -26,10 +26,7 @@ public final class RespawnKit {
     private RespawnKit() {}
 
     public static void give(ServerPlayer p) {
-        p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
-        p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.LEATHER_CHESTPLATE));
-        p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.LEATHER_LEGGINGS));
-        p.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.LEATHER_BOOTS));
+        com.provinggrounds.core.EvoShieldSystem.equipStarterT1(p);
 
         for (String spec : PGConfig.SERVER.respawnKitItems.get()) {
             ItemStack stack = com.provinggrounds.core.WeaponMode.convert(parse(spec), p.getRandom()); // 槍械模式：換成這一場的槍種

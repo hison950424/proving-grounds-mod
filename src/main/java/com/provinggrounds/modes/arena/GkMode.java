@@ -321,7 +321,7 @@ public final class GkMode extends ArenaMode {
         EquipmentSlot[] slots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
         Item[] set = sets[Math.max(0, Math.min(3, armorTier))];
         for (int i = 0; i < set.length; i++) {
-            ItemStack s = new ItemStack(set[i]);
+            ItemStack s = com.provinggrounds.core.EvoShieldSystem.initializeArmor(new ItemStack(set[i]));
             s.getOrCreateTag().putBoolean("Unbreakable", true);
             s.enchant(Enchantments.BINDING_CURSE, 1);
             p.setItemSlot(slots[i], s);

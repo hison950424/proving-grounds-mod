@@ -130,17 +130,10 @@ public final class ClientForgeEvents {
     public static void onRenderOverlay(RenderGuiOverlayEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        if (event.getOverlay() == VanillaGuiOverlay.EXPERIENCE_BAR.type()) {
-            event.setCanceled(true);
-        } else if (event.getOverlay() == VanillaGuiOverlay.ARMOR_LEVEL.type()) {
-            event.setCanceled(true); // 改在飢餓條的位置畫（見下面 FOOD_LEVEL）
-        } else if (event.getOverlay() == VanillaGuiOverlay.FOOD_LEVEL.type()) {
-            event.setCanceled(true);
-            if (mc.gui instanceof ForgeGui gui && gui.shouldDrawSurvivalElements() && mc.player.getArmorValue() > 0) {
-                renderArmorRight(event.getGuiGraphics(), mc.player.getArmorValue(),
-                    event.getWindow().getGuiScaledWidth(), event.getWindow().getGuiScaledHeight(), gui.rightHeight);
-                gui.rightHeight += 10;
-            }
+        if (event.getOverlay() == VanillaGuiOverlay.EXPERIENCE_BAR.type()
+                || event.getOverlay() == VanillaGuiOverlay.ARMOR_LEVEL.type()
+                || event.getOverlay() == VanillaGuiOverlay.FOOD_LEVEL.type()) {
+            event.setCanceled(true); // 護甲已改為左側戰術人形護甲 HUD；經驗／飢餓隱藏
         } else if (event.getOverlay() == VanillaGuiOverlay.PLAYER_HEALTH.type()) {
             event.setCanceled(true);
             if (mc.gui instanceof ForgeGui gui && gui.shouldDrawSurvivalElements()) {
@@ -150,16 +143,23 @@ public final class ClientForgeEvents {
         }
     }
 
-    private static final net.minecraft.resources.ResourceLocation ICONS = new net.minecraft.resources.ResourceLocation("textures/gui/icons.png");
-
-    /** 護甲條畫在右邊（原本飢餓條的位置），跟飢餓條一樣由右往左排；圖示用原版的護甲圖示。 */
-    private static void renderArmorRight(net.minecraft.client.gui.GuiGraphics g, int armor, int width, int height, int rightHeight) {
-        int right = width / 2 + 91, y = height - rightHeight;
-        for (int i = 0; i < 10; i++) {
-            int x = right - i * 8 - 9;
-            int u = i * 2 + 1 < armor ? 34 : (i * 2 + 1 == armor ? 25 : 16); // 滿、半格、空
-            g.blit(ICONS, x, y, u, 9, 9, 9);
-        }
+    /** 第一人稱使用護甲電池：將手持電池舉向鏡頭側邊（頭部旁），並於階段 2 加入微幅電弧振動。 */
+    @SubscribeEvent
+    public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || !mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
+        net.minecraft.world.item.ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
+        int elapsed = stack.getUseDuration() - mc.player.getUseItemRemainingTicks();
+        float lift = Math.min(1.0f, Math.max(0.0f, (elapsed + event.getPartialTick()) / 10.0f));
+        float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
+            == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
+        com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();
+        float pulse = elapsed >= com.provinggrounds.item.ArmorBatteryItem.PHASE1_TICKS
+            ? (float) Math.sin((elapsed + event.getPartialTick()) * 1.4f) * 0.015f : 0f;
+        pose.translate(side * (-0.12f * lift) + pulse, 0.24f * lift + pulse * 0.5f, -0.10f * lift);
+        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * 24.0f * lift));
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-18.0f * lift));
     }
 
     /**
@@ -257,6 +257,7 @@ public final class ClientForgeEvents {
         SpawnPointRenderer.clear();
         com.provinggrounds.client.ArenaCampPreview.clear();
         ClientAirStrafe.clear();
+        com.provinggrounds.client.ClientArmorState.clear();
         StairCamera.clear();
         com.provinggrounds.core.WallClimb.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();
@@ -279,6 +280,26 @@ public final class ClientForgeEvents {
     public static void onItemTooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent event) {
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
         if (!(stack.getItem() instanceof net.minecraft.world.item.ArmorItem)) return;
+        double max = com.provinggrounds.core.EvoShieldSystem.maxShield(stack);
+        if (max > 0) {
+            double cur = com.provinggrounds.core.EvoShieldSystem.getShield(stack);
+            com.provinggrounds.core.EvoShieldSystem.Tier t = com.provinggrounds.core.EvoShieldSystem.tierOf(stack);
+            String tierLabel = switch (t) {
+                case T1 -> "T1 白甲";
+                case T2 -> "T2 藍甲";
+                case T3 -> "T3 紫甲";
+                case T4 -> "T4 紅甲";
+                default -> "護甲";
+            };
+            net.minecraft.ChatFormatting cf = switch (t) {
+                case T2 -> net.minecraft.ChatFormatting.AQUA;
+                case T3 -> net.minecraft.ChatFormatting.LIGHT_PURPLE;
+                case T4 -> net.minecraft.ChatFormatting.RED;
+                default -> net.minecraft.ChatFormatting.WHITE;
+            };
+            event.getToolTip().add(net.minecraft.network.chat.Component.literal(
+                String.format("%s｜部位護盾 %.0f / %.0f", tierLabel, Math.ceil(cur), max)).withStyle(cf));
+        }
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
         if (tag == null) return;
         if (tag.getInt(com.provinggrounds.special.SpecialUse.DURA_TAG) > 0) {

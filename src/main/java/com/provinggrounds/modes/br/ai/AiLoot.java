@@ -846,6 +846,7 @@ final class AiLoot {
             if (TaczBot.isAmmoFor(gun, s)) return AiAmmoManager.accepts(p, s) && hasRoom(p, s); // 合用的子彈：上限 6 彈匣（U-01）
         }
         if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
+        if (AiItems.isBattery(s)) return AiItems.countBatteries(p) < AiBag.MAX_BATTERIES && hasRoom(p, s);
         return switch (HotbarRules.kind(s)) {
             case THROWABLE -> AiItems.countThrowables(p) < AiBag.MAX_THROWABLES && hasRoom(p, s);
             case SPECIAL -> AiSupport.canUse(SpecialItem.typeOf(s)) && SpecialSlot.get(p).isEmpty();
@@ -896,8 +897,10 @@ final class AiLoot {
                     case 1 -> takeGun(crate, i, s);
                     case 2 -> takeArmor(crate, i, s);
                     case 3 -> takeAmmo(crate, i, s);
-                    case 4 -> AiItems.isMedical(s) && AiItems.countMedical(self) < AiBag.MAX_MEDICAL
-                        && insert(crate, i, AiBag.MAX_MEDICAL - AiItems.countMedical(self));
+                    case 4 -> (AiItems.isMedical(s) && AiItems.countMedical(self) < AiBag.MAX_MEDICAL
+                        && insert(crate, i, AiBag.MAX_MEDICAL - AiItems.countMedical(self)))
+                        || (AiItems.isBattery(s) && AiItems.countBatteries(self) < AiBag.MAX_BATTERIES
+                        && insert(crate, i, AiBag.MAX_BATTERIES - AiItems.countBatteries(self)));
                     case 5 -> takeOther(crate, i, s);
                     default -> takeAttachment(crate, i, s);
                 };

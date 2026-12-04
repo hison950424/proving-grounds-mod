@@ -712,6 +712,7 @@ public class BattleRoyaleMode {
         if (p == null || !part.alive) return;
         level.getChunk((int) Math.floor(planeStart.x) >> 4, (int) Math.floor(planeStart.z) >> 4);
         com.provinggrounds.modes.br.HotbarRules.clearKeepMelee(p); // 登機時再清一次，只留近戰武器（第 3 格）
+        com.provinggrounds.core.EvoShieldSystem.equipStarterT1(p); // Phase 2：大逃殺起始全員穿著 T1 皮革進化護甲
         p.teleportTo(level, planeStart.x, planeStart.y, planeStart.z, yaw, 0);
         Display.ItemDisplay carrier = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
         carrier.moveTo(planeStart.x, planeStart.y, planeStart.z, yaw, 0);
@@ -1039,6 +1040,23 @@ public class BattleRoyaleMode {
         damagers.computeIfAbsent(victim.getUUID(), k -> new HashSet<>()).add(attacker.getUUID());
         Participant ap = participants.get(attacker.getUUID());
         if (ap != null) ap.stats.damage += Math.min(amount, victim.getHealth()); // 本場傷害：只算實際扣掉的血
+    }
+
+    /** 玩家是否位於目前 BR 安全圈外（供護甲被動回復檢查用）。 */
+    public boolean isOutsideZone(ServerPlayer p) {
+        return phase == Phase.ACTIVE && circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ());
+    }
+
+    /** EvoShieldSystem 在傷害尚未扣到 HP（全部被護盾吸收）時也補登攻擊者、傷害統計與破除讀條。 */
+    public void recordShieldOrTotalDamage(ServerPlayer victim, ServerPlayer attacker, double shieldDealt, double effectiveDealt) {
+        if (!inPlay()) return;
+        if (!isAliveParticipant(victim.getUUID()) || !isParticipant(attacker.getUUID())) return;
+        if (TeamManager.get().isSameTeam(attacker, victim)) return;
+        damagers.computeIfAbsent(victim.getUUID(), k -> new HashSet<>()).add(attacker.getUUID());
+        if (shieldDealt > 0) {
+            Participant ap = participants.get(attacker.getUUID());
+            if (ap != null) ap.stats.damage += shieldDealt; // 本體血量部分仍由 onDamaged(LivingDamageEvent) 計入，避免重複累計
+        }
     }
 
     /**

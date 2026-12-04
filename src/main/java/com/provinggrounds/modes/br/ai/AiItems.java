@@ -100,8 +100,19 @@ final class AiItems {
         return isGun(gun) && (TaczBot.loaded(gun) > 0 || reserve(p, gun) > 0);
     }
 
+    static boolean isBattery(ItemStack s) {
+        return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem;
+    }
+
     static boolean isMedical(ItemStack s) {
-        return !s.isEmpty() && s.is(HotbarRules.HEALING);
+        return !s.isEmpty() && s.is(HotbarRules.HEALING) && !isBattery(s);
+    }
+
+    static int countBatteries(AiPlayer p) {
+        Inventory inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (usable(p, i) && isBattery(inv.getItem(i))) n += inv.getItem(i).getCount();
+        return n;
     }
 
     /** 醫療品回復量（AI-2／CAR／Surv12）。 */
@@ -142,10 +153,8 @@ final class AiItems {
         return n;
     }
 
-    /** 護甲好壞分數（不是護甲回傳 0）。 */
+    /** 護甲好壞分數（不是護甲回傳 0；使用 Evo 護盾階級與殘餘護盾分數）。 */
     static double armorScore(ItemStack s) {
-        if (!(s.getItem() instanceof ArmorItem a)) return 0;
-        double durability = s.isDamageableItem() ? 1.0 - s.getDamageValue() / (double) Math.max(1, s.getMaxDamage()) : 1.0;
-        return (1 + a.getDefense() + a.getToughness() * 0.5) * (0.5 + 0.5 * durability);
+        return com.provinggrounds.core.EvoShieldSystem.armorScore(s);
     }
 }

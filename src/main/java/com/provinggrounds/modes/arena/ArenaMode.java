@@ -246,7 +246,22 @@ public abstract class ArenaMode {
             if (giveGun && kind() == GameManager.GameMode.TDM) giveSupportRespawnThrowable(p, ap);
         }
         ensureOne(p, cfg.ammoBox.get());
+        if (giveGun) ensureOneBattery(p);
+        for (net.minecraft.world.entity.EquipmentSlot slot : com.provinggrounds.core.EvoShieldSystem.SLOTS) {
+            com.provinggrounds.core.EvoShieldSystem.initializeArmor(p.getItemBySlot(slot));
+        }
         p.setHealth(p.getMaxHealth());
+    }
+
+    private static void ensureOneBattery(ServerPlayer p) {
+        net.minecraft.world.item.Item bat = com.provinggrounds.registry.PGBlocks.ARMOR_BATTERY.get();
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).is(bat)) return;
+        }
+        ItemStack stack = new ItemStack(bat, 1);
+        com.provinggrounds.modes.br.HotbarRules.insert(p, stack);
+        if (!stack.isEmpty()) inv.add(stack);
     }
 
     /**

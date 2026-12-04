@@ -25,4 +25,13 @@ public abstract class ArmorAbsorbMixin {
     private void provinggrounds$perPartArmor(DamageSource source, float amount, CallbackInfoReturnable<Float> cir) {
         if (ArmorEvents.handlesArmor(source)) cir.setReturnValue(amount);
     }
+
+    /** 護盾由 EvoShieldSystem NBT 管理，原版不會損壞或扣減防具耐久。 */
+    @Inject(method = {
+        "hurtArmor(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+        "m_6472_(Lnet/minecraft/world/damagesource/DamageSource;F)V"
+    }, at = @At("HEAD"), cancellable = true, remap = false)
+    private void provinggrounds$noVanillaArmorWear(DamageSource source, float amount, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (ArmorEvents.handlesArmor(source)) ci.cancel();
+    }
 }

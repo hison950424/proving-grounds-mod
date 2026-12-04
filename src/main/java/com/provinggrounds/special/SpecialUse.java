@@ -313,6 +313,7 @@ public final class SpecialUse {
             a.setDamageValue(0);
         }
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1.4f);
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p);
     }
 
     /** 護甲修復包耐久上限 +25% 標記（不可疊加，物品 NBT）。 */

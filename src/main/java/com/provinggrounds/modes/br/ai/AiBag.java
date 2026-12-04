@@ -31,7 +31,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AiBag {
 
-    static final int MAX_MEDICAL = 6, MAX_THROWABLES = 4;
+    static final int MAX_MEDICAL = 6, MAX_BATTERIES = 2, MAX_THROWABLES = 4;
     private static final int IGNORE_TICKS = 600;
 
     /** 自己丟過的東西：實體編號、種類、位置（掉落物合併後編號會變）。 */
@@ -98,6 +98,13 @@ public final class AiBag {
                 return; // 一次丟一種
             }
         }
+        for (int i = 35; i >= 0 && AiItems.countBatteries(self) > MAX_BATTERIES; i--) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isBattery(s) || brain.loot.reserved(s)) continue;
+            discard(s, Math.min(s.getCount(), AiItems.countBatteries(self) - MAX_BATTERIES));
+            return;
+        }
+        // 其他：只有戰鬥用得到的種類留著
         for (int i = 35; i >= 0 && throwables > MAX_THROWABLES; i--) {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || !s.is(HotbarRules.THROWABLE)) continue;
