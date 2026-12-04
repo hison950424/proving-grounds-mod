@@ -116,12 +116,12 @@ public final class SpecialUse {
                     rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
                     SpecialSlot.set(p, rest);
                     DomGear.markPartialUsed(p);
-                    p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
+                    p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
                     return;
                 }
             }
             DomGear.afterUse(p, keepItem);
-            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
             return;
         }
         if (!consumeAll && type.maxUses() > 1) { // 計畫書 7 C11：可以用多次，次數存在物品 NBT
@@ -136,7 +136,7 @@ public final class SpecialUse {
         if (!keepItem && (type != SpecialType.FIRST_AID_SHOT || !BattleRoyaleMode.get().isSelfReviving(p.getUUID()))) {
             SpecialSlot.clear(p); // 使用後銷毀（急救針自救要讀條完成才消耗）
         }
-        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
     }
 
     /** 這次使用後物品留著（回溯點第一次使用只記錄位置）。 */

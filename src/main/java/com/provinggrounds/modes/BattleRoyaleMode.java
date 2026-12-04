@@ -130,9 +130,10 @@ public class BattleRoyaleMode {
 
         // 死亡 / 復活
         boolean finalDead = false;   // 確定死亡（不能再被復活）
-        boolean returnedToLobby = false; // 競技模式：孤狼死亡或全隊淘汰後已直接送回大廳
+        boolean returnedToLobby = false; // 競技模式：孤狼死亡或全隊淘汰後已直接送回大逃殺大廳
         boolean usedAltar = false;   // 競技模式：已用掉祭壇復活機會
         int altarRevived;            // 被復活祭壇救回來幾次（戰績面板顯示，計畫書 6 B1）
+        int aliveStreak = 0;         // Phase 4 [P4-01] BR 一命制連殺計數（陣亡淘汰才歸零）
         boolean offline;             // 掉線中，原地留著掉線分身（計畫書 7 D）
         final List<UUID> heldCards = new ArrayList<>(); // 身上持有的隊友復活牌（死者 UUID）
 
@@ -973,12 +974,15 @@ public class BattleRoyaleMode {
         if (!circle.isShrinking() && !circle.finished() && circle.ticksLeft() == warnTicks + 1) {
             broadcast(Component.literal(String.format("⚠ %d 秒後開始縮圈（第 %d / %d 階段）",
                 warnTicks / 20, circle.displayStage(), circle.totalStages())).withStyle(ChatFormatting.YELLOW));
+            PGNetwork.sendToAll(new com.provinggrounds.network.TacticalAudioPacket(
+                com.provinggrounds.network.TacticalAudioPacket.KIND_ZONE_ALARM, SoundEvents.NOTE_BLOCK_BELL.value(), 0.55f));
         }
         switch (circle.tick()) {
             case SHRINK_STARTED -> {
                 broadcast(Component.literal(String.format("▼ 第 %d 階段縮圈開始！", circle.displayStage()))
                     .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-                playSoundAll(SoundEvents.NOTE_BLOCK_BELL.value(), 0.6f);
+                PGNetwork.sendToAll(new com.provinggrounds.network.TacticalAudioPacket(
+                    com.provinggrounds.network.TacticalAudioPacket.KIND_ZONE_ALARM, SoundEvents.NOTE_BLOCK_BELL.value(), 0.60f));
             }
             case SHRINK_ENDED -> {
                 // 從第 1 階段縮圈結束起，每個階段結束依機率投下空投
@@ -1132,10 +1136,13 @@ public class BattleRoyaleMode {
         // 倒地時身上的隊友復活牌掉回地上
         dropHeldCards(victim, part, safePos(victim, part));
 
-        // 擊倒訊息只顯示在右上角擊殺資訊，並給擊倒者專屬「擊倒」旗幟與音效
+        // 擊倒訊息只顯示在右上角詳細擊殺資訊，並給擊倒者專屬「擊倒」旗幟與音效
+        var knockRes = com.provinggrounds.core.KillSourceResolver.resolve(attacker, source, null);
         PGNetwork.sendToAll(new KillFeedPacket(
             attacker != null ? attacker.getGameProfile().getName() : "", attacker != null ? colorOf(attacker.getUUID()) : 0xFFFFFF,
-            part.name, colorOf(victim.getUUID()), true, com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source)));
+            part.name, colorOf(victim.getUUID()), true,
+            com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source),
+            knockRes.label(), knockRes.weaponIcon()));
         com.provinggrounds.core.KillEvents.brKnock(attacker, victim, source);
         title(victim, Component.literal("你倒地了").withStyle(ChatFormatting.RED),
             Component.literal("等待隊友扶起（" + bleedSecondsLeft(victim) + " 秒）").withStyle(ChatFormatting.GRAY));
@@ -1430,13 +1437,14 @@ public class BattleRoyaleMode {
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onEliminated(victim, killer);
         data.addDeath(victim);
         part.stats.deaths++;
+        part.aliveStreak = 0;
         part.stats.stopAlive(tickCount);
         part.stats.lastDeathTick = tickCount;
         if (killer != null && !TeamManager.get().isSameTeam(killer, victim)) {
             data.addKill(killer);
             int xp = data.addXp(killer, c.xpKill.get(), competitive);
             Participant kp = participants.get(killer.getUUID());
-            if (kp != null) { kp.stats.kills++; kp.stats.xp += xp; }
+            if (kp != null) { kp.stats.kills++; kp.aliveStreak++; kp.stats.xp += xp; }
             killer.displayClientMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗")
                 .withStyle(ChatFormatting.GOLD), true);
         }
@@ -1459,12 +1467,15 @@ public class BattleRoyaleMode {
         // 淘汰訊息只顯示在右上角擊殺資訊，不發到聊天室；伺服器 log 仍保留一行方便查詢
         ProvingGroundsMod.LOGGER.info("BR eliminated: {} by {} ({})", part.name,
             killer != null ? killer.getGameProfile().getName() : "-", cause);
+        var killRes = com.provinggrounds.core.KillSourceResolver.resolve(killer, source, cause.name());
         PGNetwork.sendToAll(new KillFeedPacket(
             killer != null ? killer.getGameProfile().getName() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
-            part.name, colorOf(victim.getUUID()), false, com.provinggrounds.core.KillEvents.flagsFor(killer, victim, source)));
+            part.name, colorOf(victim.getUUID()), false,
+            com.provinggrounds.core.KillEvents.flagsFor(killer, victim, source),
+            killRes.label(), killRes.weaponIcon()));
         if (killer != null && !TeamManager.get().isSameTeam(killer, victim)) { // 擊殺圖示與音效（計畫書 5 的 E3）
             Participant kpart = participants.get(killer.getUUID());
-            com.provinggrounds.core.KillEvents.brKill(killer, victim, source, kpart != null ? kpart.stats.kills : 1);
+            com.provinggrounds.core.KillEvents.brKill(killer, victim, source, kpart != null ? kpart.aliveStreak : 1);
         }
 
         // 屍體位置：掉進虛空時用最後站穩的位置
@@ -1688,23 +1699,26 @@ public class BattleRoyaleMode {
         PlayerDataManager data = PlayerDataManager.get();
         boolean competitive = variant == Variant.COMPETITIVE;
         part.stats.deaths++;
+        part.aliveStreak = 0;
         part.stats.stopAlive(tickCount);
         part.stats.lastDeathTick = tickCount;
         if (killer != null && !TeamManager.get().isSameTeam(killer.getUUID(), part.id)) {
             data.addKill(killer);
             int xp = data.addXp(killer, c.xpKill.get(), competitive);
             Participant kp = participants.get(killer.getUUID());
-            if (kp != null) { kp.stats.kills++; kp.stats.xp += xp; }
+            if (kp != null) { kp.stats.kills++; kp.aliveStreak++; kp.stats.xp += xp; }
             killer.displayClientMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗").withStyle(ChatFormatting.GOLD), true);
+            var offRes = com.provinggrounds.core.KillSourceResolver.resolve(killer, null, why);
             PGNetwork.sendTo(killer, new com.provinggrounds.network.KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-                part.name, 0xFFFFFF, killer.getMainHandItem().copyWithCount(1), 0, kp != null ? kp.stats.kills : 1));
+                part.name, 0xFFFFFF, offRes.weaponIcon(), offRes.label(), offRes.extraFlags(), kp != null ? kp.aliveStreak : 1));
         } else {
             killer = null;
         }
         damagers.remove(part.id);
         ProvingGroundsMod.LOGGER.info("BR eliminated (offline): {} by {} ({})", part.name, killer != null ? killer.getGameProfile().getName() : "-", why);
+        var feedRes = com.provinggrounds.core.KillSourceResolver.resolve(killer, null, why);
         PGNetwork.sendToAll(new KillFeedPacket(killer != null ? killer.getGameProfile().getName() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
-            part.name, colorOf(part.id), false));
+            part.name, colorOf(part.id), false, feedRes.extraFlags(), feedRes.label(), feedRes.weaponIcon()));
         clearDowned(null, part);
         dropHeldCards(null, part, s.pos);
         com.provinggrounds.modes.br.Tombstones.placeOffline(level, s.pos, s.name, s.items(),
@@ -2239,7 +2253,10 @@ public class BattleRoyaleMode {
             title(p, winnerNames.isEmpty() ? Component.literal("本局結束") : Component.literal("大吉大利，今晚吃雞").withStyle(ChatFormatting.GOLD),
                 headline);
         }
-        playSoundAll(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, PGConfig.SERVER.endSoundVolume.get().floatValue()); // 結束音效（音量可調，預設 0.5）
+        PGNetwork.sendToAll(new com.provinggrounds.network.TacticalAudioPacket(
+            com.provinggrounds.network.TacticalAudioPacket.KIND_SETTLEMENT,
+            SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,
+            PGConfig.SERVER.endSoundVolume.get().floatValue())); // 結算音效（上限 0.65、Pitch 0.88，自動切斷殘留警報與連殺音）
 
         releaseAll();
         AirdropManager.cleanupAll(level);

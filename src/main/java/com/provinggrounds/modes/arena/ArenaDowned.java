@@ -114,11 +114,11 @@ public final class ArenaDowned {
             mode.onKnock(attacker, k, v.name);
         }
         String kName = attacker != null ? attacker.getGameProfile().getName() : "";
-        ItemStack weapon = attacker != null ? attacker.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
+        var res = com.provinggrounds.core.KillSourceResolver.resolve(attacker, source, null);
         int flags = KillNoticePacket.KNOCK | com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source);
         for (ServerPlayer p : mode.online()) {
             PGNetwork.sendTo(p, new KillNoticePacket(true, p == attacker, kName, k != null ? mode.colorOf(k) : 0xFFFFFF, v.name, mode.colorOf(v),
-                weapon, flags, 0));
+                res.weaponIcon(), res.label(), flags, 0));
         }
         victim.displayClientMessage(Component.literal("你倒地了！等待隊友按 F 扶起｜長按 F 3 秒直接放棄").withStyle(ChatFormatting.RED), true);
         victim.level().playSound(null, victim.blockPosition(), SoundEvents.PLAYER_HURT, SoundSource.PLAYERS, 1f, 0.6f);

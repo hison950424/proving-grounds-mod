@@ -117,7 +117,21 @@ public final class ClientForgeEvents {
         syncBodyYaw(mc);
         if (mc.player != null) {
             com.provinggrounds.core.Footsteps.tickClientLanding(mc.player, com.provinggrounds.client.ClientDiveData.diving());
+            if (mc.player.hurtTime > 0 && mc.player.getLastDamageSource() != null
+                    && !mc.player.getLastDamageSource().is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) {
+                com.provinggrounds.client.ClientModeAudio.markCombatActivity();
+            }
         }
+        boolean killSoundOn;
+        float killSoundVol;
+        try {
+            killSoundOn = com.provinggrounds.config.PGClientConfig.CLIENT.killSoundEnabled.get();
+            killSoundVol = com.provinggrounds.config.PGClientConfig.CLIENT.killSoundVolume.get().floatValue();
+        } catch (IllegalStateException e) {
+            killSoundOn = true;
+            killSoundVol = 0.78f;
+        }
+        com.provinggrounds.client.ClientModeAudio.flushKillAudio(killSoundOn, killSoundVol);
     }
 
     private static long lastProneRequest = 0;
@@ -262,6 +276,7 @@ public final class ClientForgeEvents {
         com.provinggrounds.client.ArenaCampPreview.clear();
         ClientAirStrafe.clear();
         com.provinggrounds.client.ClientArmorState.clear();
+        com.provinggrounds.client.ClientModeAudio.clear();
         com.provinggrounds.core.Footsteps.clearClient();
         StairCamera.clear();
         com.provinggrounds.core.WallClimb.clearClient();

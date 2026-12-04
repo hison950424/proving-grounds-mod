@@ -79,6 +79,11 @@ public final class ClientModEvents {
             new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "open"),
             (stack, level, entity, seed) -> com.provinggrounds.item.ParachuteItem.isOpen(stack) ? 1f : 0f));
         com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play);
+        com.provinggrounds.compat.GunCompat.onShoot(e -> {
+            if (e.level().isClientSide && e == net.minecraft.client.Minecraft.getInstance().player) {
+                com.provinggrounds.client.ClientModeAudio.markCombatActivity();
+            }
+        });
     }
 
 

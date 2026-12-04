@@ -254,36 +254,20 @@ public final class HUD {
 
     private static void renderKillFeed(GuiGraphics g, Font font, int w, int topY) {
         ClientBRState.KillEntry[] kills = ClientBRState.kills();
+        if (kills.length == 0) return;
         long now = System.currentTimeMillis();
-        int y = topY;
+        float scale;
+        try { scale = com.provinggrounds.config.PGClientConfig.CLIENT.hudScale.get().floatValue(); }
+        catch (IllegalStateException e) { scale = 1.0f; }
+        java.util.List<DetailedKillfeedRenderer.Row> rows = new java.util.ArrayList<>(kills.length);
         for (ClientBRState.KillEntry k : kills) {
-            long age = now - k.timeMs();
-            float alpha = age > ClientBRState.KILL_SHOW_MS - 1000
-                ? Math.max(0f, (ClientBRState.KILL_SHOW_MS - age) / 1000f) : 1f;
-            if (alpha <= 0.05f) continue;
             KillFeedPacket d = k.data();
-            // 淘汰：「擊殺者 ▸ 被殺者」（非玩家致死：「☠ 被殺者」）；擊倒：「擊倒者 擊倒 被擊倒者」（非玩家：「倒地 被擊倒者」）
-            String sep = d.knock()
-                ? (d.killer().isEmpty() ? Tr.t("hud.feed.downed") + " " : " " + Tr.t("hud.feed.knock") + " ")
-                : (d.killer().isEmpty() ? "☠ " : "  ▸  ");
-            String marks = d.headshot() ? " ◎" : ""; // 爆頭
-            int wKiller = font.width(d.killer());
-            int wSep = font.width(sep);
-            int wVictim = font.width(d.victim() + marks);
-            int boxW = wKiller + wSep + wVictim + PAD * 2;
-            int x = w - boxW - 8;
-            g.fill(x, y, x + boxW, y + 14, withAlpha(BG, alpha * 0.92f));
-            int tx = x + PAD;
-            if (!d.killer().isEmpty()) {
-                g.drawString(font, d.killer(), tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.killer(), d.killerColor()), alpha), false);
-                tx += wKiller;
-            }
-            g.drawString(font, sep, tx, y + 3, withAlpha(TEXT_DIM, alpha), false);
-            tx += wSep;
-            g.drawString(font, d.victim(), tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.victim(), d.victimColor()), alpha), false);
-            if (!marks.isEmpty()) g.drawString(font, marks, tx + font.width(d.victim()), y + 3, withAlpha(0xFFFFD040, alpha), false);
-            y += 16;
+            int flags = d.flags() | (d.knock() ? com.provinggrounds.network.KillNoticePacket.KNOCK : 0);
+            rows.add(new DetailedKillfeedRenderer.Row(
+                d.killer(), d.killerColor(), d.victim(), d.victimColor(),
+                d.weapon(), d.weaponLabel(), flags, k.timeMs()));
         }
+        DetailedKillfeedRenderer.render(g, font, w, topY, now, scale, rows);
     }
 
     // ── 繪圖小工具 ──────────────────────────────────────────────────────────

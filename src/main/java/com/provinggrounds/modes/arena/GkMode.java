@@ -450,7 +450,9 @@ public final class GkMode extends ArenaMode {
             unarmedSeconds.remove(p.getUUID());
             discardTossedDrops(p.getUUID());
             giveStage(p, ap);
-            p.playNotifySound(SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.MASTER, 1f, 1.2f);
+            com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.TacticalAudioPacket(
+                com.provinggrounds.network.TacticalAudioPacket.KIND_UPGRADE,
+                SoundEvents.PLAYER_LEVELUP, 0.70f));
             Stage st = stageOf(p.getUUID(), pr);
             p.displayClientMessage(Component.literal("晉級！第 " + pr.stage + " 階段：" + (st == null ? "" : st.label())).withStyle(ChatFormatting.GOLD), true);
         }

@@ -1172,8 +1172,12 @@ public abstract class ArenaMode {
         endTicks = cfg.endSeconds.get() * 20;
         GameManager.get().endGame();
         broadcastTitle(headline, Component.literal(scoreSummary()).withStyle(ChatFormatting.WHITE), 100);
-        // 團隊死鬥、佔點的獲勝音效音量 50%（計畫書 6 A3）
-        playAll(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, kind() == GameManager.GameMode.GK ? 1f : 0.5f, 1f);
+        // Phase 4 [P4-03] 結算音效（上限 0.65、Pitch 0.88，立刻切斷殘留連殺與警報音）
+        float setVol = kind() == GameManager.GameMode.GK ? 0.65f : 0.50f;
+        for (ServerPlayer op : online()) {
+            PGNetwork.sendTo(op, new com.provinggrounds.network.TacticalAudioPacket(
+                com.provinggrounds.network.TacticalAudioPacket.KIND_SETTLEMENT, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, setVol));
+        }
         server.getPlayerList().broadcastSystemMessage(Component.literal("[PG] ").withStyle(ChatFormatting.GOLD)
             .append(headline.copy()).append(Component.literal("　" + scoreSummary()).withStyle(ChatFormatting.GRAY)), false);
         // 擊殺榜前三
