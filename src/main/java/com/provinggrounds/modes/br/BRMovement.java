@@ -2,7 +2,9 @@ package com.provinggrounds.modes.br;
 
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.AirStrafePhysics;
 import com.provinggrounds.network.BRStatePacket;
+import com.provinggrounds.special.SpecialHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -10,8 +12,10 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.DistExecutor;
 
 import java.util.UUID;
 
@@ -117,11 +121,26 @@ public final class BRMovement {
 
     // ── 跳躍（客戶端） ───────────────────────────────────────────────────────
 
-    /** 跳躍事件在客戶端與伺服器都會觸發；玩家移動由客戶端決定，只在客戶端修正。 */
+    /** Phase 1 [P1-02] #4 全場單次跳躍最高上限（穩上 1.0 格完整方塊，絕對無法跳上 1.5 格樓梯／半磚）。 */
+    public static final double GLOBAL_MAX_JUMP_HEIGHT = 1.10;
+    public static final double LOBBY_JUMP_HEIGHT = 1.08;
+
+    /** 跳躍事件在客戶端與伺服器都會觸發；玩家由客戶端決定、AI 由伺服器處理。 */
     @SubscribeEvent
     public void onJump(LivingEvent.LivingJumpEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
-        if (!player.level().isClientSide) return;
+        if (!player.level().isClientSide) {
+            if (player instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) {
+                if (!hasShrinkJump(ai)) {
+                    double jh = GLOBAL_MAX_JUMP_HEIGHT;
+                    try { jh = Math.min(PGConfig.SERVER.brJumpHeight.get(), GLOBAL_MAX_JUMP_HEIGHT); } catch (IllegalStateException ignored) {}
+                    if (jh > 0) adjustJump(ai, jh);
+                }
+                AirStrafePhysics.onServerAiJumpTakeoff(ai);
+            }
+            return;
+        }
+        if (!player.isLocalPlayer()) return;
         BRStatePacket state = ClientBRState.get();
         if (state.selfState() == ClientBRState.SELF_DOWNED || com.provinggrounds.client.ClientProneData.isProne(player.getUUID())) {
             // 倒地、趴下都不能跳：把起跳的垂直速度歸零
@@ -129,16 +148,29 @@ public final class BRMovement {
             player.setDeltaMovement(v.x, Math.min(v.y, 0), v.z);
             return;
         }
-        // 大逃殺套用伺服器同步的跳躍高度；所有團隊模式也套用大逃殺的跳躍與取消疾跑前衝規則（計畫書 10／AP-07；移速維持原版）
-        if (state.jumpHeight() > 0 && state.selfState() == ClientBRState.SELF_ALIVE) {
-            adjustJump(player, state.jumpHeight());
-            return;
+        // 全場（大逃殺、團隊模式、大廳）：除特殊縮小化外，單次跳躍一律鎖定 <= 1.10 格並抵銷疾跑前衝
+        if (!hasShrinkJump(player)) {
+            double jh;
+            if (state.jumpHeight() > 0 && state.selfState() == ClientBRState.SELF_ALIVE) {
+                jh = Math.min(state.jumpHeight(), GLOBAL_MAX_JUMP_HEIGHT);
+            } else if (com.provinggrounds.client.ClientArenaState.active()) {
+                double cfg = LOBBY_JUMP_HEIGHT;
+                try { cfg = PGConfig.SERVER.brJumpHeight.get(); } catch (IllegalStateException ignored) {}
+                jh = Math.min(cfg > 0 ? cfg : LOBBY_JUMP_HEIGHT, GLOBAL_MAX_JUMP_HEIGHT);
+            } else {
+                jh = LOBBY_JUMP_HEIGHT;
+            }
+            adjustJump(player, jh);
         }
-        if (com.provinggrounds.client.ClientArenaState.active()) {
-            double jh = 1.10;
-            try { jh = PGConfig.SERVER.brJumpHeight.get(); } catch (IllegalStateException ignored) {}
-            if (jh > 0) adjustJump(player, jh);
-        }
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+            if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
+                com.provinggrounds.ui.ClientAirStrafe.onJumpTakeoff(lp);
+            }
+        });
+    }
+
+    private static boolean hasShrinkJump(Player p) {
+        return SpecialHooks.scaleOf(p) < 0.8f;
     }
 
     private static void adjustJump(Player player, double targetHeight) {

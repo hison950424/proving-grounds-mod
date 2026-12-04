@@ -256,6 +256,8 @@ public final class ClientForgeEvents {
         ClientStatsBoard.clear();
         SpawnPointRenderer.clear();
         com.provinggrounds.client.ArenaCampPreview.clear();
+        ClientAirStrafe.clear();
+        StairCamera.clear();
         com.provinggrounds.core.WallClimb.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();
         FORCED_CRAWL.clear();

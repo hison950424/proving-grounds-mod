@@ -153,6 +153,8 @@ public class AiPlayer extends ServerPlayer {
         }
         super.tick();
         doTick(); // 一般玩家這一步由網路封包處理觸發：物理、使用物品、藥水效果
+        com.provinggrounds.core.AirStrafePhysics.tickAiGroundReset(this);
+        brain.peek.tickAirReturn();
         if (brain.overridesMovement()) {
             brain.afterPhysics(before);
         } else {

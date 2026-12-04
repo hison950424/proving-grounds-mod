@@ -1,0 +1,175 @@
+package com.provinggrounds.ui;
+
+import com.provinggrounds.client.ClientDiveData;
+import com.provinggrounds.core.AirStrafePhysics;
+import com.provinggrounds.network.AirStrafeSyncPacket;
+import com.provinggrounds.network.PGNetwork;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * 檔案: ClientAirStrafe.java
+ * 目的: 客戶端本地玩家的空中弧線旋轉跳（Air Strafe）、空中逆向急停（Air Brake）與空中 stepHeight 歸零控制器。
+ *   - 嚴格互斥：飛撲（AM-01）、原地跳趴（AM-02）、翻爬、窺探衝刺、游泳／爬梯中自動停用。
+ *   - 每次狀態轉換同步至伺服器，維持雙端一致。
+ */
+public final class ClientAirStrafe {
+
+    private static final double COS_45 = Math.cos(Math.toRadians(45.0));
+
+    private static boolean active;
+    private static boolean wasOnGround = true;
+    private static boolean jumpedThisAir;
+    private static double takeoffSpeed;
+    private static boolean forwardTakeoff;
+    private static boolean brakedZero;
+    private static float prevYaw;
+
+    private static boolean stepCurveActive;
+    private static boolean stepBrakeActive;
+    private static double preStepSpeed;
+    private static float stepYawDelta;
+    private static float stepSide;
+
+    private static boolean lastSentAir;
+    private static byte lastSentMode = -1;
+
+    private ClientAirStrafe() {}
+
+    public static void clear() {
+        active = false;
+        wasOnGround = true;
+        jumpedThisAir = false;
+        brakedZero = false;
+        stepCurveActive = false;
+        stepBrakeActive = false;
+        lastSentAir = false;
+        lastSentMode = -1;
+    }
+
+    public static boolean isExcluded(Player p) {
+        if (AirStrafePhysics.isBaseExcluded(p)) return true;
+        return p != null && p.isLocalPlayer() && ClientDiveData.diving();
+    }
+
+    public static boolean shouldZeroClientStepHeight(Player p) {
+        return p != null && p.isLocalPlayer() && !p.onGround() && jumpedThisAir && !isExcluded(p);
+    }
+
+    public static void onJumpTakeoff(LocalPlayer p) {
+        if (p == null || isExcluded(p)) return;
+        Vec3 v = p.getDeltaMovement();
+        captureTakeoff(v.x, v.z, p.getYRot());
+        jumpedThisAir = true;
+        syncIfChanged(true, AirStrafePhysics.MODE_NORMAL);
+    }
+
+    private static void captureTakeoff(double vx, double vz, float yaw) {
+        double spd = Math.hypot(vx, vz);
+        active = true;
+        takeoffSpeed = spd;
+        if (spd > 1e-4) {
+            double rad = Math.toRadians(yaw);
+            double lookX = -Math.sin(rad);
+            double lookZ = Math.cos(rad);
+            forwardTakeoff = ((vx / spd) * lookX + (vz / spd) * lookZ) > COS_45;
+        } else {
+            forwardTakeoff = false;
+        }
+        brakedZero = false;
+        prevYaw = yaw;
+    }
+
+    public static Vec3 beforeTravel(LocalPlayer p, Vec3 travelVector) {
+        stepCurveActive = false;
+        stepBrakeActive = false;
+        if (p == null || isExcluded(p)) {
+            if (active || jumpedThisAir) {
+                active = false;
+                jumpedThisAir = false;
+                brakedZero = false;
+                syncIfChanged(false, AirStrafePhysics.MODE_NONE);
+            }
+            if (p != null) {
+                wasOnGround = p.onGround();
+                prevYaw = p.getYRot();
+            }
+            return travelVector;
+        }
+
+        if (p.onGround()) {
+            if (active || jumpedThisAir) {
+                active = false;
+                jumpedThisAir = false;
+                brakedZero = false;
+                syncIfChanged(false, AirStrafePhysics.MODE_NONE);
+            }
+            wasOnGround = true;
+            prevYaw = p.getYRot();
+            return travelVector;
+        }
+
+        Vec3 vel = p.getDeltaMovement();
+        if (wasOnGround && !active && (vel.y > 0.02 || p.input.jumping)) {
+            captureTakeoff(vel.x, vel.z, p.getYRot());
+            jumpedThisAir = true;
+        }
+        wasOnGround = false;
+
+        if (!active) {
+            prevYaw = p.getYRot();
+            return travelVector;
+        }
+
+        float curYaw = p.getYRot();
+        float yawDelta = Mth.wrapDegrees(curYaw - prevYaw);
+        prevYaw = curYaw;
+
+        float fwd = p.input.forwardImpulse;
+        float side = p.input.leftImpulse; // A = +1, D = -1
+
+        boolean curveInput = (-yawDelta * side) > 0.15f && Math.abs(side) > 0.1f;
+        if (forwardTakeoff && fwd < -0.1f && !curveInput) {
+            stepBrakeActive = true;
+            Vec3 decayed = AirStrafePhysics.applyBrakeDecay(vel);
+            if (Math.hypot(decayed.x, decayed.z) < 0.04) brakedZero = true;
+            p.setDeltaMovement(AirStrafePhysics.clampReverseSpeed(decayed, curYaw, brakedZero));
+            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_BRAKE);
+            return new Vec3(travelVector.x, travelVector.y, Math.max(travelVector.z, -0.25));
+        }
+
+        if (curveInput) {
+            stepCurveActive = true;
+            preStepSpeed = Math.hypot(vel.x, vel.z);
+            stepYawDelta = yawDelta;
+            stepSide = side;
+            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_STRAFE);
+        } else {
+            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_NORMAL);
+        }
+        return travelVector;
+    }
+
+    public static void afterTravel(LocalPlayer p) {
+        if (p == null || p.onGround() || !active || isExcluded(p)) return;
+        Vec3 v = p.getDeltaMovement();
+        if (stepBrakeActive) {
+            Vec3 capped = AirStrafePhysics.clampReverseSpeed(v, p.getYRot(), brakedZero);
+            if (Math.hypot(capped.x, capped.z) < 0.04) brakedZero = true;
+            p.setDeltaMovement(capped);
+            return;
+        }
+        if (stepCurveActive) {
+            p.setDeltaMovement(AirStrafePhysics.stepAirCurve(v, p.getYRot(), preStepSpeed, takeoffSpeed, stepYawDelta, stepSide));
+        }
+    }
+
+    private static void syncIfChanged(boolean airJump, byte mode) {
+        if (lastSentAir == airJump && lastSentMode == mode) return;
+        lastSentAir = airJump;
+        lastSentMode = mode;
+        PGNetwork.sendToServer(new AirStrafeSyncPacket(airJump, (float) takeoffSpeed, mode));
+    }
+}

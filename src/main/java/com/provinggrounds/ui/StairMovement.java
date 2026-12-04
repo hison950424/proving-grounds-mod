@@ -6,6 +6,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -43,9 +44,14 @@ public final class StairMovement {
     private static boolean wasOnGround;
     private static boolean wasOnRamp;
     private static boolean wasJumping;
+    private static long lastStepDownMs;
     private static double preX, preY, preZ;
 
     private StairMovement() {}
+
+    public static boolean recentlySteppedDown() {
+        return System.currentTimeMillis() - lastStepDownMs < 180L;
+    }
 
     private static boolean isEligible(LocalPlayer p) {
         if (p == null || p.isSpectator() || p.isPassenger() || p.getAbilities().flying) return false;
@@ -61,7 +67,7 @@ public final class StairMovement {
 
     private static boolean isRampBlock(Level level, BlockPos pos) {
         BlockState st = level.getBlockState(pos);
-        return isUprightStair(st) || SlabRampShapes.isRampBlock(level, pos, st);
+        return isUprightStair(st) || st.getBlock() instanceof SlabBlock || SlabRampShapes.isRampBlock(level, pos, st);
     }
 
     /** 檢查指定高度表面下方／所在處是否踩在樓梯或半磚斜坡方塊上。 */
@@ -110,11 +116,13 @@ public final class StairMovement {
         return 1.0 / Math.sqrt(1.0 + slope * slope);
     }
 
-    /** travel() 進入前記錄位置與地面／樓梯狀態，並依移動方向實際坡度補償水平輸入使 3D 速度與平地相同。 */
+    /** travel() 進入前記錄位置與地面／樓梯狀態，並同步套用空中旋轉跳／急停或斜坡水平縮放。 */
     public static Vec3 beforeTravelAndScale(LocalPlayer p, Vec3 travelVector) {
         preX = p.getX();
         preY = p.getY();
         preZ = p.getZ();
+
+        travelVector = ClientAirStrafe.beforeTravel(p, travelVector);
 
         if (!isEligible(p)) {
             wasOnGround = false;
@@ -152,14 +160,15 @@ public final class StairMovement {
         return new Vec3(hx * scale, travelVector.y, hz * scale);
     }
 
-    /** travel() 結束後檢查下樓梯落差貼地踏實，並同步 3D 移動距離以維持平地一致的晃動與腳步聲節奏。 */
+    /** travel() 結束後檢查下樓梯／下半磚平滑貼地（消除下拽力），並執行空中旋轉跳動量守恆收尾。 */
     public static void afterTravel(LocalPlayer p) {
+        ClientAirStrafe.afterTravel(p);
         if (!isEligible(p)) return;
 
         boolean snappedDown = false;
         if (wasOnGround && !wasJumping && !p.input.jumping && !p.onGround()) {
             Vec3 dm = p.getDeltaMovement();
-            if (dm.y <= 0.01) {
+            if (dm.y <= 0.02) {
                 Vec3 snap = Entity.collideBoundingBox(
                     p, new Vec3(0.0, -MAX_STEP_DOWN, 0.0), p.getBoundingBox(), p.level(), List.of());
                 if (snap.y < -1.0e-4 && snap.y > -(MAX_STEP_DOWN - 0.002)
@@ -177,6 +186,7 @@ public final class StairMovement {
                     p.setOnGround(true);
                     p.fallDistance = 0.0f;
                     snappedDown = true;
+                    lastStepDownMs = System.currentTimeMillis();
                 }
             }
         }

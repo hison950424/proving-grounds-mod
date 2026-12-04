@@ -29,7 +29,8 @@
     "TaczDiveAimMixin",
     "LrDiveMeleeMixin",
     "LrMeleeReachMixin",
-    "DashSpeedCapMixin"
+    "DashSpeedCapMixin",
+    "AirStepHeightMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -40,6 +41,7 @@
     "ItemInHandLayerMixin",
     "EntityTurnMixin",
     "StairMovementMixin",
+    "CameraSmoothMixin",
     "DamageSoundMixin",
     "ContainerScreenBgMixin",
     "GuiGraphicsFillMixin",

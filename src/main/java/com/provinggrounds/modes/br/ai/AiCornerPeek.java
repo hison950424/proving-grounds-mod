@@ -1,6 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.core.AirStrafePhysics;
 import com.provinggrounds.core.ProneManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -38,9 +39,9 @@ final class AiCornerPeek {
     private boolean active;
     private Variant variant = Variant.NORMAL_PEEK;
     @Nullable private java.util.UUID enemyId;
-    private Vec3 enemy = Vec3.ZERO, dest = Vec3.ZERO, dir = Vec3.ZERO;
-    private long startedAt, cooldownUntil, proneHold, crouchHold, jumpTick = -100;
-    private boolean jumped;
+    private Vec3 enemy = Vec3.ZERO, dest = Vec3.ZERO, dir = Vec3.ZERO, originPos = Vec3.ZERO;
+    private long startedAt, cooldownUntil, proneHold, crouchHold, jumpTick = -100, airReturnUntil;
+    private boolean jumped, airReturnEnabled;
 
     AiCornerPeek(AiBrain brain) {
         this.brain = brain;
@@ -95,10 +96,18 @@ final class AiCornerPeek {
         }
         enemy = pos;
         enemyId = id;
+        originPos = self.position();
         variant = chooseVariant(pos.distanceTo(self.position()));
+        airReturnEnabled = false;
+        if (variant == Variant.JUMP_PEEK) {
+            AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
+            airReturnEnabled = (tier == AiDifficultyResolver.Tier.NIGHTMARE && self.getRandom().nextFloat() < 0.45f)
+                || (tier == AiDifficultyResolver.Tier.STRONG && self.getRandom().nextFloat() < 0.25f);
+        }
         active = true;
         startedAt = now;
         jumped = false;
+        airReturnUntil = 0;
         AiMatchStatsTracker.peekTriggered(self.getUUID(), variant, now);
         return true;
     }
@@ -208,6 +217,9 @@ final class AiCornerPeek {
             jumpTick = now;
             if (variant == Variant.JUMP_PRONE_DIVE_PEEK) ProneManager.setMoveIntent(self, dir); // AM-03：沿轉角開口方向飛撲
         }
+        if (variant == Variant.JUMP_PEEK && airReturnEnabled && jumped && !self.onGround() && now - jumpTick >= 4) {
+            airReturnUntil = now + 12;
+        }
         if (variant == Variant.JUMP_PRONE_DIVE_PEEK && jumped && !self.onGround() && now - jumpTick >= 1 && now - jumpTick <= 3) {
             proneHold = now + 40; // 離地 1～2 tick 後空中趴下 → ProneManager 啟動 AH-01 飛撲
         }
@@ -225,8 +237,20 @@ final class AiCornerPeek {
         cooldownUntil = brain.now + 40 + self.getRandom().nextInt(21);
     }
 
+    /** Phase 1 [P1-01]：高難度 AI 跳拉偵察或誘槍後，於滯空中透過空中急停／弧線折返掩體後方。 */
+    void tickAirReturn() {
+        if (brain.now > airReturnUntil || self.onGround()) {
+            if (self.onGround()) airReturnUntil = 0;
+            return;
+        }
+        AirStrafePhysics.applyAiPeekAirReturn(self, originPos);
+    }
+
     private void abort() {
         if (!active) return;
+        if (variant == Variant.JUMP_PEEK && airReturnEnabled && jumped && !self.onGround()) {
+            airReturnUntil = brain.now + 12;
+        }
         // 被交戰接手：拉出後趴下型在取得視線的當下趴下
         if (variant == Variant.PEEK_THEN_PRONE && enemyId != null) {
             AiSenses.Contact c = brain.senses.contacts.get(enemyId);

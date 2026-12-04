@@ -161,6 +161,8 @@ public final class PGNetwork {
             DiveStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 空中趴下移動規則（計畫書 AM）
         CHANNEL.registerMessage(id++, SpawnShieldPacket.class, SpawnShieldPacket::encode, SpawnShieldPacket::decode,
             SpawnShieldPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 團隊死鬥重生區保護（計畫書 AP-08）
+        CHANNEL.registerMessage(id++, AirStrafeSyncPacket.class, AirStrafeSyncPacket::encode, AirStrafeSyncPacket::decode,
+            AirStrafeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // Phase 1 空中旋轉跳／stepHeight 雙端同步
 
     }
 
