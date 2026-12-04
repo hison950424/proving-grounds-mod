@@ -78,6 +78,7 @@ public final class ClientModEvents {
             com.provinggrounds.registry.PGBlocks.PARACHUTE.get(),
             new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "open"),
             (stack, level, entity, seed) -> com.provinggrounds.item.ParachuteItem.isOpen(stack) ? 1f : 0f));
+        com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play);
     }
 
 

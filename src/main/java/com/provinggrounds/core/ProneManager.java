@@ -238,6 +238,7 @@ public final class ProneManager {
     public static void onLogout(ServerPlayer p) {
         if (PRONE.remove(p.getUUID())) dirty = true;
         forget(p.getUUID());
+        Footsteps.clearServerPlayer(p.getUUID());
     }
 
     /** 新登入的玩家要知道誰正在趴著。 */
@@ -279,8 +280,11 @@ public final class ProneManager {
             Air air = DIVING.get(sid);
             if (air != null) {
                 if (grounded || !PRONE.contains(sid) || sp.isFallFlying()) {
+                    if (air.dive() && sp.onGround()) {
+                        Footsteps.playLanding(sp, true);
+                        DiveLock.startLandCooldown(sp); // AP-09：碰地後 5 tick 不能用武器
+                    }
                     DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
-                    if (air.dive() && sp.onGround()) DiveLock.startLandCooldown(sp); // AP-09：碰地後 5 tick 不能用武器
                 } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
                     applyAirPhysics(sp, air);
                     if (air.dive()) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDiveAirborne(sid, server.getTickCount()); // AN：露頭開火從落地起算

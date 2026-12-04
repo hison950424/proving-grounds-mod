@@ -43,7 +43,7 @@ public abstract class EntitySpecialMixin {
 
     @Inject(method = { "playMuffledStepSound", "m_280568_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$silentMuffled(BlockState state, BlockPos pos, CallbackInfo ci) {
-        if (SpecialHooks.silent((Entity) (Object) this)) ci.cancel();
+        if (SpecialHooks.silent((Entity) (Object) this) || (Object) this instanceof net.minecraft.world.entity.player.Player) ci.cancel();
     }
 
     @Inject(method = { "playSwimSound", "m_5625_" }, at = @At("HEAD"), cancellable = true, remap = false)

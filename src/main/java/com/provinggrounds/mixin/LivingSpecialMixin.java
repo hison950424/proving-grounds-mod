@@ -18,6 +18,12 @@ public abstract class LivingSpecialMixin {
 
     @Inject(method = { "playBlockFallSound", "m_21229_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$silentFall(CallbackInfo ci) {
-        if (SpecialHooks.silent((LivingEntity) (Object) this)) ci.cancel();
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (SpecialHooks.silent(self)) {
+            ci.cancel();
+        } else if (self instanceof net.minecraft.world.entity.player.Player p) {
+            com.provinggrounds.core.Footsteps.playLandingFromVanillaFall(p);
+            ci.cancel();
+        }
     }
 }

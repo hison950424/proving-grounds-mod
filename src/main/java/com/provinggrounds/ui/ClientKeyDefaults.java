@@ -35,19 +35,23 @@ public final class ClientKeyDefaults {
     private static boolean checked;
 
     /**
-     * 聲音方向更準：第一次開新版遊戲時幫玩家打開原版的「方向性音訊」（選項 → 音效 → 方向性音訊，HRTF），
-     * 戴耳機時前後、上下的聲音方向更容易分辨。之後玩家自己關掉不會再被打開。
+     * Phase 3 [P3-01]：強制關閉原版定向音效（OpenAL HRTF），消除空間相位染色與金屬刺耳感。
+     * 客戶端初始化、進入對局或從設定頁面切回時均鎖定為 false。
      */
+    public static void enforceDirectionalAudioOff(Minecraft mc) {
+        if (mc == null || mc.options == null) return;
+        try {
+            if (mc.options.directionalAudio().get()) {
+                mc.options.directionalAudio().set(false);
+                mc.options.save();
+                mc.getSoundManager().reload();
+                ProvingGroundsMod.LOGGER.info("Disabled directional audio (HRTF) per Phase 3 audio spec.");
+            }
+        } catch (RuntimeException ignored) {}
+    }
+
     private static void applyDirectionalAudio(Minecraft mc) {
-        if (PGClientConfig.CLIENT.directionalAudioApplied.get()) return;
-        if (!mc.options.directionalAudio().get()) {
-            mc.options.directionalAudio().set(true);
-            mc.options.save();
-            mc.getSoundManager().reload(); // 重新開啟音效裝置才會生效
-        }
-        PGClientConfig.CLIENT.directionalAudioApplied.set(true);
-        PGClientConfig.CLIENT.directionalAudioApplied.save();
-        ProvingGroundsMod.LOGGER.info("Enabled directional audio (HRTF).");
+        enforceDirectionalAudioOff(mc);
     }
 
     /**

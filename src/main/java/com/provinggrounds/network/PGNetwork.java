@@ -165,6 +165,8 @@ public final class PGNetwork {
             AirStrafeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // Phase 1 空中旋轉跳／stepHeight 雙端同步
         CHANNEL.registerMessage(id++, ArmorShieldSyncPacket.class, ArmorShieldSyncPacket::encode, ArmorShieldSyncPacket::decode,
             ArmorShieldSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 2 四部位進化護甲與碎甲遮罩同步
+        CHANNEL.registerMessage(id++, TacticalStepPacket.class, TacticalStepPacket::encode, TacticalStepPacket::decode,
+            TacticalStepPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 3 三段式空間腳步與落地音效同步
 
     }
 

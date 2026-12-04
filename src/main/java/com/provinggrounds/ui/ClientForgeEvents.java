@@ -45,6 +45,7 @@ public final class ClientForgeEvents {
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+        ClientKeyDefaults.enforceDirectionalAudioOff(mc);
         if (mc.player != null) {
             int draft = com.provinggrounds.client.ClientLobbyData.consumePendingDraft();
             var lobby = com.provinggrounds.client.ClientLobbyData.get();
@@ -114,6 +115,9 @@ public final class ClientForgeEvents {
         sneakWasDown = sneakDown;
         updateCrawlPoses(mc);
         syncBodyYaw(mc);
+        if (mc.player != null) {
+            com.provinggrounds.core.Footsteps.tickClientLanding(mc.player, com.provinggrounds.client.ClientDiveData.diving());
+        }
     }
 
     private static long lastProneRequest = 0;
@@ -258,10 +262,25 @@ public final class ClientForgeEvents {
         com.provinggrounds.client.ArenaCampPreview.clear();
         ClientAirStrafe.clear();
         com.provinggrounds.client.ClientArmorState.clear();
+        com.provinggrounds.core.Footsteps.clearClient();
         StairCamera.clear();
         com.provinggrounds.core.WallClimb.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();
         FORCED_CRAWL.clear();
+    }
+
+    /** 進入伺服器或離開選項／音效設定畫面時，強制鎖定關閉原版定向音效（OpenAL HRTF）。 */
+    @SubscribeEvent
+    public static void onClientLogin(ClientPlayerNetworkEvent.LoggingIn event) {
+        ClientKeyDefaults.enforceDirectionalAudioOff(Minecraft.getInstance());
+    }
+
+    @SubscribeEvent
+    public static void onScreenClosing(net.minecraftforge.client.event.ScreenEvent.Closing event) {
+        if (event.getScreen() instanceof net.minecraft.client.gui.screens.SoundOptionsScreen
+                || event.getScreen() instanceof net.minecraft.client.gui.screens.OptionsScreen) {
+            ClientKeyDefaults.enforceDirectionalAudioOff(Minecraft.getInstance());
+        }
     }
 
     /** 客戶端指令 /pgwalk：說明開著介面時會不會接管移動鍵、不接管的原因（只顯示給自己）。 */
