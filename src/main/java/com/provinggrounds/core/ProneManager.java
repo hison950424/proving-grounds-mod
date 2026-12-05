@@ -211,7 +211,8 @@ public final class ProneManager {
         }
         Air air = new Air(moving, dir, Math.max(BASE_MIN, Math.min(BASE_MAX, speed)));
         DIVING.put(id, air);
-        if (moving) { // 計畫書 AN-01：進入飛撲當下收鏡、取消換彈、中斷非投擲道具的讀條
+        if (moving) { // AT-04/05：進入飛撲時結束蹬牆跳殘留、收鏡、取消換彈、中斷非投擲道具讀條
+            WallClimb.onEnterDiveServer(p);
             com.provinggrounds.compat.GunCompat.cancelGunAction(p);
             if (p.isUsingItem() && !DiveLock.throwable(p.getUseItem())) p.stopUsingItem();
         }
@@ -225,9 +226,10 @@ public final class ProneManager {
     /** AI（伺服器端移動）逐 tick 套用；玩家由客戶端 ClientDive 套用同一套公式。 */
     private static void applyAirPhysics(ServerPlayer p, Air air) {
         net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
-        double y = v.y - 0.08; // 2.0x 重力
+        double y = v.y - WallMovementMath.TACTICAL_EXTRA_GRAVITY; // AT-05：1.5x 重力（-0.12 blocks/tick²）
         if (air.dive()) {
-            p.setDeltaMovement(DiveLock.capHorizontal(new net.minecraft.world.phys.Vec3(air.dir().x * air.base() * 3.0, y, air.dir().z * air.base() * 3.0))); // AP-11
+            double s = WallMovementMath.DIVE_HORIZ_SPEED;
+            p.setDeltaMovement(DiveLock.capHorizontal(new net.minecraft.world.phys.Vec3(air.dir().x * s, y, air.dir().z * s)));
         } else {
             double sin = Math.sin(Math.toRadians(p.getYRot())), cos = Math.cos(Math.toRadians(p.getYRot()));
             double x = p.xxa * cos - p.zza * sin, z = p.zza * cos + p.xxa * sin;

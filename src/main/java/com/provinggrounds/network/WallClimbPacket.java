@@ -10,44 +10,56 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: WallClimbPacket.java
- * 目的: 客戶端 → 伺服器：窺探（AT-01）、攀爬（AT-02）、貼牆滑行（AT-03）請求與結束同步封包。
+ * 目的: 客戶端 → 伺服器：窺探（AT-01）、攀爬（AT-02）、貼牆滑行（AT-03）、蹬牆跳（AT-04）請求與結束同步封包。
  */
-public record WallClimbPacket(BlockPos wallPos, float yaw, byte action) {
+public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float strafe, float fwd) {
 
     public static final byte ACTION_START       = 0;
     public static final byte ACTION_CANCEL      = 1;
     public static final byte ACTION_DROP        = 2;
     public static final byte ACTION_START_SLIDE = 3;
     public static final byte ACTION_END_SLIDE   = 4;
+    public static final byte ACTION_WALL_JUMP   = 5;
 
-    /** 主動取消窺探／攀爬並彈離牆面（A/S/D）。 */
+    public WallClimbPacket(BlockPos wallPos, float yaw, byte action) {
+        this(wallPos, yaw, action, 0.0f, 0.0f);
+    }
+
+    /** 主動取消（保留舊路徑備援）。 */
     public static WallClimbPacket cancel() {
-        return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_CANCEL);
+        return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_CANCEL, 0.0f, 0.0f);
     }
 
     /** AT-01 / AT-03：窺探或貼牆滑行中按跳躍鍵鬆手（或 60 ticks 超時）進入自由落體鎖定。 */
     public static WallClimbPacket drop() {
-        return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_DROP);
+        return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_DROP, 0.0f, 0.0f);
     }
 
     /** AT-03：貼近 >= 3.5 格高牆進入貼牆滑行。 */
     public static WallClimbPacket slide(BlockPos wallPos, float yaw) {
-        return new WallClimbPacket(wallPos, yaw, ACTION_START_SLIDE);
+        return new WallClimbPacket(wallPos, yaw, ACTION_START_SLIDE, 0.0f, 0.0f);
     }
 
     /** AT-03：貼牆滑行因觸地或滑離牆體自然結束（無自由落體鎖）。 */
     public static WallClimbPacket slideStop() {
-        return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_END_SLIDE);
+        return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_END_SLIDE, 0.0f, 0.0f);
+    }
+
+    /** AT-04：依當前 LookYaw 與方向鍵觸發蹬牆跳。 */
+    public static WallClimbPacket wallJump(float lookYaw, float strafe, float fwd) {
+        return new WallClimbPacket(BlockPos.ZERO, lookYaw, ACTION_WALL_JUMP, strafe, fwd);
     }
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeBlockPos(wallPos);
         buf.writeFloat(yaw);
         buf.writeByte(action);
+        buf.writeFloat(strafe);
+        buf.writeFloat(fwd);
     }
 
     public static WallClimbPacket decode(FriendlyByteBuf buf) {
-        return new WallClimbPacket(buf.readBlockPos(), buf.readFloat(), buf.readByte());
+        return new WallClimbPacket(buf.readBlockPos(), buf.readFloat(), buf.readByte(), buf.readFloat(), buf.readFloat());
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
@@ -59,6 +71,7 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action) {
                     case ACTION_CANCEL -> WallClimb.cancelServerByInput(sender);
                     case ACTION_START_SLIDE -> WallClimb.startSlideServer(sender, wallPos, yaw);
                     case ACTION_END_SLIDE -> WallClimb.endSlideClean(sender);
+                    case ACTION_WALL_JUMP -> WallClimb.startWallJumpServer(sender, yaw, strafe, fwd);
                     default -> WallClimb.startServer(sender, wallPos, yaw);
                 }
             }

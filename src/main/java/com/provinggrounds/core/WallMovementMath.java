@@ -10,6 +10,8 @@ import net.minecraft.util.Mth;
  *   3. [AT-02] 攀爬：大逃殺 1.5 ～ 3.0 格高牆、完成瞬間依牆頂淨空四段適配（0.5 轉窺探、1.0 趴下無額外冷卻、1.5 蹲下、>= 2.0 站立）。
  *   4. [AT-03] 貼牆滑行：>= 3.5 格高牆等速 -0.08 blocks/tick 下滑，上限 60 ticks (3.0 秒) 後進入自由落體鎖。
  *   5. 牆面廣角視角鎖：以牆面外法線反方向（面朝牆面）為中心左右各 72.5°（總廣角 145°）。
+ *   6. [AT-04] 蹬牆跳：依當前 LookYaw 與移動輸入映射（朝牆內則沿牆面法線向外偏折 >= 35°）、抬升 1.0 格、平地最大距離 2.5 格、1.5x 重力（-0.12/t²）、固定 3 格標準推牆動畫。
+ *   7. [AT-05] 飛撲：平地最大距離校準為 3.5 格、1.5x 重力（-0.12/t²），全程鎖向且嚴格禁止連鎖身法。
  */
 public final class WallMovementMath {
 
@@ -41,6 +43,29 @@ public final class WallMovementMath {
     /** 全域規則 3：牆面接觸廣角視角鎖（總廣角 145° = ±72.5°）。 */
     public static final float WALL_VIEW_TOTAL_ANGLE_DEG = 145.0f;
     public static final float WALL_VIEW_HALF_ANGLE_DEG = WALL_VIEW_TOTAL_ANGLE_DEG * 0.5f;
+
+    /** [AT-04] / [AT-05] 統一滯空重力（原版 0.08 × 1.5 = 0.12 blocks/tick²，需於原版外額外施加 -0.04）。 */
+    public static final double VANILLA_GRAVITY = 0.08;
+    public static final double VANILLA_VERTICAL_DRAG = 0.98;
+    public static final double TACTICAL_GRAVITY_MULTIPLIER = 1.5;
+    public static final double TACTICAL_EXTRA_GRAVITY = VANILLA_GRAVITY * (TACTICAL_GRAVITY_MULTIPLIER - 1.0); // 0.04
+
+    /** [AT-04] 蹬牆跳軌道與動畫常數：抬升 1.0 格、平地最大距離 2.5 格、最小向外偏折 35°、標準 3 格高推牆動畫 8 ticks。 */
+    public static final double WALL_JUMP_TARGET_HEIGHT = 1.0;
+    public static final double WALL_JUMP_TARGET_DISTANCE = 2.5;
+    public static final double WALL_JUMP_DEFLECT_MIN_DEG = 35.0;
+    public static final int WALL_JUMP_ANIM_TICKS = 8;
+    public static final double WALL_JUMP_INITIAL_VY = solveInitialVyForHeight(WALL_JUMP_TARGET_HEIGHT, TACTICAL_EXTRA_GRAVITY);
+    public static final double WALL_JUMP_FLAT_AIR_TICKS = simulateFlatAirTicks(WALL_JUMP_INITIAL_VY, TACTICAL_EXTRA_GRAVITY);
+    public static final double WALL_JUMP_HORIZ_SPEED = WALL_JUMP_TARGET_DISTANCE / WALL_JUMP_FLAT_AIR_TICKS;
+
+    /** [AT-05] 飛撲軌道常數：平地起跳至觸地最大水平距離精準校準為 3.5 格（1.5x 重力下）。 */
+    public static final double DIVE_TARGET_DISTANCE = 3.5;
+    public static final double DIVE_REFERENCE_TAKEOFF_VY = 0.42;
+    public static final double DIVE_FLAT_AIR_TICKS = simulateFlatAirTicks(DIVE_REFERENCE_TAKEOFF_VY, TACTICAL_EXTRA_GRAVITY);
+    public static final double DIVE_HORIZ_SPEED = DIVE_TARGET_DISTANCE / DIVE_FLAT_AIR_TICKS;
+
+    public record HorizontalDir(double x, double z) {}
 
     /** 攀爬完成後的姿態結果。 */
     public enum PostClimbPose {
@@ -129,5 +154,102 @@ public final class WallMovementMath {
     public static boolean shouldClearFreeFallLock(boolean onGround, boolean inWater, boolean onClimbable,
                                                   boolean spectator, boolean flying) {
         return onGround || inWater || onClimbable || spectator || flying;
+    }
+
+    /** 由「牆面法線反方向（面朝牆內 Yaw）」還原單位牆面外法線 (指向牆外)。 */
+    public static WallNormal wallOutwardNormalFromInwardYaw(float inwardYaw) {
+        double rad = Math.toRadians(inwardYaw);
+        // 面向牆內為 (-sin, cos)，則牆面外法線（指向牆外）為 (+sin, -cos)
+        double nx = Math.sin(rad);
+        double nz = -Math.cos(rad);
+        double len = Math.hypot(nx, nz);
+        if (len < 1.0e-6) return new WallNormal(0.0, 1.0, inwardYaw);
+        nx /= len;
+        nz /= len;
+        return new WallNormal(nx, nz, inwardYaw);
+    }
+
+    /**
+     * [AT-04] 依「玩家當前視角朝向 (LookYaw)」與移動鍵輸入計算蹬牆跳水平單位方向：
+     * - 視角看向左側並按前進 (W) -> 往左方彈射；按 A/D/S 亦依當前 LookYaw 映射。
+     * - 若目標向量朝向牆體內部（或與牆面夾角小於 35°），沿牆面外法線向外偏折至少 35°。
+     */
+    public static HorizontalDir resolveWallJumpDirection(float lookYaw, float strafe, float fwd,
+                                                         double wallOutwardX, double wallOutwardZ) {
+        double nLen = Math.hypot(wallOutwardX, wallOutwardZ);
+        double nx = nLen > 1.0e-6 ? wallOutwardX / nLen : 0.0;
+        double nz = nLen > 1.0e-6 ? wallOutwardZ / nLen : 1.0;
+
+        double rad = Math.toRadians(lookYaw);
+        double sin = Math.sin(rad);
+        double cos = Math.cos(rad);
+        double rawX = strafe * cos - fwd * sin;
+        double rawZ = fwd * cos + strafe * sin;
+        double rawLen = Math.hypot(rawX, rawZ);
+        double dx = rawLen > 1.0e-4 ? rawX / rawLen : nx;
+        double dz = rawLen > 1.0e-4 ? rawZ / rawLen : nz;
+
+        double dotOut = dx * nx + dz * nz;
+        double minDotOut = Math.sin(Math.toRadians(WALL_JUMP_DEFLECT_MIN_DEG));
+        if (dotOut >= minDotOut) {
+            return new HorizontalDir(dx, dz);
+        }
+
+        double tx = dx - dotOut * nx;
+        double tz = dz - dotOut * nz;
+        double tLen = Math.hypot(tx, tz);
+        if (tLen < 1.0e-4) {
+            return new HorizontalDir(nx, nz);
+        }
+        double ux = tx / tLen;
+        double uz = tz / tLen;
+        double cos35 = Math.cos(Math.toRadians(WALL_JUMP_DEFLECT_MIN_DEG));
+        double outX = ux * cos35 + nx * minDotOut;
+        double outZ = uz * cos35 + nz * minDotOut;
+        double outLen = Math.hypot(outX, outZ);
+        return outLen > 1.0e-6 ? new HorizontalDir(outX / outLen, outZ / outLen) : new HorizontalDir(nx, nz);
+    }
+
+    /** 模擬原版 LivingEntity.travel 垂直整合（發射 tick 設初速，後續每 tick 扣 extraGravity，travel 扣 0.08 再 ×0.98）的最高點高度。 */
+    public static double simulatePeakHeight(double initialVy, double extraGravity) {
+        double y = 0.0;
+        double vy = initialVy;
+        double peak = 0.0;
+        for (int t = 0; t < 120; t++) {
+            double vyPre = (t == 0) ? vy : (vy - extraGravity);
+            if (vyPre <= 0.0) break;
+            y += vyPre;
+            if (y > peak) peak = y;
+            vy = (vyPre - VANILLA_GRAVITY) * VANILLA_VERTICAL_DRAG;
+        }
+        return peak;
+    }
+
+    /** 模擬上述 1.5x 重力曲線由 y=0 起跳至落回 y=0 之總滯空 tick 數（線性內插觸地瞬間）。 */
+    public static double simulateFlatAirTicks(double initialVy, double extraGravity) {
+        double y = 0.0;
+        double vy = initialVy;
+        for (int t = 0; t < 200; t++) {
+            double vyPre = (t == 0) ? vy : (vy - extraGravity);
+            double nextY = y + vyPre;
+            if (nextY <= 0.0 && vyPre < 0.0) {
+                return t + (y / (-vyPre));
+            }
+            y = nextY;
+            vy = (vyPre - VANILLA_GRAVITY) * VANILLA_VERTICAL_DRAG;
+        }
+        return 8.0;
+    }
+
+    /** 二分搜尋求達到目標抬升高度所需的垂直初速度。 */
+    public static double solveInitialVyForHeight(double targetHeight, double extraGravity) {
+        double lo = 0.0;
+        double hi = 2.0;
+        for (int i = 0; i < 48; i++) {
+            double mid = 0.5 * (lo + hi);
+            if (simulatePeakHeight(mid, extraGravity) < targetHeight) lo = mid;
+            else hi = mid;
+        }
+        return 0.5 * (lo + hi);
     }
 }

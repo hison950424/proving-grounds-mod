@@ -45,8 +45,9 @@ public final class Hitbox {
     public static final float CLIMB_Z = 0.14f;
     public static final float CLIMB_LEAN_DEG = 26.0f;
 
-    /** 窺探／攀爬／貼牆滑行時身體前傾角度：低牆跨翻較直、高牆攀拉最斜、貼牆滑行貼近牆面微傾。 */
+    /** 窺探／攀爬／貼牆滑行／蹬牆跳時身體前傾角度（蹬牆跳固定標準 3 格推牆微仰）。 */
     public static float climbLeanDeg(int kind) {
+        if (kind == WallClimb.KIND_WALL_JUMP) return -12.0f;
         if (kind == WallClimb.KIND_SLIDE) return 8.0f;
         return kind == WallClimb.KIND_LOW ? 14.0f : kind == WallClimb.KIND_HIGH ? 36.0f : CLIMB_LEAN_DEG;
     }
@@ -378,6 +379,16 @@ public final class Hitbox {
                 p.leftArm.yRot  = 0.14f;
                 p.rightArm.zRot = 0.10f;
                 p.leftArm.zRot  = -0.10f;
+            } else if (in.climbKind() == WallClimb.KIND_WALL_JUMP) { // AT-04 蹬牆跳：統一 3 格標準雙手推牆收回姿勢
+                float pushX = Mth.lerp(smooth(t), PEEK_ARM_X, -0.35f);
+                p.rightArm.xRot = pushX;
+                p.leftArm.xRot  = pushX;
+                p.rightArm.yRot = -0.12f;
+                p.leftArm.yRot  = 0.12f;
+                p.rightArm.zRot = 0.18f;
+                p.leftArm.zRot  = -0.18f;
+                p.rightLeg.xRot = Mth.lerp(w, p.rightLeg.xRot, -0.85f);
+                p.leftLeg.xRot  = Mth.lerp(w, p.leftLeg.xRot,  -0.45f);
             }
 
             if (in.climbKind() == WallClimb.KIND_LOW) {

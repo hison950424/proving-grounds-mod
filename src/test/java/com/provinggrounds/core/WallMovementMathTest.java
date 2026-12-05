@@ -110,4 +110,53 @@ class WallMovementMathTest {
         assertTrue(WallMovementMath.shouldClearFreeFallLock(false, false, false, true, false));
         assertTrue(WallMovementMath.shouldClearFreeFallLock(false, false, false, false, true));
     }
+
+    @Test
+    void wallJumpTrajectoriesAchieveOneBlockRiseAndTwoPointFiveBlockDistanceAtOnePointFiveGravity() {
+        assertEquals(0.04, WallMovementMath.TACTICAL_EXTRA_GRAVITY, 1e-9);
+        assertEquals(1.5, WallMovementMath.TACTICAL_GRAVITY_MULTIPLIER, 1e-9);
+        assertEquals(8, WallMovementMath.WALL_JUMP_ANIM_TICKS);
+
+        double peak = WallMovementMath.simulatePeakHeight(
+            WallMovementMath.WALL_JUMP_INITIAL_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
+        assertEquals(1.0, peak, 0.02, "蹬牆跳應精準向上抬升 1.0 格");
+
+        double dist = WallMovementMath.WALL_JUMP_HORIZ_SPEED * WallMovementMath.WALL_JUMP_FLAT_AIR_TICKS;
+        assertEquals(2.5, dist, 0.02, "蹬牆跳平地基準最大水平距離應為 2.5 格");
+    }
+
+    @Test
+    void diveTrajectoriesCalibrateToThreePointFiveBlocksAtOnePointFiveGravity() {
+        double airTicks = WallMovementMath.simulateFlatAirTicks(
+            WallMovementMath.DIVE_REFERENCE_TAKEOFF_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
+        double dist = WallMovementMath.DIVE_HORIZ_SPEED * airTicks;
+        assertEquals(3.5, dist, 0.02, "飛撲平地基準最大水平距離應校準為 3.5 格");
+        assertTrue(WallMovementMath.DIVE_HORIZ_SPEED < 0.65,
+            "新版 3.5 格校準速度應取代舊版 13 格/秒 (0.65 blocks/tick)");
+        assertEquals(WallMovementMath.DIVE_HORIZ_SPEED, DiveLock.MAX_HORIZONTAL, 1e-9);
+    }
+
+    @Test
+    void wallJumpDirectionMapsRelativeToLookYawAndDeflectsOutOfWallByThirtyFiveDegrees() {
+        double minOutZ = Math.sin(Math.toRadians(35.0));
+
+        // 牆面在北側（外法線朝南 +Z）：視角看向左前方 (+110° 西北) 並按 W，應朝左方彈出且至少向外偏折 35°
+        WallMovementMath.HorizontalDir lookLeftW = WallMovementMath.resolveWallJumpDirection(110.0f, 0.0f, 1.0f, 0.0, 1.0);
+        assertTrue(lookLeftW.x() < -0.75, "看向左側按 W 應朝左(-X)彈出，x=" + lookLeftW.x());
+        assertEquals(minOutZ, lookLeftW.z(), 1e-4, "朝牆內向量應沿牆面法線向外偏折至少 35°");
+
+        // 視角看向右前方 (-110° 東北) 並按 W，應朝右(+X)彈出且至少向外偏折 35°
+        WallMovementMath.HorizontalDir lookRightW = WallMovementMath.resolveWallJumpDirection(-110.0f, 0.0f, 1.0f, 0.0, 1.0);
+        assertTrue(lookRightW.x() > 0.75, "看向右側按 W 應朝右(+X)彈出，x=" + lookRightW.x());
+        assertEquals(minOutZ, lookRightW.z(), 1e-4);
+
+        // 面朝北 (180°) 按 S（後退）應筆直遠離牆面 (+Z)
+        WallMovementMath.HorizontalDir straightBack = WallMovementMath.resolveWallJumpDirection(180.0f, 0.0f, -1.0f, 0.0, 1.0);
+        assertEquals(0.0, straightBack.x(), 1e-4);
+        assertEquals(1.0, straightBack.z(), 1e-4);
+
+        // 視角看向左前方 (+110°) 並按 A（自身左側）方向已遠離牆體 >35°，應保留原 LookYaw 相對方向
+        WallMovementMath.HorizontalDir lookLeftA = WallMovementMath.resolveWallJumpDirection(110.0f, 1.0f, 0.0f, 0.0, 1.0);
+        assertTrue(lookLeftA.z() > 0.85, "自身側向遠離牆體方向應維持原始映射");
+    }
 }

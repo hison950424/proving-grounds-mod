@@ -103,13 +103,12 @@ public final class ClientWallClimb {
             WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
             if (jumpPressed) {
                 if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
-            } else if (backPressed || leftPressed || rightPressed) {
-                float fwd = backDown ? -1.0f : 0.0f;
+            } else if (forwardPressed || backPressed || leftPressed || rightPressed) {
+                float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
                 float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
-                if (fwd == 0.0f && strafe == 0.0f) fwd = -1.0f;
-                if (cancelWithDash(p, strafe, fwd)) {
-                    in.forwardImpulse = fwd;
-                    in.leftImpulse = strafe;
+                if (triggerWallJump(p, strafe, fwd)) {
+                    in.forwardImpulse = 0.0f;
+                    in.leftImpulse = 0.0f;
                     in.jumping = false;
                     in.shiftKeyDown = false;
                     return;
@@ -126,25 +125,12 @@ public final class ClientWallClimb {
             WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
             if (jumpPressed) {
                 if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
-            }
-            in.forwardImpulse = 0.0f;
-            in.leftImpulse = 0.0f;
-            in.jumping = false;
-            in.shiftKeyDown = false;
-            if (p.isUsingItem()) p.stopUsingItem();
-            return;
-        }
-        if (WallClimb.isClientClimbing(p.getId())) {
-            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
-            boolean cancelTriggered = backPressed || leftPressed || rightPressed
-                || (backDown && WallClimb.clientClimbTick(p.getId()) >= 2);
-            if (cancelTriggered) {
-                float fwd = backDown ? -1.0f : 0.0f;
+            } else if (forwardPressed || backPressed || leftPressed || rightPressed) {
+                float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
                 float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
-                if (fwd == 0.0f && strafe == 0.0f) fwd = -1.0f;
-                if (cancelWithDash(p, strafe, fwd)) {
-                    in.forwardImpulse = fwd;
-                    in.leftImpulse = strafe;
+                if (triggerWallJump(p, strafe, fwd)) {
+                    in.forwardImpulse = 0.0f;
+                    in.leftImpulse = 0.0f;
                     in.jumping = false;
                     in.shiftKeyDown = false;
                     return;
@@ -156,6 +142,34 @@ public final class ClientWallClimb {
             in.shiftKeyDown = false;
             if (p.isUsingItem()) p.stopUsingItem();
             return;
+        }
+        if (WallClimb.isClientClimbing(p.getId())) {
+            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
+            boolean jumpInput = forwardPressed || backPressed || leftPressed || rightPressed
+                || (backDown && WallClimb.clientClimbTick(p.getId()) >= 2);
+            if (jumpInput) {
+                float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
+                float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
+                if (triggerWallJump(p, strafe, fwd)) {
+                    in.forwardImpulse = 0.0f;
+                    in.leftImpulse = 0.0f;
+                    in.jumping = false;
+                    in.shiftKeyDown = false;
+                    return;
+                }
+            }
+            in.forwardImpulse = 0.0f;
+            in.leftImpulse = 0.0f;
+            in.jumping = false;
+            in.shiftKeyDown = false;
+            if (p.isUsingItem()) p.stopUsingItem();
+            return;
+        }
+
+        boolean lockFlightSteer = WallClimb.isWallJumping(p) || com.provinggrounds.client.ClientDiveData.diving();
+        if (lockFlightSteer) {
+            in.forwardImpulse = 0.0f;
+            in.leftImpulse = 0.0f;
         }
 
         if (mc.screen != null || p.onGround() || p.onClimbable()) return;
@@ -187,16 +201,10 @@ public final class ClientWallClimb {
         PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
     }
 
-    /** 翻爬取消與窺探脫離共用：依方向鍵（相對目前視角）推離牆面並通知伺服器。 */
-    private static boolean cancelWithDash(LocalPlayer p, float strafe, float fwd) {
-        double len = Math.hypot(strafe, fwd);
-        double nx = strafe / len;
-        double nz = fwd / len;
-        float rad = p.getYRot() * ((float) Math.PI / 180.0F);
-        double sin = Math.sin(rad);
-        double cos = Math.cos(rad);
-        if (!WallClimb.cancelClientLocal(p, nx * cos - nz * sin, nz * cos + nx * sin)) return false;
-        PGNetwork.sendToServer(WallClimbPacket.cancel());
+    /** AT-04：依當前 LookYaw 與方向鍵輸入觸發蹬牆跳（雙端同步、不設自由落體鎖）。 */
+    private static boolean triggerWallJump(LocalPlayer p, float strafe, float fwd) {
+        if (!WallClimb.triggerWallJumpClientLocal(p, p.getYRot(), strafe, fwd)) return false;
+        PGNetwork.sendToServer(WallClimbPacket.wallJump(p.getYRot(), strafe, fwd));
         return true;
     }
 
@@ -214,7 +222,16 @@ public final class ClientWallClimb {
     public static void onRenderHand(RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || !WallClimb.isClientClimbing(p.getId())) return;
+        if (p == null) return;
+        if (!WallClimb.isClientClimbing(p.getId())) {
+            if (WallClimb.isJumpPushing(p)) {
+                event.setCanceled(true);
+                if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
+                    renderWallJumpArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+                }
+            }
+            return;
+        }
         if (WallClimb.isPeeking(p)) { // AT-01 窺探：雙手往前伸撐住牆頂
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
@@ -275,6 +292,17 @@ public final class ClientWallClimb {
         float tremble = Mth.sin((p.tickCount + pt) * 0.45f) * 0.012f * in;
         drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, tremble);
         drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, -tremble);
+    }
+
+    /** AT-04 蹬牆跳：固定 3 格標準雙手用力推牆動作（先伸推牆面，隨即收回）。 */
+    private static final float[] WJ_SHOVE_END = { 0.36f, -0.76f, -0.52f, 0.56f, -1.10f, -0.08f };
+
+    private static void renderWallJumpArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
+        float t = WallClimb.progress(p, pt);
+        float u = smooth(t);
+        float[] k = mix(PEEK_HOLD, WJ_SHOVE_END, u);
+        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, -0.02f, 0.0f);
+        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.02f, 0.0f);
     }
 
     private static void renderClimbArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float t, int kind) {
@@ -363,8 +391,14 @@ public final class ClientWallClimb {
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+        if (event.phase == TickEvent.Phase.START) {
+            if (mc.level != null && !mc.isPaused()) {
+                WallClimb.stepClientWallJump(mc.player);
+            }
+            return;
+        }
+        if (event.phase != TickEvent.Phase.END) return;
         if (mc.level == null) {
             jumpWas = false;
             forwardWas = false;
@@ -373,7 +407,7 @@ public final class ClientWallClimb {
             rightWas = false;
             return;
         }
-        WallClimb.tickRemoteClients(mc.player != null ? mc.player.getId() : -1);
+        WallClimb.tickRemoteClients(mc.player != null ? mc.player.getId() : -1, mc.player);
     }
 
     private static void triggerEquipRaise(Minecraft mc, LocalPlayer p) {

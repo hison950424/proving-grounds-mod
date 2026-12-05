@@ -60,12 +60,12 @@ public final class AirStrafePhysics {
         st.mode = mode;
     }
 
-    /** 雙端通用的基本互斥檢查（飛撲、攀爬、窺探衝刺、水中／梯子／鞘翅／飛行／趴下）。 */
+    /** 雙端通用的基本互斥檢查（飛撲、攀爬、蹬牆跳、窺探衝刺、水中／梯子／鞘翅／飛行／趴下）。 */
     public static boolean isBaseExcluded(Player p) {
         if (p == null || !p.isAlive() || p.isSpectator() || p.isPassenger()) return true;
         if (p.getAbilities().flying || p.isFallFlying() || p.isInWater() || p.isInLava() || p.onClimbable()) return true;
         if (PoseOverride.mustCrawl(p)) return true;
-        if (WallClimb.isClimbing(p) || DiveLock.dashing(p)) return true;
+        if (WallClimb.isClimbing(p) || WallClimb.isWallJumping(p) || DiveLock.dashing(p)) return true;
         if (!p.level().isClientSide && ProneManager.isMidairDiving(p)) return true;
         return false;
     }

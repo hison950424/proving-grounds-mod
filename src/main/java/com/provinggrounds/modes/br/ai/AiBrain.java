@@ -219,12 +219,20 @@ final class AiBrain {
             landedAt = now;
         }
         if (WallClimb.isClimbing(self)) { // 窺探／攀爬／貼牆滑行中雙手騰不出來
+            if (tryHighTierWallJumpDiveCombo()) {
+                return;
+            }
             self.zza = 0;
             self.xxa = 0;
             self.setJumping(false);
             state = (WallClimb.isPeeking(self) ? WallClimb.NAME_LEDGE_PEEK
                 : WallClimb.isSliding(self) ? WallClimb.NAME_WALL_SLIDE : WallClimb.NAME_WALL_CLIMB) + "中";
             return;
+        }
+        if (ProneManager.isMidairDiving(self)) {
+            state = WallClimb.NAME_DIVE + "中";
+        } else if (WallClimb.isWallJumping(self)) {
+            state = WallClimb.NAME_WALL_JUMP + "中";
         }
         nav.watchFall(now);
         status.update();
@@ -1740,6 +1748,7 @@ final class AiBrain {
 
     // ── 計畫書 AL-02／AL-03 ──
     private long nextEvasionSmoke, evadeDiveAt = -1000, microCooldown, stillSince = -1;
+    private long comboDiveAt = -1000, comboDiveCooldown;
     private Vec3 evadeDir = Vec3.ZERO, stillAt = Vec3.ZERO;
 
     /** AL-03：首次切進撤退打藥的瞬間：有煙且 80 tick 內沒封煙就封煙，否則敵人 25 格內可見、地形安全時朝遠離方向跳趴飛撲。 */
@@ -1775,8 +1784,56 @@ final class AiBrain {
         com.provinggrounds.core.ProneManager.setMoveIntent(self, d); // AM-03：撤退方向寫入飛撲採樣
     }
 
-    /** AL-03 撤退飛撲進行中：第 0 tick 起跳，1～3 tick 空中趴下（ProneManager 啟動 AH-01 飛撲）。 */
+    /** AT-05：[惡夢] 與 [強] 難度 AI 支援「攀爬／窺探 → 蹬牆跳脫離 → 空中接飛撲」連段機動。 */
+    private boolean tryHighTierWallJumpDiveCombo() {
+        if (WallClimb.isSliding(self) || now < comboDiveCooldown || WallClimb.serverActiveTick(self) < 3) return false;
+        AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
+        if (tier != AiDifficultyResolver.Tier.NIGHTMARE && tier != AiDifficultyResolver.Tier.STRONG) return false;
+        boolean threatened = self.hurtTime > 0 || (lastEnemyHit >= 0 && now - lastEnemyHit <= 20)
+            || senses.contacts.values().stream().anyMatch(c -> c.visible && c.pos.distanceToSqr(self.position()) <= 22.0 * 22.0);
+        if (!threatened || !ProneManager.canProneNow(self)) return false;
+
+        float base = self.getYRot();
+        float[] candidateOffsets = self.getRandom().nextBoolean() ? new float[] { 65.0f, -65.0f, 180.0f } : new float[] { -65.0f, 65.0f, 180.0f };
+        for (float off : candidateOffsets) {
+            float lookYaw = Mth.wrapDegrees(base + off);
+            Vec3 testDir = Vec3.directionFromRotation(0.0f, lookYaw);
+            if (!hasSafeDiveLanding(testDir)) continue;
+            Vec3 jumpDir = WallClimb.triggerAiWallJump(self, lookYaw, 0.0f, 1.0f);
+            if (jumpDir == null) continue;
+            nav.climbEnd = null;
+            nav.forceYaw = null;
+            comboDiveAt = now;
+            comboDiveCooldown = now + 100;
+            ProneManager.setMoveIntent(self, jumpDir);
+            state = WallClimb.NAME_WALL_JUMP + "中";
+            return true;
+        }
+        return false;
+    }
+
+    private boolean hasSafeDiveLanding(Vec3 dir) {
+        net.minecraft.server.level.ServerLevel level = self.serverLevel();
+        for (double dist : new double[] { 2.5, 4.0 }) {
+            net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(
+                self.getX() + dir.x * dist, self.getY(), self.getZ() + dir.z * dist);
+            boolean floor = false;
+            for (int dy = 0; dy <= 3 && !floor; dy++) {
+                net.minecraft.core.BlockPos b = at.below(dy + 1);
+                floor = level.getBlockState(b).isFaceSturdy(level, b, net.minecraft.core.Direction.UP)
+                    && !level.getFluidState(at.below(dy)).is(net.minecraft.tags.FluidTags.LAVA);
+            }
+            if (!floor) return false;
+        }
+        return true;
+    }
+
+    /** AL-03 撤退飛撲／AT-05 蹬牆跳接飛撲進行中：滯空第 1～3 tick 觸發空中趴下（ProneManager 啟動飛撲）。 */
     private void applyEvadeDive() {
+        if (now - comboDiveAt >= 1 && now - comboDiveAt <= 4 && WallClimb.isWallJumping(self) && !self.onGround()) {
+            wantProne = true;
+            return;
+        }
         long since = now - evadeDiveAt;
         if (since < 0 || since > 12 || (since > 4 && self.onGround())) return;
         move = evadeDir;

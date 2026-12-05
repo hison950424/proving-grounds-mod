@@ -42,6 +42,7 @@ import java.util.function.Consumer;
  *   3. [AT-02] 攀爬（大逃殺）：1.5 ～ 3.0 格牆面，翻越完成依牆頂淨空四段適配（0.5 轉窺探、1.0 趴下無額外冷卻、1.5 蹲下、>= 2.0 站立）。
  *   4. [AT-03] 貼牆滑行：滯空（非飛撲、非自由落體鎖）貼近 >= 3.5 格高牆時自動觸發，等速 -0.08 blocks/tick 下滑，上限 60 ticks 後進入自由落體鎖。
  *   5. 牆面接觸 145° 廣角視角鎖：窺探、攀爬、貼牆滑行期間限制在牆面法線反方向 ±72.5° 內。
+ *   6. [AT-04] 蹬牆跳：窺探／攀爬中／貼牆滑行時依當前 LookYaw 與移動鍵觸發，抬升 1.0 格、平地最大距離 2.5 格、1.5x 重力、固定 3 格推牆動畫、無自由落體鎖且可空中連鎖。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class WallClimb {
@@ -55,11 +56,12 @@ public final class WallClimb {
 
     /** 三種攀爬：低牆快速跨翻（< 2 格）、標準雙手撐起（2～2.5 格）、高牆全力攀拉（> 2.5 格，或已滯空 0.5 秒以上）。 */
     public static final int KIND_LOW = 0, KIND_MID = 1, KIND_HIGH = 2;
-    /** 計畫書 AT-01：窺探懸掛；AT-03：貼牆滑行。 */
-    public static final int KIND_PEEK = 3, KIND_SLIDE = 4;
+    /** 計畫書 AT-01：窺探懸掛；AT-03：貼牆滑行；AT-04：蹬牆跳統一推牆動畫（固定 3 格高標準規格）。 */
+    public static final int KIND_PEEK = 3, KIND_SLIDE = 4, KIND_WALL_JUMP = 5;
     public static final int PEEK_TICKS = WallMovementMath.PEEK_MAX_TICKS;
     public static final int SLIDE_TICKS = WallMovementMath.WALL_SLIDE_MAX_TICKS;
     public static final double SLIDE_DESCENT_SPEED = WallMovementMath.WALL_SLIDE_DESCENT_SPEED;
+    public static final int WALL_JUMP_ANIM_TICKS = WallMovementMath.WALL_JUMP_ANIM_TICKS;
     public static final int PEEK_RISE_TICKS = 5, PEEK_COOLDOWN_TICKS = 15, SLIDE_COOLDOWN_TICKS = 10;
     /** 窺探時眼睛高出牆頂緣面的距離。 */
     public static final double PEEK_EYE_ABOVE = 0.30;
@@ -123,6 +125,31 @@ public final class WallClimb {
         }
     }
 
+    /** AT-04：蹬牆跳滯空鎖向軌道與推牆動畫狀態。 */
+    private static final class WallJumpFlight {
+        final BlockPos wallPos;
+        final double vx;
+        final double vz;
+        int ticks;
+
+        WallJumpFlight(BlockPos wallPos, double vx, double vz) {
+            this.wallPos = wallPos;
+            this.vx = vx;
+            this.vz = vz;
+        }
+    }
+
+    private static final class JumpAnimState {
+        final float yaw;
+        final int duration;
+        int tick;
+
+        JumpAnimState(float yaw, int duration) {
+            this.yaw = yaw;
+            this.duration = duration;
+        }
+    }
+
     private static final Map<UUID, ClimbState> SERVER_ACTIVE = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> SERVER_COOLDOWN = new ConcurrentHashMap<>();
     /** Z-03：衝刺到期的遊戲 tick（伺服器）。 */
@@ -132,11 +159,15 @@ public final class WallClimb {
     private static final java.util.Set<UUID> SERVER_FREE_FALL_LOCKED = ConcurrentHashMap.newKeySet();
     /** [AT-02] 攀爬完成於 1.5 ～ < 2.0 格淨空時的短暫蹲下保持（伺服器遊戲刻）。 */
     private static final Map<UUID, Long> SERVER_POST_CROUCH_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, WallJumpFlight> SERVER_JUMP_FLIGHT = new ConcurrentHashMap<>();
+    private static final Map<UUID, JumpAnimState> SERVER_JUMP_ANIM = new ConcurrentHashMap<>();
 
     private static final Map<Integer, ClimbState> CLIENT_ACTIVE = new ConcurrentHashMap<>();
     private static final Map<Integer, Double> CLIENT_GROUND_Y = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> SERVER_AIR = new ConcurrentHashMap<>();
     private static final Map<Integer, Integer> CLIENT_AIR = new ConcurrentHashMap<>();
+    private static final Map<Integer, JumpAnimState> CLIENT_JUMP_ANIM = new ConcurrentHashMap<>();
+    private static volatile @Nullable WallJumpFlight clientJumpFlight;
     private static volatile boolean clientFreeFallLocked;
     private static volatile long clientPostCrouchUntilMs;
     private static volatile long clientCooldownUntilMs;
@@ -174,6 +205,23 @@ public final class WallClimb {
         if (!(e instanceof Player p)) return false;
         ClimbState s = p.level().isClientSide ? CLIENT_ACTIVE.get(p.getId()) : SERVER_ACTIVE.get(p.getUUID());
         return s != null && s.slide();
+    }
+
+    /** 雙端通用：是否正在蹬牆跳滯空鎖向飛行中（AT-04）。 */
+    public static boolean isWallJumping(Entity e) {
+        if (!(e instanceof Player p)) return false;
+        if (p.level().isClientSide) {
+            return p.isLocalPlayer() && clientJumpFlight != null;
+        }
+        return SERVER_JUMP_FLIGHT.containsKey(p.getUUID());
+    }
+
+    /** 雙端通用：是否正在播放標準 3 格蹬牆跳推牆雙手動畫（固定 8 ticks）。 */
+    public static boolean isJumpPushing(Player p) {
+        if (p == null) return false;
+        return p.level().isClientSide
+            ? CLIENT_JUMP_ANIM.containsKey(p.getId())
+            : SERVER_JUMP_ANIM.containsKey(p.getUUID());
     }
 
     /** 雙端通用：是否處於自由落體鎖定中（窺探／貼牆滑行超時或鬆手後，落地前禁止吸附）。 */
@@ -237,10 +285,14 @@ public final class WallClimb {
         if (p.getDeltaMovement().y > 0.02) return null;
         if (p.level().isClientSide) {
             if (!p.isLocalPlayer() || CLIENT_ACTIVE.containsKey(p.getId()) || System.currentTimeMillis() < clientCooldownUntilMs) return null;
+            WallJumpFlight jf = clientJumpFlight;
+            if (jf != null && jf.ticks < 3) return null;
         } else {
             if (SERVER_ACTIVE.containsKey(p.getUUID())) return null;
             Long cd = SERVER_COOLDOWN.get(p.getUUID());
             if (cd != null && p.level().getGameTime() < cd) return null;
+            WallJumpFlight jf = SERVER_JUMP_FLIGHT.get(p.getUUID());
+            if (jf != null && jf.ticks < 3) return null;
         }
 
         double rad = Math.toRadians(p.getYRot());
@@ -517,10 +569,16 @@ public final class WallClimb {
         return wallHeight < 1.95 ? KIND_LOW : KIND_MID;
     }
 
-    /** 目前翻爬的種類（沒在翻爬 = 標準）。 */
+    /** 目前所處動作種類（包含牆面動作與標準 3 格蹬牆跳動畫）。 */
     public static int kind(Player p) {
-        ClimbState s = p.level().isClientSide ? CLIENT_ACTIVE.get(p.getId()) : SERVER_ACTIVE.get(p.getUUID());
-        return s == null ? KIND_MID : s.kind;
+        if (p.level().isClientSide) {
+            ClimbState s = CLIENT_ACTIVE.get(p.getId());
+            if (s != null) return s.kind;
+            return CLIENT_JUMP_ANIM.containsKey(p.getId()) ? KIND_WALL_JUMP : KIND_MID;
+        }
+        ClimbState s = SERVER_ACTIVE.get(p.getUUID());
+        if (s != null) return s.kind;
+        return SERVER_JUMP_ANIM.containsKey(p.getUUID()) ? KIND_WALL_JUMP : KIND_MID;
     }
 
     private static boolean canStartBase(Player p) {
@@ -592,10 +650,10 @@ public final class WallClimb {
         return Mth.clamp(tAbs / (float) s.stowTicks, 0.0f, 1.0f);
     }
 
-    /** 雙手是否已完成收起物品並騰出來攀爬（第一／三人稱隱藏手上物品、HumanoidArms/Hitbox 收起持槍姿勢）。 */
+    /** 雙手是否已完成收起物品並騰出牆面動作或蹬牆跳推牆（第一／三人稱隱藏手持物品）。 */
     public static boolean isHandsStowed(Player p, float partialTick) {
         ClimbState s = p.level().isClientSide ? CLIENT_ACTIVE.get(p.getId()) : SERVER_ACTIVE.get(p.getUUID());
-        if (s == null) return false;
+        if (s == null) return isJumpPushing(p);
         if (s.stowTicks <= 0) return true;
         float tAbs = p.level().isClientSide ? (s.tick + partialTick) : s.tick;
         return tAbs >= s.stowTicks;
@@ -619,24 +677,36 @@ public final class WallClimb {
         return s != null ? s.yaw : Float.NaN;
     }
 
-    /** 目前攀爬進度（0 = 未攀爬或收起物品階段；(0, 1] = 攀爬動畫進度）。雙端與 F3+B 共用。 */
+    /** 目前動作動畫進度（0 = 未執行；(0, 1] = 窺探／攀爬／貼牆滑行／蹬牆跳推牆進度）。 */
     public static float progress(Player p, float partialTick) {
         if (p.level().isClientSide) {
             ClimbState s = CLIENT_ACTIVE.get(p.getId());
-            if (s == null || s.duration <= 0) return 0.0f;
-            if (s.peek()) return PEEK_POSE;
-            if (s.slide()) return SLIDE_POSE;
-            float climbTick = (s.tick + partialTick) - s.stowTicks;
-            if (climbTick <= 0.0f) return 0.0f;
-            return Mth.clamp(climbTick / (float) s.duration, 0.0f, 1.0f);
+            if (s != null && s.duration > 0) {
+                if (s.peek()) return PEEK_POSE;
+                if (s.slide()) return SLIDE_POSE;
+                float climbTick = (s.tick + partialTick) - s.stowTicks;
+                if (climbTick <= 0.0f) return 0.0f;
+                return Mth.clamp(climbTick / (float) s.duration, 0.0f, 1.0f);
+            }
+            JumpAnimState ja = CLIENT_JUMP_ANIM.get(p.getId());
+            if (ja != null && ja.duration > 0) {
+                return Mth.clamp((ja.tick + partialTick) / (float) ja.duration, 0.0f, 1.0f);
+            }
+            return 0.0f;
         }
         ClimbState s = SERVER_ACTIVE.get(p.getUUID());
-        if (s == null || s.duration <= 0) return 0.0f;
-        if (s.peek()) return PEEK_POSE;
-        if (s.slide()) return SLIDE_POSE;
-        int climbTick = s.tick - s.stowTicks;
-        if (climbTick <= 0) return 0.0f;
-        return Mth.clamp(climbTick / (float) s.duration, 0.0f, 1.0f);
+        if (s != null && s.duration > 0) {
+            if (s.peek()) return PEEK_POSE;
+            if (s.slide()) return SLIDE_POSE;
+            int climbTick = s.tick - s.stowTicks;
+            if (climbTick <= 0) return 0.0f;
+            return Mth.clamp(climbTick / (float) s.duration, 0.0f, 1.0f);
+        }
+        JumpAnimState ja = SERVER_JUMP_ANIM.get(p.getUUID());
+        if (ja != null && ja.duration > 0) {
+            return Mth.clamp(ja.tick / (float) ja.duration, 0.0f, 1.0f);
+        }
+        return 0.0f;
     }
 
     // ── 伺服器端權威狀態與廣播（不再每 tick 強行 teleport 覆寫位置，避免與客戶端封包互扯）──
@@ -695,6 +765,8 @@ public final class WallClimb {
         int duration = DURATIONS[target.kind()];
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(wallPos.immutable(), start, target.targetPos(), target.yaw(),
             stow, duration, false, target.kind(), target.postPose()));
+        SERVER_JUMP_FLIGHT.remove(p.getUUID());
+        SERVER_JUMP_ANIM.remove(p.getUUID());
         p.fallDistance = 0.0f;
         com.provinggrounds.modes.br.ai.AISoundEventBus.noise(p, p.position());
 
@@ -729,6 +801,8 @@ public final class WallClimb {
         Vec3 start = p.position();
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(target.wallPos(), start, target.targetPos(), target.yaw(),
             0, PEEK_TICKS, false, KIND_PEEK, WallMovementMath.PostClimbPose.NONE));
+        SERVER_JUMP_FLIGHT.remove(p.getUUID());
+        SERVER_JUMP_ANIM.remove(p.getUUID());
         p.fallDistance = 0.0f;
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.6f, 1.15f);
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), target.yaw(), 0, PEEK_TICKS, KIND_PEEK));
@@ -765,6 +839,8 @@ public final class WallClimb {
         Vec3 start = p.position();
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(wallPos.immutable(), start, target.targetPos(), target.yaw(),
             0, SLIDE_TICKS, false, KIND_SLIDE, WallMovementMath.PostClimbPose.NONE));
+        SERVER_JUMP_FLIGHT.remove(p.getUUID());
+        SERVER_JUMP_ANIM.remove(p.getUUID());
         p.fallDistance = 0.0f;
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.5f, 0.95f);
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), target.yaw(), 0, SLIDE_TICKS, KIND_SLIDE));
@@ -789,13 +865,68 @@ public final class WallClimb {
         if (isPeeking(p)) cancelServerImpl(p);
     }
 
-    /** 對局開始／結束：所有人的窺探／滑行／自由落體鎖當下清掉。 */
+    /** 對局開始／結束：所有人的窺探／滑行／蹬牆跳／自由落體鎖當下清掉。 */
     public static void endAllPeeks(net.minecraft.server.MinecraftServer server) {
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             endPeek(sp);
             endSlideClean(sp);
             SERVER_FREE_FALL_LOCKED.remove(sp.getUUID());
             SERVER_POST_CROUCH_UNTIL.remove(sp.getUUID());
+            SERVER_JUMP_FLIGHT.remove(sp.getUUID());
+            SERVER_JUMP_ANIM.remove(sp.getUUID());
+        }
+    }
+
+    /** AT-04：伺服器端於窺探／攀爬未完成前／貼牆滑行時執行蹬牆跳（2.5 格、1.0 格高、1.5x 重力、固定 3 格推牆動畫、無自由落體鎖）。 */
+    public static boolean startWallJumpServer(ServerPlayer p, float lookYaw, float strafe, float fwd) {
+        ClimbState s = SERVER_ACTIVE.remove(p.getUUID());
+        if (s == null || !Float.isFinite(lookYaw) || !Float.isFinite(strafe) || !Float.isFinite(fwd)) return false;
+        ServerLevel level = p.serverLevel();
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
+        WallMovementMath.HorizontalDir dir = WallMovementMath.resolveWallJumpDirection(
+            lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
+
+        double vx = dir.x() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+        double vz = dir.z() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+        clearPostClimbCrouch(p);
+        SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
+        SERVER_COOLDOWN.remove(p.getUUID());
+        SERVER_JUMP_FLIGHT.put(p.getUUID(), new WallJumpFlight(s.wallPos, vx, vz));
+        SERVER_JUMP_ANIM.put(p.getUUID(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
+        com.provinggrounds.compat.TaczRedraw.expect(p, 2000L);
+        p.setDeltaMovement(vx, WallMovementMath.WALL_JUMP_INITIAL_VY, vz);
+        p.fallDistance = 0.0f;
+
+        level.playSound(null, p.getX(), p.getY(), p.getZ(),
+            SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.55f, 1.15f);
+        Vec3 start = p.position();
+        Vec3 targetHint = start.add(dir.x() * WallMovementMath.WALL_JUMP_TARGET_DISTANCE,
+            WallMovementMath.WALL_JUMP_TARGET_HEIGHT, dir.z() * WallMovementMath.WALL_JUMP_TARGET_DISTANCE);
+        PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, targetHint, s.yaw, 0, WALL_JUMP_ANIM_TICKS, KIND_WALL_JUMP));
+        return true;
+    }
+
+    /** AT-05：高難度 AI 觸發蹬牆跳（[惡夢]／[強] 連段用），回傳此次彈出方向；未觸發回傳 null。 */
+    @Nullable
+    public static Vec3 triggerAiWallJump(ServerPlayer ai, float lookYaw, float strafe, float fwd) {
+        if (!startWallJumpServer(ai, lookYaw, strafe, fwd)) return null;
+        WallJumpFlight jf = SERVER_JUMP_FLIGHT.get(ai.getUUID());
+        if (jf == null) return null;
+        double len = Math.hypot(jf.vx, jf.vz);
+        return len > 1.0e-6 ? new Vec3(jf.vx / len, 0.0, jf.vz / len) : null;
+    }
+
+    /** AI 查詢用：目前是否處於攀爬／窺探（不含貼牆滑行）與已持續 tick。 */
+    public static int serverActiveTick(Player p) {
+        ClimbState s = SERVER_ACTIVE.get(p.getUUID());
+        return s != null ? s.tick : -1;
+    }
+
+    /** AT-04 → AT-05：滯空蹬牆跳期間銜接飛撲時，立刻結束蹬牆跳狀態與推牆動畫。 */
+    public static void onEnterDiveServer(ServerPlayer p) {
+        SERVER_JUMP_FLIGHT.remove(p.getUUID());
+        if (SERVER_JUMP_ANIM.remove(p.getUUID()) != null) {
+            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), p.getYRot(), 0, 0, KIND_WALL_JUMP));
         }
     }
 
@@ -846,6 +977,8 @@ public final class WallClimb {
             endSlideClean(p);
             SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
             SERVER_POST_CROUCH_UNTIL.remove(p.getUUID());
+            SERVER_JUMP_FLIGHT.remove(p.getUUID());
+            SERVER_JUMP_ANIM.remove(p.getUUID());
         }
     }
 
@@ -856,6 +989,8 @@ public final class WallClimb {
             endSlideClean(p);
             SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
             SERVER_POST_CROUCH_UNTIL.remove(p.getUUID());
+            SERVER_JUMP_FLIGHT.remove(p.getUUID());
+            SERVER_JUMP_ANIM.remove(p.getUUID());
         }
     }
 
@@ -866,6 +1001,8 @@ public final class WallClimb {
             endSlideClean(p);
             SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
             SERVER_POST_CROUCH_UNTIL.remove(p.getUUID());
+            SERVER_JUMP_FLIGHT.remove(p.getUUID());
+            SERVER_JUMP_ANIM.remove(p.getUUID());
         }
     }
 
@@ -927,6 +1064,7 @@ public final class WallClimb {
         if (crouchUntil != null && (p.serverLevel().getGameTime() >= crouchUntil || p.isDeadOrDying() || p.isSprinting())) {
             SERVER_POST_CROUCH_UNTIL.remove(p.getUUID());
         }
+        tickServerJump(p);
         Long dashUntil = SERVER_DASH_UNTIL.get(p.getUUID());
         if (dashUntil != null) {
             BattleRoyaleMode br = BattleRoyaleMode.get();
@@ -989,6 +1127,34 @@ public final class WallClimb {
         }
     }
 
+    /** AT-04：伺服器端更新蹬牆跳推牆動畫計時與 AI 鎖向飛行物理（1.5x 重力）。 */
+    private static void tickServerJump(ServerPlayer p) {
+        JumpAnimState ja = SERVER_JUMP_ANIM.get(p.getUUID());
+        if (ja != null) {
+            ja.tick++;
+            if (ja.tick >= ja.duration || p.onGround() || p.isDeadOrDying() || isClimbing(p) || ProneManager.isMidairDiving(p)) {
+                SERVER_JUMP_ANIM.remove(p.getUUID());
+                if (!isClimbing(p) && !ProneManager.isMidairDiving(p)) {
+                    MeleeDrawSpeed.restartDraw(p);
+                }
+            }
+        }
+        WallJumpFlight jf = SERVER_JUMP_FLIGHT.get(p.getUUID());
+        if (jf != null) {
+            if (!p.isAlive() || p.isSpectator() || p.isInWater() || p.onClimbable() || p.isPassenger()
+                || p.isFallFlying() || p.getAbilities().flying || isClimbing(p) || ProneManager.isMidairDiving(p)
+                || (jf.ticks >= 2 && p.onGround()) || jf.ticks > 120) {
+                SERVER_JUMP_FLIGHT.remove(p.getUUID());
+                return;
+            }
+            jf.ticks++;
+            if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
+                Vec3 v = p.getDeltaMovement();
+                p.setDeltaMovement(jf.vx, v.y - WallMovementMath.TACTICAL_EXTRA_GRAVITY, jf.vz);
+            }
+        }
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
@@ -998,12 +1164,18 @@ public final class WallClimb {
         SERVER_DASH_UNTIL.remove(id);
         SERVER_FREE_FALL_LOCKED.remove(id);
         SERVER_POST_CROUCH_UNTIL.remove(id);
+        SERVER_JUMP_FLIGHT.remove(id);
+        SERVER_JUMP_ANIM.remove(id);
     }
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p && SERVER_ACTIVE.remove(p.getUUID()) != null) {
-            PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), p.getYRot(), 0, 0, KIND_MID));
+        if (event.getEntity() instanceof ServerPlayer p) {
+            SERVER_JUMP_FLIGHT.remove(p.getUUID());
+            SERVER_JUMP_ANIM.remove(p.getUUID());
+            if (SERVER_ACTIVE.remove(p.getUUID()) != null) {
+                PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), p.position(), p.position(), p.getYRot(), 0, 0, KIND_MID));
+            }
         }
     }
 
@@ -1020,6 +1192,8 @@ public final class WallClimb {
 
     public static void startClientLocal(Player p, ClimbTarget target) {
         clearPostClimbCrouch(p);
+        clientJumpFlight = null;
+        CLIENT_JUMP_ANIM.remove(p.getId());
         boolean peek = target.kind() == KIND_PEEK;
         boolean slide = target.kind() == KIND_SLIDE;
         int stow = (!peek && !slide && hasHeldItem(p)) ? STOW_TICKS : 0;
@@ -1042,6 +1216,16 @@ public final class WallClimb {
     }
 
     public static void applyClientSync(int entityId, int localPlayerId, Vec3 start, Vec3 target, float yaw, int stowTicks, int duration, int kind) {
+        if (kind == KIND_WALL_JUMP) {
+            if (duration <= 0) {
+                CLIENT_JUMP_ANIM.remove(entityId);
+                return;
+            }
+            if (entityId != localPlayerId || !CLIENT_JUMP_ANIM.containsKey(entityId)) {
+                CLIENT_JUMP_ANIM.put(entityId, new JumpAnimState(yaw, duration));
+            }
+            return;
+        }
         if (duration <= 0) {
             CLIENT_ACTIVE.remove(entityId);
             return;
@@ -1062,6 +1246,55 @@ public final class WallClimb {
     public static int clientClimbTick(int entityId) {
         ClimbState s = CLIENT_ACTIVE.get(entityId);
         return s != null ? s.tick : -1;
+    }
+
+    /** 客戶端：AT-04 於窺探／攀爬未完成前／貼牆滑行時觸發蹬牆跳（不設自由落體鎖、可空中連鎖）。 */
+    public static boolean triggerWallJumpClientLocal(Player localPlayer, float lookYaw, float strafe, float fwd) {
+        ClimbState s = CLIENT_ACTIVE.remove(localPlayer.getId());
+        if (s == null || !s.local) return false;
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
+        WallMovementMath.HorizontalDir dir = WallMovementMath.resolveWallJumpDirection(
+            lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
+
+        double vx = dir.x() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+        double vz = dir.z() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+        clientFreeFallLocked = false;
+        clientCooldownUntilMs = 0L;
+        clientJumpFlight = new WallJumpFlight(s.wallPos, vx, vz);
+        CLIENT_JUMP_ANIM.put(localPlayer.getId(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
+        localPlayer.setDeltaMovement(vx, WallMovementMath.WALL_JUMP_INITIAL_VY, vz);
+        localPlayer.fallDistance = 0.0f;
+        return true;
+    }
+
+    /** 客戶端 ClientTickEvent(START)：維持蹬牆跳鎖向水平飛行向量與 1.5x 重力曲線。 */
+    public static void stepClientWallJump(@Nullable Player localPlayer) {
+        if (localPlayer == null) {
+            clientJumpFlight = null;
+            return;
+        }
+        if (com.provinggrounds.client.ClientDiveData.diving()) {
+            clientJumpFlight = null;
+            CLIENT_JUMP_ANIM.remove(localPlayer.getId());
+            return;
+        }
+        WallJumpFlight jf = clientJumpFlight;
+        if (jf == null) return;
+        if (!localPlayer.isAlive() || localPlayer.isSpectator() || localPlayer.isInWater() || localPlayer.onClimbable()
+            || localPlayer.isPassenger() || localPlayer.isFallFlying() || localPlayer.getAbilities().flying
+            || CLIENT_ACTIVE.containsKey(localPlayer.getId()) || (jf.ticks >= 2 && localPlayer.onGround())) {
+            boolean landed = localPlayer.onGround();
+            clientJumpFlight = null;
+            if (landed && CLIENT_JUMP_ANIM.remove(localPlayer.getId()) != null) {
+                Consumer<Player> cb = localFinishHandler;
+                if (cb != null) cb.accept(localPlayer);
+            }
+            return;
+        }
+        jf.ticks++;
+        Vec3 v = localPlayer.getDeltaMovement();
+        double y = v.y - WallMovementMath.TACTICAL_EXTRA_GRAVITY;
+        localPlayer.setDeltaMovement(jf.vx, y, jf.vz);
     }
 
     /** 客戶端：主動朝指定世界水平方向 (dirX, dirZ) 推離並取消攀爬，立刻解鎖操作與重舉手持物品。 */
@@ -1218,22 +1451,46 @@ public final class WallClimb {
         localSlideStopHandler = handler;
     }
 
-    /** ClientTickEvent 用：僅推進畫面中其他遠端玩家的攀爬動畫進度。 */
+    /** ClientTickEvent 用：推進遠端玩家攀爬與所有玩家蹬牆跳 3 格推牆動畫進度。 */
     public static void tickRemoteClients(int localPlayerId) {
-        if (CLIENT_ACTIVE.isEmpty()) return;
-        Iterator<Map.Entry<Integer, ClimbState>> it = CLIENT_ACTIVE.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<Integer, ClimbState> e = it.next();
-            ClimbState s = e.getValue();
-            if (s.local && e.getKey() == localPlayerId) continue;
-            s.tick++;
-            if (s.tick >= s.totalTicks()) it.remove();
+        tickRemoteClients(localPlayerId, null);
+    }
+
+    public static void tickRemoteClients(int localPlayerId, @Nullable Player localPlayer) {
+        if (!CLIENT_ACTIVE.isEmpty()) {
+            Iterator<Map.Entry<Integer, ClimbState>> it = CLIENT_ACTIVE.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Integer, ClimbState> e = it.next();
+                ClimbState s = e.getValue();
+                if (s.local && e.getKey() == localPlayerId) continue;
+                s.tick++;
+                if (s.tick >= s.totalTicks()) it.remove();
+            }
+        }
+        if (!CLIENT_JUMP_ANIM.isEmpty()) {
+            Iterator<Map.Entry<Integer, JumpAnimState>> it = CLIENT_JUMP_ANIM.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Integer, JumpAnimState> e = it.next();
+                JumpAnimState ja = e.getValue();
+                ja.tick++;
+                if (ja.tick >= ja.duration) {
+                    it.remove();
+                    if (localPlayer != null && e.getKey() == localPlayerId
+                        && !CLIENT_ACTIVE.containsKey(localPlayerId)
+                        && !com.provinggrounds.client.ClientDiveData.diving()) {
+                        Consumer<Player> cb = localFinishHandler;
+                        if (cb != null) cb.accept(localPlayer);
+                    }
+                }
+            }
         }
     }
 
     public static void clearClient() {
         CLIENT_ACTIVE.clear();
         CLIENT_AIR.clear();
+        CLIENT_JUMP_ANIM.clear();
+        clientJumpFlight = null;
         clientFreeFallLocked = false;
         clientPostCrouchUntilMs = 0L;
         clientCooldownUntilMs = 0L;

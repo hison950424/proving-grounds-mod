@@ -111,9 +111,10 @@ public final class ClientDive {
             return;
         }
         Vec3 v = p.getDeltaMovement();
-        double y = v.y - 0.08; // 2.0x 重力
+        double y = v.y - com.provinggrounds.core.WallMovementMath.TACTICAL_EXTRA_GRAVITY; // AT-05：1.5x 重力（-0.12 blocks/tick²）
         if (state.dive()) {
-            p.setDeltaMovement(com.provinggrounds.core.DiveLock.capHorizontal(new Vec3(state.dx() * state.base() * 3.0, y, state.dz() * state.base() * 3.0))); // AP-11
+            double s = com.provinggrounds.core.WallMovementMath.DIVE_HORIZ_SPEED; // AT-05：平地最大水平距離精準校準 3.5 格，全程鎖向
+            p.setDeltaMovement(com.provinggrounds.core.DiveLock.capHorizontal(new Vec3(state.dx() * s, y, state.dz() * s)));
         } else {
             Vec3 extra = inputWorld(p).scale(0.02); // 再給一份原版空中加速度＝2.0x
             p.setDeltaMovement(v.x + extra.x, y, v.z + extra.z);

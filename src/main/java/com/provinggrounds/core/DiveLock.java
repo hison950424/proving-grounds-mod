@@ -42,8 +42,8 @@ public final class DiveLock {
 
     /** AP-09：飛撲碰地後的武器冷卻（tick）。 */
     public static final int LAND_COOLDOWN = 5;
-    /** AP-11：水平合速度上限（格／tick）＝13 格／秒（原計畫 3.5，依使用者指示兩次調高）。 */
-    public static final double MAX_HORIZONTAL = 13.0D / 20.0D;
+    /** AT-05：平地飛撲 3.5 格校準水平速度上限（取代舊版 13 格／秒）。 */
+    public static final double MAX_HORIZONTAL = WallMovementMath.DIVE_HORIZ_SPEED;
     /** 衝刺剛開始的幾 tick 不看接地旗標（可能還是舊值）。 */
     private static final int DASH_GRACE = 2;
     /** 保險：一直碰不到地也最多鎖這麼久。 */
@@ -122,7 +122,7 @@ public final class DiveLock {
     public static boolean weaponsLocked(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
         if (p.level().isClientSide && !p.isLocalPlayer()) return false;
-        return locked(p) || WallClimb.isClimbing(p) || cooling(p) || dashing(p);
+        return locked(p) || WallClimb.isClimbing(p) || WallClimb.isJumpPushing(p) || cooling(p) || dashing(p);
     }
 
     public static boolean fireLocked(@Nullable Entity e) {
