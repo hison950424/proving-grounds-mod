@@ -227,4 +227,25 @@ class WallMovementMathTest {
         assertTrue(f1 > 0.0 && f1 < 0.5 && f2 > 0.5 && f2 < 1.0);
         assertEquals(1.0, WallMovementMath.smoothWallSnapFactor(3), 1e-6);
     }
+
+    @Test
+    void fastDropClimbInitialClearanceClampAndCameraOutwardBufferPreventJitter() {
+        // 高速下墜於牆面 Z=0..1（法線朝北 -Z）貼過頭且眼睛低於牆底緣 (wallBaseY=11.0)：應拉回 Z=minZ-0.31 且抬升至眼睛安全線以上
+        double[] clamped = WallMovementMath.clampInitialClimbStartPos(
+            0.5, 9.10, 0.08, 1.62,
+            0.0, 1.0, 0.0, 1.0,
+            11.0, 12.0,
+            0.0, -1.0, false);
+        assertEquals(-0.31, clamped[2], 1e-6, "水平位置必須拉回標準 0.31 格安全貼牆偏移");
+        assertTrue(clamped[1] + 1.62 >= 11.0 + WallMovementMath.WALL_CLIMB_EYE_SAFE_CLEARANCE - 1e-6,
+            "眼睛高度應於首 tick 抬升至目標方塊底緣安全線以上");
+        assertTrue(clamped[1] < 12.0, "抬升後仍須保留向上翻越至牆頂之插值空間");
+
+        // 相機 Y 單調遞增與法線外推 0.15 格防穿模
+        assertEquals(11.4, WallMovementMath.resolveMonotonicClimbY(11.4, 11.1), 1e-6);
+        assertEquals(11.8, WallMovementMath.resolveMonotonicClimbY(11.4, 11.8), 1e-6);
+        double[] camOut = WallMovementMath.offsetCameraAlongNormal(0.5, 11.5, -0.31, 0.0, -1.0,
+            WallMovementMath.WALL_CLIMB_CAMERA_OUTWARD_BUFFER);
+        assertEquals(-0.46, camOut[2], 1e-6);
+    }
 }

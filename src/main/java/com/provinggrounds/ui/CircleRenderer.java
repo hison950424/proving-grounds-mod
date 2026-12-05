@@ -85,7 +85,7 @@ public final class CircleRenderer {
         int segments = (int) Math.max(64, Math.min(8192, Math.ceil(2 * Math.PI * r / SEGMENT_LENGTH)));
         double step = 2 * Math.PI / segments;
         double rangeSq = VIEW_RANGE * VIEW_RANGE;
-        float y0 = (float) yMin, y1 = (float) yMax;
+        float rf = red / 255f, gf = green / 255f, bf = blue / 255f, af = alpha / 255f;
 
         for (int i = 0; i < segments; i++) {
             double a0 = i * step, a1 = a0 + step;
@@ -93,10 +93,7 @@ public final class CircleRenderer {
             double x1 = cx + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
             double dx = x0 - cam.x, dz = z0 - cam.z;
             if (dx * dx + dz * dz > rangeSq) continue;
-            buf.vertex(m, (float) x0, y0, (float) z0).color(red, green, blue, alpha).endVertex();
-            buf.vertex(m, (float) x1, y0, (float) z1).color(red, green, blue, alpha).endVertex();
-            buf.vertex(m, (float) x1, y1, (float) z1).color(red, green, blue, alpha).endVertex();
-            buf.vertex(m, (float) x0, y1, (float) z0).color(red, green, blue, alpha).endVertex();
+            CuboidRenderUtil.addCuboidWallSegment(buf, m, x0, z0, x1, z1, yMin, yMax, 0.08, rf, gf, bf, af, af, false);
         }
     }
 }

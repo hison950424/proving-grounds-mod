@@ -96,30 +96,52 @@ public final class ClientFireWall {
         buffers.endBatch(type);
     }
 
-    /** 一格（1 格寬 × 1 格高）的雙面不透明牆片；off = 微小外推避免與底層重疊閃爍。 */
+    /** AX-02：一格（1 格寬 × 1 格高 × 厚 0.24 格）的六面封閉 3D 長方體火牆方柱（四側面＋頂蓋＋底蓋）；off = 微小外推避免重疊閃爍。 */
     private static void quad(VertexConsumer vc, PoseStack.Pose pose, Vec3 a, Vec3 b, int row, TextureAtlasSprite s, float off) {
         Matrix4f m = pose.pose();
         Matrix3f n = pose.normal();
         double dx = b.x - a.x, dz = b.z - a.z;
         double len = Math.hypot(dx, dz);
         float nx = len < 1e-6 ? 0f : (float) (-dz / len), nz = len < 1e-6 ? 1f : (float) (dx / len);
-        float ox = nx * off, oz = nz * off;
+        float halfT = 0.12f + off;
+        float ox = nx * halfT, oz = nz * halfT;
+        float tx = len < 1e-6 ? 1f : (float) (dx / len), tz = len < 1e-6 ? 0f : (float) (dz / len);
         float x0 = (float) a.x, z0 = (float) a.z, x1 = (float) b.x, z1 = (float) b.z;
         float y0a = (float) a.y + row, y0b = (float) b.y + row;
         float y1a = y0a + 1f, y1b = y0b + 1f;
         float u0 = s.getU0(), u1 = s.getU1(), v0 = s.getV0(), v1 = s.getV1();
-        for (int side = 0; side < 2; side++) { // 兩面各畫一次（法線相反）
+        for (int side = 0; side < 2; side++) {
             float sg = side == 0 ? 1f : -1f;
             float px = ox * sg, pz = oz * sg;
-            v(vc, m, n, x0 + px, y0a, z0 + pz, u0, v1, nx * sg, nz * sg);
-            v(vc, m, n, x1 + px, y0b, z1 + pz, u1, v1, nx * sg, nz * sg);
-            v(vc, m, n, x1 + px, y1b, z1 + pz, u1, v0, nx * sg, nz * sg);
-            v(vc, m, n, x0 + px, y1a, z0 + pz, u0, v0, nx * sg, nz * sg);
+            v(vc, m, n, x0 + px, y0a, z0 + pz, u0, v1, nx * sg, 0f, nz * sg);
+            v(vc, m, n, x1 + px, y0b, z1 + pz, u1, v1, nx * sg, 0f, nz * sg);
+            v(vc, m, n, x1 + px, y1b, z1 + pz, u1, v0, nx * sg, 0f, nz * sg);
+            v(vc, m, n, x0 + px, y1a, z0 + pz, u0, v0, nx * sg, 0f, nz * sg);
         }
+        v(vc, m, n, x0 + ox, y1a, z0 + oz, u0, v0, 0f, 1f, 0f);
+        v(vc, m, n, x1 + ox, y1b, z1 + oz, u1, v0, 0f, 1f, 0f);
+        v(vc, m, n, x1 - ox, y1b, z1 - oz, u1, v1, 0f, 1f, 0f);
+        v(vc, m, n, x0 - ox, y1a, z0 - oz, u0, v1, 0f, 1f, 0f);
+
+        v(vc, m, n, x0 - ox, y0a, z0 - oz, u0, v1, 0f, -1f, 0f);
+        v(vc, m, n, x1 - ox, y0b, z1 - oz, u1, v1, 0f, -1f, 0f);
+        v(vc, m, n, x1 + ox, y0b, z1 + oz, u1, v0, 0f, -1f, 0f);
+        v(vc, m, n, x0 + ox, y0a, z0 + oz, u0, v0, 0f, -1f, 0f);
+
+        v(vc, m, n, x0 - ox, y0a, z0 - oz, u0, v1, -tx, 0f, -tz);
+        v(vc, m, n, x0 + ox, y0a, z0 + oz, u1, v1, -tx, 0f, -tz);
+        v(vc, m, n, x0 + ox, y1a, z0 + oz, u1, v0, -tx, 0f, -tz);
+        v(vc, m, n, x0 - ox, y1a, z0 - oz, u0, v0, -tx, 0f, -tz);
+
+        v(vc, m, n, x1 + ox, y0b, z1 + oz, u0, v1, tx, 0f, tz);
+        v(vc, m, n, x1 - ox, y0b, z1 - oz, u1, v1, tx, 0f, tz);
+        v(vc, m, n, x1 - ox, y1b, z1 - oz, u1, v0, tx, 0f, tz);
+        v(vc, m, n, x1 + ox, y1b, z1 + oz, u0, v0, tx, 0f, tz);
     }
 
-    private static void v(VertexConsumer vc, Matrix4f m, Matrix3f n, float x, float y, float z, float u, float vv, float nx, float nz) {
+    private static void v(VertexConsumer vc, Matrix4f m, Matrix3f n, float x, float y, float z, float u, float vv,
+                          float nx, float ny, float nz) {
         vc.vertex(m, x, y, z).color(255, 255, 255, 255).uv(u, vv).overlayCoords(OverlayTexture.NO_OVERLAY)
-            .uv2(15728880).normal(n, nx, 0f, nz).endVertex();
+            .uv2(15728880).normal(n, nx, ny, nz).endVertex();
     }
 }

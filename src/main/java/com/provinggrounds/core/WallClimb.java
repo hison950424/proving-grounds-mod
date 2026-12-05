@@ -945,12 +945,13 @@ public final class WallClimb {
         GunCompat.cancelGunAction(p);
         com.provinggrounds.compat.TaczRedraw.expect(p, 4000L);
 
-        Vec3 start = p.position();
+        Vec3 start = computeSafeInitialStart(p, target);
         int duration = DURATIONS[target.kind()];
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(wallPos.immutable(), start, target.targetPos(), target.yaw(),
             stow, duration, false, target.kind(), target.postPose()));
         SERVER_JUMP_FLIGHT.remove(p.getUUID());
         SERVER_JUMP_ANIM.remove(p.getUUID());
+        p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0f;
         com.provinggrounds.modes.br.ai.AISoundEventBus.noise(p, p.position());
 
@@ -997,11 +998,12 @@ public final class WallClimb {
         ServerLevel level = p.serverLevel();
         p.stopUsingItem();
         GunCompat.cancelGunAction(p);
-        Vec3 start = p.position();
+        Vec3 start = computeSafeInitialStart(p, target);
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(target.wallPos(), start, target.targetPos(), target.yaw(),
             0, PEEK_TICKS, false, KIND_PEEK, WallMovementMath.PostClimbPose.NONE));
         SERVER_JUMP_FLIGHT.remove(p.getUUID());
         SERVER_JUMP_ANIM.remove(p.getUUID());
+        p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0f;
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.6f, 1.15f);
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), target.yaw(), 0, PEEK_TICKS, KIND_PEEK));
@@ -1445,9 +1447,62 @@ public final class WallClimb {
         int stow = (!peek && !slide && hasHeldItem(p)) ? STOW_TICKS : 0;
         int dur = peek ? PEEK_TICKS : slide ? SLIDE_TICKS : DURATIONS[target.kind()];
         p.stopUsingItem();
-        CLIENT_ACTIVE.put(p.getId(), new ClimbState(target.wallPos(), p.position(), target.targetPos(), target.yaw(),
+        Vec3 startPos = slide ? p.position() : computeSafeInitialStart(p, target);
+        if (!slide) {
+            p.setPos(startPos.x, startPos.y, startPos.z);
+            p.xo = startPos.x;
+            p.yo = startPos.y;
+            p.zo = startPos.z;
+            p.xOld = startPos.x;
+            p.yOld = startPos.y;
+            p.zOld = startPos.z;
+            p.setDeltaMovement(Vec3.ZERO);
+            p.fallDistance = 0.0f;
+        }
+        CLIENT_ACTIVE.put(p.getId(), new ClimbState(target.wallPos(), startPos, target.targetPos(), target.yaw(),
             stow, dur, true, target.kind(), target.postPose(), p.getDeltaMovement().y));
         clampLocalPlayerToCone(p, target.yaw());
+    }
+
+    /** [AX-01] 觸發攀爬／窺探瞬間（tick == 0）的安全淨空起點計算：維持外法線 >= 0.31 格與安全視線高度。 */
+    private static Vec3 computeSafeInitialStart(Player p, ClimbTarget target) {
+        Level level = p.level();
+        BlockPos wp = target.wallPos();
+        VoxelShape sh = level.getBlockState(wp).getCollisionShape(level, wp);
+        AABB sb = sh.isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : sh.bounds();
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(target.yaw());
+        boolean peek = target.kind() == KIND_PEEK;
+        double[] clamped = WallMovementMath.clampInitialClimbStartPos(
+            p.getX(), p.getY(), p.getZ(), p.getEyeHeight(Pose.STANDING),
+            wp.getX() + sb.minX, wp.getX() + sb.maxX,
+            wp.getZ() + sb.minZ, wp.getZ() + sb.maxZ,
+            wp.getY() + sb.minY, target.targetPos().y,
+            wn.normalX(), wn.normalZ(), peek);
+        Vec3 candidate = new Vec3(clamped[0], clamped[1], clamped[2]);
+        if (level.noCollision(p, p.getDimensions(Pose.STANDING).makeBoundingBox(candidate.x, candidate.y, candidate.z).deflate(1.0E-4))) {
+            return candidate;
+        }
+        Vec3 verticalOnly = new Vec3(p.getX(), clamped[1], p.getZ());
+        if (level.noCollision(p, p.getDimensions(Pose.STANDING).makeBoundingBox(verticalOnly.x, verticalOnly.y, verticalOnly.z).deflate(1.0E-4))) {
+            return verticalOnly;
+        }
+        return p.position();
+    }
+
+    /** [AX-01] 是否正在執行攀爬或窺探（不含貼牆滑行，滑行本即向下緩降）。 */
+    public static boolean isActivelyVaultingOrPeeking(int entityId) {
+        ClimbState s = CLIENT_ACTIVE.get(entityId);
+        return s != null && !s.slide();
+    }
+
+    /** [AX-01] 取得目前攀爬／窺探牆面外法線 {nx, nz}（供第一人稱相機外推 0.15 格防穿模使用）。 */
+    @Nullable
+    public static double[] activeClimbOutwardNormal(Player p) {
+        if (p == null) return null;
+        ClimbState s = p.level().isClientSide ? CLIENT_ACTIVE.get(p.getId()) : SERVER_ACTIVE.get(p.getUUID());
+        if (s == null || s.slide()) return null;
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
+        return new double[] { wn.normalX(), wn.normalZ() };
     }
 
     /** 將本地玩家水平視角順平限制於牆面 145°（±72.5°）廣角內。 */

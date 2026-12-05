@@ -3,6 +3,7 @@ package com.provinggrounds.special.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.ui.CuboidRenderUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -129,8 +130,7 @@ public final class ClientZones {
         for (Line l : LINES.values()) {
             if (l.a == null || l.b == null) continue;
             float cr = ((l.rgb >> 8) & 15) / 15f, cg = ((l.rgb >> 4) & 15) / 15f, cb = (l.rgb & 15) / 15f;
-            if (l.box) box(vc, m, l.a, l.b, 0.03f, cr, cg, cb);
-            else ribbon(vc, m, l.a, l.b, 0.03f, cr, cg, cb);
+            CuboidRenderUtil.addCuboidBeam(vc, m, l.a, l.b, CuboidRenderUtil.STANDARD_BEAM_HALF_WIDTH, cr, cg, cb, 0.88f);
         }
         ps.popPose();
         buffers.endBatch(type);
@@ -211,18 +211,18 @@ public final class ClientZones {
         vc.vertex(m, (float) x, (float) y, (float) z).color(r, g, b, a).endVertex();
     }
 
-    /** 直立多邊形光柱（外側面片，雙面靠 lightning 不剔除）。 */
+    /** AX-02：直立 3D 實厚長方體多邊形光柱（外側面＋內側面＋頂底封蓋）。 */
     private static void prism(VertexConsumer vc, Matrix4f m, Zone z, float r, float g, float b, float am, boolean caps) {
         int n = 12;
+        float botA = Math.min(1f, 0.35f * am);
+        float topA = Math.min(1f, caps ? 0.35f * am : 0.14f * am);
+        double halfThick = caps ? Math.max(0.06, z.r * 0.22) : 0.06;
         for (int i = 0; i < n; i++) {
             double a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
             double x0 = z.c.x + Math.cos(a0) * z.r, z0 = z.c.z + Math.sin(a0) * z.r;
             double x1 = z.c.x + Math.cos(a1) * z.r, z1 = z.c.z + Math.sin(a1) * z.r;
-            v(vc, m, x0, z.c.y, z0, r, g, b, Math.min(1f, 0.35f * am));
-            v(vc, m, x1, z.c.y, z1, r, g, b, Math.min(1f, 0.35f * am));
-            v(vc, m, x1, z.c.y + z.h, z1, r, g, b, Math.min(1f, caps ? 0.35f * am : 0.12f * am));
-            v(vc, m, x0, z.c.y + z.h, z0, r, g, b, Math.min(1f, caps ? 0.35f * am : 0.12f * am));
-            if (caps) { // 頂蓋
+            CuboidRenderUtil.addCuboidWallSegment(vc, m, x0, z0, x1, z1, z.c.y, z.c.y + z.h, halfThick, r, g, b, botA, topA, false);
+            if (caps) { // 封閉實體頂蓋
                 v(vc, m, z.c.x, z.c.y + z.h, z.c.z, r, g, b, 0.8f);
                 v(vc, m, z.c.x, z.c.y + z.h, z.c.z, r, g, b, 0.8f);
                 v(vc, m, x1, z.c.y + z.h, z1, r, g, b, 0.8f);
@@ -248,74 +248,33 @@ public final class ClientZones {
     }
 
     /** 地面圓盤＋低矮外圈。 */
+    /** AX-02：地面圓盤轉為 3D 厚實底盤＋外圈長方體環牆。 */
     private static void disc(VertexConsumer vc, Matrix4f m, Zone z, float r, float g, float b) {
         int n = 24;
-        double y = z.c.y + 0.06;
+        double y = z.c.y + 0.04;
         for (int i = 0; i < n; i++) {
             double a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
             double x0 = z.c.x + Math.cos(a0) * z.r, z0 = z.c.z + Math.sin(a0) * z.r;
             double x1 = z.c.x + Math.cos(a1) * z.r, z1 = z.c.z + Math.sin(a1) * z.r;
-            v(vc, m, z.c.x, y, z.c.z, r, g, b, 0.30f);
-            v(vc, m, z.c.x, y, z.c.z, r, g, b, 0.30f);
-            v(vc, m, x1, y, z1, r, g, b, 0.30f);
-            v(vc, m, x0, y, z0, r, g, b, 0.30f);
-            v(vc, m, x0, y, z0, r, g, b, 0.5f);
-            v(vc, m, x1, y, z1, r, g, b, 0.5f);
-            v(vc, m, x1, y + 0.5, z1, r, g, b, 0.05f);
-            v(vc, m, x0, y + 0.5, z0, r, g, b, 0.05f);
+            v(vc, m, z.c.x, y, z.c.z, r, g, b, 0.28f);
+            v(vc, m, z.c.x, y, z.c.z, r, g, b, 0.28f);
+            v(vc, m, x1, y, z1, r, g, b, 0.28f);
+            v(vc, m, x0, y, z0, r, g, b, 0.28f);
+            CuboidRenderUtil.addCuboidWallSegment(vc, m, x0, z0, x1, z1, y, y + 0.45, 0.06, r, g, b, 0.55f, 0.14f, false);
         }
     }
 
-    /** 擴散衝擊波環：半徑 rad 的細環（寬 0.5、高 0.4），隨 life 淡出。 */
+    /** AX-02：擴散衝擊波環全面改為六面封閉 3D 長方體環段（半寬 0.12、高 0.48），俯視側視皆清楚。 */
     private static void ringShape(VertexConsumer vc, Matrix4f m, Zone z, float rad, float r, float g, float b, float life) {
         int n = 28;
-        double y = z.c.y + 0.1;
+        double y = z.c.y + 0.08;
         float al = Math.min(1f, 0.9f * life + 0.05f);
+        double outer = Math.max(0.15, rad);
         for (int i = 0; i < n; i++) {
             double a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
-            double ri = Math.max(0, rad - 0.5);
-            v(vc, m, z.c.x + Math.cos(a0) * ri, y, z.c.z + Math.sin(a0) * ri, r, g, b, al * 0.4f);
-            v(vc, m, z.c.x + Math.cos(a1) * ri, y, z.c.z + Math.sin(a1) * ri, r, g, b, al * 0.4f);
-            v(vc, m, z.c.x + Math.cos(a1) * rad, y, z.c.z + Math.sin(a1) * rad, r, g, b, al);
-            v(vc, m, z.c.x + Math.cos(a0) * rad, y, z.c.z + Math.sin(a0) * rad, r, g, b, al);
-            v(vc, m, z.c.x + Math.cos(a0) * rad, y, z.c.z + Math.sin(a0) * rad, r, g, b, al);
-            v(vc, m, z.c.x + Math.cos(a1) * rad, y, z.c.z + Math.sin(a1) * rad, r, g, b, al);
-            v(vc, m, z.c.x + Math.cos(a1) * rad, y + 0.6, z.c.z + Math.sin(a1) * rad, r, g, b, 0f);
-            v(vc, m, z.c.x + Math.cos(a0) * rad, y + 0.6, z.c.z + Math.sin(a0) * rad, r, g, b, 0f);
+            double x0 = z.c.x + Math.cos(a0) * outer, z0 = z.c.z + Math.sin(a0) * outer;
+            double x1 = z.c.x + Math.cos(a1) * outer, z1 = z.c.z + Math.sin(a1) * outer;
+            CuboidRenderUtil.addCuboidWallSegment(vc, m, x0, z0, x1, z1, y, y + 0.48, 0.12, r, g, b, al, al * 0.15f, false);
         }
-    }
-
-    /** 正長方體光束（絆線雷射）：從 a 到 b、截面為邊長 2w 的正方形，四個側面加兩端端蓋，面朝外。 */
-    private static void box(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, float w, float r, float g, float bl) {
-        Vec3 d = b.subtract(a);
-        if (d.lengthSqr() < 1e-6) return;
-        d = d.normalize();
-        Vec3 u = d.cross(new Vec3(0, 1, 0));
-        u = u.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : u.normalize();
-        Vec3 up = u.cross(d).normalize().scale(w);
-        u = u.scale(w);
-        Vec3[] c = { u.scale(-1).subtract(up), u.subtract(up), u.add(up), up.subtract(u) };
-        for (int i = 0; i < 4; i++) {
-            Vec3 p = c[i], q = c[(i + 1) % 4];
-            float shade = i == 2 ? 1.0f : i == 0 ? 0.55f : 0.75f; // 上面亮、下面暗，看得出立體
-            quad(vc, m, a.add(p), b.add(p), b.add(q), a.add(q), r * shade, g * shade, bl * shade);
-        }
-        quad(vc, m, a.add(c[0]), a.add(c[1]), a.add(c[2]), a.add(c[3]), r, g, bl);
-        quad(vc, m, b.add(c[3]), b.add(c[2]), b.add(c[1]), b.add(c[0]), r, g, bl);
-    }
-
-    private static void quad(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, float r, float g, float b) {
-        for (Vec3 p : new Vec3[] { p0, p1, p2, p3 }) v(vc, m, p.x, p.y, p.z, r, g, b, 0.8f);
-    }
-
-    /** 細長雙面緞帶（鉤索繩、毛線）。 */
-    private static void ribbon(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, float w, float r, float g, float bl) {
-        Vec3 d = b.subtract(a);
-        Vec3 side = new Vec3(-d.z, 0, d.x);
-        side = side.lengthSqr() < 1e-6 ? new Vec3(w, 0, 0) : side.normalize().scale(w);
-        v(vc, m, a.x - side.x, a.y - w, a.z - side.z, r, g, bl, 0.9f);
-        v(vc, m, a.x + side.x, a.y + w, a.z + side.z, r, g, bl, 0.9f);
-        v(vc, m, b.x + side.x, b.y + w, b.z + side.z, r, g, bl, 0.9f);
-        v(vc, m, b.x - side.x, b.y - w, b.z - side.z, r, g, bl, 0.9f);
     }
 }

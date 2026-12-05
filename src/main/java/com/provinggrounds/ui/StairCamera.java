@@ -3,6 +3,7 @@ package com.provinggrounds.ui;
 import com.provinggrounds.core.PoseOverride;
 import com.provinggrounds.core.SlabRampShapes;
 import com.provinggrounds.core.WallClimb;
+import com.provinggrounds.core.WallMovementMath;
 import com.provinggrounds.special.SpecialHooks;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -40,6 +41,7 @@ public final class StairCamera {
     private static double offsetY;
     private static double linearRatePerTick;
     private static long lastNano;
+    private static double climbMonoY = Double.NaN;
 
     private static Method setPositionMethod;
     private static boolean methodLookedUp;
@@ -51,6 +53,7 @@ public final class StairCamera {
         offsetY = 0.0;
         linearRatePerTick = 0.0;
         lastNano = 0L;
+        climbMonoY = Double.NaN;
     }
 
     public static void applyToCamera(Camera camera) {
@@ -68,6 +71,30 @@ public final class StairCamera {
     }
 
     static Vec3 computeAdjustedPosition(LocalPlayer p, Vec3 raw, long nowNano) {
+        if (WallClimb.isActivelyVaultingOrPeeking(p.getId())) {
+            // [AX-01] 攀爬／窺探期間鎖定相機 Y 單調遞增（防高速下墜回彈抖動），並沿牆面外法線外推 0.15 格防穿模
+            if (owner != p || Double.isNaN(climbMonoY) || Math.abs(raw.y - climbMonoY) > 2.5) {
+                climbMonoY = raw.y;
+            }
+            owner = p;
+            prevRawY = raw.y;
+            offsetY = 0.0;
+            linearRatePerTick = 0.0;
+            lastNano = nowNano;
+            double monoY = WallMovementMath.resolveMonotonicClimbY(climbMonoY, raw.y);
+            climbMonoY = monoY;
+            double[] normal = WallClimb.activeClimbOutwardNormal(p);
+            if (normal != null) {
+                double[] shifted = WallMovementMath.offsetCameraAlongNormal(
+                    raw.x, monoY, raw.z, normal[0], normal[1], WallMovementMath.WALL_CLIMB_CAMERA_OUTWARD_BUFFER);
+                Vec3 camOut = new Vec3(shifted[0], shifted[1], shifted[2]);
+                if (!isPointInsideSolid(p.level(), p, CollisionContext.of(p), camOut)) {
+                    return camOut;
+                }
+            }
+            return new Vec3(raw.x, monoY, raw.z);
+        }
+        climbMonoY = Double.NaN;
         double smoothedY = smoothCameraY(p, raw.y, nowNano);
         Vec3 out = new Vec3(raw.x, smoothedY, raw.z);
         if (isProneCrawling(p)) {

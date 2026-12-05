@@ -49,7 +49,10 @@ public final class WallMovementMath {
     public static final float WALL_VIEW_HALF_ANGLE_DEG = WALL_VIEW_TOTAL_ANGLE_DEG * 0.5f;
     public static final double WALL_VIEW_FACING_DOT = Math.cos(Math.toRadians(WALL_VIEW_HALF_ANGLE_DEG));
 
-    /** [AW-01] / [AW-02] 空間水平與高處垂直寬容判定常數。 */
+    /** [AW-01] / [AW-02] / [AX-01] 空間水平、高處垂直寬容與高速下墜防視角抖動常數。 */
+    public static final double WALL_CLIMB_FAST_FALL_VY = -0.35;
+    public static final double WALL_CLIMB_CAMERA_OUTWARD_BUFFER = 0.15;
+    public static final double WALL_CLIMB_EYE_SAFE_CLEARANCE = 0.08;
     public static final double PLAYER_HALF_WIDTH = 0.30;
     public static final double STANDARD_WALL_OFFSET = 0.31;
     public static final double FORWARD_REACH_TOLERANCE = 0.65;
@@ -347,5 +350,48 @@ public final class WallMovementMath {
     public static double smoothWallSnapFactor(int tick) {
         float c = Mth.clamp(tick / (float) SMOOTH_WALL_SNAP_TICKS, 0.0f, 1.0f);
         return c * c * (3.0f - 2.0f * c);
+    }
+
+    /**
+     * [AX-01] 觸發攀爬或窺探瞬間（tick == 0）的安全淨空鉗制：
+     *   1. 若實體水平方向貼入或越過牆面邊緣，沿牆面外法線將中心拉回至少 STANDARD_WALL_OFFSET (0.31 格) 外；
+     *   2. 若高速下墜時眼睛低於目標方塊底緣安全線，將起點 Y 軸即時抬升至視線安全平面，消除碰撞回彈震盪。
+     */
+    public static double[] clampInitialClimbStartPos(double startX, double startY, double startZ, double eyeHeight,
+                                                     double wallMinX, double wallMaxX, double wallMinZ, double wallMaxZ,
+                                                     double wallBaseY, double targetY,
+                                                     double outwardNx, double outwardNz, boolean peek) {
+        double safeX = startX;
+        double safeZ = startZ;
+        if (Math.abs(outwardNx) > 0.5) {
+            double sign = outwardNx > 0.0 ? 1.0 : -1.0;
+            double faceX = sign < 0.0 ? wallMinX : wallMaxX;
+            double minSafeX = faceX + sign * STANDARD_WALL_OFFSET;
+            if ((safeX - faceX) * sign < STANDARD_WALL_OFFSET) {
+                safeX = minSafeX;
+            }
+        } else if (Math.abs(outwardNz) > 0.5) {
+            double sign = outwardNz > 0.0 ? 1.0 : -1.0;
+            double faceZ = sign < 0.0 ? wallMinZ : wallMaxZ;
+            double minSafeZ = faceZ + sign * STANDARD_WALL_OFFSET;
+            if ((safeZ - faceZ) * sign < STANDARD_WALL_OFFSET) {
+                safeZ = minSafeZ;
+            }
+        }
+        double minSafeFeetY = (wallBaseY + WALL_CLIMB_EYE_SAFE_CLEARANCE) - eyeHeight;
+        double maxFeetCap = Math.max(startY, targetY - (peek ? 0.0 : 0.35));
+        double safeY = Math.max(startY, Math.min(maxFeetCap, minSafeFeetY));
+        return new double[] { safeX, safeY, safeZ };
+    }
+
+    /** [AX-01] 攀爬進行期間鎖定第一人稱相機 Y 軸單調遞增（絕不因方塊反彈或殘留墜速下掉）。 */
+    public static double resolveMonotonicClimbY(double prevMonoY, double currentRawY) {
+        return Double.isNaN(prevMonoY) ? currentRawY : Math.max(prevMonoY, currentRawY);
+    }
+
+    /** [AX-01] 將攀爬期間相機取樣點沿牆面外法線外推安全緩衝距離（預設 0.15 格）。 */
+    public static double[] offsetCameraAlongNormal(double camX, double camY, double camZ,
+                                                   double outwardNx, double outwardNz, double buffer) {
+        return new double[] { camX + outwardNx * buffer, camY, camZ + outwardNz * buffer };
     }
 }

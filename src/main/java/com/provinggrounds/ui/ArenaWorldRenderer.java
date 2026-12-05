@@ -161,41 +161,25 @@ public final class ArenaWorldRenderer {
         ps.popPose();
     }
 
+    /** AX-02：升級為具實體厚度的六面封閉 3D 長方體牆段。 */
     private static void quadV(BufferBuilder b, Matrix4f m, double x0, double z0, double x1, double z1, double y0, double y1, int rgb, float a) {
-        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, bl = rgb & 255, al = (int) (a * 255);
-        b.vertex(m, (float) x0, (float) y0, (float) z0).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) x1, (float) y0, (float) z1).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) x1, (float) y1, (float) z1).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) x0, (float) y1, (float) z0).color(r, g, bl, al).endVertex();
+        float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, bl = (rgb & 255) / 255f;
+        CuboidRenderUtil.addCuboidWallSegment(b, m, x0, z0, x1, z1, y0, y1, 0.08, r, g, bl, a, a, true);
     }
 
+    /** AX-02：地面水平矩形改繪為六面封閉 3D 長方體薄板（高 0.08 格）。 */
     private static void quadH(BufferBuilder b, Matrix4f m, double x0, double z0, double x1, double z1, double y, int rgb, float a) {
-        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, bl = rgb & 255, al = (int) (a * 255);
-        b.vertex(m, (float) x0, (float) y, (float) z0).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) x1, (float) y, (float) z0).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) x1, (float) y, (float) z1).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) x0, (float) y, (float) z1).color(r, g, bl, al).endVertex();
+        float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, bl = (rgb & 255) / 255f;
+        CuboidRenderUtil.addCuboidBox(b, m, Math.min(x0, x1), y, Math.min(z0, z1), Math.max(x0, x1), y + 0.08, Math.max(z0, z1), r, g, bl, a);
     }
 
-    /**
-     * 一段面向鏡頭的線（像畫筆畫的線）：寬度 = 這段到鏡頭的距離 × px，所以在螢幕上的粗細固定。
-     * 寬的方向 = 線的方向 × 視線方向（外積），永遠朝著鏡頭攤開。
-     */
+    /** AX-02：據點邊框線由扁平片面緞帶升級為六面封閉 3D 長方體光束（依鏡頭距離動態縮放且最小寬度 0.08×0.08 格）。 */
     private static void ribbon(BufferBuilder b, Matrix4f m, Vec3 cam, double x0, double y0, double z0, double x1, double y1, double z1,
                                double px, int rgb, float a) {
         double mx = (x0 + x1) / 2 - cam.x, my = (y0 + y1) / 2 - cam.y, mz = (z0 + z1) / 2 - cam.z;
         double dist = Math.sqrt(mx * mx + my * my + mz * mz);
-        double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-        double sx = dy * mz - dz * my, sy = dz * mx - dx * mz, sz = dx * my - dy * mx; // 線方向 × 視線
-        double len = Math.sqrt(sx * sx + sy * sy + sz * sz);
-        if (len < 1e-6 || dist < 1e-3) return;
-        double half = dist * px / 2 / len;
-        sx *= half; sy *= half; sz *= half;
-        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, bl = rgb & 255, al = (int) (a * 255);
-        b.vertex(m, (float) (x0 - sx), (float) (y0 - sy), (float) (z0 - sz)).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) (x1 - sx), (float) (y1 - sy), (float) (z1 - sz)).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) (x1 + sx), (float) (y1 + sy), (float) (z1 + sz)).color(r, g, bl, al).endVertex();
-        b.vertex(m, (float) (x0 + sx), (float) (y0 + sy), (float) (z0 + sz)).color(r, g, bl, al).endVertex();
+        float halfW = (float) Math.max(CuboidRenderUtil.STANDARD_BEAM_HALF_WIDTH, dist * px * 0.5);
+        CuboidRenderUtil.addCuboidBeamRgb(b, m, x0, y0, z0, x1, y1, z1, halfW, rgb, a);
     }
 
     /** 地面方形外框（寬 w）。 */

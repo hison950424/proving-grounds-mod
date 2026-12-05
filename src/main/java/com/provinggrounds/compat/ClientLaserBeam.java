@@ -112,7 +112,7 @@ public final class ClientLaserBeam {
         return max;
     }
 
-    /** 畫一段（世界距離 [t0,t1]），四面長方體；UV 的 u 依距離占總長比例。 */
+    /** 畫一段（世界距離 [t0,t1]），六面封閉 3D 長方體；UV 的 u 依距離占總長比例。 */
     private static void segment(VertexConsumer vc, Matrix4f m, float h, float t0, float t1, float sign, float scale,
                                 int a0, int a1, float total, int r, int g, int b, int light) {
         float z0 = sign * t0 / scale, z1 = sign * t1 / scale;
@@ -125,6 +125,16 @@ public final class ClientLaserBeam {
             v(vc, m, c2[0], c2[1], z1, r, g, b, a1, u1, 1, light);
             v(vc, m, c1[0], c1[1], z1, r, g, b, a1, u1, 0, light);
         }
+        // 起點與終點封口端蓋（AX-02：六面封閉長方體）
+        v(vc, m, -h, -h, z0, r, g, b, a0, u0, 0, light);
+        v(vc, m, h, -h, z0, r, g, b, a0, u0, 1, light);
+        v(vc, m, h, h, z0, r, g, b, a0, u0, 1, light);
+        v(vc, m, -h, h, z0, r, g, b, a0, u0, 0, light);
+
+        v(vc, m, -h, h, z1, r, g, b, a1, u1, 0, light);
+        v(vc, m, h, h, z1, r, g, b, a1, u1, 1, light);
+        v(vc, m, h, -h, z1, r, g, b, a1, u1, 1, light);
+        v(vc, m, -h, -h, z1, r, g, b, a1, u1, 0, light);
     }
 
     private static void v(VertexConsumer vc, Matrix4f m, float x, float y, float z, int r, int g, int b, int a,

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.ui.CuboidRenderUtil;
 import com.provinggrounds.network.GlowSyncPacket;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
@@ -335,17 +336,14 @@ public final class ClientSpecial {
         BufferBuilder buf = Tesselator.getInstance().getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         double r = radarRadius * t;
-        int alpha = (int) (200 * (1 - t));
+        float al = Math.max(0f, Math.min(1f, 0.78f * (1f - t)));
         int seg = 96;
-        float y0 = (float) radarCenter.y + 0.1f, y1 = y0 + 1.2f;
+        double y0 = radarCenter.y + 0.08, y1 = y0 + 1.2;
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
-            float x0 = (float) (radarCenter.x + Math.cos(a0) * r), z0 = (float) (radarCenter.z + Math.sin(a0) * r);
-            float x1 = (float) (radarCenter.x + Math.cos(a1) * r), z1 = (float) (radarCenter.z + Math.sin(a1) * r);
-            buf.vertex(m, x0, y0, z0).color(64, 240, 160, alpha).endVertex();
-            buf.vertex(m, x1, y0, z1).color(64, 240, 160, alpha).endVertex();
-            buf.vertex(m, x1, y1, z1).color(64, 240, 160, 0).endVertex();
-            buf.vertex(m, x0, y1, z0).color(64, 240, 160, 0).endVertex();
+            double x0 = radarCenter.x + Math.cos(a0) * r, z0 = radarCenter.z + Math.sin(a0) * r;
+            double x1 = radarCenter.x + Math.cos(a1) * r, z1 = radarCenter.z + Math.sin(a1) * r;
+            CuboidRenderUtil.addCuboidWallSegment(buf, m, x0, z0, x1, z1, y0, y1, 0.08, 0.25f, 0.94f, 0.63f, al, 0f, false);
         }
         BufferUploader.drawWithShader(buf.end());
         RenderSystem.depthMask(true);
