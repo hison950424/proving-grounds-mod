@@ -322,6 +322,33 @@ public final class WallClimb {
         return scanLedges(p, true);
     }
 
+    /**
+     * [AV-02] / [AV-03] AI 戰術窺探搜尋：
+     * @param slitOnly true（例如 [中] AI 在大逃殺）僅允許牆頂淨空 &lt; 1.0 格（0.5 格矮縫）；
+     *                 false（[強]/[惡夢] 轉角偵察）允許任一 1.5 ～ 3.0 格實心牆緣窺探。
+     */
+    @Nullable
+    public static ClimbTarget findAiPeekTarget(ServerPlayer ai, boolean slitOnly) {
+        if (!canStartBase(ai) || isFreeFallLocked(ai)) return null;
+        ClimbTarget candidate = scanLedges(ai, true);
+        if (candidate == null) return null;
+        if (!slitOnly) return candidate;
+        double rad = Math.toRadians(candidate.yaw());
+        double clearance = measureTopClearance(ai.level(), ai,
+            candidate.targetPos().x - Math.sin(rad) * 0.45,
+            candidate.targetPos().y + ai.getEyeHeight(Pose.STANDING) - PEEK_EYE_ABOVE,
+            candidate.targetPos().z + Math.cos(rad) * 0.45, 0.25);
+        return clearance < WallMovementMath.CLEARANCE_PRONE ? candidate : null;
+    }
+
+    /** [AV-03] 伺服器端直接替 AI 啟動窺探懸掛。 */
+    public static boolean startAiPeek(ServerPlayer ai, ClimbTarget target) {
+        if (target == null || !canStartBase(ai) || isFreeFallLocked(ai)) return false;
+        if (SERVER_ACTIVE.containsKey(ai.getUUID())) return false;
+        launchServerPeek(ai, target);
+        return true;
+    }
+
     /** 計畫書 AT-03 / AW-01 / AW-02：滯空貼近 >= 3.5 格實心牆面時（含前後寬容、兩 tick 軌跡與離地 >= 1.15 格安全淨空），自動進入貼牆滑行。 */
     @Nullable
     public static ClimbTarget findWallSlideTarget(Player p) {
@@ -1131,8 +1158,14 @@ public final class WallClimb {
             cancelServerImpl(p);
             return;
         }
+        if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
+            Vec3 pos = s.peekPos();
+            p.setPos(pos.x, pos.y, pos.z);
+            p.setDeltaMovement(Vec3.ZERO);
+        }
         if (!p.isAlive() || p.isSpectator() || p.isPassenger() || p.isInWater() || PoseOverride.mustCrawl(p)
-            || !peekStillAllowed(p) || p.position().distanceToSqr(s.peekPos()) > 1.5 * 1.5) {
+            || (!peekStillAllowed(p) && !(p instanceof com.provinggrounds.modes.br.ai.AiPlayer))
+            || p.position().distanceToSqr(s.peekPos()) > 1.5 * 1.5) {
             cancelServerImpl(p);
         }
     }
@@ -1147,6 +1180,13 @@ public final class WallClimb {
         }
         s.slideVy = WallMovementMath.stepWallSlideVerticalVelocity(s.slideVy);
         s.tick++;
+        if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
+            if (s.tick <= WallMovementMath.SMOOTH_WALL_SNAP_TICKS) {
+                Vec3 snap = s.peekPos();
+                p.setPos(snap.x, p.getY(), snap.z);
+            }
+            p.setDeltaMovement(0.0, s.slideVy, 0.0);
+        }
         emitWallSlideFeedback(p, s);
         if (s.tick >= SLIDE_TICKS) {
             SERVER_FREE_FALL_LOCKED.add(p.getUUID());

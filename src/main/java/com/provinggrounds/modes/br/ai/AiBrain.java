@@ -141,6 +141,8 @@ final class AiBrain {
         this.micro = new AiMicro(this);
         this.effects = new AiSpecialEffects(this);
         this.antiSniper = new AiAntiSniper(this);
+        this.movementTactics = new AiMovementTacticsEvaluator(this);
+        this.nav.bindMovementTactics(this.movementTactics);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -179,6 +181,7 @@ final class AiBrain {
             senses.clear();
             threat.clear();
             antiSniper.clear();
+            movementTactics.reset();
             AiReactionHelper.clear(self); // AA：死亡／重生／對局外一律清空反應通道
             apply();
             return;
@@ -219,6 +222,13 @@ final class AiBrain {
             landedAt = now;
         }
         if (WallClimb.isClimbing(self)) { // 窺探／攀爬／貼牆滑行中雙手騰不出來
+            if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) {
+                movementTactics.tickFrame(now, target);
+                if (!WallClimb.isClimbing(self)) {
+                    apply();
+                    return;
+                }
+            }
             if (tryHighTierWallJumpDiveCombo()) {
                 return;
             }
@@ -254,6 +264,7 @@ final class AiBrain {
         think(br);
         micro.apply(target);
         antiSniper.apply(target); // Z-01：被遠距狙擊時接管這 tick 的蛇行、跳躍、趴下與封煙
+        movementTactics.tickFrame(now, target); // AV-02/AV-03：高樓貼牆滑行、牆緣窺探、二段/三段空中連段
         AiAmmoManager.guaranteeFloor(this); // AF-01：第 2 圈縮圈起，每口徑不足一組就補一組
         if (!effects.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
         if (effects.rooted()) holdStill(); // 定身中不算卡住
@@ -302,6 +313,8 @@ final class AiBrain {
     final AiMicro micro;
     /** Z-01 遠距狙擊應變（群組 D 的隊友倒地應變共用）。 */
     final AiAntiSniper antiSniper;
+    /** AV-02／AV-03：AI 分級身法權限與四大戰術決策控制器。 */
+    final AiMovementTacticsEvaluator movementTactics;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -1761,6 +1774,10 @@ final class AiBrain {
         }
         if (!threat.visible || from.distanceToSqr(self.position()) > 25 * 25 || !self.onGround()
             || !com.provinggrounds.core.ProneManager.canProneNow(self)) return;
+        AiDifficultyResolver.Tier tier = movementTactics.tier();
+        int rollPct = AiMovementTacticsEvaluator.retreatDiveChancePct(tier);
+        if (!AiMovementTacticsEvaluator.canUseDive(tier, 1000L, true, false, false)
+            || (rollPct < 100 && self.getRandom().nextInt(100) >= rollPct)) return;
         Vec3 away = self.position().subtract(from).multiply(1, 0, 1);
         Vec3 spot = combat.coverPosition();
         if (spot != null && spot.distanceToSqr(self.position()) > 4) away = spot.subtract(self.position()).multiply(1, 0, 1);
@@ -1803,8 +1820,9 @@ final class AiBrain {
             if (jumpDir == null) continue;
             nav.climbEnd = null;
             nav.forceYaw = null;
-            comboDiveAt = now;
-            comboDiveCooldown = now + 100;
+            comboDiveAt = AiMovementTacticsEvaluator.maxComboSteps(tier) >= 3 ? now : -1000L;
+            comboDiveCooldown = now + AiMovementTacticsEvaluator.cooldownTicks(tier);
+            movementTactics.recordSkillUsed(now);
             ProneManager.setMoveIntent(self, jumpDir);
             state = WallClimb.NAME_WALL_JUMP + "中";
             return true;

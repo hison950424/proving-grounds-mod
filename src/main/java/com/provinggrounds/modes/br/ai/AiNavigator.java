@@ -114,6 +114,11 @@ final class AiNavigator {
     @Nullable BlockPos breaking;
     /** 眼前的路需要的姿勢。 */
     AiPathfinder.Posture posture = AiPathfinder.Posture.STAND;
+    @Nullable private AiMovementTacticsEvaluator movementTactics;
+
+    void bindMovementTactics(AiMovementTacticsEvaluator evaluator) {
+        this.movementTactics = evaluator;
+    }
     /** 正在走樓梯（不衝刺、不亂跳）；descending = 往下走。 */
     boolean onStairs, descending;
     /** 正在走樓梯或轉角節點：只能用步行速度。 */
@@ -850,6 +855,7 @@ final class AiNavigator {
     private void climb(Vec3 end, double nx, double nz, double ny, double h) {
         if (com.provinggrounds.special.ActionLock.rooted(self)) return; // 定身：不能翻爬
         if (ny < 0.5 || h > (eave > 0 ? 3.0 : 1.7) || h < 0.05) return;
+        if (movementTactics != null && !movementTactics.allowNavigatorClimb(ny, self.serverLevel().getGameTime())) return;
         Vec3 forward = new Vec3(nx / h, 0, nz / h);
         // 頭上有外凸屋簷：先退開一格多，起跳後往前越過屋簷邊緣
         if (eave == 0 && self.onGround() && !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(
@@ -878,6 +884,7 @@ final class AiNavigator {
                 if (landing != null && landing.kind() != WallClimb.KIND_PEEK && landing.kind() != WallClimb.KIND_SLIDE) {
                     WallClimb.startServer(self, landing.wallPos(), landing.yaw());
                     if (WallClimb.isClimbing(self)) {
+                        if (movementTactics != null) movementTactics.recordSkillUsed(self.serverLevel().getGameTime());
                         climbEnd = landing.targetPos();
                         eave = 0;
                         path = null;
@@ -914,6 +921,7 @@ final class AiNavigator {
         if (target != null && target.kind() != WallClimb.KIND_PEEK && target.kind() != WallClimb.KIND_SLIDE) {
             WallClimb.startServer(self, target.wallPos(), target.yaw());
             if (WallClimb.isClimbing(self)) {
+                if (movementTactics != null) movementTactics.recordSkillUsed(self.serverLevel().getGameTime());
                 climbEnd = target.targetPos();
                 climbJumpTicks = 0;
                 path = null;

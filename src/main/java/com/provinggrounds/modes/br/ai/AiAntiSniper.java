@@ -201,6 +201,12 @@ final class AiAntiSniper {
             return;
         }
 
+        // Z 字蛇行前：距掩體 3.5 ～ 6.0 格時依強度機率觸發防狙擊飛撲入掩體（AV-03 情境 3）
+        if (!prone && !atCover && brain.movementTactics.tryRetreatEscape(now, threat, coverSpot, false)) {
+            show("[狙擊應變: 飛撲進掩體]");
+            return;
+        }
+
         // Z 字蛇行：往掩體跑，或沒掩體時背離狙擊方向橫向跑
         if (now >= nextSwing) {
             swingSign = -swingSign;

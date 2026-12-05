@@ -682,6 +682,8 @@ final class AiSupport {
 
     boolean hasCover() { return cover != null; }
 
+    @Nullable Vec3 coverPos() { return cover; }
+
     boolean moveToCover(Vec3 threat) {
         if (cover == null || brain.now > coverUntil) {
             Vec3 found = findCover(threat);

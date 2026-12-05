@@ -490,6 +490,10 @@ final class AiArbitrator {
         // 全隊統一撤退：離集結點遠就先往那裡撤（敵人不在臉上時）
         TeamTactics.planRetreat(brain);
         if (run(teamRetreatModule, ctx)) return true;
+        if (brain.movementTactics.tryRetreatEscape(now, from, brain.support.coverPos(), chaser(now) != null)) {
+            detail = "身法撤退";
+            return true;
+        }
         detail = "撤向掩體";
         if (run(brain.kite, ctx)) {
             brain.state = brain.kite.describe();
@@ -817,6 +821,10 @@ final class AiArbitrator {
             detail = Variant.SILENT_BACK.label;
             return true;
         }
+        if (brain.movementTactics.tryDoorwayBreachDive(brain.now, target)) {
+            detail = "破門飛撲";
+            return true;
+        }
         if (run(brain.playbook, ctx)) {
             detail = brain.playbook.label();
             return true;
@@ -973,6 +981,10 @@ final class AiArbitrator {
         }
         if (run(brain.peek.module, ctx)) { // 計畫書 AI：轉角橫向側移拉出（brain.state 由模組自己寫）
             detail = "轉角拉出";
+            return true;
+        }
+        if (brain.movementTactics.tryStartCornerPeekRecon(brain.now, target)) {
+            detail = "牆緣窺探";
             return true;
         }
         if (run(brain.pro.corner, ctx)) {
