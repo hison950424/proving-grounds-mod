@@ -248,4 +248,40 @@ class WallMovementMathTest {
             WallMovementMath.WALL_CLIMB_CAMERA_OUTWARD_BUFFER);
         assertEquals(-0.46, camOut[2], 1e-6);
     }
+
+    @Test
+    void brAllowsLowLedgesAboveOnePointZeroFiveWhileNonBrJumpsClearsUnderOnePointFive() {
+        // AX-04：大逃殺允許 > 1.05 格（例如 1.06 ～ 1.68 格柵欄＋活板門組合），但 1.00 格實心方塊維持不攀爬
+        assertEquals(WallMovementMath.LedgeAction.NONE,
+            WallMovementMath.classifyLedgeAction(1.00, 2.0, true));
+        assertEquals(WallMovementMath.LedgeAction.CLIMB_STAND,
+            WallMovementMath.classifyLedgeAction(1.06, 2.0, true));
+        assertEquals(WallMovementMath.LedgeAction.CLIMB_STAND,
+            WallMovementMath.classifyLedgeAction(1.25, 2.0, true));
+
+        // 大廳可攀爬 >= 1.5 格，但 < 1.5 格（含 1.44 格以內）不觸發攀爬，直接靠 1.48 格單次跳躍跨過
+        assertEquals(WallMovementMath.LedgeAction.NONE,
+            WallMovementMath.classifyLedgeAction(1.25, 2.0, true, WallMovementMath.MIN_LEDGE_HEIGHT));
+        assertEquals(WallMovementMath.LedgeAction.CLIMB_STAND,
+            WallMovementMath.classifyLedgeAction(1.50, 2.0, true, WallMovementMath.MIN_LEDGE_HEIGHT));
+
+        double nonBrVy = WallMovementMath.solveInitialVyForHeight(WallMovementMath.NON_BR_JUMP_MAX_HEIGHT, 0.0);
+        double peak = WallMovementMath.simulatePeakHeight(nonBrVy, 0.0);
+        assertTrue(peak >= 1.46 && peak < 1.50,
+            "非大逃殺單次跳躍高度應穩上 < 1.5 格阻礙且不超過 1.50 格: " + peak);
+    }
+
+    @Test
+    void recessedUpperIronBarsDoNotMergeIntoSolidOuterWallHeight() {
+        // AX-06：玩家在 -X 側（outwardNx = -1），下層 0..1 實心方塊上方置有 0.4375..0.5625 鐵欄杆 → 內縮 0.4375 >= 0.20 應中止合併
+        assertTrue(WallMovementMath.isRecessedUpperAttachment(
+            0.0, 1.0, 0.0, 1.0,
+            0.4375, 0.5625, 0.0, 1.0,
+            -1, 0));
+        // 玩家在 +Z 側（outwardNz = +1），上層同樣是 0..1 完整實心方塊 → 無內縮應持續合併牆高
+        assertFalse(WallMovementMath.isRecessedUpperAttachment(
+            0.0, 1.0, 0.0, 1.0,
+            0.0, 1.0, 0.0, 1.0,
+            0, 1));
+    }
 }

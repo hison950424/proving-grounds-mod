@@ -57,9 +57,15 @@ public final class ClientWallClimb {
             }
         });
         WallClimb.setLocalSlideStopHandler(p -> PGNetwork.sendToServer(WallClimbPacket.slideStop()));
-        // 大逃殺裡、自己落地存活時可攀爬（牆頂淨空 0.5 格自動轉為窺探）
-        WallClimb.setClientModeAllowed(p ->
+        // [AX-05] 大逃殺存活時或大廳內皆允許完整攀爬；非大逃殺其它模式（訓練場／TDM／DOM／GK）觸發窺探
+        WallClimb.setClientBrMatchAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE);
+        WallClimb.setClientModeAllowed(p -> {
+            if (com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE) return true;
+            if (com.provinggrounds.client.ClientBRState.get().selfState() != com.provinggrounds.client.ClientBRState.SELF_NONE) return false;
+            var lobby = com.provinggrounds.client.ClientLobbyData.get();
+            return lobby != null && lobby.inLobby();
+        });
         // AT-01：大逃殺以外的模式（訓練場／團隊死鬥／佔點／槍王等）觸發窺探
         WallClimb.setClientPeekAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_NONE);

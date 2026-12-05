@@ -49,17 +49,20 @@ class AirStrafePhysicsTest {
     }
 
     @Test
-    void jumpHeightFloorClearsOneBlockAndRemainsFarBelowOnePointFive() throws Exception {
+    void brJumpHeightCapsBelowOnePointOneFiveWhileNonBrJumpClearsUnderOnePointFive() throws Exception {
         Method jumpHeightFor = BRMovement.class.getDeclaredMethod("jumpHeightFor", double.class);
         Method velocityForHeight = BRMovement.class.getDeclaredMethod("velocityForHeight", double.class);
         jumpHeightFor.setAccessible(true);
         velocityForHeight.setAccessible(true);
 
-        for (double target : new double[] { BRMovement.LOBBY_JUMP_HEIGHT, BRMovement.GLOBAL_MAX_JUMP_HEIGHT }) {
-            double v = (double) velocityForHeight.invoke(null, target);
-            double apex = (double) jumpHeightFor.invoke(null, v);
-            assertTrue(apex > 1.02, "應可穩定跳上 1.0 格方塊，實際高度=" + apex);
-            assertTrue(apex < 1.15, "無 stepHeight 時應遠低於 1.5 格高台，實際高度=" + apex);
-        }
+        double brVy = (double) velocityForHeight.invoke(null, BRMovement.GLOBAL_MAX_JUMP_HEIGHT);
+        double brApex = (double) jumpHeightFor.invoke(null, brVy);
+        assertTrue(brApex > 1.02, "BR 應可穩定跳上 1.0 格方塊，實際高度=" + brApex);
+        assertTrue(brApex < 1.15, "BR 單次跳高應低於攀爬分界，實際高度=" + brApex);
+
+        double lobbyVy = (double) velocityForHeight.invoke(null, BRMovement.LOBBY_JUMP_HEIGHT);
+        double lobbyApex = (double) jumpHeightFor.invoke(null, lobbyVy);
+        assertTrue(lobbyApex >= 1.46, "非大逃殺／大廳應可直接單次跳上 < 1.5 格高度，實際高度=" + lobbyApex);
+        assertTrue(lobbyApex < 1.50, "非大逃殺／大廳跳高仍應低於 1.50 格高牆，實際高度=" + lobbyApex);
     }
 }

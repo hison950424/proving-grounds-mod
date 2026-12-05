@@ -35,11 +35,13 @@ public class BREvents {
         if (br.isRunning()) br.onDamaged(victim, event.getSource(), event.getAmount());
     }
 
-    /** 跳傘中（含剛落地緩衝 12 tick 內）不受摔落傷害。 */
+    /** 跳傘中（含剛落地緩衝 12 tick 內）或大廳練習時不受摔落傷害。 */
     @SubscribeEvent
     public void onFall(LivingFallEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
-        if (BattleRoyaleMode.get().isFallImmune(p.getUUID())) event.setCanceled(true);
+        if (com.provinggrounds.core.GameManager.get().isInLobby() || BattleRoyaleMode.get().isFallImmune(p.getUUID())) {
+            event.setCanceled(true);
+        }
     }
 
     /** 飛機上與剛跳機的幾秒內：不會受傷，也不能攻擊別人。 */

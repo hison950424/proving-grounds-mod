@@ -912,7 +912,10 @@ public class MainMenuScreen extends Screen {
 
         switch (view) {
             case HOME -> renderHomeFooter(g, menu);
-            case MODES -> g.drawString(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
+            case MODES -> {
+                g.drawString(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
+                renderMovementGuideCard(g, top + CONTENT_Y + 120, top + panelH - 29);
+            }
             case VENUES -> g.drawString(font, "場地選擇", left + 14, top + 29, TEXT_DIM, false);
             default -> renderLobby(g, mouseX, mouseY);
         }
@@ -922,6 +925,7 @@ public class MainMenuScreen extends Screen {
 
     private void renderHomeFooter(GuiGraphics g, @Nullable MenuDataPacket data) {
         int footY = top + panelH - 30;
+        renderMovementGuideCard(g, top + CONTENT_Y + 142, footY - 4);
         g.fill(left + 10, footY, left + panelW - 10, footY + 1, BORDER);
         String stats = data == null ? Tr.t("stats.loading")
             : Tr.t("stats.summary", String.format("%.2f", data.kd()), data.level(), data.xp(), data.nextLevelXp());
@@ -929,6 +933,50 @@ public class MainMenuScreen extends Screen {
         if (data != null) {
             String sub = Tr.t("stats.detail", data.kills(), data.deaths(), data.assists(), data.wins());
             g.drawString(font, sub, left + 14, footY + 18, TEXT_DIM, false);
+        }
+    }
+
+    /** [AX-05] 在大廳主頁與模式選單下方繪製精簡的「五大戰術身法操作說明」參考卡。 */
+    private void renderMovementGuideCard(GuiGraphics g, int boxTop, int boxBottom) {
+        int availH = boxBottom - boxTop;
+        if (availH < 52) return;
+        int x0 = left + 12, x1 = left + panelW - 12, cardW = x1 - x0;
+        boolean compactTwoCol = availH < 76;
+        int cardH = compactTwoCol ? 48 : 74;
+        int y0 = boxTop + Math.max(0, (availH - cardH) / 2);
+        int y1 = y0 + cardH;
+        g.fill(x0, y0, x1, y1, 0xCC111622);
+        g.fill(x0, y0, x1, y0 + 1, BORDER);
+        g.fill(x0, y1 - 1, x1, y1, BORDER);
+        g.drawString(font, "五大戰術身法操作說明（大廳全域解鎖可自由練習・免摔落傷害）", x0 + 6, y0 + 4, ACCENT, false);
+        String[] tips = {
+            "• 窺探：滯空面對牆緣按跳躍懸掛偵察 145°（非大逃殺 < 1.5 格可直接跳過）",
+            "• 攀爬：BR > 1.05 格／大廳 >= 1.5 格優先翻上最近前緣並依淨空適配姿態",
+            "• 蹬牆跳：窺探／攀爬中／貼牆滑行時轉視角＋移動鍵＋跳躍向視角方向彈射",
+            "• 飛撲：起跳或蹬牆跳滯空移動時按趴下鍵向前撲出（高重力，空中鎖牆吸附）",
+            "• 貼牆滑行：滯空下墜貼近 >= 3.5 格高牆自動等速緩降，皆可銜接蹬牆跳"
+        };
+        if (compactTwoCol) {
+            int colW = (cardW - 18) / 2;
+            String[] leftTips = {
+                "• 窺探：對牆按跳躍懸掛 145°",
+                "• 攀爬：BR >1.05／大廳 >=1.5 格",
+                "• 蹬牆跳：牆上轉向＋移動＋跳"
+            };
+            String[] rightTips = {
+                "• 飛撲：滯空移動按趴下鍵",
+                "• 貼牆滑行：>=3.5 格高牆自動緩降"
+            };
+            for (int i = 0; i < leftTips.length; i++) {
+                g.drawString(font, font.plainSubstrByWidth(leftTips[i], colW), x0 + 6, y0 + 16 + i * 10, TEXT_DIM, false);
+            }
+            for (int i = 0; i < rightTips.length; i++) {
+                g.drawString(font, font.plainSubstrByWidth(rightTips[i], colW), x0 + 12 + colW, y0 + 16 + i * 10, TEXT_DIM, false);
+            }
+        } else {
+            for (int i = 0; i < tips.length; i++) {
+                g.drawString(font, font.plainSubstrByWidth(tips[i], cardW - 12), x0 + 6, y0 + 18 + i * 10, TEXT_DIM, false);
+            }
         }
     }
 

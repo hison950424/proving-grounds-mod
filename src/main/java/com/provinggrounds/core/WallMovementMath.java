@@ -22,9 +22,14 @@ public final class WallMovementMath {
     public static final String NAME_DIVE       = "飛撲";
     public static final String NAME_WALL_SLIDE = "貼牆滑行";
 
-    /** [AT-01] / [AT-02] 牆體高度範圍（1.5 ～ 3.0 格，含半磚／樓梯組合誤差容許）。 */
+    /** [AT-01] / [AT-02] 牆體高度範圍（1.5 ～ 3.0 格，含半磚／樓梯組合誤差容許）；[AX-04] 大逃殺攀爬下修至 > 1.05 格。 */
     public static final double MIN_LEDGE_HEIGHT = 1.45;
+    public static final double MIN_BR_CLIMB_HEIGHT = 1.06;
     public static final double MAX_LEDGE_HEIGHT = 3.05;
+    /** [AX-04] 非大逃殺模式（Lobby／訓練場／TDM／DOM／GK）單次跳躍最高高度（< 1.5 格可直接跨過，不進入攀爬）。 */
+    public static final double NON_BR_JUMP_MAX_HEIGHT = 1.48;
+    /** [AX-06] 上層附屬方塊正面內縮閾值（如鐵欄杆、柵欄）：超過此值即視為內縮護欄而不合併為實心外牆高度。 */
+    public static final double UPPER_ATTACHMENT_RECESS_THRESHOLD = 0.20;
 
     /** [AT-03] 貼牆滑行觸發最低牆體高度（>= 3.5 格）。 */
     public static final double MIN_WALL_SLIDE_HEIGHT = 3.45;
@@ -122,14 +127,20 @@ public final class WallMovementMath {
 
     /**
      * 共用邊緣高度與模式判定：
-     * - 高度需落在 1.5 ～ 3.0 格（含半磚／樓梯容差）且牆頂淨空 >= 0.5 格。
-     * - 非大逃殺模式直接進入窺探；大逃殺模式若淨空僅 0.5 (< 1.0) 格亦轉化為窺探，其餘執行攀爬並適配姿態。
+     * - 大逃殺模式最低牆高為 {@link #MIN_BR_CLIMB_HEIGHT}（> 1.05 格）；非大逃殺模式最低牆高為 {@link #MIN_LEDGE_HEIGHT}（1.5 格等級）。
+     * - 牆頂淨空 >= 0.5 格：非大逃殺（不含大廳特例）直接進入窺探；允許攀爬時若淨空僅 0.5 (< 1.0) 格亦轉化為窺探，其餘執行攀爬並適配姿態。
      */
     public static LedgeAction classifyLedgeAction(double wallHeight, double topClearance, boolean battleRoyaleClimbAllowed) {
-        if (wallHeight < MIN_LEDGE_HEIGHT || wallHeight > MAX_LEDGE_HEIGHT) return LedgeAction.NONE;
+        double minHeight = battleRoyaleClimbAllowed ? MIN_BR_CLIMB_HEIGHT : MIN_LEDGE_HEIGHT;
+        return classifyLedgeAction(wallHeight, topClearance, battleRoyaleClimbAllowed, minHeight);
+    }
+
+    /** 共用邊緣高度與模式判定（指定自訂最低牆高門檻，供大廳與一般模式區分）。 */
+    public static LedgeAction classifyLedgeAction(double wallHeight, double topClearance, boolean climbAllowed, double minWallHeight) {
+        if (wallHeight < minWallHeight || wallHeight > MAX_LEDGE_HEIGHT) return LedgeAction.NONE;
         PostClimbPose pose = classifyPostClimbPose(topClearance);
         if (pose == PostClimbPose.NONE) return LedgeAction.NONE;
-        if (!battleRoyaleClimbAllowed) return LedgeAction.PEEK;
+        if (!climbAllowed) return LedgeAction.PEEK;
         return switch (pose) {
             case PEEK -> LedgeAction.PEEK;
             case PRONE -> LedgeAction.CLIMB_PRONE;
@@ -137,6 +148,22 @@ public final class WallMovementMath {
             case STAND -> LedgeAction.CLIMB_STAND;
             case NONE -> LedgeAction.NONE;
         };
+    }
+
+    /**
+     * [AX-06] 判定上層方塊碰撞箱相對於下層外牆面是否內縮超過閾值（如實心牆上的鐵欄杆、柵欄、矮牆），
+     * outwardNx/outwardNz 為指向玩家外側之牆面外法線方向（與 {@link WallNormal} 相同），
+     * 避免向上掃描時將內縮護欄誤併入外牆總高度。
+     */
+    public static boolean isRecessedUpperAttachment(double lowerMinX, double lowerMaxX, double lowerMinZ, double lowerMaxZ,
+                                                    double upperMinX, double upperMaxX, double upperMinZ, double upperMaxZ,
+                                                    int outwardNx, int outwardNz) {
+        double eps = 1.0e-6;
+        if (outwardNx < 0) return upperMinX - lowerMinX >= UPPER_ATTACHMENT_RECESS_THRESHOLD - eps;
+        if (outwardNx > 0) return lowerMaxX - upperMaxX >= UPPER_ATTACHMENT_RECESS_THRESHOLD - eps;
+        if (outwardNz < 0) return upperMinZ - lowerMinZ >= UPPER_ATTACHMENT_RECESS_THRESHOLD - eps;
+        if (outwardNz > 0) return lowerMaxZ - upperMaxZ >= UPPER_ATTACHMENT_RECESS_THRESHOLD - eps;
+        return false;
     }
 
     /** [AT-03] 牆體是否達到貼牆滑行高度（>= 3.5 格）。 */

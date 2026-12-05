@@ -417,10 +417,10 @@ public final class WallClimb {
         for (double sampleY : ySamples) {
             int yTop = Math.max(Mth.floor(groundY + WallMovementMath.MAX_LEDGE_HEIGHT),
                 Mth.floor(sampleY + p.getEyeHeight(Pose.STANDING) + WallMovementMath.LEDGE_TOP_BELOW_TOLERANCE + 0.3));
-            int yBot = Math.min(Mth.floor(groundY + 1.40),
+            int yBot = Math.min(Mth.floor(groundY + 0.85),
                 Mth.floor(sampleY + p.getEyeHeight(Pose.STANDING) - WallMovementMath.LEDGE_TOP_ABOVE_TOLERANCE - 0.5));
             for (double dist : reachDists) {
-                for (int by = yTop; by >= yBot; by--) {
+                for (int by = yBot; by <= yTop; by++) {
                     BlockPos wallPos = BlockPos.containing(p.getX() + fx * dist, by + 0.5, p.getZ() + fz * dist);
                     ClimbTarget target = peekOnly
                         ? computePeekAtSample(p, wallPos, sampleY, fx, fz, groundY, allowTol)
@@ -486,10 +486,11 @@ public final class WallClimb {
         WallMovementMath.WallNormal normal = WallMovementMath.resolveWallNormal(p.getX(), p.getZ(), minX, maxX, minZ, maxZ);
         double exposedHeight = measureExposedWallHeight(level, wallPos, shape, (int) normal.normalX(), (int) normal.normalZ());
         double relGroundHeight = topY - groundY;
+        double minHeight = isBrMatchClimb(p) ? WallMovementMath.MIN_BR_CLIMB_HEIGHT : WallMovementMath.MIN_LEDGE_HEIGHT;
         double wallHeight;
-        if (exposedHeight >= WallMovementMath.MIN_LEDGE_HEIGHT && exposedHeight <= WallMovementMath.MAX_LEDGE_HEIGHT) {
+        if (exposedHeight >= minHeight && exposedHeight <= WallMovementMath.MAX_LEDGE_HEIGHT) {
             wallHeight = exposedHeight;
-        } else if (relGroundHeight >= WallMovementMath.MIN_LEDGE_HEIGHT && relGroundHeight <= WallMovementMath.MAX_LEDGE_HEIGHT) {
+        } else if (relGroundHeight >= minHeight && relGroundHeight <= WallMovementMath.MAX_LEDGE_HEIGHT) {
             wallHeight = relGroundHeight;
         } else {
             return null;
@@ -604,8 +605,38 @@ public final class WallClimb {
                 ? Mth.clamp(p.getZ() + fz * stepForward, minZ + 0.20, maxZ - 0.20)
                 : (minZ + maxZ) * 0.5;
 
+        double minHeight = isBrMatchClimb(p) ? WallMovementMath.MIN_BR_CLIMB_HEIGHT : WallMovementMath.MIN_LEDGE_HEIGHT;
         double clearance = measureTopClearance(level, p, tx, topY, tz, 0.28);
-        WallMovementMath.LedgeAction action = WallMovementMath.classifyLedgeAction(wallHeight, clearance, true);
+        WallMovementMath.LedgeAction action = WallMovementMath.classifyLedgeAction(wallHeight, clearance, true, minHeight);
+        if (action == WallMovementMath.LedgeAction.NONE) {
+            // [AX-06] 牆頂中央被內縮護欄（如鐵欄杆、柵欄）遮擋時，嘗試優先落於最靠近玩家的前緣落腳點
+            WallMovementMath.WallNormal wn = ledge.normal();
+            boolean onX = Math.abs(wn.normalX()) > 0.5;
+            double[] insets = { 0.13, 0.05, -0.04 };
+            for (double inset : insets) {
+                double candX = tx;
+                double candZ = tz;
+                if (onX) candX = wn.normalX() < 0 ? minX + inset : maxX - inset;
+                else candZ = wn.normalZ() < 0 ? minZ + inset : maxZ - inset;
+                double overlapX = Math.min(candX + 0.28, maxX) - Math.max(candX - 0.28, minX);
+                double overlapZ = Math.min(candZ + 0.28, maxZ) - Math.max(candZ - 0.28, minZ);
+                if (overlapX < 0.22 || overlapZ < 0.22) continue;
+                double candClearance = measureTopClearance(level, p, candX, topY, candZ, 0.25);
+                WallMovementMath.LedgeAction candAction = WallMovementMath.classifyLedgeAction(wallHeight, candClearance, true, minHeight);
+                if (candAction == WallMovementMath.LedgeAction.NONE || candAction == WallMovementMath.LedgeAction.PEEK) continue;
+                double candH = switch (candAction) {
+                    case CLIMB_PRONE -> 0.58;
+                    case CLIMB_CROUCH -> 1.46;
+                    default -> 1.78;
+                };
+                if (!level.noCollision(p, new AABB(candX - 0.28, ty, candZ - 0.28, candX + 0.28, ty + candH, candZ + 0.28))) continue;
+                tx = candX;
+                tz = candZ;
+                clearance = candClearance;
+                action = candAction;
+                break;
+            }
+        }
         if (action == WallMovementMath.LedgeAction.NONE || action == WallMovementMath.LedgeAction.PEEK) {
             return buildPeekTarget(p, wallPos, ledge);
         }
@@ -732,12 +763,21 @@ public final class WallClimb {
         }
         double topY = seedPos.getY() + seedShape.max(Direction.Axis.Y);
         if (seedShape.max(Direction.Axis.Y) >= 0.95) {
+            AABB refBounds = seedShape.bounds();
             for (int dy = 1; dy <= 16; dy++) {
                 BlockPos bp = seedPos.above(dy);
                 VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
                 if (sh.isEmpty() || sh.min(Direction.Axis.Y) > 0.05) break;
+                AABB ub = sh.bounds();
+                // [AX-06] 上方方塊若為內縮護欄／鐵欄杆／柵欄，立即中止合併，確保優先辨識前方實心牆緣
+                if (WallMovementMath.isRecessedUpperAttachment(
+                        refBounds.minX, refBounds.maxX, refBounds.minZ, refBounds.maxZ,
+                        ub.minX, ub.maxX, ub.minZ, ub.maxZ, stepX, stepZ)) {
+                    break;
+                }
                 topY = bp.getY() + sh.max(Direction.Axis.Y);
                 if (sh.max(Direction.Axis.Y) < 0.95) break;
+                refBounds = ub;
             }
         }
         return new double[] { baseY, topY };
@@ -778,14 +818,24 @@ public final class WallClimb {
         return true;
     }
 
-    /** 只有大逃殺能完整翻爬（使用者決定）：伺服器看「大逃殺進行中＋活著的參賽者」，客戶端看自己的大逃殺狀態。 */
+    /** 是否正處於大逃殺實戰攀爬規則（大逃殺允許 > 1.05 格攀爬；大廳則是 >= 1.5 格攀爬、低於 1.5 格直接跳過）。 */
+    private static boolean isBrMatchClimb(Player p) {
+        if (p.level().isClientSide) {
+            java.util.function.Predicate<Player> brOnly = clientBrMatchAllowed;
+            return brOnly != null && brOnly.test(p);
+        }
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        return br.isInPlay() && br.isAliveParticipant(p.getUUID());
+    }
+
+    /** [AX-05] 大逃殺進行中（活著參賽者）或大廳自由練習皆允許完整翻爬（大廳創造模式不介入）。 */
     private static boolean climbModeAllowed(Player p) {
+        if (p.isCreative()) return false;
         if (p.level().isClientSide) {
             java.util.function.Predicate<Player> allowed = clientModeAllowed;
             return allowed != null && allowed.test(p);
         }
-        BattleRoyaleMode br = BattleRoyaleMode.get();
-        return br.isInPlay() && br.isAliveParticipant(p.getUUID());
+        return isBrMatchClimb(p) || GameManager.get().isInLobby();
     }
 
     /** 計畫書 AO：不屬於大逃殺的人可以窺探（大廳、訓練場、團隊死鬥、佔點、槍王之王…）。創造模式不套用（避免干擾蓋房子）。 */
@@ -807,9 +857,14 @@ public final class WallClimb {
 
     /** 客戶端：現在的模式能不能翻爬（由 ClientWallClimb 註冊，避免共用類別直接依賴客戶端類別）。 */
     private static volatile @Nullable java.util.function.Predicate<Player> clientModeAllowed;
+    private static volatile @Nullable java.util.function.Predicate<Player> clientBrMatchAllowed;
 
     public static void setClientModeAllowed(java.util.function.Predicate<Player> allowed) {
         clientModeAllowed = allowed;
+    }
+
+    public static void setClientBrMatchAllowed(java.util.function.Predicate<Player> allowed) {
+        clientBrMatchAllowed = allowed;
     }
 
     /** 先垂直拉起超過牆頂、後半段再平滑向前跨上平台，確保碰撞箱絕不會擦到前方牆面造成抖動。 */

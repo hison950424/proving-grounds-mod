@@ -121,9 +121,9 @@ public final class BRMovement {
 
     // ── 跳躍（客戶端） ───────────────────────────────────────────────────────
 
-    /** Phase 1 [P1-02] #4 全場單次跳躍最高上限（穩上 1.0 格完整方塊，絕對無法跳上 1.5 格樓梯／半磚）。 */
+    /** [AX-04] 大逃殺單次跳躍最高上限（<= 1.10 格，使 > 1.05 格阻礙改走攀爬）；非大逃殺模式提高至 1.48 格以直接跨過 < 1.5 格障礙。 */
     public static final double GLOBAL_MAX_JUMP_HEIGHT = 1.10;
-    public static final double LOBBY_JUMP_HEIGHT = 1.08;
+    public static final double LOBBY_JUMP_HEIGHT = com.provinggrounds.core.WallMovementMath.NON_BR_JUMP_MAX_HEIGHT;
 
     /** 跳躍事件在客戶端與伺服器都會觸發；玩家由客戶端決定、AI 由伺服器處理。 */
     @SubscribeEvent
@@ -148,15 +148,12 @@ public final class BRMovement {
             player.setDeltaMovement(v.x, Math.min(v.y, 0), v.z);
             return;
         }
-        // 全場（大逃殺、團隊模式、大廳）：除特殊縮小化外，單次跳躍一律鎖定 <= 1.10 格並抵銷疾跑前衝
+        // [AX-04] 大逃殺模式保留 <= 1.10 格跳高；非大逃殺模式（大廳／訓練場／TDM／DOM／GK）提升至 1.48 格以直接跨過 < 1.5 格高度
         if (!hasShrinkJump(player)) {
             double jh;
-            if (state.jumpHeight() > 0 && state.selfState() == ClientBRState.SELF_ALIVE) {
-                jh = Math.min(state.jumpHeight(), GLOBAL_MAX_JUMP_HEIGHT);
-            } else if (com.provinggrounds.client.ClientArenaState.active()) {
-                double cfg = LOBBY_JUMP_HEIGHT;
-                try { cfg = PGConfig.SERVER.brJumpHeight.get(); } catch (IllegalStateException ignored) {}
-                jh = Math.min(cfg > 0 ? cfg : LOBBY_JUMP_HEIGHT, GLOBAL_MAX_JUMP_HEIGHT);
+            if (state.selfState() == ClientBRState.SELF_ALIVE) {
+                double cfg = state.jumpHeight() > 0 ? state.jumpHeight() : GLOBAL_MAX_JUMP_HEIGHT;
+                jh = Math.min(cfg, GLOBAL_MAX_JUMP_HEIGHT);
             } else {
                 jh = LOBBY_JUMP_HEIGHT;
             }
