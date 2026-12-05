@@ -61,14 +61,21 @@ public final class SpecialHotbar {
         Font font = mc.font;
         int cd = domCooldown(stack);
         boolean used = cd > 0;
+        boolean previewing = SpecialPreviewClient.isLocalPreviewing();
         if (!stack.isEmpty()) {
             g.renderItem(stack, x + 3, y + 3);
             g.renderItemDecorations(font, stack, x + 3, y + 3);
             if (used) g.fill(net.minecraft.client.renderer.RenderType.guiOverlay(), x + 3, y + 3, x + 19, y + 19, 0xA0000000); // 佔點：冷卻中
         }
+        if (previewing) {
+            RenderSystem.enableBlend();
+            g.blit(WIDGETS, x - 1, y - 1, 0, 22, 24, 24); // AX-03：預瞄手持時焦點選取框高亮特殊道具欄位
+            RenderSystem.disableBlend();
+        }
         String key = ClientSpecial.USE_KEY.getTranslatedKeyMessage().getString();
         String hint = null;
-        if (holdingShield(p)) hint = "[" + key + "] 衝撞";
+        if (previewing) hint = "[" + key + "] 確認施放 (滾輪/1~9取消)";
+        else if (holdingShield(p)) hint = "[" + key + "] 衝撞";
         else if (pearlFlying) hint = "[" + key + "] 傳送";
         else if (cd == 1) hint = "下回合可用";
         else if (cd > 1) hint = "冷卻剩 " + cd + " 回合";

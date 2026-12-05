@@ -8,17 +8,30 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: SpecialUsePacket.java
- * 目的: 客戶端 → 伺服器。玩家按下「使用特殊物品」鍵（預設 Q）。伺服器驗證後使用特殊物品欄裡的物品（SpecialUse）。
+ * 目的: 客戶端 → 伺服器。玩家按下「使用特殊物品」鍵（預設 Q）或二段預瞄取消／確認施放封包。
  */
-public record SpecialUsePacket() {
+public record SpecialUsePacket(byte action) {
 
-    public void encode(FriendlyByteBuf buf) {}
+    public static final byte ACTION_KEY = 0;
+    public static final byte ACTION_CANCEL = 1;
+    public static final byte ACTION_CONFIRM = 2;
 
-    public static SpecialUsePacket decode(FriendlyByteBuf buf) { return new SpecialUsePacket(); }
+    public static SpecialUsePacket key() { return new SpecialUsePacket(ACTION_KEY); }
+    public static SpecialUsePacket cancel() { return new SpecialUsePacket(ACTION_CANCEL); }
+    public static SpecialUsePacket confirm() { return new SpecialUsePacket(ACTION_CONFIRM); }
+
+    public void encode(FriendlyByteBuf buf) { buf.writeByte(action); }
+
+    public static SpecialUsePacket decode(FriendlyByteBuf buf) { return new SpecialUsePacket(buf.readByte()); }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer p = ctx.get().getSender();
-        ctx.get().enqueueWork(() -> { if (p != null) { com.provinggrounds.modes.BattleRoyaleMode.get().interruptProgress(p); com.provinggrounds.special.SpecialUse.onKey(p); } });
+        ctx.get().enqueueWork(() -> {
+            if (p != null) {
+                com.provinggrounds.modes.BattleRoyaleMode.get().interruptProgress(p);
+                com.provinggrounds.special.SpecialUse.onAction(p, action);
+            }
+        });
         ctx.get().setPacketHandled(true);
     }
 }

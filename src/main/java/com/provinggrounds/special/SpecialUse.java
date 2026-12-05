@@ -57,6 +57,7 @@ public final class SpecialUse {
             if (e.getOwner() instanceof ServerPlayer p) PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.PEARL, 0, 0));
         }
         PEARLS.clear();
+        SpecialPreviewManager.resetAll(net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer());
     }
 
     public static void forgetPearl(SpecialProjectile e) {
@@ -76,7 +77,23 @@ public final class SpecialUse {
         return br.isAliveParticipant(p.getUUID()) || (p.isCreative() && p.hasPermissions(2));
     }
 
+    public static void onAction(ServerPlayer p, byte action) {
+        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_CANCEL) {
+            SpecialPreviewManager.cancelPreview(p, false);
+            return;
+        }
+        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_CONFIRM) {
+            handleKeyOrConfirm(p, true);
+            return;
+        }
+        handleKeyOrConfirm(p, false);
+    }
+
     public static void onKey(ServerPlayer p) {
+        handleKeyOrConfirm(p, false);
+    }
+
+    private static void handleKeyOrConfirm(ServerPlayer p, boolean confirmPreview) {
         boolean dom = DomGear.active(p); // 佔點的整場特殊物品（計畫書 8）
         if (!SpecialConfig.enabledSafe() && !dom) { msg(p, "特殊道具模式已關閉"); return; }
         if (!canUseNow(p)) { msg(p, "觀戰中不能使用特殊道具"); return; }
@@ -88,12 +105,21 @@ public final class SpecialUse {
             return;
         }
         SpecialProjectile pearl = PEARLS.get(p.getUUID());
-        if (pearl != null && !pearl.isRemoved()) { pearl.warpBelow(); return; }
+        boolean pearlFlying = pearl != null && !pearl.isRemoved();
+        if (pearlFlying) {
+            SpecialPreviewManager.cancelPreview(p, false);
+            pearl.warpBelow();
+            return;
+        }
         PEARLS.remove(p.getUUID());
 
         ItemStack stack = SpecialSlot.get(p);
         SpecialType type = SpecialItem.typeOf(stack);
-        if (type == null) { msg(p, "特殊道具欄是空的"); return; }
+        if (type == null) {
+            SpecialPreviewManager.cancelPreview(p, false);
+            msg(p, "特殊道具欄是空的");
+            return;
+        }
         if (ActionLock.blocksSpecial(p)) { msg(p, ActionLock.cloaked(p) ? "隱形中不能使用任何物品" : "現在不能使用特殊道具"); return; }
         String why = DomGear.blockReason(p, stack);
         if (why != null) { msg(p, why); return; }
@@ -103,11 +129,26 @@ public final class SpecialUse {
         if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // DASH 防連點
         if (type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null) cooldown = 3; // 引爆不用等冷卻
         if (last != null && now - last < cooldown) return;
+
+        // AX-03：準心指定類特殊道具第一次按 Q 先進入特殊欄位手持預瞄（不消耗次數），第二次按 Q 正式施放並還原武器
+        int usesLeft = SpecialItem.usesLeft(stack);
+        boolean needsPreview = SpecialPreviewSpec.requiresAimPreview(
+            type, usesLeft, false, KnockbackShield.active(p), p.hasEffect(SpecialRegistry.DRONE_CTRL.get()));
+        if (!confirmPreview && needsPreview && SpecialPreviewManager.serverPreviewType(p.getUUID()) == null) {
+            SpecialPreviewManager.startPreview(p, type);
+            return;
+        }
+
         keepItem = false;
         consumeAll = false;
         boolean detonating = type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null; // 要在使用前判斷
         if (!use(p, type)) return;
         LAST_USE.put(p.getUUID(), now);
+        int returnSlot = SpecialPreviewManager.completeAndConsumeReturnSlot(p);
+        if (SpecialPreviewSpec.isNormalHotbarSlot(returnSlot)) {
+            p.getInventory().selected = returnSlot;
+            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(returnSlot));
+        }
         if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
             if (!keepItem && !consumeAll && type.maxUses() > 1) {
                 int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);

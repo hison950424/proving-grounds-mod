@@ -93,6 +93,7 @@ public final class ClientSpecial {
         radarStart = -1;
         ClientPlan9Specials.clear();
         ClientPlan15.clear();
+        SpecialPreviewClient.clear();
     }
 
     public static List<GlowSyncPacket.Entry> mapTargets() {
@@ -128,6 +129,7 @@ public final class ClientSpecial {
             case SpecialFxPacket.LINE_A -> ClientZones.lineStart(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.LINE_B -> ClientZones.lineEnd(fx.a(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.SHAKE -> ClientPlanG.shake(fx.a());
+            case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
             case SpecialFxPacket.WALL -> ClientFireWall.addPoint(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.DISORIENT -> { } // 舊版伺服器的通知：現在由客戶端在毒氣效果期間自己處理
             case SpecialFxPacket.RADAR -> {
@@ -161,7 +163,7 @@ public final class ClientSpecial {
         if (p == null) { if (gasShader) stopGasShader(mc); clear(); gasLevel = 0; return; }
         if (gasShader) stopGasShader(mc); // 舊版的模糊著色器：跟優化模組一起用會整個畫面變黑，不再使用
         while (USE_KEY.consumeClick()) {
-            if (mc.screen == null) PGNetwork.sendToServer(new SpecialUsePacket());
+            if (mc.screen == null) SpecialPreviewClient.handleUseKey(p);
         }
         if (p.tickCount % 10 == 0) rebuildGlowing();
         tickConcussion(p);

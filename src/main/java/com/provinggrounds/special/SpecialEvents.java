@@ -63,6 +63,7 @@ public final class SpecialEvents {
         else if (p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) p.setPose(net.minecraft.world.entity.Pose.CROUCHING); // 遙控無人機：本體蹲著不動
         com.provinggrounds.core.Hitbox.record(p); // 精準命中的位置記錄（延遲補償用）
         KnockbackShield.tick(p);
+        SpecialPreviewManager.tickServer(p);
         if (p.tickCount % 20 == 0) KnockbackShield.sanity(p);
         if (p.hasEffect(SpecialRegistry.GASSED.get())) {
             var r = p.getRandom();
@@ -148,6 +149,7 @@ public final class SpecialEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
+            SpecialPreviewManager.cancelPreview(p, false);
             KnockbackShield.restore(p);
             com.provinggrounds.core.Footsteps.setQuiet(p.getUUID(), false);
             com.provinggrounds.core.Hitbox.forget(p.getUUID());

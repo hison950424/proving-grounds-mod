@@ -31,6 +31,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte LINE_A = 10, LINE_B = 11;
     /** 螢幕震盪（a = 持續 tick）。 */
     public static final byte SHAKE = 12;
+    /** AX-03 特殊道具二段式預瞄手持同步：a = 玩家 entityId，b = SpecialType.ordinal()+1（0 = 取消／結束預瞄）。 */
+    public static final byte PREVIEW_SYNC = 13;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

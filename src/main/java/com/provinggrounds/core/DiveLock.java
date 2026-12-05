@@ -122,7 +122,8 @@ public final class DiveLock {
     public static boolean weaponsLocked(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
         if (p.level().isClientSide && !p.isLocalPlayer()) return false;
-        return locked(p) || WallClimb.isClimbing(p) || WallClimb.isJumpPushing(p) || cooling(p) || dashing(p);
+        return locked(p) || WallClimb.isClimbing(p) || WallClimb.isJumpPushing(p)
+            || cooling(p) || dashing(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p);
     }
 
     public static boolean fireLocked(@Nullable Entity e) {
