@@ -118,9 +118,35 @@ public final class GunCompat {
     }
 
     private static final java.util.List<java.util.function.Consumer<net.minecraft.world.entity.LivingEntity>> SHOOT_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final java.util.Map<java.util.UUID, Long> SERVER_LAST_SHOOT_MS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long clientLastShootMs;
+    private static volatile @javax.annotation.Nullable java.util.function.Predicate<net.minecraft.world.entity.LivingEntity> clientTriggerHeld;
+    private static final long ACTIVE_SHOOT_WINDOW_MS = 180L;
 
     /** 每次真的開槍時通知（兩端都會呼叫，用 instanceof ServerPlayer 分辨伺服器端）。 */
     public static void onShoot(java.util.function.Consumer<net.minecraft.world.entity.LivingEntity> listener) { SHOOT_LISTENERS.add(listener); }
+
+    /** 客戶端註冊：目前是否正按住板機（開火鍵）。 */
+    public static void setClientTriggerHeld(java.util.function.Predicate<net.minecraft.world.entity.LivingEntity> predicate) {
+        clientTriggerHeld = predicate;
+    }
+
+    /** 是否正在持續開火（按住板機連射或剛觸發射擊間隔內）。 */
+    public static boolean isShooting(@javax.annotation.Nullable net.minecraft.world.entity.LivingEntity e) {
+        if (e == null || !holdsGun(e)) return false;
+        long now = System.currentTimeMillis();
+        if (e.level().isClientSide) {
+            java.util.function.Predicate<net.minecraft.world.entity.LivingEntity> pred = clientTriggerHeld;
+            if (pred != null && pred.test(e)) return true;
+            return now - clientLastShootMs <= ACTIVE_SHOOT_WINDOW_MS;
+        }
+        Long last = SERVER_LAST_SHOOT_MS.get(e.getUUID());
+        return last != null && (now - last) <= ACTIVE_SHOOT_WINDOW_MS;
+    }
+
+    public static void clearShootState(java.util.UUID id) {
+        if (id != null) SERVER_LAST_SHOOT_MS.remove(id);
+    }
 
     /** 主手拿的是不是槍。 */
     public static boolean holdsGun(net.minecraft.world.entity.LivingEntity e) {
@@ -183,7 +209,14 @@ public final class GunCompat {
                 return com.provinggrounds.core.Hitbox.hitsModel(target, bullet.position().subtract(v), bullet.position().add(v));
             });
             adapter.registerBlockHitListener(com.provinggrounds.events.GlassEvents::onBulletHit); // 記錄被子彈打破的玻璃
-            adapter.registerShootListener(shooter -> { for (var l : SHOOT_LISTENERS) l.accept(shooter); }); // 開槍通知（中斷讀條等）
+            adapter.registerShootListener(shooter -> {
+                if (shooter != null) {
+                    long now = System.currentTimeMillis();
+                    if (shooter.level().isClientSide) clientLastShootMs = now;
+                    else SERVER_LAST_SHOOT_MS.put(shooter.getUUID(), now);
+                }
+                for (var l : SHOOT_LISTENERS) l.accept(shooter);
+            }); // 開槍通知（中斷讀條與 AU-01 持續射擊追蹤）
             TaczRedraw.register(); // 翻爬後重新拿槍不算收槍時間
 
         } else {

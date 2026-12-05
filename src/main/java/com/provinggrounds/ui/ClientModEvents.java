@@ -84,6 +84,10 @@ public final class ClientModEvents {
                 com.provinggrounds.client.ClientModeAudio.markCombatActivity();
             }
         });
+        com.provinggrounds.compat.GunCompat.setClientTriggerHeld(e -> {
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            return mc.player != null && e == mc.player && mc.screen == null && mc.options.keyAttack.isDown();
+        });
     }
 
 

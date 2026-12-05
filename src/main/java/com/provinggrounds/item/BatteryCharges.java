@@ -17,8 +17,20 @@ public final class BatteryCharges {
     public static final int PHASE2_TICKS = 47;
     public static final int PHASE3_TICKS = 8;
     public static final double CHARGE_PER_TICK = MAX_CHARGE / (double) PHASE2_TICKS;
+    private static volatile boolean allowNextReleaseFlag;
 
     private BatteryCharges() {}
+
+    /** 單擊右鍵自動讀條的放行旗標（二次點擊或手動切槽取消時放行 releaseUsingItem）。 */
+    public static void allowNextRelease() {
+        allowNextReleaseFlag = true;
+    }
+
+    public static boolean consumeAllowNextRelease() {
+        boolean v = allowNextReleaseFlag;
+        allowNextReleaseFlag = false;
+        return v;
+    }
 
     /**
      * 混合電量列表分拆：

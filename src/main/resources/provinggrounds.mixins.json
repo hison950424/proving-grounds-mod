@@ -55,7 +55,8 @@
     "LaserBeamMixin",
     "TaczDiveClientAimMixin",
     "TaczDiveClientShootMixin",
-    "LrDiveClientMeleeMixin"
+    "LrDiveClientMeleeMixin",
+    "MultiPlayerGameModeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -63,6 +63,14 @@ public class ArmorBatteryItem extends Item {
 
     private static final Map<UUID, Integer> ACTIVE_PHASE3_LEFT = new ConcurrentHashMap<>();
 
+    public static void allowNextRelease() {
+        BatteryCharges.allowNextRelease();
+    }
+
+    public static boolean consumeAllowNextRelease() {
+        return BatteryCharges.consumeAllowNextRelease();
+    }
+
     public ArmorBatteryItem(Properties props) {
         super(props.stacksTo(MAX_STACK));
     }
@@ -427,7 +435,7 @@ public class ArmorBatteryItem extends Item {
             ChatFormatting color = c >= MAX_CHARGE - 1e-4 ? ChatFormatting.AQUA : ChatFormatting.YELLOW;
             tooltip.add(Component.literal(String.format("%s%.0f / %.0f", prefix, c, MAX_CHARGE)).withStyle(color));
         }
-        tooltip.add(Component.literal("按住右鍵依 頭→胸→腿→靴 注入護盾（受擊不中斷）").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("單擊右鍵依 頭→胸→腿→靴 自動注入護盾（再按右鍵／數字鍵取消，受擊不中斷）").withStyle(ChatFormatting.GRAY));
         if (charges.size() > 1 && hasAnyPartial(stack)) {
             tooltip.add(Component.literal("容器內：左鍵拿取殘量｜右鍵拿取滿電").withStyle(ChatFormatting.DARK_AQUA));
         }

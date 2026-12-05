@@ -32,6 +32,7 @@ public final class LrMedical {
         "lrtactical:surv12", new Spec(160, 100f, 1));
 
     private static Method getIndexes, getIndex, getId, getData, getUseDuration;
+    private static Class<?> clsConsumable, clsThrowable;
     private static Field fUse, fCooldown, fStack, fMaxDur, fDurDmg, fHeal, fMode;
     private static Object toggleMode;
     private static boolean ready, failed;
@@ -50,6 +51,8 @@ public final class LrMedical {
             getId = index.getMethod("getId");
             getData = index.getMethod("getData");
             Class<?> data = Class.forName("me.xjqsh.lrtactical.item.consumable.ConsumableData");
+            clsConsumable = Class.forName("me.xjqsh.lrtactical.api.item.IConsumable");
+            clsThrowable = Class.forName("me.xjqsh.lrtactical.api.item.IThrowable");
             getUseDuration = data.getMethod("getUseDuration");
             fUse = field(data, "useDuration");
             fCooldown = field(data, "cooldown");
@@ -97,6 +100,18 @@ public final class LrMedical {
             ready = false;
             ProvingGroundsMod.LOGGER.warn("lrtactical medical tweak failed: {}", e.toString());
         }
+    }
+
+    /** 這個物品是不是 lrtactical 消耗品／醫療用品。 */
+    public static boolean isConsumable(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !init()) return false;
+        return clsConsumable != null && clsConsumable.isInstance(stack.getItem());
+    }
+
+    /** 這個物品是不是 lrtactical 投擲物（拔銷預備／掐雷蓄力用）。 */
+    public static boolean isThrowable(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !init()) return false;
+        return clsThrowable != null && clsThrowable.isInstance(stack.getItem());
     }
 
     /** 這個 lrtactical 消耗品的讀條 tick 數；不是的話回傳 0。 */

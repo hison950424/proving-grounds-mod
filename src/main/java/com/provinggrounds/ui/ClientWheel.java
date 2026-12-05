@@ -3,6 +3,9 @@ package com.provinggrounds.ui;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.ItemUsageStateHelper;
+import com.provinggrounds.core.PendingWheelSwitchManager;
+import com.provinggrounds.item.ArmorBatteryItem;
 import com.provinggrounds.modes.br.HotbarRules;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.WheelSelectPacket;
@@ -14,28 +17,31 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * 檔案: ClientWheel.java
- * 目的: 補品／投擲物快捷輪盤（計畫書 B2，只在客戶端）。
- *   長按「快捷欄 4」開補品輪盤、長按「快捷欄 5」開投擲物輪盤（跟著玩家的按鍵設定，不寫死數字鍵）；
- *   長按門檻 wheel_hold_seconds（預設 0.25 秒），短按維持原版選格。
- *   輪盤列出身上（快捷欄與背包）該類別的每一種物品與總數。按住時用滑鼠指向，放開按鍵就選取，
- *   送 WheelSelectPacket 給伺服器，由伺服器驗證並搬到第 4／5 格。
- *   輪盤是疊在遊戲畫面上的 HUD，不是畫面（Screen），所以按住時仍可用 WASD 移動；
- *   開啟時放開滑鼠游標（視角不會轉），關閉時再鎖回去。倒地、沒有該類物品、開著其他畫面時不開。
+ * 目的: 補品／投擲物快捷輪盤與 AU-02 ～ AU-04 延遲切換機制（只在客戶端）：
+ *   1. 長按「快捷欄 4／5」開啟補品或投擲物輪盤；若正處於醫療／護甲電池單擊讀條、投擲物蓄力、槍械換彈或連射中，
+ *      開啟輪盤絕不打斷當前動作，並將目標寫入 PendingWheelSwitchManager 待使用完成後同 tick 切換。
+ *   2. 讀條／蓄力期間再次點擊右鍵（ArmorBatteryItem）或直接按數字鍵 1～9／滾輪切槽時，立即取消延遲切換並切槽。
+ *   3. AU-04：於快捷欄上方渲染半透明「16×16 圖示 ＋ 使用後切換：[物品名稱]」角標，執行或取消當 tick 立即淡出。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientWheel {
 
     private static final int RADIUS = 52;
+    private static final long FADE_OUT_MS = 180L;
 
     /** 輪盤上的一種物品：代表的那一疊在第幾格、總數。 */
     private record Entry(ItemStack stack, int slot, int total) {}
@@ -44,22 +50,151 @@ public final class ClientWheel {
     private static int openTarget = -1; // 3 或 4；-1 = 沒開
     private static List<Entry> entries = List.of();
     private static int hovered = -1;
+    /** 正在使用物品時短按 4/5：暫緩切格以區分「短按切槽（取消動作）」與「長按開輪盤（不打斷）」。 */
+    private static int deferredTapSlot = -1;
+    private static boolean wasClientActivelyUsing;
 
     private ClientWheel() {}
 
+    public static boolean isOpen() {
+        return openTarget >= 0;
+    }
+
+    /** 通知客戶端與伺服器立即取消待切換佇列（手動切槽／滾輪／介面開啟）。 */
+    public static void cancelPendingFromClient() {
+        if (PendingWheelSwitchManager.hasClientPending()) {
+            PendingWheelSwitchManager.applyClientSync(false, -1, -1, ItemStack.EMPTY);
+            if (Minecraft.getInstance().getConnection() != null) {
+                PGNetwork.sendToServer(WheelSelectPacket.cancelPending());
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onMouseButtonPre(InputEvent.MouseButton.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || event.getAction() != GLFW.GLFW_PRESS) return;
+
+        // AU-01：護甲電池單擊右鍵自動讀條中，再次點擊右鍵主動取消充能
+        if (mc.options.keyUse.matchesMouse(event.getButton()) && cancelBatteryBySecondPress(mc)) {
+            event.setCanceled(true);
+            return;
+        }
+        for (int i = 0; i < 9; i++) {
+            if (mc.options.keyHotbarSlots[i].matchesMouse(event.getButton())) {
+                handleHotbarKeyPress(mc, i);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onKeyInput(InputEvent.Key event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || event.getAction() != GLFW.GLFW_PRESS) return;
+
+        if (mc.options.keyUse.matches(event.getKey(), event.getScanCode()) && cancelBatteryBySecondPress(mc)) {
+            event.setCanceled(true);
+            return;
+        }
+        for (int i = 0; i < 9; i++) {
+            if (mc.options.keyHotbarSlots[i].matches(event.getKey(), event.getScanCode())) {
+                handleHotbarKeyPress(mc, i);
+            }
+        }
+    }
+
+    private static boolean cancelBatteryBySecondPress(Minecraft mc) {
+        if (!mc.player.isUsingItem() || !(mc.player.getUseItem().getItem() instanceof ArmorBatteryItem)) {
+            return false;
+        }
+        ArmorBatteryItem.allowNextRelease();
+        if (mc.gameMode != null) mc.gameMode.releaseUsingItem(mc.player);
+        while (mc.options.keyUse.consumeClick()) { /* 避免同一下立即重開 */ }
+        return true;
+    }
+
+    private static void handleHotbarKeyPress(Minecraft mc, int slot) {
+        if (slot == HotbarRules.HEAL || slot == HotbarRules.THROW) {
+            if (openTarget < 0 && ItemUsageStateHelper.isActivelyUsingItem(mc.player)) {
+                deferredTapSlot = slot;
+                while (mc.options.keyHotbarSlots[slot].consumeClick()) { /* 暫緩待放開或達長按門檻 */ }
+                return;
+            }
+        } else {
+            deferredTapSlot = -1;
+            cancelPendingFromClient();
+            if (mc.player.isUsingItem() && mc.player.getUseItem().getItem() instanceof ArmorBatteryItem) {
+                ArmorBatteryItem.allowNextRelease();
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (openTarget >= 0) {
+            event.setCanceled(true);
+            return;
+        }
+        if (mc.screen != null || mc.player == null) return;
+        cancelPendingFromClient();
+        if (mc.player.isUsingItem() && mc.player.getUseItem().getItem() instanceof ArmorBatteryItem) {
+            ArmorBatteryItem.allowNextRelease();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onScreenOpening(ScreenEvent.Opening event) {
+        if (openTarget >= 0) close(false);
+        deferredTapSlot = -1;
+        cancelPendingFromClient();
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) { close(false); return; }
+        if (event.phase == TickEvent.Phase.START) {
+            if (mc.player != null && deferredTapSlot >= 0 && ItemUsageStateHelper.isActivelyUsingItem(mc.player)) {
+                while (mc.options.keyHotbarSlots[deferredTapSlot].consumeClick()) { /* 長按判定完成前阻擋切槽 */ }
+            }
+            return;
+        }
+        if (event.phase != TickEvent.Phase.END) return;
+        if (mc.player == null) {
+            close(false);
+            deferredTapSlot = -1;
+            wasClientActivelyUsing = false;
+            return;
+        }
+
+        // AU-02：偵測客戶端使用／射擊結束瞬間，立即通知伺服器結算待切換佇列
+        boolean nowUsing = ItemUsageStateHelper.isActivelyUsingItem(mc.player);
+        if (PendingWheelSwitchManager.hasClientPending() && wasClientActivelyUsing && !nowUsing) {
+            PGNetwork.sendToServer(WheelSelectPacket.clientReady());
+        }
+        wasClientActivelyUsing = nowUsing;
+
+        // 處理 4/5 短按釋放（取消動作並手動切格）
+        if (deferredTapSlot >= 0 && (!mc.options.keyHotbarSlots[deferredTapSlot].isDown() || mc.screen != null)) {
+            int tapSlot = deferredTapSlot;
+            deferredTapSlot = -1;
+            if (mc.screen == null && openTarget < 0) {
+                cancelPendingFromClient();
+                if (mc.player.isUsingItem() && mc.player.getUseItem().getItem() instanceof ArmorBatteryItem) {
+                    ArmorBatteryItem.allowNextRelease();
+                }
+                mc.player.getInventory().selected = tapSlot;
+            }
+        }
 
         if (openTarget >= 0) {
             KeyMapping key = mc.options.keyHotbarSlots[openTarget];
             if (mc.screen != null || !allowed(mc) || mc.mouseHandler.isMouseGrabbed()) { close(false); return; }
-            // 輪盤開著時不能使用物品（不能邊選邊吃補品、邊丟投擲物）
-            while (mc.options.keyUse.consumeClick()) { /* 丟掉 */ }
-            mc.options.keyUse.setDown(false);
-            if (mc.player.isUsingItem()) mc.player.stopUsingItem();
+            // AU-02：若非正在持續使用／蓄力中，輪盤開啟時不誤觸新使用；使用／蓄力中則保持不中斷
+            if (!nowUsing) {
+                while (mc.options.keyUse.consumeClick()) { /* 丟掉 */ }
+                mc.options.keyUse.setDown(false);
+            }
             entries = collect(mc.player.getInventory(), tagOf(openTarget), openTarget);
             if (entries.isEmpty()) { close(false); return; }
             if (!key.isDown()) close(true);
@@ -72,15 +207,14 @@ public final class ClientWheel {
             if (!mc.options.keyHotbarSlots[target].isDown()) { holdTicks[i] = 0; continue; }
             holdTicks[i]++;
             if (holdTicks[i] == threshold && mc.screen == null && allowed(mc)) {
+                deferredTapSlot = -1;
                 List<Entry> list = collect(mc.player.getInventory(), tagOf(target), target);
                 if (!list.isEmpty()) {
                     entries = list;
                     openTarget = target;
                     hovered = -1;
                     mc.mouseHandler.releaseMouse(); // 游標放開（回到畫面中央），用來指向扇形
-                    // 長按開輪盤時，取消手上正在使用的補品／投擲物（客戶端停止動作，伺服器也中斷，不會觸發丟出）
-                    mc.player.stopUsingItem();
-                    PGNetwork.sendToServer(new WheelSelectPacket(target, WheelSelectPacket.OPENED));
+                    // AU-02：絕不中斷當前使用／換彈／開火中的物品，等待選擇後決定即時或延遲切換
                 }
             }
         }
@@ -97,8 +231,16 @@ public final class ClientWheel {
     private static void close(boolean select) {
         if (openTarget < 0) return;
         Minecraft mc = Minecraft.getInstance();
-        if (select && hovered >= 0 && hovered < entries.size()) {
-            PGNetwork.sendToServer(new WheelSelectPacket(openTarget, entries.get(hovered).slot()));
+        if (select && hovered >= 0 && hovered < entries.size() && mc.player != null) {
+            Entry chosen = entries.get(hovered);
+            if (ItemUsageStateHelper.isSameAsActiveItem(mc.player, openTarget, chosen.slot())) {
+                cancelPendingFromClient();
+            } else {
+                PGNetwork.sendToServer(new WheelSelectPacket(openTarget, chosen.slot()));
+                if (ItemUsageStateHelper.isActivelyUsingItem(mc.player)) {
+                    PendingWheelSwitchManager.applyClientSync(true, openTarget, chosen.slot(), chosen.stack().copy());
+                }
+            }
         }
         openTarget = -1;
         entries = List.of();
@@ -141,7 +283,10 @@ public final class ClientWheel {
 
     // ── 畫面 ────────────────────────────────────────────────────────────────
 
-    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, width, height) -> render(g, width, height);
+    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, width, height) -> {
+        render(g, width, height);
+        renderQueuedBadge(g, width, height);
+    };
 
     private static void render(GuiGraphics g, int width, int height) {
         if (openTarget < 0 || entries.isEmpty()) return;
@@ -177,5 +322,49 @@ public final class ClientWheel {
         if (hovered >= 0) {
             g.drawCenteredString(mc.font, entries.get(hovered).stack().getHoverName(), cx, cy + RADIUS + 26, 0xFFFF80);
         }
+    }
+
+    /** AU-04：快捷欄上方半透明「16×16 目標物品圖示 ＋ 使用後切換：[物品名稱]」提示角標（執行或取消當 tick 立即淡出）。 */
+    private static void renderQueuedBadge(GuiGraphics g, int width, int height) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.options.hideGui || mc.player.isSpectator()) return;
+        PendingWheelSwitchManager.ClientPendingView view = PendingWheelSwitchManager.clientView();
+        if (view == null || view.previewStack().isEmpty()) return;
+
+        float alpha;
+        if (view.active()) {
+            alpha = 1.0f;
+        } else {
+            long elapsed = System.currentTimeMillis() - view.changedAtMs();
+            if (elapsed >= FADE_OUT_MS) {
+                PendingWheelSwitchManager.clearClient();
+                return;
+            }
+            alpha = Math.max(0.0f, 1.0f - (elapsed / (float) FADE_OUT_MS));
+        }
+
+        String label = "使用後切換：" + view.previewStack().getHoverName().getString();
+        int textW = mc.font.width(label);
+        int boxW = 6 + 16 + 4 + textW + 6;
+        int boxH = 20;
+        int x = (width - boxW) / 2;
+        int y = height - 62;
+
+        int bgAlpha = Math.round(0x88 * alpha);
+        int borderAlpha = Math.round(0xB0 * alpha);
+        int textAlpha = Math.round(0xFF * alpha);
+        if (textAlpha <= 4) return;
+
+        int bg = (bgAlpha << 24) | 0x101824;
+        int border = (borderAlpha << 24) | 0x38D9F5;
+        int textColor = (textAlpha << 24) | 0xF0F6FC;
+
+        g.fill(x, y, x + boxW, y + boxH, bg);
+        g.fill(x, y, x + boxW, y + 1, border);
+        g.fill(x, y + boxH - 1, x + boxW, y + boxH, border);
+        if (alpha > 0.35f) {
+            g.renderItem(view.previewStack(), x + 5, y + 2);
+        }
+        g.drawString(mc.font, label, x + 25, y + 6, textColor, true);
     }
 }

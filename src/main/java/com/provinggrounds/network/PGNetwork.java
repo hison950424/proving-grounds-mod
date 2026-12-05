@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "47"; // 47 = Phase B 蹬牆跳移動輸入同步欄位
+    private static final String VERSION = "48"; // 48 = Phase C 物品輪盤延遲切換同步封包 PendingWheelSwitchSyncPacket
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -169,6 +169,8 @@ public final class PGNetwork {
             TacticalStepPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 3 三段式空間腳步與落地音效同步
         CHANNEL.registerMessage(id++, TacticalAudioPacket.class, TacticalAudioPacket::encode, TacticalAudioPacket::decode,
             TacticalAudioPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 4 [P4-03] 升階／縮圈警報／結算音效統一控制
+        CHANNEL.registerMessage(id++, PendingWheelSwitchSyncPacket.class, PendingWheelSwitchSyncPacket::encode, PendingWheelSwitchSyncPacket::decode,
+            PendingWheelSwitchSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase C [AU-02..04] 輪盤延遲切換佇列同步
 
     }
 
