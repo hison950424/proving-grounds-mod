@@ -218,11 +218,12 @@ final class AiBrain {
             hasLanded = true;
             landedAt = now;
         }
-        if (WallClimb.isClimbing(self)) { // 翻爬中雙手騰不出來
+        if (WallClimb.isClimbing(self)) { // 窺探／攀爬／貼牆滑行中雙手騰不出來
             self.zza = 0;
             self.xxa = 0;
             self.setJumping(false);
-            state = "翻爬中";
+            state = (WallClimb.isPeeking(self) ? WallClimb.NAME_LEDGE_PEEK
+                : WallClimb.isSliding(self) ? WallClimb.NAME_WALL_SLIDE : WallClimb.NAME_WALL_CLIMB) + "中";
             return;
         }
         nav.watchFall(now);

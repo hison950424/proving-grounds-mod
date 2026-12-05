@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "45"; // 45 = Phase 4 詳細擊殺來源封包與事件音效節制, 44 = ...
+    private static final String VERSION = "46"; // 46 = Phase A 貼牆滑行／窺探／攀爬同步封包 action 欄位
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),

@@ -42,11 +42,10 @@ import java.lang.reflect.Field;
 
 /**
  * 檔案: ClientWallClimb.java
- * 目的: 客戶端「跳躍後再按空白鍵翻爬方塊」輸入偵測、第一人稱雙手撐起與切槍／切刀動畫控制（只在客戶端）：
- *   1. 僅在離地跳躍狀態（!p.onGround()）且非跳傘／趴下／開介面時按下空白鍵 → 偵測前方 ±45° 內不高於頭頂的方塊，觸發翻爬。
- *   2. 攀爬期間於 RenderHandEvent 先向下收起物品並隱藏手持模型，改繪製第一人稱雙手往前伸、扣住後往下施力撐起的動作。
- *   4. 計畫書 AO：大逃殺以外同樣的按法改成「窺探」懸掛；空白／前進鬆手垂直掉落，後／左／右衝刺彈離；不顯示文字；第一人稱只畫雙手前伸撐住牆頂（AP-12）。
- *   3. 翻上平台瞬間重置原版舉起高度並重播 TACZ 槍械／lrtactical 近戰刀械切出動畫（重新切刀畫面）。
+ * 目的: 客戶端「窺探（AT-01）／攀爬（AT-02）／貼牆滑行（AT-03）」輸入偵測、第一人稱雙手動畫與切槍／切刀控制（只在客戶端）：
+ *   1. 窺探／攀爬：跳躍離地且未處於飛撲／自由落體鎖定時，再按一次空白鍵偵測前方 ±45° 內 1.5 ～ 3.0 格牆緣。
+ *   2. 貼牆滑行：滯空下降且貼近前方 >= 3.5 格實心牆面時自動觸發，等速 -0.08 blocks/tick 緩降。
+ *   3. 三者期間均限制水平視角在牆面法線反方向 ±72.5°（145° 廣角），窺探與滑行最多 60 ticks (3.0 秒) 後進入自由落體鎖。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientWallClimb {
@@ -57,10 +56,11 @@ public final class ClientWallClimb {
                 triggerEquipRaise(Minecraft.getInstance(), lp);
             }
         });
-        // 只有大逃殺裡、自己落地存活時能翻爬（大廳、團隊死鬥、佔點、槍王之王按空白鍵只是普通跳躍）
+        WallClimb.setLocalSlideStopHandler(p -> PGNetwork.sendToServer(WallClimbPacket.slideStop()));
+        // 大逃殺裡、自己落地存活時可攀爬（牆頂淨空 0.5 格自動轉為窺探）
         WallClimb.setClientModeAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE);
-        // 計畫書 AO：不在大逃殺裡的人改用窺探
+        // AT-01：大逃殺以外的模式（訓練場／團隊死鬥／佔點／槍王等）觸發窺探
         WallClimb.setClientPeekAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_NONE);
     }
@@ -94,8 +94,14 @@ public final class ClientWallClimb {
         forwardWas = forwardDown;
 
         var in = event.getInput();
-        if (WallClimb.isPeeking(p)) { // 計畫書 AO：只認「新按下」的鍵（起跳掛邊時本來就按著前進）
-            if (jumpPressed || forwardPressed) {
+        WallClimb.clearFreeFallIfLanded(p);
+        if (jumpPressed) {
+            WallClimb.clearPostClimbCrouch(p);
+        }
+
+        if (WallClimb.isPeeking(p)) {
+            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
+            if (jumpPressed) {
                 if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
             } else if (backPressed || leftPressed || rightPressed) {
                 float fwd = backDown ? -1.0f : 0.0f;
@@ -116,7 +122,20 @@ public final class ClientWallClimb {
             if (p.isUsingItem()) p.stopUsingItem();
             return;
         }
+        if (WallClimb.isSliding(p)) {
+            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
+            if (jumpPressed) {
+                if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
+            }
+            in.forwardImpulse = 0.0f;
+            in.leftImpulse = 0.0f;
+            in.jumping = false;
+            in.shiftKeyDown = false;
+            if (p.isUsingItem()) p.stopUsingItem();
+            return;
+        }
         if (WallClimb.isClientClimbing(p.getId())) {
+            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
             boolean cancelTriggered = backPressed || leftPressed || rightPressed
                 || (backDown && WallClimb.clientClimbTick(p.getId()) >= 2);
             if (cancelTriggered) {
@@ -139,18 +158,33 @@ public final class ClientWallClimb {
             return;
         }
 
-        if (!jumpPressed || mc.screen != null || p.onGround()) return;
-        if (isSkydiveActive(p)) return;
+        if (mc.screen != null || p.onGround() || p.onClimbable()) return;
+        if (isSkydiveActive(p) || WallClimb.isFreeFallLocked(p)) return;
+        if (com.provinggrounds.client.ClientDiveData.diving()) return;
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
 
+        // AT-03：滯空下降貼近 >= 3.5 格實心牆面時，自動觸發貼牆滑行
+        WallClimb.ClimbTarget slideTarget = WallClimb.findWallSlideTarget(p);
+        if (slideTarget != null) {
+            in.forwardImpulse = 0.0f;
+            in.leftImpulse = 0.0f;
+            in.jumping = false;
+            in.shiftKeyDown = false;
+            WallClimb.startClientLocal(p, slideTarget);
+            ClientGunAim.cancelForClimb(p);
+            PGNetwork.sendToServer(WallClimbPacket.slide(slideTarget.wallPos(), p.getYRot()));
+            return;
+        }
+
+        if (!jumpPressed) return;
         WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);
-        if (target == null) target = WallClimb.findPeekTarget(p); // 大逃殺以外
+        if (target == null) target = WallClimb.findPeekTarget(p);
         if (target == null) return;
 
         in.jumping = false;
         WallClimb.startClientLocal(p, target);
         ClientGunAim.cancelForClimb(p);
-        PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), target.yaw()));
+        PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
     }
 
     /** 翻爬取消與窺探脫離共用：依方向鍵（相對目前視角）推離牆面並通知伺服器。 */
@@ -181,10 +215,17 @@ public final class ClientWallClimb {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || !WallClimb.isClientClimbing(p.getId())) return;
-        if (WallClimb.isPeeking(p)) { // 窺探：不畫手上物品，只畫雙手往前伸撐住牆頂（計畫書 AP-12）
+        if (WallClimb.isPeeking(p)) { // AT-01 窺探：雙手往前伸撐住牆頂
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
                 renderPeekArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+            }
+            return;
+        }
+        if (WallClimb.isSliding(p)) { // AT-03 貼牆滑行：雙手貼於前方牆面緩降
+            event.setCanceled(true);
+            if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
+                renderSlideArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
             }
             return;
         }
@@ -216,13 +257,24 @@ public final class ClientWallClimb {
     private static final float[] PEEK_LOW  = { 0.40f, -0.80f, -0.55f, 0.55f, -1.20f, -0.10f };
     private static final float[] PEEK_HOLD = { 0.32f, -0.30f, -0.85f, 0.52f, -0.68f, -0.28f };
 
-    /** 窺探：雙手從下方往前伸出去撐住牆頂，之後只留很小的呼吸起伏。 */
+    /** AT-01 窺探：雙手從下方往前伸出去撐住牆頂，之後只留很小的呼吸起伏。 */
     private static void renderPeekArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
         float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / WallClimb.PEEK_RISE_TICKS);
         float[] k = mix(PEEK_LOW, PEEK_HOLD, in);
         float breath = Mth.sin((p.tickCount + pt) * 0.12f) * 0.008f * in;
         drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, breath);
         drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, breath);
+    }
+
+    /** AT-03 貼牆滑行：雙手舉於前方按住牆面穩定緩降。 */
+    private static final float[] SLIDE_HOLD = { 0.34f, -0.05f, -0.82f, 0.54f, -0.58f, -0.22f };
+
+    private static void renderSlideArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
+        float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / 3.0f);
+        float[] k = mix(PEEK_LOW, SLIDE_HOLD, in);
+        float tremble = Mth.sin((p.tickCount + pt) * 0.45f) * 0.012f * in;
+        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, tremble);
+        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, -tremble);
     }
 
     private static void renderClimbArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float t, int kind) {

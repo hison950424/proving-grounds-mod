@@ -875,7 +875,7 @@ final class AiNavigator {
             } else {
                 self.setYRot(face);
                 WallClimb.ClimbTarget landing = WallClimb.findClimbTarget(self);
-                if (landing != null) {
+                if (landing != null && landing.kind() != WallClimb.KIND_PEEK && landing.kind() != WallClimb.KIND_SLIDE) {
                     WallClimb.startServer(self, landing.wallPos(), landing.yaw());
                     if (WallClimb.isClimbing(self)) {
                         climbEnd = landing.targetPos();
@@ -911,7 +911,7 @@ final class AiNavigator {
         self.setYRot(yaw);
         self.setYHeadRot(yaw);
         WallClimb.ClimbTarget target = WallClimb.findClimbTarget(self);
-        if (target != null) {
+        if (target != null && target.kind() != WallClimb.KIND_PEEK && target.kind() != WallClimb.KIND_SLIDE) {
             WallClimb.startServer(self, target.wallPos(), target.yaw());
             if (WallClimb.isClimbing(self)) {
                 climbEnd = target.targetPos();

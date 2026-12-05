@@ -45,8 +45,9 @@ public final class Hitbox {
     public static final float CLIMB_Z = 0.14f;
     public static final float CLIMB_LEAN_DEG = 26.0f;
 
-    /** 翻爬時身體前傾角度：低牆跨翻較直、高牆攀拉最斜。 */
+    /** 窺探／攀爬／貼牆滑行時身體前傾角度：低牆跨翻較直、高牆攀拉最斜、貼牆滑行貼近牆面微傾。 */
     public static float climbLeanDeg(int kind) {
+        if (kind == WallClimb.KIND_SLIDE) return 8.0f;
         return kind == WallClimb.KIND_LOW ? 14.0f : kind == WallClimb.KIND_HIGH ? 36.0f : CLIMB_LEAN_DEG;
     }
 
@@ -363,13 +364,20 @@ public final class Hitbox {
 
             p.head.xRot = Mth.lerp(w, p.head.xRot, Mth.clamp(headPitchRad - 0.22f, -1.35f, 1.35f));
 
-            if (in.climbKind() == WallClimb.KIND_PEEK) { // 計畫書 AP-12：窺探＝雙手往前伸、撐在牆頂上不動
+            if (in.climbKind() == WallClimb.KIND_PEEK) { // AT-01 窺探：雙手往前伸、撐在牆頂上
                 p.rightArm.xRot = PEEK_ARM_X;
                 p.leftArm.xRot  = PEEK_ARM_X;
                 p.rightArm.yRot = -0.10f;
                 p.leftArm.yRot  = 0.10f;
                 p.rightArm.zRot = 0.06f;
                 p.leftArm.zRot  = -0.06f;
+            } else if (in.climbKind() == WallClimb.KIND_SLIDE) { // AT-03 貼牆滑行：雙手前伸高舉貼住牆面摩擦緩降
+                p.rightArm.xRot = SLIDE_ARM_X;
+                p.leftArm.xRot  = SLIDE_ARM_X;
+                p.rightArm.yRot = -0.14f;
+                p.leftArm.yRot  = 0.14f;
+                p.rightArm.zRot = 0.10f;
+                p.leftArm.zRot  = -0.10f;
             }
 
             if (in.climbKind() == WallClimb.KIND_LOW) {
@@ -396,8 +404,9 @@ public final class Hitbox {
     private static final float[] ARM_X      = { -1.20f, -2.35f, -2.05f, -0.55f, -0.30f };
     private static final float[] ARM_X_HIGH = { -1.60f, -3.00f, -2.70f, -0.35f, -0.25f };
     private static final float[] ARM_Z      = { 0.06f, 0.06f, 0.10f, 0.22f, 0.12f };
-    /** 窺探時雙臂往前伸撐住牆頂的角度。 */
+    /** 窺探與貼牆滑行時雙臂往前伸撐住牆面／牆頂的角度。 */
     private static final float PEEK_ARM_X = -1.90f;
+    private static final float SLIDE_ARM_X = -2.35f;
 
     private static float smooth(float v) {
         float c = Mth.clamp(v, 0.0f, 1.0f);

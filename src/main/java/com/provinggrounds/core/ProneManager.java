@@ -140,6 +140,24 @@ public final class ProneManager {
         dirty = true;
     }
 
+    /** AT-02：攀爬完成時依牆頂淨空（1.0 ～ <1.5 格）直接切換為趴下姿態，且不附加額外起身冷卻懲罰。 */
+    public static void enterProneNoPenalty(ServerPlayer p) {
+        if (!PGConfig.SERVER.proneEnabled.get()) return;
+        if (cannotProne(p) != null) return;
+        UUID id = p.getUUID();
+        AIR_PRONE.remove(id);
+        DIVING.remove(id);
+        STANDING_UP.remove(id);
+        REPRONE_AT.remove(id);
+        STAND_AT.remove(id);
+        GROUND_PRONE.add(id);
+        PRONE.add(id);
+        p.setForcedPose(Pose.SWIMMING);
+        p.setPose(Pose.SWIMMING);
+        p.setSprinting(false);
+        dirty = true;
+    }
+
     /** AH-02：現在能不能按趴下（不在趴下、站穩了、再趴下冷卻歸零）。AI 轉角拉出降級判斷用。 */
     public static boolean canProneNow(ServerPlayer p) {
         UUID id = p.getUUID();
@@ -324,7 +342,7 @@ public final class ProneManager {
         if (p.isSpectator() || !p.isAlive()) return "現在不能趴下";
         if (BRDowned.isDowned(p)) return "倒地中不能趴下";
         if (p.isPassenger()) return "騎乘中不能趴下";
-        if (WallClimb.isPeeking(p)) return "現在不能趴下"; // 計畫書 AO
+        if (WallClimb.isClimbing(p)) return "現在不能趴下"; // 計畫書 AT：窺探／攀爬／貼牆滑行中不可趴下
         if (BattleRoyaleMode.get().isAirborne(p.getUUID())) return "跳傘中不能趴下";
         return null; // 計畫書 10：空中也可以直接趴下
     }
