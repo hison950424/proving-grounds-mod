@@ -186,4 +186,45 @@ class WallMovementMathTest {
         for (int t = 0; t < 25; t++) apexVy = WallMovementMath.stepWallSlideVerticalVelocity(apexVy);
         assertEquals(-0.08, apexVy, 1e-9);
     }
+
+    @Test
+    void horizontalToleranceCoversForwardReachAndBackwardOvershootAndRespectsSuppression() {
+        assertTrue(WallMovementMath.isWithinHorizontalTolerance(0.0, true));
+        assertTrue(WallMovementMath.isWithinHorizontalTolerance(0.65, true));
+        assertFalse(WallMovementMath.isWithinHorizontalTolerance(0.66, true));
+        assertTrue(WallMovementMath.isWithinHorizontalTolerance(-0.18, true));
+        assertFalse(WallMovementMath.isWithinHorizontalTolerance(-0.19, true));
+
+        // 鬆手 15 ticks 寬容抑制期間關閉額外吸附距離
+        assertTrue(WallMovementMath.isWithinHorizontalTolerance(0.05, false));
+        assertFalse(WallMovementMath.isWithinHorizontalTolerance(0.45, false));
+        assertFalse(WallMovementMath.isWithinHorizontalTolerance(-0.10, false));
+    }
+
+    @Test
+    void ledgeVerticalWindowAndSweptFallSamplingCoverFastDropsAndSmoothSnap() {
+        double wallTop = 10.0;
+        assertTrue(WallMovementMath.isWithinLedgeVerticalWindow(wallTop + 0.55, wallTop));
+        assertFalse(WallMovementMath.isWithinLedgeVerticalWindow(wallTop + 0.56, wallTop));
+        assertTrue(WallMovementMath.isWithinLedgeVerticalWindow(wallTop - 0.65, wallTop));
+        assertFalse(WallMovementMath.isWithinLedgeVerticalWindow(wallTop - 0.66, wallTop));
+
+        // 貼牆滑行高處容錯與底層離地 >= 1.15 格安全下限
+        assertTrue(WallMovementMath.isWithinSlideVerticalWindow(wallTop + 0.80, wallTop, 1.15));
+        assertFalse(WallMovementMath.isWithinSlideVerticalWindow(wallTop + 0.80, wallTop, 1.14));
+        assertFalse(WallMovementMath.isWithinSlideVerticalWindow(wallTop + 0.81, wallTop, 2.00));
+
+        // 高速下墜 (v_y < -0.25) 兩 tick 軌跡掃描與 3 tick 平滑貼牆曲線
+        double[] fastSamples = WallMovementMath.sweptVerticalSamples(12.0, 11.1, -0.55);
+        assertTrue(fastSamples.length >= 3, "高速下墜應產生連續取樣點");
+        assertEquals(12.0, fastSamples[0], 1e-6);
+        assertEquals(11.1, fastSamples[fastSamples.length - 1], 1e-6);
+        assertEquals(1, WallMovementMath.sweptVerticalSamples(11.2, 11.1, -0.10).length);
+
+        assertEquals(0.0, WallMovementMath.smoothWallSnapFactor(0), 1e-6);
+        double f1 = WallMovementMath.smoothWallSnapFactor(1);
+        double f2 = WallMovementMath.smoothWallSnapFactor(2);
+        assertTrue(f1 > 0.0 && f1 < 0.5 && f2 > 0.5 && f2 < 1.0);
+        assertEquals(1.0, WallMovementMath.smoothWallSnapFactor(3), 1e-6);
+    }
 }

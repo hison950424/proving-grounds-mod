@@ -47,6 +47,21 @@ public final class WallMovementMath {
     /** 全域規則 3：牆面接觸廣角視角鎖（總廣角 145° = ±72.5°）。 */
     public static final float WALL_VIEW_TOTAL_ANGLE_DEG = 145.0f;
     public static final float WALL_VIEW_HALF_ANGLE_DEG = WALL_VIEW_TOTAL_ANGLE_DEG * 0.5f;
+    public static final double WALL_VIEW_FACING_DOT = Math.cos(Math.toRadians(WALL_VIEW_HALF_ANGLE_DEG));
+
+    /** [AW-01] / [AW-02] 空間水平與高處垂直寬容判定常數。 */
+    public static final double PLAYER_HALF_WIDTH = 0.30;
+    public static final double STANDARD_WALL_OFFSET = 0.31;
+    public static final double FORWARD_REACH_TOLERANCE = 0.65;
+    public static final double BACKWARD_OVERSHOOT_TOLERANCE = 0.18;
+    public static final int OVERSHOOT_WINDOW_TICKS = 3;
+    public static final int RELEASE_TOLERANCE_COOLDOWN_TICKS = 15;
+    public static final int SMOOTH_WALL_SNAP_TICKS = 3;
+    public static final double SWEPT_FALL_VY_THRESHOLD = -0.25;
+    public static final double LEDGE_TOP_ABOVE_TOLERANCE = 0.55;
+    public static final double LEDGE_TOP_BELOW_TOLERANCE = 0.65;
+    public static final double SLIDE_TOP_ABOVE_TOLERANCE = 0.80;
+    public static final double SLIDE_MIN_GROUND_CLEARANCE = 1.15;
 
     /** [AT-04] / [AT-05] 統一滯空重力（原版 0.08 × 1.5 = 0.12 blocks/tick²，需於原版外額外施加 -0.04）。 */
     public static final double VANILLA_GRAVITY = 0.08;
@@ -287,5 +302,50 @@ public final class WallMovementMath {
         double speed = Math.abs(vy);
         double norm = Mth.clamp((speed - Math.abs(WALL_SLIDE_DESCENT_SPEED)) / (0.45 - Math.abs(WALL_SLIDE_DESCENT_SPEED)), 0.0, 1.0);
         return (float) (0.90 + 0.15 * norm);
+    }
+
+    /** [AW-01] 判定碰撞箱外緣至牆面距離（負值代表微幅越界／擦邊）是否落入前後水平寬容區間。 */
+    public static boolean isWithinHorizontalTolerance(double outerEdgeDist, boolean toleranceEnabled) {
+        double eps = 1.0e-6;
+        if (!toleranceEnabled) {
+            return outerEdgeDist >= -0.02 - eps && outerEdgeDist <= 0.28 + eps;
+        }
+        return outerEdgeDist >= -BACKWARD_OVERSHOOT_TOLERANCE - eps
+            && outerEdgeDist <= FORWARD_REACH_TOLERANCE + eps;
+    }
+
+    /** [AW-02] 窺探／攀爬牆頂雙向垂直寬容窗口（+0.55 / -0.65 格，合計 1.20 格）。 */
+    public static boolean isWithinLedgeVerticalWindow(double grabRefY, double wallTopY) {
+        double diff = grabRefY - wallTopY;
+        double eps = 1.0e-6;
+        return diff >= -LEDGE_TOP_BELOW_TOLERANCE - eps && diff <= LEDGE_TOP_ABOVE_TOLERANCE + eps;
+    }
+
+    /** [AW-02] 高處掉落貼牆滑行垂直寬容（牆頂上方 +0.80 格內，且離地淨空 >= 1.15 格）。 */
+    public static boolean isWithinSlideVerticalWindow(double entityBottomY, double wallTopY, double groundClearanceBelow) {
+        double eps = 1.0e-6;
+        return entityBottomY <= wallTopY + SLIDE_TOP_ABOVE_TOLERANCE + eps
+            && groundClearanceBelow >= SLIDE_MIN_GROUND_CLEARANCE - eps;
+    }
+
+    /** [AW-02] 高速下墜（v_y < -0.25）時產生 Y_{t-1} → Y_t 連續垂直掃描取樣點（由高到低）。 */
+    public static double[] sweptVerticalSamples(double prevY, double currentY, double currentVy) {
+        if (currentVy >= SWEPT_FALL_VY_THRESHOLD || prevY <= currentY + 0.20) {
+            return new double[] { currentY };
+        }
+        double span = prevY - currentY;
+        int steps = Math.max(2, Math.min(8, (int) Math.ceil(span / 0.30) + 1));
+        double[] out = new double[steps];
+        for (int i = 0; i < steps; i++) {
+            double t = i / (double) (steps - 1);
+            out[i] = Mth.lerp(t, prevY, currentY);
+        }
+        return out;
+    }
+
+    /** 全域規則 2：2 ～ 3 ticks 平滑收斂至標準貼牆偏移量（0.31 格）之進度曲線。 */
+    public static double smoothWallSnapFactor(int tick) {
+        float c = Mth.clamp(tick / (float) SMOOTH_WALL_SNAP_TICKS, 0.0f, 1.0f);
+        return c * c * (3.0f - 2.0f * c);
     }
 }
