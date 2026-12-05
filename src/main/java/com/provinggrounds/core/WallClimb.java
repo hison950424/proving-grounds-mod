@@ -8,6 +8,8 @@ import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.WallClimbSyncPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -96,6 +98,8 @@ public final class WallClimb {
         final int kind;
         final WallMovementMath.PostClimbPose postPose;
         int tick;
+        /** AV-01：貼牆滑行當前平滑收斂中的垂直速度（維持切入滑行當 tick 的真實 v_y 起始）。 */
+        double slideVy;
         /** 窺探時客戶端上一 tick 放置的位置（用來發現被伺服器傳送走了）。 */
         Vec3 lastSet;
 
@@ -109,6 +113,11 @@ public final class WallClimb {
 
         ClimbState(BlockPos wallPos, Vec3 startPos, Vec3 targetPos, float yaw, int stowTicks, int duration,
                    boolean local, int kind, WallMovementMath.PostClimbPose postPose) {
+            this(wallPos, startPos, targetPos, yaw, stowTicks, duration, local, kind, postPose, 0.0);
+        }
+
+        ClimbState(BlockPos wallPos, Vec3 startPos, Vec3 targetPos, float yaw, int stowTicks, int duration,
+                   boolean local, int kind, WallMovementMath.PostClimbPose postPose, double initialVy) {
             this.wallPos = wallPos;
             this.kind = kind;
             this.postPose = postPose == null ? WallMovementMath.PostClimbPose.NONE : postPose;
@@ -118,6 +127,7 @@ public final class WallClimb {
             this.stowTicks = stowTicks;
             this.duration = duration;
             this.local = local;
+            this.slideVy = initialVy;
         }
 
         int totalTicks() {
@@ -282,7 +292,7 @@ public final class WallClimb {
     @Nullable
     public static ClimbTarget findWallSlideTarget(Player p) {
         if (!canStartBase(p) || isFreeFallLocked(p) || p.onClimbable()) return null;
-        if (p.getDeltaMovement().y > 0.02) return null;
+        if (p.getDeltaMovement().y > 0.08) return null; // AV-01：允許頂點附近微幅上升切入（k_accel = 0.18）
         if (p.level().isClientSide) {
             if (!p.isLocalPlayer() || CLIENT_ACTIVE.containsKey(p.getId()) || System.currentTimeMillis() < clientCooldownUntilMs) return null;
             WallJumpFlight jf = clientJumpFlight;
@@ -838,7 +848,7 @@ public final class WallClimb {
         GunCompat.cancelGunAction(p);
         Vec3 start = p.position();
         SERVER_ACTIVE.put(p.getUUID(), new ClimbState(wallPos.immutable(), start, target.targetPos(), target.yaw(),
-            0, SLIDE_TICKS, false, KIND_SLIDE, WallMovementMath.PostClimbPose.NONE));
+            0, SLIDE_TICKS, false, KIND_SLIDE, WallMovementMath.PostClimbPose.NONE, p.getDeltaMovement().y));
         SERVER_JUMP_FLIGHT.remove(p.getUUID());
         SERVER_JUMP_ANIM.remove(p.getUUID());
         p.fallDistance = 0.0f;
@@ -957,10 +967,35 @@ public final class WallClimb {
             cancelServerImpl(p);
             return;
         }
+        s.slideVy = WallMovementMath.stepWallSlideVerticalVelocity(s.slideVy);
         s.tick++;
+        emitWallSlideFeedback(p, s);
         if (s.tick >= SLIDE_TICKS) {
             SERVER_FREE_FALL_LOCKED.add(p.getUUID());
             cancelServerImpl(p);
+        }
+    }
+
+    /** AV-01：貼牆滑行摩擦粒子（高速階段密度 1.5x）與動態音高（1.05 → 0.90 收斂）。 */
+    private static void emitWallSlideFeedback(ServerPlayer p, ClimbState s) {
+        ServerLevel level = p.serverLevel();
+        BlockPos faceBlock = BlockPos.containing(s.wallPos.getX() + 0.5, p.getY() + 1.1, s.wallPos.getZ() + 0.5);
+        BlockState wallState = level.getBlockState(faceBlock);
+        if (wallState.isAir()) wallState = level.getBlockState(s.wallPos);
+        if (!wallState.isAir() && s.tick % 2 == 0) {
+            int count = WallMovementMath.wallSlideParticleCount(s.slideVy);
+            double rad = Math.toRadians(s.yaw);
+            double px = p.getX() - Math.sin(rad) * 0.28;
+            double pz = p.getZ() + Math.cos(rad) * 0.28;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, wallState),
+                px, p.getY() + 1.0, pz, count, 0.08, 0.20, 0.08, 0.04);
+        }
+        if (s.tick % 4 == 0) {
+            float pitch = WallMovementMath.wallSlideSoundPitch(s.slideVy);
+            float volume = WallMovementMath.isWallSlideHighSpeed(s.slideVy) ? 0.42f : 0.26f;
+            level.playSound(null, p.getX(), p.getY() + 1.0, p.getZ(),
+                wallState.isAir() ? SoundEvents.STONE_STEP : wallState.getSoundType().getStepSound(),
+                SoundSource.PLAYERS, volume, pitch);
         }
     }
 
@@ -1200,7 +1235,7 @@ public final class WallClimb {
         int dur = peek ? PEEK_TICKS : slide ? SLIDE_TICKS : DURATIONS[target.kind()];
         p.stopUsingItem();
         CLIENT_ACTIVE.put(p.getId(), new ClimbState(target.wallPos(), p.position(), target.targetPos(), target.yaw(),
-            stow, dur, true, target.kind(), target.postPose()));
+            stow, dur, true, target.kind(), target.postPose(), p.getDeltaMovement().y));
         clampLocalPlayerToCone(p, target.yaw());
     }
 
@@ -1394,7 +1429,7 @@ public final class WallClimb {
         return true;
     }
 
-    /** AT-03 貼牆滑行：等速 -0.08 blocks/tick 垂直下滑；最多 60 ticks 后進入自由落體鎖定；觸地／離開牆面則自然結束。 */
+    /** AT-03 / AV-01 貼牆滑行：依真實進入速度執行雙向指數漸進速度曲線，收斂至 -0.08 blocks/tick；60 ticks 後進入自由落體鎖。 */
     private static boolean stepLocalSlide(Player localPlayer, ClimbState s) {
         if (!localPlayer.isAlive() || localPlayer.isSpectator() || localPlayer.onGround() || localPlayer.isInWater()
             || localPlayer.onClimbable() || localPlayer.getAbilities().flying
@@ -1405,17 +1440,18 @@ public final class WallClimb {
             if (stopCb != null) stopCb.accept(localPlayer);
             return false;
         }
+        s.slideVy = WallMovementMath.stepWallSlideVerticalVelocity(s.slideVy);
         s.tick++;
         if (s.tick >= SLIDE_TICKS) {
             CLIENT_ACTIVE.remove(localPlayer.getId());
             clientFreeFallLocked = true;
             clientCooldownUntilMs = System.currentTimeMillis() + SLIDE_COOLDOWN_TICKS * 50L;
-            localPlayer.setDeltaMovement(0.0, SLIDE_DESCENT_SPEED, 0.0);
+            localPlayer.setDeltaMovement(0.0, s.slideVy, 0.0);
             return false;
         }
-        localPlayer.setDeltaMovement(0.0, SLIDE_DESCENT_SPEED, 0.0);
-        localPlayer.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0.0, SLIDE_DESCENT_SPEED, 0.0));
-        localPlayer.setDeltaMovement(0.0, SLIDE_DESCENT_SPEED, 0.0);
+        localPlayer.setDeltaMovement(0.0, s.slideVy, 0.0);
+        localPlayer.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0.0, s.slideVy, 0.0));
+        localPlayer.setDeltaMovement(0.0, s.slideVy, 0.0);
         localPlayer.fallDistance = 0.0f;
         if (localPlayer.onGround() || localPlayer.isInWater() || localPlayer.onClimbable()) {
             endLocalSlideClean(localPlayer);

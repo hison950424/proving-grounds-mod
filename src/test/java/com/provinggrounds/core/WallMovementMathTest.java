@@ -159,4 +159,31 @@ class WallMovementMathTest {
         WallMovementMath.HorizontalDir lookLeftA = WallMovementMath.resolveWallJumpDirection(110.0f, 1.0f, 0.0f, 0.0, 1.0);
         assertTrue(lookLeftA.z() > 0.85, "自身側向遠離牆體方向應維持原始映射");
     }
+
+    @Test
+    void wallSlideExponentialVelocityConvergesFromFastFallAndApexAndModulatesFeedback() {
+        // 情況 A：高速下墜 v_y = -0.60，阻尼 k_decel = 0.22 應平滑減速並在 12~16 ticks 接近 -0.08，嚴禁首 tick 歸零
+        double fastVy = -0.60;
+        double tick1Fast = WallMovementMath.stepWallSlideVerticalVelocity(fastVy);
+        assertEquals(-0.60 + (-0.08 - (-0.60)) * 0.22, tick1Fast, 1e-9);
+        assertTrue(tick1Fast < -0.45 && tick1Fast > -0.60, "首 tick 必須保留慣性平滑制動");
+        assertTrue(WallMovementMath.isWallSlideHighSpeed(tick1Fast));
+        assertEquals(3, WallMovementMath.wallSlideParticleCount(tick1Fast));
+        assertEquals(1.05f, WallMovementMath.wallSlideSoundPitch(fastVy), 1e-4f);
+
+        double cur = fastVy;
+        for (int t = 0; t < 15; t++) cur = WallMovementMath.stepWallSlideVerticalVelocity(cur);
+        assertTrue(cur <= -0.08 && cur > -0.10, "15 ticks 後應平滑逼近 -0.08，實際=" + cur);
+        for (int t = 0; t < 20; t++) cur = WallMovementMath.stepWallSlideVerticalVelocity(cur);
+        assertEquals(-0.08, cur, 1e-9, "進入閾值 < 0.002 後應鎖定於 -0.08");
+        assertEquals(2, WallMovementMath.wallSlideParticleCount(cur));
+        assertEquals(0.90f, WallMovementMath.wallSlideSoundPitch(cur), 1e-4f);
+
+        // 情況 B：頂點慢速 v_y = +0.02，加速 k_accel = 0.18 平滑過渡至 -0.08
+        double apexVy = 0.02;
+        double tick1Apex = WallMovementMath.stepWallSlideVerticalVelocity(apexVy);
+        assertEquals(0.02 + (-0.08 - 0.02) * 0.18, tick1Apex, 1e-9);
+        for (int t = 0; t < 25; t++) apexVy = WallMovementMath.stepWallSlideVerticalVelocity(apexVy);
+        assertEquals(-0.08, apexVy, 1e-9);
+    }
 }

@@ -35,10 +35,14 @@ public final class WallMovementMath {
     public static final double CLEARANCE_CROUCH = 1.50;
     public static final double CLEARANCE_STAND  = 2.00;
 
-    /** [AT-01] / [AT-03] 窺探與貼牆滑行最大持續時間（60 ticks = 3.0 秒）與等速下滑速度。 */
+    /** [AT-01] / [AT-03] / [AV-01] 窺探與貼牆滑行最大持續時間（60 ticks = 3.0 秒）與雙向指數平滑參數。 */
     public static final int PEEK_MAX_TICKS = 60;
     public static final int WALL_SLIDE_MAX_TICKS = 60;
     public static final double WALL_SLIDE_DESCENT_SPEED = -0.08;
+    public static final double WALL_SLIDE_DECEL_K = 0.22;
+    public static final double WALL_SLIDE_ACCEL_K = 0.18;
+    public static final double WALL_SLIDE_CONVERGE_EPS = 0.002;
+    public static final double WALL_SLIDE_HIGH_SPEED_THRESHOLD = 0.16;
 
     /** 全域規則 3：牆面接觸廣角視角鎖（總廣角 145° = ±72.5°）。 */
     public static final float WALL_VIEW_TOTAL_ANGLE_DEG = 145.0f;
@@ -251,5 +255,37 @@ public final class WallMovementMath {
             else hi = mid;
         }
         return 0.5 * (lo + hi);
+    }
+
+    /**
+     * [AV-01] 貼牆滑行雙向指數漸進速度曲線：
+     * - 情況 A（v_y < -0.08 高速下墜）：k_decel = 0.22，平滑制動收斂至 -0.08。
+     * - 情況 B（v_y > -0.08 起跳頂點／慢速）：k_accel = 0.18，平滑加速收斂至 -0.08。
+     * - |v_y - (-0.08)| < 0.002 時鎖定為純等速 -0.08。
+     */
+    public static double stepWallSlideVerticalVelocity(double currentVy) {
+        if (Math.abs(currentVy - WALL_SLIDE_DESCENT_SPEED) < WALL_SLIDE_CONVERGE_EPS) {
+            return WALL_SLIDE_DESCENT_SPEED;
+        }
+        double k = currentVy < WALL_SLIDE_DESCENT_SPEED ? WALL_SLIDE_DECEL_K : WALL_SLIDE_ACCEL_K;
+        double next = currentVy + (WALL_SLIDE_DESCENT_SPEED - currentVy) * k;
+        return Math.abs(next - WALL_SLIDE_DESCENT_SPEED) < WALL_SLIDE_CONVERGE_EPS ? WALL_SLIDE_DESCENT_SPEED : next;
+    }
+
+    /** [AV-01] 是否處於高速指數減速階段（|v_y| > 0.16 且正在減速）：粒子密度提升 1.5x。 */
+    public static boolean isWallSlideHighSpeed(double vy) {
+        return Math.abs(vy) > WALL_SLIDE_HIGH_SPEED_THRESHOLD;
+    }
+
+    /** [AV-01] 牆面摩擦粒子每次發送數量（基準 2 顆，高速指數階段提升 1.5x → 3 顆）。 */
+    public static int wallSlideParticleCount(double vy) {
+        return isWallSlideHighSpeed(vy) ? 3 : 2;
+    }
+
+    /** [AV-01] 貼牆滑行摩擦音效動態音高（隨下墜速率於 1.05 → 0.90 平滑收斂）。 */
+    public static float wallSlideSoundPitch(double vy) {
+        double speed = Math.abs(vy);
+        double norm = Mth.clamp((speed - Math.abs(WALL_SLIDE_DESCENT_SPEED)) / (0.45 - Math.abs(WALL_SLIDE_DESCENT_SPEED)), 0.0, 1.0);
+        return (float) (0.90 + 0.15 * norm);
     }
 }
