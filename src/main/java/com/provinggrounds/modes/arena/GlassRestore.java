@@ -8,9 +8,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import com.provinggrounds.ProvingGroundsMod;
 
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ import java.util.function.BiConsumer;
  * 目的: 團隊死鬥與槍王之王的破碎玻璃復原佇列：打破後隔一段時間（[gun_game] glass_restore_seconds）還原，
  *   那一格有人站著就晚 1 秒再試；比賽結束全部立刻還原。手榴彈等爆炸也能炸破附近玻璃。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class GlassRestore {
 
     private static final double BLAST_RADIUS = 4.0;
@@ -79,7 +79,7 @@ public final class GlassRestore {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         ArenaMode mode = ArenaManager.current();
         if (mode == null || mode.isEnding()) return;
-        Vec3 center = event.getExplosion().getPosition();
+        Vec3 center = event.getExplosion().center();
         BlockPos base = BlockPos.containing(center);
         int n = (int) Math.ceil(BLAST_RADIUS);
         List<BlockPos> hit = new ArrayList<>();

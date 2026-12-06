@@ -11,8 +11,9 @@ import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.special.DomGear;
 import com.provinggrounds.special.SpecialType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -114,7 +115,7 @@ public final class LoadoutScreen extends Screen {
     }
 
     private void closeToParent() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
     @Override
@@ -130,7 +131,7 @@ public final class LoadoutScreen extends Screen {
             int expected = mode == Mode.CLASS_FORCED ? LobbyManager.DRAFT_CLASS : LobbyManager.DRAFT_SPECIAL;
             if (lobby.draftPhase() != expected) {
                 if (lobby.draftPhase() == LobbyManager.DRAFT_SPECIAL && minecraft != null) {
-                    minecraft.setScreen(new LoadoutScreen(Mode.SPECIAL_FORCED, null));
+                    minecraft.gui.setScreen(new LoadoutScreen(Mode.SPECIAL_FORCED, null));
                 } else {
                     onClose();
                 }
@@ -141,8 +142,7 @@ public final class LoadoutScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, BORDER);
         g.fill(left, top, left + panelW, top + panelH, BG);
 
@@ -152,7 +152,7 @@ public final class LoadoutScreen extends Screen {
             case CLASS_FORCED -> "全員已準備：請選擇本場職業";
             case SPECIAL_FORCED -> "佔點模式：請選擇本場特殊道具";
         };
-        g.drawString(font, title, left + 10, top + 9, ACCENT, false);
+        g.text(font, title, left + 10, top + 9, ACCENT, false);
 
         if (isForced()) {
             LobbyStatePacket lobby = ClientLobbyData.get();
@@ -160,27 +160,27 @@ public final class LoadoutScreen extends Screen {
                 long total = lobby.players().stream().filter(e -> !e.spectator()).count();
                 long done = lobby.players().stream().filter(e -> !e.spectator() && e.draftDone()).count();
                 String status = "已確認 " + done + " / " + total + " 人";
-                g.drawString(font, status, left + panelW - 10 - font.width(status), top + 9, GOOD, false);
+                g.text(font, status, left + panelW - 10 - font.width(status), top + 9, GOOD, false);
             }
         }
         g.fill(left + 10, top + 21, left + panelW - 10, top + 22, BORDER);
 
         if (isClass(mode)) {
-            g.drawString(font, "職業清單（共 9 種）", listX, top + 23, DIM, false);
-            g.drawString(font, "職業介紹", infoX, top + 23, DIM, false);
+            g.text(font, "職業清單（共 9 種）", listX, top + 23, DIM, false);
+            g.text(font, "職業介紹", infoX, top + 23, DIM, false);
             renderClassList(g, mouseX, mouseY);
             renderClassDetail(g);
         } else {
-            g.drawString(font, "可用特殊道具（" + allowedSpecials.size() + " 種）", listX, top + 23, DIM, false);
-            g.drawString(font, "道具說明", infoX, top + 23, DIM, false);
+            g.text(font, "可用特殊道具（" + allowedSpecials.size() + " 種）", listX, top + 23, DIM, false);
+            g.text(font, "道具說明", infoX, top + 23, DIM, false);
             renderSpecialList(g, mouseX, mouseY);
             renderSpecialDetail(g);
         }
 
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
-    private void renderClassList(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderClassList(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         ArenaClass[] all = ArenaClass.values();
         g.fill(listX - 1, listY - 1, listX + listW + 1, listY + listH + 1, BORDER);
         g.fill(listX, listY, listX + listW, listY + listH, CARD);
@@ -194,23 +194,23 @@ public final class LoadoutScreen extends Screen {
                 && mouseY >= listY && mouseY < listY + listH;
             g.fill(listX + 1, ry + 1, listX + listW - 1, ry + CLASS_ROW_H - 1, sel ? SEL : over ? HOVER : 0x12FFFFFF);
             if (sel) g.fill(listX + 1, ry + 1, listX + 3, ry + CLASS_ROW_H - 1, ACCENT);
-            g.drawString(font, (sel ? "▸ " : "") + c.displayName, listX + 6, ry + 5, sel ? ACCENT : TEXT, false);
+            g.text(font, (sel ? "▸ " : "") + c.displayName, listX + 6, ry + 5, sel ? ACCENT : TEXT, false);
             String hp = c.maxHealth + " HP";
             int hpColor = c.maxHealth > 100 ? 0xFF60E080 : c.maxHealth < 100 ? 0xFFFF6860 : DIM;
-            g.drawString(font, hp, listX + listW - 6 - font.width(hp), ry + 5, hpColor, false);
+            g.text(font, hp, listX + listW - 6 - font.width(hp), ry + 5, hpColor, false);
         }
         g.disableScissor();
     }
 
-    private void renderClassDetail(GuiGraphics g) {
+    private void renderClassDetail(GuiGraphicsExtractor g) {
         ArenaClass c = ArenaClass.byOrdinal(pickedClass);
         g.fill(infoX - 1, infoY - 1, infoX + infoW + 1, infoY + infoH + 1, BORDER);
         g.fill(infoX, infoY, infoX + infoW, infoY + infoH, CARD);
         int x = infoX + 8, y = infoY + 8, maxW = infoW - 16;
-        g.drawString(font, c.displayName, x, y, ACCENT, false);
+        g.text(font, c.displayName, x, y, ACCENT, false);
         String hp = "最大血量：" + c.maxHealth + " HP";
         int detailHpColor = c.maxHealth > 100 ? GOOD : c.maxHealth < 100 ? 0xFFFF6860 : TEXT;
-        g.drawString(font, hp, infoX + infoW - 8 - font.width(hp), y, detailHpColor, false);
+        g.text(font, hp, infoX + infoW - 8 - font.width(hp), y, detailHpColor, false);
         y += 14;
         g.fill(x, y, infoX + infoW - 8, y + 1, BORDER);
         y += 6;
@@ -218,7 +218,7 @@ public final class LoadoutScreen extends Screen {
         y += 4;
         y = drawWrapped(g, "基礎補品：2 個 AI-2 急救包（擊殺／助攻／重生補滿）", x, y, maxW, DIM);
         y += 6;
-        g.drawString(font, "專屬特性與被動：", x, y, ACCENT, false);
+        g.text(font, "專屬特性與被動：", x, y, ACCENT, false);
         y += 11;
         y = drawWrapped(g, c.description, x, y, maxW, TEXT);
         if (isForced()) {
@@ -228,7 +228,7 @@ public final class LoadoutScreen extends Screen {
         }
     }
 
-    private void renderSpecialList(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderSpecialList(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         g.fill(listX - 1, listY - 1, listX + listW + 1, listY + listH + 1, BORDER);
         g.fill(listX, listY, listX + listW, listY + listH, CARD);
         g.enableScissor(listX, listY, listX + listW, listY + listH);
@@ -244,16 +244,16 @@ public final class LoadoutScreen extends Screen {
             int tier = DomGear.tier(t);
             String tag = "【" + DomGear.tierName(tier) + "】";
             int tagColor = tier == 3 ? 0xFFFF7070 : tier == 2 ? 0xFFE8D060 : 0xFF70D0FF;
-            g.drawString(font, tag, listX + 5, ry + 4, tagColor, false);
+            g.text(font, tag, listX + 5, ry + 4, tagColor, false);
             String right = DomGear.cooldownRounds(tier) + "回/+" + DomGear.markupPercent(t) + "%";
-            g.drawString(font, right, listX + listW - 5 - font.width(right), ry + 4, DIM, false);
+            g.text(font, right, listX + listW - 5 - font.width(right), ry + 4, DIM, false);
             int nx = listX + 5 + font.width(tag);
-            g.drawString(font, trim(t.zh, listW - (nx - listX) - font.width(right) - 7), nx, ry + 4, sel ? ACCENT : TEXT, false);
+            g.text(font, trim(t.zh, listW - (nx - listX) - font.width(right) - 7), nx, ry + 4, sel ? ACCENT : TEXT, false);
         }
         g.disableScissor();
     }
 
-    private void renderSpecialDetail(GuiGraphics g) {
+    private void renderSpecialDetail(GuiGraphicsExtractor g) {
         g.fill(infoX - 1, infoY - 1, infoX + infoW + 1, infoY + infoH + 1, BORDER);
         g.fill(infoX, infoY, infoX + infoW, infoY + infoH, CARD);
         SpecialType[] all = SpecialType.values();
@@ -261,17 +261,17 @@ public final class LoadoutScreen extends Screen {
         SpecialType t = all[pickedSpecialOrdinal];
         int tier = DomGear.tier(t);
         int x = infoX + 8, y = infoY + 8, maxW = infoW - 16;
-        g.drawString(font, trim(t.zh, maxW), x, y, ACCENT, false);
+        g.text(font, trim(t.zh, maxW), x, y, ACCENT, false);
         y += 13;
         int tierColor = tier == 3 ? 0xFFFF7070 : tier == 2 ? 0xFFE8D060 : 0xFF70D0FF;
-        g.drawString(font, "強度：" + DomGear.tierName(tier) + "｜" + DomGear.cooldownLabel(tier) + "｜商店 +" + DomGear.markupPercent(t) + "%", x, y, tierColor, false);
+        g.text(font, "強度：" + DomGear.tierName(tier) + "｜" + DomGear.cooldownLabel(tier) + "｜商店 +" + DomGear.markupPercent(t) + "%", x, y, tierColor, false);
         y += 13;
         g.fill(x, y, infoX + infoW - 8, y + 1, BORDER);
         y += 6;
-        g.drawString(font, "道具效果：", x, y, DIM, false);
+        g.text(font, "道具效果：", x, y, DIM, false);
         y += 11;
         for (var line : font.split(com.provinggrounds.special.SpecialItem.coloredDesc(t.desc), maxW)) {
-            g.drawString(font, line, x, y, TEXT, false);
+            g.text(font, line, x, y, TEXT, false);
             y += 10;
         }
         y += 8;
@@ -283,18 +283,19 @@ public final class LoadoutScreen extends Screen {
         }
     }
 
-    private int drawWrapped(GuiGraphics g, String text, int x, int y, int maxW, int color) {
+    private int drawWrapped(GuiGraphicsExtractor g, String text, int x, int y, int maxW, int color) {
         for (var line : font.split(Component.literal(text), maxW)) {
-            g.drawString(font, line, x, y, color, false);
+            g.text(font, line, x, y, color, false);
             y += 10;
         }
         return y;
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        if (button != 0) return false;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() != 0) return false;
+        double mx = event.x(), my = event.y();
         if (mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
             if (isClass(mode)) {
                 int idx = (int) ((my - listY + scroll) / CLASS_ROW_H);
@@ -323,7 +324,7 @@ public final class LoadoutScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
             int rowH = isClass(mode) ? CLASS_ROW_H : SPECIAL_ROW_H;
             int total = isClass(mode) ? ArenaClass.values().length : allowedSpecials.size();
@@ -331,7 +332,7 @@ public final class LoadoutScreen extends Screen {
             scroll = Math.max(0, Math.min(max, scroll - (int) (delta * rowH * 2)));
             return true;
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, delta);
     }
 
     @Override

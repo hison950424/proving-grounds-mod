@@ -1,7 +1,8 @@
 package com.provinggrounds.block;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
@@ -11,6 +12,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.redstone.Orientation;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -38,15 +42,13 @@ public class TombstoneBlock extends BaseEntityBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
         level.scheduleTick(pos, this, 2);
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moving) {
-        if (from.equals(pos.below())) level.scheduleTick(pos, this, 2);
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, @Nullable Orientation orientation, boolean moving) {
+        if (!level.isClientSide() && canFallInto(level, pos.below())) level.scheduleTick(pos, this, 2);
     }
 
     private static boolean canFallInto(Level level, BlockPos p) {
@@ -55,24 +57,31 @@ public class TombstoneBlock extends BaseEntityBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random) {
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random) {
         BlockPos to = pos;
-        while (to.getY() > level.getMinBuildHeight() && canFallInto(level, to.below())) to = to.below();
+        while (to.getY() > level.getMinY() && canFallInto(level, to.below())) to = to.below();
         if (to.equals(pos)) return;
         BlockEntity be = level.getBlockEntity(pos);
-        net.minecraft.nbt.CompoundTag data = be != null ? be.saveWithoutMetadata() : null;
+        net.minecraft.nbt.CompoundTag data = null;
+        if (be != null) {
+            TagValueOutput tv = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+            be.saveWithoutMetadata(tv);
+            data = tv.buildResult();
+        }
         level.removeBlockEntity(pos);
         level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(to, state, Block.UPDATE_ALL);
         BlockEntity nbe = level.getBlockEntity(to);
-        if (nbe != null && data != null) { nbe.load(data); nbe.setChanged(); }
+        if (nbe != null && data != null) {
+            nbe.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data));
+            nbe.setChanged();
+        }
         com.provinggrounds.modes.br.Tombstones.moved(level, pos, to);
     }
 
     /** 爆炸炸不掉墓碑：就算別的模組把它列進受害方塊，這裡也什麼都不做。 */
     @Override
-    public void onBlockExploded(BlockState state, Level level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {}
+    public void onBlockExploded(BlockState state, ServerLevel level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {}
 
     @Override
     public boolean canDropFromExplosion(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {
@@ -87,7 +96,7 @@ public class TombstoneBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.ENTITYBLOCK_ANIMATED; // 計畫書 AE-02：交給 TombstoneRenderer 畫（可變半透明）；不畫方塊模型
+        return RenderShape.INVISIBLE; // 計畫書 AE-02：交給 TombstoneRenderer 畫（可變半透明）；不畫方塊模型
     }
 
     @Override
@@ -110,9 +119,8 @@ public class TombstoneBlock extends BaseEntityBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (level.isClientSide) return InteractionResult.SUCCESS;
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity t && t.isFake()) { // 死屍偽裝的假墓碑
             if (player instanceof net.minecraft.server.level.ServerPlayer sp && !sp.isSpectator()) com.provinggrounds.special.PlanGSpecials.fakeCorpseOpened(sp, pos, t.fakeOwner());
             return InteractionResult.CONSUME;

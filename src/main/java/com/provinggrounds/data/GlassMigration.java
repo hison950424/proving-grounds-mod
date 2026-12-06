@@ -7,7 +7,7 @@ import com.provinggrounds.modes.arena.ArenaMapRegistry;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -46,8 +46,8 @@ public final class GlassMigration {
         String arg = targetArg.trim();
         if (arg.isEmpty()) return null;
 
-        int minY = level.getMinBuildHeight();
-        int maxY = level.getMaxBuildHeight() - 1;
+        int minY = level.getMinY();
+        int maxY = level.getMaxY() - 1;
 
         if ("loaded".equalsIgnoreCase(arg)) {
             int cx = (int) Math.floor(origin.x) >> 4;
@@ -98,8 +98,8 @@ public final class GlassMigration {
     public static Result migrateBrMap(ServerLevel level, int mapId) {
         MapRegistry.BRMap map = MapRegistry.get(level.getServer()).getMap(mapId);
         if (map == null) return null;
-        int minY = level.getMinBuildHeight();
-        int maxY = level.getMaxBuildHeight() - 1;
+        int minY = level.getMinY();
+        int maxY = level.getMaxY() - 1;
         int r = (int) Math.ceil(map.radius) + 4;
         int cx = (int) Math.round(map.centerX);
         int cz = (int) Math.round(map.centerZ);
@@ -159,7 +159,7 @@ public final class GlassMigration {
                                 BlockState st = sec.getBlockState(x, y, z);
                                 if (st.isAir() || st.getBlock() instanceof PgTacticalGlassBlock) continue;
 
-                                ResourceLocation id = BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                                Identifier id = BuiltInRegistries.BLOCK.getKey(st.getBlock());
                                 TacticalGlassVariant target = PgGlassHelper.mapBlockIdToVariant(id);
                                 if (target != null) {
                                     mp.set(wx, wy, wz);

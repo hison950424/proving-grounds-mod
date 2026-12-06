@@ -2,14 +2,16 @@ package com.provinggrounds.ui;
 
 import com.provinggrounds.ProvingGroundsMod;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.server.permissions.Permissions;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 /**
  * 檔案: ClientDebugLock.java
@@ -17,38 +19,45 @@ import net.minecraftforge.fml.common.Mod;
  *   - F3 除錯畫面（座標、方向、區塊資訊、效能圖表）不顯示；
  *   - F3＋B 碰撞箱、F3＋G 區塊邊界一律關閉；
  *   - F3＋H 進階顯示（物品 ID、耐久數字）常駐關閉。
- *   原版的 F3 按鍵處理沒有事件可以取消，所以每個 tick 把這些開關改回關閉，並在畫面上擋掉除錯文字。
+ *   原版的 F3 按鍵處理沒有事件可以取消，所以每個 tick 與算繪前把這些開關改回關閉。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientDebugLock {
 
     private ClientDebugLock() {}
 
     private static boolean restricted(Minecraft mc) {
         LocalPlayer p = mc.player;
-        return p != null && !p.hasPermissions(2);
+        return p != null && !p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        Minecraft mc = Minecraft.getInstance();
+    private static void enforceLock(Minecraft mc) {
         if (!restricted(mc)) return;
-        mc.options.renderDebug = false;
-        mc.options.renderDebugCharts = false;
-        mc.options.renderFpsChart = false;
+        if (mc.debugEntries.isOverlayVisible()) mc.debugEntries.setOverlayVisible(false);
+        var overlay = mc.getDebugOverlay();
+        if (overlay.showFpsCharts()) overlay.toggleFpsCharts();
+        if (overlay.showNetworkCharts()) overlay.toggleNetworkCharts();
+        if (overlay.showProfilerChart()) overlay.toggleProfilerChart();
         if (mc.options.advancedItemTooltips) {
             mc.options.advancedItemTooltips = false;
             mc.options.save();
         }
-        if (mc.getEntityRenderDispatcher().shouldRenderHitBoxes()) mc.getEntityRenderDispatcher().setRenderHitBoxes(false);
-        // switchRenderChunkborder 是切換：回傳 true 代表現在開著，再切一次關掉
-        if (mc.debugRenderer.switchRenderChunkborder()) mc.debugRenderer.switchRenderChunkborder();
+        if (mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
+            mc.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.NEVER);
+        }
+        if (mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.CHUNK_BORDERS)) {
+            mc.debugEntries.setStatus(DebugScreenEntries.CHUNK_BORDERS, DebugScreenEntryStatus.NEVER);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        enforceLock(Minecraft.getInstance());
     }
 
     /** 同一個 tick 內按下 F3 也不會閃出除錯文字。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onOverlay(RenderGuiOverlayEvent.Pre event) {
-        if (event.getOverlay() == VanillaGuiOverlay.DEBUG_TEXT.type() && restricted(Minecraft.getInstance())) event.setCanceled(true);
+    public static void onRenderFrame(RenderFrameEvent.Pre event) {
+        enforceLock(Minecraft.getInstance());
     }
 }

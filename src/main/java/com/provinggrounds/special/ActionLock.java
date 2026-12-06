@@ -24,22 +24,22 @@ public final class ActionLock {
     private ActionLock() {}
 
     public static boolean cloaked(Entity e) {
-        return e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.CLOAK.get());
+        return e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.CLOAK);
     }
 
     /** 洗腦（計畫書 6 E1）：不能開物品欄、不能按 F 互動、不能切換快捷欄。「欸伺服器卡了」期間也一樣。 */
     public static boolean brainwashed(Entity e) {
-        return e instanceof LivingEntity l && (l.hasEffect(SpecialRegistry.BRAINWASH.get()) || lagged(e));
+        return e instanceof LivingEntity l && (l.hasEffect(SpecialRegistry.BRAINWASH) || lagged(e));
     }
 
     /** 欸伺服器卡了：所有操作封鎖。 */
     public static boolean lagged(Entity e) {
-        return e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.SERVER_LAG.get());
+        return e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.SERVER_LAG);
     }
 
     /** 定身（計畫書 6 E2）：不能移動、跳（可以轉視角）。 */
     public static boolean rooted(Entity e) {
-        return e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.ROOTED.get());
+        return e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.ROOTED);
     }
 
     /** 不能使用一般物品、攻擊、開槍、放置破壞方塊、開箱子。 */
@@ -48,7 +48,7 @@ public final class ActionLock {
         if (com.provinggrounds.core.WallClimb.isClimbing(e)) return true;
         if (cloaked(e) || SpecialHooks.isEthereal(e)) return true;
         // 強心劑（計畫書 7 C10）：倒地後前 5 秒可以使用任何物品（效果 stim_free 會同步給自己，兩端都能判斷）
-        if (e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.STIM_FREE.get()) && BRDowned.isDowned(e)) return false;
+        if (e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.STIM_FREE) && BRDowned.isDowned(e)) return false;
         return BRDowned.cannotAct(e);
     }
 
@@ -56,7 +56,7 @@ public final class ActionLock {
     public static boolean blocksSpecial(Player p) {
         if (com.provinggrounds.core.WallClimb.isClimbing(p)) return true;
         if (cloaked(p) || lagged(p)) return true;
-        if (p.level().isClientSide) return false;
+        if (p.level().isClientSide()) return false;
         return BattleRoyaleMode.get().isProtected(p.getUUID()) || BattleRoyaleMode.get().isAirborne(p.getUUID()); // 跳傘中也不能用（計畫書 6 D4）
     }
 }

@@ -1,10 +1,14 @@
 package com.provinggrounds.events;
 
 import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Display;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: LegacyCleanup.java
@@ -13,7 +17,7 @@ import net.minecraftforge.fml.common.Mod;
  *   但開始方塊上方的排行榜文字（TextDisplay，標籤 pg_parkour_board，文字開頭「跑酷排行榜」）會留著，這裡在它載入時刪掉。
  *   注意：跑庫塔（venue/Parkour）的排行榜也用同一個標籤，但文字是「跑庫塔排行榜」，不會被刪。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class LegacyCleanup {
 
     private LegacyCleanup() {}
@@ -21,8 +25,13 @@ public final class LegacyCleanup {
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide()) return;
-        if (!(event.getEntity() instanceof Display.TextDisplay t) || !t.getTags().contains("pg_parkour_board")) return;
-        String text = t.saveWithoutId(new net.minecraft.nbt.CompoundTag()).getString("text");
+        if (!(event.getEntity() instanceof Display.TextDisplay t) || !t.entityTags().contains("pg_parkour_board")) return;
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, t.registryAccess());
+        t.saveWithoutId(out);
+        CompoundTag data = out.buildResult();
+        String text = data.read("text", ComponentSerialization.CODEC)
+            .map(net.minecraft.network.chat.Component::getString)
+            .orElseGet(() -> data.getStringOr("text", ""));
         if (text.contains("跑酷排行榜")) event.setCanceled(true);
     }
 }

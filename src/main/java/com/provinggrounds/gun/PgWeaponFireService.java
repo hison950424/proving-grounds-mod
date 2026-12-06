@@ -62,7 +62,7 @@ public final class PgWeaponFireService {
 
         LAST_FIRE_NS.put(shooter.getUUID(), nowNs);
         Vec3 aimDir = Vec3.directionFromRotation(aimPitch, aimYaw);
-        executeShot(shooter.serverLevel(), shooter, held, def, aimDir, ads);
+        executeShot(shooter.level(), shooter, held, def, aimDir, ads);
     }
 
     /** 供 Stage 4 戰術 AI 直接驅動開火使用。 */
@@ -118,12 +118,12 @@ public final class PgWeaponFireService {
         if (next == null) return;
         shooter.level().playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(),
             SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.55f, 1.35f);
-        shooter.displayClientMessage(Component.literal("射擊模式：" + next.zhLabel).withStyle(ChatFormatting.AQUA), true);
+        shooter.sendOverlayMessage(Component.literal("射擊模式：" + next.zhLabel).withStyle(ChatFormatting.AQUA));
     }
 
     private static void broadcastGunshotAudio(ServerLevel level, LivingEntity shooter, WeaponDefinition def, double soundRangeMult) {
         SoundEvent sound = switch (def.category()) {
-            case SR, DMR -> SoundEvents.GENERIC_EXPLODE;
+            case SR, DMR -> SoundEvents.GENERIC_EXPLODE.value();
             case SG -> SoundEvents.FIREWORK_ROCKET_LARGE_BLAST;
             case SMG, PISTOL -> SoundEvents.FIREWORK_ROCKET_BLAST;
             case AR -> SoundEvents.FIREWORK_ROCKET_BLAST_FAR;

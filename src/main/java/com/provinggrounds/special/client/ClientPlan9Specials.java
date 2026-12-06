@@ -1,34 +1,33 @@
 package com.provinggrounds.special.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.network.Plan9SyncPacket;
-import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
 import com.provinggrounds.ui.DamageIndicator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.TriState;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.event.RenderLivingEvent;
-import net.minecraftforge.client.event.RenderNameTagEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -46,7 +45,7 @@ import java.util.List;
  *   - 顯示干擾器（隱藏所有抬頭顯示器）
  *   - 擬態（把玩家畫成物資箱方塊、隱藏名條）
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientPlan9Specials {
 
     private static volatile List<Plan9SyncPacket.DomainInfo> domains = List.of();
@@ -97,19 +96,18 @@ public final class ClientPlan9Specials {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) { clear(); return; }
 
         // 走火詛咒：拿著槍就強制開火
-        if (p.hasEffect(SpecialRegistry.MISFIRE.get()) && mc.screen == null && GunCompat.holdsGun(p)) {
+        if (p.hasEffect(SpecialRegistry.MISFIRE) && mc.gui.screen() == null && GunCompat.holdsGun(p)) {
             PgClientGunOps.forceShoot(p);
         }
 
         // 被害妄想症：假受擊方向指示器＋假敵人地圖紅點
-        if (p.hasEffect(SpecialRegistry.PARANOIA.get())) {
+        if (p.hasEffect(SpecialRegistry.PARANOIA)) {
             var rnd = p.getRandom();
             if (--paranoiaHitCd <= 0) {
                 paranoiaHitCd = 15 + rnd.nextInt(30);
@@ -137,7 +135,7 @@ public final class ClientPlan9Specials {
         }
 
         // 溜冰鞋（計畫書 10）：未撞到牆壁時速度線性上漲，速度過快撞牆會依速度比例受傷
-        if (p.hasEffect(SpecialRegistry.ICE_SKATES.get())) {
+        if (p.hasEffect(SpecialRegistry.ICE_SKATES)) {
             if (p.horizontalCollision) {
                 if (sliding && slideSpeed >= 0.45) {
                     com.provinggrounds.network.PGNetwork.sendToServer(new com.provinggrounds.network.IceSkateCrashPacket((float) slideSpeed));
@@ -145,7 +143,8 @@ public final class ClientPlan9Specials {
                 slideDirX = slideDirZ = slideSpeed = 0;
                 sliding = false;
             } else {
-                float fwd = p.input.forwardImpulse, left = p.input.leftImpulse;
+                Vec2 mv = p.input.getMoveVector();
+                float fwd = mv.y, left = mv.x;
                 boolean hasInput = Math.abs(fwd) > 0.01f || Math.abs(left) > 0.01f;
                 Vec3 dm = p.getDeltaMovement();
                 if (hasInput) {
@@ -189,78 +188,63 @@ public final class ClientPlan9Specials {
 
     /** 顯示干擾器：隱藏準心、血條、彈藥數、快捷欄、小地圖等所有抬頭顯示器。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onRenderOverlay(RenderGuiOverlayEvent.Pre event) {
+    public static void onRenderOverlay(RenderGuiLayerEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && mc.player.hasEffect(SpecialRegistry.HUD_JAM.get())) {
+        if (mc.player != null && mc.player.hasEffect(SpecialRegistry.HUD_JAM)) {
             event.setCanceled(true);
         }
     }
 
     /** 敵我不分與擬態：隱藏頭頂 ID 名條。 */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onNameTag(RenderNameTagEvent event) {
+    public static void onNameTag(RenderNameTagEvent.CanRender event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        if (mc.player.hasEffect(SpecialRegistry.VIEW_SWAP.get())) { // 視角互換：看不到任何人的 ID
-            event.setResult(Event.Result.DENY);
+        if (mc.player.hasEffect(SpecialRegistry.VIEW_SWAP)) { // 視角互換：看不到任何人的 ID
+            event.setCanRender(TriState.FALSE);
             return;
         }
         if (SpecialHooks.showAsSteve(mc.player, event.getEntity())) {
-            event.setResult(Event.Result.DENY);
+            event.setCanRender(TriState.FALSE);
             return;
         }
         if (event.getEntity() instanceof Player p && SpecialHooks.CLIENT_MIMIC.containsKey(p.getUUID())) {
-            event.setResult(Event.Result.DENY);
+            event.setCanRender(TriState.FALSE);
         }
     }
 
     /** 擬態：取消繪製玩家模型，改在腳下繪製物資箱方塊。 */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onRenderLiving(RenderLivingEvent.Pre<?, ?> event) {
-        if (!(event.getEntity() instanceof Player p)) return;
-        Integer kind = SpecialHooks.CLIENT_MIMIC.get(p.getUUID());
-        if (kind == null) return;
+    public static void onRenderLiving(RenderLivingEvent.Pre<?, ?, ?> event) {
+        BlockModelRenderState blockState = event.getRenderState().getRenderData(PgClientCompat.MIMIC_BLOCK_KEY);
+        if (blockState == null) return;
         event.setCanceled(true);
-        BlockState state = switch (kind) {
-            case 1 -> PGBlocks.CRATE_MID.get().defaultBlockState();
-            case 2 -> PGBlocks.CRATE_HIGH.get().defaultBlockState();
-            default -> PGBlocks.CRATE_LOW.get().defaultBlockState();
-        };
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         pose.translate(-0.5, 0.0, -0.5);
-        Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, pose, event.getMultiBufferSource(),
-            event.getPackedLight(), OverlayTexture.NO_OVERLAY);
+        blockState.submit(pose, event.getSubmitNodeCollector(), event.getRenderState().lightCoords,
+            OverlayTexture.NO_OVERLAY, event.getRenderState().outlineColor);
         pose.popPose();
     }
 
     /** 領域展開：在世界裡繪製半徑 20 格半透明紫色封閉球形結界。 */
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || domains.isEmpty()) return;
-        Vec3 cam = event.getCamera().getPosition();
+    public static void onRenderLevel(SubmitCustomGeometryEvent event) {
+        if (domains.isEmpty()) return;
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f m = pose.last().pose();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder buf = Tesselator.getInstance().getBuilder();
-        buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        for (Plan9SyncPacket.DomainInfo d : domains) {
-            drawDome(buf, m, d.x(), d.y(), d.z(), d.radius());
-        }
-        BufferUploader.drawWithShader(buf.end());
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+        event.getSubmitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(), (p, vc) -> {
+            Matrix4f m = p.pose();
+            for (Plan9SyncPacket.DomainInfo d : domains) {
+                drawDome(vc, m, d.x(), d.y(), d.z(), d.radius());
+            }
+        });
         pose.popPose();
     }
 
-    private static void drawDome(BufferBuilder buf, Matrix4f m, double cx, double cy, double cz, double r) {
+    private static void drawDome(VertexConsumer buf, Matrix4f m, double cx, double cy, double cz, double r) {
         int latSteps = 14, lonSteps = 28;
         for (int i = 0; i < latSteps; i++) {
             double phi0 = -Math.PI / 2 + Math.PI * i / latSteps;
@@ -274,10 +258,10 @@ public final class ClientPlan9Specials {
                 float x10 = (float) (cx + Math.cos(th1) * r0), z10 = (float) (cz + Math.sin(th1) * r0);
                 float x11 = (float) (cx + Math.cos(th1) * r1), z11 = (float) (cz + Math.sin(th1) * r1);
                 float x01 = (float) (cx + Math.cos(th0) * r1), z01 = (float) (cz + Math.sin(th0) * r1);
-                buf.vertex(m, x00, (float) y0, z00).color(120, 40, 200, alpha).endVertex();
-                buf.vertex(m, x10, (float) y0, z10).color(120, 40, 200, alpha).endVertex();
-                buf.vertex(m, x11, (float) y1, z11).color(90, 25, 160, alpha).endVertex();
-                buf.vertex(m, x01, (float) y1, z01).color(90, 25, 160, alpha).endVertex();
+                buf.addVertex(m, x00, (float) y0, z00).setColor(120, 40, 200, alpha);
+                buf.addVertex(m, x10, (float) y0, z10).setColor(120, 40, 200, alpha);
+                buf.addVertex(m, x11, (float) y1, z11).setColor(90, 25, 160, alpha);
+                buf.addVertex(m, x01, (float) y1, z01).setColor(90, 25, 160, alpha);
             }
         }
     }

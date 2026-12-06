@@ -3,12 +3,12 @@ package com.provinggrounds.events;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingSwapItemsEvent;
-import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: HotbarEvents.java
@@ -18,23 +18,23 @@ import net.minecraftforge.fml.common.Mod;
  *   - 每半秒整理一次（/give、關閉畫面時游標上的物品被塞回背包等其他入口的保險）
  *   容器畫面內的點擊由 ContainerMenuMixin 處理。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class HotbarEvents {
 
     private HotbarEvents() {}
 
     // 優先度要比 BREvents.onPickup（HIGH，處理復活牌與倒地）低：被它取消的撿取不會再進來，復活牌不會被放進背包
     @SubscribeEvent(priority = EventPriority.NORMAL)
-    public static void onPickup(EntityItemPickupEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || !HotbarRules.active(p)) return;
-        event.setCanceled(true);
-        HotbarRules.pickup(p, event.getItem());
+    public static void onPickup(ItemEntityPickupEvent.Pre event) {
+        if (!(event.getPlayer() instanceof ServerPlayer p) || !HotbarRules.active(p)) return;
+        event.setCanPickup(net.minecraft.util.TriState.FALSE);
+        HotbarRules.pickup(p, event.getItemEntity());
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onSwapHands(LivingSwapItemsEvent.Hands event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !HotbarRules.active(p)) return;
-        int selected = p.getInventory().selected;
+        int selected = p.getInventory().getSelectedSlot();
         if (!HotbarRules.allowedAt(p, HotbarRules.OFFHAND, event.getItemSwappedToOffHand())
                 || !HotbarRules.allowedAt(p, selected, event.getItemSwappedToMainHand())) {
             event.setCanceled(true);
@@ -43,13 +43,13 @@ public final class HotbarEvents {
     }
 
     @SubscribeEvent
-    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+    public static void onLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         HotbarRules.forget(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
         if (!HotbarRules.active(p)) {
             com.provinggrounds.core.PendingWheelSwitchManager.clearServer(p);
             HotbarRules.forgetRefill(p.getUUID());

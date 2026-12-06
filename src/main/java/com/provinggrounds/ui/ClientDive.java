@@ -5,11 +5,12 @@ import com.provinggrounds.client.ClientDiveData;
 import com.provinggrounds.network.ProneTogglePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 /**
  * 檔案: ClientDive.java
@@ -19,7 +20,7 @@ import net.minecraftforge.fml.common.Mod;
  *     落地／入水／攀爬／上載具／飛行／死亡／觀戰的當 tick 立即停止。
  *   - 計畫書 AN：進入飛撲當下收鏡、取消換彈；滯空中擋掉左鍵攻擊與非投擲道具的右鍵（開火／開鏡另由 mixin 擋）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientDive {
 
     private static ClientDiveData.State state;
@@ -32,7 +33,8 @@ public final class ClientDive {
 
     /** 方向鍵輸入換成世界水平向量（跟原版 moveRelative 同一個旋轉）。 */
     private static Vec3 inputWorld(LocalPlayer p) {
-        float side = p.input.leftImpulse, fwd = p.input.forwardImpulse;
+        Vec2 mv = p.input.getMoveVector();
+        float side = mv.x, fwd = mv.y;
         double sin = Math.sin(Math.toRadians(p.getYRot())), cos = Math.cos(Math.toRadians(p.getYRot()));
         return new Vec3(side * cos - fwd * sin, 0, fwd * cos + side * sin);
     }
@@ -52,8 +54,8 @@ public final class ClientDive {
     }
 
     /** 計畫書 AN-01：飛撲滯空中左鍵（近戰／挖掘）與非投擲道具的右鍵在客戶端就擋掉。 */
-    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
-    public static void onInteract(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onInteract(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) return;
         var held = p.getItemInHand(event.getHand());
@@ -68,8 +70,7 @@ public final class ClientDive {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onClientTick(ClientTickEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.isPaused()) {

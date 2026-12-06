@@ -6,17 +6,17 @@ import com.provinggrounds.modes.arena.ArenaManager;
 import com.provinggrounds.venue.Venue;
 import com.provinggrounds.venue.VenueManager;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: ModeStatsEvents.java
  * 目的: 迷你死鬥（場地旗標 pvp）的累計數據：擊殺、死亡、傷害。對局中的參賽者不算。執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ModeStatsEvents {
 
     public static final String MINI_DM = "minidm";
@@ -30,11 +30,11 @@ public final class ModeStatsEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onDamage(LivingDamageEvent event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer victim)
+    public static void onDamage(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer victim)
                 || !(event.getSource().getEntity() instanceof ServerPlayer attacker) || attacker == victim) return;
         if (!inMiniDm(victim) || !inMiniDm(attacker)) return;
-        PlayerDataManager.get().addFreeStats(attacker, MINI_DM, 0, 0, Math.min(event.getAmount(), victim.getHealth()));
+        PlayerDataManager.get().addFreeStats(attacker, MINI_DM, 0, 0, Math.min(event.getInflictedDamage(), victim.getHealth()));
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

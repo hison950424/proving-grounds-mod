@@ -3,10 +3,10 @@ package com.provinggrounds.ui;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.config.PGClientConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 /**
  * 檔案: ClientGuiScale.java
@@ -15,7 +15,7 @@ import net.minecraftforge.fml.common.Mod;
  *   視窗太小、放不下 3 的時候，原版會拒絕 3：這時改用「能放下的最大值」，避免每秒一直重設。
  *   客戶端設定 [gui] force_gui_scale_v1 = false 可以關掉。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGuiScale {
 
     public static final int TARGET = 3;
@@ -24,8 +24,8 @@ public final class ClientGuiScale {
     private ClientGuiScale() {}
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ++tick % 20 != 0) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (++tick % 20 != 0) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.options == null || mc.getWindow() == null) return;
         try {
@@ -39,6 +39,6 @@ public final class ClientGuiScale {
         if (mc.options.guiScale().get() == want) return;
         mc.options.guiScale().set(want);
         mc.options.save();
-        mc.resizeDisplay();
+        mc.resizeGui();
     }
 }

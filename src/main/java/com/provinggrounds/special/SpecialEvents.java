@@ -3,6 +3,7 @@ package com.provinggrounds.special;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
 import net.minecraft.ChatFormatting;
@@ -14,15 +15,18 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingFallEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -37,7 +41,7 @@ import java.util.Map;
  *   - 斷線、登入：擊退盾一律還原。
  *   - 指令：/pg special give <物品ID>、/pg special simulate <次數>、/pg special list（管理員）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class SpecialEvents {
 
     private SpecialEvents() {}
@@ -46,8 +50,7 @@ public final class SpecialEvents {
     private static final java.util.Map<java.util.UUID, Long> BUBBLE_POPPED = new java.util.HashMap<>();
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         GlowManager.tick(event.getServer());
         SpecialWorld.tick(event.getServer());
     }
@@ -56,16 +59,16 @@ public final class SpecialEvents {
     private static final java.util.Map<java.util.UUID, Integer> COUGH_FITS = new java.util.HashMap<>();
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
         Totem.tick(p);
-        if (p.hasEffect(SpecialRegistry.SLEEPY.get())) p.setPose(net.minecraft.world.entity.Pose.SWIMMING); // GO TO SLEEP：強制趴下（AI 也一樣）
-        else if (p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) p.setPose(net.minecraft.world.entity.Pose.CROUCHING); // 遙控無人機：本體蹲著不動
+        if (p.hasEffect(SpecialRegistry.SLEEPY)) p.setPose(net.minecraft.world.entity.Pose.SWIMMING); // GO TO SLEEP：強制趴下（AI 也一樣）
+        else if (p.hasEffect(SpecialRegistry.DRONE_CTRL)) p.setPose(net.minecraft.world.entity.Pose.CROUCHING); // 遙控無人機：本體蹲著不動
         com.provinggrounds.core.Hitbox.record(p); // 精準命中的位置記錄（延遲補償用）
         KnockbackShield.tick(p);
         SpecialPreviewManager.tickServer(p);
         if (p.tickCount % 20 == 0) KnockbackShield.sanity(p);
-        if (p.hasEffect(SpecialRegistry.GASSED.get())) {
+        if (p.hasEffect(SpecialRegistry.GASSED)) {
             var r = p.getRandom();
             if (r.nextInt(45) == 0) { // 不定時劇烈咳嗽：大家都聽得到，本人視角先上揚再往下
                 COUGH_FITS.put(p.getUUID(), 1 + r.nextInt(3)); // 一陣咳 1～3 聲（咳、咳咳）
@@ -85,28 +88,28 @@ public final class SpecialEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onAttack(LivingAttackEvent event) {
+    public static void onAttack(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || event.getAmount() <= 0) return;
         var src = event.getSource();
         if (src.is(DamageTypes.FELL_OUT_OF_WORLD) || src.is(DamageTypes.GENERIC_KILL)) return;
         if (com.provinggrounds.venue.VenueCombat.inTraining(p)) return; // 訓練場不消耗護盾泡泡
         Long popped = BUBBLE_POPPED.get(p.getUUID());
-        if (popped != null && p.server.getTickCount() - popped <= 1) {
+        if (popped != null && p.level().getServer().getTickCount() - popped <= 1) {
             // 護盾泡泡剛擋下的那一下：同一發攻擊的其他部分（例如 原生槍械的穿甲傷害是分開扣的）也一起擋掉
             event.setCanceled(true);
             return;
         }
         // 不能看「無視無敵」標籤：原生槍械的 bullet_void 子彈也在那個標籤裡，會讓護盾泡泡擋不到
-        if (p.hasEffect(SpecialRegistry.SHIELD_BUBBLE.get())) {
+        if (p.hasEffect(SpecialRegistry.SHIELD_BUBBLE)) {
             // 護盾泡泡：第一下傷害完全取消，給額外生命值（不會消失）與加速，只觸發一次
             event.setCanceled(true);
             SpecialConfig s = SpecialConfig.get();
-            p.removeEffect(SpecialRegistry.SHIELD_BUBBLE.get());
-            BUBBLE_POPPED.put(p.getUUID(), (long) p.server.getTickCount());
+            p.removeEffect(SpecialRegistry.SHIELD_BUBBLE);
+            BUBBLE_POPPED.put(p.getUUID(), (long) p.level().getServer().getTickCount());
             Engines.addExtraHealth(p, s.bubbleAbsorption.get().floatValue());
             int speed = SpecialConfig.ticks(s.bubbleSpeedSeconds);
-            if (speed > 0) Engines.effect(p, SpecialRegistry.BUBBLE_SPEED.get(), speed, 0);
-            ZoneFx.burst(p.serverLevel(), p.position().add(0, 1, 0), 1.4, 0x6CF, 12);
+            if (speed > 0) Engines.effect(p, SpecialRegistry.BUBBLE_SPEED, speed, 0);
+            ZoneFx.burst(p.level(), p.position().add(0, 1, 0), 1.4, 0x6CF, 12);
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 1.2f, 1.2f);
             return;
         }
@@ -119,22 +122,22 @@ public final class SpecialEvents {
      *   圖騰粒子照樣有，圖騰音效音量 × totem_sound_volume。圖騰用掉後消失。
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onLethal(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || event.getAmount() < p.getHealth()) return;
+    public static void onLethal(LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || event.getNewDamage() < p.getHealth()) return;
         var src = event.getSource();
         if (src.is(DamageTypes.FELL_OUT_OF_WORLD) || src.is(DamageTypes.GENERIC_KILL)) return;
-        var off = p.getInventory().offhand.get(0);
+        var off = p.getInventory().getItem(Inventory.SLOT_OFFHAND);
         if (!off.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)
             || !com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, com.provinggrounds.events.OffhandEvents.SYSTEM_TAG)) return;
-        event.setCanceled(true);
+        event.setNewDamage(0f);
         SpecialConfig s = SpecialConfig.get();
         Totem.remove(p);
-        p.removeEffect(SpecialRegistry.TOTEM_HELD.get());
+        p.removeEffect(SpecialRegistry.TOTEM_HELD);
         p.setHealth((float) Math.min(p.getMaxHealth(), s.totemHeal.get()));
         Engines.addExtraHealth(p, s.totemAbsorption.get().floatValue());
         int regen = SpecialConfig.ticks(s.totemRegenSeconds);
         if (regen > 0) p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, regen, 0, false, false, true));
-        ZoneFx.burst(p.serverLevel(), p.position().add(0, 1, 0), 2.2, ZoneFx.YELLOW, 16);
+        ZoneFx.burst(p.level(), p.position().add(0, 1, 0), 2.2, ZoneFx.YELLOW, 16);
         float vol = s.totemSoundVolume.get().floatValue();
         if (vol > 0) p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, vol, 1f);
     }
@@ -171,7 +174,7 @@ public final class SpecialEvents {
     public static void onCommands(RegisterCommandsEvent event) {
         String[] ids = Arrays.stream(SpecialType.values()).map(t -> t.id).toArray(String[]::new);
         event.getDispatcher().register(Commands.literal("pg")
-            .then(Commands.literal("special").requires(s -> s.hasPermission(2))
+            .then(Commands.literal("special").requires(PgServerCompat::hasOp)
                 .then(Commands.literal("mode")
                     .then(Commands.literal("on").executes(ctx -> mode(ctx.getSource(), true)))
                     .then(Commands.literal("off").executes(ctx -> mode(ctx.getSource(), false))))
@@ -192,7 +195,7 @@ public final class SpecialEvents {
                                 return 0;
                             }
                             ItemStack stack = new ItemStack(SpecialRegistry.item(t));
-                            if (!SpecialSlot.tryInsert(p, stack) && !p.getInventory().add(stack)) p.drop(stack, false);
+                            if (!SpecialSlot.tryInsert(p, stack) && !p.getInventory().add(stack)) PgServerCompat.dropItem(p, stack, false);
                             ctx.getSource().sendSuccess(() -> Component.literal("[PG] 已給予 " + t.zh).withStyle(ChatFormatting.GREEN), false);
                             return 1;
                         })))

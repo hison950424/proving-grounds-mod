@@ -188,10 +188,10 @@ public final class MapRelightJob {
         long deadline = System.nanoTime() + BUDGET_MS * 1_000_000L;
         switch (j.phase) {
             case INIT -> {
-                int minSecY = j.level.getMinSection();
+                int minSecY = j.level.getMinSectionY();
                 while (j.idx < j.chunks.size() && System.nanoTime() < deadline) {
                     ChunkPos cp = j.chunks.get(j.idx++);
-                    LevelChunk chunk = j.level.getChunk(cp.x, cp.z);
+                    LevelChunk chunk = j.level.getChunk(cp.x(), cp.z());
                     Heightmap.primeHeightmaps(chunk, EnumSet.allOf(Heightmap.Types.class));
                     chunk.initializeLightSources();
                     j.light.setLightEnabled(cp, false);
@@ -203,7 +203,7 @@ public final class MapRelightJob {
                         j.light.queueSectionData(LightLayer.BLOCK, sp, new DataLayer());
                     }
                     j.light.setLightEnabled(cp, true);
-                    chunk.setUnsaved(true);
+                    chunk.markUnsaved();
                 }
                 j.light.tryScheduleUpdate();
                 if (j.idx >= j.chunks.size()) {
@@ -223,7 +223,7 @@ public final class MapRelightJob {
             case PROPAGATE -> {
                 while (j.idx < j.chunks.size() && System.nanoTime() < deadline) {
                     ChunkPos cp = j.chunks.get(j.idx++);
-                    LevelChunk chunk = j.level.getChunk(cp.x, cp.z);
+                    LevelChunk chunk = j.level.getChunk(cp.x(), cp.z());
                     j.light.propagateLightSources(cp);
                     chunk.findBlockLightSources((pos, state) -> j.light.checkBlock(pos));
                 }
@@ -245,9 +245,9 @@ public final class MapRelightJob {
             case SYNC -> {
                 while (j.idx < j.chunks.size() && System.nanoTime() < deadline) {
                     ChunkPos cp = j.chunks.get(j.idx++);
-                    LevelChunk chunk = j.level.getChunk(cp.x, cp.z);
+                    LevelChunk chunk = j.level.getChunk(cp.x(), cp.z());
                     chunk.setLightCorrect(true);
-                    chunk.setUnsaved(true);
+                    chunk.markUnsaved();
                     List<ServerPlayer> watchers = j.level.getChunkSource().chunkMap.getPlayers(cp, false);
                     if (!watchers.isEmpty()) {
                         ClientboundLightUpdatePacket pkt = new ClientboundLightUpdatePacket(cp, j.light, null, null);

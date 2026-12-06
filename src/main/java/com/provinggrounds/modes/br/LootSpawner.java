@@ -7,14 +7,17 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayDeque;
@@ -35,10 +38,10 @@ public class LootSpawner {
 
     public enum Mode { SPAWN, CLEAR }
 
-    public static final ResourceLocation TABLE_LOW     = new ResourceLocation("br", "crates/low");
-    public static final ResourceLocation TABLE_MID     = new ResourceLocation("br", "crates/mid");
-    public static final ResourceLocation TABLE_HIGH    = new ResourceLocation("br", "crates/high");
-    public static final ResourceLocation TABLE_AIRDROP = new ResourceLocation("br", "crates/airdrop");
+    public static final ResourceKey<LootTable> TABLE_LOW     = ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("br", "crates/low"));
+    public static final ResourceKey<LootTable> TABLE_MID     = ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("br", "crates/mid"));
+    public static final ResourceKey<LootTable> TABLE_HIGH    = ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("br", "crates/high"));
+    public static final ResourceKey<LootTable> TABLE_AIRDROP = ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("br", "crates/airdrop"));
 
     private final ServerLevel level;
     private final MapRegistry.BRMap map;
@@ -55,7 +58,7 @@ public class LootSpawner {
         this.mode = mode;
         // 依區塊排序：同一個區塊的點位連在一起處理，區塊只要載入一次，減少開局卡頓
         List<BlockPos> sorted = new ArrayList<>(map.lootPoints);
-        sorted.sort(Comparator.comparingLong((BlockPos p) -> ChunkPos.asLong(p.getX() >> 4, p.getZ() >> 4)));
+        sorted.sort(Comparator.comparingLong((BlockPos p) -> ChunkPos.pack(p.getX() >> 4, p.getZ() >> 4)));
         this.queue = new ArrayDeque<>(sorted);
         this.random = level.getRandom();
     }
@@ -109,7 +112,7 @@ public class LootSpawner {
         if (total <= 0) return;
         int roll = random.nextInt(total);
         Block block;
-        ResourceLocation table;
+        ResourceKey<LootTable> table;
         if (roll < wLow)              { block = PGBlocks.CRATE_LOW.get();  table = TABLE_LOW;  spawnedLow++; }
         else if (roll < wLow + wMid)  { block = PGBlocks.CRATE_MID.get();  table = TABLE_MID;  spawnedMid++; }
         else                          { block = PGBlocks.CRATE_HIGH.get(); table = TABLE_HIGH; spawnedHigh++; }
@@ -122,9 +125,9 @@ public class LootSpawner {
     /** 掃描地圖範圍（中心 ± 半徑，整個高度）的掉落物並移除。只處理已載入的實體。 */
     private void sweepItems() {
         double r = map.radius + 16;
-        AABB box = new AABB(map.centerX - r, level.getMinBuildHeight(), map.centerZ - r,
-                            map.centerX + r, level.getMaxBuildHeight(), map.centerZ + r);
-        for (Entity e : level.getEntities(EntityType.ITEM, box, e -> true)) {
+        AABB box = new AABB(map.centerX - r, level.getMinY(), map.centerZ - r,
+                            map.centerX + r, level.getMaxY(), map.centerZ + r);
+        for (Entity e : level.getEntities(EntityTypes.ITEM, box, e -> true)) {
             e.discard();
             removedItems++;
         }

@@ -1,18 +1,19 @@
 package com.provinggrounds.special.client;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.special.ActionLock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: ClientControlLock.java
@@ -21,7 +22,7 @@ import net.minecraftforge.fml.common.Mod;
  *               不能切換快捷欄（數字鍵、滑鼠滾輪、輪盤；ClientWheel 另外檢查）。
  *   定身（E2）：移動輸入清空、不能跳、不能衝刺；滑鼠轉視角不受影響。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientControlLock {
 
     private ClientControlLock() {}
@@ -34,20 +35,19 @@ public final class ClientControlLock {
 
     /** 在原版處理按鍵之前吃掉：物品欄鍵、數字鍵。 */
     @SubscribeEvent
-    public static void onClientTickStart(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onClientTickStart(ClientTickEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !ActionLock.brainwashed(mc.player)) return;
         while (mc.options.keyInventory.consumeClick()) { /* 吃掉 */ }
         for (var key : mc.options.keyHotbarSlots) while (key.consumeClick()) { /* 吃掉 */ }
-        if (mc.screen instanceof InventoryScreen) mc.player.closeContainer();
+        if (mc.gui.screen() instanceof InventoryScreen) mc.player.closeContainer();
     }
 
     /** 洗腦：滑鼠滾輪不能換格。 */
     @SubscribeEvent
     public static void onScroll(InputEvent.MouseScrollingEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && mc.screen == null && ActionLock.brainwashed(mc.player)) event.setCanceled(true);
+        if (mc.player != null && mc.gui.screen() == null && ActionLock.brainwashed(mc.player)) event.setCanceled(true);
     }
 
     /** 洗腦：其他方式打開物品欄也擋掉。 */
@@ -60,11 +60,7 @@ public final class ClientControlLock {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onMovementInput(MovementInputUpdateEvent event) {
         if (!(event.getEntity() instanceof LocalPlayer p) || !ActionLock.rooted(p)) return;
-        var in = event.getInput();
-        in.forwardImpulse = 0;
-        in.leftImpulse = 0;
-        in.up = in.down = in.left = in.right = false;
-        in.jumping = false;
+        PgClientCompat.clearMovement(event.getInput(), true, false, false);
         if (p.isSprinting()) p.setSprinting(false);
         var v = p.getDeltaMovement();
         if (p.onGround()) p.setDeltaMovement(0, v.y, 0); // 原本的慣性也停掉

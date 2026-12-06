@@ -3,6 +3,7 @@ package com.provinggrounds.modes.br;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.data.AirdropLedger;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.ChatFormatting;
@@ -20,6 +21,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -154,7 +157,7 @@ public class AirdropManager {
 
         level.setChunkForced(x >> 4, z >> 4, true); // 掉落期間保持區塊載入
         BlockPos target = groundAt(x, z);
-        int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxBuildHeight() - 2));
+        int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxY() - 2));
         AirdropLedger.get(level.getServer()).add(target);
 
         Drop d = new Drop(x, startY, z, target);
@@ -165,7 +168,7 @@ public class AirdropManager {
             .append(Component.literal(String.format("空投投下！座標：X=%d  Z=%d", x, z)).withStyle(ChatFormatting.YELLOW))
             .append(Component.literal("  正在掉落中...").withStyle(ChatFormatting.GRAY)));
         for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
-            p.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1.5f);
+            PgServerCompat.playNotify(p, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1.5f);
         }
         ProvingGroundsMod.LOGGER.info("Airdrop spawned at {} {} {} (target y={})", x, startY, z, target.getY());
     }
@@ -182,7 +185,7 @@ public class AirdropManager {
         int x = Mth.floor(p.getX()), z = Mth.floor(p.getZ());
         level.setChunkForced(x >> 4, z >> 4, true);
         BlockPos target = groundAt(x, z);
-        int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxBuildHeight() - 2));
+        int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxY() - 2));
         AirdropLedger.get(level.getServer()).add(target);
         Drop d = new Drop(x, startY, z, target);
         d.display = createDisplay(x, startY, z);
@@ -191,7 +194,7 @@ public class AirdropManager {
         broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
             .append(Component.literal(String.format("有人發射了信號槍，正在召喚空投！座標：X=%d  Z=%d", x, z)).withStyle(ChatFormatting.YELLOW)));
         for (net.minecraft.server.level.ServerPlayer o : level.getServer().getPlayerList().getPlayers()) {
-            o.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1.2f);
+            PgServerCompat.playNotify(o, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1.2f);
         }
         level.sendParticles(ParticleTypes.FIREWORK, p.getX(), p.getY() + 2, p.getZ(), 40, 0.2, 3, 0.2, 0.05);
     }
@@ -205,7 +208,7 @@ public class AirdropManager {
                 land(d);
                 continue;
             }
-            if (d.display != null && d.display.isAlive()) d.display.moveTo(d.x, d.y, d.z, 0, 0);
+            if (d.display != null && d.display.isAlive()) d.display.snapTo(d.x, d.y, d.z, 0, 0);
             if (level.getGameTime() % 2 == 0) level.sendParticles(ParticleTypes.CLOUD, d.x + 0.5, d.y + 1.1, d.z + 0.5, 1, 0.15, 0.05, 0.15, 0.0);
         }
     }
@@ -219,7 +222,7 @@ public class AirdropManager {
             return;
         }
         if (d.display != null && d.display.isAlive()) {
-            d.display.moveTo(d.x, d.y, d.z, 0, 0);
+            d.display.snapTo(d.x, d.y, d.z, 0, 0);
         }
         if (level.getGameTime() % 2 == 0) {
             level.sendParticles(ParticleTypes.CLOUD, d.x + 0.5, d.y + 1.1, d.z + 0.5, 1, 0.15, 0.05, 0.15, 0.0);
@@ -248,7 +251,7 @@ public class AirdropManager {
         double px = pos.getX() + 0.5, py = pos.getY() + 0.5, pz = pos.getZ() + 0.5;
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, px, py, pz, 1, 0, 0, 0, 0);
         level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 30, 0.3, 1, 0.3, 0.01);
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.MASTER, 0.5f, 1.2f);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.MASTER, 0.5f, 1.2f);
 
         broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
             .append(Component.literal(String.format("空投已落地！座標：X=%d  Z=%d", pos.getX(), pos.getZ()))
@@ -270,9 +273,9 @@ public class AirdropManager {
                 if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) crate.wipe();
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             }
-            AABB column = new AABB(pos.getX() - 1, level.getMinBuildHeight(), pos.getZ() - 1,
-                                   pos.getX() + 2, level.getMaxBuildHeight(), pos.getZ() + 2);
-            for (Entity e : level.getEntities((Entity) null, column, e -> e.getTags().contains(ENTITY_TAG))) {
+            AABB column = new AABB(pos.getX() - 1, level.getMinY(), pos.getZ() - 1,
+                                   pos.getX() + 2, level.getMaxY(), pos.getZ() + 2);
+            for (Entity e : level.getEntities((Entity) null, column, e -> e.entityTags().contains(ENTITY_TAG))) {
                 e.discard();
             }
             level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, false);
@@ -299,8 +302,8 @@ public class AirdropManager {
     private BlockPos groundAt(int x, int z) {
         level.getChunk(x >> 4, z >> 4);
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, Math.max(y, level.getMinBuildHeight()), z);
-        while (!level.getBlockState(p).canBeReplaced() && p.getY() < level.getMaxBuildHeight() - 2) p.move(0, 1, 0);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, Math.max(y, level.getMinY()), z);
+        while (!level.getBlockState(p).canBeReplaced() && p.getY() < level.getMaxY() - 2) p.move(0, 1, 0);
         return p.immutable();
     }
 
@@ -315,8 +318,8 @@ public class AirdropManager {
         ListTag tags = new ListTag();
         tags.add(StringTag.valueOf(ENTITY_TAG));
         tag.put("Tags", tags);
-        Entity e = EntityType.loadEntityRecursive(tag, level, ent -> {
-            ent.moveTo(x, y, z, 0, 0);
+        Entity e = EntityType.loadEntityRecursive(tag, level, new EntitySpawnRequest(EntitySpawnReason.LOAD, false), ent -> {
+            ent.snapTo(x, y, z, 0, 0);
             return ent;
         });
         if (e == null || !level.addFreshEntity(e)) {

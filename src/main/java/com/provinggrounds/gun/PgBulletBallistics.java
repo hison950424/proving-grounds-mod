@@ -15,7 +15,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -32,9 +32,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -52,12 +52,12 @@ import java.util.UUID;
  *   3. 依目標 AABB 高度比例判定 HEAD(>=0.82) / CHEST(0.45..0.82) / LEGS(0.18..0.45) / FEET(<0.18)，
  *      無縫寫入 ArmorEvents 並觸發 EvoShieldSystem 對應部位護盾扣除與溢出傷害。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class PgBulletBallistics {
 
     private static final class DamageKeys {
         static final ResourceKey<DamageType> BULLET =
-            ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(ProvingGroundsMod.MOD_ID, "bullet"));
+            ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "bullet"));
     }
 
     private static final int SUBSTEPS_PER_TICK = 4;
@@ -165,8 +165,8 @@ public final class PgBulletBallistics {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (ACTIVE.isEmpty()) return;
         Iterator<BulletTrack> it = ACTIVE.iterator();
         while (it.hasNext()) {
             BulletTrack track = it.next();
@@ -310,12 +310,12 @@ public final class PgBulletBallistics {
         ArmorEvents.recordNativeHit(target.getId(), zone.slot(), zone.headshot(), track.level.getGameTime());
 
         Holder<DamageType> bulletHolder = track.level.registryAccess()
-            .registryOrThrow(Registries.DAMAGE_TYPE)
-            .getHolderOrThrow(DamageKeys.BULLET);
+            .lookupOrThrow(Registries.DAMAGE_TYPE)
+            .getOrThrow(DamageKeys.BULLET);
         DamageSource source = new DamageSource(bulletHolder, shooter);
 
-        target.invulnerableTime = 0;
-        boolean hurt = target.hurt(source, (float) damage);
+        target.setInvulnerableTime(0);
+        boolean hurt = target.hurtServer(track.level, source, (float) damage);
         if (!hurt) return;
 
         double shieldAfter = target instanceof Player

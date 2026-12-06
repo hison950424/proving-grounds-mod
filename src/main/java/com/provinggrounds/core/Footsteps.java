@@ -6,16 +6,16 @@ import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.TacticalStepPacket;
 import com.provinggrounds.special.SpecialHooks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -31,12 +31,12 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 草植、樹葉、砂礫、鐵金屬、玻璃等高頻材質自動柔化（音量 ×0.78、音高 ×0.92）。
  *   - 伺服器端分發 TacticalStepPacket 給可聽見距離內的人類玩家；客戶端本人 0ms 本地播放。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class Footsteps {
 
     @FunctionalInterface
     public interface LocalAudioHandler {
-        void play(int actorId, ResourceLocation soundId, double x, double y, double z,
+        void play(int actorId, Identifier soundId, double x, double y, double z,
                   SpatialFootstepMath.PoseKind pose, SpatialFootstepMath.Relation relation,
                   boolean firstSprintStep, boolean highFreqMaterial);
     }
@@ -72,7 +72,7 @@ public final class Footsteps {
 
     public static boolean quiet(Player p) {
         if (!p.isInWater() && p.getPose() == Pose.SWIMMING) return false;
-        return p.level().isClientSide ? (p.isLocalPlayer() && localQuiet) : QUIET.contains(p.getUUID());
+        return p.level().isClientSide() ? (p.isLocalPlayer() && localQuiet) : QUIET.contains(p.getUUID());
     }
 
     public static void clearClient() {
@@ -104,7 +104,7 @@ public final class Footsteps {
     }
 
     public static SpatialFootstepMath.PoseKind detectPose(Player p) {
-        if (!p.isInWater() && (p.getPose() == Pose.SWIMMING || (!p.level().isClientSide && ProneManager.isProne(p.getUUID())))) {
+        if (!p.isInWater() && (p.getPose() == Pose.SWIMMING || (!p.level().isClientSide() && ProneManager.isProne(p.getUUID())))) {
             return SpatialFootstepMath.PoseKind.PRONE_CRAWL;
         }
         if (p.isShiftKeyDown() || p.isCrouching()) {
@@ -125,11 +125,11 @@ public final class Footsteps {
         if (SpecialHooks.silent(p) || p.isSpectator()) return true;
 
         SoundType st = state.getSoundType(p.level(), pos, p);
-        ResourceLocation soundId = st.getStepSound().getLocation();
+        Identifier soundId = st.getStepSound().location();
         boolean highFreq = isHighFrequencyMaterial(st);
         SpatialFootstepMath.PoseKind pose = detectPose(p);
 
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             if (!p.isLocalPlayer()) return true; // 遠端玩家腳步由伺服器 TacticalStepPacket 精準同步，不重複觸發
             boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !clientWasSprinting;
             clientWasSprinting = (pose == SpatialFootstepMath.PoseKind.SPRINT);
@@ -153,7 +153,7 @@ public final class Footsteps {
 
     /** 原版跌落音效攔截入口（LivingSpecialMixin）。 */
     public static void playLandingFromVanillaFall(Player p) {
-        boolean dive = !p.level().isClientSide && ProneManager.isMidairDiving(p);
+        boolean dive = !p.level().isClientSide() && ProneManager.isMidairDiving(p);
         playLanding(p, dive);
     }
 
@@ -167,11 +167,11 @@ public final class Footsteps {
             state = p.level().getBlockState(below);
         }
         SoundType st = state.getSoundType(p.level(), below, p);
-        ResourceLocation soundId = st.getFallSound().getLocation();
+        Identifier soundId = st.getFallSound().location();
         boolean highFreq = isHighFrequencyMaterial(st);
         SpatialFootstepMath.PoseKind pose = dive ? SpatialFootstepMath.PoseKind.LAND_DIVE : SpatialFootstepMath.PoseKind.LAND_NORMAL;
 
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             if (!p.isLocalPlayer()) return;
             long nowMs = System.currentTimeMillis();
             if (nowMs - clientLastLandMs < 180L) return;
@@ -185,7 +185,7 @@ public final class Footsteps {
         }
 
         if (!(p instanceof ServerPlayer sp)) return;
-        long now = sp.server.getTickCount();
+        long now = sp.level().getServer().getTickCount();
         Long last = SERVER_LAST_LAND_TICK.get(sp.getUUID());
         if (last != null && now - last < 4L) return;
         SERVER_LAST_LAND_TICK.put(sp.getUUID(), now);
@@ -194,7 +194,7 @@ public final class Footsteps {
 
     /** 客戶端每 tick 偵測本人跳躍／飛撲落地（確保低高度跳躍與飛撲砸地不漏播）。 */
     public static void tickClientLanding(Player p, boolean localDivingNow) {
-        if (p == null || !p.level().isClientSide || !p.isLocalPlayer()) return;
+        if (p == null || !p.level().isClientSide() || !p.isLocalPlayer()) return;
         if (!p.isAlive() || p.isSpectator() || p.isInWater() || p.onClimbable() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) {
             clientAirTicks = 0;
             clientWasDiving = false;
@@ -214,8 +214,7 @@ public final class Footsteps {
 
     /** 伺服器每 tick 追蹤一般跳躍／AI 落地音效與衝刺狀態清理。 */
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             if (!sp.isAlive() || sp.isSpectator()) {
@@ -244,10 +243,10 @@ public final class Footsteps {
         }
     }
 
-    private static void dispatchFromServer(ServerPlayer actor, ResourceLocation soundId,
+    private static void dispatchFromServer(ServerPlayer actor, Identifier soundId,
                                          SpatialFootstepMath.PoseKind pose,
                                          boolean firstSprintStep, boolean highFreqMaterial) {
-        MinecraftServer server = actor.server;
+        MinecraftServer server = actor.level().getServer();
         TeamManager tm = TeamManager.get();
         double limitSq = (pose.maxRange + 4.0) * (pose.maxRange + 4.0);
         for (ServerPlayer listener : server.getPlayerList().getPlayers()) {

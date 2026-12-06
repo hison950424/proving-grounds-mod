@@ -94,20 +94,20 @@ public interface GunAdapter {
     default String gunType(net.minecraft.world.item.ItemStack stack) { return null; }
 
     /** 這個類型的所有槍 ID（槍械模式用）。 */
-    default java.util.List<net.minecraft.resources.ResourceLocation> gunsOfType(String type) { return java.util.List.of(); }
+    default java.util.List<net.minecraft.resources.Identifier> gunsOfType(String type) { return java.util.List.of(); }
 
     /** 做出一把槍（預設射擊模式、空彈匣）；做不出來回傳空物品。 */
-    default net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.ResourceLocation gunId) { return net.minecraft.world.item.ItemStack.EMPTY; }
+    default net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.Identifier gunId) { return net.minecraft.world.item.ItemStack.EMPTY; }
 
     /** 做一把上好子彈的槍（彈匣滿、膛內一發）；fireMode 是射擊模式名稱（AUTO、SEMI…，null = 預設）。 */
-    default net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.ResourceLocation gunId, @javax.annotation.Nullable String fireMode) { return createGun(gunId); }
+    default net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.Identifier gunId, @javax.annotation.Nullable String fireMode) { return createGun(gunId); }
 
     /** 把一把槍裝滿子彈（給玩家前用）。 */
     default void fillAmmo(net.minecraft.world.item.ItemStack gun) {}
 
     /** 槍的原始數值（槍械平衡用）；查不到回傳 null。 */
     @javax.annotation.Nullable
-    default com.provinggrounds.core.GunBalance.Stats gunStats(net.minecraft.resources.ResourceLocation gunId) { return null; }
+    default com.provinggrounds.core.GunBalance.Stats gunStats(net.minecraft.resources.Identifier gunId) { return null; }
 
     /**
      * 註冊傷害調整（伺服器端，子彈命中、扣血之前）：依槍與距離重新計算這一發的傷害與爆頭倍率。
@@ -117,7 +117,7 @@ public interface GunAdapter {
 
     /** 槍的 ID（例如 provinggrounds:ak47）；不是槍時回傳 null。 */
     @javax.annotation.Nullable
-    default net.minecraft.resources.ResourceLocation gunId(net.minecraft.world.item.ItemStack stack) { return null; }
+    default net.minecraft.resources.Identifier gunId(net.minecraft.world.item.ItemStack stack) { return null; }
 
     /**
      * 在實體的位置播放這把槍的射擊聲（伺服器端呼叫，附近的玩家都聽得到；假槍聲用）。

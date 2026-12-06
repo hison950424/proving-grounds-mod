@@ -1,10 +1,9 @@
 package com.provinggrounds.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.Containers;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -46,12 +45,10 @@ public class CrateBlock extends BaseEntityBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
-                                 InteractionHand hand, BlockHitResult hit) {
-        if (level.isClientSide) return InteractionResult.SUCCESS;
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
-            if (crate.isFake() && player instanceof net.minecraft.server.level.ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel sl) {
+            if (crate.isFake() && player instanceof net.minecraft.server.level.ServerPlayer sp && level instanceof ServerLevel sl) {
                 if (com.provinggrounds.special.ActionLock.blocksActions(sp)) return InteractionResult.FAIL;
                 com.provinggrounds.special.SpecialUse.triggerFakeCrate(sl, pos, sp, crate.fakeOwner()); // 假箱：觸發陷阱並銷毀
                 return InteractionResult.CONSUME;
@@ -63,13 +60,8 @@ public class CrateBlock extends BaseEntityBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
-            // 大逃殺物資箱被破壞時不掉落內容物，直接清空並更新鄰近紅石輸出
-            crate.wipe();
-            level.updateNeighbourForOutputSignal(pos, this);
-        }
-        super.onRemove(state, level, pos, newState, moved);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        level.updateNeighbourForOutputSignal(pos, this);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 }

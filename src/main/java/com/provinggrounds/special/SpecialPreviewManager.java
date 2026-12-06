@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -45,7 +45,7 @@ public final class SpecialPreviewManager {
     /** 雙端通用：是否正處於手持投擲類特殊道具長按右鍵拔銷預備狀態（相容 AU 輪盤延遲切換）。 */
     public static boolean isPinPulled(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             var fn = clientPinProvider;
             return fn != null && fn.test(p);
         }
@@ -64,7 +64,7 @@ public final class SpecialPreviewManager {
     /** 雙端通用：該實體是否正處於手持特殊道具預瞄狀態（封鎖槍械開火／開鏡與近戰揮擊）。 */
     public static boolean isPreviewing(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             Function<Player, SpecialType> fn = clientPreviewProvider;
             return fn != null && fn.apply(p) != null;
         }
@@ -78,8 +78,8 @@ public final class SpecialPreviewManager {
     }
 
     public static boolean startPreview(ServerPlayer p, SpecialType type) {
-        int slot = SpecialPreviewSpec.isNormalHotbarSlot(p.getInventory().selected) ? p.getInventory().selected : 0;
-        SERVER_PREVIEWS.put(p.getUUID(), new PreviewEntry(type, slot, p.server.getTickCount()));
+        int slot = SpecialPreviewSpec.isNormalHotbarSlot(p.getInventory().getSelectedSlot()) ? p.getInventory().getSelectedSlot() : 0;
+        SERVER_PREVIEWS.put(p.getUUID(), new PreviewEntry(type, slot, p.level().getServer().getTickCount()));
         p.stopUsingItem();
         com.provinggrounds.compat.GunCompat.cancelGunAction(p);
         broadcast(p, type);
@@ -91,8 +91,8 @@ public final class SpecialPreviewManager {
         PreviewEntry prev = SERVER_PREVIEWS.remove(p.getUUID());
         if (prev == null) return;
         if (restoreSlot && SpecialPreviewSpec.isNormalHotbarSlot(prev.returnSlot())) {
-            p.getInventory().selected = prev.returnSlot();
-            p.connection.send(new ClientboundSetCarriedItemPacket(prev.returnSlot()));
+            p.getInventory().setSelectedSlot(prev.returnSlot());
+            p.connection.send(new ClientboundSetHeldSlotPacket(prev.returnSlot()));
         }
         broadcast(p, null);
     }

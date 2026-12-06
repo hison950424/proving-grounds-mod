@@ -450,7 +450,7 @@ public final class BRMapGenerator {
             int d = box.maxZ() - box.minZ() + 1;
             int total = w * d;
             if (job.clearColIdx == 0) {
-                AABB aabb = new AABB(box.minX(), job.level.getMinBuildHeight(), box.minZ(),
+                AABB aabb = new AABB(box.minX(), job.level.getMinY(), box.minZ(),
                     box.maxX() + 1, 138, box.maxZ() + 1);
                 for (Entity e : job.level.getEntities((Entity) null, aabb, e -> !(e instanceof Player))) {
                     if (!isProtectedByUnselected(job, e.getBlockX(), e.getBlockZ())) e.discard();
@@ -553,8 +553,8 @@ public final class BRMapGenerator {
             sub = Blocks.COBBLESTONE.defaultBlockState();
         } else if (road) {
             boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
-            top = centerLine ? Blocks.WHITE_CONCRETE.defaultBlockState()
-                : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState());
+            top = centerLine ? Blocks.CONCRETE.white().defaultBlockState()
+                : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.CONCRETE.gray().defaultBlockState());
             sub = Blocks.COBBLESTONE.defaultBlockState();
         } else if (dDist <= 0.0) {
             top = districtGroundBlock(biome);
@@ -581,7 +581,7 @@ public final class BRMapGenerator {
         }
 
         // 先清掉地表以上的舊建築與地下 6 格殘留（徹底清除舊版曾插到地底的玻璃片／鐵柵欄）
-        int clearTop = Math.min(level.getMaxBuildHeight() - 1, Math.max(160, sy + 64));
+        int clearTop = Math.min(level.getMaxY() - 1, Math.max(160, sy + 64));
         for (int y = sy - 6; y <= clearTop; y++) {
             mp.set(wx, y, wz);
             BlockState want;
@@ -772,9 +772,9 @@ public final class BRMapGenerator {
                 job.lootAdded, job.plan.altars.size()))
                 .withStyle(ChatFormatting.GREEN)
                 .withStyle(s -> s
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
+                    .withClickEvent(new ClickEvent.RunCommand(
                         "/tp @s " + job.plan.centerX + " 120 " + job.plan.centerZ))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                    .withHoverEvent(new HoverEvent.ShowText(
                         Component.literal("傳送至地圖 #" + job.mapId + " 中央上空"))));
             job.src.sendSuccess(() -> doneMsg, true);
             ProvingGroundsMod.LOGGER.info("Generated BR map #{} ({}) at ({}, {}), radius={}, major={}, small={}, micro={}, loot={}, altars={}",
@@ -799,14 +799,14 @@ public final class BRMapGenerator {
 
     private static void generateTerrainChunk(Job job, ChunkPos cp) {
         ServerLevel level = job.level;
-        LevelChunk chunk = level.getChunk(cp.x, cp.z);
+        LevelChunk chunk = level.getChunk(cp.x(), cp.z());
 
         for (BlockPos p : new ArrayList<>(chunk.getBlockEntities().keySet())) chunk.removeBlockEntity(p);
-        AABB box = new AABB(cp.getMinBlockX(), level.getMinBuildHeight(), cp.getMinBlockZ(),
-            cp.getMaxBlockX() + 1, level.getMaxBuildHeight(), cp.getMaxBlockZ() + 1);
+        AABB box = new AABB(cp.getMinBlockX(), level.getMinY(), cp.getMinBlockZ(),
+            cp.getMaxBlockX() + 1, level.getMaxY(), cp.getMaxBlockZ() + 1);
         for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player))) e.discard();
 
-        int minSectionY = level.getMinSection();
+        int minSectionY = level.getMinSectionY();
         int maxClearY = 136;
         int waterLevel = job.preset.waterLevel();
         Plan plan = job.plan;
@@ -864,8 +864,8 @@ public final class BRMapGenerator {
                     } else if (road) {
                         boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
                         topBlock[lx][lz] = centerLine
-                            ? Blocks.WHITE_CONCRETE.defaultBlockState()
-                            : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState());
+                            ? Blocks.CONCRETE.white().defaultBlockState()
+                            : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.CONCRETE.gray().defaultBlockState());
                         subBlock[lx][lz] = Blocks.COBBLESTONE.defaultBlockState();
                         deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
                     } else if (dDist <= 0.0) {
@@ -928,7 +928,7 @@ public final class BRMapGenerator {
                     for (int lx = 0; lx < 16; lx++) {
                         int sy = topY[lx][lz];
                         BlockState bs;
-                        if (wy <= level.getMinBuildHeight()) {
+                        if (wy <= level.getMinY()) {
                             bs = bedrock;
                         } else if (wy < 0) {
                             bs = deepslate;
@@ -960,7 +960,7 @@ public final class BRMapGenerator {
 
         Heightmap.primeHeightmaps(chunk, EnumSet.allOf(Heightmap.Types.class));
         chunk.initializeLightSources();
-        chunk.setUnsaved(true);
+        chunk.markUnsaved();
         // 直接改寫 section 不會觸發原版逐格同步；若已有玩家載入此區塊，立即重送完整區塊避免幽靈方塊與推回
         List<net.minecraft.server.level.ServerPlayer> watchers = level.getChunkSource().chunkMap.getPlayers(cp, false);
         if (!watchers.isEmpty()) {
@@ -1152,8 +1152,8 @@ public final class BRMapGenerator {
             case 0 -> {
                 Block body = switch (c.biome()) {
                     case DESERT_SAND, RED_CANYON -> Blocks.TERRACOTTA;
-                    case ARCTIC_SNOW -> Blocks.WHITE_CONCRETE;
-                    default -> Blocks.GREEN_CONCRETE;
+                    case ARCTIC_SNOW -> Blocks.CONCRETE.white();
+                    default -> Blocks.CONCRETE.green();
                 };
                 canvas.parkedCar(0, 1, 0, body, ((wx + wz) & 1) == 0);
             }
@@ -1177,7 +1177,7 @@ public final class BRMapGenerator {
                     canvas.box(-1, 1, 0, 1, 1, 0, Blocks.SMOOTH_SANDSTONE_SLAB);
                 } else {
                     Block col = (c.biome() == RegionBiome.INDUSTRIAL_YARD || c.biome() == RegionBiome.HARBOR_COAST)
-                        ? Blocks.BLUE_CONCRETE : Blocks.CYAN_CONCRETE;
+                        ? Blocks.CONCRETE.blue() : Blocks.CONCRETE.cyan();
                     canvas.box(-1, 1, -2, 1, 3, 2, col);
                     canvas.clear(0, 1, -2, 0, 2, 2);
                 }
@@ -1232,7 +1232,7 @@ public final class BRMapGenerator {
             }
             case 7 -> {
                 // 工業銅管線／鐵欄遮蔽物
-                canvas.box(-2, 1, 0, 2, 1, 0, Blocks.OXIDIZED_COPPER);
+                canvas.box(-2, 1, 0, 2, 1, 0, Blocks.COPPER_BLOCK.weathering().oxidized());
                 canvas.box(-1, 2, 0, 1, 2, 0, Blocks.IRON_BARS);
             }
             default -> {

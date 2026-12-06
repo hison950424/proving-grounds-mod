@@ -1,13 +1,17 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.special.SpecialSlot;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +24,16 @@ import java.util.function.Supplier;
  *   伺服器 → 客戶端：目標的名字、物品欄 0～40、背包欄、特殊物品欄、哪些背包格鎖住。
  *   只有旁觀模式、而且鏡頭附身在另一位存活玩家（含 AI）身上時才回覆；內容取自伺服器，客戶端不能改。
  */
-public record SpectateInvPacket(String name, List<ItemStack> items, ItemStack backpack, ItemStack special, long lockedMask) {
+public record SpectateInvPacket(String name, List<ItemStack> items, ItemStack backpack, ItemStack special, long lockedMask) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<SpectateInvPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "spectate_inv"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, SpectateInvPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), SpectateInvPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     /** 物品欄格數（快捷欄 0～8、背包 9～35、防具 36～39、副手 40）。 */
     public static final int SIZE = 41;
@@ -29,33 +42,32 @@ public record SpectateInvPacket(String name, List<ItemStack> items, ItemStack ba
         return new SpectateInvPacket("", List.of(), ItemStack.EMPTY, ItemStack.EMPTY, 0);
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeUtf(name, 64);
         buf.writeVarInt(items.size());
-        for (ItemStack s : items) buf.writeItem(s);
-        buf.writeItem(backpack);
-        buf.writeItem(special);
+        for (ItemStack s : items) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, s);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, backpack);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, special);
         buf.writeLong(lockedMask);
     }
 
-    public static SpectateInvPacket decode(FriendlyByteBuf buf) {
+    public static SpectateInvPacket decode(RegistryFriendlyByteBuf buf) {
         String name = buf.readUtf(64);
         int n = Math.min(buf.readVarInt(), SIZE);
         List<ItemStack> items = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) items.add(buf.readItem());
-        return new SpectateInvPacket(name, items, buf.readItem(), buf.readItem(), buf.readLong());
+        for (int i = 0; i < n; i++) items.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
+        return new SpectateInvPacket(name, items, ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readLong());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context c = ctx.get();
-        if (c.getDirection().getReceptionSide().isServer()) {
-            c.enqueueWork(() -> reply(c.getSender()));
+    private void handleInst(IPayloadContext ctx) {
+        IPayloadContext c = ctx;
+        if (c.flow().isServerbound()) {
+            c.enqueueWork(() -> reply((c.player() instanceof net.minecraft.server.level.ServerPlayer _sp ? _sp : null)));
         } else {
-            c.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+            c.enqueueWork(() -> PgDist.runClient(
                 () -> () -> com.provinggrounds.ui.SpectateInventoryScreen.apply(this)));
         }
-        c.setPacketHandled(true);
-    }
+}
 
     private static void reply(ServerPlayer viewer) {
         if (viewer == null || !viewer.isSpectator()) return;
@@ -66,7 +78,9 @@ public record SpectateInvPacket(String name, List<ItemStack> items, ItemStack ba
             items.add(target.getInventory().getItem(i).copy());
             if (i >= 9 && i <= 35 && Backpack.locked(target, i)) locked |= 1L << i;
         }
-        PGNetwork.sendTo(viewer, new SpectateInvPacket(target.getGameProfile().getName(), items,
+        PGNetwork.sendTo(viewer, new SpectateInvPacket(target.getGameProfile().name(), items,
             Backpack.container(target).getItem(0).copy(), SpecialSlot.get(target).copy(), locked));
     }
+
+    public static void handle(SpectateInvPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

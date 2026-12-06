@@ -10,7 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLPaths;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -225,11 +225,10 @@ public final class AiMatchStatsTracker {
     static void gearTick(AiPlayer ai) {
         ensure();
         UUID id = ai.getUUID();
-        var armor = ai.getInventory().armor;
-        net.minecraft.world.item.ItemStack[] prev = ARMOR.computeIfAbsent(id, k -> new net.minecraft.world.item.ItemStack[armor.size()]);
+        net.minecraft.world.item.ItemStack[] prev = ARMOR.computeIfAbsent(id, k -> new net.minecraft.world.item.ItemStack[4]);
         int worn = 0;
-        for (int i = 0; i < armor.size(); i++) {
-            net.minecraft.world.item.ItemStack cur = armor.get(i), was = prev[i];
+        for (int i = 0; i < 4; i++) {
+            net.minecraft.world.item.ItemStack cur = ai.getInventory().getItem(36 + i), was = prev[i];
             if (!cur.isEmpty()) worn++;
             if (cur.isEmpty() && was != null && !was.isEmpty() && ai.isAlive() && was.isDamageableItem()
                 && was.getDamageValue() >= was.getMaxDamage() * 0.8) armorBreaks++;
@@ -239,7 +238,7 @@ public final class AiMatchStatsTracker {
         for (int slot = com.provinggrounds.modes.br.HotbarRules.LARGE_A; slot <= com.provinggrounds.modes.br.HotbarRules.LARGE_B; slot++) {
             if (AiItems.isGun(ai.getInventory().getItem(slot))) armed = true;
         }
-        GEAR.put(id, new int[] { armed ? 0 : 1, worn == 0 ? 1 : 0, armed && worn == armor.size() ? 1 : 0 });
+        GEAR.put(id, new int[] { armed ? 0 : 1, worn == 0 ? 1 : 0, armed && worn == 4 ? 1 : 0 });
     }
 
     private static int bucket(double d) { return d <= 15 ? 0 : d <= 45 ? 1 : 2; }
@@ -364,7 +363,7 @@ public final class AiMatchStatsTracker {
     /** 大逃殺：有人被淘汰。 */
     public static void onEliminated(ServerPlayer victim, @Nullable ServerPlayer killer) {
         ensure();
-        long now = victim.server.getTickCount();
+        long now = victim.level().getServer().getTickCount();
         double dist = killer == null || killer == victim ? -1 : killer.distanceTo(victim);
         if (killer instanceof AiPlayer && killer != victim) {
             kills++;

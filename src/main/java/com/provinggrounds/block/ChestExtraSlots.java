@@ -1,16 +1,16 @@
 package com.provinggrounds.block;
 
-import com.mojang.datafixers.util.Pair;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.BackpackSlot;
 import com.provinggrounds.special.SpecialSlot;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 import java.util.List;
@@ -30,7 +30,7 @@ public final class ChestExtraSlots {
     public static final int COUNT = 7;
 
     private static final EquipmentSlot[] ARMOR = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
-    private static final ResourceLocation[] EMPTY = {
+    private static final Identifier[] EMPTY = {
         InventoryMenu.EMPTY_ARMOR_SLOT_HELMET, InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE,
         InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS, InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS };
 
@@ -41,8 +41,8 @@ public final class ChestExtraSlots {
         for (int i = 0; i < 4; i++) out[i] = new ArmorSlot(inv, owner, ARMOR[i], 39 - i, EMPTY[i], 8, 8 + i * 18);
         out[4] = new Slot(inv, 40, 77, 62) {
             @Override
-            public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
-                return Pair.of(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD);
+            public Identifier getNoItemIcon() {
+                return InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
             }
         };
         out[5] = new BackpackSlot(Backpack.container(owner));
@@ -54,9 +54,9 @@ public final class ChestExtraSlots {
     private static final class ArmorSlot extends Slot {
         private final Player owner;
         private final EquipmentSlot slot;
-        private final ResourceLocation icon;
+        private final Identifier icon;
 
-        ArmorSlot(Inventory inv, Player owner, EquipmentSlot slot, int index, ResourceLocation icon, int x, int y) {
+        ArmorSlot(Inventory inv, Player owner, EquipmentSlot slot, int index, Identifier icon, int x, int y) {
             super(inv, index, x, y);
             this.owner = owner;
             this.slot = slot;
@@ -79,12 +79,12 @@ public final class ChestExtraSlots {
         @Override
         public boolean mayPickup(Player p) {
             ItemStack s = getItem();
-            return (s.isEmpty() || p.isCreative() || !EnchantmentHelper.hasBindingCurse(s)) && super.mayPickup(p);
+            return (s.isEmpty() || p.isCreative() || !EnchantmentHelper.has(s, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) && super.mayPickup(p);
         }
 
         @Override
-        public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
-            return Pair.of(InventoryMenu.BLOCK_ATLAS, icon);
+        public Identifier getNoItemIcon() {
+            return icon;
         }
     }
 }

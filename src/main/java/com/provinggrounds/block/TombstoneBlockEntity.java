@@ -4,19 +4,20 @@ import com.provinggrounds.modes.br.Tombstones;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 import javax.annotation.Nullable;
 
@@ -56,8 +57,8 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
         }
 
         @Override
-        public void stopOpen(Player player) {
-            super.stopOpen(player);
+        public void stopOpen(ContainerUser user) {
+            super.stopOpen(user);
             removeIfEmpty();
         }
     };
@@ -95,7 +96,7 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private void removeIfEmpty() {
-        if (level == null || level.isClientSide || !items.isEmpty()) return;
+        if (level == null || level.isClientSide() || !items.isEmpty()) return;
         level.setBlockAndUpdate(worldPosition, Blocks.AIR.defaultBlockState());
         Tombstones.forget(level, worldPosition);
     }
@@ -117,22 +118,22 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        tag.putString("owner", owner);
-        tag.putString("fakeOwner", fakeOwner);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putString("owner", owner);
+        output.putString("fakeOwner", fakeOwner);
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         for (int i = 0; i < SIZE; i++) list.set(i, items.getItem(i));
-        ContainerHelper.saveAllItems(tag, list);
+        ContainerHelper.saveAllItems(output, list);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        owner = tag.getString("owner");
-        fakeOwner = tag.getString("fakeOwner");
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        owner = input.getStringOr("owner", "");
+        fakeOwner = input.getStringOr("fakeOwner", "");
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
-        ContainerHelper.loadAllItems(tag, list);
+        ContainerHelper.loadAllItems(input, list);
         for (int i = 0; i < SIZE; i++) items.setItem(i, list.get(i));
     }
 }

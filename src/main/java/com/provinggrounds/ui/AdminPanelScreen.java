@@ -7,7 +7,7 @@ import com.provinggrounds.network.MapPickPacket;
 import com.provinggrounds.network.MenuDataPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -93,13 +93,13 @@ public class AdminPanelScreen extends Screen {
     }
 
     public static void open(AdminPanelPacket info) {
-        Minecraft.getInstance().setScreen(new AdminPanelScreen(info));
+        Minecraft.getInstance().gui.setScreen(new AdminPanelScreen(info));
     }
 
     /** 伺服器回傳最新保護區與場地重生點後，保留視窗不關閉並即時刷新介面與世界預覽。 */
     public static void onCampSynced(String arenaId, String payload) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof AdminPanelScreen scr) {
+        if (mc.gui.screen() instanceof AdminPanelScreen scr) {
             boolean mapChanged = arenaId != null && !arenaId.isBlank() && !arenaId.equals(scr.currentArenaId);
             if (arenaId != null && !arenaId.isBlank()) {
                 scr.currentArenaId = arenaId;
@@ -219,7 +219,7 @@ public class AdminPanelScreen extends Screen {
         addBtn(x, y, tw, 18, "查看大地圖", false, hasSingleMap, () -> {
             int id = currentMapId();
             PGNetwork.sendToServer(AdminPanelPacket.run("br_preview", String.valueOf(id)));
-            Minecraft.getInstance().setScreen(new BigMapScreen(id));
+            Minecraft.getInstance().gui.setScreen(new BigMapScreen(id));
         });
         addBtn(x + tw + 4, y, tw, 18, "傳送至此圖", false, hasSingleMap,
             () -> exec("br_tp", String.valueOf(currentMapId())));
@@ -527,9 +527,10 @@ public class AdminPanelScreen extends Screen {
     // ── 滑鼠互動 ────────────────────────────────────────────────────────────
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        if (tab == Tab.BR_MAP && button == 0 && mx >= listX && mx < listX + listW && my >= bodyTop + 18 && my < bodyBottom) {
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        double mx = event.x(), my = event.y();
+        if (tab == Tab.BR_MAP && event.button() == 0 && mx >= listX && mx < listX + listW && my >= bodyTop + 18 && my < bodyBottom) {
             int row = ((int) my - (bodyTop + 20) + mapScroll) / 24;
             int totalRows = info.brMaps().size() + (info.brMaps().isEmpty() ? 0 : 1);
             if (row >= 0 && row < totalRows) {
@@ -544,7 +545,7 @@ public class AdminPanelScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (tab == Tab.BR_MAP && mx >= listX && mx < listX + listW && my >= bodyTop + 18 && my < bodyBottom) {
             int totalH = (info.brMaps().size() + 1) * 24;
             int viewH = bodyBottom - (bodyTop + 20);
@@ -555,7 +556,7 @@ public class AdminPanelScreen extends Screen {
         if (tab == Tab.ARENA) {
             for (WheelTarget wt : wheelTargets) {
                 if (mx >= wt.x() && mx < wt.x() + wt.w() && my >= wt.y() && my < wt.y() + wt.h()) {
-                    int step = (delta > 0 ? 1 : -1) * (hasShiftDown() ? 5 : 1);
+                    int step = (delta > 0 ? 1 : -1) * (Minecraft.getInstance().hasShiftDown() ? 5 : 1);
                     if (wt.sideIdx() < 0) {
                         adjustCircle(step);
                     } else {
@@ -567,14 +568,13 @@ public class AdminPanelScreen extends Screen {
                 }
             }
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, delta);
     }
 
     // ── 繪製 ────────────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, BORDER);
         g.fill(left, top, left + panelW, top + panelH, BG);
         g.fill(left, top + 29, left + panelW, top + 30, BORDER);
@@ -588,20 +588,20 @@ public class AdminPanelScreen extends Screen {
         }
 
         String status = font.plainSubstrByWidth("目前作業：" + info.jobStatus(), panelW - 116);
-        g.drawString(font, status, left + 12, bodyBottom + 11, DIM, false);
-        super.render(g, mouseX, mouseY, partial);
+        g.text(font, status, left + 12, bodyBottom + 11, DIM, false);
+        super.extractRenderState(g, mouseX, mouseY, partial);
     }
 
-    private void renderBrTab(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderBrTab(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         g.fill(listX - 1, bodyTop - 1, listX + listW + 1, bodyBottom + 1, BORDER);
         g.fill(listX, bodyTop, listX + listW, bodyBottom, PANEL);
-        g.drawString(font, "選擇重製地圖", listX + 6, bodyTop + 5, ACCENT, false);
+        g.text(font, "選擇重製地圖", listX + 6, bodyTop + 5, ACCENT, false);
         g.fill(listX + 4, bodyTop + 16, listX + listW - 4, bodyTop + 17, BORDER);
 
         g.enableScissor(listX + 1, bodyTop + 18, listX + listW - 1, bodyBottom - 1);
         if (info.brMaps().isEmpty()) {
-            g.drawString(font, "尚未登記地圖", listX + 8, bodyTop + 26, DIM, false);
-            g.drawString(font, "請於右側新建", listX + 8, bodyTop + 38, DIM, false);
+            g.text(font, "尚未登記地圖", listX + 8, bodyTop + 26, DIM, false);
+            g.text(font, "請於右側新建", listX + 8, bodyTop + 38, DIM, false);
         } else {
             int totalRows = info.brMaps().size() + 1;
             for (int i = 0; i < totalRows; i++) {
@@ -617,13 +617,13 @@ public class AdminPanelScreen extends Screen {
                     g.fill(listX + 2, ry, listX + listW - 2, ry + 22, ROW_HOV);
                 }
                 if (isAll) {
-                    g.drawString(font, "全部 5 張預設地圖", listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
-                    g.drawString(font, "依序批次重製", listX + 8, ry + 13, DIM, false);
+                    g.text(font, "全部 5 張預設地圖", listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
+                    g.text(font, "依序批次重製", listX + 8, ry + 13, DIM, false);
                 } else {
                     MapPickPacket.Entry m = info.brMaps().get(i);
                     String title = font.plainSubstrByWidth("#" + m.id() + " " + (m.name().isBlank() ? "未命名" : m.name()), listW - 14);
-                    g.drawString(font, title, listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
-                    g.drawString(font, "物資點 " + m.points() + " 個", listX + 8, ry + 13, DIM, false);
+                    g.text(font, title, listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
+                    g.text(font, "物資點 " + m.points() + " 個", listX + 8, ry + 13, DIM, false);
                 }
             }
         }
@@ -632,13 +632,13 @@ public class AdminPanelScreen extends Screen {
         g.fill(rightX - 1, bodyTop - 1, rightX + rightW + 1, bodyBottom + 1, BORDER);
         g.fill(rightX, bodyTop, rightX + rightW, bodyBottom, PANEL);
 
-        g.drawString(font, "1. 勾選要重製的區域（會先刪除舊區域再重做）", rightX + 8, bodyTop + 6, ACCENT, false);
-        g.drawString(font, "2. 執行重製／維護／刪除", rightX + 8, bodyTop + 66, DIM, false);
+        g.text(font, "1. 勾選要重製的區域（會先刪除舊區域再重做）", rightX + 8, bodyTop + 6, ACCENT, false);
+        g.text(font, "2. 執行重製／維護／刪除", rightX + 8, bodyTop + 66, DIM, false);
         g.fill(rightX + 8, bodyTop + 146, rightX + rightW - 8, bodyTop + 147, BORDER);
-        g.drawString(font, "3. 從零新建地圖", rightX + 8, bodyTop + 151, DIM, false);
+        g.text(font, "3. 從零新建地圖", rightX + 8, bodyTop + 151, DIM, false);
     }
 
-    private void renderArenaTab(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderArenaTab(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int x = left + 10;
         int w = panelW - 20;
         g.fill(x - 1, bodyTop - 1, x + w + 1, bodyBottom + 1, BORDER);
@@ -648,7 +648,7 @@ public class AdminPanelScreen extends Screen {
             .filter(a -> a.id().equals(currentArenaId))
             .map(MenuDataPacket.ArenaMapEntry::name)
             .findFirst().orElse(ArenaCampPreview.mapName());
-        g.drawString(font, "目前團隊場地：" + activeLabel, x + 8, bodyTop + 8, ACCENT, false);
+        g.text(font, "目前團隊場地：" + activeLabel, x + 8, bodyTop + 8, ACCENT, false);
 
         int rows = Math.max(1, (info.arenaMaps().size() + 1) / 2);
         int ay = bodyTop + 26 + rows * 21 + 4;
@@ -656,10 +656,10 @@ public class AdminPanelScreen extends Screen {
         g.fill(x + 8, sepY, x + w - 8, sepY + 1, BORDER);
 
         boolean dirty = ArenaCampPreview.isDirty();
-        g.drawString(font, "重生點保護區（滾輪可微調數值｜背景即時預覽）", x + 8, sepY + 5, ACCENT, false);
+        g.text(font, "重生點保護區（滾輪可微調數值｜背景即時預覽）", x + 8, sepY + 5, ACCENT, false);
         String syncBadge = dirty ? "● 未套用" : "✓ 已套用";
         int badgeColor = dirty ? ACCENT : GREEN;
-        g.drawString(font, syncBadge, left + panelW - 20 - font.width(syncBadge), sepY + 5, badgeColor, false);
+        g.text(font, syncBadge, left + panelW - 20 - font.width(syncBadge), sepY + 5, badgeColor, false);
 
         // 左欄補充說明（圓形模式目前大小或操作提示）
         int ix = left + 16;
@@ -668,13 +668,13 @@ public class AdminPanelScreen extends Screen {
         int cy = sepY + 18;
         if (!campSquare) {
             String curText = String.format("目前大小：圓形 半徑 %d 格（直徑 %d 格，紅藍共用）", campRadius, campRadius * 2);
-            g.drawString(font, curText, ix, cy + 92, TEXT, false);
-            g.drawString(font, "提示：在數字框上滾動滾輪可 ±1（按住 Shift ±5）", ix, cy + 105, DIM, false);
+            g.text(font, curText, ix, cy + 92, TEXT, false);
+            g.text(font, "提示：在數字框上滾動滾輪可 ±1（按住 Shift ±5）", ix, cy + 105, DIM, false);
         }
 
         // 回饋訊息條
         if (!campFeedback.isEmpty() && System.currentTimeMillis() < campFeedbackUntil) {
-            g.drawString(font, font.plainSubstrByWidth(campFeedback, leftW), ix, bodyBottom - 13, GREEN, false);
+            g.text(font, font.plainSubstrByWidth(campFeedback, leftW), ix, bodyBottom - 13, GREEN, false);
         }
 
         // 滾輪框懸停高亮外框
@@ -694,14 +694,14 @@ public class AdminPanelScreen extends Screen {
         renderCampMinimapCard(g, mapX, mapY, mapW, mapH);
     }
 
-    private void renderCampMinimapCard(GuiGraphics g, int x, int y, int w, int h) {
+    private void renderCampMinimapCard(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, 0xCC0D121B);
         g.fill(x, y, x + w, y + 1, BORDER);
         g.fill(x, y + h - 1, x + w, y + h, BORDER);
         g.fill(x, y, x + 1, y + h, BORDER);
         g.fill(x + w - 1, y, x + w, y + h, BORDER);
 
-        g.drawString(font, "即時俯視尺寸圖 (上北)", x + 6, y + 5, ACCENT, false);
+        g.text(font, "即時俯視尺寸圖 (上北)", x + 6, y + 5, ACCENT, false);
 
         int padTop = 18;
         int padBot = 46;
@@ -717,10 +717,10 @@ public class AdminPanelScreen extends Screen {
         int midY = (cy0 + cy1) / 2;
         g.fill(cx0, midY, cx1, midY + 1, 0x30FFFFFF);
         g.fill(midX, cy0, midX + 1, cy1, 0x30FFFFFF);
-        g.drawString(font, "N", midX - 2, cy0 + 2, 0x80EAECEF, false);
-        g.drawString(font, "S", midX - 2, cy1 - 9, 0x80EAECEF, false);
-        g.drawString(font, "W", cx0 + 2, midY - 4, 0x80EAECEF, false);
-        g.drawString(font, "E", cx1 - 8, midY - 4, 0x80EAECEF, false);
+        g.text(font, "N", midX - 2, cy0 + 2, 0x80EAECEF, false);
+        g.text(font, "S", midX - 2, cy1 - 9, 0x80EAECEF, false);
+        g.text(font, "W", cx0 + 2, midY - 4, 0x80EAECEF, false);
+        g.text(font, "E", cx1 - 8, midY - 4, 0x80EAECEF, false);
 
         List<Vec3> rs = ArenaCampPreview.redSpawns();
         List<Vec3> bs = ArenaCampPreview.blueSpawns();
@@ -755,24 +755,24 @@ public class AdminPanelScreen extends Screen {
                 }
             }
         } else {
-            g.drawString(font, "無重生點資料", cx0 + 16, midY - 4, DIM, false);
+            g.text(font, "無重生點資料", cx0 + 16, midY - 4, DIM, false);
         }
 
         // 下方精確尺寸文字摘要
         int ty = y + h - 41;
         String rSum = "紅：" + ArenaCampPreview.formatSizeSummary(rs, campSquare, campRadius, campRed);
         String bSum = "藍：" + ArenaCampPreview.formatSizeSummary(bs, campSquare, campRadius, campBlue);
-        g.drawString(font, font.plainSubstrByWidth(rSum, w - 10), x + 6, ty, RED_COL, false);
-        g.drawString(font, font.plainSubstrByWidth(bSum, w - 10), x + 6, ty + 11, BLUE_COL, false);
+        g.text(font, font.plainSubstrByWidth(rSum, w - 10), x + 6, ty, RED_COL, false);
+        g.text(font, font.plainSubstrByWidth(bSum, w - 10), x + 6, ty + 11, BLUE_COL, false);
         String savedTxt = "已存：" + (ArenaCampPreview.savedSquare()
             ? ("方形 " + (campEditBlue
                 ? ("藍N" + ArenaCampPreview.savedBlueCopy()[0] + "/S" + ArenaCampPreview.savedBlueCopy()[1] + "/W" + ArenaCampPreview.savedBlueCopy()[2] + "/E" + ArenaCampPreview.savedBlueCopy()[3])
                 : ("紅N" + ArenaCampPreview.savedRedCopy()[0] + "/S" + ArenaCampPreview.savedRedCopy()[1] + "/W" + ArenaCampPreview.savedRedCopy()[2] + "/E" + ArenaCampPreview.savedRedCopy()[3])))
             : ("圓形 R=" + ArenaCampPreview.savedRadius()));
-        g.drawString(font, font.plainSubstrByWidth(savedTxt, w - 10), x + 6, ty + 23, DIM, false);
+        g.text(font, font.plainSubstrByWidth(savedTxt, w - 10), x + 6, ty + 23, DIM, false);
     }
 
-    private void drawMinimapZone(GuiGraphics g, @Nullable ArenaCampPreview.BoundsBox box, boolean square,
+    private void drawMinimapZone(GuiGraphicsExtractor g, @Nullable ArenaCampPreview.BoundsBox box, boolean square,
                                  double mapMidX, double mapMidZ, int midX, int midY, double scale,
                                  int fillCol, int borderCol, List<Vec3> spawns) {
         if (box == null) return;
@@ -810,28 +810,28 @@ public class AdminPanelScreen extends Screen {
         }
     }
 
-    private void renderToolsTab(GuiGraphics g) {
+    private void renderToolsTab(GuiGraphicsExtractor g) {
         int x = left + 10;
         int w = panelW - 20;
         g.fill(x - 1, bodyTop - 1, x + w + 1, bodyBottom + 1, BORDER);
         g.fill(x, bodyTop, x + w, bodyBottom, PANEL);
 
-        g.drawString(font, "浮空文字工具", x + 8, bodyTop + 8, ACCENT, false);
+        g.text(font, "浮空文字工具", x + 8, bodyTop + 8, ACCENT, false);
         g.fill(x + 8, bodyTop + 48, x + w - 8, bodyTop + 49, BORDER);
-        g.drawString(font, "物資生成點與地圖工具（需準星指方塊者可單獨領取）", x + 8, bodyTop + 52, ACCENT, false);
+        g.text(font, "物資生成點與地圖工具（需準星指方塊者可單獨領取）", x + 8, bodyTop + 52, ACCENT, false);
         g.fill(x + 8, bodyTop + 112, x + w - 8, bodyTop + 113, BORDER);
-        g.drawString(font, "建築生成與復原工具", x + 8, bodyTop + 116, ACCENT, false);
+        g.text(font, "建築生成與復原工具", x + 8, bodyTop + 116, ACCENT, false);
     }
 
-    private void renderSystemTab(GuiGraphics g) {
+    private void renderSystemTab(GuiGraphicsExtractor g) {
         int x = left + 10;
         int w = panelW - 20;
         g.fill(x - 1, bodyTop - 1, x + w + 1, bodyBottom + 1, BORDER);
         g.fill(x, bodyTop, x + w, bodyBottom, PANEL);
 
-        g.drawString(font, "對戰與背景任務維護", x + 8, bodyTop + 10, ACCENT, false);
+        g.text(font, "對戰與背景任務維護", x + 8, bodyTop + 10, ACCENT, false);
         g.fill(x + 8, bodyTop + 84, x + w - 8, bodyTop + 85, BORDER);
-        g.drawString(font, "伺服器設定與管理工具", x + 8, bodyTop + 92, ACCENT, false);
+        g.text(font, "伺服器設定與管理工具", x + 8, bodyTop + 92, ACCENT, false);
     }
 
     @Override

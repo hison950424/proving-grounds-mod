@@ -103,7 +103,7 @@ public final class PgAttachmentService {
     private static void giveOrDrop(ServerPlayer player, ItemStack stack) {
         if (stack.isEmpty()) return;
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            com.provinggrounds.core.PgServerCompat.dropItem(player, stack, false);
         }
     }
 }

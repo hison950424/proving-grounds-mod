@@ -48,7 +48,7 @@ public class TombstoneMenu extends AbstractContainerMenu {
             EquipmentSlot es = ARMOR_SLOTS[i];
             addSlot(new Slot(tomb, ARMOR + i, TX + 8, 8 + i * 18) {
                 @Override
-                public boolean mayPlace(ItemStack s) { return Mob.getEquipmentSlotForItem(s) == es; }
+                public boolean mayPlace(ItemStack s) { return inv.player.getEquipmentSlotForItem(s) == es; }
 
                 @Override
                 public int getMaxStackSize() { return 1; }

@@ -7,17 +7,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: MeleeReach.java
  * 目的: 計畫書 AP-03：所有近戰武器（#provinggrounds:melee）的攻擊距離統一 2.25 格。
  *       距離＝攻擊者眼睛到目標碰撞箱最近點。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MeleeReach {
 
     public static final double REACH = 2.25;
@@ -44,6 +44,6 @@ public final class MeleeReach {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onAttack(AttackEntityEvent event) {
         var p = event.getEntity();
-        if (holdingMelee(p) && !within(p, event.getTarget(), p.level().isClientSide ? 0 : NET_SLACK)) event.setCanceled(true);
+        if (holdingMelee(p) && !within(p, event.getTarget(), p.level().isClientSide() ? 0 : NET_SLACK)) event.setCanceled(true);
     }
 }

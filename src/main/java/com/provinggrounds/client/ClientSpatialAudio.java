@@ -4,7 +4,7 @@ import com.provinggrounds.core.SpatialFootstepMath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -23,7 +23,7 @@ public final class ClientSpatialAudio {
 
     private ClientSpatialAudio() {}
 
-    public static void play(int actorId, ResourceLocation soundId, double x, double y, double z,
+    public static void play(int actorId, Identifier soundId, double x, double y, double z,
                             SpatialFootstepMath.PoseKind pose, SpatialFootstepMath.Relation relation,
                             boolean firstSprintStep, boolean highFreqMaterial) {
         Minecraft mc = Minecraft.getInstance();

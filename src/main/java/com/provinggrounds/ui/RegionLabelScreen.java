@@ -1,11 +1,13 @@
 package com.provinggrounds.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.network.MapLabelActionPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -58,26 +60,26 @@ public class RegionLabelScreen extends Screen {
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().setScreen(parent);
+        Minecraft.getInstance().gui.setScreen(parent);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 257 || keyCode == 335) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+        if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
             submit();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         g.fill(left - 1, top - 1, left + boxW + 1, top + boxH + 1, BORDER);
         g.fill(left, top, left + boxW, top + boxH, BG);
-        g.drawString(font, "命名大區域", left + 12, top + 9, ACCENT, false);
-        g.drawString(font, String.format("座標 X %.0f  Z %.0f", worldX, worldZ), left + 12, top + 21, DIM, false);
-        super.render(g, mouseX, mouseY, partial);
+        g.text(font, "命名大區域", left + 12, top + 9, ACCENT, false);
+        g.text(font, String.format("座標 X %.0f  Z %.0f", worldX, worldZ), left + 12, top + 21, DIM, false);
+        super.extractRenderState(g, mouseX, mouseY, partial);
     }
 
     @Override

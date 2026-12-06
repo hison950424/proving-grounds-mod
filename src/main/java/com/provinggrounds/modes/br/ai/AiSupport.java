@@ -2,6 +2,8 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.AltarBlockEntity;
 import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.core.EvoShieldSystem;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.item.PgMedkitItem;
 
@@ -20,8 +22,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -189,7 +191,7 @@ final class AiSupport {
         boolean allFar = true, allBlocked = true;
         for (Vec3 eye : eyes) {
             if (eye.distanceToSqr(self.getEyePosition()) <= far * far) allFar = false;
-            if (!AiCover.blocked(self.serverLevel(), self, eye, body)) allBlocked = false;
+            if (!AiCover.blocked(self.level(), self, eye, body)) allBlocked = false;
         }
         return allFar || allBlocked;
     }
@@ -244,9 +246,9 @@ final class AiSupport {
             return false;
         }
         Vec3 eye = threat.add(0, 1.6, 0);
-        if (AiCover.fanBlocked(self.serverLevel(), self, self.position(), eye, AiConfig.coverCrouchHeight())) return true;
+        if (AiCover.fanBlocked(self.level(), self, self.position(), eye, AiConfig.coverCrouchHeight())) return true;
         if (!nudged) {
-            Vec3 deeper = AiCover.inset(self.serverLevel(), self, self.position(), eye);
+            Vec3 deeper = AiCover.inset(self.level(), self, self.position(), eye);
             if (deeper.distanceToSqr(self.position()) > 0.1 * 0.1 && brain.zoneSafe(deeper)) {
                 nudged = true;
                 stopPoint = deeper;
@@ -489,7 +491,7 @@ final class AiSupport {
             countBefore = s.getCount();
             useTotal = AiItems.isBattery(s) ? 72 : Math.max(20, PgMedkitItem.useTicks(s));
             useTicks = 0;
-            self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
+            self.gameMode.useItem(self, self.level(), s, InteractionHand.MAIN_HAND);
             return true;
         }
         useTicks++;
@@ -504,7 +506,7 @@ final class AiSupport {
             }
             return true;
         }
-        boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameTags(held, medicine);
+        boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameComponents(held, medicine);
         if (consumed) {
             AiMatchStatsTracker.healCompleted(self.getUUID());
             stopHealing();
@@ -529,7 +531,7 @@ final class AiSupport {
     private boolean shieldedNow(@Nullable AiSenses.Contact threat) {
         List<Vec3> eyes = threatEyes(threat != null && (threat.visible || brain.now - threat.seenTick < 100)
             ? threat.predicted(brain.now) : null);
-        return AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), self.position(), eyes);
+        return AiCoverEvaluator.isPositionShieldedFromThreats(self.level(), self.position(), eyes);
     }
 
     /** 統計用：目前打藥的階段。0 = 沒在打藥、1 = 還在跑向掩體、2 = 有遮蔽讀條、3 = 空地讀條。 */
@@ -661,21 +663,21 @@ final class AiSupport {
     private Vec3 coverCandidate(Vec3 origin, List<Vec3> eyes, int start, int index) {
         int radius = COVER_RINGS[index / 12];
         double a = (start + index % 12) * Math.PI / 6;
-        BlockPos p = AiNavigator.standPos(self.serverLevel(), origin.x + Math.cos(a) * radius, origin.y, origin.z + Math.sin(a) * radius);
+        BlockPos p = AiNavigator.standPos(self.level(), origin.x + Math.cos(a) * radius, origin.y, origin.z + Math.sin(a) * radius);
         if (p == null || Math.abs(p.getY() - origin.y) > 3) return null;
         Vec3 at = Vec3.atBottomCenterOf(p);
         if (!brain.zoneSafe(at) || brain.board.banned(p, brain.now)) return null; // 掩體一律在安全區內、不挑走不到的
         Vec3 eye = eyes.get(0);
-        Vec3 stop = AiCover.inset(self.serverLevel(), self, at, eye);
+        Vec3 stop = AiCover.inset(self.level(), self, at, eye);
         if (!brain.zoneSafe(stop)) stop = at;
         // 打藥、撤退、躲藏至少要矮掩體（蹲著遮得住）
-        AiCover.CoverTier tier = AiCover.tierAt(self.serverLevel(), stop, eye, 2.0, AiConfig.coverCrouchHeight());
+        AiCover.CoverTier tier = AiCover.tierAt(self.level(), stop, eye, 2.0, AiConfig.coverCrouchHeight());
         if (tier.ordinal() < AiCover.CoverTier.TIER_1_CROUCH.ordinal()) return null;
         // 全身掩體看站姿眼高，矮掩體看蹲姿眼高
         double height = tier == AiCover.CoverTier.TIER_2_FULL ? AiCover.STAND_EYE : AiConfig.coverCrouchHeight();
         for (Vec3 threatEye : eyes) {
             brain.rays.spend(brain.now, 3);
-            if (!AiCover.fanBlocked(self.serverLevel(), self, stop, threatEye, height)) return null;
+            if (!AiCover.fanBlocked(self.level(), self, stop, threatEye, height)) return null;
         }
         return stop;
     }
@@ -698,7 +700,7 @@ final class AiSupport {
         if (arrived) {
             crouchBehind(threat);
             Vec3 eye = threat.add(0, 1.6, 0);
-            if (!AiCover.fanBlocked(self.serverLevel(), self, self.position(), eye, AiConfig.coverCrouchHeight())) {
+            if (!AiCover.fanBlocked(self.level(), self, self.position(), eye, AiConfig.coverCrouchHeight())) {
                 brain.forceCrouch = true; // 沒遮全：蹲低
                 if (!hidden(threat, self.position().add(0, AiConfig.coverCrouchHeight(), 0))) coverUntil = brain.now; // 正中都擋不住：重找
             }
@@ -708,7 +710,7 @@ final class AiSupport {
 
     /** 目前位置對這個威脅只有矮掩體時蹲下。 */
     void crouchBehind(Vec3 threat) {
-        if (AiCover.tierAt(self.serverLevel(), self.position(), threat.add(0, 1.6, 0), 2.0, AiConfig.coverCrouchHeight())
+        if (AiCover.tierAt(self.level(), self.position(), threat.add(0, 1.6, 0), 2.0, AiConfig.coverCrouchHeight())
             == AiCover.CoverTier.TIER_1_CROUCH) brain.forceCrouch = true;
     }
 
@@ -760,7 +762,7 @@ final class AiSupport {
     }
 
     private boolean hidden(Vec3 threat, Vec3 point) {
-        return self.serverLevel().clip(new ClipContext(threat.add(0, 1.6, 0), point,
+        return self.level().clip(new ClipContext(threat.add(0, 1.6, 0), point,
             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS;
     }
 
@@ -773,7 +775,7 @@ final class AiSupport {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         java.util.UUID id = br.reviveTargetOf(self.getUUID());
         if (id == null) return false;
-        ServerPlayer mate = self.server.getPlayerList().getPlayer(id);
+        ServerPlayer mate = self.level().getServer().getPlayerList().getPlayer(id);
         if (mate == null) return false;
         healing = false;
         self.stopUsingItem();
@@ -812,7 +814,7 @@ final class AiSupport {
             if (AiItems.reserve(self, s) >= magazine) gun = true;
         }
         if (!gun) return false;
-        for (ItemStack s : self.getArmorSlots()) if (s.getItem() instanceof ArmorItem) return true;
+        if (PgServerCompat.hasAnyArmor(self)) return true;
         return self.getHealth() >= self.getMaxHealth() * 0.6f && AiItems.countMedical(self) >= 1;
     }
 
@@ -831,7 +833,7 @@ final class AiSupport {
         if (br.teamHeldCards(self.getUUID()) > 0) {
             if (!combatReady()) return false;
             BlockPos altar = nearestAltar(br.getMap(), circle);
-        if (altar != null && !self.serverLevel().isLoaded(altar)) {
+        if (altar != null && !self.level().isLoaded(altar)) {
             brain.travelFlat(Vec3.atBottomCenterOf(altar), 4);
             return true;
         }
@@ -843,7 +845,7 @@ final class AiSupport {
                 brain.travel(at, h > 2.4 ? 1.8 : 1.0);
                 return true;
             }
-            if (self.serverLevel().getBlockEntity(altar) instanceof AltarBlockEntity a && !a.isReady()) return false;
+            if (self.level().getBlockEntity(altar) instanceof AltarBlockEntity a && !a.isReady()) return false;
             // 站定、對準、開始讀條，之後由 INTERACTING_ALTAR 鎖定接手
             brain.nav.stop();
             brain.move = Vec3.ZERO;
@@ -897,7 +899,7 @@ final class AiSupport {
     }
 
     private boolean seesAltar(BlockPos altar, Vec3 look) {
-        var hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), look, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        var hit = self.level().clip(new ClipContext(self.getEyePosition(), look, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(altar) || hit.getBlockPos().equals(altar.above());
     }
 
@@ -906,7 +908,7 @@ final class AiSupport {
         if (map == null) return null;
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        for (BlockPos pos : AltarLedger.get(self.server).entries()) {
+        for (BlockPos pos : AltarLedger.get(self.level().getServer()).entries()) {
             double mx = pos.getX() - map.centerX, mz = pos.getZ() - map.centerZ;
             if (mx * mx + mz * mz > (map.radius + 32) * (map.radius + 32)) continue;
             if (circle != null && circle.started() && circle.isOutside(pos.getX(), pos.getZ())) continue;
@@ -948,7 +950,8 @@ final class AiSupport {
         if (noIntel && brain.now - brain.landedAt > 400) useSpecial(SCANNERS, null);
         if (noIntel && self.onGround() && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.RECON_MINE), null);
         if (specialIs(SpecialType.ARMOR_REPAIR) || specialIs(SpecialType.ARMOR_REPAIR_PLUS)) {
-            for (ItemStack s : self.getArmorSlots()) {
+            for (EquipmentSlot es : EvoShieldSystem.SLOTS) {
+                ItemStack s = self.getItemBySlot(es);
                 if (s.isDamageableItem() && s.getDamageValue() > s.getMaxDamage() * 0.35) {
                     useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
                     break;
@@ -978,7 +981,7 @@ final class AiSupport {
                 } else if (!matchesGun(self, s) && matchesGun(mate, s) && AiLoot.wants(mate, s)) {
                     brain.loot.give(mate, s, s.getCount());
                     return;
-                } else if (s.getItem() instanceof ArmorItem && AiLoot.wants(mate, s)) {
+                } else if (EvoShieldSystem.isArmorStack(s) && AiLoot.wants(mate, s)) {
                     brain.loot.give(mate, s, 1);
                     return;
                 }
@@ -1142,7 +1145,7 @@ final class AiSupport {
     }
 
     private boolean solidAt(BlockPos pos) {
-        return !self.serverLevel().getBlockState(pos).getCollisionShape(self.serverLevel(), pos).isEmpty();
+        return !self.level().getBlockState(pos).getCollisionShape(self.level(), pos).isEmpty();
     }
 
     /** 往威脅方向 3 格內有沒有擋身體的方塊（當掩體）。 */
@@ -1261,7 +1264,7 @@ final class AiSupport {
         // 殘血被追：擬態或幽靈化躲起來
         if (combatNear && hpFrac() < 0.5f && !healing && useSpecial(Set.of(SpecialType.MIMIC), null)) return;
         // 室內／撤退轉角：佈閃光絆線
-        if (!combatNear && !healing && self.onGround() && !self.serverLevel().canSeeSky(self.blockPosition())
+        if (!combatNear && !healing && self.onGround() && !self.level().canSeeSky(self.blockPosition())
             && holdsTripwire() && brain.now >= nextSpecial && planTripwire()) return;
         if (!calm) return;
         // 以下只在沒有敵人情報時用
@@ -1285,7 +1288,7 @@ final class AiSupport {
         Vec3[] hits = new Vec3[8];
         for (int i = 0; i < 8; i++) {
             Vec3 dir = new Vec3(Math.cos(i * Math.PI / 4), -0.15, Math.sin(i * Math.PI / 4));
-            HitResult h = self.serverLevel().clip(new ClipContext(eye, eye.add(dir.normalize().scale(4.5)),
+            HitResult h = self.level().clip(new ClipContext(eye, eye.add(dir.normalize().scale(4.5)),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
             if (h.getType() != HitResult.Type.MISS) hits[i] = h.getLocation();
         }

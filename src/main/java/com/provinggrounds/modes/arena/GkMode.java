@@ -1,15 +1,19 @@
 package com.provinggrounds.modes.arena;
 
+import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.GameManager;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.modes.br.RespawnKit;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -47,7 +51,7 @@ public final class GkMode extends ArenaMode {
     private static final int STAGES = 9, UNIQUE_GUNS = 7;
     /** 第 9 階身上沒有特殊道具要等多久才補發（tick）。 */
     private static final int FINAL_SPECIAL_DELAY = 15 * 20;
-    private static final UUID FINAL_SPEED_ID = UUID.fromString("c2b7f4a1-6d38-4e0b-9a52-7f1c3e8d4b96");
+    private static final Identifier FINAL_SPEED_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "gk_final_speed");
 
     /** 一個階段的裝備：武器、顯示名稱、配件。 */
     private record Stage(ArenaData.GkEntry weapon, String label, List<String> attachments) {}
@@ -93,14 +97,14 @@ public final class GkMode extends ArenaMode {
     @Override
     public void onTossed(ServerPlayer p, net.minecraft.world.entity.item.ItemEntity dropped) {
         if (GunCompat.gunId(dropped.getItem()) == null) return;
-        dropped.getPersistentData().putUUID(GK_OWNER_TAG, p.getUUID());
+        dropped.getPersistentData().store(GK_OWNER_TAG, UUIDUtil.CODEC, p.getUUID());
         tossedDrops.computeIfAbsent(p.getUUID(), k -> new ArrayList<>()).add(dropped.getUUID());
     }
 
     @Override
     public boolean handlePickup(ServerPlayer p, net.minecraft.world.entity.item.ItemEntity item) {
-        if (!item.getPersistentData().hasUUID(GK_OWNER_TAG)) return false;
-        UUID owner = item.getPersistentData().getUUID(GK_OWNER_TAG);
+        UUID owner = item.getPersistentData().read(GK_OWNER_TAG, UUIDUtil.CODEC).orElse(null);
+        if (owner == null) return false;
         if (!owner.equals(p.getUUID())) return true; // 除了丟棄者本人以外的人無法撿起
         List<UUID> list = tossedDrops.get(owner);
         if (list != null) list.remove(item.getUUID());
@@ -118,8 +122,8 @@ public final class GkMode extends ArenaMode {
             }
         }
         // 保險掃描：確保場上所有標記為該玩家丟出的武器都清乾淨
-        for (var e : level.getEntities(net.minecraft.world.entity.EntityType.ITEM,
-                it -> it.getPersistentData().hasUUID(GK_OWNER_TAG) && owner.equals(it.getPersistentData().getUUID(GK_OWNER_TAG)))) {
+        for (var e : level.getEntities(EntityTypes.ITEM,
+                it -> owner.equals(it.getPersistentData().read(GK_OWNER_TAG, UUIDUtil.CODEC).orElse(null)))) {
             e.discard();
         }
     }
@@ -180,7 +184,7 @@ public final class GkMode extends ArenaMode {
             if (weapon != null && !weapon.isEmpty()) return weapon;
         }
         com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: no usable weapon for tier {}, giving fallback pistol.", tier);
-        ResourceLocation id = ResourceLocation.tryParse(FALLBACK_PISTOL);
+        Identifier id = Identifier.tryParse(FALLBACK_PISTOL);
         ItemStack pistol = id == null ? null : GunCompat.createLoadedGun(id, null);
         return pistol == null ? ItemStack.EMPTY : pistol;
     }
@@ -203,7 +207,7 @@ public final class GkMode extends ArenaMode {
     protected void assignTeams(List<ServerPlayer> participants) {
         TeamManager tm = TeamManager.get();
         for (ServerPlayer p : participants) {
-            ArenaPlayer ap = new ArenaPlayer(p.getUUID(), p.getGameProfile().getName());
+            ArenaPlayer ap = new ArenaPlayer(p.getUUID(), p.getGameProfile().name());
             TeamManager.Team t = tm.getTeam(p).orElse(TeamManager.Team.SOLO);
             if (t == TeamManager.Team.SOLO) tm.assignTeam(p, TeamManager.Team.SOLO);
             ap.team = t.id;
@@ -323,7 +327,7 @@ public final class GkMode extends ArenaMode {
         for (int i = 0; i < set.length; i++) {
             ItemStack s = com.provinggrounds.core.EvoShieldSystem.initializeArmor(new ItemStack(set[i]));
             com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(s, "Unbreakable", true);
-            s.enchant(Enchantments.BINDING_CURSE, 1);
+            s.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.BINDING_CURSE), 1);
             p.setItemSlot(slots[i], s);
         }
     }
@@ -347,7 +351,7 @@ public final class GkMode extends ArenaMode {
         ItemStack weapon = getWeaponForTier(list, idx);
         if (!weapon.isEmpty()) {
             // 放在手上那一格
-            if (inv.getSelected().isEmpty()) inv.setItem(inv.selected, weapon);
+            if (inv.getSelectedItem().isEmpty()) inv.setItem(inv.getSelectedSlot(), weapon);
             else give(p, weapon);
         }
         if (idx < list.size()) for (String a : list.get(idx).attachments()) give(p, RespawnKit.parse(a));
@@ -355,7 +359,7 @@ public final class GkMode extends ArenaMode {
 
     private static ItemStack weaponStack(ArenaData.GkEntry e) {
         if (e.gun() != null) {
-            ResourceLocation id = ResourceLocation.tryParse(e.gun());
+            Identifier id = Identifier.tryParse(e.gun());
             return id == null ? ItemStack.EMPTY : GunCompat.createLoadedGun(id, null);
         }
         return RespawnKit.parse(e.item() + " " + e.count());
@@ -384,9 +388,9 @@ public final class GkMode extends ArenaMode {
                     unarmedSeconds.remove(p.getUUID());
                     discardTossedDrops(p.getUUID());
                     giveStage(p, ap);
-                    p.displayClientMessage(Component.literal("已自動補發本階段武器並清除丟棄的武器").withStyle(ChatFormatting.GOLD), true);
+                    p.sendOverlayMessage(Component.literal("已自動補發本階段武器並清除丟棄的武器").withStyle(ChatFormatting.GOLD));
                 } else {
-                    p.displayClientMessage(Component.literal("沒有武器：" + (5 - sec) + " 秒後自動補發本階段武器").withStyle(ChatFormatting.YELLOW), true);
+                    p.sendOverlayMessage(Component.literal("沒有武器：" + (5 - sec) + " 秒後自動補發本階段武器").withStyle(ChatFormatting.YELLOW));
                 }
             }
             ensureOne(p, cfg.gkMedkit.get());
@@ -412,8 +416,8 @@ public final class GkMode extends ArenaMode {
         if (attr == null) return;
         boolean has = attr.getModifier(FINAL_SPEED_ID) != null;
         if (on && !has) {
-            attr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(FINAL_SPEED_ID, "pg_gk_final_speed", 1.0,
-                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
+            attr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(FINAL_SPEED_ID, 1.0,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         } else if (!on && has) {
             attr.removeModifier(FINAL_SPEED_ID);
         }
@@ -455,7 +459,7 @@ public final class GkMode extends ArenaMode {
                 com.provinggrounds.network.TacticalAudioPacket.KIND_UPGRADE,
                 SoundEvents.PLAYER_LEVELUP, 0.70f));
             Stage st = stageOf(p.getUUID(), pr);
-            p.displayClientMessage(Component.literal("晉級！第 " + pr.stage + " 階段：" + (st == null ? "" : st.label())).withStyle(ChatFormatting.GOLD), true);
+            p.sendOverlayMessage(Component.literal("晉級！第 " + pr.stage + " 階段：" + (st == null ? "" : st.label())).withStyle(ChatFormatting.GOLD));
         }
         broadcast(Component.literal("[槍王] " + pr.label + " 晉級到第 " + pr.stage + "／" + stages() + " 階段").withStyle(ChatFormatting.YELLOW));
         return false;
@@ -478,7 +482,7 @@ public final class GkMode extends ArenaMode {
     protected Vec3 spawnOf(ArenaPlayer ap) {
         List<Vec3> spawns = arenaGkSpawns();
         if (spawns.isEmpty()) return teamSpawn(RED);
-        return spawns.get(level.random.nextInt(spawns.size()));
+        return spawns.get(level.getRandom().nextInt(spawns.size()));
     }
 
     @Override

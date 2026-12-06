@@ -11,10 +11,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: FriendlyFireEvents.java
@@ -23,7 +23,7 @@ import net.minecraftforge.fml.common.Mod;
  *   - 任何爆炸物與投擲物：永遠可以傷害自己與隊友（不受友軍誤傷開關影響）。
  *   - 槍械子彈（與一般近戰）：看大廳「友軍誤傷」開關（所有模式皆可設定）；若任一方中了「敵我不分」，強制開啟友軍誤傷。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class FriendlyFireEvents {
 
     private FriendlyFireEvents() {}
@@ -65,7 +65,7 @@ public final class FriendlyFireEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onAttack(LivingAttackEvent event) {
+    public static void onAttack(LivingIncomingDamageEvent event) {
         if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer victim)) return;
         DamageSource src = event.getSource();
         if (!(src.getEntity() instanceof ServerPlayer attacker)) return;

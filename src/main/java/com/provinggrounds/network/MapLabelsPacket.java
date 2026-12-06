@@ -1,5 +1,11 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.client.ClientMapData;
 import com.provinggrounds.data.AltarLedger;
 import com.provinggrounds.data.MapRegistry;
@@ -7,7 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +24,16 @@ import java.util.function.Supplier;
  * 目的: 伺服器 → 客戶端。同步某張大逃殺地圖的「大區域名稱」與「重生祭壇位置」，
  *       讓大地圖與大廳預覽地圖都能顯示（祭壇不像遊戲中標記會過期）。
  */
-public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, List<BlockPos> altars) {
+public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, List<BlockPos> altars) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<MapLabelsPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "map_labels"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, MapLabelsPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), MapLabelsPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static MapLabelsPacket of(MinecraftServer server, MapRegistry.BRMap map) {
         List<BlockPos> altars = new ArrayList<>();
@@ -29,7 +44,7 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
         return new MapLabelsPacket(map.id, List.copyOf(map.labels), List.copyOf(altars));
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(mapId);
         buf.writeVarInt(labels.size());
         for (MapRegistry.RegionLabel lb : labels) {
@@ -41,7 +56,7 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
         for (BlockPos a : altars) buf.writeBlockPos(a);
     }
 
-    public static MapLabelsPacket decode(FriendlyByteBuf buf) {
+    public static MapLabelsPacket decode(RegistryFriendlyByteBuf buf) {
         int mapId = buf.readVarInt();
         int n = Math.min(buf.readVarInt(), 256);
         List<MapRegistry.RegionLabel> list = new ArrayList<>(n);
@@ -54,16 +69,15 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
         return new MapLabelsPacket(mapId, List.copyOf(list), List.copyOf(altars));
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> {
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> {
             ClientMapData.setLabels(mapId, labels);
             ClientMapData.setAltars(mapId, altars);
         });
-        ctx.get().setPacketHandled(true);
-    }
+}
 
     public static void sendTo(ServerPlayer p, MapRegistry.BRMap map) {
-        PGNetwork.sendTo(p, of(p.server, map));
+        PGNetwork.sendTo(p, of(p.level().getServer(), map));
     }
 
     public static void broadcast(MinecraftServer server, MapRegistry.BRMap map) {
@@ -72,4 +86,6 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
             PGNetwork.sendTo(p, pkt);
         }
     }
+
+    public static void handle(MapLabelsPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

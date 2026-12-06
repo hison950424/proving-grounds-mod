@@ -1,0 +1,14 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "provinggrounds:open",
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "provinggrounds:item/parachute"
+    },
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "provinggrounds:item/parachute_open"
+    }
+  }
+}

@@ -114,13 +114,13 @@ final class AiAmbush implements IAiTacticalModule {
         brain.move = to.scale(dist > 1.8 ? 1 : 0).add(side.scale(0.7)).normalize();
         brain.snapLook(target.pos.add(target.aim));
         if (brain.now >= nextMelee && dist < 2.6) {
-            Player enemy = self.serverLevel().getPlayerByUUID(target.id); // 正看著的敵人
+            Player enemy = self.level().getPlayerByUUID(target.id); // 正看著的敵人
             if (enemy != null && self.distanceToSqr(enemy) < 3.5 * 3.5) { // 本人真的在旁邊（看到的可能是分身）
                 if (blade) {
                     PgMeleeOps.swing(self, enemy);
                 } else {
                     self.attack(enemy);
-                    self.swing(InteractionHand.MAIN_HAND, true);
+                    self.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
                 }
             }
             nextMelee = brain.now + 12;
@@ -133,7 +133,7 @@ final class AiAmbush implements IAiTacticalModule {
     /** 10 格內看得到的槍或物資箱：蛇行衝過去搶。 */
     private boolean grab(Vec3 enemy) {
         ItemEntity gun = null;
-        for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class, self.getBoundingBox().inflate(GRAB, 4, GRAB), ItemEntity::isAlive)) {
+        for (ItemEntity e : self.level().getEntitiesOfClass(ItemEntity.class, self.getBoundingBox().inflate(GRAB, 4, GRAB), ItemEntity::isAlive)) {
             if (!AiItems.isGun(e.getItem()) || !AiLoot.wants(self, e.getItem()) || brain.board.banned(e.getUUID(), brain.now)
                 || !brain.senses.canSee(self.getEyePosition(), e.position().add(0, 0.25, 0))) continue;
             if (gun == null || e.distanceToSqr(self) < gun.distanceToSqr(self)) gun = e;
@@ -146,8 +146,8 @@ final class AiAmbush implements IAiTacticalModule {
             if (map != null) {
                 for (BlockPos p : map.lootPoints) {
                     double d = p.distSqr(self.blockPosition());
-                    if (d > GRAB * GRAB || (best != null && d >= best.distSqr(self.blockPosition())) || !self.serverLevel().isLoaded(p)
-                        || !(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)
+                    if (d > GRAB * GRAB || (best != null && d >= best.distSqr(self.blockPosition())) || !self.level().isLoaded(p)
+                        || !(self.level().getBlockState(p).getBlock() instanceof CrateBlock)
                         || !brain.senses.canSee(self.getEyePosition(), Vec3.atCenterOf(p).add(0, 0.6, 0))) continue;
                     best = p;
                 }

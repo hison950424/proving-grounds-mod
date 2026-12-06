@@ -78,7 +78,7 @@ final class AiMicro {
     }
 
     private boolean wallWithin(Vec3 dir) {
-        var level = self.serverLevel();
+        var level = self.level();
         for (double d = 0.5; d <= 1.5; d += 0.5) {
             var p = net.minecraft.core.BlockPos.containing(self.getX() + dir.x * d, self.getY() + 1.2, self.getZ() + dir.z * d);
             if (level.getBlockState(p).isCollisionShapeFullBlock(level, p)) return true;
@@ -138,7 +138,7 @@ final class AiMicro {
         }
 
         // 近戰弧形繞背＋瞬蹲
-        boolean armed = AiItems.isGun(held) || held.is(GunCompat.MELEE) && self.getInventory().selected == HotbarRules.PISTOL;
+        boolean armed = AiItems.isGun(held) || held.is(GunCompat.MELEE) && self.getInventory().getSelectedSlot() == HotbarRules.PISTOL;
         if (target.visible && armed && dist <= AiConfig.closeArcRange() && inCover) {
             crouchNow(now);
             note("掩體瞬蹲");

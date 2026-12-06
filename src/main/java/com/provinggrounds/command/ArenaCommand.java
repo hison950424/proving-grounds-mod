@@ -36,7 +36,7 @@ public final class ArenaCommand {
     private ArenaCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
-        d.register(Commands.literal("pg").then(Commands.literal("arena").requires(s -> s.hasPermission(2))
+        d.register(Commands.literal("pg").then(Commands.literal("arena").requires(com.provinggrounds.core.PgServerCompat::hasOp)
             .then(Commands.literal("start")
                 .then(Commands.literal("tdm").executes(c -> start(c.getSource(), GameManager.GameMode.TDM)))
                 .then(Commands.literal("dom").executes(c -> start(c.getSource(), GameManager.GameMode.DOM)))
@@ -54,7 +54,7 @@ public final class ArenaCommand {
                     ArenaMode.ArenaPlayer ap = m == null ? null : m.player(p.getUUID());
                     if (ap == null) { c.getSource().sendFailure(Component.literal("這個玩家不在對戰中。")); return 0; }
                     ap.money = Math.max(0, ap.money + IntegerArgumentType.getInteger(c, "amount"));
-                    c.getSource().sendSuccess(() -> Component.literal(p.getGameProfile().getName() + " 現在有 $" + ap.money), true);
+                    c.getSource().sendSuccess(() -> Component.literal(p.getGameProfile().name() + " 現在有 $" + ap.money), true);
                     return 1;
                 }))))
             .then(Commands.literal("info").executes(c -> {
@@ -130,7 +130,7 @@ public final class ArenaCommand {
                         var ap = m == null ? null : m.player(p.getUUID());
                         if (ap == null) { c.getSource().sendFailure(Component.literal("這個玩家不在對戰中。")); return 0; }
                         ap.money = IntegerArgumentType.getInteger(c, "n");
-                        c.getSource().sendSuccess(() -> Component.literal(p.getGameProfile().getName() + " 現在有 $" + ap.money), true);
+                        c.getSource().sendSuccess(() -> Component.literal(p.getGameProfile().name() + " 現在有 $" + ap.money), true);
                         return 1;
                     }))))
                 .then(Commands.literal("skipstage").executes(c -> debug(c.getSource(), "skipstage", "", 0)))
@@ -184,14 +184,14 @@ public final class ArenaCommand {
         if (!active) {
             line.append(Component.literal("[切換]")
                 .withStyle(s -> s.withColor(ChatFormatting.YELLOW)
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/pg arena map select " + id))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("/pg arena map select " + id)))));
+                    .withClickEvent(new ClickEvent.RunCommand("/pg arena map select " + id))
+                    .withHoverEvent(new HoverEvent.ShowText(Component.literal("/pg arena map select " + id)))));
             line.append(Component.literal(" "));
         }
         line.append(Component.literal("[傳送]")
             .withStyle(s -> s.withColor(ChatFormatting.AQUA)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/pg arena map tp " + id))
-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("/pg arena map tp " + id)))));
+                .withClickEvent(new ClickEvent.RunCommand("/pg arena map tp " + id))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("/pg arena map tp " + id)))));
         src.sendSuccess(() -> line, false);
     }
 
@@ -230,7 +230,7 @@ public final class ArenaCommand {
             pos = m.redSpawn();
             label = m.name();
         }
-        p.teleportTo(src.getServer().overworld(), pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
+        com.provinggrounds.core.PgServerCompat.teleport(p, src.getServer().overworld(), pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
         src.sendSuccess(() -> Component.literal(String.format("已傳送至「%s」紅隊基地 (%.1f, %.1f, %.1f)。", label, pos.x, pos.y, pos.z))
             .withStyle(ChatFormatting.AQUA), false);
         return 1;

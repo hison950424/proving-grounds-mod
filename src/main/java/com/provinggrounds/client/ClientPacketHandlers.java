@@ -25,10 +25,10 @@ public final class ClientPacketHandlers {
             boolean on = ArenaCampPreview.togglePinnedInWorld();
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
-                mc.player.displayClientMessage(Component.literal(
+                mc.player.sendSystemMessage(Component.literal(
                     on ? "[團隊場地] 已開啟重生點保護區世界 3D 預覽框（再輸入一次隱藏）"
                         : "[團隊場地] 已關閉重生點保護區世界預覽框")
-                    .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.GRAY), false);
+                    .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.GRAY));
             }
         }
     }

@@ -2,7 +2,7 @@ package com.provinggrounds.core;
 
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGConfig;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
@@ -73,7 +73,7 @@ public enum WeaponMode {
     private static ItemStack convert(ItemStack s, WeaponMode mode, RandomSource random) {
         String type = GunCompat.gunType(s);
         if (type == null || type.equals(mode.gunType)) return s;
-        List<ResourceLocation> pool = GunCompat.gunsOfType(mode.gunType);
+        List<Identifier> pool = GunCompat.gunsOfType(mode.gunType);
         if (pool.isEmpty()) return s;
         ItemStack gun = GunCompat.createGun(pool.get(random.nextInt(pool.size())));
         return gun.isEmpty() ? s : gun;

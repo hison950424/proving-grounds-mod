@@ -105,7 +105,7 @@ final class TeamTactics {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             if (!c.visible || c.shared || br.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > 40 * 40) continue;
-            net.minecraft.server.level.ServerPlayer p = self.server.getPlayerList().getPlayer(c.id);
+            net.minecraft.server.level.ServerPlayer p = self.level().getServer().getPlayerList().getPlayer(c.id);
             boolean weak = p != null && p.getHealth() < p.getMaxHealth() * 0.4f;
             if (!weak) {
                 for (AiHearing.Heard h : brain.hearing.recent()) {
@@ -198,13 +198,13 @@ final class TeamTactics {
         for (int dist : new int[] { 20, 16, 26 }) {
             for (double turn : new double[] { 0, 0.4, -0.4, 0.8, -0.8 }) {
                 Vec3 q = center.add(away.yRot((float) turn).scale(dist));
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, center.y, q.z);
+                BlockPos p = AiNavigator.standPos(self.level(), q.x, center.y, q.z);
                 if (p == null) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 if (!brain.zoneSafe(at)) continue;
                 if (chosen == null) chosen = at; // 沒有掩體時至少有個方向
-                if (AiCover.has(self.serverLevel(), at, worst.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH)
-                    && AiCover.fanBlocked(self.serverLevel(), self, at, worst.add(0, 1.6, 0), AiConfig.coverCrouchHeight())) {
+                if (AiCover.has(self.level(), at, worst.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH)
+                    && AiCover.fanBlocked(self.level(), self, at, worst.add(0, 1.6, 0), AiConfig.coverCrouchHeight())) {
                     chosen = at;
                     break search;
                 }
@@ -225,11 +225,11 @@ final class TeamTactics {
         for (int row = 0; row <= 2; row++) { // 往遠離敵人的方向分排
             for (int k : new int[] { 0, 1, -1, 2, -2, 3, -3 }) {
                 Vec3 q = anchor.add(side.scale(k * 1.75)).add(away.scale(row * 1.75));
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, anchor.y, q.z);
+                BlockPos p = AiNavigator.standPos(self.level(), q.x, anchor.y, q.z);
                 if (p == null || Math.abs(p.getY() - anchor.y) > 1.5) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 if (!brain.zoneSafe(at)) continue;
-                boolean hidden = AiCover.has(self.serverLevel(), at, threatEye, 2.0, AiCover.CoverTier.TIER_1_CROUCH);
+                boolean hidden = AiCover.has(self.level(), at, threatEye, 2.0, AiCover.CoverTier.TIER_1_CROUCH);
                 (hidden ? covered : open).add(at);
             }
         }

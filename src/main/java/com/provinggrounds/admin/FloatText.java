@@ -7,16 +7,21 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -52,7 +57,7 @@ public final class FloatText {
         String colored = COLOR.matcher(text).replaceAll("§$1");
         CompoundTag tag = new CompoundTag();
         tag.putString("id", "minecraft:text_display");
-        tag.putString("text", Component.Serializer.toJson(Component.literal(colored)));
+        tag.store("text", ComponentSerialization.CODEC, Component.literal(colored));
         tag.putString("billboard", "center");
         tag.putBoolean("shadow", true);
         tag.putInt("background", 0);
@@ -60,14 +65,14 @@ public final class FloatText {
         tags.add(StringTag.valueOf(TAG));
         tag.put("Tags", tags);
         Vec3 pos = p.position().add(0, 1.5, 0);
-        Entity e = spawn(p.serverLevel(), tag, pos);
+        Entity e = spawn(p.level(), tag, pos);
         if (e == null) return AdminTools.err("建立失敗。");
         return AdminTools.ok(String.format("已建立浮空文字：%s（%.1f, %.1f, %.1f）", plain(colored), pos.x, pos.y, pos.z));
     }
 
     @Nullable
     private static Entity spawn(ServerLevel level, CompoundTag tag, Vec3 pos) {
-        Entity e = EntityType.loadEntityRecursive(tag, level, x -> { x.moveTo(pos.x, pos.y, pos.z, x.getYRot(), x.getXRot()); return x; });
+        Entity e = EntityType.loadEntityRecursive(tag, level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.COMMAND, false), x -> { x.snapTo(pos.x, pos.y, pos.z, x.getYRot(), x.getXRot()); return x; });
         if (e == null || !level.tryAddFreshEntityWithPassengers(e)) return null;
         return e;
     }
@@ -76,7 +81,7 @@ public final class FloatText {
 
     public static Component deleteNearest(ServerPlayer p) {
         double range = PGConfig.SERVER.adminTextDeleteRange.get();
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Entity best = null;
         double bestSq = range * range;
         for (Entity e : level.getEntities((Entity) null, new AABB(p.blockPosition()).inflate(range), FloatText::isFloatText)) {
@@ -84,34 +89,32 @@ public final class FloatText {
             if (d <= bestSq) { bestSq = d; best = e; }
         }
         if (best == null) return AdminTools.err("附近 " + (int) range + " 格內沒有浮空文字。");
-        CompoundTag data = new CompoundTag();
-        best.saveWithoutId(data);
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, best.registryAccess());
+        best.saveWithoutId(out);
+        CompoundTag data = out.buildResult();
         data.putString("id", "minecraft:text_display");
         data.remove("UUID");
         String text = textOf(best);
-        Log.get(p.server).push(level.dimension(), data);
+        Log.get(p.level().getServer()).push(level.dimension(), data);
         best.discard();
         return AdminTools.ok(String.format("已刪除浮空文字：%s（距離 %.1f 格）", text, Math.sqrt(bestSq)));
     }
 
     public static boolean isFloatText(Entity e) {
-        return e instanceof Display.TextDisplay && e.getTags().contains(TAG);
+        return e instanceof Display.TextDisplay && e.entityTags().contains(TAG);
     }
 
     /** 文字內容（去掉色碼）。 */
     public static String textOf(Entity e) {
-        CompoundTag t = new CompoundTag();
-        e.saveWithoutId(t);
-        return textOf(t);
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, e.registryAccess());
+        e.saveWithoutId(out);
+        return textOf(out.buildResult());
     }
 
     private static String textOf(CompoundTag t) {
-        try {
-            Component c = Component.Serializer.fromJson(t.getString("text"));
-            return c == null ? "" : plain(c.getString());
-        } catch (RuntimeException ex) {
-            return t.getString("text");
-        }
+        return t.read("text", ComponentSerialization.CODEC)
+            .map(c -> plain(c.getString()))
+            .orElseGet(() -> plain(t.getStringOr("text", "")));
     }
 
     private static String plain(String s) {
@@ -126,9 +129,9 @@ public final class FloatText {
         Log.Entry entry = log.pop();
         if (entry == null) return AdminTools.err("沒有可復原的浮空文字。");
         ServerLevel level = server.getLevel(entry.dim());
-        if (level == null) return AdminTools.err("找不到原本的世界（" + entry.dim().location() + "），這筆紀錄已移除。");
-        ListTag posTag = entry.data().getList("Pos", 6);
-        Vec3 pos = new Vec3(posTag.getDouble(0), posTag.getDouble(1), posTag.getDouble(2));
+        if (level == null) return AdminTools.err("找不到原本的世界（" + entry.dim().identifier() + "），這筆紀錄已移除。");
+        ListTag posTag = entry.data().getListOrEmpty("Pos");
+        Vec3 pos = new Vec3(posTag.getDoubleOr(0, 0.0), posTag.getDoubleOr(1, 0.0), posTag.getDoubleOr(2, 0.0));
         level.getChunk((int) Math.floor(pos.x) >> 4, (int) Math.floor(pos.z) >> 4); // 區塊未載入時先載入
         String text = textOf(entry.data());
         for (Entity e : level.getEntities((Entity) null, new AABB(pos, pos).inflate(0.5), FloatText::isFloatText)) {
@@ -145,12 +148,18 @@ public final class FloatText {
     public static final class Log extends SavedData {
         private static final String FILE = "provinggrounds_float_text_log";
 
+        private static final SavedDataType<Log> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, FILE),
+            Log::new,
+            CompoundTag.CODEC.xmap(Log::load, log -> log.save(new CompoundTag()))
+        );
+
         record Entry(ResourceKey<Level> dim, CompoundTag data) {}
 
         private final Deque<Entry> entries = new ArrayDeque<>();
 
         static Log get(MinecraftServer server) {
-            return server.overworld().getDataStorage().computeIfAbsent(Log::load, Log::new, FILE);
+            return server.overworld().getDataStorage().computeIfAbsent(TYPE);
         }
 
         void push(ResourceKey<Level> dim, CompoundTag data) {
@@ -167,12 +176,11 @@ public final class FloatText {
             return e;
         }
 
-        @Override
         public CompoundTag save(CompoundTag tag) {
             ListTag list = new ListTag();
             for (Entry e : entries) { // 由新到舊
                 CompoundTag t = new CompoundTag();
-                t.putString("dim", e.dim().location().toString());
+                t.putString("dim", e.dim().identifier().toString());
                 t.put("data", e.data());
                 list.add(t);
             }
@@ -182,15 +190,16 @@ public final class FloatText {
 
         static Log load(CompoundTag tag) {
             Log log = new Log();
-            ListTag list = tag.getList("entries", 10);
+            ListTag list = tag.getListOrEmpty("entries");
             for (int i = 0; i < list.size(); i++) {
-                CompoundTag t = list.getCompound(i);
-                ResourceLocation dim = ResourceLocation.tryParse(t.getString("dim"));
+                CompoundTag t = list.getCompoundOrEmpty(i);
+                String dimStr = t.getStringOr("dim", "");
+                Identifier dim = Identifier.tryParse(dimStr);
                 if (dim == null) {
-                    ProvingGroundsMod.LOGGER.warn("Float text log: invalid dimension '{}', skipped.", t.getString("dim"));
+                    ProvingGroundsMod.LOGGER.warn("Float text log: invalid dimension '{}', skipped.", dimStr);
                     continue;
                 }
-                log.entries.addLast(new Entry(ResourceKey.create(Registries.DIMENSION, dim), t.getCompound("data")));
+                log.entries.addLast(new Entry(ResourceKey.create(Registries.DIMENSION, dim), t.getCompoundOrEmpty("data")));
             }
             return log;
         }

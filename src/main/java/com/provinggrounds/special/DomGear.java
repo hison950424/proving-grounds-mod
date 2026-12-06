@@ -13,9 +13,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -29,7 +29,7 @@ import java.util.*;
  *   - 團隊死鬥：每次出生（含開局）隨機拿到一個、擊殺一名敵人再拿一個（特殊物品格空著才放得進去），用完就消失。
  *   特殊物品格裡放的是代表物品，NBT pg_dom_gear 標記它是佔點的整場特殊物品（拿不出來、用完不刪）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class DomGear {
 
     public static final String TAG = "pg_dom_gear";
@@ -286,20 +286,20 @@ public final class DomGear {
             if (t != null && tier(t) > 0) return s;
         }
         List<SpecialType> a = allowed();
-        return a.isEmpty() ? ItemStack.EMPTY : new ItemStack(SpecialRegistry.item(a.get(level.random.nextInt(a.size()))));
+        return a.isEmpty() ? ItemStack.EMPTY : new ItemStack(SpecialRegistry.item(a.get(level.getRandom().nextInt(a.size()))));
     }
 
     /** 團隊死鬥：發一個隨機特殊物品到特殊物品格（格子有東西就不給）。 */
     public static void giveRandom(ServerPlayer p, String why) {
         if (!SpecialSlot.get(p).isEmpty()) {
-            p.displayClientMessage(Component.literal(why + "：特殊道具欄已經有東西，這次沒有拿到").withStyle(ChatFormatting.GRAY), true);
+            p.sendOverlayMessage(Component.literal(why + "：特殊道具欄已經有東西，這次沒有拿到").withStyle(ChatFormatting.GRAY));
             return;
         }
-        ItemStack s = randomArena(p.serverLevel());
+        ItemStack s = randomArena(p.level());
         if (s.isEmpty()) return;
         SpecialType t = SpecialItem.typeOf(s);
         SpecialSlot.set(p, s);
-        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用）").withStyle(ChatFormatting.GOLD), true);
+        p.sendOverlayMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用）").withStyle(ChatFormatting.GOLD));
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -423,8 +423,8 @@ public final class DomGear {
         p.take(entity, 1);
         if (rest.isEmpty()) entity.discard();
         else entity.setItem(rest);
-        p.displayClientMessage(Component.literal("撿到 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用，用完換回原本的道具）")
-            .withStyle(ChatFormatting.GOLD), true);
+        p.sendOverlayMessage(Component.literal("撿到 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用，用完換回原本的道具）")
+            .withStyle(ChatFormatting.GOLD));
         return true;
     }
 
@@ -531,7 +531,7 @@ public final class DomGear {
     static boolean matchRunning() { return dom() != null; }
 
     private static void msg(ServerPlayer p, String text) {
-        p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(ChatFormatting.RED));
     }
 
     // ── 同步 ─────────────────────────────────────────────────────────────────

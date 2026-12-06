@@ -155,7 +155,7 @@ final class AiBrain {
     boolean overridesMovement() { return dropVelocity != null || nav.climbEnd != null; }
 
     void tick() {
-        now = self.server.getTickCount();
+        now = self.level().getServer().getTickCount();
         hasLook = false;
         move = Vec3.ZERO;
         jump = false;
@@ -580,7 +580,7 @@ final class AiBrain {
     private boolean doSettle() {
         if (now >= settleUntil) return false;
         Vec3 ahead = self.position().add(settleDir.scale(0.5));
-        boolean edge = self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(ahead.x - 0.05, self.getY() - 1.25, ahead.z - 0.05,
+        boolean edge = self.level().noCollision(self, new net.minecraft.world.phys.AABB(ahead.x - 0.05, self.getY() - 1.25, ahead.z - 0.05,
             ahead.x + 0.05, self.getY() + 0.3, ahead.z + 0.05));
         if (edge || self.position().distanceToSqr(settleFrom) >= 1.2 * 1.2) {
             settleUntil = 0;
@@ -785,8 +785,8 @@ final class AiBrain {
     @Nullable
     private Vec3 openAirdrop() {
         Vec3 best = null;
-        for (BlockPos p : com.provinggrounds.data.AirdropLedger.get(self.server).entries()) {
-            if (!self.serverLevel().isLoaded(p) || !self.serverLevel().getBlockState(p).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())
+        for (BlockPos p : com.provinggrounds.data.AirdropLedger.get(self.level().getServer()).entries()) {
+            if (!self.level().isLoaded(p) || !self.level().getBlockState(p).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())
                 || (circle != null && circle.started() && circle.isOutside(p.getX(), p.getZ()))
                 || p.distSqr(self.blockPosition()) > 160 * 160) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
@@ -981,7 +981,7 @@ final class AiBrain {
 
     /** 在室內，或貼著實心牆、轉角（獨狼要兩側都有遮蔽才算）。 */
     boolean covered() {
-        return !self.serverLevel().canSeeSky(self.blockPosition().above())
+        return !self.level().canSeeSky(self.blockPosition().above())
             || (mode() == SquadMode.SOLO ? wallSides(2) >= 2 : besideWall());
     }
 
@@ -991,7 +991,7 @@ final class AiBrain {
         int sides = 0;
         for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             for (int d = 1; d <= reach; d++) {
-                if (AiCover.evaluateCoverTier(self.serverLevel(), feet.relative(side, d), self.position())
+                if (AiCover.evaluateCoverTier(self.level(), feet.relative(side, d), self.position())
                     == AiCover.CoverTier.TIER_2_FULL) {
                     sides++;
                     break;
@@ -1006,7 +1006,7 @@ final class AiBrain {
     /** 孤狼身在 4 格內沒有任何實心掩體的空地：切刀（有威脅就拿槍蛇行）全速衝向下一棟建築，不在空地停下。 */
     private boolean doSoloRun() {
         if (mode() != SquadMode.SOLO || retaliate.active() || (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 8 * 8)) return false;
-        boolean open = self.serverLevel().canSeeSky(self.blockPosition().above()) && wallSides(4) == 0;
+        boolean open = self.level().canSeeSky(self.blockPosition().above()) && wallSides(4) == 0;
         if (!open) {
             soloCover = null;
             return false;
@@ -1018,7 +1018,7 @@ final class AiBrain {
             Circle c = circle;
             for (LootBuildings.Building b : LootBuildings.all()) {
                 if (b.center().distanceToSqr(self.position()) > 120 * 120 || !zoneAllows(b.center())) continue;
-                Vec3 door = b.entrance(self.serverLevel(), self.position());
+                Vec3 door = b.entrance(self.level(), self.position());
                 if (door.distanceToSqr(self.position()) < 4 || board.banned(BlockPos.containing(door), now) || !zoneAllows(door)) continue;
                 double score = door.distanceTo(self.position());
                 if (c != null && c.nextRadius() >= 0) score += Math.hypot(door.x - c.nextX(), door.z - c.nextZ()) * 0.3;
@@ -1289,7 +1289,7 @@ final class AiBrain {
         for (int degrees : new int[] { 90, 60, 120 }) {
             for (int side : new int[] { first, -first }) {
                 Vec3 q = here.add(toward.yRot((float) Math.toRadians(side * degrees)).scale(9));
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, here.y, q.z);
+                BlockPos p = AiNavigator.standPos(self.level(), q.x, here.y, q.z);
                 if (p == null || Math.abs(p.getY() - here.y) > 4 || board.banned(p, now) || !nav.reachable(Vec3.atBottomCenterOf(p), now)) continue;
                 detour = Vec3.atBottomCenterOf(p);
                 detourUntil = now + DETOUR_BAN_TICKS;
@@ -1320,7 +1320,7 @@ final class AiBrain {
         boolean again = now - lastReset < 600;
         lastReset = now;
         resets++;
-        AiMatchStatsTracker.stuck(self.serverLevel(), self.blockPosition(), move.lengthSqr() > 0.01 ? move : self.getLookAngle());
+        AiMatchStatsTracker.stuck(self.level(), self.blockPosition(), move.lengthSqr() > 0.01 ? move : self.getLookAngle());
         dogPos = p;
         dogTick = now;
         loot.abandon();
@@ -1347,7 +1347,7 @@ final class AiBrain {
         // 挑第一個走得出一步的方向
         for (double turn : new double[] { 0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI }) {
             Vec3 dir = to.yRot((float) turn);
-            if (self.serverLevel().noCollision(self, self.getBoundingBox().move(dir.x * 0.8, 1.05, dir.z * 0.8))) {
+            if (self.level().noCollision(self, self.getBoundingBox().move(dir.x * 0.8, 1.05, dir.z * 0.8))) {
                 to = dir;
                 break;
             }
@@ -1396,9 +1396,9 @@ final class AiBrain {
     /** 分析儀用的即時診斷快照。 */
     List<String> tacticalSnapshot() {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
-        now = self.server.getTickCount();
+        now = self.level().getServer().getTickCount();
         List<String> out = new ArrayList<>();
-        out.add("§6── AI 診斷：" + self.getGameProfile().getName() + " ──");
+        out.add("§6── AI 診斷：" + self.getGameProfile().name() + " ──");
         out.add(String.format("血量 %.0f/%.0f　護甲 %d%s　目前行為：%s", self.getHealth(), self.getMaxHealth(), self.getArmorValue(),
             mode.isDowned(self.getUUID()) ? "　（倒地）" : "", state));
         out.add("主狀態：" + arbitrator.stateLabel() + "　鎖定剩餘 " + arbitrator.lockRemaining() + " tick　變體：" + arbitrator.variantLabel()
@@ -1451,7 +1451,7 @@ final class AiBrain {
     void onHurt(DamageSource source, float amount, float healthAfter) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID())) return;
-        long t = self.server.getTickCount();
+        long t = self.level().getServer().getTickCount();
         if (br.reviveTargetOf(self.getUUID()) != null) { // 扶人時受傷：中斷救援、先應戰
             br.interruptProgress(self);
             support.delayRevive(t + 40);
@@ -1515,7 +1515,7 @@ final class AiBrain {
     void onWhiz(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
         if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
-        now = self.server.getTickCount();
+        now = self.level().getServer().getTickCount();
         if (!TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) { // Z-01：子彈擦身也算遭遇遠距狙擊
             double err = silenced ? AiConfig.silencedError() : AiConfig.loudError();
             antiSniper.onFire(shooter, shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * err, 0,
@@ -1652,7 +1652,7 @@ final class AiBrain {
     /** 下樓梯時貼著斜坡走（上樓時不做，避免被往下拉）。 */
     void stickToStairs(boolean wasOnGround) {
         if (!nav.descending || !wasOnGround || self.onGround() || jump || self.getDeltaMovement().y > 0.01) return;
-        if (self.serverLevel().noCollision(self, self.getBoundingBox().move(0, -0.62, 0))) return;
+        if (self.level().noCollision(self, self.getBoundingBox().move(0, -0.62, 0))) return;
         self.move(MoverType.SELF, new Vec3(0, -0.62, 0));
         self.setOnGround(true);
     }
@@ -1667,25 +1667,25 @@ final class AiBrain {
      */
     boolean select(int slot, Prio prio) {
         Inventory inv = self.getInventory();
-        if (board.altar != null) return inv.selected == slot; // 讀祭壇中不換手
-        if (effects.brainwashed()) return inv.selected == slot; // 洗腦：不能切換快捷欄
+        if (board.altar != null) return inv.getSelectedSlot() == slot; // 讀祭壇中不換手
+        if (effects.brainwashed()) return inv.getSelectedSlot() == slot; // 洗腦：不能切換快捷欄
         if (grantedTick != now) {
             grantedTick = now;
             granted = prio;
         } else if (prio.compareTo(granted) < 0) {
-            return inv.selected == slot;
+            return inv.getSelectedSlot() == slot;
         } else {
             granted = prio;
         }
-        if (inv.selected == slot) return true;
+        if (inv.getSelectedSlot() == slot) return true;
         if (prio.compareTo(Prio.GLASS) < 0 && now < glassUntil) return false; // 打玻璃中
         if (self.isUsingItem() && prio != Prio.USE) return false; // 吃藥、投擲中不能被切走
         boolean urgent = prio == Prio.USE || (prio == Prio.COMBAT
-            && (!AiItems.isGun(inv.getSelected()) || PgGunOps.loaded(inv.getSelected()) == 0)); // 打空了可以立刻換副武器
+            && (!AiItems.isGun(inv.getSelectedItem()) || PgGunOps.loaded(inv.getSelectedItem()) == 0)); // 打空了可以立刻換副武器
         if (!urgent && board.held(AIBlackboard.Lock.SLOT, now)) return false;
         self.stopUsingItem();
         PgGunOps.aim(self, false);
-        inv.selected = slot;
+        inv.setSelectedSlot(slot);
         board.lock(AIBlackboard.Lock.SLOT, now);
         if (AiItems.isGun(inv.getItem(slot))) PgGunOps.draw(self);
         return true;
@@ -1700,7 +1700,7 @@ final class AiBrain {
             return;
         }
         glassUntil = now + 10;
-        if (self.getInventory().selected != HotbarRules.PISTOL) {
+        if (self.getInventory().getSelectedSlot() != HotbarRules.PISTOL) {
             if (!select(HotbarRules.PISTOL, Prio.GLASS)) { // 切換冷卻中：先站著等
                 move = Vec3.ZERO;
                 jump = false;
@@ -1720,7 +1720,7 @@ final class AiBrain {
         jump = false;
         if (now >= nextSwing) {
             nextSwing = now + 14;
-            self.swing(InteractionHand.MAIN_HAND, true);
+            self.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
             MeleeGlassPacket.tryBreakGlassAtAim(self);
         }
     }
@@ -1783,7 +1783,7 @@ final class AiBrain {
         if (spot != null && spot.distanceToSqr(self.position()) > 4) away = spot.subtract(self.position()).multiply(1, 0, 1);
         if (away.lengthSqr() < 0.01) return;
         Vec3 d = away.normalize();
-        var level = self.serverLevel();
+        var level = self.level();
         if (!level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0))) return; // 頭頂淨空
         for (double k : new double[] { 1.5, 2.5, 3.5 }) { // 前方立足地（AM-03：檢查到 3.5 格）
             if (!level.noCollision(self, self.getBoundingBox().move(d.x * k, 0.6, d.z * k))) return;
@@ -1831,7 +1831,7 @@ final class AiBrain {
     }
 
     private boolean hasSafeDiveLanding(Vec3 dir) {
-        net.minecraft.server.level.ServerLevel level = self.serverLevel();
+        net.minecraft.server.level.ServerLevel level = self.level();
         for (double dist : new double[] { 2.5, 4.0 }) {
             net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(
                 self.getX() + dir.x * dist, self.getY(), self.getZ() + dir.z * dist);
@@ -1875,7 +1875,7 @@ final class AiBrain {
         microCooldown = now + 20;
         stillSince = -1;
         Vec3 side = new Vec3(-move.z, 0, move.x).normalize().scale(self.getRandom().nextBoolean() ? 0.35 : -0.35);
-        if (!self.serverLevel().noCollision(self, self.getBoundingBox().move(side))) side = side.scale(-1);
+        if (!self.level().noCollision(self, self.getBoundingBox().move(side))) side = side.scale(-1);
         self.move(MoverType.SELF, side);
         jump = true;
     }
@@ -1948,7 +1948,7 @@ final class AiBrain {
         // 露天移動中不該蹲的，立刻站起來（不等鎖定時間）；逃逸搶槍時強制站直衝刺
         boolean wanted = wantCrouch || wantStealthCrouch;
         if (crouching && !wanted && (runForced || (move.lengthSqr() > 0.01
-            && self.serverLevel().canSeeSky(self.blockPosition().above())))) crouching = false;
+            && self.level().canSeeSky(self.blockPosition().above())))) crouching = false;
         if (runForced) {
             crouching = false;
             sprint = true;
@@ -2030,7 +2030,7 @@ final class AiBrain {
                 if (squad.searched.contains(b.id) || board.banned(p, now) || !zoneAllows(b.center())) continue;
                 double d = p.distSqr(self.blockPosition());
                 if (d <= 20 * 20 || d >= 140 * 140) continue;
-                BlockPos door = BlockPos.containing(b.entrance(self.serverLevel(), self.position()));
+                BlockPos door = BlockPos.containing(b.entrance(self.level(), self.position()));
                 if (!board.banned(door, now) && zoneAllows(Vec3.atBottomCenterOf(door))) near.add(door);
             }
             wander = near.isEmpty()
@@ -2150,7 +2150,7 @@ final class AiBrain {
                 // 翻上去之後往屋內再踩一段，才恢復戰鬥走位
                 settleDir = Vec3.directionFromRotation(0, self.getYRot());
                 settleFrom = self.position();
-                settleUntil = self.server.getTickCount() + 20;
+                settleUntil = self.level().getServer().getTickCount() + 20;
             }
             return;
         }

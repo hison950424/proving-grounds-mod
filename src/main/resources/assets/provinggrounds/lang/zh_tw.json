@@ -466,5 +466,6 @@
   "provinggrounds.subtitle.throwable.smoke": "煙霧彈部署",
   "provinggrounds.subtitle.armor.shield_break": "護甲碎裂",
   "provinggrounds.subtitle.armor.evo_upgrade": "進化護甲升級",
-  "provinggrounds.subtitle.glass.shatter": "戰術玻璃碎裂"
+  "provinggrounds.subtitle.glass.shatter": "戰術玻璃碎裂",
+  "key.category.provinggrounds.provinggrounds": "試煉場"
 }

@@ -2,18 +2,20 @@ package com.provinggrounds.ui;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
+import com.provinggrounds.client.PgClientCompat;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.util.TriState;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLivingEvent;
-import net.minecraftforge.client.event.RenderNameTagEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 
 /**
  * 檔案: ClientInvisibility.java
@@ -24,7 +26,7 @@ import net.minecraftforge.fml.common.Mod;
  *   - 飛機上的玩家（坐在飛機座位 ItemDisplay 上）：所有人都看不到他的名條，跳傘後才看得到隊友名條。
  *   - 視角：飛機上所有人強制第三人稱；其他任何時候，非管理員（權限等級 < 2）固定第一人稱，按 F5 沒反應。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientInvisibility {
 
     private ClientInvisibility() {}
@@ -33,23 +35,21 @@ public final class ClientInvisibility {
     private static boolean forcedThird;
 
     @SubscribeEvent
-    public static void onRenderPlayer(RenderLivingEvent.Pre<?, ?> event) {
-        if (!(event.getEntity() instanceof Player target)) return;
-        LocalPlayer me = Minecraft.getInstance().player;
-        if (me == null || target == me) return;
-        if (target.isInvisible() && target.isInvisibleTo(me)) event.setCanceled(true);
-    }
-
-    @SubscribeEvent
-    public static void onNameTag(RenderNameTagEvent event) {
-        if (event.getEntity() instanceof Player target && target.getVehicle() instanceof Display) {
-            event.setResult(Event.Result.DENY); // 飛機上的人不顯示名條
+    public static void onRenderPlayer(RenderPlayerEvent.Pre<?> event) {
+        if (Boolean.TRUE.equals(event.getRenderState().getRenderData(PgClientCompat.HIDDEN_INVISIBLE_KEY))) {
+            event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onNameTag(RenderNameTagEvent.CanRender event) {
+        if (event.getEntity() instanceof Player target && target.getVehicle() instanceof Display) {
+            event.setCanRender(TriState.FALSE); // 飛機上的人不顯示名條
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) { forcedThird = false; return; }
@@ -63,7 +63,8 @@ public final class ClientInvisibility {
             mc.options.setCameraType(CameraType.FIRST_PERSON); // 跳傘後回到第一人稱（管理員之後可以自己再切）
             return;
         }
-        if (!p.hasPermissions(2) && mc.options.getCameraType() != CameraType.FIRST_PERSON) {
+        if (!p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)
+                && mc.options.getCameraType() != CameraType.FIRST_PERSON) {
             mc.options.setCameraType(CameraType.FIRST_PERSON);
         }
     }

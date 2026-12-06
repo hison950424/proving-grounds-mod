@@ -149,7 +149,7 @@ public class TeamManager {
             if (team == null) {
                 team = sb.addPlayerTeam(name);
                 team.setDisplayName(Component.literal(t.displayName));
-                team.setColor(t.color);
+                team.setColor(java.util.Optional.ofNullable(net.minecraft.world.scores.TeamColor.byName(t.color.name().toLowerCase(java.util.Locale.ROOT))));
                 team.setNameTagVisibility(Visibility.HIDE_FOR_OTHER_TEAMS);
                 team.setAllowFriendlyFire(true); // 友軍誤傷改由 FriendlyFireEvents 精細控管（避免原版擋掉自己與隊友的爆炸／投擲物）
                 team.setSeeFriendlyInvisibles(true);

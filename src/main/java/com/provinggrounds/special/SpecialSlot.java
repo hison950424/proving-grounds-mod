@@ -1,5 +1,6 @@
 package com.provinggrounds.special;
 
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialSlotSyncPacket;
 import net.minecraft.nbt.CompoundTag;
@@ -10,7 +11,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.Map;
 import java.util.UUID;
@@ -39,7 +40,7 @@ public final class SpecialSlot {
     }
 
     public static SimpleContainer container(Player p) {
-        boolean client = p.level().isClientSide;
+        boolean client = p.level().isClientSide();
         return (client ? CLIENT : SERVER).computeIfAbsent(p.getUUID(), id -> create(id, client));
     }
 
@@ -54,8 +55,13 @@ public final class SpecialSlot {
 
             @Override
             public boolean canPlaceItem(int slot, ItemStack stack) { return isSpecial(stack); }
+
+            @Override
+            public void setChanged() {
+                super.setChanged();
+                if (!client) save(id, getItem(0));
+            }
         };
-        if (!client) c.addListener(changed -> save(id, changed.getItem(0)));
         return c;
     }
 
@@ -64,23 +70,23 @@ public final class SpecialSlot {
         ServerPlayer p = server == null ? null : server.getPlayerList().getPlayer(id);
         if (p == null) return;
         if (stack.isEmpty()) p.getPersistentData().remove(DATA_TAG);
-        else p.getPersistentData().put(DATA_TAG, stack.save(new CompoundTag()));
+        else p.getPersistentData().put(DATA_TAG, PgServerCompat.saveStack(p.registryAccess(), stack));
         PGNetwork.sendTo(p, new SpecialSlotSyncPacket(stack.copy()));
     }
 
     public static void load(ServerPlayer p) {
-        CompoundTag tag = p.getPersistentData().getCompound(DATA_TAG);
-        container(p).setItem(0, tag.isEmpty() ? ItemStack.EMPTY : ItemStack.of(tag));
+        CompoundTag tag = p.getPersistentData().getCompoundOrEmpty(DATA_TAG);
+        container(p).setItem(0, PgServerCompat.loadStack(p.registryAccess(), tag));
     }
 
     public static void unload(Player p) {
-        (p.level().isClientSide ? CLIENT : SERVER).remove(p.getUUID());
+        (p.level().isClientSide() ? CLIENT : SERVER).remove(p.getUUID());
     }
 
     public static void clearClient() { CLIENT.clear(); }
 
     public static void copyData(Player from, Player to) {
-        if (from.getPersistentData().contains(DATA_TAG)) to.getPersistentData().put(DATA_TAG, from.getPersistentData().getCompound(DATA_TAG).copy());
+        if (from.getPersistentData().contains(DATA_TAG)) to.getPersistentData().put(DATA_TAG, from.getPersistentData().getCompoundOrEmpty(DATA_TAG).copy());
     }
 
     public static void clear(ServerPlayer p) { container(p).setItem(0, ItemStack.EMPTY); }

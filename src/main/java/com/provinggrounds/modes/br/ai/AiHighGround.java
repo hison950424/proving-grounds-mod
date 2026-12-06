@@ -1,5 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.core.EvoShieldSystem;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
@@ -11,7 +13,6 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -109,7 +110,7 @@ final class AiHighGround {
 
     /** 這個部位穿的是不是二級（鐵）以上。 */
     private boolean armored(EquipmentSlot slot, int defense) {
-        return self.getItemBySlot(slot).getItem() instanceof ArmorItem a && a.getDefense() >= defense;
+        return EvoShieldSystem.tierOf(self.getItemBySlot(slot)).level >= 2;
     }
 
     /** 正在前往或守著制高點回傳 true。 */
@@ -176,7 +177,7 @@ final class AiHighGround {
 
     @Nullable
     private Vec3 find(@Nullable Circle circle) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         MapRegistry.BRMap map = BattleRoyaleMode.get().getMap();
         List<BlockPos> candidates = new ArrayList<>();
         List<Integer> ground = new ArrayList<>();

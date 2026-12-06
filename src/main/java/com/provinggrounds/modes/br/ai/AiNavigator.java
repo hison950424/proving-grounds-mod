@@ -159,7 +159,7 @@ final class AiNavigator {
     boolean enclosed(long now) {
         if (now - enclosedAt < 10) return enclosedNow;
         enclosedAt = now;
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.5, self.getZ());
         if (AiPathfinder.openSky(level, head)) return enclosedNow = false;
         boolean ceiling = false;
@@ -251,7 +251,7 @@ final class AiNavigator {
             Vec3 blocked = deadEnd != null && now < deadEndUntil ? deadEnd : null;
             Map<BlockPos, Long> costly = new HashMap<>(penalties);
             costly.putAll(stairBans);
-            AiPathfinder.Exit found = AiPathfinder.findExit(self.serverLevel(), here,
+            AiPathfinder.Exit found = AiPathfinder.findExit(self.level(), here,
                 self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE), proneAllowed(), costly,
                 AiConfig.indoorExitNodes(), AiConfig.indoorExitRadius(), AiConfig.indoorExitUp(), at -> {
                     for (Vec3 seen : visitedExits) if (seen.distanceToSqr(at) < 9) return false;
@@ -289,7 +289,7 @@ final class AiNavigator {
     boolean reachable(Vec3 to, long now) {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return false;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
-        return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
+        return AiPathfinder.find(self.level(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
             stairBans, NODES_MULTI_FLOOR, dangers(now)).reached();
     }
 
@@ -297,7 +297,7 @@ final class AiNavigator {
     int checkReach(Vec3 to, long now) {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return 0;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
-        return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
+        return AiPathfinder.find(self.level(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
             stairBans, NODES_MULTI_FLOOR, dangers(now)).reached() ? 1 : -1;
     }
 
@@ -305,7 +305,7 @@ final class AiNavigator {
     List<Vec3> route(Vec3 to, long now) {
         List<Vec3> out = new ArrayList<>();
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return out;
-        for (AiPathfinder.Step step : AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, false, false,
+        for (AiPathfinder.Step step : AiPathfinder.find(self.level(), self.position(), to, 1.5, false, false, false,
             stairBans, 600, dangers(now)).steps()) out.add(step.pos());
         return out;
     }
@@ -464,7 +464,7 @@ final class AiNavigator {
             checkIndoor(now);
         }
         if (escape != null) {
-            if (now > escapeUntil || self.serverLevel().canSeeSky(self.blockPosition().above())) {
+            if (now > escapeUntil || self.level().canSeeSky(self.blockPosition().above())) {
                 escape = null;
                 path = null;
             } else {
@@ -509,7 +509,7 @@ final class AiNavigator {
             BlockPos cell = BlockPos.containing(step.pos().x, step.pos().y + 0.01, step.pos().z);
             for (BlockPos pos : new BlockPos[] { cell.above(), cell }) {
                 if (self.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) < 12
-                    && AiPathfinder.breakable(self.serverLevel(), pos)) {
+                    && AiPathfinder.breakable(self.level(), pos)) {
                     if (!pos.equals(glass)) {
                         glass = pos;
                         glassSince = now;
@@ -526,16 +526,16 @@ final class AiNavigator {
                 }
             }
             lookAheadPosture();
-            onStairs = step.stair() || AiPathfinder.isStair(self.serverLevel().getBlockState(self.blockPosition()))
-                || AiPathfinder.isStair(self.serverLevel().getBlockState(self.blockPosition().below()));
+            onStairs = step.stair() || AiPathfinder.isStair(self.level().getBlockState(self.blockPosition()))
+                || AiPathfinder.isStair(self.level().getBlockState(self.blockPosition().below()));
             descending = onStairs && ny < -0.1;
-            boolean doorway = AiPathfinder.openable(self.serverLevel().getBlockState(cell))
-                || AiPathfinder.openable(self.serverLevel().getBlockState(self.blockPosition()));
+            boolean doorway = AiPathfinder.openable(self.level().getBlockState(cell))
+                || AiPathfinder.openable(self.level().getBlockState(self.blockPosition()));
             walkOnly = step.precise() || onStairs;
             careful = walkOnly || doorway || posture != AiPathfinder.Posture.STAND || forced != AiPathfinder.Posture.STAND;
             dir = h < 0.05 ? Vec3.ZERO : new Vec3(nx / h, 0, nz / h);
             Vec3 aim = step.pos();
-            if ((onStairs || doorway || self.serverLevel().getBlockState(cell).getBlock() instanceof net.minecraft.world.level.block.SlabBlock) && !falling) {
+            if ((onStairs || doorway || self.level().getBlockState(cell).getBlock() instanceof net.minecraft.world.level.block.SlabBlock) && !falling) {
                 aim = corridorAim(step.pos(), dir); // 計畫書 AL-02：樓梯／半磚／門框：往通道中心偏 0.35 格
                 if (aim != step.pos()) {
                     double ax = aim.x - self.getX(), az = aim.z - self.getZ(), al = Math.hypot(ax, az);
@@ -573,7 +573,7 @@ final class AiNavigator {
         if (wallTicks >= 4 && slideTicks == 0) {
             Vec3 side = new Vec3(-dir.z, 0, dir.x);
             Vec3 probe = self.position().add(side.scale(0.5));
-            boolean free = self.serverLevel().noCollision(self, self.getBoundingBox().move(side.x * 0.4, 0.05, side.z * 0.4));
+            boolean free = self.level().noCollision(self, self.getBoundingBox().move(side.x * 0.4, 0.05, side.z * 0.4));
             Vec3 wanted = path != null && index < path.size() ? path.get(index).pos() : probe;
             slideDir = free && wanted.distanceToSqr(probe) <= wanted.distanceToSqr(self.position().subtract(side.scale(0.5)))
                 ? side : side.scale(-1);
@@ -597,7 +597,7 @@ final class AiNavigator {
         if (step.precise()) return distSqr < 0.3 * 0.3; // 樓梯與轉角：一定要走到正中心
         // 門口、樓梯、矮通道要走得比較正中，其他中間節點放寬到 0.65 格
         boolean narrow = step.stair() || step.posture() != AiPathfinder.Posture.STAND
-            || AiPathfinder.openable(self.serverLevel().getBlockState(BlockPos.containing(step.pos().add(0, 0.01, 0))));
+            || AiPathfinder.openable(self.level().getBlockState(BlockPos.containing(step.pos().add(0, 0.01, 0))));
         double need = narrow ? 0.4 : next == null ? 0.45 : 0.65;
         if (distSqr < need * need) return true;
         if (next == null || distSqr > (narrow ? 0.49 : 1.44)) return false;
@@ -634,14 +634,14 @@ final class AiNavigator {
 
     /** 腳下（或身體所在那格）是不是樓梯。 */
     boolean stairFooting() {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         return AiPathfinder.isStair(level.getBlockState(self.blockPosition()))
             || AiPathfinder.isStair(level.getBlockState(BlockPos.containing(self.getX(), self.getY() - 0.1, self.getZ())));
     }
 
     /** (x, z) 腳底往下 1.25 格內有沒有東西可踩。 */
     private boolean supported(double x, double z) {
-        return !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(x - 0.05, self.getY() - 1.25, z - 0.05,
+        return !self.level().noCollision(self, new net.minecraft.world.phys.AABB(x - 0.05, self.getY() - 1.25, z - 0.05,
             x + 0.05, self.getY() + 0.6, z + 0.05));
     }
 
@@ -729,7 +729,7 @@ final class AiNavigator {
     }
 
     private boolean walled(Vec3 p) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         for (double h : new double[] { 0.7, 1.4 }) {
             BlockPos b = BlockPos.containing(p.x, p.y + h, p.z);
             if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) return true;
@@ -781,7 +781,7 @@ final class AiNavigator {
         costly.putAll(stairBans);
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 to = waypoint != null ? waypoint : target;
-        AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
+        AiPathfinder.Result r = AiPathfinder.find(self.level(), self.position(), to, waypoint != null ? 1.0 : near,
             waypoint == null && anyHeight, hasMelee, proneAllowed(), costly,
             exit != null ? AiConfig.indoorExitNodes() : multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now));
         path = r.steps();
@@ -818,7 +818,7 @@ final class AiNavigator {
     /** 附近通往別層的地方：樓梯、梯子，其次是門（建築入口）。 */
     @Nullable
     private Vec3 findConnector(Vec3 target) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         BlockPos base = self.blockPosition();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         Vec3 best = null;
@@ -855,10 +855,10 @@ final class AiNavigator {
     private void climb(Vec3 end, double nx, double nz, double ny, double h) {
         if (com.provinggrounds.special.ActionLock.rooted(self)) return; // 定身：不能翻爬
         if (ny < 0.5 || h > (eave > 0 ? 3.0 : 1.7) || h < 0.05) return;
-        if (movementTactics != null && !movementTactics.allowNavigatorClimb(ny, self.serverLevel().getGameTime())) return;
+        if (movementTactics != null && !movementTactics.allowNavigatorClimb(ny, self.level().getGameTime())) return;
         Vec3 forward = new Vec3(nx / h, 0, nz / h);
         // 頭上有外凸屋簷：先退開一格多，起跳後往前越過屋簷邊緣
-        if (eave == 0 && self.onGround() && !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(
+        if (eave == 0 && self.onGround() && !self.level().noCollision(self, new net.minecraft.world.phys.AABB(
                 self.getX() - 0.29, self.getY() + 1.82, self.getZ() - 0.29, self.getX() + 0.29, end.y + 1.78, self.getZ() + 0.29))) {
             eave = 1;
             eaveTicks = 0;
@@ -884,7 +884,7 @@ final class AiNavigator {
                 if (landing != null && landing.kind() != WallClimb.KIND_PEEK && landing.kind() != WallClimb.KIND_SLIDE) {
                     WallClimb.startServer(self, landing.wallPos(), landing.yaw());
                     if (WallClimb.isClimbing(self)) {
-                        if (movementTactics != null) movementTactics.recordSkillUsed(self.serverLevel().getGameTime());
+                        if (movementTactics != null) movementTactics.recordSkillUsed(self.level().getGameTime());
                         climbEnd = landing.targetPos();
                         eave = 0;
                         path = null;
@@ -898,7 +898,7 @@ final class AiNavigator {
             }
             return;
         }
-        if (AiPathfinder.openable(self.serverLevel().getBlockState(self.blockPosition()))) { // 門口：不翻爬，換路
+        if (AiPathfinder.openable(self.level().getBlockState(self.blockPosition()))) { // 門口：不翻爬，換路
             if (++climbJumpTicks > 10) {
                 climbJumpTicks = 0;
                 stuck++;
@@ -921,7 +921,7 @@ final class AiNavigator {
         if (target != null && target.kind() != WallClimb.KIND_PEEK && target.kind() != WallClimb.KIND_SLIDE) {
             WallClimb.startServer(self, target.wallPos(), target.yaw());
             if (WallClimb.isClimbing(self)) {
-                if (movementTactics != null) movementTactics.recordSkillUsed(self.serverLevel().getGameTime());
+                if (movementTactics != null) movementTactics.recordSkillUsed(self.level().getGameTime());
                 climbEnd = target.targetPos();
                 climbJumpTicks = 0;
                 path = null;
@@ -981,7 +981,7 @@ final class AiNavigator {
     /** 路線上 2.5 格內關著的木門、柵欄門一律先打開。 */
     private void openDoorsAhead() {
         if (path == null) return;
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         for (int i = Math.max(0, index - 1); i < Math.min(path.size(), index + 4); i++) {
             BlockPos node = BlockPos.containing(path.get(i).pos().add(0, 0.01, 0));
             for (BlockPos pos : new BlockPos[] { node, node.above() }) {
@@ -1001,7 +1001,7 @@ final class AiNavigator {
     /** 門口、或頭上第 3 格有方塊（門楣、矮天花板）時不能跳也不能翻爬。 */
     boolean jumpForbidden(Vec3 dir) {
         if (self.isInWater() || self.onClimbable()) return false;
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         for (double ahead : new double[] { 0, 0.8 }) {
             BlockPos p = BlockPos.containing(self.getX() + dir.x * ahead, self.getY() + 0.1, self.getZ() + dir.z * ahead);
             if (AiPathfinder.openable(level.getBlockState(p))) return true;
@@ -1014,7 +1014,7 @@ final class AiNavigator {
     /** 身高 height 的身體放在 at 會不會卡到方塊。 */
     private boolean fits(Vec3 at, double height) {
         for (double lift : new double[] { 0.02, 0.55 }) { // 半磚、門檻抬一點點就過得去
-            if (self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(at.x - 0.29, at.y + lift, at.z - 0.29,
+            if (self.level().noCollision(self, new net.minecraft.world.phys.AABB(at.x - 0.29, at.y + lift, at.z - 0.29,
                 at.x + 0.29, at.y + lift + height - 0.02, at.z + 0.29))) return true;
         }
         return false;
@@ -1061,7 +1061,7 @@ final class AiNavigator {
         boolean confined = self.position().distanceToSqr(indoorPos) < 1.5 * 1.5;
         indoorPos = self.position();
         indoorTick = now;
-        if (!confined || !allowEscape || escape != null || self.serverLevel().canSeeSky(self.blockPosition().above())) return;
+        if (!confined || !allowEscape || escape != null || self.level().canSeeSky(self.blockPosition().above())) return;
         escape = findExit();
         if (escape != null) {
             escapeUntil = now + 200;
@@ -1074,7 +1074,7 @@ final class AiNavigator {
     /** 10 格內通往室外的門或樓梯口（外側位置）；沒有就找 4 格內窗戶玻璃外側。 */
     @Nullable
     private Vec3 findExit() {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         BlockPos base = self.blockPosition();
         boolean melee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 door = null, window = null;

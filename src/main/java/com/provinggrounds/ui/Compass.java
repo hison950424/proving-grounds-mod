@@ -4,10 +4,10 @@ import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.config.PGClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 
 /**
  * 檔案: Compass.java
@@ -45,12 +45,13 @@ public final class Compass {
 
     private Compass() {}
 
-    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, width, height) -> render(g, partialTick, width, height);
+    public static final GuiLayer OVERLAY = (g, partialTick) ->
+        render(g, partialTick.getGameTimeDeltaPartialTick(true), g.guiWidth(), g.guiHeight());
 
-    private static void render(GuiGraphics g, float partial, int width, int height) {
+    private static void render(GuiGraphicsExtractor g, float partial, int width, int height) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null || mc.player.isSpectator()) return;
-        if (!ClientBRState.active() || mc.screen instanceof BigMapScreen) return;
+        if (mc.gui.hud.isHidden() || mc.player == null || mc.player.isSpectator()) return;
+        if (!ClientBRState.active() || mc.gui.screen() instanceof BigMapScreen) return;
         byte phase = ClientBRState.get().phase();
         if (phase != ClientBRState.PHASE_PLANE && phase != ClientBRState.PHASE_ACTIVE) return;
         double scale = 1;
@@ -71,18 +72,16 @@ public final class Compass {
 
         Font font = mc.font;
         if (!HudLayout.push(g, HudLayout.El.COMPASS, width, height)) return; // 自訂位置、大小（HUD 介面設定）
-        g.pose().pushPose();
-        g.pose().translate(width / 2.0, yOffset, 0); // 貼齊螢幕最上方
-        g.pose().scale((float) scale, (float) scale, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(width / 2.0f, (float) yOffset); // 貼齊螢幕最上方
+        g.pose().scale((float) scale, (float) scale);
 
-        final double bear = bearing;
-        // 效能（spark 實測）：刻度與文字合成一次繪圖送給顯示卡（drawManaged），不要每條線送一次
-        g.drawManaged(() -> drawBar(g, font, bear));
-        g.pose().popPose();
+        drawBar(g, font, bearing);
+        g.pose().popMatrix();
         HudLayout.pop(g);
     }
 
-    private static void drawBar(GuiGraphics g, Font font, double bearing) {
+    private static void drawBar(GuiGraphicsExtractor g, Font font, double bearing) {
         // 方位條（沒有底色；刻度與文字都有陰影，在亮的天空也看得清楚）
         int barY = 1;
         int first = (int) Math.ceil((bearing - 90) / 15.0) * 15;
@@ -96,7 +95,7 @@ public final class Compass {
             if (major) {
                 String label = LABELS[deg / 30];
                 int color = deg == 0 ? ACCENT : (deg % 90 == 0 ? TEXT : TEXT_DIM);
-                g.drawString(font, label, xi - font.width(label) / 2 + 1, barY + 6, color, true);
+                g.text(font, label, xi - font.width(label) / 2 + 1, barY + 6, color, true);
             }
         }
 
@@ -105,6 +104,6 @@ public final class Compass {
         for (int i = 0; i < 4; i++) g.fill(-i, triY + i, i + 1, triY + i + 1, ACCENT);
         int shown = (int) Math.round(bearing) % 360;
         String num = NUMBERS[shown == 0 ? 360 : shown];
-        g.drawString(font, num, -font.width(num) / 2 + 1, triY + 5, ACCENT, true);
+        g.text(font, num, -font.width(num) / 2 + 1, triY + 5, ACCENT, true);
     }
 }

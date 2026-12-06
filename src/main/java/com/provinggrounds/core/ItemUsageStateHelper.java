@@ -15,7 +15,7 @@ import net.minecraft.world.item.EnderpearlItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SnowballItem;
 import net.minecraft.world.item.TridentItem;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemUseAnimation;
 
 /**
  * 檔案: ItemUsageStateHelper.java
@@ -93,7 +93,7 @@ public final class ItemUsageStateHelper {
             || item instanceof BowItem || item instanceof CrossbowItem || item instanceof TridentItem) {
             return true;
         }
-        return stack.getUseAnimation() == UseAnim.SPEAR || stack.getUseAnimation() == UseAnim.BOW;
+        return stack.getUseAnimation() == ItemUseAnimation.SPEAR || stack.getUseAnimation() == ItemUseAnimation.BOW;
     }
 
     /** 取得實體目前「正在使用／持有操作中」的物品堆疊（優先使用中物品，其次槍械動作時的主手武器）。 */
@@ -118,8 +118,8 @@ public final class ItemUsageStateHelper {
         ItemStack active = activeHandledStack(player);
         ItemStack chosen = player.getInventory().getItem(fromSlot);
         if (active.isEmpty() || chosen.isEmpty()) return false;
-        if (!ItemStack.isSameItemSameTags(active, chosen)) return false;
-        int selected = player.getInventory().selected;
+        if (!ItemStack.isSameItemSameComponents(active, chosen)) return false;
+        int selected = player.getInventory().getSelectedSlot();
         return fromSlot == selected || targetSlot == selected;
     }
 }

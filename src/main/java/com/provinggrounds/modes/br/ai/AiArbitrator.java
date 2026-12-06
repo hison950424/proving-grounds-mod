@@ -326,10 +326,9 @@ final class AiArbitrator {
             return seen || brain.ambush.active() || brain.kite.active() ? State.RETREAT : State.SEARCH;
         }
         boolean meds = AiItems.countMedical(self) > 0;
-        boolean stripped = true;
-        for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) stripped = false;
+        boolean stripped = !com.provinggrounds.core.PgServerCompat.hasAnyArmor(self);
         boolean exposed = stripped && seen && brain.combat.coverPosition() == null
-            && self.serverLevel().canSeeSky(self.blockPosition().above());
+            && self.level().canSeeSky(self.blockPosition().above());
         // 救援或掩護中、殘血又沒藥：不盲目逃跑，就近架槍反打
         boolean standGround = standGround();
         // 空地沒掩體又沒煙：不站樁補血、不背對敵人逃跑，直接邊退邊打（2 秒內不重進撤退）
@@ -571,7 +570,7 @@ final class AiArbitrator {
         if (!seen && hp >= 0.35f && hp <= 0.5f && AiItems.countMedical(self) > 0 && brain.covered() && chaser(now) != null) {
             fake = AiConfig.fakeRetreatWeight();
         }
-        if (seen && AiItems.findThrowable(self, AiItems.SMOKE) >= 0 && self.serverLevel().canSeeSky(self.blockPosition().above())
+        if (seen && AiItems.findThrowable(self, AiItems.SMOKE) >= 0 && self.level().canSeeSky(self.blockPosition().above())
             && from.distanceToSqr(self.position()) > 12 * 12) smoke = AiConfig.smokeDivertWeight();
         AiPlayer mate = healthierMate();
         if (mate != null) alt = AiConfig.altCoverWeight();
@@ -644,10 +643,10 @@ final class AiArbitrator {
         for (int r : new int[] { 8, 12, 16 }) {
             for (double turn : new double[] { 0, 0.5, -0.5, 1.0, -1.0 }) {
                 Vec3 q = self.position().add(right.yRot((float) turn).scale(r));
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, self.getY(), q.z);
+                BlockPos p = AiNavigator.standPos(self.level(), q.x, self.getY(), q.z);
                 if (p == null || Math.abs(p.getY() - self.getY()) > 4 || brain.board.banned(p, brain.now)) continue;
                 Vec3 at = Vec3.atBottomCenterOf(p);
-                boolean hidden = self.serverLevel().clip(new ClipContext(enemy.add(0, 1.6, 0), at.add(0, 1.2, 0),
+                boolean hidden = self.level().clip(new ClipContext(enemy.add(0, 1.6, 0), at.add(0, 1.2, 0),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS;
                 double score = (at.y - self.getY()) * 4 + r * 0.3 + (hidden ? 0 : 20);
                 if (score < bestScore && brain.zoneSafe(at)) {
@@ -760,7 +759,7 @@ final class AiArbitrator {
             if (side.dot(theirs) > 0) side = side.scale(-1); // 往離隊友遠的那一側
             for (int d : new int[] { 13, 16, 10 }) {
                 Vec3 q = self.position().add(side.scale(d));
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, self.getY(), q.z);
+                BlockPos p = AiNavigator.standPos(self.level(), q.x, self.getY(), q.z);
                 if (p == null || Math.abs(p.getY() - self.getY()) > 4 || brain.board.banned(p, now)
                     || !brain.zoneSafe(Vec3.atBottomCenterOf(p))) continue;
                 variant = Variant.CROSSFIRE;
@@ -849,7 +848,7 @@ final class AiArbitrator {
         if (side == 0) return false;
         Vec3 dir = sq.suppressDir().yRot((float) (side * Math.toRadians(70)));
         Vec3 want = target.pos.add(dir.scale(14));
-        BlockPos p = AiNavigator.standPos(self.serverLevel(), want.x, self.getY(), want.z);
+        BlockPos p = AiNavigator.standPos(self.level(), want.x, self.getY(), want.z);
         if (p == null || Math.abs(p.getY() - self.getY()) > 4 || !brain.zoneSafe(Vec3.atBottomCenterOf(p))
             || Vec3.atBottomCenterOf(p).distanceToSqr(self.position()) < 4 * 4) return false;
         useCombat(target);

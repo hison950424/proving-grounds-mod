@@ -10,12 +10,12 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -51,7 +51,7 @@ public final class Backpack {
 
     /** 這個玩家的背包欄（一格）。 */
     public static SimpleContainer container(Player p) {
-        boolean client = p.level().isClientSide;
+        boolean client = p.level().isClientSide();
         return (client ? CLIENT : SERVER).computeIfAbsent(p.getUUID(), id -> create(id, client));
     }
 
@@ -62,8 +62,13 @@ public final class Backpack {
 
             @Override
             public boolean canPlaceItem(int slot, ItemStack stack) { return stack.getItem() instanceof BackpackItem; }
+
+            @Override
+            public void setChanged() {
+                super.setChanged();
+                if (!client) save(id, getItem(0));
+            }
         };
-        if (!client) c.addListener(changed -> save(id, changed.getItem(0)));
         return c;
     }
 
@@ -72,19 +77,19 @@ public final class Backpack {
         ServerPlayer p = server == null ? null : server.getPlayerList().getPlayer(id);
         if (p == null) return;
         if (stack.isEmpty()) p.getPersistentData().remove(DATA_TAG);
-        else p.getPersistentData().put(DATA_TAG, stack.save(new CompoundTag()));
+        else p.getPersistentData().put(DATA_TAG, com.provinggrounds.core.PgServerCompat.saveStack(p.registryAccess(), stack));
         com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.BackpackSyncPacket(stack.copy())); // 開著箱子時也立刻更新客戶端
     }
 
     /** 登入：從玩家資料讀回背包欄。 */
     public static void load(ServerPlayer p) {
-        CompoundTag tag = p.getPersistentData().getCompound(DATA_TAG);
-        container(p).setItem(0, tag.isEmpty() ? ItemStack.EMPTY : ItemStack.of(tag));
+        CompoundTag tag = p.getPersistentData().getCompoundOrEmpty(DATA_TAG);
+        container(p).setItem(0, com.provinggrounds.core.PgServerCompat.loadStack(p.registryAccess(), tag));
     }
 
     /** 登出：記憶體裡的背包欄移除（資料已存在玩家資料裡）。 */
     public static void unload(Player p) {
-        (p.level().isClientSide ? CLIENT : SERVER).remove(p.getUUID());
+        (p.level().isClientSide() ? CLIENT : SERVER).remove(p.getUUID());
         LAST_OTHER_PICKUP.remove(p.getUUID());
     }
 
@@ -95,7 +100,7 @@ public final class Backpack {
 
     /** 重生時新的玩家物件沒有舊的 persistentData，把背包資料複製過去。 */
     public static void copyData(Player from, Player to) {
-        if (from.getPersistentData().contains(DATA_TAG)) to.getPersistentData().put(DATA_TAG, from.getPersistentData().getCompound(DATA_TAG).copy());
+        if (from.getPersistentData().contains(DATA_TAG)) to.getPersistentData().put(DATA_TAG, from.getPersistentData().getCompoundOrEmpty(DATA_TAG).copy());
     }
 
     // ── 等級與鎖定 ───────────────────────────────────────────────────────────
@@ -123,7 +128,7 @@ public final class Backpack {
     }
 
     private static boolean rulesActive(Player p) {
-        if (p.level().isClientSide) return clientRulesActive && !p.isCreative() && !p.isSpectator();
+        if (p.level().isClientSide()) return clientRulesActive && !p.isCreative() && !p.isSpectator();
         return HotbarRules.activeBr(p); // 團隊模式沒有背包系統，所有背包格都能用
     }
 
@@ -161,7 +166,7 @@ public final class Backpack {
         ItemStack s = c.getItem(0);
         if (s.isEmpty()) return;
         c.setItem(0, ItemStack.EMPTY);
-        p.drop(s, true, false);
+        com.provinggrounds.core.PgServerCompat.dropItem(p, s, true);
     }
 
     // ── 其他容器介面中拿取／替換背包（舊背包進回該容器） ─────────────────────
@@ -196,11 +201,11 @@ public final class Backpack {
      *   2. 從其他容器左鍵拿起背包，再點自己的 BackpackSlot 替換舊背包 → 新背包直接裝上、原本的舊背包放進那個其他容器。
      * 回傳 true 表示已處理（需取消原版點擊）。
      */
-    public static boolean handleContainerClick(AbstractContainerMenu menu, int slotId, int button, ClickType type, ServerPlayer sp) {
+    public static boolean handleContainerClick(AbstractContainerMenu menu, int slotId, int button, ContainerInput type, ServerPlayer sp) {
         if (menu instanceof InventoryMenu || slotId < 0 || slotId >= menu.slots.size()) return false;
         Slot slot = menu.slots.get(slotId);
 
-        if (type == ClickType.QUICK_MOVE && isOtherContainerSlot(slot, sp)) {
+        if (type == ContainerInput.QUICK_MOVE && isOtherContainerSlot(slot, sp)) {
             ItemStack stack = slot.getItem();
             if (stack.isEmpty() || !(stack.getItem() instanceof BackpackItem) || stack.getCount() != 1 || !slot.mayPickup(sp)) {
                 return false;
@@ -228,7 +233,7 @@ public final class Backpack {
             return true;
         }
 
-        if (type == ClickType.PICKUP && button == 0) {
+        if (type == ContainerInput.PICKUP && button == 0) {
             ItemStack carried = menu.getCarried();
             if (slot instanceof BackpackSlot && !carried.isEmpty() && carried.getItem() instanceof BackpackItem) {
                 SimpleContainer bpCont = container(sp);

@@ -1,7 +1,7 @@
 package com.provinggrounds.ui;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.List;
 import java.util.function.IntConsumer;
@@ -54,12 +54,11 @@ public final class Dropdown {
         return y + h > screenH - 2 ? Math.max(2, y - h - 16) : y;
     }
 
-    public static void render(GuiGraphics g, Font font, int mouseX, int mouseY, int screenH) {
+    public static void render(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY, int screenH) {
         Dropdown d = open;
         if (d == null) return;
         int top = d.top(screenH), h = d.rows() * ROW_H + 2;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 400); // 蓋在其他按鈕與物品上面
+        g.nextStratum(); // 蓋在其他按鈕與物品上面
         g.fill(d.x - 1, top - 1, d.x + d.w + 1, top + h + 1, BORDER);
         g.fill(d.x, top, d.x + d.w, top + h, BG);
         for (int r = 0; r < d.rows(); r++) {
@@ -69,14 +68,13 @@ public final class Dropdown {
             boolean over = mouseX >= d.x && mouseX < d.x + d.w && mouseY >= ry && mouseY < ry + ROW_H;
             if (over) g.fill(d.x, ry, d.x + d.w, ry + ROW_H, HOVER);
             String s = font.plainSubstrByWidth(d.options.get(i), d.w - 8);
-            g.drawString(font, s, d.x + 4, ry + 3, i == d.current ? CURRENT : TEXT, false);
+            g.text(font, s, d.x + 4, ry + 3, i == d.current ? CURRENT : TEXT, false);
         }
         if (d.options.size() > MAX_ROWS) { // 捲軸
             int barH = Math.max(8, h * MAX_ROWS / d.options.size());
             int barY = top + (h - barH) * d.scroll / Math.max(1, d.options.size() - MAX_ROWS);
             g.fill(d.x + d.w - 2, barY, d.x + d.w, barY + barH, BORDER);
         }
-        g.pose().popPose();
     }
 
     /** 展開中：點選項就選、點外面就收起來；回傳 true = 這次點擊被吃掉。 */

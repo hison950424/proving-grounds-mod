@@ -1,8 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.client.ClientBRState;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +38,16 @@ public record BRStatePacket(
     short timerSeconds,
     byte cardsHeld,       // 身上持有的復活牌數
     List<UUID> crawling   // 正在趴地的倒地玩家（客戶端強制趴下姿勢用）
-) {
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<BRStatePacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "br_state"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, BRStatePacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), BRStatePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static BRStatePacket none() {
         return new BRStatePacket((byte) 0, 0, false, (byte) 0, (byte) 0, 0, 0, -1, 0, 0, -1,
@@ -48,7 +63,7 @@ public record BRStatePacket(
             (short) 0, (short) 0, com.provinggrounds.client.ClientBRState.SELF_DEAD, 0f, (byte) 0, 0f, (byte) 0, (short) 0, (byte) 0, List.of());
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeByte(phase);
         buf.writeVarInt(seconds);
         buf.writeBoolean(shrinking);
@@ -69,7 +84,7 @@ public record BRStatePacket(
         for (UUID id : crawling) buf.writeUUID(id);
     }
 
-    public static BRStatePacket decode(FriendlyByteBuf buf) {
+    public static BRStatePacket decode(RegistryFriendlyByteBuf buf) {
         byte phase = buf.readByte();
         int seconds = buf.readVarInt();
         boolean shrinking = buf.readBoolean();
@@ -91,8 +106,9 @@ public record BRStatePacket(
             alive, teams, self, jump, progressKind, progress, timerKind, timer, cards, crawling);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> ClientBRState.apply(this));
-        ctx.get().setPacketHandled(true);
-    }
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> ClientBRState.apply(this));
+}
+
+    public static void handle(BRStatePacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

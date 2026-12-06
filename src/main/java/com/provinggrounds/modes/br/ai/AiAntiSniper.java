@@ -263,12 +263,12 @@ final class AiAntiSniper {
             int n = coverNext++;
             double r = radii[n / 12];
             double a = (n % 12) * Math.PI / 6;
-            net.minecraft.core.BlockPos p = AiNavigator.standPos(self.serverLevel(), coverOrigin.x + Math.cos(a) * r, coverOrigin.y,
+            net.minecraft.core.BlockPos p = AiNavigator.standPos(self.level(), coverOrigin.x + Math.cos(a) * r, coverOrigin.y,
                 coverOrigin.z + Math.sin(a) * r);
             if (p == null || Math.abs(p.getY() - coverOrigin.y) > 1.5) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
             brain.rays.spend(now, 3);
-            if (!brain.zoneSafe(at) || !AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), at, threats)) continue;
+            if (!brain.zoneSafe(at) || !AiCoverEvaluator.isPositionShieldedFromThreats(self.level(), at, threats)) continue;
             Vec3 off = at.subtract(coverOrigin).multiply(1, 0, 1);
             double score = r + (off.lengthSqr() > 0.01 && off.normalize().dot(to) > 0.3 ? 5 : 0); // 不要往狙擊手那邊衝
             if (score < coverBest) {

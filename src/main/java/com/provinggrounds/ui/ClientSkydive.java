@@ -8,10 +8,12 @@ import com.provinggrounds.network.SkydiveKeyPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.phys.Vec2;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
  * 檔案: ClientSkydive.java
@@ -23,7 +25,7 @@ import net.minecraftforge.fml.common.Mod;
  *   3. 開傘中：固定下降速度，水平用移動鍵操控（上限 chute_horizontal）。開傘後就回不到鞘翅。
  *   玩家移動由客戶端決定，所以開傘的速度在客戶端每 tick 設定；數值來自伺服器設定（登入時同步）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientSkydive {
 
     private static boolean wasOnPlane;
@@ -38,24 +40,22 @@ public final class ClientSkydive {
 
     /** 鎖住時：數字鍵換格無效、選在第 9 格（伺服器也會再強制一次）。 */
     @SubscribeEvent
-    public static void onClientTickStart(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onClientTickStart(ClientTickEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !hotbarLocked()) return;
         for (var key : mc.options.keyHotbarSlots) while (key.consumeClick()) { /* 吃掉 */ }
-        mc.player.getInventory().selected = com.provinggrounds.item.ParachuteItem.SLOT;
+        mc.player.getInventory().setSelectedSlot(com.provinggrounds.item.ParachuteItem.SLOT);
     }
 
     /** 鎖住時：滑鼠滾輪不能換格。 */
     @SubscribeEvent
-    public static void onScroll(net.minecraftforge.client.event.InputEvent.MouseScrollingEvent event) {
+    public static void onScroll(net.neoforged.neoforge.client.event.InputEvent.MouseScrollingEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && mc.screen == null && hotbarLocked()) event.setCanceled(true);
+        if (mc.player != null && mc.gui.screen() == null && hotbarLocked()) event.setCanceled(true);
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
 
         // 坐上飛機時原版會在快捷欄上方顯示「按下 蹲下 離開」，但飛機上要按空白鍵跳、不能蹲下離開：
@@ -64,13 +64,13 @@ public final class ClientSkydive {
         boolean ridingPlaneCarrier = mc.player != null && mc.player.isPassenger() && ClientBRState.active()
             && mc.player.getVehicle() instanceof net.minecraft.world.entity.Display;
         if (onPlane || ridingPlaneCarrier || wasOnPlane) {
-            mc.gui.setOverlayMessage(net.minecraft.network.chat.Component.empty(), false);
+            mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.empty(), false);
         }
         wasOnPlane = onPlane || ridingPlaneCarrier;
 
         boolean pressed = false;
         while (mc.options.keyJump.consumeClick()) pressed = true; // 一律消耗掉，避免累積到下次跳傘才觸發
-        if (!pressed || mc.player == null || mc.screen != null) return;
+        if (!pressed || mc.player == null || mc.gui.screen() != null) return;
         byte self = effectiveState(mc.player);
         if (self == ClientBRState.SELF_PLANE || self == ClientBRState.SELF_GLIDE
                 || self == ClientBRState.SELF_FREEFALL || self == ClientBRState.SELF_CHUTE) {
@@ -134,10 +134,9 @@ public final class ClientSkydive {
 
     /** 開傘中：固定下降速度，移動鍵控制水平（前後 = forwardImpulse，左右 = leftImpulse）。 */
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (!(event.player instanceof LocalPlayer p) || !p.level().isClientSide) return;
+    public static void onPlayerTickPre(PlayerTickEvent.Pre event) {
+        if (!(event.getEntity() instanceof LocalPlayer p) || !p.level().isClientSide()) return;
         limitGlide(p);
-        if (event.phase == TickEvent.Phase.END) { limitGlideSpeed(p); return; }
         if (effectiveState(p) != ClientBRState.SELF_CHUTE) return;
         if (isLocallyLanded(p)) return;
         double sink = 5, horiz = 12, drift = 4;
@@ -150,7 +149,8 @@ public final class ClientSkydive {
         }
         float yawRad = p.getYRot() * Mth.DEG_TO_RAD;
         double fx = -Mth.sin(yawRad), fz = Mth.cos(yawRad); // 面向的水平方向
-        double fwd = p.input.forwardImpulse, left = p.input.leftImpulse;
+        Vec2 mv = p.input.getMoveVector();
+        double fwd = mv.y, left = mv.x;
         double vx = fx * fwd + fz * left, vz = fz * fwd - fx * left; // 左方 = 面向逆時針轉 90 度
         double len = Math.sqrt(vx * vx + vz * vz);
         if (len > 1) { vx /= len; vz /= len; }
@@ -160,5 +160,12 @@ public final class ClientSkydive {
         if (speed > cap) { sx = sx / speed * cap; sz = sz / speed * cap; }
         p.setDeltaMovement(sx / 20.0, -sink / 20.0, sz / 20.0);
         p.fallDistance = 0;
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTickPost(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof LocalPlayer p) || !p.level().isClientSide()) return;
+        limitGlide(p);
+        limitGlideSpeed(p);
     }
 }

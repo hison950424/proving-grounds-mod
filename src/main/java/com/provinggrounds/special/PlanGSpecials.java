@@ -10,7 +10,7 @@ import com.provinggrounds.modes.br.ai.AiPlayer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,7 +22,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -35,11 +35,11 @@ import java.util.UUID;
  *   震盪聲波彈、盲狙大師、這把槍太重了、清空彈匣、換彈癌發作。
  *   狀態用自訂 MobEffect 表示（到期自動還原；死亡、回合清理時 SpecialWorld.cleanup 再清一次）。
  */
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@net.neoforged.fml.common.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class PlanGSpecials {
 
     private static void msg(ServerPlayer p, String text, ChatFormatting color) {
-        p.displayClientMessage(net.minecraft.network.chat.Component.literal(text).withStyle(color), true);
+        p.sendOverlayMessage(net.minecraft.network.chat.Component.literal(text).withStyle(color));
     }
 
     private static final int BIG_HEAD_TICKS = 160, KEY_TICKS = 120, SLEEP_TICKS = 140, NO_ADS_TICKS = 160, HEAVY_TICKS = 120;
@@ -51,40 +51,40 @@ public final class PlanGSpecials {
 
     private PlanGSpecials() {}
 
-    static java.util.List<MobEffect> effects() {
-        return java.util.List.of(SpecialRegistry.BIG_HEAD.get(), SpecialRegistry.KEY_INVERT.get(), SpecialRegistry.SLEEPY.get(),
-            SpecialRegistry.NO_ADS.get(), SpecialRegistry.HEAVY_GUN.get(), SpecialRegistry.REFLECT_SHIELD.get(),
-            SpecialRegistry.VIEW_SWAP.get(), SpecialRegistry.DRONE_CTRL.get());
+    static java.util.List<net.minecraft.core.Holder<MobEffect>> effects() {
+        return java.util.List.of(SpecialRegistry.BIG_HEAD, SpecialRegistry.KEY_INVERT, SpecialRegistry.SLEEPY,
+            SpecialRegistry.NO_ADS, SpecialRegistry.HEAVY_GUN, SpecialRegistry.REFLECT_SHIELD,
+            SpecialRegistry.VIEW_SWAP, SpecialRegistry.DRONE_CTRL);
     }
 
     public static boolean use(ServerPlayer p, SpecialType type) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         switch (type) {
             case BIG_HEAD -> {
-                for (LivingEntity t : Targets.around(level, p.position(), 20)) Engines.effect(t, SpecialRegistry.BIG_HEAD.get(), BIG_HEAD_TICKS, 0);
+                for (LivingEntity t : Targets.around(level, p.position(), 20)) Engines.effect(t, SpecialRegistry.BIG_HEAD, BIG_HEAD_TICKS, 0);
                 for (var melon : CHICKENS.keySet()) { // 阿拉花瓜（不是 Targets 的對象）也一起變大頭
-                    if (melon.level() == level && melon.position().distanceTo(p.position()) <= 20) melon.addEffect(new MobEffectInstance(SpecialRegistry.BIG_HEAD.get(), BIG_HEAD_TICKS, 0, false, false, false));
+                    if (melon.level() == level && melon.position().distanceTo(p.position()) <= 20) melon.addEffect(new MobEffectInstance(SpecialRegistry.BIG_HEAD, BIG_HEAD_TICKS, 0, false, false, false));
                 }
                 sound(p, SoundEvents.SLIME_BLOCK_PLACE, 1.2f, 0.6f);
             }
             case KEYBOARD_WET -> {
                 LivingEntity t = Targets.nearestEnemy(p, 15); // 沒有敵人也能用，不提示
                 if (t != null) {
-                    Engines.effect(t, SpecialRegistry.KEY_INVERT.get(), KEY_TICKS, 0);
+                    Engines.effect(t, SpecialRegistry.KEY_INVERT, KEY_TICKS, 0);
                     Targets.msg(t, "你的鍵盤進水了！方向全反了", ChatFormatting.YELLOW);
                 }
                 sound(p, SoundEvents.BUCKET_EMPTY, 1f, 1.4f);
             }
             case GO_TO_SLEEP -> {
                 for (LivingEntity t : Targets.around(level, p.position(), 8)) {
-                    Engines.effect(t, SpecialRegistry.SLEEPY.get(), SLEEP_TICKS, 0);
+                    Engines.effect(t, SpecialRegistry.SLEEPY, SLEEP_TICKS, 0);
                     Targets.msg(t, "GO TO SLEEP…", ChatFormatting.DARK_PURPLE);
                 }
                 sound(p, SoundEvents.VILLAGER_YES, 1f, 0.5f);
             }
             case BLIND_SNIPER -> {
                 for (LivingEntity t : Targets.around(level, p.position(), 15)) {
-                    Engines.effect(t, SpecialRegistry.NO_ADS.get(), NO_ADS_TICKS, 0);
+                    Engines.effect(t, SpecialRegistry.NO_ADS, NO_ADS_TICKS, 0);
                     Targets.msg(t, "盲狙大師！8 秒內不能開鏡", ChatFormatting.YELLOW);
                 }
                 sound(p, SoundEvents.SPYGLASS_STOP_USING, 1.2f, 0.7f);
@@ -92,7 +92,7 @@ public final class PlanGSpecials {
             case HEAVY_GUN -> {
                 LivingEntity t = Targets.nearestEnemy(p, 15);
                 if (t != null) {
-                    Engines.effect(t, SpecialRegistry.HEAVY_GUN.get(), HEAVY_TICKS, 0);
+                    Engines.effect(t, SpecialRegistry.HEAVY_GUN, HEAVY_TICKS, 0);
                     Targets.msg(t, "這把槍太重了！開鏡變慢、移動變慢", ChatFormatting.YELLOW);
                 }
                 sound(p, SoundEvents.ANVIL_LAND, 0.8f, 0.6f);
@@ -112,7 +112,7 @@ public final class PlanGSpecials {
             case VIEW_SWAP -> {
                 LivingEntity t = Targets.nearestEnemy(p, 25); // 沒有敵人也能用，不提示
                 if (t != null) {
-                    long end = p.server.getTickCount() + 120L;
+                    long end = p.level().getServer().getTickCount() + 120L;
                     SWAPS.add(new Swap(p.getUUID(), t.getUUID(), end));
                     swapView(p, t);
                     if (t instanceof ServerPlayer tp) swapView(tp, p);
@@ -135,18 +135,18 @@ public final class PlanGSpecials {
                 BlockPos g = BlockPos.containing(mark.x, mark.y + 1, mark.z);
                 for (int k = 0; k < 40 && level.getBlockState(g).isAir(); k++) g = g.below();
                 Vec3 ground = Vec3.atBottomCenterOf(g.above());
-                STRIKES.add(new Strike(level, p.getUUID(), ground, p.server.getTickCount()));
+                STRIKES.add(new Strike(level, p.getUUID(), ground, p.level().getServer().getTickCount()));
                 ZoneFx.zone(level, ground, ZoneFx.CYLINDER, 0.4, 31, ZoneFx.ORANGE, 60);
                 sound(p, SoundEvents.FIREWORK_ROCKET_LAUNCH, 1.5f, 0.7f);
             }
             case FIRE_WALL -> {
                 Vec3 dir = Vec3.directionFromRotation(0, p.getYRot());
-                WALLS.add(new Wall(level, p.getUUID(), p.position().add(dir.scale(1.0)), dir, p.server.getTickCount()));
+                WALLS.add(new Wall(level, p.getUUID(), p.position().add(dir.scale(1.0)), dir, p.level().getServer().getTickCount()));
                 sound(p, SoundEvents.BLAZE_SHOOT, 1.4f, 0.6f);
             }
             case PHASE_TUNNEL -> { if (!tunnel(p)) return false; }
             case REFLECT_SHIELD -> {
-                Engines.effect(p, SpecialRegistry.REFLECT_SHIELD.get(), 100, 0); // 5 秒
+                Engines.effect(p, SpecialRegistry.REFLECT_SHIELD, 100, 0); // 5 秒
                 sound(p, SoundEvents.BEACON_ACTIVATE, 1f, 1.8f);
             }
             case FAKE_CORPSE -> {
@@ -155,23 +155,23 @@ public final class PlanGSpecials {
                 if (level.getBlockState(pos).isAir()) {
                     level.setBlockAndUpdate(pos, com.provinggrounds.registry.PGBlocks.TOMBSTONE.get().defaultBlockState());
                     if (level.getBlockEntity(pos) instanceof com.provinggrounds.block.TombstoneBlockEntity t) {
-                        t.setOwner(p.getGameProfile().getName());
+                        t.setOwner(p.getGameProfile().name());
                         t.markFake(p.getUUID());
                         FAKE_TOMBS.add(new Fake(level, pos, p.getUUID()));
                     }
                 }
                 fakeKillFeed(p); // 偽造的陣亡播報：與大逃殺真的淘汰同一個擊殺資訊封包
                 p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY, 100, 0, false, false, false));
-                p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 100, 1, false, false, false));
-                CORPSE.put(p.getUUID(), p.server.getTickCount() + 100L);
+                p.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 100, 1, false, false, false));
+                CORPSE.put(p.getUUID(), p.level().getServer().getTickCount() + 100L);
                 sound(p, SoundEvents.WITHER_DEATH, 0.6f, 1.6f);
             }
             case XRAY -> {
-                XRAYS.put(p.getUUID(), p.server.getTickCount() + 400L); // 20 秒
+                XRAYS.put(p.getUUID(), p.level().getServer().getTickCount() + 400L); // 20 秒
                 sound(p, SoundEvents.SPYGLASS_USE, 1.2f, 1.2f);
             }
             case FAKE_SOUND -> {
-                ZONES.add(new Zone(level, type, p.position(), p.server.getTickCount() + 300L, p.getUUID(), Vec3.ZERO));
+                ZONES.add(new Zone(level, type, p.position(), p.level().getServer().getTickCount() + 300L, p.getUUID(), Vec3.ZERO));
                 sound(p, SoundEvents.NOTE_BLOCK_BIT.value(), 0.8f, 1.5f);
             }
             default -> { return false; }
@@ -256,7 +256,7 @@ public final class PlanGSpecials {
     private static final java.util.List<Wall> WALLS = new java.util.ArrayList<>();
     private static final java.util.Set<UUID> SLOWED = new java.util.HashSet<>();
     private static final net.minecraft.core.particles.DustParticleOptions BLUE =
-        new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.3f, 0.5f, 1f), 1.2f);
+        new net.minecraft.core.particles.DustParticleOptions(net.minecraft.util.ARGB.colorFromFloat(1f, 0.3f, 0.5f, 1f), 1.2f);
 
     /** 這條視線有沒有穿過火牆（AI 的 canSee 用；整面牆高 4 格）。 */
     public static boolean wallBlocks(ServerLevel level, Vec3 from, Vec3 to) {
@@ -322,7 +322,7 @@ public final class PlanGSpecials {
 
     /** 沿準心 3D 視線（含水平斜角與上下斜角）穿厚度 12 格以下的牆：通道截面寬 2、高 2。回傳 false = 沒有牆或太厚。 */
     private static boolean tunnel(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Vec3 eye = p.getEyePosition();
         Vec3 dir = p.getLookAngle().normalize();
         boolean alongX = Math.abs(dir.x) >= Math.abs(dir.z);
@@ -352,7 +352,7 @@ public final class PlanGSpecials {
                 return false;
             }
         }
-        long end = p.server.getTickCount() + 160L;
+        long end = p.level().getServer().getTickCount() + 160L;
         BlockPos exitBase = BlockPos.containing(eye.add(dir.scale(tEnd + 0.3))).below();
         Vec3 exitAt = Vec3.atBottomCenterOf(exitBase);
         for (BlockPos c : cells) {
@@ -372,7 +372,7 @@ public final class PlanGSpecials {
         var b = st.getBlock();
         return b instanceof net.minecraft.world.level.block.CarpetBlock || b instanceof net.minecraft.world.level.block.ButtonBlock
             || b instanceof net.minecraft.world.level.block.BasePressurePlateBlock || b instanceof net.minecraft.world.level.block.TorchBlock
-            || b instanceof net.minecraft.world.level.block.RedStoneWireBlock || b instanceof net.minecraft.world.level.block.BaseRailBlock
+            || b instanceof net.minecraft.world.level.block.RedstoneWireBlock || b instanceof net.minecraft.world.level.block.BaseRailBlock
             || b instanceof net.minecraft.world.level.block.LeverBlock;
     }
 
@@ -400,7 +400,7 @@ public final class PlanGSpecials {
         level.removeBlock(pos, false);
         Plan15Specials.stinkBurst(level, c.add(0, 0.5, 0), owner);
         for (int i = 0; i < 3; i++) FLASHES.add(new Flash(level, c.add((i - 1) * 0.8, 1.0, 0), level.getServer().getTickCount() + 2L + i * 3L));
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.2f, 1.2f);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.2f, 1.2f);
     }
 
     // ── 這不是我的視角 ───────────────────────────────────────────────────────
@@ -409,13 +409,13 @@ public final class PlanGSpecials {
     private static final java.util.List<Swap> SWAPS = new java.util.ArrayList<>();
 
     private static void swapView(ServerPlayer viewer, net.minecraft.world.entity.Entity target) {
-        Engines.effect(viewer, SpecialRegistry.VIEW_SWAP.get(), 130, 0);
+        Engines.effect(viewer, SpecialRegistry.VIEW_SWAP, 130, 0);
         if (!(viewer instanceof AiPlayer)) PGNetwork.sendTo(viewer, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, target.getId() + 1, 0));
     }
 
     private static void endSwapFor(@Nullable LivingEntity e) {
         if (!(e instanceof ServerPlayer sp)) return;
-        sp.removeEffect(SpecialRegistry.VIEW_SWAP.get());
+        sp.removeEffect(SpecialRegistry.VIEW_SWAP);
         if (!(sp instanceof AiPlayer)) PGNetwork.sendTo(sp, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, 0, 0));
     }
 
@@ -423,7 +423,7 @@ public final class PlanGSpecials {
         for (java.util.Iterator<Swap> it = SWAPS.iterator(); it.hasNext(); ) {
             Swap s = it.next();
             ServerPlayer a = server.getPlayerList().getPlayer(s.a());
-            LivingEntity b = a == null ? null : Targets.find(a.serverLevel(), s.b());
+            LivingEntity b = a == null ? null : Targets.find(a.level(), s.b());
             if (now >= s.end() || a == null || !a.isAlive() || b == null || !b.isAlive()) { // 時間到或任一方死亡：立刻還原
                 endSwapFor(a);
                 endSwapFor(b);
@@ -449,11 +449,11 @@ public final class PlanGSpecials {
 
     private static boolean launchDrone(ServerPlayer p) {
         if (DRONES.containsKey(p.getUUID())) { msg(p, "無人機還在飛", ChatFormatting.RED); return false; }
-        ServerLevel level = p.serverLevel();
-        var ent = net.minecraft.world.entity.EntityType.ALLAY.create(level);
+        ServerLevel level = p.level();
+        var ent = net.minecraft.world.entity.EntityTypes.ALLAY.create(level, net.minecraft.world.entity.EntitySpawnReason.MOB_SUMMONED);
         if (ent == null) return false;
         Vec3 at = p.getEyePosition().add(Vec3.directionFromRotation(p.getXRot(), p.getYRot()).scale(1.5));
-        ent.moveTo(at.x, at.y, at.z, p.getYRot(), p.getXRot());
+        ent.snapTo(at.x, at.y, at.z, p.getYRot(), p.getXRot());
         ent.setNoAi(true);
         ent.setNoGravity(true);
         ent.setSilent(true);
@@ -464,13 +464,13 @@ public final class PlanGSpecials {
         ent.setHealth(75);
         level.addFreshEntity(ent);
         boolean ai = p instanceof AiPlayer;
-        Drone d = new Drone(level, ent, p.server.getTickCount() + 200L, ai);
+        Drone d = new Drone(level, ent, p.level().getServer().getTickCount() + 200L, ai);
         d.yaw = p.getYRot();
         d.pitch = p.getXRot();
         DRONES.put(p.getUUID(), d);
         if (!ai) { // 本體進入遙控狀態：不能動，畫面換成無人機
-            Engines.effect(p, SpecialRegistry.ROOTED.get(), 210, 0);
-            Engines.effect(p, SpecialRegistry.DRONE_CTRL.get(), 210, 0);
+            Engines.effect(p, SpecialRegistry.ROOTED, 210, 0);
+            Engines.effect(p, SpecialRegistry.DRONE_CTRL, 210, 0);
             PGNetwork.sendTo(p, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, ent.getId() + 1, 0));
             msg(p, "遙控無人機：跳躍上升、蹲下下降、特殊道具鍵引爆", ChatFormatting.GREEN);
         }
@@ -482,13 +482,13 @@ public final class PlanGSpecials {
     public static boolean detonateDrone(ServerPlayer p) {
         Drone d = DRONES.get(p.getUUID());
         if (d == null || d.ai) return false;
-        long now = p.server.getTickCount();
+        long now = p.level().getServer().getTickCount();
         if (!d.ent.isRemoved()) {
             Vec3 at = d.ent.position();
             FLASHES.add(new Flash(d.level, at, now + 20L));
             BOOMS.add(new Boom(d.level, at, now + 20L, p.getUUID()));
         }
-        endDrone(p.getUUID(), d, p.server);
+        endDrone(p.getUUID(), d, p.level().getServer());
         return true;
     }
 
@@ -506,8 +506,8 @@ public final class PlanGSpecials {
         if (!d.ent.isRemoved()) d.ent.discard();
         ServerPlayer p = server.getPlayerList().getPlayer(owner);
         if (p != null && !d.ai) {
-            p.removeEffect(SpecialRegistry.ROOTED.get());
-            p.removeEffect(SpecialRegistry.DRONE_CTRL.get());
+            p.removeEffect(SpecialRegistry.ROOTED);
+            p.removeEffect(SpecialRegistry.DRONE_CTRL);
             PGNetwork.sendTo(p, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CAMERA, 0, 0));
         }
     }
@@ -602,7 +602,7 @@ public final class PlanGSpecials {
             s.spawned++;
             var chicken = com.provinggrounds.special.entity.BoomMelonEntity.create(s.level); // 自訂實體，不走原版生成管線
             var r = s.level.getRandom();
-            chicken.moveTo(s.ground.x + off[0], s.ground.y + STRIKE_HEIGHT, s.ground.z + off[1], r.nextFloat() * 360, 0);
+            chicken.snapTo(s.ground.x + off[0], s.ground.y + STRIKE_HEIGHT, s.ground.z + off[1], r.nextFloat() * 360, 0);
             chicken.setCustomName(net.minecraft.network.chat.Component.literal("阿拉花瓜").withStyle(ChatFormatting.RED));
             chicken.setCustomNameVisible(true);
             chicken.setPersistenceRequired();
@@ -659,7 +659,7 @@ public final class PlanGSpecials {
     /** 節點黏上方塊：第一個等第二個；第二個在 10 格內且中間沒方塊擋住就連成絆線。 */
     public static void nodeLanded(ServerLevel level, SpecialType type, Vec3 at, net.minecraft.core.Direction face, @Nullable ServerPlayer owner) {
         if (owner == null) return;
-        Vec3 pos = at.add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.12)).subtract(0, face == net.minecraft.core.Direction.UP ? 0.12 : 0, 0);
+        Vec3 pos = at.add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.12)).subtract(0, face == net.minecraft.core.Direction.UP ? 0.12 : 0, 0);
         var node = com.provinggrounds.special.entity.MineEntity.create(level, type, owner, pos);
         level.addFreshEntity(node);
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_ATTACH, SoundSource.PLAYERS, 1f, 1.4f);
@@ -782,7 +782,7 @@ public final class PlanGSpecials {
     /** 死屍偽裝（計畫書 H 二-11）：用大逃殺標準的擊殺資訊封包（KillFeedPacket）播一則假陣亡，假擊殺者隨機取一位場上敵人。 */
     private static void fakeKillFeed(ServerPlayer victim) {
         java.util.List<ServerPlayer> foes = new java.util.ArrayList<>();
-        for (ServerPlayer o : victim.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer o : victim.level().getServer().getPlayerList().getPlayers()) {
             if (o == victim || !o.isAlive() || o.isSpectator()) continue;
             if (com.provinggrounds.core.TeamManager.get().isSameTeam(o, victim)) continue;
             foes.add(o);
@@ -791,20 +791,20 @@ public final class PlanGSpecials {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         int flags = killer == null ? 0 : com.provinggrounds.network.KillNoticePacket.flags(victim.getRandom().nextInt(4) == 0);
         PGNetwork.sendToAll(new com.provinggrounds.network.KillFeedPacket(
-            killer != null ? killer.getGameProfile().getName() : "", killer != null ? br.colorOf(killer.getUUID()) : 0xFFFFFF,
-            victim.getGameProfile().getName(), br.colorOf(victim.getUUID()), false, flags));
+            killer != null ? killer.getGameProfile().name() : "", killer != null ? br.colorOf(killer.getUUID()) : 0xFFFFFF,
+            victim.getGameProfile().name(), br.colorOf(victim.getUUID()), false, flags));
     }
 
     /** 敵人打開假墓碑：發光 3 秒、震盪 3 秒，假墓碑消失。 */
     public static void fakeCorpseOpened(ServerPlayer opener, BlockPos pos, @Nullable UUID owner) {
-        ServerLevel level = opener.serverLevel();
+        ServerLevel level = opener.level();
         ServerPlayer o = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
         if (o != null && Engines.ally(o, opener)) return;
         GlowManager.add(opener, GlowManager.Audience.ALL, null, false, 3.0);
         Engines.concuss(opener, 60);
         level.removeBlock(pos, false);
         FAKE_TOMBS.removeIf(f -> f.pos().equals(pos));
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.5f);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1f, 1.5f);
     }
 
     /** 開槍、使用物品、打到人：隱身解除。 */
@@ -824,15 +824,15 @@ public final class PlanGSpecials {
         });
     }
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent
-    public static void onUseItem(net.minecraftforge.event.entity.living.LivingEntityUseItemEvent.Start event) {
-        if (!event.getEntity().level().isClientSide) breakCorpseCloak(event.getEntity());
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onUseItem(net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent.Start event) {
+        if (!event.getEntity().level().isClientSide()) breakCorpseCloak(event.getEntity());
     }
 
     private static void tickCorpseAndXray(MinecraftServer server, long now) {
         if (!shootHooked) { // 開槍的通知（只註冊一次）
             shootHooked = true;
-            GunCompat.onShoot(shooter -> { if (!shooter.level().isClientSide) breakCorpseCloak(shooter); });
+            GunCompat.onShoot(shooter -> { if (!shooter.level().isClientSide()) breakCorpseCloak(shooter); });
         }
         CORPSE.entrySet().removeIf(e -> {
             if (e.getValue() > now) return false;
@@ -846,7 +846,7 @@ public final class PlanGSpecials {
         for (Map.Entry<UUID, Long> en : XRAYS.entrySet()) {
             ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
             if (p == null || !p.isAlive()) continue;
-            for (LivingEntity t : Targets.around(p.serverLevel(), p.position(), 20)) {
+            for (LivingEntity t : Targets.around(p.level(), p.position(), 20)) {
                 if (t == p || t.getDeltaMovement().horizontalDistanceSqr() < 0.0004 && Math.abs(t.getY() - t.yOld) < 0.05) continue; // 不動的不顯示
                 if (t instanceof AiPlayer) {
                     // AI 不會被「看」，但要讓它知道自己被透視也沒意義；照一般玩家處理
@@ -863,10 +863,10 @@ public final class PlanGSpecials {
     private static boolean reflecting;
 
     /** 正面（±60 度）打來的傷害全部取消，原封不動丟回攻擊者身上。 */
-    @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
-    public static void onAttack(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
+    @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onAttack(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
         LivingEntity victim = event.getEntity();
-        if (reflecting || event.getAmount() <= 0 || victim.level().isClientSide || !victim.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) return;
+        if (reflecting || event.getAmount() <= 0 || victim.level().isClientSide() || !victim.hasEffect(SpecialRegistry.REFLECT_SHIELD)) return;
         var src = event.getSource();
         net.minecraft.world.entity.Entity origin = src.getDirectEntity() != null ? src.getDirectEntity() : src.getEntity();
         Vec3 from = origin != null ? origin.position() : src.getSourcePosition();
@@ -890,7 +890,7 @@ public final class PlanGSpecials {
     private static void tickShields(MinecraftServer server, long now) {
         if (now % 3 != 0) return;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (!p.hasEffect(SpecialRegistry.REFLECT_SHIELD.get())) continue;
+            if (!p.hasEffect(SpecialRegistry.REFLECT_SHIELD)) continue;
             Vec3 f = Vec3.directionFromRotation(0, p.getYHeadRot());
             Vec3 side = new Vec3(-f.z, 0, f.x);
         }
@@ -908,7 +908,7 @@ public final class PlanGSpecials {
         if (ZONES.isEmpty()) return;
         for (Zone z : ZONES) { // 升空風場結束：送停止音效封包，風聲立刻消失
             if (z.kind() == SpecialType.UPDRAFT && z.end() <= now) {
-                var stop = new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(SoundEvents.ELYTRA_FLYING.getLocation(), SoundSource.PLAYERS);
+                var stop = new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(SoundEvents.ELYTRA_FLYING.location(), SoundSource.PLAYERS);
                 for (ServerPlayer sp : z.level().players()) if (sp.distanceToSqr(z.c().x, z.c().y, z.c().z) < 64 * 64) sp.connection.send(stop);
             }
         }
@@ -926,7 +926,7 @@ public final class PlanGSpecials {
                         Vec3 v = t.getDeltaMovement();
                         com.provinggrounds.events.BulletHitEvents.allow(t);
                         t.setDeltaMovement(v.x, Math.min(0.45, v.y + 0.075), v.z); // 每 tick 往上 0.075（約 1.5 格／秒²）；水平完全自由、離柱就掉下去
-                        t.hurtMarked = true;
+                        t.needsSync = true;
                         t.fallDistance = 0;
                     }
                 }
@@ -940,7 +940,7 @@ public final class PlanGSpecials {
                         com.provinggrounds.events.BulletHitEvents.allow(t);
                         Vec3 v = t.getDeltaMovement();
                         t.setDeltaMovement(v.x, 2.05, v.z); // 比以前多彈 7 格（約 16 格高）
-                        t.hurtMarked = true;
+                        t.needsSync = true;
                         t.fallDistance = 0;
                         if (t instanceof ServerPlayer sp) SpecialWorld.noFallFor(sp, 200);
 
@@ -953,7 +953,7 @@ public final class PlanGSpecials {
                         double dx = t.getX() - c.x, dz = t.getZ() - c.z;
                         if (dx * dx + dz * dz > 5 * 5 || Math.abs(t.getY() - c.y) > 2.5 || !t.onGround()) continue;
                         // 計畫書 H 二-5：冰上套用跟溜冰鞋完全相同的滑行物理（短效果每 5 tick 續上，離開範圍約 0.35 秒內恢復）；腳下碎冰與踩冰聲
-                        t.addEffect(new MobEffectInstance(SpecialRegistry.ICE_SKATES.get(), 7, 0, false, false, false));
+                        t.addEffect(new MobEffectInstance(SpecialRegistry.ICE_SKATES, 7, 0, false, false, false));
                         if (t.getDeltaMovement().horizontalDistanceSqr() > 0.0004) {
                             level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 0.6f, 1.6f);
                         }
@@ -964,11 +964,11 @@ public final class PlanGSpecials {
                     var r = level.getRandom();
                     double a = r.nextDouble() * Math.PI * 2, d = 3 + r.nextDouble() * 12;
                     Vec3 at = c.add(Math.cos(a) * d, 0, Math.sin(a) * d);
-                    var s = switch (r.nextInt(4)) {
+                    net.minecraft.sounds.SoundEvent s = switch (r.nextInt(4)) {
                         case 0 -> SoundEvents.STONE_STEP;
                         case 1 -> SoundEvents.PLAYER_SMALL_FALL;
-                        case 2 -> SoundEvents.CROSSBOW_LOADING_MIDDLE;
-                        default -> SoundEvents.GENERIC_EAT;
+                        case 2 -> SoundEvents.CROSSBOW_LOADING_MIDDLE.value();
+                        default -> SoundEvents.GENERIC_EAT.value();
                     };
                     level.playSound(null, at.x, at.y, at.z, s, SoundSource.PLAYERS, 1.1f, 0.9f + r.nextFloat() * 0.3f);
                     ServerPlayer owner = z.owner() == null ? null : server.getPlayerList().getPlayer(z.owner());
@@ -983,7 +983,7 @@ public final class PlanGSpecials {
     public static void tickBlackHole(ServerLevel level, net.minecraft.world.entity.Entity core) {
         if (core.tickCount >= 200) { // 計畫書 H 二-8：坍縮銷毀瞬間，送停止音效封包給附近玩家，環境音立刻停掉
             var stop = new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
-                net.minecraft.sounds.SoundEvents.PORTAL_AMBIENT.getLocation(), SoundSource.PLAYERS);
+                net.minecraft.sounds.SoundEvents.PORTAL_AMBIENT.location(), SoundSource.PLAYERS);
             for (ServerPlayer sp : level.players()) if (sp.distanceToSqr(core) < 64 * 64) sp.connection.send(stop);
             core.discard();
             return;
@@ -1003,7 +1003,7 @@ public final class PlanGSpecials {
             if (v.length() > 1.5) v = v.normalize().scale(1.5);
             com.provinggrounds.events.BulletHitEvents.allow(e);
             e.setDeltaMovement(v);
-            e.hurtMarked = true;
+            e.needsSync = true;
             e.fallDistance = 0;
         }
         if (core.tickCount % 20 == 0) level.playSound(null, c.x, c.y, c.z, SoundEvents.PORTAL_AMBIENT, SoundSource.PLAYERS, 1.2f, 0.5f);
@@ -1015,7 +1015,7 @@ public final class PlanGSpecials {
 
     /** 震盪聲波彈落地：半徑 8 格內所有人螢幕震盪 3 秒、耳鳴 10 秒（用閃光彈的耳鳴效果；AI 因此聽不到腳步與槍聲）。 */
     public static void sonicBurst(ServerLevel level, Vec3 at) {
-        MobEffect deaf = SpecialRegistry.CONCUSSION.get();
+        net.minecraft.core.Holder<MobEffect> deaf = SpecialRegistry.CONCUSSION;
         for (LivingEntity t : Targets.around(level, at, 8)) {
             if (deaf != null) t.addEffect(new MobEffectInstance(deaf, 200, 0, false, false, true)); // 耳鳴 10 秒
             else Engines.concuss(t, 200); // 沒有槍械模組：退而求其次用震盪
@@ -1032,14 +1032,14 @@ public final class PlanGSpecials {
         long now = server.getTickCount();
         if (now % 2 == 0) { // 盲狙：把玩家身上殘留的開鏡狀態關掉（AI 在 PgGunOps.aim 擋）
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (!(p instanceof AiPlayer) && p.hasEffect(SpecialRegistry.NO_ADS.get())) PgGunOps.aim(p, false);
+                if (!(p instanceof AiPlayer) && p.hasEffect(SpecialRegistry.NO_ADS)) PgGunOps.aim(p, false);
             }
         }
         tickZones(server, now);
         if (now % 5 != 0) return;
         Map<UUID, Integer> flags = new HashMap<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            int f = p.hasEffect(SpecialRegistry.BIG_HEAD.get()) ? FLAG_BIG_HEAD : 0;
+            int f = p.hasEffect(SpecialRegistry.BIG_HEAD) ? FLAG_BIG_HEAD : 0;
             if (f != 0) flags.put(p.getUUID(), f);
         }
         int hash = flags.hashCode();
@@ -1054,7 +1054,7 @@ public final class PlanGSpecials {
         for (Swap s : new java.util.ArrayList<>(SWAPS)) {
             ServerPlayer a = server.getPlayerList().getPlayer(s.a());
             endSwapFor(a);
-            if (a != null) endSwapFor(Targets.find(a.serverLevel(), s.b()));
+            if (a != null) endSwapFor(Targets.find(a.level(), s.b()));
         }
         SWAPS.clear();
         for (var en : new HashMap<>(DRONES).entrySet()) endDrone(en.getKey(), en.getValue(), server);
@@ -1075,7 +1075,7 @@ public final class PlanGSpecials {
         SLOWED.clear();
         ZONES.clear();
         PAD_COOL.clear();
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) for (MobEffect e : effects()) p.removeEffect(e);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) for (net.minecraft.core.Holder<MobEffect> e : effects()) p.removeEffect(e);
         lastFlagsHash = 0;
         PGNetwork.sendToAll(new PlayerFlagsPacket(Map.of()));
     }

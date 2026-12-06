@@ -6,7 +6,6 @@ import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Set;
@@ -122,7 +121,7 @@ final class AiItems {
 
     static String throwableId(ItemStack s) {
         if (s == null || s.isEmpty() || !s.is(HotbarRules.THROWABLE)) return "";
-        var key = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem());
+        var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem());
         return key == null ? "" : key.toString();
     }
 

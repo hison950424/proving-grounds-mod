@@ -41,7 +41,7 @@ public final class GlowManager {
 
     /** notify = false：被發光的人不會收到提示（雷達脈衝：計畫書寫明「敵人不會被通知」）。 */
     public static void add(ServerPlayer target, Audience audience, @Nullable ServerPlayer user, boolean map, double seconds, boolean notify) {
-        long end = target.server.getTickCount() + Math.round(seconds * 20);
+        long end = target.level().getServer().getTickCount() + Math.round(seconds * 20);
         GLOWS.add(new Glow(target.getUUID(), audience, user == null ? null : user.getUUID(), map, end));
         dirty = true;
         if (!notify) return;
@@ -50,10 +50,10 @@ public final class GlowManager {
             case ONE -> "敵人";
             case TEAM -> "敵方整隊";
         };
-        target.displayClientMessage(Component.literal(map
+        target.sendOverlayMessage(Component.literal(map
                 ? "⚠ 你被強力發光了：" + who + "看得到你，連地圖都顯示你的位置（" + (int) Math.ceil(seconds) + " 秒）"
                 : "⚠ 你被發光了：" + who + "看得到你的外框（不顯示在地圖，" + (int) Math.ceil(seconds) + " 秒）")
-            .withStyle(ChatFormatting.GOLD), true);
+            .withStyle(ChatFormatting.GOLD));
     }
 
     public static void clearAll(MinecraftServer server) {
@@ -133,7 +133,7 @@ public final class GlowManager {
         TeamManager teams = TeamManager.get();
         List<ServerPlayer> out = new ArrayList<>();
         boolean inPlay = br.isInPlay();
-        for (ServerPlayer p : user.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer p : user.level().getServer().getPlayerList().getPlayers()) {
             if (p == user || p.isSpectator()) continue;
             if (inPlay && !br.isAliveParticipant(p.getUUID())) continue; // 對局外（測試）：線上的其他玩家都算
             if (teams.isSameTeam(p.getUUID(), user.getUUID())) continue;

@@ -6,7 +6,7 @@ import com.provinggrounds.network.ActionSoundSyncPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 
 /**
@@ -17,7 +17,7 @@ public final class ClientActionSound {
 
     private ClientActionSound() {}
 
-    public static void report(Entity entity, ResourceLocation sound, float volume, float pitch) {
+    public static void report(Entity entity, Identifier sound, float volume, float pitch) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null || entity != p || sound == null || !p.isUsingItem()) return;
         if (!ActionSounds.isMedical(p.getUseItem()) && !ActionSounds.isThrowable(p.getUseItem())) return;
@@ -29,7 +29,7 @@ public final class ClientActionSound {
         if (mc.level == null) return;
         Entity entity = mc.level.getEntity(packet.entityId());
         if (entity == null || packet.sound() == null) return;
-        var sound = net.minecraftforge.registries.ForgeRegistries.SOUND_EVENTS.getValue(packet.sound());
+        var sound = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getValue(packet.sound());
         if (sound == null) return;
         mc.level.playLocalSound(entity.getX(), entity.getY(), entity.getZ(), sound,
             net.minecraft.sounds.SoundSource.PLAYERS, packet.volume(), packet.pitch(), false);

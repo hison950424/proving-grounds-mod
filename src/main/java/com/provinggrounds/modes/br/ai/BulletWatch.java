@@ -7,11 +7,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.*;
 
@@ -20,7 +20,7 @@ import java.util.*;
  * 目的: 追蹤 原生子彈（只看類別名稱）：沒打中但從非友軍 AI 身邊 2.5 格內掠過時通知那位 AI；
  *       同時記下誰剛開了沒裝消音器的槍（AI 看到槍口火光會立刻認出人）。執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class BulletWatch {
 
     private static final class Flight {
@@ -50,7 +50,7 @@ public final class BulletWatch {
     /** 原生槍械開火時紀錄未消音槍口火光，供 AI 感知系統偵測射擊者位置。 */
     public static void onNativeShotFired(net.minecraft.world.entity.LivingEntity shooter, boolean silenced) {
         if (shooter == null || shooter.level().isClientSide() || AiManager.all().isEmpty()) return;
-        var server = shooter.getServer();
+        var server = shooter.level().getServer();
         if (server != null && !silenced) {
             FLASH.put(shooter.getUUID(), server.getTickCount());
         }
@@ -62,13 +62,13 @@ public final class BulletWatch {
         Entity e = event.getEntity();
         if (!(e instanceof Projectile bullet) || !(bullet.getOwner() instanceof ServerPlayer shooter)) return;
         boolean silenced = GunCompat.isSilenced(shooter.getMainHandItem());
-        if (!silenced) FLASH.put(shooter.getUUID(), shooter.server.getTickCount());
+        if (!silenced) FLASH.put(shooter.getUUID(), shooter.level().getServer().getTickCount());
         FLYING.put(e, new Flight(shooter, silenced, e.position()));
     }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || FLYING.isEmpty()) return;
+    public static void onTick(ServerTickEvent.Post event) {
+        if (FLYING.isEmpty()) return;
         double radius = AiConfig.whizRadius();
         TeamManager teams = TeamManager.get();
         for (Iterator<Map.Entry<Entity, Flight>> it = FLYING.entrySet().iterator(); it.hasNext(); ) {

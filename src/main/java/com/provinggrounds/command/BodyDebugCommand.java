@@ -13,9 +13,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: BodyDebugCommand.java
@@ -24,14 +24,14 @@ import net.minecraftforge.fml.common.Mod;
  *   /pg debug body return <玩家>  模擬回歸（跟真的重新登入一樣的流程）
  *   /pg debug body kill <玩家>    直接擊殺他的分身
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class BodyDebugCommand {
 
     private BodyDebugCommand() {}
 
     @SubscribeEvent
     public static void onRegister(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("pg").then(Commands.literal("debug").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("pg").then(Commands.literal("debug").requires(com.provinggrounds.core.PgServerCompat::hasOp)
             .then(Commands.literal("body")
                 .then(Commands.literal("spawn").then(Commands.argument("player", EntityArgument.player()).executes(BodyDebugCommand::spawn)))
                 .then(Commands.literal("return").then(Commands.argument("player", EntityArgument.player()).executes(BodyDebugCommand::back)))
@@ -47,23 +47,23 @@ public final class BodyDebugCommand {
     private static int spawn(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer p = EntityArgument.getPlayer(ctx, "player");
         boolean ok = BattleRoyaleMode.get().debugGoOffline(p) || ArenaManager.debugGoOffline(p);
-        return reply(ctx.getSource(), ok, "已讓 " + p.getGameProfile().getName() + " 模擬掉線（原地留下分身）",
+        return reply(ctx.getSource(), ok, "已讓 " + p.getGameProfile().name() + " 模擬掉線（原地留下分身）",
             "沒有進行中的比賽，或這位玩家不是存活的參賽者、已經在掉線中");
     }
 
     private static int back(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer p = EntityArgument.getPlayer(ctx, "player");
-        if (DisconnectBodies.get(p.server, p.getUUID()) == null) return reply(ctx.getSource(), false, "", "這位玩家沒有分身");
+        if (DisconnectBodies.get(p.level().getServer(), p.getUUID()) == null) return reply(ctx.getSource(), false, "", "這位玩家沒有分身");
         boolean ok = BattleRoyaleMode.get().returnFromOffline(p) || ArenaManager.debugReturn(p);
-        return reply(ctx.getSource(), ok, p.getGameProfile().getName() + " 已模擬回歸", "回歸失敗（比賽已經結束？）");
+        return reply(ctx.getSource(), ok, p.getGameProfile().name() + " 已模擬回歸", "回歸失敗（比賽已經結束？）");
     }
 
     private static int kill(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer p = EntityArgument.getPlayer(ctx, "player");
-        DecoyEntity body = DisconnectBodies.bodyOf(p.server, p.getUUID());
+        DecoyEntity body = DisconnectBodies.bodyOf(p.level().getServer(), p.getUUID());
         if (body == null) return reply(ctx.getSource(), false, "", "找不到這位玩家的分身（沒有分身、或分身所在的區塊沒有載入）");
         ServerPlayer by = ctx.getSource().getEntity() instanceof ServerPlayer s && s != p ? s : null;
         body.hurt(by != null ? body.damageSources().playerAttack(by) : body.damageSources().genericKill(), Float.MAX_VALUE);
-        return reply(ctx.getSource(), true, "已擊殺 " + p.getGameProfile().getName() + " 的分身", "");
+        return reply(ctx.getSource(), true, "已擊殺 " + p.getGameProfile().name() + " 的分身", "");
     }
 }

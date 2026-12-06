@@ -1,6 +1,6 @@
 package com.provinggrounds.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
 
@@ -12,11 +12,11 @@ import java.util.List;
  */
 public class PGConfig {
 
-    public static final ForgeConfigSpec SERVER_SPEC;
+    public static final ModConfigSpec SERVER_SPEC;
     public static final PGConfig SERVER;
 
     static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         SERVER = new PGConfig(builder);
         SERVER_SPEC = builder.build();
     }
@@ -25,207 +25,207 @@ public class PGConfig {
     public static final double VANILLA_SPRINT_SPEED = 5.612;
 
     // ── 大廳 ──────────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue lobbyCountdownSeconds;
-    public final ForgeConfigSpec.IntValue minPlayersToStart;
-    public final ForgeConfigSpec.IntValue forceStartSeconds;
-    public final ForgeConfigSpec.DoubleValue endSoundVolume;
-    public final ForgeConfigSpec.BooleanValue friendlyFireDefault;
+    public final ModConfigSpec.IntValue lobbyCountdownSeconds;
+    public final ModConfigSpec.IntValue minPlayersToStart;
+    public final ModConfigSpec.IntValue forceStartSeconds;
+    public final ModConfigSpec.DoubleValue endSoundVolume;
+    public final ModConfigSpec.BooleanValue friendlyFireDefault;
 
     // ── BR：縮圈 ──────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue brGameDurationSeconds;
-    public final ForgeConfigSpec.IntValue brCircleWarnSeconds;
-    public final ForgeConfigSpec.DoubleValue brAiKiteHpRatio;
-    public final ForgeConfigSpec.IntValue brAiDangerZoneSeconds;
-    public final ForgeConfigSpec.BooleanValue brAiCrouchSpam, brAiVelocityLead, brAiCornerPreaim, brAiThirsting, brAiDiscipline;
-    public final ForgeConfigSpec.DoubleValue brAiAimJitter, brAiPeekRetreatDamage, brAiCornerRange, brAiThirstThreatRange,
+    public final ModConfigSpec.IntValue brGameDurationSeconds;
+    public final ModConfigSpec.IntValue brCircleWarnSeconds;
+    public final ModConfigSpec.DoubleValue brAiKiteHpRatio;
+    public final ModConfigSpec.IntValue brAiDangerZoneSeconds;
+    public final ModConfigSpec.BooleanValue brAiCrouchSpam, brAiVelocityLead, brAiCornerPreaim, brAiThirsting, brAiDiscipline;
+    public final ModConfigSpec.DoubleValue brAiAimJitter, brAiPeekRetreatDamage, brAiCornerRange, brAiThirstThreatRange,
         brAiBaitRange, brAiDisciplineRadius, brAiDisciplineRange;
-    public final ForgeConfigSpec.IntValue brAiDisciplineStage;
-    public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
-    public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
-    public final ForgeConfigSpec.BooleanValue brAiPlaybook;
-    public final ForgeConfigSpec.DoubleValue brAiZoneSingle, brAiZoneWindow, brAiZoneHealth, brAiRetreatHealth, brAiPressHealth,
+    public final ModConfigSpec.IntValue brAiDisciplineStage;
+    public final ModConfigSpec.IntValue brAiCorpseLootTicks;
+    public final ModConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
+    public final ModConfigSpec.BooleanValue brAiPlaybook;
+    public final ModConfigSpec.DoubleValue brAiZoneSingle, brAiZoneWindow, brAiZoneHealth, brAiRetreatHealth, brAiPressHealth,
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
-    public final ForgeConfigSpec.IntValue brAiZoneSeconds;
-    public final ForgeConfigSpec.IntValue brAiLockCooldown;
-    public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
+    public final ModConfigSpec.IntValue brAiZoneSeconds;
+    public final ModConfigSpec.IntValue brAiLockCooldown;
+    public final ModConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
-    public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
-    public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
-    public final ForgeConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
+    public final ModConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
+    public final ModConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
+    public final ModConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
         brAiForbiddenRadius, brAiForbiddenRelease;
-    public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
-    public final ForgeConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
-    public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks, brAiCqcMemory;
-    public final ForgeConfigSpec.DoubleValue brAiCqcSwitchMargin;
-    public final ForgeConfigSpec.DoubleValue brAiSmokeCenterRatio, brAiLightThrowRange, brAiCoverCrouchHeight, brAiCoverDownedHeight,
+    public final ModConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
+    public final ModConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
+    public final ModConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks, brAiCqcMemory;
+    public final ModConfigSpec.DoubleValue brAiCqcSwitchMargin;
+    public final ModConfigSpec.DoubleValue brAiSmokeCenterRatio, brAiLightThrowRange, brAiCoverCrouchHeight, brAiCoverDownedHeight,
         brAiIntelDecay, brAiIntelMinConfidence;
-    public final ForgeConfigSpec.IntValue brAiIntelMemory;
-    public final ForgeConfigSpec.DoubleValue brAiDropExclusive, brAiDropLateralMin, brAiDropLateralMax, brAiDropMaxDistance, brAiDropDive;
-    public final ForgeConfigSpec.IntValue brAiDropSpacing;
-    public final ForgeConfigSpec.DoubleValue brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
-    public final ForgeConfigSpec.IntValue brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
-    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
-    public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
-    public final ForgeConfigSpec.DoubleValue brAiFanOffset, brAiCoverInset, brAiCoverArrive, brAiCoverConfidence,
+    public final ModConfigSpec.IntValue brAiIntelMemory;
+    public final ModConfigSpec.DoubleValue brAiDropExclusive, brAiDropLateralMin, brAiDropLateralMax, brAiDropMaxDistance, brAiDropDive;
+    public final ModConfigSpec.IntValue brAiDropSpacing;
+    public final ModConfigSpec.DoubleValue brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
+    public final ModConfigSpec.IntValue brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
+    public final ModConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
+    public final ModConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
+    public final ModConfigSpec.DoubleValue brAiFanOffset, brAiCoverInset, brAiCoverArrive, brAiCoverConfidence,
         brAiHealSafeDistance, brAiHealBreach;
-    public final ForgeConfigSpec.IntValue brAiHealTimeout;
-    public final ForgeConfigSpec.IntValue brMatchTime;
-    public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
-    public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
-    public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
-    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> airdropScopes;
-    public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
-    public final ForgeConfigSpec.DoubleValue weaponTtkRifle, weaponTtkSmg, weaponTtkLmg, weaponDamageScale,
+    public final ModConfigSpec.IntValue brAiHealTimeout;
+    public final ModConfigSpec.IntValue brMatchTime;
+    public final ModConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
+    public final ModConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
+    public final ModConfigSpec.DoubleValue airdropNetheriteChance;
+    public final ModConfigSpec.ConfigValue<java.util.List<? extends String>> airdropScopes;
+    public final ModConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
+    public final ModConfigSpec.DoubleValue weaponTtkRifle, weaponTtkSmg, weaponTtkLmg, weaponDamageScale,
         weaponShotgunFullRange, weaponSniperHeadMax;
-    public final ForgeConfigSpec.BooleanValue weaponKeepSniperLegacy;
-    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> weaponTtkWhitelist;
-    public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
-    public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
-    public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
-    public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
-    public final ForgeConfigSpec.IntValue brFastFinalHold, brStandardFinalHold, brSlowFinalHold, brCustomFinalHold;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Double>> brFastRatios;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Double>> brStandardRatios;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Double>> brSlowRatios;
-    public final ForgeConfigSpec.IntValue brFastInterval;
-    public final ForgeConfigSpec.IntValue brStandardInterval;
-    public final ForgeConfigSpec.IntValue brSlowInterval;
-    public final ForgeConfigSpec.DoubleValue brDamageBase;
-    public final ForgeConfigSpec.DoubleValue brDamagePerStage;
+    public final ModConfigSpec.BooleanValue weaponKeepSniperLegacy;
+    public final ModConfigSpec.ConfigValue<java.util.List<? extends String>> weaponTtkWhitelist;
+    public final ModConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
+    public final ModConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
+    public final ModConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
+    public final ModConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
+    public final ModConfigSpec.IntValue brFastFinalHold, brStandardFinalHold, brSlowFinalHold, brCustomFinalHold;
+    public final ModConfigSpec.ConfigValue<List<? extends Double>> brFastRatios;
+    public final ModConfigSpec.ConfigValue<List<? extends Double>> brStandardRatios;
+    public final ModConfigSpec.ConfigValue<List<? extends Double>> brSlowRatios;
+    public final ModConfigSpec.IntValue brFastInterval;
+    public final ModConfigSpec.IntValue brStandardInterval;
+    public final ModConfigSpec.IntValue brSlowInterval;
+    public final ModConfigSpec.DoubleValue brDamageBase;
+    public final ModConfigSpec.DoubleValue brDamagePerStage;
 
     // ── BR：飛機與跳傘 ─────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue brPlaneHeight;
-    public final ForgeConfigSpec.DoubleValue brPlaneSpeed;
-    public final ForgeConfigSpec.IntValue boardLockSeconds;
-    public final ForgeConfigSpec.IntValue jumpInvisibleSeconds;
+    public final ModConfigSpec.IntValue brPlaneHeight;
+    public final ModConfigSpec.DoubleValue brPlaneSpeed;
+    public final ModConfigSpec.IntValue boardLockSeconds;
+    public final ModConfigSpec.IntValue jumpInvisibleSeconds;
     // 跳傘（計畫書 B1）
-    public final ForgeConfigSpec.DoubleValue skydiveAutoChuteHeight, chuteSink, chuteHorizontal, glidePitchUpMax, chuteDrift, glideMaxSpeed;
-    public final ForgeConfigSpec.BooleanValue hotbarRulesEnabled;
-    public final ForgeConfigSpec.DoubleValue wheelHoldSeconds;
-    public final ForgeConfigSpec.BooleanValue uiWalkAllowed;
-    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> randomMelee;
-    public final ForgeConfigSpec.IntValue backpackColumns;
-    public final ForgeConfigSpec.DoubleValue mvpKill, mvpAssist, mvpDamagePerPoint, mvpRevive, mvpAltar, mvpWinBonus;
-    public final ForgeConfigSpec.DoubleValue adminTextDeleteRange, adminSpawnViewRange;
-    public final ForgeConfigSpec.IntValue adminTextUndoMax;
-    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> respawnKitItems;
+    public final ModConfigSpec.DoubleValue skydiveAutoChuteHeight, chuteSink, chuteHorizontal, glidePitchUpMax, chuteDrift, glideMaxSpeed;
+    public final ModConfigSpec.BooleanValue hotbarRulesEnabled;
+    public final ModConfigSpec.DoubleValue wheelHoldSeconds;
+    public final ModConfigSpec.BooleanValue uiWalkAllowed;
+    public final ModConfigSpec.ConfigValue<java.util.List<? extends String>> randomMelee;
+    public final ModConfigSpec.IntValue backpackColumns;
+    public final ModConfigSpec.DoubleValue mvpKill, mvpAssist, mvpDamagePerPoint, mvpRevive, mvpAltar, mvpWinBonus;
+    public final ModConfigSpec.DoubleValue adminTextDeleteRange, adminSpawnViewRange;
+    public final ModConfigSpec.IntValue adminTextUndoMax;
+    public final ModConfigSpec.ConfigValue<java.util.List<? extends String>> respawnKitItems;
 
     // ── BR：移動 ──────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.DoubleValue brSpeedMultiplier, brMeleeSpeedMultiplier;
-    public final ForgeConfigSpec.IntValue brExplosionBlockDamage;
-    public final ForgeConfigSpec.IntValue brCustomStages, brCustomInterval, brCustomFirstWait, brCustomFinal;
-    public final ForgeConfigSpec.DoubleValue brCustomSpeed;
-    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> meleeDrawTicks;
-    public final ForgeConfigSpec.IntValue meleeDrawTicksDefault;
-    public final ForgeConfigSpec.DoubleValue brJumpHeight;
+    public final ModConfigSpec.DoubleValue brSpeedMultiplier, brMeleeSpeedMultiplier;
+    public final ModConfigSpec.IntValue brExplosionBlockDamage;
+    public final ModConfigSpec.IntValue brCustomStages, brCustomInterval, brCustomFirstWait, brCustomFinal;
+    public final ModConfigSpec.DoubleValue brCustomSpeed;
+    public final ModConfigSpec.ConfigValue<java.util.List<? extends String>> meleeDrawTicks;
+    public final ModConfigSpec.IntValue meleeDrawTicksDefault;
+    public final ModConfigSpec.DoubleValue brJumpHeight;
 
     // ── BR：戰利品 ────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.DoubleValue lootSpawnChance;
-    public final ForgeConfigSpec.IntValue lootWeightLow;
-    public final ForgeConfigSpec.IntValue lootWeightMid;
-    public final ForgeConfigSpec.IntValue lootWeightHigh;
-    public final ForgeConfigSpec.IntValue lootPointsPerTick;
+    public final ModConfigSpec.DoubleValue lootSpawnChance;
+    public final ModConfigSpec.IntValue lootWeightLow;
+    public final ModConfigSpec.IntValue lootWeightMid;
+    public final ModConfigSpec.IntValue lootWeightHigh;
+    public final ModConfigSpec.IntValue lootPointsPerTick;
 
     // BR 空投
-    public final ForgeConfigSpec.DoubleValue brAirdropTwoChance;
-    public final ForgeConfigSpec.IntValue brAirdropMinGapSeconds;
-    public final ForgeConfigSpec.DoubleValue brAirdropPhaseChance, brAirdropPhaseStep;
-    public final ForgeConfigSpec.DoubleValue brAirdropRadiusFactor;
-    public final ForgeConfigSpec.IntValue brAirdropHeight;
-    public final ForgeConfigSpec.DoubleValue brAirdropFallSpeed;
+    public final ModConfigSpec.DoubleValue brAirdropTwoChance;
+    public final ModConfigSpec.IntValue brAirdropMinGapSeconds;
+    public final ModConfigSpec.DoubleValue brAirdropPhaseChance, brAirdropPhaseStep;
+    public final ModConfigSpec.DoubleValue brAirdropRadiusFactor;
+    public final ModConfigSpec.IntValue brAirdropHeight;
+    public final ModConfigSpec.DoubleValue brAirdropFallSpeed;
 
     // BR 倒地 / 扶起
     public enum DownedStyle { CRAWL, SIT }
-    public final ForgeConfigSpec.EnumValue<DownedStyle> brDownedStyle;
-    public final ForgeConfigSpec.DoubleValue brBleedPerSecond;
-    public final ForgeConfigSpec.DoubleValue brDownedHealth;
-    public final ForgeConfigSpec.DoubleValue brDownedSpeedPenalty;
-    public final ForgeConfigSpec.IntValue brReviveSeconds;
-    public final ForgeConfigSpec.DoubleValue brReviveRange;
-    public final ForgeConfigSpec.DoubleValue brReviveHealth;
-    public final ForgeConfigSpec.DoubleValue brMaxHealth;
-    public final ForgeConfigSpec.BooleanValue brNaturalRegen;
+    public final ModConfigSpec.EnumValue<DownedStyle> brDownedStyle;
+    public final ModConfigSpec.DoubleValue brBleedPerSecond;
+    public final ModConfigSpec.DoubleValue brDownedHealth;
+    public final ModConfigSpec.DoubleValue brDownedSpeedPenalty;
+    public final ModConfigSpec.IntValue brReviveSeconds;
+    public final ModConfigSpec.DoubleValue brReviveRange;
+    public final ModConfigSpec.DoubleValue brReviveHealth;
+    public final ModConfigSpec.DoubleValue brMaxHealth;
+    public final ModConfigSpec.BooleanValue brNaturalRegen;
 
     // BR 復活牌 / 祭壇
-    public final ForgeConfigSpec.IntValue brCardGroundSeconds;
-    public final ForgeConfigSpec.IntValue brAltarCooldownSeconds;
-    public final ForgeConfigSpec.IntValue brAltarActivateSeconds;
-    public final ForgeConfigSpec.DoubleValue brAltarRange;
-    public final ForgeConfigSpec.IntValue brAltarRespawnHeight;
+    public final ModConfigSpec.IntValue brCardGroundSeconds;
+    public final ModConfigSpec.IntValue brAltarCooldownSeconds;
+    public final ModConfigSpec.IntValue brAltarActivateSeconds;
+    public final ModConfigSpec.DoubleValue brAltarRange;
+    public final ModConfigSpec.IntValue brAltarRespawnHeight;
 
     // ── 等級 / XP ─────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue xpWin;
-    public final ForgeConfigSpec.IntValue xpKill;
-    public final ForgeConfigSpec.IntValue xpAssist;
-    public final ForgeConfigSpec.DoubleValue xpCompetitiveMultiplier;
-    public final ForgeConfigSpec.IntValue levelBaseXp;
-    public final ForgeConfigSpec.IntValue levelStepXp;
+    public final ModConfigSpec.IntValue xpWin;
+    public final ModConfigSpec.IntValue xpKill;
+    public final ModConfigSpec.IntValue xpAssist;
+    public final ModConfigSpec.DoubleValue xpCompetitiveMultiplier;
+    public final ModConfigSpec.IntValue levelBaseXp;
+    public final ModConfigSpec.IntValue levelStepXp;
 
     // ── TDM ──────────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue tdmKillsToWin;
-    public final ForgeConfigSpec.IntValue tdmTimeLimitSeconds;
+    public final ModConfigSpec.IntValue tdmKillsToWin;
+    public final ModConfigSpec.IntValue tdmTimeLimitSeconds;
 
     // ── DOM ──────────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue domScoreToWin;
-    public final ForgeConfigSpec.IntValue domCaptureTimeSeconds;
+    public final ModConfigSpec.IntValue domScoreToWin;
+    public final ModConfigSpec.IntValue domCaptureTimeSeconds;
 
     // ── GK ──────────────────────────────────────────────────────────────────
-    public final ForgeConfigSpec.IntValue gkRoundTimeSeconds;
+    public final ModConfigSpec.IntValue gkRoundTimeSeconds;
 
     // ── 彈藥分類（所有模式通用） ─────────────────────────────────────────────────
-    public final ForgeConfigSpec.BooleanValue ammoEnabled;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> ammoLight, ammoMedium, ammoHeavy, ammoShotgun, ammoHeavyWeapon;
+    public final ModConfigSpec.BooleanValue ammoEnabled;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> ammoLight, ammoMedium, ammoHeavy, ammoShotgun, ammoHeavyWeapon;
 
     // ── 中彈效果（所有模式通用） ─────────────────────────────────────────────────
-    public final ForgeConfigSpec.BooleanValue bulletKnockback, attackKnockback;
-    public final ForgeConfigSpec.BooleanValue bulletHurtShake;
+    public final ModConfigSpec.BooleanValue bulletKnockback, attackKnockback;
+    public final ModConfigSpec.BooleanValue bulletHurtShake;
 
     // ── 趴下（所有模式通用） ─────────────────────────────────────────────────────
-    public final ForgeConfigSpec.BooleanValue proneEnabled;
-    public final ForgeConfigSpec.DoubleValue proneCooldownSeconds;
+    public final ModConfigSpec.BooleanValue proneEnabled;
+    public final ModConfigSpec.DoubleValue proneCooldownSeconds;
 
     // ── 移動方式與腳步聲（所有模式通用） ─────────────────────────────────────
-    public final ForgeConfigSpec.BooleanValue autoSprint;
-    public final ForgeConfigSpec.DoubleValue spotRange, spotRangeCrouch, spotRangeProne, spotAngle, spotCloseRange, spotCloseAngle;
-    public final ForgeConfigSpec.IntValue spotDelayTicks;
-    public final ForgeConfigSpec.BooleanValue preciseHitbox;
-    public final ForgeConfigSpec.DoubleValue hitboxTolerance;
-    public final ForgeConfigSpec.DoubleValue elevatorCooldownSeconds;
-    public final ForgeConfigSpec.DoubleValue quietWalkSpeed, stepVolumeSprint, stepVolumeWalk, stepVolumeQuiet, stepMaterialContrast;
+    public final ModConfigSpec.BooleanValue autoSprint;
+    public final ModConfigSpec.DoubleValue spotRange, spotRangeCrouch, spotRangeProne, spotAngle, spotCloseRange, spotCloseAngle;
+    public final ModConfigSpec.IntValue spotDelayTicks;
+    public final ModConfigSpec.BooleanValue preciseHitbox;
+    public final ModConfigSpec.DoubleValue hitboxTolerance;
+    public final ModConfigSpec.DoubleValue elevatorCooldownSeconds;
+    public final ModConfigSpec.DoubleValue quietWalkSpeed, stepVolumeSprint, stepVolumeWalk, stepVolumeQuiet, stepMaterialContrast;
 
     // ── 防彈（所有模式通用） ───────────────────────────────────────────────────
-    public final ForgeConfigSpec.DoubleValue armorDurabilityMultiplier;
+    public final ModConfigSpec.DoubleValue armorDurabilityMultiplier;
     /** 特殊物品的設定（[special] 區段）。 */
     public final com.provinggrounds.special.SpecialConfig special;
-    public final ForgeConfigSpec.BooleanValue bulletproofEnabled;
-    public final ForgeConfigSpec.BooleanValue bulletproofHeadBodySplit;
-    public final ForgeConfigSpec.DoubleValue bulletproofLeather;
-    public final ForgeConfigSpec.DoubleValue bulletproofChainmail;
-    public final ForgeConfigSpec.DoubleValue bulletproofIron;
-    public final ForgeConfigSpec.DoubleValue bulletproofGold;
-    public final ForgeConfigSpec.DoubleValue bulletproofDiamond;
-    public final ForgeConfigSpec.DoubleValue bulletproofNetherite;
-    public final ForgeConfigSpec.DoubleValue bulletproofTurtle;
+    public final ModConfigSpec.BooleanValue bulletproofEnabled;
+    public final ModConfigSpec.BooleanValue bulletproofHeadBodySplit;
+    public final ModConfigSpec.DoubleValue bulletproofLeather;
+    public final ModConfigSpec.DoubleValue bulletproofChainmail;
+    public final ModConfigSpec.DoubleValue bulletproofIron;
+    public final ModConfigSpec.DoubleValue bulletproofGold;
+    public final ModConfigSpec.DoubleValue bulletproofDiamond;
+    public final ModConfigSpec.DoubleValue bulletproofNetherite;
+    public final ModConfigSpec.DoubleValue bulletproofTurtle;
 
     // ── 槍械平衡（所有模式通用，GunBalance） ─────────────────────────────────
-    public final ForgeConfigSpec.BooleanValue gunBalanceEnabled, gunDistanceFalloff;
-    public final ForgeConfigSpec.DoubleValue meleeReach, meleeLightDamage, meleeHeavyDamage, meleeBackstabMultiplier;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> venueList;
-    public final ForgeConfigSpec.DoubleValue venueMaxHealth;
-    public final ForgeConfigSpec.ConfigValue<String> venueAmmoBox;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> weaponModeThrowables;
-    public final ForgeConfigSpec.DoubleValue autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
-    public final ForgeConfigSpec.DoubleValue cz75HipSpread, cz75AimSpread;
-    public final ForgeConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange;
-    public final ForgeConfigSpec.IntValue sniperBodyShots, sniperBoltRpm;
-    public final ForgeConfigSpec.DoubleValue rifleFalloffStart, rifleFalloffEnd, rifleFalloffMin;
-    public final ForgeConfigSpec.DoubleValue smgFalloffStart, smgFalloffEnd, smgFalloffMin;
-    public final ForgeConfigSpec.DoubleValue shotgunFalloffStart, shotgunFalloffEnd, shotgunFalloffMin;
-    public final ForgeConfigSpec.BooleanValue bulletIgnoresVanillaArmor;
+    public final ModConfigSpec.BooleanValue gunBalanceEnabled, gunDistanceFalloff;
+    public final ModConfigSpec.DoubleValue meleeReach, meleeLightDamage, meleeHeavyDamage, meleeBackstabMultiplier;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> venueList;
+    public final ModConfigSpec.DoubleValue venueMaxHealth;
+    public final ModConfigSpec.ConfigValue<String> venueAmmoBox;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> weaponModeThrowables;
+    public final ModConfigSpec.DoubleValue autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> pistolShots;
+    public final ModConfigSpec.DoubleValue cz75HipSpread, cz75AimSpread;
+    public final ModConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange;
+    public final ModConfigSpec.IntValue sniperBodyShots, sniperBoltRpm;
+    public final ModConfigSpec.DoubleValue rifleFalloffStart, rifleFalloffEnd, rifleFalloffMin;
+    public final ModConfigSpec.DoubleValue smgFalloffStart, smgFalloffEnd, smgFalloffMin;
+    public final ModConfigSpec.DoubleValue shotgunFalloffStart, shotgunFalloffEnd, shotgunFalloffMin;
+    public final ModConfigSpec.BooleanValue bulletIgnoresVanillaArmor;
     public final com.provinggrounds.modes.arena.ArenaConfig arena; // 團隊死鬥／佔點／槍王之王
 
-    private PGConfig(ForgeConfigSpec.Builder builder) {
+    private PGConfig(ModConfigSpec.Builder builder) {
         builder.push("lobby");
         uiWalkAllowed = builder.comment("是否允許玩家開著介面（物品欄、箱子、地圖…）時用移動鍵走動（預設允許）。設成 false 是緊急關閉：所有玩家都不能（不管各自的客戶端設定）。",
                 "（原本的鍵 ui_walk_allowed 預設關閉、已停用；改名是為了讓舊設定檔自動換成新的預設值）")
@@ -802,8 +802,8 @@ public class PGConfig {
         arena = new com.provinggrounds.modes.arena.ArenaConfig(builder); // 團隊死鬥／佔點／槍王之王
     }
 
-    private static ForgeConfigSpec.ConfigValue<List<? extends String>> ammoList(
-            ForgeConfigSpec.Builder builder, String key, String comment, String... defaults) {
+    private static ModConfigSpec.ConfigValue<List<? extends String>> ammoList(
+            ModConfigSpec.Builder builder, String key, String comment, String... defaults) {
         return builder.comment(comment + " → provinggrounds:" + key)
             .defineListAllowEmpty(List.of(key), () -> List.of(defaults), o -> o instanceof String s && s.contains(":"));
     }

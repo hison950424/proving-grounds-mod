@@ -1,6 +1,7 @@
 package com.provinggrounds.mixin;
 
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,11 +17,10 @@ public abstract class EntityTrackingRangeMixin {
 
     private static final int MIN_TRACKING_CHUNKS = 32; // 32 區塊 = 512 格（Minecraft 原版法定上限）
 
-    @Inject(method = { "clientTrackingRange()I", "m_20681_" },
-            at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "clientTrackingRange()I", at = @At("RETURN"), cancellable = true)
     private void provinggrounds$expandTrackingRange(CallbackInfoReturnable<Integer> cir) {
         EntityType<?> self = (EntityType<?>) (Object) this;
-        if (self == EntityType.PLAYER) {
+        if (self == EntityTypes.PLAYER) {
             if (cir.getReturnValue() < MIN_TRACKING_CHUNKS) {
                 cir.setReturnValue(MIN_TRACKING_CHUNKS);
             }

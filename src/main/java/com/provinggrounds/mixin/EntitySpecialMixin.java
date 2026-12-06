@@ -27,7 +27,7 @@ public abstract class EntitySpecialMixin {
     @Inject(method = { "isCurrentlyGlowing", "m_142038_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$specialGlow(CallbackInfoReturnable<Boolean> cir) {
         Entity self = (Entity) (Object) this;
-        if (self.level().isClientSide && SpecialHooks.CLIENT_GLOWING.contains(self.getId())) cir.setReturnValue(true);
+        if (self.level().isClientSide() && SpecialHooks.CLIENT_GLOWING.contains(self.getId())) cir.setReturnValue(true);
     }
 
     @Inject(method = { "playStepSound", "m_7355_" }, at = @At("HEAD"), cancellable = true, remap = false)

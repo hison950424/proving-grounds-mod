@@ -2,17 +2,21 @@ package com.provinggrounds.special.client;
 
 import com.provinggrounds.special.entity.DecoyEntity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.HumanoidArmorModel;
-import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.PlayerSkin;
 
 import java.util.UUID;
 
@@ -21,28 +25,45 @@ import java.util.UUID;
  * 目的: 殘影分身的外觀（只在客戶端）：用玩家模型，皮膚取自使用者（伺服器同步的 OWNER），
  *   並畫出複製來的護甲與手持物，名條顯示使用者的名字（跟真的玩家一樣）。
  */
-public class DecoyRenderer extends LivingEntityRenderer<DecoyEntity, PlayerModel<DecoyEntity>> {
+public class DecoyRenderer extends LivingEntityRenderer<DecoyEntity, AvatarRenderState, PlayerModel> {
+
+    private final ItemModelResolver itemModelResolver;
 
     public DecoyRenderer(EntityRendererProvider.Context ctx) {
-        super(ctx, new PlayerModel<>(ctx.bakeLayer(ModelLayers.PLAYER), false), 0.5f);
+        super(ctx, new PlayerModel(ctx.bakeLayer(ModelLayers.PLAYER), false), 0.5f);
+        this.itemModelResolver = ctx.getItemModelResolver();
         addLayer(new HumanoidArmorLayer<>(this,
-            new HumanoidArmorModel<>(ctx.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
-            new HumanoidArmorModel<>(ctx.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
-            ctx.getModelManager()));
-        addLayer(new ItemInHandLayer<>(this, ctx.getItemInHandRenderer()));
+            ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, ctx.getModelSet(), part -> new PlayerModel(part, false)),
+            ctx.getEquipmentRenderer()));
+        addLayer(new ItemInHandLayer<>(this));
     }
 
     @Override
-    public ResourceLocation getTextureLocation(DecoyEntity e) {
+    public AvatarRenderState createRenderState() {
+        return new AvatarRenderState();
+    }
+
+    @Override
+    public void extractRenderState(DecoyEntity e, AvatarRenderState state, float partialTicks) {
+        super.extractRenderState(e, state, partialTicks);
+        HumanoidMobRenderer.extractHumanoidRenderState(e, state, partialTicks, this.itemModelResolver);
         UUID id = e.owner();
-        if (id == null) return DefaultPlayerSkin.getDefaultSkin();
-        ClientPacketListener conn = Minecraft.getInstance().getConnection();
-        PlayerInfo info = conn == null ? null : conn.getPlayerInfo(id);
-        return info != null ? info.getSkinLocation() : DefaultPlayerSkin.getDefaultSkin(id);
+        PlayerSkin skin = null;
+        if (id != null) {
+            ClientPacketListener conn = Minecraft.getInstance().getConnection();
+            PlayerInfo info = conn == null ? null : conn.getPlayerInfo(id);
+            skin = info != null ? info.getSkin() : DefaultPlayerSkin.get(id);
+        }
+        state.skin = skin != null ? skin : DefaultPlayerSkin.getDefaultSkin();
     }
 
     @Override
-    protected boolean shouldShowName(DecoyEntity e) {
+    public Identifier getTextureLocation(AvatarRenderState state) {
+        return state.skin.body().texturePath();
+    }
+
+    @Override
+    protected boolean shouldShowName(DecoyEntity e, double distanceToCameraSq) {
         return false; // 分身一律不顯示頭頂 ID
     }
 }

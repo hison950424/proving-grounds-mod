@@ -1,9 +1,13 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.function.Supplier;
 
@@ -16,7 +20,16 @@ import java.util.function.Supplier;
  *   SELF_REVIVE 自救讀條：a = 剩下 tick、b = 總 tick（a = 0 代表結束）；
  *   AIM_TARGET  自瞄目標：a = 實體編號 + 1（0 代表沒有目標）。
  */
-public record SpecialFxPacket(byte kind, int a, int b, double x, double y, double z) {
+public record SpecialFxPacket(byte kind, int a, int b, double x, double y, double z) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<SpecialFxPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "special_fx"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, SpecialFxPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), SpecialFxPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static final byte COUGH = 0, DISORIENT = 1, RADAR = 2, SELF_REVIVE = 3, PEARL = 4, FORCE_LOOK_UP = 5; // PEARL：a = 1 傳送珠飛行中、0 結束；FORCE_LOOK_UP：強制看向正上方
 
@@ -36,7 +49,7 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeByte(kind);
         buf.writeVarInt(a);
         buf.writeVarInt(b);
@@ -45,13 +58,14 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
         buf.writeDouble(z);
     }
 
-    public static SpecialFxPacket decode(FriendlyByteBuf buf) {
+    public static SpecialFxPacket decode(RegistryFriendlyByteBuf buf) {
         return new SpecialFxPacket(buf.readByte(), buf.readVarInt(), buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient(
             () -> () -> com.provinggrounds.special.client.ClientSpecial.applyFx(this)));
-        ctx.get().setPacketHandled(true);
-    }
+}
+
+    public static void handle(SpecialFxPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

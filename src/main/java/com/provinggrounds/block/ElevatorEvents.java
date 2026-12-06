@@ -13,11 +13,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,7 +31,7 @@ import java.util.UUID;
  *     期間出發與目標樓層都會發出機械提示音與雲霧粒子讓敵人察覺；
  *     在電梯上方跳躍不會取消搭乘，水平離開方塊或受到傷害才會中斷；對戰中不設額外冷卻時間。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ElevatorEvents {
 
     /** 往上／往下最多找幾格。 */
@@ -57,18 +57,18 @@ public final class ElevatorEvents {
     }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
+    public static void onTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
         if (!p.isShiftKeyDown()) NEED_RELEASE.remove(p.getUUID());
 
         PendingRide ride = PENDING.get(p.getUUID());
         if (ride == null) return;
 
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         if (p.isDeadOrDying() || !isMatchActive()
             || level != ride.level() || !isWithinElevatorColumn(p, ride.from())) {
             PENDING.remove(p.getUUID());
-            p.displayClientMessage(Component.literal("已離開電梯，取消搭乘").withStyle(ChatFormatting.GRAY), true);
+            p.sendOverlayMessage(Component.literal("已離開電梯，取消搭乘").withStyle(ChatFormatting.GRAY));
             return;
         }
 
@@ -77,8 +77,8 @@ public final class ElevatorEvents {
         if (left <= 0) {
             PENDING.remove(p.getUUID());
             if (!hasRoom(level, ride.target())) {
-                p.displayClientMessage(Component.literal(ride.up() ? "上方的電梯被擋住了" : "下方的電梯被擋住了")
-                    .withStyle(ChatFormatting.RED), true);
+                p.sendOverlayMessage(Component.literal(ride.up() ? "上方的電梯被擋住了" : "下方的電梯被擋住了")
+                    .withStyle(ChatFormatting.RED));
                 return;
             }
             completeTeleport(p, level, ride.from(), ride.target(), BR_COOLDOWN_TICKS, true);
@@ -86,18 +86,18 @@ public final class ElevatorEvents {
         }
 
         if (left % 8 == 0) {
-            p.displayClientMessage(Component.literal(String.format("電梯啟動中（%.1f 秒，請勿離開方塊）", left / 20.0))
-                .withStyle(ChatFormatting.AQUA), true);
+            p.sendOverlayMessage(Component.literal(String.format("電梯啟動中（%.1f 秒，請勿離開方塊）", left / 20.0))
+                .withStyle(ChatFormatting.AQUA));
             spawnWarningParticles(level, ride.from(), 3);
             spawnWarningParticles(level, ride.target(), 4);
         }
     }
 
     @SubscribeEvent
-    public static void onHurt(LivingHurtEvent event) {
+    public static void onHurt(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer sp) || event.getAmount() <= 0) return;
         if (PENDING.remove(sp.getUUID()) != null) {
-            sp.displayClientMessage(Component.literal("受到攻擊，電梯搭乘已中斷！").withStyle(ChatFormatting.RED), true);
+            sp.sendOverlayMessage(Component.literal("受到攻擊，電梯搭乘已中斷！").withStyle(ChatFormatting.RED));
         }
     }
 
@@ -130,13 +130,13 @@ public final class ElevatorEvents {
         if (from == null) return;
         if (PENDING.containsKey(p.getUUID())) return;
 
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         long now = level.getGameTime();
         Long until = COOLDOWN_UNTIL.get(p.getUUID());
         if (until != null && now < until) {
             double left = (until - now) / 20.0;
-            p.displayClientMessage(Component.literal(String.format("電梯冷卻中（剩 %.1f 秒）", left))
-                .withStyle(ChatFormatting.YELLOW), true);
+            p.sendOverlayMessage(Component.literal(String.format("電梯冷卻中（剩 %.1f 秒）", left))
+                .withStyle(ChatFormatting.YELLOW));
             return;
         }
 
@@ -151,7 +151,7 @@ public final class ElevatorEvents {
             blocked = true; // 這台被擋住：繼續找更遠的
         }
         if (target == null) {
-            if (blocked) p.displayClientMessage(Component.literal(up ? "上方的電梯被擋住了" : "下方的電梯被擋住了"), true);
+            if (blocked) p.sendOverlayMessage(Component.literal(up ? "上方的電梯被擋住了" : "下方的電梯被擋住了"));
             return;
         }
 
@@ -164,7 +164,7 @@ public final class ElevatorEvents {
                 SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 1.1f, 1.1f);
             spawnWarningParticles(level, from, 6);
             spawnWarningParticles(level, target, 8);
-            p.displayClientMessage(Component.literal("電梯啟動中（1.8 秒，請勿離開方塊）...").withStyle(ChatFormatting.AQUA), true);
+            p.sendOverlayMessage(Component.literal("電梯啟動中（1.8 秒，請勿離開方塊）...").withStyle(ChatFormatting.AQUA));
             return;
         }
 
@@ -206,7 +206,7 @@ public final class ElevatorEvents {
 
     /** 玩家腳下（含剛起跳的那一刻）是電梯方塊就回傳它的位置。 */
     private static BlockPos standingOn(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         // 起跳那一刻 y 可能已經往上一點點：檢查腳下 0.2 格內
         for (double dy : new double[] { 0.2, 0.5 }) {
             BlockPos pos = BlockPos.containing(p.getX(), p.getY() - dy, p.getZ());

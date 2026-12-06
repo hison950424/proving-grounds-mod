@@ -57,7 +57,7 @@ final class TeamBlackboard {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamManager teams = TeamManager.get();
         int total = 0, living = 0, standing = 0;
-        for (var p : self.server.getPlayerList().getPlayers()) {
+        for (var p : self.level().getServer().getPlayerList().getPlayers()) {
             if (!br.isParticipant(p.getUUID()) || (p != self && !teams.isSameTeam(p.getUUID(), self.getUUID()))) continue;
             total++;
             if (!br.isAliveParticipant(p.getUUID())) continue;
@@ -423,8 +423,8 @@ final class TeamBlackboard {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         List<AiPlayer> out = new ArrayList<>();
         // 名單每 tick 只整理一次（AiFrameCache）；回傳新清單，呼叫端可以自己刪減
-        for (AiPlayer ai : AiFrameCache.team(TeamManager.get().teamKey(self.getUUID()), self.server.getTickCount())) {
-            if (br.isAliveParticipant(ai.getUUID()) && ai.serverLevel() == self.serverLevel() && !ai.isRemoved()) out.add(ai);
+        for (AiPlayer ai : AiFrameCache.team(TeamManager.get().teamKey(self.getUUID()), self.level().getServer().getTickCount())) {
+            if (br.isAliveParticipant(ai.getUUID()) && ai.level() == self.level() && !ai.isRemoved()) out.add(ai);
         }
         return out;
     }

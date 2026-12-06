@@ -36,8 +36,8 @@ public final class SpecialHooks {
     /** 這個玩家身上有沒有某個外觀旗標（客戶端查同步名單，伺服器查效果）。 */
     public static boolean hasFlag(Entity e, int flag) {
         if (!(e instanceof Player)) return false;
-        if (e.level().isClientSide) return (clientFlags.getOrDefault(e.getUUID(), 0) & flag) != 0;
-        return flag == PlanGSpecials.FLAG_BIG_HEAD && e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.BIG_HEAD.get());
+        if (e.level().isClientSide()) return (clientFlags.getOrDefault(e.getUUID(), 0) & flag) != 0;
+        return flag == PlanGSpecials.FLAG_BIG_HEAD && e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.BIG_HEAD);
     }
 
     private SpecialHooks() {}
@@ -45,7 +45,7 @@ public final class SpecialHooks {
     /** 這個實體目前的體型倍率（1 = 正常）。兩端都能問。 */
     public static float scaleOf(Entity e) {
         if (!(e instanceof Player) || e.level() == null) return 1f;
-        if (e.level().isClientSide) return CLIENT_SCALE.getOrDefault(e.getUUID(), 1f);
+        if (e.level().isClientSide()) return CLIENT_SCALE.getOrDefault(e.getUUID(), 1f);
         return Plan15Specials.serverScale(e.getUUID());
     }
 
@@ -55,25 +55,25 @@ public final class SpecialHooks {
 
     /** 靜音靴：這個玩家的移動聲音要不要靜音。 */
     public static boolean silent(Entity e) {
-        return e instanceof Player && e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.SILENT.get());
+        return e instanceof Player && e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.SILENT);
     }
 
     /** 敵我不分：任一方有此效果時強制開啟友軍誤傷。 */
     public static boolean forceFriendlyFire(Entity a, Entity b) {
-        return (a instanceof LivingEntity la && la.hasEffect(SpecialRegistry.FRIEND_OR_FOE.get()))
-            || (b instanceof LivingEntity lb && lb.hasEffect(SpecialRegistry.FRIEND_OR_FOE.get()));
+        return (a instanceof LivingEntity la && la.hasEffect(SpecialRegistry.FRIEND_OR_FOE))
+            || (b instanceof LivingEntity lb && lb.hasEffect(SpecialRegistry.FRIEND_OR_FOE));
     }
 
     /** 無實體化：兩端都能問（自己靠效果、別人靠 CLIENT_ETHEREAL）。 */
     public static boolean isEthereal(Entity e) {
-        if (e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.ETHEREAL.get())) return true;
-        return e != null && e.level().isClientSide && CLIENT_ETHEREAL.contains(e.getUUID());
+        if (e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.ETHEREAL)) return true;
+        return e != null && e.level().isClientSide() && CLIENT_ETHEREAL.contains(e.getUUID());
     }
 
     /** 客戶端：畫面上這名玩家是否要顯示為史蒂夫（當本地玩家也中了敵我不分，且對象也在敵我不分名單中）。 */
     public static boolean showAsSteve(Player viewer, Entity target) {
         if (viewer == null || target == null || viewer == target) return false;
-        if (!viewer.hasEffect(SpecialRegistry.FRIEND_OR_FOE.get())) return false;
+        if (!viewer.hasEffect(SpecialRegistry.FRIEND_OR_FOE)) return false;
         return target instanceof Player && CLIENT_DISGUISED.contains(target.getUUID());
     }
 
@@ -103,9 +103,9 @@ public final class SpecialHooks {
      * 讓玩家撞到領域球殼邊界時像撞到方塊一樣立刻停下（斜走可沿球面滑行），不會有被伺服器拉回的橡皮筋感。
      */
     public static net.minecraft.world.phys.Vec3 clampDomainCollision(Entity self, net.minecraft.world.phys.Vec3 step) {
-        if (!(self instanceof LivingEntity p) || !(self instanceof Player || self instanceof net.minecraft.world.entity.npc.AbstractVillager)
+        if (!(self instanceof LivingEntity p) || !(self instanceof Player || self instanceof net.minecraft.world.entity.npc.villager.AbstractVillager)
                 || !p.isAlive() || p.isSpectator()) return step;
-        java.util.List<DomainBarrier> list = self.level().isClientSide
+        java.util.List<DomainBarrier> list = self.level().isClientSide()
             ? CLIENT_DOMAINS
             : Plan9Specials.barriersIn(self.level());
         if (list.isEmpty()) return step;

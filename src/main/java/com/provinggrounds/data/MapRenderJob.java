@@ -28,8 +28,7 @@ import java.util.*;
  */
 public final class MapRenderJob {
 
-    private static final TicketType<ChunkPos> TICKET =
-        TicketType.create("provinggrounds_maprender", Comparator.comparingLong(ChunkPos::toLong));
+    private static final TicketType TICKET = TicketType.PLAYER_LOADING;
     private static final int TICKET_DISTANCE = 1;
     private static final int BATCH_SIDE = 8;
     private static final int BATCH_TIMEOUT = 400;
@@ -130,19 +129,19 @@ public final class MapRenderJob {
             }
             active = batches.poll();
             waited = 0;
-            for (ChunkPos c : active) level.getChunkSource().addRegionTicket(TICKET, c, TICKET_DISTANCE, c);
+            for (ChunkPos c : active) level.getChunkSource().addTicketWithRadius(TICKET, c, TICKET_DISTANCE);
             return false;
         }
         waited++;
         boolean loaded = true;
         for (ChunkPos c : active) {
-            if (level.getChunkSource().getChunkNow(c.x, c.z) == null) { loaded = false; break; }
+            if (level.getChunkSource().getChunkNow(c.x(), c.z()) == null) { loaded = false; break; }
         }
         if (!loaded && waited < BATCH_TIMEOUT) return false;
         if (!loaded) timeouts++;
 
         for (ChunkPos c : active) {
-            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x, c.z);
+            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x(), c.z());
             if (chunk != null) sample(chunk);
         }
         releaseActive();
@@ -160,7 +159,7 @@ public final class MapRenderJob {
     private void sample(LevelChunk chunk) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int baseX = chunk.getPos().getMinBlockX(), baseZ = chunk.getPos().getMinBlockZ();
-        int minY = level.getMinBuildHeight();
+        int minY = level.getMinY();
         for (int lx = 0; lx < 16; lx++) {
             int wx = baseX + lx;
             if (Math.floorMod(wx - minX, scale) != 0) continue;
@@ -236,7 +235,7 @@ public final class MapRenderJob {
 
     private void releaseActive() {
         if (active == null) return;
-        for (ChunkPos c : active) level.getChunkSource().removeRegionTicket(TICKET, c, TICKET_DISTANCE, c);
+        for (ChunkPos c : active) level.getChunkSource().removeTicketWithRadius(TICKET, c, TICKET_DISTANCE);
         active = null;
     }
 

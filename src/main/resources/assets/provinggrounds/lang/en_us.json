@@ -466,5 +466,6 @@
   "provinggrounds.subtitle.throwable.smoke": "Smoke deployed",
   "provinggrounds.subtitle.armor.shield_break": "Shield breaks",
   "provinggrounds.subtitle.armor.evo_upgrade": "Evo Shield upgraded",
-  "provinggrounds.subtitle.glass.shatter": "Tactical glass shatters"
+  "provinggrounds.subtitle.glass.shatter": "Tactical glass shatters",
+  "key.category.provinggrounds.provinggrounds": "Proving Grounds"
 }

@@ -60,9 +60,9 @@ public final class StairCamera {
         if (camera == null || camera.isDetached()) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || camera.getEntity() != p) return;
+        if (p == null || camera.entity() != p) return;
 
-        Vec3 raw = camera.getPosition();
+        Vec3 raw = camera.position();
         Vec3 adjusted = computeAdjustedPosition(p, raw, System.nanoTime());
         if (Math.abs(adjusted.x - raw.x) < 1e-6 && Math.abs(adjusted.y - raw.y) < 1e-6 && Math.abs(adjusted.z - raw.z) < 1e-6) {
             return;
@@ -122,7 +122,7 @@ public final class StairCamera {
         prevRawY = rawY;
 
         boolean groundTransition = p.onGround() || StairMovement.recentlySteppedDown();
-        if (groundTransition && !p.input.jumping && Math.abs(deltaRawY) > 0.015 && Math.abs(deltaRawY) <= MAX_OFFSET) {
+        if (groundTransition && !p.input.keyPresses.jump() && Math.abs(deltaRawY) > 0.015 && Math.abs(deltaRawY) <= MAX_OFFSET) {
             offsetY = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, offsetY - deltaRawY));
             linearRatePerTick = Math.max(Math.abs(offsetY) / SMOOTH_TICKS, 0.5 / SMOOTH_TICKS);
         } else if (!groundTransition && !p.onGround()) {

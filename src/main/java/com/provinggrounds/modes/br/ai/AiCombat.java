@@ -195,7 +195,7 @@ final class AiCombat {
                 || (type.equals("shotgun") && dist < 10))) score -= 20;
             if (PgGunOps.loaded(gun) == 0) score += 15;
             if (type.equals("rpg")) score += 60;
-            if (self.getInventory().selected == slot) score -= 5; // 避免一直切來切去
+            if (self.getInventory().getSelectedSlot() == slot) score -= 5; // 避免一直切來切去
             if (score < bestScore) {
                 bestScore = score;
                 best = slot;
@@ -360,7 +360,7 @@ final class AiCombat {
         int bestRank = Integer.MAX_VALUE;
         for (int slot : new int[] { HotbarRules.PISTOL, HotbarRules.LARGE_A, HotbarRules.LARGE_B }) {
             ItemStack gun = self.getInventory().getItem(slot);
-            if (slot == self.getInventory().selected || !AiItems.isGun(gun) || PgGunOps.loaded(gun) == 0) continue;
+            if (slot == self.getInventory().getSelectedSlot() || !AiItems.isGun(gun) || PgGunOps.loaded(gun) == 0) continue;
             String type = AiItems.gunType(gun);
             if (type.equals("rpg") || type.equals("sniper")) continue;
             int rank = type.equals("smg") ? 0 : type.equals("pistol") ? 1 : 2;
@@ -584,7 +584,7 @@ final class AiCombat {
     private boolean teammateInLine(Vec3 aim) {
         if (brain.effects.confusedSides()) return false; // 敵我不分：分不出擋在前面的是誰
         Vec3 eye = self.getEyePosition();
-        for (ServerPlayer p : self.serverLevel().players()) {
+        for (ServerPlayer p : self.level().players()) {
             if (p == self || p.isSpectator() || !TeamManager.get().isSameTeam(p.getUUID(), self.getUUID())) continue;
             if (p.getBoundingBox().inflate(0.3).clip(eye, aim).isPresent()) return true;
         }
@@ -635,11 +635,11 @@ final class AiCombat {
             int n = farNext++;
             int radius = radii[n / 12];
             double a = (n % 12) * Math.PI / 6;
-            BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * radius, self.getY(),
+            BlockPos p = AiNavigator.standPos(self.level(), self.getX() + Math.cos(a) * radius, self.getY(),
                 self.getZ() + Math.sin(a) * radius);
             if (p == null || Math.abs(p.getY() - self.getY()) > 4 || brain.board.banned(p, brain.now)) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
-            if (!brain.zoneSafe(at) || !AiCover.has(self.serverLevel(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)
+            if (!brain.zoneSafe(at) || !AiCover.has(self.level(), at, eye, 2.0, AiCover.CoverTier.TIER_1_CROUCH)
                 || !blocked(eye, at.add(0, 0.9, 0))) continue;
             farCover = at;
             break;
@@ -660,7 +660,7 @@ final class AiCombat {
         Vec3 dir = flankDir();
         if (dir == null || dist < 10) return null;
         Vec3 at = enemy.add(dir.scale(Math.min(25, dist)));
-        BlockPos p = AiNavigator.standPos(self.serverLevel(), at.x, self.getY(), at.z);
+        BlockPos p = AiNavigator.standPos(self.level(), at.x, self.getY(), at.z);
         return p == null || !brain.zoneSafe(Vec3.atBottomCenterOf(p)) ? null : Vec3.atBottomCenterOf(p);
     }
 
@@ -671,7 +671,7 @@ final class AiCombat {
         long now = brain.now;
         // 敵人繞過來了、掩體太遠或走不過去：換一個
         boolean covering = blocked(enemy.add(0, 1.6, 0), cover.add(0, 0.9, 0))
-            && AiCover.has(self.serverLevel(), cover, enemy.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH);
+            && AiCover.has(self.level(), cover, enemy.add(0, 1.6, 0), 2.0, AiCover.CoverTier.TIER_1_CROUCH);
         if (!covering || self.position().distanceToSqr(cover) > 22 * 22 || brain.nav.failed()
             || brain.board.banned(BlockPos.containing(cover), now) || brain.board.banned(BlockPos.containing(peek), now)) {
             AiMatchStatsTracker.coverDropped(self.getUUID(), !covering ? "掩體對這個敵人已經沒用"
@@ -684,8 +684,7 @@ final class AiCombat {
         boolean empty = AiItems.isGun(gun) && PgGunOps.loaded(gun) == 0;
         boolean reloading = PgGunOps.isReloading(self);
         // 探頭中被重擊或破甲：立刻縮回（同一個複合行動內部，不受行動鎖定限制）
-        int armor = 0;
-        for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armor++;
+        int armor = com.provinggrounds.core.PgServerCompat.equippedArmorCount(self);
         // 探頭時中彈代表這一側被架住了：下一輪換位（兩次換位至少隔 2 秒）
         if (stance == Stance.PEEK && peekHealth - self.getHealth() > 0.5f && now - peekSince > 40) swapNow = true;
         if (stance == Stance.PEEK && (peekHealth - self.getHealth() > self.getMaxHealth() * AiConfig.peekDamageRatio() || armor < peekArmor)) {
@@ -703,7 +702,7 @@ final class AiCombat {
             peekSince = now;
             swapTicks = AiConfig.peekSwapTicks() + self.getRandom().nextInt(11);
             Vec3 other = new Vec3(cover.x * 2 - peek.x, peek.y, cover.z * 2 - peek.z);
-            BlockPos stand = AiNavigator.standPos(self.serverLevel(), other.x, peek.y, other.z);
+            BlockPos stand = AiNavigator.standPos(self.level(), other.x, peek.y, other.z);
             Vec3 at = stand == null ? null : Vec3.atBottomCenterOf(stand);
             if (at != null && Math.abs(at.y - peek.y) < 0.5 && brain.zoneSafe(at) && !blocked(enemy.add(0, 1.6, 0), at.add(0, 1.5, 0))) {
                 peekPos = at;
@@ -798,7 +797,7 @@ final class AiCombat {
             int n = s.next++;
             int radius = COMBAT_RINGS[n / 12];
             double a = (n % 12) * Math.PI / 6;
-            BlockPos p = AiNavigator.standPos(self.serverLevel(), s.origin.x + Math.cos(a) * radius, s.origin.y,
+            BlockPos p = AiNavigator.standPos(self.level(), s.origin.x + Math.cos(a) * radius, s.origin.y,
                 s.origin.z + Math.sin(a) * radius);
             if (p == null || Math.abs(p.getY() - s.origin.y) > 3 || brain.board.banned(p, brain.now)) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
@@ -817,7 +816,7 @@ final class AiCombat {
                 if (Math.abs(Mth.wrapDegrees((float) Math.toDegrees(angle - avoidAngle))) < 40) score += 20;
             }
             if (score >= s.bestScore || !brain.zoneSafe(at)) continue;
-            AiCover.CoverTier tier = AiCover.tierAt(self.serverLevel(), at, eye, 2.0, AiConfig.coverCrouchHeight());
+            AiCover.CoverTier tier = AiCover.tierAt(self.level(), at, eye, 2.0, AiConfig.coverCrouchHeight());
             if (tier.ordinal() < AiCover.CoverTier.TIER_1_CROUCH.ordinal()) continue; // 假掩體不算（不花射線的先篩）
             double total = score + (tier == AiCover.CoverTier.TIER_2_FULL ? 0 : 6); // 全身掩體優先
             if (total >= s.bestScore) continue;
@@ -830,7 +829,7 @@ final class AiCombat {
                 : new double[] { 1.0, -1.0, 1.8, -1.8 };
             for (double off : offsets) {
                 Vec3 q = at.add(side.scale(off));
-                BlockPos qp = AiNavigator.standPos(self.serverLevel(), q.x, at.y, q.z);
+                BlockPos qp = AiNavigator.standPos(self.level(), q.x, at.y, q.z);
                 if (qp == null || qp.getY() != p.getY()) continue;
                 Vec3 peek = Vec3.atBottomCenterOf(qp);
                 if (!brain.zoneSafe(peek)) continue;
@@ -877,8 +876,8 @@ final class AiCombat {
         }
         // 不要走下高處：前方一步下面 3 格都是空的就反向
         BlockPos ahead = BlockPos.containing(self.getX() + m.x, self.getY() - 0.5, self.getZ() + m.z);
-        if (self.onGround() && self.serverLevel().getBlockState(ahead).isAir() && self.serverLevel().getBlockState(ahead.below()).isAir()
-            && self.serverLevel().getBlockState(ahead.below(2)).isAir()) {
+        if (self.onGround() && self.level().getBlockState(ahead).isAir() && self.level().getBlockState(ahead.below()).isAir()
+            && self.level().getBlockState(ahead.below(2)).isAir()) {
             strafe = -strafe;
             m = m.scale(-1);
         }
@@ -890,7 +889,7 @@ final class AiCombat {
     }
 
     private boolean blocked(Vec3 from, Vec3 to) {
-        return self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
+        return self.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
             .getType() != HitResult.Type.MISS;
     }
 
@@ -907,7 +906,7 @@ final class AiCombat {
             brain.walkTo(pos, 1.2);
             brain.snapLook(pos.add(c.aim));
             if (dist < 2.4 && brain.now >= nextMelee && c.visible) {
-                Player target = self.serverLevel().getPlayerByUUID(c.id); // 正看著的敵人
+                Player target = self.level().getPlayerByUUID(c.id); // 正看著的敵人
                 if (target != null && self.distanceToSqr(target) < 3.5 * 3.5) PgMeleeOps.swing(self, target); // 看到的可能是分身
                 nextMelee = brain.now + 14;
             }
@@ -936,7 +935,7 @@ final class AiCombat {
         }
         if (age < FLUSH_TICKS || c.shared || dist < 8 || dist > 28) return false;
         // 屋內目標：照低平彈道穿門洞貼地進去；露天躲在矮牆、反斜坡後：高拋越過障礙
-        boolean outdoors = self.serverLevel().canSeeSky(BlockPos.containing(c.pos).above());
+        boolean outdoors = self.level().canSeeSky(BlockPos.containing(c.pos).above());
         if (startThrow(AiItems.EXPLOSIVES, c.pos) || startThrow(AiItems.FLASH, c.pos)) {
             highToss = outdoors;
             return true;
@@ -969,7 +968,7 @@ final class AiCombat {
             escape = AiTactics.escapeDir(c.pos, c.vel, self.position(), BattleRoyaleMode.get().circle());
             if (now >= nextExitScan) {
                 nextExitScan = now + 40;
-                exits = AiTactics.exits(self.serverLevel(), c.pos, escape);
+                exits = AiTactics.exits(self.level(), c.pos, escape);
             }
         }
         if (tryGrenades(c, estimate, dist)) return true;
@@ -1011,10 +1010,10 @@ final class AiCombat {
     /** 自己跟目標點之間第一個擋住的方塊如果是可破壞掩體（木、玻璃、雪）就回傳它。 */
     @Nullable
     private BlockPos breakableCover(Vec3 target) {
-        BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), target,
+        BlockHitResult hit = self.level().clip(new ClipContext(self.getEyePosition(), target,
             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
         if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(target) > 6) return null;
-        BlockState s = self.serverLevel().getBlockState(hit.getBlockPos());
+        BlockState s = self.level().getBlockState(hit.getBlockPos());
         boolean breakable = s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOODEN_STAIRS) || s.is(BlockTags.WOODEN_SLABS)
             || s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.WOODEN_FENCES) || s.is(Blocks.SNOW_BLOCK)
             || s.getSoundType() == SoundType.GLASS;
@@ -1026,7 +1025,7 @@ final class AiCombat {
             ItemStack gun = self.getInventory().getItem(slot);
             if (!AiItems.hasAmmo(self, gun) || !AiItems.gunType(gun).equals("rpg") || target.distanceTo(self.position()) < 9) continue;
             brain.select(slot, AiBrain.Prio.COMBAT);
-            if (self.getInventory().selected != slot) continue;
+            if (self.getInventory().getSelectedSlot() != slot) continue;
             Vec3 aim = target.add(0, drop(gun, target), 0);
             brain.snapLook(aim);
             if (PgGunOps.loaded(gun) == 0) {
@@ -1068,7 +1067,7 @@ final class AiCombat {
 
     /** 落點附近有同隊隊友（投雷前檢查，避免誤傷）。 */
     private boolean teammateNear(Vec3 at, double radius) {
-        for (ServerPlayer p : self.serverLevel().players()) {
+        for (ServerPlayer p : self.level().players()) {
             if (p != self && !p.isSpectator() && TeamManager.get().isSameTeam(p.getUUID(), self.getUUID())
                 && p.position().distanceToSqr(at) <= radius * radius) return true;
         }
@@ -1101,7 +1100,7 @@ final class AiCombat {
     /** 剛出手的投擲物要飛去哪（給生成事件解算彈道）；取過一次就清掉。 */
     @Nullable
     Toss takeToss() {
-        Toss t = brain.self.server.getTickCount() <= pendingTossUntil ? pendingToss : null;
+        Toss t = brain.self.level().getServer().getTickCount() <= pendingTossUntil ? pendingToss : null;
         pendingToss = null;
         return t;
     }
@@ -1242,7 +1241,7 @@ final class AiCombat {
         HotbarRules.wheelSelect(self, HotbarRules.THROW, from);
         ItemStack stack = self.getInventory().getItem(HotbarRules.THROW);
         if (!ids.contains(AiItems.throwableId(stack))) return false;
-        self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
+        self.gameMode.useItem(self, self.level(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
         throwId = AiItems.throwableId(stack);
         cookHold = -1;

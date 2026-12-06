@@ -7,11 +7,10 @@ import com.provinggrounds.core.EvoShieldSystem;
 import com.provinggrounds.item.ArmorBatteryItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 
 /**
  * 檔案: ArmorPaperDollHud.java
@@ -23,13 +22,16 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
  */
 public final class ArmorPaperDollHud {
 
-    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, w, h) -> render(g, gui.getFont(), w, h);
+    public static final GuiLayer OVERLAY = (g, partialTick) -> {
+        Minecraft mc = Minecraft.getInstance();
+        render(g, mc.font, g.guiWidth(), g.guiHeight());
+    };
 
     private ArmorPaperDollHud() {}
 
-    private static void render(GuiGraphics g, Font font, int w, int h) {
+    private static void render(GuiGraphicsExtractor g, Font font, int w, int h) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null) return;
+        if (mc.gui.hud.isHidden() || mc.player == null) return;
         if (mc.gameMode != null && mc.gameMode.getPlayerMode() == GameType.SPECTATOR) return;
         if (ClientBRState.isEliminatedWaitingResult()) return;
 
@@ -86,7 +88,7 @@ public final class ArmorPaperDollHud {
         }
     }
 
-    private static void drawSlot(GuiGraphics g, Font font, int idx, int rx, int ry, int rw, int rh, int tx, int ty) {
+    private static void drawSlot(GuiGraphicsExtractor g, Font font, int idx, int rx, int ry, int rw, int rh, int tx, int ty) {
         int tier = ClientArmorState.tier(idx);
         float cur = ClientArmorState.cur(idx);
         float max = ClientArmorState.max(idx);
@@ -94,7 +96,7 @@ public final class ArmorPaperDollHud {
         drawValueText(g, font, cur, max, tier, tx, ty);
     }
 
-    private static void drawLegs(GuiGraphics g, Font font, int cx, int ry, int tx, int ty) {
+    private static void drawLegs(GuiGraphicsExtractor g, Font font, int cx, int ry, int tx, int ty) {
         int tier = ClientArmorState.tier(2);
         float cur = ClientArmorState.cur(2);
         float max = ClientArmorState.max(2);
@@ -107,7 +109,7 @@ public final class ArmorPaperDollHud {
         drawValueText(g, font, cur, max, tier, tx, ty);
     }
 
-    private static void drawBoots(GuiGraphics g, Font font, int cx, int ry, int tx, int ty) {
+    private static void drawBoots(GuiGraphicsExtractor g, Font font, int cx, int ry, int tx, int ty) {
         int tier = ClientArmorState.tier(3);
         float cur = ClientArmorState.cur(3);
         float max = ClientArmorState.max(3);
@@ -117,7 +119,7 @@ public final class ArmorPaperDollHud {
         drawValueText(g, font, cur, max, tier, tx, ty);
     }
 
-    private static void drawPieceBox(GuiGraphics g, int x, int y, int w, int h, int tier, float cur, float max, boolean flash) {
+    private static void drawPieceBox(GuiGraphicsExtractor g, int x, int y, int w, int h, int tier, float cur, float max, boolean flash) {
         if (tier <= 0 || max <= 0) {
             g.fill(x, y, x + w, y + h, 0x55222834);
             outline(g, x, y, w, h, 0x66404A5A);
@@ -140,7 +142,7 @@ public final class ArmorPaperDollHud {
         }
     }
 
-    private static void drawValueText(GuiGraphics g, Font font, float cur, float max, int tier, int x, int y) {
+    private static void drawValueText(GuiGraphicsExtractor g, Font font, float cur, float max, int tier, int x, int y) {
         if (tier <= 0 || max <= 0) {
             drawScaledString(g, font, "--", x, y, 0xFF666E7A, 0.85f);
             return;
@@ -153,10 +155,10 @@ public final class ArmorPaperDollHud {
         drawScaledString(g, font, val + "/" + Math.round(max), x, y, tierColor(tier), 0.85f);
     }
 
-    private static void renderBatteryVignette(GuiGraphics g, LocalPlayer player, int w, int h) {
+    private static void renderBatteryVignette(GuiGraphicsExtractor g, LocalPlayer player, int w, int h) {
         boolean charging = ClientArmorState.isSelfChargingBattery();
         if (!charging && player.isUsingItem() && player.getUseItem().getItem() instanceof ArmorBatteryItem bat) {
-            int elapsed = bat.getUseDuration(player.getUseItem()) - player.getUseItemRemainingTicks();
+            int elapsed = bat.getUseDuration(player.getUseItem(), player) - player.getUseItemRemainingTicks();
             charging = elapsed >= ArmorBatteryItem.PHASE1_TICKS;
         }
         if (!charging) return;
@@ -182,14 +184,14 @@ public final class ArmorPaperDollHud {
         };
     }
 
-    private static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
+    private static void outline(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         g.fill(x, y, x + w, y + 1, color);
         g.fill(x, y + h - 1, x + w, y + h, color);
         g.fill(x, y + 1, x + 1, y + h - 1, color);
         g.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
     }
 
-    private static void dashedOutline(GuiGraphics g, int x, int y, int w, int h, int color) {
+    private static void dashedOutline(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         for (int dx = 0; dx < w; dx += 4) {
             int len = Math.min(2, w - dx);
             g.fill(x + dx, y, x + dx + len, y + 1, color);
@@ -202,12 +204,12 @@ public final class ArmorPaperDollHud {
         }
     }
 
-    private static void drawScaledString(GuiGraphics g, Font font, String text, int x, int y, int color, float scale) {
+    private static void drawScaledString(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color, float scale) {
         var pose = g.pose();
-        pose.pushPose();
-        pose.translate(x, y, 0);
-        pose.scale(scale, scale, 1f);
-        g.drawString(font, text, 0, 0, color, true);
-        pose.popPose();
+        pose.pushMatrix();
+        pose.translate((float) x, (float) y);
+        pose.scale(scale, scale);
+        g.text(font, text, 0, 0, color, true);
+        pose.popMatrix();
     }
 }

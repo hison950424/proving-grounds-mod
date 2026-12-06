@@ -8,13 +8,12 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterial;
-import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.equipment.ArmorMaterial;
+import net.minecraft.world.item.equipment.ArmorMaterials;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -72,11 +71,11 @@ public class ArmorEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.NORMAL)
-    public void onHurt(LivingHurtEvent event) {
+    public void onHurt(LivingIncomingDamageEvent event) {
         DamageSource source = event.getSource();
         if (!handlesArmor(source)) return;
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide || event.getAmount() <= 0) return;
+        if (target.level().isClientSide() || event.getAmount() <= 0) return;
 
         EquipmentSlot slot = source.is(DamageTypeTags.IS_FALL) ? EquipmentSlot.FEET : lookupSlot(target, source);
         if (slot == null && !com.provinggrounds.core.EvoShieldSystem.isDistributedDamage(source)) {
@@ -112,12 +111,12 @@ public class ArmorEvents {
     /** 該材質「穿全套」的減傷比例；其他模組的防具不在表上就是 0。 */
     private static double fullSetReduction(ArmorMaterial m, PGConfig cfg) {
         if (m == ArmorMaterials.LEATHER)   return cfg.bulletproofLeather.get();
-        if (m == ArmorMaterials.CHAIN)     return cfg.bulletproofChainmail.get();
+        if (m == ArmorMaterials.CHAINMAIL)     return cfg.bulletproofChainmail.get();
         if (m == ArmorMaterials.IRON)      return cfg.bulletproofIron.get();
         if (m == ArmorMaterials.GOLD)      return cfg.bulletproofGold.get();
         if (m == ArmorMaterials.DIAMOND)   return cfg.bulletproofDiamond.get();
         if (m == ArmorMaterials.NETHERITE) return cfg.bulletproofNetherite.get();
-        if (m == ArmorMaterials.TURTLE)    return cfg.bulletproofTurtle.get();
+        if (m == ArmorMaterials.TURTLE_SCUTE)    return cfg.bulletproofTurtle.get();
         return 0;
     }
 }

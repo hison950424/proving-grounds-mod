@@ -1,8 +1,9 @@
 package com.provinggrounds.special.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.network.PGNetwork;
@@ -18,16 +19,12 @@ import com.provinggrounds.ui.CuboidRenderUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -36,17 +33,16 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.RenderHandEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
-import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -59,7 +55,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   2. 準心指定／部署／牆體／投擲類道具手持時於目標處渲染六面封閉 3D 長方體範圍特效（合法青綠色、非法／超距紅色）。
  *   3. 持握期間允許滑鼠滾輪或數字鍵 1～9 隨時切回一般武器並立刻取消；點擊左鍵不誤擊、右鍵（不開門箱）依類型執行施放或長按拔銷鬆手丟出。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class SpecialPreviewClient {
 
     private record PreviewResult(SpecialPreviewSpec.Profile profile, Vec3 origin, Vec3 target,
@@ -122,14 +118,14 @@ public final class SpecialPreviewClient {
             if (t == null) {
                 localPreviewType = null;
                 pinPulled = false;
-                if (SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) && mc.player.getInventory().selected != savedReturnSlot) {
-                    mc.player.getInventory().selected = savedReturnSlot;
+                if (SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) && mc.player.getInventory().getSelectedSlot() != savedReturnSlot) {
+                    mc.player.getInventory().setSelectedSlot(savedReturnSlot);
                 }
                 savedReturnSlot = -1;
             } else {
                 if (localPreviewType == null) {
-                    savedReturnSlot = SpecialPreviewSpec.isNormalHotbarSlot(mc.player.getInventory().selected)
-                        ? mc.player.getInventory().selected : 0;
+                    savedReturnSlot = SpecialPreviewSpec.isNormalHotbarSlot(mc.player.getInventory().getSelectedSlot())
+                        ? mc.player.getInventory().getSelectedSlot() : 0;
                     pinPulled = false;
                 }
                 localPreviewType = t;
@@ -144,10 +140,10 @@ public final class SpecialPreviewClient {
             ItemStack stack = SpecialSlot.get(p);
             SpecialType type = SpecialItem.typeOf(stack);
             boolean shield = holdingShield(p);
-            boolean drone = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
+            boolean drone = p.hasEffect(SpecialRegistry.DRONE_CTRL);
             if (SpecialPreviewSpec.canHoldWithUseKey(type, SpecialHotbar.pearlFlying, shield, drone)) {
-                savedReturnSlot = SpecialPreviewSpec.isNormalHotbarSlot(p.getInventory().selected)
-                    ? p.getInventory().selected : 0;
+                savedReturnSlot = SpecialPreviewSpec.isNormalHotbarSlot(p.getInventory().getSelectedSlot())
+                    ? p.getInventory().getSelectedSlot() : 0;
                 localPreviewType = type;
                 pinPulled = false;
                 REMOTE_PREVIEWS.put(p.getId(), type);
@@ -160,7 +156,7 @@ public final class SpecialPreviewClient {
             return;
         }
         // 已拿取在手中時，再按 Q ＝ 收起特殊道具並切回原先武器
-        int ret = SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : p.getInventory().selected;
+        int ret = SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : p.getInventory().getSelectedSlot();
         cancelFromClient(p, ret);
     }
 
@@ -186,10 +182,10 @@ public final class SpecialPreviewClient {
         ItemStack stack = SpecialSlot.get(p);
         int usesLeft = SpecialItem.usesLeft(stack);
         if (SpecialPreviewSpec.requiresAimPreview(localPreviewType, usesLeft, SpecialHotbar.pearlFlying, holdingShield(p),
-            p.hasEffect(SpecialRegistry.DRONE_CTRL.get()))) {
+            p.hasEffect(SpecialRegistry.DRONE_CTRL))) {
             PreviewResult res = computePreview(p, localPreviewType);
             if (!res.valid()) {
-                p.displayClientMessage(Component.literal("目標位置超出射程或不合法").withStyle(ChatFormatting.RED), true);
+                p.sendOverlayMessage(Component.literal("目標位置超出射程或不合法").withStyle(ChatFormatting.RED));
                 p.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), 0.7f, 0.75f);
                 PGNetwork.sendToServer(SpecialUsePacket.pinCancel());
                 return;
@@ -200,7 +196,7 @@ public final class SpecialPreviewClient {
         localPreviewType = null;
         REMOTE_PREVIEWS.remove(p.getId());
         if (SpecialPreviewSpec.isNormalHotbarSlot(ret)) {
-            p.getInventory().selected = ret;
+            p.getInventory().setSelectedSlot(ret);
         }
         savedReturnSlot = -1;
     }
@@ -213,7 +209,7 @@ public final class SpecialPreviewClient {
         if (p != null) {
             REMOTE_PREVIEWS.remove(p.getId());
             if (SpecialPreviewSpec.isNormalHotbarSlot(targetHotbarSlot)) {
-                p.getInventory().selected = targetHotbarSlot;
+                p.getInventory().setSelectedSlot(targetHotbarSlot);
             }
         }
         if (Minecraft.getInstance().getConnection() != null) {
@@ -226,8 +222,8 @@ public final class SpecialPreviewClient {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || localPreviewType == null) return;
-        int ret = SpecialPreviewSpec.resolveScrollReturnSlot(savedReturnSlot, event.getScrollDelta());
+        if (mc.gui.screen() != null || mc.player == null || localPreviewType == null) return;
+        int ret = SpecialPreviewSpec.resolveScrollReturnSlot(savedReturnSlot, event.getScrollDeltaY());
         event.setCanceled(true);
         cancelFromClient(mc.player, ret);
     }
@@ -235,20 +231,20 @@ public final class SpecialPreviewClient {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onKeyInput(InputEvent.Key event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || localPreviewType == null) return;
-        if (event.getAction() == GLFW.GLFW_PRESS) {
+        if (mc.gui.screen() != null || mc.player == null || localPreviewType == null) return;
+        if (event.getAction() == InputConstants.PRESS) {
             for (int i = 0; i < 9; i++) {
-                if (mc.options.keyHotbarSlots[i].matches(event.getKey(), event.getScanCode())) {
+                if (mc.options.keyHotbarSlots[i].matches(event.getKeyEvent())) {
                     cancelFromClient(mc.player, i);
                     return;
                 }
             }
-            if (mc.options.keyUse.matches(event.getKey(), event.getScanCode())) {
+            if (mc.options.keyUse.matches(event.getKeyEvent())) {
                 while (mc.options.keyUse.consumeClick()) {}
                 handleRightUsePress(mc.player);
             }
-        } else if (event.getAction() == GLFW.GLFW_RELEASE && pinPulled
-            && mc.options.keyUse.matches(event.getKey(), event.getScanCode())) {
+        } else if (event.getAction() == InputConstants.RELEASE && pinPulled
+            && mc.options.keyUse.matches(event.getKeyEvent())) {
             while (mc.options.keyUse.consumeClick()) {}
             confirmRightClickUse(mc.player);
         }
@@ -257,27 +253,27 @@ public final class SpecialPreviewClient {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseButtonPre(InputEvent.MouseButton.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || localPreviewType == null) return;
-        if (event.getAction() == GLFW.GLFW_PRESS) {
+        if (mc.gui.screen() != null || mc.player == null || localPreviewType == null) return;
+        if (event.getAction() == InputConstants.PRESS) {
             for (int i = 0; i < 9; i++) {
-                if (mc.options.keyHotbarSlots[i].matchesMouse(event.getButton())) {
+                if (PgClientCompat.matchesMouse(mc.options.keyHotbarSlots[i], event.getButton())) {
                     cancelFromClient(mc.player, i);
                     return;
                 }
             }
-            if (mc.options.keyAttack.matchesMouse(event.getButton())) {
+            if (PgClientCompat.matchesMouse(mc.options.keyAttack, event.getButton())) {
                 event.setCanceled(true);
                 while (mc.options.keyAttack.consumeClick()) {}
                 return;
             }
-            if (mc.options.keyUse.matchesMouse(event.getButton())) {
+            if (PgClientCompat.matchesMouse(mc.options.keyUse, event.getButton())) {
                 event.setCanceled(true);
                 while (mc.options.keyUse.consumeClick()) {}
                 handleRightUsePress(mc.player);
                 return;
             }
-        } else if (event.getAction() == GLFW.GLFW_RELEASE && pinPulled
-            && mc.options.keyUse.matchesMouse(event.getButton())) {
+        } else if (event.getAction() == InputConstants.RELEASE && pinPulled
+            && PgClientCompat.matchesMouse(mc.options.keyUse, event.getButton())) {
             event.setCanceled(true);
             while (mc.options.keyUse.consumeClick()) {}
             confirmRightClickUse(mc.player);
@@ -288,24 +284,23 @@ public final class SpecialPreviewClient {
     public static void onScreenOpen(ScreenEvent.Opening event) {
         Minecraft mc = Minecraft.getInstance();
         if (localPreviewType != null && mc.player != null) {
-            cancelFromClient(mc.player, SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : mc.player.getInventory().selected);
+            cancelFromClient(mc.player, SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : mc.player.getInventory().getSelectedSlot());
         }
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) { clear(); return; }
         if (localPreviewType == null) return;
         SpecialType held = SpecialItem.typeOf(SpecialSlot.get(p));
         if (!p.isAlive() || p.isSpectator() || held != localPreviewType) {
-            cancelFromClient(p, SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : p.getInventory().selected);
+            cancelFromClient(p, SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : p.getInventory().getSelectedSlot());
             return;
         }
         while (mc.options.keyUse.consumeClick()) {}
-        if (pinPulled && !mc.options.keyUse.isDown() && mc.screen == null) {
+        if (pinPulled && !mc.options.keyUse.isDown() && mc.gui.screen() == null) {
             confirmRightClickUse(p);
         }
     }
@@ -333,24 +328,23 @@ public final class SpecialPreviewClient {
         ps.pushPose();
         ps.translate(side * 0.50f, -0.44f + bob + cockY, -0.68f + cockZ);
         ps.scale(0.85f, 0.85f, 0.85f);
-        mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(
-            p, stack,
+        PgClientCompat.submitLivingItem(stack,
             right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND,
-            !right, ps, event.getMultiBufferSource(), event.getPackedLight());
+            p, ps, event.getSubmitNodeCollector(), event.getPackedLight());
         ps.popPose();
     }
 
     // ── 準心落點 3D 長方體範圍特效渲染 ──────────────────────────────────────
 
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || localPreviewType == null) return;
+    public static void onRenderLevel(SubmitCustomGeometryEvent event) {
+        if (localPreviewType == null) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) return;
         int usesLeft = SpecialItem.usesLeft(SpecialSlot.get(p));
         if (!SpecialPreviewSpec.requiresAimPreview(localPreviewType, usesLeft, SpecialHotbar.pearlFlying,
-            holdingShield(p), p.hasEffect(SpecialRegistry.DRONE_CTRL.get()))) {
+            holdingShield(p), p.hasEffect(SpecialRegistry.DRONE_CTRL))) {
             return;
         }
 
@@ -359,31 +353,16 @@ public final class SpecialPreviewClient {
         float g = res.valid() ? 0.94f : 0.22f;
         float b = res.valid() ? 0.63f : 0.22f;
 
-        Vec3 cam = event.getCamera().getPosition();
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
         PoseStack ps = event.getPoseStack();
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f m = ps.last().pose();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
-        BufferBuilder buf = Tesselator.getInstance().getBuilder();
-        buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        drawPreviewCuboids(buf, m, res, r, g, b);
-        BufferUploader.drawWithShader(buf.end());
-
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+        event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.debugQuads(), (pose, buf) ->
+            drawPreviewCuboids(buf, pose.pose(), res, r, g, b));
         ps.popPose();
     }
 
-    private static void drawPreviewCuboids(BufferBuilder buf, Matrix4f m, PreviewResult res, float r, float g, float b) {
+    private static void drawPreviewCuboids(VertexConsumer buf, Matrix4f m, PreviewResult res, float r, float g, float b) {
         SpecialPreviewSpec.Profile prof = res.profile();
         Vec3 c = res.target();
         switch (prof.shape()) {
@@ -427,7 +406,7 @@ public final class SpecialPreviewClient {
         }
     }
 
-    private static void drawRingCuboids(BufferBuilder buf, Matrix4f m, Vec3 c, double radius, double height,
+    private static void drawRingCuboids(VertexConsumer buf, Matrix4f m, Vec3 c, double radius, double height,
                                         double halfThick, float r, float g, float b, float alpha) {
         int n = 24;
         for (int i = 0; i < n; i++) {

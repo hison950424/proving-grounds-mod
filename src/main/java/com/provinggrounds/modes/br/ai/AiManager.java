@@ -9,11 +9,10 @@ import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -27,7 +26,7 @@ import java.util.UUID;
  * 目的: AI 敵人的生成與移除。開局時依大廳名單（AiRoster）生成、加入玩家清單與隊伍；
  *       比賽結束、強制停止、伺服器關閉時移除。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AiManager {
 
     private static final Map<UUID, AiPlayer> ACTIVE = new LinkedHashMap<>();
@@ -57,7 +56,7 @@ public final class AiManager {
     private static AiPlayer spawn(MinecraftServer server, AiRoster.Entry e) {
         AiIds.add(e.id());
         AiPlayer p = new AiPlayer(server, server.overworld(), new GameProfile(e.id(), e.name()));
-        server.getPlayerList().placeNewPlayer(new AiConnection(), p);
+        server.getPlayerList().placeNewPlayer(new AiConnection(), p, net.minecraft.server.network.CommonListenerCookie.createInitial(p.getGameProfile(), false));
         // 上一場留下的玩家存檔可能是旁觀模式：一律改回參賽狀態
         p.getPersistentData().remove(LobbyManager.SPECTATOR_TAG);
         p.getPersistentData().remove(LobbyManager.JOIN_AFTER_TAG);
@@ -95,12 +94,15 @@ public final class AiManager {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.START && !ACTIVE.isEmpty()) { // tick 開頭：重建煙幕與小隊名單快取
-            AiFrameCache.refresh(ACTIVE.values().iterator().next().serverLevel());
-            return;
+    public static void onServerTickPre(net.neoforged.neoforge.event.tick.ServerTickEvent.Pre event) {
+        if (!ACTIVE.isEmpty()) { // tick 開頭：重建煙幕與小隊名單快取
+            AiFrameCache.refresh(ACTIVE.values().iterator().next().level());
         }
-        if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()) return;
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        if (ACTIVE.isEmpty()) return;
         MinecraftServer server = event.getServer();
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (!br.isRunning()) {
@@ -114,7 +116,7 @@ public final class AiManager {
 
     /** AI 丟出的投擲物：生成時照它真實的初速、重力、阻力解算，改成飛向預定落點（低拋煙幕約 8 tick 落地）。 */
     @SubscribeEvent
-    public static void onThrowableSpawn(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+    public static void onThrowableSpawn(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) || !AiBallistics.isThrowable(event.getEntity())
             || !(event.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile thrown)
             || !(thrown.getOwner() instanceof AiPlayer ai) || thrown.tickCount > 40) return;
@@ -142,9 +144,9 @@ public final class AiManager {
 
     /** AI 受傷：只告訴它傷害大約從哪個方向來。 */
     @SubscribeEvent
-    public static void onDamage(LivingDamageEvent event) {
-        if (event.getEntity() instanceof AiPlayer ai && event.getAmount() > 0) {
-            ai.hurtBy(event.getSource(), event.getAmount(), ai.getHealth() - event.getAmount());
+    public static void onDamage(LivingDamageEvent.Post event) {
+        if (event.getEntity() instanceof AiPlayer ai && event.getInflictedDamage() > 0) {
+            ai.hurtBy(event.getSource(), event.getInflictedDamage(), ai.getHealth());
         }
     }
 

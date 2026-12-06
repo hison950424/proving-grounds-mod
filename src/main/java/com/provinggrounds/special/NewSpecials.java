@@ -1,5 +1,7 @@
 package com.provinggrounds.special;
 
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.ChatFormatting;
@@ -7,14 +9,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -27,7 +32,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -73,7 +77,7 @@ public final class NewSpecials {
     static final float THOR_PLUS_DAMAGE = 6f;           // 占位：雷神錘加強版每道雷的傷害
     static final int THOR_TICKS = 5 * 20;
     static final double SKYDIVE_RADIUS = 5;            // 計畫書 7 C8：3 → 5
-    private static final UUID GAMBLE_MOD = UUID.fromString("b3e7c2a1-4f6d-4e88-9a1b-6c0d2e5f7a93");
+    private static final Identifier GAMBLE_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "gamble_health");
 
     // ── 狀態 ─────────────────────────────────────────────────────────────────
     private record Recall(SpecialType type, ResourceKey<Level> dim, Vec3 pos, float health, long until) {}
@@ -85,10 +89,10 @@ public final class NewSpecials {
     }
     private static final List<Storm> STORMS = new ArrayList<>();
 
-    private static final DustParticleOptions RECALL_DUST = new DustParticleOptions(new Vector3f(0.4f, 0.9f, 1f), 1.5f);
+    private static final DustParticleOptions RECALL_DUST = new DustParticleOptions(ARGB.colorFromFloat(1f, 0.4f, 0.9f, 1f), 1.5f);
 
     private static void msg(ServerPlayer p, String text, ChatFormatting color) {
-        p.displayClientMessage(Component.literal(text).withStyle(color), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(color));
     }
 
     /** 同隊（含自己）用一般魔法傷害（隊伍關閉友傷時也一定會受傷）；敵人算在使用者頭上（擊殺紀錄正確）。 */
@@ -119,7 +123,7 @@ public final class NewSpecials {
 
     /** 準心指的地點（打到方塊就是那一點，沒打到就是最遠處往下找地面）。 */
     private static Vec3 aimPoint(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Vec3 eye = p.getEyePosition();
         Vec3 end = eye.add(p.getLookAngle().scale(AIM_RANGE));
         BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
@@ -130,7 +134,7 @@ public final class NewSpecials {
     /** 從 (x, y + 6, z) 往下找第一個實心方塊的上緣；往下 24 格都沒有就用地表高度。 */
     private static double groundY(ServerLevel level, double x, double y, double z) {
         BlockPos.MutableBlockPos m = BlockPos.containing(x, y + 6, z).mutable();
-        for (int i = 0; i < 30 && m.getY() > level.getMinBuildHeight(); i++, m.move(0, -1, 0)) {
+        for (int i = 0; i < 30 && m.getY() > level.getMinY(); i++, m.move(0, -1, 0)) {
             if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) return m.getY() + 1.0;
         }
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(x), (int) Math.floor(z));
@@ -141,9 +145,9 @@ public final class NewSpecials {
     // ═════════════════════════════════════════════════════════════════════════
 
     public static void brainwash(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         for (LivingEntity t : Targets.around(level, p.position(), BRAINWASH_RADIUS)) {
-            Engines.effect(t, SpecialRegistry.BRAINWASH.get(), BRAINWASH_TICKS, 0);
+            Engines.effect(t, SpecialRegistry.BRAINWASH, BRAINWASH_TICKS, 0);
             if (t != p) Targets.msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
         }
         ZoneFx.burst(level, p.position().add(0, 1, 0), BRAINWASH_RADIUS, 0xA4C, 18); // 紫色洗腦波
@@ -156,9 +160,9 @@ public final class NewSpecials {
 
     public static void rootBurst(ServerLevel level, Vec3 at) {
         for (LivingEntity t : Targets.around(level, at, ROOT_RADIUS)) {
-            Engines.effect(t, SpecialRegistry.ROOTED.get(), ROOT_TICKS, 0);
+            Engines.effect(t, SpecialRegistry.ROOTED, ROOT_TICKS, 0);
             t.setDeltaMovement(0, Math.min(0, t.getDeltaMovement().y), 0);
-            t.hurtMarked = true;
+            t.needsSync = true;
         }
         for (int i = 0; i < 48; i++) { // 地上畫一圈範圍
             double a = i * Math.PI * 2 / 48;
@@ -206,16 +210,16 @@ public final class NewSpecials {
 
     /** 回傳 0 = 這次是「記錄」（物品不消耗）；1 = 已經回去了（物品消耗）；-1 = 不能用（不消耗）。 */
     public static int recall(ServerPlayer p, SpecialType type) {
-        long now = p.server.getTickCount();
+        long now = p.level().getServer().getTickCount();
         Recall r = RECALLS.get(p.getUUID());
         if (r == null || r.until() < now) {
             RECALLS.put(p.getUUID(), new Recall(type, p.level().dimension(), p.position(), p.getHealth(), now + RECALL_TICKS));
             msg(p, "已記錄回溯點：20 秒內再按一次使用鍵回到這裡", ChatFormatting.AQUA);
-            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.7f, 1.6f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.7f, 1.6f);
             return 0;
         }
         if (BattleRoyaleMode.get().isDowned(p.getUUID())) { msg(p, "倒地時不能回溯", ChatFormatting.RED); return -1; }
-        ServerLevel to = p.server.getLevel(r.dim());
+        ServerLevel to = p.level().getServer().getLevel(r.dim());
         if (to == null || to != p.level()) { RECALLS.remove(p.getUUID()); msg(p, "回溯點在別的世界，已取消", ChatFormatting.RED); return 1; }
         RECALLS.remove(p.getUUID());
         if (p.isPassenger()) p.stopRiding();
@@ -243,7 +247,7 @@ public final class NewSpecials {
                 continue;
             }
             if (now % 5 == 0 && p.level().dimension() == r.dim()) { // 位置的特效（所有人都看得到，計畫書 7 C3）
-                ServerLevel l = p.serverLevel();
+                ServerLevel l = p.level();
                 Vec3 c = r.pos();
                 ZoneFx.zone(l, c, ZoneFx.CYLINDER, 0.4, 2.5, 0x4DF, 12); // 回溯點光柱（所有人都看得到）
             }
@@ -259,7 +263,7 @@ public final class NewSpecials {
     // ═════════════════════════════════════════════════════════════════════════
 
     public static void gamble(ServerPlayer p, boolean hopeless) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         int roll = level.getRandom().nextInt(4);
         int k = hopeless ? 2 : 1; // 沒救的版本：數值都兩倍
         switch (roll) {
@@ -299,7 +303,7 @@ public final class NewSpecials {
         double without = attr.getValue();
         if (without + total < 2) total = 2 - without;
         GAMBLE.put(p.getUUID(), total);
-        if (total != 0) attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, "pg_gamble_health", total, AttributeModifier.Operation.ADDITION));
+        if (total != 0) attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, total, AttributeModifier.Operation.ADD_VALUE));
         if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
     }
 
@@ -322,7 +326,7 @@ public final class NewSpecials {
             boolean full = p.getHealth() >= p.getMaxHealth() - 0.01f;
             double total = e.getValue();
             if (attr.getValue() + total < 2) total = 2 - attr.getValue();
-            attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, "pg_gamble_health", total, AttributeModifier.Operation.ADDITION));
+            attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, total, AttributeModifier.Operation.ADD_VALUE));
             if (full || p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
         }
     }
@@ -341,12 +345,12 @@ public final class NewSpecials {
 
     public static void thor(ServerPlayer p, boolean plus) {
         Storm s = new Storm();
-        s.level = p.serverLevel();
+        s.level = p.level();
         s.center = aimPoint(p);
         s.owner = p.getUUID();
         s.plus = plus;
         STORMS.add(s);
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.TRIDENT_THUNDER, SoundSource.PLAYERS, 1f, 1f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.TRIDENT_THUNDER, SoundSource.PLAYERS, 1f, 1f);
     }
 
     private static void tickStorms(MinecraftServer server) {
@@ -383,9 +387,9 @@ public final class NewSpecials {
 
     /** 只有外觀與聲音的閃電（不點火、不用原版傷害；傷害另外算）。 */
     private static void strike(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
-        LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
+        LightningBolt bolt = EntityTypes.LIGHTNING_BOLT.create(level, EntitySpawnReason.COMMAND);
         if (bolt == null) return;
-        bolt.moveTo(at.x, at.y, at.z);
+        bolt.snapTo(at.x, at.y, at.z, 0f, 0f);
         bolt.setVisualOnly(true);
         if (owner != null) bolt.setCause(owner);
         level.addFreshEntity(bolt);
@@ -409,7 +413,7 @@ public final class NewSpecials {
     public static boolean isFreeDiveFallImmune(ServerPlayer p) {
         if (FREE_DIVES.containsKey(p.getUUID())) return true;
         Long until = FREE_DIVE_FALL_IMMUNE.get(p.getUUID());
-        return until != null && p.server.getTickCount() <= until;
+        return until != null && p.level().getServer().getTickCount() <= until;
     }
 
     /** 給 Plan9SyncPacket 同步目前非大逃殺重新跳傘中的玩家狀態（1=滑翔、2=開傘、3=自由落體）。 */
@@ -423,7 +427,7 @@ public final class NewSpecials {
     public static void onSkydiveKey(ServerPlayer p) {
         FreeDive d = FREE_DIVES.get(p.getUUID());
         if (d == null) return;
-        long now = p.server.getTickCount();
+        long now = p.level().getServer().getTickCount();
         if (now - d.lastToggle < 10) return;
         d.lastToggle = now;
         if (d.state == 1 || d.state == 3) { // GLIDE / FREEFALL -> CHUTE
@@ -440,7 +444,7 @@ public final class NewSpecials {
     }
 
     private static void playFreeChuteSound(ServerPlayer p, boolean open) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         double x = p.getX(), y = p.getY() + 1.5, z = p.getZ();
         if (open) {
             level.playSound(null, x, y, z, SoundEvents.ENDER_DRAGON_FLAP, SoundSource.PLAYERS, 0.7f, 1.5f);
@@ -460,21 +464,21 @@ public final class NewSpecials {
             return br.reSkydive(t, x, baseY, z);
         }
         if (!t.isAlive() || t.isSpectator() || com.provinggrounds.modes.arena.ArenaManager.isDowned(t.getUUID())) return false;
-        ServerLevel level = t.serverLevel();
+        ServerLevel level = t.level();
         if (t.isPassenger()) t.stopRiding();
         com.provinggrounds.modes.br.SkydiveWings.equip(t);
         t.startFallFlying();
-        double y = Math.min(baseY + 300, level.getMaxBuildHeight() - 2);
-        t.teleportTo(level, x, y, z, t.getYRot(), 0);
+        double y = Math.min(baseY + 300, level.getMaxY() - 2);
+        PgServerCompat.teleport(t, level, x, y, z, t.getYRot(), 0);
         t.fallDistance = 0;
-        FREE_DIVES.put(t.getUUID(), new FreeDive((byte) 1, t.server.getTickCount()));
+        FREE_DIVES.put(t.getUUID(), new FreeDive((byte) 1, t.level().getServer().getTickCount()));
         Plan9Specials.markDirty();
         return true;
     }
 
     /** 重新跳傘（計畫書 10：非大逃殺模式也能用；指定器無敵人時也直接消耗不洩漏資訊）。 */
     public static boolean reSkydive(ServerPlayer p, SpecialType type) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Vec3 me = p.position();
         switch (type) {
             case RESKYDIVE -> {
@@ -486,7 +490,7 @@ public final class NewSpecials {
             case RESKYDIVE_GROUP -> {
                 for (LivingEntity t : Targets.around(level, me, SKYDIVE_RADIUS)) {
                     if (t instanceof ServerPlayer sp) launchSkydive(sp, t.getX(), me.y, t.getZ());
-                    else if (t instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.skydive(v, t.getX(), me.y, t.getZ());
+                    else if (t instanceof net.minecraft.world.entity.npc.villager.AbstractVillager v) VillagerEffects.skydive(v, t.getX(), me.y, t.getZ());
                 }
             }
             case RESKYDIVE_TARGET -> {
@@ -494,7 +498,7 @@ public final class NewSpecials {
                 for (LivingEntity t : Targets.horizontal(level, at, SKYDIVE_RADIUS, 4)) {
                     double x = me.x + (t.getX() - at.x), z = me.z + (t.getZ() - at.z);
                     if (t instanceof ServerPlayer sp) launchSkydive(sp, x, me.y, z);
-                    else if (t instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.skydive(v, x, me.y, z);
+                    else if (t instanceof net.minecraft.world.entity.npc.villager.AbstractVillager v) VillagerEffects.skydive(v, x, me.y, z);
                 }
             }
             default -> {}

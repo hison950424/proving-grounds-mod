@@ -3,15 +3,18 @@ package com.provinggrounds.block;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * 檔案: CrateBlockEntity.java
@@ -48,14 +51,14 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
     private int openers;
 
     @Override
-    public void startOpen(net.minecraft.world.entity.player.Player player) {
-        if (player.isSpectator()) return;
+    public void startOpen(ContainerUser user) {
+        if (user.getLivingEntity() instanceof net.minecraft.world.entity.player.Player player && player.isSpectator()) return;
         if (openers++ == 0) setOpen(true);
     }
 
     @Override
-    public void stopOpen(net.minecraft.world.entity.player.Player player) {
-        if (player.isSpectator()) return;
+    public void stopOpen(ContainerUser user) {
+        if (user.getLivingEntity() instanceof net.minecraft.world.entity.player.Player player && player.isSpectator()) return;
         if (--openers <= 0) {
             openers = 0;
             setOpen(false);
@@ -65,7 +68,7 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
     }
 
     private void setOpen(boolean open) {
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide()) return;
         BlockState state = getBlockState();
         if (state.hasProperty(CrateBlock.OPEN) && state.getValue(CrateBlock.OPEN) != open) {
             level.setBlock(worldPosition, state.setValue(CrateBlock.OPEN, open), net.minecraft.world.level.block.Block.UPDATE_ALL);
@@ -86,7 +89,7 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
      */
     @Override
     public void unpackLootTable(@javax.annotation.Nullable net.minecraft.world.entity.player.Player player) {
-        boolean generating = lootTable != null && level != null && !level.isClientSide;
+        boolean generating = lootTable != null && level != null && !level.isClientSide();
         boolean airdrop = com.provinggrounds.modes.br.LootSpawner.TABLE_AIRDROP.equals(lootTable);
         super.unpackLootTable(player);
         if (generating) {
@@ -110,7 +113,7 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
             if (a.isEmpty() || !a.isStackable()) continue;
             for (int j = i + 1; j < items.size() && a.getCount() < a.getMaxStackSize(); j++) {
                 ItemStack b = items.get(j);
-                if (b.isEmpty() || !ItemStack.isSameItemSameTags(a, b)) continue;
+                if (b.isEmpty() || !ItemStack.isSameItemSameComponents(a, b)) continue;
                 int move = Math.min(b.getCount(), a.getMaxStackSize() - a.getCount());
                 a.grow(move);
                 b.shrink(move);
@@ -137,19 +140,25 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
     public int getContainerSize() { return SIZE; }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
-        if (!tryLoadLootTable(tag)) ContainerHelper.loadAllItems(tag, items);
-        fake = tag.getBoolean("PgFake");
-        fakeOwner = tag.hasUUID("PgFakeOwner") ? tag.getUUID("PgFakeOwner") : null;
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        wipe();
+        super.preRemoveSideEffects(pos, state);
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        if (!trySaveLootTable(tag)) ContainerHelper.saveAllItems(tag, items);
-        if (fake) tag.putBoolean("PgFake", true);
-        if (fakeOwner != null) tag.putUUID("PgFakeOwner", fakeOwner);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
+        if (!tryLoadLootTable(input)) ContainerHelper.loadAllItems(input, items);
+        fake = input.getBooleanOr("PgFake", false);
+        fakeOwner = input.read("PgFakeOwner", UUIDUtil.CODEC).orElse(null);
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if (!trySaveLootTable(output)) ContainerHelper.saveAllItems(output, items);
+        if (fake) output.putBoolean("PgFake", true);
+        if (fakeOwner != null) output.store("PgFakeOwner", UUIDUtil.CODEC, fakeOwner);
     }
 }

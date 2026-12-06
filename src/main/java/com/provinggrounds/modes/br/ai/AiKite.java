@@ -200,7 +200,7 @@ final class AiKite implements IAiTacticalModule {
         Vec3 safe = brain.zoneClamp(new Vec3(x, self.getY(), z));
         x = safe.x;
         z = safe.z;
-        var p = AiNavigator.standPos(self.serverLevel(), x, self.getY(), z);
+        var p = AiNavigator.standPos(self.level(), x, self.getY(), z);
         return p != null ? Vec3.atBottomCenterOf(p) : new Vec3(x, self.getY(), z);
     }
 
@@ -217,10 +217,10 @@ final class AiKite implements IAiTacticalModule {
         long enemies = brain.senses.contacts.values().stream().filter(c -> now - c.seenTick < 100 && !c.rough
             && c.pos.distanceToSqr(self.position()) < 50 * 50).count();
         // 雙人在露天碰上三人以上：不硬拼
-        if (brain.mode() == SquadMode.DUO && enemies >= 3 && self.serverLevel().canSeeSky(self.blockPosition().above())) return true;
+        if (brain.mode() == SquadMode.DUO && enemies >= 3 && self.level().canSeeSky(self.blockPosition().above())) return true;
         if (enemies < 2) return false;
         int standing = 0, dead = 0;
-        for (var p : self.serverLevel().players()) {
+        for (var p : self.level().players()) {
             if (!com.provinggrounds.core.TeamManager.get().isSameTeam(p.getUUID(), self.getUUID()) || p == self
                 || !br.isParticipant(p.getUUID())) continue;
             if (!br.isAliveParticipant(p.getUUID())) dead++;

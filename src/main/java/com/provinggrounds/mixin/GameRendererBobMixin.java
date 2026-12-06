@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameRenderer.class)
 public abstract class GameRendererBobMixin {
 
-    @Inject(method = { "bobView", "m_109138_" }, at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
     private void provinggrounds$noBobWhileLagged(CallbackInfo ci) {
         var p = Minecraft.getInstance().player;
         if (p != null && ActionLock.lagged(p)) ci.cancel();

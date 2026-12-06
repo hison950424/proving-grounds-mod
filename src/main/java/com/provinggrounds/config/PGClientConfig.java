@@ -1,6 +1,6 @@
 package com.provinggrounds.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
 
@@ -15,38 +15,38 @@ import java.util.List;
  */
 public final class PGClientConfig {
 
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
     public static final PGClientConfig CLIENT;
 
     static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         CLIENT = new PGClientConfig(builder);
         SPEC = builder.build();
     }
 
-    public final ForgeConfigSpec.BooleanValue uiWalkEnabled;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> uiWalkExcludedScreens;
-    public final ForgeConfigSpec.DoubleValue circleWallOpacity, circleNextOpacity;
-    public final ForgeConfigSpec.DoubleValue smokeDissipateVolume;
-    public final ForgeConfigSpec.BooleanValue defaultKeysApplied;
-    public final ForgeConfigSpec.BooleanValue directionalAudioApplied;
-    public final ForgeConfigSpec.BooleanValue compassEnabled;
-    public final ForgeConfigSpec.DoubleValue compassScale;
-    public final ForgeConfigSpec.IntValue compassYOffset;
-    public final ForgeConfigSpec.BooleanValue compatHighlightEnabled;
-    public final ForgeConfigSpec.ConfigValue<String> compatHighlightColor;
-    public final ForgeConfigSpec.DoubleValue compatHighlightOpacity;
-    public final ForgeConfigSpec.BooleanValue damageIndicatorEnabled;
-    public final ForgeConfigSpec.DoubleValue damageIndicatorSeconds;
+    public final ModConfigSpec.BooleanValue uiWalkEnabled;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> uiWalkExcludedScreens;
+    public final ModConfigSpec.DoubleValue circleWallOpacity, circleNextOpacity;
+    public final ModConfigSpec.DoubleValue smokeDissipateVolume;
+    public final ModConfigSpec.BooleanValue defaultKeysApplied;
+    public final ModConfigSpec.BooleanValue directionalAudioApplied;
+    public final ModConfigSpec.BooleanValue compassEnabled;
+    public final ModConfigSpec.DoubleValue compassScale;
+    public final ModConfigSpec.IntValue compassYOffset;
+    public final ModConfigSpec.BooleanValue compatHighlightEnabled;
+    public final ModConfigSpec.ConfigValue<String> compatHighlightColor;
+    public final ModConfigSpec.DoubleValue compatHighlightOpacity;
+    public final ModConfigSpec.BooleanValue damageIndicatorEnabled;
+    public final ModConfigSpec.DoubleValue damageIndicatorSeconds;
     // 計畫書 5：準星、互動提示、戰鬥提示
-    public final ForgeConfigSpec.BooleanValue crosshairDot, defaultKeysV2Applied, defaultKeysV3Applied;
-    public final ForgeConfigSpec.BooleanValue interactHint, killIconEnabled, killFeedEnabled, killSoundEnabled, domBeacon, antiCampWall;
-    public final ForgeConfigSpec.DoubleValue hudScale, killSoundVolume;
-    public final ForgeConfigSpec.BooleanValue scoreboardToggle;
-    public final ForgeConfigSpec.BooleanValue forceGuiScale;
-    public final ForgeConfigSpec.BooleanValue imeLockEnabled;
+    public final ModConfigSpec.BooleanValue crosshairDot, defaultKeysV2Applied, defaultKeysV3Applied;
+    public final ModConfigSpec.BooleanValue interactHint, killIconEnabled, killFeedEnabled, killSoundEnabled, domBeacon, antiCampWall;
+    public final ModConfigSpec.DoubleValue hudScale, killSoundVolume;
+    public final ModConfigSpec.BooleanValue scoreboardToggle;
+    public final ModConfigSpec.BooleanValue forceGuiScale;
+    public final ModConfigSpec.BooleanValue imeLockEnabled;
 
-    private PGClientConfig(ForgeConfigSpec.Builder builder) {
+    private PGClientConfig(ModConfigSpec.Builder builder) {
         builder.push("ui_walk");
         uiWalkEnabled = builder.comment("開著任何介面（物品欄、箱子、地圖、選單…）時仍可用前後左右移動鍵走動")
             .define("enabled_v2", true);

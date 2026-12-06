@@ -1,14 +1,16 @@
 package com.provinggrounds.modes.br;
 
+import com.provinggrounds.core.EvoShieldSystem;
 import com.provinggrounds.gun.PgAmmoItem;
 import com.provinggrounds.gun.PgGunOps;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -32,8 +34,8 @@ public final class LootSimulator {
 
     public static int run(CommandSourceStack src, String tier, int count) {
         ServerLevel level = src.getLevel();
-        ResourceLocation id = new ResourceLocation("br", "crates/" + tier);
-        LootTable table = level.getServer().getLootData().getLootTable(id);
+        Identifier id = Identifier.fromNamespaceAndPath("br", "crates/" + tier);
+        LootTable table = level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
         if (table == LootTable.EMPTY) {
             src.sendFailure(Component.literal("[PG] 找不到 loot table " + id + "（可用：low、mid、high、airdrop）"));
             return 0;
@@ -95,7 +97,7 @@ public final class LootSimulator {
         if (s.is(HotbarRules.HEALING)) return "醫療";
         if (s.is(HotbarRules.THROWABLE)) return "投擲物";
         if (s.is(com.provinggrounds.compat.GunCompat.MELEE)) return "近戰";
-        if (s.getItem() instanceof ArmorItem) return "防具";
+        if (EvoShieldSystem.isArmorStack(s)) return "防具";
         if (s.getItem() instanceof com.provinggrounds.item.BackpackItem) return "背包";
         return "其他";
     }

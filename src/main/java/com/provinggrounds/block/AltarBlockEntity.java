@@ -9,6 +9,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -79,7 +81,7 @@ public class AltarBlockEntity extends BlockEntity {
     public void onLoad() {
         super.onLoad();
         // 只登記主世界（BR 只在主世界進行），避免其他維度同座標的祭壇被誤認
-        if (level != null && !level.isClientSide && level.dimension() == Level.OVERWORLD) {
+        if (level != null && !level.isClientSide() && level.dimension() == Level.OVERWORLD) {
             LOADED.add(getBlockPos().immutable());
             if (level.getServer() != null) com.provinggrounds.data.AltarLedger.get(level.getServer()).add(getBlockPos()); // 地圖用
         }
@@ -91,7 +93,7 @@ public class AltarBlockEntity extends BlockEntity {
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && !level.isClientSide && level.dimension() == Level.OVERWORLD) {
+        if (level != null && !level.isClientSide() && level.dimension() == Level.OVERWORLD) {
             LOADED.remove(getBlockPos());
             if (!unloading && level.getServer() != null) com.provinggrounds.data.AltarLedger.get(level.getServer()).remove(getBlockPos()); // 被破壞：地圖上也拿掉
         }
@@ -101,20 +103,20 @@ public class AltarBlockEntity extends BlockEntity {
     public void onChunkUnloaded() {
         unloading = true;
         super.onChunkUnloaded();
-        if (level != null && !level.isClientSide && level.dimension() == Level.OVERWORLD) LOADED.remove(getBlockPos());
+        if (level != null && !level.isClientSide() && level.dimension() == Level.OVERWORLD) LOADED.remove(getBlockPos());
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        cooldownGame = tag.getLong("CooldownGame");
-        readyAt = tag.getLong("ReadyAt");
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        cooldownGame = input.getLongOr("CooldownGame", 0L);
+        readyAt = input.getLongOr("ReadyAt", 0L);
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        tag.putLong("CooldownGame", cooldownGame);
-        tag.putLong("ReadyAt", readyAt);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putLong("CooldownGame", cooldownGame);
+        output.putLong("ReadyAt", readyAt);
     }
 }

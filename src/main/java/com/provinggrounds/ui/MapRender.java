@@ -1,15 +1,15 @@
 package com.provinggrounds.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.math.Axis;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientMapData;
 import com.provinggrounds.network.MapMarkersPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.material.MapColor;
 
 import javax.annotation.Nullable;
@@ -24,7 +24,7 @@ import javax.annotation.Nullable;
  */
 public final class MapRender {
 
-    private static final ResourceLocation TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "dynamic/br_map");
+    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "dynamic/br_map");
     @Nullable private static DynamicTexture texture;
     private static long builtVersion = Long.MIN_VALUE;
     private static int builtMap = Integer.MIN_VALUE;
@@ -56,8 +56,8 @@ public final class MapRender {
             for (int z = 0; z < img.size(); z++) {
                 for (int x = 0; x < img.size(); x++) {
                     int b = px[z * img.size() + x] & 0xFF;
-                    // 沒有資料的格子透明；有資料的用原版地圖顏色（NativeImage 用 ABGR）
-                    ni.setPixelRGBA(x, z, b < 4 ? 0 : MapColor.getColorFromPackedId(b));
+                    // 沒有資料的格子透明；有資料的用原版地圖顏色
+                    ni.setPixel(x, z, b < 4 ? 0 : MapColor.getColorFromPackedId(b));
                 }
             }
             if (texture != null && texture.getPixels() != null
@@ -67,7 +67,7 @@ public final class MapRender {
                 texture.upload();
             } else {
                 // 尺寸不同（換地圖）：註冊新材質，TextureManager 會自動關閉舊的，這裡不要再 close 一次
-                texture = new DynamicTexture(ni);
+                texture = new DynamicTexture(() -> "provinggrounds:br_map", ni);
                 Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
             }
             builtVersion = img.version();
@@ -77,7 +77,7 @@ public final class MapRender {
     }
 
     /** 畫地形（只畫視窗與圖片重疊的部分，避免材質重複）。 */
-    public static void drawTerrain(GuiGraphics g, View v) {
+    public static void drawTerrain(GuiGraphicsExtractor g, View v) {
         g.fill(v.x(), v.y(), v.x() + v.w(), v.y() + v.h(), 0xFF1A1F28);
         ClientMapData.Image img = image();
         if (img == null) {
@@ -93,11 +93,11 @@ public final class MapRender {
         float u = (float) ((wx0 - imgX0) / img.scale()), t = (float) ((wz0 - imgZ0) / img.scale());
         int uw = Math.max(1, (int) Math.round((wx1 - wx0) / img.scale()));
         int vh = Math.max(1, (int) Math.round((wz1 - wz0) / img.scale()));
-        g.blit(TEXTURE, sx0, sz0, sx1 - sx0, sz1 - sz0, u, t, uw, vh, img.size(), img.size());
+        g.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, sx0, sz0, u, t, sx1 - sx0, sz1 - sz0, uw, vh, img.size(), img.size());
     }
 
     /** 沒有俯視圖時畫 100 格一條的格線。 */
-    private static void drawGrid(GuiGraphics g, View v) {
+    private static void drawGrid(GuiGraphicsExtractor g, View v) {
         int step = 100;
         for (double wx = Math.ceil(v.viewX() / step) * step; wx < v.viewX() + v.span(); wx += step) {
             int sx = (int) v.px(wx);
@@ -112,18 +112,18 @@ public final class MapRender {
     // ── 圈 ──────────────────────────────────────────────────────────────────
 
     /**
-     * 效能（spark 實測）：GuiGraphics.fill() 平常每呼叫一次就送一次繪圖指令給顯示卡；圈是上千個小點，
+     * 效能（spark 實測）：GuiGraphicsExtractor.fill() 平常每呼叫一次就送一次繪圖指令給顯示卡；圈是上千個小點，
      * 所以用 drawManaged 把整個圈合成一次送出。標記、自己的箭頭也一樣。
      */
-    public static void drawCircle(GuiGraphics g, View v, double cx, double cz, double r, int color, float thickness, boolean dashed) {
-        g.drawManaged(() -> drawCircle0(g, v, cx, cz, r, color, thickness, dashed));
+    public static void drawCircle(GuiGraphicsExtractor g, View v, double cx, double cz, double r, int color, float thickness, boolean dashed) {
+        drawCircle0(g, v, cx, cz, r, color, thickness, dashed);
     }
 
     /**
      * 用真正的螢幕像素畫圈（粗細可以是小數個介面像素，例如下一圈 = 白圈的 65%）。
      * thickness：介面像素；dashed：虛線（每段約 6 個介面像素）。
      */
-    private static void drawCircle0(GuiGraphics g, View v, double cx, double cz, double r, int color, float thickness, boolean dashed) {
+    private static void drawCircle0(GuiGraphicsExtractor g, View v, double cx, double cz, double r, int color, float thickness, boolean dashed) {
         if (r <= 0) return;
         double pr = r / v.blocksPerPixel();
         double scx = v.px(cx), scz = v.pz(cz);
@@ -136,8 +136,8 @@ public final class MapRender {
         int n = (int) Math.max(48, Math.min(4000, prPx * 2 * Math.PI / Math.max(1.0, tp * 0.6)));
         double dashPx = 6 * gs;
         double vx0 = v.x() * gs - tp, vy0 = v.y() * gs - tp, vx1 = (v.x() + v.w()) * gs, vy1 = (v.y() + v.h()) * gs;
-        g.pose().pushPose();
-        g.pose().scale((float) (1 / gs), (float) (1 / gs), 1);
+        g.pose().pushMatrix();
+        g.pose().scale((float) (1 / gs), (float) (1 / gs));
         for (int i = 0; i < n; i++) {
             double a = i * Math.PI * 2 / n;
             if (dashed && ((int) (a * prPx / dashPx)) % 2 == 1) continue;
@@ -147,19 +147,19 @@ public final class MapRender {
             if (sx < vx0 || sx > vx1 || sz < vy0 || sz > vy1) continue;
             g.fill(sx, sz, sx + tp, sz + tp, color);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     // ── 標記 ────────────────────────────────────────────────────────────────
 
-    public static void drawMarkers(GuiGraphics g, Font font, View v, boolean names) {
-        g.drawManaged(() -> drawMarkers0(g, font, v, names)); // 合成一次繪圖（見 drawCircle）
+    public static void drawMarkers(GuiGraphicsExtractor g, Font font, View v, boolean names) {
+        drawMarkers0(g, font, v, names);
     }
 
-    private static void drawMarkers0(GuiGraphics g, Font font, View v, boolean names) {
+    private static void drawMarkers0(GuiGraphicsExtractor g, Font font, View v, boolean names) {
         long now = System.currentTimeMillis();
         net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
-        boolean hideMates = me != null && me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get()); // 敵我不分：隱藏隊友標記
+        boolean hideMates = me != null && me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE); // 敵我不分：隱藏隊友標記
         for (MapMarkersPacket.Marker m : ClientMapData.markers()) {
             int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
             switch (m.kind()) {
@@ -197,7 +197,7 @@ public final class MapRender {
             if (hideMates && !p.self()) continue;
             int sx = (int) v.px(p.x()), sz = (int) v.pz(p.z());
             int c = (p.alpha() << 24) | (p.self() ? 0xFFE040 : ClientTeamColors.MATE);
-            g.drawString(font, "◆", sx - font.width("◆") / 2, sz - 4, c, true);
+            g.text(font, "◆", sx - font.width("◆") / 2, sz - 4, c, true);
         }
         // 強力發光的目標（特殊物品）：閃爍的紅點，外圈白框
         for (com.provinggrounds.network.GlowSyncPacket.Entry e : com.provinggrounds.special.client.ClientSpecial.mapTargets()) {
@@ -208,14 +208,14 @@ public final class MapRender {
     }
 
     /** 地圖標點（每人一個、不會過期）：倒三角形尖端指著標的位置，上面是隊內編號；自己黃色、隊友藍色。 */
-    public static void drawMarks(GuiGraphics g, Font font, View v, boolean names) {
-        g.drawManaged(() -> drawMarks0(g, font, v, names));
+    public static void drawMarks(GuiGraphicsExtractor g, Font font, View v, boolean names) {
+        drawMarks0(g, font, v, names);
     }
 
-    private static void drawMarks0(GuiGraphics g, Font font, View v, boolean names) {
+    private static void drawMarks0(GuiGraphicsExtractor g, Font font, View v, boolean names) {
         net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
         if (me == null) return;
-        boolean hideMates = me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get());
+        boolean hideMates = me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE);
         for (com.provinggrounds.network.MapMarkSyncPacket.Mark m : ClientPing.marks()) {
             boolean self = m.owner().equals(me.getUUID());
             if (hideMates && !self) continue;
@@ -230,43 +230,39 @@ public final class MapRender {
             g.fill(sx, sz + 5, sx + 1, sz + 7, 0xFF000000);
             int dist = (int) Math.round(Math.hypot(m.x() - me.getX(), m.z() - me.getZ()));
             String text = Tr.t("map.mark_label", m.name(), dist);
-            if (names) g.drawString(font, text, sx - font.width(text) / 2, sz - 16, c, true);
+            if (names) g.text(font, text, sx - font.width(text) / 2, sz - 16, c, true);
         }
     }
 
     /** 大廳預覽：畫重生祭壇（伺服器以 MapLabelsPacket 同步，不會過期）。 */
-    public static void drawAltarMarkers(GuiGraphics g, View v, java.util.List<net.minecraft.core.BlockPos> altars) {
+    public static void drawAltarMarkers(GuiGraphicsExtractor g, View v, java.util.List<net.minecraft.core.BlockPos> altars) {
         if (altars.isEmpty()) return;
-        g.drawManaged(() -> {
-            for (net.minecraft.core.BlockPos a : altars) {
-                int sx = (int) v.px(a.getX() + 0.5), sz = (int) v.pz(a.getZ() + 0.5);
-                if (sx < v.x() - 4 || sx > v.x() + v.w() + 4 || sz < v.y() - 4 || sz > v.y() + v.h() + 4) continue;
-                altarIcon(g, sx, sz, true);
-            }
-        });
+        for (net.minecraft.core.BlockPos a : altars) {
+            int sx = (int) v.px(a.getX() + 0.5), sz = (int) v.pz(a.getZ() + 0.5);
+            if (sx < v.x() - 4 || sx > v.x() + v.w() + 4 || sz < v.y() - 4 || sz > v.y() + v.h() + 4) continue;
+            altarIcon(g, sx, sz, true);
+        }
     }
 
     /** 大區域名稱：粗體、黑色描邊，畫在區域中心。 */
-    public static void drawRegionLabels(GuiGraphics g, Font font, View v, java.util.List<com.provinggrounds.data.MapRegistry.RegionLabel> labels) {
+    public static void drawRegionLabels(GuiGraphicsExtractor g, Font font, View v, java.util.List<com.provinggrounds.data.MapRegistry.RegionLabel> labels) {
         if (labels.isEmpty()) return;
-        g.drawManaged(() -> {
-            for (com.provinggrounds.data.MapRegistry.RegionLabel lb : labels) {
-                int sx = (int) v.px(lb.x()), sz = (int) v.pz(lb.z());
-                if (sx < v.x() || sx > v.x() + v.w() || sz < v.y() || sz > v.y() + v.h()) continue;
-                net.minecraft.network.chat.Component text = net.minecraft.network.chat.Component.literal(lb.name())
-                    .withStyle(net.minecraft.ChatFormatting.BOLD);
-                int tw = font.width(text);
-                int tx = sx - tw / 2, ty = sz - 4;
-                for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
-                    g.drawString(font, text, tx + d[0], ty + d[1], 0xFF000000, false);
-                }
-                g.drawString(font, text, tx, ty, 0xFFFFF2C0, false);
+        for (com.provinggrounds.data.MapRegistry.RegionLabel lb : labels) {
+            int sx = (int) v.px(lb.x()), sz = (int) v.pz(lb.z());
+            if (sx < v.x() || sx > v.x() + v.w() || sz < v.y() || sz > v.y() + v.h()) continue;
+            net.minecraft.network.chat.Component text = net.minecraft.network.chat.Component.literal(lb.name())
+                .withStyle(net.minecraft.ChatFormatting.BOLD);
+            int tw = font.width(text);
+            int tx = sx - tw / 2, ty = sz - 4;
+            for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+                g.text(font, text, tx + d[0], ty + d[1], 0xFF000000, false);
             }
-        });
+            g.text(font, text, tx, ty, 0xFFFFF2C0, false);
+        }
     }
 
     /** 復活祭壇：紫色十字（冷卻中是灰色），外圈黑框。 */
-    private static void altarIcon(GuiGraphics g, int x, int z, boolean ready) {
+    private static void altarIcon(GuiGraphicsExtractor g, int x, int z, boolean ready) {
         int c = ready ? 0xFFB070FF : 0xFF808080;
         g.fill(x - 1, z - 4, x + 2, z + 4, 0xFF000000);
         g.fill(x - 3, z - 2, x + 4, z + 1, 0xFF000000);
@@ -275,21 +271,21 @@ public final class MapRender {
     }
 
     /** 自己：綠色箭頭、四周加黑色邊框（計畫書 5 的 E1，比較好認）。 */
-    public static void drawSelf(GuiGraphics g, Font font, View v, double x, double z, float yaw) {
-        g.drawManaged(() -> drawSelf0(g, font, v, x, z, yaw)); // 合成一次繪圖（見 drawCircle）
+    public static void drawSelf(GuiGraphicsExtractor g, Font font, View v, double x, double z, float yaw) {
+        drawSelf0(g, font, v, x, z, yaw);
     }
 
-    private static void drawSelf0(GuiGraphics g, Font font, View v, double x, double z, float yaw) {
+    private static void drawSelf0(GuiGraphicsExtractor g, Font font, View v, double x, double z, float yaw) {
         int sx = (int) v.px(x), sz = (int) v.pz(z);
-        g.pose().pushPose();
-        g.pose().translate(sx, sz, 0);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(yaw + 180));
+        g.pose().pushMatrix();
+        g.pose().translate(sx, sz);
+        g.pose().rotate((float) Math.toRadians(yaw + 180));
         int ox = -font.width("▲") / 2;
         for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, 1}, {-1, 1}, {1, -1}}) {
-            g.drawString(font, "▲", ox + d[0], -4 + d[1], 0xFF000000, false); // 黑色邊框
+            g.text(font, "▲", ox + d[0], -4 + d[1], 0xFF000000, false); // 黑色邊框
         }
-        g.drawString(font, "▲", ox, -4, 0xFF3CE05A, false);
-        g.pose().popPose();
+        g.text(font, "▲", ox, -4, 0xFF3CE05A, false);
+        g.pose().popMatrix();
     }
 
 
@@ -298,44 +294,44 @@ public final class MapRender {
     private static final int ENEMY_RING_IN = 0xFF000000, ENEMY_RING_OUT = 0xFFFF2020;
 
     /** 箭頭（▲ 字元旋轉）：yaw 0 = 朝南（畫面下方）。ringIn／ringOut 是 1、2 像素寬的內外描邊。 */
-    private static void arrow(GuiGraphics g, Font font, int sx, int sz, float yaw, int color, int ringIn, int ringOut) {
-        g.pose().pushPose();
-        g.pose().translate(sx, sz, 0);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(yaw + 180));
+    private static void arrow(GuiGraphicsExtractor g, Font font, int sx, int sz, float yaw, int color, int ringIn, int ringOut) {
+        g.pose().pushMatrix();
+        g.pose().translate(sx, sz);
+        g.pose().rotate((float) Math.toRadians(yaw + 180));
         int ox = -font.width("▲") / 2;
         for (int r = 2; r >= 1; r--) {
             int ring = r == 2 ? ringOut : ringIn;
             for (int dx = -r; dx <= r; dx++) {
                 for (int dy = -r; dy <= r; dy++) {
                     if (Math.max(Math.abs(dx), Math.abs(dy)) != r) continue;
-                    g.drawString(font, "▲", ox + dx, -4 + dy, ring, false);
+                    g.text(font, "▲", ox + dx, -4 + dy, ring, false);
                 }
             }
         }
-        g.drawString(font, "▲", ox, -4, color, false);
-        g.pose().popPose();
+        g.text(font, "▲", ox, -4, color, false);
+        g.pose().popMatrix();
     }
 
     /** 同隊隊友的死亡位置：骷髏＋「[陣亡] 玩家名稱」（V-06；固定螢幕像素大小）。 */
-    private static void drawDeaths0(GuiGraphics g, Font font, View v) {
+    private static void drawDeaths0(GuiGraphicsExtractor g, Font font, View v) {
         for (com.provinggrounds.network.MapDeathMarkSyncPacket.Mark m : ClientPing.deaths()) {
             int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
             if (sx < v.x() - 40 || sx > v.x() + v.w() + 40 || sz < v.y() - 20 || sz > v.y() + v.h() + 20) continue;
             outlinedText(g, font, "☠", sx - font.width("☠") / 2, sz - 4, 0xFFFFFFFF);
             String text = Tr.t("map.death_label", m.name());
-            g.drawString(font, text, sx - font.width(text) / 2, sz - 15, 0xFFFF6060, true);
+            g.text(font, text, sx - font.width(text) / 2, sz - 15, 0xFFFF6060, true);
         }
     }
 
-    private static void outlinedText(GuiGraphics g, Font font, String s, int x, int y, int color) {
+    private static void outlinedText(GuiGraphicsExtractor g, Font font, String s, int x, int y, int color) {
         for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, 1}, {-1, 1}, {1, -1}}) {
-            g.drawString(font, s, x + d[0], y + d[1], 0xFF000000, false);
+            g.text(font, s, x + d[0], y + d[1], 0xFF000000, false);
         }
-        g.drawString(font, s, x, y, color, false);
+        g.text(font, s, x, y, color, false);
     }
 
     /** 菱形（填滿，半徑 r 個介面像素）：每列寬度隨距離中心遞減。 */
-    private static void diamond(GuiGraphics g, int cx, int cy, int r, int color) {
+    private static void diamond(GuiGraphicsExtractor g, int cx, int cy, int r, int color) {
         for (int dy = -r; dy <= r; dy++) {
             int half = r - Math.abs(dy);
             g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, color);
@@ -345,21 +341,21 @@ public final class MapRender {
     /** 空投標記：原本的方塊（半徑 3）縮成 35%（AIRDROP_SCALE）。像素不能切一半，所以用縮放畫。 */
     private static final float AIRDROP_SCALE = 0.35f;
 
-    private static void airdropBox(GuiGraphics g, int sx, int sz) {
-        g.pose().pushPose();
-        g.pose().translate(sx, sz, 0);
-        g.pose().scale(AIRDROP_SCALE, AIRDROP_SCALE, 1);
+    private static void airdropBox(GuiGraphicsExtractor g, int sx, int sz) {
+        g.pose().pushMatrix();
+        g.pose().translate(sx, sz);
+        g.pose().scale(AIRDROP_SCALE, AIRDROP_SCALE);
         box(g, 0, 0, 3, AIRDROP);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    private static void box(GuiGraphics g, int sx, int sz, int r, int color) {
+    private static void box(GuiGraphicsExtractor g, int sx, int sz, int r, int color) {
         g.fill(sx - r - 1, sz - r - 1, sx + r + 1, sz + r + 1, 0xFF000000);
         g.fill(sx - r, sz - r, sx + r, sz + r, color);
     }
 
-    private static void label(GuiGraphics g, Font font, int sx, int sz, String text, int color) {
-        g.drawString(font, text, sx - font.width(text) / 2, sz - 14, color, true);
+    private static void label(GuiGraphicsExtractor g, Font font, int sx, int sz, String text, int color) {
+        g.text(font, text, sx - font.width(text) / 2, sz - 14, color, true);
     }
 
     private static int withAlpha(int argb, float a) {

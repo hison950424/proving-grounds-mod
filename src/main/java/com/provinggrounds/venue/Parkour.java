@@ -17,10 +17,15 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -35,7 +40,7 @@ import java.util.*;
  *   - 起點、終點、排行榜位置、返回點用管理員指令登記：/pg parkour setstart｜setend｜setboard｜setreturn｜reset。
  *   - 資料存在世界存檔（SavedData，不用計分板）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class Parkour {
 
     private static final String BOARD_TAG = "pg_parkour_board";
@@ -47,6 +52,11 @@ public final class Parkour {
     // ── 存檔 ──
 
     public static final class Data extends SavedData {
+        private static final SavedDataType<Data> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "provinggrounds_parkour"),
+            Data::new,
+            CompoundTag.CODEC.xmap(Data::load, d -> d.save(new CompoundTag()))
+        );
         @Nullable BlockPos start, end;
         @Nullable Vec3 board;
         Vec3 back = new Vec3(-4, 32, -1);
@@ -55,20 +65,20 @@ public final class Parkour {
 
         static Data load(CompoundTag t) {
             Data d = new Data();
-            if (t.contains("start")) d.start = BlockPos.of(t.getLong("start"));
-            if (t.contains("end")) d.end = BlockPos.of(t.getLong("end"));
-            if (t.contains("bx")) d.board = new Vec3(t.getDouble("bx"), t.getDouble("by"), t.getDouble("bz"));
-            if (t.contains("rx")) d.back = new Vec3(t.getDouble("rx"), t.getDouble("ry"), t.getDouble("rz"));
-            for (Tag e : t.getList("best", Tag.TAG_COMPOUND)) {
-                CompoundTag c = (CompoundTag) e;
-                UUID id = c.getUUID("id");
-                d.best.put(id, c.getLong("t"));
-                d.names.put(id, c.getString("n"));
+            if (t.contains("start")) d.start = BlockPos.of(t.getLongOr("start", 0L));
+            if (t.contains("end")) d.end = BlockPos.of(t.getLongOr("end", 0L));
+            if (t.contains("bx")) d.board = new Vec3(t.getDoubleOr("bx", 0.0), t.getDoubleOr("by", 0.0), t.getDoubleOr("bz", 0.0));
+            if (t.contains("rx")) d.back = new Vec3(t.getDoubleOr("rx", 0.0), t.getDoubleOr("ry", 0.0), t.getDoubleOr("rz", 0.0));
+            for (Tag e : t.getListOrEmpty("best")) {
+                if (!(e instanceof CompoundTag c)) continue;
+                UUID id = c.read("id", UUIDUtil.CODEC).orElse(null);
+                if (id == null) continue;
+                d.best.put(id, c.getLongOr("t", 0L));
+                d.names.put(id, c.getStringOr("n", "?"));
             }
             return d;
         }
 
-        @Override
         public CompoundTag save(CompoundTag t) {
             if (start != null) t.putLong("start", start.asLong());
             if (end != null) t.putLong("end", end.asLong());
@@ -77,7 +87,7 @@ public final class Parkour {
             ListTag list = new ListTag();
             best.forEach((id, v) -> {
                 CompoundTag c = new CompoundTag();
-                c.putUUID("id", id);
+                c.store("id", UUIDUtil.CODEC, id);
                 c.putLong("t", v);
                 c.putString("n", names.getOrDefault(id, "?"));
                 list.add(c);
@@ -94,14 +104,14 @@ public final class Parkour {
     }
 
     static Data data(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(Data::load, Data::new, "provinggrounds_parkour");
+        return server.overworld().getDataStorage().computeIfAbsent(Data.TYPE);
     }
 
     // ── 計時 ──
 
     /** 每位玩家的跑庫塔個人最佳（tick），伺服器數據介面用。 */
     public static Map<UUID, Long> bests(MinecraftServer server) {
-        return new HashMap<>(server.overworld().getDataStorage().computeIfAbsent(Data::load, Data::new, "provinggrounds_parkour").best);
+        return new HashMap<>(data(server).best);
     }
 
     private static boolean inParkour(ServerPlayer p) {
@@ -110,8 +120,7 @@ public final class Parkour {
     }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (server.getTickCount() % 2 != 0) return;
         Data d = data(server);
@@ -123,7 +132,7 @@ public final class Parkour {
             if (!inParkour(p) || p.level() != level) { RUNNING.remove(id); AT_START.remove(id); continue; }
             boolean atStart = p.position().distanceToSqr(Vec3.atBottomCenterOf(d.start)) <= 9;
             if (atStart) {
-                if (!AT_START.contains(id)) p.displayClientMessage(Component.literal("跑庫塔：離開起點就開始計時").withStyle(ChatFormatting.AQUA), true);
+                if (!AT_START.contains(id)) p.sendOverlayMessage(Component.literal("跑庫塔：離開起點就開始計時").withStyle(ChatFormatting.AQUA));
                 AT_START.add(id);
                 RUNNING.remove(id);
                 continue;
@@ -136,13 +145,13 @@ public final class Parkour {
                 RUNNING.remove(id);
                 finish(server, d, p, ticks);
             } else if (ticks % 4 == 0) {
-                p.displayClientMessage(Component.literal("跑庫塔 " + fmt(ticks)).withStyle(ChatFormatting.WHITE), true);
+                p.sendOverlayMessage(Component.literal("跑庫塔 " + fmt(ticks)).withStyle(ChatFormatting.WHITE));
             }
         }
     }
 
     private static void finish(MinecraftServer server, Data d, ServerPlayer p, long ticks) {
-        String name = p.getGameProfile().getName();
+        String name = p.getGameProfile().name();
         com.provinggrounds.data.PlayerDataManager.get().addRun(p);
         Long old = d.best.get(p.getUUID());
         boolean pb = old == null || ticks < old;
@@ -154,10 +163,10 @@ public final class Parkour {
             d.setDirty();
             server.getPlayerList().broadcastSystemMessage(Component.literal("[跑庫塔] " + name + " 刷新個人最佳：" + fmt(ticks) + "！")
                 .withStyle(ChatFormatting.GOLD), false);
-            for (ServerPlayer o : server.getPlayerList().getPlayers()) o.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 0.5f, 1.2f);
+            for (ServerPlayer o : server.getPlayerList().getPlayers()) com.provinggrounds.core.PgServerCompat.playNotify(o, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 0.5f, 1.2f);
             updateBoard(server, d);
         }
-        p.teleportTo(server.overworld(), d.back.x, d.back.y, d.back.z, p.getYRot(), p.getXRot());
+        com.provinggrounds.core.PgServerCompat.teleport(p, server.overworld(), d.back.x, d.back.y, d.back.z, p.getYRot(), p.getXRot());
         VenueManager.backToLobby(p);
     }
 
@@ -175,7 +184,7 @@ public final class Parkour {
         }
         if (i == 1) sb.append("（還沒有紀錄）");
         sb.append("\"");
-        CommandSourceStack src = server.createCommandSourceStack().withSuppressedOutput().withPermission(4);
+        CommandSourceStack src = server.createCommandSourceStack().withSuppressedOutput().withPermission(LevelBasedPermissionSet.OWNER);
         server.getCommands().performPrefixedCommand(src, "kill @e[type=minecraft:text_display,tag=" + BOARD_TAG + "]");
         server.getCommands().performPrefixedCommand(src, String.format(Locale.ROOT,
             "summon minecraft:text_display %.2f %.2f %.2f {Tags:[\"%s\"],billboard:\"center\",text:'%s'}",
@@ -191,7 +200,7 @@ public final class Parkour {
     // ── 管理員指令 ──
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("pg").then(Commands.literal("parkour").requires(s -> s.hasPermission(2))
+        dispatcher.register(Commands.literal("pg").then(Commands.literal("parkour").requires(com.provinggrounds.core.PgServerCompat::hasOp)
             .then(Commands.literal("setstart").executes(c -> set(c.getSource(), "start")))
             .then(Commands.literal("setend").executes(c -> set(c.getSource(), "end")))
             .then(Commands.literal("setboard").executes(c -> set(c.getSource(), "board")))

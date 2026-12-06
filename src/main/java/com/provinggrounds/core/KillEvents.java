@@ -14,10 +14,10 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -32,7 +32,7 @@ import java.util.UUID;
  *   - 迷你死鬥（場地 minidm）：這裡自己聽死亡事件，記錄每人連殺；死亡時連殺 ≥ 10 → 全服聊天欄公告＋音效，然後歸零。
  *   公告一律用聊天欄小字，不用畫面中央標題（A1）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class KillEvents {
 
     public static final int STREAK_ANNOUNCE = 10;
@@ -80,16 +80,16 @@ public final class KillEvents {
         DamageSource src = lastSource;
         boolean hs = killer != null && headshot(victim, src);
         var res = KillSourceResolver.resolve(killer, src, null);
-        String kName = killer != null ? killer.getGameProfile().getName() : "";
+        String kName = killer != null ? killer.getGameProfile().name() : "";
         int flags = KillNoticePacket.flags(hs) | res.extraFlags();
         int bannerStreak = killer != null && k != null ? advanceTimedStreak(killer) : 0;
         int kColor = k != null ? m.colorOf(k) : 0xFFFFFF;
-        for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer p : victim.level().getServer().getPlayerList().getPlayers()) {
             if (!m.isParticipant(p.getUUID())) continue;
             PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, kName, kColor, v.name, m.colorOf(v),
                 res.weaponIcon(), res.label(), flags, bannerStreak));
         }
-        if (lostStreak >= STREAK_ANNOUNCE) announceEnded(victim.server, v.name, lostStreak, kName);
+        if (lostStreak >= STREAK_ANNOUNCE) announceEnded(victim.level().getServer(), v.name, lostStreak, kName);
         lastSource = null;
     }
 
@@ -98,7 +98,7 @@ public final class KillEvents {
                                         @Nullable ArenaMode.ArenaPlayer k, ArenaMode.ArenaPlayer v, int lostStreak) {
         resetTimedStreak(v.id);
         var res = KillSourceResolver.resolve(killer, null, null);
-        String kName = killer != null ? killer.getGameProfile().getName() : "";
+        String kName = killer != null ? killer.getGameProfile().name() : "";
         int bannerStreak = killer != null && k != null ? advanceTimedStreak(killer) : 0;
         int kColor = k != null ? m.colorOf(k) : 0xFFFFFF;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -114,8 +114,8 @@ public final class KillEvents {
         if (attacker == null || attacker == victim) return;
         var res = KillSourceResolver.resolve(attacker, source, null);
         int flags = KillNoticePacket.KNOCK | KillNoticePacket.flags(headshot(victim, source)) | res.extraFlags();
-        PGNetwork.sendTo(attacker, new KillNoticePacket(false, true, attacker.getGameProfile().getName(), 0xFFFFFF,
-            victim.getGameProfile().getName(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, 0));
+        PGNetwork.sendTo(attacker, new KillNoticePacket(false, true, attacker.getGameProfile().name(), 0xFFFFFF,
+            victim.getGameProfile().name(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, 0));
     }
 
     /** 大逃殺淘汰：只給擊殺者一命制連殺旗幟與音效。 */
@@ -123,13 +123,13 @@ public final class KillEvents {
         if (killer == null) return;
         var res = KillSourceResolver.resolve(killer, source, null);
         int flags = KillNoticePacket.flags(headshot(victim, source)) | res.extraFlags();
-        PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-            victim.getGameProfile().getName(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, Math.max(1, streak)));
+        PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().name(), 0xFFFFFF,
+            victim.getGameProfile().name(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, Math.max(1, streak)));
     }
 
     /** 所有模式通用：助攻旗幟與音效（計畫書 10）。 */
     public static void assist(ServerPlayer assister, String victimName) {
-        PGNetwork.sendTo(assister, new KillNoticePacket(false, true, assister.getGameProfile().getName(), 0xFFFFFF,
+        PGNetwork.sendTo(assister, new KillNoticePacket(false, true, assister.getGameProfile().name(), 0xFFFFFF,
             victimName, 0xFFFFFF, ItemStack.EMPTY, KillNoticePacket.ASSIST, 0));
     }
 
@@ -140,7 +140,7 @@ public final class KillEvents {
             .withStyle(ChatFormatting.GOLD);
         server.getPlayerList().broadcastSystemMessage(msg, false);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            p.playNotifySound(SoundEvents.RAID_HORN.value(), SoundSource.MASTER, 0.4f, 1.4f);
+            PgServerCompat.playNotify(p, SoundEvents.RAID_HORN.value(), SoundSource.MASTER, 0.4f, 1.4f);
         }
     }
 
@@ -152,7 +152,7 @@ public final class KillEvents {
     }
 
     @SubscribeEvent
-    public static void onMiniDmHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
+    public static void onMiniDmHurt(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
         if (event.isCanceled() || event.getAmount() <= 0 || !(event.getEntity() instanceof ServerPlayer victim) || !inMiniDm(victim)) return;
         if (event.getSource().getEntity() instanceof ServerPlayer atk && atk != victim && inMiniDm(atk)) {
             MINIDM_DAMAGERS.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(atk.getUUID(), victim.level().getGameTime());
@@ -173,21 +173,21 @@ public final class KillEvents {
             boolean hs = headshot(victim, event.getSource());
             var res = KillSourceResolver.resolve(killer, event.getSource(), null);
             int flags = KillNoticePacket.flags(hs) | res.extraFlags();
-            for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
+            for (ServerPlayer p : victim.level().getServer().getPlayerList().getPlayers()) {
                 if (!inMiniDm(p)) continue;
-                PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, killer.getGameProfile().getName(), 0xFFFFFF,
-                    victim.getGameProfile().getName(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, bannerStreak));
+                PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, killer.getGameProfile().name(), 0xFFFFFF,
+                    victim.getGameProfile().name(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, bannerStreak));
             }
             if (dmgs != null) {
                 long now = victim.level().getGameTime();
                 for (Map.Entry<UUID, Long> en : dmgs.entrySet()) {
                     if (en.getKey().equals(killer.getUUID()) || now - en.getValue() > 300) continue;
-                    ServerPlayer asst = victim.server.getPlayerList().getPlayer(en.getKey());
-                    if (asst != null && inMiniDm(asst)) assist(asst, victim.getGameProfile().getName());
+                    ServerPlayer asst = victim.level().getServer().getPlayerList().getPlayer(en.getKey());
+                    if (asst != null && inMiniDm(asst)) assist(asst, victim.getGameProfile().name());
                 }
             }
         }
-        if (lost >= STREAK_ANNOUNCE) announceEnded(victim.server, victim.getGameProfile().getName(), lost, killer != null ? killer.getGameProfile().getName() : "");
+        if (lost >= STREAK_ANNOUNCE) announceEnded(victim.level().getServer(), victim.getGameProfile().name(), lost, killer != null ? killer.getGameProfile().name() : "");
     }
 
     /**
@@ -196,7 +196,7 @@ public final class KillEvents {
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onAnyDeath(LivingDeathEvent event) {
-        if (event.isCanceled() || event.getEntity().level().isClientSide) return;
+        if (event.isCanceled() || event.getEntity().level().isClientSide()) return;
         if (!(event.getSource().getEntity() instanceof ServerPlayer killer) || killer == event.getEntity()) return;
         net.minecraft.world.entity.LivingEntity victim = event.getEntity();
         if (victim instanceof com.provinggrounds.special.entity.BoomMelonEntity) return; // 阿拉花瓜的小村民：不計擊殺、不播音效與旗幟
@@ -207,7 +207,7 @@ public final class KillEvents {
         }
         int bannerStreak = advanceTimedStreak(killer);
         var res = KillSourceResolver.resolve(killer, event.getSource(), null);
-        PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
+        PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().name(), 0xFFFFFF,
             victim.getName().getString(), 0xFFFFFF, res.weaponIcon(), res.label(), res.extraFlags(), bannerStreak));
     }
 
@@ -219,7 +219,7 @@ public final class KillEvents {
     }
 
     @SubscribeEvent
-    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+    public static void onLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
         resetMiniDm(id);
         EvoShieldSystem.resetPlayer(id);

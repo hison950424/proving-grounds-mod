@@ -13,12 +13,12 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.living.LivingHealEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.Map;
 import java.util.UUID;
@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 刺客（ASSASSIN）：背刺傷害 ×3（MeleeReach 呼叫 isAssassin）。
  *   - 醫護兵（MEDIC）：使用補品時間 -25%，且使用補品後 6 格內隊友同步回復醫護兵回血量的 50%。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ClassCombatEvents {
 
     private static final Map<UUID, Float> MEDIC_PRE_HP = new ConcurrentHashMap<>();
@@ -56,8 +56,8 @@ public final class ClassCombatEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.NORMAL)
-    public static void onHurt(LivingHurtEvent event) {
-        if (event.isCanceled() || event.getAmount() <= 0 || event.getEntity().level().isClientSide) return;
+    public static void onHurt(LivingIncomingDamageEvent event) {
+        if (event.isCanceled() || event.getAmount() <= 0 || event.getEntity().level().isClientSide()) return;
         ArenaMode m = ArenaManager.current();
         if (m == null || !m.usesClasses() || m.isEnding()) return;
         DamageSource src = event.getSource();
@@ -148,7 +148,7 @@ public final class ClassCombatEvents {
         if (m == null || !m.usesClasses() || m.isEnding() || amount <= 0.1f) return;
         ArenaMode.ArenaPlayer ap = m.player(medic.getUUID());
         if (ap == null) return;
-        ServerLevel sl = medic.serverLevel();
+        ServerLevel sl = medic.level();
         for (ServerPlayer mate : m.online()) {
             ArenaMode.ArenaPlayer ma = m.player(mate.getUUID());
             if (mate == medic || ma == null || !m.sameSide(ap, ma) || !mate.isAlive() || mate.isSpectator()) continue;

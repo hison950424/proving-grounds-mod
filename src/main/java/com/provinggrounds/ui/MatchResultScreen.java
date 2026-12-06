@@ -4,7 +4,7 @@ import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.modes.br.MatchResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -48,8 +48,8 @@ public class MatchResultScreen extends Screen {
         last = result;
         if (!open) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen == null || mc.screen instanceof MatchResultScreen) {
-            mc.setScreen(new MatchResultScreen(result, ClientBRState.active()));
+        if (mc.gui.screen() == null || mc.gui.screen() instanceof MatchResultScreen) {
+            mc.gui.setScreen(new MatchResultScreen(result, ClientBRState.active()));
         }
     }
 
@@ -74,23 +74,23 @@ public class MatchResultScreen extends Screen {
     public boolean isPauseScreen() { return false; }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         int max = Math.max(0, result.rows().size() - visibleRows);
         scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(delta)));
         return true;
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         Font f = font;
         g.fill(left - 1, top - 1, left + w + 1, top + h + 1, BORDER);
         g.fill(left, top, left + w, top + h, BG);
 
         // 上方：結果與獲勝玩家
-        g.drawCenteredString(f, Component.literal(result.winnerLabel()), width / 2, top + 8, ACCENT);
+        g.centeredText(f, Component.literal(result.winnerLabel()), width / 2, top + 8, ACCENT);
         String winners = result.winnerNames().isEmpty() ? "沒有獲勝者" : "獲勝玩家：" + String.join("、", result.winnerNames());
-        g.drawCenteredString(f, Component.literal(trim(f, winners, w - 20)), width / 2, top + 20, TEXT);
-        g.drawCenteredString(f, Component.literal("本場時間 " + MatchResult.mmss(result.durationSeconds())), width / 2, top + 31, TEXT_DIM);
+        g.centeredText(f, Component.literal(trim(f, winners, w - 20)), width / 2, top + 20, TEXT);
+        g.centeredText(f, Component.literal("本場時間 " + MatchResult.mmss(result.durationSeconds())), width / 2, top + 31, TEXT_DIM);
 
         // 中間：亮點卡片（每列 4 張）
         List<MatchResult.Highlight> hl = highlights;
@@ -100,9 +100,9 @@ public class MatchResultScreen extends Screen {
             int cx = left + 8 + (i % cols) * (cardW + gap), cy = cardsTop + (i / cols) * (cardH + gap);
             MatchResult.Highlight x = hl.get(i);
             g.fill(cx, cy, cx + cardW, cy + cardH, CARD);
-            g.drawString(f, x.title(), cx + 4, cy + 3, TEXT_DIM, false);
-            g.drawString(f, trim(f, x.names(), cardW - 8), cx + 4, cy + 12, x.names().equals("無") ? TEXT_DIM : TEXT, false);
-            if (!x.value().isEmpty()) g.drawString(f, x.value(), cx + 4, cy + 21, ACCENT, false);
+            g.text(f, x.title(), cx + 4, cy + 3, TEXT_DIM, false);
+            g.text(f, trim(f, x.names(), cardW - 8), cx + 4, cy + 12, x.names().equals("無") ? TEXT_DIM : TEXT, false);
+            if (!x.value().isEmpty()) g.text(f, x.value(), cx + 4, cy + 21, ACCENT, false);
         }
         int rowsOfCards = (hl.size() + cols - 1) / cols;
 
@@ -110,7 +110,7 @@ public class MatchResultScreen extends Screen {
         tableTop = cardsTop + rowsOfCards * (cardH + gap) + 4;
         int[] colX = colX();
         String[] head = { "名次", "玩家", "隊伍", "擊殺", "助攻", "傷害", "存活", "XP" };
-        for (int i = 0; i < head.length; i++) g.drawString(f, head[i], colX[i], tableTop, TEXT_DIM, false);
+        for (int i = 0; i < head.length; i++) g.text(f, head[i], colX[i], tableTop, TEXT_DIM, false);
         g.fill(left + 6, tableTop + 10, left + w - 6, tableTop + 11, BORDER);
 
         List<MatchResult.Row> rows = sortedRows;
@@ -122,20 +122,20 @@ public class MatchResultScreen extends Screen {
             int y = tableTop + 13 + i * ROW_H;
             if (r.id().equals(self)) g.fill(left + 6, y - 1, left + w - 6, y + ROW_H - 1, SELF);
             int color = r.offline() ? TEXT_DIM : TEXT;
-            g.drawString(f, String.valueOf(r.place()), colX[0], y, r.winner() ? WIN : color, false);
-            g.drawString(f, trim(f, r.name() + (r.offline() ? "（離線）" : ""), colX[2] - colX[1] - 4), colX[1], y, color, false);
-            g.drawString(f, trim(f, r.team(), colX[3] - colX[2] - 4), colX[2], y, 0xFF000000 | r.color(), false);
-            g.drawString(f, String.valueOf(r.kills()), colX[3], y, color, false);
-            g.drawString(f, String.valueOf(r.assists()), colX[4], y, color, false);
-            g.drawString(f, String.valueOf(r.damage()), colX[5], y, color, false);
-            g.drawString(f, MatchResult.mmss(r.aliveSeconds()), colX[6], y, color, false);
-            g.drawString(f, "+" + r.xp(), colX[7], y, color, false);
+            g.text(f, String.valueOf(r.place()), colX[0], y, r.winner() ? WIN : color, false);
+            g.text(f, trim(f, r.name() + (r.offline() ? "（離線）" : ""), colX[2] - colX[1] - 4), colX[1], y, color, false);
+            g.text(f, trim(f, r.team(), colX[3] - colX[2] - 4), colX[2], y, 0xFF000000 | r.color(), false);
+            g.text(f, String.valueOf(r.kills()), colX[3], y, color, false);
+            g.text(f, String.valueOf(r.assists()), colX[4], y, color, false);
+            g.text(f, String.valueOf(r.damage()), colX[5], y, color, false);
+            g.text(f, MatchResult.mmss(r.aliveSeconds()), colX[6], y, color, false);
+            g.text(f, "+" + r.xp(), colX[7], y, color, false);
         }
         if (rows.size() > visibleRows) {
-            g.drawString(f, String.format("滾輪捲動（%d／%d）", Math.min(rows.size(), scroll + visibleRows), rows.size()),
+            g.text(f, String.format("滾輪捲動（%d／%d）", Math.min(rows.size(), scroll + visibleRows), rows.size()),
                 left + 8, top + h - 18, TEXT_DIM, false);
         }
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g, mouseX, mouseY, partial);
     }
 
     private int[] colX() {

@@ -19,6 +19,8 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -61,7 +63,7 @@ public class DecoyEntity extends PathfinderMob {
 
     public static DecoyEntity create(ServerLevel level, ServerPlayer owner) {
         DecoyEntity d = new DecoyEntity(SpecialRegistry.DECOY.get(), level);
-        d.moveTo(owner.getX(), owner.getY(), owner.getZ(), owner.getYRot(), 0);
+        d.snapTo(owner.getX(), owner.getY(), owner.getZ(), owner.getYRot(), 0);
         d.setYHeadRot(owner.getYRot());
         d.setYBodyRot(owner.getYRot());
         d.runYaw = owner.getYRot();
@@ -82,7 +84,7 @@ public class DecoyEntity extends PathfinderMob {
     /** 掉線分身（計畫書 7 D）：在玩家的位置建立，外觀、裝備、血量、額外生命值都跟玩家一樣。 */
     public static DecoyEntity createBody(ServerLevel level, ServerPlayer owner, boolean downed) {
         DecoyEntity d = new DecoyEntity(SpecialRegistry.DECOY.get(), level);
-        d.moveTo(owner.getX(), owner.getY(), owner.getZ(), owner.getYRot(), owner.getXRot());
+        d.snapTo(owner.getX(), owner.getY(), owner.getZ(), owner.getYRot(), owner.getXRot());
         d.setYHeadRot(owner.getYHeadRot());
         d.setYBodyRot(owner.getYRot());
         d.entityData.set(OWNER, owner.getStringUUID());
@@ -108,10 +110,10 @@ public class DecoyEntity extends PathfinderMob {
     public boolean isBodyDowned() { return bodyDowned; }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        entityData.define(OWNER, "");
-        entityData.define(TEAM, "");
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(OWNER, "");
+        builder.define(TEAM, "");
     }
 
     @Nullable
@@ -135,7 +137,7 @@ public class DecoyEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) return;
+        if (level().isClientSide()) return;
         if (body) { tickBody(); return; }
         if (--life <= 0) { poof(); return; }
         setYRot(runYaw);
@@ -166,9 +168,9 @@ public class DecoyEntity extends PathfinderMob {
     }
 
     @Override
-    public boolean hurt(DamageSource source, float amount) {
-        if (level().isClientSide || isRemoved()) return false;
-        if (body) return super.hurt(source, amount); // 掉線分身：真的受傷
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        if (isRemoved()) return false;
+        if (body) return super.hurtServer(level, source, amount); // 掉線分身：真的受傷
         if (source.is(net.minecraft.tags.DamageTypeTags.IS_FALL)) return false;
         // 打掉分身的人會發光 decoy_reveal_seconds 秒（所有人都看得到，不上地圖）
         if (source.getEntity() instanceof ServerPlayer attacker) {
@@ -190,7 +192,7 @@ public class DecoyEntity extends PathfinderMob {
 
     @Override
     public void die(DamageSource source) {
-        if (body && !level().isClientSide && !isRemoved()) {
+        if (body && !level().isClientSide() && !isRemoved()) {
             com.provinggrounds.core.DisconnectBodies.onKilled(this, source); // 照各模式的死亡規則處理
         }
         super.die(source);
@@ -200,30 +202,30 @@ public class DecoyEntity extends PathfinderMob {
     public boolean removeWhenFarAway(double dist) { return false; }
 
     @Override
-    protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {}
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {}
 
     @Override
     public boolean isPushable() { return false; }
 
     @Override
-    public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
-        tag.putString("Owner", entityData.get(OWNER));
-        tag.putString("Team", entityData.get(TEAM));
-        tag.putInt("Life", life);
-        tag.putFloat("RunYaw", runYaw);
-        tag.putBoolean("Body", body);
-        tag.putBoolean("BodyDowned", bodyDowned);
+    public void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putString("Owner", entityData.get(OWNER));
+        output.putString("Team", entityData.get(TEAM));
+        output.putInt("Life", life);
+        output.putFloat("RunYaw", runYaw);
+        output.putBoolean("Body", body);
+        output.putBoolean("BodyDowned", bodyDowned);
     }
 
     @Override
-    public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag);
-        entityData.set(OWNER, tag.getString("Owner"));
-        entityData.set(TEAM, tag.getString("Team"));
-        life = tag.getInt("Life");
-        runYaw = tag.getFloat("RunYaw");
-        body = tag.getBoolean("Body");
-        bodyDowned = tag.getBoolean("BodyDowned");
+    public void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        entityData.set(OWNER, input.getStringOr("Owner", ""));
+        entityData.set(TEAM, input.getStringOr("Team", ""));
+        life = input.getIntOr("Life", 200);
+        runYaw = input.getFloatOr("RunYaw", 0f);
+        body = input.getBooleanOr("Body", false);
+        bodyDowned = input.getBooleanOr("BodyDowned", false);
     }
 }

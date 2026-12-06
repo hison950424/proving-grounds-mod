@@ -3,17 +3,17 @@ package com.provinggrounds.ui;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.config.PGClientConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -28,7 +28,7 @@ import java.util.List;
  *   沒有位置的傷害（摔落、圈外、流血等）不顯示。同時最多顯示 6 個。
  *   客戶端設定：damage_indicator_enabled、damage_indicator_seconds。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class DamageIndicator {
 
     private record Hit(Vec3 from, long startMs, boolean silenced, double yawOffsetRad) {}
@@ -56,8 +56,7 @@ public final class DamageIndicator {
 
     /** 每個客戶端 tick 檢查有沒有新的受傷（原版每次受傷都會換一個新的 DamageSource 物件）。 */
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) { HITS.clear(); lastSeen = null; return; }
         DamageSource src = p.getLastDamageSource();
@@ -82,12 +81,13 @@ public final class DamageIndicator {
         return src.getSourcePosition();
     }
 
-    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, width, height) -> render(g, partialTick, width, height);
+    public static final GuiLayer OVERLAY = (g, partialTick) ->
+        render(g, partialTick.getGameTimeDeltaPartialTick(true), g.guiWidth(), g.guiHeight());
 
-    private static void render(GuiGraphics g, float partial, int width, int height) {
+    private static void render(GuiGraphicsExtractor g, float partial, int width, int height) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || mc.options.hideGui) return;
+        if (p == null || mc.gui.hud.isHidden()) return;
         double seconds = 1.5;
         try {
             if (!PGClientConfig.CLIENT.damageIndicatorEnabled.get()) return;
@@ -123,7 +123,7 @@ public final class DamageIndicator {
      * 從畫面中央往 (sx, sy) 方向延伸到螢幕邊緣，在那裡畫一塊紅色方塊，往畫面中央漸淡。
      * 碰到上下邊就畫橫向的方塊、碰到左右邊就畫直向的方塊。
      */
-    private static void drawEdge(GuiGraphics g, int w, int h, double sx, double sy, float alpha, int widthMul) {
+    private static void drawEdge(GuiGraphicsExtractor g, int w, int h, double sx, double sy, float alpha, int widthMul) {
         double len = Math.sqrt(sx * sx + sy * sy);
         sx /= len;
         sy /= len;

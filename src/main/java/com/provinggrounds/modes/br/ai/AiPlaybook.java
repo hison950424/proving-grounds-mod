@@ -262,7 +262,7 @@ final class AiPlaybook implements IAiTacticalModule {
     /** 屋內目標、正門被架住（隊友剛挨打）：找側面一樓玻璃窗，貼到 2 格邊揮刀破窗邊跳進去。 */
     private boolean enterByWindow(Vec3 goal) {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        if (self.serverLevel().canSeeSky(BlockPos.containing(goal).above()) || !self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)
+        if (self.level().canSeeSky(BlockPos.containing(goal).above()) || !self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)
             || self.position().distanceToSqr(goal) > 30 * 30) return false;
         // 正門被架住（隊友挨打）或已經有隊友佔著正門：走側面的窗
         double mine = self.position().distanceTo(goal);
@@ -275,7 +275,7 @@ final class AiPlaybook implements IAiTacticalModule {
         Vec3 at = window;
         BlockPos pane = glass;
         if (at == null || pane == null || brain.nav.failed()) return false;
-        if (self.serverLevel().getBlockState(pane).isAir()) { // 破了：跳進去
+        if (self.level().getBlockState(pane).isAir()) { // 破了：跳進去
             if (self.position().distanceToSqr(Vec3.atCenterOf(pane)) < 0.8) {
                 window = null;
                 return false;
@@ -297,7 +297,7 @@ final class AiPlaybook implements IAiTacticalModule {
     private void findWindow(Vec3 goal) {
         window = null;
         glass = null;
-        var level = self.serverLevel();
+        var level = self.level();
         Vec3 front = self.position().subtract(goal).multiply(1, 0, 1).normalize();
         double best = Double.MAX_VALUE;
         BlockPos center = BlockPos.containing(goal);
@@ -326,8 +326,8 @@ final class AiPlaybook implements IAiTacticalModule {
             if (AiItems.findThrowable(m, AiItems.EXPLOSIVES) >= 0 || AiItems.findThrowable(m, AiItems.FLASH) >= 0
                 || AiItems.findThrowable(m, AiItems.FIRE) >= 0) ordnance = true;
         }
-        boolean indoor = !self.serverLevel().canSeeSky(BlockPos.containing(enemy).above());
-        boolean open = self.serverLevel().canSeeSky(BlockPos.containing(self.position().lerp(enemy, 0.5)).above(2));
+        boolean indoor = !self.level().canSeeSky(BlockPos.containing(enemy).above());
+        boolean open = self.level().canSeeSky(BlockPos.containing(self.position().lerp(enemy, 0.5)).above(2));
         // 依地形篩出能用的打法，再按設定權重抽一個
         int breach = indoor && ordnance ? AiConfig.breachWeight() : 0;
         int wall = smoke && open ? AiConfig.smokeWallWeight() : 0;
@@ -364,7 +364,7 @@ final class AiPlaybook implements IAiTacticalModule {
             int n = highNext++;
             int up = ups[n / 24], radius = radii[n / 8 % 3];
             double a = (n % 8) * Math.PI / 4;
-            BlockPos p = AiNavigator.standPos(self.serverLevel(), highAround.x + Math.cos(a) * radius, highAround.y + up,
+            BlockPos p = AiNavigator.standPos(self.level(), highAround.x + Math.cos(a) * radius, highAround.y + up,
                 highAround.z + Math.sin(a) * radius);
             if (p == null || p.getY() < highAround.y + 3) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);

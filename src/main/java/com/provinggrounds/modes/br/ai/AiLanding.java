@@ -33,7 +33,7 @@ final class AiLanding {
         if (mine != null || squad.landing == null) return mine;
         MapRegistry.BRMap map = BattleRoyaleMode.get().getMap();
         if (map == null) return null;
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         Vec3 center = squad.landing;
         // 大編制：每組 3～4 人分到落點旁 24～48 格的不同建築
         List<AiPlayer> all = TeamBlackboard.mates(self);

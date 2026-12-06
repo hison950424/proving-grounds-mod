@@ -132,7 +132,7 @@ public final class StairMovement {
         }
         wasOnGround = p.onGround();
         wasOnRamp = isRampSurfaceAt(p, p.getY());
-        wasJumping = p.input.jumping;
+        wasJumping = p.input.keyPresses.jump();
 
         if (!wasOnGround) return travelVector;
 
@@ -166,7 +166,7 @@ public final class StairMovement {
         if (!isEligible(p)) return;
 
         boolean snappedDown = false;
-        if (wasOnGround && !wasJumping && !p.input.jumping && !p.onGround()) {
+        if (wasOnGround && !wasJumping && !p.input.keyPresses.jump() && !p.onGround()) {
             Vec3 dm = p.getDeltaMovement();
             if (dm.y <= 0.02) {
                 Vec3 snap = Entity.collideBoundingBox(
@@ -200,10 +200,7 @@ public final class StairMovement {
                 double dist3d = Math.sqrt(dx * dx + dy * dy + dz * dz);
                 float extra = (float) ((dist3d - horiz) * 0.6);
                 if (extra > 0.0f) {
-                    p.walkDist += extra;
-                    if (snappedDown) {
-                        p.moveDist += extra;
-                    }
+                    p.moveDist += extra;
                 }
             }
         }

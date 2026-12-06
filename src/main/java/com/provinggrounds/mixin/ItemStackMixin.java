@@ -1,7 +1,7 @@
 package com.provinggrounds.mixin;
 
 import com.provinggrounds.config.PGConfig;
-import net.minecraft.world.item.ArmorItem;
+import com.provinggrounds.core.EvoShieldSystem;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,7 +27,7 @@ public abstract class ItemStackMixin {
     @org.spongepowered.asm.mixin.Unique
     private static boolean provinggrounds$brActive() {
         try {
-            if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+            if (net.neoforged.fml.loading.FMLEnvironment.getDist() == net.neoforged.api.distmarker.Dist.CLIENT) {
                 return com.provinggrounds.client.ClientBRState.active();
             }
             return com.provinggrounds.modes.BattleRoyaleMode.get().isRunning();
@@ -36,10 +36,10 @@ public abstract class ItemStackMixin {
         }
     }
 
-    @Inject(method = { "getMaxDamage", "m_41776_" }, at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "getMaxDamage", at = @At("RETURN"), cancellable = true)
     private void provinggrounds$armorDurability(CallbackInfoReturnable<Integer> cir) {
         ItemStack self = (ItemStack) (Object) this;
-        if (!(self.getItem() instanceof ArmorItem)) return;
+        if (!EvoShieldSystem.isArmorStack(self)) return;
         double mult;
         try {
             mult = PGConfig.SERVER.armorDurabilityMultiplier.get();

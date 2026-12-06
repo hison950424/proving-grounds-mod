@@ -1,10 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.special.SpecialHooks;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -23,10 +27,19 @@ public record Plan9SyncPacket(
     Map<UUID, Integer> mimics,
     List<DomainInfo> domains,
     Map<UUID, Byte> freeSkydive
-) {
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<Plan9SyncPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "plan9_sync"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, Plan9SyncPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), Plan9SyncPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     public record DomainInfo(double x, double y, double z, double radius, int leftTicks, List<UUID> inside) {}
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(disguised.size());
         for (UUID id : disguised) buf.writeUUID(id);
         buf.writeVarInt(ethereal.size());
@@ -53,7 +66,7 @@ public record Plan9SyncPacket(
         }
     }
 
-    public static Plan9SyncPacket decode(FriendlyByteBuf buf) {
+    public static Plan9SyncPacket decode(RegistryFriendlyByteBuf buf) {
         int nd = Math.min(buf.readVarInt(), 256);
         List<UUID> disguised = new ArrayList<>(nd);
         for (int i = 0; i < nd; i++) disguised.add(buf.readUUID());
@@ -79,8 +92,8 @@ public record Plan9SyncPacket(
         return new Plan9SyncPacket(disguised, ethereal, mimics, domains, freeSkydive);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient( () -> () -> {
             SpecialHooks.CLIENT_DISGUISED.clear();
             SpecialHooks.CLIENT_DISGUISED.addAll(disguised);
             SpecialHooks.CLIENT_ETHEREAL.clear();
@@ -91,6 +104,7 @@ public record Plan9SyncPacket(
             com.provinggrounds.special.client.ClientPlan9Specials.setDomains(domains);
             com.provinggrounds.special.client.ClientPlan9Specials.setFreeSkydive(freeSkydive);
         }));
-        ctx.get().setPacketHandled(true);
-    }
+}
+
+    public static void handle(Plan9SyncPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

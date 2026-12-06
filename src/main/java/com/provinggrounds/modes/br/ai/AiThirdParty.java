@@ -149,8 +149,8 @@ final class AiThirdParty {
         for (double angle : new double[] { 0.6, -0.6, 1.1, -1.1, 1.57, -1.57 }) {
             Vec3 at = center.subtract(to.yRot((float) angle).scale(26));
             int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
-            if (!self.serverLevel().hasChunk(x >> 4, z >> 4)) continue;
-            int y = self.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            if (!self.level().hasChunk(x >> 4, z >> 4)) continue;
+            int y = self.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             double score = Math.min(12, y - self.getY()) * 3 - Math.sqrt(horizontalSqr(at)) * 0.5;
             if (score > bestScore) {
                 bestScore = score;
@@ -184,12 +184,12 @@ final class AiThirdParty {
             if (now - c.seenTick < 60 && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < 18 * 18) return false;
         }
         BlockPos site = squad.lootSite;
-        if (site != null && (!Tombstones.positions(self.serverLevel()).contains(site)
+        if (site != null && (!Tombstones.positions(self.level()).contains(site)
             || mates.stream().noneMatch(m -> m.getUUID().equals(squad.looter)))) {
             squad.lootSite = site = null;
         }
         if (site == null) {
-            for (BlockPos p : Tombstones.positions(self.serverLevel())) {
+            for (BlockPos p : Tombstones.positions(self.level())) {
                 if (p.distSqr(self.blockPosition()) > 24 * 24 || squad.looted.contains(p) || !brain.zoneAllows(Vec3.atCenterOf(p))) continue;
                 double best = Double.MAX_VALUE, top = 0;
                 for (AiPlayer m : mates) top = Math.max(top, m.fitness());
@@ -228,7 +228,7 @@ final class AiThirdParty {
         int index = Math.max(0, mates.indexOf(self));
         double angle = index * Math.PI * 2 / mates.size() + 0.5;
         Vec3 spot = center.add(Math.cos(angle) * 6, 0, Math.sin(angle) * 6);
-        BlockPos stand = AiNavigator.standPos(self.serverLevel(), spot.x, spot.y, spot.z);
+        BlockPos stand = AiNavigator.standPos(self.level(), spot.x, spot.y, spot.z);
         if (stand != null) spot = Vec3.atBottomCenterOf(stand);
         brain.loot.interrupt();
         brain.state = "[戰後: 外圍警戒]";

@@ -1,10 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.client.ClientArmorState;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.function.Supplier;
 
@@ -13,7 +17,16 @@ import java.util.function.Supplier;
  * 目的: 同步實體的已碎防具遮罩、電池充能狀態（全體可見，隱藏碎甲模型與電池讀條粒子），
  *       以及本人左側戰術人形 HUD 的四部位即時護盾／進化進度。
  */
-public final class ArmorShieldSyncPacket {
+public final class ArmorShieldSyncPacket implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<ArmorShieldSyncPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "armor_shield_sync"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, ArmorShieldSyncPacket> STREAM_CODEC =
+        CustomPacketPayload.codec(ArmorShieldSyncPacket::encode, ArmorShieldSyncPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     private final int entityId;
     private final int brokenMask;
@@ -53,7 +66,7 @@ public final class ArmorShieldSyncPacket {
             tiers, cur, max, hitMask, evoDamage, evoNextThreshold);
     }
 
-    public static void encode(ArmorShieldSyncPacket msg, FriendlyByteBuf buf) {
+    public static void encode(ArmorShieldSyncPacket msg, RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(msg.entityId);
         buf.writeByte(msg.brokenMask & 0xF);
         buf.writeBoolean(msg.batteryCharging);
@@ -70,7 +83,7 @@ public final class ArmorShieldSyncPacket {
         }
     }
 
-    public static ArmorShieldSyncPacket decode(FriendlyByteBuf buf) {
+    public static ArmorShieldSyncPacket decode(RegistryFriendlyByteBuf buf) {
         int entityId = buf.readVarInt();
         int brokenMask = buf.readByte() & 0xF;
         boolean charging = buf.readBoolean();
@@ -93,10 +106,9 @@ public final class ArmorShieldSyncPacket {
         return new ArmorShieldSyncPacket(entityId, brokenMask, charging, full, tiers, cur, max, hitMask, evoDmg, evoNext);
     }
 
-    public static void handle(ArmorShieldSyncPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+    public static void handle(ArmorShieldSyncPacket msg, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient( () -> () ->
             ClientArmorState.applySync(msg.entityId, msg.brokenMask, msg.batteryCharging, msg.hasOwnerDetails,
                 msg.tiers, msg.cur, msg.max, msg.hitMask, msg.evoDamage, msg.evoNextThreshold)));
-        ctx.get().setPacketHandled(true);
-    }
+}
 }

@@ -4,7 +4,7 @@ import com.provinggrounds.client.PossessClientState;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.PossessMenuPacket;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -78,11 +78,10 @@ public final class PossessMenuScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-        g.drawCenteredString(font, title, width / 2, height / 2 - 50, 0xFFFFFFFF);
-        if (PossessClientState.mates().isEmpty()) g.drawCenteredString(font, Tr.t("possess.none"), width / 2, height / 2 - 30, 0xFFA0A8B8);
-        super.render(g, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        g.centeredText(font, title, width / 2, height / 2 - 50, 0xFFFFFFFF);
+        if (PossessClientState.mates().isEmpty()) g.centeredText(font, Tr.t("possess.none"), width / 2, height / 2 - 30, 0xFFA0A8B8);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
     @Override

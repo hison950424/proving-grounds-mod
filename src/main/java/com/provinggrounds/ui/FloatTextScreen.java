@@ -1,14 +1,15 @@
 package com.provinggrounds.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.admin.FloatText;
 import com.provinggrounds.network.FloatTextPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * 檔案: FloatTextScreen.java
@@ -28,7 +29,7 @@ public class FloatTextScreen extends Screen {
     }
 
     public static void open() {
-        Minecraft.getInstance().setScreen(new FloatTextScreen());
+        Minecraft.getInstance().gui.setScreen(new FloatTextScreen());
     }
 
     @Override
@@ -53,25 +54,26 @@ public class FloatTextScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int mods) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             confirm();
             return true;
         }
-        return super.keyPressed(key, scan, mods);
+        return super.keyPressed(event);
     }
 
     @Override
     public boolean isPauseScreen() { return false; }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         int w = Math.min(320, width - 20), x = (width - w) / 2, y = height / 2 - 30;
         g.fill(x - 1, y - 1, x + w + 1, y + 76, BORDER);
         g.fill(x, y, x + w, y + 75, BG);
-        g.drawString(font, "建立浮空文字（在你目前的位置）", x + 10, y + 8, ACCENT, false);
-        g.drawString(font, "& 色碼：&6 金、&c 紅、&a 綠、&b 藍、&l 粗體", x + 10, y + 56, DIM, false);
-        g.drawString(font, box.getValue().length() + "／" + FloatText.MAX_LENGTH, x + 10, y + 66, DIM, false);
-        super.render(g, mouseX, mouseY, partial);
+        g.text(font, "建立浮空文字（在你目前的位置）", x + 10, y + 8, ACCENT, false);
+        g.text(font, "& 色碼：&6 金、&c 紅、&a 綠、&b 藍、&l 粗體", x + 10, y + 56, DIM, false);
+        g.text(font, box.getValue().length() + "／" + FloatText.MAX_LENGTH, x + 10, y + 66, DIM, false);
+        super.extractRenderState(g, mouseX, mouseY, partial);
     }
 }

@@ -18,15 +18,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(GameRenderer.class)
 public abstract class GameRendererPossessMixin {
 
-    @Redirect(method = { "renderItemInHand", "m_109120_" }, remap = false,
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;getPlayerMode()Lnet/minecraft/world/level/GameType;", remap = false))
-    private GameType provinggrounds$possessHandsMojmap(MultiPlayerGameMode gm) {
-        return PossessClientState.isPossessing() ? GameType.SURVIVAL : gm.getPlayerMode();
-    }
-
-    @Redirect(method = { "renderItemInHand", "m_109120_" }, remap = false,
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;m_105295_()Lnet/minecraft/world/level/GameType;", remap = false))
-    private GameType provinggrounds$possessHandsSrg(MultiPlayerGameMode gm) {
+    @Redirect(method = "renderItemInHand",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;getPlayerMode()Lnet/minecraft/world/level/GameType;"))
+    private GameType provinggrounds$possessHands(MultiPlayerGameMode gm) {
         return PossessClientState.isPossessing() ? GameType.SURVIVAL : gm.getPlayerMode();
     }
 }

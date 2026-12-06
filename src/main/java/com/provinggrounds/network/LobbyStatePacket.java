@@ -1,8 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.client.ClientLobbyData;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +39,16 @@ public record LobbyStatePacket(
     List<AiEntry> ais, // 已加入的 AI
     List<Entry> players,
     int aiTier // 計畫書 M：全場 AI 槍法強度（0 弱、1 中、2 強）
-) {
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<LobbyStatePacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "lobby_state"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, LobbyStatePacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), LobbyStatePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     /** 一位 AI；team：0 = 孤狼。 */
     public record AiEntry(UUID id, String name, int team, int tier) {} // tier：-1 跟隨全域，0 弱、1 中、2 強
@@ -42,7 +57,7 @@ public record LobbyStatePacket(
     /** cls：大廳預選的職業（ArenaClass 的順序；團隊死鬥、佔點用）；draftDone：目前強制選擇階段是否已確認。 */
     public record Entry(UUID id, String name, int team, boolean ready, boolean spectator, boolean joinPending, boolean op, int cls, boolean draftDone) {}
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeBoolean(inLobby);
         buf.writeVarInt(mapId);
         buf.writeVarInt(presetOrdinal);
@@ -87,7 +102,7 @@ public record LobbyStatePacket(
         buf.writeVarInt(aiTier);
     }
 
-    public static LobbyStatePacket decode(FriendlyByteBuf buf) {
+    public static LobbyStatePacket decode(RegistryFriendlyByteBuf buf) {
         boolean inLobby = buf.readBoolean();
         int map = buf.readVarInt(), preset = buf.readVarInt(), variant = buf.readVarInt();
         int teamMode = buf.readVarInt(), teamCount = buf.readVarInt(), countdown = buf.readVarInt();
@@ -123,8 +138,9 @@ public record LobbyStatePacket(
         return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, matchTime, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> ClientLobbyData.set(this));
-        ctx.get().setPacketHandled(true);
-    }
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> ClientLobbyData.set(this));
+}
+
+    public static void handle(LobbyStatePacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

@@ -59,7 +59,7 @@ public final class CircleCommand {
                 return saved(ctx.getSource(), p, p.ratiosValue(), p.intervalValue(), p.speedValue(), p.firstWaitValue(), p.finalHoldValue());
             }));
         }
-        dispatcher.register(Commands.literal("pg").then(Commands.literal("circle").requires(s -> s.hasPermission(2))
+        dispatcher.register(Commands.literal("pg").then(Commands.literal("circle").requires(com.provinggrounds.core.PgServerCompat::hasOp)
             .executes(ctx -> show(ctx.getSource()))
             .then(set)
             .then(reset)));
@@ -84,7 +84,7 @@ public final class CircleCommand {
         return saved(src, p, p.ratiosValue());
     }
 
-    private static int saved(CommandSourceStack src, CirclePreset p, net.minecraftforge.common.ForgeConfigSpec.ConfigValue<?>... values) {
+    private static int saved(CommandSourceStack src, CirclePreset p, net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<?>... values) {
         for (var v : values) v.save();
         src.sendSuccess(() -> Component.literal("[PG] 已更新「" + p.displayName + "」縮圈設定（下一場開始生效）").withStyle(ChatFormatting.GREEN), true);
         return show(src);

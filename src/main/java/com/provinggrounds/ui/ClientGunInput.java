@@ -3,6 +3,7 @@ package com.provinggrounds.ui;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientProneData;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.PendingWheelSwitchManager;
 import com.provinggrounds.gun.FireMode;
@@ -17,14 +18,14 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 
 import java.util.Random;
 
@@ -32,15 +33,15 @@ import java.util.Random;
  * 檔案: ClientGunInput.java
  * 目的: 計畫書 47-03 原生槍枝客戶端開火輸入、全自動／三連發／半自動節拍、B 鍵切換射擊模式與平滑後座力回饋。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGunInput {
 
     public static final KeyMapping CYCLE_FIRE_MODE = new KeyMapping(
         "key.provinggrounds.fire_mode",
         KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_B,
-        "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_B,
+        PgClientCompat.KEY_CATEGORY);
 
     private static final Random RNG = new Random();
     private static boolean prevAttackDown;
@@ -87,8 +88,7 @@ public final class ClientGunInput {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null) {
@@ -102,12 +102,12 @@ public final class ClientGunInput {
         }
 
         while (CYCLE_FIRE_MODE.consumeClick()) {
-            if (mc.screen == null && !ActionLock.blocksActions(player) && !GunDataHelper.isReloading(held)) {
+            if (mc.gui.screen() == null && !ActionLock.blocksActions(player) && !GunDataHelper.isReloading(held)) {
                 PGNetwork.sendToServer(new C2SCycleFireModePacket());
             }
         }
 
-        boolean attackDown = mc.screen == null && mc.options.keyAttack.isDown();
+        boolean attackDown = mc.gui.screen() == null && mc.options.keyAttack.isDown();
         boolean risingEdge = attackDown && !prevAttackDown;
         prevAttackDown = attackDown;
 
@@ -184,8 +184,7 @@ public final class ClientGunInput {
     }
 
     @SubscribeEvent
-    public static void onRenderTick(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onRenderTick(RenderFrameEvent.Pre event) {
         long now = System.nanoTime();
         double dtSec = lastRenderNs == 0 ? 0.016 : Math.min(0.05, (now - lastRenderNs) / 1.0e9);
         lastRenderNs = now;

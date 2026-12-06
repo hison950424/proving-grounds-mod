@@ -54,7 +54,7 @@ final class DesertBuildings {
         // 市集彩色遮陽布棚與石檯掩體
         for (int[] stall : new int[][] { { -4, 6 }, { 2, 6 }, { -4, 24 }, { 2, 24 } }) {
             c.tallCover(stall[0], stall[1], stall[0] + 2, stall[1], 1, Blocks.TERRACOTTA, Blocks.SMOOTH_SANDSTONE_SLAB);
-            c.box(stall[0], 4, stall[1] - 1, stall[0] + 2, 4, stall[1] + 1, Blocks.ORANGE_WOOL);
+            c.box(stall[0], 4, stall[1] - 1, stall[0] + 2, 4, stall[1] + 1, Blocks.WOOL.orange());
         }
 
         // 4 棟多層砂岩堡樓 (SW, NW, SE, NE)
@@ -146,8 +146,8 @@ final class DesertBuildings {
         c.doorwaySide(-20, 1, 16, 4);
         c.doorwaySide(20, 1, 16, 4);
         for (int fy : new int[] { 2, 8 }) {
-            c.windowX(-17, fy, 2, -6, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowX(6, fy, 2, 17, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
+            c.windowX(-17, fy, 2, -6, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowX(6, fy, 2, 17, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
         }
 
         // 後方黃金寶座大殿 (z=24..34)＋左右衛兵與書房掩體
@@ -155,7 +155,7 @@ final class DesertBuildings {
         c.tallCover(-16, 12, -11, 12, 1, Blocks.RED_SANDSTONE, Blocks.SANDSTONE_SLAB);
         c.tallCover(11, 12, 16, 12, 1, Blocks.RED_SANDSTONE, Blocks.SANDSTONE_SLAB);
         c.box(-17, 1, 26, -12, 3, 26, Blocks.BOOKSHELF);
-        c.bedUnit(14, 26, 17, 27, 1, Blocks.CYAN_WOOL, Blocks.WHITE_WOOL);
+        c.bedUnit(14, 26, 17, 27, 1, Blocks.WOOL.cyan(), Blocks.WOOL.white());
 
         // 屋頂觀景金頂亭 (y=13..21)
         c.box(-6, 13, 26, 6, 13, 33, Blocks.GOLD_BLOCK);
@@ -303,8 +303,8 @@ final class DesertBuildings {
                 c.box(14, fy, z, 19, fy + 4, z, Blocks.SMOOTH_SANDSTONE);
                 c.doorway(15, fy, z, 2);
             }
-            c.bedUnit(-19, 15, -17, 16, fy, Blocks.RED_WOOL, Blocks.WHITE_WOOL);
-            c.bedUnit(17, 15, 19, 16, fy, Blocks.ORANGE_WOOL, Blocks.WHITE_WOOL);
+            c.bedUnit(-19, 15, -17, 16, fy, Blocks.WOOL.red(), Blocks.WOOL.white());
+            c.bedUnit(17, 15, 19, 16, fy, Blocks.WOOL.orange(), Blocks.WOOL.white());
         }
         c.tallCover(-16, 5, -10, 5, 13, Blocks.RED_SANDSTONE, Blocks.SANDSTONE_SLAB);
         c.tallCover(10, 5, 16, 5, 13, Blocks.RED_SANDSTONE, Blocks.SANDSTONE_SLAB);
@@ -349,7 +349,7 @@ final class DesertBuildings {
         c.bunkerCoverL(-6, 1, 6, 2, 2, Blocks.SANDSTONE, Blocks.SMOOTH_SANDSTONE_SLAB);
         c.bunkerCoverL(6, 1, 6, -2, 2, Blocks.SANDSTONE, Blocks.SMOOTH_SANDSTONE_SLAB);
         c.parkedCar(-11, 1, 10, Blocks.TERRACOTTA, true);
-        c.parkedCar(11, 1, 10, Blocks.YELLOW_TERRACOTTA, true);
+        c.parkedCar(11, 1, 10, Blocks.DYED_TERRACOTTA.yellow(), true);
 
         // 2 層裝甲營房大樓 (-16..6, z=18..28, y=0, 6, 12)＋東側 3 層高架警戒塔 (9..17, z=18..28, y=0..19)
         c.box(-16, 0, 18, 6, 0, 28, Blocks.DEEPSLATE_TILES);
@@ -362,8 +362,8 @@ final class DesertBuildings {
         c.doorway(-7, 1, 28, 3);
         c.windowX(-14, 8, 18, -9, 10, Blocks.IRON_BARS);
         c.windowX(-3, 8, 18, 4, 10, Blocks.IRON_BARS);
-        c.bedUnit(-15, 20, -13, 21, 1, Blocks.BROWN_WOOL, Blocks.WHITE_WOOL);
-        c.bedUnit(-15, 24, -13, 25, 1, Blocks.BROWN_WOOL, Blocks.WHITE_WOOL);
+        c.bedUnit(-15, 20, -13, 21, 1, Blocks.WOOL.brown(), Blocks.WOOL.white());
+        c.bedUnit(-15, 24, -13, 25, 1, Blocks.WOOL.brown(), Blocks.WOOL.white());
         c.counter(-5, 22, 2, 22, 1, Blocks.POLISHED_DEEPSLATE);
         c.deskUnit(-10, 7, 21, Blocks.DARK_OAK_PLANKS, Blocks.OAK_STAIRS, Direction.NORTH);
         c.serverRack(3, 7, 25, 3, Blocks.BLAST_FURNACE, Blocks.SEA_LANTERN);

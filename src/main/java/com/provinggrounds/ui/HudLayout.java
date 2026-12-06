@@ -7,9 +7,9 @@ import com.google.gson.JsonParser;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientArenaState;
 import com.provinggrounds.config.PGClientConfig;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.fml.loading.FMLPaths;
 
 import javax.annotation.Nullable;
 import java.nio.charset.StandardCharsets;
@@ -27,34 +27,35 @@ import java.util.function.Supplier;
  *   繪製時用 push() 把整個元件平移＋縮放；位置會自動夾在螢幕內，換解析度也不會跑出畫面。
  *   已經有舊設定開關的元件（指北針、擊殺圖示、擊殺紀錄、互動提示）沿用舊的設定值，兩邊同步。
  */
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = net.minecraftforge.api.distmarker.Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = net.neoforged.api.distmarker.Dist.CLIENT)
 public final class HudLayout {
 
     // ── 原版藥水效果圖示（計畫書 6 B4）：畫之前套用位置、大小、透明度，關掉就不畫 ──
 
     private static boolean effectsPushed;
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void onOverlayPre(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
-        if (event.getOverlay() != net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.POTION_ICONS.type()) return;
+    @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onOverlayPre(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) {
+        if (!event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.EFFECTS)) return;
         // 開著任何介面（例如 原生槍械 按 Z 的槍械配件改裝畫面、物品欄、選單）時，不移動藥水效果 HUD，避免影響其他介面座標
-        if (net.minecraft.client.Minecraft.getInstance().screen != null) return;
-        int w = event.getWindow().getGuiScaledWidth(), h = event.getWindow().getGuiScaledHeight();
+        if (net.minecraft.client.Minecraft.getInstance().gui.screen() != null) return;
+        var g = event.getGuiGraphics();
+        int w = g.guiWidth(), h = g.guiHeight();
         if (!enabled(El.EFFECTS)) { event.setCanceled(true); return; }
-        apply(event.getGuiGraphics(), El.EFFECTS, w, h);
+        apply(g, El.EFFECTS, w, h);
         effectsPushed = true;
     }
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
-    public static void onOverlayPost(net.minecraftforge.client.event.RenderGuiOverlayEvent.Post event) {
-        if (event.getOverlay() != net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.POTION_ICONS.type() || !effectsPushed) return;
+    @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onOverlayPost(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Post event) {
+        if (!event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.EFFECTS) || !effectsPushed) return;
         effectsPushed = false;
         pop(event.getGuiGraphics());
     }
 
     /** 保險：萬一其他模組中途取消事件導致 Post 沒跑到，在整張 HUD 畫完時把矩陣彈出，絕不污染後續 Screen。 */
-    @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void onGuiRenderPost(net.minecraftforge.client.event.RenderGuiEvent.Post event) {
+    @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onGuiRenderPost(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {
         if (!effectsPushed) return;
         effectsPushed = false;
         pop(event.getGuiGraphics());
@@ -154,18 +155,17 @@ public final class HudLayout {
      */
     public static float fillAlphaMul = 1f;
 
-    /** 開始畫一個元件：套用文字／背景透明度（畫完呼叫 endAlpha）。 */
-    public static void beginAlpha(GuiGraphics g, El e) {
-        float a = alpha(e), b = bgAlpha(e);
-        if (a >= 0.999f && b >= 0.999f) return;
-        g.flush(); // 之前畫的東西照原本的透明度送出
-        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, a);
-        fillAlphaMul = b / Math.max(0.01f, a);
+    /** 開始畫一個元件：套用背景色塊透明度倍率（畫完呼叫 endAlpha）。 */
+    public static void beginAlpha(GuiGraphicsExtractor g, El e) {
+        float b = bgAlpha(e);
+        if (b >= 0.999f) {
+            fillAlphaMul = 1f;
+            return;
+        }
+        fillAlphaMul = Math.max(0f, Math.min(1f, b));
     }
 
-    public static void endAlpha(GuiGraphics g) {
-        g.flush(); // 這個元件畫的東西用它自己的透明度送出，再恢復
-        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+    public static void endAlpha(GuiGraphicsExtractor g) {
         fillAlphaMul = 1f;
     }
 
@@ -182,7 +182,7 @@ public final class HudLayout {
 
     /** 沿用舊設定開關的元件（null = 開關存在 json）。 */
     @Nullable
-    private static ForgeConfigSpec.BooleanValue legacyToggle(El e) {
+    private static ModConfigSpec.BooleanValue legacyToggle(El e) {
         PGClientConfig c = PGClientConfig.CLIENT;
         return switch (e) {
             case COMPASS -> c.compassEnabled;
@@ -197,7 +197,7 @@ public final class HudLayout {
 
     public static boolean enabled(El e) {
         ensureLoaded();
-        ForgeConfigSpec.BooleanValue legacy = legacyToggle(e);
+        ModConfigSpec.BooleanValue legacy = legacyToggle(e);
         if (legacy != null) {
             try { return legacy.get(); } catch (IllegalStateException ignored) { return true; }
         }
@@ -229,26 +229,26 @@ public final class HudLayout {
      * 開始畫一個元件：關閉時回傳 false（不用畫、也不用 pop）；開啟時套用平移＋縮放，畫完要呼叫 pop()。
      * 元件本身照原本的座標畫就好。
      */
-    public static boolean push(GuiGraphics g, El e, int sw, int sh) {
+    public static boolean push(GuiGraphicsExtractor g, El e, int sw, int sh) {
         if (!enabled(e)) return false;
         apply(g, e, sw, sh);
         return true;
     }
 
     /** 不看開關、一定套用位置與縮放（畫完要呼叫 pop()）。 */
-    public static void apply(GuiGraphics g, El e, int sw, int sh) {
+    public static void apply(GuiGraphicsExtractor g, El e, int sw, int sh) {
         Box def = e.defaultBox(sw, sh);
         Box now = box(e, sw, sh);
         float s = scale(e);
-        g.pose().pushPose();
-        g.pose().translate(now.x() - def.x() * s, now.y() - def.y() * s, 0);
-        g.pose().scale(s, s, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(now.x() - def.x() * s, now.y() - def.y() * s);
+        g.pose().scale(s, s);
         beginAlpha(g, e);
     }
 
-    public static void pop(GuiGraphics g) {
+    public static void pop(GuiGraphicsExtractor g) {
         endAlpha(g);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     // ── 修改（設定畫面用）───────────────────────────────────────────────────
@@ -256,7 +256,7 @@ public final class HudLayout {
     public static void setEnabled(El e, boolean on) {
         ensureLoaded();
         if (e.moveOnly()) return;
-        ForgeConfigSpec.BooleanValue legacy = legacyToggle(e);
+        ModConfigSpec.BooleanValue legacy = legacyToggle(e);
         if (legacy != null) {
             legacy.set(on);
             legacy.save();

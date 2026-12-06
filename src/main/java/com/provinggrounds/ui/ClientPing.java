@@ -1,8 +1,8 @@
 package com.provinggrounds.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.PingPacket;
 import com.provinggrounds.network.PingSyncPacket;
@@ -11,20 +11,20 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -39,11 +39,11 @@ import java.util.UUID;
  *   - 小地圖、大地圖上也會畫出標點（MapRender）。
  *   - 地圖標點（每人一個）不會過期：按 X 或大地圖左鍵點擊更新，清單由伺服器同步（MapMarkSyncPacket）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientPing {
 
     public static final KeyMapping KEY = new KeyMapping("key.provinggrounds.ping", KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD, InputConstants.KEY_X, PgClientCompat.KEY_CATEGORY);
 
     private static final long SOLID_MS = 2000, SHOW_MS = 5000;
     private static final int SELF_COLOR = 0xFFE040, MATE_COLOR = ClientTeamColors.MATE; // 隊友一律藍色
@@ -91,15 +91,14 @@ public final class ClientPing {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) { PINGS.clear(); marks = java.util.List.of(); deaths = java.util.List.of(); return; }
         long now = System.currentTimeMillis();
         PINGS.values().removeIf(g -> now - g.start() > SHOW_MS);
         while (KEY.consumeClick()) {
-            if (mc.screen != null || p.isSpectator()) continue;
+            if (mc.gui.screen() != null || p.isSpectator()) continue;
             Vec3 at = aimed(mc, p);
             if (at != null) PGNetwork.sendToServer(new PingPacket(at.x, at.y, at.z, false));
         }
@@ -107,13 +106,14 @@ public final class ClientPing {
 
     /** 準星指著的位置：略過玩家與實體，直接從相機沿準星方向標記到方塊上（最遠 PingPacket.MAX_RANGE 格）。 */
     private static Vec3 aimed(Minecraft mc, LocalPlayer p) {
-        Camera cam = mc.gameRenderer.getMainCamera();
-        Vec3 eye = cam.getPosition();
-        org.joml.Vector3f lookF = cam.getLookVector();
+        Camera cam = mc.gameRenderer.mainCamera();
+        Vec3 eye = cam.position();
+        org.joml.Vector3fc lookF = cam.forwardVector();
         Vec3 look = new Vec3(lookF.x(), lookF.y(), lookF.z());
         if (look.lengthSqr() < 1e-6) {
-            eye = p.getEyePosition(mc.getFrameTime());
-            look = p.getViewVector(mc.getFrameTime());
+            float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            eye = p.getEyePosition(pt);
+            look = p.getViewVector(pt);
         }
         Vec3 end = eye.add(look.scale(PingPacket.MAX_RANGE - 1));
         BlockHitResult hit = p.level().clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
@@ -139,14 +139,14 @@ public final class ClientPing {
 
     /** 把標點的世界座標換成畫面座標（相機後面的不畫）。用 AFTER_TRANSLUCENT_BLOCKS 取得正確的相機視角矩陣（Forge 1.20.1 的 AFTER_LEVEL 傳的是投影矩陣）。 */
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+    public static void onRenderLevel(SubmitCustomGeometryEvent event) {
         SCREEN.clear();
         if (PINGS.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
-        Vec3 cam = event.getCamera().getPosition();
-        org.joml.Matrix4f view = new org.joml.Matrix4f(event.getPoseStack().last().pose());
-        org.joml.Matrix4f proj = new org.joml.Matrix4f(event.getProjectionMatrix());
+        CameraRenderState crs = event.getLevelRenderState().cameraRenderState;
+        Vec3 cam = crs.pos;
+        org.joml.Matrix4f view = new org.joml.Matrix4f(crs.viewRotationMatrix);
+        org.joml.Matrix4f proj = new org.joml.Matrix4f(crs.projectionMatrix);
         int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
         for (Ping g : PINGS.values()) {
             org.joml.Vector4f v = new org.joml.Vector4f((float) (g.pos().x - cam.x), (float) (g.pos().y - cam.y), (float) (g.pos().z - cam.z), 1f);
@@ -159,12 +159,13 @@ public final class ClientPing {
     }
 
     /** HUD：標點記號與距離（不受方塊遮擋）。 */
-    public static final net.minecraftforge.client.gui.overlay.IGuiOverlay OVERLAY = (gui, g, partialTick, w, h) -> {
+    public static final GuiLayer OVERLAY = (g, partialTick) -> {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui || SCREEN.isEmpty()) return;
+        if (mc.player == null || mc.gui.hud.isHidden() || SCREEN.isEmpty()) return;
+        int w = g.guiWidth(), h = g.guiHeight();
         long now = System.currentTimeMillis();
         Font font = mc.font;
-        boolean fof = mc.player.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get());
+        boolean fof = mc.player.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE);
         for (Screen sc : SCREEN) {
             Ping p = sc.ping();
             if (fof && !p.self()) continue; // 敵我不分期間隱藏隊友標記
@@ -178,13 +179,13 @@ public final class ClientPing {
             String text = Math.round(mc.player.position().distanceTo(p.pos())) + "m";
             if (!p.self()) text = p.name() + "  " + text;
             // 計畫書 10：標點大小縮小 50%
-            g.pose().pushPose();
-            g.pose().translate(x, y, 0);
-            g.pose().scale(0.5f, 0.5f, 1f);
-            g.drawString(font, mark, -font.width(mark) / 2, -9, color, true);
+            g.pose().pushMatrix();
+            g.pose().translate((float) x, (float) y);
+            g.pose().scale(0.5f, 0.5f);
+            g.text(font, mark, -font.width(mark) / 2, -9, color, true);
             g.fill(-font.width(text) / 2 - 2, 1, font.width(text) / 2 + 2, 11, (int) (alpha / 255f * 0x70) << 24);
-            g.drawString(font, text, -font.width(text) / 2, 2, color, false);
-            g.pose().popPose();
+            g.text(font, text, -font.width(text) / 2, 2, color, false);
+            g.pose().popMatrix();
         }
     };
 }

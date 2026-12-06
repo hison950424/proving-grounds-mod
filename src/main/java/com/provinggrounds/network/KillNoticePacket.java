@@ -1,10 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.function.Supplier;
 
@@ -15,7 +19,16 @@ import java.util.function.Supplier;
  *   - mine = true：畫面中下方原生擊殺旗幟（1～5+ 連殺階級 ＋ 爆頭／近戰／投擲物／特殊道具標記）與調音回饋
  */
 public record KillNoticePacket(boolean feed, boolean mine, String killer, int killerColor, String victim, int victimColor,
-                               ItemStack weapon, String weaponLabel, int flags, int streak) {
+                               ItemStack weapon, String weaponLabel, int flags, int streak) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<KillNoticePacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "kill_notice"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, KillNoticePacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), KillNoticePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static final int HEADSHOT = 1, KNOCK = 4, ASSIST = 8, MELEE = 16, THROWABLE = 32, SPECIAL = 64;
 
@@ -38,30 +51,31 @@ public record KillNoticePacket(boolean feed, boolean mine, String killer, int ki
 
     public boolean special() { return (flags & SPECIAL) != 0; }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeBoolean(feed);
         buf.writeBoolean(mine);
         buf.writeUtf(killer, 64);
         buf.writeInt(killerColor);
         buf.writeUtf(victim, 64);
         buf.writeInt(victimColor);
-        buf.writeItem(weapon);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, weapon);
         buf.writeUtf(weaponLabel != null ? weaponLabel : "", 64);
         buf.writeByte(flags);
         buf.writeVarInt(streak);
     }
 
-    public static KillNoticePacket decode(FriendlyByteBuf buf) {
+    public static KillNoticePacket decode(RegistryFriendlyByteBuf buf) {
         return new KillNoticePacket(
             buf.readBoolean(), buf.readBoolean(),
             buf.readUtf(64), buf.readInt(),
             buf.readUtf(64), buf.readInt(),
-            buf.readItem(), buf.readUtf(64),
+            ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readUtf(64),
             buf.readByte() & 0xFF, buf.readVarInt());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.provinggrounds.ui.KillHud.receive(this)));
-        ctx.get().setPacketHandled(true);
-    }
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient( () -> () -> com.provinggrounds.ui.KillHud.receive(this)));
+}
+
+    public static void handle(KillNoticePacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

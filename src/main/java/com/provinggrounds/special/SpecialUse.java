@@ -2,6 +2,8 @@ package com.provinggrounds.special;
 
 import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.core.EvoShieldSystem;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
@@ -13,7 +15,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -21,7 +24,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
@@ -57,7 +59,7 @@ public final class SpecialUse {
             if (e.getOwner() instanceof ServerPlayer p) PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.PEARL, 0, 0));
         }
         PEARLS.clear();
-        SpecialPreviewManager.resetAll(net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer());
+        SpecialPreviewManager.resetAll(net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer());
     }
 
     public static void forgetPearl(SpecialProjectile e) {
@@ -66,7 +68,7 @@ public final class SpecialUse {
     }
 
     private static void msg(ServerPlayer p, String text) {
-        p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(ChatFormatting.RED));
     }
 
     /** 可以使用的時機：對局外（大廳）隨時可以用，方便測試；對局中只有存活的參賽者能用（觀戰者不行）。 */
@@ -74,7 +76,7 @@ public final class SpecialUse {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (p.isSpectator()) return false;
         if (!br.isInPlay()) return true;
-        return br.isAliveParticipant(p.getUUID()) || (p.isCreative() && p.hasPermissions(2));
+        return br.isAliveParticipant(p.getUUID()) || (p.isCreative() && PgServerCompat.hasOp(p));
     }
 
     public static void onAction(ServerPlayer p, byte action) {
@@ -131,7 +133,7 @@ public final class SpecialUse {
         if (ActionLock.blocksSpecial(p)) { msg(p, ActionLock.cloaked(p) ? "隱形中不能使用任何物品" : "現在不能使用特殊道具"); return; }
         String why = DomGear.blockReason(p, stack);
         if (why != null) { msg(p, why); return; }
-        long now = p.server.getTickCount();
+        long now = p.level().getServer().getTickCount();
         Long last = LAST_USE.get(p.getUUID());
         int cooldown = SpecialConfig.get().useCooldownTicks.get();
         if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // DASH 防連點
@@ -140,7 +142,7 @@ public final class SpecialUse {
 
         // [AY-09] Q 鍵拿取／再次按 Q 收起（不施放），改由滑鼠右鍵 (ACTION_CONFIRM) 正式施放
         boolean shieldActive = KnockbackShield.active(p);
-        boolean droneActive = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
+        boolean droneActive = p.hasEffect(SpecialRegistry.DRONE_CTRL);
         boolean holdingInSpecial = SpecialPreviewManager.serverPreviewType(p.getUUID()) != null;
         if (!confirmPreview) {
             if (holdingInSpecial) {
@@ -163,8 +165,8 @@ public final class SpecialUse {
         LAST_USE.put(p.getUUID(), now);
         int returnSlot = SpecialPreviewManager.completeAndConsumeReturnSlot(p);
         if (SpecialPreviewSpec.isNormalHotbarSlot(returnSlot)) {
-            p.getInventory().selected = returnSlot;
-            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(returnSlot));
+            p.getInventory().setSelectedSlot(returnSlot);
+            p.connection.send(new ClientboundSetHeldSlotPacket(returnSlot));
         }
         com.provinggrounds.core.PendingWheelSwitchManager.tryExecuteReadyFromClient(p);
         if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
@@ -217,21 +219,21 @@ public final class SpecialUse {
     /** 使用一個特殊物品。回傳 false = 沒有用掉（已提示原因）。 */
     private static boolean use(ServerPlayer p, SpecialType type) {
         SpecialConfig s = SpecialConfig.get();
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         double glow = s.glowSeconds.get();
         switch (type) {
             case BLIND_ORB -> SpecialWorld.addBlindCloud(p);
             case ADRENALINE -> { // 強心劑（計畫書 7 C10）：自己受 10 傷害（至少留 1 血）、加速
                 float dmg = (float) Math.min(s.stimSelfDamage.get(), p.getHealth() + p.getAbsorptionAmount() - 1);
-                if (dmg > 0) { p.hurt(level.damageSources().magic(), dmg); p.hurtMarked = false; } // 不會被這次傷害擊退（使用者回饋）
-                Engines.effect(p, SpecialRegistry.ADRENALINE.get(), SpecialConfig.ticks(s.adrenalineSeconds), 0);
+                if (dmg > 0) { p.hurt(level.damageSources().magic(), dmg); p.needsSync = false; } // 不會被這次傷害擊退（使用者回饋）
+                Engines.effect(p, SpecialRegistry.ADRENALINE, SpecialConfig.ticks(s.adrenalineSeconds), 0);
             }
             case INVIS_CLOAK -> {
                 int t = SpecialConfig.ticks(s.cloakSeconds);
                 p.stopUsingItem();
                 p.closeContainer();
                 p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, t, 0, false, false, true));
-                Engines.effect(p, SpecialRegistry.CLOAK.get(), t, 0);
+                Engines.effect(p, SpecialRegistry.CLOAK, t, 0);
             }
             case SPRING_SHOES -> {
                 int usesLeft = SpecialItem.usesLeft(SpecialSlot.get(p));
@@ -241,7 +243,7 @@ public final class SpecialUse {
                 double lift = 0.3 * mult;
                 p.setDeltaMovement(look.x * power, Math.max(lift, look.y * power + lift), look.z * power);
                 com.provinggrounds.events.BulletHitEvents.allow(p); // 彈簧鞋：自己的移動
-                p.hurtMarked = true;
+                p.needsSync = true;
                 p.fallDistance = 0;
                 SpecialWorld.noFallFor(p, 100);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SLIME_JUMP, SoundSource.PLAYERS, 1f, usesLeft >= 2 ? 1.2f : 1.5f);
@@ -261,7 +263,7 @@ public final class SpecialUse {
                     }
                 }
                 for (net.minecraft.world.entity.LivingEntity v : Targets.around(level, p.position(), r)) {
-                    if (v instanceof net.minecraft.world.entity.npc.AbstractVillager) {
+                    if (v instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) {
                         v.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.radarSeconds), 0, false, false));
                     }
                 }
@@ -297,8 +299,8 @@ public final class SpecialUse {
             }
             case SMOKE_BURST -> SpecialWorld.addSmoke(p);
             case TOTEM -> Totem.give(p);
-            case SHIELD_BUBBLE -> Engines.effect(p, SpecialRegistry.SHIELD_BUBBLE.get(), SpecialConfig.ticks(s.bubbleSeconds), 0);
-            case SILENT_BOOTS -> Engines.effect(p, SpecialRegistry.SILENT.get(), SpecialConfig.ticks(s.silentSeconds), 0);
+            case SHIELD_BUBBLE -> Engines.effect(p, SpecialRegistry.SHIELD_BUBBLE, SpecialConfig.ticks(s.bubbleSeconds), 0);
+            case SILENT_BOOTS -> Engines.effect(p, SpecialRegistry.SILENT, SpecialConfig.ticks(s.silentSeconds), 0);
             case FIRST_AID_SHOT -> {
                 BattleRoyaleMode br = BattleRoyaleMode.get();
                 if (br.isDowned(p.getUUID())) {
@@ -310,7 +312,7 @@ public final class SpecialUse {
                 }
             }
             case ARMOR_REPAIR, ARMOR_REPAIR_PLUS -> repairArmor(p, type == SpecialType.ARMOR_REPAIR_PLUS);
-            case ZONE_SHELTER -> Engines.effect(p, SpecialRegistry.ZONE_SHELTER.get(), SpecialConfig.ticks(s.shelterSeconds), 0);
+            case ZONE_SHELTER -> Engines.effect(p, SpecialRegistry.ZONE_SHELTER, SpecialConfig.ticks(s.shelterSeconds), 0);
             case DECOY -> level.addFreshEntity(DecoyEntity.create(level, p));
             // ── 計畫書 6 E 章（邏輯在 NewSpecials） ──
             case BRAINWASH -> NewSpecials.brainwash(p);
@@ -356,14 +358,14 @@ public final class SpecialUse {
     }
 
     private static void scanSound(ServerPlayer p) {
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.8f, 1.8f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.8f, 1.8f);
     }
 
     /** 修復所有護甲：普通版增加耐久上限 +25%（不可疊加）；強化版增加抗彈係數 +1.5%（不可疊加）。 */
     private static void repairArmor(ServerPlayer p, boolean plus) {
         for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
             ItemStack a = p.getItemBySlot(slot);
-            if (!(a.getItem() instanceof ArmorItem)) continue;
+            if (!EvoShieldSystem.isArmorStack(a)) continue;
             if (plus) {
                 com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(a, BULLETPROOF_TAG, true);
             } else {
@@ -382,7 +384,7 @@ public final class SpecialUse {
 
     /** 在面前 1 格的地板放假箱（同階真箱的方塊，外觀完全一樣）。 */
     private static boolean placeFakeCrate(ServerPlayer p, SpecialType type) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Direction face = p.getDirection();
         BlockPos base = p.blockPosition().relative(face);
         Block block = switch (type) {
@@ -417,7 +419,7 @@ public final class SpecialUse {
         SpecialWorld.forgetFakeCrate(level, pos);
         Vec3 c = Vec3.atCenterOf(pos);
         ZoneFx.burst(level, c, 1.8, ZoneFx.ORANGE, 10);
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.3f);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1f, 1.3f);
         opener.hurt(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(),
             s.fakeCrateDamage.get().floatValue());
         if (s.fakeCrateGlowSeconds.get() > 0) GlowManager.add(opener, GlowManager.Audience.ALL, null, false, s.fakeCrateGlowSeconds.get());

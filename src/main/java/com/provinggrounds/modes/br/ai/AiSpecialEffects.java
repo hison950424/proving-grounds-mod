@@ -11,6 +11,7 @@ import com.provinggrounds.special.SpecialType;
 import com.provinggrounds.special.SpecialUse;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.phys.Vec3;
 
@@ -55,36 +56,36 @@ final class AiSpecialEffects {
         this.self = brain.self;
     }
 
-    private boolean has(MobEffect effect) { return self.hasEffect(effect); }
+    private boolean has(Holder<MobEffect> effect) { return self.hasEffect(effect); }
 
     boolean rooted() { return ActionLock.rooted(self); }
 
     boolean brainwashed() { return ActionLock.brainwashed(self); }
 
-    boolean jammed() { return has(SpecialRegistry.HUD_JAM.get()); }
+    boolean jammed() { return has(SpecialRegistry.HUD_JAM); }
 
-    boolean confusedSides() { return has(SpecialRegistry.FRIEND_OR_FOE.get()); }
+    boolean confusedSides() { return has(SpecialRegistry.FRIEND_OR_FOE); }
 
     /** 暫時看不到人也不能開槍：被叫到抬頭，或被迫看地板。 */
-    boolean lookingUp() { return self.server.getTickCount() < lookUpUntil || floorLocked(); }
+    boolean lookingUp() { return self.level().getServer().getTickCount() < lookUpUntil || floorLocked(); }
 
-    boolean floorLocked() { return has(SpecialRegistry.FLOOR_LOCK.get()); }
+    boolean floorLocked() { return has(SpecialRegistry.FLOOR_LOCK); }
 
     boolean lagged() { return ActionLock.lagged(self); }
 
-    boolean keysInverted() { return has(SpecialRegistry.KEY_INVERT.get()); }
+    boolean keysInverted() { return has(SpecialRegistry.KEY_INVERT); }
 
-    boolean sleepy() { return has(SpecialRegistry.SLEEPY.get()); }
+    boolean sleepy() { return has(SpecialRegistry.SLEEPY); }
 
     /** 高敏手感好：轉頭速度倍率與過衝角度。 */
-    boolean oversensitive() { return has(SpecialRegistry.HYPERSENSE.get()); }
+    boolean oversensitive() { return has(SpecialRegistry.HYPERSENSE); }
 
     float overshoot(long now) { return (float) (Math.sin(now * 0.7 + self.getId()) * 35); }
 
     /** 自瞄中且拿著槍：回傳 {yaw, pitch} 鎖定最近敵人的頭；否則 null。 */
     @Nullable
     float[] aimLock() {
-        if (!has(SpecialRegistry.AIMBOT.get()) || !AiItems.isGun(self.getMainHandItem())) return null;
+        if (!has(SpecialRegistry.AIMBOT) || !AiItems.isGun(self.getMainHandItem())) return null;
         var t = Plan15Specials.aimTarget(self);
         if (t == null) return null;
         Vec3 d = t.getEyePosition().subtract(self.getEyePosition());
@@ -95,13 +96,13 @@ final class AiSpecialEffects {
 
     /** 被「欸你看」叫到：抬頭一下，眼前的人全部跟丟。 */
     void lookUp() {
-        lookUpUntil = self.server.getTickCount() + LOOK_UP_TICKS + self.getRandom().nextInt(11);
+        lookUpUntil = self.level().getServer().getTickCount() + LOOK_UP_TICKS + self.getRandom().nextInt(11);
         for (AiSenses.Contact c : brain.senses.contacts.values()) c.visible = false;
     }
 
     /** 敵我不分：自己和這位隊友都中招時，有一定機率把他當敵人。 */
     boolean mistakes(ServerPlayer mate) {
-        if (!confusedSides() || !mate.hasEffect(SpecialRegistry.FRIEND_OR_FOE.get())) return false;
+        if (!confusedSides() || !mate.hasEffect(SpecialRegistry.FRIEND_OR_FOE)) return false;
         return mistaken.computeIfAbsent(mate.getUUID(), k -> self.getRandom().nextDouble() < MISTAKE_CHANCE);
     }
 
@@ -110,7 +111,7 @@ final class AiSpecialEffects {
         if (!confusedSides()) mistaken.clear();
         avoidFires(now);
         detonateBomb();
-        if (!has(SpecialRegistry.PARANOIA.get())) return;
+        if (!has(SpecialRegistry.PARANOIA)) return;
         if (now >= nextFakeHit) { // 假受擊方向
             nextFakeHit = now + 15 + self.getRandom().nextInt(30);
             double a = self.getRandom().nextDouble() * Math.PI * 2;
@@ -125,7 +126,7 @@ final class AiSpecialEffects {
 
     /** 龍息火場：讓尋路繞開。 */
     private void avoidFires(long now) {
-        var fires = Plan15Specials.dragonFires(self.serverLevel());
+        var fires = Plan15Specials.dragonFires(self.level());
         if (fires.isEmpty()) {
             avoided.clear();
             return;
@@ -152,7 +153,7 @@ final class AiSpecialEffects {
             shelter = null;
             return false;
         }
-        var level = self.serverLevel();
+        var level = self.level();
         long now = brain.now;
         boolean seen = target != null && target.visible;
         if (!level.canSeeSky(self.blockPosition().above())) {
@@ -175,7 +176,7 @@ final class AiSpecialEffects {
 
     @Nullable
     private Vec3 findRoof() {
-        var level = self.serverLevel();
+        var level = self.level();
         for (int r = 2; r <= 20; r += 2) {
             for (int i = 0; i < 16; i++) {
                 double a = i * Math.PI / 8;
@@ -191,14 +192,14 @@ final class AiSpecialEffects {
         double error = 0;
         if (brainwashed()) error += Math.sin(now * 0.11 + self.getId()) * 7;
         if (jammed()) error += (self.getRandom().nextDouble() - 0.5) * 5;
-        if (shaky()) error += (self.getRandom().nextDouble() - 0.5) * (has(net.minecraft.world.effect.MobEffects.CONFUSION) ? 14 : 6);
+        if (shaky()) error += (self.getRandom().nextDouble() - 0.5) * (has(net.minecraft.world.effect.MobEffects.NAUSEA) ? 14 : 6);
         if (oversensitive()) error += (self.getRandom().nextDouble() - 0.5) * 16;
         return (float) error;
     }
 
     /** 反胃、緩速、虛弱：手不穩。 */
     private boolean shaky() {
-        return has(net.minecraft.world.effect.MobEffects.CONFUSION) || has(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN)
+        return has(net.minecraft.world.effect.MobEffects.NAUSEA) || has(net.minecraft.world.effect.MobEffects.SLOWNESS)
             || has(net.minecraft.world.effect.MobEffects.WEAKNESS);
     }
 
@@ -207,7 +208,7 @@ final class AiSpecialEffects {
         double error = 0;
         if (brainwashed()) error += Math.sin(now * 0.17 + self.getId()) * 3;
         if (jammed()) error += (self.getRandom().nextDouble() - 0.5) * 3;
-        if (has(net.minecraft.world.effect.MobEffects.CONFUSION)) error += (self.getRandom().nextDouble() - 0.5) * 8;
+        if (has(net.minecraft.world.effect.MobEffects.NAUSEA)) error += (self.getRandom().nextDouble() - 0.5) * 8;
         if (oversensitive()) error += (self.getRandom().nextDouble() - 0.5) * 9;
         return (float) error;
     }
@@ -246,7 +247,7 @@ final class AiSpecialEffects {
 
     /** 溜冰鞋：跟客戶端同一套算法（沒撞牆就一直加速，高速撞牆受傷）。 */
     private void skate() {
-        if (!has(SpecialRegistry.ICE_SKATES.get()) || rooted()) {
+        if (!has(SpecialRegistry.ICE_SKATES) || rooted()) {
             sliding = false;
             slideSpeed = 0;
             return;
@@ -284,7 +285,7 @@ final class AiSpecialEffects {
 
     /** 走火詛咒：手上拿著槍就朝目前看的方向開火（射速、飛機上與倒地限制由槍械模組照舊把關）。 */
     private void misfire() {
-        if (!has(SpecialRegistry.MISFIRE.get()) || !AiItems.isGun(self.getMainHandItem()) || self.isUsingItem()) return;
+        if (!has(SpecialRegistry.MISFIRE) || !AiItems.isGun(self.getMainHandItem()) || self.isUsingItem()) return;
         switch (PgGunOps.shoot(self, self.getXRot(), self.getYRot())) {
             case NEED_DRAW -> PgGunOps.draw(self);
             case NEED_BOLT -> PgGunOps.bolt(self);

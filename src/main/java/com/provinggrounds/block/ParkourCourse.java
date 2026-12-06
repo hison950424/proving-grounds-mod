@@ -11,18 +11,22 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -37,7 +41,7 @@ import java.util.*;
  *   - 連結（選用）：拿終點方塊右鍵起點再放下，這個終點就只認那個起點；沒連結的終點任何起點都能用。
  *   存檔：world/data/provinggrounds_parkour_blocks.dat（跟跑庫塔分開）。執行者：玩家。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ParkourCourse {
 
     private static final String BOARD_TAG = "pg_course_board";
@@ -63,32 +67,36 @@ public final class ParkourCourse {
     // ── 存檔 ──
 
     public static final class Data extends SavedData {
+        private static final SavedDataType<Data> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "provinggrounds_parkour_blocks"),
+            Data::new,
+            CompoundTag.CODEC.xmap(Data::load, d -> d.save(new CompoundTag()))
+        );
         /** 終點 → 指定的起點。 */
         final Map<BlockPos, BlockPos> links = new HashMap<>();
         /** 起點 → 排行榜（玩家名字 → 最佳 tick）。 */
         final Map<BlockPos, Map<String, Long>> boards = new HashMap<>();
 
         static Data get(MinecraftServer server) {
-            return server.overworld().getDataStorage().computeIfAbsent(Data::load, Data::new, "provinggrounds_parkour_blocks");
+            return server.overworld().getDataStorage().computeIfAbsent(TYPE);
         }
 
         static Data load(CompoundTag tag) {
             Data d = new Data();
-            for (Tag t : tag.getList("links", Tag.TAG_COMPOUND)) {
-                CompoundTag c = (CompoundTag) t;
-                d.links.put(BlockPos.of(c.getLong("end")), BlockPos.of(c.getLong("start")));
+            for (Tag t : tag.getListOrEmpty("links")) {
+                if (!(t instanceof CompoundTag c)) continue;
+                d.links.put(BlockPos.of(c.getLongOr("end", 0L)), BlockPos.of(c.getLongOr("start", 0L)));
             }
-            for (Tag t : tag.getList("boards", Tag.TAG_COMPOUND)) {
-                CompoundTag c = (CompoundTag) t;
+            for (Tag t : tag.getListOrEmpty("boards")) {
+                if (!(t instanceof CompoundTag c)) continue;
                 Map<String, Long> b = new HashMap<>();
-                CompoundTag best = c.getCompound("best");
-                for (String k : best.getAllKeys()) b.put(k, best.getLong(k));
-                d.boards.put(BlockPos.of(c.getLong("start")), b);
+                CompoundTag best = c.getCompoundOrEmpty("best");
+                for (String k : best.keySet()) b.put(k, best.getLongOr(k, 0L));
+                d.boards.put(BlockPos.of(c.getLongOr("start", 0L)), b);
             }
             return d;
         }
 
-        @Override
         public CompoundTag save(CompoundTag tag) {
             ListTag linkList = new ListTag();
             links.forEach((end, start) -> {
@@ -124,14 +132,14 @@ public final class ParkourCourse {
     }
 
     static void placed(ServerPlayer p, BlockPos pos, ParkourBlock.Kind kind) {
-        Data d = Data.get(p.server);
+        Data d = Data.get(p.level().getServer());
         if (kind == ParkourBlock.Kind.START) {
             d.boards.put(pos.immutable(), new HashMap<>());
             d.setDirty();
-            updateBoard(p.serverLevel(), pos, d);
+            updateBoard(p.level(), pos, d);
         } else if (kind == ParkourBlock.Kind.END) {
             BlockPos start = PENDING.remove(p.getUUID());
-            if (start != null && p.serverLevel().getBlockState(start).getBlock() instanceof ParkourBlock b
+            if (start != null && p.level().getBlockState(start).getBlock() instanceof ParkourBlock b
                     && b.kind() == ParkourBlock.Kind.START) {
                 d.links.put(pos.immutable(), start);
                 d.setDirty();
@@ -155,15 +163,15 @@ public final class ParkourCourse {
     // ── tick ──
 
     @SubscribeEvent
-    public static void onTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p) || p instanceof AiPlayer) return;
+    public static void onTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || p instanceof AiPlayer) return;
         UUID id = p.getUUID();
         BlockPos stepped = STEPPED.remove(id);
         if (p.isSpectator() || !p.isAlive() || BattleRoyaleMode.get().isAliveParticipant(id) || ArenaManager.isParticipant(id)) {
             RUNS.remove(id);
             return;
         }
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         // 站著不動時 stepOn 不一定會觸發，所以也看腳下
         if (stepped == null && p.onGround()) stepped = p.getOnPos().immutable();
         if (stepped != null && level.getBlockState(stepped).getBlock() instanceof ParkourBlock block) {
@@ -172,7 +180,7 @@ public final class ParkourCourse {
         Run r = RUNS.get(id);
         long now = level.getGameTime();
         if (r != null && now % 2 == 0 && now > r.startTick && now >= HINT_UNTIL.getOrDefault(id, 0L)) {
-            p.displayClientMessage(Component.literal("跑酷 " + format(now - r.startTick)).withStyle(ChatFormatting.YELLOW), true);
+            p.sendOverlayMessage(Component.literal("跑酷 " + format(now - r.startTick)).withStyle(ChatFormatting.YELLOW));
         }
     }
 
@@ -198,13 +206,13 @@ public final class ParkourCourse {
             if (!pos.equals(r.checkpoint)) {
                 r.checkpoint = pos;
                 hint(p, "已記錄檢查點", ChatFormatting.AQUA);
-                p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.2f);
+                com.provinggrounds.core.PgServerCompat.playNotify(p, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.2f);
             }
         } else if (kind == ParkourBlock.Kind.RETURN) {
             if (now < RETURN_UNTIL.getOrDefault(id, 0L)) return;
             RETURN_UNTIL.put(id, now + RETURN_COOLDOWN);
             BlockPos back = r.checkpoint != null ? r.checkpoint : r.start;
-            p.teleportTo(level, back.getX() + 0.5, back.getY() + 1.0, back.getZ() + 0.5, p.getYRot(), p.getXRot());
+            com.provinggrounds.core.PgServerCompat.teleport(p, level, back.getX() + 0.5, back.getY() + 1.0, back.getZ() + 0.5, p.getYRot(), p.getXRot());
             p.resetFallDistance();
             hint(p, r.checkpoint != null ? "返回檢查點" : "返回起點", ChatFormatting.AQUA);
         } else if (kind == ParkourBlock.Kind.END) {
@@ -222,7 +230,7 @@ public final class ParkourCourse {
     }
 
     private static void finish(ServerPlayer p, ServerLevel level, Data d, BlockPos start, long ticks) {
-        String name = p.getGameProfile().getName();
+        String name = p.getGameProfile().name();
         Map<String, Long> board = d.boards.computeIfAbsent(start, k -> new HashMap<>());
         Long best = board.get(name);
         boolean record = best == null || ticks < best;
@@ -234,12 +242,12 @@ public final class ParkourCourse {
         String text = "完成！" + format(ticks) + (record ? "（新紀錄）" : "（最佳 " + format(best) + "）");
         hint(p, text, record ? ChatFormatting.GOLD : ChatFormatting.GREEN); // 提示顯示期間，「請先踩起點」不會蓋掉
         p.sendSystemMessage(Component.literal("[跑酷] " + text).withStyle(ChatFormatting.GREEN));
-        p.playNotifySound(record ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.2f);
+        com.provinggrounds.core.PgServerCompat.playNotify(p, record ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.2f);
     }
 
     private static void hint(ServerPlayer p, String text, ChatFormatting color) {
         HINT_UNTIL.put(p.getUUID(), p.level().getGameTime() + HINT_TICKS);
-        p.displayClientMessage(Component.literal(text).withStyle(color), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(color));
     }
 
     @SubscribeEvent
@@ -261,7 +269,7 @@ public final class ParkourCourse {
 
     private static void removeBoard(ServerLevel level, BlockPos start) {
         AABB box = new AABB(start).inflate(0.5, 5, 0.5);
-        for (Display.TextDisplay t : level.getEntitiesOfClass(Display.TextDisplay.class, box, e -> e.getTags().contains(BOARD_TAG))) t.discard();
+        for (Display.TextDisplay t : level.getEntitiesOfClass(Display.TextDisplay.class, box, e -> e.entityTags().contains(BOARD_TAG))) t.discard();
     }
 
     private static void updateBoard(ServerLevel level, BlockPos start, Data d) {
@@ -279,10 +287,10 @@ public final class ParkourCourse {
         tag.put("Tags", tags);
         tag.putString("billboard", "center");
         tag.putInt("line_width", 260);
-        tag.putString("text", Component.Serializer.toJson(Component.literal(sb.toString()).withStyle(ChatFormatting.GOLD)));
+        tag.store("text", ComponentSerialization.CODEC, Component.literal(sb.toString()).withStyle(ChatFormatting.GOLD));
         int lines = 1 + Math.max(1, Math.min(TOP, list.size()));
         // 用指令生成（跟跑庫塔排行榜同一種做法）；CompoundTag 轉字串會自動處理引號與換行
-        var src = level.getServer().createCommandSourceStack().withLevel(level).withSuppressedOutput().withPermission(4);
+        var src = level.getServer().createCommandSourceStack().withLevel(level).withSuppressedOutput().withPermission(LevelBasedPermissionSet.OWNER);
         level.getServer().getCommands().performPrefixedCommand(src, String.format(Locale.ROOT, "summon minecraft:text_display %.2f %.2f %.2f %s",
             start.getX() + 0.5, start.getY() + 1.6 + lines * 0.27, start.getZ() + 0.5, tag));
     }

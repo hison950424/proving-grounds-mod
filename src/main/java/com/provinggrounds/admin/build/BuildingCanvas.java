@@ -71,7 +71,7 @@ public final class BuildingCanvas {
     private static boolean isSolidGround(BlockState s) {
         if (s.isAir() || s.liquid() || s.canBeReplaced()) return false;
         if (s.is(BlockTags.LEAVES) || s.is(BlockTags.FLOWERS) || s.is(BlockTags.SAPLINGS)) return false;
-        return s.blocksMotion();
+        return !s.liquid() && s.isSolid();
     }
 
     public BuildingCanvas foundation(Block block) {
@@ -318,7 +318,7 @@ public final class BuildingCanvas {
     private void clearApproachIfInteriorFloor(int lx, int floorY, int lz) {
         BlockPos floorPos = toWorld(lx, floorY, lz);
         if (!level.isInWorldBounds(floorPos)) return;
-        if (!level.getBlockState(floorPos).blocksMotion()) return;
+        if (level.getBlockState(floorPos).getCollisionShape(level, floorPos).isEmpty()) return;
         BlockState atEye = level.getBlockState(floorPos.above(2));
         // 若正前方是室內裝飾（非實體牆或只有低矮家具）或室內無天花板封牆阻隔，維持暢通入口
         if (atEye.isAir()) {
@@ -347,7 +347,7 @@ public final class BuildingCanvas {
         int zEntry2 = zStart - 2 * dzStep;
         for (int x = minX; x <= maxX; x++) {
             BlockPos f1 = toWorld(x, lowerFloorY, zEntry1);
-            if (!level.getBlockState(f1).blocksMotion()) set(x, lowerFloorY, zEntry1, baseFloor);
+            if (level.getBlockState(f1).getCollisionShape(level, f1).isEmpty()) set(x, lowerFloorY, zEntry1, baseFloor);
             for (int cy = lowerFloorY + 1; cy <= lowerFloorY + 3; cy++) {
                 air(x, cy, zEntry1);
                 BlockPos wp = toWorld(x, cy, zEntry1);
@@ -404,7 +404,7 @@ public final class BuildingCanvas {
         int xEntry2 = xStart - 2 * dxStep;
         for (int z = minZ; z <= maxZ; z++) {
             BlockPos f1 = toWorld(xEntry1, lowerFloorY, z);
-            if (!level.getBlockState(f1).blocksMotion()) set(xEntry1, lowerFloorY, z, baseFloor);
+            if (level.getBlockState(f1).getCollisionShape(level, f1).isEmpty()) set(xEntry1, lowerFloorY, z, baseFloor);
             for (int cy = lowerFloorY + 1; cy <= lowerFloorY + 3; cy++) {
                 air(xEntry1, cy, z);
                 BlockPos wp = toWorld(xEntry1, cy, z);
@@ -543,16 +543,16 @@ public final class BuildingCanvas {
     /** 停放車輛掩體（3×5 或 5×3：黑石輪胎＋彩色車身＋青色玻璃窗＋半磚車頂）。 */
     public void parkedCar(int cx, int yBase, int cz, Block bodyColor, boolean alongZ) {
         if (alongZ) {
-            set(cx - 1, yBase, cz - 1, Blocks.BLACK_CONCRETE);
-            set(cx + 1, yBase, cz - 1, Blocks.BLACK_CONCRETE);
-            set(cx - 1, yBase, cz + 1, Blocks.BLACK_CONCRETE);
-            set(cx + 1, yBase, cz + 1, Blocks.BLACK_CONCRETE);
+            set(cx - 1, yBase, cz - 1, Blocks.CONCRETE.black());
+            set(cx + 1, yBase, cz - 1, Blocks.CONCRETE.black());
+            set(cx - 1, yBase, cz + 1, Blocks.CONCRETE.black());
+            set(cx + 1, yBase, cz + 1, Blocks.CONCRETE.black());
             box(cx - 1, yBase, cz - 2, cx + 1, yBase, cz + 2, bodyColor);
-            set(cx - 1, yBase, cz - 1, Blocks.BLACK_CONCRETE);
-            set(cx + 1, yBase, cz - 1, Blocks.BLACK_CONCRETE);
-            set(cx - 1, yBase, cz + 1, Blocks.BLACK_CONCRETE);
-            set(cx + 1, yBase, cz + 1, Blocks.BLACK_CONCRETE);
-            box(cx - 1, yBase + 1, cz - 1, cx + 1, yBase + 1, cz + 1, Blocks.LIGHT_GRAY_STAINED_GLASS);
+            set(cx - 1, yBase, cz - 1, Blocks.CONCRETE.black());
+            set(cx + 1, yBase, cz - 1, Blocks.CONCRETE.black());
+            set(cx - 1, yBase, cz + 1, Blocks.CONCRETE.black());
+            set(cx + 1, yBase, cz + 1, Blocks.CONCRETE.black());
+            box(cx - 1, yBase + 1, cz - 1, cx + 1, yBase + 1, cz + 1, Blocks.STAINED_GLASS.lightGray());
             for (int x = cx - 1; x <= cx + 1; x++) {
                 for (int z = cz - 1; z <= cz + 1; z++) {
                     bottomSlab(x, yBase + 2, z, Blocks.SMOOTH_STONE_SLAB);
@@ -560,11 +560,11 @@ public final class BuildingCanvas {
             }
         } else {
             box(cx - 2, yBase, cz - 1, cx + 2, yBase, cz + 1, bodyColor);
-            set(cx - 1, yBase, cz - 1, Blocks.BLACK_CONCRETE);
-            set(cx - 1, yBase, cz + 1, Blocks.BLACK_CONCRETE);
-            set(cx + 1, yBase, cz - 1, Blocks.BLACK_CONCRETE);
-            set(cx + 1, yBase, cz + 1, Blocks.BLACK_CONCRETE);
-            box(cx - 1, yBase + 1, cz - 1, cx + 1, yBase + 1, cz + 1, Blocks.LIGHT_GRAY_STAINED_GLASS);
+            set(cx - 1, yBase, cz - 1, Blocks.CONCRETE.black());
+            set(cx - 1, yBase, cz + 1, Blocks.CONCRETE.black());
+            set(cx + 1, yBase, cz - 1, Blocks.CONCRETE.black());
+            set(cx + 1, yBase, cz + 1, Blocks.CONCRETE.black());
+            box(cx - 1, yBase + 1, cz - 1, cx + 1, yBase + 1, cz + 1, Blocks.STAINED_GLASS.lightGray());
             for (int x = cx - 1; x <= cx + 1; x++) {
                 for (int z = cz - 1; z <= cz + 1; z++) {
                     bottomSlab(x, yBase + 2, z, Blocks.SMOOTH_STONE_SLAB);
@@ -744,7 +744,7 @@ public final class BuildingCanvas {
 
     private boolean isSolidFloor(BlockPos p) {
         BlockState st = level.getBlockState(p);
-        if (st.isAir() || !st.blocksMotion()) return false;
+        if (st.isAir() || st.getCollisionShape(level, p).isEmpty()) return false;
         Block b = st.getBlock();
         if (b instanceof StairBlock || b instanceof DoorBlock || b instanceof TrapDoorBlock || st.is(PGBlocks.ELEVATOR.get())) {
             return false;
@@ -753,7 +753,7 @@ public final class BuildingCanvas {
     }
 
     private boolean isCoverBlock(BlockState st) {
-        if (st.isAir() || !st.blocksMotion()) return false;
+        if (st.isAir() || st.liquid() || !st.isSolid()) return false;
         Block b = st.getBlock();
         return !(b instanceof DoorBlock || b instanceof StairBlock || b instanceof TrapDoorBlock
             || b instanceof LadderBlock || st.is(PGBlocks.ELEVATOR.get()));

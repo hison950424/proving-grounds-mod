@@ -1,5 +1,11 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.admin.AdminTools;
 import com.provinggrounds.data.BRMapGenerator;
 import com.provinggrounds.data.BRMapPresets;
@@ -15,9 +21,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -39,7 +43,16 @@ public record AdminPanelPacket(
     List<MenuDataPacket.ArenaMapEntry> arenaMaps,
     String action,
     String arg
-) {
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<AdminPanelPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "admin_panel"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, AdminPanelPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), AdminPanelPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static AdminPanelPacket open(MinecraftServer server) {
         List<MapPickPacket.Entry> br = new ArrayList<>();
@@ -97,7 +110,7 @@ public record AdminPanelPacket(
         return new AdminPanelPacket(false, "", "", List.of(), List.of(), action, arg == null ? "" : arg);
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeBoolean(open);
         buf.writeUtf(activeArenaId == null ? "" : activeArenaId, 64);
         buf.writeUtf(jobStatus == null ? "" : jobStatus, 160);
@@ -116,7 +129,7 @@ public record AdminPanelPacket(
         buf.writeUtf(arg == null ? "" : arg, 4096);
     }
 
-    public static AdminPanelPacket decode(FriendlyByteBuf buf) {
+    public static AdminPanelPacket decode(RegistryFriendlyByteBuf buf) {
         boolean open = buf.readBoolean();
         String activeArena = buf.readUtf(64);
         String jobStatus = buf.readUtf(160);
@@ -131,21 +144,21 @@ public record AdminPanelPacket(
         return new AdminPanelPacket(open, activeArena, jobStatus, List.copyOf(br), List.copyOf(arenas), action, arg);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context c = ctx.get();
+    private void handleInst(IPayloadContext ctx) {
+        IPayloadContext c = ctx;
         c.enqueueWork(() -> {
-            if (c.getDirection().getReceptionSide().isClient()) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+            if (c.flow().isClientbound()) {
+                PgDist.runClient( () -> () ->
                     com.provinggrounds.client.ClientPacketHandlers.handleAdminPanelClient(open, activeArenaId, action, arg, this));
                 return;
             }
-            ServerPlayer p = c.getSender();
+            ServerPlayer p = (c.player() instanceof net.minecraft.server.level.ServerPlayer _sp ? _sp : null);
             if (p == null) return;
             if (!AdminTools.allowed(p)) {
                 p.sendSystemMessage(AdminTools.err("沒有權限（只有 OP 或創造模式能使用）。"));
                 return;
             }
-            CommandSourceStack src = p.createCommandSourceStack().withPermission(2);
+            CommandSourceStack src = com.provinggrounds.core.PgServerCompat.opSource(p);
             if ("br_regen_layers".equals(action)) {
                 handleRegenLayers(p, src, arg);
                 return;
@@ -167,14 +180,14 @@ public record AdminPanelPacket(
                 return;
             }
             if ("camp_refresh".equals(action)) {
-                PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
+                PGNetwork.sendTo(p, campSync(p.level().getServer(), "camp_sync"));
                 return;
             }
             if ("arena_select".equals(action)) {
                 String cmd = resolveCommand(action, arg);
                 if (cmd != null) {
-                    p.server.getCommands().performPrefixedCommand(src, cmd);
-                    PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
+                    p.level().getServer().getCommands().performPrefixedCommand(src, cmd);
+                    PGNetwork.sendTo(p, campSync(p.level().getServer(), "camp_sync"));
                 }
                 return;
             }
@@ -186,10 +199,9 @@ public record AdminPanelPacket(
                 p.sendSystemMessage(AdminTools.err("未知管理動作：" + action));
                 return;
             }
-            p.server.getCommands().performPrefixedCommand(src, cmd);
+            p.level().getServer().getCommands().performPrefixedCommand(src, cmd);
         });
-        c.setPacketHandled(true);
-    }
+}
 
     /** 管理員自訂目前團隊地圖的重生點保護形態（circle/square）、圓半徑與紅藍四邊獨立長度。
      *  格式：<mapId>:<c|s|circle|square>:<radius>[:<rN,rS,rW,rE>:<bN,bS,bW,bE>] */
@@ -230,12 +242,12 @@ public record AdminPanelPacket(
             ac.antiCampBlueBounds.set(blueBounds.encodeCsv());
             ac.antiCampBlueBounds.save();
             p.sendSystemMessage(AdminTools.ok("已更新「經典場地」重生點保護：" + desc + suffix));
-            PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
-        } else if (ArenaMapRegistry.get(p.server).updateAntiCamp(mapId, square, radius, redBounds, blueBounds)) {
-            var def = ArenaMapRegistry.get(p.server).getMap(mapId);
+            PGNetwork.sendTo(p, campSync(p.level().getServer(), "camp_sync"));
+        } else if (ArenaMapRegistry.get(p.level().getServer()).updateAntiCamp(mapId, square, radius, redBounds, blueBounds)) {
+            var def = ArenaMapRegistry.get(p.level().getServer()).getMap(mapId);
             String name = def != null ? def.name() : mapId;
             p.sendSystemMessage(AdminTools.ok("已更新「" + name + "」重生點保護：" + desc + suffix));
-            PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
+            PGNetwork.sendTo(p, campSync(p.level().getServer(), "camp_sync"));
         } else {
             p.sendSystemMessage(AdminTools.err("找不到團隊場地：" + mapId));
         }
@@ -246,7 +258,7 @@ public record AdminPanelPacket(
      * 所有已載入區塊的完整方塊與光照重新推播給觀看該區塊的玩家，不重算光照引擎。
      */
     private static void handleSyncChunks(ServerPlayer sender, String arg) {
-        var level = sender.serverLevel();
+        var level = sender.level();
         var chunkSource = level.getChunkSource();
         var light = chunkSource.getLightEngine();
         int sentChunks = 0;
@@ -254,10 +266,10 @@ public record AdminPanelPacket(
 
         MapRegistry.BRMap map = null;
         if (arg != null && arg.trim().matches("\\d+")) {
-            map = MapRegistry.get(sender.server).getMap(Integer.parseInt(arg.trim()));
+            map = MapRegistry.get(sender.level().getServer()).getMap(Integer.parseInt(arg.trim()));
         }
 
-        if (map != null && level == sender.server.overworld()) {
+        if (map != null && level == sender.level().getServer().overworld()) {
             int reach = (int) Math.ceil(map.radius) + 16;
             int minCX = ((int) Math.floor(map.centerX) - reach) >> 4;
             int maxCX = ((int) Math.ceil(map.centerX) + reach) >> 4;
@@ -313,13 +325,13 @@ public record AdminPanelPacket(
         } catch (NumberFormatException e) {
             return;
         }
-        MapRegistry.BRMap map = MapRegistry.get(p.server).getMap(mapId);
+        MapRegistry.BRMap map = MapRegistry.get(p.level().getServer()).getMap(mapId);
         if (map == null) {
             p.sendSystemMessage(AdminTools.err("找不到地圖 #" + mapId + "。"));
             return;
         }
         PGNetwork.sendTo(p, MenuRequestPacket.build(p));
-        com.provinggrounds.data.MapImageStore.MapImage img = com.provinggrounds.data.MapImageStore.get(p.server, map.id);
+        com.provinggrounds.data.MapImageStore.MapImage img = com.provinggrounds.data.MapImageStore.get(p.level().getServer(), map.id);
         if (img != null) MapImagePacket.sendTo(p, img);
         else PGNetwork.sendTo(p, new MapImagePacket(map.id, 0, 0, 0, 0, 1, 0, 1, new byte[0]));
         MapLabelsPacket.sendTo(p, map);
@@ -330,7 +342,7 @@ public record AdminPanelPacket(
         switch (action) {
             case "tool_float_text" -> PGNetwork.sendTo(p, FloatTextPacket.openScreen());
             case "tool_text_eraser" -> p.sendSystemMessage(com.provinggrounds.admin.FloatText.deleteNearest(p));
-            case "tool_text_undo" -> p.sendSystemMessage(com.provinggrounds.admin.FloatText.undo(p.server));
+            case "tool_text_undo" -> p.sendSystemMessage(com.provinggrounds.admin.FloatText.undo(p.level().getServer()));
             case "tool_spawn_viewer" -> p.sendSystemMessage(com.provinggrounds.admin.SpawnPointView.toggle(p));
             case "tool_crate_converter" -> AdminTools.openMapPicker(p, com.provinggrounds.item.AdminToolItem.Tool.CRATE_CONVERTER);
             case "tool_map_painter" -> AdminTools.openMapPicker(p, com.provinggrounds.item.AdminToolItem.Tool.MAP_PAINTER);
@@ -345,7 +357,7 @@ public record AdminPanelPacket(
                     if (t.id.equals(clean)) {
                         net.minecraft.world.item.ItemStack st = new net.minecraft.world.item.ItemStack(
                             com.provinggrounds.registry.PGBlocks.ADMIN_TOOLS.get(t).get());
-                        if (!p.getInventory().add(st)) p.drop(st, false);
+                        if (!p.getInventory().add(st)) com.provinggrounds.core.PgServerCompat.dropItem(p, st, false);
                         p.sendSystemMessage(AdminTools.ok("已領取工具：" + st.getHoverName().getString() + "。"));
                         return true;
                     }
@@ -366,12 +378,12 @@ public record AdminPanelPacket(
             p.sendSystemMessage(AdminTools.err("無效的地圖編號：" + arg));
             return;
         }
-        MapRegistry.BRMap map = MapRegistry.get(p.server).getMap(mapId);
+        MapRegistry.BRMap map = MapRegistry.get(p.level().getServer()).getMap(mapId);
         if (map == null) {
             p.sendSystemMessage(AdminTools.err("找不到地圖 #" + mapId + "。"));
             return;
         }
-        var overworld = p.server.overworld();
+        var overworld = p.level().getServer().overworld();
         int bx = (int) Math.floor(map.centerX);
         int bz = (int) Math.floor(map.centerZ);
         double ty;
@@ -382,7 +394,7 @@ public record AdminPanelPacket(
             int sy = overworld.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
             ty = Math.max(66, sy + 1);
         }
-        p.teleportTo(overworld, map.centerX, ty, map.centerZ, p.getYRot(), p.getXRot());
+        com.provinggrounds.core.PgServerCompat.teleport(p, overworld, map.centerX, ty, map.centerZ, p.getYRot(), p.getXRot());
         p.sendSystemMessage(AdminTools.ok("已傳送至地圖 #" + map.id + "「" + map.name + "」中央 (" + bx + ", " + (int) ty + ", " + bz + ")。"));
     }
 
@@ -402,7 +414,7 @@ public record AdminPanelPacket(
         }
         String err;
         if ("all".equalsIgnoreCase(target)) {
-            err = BRMapGenerator.startRegenAllLayers(p.server, mask, src);
+            err = BRMapGenerator.startRegenAllLayers(p.level().getServer(), mask, src);
         } else {
             int mapId;
             try {
@@ -411,7 +423,7 @@ public record AdminPanelPacket(
                 p.sendSystemMessage(AdminTools.err("無效的地圖編號：" + target));
                 return;
             }
-            MapRegistry.BRMap map = MapRegistry.get(p.server).getMap(mapId);
+            MapRegistry.BRMap map = MapRegistry.get(p.level().getServer()).getMap(mapId);
             if (map == null) {
                 p.sendSystemMessage(AdminTools.err("找不到地圖 #" + mapId + "。"));
                 return;
@@ -421,7 +433,7 @@ public record AdminPanelPacket(
                 p.sendSystemMessage(AdminTools.err("地圖 #" + mapId + "「" + map.name + "」無法對應到內建主題預設，請用指令指定預設：/pg map generate regen " + mapId + " <預設>。"));
                 return;
             }
-            err = BRMapGenerator.startRegenLayers(p.server, mapId, preset, mask, src);
+            err = BRMapGenerator.startRegenLayers(p.level().getServer(), mapId, preset, mask, src);
         }
         if (err != null) {
             p.sendSystemMessage(AdminTools.err(err));
@@ -459,4 +471,6 @@ public record AdminPanelPacket(
             default -> null;
         };
     }
+
+    public static void handle(AdminPanelPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

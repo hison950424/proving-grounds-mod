@@ -5,14 +5,18 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.ui.CuboidRenderUtil;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -25,7 +29,7 @@ import java.util.Map;
  * 目的: 計畫書 H 一-1：特殊道具區域的客戶端半透明幾何渲染（光柱、球體、地面圓盤；以及雷射線），取代伺服器粒子。
  *   資料來自 SpecialFxPacket.ZONE／LINE_A／LINE_B（見 special/ZoneFx）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientZones {
 
     private static final class Zone {
@@ -71,8 +75,7 @@ public final class ClientZones {
     }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
         if (Minecraft.getInstance().level == null) { clear(); return; }
         tick++;
         ZONES.removeIf(z -> z.expire <= tick);
@@ -100,55 +103,45 @@ public final class ClientZones {
         p.fallDistance = 0;
     }
 
+    private static final Identifier RAIN_TEX = Identifier.withDefaultNamespace("textures/environment/rain.png");
+
     @SubscribeEvent
-    public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || (ZONES.isEmpty() && LINES.isEmpty())) return;
+    public static void onRender(SubmitCustomGeometryEvent event) {
+        if (ZONES.isEmpty() && LINES.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         PoseStack ps = event.getPoseStack();
-        Vec3 cam = event.getCamera().getPosition();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        RenderType type = RenderType.lightning();
-        VertexConsumer vc = buffers.getBuffer(type);
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
+        boolean first = mc.options.getCameraType().isFirstPerson() && mc.player != null;
+
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f m = ps.last().pose();
-        boolean first = mc.options.getCameraType().isFirstPerson() && mc.player != null;
-        for (Zone z : ZONES) {
-            if (first && z.r <= 2.6f && insideZone(z, cam)) continue; // 第一人稱：附在自己身上的特效不要擋在眼前
-            float cr = ((z.rgb >> 8) & 15) / 15f, cg = ((z.rgb >> 4) & 15) / 15f, cb = (z.rgb & 15) / 15f;
-            float life = Math.max(0f, Math.min(1f, (z.expire - tick) / (float) z.total)); // 1 → 0
-            switch (z.shape) {
-                case 0 -> prism(vc, m, z, cr, cg, cb, 1f, false);
-                case 1 -> sphere(vc, m, z, z.r, cr, cg, cb, 1f);
-                case 3 -> sphere(vc, m, z, z.r * (float) Math.sqrt(1f - life), cr, cg, cb, 0.25f + 2.6f * life); // 由小變大、淡出
-                case 4 -> ringShape(vc, m, z, z.r * (float) Math.sqrt(1f - life), cr, cg, cb, life);
-                case 5 -> prism(vc, m, z, cr, cg, cb, 3.2f, true);
-                case 6 -> sphere(vc, m, z, z.r, cr, cg, cb, 3.5f);
-                default -> disc(vc, m, z, cr, cg, cb);
+        event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.lightning(), (pose, vc) -> {
+            Matrix4f m = pose.pose();
+            for (Zone z : ZONES) {
+                if (first && z.r <= 2.6f && insideZone(z, cam)) continue; // 第一人稱：附在自己身上的特效不要擋在眼前
+                float cr = ((z.rgb >> 8) & 15) / 15f, cg = ((z.rgb >> 4) & 15) / 15f, cb = (z.rgb & 15) / 15f;
+                float life = Math.max(0f, Math.min(1f, (z.expire - tick) / (float) z.total)); // 1 → 0
+                switch (z.shape) {
+                    case 0 -> prism(vc, m, z, cr, cg, cb, 1f, false);
+                    case 1 -> sphere(vc, m, z, z.r, cr, cg, cb, 1f);
+                    case 3 -> sphere(vc, m, z, z.r * (float) Math.sqrt(1f - life), cr, cg, cb, 0.25f + 2.6f * life); // 由小變大、淡出
+                    case 4 -> ringShape(vc, m, z, z.r * (float) Math.sqrt(1f - life), cr, cg, cb, life);
+                    case 5 -> prism(vc, m, z, cr, cg, cb, 3.2f, true);
+                    case 6 -> sphere(vc, m, z, z.r, cr, cg, cb, 3.5f);
+                    default -> disc(vc, m, z, cr, cg, cb);
+                }
             }
-        }
-        for (Line l : LINES.values()) {
-            if (l.a == null || l.b == null) continue;
-            float cr = ((l.rgb >> 8) & 15) / 15f, cg = ((l.rgb >> 4) & 15) / 15f, cb = (l.rgb & 15) / 15f;
-            CuboidRenderUtil.addCuboidBeam(vc, m, l.a, l.b, CuboidRenderUtil.STANDARD_BEAM_HALF_WIDTH, cr, cg, cb, 0.88f);
-        }
+            for (Line l : LINES.values()) {
+                if (l.a == null || l.b == null) continue;
+                float cr = ((l.rgb >> 8) & 15) / 15f, cg = ((l.rgb >> 4) & 15) / 15f, cb = (l.rgb & 15) / 15f;
+                CuboidRenderUtil.addCuboidBeam(vc, m, l.a, l.b, CuboidRenderUtil.STANDARD_BEAM_HALF_WIDTH, cr, cg, cb, 0.88f);
+            }
+        });
         ps.popPose();
-        buffers.endBatch(type);
-    }
 
-    private static final net.minecraft.resources.ResourceLocation RAIN_TEX = new net.minecraft.resources.ResourceLocation("textures/environment/rain.png");
-
-    /**
-     * 硫酸雨（特殊道具修復計畫 04）：人在酸雨範圍（半徑 35 的綠色大圓柱）內時，用原版下雨的貼圖與畫法（粒子 shader＋rain.png 的垂直雨絲面片），
-     * 把顏色乘上深綠色（RGB 20,120,30）。只畫頭上沒有遮蔽的地方；離開範圍或區域結束（伺服器不再送區域）就立刻消失。
-     */
-    @SubscribeEvent
-    public static void onAcidRain(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER || ZONES.isEmpty()) return;
-        Minecraft mc = Minecraft.getInstance();
+        // 硫酸雨（特殊道具修復計畫 04）：人在酸雨範圍內且頭上無遮蔽時繪製深綠雨絲面片
         var level = mc.level;
         if (level == null) return;
-        Vec3 cam = event.getCamera().getPosition();
         boolean in = false;
         for (Zone z : ZONES) {
             if (z.shape != 0 || z.rgb != 0x4C4 || z.r < 30f) continue;
@@ -156,45 +149,38 @@ public final class ClientZones {
             if (dx * dx + dz * dz < z.r * z.r) { in = true; break; }
         }
         if (!in) return;
-        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getParticleShader);
-        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, RAIN_TEX);
-        com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-        com.mojang.blaze3d.systems.RenderSystem.depthMask(false);
-        mc.gameRenderer.lightTexture().turnOnLightLayer();
-        com.mojang.blaze3d.vertex.BufferBuilder bb = com.mojang.blaze3d.vertex.Tesselator.getInstance().getBuilder();
-        bb.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.PARTICLE);
-        float ft = ((tick % 20) + event.getPartialTick()) / 20f;
+        float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        float ft = ((tick % 20) + partial) / 20f;
         int cx0 = (int) Math.floor(cam.x), cz0 = (int) Math.floor(cam.z);
-        int count = 0;
-        for (int ox = -9; ox <= 9; ox++) {
-            for (int oz = -9; oz <= 9; oz++) {
-                double d2 = ox * ox + oz * oz;
-                if (d2 > 81) continue;
-                int x = cx0 + ox, zz = cz0 + oz;
-                int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, zz);
-                double yMin = Math.max(top, cam.y - 8), yMax = cam.y + 10;
-                if (yMax - yMin < 1.0) continue; // 頭上有屋頂：這一格沒有雨
-                double px = x + 0.5 - cam.x, pz = zz + 0.5 - cam.z;
-                double len = Math.max(0.001, Math.hypot(px, pz));
-                double ax = -pz / len * 0.5, az = px / len * 0.5;
-                float alpha = (float) ((1.0 - d2 / 81.0) * 0.6 + 0.2);
-                int light = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, new net.minecraft.core.BlockPos(x, (int) yMax, zz));
-                float v0 = (float) yMin * 0.25f + ft, v1 = (float) yMax * 0.25f + ft;
-                float r = 20 / 255f, g = 120 / 255f, b = 30 / 255f;
-                bb.vertex(px - ax, yMin - cam.y, pz - az).uv(0f, v1).color(r, g, b, alpha).uv2(light).endVertex();
-                bb.vertex(px + ax, yMin - cam.y, pz + az).uv(1f, v1).color(r, g, b, alpha).uv2(light).endVertex();
-                bb.vertex(px + ax, yMax - cam.y, pz + az).uv(1f, v0).color(r, g, b, alpha).uv2(light).endVertex();
-                bb.vertex(px - ax, yMax - cam.y, pz - az).uv(0f, v0).color(r, g, b, alpha).uv2(light).endVertex();
-                count++;
+        event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.entityTranslucent(RAIN_TEX), (pose, vc) -> {
+            float r = 20 / 255f, g = 120 / 255f, b = 30 / 255f;
+            for (int ox = -9; ox <= 9; ox++) {
+                for (int oz = -9; oz <= 9; oz++) {
+                    double d2 = ox * ox + oz * oz;
+                    if (d2 > 81) continue;
+                    int x = cx0 + ox, zz = cz0 + oz;
+                    int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, zz);
+                    double yMin = Math.max(top, cam.y - 8), yMax = cam.y + 10;
+                    if (yMax - yMin < 1.0) continue; // 頭上有屋頂：這一格沒有雨
+                    double px = x + 0.5 - cam.x, pz = zz + 0.5 - cam.z;
+                    double len = Math.max(0.001, Math.hypot(px, pz));
+                    double ax = -pz / len * 0.5, az = px / len * 0.5;
+                    float alpha = (float) ((1.0 - d2 / 81.0) * 0.6 + 0.2);
+                    int light = LightCoordsUtil.getLightCoords(level, new BlockPos(x, (int) yMax, zz));
+                    float v0 = (float) yMin * 0.25f + ft, v1 = (float) yMax * 0.25f + ft;
+                    rainVertex(vc, pose, (float) (px - ax), (float) (yMin - cam.y), (float) (pz - az), r, g, b, alpha, 0f, v1, light);
+                    rainVertex(vc, pose, (float) (px + ax), (float) (yMin - cam.y), (float) (pz + az), r, g, b, alpha, 1f, v1, light);
+                    rainVertex(vc, pose, (float) (px + ax), (float) (yMax - cam.y), (float) (pz + az), r, g, b, alpha, 1f, v0, light);
+                    rainVertex(vc, pose, (float) (px - ax), (float) (yMax - cam.y), (float) (pz - az), r, g, b, alpha, 0f, v0, light);
+                }
             }
-        }
-        if (count > 0) com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(bb.end());
-        else bb.end().release();
-        mc.gameRenderer.lightTexture().turnOffLightLayer();
-        com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+        });
+    }
+
+    private static void rainVertex(VertexConsumer vc, PoseStack.Pose pose, float x, float y, float z,
+                                   float r, float g, float b, float a, float u, float v, int light) {
+        vc.addVertex(pose, x, y, z).setColor(r, g, b, a).setUv(u, v)
+            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0f, 1f, 0f);
     }
 
     /** 鏡頭有沒有在這個區域裡面（圓柱／球）。 */
@@ -208,7 +194,7 @@ public final class ClientZones {
     }
 
     private static void v(VertexConsumer vc, Matrix4f m, double x, double y, double z, float r, float g, float b, float a) {
-        vc.vertex(m, (float) x, (float) y, (float) z).color(r, g, b, a).endVertex();
+        vc.addVertex(m, (float) x, (float) y, (float) z).setColor(r, g, b, a);
     }
 
     /** AX-02：直立 3D 實厚長方體多邊形光柱（外側面＋內側面＋頂底封蓋）。 */

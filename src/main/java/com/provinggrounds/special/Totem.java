@@ -2,6 +2,7 @@ package com.provinggrounds.special;
 
 import com.provinggrounds.events.OffhandEvents;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -18,24 +19,24 @@ public final class Totem {
 
     public static void give(ServerPlayer p) {
         OffhandEvents.setSystemOffhand(p, new ItemStack(Items.TOTEM_OF_UNDYING));
-        Engines.effect(p, SpecialRegistry.TOTEM_HELD.get(), SpecialConfig.ticks(SpecialConfig.get().totemSeconds), 0);
+        Engines.effect(p, SpecialRegistry.TOTEM_HELD, SpecialConfig.ticks(SpecialConfig.get().totemSeconds), 0);
     }
 
     /** 每 tick：時間到 → 拿掉圖騰；圖騰被用掉 → 拿掉效果。 */
     public static void tick(ServerPlayer p) {
-        boolean has = p.hasEffect(SpecialRegistry.TOTEM_HELD.get());
-        ItemStack off = p.getInventory().offhand.get(0);
+        boolean has = p.hasEffect(SpecialRegistry.TOTEM_HELD);
+        ItemStack off = p.getInventory().getItem(Inventory.SLOT_OFFHAND);
         boolean holding = off.is(Items.TOTEM_OF_UNDYING)
             && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, OffhandEvents.SYSTEM_TAG);
-        if (has && !holding) p.removeEffect(SpecialRegistry.TOTEM_HELD.get());
+        if (has && !holding) p.removeEffect(SpecialRegistry.TOTEM_HELD);
         else if (!has && holding) remove(p);
     }
 
     public static void remove(ServerPlayer p) {
-        ItemStack off = p.getInventory().offhand.get(0);
+        ItemStack off = p.getInventory().getItem(Inventory.SLOT_OFFHAND);
         if (off.is(Items.TOTEM_OF_UNDYING)
                 && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, OffhandEvents.SYSTEM_TAG)) {
-            p.getInventory().offhand.set(0, ItemStack.EMPTY);
+            p.getInventory().setItem(Inventory.SLOT_OFFHAND, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
         }
     }

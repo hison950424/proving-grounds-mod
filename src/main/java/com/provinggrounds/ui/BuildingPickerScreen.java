@@ -6,8 +6,9 @@ import com.provinggrounds.admin.build.BuildingStyle;
 import com.provinggrounds.network.BuildingPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -44,7 +45,7 @@ public final class BuildingPickerScreen extends Screen {
     }
 
     public static void open(String initialId, int undoCount) {
-        Minecraft.getInstance().setScreen(new BuildingPickerScreen(initialId, undoCount));
+        Minecraft.getInstance().gui.setScreen(new BuildingPickerScreen(initialId, undoCount));
     }
 
     @Override
@@ -117,24 +118,23 @@ public final class BuildingPickerScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, BORDER);
         g.fill(left, top, left + panelW, top + panelH, BG);
 
-        g.drawString(font, "建築生成工具 — 選擇風格與款式（共 " + BuildingCatalog.all().size() + " 棟）", left + 10, top + 8, ACCENT, false);
+        g.text(font, "建築生成工具 — 選擇風格與款式（共 " + BuildingCatalog.all().size() + " 棟）", left + 10, top + 8, ACCENT, false);
         g.fill(left + 10, top + 19, left + panelW - 10, top + 20, BORDER);
 
-        g.drawString(font, currentStyle.displayName + "（" + currentStyle.mapHint + "）", listX, top + 61, currentStyle.color, false);
-        g.drawString(font, "建築介紹", infoX, top + 61, DIM, false);
+        g.text(font, currentStyle.displayName + "（" + currentStyle.mapHint + "）", listX, top + 61, currentStyle.color, false);
+        g.text(font, "建築介紹", infoX, top + 61, DIM, false);
 
         renderList(g, mouseX, mouseY);
         renderDetail(g);
 
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
-    private void renderList(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderList(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         g.fill(listX - 1, listY - 1, listX + listW + 1, listY + listH + 1, BORDER);
         g.fill(listX, listY, listX + listW, listY + listH, CARD);
         g.enableScissor(listX, listY, listX + listW, listY + listH);
@@ -149,27 +149,27 @@ public final class BuildingPickerScreen extends Screen {
             if (sel) g.fill(listX + 1, ry + 1, listX + 3, ry + ROW_H - 1, ACCENT);
             String meta = bp.sizeText() + " · " + bp.lootCount() + "箱";
             int mw = font.width(meta);
-            g.drawString(font, meta, listX + listW - 5 - mw, ry + 5, DIM, false);
-            g.drawString(font, trim((sel ? "▸ " : "") + bp.name(), listW - mw - 14), listX + 5, ry + 5, sel ? ACCENT : TEXT, false);
+            g.text(font, meta, listX + listW - 5 - mw, ry + 5, DIM, false);
+            g.text(font, trim((sel ? "▸ " : "") + bp.name(), listW - mw - 14), listX + 5, ry + 5, sel ? ACCENT : TEXT, false);
         }
         g.disableScissor();
     }
 
-    private void renderDetail(GuiGraphics g) {
+    private void renderDetail(GuiGraphicsExtractor g) {
         g.fill(infoX - 1, infoY - 1, infoX + infoW + 1, infoY + infoH + 1, BORDER);
         g.fill(infoX, infoY, infoX + infoW, infoY + infoH, CARD);
         BuildingBlueprint bp = BuildingCatalog.byId(selectedId);
         if (bp == null) return;
         int x = infoX + 8, y = infoY + 8, maxW = infoW - 16;
-        g.drawString(font, trim(bp.name(), maxW), x, y, ACCENT, false);
+        g.text(font, trim(bp.name(), maxW), x, y, ACCENT, false);
         y += 13;
-        g.drawString(font, "風格：" + bp.style().displayName + "　｜　佔地：" + bp.sizeText(), x, y, bp.style().color, false);
+        g.text(font, "風格：" + bp.style().displayName + "　｜　佔地：" + bp.sizeText(), x, y, bp.style().color, false);
         y += 12;
-        g.drawString(font, "自動登記物資箱生成點：" + bp.lootCount() + " 個", x, y, GOOD, false);
+        g.text(font, "自動登記物資箱生成點：" + bp.lootCount() + " 個", x, y, GOOD, false);
         y += 13;
         g.fill(x, y, infoX + infoW - 8, y + 1, BORDER);
         y += 6;
-        g.drawString(font, "建築構造與戰術特色：", x, y, DIM, false);
+        g.text(font, "建築構造與戰術特色：", x, y, DIM, false);
         y += 11;
         y = drawWrapped(g, bp.desc(), x, y, maxW, TEXT);
         y += 8;
@@ -181,18 +181,19 @@ public final class BuildingPickerScreen extends Screen {
         drawWrapped(g, "• 放完記得對該地圖按「地圖繪畫工具」更新小地圖圖示。", x, y, maxW, DIM);
     }
 
-    private int drawWrapped(GuiGraphics g, String text, int x, int y, int maxW, int color) {
+    private int drawWrapped(GuiGraphicsExtractor g, String text, int x, int y, int maxW, int color) {
         for (var line : font.split(Component.literal(text), maxW)) {
-            g.drawString(font, line, x, y, color, false);
+            g.text(font, line, x, y, color, false);
             y += 10;
         }
         return y;
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        if (button != 0) return false;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() != 0) return false;
+        double mx = event.x(), my = event.y();
         if (mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
             int idx = (int) ((my - listY + scroll) / ROW_H);
             if (idx >= 0 && idx < items.size()) {
@@ -205,13 +206,13 @@ public final class BuildingPickerScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
             int max = Math.max(0, items.size() * ROW_H - listH);
             scroll = Math.max(0, Math.min(max, scroll - (int) (delta * ROW_H * 2)));
             return true;
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, delta);
     }
 
     @Override

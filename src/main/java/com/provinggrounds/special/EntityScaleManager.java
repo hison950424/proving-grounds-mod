@@ -39,7 +39,7 @@ public final class EntityScaleManager {
     /** 頭部倍率：大頭模式 3，否則 1（兩端都能問）。 */
     public static float headScale(Entity e) {
         if (SpecialHooks.hasFlag(e, PlanGSpecials.FLAG_BIG_HEAD)) return BIG_HEAD;
-        return e instanceof LivingEntity l && !l.level().isClientSide && l.hasEffect(SpecialRegistry.BIG_HEAD.get()) ? BIG_HEAD : NORMAL;
+        return e instanceof LivingEntity l && !l.level().isClientSide() && l.hasEffect(SpecialRegistry.BIG_HEAD) ? BIG_HEAD : NORMAL;
     }
 
     /** 爆頭判定框每邊額外加寬的格數。 */

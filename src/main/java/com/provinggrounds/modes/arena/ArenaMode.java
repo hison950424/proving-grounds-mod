@@ -3,7 +3,9 @@ package com.provinggrounds.modes.arena;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.EvoShieldSystem;
 import com.provinggrounds.core.GameManager;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.data.PlayerDataManager;
 import com.provinggrounds.modes.br.RespawnKit;
@@ -16,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,9 +34,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -55,8 +57,8 @@ import java.util.*;
 public abstract class ArenaMode {
 
     public static final int RED = 1, BLUE = 2;
-    private static final UUID HEALTH_MOD = UUID.fromString("2f6b1c84-9d3e-4a57-b0c2-71e5d8a9f314");
-    private static final UUID CLASS_SPEED_MOD = UUID.fromString("8a4c2f91-7b3d-4e65-a12c-5d9e0f4b8c22");
+    private static final Identifier HEALTH_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "arena_health");
+    private static final Identifier CLASS_SPEED_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "class_speed");
 
     /** 一位參賽者的對戰資料。 */
     public static final class ArenaPlayer {
@@ -112,6 +114,8 @@ public abstract class ArenaMode {
         this.activeArena = ArenaMapRegistry.get(server).active(cfg);
     }
 
+    public ServerLevel level() { return level; }
+
     protected List<BlockPos[]> arenaBarriers() {
         return activeArena.barriers();
     }
@@ -165,11 +169,11 @@ public abstract class ArenaMode {
     public final String start(List<ServerPlayer> participants) {
         if (participants.isEmpty()) return "沒有參賽者。";
         assignTeams(participants);
-        GameRules rules = server.getGameRules();
-        savedKeepInventory = rules.getBoolean(GameRules.RULE_KEEPINVENTORY);
-        savedImmediateRespawn = rules.getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
-        rules.getRule(GameRules.RULE_KEEPINVENTORY).set(keepInventory(), server);
-        rules.getRule(GameRules.RULE_DO_IMMEDIATE_RESPAWN).set(true, server);
+        GameRules rules = server.getGlobalGameRules();
+        savedKeepInventory = rules.get(GameRules.KEEP_INVENTORY);
+        savedImmediateRespawn = rules.get(GameRules.IMMEDIATE_RESPAWN);
+        rules.set(GameRules.KEEP_INVENTORY, keepInventory(), server);
+        rules.set(GameRules.IMMEDIATE_RESPAWN, true, server);
         GameManager.get().startGame(kind());
         TeamManager.get().syncVanillaTeams(server, participants);
         com.provinggrounds.special.SpecialWorld.cleanup(server); // 上一場留下的特殊道具效果（地雷、煙霧、領域…）先清掉
@@ -213,7 +217,7 @@ public abstract class ArenaMode {
         List<ServerPlayer> rest = new ArrayList<>();
         int red = 0, blue = 0;
         for (ServerPlayer p : participants) {
-            ArenaPlayer ap = new ArenaPlayer(p.getUUID(), p.getGameProfile().getName());
+            ArenaPlayer ap = new ArenaPlayer(p.getUUID(), p.getGameProfile().name());
             if (usesClasses()) ap.cls = com.provinggrounds.core.LobbyManager.get().chosenClass(p.getUUID()); // 大廳預選的職業（計畫書 6 C1）
             players.put(p.getUUID(), ap);
             int t = tm.getTeam(p).map(x -> x.id).orElse(-1);
@@ -271,13 +275,13 @@ public abstract class ArenaMode {
     protected void giveStarterPistol(ServerPlayer p, ArenaPlayer ap) {
         Inventory inv = p.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
-            net.minecraft.resources.ResourceLocation id = GunCompat.gunId(inv.getItem(i));
+            net.minecraft.resources.Identifier id = GunCompat.gunId(inv.getItem(i));
             if (id != null && id.toString().equals(ap.cls.gun)) return;
         }
         int slot = com.provinggrounds.modes.br.HotbarRules.PISTOL;
         ItemStack there = inv.getItem(slot);
         if (GunCompat.gunId(there) != null) return;
-        ItemStack gun = GunCompat.createLoadedGun(new net.minecraft.resources.ResourceLocation(ap.cls.gun), ap.cls.fireMode);
+        ItemStack gun = GunCompat.createLoadedGun(Identifier.parse(ap.cls.gun), ap.cls.fireMode);
         if (gun.isEmpty()) return;
         inv.setItem(slot, gun);
         if (!there.isEmpty()) give(p, there);
@@ -313,7 +317,7 @@ public abstract class ArenaMode {
         ItemStack main = inv.getItem(com.provinggrounds.modes.br.HotbarRules.HEAL);
         if (extra > 0 && isHeal(main)) main.shrink(Math.min(extra, main.getCount()));
         p.inventoryMenu.broadcastChanges();
-        p.displayClientMessage(Component.literal("補品最多攜帶 " + MAX_TEAM_HEALS + " 個，多的已銷毀").withStyle(ChatFormatting.YELLOW), true);
+        p.sendOverlayMessage(Component.literal("補品最多攜帶 " + MAX_TEAM_HEALS + " 個，多的已銷毀").withStyle(ChatFormatting.YELLOW));
     }
 
     /** 團隊模式補品（計畫書 10）：兩個 AI-2 急救包。limit = 超過 2 個時收回多的（佔點每回合重置）。 */
@@ -374,7 +378,7 @@ public abstract class ArenaMode {
         if (attr == null) return;
         attr.removeModifier(HEALTH_MOD);
         double extra = max - attr.getBaseValue();
-        if (extra != 0) attr.addTransientModifier(new AttributeModifier(HEALTH_MOD, "pg_arena_health", extra, AttributeModifier.Operation.ADDITION));
+        if (extra != 0) attr.addTransientModifier(new AttributeModifier(HEALTH_MOD, extra, AttributeModifier.Operation.ADD_VALUE));
         if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
     }
 
@@ -423,7 +427,7 @@ public abstract class ArenaMode {
     protected boolean giveRandomThrowable(ServerPlayer p, ArenaPlayer ap) {
         if (countThrowables(p) >= maxThrowables(ap)) return false;
         List<String> pool = ArenaClass.Kits.SUPPORT_THROWABLES;
-        String tid = pool.get(level.random.nextInt(pool.size()));
+        String tid = pool.get(level.getRandom().nextInt(pool.size()));
         ItemStack stack = RespawnKit.parse(ArenaClass.Kits.throwable(tid));
         if (stack.isEmpty()) return false;
         give(p, stack);
@@ -463,7 +467,7 @@ public abstract class ArenaMode {
             ArenaPlayer ap = players.get(p.getUUID());
             if (ap.respawnAt > 0) {
                 if (ticks >= ap.respawnAt) { ap.respawnAt = -1; doRespawn(p, ap); }
-                else if (ticks % 10 == 0) p.displayClientMessage(Component.literal((ap.respawnAt - ticks + 19) / 20 + " 秒後重生").withStyle(ChatFormatting.GRAY), true);
+                else if (ticks % 10 == 0) p.sendOverlayMessage(Component.literal((ap.respawnAt - ticks + 19) / 20 + " 秒後重生").withStyle(ChatFormatting.GRAY));
                 continue;
             }
             if (ap.spawnShield && (p.isSpectator() || !inSpawnZone(p, ap.team))) setSpawnShield(p, ap, false); // 計畫書 AP-08
@@ -498,9 +502,9 @@ public abstract class ArenaMode {
             if (cur != null) attr.removeModifier(CLASS_SPEED_MOD);
             return;
         }
-        if (cur != null && Math.abs(cur.getAmount() - want) < 1e-6) return;
+        if (cur != null && Math.abs(cur.amount() - want) < 1e-6) return;
         attr.removeModifier(CLASS_SPEED_MOD);
-        attr.addTransientModifier(new AttributeModifier(CLASS_SPEED_MOD, "pg_class_speed", want, AttributeModifier.Operation.MULTIPLY_TOTAL));
+        attr.addTransientModifier(new AttributeModifier(CLASS_SPEED_MOD, want, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     /** 職業被動（每秒；計畫書 9 重製）。 */
@@ -522,7 +526,7 @@ public abstract class ArenaMode {
                     }
                     if (nearest != null) {
                         com.provinggrounds.special.GlowManager.add(nearest, com.provinggrounds.special.GlowManager.Audience.TEAM, p, true, 1.0, false);
-                        p.playNotifySound(SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.3f, 1.8f);
+                        PgServerCompat.playNotify(p, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.3f, 1.8f);
                     }
                 }
             }
@@ -535,9 +539,9 @@ public abstract class ArenaMode {
                     boolean selfThrow = giveRandomThrowable(p, ap);
                     boolean selfMed = !medTpl.isEmpty() && countHeals(p) < MAX_TEAM_HEALS;
                     if (selfMed) give(p, medTpl.copy());
-                    p.displayClientMessage(Component.literal("[支援兵] 補給" + (selfThrow ? " 1 隨機投擲物" : "（投擲物已達上限）")
-                        + (selfMed ? "＋1 醫療用品" : "（補品已滿）")).withStyle(ChatFormatting.AQUA), true);
-                    p.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
+                    p.sendOverlayMessage(Component.literal("[支援兵] 補給" + (selfThrow ? " 1 隨機投擲物" : "（投擲物已達上限）")
+                        + (selfMed ? "＋1 醫療用品" : "（補品已滿）")).withStyle(ChatFormatting.AQUA));
+                    PgServerCompat.playNotify(p, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
 
                     // 6 格內其他隊友：隨機給 1 投擲物（未達 3 個上限）或 1 醫療用品
                     for (ServerPlayer mate : online()) {
@@ -545,15 +549,15 @@ public abstract class ArenaMode {
                         if (mate == p || ma == null || !sameSide(ap, ma) || !mate.isAlive() || mate.isSpectator()) continue;
                         if (mate.distanceToSqr(p) > 36.0) continue; // 6 格內
                         boolean healFull = countHeals(mate) >= MAX_TEAM_HEALS; // 補品滿了只給投擲物
-                        boolean wantThrow = healFull || level.random.nextBoolean();
+                        boolean wantThrow = healFull || level.getRandom().nextBoolean();
                         boolean gaveThrow = wantThrow && giveRandomThrowable(mate, ma);
                         if (gaveThrow) {
-                            mate.displayClientMessage(Component.literal("[支援兵] 補給一顆隨機投擲物").withStyle(ChatFormatting.AQUA), true);
-                            mate.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
+                            mate.sendOverlayMessage(Component.literal("[支援兵] 補給一顆隨機投擲物").withStyle(ChatFormatting.AQUA));
+                            PgServerCompat.playNotify(mate, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
                         } else if (!healFull && !medTpl.isEmpty()) {
                             give(mate, medTpl.copy());
-                            mate.displayClientMessage(Component.literal("[支援兵] 補給一個醫療用品").withStyle(ChatFormatting.AQUA), true);
-                            mate.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
+                            mate.sendOverlayMessage(Component.literal("[支援兵] 補給一個醫療用品").withStyle(ChatFormatting.AQUA));
+                            PgServerCompat.playNotify(mate, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4f, 1.2f);
                         }
                     }
                 }
@@ -584,16 +588,16 @@ public abstract class ArenaMode {
         int warn = cfg.antiCampWarn.get() * 20;
         if (ap.campTicks <= warn) {
             int left = (warn - ap.campTicks + 19) / 20 + 1;
-            p.displayClientMessage(Component.literal("敵方重生區！" + left + " 秒後開始受傷").withStyle(ChatFormatting.RED), true);
+            p.sendOverlayMessage(Component.literal("敵方重生區！" + left + " 秒後開始受傷").withStyle(ChatFormatting.RED));
             return;
         }
         int after = ap.campTicks - warn; // 10、20、30…
-        p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 2, false, false, true));
+        p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 30, 2, false, false, true));
         p.addEffect(new MobEffectInstance(MobEffects.GLOWING, 30, 0, false, false, true));
         if ((after - 10) % 20 != 0) return; // 每秒一次
         int n = (after - 10) / 20;
         int dmg = Math.min(cfg.antiCampMax.get(), cfg.antiCampStart.get() + cfg.antiCampStep.get() * n);
-        p.displayClientMessage(Component.literal("離開敵方重生區！-" + dmg).withStyle(ChatFormatting.RED), true);
+        p.sendOverlayMessage(Component.literal("離開敵方重生區！-" + dmg).withStyle(ChatFormatting.RED));
         p.hurt(p.damageSources().magic(), dmg);
     }
 
@@ -653,8 +657,8 @@ public abstract class ArenaMode {
         ap.spawnShield = on;
         if (had == on) return;
         PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnShieldPacket(on));
-        p.displayClientMessage(Component.literal(on ? "重生區保護中（無敵、不能開火），踏出重生區即失效" : "已離開重生區：保護失效")
-            .withStyle(on ? ChatFormatting.AQUA : ChatFormatting.GRAY), true);
+        p.sendOverlayMessage(Component.literal(on ? "重生區保護中（無敵、不能開火），踏出重生區即失效" : "已離開重生區：保護失效")
+            .withStyle(on ? ChatFormatting.AQUA : ChatFormatting.GRAY));
     }
 
     public void endProtection(UUID id) {
@@ -806,7 +810,7 @@ public abstract class ArenaMode {
             if (kind() == GameManager.GameMode.TDM) addTdmSpecialCharge(killer, k, 2);
             else if (kind() == GameManager.GameMode.GK) {
                 ItemStack sp = com.provinggrounds.special.DomGear.randomArena(level); // 計畫書 AP-06
-                if (!sp.isEmpty()) victim.spawnAtLocation(sp);
+                if (!sp.isEmpty()) victim.spawnAtLocation(level, sp);
             }
         }
     }
@@ -817,10 +821,10 @@ public abstract class ArenaMode {
         refillTeamHeals(killer, false);
         if (k.cls == ArenaClass.ASSAULT) {
             killer.heal(20f);
-            killer.displayClientMessage(Component.literal("[突擊兵] 擊殺回復 +20 HP").withStyle(ChatFormatting.GREEN), true);
+            killer.sendOverlayMessage(Component.literal("[突擊兵] 擊殺回復 +20 HP").withStyle(ChatFormatting.GREEN));
         } else if (k.cls == ArenaClass.ENGINEER) {
             refillConsumables(killer, k, false);
-            killer.displayClientMessage(Component.literal("[工兵] 擊殺刷新手榴彈與瞬爆手榴彈").withStyle(ChatFormatting.GOLD), true);
+            killer.sendOverlayMessage(Component.literal("[工兵] 擊殺刷新手榴彈與瞬爆手榴彈").withStyle(ChatFormatting.GOLD));
         }
     }
 
@@ -834,7 +838,7 @@ public abstract class ArenaMode {
         } else {
             double cur = ap.tdmSpecialHalfCharges * 0.5;
             String curTxt = (ap.tdmSpecialHalfCharges % 2 == 0) ? String.valueOf((int) cur) : String.format("%.1f", cur);
-            p.displayClientMessage(Component.literal("[特殊道具充能] " + curTxt + " / 2 格").withStyle(ChatFormatting.AQUA), true);
+            p.sendOverlayMessage(Component.literal("[特殊道具充能] " + curTxt + " / 2 格").withStyle(ChatFormatting.AQUA));
         }
     }
 
@@ -959,7 +963,7 @@ public abstract class ArenaMode {
         int last = pickupWarnAt.getOrDefault(p.getUUID(), -100);
         if (ticks - last >= 40) {
             pickupWarnAt.put(p.getUUID(), ticks);
-            p.displayClientMessage(Component.literal("[" + ap.cls.displayName + "] 無法拾取不屬於本職業的槍械").withStyle(ChatFormatting.RED), true);
+            p.sendOverlayMessage(Component.literal("[" + ap.cls.displayName + "] 無法拾取不屬於本職業的槍械").withStyle(ChatFormatting.RED));
         }
         return true;
     }
@@ -982,8 +986,8 @@ public abstract class ArenaMode {
         ap.money = Math.max(0, ap.money + amount);
         if (cap > 0 && ap.money > cap) ap.money = cap;
         if (p != null && reason != null) {
-            p.displayClientMessage(Component.literal((amount > 0 ? "+$" : "-$") + Math.abs(amount) + " " + reason)
-                .withStyle(amount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED), true);
+            p.sendOverlayMessage(Component.literal((amount > 0 ? "+$" : "-$") + Math.abs(amount) + " " + reason)
+                .withStyle(amount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
     }
 
@@ -1042,14 +1046,14 @@ public abstract class ArenaMode {
         for (ArenaData.ShopItem item : pieces) {
             if (item == null) continue;
             ItemStack stack = RespawnKit.parse(item.item() + " " + item.count());
-            if (!(stack.getItem() instanceof ArmorItem a)) { ap.money += shopPrice(p, ap, item); continue; } // 伺服器缺少物品：退錢
-            EquipmentSlot slot = a.getEquipmentSlot();
+            EquipmentSlot slot = EvoShieldSystem.armorSlot(stack);
+            if (slot == null) { ap.money += shopPrice(p, ap, item); continue; } // 伺服器缺少物品：退錢
             ItemStack old = p.getItemBySlot(slot);
             p.setItemSlot(slot, stack);
             if (!old.isEmpty()) give(p, old);
         }
         p.sendSystemMessage(Component.literal("[商店] 已購買整套" + ARMOR_SETS[set][1] + "防具（-$" + total + "）").withStyle(ChatFormatting.GREEN));
-        p.playNotifySound(SoundEvents.ARMOR_EQUIP_DIAMOND, SoundSource.MASTER, 1f, 1f);
+        PgServerCompat.playNotify(p, SoundEvents.ARMOR_EQUIP_DIAMOND.value(), SoundSource.MASTER, 1f, 1f);
         syncHud();
     }
 
@@ -1068,7 +1072,8 @@ public abstract class ArenaMode {
         ItemStack stack = RespawnKit.parse(item.item() + " " + item.count());
         if (stack.isEmpty()) { deny(p, "這個商品目前無法購買（伺服器缺少物品）"); return; }
         GunCompat.fillAmmo(stack);
-        boolean armor = stack.getItem() instanceof ArmorItem;
+        EquipmentSlot armorSlot = EvoShieldSystem.armorSlot(stack);
+        boolean armor = armorSlot != null;
         if (usesClasses() && stack.is(com.provinggrounds.modes.br.HotbarRules.THROWABLE)
                 && countThrowables(p) + stack.getCount() > maxThrowables(ap)) {
             deny(p, "投擲物已達上限（" + maxThrowables(ap) + " 個）！");
@@ -1077,15 +1082,14 @@ public abstract class ArenaMode {
         if (!armor && p.getInventory().getFreeSlot() < 0) { deny(p, "背包已滿！"); return; }
         ap.money -= price;
         if (armor) {
-            EquipmentSlot slot = ((ArmorItem) stack.getItem()).getEquipmentSlot();
-            ItemStack old = p.getItemBySlot(slot);
-            p.setItemSlot(slot, stack);
+            ItemStack old = p.getItemBySlot(armorSlot);
+            p.setItemSlot(armorSlot, stack);
             if (!old.isEmpty()) give(p, old);
         } else {
             give(p, stack);
         }
         p.sendSystemMessage(Component.literal("[商店] 成功購買 " + item.name() + "！（-$" + price + "）").withStyle(ChatFormatting.GREEN));
-        p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.MASTER, 1f, 1.2f);
+        PgServerCompat.playNotify(p, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.MASTER, 1f, 1.2f);
         syncHud();
     }
 
@@ -1113,7 +1117,7 @@ public abstract class ArenaMode {
         if (ap.money < price) { deny(p, "金錢不足！還差 $" + (price - ap.money)); return false; }
         ap.money -= price;
         p.sendSystemMessage(Component.literal("[商店] 成功購買 " + what + "！（-$" + price + "）").withStyle(ChatFormatting.GREEN));
-        p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.MASTER, 1f, 1.2f);
+        PgServerCompat.playNotify(p, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.MASTER, 1f, 1.2f);
         syncHud();
         return true;
     }
@@ -1136,7 +1140,7 @@ public abstract class ArenaMode {
         ServerPlayer t = server.getPlayerList().getPlayer(targetId);
         if (t != null) {
             t.sendSystemMessage(Component.literal("[轉帳] " + ap.name + " 轉給你 $" + amt).withStyle(ChatFormatting.GREEN));
-            t.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.MASTER, 1f, 1.5f);
+            PgServerCompat.playNotify(t, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.MASTER, 1f, 1.5f);
         }
         syncHud();
     }
@@ -1158,7 +1162,7 @@ public abstract class ArenaMode {
         prepare(p, ap, true);
         refreshClassSpeed(p, ap);
         p.sendSystemMessage(Component.literal("[職業] 已選擇 " + c.displayName + "（" + c.description + "）").withStyle(ChatFormatting.AQUA));
-        p.playNotifySound(SoundEvents.ARMOR_EQUIP_IRON, SoundSource.MASTER, 1f, 1f);
+        PgServerCompat.playNotify(p, SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.MASTER, 1f, 1f);
         syncHud();
     }
 
@@ -1201,7 +1205,7 @@ public abstract class ArenaMode {
         for (ServerPlayer p : online()) {
             ArenaPlayer shielded = players.get(p.getUUID());
             if (shielded != null) setSpawnShield(p, shielded, false);
-            p.setInvulnerable(true);
+            p.setPermanentlyInvulnerable(true);
             p.setGameMode(GameType.ADVENTURE);
             p.setCamera(p);
         }
@@ -1229,9 +1233,9 @@ public abstract class ArenaMode {
     }
 
     public final void finish() {
-        GameRules rules = server.getGameRules();
-        rules.getRule(GameRules.RULE_KEEPINVENTORY).set(savedKeepInventory, server);
-        rules.getRule(GameRules.RULE_DO_IMMEDIATE_RESPAWN).set(savedImmediateRespawn, server);
+        GameRules rules = server.getGlobalGameRules();
+        rules.set(GameRules.KEEP_INVENTORY, savedKeepInventory, server);
+        rules.set(GameRules.IMMEDIATE_RESPAWN, savedImmediateRespawn, server);
         downed.clearAll();
         onFinish();
         // 特殊道具效果全部結束（領域沒收的東西先還回去、地雷煙霧雪牆清掉），之後才清背包回大廳（大逃殺本來就有，團隊模式漏了）
@@ -1259,7 +1263,7 @@ public abstract class ArenaMode {
     protected void onFinish() {}
 
     public static void restorePlayer(ServerPlayer p) {
-        p.setInvulnerable(false);
+        p.setPermanentlyInvulnerable(false);
         p.getInventory().clearContent();
         p.removeAllEffects();
         AttributeInstance attr = p.getAttribute(Attributes.MAX_HEALTH);
@@ -1349,19 +1353,19 @@ public abstract class ArenaMode {
     /** 這隊所有重生點（主重生點＋額外的；計畫書 5 的 H2）。 */
     public List<Vec3> teamSpawns(int team) {
         List<Vec3> list = team == BLUE ? activeArena.blueSpawns() : activeArena.redSpawns();
-        return list.isEmpty() ? List.of(Vec3.atBottomCenterOf(level.getSharedSpawnPos())) : list;
+        return list.isEmpty() ? List.of(Vec3.atBottomCenterOf(level.getRespawnData().pos())) : list;
     }
 
     /** 隨機一個重生點。 */
     protected Vec3 randomTeamSpawn(int team) {
         List<Vec3> all = teamSpawns(team);
-        return all.get(level.random.nextInt(all.size()));
+        return all.get(level.getRandom().nextInt(all.size()));
     }
 
 
     protected void teleport(ServerPlayer p, Vec3 pos) {
         if (p.isPassenger()) p.stopRiding();
-        p.teleportTo(level, pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
+        PgServerCompat.teleport(p, level, pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
         p.fallDistance = 0;
     }
 
@@ -1369,7 +1373,7 @@ public abstract class ArenaMode {
     protected static void give(ServerPlayer p, ItemStack stack) {
         if (stack.isEmpty()) return;
         if (com.provinggrounds.modes.br.HotbarRules.active(p)) com.provinggrounds.modes.br.HotbarRules.insert(p, stack);
-        if (!stack.isEmpty() && !p.getInventory().add(stack) && !stack.isEmpty()) p.drop(stack, false);
+        if (!stack.isEmpty() && !p.getInventory().add(stack) && !stack.isEmpty()) PgServerCompat.dropItem(p, stack, false);
     }
 
     /** 背包裡沒有就補 1 個（彈藥箱、醫療包）；多的收掉。 */
@@ -1409,7 +1413,7 @@ public abstract class ArenaMode {
     protected static void removeGun(ServerPlayer p, String gunId) {
         Inventory inv = p.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
-            net.minecraft.resources.ResourceLocation id = GunCompat.gunId(inv.getItem(i));
+            net.minecraft.resources.Identifier id = GunCompat.gunId(inv.getItem(i));
             if (id != null && id.toString().equals(gunId)) { inv.setItem(i, ItemStack.EMPTY); return; }
         }
     }
@@ -1445,7 +1449,7 @@ public abstract class ArenaMode {
 
     protected static void deny(ServerPlayer p, String msg) {
         p.sendSystemMessage(Component.literal("[PG] " + msg).withStyle(ChatFormatting.RED));
-        p.playNotifySound(SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.MASTER, 1f, 0.5f);
+        PgServerCompat.playNotify(p, SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.MASTER, 1f, 0.5f);
     }
 
     protected void broadcast(Component msg) {
@@ -1461,7 +1465,7 @@ public abstract class ArenaMode {
     }
 
     protected void playAll(SoundEvent sound, float volume, float pitch) {
-        for (ServerPlayer p : online()) p.playNotifySound(sound, SoundSource.MASTER, volume, pitch);
+        for (ServerPlayer p : online()) PgServerCompat.playNotify(p, sound, SoundSource.MASTER, volume, pitch);
     }
 
     protected static String teamName(int team) {
@@ -1473,7 +1477,6 @@ public abstract class ArenaMode {
     }
 
     protected static int rgb(ChatFormatting f) {
-        Integer c = f.getColor();
-        return c == null ? 0xFFFFFF : c;
+        return PgServerCompat.colorRgb(f);
     }
 }

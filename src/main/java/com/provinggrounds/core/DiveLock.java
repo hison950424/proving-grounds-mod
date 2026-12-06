@@ -9,14 +9,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraft.util.TriState;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -37,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       落地／入水／攀爬／上載具是即時判斷，當 tick 就解除。
  * 執行者：雙端（互動、攻擊、使用物品事件在這裡攔；開槍／換彈／槍托走 GunCompat 阻擋器；開鏡與按鍵走 mixin）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class DiveLock {
 
     /** AP-09：飛撲碰地後的武器冷卻（tick）。 */
@@ -58,12 +59,13 @@ public final class DiveLock {
 
     private DiveLock() {}
 
-    private static boolean local(Player p) { return p.level().isClientSide && p.isLocalPlayer(); }
+    private static boolean local(Player p) { return p.level().isClientSide() && p.isLocalPlayer(); }
 
     /** AP-09：飛撲結束且碰地。 */
     public static void startLandCooldown(Player p) {
-        if (!p.level().isClientSide) {
-            if (p.getServer() != null) LAND_UNTIL.put(p.getUUID(), p.getServer().getTickCount() + LAND_COOLDOWN);
+        if (!p.level().isClientSide()) {
+            var srv = PgServerCompat.server(p);
+            if (srv != null) LAND_UNTIL.put(p.getUUID(), srv.getTickCount() + LAND_COOLDOWN);
         } else if (p.isLocalPlayer()) {
             clientLandUntil = clientTick + LAND_COOLDOWN;
         }
@@ -71,30 +73,33 @@ public final class DiveLock {
 
     /** AP-10：翻爬取消／窺探脫離的衝刺開始（落地前不能用武器）。 */
     public static void startDash(Player p) {
-        if (!p.level().isClientSide) {
-            if (p.getServer() != null) DASH_SINCE.put(p.getUUID(), p.getServer().getTickCount());
+        if (!p.level().isClientSide()) {
+            var srv = PgServerCompat.server(p);
+            if (srv != null) DASH_SINCE.put(p.getUUID(), srv.getTickCount());
         } else if (p.isLocalPlayer()) {
             clientDashSince = clientTick;
         }
     }
 
     private static boolean cooling(Player p) {
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             // 伺服器同步的飛撲旗標還在、人已經碰地：客戶端控制器下一 tick 才會開始倒數，中間不能漏
             return p.isLocalPlayer() && p.isAlive() && (clientTick < clientLandUntil || (ClientDiveData.diving() && p.onGround()));
         }
         if (ProneManager.divePendingLanding(p)) return true;
         Integer until = LAND_UNTIL.get(p.getUUID());
-        return until != null && p.getServer() != null && p.getServer().getTickCount() < until;
+        var srv = PgServerCompat.server(p);
+        return until != null && srv != null && srv.getTickCount() < until;
     }
 
     /** 翻爬／窺探衝刺滯空中。碰地（或入水、抓梯子、上載具）的當下就回傳 false。 */
     public static boolean dashing(Player p) {
-        boolean client = p.level().isClientSide;
+        boolean client = p.level().isClientSide();
         if (client && !p.isLocalPlayer()) return false;
         Integer since = client ? (clientDashSince < 0 ? null : Integer.valueOf(clientDashSince)) : DASH_SINCE.get(p.getUUID());
-        if (since == null || (!client && p.getServer() == null)) return false;
-        int age = (client ? clientTick : p.getServer().getTickCount()) - since;
+        var srv = client ? null : PgServerCompat.server(p);
+        if (since == null || (!client && srv == null)) return false;
+        int age = (client ? clientTick : srv.getTickCount()) - since;
         if (!p.isAlive() || p.isSpectator() || age > DASH_MAX || (age >= DASH_GRACE && !airborne(p))) {
             if (client) clientDashSince = -1; else DASH_SINCE.remove(p.getUUID());
             return false;
@@ -121,7 +126,7 @@ public final class DiveLock {
 
     public static boolean weaponsLocked(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
-        if (p.level().isClientSide && !p.isLocalPlayer()) return false;
+        if (p.level().isClientSide() && !p.isLocalPlayer()) return false;
         return locked(p) || WallClimb.isClimbing(p) || WallClimb.isJumpPushing(p)
             || cooling(p) || dashing(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p);
     }
@@ -129,14 +134,14 @@ public final class DiveLock {
     public static boolean fireLocked(@Nullable Entity e) {
         if (weaponsLocked(e)) return true;
         if (!(e instanceof Player p)) return false;
-        if (!p.level().isClientSide) return com.provinggrounds.modes.arena.ArenaManager.spawnShielded(p);
+        if (!p.level().isClientSide()) return com.provinggrounds.modes.arena.ArenaManager.spawnShielded(p);
         return local(p) && com.provinggrounds.client.ClientSpawnShield.active();
     }
 
     /** AP-11：這個人現在要不要受水平速度上限（飛撲滯空或衝刺滯空）。 */
     public static boolean speedCapped(Player p) {
         if (dashing(p)) return true;
-        if (p.level().isClientSide) return p.isLocalPlayer() && ClientDiveData.diving() && airborne(p);
+        if (p.level().isClientSide()) return p.isLocalPlayer() && ClientDiveData.diving() && airborne(p);
         return ProneManager.isMidairDiving(p);
     }
 
@@ -148,46 +153,46 @@ public final class DiveLock {
         return new Vec3(v.x * k, v.y, v.z * k);
     }
 
-    @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = net.minecraftforge.api.distmarker.Dist.CLIENT)
+    @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = net.neoforged.api.distmarker.Dist.CLIENT)
     public static final class ClientEvents {
         private ClientEvents() {}
 
         @SubscribeEvent
-        public static void onClientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase == TickEvent.Phase.START) clientTick++;
+        public static void onClientTick(ClientTickEvent.Pre event) {
+            clientTick++;
         }
     }
 
     /** 落地當 tick 就把衝刺鎖拿掉（避免落地後又跳起來時還算在衝刺）。 */
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) dashing(event.player);
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        dashing(event.getEntity());
     }
 
     @SubscribeEvent
-    public static void onDeath(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
+    public static void onDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer p) clear(p.getUUID());
     }
 
     @SubscribeEvent
-    public static void onRespawn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event) {
+    public static void onRespawn(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event) {
         clear(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
-    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+    public static void onLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         clear(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
-    public static void onGameMode(net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangeGameModeEvent event) {
+    public static void onGameMode(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangeGameModeEvent event) {
         clear(event.getEntity().getUUID());
     }
 
     /** 這個實體現在是否被飛撲鎖住。客戶端只認得自己（本地玩家）。 */
     public static boolean locked(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
-        if (!p.level().isClientSide) return WallClimb.isPeeking(p) || ProneManager.isMidairDiving(p);
+        if (!p.level().isClientSide()) return WallClimb.isPeeking(p) || ProneManager.isMidairDiving(p);
         return p.isLocalPlayer() && (WallClimb.isPeeking(p) || (ClientDiveData.diving() && airborne(p)));
     }
 
@@ -218,7 +223,7 @@ public final class DiveLock {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         if (!locked(event.getEntity()) || allows(event.getEntity(), event.getItemStack())) return;
-        event.setUseItem(Event.Result.DENY); // 手上的道具不能用在方塊上
+        event.setUseItem(TriState.FALSE); // 手上的道具不能用在方塊上
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

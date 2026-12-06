@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br;
 
 import com.provinggrounds.config.PGConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
 
@@ -32,7 +32,7 @@ public enum CirclePreset {
         return null;
     }
 
-    public ForgeConfigSpec.ConfigValue<List<? extends Double>> ratiosValue() {
+    public ModConfigSpec.ConfigValue<List<? extends Double>> ratiosValue() {
         PGConfig c = PGConfig.SERVER;
         return switch (this) {
             case FAST -> c.brFastRatios;
@@ -41,7 +41,7 @@ public enum CirclePreset {
         };
     }
 
-    public ForgeConfigSpec.IntValue intervalValue() {
+    public ModConfigSpec.IntValue intervalValue() {
         PGConfig c = PGConfig.SERVER;
         return switch (this) {
             case FAST -> c.brFastInterval;
@@ -51,7 +51,7 @@ public enum CirclePreset {
         };
     }
 
-    public ForgeConfigSpec.DoubleValue speedValue() {
+    public ModConfigSpec.DoubleValue speedValue() {
         PGConfig c = PGConfig.SERVER;
         return switch (this) {
             case FAST -> c.brFastSpeed;
@@ -61,7 +61,7 @@ public enum CirclePreset {
         };
     }
 
-    public ForgeConfigSpec.IntValue firstWaitValue() {
+    public ModConfigSpec.IntValue firstWaitValue() {
         PGConfig c = PGConfig.SERVER;
         return switch (this) {
             case FAST -> c.brFastFirstWait;
@@ -71,7 +71,7 @@ public enum CirclePreset {
         };
     }
 
-    public ForgeConfigSpec.IntValue finalHoldValue() {
+    public ModConfigSpec.IntValue finalHoldValue() {
         PGConfig c = PGConfig.SERVER;
         return switch (this) {
             case FAST -> c.brFastFinalHold;

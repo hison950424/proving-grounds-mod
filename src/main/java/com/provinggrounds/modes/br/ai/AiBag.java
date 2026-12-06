@@ -2,21 +2,24 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.core.EvoShieldSystem;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.item.BackpackItem;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.HotbarRules;
+import net.minecraft.util.TriState;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +31,7 @@ import java.util.UUID;
  *       醫療品（6）與投擲物（4）、沒有戰術用途的雜物；附近有缺的隊友就改成帶去給他。
  *       自己丟出去的東西 30 秒內不撿回來（隊友照常可以撿）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AiBag {
 
     static final int MAX_MEDICAL = 6, MAX_BATTERIES = 2, MAX_THROWABLES = 4;
@@ -49,7 +52,7 @@ public final class AiBag {
 
     /** 這個掉落物是不是自己剛丟的。 */
     boolean ignores(ItemEntity e) {
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         dropped.removeIf(d -> d.until() <= now);
         for (Dropped d : dropped) {
             if (d.entity().equals(e.getUUID()) || (e.getItem().is(d.item()) && e.position().distanceToSqr(d.pos()) < 9)) return true;
@@ -58,20 +61,20 @@ public final class AiBag {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onPickup(EntityItemPickupEvent event) {
-        if (!(event.getEntity() instanceof AiPlayer ai)) return;
-        if (ai.ignoresDrop(event.getItem())) {
-            event.setCanceled(true);
+    public static void onPickup(ItemEntityPickupEvent.Pre event) {
+        if (!(event.getPlayer() instanceof AiPlayer ai)) return;
+        if (ai.ignoresDrop(event.getItemEntity())) {
+            event.setCanPickup(TriState.FALSE);
             return;
         }
         // U-01：子彈只撿自己槍用得到、而且還沒滿 6 彈匣的（沒有槍時一律不撿，留給別人）
-        ItemStack s = event.getItem().getItem();
-        if (s.is(GunCompat.AMMO) && !AiAmmoManager.accepts(ai, s)) event.setCanceled(true);
+        ItemStack s = event.getItemEntity().getItem();
+        if (s.is(GunCompat.AMMO) && !AiAmmoManager.accepts(ai, s)) event.setCanPickup(TriState.FALSE);
     }
 
     /** 記住自己丟出去的掉落物。 */
     void remember(ItemEntity e) {
-        dropped.add(new Dropped(e.getUUID(), e.getItem().getItem(), e.position(), self.server.getTickCount() + IGNORE_TICKS));
+        dropped.add(new Dropped(e.getUUID(), e.getItem().getItem(), e.position(), self.level().getServer().getTickCount() + IGNORE_TICKS));
         if (dropped.size() > 40) dropped.remove(0);
     }
 
@@ -122,8 +125,9 @@ public final class AiBag {
 
     private boolean useless(ItemStack s) {
         if (s.getItem() instanceof BackpackItem) return Backpack.level(s) <= Backpack.level(self);
-        if (s.getItem() instanceof ArmorItem armor) {
-            return AiItems.armorScore(s) <= AiItems.armorScore(self.getItemBySlot(armor.getEquipmentSlot())) + 0.1;
+        EquipmentSlot armorSlot = EvoShieldSystem.armorSlot(s);
+        if (armorSlot != null) {
+            return AiItems.armorScore(s) <= AiItems.armorScore(self.getItemBySlot(armorSlot)) + 0.1;
         }
         if (s.is(GunCompat.AMMO)) { // 手上的槍都用不到的口徑；還沒有槍時先留著
             boolean anyGun = false;
@@ -153,7 +157,7 @@ public final class AiBag {
             if (brain.loot.queueParcel(mate, s, count)) return;
         }
         ItemStack part = s.split(count);
-        ItemEntity thrown = self.drop(part, false, true);
+        ItemEntity thrown = self.drop(part, false, net.minecraft.util.Prediction.SERVER_ONLY);
         if (thrown != null) {
             remember(thrown);
             discarded += count;

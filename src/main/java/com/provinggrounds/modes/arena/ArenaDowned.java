@@ -67,7 +67,7 @@ public final class ArenaDowned {
             State s = downed.get(victimId);
             aid = s != null ? s.downedBy : null;
         }
-        return aid != null ? mode.server.getPlayerList().getPlayer(aid) : null;
+        return aid != null ? mode.level().getServer().getPlayerList().getPlayer(aid) : null;
     }
 
     /** 團隊模式倒地長按 F（3 秒）放棄並直接死亡（仍計擊殺給擊倒者）。 */
@@ -113,22 +113,22 @@ public final class ArenaDowned {
         if (attacker != null && k != null && !mode.sameSide(k, v)) {
             mode.onKnock(attacker, k, v.name);
         }
-        String kName = attacker != null ? attacker.getGameProfile().getName() : "";
+        String kName = attacker != null ? attacker.getGameProfile().name() : "";
         var res = com.provinggrounds.core.KillSourceResolver.resolve(attacker, source, null);
         int flags = KillNoticePacket.KNOCK | com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source);
         for (ServerPlayer p : mode.online()) {
             PGNetwork.sendTo(p, new KillNoticePacket(true, p == attacker, kName, k != null ? mode.colorOf(k) : 0xFFFFFF, v.name, mode.colorOf(v),
                 res.weaponIcon(), res.label(), flags, 0));
         }
-        victim.displayClientMessage(Component.literal("你倒地了！等待隊友按 F 扶起｜長按 F 3 秒直接放棄").withStyle(ChatFormatting.RED), true);
+        victim.sendOverlayMessage(Component.literal("你倒地了！等待隊友按 F 扶起｜長按 F 3 秒直接放棄").withStyle(ChatFormatting.RED));
         victim.level().playSound(null, victim.blockPosition(), SoundEvents.PLAYER_HURT, SoundSource.PLAYERS, 1f, 0.6f);
         return true;
     }
 
     /** 「倒地」效果：讓客戶端知道自己倒地（擋輸入、顯示圖示）。 */
     private static void mark(ServerPlayer p) {
-        if (!p.hasEffect(SpecialRegistry.DOWNED_MARK.get())) {
-            p.addEffect(new MobEffectInstance(SpecialRegistry.DOWNED_MARK.get(), MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
+        if (!p.hasEffect(SpecialRegistry.DOWNED_MARK)) {
+            p.addEffect(new MobEffectInstance(SpecialRegistry.DOWNED_MARK, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
         }
     }
 
@@ -138,7 +138,7 @@ public final class ArenaDowned {
         ProneManager.markDirty();
         if (p != null) {
             DownedCore.clearDowned(p);
-            p.removeEffect(SpecialRegistry.DOWNED_MARK.get());
+            p.removeEffect(SpecialRegistry.DOWNED_MARK);
         }
     }
 
@@ -149,14 +149,14 @@ public final class ArenaDowned {
             lastDownedBy.put(p.getUUID(), s.downedBy);
         }
         clear(p, p.getUUID());
-        ServerPlayer by = s != null && s.downedBy != null ? mode.server.getPlayerList().getPlayer(s.downedBy) : null;
-        var holder = p.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.GENERIC_KILL);
+        ServerPlayer by = s != null && s.downedBy != null ? mode.level().getServer().getPlayerList().getPlayer(s.downedBy) : null;
+        var holder = p.level().registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DamageTypes.GENERIC_KILL);
         DamageSource src = by != null ? new DamageSource(holder, by) : new DamageSource(holder);
         finishing.add(p.getUUID());
         try {
-            p.invulnerableTime = 0;
-            p.hurt(src, Float.MAX_VALUE);
-            if (p.isAlive() && !p.isSpectator()) p.kill(); // 萬一被其他效果擋下（lastDownedBy 仍保留擊殺者歸屬）
+            p.setInvulnerableTime(0);
+            p.hurtServer(p.level(), src, Float.MAX_VALUE);
+            if (p.isAlive() && !p.isSpectator()) p.kill(p.level()); // 萬一被其他效果擋下（lastDownedBy 仍保留擊殺者歸屬）
         } finally {
             finishing.remove(p.getUUID());
         }
@@ -179,7 +179,7 @@ public final class ArenaDowned {
         Set<UUID> busy = new HashSet<>();
         for (UUID id : new ArrayList<>(downed.keySet())) {
             State s = downed.get(id);
-            ServerPlayer dp = mode.server.getPlayerList().getPlayer(id);
+            ServerPlayer dp = mode.level().getServer().getPlayerList().getPlayer(id);
             if (s == null) continue;
             if (dp == null || !dp.isAlive() || dp.isSpectator()) { clear(dp, id); continue; }
             mark(dp);
@@ -205,7 +205,7 @@ public final class ArenaDowned {
                 if (hp <= 0) { finalKill(dp); continue; }
                 dp.setHealth(hp);
                 int left = (int) Math.ceil(hp / cfg.brBleedPerSecond.get());
-                dp.displayClientMessage(Component.literal("倒地中：" + left + " 秒｜長按 F 3 秒直接放棄").withStyle(ChatFormatting.RED), true);
+                dp.sendOverlayMessage(Component.literal("倒地中：" + left + " 秒｜長按 F 3 秒直接放棄").withStyle(ChatFormatting.RED));
             }
         }
         if (mode.kind() == GameManager.GameMode.DOM && mode.ticks % 10 == 0) checkWipes();
@@ -215,16 +215,16 @@ public final class ArenaDowned {
     private ServerPlayer findHelper(ServerPlayer dp, double range, Set<UUID> busy) {
         for (Map.Entry<UUID, UUID> e : new ArrayList<>(intents.entrySet())) {
             if (!e.getValue().equals(dp.getUUID()) || busy.contains(e.getKey())) continue;
-            ServerPlayer hp = mode.server.getPlayerList().getPlayer(e.getKey());
+            ServerPlayer hp = mode.level().getServer().getPlayerList().getPlayer(e.getKey());
             if (hp == null || !hp.isAlive() || hp.isSpectator() || downed.containsKey(hp.getUUID())) { intents.remove(e.getKey()); continue; }
             if (hp.distanceTo(dp) > range) {
                 intents.remove(e.getKey());
-                hp.displayClientMessage(Component.literal("離太遠，扶起中斷").withStyle(ChatFormatting.GRAY), true);
+                hp.sendOverlayMessage(Component.literal("離太遠，扶起中斷").withStyle(ChatFormatting.GRAY));
                 continue;
             }
             if (!DownedCore.aimsAtEntity(hp, dp, range)) { // 準心離開就中斷（受傷、移動不中斷）
                 intents.remove(e.getKey());
-                hp.displayClientMessage(Component.literal("準心離開隊友，扶起中斷").withStyle(ChatFormatting.GRAY), true);
+                hp.sendOverlayMessage(Component.literal("準心離開隊友，扶起中斷").withStyle(ChatFormatting.GRAY));
                 continue;
             }
             return hp;
@@ -238,8 +238,8 @@ public final class ArenaDowned {
         clear(dp, dp.getUUID());
         intents.remove(helper.getUUID());
         dp.setHealth((float) Math.min(c().brReviveHealth.get(), dp.getMaxHealth()));
-        dp.displayClientMessage(Component.literal(helper.getGameProfile().getName() + " 把你扶起來了").withStyle(ChatFormatting.GREEN), true);
-        helper.displayClientMessage(Component.literal("已扶起 " + dp.getGameProfile().getName()).withStyle(ChatFormatting.GREEN), true);
+        dp.sendOverlayMessage(Component.literal(helper.getGameProfile().name() + " 把你扶起來了").withStyle(ChatFormatting.GREEN));
+        helper.sendOverlayMessage(Component.literal("已扶起 " + dp.getGameProfile().name()).withStyle(ChatFormatting.GREEN));
         dp.level().playSound(null, dp.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.4f);
     }
 
@@ -247,7 +247,7 @@ public final class ArenaDowned {
     private void checkWipes() {
         List<ServerPlayer> toKill = new ArrayList<>();
         for (UUID id : downed.keySet()) {
-            ServerPlayer p = mode.server.getPlayerList().getPlayer(id);
+            ServerPlayer p = mode.level().getServer().getPlayerList().getPlayer(id);
             ArenaMode.ArenaPlayer ap = mode.player(id);
             if (p != null && ap != null && !hasStandingMate(ap)) toKill.add(p);
         }
@@ -263,7 +263,7 @@ public final class ArenaDowned {
 
     /** 比賽結束、模式停止：全部解除。 */
     public void clearAll() {
-        for (UUID id : new ArrayList<>(downed.keySet())) clear(mode.server.getPlayerList().getPlayer(id), id);
+        for (UUID id : new ArrayList<>(downed.keySet())) clear(mode.level().getServer().getPlayerList().getPlayer(id), id);
         intents.clear();
     }
 

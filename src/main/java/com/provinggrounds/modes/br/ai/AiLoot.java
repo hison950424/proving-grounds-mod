@@ -17,6 +17,7 @@ import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialItem;
 import com.provinggrounds.special.SpecialSlot;
 import com.provinggrounds.special.SpecialUse;
+import com.provinggrounds.core.EvoShieldSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -25,7 +26,6 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -115,7 +115,7 @@ final class AiLoot {
         UUID holder = LOCK_OWNER.get(pos);
         long[] t = LOCK_TIME.get(pos);
         if (holder != null && !holder.equals(self.getUUID()) && t != null && brain.now - t[0] < 100) {
-            var other = self.server.getPlayerList().getPlayer(holder);
+            var other = self.level().getServer().getPlayerList().getPlayer(holder);
             if (other != null && other.isAlive()) return false;
         }
         LOCK_OWNER.put(pos.immutable(), self.getUUID());
@@ -257,7 +257,7 @@ final class AiLoot {
             brain.nav.stop();
             return false;
         }
-        BlockEntity be = self.serverLevel().getBlockEntity(pos);
+        BlockEntity be = self.level().getBlockEntity(pos);
         Container box = be instanceof CrateBlockEntity c ? c : be instanceof TombstoneBlockEntity t ? t.contents() : null;
         if (box == null || brain.now > giveUpAt) {
             finish();
@@ -282,7 +282,7 @@ final class AiLoot {
         if (!aimingAt(pos)) return true; // 準心還沒轉到箱子上
         if (open == null) {
             if (be instanceof CrateBlockEntity crate && crate.isFake()) { // 假箱：跟玩家一樣觸發陷阱
-                SpecialUse.triggerFakeCrate(self.serverLevel(), pos, self, crate.fakeOwner());
+                SpecialUse.triggerFakeCrate(self.level(), pos, self, crate.fakeOwner());
                 finish();
                 return true;
             }
@@ -304,7 +304,7 @@ final class AiLoot {
             }
             box.startOpen(self);
             open = box;
-            self.serverLevel().playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1f);
+            self.level().playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1f);
             nextTake = brain.now + 15;
             return true;
         }
@@ -331,7 +331,7 @@ final class AiLoot {
     }
 
     private AABB bounds(BlockPos pos) {
-        VoxelShape shape = self.serverLevel().getBlockState(pos).getShape(self.serverLevel(), pos);
+        VoxelShape shape = self.level().getBlockState(pos).getShape(self.level(), pos);
         return shape.isEmpty() ? new AABB(pos) : shape.bounds().move(pos);
     }
 
@@ -343,7 +343,7 @@ final class AiLoot {
     private boolean canReach(BlockPos pos) {
         Vec3 eye = self.getEyePosition(), c = center(pos);
         if (eye.distanceToSqr(c) > REACH * REACH) return false;
-        BlockHitResult hit = self.serverLevel().clip(new ClipContext(eye, c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        BlockHitResult hit = self.level().clip(new ClipContext(eye, c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
 
@@ -365,7 +365,7 @@ final class AiLoot {
     }
 
     private boolean airdrop(BlockPos p) {
-        return self.serverLevel().getBlockState(p).is(PGBlocks.CRATE_AIRDROP.get());
+        return self.level().getBlockState(p).is(PGBlocks.CRATE_AIRDROP.get());
     }
 
     @Nullable
@@ -387,7 +387,7 @@ final class AiLoot {
     private boolean glimpse(BlockPos p) {
         Vec3 c = center(p);
         if (!brain.senses.inView(c)) return false;
-        BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        BlockHitResult hit = self.level().clip(new ClipContext(self.getEyePosition(), c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p);
     }
 
@@ -415,7 +415,7 @@ final class AiLoot {
                     if (pass == 0 && mateHouses.contains(b.id)) continue;
                     double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
                     if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))
-                        || brain.board.banned(BlockPos.containing(b.entrance(self.serverLevel(), self.position())), brain.now)) continue;
+                        || brain.board.banned(BlockPos.containing(b.entrance(self.level(), self.position())), brain.now)) continue;
                     best = d;
                     house = b;
                 }
@@ -427,8 +427,8 @@ final class AiLoot {
             brain.nav.stop();
         }
         if (!inside) {
-            Vec3 door = house.entrance(self.serverLevel(), self.position());
-            boolean indoors = house.contains(self.position()) && !self.serverLevel().canSeeSky(self.blockPosition().above());
+            Vec3 door = house.entrance(self.level(), self.position());
+            boolean indoors = house.contains(self.position()) && !self.level().canSeeSky(self.blockPosition().above());
             if (!indoors && self.position().distanceToSqr(door) > 2.2) {
                 brain.travel(door, 1.0);
                 if (brain.nav.failed()) { // 入口走不到：這棟 20 秒內不再選
@@ -440,7 +440,7 @@ final class AiLoot {
             }
             inside = true;
             roomsLeft.clear();
-            roomsLeft.addAll(house.rooms(self.serverLevel()));
+            roomsLeft.addAll(house.rooms(self.level()));
             houseUntil = brain.now + 900;
         }
         if (brain.now < lookUntil) { // 站定轉頭看一圈
@@ -510,24 +510,24 @@ final class AiLoot {
             BlockPos p = tip.getKey();
             if (!tip.getValue().equals(self.getUUID())) continue;
             double d = p.distSqr(self.blockPosition()) * 0.3;
-            if (d >= bestDist || !self.serverLevel().isLoaded(p) || off(circle, p)) continue;
+            if (d >= bestDist || !self.level().isLoaded(p) || off(circle, p)) continue;
             bestDist = d;
             best = p;
         }
         // 落地的空投箱（全場廣播過座標）：高價值，搜得比較遠，但不往交戰中心衝
-        for (BlockPos p : AirdropLedger.get(self.server).entries()) {
+        for (BlockPos p : AirdropLedger.get(self.level().getServer()).entries()) {
             double d = p.distSqr(self.blockPosition());
             if (d > AIRDROP_SEARCH * AIRDROP_SEARCH || d * 0.12 >= bestDist || visited.contains(p) || claimed(p)
-                || !self.serverLevel().isLoaded(p) || !airdrop(p) || off(circle, p) || contested(p) || !brain.wantsAirdrop()) continue;
+                || !self.level().isLoaded(p) || !airdrop(p) || off(circle, p) || contested(p) || !brain.wantsAirdrop()) continue;
             bestDist = d * 0.12;
             best = p;
         }
         if (geared) return best;
         // 看得到的墓碑優先（裝備通常比箱子好）
-        for (BlockPos p : Tombstones.positions(self.serverLevel())) {
+        for (BlockPos p : Tombstones.positions(self.level())) {
             double d = p.distSqr(self.blockPosition()) * 0.5;
             if (d >= bestDist || p.distSqr(self.blockPosition()) > 48 * 48 || visited.contains(p) || claimed(p)
-                || !self.serverLevel().isLoaded(p) || !sees(p)) continue;
+                || !self.level().isLoaded(p) || !sees(p)) continue;
             if (off(circle, p)) continue;
             bestDist = d;
             best = p;
@@ -536,9 +536,9 @@ final class AiLoot {
             double d = p.distSqr(self.blockPosition()) * bias(p);
             // 物資箱要親眼看到才知道在哪：14 格內、在視野裡、中間沒有方塊
             if (p.distSqr(self.blockPosition()) > INDOOR_SIGHT * INDOOR_SIGHT || d >= bestDist || visited.contains(p)
-                || !self.serverLevel().isLoaded(p) || !glimpse(p)) continue;
+                || !self.level().isLoaded(p) || !glimpse(p)) continue;
             if (off(circle, p)) continue;
-            if (!(self.serverLevel().getBlockState(p).getBlock() instanceof CrateBlock)) continue;
+            if (!(self.level().getBlockState(p).getBlock() instanceof CrateBlock)) continue;
             if (claimed(p)) continue;
             bestDist = d;
             best = p;
@@ -609,7 +609,7 @@ final class AiLoot {
     }
 
     private boolean sees(BlockPos p) {
-        BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), Vec3.atCenterOf(p),
+        BlockHitResult hit = self.level().clip(new ClipContext(self.getEyePosition(), Vec3.atCenterOf(p),
             ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p);
     }
@@ -619,7 +619,7 @@ final class AiLoot {
     /** 看視野內的掉落物：自己要的就去撿；自己不要、隊友要的就通報（代拿或叫他來）。 */
     private void scanGround() {
         gifts.removeIf(e -> !e.isAlive() || !wants(self, e.getItem()));
-        ignored.removeIf(id -> self.serverLevel().getEntity(id) == null);
+        ignored.removeIf(id -> self.level().getEntity(id) == null);
         if (ground != null) return;
         ItemEntity best = null;
         double bestDist = Double.MAX_VALUE;
@@ -632,7 +632,7 @@ final class AiLoot {
         }
         if (best == null) {
             Circle circle = BattleRoyaleMode.get().circle();
-            for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
+            for (ItemEntity e : self.level().getEntitiesOfClass(ItemEntity.class,
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
                 if (d >= bestDist || ignored.contains(e.getUUID()) || brain.bag.ignores(e) || off(circle, e.blockPosition())
@@ -768,7 +768,7 @@ final class AiLoot {
             if (BattleRoyaleMode.get().isDowned(p.to()) || mate.distanceTo(self) > 4 || !self.hasLineOfSight(mate)) continue;
             Inventory inv = self.getInventory();
             for (int slot = 0; slot < 36; slot++) {
-                if (ItemStack.isSameItemSameTags(inv.getItem(slot), p.item())) {
+                if (ItemStack.isSameItemSameComponents(inv.getItem(slot), p.item())) {
                     give(mate, inv.getItem(slot), p.item().getCount());
                     break;
                 }
@@ -782,7 +782,7 @@ final class AiLoot {
         if (from.isEmpty()) return;
         ItemStack part = from.split(Math.min(count, from.getCount()));
         brain.snapLook(mate.position().add(0, 1.0, 0));
-        ItemEntity thrown = self.drop(part, false, true);
+        ItemEntity thrown = self.drop(part, false, net.minecraft.util.Prediction.SERVER_ONLY);
         if (thrown == null) return;
         ignored.add(thrown.getUUID());
         brain.bag.remember(thrown);
@@ -791,7 +791,7 @@ final class AiLoot {
 
     /** 這件是不是正在幫隊友帶的。 */
     boolean reserved(ItemStack s) {
-        return parcels.stream().anyMatch(p -> ItemStack.isSameItemSameTags(p.item(), s));
+        return parcels.stream().anyMatch(p -> ItemStack.isSameItemSameComponents(p.item(), s));
     }
 
     /** 改成帶去給隊友。已經在帶太多、或同一種在帶了回傳 false。 */
@@ -830,13 +830,14 @@ final class AiLoot {
             }
             return false;
         }
-        if (s.getItem() instanceof ArmorItem armor) {
+        EquipmentSlot armorSlot = EvoShieldSystem.armorSlot(s);
+        if (armorSlot != null) {
             double score = AiItems.armorScore(s);
-            if (score <= AiItems.armorScore(p.getItemBySlot(armor.getEquipmentSlot())) + 0.1) return false;
+            if (score <= AiItems.armorScore(p.getItemBySlot(armorSlot)) + 0.1) return false;
             Inventory inv = p.getInventory();
             for (int i = 5; i < 36; i++) { // 背包裡已經有一件一樣好的備用
                 ItemStack o = inv.getItem(i);
-                if (o.getItem() instanceof ArmorItem a && a.getEquipmentSlot() == armor.getEquipmentSlot()
+                if (EvoShieldSystem.armorSlot(o) == armorSlot
                     && AiItems.armorScore(o) >= score - 0.1) return false;
             }
             return true;
@@ -860,7 +861,7 @@ final class AiLoot {
         for (int i = 0; i < 36; i++) {
             ItemStack o = inv.getItem(i);
             if (!HotbarRules.allowedAt(p, i, s)) continue;
-            if (o.isEmpty() || (ItemStack.isSameItemSameTags(o, s) && o.getCount() < o.getMaxStackSize())) return true;
+            if (o.isEmpty() || (ItemStack.isSameItemSameComponents(o, s) && o.getCount() < o.getMaxStackSize())) return true;
         }
         return false;
     }
@@ -937,13 +938,13 @@ final class AiLoot {
         ItemStack old = inv.getItem(into).copy();
         inv.setItem(into, s.copy());
         crate.setItem(slot, old);
-        if (inv.selected == into) PgGunOps.draw(self);
+        if (inv.getSelectedSlot() == into) PgGunOps.draw(self);
         return true;
     }
 
     private boolean takeArmor(Container crate, int slot, ItemStack s) {
-        if (!(s.getItem() instanceof ArmorItem armor)) return false;
-        EquipmentSlot es = armor.getEquipmentSlot();
+        EquipmentSlot es = EvoShieldSystem.armorSlot(s);
+        if (es == null) return false;
         ItemStack worn = self.getItemBySlot(es);
         if (AiItems.armorScore(s) <= AiItems.armorScore(worn) + 0.1) return false;
         ItemStack old = worn.copy();
@@ -1000,8 +1001,8 @@ final class AiLoot {
         Inventory inv = self.getInventory();
         for (int i = 5; i < 36; i++) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(self, i) || !(s.getItem() instanceof ArmorItem armor)) continue;
-            EquipmentSlot es = armor.getEquipmentSlot();
+            EquipmentSlot es = AiItems.usable(self, i) ? EvoShieldSystem.armorSlot(s) : null;
+            if (es == null) continue;
             ItemStack worn = self.getItemBySlot(es);
             if (AiItems.armorScore(s) > AiItems.armorScore(worn) + 0.1) {
                 ItemStack old = worn.copy();

@@ -6,7 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.Vec3;
 
@@ -62,7 +62,7 @@ public final class Targets {
     public static LivingEntity nearestEnemy(ServerPlayer p, double radius) {
         LivingEntity best = null;
         double bestDist = radius * radius;
-        for (LivingEntity t : all(p.serverLevel())) {
+        for (LivingEntity t : all(p.level())) {
             if (!enemy(p, t)) continue;
             double d = t.distanceToSqr(p);
             if (d <= bestDist) {
@@ -84,7 +84,7 @@ public final class Targets {
     public static void teleport(LivingEntity e, Vec3 pos, float yaw, float pitch) {
         if (e.isPassenger()) e.stopRiding();
         if (e instanceof ServerPlayer p) {
-            p.teleportTo(p.serverLevel(), pos.x, pos.y, pos.z, yaw, pitch);
+            com.provinggrounds.core.PgServerCompat.teleport(p, p.level(), pos.x, pos.y, pos.z, yaw, pitch);
         } else {
             e.teleportTo(pos.x, pos.y, pos.z);
             e.setYRot(yaw);
@@ -96,6 +96,6 @@ public final class Targets {
 
     /** 提示文字只給玩家。 */
     public static void msg(LivingEntity e, String text, ChatFormatting color) {
-        if (e instanceof ServerPlayer p) p.displayClientMessage(Component.literal(text).withStyle(color), true);
+        if (e instanceof ServerPlayer p) p.sendOverlayMessage(Component.literal(text).withStyle(color));
     }
 }

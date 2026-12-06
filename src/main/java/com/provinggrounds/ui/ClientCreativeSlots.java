@@ -6,16 +6,14 @@ import com.provinggrounds.modes.br.BackpackSlot;
 import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialSlot;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ContainerScreenEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -27,7 +25,7 @@ import java.lang.reflect.Field;
  *   結果擠到快捷欄上面去。這裡把它們換成擺在右邊盔甲欄旁邊的新包裝：特殊物品欄在上、背包欄在下（跟生存模式一樣的順序）。
  *   創造模式改這兩格時，伺服器端由 CreativeSlotMixin 接手。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientCreativeSlots {
 
     /** 創造模式「物品欄」分頁裡的位置（右邊盔甲欄 108 的右邊）。 */
@@ -46,7 +44,8 @@ public final class ClientCreativeSlots {
             Class<?> c = Class.forName("net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen$SlotWrapper");
             wrapperCtor = c.getDeclaredConstructor(Slot.class, int.class, int.class, int.class);
             wrapperCtor.setAccessible(true);
-            targetField = ObfuscationReflectionHelper.findField(c, "f_98655_");
+            targetField = c.getDeclaredField("target");
+            targetField.setAccessible(true);
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             failed = true;
@@ -78,31 +77,29 @@ public final class ClientCreativeSlots {
 
     /** 畫兩格的外框；空著時顯示淡淡的提示圖示。 */
     @SubscribeEvent
-    public static void onBackground(ContainerScreenEvent.Render.Background event) {
-        if (!(event.getContainerScreen() instanceof CreativeModeInventoryScreen screen)) return;
+    public static void onBackground(ScreenEvent.Render.Background event) {
+        if (!(event.getScreen() instanceof CreativeModeInventoryScreen screen)) return;
         boolean found = false;
         for (Slot s : screen.getMenu().slots) if (s.x == X && (s.y == SPECIAL_Y || s.y == BACKPACK_Y)) { found = true; break; }
         if (!found) return; // 不在「物品欄」分頁
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        GuiGraphics g = event.getGuiGraphics();
-        int left = screen.getGuiLeft(), top = screen.getGuiTop();
+        GuiGraphicsExtractor g = event.getGuiGraphics();
+        int left = screen.getLeftPos(), top = screen.getTopPos();
         frame(g, left + X - 1, top + BACKPACK_Y - 1);
         if (Backpack.container(mc.player).isEmpty()) faded(g, new ItemStack(PGBlocks.BACKPACK_1.get()), left + X, top + BACKPACK_Y);
         if (com.provinggrounds.special.client.SpecialHotbar.modeOn()) frame(g, left + X - 1, top + SPECIAL_Y - 1);
     }
 
-    private static void frame(GuiGraphics g, int x, int y) {
+    private static void frame(GuiGraphicsExtractor g, int x, int y) {
         g.fill(x, y, x + 18, y + 18, 0xFF373737);
         g.fill(x + 1, y + 1, x + 18, y + 18, 0xFFFFFFFF);
         g.fill(x + 1, y + 1, x + 17, y + 17, 0xFF8B8B8B);
     }
 
-    private static void faded(GuiGraphics g, ItemStack stack, int x, int y) {
-        g.renderItem(stack, x, y);
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 200);
+    private static void faded(GuiGraphicsExtractor g, ItemStack stack, int x, int y) {
+        g.item(stack, x, y);
+        g.nextStratum();
         g.fill(x, y, x + 16, y + 16, 0xA08B8B8B);
-        g.pose().popPose();
     }
 }

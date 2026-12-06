@@ -12,10 +12,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -30,7 +30,7 @@ import java.util.UUID;
  *   點位有變動（B8 物品、/pg loot add／remove／clear／import）時 MapRegistry 呼叫 changed()，
  *   下一個 tick 把新的點位送給所有正在顯示的人。狀態只存在記憶體，登出就關閉，不寫進存檔。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class SpawnPointView {
 
     private static final Set<UUID> viewers = new HashSet<>();
@@ -49,7 +49,7 @@ public final class SpawnPointView {
             return AdminTools.ok("已隱藏箱子生成點。");
         }
         viewers.add(p.getUUID());
-        List<BlockPos> points = allPoints(p.server);
+        List<BlockPos> points = allPoints(p.level().getServer());
         PGNetwork.sendTo(p, new SpawnPointsPacket(true, points));
         return AdminTools.ok("已顯示 " + points.size() + " 個箱子生成點（再右鍵一次隱藏）。");
     }
@@ -74,8 +74,7 @@ public final class SpawnPointView {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         List<BlockPos> cachedPoints = null;
         Set<UUID> alreadySynced = new HashSet<>();

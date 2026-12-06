@@ -101,7 +101,7 @@ public final class BuildingCatalog {
         BuildingBlueprint bp = byId(buildingId);
         if (bp == null) return AdminTools.err("找不到建築款式：" + buildingId);
 
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         BlockPos origin = BuildingCanvas.anchorFor(p);
         Direction facing = p.getDirection();
 
@@ -110,7 +110,7 @@ public final class BuildingCatalog {
         canvas.finalizeShapes();
 
         // 自動登記所有物資箱生成點到目前所在的大逃殺地圖
-        MapRegistry reg = MapRegistry.get(p.server);
+        MapRegistry reg = MapRegistry.get(p.level().getServer());
         MapRegistry.BRMap map = reg.findAt(origin.getX() + 0.5, origin.getZ() + 0.5);
         List<BlockPos> addedLoot = new ArrayList<>();
         if (map != null) {
@@ -121,7 +121,7 @@ public final class BuildingCatalog {
             }
         }
         for (BlockPos lp : canvas.lootPoints()) {
-            level.sendParticles(p, ParticleTypes.END_ROD, true,
+            level.sendParticles(p, ParticleTypes.END_ROD, true, false,
                 lp.getX() + 0.5, lp.getY() + 0.5, lp.getZ() + 0.5, 8, 0.15, 0.25, 0.15, 0.01);
         }
 
@@ -157,7 +157,7 @@ public final class BuildingCatalog {
 
         int removedLoot = 0;
         if (rec.mapId() != null && !rec.addedLootPoints().isEmpty()) {
-            MapRegistry reg = MapRegistry.get(p.server);
+            MapRegistry reg = MapRegistry.get(p.level().getServer());
             MapRegistry.BRMap map = reg.getMap(rec.mapId());
             if (map != null) {
                 for (BlockPos lp : rec.addedLootPoints()) {

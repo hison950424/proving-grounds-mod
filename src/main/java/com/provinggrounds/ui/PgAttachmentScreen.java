@@ -9,8 +9,10 @@ import com.provinggrounds.gun.PgAttachmentService;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.network.C2SAttachActionPacket;
 import com.provinggrounds.network.PGNetwork;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -48,17 +50,16 @@ public class PgAttachmentScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (ClientGunHudAndAds.ATTACH_MENU_KEY.matches(keyCode, scanCode)) {
+    public boolean keyPressed(KeyEvent event) {
+        if (ClientGunHudAndAds.ATTACH_MENU_KEY.matches(event)) {
             onClose();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        renderBackground(gfx);
+    public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
         if (minecraft == null || minecraft.player == null) return;
         ItemStack gun = minecraft.player.getMainHandItem();
         WeaponDefinition def = GunDataHelper.resolveWeapon(gun);
@@ -75,14 +76,14 @@ public class PgAttachmentScreen extends Screen {
 
         // 標題與即時數值預覽
         String title = gun.getHoverName().getString() + "｜配件改裝 [Z 關閉]";
-        gfx.drawString(font, title, left + 10, top + 8, 0xFFFFFFFF, false);
+        gfx.text(font, title, left + 10, top + 8, 0xFFFFFFFF, false);
         String statLine = String.format("彈匣 %d｜開鏡 %dt｜腰射 %.2f｜開鏡 %.2f｜後座 %.2f/%.2f",
             stats.magazineSize(), stats.adsTicks(), stats.hipSpread(), stats.adsSpread(),
             stats.recoilPitch(), stats.recoilYaw());
-        gfx.drawString(font, statLine, left + 10, top + 20, 0xFF94A3B8, false);
+        gfx.text(font, statLine, left + 10, top + 20, 0xFF94A3B8, false);
 
         // 左側五大槽位卡片
-        gfx.drawString(font, "已裝配槽位（點擊卸除）", left + 10, top + 36, 0xFF38BDF8, false);
+        gfx.text(font, "已裝配槽位（點擊卸除）", left + 10, top + 36, 0xFF38BDF8, false);
         AttachmentSlot[] slots = AttachmentSlot.values();
         for (int i = 0; i < slots.length; i++) {
             AttachmentSlot slot = slots[i];
@@ -95,18 +96,18 @@ public class PgAttachmentScreen extends Screen {
             int bg = installedId != null ? (hover ? 0xFF1E3A5F : 0xFF162538) : 0xFF121822;
             gfx.fill(bx, by, bx + bw, by + bh, bg);
             gfx.fill(bx, by, bx + 2, by + bh, installedId != null ? 0xFF22C55E : 0xFF475569);
-            gfx.drawString(font, slot.zhLabel, bx + 6, by + 4, 0xFFCBD5E1, false);
+            gfx.text(font, slot.zhLabel, bx + 6, by + 4, 0xFFCBD5E1, false);
             String valName = installedId != null
                 ? Component.translatable("item.provinggrounds.attachment." + installedId).getString()
                 : "空槽位";
-            gfx.drawString(font, valName, bx + 6, by + 15, installedId != null ? 0xFF4ADE80 : 0xFF64748B, false);
+            gfx.text(font, valName, bx + 6, by + 15, installedId != null ? 0xFF4ADE80 : 0xFF64748B, false);
         }
 
         // 右側背包相容配件清單
-        gfx.drawString(font, "背包相容配件（點擊裝上）", left + 182, top + 36, 0xFFE8D060, false);
+        gfx.text(font, "背包相容配件（點擊裝上）", left + 182, top + 36, 0xFFE8D060, false);
         List<InvCandidate> candidates = findCompatible(minecraft.player.getInventory(), def);
         if (candidates.isEmpty()) {
-            gfx.drawString(font, "（背包內無相容可用配件）", left + 182, top + 52, 0xFF64748B, false);
+            gfx.text(font, "（背包內無相容可用配件）", left + 182, top + 52, 0xFF64748B, false);
         } else {
             int maxShow = Math.min(6, candidates.size());
             for (int i = 0; i < maxShow; i++) {
@@ -118,17 +119,18 @@ public class PgAttachmentScreen extends Screen {
                 boolean hover = inside(mouseX, mouseY, bx, by, bw, bh);
                 gfx.fill(bx, by, bx + bw, by + bh, hover ? 0xFF283548 : 0xFF192230);
                 gfx.fill(bx, by, bx + 2, by + bh, 0xFFE8D060);
-                gfx.drawString(font, "[" + c.slot().zhLabel + "] " + c.label(), bx + 6, by + 8, 0xFFF8FAFC, false);
+                gfx.text(font, "[" + c.slot().zhLabel + "] " + c.label(), bx + 6, by + 8, 0xFFF8FAFC, false);
             }
         }
-        super.render(gfx, mouseX, mouseY, partialTick);
+        super.extractRenderState(gfx, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0 || minecraft == null || minecraft.player == null) {
-            return super.mouseClicked(mouseX, mouseY, button);
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() != 0 || minecraft == null || minecraft.player == null) {
+            return super.mouseClicked(event, doubleClick);
         }
+        double mouseX = event.x(), mouseY = event.y();
         ItemStack gun = minecraft.player.getMainHandItem();
         WeaponDefinition def = GunDataHelper.resolveWeapon(gun);
         if (def == null) return false;
@@ -158,7 +160,7 @@ public class PgAttachmentScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     private static List<InvCandidate> findCompatible(Inventory inv, WeaponDefinition def) {

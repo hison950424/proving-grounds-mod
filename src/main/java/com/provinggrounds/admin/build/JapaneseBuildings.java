@@ -57,7 +57,7 @@ final class JapaneseBuildings {
         c.tallCover(4, 0, 6, 0, 1, Blocks.STONE_BRICK_WALL, Blocks.STONE_BRICK_SLAB);
 
         // 1 樓 (y=0..5)：石垣與白牆＋深色橡木柱＋四方城門
-        c.walls(-14, 1, 2, 14, 5, 28, Blocks.WHITE_CONCRETE);
+        c.walls(-14, 1, 2, 14, 5, 28, Blocks.CONCRETE.white());
         c.walls(-14, 1, 2, 14, 2, 28, Blocks.STONE_BRICKS);
         c.clear(-13, 1, 3, 13, 5, 27);
         c.cornerPillars(-14, 1, 5, 14, 5, 28, Blocks.DARK_OAK_LOG);
@@ -66,10 +66,10 @@ final class JapaneseBuildings {
         c.doorway(-1, 1, 28, 3);
         c.doorwaySide(-14, 1, 14, 3);
         c.doorwaySide(14, 1, 14, 3);
-        c.windowX(-11, 3, 2, -6, 4, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(6, 3, 2, 11, 4, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowZ(-14, 3, 6, 11, 4, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowZ(14, 3, 6, 11, 4, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-11, 3, 2, -6, 4, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(6, 3, 2, 11, 4, Blocks.STAINED_GLASS_PANE.white());
+        c.windowZ(-14, 3, 6, 11, 4, Blocks.STAINED_GLASS_PANE.white());
+        c.windowZ(14, 3, 6, 11, 4, Blocks.STAINED_GLASS_PANE.white());
 
         // 1 樓飛簷屋簷＋2 樓地板 (y=6, 主室 -12..12, z=4..26)
         c.box(-14, 6, 2, 14, 6, 28, Blocks.SPRUCE_PLANKS);
@@ -77,16 +77,16 @@ final class JapaneseBuildings {
 
         // 2 樓 (y=6..11)：緣側迴廊護欄 (-14..14) ＋ 主城牆 (-12..12, z=4..26)
         c.parapet(-14, 7, 2, 14, 28, Blocks.DARK_OAK_FENCE, false);
-        c.walls(-12, 7, 4, 12, 11, 26, Blocks.WHITE_CONCRETE);
+        c.walls(-12, 7, 4, 12, 11, 26, Blocks.CONCRETE.white());
         c.cornerPillars(-12, 7, 11, 12, 11, 26, Blocks.DARK_OAK_LOG);
         c.doorway(-1, 7, 4, 3);
         c.doorway(-1, 7, 26, 3);
         c.doorwaySide(-12, 7, 14, 3);
         c.doorwaySide(12, 7, 14, 3);
-        c.windowX(-10, 8, 4, -5, 9, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(5, 8, 4, 10, 9, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowZ(-12, 8, 7, 11, 9, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowZ(12, 8, 7, 11, 9, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-10, 8, 4, -5, 9, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(5, 8, 4, 10, 9, Blocks.STAINED_GLASS_PANE.white());
+        c.windowZ(-12, 8, 7, 11, 9, Blocks.STAINED_GLASS_PANE.white());
+        c.windowZ(12, 8, 7, 11, 9, Blocks.STAINED_GLASS_PANE.white());
 
         // 2 樓飛簷＋3 樓地板 (y=12, 主室 -10..10, z=6..24)
         c.box(-12, 12, 4, 12, 12, 26, Blocks.SPRUCE_PLANKS);
@@ -94,14 +94,14 @@ final class JapaneseBuildings {
 
         // 3 樓 (y=12..17)：緣側欄杆＋主室
         c.parapet(-12, 13, 4, 12, 26, Blocks.DARK_OAK_FENCE, false);
-        c.walls(-10, 13, 6, 10, 17, 24, Blocks.WHITE_CONCRETE);
+        c.walls(-10, 13, 6, 10, 17, 24, Blocks.CONCRETE.white());
         c.cornerPillars(-10, 13, 17, 10, 17, 24, Blocks.DARK_OAK_LOG);
         c.doorway(-1, 13, 6, 3);
         c.doorway(-1, 13, 24, 3);
         c.doorwaySide(-10, 13, 14, 3);
         c.doorwaySide(10, 13, 14, 3);
-        c.windowX(-8, 14, 6, -4, 15, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(4, 14, 6, 8, 15, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-8, 14, 6, -4, 15, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(4, 14, 6, 8, 15, Blocks.STAINED_GLASS_PANE.white());
 
         // 3 樓飛簷＋4 樓地板 (y=18, 展望天守 -7..7, z=9..21)
         c.box(-10, 18, 6, 10, 18, 24, Blocks.DARK_OAK_PLANKS);
@@ -109,14 +109,14 @@ final class JapaneseBuildings {
 
         // 4 樓頂層展望室 (y=18..22)＋大唐破風頂簷 (y=23..26)
         c.parapet(-10, 19, 6, 10, 24, Blocks.DARK_OAK_FENCE, false);
-        c.walls(-7, 19, 9, 7, 22, 21, Blocks.WHITE_CONCRETE);
+        c.walls(-7, 19, 9, 7, 22, 21, Blocks.CONCRETE.white());
         c.cornerPillars(-7, 19, 22, 7, 22, 21, Blocks.DARK_OAK_LOG);
         c.doorway(-1, 19, 9, 3);
         c.doorway(-1, 19, 21, 3);
         c.doorwaySide(-7, 19, 14, 2);
         c.doorwaySide(7, 19, 14, 2);
-        c.windowX(-5, 20, 9, -3, 21, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(3, 20, 9, 5, 21, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-5, 20, 9, -3, 21, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(3, 20, 9, 5, 21, Blocks.STAINED_GLASS_PANE.white());
         c.pagodaRoof(-7, 23, 9, 7, 21, 4, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
         c.set(-2, 27, 15, Blocks.GOLD_BLOCK);
         c.set(2, 27, 15, Blocks.GOLD_BLOCK);
@@ -139,8 +139,8 @@ final class JapaneseBuildings {
         c.box(-4, 6, 9, 4, 6, 21, Blocks.BAMBOO_MOSAIC);
         c.counter(-3, 22, 3, 24, 7, Blocks.DARK_OAK_PLANKS);
         c.sofaX(-2, 2, 7, 23, Blocks.DARK_OAK_STAIRS, Direction.SOUTH);
-        c.box(-9, 7, 10, -7, 9, 10, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.box(7, 7, 10, 9, 9, 10, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.box(-9, 7, 10, -7, 9, 10, Blocks.STAINED_GLASS_PANE.white());
+        c.box(7, 7, 10, 9, 9, 10, Blocks.STAINED_GLASS_PANE.white());
         c.tallCover(-9, 17, -6, 17, 7, Blocks.DARK_OAK_PLANKS, Blocks.SPRUCE_SLAB);
         c.tallCover(6, 17, 9, 17, 7, Blocks.DARK_OAK_PLANKS, Blocks.SPRUCE_SLAB);
 
@@ -150,7 +150,7 @@ final class JapaneseBuildings {
             c.box(5, 13, z, 8, 15, z, Blocks.BOOKSHELF);
         }
         c.box(-8, 13, 21, -5, 15, 21, Blocks.BOOKSHELF);
-        c.windowX(-3, 13, 15, 3, 14, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-3, 13, 15, 3, 14, Blocks.STAINED_GLASS_PANE.white());
 
         // === 4 樓：內側四柱掩體＋茶桌 ===
         c.counter(-2, 14, 2, 16, 19, Blocks.DARK_OAK_PLANKS);
@@ -201,7 +201,7 @@ final class JapaneseBuildings {
         // 1 樓地面＋前門唐破風門廊 (z=0..2)＋主體 (z=3..28)
         c.floor(-17, 0, 0, 17, 28, Blocks.STONE_BRICKS);
         c.box(-16, 0, 3, 16, 0, 28, Blocks.SPRUCE_PLANKS);
-        c.walls(-16, 1, 3, 16, 5, 28, Blocks.WHITE_CONCRETE);
+        c.walls(-16, 1, 3, 16, 5, 28, Blocks.CONCRETE.white());
         c.cornerPillars(-16, 1, 5, 16, 11, 28, Blocks.CHERRY_LOG);
         // 正門屋簷
         c.pillar(-4, 1, 5, 0, Blocks.CHERRY_LOG);
@@ -210,7 +210,7 @@ final class JapaneseBuildings {
 
         // 2 樓地板 (y=6)＋外牆 (y=7..11)＋和風瓦頂 (y=12..17)
         c.box(-16, 6, 3, 16, 6, 28, Blocks.SPRUCE_PLANKS);
-        c.walls(-16, 7, 3, 16, 11, 28, Blocks.WHITE_CONCRETE);
+        c.walls(-16, 7, 3, 16, 11, 28, Blocks.CONCRETE.white());
         c.pagodaRoof(-16, 12, 3, 16, 28, 5, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
 
         // 四面大門與拉門玻璃窗
@@ -219,12 +219,12 @@ final class JapaneseBuildings {
         c.doorwaySide(-16, 1, 14, 3);
         c.doorwaySide(16, 1, 14, 3);
         for (int fy : new int[] { 2, 8 }) {
-            c.windowX(-14, fy, 3, -6, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowX(6, fy, 3, 14, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowZ(-16, fy, 6, 11, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowZ(-16, fy, 19, 25, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowZ(16, fy, 6, 11, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowZ(16, fy, 19, 25, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
+            c.windowX(-14, fy, 3, -6, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowX(6, fy, 3, 14, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowZ(-16, fy, 6, 11, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowZ(-16, fy, 19, 25, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowZ(16, fy, 6, 11, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowZ(16, fy, 19, 25, fy + 2, Blocks.STAINED_GLASS_PANE.white());
         }
 
         // === 正中央露天溫泉池庭園（貫穿 2F 與屋頂開天井 x=-5..5, z=10..20）===
@@ -245,7 +245,7 @@ final class JapaneseBuildings {
         c.counter(-4, 6, 4, 6, 1, Blocks.CHERRY_PLANKS);
         // 西翼榻榻米宴會廳
         c.box(-14, 0, 8, -8, 0, 23, Blocks.BAMBOO_MOSAIC);
-        c.box(-7, 1, 6, -7, 5, 24, Blocks.WHITE_CONCRETE);
+        c.box(-7, 1, 6, -7, 5, 24, Blocks.CONCRETE.white());
         c.doorwaySide(-7, 1, 9, 2);
         c.doorwaySide(-7, 1, 20, 2);
         for (int z : new int[] { 11, 16, 21 }) {
@@ -262,16 +262,16 @@ final class JapaneseBuildings {
 
         // === 2 樓：6 間獨立和室套房 (3 西 + 3 東) ===
         for (int zBase : new int[] { 5, 12, 19 }) {
-            c.box(-15, 7, zBase + 6, -8, 11, zBase + 6, Blocks.WHITE_CONCRETE);
-            c.box(-8, 7, zBase, -8, 11, zBase + 6, Blocks.WHITE_STAINED_GLASS_PANE);
+            c.box(-15, 7, zBase + 6, -8, 11, zBase + 6, Blocks.CONCRETE.white());
+            c.box(-8, 7, zBase, -8, 11, zBase + 6, Blocks.STAINED_GLASS_PANE.white());
             c.doorwaySide(-8, 7, zBase + 2, 2);
-            c.bedUnit(-14, zBase + 1, -12, zBase + 2, 7, Blocks.PINK_WOOL, Blocks.WHITE_WOOL);
+            c.bedUnit(-14, zBase + 1, -12, zBase + 2, 7, Blocks.WOOL.pink(), Blocks.WOOL.white());
             c.counter(-15, zBase + 4, -13, zBase + 4, 7, Blocks.DARK_OAK_PLANKS);
 
-            c.box(8, 7, zBase + 6, 15, 11, zBase + 6, Blocks.WHITE_CONCRETE);
-            c.box(8, 7, zBase, 8, 11, zBase + 6, Blocks.WHITE_STAINED_GLASS_PANE);
+            c.box(8, 7, zBase + 6, 15, 11, zBase + 6, Blocks.CONCRETE.white());
+            c.box(8, 7, zBase, 8, 11, zBase + 6, Blocks.STAINED_GLASS_PANE.white());
             c.doorwaySide(8, 7, zBase + 2, 2);
-            c.bedUnit(12, zBase + 1, 14, zBase + 2, 7, Blocks.LIGHT_BLUE_WOOL, Blocks.WHITE_WOOL);
+            c.bedUnit(12, zBase + 1, 14, zBase + 2, 7, Blocks.WOOL.lightBlue(), Blocks.WOOL.white());
             c.counter(13, zBase + 4, 15, zBase + 4, 7, Blocks.DARK_OAK_PLANKS);
         }
 
@@ -311,19 +311,19 @@ final class JapaneseBuildings {
         c.set(6, 3, 2, Blocks.OCHRE_FROGLIGHT);
 
         // 主殿外牆 (y=1..13)＋朱紅大柱＋雙重飛簷屋頂 (y=14..21)
-        c.walls(-15, 1, 5, 15, 13, 26, Blocks.WHITE_CONCRETE);
-        c.walls(-15, 1, 5, 15, 2, 26, Blocks.RED_TERRACOTTA);
+        c.walls(-15, 1, 5, 15, 13, 26, Blocks.CONCRETE.white());
+        c.walls(-15, 1, 5, 15, 2, 26, Blocks.DYED_TERRACOTTA.red());
         c.clear(-14, 1, 6, 14, 13, 25);
-        c.cornerPillars(-15, 1, 5, 15, 13, 26, Blocks.RED_CONCRETE);
+        c.cornerPillars(-15, 1, 5, 15, 13, 26, Blocks.CONCRETE.red());
         c.doorway(-2, 1, 5, 5);
         c.doorway(-2, 1, 26, 5);
         c.doorwaySide(-15, 1, 15, 4);
         c.doorwaySide(15, 1, 15, 4);
         for (int fy : new int[] { 3, 9 }) {
-            c.windowX(-12, fy, 5, -5, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowX(5, fy, 5, 12, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowZ(-15, fy, 8, 13, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowZ(15, fy, 8, 13, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
+            c.windowX(-12, fy, 5, -5, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowX(5, fy, 5, 12, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowZ(-15, fy, 8, 13, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowZ(15, fy, 8, 13, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
         }
         pagodaEave(c, -16, 7, 4, 16, 27, Blocks.DEEPSLATE_BRICK_STAIRS);
         c.pagodaRoof(-15, 14, 5, 15, 26, 7, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
@@ -331,8 +331,8 @@ final class JapaneseBuildings {
 
         // === 1 樓：朱紅雙排巨柱走廊＋中央莊嚴大佛壇＋東西禪室 ===
         for (int z : new int[] { 8, 13, 18, 22 }) {
-            c.pillar(-6, 1, 13, z, Blocks.RED_CONCRETE);
-            c.pillar(6, 1, 13, z, Blocks.RED_CONCRETE);
+            c.pillar(-6, 1, 13, z, Blocks.CONCRETE.red());
+            c.pillar(6, 1, 13, z, Blocks.CONCRETE.red());
         }
         // 中央挑高大佛座台與金身雕塑
         c.box(-3, 1, 16, 3, 2, 20, Blocks.SMOOTH_QUARTZ);
@@ -384,15 +384,15 @@ final class JapaneseBuildings {
         c.floor(-21, 0, 0, 21, 34, Blocks.COBBLESTONE);
         c.box(-4, 0, 0, 4, 0, 34, Blocks.STONE_BRICKS);
         for (int tz : new int[] { 1, 33 }) {
-            c.pillar(-4, 1, 6, tz, Blocks.RED_CONCRETE);
-            c.pillar(4, 1, 6, tz, Blocks.RED_CONCRETE);
-            c.box(-5, 6, tz, 5, 6, tz, Blocks.RED_CONCRETE);
-            c.box(-6, 7, tz, 6, 7, tz, Blocks.BLACK_CONCRETE);
+            c.pillar(-4, 1, 6, tz, Blocks.CONCRETE.red());
+            c.pillar(4, 1, 6, tz, Blocks.CONCRETE.red());
+            c.box(-5, 6, tz, 5, 6, tz, Blocks.CONCRETE.red());
+            c.box(-6, 7, tz, 6, 7, tz, Blocks.CONCRETE.black());
         }
         // 中央街道攤販與石燈籠掩體
         for (int sz : new int[] { 8, 17, 26 }) {
             c.tallCover(-2, sz, 0, sz, 1, Blocks.OAK_PLANKS, Blocks.OAK_SLAB);
-            c.box(-2, 4, sz, 0, 4, sz, Blocks.RED_WOOL);
+            c.box(-2, 4, sz, 0, 4, sz, Blocks.WOOL.red());
             c.pillar(3, 1, 2, sz, Blocks.STONE_BRICK_WALL);
             c.set(3, 3, sz, Blocks.OCHRE_FROGLIGHT);
         }
@@ -429,17 +429,17 @@ final class JapaneseBuildings {
         int streetWallX = westSide ? x1 : x0;
         int outerWallX = westSide ? x0 : x1;
         c.box(x0, 0, z0, x1, 0, z1, Blocks.SPRUCE_PLANKS);
-        c.walls(x0, 1, z0, x1, 5, z1, Blocks.WHITE_CONCRETE);
+        c.walls(x0, 1, z0, x1, 5, z1, Blocks.CONCRETE.white());
         c.box(x0, 6, z0, x1, 6, z1, Blocks.SPRUCE_PLANKS);
-        c.walls(x0, 7, z0, x1, 11, z1, Blocks.WHITE_CONCRETE);
+        c.walls(x0, 7, z0, x1, 11, z1, Blocks.CONCRETE.white());
         c.cornerPillars(x0, 1, z0, x1, 11, z1, Blocks.DARK_OAK_LOG);
         c.pagodaRoof(x0, 12, z0, x1, z1, 4, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
 
         int zMid = (z0 + z1) / 2;
         c.doorwaySide(streetWallX, 1, zMid - 1, 3);
         c.doorwaySide(outerWallX, 1, zMid - 1, 2);
-        c.windowZ(streetWallX, 2, z0 + 1, z0 + 2, 3, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowZ(streetWallX, 8, z0 + 2, z1 - 2, 9, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowZ(streetWallX, 2, z0 + 1, z0 + 2, 3, Blocks.STAINED_GLASS_PANE.white());
+        c.windowZ(streetWallX, 8, z0 + 2, z1 - 2, 9, Blocks.STAINED_GLASS_PANE.white());
         if (z0 == 2 || z0 == 13) c.doorway(westSide ? x1 - 3 : x0 + 1, 7, z1, 2);
         if (z0 == 13 || z0 == 24) c.doorway(westSide ? x1 - 3 : x0 + 1, 7, z0, 2);
 
@@ -461,7 +461,7 @@ final class JapaneseBuildings {
         c.floor(-18, 0, 0, 18, 30, Blocks.COBBLESTONE);
         c.box(-17, 0, 4, 17, 0, 29, Blocks.SPRUCE_PLANKS);
         c.box(-7, 0, 8, 7, 0, 22, Blocks.BAMBOO_MOSAIC);
-        c.walls(-17, 1, 4, 17, 5, 29, Blocks.WHITE_CONCRETE);
+        c.walls(-17, 1, 4, 17, 5, 29, Blocks.CONCRETE.white());
         c.walls(-17, 1, 4, 17, 1, 29, Blocks.STONE_BRICKS);
         c.clear(-16, 1, 5, 16, 5, 28);
         c.cornerPillars(-17, 1, 11, 17, 11, 29, Blocks.DARK_OAK_LOG);
@@ -479,17 +479,17 @@ final class JapaneseBuildings {
 
         // 2 樓外牆＋挑空觀武迴廊＋大飛簷瓦頂 (y=12..17)
         c.box(-17, 6, 4, 17, 6, 29, Blocks.SPRUCE_PLANKS);
-        c.walls(-17, 7, 4, 17, 11, 29, Blocks.WHITE_CONCRETE);
+        c.walls(-17, 7, 4, 17, 11, 29, Blocks.CONCRETE.white());
         c.box(-7, 6, 9, 7, 11, 22, Blocks.AIR);
         c.box(-8, 7, 8, 8, 7, 23, Blocks.DARK_OAK_FENCE);
         c.box(-7, 7, 9, 7, 7, 22, Blocks.AIR);
         c.pagodaRoof(-17, 12, 4, 17, 29, 5, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
 
         for (int fy : new int[] { 2, 8 }) {
-            c.windowX(-14, fy, 4, -6, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowX(6, fy, 4, 14, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowZ(-17, fy, 7, 12, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
-            c.windowZ(17, fy, 7, 12, fy + 2, Blocks.WHITE_STAINED_GLASS_PANE);
+            c.windowX(-14, fy, 4, -6, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowX(6, fy, 4, 14, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowZ(-17, fy, 7, 12, fy + 2, Blocks.STAINED_GLASS_PANE.white());
+            c.windowZ(17, fy, 7, 12, fy + 2, Blocks.STAINED_GLASS_PANE.white());
         }
 
         // 1 樓演武神龕＋兩側兵器木架／木樁掩體
@@ -539,21 +539,21 @@ final class JapaneseBuildings {
 
         // 千本朱紅鳥居參道 (z=1, 4, 7, 10)＋手水舍石池
         for (int tz : new int[] { 1, 4, 7, 10 }) {
-            c.pillar(-3, 1, 4, tz, Blocks.RED_CONCRETE);
-            c.pillar(3, 1, 4, tz, Blocks.RED_CONCRETE);
-            c.box(-4, 4, tz, 4, 4, tz, Blocks.RED_CONCRETE);
-            c.box(-5, 5, tz, 5, 5, tz, Blocks.BLACK_CONCRETE);
+            c.pillar(-3, 1, 4, tz, Blocks.CONCRETE.red());
+            c.pillar(3, 1, 4, tz, Blocks.CONCRETE.red());
+            c.box(-4, 4, tz, 4, 4, tz, Blocks.CONCRETE.red());
+            c.box(-5, 5, tz, 5, 5, tz, Blocks.CONCRETE.black());
         }
         c.box(-14, 1, 5, -9, 1, 9, Blocks.STONE_BRICK_WALL);
         c.box(-13, 0, 6, -10, 1, 8, Blocks.WATER);
         c.tallCover(9, 6, 14, 6, 1, Blocks.STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
 
         // 主社殿平台＋本殿雙層主體 (z=13..30)＋左右神樂廂房
-        c.walls(-16, 1, 13, 16, 11, 30, Blocks.WHITE_CONCRETE);
-        c.walls(-16, 1, 13, 16, 2, 30, Blocks.RED_CONCRETE);
+        c.walls(-16, 1, 13, 16, 11, 30, Blocks.CONCRETE.white());
+        c.walls(-16, 1, 13, 16, 2, 30, Blocks.CONCRETE.red());
         c.clear(-15, 1, 14, 15, 11, 29);
         c.box(-16, 6, 13, 16, 6, 30, Blocks.SPRUCE_PLANKS);
-        c.cornerPillars(-16, 1, 13, 16, 11, 30, Blocks.RED_CONCRETE);
+        c.cornerPillars(-16, 1, 13, 16, 11, 30, Blocks.CONCRETE.red());
         c.pagodaRoof(-16, 12, 13, 16, 30, 6, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
 
         c.doorway(-2, 1, 13, 5);
@@ -561,21 +561,21 @@ final class JapaneseBuildings {
         c.doorwaySide(-16, 1, 21, 3);
         c.doorwaySide(16, 1, 21, 3);
         for (int fy : new int[] { 2, 8 }) {
-            c.windowX(-13, fy, 13, -5, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowX(5, fy, 13, 13, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowZ(-16, fy, 16, 19, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowZ(16, fy, 16, 19, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
+            c.windowX(-13, fy, 13, -5, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowX(5, fy, 13, 13, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowZ(-16, fy, 16, 19, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowZ(16, fy, 16, 19, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
         }
 
         // 中央挑高拜殿天井 (x=-5..5, z=16..24)＋本殿神壇與授與所櫃檯
         c.box(-5, 6, 16, 5, 11, 24, Blocks.AIR);
-        c.box(-6, 7, 15, 6, 7, 25, Blocks.RED_CONCRETE);
+        c.box(-6, 7, 15, 6, 7, 25, Blocks.CONCRETE.red());
         c.box(-5, 7, 16, 5, 7, 24, Blocks.AIR);
         c.box(-3, 1, 25, 3, 2, 28, Blocks.GOLD_BLOCK);
         c.counter(-12, 16, -8, 16, 1, Blocks.DARK_OAK_PLANKS);
         c.counter(8, 16, 12, 16, 1, Blocks.DARK_OAK_PLANKS);
-        c.tallCover(-12, 25, -8, 25, 1, Blocks.RED_TERRACOTTA, Blocks.SPRUCE_SLAB);
-        c.tallCover(8, 25, 12, 25, 1, Blocks.RED_TERRACOTTA, Blocks.SPRUCE_SLAB);
+        c.tallCover(-12, 25, -8, 25, 1, Blocks.DYED_TERRACOTTA.red(), Blocks.SPRUCE_SLAB);
+        c.tallCover(8, 25, 12, 25, 1, Blocks.DYED_TERRACOTTA.red(), Blocks.SPRUCE_SLAB);
         c.box(-10, 7, 27, -6, 9, 27, Blocks.BOOKSHELF);
         c.box(6, 7, 27, 10, 9, 27, Blocks.BOOKSHELF);
 
@@ -616,17 +616,17 @@ final class JapaneseBuildings {
         for (int[] wing : new int[][] { { -19, -11 }, { 11, 19 } }) {
             int x0 = wing[0], x1 = wing[1];
             c.box(x0, 0, 3, x1, 0, 20, Blocks.SPRUCE_PLANKS);
-            c.walls(x0, 1, 3, x1, 5, 20, Blocks.WHITE_CONCRETE);
+            c.walls(x0, 1, 3, x1, 5, 20, Blocks.CONCRETE.white());
             c.box(x0, 6, 3, x1, 6, 20, Blocks.SPRUCE_PLANKS);
-            c.walls(x0, 7, 3, x1, 11, 20, Blocks.WHITE_CONCRETE);
+            c.walls(x0, 7, 3, x1, 11, 20, Blocks.CONCRETE.white());
             c.cornerPillars(x0, 1, 11, x1, 11, 20, Blocks.DARK_OAK_LOG);
             c.pagodaRoof(x0, 12, 3, x1, 20, 4, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
             int courtX = x0 < 0 ? x1 : x0;
             c.doorwaySide(courtX, 1, 9, 3);
             c.doorway(x0 + 3, 1, 20, 2);
             c.doorway(x0 + 3, 7, 20, 2);
-            c.bedUnit(x0 + 1, 5, x0 + 3, 5, 1, Blocks.GRAY_WOOL, Blocks.WHITE_WOOL);
-            c.bedUnit(x0 + 1, 14, x0 + 3, 14, 1, Blocks.GRAY_WOOL, Blocks.WHITE_WOOL);
+            c.bedUnit(x0 + 1, 5, x0 + 3, 5, 1, Blocks.WOOL.gray(), Blocks.WOOL.white());
+            c.bedUnit(x0 + 1, 14, x0 + 3, 14, 1, Blocks.WOOL.gray(), Blocks.WOOL.white());
             c.counter(x0 + 1, 8, x0 + 3, 8, 7, Blocks.DARK_OAK_PLANKS);
             int stX = x0 < 0 ? x0 + 1 : x1 - 2;
             c.staircaseZ(stX, stX + 1, 0, 6, 12, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
@@ -636,9 +636,9 @@ final class JapaneseBuildings {
 
         // 北翼二層主營房 (x=-19..19, z=21..29, y=0, 6, 12)＋西北角 3 層箭櫓高塔 (x=-19..-11, z=21..29, y=13..19)
         c.box(-19, 0, 21, 19, 0, 29, Blocks.SPRUCE_PLANKS);
-        c.walls(-19, 1, 21, 19, 5, 29, Blocks.WHITE_CONCRETE);
+        c.walls(-19, 1, 21, 19, 5, 29, Blocks.CONCRETE.white());
         c.box(-19, 6, 21, 19, 6, 29, Blocks.SPRUCE_PLANKS);
-        c.walls(-19, 7, 21, 19, 11, 29, Blocks.WHITE_CONCRETE);
+        c.walls(-19, 7, 21, 19, 11, 29, Blocks.CONCRETE.white());
         c.box(-19, 12, 21, 19, 12, 29, Blocks.DEEPSLATE_BRICKS);
         c.parapet(-10, 13, 21, 19, 29, Blocks.DARK_OAK_FENCE, false);
         c.doorway(-2, 1, 21, 5);
@@ -646,7 +646,7 @@ final class JapaneseBuildings {
         c.counter(-4, 24, 4, 24, 1, Blocks.DARK_OAK_PLANKS);
         c.box(-7, 7, 25, 7, 9, 25, Blocks.BOOKSHELF);
 
-        c.walls(-19, 13, 21, -11, 16, 29, Blocks.WHITE_CONCRETE);
+        c.walls(-19, 13, 21, -11, 16, 29, Blocks.CONCRETE.white());
         c.pagodaRoof(-19, 17, 21, -11, 29, 3, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
         c.doorwaySide(-11, 13, 24, 2);
 

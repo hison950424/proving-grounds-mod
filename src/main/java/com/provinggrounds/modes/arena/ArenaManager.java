@@ -7,13 +7,13 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.item.ItemTossEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -24,7 +24,7 @@ import java.util.UUID;
  * 目的: 團隊死鬥／佔點／槍王之王的入口：開局、每 tick、強制結束，並把 Forge 事件轉給目前的模式。
  *   同一時間只會有一個對戰（也不會和大逃殺同時進行）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ArenaManager {
 
     /** 大廳選的對戰設定。 */
@@ -157,7 +157,7 @@ public final class ArenaManager {
 
     /** 重生保護：被保護的人不會受傷，也不能攻擊別人（計畫書 5 的 H2）。 */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onAttack(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
+    public static void onAttack(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
         if (current == null || !(event.getEntity() instanceof ServerPlayer victim)) return;
         if ((current.loadoutOpen() || current.isProtected(victim.getUUID())) && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)
             && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
@@ -184,10 +184,10 @@ public final class ArenaManager {
     // ── 事件 ─────────────────────────────────────────────────────────────────
 
     @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
-        if (current == null || event.isCanceled() || event.getAmount() <= 0) return;
+    public static void onHurt(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event) {
+        if (current == null || event.getInflictedDamage() <= 0) return;
         if (event.getEntity() instanceof ServerPlayer victim && event.getSource().getEntity() instanceof ServerPlayer attacker) {
-            current.recordDamage(victim, attacker, event.getAmount());
+            current.recordDamage(victim, attacker, event.getInflictedDamage());
         }
     }
 
@@ -208,8 +208,7 @@ public final class ArenaManager {
     }
 
     /** 原重生點備份（重生後還原，避免影響大廳）。 */
-    private record SavedRespawn(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim,
-                                @Nullable net.minecraft.core.BlockPos pos, float angle, boolean forced) {}
+    private record SavedRespawn(@Nullable ServerPlayer.RespawnConfig config) {}
     private static final java.util.Map<UUID, SavedRespawn> SAVED_RESPAWN = new java.util.HashMap<>();
 
     /** 修正「團隊模式死亡等待重生時會閃回大廳一瞬間」：把原版重生點暫時設在場內。 */
@@ -218,14 +217,15 @@ public final class ArenaManager {
         if (m == null) return;
         net.minecraft.world.phys.Vec3 t = m.respawnTargetFor(victim.getUUID());
         if (t == null) return;
-        SAVED_RESPAWN.putIfAbsent(victim.getUUID(), new SavedRespawn(victim.getRespawnDimension(),
-            victim.getRespawnPosition(), victim.getRespawnAngle(), victim.isRespawnForced()));
-        victim.setRespawnPosition(m.arenaDimension(), net.minecraft.core.BlockPos.containing(t), victim.getYRot(), true, false);
+        SAVED_RESPAWN.putIfAbsent(victim.getUUID(), new SavedRespawn(victim.getRespawnConfig()));
+        victim.setRespawnPosition(new ServerPlayer.RespawnConfig(
+            net.minecraft.world.level.storage.LevelData.RespawnData.of(m.arenaDimension(), net.minecraft.core.BlockPos.containing(t), victim.getYRot(), victim.getXRot()),
+            true), false);
     }
 
     private static void restoreRespawn(ServerPlayer p) {
         SavedRespawn s = SAVED_RESPAWN.remove(p.getUUID());
-        if (s != null) p.setRespawnPosition(s.dim(), s.pos(), s.angle(), s.forced(), false);
+        if (s != null) p.setRespawnPosition(s.config(), false);
     }
 
     @SubscribeEvent
@@ -261,7 +261,7 @@ public final class ArenaManager {
         if (!p.getInventory().add(back)) {
             // 背包放不下：直接生成只有本人撿得起來的掉落物。
             // 不可以呼叫 p.drop()，它會再觸發一次丟棄事件、無限循環讓伺服器當機（StackOverflowError）
-            net.minecraft.world.entity.item.ItemEntity left = p.spawnAtLocation(back);
+            net.minecraft.world.entity.item.ItemEntity left = p.spawnAtLocation(p.level(), back);
             if (left != null) left.setTarget(p.getUUID());
         }
         p.inventoryMenu.broadcastChanges();
@@ -269,9 +269,9 @@ public final class ArenaManager {
 
     /** 撿取物品過濾：團隊死鬥／佔點禁止撿非本職業限定槍械；槍王之王丟出的槍除了自己以外不能撿。 */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onPickup(net.minecraftforge.event.entity.player.EntityItemPickupEvent event) {
-        if (current == null || !(event.getEntity() instanceof ServerPlayer p)) return;
-        if (current.handlePickup(p, event.getItem())) event.setCanceled(true);
+    public static void onPickup(net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre event) {
+        if (current == null || !(event.getPlayer() instanceof ServerPlayer p)) return;
+        if (current.handlePickup(p, event.getItemEntity())) event.setCanPickup(net.minecraft.util.TriState.FALSE);
     }
 
     /** 掉落物：佔點死亡不噴裝也不產墓碑（全部取消）；其他模式不掉無限彈藥箱。 */

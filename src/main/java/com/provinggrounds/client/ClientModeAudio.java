@@ -6,7 +6,7 @@ import com.provinggrounds.network.TacticalAudioPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -74,7 +74,7 @@ public final class ClientModeAudio {
         }
         if (p.knock()) {
             float knockPitch = p.headshot() ? 1.02f : 0.92f;
-            playTracked(SoundEvents.SHIELD_BREAK, knockPitch, Math.min(0.68f, vol * 0.85f), true);
+            playTracked(SoundEvents.SHIELD_BREAK.value(), knockPitch, Math.min(0.68f, vol * 0.85f), true);
             playTracked(SoundEvents.NOTE_BLOCK_PLING.value(), 0.90f, Math.min(0.72f, vol * 0.92f), true);
             return;
         }
@@ -88,7 +88,7 @@ public final class ClientModeAudio {
         }
     }
 
-    public static void playServerEvent(byte kind, ResourceLocation soundId, float requestedVol) {
+    public static void playServerEvent(byte kind, Identifier soundId, float requestedVol) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.getSoundManager() == null) return;
         switch (kind) {
@@ -128,7 +128,7 @@ public final class ClientModeAudio {
         if (trackForCutoff) track(mc, inst);
     }
 
-    private static void playTrackedId(ResourceLocation id, SoundSource src, float pitch, float vol, boolean trackForCutoff) {
+    private static void playTrackedId(Identifier id, SoundSource src, float pitch, float vol, boolean trackForCutoff) {
         Minecraft mc = Minecraft.getInstance();
         SimpleSoundInstance inst = new SimpleSoundInstance(
             id, src, vol, pitch, SoundInstance.createUnseededRandom(), false, 0,

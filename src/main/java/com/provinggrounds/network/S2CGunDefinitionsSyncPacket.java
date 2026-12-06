@@ -1,10 +1,16 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.gun.AttachmentDefinition;
 import com.provinggrounds.gun.GunDefinitionRegistry;
 import com.provinggrounds.gun.WeaponDefinition;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,9 +23,18 @@ import java.util.function.Supplier;
 public record S2CGunDefinitionsSyncPacket(
     Map<String, WeaponDefinition> weapons,
     Map<String, AttachmentDefinition> attachments
-) {
+) implements CustomPacketPayload {
 
-    public static void encode(S2CGunDefinitionsSyncPacket pkt, FriendlyByteBuf buf) {
+    public static final CustomPacketPayload.Type<S2CGunDefinitionsSyncPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "s2_c_gun_definitions_sync"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CGunDefinitionsSyncPacket> STREAM_CODEC =
+        CustomPacketPayload.codec(S2CGunDefinitionsSyncPacket::encode, S2CGunDefinitionsSyncPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
+
+    public static void encode(S2CGunDefinitionsSyncPacket pkt, RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(pkt.weapons.size());
         for (WeaponDefinition w : pkt.weapons.values()) {
             w.toBuffer(buf);
@@ -30,7 +45,7 @@ public record S2CGunDefinitionsSyncPacket(
         }
     }
 
-    public static S2CGunDefinitionsSyncPacket decode(FriendlyByteBuf buf) {
+    public static S2CGunDefinitionsSyncPacket decode(RegistryFriendlyByteBuf buf) {
         int wc = buf.readVarInt();
         Map<String, WeaponDefinition> weapons = new LinkedHashMap<>(wc);
         for (int i = 0; i < wc; i++) {
@@ -46,8 +61,7 @@ public record S2CGunDefinitionsSyncPacket(
         return new S2CGunDefinitionsSyncPacket(weapons, attachments);
     }
 
-    public static void handle(S2CGunDefinitionsSyncPacket pkt, Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> GunDefinitionRegistry.applySync(pkt.weapons(), pkt.attachments()));
-        ctx.get().setPacketHandled(true);
-    }
+    public static void handle(S2CGunDefinitionsSyncPacket pkt, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> GunDefinitionRegistry.applySync(pkt.weapons(), pkt.attachments()));
+}
 }

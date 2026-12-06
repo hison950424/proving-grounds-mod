@@ -1,7 +1,7 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.ProvingGroundsMod;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.AreaEffectCloud;
@@ -10,10 +10,10 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +26,7 @@ import java.util.List;
  *       開局當下沒載入的區塊清不到：用局號標記，比賽中從存檔載入、局號不符的掉落物一律不放進世界。
  * 執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MatchStartCleanup {
 
     private static final String TAG = "pg_match";
@@ -59,7 +59,7 @@ public final class MatchStartCleanup {
         if (event.getLevel().isClientSide() || matchId == 0 || !(event.getEntity() instanceof ItemEntity item)) return;
         if (!GameManager.get().isInGame()) return;
         if (event.loadedFromDisk()) {
-            if (item.getPersistentData().getLong(TAG) != matchId) event.setCanceled(true); // 開局前就躺在地上的舊掉落物
+            if (item.getPersistentData().getLongOr(TAG, 0L) != matchId) event.setCanceled(true); // 開局前就躺在地上的舊掉落物
         } else {
             item.getPersistentData().putLong(TAG, matchId);
         }

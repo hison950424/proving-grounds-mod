@@ -2,6 +2,7 @@ package com.provinggrounds.special;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.core.BlockProtection;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.events.BulletHitEvents;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.ai.AiPlayer;
@@ -12,9 +13,13 @@ import com.provinggrounds.network.SpecialFxPacket;
 import com.provinggrounds.special.entity.SpecialProjectile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.PowerParticleOption;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
@@ -41,17 +46,15 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.living.LivingFallEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.joml.Vector3f;
+import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -63,7 +66,7 @@ import java.util.*;
  *   效果到期自動還原；死亡、登出、回合清理（SpecialWorld.cleanup）時再強制清一次。
  *   AI 是 ServerPlayer，走同一套；只有靠客戶端產生的部分在 modes/br/ai/AiSpecialEffects 另外做。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class Plan15Specials {
 
     private Plan15Specials() {}
@@ -76,8 +79,8 @@ public final class Plan15Specials {
     private static final double SNOW_RADIUS = 50, ACID_RADIUS = 35, DRAGON_RADIUS = 3.5, AIM_RANGE = 50;
     private static final float DRAGON_DAMAGE = 6f, ACID_DAMAGE = 2f;
 
-    private static final UUID HEALTH_MOD = UUID.fromString("5b0e6b8e-9d1a-4b57-9f0b-1c7a3f2d9e01");
-    private static final UUID SPEED_MOD = UUID.fromString("5b0e6b8e-9d1a-4b57-9f0b-1c7a3f2d9e02");
+    private static final Identifier HEALTH_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "size_health");
+    private static final Identifier SPEED_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "size_speed");
 
     // ── 狀態 ─────────────────────────────────────────────────────────────────
     private record Zone(ServerLevel level, SpecialType kind, Vec3 center, long end, @Nullable UUID owner) {}
@@ -113,13 +116,13 @@ public final class Plan15Specials {
     }
     private static final Map<UUID, Dash> DASHES = new HashMap<>();
 
-    private static List<MobEffect> effects() {
-        return List.of(SpecialRegistry.HYPERSENSE.get(), SpecialRegistry.FLOOR_LOCK.get(), SpecialRegistry.GIANT.get(),
-            SpecialRegistry.SHRUNK.get(), SpecialRegistry.BLIZZARD.get(), SpecialRegistry.AIMBOT.get(), SpecialRegistry.SERVER_LAG.get());
+    private static List<Holder<MobEffect>> effects() {
+        return List.of(SpecialRegistry.HYPERSENSE, SpecialRegistry.FLOOR_LOCK, SpecialRegistry.GIANT,
+            SpecialRegistry.SHRUNK, SpecialRegistry.BLIZZARD, SpecialRegistry.AIMBOT, SpecialRegistry.SERVER_LAG);
     }
 
     private static void msg(ServerPlayer p, String text, ChatFormatting color) {
-        p.displayClientMessage(Component.literal(text).withStyle(color), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(color));
     }
 
     private static void sound(LivingEntity p, net.minecraft.sounds.SoundEvent s, float volume, float pitch) {
@@ -151,8 +154,8 @@ public final class Plan15Specials {
 
     // 1. 高敏手感好
     private static boolean highSensitivity(ServerPlayer p) {
-        for (LivingEntity t : Targets.around(p.serverLevel(), p.position(), 20)) {
-            Engines.effect(t, SpecialRegistry.HYPERSENSE.get(), HYPER_TICKS, 0);
+        for (LivingEntity t : Targets.around(p.level(), p.position(), 20)) {
+            Engines.effect(t, SpecialRegistry.HYPERSENSE, HYPER_TICKS, 0);
             Targets.msg(t, "高敏手感好！靈敏度拉到最高", ChatFormatting.YELLOW);
         }
         sound(p, SoundEvents.NOTE_BLOCK_CHIME.value(), 1.2f, 2.0f);
@@ -163,7 +166,7 @@ public final class Plan15Specials {
     private static boolean floorLook(ServerPlayer p) {
         LivingEntity t = Targets.nearestEnemy(p, 20);
         if (t != null) {
-            Engines.effect(t, SpecialRegistry.FLOOR_LOCK.get(), FLOOR_TICKS, 0);
+            Engines.effect(t, SpecialRegistry.FLOOR_LOCK, FLOOR_TICKS, 0);
             t.setXRot(90f);
             Targets.msg(t, "ㄟ你踩到...地板了", ChatFormatting.YELLOW);
             sound(t, SoundEvents.MUD_STEP, 1.2f, 0.8f);
@@ -187,24 +190,24 @@ public final class Plan15Specials {
         modifier(p.getAttribute(Attributes.MOVEMENT_SPEED), SPEED_MOD, giant ? -0.5 : 2.0);
         if (giant) p.setHealth(p.getMaxHealth());
         else p.setHealth(Math.max(1f, oldHealth / Math.max(1f, oldMax) * p.getMaxHealth()));
-        Engines.effect(p, giant ? SpecialRegistry.GIANT.get() : SpecialRegistry.SHRUNK.get(), SIZE_TICKS, 0);
+        Engines.effect(p, giant ? SpecialRegistry.GIANT : SpecialRegistry.SHRUNK, SIZE_TICKS, 0);
         p.refreshDimensions();
-        syncSizes(p.server);
+        syncSizes(p.level().getServer());
         sound(p, giant ? SoundEvents.ENDER_DRAGON_GROWL : SoundEvents.BEACON_DEACTIVATE, 1.5f, giant ? 0.8f : 2.0f);
         if (giant) giantBlast(p);
         return true;
     }
 
-    private static void modifier(@Nullable AttributeInstance a, UUID id, double amount) {
+    private static void modifier(@Nullable AttributeInstance a, Identifier id, double amount) {
         if (a == null) return;
         a.removeModifier(id);
         // 暫時性屬性：不會寫進存檔
-        a.addTransientModifier(new AttributeModifier(id, "provinggrounds_size", amount, AttributeModifier.Operation.MULTIPLY_TOTAL));
+        a.addTransientModifier(new AttributeModifier(id, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     /** 巨大化瞬間：大逃殺炸掉半徑 15 格內腳下地板以上的方塊；所有模式都把附近敵人震飛。 */
     private static void giantBlast(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Vec3 c = p.position();
         if (BlockProtection.giantMayBreak()) {
             int floor = Mth.ceil(c.y - 0.01);
@@ -224,7 +227,7 @@ public final class Plan15Specials {
         int minY = Math.max(Mth.ceil(p.getY() - 0.01), Mth.floor(box.minY));
         for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(box.minX), minY, Mth.floor(box.minZ),
                 Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
-            BlockProtection.clearForGiant(p.serverLevel(), pos);
+            BlockProtection.clearForGiant(p.level(), pos);
         }
     }
 
@@ -240,23 +243,23 @@ public final class Plan15Specials {
         AttributeInstance h = p.getAttribute(Attributes.MAX_HEALTH), v = p.getAttribute(Attributes.MOVEMENT_SPEED);
         if (h != null) h.removeModifier(HEALTH_MOD);
         if (v != null) v.removeModifier(SPEED_MOD);
-        p.removeEffect(SpecialRegistry.GIANT.get());
-        p.removeEffect(SpecialRegistry.SHRUNK.get());
+        p.removeEffect(SpecialRegistry.GIANT);
+        p.removeEffect(SpecialRegistry.SHRUNK);
         p.refreshDimensions();
         if (p.isAlive()) {
             if (heal) p.setHealth(p.getMaxHealth());
             else if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
             // 變回正常大小時卡在方塊裡：先推到半徑 3 格、上方 2 格內最近的空位，找不到才回到最後一個站得下的位置（V-02）
-            if (!p.isSpectator() && !standsAt(p.serverLevel(), p.position())) {
-                Vec3 spot = EntityScaleManager.findSafeSpot(p.serverLevel(), p.position());
-                if (spot == null && standsAt(p.serverLevel(), s.safe)) spot = s.safe;
+            if (!p.isSpectator() && !standsAt(p.level(), p.position())) {
+                Vec3 spot = EntityScaleManager.findSafeSpot(p.level(), p.position());
+                if (spot == null && standsAt(p.level(), s.safe)) spot = s.safe;
                 if (spot != null) p.teleportTo(spot.x, spot.y, spot.z);
             }
             EntityScaleManager.grantInWallImmunity(p); // 1 秒窒息免疫
             p.fallDistance = 0;
             SpecialWorld.noFallFor(p, 100);
         }
-        syncSizes(p.server);
+        syncSizes(p.level().getServer());
     }
 
     /** 這位玩家目前的體型倍率（伺服器端）。 */
@@ -283,7 +286,7 @@ public final class Plan15Specials {
 
     // 6、14. 範圍區域（暴雪、酸雨）
     private static boolean zone(ServerPlayer p, SpecialType kind, int ticks) {
-        ZONES.add(new Zone(p.serverLevel(), kind, p.position(), p.server.getTickCount() + (long) ticks, p.getUUID()));
+        ZONES.add(new Zone(p.level(), kind, p.position(), p.level().getServer().getTickCount() + (long) ticks, p.getUUID()));
         if (kind == SpecialType.SNOW_STORM) sound(p, SoundEvents.POWDER_SNOW_BREAK, 2f, 0.5f);
         else sound(p, SoundEvents.LIGHTNING_BOLT_THUNDER, 1.5f, 1.4f);
         return true;
@@ -303,7 +306,7 @@ public final class Plan15Specials {
     private static void push(ServerPlayer p, Dash d) {
         BulletHitEvents.allow(p); // 自己的移動
         p.setDeltaMovement(d.dir.x * DASH_SPEED, Math.max(0, p.getDeltaMovement().y), d.dir.z * DASH_SPEED);
-        p.hurtMarked = true;
+        p.needsSync = true;
         p.fallDistance = 0;
         d.left--;
     }
@@ -319,7 +322,7 @@ public final class Plan15Specials {
             if (en.getValue().left <= 0) { // 衝完：把速度收掉，不要多滑出去
                 BulletHitEvents.allow(p);
                 p.setDeltaMovement(en.getValue().dir.x * 0.2, p.getDeltaMovement().y, en.getValue().dir.z * 0.2);
-                p.hurtMarked = true;
+                p.needsSync = true;
                 it.remove();
                 continue;
             }
@@ -329,7 +332,7 @@ public final class Plan15Specials {
 
     // 11. 鉤索
     private static boolean grapple(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
         BlockHitResult wall = level.clip(new ClipContext(eye, eye.add(look.scale(15)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
         double reach = wall.getType() == HitResult.Type.MISS ? 15 : eye.distanceTo(wall.getLocation());
@@ -373,7 +376,7 @@ public final class Plan15Specials {
 
     // 12. 這不是外掛?
     private static boolean aimbot(ServerPlayer p) {
-        Engines.effect(p, SpecialRegistry.AIMBOT.get(), AIMBOT_TICKS, 0);
+        Engines.effect(p, SpecialRegistry.AIMBOT, AIMBOT_TICKS, 0);
         msg(p, "7 秒內開鏡自動鎖頭", ChatFormatting.GOLD);
         sound(p, SoundEvents.BEACON_POWER_SELECT, 1f, 2f);
         return true;
@@ -382,14 +385,14 @@ public final class Plan15Specials {
     /** 自瞄目標：50 格內最近的敵人（無視牆壁）。沒有自瞄效果回傳 null。 */
     @Nullable
     public static LivingEntity aimTarget(ServerPlayer p) {
-        return p.hasEffect(SpecialRegistry.AIMBOT.get()) ? Targets.nearestEnemy(p, AIM_RANGE) : null;
+        return p.hasEffect(SpecialRegistry.AIMBOT) ? Targets.nearestEnemy(p, AIM_RANGE) : null;
     }
 
     // 13. 你的褲子脫線鉤到我的鞋子了
     private static boolean shoelace(ServerPlayer p) {
         LivingEntity t = Targets.nearestEnemy(p, 45);
         if (t != null) { // 沒有敵人也能使用（不提示有沒有鉤到人以外的資訊）
-            TRACES.put(p.getUUID(), new Trace(t.getUUID(), p.server.getTickCount() + (long) TRACE_TICKS));
+            TRACES.put(p.getUUID(), new Trace(t.getUUID(), p.level().getServer().getTickCount() + (long) TRACE_TICKS));
             msg(p, "線鉤到 " + t.getName().getString() + " 的鞋子了", ChatFormatting.GOLD);
         }
         sound(p, SoundEvents.TRIPWIRE_ATTACH, 1.2f, 1.2f);
@@ -401,7 +404,7 @@ public final class Plan15Specials {
     public static LivingEntity traced(ServerPlayer p) {
         Trace tr = TRACES.get(p.getUUID());
         if (tr == null) return null;
-        LivingEntity t = Targets.find(p.serverLevel(), tr.target);
+        LivingEntity t = Targets.find(p.level(), tr.target);
         return t != null && t.isAlive() && !t.isSpectator() && t.level() == p.level() ? t : null;
     }
 
@@ -410,13 +413,13 @@ public final class Plan15Specials {
             Map.Entry<UUID, Trace> en = it.next();
             Trace tr = en.getValue();
             ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
-            LivingEntity t = p == null ? null : Targets.find(p.serverLevel(), tr.target);
+            LivingEntity t = p == null ? null : Targets.find(p.level(), tr.target);
             if (now >= tr.end || p == null || t == null || !p.isAlive() || !t.isAlive() || t.isSpectator() || p.level() != t.level()) {
                 it.remove();
                 continue;
             }
             if (p instanceof AiPlayer) continue; // AI 直接拿到位置，不用畫
-            ServerLevel level = p.serverLevel();
+            ServerLevel level = p.level();
             long left = tr.end - now;
             if (left % 20 == 19 || tr.path.isEmpty()) tr.path = AiRoute.walkable(level, p.position(), t.position()); // 每秒重算一次路線
             List<Vec3> line = tr.path.isEmpty() ? groundLine(level, p.position(), t.position()) : tr.path;
@@ -453,13 +456,13 @@ public final class Plan15Specials {
 
     // 15. 欸伺服器卡了
     private static boolean serverLag(ServerPlayer p) {
-        long end = p.server.getTickCount() + (long) LAG_TICKS;
-        for (LivingEntity v : Targets.around(p.serverLevel(), p.position(), 128)) { // 附近的村民也一起卡
-            if (!(v instanceof net.minecraft.world.entity.npc.AbstractVillager) || LAGS.containsKey(v.getUUID())) continue;
-            LAGS.put(v.getUUID(), new Lag(p.serverLevel(), v.position(), v.getYRot(), v.getXRot(), drift(v), end));
-            Engines.effect(v, SpecialRegistry.SERVER_LAG.get(), LAG_TICKS + 10, 0);
+        long end = p.level().getServer().getTickCount() + (long) LAG_TICKS;
+        for (LivingEntity v : Targets.around(p.level(), p.position(), 128)) { // 附近的村民也一起卡
+            if (!(v instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) || LAGS.containsKey(v.getUUID())) continue;
+            LAGS.put(v.getUUID(), new Lag(p.level(), v.position(), v.getYRot(), v.getXRot(), drift(v), end));
+            Engines.effect(v, SpecialRegistry.SERVER_LAG, LAG_TICKS + 10, 0);
         }
-        for (ServerPlayer t : p.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer t : p.level().getServer().getPlayerList().getPlayers()) {
             if (!t.isAlive() || t.isSpectator() || LAGS.containsKey(t.getUUID())) continue;
             if (t != p && !Engines.inCombat(t)) continue; // 大廳裡的人不受影響
             var br = BattleRoyaleMode.get();
@@ -468,8 +471,8 @@ public final class Plan15Specials {
             BattleRoyaleMode.get().interruptProgress(t);
             t.stopUsingItem();
             t.closeContainer();
-            LAGS.put(t.getUUID(), new Lag(t.serverLevel(), t.position(), t.getYRot(), t.getXRot(), drift, end));
-            Engines.effect(t, SpecialRegistry.SERVER_LAG.get(), LAG_TICKS + 10, 0);
+            LAGS.put(t.getUUID(), new Lag(t.level(), t.position(), t.getYRot(), t.getXRot(), drift, end));
+            Engines.effect(t, SpecialRegistry.SERVER_LAG, LAG_TICKS + 10, 0);
         }
         sound(p, SoundEvents.BEACON_DEACTIVATE, 1.5f, 0.5f);
         return true;
@@ -500,16 +503,16 @@ public final class Plan15Specials {
             Lag l = en.getValue();
             LivingEntity p = Targets.find(l.level, en.getKey());
             // 效果中途不見（死亡重生、回合重置…）就放棄回溯，不要把人傳回舊位置
-            if (p == null || !p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.SERVER_LAG.get())) {
-                if (p != null) p.removeEffect(SpecialRegistry.SERVER_LAG.get());
+            if (p == null || !p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.SERVER_LAG)) {
+                if (p != null) p.removeEffect(SpecialRegistry.SERVER_LAG);
                 it.remove();
                 continue;
             }
             if (now < l.end) continue;
             it.remove();
-            p.removeEffect(SpecialRegistry.SERVER_LAG.get());
+            p.removeEffect(SpecialRegistry.SERVER_LAG);
             if (p.isPassenger()) p.stopRiding();
-            if (p instanceof ServerPlayer sp) sp.teleportTo(l.level, l.pos.x, l.pos.y, l.pos.z, l.yaw, l.pitch);
+            if (p instanceof ServerPlayer sp) PgServerCompat.teleport(sp, l.level, l.pos.x, l.pos.y, l.pos.z, l.yaw, l.pitch);
             else Targets.teleport(p, l.pos, l.yaw, l.pitch);
             p.setYHeadRot(l.yaw);
             p.setDeltaMovement(Vec3.ZERO);
@@ -526,7 +529,7 @@ public final class Plan15Specials {
     private static boolean bomb(ServerPlayer p) {
         SpecialProjectile b = BOMBS.remove(p.getUUID());
         if (b != null && !b.isRemoved() && b.level() == p.level()) {
-            detonate(p.serverLevel(), b.position());
+            detonate(p.level(), b.position());
             b.discard();
         } else {
             BOMBS.put(p.getUUID(), SpecialProjectile.throwFrom(p, SpecialType.BOMB_PACK, 1.1f));
@@ -552,7 +555,7 @@ public final class Plan15Specials {
             flat = flat.lengthSqr() < 1.0e-4 ? Vec3.ZERO : flat.normalize();
             BulletHitEvents.allow(t);
             t.setDeltaMovement(flat.x * 2.0, 1.0, flat.z * 2.0);
-            t.hurtMarked = true;
+            t.needsSync = true;
         }
         level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1f, 1.5f);
     }
@@ -580,7 +583,7 @@ public final class Plan15Specials {
         breath.setDuration(DRAGON_TICKS);
         breath.setWaitTime(0);
         breath.setRadiusPerTick(0f);
-        breath.setParticle(net.minecraft.core.particles.ParticleTypes.DRAGON_BREATH);
+        breath.setCustomParticle(PowerParticleOption.create(ParticleTypes.DRAGON_BREATH, 1.0f));
         if (owner != null) breath.setOwner(owner);
         level.addFreshEntity(breath);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.DRAGON_FIREBALL_EXPLODE, SoundSource.PLAYERS, 1.5f, 1f);
@@ -595,7 +598,7 @@ public final class Plan15Specials {
     /** AI 用：腳下是不是（或快要踩進）龍息火場。 */
     public static boolean inDragonFire(ServerPlayer p, double margin) {
         for (Zone z : ZONES) {
-            if (z.kind == SpecialType.DRAGON_BOMB && inside(z, p.serverLevel(), p.position(), DRAGON_RADIUS + margin)
+            if (z.kind == SpecialType.DRAGON_BOMB && inside(z, p.level(), p.position(), DRAGON_RADIUS + margin)
                 && Math.abs(p.getY() - z.center.y) < 3) return true;
         }
         return false;
@@ -612,7 +615,7 @@ public final class Plan15Specials {
     /** AI 用：在不在硫酸雨範圍內（不管有沒有屋頂）。 */
     public static boolean inAcidZone(ServerPlayer p) {
         for (Zone z : ZONES) {
-            if (z.kind == SpecialType.ACID_RAIN && inside(z, p.serverLevel(), p.position(), ACID_RADIUS)) return true;
+            if (z.kind == SpecialType.ACID_RAIN && inside(z, p.level(), p.position(), ACID_RADIUS)) return true;
         }
         return false;
     }
@@ -631,8 +634,8 @@ public final class Plan15Specials {
                 if (left % 5 != 0) continue;
                 for (LivingEntity t : Targets.around(level, c, AREA_RADIUS)) {
                     // 緩速 IV 1 秒（走出去 1 秒內解除）；反胃要夠長畫面才看得出來
-                    t.addEffect(stink ? new MobEffectInstance(MobEffects.CONFUSION, 100, 9, false, false, true)
-                        : new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 3, false, false, true));
+                    t.addEffect(stink ? new MobEffectInstance(MobEffects.NAUSEA, 100, 9, false, false, true)
+                        : new MobEffectInstance(MobEffects.SLOWNESS, 20, 3, false, false, true));
                 }
             } else if (z.kind == SpecialType.DRAGON_BOMB) {
                 if (left % 10 == 0) ZoneFx.zone(level, c, ZoneFx.DISC, DRAGON_RADIUS, 0, ZoneFx.ORANGE, 12);
@@ -647,7 +650,7 @@ public final class Plan15Specials {
                 if (left % 5 != 0) continue;
                 for (LivingEntity t : Targets.all(level)) {
                     if (inside(z, level, t.position(), SNOW_RADIUS)) {
-                        Engines.effect(t, SpecialRegistry.BLIZZARD.get(), 12, 0);
+                        Engines.effect(t, SpecialRegistry.BLIZZARD, 12, 0);
                     }
                 }
             } else if (z.kind == SpecialType.ACID_RAIN) {
@@ -662,10 +665,10 @@ public final class Plan15Specials {
         }
     }
 
-    private static final ParticleOptions STINK_DUST = new DustParticleOptions(new Vector3f(0.55f, 0.5f, 0.1f), 3f);
-    private static final ParticleOptions SLOW_DUST = new DustParticleOptions(new Vector3f(0.45f, 0.55f, 0.75f), 2.5f);
-    private static final ParticleOptions ACID_DROP = new DustParticleOptions(new Vector3f(0.45f, 1f, 0.1f), 0.9f);
-    private static final ParticleOptions ACID_CLOUD = new DustParticleOptions(new Vector3f(0.18f, 0.24f, 0.14f), 4f);
+    private static final ParticleOptions STINK_DUST = new DustParticleOptions(ARGB.colorFromFloat(1f, 0.55f, 0.5f, 0.1f), 3f);
+    private static final ParticleOptions SLOW_DUST = new DustParticleOptions(ARGB.colorFromFloat(1f, 0.45f, 0.55f, 0.75f), 2.5f);
+    private static final ParticleOptions ACID_DROP = new DustParticleOptions(ARGB.colorFromFloat(1f, 0.45f, 1f, 0.1f), 0.9f);
+    private static final ParticleOptions ACID_CLOUD = new DustParticleOptions(ARGB.colorFromFloat(1f, 0.18f, 0.24f, 0.14f), 4f);
 
     // ═════════════════════════════════════════════════════════════════════════
     // 每 tick（SpecialWorld.tick 呼叫）
@@ -681,7 +684,7 @@ public final class Plan15Specials {
         BOMBS.values().removeIf(Entity::isRemoved);
         if (now % 2 == 0) {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (p instanceof AiPlayer || !p.hasEffect(SpecialRegistry.AIMBOT.get())) continue;
+                if (p instanceof AiPlayer || !p.hasEffect(SpecialRegistry.AIMBOT)) continue;
                 LivingEntity t = aimTarget(p);
                 PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.AIM_TARGET, t == null ? 0 : t.getId() + 1, 0));
             }
@@ -701,10 +704,10 @@ public final class Plan15Specials {
             Size s = SIZES.get(id);
             if (!p.isAlive() || p.isSpectator() || BattleRoyaleMode.get().isDowned(id)) {
                 restoreSize(p, false);
-            } else if (!p.hasEffect(SpecialRegistry.GIANT.get()) && !p.hasEffect(SpecialRegistry.SHRUNK.get())) {
+            } else if (!p.hasEffect(SpecialRegistry.GIANT) && !p.hasEffect(SpecialRegistry.SHRUNK)) {
                 restoreSize(p, true); // 時間到
             } else {
-                if (now % 5 == 0 && standsAt(p.serverLevel(), p.position())) s.safe = p.position();
+                if (now % 5 == 0 && standsAt(p.level(), p.position())) s.safe = p.position();
                 if (s.scale > 1.5f && now % 2 == 0) giantClear(p);
             }
         }
@@ -721,16 +724,14 @@ public final class Plan15Specials {
         if (!(event.getEntity() instanceof Player p) || p.level() == null) return;
         float f = EntityScaleManager.bodyScale(p);
         if (f == 1f) return;
-        float eye = event.getNewEyeHeight();
         event.setNewSize(event.getNewSize().scale(f));
-        event.setNewEyeHeight(eye * f);
     }
 
     /** 縮小化：跳躍初速度 +200%（兩端）。 */
     @SubscribeEvent
     public static void onJump(LivingEvent.LivingJumpEvent event) {
         LivingEntity e = event.getEntity();
-        if (!e.hasEffect(SpecialRegistry.SHRUNK.get())) return;
+        if (!e.hasEffect(SpecialRegistry.SHRUNK)) return;
         Vec3 v = e.getDeltaMovement();
         e.setDeltaMovement(v.x, v.y * 3.0, v.z);
     }
@@ -738,12 +739,12 @@ public final class Plan15Specials {
     @SubscribeEvent
     public static void onFall(LivingFallEvent event) {
         LivingEntity e = event.getEntity();
-        if (e.hasEffect(SpecialRegistry.SHRUNK.get()) || e.hasEffect(SpecialRegistry.GIANT.get())) event.setCanceled(true);
+        if (e.hasEffect(SpecialRegistry.SHRUNK) || e.hasEffect(SpecialRegistry.GIANT)) event.setCanceled(true);
     }
 
     @SubscribeEvent
-    public static void onAttack(LivingAttackEvent event) {
-        if (event.getSource().is(DamageTypes.IN_WALL) && (event.getEntity().hasEffect(SpecialRegistry.GIANT.get()) || EntityScaleManager.inWallImmune(event.getEntity()))) event.setCanceled(true);
+    public static void onAttack(LivingIncomingDamageEvent event) {
+        if (event.getSource().is(DamageTypes.IN_WALL) && (event.getEntity().hasEffect(SpecialRegistry.GIANT) || EntityScaleManager.inWallImmune(event.getEntity()))) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -765,7 +766,7 @@ public final class Plan15Specials {
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
-        if (!SIZES.containsKey(p.getUUID())) for (MobEffect e : effects()) p.removeEffect(e); // 伺服器重開前殘留的
+        if (!SIZES.containsKey(p.getUUID())) for (Holder<MobEffect> e : effects()) p.removeEffect(e); // 伺服器重開前殘留的
         PGNetwork.sendTo(p, new SizeSyncPacket(scaleMap()));
     }
 
@@ -778,7 +779,7 @@ public final class Plan15Specials {
         TRACES.remove(p.getUUID());
         SpecialProjectile b = BOMBS.remove(p.getUUID());
         if (b != null) b.discard();
-        for (MobEffect e : effects()) p.removeEffect(e);
+        for (Holder<MobEffect> e : effects()) p.removeEffect(e);
     }
 
     static void cleanup(MinecraftServer server) {
@@ -790,7 +791,7 @@ public final class Plan15Specials {
         BOMBS.clear();
         for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
             restoreSize(p, true);
-            for (MobEffect e : effects()) p.removeEffect(e);
+            for (Holder<MobEffect> e : effects()) p.removeEffect(e);
         }
         SIZES.clear();
         EntityScaleManager.clearAll();

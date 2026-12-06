@@ -49,7 +49,7 @@ import java.util.Locale;
 public class PGCommand {
 
     private static final String PREFIX = "[PG] ";
-    private static final java.util.function.Predicate<CommandSourceStack> OP = src -> src.hasPermission(2);
+    private static final java.util.function.Predicate<CommandSourceStack> OP = com.provinggrounds.core.PgServerCompat::hasOp;
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
@@ -170,7 +170,7 @@ public class PGCommand {
         for (var t : com.provinggrounds.item.AdminToolItem.Tool.values()) {
             if (!name.equals("all") && !name.equals(t.id)) continue;
             var stack = new net.minecraft.world.item.ItemStack(com.provinggrounds.registry.PGBlocks.ADMIN_TOOLS.get(t).get());
-            if (!p.getInventory().add(stack)) p.drop(stack, false);
+            if (!p.getInventory().add(stack)) com.provinggrounds.core.PgServerCompat.dropItem(p, stack, false);
             given++;
         }
         if (given == 0) {
@@ -758,7 +758,7 @@ public class PGCommand {
             StringBuilder names = new StringBuilder();
             for (ServerPlayer p : TeamManager.get().getTeamPlayers(t, src.getServer())) {
                 if (names.length() > 0) names.append("、");
-                names.append(p.getGameProfile().getName());
+                names.append(p.getGameProfile().name());
             }
             if (names.length() == 0) continue;
             src.sendSuccess(() -> Component.literal("  " + t.displayName + "：").withStyle(t.color)
@@ -838,14 +838,14 @@ public class PGCommand {
         PlayerDataManager.PlayerStats s = PlayerDataManager.get().getStats(target);
         int lv = s.getLevel();
         ok(src, String.format("%s：Lv.%d（XP %d / 下一級 %d）｜擊殺 %d 死亡 %d 助攻 %d｜K/D %.2f｜勝場 %d",
-            target.getGameProfile().getName(), lv, s.xp, PlayerDataManager.xpForNextLevel(lv),
+            target.getGameProfile().name(), lv, s.xp, PlayerDataManager.xpForNextLevel(lv),
             s.kills, s.deaths, s.assists, s.getKD(), s.wins), false);
         return 1;
     }
 
     private static int showRank(CommandSourceStack src, ServerPlayer target) {
         PlayerDataManager.PlayerStats s = PlayerDataManager.get().getStats(target);
-        src.sendSuccess(() -> Component.literal("── " + target.getGameProfile().getName() + " 競技排位段位 ──")
+        src.sendSuccess(() -> Component.literal("── " + target.getGameProfile().name() + " 競技排位段位 ──")
             .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
         for (com.provinggrounds.modes.br.RankSystem.Queue q : com.provinggrounds.modes.br.RankSystem.Queue.values()) {
             PlayerDataManager.RankStats rs = s.rank(q);
@@ -865,8 +865,8 @@ public class PGCommand {
         String cmd = String.format(Locale.ROOT, "/tp @s %.1f %.1f %.1f", x, y, z);
         return text.withStyle(style -> style
             .withColor(ChatFormatting.AQUA)
-            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, cmd))
-            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("點擊傳送"))));
+            .withClickEvent(new ClickEvent.RunCommand(cmd))
+            .withHoverEvent(new HoverEvent.ShowText(Component.literal("點擊傳送"))));
     }
 
     private static void ok(CommandSourceStack src, String msg, boolean broadcastToOps) {

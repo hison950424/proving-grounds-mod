@@ -13,12 +13,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.entity.EntityTypeTest;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.List;
 import java.util.Map;
@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   之後的灼傷是原版 onFire／inFire，這裡每 5 tick 掃一次雲範圍內著火生物並寫入「投擲者 + 100 tick（5 秒）到期」。
  *   死亡時若死因是沒有攻擊者的火傷、記錄沒過期、投擲者還在線上且非本人或同隊，改用帶投擲者的傷害來源重新 die()。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class IncendiaryAttributionTracker {
 
     /** 餘火歸因時間窗：5 秒。 */
@@ -50,12 +50,11 @@ public final class IncendiaryAttributionTracker {
     public static void clear() { RECORDS.clear(); }
 
     private static boolean isIncendiaryCloud(Entity e) {
-        return e instanceof AreaEffectCloud && e.getTags().contains(PgThrowableEntity.INCENDIARY_TAG);
+        return e instanceof AreaEffectCloud && e.entityTags().contains(PgThrowableEntity.INCENDIARY_TAG);
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         long now = server.getTickCount();
         if (now % SCAN_EVERY != 0) return;
@@ -88,13 +87,14 @@ public final class IncendiaryAttributionTracker {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onDeath(LivingDeathEvent event) {
         LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide || reentry) return;
+        if (victim.level().isClientSide() || reentry) return;
         Record r = RECORDS.remove(victim.getUUID()); // 每條記錄只用一次，死亡後一定清掉
-        if (r == null || victim.getServer() == null) return;
+        MinecraftServer srv = victim.level().getServer();
+        if (r == null || srv == null) return;
         DamageSource src = event.getSource();
         if (src.getEntity() != null || !isEnvironmentalFire(src)) return; // 有直接攻擊者（補刀）或不是火傷：照原本
-        if (victim.getServer().getTickCount() > r.expireTick()) return;
-        ServerPlayer attacker = victim.getServer().getPlayerList().getPlayer(r.attacker());
+        if (srv.getTickCount() > r.expireTick()) return;
+        ServerPlayer attacker = srv.getPlayerList().getPlayer(r.attacker());
         if (attacker == null || attacker.isRemoved() || attacker == victim) return; // 自己燒死自己：維持環境死亡，不算擊殺
         if (victim instanceof Player && TeamManager.get().isSameTeam(attacker.getUUID(), victim.getUUID())) return; // 隊友誤傷：不算擊殺
         DamageSource credited = new DamageSource(src.typeHolder(), (Entity) null, attacker);

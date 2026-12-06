@@ -5,9 +5,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.Map;
 import java.util.UUID;
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   3. 高階 AI（[惡夢] 45%／[強] 25%）JUMP_PEEK 空中急停／弧線折返掩體運算。
  *   4. 伺服器端「主動跳躍滯空（airJumping）」狀態管理，供 AirStepHeightMixin 於空中將 stepHeight 歸零。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AirStrafePhysics {
 
     public static final double STRAFE_CAP_MULT = 1.05;
@@ -66,13 +66,13 @@ public final class AirStrafePhysics {
         if (p.getAbilities().flying || p.isFallFlying() || p.isInWater() || p.isInLava() || p.onClimbable()) return true;
         if (PoseOverride.mustCrawl(p)) return true;
         if (WallClimb.isClimbing(p) || WallClimb.isWallJumping(p) || DiveLock.dashing(p)) return true;
-        if (!p.level().isClientSide && ProneManager.isMidairDiving(p)) return true;
+        if (!p.level().isClientSide() && ProneManager.isMidairDiving(p)) return true;
         return false;
     }
 
     /** 伺服器端檢查：玩家／AI 是否處於一般跳躍滯空中，應將 stepHeight 歸零。 */
     public static boolean shouldZeroServerStepHeight(Player p) {
-        if (p == null || p.level().isClientSide || p.onGround() || isBaseExcluded(p)) return false;
+        if (p == null || p.level().isClientSide() || p.onGround() || isBaseExcluded(p)) return false;
         ServerState st = SERVER.get(p.getUUID());
         return st != null && st.airJumping;
     }

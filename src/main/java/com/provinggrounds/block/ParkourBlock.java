@@ -51,18 +51,18 @@ public class ParkourBlock extends Block {
 
     @Override
     public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
-        if (level.isClientSide) return;
+        if (level.isClientSide()) return;
         if (!(entity instanceof ServerPlayer serverPlayer)) return;
         ParkourCourse.stepped(serverPlayer, pos); // 只記下來，傳送與結算在伺服器 tick 處理
     }
 
     /** 拿著「終點方塊」右鍵起點 = 選取起點（兩端都回傳成功，客戶端不會預測放置方塊）。 */
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (kind != Kind.START) return InteractionResult.PASS;
-        ItemStack held = player.getItemInHand(hand);
+        ItemStack held = player.getMainHandItem();
         if (!(Block.byItem(held.getItem()) instanceof ParkourBlock other) || other.kind != Kind.END) return InteractionResult.PASS;
-        if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer sp) ParkourCourse.select(sp, pos);
         return InteractionResult.CONSUME;
     }
@@ -70,15 +70,13 @@ public class ParkourBlock extends Block {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (level.isClientSide) return;
+        if (level.isClientSide()) return;
         if (placer instanceof ServerPlayer sp) ParkourCourse.placed(sp, pos, kind);
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!level.isClientSide && level instanceof ServerLevel server && !state.is(newState.getBlock())) {
-            ParkourCourse.removed(server, pos, kind);
-        }
-        super.onRemove(state, level, pos, newState, moved);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
+        ParkourCourse.removed(level, pos, kind);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 }

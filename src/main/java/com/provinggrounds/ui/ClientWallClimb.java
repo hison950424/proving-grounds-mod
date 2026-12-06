@@ -1,43 +1,40 @@
 package com.provinggrounds.ui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientProneData;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.WallClimbPacket;
 import com.provinggrounds.special.client.ClientPlan9Specials;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.PlayerModelPart;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.RenderHandEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.minecraft.world.entity.player.PlayerModelType;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.lang.reflect.Field;
 
 /**
  * 檔案: ClientWallClimb.java
@@ -46,7 +43,7 @@ import java.lang.reflect.Field;
  *   2. 貼牆滑行：滯空下降貼近 >= 3.5 格實心牆面（θ <= 75°）或斜角可攀爬牆體時自動觸發，過程遇牆頂開口自動轉窺探／攀爬（AY-02）。
  *   3. 三者期間均限制水平視角在面朝牆面中心 ±90.0°（180° 廣角），窺探與滑行最多 100 ticks (5.0 秒) 後進入自由落體鎖。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientWallClimb {
 
     static {
@@ -77,8 +74,6 @@ public final class ClientWallClimb {
     private static boolean jumpWas;
     private static final com.provinggrounds.core.WallMovementMath.WallInputGate WALL_INPUT_GATE =
         new com.provinggrounds.core.WallMovementMath.WallInputGate();
-    private static Field fMainHeight, fOMainHeight, fOffHeight, fOOffHeight;
-    private static boolean heightFieldsReady, heightFieldsFailed;
     private ClientWallClimb() {}
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -86,14 +81,15 @@ public final class ClientWallClimb {
         Minecraft mc = Minecraft.getInstance();
         if (!(event.getEntity() instanceof LocalPlayer p) || p != mc.player) return;
 
-        boolean jumpDown = mc.screen == null && mc.options.keyJump.isDown();
+        boolean noScreen = mc.gui.screen() == null;
+        boolean jumpDown = noScreen && mc.options.keyJump.isDown();
         boolean jumpPressed = jumpDown && !jumpWas;
         jumpWas = jumpDown;
 
-        boolean forwardDown = mc.screen == null && mc.options.keyUp.isDown();
-        boolean backDown = mc.screen == null && mc.options.keyDown.isDown();
-        boolean leftDown = mc.screen == null && mc.options.keyLeft.isDown();
-        boolean rightDown = mc.screen == null && mc.options.keyRight.isDown();
+        boolean forwardDown = noScreen && mc.options.keyUp.isDown();
+        boolean backDown = noScreen && mc.options.keyDown.isDown();
+        boolean leftDown = noScreen && mc.options.keyLeft.isDown();
+        boolean rightDown = noScreen && mc.options.keyRight.isDown();
         int nowMask = (forwardDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_W : 0)
             | (backDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S : 0)
             | (leftDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_A : 0)
@@ -128,17 +124,11 @@ public final class ClientWallClimb {
                 }
                 if (triggerWallJump(p, strafe, fwd)) {
                     WALL_INPUT_GATE.reset(nowMask);
-                    in.forwardImpulse = 0.0f;
-                    in.leftImpulse = 0.0f;
-                    in.jumping = false;
-                    in.shiftKeyDown = false;
+                    PgClientCompat.clearMovement(in, true, false, true);
                     return;
                 }
             }
-            in.forwardImpulse = 0.0f;
-            in.leftImpulse = 0.0f;
-            in.jumping = false;
-            in.shiftKeyDown = false;
+            PgClientCompat.clearMovement(in, true, false, true);
             if (p.isUsingItem()) p.stopUsingItem();
             return;
         }
@@ -146,11 +136,10 @@ public final class ClientWallClimb {
 
         boolean lockFlightSteer = WallClimb.isWallJumping(p) || com.provinggrounds.client.ClientDiveData.diving();
         if (lockFlightSteer) {
-            in.forwardImpulse = 0.0f;
-            in.leftImpulse = 0.0f;
+            PgClientCompat.setMoveVector(in, 0.0f, 0.0f);
         }
 
-        if (mc.screen != null || p.onGround() || p.onClimbable()) return;
+        if (mc.gui.screen() != null || p.onGround() || p.onClimbable()) return;
         if (isSkydiveActive(p) || WallClimb.isFreeFallLocked(p)) return;
         if (com.provinggrounds.client.ClientDiveData.diving()) return;
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
@@ -158,10 +147,7 @@ public final class ClientWallClimb {
         // AT-03 / AY-03：滯空下降貼近 >= 3.5 格實心牆或 45° < θ <= 75° 斜角可攀牆體時，自動觸發貼牆滑行
         WallClimb.ClimbTarget slideTarget = WallClimb.findWallSlideTarget(p);
         if (slideTarget != null) {
-            in.forwardImpulse = 0.0f;
-            in.leftImpulse = 0.0f;
-            in.jumping = false;
-            in.shiftKeyDown = false;
+            PgClientCompat.clearMovement(in, true, false, true);
             WallClimb.startClientLocal(p, slideTarget);
             WALL_INPUT_GATE.step(true, slideTarget.kind(), nowMask);
             PgClientGunOps.cancelForClimb(p);
@@ -175,7 +161,7 @@ public final class ClientWallClimb {
         if (target == null) target = WallClimb.findObliqueSlideTarget(p);
         if (target == null) return;
 
-        in.jumping = false;
+        PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
         WallClimb.startClientLocal(p, target);
         WALL_INPUT_GATE.step(true, target.kind(), nowMask);
         PgClientGunOps.cancelForClimb(p);
@@ -212,7 +198,7 @@ public final class ClientWallClimb {
             if (WallClimb.isJumpPushing(p)) {
                 event.setCanceled(true);
                 if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                    renderWallJumpArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+                    renderWallJumpArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(), event.getPartialTick());
                 }
             }
             return;
@@ -220,14 +206,14 @@ public final class ClientWallClimb {
         if (WallClimb.isPeeking(p)) { // AT-01 窺探：雙手往前伸撐住牆頂
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                renderPeekArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+                renderPeekArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(), event.getPartialTick());
             }
             return;
         }
         if (WallClimb.isSliding(p)) { // AT-03 貼牆滑行：雙手貼於前方牆面緩降
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                renderSlideArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+                renderSlideArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(), event.getPartialTick());
             }
             return;
         }
@@ -243,7 +229,7 @@ public final class ClientWallClimb {
 
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND || p.isInvisible()) return;
-        renderClimbArms(p, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(),
+        renderClimbArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(),
             WallClimb.progress(p, pt), WallClimb.kind(p));
     }
 
@@ -260,40 +246,40 @@ public final class ClientWallClimb {
     private static final float[] PEEK_HOLD = { 0.32f, -0.30f, -0.85f, 0.52f, -0.68f, -0.28f };
 
     /** AT-01 窺探：雙手從下方往前伸出去撐住牆頂，之後只留很小的呼吸起伏。 */
-    private static void renderPeekArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
+    private static void renderPeekArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
         float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / WallClimb.PEEK_RISE_TICKS);
         float[] k = mix(PEEK_LOW, PEEK_HOLD, in);
         float breath = Mth.sin((p.tickCount + pt) * 0.12f) * 0.008f * in;
-        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, breath);
-        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, breath);
+        drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, breath);
+        drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, breath);
     }
 
     /** AT-03 貼牆滑行：雙手舉於前方按住牆面穩定緩降。 */
     private static final float[] SLIDE_HOLD = { 0.34f, -0.05f, -0.82f, 0.54f, -0.58f, -0.22f };
 
-    private static void renderSlideArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
+    private static void renderSlideArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
         float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / 3.0f);
         float[] k = mix(PEEK_LOW, SLIDE_HOLD, in);
         float tremble = Mth.sin((p.tickCount + pt) * 0.45f) * 0.012f * in;
-        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, tremble);
-        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, -tremble);
+        drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, tremble);
+        drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, -tremble);
     }
 
     /** AT-04 蹬牆跳：固定 3 格標準雙手用力推牆動作（先伸推牆面，隨即收回）。 */
     private static final float[] WJ_SHOVE_END = { 0.36f, -0.76f, -0.52f, 0.56f, -1.10f, -0.08f };
 
-    private static void renderWallJumpArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float pt) {
+    private static void renderWallJumpArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
         float t = WallClimb.progress(p, pt);
         float u = smooth(t);
         float[] k = mix(PEEK_HOLD, WJ_SHOVE_END, u);
-        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, -0.02f, 0.0f);
-        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.02f, 0.0f);
+        drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, -0.02f, 0.0f);
+        drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.02f, 0.0f);
     }
 
-    private static void renderClimbArms(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float t, int kind) {
+    private static void renderClimbArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float t, int kind) {
         if (kind == WallClimb.KIND_LOW) {
             // 低牆跨翻：只用左手，靠畫面中間一點伸出去壓一下牆頂就帶過去
-            drawArm(p, ps, buf, light, sample(t), HumanoidArm.LEFT, -0.10f, 0.0f);
+            drawArm(p, ps, collector, light, sample(t), HumanoidArm.LEFT, -0.10f, 0.0f);
             return;
         }
         float lift = 0.0f;
@@ -305,8 +291,8 @@ public final class ClientWallClimb {
         }
         float[] k = sample(t);
         float stagger = Mth.sin(t * ((float) Math.PI * 2.0f)) * 0.03f; // 左右手微幅交替，有出力節奏
-        drawArm(p, ps, buf, light, k, HumanoidArm.LEFT, 0.0f, lift - stagger);
-        drawArm(p, ps, buf, light, k, HumanoidArm.RIGHT, 0.0f, lift + stagger);
+        drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, lift - stagger);
+        drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, lift + stagger);
     }
 
     private static float[] sample(float t) {
@@ -326,10 +312,10 @@ public final class ClientWallClimb {
      * 直接畫玩家模型的手臂（含袖子）：把手掌端放在指定位置、手臂軸指向前方、手背朝上。
      * 不走原版 renderPlayerArm，因為它會呼叫 setupAnim，套到我們的第三人稱翻爬姿勢後手臂會歪掉。
      */
-    private static void drawArm(LocalPlayer p, PoseStack ps, MultiBufferSource buf, int light, float[] k,
+    private static void drawArm(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float[] k,
                                 HumanoidArm arm, float xShift, float yShift) {
-        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p) instanceof PlayerRenderer renderer)) return;
-        PlayerModel<AbstractClientPlayer> model = renderer.getModel();
+        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p) instanceof AvatarRenderer<?> renderer)) return;
+        PlayerModel model = renderer.getModel();
         boolean right = arm == HumanoidArm.RIGHT;
         float side = right ? 1.0f : -1.0f;
 
@@ -342,29 +328,29 @@ public final class ClientWallClimb {
         Vector3f z = new Vector3f(x).cross(axis);
         Matrix3f basis = new Matrix3f().setColumn(0, x).setColumn(1, axis).setColumn(2, z);
 
-        boolean slim = "slim".equals(p.getModelName());
+        boolean slim = p.getSkin().model() == PlayerModelType.SLIM;
         float centerX = -side * (slim ? 0.5f : 1.0f) / 16.0f;
 
         ps.pushPose();
         ps.translate(hand.x, hand.y, hand.z);
-        ps.mulPose(new Quaternionf().setFromNormalized(basis));
+        ps.rotate(new Quaternionf().setFromNormalized(basis));
         ps.scale(0.9f, 1.25f, 0.9f); // 拉長一點，肩膀那端才不會露在畫面裡
         ps.translate(-centerX, -10.0f / 16.0f, 0.0f);
-        ResourceLocation skin = p.getSkinTextureLocation();
-        drawPart(right ? model.rightArm : model.leftArm, ps, buf.getBuffer(RenderType.entitySolid(skin)), light);
+        Identifier skin = p.getSkin().body().texturePath();
+        drawPart(right ? model.rightArm : model.leftArm, ps, collector, RenderTypes.entitySolid(skin), light);
         if (p.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE)) {
-            drawPart(right ? model.rightSleeve : model.leftSleeve, ps, buf.getBuffer(RenderType.entityTranslucent(skin)), light);
+            drawPart(right ? model.rightSleeve : model.leftSleeve, ps, collector, RenderTypes.entityTranslucent(skin), light);
         }
         ps.popPose();
     }
 
     /** 暫時把部件歸零來畫，畫完還原（模型是共用的）。 */
-    private static void drawPart(ModelPart part, PoseStack ps, VertexConsumer consumer, int light) {
+    private static void drawPart(ModelPart part, PoseStack ps, SubmitNodeCollector collector, RenderType renderType, int light) {
         PartPose saved = part.storePose();
         boolean visible = part.visible;
         part.loadPose(PartPose.ZERO);
         part.visible = true;
-        part.render(ps, consumer, light, OverlayTexture.NO_OVERLAY);
+        collector.submitModelPart(part, ps, renderType, light, OverlayTexture.NO_OVERLAY, null);
         part.loadPose(saved);
         part.visible = visible;
     }
@@ -375,15 +361,16 @@ public final class ClientWallClimb {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
+    public static void onClientTickPre(ClientTickEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (event.phase == TickEvent.Phase.START) {
-            if (mc.level != null && !mc.isPaused()) {
-                WallClimb.stepClientWallJump(mc.player);
-            }
-            return;
+        if (mc.level != null && !mc.isPaused()) {
+            WallClimb.stepClientWallJump(mc.player);
         }
-        if (event.phase != TickEvent.Phase.END) return;
+    }
+
+    @SubscribeEvent
+    public static void onClientTickPost(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             jumpWas = false;
             WALL_INPUT_GATE.reset(0);
@@ -393,40 +380,7 @@ public final class ClientWallClimb {
     }
 
     private static void triggerEquipRaise(Minecraft mc, LocalPlayer p) {
-        resetVanillaHandHeight(mc, p);
-    }
-
-    private static void resetVanillaHandHeight(Minecraft mc, LocalPlayer p) {
-        if (!ensureHeightFields()) return;
-        ItemInHandRenderer renderer = mc.gameRenderer.itemInHandRenderer;
-        try {
-            if (!p.getMainHandItem().isEmpty()) {
-                fMainHeight.setFloat(renderer, 0.0f);
-                fOMainHeight.setFloat(renderer, 0.0f);
-                renderer.itemUsed(InteractionHand.MAIN_HAND);
-            }
-            if (!p.getOffhandItem().isEmpty()) {
-                fOffHeight.setFloat(renderer, 0.0f);
-                fOOffHeight.setFloat(renderer, 0.0f);
-                renderer.itemUsed(InteractionHand.OFF_HAND);
-            }
-        } catch (IllegalAccessException | RuntimeException ignored) {}
-    }
-
-    private static boolean ensureHeightFields() {
-        if (heightFieldsReady) return true;
-        if (heightFieldsFailed) return false;
-        try {
-            fMainHeight = ObfuscationReflectionHelper.findField(ItemInHandRenderer.class, "f_109302_");
-            fOMainHeight = ObfuscationReflectionHelper.findField(ItemInHandRenderer.class, "f_109303_");
-            fOffHeight = ObfuscationReflectionHelper.findField(ItemInHandRenderer.class, "f_109304_");
-            fOOffHeight = ObfuscationReflectionHelper.findField(ItemInHandRenderer.class, "f_109305_");
-            heightFieldsReady = true;
-            return true;
-        } catch (RuntimeException e) {
-            heightFieldsFailed = true;
-            ProvingGroundsMod.LOGGER.warn("ItemInHandRenderer height fields unavailable: {}", e.toString());
-            return false;
-        }
+        if (!p.getMainHandItem().isEmpty()) p.itemUsed(InteractionHand.MAIN_HAND);
+        if (!p.getOffhandItem().isEmpty()) p.itemUsed(InteractionHand.OFF_HAND);
     }
 }

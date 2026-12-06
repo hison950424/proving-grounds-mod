@@ -1,6 +1,8 @@
 package com.provinggrounds.special;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
@@ -18,9 +20,9 @@ import java.util.List;
  */
 public final class SpecialLoot {
 
-    public static final ResourceLocation TABLE = new ResourceLocation("br", "special");
+    public static final Identifier TABLE = Identifier.fromNamespaceAndPath("br", "special");
     /** 競技模式專用戰術道具池（過濾整人與過度誇張的特殊道具）。 */
-    public static final ResourceLocation COMPETITIVE_TABLE = new ResourceLocation("br", "special_competitive");
+    public static final Identifier COMPETITIVE_TABLE = Identifier.fromNamespaceAndPath("br", "special_competitive");
 
     private SpecialLoot() {}
 
@@ -50,8 +52,8 @@ public final class SpecialLoot {
     }
 
     /** 從指定權重表抽一件。 */
-    public static ItemStack roll(ServerLevel level, ResourceLocation tableId) {
-        LootTable table = level.getServer().getLootData().getLootTable(tableId);
+    public static ItemStack roll(ServerLevel level, Identifier tableId) {
+        LootTable table = level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, tableId));
         List<ItemStack> out = table.getRandomItems(new LootParams.Builder(level).create(LootContextParamSets.EMPTY));
         return out.isEmpty() ? ItemStack.EMPTY : out.get(0);
     }

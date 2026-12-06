@@ -1,5 +1,7 @@
 package com.provinggrounds.gun;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -18,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PgWeaponRuntime {
 
-    private static final UUID ADS_SLOW_ID = UUID.fromString("9f4a8b12-5c4d-4d6e-91b2-4e7a8c004706");
+    private static final Identifier ADS_SLOW_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "pg_ads_slow");
     private static final long SHOOT_ACTIVE_WINDOW_MS = 180L;
 
     private static final Map<UUID, Long> SERVER_LAST_SHOOT_MS = new ConcurrentHashMap<>();
@@ -34,7 +36,7 @@ public final class PgWeaponRuntime {
     public static void markShooting(@Nullable LivingEntity shooter) {
         if (shooter == null) return;
         long now = System.currentTimeMillis();
-        if (shooter.level().isClientSide) {
+        if (shooter.level().isClientSide()) {
             clientLastShootMs = now;
         } else {
             SERVER_LAST_SHOOT_MS.put(shooter.getUUID(), now);
@@ -44,7 +46,7 @@ public final class PgWeaponRuntime {
     public static boolean isShooting(@Nullable LivingEntity entity) {
         if (entity == null || !GunDataHelper.isNativeGun(entity.getMainHandItem())) return false;
         long now = System.currentTimeMillis();
-        if (entity.level().isClientSide) {
+        if (entity.level().isClientSide()) {
             return clientTriggerHeld || (now - clientLastShootMs) <= SHOOT_ACTIVE_WINDOW_MS;
         }
         Long last = SERVER_LAST_SHOOT_MS.get(entity.getUUID());
@@ -81,7 +83,7 @@ public final class PgWeaponRuntime {
         attr.removeModifier(ADS_SLOW_ID);
         if (valid) {
             attr.addTransientModifier(new AttributeModifier(
-                ADS_SLOW_ID, "pg_ads_slow", -0.22, AttributeModifier.Operation.MULTIPLY_TOTAL));
+                ADS_SLOW_ID, -0.22, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
     }
 
@@ -93,7 +95,7 @@ public final class PgWeaponRuntime {
 
     public static float adsProgress(@Nullable LivingEntity entity) {
         if (entity == null || !GunDataHelper.isNativeGun(entity.getMainHandItem())) return 0f;
-        if (entity.level().isClientSide) return clientAdsProgress;
+        if (entity.level().isClientSide()) return clientAdsProgress;
         return isServerAds(entity) ? SERVER_ADS_PROGRESS.getOrDefault(entity.getUUID(), 1.0f) : 0f;
     }
 

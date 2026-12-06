@@ -3,7 +3,7 @@ package com.provinggrounds.ui;
 import com.provinggrounds.network.KillNoticePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -32,11 +32,11 @@ public final class DetailedKillfeedRenderer {
 
     private DetailedKillfeedRenderer() {}
 
-    public static void render(GuiGraphics g, Font font, int screenW, int topY, long now, float scale, List<Row> rows) {
+    public static void render(GuiGraphicsExtractor g, Font font, int screenW, int topY, long now, float scale, List<Row> rows) {
         if (rows.isEmpty()) return;
-        g.pose().pushPose();
-        g.pose().translate(screenW - 6, topY, 0);
-        g.pose().scale(scale * 0.85f, scale * 0.85f, 1);
+        g.pose().pushMatrix();
+        g.pose().translate((float) (screenW - 6), (float) topY);
+        g.pose().scale(scale * 0.85f, scale * 0.85f);
 
         int ly = 0;
         for (Row r : rows) {
@@ -65,15 +65,15 @@ public final class DetailedKillfeedRenderer {
             g.fill(x - 4, ly - 2, 2, ly + 13, ((int) (0xA4 * fade) << 24) | 0x0E131C);
             // 1. 擊殺者名稱
             int kCol = r.killer().isBlank() ? COLOR_SYSTEM : resolveActorColor(r.killer(), r.killerColor());
-            g.drawString(font, kn, x + 2, ly + 2, a | (kCol & 0xFFFFFF), true);
+            g.text(font, kn, x + 2, ly + 2, a | (kCol & 0xFFFFFF), true);
             int cx = x + 2 + kw + 5;
 
             // 2. 具體武器圖示＋來源標籤
             if (!r.weapon().isEmpty()) {
-                g.renderItem(r.weapon(), cx, ly - 2);
+                g.item(r.weapon(), cx, ly - 2);
                 cx += itemW;
             }
-            g.drawString(font, cause, cx, ly + 2, a | 0xDCE4F0, true);
+            g.text(font, cause, cx, ly + 2, a | 0xDCE4F0, true);
             cx += cw + 4;
 
             // 3. 爆頭紅色準星圖示（位於武器與狀態／被擊殺者之間）
@@ -84,27 +84,27 @@ public final class DetailedKillfeedRenderer {
 
             // 4. [擊倒] / [擊殺] 狀態標籤
             int tagCol = r.knock() ? 0xFFA834 : 0xFF5454;
-            g.drawString(font, stateTag, cx, ly + 2, a | tagCol, true);
+            g.text(font, stateTag, cx, ly + 2, a | tagCol, true);
             cx += stW + 5;
 
             // 5. 被擊殺者名稱
             int vCol = resolveActorColor(r.victim(), r.victimColor());
-            g.drawString(font, vn, cx, ly + 2, a | (vCol & 0xFFFFFF), true);
+            g.text(font, vn, cx, ly + 2, a | (vCol & 0xFFFFFF), true);
 
             ly += 17;
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     /** 依觀看者視角區分：自己（金黃）、同隊隊友（翠綠）、敵方（珊瑚紅）。 */
     public static int resolveActorColor(String playerName, int fallbackTeamColor) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.level != null) {
-            if (playerName.equals(mc.player.getGameProfile().getName())) {
+            if (playerName.equals(mc.player.getGameProfile().name())) {
                 return COLOR_SELF;
             }
             for (Player other : mc.level.players()) {
-                if (other.getGameProfile().getName().equals(playerName)) {
+                if (other.getGameProfile().name().equals(playerName)) {
                     if (mc.player.getTeam() != null && mc.player.getTeam().equals(other.getTeam())) {
                         return COLOR_ALLY;
                     }
@@ -118,7 +118,7 @@ public final class DetailedKillfeedRenderer {
         return COLOR_ENEMY;
     }
 
-    private static void drawHeadshotCrosshair(GuiGraphics g, int cx, int cy, int alphaBits) {
+    private static void drawHeadshotCrosshair(GuiGraphicsExtractor g, int cx, int cy, int alphaBits) {
         int red = alphaBits | 0xE62828;
         int core = alphaBits | 0xFFF2D0;
         // 外框準星四段缺口圓弧

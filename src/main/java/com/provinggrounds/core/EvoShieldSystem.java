@@ -171,6 +171,14 @@ public final class EvoShieldSystem {
         return tierOf(stack) != Tier.NONE;
     }
 
+    @Nullable
+    public static EquipmentSlot armorSlot(@Nullable ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return null;
+        Equippable eq = stack.get(DataComponents.EQUIPPABLE);
+        if (eq == null || slotIndex(eq.slot()) < 0) return null;
+        return eq.slot();
+    }
+
     public static Tier tierOf(@Nullable ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Tier.NONE;
         Equippable eq = stack.get(DataComponents.EQUIPPABLE);

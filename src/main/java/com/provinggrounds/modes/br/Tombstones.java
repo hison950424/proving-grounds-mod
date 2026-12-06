@@ -1,9 +1,12 @@
 package com.provinggrounds.modes.br;
 
+import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.TombstoneBlockEntity;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,6 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -33,18 +37,18 @@ public final class Tombstones {
 
     /** 把玩家身上所有東西收進墓碑。回傳是否成功（失敗時物品已照原版掉落）。 */
     public static boolean place(ServerPlayer p, Vec3 corpse) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         BlockPos pos = findSpot(level, BlockPos.containing(corpse));
         if (pos != null) level.setBlockAndUpdate(pos, PGBlocks.TOMBSTONE.get().defaultBlockState());
         if (pos == null || !(level.getBlockEntity(pos) instanceof TombstoneBlockEntity t)) {
             Backpack.dropEquipped(p);
             ItemStack sp = com.provinggrounds.special.SpecialSlot.get(p).copy();
             com.provinggrounds.special.SpecialSlot.clear(p);
-            if (!sp.isEmpty()) p.drop(sp, true, false);
+            if (!sp.isEmpty()) PgServerCompat.dropItem(p, sp, true);
             p.getInventory().dropAll();
             return false;
         }
-        t.setOwner(p.getGameProfile().getName());
+        t.setOwner(p.getGameProfile().name());
         List<ItemStack> leftovers = new ArrayList<>();
         Inventory inv = p.getInventory();
         // 照死者身上的位置放：快捷欄 → 墓碑快捷欄、背包 → 墓碑背包、防具 → 防具格、副手 → 副手格（見 TombstoneMenu）
@@ -110,7 +114,7 @@ public final class Tombstones {
 
     /** 這格能不能放墓碑：空氣或可取代方塊，而且沒有既有墓碑。 */
     private static boolean isFree(ServerLevel level, BlockPos p) {
-        if (p.getY() < level.getMinBuildHeight() || p.getY() >= level.getMaxBuildHeight() - 1) return false;
+        if (p.getY() < level.getMinY() || p.getY() >= level.getMaxY() - 1) return false;
         BlockState state = level.getBlockState(p);
         return (state.isAir() || state.canBeReplaced()) && !state.is(PGBlocks.TOMBSTONE.get());
     }
@@ -129,9 +133,9 @@ public final class Tombstones {
      */
     @Nullable
     private static BlockPos findSpot(ServerLevel level, BlockPos start) {
-        if (start.getY() < level.getMinBuildHeight() || start.getY() >= level.getMaxBuildHeight() - 1) return null;
+        if (start.getY() < level.getMinY() || start.getY() >= level.getMaxY() - 1) return null;
         BlockPos.MutableBlockPos m = start.mutable();
-        for (int i = 0; i < 8 && m.getY() < level.getMaxBuildHeight() - 1; i++, m.move(0, 1, 0)) {
+        for (int i = 0; i < 8 && m.getY() < level.getMaxY() - 1; i++, m.move(0, 1, 0)) {
             if (isFree(level, m) && !level.getBlockState(m.below()).is(PGBlocks.TOMBSTONE.get())) return m.immutable();
         }
         for (int r = 1; r <= 5; r++) {
@@ -183,19 +187,24 @@ public final class Tombstones {
     /** 墓碑位置記錄（伺服器當機也不會留下殘骸）。 */
     static final class Ledger extends SavedData {
         private static final String FILE = "provinggrounds_tombstones";
+        private static final SavedDataType<Ledger> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "tombstones"),
+            Ledger::new,
+            CompoundTag.CODEC.xmap(Ledger::load, l -> l.save(new CompoundTag())),
+            null
+        );
         final LinkedHashSet<BlockPos> entries = new LinkedHashSet<>();
 
         static Ledger get(ServerLevel level) {
-            return level.getServer().overworld().getDataStorage().computeIfAbsent(Ledger::load, Ledger::new, FILE);
+            return level.getServer().overworld().getDataStorage().computeIfAbsent(TYPE);
         }
 
         static Ledger load(CompoundTag tag) {
             Ledger l = new Ledger();
-            for (long packed : tag.getLongArray("entries")) l.entries.add(BlockPos.of(packed));
+            for (long packed : tag.getLongArray("entries").orElse(new long[0])) l.entries.add(BlockPos.of(packed));
             return l;
         }
 
-        @Override
         public CompoundTag save(CompoundTag tag) {
             tag.putLongArray("entries", entries.stream().mapToLong(BlockPos::asLong).toArray());
             return tag;

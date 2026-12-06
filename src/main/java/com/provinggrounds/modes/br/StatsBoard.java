@@ -1,6 +1,7 @@
 package com.provinggrounds.modes.br;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.data.PlayerDataManager;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.StatsLeaderboardPacket;
@@ -12,13 +13,14 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,7 +40,7 @@ import java.util.UUID;
  *   - 擺放與破壞：只有 OP（權限 2）或創造模式可以。
  *   資料來源是 PlayerDataManager 的 BR ModeStats；等級用累計 XP 計算。離線玩家依最後使用的名稱列入排行。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class StatsBoard {
 
     private static final int INTERVAL_TICKS = 200;
@@ -87,8 +89,8 @@ public final class StatsBoard {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ++tick % INTERVAL_TICKS != 0) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (++tick % INTERVAL_TICKS != 0) return;
         MinecraftServer server = event.getServer();
         if (BOARDS.values().stream().allMatch(Set::isEmpty)) return;
         if (dirty) {
@@ -147,7 +149,7 @@ public final class StatsBoard {
         List<StatsLeaderboardPacket.Entry> all = entries();
         int level = s.getLevel();
         long toNext = Math.max(0, PlayerDataManager.xpForNextLevel(level) - s.xp);
-        PGNetwork.sendTo(p, new StatsPersonalPacket(p.getGameProfile().getName(), level, s.xp, toNext,
+        PGNetwork.sendTo(p, new StatsPersonalPacket(p.getGameProfile().name(), level, s.xp, toNext,
             m.games, m.wins, m.kills, m.deaths, m.assists, m.bestKills, rank(all, BY_WINS, p.getUUID()), rank(all, BY_KILLS, p.getUUID())));
     }
 
@@ -185,7 +187,7 @@ public final class StatsBoard {
     }
 
     private static boolean admin(Player p) {
-        return p.isCreative() || p.hasPermissions(2);
+        return p.isCreative() || PgServerCompat.hasOp(p);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -196,7 +198,7 @@ public final class StatsBoard {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onBreak(BlockEvent.BreakEvent event) {
+    public static void onBreak(BreakBlockEvent event) {
         if (event.getState().is(PGBlocks.STATS_BOARD.get()) && !admin(event.getPlayer())) event.setCanceled(true);
     }
 

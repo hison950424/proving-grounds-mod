@@ -9,11 +9,11 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 彈匣余彈 == 0：空倉換彈（empty_reload_ticks）。
  *   - 換彈期間切槍、按 Q 拔出特殊道具、攀爬／飛撲或動作鎖定時立即中斷並保留原剩餘彈數（不消耗備彈）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class PgReloadManager {
 
     public record ReloadPlan(boolean allowed, boolean emptyReload, int totalTicks, int neededAmmo) {}
@@ -84,7 +84,7 @@ public final class PgReloadManager {
         if (gunId == null) return false;
 
         GunDataHelper.setReloadState(held, plan.totalTicks(), plan.totalTicks(), plan.emptyReload());
-        ACTIVE.put(player.getUUID(), new ActiveReload(player.getInventory().selected, gunId));
+        ACTIVE.put(player.getUUID(), new ActiveReload(player.getInventory().getSelectedSlot(), gunId));
         PgWeaponRuntime.setServerAdsState(player, false);
 
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
@@ -103,9 +103,9 @@ public final class PgReloadManager {
     }
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
-        if (!(event.player instanceof ServerPlayer player)) return;
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (event.getEntity().level().isClientSide()) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
 
         ActiveReload active = ACTIVE.get(player.getUUID());
         ItemStack held = player.getMainHandItem();
@@ -122,7 +122,7 @@ public final class PgReloadManager {
         }
 
         // 檢查中斷條件：切換快捷欄、取出 Q 特殊道具、攀爬／飛撲／行動封鎖、死亡
-        boolean sameGun = player.getInventory().selected == active.slot()
+        boolean sameGun = player.getInventory().getSelectedSlot() == active.slot()
             && GunDataHelper.isNativeGun(held)
             && active.gunId().equals(GunDataHelper.getGunId(held));
         boolean interrupted = !sameGun

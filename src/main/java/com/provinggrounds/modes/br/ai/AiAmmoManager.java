@@ -125,7 +125,7 @@ final class AiAmmoManager {
             ItemStack gun = self.getInventory().getItem(g);
             if (!AiItems.isGun(gun)) continue;
             ItemStack pack = PgGunOps.fullStackFor(gun);
-            String ammoKey = pack.isEmpty() ? "" : String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(pack.getItem()));
+            String ammoKey = pack.isEmpty() ? "" : String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(pack.getItem()));
             if (pack.isEmpty() || !done.add(ammoKey)) continue; // 查不到口徑就略過
             if (AiItems.reserve(self, gun) >= pack.getCount()) continue;
             give(brain, pack);
@@ -141,7 +141,7 @@ final class AiAmmoManager {
         for (int i = 35; i >= 9; i--) {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || s.isEmpty() || isKeeper(self, s)) continue;
-            self.drop(inv.removeItemNoUpdate(i), false, true);
+            com.provinggrounds.core.PgServerCompat.dropItem(self, inv.removeItemNoUpdate(i), false);
             HotbarRules.insert(self, pack);
             break;
         }
@@ -206,7 +206,7 @@ final class AiAmmoManager {
     static boolean tryRedistributeWithSquad(AiBrain brain) {
         AiPlayer self = brain.self;
         syncGame();
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         if (COOLDOWN.getOrDefault(self.getUUID(), 0L) > now || !calm(brain)) return false;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (br.isDowned(self.getUUID())) return false;
@@ -259,7 +259,7 @@ final class AiAmmoManager {
         int left = amount;
         for (int i = 35; i >= 0 && left > 0; i--) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(p, i) || s.isEmpty() || !ItemStack.isSameItemSameTags(s, template)) continue;
+            if (!AiItems.usable(p, i) || s.isEmpty() || !ItemStack.isSameItemSameComponents(s, template)) continue;
             int n = Math.min(left, s.getCount());
             s.shrink(n);
             if (s.isEmpty()) inv.setItem(i, ItemStack.EMPTY);

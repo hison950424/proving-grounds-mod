@@ -1,10 +1,11 @@
 package com.provinggrounds.special;
 
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -46,16 +47,16 @@ public final class KnockbackShield {
     public static boolean equip(ServerPlayer p) {
         if (active(p)) return false;
         Inventory inv = p.getInventory();
-        int slot = inv.selected;
+        int slot = inv.getSelectedSlot();
         CompoundTag tag = new CompoundTag();
         tag.putInt("Slot", slot);
-        tag.put("Stash", inv.getItem(slot).save(new CompoundTag()));
+        tag.put("Stash", PgServerCompat.saveStack(p.registryAccess(), inv.getItem(slot)));
         p.getPersistentData().put(TAG, tag);
         ItemStack shield = new ItemStack(SpecialRegistry.SHIELD_HELD.get());
         inv.setItem(slot, shield);
         p.inventoryMenu.broadcastChanges();
-        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_IRON, SoundSource.PLAYERS, 1f, 0.8f);
-        p.displayClientMessage(Component.literal("已舉起擊退盾：再按一次使用特殊道具鍵向前衝撞").withStyle(ChatFormatting.AQUA), true);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.PLAYERS, 1f, 0.8f);
+        p.sendOverlayMessage(Component.literal("已舉起擊退盾：再按一次使用特殊道具鍵向前衝撞").withStyle(ChatFormatting.AQUA));
         return true;
     }
 
@@ -75,12 +76,12 @@ public final class KnockbackShield {
     /** 每 tick（SpecialEvents）。 */
     public static void tick(ServerPlayer p) {
         if (!active(p)) return;
-        CompoundTag tag = p.getPersistentData().getCompound(TAG);
-        int slot = tag.getInt("Slot");
+        CompoundTag tag = p.getPersistentData().getCompoundOrEmpty(TAG);
+        int slot = tag.getIntOr("Slot", 0);
         Inventory inv = p.getInventory();
-        if (inv.selected != slot) { // 穿戴中不能切換快捷欄
-            inv.selected = slot;
-            p.connection.send(new ClientboundSetCarriedItemPacket(slot));
+        if (inv.getSelectedSlot() != slot) { // 穿戴中不能切換快捷欄
+            inv.setSelectedSlot(slot);
+            p.connection.send(new ClientboundSetHeldSlotPacket(slot));
         }
         ItemStack held = inv.getItem(slot);
         if (!held.is(SpecialRegistry.SHIELD_HELD.get())) {
@@ -96,10 +97,10 @@ public final class KnockbackShield {
         double speed = 1.2;
         p.setDeltaMovement(c.dir.x * speed, Math.min(p.getDeltaMovement().y, 0.1), c.dir.z * speed);
         com.provinggrounds.events.BulletHitEvents.allow(p); // 擊退盾衝撞：自己的移動
-        p.hurtMarked = true;
+        p.needsSync = true;
         p.fallDistance = 0;
         // 撞到敵人？
-        for (LivingEntity e : Engines.livingAround(p.serverLevel(), p.position(), 1.6)) {
+        for (LivingEntity e : Engines.livingAround(p.level(), p.position(), 1.6)) {
             if (e == p || Engines.ally(p, e)) continue;
             finishCharge(p, e.position(), s);
             return;
@@ -115,9 +116,9 @@ public final class KnockbackShield {
         CHARGING.remove(p.getUUID());
         p.setDeltaMovement(Vec3.ZERO);
         com.provinggrounds.events.BulletHitEvents.allow(p); // 擊退盾衝撞：自己的移動
-        p.hurtMarked = true;
+        p.needsSync = true;
         SpecialConfig sc = SpecialConfig.get(); // 擊退盾：自己與隊友不受影響
-        Engines.shockwave(p.serverLevel(), at, s.shieldShockRadius.get(), sc.shockCenterDamage.get(), SpecialConfig.ticks(sc.shockConcussSeconds), p, true);
+        Engines.shockwave(p.level(), at, s.shieldShockRadius.get(), sc.shockCenterDamage.get(), SpecialConfig.ticks(sc.shockConcussSeconds), p, true);
         restore(p);
     }
 
@@ -130,15 +131,15 @@ public final class KnockbackShield {
         Vec3 to = from.subtract(p.position());
         if (look.x * to.x + look.z * to.z <= 0) return false; // 背後
         Inventory inv = p.getInventory();
-        int slot = p.getPersistentData().getCompound(TAG).getInt("Slot");
+        int slot = p.getPersistentData().getCompoundOrEmpty(TAG).getIntOr("Slot", 0);
         ItemStack shield = inv.getItem(slot);
         if (!shield.is(SpecialRegistry.SHIELD_HELD.get())) return false;
         int max = SpecialConfig.get().shieldDurability.get();
         // 物品本身的耐久上限是 500；設定不同時依比例換算
         int cost = Math.max(1, (int) Math.ceil(amount * shield.getMaxDamage() / (double) max));
-        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1f, 1f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1f, 1f);
         if (shield.getDamageValue() + cost >= shield.getMaxDamage()) {
-            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SHIELD_BREAK, SoundSource.PLAYERS, 1f, 1f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SHIELD_BREAK.value(), SoundSource.PLAYERS, 1f, 1f);
             CHARGING.remove(p.getUUID());
             restore(p);
         } else {
@@ -151,12 +152,12 @@ public final class KnockbackShield {
     public static void restore(ServerPlayer p) {
         CHARGING.remove(p.getUUID());
         if (!active(p)) return;
-        CompoundTag tag = p.getPersistentData().getCompound(TAG);
+        CompoundTag tag = p.getPersistentData().getCompoundOrEmpty(TAG);
         p.getPersistentData().remove(TAG);
         Inventory inv = p.getInventory();
         removeShields(inv);
-        int slot = tag.getInt("Slot");
-        ItemStack stash = ItemStack.of(tag.getCompound("Stash"));
+        int slot = tag.getIntOr("Slot", 0);
+        ItemStack stash = PgServerCompat.loadStack(p.registryAccess(), tag.getCompoundOrEmpty("Stash"));
         if (!stash.isEmpty()) {
             if (inv.getItem(slot).isEmpty()) inv.setItem(slot, stash);
             else if (!inv.add(stash)) com.provinggrounds.modes.br.HotbarRules.dropAtFeet(p, stash);

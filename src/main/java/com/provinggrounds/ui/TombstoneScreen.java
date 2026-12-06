@@ -1,13 +1,13 @@
 package com.provinggrounds.ui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.TombstoneMenu;
 import com.provinggrounds.registry.PGBlocks;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -20,30 +20,22 @@ import net.minecraft.world.item.ItemStack;
  */
 public class TombstoneScreen extends AbstractContainerScreen<TombstoneMenu> {
 
-    private static final int BG = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, DARK = 0xFF555555, EDGE = 0xFF000000;
-    private static final ResourceLocation[] ARMOR_ICONS = {
-        new ResourceLocation("textures/item/empty_armor_slot_helmet.png"),
-        new ResourceLocation("textures/item/empty_armor_slot_chestplate.png"),
-        new ResourceLocation("textures/item/empty_armor_slot_leggings.png"),
-        new ResourceLocation("textures/item/empty_armor_slot_boots.png") };
-    private static final ResourceLocation OFFHAND_ICON = new ResourceLocation("textures/item/empty_armor_slot_shield.png");
-    private static final ResourceLocation SPECIAL_ICON = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/gui/slot_special.png");
+    private static final int EDGE = 0xFF000000;
+    private static final Identifier[] ARMOR_ICONS = {
+        Identifier.withDefaultNamespace("textures/item/empty_armor_slot_helmet.png"),
+        Identifier.withDefaultNamespace("textures/item/empty_armor_slot_chestplate.png"),
+        Identifier.withDefaultNamespace("textures/item/empty_armor_slot_leggings.png"),
+        Identifier.withDefaultNamespace("textures/item/empty_armor_slot_boots.png") };
+    private static final Identifier OFFHAND_ICON = Identifier.withDefaultNamespace("textures/item/empty_armor_slot_shield.png");
+    private static final Identifier SPECIAL_ICON = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/gui/slot_special.png");
 
     public TombstoneScreen(TombstoneMenu menu, Inventory inv, Component title) {
-        super(menu, inv, title);
-        imageWidth = TombstoneMenu.W;
-        imageHeight = TombstoneMenu.H;
+        super(menu, inv, title, TombstoneMenu.W, TombstoneMenu.H);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        renderBackground(g);
-        super.render(g, mouseX, mouseY, partial);
-        renderTooltip(g, mouseX, mouseY);
-    }
-
-    @Override
-    protected void renderBg(GuiGraphics g, float partial, int mouseX, int mouseY) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+        super.extractBackground(g, mouseX, mouseY, partial);
         int x = leftPos, y = topPos;
         // 兩塊原版樣式的面板：左邊自己、右邊墓碑
         ChestSideLayout.panel(g, x, y, 176, TombstoneMenu.H);
@@ -52,44 +44,40 @@ public class TombstoneScreen extends AbstractContainerScreen<TombstoneMenu> {
         // 自己的玩家模型（跟物品欄畫面一樣，會跟著滑鼠轉頭）；墓碑那邊同一個位置顯示主人名字
         g.fill(x + 25, y + 7, x + 76, y + 79, EDGE);
         if (minecraft != null && minecraft.player != null) {
-            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(g, x + 51, y + 75, 30,
-                (float) (x + 51 - mouseX), (float) (y + 75 - 50 - mouseY), minecraft.player);
+            net.minecraft.client.gui.screens.inventory.InventoryScreen.extractEntityInInventoryFollowsMouse(
+                g, x + 26, y + 8, x + 75, y + 78, 30, 0.0625f, (float) mouseX, (float) mouseY, minecraft.player);
         }
         int tx = x + TombstoneMenu.TX;
         g.fill(tx + 25, y + 7, tx + 76, y + 79, 0xFF202020);
-        g.drawCenteredString(font, "☠", tx + 50, y + 30, 0xFFA0A0A0);
+        g.centeredText(font, "☠", tx + 50, y + 30, 0xFFA0A0A0);
         String owner = font.plainSubstrByWidth(title.getString(), 48);
-        g.drawCenteredString(font, owner, tx + 50, y + 46, 0xFFFFFFFF);
+        g.centeredText(font, owner, tx + 50, y + 46, 0xFFFFFFFF);
         // 空格提示圖示
-        RenderSystem.enableBlend();
         for (int i = 0; i < 4; i++) emptyIcon(g, TombstoneMenu.ARMOR + i, ARMOR_ICONS[i], x, y);
         emptyIcon(g, TombstoneMenu.OFFHAND, OFFHAND_ICON, x, y);
         emptyIcon(g, TombstoneMenu.SPECIAL, SPECIAL_ICON, x, y);
-        RenderSystem.disableBlend();
         Slot pack = menu.slots.get(TombstoneMenu.BACKPACK);
         if (!pack.hasItem()) {
             int px = x + pack.x, py = y + pack.y;
-            g.renderItem(new ItemStack(PGBlocks.BACKPACK_1.get()), px, py);
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 200);
+            g.item(new ItemStack(PGBlocks.BACKPACK_1.get()), px, py);
+            g.nextStratum();
             g.fill(px, py, px + 16, py + 16, 0xA08B8B8B);
-            g.pose().popPose();
         }
     }
 
-    private void emptyIcon(GuiGraphics g, int index, ResourceLocation icon, int x, int y) {
+    private void emptyIcon(GuiGraphicsExtractor g, int index, Identifier icon, int x, int y) {
         Slot s = menu.slots.get(index);
-        if (!s.hasItem()) g.blit(icon, x + s.x, y + s.y, 0, 0, 16, 16, 16, 16);
+        if (!s.hasItem()) g.blit(RenderPipelines.GUI_TEXTURED, icon, x + s.x, y + s.y, 0, 0, 16, 16, 16, 16);
     }
 
-    private static void slotFrame(GuiGraphics g, int x, int y) {
+    private static void slotFrame(GuiGraphicsExtractor g, int x, int y) {
         g.fill(x, y, x + 18, y + 18, 0xFF373737);
         g.fill(x + 1, y + 1, x + 18, y + 18, 0xFFFFFFFF);
         g.fill(x + 1, y + 1, x + 17, y + 17, 0xFF8B8B8B);
     }
 
     @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         // 標題（墓碑主人）畫在右邊模型框裡，原版物品欄沒有「物品欄」字樣
     }
 }

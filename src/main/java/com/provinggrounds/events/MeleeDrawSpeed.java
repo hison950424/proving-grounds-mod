@@ -1,20 +1,19 @@
 package com.provinggrounds.events;
 
-import com.google.common.collect.Multimap;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGConfig;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,10 +29,10 @@ import java.util.UUID;
  *   動畫播完就移除抵銷修改、drawn() 回傳 true。
  *   執行者：每位線上玩家（PlayerTickEvent，伺服器端）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MeleeDrawSpeed {
 
-    private static final UUID CANCEL_ID = UUID.fromString("3e6a9c51-7d24-4f8b-b0e2-5a91c8d7f364");
+    private static final Identifier CANCEL_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "pg_melee_drawing");
 
     /** 玩家目前拿著的那一把（格子＋武器）與拿出來的時間（遊戲刻）。 */
     private record Held(int slot, String weapon, long since) {}
@@ -51,13 +50,13 @@ public final class MeleeDrawSpeed {
         ItemStack stack = p.getMainHandItem();
         if (!stack.is(GunCompat.MELEE)) return false;
         Held h = HELD.get(p.getUUID());
-        if (h == null || h.slot() != p.getInventory().selected || !h.weapon().equals(weaponId(stack))) return false; // 這 tick 剛換：還沒拔完
-        return p.serverLevel().getGameTime() - h.since() >= drawTicks(h.weapon());
+        if (h == null || h.slot() != p.getInventory().getSelectedSlot() || !h.weapon().equals(weaponId(stack))) return false; // 這 tick 剛換：還沒拔完
+        return p.level().getGameTime() - h.since() >= drawTicks(h.weapon());
     }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.START || !(event.player instanceof ServerPlayer p)) return;
+    public static void onTick(PlayerTickEvent.Pre event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
         ItemStack stack = p.getMainHandItem();
         AttributeInstance attr = p.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
@@ -66,9 +65,9 @@ public final class MeleeDrawSpeed {
             if (attr.getModifier(CANCEL_ID) != null) attr.removeModifier(CANCEL_ID);
             return;
         }
-        long now = p.serverLevel().getGameTime();
+        long now = p.level().getGameTime();
         String weapon = weaponId(stack);
-        int slot = p.getInventory().selected;
+        int slot = p.getInventory().getSelectedSlot();
         Held h = HELD.get(p.getUUID());
         if (h == null || h.slot() != slot || !h.weapon().equals(weapon)) {
             h = new Held(slot, weapon, now);
@@ -83,7 +82,7 @@ public final class MeleeDrawSpeed {
         AttributeModifier want = cancelFor(stack);
         if (want == null) {
             if (cur != null) attr.removeModifier(CANCEL_ID);
-        } else if (cur == null || cur.getOperation() != want.getOperation() || Math.abs(cur.getAmount() - want.getAmount()) > 1e-6) {
+        } else if (cur == null || cur.operation() != want.operation() || Math.abs(cur.amount() - want.amount()) > 1e-6) {
             if (cur != null) attr.removeModifier(CANCEL_ID);
             attr.addTransientModifier(want);
         }
@@ -99,18 +98,19 @@ public final class MeleeDrawSpeed {
      * 加法 / 乘基礎值 → 取負號；乘總值 (1 + a) → 乘 1 / (1 + a)。
      */
     private static AttributeModifier cancelFor(ItemStack stack) {
-        Multimap<Attribute, AttributeModifier> mods = stack.getAttributeModifiers(EquipmentSlot.MAINHAND);
-        for (AttributeModifier m : mods.get(Attributes.MOVEMENT_SPEED)) {
-            double a = m.getAmount();
-            if (a == 0) continue;
-            double amount = m.getOperation() == AttributeModifier.Operation.MULTIPLY_TOTAL ? 1.0 / (1.0 + a) - 1.0 : -a;
-            return new AttributeModifier(CANCEL_ID, "pg_melee_drawing", amount, m.getOperation());
-        }
-        return null;
+        AttributeModifier[] found = new AttributeModifier[1];
+        stack.forEachModifier(EquipmentSlot.MAINHAND, (attr, m) -> {
+            if (found[0] != null || !attr.equals(Attributes.MOVEMENT_SPEED)) return;
+            double a = m.amount();
+            if (a == 0) return;
+            double amount = m.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL ? 1.0 / (1.0 + a) - 1.0 : -a;
+            found[0] = new AttributeModifier(CANCEL_ID, amount, m.operation());
+        });
+        return found[0];
     }
 
     private static String weaponId(ItemStack stack) {
-        return String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        return String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     private static int drawTicks(String weapon) {

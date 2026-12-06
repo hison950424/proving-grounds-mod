@@ -2,7 +2,7 @@ package com.provinggrounds.modes.arena;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -16,39 +16,39 @@ import java.util.List;
 public final class ArenaConfig {
 
     // 共用
-    public final ForgeConfigSpec.ConfigValue<String> redSpawn, blueSpawn;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> barriers, supplyChests;
-    public final ForgeConfigSpec.BooleanValue downedDefault;
-    public final ForgeConfigSpec.DoubleValue arenaReviveSeconds;
-    public final ForgeConfigSpec.IntValue baseRadius, startMoney, transferCooldown, endSeconds;
-    public final ForgeConfigSpec.ConfigValue<String> ammoBox;
-    public final ForgeConfigSpec.BooleanValue antiCamp, antiCampNoFire;
-    public final ForgeConfigSpec.ConfigValue<String> antiCampShape, antiCampRedBounds, antiCampBlueBounds;
+    public final ModConfigSpec.ConfigValue<String> redSpawn, blueSpawn;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> barriers, supplyChests;
+    public final ModConfigSpec.BooleanValue downedDefault;
+    public final ModConfigSpec.DoubleValue arenaReviveSeconds;
+    public final ModConfigSpec.IntValue baseRadius, startMoney, transferCooldown, endSeconds;
+    public final ModConfigSpec.ConfigValue<String> ammoBox;
+    public final ModConfigSpec.BooleanValue antiCamp, antiCampNoFire;
+    public final ModConfigSpec.ConfigValue<String> antiCampShape, antiCampRedBounds, antiCampBlueBounds;
     // 計畫書 5
-    public final ForgeConfigSpec.IntValue respawnDelay, disconnectTimeout, spawnProtect, antiCampRadius, antiCampWarn,
+    public final ModConfigSpec.IntValue respawnDelay, disconnectTimeout, spawnProtect, antiCampRadius, antiCampWarn,
         antiCampStart, antiCampStep, antiCampMax;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> redSpawnsExtra, blueSpawnsExtra;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> redSpawnsExtra, blueSpawnsExtra;
 
     // 團隊死鬥
-    public final ForgeConfigSpec.IntValue tdmKills, tdmMinutes, tdmKillMoney, tdmDeathMoney, tdmLoserBonus;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Integer>> tdmStageMultiplier, tdmStageBonus;
+    public final ModConfigSpec.IntValue tdmKills, tdmMinutes, tdmKillMoney, tdmDeathMoney, tdmLoserBonus;
+    public final ModConfigSpec.ConfigValue<List<? extends Integer>> tdmStageMultiplier, tdmStageBonus;
 
     // 佔點
-    public final ForgeConfigSpec.IntValue domScore, domRoundScore, domSurviveScore, domRoundSeconds, domFreezeSeconds,
+    public final ModConfigSpec.IntValue domScore, domRoundScore, domSurviveScore, domRoundSeconds, domFreezeSeconds,
         domSecondPointAt, domCaptureSeconds, domResultSeconds, domFirstPrepSeconds, domPrepSeconds, domMoneyCap,
         domKillMoney, domFirstBloodMoney, domPointIncome, domTieMoney, domTieAlivePenalty, domTieDeadPay;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Integer>> domWinMoney, domLossMoney;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> domPoints;
+    public final ModConfigSpec.ConfigValue<List<? extends Integer>> domWinMoney, domLossMoney;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> domPoints;
     // 佔點特殊物品裝備（計畫書 8）
-    public final ForgeConfigSpec.ConfigValue<List<? extends Integer>> domGearMarkup;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> domGearTiers;
-    public final ForgeConfigSpec.ConfigValue<List<? extends String>> domGearItemMarkups;
+    public final ModConfigSpec.ConfigValue<List<? extends Integer>> domGearMarkup;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> domGearTiers;
+    public final ModConfigSpec.ConfigValue<List<? extends String>> domGearItemMarkups;
 
     // 槍王之王
-    public final ForgeConfigSpec.IntValue gkMultiplier;
-    public final ForgeConfigSpec.ConfigValue<String> gkMedkit;
+    public final ModConfigSpec.IntValue gkMultiplier;
+    public final ModConfigSpec.ConfigValue<String> gkMedkit;
 
-    public ArenaConfig(ForgeConfigSpec.Builder b) {
+    public ArenaConfig(ModConfigSpec.Builder b) {
         b.comment("團隊死鬥、佔點、槍王之王（預設值照舊版資料包）").push("arena");
         downedDefault = b.comment("團隊模式（團隊死鬥、佔點、槍王之王）的倒地預設值（大廳可以切換；計畫書 7 E）").define("downed_enabled_v1", false);
         arenaReviveSeconds = b.comment("團隊模式開啟倒地時，一般職業扶起隊友需要的秒數（醫護兵固定 2 秒；沒有復活牌）").defineInRange("revive_seconds_v1", 5.5, 0.5, 60.0);

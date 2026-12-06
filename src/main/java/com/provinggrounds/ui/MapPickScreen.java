@@ -4,7 +4,7 @@ import com.provinggrounds.item.AdminToolItem;
 import com.provinggrounds.network.MapPickPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -33,7 +33,7 @@ public class MapPickScreen extends Screen {
     }
 
     public static void open(AdminToolItem.Tool tool, List<MapPickPacket.Entry> maps) {
-        Minecraft.getInstance().setScreen(new MapPickScreen(tool, maps));
+        Minecraft.getInstance().gui.setScreen(new MapPickScreen(tool, maps));
     }
 
     @Override
@@ -56,7 +56,7 @@ public class MapPickScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         int next = Math.max(0, Math.min(maps.size() - rows, scroll - (int) Math.signum(delta)));
         if (next != scroll) { scroll = next; rebuildWidgets(); }
         return true;
@@ -75,22 +75,22 @@ public class MapPickScreen extends Screen {
     public boolean isPauseScreen() { return false; }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         g.fill(left - 1, top - 1, left + w + 1, top + h + 1, BORDER);
         g.fill(left, top, left + w, top + h, BG);
-        g.drawString(font, title.getString() + "：選擇地圖後按確認", left + 10, top + 8, ACCENT, false);
+        g.text(font, title.getString() + "：選擇地圖後按確認", left + 10, top + 8, ACCENT, false);
         String hint = tool == AdminToolItem.Tool.MAP_PAINTER
             ? "重新繪製這張地圖的大地圖／小地圖圖片（需要一點時間）"
             : "把這張地圖範圍內舊資料包的箱子標記轉換成生成點";
-        g.drawString(font, hint, left + 10, top + 22, DIM, false);
+        g.text(font, hint, left + 10, top + 22, DIM, false);
         if (maps.size() > rows) {
             String more = (scroll + 1) + "～" + (scroll + rows) + "／" + maps.size() + "（滾輪捲動）";
-            g.drawString(font, more, left + 10, top + h - 20, DIM, false);
+            g.text(font, more, left + 10, top + h - 20, DIM, false);
         }
         if (selected >= scroll && selected < scroll + rows) {
             int y = top + 44 + (selected - scroll) * ROW_H;
             g.fill(left + 8, y - 2, left + w - 8, y + 20, SELECT);
         }
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g, mouseX, mouseY, partial);
     }
 }

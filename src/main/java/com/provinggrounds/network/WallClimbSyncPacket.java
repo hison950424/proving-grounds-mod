@@ -1,11 +1,15 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.core.WallClimb;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.function.Supplier;
 
@@ -13,9 +17,18 @@ import java.util.function.Supplier;
  * 檔案: WallClimbSyncPacket.java
  * 目的: 伺服器 → 全體客戶端：同步玩家正在翻爬前方台階／牆面的動畫進度與狀態（供第三人稱與 F3+B 顯示）。
  */
-public record WallClimbSyncPacket(int entityId, Vec3 start, Vec3 target, float yaw, int stowTicks, int duration, int kind) {
+public record WallClimbSyncPacket(int entityId, Vec3 start, Vec3 target, float yaw, int stowTicks, int duration, int kind) implements CustomPacketPayload {
 
-    public void encode(FriendlyByteBuf buf) {
+    public static final CustomPacketPayload.Type<WallClimbSyncPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "wall_climb_sync"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, WallClimbSyncPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), WallClimbSyncPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
+
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(entityId);
         buf.writeDouble(start.x);
         buf.writeDouble(start.y);
@@ -29,7 +42,7 @@ public record WallClimbSyncPacket(int entityId, Vec3 start, Vec3 target, float y
         buf.writeVarInt(kind);
     }
 
-    public static WallClimbSyncPacket decode(FriendlyByteBuf buf) {
+    public static WallClimbSyncPacket decode(RegistryFriendlyByteBuf buf) {
         return new WallClimbSyncPacket(
             buf.readVarInt(),
             new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
@@ -41,9 +54,10 @@ public record WallClimbSyncPacket(int entityId, Vec3 start, Vec3 target, float y
         );
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient( () -> () ->
             com.provinggrounds.client.ClientPacketHandlers.handleWallClimbSync(entityId, start, target, yaw, stowTicks, duration, kind)));
-        ctx.get().setPacketHandled(true);
-    }
+}
+
+    public static void handle(WallClimbSyncPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

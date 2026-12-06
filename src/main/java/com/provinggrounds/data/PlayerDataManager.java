@@ -38,7 +38,7 @@ public class PlayerDataManager {
 
     /** 伺服器啟動時呼叫，從 overworld 的 data storage 取得（或建立）存檔。 */
     public void attach(MinecraftServer server) {
-        storage = server.overworld().getDataStorage().computeIfAbsent(Storage::load, Storage::new, FILE);
+        storage = server.overworld().getDataStorage().computeIfAbsent(Storage.TYPE);
         ProvingGroundsMod.LOGGER.info("Player data loaded: {} entries.", storage.stats.size());
     }
 
@@ -46,7 +46,7 @@ public class PlayerDataManager {
 
     public void loadPlayer(ServerPlayer player) {
         PlayerStats s = getStats(player.getUUID());
-        s.lastName = player.getGameProfile().getName();
+        s.lastName = player.getGameProfile().name();
         markDirty();
     }
 
@@ -96,7 +96,7 @@ public class PlayerDataManager {
     /** 沒有「場次」概念的累計（迷你死鬥的擊殺／死亡／傷害、跑庫塔完成次數用 addRun）。 */
     public void addFreeStats(ServerPlayer player, String mode, int kills, int deaths, float damage) {
         PlayerStats s = getStats(player);
-        s.lastName = player.getGameProfile().getName();
+        s.lastName = player.getGameProfile().name();
         ModeStats m = s.mode(mode);
         m.kills += kills;
         m.deaths += deaths;
@@ -107,7 +107,7 @@ public class PlayerDataManager {
     /** 跑庫塔完成一次（記在場數）。 */
     public void addRun(ServerPlayer player) {
         PlayerStats s = getStats(player);
-        s.lastName = player.getGameProfile().getName();
+        s.lastName = player.getGameProfile().name();
         s.mode("parkour").games++;
         markDirty();
     }
@@ -211,15 +211,15 @@ public class PlayerDataManager {
 
         public static PlayerStats load(CompoundTag t) {
             PlayerStats s = new PlayerStats();
-            s.kills = t.getInt("kills");
-            s.deaths = t.getInt("deaths");
-            s.assists = t.getInt("assists");
-            s.wins = t.getInt("wins");
-            s.xp = t.getLong("xp");
-            s.lastName = t.getString("name");
-            if (t.contains("modes", 10)) {
-                CompoundTag m = t.getCompound("modes");
-                for (String id : m.getAllKeys()) s.modes.put(id, ModeStats.load(m.getCompound(id)));
+            s.kills = t.getIntOr("kills", 0);
+            s.deaths = t.getIntOr("deaths", 0);
+            s.assists = t.getIntOr("assists", 0);
+            s.wins = t.getIntOr("wins", 0);
+            s.xp = t.getLongOr("xp", 0L);
+            s.lastName = t.getStringOr("name", "");
+            if (t.contains("modes")) {
+                CompoundTag m = t.getCompoundOrEmpty("modes");
+                for (String id : m.keySet()) s.modes.put(id, ModeStats.load(m.getCompoundOrEmpty(id)));
             } else {
                 // 舊存檔遷移：原本的總數字視為大逃殺的數據（場數、傷害、存活時間舊版沒有記錄，從 0 開始）
                 ModeStats br = s.mode(MODE_BR);
@@ -228,9 +228,9 @@ public class PlayerDataManager {
                 br.assists = s.assists;
                 br.wins = s.wins;
             }
-            if (t.contains("ranks", 10)) {
-                CompoundTag r = t.getCompound("ranks");
-                for (String id : r.getAllKeys()) s.ranks.put(id, RankStats.load(r.getCompound(id)));
+            if (t.contains("ranks")) {
+                CompoundTag r = t.getCompoundOrEmpty("ranks");
+                for (String id : r.keySet()) s.ranks.put(id, RankStats.load(r.getCompoundOrEmpty(id)));
             }
             return s;
         }
@@ -267,14 +267,14 @@ public class PlayerDataManager {
 
         static ModeStats load(CompoundTag t) {
             ModeStats m = new ModeStats();
-            m.games = t.getInt("games");
-            m.wins = t.getInt("wins");
-            m.kills = t.getInt("kills");
-            m.deaths = t.getInt("deaths");
-            m.assists = t.getInt("assists");
-            m.bestKills = t.getInt("best_kills");
-            m.damage = t.getDouble("damage");
-            m.aliveTicks = t.getLong("alive_ticks");
+            m.games = t.getIntOr("games", 0);
+            m.wins = t.getIntOr("wins", 0);
+            m.kills = t.getIntOr("kills", 0);
+            m.deaths = t.getIntOr("deaths", 0);
+            m.assists = t.getIntOr("assists", 0);
+            m.bestKills = t.getIntOr("best_kills", 0);
+            m.damage = t.getDoubleOr("damage", 0.0);
+            m.aliveTicks = t.getLongOr("alive_ticks", 0L);
             return m;
         }
     }
@@ -303,19 +303,23 @@ public class PlayerDataManager {
 
         static RankStats load(CompoundTag t) {
             RankStats r = new RankStats();
-            r.rp = Math.max(0, t.getInt("rp"));
-            r.peakRp = Math.max(r.rp, t.getInt("peak_rp"));
-            r.games = Math.max(0, t.getInt("games"));
-            r.wins = Math.max(0, t.getInt("wins"));
-            r.demotionShield = !t.contains("shield") || t.getBoolean("shield");
+            r.rp = Math.max(0, t.getIntOr("rp", 0));
+            r.peakRp = Math.max(r.rp, t.getIntOr("peak_rp", 0));
+            r.games = Math.max(0, t.getIntOr("games", 0));
+            r.wins = Math.max(0, t.getIntOr("wins", 0));
+            r.demotionShield = !t.contains("shield") || t.getBooleanOr("shield", true);
             return r;
         }
     }
 
     private static class Storage extends SavedData {
+        private static final net.minecraft.world.level.saveddata.SavedDataType<Storage> TYPE = new net.minecraft.world.level.saveddata.SavedDataType<>(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, FILE),
+            Storage::new,
+            CompoundTag.CODEC.xmap(Storage::load, st -> st.save(new CompoundTag()))
+        );
         final Map<UUID, PlayerStats> stats = new HashMap<>();
 
-        @Override
         public CompoundTag save(CompoundTag tag) {
             CompoundTag players = new CompoundTag();
             stats.forEach((id, s) -> players.put(id.toString(), s.save()));
@@ -325,10 +329,10 @@ public class PlayerDataManager {
 
         static Storage load(CompoundTag tag) {
             Storage st = new Storage();
-            CompoundTag players = tag.getCompound("players");
-            for (String key : players.getAllKeys()) {
+            CompoundTag players = tag.getCompoundOrEmpty("players");
+            for (String key : players.keySet()) {
                 try {
-                    st.stats.put(UUID.fromString(key), PlayerStats.load(players.getCompound(key)));
+                    st.stats.put(UUID.fromString(key), PlayerStats.load(players.getCompoundOrEmpty(key)));
                 } catch (IllegalArgumentException e) {
                     ProvingGroundsMod.LOGGER.warn("Skipping invalid UUID in player data: {}", key);
                 }

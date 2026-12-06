@@ -7,8 +7,8 @@ import com.provinggrounds.core.KillBannerLogic;
 import com.provinggrounds.network.KillNoticePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -30,7 +30,7 @@ public final class KillHud {
     private static KillNoticePacket banner;
     private static long bannerTimeMs;
 
-    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, w, h) -> render(g, w, h);
+    public static final GuiLayer OVERLAY = (g, partialTick) -> render(g, g.guiWidth(), g.guiHeight());
 
     private KillHud() {}
 
@@ -58,9 +58,9 @@ public final class KillHud {
         bannerTimeMs = 0L;
     }
 
-    private static void render(GuiGraphics g, int w, int h) {
+    private static void render(GuiGraphicsExtractor g, int w, int h) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null) return;
+        if (mc.gui.hud.isHidden() || mc.player == null) return;
         long now = System.currentTimeMillis();
         float scale = PGClientConfig.CLIENT.hudScale.get().floatValue();
         if (banner != null && now - bannerTimeMs < KillBannerLogic.TOTAL_MS && HudLayout.push(g, HudLayout.El.KILL_ICON, w, h)) {
@@ -73,7 +73,7 @@ public final class KillHud {
         }
     }
 
-    private static void renderBanner(GuiGraphics g, Font font, int w, int h, long now, float scale) {
+    private static void renderBanner(GuiGraphicsExtractor g, Font font, int w, int h, long now, float scale) {
         long elapsed = now - bannerTimeMs;
         float alphaF = KillBannerLogic.alphaAt(elapsed);
         int alpha = (int) (255 * alphaF);
@@ -98,10 +98,10 @@ public final class KillHud {
         int rim = (alpha << 24) | 0xFFF4D4;
         int dark = ((int) (alpha * 0.62f) << 24) | 0x0B0F17;
 
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         // 準星正下方與快捷欄上方之間（絕不遮擋準星）
-        g.pose().translate(w / 2f, h / 2f + 29, 0);
-        g.pose().scale(scale * popScale, scale * popScale, 1f);
+        g.pose().translate(w / 2f, h / 2f + 29);
+        g.pose().scale(scale * popScale, scale * popScale);
 
         // 純粹幾何戰術底座（不顯示冗長文字）
         g.fill(-16, -9, 16, 9, dark);
@@ -145,11 +145,11 @@ public final class KillHud {
             // 2 連殺以上僅顯示極簡階級數字（「×2」..「×5+」）
             if (banner.streak() >= 2) {
                 String badgeNum = banner.streak() >= 5 ? "5+" : String.valueOf(banner.streak());
-                g.pose().pushPose();
-                g.pose().translate(11, 2, 0);
-                g.pose().scale(0.68f, 0.68f, 1f);
-                g.drawString(font, badgeNum, 0, 0, rim, true);
-                g.pose().popPose();
+                g.pose().pushMatrix();
+                g.pose().translate(11f, 2f);
+                g.pose().scale(0.68f, 0.68f);
+                g.text(font, badgeNum, 0, 0, rim, true);
+                g.pose().popMatrix();
             }
         }
 
@@ -175,10 +175,10 @@ public final class KillHud {
             g.fill(-14, -7, -13, -2, spark);
         }
 
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    private static void renderFeed(GuiGraphics g, Font font, int w, long now, float scale) {
+    private static void renderFeed(GuiGraphicsExtractor g, Font font, int w, long now, float scale) {
         FEED.removeIf(e -> now - e.timeMs() > DetailedKillfeedRenderer.SHOW_MS);
         if (FEED.isEmpty()) return;
         int y = ClientArenaState.active() ? 4 : 40;

@@ -3,7 +3,7 @@ package com.provinggrounds.core;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.network.KillNoticePacket;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -46,7 +46,7 @@ public final class KillSourceResolver {
                 return new Resolved(throwableLabel(pt.getKind().id, direct.getDisplayName().getString()), ItemStack.EMPTY, KillNoticePacket.THROWABLE);
             }
             if (direct != null) {
-                ResourceLocation typeId = BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType());
+                Identifier typeId = BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType());
                 if (typeId != null && "provinggrounds".equals(typeId.getNamespace())) {
                     String path = typeId.getPath();
                     String name = switch (path) {

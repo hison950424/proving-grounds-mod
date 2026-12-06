@@ -8,12 +8,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   「開門兩次」的原因（讀原版程式確認）：按住使用鍵時原版每 4 tick 會再觸發一次右鍵互動，
  *   原生槍械 開鏡也是按住右鍵，所以準星對著門開鏡時門會一直開關；物資箱、墓碑同理會被打開。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class InteractEvents {
 
     /** 客戶端：F 鍵正在執行原版互動（只在客戶端主執行緒設定）。 */
@@ -45,7 +44,7 @@ public final class InteractEvents {
     }
 
     private static boolean byKey(Player p) {
-        if (p.level().isClientSide) return CLIENT_BYPASS;
+        if (p.level().isClientSide()) return CLIENT_BYPASS;
         Long t = KEY_TICK.get(p.getUUID());
         return t != null && p.level().getGameTime() - t <= 3;
     }
@@ -87,13 +86,6 @@ public final class InteractEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        if (!block(event.getEntity(), event.getHand())) return;
-        event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.PASS);
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
         if (!block(event.getEntity(), event.getHand())) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.PASS);

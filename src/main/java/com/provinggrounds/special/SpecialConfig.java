@@ -1,7 +1,7 @@
 package com.provinggrounds.special;
 
 import com.provinggrounds.config.PGConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
 
@@ -12,45 +12,45 @@ import java.util.List;
  */
 public final class SpecialConfig {
 
-    public final ForgeConfigSpec.BooleanValue enabled;
-    public final ForgeConfigSpec.DoubleValue chance;
-    public final ForgeConfigSpec.DoubleValue airdropChance;
-    public final ForgeConfigSpec.IntValue useCooldownTicks;
+    public final ModConfigSpec.BooleanValue enabled;
+    public final ModConfigSpec.DoubleValue chance;
+    public final ModConfigSpec.DoubleValue airdropChance;
+    public final ModConfigSpec.IntValue useCooldownTicks;
 
     // 共用引擎
-    public final ForgeConfigSpec.DoubleValue glowSeconds;
-    public final ForgeConfigSpec.DoubleValue shockRadius, shockCenterDamage, shockConcussSeconds, shockKnockback;
-    public final ForgeConfigSpec.DoubleValue concussStrength;
-    public final ForgeConfigSpec.DoubleValue mineTriggerRadius, mineDelaySeconds, mineEffectRadius;
-    public final ForgeConfigSpec.DoubleValue fakeCrateDamage, fakeCrateGlowSeconds, fakeCrateConcussSeconds;
-    public final ForgeConfigSpec.BooleanValue friendlyFire;
+    public final ModConfigSpec.DoubleValue glowSeconds;
+    public final ModConfigSpec.DoubleValue shockRadius, shockCenterDamage, shockConcussSeconds, shockKnockback;
+    public final ModConfigSpec.DoubleValue concussStrength;
+    public final ModConfigSpec.DoubleValue mineTriggerRadius, mineDelaySeconds, mineEffectRadius;
+    public final ModConfigSpec.DoubleValue fakeCrateDamage, fakeCrateGlowSeconds, fakeCrateConcussSeconds;
+    public final ModConfigSpec.BooleanValue friendlyFire;
 
     // 物品
-    public final ForgeConfigSpec.DoubleValue blindRange, blindSpeed, blindSeconds;
-    public final ForgeConfigSpec.DoubleValue adrenalineSeconds, adrenalineBonus;
-    public final ForgeConfigSpec.DoubleValue cloakSeconds, cloakBonus;
-    public final ForgeConfigSpec.DoubleValue springPower;
-    public final ForgeConfigSpec.DoubleValue snowRange, snowSeconds;
-    public final ForgeConfigSpec.IntValue snowHeight;
-    public final ForgeConfigSpec.IntValue shieldDurability;
-    public final ForgeConfigSpec.DoubleValue shieldChargeRange, shieldShockRadius, shieldSpeedPenalty;
-    public final ForgeConfigSpec.DoubleValue windShockRadius;
-    public final ForgeConfigSpec.DoubleValue landMineDamage, landMineSlowSeconds, fireMineSeconds, fireMineDamage;
-    public final ForgeConfigSpec.DoubleValue smokeRadius, smokeSeconds;
-    public final ForgeConfigSpec.DoubleValue totemSeconds, totemHeal, totemAbsorption, totemRegenSeconds, totemSoundVolume;
-    public final ForgeConfigSpec.DoubleValue bubbleSeconds, bubbleAbsorption, bubbleSpeedBonus, bubbleSpeedSeconds;
-    public final ForgeConfigSpec.DoubleValue pearlRange, pearlSeconds, pearlSpeed;
-    public final ForgeConfigSpec.DoubleValue silentSeconds, silentBonus, stimSelfDamage, stimDownedFreeSeconds;
-    public final ForgeConfigSpec.DoubleValue gasSeconds, gasLingerSeconds, gasPoisonSeconds;
-    public final ForgeConfigSpec.DoubleValue selfReviveSeconds;
-    public final ForgeConfigSpec.BooleanValue flashShieldHalved, flashShield045, flashShield50;
-    public final ForgeConfigSpec.DoubleValue armorPlusBonus, armorRepairDuraBonus, armorPlusBulletproofBonus;
-    public final ForgeConfigSpec.IntValue armorPlusMaxStacks;
-    public final ForgeConfigSpec.DoubleValue shelterSeconds, shelterBonus;
-    public final ForgeConfigSpec.DoubleValue radarRange, radarSeconds;
-    public final ForgeConfigSpec.DoubleValue decoySeconds, decoyRevealSeconds;
+    public final ModConfigSpec.DoubleValue blindRange, blindSpeed, blindSeconds;
+    public final ModConfigSpec.DoubleValue adrenalineSeconds, adrenalineBonus;
+    public final ModConfigSpec.DoubleValue cloakSeconds, cloakBonus;
+    public final ModConfigSpec.DoubleValue springPower;
+    public final ModConfigSpec.DoubleValue snowRange, snowSeconds;
+    public final ModConfigSpec.IntValue snowHeight;
+    public final ModConfigSpec.IntValue shieldDurability;
+    public final ModConfigSpec.DoubleValue shieldChargeRange, shieldShockRadius, shieldSpeedPenalty;
+    public final ModConfigSpec.DoubleValue windShockRadius;
+    public final ModConfigSpec.DoubleValue landMineDamage, landMineSlowSeconds, fireMineSeconds, fireMineDamage;
+    public final ModConfigSpec.DoubleValue smokeRadius, smokeSeconds;
+    public final ModConfigSpec.DoubleValue totemSeconds, totemHeal, totemAbsorption, totemRegenSeconds, totemSoundVolume;
+    public final ModConfigSpec.DoubleValue bubbleSeconds, bubbleAbsorption, bubbleSpeedBonus, bubbleSpeedSeconds;
+    public final ModConfigSpec.DoubleValue pearlRange, pearlSeconds, pearlSpeed;
+    public final ModConfigSpec.DoubleValue silentSeconds, silentBonus, stimSelfDamage, stimDownedFreeSeconds;
+    public final ModConfigSpec.DoubleValue gasSeconds, gasLingerSeconds, gasPoisonSeconds;
+    public final ModConfigSpec.DoubleValue selfReviveSeconds;
+    public final ModConfigSpec.BooleanValue flashShieldHalved, flashShield045, flashShield50;
+    public final ModConfigSpec.DoubleValue armorPlusBonus, armorRepairDuraBonus, armorPlusBulletproofBonus;
+    public final ModConfigSpec.IntValue armorPlusMaxStacks;
+    public final ModConfigSpec.DoubleValue shelterSeconds, shelterBonus;
+    public final ModConfigSpec.DoubleValue radarRange, radarSeconds;
+    public final ModConfigSpec.DoubleValue decoySeconds, decoyRevealSeconds;
 
-    public SpecialConfig(ForgeConfigSpec.Builder b) {
+    public SpecialConfig(ModConfigSpec.Builder b) {
         b.comment("特殊物品（計畫書 4）：特殊物品欄 1 格，按「使用特殊物品」鍵（預設 Q）使用，用完就消失").push("special");
         enabled = b.comment("特殊物品模式：關閉時箱子不會出現特殊物品、不能使用、也不顯示特殊物品欄。大廳選單（管理員）或 /pg special mode on|off 可以切換").define("enabled", true);
         chance = b.comment("每個箱子（低、中、高、空投都一樣）出現 1 件特殊物品的機率，0.1 = 約每 10 箱 1 件。出現哪一件依 data/br/loot_tables/special.json 的權重")
@@ -149,7 +149,7 @@ public final class SpecialConfig {
         com.provinggrounds.core.LobbyManager.get().broadcast();
     }
 
-    public static int ticks(ForgeConfigSpec.DoubleValue seconds) {
+    public static int ticks(ModConfigSpec.DoubleValue seconds) {
         return (int) Math.round(seconds.get() * 20);
     }
 }

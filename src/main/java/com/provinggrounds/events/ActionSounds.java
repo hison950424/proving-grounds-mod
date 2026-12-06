@@ -3,7 +3,7 @@ package com.provinggrounds.events;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.network.ActionSoundSyncPacket;
 import com.provinggrounds.network.PGNetwork;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -34,7 +34,7 @@ public final class ActionSounds {
         return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.PgThrowableItem;
     }
 
-    public static void relay(ServerPlayer p, ResourceLocation sound, float volume, float pitch) {
+    public static void relay(ServerPlayer p, Identifier sound, float volume, float pitch) {
         if (p.isSpectator() || !p.isUsingItem()) return;
         double range;
         if (isMedical(p.getUseItem())) range = PGConfig.SERVER.medicalSoundRange.get();
@@ -49,7 +49,7 @@ public final class ActionSounds {
 
         ActionSoundSyncPacket packet = new ActionSoundSyncPacket(p.getId(), sound,
             Math.max(0f, Math.min(1f, volume)), Math.max(0.5f, Math.min(2f, pitch)), (int) Math.ceil(range));
-        for (ServerPlayer o : p.serverLevel().players()) {
+        for (ServerPlayer o : p.level().players()) {
             if (o != p && o.distanceToSqr(p) <= range * range) PGNetwork.sendTo(o, packet);
         }
     }

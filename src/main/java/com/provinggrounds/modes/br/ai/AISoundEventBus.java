@@ -16,11 +16,11 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -34,7 +34,7 @@ import java.util.UUID;
  *   半徑：槍聲／爆炸 64（消音器 32）、擊倒 64、補血與投擲預備用 [battle_royale.action_sounds] 的設定（12／16）、
  *   破窗／開門／翻爬 24、奔跑腳步 20、一般走路 10；蹲走、趴行、靜走、靜音靴 = 聽不到。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AISoundEventBus {
 
     public enum Kind { GUNFIRE, EXPLOSION, DOWNED, HEAL, THROW, RELOAD, BREAK, SPRINT, WALK }
@@ -80,7 +80,7 @@ public final class AISoundEventBus {
     /** 開槍（GunCompat 的開槍通知）。 */
     public static void gunshot(LivingEntity shooter) {
         if (!(shooter instanceof ServerPlayer p) || !listening() || !audible(p)) return;
-        long now = p.server.getTickCount();
+        long now = p.level().getServer().getTickCount();
         Long last = LAST_SHOT.get(p.getUUID());
         if (last != null && now - last >= 0 && now - last < 5) return;
         LAST_SHOT.put(p.getUUID(), now);
@@ -100,23 +100,23 @@ public final class AISoundEventBus {
 
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
-        if (event.getLevel().isClientSide || !listening()) return;
+        if (event.getLevel().isClientSide() || !listening()) return;
         LivingEntity owner = event.getExplosion().getIndirectSourceEntity();
-        emit(owner != null ? owner.getUUID() : null, Kind.EXPLOSION, event.getExplosion().getPosition(), GUN);
+        emit(owner != null ? owner.getUUID() : null, Kind.EXPLOSION, event.getExplosion().center(), GUN);
     }
 
     @SubscribeEvent
     public static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !listening()) return;
-        BlockState s = p.serverLevel().getBlockState(event.getPos());
+        BlockState s = p.level().getBlockState(event.getPos());
         if (s.getBlock() instanceof DoorBlock || s.getBlock() instanceof FenceGateBlock) noise(p, Vec3.atCenterOf(event.getPos()));
     }
 
     /** 腳步聲與補血／投擲預備聲：每 8 tick 檢查一次每位參賽者。 */
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (event.phase != TickEvent.Phase.END || server.getTickCount() % 8 != 0) return;
+        if (server.getTickCount() % 8 != 0) return;
         if (!listening()) {
             LAST_POS.clear();
             LAST_SHOT.clear();

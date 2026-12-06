@@ -1,8 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.client.ClientMenuData;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,12 +25,21 @@ public record MenuDataPacket(
     List<MapEntry> maps,
     List<String> venues, // 場地選擇（名稱，順序同 VenueManager.visible）
     List<ArenaMapEntry> arenaMaps // 團隊模式場地（順序同 LobbyManager.arenaMapChoices）
-) {
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<MenuDataPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "menu_data"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, MenuDataPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), MenuDataPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public record MapEntry(int id, String name, int lootPoints, double cx, double cz, double radius) {}
     public record ArenaMapEntry(String id, String name) {}
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(kills);
         buf.writeVarInt(deaths);
         buf.writeVarInt(assists);
@@ -53,7 +68,7 @@ public record MenuDataPacket(
         }
     }
 
-    public static MenuDataPacket decode(FriendlyByteBuf buf) {
+    public static MenuDataPacket decode(RegistryFriendlyByteBuf buf) {
         int kills = buf.readVarInt(), deaths = buf.readVarInt(), assists = buf.readVarInt(), wins = buf.readVarInt();
         long xp = buf.readVarLong();
         int level = buf.readVarInt();
@@ -79,8 +94,9 @@ public record MenuDataPacket(
         return deaths == 0 ? kills : (double) kills / deaths;
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> ClientMenuData.set(this));
-        ctx.get().setPacketHandled(true);
-    }
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> ClientMenuData.set(this));
+}
+
+    public static void handle(MenuDataPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

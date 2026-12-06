@@ -1,10 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,7 +19,16 @@ import java.util.function.Supplier;
  * 目的: 伺服器 → 管理員客戶端。AI 行為監控：附近每位 AI 的狀態文字、路線節點與目前盯著的目標。
  *   只送給開啟監控（或觀戰附身 AI）的 OP；清單是空的代表關閉。
  */
-public record AiDebugPacket(List<Entry> entries) {
+public record AiDebugPacket(List<Entry> entries) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<AiDebugPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "ai_debug"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, AiDebugPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), AiDebugPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     /** focusKind：0 沒有、1 交戰中的敵人（紅線）、2 箱子或掉落物（黃線）。 */
     public record Entry(int entityId, Vec3 pos, String line1, String line2, String line3, List<Vec3> path,
@@ -47,7 +60,7 @@ public record AiDebugPacket(List<Entry> entries) {
         return new Vec3(buf.readFloat(), buf.readFloat(), buf.readFloat());
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(entries.size());
         for (Entry e : entries) {
             buf.writeVarInt(e.entityId());
@@ -65,7 +78,7 @@ public record AiDebugPacket(List<Entry> entries) {
         }
     }
 
-    public static AiDebugPacket decode(FriendlyByteBuf buf) {
+    public static AiDebugPacket decode(RegistryFriendlyByteBuf buf) {
         int count = Math.min(buf.readVarInt(), 64);
         List<Entry> list = new ArrayList<>(count);
         for (int k = 0; k < count; k++) {
@@ -80,9 +93,10 @@ public record AiDebugPacket(List<Entry> entries) {
         return new AiDebugPacket(list);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient(
             () -> () -> com.provinggrounds.ui.AiDebugRenderer.set(entries)));
-        ctx.get().setPacketHandled(true);
-    }
+}
+
+    public static void handle(AiDebugPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

@@ -1,8 +1,10 @@
 package com.provinggrounds.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientLobbyData;
 import com.provinggrounds.client.ClientMenuData;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.core.SquadValidator;
 import com.provinggrounds.core.GameManager;
 import com.provinggrounds.core.LobbyManager;
@@ -15,8 +17,10 @@ import com.provinggrounds.network.MenuDataPacket;
 import com.provinggrounds.network.MenuRequestPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -113,12 +117,12 @@ public class MainMenuScreen extends Screen {
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 38, w, 22, Component.literal("場地選擇"), false, false,
             () -> switchTo(View.VENUES)));
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 70, w, 18, Component.literal("HUD 介面設定"), false, false,
-            () -> minecraft.setScreen(new HudEditScreen(this))));
+            () -> minecraft.gui.setScreen(new HudEditScreen(this))));
         int half = (w - 6) / 2;
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 94, half, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
-            () -> minecraft.setScreen(new GuideBookScreen(this))));
+            () -> minecraft.gui.setScreen(new GuideBookScreen(this))));
         addRenderableWidget(new PGButton(x + half + 6, top + CONTENT_Y + 94, w - half - 6, 18, Component.literal("查看伺服器數據"), false, false,
-            () -> minecraft.setScreen(new ServerStatsScreen(this))));
+            () -> minecraft.gui.setScreen(new ServerStatsScreen(this))));
         LobbyStatePacket lobby = ClientLobbyData.get();
         if (lobby != null && lobby.inLobby() && lobby.gameModeOrdinal() == GameManager.GameMode.BATTLE_ROYALE.ordinal()) {
             MenuDataPacket menu = ClientMenuData.get();
@@ -126,7 +130,7 @@ public class MainMenuScreen extends Screen {
             String label = map != null ? "預覽大逃殺地圖（" + map.name() + "）" : "預覽大逃殺地圖";
             addRenderableWidget(new PGButton(x, top + CONTENT_Y + 118, w, 18, Component.literal(label), false, false, () -> {
                 PGNetwork.sendToServer(new MenuRequestPacket());
-                if (minecraft != null) minecraft.setScreen(new BigMapScreen());
+                if (minecraft != null) minecraft.gui.setScreen(new BigMapScreen());
             }));
         }
     }
@@ -221,7 +225,7 @@ public class MainMenuScreen extends Screen {
             });
         setting(sx, y, sw, "預覽大逃殺地圖", map != null, () -> {
             PGNetwork.sendToServer(new MenuRequestPacket());
-            if (minecraft != null) minecraft.setScreen(new BigMapScreen());
+            if (minecraft != null) minecraft.gui.setScreen(new BigMapScreen());
         });
         y += PITCH;
         boolean comp = variant == BattleRoyaleMode.Variant.COMPETITIVE;
@@ -474,7 +478,7 @@ public class MainMenuScreen extends Screen {
             com.provinggrounds.modes.arena.ArenaClass mine = all[Math.max(0, Math.min(all.length - 1, me != null ? me.cls() : 0))];
             boolean canPick = me != null && !me.spectator() && lobby != null && lobby.inLobby();
             setting(sx, y, sw, "更改職業（" + mine.displayName + "）", canPick, () -> {
-                if (minecraft != null) minecraft.setScreen(new LoadoutScreen(LoadoutScreen.Mode.CLASS_PICK, this));
+                if (minecraft != null) minecraft.gui.setScreen(new LoadoutScreen(LoadoutScreen.Mode.CLASS_PICK, this));
             });
             y += PITCH;
         }
@@ -484,7 +488,7 @@ public class MainMenuScreen extends Screen {
             com.provinggrounds.special.SpecialType cur = com.provinggrounds.client.ClientDomGear.choice();
             String spName = cur == null ? "—" : cur.zh;
             setting(sx, y, sw, "更改特殊道具（" + spName + "）", canPick0, () -> {
-                if (minecraft != null) minecraft.setScreen(new LoadoutScreen(LoadoutScreen.Mode.SPECIAL_PICK, this));
+                if (minecraft != null) minecraft.gui.setScreen(new LoadoutScreen(LoadoutScreen.Mode.SPECIAL_PICK, this));
             });
             y += PITCH;
         }
@@ -502,10 +506,15 @@ public class MainMenuScreen extends Screen {
         settingRows.add(new SettingRow(x, y, label, null));
         int bw = 16, vx = x + LABEL_W + bw + 2, vw = w - LABEL_W - 2 * bw - 4;
         setting(x + LABEL_W, y, bw, "－", true, () -> send(action, current - step));
-        var box = new net.minecraft.client.gui.components.EditBox(font, vx, y + 1, Math.max(24, vw), BTN_H - 2, Component.literal(label));
+        var box = new net.minecraft.client.gui.components.EditBox(font, vx, y + 1, Math.max(24, vw), BTN_H - 2, Component.literal(label)) {
+            @Override
+            public void insertText(String input) {
+                String filtered = input.replaceAll(decimal ? "[^0-9.]" : "[^0-9]", "");
+                if (!filtered.isEmpty()) super.insertText(filtered);
+            }
+        };
         box.setValue(decimal ? String.format("%.1f", current / 10.0) : String.valueOf(current));
         box.setMaxLength(8);
-        box.setFilter(s -> decimal ? s.matches("[0-9.]*") : s.matches("[0-9]*"));
         box.setVisible(leftVisible(y, BTN_H));
         box.setBordered(true);
         addRenderableWidget(box);
@@ -634,8 +643,7 @@ public class MainMenuScreen extends Screen {
         for (int team : teams) {
             List<LobbyStatePacket.AiEntry> members = lobby.ais().stream().filter(a -> a.team() == team).toList();
             TeamManager.Team t = TeamManager.Team.of(team);
-            Integer c = t.color.getColor();
-            int color = 0xFF000000 | (c != null ? c : 0xFFFFFF);
+            int color = PgServerCompat.colorRgb(t.color);
             String title = team == 0 ? "AI 孤狼" : t.displayName;
             int code = team == 0 ? AI_SOLO_ROW : team;
             aiList.add(new Row(code, (team != 0 && team == selectedAiTeam ? "▶ " : "") + Tr.t("lobby.team_header", title, members.size()), color, null));
@@ -660,8 +668,7 @@ public class MainMenuScreen extends Screen {
         TeamManager.Team t = TeamManager.Team.of(teamId);
         List<LobbyStatePacket.Entry> members = lobby.players().stream()
             .filter(e -> !e.spectator() && e.team() == teamId).toList();
-        Integer c = t.color.getColor();
-        int color = 0xFF000000 | (c != null ? c : 0xFFFFFF);
+        int color = PgServerCompat.colorRgb(t.color);
         rows.add(new Row(teamId, Tr.t("lobby.team_header", t.displayName, members.size()), color, null));
         for (LobbyStatePacket.Entry e : members) rows.add(new Row(teamId, e.name(), TEXT, e));
     }
@@ -685,11 +692,13 @@ public class MainMenuScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
         if (Dropdown.mouseClicked(mx, my, height)) return true; // 下拉選單展開中：先處理它
         boolean wasTyping = isTypingNumber();
         boolean handled = false;
-        if (view == View.LOBBY && button == 0) {
+        if (view == View.LOBBY && button == InputConstants.MOUSE_BUTTON_LEFT) {
             Row row = rowAt(mx, my);
             if (row != null) {
                 MenuDataPacket menu = ClientMenuData.get();
@@ -724,29 +733,29 @@ public class MainMenuScreen extends Screen {
                 handled = true;
             }
         }
-        if (!handled) handled = super.mouseClicked(mx, my, button);
+        if (!handled) handled = super.mouseClicked(event, doubleClick);
         if (wasTyping && !isTypingNumber()) commitNumericInputs();
         return handled;
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragId != null && button == 0) {
-            if (!dragging && Math.hypot(mx - dragStartX, my - dragStartY) > 3) dragging = true;
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (dragId != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (!dragging && Math.hypot(event.x() - dragStartX, event.y() - dragStartY) > 3) dragging = true;
             return true;
         }
-        return super.mouseDragged(mx, my, button, dx, dy);
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        if (dragId != null && button == 0) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (dragId != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             UUID id = dragId;
             boolean wasDragging = dragging;
             dragId = null;
             dragging = false;
             if (wasDragging) {
-                Row target = rowAt(mx, my);
+                Row target = rowAt(event.x(), event.y());
                 if (target != null) moveSelected(id, target.team());
                 else PGButton.playDeny();
             } else {
@@ -757,7 +766,7 @@ public class MainMenuScreen extends Screen {
             }
             return true;
         }
-        return super.mouseReleased(mx, my, button);
+        return super.mouseReleased(event);
     }
 
     /** 管理員把玩家移到某一隊：1.. 隊伍、0 孤狼、-1 未分隊、-2 觀戰。 */
@@ -831,7 +840,7 @@ public class MainMenuScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (Dropdown.isOpen()) return Dropdown.mouseScrolled(delta);
         if (view == View.LOBBY && mx >= left && mx < listX - 4 && my >= leftTop && my < leftBottom && maxLeftScroll() > 0) {
             // 左欄（設定）捲動：每格 20（一列）
@@ -847,7 +856,7 @@ public class MainMenuScreen extends Screen {
             else scroll = next;
             return true;
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, delta);
     }
 
     // ── 小工具 ──────────────────────────────────────────────────────────────
@@ -895,49 +904,48 @@ public class MainMenuScreen extends Screen {
     // ── 繪製 ────────────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, BORDER);
         g.fill(left, top, left + panelW, top + panelH, BG);
 
         // 標題列
-        g.drawString(font, Tr.t("menu.header"), left + 12, top + 10, ACCENT, false);
+        g.text(font, Tr.t("menu.header"), left + 12, top + 10, ACCENT, false);
         MenuDataPacket menu = ClientMenuData.get();
         String status = menu != null ? menu.status() : "…";
-        g.drawString(font, status, left + panelW - font.width(status) - 12, top + 10, TEXT_DIM, false);
+        g.text(font, status, left + panelW - font.width(status) - 12, top + 10, TEXT_DIM, false);
         // 右下角顯示模組版本（F1）
         String ver = "v" + com.provinggrounds.ProvingGroundsMod.version();
-        g.drawString(font, ver, left + panelW - font.width(ver) - 6, top + panelH - 10, 0xFF6A7384, false);
+        g.text(font, ver, left + panelW - font.width(ver) - 6, top + panelH - 10, 0xFF6A7384, false);
         g.fill(left + 10, top + 24, left + panelW - 10, top + 25, BORDER);
 
         switch (view) {
             case HOME -> renderHomeFooter(g, menu);
             case MODES -> {
-                g.drawString(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
+                g.text(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
                 renderMovementGuideCard(g, top + CONTENT_Y + 120, top + panelH - 29);
             }
-            case VENUES -> g.drawString(font, "場地選擇", left + 14, top + 29, TEXT_DIM, false);
+            case VENUES -> g.text(font, "場地選擇", left + 14, top + 29, TEXT_DIM, false);
             default -> renderLobby(g, mouseX, mouseY);
         }
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
         Dropdown.render(g, font, mouseX, mouseY, height); // 下拉選單畫在最上層
     }
 
-    private void renderHomeFooter(GuiGraphics g, @Nullable MenuDataPacket data) {
+    private void renderHomeFooter(GuiGraphicsExtractor g, @Nullable MenuDataPacket data) {
         int footY = top + panelH - 30;
         renderMovementGuideCard(g, top + CONTENT_Y + 142, footY - 4);
         g.fill(left + 10, footY, left + panelW - 10, footY + 1, BORDER);
         String stats = data == null ? Tr.t("stats.loading")
             : Tr.t("stats.summary", String.format("%.2f", data.kd()), data.level(), data.xp(), data.nextLevelXp());
-        g.drawString(font, stats, left + 14, footY + 8, TEXT, false);
+        g.text(font, stats, left + 14, footY + 8, TEXT, false);
         if (data != null) {
             String sub = Tr.t("stats.detail", data.kills(), data.deaths(), data.assists(), data.wins());
-            g.drawString(font, sub, left + 14, footY + 18, TEXT_DIM, false);
+            g.text(font, sub, left + 14, footY + 18, TEXT_DIM, false);
         }
     }
 
     /** [AX-05] 在大廳主頁與模式選單下方繪製精簡的「五大戰術身法操作說明」參考卡。 */
-    private void renderMovementGuideCard(GuiGraphics g, int boxTop, int boxBottom) {
+    private void renderMovementGuideCard(GuiGraphicsExtractor g, int boxTop, int boxBottom) {
         int availH = boxBottom - boxTop;
         if (availH < 52) return;
         int x0 = left + 12, x1 = left + panelW - 12, cardW = x1 - x0;
@@ -948,7 +956,7 @@ public class MainMenuScreen extends Screen {
         g.fill(x0, y0, x1, y1, 0xCC111622);
         g.fill(x0, y0, x1, y0 + 1, BORDER);
         g.fill(x0, y1 - 1, x1, y1, BORDER);
-        g.drawString(font, "五大戰術身法操作說明（大廳全域解鎖可自由練習・免摔落傷害）", x0 + 6, y0 + 4, ACCENT, false);
+        g.text(font, "五大戰術身法操作說明（大廳全域解鎖可自由練習・免摔落傷害）", x0 + 6, y0 + 4, ACCENT, false);
         String[] tips = {
             "• 窺探：滯空面對牆緣按跳躍懸掛偵察 180°（最長 5.0 秒，非大逃殺 < 1.5 格可直接跳過）",
             "• 攀爬：BR > 1.05 格／大廳 >= 1.5 格優先翻上最近前緣並依淨空適配姿態",
@@ -968,19 +976,19 @@ public class MainMenuScreen extends Screen {
                 "• 貼牆滑行：>=3.5 格高牆自動緩降"
             };
             for (int i = 0; i < leftTips.length; i++) {
-                g.drawString(font, font.plainSubstrByWidth(leftTips[i], colW), x0 + 6, y0 + 16 + i * 10, TEXT_DIM, false);
+                g.text(font, font.plainSubstrByWidth(leftTips[i], colW), x0 + 6, y0 + 16 + i * 10, TEXT_DIM, false);
             }
             for (int i = 0; i < rightTips.length; i++) {
-                g.drawString(font, font.plainSubstrByWidth(rightTips[i], colW), x0 + 12 + colW, y0 + 16 + i * 10, TEXT_DIM, false);
+                g.text(font, font.plainSubstrByWidth(rightTips[i], colW), x0 + 12 + colW, y0 + 16 + i * 10, TEXT_DIM, false);
             }
         } else {
             for (int i = 0; i < tips.length; i++) {
-                g.drawString(font, font.plainSubstrByWidth(tips[i], cardW - 12), x0 + 6, y0 + 18 + i * 10, TEXT_DIM, false);
+                g.text(font, font.plainSubstrByWidth(tips[i], cardW - 12), x0 + 6, y0 + 18 + i * 10, TEXT_DIM, false);
             }
         }
     }
 
-    private void renderLobby(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderLobby(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         LobbyStatePacket lobby = ClientLobbyData.get();
         MenuDataPacket menu = ClientMenuData.get();
         boolean op = menu != null && menu.isOp();
@@ -988,12 +996,12 @@ public class MainMenuScreen extends Screen {
         int gmo = lobbyNow != null ? lobbyNow.gameModeOrdinal() : GameManager.GameMode.BATTLE_ROYALE.ordinal();
         String modeKey = gmo == GameManager.GameMode.TDM.ordinal() ? "mode.tdm" : gmo == GameManager.GameMode.DOM.ordinal() ? "mode.dom"
             : gmo == GameManager.GameMode.GK.ordinal() ? "mode.gk" : "mode.br";
-        g.drawString(font, Tr.t(modeKey), left + 14, top + 29, TEXT_DIM, false);
+        g.text(font, Tr.t(modeKey), left + 14, top + 29, TEXT_DIM, false);
         g.fill(left + 10, top + panelH - 30, left + panelW - 10, top + panelH - 29, BORDER); // 底部按鈕上方的分隔線
         for (int i = 0; i < sections.size(); i++) {
             int[] sp = sections.get(i);
             if (!leftVisible(sp[1], 9)) continue;
-            g.drawString(font, sectionNames.get(i), sp[0], sp[1], ACCENT, false);
+            g.text(font, sectionNames.get(i), sp[0], sp[1], ACCENT, false);
             g.fill(sp[0] + font.width(sectionNames.get(i)) + 4, sp[1] + 4, sp[0] + leftW, sp[1] + 5, BORDER);
         }
         if (maxLeftScroll() > 0) {
@@ -1007,10 +1015,10 @@ public class MainMenuScreen extends Screen {
         }
         for (SettingRow r : settingRows) {
             if (!leftVisible(r.y(), BTN_H)) continue;
-            if (r.label() != null) g.drawString(font, r.label(), r.x(), r.y() + 4, TEXT_DIM, false);
+            if (r.label() != null) g.text(font, r.label(), r.x(), r.y() + 4, TEXT_DIM, false);
             if (r.value() != null) {
                 int vx = r.label() != null ? r.x() + LABEL_W : r.x();
-                g.drawString(font, r.value(), vx, r.y() + 4, TEXT, false);
+                g.text(font, r.value(), vx, r.y() + 4, TEXT, false);
             }
         }
 
@@ -1040,11 +1048,9 @@ public class MainMenuScreen extends Screen {
                     }
                 }
             }
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 200);
+            g.nextStratum();
             g.fill(mouseX + 6, mouseY - 2, mouseX + 10 + font.width(dragName), mouseY + 10, 0xE0161C28);
-            g.drawString(font, dragName, mouseX + 8, mouseY, ACCENT, false);
-            g.pose().popPose();
+            g.text(font, dragName, mouseX + 8, mouseY, ACCENT, false);
         }
 
         // 名單下方提示（靠右，在名單正下方）
@@ -1053,33 +1059,33 @@ public class MainMenuScreen extends Screen {
             // 名單正下方，最多兩行（太長自動換行）；底部按鈕在更下面，不會蓋住
             var lines = font.split(Component.literal(hint), listW);
             for (int i = 0; i < Math.min(2, lines.size()); i++) {
-                g.drawString(font, lines.get(i), listX, listY + listH + 4 + i * 10, WARN, false);
+                g.text(font, lines.get(i), listX, listY + listH + 4 + i * 10, WARN, false);
             }
         }
     }
 
-    private void drawColumn(GuiGraphics g, List<Row> list, int from, int x, int w, int visible, int mouseX, int mouseY, boolean op) {
+    private void drawColumn(GuiGraphicsExtractor g, List<Row> list, int from, int x, int w, int visible, int mouseX, int mouseY, boolean op) {
         for (int i = 0; i < visible && from + i < list.size(); i++) {
             Row row = list.get(from + i);
             int ry = listY + i * ROW_H;
             boolean hover = mouseX >= x && mouseX < x + w && mouseY >= ry && mouseY < ry + ROW_H;
             if (row.entry() == null) {
                 if (hover && row.team() != -1) g.fill(x, ry, x + w, ry + ROW_H, 0x30FFFFFF);
-                g.drawString(font, font.plainSubstrByWidth(row.label(), w - 8), x + 4, ry + 2, row.color(), false);
+                g.text(font, font.plainSubstrByWidth(row.label(), w - 8), x + 4, ry + 2, row.color(), false);
             } else {
                 LobbyStatePacket.Entry e = row.entry();
                 if (e.id().equals(selected)) g.fill(x, ry, x + w, ry + ROW_H, SELECT);
                 else if (hover && op) g.fill(x, ry, x + w, ry + ROW_H, 0x20FFFFFF);
-                if (!e.spectator()) g.drawString(font, e.ready() ? "✔" : "·", x + 12, ry + 2, e.ready() ? READY : TEXT_DIM, false);
+                if (!e.spectator()) g.text(font, e.ready() ? "✔" : "·", x + 12, ry + 2, e.ready() ? READY : TEXT_DIM, false);
                 String name = e.name() + (e.op() ? Tr.t("lobby.admin_tag") : "") + (e.joinPending() ? Tr.t("lobby.pending_tag") : "");
                 String tier = e.team() == -3 ? AiTierLabel.suffix(e.name()) : ""; // AI 列：名字後面接強度標籤（先截名字，標籤不被截掉）
                 int tierW = tier.isEmpty() ? 0 : font.width(tier);
-                g.drawString(font, font.plainSubstrByWidth(name, w - 26 - tierW) + tier, x + 22, ry + 2, row.color(), false);
+                g.text(font, font.plainSubstrByWidth(name, w - 26 - tierW) + tier, x + 22, ry + 2, row.color(), false);
             }
         }
         if (list.size() > visible) {
             String more = (from + visible < list.size()) ? Tr.t("lobby.more") : "▲";
-            g.drawString(font, more, x + w - font.width(more) - 3, listY + listH - 9, TEXT_DIM, false);
+            g.text(font, more, x + w - font.width(more) - 3, listY + listH - 9, TEXT_DIM, false);
         }
     }
 
@@ -1114,25 +1120,26 @@ public class MainMenuScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE && Dropdown.isOpen()) { Dropdown.close(); return true; }
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+        if (keyCode == InputConstants.KEY_ESCAPE && Dropdown.isOpen()) { Dropdown.close(); return true; }
         if (isTypingNumber()) {
-            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
                 commitNumericInputs();
                 setFocused(null);
                 return true;
             }
-            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 setFocused(null);
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
-        if (ClientModEvents.OPEN_MENU.matches(keyCode, scanCode)) {
+        if (ClientModEvents.OPEN_MENU.matches(event)) {
             onClose();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override

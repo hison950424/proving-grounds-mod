@@ -6,12 +6,12 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,7 +42,7 @@ public class BulletHitEvents {
 
     /** 這個 tick 內允許這個實體被推（衝擊波、擊退盾、彈簧鞋）。 */
     public static void allow(Entity e) {
-        if (!e.level().isClientSide) ALLOWED.add(e.getId());
+        if (!e.level().isClientSide()) ALLOWED.add(e.getId());
     }
 
     public static boolean noKnockback() {
@@ -55,31 +55,30 @@ public class BulletHitEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public void onKnockback(LivingKnockBackEvent event) {
-        if (event.getEntity().level().isClientSide || !noKnockback() || ALLOWED.contains(event.getEntity().getId())) return;
+        if (event.getEntity().level().isClientSide() || !noKnockback() || ALLOWED.contains(event.getEntity().getId())) return;
         event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public void onHurt(LivingHurtEvent event) {
+    public void onHurt(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && event.getAmount() > 0 && noKnockback()) HURT.putIfAbsent(p, null);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onExplosion(ExplosionEvent.Detonate event) {
-        if (event.getLevel().isClientSide || !noKnockback()) return;
+        if (event.getLevel().isClientSide() || !noKnockback()) return;
         for (Entity e : event.getAffectedEntities()) {
             if (e instanceof ServerPlayer p && HURT.get(p) == null) HURT.put(p, p.getDeltaMovement()); // 記下爆炸前的速度
         }
     }
 
     @SubscribeEvent
-    public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public void onServerTick(ServerTickEvent.Post event) {
         for (Map.Entry<ServerPlayer, Vec3> e : HURT.entrySet()) {
             ServerPlayer p = e.getKey();
             if (ALLOWED.contains(p.getId())) continue;
             if (e.getValue() != null) p.setDeltaMovement(e.getValue()); // 爆炸推的速度改回去
-            p.hurtMarked = false; // 不要把被打時的速度送給客戶端
+            p.needsSync = false; // 不要把被打時的速度送給客戶端
         }
         HURT.clear();
         ALLOWED.clear();

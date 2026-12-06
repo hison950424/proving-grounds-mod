@@ -5,7 +5,7 @@ import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialRegistry;
 import com.provinggrounds.special.SpecialType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -212,9 +212,10 @@ public class GuideBookScreen extends Screen {
     // ── 滑鼠與鍵盤互動 ──────────────────────────────────────────────────────
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        if (button != 0) return false;
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() != 0) return false;
+        double mx = event.x(), my = event.y();
         int lx = left + 10;
         if (mx >= lx && mx < lx + leftColW && my >= bodyTop && my < bodyBottom) {
             if (tab == Tab.GUIDE) {
@@ -239,7 +240,7 @@ public class GuideBookScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         int step = delta > 0 ? -24 : 24;
         if (tab == Tab.GUIDE) {
             int lx = left + 10;
@@ -264,28 +265,29 @@ public class GuideBookScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, delta);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
         if (searchBox != null && searchBox.isFocused()) {
-            if (keyCode == 256) {
+            if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
                 searchBox.setFocused(false);
                 return true;
             }
-            return searchBox.keyPressed(keyCode, scanCode, modifiers);
+            return searchBox.keyPressed(event);
         }
-        if (keyCode == 256) {
+        if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             onClose();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().setScreen(parent);
+        Minecraft.getInstance().gui.setScreen(parent);
     }
 
     @Override
@@ -296,9 +298,7 @@ public class GuideBookScreen extends Screen {
     // ── 繪製 ────────────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         // 主面板底框
         g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, BORDER);
         g.fill(left, top, left + panelW, top + panelH, BG);
@@ -310,10 +310,10 @@ public class GuideBookScreen extends Screen {
             renderCompendium(g, mouseX, mouseY);
         }
 
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
-    private void renderGuide(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderGuide(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int lx = left + 10;
         // 左欄章節清單（支援捲動）
         g.fill(lx - 1, bodyTop - 1, lx + leftColW + 1, bodyBottom + 1, BORDER);
@@ -336,8 +336,8 @@ public class GuideBookScreen extends Screen {
             } else if (hov) {
                 g.fill(lx + 2, ry, lx + leftColW - 2, ry + 25, ROW_HOV);
             }
-            g.drawString(font, ch.title(), lx + 8, ry + 3, sel ? ACCENT : TEXT, false);
-            g.drawString(font, ch.tag(), lx + 8, ry + 14, TEXT_DIM, false);
+            g.text(font, ch.title(), lx + 8, ry + 3, sel ? ACCENT : TEXT, false);
+            g.text(font, ch.tag(), lx + 8, ry + 14, TEXT_DIM, false);
         }
         g.disableScissor();
         drawScrollbar(g, lx + leftColW - 4, bodyTop + 3, bodyBottom - bodyTop - 6, chapterScroll, maxChScroll);
@@ -360,7 +360,7 @@ public class GuideBookScreen extends Screen {
 
         g.enableScissor(rightColX + 1, bodyTop + 1, rightColX + rightColW - 1, bodyBottom - 1);
         int y = bodyTop + 6 - guideScroll;
-        g.drawString(font, cur.title() + " — " + cur.tag(), rightColX + 8, y, cur.color(), false);
+        g.text(font, cur.title() + " — " + cur.tag(), rightColX + 8, y, cur.color(), false);
         y += 16;
 
         for (GuideCard card : cur.cards()) {
@@ -382,7 +382,7 @@ public class GuideBookScreen extends Screen {
         return Math.max(52, 24 + linesH + 6);
     }
 
-    private void renderGuideCard(GuiGraphics g, GuideCard card, int x, int y, int w, int h) {
+    private void renderGuideCard(GuiGraphicsExtractor g, GuideCard card, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, CARD_BG);
         g.fill(x, y, x + 2, y + h, card.accentColor());
         g.fill(x, y + h - 1, x + w, y + h, 0x40FFFFFF);
@@ -394,11 +394,11 @@ public class GuideBookScreen extends Screen {
 
         switch (card.visual()) {
             case ITEM -> {
-                g.pose().pushPose();
-                g.pose().translate(ix + 2, iy + 2, 0);
-                g.pose().scale(2.0f, 2.0f, 1.0f);
-                g.renderItem(card.icon(), 0, 0);
-                g.pose().popPose();
+                g.pose().pushMatrix();
+                g.pose().translate((float) (ix + 2), (float) (iy + 2));
+                g.pose().scale(2.0f, 2.0f);
+                g.item(card.icon(), 0, 0);
+                g.pose().popMatrix();
             }
             case CIRCLE_DIAGRAM -> {
                 // 示意白圈＋藍虛線下一圈
@@ -410,39 +410,39 @@ public class GuideBookScreen extends Screen {
                 g.fill(ix + 4, iy + 8, ix + 32, iy + 28, 0xFF232C3D);
                 g.fill(ix + 4, iy + 26, ix + 32, iy + 28, card.accentColor());
                 int tw = font.width(card.badgeText());
-                g.drawString(font, card.badgeText(), ix + 18 - tw / 2, iy + 14, ACCENT, false);
+                g.text(font, card.badgeText(), ix + 18 - tw / 2, iy + 14, ACCENT, false);
             }
             case TEAM_BADGE -> {
                 g.fill(ix + 4, iy + 6, ix + 17, iy + 30, 0xCCCF3A3A);
                 g.fill(ix + 19, iy + 6, ix + 32, iy + 30, 0xCC3A78CF);
-                g.drawString(font, "VS", ix + 12, iy + 14, 0xFFFFFFFF, true);
+                g.text(font, "VS", ix + 12, iy + 14, 0xFFFFFFFF, true);
             }
             case PROGRESS_BADGE -> {
                 g.fill(ix + 4, iy + 14, ix + 32, iy + 22, 0xFF202A3A);
                 g.fill(ix + 5, iy + 15, ix + 25, iy + 21, 0xFFE8D060);
-                g.drawString(font, "72%", ix + 9, iy + 4, TEXT, false);
+                g.text(font, "72%", ix + 9, iy + 4, TEXT, false);
             }
         }
 
         // 右側文字
         int tx = x + 52;
         int textW = Math.max(80, w - 58);
-        g.drawString(font, card.title(), tx, y + 6, card.accentColor(), false);
+        g.text(font, card.title(), tx, y + 6, card.accentColor(), false);
         if (!card.subtitle().isEmpty()) {
             int sw = font.width(card.subtitle());
-            g.drawString(font, card.subtitle(), x + w - 8 - sw, y + 6, TEXT_DIM, false);
+            g.text(font, card.subtitle(), x + w - 8 - sw, y + 6, TEXT_DIM, false);
         }
         int ty = y + 20;
         for (String line : card.lines()) {
             for (FormattedCharSequence seq : font.split(Component.literal(line), textW)) {
-                g.drawString(font, seq, tx, ty, TEXT, false);
+                g.text(font, seq, tx, ty, TEXT, false);
                 ty += 11;
             }
             ty += 2;
         }
     }
 
-    private static void drawRing(GuiGraphics g, int cx, int cy, int r, int color) {
+    private static void drawRing(GuiGraphicsExtractor g, int cx, int cy, int r, int color) {
         for (int a = 0; a < 36; a++) {
             double rad = a * Math.PI * 2.0 / 36.0;
             int px = cx + (int) Math.round(Math.cos(rad) * r);
@@ -451,7 +451,7 @@ public class GuideBookScreen extends Screen {
         }
     }
 
-    private void renderCompendium(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderCompendium(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int lx = left + 10;
         int viewH = bodyBottom - bodyTop - 8;
 
@@ -464,7 +464,7 @@ public class GuideBookScreen extends Screen {
 
         g.enableScissor(lx + 1, bodyTop + 1, lx + leftColW - 1, bodyBottom - 1);
         if (filteredItems.isEmpty()) {
-            g.drawString(font, "找不到符合條件的道具", lx + 10, bodyTop + 12, TEXT_DIM, false);
+            g.text(font, "找不到符合條件的道具", lx + 10, bodyTop + 12, TEXT_DIM, false);
         } else {
             for (int i = 0; i < filteredItems.size(); i++) {
                 int ry = bodyTop + 4 + i * 24 - listScroll;
@@ -478,10 +478,10 @@ public class GuideBookScreen extends Screen {
                 } else if (hov) {
                     g.fill(lx + 2, ry, lx + leftColW - 6, ry + 22, ROW_HOV);
                 }
-                g.renderItem(e.icon(), lx + 6, ry + 3);
+                g.item(e.icon(), lx + 6, ry + 3);
                 String name = font.plainSubstrByWidth(e.zhName(), leftColW - 34);
-                g.drawString(font, name, lx + 26, ry + 3, sel ? ACCENT : TEXT, false);
-                g.drawString(font, e.category().label, lx + 26, ry + 13, e.category().color, false);
+                g.text(font, name, lx + 26, ry + 3, sel ? ACCENT : TEXT, false);
+                g.text(font, e.category().label, lx + 26, ry + 13, e.category().color, false);
             }
         }
         g.disableScissor();
@@ -513,16 +513,16 @@ public class GuideBookScreen extends Screen {
         // 放大 2 倍圖示框
         g.fill(x - 1, y - 1, x + 41, y + 41, item.category().color);
         g.fill(x, y, x + 40, y + 40, 0xFF0C111A);
-        g.pose().pushPose();
-        g.pose().translate(x + 4, y + 4, 0);
-        g.pose().scale(2.0f, 2.0f, 1.0f);
-        g.renderItem(item.icon(), 0, 0);
-        g.pose().popPose();
+        g.pose().pushMatrix();
+        g.pose().translate((float) (x + 4), (float) (y + 4));
+        g.pose().scale(2.0f, 2.0f);
+        g.item(item.icon(), 0, 0);
+        g.pose().popMatrix();
 
         // 名稱與標籤
         int nx = x + 48;
-        g.drawString(font, item.zhName(), nx, y + 2, ACCENT, false);
-        g.drawString(font, item.enName(), nx, y + 14, TEXT_DIM, false);
+        g.text(font, item.zhName(), nx, y + 2, ACCENT, false);
+        g.text(font, item.enName(), nx, y + 14, TEXT_DIM, false);
 
         int tagX = nx;
         int tagY = y + 26;
@@ -530,7 +530,7 @@ public class GuideBookScreen extends Screen {
             int tw = font.width(tg) + 8;
             if (tagX + tw > rightColX + rightColW - 8) break;
             g.fill(tagX, tagY, tagX + tw, tagY + 13, 0x35FFFFFF);
-            g.drawString(font, tg, tagX + 4, tagY + 3, item.category().color, false);
+            g.text(font, tg, tagX + 4, tagY + 3, item.category().color, false);
             tagX += tw + 4;
         }
 
@@ -549,17 +549,17 @@ public class GuideBookScreen extends Screen {
         drawScrollbar(g, rightColX + rightColW - 4, bodyTop + 3, bodyBottom - bodyTop - 6, detailScroll, maxDetailScroll);
     }
 
-    private int drawDetailSection(GuiGraphics g, int x, int y, int w, String header, Component body, int headerColor, int fallbackColor) {
-        g.drawString(font, "▸ " + header, x, y, headerColor, false);
+    private int drawDetailSection(GuiGraphicsExtractor g, int x, int y, int w, String header, Component body, int headerColor, int fallbackColor) {
+        g.text(font, "▸ " + header, x, y, headerColor, false);
         y += 13;
         for (FormattedCharSequence seq : font.split(body, w)) {
-            g.drawString(font, seq, x + 4, y, fallbackColor, false);
+            g.text(font, seq, x + 4, y, fallbackColor, false);
             y += 11;
         }
         return y + 8;
     }
 
-    private static void drawScrollbar(GuiGraphics g, int x, int y, int h, int scroll, int maxScroll) {
+    private static void drawScrollbar(GuiGraphicsExtractor g, int x, int y, int h, int scroll, int maxScroll) {
         if (maxScroll <= 0 || h <= 10) return;
         g.fill(x, y, x + 2, y + h, 0x30FFFFFF);
         int thumbH = Math.max(16, (int) ((long) h * h / (h + maxScroll)));

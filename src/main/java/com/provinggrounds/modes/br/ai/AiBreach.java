@@ -81,7 +81,7 @@ final class AiBreach {
         if (wall == null) return false;
         if (horizontalSqr(Vec3.atCenterOf(wall.face()), self.position()) >= horizontalSqr(c.pos, self.position())) return false; // 牆要在中間
         if (!AiReactionHelper.check(self, AiReactionHelper.Channel.WALL_BREACH, true, brain.now)) return false;
-        Vec3 target = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(0.55));
+        Vec3 target = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getUnitVec3i()).scale(0.55));
         if (!brain.combat.throwBreach(target)) {
             nextWallTry = brain.now + 40;
             return false;
@@ -123,7 +123,7 @@ final class AiBreach {
         for (int i = 0; i < 16; i++) {
             double a = i * Math.PI / 8;
             for (int r = 2; r <= 7; r++) {
-                BlockPos p = AiNavigator.standPos(self.serverLevel(), self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
+                BlockPos p = AiNavigator.standPos(self.level(), self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
                 if (p == null || Math.abs(p.getY() - self.getY()) > 1.2) break;
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 if (!brain.senses.canSee(self.getEyePosition(), at.add(0, 1.2, 0))) break;
@@ -172,7 +172,7 @@ final class AiBreach {
             nextTry = brain.now + 100;
             return false;
         }
-        Vec3 target = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(0.55));
+        Vec3 target = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getUnitVec3i()).scale(0.55));
         if (!brain.combat.throwBreach(target)) {
             nextTry = brain.now + 40;
             return false;
@@ -218,9 +218,9 @@ final class AiBreach {
         // 外側牆面：穿過牆到另一邊的第一格空地
         BlockPos out = wall.face();
         for (int i = 0; i < 3 && solid(out); i++) out = out.relative(wall.dir());
-        Vec3 target = Vec3.atCenterOf(out).subtract(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(0.45));
-        Vec3 stand = Vec3.atBottomCenterOf(out).add(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(6));
-        BlockPos ground = AiNavigator.standPos(self.serverLevel(), stand.x, stand.y, stand.z);
+        Vec3 target = Vec3.atCenterOf(out).subtract(Vec3.atLowerCornerOf(wall.dir().getUnitVec3i()).scale(0.45));
+        Vec3 stand = Vec3.atBottomCenterOf(out).add(Vec3.atLowerCornerOf(wall.dir().getUnitVec3i()).scale(6));
+        BlockPos ground = AiNavigator.standPos(self.level(), stand.x, stand.y, stand.z);
         if (ground != null) stand = Vec3.atBottomCenterOf(ground);
         double dist = Math.sqrt(horizontalSqr(self.position(), target));
         if (dist < SAFE + 0.5 || dist > 9 || !brain.senses.canSee(self.getEyePosition(), target.add(0, 0.3, 0))) {
@@ -247,11 +247,11 @@ final class AiBreach {
     }
 
     private boolean solid(BlockPos p) {
-        return !self.serverLevel().getBlockState(p).getCollisionShape(self.serverLevel(), p).isEmpty();
+        return !self.level().getBlockState(p).getCollisionShape(self.level(), p).isEmpty();
     }
 
     private boolean destroyable(BlockPos p) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         BlockState s = level.getBlockState(p);
         return s.getDestroySpeed(level, p) >= 0 && s.getBlock().getExplosionResistance() < 1000
             && level.getBlockEntity(p) == null && BlockProtection.allowsDamage(level, p);

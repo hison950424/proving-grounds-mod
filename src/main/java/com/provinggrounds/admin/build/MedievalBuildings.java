@@ -65,7 +65,7 @@ final class MedievalBuildings {
             c.doorway(tx + 2, 1, 2, 3);
             c.doorway(tx + 2, 1, 9, 3);
             c.doorway(tx + 2, 7, 9, 3);
-            c.windowX(tx + 2, 14, 2, tx + 5, 16, Blocks.YELLOW_STAINED_GLASS_PANE);
+            c.windowX(tx + 2, 14, 2, tx + 5, 16, Blocks.STAINED_GLASS_PANE.yellow());
             c.windowX(tx + 2, 20, 2, tx + 5, 23, Blocks.IRON_BARS);
         }
         // 中央大門牆＋彩繪玫瑰窗
@@ -74,11 +74,11 @@ final class MedievalBuildings {
         c.doorway(-2, 1, 35, 5);
         c.doorwaySide(-18, 1, 20, 4);
         c.doorwaySide(18, 1, 20, 4);
-        c.box(-3, 8, 8, 3, 12, 8, Blocks.PURPLE_STAINED_GLASS_PANE);
-        c.box(-1, 9, 8, 1, 11, 8, Blocks.CYAN_STAINED_GLASS_PANE);
+        c.box(-3, 8, 8, 3, 12, 8, Blocks.STAINED_GLASS_PANE.purple());
+        c.box(-1, 9, 8, 1, 11, 8, Blocks.STAINED_GLASS_PANE.cyan());
         for (int z : new int[] { 12, 18, 24, 30 }) {
-            c.windowZ(-18, 3, z, z + 2, 11, Blocks.BLUE_STAINED_GLASS_PANE);
-            c.windowZ(18, 3, z, z + 2, 11, Blocks.BLUE_STAINED_GLASS_PANE);
+            c.windowZ(-18, 3, z, z + 2, 11, Blocks.STAINED_GLASS_PANE.blue());
+            c.windowZ(18, 3, z, z + 2, 11, Blocks.STAINED_GLASS_PANE.blue());
         }
 
         // 1 樓：宏偉石柱廊＋8 排橡木長椅掩體＋高台主祭壇＋側室書架
@@ -182,13 +182,13 @@ final class MedievalBuildings {
         c.doorway(-2, 1, 35, 5);
         c.doorwaySide(-12, 1, 27, 3);
         c.doorwaySide(12, 1, 27, 3);
-        c.windowX(-9, 8, 21, -4, 10, Blocks.YELLOW_STAINED_GLASS_PANE);
-        c.windowX(4, 8, 21, 9, 10, Blocks.YELLOW_STAINED_GLASS_PANE);
+        c.windowX(-9, 8, 21, -4, 10, Blocks.STAINED_GLASS_PANE.yellow());
+        c.windowX(4, 8, 21, 9, 10, Blocks.STAINED_GLASS_PANE.yellow());
         // 1F 騎士宴會廳長桌＋2F 王座＋3F 兵書庫
         c.counter(-6, 26, 6, 27, 1, Blocks.DARK_OAK_PLANKS);
         c.sofaX(-6, 6, 1, 25, Blocks.OAK_STAIRS, Direction.NORTH);
         c.sofaX(-6, 6, 1, 28, Blocks.OAK_STAIRS, Direction.SOUTH);
-        c.box(-2, 7, 31, 2, 8, 33, Blocks.RED_WOOL);
+        c.box(-2, 7, 31, 2, 8, 33, Blocks.WOOL.red());
         c.set(0, 9, 32, Blocks.GOLD_BLOCK);
         c.box(-8, 13, 25, -4, 15, 25, Blocks.BOOKSHELF);
         c.box(4, 13, 25, 8, 15, 25, Blocks.BOOKSHELF);
@@ -220,7 +220,7 @@ final class MedievalBuildings {
         c.clear(-21, 0, 0, 21, 22, 34);
 
         c.floor(-21, 0, 0, 21, 34, Blocks.POLISHED_ANDESITE);
-        c.box(-20, 0, 4, 20, 0, 34, Blocks.RED_CONCRETE);
+        c.box(-20, 0, 4, 20, 0, 34, Blocks.CONCRETE.red());
         c.walls(-20, 1, 4, 20, 18, 34, Blocks.SANDSTONE);
         c.clear(-19, 1, 5, 19, 18, 33);
         c.box(-20, 19, 4, 20, 19, 34, Blocks.DEEPSLATE_BRICKS);
@@ -250,11 +250,11 @@ final class MedievalBuildings {
             c.sofaX(3, 11, 1, rz, Blocks.DARK_OAK_STAIRS, Direction.NORTH);
         }
         c.box(-14, 1, 24, 14, 2, 30, Blocks.SPRUCE_PLANKS);
-        c.pillar(-13, 3, 13, 24, Blocks.RED_WOOL);
-        c.pillar(13, 3, 13, 24, Blocks.RED_WOOL);
+        c.pillar(-13, 3, 13, 24, Blocks.WOOL.red());
+        c.pillar(13, 3, 13, 24, Blocks.WOOL.red());
         c.box(-12, 3, 26, -8, 3, 27, Blocks.STONE_BRICKS);
         c.box(8, 3, 26, 12, 3, 27, Blocks.STONE_BRICKS);
-        c.box(-19, 1, 31, 19, 12, 31, Blocks.WHITE_CONCRETE);
+        c.box(-19, 1, 31, 19, 12, 31, Blocks.CONCRETE.white());
         c.doorway(-14, 3, 31, 3);
         c.doorway(12, 3, 31, 3);
 
@@ -324,8 +324,8 @@ final class MedievalBuildings {
             c.doorway(x0 + 3, 1, 20, 2);
             if (x0 < 0) {
                 c.counter(x0 + 2, 7, x1 - 2, 10, 1, Blocks.DARK_OAK_PLANKS);
-                c.bedUnit(x0 + 1, 6, x0 + 3, 6, 7, Blocks.GRAY_WOOL, Blocks.WHITE_WOOL);
-                c.bedUnit(x0 + 1, 12, x0 + 3, 12, 7, Blocks.GRAY_WOOL, Blocks.WHITE_WOOL);
+                c.bedUnit(x0 + 1, 6, x0 + 3, 6, 7, Blocks.WOOL.gray(), Blocks.WOOL.white());
+                c.bedUnit(x0 + 1, 12, x0 + 3, 12, 7, Blocks.WOOL.gray(), Blocks.WOOL.white());
             } else {
                 c.box(x0 + 2, 1, 7, x1 - 2, 3, 7, Blocks.BOOKSHELF);
                 c.box(x0 + 2, 7, 10, x1 - 2, 9, 10, Blocks.BOOKSHELF);
@@ -444,7 +444,7 @@ final class MedievalBuildings {
 
         c.floor(-19, 0, 0, 19, 30, Blocks.COBBLESTONE);
         c.box(-18, 0, 3, 18, 0, 29, Blocks.SPRUCE_PLANKS);
-        c.walls(-18, 1, 3, 18, 12, 29, Blocks.WHITE_CONCRETE);
+        c.walls(-18, 1, 3, 18, 12, 29, Blocks.CONCRETE.white());
         c.walls(-18, 1, 3, 18, 2, 29, Blocks.STONE_BRICKS);
         c.clear(-17, 1, 4, 17, 12, 28);
         c.cornerPillars(-18, 1, 3, 18, 12, 29, Blocks.DARK_OAK_LOG);
@@ -455,10 +455,10 @@ final class MedievalBuildings {
         c.doorwaySide(-18, 1, 15, 4);
         c.doorwaySide(18, 1, 15, 4);
         for (int fy : new int[] { 3, 8 }) {
-            c.windowX(-15, fy, 3, -6, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowX(6, fy, 3, 15, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowZ(-18, fy, 6, 12, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
-            c.windowZ(18, fy, 6, 12, fy + 2, Blocks.YELLOW_STAINED_GLASS_PANE);
+            c.windowX(-15, fy, 3, -6, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowX(6, fy, 3, 15, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowZ(-18, fy, 6, 12, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
+            c.windowZ(18, fy, 6, 12, fy + 2, Blocks.STAINED_GLASS_PANE.yellow());
         }
 
         // 1F：雙排商會攤位掩體＋中央拍賣高台

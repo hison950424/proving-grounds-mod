@@ -1,31 +1,26 @@
 package com.provinggrounds.ui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.admin.AdminTools;
 import com.provinggrounds.admin.build.BuildingBlueprint;
 import com.provinggrounds.admin.build.BuildingCanvas;
 import com.provinggrounds.admin.build.BuildingCatalog;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.item.AdminToolItem;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.joml.Matrix4f;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 
 /**
  * 檔案: BuildingPreviewRenderer.java
@@ -33,17 +28,16 @@ import org.joml.Matrix4f;
  *   - 青色線框顯示建築完整的寬 × 深 × 高範圍。
  *   - 金色前端亮線標示正門朝向位置，放置前即可精準對齊道路與空地。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class BuildingPreviewRenderer {
 
-    private static final float[] CYAN = { 0.30f, 0.85f, 1.00f, 0.85f };
-    private static final float[] GOLD = { 0.95f, 0.82f, 0.25f, 1.00f };
+    private static final int CYAN_RGB = 0x4DD9FF;
+    private static final int GOLD_RGB = 0xF2D140;
 
     private BuildingPreviewRenderer() {}
 
     @SubscribeEvent
-    public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+    public static void onRender(SubmitCustomGeometryEvent event) {
         Minecraft mc = Minecraft.getInstance();
         Player p = mc.player;
         if (p == null || mc.level == null || !AdminTools.allowed(p)) return;
@@ -64,37 +58,29 @@ public final class BuildingPreviewRenderer {
         BlockPos p01 = offset(origin, right, facing, -leftExtent, bp.depth() - 1);
         BlockPos p11 = offset(origin, right, facing, rightExtent, bp.depth() - 1);
 
-        float minX = Math.min(Math.min(p00.getX(), p10.getX()), Math.min(p01.getX(), p11.getX()));
-        float maxX = Math.max(Math.max(p00.getX(), p10.getX()), Math.max(p01.getX(), p11.getX())) + 1.0f;
-        float minZ = Math.min(Math.min(p00.getZ(), p10.getZ()), Math.min(p01.getZ(), p11.getZ()));
-        float maxZ = Math.max(Math.max(p00.getZ(), p10.getZ()), Math.max(p01.getZ(), p11.getZ())) + 1.0f;
-        float minY = origin.getY();
-        float maxY = origin.getY() + bp.height() + 1.0f;
-
-        Vec3 cam = event.getCamera().getPosition();
-        PoseStack pose = event.getPoseStack();
-        pose.pushPose();
-        pose.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f m = pose.last().pose();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder b = Tesselator.getInstance().getBuilder();
-        b.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
-        box(b, m, minX, minY, minZ, maxX, maxY, maxZ, CYAN);
+        double minX = Math.min(Math.min(p00.getX(), p10.getX()), Math.min(p01.getX(), p11.getX()));
+        double maxX = Math.max(Math.max(p00.getX(), p10.getX()), Math.max(p01.getX(), p11.getX())) + 1.0;
+        double minZ = Math.min(Math.min(p00.getZ(), p10.getZ()), Math.min(p01.getZ(), p11.getZ()));
+        double maxZ = Math.max(Math.max(p00.getZ(), p10.getZ()), Math.max(p01.getZ(), p11.getZ())) + 1.0;
+        double minY = origin.getY();
+        double maxY = origin.getY() + bp.height() + 1.0;
 
         // 金色框標出正門側（lz = 0 這一排底座，寬 2 格指示門洞）
         BlockPos doorL = offset(origin, right, facing, -1, 0);
         BlockPos doorR = offset(origin, right, facing, 1, 0);
-        float dMinX = Math.min(doorL.getX(), doorR.getX());
-        float dMaxX = Math.max(doorL.getX(), doorR.getX()) + 1.0f;
-        float dMinZ = Math.min(doorL.getZ(), doorR.getZ());
-        float dMaxZ = Math.max(doorL.getZ(), doorR.getZ()) + 1.0f;
-        box(b, m, dMinX, minY + 0.02f, dMinZ, dMaxX, minY + 3.0f, dMaxZ, GOLD);
+        double dMinX = Math.min(doorL.getX(), doorR.getX());
+        double dMaxX = Math.max(doorL.getX(), doorR.getX()) + 1.0;
+        double dMinZ = Math.min(doorL.getZ(), doorR.getZ());
+        double dMaxZ = Math.max(doorL.getZ(), doorR.getZ()) + 1.0;
 
-        Tesselator.getInstance().end();
-        RenderSystem.disableBlend();
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
+        PoseStack pose = event.getPoseStack();
+        pose.pushPose();
+        pose.translate(-cam.x, -cam.y, -cam.z);
+        event.getSubmitNodeCollector().submitCustomGeometry(pose, RenderTypes.lines(), (ps, vc) -> {
+            PgClientCompat.addBoxLines(vc, ps, minX, minY, minZ, maxX, maxY, maxZ, CYAN_RGB, 0.85f, 2f);
+            PgClientCompat.addBoxLines(vc, ps, dMinX, minY + 0.02, dMinZ, dMaxX, minY + 3.0, dMaxZ, GOLD_RGB, 1.0f, 2.5f);
+        });
         pose.popPose();
     }
 
@@ -112,15 +98,5 @@ public final class BuildingPreviewRenderer {
             : (p.getOffhandItem().is(tool) ? p.getOffhandItem() : ItemStack.EMPTY);
         String toolId = com.provinggrounds.data.helper.PgItemDataHelper.getString(stack, BuildingCatalog.TOOL_NBT);
         return toolId.isEmpty() ? null : BuildingCatalog.byId(toolId);
-    }
-
-    private static void box(BufferBuilder b, Matrix4f m, float x0, float y0, float z0, float x1, float y1, float z1, float[] col) {
-        float r = col[0], g = col[1], bl = col[2], a = col[3];
-        float[][] c = { { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 }, { x0, y1, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x0, y1, z1 } };
-        int[][] edges = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
-        for (int[] e : edges) {
-            b.vertex(m, c[e[0]][0], c[e[0]][1], c[e[0]][2]).color(r, g, bl, a).endVertex();
-            b.vertex(m, c[e[1]][0], c[e[1]][1], c[e[1]][2]).color(r, g, bl, a).endVertex();
-        }
     }
 }

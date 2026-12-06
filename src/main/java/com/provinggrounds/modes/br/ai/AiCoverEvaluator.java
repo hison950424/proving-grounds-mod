@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.List;
 
@@ -37,7 +38,7 @@ final class AiCoverEvaluator {
         for (Vec3 eye : knownThreats) {
             for (double h : heights) {
                 Vec3 body = pos.add(0, h, 0);
-                if (level.clip(new ClipContext(eye, body, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, null))
+                if (level.clip(new ClipContext(eye, body, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()))
                     .getType() == HitResult.Type.MISS) return false;
             }
         }

@@ -10,11 +10,11 @@ import com.provinggrounds.special.ActionLock;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.PlayerContainerEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   2. 讀條跑滿、投擲物鬆手丟出（含數量歸零變空手）、換彈或開火結束的當 tick 立即執行輪盤切換。
  *   3. 選回同一物品、手動按 1～9／滾輪切槽、倒地、死亡、開啟容器、換維度、切模式或登出時同 tick 清除佇列。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class PendingWheelSwitchManager {
 
     public enum SwitchDecision {
@@ -140,13 +140,13 @@ public final class PendingWheelSwitchManager {
         HotbarRules.Kind want = targetSlot == HotbarRules.HEAL ? HotbarRules.Kind.HEALING : HotbarRules.Kind.THROWABLE;
         if (preferredSlot >= 0 && preferredSlot <= 35) {
             ItemStack at = inv.getItem(preferredSlot);
-            if (!at.isEmpty() && HotbarRules.kind(at) == want && ItemStack.isSameItemSameTags(at, template)) {
+            if (!at.isEmpty() && HotbarRules.kind(at) == want && ItemStack.isSameItemSameComponents(at, template)) {
                 return preferredSlot;
             }
         }
         for (int i = 0; i <= 35; i++) {
             ItemStack s = inv.getItem(i);
-            if (!s.isEmpty() && HotbarRules.kind(s) == want && ItemStack.isSameItemSameTags(s, template)) {
+            if (!s.isEmpty() && HotbarRules.kind(s) == want && ItemStack.isSameItemSameComponents(s, template)) {
                 return i;
             }
         }

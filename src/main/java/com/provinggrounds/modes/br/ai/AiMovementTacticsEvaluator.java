@@ -331,7 +331,7 @@ public final class AiMovementTacticsEvaluator {
             for (int side : new int[] { 1, -1 }) {
                 float preTurn = resolveStrongPreTurnYaw(self.getYRot(), side, self.getRandom().nextDouble());
                 Vec3 dir = directionFromYaw(preTurn);
-                if (!hasSafeLanding(self.serverLevel(), self.position(), dir, WallMovementMath.WALL_JUMP_TARGET_DISTANCE)) continue;
+                if (!hasSafeLanding(self.level(), self.position(), dir, WallMovementMath.WALL_JUMP_TARGET_DISTANCE)) continue;
                 Vec3 launched = WallClimb.triggerAiWallJump(self, preTurn, 0.0f, 1.0f);
                 if (launched != null) {
                     recordSkillUsed(now);
@@ -360,7 +360,7 @@ public final class AiMovementTacticsEvaluator {
         if (dist < DOORWAY_BREACH_MIN_DIST || dist > 14.0) return false;
         Vec3 dir = flatTo.normalize();
 
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         BlockPos doorFound = null;
         for (double probe = DOORWAY_BREACH_MIN_DIST; probe <= DOORWAY_BREACH_MAX_DIST; probe += 0.5) {
             BlockPos bp = BlockPos.containing(self.getX() + dir.x * probe, self.getY() + 0.1, self.getZ() + dir.z * probe);
@@ -407,7 +407,7 @@ public final class AiMovementTacticsEvaluator {
             Vec3 baseAway = away.lengthSqr() > 0.01 ? away.normalize() : new Vec3(0, 0, 1);
             for (float turn : new float[] { 35.0f, -35.0f, 55.0f, -55.0f }) {
                 Vec3 testDir = baseAway.yRot((float) Math.toRadians(turn));
-                if (!hasSafeLanding(self.serverLevel(), self.position(), testDir, 6.0)) continue;
+                if (!hasSafeLanding(self.level(), self.position(), testDir, 6.0)) continue;
                 float yaw = yawFromDir(testDir);
                 Vec3 launched = WallClimb.triggerAiWallJump(self, yaw, 0.0f, 1.0f);
                 if (launched != null) {
@@ -439,7 +439,7 @@ public final class AiMovementTacticsEvaluator {
         }
         if (destDir == null) return false;
         if (self.getRandom().nextInt(100) >= retreatDiveChancePct(t)) return false;
-        if (!hasSafeLanding(self.serverLevel(), self.position(), destDir, WallMovementMath.DIVE_TARGET_DISTANCE)) return false;
+        if (!hasSafeLanding(self.level(), self.position(), destDir, WallMovementMath.DIVE_TARGET_DISTANCE)) return false;
 
         ProneManager.setMoveIntent(self, destDir);
         brain.move = destDir;
@@ -461,18 +461,18 @@ public final class AiMovementTacticsEvaluator {
             if (slideTick < 6) return;
             boolean enemyBelow = target != null && target.visible
                 && target.pos.distanceToSqr(self.position()) <= 20.0 * 20.0;
-            boolean closeToLanding = !self.serverLevel().noCollision(self, self.getBoundingBox().move(0, -1.6, 0));
+            boolean closeToLanding = !self.level().noCollision(self, self.getBoundingBox().move(0, -1.6, 0));
             if (!enemyBelow && !closeToLanding) return;
 
             for (int side : new int[] { 1, -1 }) {
                 float turnYaw = resolveStrongPreTurnYaw(self.getYRot(), side, self.getRandom().nextDouble());
                 Vec3 dir = directionFromYaw(turnYaw);
-                if (!hasSafeLanding(self.serverLevel(), self.position(), dir, WallMovementMath.WALL_JUMP_TARGET_DISTANCE)) continue;
+                if (!hasSafeLanding(self.level(), self.position(), dir, WallMovementMath.WALL_JUMP_TARGET_DISTANCE)) continue;
                 Vec3 launched = WallClimb.triggerAiWallJump(self, turnYaw, 0.0f, 1.0f);
                 if (launched != null) {
                     if (t == AiDifficultyResolver.Tier.NIGHTMARE && maxComboSteps(t) >= 3
                         && ProneManager.canProneNow(self)
-                        && hasSafeLanding(self.serverLevel(), self.position(), launched, 5.5)) {
+                        && hasSafeLanding(self.level(), self.position(), launched, 5.5)) {
                         pendingDiveDir = launched;
                         pendingDiveAt = now + 2;
                     }
@@ -515,7 +515,7 @@ public final class AiMovementTacticsEvaluator {
         int bx = Mth.floor(x);
         int bz = Mth.floor(z);
         int startY = Mth.floor(refY);
-        int minY = Math.max(level.getMinBuildHeight() + 1, startY - 4);
+        int minY = Math.max(level.getMinY() + 1, startY - 4);
         for (int by = startY; by >= minY; by--) {
             BlockPos bp = new BlockPos(bx, by, bz);
             BlockState st = level.getBlockState(bp);
@@ -544,7 +544,7 @@ public final class AiMovementTacticsEvaluator {
 
     @Nullable
     private BlockPos findNearbyCoverWall(Vec3 clue) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         BlockPos base = self.blockPosition();
         Vec3 toClue = clue.subtract(self.position()).multiply(1, 0, 1);
         Vec3 clueDir = toClue.lengthSqr() > 0.01 ? toClue.normalize() : new Vec3(0, 0, 1);

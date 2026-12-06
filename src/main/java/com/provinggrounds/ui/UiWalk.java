@@ -2,18 +2,21 @@ package com.provinggrounds.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.config.PGClientConfig;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.*;
-import net.minecraft.client.gui.screens.controls.KeyBindsScreen;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.client.player.ClientInput;
+import net.minecraft.world.entity.player.Input;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import org.lwjgl.sdl.SDLMouse;
 
 import java.util.List;
 
@@ -27,7 +30,7 @@ import java.util.List;
  *   /pgwalk 會在聊天欄說明目前會不會接管、不接管的原因。
  *   倒地、跳傘等移動規則照原本的邏輯處理（這裡只是把按鍵狀態還回去，不改移動規則）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class UiWalk {
 
     private static boolean active; // 這一 tick 是否接管
@@ -57,10 +60,9 @@ public final class UiWalk {
      * 開著畫面時 KeyMapping.isDown() 一律是 false，所以不能只靠 setDown；改在 MovementInputUpdateEvent 直接寫進移動輸入（計畫書 6 A12）。
      */
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onClientTick(ClientTickEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        Screen screen = mc.screen;
+        Screen screen = mc.gui.screen();
         if (mc.player == null || screen == null || !shouldWalk(screen)) {
             active = false;
             sneak = false;
@@ -68,16 +70,15 @@ public final class UiWalk {
             proneWasDown = false;
             return;
         }
-        long window = mc.getWindow().getWindow();
-        up = isPhysicallyDown(window, mc.options.keyUp.getKey());
-        down = isPhysicallyDown(window, mc.options.keyDown.getKey());
-        left = isPhysicallyDown(window, mc.options.keyLeft.getKey());
-        right = isPhysicallyDown(window, mc.options.keyRight.getKey());
-        jump = isPhysicallyDown(window, mc.options.keyJump.getKey());
-        sneak = isPhysicallyDown(window, mc.options.keyShift.getKey());
-        quiet = isPhysicallyDown(window, ClientMovement.QUIET_WALK.getKey());
+        up = isPhysicallyDown(mc.options.keyUp.getKey());
+        down = isPhysicallyDown(mc.options.keyDown.getKey());
+        left = isPhysicallyDown(mc.options.keyLeft.getKey());
+        right = isPhysicallyDown(mc.options.keyRight.getKey());
+        jump = isPhysicallyDown(mc.options.keyJump.getKey());
+        sneak = isPhysicallyDown(mc.options.keyShift.getKey());
+        quiet = isPhysicallyDown(ClientMovement.QUIET_WALK.getKey());
         // 開著介面時按趴下鍵（邊緣觸發，避免長按重複切換）
-        boolean proneDown = isPhysicallyDown(window, ClientModEvents.PRONE.getKey());
+        boolean proneDown = isPhysicallyDown(ClientModEvents.PRONE.getKey());
         if (proneDown && !proneWasDown) {
             long now = System.currentTimeMillis();
             if (now - lastUiProneMs >= 250) {
@@ -91,26 +92,22 @@ public final class UiWalk {
 
     /** 原版算完移動輸入之後（開著畫面時是全部放開），把實際按著的方向鍵、跳躍鍵與蹲下鍵寫回去。 */
     @SubscribeEvent
-    public static void onMovementInput(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
+    public static void onMovementInput(MovementInputUpdateEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (!active || mc.screen == null || event.getEntity() != mc.player) return;
-        net.minecraft.client.player.Input in = event.getInput();
-        in.up = up;
-        in.down = down;
-        in.left = left;
-        in.right = right;
-        in.jumping = jump;
-        in.shiftKeyDown = sneak;
+        if (!active || mc.gui.screen() == null || event.getEntity() != mc.player) return;
+        ClientInput in = event.getInput();
+        in.keyPresses = new Input(up, down, left, right, jump, sneak, in.keyPresses.sprint());
         float slow = (sneak || mc.player.isMovingSlowly()) ? 0.3f : 1f; // 蹲下、趴下時跟原版一樣變慢
-        in.forwardImpulse = (up == down ? 0f : up ? 1f : -1f) * slow;
-        in.leftImpulse = (left == right ? 0f : left ? 1f : -1f) * slow;
+        PgClientCompat.setMoveVector(in,
+            (left == right ? 0f : left ? 1f : -1f) * slow,
+            (up == down ? 0f : up ? 1f : -1f) * slow);
     }
 
-    private static boolean isPhysicallyDown(long window, InputConstants.Key key) {
+    private static boolean isPhysicallyDown(InputConstants.Key key) {
         if (key == InputConstants.UNKNOWN) return false;
         return switch (key.getType()) {
-            case KEYSYM -> InputConstants.isKeyDown(window, key.getValue());
-            case MOUSE -> GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+            case KEYBOARD -> InputConstants.isKeyDown(key.getValue());
+            case MOUSE -> (SDLMouse.SDL_GetMouseState((java.nio.FloatBuffer) null, null) & (1 << (key.getValue() - 1))) != 0;
             default -> false;
         };
     }
@@ -171,9 +168,9 @@ public final class UiWalk {
         }
         if (screen instanceof ChatScreen) return "聊天畫面（正在打字）";
         if (screen instanceof KeyBindsScreen) return "按鍵設定畫面";
-        if (screen instanceof DeathScreen || screen instanceof ReceivingLevelScreen || screen instanceof ConnectScreen
+        if (screen instanceof DeathScreen || screen instanceof ConnectScreen
             || screen instanceof DisconnectedScreen || screen instanceof ProgressScreen || screen instanceof LevelLoadingScreen
-            || screen instanceof GenericDirtMessageScreen) return "死亡／載入／連線畫面";
+            || screen instanceof GenericMessageScreen) return "死亡／載入／連線畫面";
         // 告示牌、書本編輯不是用輸入框元件，但一定在打字
         if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
             || screen instanceof net.minecraft.client.gui.screens.inventory.BookEditScreen) return "告示牌／書本編輯（正在打字）";

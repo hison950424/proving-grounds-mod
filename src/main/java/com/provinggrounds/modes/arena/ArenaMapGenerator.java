@@ -210,11 +210,11 @@ public final class ArenaMapGenerator {
     }
 
     private static void placeChunk(Job j, ChunkPos cp) {
-        j.level.getChunk(cp.x, cp.z);
-        int xStart = Math.max(0, (cp.x << 4) - j.origin.getX());
-        int xEnd = Math.min(ObsidianBunkerBlueprint.WIDTH - 1, ((cp.x << 4) + 15) - j.origin.getX());
-        int zStart = Math.max(0, (cp.z << 4) - j.origin.getZ());
-        int zEnd = Math.min(ObsidianBunkerBlueprint.DEPTH - 1, ((cp.z << 4) + 15) - j.origin.getZ());
+        j.level.getChunk(cp.x(), cp.z());
+        int xStart = Math.max(0, (cp.x() << 4) - j.origin.getX());
+        int xEnd = Math.min(ObsidianBunkerBlueprint.WIDTH - 1, ((cp.x() << 4) + 15) - j.origin.getX());
+        int zStart = Math.max(0, (cp.z() << 4) - j.origin.getZ());
+        int zEnd = Math.min(ObsidianBunkerBlueprint.DEPTH - 1, ((cp.z() << 4) + 15) - j.origin.getZ());
 
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
@@ -272,8 +272,8 @@ public final class ArenaMapGenerator {
 
         Component tpBtn = Component.literal("  [點我傳送到黑曜地堡參觀]")
             .withStyle(s -> s.withColor(ChatFormatting.YELLOW).withBold(true)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/pg arena map tp " + def.id()))
-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("執行 /pg arena map tp " + def.id()))));
+                .withClickEvent(new ClickEvent.RunCommand("/pg arena map tp " + def.id()))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("執行 /pg arena map tp " + def.id()))));
         j.src.sendSuccess(() -> tpBtn, false);
         com.provinggrounds.core.TaskProgress.done(j.level.getServer(), "生成團隊地圖「" + def.name() + "」", "完成");
         com.provinggrounds.network.MenuRequestPacket.sendToAll(j.level.getServer());
@@ -300,37 +300,37 @@ public final class ArenaMapGenerator {
                 if (ly == 1 || ly == 7) yield Blocks.DEEPSLATE_BRICKS.defaultBlockState();
                 yield ((lx + lz) % 5 == 0) ? Blocks.STONE_BRICKS.defaultBlockState() : Blocks.POLISHED_DEEPSLATE.defaultBlockState();
             }
-            case WALL_RED -> Blocks.RED_CONCRETE.defaultBlockState();
-            case WALL_BLUE -> Blocks.BLUE_CONCRETE.defaultBlockState();
+            case WALL_RED -> Blocks.CONCRETE.red().defaultBlockState();
+            case WALL_BLUE -> Blocks.CONCRETE.blue().defaultBlockState();
             case WALL_LAB -> {
-                if (ly == 1 || ly == 4) yield Blocks.CYAN_TERRACOTTA.defaultBlockState();
-                yield ((lx + lz) % 4 == 0) ? Blocks.QUARTZ_PILLAR.defaultBlockState() : Blocks.WHITE_CONCRETE.defaultBlockState();
+                if (ly == 1 || ly == 4) yield Blocks.DYED_TERRACOTTA.cyan().defaultBlockState();
+                yield ((lx + lz) % 4 == 0) ? Blocks.QUARTZ_PILLAR.defaultBlockState() : Blocks.CONCRETE.white().defaultBlockState();
             }
             case WALL_CARGO -> {
                 if (ly == 1) yield Blocks.DEEPSLATE_BRICKS.defaultBlockState();
-                yield ((lx + lz) % 5 == 0) ? Blocks.OXIDIZED_COPPER.defaultBlockState() : Blocks.BRICKS.defaultBlockState();
+                yield ((lx + lz) % 5 == 0) ? Blocks.COPPER_BLOCK.weathering().oxidized().defaultBlockState() : Blocks.BRICKS.defaultBlockState();
             }
             case CEILING -> Blocks.DEEPSLATE_BRICKS.defaultBlockState();
             case FLOOR_MAIN -> Blocks.SMOOTH_STONE.defaultBlockState();
-            case FLOOR_CORRIDOR -> ((lx + lz) % 2 == 0) ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState();
+            case FLOOR_CORRIDOR -> ((lx + lz) % 2 == 0) ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.CONCRETE.gray().defaultBlockState();
             case FLOOR_METAL -> Blocks.POLISHED_BLACKSTONE.defaultBlockState();
-            case FLOOR_RED -> Blocks.RED_TERRACOTTA.defaultBlockState();
-            case FLOOR_BLUE -> Blocks.BLUE_TERRACOTTA.defaultBlockState();
+            case FLOOR_RED -> Blocks.DYED_TERRACOTTA.red().defaultBlockState();
+            case FLOOR_BLUE -> Blocks.DYED_TERRACOTTA.blue().defaultBlockState();
             case FLOOR_UPPER -> ((lx + lz) % 2 == 0) ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState();
             case FLOOR_LAB -> ((lx + lz) % 2 == 0) ? Blocks.SMOOTH_QUARTZ.defaultBlockState() : Blocks.POLISHED_DIORITE.defaultBlockState();
             case FLOOR_CARGO -> ((lx + lz) % 3 == 0) ? Blocks.CRACKED_STONE_BRICKS.defaultBlockState() : Blocks.POLISHED_ANDESITE.defaultBlockState();
-            case HAZARD_STRIPE -> ((lx + lz) % 2 == 0) ? Blocks.YELLOW_CONCRETE.defaultBlockState() : Blocks.BLACK_CONCRETE.defaultBlockState();
-            case GLASS_FLOOR -> Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState();
+            case HAZARD_STRIPE -> ((lx + lz) % 2 == 0) ? Blocks.CONCRETE.yellow().defaultBlockState() : Blocks.CONCRETE.black().defaultBlockState();
+            case GLASS_FLOOR -> Blocks.STAINED_GLASS.lightBlue().defaultBlockState();
             case POINT_FLOOR_A, POINT_FLOOR_B, POINT_FLOOR_C -> Blocks.IRON_BLOCK.defaultBlockState();
-            case CONTAINER_ORANGE -> ((lx + ly + lz) % 3 == 0) ? Blocks.COPPER_BLOCK.defaultBlockState() : Blocks.ORANGE_TERRACOTTA.defaultBlockState();
-            case CONTAINER_TEAL -> ((lx + ly + lz) % 3 == 0) ? Blocks.WAXED_OXIDIZED_COPPER.defaultBlockState() : Blocks.CYAN_CONCRETE.defaultBlockState();
-            case CONTAINER_YELLOW -> ((lx + ly + lz) % 3 == 0) ? Blocks.YELLOW_CONCRETE.defaultBlockState() : Blocks.YELLOW_TERRACOTTA.defaultBlockState();
+            case CONTAINER_ORANGE -> ((lx + ly + lz) % 3 == 0) ? Blocks.COPPER_BLOCK.weathering().unaffected().defaultBlockState() : Blocks.DYED_TERRACOTTA.orange().defaultBlockState();
+            case CONTAINER_TEAL -> ((lx + ly + lz) % 3 == 0) ? Blocks.COPPER_BLOCK.waxed().oxidized().defaultBlockState() : Blocks.CONCRETE.cyan().defaultBlockState();
+            case CONTAINER_YELLOW -> ((lx + ly + lz) % 3 == 0) ? Blocks.CONCRETE.yellow().defaultBlockState() : Blocks.DYED_TERRACOTTA.yellow().defaultBlockState();
             case ELEVATOR -> PGBlocks.ELEVATOR.get().defaultBlockState();
             case LIGHT -> Blocks.SEA_LANTERN.defaultBlockState();
             case LIGHT_WARM -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
             case REACTOR_CORE -> Blocks.SEA_LANTERN.defaultBlockState();
-            case GLASS_PANE -> Blocks.LIGHT_GRAY_STAINED_GLASS_PANE.defaultBlockState();
-            case GLASS_CYAN -> Blocks.CYAN_STAINED_GLASS_PANE.defaultBlockState();
+            case GLASS_PANE -> Blocks.STAINED_GLASS_PANE.lightGray().defaultBlockState();
+            case GLASS_CYAN -> Blocks.STAINED_GLASS_PANE.cyan().defaultBlockState();
             case TINTED_GLASS -> Blocks.TINTED_GLASS.defaultBlockState();
             case IRON_BARS -> Blocks.IRON_BARS.defaultBlockState();
             case COVER_FULL -> ((lx + lz) % 2 == 0) ? Blocks.CRACKED_DEEPSLATE_BRICKS.defaultBlockState() : Blocks.POLISHED_BASALT.defaultBlockState();
@@ -339,7 +339,7 @@ public final class ArenaMapGenerator {
             case COVER_SANDBAG -> Blocks.SMOOTH_SANDSTONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
             case COVER_SERVER -> (ly == 2) ? Blocks.OBSERVER.defaultBlockState() : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
             case COVER_PILLAR -> Blocks.POLISHED_BASALT.defaultBlockState();
-            case COVER_PIPE -> Blocks.OXIDIZED_COPPER.defaultBlockState();
+            case COVER_PIPE -> Blocks.COPPER_BLOCK.weathering().oxidized().defaultBlockState();
             case COVER_LAB -> Blocks.SMOOTH_QUARTZ_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
             case STAIR_E -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST).setValue(StairBlock.HALF, Half.BOTTOM);
             case STAIR_W -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.WEST).setValue(StairBlock.HALF, Half.BOTTOM);

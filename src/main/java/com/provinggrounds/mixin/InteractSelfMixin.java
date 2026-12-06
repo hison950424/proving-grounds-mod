@@ -16,11 +16,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class InteractSelfMixin {
 
-    @Inject(method = { "handleInteract", "m_6946_" }, at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "handleInteract", at = @At("HEAD"), cancellable = true)
     private void provinggrounds$ignoreSelfTarget(ServerboundInteractPacket packet, CallbackInfo ci) {
         var player = ((ServerGamePacketListenerImpl) (Object) this).player;
-        if (!player.server.isSameThread()) return; // 原版會把封包排到伺服器執行緒再呼叫一次
+        if (!player.level().getServer().isSameThread()) return; // 原版會把封包排到伺服器執行緒再呼叫一次
         if (!(player.level() instanceof ServerLevel lv)) return;
-        if (packet.getTarget(lv) == player) ci.cancel();
+        if (lv.getEntity(packet.entityId()) == player) ci.cancel();
     }
 }

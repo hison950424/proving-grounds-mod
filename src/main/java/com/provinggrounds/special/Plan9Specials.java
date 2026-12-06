@@ -2,6 +2,7 @@ package com.provinggrounds.special;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.events.BulletHitEvents;
 import com.provinggrounds.network.PGNetwork;
@@ -10,6 +11,7 @@ import com.provinggrounds.network.SpecialFxPacket;
 import com.provinggrounds.special.entity.SpecialProjectile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -21,27 +23,29 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.joml.Vector3f;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -50,7 +54,7 @@ import java.util.*;
  * 檔案: Plan9Specials.java
  * 目的: 計畫書 9 新增的 17 種特殊道具（伺服器端邏輯與狀態同步）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class Plan9Specials {
 
     private static final double RADIUS_20 = 20.0;
@@ -137,7 +141,7 @@ public final class Plan9Specials {
     public static void markDirty() { syncDirty = true; }
 
     private static void msg(ServerPlayer p, String text, ChatFormatting color) {
-        p.displayClientMessage(Component.literal(text).withStyle(color), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(color));
     }
 
     private static void sendTitle(ServerPlayer p, String title, ChatFormatting tc, String sub, ChatFormatting sc, int stay) {
@@ -150,7 +154,7 @@ public final class Plan9Specials {
     private static ServerPlayer nearestEnemy(ServerPlayer p, double radius) {
         ServerPlayer best = null;
         double bestDist = radius * radius;
-        for (ServerPlayer t : p.serverLevel().players()) {
+        for (ServerPlayer t : p.level().players()) {
             if (t == p || !t.isAlive() || t.isSpectator()) continue;
             if (TeamManager.get().isSameTeam(p, t)) continue;
             double d = t.distanceToSqr(p);
@@ -192,20 +196,20 @@ public final class Plan9Specials {
         if (target != null) {
             forceLookUp(target);
             Targets.msg(target, "欸你看！", ChatFormatting.YELLOW);
-            p.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1f, 1.8f);
+            p.level().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1f, 1.8f);
         } else {
-            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.8f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.8f);
         }
         return true;
     }
 
     // 2. 欸你們看
     private static boolean lookUpAll(ServerPlayer p) {
-        for (LivingEntity t : Targets.around(p.serverLevel(), p.position(), RADIUS_20)) {
+        for (LivingEntity t : Targets.around(p.level(), p.position(), RADIUS_20)) {
             forceLookUp(t);
             Targets.msg(t, "欸你們看！", ChatFormatting.YELLOW);
         }
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.2f, 1.6f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.2f, 1.6f);
         return true;
     }
 
@@ -224,31 +228,31 @@ public final class Plan9Specials {
     private static boolean cockroach(ServerPlayer p) {
         LivingEntity nearest = Targets.nearestEnemy(p, RADIUS_20);
         if (nearest instanceof AbstractVillager v && !v.getMainHandItem().isEmpty()) { // 村民：手上的東西掉在地上
-            v.spawnAtLocation(v.getMainHandItem().copy());
+            v.spawnAtLocation((ServerLevel) v.level(), v.getMainHandItem().copy());
             v.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-            p.serverLevel().playSound(null, v.getX(), v.getY(), v.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 1.2f, 1.5f);
+            p.level().playSound(null, v.getX(), v.getY(), v.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 1.2f, 1.5f);
         } else if (nearest instanceof ServerPlayer target && !target.getMainHandItem().isEmpty()) {
             ItemStack copy = target.getMainHandItem().copy();
-            target.getInventory().setItem(target.getInventory().selected, ItemStack.EMPTY);
+            target.getInventory().setItem(target.getInventory().getSelectedSlot(), ItemStack.EMPTY);
             FORCED_DROP.add(target.getUUID());
             try {
-                ItemEntity dropped = target.drop(copy, true, false);
+                ItemEntity dropped = target.drop(copy, true, Prediction.SERVER_ONLY);
                 if (dropped != null) dropped.setPickUpDelay(35); // 1.75 秒後才撿得回來
             } finally {
                 FORCED_DROP.remove(target.getUUID());
             }
             target.inventoryMenu.broadcastChanges();
             msg(target, "欸幹你手上有蟑螂！！你嚇到把東西丟掉了！", ChatFormatting.RED);
-            p.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 1.2f, 1.5f);
+            p.level().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 1.2f, 1.5f);
         } else {
-            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 0.7f, 1.5f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 0.7f, 1.5f);
         }
         return true;
     }
 
     // 4. 領域展開:刀戰（計畫書 10：95% 沒抓到訣竅全員沒收除刀外物品，5% 抓到訣竅自己不沒收；使用後銷毀不歸還領域展開本身）
     private static boolean domainExpansion(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         boolean mastered = level.getRandom().nextDouble() < 0.05; // 5% 抓到訣竅
         Domain d = new Domain();
         d.level = level;
@@ -276,17 +280,18 @@ public final class Plan9Specials {
     private static void confiscateNonMelee(Domain d, ServerPlayer p, boolean isCaster) {
         SavedGear sg = new SavedGear();
         Inventory inv = p.getInventory();
-        for (int i = 0; i < inv.items.size(); i++) {
-            ItemStack st = inv.items.get(i);
+        var items = inv.getNonEquipmentItems();
+        for (int i = 0; i < items.size(); i++) {
+            ItemStack st = items.get(i);
             if (!st.isEmpty() && !st.is(GunCompat.MELEE)) {
                 sg.main.put(i, st.copy());
-                inv.items.set(i, ItemStack.EMPTY);
+                items.set(i, ItemStack.EMPTY);
             }
         }
-        ItemStack off = inv.offhand.get(0);
+        ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
         if (!off.isEmpty() && !off.is(GunCompat.MELEE)) {
             sg.offhand = off.copy();
-            inv.offhand.set(0, ItemStack.EMPTY);
+            inv.setItem(Inventory.SLOT_OFFHAND, ItemStack.EMPTY);
         }
         // 施法者特殊道具格裡的「領域展開:刀戰」本身即將消耗銷毀，不能存進歸還清單！
         ItemStack sp = SpecialSlot.get(p);
@@ -295,37 +300,37 @@ public final class Plan9Specials {
             SpecialSlot.clear(p);
         }
         d.confiscated.put(p.getUUID(), sg);
-        p.getPersistentData().put(SAVED_TAG, toNbt(sg)); // 也存進玩家資料：伺服器當掉、玩家不在線時，下次登入照樣歸還
+        p.getPersistentData().put(SAVED_TAG, toNbt(p.registryAccess(), sg)); // 也存進玩家資料：伺服器當掉、玩家不在線時，下次登入照樣歸還
         p.inventoryMenu.broadcastChanges();
     }
 
     /** 玩家資料裡的沒收紀錄（存檔用）。 */
     private static final String SAVED_TAG = "pg_domain_saved";
 
-    private static net.minecraft.nbt.CompoundTag toNbt(SavedGear sg) {
+    private static net.minecraft.nbt.CompoundTag toNbt(HolderLookup.Provider reg, SavedGear sg) {
         net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
         net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
         for (Map.Entry<Integer, ItemStack> e : sg.main.entrySet()) {
-            net.minecraft.nbt.CompoundTag it = e.getValue().save(new net.minecraft.nbt.CompoundTag());
+            net.minecraft.nbt.CompoundTag it = PgServerCompat.saveStack(reg, e.getValue());
             it.putInt("PgSlot", e.getKey());
             list.add(it);
         }
         t.put("main", list);
-        if (!sg.offhand.isEmpty()) t.put("off", sg.offhand.save(new net.minecraft.nbt.CompoundTag()));
-        if (!sg.special.isEmpty()) t.put("sp", sg.special.save(new net.minecraft.nbt.CompoundTag()));
+        if (!sg.offhand.isEmpty()) t.put("off", PgServerCompat.saveStack(reg, sg.offhand));
+        if (!sg.special.isEmpty()) t.put("sp", PgServerCompat.saveStack(reg, sg.special));
         return t;
     }
 
-    private static SavedGear fromNbt(net.minecraft.nbt.CompoundTag t) {
+    private static SavedGear fromNbt(HolderLookup.Provider reg, net.minecraft.nbt.CompoundTag t) {
         SavedGear sg = new SavedGear();
-        net.minecraft.nbt.ListTag list = t.getList("main", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        net.minecraft.nbt.ListTag list = t.getListOrEmpty("main");
         for (int i = 0; i < list.size(); i++) {
-            net.minecraft.nbt.CompoundTag it = list.getCompound(i);
-            ItemStack s = ItemStack.of(it);
-            if (!s.isEmpty()) sg.main.put(it.getInt("PgSlot"), s);
+            net.minecraft.nbt.CompoundTag it = list.getCompoundOrEmpty(i);
+            ItemStack s = PgServerCompat.loadStack(reg, it);
+            if (!s.isEmpty()) sg.main.put(it.getIntOr("PgSlot", 0), s);
         }
-        if (t.contains("off")) sg.offhand = ItemStack.of(t.getCompound("off"));
-        if (t.contains("sp")) sg.special = ItemStack.of(t.getCompound("sp"));
+        if (t.contains("off")) sg.offhand = PgServerCompat.loadStack(reg, t.getCompoundOrEmpty("off"));
+        if (t.contains("sp")) sg.special = PgServerCompat.loadStack(reg, t.getCompoundOrEmpty("sp"));
         return sg;
     }
 
@@ -340,21 +345,22 @@ public final class Plan9Specials {
     private static void giveBack(ServerPlayer p, SavedGear sg) {
         p.getPersistentData().remove(SAVED_TAG);
         Inventory inv = p.getInventory();
+        var items = inv.getNonEquipmentItems();
         for (Map.Entry<Integer, ItemStack> e : sg.main.entrySet()) {
             int slot = e.getKey();
-            if (slot >= 0 && slot < inv.items.size() && inv.items.get(slot).isEmpty()) {
-                inv.items.set(slot, e.getValue());
+            if (slot >= 0 && slot < items.size() && items.get(slot).isEmpty()) {
+                items.set(slot, e.getValue());
             } else if (!inv.add(e.getValue())) {
-                p.drop(e.getValue(), false);
+                PgServerCompat.dropItem(p, e.getValue(), false);
             }
         }
         if (!sg.offhand.isEmpty()) {
-            if (inv.offhand.get(0).isEmpty()) inv.offhand.set(0, sg.offhand);
-            else if (!inv.add(sg.offhand)) p.drop(sg.offhand, false);
+            if (inv.getItem(Inventory.SLOT_OFFHAND).isEmpty()) inv.setItem(Inventory.SLOT_OFFHAND, sg.offhand);
+            else if (!inv.add(sg.offhand)) PgServerCompat.dropItem(p, sg.offhand, false);
         }
         if (!sg.special.isEmpty()) {
             if (SpecialSlot.get(p).isEmpty()) SpecialSlot.set(p, sg.special);
-            else if (!inv.add(sg.special)) p.drop(sg.special, false);
+            else if (!inv.add(sg.special)) PgServerCompat.dropItem(p, sg.special, false);
         }
         p.inventoryMenu.broadcastChanges();
         msg(p, "領域解除，物品已歸還", ChatFormatting.AQUA);
@@ -375,9 +381,9 @@ public final class Plan9Specials {
 
     // 5. 敵我不分
     private static boolean friendOrFoe(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
-            Engines.effect(t, SpecialRegistry.FRIEND_OR_FOE.get(), TICKS_15S, 0);
+            Engines.effect(t, SpecialRegistry.FRIEND_OR_FOE, TICKS_15S, 0);
             Targets.msg(t, "敵我不分！15 秒內所有人變史蒂夫、隱藏隊友標記、開啟友軍誤傷！", ChatFormatting.LIGHT_PURPLE);
         }
         syncDirty = true;
@@ -387,9 +393,9 @@ public final class Plan9Specials {
 
     // 6. 被害妄想症
     private static boolean paranoia(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
-            Engines.effect(t, SpecialRegistry.PARANOIA.get(), TICKS_15S, 0);
+            Engines.effect(t, SpecialRegistry.PARANOIA, TICKS_15S, 0);
             Targets.msg(t, "被害妄想症發作！15 秒內出現幻覺受擊與假敵人訊號…", ChatFormatting.DARK_RED);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMBIENT_CAVE.value(), SoundSource.PLAYERS, 1.0f, 0.8f);
@@ -398,7 +404,7 @@ public final class Plan9Specials {
 
     // 7. 123木頭人
     private static boolean redLight(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         Set<UUID> targets = new HashSet<>();
         for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
             targets.add(t.getUUID());
@@ -420,10 +426,10 @@ public final class Plan9Specials {
             if (t.isPassenger()) t.stopRiding();
             t.teleportTo(at.x, at.y + 0.1, at.z);
             t.setDeltaMovement(Vec3.ZERO);
-            t.hurtMarked = true;
+            t.needsSync = true;
             Targets.msg(t, "被磁人手榴彈吸到中心！", ChatFormatting.AQUA);
         }
-        DustParticleOptions dust = new DustParticleOptions(new Vector3f(0.2f, 0.7f, 1.0f), 1.8f);
+        DustParticleOptions dust = new DustParticleOptions(ARGB.colorFromFloat(1f, 0.2f, 0.7f, 1.0f), 1.8f);
         for (int i = 0; i < 40; i++) {
             double a = i * Math.PI * 2 / 40;
         }
@@ -434,9 +440,9 @@ public final class Plan9Specials {
 
     // 9. 走火詛咒
     private static boolean misfireCurse(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
-            Engines.effect(t, SpecialRegistry.MISFIRE.get(), TICKS_15S, 0);
+            Engines.effect(t, SpecialRegistry.MISFIRE, TICKS_15S, 0);
             Targets.msg(t, "中了走火詛咒！15 秒內拿著槍就會強制開火！", ChatFormatting.RED);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BLAZE_AMBIENT, SoundSource.PLAYERS, 1.0f, 1.3f);
@@ -445,12 +451,12 @@ public final class Plan9Specials {
 
     // 10. 簡陋的空間交換器（計畫書 10：人數不足也可使用，不提示有沒有人）
     private static boolean crudeSwapper(ServerPlayer p) {
-        List<LivingEntity> list = Targets.around(p.serverLevel(), p.position(), RADIUS_20);
+        List<LivingEntity> list = Targets.around(p.level(), p.position(), RADIUS_20);
         if (list.size() >= 2) {
             Collections.shuffle(list);
-            swapTwo(p.serverLevel(), list.get(0), list.get(1));
+            swapTwo(p.level(), list.get(0), list.get(1));
         } else {
-            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7f, 1.1f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7f, 1.1f);
         }
         return true;
     }
@@ -470,9 +476,9 @@ public final class Plan9Specials {
 
     // 11. 空間交換器（計畫書 10：人數不足也可使用，不提示有沒有人）
     private static boolean spaceSwapper(ServerPlayer p) {
-        List<LivingEntity> list = Targets.around(p.serverLevel(), p.position(), RADIUS_20);
+        List<LivingEntity> list = Targets.around(p.level(), p.position(), RADIUS_20);
         if (list.size() < 2) {
-            p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7f, 0.9f);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7f, 0.9f);
             return true;
         }
         List<Vec3> positions = new ArrayList<>();
@@ -491,10 +497,10 @@ public final class Plan9Specials {
             Vec3 pos = positions.get(dst);
             float[] rot = rots.get(dst);
             Targets.teleport(t, pos, rot[0], rot[1]);
-            ZoneFx.burst(p.serverLevel(), pos.add(0, 1, 0), 1.2, 0x84F, 12);
+            ZoneFx.burst(p.level(), pos.add(0, 1, 0), 1.2, 0x84F, 12);
             Targets.msg(t, "全體空間交換！你的位置已隨機調換", ChatFormatting.AQUA);
         }
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.2f, 0.9f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.2f, 0.9f);
         return true;
     }
 
@@ -502,10 +508,10 @@ public final class Plan9Specials {
     private static final Map<UUID, Long> LAST_SKATE_CRASH = new HashMap<>();
 
     private static boolean iceSkates(ServerPlayer p, boolean all) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         List<LivingEntity> targets = all ? Targets.around(level, p.position(), RADIUS_20) : List.of(p);
         for (LivingEntity t : targets) {
-            Engines.effect(t, SpecialRegistry.ICE_SKATES.get(), TICKS_15S, 0);
+            Engines.effect(t, SpecialRegistry.ICE_SKATES, TICKS_15S, 0);
             Targets.msg(t, "穿上溜冰鞋！滑行會持續加速，速度太快撞牆會受傷！", ChatFormatting.AQUA);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.GLASS_STEP, SoundSource.PLAYERS, 1.0f, 1.5f);
@@ -514,7 +520,7 @@ public final class Plan9Specials {
 
     /** 溜冰鞋高速撞牆傷害（IceSkateCrashPacket 呼叫）。 */
     public static void onIceSkateCrash(LivingEntity p, float speed) {
-        if (!p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.ICE_SKATES.get())
+        if (!p.isAlive() || p.isSpectator() || !p.hasEffect(SpecialRegistry.ICE_SKATES)
             || !(p.level() instanceof ServerLevel level)) return;
         long now = level.getServer().getTickCount();
         Long last = LAST_SKATE_CRASH.get(p.getUUID());
@@ -531,9 +537,9 @@ public final class Plan9Specials {
 
     // 14. 顯示干擾器
     private static boolean hudJammer(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
-            Engines.effect(t, SpecialRegistry.HUD_JAM.get(), TICKS_15S, 0);
+            Engines.effect(t, SpecialRegistry.HUD_JAM, TICKS_15S, 0);
         }
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 1.0f, 0.5f);
         return true;
@@ -541,9 +547,9 @@ public final class Plan9Specials {
 
     // 15. 過熱詛咒
     private static boolean overheatCurse(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         for (LivingEntity t : Targets.around(level, p.position(), RADIUS_20)) {
-            Engines.effect(t, SpecialRegistry.OVERHEAT.get(), TICKS_15S, 0);
+            Engines.effect(t, SpecialRegistry.OVERHEAT, TICKS_15S, 0);
             OVERHEAT_HOLD.remove(t.getUUID());
             Targets.msg(t, "中了過熱詛咒！15 秒內持續拿同一格物品超過 3 秒會灼傷並震盪！", ChatFormatting.GOLD);
         }
@@ -553,11 +559,11 @@ public final class Plan9Specials {
 
     // 16. 無實體化
     private static boolean ethereal(ServerPlayer p) {
-        Engines.effect(p, SpecialRegistry.ETHEREAL.get(), TICKS_5S, 0);
+        Engines.effect(p, SpecialRegistry.ETHEREAL, TICKS_5S, 0);
         ETHEREAL_TRACK.add(p.getUUID());
         syncDirty = true;
         msg(p, "幽靈化！5 秒內無法攻擊也不受傷害，可以穿牆（不限厚度）", ChatFormatting.AQUA);
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.VEX_AMBIENT, SoundSource.PLAYERS, 1.0f, 1.2f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.VEX_AMBIENT, SoundSource.PLAYERS, 1.0f, 1.2f);
         return true;
     }
 
@@ -568,15 +574,15 @@ public final class Plan9Specials {
         double cz = Math.floor(p.getZ()) + 0.5;
         double cy = p.getY();
         if (p.isPassenger()) p.stopRiding();
-        p.teleportTo(p.serverLevel(), cx, cy, cz, p.getYRot(), p.getXRot());
+        PgServerCompat.teleport(p, p.level(), cx, cy, cz, p.getYRot(), p.getXRot());
         p.setDeltaMovement(Vec3.ZERO);
-        p.hurtMarked = true;
-        Engines.effect(p, SpecialRegistry.MIMIC.get(), TICKS_60S, kind);
+        p.needsSync = true;
+        Engines.effect(p, SpecialRegistry.MIMIC, TICKS_60S, kind);
         MIMIC_ORIGIN.put(p.getUUID(), new Vec3(cx, cy, cz));
         syncDirty = true;
         String name = kind == 0 ? "木箱（低階）" : kind == 1 ? "鐵箱（中階）" : "金箱（高階）";
         msg(p, "擬態為 " + name + "！移動或受到傷害會解除（最多 60 秒）", ChatFormatting.GOLD);
-        p.serverLevel().playSound(null, cx, cy, cz, SoundEvents.WOOD_PLACE, SoundSource.PLAYERS, 1.0f, 1.0f);
+        p.level().playSound(null, cx, cy, cz, SoundEvents.WOOD_PLACE, SoundSource.PLAYERS, 1.0f, 1.0f);
         return true;
     }
 
@@ -614,13 +620,13 @@ public final class Plan9Specials {
                     Vec3 clamp = d.center.add(dir.scale(d.radius - 0.5));
                     p.teleportTo(clamp.x, clamp.y, clamp.z);
                     p.setDeltaMovement(Vec3.ZERO);
-                    p.hurtMarked = true;
+                    p.needsSync = true;
                 } else if (!in && dist < d.radius - 0.6) {
                     Vec3 dir = dist < 1e-4 ? new Vec3(1, 0, 0) : diff.scale(1.0 / dist);
                     Vec3 push = d.center.add(dir.scale(d.radius + 0.5));
                     p.teleportTo(push.x, push.y, push.z);
                     p.setDeltaMovement(Vec3.ZERO);
-                    p.hurtMarked = true;
+                    p.needsSync = true;
                 }
             }
             // 攔截外部射進領域的子彈／投擲物
@@ -647,7 +653,7 @@ public final class Plan9Specials {
                         ServerPlayer p = server.getPlayerList().getPlayer(id);
                         if (p == null || !p.isAlive() || p.isSpectator()) continue; // 倒數字幕只有玩家看得到
                         sendTitle(p, String.valueOf(num), ChatFormatting.YELLOW, "123 木頭人！數到 0 時不能動", ChatFormatting.WHITE, 18);
-                        p.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 1.0f, 1.0f + (3 - num) * 0.25f);
+                        PgServerCompat.playNotify(p, SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 1.0f, 1.0f + (3 - num) * 0.25f);
                     }
                 } else if (rel == 60) {
                     g.checkingRound = r;
@@ -659,7 +665,7 @@ public final class Plan9Specials {
                         g.freezePos.put(id, t.position());
                         if (t instanceof ServerPlayer p) {
                             sendTitle(p, "0！別動！", ChatFormatting.RED, "移動就扣 25 HP", ChatFormatting.GOLD, 16);
-                            p.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1.0f, 0.7f);
+                            PgServerCompat.playNotify(p, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1.0f, 0.7f);
                         }
                     }
                 }
@@ -674,7 +680,7 @@ public final class Plan9Specials {
                         t.hurt(NewSpecials.sourceFor(g.level, owner, t), 25f);
                         if (t instanceof ServerPlayer p) {
                             sendTitle(p, "你動了！-25 HP", ChatFormatting.DARK_RED, "123 木頭人懲罰", ChatFormatting.RED, 25);
-                            p.playNotifySound(SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.8f, 0.8f);
+                            PgServerCompat.playNotify(p, SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.8f, 0.8f);
                         }
                     }
                 }
@@ -688,17 +694,17 @@ public final class Plan9Specials {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             UUID id = p.getUUID();
             // 過熱詛咒
-            if (p.hasEffect(SpecialRegistry.OVERHEAT.get()) && p.isAlive() && !p.isSpectator()) {
+            if (p.hasEffect(SpecialRegistry.OVERHEAT) && p.isAlive() && !p.isSpectator()) {
                 HoldTrack tr = OVERHEAT_HOLD.computeIfAbsent(id, k -> new HoldTrack());
-                int sel = p.getInventory().selected;
+                int sel = p.getInventory().getSelectedSlot();
                 ItemStack held = p.getMainHandItem();
                 if (sel == tr.slot && !held.isEmpty()) {
                     tr.ticks++;
                     if (tr.ticks >= 60 && (tr.ticks - 60) % 20 == 0) {
-                        p.hurt(p.serverLevel().damageSources().onFire(), 6f);
+                        p.hurt(p.level().damageSources().onFire(), 6f);
                         Engines.concuss(p, 40);
-                        ZoneFx.body(p.serverLevel(), p, ZoneFx.ORANGE, 14);
-                        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.8f, 1.4f);
+                        ZoneFx.body(p.level(), p, ZoneFx.ORANGE, 14);
+                        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.8f, 1.4f);
                         msg(p, "過熱詛咒！手持同一格超過 3 秒，快切換快捷欄！", ChatFormatting.RED);
                     }
                 } else {
@@ -710,10 +716,10 @@ public final class Plan9Specials {
             }
 
             // 擬態：移動即解除
-            if (p.hasEffect(SpecialRegistry.MIMIC.get())) {
+            if (p.hasEffect(SpecialRegistry.MIMIC)) {
                 Vec3 orig = MIMIC_ORIGIN.get(id);
                 if (orig != null && p.position().distanceToSqr(orig) > 0.04) {
-                    p.removeEffect(SpecialRegistry.MIMIC.get());
+                    p.removeEffect(SpecialRegistry.MIMIC);
                     MIMIC_ORIGIN.remove(id);
                     syncDirty = true;
                     msg(p, "移動了，擬態已解除", ChatFormatting.GRAY);
@@ -723,10 +729,10 @@ public final class Plan9Specials {
             }
 
             // 無實體化結束：若卡在方塊內，推到最近的空位
-            if (p.hasEffect(SpecialRegistry.ETHEREAL.get())) {
+            if (p.hasEffect(SpecialRegistry.ETHEREAL)) {
                 ETHEREAL_TRACK.add(id);
                 if (p.tickCount % 4 == 0) {
-                    ZoneFx.body(p.serverLevel(), p, 0xADF, 6); // 幽靈化的淡藍外殼
+                    ZoneFx.body(p.level(), p, 0xADF, 6); // 幽靈化的淡藍外殼
                 }
             } else if (ETHEREAL_TRACK.remove(id)) {
                 syncDirty = true;
@@ -737,7 +743,7 @@ public final class Plan9Specials {
 
     /** 幽靈化結束時若停在方塊裡：傳送到最近的空曠處（站得下、腳下有方塊）。 */
     private static void unstuckIfSuffocating(ServerPlayer p) {
-        ServerLevel lv = p.serverLevel();
+        ServerLevel lv = p.level();
         if (fits(lv, p.position())) return;
         BlockPos bp = p.blockPosition();
         Vec3 best = null;
@@ -776,9 +782,9 @@ public final class Plan9Specials {
         List<UUID> ethereal = new ArrayList<>();
         Map<UUID, Integer> mimics = new HashMap<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (p.hasEffect(SpecialRegistry.FRIEND_OR_FOE.get())) disguised.add(p.getUUID());
-            if (p.hasEffect(SpecialRegistry.ETHEREAL.get())) ethereal.add(p.getUUID());
-            MobEffectInstance m = p.getEffect(SpecialRegistry.MIMIC.get());
+            if (p.hasEffect(SpecialRegistry.FRIEND_OR_FOE)) disguised.add(p.getUUID());
+            if (p.hasEffect(SpecialRegistry.ETHEREAL)) ethereal.add(p.getUUID());
+            MobEffectInstance m = p.getEffect(SpecialRegistry.MIMIC);
             if (m != null) mimics.put(p.getUUID(), m.getAmplifier());
         }
         List<Plan9SyncPacket.DomainInfo> doms = new ArrayList<>();
@@ -797,18 +803,18 @@ public final class Plan9Specials {
     // ═════════════════════════════════════════════════════════════════════════
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onAttack(LivingAttackEvent event) {
+    public static void onAttack(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
-        if (p.hasEffect(SpecialRegistry.ETHEREAL.get()) && !event.getSource().is(DamageTypes.FELL_OUT_OF_WORLD) && !event.getSource().is(DamageTypes.GENERIC_KILL)) {
+        if (p.hasEffect(SpecialRegistry.ETHEREAL) && !event.getSource().is(DamageTypes.FELL_OUT_OF_WORLD) && !event.getSource().is(DamageTypes.GENERIC_KILL)) {
             event.setCanceled(true); // 無實體化不受傷害
         }
     }
 
     @SubscribeEvent
-    public static void onHurt(LivingHurtEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || event.getAmount() <= 0) return;
-        if (p.hasEffect(SpecialRegistry.MIMIC.get())) {
-            p.removeEffect(SpecialRegistry.MIMIC.get());
+    public static void onHurt(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || event.getInflictedDamage() <= 0) return;
+        if (p.hasEffect(SpecialRegistry.MIMIC)) {
+            p.removeEffect(SpecialRegistry.MIMIC);
             MIMIC_ORIGIN.remove(p.getUUID());
             syncDirty = true;
             msg(p, "受到傷害，擬態已解除！", ChatFormatting.RED);
@@ -816,7 +822,7 @@ public final class Plan9Specials {
     }
 
     @SubscribeEvent
-    public static void onBreak(BlockEvent.BreakEvent event) {
+    public static void onBreak(BreakBlockEvent event) {
         if (DOMAINS.isEmpty() || !(event.getLevel() instanceof ServerLevel lv)) return;
         Vec3 pos = Vec3.atCenterOf(event.getPos());
         for (Domain d : DOMAINS) {
@@ -865,7 +871,7 @@ public final class Plan9Specials {
         // 上次領域沒收的東西還沒還（伺服器當掉、領域結束時不在線）：登入就歸還
         if (event.getEntity() instanceof ServerPlayer p && p.getPersistentData().contains(SAVED_TAG)) {
             for (Domain d : DOMAINS) if (d.confiscated.containsKey(p.getUUID())) return; // 領域還在進行：等它結束再還
-            giveBack(p, fromNbt(p.getPersistentData().getCompound(SAVED_TAG)));
+            giveBack(p, fromNbt(p.registryAccess(), p.getPersistentData().getCompoundOrEmpty(SAVED_TAG)));
         }
     }
 

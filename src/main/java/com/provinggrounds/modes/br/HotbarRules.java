@@ -7,8 +7,8 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -16,7 +16,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
@@ -48,8 +48,8 @@ import java.util.UUID;
  */
 public final class HotbarRules {
 
-    public static final TagKey<Item> HEALING = ItemTags.create(new ResourceLocation(ProvingGroundsMod.MOD_ID, "healing"));
-    public static final TagKey<Item> THROWABLE = ItemTags.create(new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable"));
+    public static final TagKey<Item> HEALING = ItemTags.create(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "healing"));
+    public static final TagKey<Item> THROWABLE = ItemTags.create(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "throwable"));
 
     public static final int LARGE_A = 0, LARGE_B = 1, PISTOL = 2, HEAL = 3, THROW = 4;
     public static final int OFFHAND = 40;
@@ -248,8 +248,8 @@ public final class HotbarRules {
     private static Result insertToHotbar(ServerPlayer p, ItemStack stack) {
         int before = stack.getCount();
         Inventory inv = p.getInventory();
-        net.minecraft.world.entity.EquipmentSlot armor = net.minecraft.world.entity.Mob.getEquipmentSlotForItem(stack);
-        if (armor.getType() == net.minecraft.world.entity.EquipmentSlot.Type.ARMOR && p.getItemBySlot(armor).isEmpty()) {
+        net.minecraft.world.entity.EquipmentSlot armor = p.getEquipmentSlotForItem(stack);
+        if (armor.getType() == net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR && p.getItemBySlot(armor).isEmpty()) {
             p.setItemSlot(armor, stack.split(1)); // 防具欄空著：直接穿上
             return new Result(before - stack.getCount(), null);
         }
@@ -286,7 +286,7 @@ public final class HotbarRules {
             if (com.provinggrounds.item.ArmorBatteryItem.mergeInto(there, stack, stack.getCount()) > 0) inv.setChanged();
             return;
         }
-        if (!ItemStack.isSameItemSameTags(there, stack)) return;
+        if (!ItemStack.isSameItemSameComponents(there, stack)) return;
         int room = Math.min(there.getMaxStackSize(), inv.getMaxStackSize()) - there.getCount();
         if (room <= 0) return;
         int n = Math.min(room, stack.getCount());
@@ -355,8 +355,8 @@ public final class HotbarRules {
      * 點擊前呼叫。回傳 true = 已自行處理（Shift 快速移動），原版的點擊要取消。
      * 需要事後檢查時，把快照放進 out[0]。
      */
-    public static boolean beforeClick(AbstractContainerMenu menu, int slotId, ClickType type, ServerPlayer p, Snapshot[] out) {
-        if (type == ClickType.QUICK_MOVE && slotId >= 0 && slotId < menu.slots.size()) {
+    public static boolean beforeClick(AbstractContainerMenu menu, int slotId, ContainerInput type, ServerPlayer p, Snapshot[] out) {
+        if (type == ContainerInput.QUICK_MOVE && slotId >= 0 && slotId < menu.slots.size()) {
             Slot slot = menu.slots.get(slotId);
             ItemStack stack = slot.getItem();
             Inventory inv = p.getInventory();
@@ -394,8 +394,8 @@ public final class HotbarRules {
     private static boolean swapArmor(Slot slot, ItemStack stack, ServerPlayer p, Inventory inv) {
         if (slot.container == inv && slot.getContainerSlot() >= 36 && slot.getContainerSlot() <= 39) return false; // 本來就在防具欄
         if (stack.getCount() != 1) return false;
-        net.minecraft.world.entity.EquipmentSlot es = net.minecraft.world.entity.Mob.getEquipmentSlotForItem(stack);
-        if (es.getType() != net.minecraft.world.entity.EquipmentSlot.Type.ARMOR) return false;
+        net.minecraft.world.entity.EquipmentSlot es = p.getEquipmentSlotForItem(stack);
+        if (es.getType() != net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR) return false;
         ItemStack worn = p.getItemBySlot(es);
         if (worn.isEmpty()) {
             if (slot.container == inv) return false; // 自己背包裡的：交給原本的流程直接穿上
@@ -404,7 +404,7 @@ public final class HotbarRules {
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_GENERIC, net.minecraft.sounds.SoundSource.PLAYERS, 1f, 1f);
             return true;
         }
-        if (net.minecraft.world.item.enchantment.EnchantmentHelper.hasBindingCurse(worn) && !p.isCreative()) return false; // 綁定詛咒脫不下來
+        if (net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE) && !p.isCreative()) return false; // 綁定詛咒脫不下來
         if (!slot.mayPlace(worn)) return false;
         ItemStack old = worn.copy();
         p.setItemSlot(es, stack.copy());
@@ -547,7 +547,7 @@ public final class HotbarRules {
         for (int i = 5; i <= 35; i++) {
             if (i == target || (i >= 9 && !backpackUsable(p, i))) continue;
             ItemStack s = inv.getItem(i);
-            if (!s.isEmpty() && ItemStack.isSameItemSameTags(s, sample)) return i;
+            if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, sample)) return i;
         }
         return -1;
     }
@@ -593,8 +593,8 @@ public final class HotbarRules {
             inv.setItem(target, from);
             inv.setItem(fromSlot, old);
         }
-        inv.selected = target;
-        p.connection.send(new ClientboundSetCarriedItemPacket(target));
+        inv.setSelectedSlot(target);
+        p.connection.send(new ClientboundSetHeldSlotPacket(target));
     }
 
     // ── 提示 ────────────────────────────────────────────────────────────────
@@ -605,6 +605,6 @@ public final class HotbarRules {
         Long last = lastMessage.get(p.getUUID());
         if (last != null && now - last < 1000) return;
         lastMessage.put(p.getUUID(), now);
-        p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
+        p.sendOverlayMessage(Component.literal(text).withStyle(ChatFormatting.RED));
     }
 }

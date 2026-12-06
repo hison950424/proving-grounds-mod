@@ -2,9 +2,9 @@ package com.provinggrounds.ui;
 
 import com.provinggrounds.network.S2CHitMarkerPacket;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 
 /**
  * 檔案: PgHitMarkerHud.java
@@ -43,7 +43,8 @@ public final class PgHitMarkerHud {
         }
     }
 
-    public static final IGuiOverlay OVERLAY = (gui, gfx, partialTick, sw, sh) -> {
+    public static final GuiLayer OVERLAY = (gfx, partialTick) -> {
+        int sw = gfx.guiWidth(), sh = gfx.guiHeight();
         long elapsed = System.currentTimeMillis() - triggerMs;
         if (elapsed < 0 || elapsed > DURATION_MS) return;
 
@@ -62,7 +63,7 @@ public final class PgHitMarkerHud {
         drawDiag(gfx, cx, cy, 1, 1, gap, len, col);
     };
 
-    private static void drawDiag(GuiGraphics gfx, int cx, int cy, int sx, int sy, int gap, int len, int col) {
+    private static void drawDiag(GuiGraphicsExtractor gfx, int cx, int cy, int sx, int sy, int gap, int len, int col) {
         for (int i = gap; i < gap + len; i++) {
             int px = cx + sx * i;
             int py = cy + sy * i;

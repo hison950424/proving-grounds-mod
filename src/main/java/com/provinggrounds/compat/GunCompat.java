@@ -3,7 +3,7 @@ package com.provinggrounds.compat;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.events.ArmorEvents;
 import com.provinggrounds.modes.br.BRDowned;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /**
  * 檔案: GunCompat.java
@@ -19,13 +19,13 @@ public final class GunCompat {
      */
     public static final net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType> BULLET_DAMAGE =
         net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,
-            new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, "bullets"));
+            net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "bullets"));
 
     /** 物品分類標籤（資料驅動，data/provinggrounds/tags/items/）：彈藥、配件、近戰。 */
     public static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> AMMO = itemTag("ammo"), ATTACHMENT = itemTag("attachment"), MELEE = itemTag("melee");
 
     private static net.minecraft.tags.TagKey<net.minecraft.world.item.Item> itemTag(String name) {
-        return net.minecraft.tags.ItemTags.create(new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, name));
+        return net.minecraft.tags.ItemTags.create(net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, name));
     }
 
     private GunCompat() {}
@@ -133,9 +133,9 @@ public final class GunCompat {
         return active == null ? null : active.gunType(stack);
     }
 
-    public static java.util.List<net.minecraft.resources.ResourceLocation> gunsOfType(String type) {
+    public static java.util.List<net.minecraft.resources.Identifier> gunsOfType(String type) {
         if (active != null) return active.gunsOfType(type);
-        java.util.List<net.minecraft.resources.ResourceLocation> out = new java.util.ArrayList<>();
+        java.util.List<net.minecraft.resources.Identifier> out = new java.util.ArrayList<>();
         String want = type == null ? "" : type.toLowerCase(java.util.Locale.ROOT);
         for (var w : com.provinggrounds.gun.GunDefinitionRegistry.allWeapons()) {
             String mapped = switch (w.category()) {
@@ -146,7 +146,7 @@ public final class GunCompat {
                 case PISTOL -> "pistol";
             };
             if (want.isEmpty() || want.equals(mapped) || want.equals(w.category().key)) {
-                out.add(new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, w.id()));
+                out.add(net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, w.id()));
             }
         }
         return out;
@@ -157,7 +157,7 @@ public final class GunCompat {
         return com.provinggrounds.gun.GunDefinitionRegistry.weaponMap().keySet();
     }
 
-    public static net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.ResourceLocation id) {
+    public static net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.Identifier id) {
         if (id != null && ProvingGroundsMod.MOD_ID.equals(id.getNamespace())) {
             return com.provinggrounds.gun.GunDataHelper.createGunStack(id.getPath(), false);
         }
@@ -165,7 +165,7 @@ public final class GunCompat {
     }
 
     /** 上好子彈的槍（團隊死鬥／佔點／槍王之王發槍用）。 */
-    public static net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.ResourceLocation id, @javax.annotation.Nullable String fireMode) {
+    public static net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.Identifier id, @javax.annotation.Nullable String fireMode) {
         if (id != null && ProvingGroundsMod.MOD_ID.equals(id.getNamespace())) {
             var st = com.provinggrounds.gun.GunDataHelper.createGunStack(id.getPath(), true);
             if (fireMode != null && !fireMode.isBlank()) {
@@ -204,7 +204,7 @@ public final class GunCompat {
     /** 這把槍經過槍械平衡後的實際數值（面板顯示用）；不是槍或算不出來回傳 null。 */
     @javax.annotation.Nullable
     public static com.provinggrounds.core.GunBalance.Info balanceInfo(net.minecraft.world.item.ItemStack stack) {
-        net.minecraft.resources.ResourceLocation id = gunId(stack);
+        net.minecraft.resources.Identifier id = gunId(stack);
         if (id == null) return null;
         var def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
         if (def != null) {
@@ -219,10 +219,10 @@ public final class GunCompat {
 
     /** 槍的 ID；原生槍支優先回傳 provinggrounds:<id>。 */
     @javax.annotation.Nullable
-    public static net.minecraft.resources.ResourceLocation gunId(net.minecraft.world.item.ItemStack stack) {
+    public static net.minecraft.resources.Identifier gunId(net.minecraft.world.item.ItemStack stack) {
         if (com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
             String id = com.provinggrounds.gun.GunDataHelper.getGunId(stack);
-            return id == null ? null : new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, id);
+            return id == null ? null : net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, id);
         }
         return active == null ? null : active.gunId(stack);
     }
@@ -251,7 +251,7 @@ public final class GunCompat {
         if (e == null || !holdsGun(e)) return false;
         if (com.provinggrounds.gun.PgWeaponRuntime.isShooting(e)) return true;
         long now = System.currentTimeMillis();
-        if (e.level().isClientSide) {
+        if (e.level().isClientSide()) {
             java.util.function.Predicate<net.minecraft.world.entity.LivingEntity> pred = clientTriggerHeld;
             if (pred != null && pred.test(e)) return true;
             return now - clientLastShootMs <= ACTIVE_SHOOT_WINDOW_MS;

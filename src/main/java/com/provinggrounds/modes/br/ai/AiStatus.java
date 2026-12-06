@@ -3,11 +3,11 @@ package com.provinggrounds.modes.br.ai;
 import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.SpecialRegistry;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import javax.annotation.Nullable;
 
@@ -37,8 +37,8 @@ final class AiStatus {
     }
 
     private boolean has(String namespace, String path) {
-        MobEffect e = ForgeRegistries.MOB_EFFECTS.getValue(new ResourceLocation(namespace, path));
-        return e != null && self.hasEffect(e);
+        var holder = BuiltInRegistries.MOB_EFFECT.get(Identifier.fromNamespaceAndPath(namespace, path)).orElse(null);
+        return holder != null && self.hasEffect(holder);
     }
 
     /** 閃光彈：自己判定的致盲到期時間、背對閃光而免疫的到期時間。 */
@@ -55,7 +55,7 @@ final class AiStatus {
         Vec3 to = at.subtract(eye).normalize();
         double dot = Math.max(-1, Math.min(1, to.dot(Vec3.directionFromRotation(self.getXRot(), self.getYHeadRot()))));
         double angle = Math.toDegrees(Math.acos(dot));
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         if (angle <= FLASH_FRONT) flashUntil = Math.max(flashUntil, now + FLASH_FRONT_TICKS);
         else if (angle <= FLASH_SIDE) flashUntil = Math.max(flashUntil, now + FLASH_SIDE_TICKS);
         else flashImmuneUntil = now + 100; // 背對：槍械模組給的致盲也不理
@@ -64,9 +64,9 @@ final class AiStatus {
     /** 身上有沒有名稱含這些字（以底線分隔的詞，flash／blind 之類）的負面效果。 */
     private boolean harmfulNamed(String... words) {
         for (var instance : self.getActiveEffects()) {
-            MobEffect effect = instance.getEffect();
+            MobEffect effect = instance.getEffect().value();
             if (effect.getCategory() != net.minecraft.world.effect.MobEffectCategory.HARMFUL) continue;
-            ResourceLocation key = ForgeRegistries.MOB_EFFECTS.getKey(effect);
+            Identifier key = BuiltInRegistries.MOB_EFFECT.getKey(effect);
             if (key == null) continue;
             for (String part : key.getPath().split("_")) {
                 for (String word : words) if (part.startsWith(word)) return true;
@@ -78,25 +78,26 @@ final class AiStatus {
     /** 分析儀：目前的異常狀態與剩餘秒數。 */
     String describeEffects() {
         StringBuilder out = new StringBuilder();
-        long left = flashUntil - self.server.getTickCount();
+        long left = flashUntil - self.level().getServer().getTickCount();
         if (left > 0) out.append("閃光致盲 ").append(String.format("%.1f", left / 20.0)).append("秒　");
         for (var instance : self.getActiveEffects()) {
-            if (instance.getEffect().getCategory() != net.minecraft.world.effect.MobEffectCategory.HARMFUL) continue;
-            out.append(instance.getEffect().getDisplayName().getString()).append(' ')
+            MobEffect eff = instance.getEffect().value();
+            if (eff.getCategory() != net.minecraft.world.effect.MobEffectCategory.HARMFUL) continue;
+            out.append(eff.getDisplayName().getString()).append(' ')
                 .append(String.format("%.1f", instance.getDuration() / 20.0)).append("秒　");
         }
         return out.length() == 0 ? "無" : out.toString();
     }
 
     void update() {
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         blind = self.hasEffect(MobEffects.BLINDNESS) || self.hasEffect(MobEffects.DARKNESS) || now < flashUntil
             || (now >= flashImmuneUntil && harmfulNamed("blind", "flash"));
-        deaf = self.hasEffect(SpecialRegistry.CONCUSSION.get());
-        stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get())
+        deaf = self.hasEffect(SpecialRegistry.CONCUSSION);
+        stunned = self.hasEffect(MobEffects.NAUSEA) || self.hasEffect(SpecialRegistry.CONCUSSION)
             || harmfulNamed("stun", "concuss", "shock", "emp");
-        jammed = self.hasEffect(SpecialRegistry.HUD_JAM.get()) || harmfulNamed("jam", "emp");
-        hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
+        jammed = self.hasEffect(SpecialRegistry.HUD_JAM) || harmfulNamed("jam", "emp");
+        hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED) || self.hasEffect(MobEffects.POISON)
             || self.hasEffect(MobEffects.WITHER)
             || com.provinggrounds.special.Plan15Specials.inDragonFire(self, 0.5);
     }
@@ -184,7 +185,7 @@ final class AiStatus {
             double base = away.lengthSqr() < 0.04 ? self.getRandom().nextDouble() * Math.PI * 2 : Math.atan2(away.z, away.x);
             for (double turn : new double[] { 0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI }) {
                 Vec3 at = danger.add(Math.cos(base + turn) * 8, 0, Math.sin(base + turn) * 8);
-                var p = AiNavigator.standPos(self.serverLevel(), at.x, self.getY(), at.z);
+                var p = AiNavigator.standPos(self.level(), at.x, self.getY(), at.z);
                 if (p != null && brain.zoneSafe(Vec3.atBottomCenterOf(p))) {
                     exit = Vec3.atBottomCenterOf(p);
                     break;

@@ -6,11 +6,11 @@ import com.provinggrounds.network.MapMarkSyncPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,7 +25,7 @@ import java.util.UUID;
  *       只有自己與同隊看得到。來源：大地圖左鍵點擊，或按標點鍵（X）。標點上顯示擁有者的隊內編號。
  * 執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MapMarks {
 
     private static final Map<UUID, MapMarkSyncPacket.Mark> MARKS = new LinkedHashMap<>();
@@ -35,8 +35,8 @@ public final class MapMarks {
     private MapMarks() {}
 
     public static void set(ServerPlayer owner, double x, double z) {
-        MARKS.put(owner.getUUID(), new MapMarkSyncPacket.Mark(owner.getUUID(), owner.getGameProfile().getName(), x, z, 0)); // 編號送出時才算
-        sync(owner.server);
+        MARKS.put(owner.getUUID(), new MapMarkSyncPacket.Mark(owner.getUUID(), owner.getGameProfile().name(), x, z, 0)); // 編號送出時才算
+        sync(owner.level().getServer());
     }
 
     public static void clear() {
@@ -71,7 +71,7 @@ public final class MapMarks {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (TeamManager.get().isSameTeam(p.getUUID(), id)) mates.add(p);
         }
-        mates.sort(java.util.Comparator.comparing(p -> p.getGameProfile().getName()));
+        mates.sort(java.util.Comparator.comparing(p -> p.getGameProfile().name()));
         for (int i = 0; i < mates.size(); i++) {
             if (mates.get(i).getUUID().equals(id)) return i + 1;
         }
@@ -79,8 +79,8 @@ public final class MapMarks {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 20 != 7) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (event.getServer().getTickCount() % 20 != 7) return;
         if (MARKS.isEmpty() && SENT.isEmpty()) return;
         sync(event.getServer());
     }

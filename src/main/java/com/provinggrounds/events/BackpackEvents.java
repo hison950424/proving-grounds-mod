@@ -3,17 +3,17 @@ package com.provinggrounds.events;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.modes.br.Backpack;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: BackpackEvents.java
  * 目的: 背包欄（計畫書 B3）的存取：登入時從玩家資料讀回（最高優先度，要在 BR 的登入處理之前），
  *       登出時從記憶體移除，重生時把資料複製到新的玩家物件。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class BackpackEvents {
 
     private BackpackEvents() {}

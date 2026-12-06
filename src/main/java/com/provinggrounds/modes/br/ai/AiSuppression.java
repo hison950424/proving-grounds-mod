@@ -48,7 +48,7 @@ final class AiSuppression implements IAiTacticalModule {
 
     /** 子彈掠過（flight = 子彈飛行方向）。 */
     void whiz(ServerPlayer shooter, boolean silenced, Vec3 flight) {
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         if (brain.senses.sees(shooter.getUUID())) return;
         if (hidden(shooter, silenced)) confuse(now);
         else brain.senses.alertFrom(flight.scale(-1), 20, now);
@@ -56,7 +56,7 @@ final class AiSuppression implements IAiTacticalModule {
 
     /** 中彈。回傳 true = 消音冷槍，方向已由這裡處理（不要再寫入真實方向）。 */
     boolean hit(ServerPlayer shooter, boolean silenced) {
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         if (!hidden(shooter, silenced)) return false;
         if (!shooter.getUUID().equals(counting) || now - lastHitTick > 100) {
             counting = shooter.getUUID();

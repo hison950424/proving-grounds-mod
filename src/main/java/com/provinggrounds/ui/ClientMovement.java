@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientProneData;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.Footsteps;
 import com.provinggrounds.network.PGNetwork;
@@ -11,14 +12,14 @@ import com.provinggrounds.network.QuietWalkPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.world.phys.Vec2;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 
 /**
  * 檔案: ClientMovement.java
@@ -28,18 +29,18 @@ import org.lwjgl.glfw.GLFW;
  *   - 蹲下用原版的「潛行」鍵（預設改成 Ctrl，ClientKeyDefaults 第一次開遊戲時套用）。原版「疾跑」鍵不再需要（不綁定）。
  *   按鍵都可以在 選項 → 控制 → 按鍵設定 修改。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientMovement {
 
     public static final KeyMapping QUIET_WALK = new KeyMapping("key.provinggrounds.quiet_walk", KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_SHIFT, "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD, InputConstants.KEY_LSHIFT, PgClientCompat.KEY_CATEGORY);
 
     private static boolean sentQuiet;
 
     private ClientMovement() {}
 
     private static boolean quietDown(Minecraft mc) {
-        return mc.screen == null ? QUIET_WALK.isDown() : UiWalk.isQuietDown();
+        return mc.gui.screen() == null ? QUIET_WALK.isDown() : UiWalk.isQuietDown();
     }
 
     private static boolean isProne(LocalPlayer p) {
@@ -49,8 +50,7 @@ public final class ClientMovement {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) { Footsteps.localQuiet = false; sentQuiet = false; return; }
@@ -71,7 +71,7 @@ public final class ClientMovement {
         var in = event.getInput();
         // 趴下時不可蹲下、不可靜走
         if (isProne(p)) {
-            in.shiftKeyDown = false;
+            PgClientCompat.withActions(in, in.keyPresses.jump(), false, in.keyPresses.sprint());
             if (p.isShiftKeyDown()) p.setShiftKeyDown(false);
             if (p.isSprinting()) p.setSprinting(false);
             return;
@@ -84,9 +84,9 @@ public final class ClientMovement {
         } catch (IllegalStateException ignored) {
             // 還沒連上伺服器：用預設值
         }
+        Vec2 mv = in.getMoveVector();
         if (Footsteps.localQuiet) {
-            in.forwardImpulse *= (float) quietSpeed;
-            in.leftImpulse *= (float) quietSpeed;
+            PgClientCompat.setMoveVector(in, mv.x * (float) quietSpeed, mv.y * (float) quietSpeed);
             if (p.isSprinting()) p.setSprinting(false);
             return;
         }
@@ -95,7 +95,7 @@ public final class ClientMovement {
             if (p.isSprinting()) p.setSprinting(false);
             return;
         }
-        if (!auto || in.forwardImpulse <= 1.0e-5f || in.shiftKeyDown || !canAutoSprint(mc, p)) return;
+        if (!auto || mv.y <= 1.0e-5f || in.keyPresses.shift() || !canAutoSprint(mc, p)) return;
         if (!p.isSprinting()) p.setSprinting(true);
     }
 

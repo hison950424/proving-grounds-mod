@@ -5,11 +5,12 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import net.minecraft.advancements.critereon.MinMaxBounds;
+import com.provinggrounds.core.PgServerCompat;
+import net.minecraft.advancements.predicates.MinMaxBounds;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.RangeArgument;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -34,7 +35,7 @@ public final class RandomCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("random")
-            .then(branch("value", false).requires(src -> src.hasPermission(2)))
+            .then(branch("value", false).requires(PgServerCompat::hasOp))
             .then(branch("roll", true)));
     }
 
@@ -42,13 +43,13 @@ public final class RandomCommand {
         return Commands.literal(name)
             .then(Commands.argument("range", RangeArgument.intRange())
                 .executes(ctx -> run(ctx, broadcast))
-                .then(Commands.argument("sequence", ResourceLocationArgument.id())
+                .then(Commands.argument("sequence", IdentifierArgument.id())
                     .executes(ctx -> run(ctx, broadcast))));
     }
 
     private static int run(CommandContext<CommandSourceStack> ctx, boolean broadcast) throws CommandSyntaxException {
         MinMaxBounds.Ints range = RangeArgument.Ints.getRange(ctx, "range");
-        Integer min = range.getMin(), max = range.getMax();
+        Integer min = range.min().orElse(null), max = range.max().orElse(null);
         if (min == null || max == null) throw UNBOUNDED.create();
         if (min > max) throw EMPTY.create();
         long span = (long) max - min + 1;

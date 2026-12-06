@@ -1,10 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +21,16 @@ import java.util.function.Supplier;
  *   客戶端 → 伺服器：REQUEST（要名單）、PICK（選某位隊友，target）、EXIT（結束觀戰回跑酷塔）。
  *   伺服器 → 客戶端：LIST（state：0 無、1 正在附身隊友、2 在跑酷塔；加上可觀戰的同隊存活隊友清單，狀態改變時主動送）。
  */
-public record PossessMenuPacket(byte action, List<Entry> entries, UUID target, byte state) {
+public record PossessMenuPacket(byte action, List<Entry> entries, UUID target, byte state) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<PossessMenuPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "possess_menu"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, PossessMenuPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), PossessMenuPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static final byte REQUEST = 0, LIST = 1, PICK = 2, EXIT = 3; // EXIT = 前往跑酷塔
     private static final UUID NONE = new UUID(0, 0);
@@ -29,7 +42,7 @@ public record PossessMenuPacket(byte action, List<Entry> entries, UUID target, b
     public static PossessMenuPacket exit() { return new PossessMenuPacket(EXIT, List.of(), NONE, (byte) 0); }
     public static PossessMenuPacket list(byte state, List<Entry> entries) { return new PossessMenuPacket(LIST, entries, NONE, state); }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeByte(action);
         buf.writeUUID(target);
         buf.writeByte(state);
@@ -40,7 +53,7 @@ public record PossessMenuPacket(byte action, List<Entry> entries, UUID target, b
         }
     }
 
-    public static PossessMenuPacket decode(FriendlyByteBuf buf) {
+    public static PossessMenuPacket decode(RegistryFriendlyByteBuf buf) {
         byte action = buf.readByte();
         UUID target = buf.readUUID();
         byte state = buf.readByte();
@@ -50,15 +63,16 @@ public record PossessMenuPacket(byte action, List<Entry> entries, UUID target, b
         return new PossessMenuPacket(action, list, target, state);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context c = ctx.get();
-        if (c.getDirection().getReceptionSide().isServer()) {
-            ServerPlayer sender = c.getSender();
+    private void handleInst(IPayloadContext ctx) {
+        IPayloadContext c = ctx;
+        if (c.flow().isServerbound()) {
+            ServerPlayer sender = (c.player() instanceof net.minecraft.server.level.ServerPlayer _sp ? _sp : null);
             c.enqueueWork(() -> com.provinggrounds.core.SpectatorPossessManager.onMenuPacket(sender, this));
         } else {
-            c.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+            c.enqueueWork(() -> PgDist.runClient(
                 () -> () -> com.provinggrounds.ui.PossessMenuScreen.receive(this)));
         }
-        c.setPacketHandled(true);
-    }
+}
+
+    public static void handle(PossessMenuPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

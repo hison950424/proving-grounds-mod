@@ -5,18 +5,18 @@ import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.GunBalance;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.entity.player.ItemTooltipEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: GunTooltip.java
  * 目的: 客戶端。在槍的物品提示加上「伺服器平衡後的實際傷害」（跟伺服器用同一套算式與同步過來的設定）。
  *       槍械模組自己顯示的傷害是槍包原始值，不是實際值。數值不含配件的傷害加成。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class GunTooltip {
 
     private GunTooltip() {}

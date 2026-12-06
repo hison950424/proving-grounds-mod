@@ -6,20 +6,19 @@ import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialSlot;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import java.lang.reflect.Field;
 import java.util.Collections;
@@ -35,7 +34,7 @@ import java.util.WeakHashMap;
  *   做法：畫面初始化後用反射改格子座標（Slot.x／y 是 final：SRG f_40220_／f_40221_）與畫面範圍，
  *   背景由 ContainerScreenBgMixin 取消原版貼圖後呼叫 drawBackground 自己畫。畫面太窄放不下兩塊時維持原版排法（額外格子藏起來）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ChestSideLayout {
 
     private ChestSideLayout() {}
@@ -59,19 +58,22 @@ public final class ChestSideLayout {
         if (failed) return false;
         if (slotX != null) return true;
         try {
-            slotX = ObfuscationReflectionHelper.findField(Slot.class, "f_40220_");
-            slotY = ObfuscationReflectionHelper.findField(Slot.class, "f_40221_");
+            slotX = Slot.class.getDeclaredField("x");
+            slotY = Slot.class.getDeclaredField("y");
             Class<?> s = AbstractContainerScreen.class;
-            imageWidth = ObfuscationReflectionHelper.findField(s, "f_97726_");
-            imageHeight = ObfuscationReflectionHelper.findField(s, "f_97727_");
-            titleX = ObfuscationReflectionHelper.findField(s, "f_97728_");
-            titleY = ObfuscationReflectionHelper.findField(s, "f_97729_");
-            invX = ObfuscationReflectionHelper.findField(s, "f_97730_");
-            invY = ObfuscationReflectionHelper.findField(s, "f_97731_");
-            leftPos = ObfuscationReflectionHelper.findField(s, "f_97735_");
-            topPos = ObfuscationReflectionHelper.findField(s, "f_97736_");
+            imageWidth = s.getDeclaredField("imageWidth");
+            imageHeight = s.getDeclaredField("imageHeight");
+            titleX = s.getDeclaredField("titleLabelX");
+            titleY = s.getDeclaredField("titleLabelY");
+            invX = s.getDeclaredField("inventoryLabelX");
+            invY = s.getDeclaredField("inventoryLabelY");
+            leftPos = s.getDeclaredField("leftPos");
+            topPos = s.getDeclaredField("topPos");
+            for (Field f : new Field[] { slotX, slotY, imageWidth, imageHeight, titleX, titleY, invX, invY, leftPos, topPos }) {
+                f.setAccessible(true);
+            }
             return true;
-        } catch (RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException e) {
             failed = true;
             ProvingGroundsMod.LOGGER.warn("Chest layout unavailable: {}", e.toString());
             return false;
@@ -146,11 +148,11 @@ public final class ChestSideLayout {
         }
     }
 
-    private static final ResourceLocation SLOT_SPECIAL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/gui/slot_special.png");
+    private static final Identifier SLOT_SPECIAL = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/gui/slot_special.png");
 
     /** 背景：背包面板（玩家模型的黑框、格子凹槽）與箱子面板。 */
-    public static void drawBackground(AbstractContainerScreen<?> screen, GuiGraphics g, int mouseX, int mouseY) {
-        int left = screen.getGuiLeft(), top = screen.getGuiTop();
+    public static void drawBackground(AbstractContainerScreen<?> screen, GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        int left = screen.getLeftPos(), top = screen.getTopPos();
         ChestMenu menu = (ChestMenu) screen.getMenu();
         int ix = left + invOx, iy = top + invOy;
         panel(g, ix, iy, INV_W, INV_H);
@@ -166,30 +168,27 @@ public final class ChestSideLayout {
         g.fill(ix + 25, iy + 7, ix + 76, iy + 79, 0xFF000000);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            InventoryScreen.renderEntityInInventoryFollowsMouse(g, ix + 51, iy + 75, 30,
-                (float) (ix + 51 - mouseX), (float) (iy + 75 - 50 - mouseY), mc.player);
+            InventoryScreen.extractEntityInInventoryFollowsMouse(g, ix + 26, iy + 8, ix + 75, iy + 78, 30, 0.0625f,
+                (float) mouseX, (float) mouseY, mc.player);
             // 背包欄、特殊物品欄空著時的提示圖示（跟物品欄畫面一樣）
             int extraStart = menu.getRowCount() * 9 + 36;
             if (menu.slots.size() >= extraStart + ChestExtraSlots.COUNT) {
                 Slot pack = menu.slots.get(extraStart + 5), special = menu.slots.get(extraStart + 6);
                 if (!pack.hasItem() && Backpack.container(mc.player).isEmpty()) {
-                    g.renderItem(new ItemStack(PGBlocks.BACKPACK_1.get()), left + pack.x, top + pack.y);
-                    g.pose().pushPose();
-                    g.pose().translate(0, 0, 200);
+                    g.item(new ItemStack(PGBlocks.BACKPACK_1.get()), left + pack.x, top + pack.y);
+                    g.nextStratum();
                     g.fill(left + pack.x, top + pack.y, left + pack.x + 16, top + pack.y + 16, 0xA08B8B8B);
-                    g.pose().popPose();
                 }
                 if (special.x > HIDDEN / 2 && !special.hasItem()) {
-                    com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-                    g.blit(SLOT_SPECIAL, left + special.x, top + special.y, 0, 0, 16, 16, 16, 16);
-                    com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+                    g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, SLOT_SPECIAL,
+                        left + special.x, top + special.y, 0, 0, 16, 16, 16, 16);
                 }
             }
         }
     }
 
     /** 原版介面面板：黑框、左上亮邊、右下暗邊、淺灰底。 */
-    public static void panel(GuiGraphics g, int x, int y, int w, int h) {
+    public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         g.fill(x + 1, y, x + w - 1, y + h, 0xFF000000);
         g.fill(x, y + 1, x + w, y + h - 1, 0xFF000000);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFFFFFFFF);

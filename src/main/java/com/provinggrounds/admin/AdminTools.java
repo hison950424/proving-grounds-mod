@@ -32,7 +32,7 @@ public final class AdminTools {
     private AdminTools() {}
 
     public static boolean allowed(Player p) {
-        return p.isCreative() || p.hasPermissions(2);
+        return p.isCreative() || com.provinggrounds.core.PgServerCompat.hasOp(p);
     }
 
     public static MutableComponent ok(String s) {
@@ -112,9 +112,9 @@ public final class AdminTools {
         if (BattleRoyaleMode.get().isRunning()) return err("大逃殺進行中，不能新增箱子生成點。");
         BlockPos target = raycastPlacePos(p);
         if (target == null) return err("準星 16 格內沒有指向方塊，請瞄準要放置的位置。");
-        Component res = addLootPoint(p.server, target, null);
+        Component res = addLootPoint(p.level().getServer(), target, null);
         if (res.getString().contains("已新增")) {
-            p.serverLevel().sendParticles(p, net.minecraft.core.particles.ParticleTypes.END_ROD, true,
+            p.level().sendParticles(p, net.minecraft.core.particles.ParticleTypes.END_ROD, true, false,
                 target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5, 10, 0.2, 0.2, 0.2, 0.01);
         }
         return res;
@@ -123,7 +123,7 @@ public final class AdminTools {
     /** 使用「箱子生成點刪除工具」刪除準星對準的生成點。 */
     public static Component removeLootPointAtCrosshair(ServerPlayer p) {
         if (BattleRoyaleMode.get().isRunning()) return err("大逃殺進行中，不能刪除箱子生成點。");
-        MapRegistry reg = MapRegistry.get(p.server);
+        MapRegistry reg = MapRegistry.get(p.level().getServer());
         List<BlockPos> allPts = new ArrayList<>();
         for (MapRegistry.BRMap m : reg.all()) allPts.addAll(m.lootPoints);
         BlockPos target = raycastLootPoint(p, allPts);
@@ -139,7 +139,7 @@ public final class AdminTools {
         if (bestMap == null) return err("找不到該生成點所屬的地圖資料。");
         reg.removeNearestPoint(bestMap, target, 0.5);
         com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnPointFlashPacket(target));
-        p.serverLevel().sendParticles(p, net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, true,
+        p.level().sendParticles(p, net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, true, false,
             target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5, 20, 0.3, 0.3, 0.3, 0.02);
         double dist = Math.sqrt(target.distToCenterSqr(p.getEyePosition()));
         return ok(String.format("已刪除箱子生成點（地圖 #%d，%d, %d, %d，距離 %.1f 格），地圖 #%d 剩 %d 個。",
@@ -152,7 +152,7 @@ public final class AdminTools {
      */
     public static Component removeNearestLootPoint(net.minecraft.server.level.ServerPlayer p) {
         if (BattleRoyaleMode.get().isRunning()) return err("大逃殺進行中，不能刪除箱子生成點。");
-        MapRegistry reg = MapRegistry.get(p.server);
+        MapRegistry reg = MapRegistry.get(p.level().getServer());
         BlockPos here = p.blockPosition();
         MapRegistry.BRMap bestMap = null;
         BlockPos best = null;
@@ -166,7 +166,7 @@ public final class AdminTools {
         if (best == null) return err("附近 " + (int) REMOVE_RANGE + " 格內沒有箱子生成點。");
         reg.removeNearestPoint(bestMap, best, 0.5);
         com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnPointFlashPacket(best));
-        p.serverLevel().sendParticles(p, net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, true,
+        p.level().sendParticles(p, net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, true, false,
             best.getX() + 0.5, best.getY() + 0.5, best.getZ() + 0.5, 20, 0.3, 0.3, 0.3, 0.02);
         return ok(String.format("已刪除箱子生成點（地圖 #%d，%d, %d, %d，距離 %.1f 格），地圖 #%d 剩 %d 個。",
             bestMap.id, best.getX(), best.getY(), best.getZ(), Math.sqrt(bestSq), bestMap.id, bestMap.lootPoints.size()));
@@ -175,7 +175,7 @@ public final class AdminTools {
     /** 箱子轉換、地圖繪畫工具：把已登記的地圖清單送給玩家，開啟選擇畫面。 */
     public static void openMapPicker(net.minecraft.server.level.ServerPlayer p, com.provinggrounds.item.AdminToolItem.Tool tool) {
         java.util.List<com.provinggrounds.network.MapPickPacket.Entry> maps = new java.util.ArrayList<>();
-        for (MapRegistry.BRMap m : MapRegistry.get(p.server).all()) {
+        for (MapRegistry.BRMap m : MapRegistry.get(p.level().getServer()).all()) {
             maps.add(new com.provinggrounds.network.MapPickPacket.Entry(m.id, m.name == null ? "" : m.name, m.lootPoints.size()));
         }
         if (maps.isEmpty()) {
@@ -195,7 +195,7 @@ public final class AdminTools {
             p.sendSystemMessage(err("沒有權限（只有 OP 或創造模式能使用）。"));
             return;
         }
-        if (MapRegistry.get(p.server).getMap(mapId) == null) {
+        if (MapRegistry.get(p.level().getServer()).getMap(mapId) == null) {
             p.sendSystemMessage(err("找不到地圖 #" + mapId + "。"));
             return;
         }
@@ -206,6 +206,6 @@ public final class AdminTools {
         };
         if (cmd == null) return;
         // 創造模式的非 OP 管理員也能用：以權限 2 執行（權限已在上面檢查過）
-        p.server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(2), cmd);
+        p.level().getServer().getCommands().performPrefixedCommand(com.provinggrounds.core.PgServerCompat.opSource(p), cmd);
     }
 }

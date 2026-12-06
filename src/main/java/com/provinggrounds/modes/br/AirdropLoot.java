@@ -5,13 +5,13 @@ import com.provinggrounds.core.WeaponMode;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.registry.PGBlocks;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.util.ArrayList;
 import java.util.Collections;

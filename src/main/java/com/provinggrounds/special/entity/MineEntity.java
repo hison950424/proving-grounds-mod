@@ -1,9 +1,9 @@
 package com.provinggrounds.special.entity;
 
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.*;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -17,6 +17,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -57,20 +59,20 @@ public class MineEntity extends Entity {
     }
 
     @Override
-    protected void defineSynchedData() {
-        entityData.define(TYPE, (byte) SpecialType.LAND_MINE.ordinal());
-        entityData.define(TEAM, "");
-        entityData.define(OWNER, "");
-        entityData.define(REVEALED, "");
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(TYPE, (byte) SpecialType.LAND_MINE.ordinal());
+        builder.define(TEAM, "");
+        builder.define(OWNER, "");
+        builder.define(REVEALED, "");
     }
 
     @Override
-    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
-        if (level().isClientSide || isRemoved() || amount <= 0) return false;
+    public boolean hurtServer(ServerLevel lv, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (isRemoved() || amount <= 0) return false;
         hp -= amount;
-        if (hp <= 0 && level() instanceof ServerLevel lv) { // 被打爆：直接消失，不爆炸
+        if (hp <= 0) { // 被打爆：直接消失，不爆炸
             com.provinggrounds.special.ZoneFx.burst(lv, position().add(0, 0.3, 0), 0.6, com.provinggrounds.special.ZoneFx.GRAY, 8);
-            lv.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8f, 1.2f);
+            lv.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK.value(), SoundSource.BLOCKS, 0.8f, 1.2f);
             discard();
         }
         return true;
@@ -133,7 +135,7 @@ public class MineEntity extends Entity {
             // 每 tick 偵測：用「上一 tick 到這一 tick」的移動線段判定，衝刺、高速跑過也不會漏掉
             double r = s.mineTriggerRadius.get();
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(r + 4, 3, r + 4), Targets::valid)) {
-                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) { // 村民一律敵對
+                if (!(e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager)) { // 村民一律敵對
                     if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
                     if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
                 }
@@ -164,7 +166,7 @@ public class MineEntity extends Entity {
     @Nullable private UUID partner;
     private final java.util.Map<UUID, Long> tripCool = new java.util.HashMap<>();
     private static final net.minecraft.core.particles.DustParticleOptions LASER =
-        new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 0.1f, 0.1f), 0.6f);
+        new net.minecraft.core.particles.DustParticleOptions(net.minecraft.util.ARGB.colorFromFloat(1f, 1f, 0.1f, 0.1f), 0.6f);
 
     public void setPartner(UUID id) { partner = id; }
 
@@ -192,7 +194,7 @@ public class MineEntity extends Entity {
         }
         long now = level.getGameTime();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(a, b).inflate(3), Targets::valid)) {
-            if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
+            if (!(e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager)) {
                 if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
                 if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
             }
@@ -219,7 +221,7 @@ public class MineEntity extends Entity {
         if (field % 20 == 0) {
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6, 3, 6), Targets::valid)) {
                 if (e.position().distanceToSqr(c) > 36) continue;
-                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
+                if (!(e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager)) {
                     if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
                     if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
                     BattleRoyaleMode.get().interruptProgress(p); // 打藥、救援、開箱讀條全部中斷
@@ -242,7 +244,7 @@ public class MineEntity extends Entity {
                 for (LivingEntity e : Engines.livingAround(level, c, r)) {
                     if (e instanceof ServerPlayer p && owner != null && !Engines.ally(owner, p)) {
                         GlowManager.add(p, GlowManager.Audience.ONE, owner, true, s.glowSeconds.get());
-                    } else if (e instanceof net.minecraft.world.entity.npc.AbstractVillager) {
+                    } else if (e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) {
                         e.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.glowSeconds), 0, false, false));
                     }
                 }
@@ -254,14 +256,14 @@ public class MineEntity extends Entity {
                     if (!ff && Engines.ally(owner, e)) continue;
                     double k = Math.max(0, 1 - e.position().distanceTo(c) / r);
                     e.hurt(Engines.source(level, owner), (float) (s.landMineDamage.get() * k));
-                    e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SpecialConfig.ticks(s.landMineSlowSeconds), 1, false, false, true));
+                    e.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, SpecialConfig.ticks(s.landMineSlowSeconds), 1, false, false, true));
                 }
                 if (BattleRoyaleMode.get().isRunning()) { // 只有大逃殺會炸壞方塊
                     com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
                 }
                 com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.5, 0), Math.max(2.5, r * 0.8), com.provinggrounds.special.ZoneFx.ORANGE, 12);
                 com.provinggrounds.special.ZoneFx.ring(level, c, r, com.provinggrounds.special.ZoneFx.WHITE, 12);
-                level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.5f, 1.0f);
+                level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.5f, 1.0f);
             }
             case FIRE_MINE -> {
                 for (LivingEntity e : Engines.livingAround(level, c, r)) {
@@ -280,7 +282,8 @@ public class MineEntity extends Entity {
     @Nullable
     private ServerPlayer ownerPlayer() {
         UUID id = owner();
-        return id == null || getServer() == null ? null : getServer().getPlayerList().getPlayer(id);
+        var srv = level().getServer();
+        return id == null || srv == null ? null : srv.getPlayerList().getPlayer(id);
     }
 
     /** 這位敵人發現地雷了：永久對他顯形（AI 把它記進自己的避障記憶，不告訴隊友）。 */
@@ -289,7 +292,7 @@ public class MineEntity extends Entity {
         if (TrapRules.revealedTo(now, e.getUUID())) return;
         entityData.set(REVEALED, TrapRules.add(now, e.getUUID()));
         if (e instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) ai.avoidTrap(position());
-        else if (e instanceof ServerPlayer sp) sp.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 0.35f, 1.8f);
+        else if (e instanceof ServerPlayer sp) PgServerCompat.playNotify(sp, SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 0.35f, 1.8f);
     }
 
     @Override
@@ -299,23 +302,23 @@ public class MineEntity extends Entity {
     public boolean isAttackable() { return true; }
 
     @Override
-    public boolean canBeCollidedWith() { return false; }
+    public boolean canBeCollidedWith(@Nullable Entity other) { return false; }
 
     @Override
     public boolean isPushable() { return false; }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-        entityData.set(TYPE, tag.getByte("Type"));
-        entityData.set(TEAM, tag.getString("Team"));
-        entityData.set(OWNER, tag.getString("Owner"));
+    protected void readAdditionalSaveData(ValueInput input) {
+        entityData.set(TYPE, input.getByteOr("Type", (byte) 0));
+        entityData.set(TEAM, input.getStringOr("Team", ""));
+        entityData.set(OWNER, input.getStringOr("Owner", ""));
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
-        tag.putByte("Type", entityData.get(TYPE));
-        tag.putString("Team", entityData.get(TEAM));
-        tag.putString("Owner", entityData.get(OWNER));
+    protected void addAdditionalSaveData(ValueOutput output) {
+        output.putByte("Type", entityData.get(TYPE));
+        output.putString("Team", entityData.get(TEAM));
+        output.putString("Owner", entityData.get(OWNER));
     }
 
     /** 客戶端：這個地雷要不要畫出來（只有放置者與隊友看得到）。 */

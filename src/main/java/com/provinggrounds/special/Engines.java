@@ -63,7 +63,7 @@ public final class Engines {
     /** 範圍內的玩家（含分身，分身被衝擊波打到就消失）。 */
     public static List<LivingEntity> livingAround(ServerLevel level, Vec3 c, double r) {
         return level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(r),
-            e -> e.isAlive() && !e.isSpectator() && (e instanceof Player || e instanceof DecoyEntity || e instanceof net.minecraft.world.entity.npc.AbstractVillager)
+            e -> e.isAlive() && !e.isSpectator() && (e instanceof Player || e instanceof DecoyEntity || e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager)
                 && e.position().distanceTo(c) <= r);
     }
 
@@ -92,7 +92,7 @@ public final class Engines {
             dir = dir.lengthSqr() < 1e-4 ? new Vec3(0, 0, 0) : dir.normalize();
             double power = knock * (0.4 + 0.6 * k);
             e.setDeltaMovement(e.getDeltaMovement().add(dir.x * power, 0.35 + 0.35 * k, dir.z * power));
-            e.hurtMarked = true; // 玩家的移動由客戶端決定：要把速度送回去
+            e.needsSync = true; // 玩家的移動由客戶端決定：要把速度送回去
             if (concussTicks > 0) concuss(e, concussTicks);
         }
         ZoneFx.ring(level, c, radius, ZoneFx.WHITE, 12); // 衝擊波環（客戶端畫）
@@ -102,7 +102,7 @@ public final class Engines {
 
     /** 震盪 ticks（沒有粒子；已經在震盪時取比較長的）。 */
     public static void concuss(LivingEntity e, int ticks) {
-        e.addEffect(new MobEffectInstance(SpecialRegistry.CONCUSSION.get(), ticks, 0, false, false, true));
+        e.addEffect(new MobEffectInstance(SpecialRegistry.CONCUSSION, ticks, 0, false, false, true));
     }
 
     /** 加額外生命值（原版吸收生命值，不會隨時間消失）。 */
@@ -111,7 +111,7 @@ public final class Engines {
     }
 
     /** 套用一個沒有粒子、會顯示圖示的效果。 */
-    public static void effect(LivingEntity e, net.minecraft.world.effect.MobEffect effect, int ticks, int amp) {
+    public static void effect(LivingEntity e, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int ticks, int amp) {
         e.addEffect(new MobEffectInstance(effect, ticks, amp, false, false, true));
     }
 }

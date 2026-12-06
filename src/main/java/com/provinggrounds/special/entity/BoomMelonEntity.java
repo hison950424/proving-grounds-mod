@@ -22,9 +22,9 @@ public class BoomMelonEntity extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> CHUTE = SynchedEntityData.defineId(BoomMelonEntity.class, EntityDataSerializers.BOOLEAN);
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        entityData.define(CHUTE, true);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(CHUTE, true);
     }
 
     public boolean chuteOpen() { return entityData.get(CHUTE); }

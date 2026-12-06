@@ -6,17 +6,25 @@ import com.provinggrounds.modes.arena.ArenaManager;
 import com.provinggrounds.special.entity.DecoyEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -61,10 +69,10 @@ public final class DisconnectBodies {
 
         CompoundTag save() {
             CompoundTag t = new CompoundTag();
-            t.putUUID("Owner", owner);
+            if (owner != null) t.store("Owner", UUIDUtil.CODEC, owner);
             t.putString("Name", name);
             t.putString("Mode", mode);
-            if (body != null) t.putUUID("Body", body);
+            if (body != null) t.store("Body", UUIDUtil.CODEC, body);
             t.putDouble("X", pos.x); t.putDouble("Y", pos.y); t.putDouble("Z", pos.z);
             t.putFloat("Health", health);
             t.putFloat("Absorption", absorption);
@@ -79,34 +87,36 @@ public final class DisconnectBodies {
 
         static OfflineState load(CompoundTag t) {
             OfflineState s = new OfflineState();
-            s.owner = t.getUUID("Owner");
-            s.name = t.getString("Name");
-            s.mode = t.getString("Mode");
-            if (t.hasUUID("Body")) s.body = t.getUUID("Body");
-            s.pos = new Vec3(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z"));
-            s.health = t.getFloat("Health");
-            s.absorption = t.getFloat("Absorption");
-            s.downed = t.getBoolean("Downed");
-            s.dead = t.getBoolean("Dead");
-            s.since = t.getLong("Since");
-            s.inventory = t.getList("Inventory", Tag.TAG_COMPOUND);
-            s.backpack = t.getCompound("Backpack");
-            s.special = t.getCompound("Special");
+            s.owner = t.read("Owner", UUIDUtil.CODEC).orElse(new UUID(0L, 0L));
+            s.name = t.getStringOr("Name", "");
+            s.mode = t.getStringOr("Mode", "");
+            s.body = t.read("Body", UUIDUtil.CODEC).orElse(null);
+            s.pos = new Vec3(t.getDoubleOr("X", 0.0), t.getDoubleOr("Y", 0.0), t.getDoubleOr("Z", 0.0));
+            s.health = t.getFloatOr("Health", 20f);
+            s.absorption = t.getFloatOr("Absorption", 0f);
+            s.downed = t.getBooleanOr("Downed", false);
+            s.dead = t.getBooleanOr("Dead", false);
+            s.since = t.getLongOr("Since", 0L);
+            s.inventory = t.getListOrEmpty("Inventory");
+            s.backpack = t.getCompoundOrEmpty("Backpack");
+            s.special = t.getCompoundOrEmpty("Special");
             return s;
         }
 
         /** 背包與裝備（Inventory 的格子編號 → 物品；0～8 快捷欄、9～35 背包、36～39 防具、40 副手）。 */
         public Map<Integer, ItemStack> items() {
             Map<Integer, ItemStack> out = new HashMap<>();
+            var srv = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (srv == null) return out;
+            var ops = srv.registryAccess().createSerializationContext(NbtOps.INSTANCE);
             for (int i = 0; i < inventory.size(); i++) {
-                CompoundTag t = inventory.getCompound(i);
-                int slot = t.getByte("Slot") & 255;
-                ItemStack s = ItemStack.of(t);
-                if (s.isEmpty()) continue;
-                // Inventory.save 的編號：0～35 照原樣、防具 100～103、副手 150
+                CompoundTag t = inventory.getCompoundOrEmpty(i);
+                ItemStackWithSlot parsed = ItemStackWithSlot.CODEC.parse(ops, t).result().orElse(null);
+                if (parsed == null || parsed.stack().isEmpty()) continue;
+                int slot = parsed.slot();
                 if (slot >= 100 && slot < 104) slot = 36 + (slot - 100);
                 else if (slot == 150) slot = 40;
-                out.put(slot, s);
+                out.put(slot, parsed.stack());
             }
             return out;
         }
@@ -116,19 +126,24 @@ public final class DisconnectBodies {
 
     public static final class Store extends SavedData {
         private static final String NAME = "provinggrounds_offline";
+        private static final SavedDataType<Store> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "offline"),
+            Store::new,
+            CompoundTag.CODEC.xmap(Store::load, s -> s.save(new CompoundTag())),
+            null
+        );
         final Map<UUID, OfflineState> states = new HashMap<>();
 
         static Store load(CompoundTag tag) {
             Store s = new Store();
-            ListTag list = tag.getList("States", Tag.TAG_COMPOUND);
+            ListTag list = tag.getListOrEmpty("States");
             for (int i = 0; i < list.size(); i++) {
-                OfflineState st = OfflineState.load(list.getCompound(i));
+                OfflineState st = OfflineState.load(list.getCompoundOrEmpty(i));
                 s.states.put(st.owner, st);
             }
             return s;
         }
 
-        @Override
         public CompoundTag save(CompoundTag tag) {
             ListTag list = new ListTag();
             for (OfflineState st : states.values()) list.add(st.save());
@@ -140,7 +155,7 @@ public final class DisconnectBodies {
     @Nullable private static Store cached;
 
     private static Store store(MinecraftServer server) {
-        if (cached == null) cached = server.overworld().getDataStorage().computeIfAbsent(Store::load, Store::new, Store.NAME);
+        if (cached == null) cached = server.overworld().getDataStorage().computeIfAbsent(Store.TYPE);
         return cached;
     }
 
@@ -171,13 +186,13 @@ public final class DisconnectBodies {
 
     /** 掉線（或模擬掉線）：在玩家位置建立分身並存下狀態。mode = "br" 或 "arena"。 */
     public static OfflineState spawn(ServerPlayer p, String mode, boolean downed) {
-        MinecraftServer server = p.server;
+        MinecraftServer server = p.level().getServer();
         remove(server, p.getUUID()); // 同一玩家同時只有一個分身
-        ServerLevel level = p.serverLevel();
+        ServerLevel level = p.level();
         DecoyEntity body = DecoyEntity.createBody(level, p, downed);
         OfflineState s = new OfflineState();
         s.owner = p.getUUID();
-        s.name = p.getGameProfile().getName();
+        s.name = p.getGameProfile().name();
         s.mode = mode;
         s.body = body.getUUID();
         s.pos = p.position();
@@ -185,9 +200,20 @@ public final class DisconnectBodies {
         s.absorption = p.getAbsorptionAmount();
         s.downed = downed;
         s.since = level.getGameTime();
-        s.inventory = p.getInventory().save(new ListTag());
-        s.backpack = com.provinggrounds.modes.br.Backpack.container(p).getItem(0).save(new CompoundTag());
-        s.special = com.provinggrounds.special.SpecialSlot.get(p).save(new CompoundTag());
+        TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, p.registryAccess());
+        var invList = out.list("Inventory", ItemStackWithSlot.CODEC);
+        for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+            ItemStack stack = p.getInventory().getItem(i);
+            if (!stack.isEmpty()) invList.add(new ItemStackWithSlot(i, stack.copy()));
+        }
+        ItemStack bp = com.provinggrounds.modes.br.Backpack.container(p).getItem(0);
+        if (!bp.isEmpty()) out.store("Backpack", ItemStack.CODEC, bp);
+        ItemStack sp = com.provinggrounds.special.SpecialSlot.get(p);
+        if (!sp.isEmpty()) out.store("Special", ItemStack.CODEC, sp);
+        CompoundTag encoded = out.buildResult();
+        s.inventory = encoded.getListOrEmpty("Inventory");
+        s.backpack = encoded.getCompoundOrEmpty("Backpack");
+        s.special = encoded.getCompoundOrEmpty("Special");
         Store st = store(server);
         st.states.put(s.owner, s);
         st.setDirty();
@@ -219,36 +245,16 @@ public final class DisconnectBodies {
         return s;
     }
 
-    @Nullable
-    private static final java.lang.reflect.Field SPAWN_INVULN = findSpawnInvuln();
-
-    @Nullable
-    private static java.lang.reflect.Field findSpawnInvuln() {
-        try {
-            return net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(ServerPlayer.class, "f_8921_");
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /**
-     * 確保斷線重連的玩家不會殘留無敵狀態：
-     *   - 清除實體 invulnerable、非創造／旁觀時的 abilities.invulnerable、invulnerableTime、
-     *     原版登入 60 tick 無敵（spawnInvulnerableTime）、以及殘留的無實體化效果。
-     */
     public static void clearInvulnerability(ServerPlayer p, boolean clearSpawnGrace) {
-        p.setInvulnerable(false);
+        p.setPermanentlyInvulnerable(false);
         p.setCamera(p);
         if (!p.isCreative() && !p.isSpectator()) {
             if (p.getAbilities().invulnerable) {
                 p.getAbilities().invulnerable = false;
                 p.onUpdateAbilities();
             }
-            p.invulnerableTime = 0;
-            p.removeEffect(com.provinggrounds.special.SpecialRegistry.ETHEREAL.get());
-            if (clearSpawnGrace && SPAWN_INVULN != null) {
-                try { SPAWN_INVULN.setInt(p, 0); } catch (IllegalAccessException ignored) {}
-            }
+            p.setInvulnerableTime(0);
+            p.removeEffect(com.provinggrounds.special.SpecialRegistry.ETHEREAL);
         }
     }
 
@@ -258,7 +264,7 @@ public final class DisconnectBodies {
      */
     @Nullable
     public static OfflineState restore(ServerPlayer p) {
-        MinecraftServer server = p.server;
+        MinecraftServer server = p.level().getServer();
         OfflineState s = store(server).states.get(p.getUUID());
         if (s == null) return null;
         DecoyEntity body = bodyOf(server, p.getUUID());
@@ -267,7 +273,7 @@ public final class DisconnectBodies {
         Vec3 at = body != null ? body.position() : s.pos;
         float hp = body != null ? body.getHealth() : s.health;
         float abs = body != null ? body.getAbsorptionAmount() : s.absorption;
-        p.teleportTo(p.serverLevel(), at.x, at.y, at.z, p.getYRot(), p.getXRot());
+        PgServerCompat.teleport(p, p.level(), at.x, at.y, at.z, p.getYRot(), p.getXRot());
         p.setHealth(Math.max(1, Math.min(p.getMaxHealth(), hp)));
         p.setAbsorptionAmount(abs);
         p.fallDistance = 0;
@@ -277,7 +283,7 @@ public final class DisconnectBodies {
 
     /** 分身被殺（DecoyEntity.die 呼叫）。 */
     public static void onKilled(DecoyEntity body, DamageSource source) {
-        MinecraftServer server = body.getServer();
+        MinecraftServer server = body.level().getServer();
         UUID owner = body.owner();
         if (server == null || owner == null) return;
         OfflineState s = store(server).states.get(owner);
@@ -292,7 +298,7 @@ public final class DisconnectBodies {
 
     /** 倒地的分身流血到 0：當作被擊倒的人殺死（沒有擊倒者就是自然死亡）。 */
     public static void bleedOut(DecoyEntity body) {
-        MinecraftServer server = body.getServer();
+        MinecraftServer server = body.level().getServer();
         if (server == null) return;
         body.hurt(server.overworld().damageSources().genericKill(), Float.MAX_VALUE);
     }
@@ -312,7 +318,7 @@ public final class DisconnectBodies {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (p.getUUID().equals(owner)) continue;
             if (TeamManager.get().isSameTeam(p.getUUID(), owner)) {
-                p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.GRAY), true);
+                p.sendOverlayMessage(Component.literal(text).withStyle(ChatFormatting.GRAY));
             }
         }
     }

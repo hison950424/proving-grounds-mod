@@ -133,7 +133,7 @@ final class AiSenses {
             if (m.value > 0 && m.value < 1) return " [視野認知: 累積中 " + (int) (m.value * 100) + "%]";
         }
         for (Meter m : meters.values()) {
-            if (m.memory && m.value >= 1 && self.server.getTickCount() - m.tick < 20) return " [視野認知: 記憶豁免鎖定]";
+            if (m.memory && m.value >= 1 && self.level().getServer().getTickCount() - m.tick < 20) return " [視野認知: 記憶豁免鎖定]";
         }
         return "";
     }
@@ -221,7 +221,7 @@ final class AiSenses {
         // 每 3 tick 全面掃描；已經看著的敵人每 tick 追蹤（瞄準才跟得上）
         boolean full = (now + self.getId()) % SCAN_EVERY == 0;
         if (full && !self.hudJammed()) readScanners(br, now);
-        for (ServerPlayer t : self.serverLevel().players()) {
+        for (ServerPlayer t : self.level().players()) {
             if (t == self || !br.isAliveParticipant(t.getUUID())
                 || (TeamManager.get().isSameTeam(t.getUUID(), self.getUUID()) && !self.mistakes(t))) continue;
             Contact c = contacts.get(t.getUUID());
@@ -278,7 +278,7 @@ final class AiSenses {
             double dy = Double.isNaN(r.dy()) ? 0 : r.dy();
             clue(r.target(), self.position().add(r.dirX() * dist, dy, r.dirZ() * dist), Double.isNaN(r.horizontal()), now);
         }
-        for (ServerPlayer t : self.serverLevel().players()) {
+        for (ServerPlayer t : self.level().players()) {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             if (GlowManager.glowFor(self, t) == 2) clue(t.getUUID(), new Vec3(t.getX(), self.getY(), t.getZ()), false, now); // 地圖只有平面位置
         }
@@ -325,9 +325,9 @@ final class AiSenses {
     /** 殘影分身：本人沒被看到時，把看得到的敵方分身當成他本人（會朝分身開火）。 */
     private void seeDecoys(BattleRoyaleMode br, long now) {
         if (self.blinded() || self.lookingUp()) return;
-        double range = self.hasEffect(SpecialRegistry.GASSED.get()) ? GAS_VIEW : AiTuning.VIEW_RANGE;
-        if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW);
-        for (DecoyEntity decoy : AiFrameCache.decoys(self.serverLevel())) {
+        double range = self.hasEffect(SpecialRegistry.GASSED) ? GAS_VIEW : AiTuning.VIEW_RANGE;
+        if (self.hasEffect(SpecialRegistry.BLIZZARD)) range = Math.min(range, SNOW_VIEW);
+        for (DecoyEntity decoy : AiFrameCache.decoys(self.level())) {
             UUID owner = decoy.owner();
             if (decoy.isRemoved() || owner == null || !br.isAliveParticipant(owner)
                 || TeamManager.get().isSameTeam(owner, self.getUUID())) continue;
@@ -367,15 +367,15 @@ final class AiSenses {
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
         if (self.blinded() || self.lookingUp() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())
-            || t.hasEffect(SpecialRegistry.MIMIC.get())) return null; // 擬態：看起來就是一個箱子
+            || t.hasEffect(SpecialRegistry.MIMIC)) return null; // 擬態：看起來就是一個箱子
         double range = AiTuning.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
         if (com.provinggrounds.modes.br.MatchTime.night()) range *= 0.75; // 晚上：看不遠
-        if (self.hasEffect(SpecialRegistry.GASSED.get())) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
-        if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW); // 暴雪：跟玩家一樣看不遠
-        if (self.hasEffect(SpecialRegistry.SLEEPY.get())) range *= 0.4; // GO TO SLEEP：視距大幅衰減
+        if (self.hasEffect(SpecialRegistry.GASSED)) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
+        if (self.hasEffect(SpecialRegistry.BLIZZARD)) range = Math.min(range, SNOW_VIEW); // 暴雪：跟玩家一樣看不遠
+        if (self.hasEffect(SpecialRegistry.SLEEPY)) range *= 0.4; // GO TO SLEEP：視距大幅衰減
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);
@@ -392,7 +392,7 @@ final class AiSenses {
             return spot.offset();
         }
         if (glowing) { // 隔著牆看到外框：知道位置，但標記為看不到身體部位（不開槍）
-            clue(t.getUUID(), t.position(), false, self.server.getTickCount());
+            clue(t.getUUID(), t.position(), false, self.level().getServer().getTickCount());
         }
         return null;
     }
@@ -407,7 +407,7 @@ final class AiSenses {
 
     /** 兩點之間有沒有視線（玻璃看得穿；煙幕看不穿）。 */
     boolean canSee(Vec3 from, Vec3 to) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         Vec3 start = from;
         Vec3 step = to.subtract(from);
         step = step.lengthSqr() < 1.0e-6 ? Vec3.ZERO : step.normalize().scale(0.05);
@@ -435,13 +435,13 @@ final class AiSenses {
      */
     /** 同上，但煙只要還能維持 minRemaining tick 就算（讀條中監看用）。 */
     boolean stillBlocked(Vec3 from, Vec3 to, int minRemaining) {
-        if (self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
+        if (self.level().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
             .getType() != HitResult.Type.MISS) return true;
         return smokeScreens(from, to, minRemaining);
     }
 
     boolean safelyBlocked(Vec3 from, Vec3 to) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         if (level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS) {
             return true;
         }
@@ -452,7 +452,7 @@ final class AiSenses {
     boolean smokeScreens(Vec3 from, Vec3 to) { return smokeScreens(from, to, AiConfig.reviveSmokeMinTicks()); }
 
     private boolean smokeScreens(Vec3 from, Vec3 to, int left) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         double ratio = AiConfig.reviveSmokeRadiusRatio();
         int expand = AiConfig.reviveSmokeExpandTicks();
         return SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left);
@@ -460,7 +460,7 @@ final class AiSenses {
 
     /** 這個點是不是真的被可靠的煙罩住（水平距離在煙半徑的一定比例內），不是只擦到邊緣。 */
     boolean smokeCovers(Vec3 pos) {
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         double ratio = AiConfig.reviveSmokeCenterRatio();
         int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
         return SpecialWorld.smokeCovers(level, pos, ratio, expand, left);

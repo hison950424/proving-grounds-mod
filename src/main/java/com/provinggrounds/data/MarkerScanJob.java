@@ -9,7 +9,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
@@ -41,8 +41,7 @@ public final class MarkerScanJob {
     public static final String MARKER_TAG  = "loot_marker";
     public static final String AIRDROP_TAG = "crate_airdrop";
 
-    private static final TicketType<ChunkPos> TICKET =
-        TicketType.create("provinggrounds_scan", Comparator.comparingLong(ChunkPos::toLong));
+    private static final TicketType TICKET = TicketType.PLAYER_LOADING;
     private static final int TICKET_DISTANCE = 1;
     private static final int BATCH_SIDE = 8;       // 每批 8×8 個區塊
     private static final int BATCH_TIMEOUT = 400;  // 一批最多等 20 秒
@@ -137,14 +136,14 @@ public final class MarkerScanJob {
             if (batches.isEmpty()) return finish();
             active = batches.poll();
             waited = 0;
-            for (ChunkPos c : active) level.getChunkSource().addRegionTicket(TICKET, c, TICKET_DISTANCE, c);
+            for (ChunkPos c : active) level.getChunkSource().addTicketWithRadius(TICKET, c, TICKET_DISTANCE);
             return false;
         }
 
         waited++;
         boolean loaded = true;
         for (ChunkPos c : active) {
-            if (!level.areEntitiesLoaded(c.toLong())) { loaded = false; break; }
+            if (!level.areEntitiesLoaded(c.pack())) { loaded = false; break; }
         }
         if (!loaded && waited < BATCH_TIMEOUT) return false;
         if (!loaded) timeouts++;
@@ -170,9 +169,9 @@ public final class MarkerScanJob {
             minX = Math.min(minX, c.getMinBlockX()); maxX = Math.max(maxX, c.getMaxBlockX() + 1);
             minZ = Math.min(minZ, c.getMinBlockZ()); maxZ = Math.max(maxZ, c.getMaxBlockZ() + 1);
         }
-        AABB box = new AABB(minX, level.getMinBuildHeight(), minZ, maxX, level.getMaxBuildHeight(), maxZ);
-        List<Entity> markers = new ArrayList<>(level.getEntities(EntityType.MARKER, box,
-            e -> e.getTags().contains(MARKER_TAG) && !e.getTags().contains(AIRDROP_TAG)));
+        AABB box = new AABB(minX, level.getMinY(), minZ, maxX, level.getMaxY(), maxZ);
+        List<Entity> markers = new ArrayList<>(level.getEntities(EntityTypes.MARKER, box,
+            e -> e.entityTags().contains(MARKER_TAG) && !e.entityTags().contains(AIRDROP_TAG)));
 
         MapRegistry registry = MapRegistry.get(level.getServer());
         for (Entity e : markers) {
@@ -201,7 +200,7 @@ public final class MarkerScanJob {
 
     /** marker 上的 map_N 標籤；沒有就回傳 0。 */
     private static int mapTagOf(Entity e) {
-        for (String t : e.getTags()) {
+        for (String t : e.entityTags()) {
             if (t.startsWith("map_")) {
                 try { return Integer.parseInt(t.substring(4)); } catch (NumberFormatException ignored) { }
             }
@@ -211,7 +210,7 @@ public final class MarkerScanJob {
 
     private void releaseActive() {
         if (active == null) return;
-        for (ChunkPos c : active) level.getChunkSource().removeRegionTicket(TICKET, c, TICKET_DISTANCE, c);
+        for (ChunkPos c : active) level.getChunkSource().removeTicketWithRadius(TICKET, c, TICKET_DISTANCE);
         active = null;
     }
 
@@ -219,7 +218,7 @@ public final class MarkerScanJob {
     private boolean finish() {
         if (mode == Mode.MIGRATE && !deleting) {
             // 先存檔，確保點位寫進硬碟之後才刪 marker（中途當機也不會兩邊都沒有）
-            level.getServer().overworld().getDataStorage().save();
+            level.getServer().overworld().getDataStorage().saveAndJoin();
             say("匯入完成並已存檔（耗時 " + elapsed() + "）：" + summary(), ChatFormatting.GREEN);
             if (imported + duplicate == 0) {
                 say("沒有任何點位可確認，不刪除 marker。", ChatFormatting.YELLOW);

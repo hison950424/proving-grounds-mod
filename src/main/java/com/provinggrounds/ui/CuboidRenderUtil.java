@@ -96,17 +96,17 @@ public final class CuboidRenderUtil {
 
     private static void quad(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
                              float r, float g, float b, float a) {
-        vc.vertex(m, (float) p0.x, (float) p0.y, (float) p0.z).color(r, g, b, a).endVertex();
-        vc.vertex(m, (float) p1.x, (float) p1.y, (float) p1.z).color(r, g, b, a).endVertex();
-        vc.vertex(m, (float) p2.x, (float) p2.y, (float) p2.z).color(r, g, b, a).endVertex();
-        vc.vertex(m, (float) p3.x, (float) p3.y, (float) p3.z).color(r, g, b, a).endVertex();
+        vc.addVertex(m, (float) p0.x, (float) p0.y, (float) p0.z).setColor(r, g, b, a);
+        vc.addVertex(m, (float) p1.x, (float) p1.y, (float) p1.z).setColor(r, g, b, a);
+        vc.addVertex(m, (float) p2.x, (float) p2.y, (float) p2.z).setColor(r, g, b, a);
+        vc.addVertex(m, (float) p3.x, (float) p3.y, (float) p3.z).setColor(r, g, b, a);
     }
 
     private static void quadGrad(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
                                  float r, float g, float b, float aBot, float aTop) {
-        vc.vertex(m, (float) p0.x, (float) p0.y, (float) p0.z).color(r, g, b, aBot).endVertex();
-        vc.vertex(m, (float) p1.x, (float) p1.y, (float) p1.z).color(r, g, b, aBot).endVertex();
-        vc.vertex(m, (float) p2.x, (float) p2.y, (float) p2.z).color(r, g, b, aTop).endVertex();
-        vc.vertex(m, (float) p3.x, (float) p3.y, (float) p3.z).color(r, g, b, aTop).endVertex();
+        vc.addVertex(m, (float) p0.x, (float) p0.y, (float) p0.z).setColor(r, g, b, aBot);
+        vc.addVertex(m, (float) p1.x, (float) p1.y, (float) p1.z).setColor(r, g, b, aBot);
+        vc.addVertex(m, (float) p2.x, (float) p2.y, (float) p2.z).setColor(r, g, b, aTop);
+        vc.addVertex(m, (float) p3.x, (float) p3.y, (float) p3.z).setColor(r, g, b, aTop);
     }
 }

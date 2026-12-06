@@ -20,16 +20,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class CreativeSlotMixin {
 
-    @Inject(method = { "handleSetCreativeModeSlot", "m_5964_" }, at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "handleSetCreativeModeSlot", at = @At("HEAD"), cancellable = true)
     private void provinggrounds$extraSlots(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
-        int n = packet.getSlotNum();
+        int n = packet.slotNum();
         if (n != 46 && n != 47) return;
-        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player; // 一般的成員存取，打包時會轉成正式環境名稱
-        if (!player.server.isSameThread()) return; // 原版會把封包排到伺服器執行緒再呼叫一次
+        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+        if (!player.level().getServer().isSameThread()) return; // 原版會把封包排到伺服器執行緒再呼叫一次
         ci.cancel();
         if (!player.isCreative() || n >= player.inventoryMenu.slots.size()) return;
         Slot slot = player.inventoryMenu.getSlot(n);
-        ItemStack stack = packet.getItem();
+        ItemStack stack = packet.itemStack();
         if (stack.isEmpty() || slot.mayPlace(stack)) slot.set(stack.copy());
         player.inventoryMenu.broadcastChanges();
     }

@@ -21,23 +21,22 @@ public class StatsBoardBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && !level.isClientSide) StatsBoard.register(level.dimension(), worldPosition);
+        if (level != null && !level.isClientSide()) StatsBoard.register(level.dimension(), worldPosition);
     }
 
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && !level.isClientSide) StatsBoard.unregister(level.dimension(), worldPosition);
+        if (level != null && !level.isClientSide()) StatsBoard.unregister(level.dimension(), worldPosition);
     }
 
     @Override
     public void onChunkUnloaded() {
         super.onChunkUnloaded();
-        if (level != null && !level.isClientSide) StatsBoard.unregister(level.dimension(), worldPosition);
+        if (level != null && !level.isClientSide()) StatsBoard.unregister(level.dimension(), worldPosition);
     }
 
     /** 文字畫在方塊上方，視野判定範圍要往上加高，否則方塊不在畫面內時文字會消失。 */
-    @Override
     public AABB getRenderBoundingBox() {
         return new AABB(worldPosition).expandTowards(0, 5, 0).inflate(2, 0, 2);
     }

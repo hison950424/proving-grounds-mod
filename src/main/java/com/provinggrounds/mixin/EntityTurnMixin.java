@@ -34,7 +34,7 @@ public abstract class EntityTurnMixin {
         float minPitch = ClientSkydive.glideMinPitch(local);
         float baseYaw = WallClimb.climbBaseYaw(local);
         float scale = com.provinggrounds.special.client.ClientPlan15.turnScale(local);
-        boolean floorLock = local.hasEffect(com.provinggrounds.special.SpecialRegistry.FLOOR_LOCK.get());
+        boolean floorLock = local.hasEffect(com.provinggrounds.special.SpecialRegistry.FLOOR_LOCK);
         if (Float.isNaN(minPitch) && Float.isNaN(baseYaw) && scale == 1f && !floorLock) return;
 
         float dPitch = (float) xRotDelta * 0.15f * scale;

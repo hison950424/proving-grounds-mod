@@ -6,6 +6,7 @@ import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.TombstoneBlock;
 import com.provinggrounds.client.ClientBRState;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGClientConfig;
 import com.provinggrounds.events.InteractEvents;
@@ -13,7 +14,7 @@ import com.provinggrounds.network.InteractKeyPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -26,17 +27,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 
@@ -48,13 +48,13 @@ import javax.annotation.Nullable;
  *   - 準星下方小字提示「F 開啟」「F 扶起」…；開鏡時不顯示。
  *   - 點狀準心：空手、拿槍都由這裡畫（原生槍械 準星設成 EMPTY，見 ClientGunAim；開鏡時不畫）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientInteract {
 
     public static final KeyMapping INTERACT = new KeyMapping("key.provinggrounds.interact", KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F, "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD, InputConstants.KEY_F, PgClientCompat.KEY_CATEGORY);
 
-    public static final IGuiOverlay HINT_OVERLAY = (gui, g, partialTick, w, h) -> renderHint(g, w, h);
+    public static final GuiLayer HINT_OVERLAY = (g, delta) -> renderHint(g, g.guiWidth(), g.guiHeight());
 
     private static final int GIVE_UP_TICKS = 60; // 團隊模式倒地長按 F 3 秒放棄
     private static int giveUpTicks;
@@ -64,13 +64,12 @@ public final class ClientInteract {
     // ── 互動鍵 ──────────────────────────────────────────────────────────────
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p != null && mc.screen == null && !p.isSpectator()
+        if (p != null && mc.gui.screen() == null && !p.isSpectator()
                 && com.provinggrounds.client.ClientArenaState.active()
-                && p.hasEffect(com.provinggrounds.special.SpecialRegistry.DOWNED_MARK.get())) {
+                && p.hasEffect(com.provinggrounds.special.SpecialRegistry.DOWNED_MARK)) {
             while (INTERACT.consumeClick()) {} // 倒地中不觸發開箱／扶人
             if (INTERACT.isDown()) {
                 giveUpTicks++;
@@ -81,8 +80,8 @@ public final class ClientInteract {
                     int bars = giveUpTicks * 10 / GIVE_UP_TICKS;
                     double secLeft = Math.max(0.1, (GIVE_UP_TICKS - giveUpTicks) / 20.0);
                     String bar = "█".repeat(bars) + "░".repeat(10 - bars);
-                    p.displayClientMessage(net.minecraft.network.chat.Component.literal(String.format("長按 F 放棄中（%.1f 秒）%s", secLeft, bar))
-                        .withStyle(net.minecraft.ChatFormatting.GOLD), true);
+                    p.sendOverlayMessage(net.minecraft.network.chat.Component.literal(String.format("長按 F 放棄中（%.1f 秒）%s", secLeft, bar))
+                        .withStyle(net.minecraft.ChatFormatting.GOLD));
                 }
             } else {
                 giveUpTicks = 0;
@@ -91,7 +90,7 @@ public final class ClientInteract {
         }
         giveUpTicks = 0;
         while (INTERACT.consumeClick()) {
-            if (p != null && mc.screen == null && mc.gameMode != null
+            if (p != null && mc.gui.screen() == null && mc.gameMode != null
                 && !com.provinggrounds.special.ActionLock.brainwashed(p)) interact(mc, p); // 洗腦中不能互動（計畫書 6 E1）
         }
     }
@@ -108,8 +107,7 @@ public final class ClientInteract {
                 Entity e = eh.getEntity();
                 entityId = e.getId();
                 if (!(e instanceof Player)) {
-                    res = mc.gameMode.interactAt(p, e, eh, InteractionHand.MAIN_HAND);
-                    if (!res.consumesAction()) res = mc.gameMode.interact(p, e, InteractionHand.MAIN_HAND);
+                    res = mc.gameMode.interact(p, e, eh, InteractionHand.MAIN_HAND);
                 }
             } else if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK
                 && label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos()) != null) {
@@ -119,7 +117,9 @@ public final class ClientInteract {
         } finally {
             InteractEvents.CLIENT_BYPASS = false;
         }
-        if (res.shouldSwing()) p.swing(InteractionHand.MAIN_HAND);
+        if (res instanceof InteractionResult.Success success && success.shouldSwing()) {
+            p.swing(InteractionHand.MAIN_HAND, p.getMainHandItem().getInteractAnimation(), false);
+        }
         PGNetwork.sendToServer(new InteractKeyPacket(true, res.consumesAction(), entityId));
     }
 
@@ -164,10 +164,10 @@ public final class ClientInteract {
         return null;
     }
 
-    private static void renderHint(GuiGraphics g, int w, int h) {
+    private static void renderHint(GuiGraphicsExtractor g, int w, int h) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || mc.options.hideGui || mc.screen != null || p.isSpectator() || mc.level == null) return;
+        if (p == null || mc.gui.hud.isHidden() || mc.gui.screen() != null || p.isSpectator() || mc.level == null) return;
         boolean gun = GunCompat.holdsGun(p);
         if (!gun && !PGClientConfig.CLIENT.interactHint.get()) return;
         if (gun && PgClientGunOps.aiming()) return; // 開鏡時不顯示（按 F 仍然有效）
@@ -178,12 +178,12 @@ public final class ClientInteract {
         float scale = (float) (0.8 * PGClientConfig.CLIENT.hudScale.get());
         int tw = mc.font.width(hint);
         HudLayout.apply(g, HudLayout.El.INTERACT, w, h); // 自訂位置、大小（開關 = interact_hint，只影響空手）
-        g.pose().pushPose();
-        g.pose().translate(w / 2f, h / 2f + 12, 0);
-        g.pose().scale(scale, scale, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(w / 2f, h / 2f + 12);
+        g.pose().scale(scale, scale);
         g.fill(-tw / 2 - 3, -1, tw / 2 + 3, 9, 0x60000000);
-        g.drawString(mc.font, hint, -tw / 2, 0, 0xE0FFFFFF, false);
-        g.pose().popPose();
+        g.text(mc.font, hint, -tw / 2, 0, 0xE0FFFFFF, false);
+        g.pose().popMatrix();
         HudLayout.pop(g);
     }
 
@@ -193,30 +193,30 @@ public final class ClientInteract {
      * 點狀準心：未持原生槍時取消原版準星改畫點；持原生槍時交由 ClientGunHudAndAds 動態準心繪製。
      */
     @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onCrosshair(RenderGuiOverlayEvent.Pre event) {
-        if (event.getOverlay() != VanillaGuiOverlay.CROSSHAIR.type()) return;
+    public static void onCrosshair(RenderGuiLayerEvent.Pre event) {
+        if (!event.getName().equals(VanillaGuiLayers.CROSSHAIR)) return;
         Minecraft mc = Minecraft.getInstance();
         if (!PGClientConfig.CLIENT.crosshairDot.get() || mc.player == null) return;
         if (GunCompat.holdsGun(mc.player)) return;
         if (event.isCanceled()) return;
         event.setCanceled(true);
-        if (!mc.options.getCameraType().isFirstPerson() || mc.player.isSpectator() || mc.options.renderDebug) return;
-        drawDot(event.getGuiGraphics(), event.getWindow());
+        if (!mc.options.getCameraType().isFirstPerson() || mc.player.isSpectator() || mc.getDebugOverlay().showDebugScreen()) return;
+        drawDot(event.getGuiGraphics(), mc.getWindow());
     }
 
     /**
      * 畫點狀準心（用真正的螢幕像素畫，才能做出比 1 個介面像素更細的大小）：
      * 白點約 1.3 個介面像素（介面大小 3 時 4×4 像素，原本的 65%），外面一圈 2 像素、幾乎不透明的黑框（原本 44% 透明的淡黑）。
      */
-    static void drawDot(GuiGraphics g, com.mojang.blaze3d.platform.Window win) {
+    static void drawDot(GuiGraphicsExtractor g, com.mojang.blaze3d.platform.Window win) {
         double s = win.getGuiScale();
         int core = Math.max(2, (int) Math.round(1.3 * s)), edge = Math.max(2, (int) Math.round(0.65 * s));
         int cx = win.getWidth() / 2, cy = win.getHeight() / 2;
         int c0 = cx - core / 2, c1 = c0 + core, r0 = cy - core / 2, r1 = r0 + core;
-        g.pose().pushPose();
-        g.pose().scale((float) (1 / s), (float) (1 / s), 1);
+        g.pose().pushMatrix();
+        g.pose().scale((float) (1 / s), (float) (1 / s));
         g.fill(c0 - edge, r0 - edge, c1 + edge, r1 + edge, 0xD8000000);
         g.fill(c0, r0, c1, r1, 0xFFFFFFFF);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 }

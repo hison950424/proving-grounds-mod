@@ -125,9 +125,9 @@ public final class WildStructures {
         c.foundation(Blocks.COBBLESTONE);
         c.clear(-6, 0, 0, 6, 11, 10);
         c.floor(-6, 0, 0, 6, 10, Blocks.SMOOTH_STONE);
-        c.walls(-6, 1, 0, 6, 4, 10, Blocks.WHITE_CONCRETE);
-        c.box(-6, 5, 0, 6, 5, 10, Blocks.GRAY_CONCRETE);
-        c.walls(-6, 6, 0, 6, 9, 10, Blocks.WHITE_CONCRETE);
+        c.walls(-6, 1, 0, 6, 4, 10, Blocks.CONCRETE.white());
+        c.box(-6, 5, 0, 6, 5, 10, Blocks.CONCRETE.gray());
+        c.walls(-6, 6, 0, 6, 9, 10, Blocks.CONCRETE.white());
         c.box(-6, 10, 0, 6, 10, 10, Blocks.DEEPSLATE_TILES);
         c.parapet(-6, 11, 0, 6, 10, Blocks.STONE_BRICK_WALL, false);
 
@@ -146,7 +146,7 @@ public final class WildStructures {
         c.set(-4, 7, 7, Blocks.OAK_PRESSURE_PLATE);
         c.tallCover(1, 6, 2, 6, 6, Blocks.BOOKSHELF, Blocks.OAK_SLAB);
 
-        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.OAK_STAIRS, Blocks.GRAY_CONCRETE, Blocks.OAK_PLANKS);
+        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.OAK_STAIRS, Blocks.CONCRETE.gray(), Blocks.OAK_PLANKS);
         c.staircaseZ(-5, -4, 5, 10, 4, 1, Blocks.OAK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.OAK_PLANKS);
 
         c.ceilingLights(-4, 2, 4, 2, 8, 4, 4, Blocks.SEA_LANTERN);
@@ -160,15 +160,15 @@ public final class WildStructures {
     private static void buildGasStation(BuildingCanvas c) {
         c.foundation(Blocks.STONE_BRICKS);
         c.clear(-7, 0, 0, 7, 10, 12);
-        c.floor(-7, 0, 0, 7, 12, Blocks.GRAY_CONCRETE);
-        c.box(-7, 5, 0, 7, 5, 4, Blocks.RED_CONCRETE);
-        c.box(-7, 6, 0, 7, 6, 4, Blocks.WHITE_CONCRETE);
-        c.pillar(-6, 1, 4, 1, Blocks.WHITE_CONCRETE);
-        c.pillar(6, 1, 4, 1, Blocks.WHITE_CONCRETE);
-        c.box(-2, 1, 2, -1, 2, 2, Blocks.RED_CONCRETE);
-        c.box(2, 1, 2, 3, 2, 2, Blocks.RED_CONCRETE);
+        c.floor(-7, 0, 0, 7, 12, Blocks.CONCRETE.gray());
+        c.box(-7, 5, 0, 7, 5, 4, Blocks.CONCRETE.red());
+        c.box(-7, 6, 0, 7, 6, 4, Blocks.CONCRETE.white());
+        c.pillar(-6, 1, 4, 1, Blocks.CONCRETE.white());
+        c.pillar(6, 1, 4, 1, Blocks.CONCRETE.white());
+        c.box(-2, 1, 2, -1, 2, 2, Blocks.CONCRETE.red());
+        c.box(2, 1, 2, 3, 2, 2, Blocks.CONCRETE.red());
 
-        c.walls(-7, 1, 5, 7, 4, 12, Blocks.LIGHT_GRAY_CONCRETE);
+        c.walls(-7, 1, 5, 7, 4, 12, Blocks.CONCRETE.lightGray());
         c.box(-7, 5, 5, 7, 5, 12, Blocks.DEEPSLATE_TILES);
         c.parapet(-7, 6, 5, 7, 12, Blocks.IRON_BARS, false);
         c.doorway(-1, 1, 5, 3);
@@ -192,7 +192,7 @@ public final class WildStructures {
         c.clear(-6, 0, 0, 6, 9, 10);
         c.floor(-6, 0, 0, 6, 10, Blocks.DEEPSLATE_TILES);
         c.walls(-6, 1, 0, 6, 4, 10, Blocks.DEEPSLATE_BRICKS);
-        c.box(-6, 5, 0, 6, 5, 10, Blocks.GRAY_CONCRETE);
+        c.box(-6, 5, 0, 6, 5, 10, Blocks.CONCRETE.gray());
         c.parapet(-6, 6, 0, 6, 10, Blocks.STONE_BRICK_WALL, true);
 
         c.doorway(-1, 1, 0, 3);
@@ -206,7 +206,7 @@ public final class WildStructures {
         c.bunkerCoverL(2, 1, 4, -2, 2, Blocks.STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
         c.tallCover(-3, 4, 2, 4, 6, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_TILE_SLAB);
 
-        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.GRAY_CONCRETE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.CONCRETE.gray(), Blocks.DEEPSLATE_BRICKS);
         c.ceilingLights(-4, 2, 4, 2, 8, 4, 4, Blocks.SEA_LANTERN);
 
         c.loot(-5, 1, 2); c.loot(5, 1, 1); c.loot(-3, 1, 6); c.loot(2, 1, 6);
@@ -218,7 +218,7 @@ public final class WildStructures {
         c.foundation(Blocks.DEEPSLATE_BRICKS);
         c.clear(-7, 0, 0, 7, 10, 12);
         c.floor(-7, 0, 0, 7, 12, Blocks.POLISHED_ANDESITE);
-        c.walls(-7, 1, 0, 7, 7, 12, Blocks.CYAN_TERRACOTTA);
+        c.walls(-7, 1, 0, 7, 7, 12, Blocks.DYED_TERRACOTTA.cyan());
         c.box(-7, 8, 0, 7, 8, 12, Blocks.DEEPSLATE_TILES);
         c.parapet(-7, 9, 0, 7, 12, Blocks.IRON_BARS, false);
         c.box(-6, 4, 2, -2, 4, 11, Blocks.IRON_BLOCK);
@@ -227,11 +227,11 @@ public final class WildStructures {
 
         c.doorway(-2, 1, 0, 5);
         c.doorway(-2, 1, 12, 5);
-        c.windowZ(-7, 2, 4, 8, 3, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
-        c.windowZ(7, 2, 4, 8, 3, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
+        c.windowZ(-7, 2, 4, 8, 3, Blocks.STAINED_GLASS_PANE.lightGray());
+        c.windowZ(7, 2, 4, 8, 3, Blocks.STAINED_GLASS_PANE.lightGray());
 
-        c.tallCover(-4, 4, -3, 6, 1, Blocks.ORANGE_CONCRETE, Blocks.SMOOTH_STONE_SLAB);
-        c.tallCover(3, 4, 5, 8, 1, Blocks.BLUE_CONCRETE, Blocks.SMOOTH_STONE_SLAB);
+        c.tallCover(-4, 4, -3, 6, 1, Blocks.CONCRETE.orange(), Blocks.SMOOTH_STONE_SLAB);
+        c.tallCover(3, 4, 5, 8, 1, Blocks.CONCRETE.blue(), Blocks.SMOOTH_STONE_SLAB);
 
         c.staircaseZ(-6, -5, 0, 4, 6, 1, Blocks.STONE_BRICK_STAIRS, Blocks.IRON_BLOCK, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(5, 6, 4, 8, 6, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
@@ -246,17 +246,17 @@ public final class WildStructures {
         c.foundation(Blocks.STONE_BRICKS);
         c.clear(-6, 0, 0, 6, 12, 10);
         c.floor(-6, 0, 0, 6, 10, Blocks.DARK_OAK_PLANKS);
-        c.walls(-6, 1, 0, 6, 4, 10, Blocks.WHITE_TERRACOTTA);
+        c.walls(-6, 1, 0, 6, 4, 10, Blocks.DYED_TERRACOTTA.white());
         c.box(-6, 5, 0, 6, 5, 10, Blocks.OAK_PLANKS);
-        c.walls(-6, 6, 0, 6, 9, 10, Blocks.WHITE_TERRACOTTA);
+        c.walls(-6, 6, 0, 6, 9, 10, Blocks.DYED_TERRACOTTA.white());
         c.pagodaRoof(-6, 10, 0, 6, 10, 4, Blocks.DEEPSLATE_TILE_STAIRS, Blocks.DEEPSLATE_TILES);
 
         c.doorway(-1, 1, 0, 3);
         c.doorway(-1, 1, 10, 3);
-        c.windowX(-5, 2, 0, -3, 3, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(3, 2, 0, 5, 3, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(-5, 7, 0, -3, 8, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(3, 7, 0, 5, 8, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-5, 2, 0, -3, 3, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(3, 2, 0, 5, 3, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(-5, 7, 0, -3, 8, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(3, 7, 0, 5, 8, Blocks.STAINED_GLASS_PANE.white());
 
         c.set(0, 1, 5, Blocks.DARK_OAK_FENCE);
         c.set(0, 2, 5, Blocks.OAK_PRESSURE_PLATE);
@@ -277,7 +277,7 @@ public final class WildStructures {
         c.floor(-6, 0, 0, 6, 10, Blocks.COBBLESTONE);
         c.walls(-6, 1, 0, 6, 4, 10, Blocks.STONE_BRICKS);
         c.box(-6, 5, 0, 6, 5, 10, Blocks.OAK_PLANKS);
-        c.walls(-6, 6, 0, 6, 8, 10, Blocks.WHITE_TERRACOTTA);
+        c.walls(-6, 6, 0, 6, 8, 10, Blocks.DYED_TERRACOTTA.white());
         c.gableRoofZ(-6, 9, 0, 6, 10, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_PLANKS);
 
         c.doorway(-1, 1, 0, 3);
@@ -335,21 +335,21 @@ public final class WildStructures {
         c.clear(-6, 0, 0, 6, 10, 10);
         c.floor(-6, 0, 0, 6, 10, Blocks.POLISHED_DIORITE);
         c.walls(-6, 1, 0, 6, 4, 10, Blocks.QUARTZ_BLOCK);
-        c.box(-6, 5, 0, 6, 5, 10, Blocks.CYAN_CONCRETE);
+        c.box(-6, 5, 0, 6, 5, 10, Blocks.CONCRETE.cyan());
         c.walls(-6, 6, 0, 6, 8, 10, Blocks.SNOW_BLOCK);
         c.box(-6, 9, 0, 6, 9, 10, Blocks.IRON_BLOCK);
         c.parapet(-6, 10, 0, 6, 10, Blocks.IRON_BARS, false);
 
         c.doorway(-1, 1, 0, 3);
         c.doorway(-1, 1, 10, 3);
-        c.windowX(-5, 2, 0, -3, 3, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.windowX(3, 2, 0, 5, 3, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.windowX(-5, 7, 0, -3, 7, Blocks.LIGHT_BLUE_STAINED_GLASS_PANE);
-        c.windowX(3, 7, 0, 5, 7, Blocks.LIGHT_BLUE_STAINED_GLASS_PANE);
+        c.windowX(-5, 2, 0, -3, 3, Blocks.STAINED_GLASS_PANE.cyan());
+        c.windowX(3, 2, 0, 5, 3, Blocks.STAINED_GLASS_PANE.cyan());
+        c.windowX(-5, 7, 0, -3, 7, Blocks.STAINED_GLASS_PANE.lightBlue());
+        c.windowX(3, 7, 0, 5, 7, Blocks.STAINED_GLASS_PANE.lightBlue());
 
         c.tallCover(-4, 4, -2, 4, 1, Blocks.DEEPSLATE_TILES, Blocks.SMOOTH_QUARTZ_SLAB);
         c.deskUnit(0, 6, 7, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
-        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.CYAN_CONCRETE, Blocks.SMOOTH_QUARTZ);
+        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.CONCRETE.cyan(), Blocks.SMOOTH_QUARTZ);
         c.staircaseZ(-5, -4, 5, 9, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.IRON_BLOCK, Blocks.SMOOTH_QUARTZ);
 
         c.ceilingLights(-4, 2, 4, 2, 8, 4, 4, Blocks.SEA_LANTERN);
@@ -394,27 +394,27 @@ public final class WildStructures {
         c.foundation(Blocks.STONE_BRICKS);
         c.clear(-6, 0, 0, 6, 10, 10);
         c.floor(-6, 0, 0, 6, 10, Blocks.SMOOTH_QUARTZ);
-        c.walls(-6, 1, 0, 6, 4, 10, Blocks.WHITE_CONCRETE);
-        c.box(-6, 5, 0, 6, 5, 10, Blocks.LIGHT_GRAY_CONCRETE);
-        c.walls(-6, 6, 0, 6, 9, 10, Blocks.WHITE_CONCRETE);
+        c.walls(-6, 1, 0, 6, 4, 10, Blocks.CONCRETE.white());
+        c.box(-6, 5, 0, 6, 5, 10, Blocks.CONCRETE.lightGray());
+        c.walls(-6, 6, 0, 6, 9, 10, Blocks.CONCRETE.white());
         c.box(-6, 10, 0, 6, 10, 10, Blocks.SMOOTH_QUARTZ);
         c.parapet(-6, 11, 0, 6, 10, Blocks.QUARTZ_SLAB, false);
-        c.set(0, 8, 0, Blocks.RED_CONCRETE);
-        c.set(0, 7, 0, Blocks.RED_CONCRETE);
+        c.set(0, 8, 0, Blocks.CONCRETE.red());
+        c.set(0, 7, 0, Blocks.CONCRETE.red());
 
         c.doorway(-1, 1, 0, 3);
         c.doorway(-1, 1, 10, 3);
-        c.windowX(-5, 2, 0, -3, 3, Blocks.LIGHT_BLUE_STAINED_GLASS_PANE);
-        c.windowX(3, 2, 0, 5, 3, Blocks.LIGHT_BLUE_STAINED_GLASS_PANE);
-        c.windowZ(-6, 7, 3, 7, 8, Blocks.LIGHT_BLUE_STAINED_GLASS_PANE);
+        c.windowX(-5, 2, 0, -3, 3, Blocks.STAINED_GLASS_PANE.lightBlue());
+        c.windowX(3, 2, 0, 5, 3, Blocks.STAINED_GLASS_PANE.lightBlue());
+        c.windowZ(-6, 7, 3, 7, 8, Blocks.STAINED_GLASS_PANE.lightBlue());
 
-        c.bedUnit(-5, 4, -4, 5, 1, Blocks.WHITE_WOOL, Blocks.LIGHT_BLUE_WOOL);
-        c.bedUnit(-5, 7, -4, 8, 1, Blocks.WHITE_WOOL, Blocks.LIGHT_BLUE_WOOL);
+        c.bedUnit(-5, 4, -4, 5, 1, Blocks.WOOL.white(), Blocks.WOOL.lightBlue());
+        c.bedUnit(-5, 7, -4, 8, 1, Blocks.WOOL.white(), Blocks.WOOL.lightBlue());
         c.counter(0, 5, 1, 6, 1, Blocks.SMOOTH_STONE);
-        c.bedUnit(-5, 7, -4, 8, 6, Blocks.RED_WOOL, Blocks.WHITE_WOOL);
+        c.bedUnit(-5, 7, -4, 8, 6, Blocks.WOOL.red(), Blocks.WOOL.white());
         c.deskUnit(2, 6, 7, Blocks.IRON_BLOCK, Blocks.QUARTZ_STAIRS, Direction.NORTH);
 
-        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.LIGHT_GRAY_CONCRETE, Blocks.WHITE_CONCRETE);
+        c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.CONCRETE.lightGray(), Blocks.CONCRETE.white());
         c.ceilingLights(-3, 2, 4, 2, 8, 4, 4, Blocks.SEA_LANTERN);
         c.ceilingLights(-4, 4, 9, 2, 8, 4, 4, Blocks.SEA_LANTERN);
 
@@ -426,7 +426,7 @@ public final class WildStructures {
         c.foundation(Blocks.COBBLESTONE);
         c.clear(-7, 0, 0, 7, 12, 12);
         c.floor(-7, 0, 0, 7, 12, Blocks.COARSE_DIRT);
-        c.walls(-7, 1, 0, 7, 4, 12, Blocks.RED_TERRACOTTA);
+        c.walls(-7, 1, 0, 7, 4, 12, Blocks.DYED_TERRACOTTA.red());
         c.box(-7, 5, 0, -3, 5, 12, Blocks.OAK_PLANKS);
         c.box(3, 5, 0, 7, 5, 12, Blocks.OAK_PLANKS);
         c.box(-3, 5, 8, 3, 5, 12, Blocks.OAK_PLANKS);
@@ -482,20 +482,20 @@ public final class WildStructures {
         c.foundation(Blocks.STONE_BRICKS);
         c.clear(-6, 0, 0, 6, 12, 10);
         c.floor(-6, 0, 0, 6, 10, Blocks.SMOOTH_STONE);
-        c.walls(-6, 1, 0, 6, 5, 10, Blocks.RED_TERRACOTTA);
+        c.walls(-6, 1, 0, 6, 5, 10, Blocks.DYED_TERRACOTTA.red());
         c.box(-6, 6, 0, 6, 6, 10, Blocks.DARK_OAK_PLANKS);
-        c.pagodaRoof(-6, 7, 0, 6, 10, 4, Blocks.DEEPSLATE_TILE_STAIRS, Blocks.RED_CONCRETE);
+        c.pagodaRoof(-6, 7, 0, 6, 10, 4, Blocks.DEEPSLATE_TILE_STAIRS, Blocks.CONCRETE.red());
 
         c.doorway(-1, 1, 0, 3);
         c.doorway(-1, 1, 10, 3);
         c.doorwaySide(-6, 1, 4, 3);
         c.doorwaySide(6, 1, 4, 3);
-        c.windowX(-5, 2, 0, -3, 3, Blocks.WHITE_STAINED_GLASS_PANE);
-        c.windowX(3, 2, 0, 5, 3, Blocks.WHITE_STAINED_GLASS_PANE);
+        c.windowX(-5, 2, 0, -3, 3, Blocks.STAINED_GLASS_PANE.white());
+        c.windowX(3, 2, 0, 5, 3, Blocks.STAINED_GLASS_PANE.white());
 
-        c.columnGrid(-3, 3, 1, 5, 3, 7, 6, 4, Blocks.RED_CONCRETE);
+        c.columnGrid(-3, 3, 1, 5, 3, 7, 6, 4, Blocks.CONCRETE.red());
         c.tallCover(-1, 5, 1, 5, 1, Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
-        c.staircaseZ(4, 5, 0, 6, 3, 1, Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_PLANKS, Blocks.RED_TERRACOTTA);
+        c.staircaseZ(4, 5, 0, 6, 3, 1, Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_PLANKS, Blocks.DYED_TERRACOTTA.red());
         c.ceilingLights(-3, 2, 5, 2, 8, 3, 3, Blocks.SHROOMLIGHT);
 
         c.loot(-5, 1, 2); c.loot(5, 1, 2); c.loot(-4, 1, 8); c.loot(2, 1, 8);
@@ -505,23 +505,23 @@ public final class WildStructures {
     private static void buildRadarShack(BuildingCanvas c) {
         c.foundation(Blocks.DEEPSLATE_TILES);
         c.clear(-6, 0, 0, 6, 13, 10);
-        c.floor(-6, 0, 0, 6, 10, Blocks.GRAY_CONCRETE);
-        c.walls(-6, 1, 0, 6, 4, 10, Blocks.LIGHT_GRAY_CONCRETE);
+        c.floor(-6, 0, 0, 6, 10, Blocks.CONCRETE.gray());
+        c.walls(-6, 1, 0, 6, 4, 10, Blocks.CONCRETE.lightGray());
         c.box(-6, 5, 0, 6, 5, 10, Blocks.IRON_BLOCK);
         c.parapet(-6, 6, 0, 6, 10, Blocks.IRON_BARS, false);
         // 屋頂雷達碟塔
         c.pillar(0, 6, 9, 7, Blocks.IRON_BLOCK);
-        c.box(-2, 10, 6, 2, 10, 8, Blocks.WHITE_CONCRETE);
+        c.box(-2, 10, 6, 2, 10, 8, Blocks.CONCRETE.white());
         c.box(-1, 11, 7, 1, 12, 7, Blocks.IRON_BARS);
 
         c.doorway(-1, 1, 0, 3);
         c.doorway(-1, 1, 10, 3);
-        c.windowX(-5, 2, 0, -3, 3, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.windowX(3, 2, 0, 5, 3, Blocks.CYAN_STAINED_GLASS_PANE);
+        c.windowX(-5, 2, 0, -3, 3, Blocks.STAINED_GLASS_PANE.cyan());
+        c.windowX(3, 2, 0, 5, 3, Blocks.STAINED_GLASS_PANE.cyan());
 
         c.serverRack(-4, 1, 5, 3, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.OBSERVER);
         c.serverRack(-4, 1, 7, 3, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.OBSERVER);
-        c.tallCover(1, 5, 2, 5, 1, Blocks.CYAN_CONCRETE, Blocks.SMOOTH_STONE_SLAB);
+        c.tallCover(1, 5, 2, 5, 1, Blocks.CONCRETE.cyan(), Blocks.SMOOTH_STONE_SLAB);
         c.bunkerCoverL(-4, 6, 3, 2, 2, Blocks.IRON_BLOCK, Blocks.SMOOTH_STONE_SLAB);
 
         c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.STONE_BRICK_STAIRS, Blocks.IRON_BLOCK, Blocks.DEEPSLATE_TILES);
@@ -545,7 +545,7 @@ public final class WildStructures {
         c.clear(-5, 1, -5, 5, 6, 5);
         c.bunkerCoverL(-4, 1, -4, 3, 2, wall, slab);
         c.bunkerCoverL(4, 1, 4, -3, -2, wall, slab);
-        c.parkedCar(-2, 1, 1, Blocks.GREEN_CONCRETE, true);
+        c.parkedCar(-2, 1, 1, Blocks.CONCRETE.green(), true);
         c.pillar(4, 1, 4, -4, Blocks.IRON_BARS);
         c.set(4, 5, -4, Blocks.SEA_LANTERN);
 
@@ -557,8 +557,8 @@ public final class WildStructures {
     private static void buildFieldCamp(BuildingCanvas c, RegionBiome biome) {
         Block ground = (biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON)
             ? Blocks.SANDSTONE : (biome == RegionBiome.ARCTIC_SNOW ? Blocks.SNOW_BLOCK : Blocks.COARSE_DIRT);
-        Block tentA = (biome == RegionBiome.ARCTIC_SNOW) ? Blocks.WHITE_WOOL : Blocks.GREEN_WOOL;
-        Block tentB = (biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON) ? Blocks.ORANGE_WOOL : Blocks.BROWN_WOOL;
+        Block tentA = (biome == RegionBiome.ARCTIC_SNOW) ? Blocks.WOOL.white() : Blocks.WOOL.green();
+        Block tentB = (biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON) ? Blocks.WOOL.orange() : Blocks.WOOL.brown();
 
         c.floor(-5, 0, -5, 5, 5, ground);
         c.clear(-5, 1, -5, 5, 6, 5);
@@ -585,9 +585,9 @@ public final class WildStructures {
     private static void buildContainerYard(BuildingCanvas c, RegionBiome biome) {
         c.floor(-5, 0, -5, 5, 5, Blocks.POLISHED_ANDESITE);
         c.clear(-5, 1, -5, 5, 6, 5);
-        c.box(-4, 1, -3, -2, 3, 2, Blocks.BLUE_CONCRETE);
+        c.box(-4, 1, -3, -2, 3, 2, Blocks.CONCRETE.blue());
         c.clear(-3, 1, -3, -3, 2, 2);
-        c.box(2, 1, -2, 4, 3, 3, Blocks.ORANGE_CONCRETE);
+        c.box(2, 1, -2, 4, 3, 3, Blocks.CONCRETE.orange());
         c.clear(3, 1, -2, 3, 2, 3);
         c.ladder(1, 1, 3, 0, Direction.WEST);
         c.bunkerCoverL(0, 1, 4, 2, -1, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
@@ -625,7 +625,7 @@ public final class WildStructures {
         c.floor(-5, 0, -5, 5, 5, ground);
         c.clear(-5, 1, -5, 5, 6, 5);
         c.parkedCar(-2, 1, -1, Blocks.TERRACOTTA, false);
-        c.parkedCar(2, 1, 2, Blocks.YELLOW_CONCRETE, true);
+        c.parkedCar(2, 1, 2, Blocks.CONCRETE.yellow(), true);
         c.tallCover(-4, 3, -1, 3, 1, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICK_SLAB);
 
         c.loot(-2, 1, 1);
@@ -638,7 +638,7 @@ public final class WildStructures {
         c.clear(-5, 1, -5, 5, 10, 5);
         c.cornerPillars(-2, 1, -2, 2, 5, 2, Blocks.IRON_BARS);
         c.box(-3, 6, -3, 3, 6, 3, Blocks.POLISHED_ANDESITE);
-        c.walls(-3, 7, -3, 3, 9, 3, Blocks.LIGHT_GRAY_CONCRETE);
+        c.walls(-3, 7, -3, 3, 9, 3, Blocks.CONCRETE.lightGray());
         c.box(-3, 9, -3, 3, 9, 3, Blocks.DEEPSLATE_TILES);
         c.ladder(0, 1, 6, -2, Direction.SOUTH);
         c.bunkerCoverL(-4, 1, 4, 2, -2, Blocks.COBBLESTONE, Blocks.STONE_SLAB);

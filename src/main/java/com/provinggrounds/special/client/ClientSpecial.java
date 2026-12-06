@@ -1,14 +1,13 @@
 package com.provinggrounds.special.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.ui.CuboidRenderUtil;
 import com.provinggrounds.network.GlowSyncPacket;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
-import com.provinggrounds.network.SpecialUsePacket;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
@@ -17,26 +16,22 @@ import com.provinggrounds.special.entity.DecoyEntity;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.PostChain;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
-import org.lwjgl.glfw.GLFW;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -55,11 +50,11 @@ import java.util.Set;
  *   - 洗腦（計畫書 7 C6，原本毒氣彈的失去方向感）：每 3～5 秒換一個隨機方向與速度，視角持續慢慢往那邊偏，玩家可以用滑鼠拉回來。
  *   - 雷達脈衝：一圈往外擴散的環。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientSpecial {
 
     public static final KeyMapping USE_KEY = new KeyMapping("key.provinggrounds.special", KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Q, "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD, InputConstants.KEY_Q, PgClientCompat.KEY_CATEGORY);
 
     private static final Set<Integer> GLOW_IDS = new HashSet<>();
     private static volatile List<GlowSyncPacket.Entry> mapTargets = List.of();
@@ -70,14 +65,12 @@ public final class ClientSpecial {
     private static long lastFrameNanos;
     // 毒氣模糊：0 = 清晰、1 = 最模糊
     private static float gasLevel;
-    private static java.lang.reflect.Field passesField;
-    private static final float BLUR_MAX_RADIUS = 9f, BLUR_IN_TICKS = 30f, BLUR_OUT_TICKS = 40f;
+    private static final float BLUR_IN_TICKS = 30f, BLUR_OUT_TICKS = 40f;
     /** 毒氣最濃時的可見距離（格）。 */
     private static final float GAS_FOG_FAR = 7f;
     private static long radarStart = -1;
     private static Vec3 radarCenter = Vec3.ZERO;
     private static int radarRadius;
-    private static boolean gasShader;
     private static float shakeYaw, shakePitch;
 
     private ClientSpecial() {}
@@ -156,20 +149,18 @@ public final class ClientSpecial {
     // ── 每 tick ──────────────────────────────────────────────────────────────
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null) { if (gasShader) stopGasShader(mc); clear(); gasLevel = 0; return; }
-        if (gasShader) stopGasShader(mc); // 舊版的模糊著色器：跟優化模組一起用會整個畫面變黑，不再使用
+        if (p == null) { clear(); gasLevel = 0; return; }
         while (USE_KEY.consumeClick()) {
-            if (mc.screen == null) SpecialPreviewClient.handleUseKey(p);
+            if (mc.gui.screen() == null) SpecialPreviewClient.handleUseKey(p);
         }
         if (p.tickCount % 10 == 0) rebuildGlowing();
         tickConcussion(p);
         tickCough(p);
         // 毒氣：模糊程度逐漸加深／逐漸恢復
-        boolean gassed = p.hasEffect(SpecialRegistry.GASSED.get());
+        boolean gassed = p.hasEffect(SpecialRegistry.GASSED);
         gasLevel = gassed ? Math.min(1f, gasLevel + 1f / BLUR_IN_TICKS) : Math.max(0f, gasLevel - 1f / BLUR_OUT_TICKS);
         // 視野效果改成濃霧＋淡綠色薄霧（不用後處理著色器，計畫書 6 A14），見 onFog／onFogColor／onGasOverlay
     }
@@ -182,18 +173,17 @@ public final class ClientSpecial {
 
     /** 毒氣：霧拉到身邊（遠處看不清楚、像視線模糊）。Forge 要取消事件，改過的霧距離才會生效。 */
     @SubscribeEvent
-    public static void onFog(net.minecraftforge.client.event.ViewportEvent.RenderFog event) {
+    public static void onFog(net.neoforged.neoforge.client.event.ViewportEvent.RenderFog event) {
         float a = gasAmount();
         if (a <= 0) return;
         float far = event.getFarPlaneDistance(), near = event.getNearPlaneDistance();
         event.setFarPlaneDistance(far + (GAS_FOG_FAR - far) * a);
         event.setNearPlaneDistance(near + (-4f - near) * a);
-        event.setCanceled(true);
     }
 
     /** 毒氣：霧的顏色偏灰綠。 */
     @SubscribeEvent
-    public static void onFogColor(net.minecraftforge.client.event.ViewportEvent.ComputeFogColor event) {
+    public static void onFogColor(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor event) {
         float a = gasAmount();
         if (a <= 0) return;
         event.setRed(event.getRed() + (0.48f - event.getRed()) * a);
@@ -202,27 +192,12 @@ public final class ClientSpecial {
     }
 
     /** 毒氣：整個畫面蓋一層很淡的灰綠色薄霧（最多 30%，不會看不見）。 */
-    public static final net.minecraftforge.client.gui.overlay.IGuiOverlay GAS_OVERLAY = (gui, g, partialTick, w, h) -> {
+    public static final GuiLayer GAS_OVERLAY = (g, partialTick) -> {
         float a = gasAmount();
         if (a <= 0) return;
         int alpha = (int) (0x4C * a); // 最多約 30%
-        g.fill(0, 0, w, h, (alpha << 24) | 0x7A8C66);
+        g.fill(0, 0, g.guiWidth(), g.guiHeight(), (alpha << 24) | 0x7A8C66);
     };
-
-    /** 設定模糊後處理兩個 pass 的 Radius（0 會讓著色器除以零，所以最小 0.01）。 */
-    @SuppressWarnings("unchecked")
-    private static void setBlurRadius(Minecraft mc, float radius) {
-        PostChain chain = mc.gameRenderer.currentEffect();
-        if (chain == null || !chain.getName().contains("blur")) return;
-        try {
-            if (passesField == null) passesField = ObfuscationReflectionHelper.findField(PostChain.class, "f_110009_");
-            for (net.minecraft.client.renderer.PostPass pass : (List<net.minecraft.client.renderer.PostPass>) passesField.get(chain)) {
-                pass.getEffect().safeGetUniform("Radius").set(Math.max(0.01f, radius));
-            }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // 取不到就維持預設模糊
-        }
-    }
 
     /**
      * 失去方向感（洗腦效果期間；計畫書 7 C6 從毒氣彈移過來）：每段 3～5 秒，隨機一個方向（上下左右任意角度）與速度（每秒 10～28 度），
@@ -230,15 +205,14 @@ public final class ClientSpecial {
      * 只加上偏移量，玩家自己的滑鼠操作照樣有效，可以拉回來。上下的偏移只有左右的一半，避免一直看天或看地。
      */
     @SubscribeEvent
-    public static void onRenderTick(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onRenderTick(RenderFrameEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         long now = System.nanoTime();
         double dt = lastFrameNanos == 0 ? 0 : Math.min(0.1, (now - lastFrameNanos) / 1e9);
         lastFrameNanos = now;
         // 計畫書 7 C5／C6：失去方向感從毒氣彈移到洗腦工具（同一套程式）
-        if (p == null || mc.isPaused() || !p.hasEffect(SpecialRegistry.BRAINWASH.get())) { driftLeft = 0; return; }
+        if (p == null || mc.isPaused() || !p.hasEffect(SpecialRegistry.BRAINWASH)) { driftLeft = 0; return; }
         if (driftLeft <= 0) {
             var r = p.getRandom();
             driftAngle = r.nextDouble() * Math.PI * 2;
@@ -246,7 +220,7 @@ public final class ClientSpecial {
             driftLeft = 3 + r.nextDouble() * 2;
         }
         driftLeft -= dt;
-        MobEffectInstance bw = p.getEffect(SpecialRegistry.BRAINWASH.get());
+        MobEffectInstance bw = p.getEffect(SpecialRegistry.BRAINWASH);
         double ramp = bw == null ? 0 : Math.min(1, (com.provinggrounds.special.NewSpecials.BRAINWASH_TICKS - bw.getDuration()) / 30.0); // 剛被洗腦時約 1.5 秒慢慢加強
         double yaw = Math.cos(driftAngle) * driftSpeed * dt * ramp;
         double pitch = Math.sin(driftAngle) * driftSpeed * 0.5 * dt * ramp;
@@ -260,7 +234,7 @@ public final class ClientSpecial {
 
     /** 震盪：視角不受控制地晃動（真的改變視角，會影響瞄準），快結束時線性減弱。 */
     private static void tickConcussion(LocalPlayer p) {
-        MobEffectInstance e = p.getEffect(SpecialRegistry.CONCUSSION.get());
+        MobEffectInstance e = p.getEffect(SpecialRegistry.CONCUSSION);
         if (e == null) { shakeYaw = shakePitch = 0; return; }
         double strength;
         try { strength = com.provinggrounds.config.PGConfig.SERVER.special.concussStrength.get(); }
@@ -295,62 +269,30 @@ public final class ClientSpecial {
         event.setSwingHand(false);
     }
 
-    // ── 毒氣的像素化畫面（原版 shaders/post/bits.json） ────────────────────
-
-    private static final ResourceLocation BITS = new ResourceLocation("shaders/post/blur.json"); // 模糊（強度由 setBlurRadius 逐漸調整）
-    private static Method loadEffect;
-
-    private static void startGasShader(Minecraft mc) {
-        try {
-            if (loadEffect == null) loadEffect = ObfuscationReflectionHelper.findMethod(GameRenderer.class, "m_109128_", ResourceLocation.class);
-            loadEffect.invoke(mc.gameRenderer, BITS);
-            gasShader = true;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            gasShader = true; // 失敗就不再嘗試（只是少了模糊效果）
-            ProvingGroundsMod.LOGGER.warn("Gas blur shader unavailable: {}", e.toString());
-        }
-    }
-
-    private static void stopGasShader(Minecraft mc) {
-        gasShader = false;
-        PostChain cur = mc.gameRenderer.currentEffect();
-        if (cur != null && cur.getName().contains("blur")) mc.gameRenderer.shutdownEffect();
-
-    }
-
     // ── 雷達脈衝的擴散環 ─────────────────────────────────────────────────────
 
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || radarStart < 0) return;
+    public static void onRenderLevel(SubmitCustomGeometryEvent event) {
+        if (radarStart < 0) return;
         float t = (System.currentTimeMillis() - radarStart) / 1500f;
         if (t >= 1) { radarStart = -1; return; }
-        Vec3 cam = event.getCamera().getPosition();
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f m = pose.last().pose();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder buf = Tesselator.getInstance().getBuilder();
-        buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         double r = radarRadius * t;
         float al = Math.max(0f, Math.min(1f, 0.78f * (1f - t)));
         int seg = 96;
         double y0 = radarCenter.y + 0.08, y1 = y0 + 1.2;
-        for (int i = 0; i < seg; i++) {
-            double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
-            double x0 = radarCenter.x + Math.cos(a0) * r, z0 = radarCenter.z + Math.sin(a0) * r;
-            double x1 = radarCenter.x + Math.cos(a1) * r, z1 = radarCenter.z + Math.sin(a1) * r;
-            CuboidRenderUtil.addCuboidWallSegment(buf, m, x0, z0, x1, z1, y0, y1, 0.08, 0.25f, 0.94f, 0.63f, al, 0f, false);
-        }
-        BufferUploader.drawWithShader(buf.end());
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+        event.getSubmitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(), (p, buf) -> {
+            Matrix4f m = p.pose();
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
+                double x0 = radarCenter.x + Math.cos(a0) * r, z0 = radarCenter.z + Math.sin(a0) * r;
+                double x1 = radarCenter.x + Math.cos(a1) * r, z1 = radarCenter.z + Math.sin(a1) * r;
+                CuboidRenderUtil.addCuboidWallSegment(buf, m, x0, z0, x1, z1, y0, y1, 0.08, 0.25f, 0.94f, 0.63f, al, 0f, false);
+            }
+        });
         pose.popPose();
     }
 }

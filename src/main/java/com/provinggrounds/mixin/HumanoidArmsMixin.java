@@ -1,16 +1,18 @@
 package com.provinggrounds.mixin;
 
+import com.provinggrounds.client.PgRenderStateKeys;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.Hitbox;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.network.ChuteSyncPacket;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemUseAnimation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -25,39 +27,35 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   2. 降落傘打開時雙手舉高抓住傘繩。
  */
 @Mixin(value = HumanoidModel.class, priority = 1500)
-public abstract class HumanoidArmsMixin {
+public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
 
-    @Inject(method = {
-        "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V",
-        "m_6973_(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V"
-    }, at = @At("TAIL"), remap = false)
-    private void provinggrounds$customPose(LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
-                                           float netHeadYaw, float headPitch, CallbackInfo ci) {
-        if (!(entity instanceof Player p)) return;
+    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
+    private void provinggrounds$customPose(T state, CallbackInfo ci) {
+        if (!(PgRenderStateKeys.resolve(state) instanceof Player p)) return;
         HumanoidModel<?> m = (HumanoidModel<?>) (Object) this;
         boolean chuteOpen = ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater();
 
         // 陸地趴下／站起過渡與爬行，或翻爬前方台階／牆面：直接使用與 Hitbox 相同的算式，徹底消除與 Hitbox 偏差
-        float pt = net.minecraft.client.Minecraft.getInstance().getFrameTime();
+        float pt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
         float climb = (!p.isInWater() && !p.isFallFlying() && !p.isSleeping()) ? WallClimb.progress(p, pt) : 0.0f;
-        if (!p.isInWater() && !p.isFallFlying() && !p.isSleeping() && (m.swimAmount > 0.0001f || climb > 0.0001f)) {
+        if (!p.isInWater() && !p.isFallFlying() && !p.isSleeping() && (state.swimAmount > 0.0001f || climb > 0.0001f)) {
             boolean stowed = WallClimb.isHandsStowed(p, pt);
             boolean holdsGun = !stowed && GunCompat.holdsGun(p);
             float aim = holdsGun ? GunCompat.aimProgress(p) : 0.0f;
-            UseAnim mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
-                ? p.getUseItem().getUseAnimation() : UseAnim.NONE;
-            UseAnim offUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND)
-                ? p.getUseItem().getUseAnimation() : UseAnim.NONE;
+            ItemUseAnimation mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
+                ? p.getUseItem().getUseAnimation() : ItemUseAnimation.NONE;
+            ItemUseAnimation offUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND)
+                ? p.getUseItem().getUseAnimation() : ItemUseAnimation.NONE;
 
             Hitbox.PoseInput input = new Hitbox.PoseInput(
-                m.crouching,
+                state.isCrouching,
                 false,
-                m.swimAmount,
-                netHeadYaw,
-                headPitch,
-                limbSwing,
-                limbSwingAmount,
-                m.attackTime,
+                state.swimAmount,
+                state.yRot,
+                state.xRot,
+                state.walkAnimationPos,
+                state.walkAnimationSpeed,
+                state.swingAnimation,
                 p.getMainArm() == HumanoidArm.RIGHT,
                 holdsGun,
                 aim,
@@ -82,7 +80,7 @@ public abstract class HumanoidArmsMixin {
 
         // 開傘中：雙手舉高抓傘繩（帶輕微風吹晃動）
         if (chuteOpen) {
-            float sway = (float) Math.sin(ageInTicks * 0.08f) * 0.05f;
+            float sway = (float) Math.sin(state.ageInTicks * 0.08f) * 0.05f;
             m.rightArm.xRot = (float) Math.PI + 0.15f + sway;
             m.leftArm.xRot = (float) Math.PI + 0.15f - sway;
             m.rightArm.yRot = 0f;
@@ -95,7 +93,7 @@ public abstract class HumanoidArmsMixin {
 
     private static void applyBatteryArmPose(Player p, HumanoidModel<?> m) {
         if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
-        int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
+        int elapsed = p.getUseItem().getUseDuration(p) - p.getUseItemRemainingTicks();
         float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 10.0f));
         boolean right = (p.getUsedItemHand() == InteractionHand.MAIN_HAND)
             == (p.getMainArm() == HumanoidArm.RIGHT);

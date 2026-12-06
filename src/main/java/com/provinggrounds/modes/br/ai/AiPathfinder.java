@@ -7,7 +7,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.DoorBlock;
@@ -100,7 +100,7 @@ final class AiPathfinder {
 
     private AiPathfinder(ServerLevel level, boolean breakGlass, boolean canProne, Map<BlockPos, Long> penalties) {
         this.level = level;
-        this.freeFall = !level.getGameRules().getBoolean(GameRules.RULE_FALL_DAMAGE);
+        this.freeFall = !level.getGameRules().get(GameRules.FALL_DAMAGE);
         this.breakGlass = breakGlass;
         this.canProne = canProne;
         this.penalties = penalties;
@@ -366,7 +366,7 @@ final class AiPathfinder {
         double from = n.cell.floor();
         if (!clear(x, from + 0.05, from + 1.8, z)) return; // 走不出去
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        int bottom = Math.max(level.getMinBuildHeight(), n.pos.getY() - 160);
+        int bottom = Math.max(level.getMinY(), n.pos.getY() - 160);
         for (int y = n.pos.getY() - 1; y > bottom; y--) {
             p.set(x, y, z);
             Cell c = cell(p.immutable());

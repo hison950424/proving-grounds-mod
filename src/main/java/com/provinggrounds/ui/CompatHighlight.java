@@ -6,16 +6,15 @@ import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGClientConfig;
 import com.provinggrounds.modes.br.Backpack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ContainerScreenEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +31,7 @@ import java.util.List;
  *   只在「來源物品、滑鼠所在格子或畫面內容（menu 的 stateId）」改變時重新計算，每幀只畫色塊。
  *   客戶端設定：compat_highlight_enabled、compat_highlight_color、compat_highlight_opacity。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class CompatHighlight {
 
     private static List<Slot> matches = List.of();
@@ -43,8 +42,8 @@ public final class CompatHighlight {
     private CompatHighlight() {}
 
     @SubscribeEvent
-    public static void onBackground(ContainerScreenEvent.Render.Background event) {
-        AbstractContainerScreen<?> screen = event.getContainerScreen();
+    public static void onBackground(ScreenEvent.Render.Background event) {
+        if (!(event.getScreen() instanceof AbstractContainerScreen<?> screen)) return;
         int color;
         try {
             if (!PGClientConfig.CLIENT.compatHighlightEnabled.get()) return;
@@ -52,7 +51,7 @@ public final class CompatHighlight {
         } catch (IllegalStateException e) {
             color = 0x66FFB300;
         }
-        Slot hovered = screen.getSlotUnderMouse();
+        Slot hovered = screen.getHoveredSlot();
         ItemStack source = hovered != null && hovered.hasItem() ? hovered.getItem() : screen.getMenu().getCarried();
         int slotKey = hovered != null && hovered.hasItem() ? hovered.index : -1;
         int state = screen.getMenu().getStateId();
@@ -64,8 +63,8 @@ public final class CompatHighlight {
             matches = compute(screen, hovered, source);
         }
         if (matches.isEmpty()) return;
-        GuiGraphics g = event.getGuiGraphics();
-        int left = screen.getGuiLeft(), top = screen.getGuiTop();
+        GuiGraphicsExtractor g = event.getGuiGraphics();
+        int left = screen.getLeftPos(), top = screen.getTopPos();
         for (Slot s : matches) {
             if (!s.isActive()) continue;
             g.fill(left + s.x, top + s.y, left + s.x + 16, top + s.y + 16, color);

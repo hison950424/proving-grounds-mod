@@ -1,28 +1,25 @@
 package com.provinggrounds.ui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.admin.AdminTools;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.item.AdminToolItem;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.joml.Matrix4f;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 
 import java.util.List;
 
@@ -32,7 +29,7 @@ import java.util.List;
  *   只畫玩家周圍 spawn_view_range（預設 64）格內的點，點很多時也不掉幀（每幀只送一批線段）。
  *   點位由伺服器只送給按下顯示的那位管理員；登出時清除。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class SpawnPointRenderer {
 
     private static volatile List<BlockPos> points = List.of();
@@ -60,8 +57,7 @@ public final class SpawnPointRenderer {
     }
 
     @SubscribeEvent
-    public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+    public static void onRender(SubmitCustomGeometryEvent event) {
         BlockPos fp = flashPos;
         long now = System.currentTimeMillis();
         if (fp != null && now > flashUntil) { flashPos = null; fp = null; }
@@ -81,7 +77,7 @@ public final class SpawnPointRenderer {
         }
 
         if (list.isEmpty() && fp == null && aimPlace == null && aimRemove == null) return;
-        Vec3 cam = event.getCamera().getPosition();
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
         double range;
         try {
             range = PGConfig.SERVER.adminSpawnViewRange.get();
@@ -98,50 +94,46 @@ public final class SpawnPointRenderer {
         if (near.isEmpty() && !blink && aimPlace == null && aimRemove == null) return;
 
         PoseStack pose = event.getPoseStack();
+        SubmitNodeCollector collector = event.getSubmitNodeCollector();
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
-        Matrix4f m = pose.last().pose();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
         // 1) 透視層：周圍黃色生成點 + 紅色準星鎖定刪除預覽框 + 剛刪除閃爍框
-        if (!near.isEmpty() || blink || aimRemove != null) {
-            RenderSystem.disableDepthTest();
-            BufferBuilder b = Tesselator.getInstance().getBuilder();
-            b.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
-            for (BlockPos p : near) {
-                box(b, m, p.getX() + 0.05f, p.getY() + 0.05f, p.getZ() + 0.05f, p.getX() + 0.95f, p.getY() + 0.95f, p.getZ() + 0.95f, YELLOW);
-            }
-            if (aimRemove != null) {
-                float x0 = aimRemove.getX() - 0.08f, y0 = aimRemove.getY() - 0.08f, z0 = aimRemove.getZ() - 0.08f;
-                float x1 = aimRemove.getX() + 1.08f, y1 = aimRemove.getY() + 1.08f, z1 = aimRemove.getZ() + 1.08f;
-                box(b, m, x0, y0, z0, x1, y1, z1, LOCK_RED);
-                crossX(b, m, x0, y0, z0, x1, z1, LOCK_RED);
-                crossX(b, m, x0, y1, z0, x1, z1, LOCK_RED);
-            }
-            if (blink) {
-                box(b, m, fp.getX() - 0.1f, fp.getY() - 0.1f, fp.getZ() - 0.1f, fp.getX() + 1.1f, fp.getY() + 1.1f, fp.getZ() + 1.1f, RED);
-            }
-            Tesselator.getInstance().end();
-            RenderSystem.enableDepthTest();
+        final BlockPos fAimRemove = aimRemove;
+        final BlockPos fFp = fp;
+        if (!near.isEmpty() || blink || fAimRemove != null) {
+            collector.submitCustomGeometry(pose, PgClientCompat.SEE_THROUGH_LINES, (p, vc) -> {
+                for (BlockPos bp : near) {
+                    PgClientCompat.addBoxLines(vc, p, bp.getX() + 0.05, bp.getY() + 0.05, bp.getZ() + 0.05,
+                        bp.getX() + 0.95, bp.getY() + 0.95, bp.getZ() + 0.95, YELLOW_RGB, 0.9f, 2f);
+                }
+                if (fAimRemove != null) {
+                    double x0 = fAimRemove.getX() - 0.08, y0 = fAimRemove.getY() - 0.08, z0 = fAimRemove.getZ() - 0.08;
+                    double x1 = fAimRemove.getX() + 1.08, y1 = fAimRemove.getY() + 1.08, z1 = fAimRemove.getZ() + 1.08;
+                    PgClientCompat.addBoxLines(vc, p, x0, y0, z0, x1, y1, z1, LOCK_RED_RGB, 1f, 2.5f);
+                    crossX(vc, p, x0, y0, z0, x1, z1, LOCK_RED_RGB, 1f);
+                    crossX(vc, p, x0, y1, z0, x1, z1, LOCK_RED_RGB, 1f);
+                }
+                if (blink && fFp != null) {
+                    PgClientCompat.addBoxLines(vc, p, fFp.getX() - 0.1, fFp.getY() - 0.1, fFp.getZ() - 0.1,
+                        fFp.getX() + 1.1, fFp.getY() + 1.1, fFp.getZ() + 1.1, RED_RGB, 1f, 2.5f);
+                }
+            });
         }
 
         // 2) 深度層：準星放置預覽框（新點位亮綠，已有點位橘色提醒）
         if (aimPlace != null) {
-            boolean exists = list.contains(aimPlace);
-            float[] col = exists ? EXISTS_ORANGE : PLACE_GREEN;
-            float x0 = aimPlace.getX() + 0.02f, y0 = aimPlace.getY() + 0.02f, z0 = aimPlace.getZ() + 0.02f;
-            float x1 = aimPlace.getX() + 0.98f, y1 = aimPlace.getY() + 0.98f, z1 = aimPlace.getZ() + 0.98f;
-            BufferBuilder b = Tesselator.getInstance().getBuilder();
-            b.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
-            box(b, m, x0, y0, z0, x1, y1, z1, col);
-            crossX(b, m, x0, y0, z0, x1, z1, col);
-            Tesselator.getInstance().end();
+            final BlockPos fAimPlace = aimPlace;
+            final boolean exists = list.contains(aimPlace);
+            collector.submitCustomGeometry(pose, RenderTypes.lines(), (p, vc) -> {
+                int rgb = exists ? EXISTS_ORANGE_RGB : PLACE_GREEN_RGB;
+                double x0 = fAimPlace.getX() + 0.02, y0 = fAimPlace.getY() + 0.02, z0 = fAimPlace.getZ() + 0.02;
+                double x1 = fAimPlace.getX() + 0.98, y1 = fAimPlace.getY() + 0.98, z1 = fAimPlace.getZ() + 0.98;
+                PgClientCompat.addBoxLines(vc, p, x0, y0, z0, x1, y1, z1, rgb, 0.95f, 2f);
+                crossX(vc, p, x0, y0, z0, x1, z1, rgb, 0.95f);
+            });
         }
 
-        RenderSystem.disableBlend();
         pose.popPose();
     }
 
@@ -152,27 +144,14 @@ public final class SpawnPointRenderer {
         return main.is(item) || off.is(item);
     }
 
-    private static final float[] YELLOW = { 0.91f, 0.82f, 0.38f, 0.9f }; // #E8D060
-    private static final float[] RED = { 1f, 0.2f, 0.2f, 1f };
-    private static final float[] PLACE_GREEN = { 0.25f, 0.95f, 0.45f, 0.95f };
-    private static final float[] EXISTS_ORANGE = { 1.0f, 0.62f, 0.15f, 0.95f };
-    private static final float[] LOCK_RED = { 1.0f, 0.22f, 0.22f, 1.0f };
+    private static final int YELLOW_RGB = 0xE8D060;
+    private static final int RED_RGB = 0xFF3333;
+    private static final int PLACE_GREEN_RGB = 0x40F273;
+    private static final int EXISTS_ORANGE_RGB = 0xFF9E26;
+    private static final int LOCK_RED_RGB = 0xFF3838;
 
-    private static void crossX(BufferBuilder b, Matrix4f m, float x0, float y, float z0, float x1, float z1, float[] col) {
-        float r = col[0], g = col[1], bl = col[2], a = col[3];
-        b.vertex(m, x0, y, z0).color(r, g, bl, a).endVertex();
-        b.vertex(m, x1, y, z1).color(r, g, bl, a).endVertex();
-        b.vertex(m, x1, y, z0).color(r, g, bl, a).endVertex();
-        b.vertex(m, x0, y, z1).color(r, g, bl, a).endVertex();
-    }
-
-    private static void box(BufferBuilder b, Matrix4f m, float x0, float y0, float z0, float x1, float y1, float z1, float[] col) {
-        float r = col[0], g = col[1], bl = col[2], a = col[3];
-        float[][] c = { { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 }, { x0, y1, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x0, y1, z1 } };
-        int[][] edges = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
-        for (int[] e : edges) {
-            b.vertex(m, c[e[0]][0], c[e[0]][1], c[e[0]][2]).color(r, g, bl, a).endVertex();
-            b.vertex(m, c[e[1]][0], c[e[1]][1], c[e[1]][2]).color(r, g, bl, a).endVertex();
-        }
+    private static void crossX(VertexConsumer vc, PoseStack.Pose p, double x0, double y, double z0, double x1, double z1, int rgb, float a) {
+        PgClientCompat.addLine(vc, p, x0, y, z0, x1, y, z1, rgb, a, 2f);
+        PgClientCompat.addLine(vc, p, x1, y, z0, x0, y, z1, rgb, a, 2f);
     }
 }

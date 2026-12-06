@@ -1,11 +1,14 @@
 package com.provinggrounds.ui;
 
-import net.minecraft.Util;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
@@ -50,7 +53,7 @@ public class PGButton extends AbstractButton {
     }
 
     @Override
-    public void onPress() {
+    public void onPress(InputWithModifiers input) {
         pressedAt = Util.getMillis();
         action.run();
     }
@@ -65,12 +68,12 @@ public class PGButton extends AbstractButton {
 
     /** 點到不能按的按鈕（例如不是管理員按「開始」）：低沉的「噗」聲，讓玩家知道按了但沒作用。 */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!active && visible && button == 0 && isMouseOver(mouseX, mouseY)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (!active && visible && event.button() == InputConstants.MOUSE_BUTTON_LEFT && isMouseOver(event.x(), event.y())) {
             playDeny();
             return false;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     /** 共用：一般點擊聲（選單名單、大地圖等自己畫的可點區域也用這個）。 */
@@ -86,7 +89,7 @@ public class PGButton extends AbstractButton {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         Font font = Minecraft.getInstance().font;
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
         boolean hover = active && isHoveredOrFocused();
@@ -94,12 +97,12 @@ public class PGButton extends AbstractButton {
         // 點擊縮放回饋：按下後 140ms 內從 0.95 回到 1.0
         long since = Util.getMillis() - pressedAt;
         float scale = since < PRESS_MS ? 0.95f + 0.05f * (since / (float) PRESS_MS) : 1f;
-        g.pose().pushPose();
+        g.pose().pushMatrix();
         if (scale < 1f) {
             float cx = x + w / 2f, cy = y + h / 2f;
-            g.pose().translate(cx, cy, 0);
-            g.pose().scale(scale, scale, 1);
-            g.pose().translate(-cx, -cy, 0);
+            g.pose().translate(cx, cy);
+            g.pose().scale(scale, scale);
+            g.pose().translate(-cx, -cy);
         }
 
         int bg = !active ? BG_DISABLED : hover ? BG_HOVER : BG;
@@ -115,16 +118,16 @@ public class PGButton extends AbstractButton {
         int tx = x + (w - textW) / 2;
         int ty = y + (h - 8) / 2;
         int color = active ? TEXT : TEXT_DIM;
-        if (spaced) drawSpaced(g, font, text, tx, ty, color); else g.drawString(font, text, tx, ty, color, false);
+        if (spaced) drawSpaced(g, font, text, tx, ty, color); else g.text(font, text, tx, ty, color, false);
 
         if (tag != null) {
             int tagW = font.width(tag);
-            g.drawString(font, tag, x + w - tagW - 6, ty, active ? ACCENT : TEXT_DIM, false);
+            g.text(font, tag, x + w - tagW - 6, ty, active ? ACCENT : TEXT_DIM, false);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    private static void roundedRect(GuiGraphics g, int x, int y, int w, int h, int color) {
+    private static void roundedRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         g.fill(x + 1, y, x + w - 1, y + h, color);
         g.fill(x, y + 1, x + 1, y + h - 1, color);
         g.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
@@ -136,10 +139,10 @@ public class PGButton extends AbstractButton {
         return Math.max(0, w - 1);
     }
 
-    static void drawSpaced(GuiGraphics g, Font font, String text, int x, int y, int color) {
+    static void drawSpaced(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color) {
         for (int i = 0; i < text.length(); i++) {
             String ch = String.valueOf(text.charAt(i));
-            g.drawString(font, ch, x, y, color, false);
+            g.text(font, ch, x, y, color, false);
             x += font.width(ch) + 1;
         }
     }

@@ -1,10 +1,12 @@
 package com.provinggrounds.modes.br;
 
+import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.AirStrafePhysics;
 import com.provinggrounds.network.BRStatePacket;
 import com.provinggrounds.special.SpecialHooks;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -12,12 +14,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.DistExecutor;
-
-import java.util.UUID;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
 /**
  * 檔案: BRMovement.java
@@ -31,7 +30,7 @@ import java.util.UUID;
  */
 public final class BRMovement {
 
-    private static final UUID SPEED_ID = UUID.fromString("6f3c1d2a-8b7e-4c55-9a1e-2b0d7c4e9f10");
+    private static final Identifier SPEED_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "br_speed");
 
     /** 原版重力與空氣阻力（每 tick）。 */
     private static final double GRAVITY = 0.08, DRAG = 0.98;
@@ -55,8 +54,8 @@ public final class BRMovement {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
         attr.removeModifier(SPEED_ID);
-        attr.addTransientModifier(new AttributeModifier(SPEED_ID, "pg_br_speed", targetMultiplier(player) - 1.0,
-            AttributeModifier.Operation.MULTIPLY_TOTAL));
+        attr.addTransientModifier(new AttributeModifier(SPEED_ID, targetMultiplier(player) - 1.0,
+            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     /**
@@ -69,7 +68,7 @@ public final class BRMovement {
         AttributeModifier cur = attr.getModifier(SPEED_ID);
         if (cur == null) return; // 還沒套用 BR 速度（例如飛機上之前）
         double want = targetMultiplier(player) - 1.0;
-        if (Math.abs(cur.getAmount() - want) > 1e-6) apply(player);
+        if (Math.abs(cur.amount() - want) > 1e-6) apply(player);
     }
 
     private static double targetMultiplier(ServerPlayer player) {
@@ -96,14 +95,14 @@ public final class BRMovement {
 
     // ── 倒地緩速（伺服器端） ─────────────────────────────────────────────────
 
-    private static final UUID DASH_ID = UUID.fromString("3a9e5c71-d4b2-4f08-b6c3-81e7a0d92f5b");
+    private static final Identifier DASH_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "br_mantle_dash");
 
     /** Z-03：攀爬取消衝刺，移速 +100%（與其他加成相乘，約 2.0 倍）。 */
     public static void applyDash(ServerPlayer player) {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
         attr.removeModifier(DASH_ID);
-        attr.addTransientModifier(new AttributeModifier(DASH_ID, "pg_br_mantle_dash", 1.0, AttributeModifier.Operation.MULTIPLY_TOTAL));
+        attr.addTransientModifier(new AttributeModifier(DASH_ID, 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     public static void removeDash(ServerPlayer player) {
@@ -111,14 +110,14 @@ public final class BRMovement {
         if (attr != null) attr.removeModifier(DASH_ID);
     }
 
-    private static final UUID DOWNED_ID = UUID.fromString("b1d4e7a3-2c5f-4e91-8a3d-6f0c9b2e1d47");
+    private static final Identifier DOWNED_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "br_downed");
 
     public static void applyDowned(ServerPlayer player) {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
         attr.removeModifier(DOWNED_ID);
-        attr.addTransientModifier(new AttributeModifier(DOWNED_ID, "pg_br_downed",
-            -PGConfig.SERVER.brDownedSpeedPenalty.get(), AttributeModifier.Operation.MULTIPLY_TOTAL));
+        attr.addTransientModifier(new AttributeModifier(DOWNED_ID,
+            -PGConfig.SERVER.brDownedSpeedPenalty.get(), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     public static void removeDowned(ServerPlayer player) {
@@ -136,7 +135,7 @@ public final class BRMovement {
     @SubscribeEvent
     public void onJump(LivingEvent.LivingJumpEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
-        if (!player.level().isClientSide) {
+        if (!player.level().isClientSide()) {
             if (player instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) {
                 if (!hasShrinkJump(ai)) {
                     double jh = GLOBAL_MAX_JUMP_HEIGHT;
@@ -166,7 +165,7 @@ public final class BRMovement {
             }
             adjustJump(player, jh);
         }
-        if (player.level().isClientSide && clientJumpTakeoffHook != null) {
+        if (player.level().isClientSide() && clientJumpTakeoffHook != null) {
             clientJumpTakeoffHook.accept(player);
         }
     }

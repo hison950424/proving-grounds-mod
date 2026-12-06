@@ -5,11 +5,11 @@ import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.config.PGClientConfig;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.settings.KeyModifier;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,7 +27,7 @@ import java.util.Map;
  *     原版玩家列表（原本 Tab）→ `（數字 1 左邊那個鍵）
  *   找不到的按鍵（例如沒裝 原生槍械）直接略過。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientKeyDefaults {
 
     private ClientKeyDefaults() {}
@@ -89,8 +89,8 @@ public final class ClientKeyDefaults {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (checked || event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
+        if (checked) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.options == null) return;
         checked = true;

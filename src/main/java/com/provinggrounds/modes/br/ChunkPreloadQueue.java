@@ -14,7 +14,6 @@ import java.util.*;
  */
 public final class ChunkPreloadQueue {
 
-    private static final TicketType<ChunkPos> TICKET = TicketType.create("pg_br_preload", Comparator.comparingLong(ChunkPos::toLong));
     /** 最多預熱幾個區塊（避免超大地圖吃光記憶體）。 */
     private static final int LIMIT = 3000;
 
@@ -35,7 +34,7 @@ public final class ChunkPreloadQueue {
                 for (int dz = -2; dz <= 2; dz++) chunks.add(new ChunkPos(cx + dx, cz + dz));
             }
         }
-        for (BlockPos p : points) chunks.add(new ChunkPos(p));
+        for (BlockPos p : points) chunks.add(ChunkPos.containing(p));
         for (ChunkPos c : chunks) {
             if (pending.size() >= LIMIT) break;
             pending.add(c);
@@ -45,14 +44,14 @@ public final class ChunkPreloadQueue {
     public void tick(int budget) {
         while (level != null && budget-- > 0 && !pending.isEmpty()) {
             ChunkPos c = pending.poll();
-            level.getChunkSource().addRegionTicket(TICKET, c, 0, c);
+            level.getChunkSource().addTicketWithRadius(TicketType.PLAYER_LOADING, c, 0);
             held.add(c);
         }
     }
 
     public void release() {
         if (level != null) {
-            for (ChunkPos c : held) level.getChunkSource().removeRegionTicket(TICKET, c, 0, c);
+            for (ChunkPos c : held) level.getChunkSource().removeTicketWithRadius(TicketType.PLAYER_LOADING, c, 0);
         }
         held.clear();
         pending.clear();

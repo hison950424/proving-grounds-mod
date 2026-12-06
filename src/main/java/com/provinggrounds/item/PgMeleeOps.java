@@ -19,7 +19,7 @@ public final class PgMeleeOps {
     /** 用主手武器揮擊目標；受飛撲鎖定與近戰攻擊距離限制。 */
     public static void swing(Player attacker, Entity target) {
         if (attacker == null || target == null || DiveLock.fireLocked(attacker)) return;
-        attacker.swing(InteractionHand.MAIN_HAND, true);
+        attacker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
         if (!MeleeReach.within(attacker, target, 0)) return;
         if (attacker instanceof ServerPlayer sp) {
             double dmg = 20.0;

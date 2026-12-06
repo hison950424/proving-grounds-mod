@@ -1,8 +1,8 @@
 package com.provinggrounds.modes.br.ai;
 
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.network.Connection;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 
@@ -24,5 +24,5 @@ public final class AiConnection extends Connection {
     public void send(Packet<?> packet) {}
 
     @Override
-    public void send(Packet<?> packet, @Nullable PacketSendListener listener) {}
+    public void send(Packet<?> packet, @Nullable ChannelFutureListener listener) {}
 }

@@ -64,7 +64,7 @@ final class AiVisibilityHelper {
      */
     @Nullable
     Spot findFirstVisibleHitboxPoint(ServerPlayer t) {
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         Vec3 eye = self.getEyePosition();
         Vec3 base = t.position();
         AABB box = t.getBoundingBox();

@@ -1,10 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +21,16 @@ import java.util.function.Supplier;
  */
 public record SyncPossessedTargetPacket(int targetId, String name, List<ItemStack> hotbar, ItemStack offhand, int selected,
                                         float health, float maxHealth, int armor, int loaded, int reserve,
-                                        boolean aiming, float aimingProgress, boolean reloading) {
+                                        boolean aiming, float aimingProgress, boolean reloading) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<SyncPossessedTargetPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "sync_possessed_target"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, SyncPossessedTargetPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), SyncPossessedTargetPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public static SyncPossessedTargetPacket clear() {
         return new SyncPossessedTargetPacket(-1, "", List.of(), ItemStack.EMPTY, 0, 0, 0, 0, -1, -1, false, 0f, false);
@@ -25,12 +38,12 @@ public record SyncPossessedTargetPacket(int targetId, String name, List<ItemStac
 
     public boolean isClear() { return targetId < 0; }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(targetId + 1);
         if (isClear()) return;
         buf.writeUtf(name, 32);
-        for (int i = 0; i < 9; i++) buf.writeItem(i < hotbar.size() ? hotbar.get(i) : ItemStack.EMPTY);
-        buf.writeItem(offhand);
+        for (int i = 0; i < 9; i++) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, i < hotbar.size() ? hotbar.get(i) : ItemStack.EMPTY);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, offhand);
         buf.writeByte(selected);
         buf.writeFloat(health);
         buf.writeFloat(maxHealth);
@@ -42,20 +55,21 @@ public record SyncPossessedTargetPacket(int targetId, String name, List<ItemStac
         buf.writeBoolean(reloading);
     }
 
-    public static SyncPossessedTargetPacket decode(FriendlyByteBuf buf) {
+    public static SyncPossessedTargetPacket decode(RegistryFriendlyByteBuf buf) {
         int id = buf.readVarInt() - 1;
         if (id < 0) return clear();
         String name = buf.readUtf(32);
         List<ItemStack> hotbar = new ArrayList<>(9);
-        for (int i = 0; i < 9; i++) hotbar.add(buf.readItem());
-        return new SyncPossessedTargetPacket(id, name, hotbar, buf.readItem(), buf.readByte(), buf.readFloat(), buf.readFloat(),
+        for (int i = 0; i < 9; i++) hotbar.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
+        return new SyncPossessedTargetPacket(id, name, hotbar, ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readByte(), buf.readFloat(), buf.readFloat(),
             buf.readVarInt(), buf.readVarInt() - 1, buf.readVarInt() - 1,
             buf.readBoolean(), buf.readFloat(), buf.readBoolean());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> PgDist.runClient(
             () -> () -> com.provinggrounds.client.PossessClientState.apply(this)));
-        ctx.get().setPacketHandled(true);
-    }
+}
+
+    public static void handle(SyncPossessedTargetPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

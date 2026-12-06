@@ -1,6 +1,9 @@
 package com.provinggrounds.modes.br;
 
+import com.provinggrounds.core.PgServerCompat;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,13 +27,13 @@ public final class SkydiveWings {
 
     private SkydiveWings() {}
 
-    public static ItemStack create() {
+    public static ItemStack create(HolderLookup.Provider registries) {
         ItemStack s = new ItemStack(Items.ELYTRA);
-        s.enchant(Enchantments.BINDING_CURSE, 1);
+        s.enchant(registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.BINDING_CURSE), 1);
         com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(s, TAG, true);
         com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(s, "Unbreakable", true);
         com.provinggrounds.data.helper.PgItemDataHelper.setInt(s, "HideFlags", 127);
-        s.setHoverName(Component.literal("跳傘鞘翅").withStyle(ChatFormatting.AQUA));
+        com.provinggrounds.data.helper.PgItemDataHelper.setCustomName(s, Component.literal("跳傘鞘翅").withStyle(ChatFormatting.AQUA));
         return s;
     }
 
@@ -49,23 +52,23 @@ public final class SkydiveWings {
             p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
             CompoundTag data = p.getPersistentData();
             if (data.contains(SAVED_CHEST)) { // 已經有暫存的（不應該發生）：舊的放回背包
-                ItemStack old = ItemStack.of(data.getCompound(SAVED_CHEST));
-                if (!p.getInventory().add(old) && !old.isEmpty()) p.drop(old, false);
+                ItemStack old = PgServerCompat.loadStack(p.registryAccess(), data.getCompoundOrEmpty(SAVED_CHEST));
+                if (!p.getInventory().add(old) && !old.isEmpty()) PgServerCompat.dropItem(p, old, false);
             }
-            data.put(SAVED_CHEST, moved.save(new CompoundTag()));
+            data.put(SAVED_CHEST, PgServerCompat.saveStack(p.registryAccess(), moved));
         }
-        p.setItemSlot(EquipmentSlot.CHEST, create());
+        p.setItemSlot(EquipmentSlot.CHEST, create(p.registryAccess()));
     }
 
     /** 把暫存的胸甲穿回去（胸甲欄有東西就放背包，放不下掉在腳邊）。 */
     private static void restoreChest(ServerPlayer p) {
         CompoundTag data = p.getPersistentData();
         if (!data.contains(SAVED_CHEST)) return;
-        ItemStack saved = ItemStack.of(data.getCompound(SAVED_CHEST));
+        ItemStack saved = PgServerCompat.loadStack(p.registryAccess(), data.getCompoundOrEmpty(SAVED_CHEST));
         data.remove(SAVED_CHEST);
         if (saved.isEmpty()) return;
         if (p.getItemBySlot(EquipmentSlot.CHEST).isEmpty()) p.setItemSlot(EquipmentSlot.CHEST, saved);
-        else if (!p.getInventory().add(saved) && !saved.isEmpty()) p.drop(saved, false);
+        else if (!p.getInventory().add(saved) && !saved.isEmpty()) PgServerCompat.dropItem(p, saved, false);
     }
 
     /** 移除身上（含背包、游標）所有翼裝。 */

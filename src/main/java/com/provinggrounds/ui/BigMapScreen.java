@@ -1,5 +1,6 @@
 package com.provinggrounds.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientLobbyData;
 import com.provinggrounds.client.ClientMapData;
@@ -11,9 +12,12 @@ import com.provinggrounds.network.MenuDataPacket;
 import com.provinggrounds.network.MenuRequestPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
 
@@ -91,11 +95,11 @@ public class BigMapScreen extends Screen {
         addRenderableWidget(new PGButton(mapX, 5, 60, 18, Tr.c("map.menu"), true, false, () -> {
             PGNetwork.sendToServer(new MenuRequestPacket());
             MainMenuScreen.openLobbyView();
-            Minecraft.getInstance().setScreen(new MainMenuScreen());
+            Minecraft.getInstance().gui.setScreen(new MainMenuScreen());
         }));
         // 比賽中也能調 HUD 版面（設定畫面關掉後回到大地圖）
         addRenderableWidget(new PGButton(mapX + 66, 5, 64, 18, Component.literal("HUD 設定"), false, false,
-            () -> Minecraft.getInstance().setScreen(new HudEditScreen(this))));
+            () -> Minecraft.getInstance().gui.setScreen(new HudEditScreen(this))));
 
         // 非對局中所有玩家都可以在上方工具列切換預覽任意一張大逃殺地圖
         if (!isInActiveBR()) {
@@ -123,7 +127,7 @@ public class BigMapScreen extends Screen {
 
     private boolean isAdmin() {
         Minecraft mc = Minecraft.getInstance();
-        return (mc.player != null && mc.player.hasPermissions(2))
+        return (mc.player != null && mc.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
             || (ClientMenuData.get() != null && ClientMenuData.get().isOp());
     }
 
@@ -222,9 +226,9 @@ public class BigMapScreen extends Screen {
     // ── 操作 ────────────────────────────────────────────────────────────────
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         ctxOpen = false;
-        if (!inMap(mx, my)) return super.mouseScrolled(mx, my, delta);
+        if (!inMap(mx, my)) return super.mouseScrolled(mx, my, scrollX, delta);
         double wx = viewX + (mx - mapX) / mapSize * span, wz = viewZ + (my - mapY) / mapSize * span;
         double newSpan = Math.max(48, Math.min(fullSpan, span * (delta > 0 ? 0.8 : 1.25)));
         viewX = wx - (mx - mapX) / mapSize * newSpan;
@@ -235,7 +239,9 @@ public class BigMapScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
         if (mapDropOpen) {
             MenuDataPacket menu = ClientMenuData.get();
             List<MenuDataPacket.MapEntry> maps = menu != null ? menu.maps() : List.of();
@@ -255,7 +261,7 @@ public class BigMapScreen extends Screen {
                 return true;
             }
             mapDropOpen = false;
-            if (super.mouseClicked(mx, my, button)) return true;
+            if (super.mouseClicked(event, doubleClick)) return true;
             return true;
         }
         if (ctxOpen) {
@@ -282,7 +288,7 @@ public class BigMapScreen extends Screen {
                             if (lb.name().equals(ctxNearestLabel)) { lx = lb.x(); lz = lb.z(); break; }
                         }
                     }
-                    Minecraft.getInstance().setScreen(new RegionLabelScreen(this, ctxMapId, lx, lz,
+                    Minecraft.getInstance().gui.setScreen(new RegionLabelScreen(this, ctxMapId, lx, lz,
                         ctxNearestLabel != null ? ctxNearestLabel : ""));
                     return true;
                 }
@@ -298,11 +304,11 @@ public class BigMapScreen extends Screen {
                 return true;
             }
             ctxOpen = false;
-            if (super.mouseClicked(mx, my, button)) return true;
+            if (super.mouseClicked(event, doubleClick)) return true;
             return inMap(mx, my);
         }
 
-        if (super.mouseClicked(mx, my, button)) return true;
+        if (super.mouseClicked(event, doubleClick)) return true;
         if (!inMap(mx, my)) return false;
         if (button == 1) {
             if (isAdmin()) openContextMenu(mx, my);
@@ -320,8 +326,9 @@ public class BigMapScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging && button == 0) {
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (dragging && event.button() == 0) {
+            double mx = event.x(), my = event.y();
             if (!dragMoved && Math.hypot(mx - pressX, my - pressY) <= CLICK_SLOP) return true;
             dragMoved = true;
             viewX -= dx / mapSize * span;
@@ -329,16 +336,16 @@ public class BigMapScreen extends Screen {
             clampView();
             return true;
         }
-        return super.mouseDragged(mx, my, button, dx, dy);
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        if (button == 0 && dragging && !dragMoved && inMap(mx, my)) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == 0 && dragging && !dragMoved && inMap(event.x(), event.y())) {
             ClientPing.markOnMap(viewX + (pressX - mapX) / mapSize * span, viewZ + (pressY - mapY) / mapSize * span);
         }
         dragging = false;
-        return super.mouseReleased(mx, my, button);
+        return super.mouseReleased(event);
     }
 
     private void clampView() {
@@ -353,11 +360,10 @@ public class BigMapScreen extends Screen {
     // ── 繪製 ────────────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (ClientMenuData.version() != seenMenuVer) {
             rebuildWidgets();
         }
-        renderBackground(g);
         boolean activeBR = isInActiveBR();
         MenuDataPacket.MapEntry lobbyMap = activeBR ? null : currentLobbyMap();
         ClientMapData.Image rawImg = MapRender.image();
@@ -407,9 +413,9 @@ public class BigMapScreen extends Screen {
             int pz = (int) Math.round(v.pz(tpWorldZ + 0.5));
             int ox = px - font.width("◆") / 2;
             for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
-                g.drawString(font, "◆", ox + d[0], pz - 4 + d[1], 0xFF000000, false);
+                g.text(font, "◆", ox + d[0], pz - 4 + d[1], 0xFF000000, false);
             }
-            g.drawString(font, "◆", ox, pz - 4, ACCENT, false);
+            g.text(font, "◆", ox, pz - 4, ACCENT, false);
         }
         g.disableScissor();
 
@@ -424,14 +430,14 @@ public class BigMapScreen extends Screen {
             int wz = ctxOpen ? tpWorldZ : (int) Math.floor(viewZ + (mouseY - mapY) / (double) mapSize * span);
             help = "X " + wx + "  Z " + wz + "｜" + help;
         }
-        g.drawString(font, help, (width - font.width(help)) / 2, mapY + mapSize + 5, TEXT_DIM, false);
-        super.render(g, mouseX, mouseY, partialTick);
+        g.text(font, help, (width - font.width(help)) / 2, mapY + mapSize + 5, TEXT_DIM, false);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
 
         if (ctxOpen) renderContextMenu(g, mouseX, mouseY);
         if (mapDropOpen) renderMapDropdown(g, mouseX, mouseY);
     }
 
-    private void renderMapDropdown(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderMapDropdown(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         MenuDataPacket menu = ClientMenuData.get();
         List<MenuDataPacket.MapEntry> maps = menu != null ? menu.maps() : List.of();
         if (maps.isEmpty()) return;
@@ -447,11 +453,11 @@ public class BigMapScreen extends Screen {
             if (sel) g.fill(dropX + 2, ry, dropX + dropW - 2, ry + CTX_ROW_H, 0x45E8D060);
             else if (hov) g.fill(dropX + 2, ry, dropX + dropW - 2, ry + CTX_ROW_H, 0x26FFFFFF);
             String label = font.plainSubstrByWidth("#" + m.id() + " " + (m.name().isBlank() ? "地圖" : m.name()), dropW - 14);
-            g.drawString(font, label, dropX + 7, ry + 5, sel ? ACCENT : (hov ? 0xFFFFFFFF : TEXT_DIM), false);
+            g.text(font, label, dropX + 7, ry + 5, sel ? ACCENT : (hov ? 0xFFFFFFFF : TEXT_DIM), false);
         }
     }
 
-    private void renderMapTitle(GuiGraphics g, String mainTitle, @Nullable String subTitle) {
+    private void renderMapTitle(GuiGraphicsExtractor g, String mainTitle, @Nullable String subTitle) {
         int sideSpace = mapX - 14;
         if (sideSpace >= 64) {
             int maxTextW = sideSpace - 12;
@@ -470,11 +476,11 @@ public class BigMapScreen extends Screen {
             g.fill(bx, by, bx + boxW, by + boxH, BG);
             int ty = by + 5;
             for (FormattedCharSequence line : mainLines) {
-                g.drawString(font, line, bx + 6, ty, ACCENT, false);
+                g.text(font, line, bx + 6, ty, ACCENT, false);
                 ty += 11;
             }
             for (FormattedCharSequence line : subLines) {
-                g.drawString(font, line, bx + 6, ty, TEXT_DIM, false);
+                g.text(font, line, bx + 6, ty, TEXT_DIM, false);
                 ty += 11;
             }
             return;
@@ -489,7 +495,7 @@ public class BigMapScreen extends Screen {
                 ? font.plainSubstrByWidth(fullTitle, Math.max(0, gapW - font.width("…"))) + "…"
                 : fullTitle;
             int tx = gapLeft + (gapW - font.width(clipped)) / 2;
-            g.drawString(font, clipped, tx, 10, ACCENT, false);
+            g.text(font, clipped, tx, 10, ACCENT, false);
         } else {
             int maxW = Math.max(16, mapSize - 12);
             String clipped = font.width(fullTitle) > maxW
@@ -499,11 +505,11 @@ public class BigMapScreen extends Screen {
             int bx = mapX + 4;
             int by = mapY + 4;
             g.fill(bx, by, bx + pillW, by + 13, 0xC00F141E);
-            g.drawString(font, clipped, bx + 4, by + 3, ACCENT, false);
+            g.text(font, clipped, bx + 4, by + 3, ACCENT, false);
         }
     }
 
-    private void renderContextMenu(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderContextMenu(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         g.fill(ctxX - 1, ctxY - 1, ctxX + ctxW + 1, ctxY + ctxH + 1, BORDER);
         g.fill(ctxX, ctxY, ctxX + ctxW, ctxY + ctxH, 0xF5121824);
         String[] labels = ctxLabels.toArray(new String[0]);
@@ -515,22 +521,22 @@ public class BigMapScreen extends Screen {
             int color = i == 0 ? (hovered ? 0xFFFFEA80 : ACCENT)
                 : i == last ? (hovered ? 0xFFFFFFFF : TEXT_DIM)
                 : (hovered ? 0xFFB0F0FF : 0xFF80D0F0);
-            g.drawString(font, labels[i], ctxX + 8, ry + 5, color, false);
+            g.text(font, labels[i], ctxX + 8, ry + 5, color, false);
         }
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 256 && (ctxOpen || mapDropOpen)) {
+    public boolean keyPressed(KeyEvent event) {
+        if (event.key() == InputConstants.KEY_ESCAPE && (ctxOpen || mapDropOpen)) {
             ctxOpen = false;
             mapDropOpen = false;
             return true;
         }
-        if (ClientModEvents.OPEN_MENU.matches(keyCode, scanCode)) {
+        if (ClientModEvents.OPEN_MENU.matches(event)) {
             onClose();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override

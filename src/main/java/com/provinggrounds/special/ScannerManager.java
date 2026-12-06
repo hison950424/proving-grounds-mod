@@ -10,10 +10,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.AbstractVillager;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.*;
 
@@ -23,7 +23,7 @@ import java.util.*;
  *   一般系列只有使用者看得到；爆破系列全場存活玩家都看得到，但「被偵測者的整支小隊」除外。
  *   被偵測者整隊（不論哪個型號）只收到一則不含座標與方向的警告文字。執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ScannerManager {
 
     private static final int DURATION_TICKS = 100;
@@ -43,14 +43,14 @@ public final class ScannerManager {
         LivingEntity nearest = null;
         double best = Double.MAX_VALUE;
         List<LivingEntity> candidates = new ArrayList<>(GlowManager.enemies(user));
-        for (LivingEntity t : Targets.all(user.serverLevel())) if (t instanceof AbstractVillager) candidates.add(t);
+        for (LivingEntity t : Targets.all(user.level())) if (t instanceof AbstractVillager) candidates.add(t);
         for (LivingEntity p : candidates) {
             if (p.level() != user.level() || !p.isAlive()) continue;
             double d = p.distanceToSqr(user);
             if (d < best) { best = d; nearest = p; }
         }
         if (nearest == null) return;
-        SCANS.add(new Scan(user.getUUID(), nearest.getUUID(), tier, blast, user.server.getTickCount() + DURATION_TICKS));
+        SCANS.add(new Scan(user.getUUID(), nearest.getUUID(), tier, blast, user.level().getServer().getTickCount() + DURATION_TICKS));
         if (nearest instanceof ServerPlayer sp) warnSquad(sp, blast);
     }
 
@@ -58,8 +58,8 @@ public final class ScannerManager {
     private static void warnSquad(ServerPlayer target, boolean blast) {
         Component text = Component.literal("警告：有隊友已被" + (blast ? "爆破偵測器" : "敵人偵測器") + "偵測！")
             .withStyle(ChatFormatting.GOLD);
-        int now = target.server.getTickCount();
-        for (ServerPlayer p : target.server.getPlayerList().getPlayers()) {
+        int now = target.level().getServer().getTickCount();
+        for (ServerPlayer p : target.level().getServer().getPlayerList().getPlayers()) {
             if (!sameSquad(p, target) || p.isSpectator()) continue;
             if (p instanceof AiPlayer ai) { // AI 只知道小隊暴露了、提高警覺
                 ai.scanAlert();
@@ -68,7 +68,7 @@ public final class ScannerManager {
             Integer until = WARNED.get(p.getUUID());
             if (until != null && now < until && until - now <= WARN_COOLDOWN) continue;
             WARNED.put(p.getUUID(), now + WARN_COOLDOWN);
-            p.displayClientMessage(text, true);
+            p.sendOverlayMessage(text);
         }
     }
 
@@ -92,7 +92,7 @@ public final class ScannerManager {
         if (SCANS.isEmpty()) return List.of();
         List<Reading> out = new ArrayList<>();
         for (Scan s : SCANS) {
-            LivingEntity t = Targets.find(viewer.serverLevel(), s.target());
+            LivingEntity t = Targets.find(viewer.level(), s.target());
             if (t == null || !visibleTo(s, viewer, t) || t == viewer || !t.isAlive() || t.isSpectator() || t.level() != viewer.level()) continue;
             double dx = t.getX() - viewer.getX(), dz = t.getZ() - viewer.getZ();
             double h = Math.sqrt(dx * dx + dz * dz);
@@ -110,8 +110,7 @@ public final class ScannerManager {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if ((SCANS.isEmpty() && SENT.isEmpty()) || server.getTickCount() % 2 != 0) return;
         SCANS.removeIf(s -> s.endTick() <= server.getTickCount());
@@ -122,7 +121,7 @@ public final class ScannerManager {
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<ScanSyncPacket.Entry> list = new ArrayList<>();
             for (Scan s : SCANS) {
-                LivingEntity t = Targets.find(viewer.serverLevel(), s.target());
+                LivingEntity t = Targets.find(viewer.level(), s.target());
                 if (t == null || !visibleTo(s, viewer, t) || !t.isAlive() || t.isSpectator() || t.level() != viewer.level()) continue;
                 list.add(new ScanSyncPacket.Entry(t.getX(), t.getY(), t.getZ(), s.tier(), s.blast()));
             }

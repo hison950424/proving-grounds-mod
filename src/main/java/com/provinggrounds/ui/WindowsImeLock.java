@@ -6,11 +6,12 @@ import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.win32.StdCallLibrary;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFWNativeWin32;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import org.lwjgl.sdl.SDLProperties;
+import org.lwjgl.sdl.SDLVideo;
 
 import java.util.Locale;
 
@@ -20,7 +21,7 @@ import java.util.Locale;
  *       其餘時候自動關閉並停用遊戲視窗的 IME（強制維持英文輸入法），避免玩家在移動或按 Shift/Ctrl 時誤觸輸入法切換。
  *       可透過 config/provinggrounds-client.toml 的 [gui] ime_lock_enabled_v1 開關（預設開）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class WindowsImeLock {
 
     private static final int IACE_DEFAULT = 0x0010;
@@ -44,13 +45,13 @@ public final class WindowsImeLock {
     private WindowsImeLock() {}
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !IS_WINDOWS || unsupported) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
+        if (!IS_WINDOWS || unsupported) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.getWindow() == null) return;
 
         boolean enabled = isEnabled();
-        boolean typing = !enabled || UiWalk.isTypingScreen(mc.screen);
+        boolean typing = !enabled || UiWalk.isTypingScreen(mc.gui.screen());
 
         if (typing) {
             if (imeDisabled) {
@@ -79,9 +80,11 @@ public final class WindowsImeLock {
         Imm32 lib = loadImm32();
         if (lib == null) return;
         try {
-            long glfwWin = mc.getWindow().getWindow();
-            if (glfwWin == 0L) return;
-            long hwndVal = GLFWNativeWin32.glfwGetWin32Window(glfwWin);
+            long sdlWin = mc.getWindow().handle();
+            if (sdlWin == 0L) return;
+            int props = SDLVideo.SDL_GetWindowProperties(sdlWin);
+            if (props == 0) return;
+            long hwndVal = SDLProperties.SDL_GetPointerProperty(props, SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
             if (hwndVal == 0L) return;
             Pointer hwnd = new Pointer(hwndVal);
             if (disable) {

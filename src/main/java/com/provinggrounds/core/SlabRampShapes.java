@@ -69,7 +69,7 @@ public final class SlabRampShapes {
     /** 取得方塊在目前周圍環境下的半磚平滑斜坡碰撞箱；不需斜面過渡時回傳 null。 */
     public static VoxelShape getRampShape(BlockGetter level, BlockPos pos, BlockState state) {
         if (level == null || pos == null || state == null) return null;
-        if (level.getBlockState(pos.above()).blocksMotion()) return null;
+        if (level.getBlockState(pos.above()).isSolid()) return null;
 
         Block block = state.getBlock();
         if (block instanceof SlabBlock && state.hasProperty(SlabBlock.TYPE)) {
@@ -116,10 +116,10 @@ public final class SlabRampShapes {
     private static boolean isLowerWalkableFloor(BlockGetter level, BlockPos pos, Direction dir) {
         BlockPos sidePos = pos.relative(dir);
         BlockState side = level.getBlockState(sidePos);
-        if (side.blocksMotion()) return false;
+        if (side.isSolid()) return false;
 
         BlockState below = level.getBlockState(sidePos.below());
-        if (!below.blocksMotion()) return false;
+        if (!below.isSolid()) return false;
         if (below.is(BlockTags.FENCES) || below.is(BlockTags.WALLS) || below.is(BlockTags.FENCE_GATES)) {
             return false;
         }
@@ -142,7 +142,7 @@ public final class SlabRampShapes {
     }
 
     private static boolean isEligibleFullBlock(BlockGetter level, BlockPos pos, BlockState state) {
-        if (!state.blocksMotion()) return false;
+        if (!state.isSolid()) return false;
         Block b = state.getBlock();
         if (b instanceof StairBlock
                 || b instanceof FenceBlock

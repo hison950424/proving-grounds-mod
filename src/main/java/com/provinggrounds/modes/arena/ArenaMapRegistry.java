@@ -4,9 +4,10 @@ import com.provinggrounds.ProvingGroundsMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -198,12 +199,18 @@ public class ArenaMapRegistry extends SavedData {
         }
     }
 
+    private static final SavedDataType<ArenaMapRegistry> TYPE = new SavedDataType<>(
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "arena_maps"),
+        ArenaMapRegistry::new,
+        CompoundTag.CODEC.xmap(ArenaMapRegistry::load, r -> r.save(new CompoundTag())),
+        null
+    );
+
     private final Map<String, ArenaMapDef> maps = new LinkedHashMap<>();
     private String activeId = DEFAULT_ID;
 
     public static ArenaMapRegistry get(MinecraftServer server) {
-        return server.overworld().getDataStorage()
-            .computeIfAbsent(ArenaMapRegistry::load, ArenaMapRegistry::new, FILE);
+        return server.overworld().getDataStorage().computeIfAbsent(TYPE);
     }
 
     public String activeId() {
@@ -259,13 +266,13 @@ public class ArenaMapRegistry extends SavedData {
 
     private static ArenaMapRegistry load(CompoundTag tag) {
         ArenaMapRegistry reg = new ArenaMapRegistry();
-        if (tag.contains("active", Tag.TAG_STRING)) {
-            reg.activeId = tag.getString("active");
+        if (tag.contains("active")) {
+            reg.activeId = tag.getStringOr("active", DEFAULT_ID);
         }
-        ListTag list = tag.getList("maps", Tag.TAG_COMPOUND);
+        ListTag list = tag.getListOrEmpty("maps");
         for (int i = 0; i < list.size(); i++) {
             try {
-                ArenaMapDef def = readMap(list.getCompound(i));
+                ArenaMapDef def = readMap(list.getCompoundOrEmpty(i));
                 if (def != null) reg.maps.put(def.id().toLowerCase(Locale.ROOT), def);
             } catch (Exception e) {
                 ProvingGroundsMod.LOGGER.warn("Failed to load arena map entry {}", i, e);
@@ -277,7 +284,6 @@ public class ArenaMapRegistry extends SavedData {
         return reg;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag) {
         tag.putString("active", activeId());
         ListTag list = new ListTag();
@@ -324,29 +330,29 @@ public class ArenaMapRegistry extends SavedData {
 
     @Nullable
     private static ArenaMapDef readMap(CompoundTag t) {
-        String id = t.getString("id");
-        String name = t.getString("name");
+        String id = t.getStringOr("id", "");
+        String name = t.getStringOr("name", "");
         if (id.isBlank()) return null;
-        BlockPos origin = new BlockPos(t.getInt("ox"), t.getInt("oy"), t.getInt("oz"));
-        int sx = t.getInt("sx"), sy = t.getInt("sy"), sz = t.getInt("sz");
-        int baseR = Math.max(2, t.getInt("baseR"));
-        int campR = Math.max(4, t.getInt("campR"));
-        boolean campSq = t.contains("campSq") ? t.getBoolean("campSq") : ObsidianBunkerBlueprint.MAP_ID.equalsIgnoreCase(id);
-        CampBounds redCamp = CampBounds.parseCsv(t.getString("campRed"), campR);
-        CampBounds blueCamp = CampBounds.parseCsv(t.getString("campBlue"), campR);
-        List<Vec3> red = readVecList(t.getList("red", Tag.TAG_COMPOUND));
-        List<Vec3> blue = readVecList(t.getList("blue", Tag.TAG_COMPOUND));
-        List<Vec3> chests = readVecList(t.getList("chests", Tag.TAG_COMPOUND));
-        List<Vec3> gk = readVecList(t.getList("gk", Tag.TAG_COMPOUND));
-        List<BlockPos[]> barriers = readBoxList(t.getList("barriers", Tag.TAG_COMPOUND));
+        BlockPos origin = new BlockPos(t.getIntOr("ox", 0), t.getIntOr("oy", 0), t.getIntOr("oz", 0));
+        int sx = t.getIntOr("sx", 0), sy = t.getIntOr("sy", 0), sz = t.getIntOr("sz", 0);
+        int baseR = Math.max(2, t.getIntOr("baseR", 2));
+        int campR = Math.max(4, t.getIntOr("campR", 4));
+        boolean campSq = t.contains("campSq") ? t.getBooleanOr("campSq", false) : ObsidianBunkerBlueprint.MAP_ID.equalsIgnoreCase(id);
+        CampBounds redCamp = CampBounds.parseCsv(t.getStringOr("campRed", ""), campR);
+        CampBounds blueCamp = CampBounds.parseCsv(t.getStringOr("campBlue", ""), campR);
+        List<Vec3> red = readVecList(t.getListOrEmpty("red"));
+        List<Vec3> blue = readVecList(t.getListOrEmpty("blue"));
+        List<Vec3> chests = readVecList(t.getListOrEmpty("chests"));
+        List<Vec3> gk = readVecList(t.getListOrEmpty("gk"));
+        List<BlockPos[]> barriers = readBoxList(t.getListOrEmpty("barriers"));
 
         List<DomPointDef> pts = new ArrayList<>();
-        ListTag ptTags = t.getList("points", Tag.TAG_COMPOUND);
+        ListTag ptTags = t.getListOrEmpty("points");
         for (int i = 0; i < ptTags.size(); i++) {
-            CompoundTag pt = ptTags.getCompound(i);
-            Vec3 c = readVec(pt.getCompound("c"));
-            BlockPos[] floor = pt.contains("floor", Tag.TAG_COMPOUND) ? readBox(pt.getCompound("floor")) : null;
-            pts.add(new DomPointDef(pt.getString("name"), c, pt.getInt("r"), floor));
+            CompoundTag pt = ptTags.getCompoundOrEmpty(i);
+            Vec3 c = readVec(pt.getCompoundOrEmpty("c"));
+            BlockPos[] floor = pt.contains("floor") ? readBox(pt.getCompoundOrEmpty("floor")) : null;
+            pts.add(new DomPointDef(pt.getStringOr("name", ""), c, pt.getIntOr("r", 0), floor));
         }
         return new ArenaMapDef(id, name.isBlank() ? id : name, origin, sx, sy, sz, baseR, campR, campSq,
             redCamp, blueCamp,
@@ -362,7 +368,7 @@ public class ArenaMapRegistry extends SavedData {
 
     private static List<Vec3> readVecList(ListTag list) {
         List<Vec3> out = new ArrayList<>(list.size());
-        for (int i = 0; i < list.size(); i++) out.add(readVec(list.getCompound(i)));
+        for (int i = 0; i < list.size(); i++) out.add(readVec(list.getCompoundOrEmpty(i)));
         return out;
     }
 
@@ -375,7 +381,7 @@ public class ArenaMapRegistry extends SavedData {
     }
 
     private static Vec3 readVec(CompoundTag t) {
-        return new Vec3(t.getDouble("x"), t.getDouble("y"), t.getDouble("z"));
+        return new Vec3(t.getDoubleOr("x", 0.0), t.getDoubleOr("y", 0.0), t.getDoubleOr("z", 0.0));
     }
 
     private static ListTag writeBoxList(List<BlockPos[]> list) {
@@ -386,7 +392,7 @@ public class ArenaMapRegistry extends SavedData {
 
     private static List<BlockPos[]> readBoxList(ListTag list) {
         List<BlockPos[]> out = new ArrayList<>(list.size());
-        for (int i = 0; i < list.size(); i++) out.add(readBox(list.getCompound(i)));
+        for (int i = 0; i < list.size(); i++) out.add(readBox(list.getCompoundOrEmpty(i)));
         return out;
     }
 
@@ -403,8 +409,8 @@ public class ArenaMapRegistry extends SavedData {
 
     private static BlockPos[] readBox(CompoundTag t) {
         return new BlockPos[] {
-            new BlockPos(t.getInt("x0"), t.getInt("y0"), t.getInt("z0")),
-            new BlockPos(t.getInt("x1"), t.getInt("y1"), t.getInt("z1"))
+            new BlockPos(t.getIntOr("x0", 0), t.getIntOr("y0", 0), t.getIntOr("z0", 0)),
+            new BlockPos(t.getIntOr("x1", 0), t.getIntOr("y1", 0), t.getIntOr("z1", 0))
         };
     }
 }

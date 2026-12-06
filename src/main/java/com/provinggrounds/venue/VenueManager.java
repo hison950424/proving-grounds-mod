@@ -5,6 +5,7 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -17,12 +18,12 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -35,11 +36,11 @@ import java.util.*;
  *   安全區（safe）玩家之間打不到；pvp 場地可以互相攻擊；respawn 場地死掉就在場內隨機重生。
  *   大逃殺的參賽者不能用場地選擇（對局結束回大廳時自動回到「大廳」）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class VenueManager {
 
     private static final Map<UUID, String> CURRENT = new HashMap<>();
-    private static final UUID HEALTH_MOD = UUID.fromString("8c2b6f1e-5d3a-4b7c-9e21-3f4a6b8d0c15");
+    private static final Identifier HEALTH_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "pg_venue_health");
 
     private VenueManager() {}
 
@@ -84,7 +85,7 @@ public final class VenueManager {
         List<Venue> list = visible();
         if (index < 0 || index >= list.size()) return;
         if (BattleRoyaleMode.get().isAliveParticipant(p.getUUID()) || com.provinggrounds.modes.arena.ArenaManager.isParticipant(p.getUUID())) {
-            p.displayClientMessage(Component.literal("對局中不能使用場地選擇").withStyle(ChatFormatting.RED), true);
+            p.sendOverlayMessage(Component.literal("對局中不能使用場地選擇").withStyle(ChatFormatting.RED));
             return;
         }
         enter(p, list.get(index), true);
@@ -94,7 +95,7 @@ public final class VenueManager {
     public static void enter(ServerPlayer p, Venue v, boolean announce) {
         Vec3 pos = v.points().get(p.getRandom().nextInt(v.points().size()));
         if (p.isPassenger()) p.stopRiding();
-        p.teleportTo(p.server.overworld(), pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
+        com.provinggrounds.core.PgServerCompat.teleport(p, p.level().getServer().overworld(), pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
         p.setGameMode(GameType.ADVENTURE);
         CURRENT.put(p.getUUID(), v.id());
         if (v.has("clear_all")) clearCombatItems(p, true);
@@ -102,7 +103,7 @@ public final class VenueManager {
         if (v.has("ammo")) giveAmmoBox(p);
         applyBuffs(p);
         if (announce) {
-            p.displayClientMessage(Component.literal("[" + v.name() + "] 已傳送").withStyle(ChatFormatting.GREEN), false);
+            p.sendSystemMessage(Component.literal("[" + v.name() + "] 已傳送").withStyle(ChatFormatting.GREEN));
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1f);
         }
     }
@@ -127,7 +128,7 @@ public final class VenueManager {
         if (attr != null) {
             attr.removeModifier(HEALTH_MOD);
             double extra = PGConfig.SERVER.venueMaxHealth.get() - attr.getBaseValue();
-            if (extra > 0) attr.addTransientModifier(new AttributeModifier(HEALTH_MOD, "pg_venue_health", extra, AttributeModifier.Operation.ADDITION));
+            if (extra > 0) attr.addTransientModifier(new AttributeModifier(HEALTH_MOD, extra, AttributeModifier.Operation.ADD_VALUE));
         }
         p.setHealth(p.getMaxHealth());
         p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
@@ -156,16 +157,16 @@ public final class VenueManager {
         if (box.isEmpty()) return;
         Inventory inv = p.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (ItemStack.isSameItemSameTags(inv.getItem(i), box)) return; // 已經有了
+            if (ItemStack.isSameItemSameComponents(inv.getItem(i), box)) return; // 已經有了
         }
-        if (!inv.add(box)) p.drop(box, false);
+        if (!inv.add(box)) com.provinggrounds.core.PgServerCompat.dropItem(p, box, false);
     }
 
     // ── 事件 ─────────────────────────────────────────────────────────────────
 
     /** 安全區：非大逃殺存活參賽者不受世界邊界傷害，且場地內除 PvP 區外玩家之間打不到。 */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onAttack(LivingAttackEvent event) {
+    public static void onAttack(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer victim)) return;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (event.getSource().is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)

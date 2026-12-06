@@ -40,7 +40,7 @@ final class AiHearing {
 
     void add(Kind kind, Vec3 pos) {
         if (brain.status.deaf || brain.status.blind) return; // 耳鳴聽不清
-        long now = self.server.getTickCount();
+        long now = self.level().getServer().getTickCount();
         sounds.removeIf(h -> now - h.tick() > KEEP);
         if (sounds.size() > 80) sounds.remove(0);
         sounds.add(new Heard(kind, pos, now));
@@ -204,7 +204,7 @@ final class AiHearing {
             && brain.mode() != SquadMode.SOLO) {
             brain.walkTo(focus.pos(), 6);
             brain.moving();
-            if (!self.serverLevel().canSeeSky(self.blockPosition().above())) brain.sprint = false; // 露天照常跑
+            if (!self.level().canSeeSky(self.blockPosition().above())) brain.sprint = false; // 露天照常跑
             brain.lookAt(at);
             return "朝聲源摸點";
         }

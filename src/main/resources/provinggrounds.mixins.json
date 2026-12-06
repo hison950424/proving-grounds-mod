@@ -43,7 +43,8 @@
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
     "GameRendererPossessMixin",
-    "MultiPlayerGameModeMixin"
+    "MultiPlayerGameModeMixin",
+    "ClientInputAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

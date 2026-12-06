@@ -21,11 +21,11 @@ import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -33,12 +33,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.storage.RegionFile;
+import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.io.DataInputStream;
@@ -63,14 +65,12 @@ import java.util.regex.Pattern;
  *   4. /pg map import cancel：中途取消（已經搬過去的區塊不會復原）。
  *   限制：生態域（草地顏色、天氣）不搬，用目的地原本的；只搬主世界（region 資料夾）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MapImporter {
 
     private static final String DIR = "map_imports";
     private static final int GRID = 5000, BUDGET_MS = 15;
     private static final Pattern REGION = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
-    private static final Codec<PalettedContainer<BlockState>> STATES = PalettedContainer.codecRW(
-        Block.BLOCK_STATE_REGISTRY, BlockState.CODEC, PalettedContainer.Strategy.SECTION_STATES, Blocks.AIR.defaultBlockState());
 
     private static final class Job {
         /** 一行匯入（/pg map import auto）：匯入完自動產生俯視圖。 */
@@ -104,7 +104,7 @@ public final class MapImporter {
             RegionFile rf = regions.get(key);
             if (rf == null) {
                 if (!Files.exists(p)) return null;
-                rf = new RegionFile(p, world.resolve(folder), false);
+                rf = new RegionFile(new RegionStorageInfo(name, Level.OVERWORLD, folder), p, world.resolve(folder), false);
                 regions.put(key, rf);
             }
             if (!rf.hasChunk(pos)) return null;
@@ -130,8 +130,8 @@ public final class MapImporter {
     // ── 每 tick 處理 ──
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || job == null) return;
+    public static void onTick(ServerTickEvent.Post event) {
+        if (job == null) return;
         Job j = job;
         ServerLevel level = event.getServer().overworld();
         long t0 = System.nanoTime(), limit = BUDGET_MS * 1_000_000L;
@@ -178,27 +178,29 @@ public final class MapImporter {
 
     /** 搬一個區塊。來源沒有這個區塊回傳 false（目的地那格就清成空氣）。 */
     private static boolean copyChunk(Job j, ServerLevel level, ChunkPos from) throws IOException {
-        ChunkPos to = new ChunkPos(from.x + j.dxChunks, from.z + j.dzChunks);
+        ChunkPos to = new ChunkPos(from.x() + j.dxChunks, from.z() + j.dzChunks);
         int dx = j.dxChunks * 16, dz = j.dzChunks * 16;
-        LevelChunk dest = level.getChunk(to.x, to.z);
+        LevelChunk dest = level.getChunk(to.x(), to.z());
 
         CompoundTag tag = j.read("region", from);
         Map<Integer, PalettedContainer<BlockState>> sections = new HashMap<>();
         ListTag blockEntities = new ListTag(), legacyEntities = new ListTag();
+        Codec<PalettedContainer<BlockState>> statesCodec = PalettedContainerFactory.create(level.registryAccess()).blockStatesContainerCodec();
         if (tag != null) {
-            tag = level.getChunkSource().chunkMap.upgradeChunkTag(Level.OVERWORLD, level::getDataStorage, tag, Optional.empty());
-            for (Tag t : tag.getList("sections", Tag.TAG_COMPOUND)) {
-                CompoundTag s = (CompoundTag) t;
-                if (!s.contains("block_states", Tag.TAG_COMPOUND)) continue;
-                STATES.parse(NbtOps.INSTANCE, s.getCompound("block_states")).result().ifPresent(c -> sections.put((int) s.getByte("Y"), c));
+            tag = level.getChunkSource().chunkMap.upgradeChunkTag(tag, -1);
+            for (Tag t : tag.getListOrEmpty("sections")) {
+                if (!(t instanceof CompoundTag s)) continue;
+                CompoundTag blockStates = s.getCompoundOrEmpty("block_states");
+                if (blockStates.isEmpty()) continue;
+                statesCodec.parse(NbtOps.INSTANCE, blockStates).result().ifPresent(c -> sections.put((int) s.getByteOr("Y", (byte) 0), c));
             }
-            blockEntities = tag.getList("block_entities", Tag.TAG_COMPOUND);
-            legacyEntities = tag.getList("entities", Tag.TAG_COMPOUND); // 1.17 以前的存檔，實體還在區塊資料裡
+            blockEntities = tag.getListOrEmpty("block_entities");
+            legacyEntities = tag.getListOrEmpty("entities"); // 1.17 以前的存檔，實體還在區塊資料裡
         }
 
         // 清掉目的地的方塊實體與實體（玩家除外）
         for (BlockPos p : new ArrayList<>(dest.getBlockEntities().keySet())) dest.removeBlockEntity(p);
-        AABB box = new AABB(to.getMinBlockX(), level.getMinBuildHeight(), to.getMinBlockZ(), to.getMaxBlockX() + 1, level.getMaxBuildHeight(), to.getMaxBlockZ() + 1);
+        AABB box = new AABB(to.getMinBlockX(), level.getMinY(), to.getMinBlockZ(), to.getMaxBlockX() + 1, level.getMaxY(), to.getMaxBlockZ() + 1);
         for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player))) e.discard();
 
         // 方塊：整個區塊從最低到最高照來源覆蓋
@@ -218,10 +220,10 @@ public final class MapImporter {
         Set<BlockPos> withData = new HashSet<>();
         for (Tag t : blockEntities) {
             CompoundTag be = ((CompoundTag) t).copy();
-            BlockPos pos = new BlockPos(be.getInt("x") + dx, be.getInt("y"), be.getInt("z") + dz);
+            BlockPos pos = new BlockPos(be.getIntOr("x", 0) + dx, be.getIntOr("y", 0), be.getIntOr("z", 0) + dz);
             be.putInt("x", pos.getX());
             be.putInt("z", pos.getZ());
-            BlockEntity loaded = BlockEntity.loadStatic(pos, dest.getBlockState(pos), be);
+            BlockEntity loaded = BlockEntity.loadStatic(pos, dest.getBlockState(pos), be, level.registryAccess());
             if (loaded != null) { dest.setBlockEntity(loaded); withData.add(pos); }
         }
         // 需要方塊實體、但來源沒有資料的方塊（少見）：建一個空的，避免箱子打不開
@@ -240,7 +242,7 @@ public final class MapImporter {
         }
 
         Heightmap.primeHeightmaps(dest, EnumSet.allOf(Heightmap.Types.class));
-        dest.setUnsaved(true);
+        dest.markUnsaved();
 
         // 實體（畫、物品展示框、盔甲架…）
         CompoundTag ent = j.read("entities", from);
@@ -248,14 +250,14 @@ public final class MapImporter {
         for (Tag t : legacyEntities) list.add((CompoundTag) t);
         if (ent != null) {
             int ver = NbtUtils.getDataVersion(ent, -1);
-            ent = DataFixTypes.ENTITY_CHUNK.update(DataFixers.getDataFixer(), ent, ver, SharedConstants.getCurrentVersion().getDataVersion().getVersion());
-            for (Tag t : ent.getList("Entities", Tag.TAG_COMPOUND)) list.add((CompoundTag) t);
+            ent = DataFixTypes.ENTITY_CHUNK.update(DataFixers.getDataFixer(), ent, ver, SharedConstants.getCurrentVersion().dataVersion().version());
+            for (Tag t : ent.getListOrEmpty("Entities")) list.add((CompoundTag) t);
         }
         for (CompoundTag e : list) {
             CompoundTag copy = e.copy();
             shiftEntity(copy, dx, dz);
-            if ("minecraft:player".equals(copy.getString("id"))) continue;
-            Entity spawned = EntityType.loadEntityRecursive(copy, level, en -> { en.setUUID(UUID.randomUUID()); return en; });
+            if ("minecraft:player".equals(copy.getStringOr("id", ""))) continue;
+            Entity spawned = EntityType.loadEntityRecursive(copy, level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.LOAD, false), en -> { en.setUUID(UUID.randomUUID()); return en; });
             if (spawned != null && level.tryAddFreshEntityWithPassengers(spawned)) j.entities++;
         }
 
@@ -273,23 +275,23 @@ public final class MapImporter {
 
     /** 實體位置往目的地平移（含騎乘的實體、掛在牆上的畫與展示框）。 */
     private static void shiftEntity(CompoundTag e, int dx, int dz) {
-        ListTag pos = e.getList("Pos", Tag.TAG_DOUBLE);
+        ListTag pos = e.getListOrEmpty("Pos");
         if (pos.size() == 3) {
             ListTag n = new ListTag();
-            n.add(DoubleTag.valueOf(pos.getDouble(0) + dx));
-            n.add(DoubleTag.valueOf(pos.getDouble(1)));
-            n.add(DoubleTag.valueOf(pos.getDouble(2) + dz));
+            n.add(DoubleTag.valueOf(pos.getDoubleOr(0, 0.0) + dx));
+            n.add(DoubleTag.valueOf(pos.getDoubleOr(1, 0.0)));
+            n.add(DoubleTag.valueOf(pos.getDoubleOr(2, 0.0) + dz));
             e.put("Pos", n);
         }
-        if (e.contains("TileX")) { e.putInt("TileX", e.getInt("TileX") + dx); e.putInt("TileZ", e.getInt("TileZ") + dz); }
+        if (e.contains("TileX")) { e.putInt("TileX", e.getIntOr("TileX", 0) + dx); e.putInt("TileZ", e.getIntOr("TileZ", 0) + dz); }
         e.remove("UUID");
-        for (Tag t : e.getList("Passengers", Tag.TAG_COMPOUND)) shiftEntity((CompoundTag) t, dx, dz);
+        for (Tag t : e.getListOrEmpty("Passengers")) shiftEntity((CompoundTag) t, dx, dz);
     }
 
     // ── 指令 ──
 
     public static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> command() {
-        return Commands.literal("import").requires(s -> s.hasPermission(2))
+        return Commands.literal("import").requires(com.provinggrounds.core.PgServerCompat::hasOp)
             .then(Commands.literal("info").then(Commands.argument("folder", StringArgumentType.string())
                 .executes(c -> info(c.getSource(), StringArgumentType.getString(c, "folder")))))
             .then(Commands.literal("start").then(Commands.argument("folder", StringArgumentType.string())
@@ -317,7 +319,7 @@ public final class MapImporter {
     /** map_imports/<folder>，不能跑出這個資料夾。 */
     @Nullable
     private static Path folder(CommandSourceStack src, String name) {
-        Path base = src.getServer().getServerDirectory().toPath().resolve(DIR).toAbsolutePath().normalize();
+        Path base = src.getServer().getServerDirectory().resolve(DIR).toAbsolutePath().normalize();
         Path p = base.resolve(name).normalize();
         if (!p.startsWith(base) || p.equals(base)) { src.sendFailure(Component.literal("資料夾名稱不對。")); return null; }
         if (!Files.isDirectory(p.resolve("region"))) {
@@ -361,12 +363,12 @@ public final class MapImporter {
                 if (!m.matches()) continue;
                 int rx = Integer.parseInt(m.group(1)), rz = Integer.parseInt(m.group(2));
                 files++;
-                try (RegionFile rf = new RegionFile(p, world.resolve("region"), false)) {
+                try (RegionFile rf = new RegionFile(new RegionStorageInfo("bounds", Level.OVERWORLD, "region"), p, world.resolve("region"), false)) {
                     for (int i = 0; i < 32; i++) for (int k = 0; k < 32; k++) {
                         ChunkPos cp = new ChunkPos(rx * 32 + i, rz * 32 + k);
                         if (!rf.hasChunk(cp)) continue;
                         count++;
-                        minX = Math.min(minX, cp.x); maxX = Math.max(maxX, cp.x); minZ = Math.min(minZ, cp.z); maxZ = Math.max(maxZ, cp.z);
+                        minX = Math.min(minX, cp.x()); maxX = Math.max(maxX, cp.x()); minZ = Math.min(minZ, cp.z()); maxZ = Math.max(maxZ, cp.z());
                     }
                 }
             }

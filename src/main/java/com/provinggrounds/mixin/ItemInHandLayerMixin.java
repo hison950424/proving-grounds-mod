@@ -1,16 +1,20 @@
 package com.provinggrounds.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.provinggrounds.client.PgRenderStateKeys;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.special.client.SpecialPreviewClient;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -23,29 +27,40 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   2. AX-03：第三人稱特殊道具預瞄期間，為主手換上實際拿著的特殊道具模型（只在客戶端）。
  */
 @Mixin(ItemInHandLayer.class)
-public abstract class ItemInHandLayerMixin {
+public abstract class ItemInHandLayerMixin<S extends ArmedEntityRenderState> {
 
-    @ModifyVariable(method = {
-        "renderArmWithItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-        "m_117184_(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"
-    }, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
-    private ItemStack provinggrounds$swapSpecialPreviewItem(ItemStack stack, LivingEntity entity, ItemStack orig,
-                                                            ItemDisplayContext ctx, HumanoidArm arm) {
-        if (entity instanceof Player p && arm == p.getMainArm()) {
+    @Unique
+    private static final ThreadLocal<ItemStackRenderState> provinggrounds$previewState =
+        ThreadLocal.withInitial(ItemStackRenderState::new);
+
+    @ModifyVariable(
+        method = "submitArmWithItem(Lnet/minecraft/client/renderer/entity/state/ArmedEntityRenderState;Lnet/minecraft/client/renderer/item/ItemStackRenderState;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
+        at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private ItemStackRenderState provinggrounds$swapSpecialPreviewItem(ItemStackRenderState itemState, S state,
+                                                                       ItemStackRenderState origState, ItemStack stack,
+                                                                       HumanoidArm arm) {
+        if (PgRenderStateKeys.resolve(state) instanceof Player p && arm == p.getMainArm()) {
             ItemStack preview = SpecialPreviewClient.remotePreviewStack(p.getId());
-            if (!preview.isEmpty()) return preview;
+            if (!preview.isEmpty()) {
+                ItemStackRenderState replacement = provinggrounds$previewState.get();
+                replacement.clear();
+                ItemDisplayContext ctx = arm == HumanoidArm.RIGHT
+                    ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                    : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
+                Minecraft.getInstance().getItemModelResolver().updateForLiving(replacement, preview, ctx, p);
+                return replacement;
+            }
         }
-        return stack;
+        return itemState;
     }
 
-    @Inject(method = {
-        "renderArmWithItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-        "m_117184_(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"
-    }, at = @At("HEAD"), cancellable = true, remap = false)
-    private void provinggrounds$hideWhileClimbing(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx,
-                                                  HumanoidArm arm, PoseStack poseStack, MultiBufferSource buf,
+    @Inject(
+        method = "submitArmWithItem(Lnet/minecraft/client/renderer/entity/state/ArmedEntityRenderState;Lnet/minecraft/client/renderer/item/ItemStackRenderState;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
+        at = @At("HEAD"), cancellable = true)
+    private void provinggrounds$hideWhileClimbing(S state, ItemStackRenderState item, ItemStack stack,
+                                                  HumanoidArm arm, PoseStack poseStack, SubmitNodeCollector collector,
                                                   int light, CallbackInfo ci) {
-        if (entity instanceof Player p && WallClimb.isHandsStowed(p)) {
+        if (PgRenderStateKeys.resolve(state) instanceof Player p && WallClimb.isHandsStowed(p)) {
             ci.cancel();
         }
     }

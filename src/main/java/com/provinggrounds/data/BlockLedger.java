@@ -6,19 +6,22 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.StainedGlassPaneBlock;
+import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.storage.TagValueInput;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -40,6 +43,11 @@ import java.util.function.Predicate;
 public class BlockLedger extends SavedData {
 
     public static final String FILE = "provinggrounds_glass";
+    private static final SavedDataType<BlockLedger> TYPE = new SavedDataType<>(
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, FILE),
+        BlockLedger::new,
+        CompoundTag.CODEC.xmap(BlockLedger::load, l -> l.save(new CompoundTag()))
+    );
 
     private record Entry(BlockState state, @Nullable CompoundTag blockEntity) {}
 
@@ -52,24 +60,23 @@ public class BlockLedger extends SavedData {
     @Nullable private static BlockLedger cached;
 
     public static BlockLedger get(MinecraftServer server) {
-        BlockLedger l = server.overworld().getDataStorage().computeIfAbsent(BlockLedger::load, BlockLedger::new, FILE);
+        BlockLedger l = server.overworld().getDataStorage().computeIfAbsent(TYPE);
         cached = l;
         return l;
     }
 
     private static BlockLedger load(CompoundTag tag) {
         BlockLedger l = new BlockLedger();
-        var lookup = BuiltInRegistries.BLOCK.asLookup();
-        ListTag list = tag.getList("broken", Tag.TAG_COMPOUND); // 舊版（只有玻璃）的格式也讀得到
+        ListTag list = tag.getListOrEmpty("broken"); // 舊版（只有玻璃）的格式也讀得到
         for (int i = 0; i < list.size(); i++) {
-            CompoundTag e = list.getCompound(i);
-            l.original.put(e.getLong("pos"), new Entry(NbtUtils.readBlockState(lookup, e.getCompound("state")),
-                e.contains("be") ? e.getCompound("be") : null));
+            CompoundTag e = list.getCompoundOrEmpty(i);
+            l.original.put(e.getLongOr("pos", 0L), new Entry(
+                NbtUtils.readBlockState(BuiltInRegistries.BLOCK, e.getCompoundOrEmpty("state")),
+                e.contains("be") ? e.getCompoundOrEmpty("be") : null));
         }
         return l;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag) {
         ListTag list = new ListTag();
         original.forEach((pos, en) -> {
@@ -157,7 +164,7 @@ public class BlockLedger extends SavedData {
     /** LevelSetBlockMixin：主世界的方塊即將被改成 newState。 */
     public static void beforeSet(Level level, BlockPos pos, BlockState newState) {
         Predicate<BlockPos> s = scope;
-        if (s == null || restoring || level.isClientSide || !(level instanceof ServerLevel sl) || sl.dimension() != Level.OVERWORLD) return;
+        if (s == null || restoring || level.isClientSide() || !(level instanceof ServerLevel sl) || sl.dimension() != Level.OVERWORLD) return;
         BlockLedger l = cached;
         if (l == null || !s.test(pos)) return;
         long key = pos.asLong();
@@ -165,7 +172,7 @@ public class BlockLedger extends SavedData {
         BlockState old = level.getBlockState(pos);
         if (isCrate(old) || isCrate(newState)) return; // 放物資箱、物資箱被打掉都不記錄
         BlockEntity be = level.getBlockEntity(pos);
-        l.original.put(key, new Entry(old, be != null ? be.saveWithFullMetadata() : null));
+        l.original.put(key, new Entry(old, be != null ? be.saveWithFullMetadata(sl.registryAccess()) : null));
         l.setDirty();
     }
 
@@ -177,7 +184,7 @@ public class BlockLedger extends SavedData {
         if (com.provinggrounds.core.PgGlassHelper.isBreakableTacticalGlass(state)) return true;
         Block b = state.getBlock();
         if (BuiltInRegistries.BLOCK.getKey(b).getPath().contains("glass")) return true;
-        return b instanceof AbstractGlassBlock || b instanceof StainedGlassPaneBlock || b instanceof IronBarsBlock
+        return b instanceof TransparentBlock || b instanceof StainedGlassPaneBlock || b instanceof IronBarsBlock
             || state.instrument() == NoteBlockInstrument.HAT;
     }
 
@@ -217,7 +224,7 @@ public class BlockLedger extends SavedData {
         List<Map.Entry<Long, Entry>> entries = new ArrayList<>(original.entrySet());
         entries.sort(Comparator.comparingLong(e -> {
             BlockPos p = BlockPos.of(e.getKey());
-            return ChunkPos.asLong(p.getX() >> 4, p.getZ() >> 4);
+            return ChunkPos.pack(p.getX() >> 4, p.getZ() >> 4);
         }));
         int restored = 0;
         restoring = true;
@@ -237,7 +244,10 @@ public class BlockLedger extends SavedData {
                 }
                 if (en.blockEntity() != null) {
                     BlockEntity be = level.getBlockEntity(pos);
-                    if (be != null) { be.load(en.blockEntity()); be.setChanged(); }
+                    if (be != null) {
+                        be.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), en.blockEntity()));
+                        be.setChanged();
+                    }
                 }
             }
             // 第二輪：重新計算形狀，讓玻璃片、柵欄、牆和它們的鄰居重新接起來

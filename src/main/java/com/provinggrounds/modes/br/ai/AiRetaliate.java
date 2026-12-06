@@ -101,8 +101,7 @@ final class AiRetaliate implements IAiTacticalModule {
         until = now + AiConfig.zoneTicks();
         smoked = false;
         thrown = false;
-        boolean armorGone = true;
-        for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armorGone = false;
+        boolean armorGone = !com.provinggrounds.core.PgServerCompat.hasAnyArmor(self);
         Vec3 cover = brain.support.findCoverNow(center);
         boolean coverNear = cover != null && cover.distanceToSqr(self.position()) <= 12 * 12;
         ItemStack gun = self.getMainHandItem();
@@ -233,8 +232,8 @@ final class AiRetaliate implements IAiTacticalModule {
         double swing = Math.sin(now * 0.12) * radius * 0.8;
         double x = center.x - to.z * swing, z = center.z + to.x * swing;
         BlockPos at = BlockPos.containing(x, center.y, z);
-        double ground = self.serverLevel().isLoaded(at)
-            ? self.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) : center.y;
+        double ground = self.level().isLoaded(at)
+            ? self.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) : center.y;
         double y = (now / 30) % 2 == 0 ? center.y + 1.4 : Math.min(ground + 1.4, center.y + 8);
         return new Vec3(x, y, z);
     }

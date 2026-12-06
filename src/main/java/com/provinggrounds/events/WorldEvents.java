@@ -6,11 +6,11 @@ import com.provinggrounds.data.MarkerScanJob;
 import com.provinggrounds.data.PlayerDataManager;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
 /**
  * 檔案: WorldEvents.java
@@ -54,8 +54,7 @@ public class WorldEvents {
 
     /** 每 tick 鉤子。遊戲模式邏輯在這裡分派（結算 END 狀態也要繼續 tick，才能清理與還原）。 */
     @SubscribeEvent
-    public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public void onServerTick(ServerTickEvent.Post event) {
         MarkerScanJob.tickCurrent(); // 舊箱子 marker 匯入／刪除（只在大廳啟動）
         com.provinggrounds.data.MapRenderJob.tickCurrent(); // 產生地圖俯視圖（只在大廳啟動）
         com.provinggrounds.data.MapRelightJob.tickCurrent(); // 大逃殺地圖光照重建（只在大廳或建圖中啟動）

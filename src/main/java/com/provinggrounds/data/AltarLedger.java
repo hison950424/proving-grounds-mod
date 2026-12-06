@@ -1,9 +1,12 @@
 package com.provinggrounds.data;
 
+import com.provinggrounds.ProvingGroundsMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -18,21 +21,24 @@ import java.util.Set;
 public class AltarLedger extends SavedData {
 
     public static final String FILE = "provinggrounds_altars";
+    private static final SavedDataType<AltarLedger> TYPE = new SavedDataType<>(
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, FILE),
+        AltarLedger::new,
+        CompoundTag.CODEC.xmap(AltarLedger::load, l -> l.save(new CompoundTag()))
+    );
 
     private final LinkedHashSet<BlockPos> entries = new LinkedHashSet<>();
 
     public static AltarLedger get(MinecraftServer server) {
-        return server.overworld().getDataStorage()
-            .computeIfAbsent(AltarLedger::load, AltarLedger::new, FILE);
+        return server.overworld().getDataStorage().computeIfAbsent(TYPE);
     }
 
     private static AltarLedger load(CompoundTag tag) {
         AltarLedger l = new AltarLedger();
-        for (long packed : tag.getLongArray("entries")) l.entries.add(BlockPos.of(packed));
+        for (long packed : tag.getLongArray("entries").orElse(new long[0])) l.entries.add(BlockPos.of(packed));
         return l;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag) {
         tag.putLongArray("entries", entries.stream().mapToLong(BlockPos::asLong).toArray());
         return tag;

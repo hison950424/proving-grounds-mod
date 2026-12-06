@@ -1,12 +1,14 @@
 package com.provinggrounds.data;
 
+import com.provinggrounds.ProvingGroundsMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongArrayTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -20,6 +22,11 @@ import java.util.*;
 public class MapRegistry extends SavedData {
 
     public static final String FILE = "provinggrounds_maps";
+    private static final SavedDataType<MapRegistry> TYPE = new SavedDataType<>(
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, FILE),
+        MapRegistry::createWithDefaults,
+        CompoundTag.CODEC.xmap(MapRegistry::load, r -> r.save(new CompoundTag()))
+    );
 
     public record RegionLabel(String name, double x, double z) {}
 
@@ -43,8 +50,7 @@ public class MapRegistry extends SavedData {
     private final TreeMap<Integer, BRMap> maps = new TreeMap<>();
 
     public static MapRegistry get(MinecraftServer server) {
-        return server.overworld().getDataStorage()
-            .computeIfAbsent(MapRegistry::load, MapRegistry::createWithDefaults, FILE);
+        return server.overworld().getDataStorage().computeIfAbsent(TYPE);
     }
 
     private static MapRegistry createWithDefaults() {
@@ -153,7 +159,6 @@ public class MapRegistry extends SavedData {
 
     // ── NBT ─────────────────────────────────────────────────────────────────
 
-    @Override
     public CompoundTag save(CompoundTag tag) {
         ListTag list = new ListTag();
         for (BRMap m : maps.values()) {
@@ -184,16 +189,16 @@ public class MapRegistry extends SavedData {
 
     private static MapRegistry load(CompoundTag tag) {
         MapRegistry r = new MapRegistry();
-        ListTag list = tag.getList("maps", Tag.TAG_COMPOUND);
+        ListTag list = tag.getListOrEmpty("maps");
         for (int i = 0; i < list.size(); i++) {
-            CompoundTag t = list.getCompound(i);
-            BRMap m = new BRMap(t.getInt("id"), t.getString("name"),
-                t.getDouble("cx"), t.getDouble("cz"), t.getDouble("radius"));
-            for (long l : t.getLongArray("points")) m.lootPoints.add(BlockPos.of(l));
-            ListTag lbls = t.getList("labels", Tag.TAG_COMPOUND);
+            CompoundTag t = list.getCompoundOrEmpty(i);
+            BRMap m = new BRMap(t.getIntOr("id", 0), t.getStringOr("name", ""),
+                t.getDoubleOr("cx", 0.0), t.getDoubleOr("cz", 0.0), t.getDoubleOr("radius", 0.0));
+            for (long l : t.getLongArray("points").orElse(new long[0])) m.lootPoints.add(BlockPos.of(l));
+            ListTag lbls = t.getListOrEmpty("labels");
             for (int j = 0; j < lbls.size(); j++) {
-                CompoundTag lt = lbls.getCompound(j);
-                m.labels.add(new RegionLabel(lt.getString("n"), lt.getDouble("x"), lt.getDouble("z")));
+                CompoundTag lt = lbls.getCompoundOrEmpty(j);
+                m.labels.add(new RegionLabel(lt.getStringOr("n", ""), lt.getDoubleOr("x", 0.0), lt.getDoubleOr("z", 0.0)));
             }
             r.maps.put(m.id, m);
         }

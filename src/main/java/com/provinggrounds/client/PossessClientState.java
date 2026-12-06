@@ -94,18 +94,20 @@ public final class PossessClientState {
         var inv = mc.player.getInventory();
         if (savedHotbar == null) {
             savedHotbar = new ItemStack[9];
-            for (int i = 0; i < 9; i++) savedHotbar[i] = inv.items.get(i).copy();
-            savedOffhand = inv.offhand.get(0).copy();
-            savedSelected = inv.selected;
+            for (int i = 0; i < 9; i++) savedHotbar[i] = inv.getNonEquipmentItems().get(i).copy();
+            savedOffhand = inv.getItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND).copy();
+            savedSelected = inv.getSelectedSlot();
         }
         // AB-03 差異式代理：只有內容真的變了才換掉那一格，避免每 tick 新物件讓第一人稱手持物重新「舉起」而上下抖動
         for (int i = 0; i < 9; i++) {
             ItemStack want = i < s.hotbar().size() ? s.hotbar().get(i) : ItemStack.EMPTY;
-            if (!sameStack(inv.items.get(i), want)) inv.items.set(i, want.copy());
+            if (!sameStack(inv.getNonEquipmentItems().get(i), want)) inv.getNonEquipmentItems().set(i, want.copy());
         }
-        if (!sameStack(inv.offhand.get(0), s.offhand())) inv.offhand.set(0, s.offhand().copy());
+        if (!sameStack(inv.getItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND), s.offhand())) {
+            inv.setItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND, s.offhand().copy());
+        }
         int sel = Math.max(0, Math.min(8, s.selected()));
-        if (inv.selected != sel) inv.selected = sel;
+        if (inv.getSelectedSlot() != sel) inv.setSelectedSlot(sel);
         // 瞄準進度每個客戶端 tick 往伺服器快照靠近（快照 2 tick 一次，這裡補間）
         float goal = s.aiming() ? Math.max(0.02f, s.aimingProgress()) : 0f;
         aimSmooth += (goal - aimSmooth) * 0.5f;
@@ -133,9 +135,9 @@ public final class PossessClientState {
         if (savedHotbar == null) return;
         if (mc.player != null) {
             var inv = mc.player.getInventory();
-            for (int i = 0; i < 9; i++) inv.items.set(i, savedHotbar[i]);
-            inv.offhand.set(0, savedOffhand);
-            inv.selected = savedSelected;
+            for (int i = 0; i < 9; i++) inv.getNonEquipmentItems().set(i, savedHotbar[i]);
+            inv.setItem(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND, savedOffhand);
+            inv.setSelectedSlot(savedSelected);
         }
         savedHotbar = null;
         aimSmooth = 0f;

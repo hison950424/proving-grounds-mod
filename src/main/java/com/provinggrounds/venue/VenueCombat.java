@@ -3,8 +3,9 @@ package com.provinggrounds.venue;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.arena.ArenaManager;
+import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -12,21 +13,21 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.event.entity.living.LivingExperienceDropEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.MobEffectEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -39,7 +40,7 @@ import java.util.*;
  *   - 其他安全區：照舊打不到（VenueManager.onAttack）。
  *   玩家走路換區時，依最近的場地座標（30 格內）更新所在場地。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class VenueCombat {
 
     private static final double AREA_RADIUS = 30;
@@ -87,25 +88,25 @@ public final class VenueCombat {
     // ── 訓練場：傷害歸零（最先跑，防彈與耐久才不會扣） ──
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onHurt(LivingHurtEvent event) {
+    public static void onHurt(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && inTraining(p) && harmless(event.getSource())) event.setAmount(0f);
     }
 
     /** 保險：有別的處理把傷害加回來時，扣血前再歸零。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onDamage(LivingDamageEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p && inTraining(p) && harmless(event.getSource())) event.setAmount(0f);
+    public static void onDamage(LivingDamageEvent.Pre event) {
+        if (event.getEntity() instanceof ServerPlayer p && inTraining(p) && harmless(event.getSource())) event.setNewDamage(0f);
     }
 
-    private static boolean negative(MobEffect effect) {
-        return effect.getCategory() == MobEffectCategory.HARMFUL;
+    private static boolean negative(Holder<MobEffect> effect) {
+        return effect.value().getCategory() == MobEffectCategory.HARMFUL;
     }
 
     /** 訓練場裡不吃閃光、耳鳴、減速、中毒等負面效果。 */
     @SubscribeEvent
     public static void onEffect(MobEffectEvent.Applicable event) {
         if (event.getEntity() instanceof ServerPlayer p && inTraining(p) && negative(event.getEffectInstance().getEffect())) {
-            event.setResult(Event.Result.DENY);
+            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
     }
 
@@ -146,10 +147,10 @@ public final class VenueCombat {
     // ── 所在區域與立刻重生 ──
 
     @SubscribeEvent
-    public static void onTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p) || p.tickCount % 10 != 0) return;
+    public static void onTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.tickCount % 10 != 0) return;
         if (!p.isAlive()) return;
-        if (free(p) && !p.isSpectator() && p.level() == p.server.overworld()) {
+        if (free(p) && !p.isSpectator() && p.level() == p.level().getServer().overworld()) {
             Venue near = nearest(p.position());
             if (near != null) VenueManager.setCurrent(p, near);
         }
@@ -163,7 +164,7 @@ public final class VenueCombat {
         if (want && IMMEDIATE.add(p.getUUID())) {
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, 1f));
         } else if (!want && IMMEDIATE.remove(p.getUUID())) { // 離開：改回伺服器的遊戲規則
-            boolean rule = p.level().getGameRules().getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
+            boolean rule = p.level().getGameRules().get(GameRules.IMMEDIATE_RESPAWN);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, rule ? 1f : 0f));
         }
     }

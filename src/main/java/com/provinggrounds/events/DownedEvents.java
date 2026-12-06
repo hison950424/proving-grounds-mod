@@ -5,16 +5,17 @@ import com.provinggrounds.modes.br.BRDowned;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.EntityMountEvent;
-import net.minecraftforge.event.entity.item.ItemTossEvent;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.living.LivingHealEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerContainerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
 /**
  * 檔案: DownedEvents.java
@@ -56,19 +57,12 @@ public class DownedEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (!downed(event.getEntity())) return;
-        event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.FAIL);
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAttack(AttackEntityEvent event) {
         if (downed(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public void onBreak(BlockEvent.BreakEvent event) {
+    public void onBreak(BreakBlockEvent event) {
         if (downed(event.getPlayer())) event.setCanceled(true);
     }
 
@@ -96,9 +90,9 @@ public class DownedEvents {
         ItemStack stack = event.getEntity().getItem();
         if (!stack.is(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get()) && !com.provinggrounds.item.ParachuteItem.is(stack)) return; // 擊退盾、降落傘不能丟
         event.setCanceled(true);
-        int slot = p.getInventory().selected;
+        int slot = p.getInventory().getSelectedSlot();
         if (p.getInventory().getItem(slot).isEmpty()) p.getInventory().setItem(slot, stack.copy());
-        else if (!p.getInventory().add(stack.copy())) p.spawnAtLocation(stack.copy());
+        else if (!p.getInventory().add(stack.copy())) com.provinggrounds.core.PgServerCompat.dropItem(p, stack.copy(), false);
         p.containerMenu.broadcastChanges();
     }
 

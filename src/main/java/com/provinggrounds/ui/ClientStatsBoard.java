@@ -82,7 +82,7 @@ public final class ClientStatsBoard {
 
     private static void actionBar(String s) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.player.displayClientMessage(Component.literal(s), true);
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(s));
     }
 
     @Nullable public static StatsPersonalPacket personal() { return personal; }

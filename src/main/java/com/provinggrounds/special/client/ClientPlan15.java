@@ -1,6 +1,8 @@
 package com.provinggrounds.special.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.network.SizeSyncPacket;
 import com.provinggrounds.special.ActionLock;
@@ -18,19 +20,20 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.RenderBlockScreenEffectEvent;
-import net.minecraftforge.client.event.RenderPlayerEvent;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.ExtractBlockScreenEffectEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -42,7 +45,7 @@ import java.util.UUID;
  *   高敏手感好（靈敏度倍率，不改玩家的設定值）、看地板、巨大化／縮小化的體型與畫面、暴雪、
  *   自瞄鎖頭、「欸伺服器卡了」的輸入封鎖與慣性滑行。全部看自己身上的效果，效果沒了就自動還原。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientPlan15 {
 
     /** 已經套用到實體上的體型倍率（用來知道誰要重新算碰撞箱）。 */
@@ -95,7 +98,7 @@ public final class ClientPlan15 {
 
     /** 高敏手感好：滑鼠轉動要乘上多少（等同把靈敏度調到 100%，但不動玩家的設定）。 */
     public static float turnScale(LocalPlayer p) {
-        if (p == null || !p.hasEffect(SpecialRegistry.HYPERSENSE.get())) return 1f;
+        if (p == null || !p.hasEffect(SpecialRegistry.HYPERSENSE)) return 1f;
         double s = Minecraft.getInstance().options.sensitivity().get();
         double now = Math.pow(s * 0.6 + 0.2, 3), max = Math.pow(0.8, 3);
         return (float) (max / now);
@@ -104,13 +107,16 @@ public final class ClientPlan15 {
     // ── 每 tick ──────────────────────────────────────────────────────────────
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
+    public static void onClientTickPre(ClientTickEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (event.phase == TickEvent.Phase.START) {
-            if (p != null && ActionLock.lagged(p)) eatKeys(mc);
-            return;
-        }
+        if (p != null && ActionLock.lagged(p)) eatKeys(mc);
+    }
+
+    @SubscribeEvent
+    public static void onClientTickPost(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
         if (p == null || mc.level == null) {
             clear();
             return;
@@ -118,7 +124,7 @@ public final class ClientPlan15 {
         boolean lagged = ActionLock.lagged(p);
         if (lagged && !wasLagged) { // 剛斷線：記下最後的移動方向與速度，關掉開著的畫面
             drift = lastStep.lengthSqr() > 0.64 ? lastStep.normalize().scale(0.8) : lastStep;
-            if (mc.screen != null && !allowedWhileLagged(mc.screen)) p.closeContainer();
+            if (mc.gui.screen() != null && !allowedWhileLagged(mc.gui.screen())) p.closeContainer();
             p.stopUsingItem();
             lagYaw = p.getYRot();
             lagPitch = p.getXRot();
@@ -140,7 +146,7 @@ public final class ClientPlan15 {
     }
 
     private static void tickBlizzard(Minecraft mc, LocalPlayer p) {
-        boolean on = p.hasEffect(SpecialRegistry.BLIZZARD.get());
+        boolean on = p.hasEffect(SpecialRegistry.BLIZZARD);
         blizzard = on ? Math.min(1f, blizzard + 0.05f) : Math.max(0f, blizzard - 0.05f);
         if (!on || mc.isPaused()) return;
         RandomSource r = p.getRandom();
@@ -161,12 +167,12 @@ public final class ClientPlan15 {
             p.xRotO = lagPitch;
             return;
         }
-        if (p.hasEffect(SpecialRegistry.FLOOR_LOCK.get())) {
+        if (p.hasEffect(SpecialRegistry.FLOOR_LOCK)) {
             p.setXRot(90f);
             p.xRotO = 90f;
             return;
         }
-        if (aimTarget < 0 || !p.hasEffect(SpecialRegistry.AIMBOT.get()) || !aiming(p)) return;
+        if (aimTarget < 0 || !p.hasEffect(SpecialRegistry.AIMBOT) || !aiming(p)) return;
         Entity t = p.level().getEntity(aimTarget);
         if (!(t instanceof LivingEntity l) || !l.isAlive()) return;
         Vec3 d = t.getEyePosition(partial).subtract(p.getEyePosition(partial));
@@ -184,15 +190,15 @@ public final class ClientPlan15 {
     private static boolean aiming(LocalPlayer p) {
         if (PgClientGunOps.aiming()) return true;
         if (!p.isUsingItem()) return false;
-        UseAnim a = p.getUseItem().getUseAnimation();
-        return a == UseAnim.BOW || a == UseAnim.CROSSBOW || a == UseAnim.SPYGLASS;
+        ItemUseAnimation a = p.getUseItem().getUseAnimation();
+        return a == ItemUseAnimation.BOW || a == ItemUseAnimation.CROSSBOW || a == ItemUseAnimation.SPYGLASS;
     }
 
     @SubscribeEvent
-    public static void onRenderTick(TickEvent.RenderTickEvent event) {
+    public static void onRenderTick(RenderFrameEvent.Pre event) {
         LocalPlayer p = Minecraft.getInstance().player;
-        if (event.phase != TickEvent.Phase.START || p == null || Minecraft.getInstance().isPaused()) return;
-        forceView(p, event.renderTickTime);
+        if (p == null || Minecraft.getInstance().isPaused()) return;
+        forceView(p, event.getPartialTick().getGameTimeDeltaPartialTick(true));
     }
 
     // ── 欸伺服器卡了：輸入封鎖 ────────────────────────────────────────────────
@@ -200,12 +206,7 @@ public final class ClientPlan15 {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onMovementInput(MovementInputUpdateEvent event) {
         if (!(event.getEntity() instanceof LocalPlayer p) || !ActionLock.lagged(p)) return;
-        var in = event.getInput();
-        in.forwardImpulse = 0;
-        in.leftImpulse = 0;
-        in.up = in.down = in.left = in.right = false;
-        in.jumping = false;
-        in.shiftKeyDown = false;
+        PgClientCompat.clearMovement(event.getInput(), true, false, true);
         // 照斷線前的方向與速度一直走
         p.setDeltaMovement(drift.x, p.getDeltaMovement().y, drift.z);
     }
@@ -226,22 +227,22 @@ public final class ClientPlan15 {
     public static void onMouse(InputEvent.MouseButton.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         // 只擋按下；放開要讓原版收到，才不會卡住
-        if (mc.player != null && mc.screen == null && event.getAction() == 1 && ActionLock.lagged(mc.player)) event.setCanceled(true);
+        if (mc.player != null && mc.gui.screen() == null && event.getAction() == InputConstants.PRESS && ActionLock.lagged(mc.player)) event.setCanceled(true);
     }
 
     // ── 體型：畫面 ────────────────────────────────────────────────────────────
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
-        float f = SpecialHooks.scaleOf(event.getEntity());
-        scaledPose = f != 1f;
+    public static void onRenderPlayerPre(RenderPlayerEvent.Pre<?> event) {
+        Float f = event.getRenderState().getRenderData(PgClientCompat.SCALE_KEY);
+        scaledPose = f != null && f != 1f;
         if (!scaledPose) return;
         event.getPoseStack().pushPose();
         event.getPoseStack().scale(f, f, f);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onRenderPlayerPost(RenderPlayerEvent.Post event) {
+    public static void onRenderPlayerPost(RenderPlayerEvent.Post<?> event) {
         if (!scaledPose) return;
         scaledPose = false;
         event.getPoseStack().popPose();
@@ -249,9 +250,9 @@ public final class ClientPlan15 {
 
     /** 巨人的頭在方塊裡時，不要整個畫面蓋成方塊貼圖。 */
     @SubscribeEvent
-    public static void onBlockOverlay(RenderBlockScreenEffectEvent event) {
+    public static void onBlockOverlay(ExtractBlockScreenEffectEvent event) {
         if ((SpecialHooks.isGiant(event.getPlayer()) || SpecialHooks.isEthereal(event.getPlayer()))
-                && event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.BLOCK) {
+                && event.getOverlayType() == ExtractBlockScreenEffectEvent.OverlayType.BLOCK) {
             event.setCanceled(true);
         }
     }
@@ -264,7 +265,6 @@ public final class ClientPlan15 {
         float far = event.getFarPlaneDistance(), near = event.getNearPlaneDistance();
         event.setFarPlaneDistance(far + (Math.min(far, 24f) - far) * blizzard);
         event.setNearPlaneDistance(near + (Math.min(near, 1f) - near) * blizzard);
-        event.setCanceled(true);
     }
 
     @SubscribeEvent

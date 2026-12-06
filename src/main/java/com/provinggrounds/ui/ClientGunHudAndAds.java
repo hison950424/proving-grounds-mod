@@ -3,6 +3,7 @@ package com.provinggrounds.ui;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientProneData;
+import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.gun.FireMode;
@@ -19,40 +20,40 @@ import com.provinggrounds.special.SpecialRegistry;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 
 /**
  * 檔案: ClientGunHudAndAds.java
  * 目的: 計畫書 47-05 / 47-06 客戶端換彈按鍵(R)、配件改裝快捷鍵(Z)、開鏡平滑 FOV 縮放、
  *   高倍鏡十字遮罩、動態身法準心與右下角槍枝彈藥 HUD。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGunHudAndAds {
 
     public static final KeyMapping RELOAD_KEY = new KeyMapping(
         "key.provinggrounds.reload",
         KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_R,
-        "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_R,
+        PgClientCompat.KEY_CATEGORY);
 
     public static final KeyMapping ATTACH_MENU_KEY = new KeyMapping(
         "key.provinggrounds.attachments",
         KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_Z,
-        "key.categories.provinggrounds");
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_Z,
+        PgClientCompat.KEY_CATEGORY);
 
     private static float adsSmooth;
     private static boolean prevServerAdsSent;
@@ -78,8 +79,7 @@ public final class ClientGunHudAndAds {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null) {
@@ -93,24 +93,24 @@ public final class ClientGunHudAndAds {
         boolean holdsGun = GunDataHelper.isNativeGun(held);
 
         while (RELOAD_KEY.consumeClick()) {
-            if (mc.screen == null && holdsGun && !ActionLock.blocksActions(player) && !DiveLock.weaponsLocked(player)) {
+            if (mc.gui.screen() == null && holdsGun && !ActionLock.blocksActions(player) && !DiveLock.weaponsLocked(player)) {
                 PGNetwork.sendToServer(new C2SStartReloadPacket());
             }
         }
 
         while (ATTACH_MENU_KEY.consumeClick()) {
-            if (mc.screen == null && holdsGun && !ActionLock.blocksActions(player)) {
-                mc.setScreen(new PgAttachmentScreen());
+            if (mc.gui.screen() == null && holdsGun && !ActionLock.blocksActions(player)) {
+                mc.gui.setScreen(new PgAttachmentScreen());
             }
         }
 
         boolean wantAds = holdsGun
-            && mc.screen == null
+            && mc.gui.screen() == null
             && mc.options.keyUse.isDown()
             && !ActionLock.blocksActions(player)
             && !DiveLock.weaponsLocked(player)
             && !GunDataHelper.isReloading(held)
-            && !player.hasEffect(SpecialRegistry.NO_ADS.get());
+            && !player.hasEffect(SpecialRegistry.NO_ADS);
 
         long nowMs = System.currentTimeMillis();
         if (wantAds != prevServerAdsSent || (wantAds && (nowMs - lastAdsRefreshMs) >= 150L)) {
@@ -125,8 +125,7 @@ public final class ClientGunHudAndAds {
     }
 
     @SubscribeEvent
-    public static void onRenderTick(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void onRenderTick(RenderFrameEvent.Pre event) {
         long now = System.nanoTime();
         double dtSec = lastRenderNs == 0 ? 0.016 : Math.min(0.05, (now - lastRenderNs) / 1.0e9);
         lastRenderNs = now;
@@ -160,13 +159,14 @@ public final class ClientGunHudAndAds {
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (stats == null) return;
         double fovMult = Mth.lerp(adsSmooth, 1.0, stats.adsFovMultiplier());
-        event.setFOV(event.getFOV() * fovMult);
+        event.setFOV((float) (event.getFOV() * fovMult));
     }
 
-    public static final IGuiOverlay OVERLAY = (gui, gfx, partialTick, sw, sh) -> {
+    public static final GuiLayer OVERLAY = (gfx, partialTick) -> {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
-        if (mc.options.hideGui || player == null || player.hasEffect(SpecialRegistry.HUD_JAM.get())) return;
+        if (mc.gui.hud.isHidden() || player == null || player.hasEffect(SpecialRegistry.HUD_JAM)) return;
+        int sw = gfx.guiWidth(), sh = gfx.guiHeight();
         ItemStack held = player.getMainHandItem();
         if (!GunDataHelper.isNativeGun(held)) return;
         WeaponDefinition def = GunDataHelper.resolveWeapon(held);
@@ -185,7 +185,7 @@ public final class ClientGunHudAndAds {
         renderWeaponStatusPanel(gfx, mc.font, player, held, def, stats, sw, sh);
     };
 
-    private static void renderDynamicCrosshair(GuiGraphics gfx, Player player, WeaponDefinition def,
+    private static void renderDynamicCrosshair(GuiGraphicsExtractor gfx, Player player, WeaponDefinition def,
                                                WeaponDefinition.EffectiveStats stats, int sw, int sh) {
         double spreadDeg = PgBulletBallistics.computeSpreadDeg(
             def, stats,
@@ -212,12 +212,12 @@ public final class ClientGunHudAndAds {
         fillOutlined(gfx, cx + gap + 1, cy, cx + gap + 1 + len, cy + 1, col, outline);
     }
 
-    private static void fillOutlined(GuiGraphics gfx, int x0, int y0, int x1, int y1, int col, int outline) {
+    private static void fillOutlined(GuiGraphicsExtractor gfx, int x0, int y0, int x1, int y1, int col, int outline) {
         gfx.fill(x0 - 1, y0 - 1, x1 + 1, y1 + 1, outline);
         gfx.fill(x0, y0, x1, y1, col);
     }
 
-    private static void renderHighPowerScopeMask(GuiGraphics gfx, int sw, int sh, float alphaFrac) {
+    private static void renderHighPowerScopeMask(GuiGraphicsExtractor gfx, int sw, int sh, float alphaFrac) {
         int a = Mth.clamp(Math.round(alphaFrac * 225.0f), 0, 225);
         int maskCol = (a << 24) | 0x05070B;
         int cx = sw / 2;
@@ -243,7 +243,7 @@ public final class ClientGunHudAndAds {
         }
     }
 
-    private static void renderWeaponStatusPanel(GuiGraphics gfx, Font font, Player player, ItemStack held,
+    private static void renderWeaponStatusPanel(GuiGraphicsExtractor gfx, Font font, Player player, ItemStack held,
                                                 WeaponDefinition def, WeaponDefinition.EffectiveStats stats, int sw, int sh) {
         int ammo = GunDataHelper.getAmmoCount(held);
         int maxMag = stats.magazineSize();
@@ -265,22 +265,22 @@ public final class ClientGunHudAndAds {
         if (font.width(name) > boxW - 12) {
             name = font.plainSubstrByWidth(name, boxW - 16) + "..";
         }
-        gfx.drawString(font, name, x + 6, y + 4, 0xFFE2E8F0, false);
+        gfx.text(font, name, x + 6, y + 4, 0xFFE2E8F0, false);
 
         int ammoColor = ammo == 0 ? 0xFFEF4444 : (ammo <= Math.max(1, maxMag / 4) ? 0xFFFACC15 : 0xFFFFFFFF);
         String ammoText = ammo + " / " + reserve;
-        gfx.drawString(font, ammoText, x + 6, y + 16, ammoColor, false);
+        gfx.text(font, ammoText, x + 6, y + 16, ammoColor, false);
 
         String modeTag = "[" + mode.zhLabel + "]";
         int modeW = font.width(modeTag);
-        gfx.drawString(font, modeTag, x + boxW - modeW - 6, y + 16, 0xFF38BDF8, false);
+        gfx.text(font, modeTag, x + boxW - modeW - 6, y + 16, 0xFF38BDF8, false);
 
         if (reloading) {
             int rem = GunDataHelper.getReloadRemainingTicks(held);
             int total = Math.max(1, GunDataHelper.getReloadTotalTicks(held));
             float pct = Mth.clamp(1.0f - (rem / (float) total), 0.0f, 1.0f);
             String label = GunDataHelper.isEmptyReload(held) ? "空倉換彈..." : "戰術換彈...";
-            gfx.drawString(font, label, x + 6, y + 29, 0xFFFACC15, false);
+            gfx.text(font, label, x + 6, y + 29, 0xFFFACC15, false);
             int barX = x + 6;
             int barY = y + 40;
             int barW = boxW - 12;

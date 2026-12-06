@@ -5,11 +5,10 @@ import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraftforge.event.entity.living.MobEffectEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * 檔案: SilentSync.java
@@ -18,19 +17,19 @@ import net.minecraftforge.network.PacketDistributor;
  *   效果加上／移除／到期時送給所有正在追蹤這個玩家的人；有人開始看到他時（StartTracking）也補送一次。
  *   客戶端收到後 hasEffect 就是 true，EntitySpecialMixin 依此不畫腳步粒子（隱形斗篷是原版隱形，本來就同步）。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class SilentSync {
 
     private SilentSync() {}
 
     private static boolean isSilent(MobEffectInstance e) {
-        return e != null && e.getEffect() == SpecialRegistry.SILENT.get();
+        return e != null && e.getEffect() == SpecialRegistry.SILENT;
     }
 
     @SubscribeEvent
     public static void onAdded(MobEffectEvent.Added event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !isSilent(event.getEffectInstance())) return;
-        PacketDistributor.TRACKING_ENTITY.with(() -> p).send(new ClientboundUpdateMobEffectPacket(p.getId(), event.getEffectInstance()));
+        p.level().getChunkSource().sendToTrackingPlayers(p, new ClientboundUpdateMobEffectPacket(p.getId(), event.getEffectInstance(), false));
     }
 
     @SubscribeEvent
@@ -44,13 +43,13 @@ public final class SilentSync {
     }
 
     private static void sendRemove(ServerPlayer p) {
-        PacketDistributor.TRACKING_ENTITY.with(() -> p).send(new ClientboundRemoveMobEffectPacket(p.getId(), SpecialRegistry.SILENT.get()));
+        p.level().getChunkSource().sendToTrackingPlayers(p, new ClientboundRemoveMobEffectPacket(p.getId(), SpecialRegistry.SILENT));
     }
 
     @SubscribeEvent
     public static void onStartTracking(PlayerEvent.StartTracking event) {
         if (!(event.getTarget() instanceof ServerPlayer target) || !(event.getEntity() instanceof ServerPlayer viewer)) return;
-        MobEffectInstance e = target.getEffect(SpecialRegistry.SILENT.get());
-        if (e != null) viewer.connection.send(new ClientboundUpdateMobEffectPacket(target.getId(), e));
+        MobEffectInstance e = target.getEffect(SpecialRegistry.SILENT);
+        if (e != null) viewer.connection.send(new ClientboundUpdateMobEffectPacket(target.getId(), e, false));
     }
 }

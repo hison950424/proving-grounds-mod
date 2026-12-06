@@ -1,11 +1,13 @@
 package com.provinggrounds.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.config.PGClientConfig;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.common.ForgeConfigSpec;
-import org.lwjgl.glfw.GLFW;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -235,7 +237,7 @@ public class HudEditScreen extends Screen {
         if (ny >= 0) texts.add(new Object[] { px + 10, ny + 4, "版面（位置、大小）在「版面」分頁", DIM });
     }
 
-    private void toggle(int[] i, String label, ForgeConfigSpec.BooleanValue v) {
+    private void toggle(int[] i, String label, ModConfigSpec.BooleanValue v) {
         int y = rowY(i[0]++);
         if (y < 0) return;
         boolean on = v.get();
@@ -247,7 +249,7 @@ public class HudEditScreen extends Screen {
         }));
     }
 
-    private void stepper(int[] i, String label, ForgeConfigSpec.DoubleValue v, double step, double min, double max, boolean percent) {
+    private void stepper(int[] i, String label, ModConfigSpec.DoubleValue v, double step, double min, double max, boolean percent) {
         int y = rowY(i[0]++);
         if (y < 0) return;
         double now = v.get();
@@ -263,7 +265,7 @@ public class HudEditScreen extends Screen {
         addRenderableWidget(plus);
     }
 
-    private void setDouble(ForgeConfigSpec.DoubleValue v, double value, double min, double max) {
+    private void setDouble(ModConfigSpec.DoubleValue v, double value, double min, double max) {
         v.set(Math.round(Math.max(min, Math.min(max, value)) * 100) / 100.0);
         v.save();
         rebuildWidgets();
@@ -294,11 +296,13 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
         if (Dropdown.mouseClicked(mx, my, height)) return true; // 下拉選單展開中
-        if (super.mouseClicked(mx, my, button)) return true;
+        if (super.mouseClicked(event, doubleClick)) return true;
         if (inPanel(mx, my)) {
-            if (button == 0 && tab == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT && tab == 0) {
                 for (Object[] h : labelHits) {
                     int x = (int) h[1], y = (int) h[2], w = (int) h[3];
                     if (mx >= x && mx < x + w && my >= y && my < y + BH) {
@@ -317,10 +321,10 @@ public class HudEditScreen extends Screen {
             rebuildWidgets();
             return false;
         }
-        if (button == 1) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             HudLayout.setEnabled(e, !HudLayout.enabled(e));
             PGButton.playClick(1.0f);
-        } else if (button == 0) {
+        } else if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             HudLayout.Box b = HudLayout.box(e, width, height);
             dragging = e;
             grabX = (int) mx - b.x();
@@ -332,8 +336,9 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging != null && button == 0) {
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        double mx = event.x(), my = event.y();
+        if (dragging != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             HudLayout.Box b = HudLayout.box(dragging, width, height);
             int x = (int) mx - grabX, y = (int) my - grabY;
             // 靠近畫面正中央（4 格內）時自動對齊
@@ -342,21 +347,21 @@ public class HudEditScreen extends Screen {
             HudLayout.moveTo(dragging, x, y, width, height);
             return true;
         }
-        return super.mouseDragged(mx, my, button, dx, dy);
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        if (dragging != null && button == 0) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (dragging != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             dragging = null;
             rebuildWidgets(); // 「重設」按鈕的狀態可能變了
             return true;
         }
-        return super.mouseReleased(mx, my, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (Dropdown.isOpen()) return Dropdown.mouseScrolled(delta);
         if (inPanel(mx, my)) {
             int max = Math.max(0, (tab == 0 ? layoutRowCount() : otherRows + 1) - visibleRows());
@@ -369,16 +374,17 @@ public class HudEditScreen extends Screen {
             step(e, delta > 0 ? 0.05f : -0.05f);
             return true;
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, delta);
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int mods) {
-        if (key == GLFW.GLFW_KEY_ESCAPE && Dropdown.isOpen()) { Dropdown.close(); return true; }
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_ESCAPE && Dropdown.isOpen()) { Dropdown.close(); return true; }
         if (selected != null) {
-            int d = (mods & GLFW.GLFW_MOD_SHIFT) != 0 ? 5 : 1;
-            int dx = key == GLFW.GLFW_KEY_LEFT ? -d : key == GLFW.GLFW_KEY_RIGHT ? d : 0;
-            int dy = key == GLFW.GLFW_KEY_UP ? -d : key == GLFW.GLFW_KEY_DOWN ? d : 0;
+            int d = event.hasShiftDown() ? 5 : 1;
+            int dx = key == InputConstants.KEY_LEFT ? -d : key == InputConstants.KEY_RIGHT ? d : 0;
+            int dy = key == InputConstants.KEY_UP ? -d : key == InputConstants.KEY_DOWN ? d : 0;
             if (dx != 0 || dy != 0) {
                 HudLayout.Box b = HudLayout.box(selected, width, height);
                 HudLayout.moveTo(selected, b.x() + dx, b.y() + dy, width, height);
@@ -386,13 +392,13 @@ public class HudEditScreen extends Screen {
                 return true;
             }
         }
-        return super.keyPressed(key, scan, mods);
+        return super.keyPressed(event);
     }
 
     @Override
     public void onClose() {
         HudLayout.save();
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     @Override
@@ -404,10 +410,13 @@ public class HudEditScreen extends Screen {
     @Override
     public boolean isPauseScreen() { return false; }
 
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {}
+
     // ── 繪製 ────────────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         // 不畫全螢幕暗底：要看得到後面真正的 HUD；只把畫面稍微壓暗，方框比較清楚
         g.fill(0, 0, width, height, 0x40000000);
         // 畫面正中央的對齊線（拖曳時）
@@ -419,14 +428,14 @@ public class HudEditScreen extends Screen {
             // 側邊面板
             g.fill(px - 1, py - 1, px + PW + 1, py + ph + 1, BORDER);
             g.fill(px, py, px + PW, py + ph, BG);
-            g.drawString(font, "HUD 介面設定", px + 10, py + 7, ACCENT, false);
+            g.text(font, "HUD 介面設定", px + 10, py + 7, ACCENT, false);
             g.fill(px + 8, py + 38, px + PW - 8, py + 39, BORDER);
             g.fill(px + 8, listBottom + 2, px + PW - 8, listBottom + 3, BORDER);
             for (Object[] t : texts) {
                 String s = (String) t[2];
                 int x = (int) t[0];
                 if (t.length > 4) x += ((int) t[4] - font.width(s)) / 2; // 置中在指定寬度
-                g.drawString(font, s, x, (int) t[1], (int) t[3], false);
+                g.text(font, s, x, (int) t[1], (int) t[3], false);
             }
             int total = tab == 0 ? layoutRowCount() : otherRows + 1;
             if (total > visibleRows()) {
@@ -437,38 +446,38 @@ public class HudEditScreen extends Screen {
                 g.fill(px + PW - 4, barY, px + PW - 2, barY + barH, ACCENT);
             }
         }
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g, mouseX, mouseY, partial);
         Dropdown.render(g, font, mouseX, mouseY, height); // 下拉選單畫在最上層
 
         // 下方操作說明（面板另一側的畫面底部；面板收起時置中）
         String help = "拖曳移動｜滾輪縮放｜右鍵顯示／隱藏｜方向鍵微調";
         int hx = panelCollapsed ? (width - font.width(help)) / 2 : (panelRight ? 8 : width - font.width(help) - 8);
-        g.drawString(font, help, hx, height - 12, DIM, true);
+        g.text(font, help, hx, height - 12, DIM, true);
     }
 
-    private void drawElement(GuiGraphics g, HudLayout.El e, boolean selectedNow, boolean hover) {
+    private void drawElement(GuiGraphicsExtractor g, HudLayout.El e, boolean selectedNow, boolean hover) {
         HudLayout.Box b = HudLayout.box(e, width, height);
         boolean on = HudLayout.enabled(e);
         int fill = !on ? 0x30000000 : selectedNow ? 0x70202A3A : hover ? 0x60202A3A : 0x50101820;
         int edge = selectedNow ? ACCENT : hover ? 0xFFFFFFFF : on ? 0xA0A0A8B8 : 0x606A7384;
         g.fill(b.x(), b.y(), b.x() + b.w(), b.y() + b.h(), fill);
-        g.renderOutline(b.x(), b.y(), b.w(), b.h(), edge);
+        g.outline(b.x(), b.y(), b.w(), b.h(), edge);
 
         // 範例內容：以元件自己的縮放畫，大小跟真正的 HUD 一樣
         float s = HudLayout.scale(e);
         String[] lines = sample(e);
         g.enableScissor(b.x(), b.y(), b.x() + b.w(), b.y() + b.h());
-        g.pose().pushPose();
-        g.pose().translate(b.x(), b.y(), 0);
-        g.pose().scale(s, s, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(b.x(), b.y());
+        g.pose().scale(s, s);
         int innerW = Math.round(b.w() / s), innerH = Math.round(b.h() / s);
         int lh = 10, startY = Math.max(2, (innerH - lines.length * lh) / 2 + 1);
         int color = on ? 0xE0FFFFFF : 0x806A7384;
         for (int i = 0; i < lines.length; i++) {
             int tw = font.width(lines[i]);
-            g.drawString(font, lines[i], (innerW - tw) / 2, startY + i * lh, color, false);
+            g.text(font, lines[i], (innerW - tw) / 2, startY + i * lh, color, false);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
         g.disableScissor();
 
         // 名稱與大小（方框外面上方；放不下就放在方框裡的下方）
@@ -477,7 +486,7 @@ public class HudEditScreen extends Screen {
             int ty = b.y() - 10 >= 0 ? b.y() - 10 : b.y() + b.h() + 2;
             int tx = Math.max(0, Math.min(width - font.width(tag), b.x()));
             g.fill(tx - 1, ty - 1, tx + font.width(tag) + 1, ty + 9, 0xC0000000);
-            g.drawString(font, tag, tx, ty, selectedNow ? ACCENT : on ? TEXT : OFF, false);
+            g.text(font, tag, tx, ty, selectedNow ? ACCENT : on ? TEXT : OFF, false);
         }
     }
 

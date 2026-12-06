@@ -16,10 +16,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -38,7 +38,7 @@ import java.util.UUID;
  *         蹲下脫離（相機回到自己）同一個 tick 內送進跑酷塔，任何路徑都不會停在自由飛行。
  * 執行者：伺服器。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class SpectatorPossessManager {
 
     private static final int SYNC_EVERY = 2;
@@ -61,8 +61,7 @@ public final class SpectatorPossessManager {
     // ── 同步 ────────────────────────────────────────────────────────────────
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (!SESSIONS.isEmpty()) tickSessions(server);
         if (server.getTickCount() % SYNC_EVERY != 0) return;
@@ -96,7 +95,7 @@ public final class SpectatorPossessManager {
         float aimP = gun ? Math.max(0f, Math.min(1f, com.provinggrounds.compat.GunCompat.aimProgress(t))) : 0f;
         boolean aiming = aimP > 0.02f;
         boolean reloading = gun && com.provinggrounds.compat.GunCompat.isReloading(t);
-        return new SyncPossessedTargetPacket(t.getId(), t.getGameProfile().getName(), hotbar, t.getOffhandItem().copy(), inv.selected,
+        return new SyncPossessedTargetPacket(t.getId(), t.getGameProfile().name(), hotbar, t.getOffhandItem().copy(), inv.getSelectedSlot(),
             t.getHealth(), t.getMaxHealth(), t.getArmorValue(), loaded, reserve, aiming, aimP, reloading);
     }
 
@@ -112,7 +111,7 @@ public final class SpectatorPossessManager {
     private static List<ServerPlayer> aliveMates(ServerPlayer p) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         List<ServerPlayer> out = new ArrayList<>();
-        for (ServerPlayer o : p.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer o : p.level().getServer().getPlayerList().getPlayers()) {
             if (o == p || !o.isAlive() || !br.isAliveParticipant(o.getUUID())) continue;
             if (TeamManager.get().isSameTeam(p.getUUID(), o.getUUID())) out.add(o);
         }
@@ -131,7 +130,7 @@ public final class SpectatorPossessManager {
         p.setGameMode(GameType.SPECTATOR);
         p.setCamera(mate);
         notifyState(p, STATE_WATCH);
-        p.displayClientMessage(Component.literal("正在觀看：" + mate.getGameProfile().getName() + "（按 M 切換隊友或前往跑酷塔）").withStyle(ChatFormatting.AQUA), true);
+        p.sendOverlayMessage(Component.literal("正在觀看：" + mate.getGameProfile().name() + "（按 M 切換隊友或前往跑酷塔）").withStyle(ChatFormatting.AQUA));
     }
 
     /**
@@ -146,7 +145,7 @@ public final class SpectatorPossessManager {
         VenueManager.enter(p, parkour, false); // 內含傳送與冒險模式
         SESSIONS.put(p.getUUID(), STATE_TOWER);
         notifyState(p, STATE_TOWER);
-        p.displayClientMessage(Component.literal("已回到跑酷塔").withStyle(ChatFormatting.GRAY), true);
+        p.sendOverlayMessage(Component.literal("已回到跑酷塔").withStyle(ChatFormatting.GRAY));
         return true;
     }
 
@@ -166,7 +165,7 @@ public final class SpectatorPossessManager {
 
     private static void notifyState(ServerPlayer p, byte state) {
         List<PossessMenuPacket.Entry> list = new ArrayList<>();
-        if (state != STATE_NONE) for (ServerPlayer m : aliveMates(p)) list.add(new PossessMenuPacket.Entry(m.getUUID(), m.getGameProfile().getName()));
+        if (state != STATE_NONE) for (ServerPlayer m : aliveMates(p)) list.add(new PossessMenuPacket.Entry(m.getUUID(), m.getGameProfile().name()));
         PGNetwork.sendTo(p, PossessMenuPacket.list(state, list));
     }
 
@@ -186,7 +185,7 @@ public final class SpectatorPossessManager {
                         return;
                     }
                 }
-                p.displayClientMessage(Component.literal("這位隊友已經不能觀戰了").withStyle(ChatFormatting.RED), true);
+                p.sendOverlayMessage(Component.literal("這位隊友已經不能觀戰了").withStyle(ChatFormatting.RED));
                 notifyState(p, state);
             }
             case PossessMenuPacket.EXIT -> {

@@ -1,10 +1,16 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.client.ClientMapData;
 import com.provinggrounds.data.MapImageStore;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -15,7 +21,16 @@ import java.util.function.Supplier;
  *       開局、遊戲中登入時送出；客戶端已經有同一版本就直接略過。
  */
 public record MapImagePacket(int mapId, long version, int minX, int minZ, int size, int scale,
-                             int part, int totalParts, byte[] bytes) {
+                             int part, int totalParts, byte[] bytes) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<MapImagePacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "map_image"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, MapImagePacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), MapImagePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     private static final int PART_SIZE = 30000;
 
@@ -30,7 +45,7 @@ public record MapImagePacket(int mapId, long version, int minX, int minZ, int si
         }
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(mapId);
         buf.writeLong(version);
         buf.writeInt(minX);
@@ -42,13 +57,14 @@ public record MapImagePacket(int mapId, long version, int minX, int minZ, int si
         buf.writeByteArray(bytes);
     }
 
-    public static MapImagePacket decode(FriendlyByteBuf buf) {
+    public static MapImagePacket decode(RegistryFriendlyByteBuf buf) {
         return new MapImagePacket(buf.readVarInt(), buf.readLong(), buf.readInt(), buf.readInt(),
             buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readByteArray(PART_SIZE + 16));
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> ClientMapData.receivePart(this));
-        ctx.get().setPacketHandled(true);
-    }
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> ClientMapData.receivePart(this));
+}
+
+    public static void handle(MapImagePacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

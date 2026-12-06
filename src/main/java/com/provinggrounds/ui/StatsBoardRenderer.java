@@ -6,12 +6,17 @@ import com.provinggrounds.network.StatsLeaderboardPacket;
 import com.provinggrounds.network.StatsPersonalPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +28,7 @@ import java.util.UUID;
  *   個人數據用伺服器送給本人的那一份；全服排行用附近同步來的排行，依本機選的欄位排序，顯示前 10 名，
  *   自己不在前 10 名時最下面多一行自己的名次。每個人看到的都是自己的畫面。
  */
-public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEntity> {
+public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEntity, StatsBoardRenderer.StatsBoardRenderState> {
 
     private static final double MAX_DIST = 32;
     private static final float SCALE = 0.025f;
@@ -45,21 +50,27 @@ public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEn
     private int cachedWidth;
 
     public StatsBoardRenderer(BlockEntityRendererProvider.Context ctx) {
-        this.font = ctx.getFont();
+        this.font = ctx.font();
     }
 
     @Override
-    public boolean shouldRenderOffScreen(StatsBoardBlockEntity be) { return true; }
+    public boolean shouldRenderOffScreen() { return true; }
 
     @Override
     public int getViewDistance() { return (int) MAX_DIST; }
 
     @Override
-    public void render(StatsBoardBlockEntity be, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        Minecraft mc = Minecraft.getInstance();
-        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
-        if (cam.distanceToSqr(Vec3.atCenterOf(be.getBlockPos())) > MAX_DIST * MAX_DIST) return;
+    public StatsBoardRenderState createRenderState() {
+        return new StatsBoardRenderState();
+    }
 
+    @Override
+    public void extractRenderState(StatsBoardBlockEntity be, StatsBoardRenderState state, float partialTicks,
+                                   Vec3 cameraPos, ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress) {
+        BlockEntityRenderer.super.extractRenderState(be, state, partialTicks, cameraPos, breakProgress);
+        state.inRange = cameraPos.distanceToSqr(Vec3.atCenterOf(be.getBlockPos())) <= MAX_DIST * MAX_DIST;
+        if (!state.inRange) return;
+        Minecraft mc = Minecraft.getInstance();
         if (cachedVersion != ClientStatsBoard.version()) {
             cachedLines = ClientStatsBoard.showRanking() ? ranking(mc) : personal();
             int w = 0;
@@ -67,24 +78,35 @@ public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEn
             cachedWidth = w;
             cachedVersion = ClientStatsBoard.version();
         }
-        List<Line> lines = cachedLines;
-        int width = cachedWidth;
+        state.lines = cachedLines;
+        state.width = cachedWidth;
+        state.bg = (int) (mc.options.getBackgroundOpacity(0.35f) * 255) << 24;
+    }
 
+    @Override
+    public void submit(StatsBoardRenderState state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
+        if (!state.inRange || state.lines.isEmpty()) return;
         pose.pushPose();
-        pose.translate(0.5, 1.4 + lines.size() * LINE_H * SCALE, 0.5);
-        pose.mulPose(mc.gameRenderer.getMainCamera().rotation());
+        pose.translate(0.5, 1.4 + state.lines.size() * LINE_H * SCALE, 0.5);
+        pose.rotate(camera.orientation);
         pose.scale(-SCALE, -SCALE, SCALE);
-        Matrix4f m = pose.last().pose();
-        int bg = (int) (mc.options.getBackgroundOpacity(0.35f) * 255) << 24;
-        int x0 = -width / 2;
-        for (int i = 0; i < lines.size(); i++) {
-            Line l = lines.get(i);
+        int x0 = -state.width / 2;
+        for (int i = 0; i < state.lines.size(); i++) {
+            Line l = state.lines.get(i);
             for (int c = 0; c < l.cells().length; c++) {
-                font.drawInBatch(l.cells()[c], x0 + l.xs()[c], i * LINE_H, l.color(), false, m, buffers,
-                    Font.DisplayMode.NORMAL, c == 0 ? bg : 0, LightTexture.FULL_BRIGHT);
+                collector.submitText(pose, x0 + l.xs()[c], i * LINE_H,
+                    FormattedCharSequence.forward(l.cells()[c], Style.EMPTY),
+                    false, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, l.color(), c == 0 ? state.bg : 0, 0);
             }
         }
         pose.popPose();
+    }
+
+    public static class StatsBoardRenderState extends BlockEntityRenderState {
+        public boolean inRange;
+        public List<Line> lines = List.of();
+        public int width;
+        public int bg;
     }
 
     private int lineWidth(Line l) {

@@ -8,8 +8,10 @@ import com.provinggrounds.network.ArenaActionPacket;
 import com.provinggrounds.network.ArenaStatePacket;
 import com.provinggrounds.network.MenuRequestPacket;
 import com.provinggrounds.network.PGNetwork;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -71,10 +73,10 @@ public final class ShopScreen extends Screen {
         addRenderableWidget(new PGButton(left + 10, by, 58, 16, Component.literal("選單"), false, false, () -> {
             MainMenuScreen.openLobbyView();
             PGNetwork.sendToServer(new MenuRequestPacket());
-            minecraft.setScreen(new MainMenuScreen());
+            minecraft.gui.setScreen(new MainMenuScreen());
         }));
         addRenderableWidget(new PGButton(left + 72, by, 60, 16, Component.literal("HUD 設定"), false, false,
-            () -> minecraft.setScreen(new HudEditScreen(this))));
+            () -> minecraft.gui.setScreen(new HudEditScreen(this))));
         addRenderableWidget(new PGButton(left + panelW - 70, by, 60, 16, Component.literal("關閉"), false, false, this::onClose));
         if (!s.shop()) return;
         addRenderableWidget(new PGButton(left + 136, by, 58, 16, Component.literal("垃圾桶"), false, false,
@@ -297,7 +299,7 @@ public final class ShopScreen extends Screen {
 
     @Override
     public void tick() {
-        if (minecraft != null && minecraft.player != null && !ItemStack.isSameItemSameTags(minecraft.player.getMainHandItem(), compatGun)) {
+        if (minecraft != null && minecraft.player != null && !ItemStack.isSameItemSameComponents(minecraft.player.getMainHandItem(), compatGun)) {
             compatGun = minecraft.player.getMainHandItem().copy();
             COMPAT_CACHE.clear();
             if (tab.equals(MAIN_ATTACH)) { rebuildWidgets(); return; }
@@ -311,32 +313,31 @@ public final class ShopScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         ArenaStatePacket s = ClientArenaState.get();
         g.fill(left - 1, top - 1, left + panelW + 1, top + panelH + 1, BORDER);
         g.fill(left, top, left + panelW, top + panelH, BG);
         String header = s.title() + (s.classes() ? "・" + myClass(s).displayName : "");
-        g.drawString(font, header, left + 10, top + 9, ACCENT, false);
+        g.text(font, header, left + 10, top + 9, ACCENT, false);
         if (s.shop()) {
             String money = "$" + s.money();
-            g.drawString(font, money, left + panelW - 10 - font.width(money), top + 9, GOOD, false);
+            g.text(font, money, left + panelW - 10 - font.width(money), top + 9, GOOD, false);
             String where = s.canShop() ? "在基地內：可以購買" : "不在基地：回到自己的基地才能購買";
-            g.drawString(font, where, left + panelW - 20 - font.width(money) - font.width(where), top + 9, s.canShop() ? DIM : BAD, false);
+            g.text(font, where, left + panelW - 20 - font.width(money) - font.width(where), top + 9, s.canShop() ? DIM : BAD, false);
             if (tab.equals(TAB_TRANSFER)) renderTransfer(g, s);
             else if (tab.equals(TAB_CLASS_INFO)) renderClassInfo(g, s);
             else renderGrid(g, s, mouseX, mouseY);
         } else {
             int y = top + 32;
             for (var l : s.scores()) {
-                g.drawString(font, l.label(), left + 14, y, 0xFF000000 | l.color(), false);
+                g.text(font, l.label(), left + 14, y, 0xFF000000 | l.color(), false);
                 String r = "第 " + Math.min(l.value(), l.target()) + "/" + l.target() + " 階　" + l.extra();
-                g.drawString(font, r, left + panelW - 14 - font.width(r), y, TEXT, false);
+                g.text(font, r, left + panelW - 14 - font.width(r), y, TEXT, false);
                 y += 12;
             }
-            g.drawString(font, s.status(), left + 14, y + 6, DIM, false);
+            g.text(font, s.status(), left + 14, y + 6, DIM, false);
         }
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
     private int cols() {
@@ -344,14 +345,14 @@ public final class ShopScreen extends Screen {
         return Math.max(1, gridW / CELL_W);
     }
 
-    private void renderGrid(GuiGraphics g, ArenaStatePacket s, int mouseX, int mouseY) {
+    private void renderGrid(GuiGraphicsExtractor g, ArenaStatePacket s, int mouseX, int mouseY) {
         boolean free = s.classOrdinal() == ArenaClass.FREELANCER.ordinal();
         g.enableScissor(gridX, gridY, gridX + gridW, gridY + gridH);
         int cols = cols();
         ArenaData.ShopItem hovered = null;
         int cw = cellW();
         if (visible.isEmpty() && tab.equals(MAIN_ATTACH) && sub.equals("可裝手上的槍")) {
-            g.drawString(font, "請先手持一把槍，這裡會依類型列出所有可裝配件", gridX + 6, gridY + 8, DIM, false);
+            g.text(font, "請先手持一把槍，這裡會依類型列出所有可裝配件", gridX + 6, gridY + 8, DIM, false);
         }
         for (int i = 0; i < visible.size(); i++) {
             ArenaData.ShopItem item = visible.get(i);
@@ -360,7 +361,7 @@ public final class ShopScreen extends Screen {
             if (item == null) {
                 String h = headers.get(i);
                 if (h != null) {
-                    g.drawString(font, h, cx + 2, cy + 10, ACCENT, false);
+                    g.text(font, h, cx + 2, cy + 10, ACCENT, false);
                     g.fill(cx + 4 + font.width(h), cy + 14, gridX + gridW - 4, cy + 15, 0x40FFFFFF);
                 }
                 continue;
@@ -370,10 +371,10 @@ public final class ShopScreen extends Screen {
             if (over) hovered = item;
             g.fill(cx, cy, cx + cw - 2, cy + CELL_H - 2, over ? HOVER : 0x18FFFFFF);
             if (item.category().equals("配件") && compatible(item)) g.fill(cx, cy, cx + cw - 2, cy + CELL_H - 2, COMPAT_BG);
-            g.renderItem(icon(item), cx + 3, cy + 3);
+            g.item(icon(item), cx + 3, cy + 3);
             int price = com.provinggrounds.client.ClientDomGear.price(free ? item.free() : item.price());
-            g.drawString(font, trim(item.name(), cw - 26), cx + 22, cy + 3, TEXT, false);
-            g.drawString(font, "$" + price, cx + 22, cy + 13, s.money() >= price ? GOOD : BAD, false);
+            g.text(font, trim(item.name(), cw - 26), cx + 22, cy + 3, TEXT, false);
+            g.text(font, "$" + price, cx + 22, cy + 13, s.money() >= price ? GOOD : BAD, false);
         }
         g.disableScissor();
         if (hovered != null) {
@@ -386,25 +387,25 @@ public final class ShopScreen extends Screen {
             tip.add(Component.literal("價格 $" + price + (free ? "（自由人八折）" : "")
                 + (price != base && pct > 0 ? "（特殊道具 +" + pct + "%）" : "")));
             tip.add(Component.literal(s.canShop() ? "點一下購買" : "回基地才能購買"));
-            g.renderComponentTooltip(font, tip, mouseX, mouseY);
+            g.setComponentTooltipForNextFrame(font, tip, mouseX, mouseY);
         }
     }
 
-    private void renderTransfer(GuiGraphics g, ArenaStatePacket s) {
+    private void renderTransfer(GuiGraphicsExtractor g, ArenaStatePacket s) {
         String amt = amount == 0 ? "全部" : "$" + amount;
-        g.drawCenteredString(font, amt, gridX + 133, gridY + 4, ACCENT);
+        g.centeredText(font, amt, gridX + 133, gridY + 4, ACCENT);
         int y = gridY + 26;
-        if (s.mates().isEmpty()) g.drawString(font, "沒有隊友", gridX, y + 4, DIM, false);
+        if (s.mates().isEmpty()) g.text(font, "沒有隊友", gridX, y + 4, DIM, false);
         for (ArenaStatePacket.Mate m : s.mates()) {
-            g.drawString(font, m.name(), gridX, y + 4, TEXT, false);
-            g.drawString(font, "$" + m.money(), gridX + 120, y + 4, GOOD, false);
+            g.text(font, m.name(), gridX, y + 4, TEXT, false);
+            g.text(font, "$" + m.money(), gridX + 120, y + 4, GOOD, false);
             y += 20;
         }
-        if (s.transferCooldown() > 0) g.drawString(font, "轉帳冷卻 " + s.transferCooldown() + " 秒", gridX, y + 6, BAD, false);
+        if (s.transferCooldown() > 0) g.text(font, "轉帳冷卻 " + s.transferCooldown() + " 秒", gridX, y + 6, BAD, false);
     }
 
     /** 職業介紹分頁（計畫書 10）：上方高亮顯示自己的職業詳情，下方列出全部 9 種職業供查閱（局內不可更換）。 */
-    private void renderClassInfo(GuiGraphics g, ArenaStatePacket s) {
+    private void renderClassInfo(GuiGraphicsExtractor g, ArenaStatePacket s) {
         ArenaClass mine = myClass(s);
         g.enableScissor(gridX, gridY, gridX + gridW, gridY + gridH);
         int y = gridY - scroll;
@@ -412,32 +413,33 @@ public final class ShopScreen extends Screen {
         int cardH = 54;
         g.fill(gridX, y, gridX + gridW - 2, y + cardH, 0x35E8D060);
         g.fill(gridX, y, gridX + 2, y + cardH, ACCENT);
-        g.drawString(font, "目前職業：" + mine.displayName + "　（血量 " + mine.maxHealth + " HP）", gridX + 6, y + 4, ACCENT, false);
-        g.drawString(font, "限定槍械：" + mine.gunSummary(), gridX + 6, y + 16, 0xFF80D8FF, false);
-        g.drawString(font, "補品：2 個 AI-2 急救包（擊殺／助攻／重生補滿）", gridX + 6, y + 28, DIM, false);
-        g.drawString(font, trim("特性：" + mine.description, gridW - 14), gridX + 6, y + 40, TEXT, false);
+        g.text(font, "目前職業：" + mine.displayName + "　（血量 " + mine.maxHealth + " HP）", gridX + 6, y + 4, ACCENT, false);
+        g.text(font, "限定槍械：" + mine.gunSummary(), gridX + 6, y + 16, 0xFF80D8FF, false);
+        g.text(font, "補品：2 個 AI-2 急救包（擊殺／助攻／重生補滿）", gridX + 6, y + 28, DIM, false);
+        g.text(font, trim("特性：" + mine.description, gridW - 14), gridX + 6, y + 40, TEXT, false);
         y += cardH + 8;
 
-        g.drawString(font, "全部職業一覽（局內無法更換）", gridX + 2, y, DIM, false);
+        g.text(font, "全部職業一覽（局內無法更換）", gridX + 2, y, DIM, false);
         y += 12;
         for (ArenaClass c : ArenaClass.values()) {
             boolean isMe = c == mine;
             int rh = 24;
             g.fill(gridX, y, gridX + gridW - 2, y + rh - 2, isMe ? 0x28E8D060 : 0x16FFFFFF);
             String head = (isMe ? "✔ " : "") + c.displayName + "（" + c.maxHealth + " HP）";
-            g.drawString(font, head, gridX + 5, y + 3, isMe ? ACCENT : TEXT, false);
+            g.text(font, head, gridX + 5, y + 3, isMe ? ACCENT : TEXT, false);
             String guns = trim(c.gunSummary(), gridW - font.width(head) - 18);
-            g.drawString(font, guns, gridX + gridW - 6 - font.width(guns), y + 3, GOOD, false);
-            g.drawString(font, trim(c.description, gridW - 12), gridX + 5, y + 13, DIM, false);
+            g.text(font, guns, gridX + gridW - 6 - font.width(guns), y + 3, GOOD, false);
+            g.text(font, trim(c.description, gridW - 12), gridX + 5, y + 13, DIM, false);
             y += rh;
         }
         g.disableScissor();
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
         if (!ClientArenaState.get().shop() || tab.equals(TAB_TRANSFER) || tab.equals(TAB_CLASS_INFO)) return false;
+        double mx = event.x(), my = event.y();
         if (mx < gridX || mx >= gridX + gridW || my < gridY || my >= gridY + gridH) return false;
         int col = (int) ((mx - gridX) / cellW()), row = (int) ((my - gridY + scroll) / CELL_H);
         if (col >= cols()) return false;
@@ -448,7 +450,7 @@ public final class ShopScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (tab.equals(TAB_CLASS_INFO)) {
             int totalH = 54 + 8 + 12 + ArenaClass.values().length * 24;
             int max = Math.max(0, totalH - gridH);
@@ -462,9 +464,9 @@ public final class ShopScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int mods) {
-        if (ClientModEvents.OPEN_MENU.matches(key, scan)) { onClose(); return true; }
-        return super.keyPressed(key, scan, mods);
+    public boolean keyPressed(KeyEvent event) {
+        if (ClientModEvents.OPEN_MENU.matches(event)) { onClose(); return true; }
+        return super.keyPressed(event);
     }
 
     @Override

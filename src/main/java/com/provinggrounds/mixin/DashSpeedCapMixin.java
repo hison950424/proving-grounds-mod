@@ -25,7 +25,7 @@ public abstract class DashSpeedCapMixin {
     }, at = @At("HEAD"), argsOnly = true, ordinal = 0, remap = false)
     private Vec3 provinggrounds$capDashSpeed(Vec3 motion, MoverType type) {
         if (type != MoverType.SELF || !((Object) this instanceof Player p)) return motion;
-        boolean mover = p.level().isClientSide ? p.isLocalPlayer() : p instanceof AiPlayer;
+        boolean mover = p.level().isClientSide() ? p.isLocalPlayer() : p instanceof AiPlayer;
         if (!mover || !DiveLock.speedCapped(p)) return motion;
         p.setDeltaMovement(DiveLock.capHorizontal(p.getDeltaMovement())); // 不留超速的動量
         return DiveLock.capHorizontal(motion);

@@ -160,7 +160,7 @@ public final class LobbyManager {
     public WeaponMode weaponMode() { return weaponMode; }
 
     /** 自訂縮圈：把值夾在設定允許的範圍內再存檔。 */
-    private static void setCustom(net.minecraftforge.common.ForgeConfigSpec.IntValue v, int value, int min, int max) {
+    private static void setCustom(net.neoforged.neoforge.common.ModConfigSpec.IntValue v, int value, int min, int max) {
         v.set(Math.max(min, Math.min(max, value)));
         v.save();
     }
@@ -213,11 +213,11 @@ public final class LobbyManager {
     // ── 查詢 ────────────────────────────────────────────────────────────────
 
     public static boolean isSpectator(ServerPlayer p) {
-        return p.getPersistentData().getBoolean(SPECTATOR_TAG);
+        return p.getPersistentData().getBooleanOr(SPECTATOR_TAG, false);
     }
 
     public static boolean isJoinPending(ServerPlayer p) {
-        return p.getPersistentData().getBoolean(JOIN_AFTER_TAG);
+        return p.getPersistentData().getBooleanOr(JOIN_AFTER_TAG, false);
     }
 
     /** 這局要參賽的人：在線、不是觀戰者。 */
@@ -374,8 +374,8 @@ public final class LobbyManager {
     // ── 操作 ────────────────────────────────────────────────────────────────
 
     public void handle(ServerPlayer sender, Action action, int arg, @Nullable UUID targetId) {
-        MinecraftServer server = sender.server;
-        boolean op = sender.hasPermissions(2);
+        MinecraftServer server = sender.level().getServer();
+        boolean op = PgServerCompat.hasOp(sender);
         boolean lobby = GameManager.get().isInLobby();
         ServerPlayer target = targetId != null ? server.getPlayerList().getPlayer(targetId) : null;
 
@@ -698,7 +698,7 @@ public final class LobbyManager {
     private List<String> notReady(MinecraftServer server, ServerPlayer starter) {
         List<String> names = new ArrayList<>();
         for (ServerPlayer p : participants(server)) {
-            if (p != starter && !ready.contains(p.getUUID())) names.add(p.getGameProfile().getName());
+            if (p != starter && !ready.contains(p.getUUID())) names.add(p.getGameProfile().name());
         }
         return names;
     }
@@ -744,12 +744,12 @@ public final class LobbyManager {
     /** 管理員強制結束遊戲：停止 BR（清掉箱子與空投）、還原所有參賽者、回大廳。 */
     private void endGame(ServerPlayer sender) {
         if (GameManager.get().isInLobby()) { deny(sender, "目前沒有進行中的遊戲。"); return; }
-        MinecraftServer server = sender.server;
-        broadcastChat(server, Component.literal("[PG] 管理員 " + sender.getGameProfile().getName() + " 強制結束了遊戲，全員回到大廳。")
+        MinecraftServer server = sender.level().getServer();
+        broadcastChat(server, Component.literal("[PG] 管理員 " + sender.getGameProfile().name() + " 強制結束了遊戲，全員回到大廳。")
             .withStyle(ChatFormatting.GOLD));
         BattleRoyaleMode.get().forceStop(true);
         GameManager.get().reset();
-        ProvingGroundsMod.LOGGER.info("Game force-ended from menu by {}", sender.getGameProfile().getName());
+        ProvingGroundsMod.LOGGER.info("Game force-ended from menu by {}", sender.getGameProfile().name());
         dirty = true;
     }
 
@@ -769,9 +769,9 @@ public final class LobbyManager {
         p.getPersistentData().remove(SPECTATOR_TAG);
         p.getPersistentData().remove(JOIN_AFTER_TAG);
         p.setGameMode(GameType.ADVENTURE);
-        ServerLevel overworld = p.server.overworld();
-        BlockPos spawn = overworld.getSharedSpawnPos();
-        p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
+        ServerLevel overworld = p.level().getServer().overworld();
+        BlockPos spawn = overworld.getRespawnData().pos();
+        PgServerCompat.teleport(p, overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
         p.sendSystemMessage(Component.literal("[PG] 已加入大廳。").withStyle(ChatFormatting.GREEN));
         dirty = true;
     }
@@ -783,7 +783,7 @@ public final class LobbyManager {
             p.connection.send(new ClientboundSetTitlesAnimationPacket(0, 25, 5));
             p.connection.send(new ClientboundSetTitleTextPacket(Component.literal(String.valueOf(seconds)).withStyle(ChatFormatting.GOLD)));
             p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(forcedCountdown ? "管理員強制開始，即將開始遊戲" : "全員已準備，即將開始遊戲").withStyle(ChatFormatting.WHITE)));
-            p.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 1f, seconds <= 3 ? 1.6f : 1.0f);
+            PgServerCompat.playNotify(p, SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 1f, seconds <= 3 ? 1.6f : 1.0f);
         }
     }
 
@@ -797,7 +797,7 @@ public final class LobbyManager {
 
     private static void notifyOps(MinecraftServer server, String msg) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (p.hasPermissions(2)) deny(p, msg);
+            if (PgServerCompat.hasOp(p)) deny(p, msg);
         }
         ProvingGroundsMod.LOGGER.warn(msg);
     }
@@ -816,12 +816,12 @@ public final class LobbyManager {
     /** 大廳目前為大逃殺模式時，將選定地圖的俯視圖送給指定玩家預覽（沒有圖則清空客戶端舊圖）。 */
     public void sendLobbyMapImage(ServerPlayer p) {
         if (!GameManager.get().isInLobby() || gameMode != GameManager.GameMode.BATTLE_ROYALE) return;
-        int id = resolveMapId(p.server);
+        int id = resolveMapId(p.level().getServer());
         if (id < 0) return;
-        com.provinggrounds.data.MapImageStore.MapImage img = com.provinggrounds.data.MapImageStore.get(p.server, id);
+        com.provinggrounds.data.MapImageStore.MapImage img = com.provinggrounds.data.MapImageStore.get(p.level().getServer(), id);
         if (img != null) com.provinggrounds.network.MapImagePacket.sendTo(p, img);
         else PGNetwork.sendTo(p, new com.provinggrounds.network.MapImagePacket(id, 0, 0, 0, 0, 1, 0, 1, new byte[0]));
-        MapRegistry.BRMap map = MapRegistry.get(p.server).getMap(id);
+        MapRegistry.BRMap map = MapRegistry.get(p.level().getServer()).getMap(id);
         if (map != null) com.provinggrounds.network.MapLabelsPacket.sendTo(p, map);
     }
 
@@ -837,8 +837,8 @@ public final class LobbyManager {
         List<LobbyStatePacket.Entry> players = new ArrayList<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             TeamManager.Team t = TeamManager.get().getTeam(p).orElse(null);
-            players.add(new LobbyStatePacket.Entry(p.getUUID(), p.getGameProfile().getName(),
-                t == null ? -1 : t.id, ready.contains(p.getUUID()), isSpectator(p), isJoinPending(p), p.hasPermissions(2),
+            players.add(new LobbyStatePacket.Entry(p.getUUID(), p.getGameProfile().name(),
+                t == null ? -1 : t.id, ready.contains(p.getUUID()), isSpectator(p), isJoinPending(p), PgServerCompat.hasOp(p),
                 chosenClass(p.getUUID()).ordinal(), draftDone.contains(p.getUUID())));
         }
         List<LobbyStatePacket.AiEntry> ais = new ArrayList<>();

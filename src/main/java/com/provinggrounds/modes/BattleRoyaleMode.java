@@ -5,9 +5,11 @@ import com.provinggrounds.block.AltarBlockEntity;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.GameManager;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.data.PlayerDataManager;
+import com.provinggrounds.data.helper.PgItemDataHelper;
 import com.provinggrounds.modes.br.AirdropManager;
 import com.provinggrounds.modes.br.BRMovement;
 import com.provinggrounds.modes.br.Circle;
@@ -28,10 +30,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,7 +45,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -55,7 +57,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
-import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -152,7 +153,7 @@ public class BattleRoyaleMode {
 
         Participant(ServerPlayer p) {
             this.id = p.getUUID();
-            this.name = p.getGameProfile().getName();
+            this.name = p.getGameProfile().name();
         }
     }
 
@@ -172,9 +173,6 @@ public class BattleRoyaleMode {
     public static final String RESTORE_TAG = "pg_br";
     public static final String CARD_TAG = "pg_card_victim";
     private static final int ENDING_SECONDS = 10;
-    /** 復活牌所在區塊的載入票（不存檔，伺服器重啟自動消失）。 */
-    private static final TicketType<ChunkPos> CARD_TICKET =
-        TicketType.create("provinggrounds_card", Comparator.comparingLong(ChunkPos::toLong));
 
     private static final BattleRoyaleMode INSTANCE = new BattleRoyaleMode();
     public static BattleRoyaleMode get() { return INSTANCE; }
@@ -498,9 +496,9 @@ public class BattleRoyaleMode {
         boarding.clear();
         boardingStarted = false;
         preload.start(level, planeStart, planeStart.add(planeDir.scale(planeLength)), m.lootPoints);
-        net.minecraft.world.level.GameRules rules = server.getGameRules();
-        savedMobSpawning = rules.getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING);
-        rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, server);
+        net.minecraft.world.level.gamerules.GameRules rules = server.getGlobalGameRules();
+        savedMobSpawning = rules.get(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS);
+        rules.set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS, false, server);
         phase = Phase.PREPARING;
         phaseTicks = com.provinggrounds.core.LobbyManager.ALL_READY_SECONDS * 20; // 計畫書 7 A3：開局後 10 秒倒數就登機（沒有前置準備階段）
 
@@ -522,7 +520,7 @@ public class BattleRoyaleMode {
             List<String> grouped = new ArrayList<>();
             for (ServerPlayer p : players) {
                 TeamManager.Team t = tm.getTeamOrSolo(p.getUUID());
-                if (t != TeamManager.Team.SOLO) grouped.add(p.getGameProfile().getName() + "(" + t.displayName + ")");
+                if (t != TeamManager.Team.SOLO) grouped.add(p.getGameProfile().name() + "(" + t.displayName + ")");
             }
             if (!grouped.isEmpty()) {
                 return "競技單排不可組隊，請先清除隊伍：" + String.join("、", grouped);
@@ -536,8 +534,8 @@ public class BattleRoyaleMode {
         List<String> unassigned = new ArrayList<>();
         for (ServerPlayer p : players) {
             TeamManager.Team t = tm.getTeamOrSolo(p.getUUID());
-            if (t == TeamManager.Team.SOLO) unassigned.add(p.getGameProfile().getName());
-            else byTeam.computeIfAbsent(t, k -> new ArrayList<>()).add(p.getGameProfile().getName());
+            if (t == TeamManager.Team.SOLO) unassigned.add(p.getGameProfile().name());
+            else byTeam.computeIfAbsent(t, k -> new ArrayList<>()).add(p.getGameProfile().name());
         }
         List<String> problems = new ArrayList<>();
         if (!unassigned.isEmpty()) {
@@ -714,11 +712,11 @@ public class BattleRoyaleMode {
         level.getChunk((int) Math.floor(planeStart.x) >> 4, (int) Math.floor(planeStart.z) >> 4);
         com.provinggrounds.modes.br.HotbarRules.clearKeepMelee(p); // 登機時再清一次，只留近戰武器（第 3 格）
         com.provinggrounds.core.EvoShieldSystem.equipStarterT1(p); // Phase 2：大逃殺起始全員穿著 T1 皮革進化護甲
-        p.teleportTo(level, planeStart.x, planeStart.y, planeStart.z, yaw, 0);
-        Display.ItemDisplay carrier = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
-        carrier.moveTo(planeStart.x, planeStart.y, planeStart.z, yaw, 0);
+        PgServerCompat.teleport(p, level, planeStart.x, planeStart.y, planeStart.z, yaw, 0);
+        Display.ItemDisplay carrier = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
+        carrier.snapTo(planeStart.x, planeStart.y, planeStart.z, yaw, 0);
         level.addFreshEntity(carrier);
-        p.startRiding(carrier, true);
+        p.startRiding(carrier, true, true);
         part.carrier = carrier;
         part.state = PlayerState.PLANE;
         part.boardTick = tickCount;
@@ -745,7 +743,7 @@ public class BattleRoyaleMode {
             ServerPlayer p = player(part.id);
             if (p == null) { discardCarrier(part); continue; }
             if (part.carrier != null && part.carrier.isAlive()) {
-                part.carrier.moveTo(pos.x, pos.y, pos.z, part.carrier.getYRot(), 0);
+                part.carrier.snapTo(pos.x, pos.y, pos.z, part.carrier.getYRot(), 0);
             }
             boolean stillRiding = part.carrier != null && p.getVehicle() == part.carrier;
             if (!stillRiding || end) {
@@ -1009,10 +1007,10 @@ public class BattleRoyaleMode {
             if (!part.alive) continue;
             ServerPlayer p = player(part.id);
             if (p == null || !circle.isOutside(p.getX(), p.getZ())) continue;
-            if (p.hasEffect(com.provinggrounds.special.SpecialRegistry.ZONE_SHELTER.get())) continue; // 圈外庇護
+            if (p.hasEffect(com.provinggrounds.special.SpecialRegistry.ZONE_SHELTER)) continue; // 圈外庇護
             p.hurt(p.damageSources().outOfBorder(), damage);
             // 原版受傷後會把伺服器的移動速度強制送回客戶端（hurtMarked），每秒扣血一次就像被推一下：圈外傷害不送
-            p.hurtMarked = false;
+            p.needsSync = false;
         }
         // 掉線分身照一般規則受圈外傷害（計畫書 7 D）
         for (Participant part : new ArrayList<>(participants.values())) {
@@ -1036,7 +1034,7 @@ public class BattleRoyaleMode {
         if (vp != null && vp.selfReviveTicks >= 0) { // 受擊就取消自救（不消耗急救針）
             vp.selfReviveTicks = -1;
             vp.progressKind = ClientBRState.PROGRESS_NONE;
-            victim.displayClientMessage(Component.literal("自救被打斷了（急救針沒有消耗）").withStyle(ChatFormatting.RED), true);
+            victim.sendOverlayMessage(Component.literal("自救被打斷了（急救針沒有消耗）").withStyle(ChatFormatting.RED));
         }
         if (!(source.getEntity() instanceof ServerPlayer attacker) || attacker == victim) return;
         if (!isAliveParticipant(victim.getUUID()) || !isParticipant(attacker.getUUID())) return;
@@ -1113,7 +1111,7 @@ public class BattleRoyaleMode {
         part.reviveTicks = 0;
         part.reviver = null;
         part.downedBy = attacker != null ? attacker.getUUID() : null;
-        part.lockedSlot = victim.getInventory().selected;
+        part.lockedSlot = victim.getInventory().getSelectedSlot();
         part.altarTicks = 0;
         part.altarTarget = null;
         com.provinggrounds.modes.br.ai.AISoundEventBus.downed(victim); // AI 的擊倒提示
@@ -1121,10 +1119,10 @@ public class BattleRoyaleMode {
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onDowned(victim);
 
         // 強心劑效果中倒地（計畫書 7 C10）：倒地後前 5 秒（不超過強心劑剩下的時間）可以使用任何物品
-        var stim = victim.getEffect(com.provinggrounds.special.SpecialRegistry.ADRENALINE.get());
+        var stim = victim.getEffect(com.provinggrounds.special.SpecialRegistry.ADRENALINE);
         if (stim != null) {
             int free = Math.min(stim.getDuration(), com.provinggrounds.special.SpecialConfig.ticks(com.provinggrounds.special.SpecialConfig.get().stimDownedFreeSeconds));
-            if (free > 0) com.provinggrounds.special.Engines.effect(victim, com.provinggrounds.special.SpecialRegistry.STIM_FREE.get(), free, 0);
+            if (free > 0) com.provinggrounds.special.Engines.effect(victim, com.provinggrounds.special.SpecialRegistry.STIM_FREE, free, 0);
         }
         com.provinggrounds.core.DownedCore.applyDowned(victim, c.brDownedHealth.get().floatValue()); // 共用的倒地效果（計畫書 7 E）
         if (c.brDownedStyle.get() == PGConfig.DownedStyle.SIT) {
@@ -1139,7 +1137,7 @@ public class BattleRoyaleMode {
         // 擊倒訊息只顯示在右上角詳細擊殺資訊，並給擊倒者專屬「擊倒」旗幟與音效
         var knockRes = com.provinggrounds.core.KillSourceResolver.resolve(attacker, source, null);
         PGNetwork.sendToAll(new KillFeedPacket(
-            attacker != null ? attacker.getGameProfile().getName() : "", attacker != null ? colorOf(attacker.getUUID()) : 0xFFFFFF,
+            attacker != null ? attacker.getGameProfile().name() : "", attacker != null ? colorOf(attacker.getUUID()) : 0xFFFFFF,
             part.name, colorOf(victim.getUUID()), true,
             com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source),
             knockRes.label(), knockRes.weaponIcon()));
@@ -1155,15 +1153,15 @@ public class BattleRoyaleMode {
     private void sitDown(ServerPlayer victim, Participant part) {
         assert level != null;
         BlockPos pos = victim.blockPosition();
-        for (int i = 0; i < 64 && pos.getY() > level.getMinBuildHeight()
+        for (int i = 0; i < 64 && pos.getY() > level.getMinY()
             && level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty(); i++) {
             pos = pos.below();
         }
-        Display.ItemDisplay seat = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
-        seat.moveTo(victim.getX(), pos.getY() + 0.1, victim.getZ(), victim.getYRot(), 0);
+        Display.ItemDisplay seat = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
+        seat.snapTo(victim.getX(), pos.getY() + 0.1, victim.getZ(), victim.getYRot(), 0);
         level.addFreshEntity(seat);
         victim.stopRiding();
-        victim.startRiding(seat, true);
+        victim.startRiding(seat, true, true);
         part.seat = seat;
     }
 
@@ -1209,7 +1207,7 @@ public class BattleRoyaleMode {
 
             // 倒地可以切換快捷欄，但手上的東西不能用（ActionLock；計畫書 4 的 C 章）
             // 坐姿：確保還坐著
-            if (d.seat != null && d.seat.isAlive() && dp.getVehicle() != d.seat) dp.startRiding(d.seat, true);
+            if (d.seat != null && d.seat.isAlive() && dp.getVehicle() != d.seat) dp.startRiding(d.seat, true, true);
 
             if (d.selfReviveTicks >= 0) { tickSelfRevive(dp, d); continue; } // 急救針自救中
             ServerPlayer helper = findReviver(d, dp, busy);
@@ -1250,7 +1248,7 @@ public class BattleRoyaleMode {
         if (d == null || !d.alive || !d.downed || d.selfReviveTicks >= 0) return false;
         d.selfReviveTicks = 0;
         d.selfRevivePos = p.position();
-        p.displayClientMessage(Component.literal("自救中…受到攻擊會被打斷").withStyle(ChatFormatting.AQUA), true);
+        p.sendOverlayMessage(Component.literal("自救中…受到攻擊會被打斷").withStyle(ChatFormatting.AQUA));
         return true;
     }
 
@@ -1330,7 +1328,7 @@ public class BattleRoyaleMode {
     private boolean aimingAt(Participant h, ServerPlayer hp, ServerPlayer dp, double range) {
         if (aimsAtEntity(hp, dp, range)) return true;
         h.reviveIntent = null;
-        hp.displayClientMessage(Component.literal("準心離開隊友，扶起中斷").withStyle(ChatFormatting.GRAY), true);
+        hp.sendOverlayMessage(Component.literal("準心離開隊友，扶起中斷").withStyle(ChatFormatting.GRAY));
         return false;
     }
 
@@ -1356,7 +1354,7 @@ public class BattleRoyaleMode {
     private boolean inReviveRange(Participant h, ServerPlayer hp, ServerPlayer dp, double range) {
         if (hp.distanceTo(dp) <= range) return true;
         h.reviveIntent = null;
-        hp.displayClientMessage(Component.literal("離太遠，扶起中斷").withStyle(ChatFormatting.GRAY), true);
+        hp.sendOverlayMessage(Component.literal("離太遠，扶起中斷").withStyle(ChatFormatting.GRAY));
         return false;
     }
 
@@ -1397,7 +1395,7 @@ public class BattleRoyaleMode {
         part.reviveIntent = null;
         part.altarIntent = null;
         resetAltar(part);
-        p.displayClientMessage(Component.literal("讀條中斷，再按 F 重新開始").withStyle(ChatFormatting.GRAY), true);
+        p.sendOverlayMessage(Component.literal("讀條中斷，再按 F 重新開始").withStyle(ChatFormatting.GRAY));
     }
 
     private void revive(ServerPlayer dp, Participant d, ServerPlayer helper) {
@@ -1408,10 +1406,10 @@ public class BattleRoyaleMode {
         dp.setHealth((float) Math.min(PGConfig.SERVER.brReviveHealth.get(), dp.getMaxHealth()));
         Participant hp = participants.get(helper.getUUID());
         if (hp != null) { hp.stats.revives++; hp.reviveIntent = null; }
-        String helperName = helper.getGameProfile().getName();
+        String helperName = helper.getGameProfile().name();
         title(dp, Component.literal("已被扶起").withStyle(ChatFormatting.GREEN),
             Component.literal(helperName + " 把你扶起來了").withStyle(ChatFormatting.WHITE));
-        helper.displayClientMessage(Component.literal("已扶起 " + d.name).withStyle(ChatFormatting.GREEN), true);
+        helper.sendOverlayMessage(Component.literal("已扶起 " + d.name).withStyle(ChatFormatting.GREEN));
         level.playSound(null, dp.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.4f);
         notifyTeam(d.id, Component.literal(helperName + " 扶起了 " + d.name).withStyle(ChatFormatting.GREEN), null);
     }
@@ -1445,8 +1443,8 @@ public class BattleRoyaleMode {
             int xp = data.addXp(killer, c.xpKill.get(), competitive);
             Participant kp = participants.get(killer.getUUID());
             if (kp != null) { kp.stats.kills++; kp.aliveStreak++; kp.stats.xp += xp; }
-            killer.displayClientMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗")
-                .withStyle(ChatFormatting.GOLD), true);
+            killer.sendOverlayMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗")
+                .withStyle(ChatFormatting.GOLD));
         }
         Set<UUID> hitBy = damagers.remove(victim.getUUID());
         if (hitBy != null) {
@@ -1458,18 +1456,18 @@ public class BattleRoyaleMode {
                 int xp = data.addXp(assister, c.xpAssist.get(), competitive);
                 Participant asp = participants.get(id);
                 if (asp != null) { asp.stats.assists++; asp.stats.xp += xp; }
-                assister.displayClientMessage(Component.literal("助攻 " + part.name + "  +" + xp + " 經驗")
-                    .withStyle(ChatFormatting.YELLOW), true);
+                assister.sendOverlayMessage(Component.literal("助攻 " + part.name + "  +" + xp + " 經驗")
+                    .withStyle(ChatFormatting.YELLOW));
                 com.provinggrounds.core.KillEvents.assist(assister, part.name);
             }
         }
 
         // 淘汰訊息只顯示在右上角擊殺資訊，不發到聊天室；伺服器 log 仍保留一行方便查詢
         ProvingGroundsMod.LOGGER.info("BR eliminated: {} by {} ({})", part.name,
-            killer != null ? killer.getGameProfile().getName() : "-", cause);
+            killer != null ? killer.getGameProfile().name() : "-", cause);
         var killRes = com.provinggrounds.core.KillSourceResolver.resolve(killer, source, cause.name());
         PGNetwork.sendToAll(new KillFeedPacket(
-            killer != null ? killer.getGameProfile().getName() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
+            killer != null ? killer.getGameProfile().name() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
             part.name, colorOf(victim.getUUID()), false,
             com.provinggrounds.core.KillEvents.flagsFor(killer, victim, source),
             killRes.label(), killRes.weaponIcon()));
@@ -1481,7 +1479,7 @@ public class BattleRoyaleMode {
         // 屍體位置：掉進虛空時用最後站穩的位置
 
         Vec3 corpse = safePos(victim, part);
-        com.provinggrounds.core.MapDeathMarks.add(part.id, part.name, corpse, victim.server.getTickCount()); // V-06：同隊地圖骷髏標記
+        com.provinggrounds.core.MapDeathMarks.add(part.id, part.name, corpse, victim.level().getServer().getTickCount()); // V-06：同隊地圖骷髏標記
         clearDowned(victim, part);
         dropHeldCards(victim, part, corpse);
 
@@ -1628,13 +1626,13 @@ public class BattleRoyaleMode {
         part.altarIntent = null;
         if (part.seat != null) { if (p.getVehicle() == part.seat) p.stopRiding(); part.seat.discard(); part.seat = null; }
         com.provinggrounds.core.DisconnectBodies.spawn(p, "br", part.downed);
-        com.provinggrounds.core.DisconnectBodies.notifyTeam(p.server, p.getUUID(), part.name + " 掉線了（原地留下分身）");
+        com.provinggrounds.core.DisconnectBodies.notifyTeam(p.level().getServer(), p.getUUID(), part.name + " 掉線了（原地留下分身）");
     }
 
     /** 玩家回來（或測試指令的模擬回歸）：分身還活著就回到分身的位置與血量繼續。回傳 true = 已處理。 */
     public boolean returnFromOffline(ServerPlayer p) {
         Participant part = participants.get(p.getUUID());
-        MinecraftServer server = p.server;
+        MinecraftServer server = p.level().getServer();
         var s = com.provinggrounds.core.DisconnectBodies.get(server, p.getUUID());
         if (s == null || !"br".equals(s.mode)) return false;
         com.provinggrounds.core.DisconnectBodies.setSimulated(p.getUUID(), false);
@@ -1664,7 +1662,7 @@ public class BattleRoyaleMode {
         }
         sendMapImage(p);
         com.provinggrounds.core.DisconnectBodies.notifyTeam(server, p.getUUID(), part.name + " 回來了");
-        p.displayClientMessage(Component.literal("歡迎回來，比賽繼續").withStyle(ChatFormatting.GREEN), true);
+        p.sendOverlayMessage(Component.literal("歡迎回來，比賽繼續").withStyle(ChatFormatting.GREEN));
         return true;
     }
 
@@ -1707,22 +1705,22 @@ public class BattleRoyaleMode {
             int xp = data.addXp(killer, c.xpKill.get(), competitive);
             Participant kp = participants.get(killer.getUUID());
             if (kp != null) { kp.stats.kills++; kp.aliveStreak++; kp.stats.xp += xp; }
-            killer.displayClientMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗").withStyle(ChatFormatting.GOLD), true);
+            killer.sendOverlayMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗").withStyle(ChatFormatting.GOLD));
             var offRes = com.provinggrounds.core.KillSourceResolver.resolve(killer, null, why);
-            PGNetwork.sendTo(killer, new com.provinggrounds.network.KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
+            PGNetwork.sendTo(killer, new com.provinggrounds.network.KillNoticePacket(false, true, killer.getGameProfile().name(), 0xFFFFFF,
                 part.name, 0xFFFFFF, offRes.weaponIcon(), offRes.label(), offRes.extraFlags(), kp != null ? kp.aliveStreak : 1));
         } else {
             killer = null;
         }
         damagers.remove(part.id);
-        ProvingGroundsMod.LOGGER.info("BR eliminated (offline): {} by {} ({})", part.name, killer != null ? killer.getGameProfile().getName() : "-", why);
+        ProvingGroundsMod.LOGGER.info("BR eliminated (offline): {} by {} ({})", part.name, killer != null ? killer.getGameProfile().name() : "-", why);
         var feedRes = com.provinggrounds.core.KillSourceResolver.resolve(killer, null, why);
-        PGNetwork.sendToAll(new KillFeedPacket(killer != null ? killer.getGameProfile().getName() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
+        PGNetwork.sendToAll(new KillFeedPacket(killer != null ? killer.getGameProfile().name() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
             part.name, colorOf(part.id), false, feedRes.extraFlags(), feedRes.label(), feedRes.weaponIcon()));
         clearDowned(null, part);
         dropHeldCards(null, part, s.pos);
         com.provinggrounds.modes.br.Tombstones.placeOffline(level, s.pos, s.name, s.items(),
-            ItemStack.of(s.backpack), ItemStack.of(s.special));
+            PgServerCompat.loadStack(level.registryAccess(), s.backpack), PgServerCompat.loadStack(level.registryAccess(), s.special));
         s.dead = true;
         part.alive = false;
         part.state = PlayerState.DEAD;
@@ -1756,8 +1754,8 @@ public class BattleRoyaleMode {
         if (returnFromOffline(p)) return;
         if (!isAirborne(p.getUUID())) { SkydiveWings.removeAll(p); com.provinggrounds.item.ParachuteItem.removeAll(p); } // 不在跳傘中卻有翼裝、降落傘（例如跳傘時斷線）就清掉
 
-        CompoundTag tag = p.getPersistentData().getCompound(RESTORE_TAG);
-        boolean sameGame = tag.contains("game") && tag.getLong("game") == gameId && phase != Phase.IDLE;
+        CompoundTag tag = p.getPersistentData().getCompoundOrEmpty(RESTORE_TAG);
+        boolean sameGame = tag.contains("game") && tag.getLongOr("game", 0L) == gameId && phase != Phase.IDLE;
 
         if (phase == Phase.PREPARING && !isParticipant(p.getUUID()) && !p.isSpectator()
                 && !com.provinggrounds.core.LobbyManager.isSpectator(p)) {
@@ -1793,7 +1791,7 @@ public class BattleRoyaleMode {
             part.progress = 0;
             if (!part.alive) continue;
             ServerPlayer p = player(part.id);
-            if (p != null && p.onGround() && p.getY() >= level.getMinBuildHeight()) part.lastSafe = p.position();
+            if (p != null && p.onGround() && p.getY() >= level.getMinY()) part.lastSafe = p.position();
         }
         tickDowned();
         tickCards();
@@ -1816,12 +1814,12 @@ public class BattleRoyaleMode {
         assert level != null;
         ItemStack stack = new ItemStack(PGBlocks.REVIVE_CARD.get());
         TeamManager.Team team = TeamManager.get().getTeamOrSolo(part.id);
-        stack.setHoverName(Component.literal("復活牌：" + part.name).withStyle(team.color));
+        PgItemDataHelper.setCustomName(stack, Component.literal("復活牌：" + part.name).withStyle(team.color));
         com.provinggrounds.data.helper.PgItemDataHelper.setUuid(stack, CARD_TAG, part.id);
         com.provinggrounds.data.helper.PgItemDataHelper.setLong(stack, "pg_game", gameId); // 讓不同局、不同時間的牌不會合併
 
         ItemEntity e = new ItemEntity(level, pos.x, pos.y + 0.2, pos.z, stack, 0, 0.15, 0);
-        e.setInvulnerable(true);   // 不受火、岩漿、爆炸、仙人掌傷害（虛空另外處理）
+        e.setPermanentlyInvulnerable(true);   // 不受火、岩漿、爆炸、仙人掌傷害（虛空另外處理）
         // 不設全體發光：發光外框只送給同隊存活隊友（GlowManager）
         e.lifespan = Integer.MAX_VALUE; // 不自然消失；期限由本類別自己管理
         e.setPickUpDelay(20);
@@ -1840,7 +1838,7 @@ public class BattleRoyaleMode {
             ItemEntity e = card.entity;
 
             boolean gone = e == null || e.isRemoved();
-            if (!gone && e.getY() < level.getMinBuildHeight()) { e.discard(); gone = true; } // 掉進虛空
+            if (!gone && e.getY() < level.getMinY()) { e.discard(); gone = true; } // 掉進虛空
             if (gone) {
                 if (card.deadline >= 0) {
                     groundCards.remove(card.victim);
@@ -1857,10 +1855,8 @@ public class BattleRoyaleMode {
             if (e.onGround()) card.lastSafe = e.position();
             updateTicket(card);
             if (tickCount % 10 == 0) {
-                Integer rgb = TeamManager.get().getTeamOrSolo(card.victim).color.getColor();
-                int c = rgb != null ? rgb : 0xFFFFFF;
-                Vector3f color = new Vector3f(((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f);
-                level.sendParticles(new DustParticleOptions(color, 1.2f), e.getX(), e.getY() + 0.4, e.getZ(), 3, 0.2, 0.25, 0.2, 0);
+                int c = PgServerCompat.colorRgb(TeamManager.get().getTeamOrSolo(card.victim).color);
+                level.sendParticles(new DustParticleOptions(c, 1.2f), e.getX(), e.getY() + 0.4, e.getZ(), 3, 0.2, 0.25, 0.2, 0);
             }
             if (card.deadline >= 0 && tickCount >= card.deadline) {
                 groundCards.remove(card.victim);
@@ -1893,7 +1889,7 @@ public class BattleRoyaleMode {
                     || !sameVanillaTeam(player, victimId)) {
                 return true; // 只有同隊（我們的隊伍與原版計分板隊伍都相同）站著的人吸得到
             }
-            ProvingGroundsMod.LOGGER.info("Revive card of {} picked up by {} (team {} / {})", card.victim, player.getGameProfile().getName(),
+            ProvingGroundsMod.LOGGER.info("Revive card of {} picked up by {} (team {} / {})", card.victim, player.getGameProfile().name(),
                 TeamManager.get().teamKey(holder.id), TeamManager.get().teamKey(victimId));
             groundCards.remove(victimId);
             removeCard(card);
@@ -1901,14 +1897,14 @@ public class BattleRoyaleMode {
 
             Participant victim = participants.get(victimId);
             String victimName = victim != null ? victim.name : "?";
-            player.displayClientMessage(Component.literal("撿起 " + victimName + " 的復活牌，任何存活隊友到祭壇都可以復活他")
-                .withStyle(ChatFormatting.GOLD), true);
-            notifyTeam(holder.id, Component.literal(player.getGameProfile().getName() + " 撿起了 " + victimName + " 的復活牌：任何存活隊友到祭壇都可以復活他")
+            player.sendOverlayMessage(Component.literal("撿起 " + victimName + " 的復活牌，任何存活隊友到祭壇都可以復活他")
+                .withStyle(ChatFormatting.GOLD));
+            notifyTeam(holder.id, Component.literal(player.getGameProfile().name() + " 撿起了 " + victimName + " 的復活牌：任何存活隊友到祭壇都可以復活他")
                 .withStyle(ChatFormatting.GOLD), player.getUUID());
-            player.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.8f, 1.2f);
+            PgServerCompat.playNotify(player, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.8f, 1.2f);
             ServerPlayer vp = player(victimId);
             if (vp != null) {
-                vp.sendSystemMessage(Component.literal(player.getGameProfile().getName() + " 撿起了你的復活牌")
+                vp.sendSystemMessage(Component.literal(player.getGameProfile().name() + " 撿起了你的復活牌")
                     .withStyle(ChatFormatting.GREEN));
             }
             return true;
@@ -1948,7 +1944,7 @@ public class BattleRoyaleMode {
         if (card.entity != null && !card.entity.isRemoved()) card.entity.discard();
         card.entity = null;
         if (card.ticket != null && level != null) {
-            level.getChunkSource().removeRegionTicket(CARD_TICKET, card.ticket, 2, card.ticket);
+            level.getChunkSource().removeTicketWithRadius(TicketType.PLAYER_LOADING, card.ticket, 2);
             card.ticket = null;
         }
     }
@@ -1958,8 +1954,8 @@ public class BattleRoyaleMode {
         if (level == null || card.entity == null) return;
         ChunkPos cp = card.entity.chunkPosition();
         if (cp.equals(card.ticket)) return;
-        if (card.ticket != null) level.getChunkSource().removeRegionTicket(CARD_TICKET, card.ticket, 2, card.ticket);
-        level.getChunkSource().addRegionTicket(CARD_TICKET, cp, 2, cp);
+        if (card.ticket != null) level.getChunkSource().removeTicketWithRadius(TicketType.PLAYER_LOADING, card.ticket, 2);
+        level.getChunkSource().addTicketWithRadius(TicketType.PLAYER_LOADING, cp, 2);
         card.ticket = cp;
     }
 
@@ -1999,10 +1995,10 @@ public class BattleRoyaleMode {
             BlockPos target = part.altarIntent;
             boolean using = target != null;
             if (target != null && !nearAltar(p, target, range)) {
-                p.displayClientMessage(Component.literal("離開祭壇範圍，讀條中斷").withStyle(ChatFormatting.GRAY), true);
+                p.sendOverlayMessage(Component.literal("離開祭壇範圍，讀條中斷").withStyle(ChatFormatting.GRAY));
                 target = null;
             } else if (target != null && !target.equals(aimedAltar(p, range))) {
-                p.displayClientMessage(Component.literal("準心離開祭壇，讀條中斷").withStyle(ChatFormatting.GRAY), true);
+                p.sendOverlayMessage(Component.literal("準心離開祭壇，讀條中斷").withStyle(ChatFormatting.GRAY));
                 target = null;
             }
             AltarBlockEntity altar = target != null && level.getBlockEntity(target) instanceof AltarBlockEntity a ? a : null;
@@ -2011,14 +2007,14 @@ public class BattleRoyaleMode {
             // 復活牌全隊共用：隊伍裡任何一個活著（沒倒地）的隊友撿到，其他存活隊友都可以到祭壇復活
             boolean holding = teamCards(part) > 0;
             if (!holding) {
-                if (using) p.displayClientMessage(Component.literal("隊伍裡沒有人撿到復活牌").withStyle(ChatFormatting.GRAY), true);
+                if (using) p.sendOverlayMessage(Component.literal("隊伍裡沒有人撿到復活牌").withStyle(ChatFormatting.GRAY));
                 part.altarIntent = null;
                 resetAltar(part);
                 continue;
             }
             if (!altar.isReady()) {
-                p.displayClientMessage(Component.literal("祭壇冷卻中，還要 " + altar.cooldownSecondsLeft() + " 秒")
-                    .withStyle(ChatFormatting.GRAY), true);
+                p.sendOverlayMessage(Component.literal("祭壇冷卻中，還要 " + altar.cooldownSecondsLeft() + " 秒")
+                    .withStyle(ChatFormatting.GRAY));
                 part.altarIntent = null;
                 resetAltar(part);
                 continue;
@@ -2098,7 +2094,7 @@ public class BattleRoyaleMode {
             respawnAtAltar(v, vp, pos);
             names.add(vp.name);
         }
-        notifyTeam(part.id, Component.literal(activator.getGameProfile().getName() + " 啟動了祭壇：" + String.join("、", names) + " 復活了！")
+        notifyTeam(part.id, Component.literal(activator.getGameProfile().name() + " 啟動了祭壇：" + String.join("、", names) + " 復活了！")
             .withStyle(ChatFormatting.GREEN), null);
         ProvingGroundsMod.LOGGER.info("Altar at {} revived {}", pos.toShortString(), names);
     }
@@ -2131,8 +2127,8 @@ public class BattleRoyaleMode {
         vp.kitOnLanding = true; // 基礎裝備落地後才發
         SkydiveWings.equip(v);
         v.startFallFlying(); // 跟跳機一樣直接鞘翅滑翔
-        double y = Math.min(PGConfig.SERVER.brAltarRespawnHeight.get(), level.getMaxBuildHeight() - 2);
-        v.teleportTo(level, altarPos.getX() + 0.5, y, altarPos.getZ() + 0.5, v.getYRot(), 0);
+        double y = Math.min(PGConfig.SERVER.brAltarRespawnHeight.get(), level.getMaxY() - 2);
+        PgServerCompat.teleport(v, level, altarPos.getX() + 0.5, y, altarPos.getZ() + 0.5, v.getYRot(), 0);
         v.fallDistance = 0;
         BRMovement.apply(v);
         title(v, Component.literal("已復活").withStyle(ChatFormatting.GREEN), Component.empty()); // 跳傘提示由 HUD 顯示
@@ -2152,8 +2148,8 @@ public class BattleRoyaleMode {
         vp.groundTicks = 0;
         SkydiveWings.equip(v);
         v.startFallFlying();
-        double y = Math.min(baseY + 300, level.getMaxBuildHeight() - 2);
-        v.teleportTo(level, x, y, z, v.getYRot(), 0);
+        double y = Math.min(baseY + 300, level.getMaxY() - 2);
+        PgServerCompat.teleport(v, level, x, y, z, v.getYRot(), 0);
         v.fallDistance = 0;
         BRMovement.apply(v);
         return true;
@@ -2453,7 +2449,7 @@ public class BattleRoyaleMode {
         boardingStarted = false;
         MinecraftServer running = GameManager.get().getServer();
         if (savedMobSpawning != null && running != null) {
-            running.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(savedMobSpawning, running);
+            running.getGlobalGameRules().set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS, savedMobSpawning, running);
             savedMobSpawning = null;
         }
         phase = Phase.IDLE;
@@ -2473,7 +2469,7 @@ public class BattleRoyaleMode {
 
     private void markForRestore(ServerPlayer p) {
         CompoundTag data = p.getPersistentData();
-        CompoundTag tag = data.getCompound(RESTORE_TAG);
+        CompoundTag tag = data.getCompoundOrEmpty(RESTORE_TAG);
         if (!tag.contains("mode")) tag.putInt("mode", p.gameMode.getGameModeForPlayer().getId());
         tag.putLong("game", gameId);
         data.put(RESTORE_TAG, tag);
@@ -2487,8 +2483,8 @@ public class BattleRoyaleMode {
 
     /** 還原成原版狀態：移除速度修改與倒地姿勢、清空背包、恢復遊戲模式、傳回世界出生點。 */
     public void restore(ServerPlayer p) {
-        CompoundTag tag = p.getPersistentData().getCompound(RESTORE_TAG);
-        GameType mode = GameType.byId(tag.contains("mode") ? tag.getInt("mode") : GameType.SURVIVAL.getId());
+        CompoundTag tag = p.getPersistentData().getCompoundOrEmpty(RESTORE_TAG);
+        GameType mode = GameType.byId(tag.contains("mode") ? tag.getIntOr("mode", GameType.SURVIVAL.getId()) : GameType.SURVIVAL.getId());
         p.getPersistentData().remove(RESTORE_TAG);
         com.provinggrounds.core.ProneManager.clear(p);
 
@@ -2505,9 +2501,9 @@ public class BattleRoyaleMode {
         com.provinggrounds.venue.VenueManager.backToLobby(p); // 回到「大廳」場地（血量 100、恢復、飽食）
         healFull(p);
         p.setGameMode(mode);
-        ServerLevel overworld = p.server.overworld();
-        BlockPos spawn = overworld.getSharedSpawnPos();
-        p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
+        ServerLevel overworld = p.level().getServer().overworld();
+        BlockPos spawn = overworld.getRespawnData().pos();
+        PgServerCompat.teleport(p, overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
         PGNetwork.sendTo(p, BRStatePacket.none());
     }
 
@@ -2527,8 +2523,7 @@ public class BattleRoyaleMode {
             int color = 0xFFFFFF;
             if (sp != null) {
                 var t = TeamManager.get().getTeam(sp).orElse(null);
-                Integer c = t != null ? t.color.getColor() : null;
-                if (c != null) color = c;
+                if (t != null) color = PgServerCompat.colorRgb(t.color);
             }
             rows.add(new com.provinggrounds.network.BRBoardPacket.Row(x.name, color, x.stats.kills, st, x.altarRevived));
         }
@@ -2776,7 +2771,7 @@ public class BattleRoyaleMode {
     /** 屍體／牌的位置：掉出世界時改用最後站穩的位置。 */
     private Vec3 safePos(ServerPlayer p, Participant part) {
         assert level != null;
-        if (p.getY() < level.getMinBuildHeight() + 1 && part.lastSafe != null) return part.lastSafe;
+        if (p.getY() < level.getMinY() + 1 && part.lastSafe != null) return part.lastSafe;
         return p.position();
     }
 
@@ -2790,12 +2785,11 @@ public class BattleRoyaleMode {
     }
 
     public int colorOf(UUID id) {
-        Integer c = TeamManager.get().getTeamOrSolo(id).color.getColor();
-        return c != null ? c : 0xFFFFFF;
+        return PgServerCompat.colorRgb(TeamManager.get().getTeamOrSolo(id).color);
     }
 
-    /** BR 最大血量用的屬性修改（固定 UUID，方便移除；會跟著玩家存檔，斷線重連仍保留）。 */
-    private static final UUID MAX_HEALTH_MOD = UUID.fromString("5d0b7f3e-2c41-4b8e-9a63-7f1e0c2d4b10");
+    /** BR 最大血量用的屬性修改（固定 Identifier，方便移除；會跟著玩家存檔，斷線重連仍保留）。 */
+    private static final Identifier MAX_HEALTH_MOD = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "br_max_health");
 
     /** 把最大血量調成設定值（不管原本基礎值是多少）。 */
     private static void applyMaxHealth(ServerPlayer p) {
@@ -2804,7 +2798,7 @@ public class BattleRoyaleMode {
         attr.removeModifier(MAX_HEALTH_MOD);
         double extra = PGConfig.SERVER.brMaxHealth.get() - attr.getValue();
         if (extra != 0) {
-            attr.addPermanentModifier(new AttributeModifier(MAX_HEALTH_MOD, "pg_br_max_health", extra, AttributeModifier.Operation.ADDITION));
+            attr.addPermanentModifier(new AttributeModifier(MAX_HEALTH_MOD, extra, AttributeModifier.Operation.ADD_VALUE));
         }
     }
 
@@ -2837,7 +2831,7 @@ public class BattleRoyaleMode {
         MinecraftServer server = level != null ? level.getServer() : GameManager.get().getServer();
         if (server == null) return;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            p.playNotifySound(sound, SoundSource.MASTER, volume, pitch);
+            PgServerCompat.playNotify(p, sound, SoundSource.MASTER, volume, pitch);
         }
     }
 

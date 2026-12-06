@@ -358,6 +358,6 @@ public final class ProneManager {
     }
 
     private static void actionBar(ServerPlayer p, String msg) {
-        p.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.GRAY), true);
+        p.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.GRAY));
     }
 }

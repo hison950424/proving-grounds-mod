@@ -112,7 +112,7 @@ public final class ClientAirStrafe {
         }
 
         Vec3 vel = p.getDeltaMovement();
-        if (wasOnGround && !active && (vel.y > 0.02 || p.input.jumping)) {
+        if (wasOnGround && !active && (vel.y > 0.02 || p.input.keyPresses.jump())) {
             captureTakeoff(vel.x, vel.z, p.getYRot());
             jumpedThisAir = true;
         }
@@ -127,8 +127,9 @@ public final class ClientAirStrafe {
         float yawDelta = Mth.wrapDegrees(curYaw - prevYaw);
         prevYaw = curYaw;
 
-        float fwd = p.input.forwardImpulse;
-        float side = p.input.leftImpulse; // A = +1, D = -1
+        net.minecraft.world.phys.Vec2 mv = p.input.getMoveVector();
+        float fwd = mv.y;
+        float side = mv.x; // A = +1, D = -1
 
         boolean curveInput = (-yawDelta * side) > 0.15f && Math.abs(side) > 0.1f;
         if (forwardTakeoff && fwd < -0.1f && !curveInput) {

@@ -5,9 +5,9 @@ import com.provinggrounds.core.GameManager;
 import com.provinggrounds.data.PlayerDataManager;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
 public class PlayerEvents {
 
@@ -15,7 +15,7 @@ public class PlayerEvents {
     public void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         // 設定 server 參照（確保 GameManager 有 server）
-        GameManager.get().setServer(player.getServer());
+        GameManager.get().setServer(player.level().getServer());
         // 載入玩家跨局資料
         PlayerDataManager.get().loadPlayer(player);
         // 避免斷線前殘留的 invulnerable 標記導致重連後不受任何傷害
@@ -24,7 +24,7 @@ public class PlayerEvents {
     }
 
     /** 大廳：觀戰者登入時維持觀察者模式、「本局結束後加入」的人回大廳。優先度 LOW：在 BR 的還原之後。 */
-    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOW)
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOW)
     public void onLobbyLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             com.provinggrounds.core.LobbyManager.get().onLogin(player);

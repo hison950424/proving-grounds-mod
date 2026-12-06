@@ -31,7 +31,7 @@ public final class AttachmentClick {
         if (!(player instanceof ServerPlayer sp)) return true; // 客戶端：只取消原版右鍵，等伺服器結果
         ItemStack old = GunCompat.installAttachment(sp, gun, carried);
         if (old == null) {
-            sp.displayClientMessage(Component.literal("這把槍現在不能改裝").withStyle(net.minecraft.ChatFormatting.RED), true);
+            sp.sendOverlayMessage(Component.literal("這把槍現在不能改裝").withStyle(net.minecraft.ChatFormatting.RED));
             menu.sendAllDataToRemote();
             return true;
         }

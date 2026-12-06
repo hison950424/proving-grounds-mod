@@ -1,7 +1,7 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.config.PGConfig;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -35,7 +35,7 @@ public final class GunBalance {
     /** 一把槍算好的結果：每發（每顆彈丸）的倍率、爆頭倍率（0 = 不改）、距離減傷類型。 */
     private record Plan(double multiplier, float headMultiplier, String falloffKind, List<float[]> rawFalloff, float rawDamage) {}
 
-    private static final Map<ResourceLocation, Plan> CACHE = new ConcurrentHashMap<>();
+    private static final Map<Identifier, Plan> CACHE = new ConcurrentHashMap<>();
 
     private GunBalance() {}
 
@@ -46,7 +46,7 @@ public final class GunBalance {
     }
 
     /** 調整後的傷害（扣血前、爆頭倍率之前）。 */
-    public static float adjust(ResourceLocation gunId, @Nullable Stats stats, float baseAmount, double distance) {
+    public static float adjust(Identifier gunId, @Nullable Stats stats, float baseAmount, double distance) {
         Plan plan = plan(gunId, stats);
         if (plan == null) return baseAmount;
         // 先把槍械包自己的距離減傷還原，再套我們的
@@ -56,13 +56,13 @@ public final class GunBalance {
     }
 
     /** 爆頭倍率（0 = 不改）。 */
-    public static float headMultiplier(ResourceLocation gunId, @Nullable Stats stats) {
+    public static float headMultiplier(Identifier gunId, @Nullable Stats stats) {
         Plan plan = plan(gunId, stats);
         return plan == null ? 0 : plan.headMultiplier();
     }
 
     @Nullable
-    private static Plan plan(ResourceLocation gunId, @Nullable Stats s) {
+    private static Plan plan(Identifier gunId, @Nullable Stats s) {
         Plan cached = CACHE.get(gunId);
         if (cached != null) return cached;
         if (s == null || s.damage() <= 0) return null;
@@ -99,7 +99,7 @@ public final class GunBalance {
         return bodyAtLow + (bodyAtHigh - bodyAtLow) * t;
     }
 
-    private static Plan compute(ResourceLocation gunId, Stats s) {
+    private static Plan compute(Identifier gunId, Stats s) {
         int boltRpm = 90;
         try {
             boltRpm = PGConfig.SERVER.sniperBoltRpm.get();
@@ -115,7 +115,7 @@ public final class GunBalance {
 
     /** 不用快取（客戶端換伺服器後設定可能不同）；槍械平衡關閉或算不出來回傳 null。 */
     @Nullable
-    public static Info describe(ResourceLocation gunId, @Nullable Stats s) {
+    public static Info describe(Identifier gunId, @Nullable Stats s) {
         if (!enabled() || s == null || s.damage() <= 0) return null;
         double hp = 100.0;
         try {

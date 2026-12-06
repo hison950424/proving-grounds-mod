@@ -6,7 +6,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
@@ -15,6 +14,7 @@ import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -100,8 +100,8 @@ final class AiCover {
         Block block = state.getBlock();
         if (block instanceof SlabBlock || block instanceof StairBlock || block instanceof FenceBlock || block instanceof WallBlock
             || block instanceof TrapDoorBlock || block instanceof DoorBlock || block instanceof LeavesBlock
-            || block instanceof AbstractGlassBlock || block instanceof IronBarsBlock) return false;
-        return state.isSolidRender(level, pos) && Block.isShapeFullBlock(state.getCollisionShape(level, pos));
+            || block instanceof TransparentBlock || block instanceof IronBarsBlock) return false;
+        return state.isSolidRender() && Block.isShapeFullBlock(state.getCollisionShape(level, pos));
     }
 
     /** 站在 feet、往威脅方向 reach 格內最好的掩體等級。protect = 要保護的高度。 */

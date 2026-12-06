@@ -5,9 +5,9 @@ import com.provinggrounds.network.BRStatePacket;
 import com.provinggrounds.network.KillFeedPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 
 /**
  * 檔案: HUD.java
@@ -27,13 +27,13 @@ public final class HUD {
     private static final int DANGER    = 0xFFE04848;
     private static final int PAD = 6;
 
-    public static final IGuiOverlay OVERLAY = (gui, g, partialTick, width, height) -> render(g, width, height);
+    public static final GuiLayer OVERLAY = (g, delta) -> render(g, g.guiWidth(), g.guiHeight());
 
     private HUD() {}
 
-    private static void render(GuiGraphics g, int w, int h) {
+    private static void render(GuiGraphicsExtractor g, int w, int h) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null) return;
+        if (mc.gui.hud.isHidden() || mc.player == null) return;
         Font font = mc.font;
         renderTaskProgress(g, font, w);
         BRStatePacket s = ClientBRState.get();
@@ -46,11 +46,10 @@ public final class HUD {
 
         // 每個元件照原本的位置畫，HudLayout 負責玩家自訂的位置、大小、開關（主選單「HUD 介面設定」）
         renderMinimap(g, font, s, mc, w, h);
-        // 效能（spark 實測）：其他元件只有色塊與文字，合成一次繪圖送給顯示卡（drawManaged）
-        g.drawManaged(() -> renderPanels(g, font, s, mc, w, h));
+        renderPanels(g, font, s, mc, w, h);
     }
 
-    private static void renderPanels(GuiGraphics g, Font font, BRStatePacket s, Minecraft mc, int w, int h) {
+    private static void renderPanels(GuiGraphicsExtractor g, Font font, BRStatePacket s, Minecraft mc, int w, int h) {
         if (HudLayout.push(g, HudLayout.El.ZONE, w, h)) { renderZone(g, font, s, 82); HudLayout.pop(g); }
         if (HudLayout.push(g, HudLayout.El.ALIVE, w, h)) { renderAlive(g, font, s, w); HudLayout.pop(g); }
         if (HudLayout.push(g, HudLayout.El.BR_FEED, w, h)) { renderKillFeed(g, font, w, 36); HudLayout.pop(g); }
@@ -64,25 +63,25 @@ public final class HUD {
     private static final float ALIVE_SCALE = 0.65f;
 
     /** 右上角（貼齊）：存活人數 / 隊伍數 / 身上的復活牌。回傳下方可用的 y（擊殺資訊接在下面）。 */
-    private static int renderAlive(GuiGraphics g, Font font, BRStatePacket s, int w) {
+    private static int renderAlive(GuiGraphicsExtractor g, Font font, BRStatePacket s, int w) {
         if (s.phase() == ClientBRState.PHASE_PREPARING) return 8;
         boolean cards = s.cardsHeld() > 0;
         int boxW = 96, boxH = cards ? 47 : 34;
         // 以右上角為原點縮小，畫在 (-boxW, 0) ～ (0, boxH)，整塊貼齊螢幕右上角
-        g.pose().pushPose();
-        g.pose().translate(w, 0, 0);
-        g.pose().scale(ALIVE_SCALE, ALIVE_SCALE, 1);
+        g.pose().pushMatrix();
+        g.pose().translate(w, 0);
+        g.pose().scale(ALIVE_SCALE, ALIVE_SCALE);
         int x = -boxW, y = 0;
         panel(g, x, y, boxW, boxH);
-        g.drawString(font, Tr.t("hud.alive"), x + PAD + 2, y + PAD, TEXT_DIM, false);
-        g.drawString(font, String.valueOf(s.alivePlayers()), x + PAD + 30, y + PAD, TEXT, false);
-        g.drawString(font, Tr.t("hud.teams"), x + PAD + 2, y + PAD + 13, TEXT_DIM, false);
-        g.drawString(font, String.valueOf(s.aliveTeams()), x + PAD + 30, y + PAD + 13, TEXT, false);
+        g.text(font, Tr.t("hud.alive"), x + PAD + 2, y + PAD, TEXT_DIM, false);
+        g.text(font, String.valueOf(s.alivePlayers()), x + PAD + 30, y + PAD, TEXT, false);
+        g.text(font, Tr.t("hud.teams"), x + PAD + 2, y + PAD + 13, TEXT_DIM, false);
+        g.text(font, String.valueOf(s.aliveTeams()), x + PAD + 30, y + PAD + 13, TEXT, false);
         if (cards) {
-            g.drawString(font, Tr.t("hud.cards"), x + PAD + 2, y + PAD + 26, TEXT_DIM, false);
-            g.drawString(font, "×" + s.cardsHeld(), x + PAD + 42, y + PAD + 26, ACCENT, false);
+            g.text(font, Tr.t("hud.cards"), x + PAD + 2, y + PAD + 26, TEXT_DIM, false);
+            g.text(font, "×" + s.cardsHeld(), x + PAD + 42, y + PAD + 26, ACCENT, false);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
         return Math.round(boxH * ALIVE_SCALE) + 4;
     }
 
@@ -92,7 +91,7 @@ public final class HUD {
     private static final double MINIMAP_SPAN = 192; // 小地圖顯示的範圍（格）
 
     /** 遊戲中（飛機、進行中）在左上角畫小地圖，北方朝上、自己在中間。回傳下方可用的 y。 */
-    private static void renderMinimap(GuiGraphics g, Font font, BRStatePacket s, Minecraft mc, int sw, int sh) {
+    private static void renderMinimap(GuiGraphicsExtractor g, Font font, BRStatePacket s, Minecraft mc, int sw, int sh) {
         if (s.phase() != ClientBRState.PHASE_PLANE && s.phase() != ClientBRState.PHASE_ACTIVE) return;
         if (!HudLayout.enabled(HudLayout.El.MINIMAP)) return;
         net.minecraft.world.entity.Entity cam = mc.getCameraEntity();
@@ -116,13 +115,12 @@ public final class HUD {
         }
         g.disableScissor();
         String north = Tr.t("hud.north");
-        g.drawString(font, north, x + (size - font.width(north)) / 2, y + 2, ACCENT, true);
-        g.flush();
+        g.text(font, north, x + (size - font.width(north)) / 2, y + 2, ACCENT, true);
         HudLayout.endAlpha(g);
     }
 
     /** 左上、小地圖下方：縮圈時間（準備階段顯示登機倒數）。 */
-    private static void renderZone(GuiGraphics g, Font font, BRStatePacket s, int topY) {
+    private static void renderZone(GuiGraphicsExtractor g, Font font, BRStatePacket s, int topY) {
         String title, line;
         int lineColor = TEXT;
         switch (s.phase()) {
@@ -155,13 +153,13 @@ public final class HUD {
         int boxW = Math.max(MINIMAP, Math.max(font.width(title), font.width(line)) + PAD * 2 + 4);
         int x = 0, y = topY; // 跟小地圖一樣貼齊左邊
         panel(g, x, y, boxW, 34);
-        g.drawString(font, title, x + PAD + 2, y + PAD, ACCENT, false);
-        g.drawString(font, line, x + PAD + 2, y + PAD + 13, lineColor, false);
+        g.text(font, title, x + PAD + 2, y + PAD, ACCENT, false);
+        g.text(font, line, x + PAD + 2, y + PAD + 13, lineColor, false);
     }
 
     // ── 中上：圈外警告 ──────────────────────────────────────────────────────
 
-    private static void renderOutsideWarning(GuiGraphics g, Font font, BRStatePacket s, LocalPlayer player, int w) {
+    private static void renderOutsideWarning(GuiGraphicsExtractor g, Font font, BRStatePacket s, LocalPlayer player, int w) {
         if (s.phase() != ClientBRState.PHASE_ACTIVE || s.radius() < 0) return; // -1 = 沒有圈；最終圈半徑可以是 0
         if (s.selfState() == ClientBRState.SELF_DEAD || s.selfState() == ClientBRState.SELF_NONE) return;
         double dist = Math.hypot(player.getX() - s.cx(), player.getZ() - s.cz()) - s.radius();
@@ -173,7 +171,7 @@ public final class HUD {
         boolean blink = (System.currentTimeMillis() / 400) % 2 == 0;
         g.fill(x, y, x + boxW, y + 20, BG);
         g.fill(x, y + 18, x + boxW, y + 20, blink ? DANGER : 0x80E04848);
-        g.drawString(font, msg, x + PAD, y + 6, DANGER, false);
+        g.text(font, msg, x + PAD, y + 6, DANGER, false);
     }
 
     // ── 中下：提示 ──────────────────────────────────────────────────────────
@@ -191,7 +189,7 @@ public final class HUD {
         return left <= 0 ? 0 : (int) ((left + 999) / 1000);
     }
 
-    private static void renderHint(GuiGraphics g, Font font, BRStatePacket s, LocalPlayer player, int w, int h) {
+    private static void renderHint(GuiGraphicsExtractor g, Font font, BRStatePacket s, LocalPlayer player, int w, int h) {
         if (s.selfState() != lastSelfState) {
             if (s.selfState() == ClientBRState.SELF_PLANE) planeSinceMs = System.currentTimeMillis();
             lastSelfState = s.selfState();
@@ -227,13 +225,13 @@ public final class HUD {
             int boxW = font.width(hint) + PAD * 2 + 4;
             int x = (w - boxW) / 2;
             panel(g, x, y, boxW, 20);
-            g.drawString(font, hint, x + PAD + 2, y + 6, color, false);
+            g.text(font, hint, x + PAD + 2, y + 6, color, false);
         }
         renderProgress(g, font, s.progressKind(), s.progress(), w, y - 26);
     }
 
     /** 讀條：扶起隊友 / 被扶起 / 啟動祭壇。 */
-    private static void renderProgress(GuiGraphics g, Font font, byte kind, float progress, int w, int y) {
+    private static void renderProgress(GuiGraphicsExtractor g, Font font, byte kind, float progress, int w, int y) {
         String label = switch (kind) {
             case ClientBRState.PROGRESS_REVIVING -> Tr.t("hud.progress.reviving");
             case ClientBRState.PROGRESS_BEING_REVIVED -> Tr.t("hud.progress.being_revived");
@@ -243,7 +241,7 @@ public final class HUD {
         if (label == null) return;
         int boxW = 160, x = (w - boxW) / 2;
         panel(g, x, y, boxW, 22);
-        g.drawString(font, label, x + PAD + 2, y + 3, TEXT, false);
+        g.text(font, label, x + PAD + 2, y + 3, TEXT, false);
         int barX = x + PAD + 2, barW = boxW - PAD * 2 - 4, barY = y + 15;
         float p = Math.max(0f, Math.min(1f, progress));
         g.fill(barX, barY, barX + barW, barY + 3, 0xFF2A3344);
@@ -252,7 +250,7 @@ public final class HUD {
 
     // ── 右上、存活人數下方：擊殺資訊（最新的在最上面） ──────────────────────
 
-    private static void renderKillFeed(GuiGraphics g, Font font, int w, int topY) {
+    private static void renderKillFeed(GuiGraphicsExtractor g, Font font, int w, int topY) {
         ClientBRState.KillEntry[] kills = ClientBRState.kills();
         if (kills.length == 0) return;
         long now = System.currentTimeMillis();
@@ -284,7 +282,7 @@ public final class HUD {
      * 在原版愛心的位置（快捷欄左上方）畫數字血條：寬 81、高 9，中間顯示「目前 / 最大」。
      * @param leftHeight 原版左側元素目前的高度（離畫面底部的距離）
      */
-    public static void renderHealthBar(GuiGraphics g, Font font, LocalPlayer player, int w, int h, int leftHeight) {
+    public static void renderHealthBar(GuiGraphicsExtractor g, Font font, LocalPlayer player, int w, int h, int leftHeight) {
         int x = w / 2 - 91, y = h - leftHeight, bw = 81, bh = 9;
         float max = Math.max(1f, player.getMaxHealth());
         float hp = Math.max(0f, Math.min(player.getHealth(), max));
@@ -304,11 +302,11 @@ public final class HUD {
             if (over > 0) g.fill(x, y, x + Math.min(bw, over), y + bh, HP_ABSORB);
         }
         String text = (int) Math.ceil(hp) + (absorb > 0 ? "+" + (int) Math.ceil(absorb) : "") + " / " + (int) Math.ceil(max);
-        g.drawString(font, text, x + (bw - font.width(text)) / 2, y + 1, TEXT, true);
+        g.text(font, text, x + (bw - font.width(text)) / 2, y + 1, TEXT, true);
     }
 
     /** 畫面上方中央的耗時背景作業進度條（大逃殺／團隊地圖生成、光照修復、俯視圖、掃描共用）。 */
-    private static void renderTaskProgress(GuiGraphics g, Font font, int w) {
+    private static void renderTaskProgress(GuiGraphicsExtractor g, Font font, int w) {
         var snap = com.provinggrounds.client.ClientTaskProgress.snapshot();
         if (snap == null) return;
         float a = snap.alpha();
@@ -324,8 +322,8 @@ public final class HUD {
         g.fill(x, y, x + 2, y + boxH, withAlpha(titleColor, a));
 
         String pctText = Math.round(snap.progress() * 100f) + "%";
-        g.drawString(font, snap.title(), x + 6, y + 4, withAlpha(titleColor, a), false);
-        g.drawString(font, pctText, x + boxW - font.width(pctText) - 6, y + 4, withAlpha(TEXT, a), false);
+        g.text(font, snap.title(), x + 6, y + 4, withAlpha(titleColor, a), false);
+        g.text(font, pctText, x + boxW - font.width(pctText) - 6, y + 4, withAlpha(TEXT, a), false);
 
         int barX = x + 6, barY = y + 15, barW = boxW - 12, barH = 4;
         g.fill(barX, barY, barX + barW, barY + barH, withAlpha(0xFF1F2736, a));
@@ -335,11 +333,11 @@ public final class HUD {
         String stage = font.width(snap.stage()) > barW
             ? font.plainSubstrByWidth(snap.stage(), Math.max(0, barW - font.width("…"))) + "…"
             : snap.stage();
-        g.drawString(font, stage, x + 6, y + 21, withAlpha(TEXT_DIM, a), false);
+        g.text(font, stage, x + 6, y + 21, withAlpha(TEXT_DIM, a), false);
     }
 
     /** 深色面板 + 左側金黃強調條。 */
-    private static void panel(GuiGraphics g, int x, int y, int w, int h) {
+    private static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, BG);
         g.fill(x, y, x + 2, y + h, ACCENT);
     }

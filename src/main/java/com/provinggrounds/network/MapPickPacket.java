@@ -1,12 +1,16 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.admin.AdminTools;
 import com.provinggrounds.item.AdminToolItem;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +22,16 @@ import java.util.function.Supplier;
  *   伺服器 → 客戶端（open = true）：已登記的地圖清單，開啟選擇畫面；
  *   客戶端 → 伺服器（open = false）：玩家選的地圖編號。伺服器重新檢查權限後執行。
  */
-public record MapPickPacket(boolean open, AdminToolItem.Tool tool, List<Entry> maps, int chosen) {
+public record MapPickPacket(boolean open, AdminToolItem.Tool tool, List<Entry> maps, int chosen) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<MapPickPacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "map_pick"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, MapPickPacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), MapPickPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     public record Entry(int id, String name, int points) {}
 
@@ -30,7 +43,7 @@ public record MapPickPacket(boolean open, AdminToolItem.Tool tool, List<Entry> m
         return new MapPickPacket(false, tool, List.of(), mapId);
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeBoolean(open);
         buf.writeEnum(tool);
         buf.writeVarInt(chosen);
@@ -42,7 +55,7 @@ public record MapPickPacket(boolean open, AdminToolItem.Tool tool, List<Entry> m
         }
     }
 
-    public static MapPickPacket decode(FriendlyByteBuf buf) {
+    public static MapPickPacket decode(RegistryFriendlyByteBuf buf) {
         boolean open = buf.readBoolean();
         AdminToolItem.Tool tool = buf.readEnum(AdminToolItem.Tool.class);
         int chosen = buf.readVarInt();
@@ -52,16 +65,17 @@ public record MapPickPacket(boolean open, AdminToolItem.Tool tool, List<Entry> m
         return new MapPickPacket(open, tool, maps, chosen);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context c = ctx.get();
+    private void handleInst(IPayloadContext ctx) {
+        IPayloadContext c = ctx;
         c.enqueueWork(() -> {
             if (open) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.provinggrounds.ui.MapPickScreen.open(tool, maps));
+                PgDist.runClient( () -> () -> com.provinggrounds.ui.MapPickScreen.open(tool, maps));
                 return;
             }
-            ServerPlayer p = c.getSender();
+            ServerPlayer p = (c.player() instanceof net.minecraft.server.level.ServerPlayer _sp ? _sp : null);
             if (p != null) AdminTools.runMapTool(p, tool, chosen);
         });
-        c.setPacketHandled(true);
-    }
+}
+
+    public static void handle(MapPickPacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

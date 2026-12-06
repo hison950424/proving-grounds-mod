@@ -119,7 +119,7 @@ final class AiCornerPeek {
         Vec3 view = flat.normalize();
         Vec3 perp = new Vec3(-view.z, 0, view.x);
         int first = self.getRandom().nextBoolean() ? 1 : -1;
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         for (int s : new int[] { first, -first }) {
             for (double off : new double[] { 1.5, 2.25, 3.0 }) {
                 Vec3 d = perp.scale(s);
@@ -175,7 +175,7 @@ final class AiCornerPeek {
             if (roll < acc) { pick = i; break; }
         }
         Variant v = order[pick];
-        ServerLevel level = self.serverLevel();
+        ServerLevel level = self.level();
         boolean floorAhead = hasFloor(level, dest.add(dir.scale(2.0)));
         boolean canJump = floorAhead && level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0)); // 頭頂 1 格＋前方 2 格立足
         boolean canProne = ProneManager.canProneNow(self); // AH-02 冷卻

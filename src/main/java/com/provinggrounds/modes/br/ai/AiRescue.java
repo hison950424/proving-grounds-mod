@@ -62,7 +62,7 @@ public final class AiRescue {
     /** 隊員被擊倒（BattleRoyaleMode 呼叫）：寫報點；若他是在救援途中或讀條時倒的，把那一帶列為禁區。 */
     public static void onDowned(ServerPlayer victim, DamageSource source) {
         if (AiManager.all().isEmpty()) return;
-        long now = victim.server.getTickCount();
+        long now = victim.level().getServer().getTickCount();
         Entity attacker = source.getEntity() == victim ? null : source.getEntity();
         Vec3 from = attacker != null ? attacker.position() : source.getSourcePosition();
         Vec3 at = victim.position();
@@ -103,7 +103,7 @@ public final class AiRescue {
     /** 自己中彈：倒在附近的隊友那裡還不安全。 */
     void noteHit() {
         for (DownedAlertInfo info : TeamBlackboard.of(self.getUUID()).downed.values()) {
-            if (info.pos.distanceToSqr(self.position()) < 6 * 6) info.lastDanger = self.server.getTickCount();
+            if (info.pos.distanceToSqr(self.position()) < 6 * 6) info.lastDanger = self.level().getServer().getTickCount();
         }
     }
 
@@ -111,7 +111,7 @@ public final class AiRescue {
     void noteReading() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         squad.rescuer = self.getUUID();
-        squad.rescueActive = self.server.getTickCount();
+        squad.rescueActive = self.level().getServer().getTickCount();
     }
 
     private long pathChecked = -1000;
@@ -182,11 +182,11 @@ public final class AiRescue {
     }
 
     /** 監控器文字（沒有內容回傳空字串）。 */
-    String label() { return self.server.getTickCount() - labelTick <= 20 ? label : ""; }
+    String label() { return self.level().getServer().getTickCount() - labelTick <= 20 ? label : ""; }
 
     private void show(String text) {
         label = text;
-        labelTick = self.server.getTickCount();
+        labelTick = self.level().getServer().getTickCount();
     }
 
     // ── 倒地的人 ─────────────────────────────────────────────────────────────
@@ -255,14 +255,14 @@ public final class AiRescue {
             int n = crawlNext++;
             double r = radii[n / 12];
             double a = (n % 12) * Math.PI / 6;
-            BlockPos p = AiNavigator.standPos(self.serverLevel(), crawlOrigin.x + Math.cos(a) * r, crawlOrigin.y,
+            BlockPos p = AiNavigator.standPos(self.level(), crawlOrigin.x + Math.cos(a) * r, crawlOrigin.y,
                 crawlOrigin.z + Math.sin(a) * r);
             if (p == null || Math.abs(p.getY() - crawlOrigin.y) > 1.5) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
             if (!brain.zoneSafe(at) || !solidCovered(threats, at, 2.0) || !occluded(threats, at)) continue;
             // 再往掩體內側退一格多，避免露頭露腳
             Vec3 away = at.subtract(info.attackerPos).multiply(1, 0, 1).normalize();
-            BlockPos in = AiNavigator.standPos(self.serverLevel(), at.x + away.x * 1.2, at.y, at.z + away.z * 1.2);
+            BlockPos in = AiNavigator.standPos(self.level(), at.x + away.x * 1.2, at.y, at.z + away.z * 1.2);
             if (in != null && Math.abs(in.getY() - p.getY()) <= 1 && solidCovered(threats, Vec3.atBottomCenterOf(in), 2.0)
                 && occluded(threats, Vec3.atBottomCenterOf(in))) {
                 at = Vec3.atBottomCenterOf(in);
@@ -296,7 +296,7 @@ public final class AiRescue {
     /** 每個威脅方向 reach 格內都有至少矮掩體（對倒地身高；假掩體不算）。 */
     private boolean solidCovered(List<Vec3> threats, Vec3 at, double reach) {
         for (Vec3 eye : threats) {
-            if (!AiCover.hidesDowned(self.serverLevel(), at, eye, reach)) return false;
+            if (!AiCover.hidesDowned(self.level(), at, eye, reach)) return false;
         }
         return true;
     }
@@ -306,7 +306,7 @@ public final class AiRescue {
         double radius = AiConfig.reviveCoverRadius();
         Vec3 body = pos.add(0, 0.5, 0);
         for (Vec3 eye : threats) {
-            if (AiCover.hidesDowned(self.serverLevel(), pos, eye, radius)) continue;
+            if (AiCover.hidesDowned(self.level(), pos, eye, radius)) continue;
             Vec3 toward = eye.subtract(body).multiply(1, 0, 1);
             if (toward.lengthSqr() < 0.01) return false;
             Vec3 edge = body.add(toward.normalize().scale(radius));
@@ -365,8 +365,8 @@ public final class AiRescue {
      */
     private boolean shelteredEnough(DownedAlertInfo info, List<Vec3> threats) {
         if (AiCoverEvaluator.nearestThreat(info.pos, threats) <= 14) return false;
-        return AiCoverEvaluator.isIndoors(self.serverLevel(), info.pos)
-            || AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), info.pos, threats, AiCoverEvaluator.DOWNED);
+        return AiCoverEvaluator.isIndoors(self.level(), info.pos)
+            || AiCoverEvaluator.isPositionShieldedFromThreats(self.level(), info.pos, threats, AiCoverEvaluator.DOWNED);
     }
 
     /** 這個倒地點在不在生效中的救援禁區裡（順便解除條件已達成的禁區）。 */
@@ -475,14 +475,14 @@ public final class AiRescue {
         assign(squad);
         DownedAlertInfo info = squad.rescueVictim == null ? null : squad.downed.get(squad.rescueVictim);
         if (info == null || info.victim.equals(self.getUUID())) return false;
-        ServerPlayer mate = self.server.getPlayerList().getPlayer(info.victim);
+        ServerPlayer mate = self.level().getServer().getPlayerList().getPlayer(info.victim);
         if (mate == null || mate.distanceTo(self) > 64) return false;
         long now = brain.now;
         info.pos = mate.position();
         // Z-04：還沒人做決定前，兇手位置即時鎖定（有限透視）；第一個啟動下一步決策的隊友一做決定，追蹤就結束並轉成危險區域
         if (info.plan == null) {
             if (info.attacker != null && br.isAliveParticipant(info.attacker)) {
-                ServerPlayer enemy = self.server.getPlayerList().getPlayer(info.attacker);
+                ServerPlayer enemy = self.level().getServer().getPlayerList().getPlayer(info.attacker);
                 if (enemy != null) {
                     info.attackerPos = enemy.position();
                     squad.enemies.note(info.attacker, enemy.position(), 2, 1, now);
@@ -695,7 +695,7 @@ public final class AiRescue {
     @Nullable
     private CoverPlan coverPlan(DownedAlertInfo info, List<Vec3> threats) {
         if (threats.isEmpty()) return null;
-        var lv = self.serverLevel();
+        var lv = self.level();
         Vec3 v = info.pos;
         Vec3 eye = threats.get(0);
         for (Vec3 t : threats) if (t.distanceToSqr(v) < eye.distanceToSqr(v)) eye = t;
@@ -740,7 +740,7 @@ public final class AiRescue {
         Vec3 look = info.attackerPos.distanceToSqr(info.pos) > 1 ? info.attackerPos.add(0, 1.4, 0) : info.pos.add(info.dir.scale(20));
         boolean rescuer = self.getUUID().equals(info.rescuer);
         Vec3 post = info.pos.subtract(info.dir.scale(rescuer ? 5 : 7));
-        BlockPos stand = AiNavigator.standPos(self.serverLevel(), post.x, info.pos.y, post.z);
+        BlockPos stand = AiNavigator.standPos(self.level(), post.x, info.pos.y, post.z);
         if (stand != null) post = Vec3.atBottomCenterOf(stand);
         brain.state = rescuer ? "[救援: 等待安全]" : "[架槍掩護救援]";
         double d = self.position().distanceToSqr(info.pos);

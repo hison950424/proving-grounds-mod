@@ -1,6 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.PgServerCompat;
 import com.provinggrounds.item.AdminToolItem;
 import com.provinggrounds.network.AiDebugPacket;
 import com.provinggrounds.network.PGNetwork;
@@ -12,12 +13,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -32,7 +33,7 @@ import java.util.UUID;
  *       OP 觀戰附身在 AI 身上時自動顯示。每 5 tick 把 64 格內 AI 的狀態送給開啟的 OP；
  *       準星對著某位 AI 右鍵 → 在聊天欄印出他的詳細決策資料。非 OP 收不到任何資料。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AiDebug {
 
     private static final double RANGE = 64;
@@ -43,7 +44,7 @@ public final class AiDebug {
     private AiDebug() {}
 
     public static void toggle(ServerPlayer p) {
-        if (!p.hasPermissions(2)) {
+        if (!PgServerCompat.hasOp(p)) {
             p.sendSystemMessage(Component.literal("[AI 監控] 只有 OP 能使用。").withStyle(ChatFormatting.RED));
             return;
         }
@@ -56,7 +57,7 @@ public final class AiDebug {
     /** 監控器右鍵：準星對著 AI 就印詳細資料，否則切換開關。 */
     public static void use(ServerPlayer p) {
         AiPlayer aimed = aimed(p);
-        if (aimed != null && p.hasPermissions(2)) details(p, aimed);
+        if (aimed != null && PgServerCompat.hasOp(p)) details(p, aimed);
         else toggle(p);
     }
 
@@ -67,7 +68,7 @@ public final class AiDebug {
         Vec3 end = eye.add(Vec3.directionFromRotation(p.getXRot(), p.getYRot()).scale(RANGE));
         AiPlayer best = null;
         double bestDist = Double.MAX_VALUE;
-        for (ServerPlayer o : p.serverLevel().players()) {
+        for (ServerPlayer o : p.level().players()) {
             if (!(o instanceof AiPlayer ai) || ai == p || ai.isSpectator()) continue;
             var hit = ai.getBoundingBox().inflate(0.3).clip(eye, end);
             if (hit.isPresent() && hit.get().distanceToSqr(eye) < bestDist) {
@@ -79,23 +80,23 @@ public final class AiDebug {
     }
 
     private static void details(ServerPlayer p, AiPlayer ai) {
-        p.sendSystemMessage(Component.literal("── AI 詳細資料：" + ai.getGameProfile().getName() + " ──").withStyle(ChatFormatting.GOLD));
+        p.sendSystemMessage(Component.literal("── AI 詳細資料：" + ai.getGameProfile().name() + " ──").withStyle(ChatFormatting.GOLD));
         for (String line : ai.debugDetails()) p.sendSystemMessage(Component.literal(line).withStyle(ChatFormatting.GRAY));
     }
 
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !(event.getTarget() instanceof AiPlayer ai)) return;
-        if (!event.getItemStack().is(PGBlocks.ADMIN_TOOLS.get(AdminToolItem.Tool.AI_DEBUG).get()) || !p.hasPermissions(2)) return;
+        if (!event.getItemStack().is(PGBlocks.ADMIN_TOOLS.get(AdminToolItem.Tool.AI_DEBUG).get()) || !PgServerCompat.hasOp(p)) return;
         details(p, ai);
-        p.getCooldowns().addCooldown(event.getItemStack().getItem(), 10);
+        p.getCooldowns().addCooldown(event.getItemStack(), 10);
         event.setCancellationResult(InteractionResult.SUCCESS);
         event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void onRegister(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("pg").then(Commands.literal("debug").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("pg").then(Commands.literal("debug").requires(PgServerCompat::hasOp)
             .then(Commands.literal("ai").executes(c -> {
                 toggle(c.getSource().getPlayerOrException());
                 return 1;
@@ -109,13 +110,13 @@ public final class AiDebug {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (event.phase != TickEvent.Phase.END || server.getTickCount() % 5 != 0) return;
+        if (server.getTickCount() % 5 != 0) return;
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             if (viewer instanceof AiPlayer) continue;
             boolean attached = viewer.isSpectator() && viewer.getCamera() instanceof AiPlayer;
-            boolean show = viewer.hasPermissions(2) && (ENABLED.contains(viewer.getUUID()) || attached);
+            boolean show = PgServerCompat.hasOp(viewer) && (ENABLED.contains(viewer.getUUID()) || attached);
             if (!show) {
                 if (SHOWING.remove(viewer.getUUID())) PGNetwork.sendTo(viewer, new AiDebugPacket(List.of()));
                 continue;

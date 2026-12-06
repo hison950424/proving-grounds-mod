@@ -1,8 +1,14 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.ProvingGroundsMod;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
 import com.provinggrounds.modes.arena.ArenaMode;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +26,16 @@ public record ArenaStatePacket(
     int money, int classOrdinal, boolean shop, boolean classes, boolean canShop, boolean loadoutOpen, int team,
     int transferCooldown, int kills, int deaths, List<Mate> mates,
     List<Marker> markers, List<Row> board
-) {
+) implements CustomPacketPayload {
+
+    public static final CustomPacketPayload.Type<ArenaStatePacket> TYPE =
+        new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "arena_state"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, ArenaStatePacket> STREAM_CODEC =
+        CustomPacketPayload.codec((pkt, buf) -> pkt.encode(buf), ArenaStatePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
 
     /** 隊友（轉帳用）。 */
     public record Mate(UUID id, String name, int money) {}
@@ -37,7 +52,7 @@ public record ArenaStatePacket(
     public static final ArenaStatePacket NONE = new ArenaStatePacket((byte) 0, "", -1, "", "", List.of(),
         0, 0, false, false, false, false, 0, 0, 0, 0, List.of(), List.of(), List.of());
 
-    public void encode(FriendlyByteBuf buf) {
+    public void encode(RegistryFriendlyByteBuf buf) {
         buf.writeByte(kind);
         if (kind == 0) return;
         buf.writeUtf(title, 64);
@@ -83,7 +98,7 @@ public record ArenaStatePacket(
         }
     }
 
-    public static ArenaStatePacket decode(FriendlyByteBuf buf) {
+    public static ArenaStatePacket decode(RegistryFriendlyByteBuf buf) {
         byte kind = buf.readByte();
         if (kind == 0) return NONE;
         String title = buf.readUtf(64);
@@ -116,8 +131,9 @@ public record ArenaStatePacket(
             (f & 1) != 0, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, team, cd, kills, deaths, mates, markers, board);
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> com.provinggrounds.client.ClientArenaState.set(this));
-        ctx.get().setPacketHandled(true);
-    }
+    private void handleInst(IPayloadContext ctx) {
+        ctx.enqueueWork(() -> com.provinggrounds.client.ClientArenaState.set(this));
+}
+
+    public static void handle(ArenaStatePacket pkt, IPayloadContext ctx) { pkt.handleInst(ctx); }
 }

@@ -6,10 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 
@@ -26,7 +26,7 @@ import javax.annotation.Nullable;
  *   大逃殺範圍內的爆炸：大廳「炸毀方塊」開著時會炸掉方塊（爆炸彈與手榴彈原本設成不破壞，這裡依規則改寫）。
  *   但有方塊實體的方塊（祭壇、墓碑…）不炸（物資箱可以炸，裡面的東西照常掉出、比賽結束不修復）、被炸掉的方塊不掉落；比賽結束由 BlockLedger 還原。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class BlockProtection {
 
     /** 子彈打到方塊的事件期間，這一格不能被改（原生槍械 打破玻璃）。只在伺服器主執行緒使用。 */
@@ -36,7 +36,7 @@ public final class BlockProtection {
 
     /** 這個位置現在可不可以被爆炸、子彈、火破壞。 */
     public static boolean allowsDamage(Level level, BlockPos pos) {
-        if (level.isClientSide) return true;
+        if (level.isClientSide()) return true;
         if (level.dimension() != Level.OVERWORLD) return true; // 其他維度（地獄、終界）不管
         return BattleRoyaleMode.get().allowsBlockDamage(pos);
     }
@@ -115,7 +115,6 @@ public final class BlockProtection {
 
     private static java.lang.reflect.Field interactionField;
     private static boolean interactionFailed;
-    private static java.lang.reflect.Field radiusField;
     /** 爆炸武器或投擲物可炸毀爆炸範圍內爆炸抗性低於此值的任何方塊（計畫書 10）。 */
     private static final float MAX_DESTROY_RESISTANCE = 1000.0f;
     /** 這個 tick 被爆炸炸掉的方塊（炸掉時掉出來的物品要取消，避免滿地方塊；每 tick 結束清空）。 */
@@ -126,14 +125,8 @@ public final class BlockProtection {
     }
 
     private static float explosionRadius(net.minecraft.world.level.Explosion ex) {
-        try {
-            if (radiusField == null) {
-                radiusField = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(net.minecraft.world.level.Explosion.class, "f_46017_");
-            }
-            float r = radiusField.getFloat(ex);
-            if (r > 0f) return r;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {}
-        return 4.0f;
+        float r = ex.radius();
+        return r > 0f ? r : 4.0f;
     }
 
     /**
@@ -143,12 +136,13 @@ public final class BlockProtection {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onExplosionStart(ExplosionEvent.Start event) {
         Level level = event.getLevel();
-        if (level.isClientSide || interactionFailed) return;
+        if (level.isClientSide() || interactionFailed) return;
         net.minecraft.world.level.Explosion ex = event.getExplosion();
-        if (level.dimension() != Level.OVERWORLD || !allowsExplosion(level, BlockPos.containing(ex.getPosition()), ex)) return;
+        if (level.dimension() != Level.OVERWORLD || !allowsExplosion(level, BlockPos.containing(ex.center()), ex)) return;
         try {
             if (interactionField == null) {
-                interactionField = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(net.minecraft.world.level.Explosion.class, "f_46010_");
+                interactionField = net.minecraft.world.level.ServerExplosion.class.getDeclaredField("blockInteraction");
+                interactionField.setAccessible(true);
             }
             if (interactionField.get(ex) == net.minecraft.world.level.Explosion.BlockInteraction.KEEP) {
                 interactionField.set(ex, net.minecraft.world.level.Explosion.BlockInteraction.DESTROY);
@@ -162,19 +156,19 @@ public final class BlockProtection {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onExplosion(ExplosionEvent.Detonate event) {
         Level level = event.getLevel();
-        if (level.isClientSide) return;
+        if (level.isClientSide()) return;
         int before = event.getAffectedBlocks().size();
         net.minecraft.world.level.Explosion ex = event.getExplosion();
         // 計畫書 10：爆炸武器或投擲物（且允許破壞方塊時）可炸掉爆炸範圍內爆炸抗性 < 1000 的任何方塊（祭壇、墓碑等非物資箱方塊實體除外）
         if (isWeaponOrThrowableExplosion(ex)) {
-            net.minecraft.world.phys.Vec3 center = ex.getPosition();
+            net.minecraft.world.phys.Vec3 center = ex.center();
             if (allowsExplosion(level, BlockPos.containing(center), ex)) {
                 float r = Math.min(16f, explosionRadius(ex));
                 double r2 = r * r;
                 java.util.Set<BlockPos> existing = new java.util.HashSet<>(event.getAffectedBlocks());
                 int minX = (int) Math.floor(center.x - r), maxX = (int) Math.ceil(center.x + r);
-                int minY = Math.max(level.getMinBuildHeight(), (int) Math.floor(center.y - r));
-                int maxY = Math.min(level.getMaxBuildHeight() - 1, (int) Math.ceil(center.y + r));
+                int minY = Math.max(level.getMinY(), (int) Math.floor(center.y - r));
+                int maxY = Math.min(level.getMaxY() - 1, (int) Math.ceil(center.y + r));
                 int minZ = (int) Math.floor(center.z - r), maxZ = (int) Math.ceil(center.z + r);
                 for (int x = minX; x <= maxX; x++) {
                     for (int y = minY; y <= maxY; y++) {
@@ -220,14 +214,14 @@ public final class BlockProtection {
 
     /** 被炸掉的方塊不掉落（地圖比賽結束會由 BlockLedger 自動還原，掉一地方塊只會亂）。 */
     @SubscribeEvent
-    public static void onItemJoin(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+    public static void onItemJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
         if (EXPLODED.isEmpty() || event.loadedFromDisk() || !(event.getEntity() instanceof net.minecraft.world.entity.item.ItemEntity item)) return;
         if (EXPLODED.contains(BlockPos.containing(item.position()))) event.setCanceled(true);
     }
 
     @SubscribeEvent
-    public static void onServerTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
-        if (event.phase == net.minecraftforge.event.TickEvent.Phase.END && !EXPLODED.isEmpty()) EXPLODED.clear();
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        if (!EXPLODED.isEmpty()) EXPLODED.clear();
     }
 
     // ── 子彈（GunCompat 呼叫）──
@@ -245,7 +239,7 @@ public final class BlockProtection {
 
     /** LevelSetBlockMixin：這次改方塊要不要擋掉。 */
     public static boolean blocks(Level level, BlockPos pos, BlockState newState) {
-        if (level.isClientSide) return false;
+        if (level.isClientSide()) return false;
         BlockPos g = guarded;
         if (g != null && g.equals(pos)) return true;
         return newState.getBlock() instanceof BaseFireBlock && !allowsDamage(level, pos);

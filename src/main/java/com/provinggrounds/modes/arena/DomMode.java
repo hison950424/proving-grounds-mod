@@ -113,7 +113,7 @@ public final class DomMode extends ArenaMode {
         phase = Phase.PREP;
         phaseSeconds = round == 0 ? cfg.domFirstPrepSeconds.get() : cfg.domPrepSeconds.get();
         round++;
-        secondOpen = level.random.nextBoolean();
+        secondOpen = level.getRandom().nextBoolean();
         fill(arenaBarriers(), Blocks.BARRIER.defaultBlockState(), true);
         clearSupplyChests();
         for (ServerPlayer p : online()) {
@@ -173,7 +173,7 @@ public final class DomMode extends ArenaMode {
     private void openRandomPoint(boolean announce) {
         List<Point> closed = points.stream().filter(pt -> !pt.open).toList();
         if (closed.isEmpty()) return;
-        Point pt = closed.get(level.random.nextInt(closed.size()));
+        Point pt = closed.get(level.getRandom().nextInt(closed.size()));
         pt.open = true;
         pt.progress = 0;
         setFloor(pt, true);

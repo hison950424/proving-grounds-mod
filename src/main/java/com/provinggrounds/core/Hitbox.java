@@ -10,7 +10,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -95,8 +95,8 @@ public final class Hitbox {
         float gunAimProgress,
         boolean mainHasItem,
         boolean offHasItem,
-        UseAnim mainUseAnim,
-        UseAnim offUseAnim,
+        ItemUseAnimation mainUseAnim,
+        ItemUseAnimation offUseAnim,
         boolean chuteOpen,
         float climbProgress,
         int climbKind
@@ -105,10 +105,10 @@ public final class Hitbox {
             boolean stowed = WallClimb.isHandsStowed(p, pt);
             boolean holdsGun = !stowed && GunCompat.holdsGun(p);
             float aim = holdsGun ? GunCompat.aimProgress(p) : 0.0f;
-            UseAnim mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
-                ? p.getUseItem().getUseAnimation() : UseAnim.NONE;
-            UseAnim offUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND)
-                ? p.getUseItem().getUseAnimation() : UseAnim.NONE;
+            ItemUseAnimation mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
+                ? p.getUseItem().getUseAnimation() : ItemUseAnimation.NONE;
+            ItemUseAnimation offUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND)
+                ? p.getUseItem().getUseAnimation() : ItemUseAnimation.NONE;
             return new PoseInput(
                 p.isCrouching(),
                 p.isInWater(),
@@ -117,7 +117,7 @@ public final class Hitbox {
                 headPitchDeg,
                 p.walkAnimation.position(pt),
                 p.walkAnimation.speed(pt),
-                p.getAttackAnim(pt),
+                p.getSwingAnimation(pt),
                 p.getMainArm() == HumanoidArm.RIGHT,
                 holdsGun,
                 aim,
@@ -432,24 +432,24 @@ public final class Hitbox {
     }
 
     private static void applyItemArmPose(PartTransform arm, PartTransform otherArm, PartTransform head,
-                                         boolean isRight, boolean hasItem, UseAnim use, boolean crouch) {
-        if (use == UseAnim.BLOCK) {
+                                         boolean isRight, boolean hasItem, ItemUseAnimation use, boolean crouch) {
+        if (use == ItemUseAnimation.BLOCK) {
             arm.xRot = arm.xRot * 0.5f - 0.9424779f;
             arm.yRot = isRight ? -0.5235988f : 0.5235988f;
-        } else if (use == UseAnim.BOW) {
+        } else if (use == ItemUseAnimation.BOW) {
             arm.yRot = (isRight ? -0.1f : 0.1f) + head.yRot;
             otherArm.yRot = (isRight ? 0.5f : -0.5f) + head.yRot;
             arm.xRot = -((float) Math.PI / 2.0f) + head.xRot;
             otherArm.xRot = -((float) Math.PI / 2.0f) + head.xRot;
-        } else if (use == UseAnim.CROSSBOW) {
+        } else if (use == ItemUseAnimation.CROSSBOW) {
             arm.yRot = (isRight ? -0.3f : 0.3f) + head.yRot;
             otherArm.yRot = (isRight ? 0.6f : -0.6f) + head.yRot;
             arm.xRot = -((float) Math.PI / 2.0f) + head.xRot + 0.1f;
             otherArm.xRot = -1.5f + head.xRot;
-        } else if (use == UseAnim.SPYGLASS) {
+        } else if (use == ItemUseAnimation.SPYGLASS) {
             arm.xRot = Mth.clamp(head.xRot - 1.9198622f - (crouch ? 0.2617994f : 0.0f), -2.4f, 3.3f);
             arm.yRot = head.yRot + (isRight ? -0.2617994f : 0.2617994f);
-        } else if (use == UseAnim.SPEAR) {
+        } else if (use == ItemUseAnimation.SPEAR) {
             arm.xRot = arm.xRot * 0.5f - (float) Math.PI;
             arm.yRot = 0.0f;
         } else if (hasItem) {

@@ -40,7 +40,7 @@ public final class PgGunOps {
 
     public static void aim(LivingEntity e, boolean aiming) {
         if (e == null) return;
-        if (aiming && (e.hasEffect(SpecialRegistry.NO_ADS.get()) || DiveLock.weaponsLocked(e))) {
+        if (aiming && (e.hasEffect(SpecialRegistry.NO_ADS) || DiveLock.weaponsLocked(e))) {
             aiming = false;
         }
         if (e instanceof ServerPlayer sp && !(sp instanceof AiPlayer)) {
@@ -66,7 +66,7 @@ public final class PgGunOps {
     }
 
     public static Shot shoot(LivingEntity e, float pitch, float yaw) {
-        if (e == null || e.level().isClientSide) return Shot.FAILED;
+        if (e == null || e.level().isClientSide()) return Shot.FAILED;
         if (DiveLock.fireLocked(e)) return Shot.WAIT;
         ItemStack held = e.getMainHandItem();
         if (!GunDataHelper.isNativeGun(held)) return Shot.FAILED;

@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.provinggrounds.ProvingGroundsMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -21,7 +22,7 @@ public class AiPlayer extends ServerPlayer {
     private final AiBrain brain;
 
     public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile) {
-        super(server, level, profile);
+        super(server, level, profile, ClientInformation.createDefault());
         this.brain = new AiBrain(this);
     }
 
@@ -59,7 +60,7 @@ public class AiPlayer extends ServerPlayer {
     AiCombat.Toss takeToss() { return brain.combat.takeToss(); }
 
     /** 自己小隊被偵測器掃到（只知道暴露了，不知道方位）。 */
-    public void scanAlert() { brain.exposedUntil = server.getTickCount() + 100; }
+    public void scanAlert() { brain.exposedUntil = level().getServer().getTickCount() + 100; }
 
     boolean blinded() { return brain.status.blind; }
 
@@ -67,10 +68,10 @@ public class AiPlayer extends ServerPlayer {
     void flashed(Vec3 at) { brain.status.flash(at); }
 
     /** X 光透視：隔牆知道這位移動中的敵人在哪（只對自己，不廣播）。 */
-    public void xrayClue(java.util.UUID id, net.minecraft.world.phys.Vec3 pos) { brain.senses.report(id, pos, server.getTickCount()); }
+    public void xrayClue(java.util.UUID id, net.minecraft.world.phys.Vec3 pos) { brain.senses.report(id, pos, level().getServer().getTickCount()); }
 
     /** 自己發現了一個陷阱：記進個人避障記憶（不廣播給隊友）。 */
-    public void avoidTrap(net.minecraft.world.phys.Vec3 at) { brain.nav.avoid(at, server.getTickCount() + 1200); }
+    public void avoidTrap(net.minecraft.world.phys.Vec3 at) { brain.nav.avoid(at, level().getServer().getTickCount() + 1200); }
 
     /** 被「欸你看」叫到抬頭（特殊道具呼叫）。 */
     public void forceLookUp() { brain.effects.lookUp(); }
@@ -94,7 +95,7 @@ public class AiPlayer extends ServerPlayer {
     }
 
     /** 最近 ticks 內被敵人打過。 */
-    boolean hitWithin(int ticks) { return brain.lastEnemyHit >= 0 && server.getTickCount() - brain.lastEnemyHit < ticks; }
+    boolean hitWithin(int ticks) { return brain.lastEnemyHit >= 0 && level().getServer().getTickCount() - brain.lastEnemyHit < ticks; }
 
     boolean healing() { return brain.support.isHealing(); }
 
@@ -110,16 +111,16 @@ public class AiPlayer extends ServerPlayer {
     boolean hasGun() { return brain.combat.bestGunSlot(20) >= 0; }
 
     /** 正在撤退打藥狀態。 */
-    boolean retreating() { return brain.arbitrator.retreating() && server.getTickCount() - brain.arbitrator.actedAt < 40; }
+    boolean retreating() { return brain.arbitrator.retreating() && level().getServer().getTickCount() - brain.arbitrator.actedAt < 40; }
 
     /** 聽到敵方槍聲：記進小隊敵情表（只有大概位置）。 */
     void noteGunfire(Vec3 heard, boolean silenced) {
         if (brain.status.deaf || brain.status.blind) return;
-        TeamBlackboard.of(getUUID()).enemies.sound(heard, silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), server.getTickCount());
+        TeamBlackboard.of(getUUID()).enemies.sound(heard, silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), level().getServer().getTickCount());
     }
 
     /** 正在進攻（包抄、突入）：不適合被指派去救人。 */
-    boolean pushing() { return brain.arbitrator.state == AiArbitrator.State.PUSH && server.getTickCount() - brain.arbitrator.actedAt < 20; }
+    boolean pushing() { return brain.arbitrator.state == AiArbitrator.State.PUSH && level().getServer().getTickCount() - brain.arbitrator.actedAt < 20; }
 
     /** 正在掩體後跟這個目標對槍。 */
     boolean fightingFromCover(java.util.UUID enemy) {
@@ -140,9 +141,9 @@ public class AiPlayer extends ServerPlayer {
 
     @Override
     public void tick() {
-        if (server.getTickCount() % 10 == 0) {
+        if (level().getServer().getTickCount() % 10 == 0) {
             connection.resetPosition();
-            serverLevel().getChunkSource().move(this); // 一般玩家靠移動封包更新區塊載入，AI 要自己做
+            level().getChunkSource().move(this); // 一般玩家靠移動封包更新區塊載入，AI 要自己做
         }
         Vec3 before = position();
         boolean wasOnGround = onGround();
@@ -166,6 +167,6 @@ public class AiPlayer extends ServerPlayer {
 
     /** AI 出錯時只記錄，不讓伺服器當機。 */
     void reportError(Throwable t) {
-        if (errors++ < 5) ProvingGroundsMod.LOGGER.error("AI {} error", getGameProfile().getName(), t);
+        if (errors++ < 5) ProvingGroundsMod.LOGGER.error("AI {} error", getGameProfile().name(), t);
     }
 }

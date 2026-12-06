@@ -4,7 +4,7 @@ import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.PgTacticalGlassBlock;
 import com.provinggrounds.block.TacticalGlassVariant;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
@@ -18,14 +18,14 @@ import java.util.Locale;
  * 檔案: PgGlassHelper.java
  * 目的: 計畫書 AZ 全域規則 3 —— 原生可擊碎戰術玻璃統一判斷與名稱映射介面（為未來跨版本升級做準備）：
  *   1. isBreakableTacticalGlass(BlockState)：統一判斷方塊是否為原生 PgTacticalGlassBlock 或 #provinggrounds:breakable_glass。
- *   2. mapBlockIdToVariant(ResourceLocation)：純字串比對將原版玻璃對應至 TacticalGlassVariant。
+ *   2. mapBlockIdToVariant(Identifier)：純字串比對將原版玻璃對應至 TacticalGlassVariant。
  */
 public final class PgGlassHelper {
 
     /** 延遲初始化方塊標籤，避免純字串映射單元測試觸發 Minecraft 註冊表啟動檢查。 */
     private static final class TagHolder {
         static final TagKey<Block> BREAKABLE_GLASS =
-            BlockTags.create(new ResourceLocation(ProvingGroundsMod.MOD_ID, "breakable_glass"));
+            BlockTags.create(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "breakable_glass"));
     }
 
     public static TagKey<Block> breakableGlassTag() {
@@ -79,7 +79,7 @@ public final class PgGlassHelper {
     /** 判斷方塊是否可被 /pg migrate_glass 轉換為原生戰術玻璃。 */
     public static boolean isMigratableExternalGlass(@Nullable BlockState state) {
         if (state == null || state.isAir() || state.getBlock() instanceof PgTacticalGlassBlock) return false;
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         return mapBlockIdToVariant(id) != null;
     }
 
@@ -93,7 +93,7 @@ public final class PgGlassHelper {
      * 若為玻璃片（*_pane）或非玻璃方塊則回傳 null。
      */
     @Nullable
-    public static TacticalGlassVariant mapBlockIdToVariant(@Nullable ResourceLocation id) {
+    public static TacticalGlassVariant mapBlockIdToVariant(@Nullable Identifier id) {
         if (id == null) return null;
         String ns = id.getNamespace();
         String path = id.getPath().toLowerCase(Locale.ROOT);

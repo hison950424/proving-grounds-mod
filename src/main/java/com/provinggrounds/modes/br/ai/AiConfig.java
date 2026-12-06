@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.config.PGConfig;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * 檔案: AiConfig.java
@@ -11,7 +11,7 @@ final class AiConfig {
 
     private AiConfig() {}
 
-    static <T> T get(ForgeConfigSpec.ConfigValue<T> value, T fallback) {
+    static <T> T get(ModConfigSpec.ConfigValue<T> value, T fallback) {
         try {
             return value.get();
         } catch (IllegalStateException e) {
