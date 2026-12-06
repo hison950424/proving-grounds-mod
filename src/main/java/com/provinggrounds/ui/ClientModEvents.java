@@ -53,6 +53,7 @@ public final class ClientModEvents {
         event.registerAboveAll("kill_hud", KillHud.OVERLAY); // 擊殺圖示與擊殺紀錄
         event.registerAboveAll("arena_world_hint", ArenaWorldRenderer.OVERLAY); // 據點箭頭、敵方重生區提示
         event.registerAboveAll("armor_paper_doll", ArmorPaperDollHud.OVERLAY); // Phase 2 左側四部位戰術人形護甲 HUD
+        event.registerAboveAll("pg_gun_hud", ClientGunHudAndAds.OVERLAY); // v0.47.0 動態準心、高倍鏡遮罩與右下角彈藥 HUD
         event.registerAboveAll("pg_hitmarker", PgHitMarkerHud.OVERLAY); // v0.47.0 準心命中標記
         event.registerAboveAll("scoreboard", ScoreboardPanel.OVERLAY); // 戰績面板（Caps Lock）
 
@@ -103,6 +104,7 @@ public final class ClientModEvents {
             var mc = net.minecraft.client.Minecraft.getInstance();
             return mc.player != null && e == mc.player && mc.screen == null && mc.options.keyAttack.isDown();
         });
+        ClientGunInput.setEmptyTriggerReloadHook(ClientGunHudAndAds::requestReloadFromTrigger);
     }
 
 
@@ -122,5 +124,7 @@ public final class ClientModEvents {
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）
         event.register(ClientPing.KEY); // 標點（預設 X）
         event.register(ClientGunInput.CYCLE_FIRE_MODE); // 切換射擊模式（預設 B）
+        event.register(ClientGunHudAndAds.RELOAD_KEY); // 戰術／空倉換彈（預設 R）
+        event.register(ClientGunHudAndAds.ATTACH_MENU_KEY); // 原生配件快速改裝（預設 Z）
     }
 }

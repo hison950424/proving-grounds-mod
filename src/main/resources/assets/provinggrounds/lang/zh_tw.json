@@ -439,5 +439,7 @@
   "item.provinggrounds.attachment.precision_mag": "精密彈匣 (+3)",
   "item.provinggrounds.attachment.tactical_stock": "戰術穩定槍托",
   "item.provinggrounds.attachment.lightweight_stock": "輕量化快瞄槍托",
-  "key.provinggrounds.fire_mode": "切換射擊模式"
+  "key.provinggrounds.fire_mode": "切換射擊模式",
+  "key.provinggrounds.reload": "戰術／空倉換彈",
+  "key.provinggrounds.attachments": "開啟槍械配件改裝選單"
 }

@@ -1,6 +1,9 @@
 package com.provinggrounds.gun;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -15,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PgWeaponRuntime {
 
+    private static final UUID ADS_SLOW_ID = UUID.fromString("9f4a8b12-5c4d-4d6e-91b2-4e7a8c004706");
     private static final long SHOOT_ACTIVE_WINDOW_MS = 180L;
 
     private static final Map<UUID, Long> SERVER_LAST_SHOOT_MS = new ConcurrentHashMap<>();
@@ -63,6 +67,21 @@ public final class PgWeaponRuntime {
         } else {
             SERVER_ADS_UNTIL_MS.remove(entity.getUUID());
             SERVER_ADS_PROGRESS.remove(entity.getUUID());
+        }
+    }
+
+    /** 伺服器端同步開鏡與對應移動減速（未持槍或停止開鏡時自動移除修正）。 */
+    public static void syncServerAdsWithSpeed(@Nullable ServerPlayer player, boolean aiming) {
+        if (player == null) return;
+        boolean valid = aiming && player.isAlive() && GunDataHelper.isNativeGun(player.getMainHandItem())
+            && !GunDataHelper.isReloading(player.getMainHandItem());
+        setServerAdsState(player, valid);
+        var attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (attr == null) return;
+        attr.removeModifier(ADS_SLOW_ID);
+        if (valid) {
+            attr.addTransientModifier(new AttributeModifier(
+                ADS_SLOW_ID, "pg_ads_slow", -0.22, AttributeModifier.Operation.MULTIPLY_TOTAL));
         }
     }
 

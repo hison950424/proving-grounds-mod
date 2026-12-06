@@ -152,6 +152,9 @@ public final class ClientForgeEvents {
                 || event.getOverlay() == VanillaGuiOverlay.ARMOR_LEVEL.type()
                 || event.getOverlay() == VanillaGuiOverlay.FOOD_LEVEL.type()) {
             event.setCanceled(true); // 護甲已改為左側戰術人形護甲 HUD；經驗／飢餓隱藏
+        } else if (event.getOverlay() == VanillaGuiOverlay.CROSSHAIR.type()
+                && com.provinggrounds.gun.GunDataHelper.isNativeGun(mc.player.getMainHandItem())) {
+            event.setCanceled(true); // 手持原生槍械時隱藏原版準心，改由動態準心接管
         } else if (event.getOverlay() == VanillaGuiOverlay.PLAYER_HEALTH.type()) {
             event.setCanceled(true);
             if (mc.gui instanceof ForgeGui gui && gui.shouldDrawSurvivalElements()) {

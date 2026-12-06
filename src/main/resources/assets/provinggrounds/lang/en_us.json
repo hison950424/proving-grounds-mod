@@ -439,5 +439,7 @@
   "item.provinggrounds.attachment.precision_mag": "Precision Mag (+3)",
   "item.provinggrounds.attachment.tactical_stock": "Tactical Stock",
   "item.provinggrounds.attachment.lightweight_stock": "Lightweight Stock",
-  "key.provinggrounds.fire_mode": "Cycle Fire Mode"
+  "key.provinggrounds.fire_mode": "Cycle Fire Mode",
+  "key.provinggrounds.reload": "Reload Weapon",
+  "key.provinggrounds.attachments": "Weapon Attachments Menu"
 }

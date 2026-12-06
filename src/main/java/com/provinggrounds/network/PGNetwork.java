@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "50"; // 50 = v0.47.0 Stage 2 C2SFireWeapon/CycleFireMode & S2CHitMarkerPacket
+    private static final String VERSION = "51"; // 51 = v0.47.0 Stage 3 Reload/ADS/Attach packets
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -179,6 +179,12 @@ public final class PGNetwork {
             C2SCycleFireModePacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 2 切換射擊模式
         CHANNEL.registerMessage(id++, S2CHitMarkerPacket.class, S2CHitMarkerPacket::encode, S2CHitMarkerPacket::decode,
             S2CHitMarkerPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // v0.47.0 Stage 2 準心命中回饋封包
+        CHANNEL.registerMessage(id++, C2SStartReloadPacket.class, C2SStartReloadPacket::encode, C2SStartReloadPacket::decode,
+            C2SStartReloadPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 3 雙軌換彈請求
+        CHANNEL.registerMessage(id++, C2SSetAdsPacket.class, C2SSetAdsPacket::encode, C2SSetAdsPacket::decode,
+            C2SSetAdsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 3 開鏡狀態與移速同步
+        CHANNEL.registerMessage(id++, C2SAttachActionPacket.class, C2SAttachActionPacket::encode, C2SAttachActionPacket::decode,
+            C2SAttachActionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 3 Z鍵五大配件裝卸請求
 
     }
 
