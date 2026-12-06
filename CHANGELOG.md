@@ -17,6 +17,9 @@
 - **Stage 3 — `26.x.x` 跨版本架構密封審計與獨立 JAR 驗證（`48-05` ～ `48-06`）：**
   - 建立統一資料存取層 `data/helper/PgItemDataHelper`（含 `GunDataHelper` 底層委託），收斂全專案所有 `ItemStack` NBT 讀寫，消除業務邏輯中散落的直接標籤操作。
   - 將 `BRMovement`、`AdminPanelPacket`、`WallClimbSyncPacket`、`KnockbackShieldItem` 的客戶端相依抽離至 `ClientPacketHandlers`、`KnockbackShieldClientExt` 與客戶端 Hook，通過 `Stage3MigrationReadinessTest`（資料層密封、雙端隔離與全配置驅動三項審計；26 套件 86 項單元測試全數通過），並產出無外部混入的獨立 `provinggrounds-0.48.0.jar`。
+- **靜態自我稽核與雙端邊界補強（[docs/STATIC_SELF_AUDIT_CHECKLIST.md](docs/STATIC_SELF_AUDIT_CHECKLIST.md)）：**
+  - 完成全專案 6 大項目靜態稽核，將 `ClientActionSound` 由 `compat/` 搬遷至 `client/` 並更新 `ActionSoundSyncPacket`、將 `DiveLock.onClientTick` 封裝至 `@Mod.EventBusSubscriber(..., value = Dist.CLIENT)` 內部類別 `DiveLock.ClientEvents`，並將 `PgGlassHelper.isExternalConnectedGlass` 更名為 `PgGlassHelper.isLegacyExternalGlass`。
+  - 確認 `33` 項音效鍵（`PgSounds` `32` 項＋`SpecialRegistry.GAS_COUGH`）、`77` 個網路封包、`8` 把槍械／`13` 種配件 JSON、`30` 個方塊狀態與 `186` 項物品模型零缺失，產出稽核報告文件。
 
 ## 0.47.0（2026-12-06 更新）
 
