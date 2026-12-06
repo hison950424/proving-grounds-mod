@@ -28,7 +28,7 @@ final class Stage2AssetIntegrityTest {
         String src = Files.readString(pgBlocks);
 
         List<String> blockIds = new ArrayList<>();
-        Matcher mb = Pattern.compile("(?:BLOCKS\\.register|crate|parkour)\\(\"([a-z0-9_]+)\"").matcher(src);
+        Matcher mb = Pattern.compile("(?:BLOCKS\\.register(?:Block|SimpleBlock)?|crate|parkour)\\(\"([a-z0-9_]+)\"").matcher(src);
         while (mb.find()) blockIds.add(mb.group(1));
         for (TacticalGlassVariant v : TacticalGlassVariant.values()) blockIds.add(v.id);
 
@@ -40,7 +40,7 @@ final class Stage2AssetIntegrityTest {
 
         List<String> itemIds = new ArrayList<>(blockIds);
         itemIds.remove("tombstone"); // 墓碑僅存在於世界實體，無獨立掉落物品
-        Matcher mi = Pattern.compile("ITEMS\\.register\\(\"([a-z0-9_]+)\"").matcher(src);
+        Matcher mi = Pattern.compile("ITEMS\\.register(?:Item)?\\(\"([a-z0-9_]+)\"").matcher(src);
         while (mi.find()) itemIds.add(mi.group(1));
         for (AdminToolItem.Tool t : AdminToolItem.Tool.values()) itemIds.add(t.id);
         for (SpecialType st : SpecialType.values()) itemIds.add(st.id);

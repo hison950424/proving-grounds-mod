@@ -68,7 +68,7 @@ public final class SlabRampShapes {
 
     /** 取得方塊在目前周圍環境下的半磚平滑斜坡碰撞箱；不需斜面過渡時回傳 null。 */
     public static VoxelShape getRampShape(BlockGetter level, BlockPos pos, BlockState state) {
-        if (level == null || pos == null || state == null) return null;
+        if (level == null || level == net.minecraft.world.level.EmptyBlockGetter.INSTANCE || pos == null || state == null) return null;
         if (level.getBlockState(pos.above()).isSolid()) return null;
 
         Block block = state.getBlock();
@@ -120,10 +120,11 @@ public final class SlabRampShapes {
 
         BlockState below = level.getBlockState(sidePos.below());
         if (!below.isSolid()) return false;
-        if (below.is(BlockTags.FENCES) || below.is(BlockTags.WALLS) || below.is(BlockTags.FENCE_GATES)) {
+        Block belowBlock = below.getBlock();
+        if (belowBlock instanceof FenceBlock || belowBlock instanceof WallBlock || belowBlock instanceof FenceGateBlock
+                || below.is(BlockTags.FENCES) || below.is(BlockTags.WALLS) || below.is(BlockTags.FENCE_GATES)) {
             return false;
         }
-        Block belowBlock = below.getBlock();
         if (belowBlock instanceof SlabBlock && below.hasProperty(SlabBlock.TYPE)
                 && below.getValue(SlabBlock.TYPE) == SlabType.BOTTOM) {
             return false; // 落差為完整 1 格而非 0.5 格

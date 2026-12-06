@@ -3,6 +3,8 @@
 /logs/
 /run/
 /out/
+/.cache/
+/config/
 *.iml
 .idea/
 *.class

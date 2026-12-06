@@ -1,7 +1,7 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.block.TacticalGlassVariant;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -26,23 +26,23 @@ final class PgGlassHelperTest {
     void vanillaGlassMapsWithoutAmbiguity() {
         // 原版整格玻璃映射
         assertEquals(TacticalGlassVariant.CLEAR,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("glass")));
         assertEquals(TacticalGlassVariant.TINTED,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "tinted_glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("tinted_glass")));
         assertEquals(TacticalGlassVariant.RED,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "red_stained_glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("red_stained_glass")));
         assertEquals(TacticalGlassVariant.LIGHT_GRAY,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "light_gray_stained_glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("light_gray_stained_glass")));
         assertEquals(TacticalGlassVariant.GRAY,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "gray_stained_glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("gray_stained_glass")));
         assertEquals(TacticalGlassVariant.LIGHT_BLUE,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "light_blue_stained_glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("light_blue_stained_glass")));
         assertEquals(TacticalGlassVariant.BLUE,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "blue_stained_glass")));
+            PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("blue_stained_glass")));
 
         // 非整格玻璃片與非玻璃方塊應安全回傳 null
-        assertNull(PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "glass_pane")));
-        assertNull(PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "stone")));
+        assertNull(PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("glass_pane")));
+        assertNull(PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("stone")));
     }
 
     @Test

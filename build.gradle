@@ -47,6 +47,11 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+    }
 }
 
 repositories {
@@ -61,6 +66,11 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+afterEvaluate {
+    tasks.named('test', Test) {
+        workingDir = projectDir
+    }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

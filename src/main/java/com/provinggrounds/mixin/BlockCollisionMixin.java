@@ -8,9 +8,12 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -99,8 +102,15 @@ public abstract class BlockCollisionMixin {
         }
 
         // 柵欄、石牆與關閉的柵欄門碰撞高度統一為精確 1 格（單層或疊兩層皆為每格 1.0 高，可從 1 格牆順利跳上 2 格牆）
-        if (state.is(BlockTags.FENCES) || state.is(BlockTags.WALLS)
-                || (state.is(BlockTags.FENCE_GATES) && state.hasProperty(FenceGateBlock.OPEN) && !state.getValue(FenceGateBlock.OPEN))) {
+        boolean isFenceOrWall = state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock;
+        boolean isClosedGate = state.getBlock() instanceof FenceGateBlock
+                && state.hasProperty(FenceGateBlock.OPEN) && !state.getValue(FenceGateBlock.OPEN);
+        if (!isFenceOrWall && !isClosedGate && level != EmptyBlockGetter.INSTANCE) {
+            isFenceOrWall = state.is(BlockTags.FENCES) || state.is(BlockTags.WALLS);
+            isClosedGate = state.is(BlockTags.FENCE_GATES)
+                    && state.hasProperty(FenceGateBlock.OPEN) && !state.getValue(FenceGateBlock.OPEN);
+        }
+        if (isFenceOrWall || isClosedGate) {
             VoxelShape normalized = provinggrounds$normalizeOneBlockHeight(state, level, pos, ctx);
             if (!normalized.isEmpty()) {
                 cir.setReturnValue(normalized);

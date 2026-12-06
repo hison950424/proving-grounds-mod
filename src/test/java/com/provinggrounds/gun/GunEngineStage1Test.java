@@ -1,8 +1,8 @@
 package com.provinggrounds.gun;
 
 import com.google.gson.JsonParser;
+import com.provinggrounds.registry.PgDataComponents;
 import io.netty.buffer.Unpooled;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
@@ -93,31 +93,36 @@ final class GunEngineStage1Test {
     }
 
     @Test
-    void gunDataHelperReadsAndWritesTagWithoutLeakage() {
-        CompoundTag root = new CompoundTag();
-        assertEquals(0, GunDataHelper.getAmmoCountFromTag(root));
-        GunDataHelper.setAmmoCountOnTag(root, -5);
-        assertEquals(0, GunDataHelper.getAmmoCountFromTag(root));
-        GunDataHelper.setAmmoCountOnTag(root, 27);
-        assertEquals(27, GunDataHelper.getAmmoCountFromTag(root));
+    void gunDataHelperReadsAndWritesStateWithoutLeakage() {
+        PgDataComponents.GunState state = PgDataComponents.GunState.EMPTY;
+        assertEquals(0, GunDataHelper.getAmmoCountFromState(state));
+        state = state.withAmmo(-5);
+        assertEquals(0, GunDataHelper.getAmmoCountFromState(state));
+        state = state.withAmmo(27);
+        assertEquals(27, GunDataHelper.getAmmoCountFromState(state));
 
         List<FireMode> modes = List.of(FireMode.AUTO, FireMode.BURST, FireMode.SEMI);
-        assertEquals(FireMode.AUTO, GunDataHelper.cycleFireModeOnTag(root, modes));
-        assertEquals(FireMode.BURST, GunDataHelper.cycleFireModeOnTag(root, modes));
-        assertEquals(FireMode.SEMI, GunDataHelper.cycleFireModeOnTag(root, modes));
-        assertEquals(FireMode.AUTO, GunDataHelper.cycleFireModeOnTag(root, modes));
+        state = GunDataHelper.cycleFireModeOnState(state, modes);
+        assertEquals(FireMode.AUTO, GunDataHelper.getFireModeFromState(state));
+        state = GunDataHelper.cycleFireModeOnState(state, modes);
+        assertEquals(FireMode.BURST, GunDataHelper.getFireModeFromState(state));
+        state = GunDataHelper.cycleFireModeOnState(state, modes);
+        assertEquals(FireMode.SEMI, GunDataHelper.getFireModeFromState(state));
+        state = GunDataHelper.cycleFireModeOnState(state, modes);
+        assertEquals(FireMode.AUTO, GunDataHelper.getFireModeFromState(state));
 
-        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.SCOPE, "scope_2x");
-        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.MUZZLE, "suppressor");
-        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.GRIP, "angled_grip");
-        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.MAGAZINE, "extended_mag");
-        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.STOCK, "tactical_stock");
-        assertEquals(5, GunDataHelper.getAllAttachmentsFromTag(root).size());
-        assertEquals("scope_2x", GunDataHelper.getAttachmentFromTag(root, AttachmentSlot.SCOPE));
+        state = state
+            .withAttachment(AttachmentSlot.SCOPE, "scope_2x")
+            .withAttachment(AttachmentSlot.MUZZLE, "suppressor")
+            .withAttachment(AttachmentSlot.GRIP, "angled_grip")
+            .withAttachment(AttachmentSlot.MAGAZINE, "extended_mag")
+            .withAttachment(AttachmentSlot.STOCK, "tactical_stock");
+        assertEquals(5, GunDataHelper.getAllAttachmentsFromState(state).size());
+        assertEquals("scope_2x", GunDataHelper.getAttachmentFromState(state, AttachmentSlot.SCOPE));
 
-        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.SCOPE, null);
-        assertNull(GunDataHelper.getAttachmentFromTag(root, AttachmentSlot.SCOPE));
-        assertEquals(4, GunDataHelper.getAllAttachmentsFromTag(root).size());
+        state = state.withAttachment(AttachmentSlot.SCOPE, null);
+        assertNull(GunDataHelper.getAttachmentFromState(state, AttachmentSlot.SCOPE));
+        assertEquals(4, GunDataHelper.getAllAttachmentsFromState(state).size());
     }
 
     @Test
