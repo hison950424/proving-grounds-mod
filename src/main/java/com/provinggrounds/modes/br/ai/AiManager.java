@@ -132,14 +132,11 @@ public final class AiManager {
         }
     }
 
-    /** 閃光彈引爆（實體消失的瞬間）：每位 AI 依距離、遮擋與夾角判定致盲。 */
-    @SubscribeEvent
-    public static void onFlashDetonate(net.minecraftforge.event.entity.EntityLeaveLevelEvent event) {
-        net.minecraft.world.entity.Entity e = event.getEntity();
-        if (ACTIVE.isEmpty() || event.getLevel().isClientSide() || e.getRemovalReason() == null || !e.getRemovalReason().shouldDestroy()
-            || !"me.xjqsh.lrtactical.entity.StunGrenadeEntity".equals(e.getClass().getName())) return;
+    /** 閃光彈引爆（原生閃光彈引爆瞬間呼叫）：每位 AI 依距離、遮擋與夾角判定致盲。 */
+    public static void notifyFlashDetonated(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 pos) {
+        if (ACTIVE.isEmpty() || level.isClientSide()) return;
         for (AiPlayer ai : ACTIVE.values()) {
-            if (ai.level() == event.getLevel()) ai.flashed(e.position());
+            if (ai.level() == level) ai.flashed(pos);
         }
     }
 

@@ -103,8 +103,12 @@ public final class ClientWheel {
         }
     }
 
+    private static boolean isAutoChannelItem(net.minecraft.world.item.ItemStack s) {
+        return !s.isEmpty() && (s.getItem() instanceof ArmorBatteryItem || s.getItem() instanceof com.provinggrounds.item.PgMedkitItem);
+    }
+
     private static boolean cancelBatteryBySecondPress(Minecraft mc) {
-        if (!mc.player.isUsingItem() || !(mc.player.getUseItem().getItem() instanceof ArmorBatteryItem)) {
+        if (!mc.player.isUsingItem() || !isAutoChannelItem(mc.player.getUseItem())) {
             return false;
         }
         ArmorBatteryItem.allowNextRelease();
@@ -117,13 +121,13 @@ public final class ClientWheel {
         if (slot == HotbarRules.HEAL || slot == HotbarRules.THROW) {
             if (openTarget < 0 && ItemUsageStateHelper.isActivelyUsingItem(mc.player)) {
                 deferredTapSlot = slot;
-                while (mc.options.keyHotbarSlots[slot].consumeClick()) { /* 暫緩待放開或達長按門檻 */ }
+                while (mc.options.keyHotbarSlots[slot].consumeClick()) { /* 長按結束或達長按門檻前阻擋切槽 */ }
                 return;
             }
         } else {
             deferredTapSlot = -1;
             cancelPendingFromClient();
-            if (mc.player.isUsingItem() && mc.player.getUseItem().getItem() instanceof ArmorBatteryItem) {
+            if (mc.player.isUsingItem() && isAutoChannelItem(mc.player.getUseItem())) {
                 ArmorBatteryItem.allowNextRelease();
             }
         }
@@ -138,7 +142,7 @@ public final class ClientWheel {
         }
         if (mc.screen != null || mc.player == null) return;
         cancelPendingFromClient();
-        if (mc.player.isUsingItem() && mc.player.getUseItem().getItem() instanceof ArmorBatteryItem) {
+        if (mc.player.isUsingItem() && isAutoChannelItem(mc.player.getUseItem())) {
             ArmorBatteryItem.allowNextRelease();
         }
     }
@@ -180,7 +184,7 @@ public final class ClientWheel {
             deferredTapSlot = -1;
             if (mc.screen == null && openTarget < 0) {
                 cancelPendingFromClient();
-                if (mc.player.isUsingItem() && mc.player.getUseItem().getItem() instanceof ArmorBatteryItem) {
+                if (mc.player.isUsingItem() && isAutoChannelItem(mc.player.getUseItem())) {
                     ArmorBatteryItem.allowNextRelease();
                 }
                 mc.player.getInventory().selected = tapSlot;

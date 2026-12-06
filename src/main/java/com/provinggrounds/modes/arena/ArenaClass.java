@@ -129,15 +129,15 @@ public enum ArenaClass {
         /** 團隊死鬥、佔點的初始手槍（所有職業相同；商店不販售，避免跟免費的重複）。 */
         public static final String STARTER_PISTOL = "provinggrounds:glock19";
 
-        /** 團隊模式補品（計畫書 10）：兩個 AI-2 急救包。 */
-        public static final String AI2_MEDKIT = "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"}";
+        /** 團隊模式補品（計畫書 10）：兩個原生 AI-2 急救包。 */
+        public static final String AI2_MEDKIT = "provinggrounds:ai2";
         public static final int TEAM_HEAL_COUNT = 2;
-        public static final String DAGGER = "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}";
+        public static final String DAGGER = "provinggrounds:tactical_dagger";
 
         public static final List<String> SUPPORT_THROWABLES = List.of("m67", "rgn", "molotov", "flash_grenade", "smoke_grenade");
 
         public static String throwable(String id) {
-            return "lrtactical:throwable{ThrowableId:\"lrtactical:" + id + "\"}";
+            return "provinggrounds:" + id;
         }
     }
 }

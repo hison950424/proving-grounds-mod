@@ -92,12 +92,12 @@ final class AiStatus {
         long now = self.server.getTickCount();
         blind = self.hasEffect(MobEffects.BLINDNESS) || self.hasEffect(MobEffects.DARKNESS) || now < flashUntil
             || (now >= flashImmuneUntil && harmfulNamed("blind", "flash"));
-        deaf = has("lrtactical", "deafened");
+        deaf = self.hasEffect(SpecialRegistry.CONCUSSION.get());
         stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get())
             || harmfulNamed("stun", "concuss", "shock", "emp");
         jammed = self.hasEffect(SpecialRegistry.HUD_JAM.get()) || harmfulNamed("jam", "emp");
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
-            || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
+            || self.hasEffect(MobEffects.WITHER)
             || com.provinggrounds.special.Plan15Specials.inDragonFire(self, 0.5);
     }
 

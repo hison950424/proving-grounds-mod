@@ -23,7 +23,7 @@ import javax.annotation.Nullable;
  *     2. 子彈打破玻璃（原生槍械的 DestroyGlassBlock）：子彈打到方塊的事件期間，LevelSetBlockMixin 擋掉那一格的改動。
  *     3. 放火（燃燒彈、打火石）：不能放火方塊，所以不會燒掉木頭。燃燒瓶是範圍效果雲，不是火方塊，照常有效。
  *   管理員在創造模式手動蓋、拆方塊不受影響。
- *   大逃殺範圍內的爆炸：大廳「炸毀方塊」開著時會炸掉方塊（原生槍械、lrtactical 自己的設定是不破壞，這裡逐次改成破壞），
+ *   大逃殺範圍內的爆炸：大廳「炸毀方塊」開著時會炸掉方塊（爆炸彈與手榴彈原本設成不破壞，這裡依規則改寫）。
  *   但有方塊實體的方塊（祭壇、墓碑…）不炸（物資箱可以炸，裡面的東西照常掉出、比賽結束不修復）、被炸掉的方塊不掉落；比賽結束由 BlockLedger 還原。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -60,16 +60,15 @@ public final class BlockProtection {
     }
 
     /**
-     * 這次爆炸算哪一種（計畫書 6 D3）：原生槍械的子彈實體（爆炸彈、火箭、榴彈）= 槍械；lrtactical 的手榴彈爆炸 = 投擲物；
-     * 其他（TNT、苦力怕、特殊物品…）只有「全部」時才炸毀方塊。只看類別名稱，不 import 槍械模組（建置規則）。
+     * 這次爆炸算哪一種（計畫書 6 D3）：原生投擲物（PgThrowableEntity）= 投擲物；
+     * 其他（TNT、苦力怕、特殊物品…）只有「全部」時才炸毀方塊。
      */
     private static boolean explosionAllowedByMode(net.minecraft.world.level.Explosion ex) {
         int mode = explosionMode();
         if (mode == BOOM_ALL) return true;
         if (mode == BOOM_OFF) return false;
         net.minecraft.world.entity.Entity src = ex.getDirectSourceEntity();
-        String srcName = src != null ? src.getClass().getName() : "";
-        boolean throwable = ex.getClass().getName().startsWith("me.xjqsh.lrtactical.") || srcName.startsWith("me.xjqsh.lrtactical.");
+        boolean throwable = com.provinggrounds.item.PgThrowableEntity.isThrowingProjectile(src);
         return mode == BOOM_THROWABLES && throwable;
     }
 
@@ -116,7 +115,6 @@ public final class BlockProtection {
 
     private static java.lang.reflect.Field interactionField;
     private static boolean interactionFailed;
-    private static java.lang.reflect.Field destroyMultiplierField;
     private static java.lang.reflect.Field radiusField;
     /** 爆炸武器或投擲物可炸毀爆炸範圍內爆炸抗性低於此值的任何方塊（計畫書 10）。 */
     private static final float MAX_DESTROY_RESISTANCE = 1000.0f;
@@ -124,10 +122,7 @@ public final class BlockProtection {
     private static final java.util.Set<BlockPos> EXPLODED = new java.util.HashSet<>();
 
     private static boolean isWeaponOrThrowableExplosion(net.minecraft.world.level.Explosion ex) {
-        net.minecraft.world.entity.Entity src = ex.getDirectSourceEntity();
-        String srcName = src != null ? src.getClass().getName() : "";
-        String exName = ex.getClass().getName();
-        return srcName.startsWith("me.xjqsh.lrtactical.") || exName.startsWith("me.xjqsh.lrtactical.");
+        return com.provinggrounds.item.PgThrowableEntity.isThrowingProjectile(ex.getDirectSourceEntity());
     }
 
     private static float explosionRadius(net.minecraft.world.level.Explosion ex) {
@@ -142,8 +137,8 @@ public final class BlockProtection {
     }
 
     /**
-     * 爆炸開始：原生槍械 爆炸彈與 lrtactical 手榴彈在它們自己的設定裡被設成「不破壞方塊」（KEEP），
-     * 大逃殺範圍內而且大廳開關開著時，把這一次爆炸改成會破壞方塊（不改它們的設定檔，其他地方照舊不破壞）。
+     * 爆炸開始：原生爆炸彈與手榴彈預設不破壞方塊（KEEP），
+     * 大逃殺範圍內且大廳開關開著時，把這一次爆炸改成會破壞方塊。
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onExplosionStart(ExplosionEvent.Start event) {
@@ -157,14 +152,6 @@ public final class BlockProtection {
             }
             if (interactionField.get(ex) == net.minecraft.world.level.Explosion.BlockInteraction.KEEP) {
                 interactionField.set(ex, net.minecraft.world.level.Explosion.BlockInteraction.DESTROY);
-            }
-            // lrtactical 的手榴彈爆炸（CustomExplosion）有自己的「破壞方塊威力倍率」，M67 設成 0 → 就算允許也炸不壞方塊（計畫書 6 A8）
-            if (ex.getClass().getName().equals("me.xjqsh.lrtactical.util.CustomExplosion")) {
-                if (destroyMultiplierField == null) {
-                    destroyMultiplierField = ex.getClass().getDeclaredField("destroyMultiplier");
-                    destroyMultiplierField.setAccessible(true);
-                }
-                if (destroyMultiplierField.getFloat(ex) <= 0f) destroyMultiplierField.setFloat(ex, 1f);
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             interactionFailed = true;

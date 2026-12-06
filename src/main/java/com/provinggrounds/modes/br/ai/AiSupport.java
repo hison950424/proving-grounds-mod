@@ -2,8 +2,8 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.AltarBlockEntity;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.LrMedical;
 import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.item.PgMedkitItem;
 
 import com.provinggrounds.data.AltarLedger;
 import com.provinggrounds.data.MapRegistry;
@@ -277,7 +277,7 @@ final class AiSupport {
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
-            double seconds = Math.max(20, LrMedical.useTicks(s)) / 20.0;
+            double seconds = Math.max(20, PgMedkitItem.useTicks(s)) / 20.0;
             if (seconds + 0.5 >= survive) continue; // 讀不完
             double gain = Math.min(AiItems.healAmount(s), missing + dps * seconds) - dps * seconds;
             if (gain > bestGain + 0.01) {
@@ -324,7 +324,7 @@ final class AiSupport {
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
-            if (Math.max(20, LrMedical.useTicks(s)) / 20.0 + 0.3 >= survive) continue;
+            if (Math.max(20, PgMedkitItem.useTicks(s)) / 20.0 + 0.3 >= survive) continue;
             float amount = AiItems.healAmount(s);
             if (amount < bestAmount) { // 回復量小＝讀條短
                 bestAmount = amount;
@@ -487,7 +487,7 @@ final class AiSupport {
             }
             medicine = s.copyWithCount(1);
             countBefore = s.getCount();
-            useTotal = AiItems.isBattery(s) ? 72 : Math.max(20, LrMedical.useTicks(s));
+            useTotal = AiItems.isBattery(s) ? 72 : Math.max(20, PgMedkitItem.useTicks(s));
             useTicks = 0;
             self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
             return true;

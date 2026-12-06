@@ -6,135 +6,43 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 650,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:ai2\"}"
-            }
-          ]
+          "name": "provinggrounds:ai2",
+          "weight": 1050
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 250,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:carfak\"}"
-            }
-          ]
+          "name": "provinggrounds:carfak",
+          "weight": 250
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 110,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
+          "name": "provinggrounds:surv12",
+          "weight": 155
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 45,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
+          "name": "provinggrounds:smoke_grenade",
+          "weight": 80
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 400,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:ai2\"}"
-            }
-          ]
+          "name": "provinggrounds:flash_grenade",
+          "weight": 60
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 80,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:smoke_grenade\"}"
-            }
-          ]
+          "name": "provinggrounds:molotov",
+          "weight": 30
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 60,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:flash_grenade\"}"
-            }
-          ]
+          "name": "provinggrounds:m67",
+          "weight": 45
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 30,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:molotov\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 25,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:m67\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"suffuse:m24\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:rgn\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 5,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"suffuse:m24_cluster\"}"
-            }
-          ]
+          "name": "provinggrounds:rgn",
+          "weight": 25
         },
         {
           "type": "minecraft:item",
@@ -178,7 +86,7 @@
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:flash_shield",
+          "name": "provinggrounds:flash_shield",
           "weight": 60
         },
         {

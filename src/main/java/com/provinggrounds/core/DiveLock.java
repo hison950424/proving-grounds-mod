@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       另提供飛撲與衝刺滯空的水平速度上限 13 格／秒（AP-11，由 DashSpeedCapMixin 套在移動上）。
  *       窺探（AO）中連投擲物也不行。
  *       計畫書 AN：移動方向飛撲滯空期間（不含原地跳趴）禁止開槍、開鏡、換彈、近戰、
- *       使用非投擲道具與補品；投擲物（provinggrounds:throwable 標籤＝lrtactical:throwable）放行；視角不鎖。
+ *       使用非投擲道具與補品；投擲物（provinggrounds:throwable 標籤）放行；視角不鎖。
  *       不另設計時器：伺服器直接問 ProneManager 的飛撲旗標（計畫書 AM-01）；客戶端問伺服器同步下來的同一個旗標。
  *       落地／入水／攀爬／上載具是即時判斷，當 tick 就解除。
  * 執行者：雙端（互動、攻擊、使用物品事件在這裡攔；開槍／換彈／槍托走 GunCompat 阻擋器；開鏡與按鍵走 mixin）。

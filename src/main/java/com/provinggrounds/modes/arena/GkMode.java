@@ -157,7 +157,7 @@ public final class GkMode extends ArenaMode {
         }
         Stage again = out.get(rand.nextInt(out.size())); // 第 8 階：前 7 階的其中一把
         out.add(new Stage(again.weapon(), "復刻" + again.label(), again.attachments()));
-        ArenaData.GkEntry melee = meleePool.isEmpty() ? new ArenaData.GkEntry(null, "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}", 1)
+        ArenaData.GkEntry melee = meleePool.isEmpty() ? new ArenaData.GkEntry(null, "provinggrounds:tactical_dagger", 1)
             : meleePool.get(rand.nextInt(meleePool.size()));
         out.add(new Stage(melee, "近戰", List.of()));
         return out;
@@ -284,7 +284,7 @@ public final class GkMode extends ArenaMode {
                         continue;
                     }
                     gunPool.add(Map.entry(e, c.name()));
-                } else if (e.item() != null && e.item().startsWith("lrtactical:melee")) {
+                } else if (e.item() != null && (e.item().contains("tactical_dagger") || e.item().contains("karambit") || e.item().contains("baseball_bat"))) {
                     meleePool.add(e);
                 }
             }
@@ -336,8 +336,9 @@ public final class GkMode extends ArenaMode {
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
-            String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem()));
-            if (GunCompat.gunId(s) != null || GunCompat.isAttachment(s) || id.equals("lrtactical:melee") || id.equals("lrtactical:throwable")) {
+            if (GunCompat.gunId(s) != null || GunCompat.isAttachment(s)
+                    || s.getItem() instanceof com.provinggrounds.item.PgMeleeItem
+                    || s.getItem() instanceof com.provinggrounds.item.PgThrowableItem) {
                 inv.setItem(i, ItemStack.EMPTY);
             }
         }

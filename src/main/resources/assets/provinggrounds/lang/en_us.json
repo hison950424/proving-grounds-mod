@@ -441,5 +441,18 @@
   "item.provinggrounds.attachment.lightweight_stock": "Lightweight Stock",
   "key.provinggrounds.fire_mode": "Cycle Fire Mode",
   "key.provinggrounds.reload": "Reload Weapon",
-  "key.provinggrounds.attachments": "Weapon Attachments Menu"
+  "key.provinggrounds.attachments": "Weapon Attachments Menu",
+  "item.provinggrounds.ai2": "AI-2 Medkit",
+  "item.provinggrounds.carfak": "CAR First Aid Kit",
+  "item.provinggrounds.surv12": "Surv12 Surgical Kit",
+  "item.provinggrounds.m67": "M67 Frag Grenade",
+  "item.provinggrounds.rgn": "RGN Impact Grenade",
+  "item.provinggrounds.molotov": "Molotov Cocktail",
+  "item.provinggrounds.flash_grenade": "Flashbang",
+  "item.provinggrounds.smoke_grenade": "M18 Smoke Grenade",
+  "item.provinggrounds.flash_shield": "Tactical Flash Shield",
+  "item.provinggrounds.tactical_dagger": "Tactical Dagger",
+  "item.provinggrounds.karambit": "Tactical Karambit",
+  "item.provinggrounds.baseball_bat": "Tactical Bat",
+  "entity.provinggrounds.pg_throwable": "Tactical Throwable"
 }

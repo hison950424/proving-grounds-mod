@@ -19,12 +19,8 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MeleeGlassPacket.java
- * 目的: 拿近戰武器打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
- *   - lrtactical 刀械：由伺服器端 MeleeGlassMixin 在每把刀各自的真實揮刀命中幀（IMeleeWeapon.attack）
- *     直接呼叫 tryBreakGlassAtAim，因此完全依照該刀的拔刀時間、左／右鍵與連段揮刀延遲與冷卻判定。
- *   - 其他非 lrtactical 的 #provinggrounds:melee 近戰武器：由 ClientMeleeGlass 在點擊時傳送此封包作為後備路徑。
- *   伺服器端驗證：手持近戰武器、未被動作鎖定、目標為玻璃／玻璃片、該位置允許破壞（BlockProtection），
- *   通過後打破（不掉落，並由 BlockLedger 記錄於賽後／開局還原）。
+ * 目的: 拿原生近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
+ *   由 PgMeleeItem 左／右鍵或 ClientMeleeGlass 在點擊時觸發破壞，伺服器驗證距離、動作鎖與保護後執行，並由 BlockLedger 記錄復原。
  */
 public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
 
@@ -41,16 +37,27 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         return new MeleeGlassPacket(buf.readBlockPos(), buf.readBoolean());
     }
 
-    /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片（供 lrtactical 真實命中幀呼叫）。 */
-    public static void tryBreakGlassAtAim(ServerPlayer p) {
+    /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片。 */
+    public static void breakLookedGlass(ServerPlayer p, boolean heavy) {
         if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
-        if (!p.getMainHandItem().is(GunCompat.MELEE)) return;
-        double reach = p.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH; // 計畫書 AP-03
+        var held = p.getMainHandItem();
+        if (heavy ? !held.is(GunCompat.MELEE) : (!held.isEmpty() && !held.is(GunCompat.MELEE))) return;
+        long now = p.serverLevel().getGameTime();
+        Long last = LAST.get(p.getUUID());
+        int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;
+        if (last != null && now - last < cd) return;
+        double reach = p.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH;
         Vec3 eye = p.getEyePosition();
         Vec3 end = eye.add(p.getLookAngle().scale(reach));
         BlockHitResult hit = p.serverLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (hit.getType() != HitResult.Type.BLOCK) return;
-        tryBreakGlass(p, hit.getBlockPos());
+        if (tryBreakGlass(p, hit.getBlockPos())) {
+            LAST.put(p.getUUID(), now);
+        }
+    }
+
+    public static void tryBreakGlassAtAim(ServerPlayer p) {
+        breakLookedGlass(p, false);
     }
 
     private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos) {
@@ -71,8 +78,8 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
             if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
             var held = p.getMainHandItem();
             boolean validTool = heavy
-                ? (held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held))
-                : (held.isEmpty() || (held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held)));
+                ? held.is(GunCompat.MELEE)
+                : (held.isEmpty() || held.is(GunCompat.MELEE));
             if (!validTool) return;
             ServerLevel level = p.serverLevel();
             double maxReach = p.isCreative()

@@ -53,71 +53,15 @@
    "name": "近戰",
    "items": [
     {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:butterfly\"}",
+     "item": "provinggrounds:tactical_dagger",
      "count": 1
     },
     {
-     "item": "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}",
+     "item": "provinggrounds:karambit",
      "count": 1
     },
     {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:talon\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"suffuse:dadao\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:m9\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:skeleton\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"suffuse:crowbar_classic\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"lrtactical:baseball_bat\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:push\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:stiletto\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:karambit\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"suffuse:fire_axe\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:tactical\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:bayonet\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"suffuse:knife_rambo\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:css\"}",
-     "count": 1
-    },
-    {
-     "item": "lrtactical:melee{MeleeWeaponId:\"lrtactical:karambit\"}",
+     "item": "provinggrounds:baseball_bat",
      "count": 1
     }
    ]

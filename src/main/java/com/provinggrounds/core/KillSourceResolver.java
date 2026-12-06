@@ -42,6 +42,9 @@ public final class KillSourceResolver {
             }
 
             Entity direct = source.getDirectEntity();
+            if (direct instanceof com.provinggrounds.item.PgThrowableEntity pt) {
+                return new Resolved(throwableLabel(pt.getKind().id, direct.getDisplayName().getString()), ItemStack.EMPTY, KillNoticePacket.THROWABLE);
+            }
             if (direct != null) {
                 ResourceLocation typeId = BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType());
                 if (typeId != null && "provinggrounds".equals(typeId.getNamespace())) {
@@ -53,11 +56,6 @@ public final class KillSourceResolver {
                         default -> "[" + cleanName(direct.getDisplayName().getString(), "特殊道具") + "]";
                     };
                     return new Resolved(name, ItemStack.EMPTY, KillNoticePacket.SPECIAL);
-                }
-                if (typeId != null && ("lrtactical".equals(typeId.getNamespace()) || "suffuse".equals(typeId.getNamespace()))) {
-                    String path = typeId.getPath();
-                    String gName = throwableLabel(path, direct.getDisplayName().getString());
-                    return new Resolved(gName, ItemStack.EMPTY, KillNoticePacket.THROWABLE);
                 }
             }
 

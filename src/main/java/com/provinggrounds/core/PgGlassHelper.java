@@ -18,8 +18,7 @@ import java.util.Locale;
  * 檔案: PgGlassHelper.java
  * 目的: 計畫書 AZ 全域規則 3 —— 原生可擊碎戰術玻璃統一判斷與名稱映射介面（為未來跨版本升級做準備）：
  *   1. isBreakableTacticalGlass(BlockState)：統一判斷方塊是否為原生 PgTacticalGlassBlock 或 #provinggrounds:breakable_glass。
- *   2. mapBlockIdToVariant(ResourceLocation)：純字串比對將 connectedglass:* 與原版玻璃對應至 TacticalGlassVariant，
- *      零外部模組類別依賴。
+ *   2. mapBlockIdToVariant(ResourceLocation)：純字串比對將原版玻璃對應至 TacticalGlassVariant。
  */
 public final class PgGlassHelper {
 
@@ -84,15 +83,13 @@ public final class PgGlassHelper {
         return mapBlockIdToVariant(id) != null;
     }
 
-    /** 判斷是否為需要向管理員回報未轉換的殘留 connectedglass 方塊（例如玻璃片等非整格變體）。 */
+    /** 保留供遷移工具查詢未轉換的外部玻璃方塊（獨立版不依賴任何外部玻璃模組）。 */
     public static boolean isExternalConnectedGlass(@Nullable BlockState state) {
-        if (state == null || state.isAir()) return false;
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        return id != null && "connectedglass".equals(id.getNamespace());
+        return false;
     }
 
     /**
-     * 將 connectedglass:* 與原版 minecraft:* 整格玻璃名稱映射為對應的 {@link TacticalGlassVariant}；
+     * 將原版 minecraft:* 整格玻璃名稱映射為對應的 {@link TacticalGlassVariant}；
      * 若為玻璃片（*_pane）或非玻璃方塊則回傳 null。
      */
     @Nullable
@@ -101,19 +98,6 @@ public final class PgGlassHelper {
         String ns = id.getNamespace();
         String path = id.getPath().toLowerCase(Locale.ROOT);
         if (path.endsWith("_pane")) return null;
-
-        if ("connectedglass".equals(ns)) {
-            if (!path.contains("glass")) return null;
-            for (TacticalGlassVariant color : COLOR_MATCH_ORDER) {
-                if (hasColorToken(path, color.colorKey)) {
-                    return color;
-                }
-            }
-            if (path.contains("tinted")) {
-                return TacticalGlassVariant.TINTED;
-            }
-            return TacticalGlassVariant.CLEAR;
-        }
 
         if ("minecraft".equals(ns)) {
             if ("glass".equals(path)) return TacticalGlassVariant.CLEAR;

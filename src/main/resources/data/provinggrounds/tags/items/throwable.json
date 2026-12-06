@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
-    { "id": "lrtactical:throwable", "required": false }
+    { "id": "provinggrounds:m67", "required": false },
+    { "id": "provinggrounds:rgn", "required": false },
+    { "id": "provinggrounds:molotov", "required": false },
+    { "id": "provinggrounds:flash_grenade", "required": false },
+    { "id": "provinggrounds:smoke_grenade", "required": false }
   ]
 }

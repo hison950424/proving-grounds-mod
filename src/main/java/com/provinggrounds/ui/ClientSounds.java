@@ -12,15 +12,15 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 檔案: ClientSounds.java
- * 目的: 調整其他模組的音效音量（只在客戶端，計畫書 4 的 A7）。
- *   煙霧彈消散聲 lrtactical:entity.grenade.smoke.end → 音量乘上客戶端設定 smoke_dissipate_volume（預設 0.5）。
+ * 目的: 調整戰術音效音量（只在客戶端，計畫書 4 的 A7）。
+ *   煙霧彈消散聲 provinggrounds:throwable.smoke_end → 音量乘上客戶端設定 smoke_dissipate_volume（預設 0.5）。
  *   圈外傷害的受傷聲（原版「世界邊界外」傷害類型）→ 音量 25%（降低 75%）。傷害類型由 DamageSoundMixin 在播聲音前記下。
  *   其他聲音完全不動。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientSounds {
 
-    private static final ResourceLocation SMOKE_END = new ResourceLocation("lrtactical", "entity.grenade.smoke.end");
+    private static final ResourceLocation SMOKE_END = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable.smoke_end");
 
     /** 客戶端正在處理的受傷事件的傷害來源（DamageSoundMixin 設定，只在渲染執行緒用）。 */
     public static volatile net.minecraft.world.damagesource.DamageSource currentDamage;

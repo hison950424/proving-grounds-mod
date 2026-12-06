@@ -139,13 +139,14 @@ public final class VenueManager {
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
-            var key = ForgeRegistries.ITEMS.getKey(s.getItem());
-            String id = key == null ? "" : key.toString();
             boolean gunStuff = com.provinggrounds.gun.GunDataHelper.isNativeGun(s)
                 || com.provinggrounds.gun.GunDataHelper.isNativeAttachment(s)
                 || com.provinggrounds.gun.GunDataHelper.isNativeAmmo(s);
-            boolean lrt = id.startsWith("lrtactical:");
-            if (gunStuff || (all && lrt)) inv.setItem(i, ItemStack.EMPTY);
+            boolean tactical = s.getItem() instanceof com.provinggrounds.item.PgMeleeItem
+                || s.getItem() instanceof com.provinggrounds.item.PgThrowableItem
+                || s.getItem() instanceof com.provinggrounds.item.PgMedkitItem
+                || s.getItem() instanceof com.provinggrounds.item.PgFlashShieldItem;
+            if (gunStuff || (all && tactical)) inv.setItem(i, ItemStack.EMPTY);
         }
         p.inventoryMenu.broadcastChanges();
     }

@@ -779,7 +779,7 @@ public class GuideBookScreen extends Screen {
             { "surv12", "大型醫療用品（Surv12 戰術手術包）", "Surv12 Field Surgical Kit", "讀條 8 秒回復 100 HP，單次消耗，不可堆疊。" } };
         for (String[] m : meds) {
             out.add(new ItemEntry("med_" + m[0], m[1], m[2], Category.GEAR,
-                com.provinggrounds.modes.br.RespawnKit.parse("lrtactical:consumable{ConsumableId:\"lrtactical:" + m[0] + "\"}"), 0xFF58E098,
+                com.provinggrounds.modes.br.RespawnKit.parse("provinggrounds:" + m[0]), 0xFF58E098,
                 "大逃殺物資箱與空投；團隊模式固定發放 AI-2",
                 m[3],
                 "按一下右鍵開始使用，使用中再按右鍵或左鍵取消；用完沒有冷卻。",

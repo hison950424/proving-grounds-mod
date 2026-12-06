@@ -24,7 +24,9 @@ final class GunEngineStage4Test {
         assertFalse(checkFiles.isEmpty());
         for (Path p : checkFiles) {
             String text = Files.readString(p).toLowerCase();
-            assertFalse(text.contains("tacz"), "Found stale tacz reference in " + p);
+            for (String banned : List.of("tacz", "lrtactical", "cs2_wt", "suffuse", "connectedglass", "supermartijn642", "doomsday_decoration")) {
+                assertFalse(text.contains(banned), "Found stale external reference (" + banned + ") in " + p);
+            }
         }
 
         // 商店與槍王之王配置解析完整
@@ -32,10 +34,15 @@ final class GunEngineStage4Test {
         assertFalse(shop.isEmpty());
         assertTrue(shop.stream().anyMatch(it -> it.item().contains("provinggrounds:pg_gun")));
         assertTrue(shop.stream().anyMatch(it -> it.item().contains("provinggrounds:pg_scope")));
+        assertTrue(shop.stream().anyMatch(it -> it.item().equals("provinggrounds:tactical_dagger")));
+        assertTrue(shop.stream().anyMatch(it -> it.item().equals("provinggrounds:m67")));
+        assertTrue(shop.stream().anyMatch(it -> it.item().equals("provinggrounds:flash_shield")));
 
         var gkCats = ArenaData.gkCategories();
         assertTrue(gkCats.stream().anyMatch(c -> c.takesAttachments()));
         assertEquals(126, ArenaData.gkSpawns().size());
         assertEquals("provinggrounds:glock19", ArenaClass.Kits.STARTER_PISTOL);
+        assertEquals("provinggrounds:ai2", ArenaClass.Kits.AI2_MEDKIT);
+        assertEquals("provinggrounds:tactical_dagger", ArenaClass.Kits.DAGGER);
     }
 }

@@ -117,7 +117,7 @@ public final class SpecialConfig {
         gasLingerSeconds = b.comment("毒氣彈：離開毒氣後效果殘留秒數").defineInRange("gas_linger_seconds", 5.0, 0.0, 120.0);
         gasPoisonSeconds = b.comment("毒氣彈：中毒秒數").defineInRange("gas_poison_seconds", 5.0, 0.0, 120.0);
         selfReviveSeconds = b.comment("急救針：自救讀條秒數").defineInRange("self_revive_seconds", 10.0, 1.0, 120.0);
-        flashShieldHalved = b.comment("內部用：是否已把 lrtactical 閃光盾的耐久（flash_shield_max_durability）減半過（計畫書 6 A21，只做一次）。改成 false 會在下次開服再減半一次")
+        flashShieldHalved = b.comment("內部用：原生閃光盾舊版相容標記保留鍵")
             .define("flash_shield_durability_halved_v1", false);
         flashShield50 = b.comment("內部用：是否已把閃光盾耐久設成 50（使用者回饋，只做一次）").define("flash_shield_durability_50_v1", false);
         flashShield045 = b.comment("內部用：是否已把閃光盾耐久再改成當時的 45%（使用者回饋，只做一次）").define("flash_shield_durability_045_v1", false);

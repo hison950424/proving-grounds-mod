@@ -1,6 +1,7 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.item.PgThrowableEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,7 +20,6 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,12 +27,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: IncendiaryAttributionTracker.java
- * 目的: 燃燒彈擊殺歸因（計畫書 S）。lrtactical 的燃燒瓶是在地上留一團帶 owner 的效果雲（SpEffectCloudEntity，
- *   繼承 AreaEffectCloud）把人點著，之後的灼傷是原版 onFire／inFire，沒有攻擊者，所以死亡時被當成「環境燒死」。
- *   這裡每 5 tick 掃一次：站在燃燒效果雲範圍內而且正在著火的生物，記下「投擲者 + 100 tick（5 秒）到期」。
- *   死亡時若死因是沒有攻擊者的火傷、記錄沒過期、投擲者還在線上而且不是本人也不是同隊，就取消這次死亡事件，
- *   改用帶投擲者的傷害來源重新 die()，之後各模式（計分、經濟、排行榜、擊殺播報、gd656killicon）看到的就是一般擊殺。
- *   直接被其他攻擊者打死（補刀）的死亡事件本來就帶攻擊者，不會被覆蓋。執行者：伺服器。
+ * 目的: 燃燒彈擊殺歸因（計畫書 S）。原生燃燒瓶在地上留下一團帶 owner 與 PgIncendiary 標籤的 AreaEffectCloud，
+ *   之後的灼傷是原版 onFire／inFire，這裡每 5 tick 掃一次雲範圍內著火生物並寫入「投擲者 + 100 tick（5 秒）到期」。
+ *   死亡時若死因是沒有攻擊者的火傷、記錄沒過期、投擲者還在線上且非本人或同隊，改用帶投擲者的傷害來源重新 die()。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class IncendiaryAttributionTracker {
@@ -46,34 +43,14 @@ public final class IncendiaryAttributionTracker {
     /** 被害者 → 最後一位燃燒彈投擲者。死亡、登出、對局結束、過期都會清掉。 */
     private static final Map<UUID, Record> RECORDS = new ConcurrentHashMap<>();
     private static boolean reentry;
-    private static Method igniteGetter;
-    private static boolean igniteLookedUp;
 
     private IncendiaryAttributionTracker() {}
 
     /** 對局結束或重置：整張表清空，不跨局污染。 */
     public static void clear() { RECORDS.clear(); }
 
-    private static boolean isLrCloud(Entity e) {
-        return e instanceof AreaEffectCloud && e.getClass().getName().equals("me.xjqsh.lrtactical.entity.sp.SpEffectCloudEntity");
-    }
-
-    /** 這團雲是不是會點火的（燃燒瓶）。讀不到欄位時當作會。 */
-    private static boolean ignites(Entity cloud) {
-        if (!igniteLookedUp) {
-            igniteLookedUp = true;
-            try {
-                igniteGetter = cloud.getClass().getMethod("isIgnite");
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                igniteGetter = null;
-            }
-        }
-        if (igniteGetter == null) return true;
-        try {
-            return Boolean.TRUE.equals(igniteGetter.invoke(cloud));
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return true;
-        }
+    private static boolean isIncendiaryCloud(Entity e) {
+        return e instanceof AreaEffectCloud && e.getTags().contains(PgThrowableEntity.INCENDIARY_TAG);
     }
 
     @SubscribeEvent
@@ -85,7 +62,7 @@ public final class IncendiaryAttributionTracker {
         if (!RECORDS.isEmpty() && now % 100 == 0) RECORDS.values().removeIf(r -> now > r.expireTick());
         for (ServerLevel level : server.getAllLevels()) {
             List<? extends AreaEffectCloud> clouds = level.getEntities(EntityTypeTest.forClass(AreaEffectCloud.class),
-                c -> c.isAlive() && isLrCloud(c) && c.getOwner() != null && ignites(c));
+                c -> c.isAlive() && isIncendiaryCloud(c) && c.getOwner() != null);
             for (AreaEffectCloud cloud : clouds) {
                 LivingEntity owner = cloud.getOwner();
                 if (owner == null) continue;

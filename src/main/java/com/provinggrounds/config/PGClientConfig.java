@@ -82,7 +82,7 @@ public final class PGClientConfig {
         builder.pop();
 
         builder.comment("音效").push("sound");
-        smokeDissipateVolume = builder.comment("煙霧彈消散聲（lrtactical 煙霧彈結束時的聲音）的音量倍率，0.5 = 原本的一半")
+        smokeDissipateVolume = builder.comment("原生戰術煙霧彈消散聲的音量倍率，0.5 = 原本的一半")
             .defineInRange("smoke_dissipate_volume", 0.5, 0.0, 1.0);
         builder.pop();
 

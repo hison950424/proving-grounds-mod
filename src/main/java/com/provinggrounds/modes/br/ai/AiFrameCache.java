@@ -55,7 +55,7 @@ final class AiFrameCache {
         return DECOYS;
     }
 
-    /** 這個世界目前的煙幕彈實體（含還沒冒煙的；呼叫端照舊檢查實體 tick 數）。 */
+    /** 這個世界目前的煙幕彈實體（含還沒冒煙的；目前煙幕主要由 SpecialWorld 區域管理）。 */
     static List<Entity> smokes(ServerLevel level) {
         long now = level.getServer().getTickCount();
         if (now != smokeTick || level != smokeLevel) {
@@ -65,7 +65,7 @@ final class AiFrameCache {
             DECOYS.clear();
             for (Entity e : level.getAllEntities()) {
                 if (e == null) continue;
-                if (SmokeTweaks.isSmoke(e)) SMOKES.add(e);
+                if (com.provinggrounds.item.PgThrowableEntity.isSmokeProjectile(e)) SMOKES.add(e);
                 else if (e instanceof DecoyEntity d && !d.isBody()) DECOYS.add(d);
             }
         }

@@ -132,7 +132,7 @@ public final class ArenaConfig {
 
         b.comment("槍王之王（重生點與武器清單在模組內的 data/provinggrounds/arena/gk.json）").push("gk");
         gkMultiplier = b.comment("預設擊殺倍率：每階段需要「隊伍人數 × 倍率」次擊殺（大廳可以調）").defineInRange("multiplier", 1, 1, 20);
-        gkMedkit = b.comment("每人常駐的醫療包（格式同 /give，空字串＝不給）").define("medkit", "lrtactical:consumable{ConsumableId:\"lrtactical:carfak\"}");
+        gkMedkit = b.comment("每人常駐的醫療包（格式同 /give，空字串＝不給）").define("medkit", "provinggrounds:carfak");
         b.pop();
 
         b.pop();

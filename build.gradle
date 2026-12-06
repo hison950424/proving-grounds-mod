@@ -52,22 +52,15 @@ minecraft {
 
 repositories {
     maven { url = 'https://maven.minecraftforge.net' }
-    // 本機 libs 資料夾：放 LR Tactical 等外部模組 jar（不上傳 git）
-    flatDir { dirs 'libs' }
 }
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
 
-    // 測試環境載入近戰／投擲選配模組；加上 -PnoGunMods 可在完全移除下啟動測試。
-    if (!project.hasProperty('noGunMods')) {
-        runtimeOnly fg.deobf('blank:lrtactical-1.20.1:0.4.3')
-    }
-
     // Mixin 註解（Forge 執行時已內建 Mixin，只有編譯時需要）
     compileOnly 'org.spongepowered:mixin:0.8.5'
 
-    // 單元測試（例如玩家資料舊存檔遷移，計畫書 B5）
+    // 單元測試（例如玩家資料舊存檔遷移與原生引擎驗證）
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
@@ -91,28 +84,24 @@ jar {
     }
 }
 
-// ── 計畫書 v0.47.0：禁止任何 com.tacz 引用，且僅允許 lrtactical 出現在 compat/ ──
+// ── 計畫書 v0.48.0：禁止任何第三方槍械／戰術模組與裝飾模組引用（獨立商業化打包）──
 tasks.register('checkGunModIsolation') {
     group = 'verification'
-    description = '檢查全專案無任何 com.tacz 匯入且 com.lrtactical 只出現在 compat/ 底下'
+    description = '檢查全專案原始碼與資源檔無任何第三方外部依賴匯入或命名空間殘留'
     def srcDir = file('src/main/java')
     inputs.dir(srcDir)
     doLast {
         def violations = []
-        def taczPattern = ~/^\s*import\s+(static\s+)?com\.tacz\./
-        def lrPattern = ~/^\s*import\s+(static\s+)?com\.lrtactical\./
+        def forbiddenImports = ~/^\s*import\s+(static\s+)?(com\.tacz|com\.lrtactical|me\.xjqsh\.lrtactical|com\.supermartijn642|com\.fusion)\./
         srcDir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
             if (!f.name.endsWith('.java')) return
             def rel = srcDir.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')
             f.readLines('UTF-8').eachWithIndex { line, i ->
-                if (line =~ taczPattern) violations << "${rel}:${i + 1}: ${line.trim()}"
-                if (!rel.startsWith('com/provinggrounds/compat/') && (line =~ lrPattern)) {
-                    violations << "${rel}:${i + 1}: ${line.trim()}"
-                }
+                if (line =~ forbiddenImports) violations << "${rel}:${i + 1}: ${line.trim()}"
             }
         }
         if (!violations.isEmpty()) {
-            throw new GradleException("外部槍械模組匯入違規：\n  " + violations.join('\n  '))
+            throw new GradleException("外部依賴模組匯入違規：\n  " + violations.join('\n  '))
         }
     }
 }

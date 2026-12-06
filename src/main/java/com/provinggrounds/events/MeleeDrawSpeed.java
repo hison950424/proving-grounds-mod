@@ -23,9 +23,8 @@ import java.util.UUID;
 /**
  * 檔案: MeleeDrawSpeed.java
  * 目的: 拔刀動畫播完才有跑速加成（所有模式，只在伺服器執行）。
- *   近戰武器（lrtactical 近戰、CS2 刀具包）本身帶「移動速度 +20%」的物品屬性，一拿到手上原版就立刻套用；
- *   大逃殺另外有「拿近戰武器 = melee_speed_multiplier」的規則（BRMovement）。
- *   這裡記錄玩家「這一把刀是什麼時候拿出來的」（換格、換武器都重新計時），在拔刀動畫長度（設定 melee_draw_ticks）內：
+ *   大逃殺有「拿近戰武器 = melee_speed_multiplier」的規則（BRMovement）。
+ *   這裡記錄玩家「這一把刀是什麼時候拿出來的」（換格、換武器都重新計時），在拔刀時間（設定 melee_draw_ticks）內：
  *     - 加一個剛好抵銷刀子速度屬性的暫時修改（不寫進存檔），所以拔刀期間跟拿刀前一樣快；
  *     - drawn() 回傳 false，BRMovement 也先不套用近戰速度。
  *   動畫播完就移除抵銷修改、drawn() 回傳 true。
@@ -111,9 +110,7 @@ public final class MeleeDrawSpeed {
     }
 
     private static String weaponId(ItemStack stack) {
-        var tag = stack.getTag();
-        String id = tag != null ? tag.getString("MeleeWeaponId") : "";
-        return id.isEmpty() ? String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem())) : id;
+        return String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()));
     }
 
     private static int drawTicks(String weapon) {

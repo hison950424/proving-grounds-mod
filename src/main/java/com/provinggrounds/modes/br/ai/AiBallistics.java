@@ -13,9 +13,8 @@ import java.util.List;
 
 /**
  * 檔案: AiBallistics.java
- * 目的: AI 投擲物的彈道解算（伺服器端）。投擲物生成時讀它自己的初速、重力與引信，逐 tick 模擬反推出手角度。
- *   lrtactical ThrowableItemEntity 每 tick：先照速度移動，再把速度乘 0.99（空氣阻力），y 減重力。
- *   只用反射與類別名稱，不 import 模組類別。
+ * 目的: AI 投擲物的彈道解算（伺服器端）。原生投擲物 PgThrowableEntity 生成時讀其初速、重力與引信，逐 tick 模擬反推出手角度。
+ *   每 tick：先照速度移動，再把速度乘 0.99（空氣阻力），y 減重力。
  */
 final class AiBallistics {
 
@@ -28,26 +27,19 @@ final class AiBallistics {
     private record Arc(double angle, int ticks) {}
 
     static boolean isThrowable(Entity e) {
-        for (Class<?> k = e.getClass(); k != null; k = k.getSuperclass()) {
-            if (k.getName().equals("me.xjqsh.lrtactical.entity.ThrowableItemEntity")) return true;
-        }
-        return false;
+        return com.provinggrounds.item.PgThrowableEntity.isThrowingProjectile(e);
     }
 
-    private static double number(Entity e, String method, double fallback) {
-        try {
-            return ((Number) e.getClass().getMethod(method).invoke(e)).doubleValue();
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            return fallback;
-        }
+    static double gravity(Entity e) {
+        return e instanceof com.provinggrounds.item.PgThrowableEntity p ? p.getGravityValue() : 0.07;
     }
-
-    static double gravity(Entity e) { return number(e, "getGravity", 0.07); }
 
     /** 引信：實體存活 tick 上限。 */
     private static int life(Entity e) {
-        int life = (int) number(e, "getLife", MAX_TICKS);
-        return life > 0 ? life - e.tickCount : MAX_TICKS;
+        if (e instanceof com.provinggrounds.item.PgThrowableEntity p) {
+            return Math.max(1, p.getLife() - e.tickCount);
+        }
+        return MAX_TICKS;
     }
 
     /** 低拋：固定 n tick 落到 to 的初速。 */

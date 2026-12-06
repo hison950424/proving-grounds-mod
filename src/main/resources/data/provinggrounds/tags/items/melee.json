@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    { "id": "lrtactical:melee", "required": false }
+    { "id": "provinggrounds:tactical_dagger", "required": false },
+    { "id": "provinggrounds:karambit", "required": false },
+    { "id": "provinggrounds:baseball_bat", "required": false }
   ]
 }

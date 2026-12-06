@@ -205,7 +205,16 @@ public final class GunCompat {
     @javax.annotation.Nullable
     public static com.provinggrounds.core.GunBalance.Info balanceInfo(net.minecraft.world.item.ItemStack stack) {
         net.minecraft.resources.ResourceLocation id = gunId(stack);
-        return id == null ? null : com.provinggrounds.core.GunBalance.describe(id, active.gunStats(id));
+        if (id == null) return null;
+        var def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
+        if (def != null) {
+            var stats = new com.provinggrounds.core.GunBalance.Stats(
+                def.category().name().toLowerCase(java.util.Locale.ROOT),
+                def.rpm(), def.baseDamage() * def.pelletCount(), def.pelletCount(), def.headshotMultiplier(),
+                java.util.List.of(), def.magazineSize());
+            return com.provinggrounds.core.GunBalance.describe(id, stats);
+        }
+        return active == null ? null : com.provinggrounds.core.GunBalance.describe(id, active.gunStats(id));
     }
 
     /** 槍的 ID；原生槍支優先回傳 provinggrounds:<id>。 */
@@ -285,29 +294,6 @@ public final class GunCompat {
     /** 中斷開鏡／換彈等持槍動作（例如攀爬收起武器時）。 */
     public static void cancelGunAction(net.minecraft.world.entity.LivingEntity e) {
         if (active != null && e != null) active.cancelGunAction(e);
-    }
-
-    private static volatile Class<?> lrMeleeInterface;
-    private static volatile boolean lrMeleeChecked;
-
-    @javax.annotation.Nullable
-    private static Class<?> lrMeleeInterface() {
-        if (!lrMeleeChecked) {
-            try {
-                lrMeleeInterface = Class.forName("me.xjqsh.lrtactical.api.item.IMeleeWeapon");
-            } catch (Throwable ignored) {
-                lrMeleeInterface = null;
-            }
-            lrMeleeChecked = true;
-        }
-        return lrMeleeInterface;
-    }
-
-    /** 這項物品是不是 lrtactical 的近戰武器（用反射檢查 IMeleeWeapon，沒裝 lrtactical 時回傳 false）。 */
-    public static boolean isLrtacticalMelee(net.minecraft.world.item.ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return false;
-        Class<?> cls = lrMeleeInterface();
-        return cls != null && cls.isInstance(stack.getItem());
     }
 
     public static void init() {

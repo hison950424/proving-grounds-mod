@@ -329,16 +329,10 @@ public class PGConfig {
             .define("hotbar_rules_enabled", true);
         wheelHoldSeconds = builder.comment("長按快捷欄 4、5 開啟補品／投擲物輪盤的門檻（秒），短按維持原版選格")
             .defineInRange("wheel_hold_seconds", 0.25, 0.05, 2.0);
-        randomMelee = builder.comment("開局時沒有自己帶近戰武器的玩家，從這個清單隨機給一把（放第 3 格）。格式同 /give：物品ID{NBT}",
-                "預設：lrtactical 的 3 把與 CS2 刀具包的 10 把")
+        randomMelee = builder.comment("開局時沒有自己帶近戰武器的玩家，從這個清單隨機給一把（放第 3 格）。格式同 /give：物品ID",
+                "預設：原生戰術匕首、爪刀與球棒")
             .defineListAllowEmpty("random_melee", java.util.List.of(
-                "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}", "lrtactical:melee{MeleeWeaponId:\"lrtactical:karambit\"}",
-                "lrtactical:melee{MeleeWeaponId:\"lrtactical:baseball_bat\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:bayonet\"}",
-                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:butterfly\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:css\"}",
-                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:karambit\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:m9\"}",
-                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:push\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:skeleton\"}",
-                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:stiletto\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:tactical\"}",
-                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:talon\"}"), o -> o instanceof String);
+                "provinggrounds:tactical_dagger", "provinggrounds:karambit", "provinggrounds:baseball_bat"), o -> o instanceof String);
         builder.pop();
 
         builder.comment("背包：一級開主背包最下列、二級加中間列、三級加最上列（沒有背包 = 全鎖，只對 BR 參賽者生效）。").push("backpack");
@@ -358,7 +352,7 @@ public class PGConfig {
         builder.comment("祭壇復活落地後發的物品（皮革全套之外）。格式同 /give：物品ID{NBT} 數量。槍會自動附一份它用的子彈。",
             "物品依快捷欄規則放置（手槍第 3 格、補品第 4 格）。日後換成自製物品時只改這裡。").push("respawn_kit");
         respawnKitItems = builder.defineListAllowEmpty("items",
-            java.util.List.of("provinggrounds:pg_gun{PgGun:{GunId:\"glock19\",Ammo:15,FireMode:\"SEMI\"}} 1", "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"} 2"),
+            java.util.List.of("provinggrounds:pg_gun{PgGun:{GunId:\"glock19\",Ammo:15,FireMode:\"SEMI\"}} 1", "provinggrounds:ai2 2"),
             o -> o instanceof String);
         builder.pop();
 
@@ -370,13 +364,13 @@ public class PGConfig {
             .defineInRange("explosion_block_damage_mode_v1", 1, 0, 3);
         brMatchTime = builder.comment("大逃殺對局時段：0 白天、1 黃昏、2 晚上、3 隨機（大廳選單也能改）")
             .defineInRange("match_time_of_day", 0, 0, 3);
-        brMeleeSpeedMultiplier = builder.comment("BR 內手上拿著近戰武器（lrtactical 近戰）時的移動速度倍率（1.0 = 原版速度）")
+        brMeleeSpeedMultiplier = builder.comment("BR 內手上拿著近戰武器時的移動速度倍率（1.0 = 原版速度）")
             .defineInRange("melee_speed_multiplier", 1.0, 0.1, 2.0);
-        meleeDrawTicks = builder.comment("拿出近戰武器後，拔刀動畫播完才有跑速加成（所有模式）：每把武器的拔刀動畫長度（tick，20 = 1 秒）。",
-                "格式：武器ID=tick（武器ID 是 NBT 的 MeleeWeaponId）；沒列到的用 melee_draw_ticks_default。預設值取自各武器拔刀動畫的長度")
+        meleeDrawTicks = builder.comment("拿出近戰武器後，拔刀動畫播完才有跑速加成（所有模式）：每把武器的拔刀時間（tick，20 = 1 秒）。",
+                "格式：物品ID=tick；沒列到的用 melee_draw_ticks_default。")
             .defineListAllowEmpty("melee_draw_ticks", java.util.List.of(
-                "lrtactical:dagger=11", "lrtactical:karambit=21", "lrtactical:baseball_bat=25", "cs2_wt:bayonet=23"), o -> o instanceof String);
-        meleeDrawTicksDefault = builder.comment("沒在 melee_draw_ticks 裡的近戰武器，拔刀後多久才有跑速加成（tick；CS2 刀具包的刀都是 20）")
+                "provinggrounds:tactical_dagger=11", "provinggrounds:karambit=16", "provinggrounds:baseball_bat=22"), o -> o instanceof String);
+        meleeDrawTicksDefault = builder.comment("沒在 melee_draw_ticks 裡的近戰武器，拔刀後多久才有跑速加成（tick）")
             .defineInRange("melee_draw_ticks_default", 20, 0, 200);
         brJumpHeight = builder.comment("BR 內無藥水時的跳躍高度（格）。原版約 1.25；跳躍藥水依同比例縮小")
             .defineInRange("jump_height", 1.10, 0.5, 3.0);
@@ -459,7 +453,7 @@ public class PGConfig {
             .defineInRange("altar_respawn_height", 250, 100, 318);
         builder.pop();
 
-        builder.comment("煙幕彈（lrtactical）").push("smoke_grenade");
+        builder.comment("原生戰術煙幕彈設定").push("smoke_grenade");
         smokeFuseSeconds = builder.comment("丟出後幾秒開始冒煙").defineInRange("fuse_seconds", 0.5, 0.0, 2.0);
         smokeExtraSeconds = builder.comment("濃煙比原本多持續幾秒").defineInRange("extra_duration_seconds", 3.0, 0.0, 60.0);
         smokeExtraRadius = builder.comment("濃煙半徑比原本多幾格").defineInRange("extra_radius", 2.0, 0.0, 8.0);
@@ -711,13 +705,11 @@ public class PGConfig {
         meleeLightDamage = builder.comment("刀子左鍵（輕擊）每刀傷害（使用者回饋平衡：原本 40 = 3 刀死；20 = 5 刀約 2.5 秒，跟槍差不多）").defineInRange("melee_light_damage_v1", 20.0, 0.0, 1000.0);
         meleeHeavyDamage = builder.comment("刀子右鍵（重擊）每刀傷害（原本 400 = 一刀死；55 = 兩刀死）").defineInRange("melee_heavy_damage_v1", 55.0, 0.0, 1000.0);
         meleeBackstabMultiplier = builder.comment("刀子打背後的傷害倍率（使用者回饋：雙倍）。背後 = 對方面向的反方向左右各 60 度內").defineInRange("melee_backstab_multiplier_v1", 2.0, 1.0, 10.0);
-        meleeReach = builder.comment("刀子（lrtactical 近戰）的最遠攻擊距離（格，從眼睛量到對方身體）。原本 2，使用者回饋減 0.25").defineInRange("melee_reach_v1", 1.75, 0.5, 6.0);
+        meleeReach = builder.comment("近戰武器的最遠攻擊距離（格，從眼睛量到對方身體）").defineInRange("melee_reach_v1", 1.75, 0.5, 6.0);
         weaponModeThrowables = builder.comment("槍械模式「投擲物」：槍換成這些投擲物（格式同 /give）")
             .defineListAllowEmpty(List.of("weapon_mode_throwables"), () -> List.of(
-                "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
-                "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
-                "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}", "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
-                "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
+                "provinggrounds:m67", "provinggrounds:rgn", "provinggrounds:molotov",
+                "provinggrounds:flash_grenade", "provinggrounds:smoke_grenade"), o -> o instanceof String);
         autoTtk = builder.comment("舊基準 TTK（秒）：只給白名單、半自動狙擊與爆破武器沿用；步槍、衝鋒槍、機槍改看 [weapons.balance]").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
         pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數）")

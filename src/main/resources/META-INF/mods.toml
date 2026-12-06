@@ -1,13 +1,16 @@
 modLoader="javafml"
 loaderVersion="[47,)"
-license="MIT"
+license="All Rights Reserved - Copyright (c) 2026 Proving Grounds Studio"
 
 [[mods]]
 modId="provinggrounds"
-version="${file.jarVersion}" # 來自 gradle.properties 的 mod_version（唯一來源）
+version="${file.jarVersion}"
 displayName="Proving Grounds"
+authors="ProvingGrounds Dev"
 description='''
-Competitive multiplayer game modes: Battle Royale, TDM, DOM, GK.
+Standalone competitive multiplayer tactical arena & battle royale suite for Minecraft 1.20.1:
+native JSON-driven weapons & attachments, APEX 4-zone evolution shield, seamless breakable tactical glass,
+tactical consumables/throwables/melee, and Battle Royale / TDM / DOM / GK game modes.
 '''
 
 [[dependencies.provinggrounds]]
@@ -22,12 +25,4 @@ Competitive multiplayer game modes: Battle Royale, TDM, DOM, GK.
     mandatory=true
     versionRange="[1.20.1,1.21)"
     ordering="NONE"
-    side="BOTH"
-
-# 可選近戰／投擲／消耗品模組：僅管理載入順序，無編譯期強制依賴。
-[[dependencies.provinggrounds]]
-    modId="lrtactical"
-    mandatory=false
-    versionRange="*"
-    ordering="AFTER"
     side="BOTH"

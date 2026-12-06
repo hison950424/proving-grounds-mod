@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * 檔案: MatchStartCleanup.java
  * 目的: 計畫書 AP-01：所有模式正式開局時清場。清掉所有維度裡的地板掉落物、飛行中的投射物、
- *       效果雲、點燃的 TNT、lrtactical 的投擲物／煙霧實體與爆炸小村民。
+ *       效果雲、點燃的 TNT、原生投擲物與爆炸小村民。
  *       特殊道具本身的場地效果與玩家身上的特殊效果由 SpecialWorld.cleanup 處理（開局流程先呼叫它）。
  *       開局當下沒載入的區塊清不到：用局號標記，比賽中從存檔載入、局號不符的掉落物一律不放進世界。
  * 執行者：伺服器。
@@ -50,9 +50,8 @@ public final class MatchStartCleanup {
     private static boolean leftover(Entity e) {
         if (e == null || e instanceof Player) return false;
         if (e instanceof ItemEntity || e instanceof Projectile || e instanceof AreaEffectCloud || e instanceof PrimedTnt) return true;
-        if (e instanceof com.provinggrounds.special.entity.BoomMelonEntity) return true;
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(e.getType());
-        return id != null && id.getNamespace().equals("lrtactical");
+        return e instanceof com.provinggrounds.special.entity.BoomMelonEntity
+            || e instanceof com.provinggrounds.item.PgThrowableEntity;
     }
 
     @SubscribeEvent

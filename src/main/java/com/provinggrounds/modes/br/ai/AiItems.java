@@ -18,10 +18,10 @@ import java.util.Set;
  */
 final class AiItems {
 
-    static final Set<String> EXPLOSIVES = Set.of("lrtactical:m67", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
-    static final Set<String> FIRE = Set.of("lrtactical:molotov");
-    static final Set<String> FLASH = Set.of("lrtactical:flash_grenade");
-    static final Set<String> SMOKE = Set.of("lrtactical:smoke_grenade");
+    static final Set<String> EXPLOSIVES = Set.of("provinggrounds:m67", "provinggrounds:rgn");
+    static final Set<String> FIRE = Set.of("provinggrounds:molotov");
+    static final Set<String> FLASH = Set.of("provinggrounds:flash_grenade");
+    static final Set<String> SMOKE = Set.of("provinggrounds:smoke_grenade");
 
     private AiItems() {}
 
@@ -117,17 +117,13 @@ final class AiItems {
 
     /** 醫療品回復量（AI-2／CAR／Surv12）。 */
     static float healAmount(ItemStack s) {
-        String id = s.hasTag() ? s.getTag().getString("ConsumableId") : "";
-        return switch (id) {
-            case "lrtactical:ai2" -> 20;
-            case "lrtactical:carfak" -> 50;
-            case "lrtactical:surv12" -> 100;
-            default -> 0;
-        };
+        return com.provinggrounds.item.PgMedkitItem.healAmount(s);
     }
 
     static String throwableId(ItemStack s) {
-        return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && s.hasTag() ? s.getTag().getString("ThrowableId") : "";
+        if (s == null || s.isEmpty() || !s.is(HotbarRules.THROWABLE)) return "";
+        var key = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem());
+        return key == null ? "" : key.toString();
     }
 
     /** 找符合種類的投擲物所在格子；沒有回傳 -1。 */

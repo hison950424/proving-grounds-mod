@@ -98,9 +98,7 @@ public final class VenueCombat {
     }
 
     private static boolean negative(MobEffect effect) {
-        ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
-        return effect.getCategory() == MobEffectCategory.HARMFUL
-            || (id != null && id.getNamespace().equals("lrtactical") && (id.getPath().equals("blind") || id.getPath().equals("deafened")));
+        return effect.getCategory() == MobEffectCategory.HARMFUL;
     }
 
     /** 訓練場裡不吃閃光、耳鳴、減速、中毒等負面效果。 */

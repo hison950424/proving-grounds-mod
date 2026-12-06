@@ -2,7 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.LrBot;
+import com.provinggrounds.item.PgMeleeOps;
 import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
@@ -117,7 +117,7 @@ final class AiAmbush implements IAiTacticalModule {
             Player enemy = self.serverLevel().getPlayerByUUID(target.id); // 正看著的敵人
             if (enemy != null && self.distanceToSqr(enemy) < 3.5 * 3.5) { // 本人真的在旁邊（看到的可能是分身）
                 if (blade) {
-                    LrBot.swing(self, enemy);
+                    PgMeleeOps.swing(self, enemy);
                 } else {
                     self.attack(enemy);
                     self.swing(InteractionHand.MAIN_HAND, true);

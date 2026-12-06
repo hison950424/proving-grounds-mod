@@ -441,5 +441,18 @@
   "item.provinggrounds.attachment.lightweight_stock": "輕量化快瞄槍托",
   "key.provinggrounds.fire_mode": "切換射擊模式",
   "key.provinggrounds.reload": "戰術／空倉換彈",
-  "key.provinggrounds.attachments": "開啟槍械配件改裝選單"
+  "key.provinggrounds.attachments": "開啟槍械配件改裝選單",
+  "item.provinggrounds.ai2": "AI-2 急救包",
+  "item.provinggrounds.carfak": "CAR 急救包",
+  "item.provinggrounds.surv12": "Surv12 野戰手術包",
+  "item.provinggrounds.m67": "M67 破片手榴彈",
+  "item.provinggrounds.rgn": "RGN 碰炸手榴彈",
+  "item.provinggrounds.molotov": "戰術燃燒彈",
+  "item.provinggrounds.flash_grenade": "閃光震盪彈",
+  "item.provinggrounds.smoke_grenade": "M18 戰術煙霧彈",
+  "item.provinggrounds.flash_shield": "戰術閃光盾",
+  "item.provinggrounds.tactical_dagger": "戰術匕首",
+  "item.provinggrounds.karambit": "戰術爪刀",
+  "item.provinggrounds.baseball_bat": "戰術球棒",
+  "entity.provinggrounds.pg_throwable": "戰術投擲物"
 }

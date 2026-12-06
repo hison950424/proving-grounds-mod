@@ -51,14 +51,13 @@ public final class SpecialWorld {
 
     private record Burn(UUID owner, float damage, int[] ticks) {}
     private static final class Cloud { ServerLevel level; Vec3 pos; Vec3 dir; double travelled; UUID owner; }
-    private record Area(ServerLevel level, Vec3 center, long end, @Nullable UUID owner) {}
+    private record Area(ServerLevel level, Vec3 center, long end, @Nullable UUID owner, double radius, long start) {}
     private static final class SnowTrail { Snowball ball; Vec3 start; long lastCol = Long.MIN_VALUE; }
     private record SnowColumn(ServerLevel level, int x, int z, double ballY, long at) {}
 
     private static final Map<UUID, Burn> BURNS = new HashMap<>();
     private static final List<Cloud> BLIND = new ArrayList<>();
     private static final List<Area> SMOKES = new ArrayList<>();
-    private static final List<Area> LR_SMOKES = new ArrayList<>();
     /** 煙幕彈圓柱的高度（格）：比人高一點，站著蹲著都被遮住。 */
     private static final double SMOKE_HEIGHT = 3.2;
     private static final List<Area> GASES = new ArrayList<>();
@@ -86,17 +85,23 @@ public final class SpecialWorld {
     }
 
     public static void addSmoke(ServerPlayer p) {
-        long end = p.server.getTickCount() + SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
-        Area area = new Area(p.serverLevel(), p.position(), end, p.getUUID());
-        SMOKES.add(area); // 這份資料給 AI 判斷視線用
-        // 煙霧本身用 lrtactical 原版煙霧彈實體（找不到才用我們自己畫的煙柱）
-        if (PlanGSpecials.spawnLrGrenade(p.serverLevel(), "smoke_grenade", "smoke_grenade", 0, p.position().add(0, 0.3, 0), p, Vec3.ZERO)) LR_SMOKES.add(area);
+        long now = p.server.getTickCount();
+        long dur = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
+        double r = SpecialConfig.get().smokeRadius.get();
+        SMOKES.add(new Area(p.serverLevel(), p.position(), now + dur, p.getUUID(), r, now));
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1f, 0.6f);
     }
 
+    /** 在指定座標部署戰術煙幕區（供原生煙霧彈 PgThrowableEntity 呼叫）。 */
+    public static void addSmokeAt(ServerLevel level, Vec3 pos, @Nullable ServerPlayer owner, double radius, int ticks) {
+        long now = level.getServer().getTickCount();
+        SMOKES.add(new Area(level, pos, now + Math.max(20, ticks), owner == null ? null : owner.getUUID(), Math.max(1.5, radius), now));
+    }
+
     public static void addGas(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
-        long end = level.getServer().getTickCount() + SpecialConfig.ticks(SpecialConfig.get().gasSeconds);
-        GASES.add(new Area(level, at, end, owner == null ? null : owner.getUUID()));
+        long now = level.getServer().getTickCount();
+        long end = now + SpecialConfig.ticks(SpecialConfig.get().gasSeconds);
+        GASES.add(new Area(level, at, end, owner == null ? null : owner.getUUID(), 5.0, now));
         level.playSound(null, at.x, at.y, at.z, SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 1f, 0.7f);
     }
 
@@ -104,11 +109,11 @@ public final class SpecialWorld {
     public static boolean smokeBlocks(ServerLevel level, Vec3 from, Vec3 to) {
         if (PlanGSpecials.wallBlocks(level, from, to)) return true; // 火牆也擋視線
         if (SMOKES.isEmpty()) return false;
-        double r = SpecialConfig.get().smokeRadius.get();
         Vec3 d = to.subtract(from);
         int steps = Math.max(1, (int) Math.ceil(d.length() / 0.75));
         for (Area a : SMOKES) {
             if (a.level() != level) continue;
+            double r = a.radius();
             for (int i = 0; i <= steps; i++) {
                 Vec3 p = from.add(d.scale(i / (double) steps));
                 double dx = p.x - a.center().x, dz = p.z - a.center().z, dy = p.y - a.center().y;
@@ -124,14 +129,13 @@ public final class SpecialWorld {
      */
     public static boolean smokeOccludes(ServerLevel level, Vec3 from, Vec3 to, double radiusRatio, int expandTicks, int minRemaining) {
         if (SMOKES.isEmpty()) return false;
-        double r = SpecialConfig.get().smokeRadius.get() * radiusRatio;
-        long total = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
         long now = level.getServer().getTickCount();
         Vec3 d = to.subtract(from);
         int steps = Math.max(1, (int) Math.ceil(d.length() / 0.75));
         for (Area a : SMOKES) {
             long left = a.end() - now;
-            if (a.level() != level || left < minRemaining || total - left < expandTicks) continue;
+            if (a.level() != level || left < minRemaining || now - a.start() < expandTicks) continue;
+            double r = a.radius() * radiusRatio;
             for (int i = 0; i <= steps; i++) {
                 Vec3 p = from.add(d.scale(i / (double) steps));
                 double dx = p.x - a.center().x, dz = p.z - a.center().z, dy = p.y - a.center().y;
@@ -144,12 +148,11 @@ public final class SpecialWorld {
     /** 這個點在不在某團可靠煙霧的中心範圍內（水平距離 ≤ 半徑 × centerRatio）。 */
     public static boolean smokeCovers(ServerLevel level, Vec3 pos, double centerRatio, int expandTicks, int minRemaining) {
         if (SMOKES.isEmpty()) return false;
-        double r = SpecialConfig.get().smokeRadius.get() * centerRatio;
-        long total = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
         long now = level.getServer().getTickCount();
         for (Area a : SMOKES) {
             long left = a.end() - now;
-            if (a.level() != level || left < minRemaining || total - left < expandTicks) continue;
+            if (a.level() != level || left < minRemaining || now - a.start() < expandTicks) continue;
+            double r = a.radius() * centerRatio;
             double dx = pos.x - a.center().x, dz = pos.z - a.center().z, dy = pos.y - a.center().y;
             if (dy >= -1 && dy <= SMOKE_HEIGHT && dx * dx + dz * dz <= r * r) return true;
         }
@@ -247,30 +250,22 @@ public final class SpecialWorld {
         }
     }
 
-    @Nullable
-    private static ParticleOptions smokeParticle() {
-        var t = ForgeRegistries.PARTICLE_TYPES.getValue(new ResourceLocation("lrtactical", "smoke_cloud"));
-        return t instanceof SimpleParticleType st ? st : null;
-    }
-
     private static void tickSmoke(long now) {
         if (SMOKES.isEmpty()) return;
         SMOKES.removeIf(a -> a.end() <= now);
-        LR_SMOKES.removeIf(a -> a.end() <= now);
-        double r = SpecialConfig.get().smokeRadius.get();
-        ParticleOptions lr = smokeParticle();
         for (Area a : SMOKES) {
-            RandomSource rnd = a.level().getRandom();
-            if (now % 10 == 0 && !LR_SMOKES.contains(a)) ZoneFx.zone(a.level(), a.center(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14); // 整片實心的煙霧柱
-            int n = Math.max(4, (int) Math.round(r * r * 0.6)); // 面積越大，每 tick 的煙越多
-            for (int i = 0; i < n; i++) {
-                // 平放的圓柱（計畫書 6 A17）：水平方向在半徑 r 的圓裡均勻取點，高度貼地 0～SMOKE_HEIGHT 格，整片實心
-                double dx = (rnd.nextDouble() * 2 - 1) * r, dz = (rnd.nextDouble() * 2 - 1) * r;
-                if (dx * dx + dz * dz > r * r) continue;
-                double dy = 0.2 + rnd.nextDouble() * SMOKE_HEIGHT;
-                double x = a.center().x + dx, y = a.center().y + dy, z = a.center().z + dz;
-                if (lr != null) {
-                } else {
+            double r = a.radius();
+            if (now % 10 == 0) ZoneFx.zone(a.level(), a.center(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14);
+            if (now % 2 == 0) {
+                RandomSource rnd = a.level().getRandom();
+                int n = Math.max(4, (int) Math.round(r * r * 0.35));
+                for (int i = 0; i < n; i++) {
+                    double dx = (rnd.nextDouble() * 2 - 1) * r, dz = (rnd.nextDouble() * 2 - 1) * r;
+                    if (dx * dx + dz * dz > r * r) continue;
+                    double dy = 0.2 + rnd.nextDouble() * SMOKE_HEIGHT;
+                    a.level().sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                        a.center().x + dx, a.center().y + dy, a.center().z + dz,
+                        1, 0.25, 0.25, 0.25, 0.004);
                 }
             }
         }
@@ -377,7 +372,6 @@ public final class SpecialWorld {
         BURNS.clear();
         BLIND.clear();
         SMOKES.clear();
-        LR_SMOKES.clear();
         GASES.clear();
         for (SnowTrail t : SNOW) t.ball.discard();
         SNOW.clear();

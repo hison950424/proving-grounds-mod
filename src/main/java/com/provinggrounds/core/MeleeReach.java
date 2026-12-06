@@ -15,7 +15,7 @@ import net.minecraftforge.fml.common.Mod;
 /**
  * 檔案: MeleeReach.java
  * 目的: 計畫書 AP-03：所有近戰武器（#provinggrounds:melee）的攻擊距離統一 2.25 格。
- *       距離＝攻擊者眼睛到目標碰撞箱最近點。lrtactical 的命中判定由 LrMeleeReachMixin 改。
+ *       距離＝攻擊者眼睛到目標碰撞箱最近點。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MeleeReach {

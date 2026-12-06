@@ -10,12 +10,8 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 檔案: MeleeEvents.java
- * 目的: 移除 lrtactical 近戰武器自帶的移動速度加成。
- *   lrtactical 的近戰武器資料（例如 data/lrtactical/index/melee/dagger.json、CS2 刀具包）裡寫了
- *   "generic.movement_speed": +20%，拿在手上會跑得更快。這裡在原版讀取物品屬性時，
- *   把近戰武器（物品標籤 provinggrounds:melee）的移動速度屬性拿掉，攻擊力等其他屬性不動。
- *   拿近戰武器時的移動速度改由 BRMovement（設定 melee_speed_multiplier，預設原版 100%）決定。
- *   伺服器與客戶端都會執行（屬性兩邊各自計算）。不用改槍械包的資料檔，所有刀具包一起生效。
+ * 目的: 確保所有近戰武器（物品標籤 provinggrounds:melee）不會附帶原版額外移動速度屬性加成。
+ *   拿近戰武器時的移動速度統一由 BRMovement（設定 melee_speed_multiplier，預設原版 100%）與 MeleeDrawSpeed 決定。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class MeleeEvents {

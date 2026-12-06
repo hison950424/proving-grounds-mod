@@ -215,119 +215,29 @@
    "atype": "槍托"
   },
   {
-   "id": "dagger",
-   "name": "匕首",
+   "id": "tactical_dagger",
+   "name": "戰術匕首",
    "price": 50,
    "free": 40,
-   "item": "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}",
+   "item": "provinggrounds:tactical_dagger",
    "count": 1,
    "cat": "近戰"
   },
   {
    "id": "baseball_bat",
-   "name": "棒球棒",
+   "name": "戰術球棒",
    "price": 50,
    "free": 40,
-   "item": "lrtactical:melee{MeleeWeaponId:\"lrtactical:baseball_bat\"}",
+   "item": "provinggrounds:baseball_bat",
    "count": 1,
    "cat": "近戰"
   },
   {
-   "id": "lr_karambit",
-   "name": "卡拉姆比刀",
+   "id": "karambit",
+   "name": "爪刀",
    "price": 55,
    "free": 44,
-   "item": "lrtactical:melee{MeleeWeaponId:\"lrtactical:karambit\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "css",
-   "name": "CSS 折刀",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:css\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "m9_knife",
-   "name": "M9 刺刀",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:m9\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "cs2_karambit",
-   "name": "卡拉姆比刀 CS2",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:karambit\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "push",
-   "name": "推刀",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:push\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "stiletto",
-   "name": "細刃刀",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:stiletto\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "butterfly",
-   "name": "蝴蝶刀",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:butterfly\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "skeleton",
-   "name": "骷髏刀",
-   "price": 60,
-   "free": 48,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:skeleton\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "talon",
-   "name": "利爪刀",
-   "price": 65,
-   "free": 52,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:talon\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "bayonet_knife",
-   "name": "刺刀",
-   "price": 65,
-   "free": 52,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:bayonet\"}",
-   "count": 1,
-   "cat": "近戰"
-  },
-  {
-   "id": "tactical_knife",
-   "name": "戰術刀",
-   "price": 65,
-   "free": 52,
-   "item": "lrtactical:melee{MeleeWeaponId:\"cs2_wt:tactical\"}",
+   "item": "provinggrounds:karambit",
    "count": 1,
    "cat": "近戰"
   },
@@ -336,7 +246,7 @@
    "name": "M18 煙霧彈",
    "price": 48,
    "free": 48,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}",
+   "item": "provinggrounds:smoke_grenade",
    "count": 1,
    "cat": "投擲物"
   },
@@ -345,7 +255,7 @@
    "name": "閃光彈",
    "price": 48,
    "free": 48,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
+   "item": "provinggrounds:flash_grenade",
    "count": 1,
    "cat": "投擲物"
   },
@@ -354,7 +264,7 @@
    "name": "M67 手榴彈",
    "price": 64,
    "free": 64,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}",
+   "item": "provinggrounds:m67",
    "count": 1,
    "cat": "投擲物"
   },
@@ -363,7 +273,7 @@
    "name": "RGN 手榴彈",
    "price": 64,
    "free": 64,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
+   "item": "provinggrounds:rgn",
    "count": 1,
    "cat": "投擲物"
   },
@@ -372,7 +282,7 @@
    "name": "燃燒彈",
    "price": 72,
    "free": 72,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}",
+   "item": "provinggrounds:molotov",
    "count": 1,
    "cat": "投擲物"
   },
@@ -525,7 +435,7 @@
    "name": "防彈閃光盾",
    "price": 140,
    "free": 112,
-   "item": "lrtactical:flash_shield",
+   "item": "provinggrounds:flash_shield",
    "count": 1,
    "cat": "其他"
   }

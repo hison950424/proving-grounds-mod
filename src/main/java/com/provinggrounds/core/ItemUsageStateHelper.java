@@ -1,8 +1,9 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.LrMedical;
 import com.provinggrounds.item.ArmorBatteryItem;
+import com.provinggrounds.item.PgMedkitItem;
+import com.provinggrounds.item.PgThrowableItem;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,7 +22,7 @@ import net.minecraft.world.item.UseAnim;
  * 目的: 計畫書 AU-01「手持物品使用中（Active Item In-Use）」全系統統一判定器（雙端共用）：
  *   1. 醫療用品（activeHealTicks > 0）與 [護甲電池]（activeBatteryChargeTicks > 0）：單擊右鍵後即使已放開滑鼠，
  *      於讀條跑滿完成或主動二次點擊／切槍前，一律判定為使用中。
- *   2. 投擲物（lrtactical 或原版）：長按右鍵拔銷預備（preparing）或握持掐雷（cooking）中。
+ *   2. 原生投擲物或原版：長按右鍵拔銷預備（preparing）或握持掐雷（cooking）中。
  *   3. 原生槍械 槍械：持續扣住板機開火（isShooting）或戰術／空倉換彈讀條（isReloading）中。
  *   4. 其他引導／讀條類特殊道具：飲食、舉盾或持續引導使用中。
  */
@@ -81,12 +82,12 @@ public final class ItemUsageStateHelper {
     public static boolean isMedicalItem(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         if (stack.getItem() instanceof ArmorBatteryItem) return false;
-        return stack.is(HotbarRules.HEALING) || LrMedical.isConsumable(stack) || LrMedical.useTicks(stack) > 0;
+        return stack.is(HotbarRules.HEALING) || PgMedkitItem.isMedkit(stack);
     }
 
     public static boolean isThrowableItem(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
-        if (stack.is(HotbarRules.THROWABLE) || LrMedical.isThrowable(stack)) return true;
+        if (stack.is(HotbarRules.THROWABLE) || stack.getItem() instanceof PgThrowableItem) return true;
         var item = stack.getItem();
         if (item instanceof SnowballItem || item instanceof EggItem || item instanceof EnderpearlItem
             || item instanceof BowItem || item instanceof CrossbowItem || item instanceof TridentItem) {

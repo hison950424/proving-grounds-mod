@@ -89,113 +89,38 @@
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 30,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:smoke_grenade\"}"
-            }
-          ]
+          "name": "provinggrounds:smoke_grenade",
+          "weight": 30
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 25,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:flash_grenade\"}"
-            }
-          ]
+          "name": "provinggrounds:flash_grenade",
+          "weight": 25
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 40,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:molotov\"}"
-            }
-          ]
+          "name": "provinggrounds:molotov",
+          "weight": 40
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 50,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:m67\"}"
-            }
-          ]
+          "name": "provinggrounds:m67",
+          "weight": 95
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 45,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"suffuse:m24\"}"
-            }
-          ]
+          "name": "provinggrounds:rgn",
+          "weight": 60
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 45,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:rgn\"}"
-            }
-          ]
+          "name": "provinggrounds:carfak",
+          "weight": 40
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 15,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"suffuse:m24_cluster\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 40,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:carfak\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 30,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
+          "name": "provinggrounds:surv12",
+          "weight": 50
         },
         {
           "type": "minecraft:item",

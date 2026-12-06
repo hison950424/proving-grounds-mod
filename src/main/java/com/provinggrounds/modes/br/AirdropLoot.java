@@ -67,9 +67,9 @@ public final class AirdropLoot {
             }
         }
 
-        medical(groups, "lrtactical:ai2", ai2);
-        medical(groups, "lrtactical:carfak", car);
-        medical(groups, "lrtactical:surv12", surv);
+        medical(groups, PGBlocks.AI2.get(), ai2);
+        medical(groups, PGBlocks.CARFAK.get(), car);
+        medical(groups, PGBlocks.SURV12.get(), surv);
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY.get(), 2)));
         groups.add(List.of(new ItemStack(PGBlocks.BACKPACK_3.get())));
         if (guns && !scopes.isEmpty()) {
@@ -105,21 +105,14 @@ public final class AirdropLoot {
     }
 
     /** 醫療品依堆疊上限拆格。 */
-    private static void medical(List<List<ItemStack>> groups, String id, int count) {
-        Item consumable = item("lrtactical", "consumable");
-        if (consumable == null) return;
+    private static void medical(List<List<ItemStack>> groups, Item med, int count) {
+        if (med == null || med == Items.AIR) return;
         while (count > 0) {
-            ItemStack s = new ItemStack(consumable);
-            s.getOrCreateTag().putString("ConsumableId", id);
+            ItemStack s = new ItemStack(med);
             int n = Math.max(1, Math.min(count, s.getMaxStackSize()));
             s.setCount(n);
             count -= n;
             groups.add(List.of(s));
         }
-    }
-
-    private static Item item(String namespace, String path) {
-        Item found = ForgeRegistries.ITEMS.getValue(new ResourceLocation(namespace, path));
-        return found == Items.AIR ? null : found;
     }
 }

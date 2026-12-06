@@ -137,7 +137,7 @@ public class PGCommand {
                         ctx.getSource().sendSuccess(() -> com.provinggrounds.admin.build.BuildingCatalog.undo(p), false);
                         return 1;
                     })))
-                // [AZ-03] 遷移外部 connectedglass 與原版玻璃為 provinggrounds 原生戰術連接玻璃
+                // [AZ-03] 遷移原版玻璃為 provinggrounds 原生戰術連接玻璃
                 .then(Commands.literal("migrate_glass").requires(OP)
                     .executes(ctx -> migrateGlass(ctx.getSource(), "256"))
                     .then(Commands.argument("target", StringArgumentType.word())

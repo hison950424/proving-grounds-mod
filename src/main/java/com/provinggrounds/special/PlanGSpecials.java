@@ -708,75 +708,10 @@ public final class PlanGSpecials {
         return stack;
     }
 
-    /** 用 Forge 註冊表＋反射在指定位置生成 lrtactical 閃光彈實體（0.5 秒短引信、低拋）。失敗（版本不符）回傳 false，改用舊的模擬。 */
-    private static boolean spawnLrFlash(ServerLevel level, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
-        return spawnLrGrenade(level, "stun_grenade", "flash_grenade", FLASH_TRAP_DELAY, pos, thrower, motion);
-    }
-
-    /** 在原地生成 lrtactical 的原版手雷實體（用 Forge 註冊表與反射；找不到就回傳 false 讓呼叫端用備用做法）。 */
-    public static boolean spawnLrGrenade(ServerLevel level, String entityPath, String itemPath, int life, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
-        try {
-            // lrtactical 沒有「lrtactical:smoke_grenade」這個物品：所有投擲物都是 lrtactical:throwable ＋ NBT ThrowableId
-            // （舊版查 ITEMS.getValue("lrtactical:smoke_grenade") 會得到空氣 → 一律回傳 false → 退回自製圓柱煙霧，這就是煙霧不是 lrtactical 的根因）
-            var item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("lrtactical", "throwable"));
-            if (item == null || item == net.minecraft.world.item.Items.AIR) return false;
-            ItemStack stack = new ItemStack(item);
-            stack.getOrCreateTag().putString("ThrowableId", "lrtactical:" + itemPath);
-            net.minecraft.world.entity.Entity e = null;
-            if (thrower != null) e = createViaIndex(stack, thrower); // 優先走 lrtactical 自己的 ThrowableIndex.createEntity（帶入引信、壽命、重力等資料）
-            if (e == null) {
-                var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("lrtactical", entityPath));
-                if (type == null) return false;
-                e = type.create(level);
-                if (e == null) return false;
-                callIfPresent(e, "setItem", stack);
-            }
-            if (e instanceof net.minecraft.world.entity.projectile.Projectile pr && thrower != null) pr.setOwner(thrower);
-            if (life > 0) callIfPresent(e, "setLife", life); // 0 = 沿用物品資料的壽命（煙霧彈要等引信 10 tick 才冒煙，不能縮短）
-            callIfPresent(e, "setGravity", 0.07f);
-            callIfPresent(e, "setShouldBounce", true);
-            callIfPresent(e, "setBounceFactor", 0.7f);
-            e.setPos(pos.x, pos.y, pos.z);
-            e.setDeltaMovement(motion);
-            level.addFreshEntity(e);
-            return true;
-        } catch (RuntimeException | LinkageError ex) {
-            return false;
-        }
-    }
-
-    /** 反射呼叫 IThrowable.of(stack).getThrowableIndex(stack).get().createEntity(stack, thrower)；任何一步失敗回傳 null。 */
-    @Nullable
-    private static net.minecraft.world.entity.Entity createViaIndex(ItemStack stack, LivingEntity thrower) {
-        try {
-            Object it = Class.forName("me.xjqsh.lrtactical.api.item.IThrowable").getMethod("of", ItemStack.class).invoke(null, stack);
-            if (it == null) return null;
-            Object opt = it.getClass().getMethod("getThrowableIndex", ItemStack.class).invoke(it, stack);
-            if (!(opt instanceof java.util.Optional<?> o) || o.isEmpty()) return null;
-            Object idx = o.get();
-            Object ent = idx.getClass().getMethod("createEntity", ItemStack.class, LivingEntity.class).invoke(idx, stack, thrower);
-            return ent instanceof net.minecraft.world.entity.Entity en ? en : null;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
-            return null;
-        }
-    }
-
-    /** 以名稱找單一參數的方法並呼叫（參數型別 int／float／boolean 會自動對應）；找不到就略過。 */
-    private static void callIfPresent(Object target, String name, Object arg) {
-        for (java.lang.reflect.Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != 1) continue;
-            Class<?> t = m.getParameterTypes()[0];
-            try {
-                Object a = arg;
-                if (arg instanceof Number n) {
-                    if (t == int.class) a = n.intValue();
-                    else if (t == float.class) a = n.floatValue();
-                    else if (t == double.class) a = n.doubleValue();
-                }
-                m.invoke(target, a);
-                return;
-            } catch (ReflectiveOperationException | IllegalArgumentException ignored) {}
-        }
+    /** 在指定位置生成原生閃光彈實體（0.5 秒短引信、低拋）。 */
+    private static boolean spawnPgFlash(ServerLevel level, Vec3 pos, @Nullable LivingEntity thrower, Vec3 motion) {
+        return com.provinggrounds.item.PgThrowableEntity.spawnUtilityGrenade(
+            level, com.provinggrounds.item.PgThrowableItem.Kind.FLASH_GRENADE, FLASH_TRAP_DELAY, pos, thrower, motion);
     }
 
     /** 敵人碰到絆線：依絆線種類觸發。震盪／定身＝在他腳下往下丟出震盪聲波彈／定身球。 */
@@ -805,7 +740,7 @@ public final class PlanGSpecials {
         if (wall.getType() != net.minecraft.world.phys.HitResult.Type.MISS) { // 面前有牆：停在牆前，不投到牆後面
             pos = wall.getLocation().subtract(pos.subtract(from).normalize().scale(0.2));
         }
-        if (spawnLrFlash(level, pos, thrower, Vec3.directionFromRotation(0, victim.getYRot()).scale(0.25).add(0, 0.1, 0))) { // 計畫書 H 二-17(3)：原版 lrtactical 閃光彈
+        if (spawnPgFlash(level, pos, thrower, Vec3.directionFromRotation(0, victim.getYRot()).scale(0.25).add(0, 0.1, 0))) { // 計畫書 H 二-17(3)：原生閃光彈實體
             level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.PLAYERS, 1f, 1.8f);
             return;
         }
@@ -1080,7 +1015,7 @@ public final class PlanGSpecials {
 
     /** 震盪聲波彈落地：半徑 8 格內所有人螢幕震盪 3 秒、耳鳴 10 秒（用閃光彈的耳鳴效果；AI 因此聽不到腳步與槍聲）。 */
     public static void sonicBurst(ServerLevel level, Vec3 at) {
-        MobEffect deaf = ForgeRegistries.MOB_EFFECTS.getValue(new ResourceLocation("lrtactical", "deafened"));
+        MobEffect deaf = SpecialRegistry.CONCUSSION.get();
         for (LivingEntity t : Targets.around(level, at, 8)) {
             if (deaf != null) t.addEffect(new MobEffectInstance(deaf, 200, 0, false, false, true)); // 耳鳴 10 秒
             else Engines.concuss(t, 200); // 沒有槍械模組：退而求其次用震盪

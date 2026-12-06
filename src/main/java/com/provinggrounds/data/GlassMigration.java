@@ -25,9 +25,9 @@ import java.util.function.Predicate;
 /**
  * 檔案: GlassMigration.java
  * 目的: 計畫書 AZ-03 管理員地圖方塊無損遷移工具（/pg migrate_glass <radius | region>）：
- *   1. 使用 ChunkSection 調色盤預篩（maybeHas）快速掃描指定半徑或地圖區域內的 connectedglass:* 與原版玻璃方塊。
+ *   1. 使用 ChunkSection 調色盤預篩（maybeHas）快速掃描指定半徑或地圖區域內的原版玻璃方塊。
  *   2. 依 PgGlassHelper.mapBlockIdToVariant 純字串規則對應轉換為 provinggrounds:tactical_*_glass。
- *   3. 回傳轉換總數與無法轉換的殘留 connectedglass 清單（若有），零外部模組程式碼依賴。
+ *   3. 回傳轉換總數與統計摘要，零外部模組程式碼與資源依賴。
  */
 public final class GlassMigration {
 

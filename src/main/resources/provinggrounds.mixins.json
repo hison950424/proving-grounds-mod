@@ -15,8 +15,6 @@
     "CreativeSlotMixin",
     "LevelSetBlockMixin",
     "ExplosionHitPlayersMixin",
-    "FlashShieldMixin",
-    "MeleeGlassMixin",
     "ChestMenuMixin",
     "ArmorAbsorbMixin",
     "BlockCollisionMixin",
@@ -24,8 +22,6 @@
     "EntityTrackingRangeMixin",
     "EntitySectionStorageMixin",
     "InteractSelfMixin",
-    "LrDiveMeleeMixin",
-    "LrMeleeReachMixin",
     "DashSpeedCapMixin",
     "AirStepHeightMixin"
   ],
@@ -47,7 +43,6 @@
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
     "GameRendererPossessMixin",
-    "LrDiveClientMeleeMixin",
     "MultiPlayerGameModeMixin"
   ],
   "injectors": {

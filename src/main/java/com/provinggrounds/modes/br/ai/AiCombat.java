@@ -1,8 +1,8 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.LrBot;
 import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.item.PgMeleeOps;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Circle;
@@ -908,7 +908,7 @@ final class AiCombat {
             brain.snapLook(pos.add(c.aim));
             if (dist < 2.4 && brain.now >= nextMelee && c.visible) {
                 Player target = self.serverLevel().getPlayerByUUID(c.id); // 正看著的敵人
-                if (target != null && self.distanceToSqr(target) < 3.5 * 3.5) LrBot.swing(self, target); // 看到的可能是分身
+                if (target != null && self.distanceToSqr(target) < 3.5 * 3.5) PgMeleeOps.swing(self, target); // 看到的可能是分身
                 nextMelee = brain.now + 14;
             }
             return true;
@@ -1183,9 +1183,7 @@ final class AiCombat {
      * 碰地瞬爆型（煙、閃光、燃燒瓶）與沒開 cookable 的 RGN 不在表內，維持原本的投擲流程。
      */
     private static final java.util.Map<String, double[]> COOK = java.util.Map.of(
-        "lrtactical:m67", new double[] { 5, 50, 1.1, 0.07 },
-        "suffuse:m24", new double[] { 5, 55, 0.9, 0.07 },
-        "suffuse:m24_cluster", new double[] { 5, 55, 0.7, 0.09 });
+        "provinggrounds:m67", new double[] { 5, 50, 1.10, 0.07 });
     /** 引信安全緩衝：飛行時間再多留這麼多 tick，避免半空中提前爆。 */
     private static final int COOK_BUFFER = 4;
     private String throwId = "";

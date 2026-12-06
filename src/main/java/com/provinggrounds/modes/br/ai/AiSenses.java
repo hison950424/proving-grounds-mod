@@ -425,11 +425,6 @@ final class AiSenses {
         }
         if (!clear) return false;
         if (SpecialWorld.smokeBlocks(level, from, to)) return false;
-        double radius = com.provinggrounds.compat.SmokeTweaks.radius();
-        for (Entity smoke : AiFrameCache.smokes(level)) { // 每 tick 快取一次的全場煙幕清單
-            if (smoke.isRemoved() || smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK) continue;
-            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return false;
-        }
         return true;
     }
 
@@ -460,14 +455,7 @@ final class AiSenses {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeRadiusRatio();
         int expand = AiConfig.reviveSmokeExpandTicks();
-        if (SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left)) return true;
-        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
-        for (Entity smoke : AiFrameCache.smokes(level)) {
-            if (smoke.isRemoved() || smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
-                || com.provinggrounds.compat.SmokeTweaks.remainingTicks(smoke) < left) continue;
-            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return true;
-        }
-        return false;
+        return SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left);
     }
 
     /** 這個點是不是真的被可靠的煙罩住（水平距離在煙半徑的一定比例內），不是只擦到邊緣。 */
@@ -475,16 +463,7 @@ final class AiSenses {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeCenterRatio();
         int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
-        if (SpecialWorld.smokeCovers(level, pos, ratio, expand, left)) return true;
-        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
-        for (Entity smoke : AiFrameCache.smokes(level)) {
-            if (smoke.isRemoved() || Math.abs(smoke.getY() - pos.y) > 4
-                || smoke.tickCount < com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + expand
-                || com.provinggrounds.compat.SmokeTweaks.remainingTicks(smoke) < left) continue;
-            double dx = smoke.getX() - pos.x, dz = smoke.getZ() - pos.z;
-            if (dx * dx + dz * dz <= radius * radius) return true;
-        }
-        return false;
+        return SpecialWorld.smokeCovers(level, pos, ratio, expand, left);
     }
 
     private static double segmentDistanceSqr(Vec3 a, Vec3 b, Vec3 p) {

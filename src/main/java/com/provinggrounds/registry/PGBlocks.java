@@ -32,6 +32,8 @@ public final class PGBlocks {
         DeferredRegister.create(ForgeRegistries.ITEMS, ProvingGroundsMod.MOD_ID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
+    public static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITIES =
+        DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
 
     public static final RegistryObject<Block> CRATE_LOW     = crate("crate_low", MapColor.WOOD, SoundType.WOOD);
     public static final RegistryObject<Block> CRATE_MID     = crate("crate_mid", MapColor.METAL, SoundType.METAL);
@@ -165,6 +167,40 @@ public final class PGBlocks {
     public static final RegistryObject<Item> SHOTGUN_AMMO = ITEMS.register("shotgun_ammo",
         () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SHOTGUN_AMMO));
 
+    /** 原生醫療用品、投擲物、閃光盾與近戰武器（v0.48.0 徹底取代外部模組依賴）。 */
+    public static final RegistryObject<Item> AI2 = ITEMS.register("ai2",
+        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.AI2));
+    public static final RegistryObject<Item> CARFAK = ITEMS.register("carfak",
+        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.CARFAK));
+    public static final RegistryObject<Item> SURV12 = ITEMS.register("surv12",
+        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.SURV12));
+
+    public static final RegistryObject<Item> M67 = ITEMS.register("m67",
+        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.M67));
+    public static final RegistryObject<Item> RGN = ITEMS.register("rgn",
+        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.RGN));
+    public static final RegistryObject<Item> MOLOTOV = ITEMS.register("molotov",
+        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.MOLOTOV));
+    public static final RegistryObject<Item> FLASH_GRENADE = ITEMS.register("flash_grenade",
+        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.FLASH_GRENADE));
+    public static final RegistryObject<Item> SMOKE_GRENADE = ITEMS.register("smoke_grenade",
+        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.SMOKE_GRENADE));
+    public static final RegistryObject<Item> FLASH_SHIELD = ITEMS.register("flash_shield",
+        com.provinggrounds.item.PgFlashShieldItem::new);
+
+    public static final RegistryObject<Item> TACTICAL_DAGGER = ITEMS.register("tactical_dagger",
+        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.DAGGER));
+    public static final RegistryObject<Item> KARAMBIT = ITEMS.register("karambit",
+        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.KARAMBIT));
+    public static final RegistryObject<Item> BASEBALL_BAT = ITEMS.register("baseball_bat",
+        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.BASEBALL_BAT));
+
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.PgThrowableEntity>> PG_THROWABLE =
+        ENTITIES.register("pg_throwable",
+            () -> net.minecraft.world.entity.EntityType.Builder.<com.provinggrounds.item.PgThrowableEntity>of(
+                    com.provinggrounds.item.PgThrowableEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+                .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2).build("pg_throwable"));
+
     public static Item attachmentItem(com.provinggrounds.gun.AttachmentSlot slot) {
         return switch (slot) {
             case SCOPE -> PG_SCOPE.get();
@@ -236,6 +272,18 @@ public final class PGBlocks {
                 out.accept(HEAVY_AMMO.get());
                 out.accept(SNIPER_AMMO.get());
                 out.accept(SHOTGUN_AMMO.get());
+                out.accept(AI2.get());
+                out.accept(CARFAK.get());
+                out.accept(SURV12.get());
+                out.accept(M67.get());
+                out.accept(RGN.get());
+                out.accept(MOLOTOV.get());
+                out.accept(FLASH_GRENADE.get());
+                out.accept(SMOKE_GRENADE.get());
+                out.accept(FLASH_SHIELD.get());
+                out.accept(TACTICAL_DAGGER.get());
+                out.accept(KARAMBIT.get());
+                out.accept(BASEBALL_BAT.get());
             })
             .build());
 
@@ -252,6 +300,7 @@ public final class PGBlocks {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
+        ENTITIES.register(modBus);
         TABS.register(modBus);
         MENUS.register(modBus);
         modBus.addListener(PGBlocks::addToCreativeTab);
