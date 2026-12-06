@@ -56,7 +56,7 @@ public final class FriendlyFireEvents {
         return false;
     }
 
-    /** TACZ 命中過濾器呼叫：子彈命中同隊時，若友軍誤傷關閉且沒中「敵我不分」，在扣血與命中特效前取消。 */
+    /** 原生槍械 命中過濾器呼叫：子彈命中同隊時，若友軍誤傷關閉且沒中「敵我不分」，在扣血與命中特效前取消。 */
     public static boolean allowBulletHit(Entity target, Entity bullet) {
         if (!(target instanceof ServerPlayer victim)) return true;
         Entity owner = bullet instanceof Projectile pr ? pr.getOwner() : null;

@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 檔案: HumanoidArmsMixin.java
- * 目的: 玩家四肢動畫覆寫（只在客戶端，priority = 1500 確保在原版與 TACZ 第三人稱持槍之後執行）：
+ * 目的: 玩家四肢動畫覆寫（只在客戶端，priority = 1500 確保在原版與 原生槍械 第三人稱持槍之後執行）：
  *   1. 陸地趴下過渡與爬行動畫（swimAmount > 0 且不在水中）：取代原版在水裡的蛙式划水動作，
  *      直接套用 Hitbox.computeLimbPose() 算出的平滑姿勢（含趴下持槍瞄準、趴下低姿匍匐），
  *      讓畫面上的四肢、第二層皮膚（袖子／褲管）與伺服器／F3+B 的 Hitbox 100% 同步。

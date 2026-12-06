@@ -2,42 +2,92 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": { "min": 2, "max": 8 },
+      "rolls": {
+        "min": 2,
+        "max": 8
+      },
       "entries": [
-        { "type": "minecraft:loot_table", "name": "br:pools/general", "weight": 30 },
-        { "type": "minecraft:loot_table", "name": "br:pools/medical", "weight": 50 },
-        { "type": "minecraft:loot_table", "name": "br:pools/attach", "weight": 30 }
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/general",
+          "weight": 30
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/medical",
+          "weight": 50
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/attach",
+          "weight": 30
+        }
       ]
     },
     {
-      "rolls": { "min": 1, "max": 1 },
+      "rolls": {
+        "min": 1,
+        "max": 1
+      },
       "entries": [
         {
-          "type": "minecraft:item", "name": "tacz:ammo", "weight": 50,
+          "type": "minecraft:item",
+          "name": "provinggrounds:light_ammo",
+          "weight": 50,
           "functions": [
-            { "function": "minecraft:set_nbt", "tag": "{AmmoId:\"provinggrounds:light\"}" },
-            { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 15, "max": 60 } }
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 15,
+                "max": 45
+              }
+            }
           ]
         },
         {
-          "type": "minecraft:item", "name": "tacz:ammo", "weight": 35,
+          "type": "minecraft:item",
+          "name": "provinggrounds:heavy_ammo",
+          "weight": 32,
           "functions": [
-            { "function": "minecraft:set_nbt", "tag": "{AmmoId:\"provinggrounds:medium\"}" },
-            { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 12, "max": 48 } }
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 12,
+                "max": 36
+              }
+            }
           ]
         },
         {
-          "type": "minecraft:item", "name": "tacz:ammo", "weight": 10,
+          "type": "minecraft:item",
+          "name": "provinggrounds:shotgun_ammo",
+          "weight": 13,
           "functions": [
-            { "function": "minecraft:set_nbt", "tag": "{AmmoId:\"provinggrounds:shotgun\"}" },
-            { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 3, "max": 12 } }
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 3,
+                "max": 12
+              }
+            }
           ]
         },
         {
-          "type": "minecraft:item", "name": "tacz:ammo", "weight": 5,
+          "type": "minecraft:item",
+          "name": "provinggrounds:sniper_ammo",
+          "weight": 5,
           "functions": [
-            { "function": "minecraft:set_nbt", "tag": "{AmmoId:\"provinggrounds:heavy\"}" },
-            { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 6, "max": 24 } }
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2,
+                "max": 6
+              }
+            }
           ]
         }
       ]
@@ -45,8 +95,15 @@
     {
       "rolls": 1,
       "entries": [
-        { "type": "minecraft:empty", "weight": 82 },
-        { "type": "minecraft:item", "name": "provinggrounds:backpack_1", "weight": 23 }
+        {
+          "type": "minecraft:empty",
+          "weight": 82
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:backpack_1",
+          "weight": 23
+        }
       ]
     }
   ]

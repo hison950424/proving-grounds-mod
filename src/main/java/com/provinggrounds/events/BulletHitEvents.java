@@ -25,7 +25,7 @@ import java.util.Set;
  *   （這些地方呼叫 allow，本 tick 內不擋）。
  *   擋的地方：
  *     1. LivingKnockBackEvent（原版的擊退，近戰、子彈、爆炸傷害都會觸發）→ 取消；
- *     2. 爆炸的推力：原版和 TACZ 用爆炸封包把推力送給玩家 → ExplosionHitPlayersMixin 讓推力清單是空的；
+ *     2. 爆炸的推力：原版和 原生槍械 用爆炸封包把推力送給玩家 → ExplosionHitPlayersMixin 讓推力清單是空的；
  *        伺服器端加在玩家身上的速度 → 這個 tick 結束時改回爆炸前的速度；
  *     3. 受傷後伺服器會把速度同步給客戶端（hurtMarked），那會變成被推一下 → 這個 tick 結束時取消同步。
  *   畫面抖動在客戶端處理（ClientForgeEvents）。

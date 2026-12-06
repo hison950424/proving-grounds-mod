@@ -1,6 +1,7 @@
 package com.provinggrounds.modes.br;
 
-import com.provinggrounds.compat.AmmoCategories;
+import com.provinggrounds.gun.PgAmmoItem;
+import com.provinggrounds.gun.PgGunOps;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -51,7 +52,7 @@ public final class LootSimulator {
             for (ItemStack s : items) {
                 String k = kindOf(s);
                 if (k.equals("彈藥")) {
-                    String cat = s.getTag() != null ? s.getTag().getString("AmmoId").replace("provinggrounds:", "") : "?";
+                    String cat = s.getItem() instanceof PgAmmoItem pgAmmo ? pgAmmo.ammoType().id : "?";
                     int[] a = ammo.computeIfAbsent(cat, x -> new int[] { 0, 0, Integer.MAX_VALUE, 0 });
                     a[0]++; a[1] += s.getCount(); a[2] = Math.min(a[2], s.getCount()); a[3] = Math.max(a[3], s.getCount());
                 } else {
@@ -61,7 +62,7 @@ public final class LootSimulator {
                 }
             }
             // 每把槍附贈的子彈（與箱子實際開啟時相同的規則）
-            AmmoCategories.addAmmoForGuns(box, level.getRandom());
+            PgGunOps.addAmmoForGuns(box, level.getRandom());
             for (int j = 0; j < box.getContainerSize(); j++) {
                 ItemStack s = box.getItem(j);
                 if (kindOf(s).equals("彈藥")) { bonusStacks++; bonusAmmo += s.getCount(); }

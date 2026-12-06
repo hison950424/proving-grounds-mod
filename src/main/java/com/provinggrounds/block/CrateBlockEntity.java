@@ -96,7 +96,7 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
             if (airdrop) {
                 com.provinggrounds.modes.br.AirdropLoot.fill(this, level.getRandom()); // 空投保底內容（子彈自己配）
             } else {
-                com.provinggrounds.compat.AmmoCategories.addAmmoForGuns(this, level.getRandom());
+                com.provinggrounds.gun.PgGunOps.addAmmoForGuns(this, level.getRandom());
                 mergeStacks();
             }
             setChanged();

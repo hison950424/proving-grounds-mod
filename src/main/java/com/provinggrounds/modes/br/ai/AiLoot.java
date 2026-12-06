@@ -4,7 +4,7 @@ import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.block.TombstoneBlockEntity;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.data.AirdropLedger;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.item.BackpackItem;
@@ -843,7 +843,7 @@ final class AiLoot {
         }
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
-            if (TaczBot.isAmmoFor(gun, s)) return AiAmmoManager.accepts(p, s) && hasRoom(p, s); // 合用的子彈：上限 6 彈匣（U-01）
+            if (PgGunOps.isAmmoFor(gun, s)) return AiAmmoManager.accepts(p, s) && hasRoom(p, s); // 合用的子彈：上限 6 彈匣（U-01）
         }
         if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
         if (AiItems.isBattery(s)) return AiItems.countBatteries(p) < AiBag.MAX_BATTERIES && hasRoom(p, s);
@@ -937,7 +937,7 @@ final class AiLoot {
         ItemStack old = inv.getItem(into).copy();
         inv.setItem(into, s.copy());
         crate.setItem(slot, old);
-        if (inv.selected == into) TaczBot.draw(self);
+        if (inv.selected == into) PgGunOps.draw(self);
         return true;
     }
 

@@ -22,7 +22,7 @@ import net.minecraft.world.item.UseAnim;
  *   1. 醫療用品（activeHealTicks > 0）與 [護甲電池]（activeBatteryChargeTicks > 0）：單擊右鍵後即使已放開滑鼠，
  *      於讀條跑滿完成或主動二次點擊／切槍前，一律判定為使用中。
  *   2. 投擲物（lrtactical 或原版）：長按右鍵拔銷預備（preparing）或握持掐雷（cooking）中。
- *   3. TACZ 槍械：持續扣住板機開火（isShooting）或戰術／空倉換彈讀條（isReloading）中。
+ *   3. 原生槍械 槍械：持續扣住板機開火（isShooting）或戰術／空倉換彈讀條（isReloading）中。
  *   4. 其他引導／讀條類特殊道具：飲食、舉盾或持續引導使用中。
  */
 public final class ItemUsageStateHelper {

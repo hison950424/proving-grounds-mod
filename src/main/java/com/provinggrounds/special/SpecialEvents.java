@@ -92,11 +92,11 @@ public final class SpecialEvents {
         if (com.provinggrounds.venue.VenueCombat.inTraining(p)) return; // 訓練場不消耗護盾泡泡
         Long popped = BUBBLE_POPPED.get(p.getUUID());
         if (popped != null && p.server.getTickCount() - popped <= 1) {
-            // 護盾泡泡剛擋下的那一下：同一發攻擊的其他部分（例如 TACZ 的穿甲傷害是分開扣的）也一起擋掉
+            // 護盾泡泡剛擋下的那一下：同一發攻擊的其他部分（例如 原生槍械的穿甲傷害是分開扣的）也一起擋掉
             event.setCanceled(true);
             return;
         }
-        // 不能看「無視無敵」標籤：TACZ 的 bullet_void 子彈也在那個標籤裡，會讓護盾泡泡擋不到
+        // 不能看「無視無敵」標籤：原生槍械的 bullet_void 子彈也在那個標籤裡，會讓護盾泡泡擋不到
         if (p.hasEffect(SpecialRegistry.SHIELD_BUBBLE.get())) {
             // 護盾泡泡：第一下傷害完全取消，給額外生命值（不會消失）與加速，只觸發一次
             event.setCanceled(true);

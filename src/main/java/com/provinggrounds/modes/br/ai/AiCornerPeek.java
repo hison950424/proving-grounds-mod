@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.core.AirStrafePhysics;
 import com.provinggrounds.core.ProneManager;
 import net.minecraft.core.BlockPos;
@@ -70,7 +70,7 @@ final class AiCornerPeek {
         long now = brain.now;
         if (now < cooldownUntil) return false;
         // 主動接敵：不殘血、不用藥、不換彈、有槍
-        if (self.getHealth() < self.getMaxHealth() * 0.4f || self.isUsingItem() || TaczBot.isReloading(self)
+        if (self.getHealth() < self.getMaxHealth() * 0.4f || self.isUsingItem() || PgGunOps.isReloading(self)
             || brain.combat.bestGunSlot(INTEL_RANGE) < 0) return false;
         Vec3 pos = null;
         java.util.UUID id = null;
@@ -203,7 +203,7 @@ final class AiCornerPeek {
         int gun = brain.combat.bestGunSlot(INTEL_RANGE);
         if (gun < 0) { end(); return false; }
         brain.select(gun, AiBrain.Prio.COMBAT);
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         brain.snapLook(enemy.add(0, 1.4, 0)); // 全程面朝敵方預瞄
         brain.move = dir;                      // 橫向側移（垂直視線）
         brain.sprint = false;

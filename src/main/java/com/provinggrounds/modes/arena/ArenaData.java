@@ -89,7 +89,8 @@ public final class ArenaData {
         if (root.has("items")) {
             for (JsonElement e : root.getAsJsonArray("items")) {
                 JsonObject o = e.getAsJsonObject();
-                if (o.get("item").getAsString().contains("GunId:\"" + ArenaClass.Kits.STARTER_PISTOL + "\"")) continue; // 初始手槍不在商店賣
+                String starterKey = ArenaClass.Kits.STARTER_PISTOL.replace("provinggrounds:", "");
+                if (o.get("item").getAsString().contains("GunId:\"" + starterKey + "\"")) continue; // 初始手槍不在商店賣
                 int price = o.get("price").getAsInt();
                 int freePrice = Math.max(1, (int) Math.round(price * 0.90)); // 自由人改為九折
                 items.add(new ShopItem(items.size(), o.get("id").getAsString(), o.get("name").getAsString(),

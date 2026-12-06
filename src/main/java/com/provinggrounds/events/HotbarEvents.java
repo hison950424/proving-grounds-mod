@@ -57,6 +57,6 @@ public final class HotbarEvents {
         }
         com.provinggrounds.core.PendingWheelSwitchManager.tickServer(p); // AU-02：須於 autoRefill 前執行，確保用完歸零時直接替換目標物
         HotbarRules.autoRefill(p); // 每 tick：第 4、5 格用完自動補（要即時）
-        HotbarRules.normalize(p);  // 每 tick 即時清理（防止 TACZ 卸彈／改裝塞進專用格或鎖定背包格）
+        HotbarRules.normalize(p);  // 每 tick 即時清理（防止 原生槍械 卸彈／改裝塞進專用格或鎖定背包格）
     }
 }

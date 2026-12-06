@@ -1,7 +1,7 @@
 package com.provinggrounds.special.client;
 
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.compat.ClientGunAim;
+import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.network.SizeSyncPacket;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialHooks;
@@ -182,7 +182,7 @@ public final class ClientPlan15 {
 
     /** 開鏡中：槍械模組的開鏡，或拿弓／弩／望遠鏡舉鏡中。 */
     private static boolean aiming(LocalPlayer p) {
-        if (ClientGunAim.aiming()) return true;
+        if (PgClientGunOps.aiming()) return true;
         if (!p.isUsingItem()) return false;
         UseAnim a = p.getUseItem().getUseAnimation();
         return a == UseAnim.BOW || a == UseAnim.CROSSBOW || a == UseAnim.SPYGLASS;

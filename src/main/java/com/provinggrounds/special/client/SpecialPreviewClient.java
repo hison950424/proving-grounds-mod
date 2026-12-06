@@ -3,7 +3,7 @@ package com.provinggrounds.special.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.compat.ClientGunAim;
+import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialUsePacket;
@@ -151,7 +151,7 @@ public final class SpecialPreviewClient {
                 localPreviewType = type;
                 pinPulled = false;
                 REMOTE_PREVIEWS.put(p.getId(), type);
-                ClientGunAim.cancelForClimb(p);
+                PgClientGunOps.cancelForClimb(p);
                 p.stopUsingItem();
                 PGNetwork.sendToServer(SpecialUsePacket.key());
                 return;

@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 檔案: EntityRenderRangeMixin.java
- * 目的: 客戶端強制讓 512 格（32 區塊）內的玩家與 TACZ 子彈實體保持渲染，搭配 EntityTrackingRangeMixin
- *       確保雙端超遠距交火與狙擊皆可正常看見目標與彈道。
+ * 目的: 客戶端強制讓 512 格（32 區塊）內的玩家保持渲染，搭配 EntityTrackingRangeMixin
+ *       確保雙端超遠距交火與狙擊皆可正常看見目標。
  */
 @Mixin(Entity.class)
 public abstract class EntityRenderRangeMixin {
@@ -22,7 +22,7 @@ public abstract class EntityRenderRangeMixin {
     private void provinggrounds$expandRenderRange(double distSqr, CallbackInfoReturnable<Boolean> cir) {
         if (distSqr > MAX_RENDER_DIST_SQR) return;
         Entity self = (Entity) (Object) this;
-        if (self instanceof Player || self.getClass().getName().equals("com.tacz.guns.entity.EntityKineticBullet")) {
+        if (self instanceof Player) {
             cir.setReturnValue(true);
         }
     }

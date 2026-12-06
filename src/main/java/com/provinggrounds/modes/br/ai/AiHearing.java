@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.br.ai.AISoundEventBus.Kind;
 import net.minecraft.world.phys.Vec3;
 
@@ -197,7 +197,7 @@ final class AiHearing {
             if (arrived || brain.nav.failed()) focusUntil = now;
             return "聽到補血聲前壓";
         }
-        TaczBot.aim(self, dist > 8);
+        PgGunOps.aim(self, dist > 8);
         brain.lookAt(at);
         // 近處交火聲：架一下槍後，全隊狀態好就摸過去
         if (priority(focus.kind()) >= 3 && focusUntil - now < 25 && self.getHealth() > self.getMaxHealth() * 0.7f

@@ -52,18 +52,15 @@ minecraft {
 
 repositories {
     maven { url = 'https://maven.minecraftforge.net' }
-    // 本機 libs 資料夾：放 TACZ、LR Tactical 等外部模組 jar（不上傳 git）
+    // 本機 libs 資料夾：放 LR Tactical 等外部模組 jar（不上傳 git）
     flatDir { dirs 'libs' }
 }
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
 
-    // 測試環境載入槍械模組（只在執行時用；我們的程式透過反射接 TACZ，編譯不需要它）。
-    // fg.deobf 會把正式版 jar 轉成開發環境的名稱，直接丟進 run/mods 會開不起來。
-    // 加上 -PnoGunMods 可以不載入槍械模組，測試「移除 TACZ 與 lrtactical 後仍能啟動」（計畫書 C）
+    // 測試環境載入近戰／投擲選配模組；加上 -PnoGunMods 可在完全移除下啟動測試。
     if (!project.hasProperty('noGunMods')) {
-        runtimeOnly fg.deobf('blank:tacz-1.20.1:1.1.8-hotfix')
         runtimeOnly fg.deobf('blank:lrtactical-1.20.1:0.4.3')
     }
 
@@ -94,27 +91,28 @@ jar {
     }
 }
 
-// ── 計畫書 C：強制隔離槍械模組 ─────────────────────────────────────────────
-// com.tacz 與 com.lrtactical 的 import 只能出現在 compat/ 底下（槍械適配層），其他地方一律透過 GunAdapter／GunCompat。
-// 違反時建置失敗，並列出檔案與行號。
+// ── 計畫書 v0.47.0：禁止任何 com.tacz 引用，且僅允許 lrtactical 出現在 compat/ ──
 tasks.register('checkGunModIsolation') {
     group = 'verification'
-    description = '檢查 com.tacz / com.lrtactical 的 import 只出現在 compat/ 底下'
+    description = '檢查全專案無任何 com.tacz 匯入且 com.lrtactical 只出現在 compat/ 底下'
     def srcDir = file('src/main/java')
     inputs.dir(srcDir)
     doLast {
         def violations = []
-        def pattern = ~/^\s*import\s+(static\s+)?com\.(tacz|lrtactical)\./
+        def taczPattern = ~/^\s*import\s+(static\s+)?com\.tacz\./
+        def lrPattern = ~/^\s*import\s+(static\s+)?com\.lrtactical\./
         srcDir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
             if (!f.name.endsWith('.java')) return
             def rel = srcDir.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')
-            if (rel.startsWith('com/provinggrounds/compat/')) return
             f.readLines('UTF-8').eachWithIndex { line, i ->
-                if (line =~ pattern) violations << "${rel}:${i + 1}: ${line.trim()}"
+                if (line =~ taczPattern) violations << "${rel}:${i + 1}: ${line.trim()}"
+                if (!rel.startsWith('com/provinggrounds/compat/') && (line =~ lrPattern)) {
+                    violations << "${rel}:${i + 1}: ${line.trim()}"
+                }
             }
         }
         if (!violations.isEmpty()) {
-            throw new GradleException("槍械模組的 import 只能放在 compat/ 底下：\n  " + violations.join('\n  '))
+            throw new GradleException("外部槍械模組匯入違規：\n  " + violations.join('\n  '))
         }
     }
 }

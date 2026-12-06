@@ -21,13 +21,13 @@ import java.util.Map;
 
 /**
  * 檔案: ArmorEvents.java
- * 目的: 防彈。被 TACZ 子彈打中時，依身上原版防具材質額外減傷（伺服器端）。
+ * 目的: 防彈。被 原生子彈打中時，依身上原版防具材質額外減傷（伺服器端）。
  *
- * TACZ 的子彈傷害流程（已確認 1.1.8）：
+ * 原生槍械的子彈傷害流程（已確認 1.1.8）：
  *   1. 算出傷害（距離衰減 × 爆頭倍率），觸發 EntityHurtByGunEvent.Pre（帶爆頭判定）。
  *   2. 依槍的穿甲率拆成兩次扣血：
- *        一般部分 = 傷害 × (1 − 穿甲率)，傷害類型 tacz:bullet / tacz:bullet_void
- *        穿甲部分 = 傷害 × 穿甲率，      傷害類型 tacz:bullet_ignore_armor / tacz:bullet_void_ignore_armor
+ *        一般部分 = 傷害 × (1 − 穿甲率)，傷害類型 provinggrounds:bullet / provinggrounds:bullet_void
+ *        穿甲部分 = 傷害 × 穿甲率，      傷害類型 provinggrounds:bullet_ignore_armor / provinggrounds:bullet_void_ignore_armor
  *
  * 我們的做法（使用者回饋：只算被打中部位的那一件，不把全身相加）：
  *   - 只處理「一般部分」，穿甲部分照樣全額打進去 → 穿甲率越高的槍，防彈越沒用。
@@ -47,7 +47,7 @@ public class ArmorEvents {
     private record Hit(int bulletId, boolean headshot, long gameTime, @javax.annotation.Nullable EquipmentSlot slot) {}
     private static final Map<Integer, Hit> HITS = new HashMap<>();
 
-    /** 原本 TACZ 命中事件呼叫紀錄；改為委託內部通用記錄。 */
+    /** 原本 原生槍械 命中事件呼叫紀錄；改為委託內部通用記錄。 */
     public static void recordHit(Entity target, Entity bullet, boolean headshot) {
         long now = target.level().getGameTime();
         if (bullet instanceof net.minecraft.world.entity.projectile.Projectile proj

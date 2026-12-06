@@ -2,7 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunClass;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.entity.player.Inventory;
@@ -52,7 +52,7 @@ final class AiItems {
         };
     }
 
-    /** 槍上裝的是高倍鏡（TACZ 的 scope_ 系列；sight_ 是紅點之類）。 */
+    /** 槍上裝的是高倍鏡（原生槍械的 scope_ 系列；sight_ 是紅點之類）。 */
     static boolean scoped(ItemStack gun) {
         String id = GunCompat.installedAttachmentId(gun, "SCOPE");
         return id != null && id.contains("scope");
@@ -91,13 +91,13 @@ final class AiItems {
         int n = 0;
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
-            if (usable(p, i) && TaczBot.isAmmoFor(gun, s)) n += s.getCount();
+            if (usable(p, i) && PgGunOps.isAmmoFor(gun, s)) n += s.getCount();
         }
         return n;
     }
 
     static boolean hasAmmo(AiPlayer p, ItemStack gun) {
-        return isGun(gun) && (TaczBot.loaded(gun) > 0 || reserve(p, gun) > 0);
+        return isGun(gun) && (PgGunOps.loaded(gun) > 0 || reserve(p, gun) > 0);
     }
 
     static boolean isBattery(ItemStack s) {

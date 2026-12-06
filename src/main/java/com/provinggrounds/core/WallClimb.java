@@ -1039,7 +1039,6 @@ public final class WallClimb {
         int stow = hasHeldItem(p) ? STOW_TICKS : 0;
         p.stopUsingItem();
         GunCompat.cancelGunAction(p);
-        com.provinggrounds.compat.TaczRedraw.expect(p, 4000L);
 
         Vec3 start = computeSafeInitialStart(p, target);
         int duration = DURATIONS[target.kind()];
@@ -1232,7 +1231,6 @@ public final class WallClimb {
         SERVER_COOLDOWN.remove(p.getUUID());
         SERVER_JUMP_FLIGHT.put(p.getUUID(), new WallJumpFlight(s.wallPos, vx, vz));
         SERVER_JUMP_ANIM.put(p.getUUID(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
-        com.provinggrounds.compat.TaczRedraw.expect(p, 2000L);
         p.setDeltaMovement(vx, WallMovementMath.WALL_JUMP_INITIAL_VY, vz);
         p.fallDistance = 0.0f;
 

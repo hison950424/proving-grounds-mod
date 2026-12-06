@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.core.ProneManager;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.modes.br.Backpack;
@@ -190,7 +190,7 @@ final class AiBrain {
             state = "伺服器延遲中";
             loot.interrupt();
             support.abortHealing();
-            TaczBot.aim(self, false);
+            PgGunOps.aim(self, false);
             apply(); // 慣性滑行在 effects.afterInput
             return;
         }
@@ -516,7 +516,7 @@ final class AiBrain {
     void relax() {
         focus = null;
         combatFocus = false;
-        TaczBot.aim(self, false);
+        PgGunOps.aim(self, false);
     }
 
     /**
@@ -830,7 +830,7 @@ final class AiBrain {
     private boolean goalIntent() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         Vec3 point = squad.intentPoint;
-        boolean busy = loot.busy() || support.isHealing() || TaczBot.isReloading(self);
+        boolean busy = loot.busy() || support.isHealing() || PgGunOps.isReloading(self);
         boolean want = squad.leader != null && point != null && !busy && squad.intent != SquadIntent.DEVELOP
             && self.position().distanceToSqr(point) > (heeding ? 12 * 12 : 20 * 20);
         if (want != heeding && now - heedSwitch >= 40) {
@@ -1411,7 +1411,7 @@ final class AiBrain {
             ItemStack s = self.getInventory().getItem(slot);
             if (s.isEmpty()) continue;
             guns.append(s.getHoverName().getString());
-            if (AiItems.isGun(s)) guns.append(" ").append(TaczBot.loaded(s)).append("+").append(AiItems.reserve(self, s));
+            if (AiItems.isGun(s)) guns.append(" ").append(PgGunOps.loaded(s)).append("+").append(AiItems.reserve(self, s));
             guns.append("　");
         }
         out.add(guns.toString());
@@ -1681,13 +1681,13 @@ final class AiBrain {
         if (prio.compareTo(Prio.GLASS) < 0 && now < glassUntil) return false; // 打玻璃中
         if (self.isUsingItem() && prio != Prio.USE) return false; // 吃藥、投擲中不能被切走
         boolean urgent = prio == Prio.USE || (prio == Prio.COMBAT
-            && (!AiItems.isGun(inv.getSelected()) || TaczBot.loaded(inv.getSelected()) == 0)); // 打空了可以立刻換副武器
+            && (!AiItems.isGun(inv.getSelected()) || PgGunOps.loaded(inv.getSelected()) == 0)); // 打空了可以立刻換副武器
         if (!urgent && board.held(AIBlackboard.Lock.SLOT, now)) return false;
         self.stopUsingItem();
-        TaczBot.aim(self, false);
+        PgGunOps.aim(self, false);
         inv.selected = slot;
         board.lock(AIBlackboard.Lock.SLOT, now);
-        if (AiItems.isGun(inv.getItem(slot))) TaczBot.draw(self);
+        if (AiItems.isGun(inv.getItem(slot))) PgGunOps.draw(self);
         return true;
     }
 
@@ -1935,7 +1935,7 @@ final class AiBrain {
             self.setXRot(lock[1]);
             self.setYHeadRot(lock[0]);
             self.setYBodyRot(lock[0]);
-            if (!self.isUsingItem()) TaczBot.aim(self, true);
+            if (!self.isUsingItem()) PgGunOps.aim(self, true);
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);

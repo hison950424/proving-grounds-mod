@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 使用與原版 Minecraft LivingEntityRenderer + PlayerRenderer + ModelPart 完全一致的 Matrix4f 轉換鏈：
  *     RY(180° - bodyYaw) → 貼地趴下平移與旋轉 → scale(0.9375) → scale(-1, -1, 1) → translate(0, -1.501, 0)
  *     → 各部位樞軸 translate(x/16, y/16, z/16) → RZ(zRot) * RY(yRot) * RX(xRot)。
- *   - 走路擺動、蹲下、揮擊、拿原版物品／舉盾／拉弓、拿 TACZ 槍械與開鏡、降落傘舉手、
+ *   - 走路擺動、蹲下、揮擊、拿原版物品／舉盾／拉弓、拿 原生槍械 槍械與開鏡、降落傘舉手、
  *     以及陸地趴下過渡（0→1 與 1→0）與爬行動畫，全部與客戶端模型渲染 100% 同步。
  *   - 客戶端 ProneAnimMixin、HumanoidArmsMixin、HitboxDebugRenderer 與伺服器子彈判定全部共用這套算式。
  */
@@ -187,7 +187,7 @@ public final class Hitbox {
     public static double pixel() { return PX; }
 
     /**
-     * 計算玩家 6 個部位在原版模型空間中的姿勢（與 HumanoidModel.setupAnim + TACZ + 陸地趴下完全一致）。
+     * 計算玩家 6 個部位在原版模型空間中的姿勢（與 HumanoidModel.setupAnim + 原生槍械 + 陸地趴下完全一致）。
      * HumanoidArmsMixin（客戶端渲染）與 Hitbox.computeParts（命中判定與 F3+B）共用此函式。
      */
     public static LimbPose computeLimbPose(PoseInput in) {
@@ -240,7 +240,7 @@ public final class Hitbox {
             p.rightArm.y = 5.2f;
         }
 
-        // 6. TACZ 第三人稱持槍／開鏡姿勢（與 ThirdPersonManager$1 完全一致，套用在蹲下之後）
+        // 6. 原生槍械 第三人稱持槍／開鏡姿勢（與 ThirdPersonManager$1 完全一致，套用在蹲下之後）
         if (in.holdsGun() && !in.chuteOpen()) {
             float aim = Mth.clamp(in.gunAimProgress(), 0.0f, 1.0f);
             float yOff = Mth.lerp(aim, 0.3f, 0.35f);

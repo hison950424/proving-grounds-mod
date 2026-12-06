@@ -33,7 +33,7 @@ public final class ClientForgeEvents {
 
     private ClientForgeEvents() {}
 
-    /** AB-03：附身中目標在瞄準，視角依瞄準進度縮小（只調 FOV，不碰 TACZ 的狙擊鏡 PiP）。 */
+    /** AB-03：附身中目標在瞄準，視角依瞄準進度縮小（只調 FOV，不碰 原生槍械的狙擊鏡 PiP）。 */
     @SubscribeEvent
     public static void onPossessFov(net.minecraftforge.client.event.ViewportEvent.ComputeFov event) {
         float a = com.provinggrounds.client.PossessClientState.aimSmooth();
@@ -185,7 +185,7 @@ public final class ClientForgeEvents {
 
     /**
      * 中彈不晃畫面：原版受傷時用 hurtTime 讓鏡頭歪一下。每一幀畫面前檢查，
-     * 如果最近一次受傷是 TACZ 子彈造成的，就把 hurtTime 歸零（設定 [combat] bullet_hurt_shake = false 時）。
+     * 如果最近一次受傷是 原生子彈造成的，就把 hurtTime 歸零（設定 [combat] bullet_hurt_shake = false 時）。
      * 圈外傷害（原版「世界邊界外」傷害類型）一律不晃，避免每秒扣血都像被擊退。
      */
     @SubscribeEvent

@@ -358,7 +358,7 @@ public class PGConfig {
         builder.comment("祭壇復活落地後發的物品（皮革全套之外）。格式同 /give：物品ID{NBT} 數量。槍會自動附一份它用的子彈。",
             "物品依快捷欄規則放置（手槍第 3 格、補品第 4 格）。日後換成自製物品時只改這裡。").push("respawn_kit");
         respawnKitItems = builder.defineListAllowEmpty("items",
-            java.util.List.of("tacz:modern_kinetic_gun{GunId:\"tacz:p320\",GunFireMode:\"SEMI\"} 1", "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"} 2"),
+            java.util.List.of("provinggrounds:pg_gun{PgGun:{GunId:\"glock19\",Ammo:15,FireMode:\"SEMI\"}} 1", "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"} 2"),
             o -> o instanceof String);
         builder.pop();
 
@@ -418,7 +418,7 @@ public class PGConfig {
         airdropNetheriteChance = builder.comment("空投防具每一件各自升級成獄髓的機率（沒中就是鑽石）")
             .defineInRange("netherite_upgrade_chance", 0.25, 0.0, 1.0);
         airdropScopes = builder.comment("空投保底高倍鏡抽選清單（配件 ID）").defineList("high_power_scopes",
-            java.util.List.of("tacz:scope_standard_8x", "tacz:scope_elcan_4x", "suffuse:scope_acogta01", "tacz:scope_vudu"),
+            java.util.List.of("scope_4x", "scope_8x"),
             o -> o instanceof String);
         builder.pop();
 
@@ -646,7 +646,7 @@ public class PGConfig {
         weaponDamageScale = builder.comment("上面三類槍算出傷害後再乘的整體倍率（白名單不受影響）").defineInRange("ttk_damage_scale", 1.0, 0.1, 5.0);
         weaponKeepSniperLegacy = builder.comment("半自動狙擊槍保留特調數值（舊基準 [gun_balance] auto_ttk_v2 × dmr_damage_multiplier）")
             .define("keep_sniper_legacy", true);
-        weaponTtkWhitelist = builder.comment("白名單：列在這裡的槍沿用舊基準，不受新的 TTK 影響。格式：槍ID，例如 \"tacz:m249\"。",
+        weaponTtkWhitelist = builder.comment("白名單：列在這裡的槍沿用舊基準，不受新的 TTK 影響。格式：槍ID，例如 \"provinggrounds:m4a1\"。",
                 "栓動狙擊、霰彈槍、手槍、爆破武器本來就不受新基準影響，不用列。")
             .defineListAllowEmpty(List.of("ttk_balance_whitelist"), () -> List.<String>of(), o -> o instanceof String);
         weaponSniperHeadMax = builder.comment("狙擊槍爆頭倍率上限（只在覺得狙擊太強時調低；10 = 不設限）")
@@ -686,10 +686,7 @@ public class PGConfig {
         gkRoundTimeSeconds = builder.comment("GK 每回合時間（秒）").defineInRange("round_time_seconds", 120, 30, 600);
         builder.pop();
 
-        builder.comment("防彈：被 TACZ 子彈打中時，依身上原版防具額外減傷。",
-                "數值是「穿全套」的減傷比例。只減子彈的一般部分，穿甲部分（依每把槍的穿甲率）不減。",
-                "爆頭只看頭盔；身體中彈看胸甲、護腿、靴子（每件 1/3）。",
-                "原版護甲值本來就會再擋一次一般部分（TACZ 原本的行為）。")
+        builder.comment("防彈：被槍械子彈打中時，依身上防具對應部位護盾扣除。")
             .push("bulletproof");
         // 2026-11-23：槍械平衡後子彈不再吃原版護甲值，防彈係數重新設定（鍵名 _v3，舊設定檔的數值不會蓋掉新預設）
         bulletIgnoresVanillaArmor = builder.comment("子彈傷害不吃原版護甲值（只算下面的防彈係數），穿什麼甲慢多少對每把槍都一致。改了要重開伺服器").define("bullet_ignores_vanilla_armor", true);
@@ -723,8 +720,8 @@ public class PGConfig {
                 "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
         autoTtk = builder.comment("舊基準 TTK（秒）：只給白名單、半自動狙擊與爆破武器沿用；步槍、衝鋒槍、機槍改看 [weapons.balance]").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
-        pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
-            .defineList("pistol_shots_v2", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4"),
+        pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數）")
+            .defineList("pistol_shots_v2", java.util.List.of("provinggrounds:glock19=12"),
                 o -> o instanceof String);
         cz75HipSpread = builder.comment("CZ75 腰射（站、走、蹲、趴）散布倍率；1 = 原本，越大越不準").defineInRange("cz75_hip_spread_v1", 1.3, 0.1, 10.0);
         cz75AimSpread = builder.comment("CZ75 開鏡散布倍率；1 = 原本，越大越不準").defineInRange("cz75_aim_spread_v1", 1.5, 0.1, 10.0);
@@ -753,7 +750,7 @@ public class PGConfig {
                     + "170.63 14 14.61; 128.32 14 24.36; 151.47 14 29.44; 175.62 14 23.38; 140.59 14 38.43; 132.37 14 33.41; 181.62 16 38.38",
                 "parkour|跑庫塔|clear|-27.43 -62 416.55"), o -> o instanceof String s && s.contains("|"));
         venueMaxHealth = builder.comment("在場地裡的最大血量（舊版是 100）").defineInRange("max_health", 100.0, 1.0, 1024.0);
-        venueAmmoBox = builder.comment("旗標 ammo 給的無限彈藥箱（格式同 /give）").define("ammo_box", "tacz:ammo_box{AllTypeCreative:1b}");
+        venueAmmoBox = builder.comment("旗標 ammo 給的預設彈藥補給（格式同 /give）").define("ammo_box", "provinggrounds:light_ammo 64");
         builder.pop();
 
         builder.comment("管理員工具物品（浮空文字、箱子生成點）").push("admin_tools");
@@ -762,7 +759,7 @@ public class PGConfig {
         adminSpawnViewRange = builder.comment("顯示箱子生成點：只畫玩家周圍幾格內的點").defineInRange("spawn_view_range", 64.0, 8.0, 512.0);
         builder.pop();
 
-        builder.comment("中彈效果：被 TACZ 子彈打中時的擊退與畫面抖動。").push("combat");
+        builder.comment("中彈效果：被子彈打中時的擊退與畫面抖動。").push("combat");
         bulletKnockback = builder.comment("被子彈打中會不會被擊退（false = 完全不擊退）")
             .define("bullet_knockback", false);
         attackKnockback = builder.comment("被任何攻擊打中（子彈、近戰、爆炸、手榴彈…）會不會被擊退（false = 都不擊退；衝擊波、擊退盾、彈簧鞋照舊會推人）")
@@ -800,24 +797,13 @@ public class PGConfig {
         spotDelayTicks = builder.comment("要連續看到幾 tick 才標記（20 tick = 1 秒；檢查每 5 tick 一次）").defineInRange("spot_delay_ticks", 10, 0, 200);
         builder.pop();
 
-        builder.comment("彈藥分類：把各槍械包的子彈歸成 5 大類，槍改吃對應的大類彈藥。",
-                "大類彈藥由槍械包 provinggrounds_ammo 提供（伺服器與玩家的 tacz 資料夾都要放）。",
-                "清單裡是原本的子彈 ID（命名空間:名稱）；不在任何清單裡的子彈維持原樣。",
-                "修改後要重新進入伺服器才會在玩家端生效。")
-            .push("ammo");
+        builder.comment("彈藥分類設定（原生四大彈種由 provinggrounds:light_ammo 等物品提供）。").push("ammo");
         ammoEnabled = builder.comment("是否啟用彈藥分類").define("enabled", true);
-        ammoLight = ammoList(builder, "light", "輕型彈藥（手槍、衝鋒槍）",
-            "tacz:9mm", "tacz:45acp", "tacz:57x28", "tacz:762x25", "tacz:46x30", "tacz:22wmr", "suffuse:.22wmr",
-            "suffuse:7.65x20mm", "suffuse:6x35mm", "tacz:357mag", "suffuse:44mag", "tacz:50ae", "tacz:500mag");
-        ammoMedium = ammoList(builder, "medium", "中型彈藥（突擊步槍、輕機槍）",
-            "tacz:556x45", "tacz:545x39", "suffuse:545x39", "tacz:762x39", "tacz:58x42", "suffuse:6.8tvcm", "tacz:68x51fury");
-        ammoHeavy = ammoList(builder, "heavy", "重型彈藥（戰鬥步槍、精確射手步槍、狙擊槍）",
-            "tacz:308", "tacz:30_06", "tacz:338", "suffuse:338nm", "suffuse:.408ct", "tacz:50bmg", "tacz:762x54",
-            "tacz:792x57", "tacz:45_70", "suffuse:14.5x114mm", "suffuse:12.7x55");
-        ammoShotgun = ammoList(builder, "shotgun", "霰彈",
-            "tacz:12g", "suffuse:23mm", "suffuse:boomstickshot");
-        ammoHeavyWeapon = ammoList(builder, "heavy_weapon", "重火力彈藥（榴彈、火箭）",
-            "tacz:40mm", "suffuse:35x32mm", "tacz:rpg_rocket", "suffuse:120mm");
+        ammoLight = ammoList(builder, "light", "輕型彈藥（手槍、衝鋒槍、突擊步槍）", "provinggrounds:light_ammo");
+        ammoMedium = ammoList(builder, "medium", "中型彈藥預留", "provinggrounds:light_ammo");
+        ammoHeavy = ammoList(builder, "heavy", "重型彈藥（重型步槍、射手步槍、狙擊槍）", "provinggrounds:heavy_ammo", "provinggrounds:sniper_ammo");
+        ammoShotgun = ammoList(builder, "shotgun", "霰彈彈藥", "provinggrounds:shotgun_ammo");
+        ammoHeavyWeapon = ammoList(builder, "heavy_weapon", "重火力彈藥預留", "provinggrounds:sniper_ammo");
         builder.pop();
 
         special = new com.provinggrounds.special.SpecialConfig(builder); // 特殊物品（計畫書 4）

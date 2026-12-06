@@ -3,7 +3,7 @@ package com.provinggrounds.special.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.compat.ClientGunAim;
+import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.network.Plan9SyncPacket;
 import com.provinggrounds.registry.PGBlocks;
@@ -105,7 +105,7 @@ public final class ClientPlan9Specials {
 
         // 走火詛咒：拿著槍就強制開火
         if (p.hasEffect(SpecialRegistry.MISFIRE.get()) && mc.screen == null && GunCompat.holdsGun(p)) {
-            ClientGunAim.forceShoot(p);
+            PgClientGunOps.forceShoot(p);
         }
 
         // 被害妄想症：假受擊方向指示器＋假敵人地圖紅點

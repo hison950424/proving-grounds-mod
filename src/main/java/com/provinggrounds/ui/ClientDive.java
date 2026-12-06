@@ -99,7 +99,7 @@ public final class ClientDive {
         if (next != null) {
             state = next;
             owner = p;
-            if (next.dive()) com.provinggrounds.compat.ClientGunAim.cancelForClimb(p); // AN-01：收鏡、取消換彈
+            if (next.dive()) PgClientGunOps.cancelForClimb(p); // AN-01：收鏡、取消換彈
         }
         if (state == null) return;
         if (p != owner || !p.isAlive() || p.isSpectator() || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger()

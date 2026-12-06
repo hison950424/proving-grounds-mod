@@ -4,7 +4,6 @@
   "package": "com.provinggrounds.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "GunDataMixin",
     "ItemStackMixin",
     "ContainerMenuMixin",
     "InventoryMenuMixin",
@@ -25,16 +24,12 @@
     "EntityTrackingRangeMixin",
     "EntitySectionStorageMixin",
     "InteractSelfMixin",
-    "AttachmentUnloadDropMixin",
-    "TaczDiveAimMixin",
     "LrDiveMeleeMixin",
     "LrMeleeReachMixin",
     "DashSpeedCapMixin",
     "AirStepHeightMixin"
   ],
   "client": [
-    "SoundPlayManagerMixin",
-    "ObjectAnimationRunnerMixin",
     "EntityRenderRangeMixin",
     "HumanoidArmsMixin",
     "ProneAnimMixin",
@@ -52,9 +47,6 @@
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
     "GameRendererPossessMixin",
-    "LaserBeamMixin",
-    "TaczDiveClientAimMixin",
-    "TaczDiveClientShootMixin",
     "LrDiveClientMeleeMixin",
     "MultiPlayerGameModeMixin"
   ],

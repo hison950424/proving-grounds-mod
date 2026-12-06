@@ -97,6 +97,10 @@ public final class PgWeaponRuntime {
         return isServerAds(entity) ? SERVER_ADS_PROGRESS.getOrDefault(entity.getUUID(), 1.0f) : 0f;
     }
 
+    public static long clientLastShootTimeMs() {
+        return clientLastShootMs;
+    }
+
     public static boolean isReloading(@Nullable LivingEntity entity) {
         if (entity == null) return false;
         ItemStack held = entity.getMainHandItem();

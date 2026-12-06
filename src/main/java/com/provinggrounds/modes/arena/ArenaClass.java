@@ -92,16 +92,16 @@ public enum ArenaClass {
         return allowedGunCats.contains(cat);
     }
 
-    /** 這個職業能不能使用／拾取這把槍（依 TACZ 槍械類型轉換成職業分類）。 */
+    /** 這個職業能不能使用／拾取這把槍（依槍械類型轉換成職業分類）。 */
     public boolean canUseGunType(@javax.annotation.Nullable String gunType) {
         if (this == FREELANCER || gunType == null || gunType.isEmpty()) return true;
         String cat = switch (gunType.toLowerCase(java.util.Locale.ROOT)) {
             case "pistol" -> "手槍";
             case "smg" -> "衝鋒槍";
-            case "shotgun" -> "散彈槍";
-            case "rifle" -> "步槍";
+            case "shotgun", "sg" -> "散彈槍";
+            case "rifle", "ar", "dmr" -> "步槍";
             case "mg" -> "機槍";
-            case "sniper" -> "狙擊槍";
+            case "sniper", "sr" -> "狙擊槍";
             case "rpg" -> "重武器";
             default -> "其他槍械";
         };
@@ -127,7 +127,7 @@ public enum ArenaClass {
         private Kits() {}
 
         /** 團隊死鬥、佔點的初始手槍（所有職業相同；商店不販售，避免跟免費的重複）。 */
-        public static final String STARTER_PISTOL = "tacz:cz75";
+        public static final String STARTER_PISTOL = "provinggrounds:glock19";
 
         /** 團隊模式補品（計畫書 10）：兩個 AI-2 急救包。 */
         public static final String AI2_MEDKIT = "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"}";

@@ -1,7 +1,7 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.PossessMenuPacket;
@@ -85,11 +85,11 @@ public final class SpectatorPossessManager {
         ItemStack held = t.getMainHandItem();
         int loaded = -1, reserve = -1;
         if (com.provinggrounds.compat.GunCompat.classify(held) != com.provinggrounds.compat.GunClass.NONE) {
-            loaded = TaczBot.loaded(held);
+            loaded = PgGunOps.loaded(held);
             reserve = 0;
             for (int i = 0; i < 36; i++) {
                 ItemStack s = inv.getItem(i);
-                if (TaczBot.isAmmoFor(held, s)) reserve += s.getCount();
+                if (PgGunOps.isAmmoFor(held, s)) reserve += s.getCount();
             }
         }
         boolean gun = loaded >= 0;

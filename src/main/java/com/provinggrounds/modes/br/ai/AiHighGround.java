@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
@@ -101,7 +101,7 @@ final class AiHighGround {
             if (!AiItems.isGun(s)) continue;
             String type = AiItems.gunType(s);
             int need = switch (type) { case "shotgun" -> 12; case "sniper" -> 15; case "pistol", "rpg" -> Integer.MAX_VALUE; default -> 60; };
-            if (TaczBot.loaded(s) + AiItems.reserve(self, s) >= need) gun = true;
+            if (PgGunOps.loaded(s) + AiItems.reserve(self, s) >= need) gun = true;
         }
         return gun && armored(EquipmentSlot.CHEST, 5) && armored(EquipmentSlot.HEAD, 2)
             && Backpack.level(self) >= 2 && AiItems.countMedical(self) >= 2;

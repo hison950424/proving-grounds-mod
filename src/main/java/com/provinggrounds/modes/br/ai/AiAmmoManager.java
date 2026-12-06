@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.entity.player.Inventory;
@@ -62,12 +62,12 @@ final class AiAmmoManager {
         boolean floor = BattleRoyaleMode.get().aiAmmoFloorActive();
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
-            if (AiItems.isGun(gun) && TaczBot.isAmmoFor(gun, ammo)) best = Math.max(best, magSize(gun) * MAG_LIMIT);
+            if (AiItems.isGun(gun) && PgGunOps.isAmmoFor(gun, ammo)) best = Math.max(best, magSize(gun) * MAG_LIMIT);
         }
         if (floor) { // AF-01：保底補給期間，快捷欄任何槍用得到的口徑都要留，上限至少兩組（不足一組時補一組，不會被當超額丟掉）
             for (int g = 0; g < 9; g++) {
                 ItemStack gun = p.getInventory().getItem(g);
-                if (AiItems.isGun(gun) && TaczBot.isAmmoFor(gun, ammo)) best = Math.max(best, ammo.getMaxStackSize() * 2);
+                if (AiItems.isGun(gun) && PgGunOps.isAmmoFor(gun, ammo)) best = Math.max(best, ammo.getMaxStackSize() * 2);
             }
         }
         return best;
@@ -78,7 +78,7 @@ final class AiAmmoManager {
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
             if (!AiItems.isGun(gun)) continue;
-            if (TaczBot.isAmmoFor(gun, a) != TaczBot.isAmmoFor(gun, b)) return false;
+            if (PgGunOps.isAmmoFor(gun, a) != PgGunOps.isAmmoFor(gun, b)) return false;
         }
         return true;
     }
@@ -109,7 +109,7 @@ final class AiAmmoManager {
 
     /**
      * 計畫書 AF-01：第 2 圈開始縮圈起到對局結束，每 20 tick（以及手上那把槍空膛又沒備彈時每 5 tick）巡一次：
-     * 快捷欄每把需要實體彈藥的 tacz 槍，對應口徑備彈（整個背包、不含槍膛）不到一組（彈藥資料的堆疊上限）就直接給一整組。
+     * 快捷欄每把需要實體彈藥的 原生槍，對應口徑備彈（整個背包、不含槍膛）不到一組（彈藥資料的堆疊上限）就直接給一整組。
      * 同口徑的多把槍只給一次。滿格時先合併；仍放不下就丟一個非關鍵雜物（不丟：槍、彈藥、補品、投擲物、近戰、背包、特殊物品）騰格。
      * 只加不減：搜箱、撿墓碑彈藥與隊友均分（U-03）照舊運作。
      */
@@ -118,14 +118,15 @@ final class AiAmmoManager {
         if (!BattleRoyaleMode.get().aiAmmoFloorActive() || BattleRoyaleMode.get().isDowned(self.getUUID())) return;
         long now = brain.now;
         ItemStack held = self.getMainHandItem();
-        boolean urgent = AiItems.isGun(held) && TaczBot.loaded(held) == 0 && (now + self.getId()) % 5 == 0;
+        boolean urgent = AiItems.isGun(held) && PgGunOps.loaded(held) == 0 && (now + self.getId()) % 5 == 0;
         if ((now + self.getId()) % 20 != 0 && !urgent) return;
         java.util.Set<String> done = new java.util.HashSet<>();
         for (int g = 0; g < 9; g++) {
             ItemStack gun = self.getInventory().getItem(g);
             if (!AiItems.isGun(gun)) continue;
-            ItemStack pack = com.provinggrounds.compat.AmmoCategories.fullStackFor(gun);
-            if (pack.isEmpty() || !done.add(pack.getTag().getString("AmmoId"))) continue; // 查不到口徑（特殊武器）就略過
+            ItemStack pack = PgGunOps.fullStackFor(gun);
+            String ammoKey = pack.isEmpty() ? "" : String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(pack.getItem()));
+            if (pack.isEmpty() || !done.add(ammoKey)) continue; // 查不到口徑就略過
             if (AiItems.reserve(self, gun) >= pack.getCount()) continue;
             give(brain, pack);
         }

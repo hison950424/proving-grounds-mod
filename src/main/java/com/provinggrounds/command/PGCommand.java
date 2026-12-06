@@ -90,9 +90,9 @@ public class PGCommand {
                         ok(ctx.getSource(), "已清空 " + n + " 位玩家的特殊道具欄。", true);
                         return n;
                     })))
-                // 彈藥分類檢查
+                // 原生武器與配件定義檢查
                 .then(Commands.literal("ammo").requires(OP).executes(ctx -> {
-                    for (String line : com.provinggrounds.compat.AmmoCategories.report()) ok(ctx.getSource(), line, false);
+                    for (String line : com.provinggrounds.gun.PgGunOps.report()) ok(ctx.getSource(), line, false);
                     return 1;
                 }))
 
@@ -208,7 +208,6 @@ public class PGCommand {
     private static int reload(CommandSourceStack src) {
         try {
             PGConfig.SERVER_SPEC.afterReload();
-            com.provinggrounds.compat.AmmoCategories.rebuild(); // 玩家端要重新進入伺服器才會更新
             ok(src, "設定已重載。", true);
             ProvingGroundsMod.LOGGER.info("Config reloaded by {}", src.getTextName());
         } catch (Exception e) {

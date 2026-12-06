@@ -33,7 +33,7 @@ public final class GunBalance {
                         List<float[]> falloff, int magazine) {}
 
     /** 一把槍算好的結果：每發（每顆彈丸）的倍率、爆頭倍率（0 = 不改）、距離減傷類型。 */
-    private record Plan(double multiplier, float headMultiplier, String falloffKind, List<float[]> taczFalloff, float rawDamage) {}
+    private record Plan(double multiplier, float headMultiplier, String falloffKind, List<float[]> rawFalloff, float rawDamage) {}
 
     private static final Map<ResourceLocation, Plan> CACHE = new ConcurrentHashMap<>();
 
@@ -50,8 +50,8 @@ public final class GunBalance {
         Plan plan = plan(gunId, stats);
         if (plan == null) return baseAmount;
         // 先把槍械包自己的距離減傷還原，再套我們的
-        float taczAt = taczFalloff(plan.taczFalloff(), distance, plan.rawDamage());
-        double undo = taczAt > 0.01f ? plan.rawDamage() / taczAt : 1.0;
+        float rawAt = rawFalloff(plan.rawFalloff(), distance, plan.rawDamage());
+        double undo = rawAt > 0.01f ? plan.rawDamage() / rawAt : 1.0;
         return (float) (baseAmount * undo * plan.multiplier() * ourFalloff(plan.falloffKind(), distance));
     }
 
@@ -106,7 +106,7 @@ public final class GunBalance {
         } catch (IllegalStateException ignored) {}
         ClassTuning t = tuningFor(s, boltRpm);
         double safeRaw = Math.max(0.01, s.damage());
-        // TACZ 的 damage 是一發的總傷害（霰彈會平均分到每顆彈丸），所以倍率 = 目標 ÷ 原始
+        // 原生槍械的 damage 是一發的總傷害（霰彈會平均分到每顆彈丸），所以倍率 = 目標 ÷ 原始
         return new Plan(t.bodyDamage() / safeRaw, t.headMultiplier(), t.falloffKind(), s.falloff(), s.damage());
     }
 
@@ -130,7 +130,7 @@ public final class GunBalance {
     }
 
     /** 槍械包自己的距離減傷（分段常數：第一個「距離 ≥ 目前距離」的段）。 */
-    private static float taczFalloff(List<float[]> table, double dist, float raw) {
+    private static float rawFalloff(List<float[]> table, double dist, float raw) {
         if (table == null || table.isEmpty()) return raw;
         for (float[] seg : table) if (dist <= seg[0]) return seg[1];
         return table.get(table.size() - 1)[1];

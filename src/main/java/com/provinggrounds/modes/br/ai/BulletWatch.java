@@ -17,7 +17,7 @@ import java.util.*;
 
 /**
  * 檔案: BulletWatch.java
- * 目的: 追蹤 TACZ 子彈（只看類別名稱）：沒打中但從非友軍 AI 身邊 2.5 格內掠過時通知那位 AI；
+ * 目的: 追蹤 原生子彈（只看類別名稱）：沒打中但從非友軍 AI 身邊 2.5 格內掠過時通知那位 AI；
  *       同時記下誰剛開了沒裝消音器的槍（AI 看到槍口火光會立刻認出人）。執行者：伺服器。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -47,12 +47,20 @@ public final class BulletWatch {
         return t != null && now - t <= 5;
     }
 
+    /** 原生槍械開火時紀錄未消音槍口火光，供 AI 感知系統偵測射擊者位置。 */
+    public static void onNativeShotFired(net.minecraft.world.entity.LivingEntity shooter, boolean silenced) {
+        if (shooter == null || shooter.level().isClientSide() || AiManager.all().isEmpty()) return;
+        var server = shooter.getServer();
+        if (server != null && !silenced) {
+            FLASH.put(shooter.getUUID(), server.getTickCount());
+        }
+    }
+
     @SubscribeEvent
     public static void onSpawn(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || AiManager.all().isEmpty()) return;
         Entity e = event.getEntity();
-        if (!"com.tacz.guns.entity.EntityKineticBullet".equals(e.getClass().getName())
-            || !(e instanceof Projectile bullet) || !(bullet.getOwner() instanceof ServerPlayer shooter)) return;
+        if (!(e instanceof Projectile bullet) || !(bullet.getOwner() instanceof ServerPlayer shooter)) return;
         boolean silenced = GunCompat.isSilenced(shooter.getMainHandItem());
         if (!silenced) FLASH.put(shooter.getUUID(), shooter.server.getTickCount());
         FLYING.put(e, new Flight(shooter, silenced, e.position()));

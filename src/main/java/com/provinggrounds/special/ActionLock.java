@@ -16,7 +16,7 @@ import net.minecraft.world.entity.player.Player;
  *     飛機上與剛跳機    ：不能攻擊、開槍（原本的規則）。
  *   兩端都能呼叫：客戶端只知道自己的狀態（自己的效果會同步給自己），用來在輸入層先擋，手感乾淨；伺服器才是權威。
  *
- *   攔截點：DownedEvents（互動、攻擊、放置、破壞、使用物品、開容器）、GunCompat（TACZ 開槍、換彈、近戰）、
+ *   攔截點：DownedEvents（互動、攻擊、放置、破壞、使用物品、開容器）、GunCompat（原生槍械 開槍、換彈、近戰）、
  *           ClientSpecial（客戶端輸入層）、SpecialUse（特殊物品）。
  */
 public final class ActionLock {

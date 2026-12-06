@@ -10,18 +10,11 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
-import java.lang.reflect.Method;
-
 /**
  * 檔案: ClientActionSound.java
- * 目的: 醫療品／投擲物預備聲音的客戶端部分（只在客戶端）：
- *   report：自己的動畫播了聲音（SoundPlayManagerMixin 呼叫）→ 回報伺服器。
- *   play：伺服器轉來別人的聲音 → 用 TACZ 的播放器在那個人身上播同一個聲音檔（單聲道，才有方向性）。只用反射。
+ * 目的: 醫療品／投擲物預備聲音的客戶端轉送與空間播放（只在客戶端，使用原版 SoundEvent 播放在目標實體位置）。
  */
 public final class ClientActionSound {
-
-    private static Method playClientSound;
-    private static boolean failed;
 
     private ClientActionSound() {}
 
@@ -34,18 +27,12 @@ public final class ClientActionSound {
 
     public static void play(ActionSoundSyncPacket packet) {
         Minecraft mc = Minecraft.getInstance();
-        if (failed || mc.level == null) return;
+        if (mc.level == null) return;
         Entity entity = mc.level.getEntity(packet.entityId());
-        if (entity == null) return;
-        try {
-            if (playClientSound == null) {
-                playClientSound = Class.forName("com.tacz.guns.client.sound.SoundPlayManager").getMethod("playClientSound",
-                    Entity.class, ResourceLocation.class, float.class, float.class, int.class, boolean.class);
-            }
-            playClientSound.invoke(null, entity, packet.sound(), packet.volume(), packet.pitch(), packet.range(), true);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            failed = true;
-            ProvingGroundsMod.LOGGER.warn("Action sound playback disabled: {}", e.toString());
-        }
+        if (entity == null || packet.sound() == null) return;
+        var sound = net.minecraftforge.registries.ForgeRegistries.SOUND_EVENTS.getValue(packet.sound());
+        if (sound == null) return;
+        mc.level.playLocalSound(entity.getX(), entity.getY(), entity.getZ(), sound,
+            net.minecraft.sounds.SoundSource.PLAYERS, packet.volume(), packet.pitch(), false);
     }
 }

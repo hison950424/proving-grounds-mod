@@ -60,6 +60,21 @@ public final class ClientGunInput {
         emptyTriggerReloadHook = hook;
     }
 
+    /** 走火詛咒或強制開火：以目前視角朝伺服器發射單發開火請求。 */
+    public static void forceSingleShot(Player player) {
+        if (player == null || !GunDataHelper.isNativeGun(player.getMainHandItem())) return;
+        if (ActionLock.blocksActions(player) || DiveLock.fireLocked(player) || GunDataHelper.isReloading(player.getMainHandItem())) return;
+        WeaponDefinition def = GunDataHelper.resolveWeapon(player.getMainHandItem());
+        if (def == null) return;
+        long nowNs = System.nanoTime();
+        long intervalNs = Math.round(def.fireIntervalMs() * 1_000_000.0);
+        if (nowNs < nextAllowedShotNs) return;
+        nextAllowedShotNs = nowNs + intervalNs;
+        boolean ads = PgWeaponRuntime.adsProgress(player) > 0.4f;
+        PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), ads));
+        PgWeaponRuntime.markShooting(player);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onInteractionTrigger(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isAttack()) return;

@@ -3,7 +3,6 @@ package com.provinggrounds;
 import com.provinggrounds.command.PGCommand;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.GameManager;
-import com.provinggrounds.compat.AmmoCategories;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.events.ArmorEvents;
 import com.provinggrounds.events.BREvents;
@@ -47,7 +46,6 @@ public class ProvingGroundsMod {
 
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, PGConfig.SERVER_SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, com.provinggrounds.config.PGClientConfig.SPEC); // 客戶端設定（介面中走動）
-        modBus.addListener(AmmoCategories::onConfig); // 彈藥分類對照表
 
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new PlayerEvents());

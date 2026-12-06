@@ -27,7 +27,7 @@ import java.util.List;
  *   滑鼠停在配件上 → 所有「能裝這個配件的槍」格子變色。
  *   滑鼠停的那一格、空格、背包鎖定格不上色；子彈、補品、防具等都不會觸發也不會被標示。
  *   選做：滑鼠停在空格、游標上拿著槍或配件時，改用游標上的物品當來源。
- *   相容判斷只透過槍械適配層 GunCompat.isAttachment／canAttach（TACZ 自己的相容資料，不寫死對照表）。
+ *   相容判斷只透過槍械適配層 GunCompat.isAttachment／canAttach（原生槍械 自己的相容資料，不寫死對照表）。
  *   畫在 ContainerScreenEvent.Render.Background（格子背景之後、物品圖示之前），所以不會蓋住物品、數量與耐久條。
  *   只在「來源物品、滑鼠所在格子或畫面內容（menu 的 stateId）」改變時重新計算，每幀只畫色塊。
  *   客戶端設定：compat_highlight_enabled、compat_highlight_color、compat_highlight_opacity。

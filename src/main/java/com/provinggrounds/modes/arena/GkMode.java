@@ -39,7 +39,7 @@ public final class GkMode extends ArenaMode {
         Progress(String key, String label, int color) { this.key = key; this.label = label; this.color = color; }
     }
 
-    private static final String[] ATTACH_TYPES = { "mag", "scope", "muzzle", "stock", "grip", "laser" };
+    private static final String[] ATTACH_TYPES = { "mag", "scope", "muzzle", "stock", "grip" };
     /** 槍王之王丟棄槍械的專屬拾取者 NBT 標記（除了丟棄者本人以外無法撿起）。 */
     private static final String GK_OWNER_TAG = "pg_gk_owner";
 
@@ -139,7 +139,7 @@ public final class GkMode extends ArenaMode {
     private int safeTier(int tier) { return Math.max(0, Math.min(stages() - 1, tier)); }
 
     /** 清單是空的或武器做不出來時的保底手槍。 */
-    private static final String FALLBACK_PISTOL = "tacz:glock_17";
+    private static final String FALLBACK_PISTOL = "provinggrounds:glock19";
 
     /** 這位玩家的 9 階裝備（第一次用到時抽好，整場固定）。 */
     private List<Stage> loadout(UUID id) {
@@ -266,7 +266,7 @@ public final class GkMode extends ArenaMode {
         return false;
     }
 
-    /** TACZ 目前載入的所有槍 ID（拿不到就是空集合，不做過濾）。 */
+    /** 原生槍械 目前載入的所有槍 ID（拿不到就是空集合，不做過濾）。 */
     private static java.util.Set<String> knownGuns() {
         return com.provinggrounds.compat.GunCompat.allGunIds();
     }
@@ -278,7 +278,7 @@ public final class GkMode extends ArenaMode {
             if (c.name().equals("投擲物")) continue; // 計畫書 AP-04：沒有投擲物階段
             for (ArenaData.GkEntry e : c.items()) {
                 if (e.gun() != null) {
-                    // 武器清單裡有 TACZ 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）
+                    // 武器清單裡有 原生槍械 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）
                     if (!known.isEmpty() && !known.contains(e.gun())) {
                         com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: unknown gun id {} in category {}, skipped.", e.gun(), c.name());
                         continue;
@@ -337,7 +337,7 @@ public final class GkMode extends ArenaMode {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
             String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem()));
-            if (GunCompat.gunId(s) != null || id.equals("tacz:attachment") || id.equals("lrtactical:melee") || id.equals("lrtactical:throwable")) {
+            if (GunCompat.gunId(s) != null || GunCompat.isAttachment(s) || id.equals("lrtactical:melee") || id.equals("lrtactical:throwable")) {
                 inv.setItem(i, ItemStack.EMPTY);
             }
         }

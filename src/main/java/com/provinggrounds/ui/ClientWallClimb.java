@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientProneData;
-import com.provinggrounds.compat.ClientGunAim;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.WallClimbPacket;
@@ -58,7 +57,7 @@ public final class ClientWallClimb {
         });
         WallClimb.setLocalSlideStopHandler(p -> PGNetwork.sendToServer(WallClimbPacket.slideStop()));
         WallClimb.setLocalSlideConvertHandler((p, target) -> {
-            if (p instanceof LocalPlayer lp) ClientGunAim.cancelForClimb(lp);
+            if (p instanceof LocalPlayer lp) PgClientGunOps.cancelForClimb(lp);
             PGNetwork.sendToServer(WallClimbPacket.slideConvert(target.wallPos(), p.getYRot()));
         });
         // [AX-05] 大逃殺存活時或大廳內皆允許完整攀爬；非大逃殺其它模式（訓練場／TDM／DOM／GK）觸發窺探
@@ -165,7 +164,7 @@ public final class ClientWallClimb {
             in.shiftKeyDown = false;
             WallClimb.startClientLocal(p, slideTarget);
             WALL_INPUT_GATE.step(true, slideTarget.kind(), nowMask);
-            ClientGunAim.cancelForClimb(p);
+            PgClientGunOps.cancelForClimb(p);
             PGNetwork.sendToServer(WallClimbPacket.slide(slideTarget.wallPos(), p.getYRot()));
             return;
         }
@@ -179,7 +178,7 @@ public final class ClientWallClimb {
         in.jumping = false;
         WallClimb.startClientLocal(p, target);
         WALL_INPUT_GATE.step(true, target.kind(), nowMask);
-        ClientGunAim.cancelForClimb(p);
+        PgClientGunOps.cancelForClimb(p);
         if (target.kind() == WallClimb.KIND_SLIDE) {
             PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
         } else {
@@ -395,7 +394,6 @@ public final class ClientWallClimb {
 
     private static void triggerEquipRaise(Minecraft mc, LocalPlayer p) {
         resetVanillaHandHeight(mc, p);
-        ClientGunAim.triggerItemDraw(p);
     }
 
     private static void resetVanillaHandHeight(Minecraft mc, LocalPlayer p) {

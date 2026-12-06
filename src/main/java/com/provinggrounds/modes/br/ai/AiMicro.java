@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -124,7 +124,7 @@ final class AiMicro {
         if (target == null) return;
         double dist = self.position().distanceTo(target.pos);
         ItemStack held = self.getMainHandItem();
-        boolean reloading = AiItems.isGun(held) && TaczBot.isReloading(self);
+        boolean reloading = AiItems.isGun(held) && PgGunOps.isReloading(self);
 
         // 換彈規避：近距離被正面盯著就蛇行；躲好了就蹲低換
         if (reloading) {

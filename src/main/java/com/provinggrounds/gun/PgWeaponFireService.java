@@ -93,6 +93,7 @@ public final class PgWeaponFireService {
         PgWeaponRuntime.markShooting(shooter);
         PgWeaponRuntime.setServerAdsState(shooter, ads);
         GunCompat.notifyNativeShoot(shooter);
+        com.provinggrounds.modes.br.ai.BulletWatch.onNativeShotFired(shooter, GunCompat.isSilenced(held));
 
         WeaponDefinition.EffectiveStats stats = def.computeEffectiveStats(GunDataHelper.resolveInstalledAttachmentDefs(held));
         boolean crouching = shooter.isCrouching();

@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 檔案: PlayerInventoryMixin.java
- * 目的: 攔截玩家背包的 Inventory.add(slot, stack)（包含 TACZ 按 Z 卸下配件、指令與其他模組發放物品）：
+ * 目的: 攔截玩家背包的 Inventory.add(slot, stack)（包含 原生槍械 按 Z 卸下配件、指令與其他模組發放物品）：
  *   當 HotbarRules 對該玩家生效且未指定特定格子（slot == -1）時，改走 HotbarRules.insert(sp, stack)，
- *   絕不把一般物品／配件／子彈塞進快捷欄第 1～5 專用格或已鎖定的背包格；若放不下則回傳 false（讓 TACZ 取消卸下或改丟地上）。
+ *   絕不把一般物品／配件／子彈塞進快捷欄第 1～5 專用格或已鎖定的背包格；若放不下則回傳 false（讓 原生槍械 取消卸下或改丟地上）。
  */
 @Mixin(Inventory.class)
 public abstract class PlayerInventoryMixin {

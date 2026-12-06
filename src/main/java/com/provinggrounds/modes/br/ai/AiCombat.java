@@ -2,7 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.LrBot;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Circle;
@@ -171,7 +171,7 @@ final class AiCombat {
         if (slot < 0) return false;
         brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
-        if (!AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
+        if (!AiItems.isGun(gun) || PgGunOps.loaded(gun) == 0) return false;
         brain.snapLook(point);
         if (!teammateInLine(point)) fire(point);
         brain.sprint = false;
@@ -193,7 +193,7 @@ final class AiCombat {
                 || (type.equals("rifle") && AiItems.scoped(gun)))) score -= 20;
             if (dist <= AiConfig.shortGunRange() && (type.equals("smg") || (type.equals("rifle") && !AiItems.scoped(gun))
                 || (type.equals("shotgun") && dist < 10))) score -= 20;
-            if (TaczBot.loaded(gun) == 0) score += 15;
+            if (PgGunOps.loaded(gun) == 0) score += 15;
             if (type.equals("rpg")) score += 60;
             if (self.getInventory().selected == slot) score -= 5; // 避免一直切來切去
             if (score < bestScore) {
@@ -272,7 +272,7 @@ final class AiCombat {
         int slot = bestGunSlot(self.position().distanceTo(at));
         if (slot < 0) return false;
         brain.select(slot, AiBrain.Prio.COMBAT);
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         double swing = Math.sin(brain.now * 0.12) * 3;
         Vec3 to = at.subtract(self.position()).multiply(1, 0, 1).normalize();
         brain.lookAt(at.add(-to.z * swing, 1.4, to.x * swing));
@@ -293,16 +293,16 @@ final class AiCombat {
 
     /** 預瞄架槍：槍口鎖在敵人消失的探頭點，繼續掩體循環或退掩體換彈；一露頭由 fight() 在反應時間內開火。 */
     private boolean holdAngle(AiSenses.Contact c, double dist) {
-        if (!TaczBot.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) {
+        if (!PgGunOps.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) {
             int close = closeSidearm(c, dist);
             if (close >= 0) brain.micro.note("秒切副武");
             brain.select(close >= 0 ? close : bestGunSlot(dist), AiBrain.Prio.COMBAT);
         }
         ItemStack gun = self.getMainHandItem();
-        if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 8 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
-            TaczBot.reload(self);
+        if (AiItems.isGun(gun) && PgGunOps.loaded(gun) < 8 && AiItems.reserve(self, gun) > 0 && !PgGunOps.isReloading(self)) {
+            PgGunOps.reload(self);
         }
-        boolean hiding = TaczBot.isReloading(self);
+        boolean hiding = PgGunOps.isReloading(self);
         boolean covering = brain.arbitrator.state == AiArbitrator.State.COVER;
         if ((hiding || covering) && coverPos == null && (combatScan.running || brain.now >= nextCoverSearch)) {
             nextCoverSearch = brain.now + 20;
@@ -311,7 +311,7 @@ final class AiCombat {
         }
         if (!c.id.equals(coverTarget) || !cycleCover(c.pos)) brain.move = Vec3.ZERO;
         brain.snapLook(c.pos.add(c.aim));
-        TaczBot.aim(self, !hiding && dist > 8);
+        PgGunOps.aim(self, !hiding && dist > 8);
         brain.sprint = false;
         brain.holdStill();
         if (!hiding) tryGrenades(c, c.pos, dist);
@@ -334,14 +334,14 @@ final class AiCombat {
         }
         if (hidden > suppressLen || brain.now - lastFightTick > 3) return false; // 只有「剛剛還在交火」才壓制
         ItemStack gun = self.getMainHandItem();
-        if (!AiItems.isGun(gun) || TaczBot.isReloading(self)) return false;
+        if (!AiItems.isGun(gun) || PgGunOps.isReloading(self)) return false;
         String type = AiItems.gunType(gun);
         if (type.equals("rpg")) return false;
-        int loaded = TaczBot.loaded(gun), mag = GunCompat.magazineSize(gun);
+        int loaded = PgGunOps.loaded(gun), mag = GunCompat.magazineSize(gun);
         if (loaded <= 0 || (mag > 0 && loaded * 4 <= mag)) return false;
         Vec3 aim = c.pos.add(c.aim).add(0, drop(gun, c.pos), 0);
         brain.snapLook(aim);
-        TaczBot.aim(self, false);
+        PgGunOps.aim(self, false);
         brain.move = Vec3.ZERO;
         brain.holdStill();
         if (brain.now >= holdFireUntil && !teammateInLine(aim)) fire(aim);
@@ -355,12 +355,12 @@ final class AiCombat {
     private int closeSidearm(AiSenses.Contact c, double dist) {
         if (dist > swapRange(c)) return -1;
         ItemStack held = self.getMainHandItem();
-        if (AiItems.isGun(held) && TaczBot.loaded(held) > 0 && !TaczBot.isReloading(self)) return -1;
+        if (AiItems.isGun(held) && PgGunOps.loaded(held) > 0 && !PgGunOps.isReloading(self)) return -1;
         int best = -1;
         int bestRank = Integer.MAX_VALUE;
         for (int slot : new int[] { HotbarRules.PISTOL, HotbarRules.LARGE_A, HotbarRules.LARGE_B }) {
             ItemStack gun = self.getInventory().getItem(slot);
-            if (slot == self.getInventory().selected || !AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) continue;
+            if (slot == self.getInventory().selected || !AiItems.isGun(gun) || PgGunOps.loaded(gun) == 0) continue;
             String type = AiItems.gunType(gun);
             if (type.equals("rpg") || type.equals("sniper")) continue;
             int rank = type.equals("smg") ? 0 : type.equals("pistol") ? 1 : 2;
@@ -381,7 +381,7 @@ final class AiCombat {
     String describe(AiSenses.Contact c) {
         if (brain.now - dodgedAt <= 2) return "[閃避: 蹲射中]";
         if (coverPos != null) return "[複合行動: 掩體探頭]";
-        if (TaczBot.isReloading(self)) return "邊退邊換彈";
+        if (PgGunOps.isReloading(self)) return "邊退邊換彈";
         if (!c.visible) return "追擊搜索";
         return coverPos != null ? "掩體交火" : "交火";
     }
@@ -397,28 +397,28 @@ final class AiCombat {
         int sidearm = closeSidearm(c, dist);
         // 貼臉時沿用已經切出來的副武器，不切回打空的主武器
         ItemStack held = self.getMainHandItem();
-        boolean keepHeld = AiItems.isGun(held) && TaczBot.loaded(held) > 0 && !TaczBot.isReloading(self)
-            && (dist <= 6 || (dist <= swapRange(c) && slot >= 0 && TaczBot.loaded(self.getInventory().getItem(slot)) == 0));
+        boolean keepHeld = AiItems.isGun(held) && PgGunOps.loaded(held) > 0 && !PgGunOps.isReloading(self)
+            && (dist <= 6 || (dist <= swapRange(c) && slot >= 0 && PgGunOps.loaded(self.getInventory().getItem(slot)) == 0));
         if (slot < 0 && sidearm < 0 && !keepHeld) return meleeOrFlee(c, dist);
         // 打空又沒有副武器、敵人就在臉上：直接改用近戰，不當面換彈
         if (sidearm < 0 && !keepHeld && dist < 4 && c.visible && !c.facingAway
             && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)
-            && (!AiItems.isGun(held) || TaczBot.loaded(held) == 0)) {
+            && (!AiItems.isGun(held) || PgGunOps.loaded(held) == 0)) {
             brain.micro.note("秒切副武");
             return meleeOrFlee(c, dist);
         }
         if (sidearm >= 0) brain.micro.note("秒切副武");
         if (sidearm >= 0) brain.select(sidearm, AiBrain.Prio.COMBAT);
         // 其他情況彈匣打空時不急著換另一把：同一把一邊換彈一邊撤
-        else if (!keepHeld && (!TaczBot.isReloading(self) || !AiItems.isGun(held))) brain.select(slot, AiBrain.Prio.COMBAT);
+        else if (!keepHeld && (!PgGunOps.isReloading(self) || !AiItems.isGun(held))) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
         if (!AiItems.isGun(gun)) return true;
         String type = AiItems.gunType(gun);
-        boolean reloading = TaczBot.isReloading(self);
+        boolean reloading = PgGunOps.isReloading(self);
         if (wasReloading && !reloading) nextCoverSearch = 0; // 換好了：馬上重新找掩體、探頭
         wasReloading = reloading;
-        if (TaczBot.loaded(gun) == 0 && !reloading && AiItems.reserve(self, gun) > 0) {
-            TaczBot.reload(self); // 打空的瞬間就換彈，同時往掩體撤
+        if (PgGunOps.loaded(gun) == 0 && !reloading && AiItems.reserve(self, gun) > 0) {
+            PgGunOps.reload(self); // 打空的瞬間就換彈，同時往掩體撤
             stance = Stance.APPROACH;
             if (coverPos == null) nextCoverSearch = 0;
         }
@@ -429,21 +429,21 @@ final class AiCombat {
         if (brain.arbitrator.state == AiArbitrator.State.COVER && coverPos != null && stance == Stance.APPROACH
             && horizontalSqr(coverPos) > 1.5 * 1.5 && dist > AiConfig.cqcRange() && brain.move == brain.nav.move) {
             rushedAt = now;
-            TaczBot.aim(self, false);
+            PgGunOps.aim(self, false);
             brain.forceRun();
             return true;
         }
         brain.sprint = false;
         // 遠距離開火時停止左右橫移（移動中散布大）；走向掩體的路線照走
-        if (dist >= LONG_RANGE && now >= holdFireUntil && TaczBot.loaded(gun) > 0 && brain.move != brain.nav.move) {
+        if (dist >= LONG_RANGE && now >= holdFireUntil && PgGunOps.loaded(gun) > 0 && brain.move != brain.nav.move) {
             brain.move = Vec3.ZERO;
             brain.wantCrouch = true;
         }
 
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
-        TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : firstShotDelay(c)))
+        PgGunOps.aim(self, dist > 8);
+        if (PgGunOps.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : firstShotDelay(c)))
             // 遠距離等鏡頭舉好再打（最多等半秒多）
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
             && !teammateInLine(aim)) {
@@ -466,7 +466,7 @@ final class AiCombat {
         double dist = point.distanceTo(eye);
         if (c.aim.y > 1.2 && c.aimHead && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
-        double[] b = TaczBot.ballistics(gun);
+        double[] b = PgGunOps.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {
             double left = Math.hypot(point.x - eye.x, point.z - eye.z), v = b[0], t = 0;
             while (left > 0 && v > 0.05 && t < 20) { // 逐 tick 算飛行時間（含阻力）
@@ -528,7 +528,7 @@ final class AiCombat {
 
     /** 子彈飛到 target 會掉多少格（照實際初速、重力、阻力逐 tick 模擬）；最多補距離的 6%（爆破武器 15%）。 */
     private double drop(ItemStack gun, Vec3 target) {
-        double[] b = TaczBot.ballistics(gun);
+        double[] b = PgGunOps.ballistics(gun);
         if (b == null || b[1] <= 1.0e-5) return 0;
         Vec3 eye = self.getEyePosition();
         double left = Math.hypot(target.x - eye.x, target.z - eye.z), v = b[0], vy = 0, fallen = 0;
@@ -553,7 +553,7 @@ final class AiCombat {
                 (self.getRandom().nextDouble() - 0.5) * 2.4);
         }
         // 從子彈實際出膛的高度算角度
-        double[] b = TaczBot.ballistics(self.getMainHandItem());
+        double[] b = PgGunOps.ballistics(self.getMainHandItem());
         Vec3 delta = aim.subtract(self.getEyePosition().add(0, b == null ? 0 : b[3], 0));
         double h = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
@@ -567,13 +567,13 @@ final class AiCombat {
             yaw = lock[0];
             pitch = lock[1];
         }
-        switch (TaczBot.shoot(self, pitch, yaw)) {
+        switch (PgGunOps.shoot(self, pitch, yaw)) {
             case NEED_DRAW -> {
-                TaczBot.draw(self);
+                PgGunOps.draw(self);
                 holdFireUntil = now + 5;
             }
-            case NEED_BOLT -> TaczBot.bolt(self);
-            case NO_AMMO -> TaczBot.reload(self);
+            case NEED_BOLT -> PgGunOps.bolt(self);
+            case NO_AMMO -> PgGunOps.reload(self);
             case FAILED -> holdFireUntil = now + 10;
             case FIRED -> AiMatchStatsTracker.shotFired(self.getUUID(), brain.target(), now); // 計畫書 AD：不再有遠距離點射上限與強制停火，開停火由戰況條件決定
             default -> {}
@@ -681,8 +681,8 @@ final class AiCombat {
             return false;
         }
         ItemStack gun = self.getMainHandItem();
-        boolean empty = AiItems.isGun(gun) && TaczBot.loaded(gun) == 0;
-        boolean reloading = TaczBot.isReloading(self);
+        boolean empty = AiItems.isGun(gun) && PgGunOps.loaded(gun) == 0;
+        boolean reloading = PgGunOps.isReloading(self);
         // 探頭中被重擊或破甲：立刻縮回（同一個複合行動內部，不受行動鎖定限制）
         int armor = 0;
         for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armor++;
@@ -729,10 +729,10 @@ final class AiCombat {
             case HIDE -> {
                 brain.wantCrouch = true;
                 if (horizontalSqr(cover) > 0.5) brain.walkTo(cover, 0.4);
-                if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 10 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
-                    TaczBot.reload(self);
+                if (AiItems.isGun(gun) && PgGunOps.loaded(gun) < 10 && AiItems.reserve(self, gun) > 0 && !PgGunOps.isReloading(self)) {
+                    PgGunOps.reload(self);
                 }
-                if (now >= stanceUntil && !TaczBot.isReloading(self) && !empty) {
+                if (now >= stanceUntil && !PgGunOps.isReloading(self) && !empty) {
                     stance = Stance.PEEK;
                     burstUntil = 0;
                 }
@@ -954,7 +954,7 @@ final class AiCombat {
         if (brain.restrained()) return false; // 雙人落單、人數劣勢、獨狼：不追出去
         long now = brain.now;
         long age = now - c.seenTick;
-        TaczBot.aim(self, false);
+        PgGunOps.aim(self, false);
         // 只靠最後位置＋移動向量推算
         Vec3 estimate = c.predicted(now);
         double dist = self.position().distanceTo(estimate);
@@ -979,8 +979,8 @@ final class AiCombat {
         int slot = bestGunSlot(Math.min(dist, 15));
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
-        if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 8 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
-            TaczBot.reload(self);
+        if (AiItems.isGun(gun) && PgGunOps.loaded(gun) < 8 && AiItems.reserve(self, gun) > 0 && !PgGunOps.isReloading(self)) {
+            PgGunOps.reload(self);
         }
         Vec3 goal = estimate;
         if (escape != null) {
@@ -1029,8 +1029,8 @@ final class AiCombat {
             if (self.getInventory().selected != slot) continue;
             Vec3 aim = target.add(0, drop(gun, target), 0);
             brain.snapLook(aim);
-            if (TaczBot.loaded(gun) == 0) {
-                if (!TaczBot.isReloading(self)) TaczBot.reload(self);
+            if (PgGunOps.loaded(gun) == 0) {
+                if (!PgGunOps.isReloading(self)) PgGunOps.reload(self);
             } else if (brain.now >= holdFireUntil) {
                 fire(aim);
             }
@@ -1123,14 +1123,14 @@ final class AiCombat {
         double dist = self.position().distanceTo(c.predicted(brain.now));
         int slot = bestGunSlot(dist);
         if (slot < 0) return;
-        if (!TaczBot.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) brain.select(slot, AiBrain.Prio.COMBAT);
+        if (!PgGunOps.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
         if (!AiItems.isGun(gun)) return;
-        if (TaczBot.loaded(gun) == 0 && !TaczBot.isReloading(self) && AiItems.reserve(self, gun) > 0) TaczBot.reload(self);
+        if (PgGunOps.loaded(gun) == 0 && !PgGunOps.isReloading(self) && AiItems.reserve(self, gun) > 0) PgGunOps.reload(self);
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
-        TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && brain.now >= holdFireUntil && !teammateInLine(aim)) fire(aim);
+        PgGunOps.aim(self, dist > 8);
+        if (PgGunOps.loaded(gun) > 0 && brain.now >= holdFireUntil && !teammateInLine(aim)) fire(aim);
         brain.sprint = false;
     }
 

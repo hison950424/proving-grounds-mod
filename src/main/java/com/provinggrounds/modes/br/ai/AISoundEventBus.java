@@ -135,7 +135,7 @@ public final class AISoundEventBus {
                 if (ActionSounds.isMedical(p.getUseItem())) emit(p.getUUID(), Kind.HEAL, p.position(), medical);
                 else if (ActionSounds.isThrowable(p.getUseItem())) emit(p.getUUID(), Kind.THROW, p.position(), throwable);
             }
-            if (com.provinggrounds.compat.TaczBot.isReloading(p)) emit(p.getUUID(), Kind.RELOAD, p.position(), RELOAD);
+            if (com.provinggrounds.gun.PgGunOps.isReloading(p)) emit(p.getUUID(), Kind.RELOAD, p.position(), RELOAD);
             Vec3 before = LAST_POS.put(p.getUUID(), p.position());
             if (before == null) continue;
             double dx = p.getX() - before.x, dz = p.getZ() - before.z, moved = dx * dx + dz * dz;

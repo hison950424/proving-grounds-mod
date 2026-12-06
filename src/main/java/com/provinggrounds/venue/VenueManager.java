@@ -141,7 +141,9 @@ public final class VenueManager {
             if (s.isEmpty()) continue;
             var key = ForgeRegistries.ITEMS.getKey(s.getItem());
             String id = key == null ? "" : key.toString();
-            boolean gunStuff = id.equals("tacz:modern_kinetic_gun") || id.equals("tacz:attachment") || id.equals("tacz:ammo_box");
+            boolean gunStuff = com.provinggrounds.gun.GunDataHelper.isNativeGun(s)
+                || com.provinggrounds.gun.GunDataHelper.isNativeAttachment(s)
+                || com.provinggrounds.gun.GunDataHelper.isNativeAmmo(s);
             boolean lrt = id.startsWith("lrtactical:");
             if (gunStuff || (all && lrt)) inv.setItem(i, ItemStack.EMPTY);
         }

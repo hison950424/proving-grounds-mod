@@ -3,7 +3,7 @@ package com.provinggrounds.modes.br.ai;
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.LrBot;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
@@ -86,7 +86,7 @@ final class AiAmbush implements IAiTacticalModule {
             if (target != null) return false; // 看得到或剛看過：交給交戰行為
             int gun = brain.combat.bestGunSlot(self.position().distanceTo(enemy));
             if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
-            TaczBot.aim(self, true);
+            PgGunOps.aim(self, true);
             brain.snapLook(enemy.add(0, 1.3, 0));
             brain.holdStill();
             brain.state = "突襲警戒：架槍";

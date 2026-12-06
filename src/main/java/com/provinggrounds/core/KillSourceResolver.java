@@ -71,7 +71,7 @@ public final class KillSourceResolver {
                 return new Resolved("[破片手雷]", ItemStack.EMPTY, KillNoticePacket.THROWABLE);
             }
 
-            // 槍械子彈（TACZ）
+            // 槍械子彈（原生槍械）
             if (source.is(GunCompat.BULLET_DAMAGE) && killer != null) {
                 ItemStack held = killer.getMainHandItem().copyWithCount(1);
                 String gunLabel = weaponBracketName(held, "槍械");

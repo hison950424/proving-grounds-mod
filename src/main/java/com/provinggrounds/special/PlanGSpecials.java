@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.PlayerFlagsPacket;
@@ -102,7 +102,7 @@ public final class PlanGSpecials {
                 if (t != null) {
                     ItemStack gun = t.getMainHandItem();
                     if (GunCompat.gunId(gun) != null) {
-                        TaczBot.setLoaded(gun, 0, false);
+                        PgGunOps.setLoaded(gun, 0, false);
                         if (t instanceof ServerPlayer sp) sp.inventoryMenu.broadcastChanges();
                         Targets.msg(t, "你媽有告訴你你忘記換彈了嗎", ChatFormatting.RED);
                     }
@@ -1095,9 +1095,9 @@ public final class PlanGSpecials {
 
     static void tick(MinecraftServer server) {
         long now = server.getTickCount();
-        if (now % 2 == 0) { // 盲狙：把玩家身上殘留的開鏡狀態關掉（AI 在 TaczBot.aim 擋）
+        if (now % 2 == 0) { // 盲狙：把玩家身上殘留的開鏡狀態關掉（AI 在 PgGunOps.aim 擋）
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (!(p instanceof AiPlayer) && p.hasEffect(SpecialRegistry.NO_ADS.get())) TaczBot.aim(p, false);
+                if (!(p instanceof AiPlayer) && p.hasEffect(SpecialRegistry.NO_ADS.get())) PgGunOps.aim(p, false);
             }
         }
         tickZones(server, now);

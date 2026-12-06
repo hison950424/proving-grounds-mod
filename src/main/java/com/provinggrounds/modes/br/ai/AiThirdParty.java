@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Tombstones;
 import com.provinggrounds.modes.br.ai.AISoundEventBus.Kind;
@@ -111,7 +111,7 @@ final class AiThirdParty {
         }
         int gun = brain.combat.bestGunSlot(30);
         if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         brain.holdStill();
         brain.wantCrouch = true;
         brain.lookAt(center.add(0, 1.3, 0));

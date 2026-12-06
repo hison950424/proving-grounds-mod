@@ -23,7 +23,7 @@ import java.util.List;
  * 檔案: HitboxDebugRenderer.java
  * 目的: 管理員按 F3＋B 時，繪製精準命中判定的實際動畫部位框（只在客戶端）：
  *   - 頭（紅色）與身體／四肢（黃色）直接使用 Hitbox.computeParts(player, partialTick)，
- *     完整跟隨走路擺動、蹲下、拿物品／舉盾／拉弓、拿 TACZ 槍械／開鏡、趴下過渡插值與趴下爬行動畫。
+ *     完整跟隨走路擺動、蹲下、拿物品／舉盾／拉弓、拿 原生槍械 槍械／開鏡、趴下過渡插值與趴下爬行動畫。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class HitboxDebugRenderer {

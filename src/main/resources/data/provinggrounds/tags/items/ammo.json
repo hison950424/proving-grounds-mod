@@ -4,7 +4,6 @@
     "provinggrounds:light_ammo",
     "provinggrounds:heavy_ammo",
     "provinggrounds:sniper_ammo",
-    "provinggrounds:shotgun_ammo",
-    { "id": "tacz:ammo", "required": false }
+    "provinggrounds:shotgun_ammo"
   ]
 }

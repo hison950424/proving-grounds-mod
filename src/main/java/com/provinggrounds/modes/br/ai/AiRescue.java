@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.SpecialType;
@@ -752,7 +752,7 @@ public final class AiRescue {
         }
         brain.holdStill();
         brain.wantCrouch = true;
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         brain.lookAt(look);
         return true;
     }

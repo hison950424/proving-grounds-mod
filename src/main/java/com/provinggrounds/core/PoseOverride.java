@@ -9,7 +9,7 @@ import net.minecraft.world.entity.player.Player;
  * 檔案: PoseOverride.java
  * 目的: 判斷玩家這一 tick 是否必須是「趴下（游泳）姿勢」：自己按鍵趴下，或倒地（趴地樣式）。
  *   由 PlayerPoseMixin 在原版決定姿勢的地方呼叫，兩端都會執行。
- *   為什麼不用 setForcedPose：TACZ 自己的匍匐功能每 tick 都會把本地玩家的強制姿勢清掉，
+ *   為什麼不用 setForcedPose：原生槍械 自己的匍匐功能每 tick 都會把本地玩家的強制姿勢清掉，
  *   我們設的姿勢會被蓋掉（模型、第一人稱鏡頭高度都不會變）。
  *   客戶端：用伺服器同步來的名單（ClientProneData、BRStatePacket.crawling）；伺服器：ProneManager 與倒地狀態。
  */

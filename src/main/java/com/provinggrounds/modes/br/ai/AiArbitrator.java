@@ -627,7 +627,7 @@ final class AiArbitrator {
         if (target != null && target.visible) {
             brain.combat.suppress(target); // 衝門瞬間反殺
         } else {
-            com.provinggrounds.compat.TaczBot.aim(self, true);
+            com.provinggrounds.gun.PgGunOps.aim(self, true);
             Vec3 heard = chaser(brain.now);
             if (heard != null) spot = heard.add(0, 1.3, 0);
             brain.snapLook(door);
@@ -939,7 +939,7 @@ final class AiArbitrator {
                 s.backstabAt = now + 20;
             }
             brain.holdStill();
-            com.provinggrounds.compat.TaczBot.aim(self, true);
+            com.provinggrounds.gun.PgGunOps.aim(self, true);
             brain.snapLook(target.pos.add(target.aim));
             brain.state = "沉默摸背：倒數";
         } else {

@@ -2,7 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.item.BackpackItem;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
@@ -131,7 +131,7 @@ public final class AiBag {
                 ItemStack gun = self.getInventory().getItem(g);
                 if (!AiItems.isGun(gun)) continue;
                 anyGun = true;
-                if (TaczBot.isAmmoFor(gun, s)) return false;
+                if (PgGunOps.isAmmoFor(gun, s)) return false;
             }
             return anyGun;
         }

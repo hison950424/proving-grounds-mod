@@ -3,7 +3,7 @@ package com.provinggrounds.modes.br.ai;
 import com.provinggrounds.block.AltarBlockEntity;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.compat.LrMedical;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 
 import com.provinggrounds.data.AltarLedger;
 import com.provinggrounds.data.MapRegistry;
@@ -777,7 +777,7 @@ final class AiSupport {
         if (mate == null) return false;
         healing = false;
         self.stopUsingItem();
-        TaczBot.aim(self, false);
+        PgGunOps.aim(self, false);
         brain.nav.stop();
         brain.rescue.noteReading();
         for (DownedAlertInfo d : TeamBlackboard.of(self.getUUID()).downed.values()) {
@@ -990,14 +990,14 @@ final class AiSupport {
     private static boolean starving(AiPlayer p, ItemStack ammo) {
         for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
             ItemStack gun = p.getInventory().getItem(slot);
-            if (TaczBot.isAmmoFor(gun, ammo) && AiItems.reserve(p, gun) < Math.max(5, GunCompat.magazineSize(gun))) return true;
+            if (PgGunOps.isAmmoFor(gun, ammo) && AiItems.reserve(p, gun) < Math.max(5, GunCompat.magazineSize(gun))) return true;
         }
         return false;
     }
 
     private static boolean matchesGun(AiPlayer p, ItemStack ammo) {
         for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
-            if (TaczBot.isAmmoFor(p.getInventory().getItem(slot), ammo)) return true;
+            if (PgGunOps.isAmmoFor(p.getInventory().getItem(slot), ammo)) return true;
         }
         return false;
     }

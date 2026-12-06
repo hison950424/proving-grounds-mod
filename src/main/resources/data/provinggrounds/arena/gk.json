@@ -4,73 +4,7 @@
    "name": "手槍",
    "items": [
     {
-     "gun": "tacz:glock_17"
-    },
-    {
-     "gun": "tacz:deagle"
-    },
-    {
-     "gun": "tacz:cz75"
-    },
-    {
-     "gun": "tacz:deagle_golden"
-    },
-    {
-     "gun": "tacz:p320"
-    },
-    {
-     "gun": "tacz:m1911"
-    },
-    {
-     "gun": "tacz:b93r"
-    },
-    {
-     "gun": "tacz:timeless50"
-    },
-    {
-     "gun": "tacz:rhino357"
-    },
-    {
-     "gun": "tacz:hk_mk23"
-    },
-    {
-     "gun": "tacz:taurus500"
-    },
-    {
-     "gun": "tacz:m9a4"
-    },
-    {
-     "gun": "suffuse:sw_686"
-    },
-    {
-     "gun": "suffuse:desert"
-    },
-    {
-     "gun": "suffuse:tec9"
-    },
-    {
-     "gun": "suffuse:tti2011"
-    },
-    {
-     "gun": "suffuse:webley1913"
-    },
-    {
-     "gun": "suffuse:usp45"
-    },
-    {
-     "gun": "suffuse:qsz92g"
-    },
-    {
-     "gun": "suffuse:python"
-    },
-    {
-     "gun": "suffuse:tt33"
-    },
-    {
-     "gun": "suffuse:np762"
-    },
-    {
-     "gun": "suffuse:viper2011"
+     "gun": "provinggrounds:glock19"
     }
    ]
   },
@@ -78,37 +12,10 @@
    "name": "衝鋒槍",
    "items": [
     {
-     "gun": "tacz:hk_mp5a5"
+     "gun": "provinggrounds:mp5"
     },
     {
-     "gun": "tacz:uzi"
-    },
-    {
-     "gun": "tacz:vector45"
-    },
-    {
-     "gun": "tacz:ump45"
-    },
-    {
-     "gun": "tacz:p90"
-    },
-    {
-     "gun": "suffuse:pp19"
-    },
-    {
-     "gun": "suffuse:qcq171"
-    },
-    {
-     "gun": "suffuse:mas38"
-    },
-    {
-     "gun": "suffuse:ump45"
-    },
-    {
-     "gun": "suffuse:gepardpdw"
-    },
-    {
-     "gun": "suffuse:ar57"
+     "gun": "provinggrounds:vector"
     }
    ]
   },
@@ -116,34 +23,7 @@
    "name": "散彈槍",
    "items": [
     {
-     "gun": "tacz:db_short"
-    },
-    {
-     "gun": "tacz:db_long"
-    },
-    {
-     "gun": "tacz:m870"
-    },
-    {
-     "gun": "tacz:spas_12"
-    },
-    {
-     "gun": "tacz:aa12"
-    },
-    {
-     "gun": "tacz:m1014"
-    },
-    {
-     "gun": "suffuse:gen12"
-    },
-    {
-     "gun": "suffuse:qba221"
-    },
-    {
-     "gun": "suffuse:spas12"
-    },
-    {
-     "gun": "suffuse:ks23m"
+     "gun": "provinggrounds:m870"
     }
    ]
   },
@@ -151,147 +31,13 @@
    "name": "步槍",
    "items": [
     {
-     "gun": "tacz:ak47"
+     "gun": "provinggrounds:m4a1"
     },
     {
-     "gun": "tacz:m4a1"
+     "gun": "provinggrounds:akm"
     },
     {
-     "gun": "tacz:hk_g3"
-    },
-    {
-     "gun": "tacz:sks_tactical"
-    },
-    {
-     "gun": "tacz:scar_h"
-    },
-    {
-     "gun": "tacz:scar_l"
-    },
-    {
-     "gun": "tacz:m16a1"
-    },
-    {
-     "gun": "tacz:m16a4"
-    },
-    {
-     "gun": "tacz:hk416d"
-    },
-    {
-     "gun": "tacz:aug"
-    },
-    {
-     "gun": "tacz:mk14"
-    },
-    {
-     "gun": "tacz:type_81"
-    },
-    {
-     "gun": "tacz:qbz_95"
-    },
-    {
-     "gun": "tacz:g36k"
-    },
-    {
-     "gun": "tacz:spr15hb"
-    },
-    {
-     "gun": "tacz:qbz_191"
-    },
-    {
-     "gun": "tacz:fn_fal"
-    },
-    {
-     "gun": "suffuse:mk47"
-    },
-    {
-     "gun": "suffuse:famas"
-    },
-    {
-     "gun": "suffuse:mpdr"
-    },
-    {
-     "gun": "suffuse:kacpdw"
-    },
-    {
-     "gun": "suffuse:qbz191"
-    },
-    {
-     "gun": "suffuse:qbz951s"
-    },
-    {
-     "gun": "suffuse:qbz192"
-    },
-    {
-     "gun": "suffuse:an94"
-    },
-    {
-     "gun": "suffuse:asddam_golden_ak"
-    },
-    {
-     "gun": "suffuse:l119a2"
-    },
-    {
-     "gun": "suffuse:xm7"
-    },
-    {
-     "gun": "suffuse:qbu951b"
-    },
-    {
-     "gun": "suffuse:qbu191"
-    },
-    {
-     "gun": "suffuse:n4"
-    },
-    {
-     "gun": "suffuse:rm277"
-    },
-    {
-     "gun": "suffuse:qbz951"
-    },
-    {
-     "gun": "suffuse:ash12"
-    },
-    {
-     "gun": "suffuse:aks74u"
-    }
-   ]
-  },
-  {
-   "name": "機槍",
-   "items": [
-    {
-     "gun": "tacz:m249"
-    },
-    {
-     "gun": "tacz:rpk"
-    },
-    {
-     "gun": "tacz:minigun"
-    },
-    {
-     "gun": "tacz:fn_evolys"
-    },
-    {
-     "gun": "suffuse:mk3"
-    },
-    {
-     "gun": "suffuse:qjb_201"
-    },
-    {
-     "gun": "suffuse:type81_lmg"
-    },
-    {
-     "gun": "suffuse:qjz171"
-    },
-    {
-     "gun": "suffuse:mg338"
-    },
-    {
-     "gun": "suffuse:pkp"
-    },
-    {
-     "gun": "suffuse:qjb951"
+     "gun": "provinggrounds:mk14_ebr"
     }
    ]
   },
@@ -299,105 +45,7 @@
    "name": "狙擊槍",
    "items": [
     {
-     "gun": "tacz:ai_awp"
-    },
-    {
-     "gun": "tacz:m95"
-    },
-    {
-     "gun": "tacz:m700"
-    },
-    {
-     "gun": "tacz:m107"
-    },
-    {
-     "gun": "tacz:kar98"
-    },
-    {
-     "gun": "suffuse:cslr4"
-    },
-    {
-     "gun": "suffuse:svd"
-    },
-    {
-     "gun": "suffuse:aw50"
-    },
-    {
-     "gun": "suffuse:dvl10"
-    },
-    {
-     "gun": "suffuse:gm6"
-    },
-    {
-     "gun": "suffuse:m200"
-    },
-    {
-     "gun": "suffuse:axmc"
-    },
-    {
-     "gun": "suffuse:l115a3"
-    },
-    {
-     "gun": "suffuse:axsr"
-    },
-    {
-     "gun": "suffuse:qbu88"
-    },
-    {
-     "gun": "suffuse:ptrd41"
-    }
-   ]
-  },
-  {
-   "name": "重武器",
-   "items": [
-    {
-     "gun": "tacz:rpg7"
-    },
-    {
-     "gun": "tacz:m320"
-    },
-    {
-     "gun": "suffuse:qlz87"
-    },
-    {
-     "gun": "suffuse:m32a1"
-    },
-    {
-     "gun": "suffuse:aiyasinrpg"
-    },
-    {
-     "gun": "suffuse:m79"
-    },
-    {
-     "gun": "suffuse:m203"
-    },
-    {
-     "gun": "suffuse:pf98a"
-    },
-    {
-     "gun": "suffuse:qlu11"
-    }
-   ]
-  },
-  {
-   "name": "投擲物",
-   "items": [
-    {
-     "item": "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}",
-     "count": 3
-    },
-    {
-     "item": "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
-     "count": 3
-    },
-    {
-     "item": "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}",
-     "count": 3
-    },
-    {
-     "item": "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
-     "count": 3
+     "gun": "provinggrounds:awm"
     }
    ]
   },
@@ -476,161 +124,28 @@
   }
  ],
  "attachments": {
-  "mag": [
-   "tacz:attachment{AttachmentId:\"tacz:extended_mag_1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:extended_mag_2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:extended_mag_3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:light_extended_mag_1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:light_extended_mag_2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:light_extended_mag_3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:shotgun_extended_mag_1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:shotgun_extended_mag_2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:shotgun_extended_mag_3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_i\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_hp\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_he\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_slug\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_fmj\"}"
-  ],
   "scope": [
-   "tacz:attachment{AttachmentId:\"tacz:sight_acro_pistol\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_sro_dot\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_srs_02\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_pk06_pistol\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_rmr_dot\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_fastfire_pistol\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_deltapoint_pistol\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_pk06_rifle\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_t1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_t2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_fastfire_rifle\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_hamr\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_uh1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_coyote\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_deltapoint_rifle\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_552\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_okp7\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_acro_rifle\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sight_exp3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_acog_ta31\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_vudu\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_qmk152\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_98k\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_lpvo_1_6\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_elcan_4x\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_mk5hd\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_standard_8x\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_retro_2x\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_contender\"}",
-   "tacz:attachment{AttachmentId:\"tacz:scope_1873_6x\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_romeo4t\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_qlu11s\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_compm4\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_vzor3\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_acogta01\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_sig_tango_msr_1_6\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:scope_ks23m\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:sight_dbala2\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:sight_cobra_ekp_818\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:sight_rmr\"}"
+   "provinggrounds:pg_scope{PgAttachmentId:\"red_dot\"}",
+   "provinggrounds:pg_scope{PgAttachmentId:\"scope_2x\"}",
+   "provinggrounds:pg_scope{PgAttachmentId:\"scope_4x\"}",
+   "provinggrounds:pg_scope{PgAttachmentId:\"scope_8x\"}"
   ],
   "muzzle": [
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_ptilopsis\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_brake_mastiff_sg\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_brake_timeless50\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_brake_pioneer\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_wraith\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_brake_cyclone_d2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_brake_trex\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_mirage\"}",
-   "tacz:attachment{AttachmentId:\"tacz:bayonet_6h3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_compensator_trident\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_knight_qd\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_phantom_s1\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_choke_sg\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_sg\"}",
-   "tacz:attachment{AttachmentId:\"tacz:bayonet_m9\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_brake_cthulhu\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_vulture\"}",
-   "tacz:attachment{AttachmentId:\"tacz:deagle_golden_long_barrel\"}",
-   "tacz:attachment{AttachmentId:\"tacz:muzzle_silencer_ursus\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:cslr4_muzzle_brake\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:m7_silencer\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:ash12_silencer\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:mg338_silencer\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:cslr4_flash_hider\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:rm277_silencer\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:cslr4_suppressor\"}"
-  ],
-  "stock": [
-   "tacz:attachment{AttachmentId:\"tacz:oem_stock_tactical\"}",
-   "tacz:attachment{AttachmentId:\"tacz:oem_stock_light\"}",
-   "tacz:attachment{AttachmentId:\"tacz:oem_stock_heavy\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_ak12\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_moe\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_m4ss\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_carbon_bone_c5\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_sba3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_tactical_ar\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_hk_slim_line\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_militech_b5\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_ripstock\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_heavy_spas_12\"}",
-   "tacz:attachment{AttachmentId:\"tacz:stock_tactical_spas_12\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_pip_m249\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_sig_black\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_elf_ultralight\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_colt_plus\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_comb_redsight\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_sig_blue_grey\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_n4\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_colt\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_vltor_emod_green\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_sig_desert\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_minimi_mk1\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_mk46\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_vltor_emod_desert\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_bcm_mod2_sopmod\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_m249\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_vltor_emod_black\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_comb_3dg\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:stock_comb_jiazhou\"}"
+   "provinggrounds:pg_muzzle{PgAttachmentId:\"suppressor\"}",
+   "provinggrounds:pg_muzzle{PgAttachmentId:\"compensator\"}"
   ],
   "grip": [
-   "tacz:attachment{AttachmentId:\"tacz:grip_magpul_afg_2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_cobra\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_rk6\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_osovets_black\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_vertical_talon\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_vertical_military\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_vertical_ranger\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_se_5\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_rk0\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_rk1_b25u\"}",
-   "tacz:attachment{AttachmentId:\"tacz:grip_td\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_td_td\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_td_blue_grey\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_flashlight\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_usgi_m249\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_td_black\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:pistollaser\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_td_green\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_m203\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_bt10vbatlas\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:grip_rvg\"}"
+   "provinggrounds:pg_grip{PgAttachmentId:\"vertical_grip\"}",
+   "provinggrounds:pg_grip{PgAttachmentId:\"angled_grip\"}"
   ],
-  "laser": [
-   "tacz:attachment{AttachmentId:\"tacz:laser_peq6\"}",
-   "tacz:attachment{AttachmentId:\"tacz:laser_compact\"}",
-   "tacz:attachment{AttachmentId:\"tacz:laser_nightstick\"}",
-   "tacz:attachment{AttachmentId:\"tacz:laser_lopro\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:laser_dbala2\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:laser_an_peq_2a\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:laser_zenitcoperst3\"}",
-   "tacz:attachment{AttachmentId:\"suffuse:laser_pistol\"}"
+  "mag": [
+   "provinggrounds:pg_magazine{PgAttachmentId:\"extended_mag\"}",
+   "provinggrounds:pg_magazine{PgAttachmentId:\"drum_mag\"}",
+   "provinggrounds:pg_magazine{PgAttachmentId:\"precision_mag\"}"
+  ],
+  "stock": [
+   "provinggrounds:pg_stock{PgAttachmentId:\"tactical_stock\"}",
+   "provinggrounds:pg_stock{PgAttachmentId:\"lightweight_stock\"}"
   ]
  },
  "spawns": [

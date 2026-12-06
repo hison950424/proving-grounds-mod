@@ -1086,7 +1086,7 @@ public class BattleRoyaleMode {
 
     /** 同隊還有至少 1 位站著的隊友才會倒地；孤狼、虛空、/kill 直接死亡。 */
     private boolean canBeDowned(Participant part, DamageSource source) {
-        // 只認虛空與 /kill。不能用「無視無敵」標籤判斷：TACZ 的 bullet_void 子彈也在那個標籤裡，
+        // 只認虛空與 /kill。不能用「無視無敵」標籤判斷：原生槍械的 bullet_void 子彈也在那個標籤裡，
         // 會讓被槍打死的人全部跳過倒地直接死亡。
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return false;
         if (part.state != PlayerState.GROUND) return false; // 空中（飛機、自由落體、開傘）沒有倒地

@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
@@ -106,7 +106,7 @@ final class AiRetaliate implements IAiTacticalModule {
         Vec3 cover = brain.support.findCoverNow(center);
         boolean coverNear = cover != null && cover.distanceToSqr(self.position()) <= 12 * 12;
         ItemStack gun = self.getMainHandItem();
-        boolean ammo = AiItems.isGun(gun) ? TaczBot.loaded(gun) >= 8 : brain.combat.bestGunSlot(center.distanceTo(self.position())) >= 0;
+        boolean ammo = AiItems.isGun(gun) ? PgGunOps.loaded(gun) >= 8 : brain.combat.bestGunSlot(center.distanceTo(self.position())) >= 0;
         if (healthAfter < AiConfig.retreatHealth() || (armorGone && !coverNear)) plan = Plan.RETREAT;
         else if (healthAfter >= AiConfig.pressHealth() && ammo && !coverNear) plan = Plan.PRESS;
         else if (coverNear) plan = Plan.COVER;
@@ -205,7 +205,7 @@ final class AiRetaliate implements IAiTacticalModule {
         // 架槍掃描懷疑區域：左右扇形＋高低交替
         Vec3 point = scanPoint(center, s.threatRadius, now);
         brain.select(gun, AiBrain.Prio.COMBAT);
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         if (plan == Plan.PRESS) {
             if (dist <= 30) {
                 Vec3 to = center.subtract(self.position()).multiply(1, 0, 1).normalize();

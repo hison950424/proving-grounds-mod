@@ -68,6 +68,15 @@ public final class ClientGunHudAndAds {
         }
     }
 
+    public static void cancelForClimb(Player player) {
+        adsSmooth = 0f;
+        if (prevServerAdsSent) {
+            prevServerAdsSent = false;
+            PGNetwork.sendToServer(new C2SSetAdsPacket(false));
+        }
+        PgWeaponRuntime.setClientAdsProgress(0f);
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;

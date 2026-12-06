@@ -7,8 +7,8 @@ import java.util.function.Predicate;
 
 /**
  * 檔案: GunAdapter.java
- * 目的: 槍械適配層介面。核心程式只認這個介面，不直接 import 任何槍械模組。
- *       目前實作：TaczGunAdapter（TACZ）。之後換成自製槍械時，新增一個實作即可。
+ * 目的: 槍械適配層介面。核心程式只認這個介面，不直接 import 任何外部槍械模組。
+ *       v0.47.0 起全面切換為 provinggrounds 原生 JSON 驅動槍械與配件引擎。
  */
 public interface GunAdapter {
 
@@ -115,7 +115,7 @@ public interface GunAdapter {
      */
     default boolean registerDamageBalancer() { return false; }
 
-    /** 槍的 ID（例如 tacz:ak47）；不是槍時回傳 null。 */
+    /** 槍的 ID（例如 provinggrounds:ak47）；不是槍時回傳 null。 */
     @javax.annotation.Nullable
     default net.minecraft.resources.ResourceLocation gunId(net.minecraft.world.item.ItemStack stack) { return null; }
 

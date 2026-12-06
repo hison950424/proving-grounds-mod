@@ -1,8 +1,9 @@
 package com.provinggrounds.modes.br;
 
-import com.provinggrounds.compat.AmmoCategories;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.WeaponMode;
+import com.provinggrounds.gun.GunDataHelper;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -28,13 +29,12 @@ public final class AirdropLoot {
     private AirdropLoot() {}
 
     public static void fill(Container box, RandomSource random) {
-        Item ammoItem = item("tacz", "ammo");
         boolean guns = WeaponMode.current() != WeaponMode.THROWABLE; // 投擲物模式沒有槍：不放鏡與子彈
         List<List<ItemStack>> groups = new ArrayList<>(); // 保底（同一組放相鄰）
         List<ItemStack> extras = new ArrayList<>();       // 戰利品表抽到的其他東西，放得下才放
         int min = 2, max = 3, ai2 = 4, car = 2, surv = 1;
         double netherite = 0.25;
-        List<? extends String> scopes = List.of("tacz:scope_standard_8x");
+        List<? extends String> scopes = List.of("scope_4x", "scope_8x");
         try {
             PGConfig c = PGConfig.SERVER;
             ai2 = c.airdropAi2.get();
@@ -51,13 +51,13 @@ public final class AirdropLoot {
         boolean gunPlaced = false;
         for (int i = 0; i < box.getContainerSize(); i++) {
             ItemStack s = box.getItem(i);
-            if (s.isEmpty() || s.getItem() == ammoItem) continue; // 子彈重新配
-            if (!gunPlaced && s.getTag() != null && s.getTag().contains("GunId")) {
+            if (s.isEmpty() || GunDataHelper.isNativeAmmo(s)) continue; // 子彈重新配
+            if (!gunPlaced && GunDataHelper.isNativeGun(s)) {
                 List<ItemStack> group = new ArrayList<>();
                 group.add(s.copy());
                 int stacks = min + random.nextInt(max - min + 1);
                 for (int n = 0; n < stacks; n++) {
-                    ItemStack ammo = AmmoCategories.ammoFor(s, random);
+                    ItemStack ammo = PgGunOps.ammoFor(s, random);
                     if (!ammo.isEmpty()) group.add(ammo);
                 }
                 groups.add(group);
@@ -73,12 +73,9 @@ public final class AirdropLoot {
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY.get(), 2)));
         groups.add(List.of(new ItemStack(PGBlocks.BACKPACK_3.get())));
         if (guns && !scopes.isEmpty()) {
-            Item attachment = item("tacz", "attachment");
-            if (attachment != null) {
-                ItemStack scope = new ItemStack(attachment);
-                scope.getOrCreateTag().putString("AttachmentId", scopes.get(random.nextInt(scopes.size())));
-                groups.add(List.of(scope));
-            }
+            String sid = scopes.get(random.nextInt(scopes.size()));
+            ItemStack scope = GunDataHelper.createAttachmentStack(sid);
+            if (!scope.isEmpty()) groups.add(List.of(scope));
         }
         Item[][] armor = {
             { Items.DIAMOND_HELMET, Items.NETHERITE_HELMET }, { Items.DIAMOND_CHESTPLATE, Items.NETHERITE_CHESTPLATE },

@@ -17,7 +17,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  */
 public class GlassEvents {
 
-    /** 子彈打到方塊（伺服器端，在 TACZ 打破玻璃之前）。 */
+    /** 子彈打到方塊（伺服器端，在 原生槍械 打破玻璃之前）。 */
     public static void onBulletHit(Level level, BlockPos pos, BlockState state) {
         if (level instanceof ServerLevel sl) {
             BlockLedger.get(sl.getServer()).recordGlass(sl, pos, state);

@@ -3,10 +3,10 @@ package com.provinggrounds.modes.br;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.compat.AmmoCategories;
 import com.provinggrounds.compat.GunClass;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.gun.PgGunOps;
 import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,7 +31,7 @@ public final class RespawnKit {
         for (String spec : PGConfig.SERVER.respawnKitItems.get()) {
             ItemStack stack = com.provinggrounds.core.WeaponMode.convert(parse(spec), p.getRandom()); // 槍械模式：換成這一場的槍種
             if (stack.isEmpty()) continue;
-            ItemStack ammo = GunCompat.classify(stack) != GunClass.NONE ? AmmoCategories.ammoFor(stack, p.getRandom()) : ItemStack.EMPTY;
+            ItemStack ammo = GunCompat.classify(stack) != GunClass.NONE ? PgGunOps.ammoFor(stack, p.getRandom()) : ItemStack.EMPTY;
             give(p, stack);
             if (!ammo.isEmpty()) give(p, ammo);
         }

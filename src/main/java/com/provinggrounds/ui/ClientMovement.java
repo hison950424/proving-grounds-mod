@@ -35,8 +35,6 @@ public final class ClientMovement {
         InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_SHIFT, "key.categories.provinggrounds");
 
     private static boolean sentQuiet;
-    private static KeyMapping taczAim;
-    private static boolean aimLooked;
 
     private ClientMovement() {}
 
@@ -93,8 +91,7 @@ public final class ClientMovement {
             return;
         }
         // 奔跑時開鏡強制切換回走路模式
-        KeyMapping aim = taczAim();
-        if ((aim != null && aim.isDown()) || com.provinggrounds.compat.ClientGunAim.aiming()) {
+        if (PgClientGunOps.aiming()) {
             if (p.isSprinting()) p.setSprinting(false);
             return;
         }
@@ -105,23 +102,10 @@ public final class ClientMovement {
     private static boolean canAutoSprint(Minecraft mc, LocalPlayer p) {
         if (p.isUsingItem() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) return false;
         if (mc.options.keyAttack.isDown() || mc.options.keyUse.isDown()) return false; // 開槍、使用物品時不跑
-        if (com.provinggrounds.compat.TaczInstantFire.recentlyShot()) return false; // 剛開槍 300ms 內維持擺正不切回歪槍奔跑
-        KeyMapping aim = taczAim();
-        if (aim != null && aim.isDown()) return false; // TACZ 瞄準時不跑
+        if (PgClientGunOps.recentlyShot() || PgClientGunOps.aiming()) return false; // 剛開槍或開鏡時不跑
         if (ClientProneData.isProne(p.getUUID())) return false;
         int self = ClientBRState.get().selfState();
         if (self == ClientBRState.SELF_DOWNED) return false;
         return p.getFoodData().getFoodLevel() > 6 || p.getAbilities().mayfly;
-    }
-
-    /** TACZ 的瞄準鍵（沒裝 TACZ 時是 null；只找一次）。 */
-    private static KeyMapping taczAim() {
-        if (!aimLooked) {
-            aimLooked = true;
-            for (KeyMapping km : Minecraft.getInstance().options.keyMappings) {
-                if ("key.tacz.aim.desc".equals(km.getName())) taczAim = km;
-            }
-        }
-        return taczAim;
     }
 }

@@ -37,7 +37,7 @@ public final class HudLayout {
     @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onOverlayPre(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
         if (event.getOverlay() != net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.POTION_ICONS.type()) return;
-        // 開著任何介面（例如 TACZ 按 Z 的槍械配件改裝畫面、物品欄、選單）時，不移動藥水效果 HUD，避免影響其他介面座標
+        // 開著任何介面（例如 原生槍械 按 Z 的槍械配件改裝畫面、物品欄、選單）時，不移動藥水效果 HUD，避免影響其他介面座標
         if (net.minecraft.client.Minecraft.getInstance().screen != null) return;
         int w = event.getWindow().getGuiScaledWidth(), h = event.getWindow().getGuiScaledHeight();
         if (!enabled(El.EFFECTS)) { event.setCanceled(true); return; }

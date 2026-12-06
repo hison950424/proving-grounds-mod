@@ -15,8 +15,7 @@ public final class GunCompat {
     private static GunAdapter active;
 
     /**
-     * 子彈造成的傷害類型（資料驅動：data/provinggrounds/tags/damage_type/bullets.json，目前包含 #tacz:bullets）。
-     * 日後換成自製槍械時只改這個標籤檔。
+     * 子彈造成的傷害類型（資料驅動：data/provinggrounds/tags/damage_type/bullets.json，包含 provinggrounds:bullet）。
      */
     public static final net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType> BULLET_DAMAGE =
         net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,
@@ -103,6 +102,18 @@ public final class GunCompat {
     @javax.annotation.Nullable
     public static net.minecraft.world.item.ItemStack installAttachment(net.minecraft.world.entity.player.Player p,
             net.minecraft.world.item.ItemStack gun, net.minecraft.world.item.ItemStack attachment) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(gun) && com.provinggrounds.gun.GunDataHelper.isNativeAttachment(attachment)) {
+            var w = com.provinggrounds.gun.GunDataHelper.resolveWeapon(gun);
+            String newId = com.provinggrounds.gun.GunDataHelper.getAttachmentItemId(attachment);
+            var ad = newId == null ? null : com.provinggrounds.gun.GunDefinitionRegistry.getAttachment(newId);
+            if (w == null || ad == null || !w.isAttachmentAllowed(ad.slot(), ad.id())) return null;
+            String oldId = com.provinggrounds.gun.GunDataHelper.getAttachment(gun, ad.slot());
+            com.provinggrounds.gun.GunDataHelper.setAttachment(gun, ad.slot(), ad.id());
+            if (oldId != null && !oldId.isBlank()) {
+                return com.provinggrounds.gun.GunDataHelper.createAttachmentStack(oldId);
+            }
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        }
         return active == null ? null : active.installAttachment(p, gun, attachment);
     }
 
@@ -110,7 +121,14 @@ public final class GunCompat {
     public static String gunType(net.minecraft.world.item.ItemStack stack) {
         if (com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
             var def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
-            return def == null ? null : def.category().key;
+            if (def == null) return null;
+            return switch (def.category()) {
+                case AR, DMR -> "rifle";
+                case SMG -> "smg";
+                case SR -> "sniper";
+                case SG -> "shotgun";
+                case PISTOL -> "pistol";
+            };
         }
         return active == null ? null : active.gunType(stack);
     }
@@ -118,8 +136,16 @@ public final class GunCompat {
     public static java.util.List<net.minecraft.resources.ResourceLocation> gunsOfType(String type) {
         if (active != null) return active.gunsOfType(type);
         java.util.List<net.minecraft.resources.ResourceLocation> out = new java.util.ArrayList<>();
+        String want = type == null ? "" : type.toLowerCase(java.util.Locale.ROOT);
         for (var w : com.provinggrounds.gun.GunDefinitionRegistry.allWeapons()) {
-            if (type == null || type.equalsIgnoreCase(w.category().key) || type.equalsIgnoreCase(w.category().name())) {
+            String mapped = switch (w.category()) {
+                case AR, DMR -> "rifle";
+                case SMG -> "smg";
+                case SR -> "sniper";
+                case SG -> "shotgun";
+                case PISTOL -> "pistol";
+            };
+            if (want.isEmpty() || want.equals(mapped) || want.equals(w.category().key)) {
                 out.add(new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, w.id()));
             }
         }
@@ -233,6 +259,11 @@ public final class GunCompat {
         }
     }
 
+    /** 這項物品堆疊是不是槍（用於無實體情況下的快速判斷）。 */
+    public static boolean holdsGunItem(net.minecraft.world.item.ItemStack stack) {
+        return classify(stack) != GunClass.NONE;
+    }
+
     /** 主手拿的是不是槍。 */
     public static boolean holdsGun(net.minecraft.world.entity.LivingEntity e) {
         return classify(e.getMainHandItem()) != GunClass.NONE;
@@ -280,36 +311,6 @@ public final class GunCompat {
     }
 
     public static void init() {
-
-        if (ModList.get().isLoaded("tacz")) {
-            GunAdapter adapter = new TaczGunAdapter();
-            active = adapter;
-            if (adapter.registerBlocker(e -> com.provinggrounds.special.ActionLock.blocksActions(e) || com.provinggrounds.modes.arena.ArenaManager.blocksFire(e)
-                    || com.provinggrounds.core.DiveLock.fireLocked(e))) {
-                ProvingGroundsMod.LOGGER.info("Gun adapter enabled: {}", adapter.name());
-            }
-            adapter.registerHitListener(ArmorEvents::recordHit); // 防彈：記錄爆頭
-            adapter.registerDamageBalancer(); // 槍械平衡（GunBalance）
-            // 精準命中＋友軍誤傷＋領域展開過濾：子彈這一 tick 的路線要打到人物模型，且通過友軍誤傷／領域規則才算數
-            adapter.registerHitFilter((target, bullet) -> {
-                if (!com.provinggrounds.events.FriendlyFireEvents.allowBulletHit(target, bullet)) return false;
-                if (com.provinggrounds.special.Plan9Specials.blocksBullet(target, bullet)) return false;
-                net.minecraft.world.phys.Vec3 v = bullet.getDeltaMovement();
-                return com.provinggrounds.core.Hitbox.hitsModel(target, bullet.position().subtract(v), bullet.position().add(v));
-            });
-            adapter.registerBlockHitListener(com.provinggrounds.events.GlassEvents::onBulletHit); // 記錄被子彈打破的玻璃
-            adapter.registerShootListener(shooter -> {
-                if (shooter != null) {
-                    long now = System.currentTimeMillis();
-                    if (shooter.level().isClientSide) clientLastShootMs = now;
-                    else SERVER_LAST_SHOOT_MS.put(shooter.getUUID(), now);
-                }
-                for (var l : SHOOT_LISTENERS) l.accept(shooter);
-            }); // 開槍通知（中斷讀條與 AU-01 持續射擊追蹤）
-            TaczRedraw.register(); // 翻爬後重新拿槍不算收槍時間
-
-        } else {
-            ProvingGroundsMod.LOGGER.info("No supported gun mod loaded; gun adapter disabled.");
-        }
+        ProvingGroundsMod.LOGGER.info("Native Proving Grounds weapon engine active (zero external gun mod dependencies).");
     }
 }

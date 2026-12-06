@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.SpecialRegistry;
 import net.minecraft.resources.ResourceLocation;
@@ -161,7 +161,7 @@ final class AiStatus {
             brain.combat.fireAtPoint(point);
             if (self.getRandom().nextInt(6) == 0) nextBlindShot = brain.now + 12;
         }
-        if (TaczBot.loaded(self.getMainHandItem()) == 0 && AiItems.isGun(self.getMainHandItem())) TaczBot.reload(self);
+        if (PgGunOps.loaded(self.getMainHandItem()) == 0 && AiItems.isGun(self.getMainHandItem())) PgGunOps.reload(self);
         return true;
     }
 

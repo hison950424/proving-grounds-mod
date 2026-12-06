@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Circle;
 import net.minecraft.world.item.ItemStack;
@@ -119,7 +119,7 @@ final class AiPro {
         }
         cornerSeen = now;
         brain.select(gun, AiBrain.Prio.COMBAT);
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         brain.snapLook(edge);
         brain.move = Vec3.ZERO;
         brain.holdStill();
@@ -150,7 +150,7 @@ final class AiPro {
         if (now < reloadUntil) { // 補殺完：縮回掩體換彈
             if (target != null && target.visible && !br.isDowned(target.id)) return false;
             ItemStack held = self.getMainHandItem();
-            if (AiItems.isGun(held) && AiItems.reserve(self, held) > 0 && !TaczBot.isReloading(self)) TaczBot.reload(self);
+            if (AiItems.isGun(held) && AiItems.reserve(self, held) > 0 && !PgGunOps.isReloading(self)) PgGunOps.reload(self);
             brain.support.moveToCover(downedAt);
             brain.acceptRefusal();
             brain.state = "[戰術: 安全補殺]";
@@ -215,10 +215,10 @@ final class AiPro {
         // 架屍釣魚：躲到掩體，準心守著倒地者身邊，不開槍
         if (br.isBeingRevived(downed)
             && (brain.combat.startThrow(AiItems.EXPLOSIVES, downedAt) || brain.combat.startThrow(AiItems.FIRE, downedAt))) return true;
-        if (AiItems.isGun(held) && TaczBot.loaded(held) < 8 && AiItems.reserve(self, held) > 0 && !TaczBot.isReloading(self)) TaczBot.reload(self);
+        if (AiItems.isGun(held) && PgGunOps.loaded(held) < 8 && AiItems.reserve(self, held) > 0 && !PgGunOps.isReloading(self)) PgGunOps.reload(self);
         if (!brain.support.moveToCover(downedAt)) brain.holdStill();
         brain.acceptRefusal();
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         brain.snapLook(downedAt.add(0, 0.7, 0));
         brain.state = "[戰術: 架屍釣魚]";
         return true;
@@ -227,7 +227,7 @@ final class AiPro {
     /** 彈匣剩三成以上（容量用看過的最大值估）。 */
     private boolean enoughAmmo(ItemStack gun) {
         if (!AiItems.isGun(gun)) return false;
-        int loaded = TaczBot.loaded(gun);
+        int loaded = PgGunOps.loaded(gun);
         int max = capacity.merge(gun.getHoverName().getString(), loaded, Math::max);
         return loaded > 0 && loaded >= Math.ceil(max * 0.3);
     }
@@ -287,7 +287,7 @@ final class AiPro {
     private boolean holdFire() {
         Vec3 hot = TeamBlackboard.of(self.getUUID()).thirdPartyTarget;
         if (hot == null) return false;
-        TaczBot.aim(self, true);
+        PgGunOps.aim(self, true);
         brain.lookAt(hot.add(0, 1.3, 0));
         brain.move = Vec3.ZERO;
         brain.holdStill();

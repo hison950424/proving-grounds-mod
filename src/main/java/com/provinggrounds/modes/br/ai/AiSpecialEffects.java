@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.compat.TaczBot;
+import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.Plan15Specials;
 import com.provinggrounds.special.Plan9Specials;
@@ -285,9 +285,9 @@ final class AiSpecialEffects {
     /** 走火詛咒：手上拿著槍就朝目前看的方向開火（射速、飛機上與倒地限制由槍械模組照舊把關）。 */
     private void misfire() {
         if (!has(SpecialRegistry.MISFIRE.get()) || !AiItems.isGun(self.getMainHandItem()) || self.isUsingItem()) return;
-        switch (TaczBot.shoot(self, self.getXRot(), self.getYRot())) {
-            case NEED_DRAW -> TaczBot.draw(self);
-            case NEED_BOLT -> TaczBot.bolt(self);
+        switch (PgGunOps.shoot(self, self.getXRot(), self.getYRot())) {
+            case NEED_DRAW -> PgGunOps.draw(self);
+            case NEED_BOLT -> PgGunOps.bolt(self);
             default -> {}
         }
     }

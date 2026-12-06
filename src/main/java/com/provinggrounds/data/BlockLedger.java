@@ -183,7 +183,7 @@ public class BlockLedger extends SavedData {
 
     /**
      * 計畫書 AE-01：子彈打得穿的原版木柵欄與木柵欄門（#minecraft:wooden_fences、#minecraft:fence_gates，開關都算）。
-     * 子彈那邊由槍械包的 tacz:bullet_ignore 標籤放行；AI 視線（AiSenses.canSee）共用這支，確保打得穿的地方也看得穿。
+     * 子彈那邊由槍械包的 provinggrounds:bullet_ignore 標籤放行；AI 視線（AiSenses.canSee）共用這支，確保打得穿的地方也看得穿。
      * 鐵欄杆與地獄磚柵欄不在這裡。
      */
     public static boolean isBulletPassable(BlockState state) {

@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   3. 扶人、祭壇讀條的中斷：使用物品（補品、投擲物…）、開槍、特殊物品、受傷。
  *
  *   「開門兩次」的原因（讀原版程式確認）：按住使用鍵時原版每 4 tick 會再觸發一次右鍵互動，
- *   TACZ 開鏡也是按住右鍵，所以準星對著門開鏡時門會一直開關；物資箱、墓碑同理會被打開。
+ *   原生槍械 開鏡也是按住右鍵，所以準星對著門開鏡時門會一直開關；物資箱、墓碑同理會被打開。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class InteractEvents {
