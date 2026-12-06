@@ -48,9 +48,18 @@ public final class ClientMeleeGlass {
     private static void trySend(Minecraft mc, boolean heavy) {
         if (mc.player == null || mc.level == null || com.provinggrounds.special.ActionLock.blocksActions(mc.player)) return;
         ItemStack held = mc.player.getMainHandItem();
-        if (!held.is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(held)) return;
+        boolean validTool = heavy
+            ? (held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held))
+            : (held.isEmpty() || (held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held)));
+        if (!validTool) return;
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return;
         if (!BlockLedger.isMeleeBreakable(mc.level.getBlockState(bh.getBlockPos()))) return;
+        double reach = mc.player.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH;
+        var eye = mc.player.getEyePosition();
+        if (!com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(
+                eye.x, eye.y, eye.z, bh.getBlockPos().getX(), bh.getBlockPos().getY(), bh.getBlockPos().getZ(), reach)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now - lastSent < 150) return;
         lastSent = now;

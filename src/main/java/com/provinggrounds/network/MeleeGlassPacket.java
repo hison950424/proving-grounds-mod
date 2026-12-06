@@ -69,9 +69,18 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer p = ctx.get().getSender();
             if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
-            if (!p.getMainHandItem().is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(p.getMainHandItem())) return;
+            var held = p.getMainHandItem();
+            boolean validTool = heavy
+                ? (held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held))
+                : (held.isEmpty() || (held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held)));
+            if (!validTool) return;
             ServerLevel level = p.serverLevel();
-            if (!level.isLoaded(pos) || p.getEyePosition().distanceToSqr(pos.getCenter()) > (p.isCreative() ? 5.5 * 5.5 : 3.2 * 3.2)) return; // 方塊中心：2.25 格＋半格對角
+            double maxReach = p.isCreative()
+                ? 5.5
+                : com.provinggrounds.core.MeleeReach.REACH + com.provinggrounds.core.MeleeReach.NET_SLACK;
+            var eye = p.getEyePosition();
+            if (!level.isLoaded(pos) || !com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(
+                    eye.x, eye.y, eye.z, pos.getX(), pos.getY(), pos.getZ(), maxReach)) return;
             long now = level.getGameTime();
             Long last = LAST.get(p.getUUID());
             int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;

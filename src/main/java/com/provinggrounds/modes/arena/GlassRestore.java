@@ -4,7 +4,7 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.data.BlockLedger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -58,8 +58,9 @@ public final class GlassRestore {
         for (Iterator<Map.Entry<BlockPos, Broken>> it = queue.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<BlockPos, Broken> e = it.next();
             if (now < e.getValue().at) continue;
-            if (!level.getEntitiesOfClass(Player.class, new AABB(e.getKey()), p -> !p.isSpectator()).isEmpty()) {
-                e.getValue().at = now + 20; // 有人站在這格：晚 1 秒
+            if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(e.getKey()),
+                    entity -> entity.isAlive() && !entity.isSpectator()).isEmpty()) {
+                e.getValue().at = now + 20; // 有活體（玩家或 AI）站在這格：晚 1 秒
                 continue;
             }
             restore.accept(e.getKey(), e.getValue().state);

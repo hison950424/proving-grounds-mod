@@ -61,6 +61,22 @@ public final class PgGlassHelper {
         return state.getBlock() instanceof PgTacticalGlassBlock || state.is(breakableGlassTag());
     }
 
+    /**
+     * 計算視線起點到目標方塊 [bx, bx+1] x [by, by+1] x [bz, bz+1] 表面的最短歐氏距離平方是否 <= maxReach^2。
+     * 與近戰 2.25 格規格一致，避免使用方塊中心點造成對角線誤差。
+     */
+    public static boolean isWithinBlockReach(double eyeX, double eyeY, double eyeZ,
+                                             int bx, int by, int bz, double maxReach) {
+        if (maxReach < 0) return false;
+        double cx = Math.max(bx, Math.min(eyeX, bx + 1.0));
+        double cy = Math.max(by, Math.min(eyeY, by + 1.0));
+        double cz = Math.max(bz, Math.min(eyeZ, bz + 1.0));
+        double dx = eyeX - cx;
+        double dy = eyeY - cy;
+        double dz = eyeZ - cz;
+        return dx * dx + dy * dy + dz * dz <= maxReach * maxReach;
+    }
+
     /** 判斷方塊是否可被 /pg migrate_glass 轉換為原生戰術玻璃。 */
     public static boolean isMigratableExternalGlass(@Nullable BlockState state) {
         if (state == null || state.isAir() || state.getBlock() instanceof PgTacticalGlassBlock) return false;

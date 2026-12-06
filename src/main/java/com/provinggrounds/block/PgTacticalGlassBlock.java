@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
 
 /**
@@ -28,6 +29,7 @@ public class PgTacticalGlassBlock extends AbstractGlassBlock {
     private static BlockBehaviour.Properties createProperties(TacticalGlassVariant variant) {
         return BlockBehaviour.Properties.of()
             .mapColor(mapColorOf(variant))
+            .instrument(NoteBlockInstrument.HAT)
             .strength(0.3f)
             .sound(SoundType.GLASS)
             .noOcclusion()
