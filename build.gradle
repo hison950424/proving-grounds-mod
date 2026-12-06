@@ -1,66 +1,60 @@
 plugins {
-    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+    id 'idea'
 }
 
 version = project.mod_version // 唯一來源：gradle.properties 的 mod_version
-group = 'com.provinggrounds'
-archivesBaseName = 'provinggrounds'
+group = project.mod_group_id
 
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(17)
+base {
+    archivesName = project.mod_id
 }
 
-// 原始碼一律以 UTF-8 編譯。Java 17 在繁中 Windows 預設用 CP950，
-// 不指定的話中文字串（設定註解、訊息）會變成亂碼。
+// Minecraft 26.3 使用 Java 25
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// 原始碼一律以 UTF-8 編譯，避免繁中 Windows 預設編碼影響中文字串。
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-minecraft {
-    mappings channel: 'official', version: '1.20.1'
+neoForge {
+    version = project.neo_version
 
     runs {
-        // 外部模組的 Mixin 在開發環境需要重新對應名稱
-        configureEach {
-            // 我們自己的 Mixin（正式 jar 由 manifest 的 MixinConfigs 載入，開發環境要用參數指定）
-            arg '-mixin.config=provinggrounds.mixins.json'
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
         server {
-            workingDirectory project.file('run')
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'debug'
-            mods {
-                provinggrounds {
-                    source sourceSets.main
-                }
-            }
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
-        client {
-            workingDirectory project.file('run')
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'debug'
-            mods {
-                provinggrounds {
-                    source sourceSets.main
-                }
-            }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
         }
     }
 }
 
 repositories {
-    maven { url = 'https://maven.minecraftforge.net' }
+    mavenCentral()
 }
 
 dependencies {
-    minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
-
-    // Mixin 註解（Forge 執行時已內建 Mixin，只有編譯時需要）
-    compileOnly 'org.spongepowered:mixin:0.8.5'
-
-    // 單元測試（例如玩家資料舊存檔遷移與原生引擎驗證）
+    // 單元測試（玩家資料舊存檔遷移、資料元件與原生引擎驗證）
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
@@ -69,6 +63,26 @@ test {
     useJUnitPlatform()
 }
 
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var replaceProperties = [
+        minecraft_version      : minecraft_version,
+        minecraft_version_range: minecraft_version_range,
+        neo_version            : neo_version,
+        mod_id                 : mod_id,
+        mod_name               : mod_name,
+        mod_license            : mod_license,
+        mod_version            : mod_version,
+        mod_authors            : mod_authors,
+        mod_description        : mod_description,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
 jar {
     manifest {
         attributes([
@@ -76,15 +90,14 @@ jar {
             'Specification-Vendor'    : 'provinggrounds',
             'Specification-Version'   : '1',
             'Implementation-Title'    : project.name,
-            'Implementation-Version'  : project.jar.archiveVersion,
+            'Implementation-Version'  : project.version,
             'Implementation-Vendor'   : 'provinggrounds',
-            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
-            'MixinConfigs'            : 'provinggrounds.mixins.json'
+            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
         ])
     }
 }
 
-// ── 計畫書 v0.48.0：禁止任何第三方槍械／戰術模組與裝飾模組引用（獨立商業化打包）──
+// ── 計畫書 v0.48.0 / v0.49.0：禁止任何第三方槍械／戰術模組與裝飾模組引用 ──
 tasks.register('checkGunModIsolation') {
     group = 'verification'
     description = '檢查全專案原始碼與資源檔無任何第三方外部依賴匯入或命名空間殘留'
@@ -109,8 +122,6 @@ tasks.named('check') { dependsOn 'checkGunModIsolation' }
 tasks.named('compileJava') { dependsOn 'checkGunModIsolation' }
 
 // ── 第三份計畫書 C：箱子不再刷近戰武器 ───────────────────────────────────────
-// 戰利品表（data/br/loot_tables 的 pools/ 與 crates/）不可以出現 tags/items/melee.json 裡的物品，
-// 否則建置失敗並列出檔案。玩家開局自帶的近戰武器不受影響（那是程式保留的，不是箱子刷的）。
 tasks.register('checkNoMeleeLoot') {
     group = 'verification'
     description = '檢查戰利品表沒有近戰武器（tags/items/melee.json 的物品）'
@@ -136,3 +147,10 @@ tasks.register('checkNoMeleeLoot') {
 }
 tasks.named('check') { dependsOn 'checkNoMeleeLoot' }
 tasks.named('processResources') { dependsOn 'checkNoMeleeLoot' }
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
