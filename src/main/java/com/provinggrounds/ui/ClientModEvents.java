@@ -71,8 +71,14 @@ public final class ClientModEvents {
 
     @SubscribeEvent
     public static void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-        event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
-            com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new)); // 墓碑畫面
+        event.enqueueWork(() -> {
+            net.minecraft.client.gui.screens.MenuScreens.register(
+                com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new); // 墓碑畫面
+            // [AZ-02] 原生戰術連接玻璃統一註冊 RenderType.cutout()，防止多層玻璃重疊閃爍
+            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_BLOCKS.values().forEach(reg ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(
+                    reg.get(), net.minecraft.client.renderer.RenderType.cutout()));
+        });
         // 降落傘打開時手上的傘包改用看不見的模型（models/item/parachute.json 的 overrides）
         event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
             com.provinggrounds.registry.PGBlocks.PARACHUTE.get(),

@@ -125,6 +125,24 @@ public final class PGBlocks {
         }
     }
 
+    /** [AZ-01] 原生無縫連接戰術玻璃方塊與對應物品（含無色、防眩光與全部 16 種染色）。 */
+    public static final java.util.Map<com.provinggrounds.block.TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS =
+        new java.util.EnumMap<>(com.provinggrounds.block.TacticalGlassVariant.class);
+    public static final java.util.Map<com.provinggrounds.block.TacticalGlassVariant, RegistryObject<Item>> TACTICAL_GLASS_ITEMS =
+        new java.util.EnumMap<>(com.provinggrounds.block.TacticalGlassVariant.class);
+    static {
+        for (com.provinggrounds.block.TacticalGlassVariant v : com.provinggrounds.block.TacticalGlassVariant.values()) {
+            RegistryObject<com.provinggrounds.block.PgTacticalGlassBlock> b = BLOCKS.register(v.id,
+                () -> new com.provinggrounds.block.PgTacticalGlassBlock(v));
+            TACTICAL_GLASS_BLOCKS.put(v, b);
+            TACTICAL_GLASS_ITEMS.put(v, ITEMS.register(v.id, () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+    }
+
+    public static com.provinggrounds.block.PgTacticalGlassBlock tacticalGlass(com.provinggrounds.block.TacticalGlassVariant variant) {
+        return TACTICAL_GLASS_BLOCKS.get(variant).get();
+    }
+
     /** AI 戰術除錯分析儀（管理員專用，只在創造分頁）。 */
     public static final RegistryObject<Item> AI_TACTICAL_ANALYZER =
         ITEMS.register("ai_tactical_analyzer", () -> new com.provinggrounds.item.AiTacticalAnalyzerItem());
@@ -155,6 +173,7 @@ public final class PGBlocks {
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(ARMOR_BATTERY.get());
                 out.accept(REVIVE_CARD.get());
+                TACTICAL_GLASS_ITEMS.values().forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
                 out.accept(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get());
@@ -197,6 +216,9 @@ public final class PGBlocks {
             event.accept(BACKPACK_1);
             event.accept(BACKPACK_2);
             event.accept(BACKPACK_3);
+        }
+        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS || event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) {
+            TACTICAL_GLASS_ITEMS.values().forEach(event::accept);
         }
     }
 }

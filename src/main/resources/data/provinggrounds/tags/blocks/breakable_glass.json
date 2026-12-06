@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "provinggrounds:tactical_clear_glass",
+    "provinggrounds:tactical_tinted_glass",
+    "provinggrounds:tactical_white_glass",
+    "provinggrounds:tactical_light_gray_glass",
+    "provinggrounds:tactical_gray_glass",
+    "provinggrounds:tactical_black_glass",
+    "provinggrounds:tactical_blue_glass",
+    "provinggrounds:tactical_light_blue_glass",
+    "provinggrounds:tactical_cyan_glass",
+    "provinggrounds:tactical_red_glass",
+    "provinggrounds:tactical_orange_glass",
+    "provinggrounds:tactical_yellow_glass",
+    "provinggrounds:tactical_lime_glass",
+    "provinggrounds:tactical_green_glass",
+    "provinggrounds:tactical_purple_glass",
+    "provinggrounds:tactical_magenta_glass",
+    "provinggrounds:tactical_pink_glass",
+    "provinggrounds:tactical_brown_glass"
+  ]
+}

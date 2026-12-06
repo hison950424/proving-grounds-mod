@@ -137,6 +137,23 @@ public class PGCommand {
                         ctx.getSource().sendSuccess(() -> com.provinggrounds.admin.build.BuildingCatalog.undo(p), false);
                         return 1;
                     })))
+                // [AZ-03] 遷移外部 connectedglass 與原版玻璃為 provinggrounds 原生戰術連接玻璃
+                .then(Commands.literal("migrate_glass").requires(OP)
+                    .executes(ctx -> migrateGlass(ctx.getSource(), "256"))
+                    .then(Commands.argument("target", StringArgumentType.word())
+                        .suggests((ctx, b) -> {
+                            b.suggest("256");
+                            b.suggest("512");
+                            b.suggest("loaded");
+                            for (var m : MapRegistry.get(ctx.getSource().getServer()).all()) {
+                                b.suggest("br:" + m.id);
+                            }
+                            for (var a : com.provinggrounds.modes.arena.ArenaMapRegistry.get(ctx.getSource().getServer()).customMaps()) {
+                                b.suggest("arena:" + a.id());
+                            }
+                            return b.buildFuture();
+                        })
+                        .executes(ctx -> migrateGlass(ctx.getSource(), StringArgumentType.getString(ctx, "target")))))
                 // 復原最近一次刪除的浮空文字（與 B10 物品共用同一段程式）
                 .then(Commands.literal("text").requires(OP)
                     .then(Commands.literal("undo").executes(ctx -> {
@@ -162,6 +179,26 @@ public class PGCommand {
         }
         ok(src, "已給予 " + given + " 個管理工具。", false);
         return given;
+    }
+
+    private static int migrateGlass(CommandSourceStack src, String target) {
+        var res = com.provinggrounds.data.GlassMigration.migrateByArg(src.getLevel(), src.getPosition(), target);
+        if (res == null) {
+            fail(src, "無效的遷移範圍：「" + target + "」（支援半徑數字如 256、loaded、br:<id> 或 arena:<id>）。");
+            return 0;
+        }
+        ok(src, "已掃描 " + res.chunksScanned() + " 個區塊，共成功轉換 " + res.convertedCount() + " 塊玻璃方塊為 provinggrounds 原生戰術玻璃。", true);
+        if (!res.perVariant().isEmpty()) {
+            StringBuilder breakdown = new StringBuilder("明細：");
+            res.perVariant().forEach((v, c) -> breakdown.append(v.id).append("×").append(c).append(" "));
+            ok(src, breakdown.toString().trim(), false);
+        }
+        if (!res.unmatchedExternal().isEmpty()) {
+            StringBuilder rem = new StringBuilder("未匹配殘留玻璃（例如玻璃片，需手動確認）：");
+            res.unmatchedExternal().forEach((id, c) -> rem.append(id).append("×").append(c).append(" "));
+            src.sendSuccess(() -> Component.literal(PREFIX + rem.toString().trim()).withStyle(ChatFormatting.YELLOW), false);
+        }
+        return res.convertedCount();
     }
 
     // ═════════════════════════════════════════════════════════════════════════
