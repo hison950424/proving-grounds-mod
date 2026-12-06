@@ -4,8 +4,9 @@
 - MC 1.20.1／Forge 47.3.0（伺服器 47.4.8）／Java 17；ID `provinggrounds`。以下路徑省略 `src/main/java/com/provinggrounds/`。
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
-- 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange
+- 雙端：ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange
 - 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer
+- 原生系統（0.45.0～0.47.0）：原生戰術連接玻璃在 `block/PgTacticalGlassBlock`＋`core/PgGlassHelper`；原生 JSON 槍械與配件引擎在 `gun/`（`PgGunItem`、`PgAttachmentItem`、`PgAmmoItem`、`GunDataHelper`、`GunDefinitionRegistry`、`PgBulletBallistics`、`PgReloadManager`、`PgGunOps`、`PgAttachmentService`），已徹底移除 TACZ 與 ConnectedGlass 依賴；所有槍枝狀態讀寫統一經 `GunDataHelper`。
 
 ## 2. 註冊表
 - 方塊、方塊實體、選單、創造分頁、一般物品：`registry/PGBlocks`
@@ -13,7 +14,7 @@
 
 ## 3. 現有遊戲機制摘要
 - 大逃殺：`modes/BattleRoyaleMode`、`modes/br/`（含排位 RankSystem）。模式分「娛樂」「競技」。
-- AI 敵人：`modes/br/ai/`（大廳名單 `AiRoster`、本體 `AiPlayer`＝假的 ServerPlayer、反透視感知 `AiSenses`、行為 `AiBrain`／`AiCombat`／`AiSupport`／`AiLoot`、特殊道具分類 `AiGadgetEvaluator`（新特殊道具要讓 AI 會用：加進分類並在 `AiSupport.gadget*` 寫時機）、自製尋路 `AiPathfinder`／`AiNavigator`、追擊戰術 `AiTactics`、搶制高點 `AiHighGround`、爆破脫困與救援 `AiBreach`、聽覺 `AISoundEventBus`／`AiHearing`（只給聲音種類與 ±1.5 格的大概位置）、拉扯換點 `AiKite`（門檻 `[battle_royale.ai] kite_hp_threshold_ratio`）、勸架與舔包警戒 `AiThirdParty`、落點 `AiLanding`、三層狀態機在 `AiBrain`（戰略 10 tick／戰術 5 tick／執行每 tick，新行為加進 `tactics` 或 `goals`）、黑板 `AIBlackboard`（鎖定時間、失敗目標黑名單）與小隊 `TeamBlackboard`（原 AiSquad，含交叉火力分工）、尋路排隊 `AiPathScheduler`、10 秒進度看門狗（定點行為要呼叫 `holdStill()`）、依站著人數切換 `SquadMode`（滿編／雙人／獨狼）、交戰熱區 `TeamDangerZoneMap`（`danger_zone_cooldown_seconds`，搜刮、尋路、高點、祭壇都要避開）、倒地報點與清點後才救援 `AiRescue`／`DownedAlertInfo`（附近 20 格無敵、攻擊方向被牆或煙遮住、2.5 秒沒中彈才可扶）、負面狀態 `AiStatus`（lrtactical blind／deafened、暈眩、毒火）、搜刮分兩階段（`LootBuildings` 只給建築與入口，箱子要 14 格內親眼看到，AI 不可掃描物資點座標找箱子）、煙幕彈調整 `compat/SmokeTweaks`＋`ui/ClientSmoke`（[battle_royale.smoke_grenade]：0.5 秒引爆、+3 秒、半徑 +2），AI 煙幕一律 `throwSmoke` 蹲下低拋到自己或倒地隊友身邊、可見目標直瞄不加提前量、彈道資料量自實際子彈（`TaczBot.ballistics`，伺服器 `GlobalBulletSpeedModifier=2`，不可用槍包原始彈速推算）、30 格以上瞄上胸＋點射、兩人以上有指揮官（`TeamBlackboard.leader`，只發布建議用的 `SquadIntent`，不可強制或打斷隊員動作；隊員自己跑戰略層）、落點加權隨機＋`GlobalSquadDropRegistry`（56 格互斥）、空投自第 1 階段結束起每階段抽一次、AI-2 回 20、撤退與掩體點一律過 `zoneSafe`（圈內縮 2 格）、打藥只被敵方實體直接傷害中斷、背包整理與自丟忽略 `AiBag`、數值 `AiTuning`、管理員監控 `AiDebug`＝道具 `ai_debug`／`/pg debug ai`；AI 槍法強度有弱／中／強／惡夢四階（`AiDifficultyResolver`：瞄準部位機率與首發反應時間，不動血量移速；單體覆寫優先於全域）、視野前方 180 度、開箱需 4.5 格內無遮擋且準心對準；觀戰附身按背包鍵唯讀看目標物品 `SpectateInvPacket`；復活牌發光只送同隊存活隊友）；槍與近戰走 `compat/TaczBot`、`compat/LrBot`。AI 程式不可直接讀敵人座標；AI 不寫入玩家永久數據。
+- AI 敵人：`modes/br/ai/`（大廳名單 `AiRoster`、本體 `AiPlayer`＝假的 ServerPlayer、反透視感知 `AiSenses`、行為 `AiBrain`／`AiCombat`／`AiSupport`／`AiLoot`、特殊道具分類 `AiGadgetEvaluator`（新特殊道具要讓 AI 會用：加進分類並在 `AiSupport.gadget*` 寫時機）、自製尋路 `AiPathfinder`／`AiNavigator`、追擊戰術 `AiTactics`、搶制高點 `AiHighGround`、爆破脫困與救援 `AiBreach`、聽覺 `AISoundEventBus`／`AiHearing`（只給聲音種類與 ±1.5 格的大概位置）、拉扯換點 `AiKite`（門檻 `[battle_royale.ai] kite_hp_threshold_ratio`）、勸架與舔包警戒 `AiThirdParty`、落點 `AiLanding`、三層狀態機在 `AiBrain`（戰略 10 tick／戰術 5 tick／執行每 tick，新行為加進 `tactics` 或 `goals`）、黑板 `AIBlackboard`（鎖定時間、失敗目標黑名單）與小隊 `TeamBlackboard`（原 AiSquad，含交叉火力分工）、尋路排隊 `AiPathScheduler`、10 秒進度看門狗（定點行為要呼叫 `holdStill()`）、依站著人數切換 `SquadMode`（滿編／雙人／獨狼）、交戰熱區 `TeamDangerZoneMap`（`danger_zone_cooldown_seconds`，搜刮、尋路、高點、祭壇都要避開）、倒地報點與清點後才救援 `AiRescue`／`DownedAlertInfo`（附近 20 格無敵、攻擊方向被牆或煙遮住、2.5 秒沒中彈才可扶）、負面狀態 `AiStatus`（lrtactical blind／deafened、暈眩、毒火）、搜刮分兩階段（`LootBuildings` 只給建築與入口，箱子要 14 格內親眼看到，AI 不可掃描物資點座標找箱子）、煙幕彈調整 `compat/SmokeTweaks`＋`ui/ClientSmoke`（[battle_royale.smoke_grenade]：0.5 秒引爆、+3 秒、半徑 +2），AI 煙幕一律 `throwSmoke` 蹲下低拋到自己或倒地隊友身邊、可見目標直瞄不加提前量、彈道資料取自 `PgGunOps.ballistics`（讀取原生武器 JSON 的 `muzzle_velocity` 與 `gravity`）、30 格以上瞄上胸＋點射、兩人以上有指揮官（`TeamBlackboard.leader`，只發布建議用的 `SquadIntent`，不可強制或打斷隊員動作；隊員自己跑戰略層）、落點加權隨機＋`GlobalSquadDropRegistry`（56 格互斥）、空投自第 1 階段結束起每階段抽一次、AI-2 回 20、撤退與掩體點一律過 `zoneSafe`（圈內縮 2 格）、打藥只被敵方實體直接傷害中斷、背包整理與自丟忽略 `AiBag`、數值 `AiTuning`、管理員監控 `AiDebug`＝道具 `ai_debug`／`/pg debug ai`；AI 槍法強度有弱／中／強／惡夢四階（`AiDifficultyResolver`：瞄準部位機率與首發反應時間，不動血量移速；單體覆寫優先於全域）、視野前方 180 度、開箱需 4.5 格內無遮擋且準心對準；觀戰附身按背包鍵唯讀看目標物品 `SpectateInvPacket`；復活牌發光只送同隊存活隊友）；槍枝驅動走 `gun/PgGunOps`、近戰走 `compat/LrBot`。AI 程式不可直接讀敵人座標；AI 不寫入玩家永久數據。
 - 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
 - 計畫書 H、I（特殊道具修復）已實作未編譯（進度見 docs/HANDOFF.md 第 5 節）：特殊道具視覺／物理／機制優化；伺服器端攔截 Mixin `InteractSelfMixin`、無人機隱藏 HUD 在 `ClientPlanG`。
 - 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`；模式規則 `DomGear`。
@@ -44,7 +45,7 @@
 - AI 戰鬥架構（0.44.0）：情報層 `ThreatContext`（感官只寫情報）→ 仲裁器 `AiArbitrator` 的 4 個互斥主狀態（撤退打藥／掩體對槍／進攻／警戒架角，鎖定 30～40 tick，重創、跌破撤退血量、無槍貼臉才可插隊）→ 微操副層 `AiMicro`（只改當 tick 的移動與蹲跳，不改目的地）。`AiRetaliate`、`AiSuppression`、`AiAmbush`、`AiPlaybook`、`AiPro`、`AiKite` 只是主狀態的執行者：戰鬥行為加進仲裁器的狀態或變體，不要再往 `tactics` 清單加戰鬥戰術。監控器第二列固定 `[主狀態] | [情報] | [微操]`。數值在 [battle_royale.ai]。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
-- 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；TACZ 只能在 `compat/` 以反射存取。
+- 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；槍枝引擎完全由 `gun/` 與 `data/provinggrounds/{weapons,attachments}/` 驅動（不可引入 `com.tacz`）；`lrtactical` 只能在 `compat/` 以反射存取。
 
 特殊道具（103 種）：
 - 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷。
@@ -61,4 +62,5 @@
 - 新增特殊道具先參考註冊表與現有寫法，不重複掃描無關檔案。
 - Mixin 優先 `@Inject`／`@ModifyVariable`，嚴禁 `@Overwrite`。原版類別不可用 `@Shadow`（無 refmap，正式環境會失效），改用轉型存取。
 - 新增或修改物品後，同步更新 CLAUDE.md 與 GEMINI.md 的第 3 節。
+- **每次版本發布或更新必須完整執行：** 更新 `gradle.properties` 的 `mod_version`、在 `CHANGELOG.md` 最上方補上該版本號與完整更新內容、建立 `v<版本>` Git 標籤，並推送主幹分支與標籤至 GitHub（含建立／更新對應 GitHub Release 並檢附編譯成品）。
 - `.json`／`.mcfunction` 用 UTF-8 無 BOM。接手先讀 `docs/HANDOFF.md`；與另一個 AI 輪流，不切分支、不覆蓋他人未提交修改。

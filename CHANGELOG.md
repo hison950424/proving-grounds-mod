@@ -2,6 +2,36 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.47.0（2026-12-06 更新）
+
+**網路版本 51：單一獨立模組化核心里程碑——以 100% 原創 JSON 驅動槍械與配件引擎徹底取代 `TACZ`，無外掛槍械依賴即可編譯與啟動雙端。**
+
+### 原生 JSON 驅動槍械與配件引擎（取代 TACZ，計畫書 v0.47.0）
+- **Stage 1 — JSON 資料驅動定義層與物品註冊（`47-01` ～ `47-02`）：**
+  - 新增原生物品 `PgGunItem`（`provinggrounds:pg_gun`，耐久條動態顯示彈匣余彈與 Tooltip 戰術資訊）、五大槽位 `PgAttachmentItem`（`pg_scope`、`pg_muzzle`、`pg_grip`、`pg_magazine`、`pg_stock`）與四大彈藥 `PgAmmoItem`（`light_ammo`、`heavy_ammo`、`sniper_ammo`、`shotgun_ammo`），並加入專屬創造模式分頁 `itemGroup.provinggrounds.weapons` 與 15 張原創 `16x16` 像素圖示。
+  - 建立統一封裝層 `GunDataHelper`（隔離 NBT 讀寫細節，為未來 Minecraft `26.x.x` Data Components 升級鋪路）、`GunDefinitionRegistry` 與 `GunJsonReloadListeners`，內建 8 把武器預設 JSON（`m4a1`、`akm`、`mp5`、`vector`、`mk14_ebr`、`awm`、`m870`、`glock19`）與 13 種配件預設 JSON（紅點／`2x`／`4x`／`8x` 瞄具、消音器、補償器、垂直／三角握把、擴容／彈鼓／精密彈匣、雙槍托），並透過 `S2CGunDefinitionsSyncPacket` 於玩家登入與 `/reload` 時同步至全體客戶端。
+- **Stage 2 — 雙端射擊管線、高頻彈道與 APEX 四部位護盾結算（`47-03` ～ `47-04`）：**
+  - `ClientGunInput` + `PgWeaponFireService`：攔截左鍵挖方塊與空揮手臂，實作全自動（`AUTO`）／三連發（`BURST`）／單發（`SEMI`）節拍與 `B` 鍵切換射擊模式、平滑視角後座力、伺服器 RPM 冷卻底線校驗、輪盤／換彈／動作鎖定檢查與消音器音距縮放。
+  - `PgBulletBallistics`：4 子步長拋物線彈道模擬（含首發第 0 步即時命中判定、身法散布連動與距離衰減）；射線經過 `PgGlassHelper.isBreakableTacticalGlass` 原生玻璃時立即紀錄並擊碎穿透（接軌 `15` 秒復原排程）。依目標 AABB 高度比例判定 `HEAD`（`>=0.82`）／`CHEST`（`0.45..0.82`）／`LEGS`（`0.18..0.45`）／`FEET`（`<0.18`），無縫寫入 `ArmorEvents` 與 `EvoShieldSystem` 扣除對應部位護盾並處理溢出穿血，同步傳送 `S2CHitMarkerPacket` 與 `PgHitMarkerHud` 顯示命中色標與音效。
+- **Stage 3 — 雙軌換彈、開鏡 FOV 與 `Z` 鍵配件改裝介面（`47-05` ～ `47-06`）：**
+  - `PgReloadManager`：區分**戰術換彈**（余彈 `> 0`，`tactical_reload_ticks`）與**空倉換彈**（余彈 `== 0`，`empty_reload_ticks`），倒數完成才扣除背包備彈補滿；切槍、按 `Q` 掏出特殊道具、攀爬／飛撲或動作鎖定時立即中斷並保留原剩餘彈藥。
+  - `ClientGunHudAndAds` + `PgAttachmentScreen`：右鍵按住平滑縮放相機 FOV（高倍鏡 `4x`/`8x` 自動繪製十字準線遮罩，持槍右鍵不誤開門箱），即時渲染身法動態散布準心與右下角武器彈藥／換彈 HUD；新增 `R` 鍵換彈與 `Z` 鍵五大槽位快速改裝選單（卸下擴容彈匣時自動將溢出子彈退回背包）。
+- **Stage 4 — 全專案管線切換與清除 `TACZ` 依賴（`47-07` ～ `47-08`）：**
+  - `crates/{low,mid,high,airdrop}.json`、`pools/{general,high,attach}.json`、`shop.json`、`gk.json`、`ArenaClass`、`RespawnKit`、`AirdropLoot`、`LootSimulator`、戰術 AI（`PgGunOps` + `BulletWatch` 槍口火光偵測）與第一人稱附身觀戰系統全面切換至原生槍械 ID 與彈道／換彈管線。
+  - 徹底清除 `build.gradle`、`mods.toml`、`provinggrounds.mixins.json`、資源包與全部 Java 程式碼中的 `com.tacz`／`tacz:` 引用（刪除 9 個舊相容類、8 個 TACZ Mixin 與 `assets/tacz/`），版本號正式更新為 `0.47.0`（產出 `provinggrounds-0.47.0.jar`）。
+
+## 0.45.0（2026-12-06 更新）
+
+**單一模組化 Phase 1：以原創原生無縫連接戰術玻璃取代 `connectedglass`、`supermartijn642corelib` 與 `fusion`，並整合戰術身法與進化護甲體驗。**
+
+### 原生可擊碎無縫連接戰術玻璃（計畫書 AZ）
+- 新增 18 種原創無縫連接玻璃方塊 `PgTacticalGlassBlock`（`tactical_clear_glass`、`tactical_tinted_glass` 及全 16 種染料色），透過去除同類相鄰內部面的 `skipRendering` 與 `RenderType.cutout()` 呈現無邊框落地窗效果，內建 `16x16` 原創像素貼圖。
+- 新增 `PgGlassHelper.isBreakableTacticalGlass` 與 OP 指令 `/pg migrate_glass <半徑 | loaded | br:<id> | arena:<id>>` 無損遷移地圖玻璃；完整支援空手揮拳與 `2.25` 格近戰擊碎、子彈穿透擊碎、`BlockLedger` 回合修復及 `GlassRestore` 活體佔格安全延遲 `15` 秒復原，並徹底移除 `connectedglass`、`supermartijn642corelib`、`fusion` 相關資產與依賴。
+
+### 戰術身法、物品輪盤延遲切換與四部位護甲整合（Phase A/B/C + AV～AY）
+- 牆面窺探／攀爬／貼牆滑行整合（含 `180°` 牆面視角鎖、`5.0s` 懸掛計時、斜角牆面滑行、空白鍵垂直落牆與全方位推牆蹬牆跳）；飛撲前衝與高速攀爬防抖動鏡頭、3D 長方體特效、`Q` 鍵長按預瞄特殊道具。
+- 新增 `PendingWheelSwitchManager` 物品輪盤延遲切換佇列（使用醫療品、護甲電池、投擲物或換彈射擊中選裝不中斷目前動作）；摔落傷害減半並優先扣除靴子護盾；調整部分遊戲規則於非 BR 與大廳體驗一致化。
+
 ## 0.44.0（2026-12-04 更新）
 
 **網路版本 44：伺服器與客戶端要一起換成 0.44.0。截至 `98074c3` 的所有項目皆已完成編譯並通過遊戲內交接實測；下方標記「待重新編譯」者為本次最新改動。**（原 0.43.1 的內容已併入本版。）
