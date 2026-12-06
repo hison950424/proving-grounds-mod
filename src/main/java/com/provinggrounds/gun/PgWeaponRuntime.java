@@ -1,0 +1,93 @@
+package com.provinggrounds.gun;
+
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 檔案: PgWeaponRuntime.java
+ * 目的: 計畫書 v0.47.0 原生槍械雙端即時動作狀態中心（射擊窗口、開鏡進度與換彈中狀態查詢），
+ *   供射速冷卻、輪盤延遲切換鎖定、身法判定與手臂姿勢計算統一讀取。
+ */
+public final class PgWeaponRuntime {
+
+    private static final long SHOOT_ACTIVE_WINDOW_MS = 180L;
+
+    private static final Map<UUID, Long> SERVER_LAST_SHOOT_MS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> SERVER_ADS_UNTIL_MS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Float> SERVER_ADS_PROGRESS = new ConcurrentHashMap<>();
+
+    private static volatile long clientLastShootMs;
+    private static volatile boolean clientTriggerHeld;
+    private static volatile float clientAdsProgress;
+
+    private PgWeaponRuntime() {}
+
+    public static void markShooting(@Nullable LivingEntity shooter) {
+        if (shooter == null) return;
+        long now = System.currentTimeMillis();
+        if (shooter.level().isClientSide) {
+            clientLastShootMs = now;
+        } else {
+            SERVER_LAST_SHOOT_MS.put(shooter.getUUID(), now);
+        }
+    }
+
+    public static boolean isShooting(@Nullable LivingEntity entity) {
+        if (entity == null || !GunDataHelper.isNativeGun(entity.getMainHandItem())) return false;
+        long now = System.currentTimeMillis();
+        if (entity.level().isClientSide) {
+            return clientTriggerHeld || (now - clientLastShootMs) <= SHOOT_ACTIVE_WINDOW_MS;
+        }
+        Long last = SERVER_LAST_SHOOT_MS.get(entity.getUUID());
+        return last != null && (now - last) <= SHOOT_ACTIVE_WINDOW_MS;
+    }
+
+    public static void setClientTriggerHeld(boolean held) {
+        clientTriggerHeld = held;
+    }
+
+    public static void setClientAdsProgress(float progress) {
+        clientAdsProgress = Math.max(0f, Math.min(1f, progress));
+    }
+
+    public static void setServerAdsState(@Nullable LivingEntity entity, boolean aiming) {
+        if (entity == null) return;
+        if (aiming) {
+            SERVER_ADS_UNTIL_MS.put(entity.getUUID(), System.currentTimeMillis() + 300L);
+            SERVER_ADS_PROGRESS.put(entity.getUUID(), 1.0f);
+        } else {
+            SERVER_ADS_UNTIL_MS.remove(entity.getUUID());
+            SERVER_ADS_PROGRESS.remove(entity.getUUID());
+        }
+    }
+
+    public static boolean isServerAds(@Nullable LivingEntity entity) {
+        if (entity == null) return false;
+        Long until = SERVER_ADS_UNTIL_MS.get(entity.getUUID());
+        return until != null && System.currentTimeMillis() <= until;
+    }
+
+    public static float adsProgress(@Nullable LivingEntity entity) {
+        if (entity == null || !GunDataHelper.isNativeGun(entity.getMainHandItem())) return 0f;
+        if (entity.level().isClientSide) return clientAdsProgress;
+        return isServerAds(entity) ? SERVER_ADS_PROGRESS.getOrDefault(entity.getUUID(), 1.0f) : 0f;
+    }
+
+    public static boolean isReloading(@Nullable LivingEntity entity) {
+        if (entity == null) return false;
+        ItemStack held = entity.getMainHandItem();
+        return GunDataHelper.isNativeGun(held) && GunDataHelper.isReloading(held);
+    }
+
+    public static void clearEntity(@Nullable UUID id) {
+        if (id == null) return;
+        SERVER_LAST_SHOOT_MS.remove(id);
+        SERVER_ADS_UNTIL_MS.remove(id);
+        SERVER_ADS_PROGRESS.remove(id);
+    }
+}

@@ -438,5 +438,6 @@
   "item.provinggrounds.attachment.drum_mag": "大容量彈鼓 (+20)",
   "item.provinggrounds.attachment.precision_mag": "精密彈匣 (+3)",
   "item.provinggrounds.attachment.tactical_stock": "戰術穩定槍托",
-  "item.provinggrounds.attachment.lightweight_stock": "輕量化快瞄槍托"
+  "item.provinggrounds.attachment.lightweight_stock": "輕量化快瞄槍托",
+  "key.provinggrounds.fire_mode": "切換射擊模式"
 }

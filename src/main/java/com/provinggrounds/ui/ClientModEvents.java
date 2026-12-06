@@ -53,6 +53,7 @@ public final class ClientModEvents {
         event.registerAboveAll("kill_hud", KillHud.OVERLAY); // 擊殺圖示與擊殺紀錄
         event.registerAboveAll("arena_world_hint", ArenaWorldRenderer.OVERLAY); // 據點箭頭、敵方重生區提示
         event.registerAboveAll("armor_paper_doll", ArmorPaperDollHud.OVERLAY); // Phase 2 左側四部位戰術人形護甲 HUD
+        event.registerAboveAll("pg_hitmarker", PgHitMarkerHud.OVERLAY); // v0.47.0 準心命中標記
         event.registerAboveAll("scoreboard", ScoreboardPanel.OVERLAY); // 戰績面板（Caps Lock）
 
         event.registerAbove(net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.HOTBAR.id(), "special_hotbar", com.provinggrounds.special.client.SpecialHotbar.OVERLAY); // 特殊物品快捷欄
@@ -120,5 +121,6 @@ public final class ClientModEvents {
         event.register(ClientInteract.INTERACT); // 互動（預設 F；計畫書 5）
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）
         event.register(ClientPing.KEY); // 標點（預設 X）
+        event.register(ClientGunInput.CYCLE_FIRE_MODE); // 切換射擊模式（預設 B）
     }
 }

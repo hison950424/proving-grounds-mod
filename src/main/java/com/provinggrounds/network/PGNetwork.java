@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "49"; // 49 = v0.47.0 S2CGunDefinitionsSyncPacket 雙端槍械定義同步
+    private static final String VERSION = "50"; // 50 = v0.47.0 Stage 2 C2SFireWeapon/CycleFireMode & S2CHitMarkerPacket
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -173,6 +173,12 @@ public final class PGNetwork {
             PendingWheelSwitchSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase C [AU-02..04] 輪盤延遲切換佇列同步
         CHANNEL.registerMessage(id++, S2CGunDefinitionsSyncPacket.class, S2CGunDefinitionsSyncPacket::encode, S2CGunDefinitionsSyncPacket::decode,
             S2CGunDefinitionsSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // v0.47.0 Stage 1 JSON 武器／配件定義雙端同步
+        CHANNEL.registerMessage(id++, C2SFireWeaponPacket.class, C2SFireWeaponPacket::encode, C2SFireWeaponPacket::decode,
+            C2SFireWeaponPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 2 開火請求與伺服器校驗
+        CHANNEL.registerMessage(id++, C2SCycleFireModePacket.class, C2SCycleFireModePacket::encode, C2SCycleFireModePacket::decode,
+            C2SCycleFireModePacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 2 切換射擊模式
+        CHANNEL.registerMessage(id++, S2CHitMarkerPacket.class, S2CHitMarkerPacket::encode, S2CHitMarkerPacket::decode,
+            S2CHitMarkerPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // v0.47.0 Stage 2 準心命中回饋封包
 
     }
 

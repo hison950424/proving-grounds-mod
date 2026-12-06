@@ -47,17 +47,23 @@ public class ArmorEvents {
     private record Hit(int bulletId, boolean headshot, long gameTime, @javax.annotation.Nullable EquipmentSlot slot) {}
     private static final Map<Integer, Hit> HITS = new HashMap<>();
 
-    /** TACZ 命中事件（扣血之前）呼叫，記下是否爆頭。 */
+    /** 原本 TACZ 命中事件呼叫紀錄；改為委託內部通用記錄。 */
     public static void recordHit(Entity target, Entity bullet, boolean headshot) {
         long now = target.level().getGameTime();
         if (bullet instanceof net.minecraft.world.entity.projectile.Projectile proj
             && proj.getOwner() instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
-            com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onShotHit(headshot); // 只記錄 AI 的命中率
+            com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onShotHit(headshot);
         }
-        if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != now); // 清掉舊紀錄
+        if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != now);
         net.minecraft.world.phys.Vec3 v = bullet.getDeltaMovement();
         EquipmentSlot slot = com.provinggrounds.core.Hitbox.armorSlotHit(target, bullet.position().subtract(v), bullet.position().add(v));
         HITS.put(target.getId(), new Hit(bullet.getId(), headshot, now, slot));
+    }
+
+    /** v0.47.0 原生彈道命中前寫入四部位與爆頭資訊（bulletId = -1 代表原生射線結算）。 */
+    public static void recordNativeHit(int targetId, EquipmentSlot slot, boolean headshot, long gameTime) {
+        if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != gameTime);
+        HITS.put(targetId, new Hit(-1, headshot, gameTime, slot));
     }
 
     /** 判斷這次傷害是否由 APEX 護盾系統接管（排除虛空、/kill 與摔落）。 */
@@ -87,7 +93,7 @@ public class ArmorEvents {
         Hit hit = HITS.get(target.getId());
         if (hit == null || hit.gameTime() != target.level().getGameTime()) return null;
         Entity direct = source.getDirectEntity();
-        if (direct != null && direct.getId() != hit.bulletId()) return null;
+        if (hit.bulletId() >= 0 && direct != null && direct.getId() != hit.bulletId()) return null;
         return hit.slot();
     }
 
@@ -99,7 +105,7 @@ public class ArmorEvents {
         Hit hit = HITS.get(target.getId());
         if (hit == null || hit.gameTime() != target.level().getGameTime()) return null;
         Entity direct = source.getDirectEntity();
-        if (direct != null && direct.getId() != hit.bulletId()) return null;
+        if (hit.bulletId() >= 0 && direct != null && direct.getId() != hit.bulletId()) return null;
         return hit.headshot();
     }
 

@@ -164,6 +164,10 @@ public final class PendingWheelSwitchManager {
         SERVER_PENDING.clear();
     }
 
+    public static boolean hasPending(@Nullable UUID playerId) {
+        return playerId != null && SERVER_PENDING.containsKey(playerId);
+    }
+
     // ── AU-03 伺服器生命週期與異常狀態即時清理 ─────────────────────────────
 
     @SubscribeEvent

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "provinggrounds:bullet",
     { "id": "#tacz:bullets", "required": false }
   ]
 }

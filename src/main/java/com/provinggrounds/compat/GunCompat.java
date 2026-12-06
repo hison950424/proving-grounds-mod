@@ -31,44 +31,71 @@ public final class GunCompat {
 
     private GunCompat() {}
 
-    /** 是不是槍械配件；沒有槍械模組時一律 false。 */
+    /** 是不是槍械配件；優先判斷原生 PgAttachmentItem，其次才查外部適配層。 */
     public static boolean isAttachment(net.minecraft.world.item.ItemStack stack) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeAttachment(stack)) return true;
         return active != null && active.isAttachment(stack);
     }
 
     /** 這把槍能不能裝這個配件；沒有槍械模組時一律 false。 */
     public static boolean canAttach(net.minecraft.world.item.ItemStack gun, net.minecraft.world.item.ItemStack attachment) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(gun) && com.provinggrounds.gun.GunDataHelper.isNativeAttachment(attachment)) {
+            var w = com.provinggrounds.gun.GunDataHelper.resolveWeapon(gun);
+            String aid = com.provinggrounds.gun.GunDataHelper.getAttachmentItemId(attachment);
+            var ad = aid == null ? null : com.provinggrounds.gun.GunDefinitionRegistry.getAttachment(aid);
+            return w != null && ad != null && w.isAttachmentAllowed(ad.slot(), ad.id());
+        }
         return active != null && active.canAttach(gun, attachment);
     }
 
-    /** 配件的部位（SCOPE、EXTENDED_MAG…）；查不到回傳 null。 */
+    /** 配件的部位（SCOPE、MUZZLE、GRIP、MAGAZINE、STOCK）；查不到回傳 null。 */
     @javax.annotation.Nullable
     public static String attachmentType(net.minecraft.world.item.ItemStack attachment) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeAttachment(attachment)
+                && attachment.getItem() instanceof com.provinggrounds.gun.PgAttachmentItem pgAtt) {
+            return pgAtt.slot().name();
+        }
         return active == null ? null : active.attachmentType(attachment);
     }
 
     /** 配件 ID；查不到回傳 null。 */
     @javax.annotation.Nullable
     public static String attachmentId(net.minecraft.world.item.ItemStack attachment) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeAttachment(attachment)) {
+            return com.provinggrounds.gun.GunDataHelper.getAttachmentItemId(attachment);
+        }
         return active == null ? null : active.attachmentId(attachment);
     }
 
     /** 槍上某部位目前裝的配件 ID；空著回傳空字串，查不到回傳 null。 */
     @javax.annotation.Nullable
     public static String installedAttachmentId(net.minecraft.world.item.ItemStack gun, String type) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(gun)) {
+            var slot = com.provinggrounds.gun.AttachmentSlot.fromString(type);
+            if (slot == null) return null;
+            String id = com.provinggrounds.gun.GunDataHelper.getAttachment(gun, slot);
+            return id == null ? "" : id;
+        }
         return active == null || gun.isEmpty() ? null : active.installedAttachmentId(gun, type);
     }
 
     /** 這把槍一個彈匣的容量；查不到回傳 0。 */
     public static int magazineSize(net.minecraft.world.item.ItemStack gun) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(gun)) {
+            return com.provinggrounds.gun.GunDataHelper.getMaxMagazine(gun);
+        }
         if (active == null || gun.isEmpty()) return 0;
         var id = active.gunId(gun);
         var stats = id == null ? null : active.gunStats(id);
         return stats == null ? 0 : stats.magazine();
     }
 
-    /** 物品的槍械分類；沒有槍械模組時一律 NONE。 */
+    /** 物品的槍械分類；優先識別原生 PgGunItem。 */
     public static GunClass classify(net.minecraft.world.item.ItemStack stack) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
+            var def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
+            return (def != null && def.category().isSidearm()) ? GunClass.PISTOL : GunClass.LARGE;
+        }
         return active == null ? GunClass.NONE : active.classify(stack);
     }
 
@@ -80,23 +107,72 @@ public final class GunCompat {
     }
 
     @javax.annotation.Nullable
-    public static String gunType(net.minecraft.world.item.ItemStack stack) { return active == null ? null : active.gunType(stack); }
+    public static String gunType(net.minecraft.world.item.ItemStack stack) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
+            var def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
+            return def == null ? null : def.category().key;
+        }
+        return active == null ? null : active.gunType(stack);
+    }
 
-    public static java.util.List<net.minecraft.resources.ResourceLocation> gunsOfType(String type) { return active == null ? java.util.List.of() : active.gunsOfType(type); }
+    public static java.util.List<net.minecraft.resources.ResourceLocation> gunsOfType(String type) {
+        if (active != null) return active.gunsOfType(type);
+        java.util.List<net.minecraft.resources.ResourceLocation> out = new java.util.ArrayList<>();
+        for (var w : com.provinggrounds.gun.GunDefinitionRegistry.allWeapons()) {
+            if (type == null || type.equalsIgnoreCase(w.category().key) || type.equalsIgnoreCase(w.category().name())) {
+                out.add(new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, w.id()));
+            }
+        }
+        return out;
+    }
 
-    public static java.util.Set<String> allGunIds() { return active == null ? java.util.Set.of() : active.allGunIds(); }
+    public static java.util.Set<String> allGunIds() {
+        if (active != null) return active.allGunIds();
+        return com.provinggrounds.gun.GunDefinitionRegistry.weaponMap().keySet();
+    }
 
-    public static net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.ResourceLocation id) { return active == null ? net.minecraft.world.item.ItemStack.EMPTY : active.createGun(id); }
+    public static net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.ResourceLocation id) {
+        if (id != null && ProvingGroundsMod.MOD_ID.equals(id.getNamespace())) {
+            return com.provinggrounds.gun.GunDataHelper.createGunStack(id.getPath(), false);
+        }
+        return active == null ? net.minecraft.world.item.ItemStack.EMPTY : active.createGun(id);
+    }
 
     /** 上好子彈的槍（團隊死鬥／佔點／槍王之王發槍用）。 */
-    public static net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.ResourceLocation id, @javax.annotation.Nullable String fireMode) { return active == null ? net.minecraft.world.item.ItemStack.EMPTY : active.createLoadedGun(id, fireMode); }
+    public static net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.ResourceLocation id, @javax.annotation.Nullable String fireMode) {
+        if (id != null && ProvingGroundsMod.MOD_ID.equals(id.getNamespace())) {
+            var st = com.provinggrounds.gun.GunDataHelper.createGunStack(id.getPath(), true);
+            if (fireMode != null && !fireMode.isBlank()) {
+                try { com.provinggrounds.gun.GunDataHelper.setFireMode(st, com.provinggrounds.gun.FireMode.fromString(fireMode)); } catch (IllegalArgumentException ignored) {}
+            }
+            return st;
+        }
+        return active == null ? net.minecraft.world.item.ItemStack.EMPTY : active.createLoadedGun(id, fireMode);
+    }
 
     /** 把槍裝滿子彈（不是槍就不做事）。 */
-    public static void fillAmmo(net.minecraft.world.item.ItemStack gun) { if (active != null) active.fillAmmo(gun); }
+    public static void fillAmmo(net.minecraft.world.item.ItemStack gun) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(gun)) {
+            int max = com.provinggrounds.gun.GunDataHelper.getMaxMagazine(gun);
+            if (max > 0) com.provinggrounds.gun.GunDataHelper.setAmmoCount(gun, max);
+            return;
+        }
+        if (active != null) active.fillAmmo(gun);
+    }
 
     /** 這把槍有沒有裝消音器；沒有槍械模組時一律 false。 */
     public static boolean isSilenced(net.minecraft.world.item.ItemStack gun) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(gun)) {
+            String muzzle = com.provinggrounds.gun.GunDataHelper.getAttachment(gun, com.provinggrounds.gun.AttachmentSlot.MUZZLE);
+            return muzzle != null && muzzle.contains("suppressor");
+        }
         return active != null && !gun.isEmpty() && active.isSilenced(gun);
+    }
+
+    /** 原生槍械射擊事件廣播給既有的監聽器（AU-01 / 音效衰減等）。 */
+    public static void notifyNativeShoot(@javax.annotation.Nullable net.minecraft.world.entity.LivingEntity shooter) {
+        if (shooter == null) return;
+        for (var l : SHOOT_LISTENERS) l.accept(shooter);
     }
 
     /** 這把槍經過槍械平衡後的實際數值（面板顯示用）；不是槍或算不出來回傳 null。 */
@@ -106,9 +182,13 @@ public final class GunCompat {
         return id == null ? null : com.provinggrounds.core.GunBalance.describe(id, active.gunStats(id));
     }
 
-    /** 槍的 ID；沒有槍械模組或不是槍時回傳 null。 */
+    /** 槍的 ID；原生槍支優先回傳 provinggrounds:<id>。 */
     @javax.annotation.Nullable
     public static net.minecraft.resources.ResourceLocation gunId(net.minecraft.world.item.ItemStack stack) {
+        if (com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
+            String id = com.provinggrounds.gun.GunDataHelper.getGunId(stack);
+            return id == null ? null : new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, id);
+        }
         return active == null ? null : active.gunId(stack);
     }
 
@@ -134,6 +214,7 @@ public final class GunCompat {
     /** 是否正在持續開火（按住板機連射或剛觸發射擊間隔內）。 */
     public static boolean isShooting(@javax.annotation.Nullable net.minecraft.world.entity.LivingEntity e) {
         if (e == null || !holdsGun(e)) return false;
+        if (com.provinggrounds.gun.PgWeaponRuntime.isShooting(e)) return true;
         long now = System.currentTimeMillis();
         if (e.level().isClientSide) {
             java.util.function.Predicate<net.minecraft.world.entity.LivingEntity> pred = clientTriggerHeld;
@@ -145,7 +226,11 @@ public final class GunCompat {
     }
 
     public static void clearShootState(java.util.UUID id) {
-        if (id != null) SERVER_LAST_SHOOT_MS.remove(id);
+        if (id != null) {
+            SERVER_LAST_SHOOT_MS.remove(id);
+            com.provinggrounds.gun.PgWeaponRuntime.clearEntity(id);
+            com.provinggrounds.gun.PgWeaponFireService.clearEntity(id);
+        }
     }
 
     /** 主手拿的是不是槍。 */
@@ -153,12 +238,16 @@ public final class GunCompat {
         return classify(e.getMainHandItem()) != GunClass.NONE;
     }
 
-    /** 實體目前的開鏡進度（0 = 腰射、1 = 完全開鏡；沒有槍械模組時一律 0）。 */
+    /** 實體目前的換彈與開鏡進度（同時相容原生槍械與外部適配層）。 */
     public static boolean isReloading(net.minecraft.world.entity.LivingEntity e) {
+        if (com.provinggrounds.gun.PgWeaponRuntime.isReloading(e)) return true;
         return active != null && active.isReloading(e);
     }
 
     public static float aimProgress(net.minecraft.world.entity.LivingEntity e) {
+        if (e != null && com.provinggrounds.gun.GunDataHelper.isNativeGun(e.getMainHandItem())) {
+            return com.provinggrounds.gun.PgWeaponRuntime.adsProgress(e);
+        }
         return active == null ? 0f : active.aimProgress(e);
     }
 
