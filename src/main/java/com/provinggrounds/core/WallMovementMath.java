@@ -83,10 +83,13 @@ public final class WallMovementMath {
     public static final double TACTICAL_GRAVITY_MULTIPLIER = 1.5;
     public static final double TACTICAL_EXTRA_GRAVITY = VANILLA_GRAVITY * (TACTICAL_GRAVITY_MULTIPLIER - 1.0); // 0.04
 
-    /** [AT-04] 蹬牆跳軌道與動畫常數：抬升 1.0 格、平地最大距離 2.5 格、最小向外偏折 35°、標準 3 格高推牆動畫 8 ticks。 */
+    /** [AT-04] / [AY-04] 蹬牆跳軌道與動畫常數：抬升 1.0 格、平地最大距離 2.5 格、貼牆滑行式離牆法線偏移 +0.04 blocks/tick、固定 8 ticks 推牆動畫。 */
     public static final double WALL_JUMP_TARGET_HEIGHT = 1.0;
     public static final double WALL_JUMP_TARGET_DISTANCE = 2.5;
     public static final double WALL_JUMP_DEFLECT_MIN_DEG = 35.0;
+    public static final double WALL_JUMP_SKIM_NORMAL_SPEED = 0.04;
+    public static final double WALL_JUMP_SKIM_MAX_DOT = Math.sin(Math.toRadians(12.0));
+    public static final int WALL_INPUT_STABILITY_TICKS = 3;
     public static final int WALL_JUMP_ANIM_TICKS = 8;
     public static final double WALL_JUMP_INITIAL_VY = solveInitialVyForHeight(WALL_JUMP_TARGET_HEIGHT, TACTICAL_EXTRA_GRAVITY);
     public static final double WALL_JUMP_FLAT_AIR_TICKS = simulateFlatAirTicks(WALL_JUMP_INITIAL_VY, TACTICAL_EXTRA_GRAVITY);
@@ -269,12 +272,12 @@ public final class WallMovementMath {
     }
 
     /**
-     * [AT-04] 依「玩家當前視角朝向 (LookYaw)」與移動鍵輸入計算蹬牆跳水平單位方向：
-     * - 視角看向左側並按前進 (W) -> 往左方彈射；按 A/D/S 亦依當前 LookYaw 映射。
-     * - 若目標向量朝向牆體內部（或與牆面夾角小於 35°），沿牆面外法線向外偏折至少 35°。
+     * [AT-04] / [AY-04] 依「玩家當前 180° 廣角視角朝向 (LookYaw)」與全方向鍵輸入計算蹬牆跳水平速度向量 (blocks/tick)：
+     * - 朝牆外／斜後方移動：直接依目標單位向量 × WALL_JUMP_HORIZ_SPEED 彈射。
+     * - 視角朝牆內或極度貼近牆面斜前方：進行無損牆面外切線投影（完整保留 2.5 格切線距離）＋離牆外法線 +0.04 blocks/tick 防摩擦偏移。
      */
-    public static HorizontalDir resolveWallJumpDirection(float lookYaw, float strafe, float fwd,
-                                                         double wallOutwardX, double wallOutwardZ) {
+    public static HorizontalDir resolveWallJumpVelocity(float lookYaw, float strafe, float fwd,
+                                                        double wallOutwardX, double wallOutwardZ) {
         double nLen = Math.hypot(wallOutwardX, wallOutwardZ);
         double nx = nLen > 1.0e-6 ? wallOutwardX / nLen : 0.0;
         double nz = nLen > 1.0e-6 ? wallOutwardZ / nLen : 1.0;
@@ -289,24 +292,83 @@ public final class WallMovementMath {
         double dz = rawLen > 1.0e-4 ? rawZ / rawLen : nz;
 
         double dotOut = dx * nx + dz * nz;
-        double minDotOut = Math.sin(Math.toRadians(WALL_JUMP_DEFLECT_MIN_DEG));
-        if (dotOut >= minDotOut) {
-            return new HorizontalDir(dx, dz);
+        if (dotOut >= WALL_JUMP_SKIM_MAX_DOT) {
+            return new HorizontalDir(dx * WALL_JUMP_HORIZ_SPEED, dz * WALL_JUMP_HORIZ_SPEED);
         }
 
         double tx = dx - dotOut * nx;
         double tz = dz - dotOut * nz;
         double tLen = Math.hypot(tx, tz);
         if (tLen < 1.0e-4) {
-            return new HorizontalDir(nx, nz);
+            return new HorizontalDir(nx * WALL_JUMP_HORIZ_SPEED, nz * WALL_JUMP_HORIZ_SPEED);
         }
         double ux = tx / tLen;
         double uz = tz / tLen;
-        double cos35 = Math.cos(Math.toRadians(WALL_JUMP_DEFLECT_MIN_DEG));
-        double outX = ux * cos35 + nx * minDotOut;
-        double outZ = uz * cos35 + nz * minDotOut;
-        double outLen = Math.hypot(outX, outZ);
-        return outLen > 1.0e-6 ? new HorizontalDir(outX / outLen, outZ / outLen) : new HorizontalDir(nx, nz);
+        return new HorizontalDir(
+            ux * WALL_JUMP_HORIZ_SPEED + nx * WALL_JUMP_SKIM_NORMAL_SPEED,
+            uz * WALL_JUMP_HORIZ_SPEED + nz * WALL_JUMP_SKIM_NORMAL_SPEED);
+    }
+
+    /** 依 {@link #resolveWallJumpVelocity} 回傳正規化蹬牆跳水平單位方向。 */
+    public static HorizontalDir resolveWallJumpDirection(float lookYaw, float strafe, float fwd,
+                                                         double wallOutwardX, double wallOutwardZ) {
+        HorizontalDir vel = resolveWallJumpVelocity(lookYaw, strafe, fwd, wallOutwardX, wallOutwardZ);
+        double len = Math.hypot(vel.x(), vel.z());
+        if (len < 1.0e-6) {
+            double nLen = Math.hypot(wallOutwardX, wallOutwardZ);
+            return nLen > 1.0e-6 ? new HorizontalDir(wallOutwardX / nLen, wallOutwardZ / nLen) : new HorizontalDir(0.0, 1.0);
+        }
+        return new HorizontalDir(vel.x() / len, vel.z() / len);
+    }
+
+    /**
+     * [AY-06] 牆面身法按鍵邊緣觸發隔離閘（Anti-Misfire Input Gate）：
+     *   1. 進入身法或切換身法型態的 Tick 0 記錄當下已按住的所有按鍵（heldFromBeforeState）。
+     *   2. 被鎖定按鍵必須先真正放開後才能重新按下觸發；只接受全新上升沿（!wasDown && isDown）。
+     *   3. 進入後前 3 ticks（150ms）內暫緩接收脫離／蹬牆跳指令，確保貼牆位置與相機穩定。
+     */
+    public static final class WallInputGate {
+        public static final int KEY_W     = 1;
+        public static final int KEY_S     = 1 << 1;
+        public static final int KEY_A     = 1 << 2;
+        public static final int KEY_D     = 1 << 3;
+        public static final int KEY_MOVE_MASK = KEY_W | KEY_S | KEY_A | KEY_D;
+        public static final int KEY_SPACE = 1 << 4;
+
+        private boolean active;
+        private int stateToken = -1;
+        private int stateTicks;
+        private int heldMask;
+        private int prevDownMask;
+
+        public void reset(int currentDownMask) {
+            active = false;
+            stateToken = -1;
+            stateTicks = 0;
+            heldMask = 0;
+            prevDownMask = currentDownMask;
+        }
+
+        /** 更新當前 tick 狀態並回傳允許觸發動作的新按下上升沿按鍵遮罩。 */
+        public int step(boolean inWallState, int token, int nowDownMask) {
+            if (!inWallState) {
+                reset(nowDownMask);
+                return 0;
+            }
+            if (!active || token != stateToken) {
+                active = true;
+                stateToken = token;
+                stateTicks = 0;
+                heldMask = nowDownMask;
+                prevDownMask = nowDownMask;
+                return 0;
+            }
+            heldMask &= nowDownMask;
+            int risingMask = nowDownMask & ~prevDownMask & ~heldMask;
+            prevDownMask = nowDownMask;
+            stateTicks++;
+            return stateTicks >= WALL_INPUT_STABILITY_TICKS ? risingMask : 0;
+        }
     }
 
     /** 模擬原版 LivingEntity.travel 垂直整合（發射 tick 設初速，後續每 tick 扣 extraGravity，travel 扣 0.08 再 ×0.98）的最高點高度。 */

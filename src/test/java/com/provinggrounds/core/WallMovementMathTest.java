@@ -138,27 +138,57 @@ class WallMovementMathTest {
     }
 
     @Test
-    void wallJumpDirectionMapsRelativeToLookYawAndDeflectsOutOfWallByThirtyFiveDegrees() {
-        double minOutZ = Math.sin(Math.toRadians(35.0));
+    void wallJumpVelocitySupportsOmnidirectionalAndTangentWallSkimProjection() {
+        // 牆面在北側（外法線朝南 +Z）：視角看向西北斜前方 (+110°, wx ≈ -0.94, wz ≈ -0.34) 並按 W，
+        // 屬撞牆／貼牆切線角度，應沿牆面外切線 (-X) 無損投影保留 2.5 格切線滑行並疊加 +0.04 blocks/tick 離牆法線分離
+        WallMovementMath.HorizontalDir skimLeft = WallMovementMath.resolveWallJumpVelocity(110.0f, 0.0f, 1.0f, 0.0, 1.0);
+        assertEquals(-WallMovementMath.WALL_JUMP_HORIZ_SPEED, skimLeft.x(), 1e-6);
+        assertEquals(WallMovementMath.WALL_JUMP_SKIM_NORMAL_SPEED, skimLeft.z(), 1e-6);
+        double airTicks = WallMovementMath.simulateFlatAirTicks(
+            WallMovementMath.WALL_JUMP_INITIAL_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
+        assertEquals(2.5, Math.abs(skimLeft.x()) * airTicks, 0.02, "貼牆滑行式蹬牆跳必須完整保留 2.5 格切線距離");
 
-        // 牆面在北側（外法線朝南 +Z）：視角看向左前方 (+110° 西北) 並按 W，應朝左方彈出且至少向外偏折 35°
-        WallMovementMath.HorizontalDir lookLeftW = WallMovementMath.resolveWallJumpDirection(110.0f, 0.0f, 1.0f, 0.0, 1.0);
-        assertTrue(lookLeftW.x() < -0.75, "看向左側按 W 應朝左(-X)彈出，x=" + lookLeftW.x());
-        assertEquals(minOutZ, lookLeftW.z(), 1e-4, "朝牆內向量應沿牆面法線向外偏折至少 35°");
+        // 視角看向東北 (-110°) 並按 W，應沿東側外切線 (+X) 無損滑行＋+0.04 法線分離
+        WallMovementMath.HorizontalDir skimRight = WallMovementMath.resolveWallJumpVelocity(-110.0f, 0.0f, 1.0f, 0.0, 1.0);
+        assertEquals(WallMovementMath.WALL_JUMP_HORIZ_SPEED, skimRight.x(), 1e-6);
+        assertEquals(WallMovementMath.WALL_JUMP_SKIM_NORMAL_SPEED, skimRight.z(), 1e-6);
 
-        // 視角看向右前方 (-110° 東北) 並按 W，應朝右(+X)彈出且至少向外偏折 35°
-        WallMovementMath.HorizontalDir lookRightW = WallMovementMath.resolveWallJumpDirection(-110.0f, 0.0f, 1.0f, 0.0, 1.0);
-        assertTrue(lookRightW.x() > 0.75, "看向右側按 W 應朝右(+X)彈出，x=" + lookRightW.x());
-        assertEquals(minOutZ, lookRightW.z(), 1e-4);
-
-        // 面朝北 (180°) 按 S（後退）應筆直遠離牆面 (+Z)
+        // 面朝北 (180°) 按 S（後退）或按下斜外方移動鍵應純粹全向遠離牆面 (+Z)
         WallMovementMath.HorizontalDir straightBack = WallMovementMath.resolveWallJumpDirection(180.0f, 0.0f, -1.0f, 0.0, 1.0);
         assertEquals(0.0, straightBack.x(), 1e-4);
         assertEquals(1.0, straightBack.z(), 1e-4);
 
-        // 視角看向左前方 (+110°) 並按 A（自身左側）方向已遠離牆體 >35°，應保留原 LookYaw 相對方向
         WallMovementMath.HorizontalDir lookLeftA = WallMovementMath.resolveWallJumpDirection(110.0f, 1.0f, 0.0f, 0.0, 1.0);
-        assertTrue(lookLeftA.z() > 0.85, "自身側向遠離牆體方向應維持原始映射");
+        assertTrue(lookLeftA.z() > 0.85, "自身側向遠離牆體方向應完整保留全向映射");
+    }
+
+    @Test
+    void wallInputGateEnforcesHeldKeySnapshotRisingEdgeAndThreeTickBuffer() {
+        WallMovementMath.WallInputGate gate = new WallMovementMath.WallInputGate();
+        int heldBoth = WallMovementMath.WallInputGate.KEY_W | WallMovementMath.WallInputGate.KEY_SPACE;
+
+        // Tick 0 進入身法時 W 與 Space 已按住：記錄 heldFromBeforeState 且不觸發
+        assertEquals(0, gate.step(true, 3, heldBoth));
+        // 持續按住超過 3 ticks 依然絕對不觸發（防起跳殘留輸入誤觸）
+        assertEquals(0, gate.step(true, 3, heldBoth));
+        assertEquals(0, gate.step(true, 3, heldBoth));
+        assertEquals(0, gate.step(true, 3, heldBoth));
+
+        // 玩家放開 W 但仍按住 Space -> 解鎖 W、維持鎖住 Space
+        assertEquals(0, gate.step(true, 3, WallMovementMath.WallInputGate.KEY_SPACE));
+        // 重新按下 W（全新上升沿且 >= 3 ticks 緩衝）-> 正式觸發蹬牆跳
+        int trigW = gate.step(true, 3, WallMovementMath.WallInputGate.KEY_W | WallMovementMath.WallInputGate.KEY_SPACE);
+        assertEquals(WallMovementMath.WallInputGate.KEY_W, trigW);
+        // 該次過程中仍未放開的 Space 絕不能在途中觸發掉落
+        assertEquals(0, trigW & WallMovementMath.WallInputGate.KEY_SPACE);
+
+        // 測試 3 ticks 穩定緩衝：進牆僅 1 tick 時立刻放開又按下方向鍵仍應先被緩衝擋下
+        WallMovementMath.WallInputGate fresh = new WallMovementMath.WallInputGate();
+        assertEquals(0, fresh.step(true, 4, 0)); // tick 0
+        assertEquals(0, fresh.step(true, 4, WallMovementMath.WallInputGate.KEY_D)); // tick 1 < 3 -> 暫緩
+        assertEquals(0, fresh.step(true, 4, 0)); // tick 2 放開
+        assertEquals(WallMovementMath.WallInputGate.KEY_D,
+            fresh.step(true, 4, WallMovementMath.WallInputGate.KEY_D)); // tick 3 >= 3 且為全新上升沿 -> 觸發
     }
 
     @Test

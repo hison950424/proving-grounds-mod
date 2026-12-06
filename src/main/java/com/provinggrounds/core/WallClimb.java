@@ -1173,10 +1173,10 @@ public final class WallClimb {
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), target.yaw(), 0, SLIDE_TICKS, KIND_SLIDE));
     }
 
-    /** 窺探或貼牆滑行主動按跳躍鬆手（設定自由落體鎖定直到落地／入水／抓梯子，並抑制寬容吸附 15 ticks）。 */
+    /** [AY-05] 窺探、攀爬（未完成前）或貼牆滑行中按空白鍵垂直鬆手（設定自由落體鎖定直到落地／入水／抓梯子，並抑制寬容吸附 15 ticks）。 */
     public static void dropWithFreeFallLock(ServerPlayer p) {
         ClimbState s = SERVER_ACTIVE.get(p.getUUID());
-        if (s != null && (s.peek() || s.slide())) {
+        if (s != null) {
             SERVER_FREE_FALL_LOCKED.add(p.getUUID());
             SERVER_TOLERANCE_SUPPRESS_UNTIL.put(p.getUUID(),
                 p.serverLevel().getGameTime() + WallMovementMath.RELEASE_TOLERANCE_COOLDOWN_TICKS);
@@ -1213,17 +1213,20 @@ public final class WallClimb {
         SERVER_EDGE_MEMORY.remove(id);
     }
 
-    /** AT-04：伺服器端於窺探／攀爬未完成前／貼牆滑行時執行蹬牆跳（2.5 格、1.0 格高、1.5x 重力、固定 3 格推牆動畫、無自由落體鎖）。 */
+    /** [AT-04] / [AY-04] 伺服器端於窺探／攀爬未完成前／貼牆滑行時執行全向（含貼牆滑行式）蹬牆跳。 */
     public static boolean startWallJumpServer(ServerPlayer p, float lookYaw, float strafe, float fwd) {
         ClimbState s = SERVER_ACTIVE.remove(p.getUUID());
         if (s == null || !Float.isFinite(lookYaw) || !Float.isFinite(strafe) || !Float.isFinite(fwd)) return false;
         ServerLevel level = p.serverLevel();
         WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
-        WallMovementMath.HorizontalDir dir = WallMovementMath.resolveWallJumpDirection(
+        WallMovementMath.HorizontalDir vel = WallMovementMath.resolveWallJumpVelocity(
             lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
 
-        double vx = dir.x() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
-        double vz = dir.z() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+        double vx = vel.x();
+        double vz = vel.z();
+        double vLen = Math.hypot(vx, vz);
+        double dirX = vLen > 1.0e-6 ? vx / vLen : wn.normalX();
+        double dirZ = vLen > 1.0e-6 ? vz / vLen : wn.normalZ();
         clearPostClimbCrouch(p);
         SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
         SERVER_COOLDOWN.remove(p.getUUID());
@@ -1236,8 +1239,8 @@ public final class WallClimb {
         level.playSound(null, p.getX(), p.getY(), p.getZ(),
             SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.55f, 1.15f);
         Vec3 start = p.position();
-        Vec3 targetHint = start.add(dir.x() * WallMovementMath.WALL_JUMP_TARGET_DISTANCE,
-            WallMovementMath.WALL_JUMP_TARGET_HEIGHT, dir.z() * WallMovementMath.WALL_JUMP_TARGET_DISTANCE);
+        Vec3 targetHint = start.add(dirX * WallMovementMath.WALL_JUMP_TARGET_DISTANCE,
+            WallMovementMath.WALL_JUMP_TARGET_HEIGHT, dirZ * WallMovementMath.WALL_JUMP_TARGET_DISTANCE);
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, targetHint, s.yaw, 0, WALL_JUMP_ANIM_TICKS, KIND_WALL_JUMP));
         return true;
     }
@@ -1675,16 +1678,22 @@ public final class WallClimb {
         return s != null ? s.tick : -1;
     }
 
-    /** 客戶端：AT-04 於窺探／攀爬未完成前／貼牆滑行時觸發蹬牆跳（不設自由落體鎖、可空中連鎖）。 */
+    /** 客戶端當前本地牆面身法型態（未處於本地身法時回傳 -1）。 */
+    public static int clientActiveKind(int entityId) {
+        ClimbState s = CLIENT_ACTIVE.get(entityId);
+        return (s != null && s.local) ? s.kind : -1;
+    }
+
+    /** 客戶端：AT-04 / AY-04 於窺探／攀爬未完成前／貼牆滑行時觸發全向（含貼牆滑行式）蹬牆跳。 */
     public static boolean triggerWallJumpClientLocal(Player localPlayer, float lookYaw, float strafe, float fwd) {
         ClimbState s = CLIENT_ACTIVE.remove(localPlayer.getId());
         if (s == null || !s.local) return false;
         WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
-        WallMovementMath.HorizontalDir dir = WallMovementMath.resolveWallJumpDirection(
+        WallMovementMath.HorizontalDir vel = WallMovementMath.resolveWallJumpVelocity(
             lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
 
-        double vx = dir.x() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
-        double vz = dir.z() * WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+        double vx = vel.x();
+        double vz = vel.z();
         clientFreeFallLocked = false;
         clientCooldownUntilMs = 0L;
         clientJumpFlight = new WallJumpFlight(s.wallPos, vx, vz);
@@ -1737,15 +1746,15 @@ public final class WallClimb {
         return true;
     }
 
-    /** 客戶端：窺探或貼牆滑行中按跳躍鍵鬆手——設定自由落體鎖定與 15 tick 寬容抑制並鬆手掉落（無水平推力）。 */
+    /** [AY-05] 客戶端：窺探、攀爬（未完成前）或貼牆滑行中按跳躍鍵垂直鬆手自由落體——設定自由落體鎖與 15 tick 寬容抑制（無水平推力）。 */
     public static boolean dropClientLocal(Player localPlayer) {
         ClimbState s = CLIENT_ACTIVE.get(localPlayer.getId());
-        if (s == null || !s.local || (!s.peek() && !s.slide())) return false;
+        if (s == null || !s.local) return false;
         CLIENT_ACTIVE.remove(localPlayer.getId());
         clientFreeFallLocked = true;
         long now = System.currentTimeMillis();
         clientToleranceSuppressUntilMs = now + WallMovementMath.RELEASE_TOLERANCE_COOLDOWN_TICKS * 50L;
-        clientCooldownUntilMs = now + (s.peek() ? PEEK_COOLDOWN_TICKS : SLIDE_COOLDOWN_TICKS) * 50L;
+        clientCooldownUntilMs = now + (s.peek() ? PEEK_COOLDOWN_TICKS : s.slide() ? SLIDE_COOLDOWN_TICKS : COOLDOWN_TICKS) * 50L;
         localPlayer.setDeltaMovement(Vec3.ZERO);
         localPlayer.fallDistance = 0.0f;
         return true;

@@ -75,7 +75,9 @@ public final class ClientWallClimb {
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_NONE);
     }
 
-    private static boolean jumpWas, forwardWas, backWas, leftWas, rightWas;
+    private static boolean jumpWas;
+    private static final com.provinggrounds.core.WallMovementMath.WallInputGate WALL_INPUT_GATE =
+        new com.provinggrounds.core.WallMovementMath.WallInputGate();
     private static Field fMainHeight, fOMainHeight, fOffHeight, fOOffHeight;
     private static boolean heightFieldsReady, heightFieldsFailed;
     private ClientWallClimb() {}
@@ -89,19 +91,15 @@ public final class ClientWallClimb {
         boolean jumpPressed = jumpDown && !jumpWas;
         jumpWas = jumpDown;
 
+        boolean forwardDown = mc.screen == null && mc.options.keyUp.isDown();
         boolean backDown = mc.screen == null && mc.options.keyDown.isDown();
         boolean leftDown = mc.screen == null && mc.options.keyLeft.isDown();
         boolean rightDown = mc.screen == null && mc.options.keyRight.isDown();
-        boolean backPressed = backDown && !backWas;
-        boolean leftPressed = leftDown && !leftWas;
-        boolean rightPressed = rightDown && !rightWas;
-        backWas = backDown;
-        leftWas = leftDown;
-        rightWas = rightDown;
-
-        boolean forwardDown = mc.screen == null && mc.options.keyUp.isDown();
-        boolean forwardPressed = forwardDown && !forwardWas;
-        forwardWas = forwardDown;
+        int nowMask = (forwardDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_W : 0)
+            | (backDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S : 0)
+            | (leftDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_A : 0)
+            | (rightDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_D : 0)
+            | (jumpDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE : 0);
 
         var in = event.getInput();
         WallClimb.clearFreeFallIfLanded(p);
@@ -109,14 +107,28 @@ public final class ClientWallClimb {
             WallClimb.clearPostClimbCrouch(p);
         }
 
-        if (WallClimb.isPeeking(p)) {
+        // [AY-04] / [AY-05] / [AY-06] 窺探、攀爬未完成前或貼牆滑行共用：
+        // Tick 0 鎖定按住未放的舊按鍵 + 3 ticks 緩衝；必須重新按下才觸發 Space 垂直自由落體或 W/A/S/D 全向蹬牆跳
+        int activeKind = WallClimb.clientActiveKind(p.getId());
+        if (activeKind >= 0) {
             WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
-            if (jumpPressed) {
-                if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
-            } else if (forwardPressed || backPressed || leftPressed || rightPressed) {
-                float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
-                float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
+            int risingMask = WALL_INPUT_GATE.step(true, activeKind, nowMask);
+            if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0) {
+                if (WallClimb.dropClientLocal(p)) {
+                    PGNetwork.sendToServer(WallClimbPacket.drop());
+                    WALL_INPUT_GATE.reset(nowMask);
+                }
+            } else if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_MOVE_MASK) != 0) {
+                float fwd = ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_W) != 0 ? 1.0f : 0.0f)
+                    - ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S) != 0 ? 1.0f : 0.0f);
+                float strafe = ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_A) != 0 ? 1.0f : 0.0f)
+                    - ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_D) != 0 ? 1.0f : 0.0f);
+                if (fwd == 0.0f && strafe == 0.0f) {
+                    fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
+                    strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
+                }
                 if (triggerWallJump(p, strafe, fwd)) {
+                    WALL_INPUT_GATE.reset(nowMask);
                     in.forwardImpulse = 0.0f;
                     in.leftImpulse = 0.0f;
                     in.jumping = false;
@@ -131,50 +143,7 @@ public final class ClientWallClimb {
             if (p.isUsingItem()) p.stopUsingItem();
             return;
         }
-        if (WallClimb.isSliding(p)) {
-            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
-            if (jumpPressed) {
-                if (WallClimb.dropClientLocal(p)) PGNetwork.sendToServer(WallClimbPacket.drop());
-            } else if (forwardPressed || backPressed || leftPressed || rightPressed) {
-                float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
-                float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
-                if (triggerWallJump(p, strafe, fwd)) {
-                    in.forwardImpulse = 0.0f;
-                    in.leftImpulse = 0.0f;
-                    in.jumping = false;
-                    in.shiftKeyDown = false;
-                    return;
-                }
-            }
-            in.forwardImpulse = 0.0f;
-            in.leftImpulse = 0.0f;
-            in.jumping = false;
-            in.shiftKeyDown = false;
-            if (p.isUsingItem()) p.stopUsingItem();
-            return;
-        }
-        if (WallClimb.isClientClimbing(p.getId())) {
-            WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
-            boolean jumpInput = forwardPressed || backPressed || leftPressed || rightPressed
-                || (backDown && WallClimb.clientClimbTick(p.getId()) >= 2);
-            if (jumpInput) {
-                float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
-                float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
-                if (triggerWallJump(p, strafe, fwd)) {
-                    in.forwardImpulse = 0.0f;
-                    in.leftImpulse = 0.0f;
-                    in.jumping = false;
-                    in.shiftKeyDown = false;
-                    return;
-                }
-            }
-            in.forwardImpulse = 0.0f;
-            in.leftImpulse = 0.0f;
-            in.jumping = false;
-            in.shiftKeyDown = false;
-            if (p.isUsingItem()) p.stopUsingItem();
-            return;
-        }
+        WALL_INPUT_GATE.step(false, -1, nowMask);
 
         boolean lockFlightSteer = WallClimb.isWallJumping(p) || com.provinggrounds.client.ClientDiveData.diving();
         if (lockFlightSteer) {
@@ -187,7 +156,7 @@ public final class ClientWallClimb {
         if (com.provinggrounds.client.ClientDiveData.diving()) return;
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
 
-        // AT-03：滯空下降貼近 >= 3.5 格實心牆面時，自動觸發貼牆滑行
+        // AT-03 / AY-03：滯空下降貼近 >= 3.5 格實心牆或 45° < θ <= 75° 斜角可攀牆體時，自動觸發貼牆滑行
         WallClimb.ClimbTarget slideTarget = WallClimb.findWallSlideTarget(p);
         if (slideTarget != null) {
             in.forwardImpulse = 0.0f;
@@ -195,6 +164,7 @@ public final class ClientWallClimb {
             in.jumping = false;
             in.shiftKeyDown = false;
             WallClimb.startClientLocal(p, slideTarget);
+            WALL_INPUT_GATE.step(true, slideTarget.kind(), nowMask);
             ClientGunAim.cancelForClimb(p);
             PGNetwork.sendToServer(WallClimbPacket.slide(slideTarget.wallPos(), p.getYRot()));
             return;
@@ -208,6 +178,7 @@ public final class ClientWallClimb {
 
         in.jumping = false;
         WallClimb.startClientLocal(p, target);
+        WALL_INPUT_GATE.step(true, target.kind(), nowMask);
         ClientGunAim.cancelForClimb(p);
         if (target.kind() == WallClimb.KIND_SLIDE) {
             PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
@@ -416,10 +387,7 @@ public final class ClientWallClimb {
         if (event.phase != TickEvent.Phase.END) return;
         if (mc.level == null) {
             jumpWas = false;
-            forwardWas = false;
-            backWas = false;
-            leftWas = false;
-            rightWas = false;
+            WALL_INPUT_GATE.reset(0);
             return;
         }
         WallClimb.tickRemoteClients(mc.player != null ? mc.player.getId() : -1, mc.player);
