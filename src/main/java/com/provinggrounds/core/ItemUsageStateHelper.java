@@ -53,6 +53,9 @@ public final class ItemUsageStateHelper {
             if (isThrowableItem(active)) return ActiveUsageKind.THROWABLE_CHARGE;
             return ActiveUsageKind.OTHER_CHANNEL;
         }
+        if (com.provinggrounds.special.SpecialPreviewManager.isPinPulled(entity)) {
+            return ActiveUsageKind.THROWABLE_CHARGE;
+        }
         if (GunCompat.isReloading(entity) || GunCompat.isShooting(entity)) {
             return ActiveUsageKind.GUN_ACTION;
         }
@@ -97,6 +100,9 @@ public final class ItemUsageStateHelper {
         if (entity == null) return ItemStack.EMPTY;
         if (entity.isUsingItem() && !entity.getUseItem().isEmpty()) {
             return entity.getUseItem();
+        }
+        if (com.provinggrounds.special.SpecialPreviewManager.isPinPulled(entity) && entity instanceof Player pl) {
+            return com.provinggrounds.special.SpecialSlot.get(pl);
         }
         if (GunCompat.isReloading(entity) || GunCompat.isShooting(entity)) {
             return entity.getItemInHand(InteractionHand.MAIN_HAND);

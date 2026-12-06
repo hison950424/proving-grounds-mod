@@ -12,13 +12,17 @@ import java.util.function.Supplier;
  */
 public record SpecialUsePacket(byte action) {
 
-    public static final byte ACTION_KEY = 0;
-    public static final byte ACTION_CANCEL = 1;
-    public static final byte ACTION_CONFIRM = 2;
+    public static final byte ACTION_KEY        = 0;
+    public static final byte ACTION_CANCEL     = 1;
+    public static final byte ACTION_CONFIRM    = 2;
+    public static final byte ACTION_PIN_START  = 3;
+    public static final byte ACTION_PIN_CANCEL = 4;
 
     public static SpecialUsePacket key() { return new SpecialUsePacket(ACTION_KEY); }
     public static SpecialUsePacket cancel() { return new SpecialUsePacket(ACTION_CANCEL); }
     public static SpecialUsePacket confirm() { return new SpecialUsePacket(ACTION_CONFIRM); }
+    public static SpecialUsePacket pinStart() { return new SpecialUsePacket(ACTION_PIN_START); }
+    public static SpecialUsePacket pinCancel() { return new SpecialUsePacket(ACTION_PIN_CANCEL); }
 
     public void encode(FriendlyByteBuf buf) { buf.writeByte(action); }
 

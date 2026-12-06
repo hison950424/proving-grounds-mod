@@ -62,6 +62,13 @@ public final class VenueCombat {
         return v != null && ("training".equals(v.id()) || v.has("practice"));
     }
 
+    /** [AY-08] 大廳／訓練場／跑酷等非 PvP 安全練習場維持摔落無傷，PvP 迷你死鬥與正式對戰模式啟用減半摔傷。 */
+    public static boolean isSafePracticeFall(ServerPlayer p) {
+        if (!free(p)) return false;
+        Venue v = VenueManager.current(p);
+        return v == null || !v.has("pvp");
+    }
+
     public static boolean inDeathmatch(ServerPlayer p) {
         if (!free(p)) return false;
         Venue v = VenueManager.current(p);

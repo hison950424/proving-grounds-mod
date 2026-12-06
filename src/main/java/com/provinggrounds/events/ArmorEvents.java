@@ -72,7 +72,7 @@ public class ArmorEvents {
         LivingEntity target = event.getEntity();
         if (target.level().isClientSide || event.getAmount() <= 0) return;
 
-        EquipmentSlot slot = lookupSlot(target, source);
+        EquipmentSlot slot = source.is(DamageTypeTags.IS_FALL) ? EquipmentSlot.FEET : lookupSlot(target, source);
         if (slot == null && !com.provinggrounds.core.EvoShieldSystem.isDistributedDamage(source)) {
             Boolean headshot = lookupHeadshot(target, source);
             slot = Boolean.TRUE.equals(headshot) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST;

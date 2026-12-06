@@ -54,11 +54,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: SpecialPreviewClient.java
- * 目的: 計畫書 AX-03（只在客戶端）準心指定類特殊道具二段式手持預瞄與 3D 長方體範圍預覽：
- *   1. 按一次特殊道具鍵（Q）不消耗道具，進入特殊欄位手持預瞄，第一／三人稱手部皆實際顯示該道具模型；
- *   2. 預瞄期間允許滑鼠滾輪或數字鍵 1～9 隨時切回一般武器／物品欄並立刻取消預瞄（0 延遲反打）；
- *   3. 每幀於準心目標／拋物落點渲染六面封閉 3D 長方體範圍特效（合法青綠色、非法／超距紅色）；
- *   4. 再次按下特殊道具鍵且位置合法時送出確認封包正式施放並自動切回原武器。
+ * 目的: 計畫書 AX-03 / AY-09（只在客戶端）特殊道具「Q 鍵拿取／收起 → 滑鼠右鍵施放」與 3D 長方體範圍預覽：
+ *   1. 按一次特殊道具鍵（Q）拿取至特殊欄位手持，第一／三人稱手部皆實際顯示該道具模型；再按一次 Q 收起切回原武器。
+ *   2. 準心指定／部署／牆體／投擲類道具手持時於目標處渲染六面封閉 3D 長方體範圍特效（合法青綠色、非法／超距紅色）。
+ *   3. 持握期間允許滑鼠滾輪或數字鍵 1～9 隨時切回一般武器並立刻取消；點擊左鍵不誤擊、右鍵（不開門箱）依類型執行施放或長按拔銷鬆手丟出。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class SpecialPreviewClient {
@@ -68,6 +67,7 @@ public final class SpecialPreviewClient {
 
     private static volatile @Nullable SpecialType localPreviewType;
     private static volatile int savedReturnSlot = -1;
+    private static volatile boolean pinPulled;
     private static final Map<Integer, SpecialType> REMOTE_PREVIEWS = new ConcurrentHashMap<>();
 
     static {
@@ -76,12 +76,17 @@ public final class SpecialPreviewClient {
             if (p.isLocalPlayer() && localPreviewType != null) return localPreviewType;
             return REMOTE_PREVIEWS.get(p.getId());
         });
+        SpecialPreviewManager.setClientPinProvider(p -> p != null && p.isLocalPlayer() && pinPulled);
     }
 
     private SpecialPreviewClient() {}
 
     public static boolean isLocalPreviewing() {
         return localPreviewType != null;
+    }
+
+    public static boolean isPinPulled() {
+        return localPreviewType != null && pinPulled;
     }
 
     @Nullable
@@ -101,6 +106,7 @@ public final class SpecialPreviewClient {
 
     public static void clear() {
         localPreviewType = null;
+        pinPulled = false;
         savedReturnSlot = -1;
         REMOTE_PREVIEWS.clear();
     }
@@ -115,6 +121,7 @@ public final class SpecialPreviewClient {
         if (mc.player != null && mc.player.getId() == entityId) {
             if (t == null) {
                 localPreviewType = null;
+                pinPulled = false;
                 if (SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) && mc.player.getInventory().selected != savedReturnSlot) {
                     mc.player.getInventory().selected = savedReturnSlot;
                 }
@@ -123,25 +130,26 @@ public final class SpecialPreviewClient {
                 if (localPreviewType == null) {
                     savedReturnSlot = SpecialPreviewSpec.isNormalHotbarSlot(mc.player.getInventory().selected)
                         ? mc.player.getInventory().selected : 0;
+                    pinPulled = false;
                 }
                 localPreviewType = t;
             }
         }
     }
 
-    /** 按下特殊道具使用鍵（預設 Q）時統一分流：進入預瞄／確認施放／非預瞄類即時使用。 */
+    /** [AY-09] 按下特殊道具鍵（預設 Q）：拿取道具至特殊欄位手持（已拿取再按 Q 則收起切回原武器；跟進動作直接觸發）。 */
     public static void handleUseKey(LocalPlayer p) {
         if (p == null) return;
         if (localPreviewType == null) {
             ItemStack stack = SpecialSlot.get(p);
             SpecialType type = SpecialItem.typeOf(stack);
-            int usesLeft = SpecialItem.usesLeft(stack);
             boolean shield = holdingShield(p);
             boolean drone = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
-            if (SpecialPreviewSpec.requiresAimPreview(type, usesLeft, SpecialHotbar.pearlFlying, shield, drone)) {
+            if (SpecialPreviewSpec.canHoldWithUseKey(type, SpecialHotbar.pearlFlying, shield, drone)) {
                 savedReturnSlot = SpecialPreviewSpec.isNormalHotbarSlot(p.getInventory().selected)
                     ? p.getInventory().selected : 0;
                 localPreviewType = type;
+                pinPulled = false;
                 REMOTE_PREVIEWS.put(p.getId(), type);
                 ClientGunAim.cancelForClimb(p);
                 p.stopUsingItem();
@@ -151,12 +159,41 @@ public final class SpecialPreviewClient {
             PGNetwork.sendToServer(SpecialUsePacket.key());
             return;
         }
+        // 已拿取在手中時，再按 Q ＝ 收起特殊道具並切回原先武器
+        int ret = SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : p.getInventory().selected;
+        cancelFromClient(p, ret);
+    }
 
-        PreviewResult res = computePreview(p, localPreviewType);
-        if (!res.valid()) {
-            p.displayClientMessage(Component.literal("目標位置超出射程或不合法").withStyle(ChatFormatting.RED), true);
-            p.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), 0.7f, 0.75f);
+    /** [AY-09] 滑鼠右鍵施放入口（瞬發／準心指定／部署點擊立即施放；投擲類長按拔銷鬆手丟出）。 */
+    private static void handleRightUsePress(LocalPlayer p) {
+        if (p == null || localPreviewType == null) return;
+        ItemStack stack = SpecialSlot.get(p);
+        int usesLeft = SpecialItem.usesLeft(stack);
+        if (SpecialPreviewSpec.isThrowableSpecial(localPreviewType, usesLeft, SpecialHotbar.pearlFlying)) {
+            if (!pinPulled) {
+                pinPulled = true;
+                p.playSound(SoundEvents.LEVER_CLICK, 0.55f, 1.45f);
+                PGNetwork.sendToServer(SpecialUsePacket.pinStart());
+            }
             return;
+        }
+        confirmRightClickUse(p);
+    }
+
+    private static void confirmRightClickUse(LocalPlayer p) {
+        if (p == null || localPreviewType == null) return;
+        pinPulled = false;
+        ItemStack stack = SpecialSlot.get(p);
+        int usesLeft = SpecialItem.usesLeft(stack);
+        if (SpecialPreviewSpec.requiresAimPreview(localPreviewType, usesLeft, SpecialHotbar.pearlFlying, holdingShield(p),
+            p.hasEffect(SpecialRegistry.DRONE_CTRL.get()))) {
+            PreviewResult res = computePreview(p, localPreviewType);
+            if (!res.valid()) {
+                p.displayClientMessage(Component.literal("目標位置超出射程或不合法").withStyle(ChatFormatting.RED), true);
+                p.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), 0.7f, 0.75f);
+                PGNetwork.sendToServer(SpecialUsePacket.pinCancel());
+                return;
+            }
         }
         PGNetwork.sendToServer(SpecialUsePacket.confirm());
         int ret = savedReturnSlot;
@@ -171,6 +208,7 @@ public final class SpecialPreviewClient {
     private static void cancelFromClient(LocalPlayer p, int targetHotbarSlot) {
         if (localPreviewType == null) return;
         localPreviewType = null;
+        pinPulled = false;
         savedReturnSlot = -1;
         if (p != null) {
             REMOTE_PREVIEWS.remove(p.getId());
@@ -183,7 +221,7 @@ public final class SpecialPreviewClient {
         }
     }
 
-    // ── 單向解鎖輸入攔截：預瞄中可用滾輪或 1～9 切回一般武器並立刻取消 ──
+    // ── 單向解鎖與右鍵施放／拔銷輸入攔截 ──
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
@@ -197,28 +235,52 @@ public final class SpecialPreviewClient {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onKeyInput(InputEvent.Key event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || localPreviewType == null || event.getAction() != GLFW.GLFW_PRESS) return;
-        for (int i = 0; i < 9; i++) {
-            if (mc.options.keyHotbarSlots[i].matches(event.getKey(), event.getScanCode())) {
-                cancelFromClient(mc.player, i);
-                return;
+        if (mc.screen != null || mc.player == null || localPreviewType == null) return;
+        if (event.getAction() == GLFW.GLFW_PRESS) {
+            for (int i = 0; i < 9; i++) {
+                if (mc.options.keyHotbarSlots[i].matches(event.getKey(), event.getScanCode())) {
+                    cancelFromClient(mc.player, i);
+                    return;
+                }
             }
+            if (mc.options.keyUse.matches(event.getKey(), event.getScanCode())) {
+                while (mc.options.keyUse.consumeClick()) {}
+                handleRightUsePress(mc.player);
+            }
+        } else if (event.getAction() == GLFW.GLFW_RELEASE && pinPulled
+            && mc.options.keyUse.matches(event.getKey(), event.getScanCode())) {
+            while (mc.options.keyUse.consumeClick()) {}
+            confirmRightClickUse(mc.player);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseButtonPre(InputEvent.MouseButton.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || localPreviewType == null || event.getAction() != GLFW.GLFW_PRESS) return;
-        for (int i = 0; i < 9; i++) {
-            if (mc.options.keyHotbarSlots[i].matchesMouse(event.getButton())) {
-                cancelFromClient(mc.player, i);
+        if (mc.screen != null || mc.player == null || localPreviewType == null) return;
+        if (event.getAction() == GLFW.GLFW_PRESS) {
+            for (int i = 0; i < 9; i++) {
+                if (mc.options.keyHotbarSlots[i].matchesMouse(event.getButton())) {
+                    cancelFromClient(mc.player, i);
+                    return;
+                }
+            }
+            if (mc.options.keyAttack.matchesMouse(event.getButton())) {
+                event.setCanceled(true);
+                while (mc.options.keyAttack.consumeClick()) {}
                 return;
             }
-        }
-        // 預瞄持握道具期間阻擋左鍵開火／攻擊與右鍵開鏡
-        if (mc.options.keyAttack.matchesMouse(event.getButton()) || mc.options.keyUse.matchesMouse(event.getButton())) {
+            if (mc.options.keyUse.matchesMouse(event.getButton())) {
+                event.setCanceled(true);
+                while (mc.options.keyUse.consumeClick()) {}
+                handleRightUsePress(mc.player);
+                return;
+            }
+        } else if (event.getAction() == GLFW.GLFW_RELEASE && pinPulled
+            && mc.options.keyUse.matchesMouse(event.getButton())) {
             event.setCanceled(true);
+            while (mc.options.keyUse.consumeClick()) {}
+            confirmRightClickUse(mc.player);
         }
     }
 
@@ -240,6 +302,11 @@ public final class SpecialPreviewClient {
         SpecialType held = SpecialItem.typeOf(SpecialSlot.get(p));
         if (!p.isAlive() || p.isSpectator() || held != localPreviewType) {
             cancelFromClient(p, SpecialPreviewSpec.isNormalHotbarSlot(savedReturnSlot) ? savedReturnSlot : p.getInventory().selected);
+            return;
+        }
+        while (mc.options.keyUse.consumeClick()) {}
+        if (pinPulled && !mc.options.keyUse.isDown() && mc.screen == null) {
+            confirmRightClickUse(p);
         }
     }
 
@@ -261,8 +328,10 @@ public final class SpecialPreviewClient {
         boolean right = p.getMainArm() == HumanoidArm.RIGHT;
         float side = right ? 1.0f : -1.0f;
         float bob = Mth.sin((p.tickCount + event.getPartialTick()) * 0.14f) * 0.012f;
+        float cockY = pinPulled ? 0.08f : 0.0f;
+        float cockZ = pinPulled ? 0.06f : 0.0f;
         ps.pushPose();
-        ps.translate(side * 0.50f, -0.44f + bob, -0.68f);
+        ps.translate(side * 0.50f, -0.44f + bob + cockY, -0.68f + cockZ);
         ps.scale(0.85f, 0.85f, 0.85f);
         mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(
             p, stack,
@@ -279,6 +348,11 @@ public final class SpecialPreviewClient {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) return;
+        int usesLeft = SpecialItem.usesLeft(SpecialSlot.get(p));
+        if (!SpecialPreviewSpec.requiresAimPreview(localPreviewType, usesLeft, SpecialHotbar.pearlFlying,
+            holdingShield(p), p.hasEffect(SpecialRegistry.DRONE_CTRL.get()))) {
+            return;
+        }
 
         PreviewResult res = computePreview(p, localPreviewType);
         float r = res.valid() ? 0.16f : 0.94f;

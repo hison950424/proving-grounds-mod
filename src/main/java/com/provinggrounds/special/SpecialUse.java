@@ -82,6 +82,14 @@ public final class SpecialUse {
             SpecialPreviewManager.cancelPreview(p, false);
             return;
         }
+        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_PIN_START) {
+            SpecialPreviewManager.setPinPulled(p, true);
+            return;
+        }
+        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_PIN_CANCEL) {
+            SpecialPreviewManager.setPinPulled(p, false);
+            return;
+        }
         if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_CONFIRM) {
             handleKeyOrConfirm(p, true);
             return;
@@ -130,25 +138,35 @@ public final class SpecialUse {
         if (type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null) cooldown = 3; // 引爆不用等冷卻
         if (last != null && now - last < cooldown) return;
 
-        // AX-03：準心指定類特殊道具第一次按 Q 先進入特殊欄位手持預瞄（不消耗次數），第二次按 Q 正式施放並還原武器
-        int usesLeft = SpecialItem.usesLeft(stack);
-        boolean needsPreview = SpecialPreviewSpec.requiresAimPreview(
-            type, usesLeft, false, KnockbackShield.active(p), p.hasEffect(SpecialRegistry.DRONE_CTRL.get()));
-        if (!confirmPreview && needsPreview && SpecialPreviewManager.serverPreviewType(p.getUUID()) == null) {
-            SpecialPreviewManager.startPreview(p, type);
-            return;
+        // [AY-09] Q 鍵拿取／再次按 Q 收起（不施放），改由滑鼠右鍵 (ACTION_CONFIRM) 正式施放
+        boolean shieldActive = KnockbackShield.active(p);
+        boolean droneActive = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
+        boolean holdingInSpecial = SpecialPreviewManager.serverPreviewType(p.getUUID()) != null;
+        if (!confirmPreview) {
+            if (holdingInSpecial) {
+                SpecialPreviewManager.cancelPreview(p, true);
+                return;
+            }
+            if (SpecialPreviewSpec.canHoldWithUseKey(type, false, shieldActive, droneActive)) {
+                SpecialPreviewManager.startPreview(p, type);
+                return;
+            }
         }
 
         keepItem = false;
         consumeAll = false;
         boolean detonating = type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null; // 要在使用前判斷
-        if (!use(p, type)) return;
+        if (!use(p, type)) {
+            SpecialPreviewManager.setPinPulled(p, false);
+            return;
+        }
         LAST_USE.put(p.getUUID(), now);
         int returnSlot = SpecialPreviewManager.completeAndConsumeReturnSlot(p);
         if (SpecialPreviewSpec.isNormalHotbarSlot(returnSlot)) {
             p.getInventory().selected = returnSlot;
             p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(returnSlot));
         }
+        com.provinggrounds.core.PendingWheelSwitchManager.tryExecuteReadyFromClient(p);
         if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
             if (!keepItem && !consumeAll && type.maxUses() > 1) {
                 int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);

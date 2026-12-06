@@ -74,12 +74,23 @@ public final class SpecialHotbar {
         }
         String key = ClientSpecial.USE_KEY.getTranslatedKeyMessage().getString();
         String hint = null;
-        if (previewing) hint = "[" + key + "] 確認施放 (滾輪/1~9取消)";
+        if (previewing) {
+            int usesLeft = com.provinggrounds.special.SpecialItem.usesLeft(stack);
+            boolean throwable = com.provinggrounds.special.SpecialPreviewSpec.isThrowableSpecial(
+                SpecialPreviewClient.localPreviewType(), usesLeft, pearlFlying);
+            if (throwable) {
+                hint = SpecialPreviewClient.isPinPulled()
+                    ? "鬆開右鍵丟出 (" + key + "收起/滾輪取消)"
+                    : "[右鍵] 長按拔銷 (" + key + "收起)";
+            } else {
+                hint = "[右鍵] 施放 (" + key + "收起/滾輪切回)";
+            }
+        }
         else if (holdingShield(p)) hint = "[" + key + "] 衝撞";
         else if (pearlFlying) hint = "[" + key + "] 傳送";
         else if (cd == 1) hint = "下回合可用";
         else if (cd > 1) hint = "冷卻剩 " + cd + " 回合";
-        else if (!stack.isEmpty()) hint = "[" + key + "] 使用";
+        else if (!stack.isEmpty()) hint = "[" + key + "] 拿取";
         if (hint == null) return;
         g.pose().pushPose();
         float s = 0.75f;

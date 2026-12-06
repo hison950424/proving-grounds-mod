@@ -626,7 +626,7 @@ public class GuideBookScreen extends Screen {
             new GuideCard("互動鍵（" + interactKey + "）與特殊道具（" + specialKey + "）", "開箱・救援・技能", List.of(
                 "• " + interactKey + "（互動鍵）：準星指著物資箱開箱、對倒地隊友扶起、對復活祭壇復活隊友。",
                 "• 團隊模式倒地放棄：在團隊死鬥／佔點倒地時，長按 " + interactKey + " 3 秒可選擇直接放棄死亡並進入重生。",
-                "• " + specialKey + "（使用特殊道具）：一次點擊進入兩段式準心預覽並手舉道具顯示 3D 作用範圍（青綠可施放／紅色受阻），再次點擊或按左鍵施放，滾輪／數字鍵切換道具欄即單向取消預覽。"
+                "• " + specialKey + "（拿取／收起特殊道具）：按 " + specialKey + " 拿取特殊欄位道具至手中（再按 " + specialKey + " 收起、滾輪／1～9 切回武器）；準心指定類同步顯示 3D 青綠／紅預覽範圍，改由滑鼠右鍵施放（投擲類可長按拔銷、鬆開丟出，手持期間右鍵不誤開門箱）。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, interactKey + " / " + specialKey, 0xFFD880FF)
         )));
 
@@ -714,7 +714,7 @@ public class GuideBookScreen extends Screen {
         // 7. 特殊道具、護甲與槍械射程
         list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 開啟兩段式準心預覽（再按確認施放、切換道具欄取消）；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 拿取／收起、點擊或長按滑鼠右鍵施放（滾輪／1～9 切回武器）；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
                 "• 【可用 2 次】雪牆、彈簧鞋、殘影分身、所有地雷皆可用兩次；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),

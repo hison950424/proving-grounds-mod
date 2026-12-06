@@ -58,4 +58,22 @@ class SpecialPreviewSpecTest {
         }
         assertNull(SpecialPreviewSpec.decodeSyncCode(0));
     }
+
+    @Test
+    void qKeyHoldsAllStandardSpecialsAndIdentifiesThrowablePinPullItems() {
+        // AY-09：除傳送珠飛行中／擊退盾衝撞／無人機遙控引爆外，一般與瞬發道具皆可由 Q 拿取至特殊欄位手持再按右鍵使用
+        assertTrue(SpecialPreviewSpec.canHoldWithUseKey(SpecialType.ADRENALINE, false, false, false));
+        assertTrue(SpecialPreviewSpec.canHoldWithUseKey(SpecialType.CHICKEN_STRIKE, false, false, false));
+        assertFalse(SpecialPreviewSpec.canHoldWithUseKey(SpecialType.WARP_PEARL, true, false, false));
+        assertFalse(SpecialPreviewSpec.canHoldWithUseKey(SpecialType.KNOCKBACK_SHIELD, false, true, false));
+        assertFalse(SpecialPreviewSpec.canHoldWithUseKey(SpecialType.DRONE, false, false, true));
+
+        // 投擲型特殊道具支援長按右鍵拔銷預備＋鬆手丟出
+        assertTrue(SpecialPreviewSpec.isThrowableSpecial(SpecialType.FREEZE_BOMB, 1, false));
+        assertTrue(SpecialPreviewSpec.isThrowableSpecial(SpecialType.WARP_PEARL, 1, false));
+        assertTrue(SpecialPreviewSpec.isThrowableSpecial(SpecialType.BOMB_PACK, 2, false));
+        assertFalse(SpecialPreviewSpec.isThrowableSpecial(SpecialType.BOMB_PACK, 1, false)); // 奇數剩餘次數為引爆點擊
+        assertFalse(SpecialPreviewSpec.isThrowableSpecial(SpecialType.WARP_PEARL, 1, true));
+        assertFalse(SpecialPreviewSpec.isThrowableSpecial(SpecialType.ADRENALINE, 1, false));
+    }
 }

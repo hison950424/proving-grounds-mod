@@ -108,4 +108,25 @@ final class EvoShieldSystemTest {
         assertEquals(3.0, regenSum, 1e-6);
         assertArrayEquals(new double[] { 10.0, 20.0, 11.0, 0.0 }, cur, 1e-6);
     }
+
+    @Test
+    void halvedFallDamageAbsorbsIntoBootsFirstAndOverflowsToHp() {
+        assertEquals(5.0, EvoShieldSystem.halveFallDamage(10.0), 1e-6);
+        assertEquals(0.0, EvoShieldSystem.halveFallDamage(-1.0), 1e-6);
+
+        // T1 四件全滿：{ 頭10, 胸20, 腿14, 靴6 }；原版 8 摔傷減半 -> 4.0，全數由靴子 (Slot 3) 吸收，HP 0，未碎甲
+        double[] shields = { 10.0, 20.0, 14.0, 6.0 };
+        var absorbed = EvoShieldSystem.resolveSingleHit(shields, 3, EvoShieldSystem.halveFallDamage(8.0));
+        assertEquals(4.0, absorbed.absorbed(), 1e-6);
+        assertEquals(0.0, absorbed.hpDamage(), 1e-6);
+        assertFalse(absorbed.brokeSlot());
+        assertArrayEquals(new double[] { 10.0, 20.0, 14.0, 2.0 }, shields, 1e-6);
+
+        // 再摔一次原版 12 傷（減半 6.0）：靴子餘 2.0 歸 0 碎甲（brokeSlot=true），溢出 4.0 穿甲扣 HP
+        var overflow = EvoShieldSystem.resolveSingleHit(shields, 3, EvoShieldSystem.halveFallDamage(12.0));
+        assertEquals(2.0, overflow.absorbed(), 1e-6);
+        assertEquals(4.0, overflow.hpDamage(), 1e-6);
+        assertTrue(overflow.brokeSlot());
+        assertArrayEquals(new double[] { 10.0, 20.0, 14.0, 0.0 }, shields, 1e-6);
+    }
 }

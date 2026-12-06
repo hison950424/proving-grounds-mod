@@ -32,10 +32,34 @@ public final class SpecialPreviewSpec {
     private SpecialPreviewSpec() {}
 
     /**
-     * 判斷此特殊道具此次按下使用鍵是否應進入「二段式手持＋3D 預覽」狀態：
-     *   - 已飛行中的傳送珠、已黏貼待引爆的炸彈包、已舉起的擊退盾衝撞、遙控無人機引爆：直接執行第二動作，不需預覽；
-     *   - 純自身增益／掃描／無指定點類（如強心劑、隱形斗篷、護盾泡泡、偵測器等）：直接施放，不需預覽；
-     *   - 所有準心指定落點／方向／部署位置／投擲球／絆線／地雷類：一律先切入特殊欄位手持預瞄。
+     * [AX-03] / [AY-09] 判斷特殊道具按 Q 鍵時是否進入「專屬特殊道具欄位手持」狀態（再由滑鼠右鍵施放、再按 Q 收起）：
+     *   - 已飛行中的傳送珠、已舉起的擊退盾衝撞、遙控無人機引爆：按 Q 直接執行跟進動作；
+     *   - 其餘所有持有的特殊道具：按 Q 一律切換至特殊欄位手持（有 3D 預瞄規格者同步顯示 3D 範圍預覽）。
+     */
+    public static boolean canHoldWithUseKey(@Nullable SpecialType type, boolean pearlFlying,
+                                              boolean shieldActive, boolean droneActive) {
+        if (type == null || shieldActive || droneActive) return false;
+        if (type == SpecialType.WARP_PEARL && pearlFlying) return false;
+        return true;
+    }
+
+    /** [AY-09] 是否屬於支援「長按右鍵拔銷預備、鬆開右鍵丟出」的投擲型特殊道具。 */
+    public static boolean isThrowableSpecial(@Nullable SpecialType type, int usesLeft, boolean pearlFlying) {
+        if (type == null || pearlFlying) return false;
+        if (type == SpecialType.BOMB_PACK) return usesLeft % 2 == 0;
+        if (type == SpecialType.WARP_PEARL || type == SpecialType.FIRE_DRILL
+            || type == SpecialType.BLACK_HOLE || type == SpecialType.MAGNET_GRENADE) {
+            return true;
+        }
+        Profile p = profileOf(type);
+        return p != null && p.ballisticArc();
+    }
+
+    /**
+     * 判斷此特殊道具是否具備準心 3D 範圍預覽模型（非即時自身增益／掃描類）：
+     *   - 已飛行中的傳送珠、已黏貼待引爆的炸彈包、已舉起的擊退盾衝撞、遙控無人機引爆：不顯示 3D 預瞄框；
+     *   - 純自身增益／掃描／無指定點類：不顯示 3D 預瞄框；
+     *   - 其餘準心指定／部署／牆體／投擲類：手持時同步渲染 3D 範圍預覽框。
      */
     public static boolean requiresAimPreview(@Nullable SpecialType type, int usesLeft,
                                              boolean pearlFlying, boolean shieldActive, boolean droneActive) {

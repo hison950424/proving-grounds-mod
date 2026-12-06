@@ -70,13 +70,12 @@ public final class InteractEvents {
     }
 
     /**
-     * 這次右鍵要不要擋：副手一律擋；主手拿槍或拿補品、不是 F 鍵就擋。
-     * 計畫書 AE-03：拿補品時右鍵只打藥（取消方塊／實體互動後結果是 PASS，原版會接著走「使用物品」＝開始打藥讀條），
-     * 開門、開箱、開墓碑要按互動鍵（預設 F；與拿槍時同一條 InteractKeyPacket 路徑）。空手、拿刀、拿投擲物不受影響。
+     * 這次右鍵要不要擋：副手一律擋；主手拿槍、補品或手持特殊道具預備／施放期間、不是 F 鍵就擋。
+     * 計畫書 AE-03 / AY-09：手持特殊道具或補品／槍械期間右鍵不開門／開箱／開墓碑（統一按 F 鍵互動）。
      */
     private static boolean block(Player p, InteractionHand hand) {
         if (hand == InteractionHand.OFF_HAND) return true;
-        return (GunCompat.holdsGun(p) || holdsHealing(p)) && !byKey(p);
+        return (GunCompat.holdsGun(p) || holdsHealing(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) && !byKey(p);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

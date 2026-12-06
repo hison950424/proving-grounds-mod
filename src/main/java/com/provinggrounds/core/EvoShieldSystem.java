@@ -223,7 +223,15 @@ public final class EvoShieldSystem {
         return Math.max(0.0, Math.min(newMax, newMax - damagedGap));
     }
 
-    /** 單體攻擊（子彈、近戰）計算：只扣 hitSlotIdx，打穿溢傷與 0 護盾 1:1 進 HP。 */
+    /** [AY-08] 基礎摔落傷害減半倍率（0.5x）。 */
+    public static final double FALL_DAMAGE_MULTIPLIER = 0.5;
+
+    /** [AY-08] 計算減半後的對戰摔落傷害。 */
+    public static double halveFallDamage(double baseFallDamage) {
+        return baseFallDamage > 0.0 ? baseFallDamage * FALL_DAMAGE_MULTIPLIER : 0.0;
+    }
+
+    /** 單體攻擊（子彈、近戰、摔落優先扣靴子）計算：只扣 hitSlotIdx，打穿溢傷與 0 護盾 1:1 進 HP。 */
     public static SingleHitResult resolveSingleHit(double[] shields, int hitSlotIdx, double damage) {
         if (damage <= 0) return new SingleHitResult(0, 0, false);
         if (hitSlotIdx < 0 || hitSlotIdx >= 4) return new SingleHitResult(0, damage, false);
@@ -346,11 +354,10 @@ public final class EvoShieldSystem {
         return br.isRunning() && br.isAliveParticipant(player.getUUID()) && !br.isDowned(player.getUUID());
     }
 
-    /** 這個 DamageSource 是否應由 APEX 護盾引擎接管（跳過原版護甲與耐久扣減）。 */
+    /** 這個 DamageSource 是否應由 APEX 護盾引擎接管（包含子彈、爆炸、燃燒與 [AY-08] 摔落優先扣腳甲；排除虛空與 /kill）。 */
     public static boolean handlesDamage(DamageSource source) {
         if (source == null) return false;
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return false;
-        if (source.is(DamageTypeTags.IS_FALL)) return false;
         return true;
     }
 
@@ -368,6 +375,10 @@ public final class EvoShieldSystem {
         if (rawAmount <= 0 || target.level().isClientSide || !(target instanceof ServerPlayer victim)) {
             return rawAmount;
         }
+        boolean isFall = source.is(DamageTypeTags.IS_FALL);
+        double effectiveAmount = isFall ? halveFallDamage(rawAmount) : rawAmount;
+        if (effectiveAmount <= 0.0) return 0.0f;
+
         long now = victim.server.getTickCount();
         PlayerState vs = state(victim.getUUID());
         vs.lastCombatTick = now;
@@ -378,17 +389,17 @@ public final class EvoShieldSystem {
         int brokeMask = 0;
         int hitMask = 0;
 
-        if (isDistributedDamage(source)) {
-            DistributedHitResult res = resolveDistributedHit(shields, rawAmount);
+        if (!isFall && isDistributedDamage(source)) {
+            DistributedHitResult res = resolveDistributedHit(shields, effectiveAmount);
             hpDamage = res.hpDamage();
             shieldDealt = res.absorbed();
             brokeMask = res.brokeMask();
             hitMask = res.hitMask();
         } else {
-            int idx = slotIndex(hitSlot);
+            int idx = isFall ? 3 : slotIndex(hitSlot); // [AY-08] 摔落傷害優先全額扣除靴子 (Slot 3 = FEET) 護盾
             if (idx < 0) idx = 1; // 無法判定位址時（如純近戰沒射線）預設打擊胸甲
             hitMask = (1 << idx);
-            SingleHitResult res = resolveSingleHit(shields, idx, rawAmount);
+            SingleHitResult res = resolveSingleHit(shields, idx, effectiveAmount);
             hpDamage = res.hpDamage();
             shieldDealt = res.absorbed();
             if (res.brokeSlot()) brokeMask = (1 << idx);
@@ -398,6 +409,9 @@ public final class EvoShieldSystem {
         if (shieldDealt > 0 && hitMask != 0) {
             vs.hitSlotMask |= hitMask;
             vs.hitFlashUntilTick = now + 5;
+        }
+        if (isFall && shieldDealt > 0 && brokeMask == 0) {
+            playNotify(victim, SoundEvents.SHIELD_BLOCK, 0.45f, 1.35f);
         }
 
         // 對敵人造成的「有效實質傷害」計入統計與 BR Evo 進化（含打在護盾與尚未溢殺的本體血量）
