@@ -31,7 +31,7 @@ public class ParachuteItem extends Item {
     }
 
     public static boolean isOpen(ItemStack s) {
-        return is(s) && s.getTag() != null && s.getTag().getBoolean("Open");
+        return is(s) && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(s, "Open");
     }
 
     public static ItemStack create() {
@@ -62,8 +62,8 @@ public class ParachuteItem extends Item {
         }
         if (isOpen(cur) != open) {
             ItemStack updated = cur.copy();
-            if (open) updated.getOrCreateTag().putBoolean("Open", true);
-            else if (updated.getTag() != null) updated.getTag().remove("Open");
+            if (open) com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(updated, "Open", true);
+            else com.provinggrounds.data.helper.PgItemDataHelper.removeKeyAndPruneEmpty(updated, "Open");
             inv.setItem(SLOT, updated);
         }
         if (inv.selected != SLOT) {

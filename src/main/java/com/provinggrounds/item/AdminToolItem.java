@@ -78,7 +78,7 @@ public class AdminToolItem extends Item {
             case SPAWN_REMOVER -> p.sendSystemMessage(AdminTools.removeLootPointAtCrosshair(p));
             case CRATE_CONVERTER, MAP_PAINTER -> AdminTools.openMapPicker(p, tool);
             case BUILDING_PLACER -> {
-                String tagId = stack.getTag() != null ? stack.getTag().getString(BuildingCatalog.TOOL_NBT) : "";
+                String tagId = com.provinggrounds.data.helper.PgItemDataHelper.getString(stack, BuildingCatalog.TOOL_NBT);
                 String id = tagId.isEmpty() ? BuildingCatalog.selectedId(p.getUUID()) : tagId;
                 if (p.isShiftKeyDown() || tagId.isEmpty() || BuildingCatalog.byId(tagId) == null) {
                     PGNetwork.sendTo(p, BuildingPacket.openUi(id, BuildingCatalog.undoCount()));
@@ -97,7 +97,7 @@ public class AdminToolItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         if (tool == Tool.BUILDING_PLACER) {
-            String tagId = stack.getTag() != null ? stack.getTag().getString(BuildingCatalog.TOOL_NBT) : "";
+            String tagId = com.provinggrounds.data.helper.PgItemDataHelper.getString(stack, BuildingCatalog.TOOL_NBT);
             BuildingBlueprint bp = BuildingCatalog.byId(tagId);
             if (bp != null) {
                 tooltip.add(Component.literal("目前選擇：【" + bp.style().displayName + "】" + bp.name()

@@ -29,7 +29,7 @@ public final class OffhandEvents {
 
     /** 系統把物品放進副手（會加上標記，不會被移走）。 */
     public static void setSystemOffhand(ServerPlayer p, ItemStack stack) {
-        if (!stack.isEmpty()) stack.getOrCreateTag().putBoolean(SYSTEM_TAG, true);
+        if (!stack.isEmpty()) com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(stack, SYSTEM_TAG, true);
         p.getInventory().offhand.set(0, stack);
     }
 
@@ -43,7 +43,7 @@ public final class OffhandEvents {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
         Inventory inv = p.getInventory();
         ItemStack off = inv.offhand.get(0);
-        if (off.isEmpty() || (off.hasTag() && off.getTag().getBoolean(SYSTEM_TAG))) return;
+        if (off.isEmpty() || com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, SYSTEM_TAG)) return;
         inv.offhand.set(0, ItemStack.EMPTY);
         if (!inv.add(off)) p.drop(off, false);
         p.inventoryMenu.broadcastChanges();

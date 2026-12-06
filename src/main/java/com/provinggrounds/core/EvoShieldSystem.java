@@ -307,7 +307,7 @@ public final class EvoShieldSystem {
     public static double getShield(ItemStack stack) {
         double max = maxShield(stack);
         if (max <= 0) return 0.0;
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrNull(stack);
         if (tag == null || !tag.contains(TAG_SHIELD)) return max;
         double val = tag.getDouble(TAG_SHIELD);
         if (val <= 1e-6) return 0.0;
@@ -319,15 +319,16 @@ public final class EvoShieldSystem {
         if (max <= 0) return;
         double clamped = Math.max(0.0, Math.min(max, shield));
         if (clamped <= 1e-6) clamped = 0.0;
-        stack.getOrCreateTag().putDouble(TAG_SHIELD, clamped);
-        stack.setDamageValue(0); // 護盾值改由 NBT 管理，絕不讓原版耐久損毀防具
+        com.provinggrounds.data.helper.PgItemDataHelper.setDouble(stack, TAG_SHIELD, clamped);
+        stack.setDamageValue(0); // 護盾值改由資料層統一管理，絕不讓原版耐久損毀防具
     }
 
     public static ItemStack initializeArmor(ItemStack stack) {
         double max = maxShield(stack);
         if (max > 0) {
-            CompoundTag tag = stack.getOrCreateTag();
-            if (!tag.contains(TAG_SHIELD)) tag.putDouble(TAG_SHIELD, max);
+            if (!com.provinggrounds.data.helper.PgItemDataHelper.hasKey(stack, TAG_SHIELD)) {
+                com.provinggrounds.data.helper.PgItemDataHelper.setDouble(stack, TAG_SHIELD, max);
+            }
             stack.setDamageValue(0);
         }
         return stack;
@@ -472,7 +473,7 @@ public final class EvoShieldSystem {
             double newShield = evolvedShield(curTier, target, i, oldShield);
 
             ItemStack upgraded = new ItemStack(nextItem);
-            if (cur.hasTag()) upgraded.setTag(cur.getTag().copy());
+            com.provinggrounds.data.helper.PgItemDataHelper.copyAll(cur, upgraded);
             setShield(upgraded, newShield);
             attacker.setItemSlot(slot, upgraded);
             upgradedAny = true;

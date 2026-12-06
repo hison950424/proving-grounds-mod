@@ -108,7 +108,7 @@ public class SpecialItem extends Item {
     public static int usesLeft(ItemStack stack) {
         SpecialType t = typeOf(stack);
         if (t == null || t.maxUses() <= 1) return 1;
-        return stack.getTag() != null && stack.getTag().contains(USES_TAG) ? Math.max(1, stack.getTag().getInt(USES_TAG)) : t.maxUses();
+        return Math.max(1, com.provinggrounds.data.helper.PgItemDataHelper.getInt(stack, USES_TAG, t.maxUses()));
     }
 
     @Override

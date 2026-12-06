@@ -124,7 +124,8 @@ public final class SpecialEvents {
         var src = event.getSource();
         if (src.is(DamageTypes.FELL_OUT_OF_WORLD) || src.is(DamageTypes.GENERIC_KILL)) return;
         var off = p.getInventory().offhand.get(0);
-        if (!off.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING) || !off.hasTag() || !off.getTag().getBoolean(com.provinggrounds.events.OffhandEvents.SYSTEM_TAG)) return;
+        if (!off.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)
+            || !com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, com.provinggrounds.events.OffhandEvents.SYSTEM_TAG)) return;
         event.setCanceled(true);
         SpecialConfig s = SpecialConfig.get();
         Totem.remove(p);

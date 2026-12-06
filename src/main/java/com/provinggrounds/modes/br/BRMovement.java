@@ -39,6 +39,13 @@ public final class BRMovement {
     private static final double VANILLA_JUMP_VELOCITY = 0.42;
     private static final double VANILLA_JUMP_HEIGHT = jumpHeightFor(VANILLA_JUMP_VELOCITY);
 
+    private static volatile @javax.annotation.Nullable java.util.function.Consumer<Player> clientJumpTakeoffHook;
+
+    /** 由客戶端初始化註冊跳躍起跳方向勾子，確保 BRMovement 不直接匯入客戶端類別。 */
+    public static void setClientJumpTakeoffHook(java.util.function.Consumer<Player> hook) {
+        clientJumpTakeoffHook = hook;
+    }
+
     /** 由主類別建立一個實例註冊到事件匯流排（接收跳躍事件）。 */
     public BRMovement() {}
 
@@ -159,11 +166,9 @@ public final class BRMovement {
             }
             adjustJump(player, jh);
         }
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
-            if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
-                com.provinggrounds.ui.ClientAirStrafe.onJumpTakeoff(lp);
-            }
-        });
+        if (player.level().isClientSide && clientJumpTakeoffHook != null) {
+            clientJumpTakeoffHook.accept(player);
+        }
     }
 
     private static boolean hasShrinkJump(Player p) {

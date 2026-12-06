@@ -49,7 +49,7 @@ public final class RespawnKit {
         try {
             ItemParser.ItemResult r = ItemParser.parseForItem(BuiltInRegistries.ITEM.asLookup(), new StringReader(s));
             ItemStack stack = new ItemStack(r.item(), count);
-            if (r.nbt() != null) stack.setTag(r.nbt().copy());
+            com.provinggrounds.data.helper.PgItemDataHelper.applyRaw(r.nbt(), stack);
             return stack;
         } catch (CommandSyntaxException e) {
             ProvingGroundsMod.LOGGER.warn("respawn_kit: cannot parse '{}' ({}), skipped.", spec, e.getMessage());

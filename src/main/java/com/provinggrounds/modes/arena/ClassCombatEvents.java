@@ -139,7 +139,8 @@ public final class ClassCombatEvents {
     private static boolean isHealingItem(ItemStack stack) {
         if (stack.isEmpty()) return false;
         return stack.is(HotbarRules.HEALING)
-            || (stack.getItem() instanceof net.minecraft.world.item.PotionItem && stack.hasTag() && stack.getTag().getBoolean("PgArenaKit"));
+            || (stack.getItem() instanceof net.minecraft.world.item.PotionItem
+                && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(stack, "PgArenaKit"));
     }
 
     private static void shareMedicHeal(ServerPlayer medic, float amount) {

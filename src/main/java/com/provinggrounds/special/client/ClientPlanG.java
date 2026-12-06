@@ -110,7 +110,7 @@ public final class ClientPlanG {
     private static net.minecraft.world.item.ItemStack shieldStack() {
         if (shieldStack == null) {
             shieldStack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD);
-            shieldStack.getOrCreateTagElement("BlockEntityTag").putInt("Base", 3);
+            com.provinggrounds.data.helper.PgItemDataHelper.setBlockEntityBaseColor(shieldStack, 3);
         }
         return shieldStack;
     }

@@ -703,8 +703,8 @@ public final class PlanGSpecials {
     /** 設定剩餘次數（全滿時拿掉標籤，跟全新的一樣）。 */
     static ItemStack withUses(ItemStack stack, int uses) {
         SpecialType t = SpecialItem.typeOf(stack);
-        if (t != null && uses < t.maxUses()) stack.getOrCreateTag().putInt(SpecialItem.USES_TAG, uses);
-        else if (stack.getTag() != null) stack.getTag().remove(SpecialItem.USES_TAG);
+        if (t != null && uses < t.maxUses()) com.provinggrounds.data.helper.PgItemDataHelper.setInt(stack, SpecialItem.USES_TAG, uses);
+        else com.provinggrounds.data.helper.PgItemDataHelper.removeKeyAndPruneEmpty(stack, SpecialItem.USES_TAG);
         return stack;
     }
 

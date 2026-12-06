@@ -25,14 +25,16 @@ public final class Totem {
     public static void tick(ServerPlayer p) {
         boolean has = p.hasEffect(SpecialRegistry.TOTEM_HELD.get());
         ItemStack off = p.getInventory().offhand.get(0);
-        boolean holding = off.is(Items.TOTEM_OF_UNDYING) && off.hasTag() && off.getTag().getBoolean(OffhandEvents.SYSTEM_TAG);
+        boolean holding = off.is(Items.TOTEM_OF_UNDYING)
+            && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, OffhandEvents.SYSTEM_TAG);
         if (has && !holding) p.removeEffect(SpecialRegistry.TOTEM_HELD.get());
         else if (!has && holding) remove(p);
     }
 
     public static void remove(ServerPlayer p) {
         ItemStack off = p.getInventory().offhand.get(0);
-        if (off.is(Items.TOTEM_OF_UNDYING) && off.hasTag() && off.getTag().getBoolean(OffhandEvents.SYSTEM_TAG)) {
+        if (off.is(Items.TOTEM_OF_UNDYING)
+                && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, OffhandEvents.SYSTEM_TAG)) {
             p.getInventory().offhand.set(0, ItemStack.EMPTY);
             p.inventoryMenu.broadcastChanges();
         }

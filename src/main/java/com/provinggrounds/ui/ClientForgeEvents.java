@@ -338,12 +338,10 @@ public final class ClientForgeEvents {
             event.getToolTip().add(net.minecraft.network.chat.Component.literal(
                 String.format("%s｜部位護盾 %.0f / %.0f", tierLabel, Math.ceil(cur), max)).withStyle(cf));
         }
-        net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        if (tag == null) return;
-        if (tag.getInt(com.provinggrounds.special.SpecialUse.DURA_TAG) > 0) {
+        if (com.provinggrounds.data.helper.PgItemDataHelper.getInt(stack, com.provinggrounds.special.SpecialUse.DURA_TAG, 0) > 0) {
             event.getToolTip().add(net.minecraft.network.chat.Component.literal("護甲強化：耐久上限 +25%").withStyle(net.minecraft.ChatFormatting.AQUA));
         }
-        if (tag.getBoolean(com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) {
+        if (com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(stack, com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) {
             event.getToolTip().add(net.minecraft.network.chat.Component.literal("護甲強化：抗彈係數 +1.5%").withStyle(net.minecraft.ChatFormatting.GOLD));
         }
     }

@@ -264,8 +264,8 @@ public final class DomGear {
 
     /** 從佔點代表物品讀取剩餘冷卻回合數（客戶端 HUD 顯示用）。 */
     public static int cooldownLeft(ItemStack s) {
-        if (!isGearStack(s) || s.getTag() == null) return 0;
-        return Math.max(0, s.getTag().getInt(COOLDOWN_TAG));
+        if (!isGearStack(s)) return 0;
+        return Math.max(0, com.provinggrounds.data.helper.PgItemDataHelper.getInt(s, COOLDOWN_TAG, 0));
     }
 
     /** 團隊模式能用的特殊物品（照強度、再照商店加價由低到高、再照清單順序）。 */
@@ -453,14 +453,14 @@ public final class DomGear {
 
     private static void refreshSlot(ServerPlayer p, State st) {
         ItemStack s = new ItemStack(SpecialRegistry.item(st.type));
-        s.getOrCreateTag().putInt(TAG, 1);
-        s.getOrCreateTag().putInt(COOLDOWN_TAG, st.cooldown);
+        com.provinggrounds.data.helper.PgItemDataHelper.setInt(s, TAG, 1);
+        com.provinggrounds.data.helper.PgItemDataHelper.setInt(s, COOLDOWN_TAG, st.cooldown);
         SpecialSlot.set(p, s);
         sync(p);
     }
 
     public static boolean isGearStack(ItemStack s) {
-        return !s.isEmpty() && s.getTag() != null && s.getTag().contains(TAG);
+        return !s.isEmpty() && com.provinggrounds.data.helper.PgItemDataHelper.hasKey(s, TAG);
     }
 
     // ── SpecialUse 的掛鉤 ────────────────────────────────────────────────────

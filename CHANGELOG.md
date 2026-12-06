@@ -2,6 +2,22 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.48.0（2026-12-06 更新）
+
+**單一獨立模組化里程碑完成：達成 100% 零外部模組依賴可獨立打包商業發布、全品項原創模型／貼圖／音效管線就緒，並通過 Minecraft `26.x.x` 跨版本架構密封審計。**
+
+### 獨立化與去外部依賴工程（計畫書 v0.48.0）
+- **Stage 1 — 建置依賴清除、獨立模組宣告與殘留戰術道具原生化（`48-01` ～ `48-02`）：**
+  - 移除 `build.gradle` 的本機 `libs/` 倉庫與外部 `lrtactical` 依賴，`mods.toml` 僅保留 `minecraft` 與 `forge` 兩個核心依賴，並更新 `mod_version=0.48.0`；強化 `checkGunModIsolation` 禁止任何第三方依賴匯入。
+  - 新增原生醫療品 `PgMedkitItem`（`ai2`／`carfak`／`surv12`，保留單擊右鍵自動讀條與醫護兵加速／共享）、原生投擲物 `PgThrowableItem`＋`PgThrowableEntity`（`m67`／`rgn`／`molotov`／`flash_grenade`／`smoke_grenade`，完整接軌 `IncendiaryAttributionTracker` 燃燒歸因與 `SmokeTweaks`／`AiBallistics`）、原生戰術閃光盾 `PgFlashShieldItem` 與原生近戰武器 `PgMeleeItem`＋`PgMeleeOps`（`tactical_dagger`／`karambit`／`baseball_bat`，維持 `2.25` 格破窗與 `1.75` 格近戰判定）。
+  - 全面移除 `LrBot`、`LrMedical`、`ClientMedicalAnim`、`GrenadeSoundFix`、`FlashShieldTweaks`、`assets/{lrtactical,variantbarrels}` 及 5 個舊外部 Mixin，所有戰利品表、`shop.json`、`gk.json` 與職業預設裝備全數切換為 `provinggrounds` 原生 ID。
+- **Stage 2 — 原創模型貼圖、護甲電池多段電量、統一音效事件與替換手冊（`48-03` ～ `48-04`）：**
+  - 補齊 30 個方塊與 175 項註冊物品（含新醫療品、投擲物、閃光盾、近戰武器）之原創模型 JSON 與 `16x16` 像素 PNG 貼圖，並為 `armor_battery` 實作 `provinggrounds:charge_level` 四段殘餘電量圖示切換（`low`／`mid`／`high`／滿電）；新增 `Stage2AssetIntegrityTest` 自動檢核零缺失模型與貼圖。
+  - 新增 `PgSounds` 註冊表與完整 `assets/provinggrounds/sounds.json`（涵蓋各類槍械開火／消音／換彈／開鏡、投擲物拔銷引爆、電池充能／碎甲／進化、戰術身法與玻璃碎裂），並產生對照清單 [docs/ASSET_REPLACEMENT_GUIDE.md](docs/ASSET_REPLACEMENT_GUIDE.md) 供後續 Blockbench／Audacity 熱替換。
+- **Stage 3 — `26.x.x` 跨版本架構密封審計與獨立 JAR 驗證（`48-05` ～ `48-06`）：**
+  - 建立統一資料存取層 `data/helper/PgItemDataHelper`（含 `GunDataHelper` 底層委託），收斂全專案所有 `ItemStack` NBT 讀寫，消除業務邏輯中散落的直接標籤操作。
+  - 將 `BRMovement`、`AdminPanelPacket`、`WallClimbSyncPacket`、`KnockbackShieldItem` 的客戶端相依抽離至 `ClientPacketHandlers`、`KnockbackShieldClientExt` 與客戶端 Hook，通過 `Stage3MigrationReadinessTest`（資料層密封、雙端隔離與全配置驅動三項審計；26 套件 86 項單元測試全數通過），並產出無外部混入的獨立 `provinggrounds-0.48.0.jar`。
+
 ## 0.47.0（2026-12-06 更新）
 
 **網路版本 51：單一獨立模組化核心里程碑——以 100% 原創 JSON 驅動槍械與配件引擎徹底取代 `TACZ`，無外掛槍械依賴即可編譯與啟動雙端。**

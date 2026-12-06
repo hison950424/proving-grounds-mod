@@ -110,8 +110,8 @@ public final class BuildingPreviewRenderer {
         Item tool = PGBlocks.ADMIN_TOOLS.get(AdminToolItem.Tool.BUILDING_PLACER).get();
         ItemStack stack = p.getMainHandItem().is(tool) ? p.getMainHandItem()
             : (p.getOffhandItem().is(tool) ? p.getOffhandItem() : ItemStack.EMPTY);
-        if (stack.isEmpty() || stack.getTag() == null) return null;
-        return BuildingCatalog.byId(stack.getTag().getString(BuildingCatalog.TOOL_NBT));
+        String toolId = com.provinggrounds.data.helper.PgItemDataHelper.getString(stack, BuildingCatalog.TOOL_NBT);
+        return toolId.isEmpty() ? null : BuildingCatalog.byId(toolId);
     }
 
     private static void box(BufferBuilder b, Matrix4f m, float x0, float y0, float z0, float x1, float y1, float z1, float[] col) {

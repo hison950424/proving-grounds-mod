@@ -172,7 +172,7 @@ public final class SpecialUse {
                 int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
                 if (left > 0) {
                     ItemStack rest = stack.copy();
-                    rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
+                    com.provinggrounds.data.helper.PgItemDataHelper.setInt(rest, SpecialItem.USES_TAG, left);
                     SpecialSlot.set(p, rest);
                     DomGear.markPartialUsed(p);
                     p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
@@ -187,7 +187,7 @@ public final class SpecialUse {
             int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
             if (left > 0) {
                 ItemStack rest = stack.copy();
-                rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
+                com.provinggrounds.data.helper.PgItemDataHelper.setInt(rest, SpecialItem.USES_TAG, left);
                 SpecialSlot.container(p).setItem(0, rest);
                 keepItem = true;
             }
@@ -365,9 +365,9 @@ public final class SpecialUse {
             ItemStack a = p.getItemBySlot(slot);
             if (!(a.getItem() instanceof ArmorItem)) continue;
             if (plus) {
-                a.getOrCreateTag().putBoolean(BULLETPROOF_TAG, true);
+                com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(a, BULLETPROOF_TAG, true);
             } else {
-                a.getOrCreateTag().putInt(DURA_TAG, 1);
+                com.provinggrounds.data.helper.PgItemDataHelper.setInt(a, DURA_TAG, 1);
             }
             a.setDamageValue(0);
         }

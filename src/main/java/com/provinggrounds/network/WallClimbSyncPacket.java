@@ -1,7 +1,6 @@
 package com.provinggrounds.network;
 
 import com.provinggrounds.core.WallClimb;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -43,11 +42,8 @@ public record WallClimbSyncPacket(int entityId, Vec3 start, Vec3 target, float y
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
-            Minecraft mc = Minecraft.getInstance();
-            int localId = mc.player != null ? mc.player.getId() : -1;
-            WallClimb.applyClientSync(entityId, localId, start, target, yaw, stowTicks, duration, kind);
-        }));
+        ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+            com.provinggrounds.client.ClientPacketHandlers.handleWallClimbSync(entityId, start, target, yaw, stowTicks, duration, kind)));
         ctx.get().setPacketHandled(true);
     }
 }

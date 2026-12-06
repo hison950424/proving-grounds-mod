@@ -62,7 +62,7 @@ public final class ClientArmorState {
         if (idx < 0) return false;
         // 先看手頭裝備本身是否有 synced NBT，同時合併伺服器公開的 brokenMask（遠端觀察他人都看得到）
         ItemStack stack = entity.getItemBySlot(slot);
-        if (stack.hasTag() && stack.getTag().contains(EvoShieldSystem.TAG_SHIELD)
+        if (com.provinggrounds.data.helper.PgItemDataHelper.hasKey(stack, EvoShieldSystem.TAG_SHIELD)
                 && EvoShieldSystem.getShield(stack) <= 1e-6) {
             return true;
         }
@@ -87,7 +87,7 @@ public final class ClientArmorState {
             float localCur = (float) EvoShieldSystem.getShield(st);
             float localMax = (float) EvoShieldSystem.maxShield(st);
             if (!hasServerData || localTier != SELF_TIERS[i] || localMax != SELF_MAX[i]
-                    || (st.hasTag() && st.getTag().contains(EvoShieldSystem.TAG_SHIELD))) {
+                    || com.provinggrounds.data.helper.PgItemDataHelper.hasKey(st, EvoShieldSystem.TAG_SHIELD)) {
                 if (localCur < SELF_CUR[i] - 0.05f) {
                     HIT_FLASH_UNTIL_MS[i] = System.currentTimeMillis() + 220L;
                 }

@@ -84,7 +84,8 @@ public final class HotbarRules {
         if (s.is(GunCompat.MELEE)) return Kind.MELEE; // 原生近戰武器：可放第 3 格（手槍／近戰格）
         if (s.is(HEALING)) return Kind.HEALING;
         // 團隊模式職業的「大補」「速補」藥水（NBT 有 PgArenaKit）也算補品（計畫書 6 C2）
-        if (s.getItem() instanceof net.minecraft.world.item.PotionItem && s.hasTag() && s.getTag().getBoolean("PgArenaKit")) return Kind.HEALING;
+        if (s.getItem() instanceof net.minecraft.world.item.PotionItem
+            && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(s, "PgArenaKit")) return Kind.HEALING;
         if (s.is(THROWABLE)) return Kind.THROWABLE;
         return Kind.OTHER;
     }

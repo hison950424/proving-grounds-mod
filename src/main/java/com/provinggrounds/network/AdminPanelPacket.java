@@ -135,23 +135,8 @@ public record AdminPanelPacket(
         NetworkEvent.Context c = ctx.get();
         c.enqueueWork(() -> {
             if (c.getDirection().getReceptionSide().isClient()) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
-                    com.provinggrounds.client.ArenaCampPreview.applyServerSync(activeArenaId, arg);
-                    if (open) {
-                        com.provinggrounds.ui.AdminPanelScreen.open(this);
-                    } else if ("camp_sync".equals(action)) {
-                        com.provinggrounds.ui.AdminPanelScreen.onCampSynced(activeArenaId, arg);
-                    } else if ("camp_toggle".equals(action)) {
-                        boolean on = com.provinggrounds.client.ArenaCampPreview.togglePinnedInWorld();
-                        var mc = net.minecraft.client.Minecraft.getInstance();
-                        if (mc.player != null) {
-                            mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                                on ? "[團隊場地] 已開啟重生點保護區世界 3D 預覽框（再輸入一次隱藏）"
-                                    : "[團隊場地] 已關閉重生點保護區世界預覽框")
-                                .withStyle(on ? net.minecraft.ChatFormatting.GREEN : net.minecraft.ChatFormatting.GRAY), false);
-                        }
-                    }
-                });
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                    com.provinggrounds.client.ClientPacketHandlers.handleAdminPanelClient(open, activeArenaId, action, arg, this));
                 return;
             }
             ServerPlayer p = c.getSender();

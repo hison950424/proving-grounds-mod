@@ -1817,9 +1817,8 @@ public class BattleRoyaleMode {
         ItemStack stack = new ItemStack(PGBlocks.REVIVE_CARD.get());
         TeamManager.Team team = TeamManager.get().getTeamOrSolo(part.id);
         stack.setHoverName(Component.literal("復活牌：" + part.name).withStyle(team.color));
-        CompoundTag tag = stack.getOrCreateTag();
-        tag.putUUID(CARD_TAG, part.id);
-        tag.putLong("pg_game", gameId); // 讓不同局、不同時間的牌不會合併
+        com.provinggrounds.data.helper.PgItemDataHelper.setUuid(stack, CARD_TAG, part.id);
+        com.provinggrounds.data.helper.PgItemDataHelper.setLong(stack, "pg_game", gameId); // 讓不同局、不同時間的牌不會合併
 
         ItemEntity e = new ItemEntity(level, pos.x, pos.y + 0.2, pos.z, stack, 0, 0.15, 0);
         e.setInvulnerable(true);   // 不受火、岩漿、爆炸、仙人掌傷害（虛空另外處理）
@@ -1879,8 +1878,7 @@ public class BattleRoyaleMode {
     public boolean onItemPickup(ServerPlayer player, ItemEntity item) {
         ItemStack stack = item.getItem();
         if (stack.is(PGBlocks.REVIVE_CARD.get())) {
-            CompoundTag tag = stack.getTag();
-            UUID victimId = tag != null && tag.hasUUID(CARD_TAG) ? tag.getUUID(CARD_TAG) : null;
+            UUID victimId = com.provinggrounds.data.helper.PgItemDataHelper.getUuidOrNull(stack, CARD_TAG);
             Card card = victimId != null ? groundCards.get(victimId) : null;
             if (card == null || !inPlay()) {
                 item.discard(); // 不屬於本局的殘留牌

@@ -83,9 +83,8 @@ public class ArmorBatteryItem extends Item {
         }
         int count = Math.min(MAX_STACK, Math.max(1, stack.getCount()));
         List<Double> out = new ArrayList<>(count);
-        CompoundTag tag = stack.getTag();
-        if (tag != null && tag.contains(TAG_CHARGES, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(TAG_CHARGES, Tag.TAG_ANY_NUMERIC);
+        ListTag list = com.provinggrounds.data.helper.PgItemDataHelper.getNumericListOrNull(stack, TAG_CHARGES);
+        if (list != null) {
             for (int i = 0; i < list.size() && out.size() < count; i++) {
                 double val = list.getDouble(i);
                 if (val > 1e-4) out.add(Math.min(MAX_CHARGE, val));
@@ -106,18 +105,17 @@ public class ArmorBatteryItem extends Item {
         if (clean.size() > MAX_STACK) clean = new ArrayList<>(clean.subList(0, MAX_STACK));
         if (clean.isEmpty()) {
             stack.setCount(0);
-            stack.removeTagKey(TAG_CHARGES);
+            com.provinggrounds.data.helper.PgItemDataHelper.removeKeyAndPruneEmpty(stack, TAG_CHARGES);
             return;
         }
         stack.setCount(clean.size());
         boolean allFull = clean.stream().allMatch(v -> v >= MAX_CHARGE - 1e-4);
         if (allFull) {
-            stack.removeTagKey(TAG_CHARGES);
-            if (stack.getTag() != null && stack.getTag().isEmpty()) stack.setTag(null);
+            com.provinggrounds.data.helper.PgItemDataHelper.removeKeyAndPruneEmpty(stack, TAG_CHARGES);
         } else {
             ListTag list = new ListTag();
             for (double v : clean) list.add(DoubleTag.valueOf(Math.round(v * 100.0) / 100.0));
-            stack.getOrCreateTag().put(TAG_CHARGES, list);
+            com.provinggrounds.data.helper.PgItemDataHelper.setTagList(stack, TAG_CHARGES, list);
         }
     }
 

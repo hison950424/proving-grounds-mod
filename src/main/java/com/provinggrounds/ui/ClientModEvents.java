@@ -102,6 +102,11 @@ public final class ClientModEvents {
             (stack, level, entity, seed) -> (float) (com.provinggrounds.item.ArmorBatteryItem.primaryCharge(stack)
                 / com.provinggrounds.item.ArmorBatteryItem.MAX_CHARGE)));
         com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play);
+        com.provinggrounds.modes.br.BRMovement.setClientJumpTakeoffHook(p -> {
+            if (p instanceof net.minecraft.client.player.LocalPlayer lp) {
+                com.provinggrounds.ui.ClientAirStrafe.onJumpTakeoff(lp);
+            }
+        });
         com.provinggrounds.compat.GunCompat.onShoot(e -> {
             if (e.level().isClientSide && e == net.minecraft.client.Minecraft.getInstance().player) {
                 com.provinggrounds.client.ClientModeAudio.markCombatActivity();

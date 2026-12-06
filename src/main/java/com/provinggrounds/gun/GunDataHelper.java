@@ -179,17 +179,16 @@ public final class GunDataHelper {
 
     @Nullable
     public static String getAttachmentItemId(@Nullable ItemStack attachmentStack) {
-        if (attachmentStack == null || attachmentStack.isEmpty() || !attachmentStack.hasTag()) return null;
-        CompoundTag tag = attachmentStack.getTag();
-        if (tag == null || !tag.contains(KEY_ATTACHMENT_ITEM_ID, Tag.TAG_STRING)) return null;
-        String id = GunDefinitionRegistry.normalizeId(tag.getString(KEY_ATTACHMENT_ITEM_ID));
+        if (attachmentStack == null || attachmentStack.isEmpty()) return null;
+        String id = GunDefinitionRegistry.normalizeId(
+            com.provinggrounds.data.helper.PgItemDataHelper.getString(attachmentStack, KEY_ATTACHMENT_ITEM_ID));
         return id.isBlank() ? null : id;
     }
 
     public static void setAttachmentItemId(ItemStack attachmentStack, String attachmentId) {
         if (attachmentStack == null || attachmentStack.isEmpty()) return;
-        attachmentStack.getOrCreateTag().putString(KEY_ATTACHMENT_ITEM_ID,
-            GunDefinitionRegistry.normalizeId(attachmentId));
+        com.provinggrounds.data.helper.PgItemDataHelper.setString(
+            attachmentStack, KEY_ATTACHMENT_ITEM_ID, GunDefinitionRegistry.normalizeId(attachmentId));
     }
 
     // ── 物件建構工廠 ─────────────────────────────────────────────────────────
@@ -302,13 +301,12 @@ public final class GunDataHelper {
 
     @Nullable
     private static CompoundTag readRoot(@Nullable ItemStack stack) {
-        if (stack == null || stack.isEmpty() || !stack.hasTag()) return null;
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrNull(stack);
         return tag != null && tag.contains(KEY_ROOT, Tag.TAG_COMPOUND) ? tag.getCompound(KEY_ROOT) : null;
     }
 
     private static CompoundTag writeRoot(ItemStack stack) {
-        CompoundTag tag = stack.getOrCreateTag();
+        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrCreate(stack);
         if (!tag.contains(KEY_ROOT, Tag.TAG_COMPOUND)) {
             tag.put(KEY_ROOT, new CompoundTag());
         }

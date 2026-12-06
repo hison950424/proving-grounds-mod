@@ -1385,7 +1385,7 @@ public abstract class ArenaMode {
     /** 物品相同、而且 template 的 NBT 都在裡面（數量不算）。 */
     protected static boolean matches(ItemStack stack, ItemStack template) {
         if (stack.isEmpty() || !stack.is(template.getItem())) return false;
-        return template.getTag() == null || NbtUtils.compareNbt(template.getTag(), stack.getTag(), true);
+        return com.provinggrounds.data.helper.PgItemDataHelper.matchesTemplate(template, stack);
     }
 
     protected static int count(ServerPlayer p, ItemStack template) {
