@@ -95,6 +95,12 @@ public final class ClientModEvents {
                 com.provinggrounds.gun.WeaponDefinition def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
                 return def != null ? def.category().modelPredicate : 0.0f;
             }));
+        // v0.48.0 護甲電池依主要消耗電池殘餘電量比例切換多段電量圖示
+        event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
+            com.provinggrounds.registry.PGBlocks.ARMOR_BATTERY.get(),
+            new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "charge_level"),
+            (stack, level, entity, seed) -> (float) (com.provinggrounds.item.ArmorBatteryItem.primaryCharge(stack)
+                / com.provinggrounds.item.ArmorBatteryItem.MAX_CHARGE)));
         com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play);
         com.provinggrounds.compat.GunCompat.onShoot(e -> {
             if (e.level().isClientSide && e == net.minecraft.client.Minecraft.getInstance().player) {

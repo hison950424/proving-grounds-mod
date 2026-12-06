@@ -40,8 +40,9 @@ public class ProvingGroundsMod {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener(this::setup);
 
-        // 方塊、物品、方塊實體（戰利品箱）
+        // 方塊、物品、方塊實體（戰利品箱）與統一音效事件
         PGBlocks.register(modBus);
+        com.provinggrounds.registry.PgSounds.register(modBus);
         com.provinggrounds.special.SpecialRegistry.register(modBus); // 特殊物品、效果、實體（計畫書 4）
 
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, PGConfig.SERVER_SPEC);

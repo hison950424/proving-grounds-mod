@@ -454,5 +454,17 @@
   "item.provinggrounds.tactical_dagger": "Tactical Dagger",
   "item.provinggrounds.karambit": "Tactical Karambit",
   "item.provinggrounds.baseball_bat": "Tactical Bat",
-  "entity.provinggrounds.pg_throwable": "Tactical Throwable"
+  "entity.provinggrounds.pg_throwable": "Tactical Throwable",
+  "provinggrounds.subtitle.weapon.fire": "Gunshot fires",
+  "provinggrounds.subtitle.weapon.suppressed_fire": "Suppressed shot fires",
+  "provinggrounds.subtitle.weapon.reload": "Reloading weapon",
+  "provinggrounds.subtitle.weapon.reload_complete": "Weapon chambered",
+  "provinggrounds.subtitle.throwable.pin_pull": "Pin pulled",
+  "provinggrounds.subtitle.throwable.explode": "Grenade explodes",
+  "provinggrounds.subtitle.throwable.molotov": "Molotov ignites",
+  "provinggrounds.subtitle.throwable.flash": "Flashbang detonates",
+  "provinggrounds.subtitle.throwable.smoke": "Smoke deployed",
+  "provinggrounds.subtitle.armor.shield_break": "Shield breaks",
+  "provinggrounds.subtitle.armor.evo_upgrade": "Evo Shield upgraded",
+  "provinggrounds.subtitle.glass.shatter": "Tactical glass shatters"
 }

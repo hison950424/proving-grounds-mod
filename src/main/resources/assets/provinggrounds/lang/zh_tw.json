@@ -454,5 +454,17 @@
   "item.provinggrounds.tactical_dagger": "戰術匕首",
   "item.provinggrounds.karambit": "戰術爪刀",
   "item.provinggrounds.baseball_bat": "戰術球棒",
-  "entity.provinggrounds.pg_throwable": "戰術投擲物"
+  "entity.provinggrounds.pg_throwable": "戰術投擲物",
+  "provinggrounds.subtitle.weapon.fire": "槍聲響起",
+  "provinggrounds.subtitle.weapon.suppressed_fire": "消音槍聲",
+  "provinggrounds.subtitle.weapon.reload": "更換彈匣",
+  "provinggrounds.subtitle.weapon.reload_complete": "槍械上膛",
+  "provinggrounds.subtitle.throwable.pin_pull": "拔除保險插銷",
+  "provinggrounds.subtitle.throwable.explode": "手榴彈爆炸",
+  "provinggrounds.subtitle.throwable.molotov": "燃燒彈碎裂燃燒",
+  "provinggrounds.subtitle.throwable.flash": "閃光彈爆閃",
+  "provinggrounds.subtitle.throwable.smoke": "煙霧彈部署",
+  "provinggrounds.subtitle.armor.shield_break": "護甲碎裂",
+  "provinggrounds.subtitle.armor.evo_upgrade": "進化護甲升級",
+  "provinggrounds.subtitle.glass.shatter": "戰術玻璃碎裂"
 }
