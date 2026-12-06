@@ -43,9 +43,9 @@ import java.lang.reflect.Field;
 /**
  * 檔案: ClientWallClimb.java
  * 目的: 客戶端「窺探（AT-01）／攀爬（AT-02）／貼牆滑行（AT-03）」輸入偵測、第一人稱雙手動畫與切槍／切刀控制（只在客戶端）：
- *   1. 窺探／攀爬：跳躍離地且未處於飛撲／自由落體鎖定時，再按一次空白鍵偵測前方 ±45° 內 1.5 ～ 3.0 格牆緣。
- *   2. 貼牆滑行：滯空下降且貼近前方 >= 3.5 格實心牆面時自動觸發，等速 -0.08 blocks/tick 緩降。
- *   3. 三者期間均限制水平視角在牆面法線反方向 ±72.5°（145° 廣角），窺探與滑行最多 60 ticks (3.0 秒) 後進入自由落體鎖。
+ *   1. 窺探／攀爬：跳躍離地且未處於飛撲／自由落體鎖定時，按空白鍵偵測前方 θ <= 45° 內牆緣；若 θ 落於 45°～75° 則自動降級轉為貼牆滑行。
+ *   2. 貼牆滑行：滯空下降貼近 >= 3.5 格實心牆面（θ <= 75°）或斜角可攀爬牆體時自動觸發，過程遇牆頂開口自動轉窺探／攀爬（AY-02）。
+ *   3. 三者期間均限制水平視角在面朝牆面中心 ±90.0°（180° 廣角），窺探與滑行最多 100 ticks (5.0 秒) 後進入自由落體鎖。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientWallClimb {
@@ -57,6 +57,10 @@ public final class ClientWallClimb {
             }
         });
         WallClimb.setLocalSlideStopHandler(p -> PGNetwork.sendToServer(WallClimbPacket.slideStop()));
+        WallClimb.setLocalSlideConvertHandler((p, target) -> {
+            if (p instanceof LocalPlayer lp) ClientGunAim.cancelForClimb(lp);
+            PGNetwork.sendToServer(WallClimbPacket.slideConvert(target.wallPos(), p.getYRot()));
+        });
         // [AX-05] 大逃殺存活時或大廳內皆允許完整攀爬；非大逃殺其它模式（訓練場／TDM／DOM／GK）觸發窺探
         WallClimb.setClientBrMatchAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE);
@@ -199,12 +203,17 @@ public final class ClientWallClimb {
         if (!jumpPressed) return;
         WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);
         if (target == null) target = WallClimb.findPeekTarget(p);
+        if (target == null) target = WallClimb.findObliqueSlideTarget(p);
         if (target == null) return;
 
         in.jumping = false;
         WallClimb.startClientLocal(p, target);
         ClientGunAim.cancelForClimb(p);
-        PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
+        if (target.kind() == WallClimb.KIND_SLIDE) {
+            PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
+        } else {
+            PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
+        }
     }
 
     /** AT-04：依當前 LookYaw 與方向鍵輸入觸發蹬牆跳（雙端同步、不設自由落體鎖）。 */

@@ -19,7 +19,8 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float st
     public static final byte ACTION_DROP        = 2;
     public static final byte ACTION_START_SLIDE = 3;
     public static final byte ACTION_END_SLIDE   = 4;
-    public static final byte ACTION_WALL_JUMP   = 5;
+    public static final byte ACTION_WALL_JUMP    = 5;
+    public static final byte ACTION_SLIDE_CONVERT = 6;
 
     public WallClimbPacket(BlockPos wallPos, float yaw, byte action) {
         this(wallPos, yaw, action, 0.0f, 0.0f);
@@ -43,6 +44,11 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float st
     /** AT-03：貼牆滑行因觸地或滑離牆體自然結束（無自由落體鎖）。 */
     public static WallClimbPacket slideStop() {
         return new WallClimbPacket(BlockPos.ZERO, Float.NaN, ACTION_END_SLIDE, 0.0f, 0.0f);
+    }
+
+    /** AY-02：貼牆滑行過程偵測到牆頂開口（0.5 格轉窺探／>= 1.0 格依模式轉攀爬或窺探）。 */
+    public static WallClimbPacket slideConvert(BlockPos wallPos, float yaw) {
+        return new WallClimbPacket(wallPos, yaw, ACTION_SLIDE_CONVERT, 0.0f, 0.0f);
     }
 
     /** AT-04：依當前 LookYaw 與方向鍵觸發蹬牆跳。 */
@@ -72,6 +78,7 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float st
                     case ACTION_START_SLIDE -> WallClimb.startSlideServer(sender, wallPos, yaw);
                     case ACTION_END_SLIDE -> WallClimb.endSlideClean(sender);
                     case ACTION_WALL_JUMP -> WallClimb.startWallJumpServer(sender, yaw, strafe, fwd);
+                    case ACTION_SLIDE_CONVERT -> WallClimb.convertSlideServer(sender, wallPos, yaw);
                     default -> WallClimb.startServer(sender, wallPos, yaw);
                 }
             }

@@ -950,7 +950,7 @@ public class MainMenuScreen extends Screen {
         g.fill(x0, y1 - 1, x1, y1, BORDER);
         g.drawString(font, "五大戰術身法操作說明（大廳全域解鎖可自由練習・免摔落傷害）", x0 + 6, y0 + 4, ACCENT, false);
         String[] tips = {
-            "• 窺探：滯空面對牆緣按跳躍懸掛偵察 145°（非大逃殺 < 1.5 格可直接跳過）",
+            "• 窺探：滯空面對牆緣按跳躍懸掛偵察 180°（最長 5.0 秒，非大逃殺 < 1.5 格可直接跳過）",
             "• 攀爬：BR > 1.05 格／大廳 >= 1.5 格優先翻上最近前緣並依淨空適配姿態",
             "• 蹬牆跳：窺探／攀爬中／貼牆滑行時轉視角＋移動鍵＋跳躍向視角方向彈射",
             "• 飛撲：起跳或蹬牆跳滯空移動時按趴下鍵向前撲出（高重力，空中鎖牆吸附）",
@@ -959,7 +959,7 @@ public class MainMenuScreen extends Screen {
         if (compactTwoCol) {
             int colW = (cardW - 18) / 2;
             String[] leftTips = {
-                "• 窺探：對牆按跳躍懸掛 145°",
+                "• 窺探：對牆按跳躍懸掛 180°（5 秒）",
                 "• 攀爬：BR >1.05／大廳 >=1.5 格",
                 "• 蹬牆跳：牆上轉向＋移動＋跳"
             };

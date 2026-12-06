@@ -40,10 +40,10 @@ import java.util.function.Consumer;
  * 檔案: WallClimb.java
  * 目的: 計畫書整合版（AT + AU）五大戰術身法核心系統（雙端共用幾何驗證＋客戶端 travel 接管＋伺服器音效與同步）：
  *   1. 官方統一命名：窺探（Ledge Peek）、攀爬（Wall Climb）、蹬牆跳（Wall Jump）、飛撲（Dive）、貼牆滑行（Wall Slide）。
- *   2. [AT-01] 窺探：1.5 ～ 3.0 格牆面、牆頂淨空 >= 0.5 格；上限 60 ticks（3.0 秒），超時或按跳躍鬆手進入自由落體鎖定（FREE_FALL_LOCKED = true）直到落地／入水／抓梯子。
- *   3. [AT-02] 攀爬（大逃殺）：1.5 ～ 3.0 格牆面，翻越完成依牆頂淨空四段適配（0.5 轉窺探、1.0 趴下無額外冷卻、1.5 蹲下、>= 2.0 站立）。
- *   4. [AT-03] 貼牆滑行：滯空（非飛撲、非自由落體鎖）貼近 >= 3.5 格高牆時自動觸發，等速 -0.08 blocks/tick 下滑，上限 60 ticks 後進入自由落體鎖。
- *   5. 牆面接觸 145° 廣角視角鎖：窺探、攀爬、貼牆滑行期間限制在牆面法線反方向 ±72.5° 內。
+ *   2. [AT-01] / [AY-07] 窺探：1.5 ～ 3.0 格牆面、牆頂淨空 >= 0.5 格；上限 100 ticks（5.0 秒），超時或按跳躍鬆手進入自由落體鎖定（FREE_FALL_LOCKED = true）直到落地／入水／抓梯子。
+ *   3. [AT-02] 攀爬：大逃殺（> 1.05 格）／大廳（>= 1.5 格）完成瞬間依牆頂淨空四段適配（0.5 轉窺探、1.0 趴下、1.5 蹲下、>= 2.0 站立）。
+ *   4. [AT-03] / [AY-03] 貼牆滑行：滯空貼近 >= 3.5 格高牆或 45° < θ <= 75° 斜角可攀牆體時觸發，等速 -0.08 blocks/tick 下滑，上限 100 ticks（5.0 秒），過程遇開口自動轉窺探／攀爬（AY-02）。
+ *   5. [AY-01] 牆面接觸 180° 廣角視角鎖：窺探、攀爬、貼牆滑行期間限制在面朝牆面中心 ±90.0° 內。
  *   6. [AT-04] 蹬牆跳：窺探／攀爬中／貼牆滑行時依當前 LookYaw 與移動鍵觸發，抬升 1.0 格、平地最大距離 2.5 格、1.5x 重力、固定 3 格推牆動畫、無自由落體鎖且可空中連鎖。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -81,8 +81,8 @@ public final class WallClimb {
     public static final double CANCEL_DASH_PUSH_SPEED = CANCEL_PUSH_SPEED * 2.0;
     public static final double CANCEL_PUSH_UP = 0.06;
     public static final float MAX_YAW_OFFSET = 45.0f;
-    public static final double MIN_FACING_DOT = Math.cos(Math.toRadians(45.0));
-    public static final double MIN_SLIDE_FACING_DOT = Math.cos(Math.toRadians(65.0));
+    public static final double MIN_FACING_DOT = WallMovementMath.WALL_CLIMB_TRIGGER_FACING_DOT;
+    public static final double MIN_SLIDE_FACING_DOT = WallMovementMath.WALL_SLIDE_TRIGGER_FACING_DOT;
     private static final int POST_CROUCH_TICKS = 12;
 
     public record ClimbTarget(BlockPos wallPos, Vec3 targetPos, float yaw, int kind, WallMovementMath.PostClimbPose postPose) {}
@@ -349,11 +349,22 @@ public final class WallClimb {
         return true;
     }
 
-    /** 計畫書 AT-03 / AW-01 / AW-02：滯空貼近 >= 3.5 格實心牆面時（含前後寬容、兩 tick 軌跡與離地 >= 1.15 格安全淨空），自動進入貼牆滑行。 */
+    /** [AT-03] / [AW-01] / [AW-02] / [AY-03] 滯空貼近 >= 3.5 格實心牆或 45° < θ <= 75° 斜角可攀牆體時，自動進入貼牆滑行。 */
     @Nullable
     public static ClimbTarget findWallSlideTarget(Player p) {
+        return findWallSlideTargetImpl(p, false);
+    }
+
+    /** [AY-03] 空中按跳躍面對斜角（45° < θ <= 75°）可攀爬牆體時轉為貼牆滑行（允許微幅上升期切入）。 */
+    @Nullable
+    public static ClimbTarget findObliqueSlideTarget(Player p) {
+        return findWallSlideTargetImpl(p, true);
+    }
+
+    @Nullable
+    private static ClimbTarget findWallSlideTargetImpl(Player p, boolean obliqueOnly) {
         if (!canStartBase(p) || isFreeFallLocked(p) || p.onClimbable()) return null;
-        if (p.getDeltaMovement().y > 0.08) return null; // AV-01：允許頂點附近微幅上升切入（k_accel = 0.18）
+        if (!obliqueOnly && p.getDeltaMovement().y > 0.08) return null; // AV-01：允許頂點附近微幅上升切入（k_accel = 0.18）
         if (p.level().isClientSide) {
             if (!p.isLocalPlayer() || CLIENT_ACTIVE.containsKey(p.getId()) || System.currentTimeMillis() < clientCooldownUntilMs) return null;
             WallJumpFlight jf = clientJumpFlight;
@@ -379,15 +390,25 @@ public final class WallClimb {
             for (double dist : reachDists) {
                 for (double dy : new double[] { 0.95, 1.35, -0.25 }) {
                     BlockPos wallPos = BlockPos.containing(p.getX() + fx * dist, sampleY + dy, p.getZ() + fz * dist);
-                    ClimbTarget target = computeSlideTargetAtSample(p, wallPos, sampleY, fx, fz, allowTol);
+                    ClimbTarget target = computeSlideTargetAtSample(p, wallPos, sampleY, fx, fz, allowTol, obliqueOnly);
                     if (target != null) return target;
+                }
+            }
+            // [AY-03] 45° < θ <= 75° 斜向擦牆時，正前射線可能貼著牆緣外側，補掃四向近身方塊（嚴格受 θ <= 75° 約束）
+            for (int[] dir : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                for (double dist : new double[] { 0.36, 0.55 }) {
+                    for (double dy : new double[] { 0.95, 1.35, 0.20 }) {
+                        BlockPos wallPos = BlockPos.containing(p.getX() + dir[0] * dist, sampleY + dy, p.getZ() + dir[1] * dist);
+                        ClimbTarget target = computeSlideTargetAtSample(p, wallPos, sampleY, fx, fz, allowTol, obliqueOnly);
+                        if (target != null) return target;
+                    }
                 }
             }
         }
         if (allowTol) {
             EdgeMemory mem = p.level().isClientSide ? CLIENT_EDGE_MEMORY.get(p.getId()) : SERVER_EDGE_MEMORY.get(p.getUUID());
             if (mem != null && mem.isSlide() && (System.currentTimeMillis() - mem.timeMs()) <= WallMovementMath.OVERSHOOT_WINDOW_TICKS * 55L) {
-                return computeSlideTargetAtSample(p, mem.wallPos(), p.getY(), fx, fz, true);
+                return computeSlideTargetAtSample(p, mem.wallPos(), p.getY(), fx, fz, true, obliqueOnly);
             }
         }
         return null;
@@ -525,12 +546,11 @@ public final class WallClimb {
         double toZ = closestZ - p.getZ();
         double horizDist = Math.hypot(toX, toZ);
         if (horizDist < 0.05) {
-            toX = -normal.normalX();
-            toZ = -normal.normalZ();
             horizDist = 1.0;
         }
-        double facingDot = (toX * fx + toZ * fz) / horizDist;
-        if (facingDot < WallMovementMath.WALL_VIEW_FACING_DOT) return null;
+        // [AY-03] 攀爬／窺探需較正面朝向牆面（與牆面內法線夾角 θ <= 45°）
+        double normalDot = (-normal.normalX()) * fx + (-normal.normalZ()) * fz;
+        if (normalDot < WallMovementMath.WALL_CLIMB_TRIGGER_FACING_DOT - 1.0e-6) return null;
 
         if (allowTolerance) {
             EdgeMemory mem = new EdgeMemory(wallPos.immutable(), false, normal, minX, maxX, minZ, maxZ, topY, System.currentTimeMillis());
@@ -588,6 +608,14 @@ public final class WallClimb {
                                                       double fx, double fz, double groundY, boolean allowTolerance) {
         Ledge ledge = detectLedgeWithTolerance(p, wallPos, sampleY, fx, fz, groundY, allowTolerance);
         if (ledge == null) return null;
+        return resolveClimbTargetFromLedge(p, wallPos, ledge, fx, fz, sampleY, false, true);
+    }
+
+    /** 共用：依已知牆緣計算翻上頂點落腳點與姿態適配（供常規攀爬與 [AY-02] 貼牆滑行開口轉換共用）。 */
+    @Nullable
+    private static ClimbTarget resolveClimbTargetFromLedge(Player p, BlockPos wallPos, Ledge ledge,
+                                                             double fx, double fz, double sampleY,
+                                                             boolean forceSlideOpeningRules, boolean allowPeekFallback) {
         Level level = p.level();
         double topY = ledge.topY(), wallHeight = ledge.wallHeight(), horizDist = ledge.horizDist();
         double minX = ledge.minX(), maxX = ledge.maxX(), minZ = ledge.minZ(), maxZ = ledge.maxZ();
@@ -607,7 +635,9 @@ public final class WallClimb {
 
         double minHeight = isBrMatchClimb(p) ? WallMovementMath.MIN_BR_CLIMB_HEIGHT : WallMovementMath.MIN_LEDGE_HEIGHT;
         double clearance = measureTopClearance(level, p, tx, topY, tz, 0.28);
-        WallMovementMath.LedgeAction action = WallMovementMath.classifyLedgeAction(wallHeight, clearance, true, minHeight);
+        WallMovementMath.LedgeAction action = forceSlideOpeningRules
+            ? WallMovementMath.classifySlideOpeningAction(clearance, climbModeAllowed(p))
+            : WallMovementMath.classifyLedgeAction(wallHeight, clearance, true, minHeight);
         if (action == WallMovementMath.LedgeAction.NONE) {
             // [AX-06] 牆頂中央被內縮護欄（如鐵欄杆、柵欄）遮擋時，嘗試優先落於最靠近玩家的前緣落腳點
             WallMovementMath.WallNormal wn = ledge.normal();
@@ -622,7 +652,9 @@ public final class WallClimb {
                 double overlapZ = Math.min(candZ + 0.28, maxZ) - Math.max(candZ - 0.28, minZ);
                 if (overlapX < 0.22 || overlapZ < 0.22) continue;
                 double candClearance = measureTopClearance(level, p, candX, topY, candZ, 0.25);
-                WallMovementMath.LedgeAction candAction = WallMovementMath.classifyLedgeAction(wallHeight, candClearance, true, minHeight);
+                WallMovementMath.LedgeAction candAction = forceSlideOpeningRules
+                    ? WallMovementMath.classifySlideOpeningAction(candClearance, climbModeAllowed(p))
+                    : WallMovementMath.classifyLedgeAction(wallHeight, candClearance, true, minHeight);
                 if (candAction == WallMovementMath.LedgeAction.NONE || candAction == WallMovementMath.LedgeAction.PEEK) continue;
                 double candH = switch (candAction) {
                     case CLIMB_PRONE -> 0.58;
@@ -637,7 +669,10 @@ public final class WallClimb {
                 break;
             }
         }
-        if (action == WallMovementMath.LedgeAction.NONE || action == WallMovementMath.LedgeAction.PEEK) {
+        if (action == WallMovementMath.LedgeAction.NONE) {
+            return allowPeekFallback ? buildPeekTarget(p, wallPos, ledge) : null;
+        }
+        if (action == WallMovementMath.LedgeAction.PEEK) {
             return buildPeekTarget(p, wallPos, ledge);
         }
 
@@ -655,16 +690,16 @@ public final class WallClimb {
 
         AABB riseBox = new AABB(p.getX() - 0.28, Math.min(sampleY + 1.0, ty), p.getZ() - 0.28,
             p.getX() + 0.28, riseTop, p.getZ() + 0.28);
-        if (!level.noCollision(p, riseBox)) return buildPeekTarget(p, wallPos, ledge);
+        if (!level.noCollision(p, riseBox)) return allowPeekFallback ? buildPeekTarget(p, wallPos, ledge) : null;
 
         int air = level.isClientSide ? CLIENT_AIR.getOrDefault(p.getId(), 0) : SERVER_AIR.getOrDefault(p.getUUID(), 0);
         return new ClimbTarget(wallPos.immutable(), new Vec3(tx, ty, tz), ledge.normal().inwardYaw(), kindOf(wallHeight, air), postPose);
     }
 
-    /** AT-03 / AW-01 / AW-02：偵測貼近前方 >= 3.5 格連續實心牆面（含寬容距離、上方 +0.80 格與下方 >= 1.15 格離地淨空）。 */
+    /** [AT-03] / [AY-03] 偵測貼牆滑行牆面（>= 3.5 格高牆 θ <= 75° 或 45° < θ <= 75° 斜向可攀爬牆自動降級，> 75° 嚴格拒絕）。 */
     @Nullable
     private static ClimbTarget computeSlideTargetAtSample(Player p, BlockPos wallPos, double sampleY,
-                                                          double fx, double fz, boolean allowTolerance) {
+                                                          double fx, double fz, boolean allowTolerance, boolean obliqueOnly) {
         Level level = p.level();
         BlockState st = level.getBlockState(wallPos);
         VoxelShape shape = st.getCollisionShape(level, wallPos);
@@ -692,26 +727,28 @@ public final class WallClimb {
             return null;
         }
 
-        double closestX = Mth.clamp(p.getX(), minX, maxX);
-        double closestZ = Mth.clamp(p.getZ(), minZ, maxZ);
-        double toX = closestX - p.getX();
-        double toZ = closestZ - p.getZ();
-        double horizDist = Math.hypot(toX, toZ);
-        if (horizDist < 0.05) {
-            toX = -wn.normalX();
-            toZ = -wn.normalZ();
-            horizDist = 1.0;
-        }
-        double facingDot = (toX * fx + toZ * fz) / horizDist;
-        if (facingDot < WallMovementMath.WALL_VIEW_FACING_DOT) return null;
+        // [AY-03] 嚴格禁止 θ > 75°（平行擦牆或背對牆體）誤觸貼牆滑行
+        double normalDot = (-wn.normalX()) * fx + (-wn.normalZ()) * fz;
+        if (normalDot < WallMovementMath.WALL_SLIDE_TRIGGER_FACING_DOT - 1.0e-6) return null;
 
         double[] wallBounds = measureExposedWallBounds(level, wallPos, shape, (int) wn.normalX(), (int) wn.normalZ());
         double wallHeight = wallBounds[1] - wallBounds[0];
-        if (!WallMovementMath.isWallSlideHeight(wallHeight)) return null;
-
         double groundClearance = measureGroundClearanceBelow(level, p.getX(), sampleY, p.getZ());
-        if (!WallMovementMath.isWithinSlideVerticalWindow(sampleY, wallBounds[1], groundClearance)) {
+        double minClimbHeight = isBrMatchClimb(p) ? WallMovementMath.MIN_BR_CLIMB_HEIGHT : WallMovementMath.MIN_LEDGE_HEIGHT;
+        WallMovementMath.ApproachResult approach = WallMovementMath.classifyWallApproach(normalDot, wallHeight, minClimbHeight);
+        if (approach != WallMovementMath.ApproachResult.OBLIQUE_SLIDE) {
             return null;
+        }
+        if (WallMovementMath.isWallSlideHeight(wallHeight)) {
+            if (obliqueOnly) return null;
+            if (!WallMovementMath.isWithinSlideVerticalWindow(sampleY, wallBounds[1], groundClearance)) {
+                return null;
+            }
+        } else {
+            // [AY-03] 高度落在 1.06/1.5..3.0 可攀爬區間但視角為斜角 45° < θ <= 75° → 自動降級為貼牆滑行
+            if (sampleY > wallBounds[1] + 0.20 || sampleY < wallBounds[0] + 0.05 || groundClearance < 0.35) {
+                return null;
+            }
         }
 
         if (allowTolerance) {
@@ -993,7 +1030,11 @@ public final class WallClimb {
             launchServerPeek(p, target);
             return;
         }
+        launchServerClimb(p, target);
+    }
 
+    private static void launchServerClimb(ServerPlayer p, ClimbTarget target) {
+        ServerLevel level = p.serverLevel();
         clearPostClimbCrouch(p);
         int stow = hasHeldItem(p) ? STOW_TICKS : 0;
         p.stopUsingItem();
@@ -1002,7 +1043,7 @@ public final class WallClimb {
 
         Vec3 start = computeSafeInitialStart(p, target);
         int duration = DURATIONS[target.kind()];
-        SERVER_ACTIVE.put(p.getUUID(), new ClimbState(wallPos.immutable(), start, target.targetPos(), target.yaw(),
+        SERVER_ACTIVE.put(p.getUUID(), new ClimbState(target.wallPos(), start, target.targetPos(), target.yaw(),
             stow, duration, false, target.kind(), target.postPose()));
         SERVER_JUMP_FLIGHT.remove(p.getUUID());
         SERVER_JUMP_ANIM.remove(p.getUUID());
@@ -1015,6 +1056,26 @@ public final class WallClimb {
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.LADDER_STEP, SoundSource.PLAYERS, 0.5f, 1.25f);
         }
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, target.targetPos(), target.yaw(), stow, duration, target.kind()));
+    }
+
+    /** [AY-02] 伺服器端處理貼牆滑行過程遇到牆頂開口（0.5 格轉窺探／>= 1.0 格依模式轉攀爬或窺探）。 */
+    public static void convertSlideServer(ServerPlayer p, BlockPos ledgePos, float yaw) {
+        ClimbState s = SERVER_ACTIVE.get(p.getUUID());
+        if (s == null || !s.slide() || !canStartBase(p)) return;
+        ServerLevel level = p.serverLevel();
+        if (!level.isLoaded(ledgePos)) return;
+        double dx = p.getX() - (ledgePos.getX() + 0.5);
+        double dz = p.getZ() - (ledgePos.getZ() + 0.5);
+        if (dx * dx + dz * dz > 2.25 * 2.25) return;
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
+        ClimbTarget target = buildSlideOpeningAtPos(p, s, ledgePos, -wn.normalX(), -wn.normalZ());
+        if (target == null) return;
+        SERVER_ACTIVE.remove(p.getUUID());
+        if (target.kind() == KIND_PEEK) {
+            launchServerPeek(p, target);
+        } else {
+            launchServerClimb(p, target);
+        }
     }
 
     private static boolean startPeekServer(ServerPlayer p, BlockPos wallPos, float yaw) {
@@ -1089,7 +1150,10 @@ public final class WallClimb {
         boolean allowTol = isToleranceAllowed(p);
         ClimbTarget target = null;
         for (double sy : WallMovementMath.sweptVerticalSamples(prevYOf(p), p.getY(), p.getDeltaMovement().y)) {
-            target = computeSlideTargetAtSample(p, wallPos, sy, fx, fz, allowTol);
+            target = computeSlideTargetAtSample(p, wallPos, sy, fx, fz, allowTol, false);
+            if (target == null) {
+                target = computeSlideTargetAtSample(p, wallPos, sy, fx, fz, allowTol, true);
+            }
             if (target != null) break;
         }
         if (target == null) {
@@ -1243,6 +1307,13 @@ public final class WallClimb {
                 p.setPos(snap.x, p.getY(), snap.z);
             }
             p.setDeltaMovement(0.0, s.slideVy, 0.0);
+            ClimbTarget opening = findSlideOpeningTarget(p, s);
+            if (opening != null) {
+                SERVER_ACTIVE.remove(p.getUUID());
+                if (opening.kind() == KIND_PEEK) launchServerPeek(p, opening);
+                else launchServerClimb(p, opening);
+                return;
+            }
         }
         emitWallSlideFeedback(p, s);
         if (s.tick >= SLIDE_TICKS) {
@@ -1560,7 +1631,7 @@ public final class WallClimb {
         return new double[] { wn.normalX(), wn.normalZ() };
     }
 
-    /** 將本地玩家水平視角順平限制於牆面 145°（±72.5°）廣角內。 */
+    /** [AY-01] 將本地玩家水平視角順平限制於面朝牆面中心 180°（±90.0°）廣角內。 */
     public static void clampLocalPlayerToCone(Player p, float baseYaw) {
         if (Float.isNaN(baseYaw)) return;
         float clamped = WallMovementMath.clampYawToWallCone(p.getYRot(), baseYaw);
@@ -1729,7 +1800,7 @@ public final class WallClimb {
         return true;
     }
 
-    /** AT-01 窺探：固定在牆緣；60 tick（3.0 秒）到期強制鬆手並進入自由落體鎖定（FREE_FALL_LOCKED = true）。 */
+    /** [AT-01] / [AY-07] 窺探：固定在牆緣；100 ticks（5.0 秒）到期強制鬆手並進入自由落體鎖定（FREE_FALL_LOCKED = true）。 */
     private static boolean stepLocalPeek(Player localPlayer, ClimbState s) {
         if (!localPlayer.isAlive() || localPlayer.isSpectator()
             || (s.lastSet != null && localPlayer.position().distanceToSqr(s.lastSet) > 1.0)) {
@@ -1752,12 +1823,12 @@ public final class WallClimb {
         return true;
     }
 
-    /** AT-03 / AV-01 貼牆滑行：依真實進入速度執行雙向指數漸進速度曲線，收斂至 -0.08 blocks/tick；60 ticks 後進入自由落體鎖。 */
+    /** [AT-03] / [AV-01] / [AY-02] / [AY-07] 貼牆滑行：平滑收斂至 -0.08 blocks/tick；遇開口自動轉窺探／攀爬；100 ticks 後進入自由落體鎖。 */
     private static boolean stepLocalSlide(Player localPlayer, ClimbState s) {
         if (!localPlayer.isAlive() || localPlayer.isSpectator() || localPlayer.onGround() || localPlayer.isInWater()
             || localPlayer.onClimbable() || localPlayer.getAbilities().flying
             || com.provinggrounds.client.ClientDiveData.diving() || PoseOverride.mustCrawl(localPlayer)
-            || !hasSlideWallBeside(localPlayer, s.wallPos)) {
+            || !hasSlideWallBeside(localPlayer, s.wallPos, s.tick)) {
             endLocalSlideClean(localPlayer);
             Consumer<Player> stopCb = localSlideStopHandler;
             if (stopCb != null) stopCb.accept(localPlayer);
@@ -1765,6 +1836,15 @@ public final class WallClimb {
         }
         s.slideVy = WallMovementMath.stepWallSlideVerticalVelocity(s.slideVy);
         s.tick++;
+        ClimbTarget opening = findSlideOpeningTarget(localPlayer, s);
+        if (opening != null) {
+            CLIENT_ACTIVE.remove(localPlayer.getId());
+            clientCooldownUntilMs = 0L;
+            startClientLocal(localPlayer, opening);
+            java.util.function.BiConsumer<Player, ClimbTarget> convCb = localSlideConvertHandler;
+            if (convCb != null) convCb.accept(localPlayer, opening);
+            return true;
+        }
         if (s.tick >= SLIDE_TICKS) {
             CLIENT_ACTIVE.remove(localPlayer.getId());
             clientFreeFallLocked = true;
@@ -1796,26 +1876,94 @@ public final class WallClimb {
         return true;
     }
 
-    private static boolean hasSlideWallBeside(Player p, BlockPos wallPos) {
+    private static boolean hasSlideWallBeside(Player p, BlockPos wallPos, int tick) {
         if (wallPos == null) return false;
         Level level = p.level();
         int chestY = Mth.floor(p.getY() + 1.0);
-        for (int dy = 0; dy >= -1; dy--) {
+        double maxDist = tick <= WallMovementMath.SMOOTH_WALL_SNAP_TICKS ? 1.05 : 0.72;
+        for (int dy = 1; dy >= -1; dy--) {
             BlockPos bp = new BlockPos(wallPos.getX(), chestY + dy, wallPos.getZ());
             VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
             if (sh.isEmpty()) continue;
             AABB sb = sh.bounds();
             double cx = Mth.clamp(p.getX(), bp.getX() + sb.minX, bp.getX() + sb.maxX);
             double cz = Mth.clamp(p.getZ(), bp.getZ() + sb.minZ, bp.getZ() + sb.maxZ);
-            if (Math.hypot(cx - p.getX(), cz - p.getZ()) <= 0.65) return true;
+            if (Math.hypot(cx - p.getX(), cz - p.getZ()) <= maxDist) return true;
         }
         return false;
     }
 
+    /** [AY-02] 貼牆滑行期間掃描胸口／視線高度是否有牆頂空格／開口（0.5 格轉窺探、>= 1.0 格依模式轉攀爬或窺探）。 */
+    @Nullable
+    private static ClimbTarget findSlideOpeningTarget(Player p, ClimbState s) {
+        if (s == null || !s.slide() || s.tick < 2 || !canStartBase(p)) return null;
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
+        double inX = -wn.normalX();
+        double inZ = -wn.normalZ();
+        int yLow = Mth.floor(p.getY() + 0.45);
+        int yHigh = Mth.floor(p.getY() + 1.85);
+        for (int by = yLow; by <= yHigh; by++) {
+            BlockPos[] cands = {
+                BlockPos.containing(p.getX() + inX * 0.62, by + 0.5, p.getZ() + inZ * 0.62),
+                new BlockPos(s.wallPos.getX(), by, s.wallPos.getZ())
+            };
+            for (BlockPos cand : cands) {
+                ClimbTarget hit = buildSlideOpeningAtPos(p, s, cand, inX, inZ);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static ClimbTarget buildSlideOpeningAtPos(Player p, ClimbState s, BlockPos wallPos, double inX, double inZ) {
+        Level level = p.level();
+        VoxelShape shape = level.getBlockState(wallPos).getCollisionShape(level, wallPos);
+        if (shape.isEmpty()) return null;
+        AABB sb = shape.bounds();
+        double minX = wallPos.getX() + sb.minX;
+        double maxX = wallPos.getX() + sb.maxX;
+        double minZ = wallPos.getZ() + sb.minZ;
+        double maxZ = wallPos.getZ() + sb.maxZ;
+        double topY = wallPos.getY() + shape.max(Direction.Axis.Y);
+        if (topY < p.getY() + 0.50 || topY > p.getY() + 1.85) return null;
+
+        // 確認開口靠玩家側在 topY 上方至少有 0.5 格可探頭／進入空間
+        if (measureTopClearance(level, p, p.getX() + inX * 0.34, topY, p.getZ() + inZ * 0.34, 0.22) < WallMovementMath.CLEARANCE_PEEK) {
+            return null;
+        }
+        double cx = (minX + maxX) * 0.5;
+        double cz = (minZ + maxZ) * 0.5;
+        double centerClear = measureTopClearance(level, p, cx, topY, cz, 0.26);
+        if (centerClear < WallMovementMath.CLEARANCE_PEEK) {
+            return null;
+        }
+        // 避免剛從露天屋頂跨出進入貼牆滑行時，立刻被起始點上方的露天屋頂吸回去；有上方天花板的開口（窗戶／門洞）不受此限
+        if (topY > s.startPos.y + 0.25 && centerClear >= WallMovementMath.CLEARANCE_STAND
+            && level.noCollision(p, new AABB(cx - 0.24, topY + 2.0, cz - 0.24, cx + 0.24, topY + 3.5, cz + 0.24))) {
+            return null;
+        }
+
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
+        double horizDist = Math.hypot(Mth.clamp(p.getX(), minX, maxX) - p.getX(), Mth.clamp(p.getZ(), minZ, maxZ) - p.getZ());
+        Ledge ledge = new Ledge(topY, Math.max(WallMovementMath.MIN_LEDGE_HEIGHT, topY - takeoffGroundY(p)),
+            minX, maxX, minZ, maxZ, Math.max(0.25, horizDist), wn);
+        ClimbTarget candidate = resolveClimbTargetFromLedge(p, wallPos, ledge, inX, inZ, p.getY(), true, false);
+        if (candidate == null) return null;
+        // 非大逃殺／非大廳模式時 H_clear >= 1.0 一律轉窺探；0.5 <= H_clear < 1.0 全模式轉窺探；有窺探即無需額外判斷
+        if (candidate.kind() == KIND_PEEK && !peekModeAllowed(p) && !climbModeAllowed(p)) return null;
+        return candidate;
+    }
+
     private static volatile @Nullable Consumer<Player> localSlideStopHandler;
+    private static volatile @Nullable java.util.function.BiConsumer<Player, ClimbTarget> localSlideConvertHandler;
 
     public static void setLocalSlideStopHandler(Consumer<Player> handler) {
         localSlideStopHandler = handler;
+    }
+
+    public static void setLocalSlideConvertHandler(java.util.function.BiConsumer<Player, ClimbTarget> handler) {
+        localSlideConvertHandler = handler;
     }
 
     /** ClientTickEvent 用：推進遠端玩家攀爬與所有玩家蹬牆跳 3 格推牆動畫進度。 */

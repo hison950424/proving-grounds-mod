@@ -40,19 +40,25 @@ public final class WallMovementMath {
     public static final double CLEARANCE_CROUCH = 1.50;
     public static final double CLEARANCE_STAND  = 2.00;
 
-    /** [AT-01] / [AT-03] / [AV-01] 窺探與貼牆滑行最大持續時間（60 ticks = 3.0 秒）與雙向指數平滑參數。 */
-    public static final int PEEK_MAX_TICKS = 60;
-    public static final int WALL_SLIDE_MAX_TICKS = 60;
+    /** [AT-01] / [AT-03] / [AV-01] / [AY-07] 窺探與貼牆滑行最大持續時間（100 ticks = 5.0 秒）與雙向指數平滑參數。 */
+    public static final int PEEK_MAX_TICKS = 100;
+    public static final int WALL_SLIDE_MAX_TICKS = 100;
     public static final double WALL_SLIDE_DESCENT_SPEED = -0.08;
     public static final double WALL_SLIDE_DECEL_K = 0.22;
     public static final double WALL_SLIDE_ACCEL_K = 0.18;
     public static final double WALL_SLIDE_CONVERGE_EPS = 0.002;
     public static final double WALL_SLIDE_HIGH_SPEED_THRESHOLD = 0.16;
 
-    /** 全域規則 3：牆面接觸廣角視角鎖（總廣角 145° = ±72.5°）。 */
-    public static final float WALL_VIEW_TOTAL_ANGLE_DEG = 145.0f;
+    /** [AY-01] 牆面接觸廣角視角鎖（以面朝牆面為中心左右各 90.0°，總廣角 180°）。 */
+    public static final float WALL_VIEW_TOTAL_ANGLE_DEG = 180.0f;
     public static final float WALL_VIEW_HALF_ANGLE_DEG = WALL_VIEW_TOTAL_ANGLE_DEG * 0.5f;
     public static final double WALL_VIEW_FACING_DOT = Math.cos(Math.toRadians(WALL_VIEW_HALF_ANGLE_DEG));
+
+    /** [AY-03] 不對稱觸發視角錐：攀爬／窺探 <= 45°（總錐角 90°）；貼牆滑行 <= 75°（總錐角 150°），> 75° 嚴格禁止。 */
+    public static final float WALL_CLIMB_TRIGGER_HALF_ANGLE_DEG = 45.0f;
+    public static final double WALL_CLIMB_TRIGGER_FACING_DOT = Math.cos(Math.toRadians(WALL_CLIMB_TRIGGER_HALF_ANGLE_DEG));
+    public static final float WALL_SLIDE_TRIGGER_HALF_ANGLE_DEG = 75.0f;
+    public static final double WALL_SLIDE_TRIGGER_FACING_DOT = Math.cos(Math.toRadians(WALL_SLIDE_TRIGGER_HALF_ANGLE_DEG));
 
     /** [AW-01] / [AW-02] / [AX-01] 空間水平、高處垂直寬容與高速下墜防視角抖動常數。 */
     public static final double WALL_CLIMB_FAST_FALL_VY = -0.35;
@@ -112,6 +118,13 @@ public final class WallMovementMath {
         CLIMB_STAND
     }
 
+    /** [AY-03] 依水平視角與牆高判斷接觸牆面的身法入口（正對攀爬／窺探、斜向自動轉貼牆滑行、背對拒絕）。 */
+    public enum ApproachResult {
+        NONE,
+        CLIMB_OR_PEEK,
+        OBLIQUE_SLIDE
+    }
+
     public record WallNormal(double normalX, double normalZ, float inwardYaw) {}
 
     private WallMovementMath() {}
@@ -169,6 +182,43 @@ public final class WallMovementMath {
     /** [AT-03] 牆體是否達到貼牆滑行高度（>= 3.5 格）。 */
     public static boolean isWallSlideHeight(double wallHeight) {
         return wallHeight >= MIN_WALL_SLIDE_HEIGHT;
+    }
+
+    /**
+     * [AY-03] 不對稱視角錐接觸分類：
+     * - θ > 75°（parallel / 背對牆壁）一律回傳 NONE。
+     * - 可攀爬／窺探高度（>= minClimbHeight 且 <= MAX_LEDGE_HEIGHT）：
+     *     θ <= 45° 回傳 CLIMB_OR_PEEK；45° < θ <= 75° 自動降級轉化為 OBLIQUE_SLIDE。
+     * - >= 3.5 格高牆於 θ <= 75° 回傳 OBLIQUE_SLIDE（貼牆滑行）。
+     */
+    public static ApproachResult classifyWallApproach(double facingDot, double wallHeight, double minClimbHeight) {
+        double eps = 1.0e-6;
+        if (facingDot < WALL_SLIDE_TRIGGER_FACING_DOT - eps) {
+            return ApproachResult.NONE;
+        }
+        if (wallHeight >= minClimbHeight && wallHeight <= MAX_LEDGE_HEIGHT) {
+            return facingDot >= WALL_CLIMB_TRIGGER_FACING_DOT - eps
+                ? ApproachResult.CLIMB_OR_PEEK
+                : ApproachResult.OBLIQUE_SLIDE;
+        }
+        return isWallSlideHeight(wallHeight) ? ApproachResult.OBLIQUE_SLIDE : ApproachResult.NONE;
+    }
+
+    /**
+     * [AY-02] 貼牆滑行過程遇到牆頂空格／開口時的轉換動作：
+     * - 0.5 <= H_clear < 1.0：全模式一律轉化為 PEEK。
+     * - H_clear >= 1.0：大逃殺／大廳轉化為攀爬（依淨空自動適配姿態）；非大逃殺模式轉化為 PEEK。
+     */
+    public static LedgeAction classifySlideOpeningAction(double topClearance, boolean climbAllowed) {
+        PostClimbPose pose = classifyPostClimbPose(topClearance);
+        if (pose == PostClimbPose.NONE) return LedgeAction.NONE;
+        if (pose == PostClimbPose.PEEK || !climbAllowed) return LedgeAction.PEEK;
+        return switch (pose) {
+            case PRONE -> LedgeAction.CLIMB_PRONE;
+            case CROUCH -> LedgeAction.CLIMB_CROUCH;
+            case STAND -> LedgeAction.CLIMB_STAND;
+            default -> LedgeAction.PEEK;
+        };
     }
 
     /** 計算玩家相對於方塊邊界盒的牆面外法線（指向牆外）與法線反方向（面朝牆面中心 Yaw）。 */
