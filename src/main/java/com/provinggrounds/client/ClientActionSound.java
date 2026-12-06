@@ -1,6 +1,5 @@
-package com.provinggrounds.compat;
+package com.provinggrounds.client;
 
-import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.events.ActionSounds;
 import com.provinggrounds.network.ActionSoundPacket;
 import com.provinggrounds.network.ActionSoundSyncPacket;
@@ -12,7 +11,7 @@ import net.minecraft.world.entity.Entity;
 
 /**
  * 檔案: ClientActionSound.java
- * 目的: 醫療品／投擲物預備聲音的客戶端轉送與空間播放（只在客戶端，使用原版 SoundEvent 播放在目標實體位置）。
+ * 目的: 醫療品／投擲物預備聲音的客戶端轉送與空間播放（只在客戶端，已隔離至 client/ 套件）。
  */
 public final class ClientActionSound {
 

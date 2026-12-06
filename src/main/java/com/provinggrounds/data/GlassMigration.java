@@ -121,7 +121,7 @@ public final class GlassMigration {
         int chunksScanned = 0;
 
         Predicate<BlockState> candidatePred = st ->
-            PgGlassHelper.isMigratableExternalGlass(st) || PgGlassHelper.isExternalConnectedGlass(st);
+            PgGlassHelper.isMigratableExternalGlass(st) || PgGlassHelper.isLegacyExternalGlass(st);
 
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         int cMinX = minX >> 4, cMaxX = maxX >> 4;
@@ -168,7 +168,7 @@ public final class GlassMigration {
                                     level.setBlock(mp, replacement, Block.UPDATE_CLIENTS);
                                     converted++;
                                     counts.merge(target, 1, Integer::sum);
-                                } else if (PgGlassHelper.isExternalConnectedGlass(st) && id != null) {
+                                } else if (PgGlassHelper.isLegacyExternalGlass(st) && id != null) {
                                     mp.set(wx, wy, wz);
                                     if (filter != null && !filter.test(mp)) continue;
                                     unmatched.merge(id.toString(), 1, Integer::sum);

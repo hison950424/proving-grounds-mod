@@ -84,7 +84,7 @@ public final class PgGlassHelper {
     }
 
     /** 保留供遷移工具查詢未轉換的外部玻璃方塊（獨立版不依賴任何外部玻璃模組）。 */
-    public static boolean isExternalConnectedGlass(@Nullable BlockState state) {
+    public static boolean isLegacyExternalGlass(@Nullable BlockState state) {
         return false;
     }
 

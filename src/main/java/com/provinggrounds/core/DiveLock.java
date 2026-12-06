@@ -148,9 +148,14 @@ public final class DiveLock {
         return new Vec3(v.x * k, v.y, v.z * k);
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.START) clientTick++;
+    @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = net.minecraftforge.api.distmarker.Dist.CLIENT)
+    public static final class ClientEvents {
+        private ClientEvents() {}
+
+        @SubscribeEvent
+        public static void onClientTick(TickEvent.ClientTickEvent event) {
+            if (event.phase == TickEvent.Phase.START) clientTick++;
+        }
     }
 
     /** 落地當 tick 就把衝刺鎖拿掉（避免落地後又跳起來時還算在衝刺）。 */

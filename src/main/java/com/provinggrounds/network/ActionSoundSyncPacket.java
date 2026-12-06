@@ -28,7 +28,7 @@ public record ActionSoundSyncPacket(int entityId, ResourceLocation sound, float 
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-            () -> () -> com.provinggrounds.compat.ClientActionSound.play(this)));
+            () -> () -> com.provinggrounds.client.ClientActionSound.play(this)));
         ctx.get().setPacketHandled(true);
     }
 }
