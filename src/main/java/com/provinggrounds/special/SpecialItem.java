@@ -5,10 +5,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.component.TooltipDisplay;
 
 import javax.annotation.Nullable;
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 檔案: SpecialItem.java
@@ -27,10 +27,10 @@ public class SpecialItem extends Item {
     public SpecialType type() { return type; }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         String text = Component.translatable("item.provinggrounds." + type.id + ".desc").getString();
-        tooltip.add(coloredDesc(text));
-        tooltip.add(Component.translatable("tooltip.provinggrounds.special_use").withStyle(ChatFormatting.DARK_AQUA));
+        tooltip.accept(coloredDesc(text));
+        tooltip.accept(Component.translatable("tooltip.provinggrounds.special_use").withStyle(ChatFormatting.DARK_AQUA));
     }
 
     /**

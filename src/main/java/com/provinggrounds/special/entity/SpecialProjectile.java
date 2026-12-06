@@ -11,7 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -78,9 +78,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
     protected Item getDefaultItem() { return SpecialRegistry.item(SpecialType.WIND_BOMB); }
 
     @Override
-    protected float getGravity() {
+    protected double getDefaultGravity() {
         SpecialType k = kind();
-        return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL || k == SpecialType.BLACK_HOLE ? 0f : 0.03f;
+        return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL || k == SpecialType.BLACK_HOLE ? 0.0 : 0.03;
     }
 
     /** 炸彈包穿過生物（只黏方塊）。 */
@@ -156,7 +156,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             }
         } else if (k == SpecialType.ROOT_ORB) {
         }
-        if (getY() < level.getMinBuildHeight() - 16) {
+        if (getY() < level.getMinY() - 16) {
             if (k == SpecialType.WARP_PEARL) refund("傳送珠掉出世界，已退還");
             discard();
         }
@@ -168,13 +168,13 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         if (k0 == SpecialType.FIRE_DRILL) { // 火焰鑽頭（計畫書 9）：穿過方塊（最厚 7 格）到對面才開始形成扇形傷害
             if (stuckTicks >= 0 || !(hit instanceof BlockHitResult bh) || !(level() instanceof ServerLevel lv)) return;
             Vec3 v = getDeltaMovement();
-            drillDir = v.lengthSqr() < 1e-6 ? Vec3.atLowerCornerOf(bh.getDirection().getOpposite().getNormal()) : v.normalize();
+            drillDir = v.lengthSqr() < 1e-6 ? Vec3.atLowerCornerOf(bh.getDirection().getOpposite().getUnitVec3i()) : v.normalize();
             Vec3 entry = bh.getLocation();
             Vec3 exit = findDrillExit(lv, entry, drillDir, 7.0);
             if (exit == null) {
                 lv.playSound(null, entry.x, entry.y, entry.z, SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.5f, 1.4f);
                 if (getOwner() instanceof ServerPlayer o) {
-                    o.displayClientMessage(Component.literal("方塊太厚（超過 7 格），火焰鑽頭無法穿透").withStyle(ChatFormatting.YELLOW), true);
+                    o.sendSystemMessage(Component.literal("方塊太厚（超過 7 格），火焰鑽頭無法穿透").withStyle(ChatFormatting.YELLOW), true);
                 }
                 discard();
                 return;
@@ -189,15 +189,15 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         }
 
         if (k0 == SpecialType.BLACK_HOLE) { // 碰到方塊或生物就停下來懸在那裡
-            if (!level().isClientSide) {
+            if (!level().isClientSide()) {
                 setDeltaMovement(Vec3.ZERO);
                 setNoGravity(true);
             }
             return;
         }
         if (k0 == SpecialType.BOMB_PACK) { // 黏在方塊上
-            if (hit instanceof BlockHitResult bh && !level().isClientSide) {
-                Vec3 at = bh.getLocation().add(Vec3.atLowerCornerOf(bh.getDirection().getNormal()).scale(0.13));
+            if (hit instanceof BlockHitResult bh && !level().isClientSide()) {
+                Vec3 at = bh.getLocation().add(Vec3.atLowerCornerOf(bh.getDirection().getUnitVec3i()).scale(0.13));
                 setNoGravity(true);
                 setDeltaMovement(Vec3.ZERO);
                 setPos(at.x, at.y, at.z);
@@ -214,7 +214,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             boolean landed = face == Direction.UP; // 計畫書 H 一-3：碰到地板一律馬上觸發（不再看垂直速度）
             if (!landed && (fresh || (face != Direction.UP && bounces < 1))) {
                 bounces++;
-                Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
+                Vec3 n = Vec3.atLowerCornerOf(face.getUnitVec3i());
                 Vec3 vel = getDeltaMovement();
                 double dot = vel.dot(n);
                 Vec3 refl = vel.subtract(n.scale(2.0 * dot)).scale(face == Direction.UP ? 0.75 : 0.7);
@@ -269,7 +269,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {
-                Vec3 n = Vec3.atLowerCornerOf(bh.getDirection().getNormal());
+                Vec3 n = Vec3.atLowerCornerOf(bh.getDirection().getUnitVec3i());
                 warpTo(at.add(n.scale(0.5)));
             } else {
                 warpTo(at);
@@ -297,7 +297,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
     public void warpBelow() {
         if (!(level() instanceof ServerLevel level)) return;
         BlockPos.MutableBlockPos m = BlockPos.containing(position()).mutable();
-        while (m.getY() > level.getMinBuildHeight()) {
+        while (m.getY() > level.getMinY()) {
             if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
                 warpTo(new Vec3(getX(), m.getY() + 1.0, getZ()));
                 return;
@@ -325,7 +325,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             ItemStack back = new ItemStack(SpecialRegistry.item(SpecialType.WARP_PEARL));
             if (!com.provinggrounds.special.DomGear.refund(p) && !SpecialSlot.tryInsert(p, back))
                 com.provinggrounds.modes.br.HotbarRules.dropAtFeet(p, back);
-            p.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.YELLOW), true);
+            p.sendSystemMessage(Component.literal(msg).withStyle(ChatFormatting.YELLOW), true);
         }
     }
 }

@@ -3,8 +3,8 @@ package com.provinggrounds.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
@@ -17,16 +17,20 @@ import net.minecraft.world.level.material.MapColor;
  *   2. 具備完整對戰物理屬性：noOcclusion、不阻擋視線與紅石、不窒息、不生成實體與玻璃碎裂音效（SoundType.GLASS）。
  *   3. 深灰防眩光玻璃（TINTED）額外阻擋天空直射光照，兼顧遮光與單向視覺對比。
  */
-public class PgTacticalGlassBlock extends AbstractGlassBlock {
+public class PgTacticalGlassBlock extends TransparentBlock {
 
     private final TacticalGlassVariant variant;
 
     public PgTacticalGlassBlock(TacticalGlassVariant variant) {
-        super(createProperties(variant));
+        this(variant, createProperties(variant));
+    }
+
+    public PgTacticalGlassBlock(TacticalGlassVariant variant, BlockBehaviour.Properties props) {
+        super(props);
         this.variant = variant;
     }
 
-    private static BlockBehaviour.Properties createProperties(TacticalGlassVariant variant) {
+    public static BlockBehaviour.Properties createProperties(TacticalGlassVariant variant) {
         return BlockBehaviour.Properties.of()
             .mapColor(mapColorOf(variant))
             .instrument(NoteBlockInstrument.HAT)
@@ -36,7 +40,7 @@ public class PgTacticalGlassBlock extends AbstractGlassBlock {
             .isValidSpawn((state, level, pos, entityType) -> false)
             .isRedstoneConductor((state, level, pos) -> false)
             .isSuffocating((state, level, pos) -> false)
-            .isViewBlocking((state, level, pos) -> false);
+            .isViewBlocking((state, level, pos, box) -> false);
     }
 
     private static MapColor mapColorOf(TacticalGlassVariant variant) {
@@ -74,12 +78,12 @@ public class PgTacticalGlassBlock extends AbstractGlassBlock {
     }
 
     @Override
-    public boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
-        return !variant.tinted && super.propagatesSkylightDown(state, level, pos);
+    protected boolean propagatesSkylightDown(BlockState state) {
+        return !variant.tinted && super.propagatesSkylightDown(state);
     }
 
     @Override
-    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
-        return variant.tinted ? level.getMaxLightLevel() : super.getLightBlock(state, level, pos);
+    protected int getLightDampening(BlockState state) {
+        return variant.tinted ? 15 : super.getLightDampening(state);
     }
 }

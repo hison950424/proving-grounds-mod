@@ -11,7 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -19,13 +19,15 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 檔案: PgMeleeItem.java
@@ -55,8 +57,8 @@ public final class PgMeleeItem extends Item {
 
     private final Style style;
 
-    public PgMeleeItem(Style style) {
-        super(new Item.Properties().stacksTo(1));
+    public PgMeleeItem(Style style, Item.Properties props) {
+        super(props.stacksTo(1));
         this.style = style;
     }
 
@@ -65,8 +67,8 @@ public final class PgMeleeItem extends Item {
     }
 
     @Override
-    public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
-        if (!entity.level().isClientSide && entity instanceof ServerPlayer sp) {
+    public boolean onEntitySwing(ItemStack stack, LivingEntity entity, InteractionHand hand) {
+        if (!entity.level().isClientSide() && entity instanceof ServerPlayer sp) {
             if (DiveLock.fireLocked(sp) || WallClimb.isClimbing(sp)) return true;
             MeleeGlassPacket.breakLookedGlass(sp, true);
         }
@@ -74,19 +76,18 @@ public final class PgMeleeItem extends Item {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResultHolder.pass(stack);
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (player instanceof ServerPlayer sp && (DiveLock.fireLocked(sp) || WallClimb.isClimbing(sp))) {
-            return InteractionResultHolder.fail(stack);
+            return InteractionResult.FAIL;
         }
-        player.swing(InteractionHand.MAIN_HAND, true);
-        player.getCooldowns().addCooldown(this, style.heavyCooldown);
-        if (!level.isClientSide && player instanceof ServerPlayer sp) {
+        player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+        player.getCooldowns().addCooldown(stack, style.heavyCooldown);
+        if (!level.isClientSide() && player instanceof ServerPlayer sp) {
             MeleeGlassPacket.breakLookedGlass(sp, true);
             Entity hit = findTarget(sp, MeleeReach.REACH);
             if (hit != null) {
-                // 傳入 >= 100f 讓 events.MeleeReach 識別為重擊並套用 melee_heavy_damage_v1 與背刺加成
                 hit.hurt(sp.damageSources().playerAttack(sp), 100.0f);
                 level.playSound(null, hit.getX(), hit.getY() + 1.0, hit.getZ(),
                     SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 0.85f, 0.9f);
@@ -95,7 +96,7 @@ public final class PgMeleeItem extends Item {
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.55f, 1.15f);
             }
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
     }
 
     @Nullable
@@ -110,8 +111,8 @@ public final class PgMeleeItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal(style.descZh).withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("左鍵輕擊｜右鍵重擊（有效攻擊距離 1.75 格）").withStyle(ChatFormatting.DARK_AQUA));
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.literal(style.descZh).withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.literal("左鍵輕擊｜右鍵重擊（有效攻擊距離 1.75 格）").withStyle(ChatFormatting.DARK_AQUA));
     }
 }

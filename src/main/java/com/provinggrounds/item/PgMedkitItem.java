@@ -8,17 +8,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 檔案: PgMedkitItem.java
@@ -50,8 +51,8 @@ public final class PgMedkitItem extends Item {
 
     private final Tier tier;
 
-    public PgMedkitItem(Tier tier) {
-        super(new Item.Properties().stacksTo(tier.maxStack));
+    public PgMedkitItem(Tier tier, Item.Properties props) {
+        super(props.stacksTo(tier.maxStack));
         this.tier = tier;
     }
 
@@ -72,38 +73,37 @@ public final class PgMedkitItem extends Item {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack) {
+    public int getUseDuration(ItemStack stack, LivingEntity user) {
         return tier.useTicks;
     }
 
     @Override
-    public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.BOW;
+    public ItemUseAnimation getUseAnimation(ItemStack stack) {
+        return ItemUseAnimation.BOW;
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.getItemInHand(hand);
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         if (player instanceof ServerPlayer sp && (DiveLock.weaponsLocked(sp) || WallClimb.isClimbing(sp))) {
-            return InteractionResultHolder.fail(stack);
+            return InteractionResult.FAIL;
         }
         if (player.getHealth() >= player.getMaxHealth() - 0.01f) {
             if (player instanceof ServerPlayer sp) {
-                sp.displayClientMessage(Component.literal("生命值已滿").withStyle(ChatFormatting.GREEN), true);
+                sp.sendSystemMessage(Component.literal("生命值已滿").withStyle(ChatFormatting.GREEN), true);
             }
-            return InteractionResultHolder.fail(stack);
+            return InteractionResult.FAIL;
         }
         player.startUsingItem(hand);
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
-                SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.55f, 1.25f);
+                SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.55f, 1.25f);
         }
-        return InteractionResultHolder.consume(stack);
+        return InteractionResult.CONSUME;
     }
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             entity.heal(tier.healAmount);
             level.playSound(null, entity.getX(), entity.getY() + 1.0, entity.getZ(),
                 SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.65f, 1.35f);
@@ -115,10 +115,10 @@ public final class PgMedkitItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal(String.format("使用時間：%.1f 秒｜回復 %.0f HP", tier.useTicks / 20.0, tier.healAmount))
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.literal(String.format("使用時間：%.1f 秒｜回復 %.0f HP", tier.useTicks / 20.0, tier.healAmount))
             .withStyle(ChatFormatting.GREEN));
-        tooltip.add(Component.literal("單擊右鍵自動讀條（再按右鍵或切槽取消）")
+        tooltip.accept(Component.literal("單擊右鍵自動讀條（再按右鍵或切槽取消）")
             .withStyle(ChatFormatting.GRAY));
     }
 }

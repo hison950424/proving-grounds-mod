@@ -6,8 +6,8 @@ import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.SpecialRegistry;
 import com.provinggrounds.special.SpecialWorld;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -21,11 +21,13 @@ import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -58,12 +60,11 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     public PgThrowableEntity(Level level, LivingEntity owner, PgThrowableItem.Kind kind, ItemStack stack) {
-        super(PGBlocks.PG_THROWABLE.get(), owner, level);
+        super(PGBlocks.PG_THROWABLE.get(), owner, level, stack);
         this.entityData.set(DATA_KIND, (byte) kind.ordinal());
         this.entityData.set(DATA_LIFE, kind.fuseTicks);
         this.customGravity = kind.gravity;
         this.shouldBounce = !kind.impactDetonate;
-        setItem(stack);
     }
 
     public static boolean isThrowingProjectile(@Nullable Entity e) {
@@ -75,7 +76,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     public static void spawnDetonatedAt(Level level, @Nullable LivingEntity owner, PgThrowableItem.Kind kind, ItemStack stack) {
-        if (level.isClientSide) return;
+        if (level.isClientSide()) return;
         PgThrowableEntity dummy = owner != null
             ? new PgThrowableEntity(level, owner, kind, stack)
             : new PgThrowableEntity(PGBlocks.PG_THROWABLE.get(), level);
@@ -114,10 +115,10 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(DATA_KIND, (byte) 0);
-        this.entityData.define(DATA_LIFE, 50);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_KIND, (byte) 0);
+        builder.define(DATA_LIFE, 50);
     }
 
     @Override
@@ -160,7 +161,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     @Override
-    protected float getGravity() {
+    protected double getDefaultGravity() {
         return customGravity;
     }
 
@@ -172,7 +173,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
             // 對齊 ThrowableItemProjectile 原生阻力 0.99 與自訂重力
             setDeltaMovement(getDeltaMovement().scale(1.0));
         }
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             if (getKind() == PgThrowableItem.Kind.SMOKE_GRENADE && tickCount % 2 == 0) {
                 level().addParticle(ParticleTypes.SMOKE, getX(), getY() + 0.1, getZ(), 0, 0.02, 0);
             } else if (getKind() == PgThrowableItem.Kind.MOLOTOV) {
@@ -188,7 +189,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     @Override
     protected void onHitEntity(EntityHitResult result) {
         super.onHitEntity(result);
-        if (level().isClientSide || detonated) return;
+        if (level().isClientSide() || detonated) return;
         PgThrowableItem.Kind k = getKind();
         if (k.impactDetonate && tickCount >= 4) {
             detonate();
@@ -200,7 +201,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
 
     @Override
     protected void onHitBlock(BlockHitResult result) {
-        if (level().isClientSide || detonated) return;
+        if (level().isClientSide() || detonated) return;
         PgThrowableItem.Kind k = getKind();
         if (k.impactDetonate && tickCount >= 4) {
             detonate();
@@ -224,7 +225,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     public void detonate() {
-        if (detonated || level().isClientSide) return;
+        if (detonated || level().isClientSide()) return;
         detonated = true;
         if (!(level() instanceof ServerLevel sl)) {
             discard();
@@ -258,17 +259,17 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
         cloud.setRadiusPerTick(-0.005f);
         cloud.setDuration(140);
         cloud.setWaitTime(0);
-        cloud.setParticle(ParticleTypes.FLAME);
+        cloud.setCustomParticle(ParticleTypes.FLAME);
         sl.addFreshEntity(cloud);
         sl.sendParticles(ParticleTypes.LAVA, pos.x, pos.y + 0.2, pos.z, 20, 1.8, 0.3, 1.8, 0.05);
         for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, cloud.getBoundingBox().inflate(4.2, 1.5, 4.2))) {
-            target.setSecondsOnFire(5);
+            target.igniteForSeconds(5);
         }
     }
 
     private void flashNearby(ServerLevel sl, Vec3 pos) {
-        sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.4f, 1.8f);
-        sl.sendParticles(ParticleTypes.FLASH, pos.x, pos.y + 0.25, pos.z, 1, 0, 0, 0, 0);
+        sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.4f, 1.8f);
+        sl.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), pos.x, pos.y + 0.25, pos.z, 1, 0, 0, 0, 0);
         double maxRange = 18.0;
         List<LivingEntity> nearby = sl.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(maxRange));
         for (LivingEntity target : nearby) {
@@ -286,7 +287,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
             int blindTicks = Math.max(15, (int) Math.round(90 * angleScale * distScale));
             int deafTicks = Math.max(20, (int) Math.round(110 * angleScale * distScale));
             target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, blindTicks, 0, false, true, true));
-            target.addEffect(new MobEffectInstance(SpecialRegistry.CONCUSSION.get(), deafTicks, 0, false, true, true));
+            target.addEffect(new MobEffectInstance(SpecialRegistry.CONCUSSION, deafTicks, 0, false, true, true));
         }
         AiManager.notifyFlashDetonated(sl, pos);
     }
@@ -299,22 +300,22 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     @Override
-    public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
-        tag.putByte("PgKind", (byte) getKind().ordinal());
-        tag.putInt("PgLife", getLife());
-        tag.putFloat("PgGravity", customGravity);
-        tag.putBoolean("PgBounce", shouldBounce);
-        tag.putDouble("PgBounceFactor", bounceFactor);
+    protected void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putByte("PgKind", (byte) getKind().ordinal());
+        output.putInt("PgLife", getLife());
+        output.putFloat("PgGravity", customGravity);
+        output.putBoolean("PgBounce", shouldBounce);
+        output.putDouble("PgBounceFactor", bounceFactor);
     }
 
     @Override
-    public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag);
-        if (tag.contains("PgKind")) this.entityData.set(DATA_KIND, tag.getByte("PgKind"));
-        if (tag.contains("PgLife")) this.entityData.set(DATA_LIFE, Math.max(1, tag.getInt("PgLife")));
-        if (tag.contains("PgGravity")) this.customGravity = tag.getFloat("PgGravity");
-        if (tag.contains("PgBounce")) this.shouldBounce = tag.getBoolean("PgBounce");
-        if (tag.contains("PgBounceFactor")) this.bounceFactor = tag.getDouble("PgBounceFactor");
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        this.entityData.set(DATA_KIND, input.getByteOr("PgKind", (byte) 0));
+        this.entityData.set(DATA_LIFE, Math.max(1, input.getIntOr("PgLife", 50)));
+        this.customGravity = input.getFloatOr("PgGravity", customGravity);
+        this.shouldBounce = input.getBooleanOr("PgBounce", shouldBounce);
+        this.bounceFactor = input.getDoubleOr("PgBounceFactor", bounceFactor);
     }
 }

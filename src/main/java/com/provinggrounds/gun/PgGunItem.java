@@ -6,11 +6,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.component.TooltipDisplay;
 
-import javax.annotation.Nullable;
-import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * 檔案: PgGunItem.java
@@ -19,8 +18,8 @@ import java.util.Map;
  */
 public class PgGunItem extends Item {
 
-    public PgGunItem() {
-        super(new Properties().stacksTo(1));
+    public PgGunItem(Properties props) {
+        super(props.stacksTo(1));
     }
 
     @Override
@@ -54,11 +53,11 @@ public class PgGunItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         WeaponDefinition def = GunDataHelper.resolveWeapon(stack);
         if (def == null) {
             String rawId = GunDataHelper.getGunId(stack);
-            tooltip.add(Component.literal(rawId == null ? "未設定武器資料" : "未載入武器定義: " + rawId)
+            tooltip.accept(Component.literal(rawId == null ? "未設定武器資料" : "未載入武器定義: " + rawId)
                 .withStyle(ChatFormatting.DARK_GRAY));
             return;
         }
@@ -67,23 +66,23 @@ public class PgGunItem extends Item {
         int ammo = GunDataHelper.getAmmoCount(stack);
         FireMode mode = GunDataHelper.getFireMode(stack);
 
-        tooltip.add(Component.literal(String.format("%s｜彈藥: %s", def.category().zhLabel, def.ammoType().zhLabel))
+        tooltip.accept(Component.literal(String.format("%s｜彈藥: %s", def.category().zhLabel, def.ammoType().zhLabel))
             .withStyle(ChatFormatting.AQUA));
         String dmgLabel = def.pelletCount() > 1
             ? String.format("傷害: %.1f x %d (爆頭 %.2fx)｜射速: %d RPM", def.baseDamage(), def.pelletCount(), def.headshotMultiplier(), def.rpm())
             : String.format("傷害: %.1f (爆頭 %.2fx)｜射速: %d RPM", def.baseDamage(), def.headshotMultiplier(), def.rpm());
-        tooltip.add(Component.literal(dmgLabel).withStyle(ChatFormatting.GOLD));
-        tooltip.add(Component.literal(String.format("彈匣: %d / %d｜模式: %s",
+        tooltip.accept(Component.literal(dmgLabel).withStyle(ChatFormatting.GOLD));
+        tooltip.accept(Component.literal(String.format("彈匣: %d / %d｜模式: %s",
             ammo, maxMag, mode != null ? mode.zhLabel : "-")).withStyle(ChatFormatting.GRAY));
 
         Map<AttachmentSlot, String> installed = GunDataHelper.getInstalledAttachments(stack);
-        tooltip.add(Component.literal("── 配件槽位 ──").withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.accept(Component.literal("── 配件槽位 ──").withStyle(ChatFormatting.DARK_GRAY));
         for (AttachmentSlot slot : AttachmentSlot.values()) {
             String aid = installed.get(slot);
             if (aid == null || aid.isBlank()) {
-                tooltip.add(Component.literal("  " + slot.zhLabel + ": 空").withStyle(ChatFormatting.DARK_GRAY));
+                tooltip.accept(Component.literal("  " + slot.zhLabel + ": 空").withStyle(ChatFormatting.DARK_GRAY));
             } else {
-                tooltip.add(Component.literal("  " + slot.zhLabel + ": ")
+                tooltip.accept(Component.literal("  " + slot.zhLabel + ": ")
                     .withStyle(ChatFormatting.GRAY)
                     .append(Component.translatable("item.provinggrounds.attachment." + aid).withStyle(ChatFormatting.GREEN)));
             }

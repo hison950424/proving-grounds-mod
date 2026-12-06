@@ -5,203 +5,224 @@ import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.block.AltarBlockEntity;
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.CrateBlockEntity;
+import com.provinggrounds.block.ParkourBlock;
+import com.provinggrounds.block.PgTacticalGlassBlock;
+import com.provinggrounds.block.StatsBoardBlock;
+import com.provinggrounds.block.StatsBoardBlockEntity;
+import com.provinggrounds.block.TacticalGlassVariant;
+import com.provinggrounds.block.TombstoneBlock;
+import com.provinggrounds.block.TombstoneBlockEntity;
+import com.provinggrounds.block.TombstoneMenu;
+import com.provinggrounds.gun.AmmoType;
+import com.provinggrounds.gun.AttachmentDefinition;
+import com.provinggrounds.gun.AttachmentSlot;
+import com.provinggrounds.gun.GunDataHelper;
+import com.provinggrounds.gun.GunDefinitionRegistry;
+import com.provinggrounds.gun.PgAmmoItem;
+import com.provinggrounds.gun.PgAttachmentItem;
+import com.provinggrounds.gun.PgGunItem;
+import com.provinggrounds.gun.WeaponDefinition;
+import com.provinggrounds.item.AdminToolItem;
+import com.provinggrounds.item.AiTacticalAnalyzerItem;
+import com.provinggrounds.item.ArmorBatteryItem;
+import com.provinggrounds.item.BackpackItem;
+import com.provinggrounds.item.ParachuteItem;
+import com.provinggrounds.item.PgFlashShieldItem;
+import com.provinggrounds.item.PgMedkitItem;
+import com.provinggrounds.item.PgMeleeItem;
+import com.provinggrounds.item.PgThrowableEntity;
+import com.provinggrounds.item.PgThrowableItem;
+import com.provinggrounds.special.SpecialRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 /**
  * 檔案: PGBlocks.java
- * 目的: 註冊 Mod 自製方塊、方塊物品與方塊實體類型。
+ * 目的: 計畫書 v0.49.0 (49-04) — NeoForge 26.3 核心方塊、方塊實體、實體、選單、物品與創造模式分頁註冊表。
  */
 public final class PGBlocks {
 
-    public static final DeferredRegister<Block> BLOCKS =
-        DeferredRegister.create(ForgeRegistries.BLOCKS, ProvingGroundsMod.MOD_ID);
-    public static final DeferredRegister<Item> ITEMS =
-        DeferredRegister.create(ForgeRegistries.ITEMS, ProvingGroundsMod.MOD_ID);
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ProvingGroundsMod.MOD_ID);
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ProvingGroundsMod.MOD_ID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
-        DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
-    public static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITIES =
-        DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
+        DeferredRegister.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, ProvingGroundsMod.MOD_ID);
+    public static final DeferredRegister.Entities ENTITIES = DeferredRegister.createEntities(ProvingGroundsMod.MOD_ID);
 
-    public static final RegistryObject<Block> CRATE_LOW     = crate("crate_low", MapColor.WOOD, SoundType.WOOD);
-    public static final RegistryObject<Block> CRATE_MID     = crate("crate_mid", MapColor.METAL, SoundType.METAL);
-    public static final RegistryObject<Block> CRATE_HIGH    = crate("crate_high", MapColor.GOLD, SoundType.METAL);
-    public static final RegistryObject<Block> CRATE_AIRDROP = crate("crate_airdrop", MapColor.GOLD, SoundType.METAL);
+    public static final DeferredBlock<CrateBlock> CRATE_LOW     = crate("crate_low", MapColor.WOOD, SoundType.WOOD);
+    public static final DeferredBlock<CrateBlock> CRATE_MID     = crate("crate_mid", MapColor.METAL, SoundType.METAL);
+    public static final DeferredBlock<CrateBlock> CRATE_HIGH    = crate("crate_high", MapColor.GOLD, SoundType.METAL);
+    public static final DeferredBlock<CrateBlock> CRATE_AIRDROP = crate("crate_airdrop", MapColor.GOLD, SoundType.METAL);
 
-    @SuppressWarnings("ConstantConditions")
-    public static final RegistryObject<BlockEntityType<CrateBlockEntity>> CRATE_BE =
-        BLOCK_ENTITIES.register("crate", () -> BlockEntityType.Builder.of(CrateBlockEntity::new,
-            CRATE_LOW.get(), CRATE_MID.get(), CRATE_HIGH.get(), CRATE_AIRDROP.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CrateBlockEntity>> CRATE_BE =
+        BLOCK_ENTITIES.register("crate", () -> new BlockEntityType<>(CrateBlockEntity::new,
+            CRATE_LOW.get(), CRATE_MID.get(), CRATE_HIGH.get(), CRATE_AIRDROP.get()));
 
     /** 復活祭壇（兩格高，就緒時亮度 7）。 */
-    public static final RegistryObject<Block> ALTAR = BLOCKS.register("altar", () -> new AltarBlock(
-        BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(3.0f, 1200f).sound(SoundType.STONE)
-            .lightLevel(s -> s.getValue(AltarBlock.READY) ? 7 : 0)));
-    public static final RegistryObject<Item> ALTAR_ITEM = ITEMS.register("altar",
-        () -> new BlockItem(ALTAR.get(), new Item.Properties()));
+    public static final DeferredBlock<AltarBlock> ALTAR = BLOCKS.registerBlock("altar", AltarBlock::new,
+        () -> BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(3.0f, 1200f).sound(SoundType.STONE)
+            .lightLevel(s -> s.getValue(AltarBlock.READY) ? 7 : 0));
+    public static final DeferredItem<BlockItem> ALTAR_ITEM = ITEMS.registerSimpleBlockItem("altar", ALTAR);
 
-    @SuppressWarnings("ConstantConditions")
-    public static final RegistryObject<BlockEntityType<AltarBlockEntity>> ALTAR_BE =
-        BLOCK_ENTITIES.register("altar", () -> BlockEntityType.Builder.of(AltarBlockEntity::new, ALTAR.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AltarBlockEntity>> ALTAR_BE =
+        BLOCK_ENTITIES.register("altar", () -> new BlockEntityType<>(AltarBlockEntity::new, ALTAR.get()));
 
     /** 墓碑：BR 淘汰時收納身上所有物品，一局結束清除（不掉落、一般玩家不能破壞）。 */
-    public static final RegistryObject<Block> TOMBSTONE = BLOCKS.register("tombstone", () -> new com.provinggrounds.block.TombstoneBlock(
-        BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(-1.0f, 3600000f).sound(SoundType.STONE).noOcclusion()));
-    @SuppressWarnings("ConstantConditions")
-    public static final RegistryObject<BlockEntityType<com.provinggrounds.block.TombstoneBlockEntity>> TOMBSTONE_BE =
-        BLOCK_ENTITIES.register("tombstone", () -> BlockEntityType.Builder.of(com.provinggrounds.block.TombstoneBlockEntity::new, TOMBSTONE.get()).build(null));
+    public static final DeferredBlock<TombstoneBlock> TOMBSTONE = BLOCKS.registerBlock("tombstone", TombstoneBlock::new,
+        () -> BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(-1.0f, 3600000f).sound(SoundType.STONE).noOcclusion());
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TombstoneBlockEntity>> TOMBSTONE_BE =
+        BLOCK_ENTITIES.register("tombstone", () -> new BlockEntityType<>(TombstoneBlockEntity::new, TOMBSTONE.get()));
 
     /** 數據看板（計畫書 B5）：只有 OP 或創造模式能擺放、破壞。 */
-    public static final RegistryObject<Block> STATS_BOARD = BLOCKS.register("stats_board", () -> new com.provinggrounds.block.StatsBoardBlock(
-        BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(1.5f, 3600000f).sound(SoundType.WOOD)));
-    public static final RegistryObject<Item> STATS_BOARD_ITEM = ITEMS.register("stats_board",
-        () -> new BlockItem(STATS_BOARD.get(), new Item.Properties()));
-    @SuppressWarnings("ConstantConditions")
-    public static final RegistryObject<BlockEntityType<com.provinggrounds.block.StatsBoardBlockEntity>> STATS_BOARD_BE =
-        BLOCK_ENTITIES.register("stats_board", () -> BlockEntityType.Builder.of(com.provinggrounds.block.StatsBoardBlockEntity::new, STATS_BOARD.get()).build(null));
+    public static final DeferredBlock<StatsBoardBlock> STATS_BOARD = BLOCKS.registerBlock("stats_board", StatsBoardBlock::new,
+        () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(1.5f, 3600000f).sound(SoundType.WOOD));
+    public static final DeferredItem<BlockItem> STATS_BOARD_ITEM = ITEMS.registerSimpleBlockItem("stats_board", STATS_BOARD);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StatsBoardBlockEntity>> STATS_BOARD_BE =
+        BLOCK_ENTITIES.register("stats_board", () -> new BlockEntityType<>(StatsBoardBlockEntity::new, STATS_BOARD.get()));
 
-    /** 復活牌（只會以掉落物形式存在；撿起後轉成玩家身上的資料，不進背包）。 */
-    /** 電梯方塊：站在上面跳躍 = 傳送到正上方的電梯、蹲下 = 傳送到正下方的電梯（邏輯在 block/ElevatorEvents）。 */
-    public static final RegistryObject<Block> ELEVATOR = BLOCKS.register("elevator", () -> new Block(
-        BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 6f).sound(SoundType.METAL)));
-    public static final RegistryObject<Item> ELEVATOR_ITEM = ITEMS.register("elevator",
-        () -> new BlockItem(ELEVATOR.get(), new Item.Properties()));
+    /** 電梯方塊：站在上面跳躍 = 傳送到正上方的電梯、蹲下 = 傳送到正下方的電梯。 */
+    public static final DeferredBlock<Block> ELEVATOR = BLOCKS.registerSimpleBlock("elevator",
+        () -> BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 6f).sound(SoundType.METAL));
+    public static final DeferredItem<BlockItem> ELEVATOR_ITEM = ITEMS.registerSimpleBlockItem("elevator", ELEVATOR);
 
+    /** 跑酷起點、檢查點、返回（功能）、終點方塊。 */
+    public static final DeferredBlock<ParkourBlock> PARKOUR_START = parkour("parkour_start", ParkourBlock.Kind.START, MapColor.EMERALD);
+    public static final DeferredBlock<ParkourBlock> PARKOUR_CHECKPOINT = parkour("parkour_checkpoint", ParkourBlock.Kind.CHECKPOINT, MapColor.GOLD);
+    public static final DeferredBlock<ParkourBlock> PARKOUR_FUNCTION = parkour("parkour_function", ParkourBlock.Kind.RETURN, MapColor.LAPIS);
+    public static final DeferredBlock<ParkourBlock> PARKOUR_END = parkour("parkour_end", ParkourBlock.Kind.END, MapColor.COLOR_RED);
+    public static final DeferredItem<BlockItem> PARKOUR_START_ITEM = ITEMS.registerSimpleBlockItem("parkour_start", PARKOUR_START);
+    public static final DeferredItem<BlockItem> PARKOUR_CHECKPOINT_ITEM = ITEMS.registerSimpleBlockItem("parkour_checkpoint", PARKOUR_CHECKPOINT);
+    public static final DeferredItem<BlockItem> PARKOUR_FUNCTION_ITEM = ITEMS.registerSimpleBlockItem("parkour_function", PARKOUR_FUNCTION);
+    public static final DeferredItem<BlockItem> PARKOUR_END_ITEM = ITEMS.registerSimpleBlockItem("parkour_end", PARKOUR_END);
 
-    /** 跑酷起點、檢查點、返回（功能）、終點方塊；邏輯在 block/ParkourCourse。 */
-    public static final RegistryObject<Block> PARKOUR_START = parkour("parkour_start", com.provinggrounds.block.ParkourBlock.Kind.START, MapColor.EMERALD);
-    public static final RegistryObject<Block> PARKOUR_CHECKPOINT = parkour("parkour_checkpoint", com.provinggrounds.block.ParkourBlock.Kind.CHECKPOINT, MapColor.GOLD);
-    public static final RegistryObject<Block> PARKOUR_FUNCTION = parkour("parkour_function", com.provinggrounds.block.ParkourBlock.Kind.RETURN, MapColor.LAPIS);
-    public static final RegistryObject<Block> PARKOUR_END = parkour("parkour_end", com.provinggrounds.block.ParkourBlock.Kind.END, MapColor.COLOR_RED);
-    public static final RegistryObject<Item> PARKOUR_START_ITEM = parkourItem("parkour_start", PARKOUR_START);
-    public static final RegistryObject<Item> PARKOUR_CHECKPOINT_ITEM = parkourItem("parkour_checkpoint", PARKOUR_CHECKPOINT);
-    public static final RegistryObject<Item> PARKOUR_FUNCTION_ITEM = parkourItem("parkour_function", PARKOUR_FUNCTION);
-    public static final RegistryObject<Item> PARKOUR_END_ITEM = parkourItem("parkour_end", PARKOUR_END);
-
-    private static RegistryObject<Block> parkour(String id, com.provinggrounds.block.ParkourBlock.Kind kind, MapColor color) {
-        return BLOCKS.register(id, () -> new com.provinggrounds.block.ParkourBlock(kind,
-            BlockBehaviour.Properties.of().mapColor(color).strength(1.5f, 6f).sound(SoundType.METAL)));
+    private static DeferredBlock<ParkourBlock> parkour(String id, ParkourBlock.Kind kind, MapColor color) {
+        return BLOCKS.registerBlock(id, props -> new ParkourBlock(kind, props),
+            () -> BlockBehaviour.Properties.of().mapColor(color).strength(1.5f, 6f).sound(SoundType.METAL));
     }
 
-    private static RegistryObject<Item> parkourItem(String id, RegistryObject<Block> block) {
-        return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
-    }
+    public static final DeferredItem<Item> REVIVE_CARD = ITEMS.registerItem("revive_card",
+        props -> new Item(props.stacksTo(1).rarity(Rarity.RARE)));
 
-    public static final RegistryObject<Item> REVIVE_CARD = ITEMS.register("revive_card",
-        () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+    /** 降落傘與傘衣模型。 */
+    public static final DeferredItem<ParachuteItem> PARACHUTE = ITEMS.registerItem("parachute",
+        props -> new ParachuteItem(props.stacksTo(1)));
+    public static final DeferredItem<Item> PARACHUTE_CANOPY = ITEMS.registerItem("parachute_canopy",
+        props -> new Item(props.stacksTo(1)));
 
-    /** 降落傘（跳傘時固定在第 9 格）與只用來畫在頭上的傘衣模型（不會出現在遊戲裡）。 */
-    public static final RegistryObject<Item> PARACHUTE = ITEMS.register("parachute",
-        () -> new com.provinggrounds.item.ParachuteItem(new Item.Properties().stacksTo(1)));
-    public static final RegistryObject<Item> PARACHUTE_CANOPY = ITEMS.register("parachute_canopy",
-        () -> new Item(new Item.Properties().stacksTo(1)));
+    /** 一～三級背包與護甲電池。 */
+    public static final DeferredItem<BackpackItem> BACKPACK_1 = ITEMS.registerItem("backpack_1",
+        props -> new BackpackItem(1, props));
+    public static final DeferredItem<BackpackItem> BACKPACK_2 = ITEMS.registerItem("backpack_2",
+        props -> new BackpackItem(2, props.rarity(Rarity.UNCOMMON)));
+    public static final DeferredItem<BackpackItem> BACKPACK_3 = ITEMS.registerItem("backpack_3",
+        props -> new BackpackItem(3, props.rarity(Rarity.EPIC)));
+    public static final DeferredItem<ArmorBatteryItem> ARMOR_BATTERY = ITEMS.registerItem("armor_battery",
+        props -> new ArmorBatteryItem(props.rarity(Rarity.UNCOMMON)));
 
-    /** 一～三級背包（計畫書 B3）。 */
-
-    public static final RegistryObject<Item> BACKPACK_1 = ITEMS.register("backpack_1",
-        () -> new com.provinggrounds.item.BackpackItem(1, new Item.Properties()));
-    public static final RegistryObject<Item> BACKPACK_2 = ITEMS.register("backpack_2",
-        () -> new com.provinggrounds.item.BackpackItem(2, new Item.Properties().rarity(Rarity.UNCOMMON)));
-    public static final RegistryObject<Item> BACKPACK_3 = ITEMS.register("backpack_3",
-        () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
-    public static final RegistryObject<Item> ARMOR_BATTERY = ITEMS.register("armor_battery",
-        () -> new com.provinggrounds.item.ArmorBatteryItem(new Item.Properties().rarity(Rarity.UNCOMMON)));
-
-    /** 管理員工具物品（計畫書 B6～B10），放在專屬的創造模式分頁「PG 管理工具」。 */
-    public static final java.util.Map<com.provinggrounds.item.AdminToolItem.Tool, RegistryObject<Item>> ADMIN_TOOLS = new java.util.EnumMap<>(com.provinggrounds.item.AdminToolItem.Tool.class);
+    /** 管理員工具物品（計畫書 B6～B10）。 */
+    public static final Map<AdminToolItem.Tool, DeferredItem<AdminToolItem>> ADMIN_TOOLS = new EnumMap<>(AdminToolItem.Tool.class);
     static {
-        for (com.provinggrounds.item.AdminToolItem.Tool t : com.provinggrounds.item.AdminToolItem.Tool.values()) {
-            ADMIN_TOOLS.put(t, ITEMS.register(t.id, () -> new com.provinggrounds.item.AdminToolItem(t)));
+        for (AdminToolItem.Tool t : AdminToolItem.Tool.values()) {
+            ADMIN_TOOLS.put(t, ITEMS.registerItem(t.id, props -> new AdminToolItem(t, props)));
         }
     }
 
-    /** [AZ-01] 原生無縫連接戰術玻璃方塊與對應物品（含無色、防眩光與全部 16 種染色）。 */
-    public static final java.util.Map<com.provinggrounds.block.TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS =
-        new java.util.EnumMap<>(com.provinggrounds.block.TacticalGlassVariant.class);
-    public static final java.util.Map<com.provinggrounds.block.TacticalGlassVariant, RegistryObject<Item>> TACTICAL_GLASS_ITEMS =
-        new java.util.EnumMap<>(com.provinggrounds.block.TacticalGlassVariant.class);
+    /** [AZ-01] 原生無縫連接戰術玻璃方塊與對應物品（18 變體）。 */
+    public static final Map<TacticalGlassVariant, DeferredBlock<PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS =
+        new EnumMap<>(TacticalGlassVariant.class);
+    public static final Map<TacticalGlassVariant, DeferredItem<BlockItem>> TACTICAL_GLASS_ITEMS =
+        new EnumMap<>(TacticalGlassVariant.class);
     static {
-        for (com.provinggrounds.block.TacticalGlassVariant v : com.provinggrounds.block.TacticalGlassVariant.values()) {
-            RegistryObject<com.provinggrounds.block.PgTacticalGlassBlock> b = BLOCKS.register(v.id,
-                () -> new com.provinggrounds.block.PgTacticalGlassBlock(v));
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            DeferredBlock<PgTacticalGlassBlock> b = BLOCKS.registerBlock(v.id,
+                props -> new PgTacticalGlassBlock(v, props),
+                () -> PgTacticalGlassBlock.createProperties(v));
             TACTICAL_GLASS_BLOCKS.put(v, b);
-            TACTICAL_GLASS_ITEMS.put(v, ITEMS.register(v.id, () -> new BlockItem(b.get(), new Item.Properties())));
+            TACTICAL_GLASS_ITEMS.put(v, ITEMS.registerSimpleBlockItem(v.id, b));
         }
     }
 
-    public static com.provinggrounds.block.PgTacticalGlassBlock tacticalGlass(com.provinggrounds.block.TacticalGlassVariant variant) {
+    public static PgTacticalGlassBlock tacticalGlass(TacticalGlassVariant variant) {
         return TACTICAL_GLASS_BLOCKS.get(variant).get();
     }
 
-    /** 戰術槍械、五大配件槽位與四大彈藥（計畫書 v0.47.0 47-01）。 */
-    public static final RegistryObject<Item> PG_GUN = ITEMS.register("pg_gun", com.provinggrounds.gun.PgGunItem::new);
-    public static final RegistryObject<Item> PG_SCOPE = ITEMS.register("pg_scope",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.SCOPE));
-    public static final RegistryObject<Item> PG_MUZZLE = ITEMS.register("pg_muzzle",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.MUZZLE));
-    public static final RegistryObject<Item> PG_GRIP = ITEMS.register("pg_grip",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.GRIP));
-    public static final RegistryObject<Item> PG_MAGAZINE = ITEMS.register("pg_magazine",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.MAGAZINE));
-    public static final RegistryObject<Item> PG_STOCK = ITEMS.register("pg_stock",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.STOCK));
+    /** 戰術槍械、五大配件槽位與四大彈藥。 */
+    public static final DeferredItem<PgGunItem> PG_GUN = ITEMS.registerItem("pg_gun", PgGunItem::new);
+    public static final DeferredItem<PgAttachmentItem> PG_SCOPE = ITEMS.registerItem("pg_scope",
+        props -> new PgAttachmentItem(AttachmentSlot.SCOPE, props));
+    public static final DeferredItem<PgAttachmentItem> PG_MUZZLE = ITEMS.registerItem("pg_muzzle",
+        props -> new PgAttachmentItem(AttachmentSlot.MUZZLE, props));
+    public static final DeferredItem<PgAttachmentItem> PG_GRIP = ITEMS.registerItem("pg_grip",
+        props -> new PgAttachmentItem(AttachmentSlot.GRIP, props));
+    public static final DeferredItem<PgAttachmentItem> PG_MAGAZINE = ITEMS.registerItem("pg_magazine",
+        props -> new PgAttachmentItem(AttachmentSlot.MAGAZINE, props));
+    public static final DeferredItem<PgAttachmentItem> PG_STOCK = ITEMS.registerItem("pg_stock",
+        props -> new PgAttachmentItem(AttachmentSlot.STOCK, props));
 
-    public static final RegistryObject<Item> LIGHT_AMMO = ITEMS.register("light_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.LIGHT_AMMO));
-    public static final RegistryObject<Item> HEAVY_AMMO = ITEMS.register("heavy_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.HEAVY_AMMO));
-    public static final RegistryObject<Item> SNIPER_AMMO = ITEMS.register("sniper_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SNIPER_AMMO));
-    public static final RegistryObject<Item> SHOTGUN_AMMO = ITEMS.register("shotgun_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SHOTGUN_AMMO));
+    public static final DeferredItem<PgAmmoItem> LIGHT_AMMO = ITEMS.registerItem("light_ammo",
+        props -> new PgAmmoItem(AmmoType.LIGHT_AMMO, props));
+    public static final DeferredItem<PgAmmoItem> HEAVY_AMMO = ITEMS.registerItem("heavy_ammo",
+        props -> new PgAmmoItem(AmmoType.HEAVY_AMMO, props));
+    public static final DeferredItem<PgAmmoItem> SNIPER_AMMO = ITEMS.registerItem("sniper_ammo",
+        props -> new PgAmmoItem(AmmoType.SNIPER_AMMO, props));
+    public static final DeferredItem<PgAmmoItem> SHOTGUN_AMMO = ITEMS.registerItem("shotgun_ammo",
+        props -> new PgAmmoItem(AmmoType.SHOTGUN_AMMO, props));
 
-    /** 原生醫療用品、投擲物、閃光盾與近戰武器（v0.48.0 徹底取代外部模組依賴）。 */
-    public static final RegistryObject<Item> AI2 = ITEMS.register("ai2",
-        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.AI2));
-    public static final RegistryObject<Item> CARFAK = ITEMS.register("carfak",
-        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.CARFAK));
-    public static final RegistryObject<Item> SURV12 = ITEMS.register("surv12",
-        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.SURV12));
+    /** 原生醫療用品、投擲物、閃光盾與近戰武器。 */
+    public static final DeferredItem<PgMedkitItem> AI2 = ITEMS.registerItem("ai2",
+        props -> new PgMedkitItem(PgMedkitItem.Tier.AI2, props));
+    public static final DeferredItem<PgMedkitItem> CARFAK = ITEMS.registerItem("carfak",
+        props -> new PgMedkitItem(PgMedkitItem.Tier.CARFAK, props));
+    public static final DeferredItem<PgMedkitItem> SURV12 = ITEMS.registerItem("surv12",
+        props -> new PgMedkitItem(PgMedkitItem.Tier.SURV12, props));
 
-    public static final RegistryObject<Item> M67 = ITEMS.register("m67",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.M67));
-    public static final RegistryObject<Item> RGN = ITEMS.register("rgn",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.RGN));
-    public static final RegistryObject<Item> MOLOTOV = ITEMS.register("molotov",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.MOLOTOV));
-    public static final RegistryObject<Item> FLASH_GRENADE = ITEMS.register("flash_grenade",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.FLASH_GRENADE));
-    public static final RegistryObject<Item> SMOKE_GRENADE = ITEMS.register("smoke_grenade",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.SMOKE_GRENADE));
-    public static final RegistryObject<Item> FLASH_SHIELD = ITEMS.register("flash_shield",
-        com.provinggrounds.item.PgFlashShieldItem::new);
+    public static final DeferredItem<PgThrowableItem> M67 = ITEMS.registerItem("m67",
+        props -> new PgThrowableItem(PgThrowableItem.Kind.M67, props));
+    public static final DeferredItem<PgThrowableItem> RGN = ITEMS.registerItem("rgn",
+        props -> new PgThrowableItem(PgThrowableItem.Kind.RGN, props));
+    public static final DeferredItem<PgThrowableItem> MOLOTOV = ITEMS.registerItem("molotov",
+        props -> new PgThrowableItem(PgThrowableItem.Kind.MOLOTOV, props));
+    public static final DeferredItem<PgThrowableItem> FLASH_GRENADE = ITEMS.registerItem("flash_grenade",
+        props -> new PgThrowableItem(PgThrowableItem.Kind.FLASH_GRENADE, props));
+    public static final DeferredItem<PgThrowableItem> SMOKE_GRENADE = ITEMS.registerItem("smoke_grenade",
+        props -> new PgThrowableItem(PgThrowableItem.Kind.SMOKE_GRENADE, props));
+    public static final DeferredItem<PgFlashShieldItem> FLASH_SHIELD = ITEMS.registerItem("flash_shield",
+        PgFlashShieldItem::new);
 
-    public static final RegistryObject<Item> TACTICAL_DAGGER = ITEMS.register("tactical_dagger",
-        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.DAGGER));
-    public static final RegistryObject<Item> KARAMBIT = ITEMS.register("karambit",
-        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.KARAMBIT));
-    public static final RegistryObject<Item> BASEBALL_BAT = ITEMS.register("baseball_bat",
-        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.BASEBALL_BAT));
+    public static final DeferredItem<PgMeleeItem> TACTICAL_DAGGER = ITEMS.registerItem("tactical_dagger",
+        props -> new PgMeleeItem(PgMeleeItem.Style.DAGGER, props));
+    public static final DeferredItem<PgMeleeItem> KARAMBIT = ITEMS.registerItem("karambit",
+        props -> new PgMeleeItem(PgMeleeItem.Style.KARAMBIT, props));
+    public static final DeferredItem<PgMeleeItem> BASEBALL_BAT = ITEMS.registerItem("baseball_bat",
+        props -> new PgMeleeItem(PgMeleeItem.Style.BASEBALL_BAT, props));
 
-    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.PgThrowableEntity>> PG_THROWABLE =
-        ENTITIES.register("pg_throwable",
-            () -> net.minecraft.world.entity.EntityType.Builder.<com.provinggrounds.item.PgThrowableEntity>of(
-                    com.provinggrounds.item.PgThrowableEntity::new, net.minecraft.world.entity.MobCategory.MISC)
-                .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2).build("pg_throwable"));
+    public static final DeferredHolder<EntityType<?>, EntityType<PgThrowableEntity>> PG_THROWABLE =
+        ENTITIES.registerEntityType("pg_throwable", PgThrowableEntity::new, MobCategory.MISC,
+            b -> b.sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2));
 
-    public static Item attachmentItem(com.provinggrounds.gun.AttachmentSlot slot) {
+    public static Item attachmentItem(AttachmentSlot slot) {
         return switch (slot) {
             case SCOPE -> PG_SCOPE.get();
             case MUZZLE -> PG_MUZZLE.get();
@@ -211,7 +232,7 @@ public final class PGBlocks {
         };
     }
 
-    public static Item ammoItem(com.provinggrounds.gun.AmmoType type) {
+    public static Item ammoItem(AmmoType type) {
         return switch (type) {
             case LIGHT_AMMO -> LIGHT_AMMO.get();
             case HEAVY_AMMO -> HEAVY_AMMO.get();
@@ -220,25 +241,23 @@ public final class PGBlocks {
         };
     }
 
-    /** AI 戰術除錯分析儀（管理員專用，只在創造分頁）。 */
-    public static final RegistryObject<Item> AI_TACTICAL_ANALYZER =
-        ITEMS.register("ai_tactical_analyzer", () -> new com.provinggrounds.item.AiTacticalAnalyzerItem());
+    /** AI 戰術除錯分析儀。 */
+    public static final DeferredItem<AiTacticalAnalyzerItem> AI_TACTICAL_ANALYZER =
+        ITEMS.registerItem("ai_tactical_analyzer", AiTacticalAnalyzerItem::new);
 
     /** 墓碑畫面（跟物品欄一樣的分區）。 */
-    public static final DeferredRegister<net.minecraft.world.inventory.MenuType<?>> MENUS =
-        DeferredRegister.create(ForgeRegistries.MENU_TYPES, ProvingGroundsMod.MOD_ID);
-    public static final RegistryObject<net.minecraft.world.inventory.MenuType<com.provinggrounds.block.TombstoneMenu>> TOMBSTONE_MENU =
-        MENUS.register("tombstone", () -> new net.minecraft.world.inventory.MenuType<>(com.provinggrounds.block.TombstoneMenu::new,
-            net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS));
+    public static final DeferredRegister<MenuType<?>> MENUS =
+        DeferredRegister.create(BuiltInRegistries.MENU, ProvingGroundsMod.MOD_ID);
+    public static final DeferredHolder<MenuType<?>, MenuType<TombstoneMenu>> TOMBSTONE_MENU =
+        MENUS.register("tombstone", () -> new MenuType<>(TombstoneMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
-    public static final DeferredRegister<net.minecraft.world.item.CreativeModeTab> TABS =
-        DeferredRegister.create(net.minecraft.core.registries.Registries.CREATIVE_MODE_TAB, ProvingGroundsMod.MOD_ID);
-    public static final RegistryObject<net.minecraft.world.item.CreativeModeTab> ADMIN_TAB = TABS.register("admin_tools",
-        () -> net.minecraft.world.item.CreativeModeTab.builder()
-            .title(net.minecraft.network.chat.Component.literal("Proving Grounds"))
-            .icon(() -> new net.minecraft.world.item.ItemStack(ADMIN_TOOLS.get(com.provinggrounds.item.AdminToolItem.Tool.FLOAT_TEXT).get()))
+    public static final DeferredRegister<CreativeModeTab> TABS =
+        DeferredRegister.create(BuiltInRegistries.CREATIVE_MODE_TAB, ProvingGroundsMod.MOD_ID);
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> ADMIN_TAB = TABS.register("admin_tools",
+        () -> CreativeModeTab.builder()
+            .title(Component.literal("Proving Grounds"))
+            .icon(() -> new ItemStack(ADMIN_TOOLS.get(AdminToolItem.Tool.FLOAT_TEXT).get()))
             .displayItems((params, out) -> {
-                // 管理員會用到的全部放這裡（看板、箱子、祭壇、背包、工具），不用到各個原版分頁找
                 ADMIN_TOOLS.values().forEach(r -> out.accept(r.get()));
                 out.accept(AI_TACTICAL_ANALYZER.get());
                 out.accept(STATS_BOARD_ITEM.get());
@@ -251,22 +270,21 @@ public final class PGBlocks {
                 out.accept(ARMOR_BATTERY.get());
                 out.accept(REVIVE_CARD.get());
                 TACTICAL_GLASS_ITEMS.values().forEach(r -> out.accept(r.get()));
-                // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
-                com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
-                out.accept(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get());
+                SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
+                out.accept(SpecialRegistry.SHIELD_HELD.get());
             })
             .build());
 
-    public static final RegistryObject<net.minecraft.world.item.CreativeModeTab> WEAPONS_TAB = TABS.register("weapons",
-        () -> net.minecraft.world.item.CreativeModeTab.builder()
-            .title(net.minecraft.network.chat.Component.translatable("itemGroup.provinggrounds.weapons"))
-            .icon(() -> new net.minecraft.world.item.ItemStack(PG_GUN.get()))
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> WEAPONS_TAB = TABS.register("weapons",
+        () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.provinggrounds.weapons"))
+            .icon(() -> new ItemStack(PG_GUN.get()))
             .displayItems((params, out) -> {
-                for (com.provinggrounds.gun.WeaponDefinition w : com.provinggrounds.gun.GunDefinitionRegistry.allWeapons()) {
-                    out.accept(com.provinggrounds.gun.GunDataHelper.createGunStack(w.id(), true));
+                for (WeaponDefinition w : GunDefinitionRegistry.allWeapons()) {
+                    out.accept(GunDataHelper.createGunStack(w.id(), true));
                 }
-                for (com.provinggrounds.gun.AttachmentDefinition a : com.provinggrounds.gun.GunDefinitionRegistry.allAttachments()) {
-                    out.accept(com.provinggrounds.gun.GunDataHelper.createAttachmentStack(a.id()));
+                for (AttachmentDefinition a : GunDefinitionRegistry.allAttachments()) {
+                    out.accept(GunDataHelper.createAttachmentStack(a.id()));
                 }
                 out.accept(LIGHT_AMMO.get());
                 out.accept(HEAVY_AMMO.get());
@@ -289,10 +307,10 @@ public final class PGBlocks {
 
     private PGBlocks() {}
 
-    private static RegistryObject<Block> crate(String name, MapColor color, SoundType sound) {
-        RegistryObject<Block> block = BLOCKS.register(name, () -> new CrateBlock(
-            BlockBehaviour.Properties.of().mapColor(color).strength(2.5f).sound(sound)));
-        ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
+    private static DeferredBlock<CrateBlock> crate(String name, MapColor color, SoundType sound) {
+        DeferredBlock<CrateBlock> block = BLOCKS.registerBlock(name, CrateBlock::new,
+            () -> BlockBehaviour.Properties.of().mapColor(color).strength(2.5f).sound(sound));
+        ITEMS.registerSimpleBlockItem(name, block);
         return block;
     }
 
@@ -303,30 +321,10 @@ public final class PGBlocks {
         ENTITIES.register(modBus);
         TABS.register(modBus);
         MENUS.register(modBus);
-        modBus.addListener(PGBlocks::addToCreativeTab);
+        modBus.addListener(PGBlocks::onBuildCreativeTabContents);
     }
 
-    private static void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-            event.accept(CRATE_LOW);
-            event.accept(CRATE_MID);
-            event.accept(CRATE_HIGH);
-            event.accept(CRATE_AIRDROP);
-            event.accept(ALTAR_ITEM);
-            event.accept(STATS_BOARD_ITEM);
-            event.accept(ELEVATOR_ITEM);
-            event.accept(PARKOUR_START_ITEM);
-            event.accept(PARKOUR_CHECKPOINT_ITEM);
-            event.accept(PARKOUR_FUNCTION_ITEM);
-            event.accept(PARKOUR_END_ITEM);
-        }
-        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            event.accept(BACKPACK_1);
-            event.accept(BACKPACK_2);
-            event.accept(BACKPACK_3);
-        }
-        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS || event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) {
-            TACTICAL_GLASS_ITEMS.values().forEach(event::accept);
-        }
+    private static void onBuildCreativeTabContents(BuildCreativeModeTabContentsEvent event) {
+        // 已透過專屬分頁 ADMIN_TAB / WEAPONS_TAB 註冊完畢，預留事件掛鉤供跨版本相容。
     }
 }

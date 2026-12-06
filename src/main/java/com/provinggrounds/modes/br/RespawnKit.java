@@ -7,12 +7,12 @@ import com.provinggrounds.compat.GunClass;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.gun.PgGunOps;
+import net.minecraft.commands.arguments.item.ItemInput;
 import net.minecraft.commands.arguments.item.ItemParser;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 /**
  * 檔案: RespawnKit.java
@@ -47,9 +47,10 @@ public final class RespawnKit {
             s = s.substring(0, space).trim();
         }
         try {
-            ItemParser.ItemResult r = ItemParser.parseForItem(BuiltInRegistries.ITEM.asLookup(), new StringReader(s));
+            ItemInput r = new ItemParser(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY))
+                .parse(new StringReader(s));
             ItemStack stack = new ItemStack(r.item(), count);
-            com.provinggrounds.data.helper.PgItemDataHelper.applyRaw(r.nbt(), stack);
+            com.provinggrounds.data.helper.PgItemDataHelper.applyComponentPatch(r.components(), stack);
             return stack;
         } catch (CommandSyntaxException e) {
             ProvingGroundsMod.LOGGER.warn("respawn_kit: cannot parse '{}' ({}), skipped.", spec, e.getMessage());

@@ -3,8 +3,9 @@ package com.provinggrounds.item;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -36,7 +37,7 @@ public class ParachuteItem extends Item {
 
     public static ItemStack create() {
         ItemStack s = new ItemStack(PGBlocks.PARACHUTE.get());
-        s.setHoverName(Component.literal("降落傘").withStyle(ChatFormatting.AQUA));
+        com.provinggrounds.data.helper.PgItemDataHelper.setCustomName(s, Component.literal("降落傘").withStyle(ChatFormatting.AQUA));
         return s;
     }
 
@@ -55,7 +56,7 @@ public class ParachuteItem extends Item {
             if (!cur.isEmpty()) {
                 ItemStack moved = cur.copy();
                 inv.setItem(SLOT, ItemStack.EMPTY);
-                if (!inv.add(moved) && !moved.isEmpty()) p.drop(moved, false);
+                if (!inv.add(moved) && !moved.isEmpty()) p.drop(moved, false, Prediction.SERVER_ONLY);
             }
             cur = create();
             inv.setItem(SLOT, cur);
@@ -66,9 +67,9 @@ public class ParachuteItem extends Item {
             else com.provinggrounds.data.helper.PgItemDataHelper.removeKeyAndPruneEmpty(updated, "Open");
             inv.setItem(SLOT, updated);
         }
-        if (inv.selected != SLOT) {
-            inv.selected = SLOT;
-            p.connection.send(new ClientboundSetCarriedItemPacket(SLOT));
+        if (inv.getSelectedSlot() != SLOT) {
+            inv.setSelectedSlot(SLOT);
+            p.connection.send(new ClientboundSetHeldSlotPacket(SLOT));
         }
     }
 

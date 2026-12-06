@@ -1,24 +1,27 @@
 package com.provinggrounds.gun;
 
 import com.provinggrounds.ProvingGroundsMod;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.resources.Identifier;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 
 /**
  * 檔案: GunDatapackEvents.java
  * 目的: 註冊 JSON 武器／配件重載監聽器，並在玩家登入或 /reload 時主動同步定義給客戶端。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class GunDatapackEvents {
 
     private GunDatapackEvents() {}
 
     @SubscribeEvent
-    public static void onAddReloadListeners(AddReloadListenerEvent event) {
-        event.addListener(GunJsonReloadListeners.createAttachmentLoader());
-        event.addListener(GunJsonReloadListeners.createWeaponLoader());
+    public static void onAddReloadListeners(AddServerReloadListenersEvent event) {
+        event.addListener(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "attachments"),
+            GunJsonReloadListeners.createAttachmentLoader());
+        event.addListener(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "weapons"),
+            GunJsonReloadListeners.createWeaponLoader());
     }
 
     @SubscribeEvent

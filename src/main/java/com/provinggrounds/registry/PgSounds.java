@@ -1,12 +1,12 @@
 package com.provinggrounds.registry;
 
 import com.provinggrounds.ProvingGroundsMod;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -20,60 +20,60 @@ import java.util.Map;
 public final class PgSounds {
 
     public static final DeferredRegister<SoundEvent> SOUNDS =
-        DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ProvingGroundsMod.MOD_ID);
+        DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, ProvingGroundsMod.MOD_ID);
 
-    private static final Map<String, RegistryObject<SoundEvent>> ALL = new LinkedHashMap<>();
+    private static final Map<String, DeferredHolder<SoundEvent, SoundEvent>> ALL = new LinkedHashMap<>();
 
     // 槍械射擊、消音、換彈與開鏡命中
-    public static final RegistryObject<SoundEvent> WEAPON_RIFLE_FIRE      = reg("weapon.rifle_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_SMG_FIRE        = reg("weapon.smg_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_SNIPER_FIRE     = reg("weapon.sniper_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_DMR_FIRE        = reg("weapon.dmr_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_SHOTGUN_FIRE    = reg("weapon.shotgun_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_PISTOL_FIRE     = reg("weapon.pistol_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_SUPPRESSED_FIRE = reg("weapon.suppressed_fire");
-    public static final RegistryObject<SoundEvent> WEAPON_RELOAD_TACTICAL = reg("weapon.reload_tactical");
-    public static final RegistryObject<SoundEvent> WEAPON_RELOAD_EMPTY    = reg("weapon.reload_empty");
-    public static final RegistryObject<SoundEvent> WEAPON_RELOAD_COMPLETE = reg("weapon.reload_complete");
-    public static final RegistryObject<SoundEvent> WEAPON_ADS_IN          = reg("weapon.ads_in");
-    public static final RegistryObject<SoundEvent> WEAPON_ADS_OUT         = reg("weapon.ads_out");
-    public static final RegistryObject<SoundEvent> WEAPON_FIRE_MODE       = reg("weapon.fire_mode");
-    public static final RegistryObject<SoundEvent> WEAPON_HIT_BODY        = reg("weapon.hit_body");
-    public static final RegistryObject<SoundEvent> WEAPON_HIT_HEADSHOT    = reg("weapon.hit_headshot");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RIFLE_FIRE      = reg("weapon.rifle_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SMG_FIRE        = reg("weapon.smg_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SNIPER_FIRE     = reg("weapon.sniper_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_DMR_FIRE        = reg("weapon.dmr_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SHOTGUN_FIRE    = reg("weapon.shotgun_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_PISTOL_FIRE     = reg("weapon.pistol_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SUPPRESSED_FIRE = reg("weapon.suppressed_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_TACTICAL = reg("weapon.reload_tactical");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_EMPTY    = reg("weapon.reload_empty");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_COMPLETE = reg("weapon.reload_complete");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_IN          = reg("weapon.ads_in");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_OUT         = reg("weapon.ads_out");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_FIRE_MODE       = reg("weapon.fire_mode");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_HIT_BODY        = reg("weapon.hit_body");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_HIT_HEADSHOT    = reg("weapon.hit_headshot");
 
     // 投擲物拔銷、丟出與引爆
-    public static final RegistryObject<SoundEvent> THROWABLE_PIN_PULL     = reg("throwable.pin_pull");
-    public static final RegistryObject<SoundEvent> THROWABLE_THROW        = reg("throwable.throw");
-    public static final RegistryObject<SoundEvent> THROWABLE_FRAG_EXPLODE = reg("throwable.frag_explode");
-    public static final RegistryObject<SoundEvent> THROWABLE_MOLOTOV_BREAK= reg("throwable.molotov_break");
-    public static final RegistryObject<SoundEvent> THROWABLE_FLASH_EXPLODE= reg("throwable.flash_explode");
-    public static final RegistryObject<SoundEvent> THROWABLE_SMOKE_DEPLOY = reg("throwable.smoke_deploy");
-    public static final RegistryObject<SoundEvent> THROWABLE_SMOKE_END    = reg("throwable.smoke_end");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_PIN_PULL     = reg("throwable.pin_pull");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_THROW        = reg("throwable.throw");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_FRAG_EXPLODE = reg("throwable.frag_explode");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_MOLOTOV_BREAK= reg("throwable.molotov_break");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_FLASH_EXPLODE= reg("throwable.flash_explode");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_SMOKE_DEPLOY = reg("throwable.smoke_deploy");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_SMOKE_END    = reg("throwable.smoke_end");
 
     // 護甲電池充能與進化破甲
-    public static final RegistryObject<SoundEvent> ARMOR_BATTERY_START    = reg("armor.battery_start");
-    public static final RegistryObject<SoundEvent> ARMOR_BATTERY_CHARGE   = reg("armor.battery_charge");
-    public static final RegistryObject<SoundEvent> ARMOR_BATTERY_COMPLETE = reg("armor.battery_complete");
-    public static final RegistryObject<SoundEvent> ARMOR_SHIELD_BREAK     = reg("armor.shield_break");
-    public static final RegistryObject<SoundEvent> ARMOR_EVO_UPGRADE      = reg("armor.evo_upgrade");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARMOR_BATTERY_START    = reg("armor.battery_start");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARMOR_BATTERY_CHARGE   = reg("armor.battery_charge");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARMOR_BATTERY_COMPLETE = reg("armor.battery_complete");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARMOR_SHIELD_BREAK     = reg("armor.shield_break");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARMOR_EVO_UPGRADE      = reg("armor.evo_upgrade");
 
     // 戰術身法與連接玻璃
-    public static final RegistryObject<SoundEvent> MOVEMENT_WALL_SLIDE    = reg("movement.wall_slide");
-    public static final RegistryObject<SoundEvent> MOVEMENT_WALL_JUMP     = reg("movement.wall_jump");
-    public static final RegistryObject<SoundEvent> MOVEMENT_DIVE          = reg("movement.dive");
-    public static final RegistryObject<SoundEvent> MOVEMENT_LEDGE_CLIMB   = reg("movement.ledge_climb");
-    public static final RegistryObject<SoundEvent> GLASS_SHATTER          = reg("glass.shatter");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MOVEMENT_WALL_SLIDE    = reg("movement.wall_slide");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MOVEMENT_WALL_JUMP     = reg("movement.wall_jump");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MOVEMENT_DIVE          = reg("movement.dive");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MOVEMENT_LEDGE_CLIMB   = reg("movement.ledge_climb");
+    public static final DeferredHolder<SoundEvent, SoundEvent> GLASS_SHATTER          = reg("glass.shatter");
 
     private PgSounds() {}
 
-    private static RegistryObject<SoundEvent> reg(String key) {
-        RegistryObject<SoundEvent> obj = SOUNDS.register(key,
-            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ProvingGroundsMod.MOD_ID, key)));
+    private static DeferredHolder<SoundEvent, SoundEvent> reg(String key) {
+        DeferredHolder<SoundEvent, SoundEvent> obj = SOUNDS.register(key,
+            () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, key)));
         ALL.put(key, obj);
         return obj;
     }
 
-    public static Map<String, RegistryObject<SoundEvent>> allKeys() {
+    public static Map<String, DeferredHolder<SoundEvent, SoundEvent>> allKeys() {
         return Collections.unmodifiableMap(ALL);
     }
 

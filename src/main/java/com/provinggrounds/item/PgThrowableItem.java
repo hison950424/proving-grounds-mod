@@ -9,18 +9,19 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 檔案: PgThrowableItem.java
@@ -61,8 +62,8 @@ public final class PgThrowableItem extends Item {
     private static final int PREPARE_TICKS = 5;
     private final Kind kind;
 
-    public PgThrowableItem(Kind kind) {
-        super(new Item.Properties().stacksTo(4));
+    public PgThrowableItem(Kind kind, Item.Properties props) {
+        super(props.stacksTo(4));
         this.kind = kind;
     }
 
@@ -84,33 +85,32 @@ public final class PgThrowableItem extends Item {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack) {
+    public int getUseDuration(ItemStack stack, LivingEntity user) {
         return 72000;
     }
 
     @Override
-    public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.SPEAR;
+    public ItemUseAnimation getUseAnimation(ItemStack stack) {
+        return ItemUseAnimation.SPEAR;
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.getItemInHand(hand);
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         if (player instanceof ServerPlayer sp && (DiveLock.weaponsLocked(sp) || WallClimb.isClimbing(sp))) {
-            return InteractionResultHolder.fail(stack);
+            return InteractionResult.FAIL;
         }
         player.startUsingItem(hand);
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             level.playSound(null, player.getX(), player.getY() + 1.4, player.getZ(),
                 SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.55f, 1.55f);
         }
-        return InteractionResultHolder.consume(stack);
+        return InteractionResult.CONSUME;
     }
 
     @Override
     public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remainingUseTicks) {
-        if (level.isClientSide || !kind.cookable) return;
-        int held = Math.max(0, getUseDuration(stack) - remainingUseTicks);
+        if (level.isClientSide() || !kind.cookable) return;
+        int held = Math.max(0, getUseDuration(stack, entity) - remainingUseTicks);
         if (held >= PREPARE_TICKS + kind.fuseTicks) {
             entity.stopUsingItem();
             PgThrowableEntity.spawnDetonatedAt(level, entity, kind, stack.copyWithCount(1));
@@ -121,21 +121,22 @@ public final class PgThrowableItem extends Item {
     }
 
     @Override
-    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeLeft) {
-        int held = Math.max(0, getUseDuration(stack) - timeLeft);
-        if (held < PREPARE_TICKS) return;
-        if (!level.isClientSide) {
+    public boolean releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeLeft) {
+        int held = Math.max(0, getUseDuration(stack, entity) - timeLeft);
+        if (held < PREPARE_TICKS) return false;
+        if (!level.isClientSide()) {
             int fuse = kind == Kind.SMOKE_GRENADE
                 ? SmokeTweaks.fuseTicks()
                 : (kind.cookable ? Math.max(6, kind.fuseTicks - (held - PREPARE_TICKS)) : kind.fuseTicks);
             throwEntity(level, entity, stack, fuse, kind.speed);
             if (entity instanceof Player p) {
-                p.getCooldowns().addCooldown(this, 8);
+                p.getCooldowns().addCooldown(stack, 8);
                 if (!p.getAbilities().instabuild) stack.shrink(1);
             } else {
                 stack.shrink(1);
             }
         }
+        return true;
     }
 
     public static PgThrowableEntity throwEntity(Level level, LivingEntity thrower, ItemStack sourceStack, int fuseTicks, float speed) {
@@ -155,7 +156,7 @@ public final class PgThrowableItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal(kind.descZh).withStyle(ChatFormatting.GRAY));
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.literal(kind.descZh).withStyle(ChatFormatting.GRAY));
     }
 }

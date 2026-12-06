@@ -13,16 +13,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
-import javax.annotation.Nullable;
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 檔案: AdminToolItem.java
@@ -56,25 +56,25 @@ public class AdminToolItem extends Item {
 
     private final Tool tool;
 
-    public AdminToolItem(Tool tool) {
-        super(new Properties().stacksTo(1).rarity(Rarity.EPIC));
+    public AdminToolItem(Tool tool, Properties props) {
+        super(props.stacksTo(1).rarity(Rarity.EPIC));
         this.tool = tool;
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (level.isClientSide || !(player instanceof ServerPlayer p)) return InteractionResultHolder.success(stack);
+        if (level.isClientSide() || !(player instanceof ServerPlayer p)) return InteractionResult.SUCCESS;
         if (!AdminTools.allowed(p)) {
             p.sendSystemMessage(AdminTools.err("沒有權限（只有 OP 或創造模式能使用）。"));
-            return InteractionResultHolder.fail(stack);
+            return InteractionResult.FAIL;
         }
         switch (tool) {
             case FLOAT_TEXT -> PGNetwork.sendTo(p, FloatTextPacket.openScreen());
             case TEXT_ERASER -> p.sendSystemMessage(FloatText.deleteNearest(p));
             case SPAWN_PLACER -> p.sendSystemMessage(AdminTools.addLootPointAtCrosshair(p));
             case SPAWN_VIEWER -> p.sendSystemMessage(SpawnPointView.toggle(p));
-            case TEXT_UNDO -> p.sendSystemMessage(FloatText.undo(p.server));
+            case TEXT_UNDO -> p.sendSystemMessage(FloatText.undo(p.level().getServer()));
             case SPAWN_REMOVER -> p.sendSystemMessage(AdminTools.removeLootPointAtCrosshair(p));
             case CRATE_CONVERTER, MAP_PAINTER -> AdminTools.openMapPicker(p, tool);
             case BUILDING_PLACER -> {
@@ -87,26 +87,26 @@ public class AdminToolItem extends Item {
                 }
             }
             case BUILDING_UNDO -> p.sendSystemMessage(BuildingCatalog.undo(p));
-            case ADMIN_PANEL -> PGNetwork.sendTo(p, com.provinggrounds.network.AdminPanelPacket.open(p.server));
+            case ADMIN_PANEL -> PGNetwork.sendTo(p, com.provinggrounds.network.AdminPanelPacket.open(p.level().getServer()));
             case AI_DEBUG -> com.provinggrounds.modes.br.ai.AiDebug.use(p);
         }
-        p.getCooldowns().addCooldown(this, 5); // 避免連點
-        return InteractionResultHolder.success(stack);
+        p.getCooldowns().addCooldown(stack, 5);
+        return InteractionResult.SUCCESS_SERVER;
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         if (tool == Tool.BUILDING_PLACER) {
             String tagId = com.provinggrounds.data.helper.PgItemDataHelper.getString(stack, BuildingCatalog.TOOL_NBT);
             BuildingBlueprint bp = BuildingCatalog.byId(tagId);
             if (bp != null) {
-                tooltip.add(Component.literal("目前選擇：【" + bp.style().displayName + "】" + bp.name()
+                tooltip.accept(Component.literal("目前選擇：【" + bp.style().displayName + "】" + bp.name()
                     + "（" + bp.sizeText() + "，物資點 " + bp.lootCount() + " 個）").withStyle(ChatFormatting.GOLD));
             } else {
-                tooltip.add(Component.literal("尚未選定建築款式，右鍵先開啟選擇畫面").withStyle(ChatFormatting.YELLOW));
+                tooltip.accept(Component.literal("尚未選定建築款式，右鍵先開啟選擇畫面").withStyle(ChatFormatting.YELLOW));
             }
         }
-        tooltip.add(Component.literal(tool.hint).withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("只有 OP 或創造模式能使用").withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.accept(Component.literal(tool.hint).withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.literal("只有 OP 或創造模式能使用").withStyle(ChatFormatting.DARK_GRAY));
     }
 }

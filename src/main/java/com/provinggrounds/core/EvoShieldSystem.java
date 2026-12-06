@@ -1,17 +1,19 @@
 package com.provinggrounds.core;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.data.helper.PgItemDataHelper;
 import com.provinggrounds.modes.BattleRoyaleMode;
-import com.provinggrounds.modes.br.HotbarRules;
 import com.provinggrounds.modes.br.ai.AiPlayer;
 import com.provinggrounds.network.ArmorShieldSyncPacket;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.registry.PGBlocks;
+import com.provinggrounds.registry.PgDataComponents;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -22,15 +24,17 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterial;
-import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.item.equipment.ArmorMaterial;
+import net.minecraft.world.item.equipment.ArmorMaterials;
+import net.minecraft.world.item.equipment.EquipmentAsset;
+import net.minecraft.world.item.equipment.EquipmentAssets;
+import net.minecraft.world.item.equipment.Equippable;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -50,7 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 脫戰滿 8 秒（160 tick）且在安全區內，依 頭 -> 胸 -> 腿 -> 靴 順序每秒被動恢復 3.0 護盾。
  *   - 僅大逃殺啟用傷害累積進化；非 BR 模式沿用既有固定階護甲與護盾池，不進化。
  */
-@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class EvoShieldSystem {
 
     public static final String TAG_SHIELD = "pg_evo_shield";
@@ -146,16 +150,32 @@ public final class EvoShieldSystem {
 
     public static Tier tierForMaterial(@Nullable ArmorMaterial material) {
         if (material == null) return Tier.NONE;
-        if (material == ArmorMaterials.LEATHER || material == ArmorMaterials.TURTLE) return Tier.T1;
-        if (material == ArmorMaterials.IRON || material == ArmorMaterials.CHAIN || material == ArmorMaterials.GOLD) return Tier.T2;
+        if (material == ArmorMaterials.LEATHER || material == ArmorMaterials.TURTLE_SCUTE) return Tier.T1;
+        if (material == ArmorMaterials.IRON || material == ArmorMaterials.CHAINMAIL || material == ArmorMaterials.GOLD || material == ArmorMaterials.COPPER) return Tier.T2;
         if (material == ArmorMaterials.DIAMOND) return Tier.T3;
         if (material == ArmorMaterials.NETHERITE) return Tier.T4;
         return Tier.T1;
     }
 
-    public static Tier tierOf(ItemStack stack) {
-        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)) return Tier.NONE;
-        return tierForMaterial(armor.getMaterial());
+    public static Tier tierForAsset(@Nullable ResourceKey<EquipmentAsset> assetId) {
+        if (assetId == null) return Tier.NONE;
+        if (assetId.equals(EquipmentAssets.LEATHER) || assetId.equals(EquipmentAssets.TURTLE_SCUTE)) return Tier.T1;
+        if (assetId.equals(EquipmentAssets.IRON) || assetId.equals(EquipmentAssets.CHAINMAIL)
+            || assetId.equals(EquipmentAssets.GOLD) || assetId.equals(EquipmentAssets.COPPER)) return Tier.T2;
+        if (assetId.equals(EquipmentAssets.DIAMOND)) return Tier.T3;
+        if (assetId.equals(EquipmentAssets.NETHERITE)) return Tier.T4;
+        return Tier.T1;
+    }
+
+    public static boolean isArmorStack(@Nullable ItemStack stack) {
+        return tierOf(stack) != Tier.NONE;
+    }
+
+    public static Tier tierOf(@Nullable ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return Tier.NONE;
+        Equippable eq = stack.get(DataComponents.EQUIPPABLE);
+        if (eq == null || slotIndex(eq.slot()) < 0) return Tier.NONE;
+        return eq.assetId().map(EvoShieldSystem::tierForAsset).orElse(Tier.NONE);
     }
 
     @Nullable
@@ -299,17 +319,20 @@ public final class EvoShieldSystem {
     // ── ItemStack 護盾存取 ────────────────────────────────────────────────────
 
     public static double maxShield(ItemStack stack) {
-        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)) return 0.0;
-        int idx = slotIndex(armor.getEquipmentSlot());
-        return idx < 0 ? 0.0 : tierForMaterial(armor.getMaterial()).maxForSlot(idx);
+        if (stack == null || stack.isEmpty()) return 0.0;
+        Equippable eq = stack.get(DataComponents.EQUIPPABLE);
+        if (eq == null) return 0.0;
+        int idx = slotIndex(eq.slot());
+        if (idx < 0) return 0.0;
+        return eq.assetId().map(EvoShieldSystem::tierForAsset).orElse(Tier.NONE).maxForSlot(idx);
     }
 
     public static double getShield(ItemStack stack) {
         double max = maxShield(stack);
         if (max <= 0) return 0.0;
-        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrNull(stack);
-        if (tag == null || !tag.contains(TAG_SHIELD)) return max;
-        double val = tag.getDouble(TAG_SHIELD);
+        PgDataComponents.ArmorShieldData data = PgItemDataHelper.getArmorShield(stack);
+        if (data == null) return max;
+        double val = data.shield();
         if (val <= 1e-6) return 0.0;
         return Math.min(max, val);
     }
@@ -319,15 +342,18 @@ public final class EvoShieldSystem {
         if (max <= 0) return;
         double clamped = Math.max(0.0, Math.min(max, shield));
         if (clamped <= 1e-6) clamped = 0.0;
-        com.provinggrounds.data.helper.PgItemDataHelper.setDouble(stack, TAG_SHIELD, clamped);
+        PgDataComponents.ArmorShieldData cur = PgItemDataHelper.getArmorShield(stack);
+        int tier = tierOf(stack).level;
+        double evoDamage = cur != null ? cur.evoDamage() : 0.0;
+        PgItemDataHelper.setArmorShield(stack, new PgDataComponents.ArmorShieldData(tier, clamped, evoDamage));
         stack.setDamageValue(0); // 護盾值改由資料層統一管理，絕不讓原版耐久損毀防具
     }
 
     public static ItemStack initializeArmor(ItemStack stack) {
         double max = maxShield(stack);
         if (max > 0) {
-            if (!com.provinggrounds.data.helper.PgItemDataHelper.hasKey(stack, TAG_SHIELD)) {
-                com.provinggrounds.data.helper.PgItemDataHelper.setDouble(stack, TAG_SHIELD, max);
+            if (PgItemDataHelper.getArmorShield(stack) == null) {
+                PgItemDataHelper.setArmorShield(stack, new PgDataComponents.ArmorShieldData(tierOf(stack).level, max, 0.0));
             }
             stack.setDamageValue(0);
         }
@@ -373,14 +399,14 @@ public final class EvoShieldSystem {
     // ── 戰鬥結算入口（ArmorEvents 呼叫）─────────────────────────────────────
 
     public static float processHurt(LivingEntity target, DamageSource source, float rawAmount, @Nullable EquipmentSlot hitSlot) {
-        if (rawAmount <= 0 || target.level().isClientSide || !(target instanceof ServerPlayer victim)) {
+        if (rawAmount <= 0 || target.level().isClientSide() || !(target instanceof ServerPlayer victim)) {
             return rawAmount;
         }
         boolean isFall = source.is(DamageTypeTags.IS_FALL);
         double effectiveAmount = isFall ? halveFallDamage(rawAmount) : rawAmount;
         if (effectiveAmount <= 0.0) return 0.0f;
 
-        long now = victim.server.getTickCount();
+        long now = victim.level().getServer().getTickCount();
         PlayerState vs = state(victim.getUUID());
         vs.lastCombatTick = now;
 
@@ -412,7 +438,7 @@ public final class EvoShieldSystem {
             vs.hitFlashUntilTick = now + 5;
         }
         if (isFall && shieldDealt > 0 && brokeMask == 0) {
-            playNotify(victim, SoundEvents.SHIELD_BLOCK, 0.45f, 1.35f);
+            playNotify(victim, SoundEvents.SHIELD_BLOCK.value(), 0.45f, 1.35f);
         }
 
         // 對敵人造成的「有效實質傷害」計入統計與 BR Evo 進化（含打在護盾與尚未溢殺的本體血量）
@@ -463,7 +489,7 @@ public final class EvoShieldSystem {
         for (int i = 0; i < 4; i++) {
             EquipmentSlot slot = SLOTS[i];
             ItemStack cur = attacker.getItemBySlot(slot);
-            if (cur.isEmpty() || !(cur.getItem() instanceof ArmorItem)) continue;
+            if (cur.isEmpty() || !isArmorStack(cur)) continue;
             Tier curTier = tierOf(cur);
             if (curTier == Tier.NONE || curTier.level >= target.level) continue;
 
@@ -473,8 +499,9 @@ public final class EvoShieldSystem {
             double newShield = evolvedShield(curTier, target, i, oldShield);
 
             ItemStack upgraded = new ItemStack(nextItem);
-            com.provinggrounds.data.helper.PgItemDataHelper.copyAll(cur, upgraded);
-            setShield(upgraded, newShield);
+            PgItemDataHelper.copyAll(cur, upgraded);
+            PgItemDataHelper.setArmorShield(upgraded, new PgDataComponents.ArmorShieldData(target.level, newShield, ps.evoDamage));
+            upgraded.setDamageValue(0);
             attacker.setItemSlot(slot, upgraded);
             upgradedAny = true;
         }
@@ -489,7 +516,7 @@ public final class EvoShieldSystem {
                 case T4 -> "T4 紅甲（滿階）";
                 default -> "";
             };
-            attacker.displayClientMessage(
+            attacker.sendSystemMessage(
                 Component.literal("✦ 進化護甲升級：" + label).withStyle(switch (target) {
                     case T2 -> ChatFormatting.AQUA;
                     case T3 -> ChatFormatting.LIGHT_PURPLE;
@@ -511,7 +538,7 @@ public final class EvoShieldSystem {
             default -> 1.08f; // 靴子：短促中高音
         };
         playNotify(victim, SoundEvents.GLASS_BREAK, 0.72f, pitch);
-        playNotify(victim, SoundEvents.SHIELD_BREAK, 0.42f, pitch * 0.92f);
+        playNotify(victim, SoundEvents.SHIELD_BREAK.value(), 0.42f, pitch * 0.92f);
         if (attacker != null && attacker != victim && !(attacker instanceof AiPlayer)) {
             playNotify(attacker, SoundEvents.GLASS_BREAK, 0.78f, pitch);
             playNotify(attacker, SoundEvents.AMETHYST_BLOCK_BREAK, 0.48f, pitch * 1.05f);
@@ -529,8 +556,7 @@ public final class EvoShieldSystem {
     // ── 被動恢復 + 玩家電池讀條狀態 + 雙端同步 ───────────────────────────────
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         long now = server.getTickCount();
         BattleRoyaleMode br = BattleRoyaleMode.get();
@@ -561,7 +587,7 @@ public final class EvoShieldSystem {
     public static double chargeByBattery(ServerPlayer p, double amount) {
         if (p == null || amount <= 0) return 0.0;
         PlayerState ps = state(p.getUUID());
-        ps.lastBatteryChargeTick = p.server.getTickCount();
+        ps.lastBatteryChargeTick = p.level().getServer().getTickCount();
         ps.chargingBattery = true;
         double used = rechargePlayerStrictOrder(p, amount);
         if (used > 0) syncPlayerArmorState(p, true);
@@ -594,7 +620,7 @@ public final class EvoShieldSystem {
         }
         PlayerState ps = state(p.getUUID());
         ps.evoDamage = 0.0;
-        ps.lastCombatTick = p.server.getTickCount();
+        ps.lastCombatTick = p.level().getServer().getTickCount();
         syncPlayerArmorState(p, true);
     }
 
@@ -605,7 +631,7 @@ public final class EvoShieldSystem {
     public static boolean isChargingBattery(ServerPlayer p, long now) {
         ItemStack active = p.getUseItem();
         if (!active.isEmpty() && active.is(PGBlocks.ARMOR_BATTERY.get())) {
-            int elapsed = active.getUseDuration() - p.getUseItemRemainingTicks();
+            int elapsed = active.getUseDuration(p) - p.getUseItemRemainingTicks();
             return elapsed >= 15 && elapsed < 62;
         }
         PlayerState ps = STATES.get(p.getUUID());
@@ -662,7 +688,7 @@ public final class EvoShieldSystem {
     public static void syncPlayerArmorState(ServerPlayer p, boolean force) {
         PlayerState ps = state(p.getUUID());
         int brokenMask = computeBrokenMask(p);
-        long now = p.server.getTickCount();
+        long now = p.level().getServer().getTickCount();
         if (brokenMask != ps.lastBrokenMask) {
             ps.lastBrokenMask = brokenMask;
             PGNetwork.sendToAll(ArmorShieldSyncPacket.publicMask(p.getId(), brokenMask, ps.chargingBattery));

@@ -1,26 +1,36 @@
 package com.provinggrounds;
 
+import com.provinggrounds.command.ArenaCommand;
+import com.provinggrounds.command.CircleCommand;
 import com.provinggrounds.command.PGCommand;
-import com.provinggrounds.config.PGConfig;
-import com.provinggrounds.core.GameManager;
+import com.provinggrounds.command.RandomCommand;
 import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.config.PGClientConfig;
+import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.data.MapImporter;
 import com.provinggrounds.events.ArmorEvents;
 import com.provinggrounds.events.BREvents;
+import com.provinggrounds.events.BulletHitEvents;
 import com.provinggrounds.events.DownedEvents;
+import com.provinggrounds.events.GlassEvents;
+import com.provinggrounds.events.InteractEvents;
 import com.provinggrounds.events.PlayerEvents;
 import com.provinggrounds.events.WorldEvents;
 import com.provinggrounds.modes.br.BRMovement;
-import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.registry.PGBlocks;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import com.provinggrounds.registry.PgDataComponents;
+import com.provinggrounds.registry.PgSounds;
+import com.provinggrounds.special.SpecialRegistry;
+import com.provinggrounds.venue.Parkour;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -30,52 +40,51 @@ public class ProvingGroundsMod {
     public static final String MOD_ID = "provinggrounds";
     public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
 
-    /** 模組版本（來自 gradle.properties 的 mod_version，經 jar 的 manifest 帶入；開發環境會顯示 0.0NONE）。 */
+    /** 模組版本（來自 gradle.properties 的 mod_version，經 neoforge.mods.toml 帶入）。 */
     public static String version() {
-        return net.minecraftforge.fml.ModList.get().getModContainerById(MOD_ID)
+        return ModList.get().getModContainerById(MOD_ID)
             .map(c -> c.getModInfo().getVersion().toString()).orElse("?");
     }
 
-    public ProvingGroundsMod() {
-        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+    public ProvingGroundsMod(IEventBus modBus, ModContainer modContainer) {
         modBus.addListener(this::setup);
 
-        // 方塊、物品、方塊實體（戰利品箱）與統一音效事件
+        // 先註冊強型別 Data Components，再註冊方塊、物品、實體、選單與音效
+        PgDataComponents.register(modBus);
         PGBlocks.register(modBus);
-        com.provinggrounds.registry.PgSounds.register(modBus);
-        com.provinggrounds.special.SpecialRegistry.register(modBus); // 特殊物品、效果、實體（計畫書 4）
+        PgSounds.register(modBus);
+        SpecialRegistry.register(modBus);
 
-        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, PGConfig.SERVER_SPEC);
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, com.provinggrounds.config.PGClientConfig.SPEC); // 客戶端設定（介面中走動）
+        modContainer.registerConfig(ModConfig.Type.SYNCED, PGConfig.SERVER_SPEC, "provinggrounds-server.toml");
+        modContainer.registerConfig(ModConfig.Type.CLIENT, PGClientConfig.SPEC);
 
-        MinecraftForge.EVENT_BUS.register(this);
-        MinecraftForge.EVENT_BUS.register(new PlayerEvents());
-        MinecraftForge.EVENT_BUS.register(new WorldEvents());
-        MinecraftForge.EVENT_BUS.register(new BREvents());
-        MinecraftForge.EVENT_BUS.register(new BRMovement());
-        MinecraftForge.EVENT_BUS.register(new DownedEvents());
-        MinecraftForge.EVENT_BUS.register(new ArmorEvents()); // 防彈
-        MinecraftForge.EVENT_BUS.register(new com.provinggrounds.events.BulletHitEvents()); // 中彈不擊退
-        MinecraftForge.EVENT_BUS.register(new com.provinggrounds.events.GlassEvents()); // 記錄被炸破的玻璃
+        NeoForge.EVENT_BUS.register(this);
+        NeoForge.EVENT_BUS.register(new PlayerEvents());
+        NeoForge.EVENT_BUS.register(new WorldEvents());
+        NeoForge.EVENT_BUS.register(new BREvents());
+        NeoForge.EVENT_BUS.register(new BRMovement());
+        NeoForge.EVENT_BUS.register(new DownedEvents());
+        NeoForge.EVENT_BUS.register(new ArmorEvents());
+        NeoForge.EVENT_BUS.register(new BulletHitEvents());
+        NeoForge.EVENT_BUS.register(new GlassEvents());
 
         LOGGER.info("Proving Grounds initializing...");
     }
 
     private void setup(final FMLCommonSetupEvent event) {
-        event.enqueueWork(PGNetwork::register);
-        event.enqueueWork(GunCompat::init); // 槍械適配層：倒地時不能開槍
-        event.enqueueWork(com.provinggrounds.events.InteractEvents::register); // 開槍中斷扶人／祭壇讀條
+        event.enqueueWork(GunCompat::init);
+        event.enqueueWork(InteractEvents::register);
         LOGGER.info("Proving Grounds setup complete.");
     }
 
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
         PGCommand.register(event.getDispatcher());
-        com.provinggrounds.command.RandomCommand.register(event.getDispatcher()); // 移植 1.20.2 的 /random
-        com.provinggrounds.command.CircleCommand.register(event.getDispatcher()); // /pg circle：管理員自訂縮圈數值
-        com.provinggrounds.command.ArenaCommand.register(event.getDispatcher()); // /pg arena：團隊死鬥／佔點／槍王之王
-        com.provinggrounds.venue.Parkour.register(event.getDispatcher()); // /pg parkour：跑庫塔起點、終點、排行榜
-        com.provinggrounds.data.MapImporter.register(event.getDispatcher()); // /pg map import：匯入新地圖
+        RandomCommand.register(event.getDispatcher());
+        CircleCommand.register(event.getDispatcher());
+        ArenaCommand.register(event.getDispatcher());
+        Parkour.register(event.getDispatcher());
+        MapImporter.register(event.getDispatcher());
         LOGGER.info("Proving Grounds commands registered.");
     }
 }

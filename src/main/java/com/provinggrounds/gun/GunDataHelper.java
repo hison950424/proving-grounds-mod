@@ -1,8 +1,7 @@
 package com.provinggrounds.gun;
 
 import com.provinggrounds.registry.PGBlocks;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
+import com.provinggrounds.registry.PgDataComponents;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -13,21 +12,11 @@ import java.util.Map;
 
 /**
  * 檔案: GunDataHelper.java
- * 目的: 計畫書 v0.47.0 跨版本抗老化封裝層：
- *   全專案所有槍枝 ID、彈匣余彈、射擊模式、換彈剩餘 Tick 與五大配件槽位狀態一律透過本類別讀寫，
- *   禁止在業務邏輯中散落 ItemStack.getOrCreateTag()，為未來升級 26.x.x Data Components 預留單一替換點。
+ * 目的: 計畫書 v0.49.0 (49-03) 槍械與配件強型別資料存取層：
+ *   全面使用 PgDataComponents.GUN_STATE 與 PgDataComponents.ATTACHMENT_ITEM_ID 讀寫，
+ *   徹底取代 1.20.1 CompoundTag。
  */
 public final class GunDataHelper {
-
-    private static final String KEY_ROOT = "PgGun";
-    private static final String KEY_GUN_ID = "GunId";
-    private static final String KEY_AMMO = "Ammo";
-    private static final String KEY_FIRE_MODE = "FireMode";
-    private static final String KEY_RELOAD_REMAINING = "ReloadRemaining";
-    private static final String KEY_RELOAD_TOTAL = "ReloadTotal";
-    private static final String KEY_RELOAD_EMPTY = "ReloadEmpty";
-    private static final String KEY_ATTACHMENTS = "Attachments";
-    private static final String KEY_ATTACHMENT_ITEM_ID = "PgAttachmentId";
 
     private GunDataHelper() {}
 
@@ -47,15 +36,14 @@ public final class GunDataHelper {
 
     @Nullable
     public static String getGunId(@Nullable ItemStack stack) {
-        CompoundTag root = readRoot(stack);
-        if (root == null || !root.contains(KEY_GUN_ID, Tag.TAG_STRING)) return null;
-        String id = GunDefinitionRegistry.normalizeId(root.getString(KEY_GUN_ID));
-        return id.isBlank() ? null : id;
+        PgDataComponents.GunState state = readState(stack);
+        if (state == null || state.gunId().isBlank()) return null;
+        return state.gunId();
     }
 
     public static void setGunId(ItemStack stack, String gunId) {
         if (stack == null || stack.isEmpty()) return;
-        writeRoot(stack).putString(KEY_GUN_ID, GunDefinitionRegistry.normalizeId(gunId));
+        writeState(stack, readOrEmpty(stack).withGunId(gunId));
     }
 
     @Nullable
@@ -66,17 +54,17 @@ public final class GunDataHelper {
     }
 
     public static int getAmmoCount(@Nullable ItemStack stack) {
-        return getAmmoCountFromTag(readRoot(stack));
+        return getAmmoCountFromState(readState(stack));
     }
 
     public static void setAmmoCount(ItemStack stack, int count) {
         if (stack == null || stack.isEmpty()) return;
-        setAmmoCountOnTag(writeRoot(stack), count);
+        writeState(stack, readOrEmpty(stack).withAmmo(count));
     }
 
     @Nullable
     public static FireMode getFireMode(@Nullable ItemStack stack) {
-        FireMode stored = getFireModeFromTag(readRoot(stack));
+        FireMode stored = getFireModeFromState(readState(stack));
         if (stored != null) return stored;
         WeaponDefinition def = resolveWeapon(stack);
         return def != null ? def.defaultFireMode() : null;
@@ -84,51 +72,45 @@ public final class GunDataHelper {
 
     public static void setFireMode(ItemStack stack, FireMode mode) {
         if (stack == null || stack.isEmpty() || mode == null) return;
-        setFireModeOnTag(writeRoot(stack), mode);
+        writeState(stack, readOrEmpty(stack).withFireMode(mode.code));
     }
 
     @Nullable
     public static FireMode cycleFireMode(ItemStack stack) {
         WeaponDefinition def = resolveWeapon(stack);
         if (def == null) return null;
-        return cycleFireModeOnTag(writeRoot(stack), def.fireModes());
+        PgDataComponents.GunState cur = readOrEmpty(stack);
+        PgDataComponents.GunState nextState = cycleFireModeOnState(cur, def.fireModes());
+        writeState(stack, nextState);
+        return getFireModeFromState(nextState);
     }
 
     public static int getReloadRemainingTicks(@Nullable ItemStack stack) {
-        CompoundTag root = readRoot(stack);
-        return root == null ? 0 : Math.max(0, root.getInt(KEY_RELOAD_REMAINING));
+        PgDataComponents.GunState state = readState(stack);
+        return state == null ? 0 : state.reloadRemaining();
     }
 
     public static void setReloadRemainingTicks(ItemStack stack, int ticks) {
         if (stack == null || stack.isEmpty()) return;
-        CompoundTag root = writeRoot(stack);
-        if (ticks <= 0) {
-            clearReloadOnTag(root);
-        } else {
-            root.putInt(KEY_RELOAD_REMAINING, ticks);
-        }
+        PgDataComponents.GunState cur = readOrEmpty(stack);
+        writeState(stack, ticks <= 0
+            ? cur.withoutReload()
+            : cur.withReload(ticks, Math.max(ticks, cur.reloadTotal()), cur.emptyReload()));
     }
 
     public static int getReloadTotalTicks(@Nullable ItemStack stack) {
-        CompoundTag root = readRoot(stack);
-        return root == null ? 0 : Math.max(0, root.getInt(KEY_RELOAD_TOTAL));
+        PgDataComponents.GunState state = readState(stack);
+        return state == null ? 0 : state.reloadTotal();
     }
 
     public static void setReloadState(ItemStack stack, int remainingTicks, int totalTicks, boolean emptyReload) {
         if (stack == null || stack.isEmpty()) return;
-        CompoundTag root = writeRoot(stack);
-        if (remainingTicks <= 0) {
-            clearReloadOnTag(root);
-            return;
-        }
-        root.putInt(KEY_RELOAD_REMAINING, remainingTicks);
-        root.putInt(KEY_RELOAD_TOTAL, Math.max(remainingTicks, totalTicks));
-        root.putBoolean(KEY_RELOAD_EMPTY, emptyReload);
+        writeState(stack, readOrEmpty(stack).withReload(remainingTicks, totalTicks, emptyReload));
     }
 
     public static boolean isEmptyReload(@Nullable ItemStack stack) {
-        CompoundTag root = readRoot(stack);
-        return root != null && root.getBoolean(KEY_RELOAD_EMPTY);
+        PgDataComponents.GunState state = readState(stack);
+        return state != null && state.emptyReload();
     }
 
     public static boolean isReloading(@Nullable ItemStack stack) {
@@ -136,22 +118,25 @@ public final class GunDataHelper {
     }
 
     public static void clearReloadState(ItemStack stack) {
-        CompoundTag root = readRoot(stack);
-        if (root != null) clearReloadOnTag(root);
+        PgDataComponents.GunState cur = readState(stack);
+        if (cur != null) {
+            PgDataComponents.GunState cleared = cur.withoutReload();
+            if (cleared != cur) writeState(stack, cleared);
+        }
     }
 
     @Nullable
     public static String getAttachment(@Nullable ItemStack gunStack, AttachmentSlot slot) {
-        return getAttachmentFromTag(readRoot(gunStack), slot);
+        return getAttachmentFromState(readState(gunStack), slot);
     }
 
     public static void setAttachment(ItemStack gunStack, AttachmentSlot slot, @Nullable String attachmentId) {
         if (gunStack == null || gunStack.isEmpty() || slot == null) return;
-        setAttachmentOnTag(writeRoot(gunStack), slot, attachmentId);
+        writeState(gunStack, readOrEmpty(gunStack).withAttachment(slot, attachmentId));
     }
 
     public static Map<AttachmentSlot, String> getInstalledAttachments(@Nullable ItemStack gunStack) {
-        return getAllAttachmentsFromTag(readRoot(gunStack));
+        return getAllAttachmentsFromState(readState(gunStack));
     }
 
     public static List<AttachmentDefinition> resolveInstalledAttachmentDefs(@Nullable ItemStack gunStack) {
@@ -180,15 +165,15 @@ public final class GunDataHelper {
     @Nullable
     public static String getAttachmentItemId(@Nullable ItemStack attachmentStack) {
         if (attachmentStack == null || attachmentStack.isEmpty()) return null;
-        String id = GunDefinitionRegistry.normalizeId(
-            com.provinggrounds.data.helper.PgItemDataHelper.getString(attachmentStack, KEY_ATTACHMENT_ITEM_ID));
+        String raw = attachmentStack.get(PgDataComponents.ATTACHMENT_ITEM_ID.get());
+        if (raw == null) return null;
+        String id = GunDefinitionRegistry.normalizeId(raw);
         return id.isBlank() ? null : id;
     }
 
     public static void setAttachmentItemId(ItemStack attachmentStack, String attachmentId) {
         if (attachmentStack == null || attachmentStack.isEmpty()) return;
-        com.provinggrounds.data.helper.PgItemDataHelper.setString(
-            attachmentStack, KEY_ATTACHMENT_ITEM_ID, GunDefinitionRegistry.normalizeId(attachmentId));
+        attachmentStack.set(PgDataComponents.ATTACHMENT_ITEM_ID.get(), GunDefinitionRegistry.normalizeId(attachmentId));
     }
 
     // ── 物件建構工廠 ─────────────────────────────────────────────────────────
@@ -221,95 +206,64 @@ public final class GunDataHelper {
         return new ItemStack(PGBlocks.ammoItem(ammoType), clamped);
     }
 
-    // ── 純 CompoundTag 核心邏輯（無 ItemStack Registry 相依，方便單元測試） ───
+    // ── 純 GunState 核心邏輯（無需完整註冊表即可單元測試）──────────────────────
 
-    public static int getAmmoCountFromTag(@Nullable CompoundTag root) {
-        return root == null ? 0 : Math.max(0, root.getInt(KEY_AMMO));
-    }
-
-    public static void setAmmoCountOnTag(CompoundTag root, int count) {
-        root.putInt(KEY_AMMO, Math.max(0, count));
+    public static int getAmmoCountFromState(@Nullable PgDataComponents.GunState state) {
+        return state == null ? 0 : Math.max(0, state.ammo());
     }
 
     @Nullable
-    public static FireMode getFireModeFromTag(@Nullable CompoundTag root) {
-        if (root == null || !root.contains(KEY_FIRE_MODE, Tag.TAG_STRING)) return null;
+    public static FireMode getFireModeFromState(@Nullable PgDataComponents.GunState state) {
+        if (state == null || state.fireMode().isBlank()) return null;
         try {
-            return FireMode.fromString(root.getString(KEY_FIRE_MODE));
+            return FireMode.fromString(state.fireMode());
         } catch (IllegalArgumentException ignored) {
             return null;
         }
     }
 
-    public static void setFireModeOnTag(CompoundTag root, FireMode mode) {
-        root.putString(KEY_FIRE_MODE, mode.code);
-    }
-
-    @Nullable
-    public static FireMode cycleFireModeOnTag(CompoundTag root, List<FireMode> supported) {
-        if (supported == null || supported.isEmpty()) return null;
-        FireMode current = getFireModeFromTag(root);
+    public static PgDataComponents.GunState cycleFireModeOnState(PgDataComponents.GunState state, List<FireMode> supported) {
+        if (supported == null || supported.isEmpty()) return state;
+        FireMode current = getFireModeFromState(state);
         int idx = current == null ? -1 : supported.indexOf(current);
         FireMode next = supported.get((idx + 1) % supported.size());
-        setFireModeOnTag(root, next);
-        return next;
-    }
-
-    public static void clearReloadOnTag(CompoundTag root) {
-        root.remove(KEY_RELOAD_REMAINING);
-        root.remove(KEY_RELOAD_TOTAL);
-        root.remove(KEY_RELOAD_EMPTY);
+        return state.withFireMode(next.code);
     }
 
     @Nullable
-    public static String getAttachmentFromTag(@Nullable CompoundTag root, @Nullable AttachmentSlot slot) {
-        if (root == null || slot == null || !root.contains(KEY_ATTACHMENTS, Tag.TAG_COMPOUND)) return null;
-        CompoundTag att = root.getCompound(KEY_ATTACHMENTS);
-        if (!att.contains(slot.key, Tag.TAG_STRING)) return null;
-        String id = GunDefinitionRegistry.normalizeId(att.getString(slot.key));
+    public static String getAttachmentFromState(@Nullable PgDataComponents.GunState state, @Nullable AttachmentSlot slot) {
+        if (state == null || slot == null) return null;
+        String raw = state.attachments().get(slot.key);
+        if (raw == null || raw.isBlank()) return null;
+        String id = GunDefinitionRegistry.normalizeId(raw);
         return id.isBlank() ? null : id;
     }
 
-    public static void setAttachmentOnTag(CompoundTag root, AttachmentSlot slot, @Nullable String attachmentId) {
-        CompoundTag att = root.contains(KEY_ATTACHMENTS, Tag.TAG_COMPOUND)
-            ? root.getCompound(KEY_ATTACHMENTS)
-            : new CompoundTag();
-        if (attachmentId == null || attachmentId.isBlank()) {
-            att.remove(slot.key);
-        } else {
-            att.putString(slot.key, GunDefinitionRegistry.normalizeId(attachmentId));
-        }
-        if (att.isEmpty()) {
-            root.remove(KEY_ATTACHMENTS);
-        } else {
-            root.put(KEY_ATTACHMENTS, att);
-        }
-    }
-
-    public static Map<AttachmentSlot, String> getAllAttachmentsFromTag(@Nullable CompoundTag root) {
+    public static Map<AttachmentSlot, String> getAllAttachmentsFromState(@Nullable PgDataComponents.GunState state) {
         EnumMap<AttachmentSlot, String> result = new EnumMap<>(AttachmentSlot.class);
-        if (root == null || !root.contains(KEY_ATTACHMENTS, Tag.TAG_COMPOUND)) return result;
-        CompoundTag att = root.getCompound(KEY_ATTACHMENTS);
+        if (state == null || state.attachments().isEmpty()) return result;
         for (AttachmentSlot s : AttachmentSlot.values()) {
-            if (att.contains(s.key, Tag.TAG_STRING)) {
-                String val = GunDefinitionRegistry.normalizeId(att.getString(s.key));
-                if (!val.isBlank()) result.put(s, val);
+            String val = state.attachments().get(s.key);
+            if (val != null) {
+                String norm = GunDefinitionRegistry.normalizeId(val);
+                if (!norm.isBlank()) result.put(s, norm);
             }
         }
         return result;
     }
 
     @Nullable
-    private static CompoundTag readRoot(@Nullable ItemStack stack) {
-        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrNull(stack);
-        return tag != null && tag.contains(KEY_ROOT, Tag.TAG_COMPOUND) ? tag.getCompound(KEY_ROOT) : null;
+    private static PgDataComponents.GunState readState(@Nullable ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return null;
+        return stack.get(PgDataComponents.GUN_STATE.get());
     }
 
-    private static CompoundTag writeRoot(ItemStack stack) {
-        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrCreate(stack);
-        if (!tag.contains(KEY_ROOT, Tag.TAG_COMPOUND)) {
-            tag.put(KEY_ROOT, new CompoundTag());
-        }
-        return tag.getCompound(KEY_ROOT);
+    private static PgDataComponents.GunState readOrEmpty(ItemStack stack) {
+        PgDataComponents.GunState s = readState(stack);
+        return s != null ? s : PgDataComponents.GunState.EMPTY;
+    }
+
+    private static void writeState(ItemStack stack, PgDataComponents.GunState state) {
+        stack.set(PgDataComponents.GUN_STATE.get(), state);
     }
 }
