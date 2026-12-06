@@ -84,6 +84,14 @@ public final class ClientModEvents {
             com.provinggrounds.registry.PGBlocks.PARACHUTE.get(),
             new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "open"),
             (stack, level, entity, seed) -> com.provinggrounds.item.ParachuteItem.isOpen(stack) ? 1f : 0f));
+        // v0.47.0 原生槍枝依分類（AR / SMG / SR / DMR / SG / PISTOL）切換占位槍枝圖示模型
+        event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
+            com.provinggrounds.registry.PGBlocks.PG_GUN.get(),
+            new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "weapon_category"),
+            (stack, level, entity, seed) -> {
+                com.provinggrounds.gun.WeaponDefinition def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
+                return def != null ? def.category().modelPredicate : 0.0f;
+            }));
         com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play);
         com.provinggrounds.compat.GunCompat.onShoot(e -> {
             if (e.level().isClientSide && e == net.minecraft.client.Minecraft.getInstance().player) {

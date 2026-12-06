@@ -1,0 +1,38 @@
+{
+  "id": "m870",
+  "category": "SG",
+  "ammo_type": "shotgun_ammo",
+  "base_damage": 3.2,
+  "headshot_multiplier": 1.45,
+  "pellet_count": 8,
+  "rpm": 85,
+  "fire_modes": [
+    "SEMI"
+  ],
+  "magazine_size": 8,
+  "tactical_reload_ticks": 38,
+  "empty_reload_ticks": 60,
+  "ads_ticks": 5,
+  "muzzle_velocity": 5.5,
+  "gravity": 0.045,
+  "hip_spread": 5.5,
+  "ads_spread": 3.4,
+  "recoil_pitch": 3.2,
+  "recoil_yaw": 0.9,
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot"
+    ],
+    "MUZZLE": [
+      "compensator"
+    ],
+    "GRIP": [
+      "angled_grip"
+    ],
+    "MAGAZINE": [],
+    "STOCK": [
+      "tactical_stock",
+      "lightweight_stock"
+    ]
+  }
+}

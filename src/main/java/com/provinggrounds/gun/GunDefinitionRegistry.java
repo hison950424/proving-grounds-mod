@@ -1,0 +1,199 @@
+package com.provinggrounds.gun;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.network.S2CGunDefinitionsSyncPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 檔案: GunDefinitionRegistry.java
+ * 目的: 計畫書 47-02 雙端武器與配件 JSON 註冊表，提供純 Java JSON 解析、排序保存與 S2C 同步入口。
+ */
+public final class GunDefinitionRegistry {
+
+    private static volatile Map<String, WeaponDefinition> weapons = Map.of();
+    private static volatile Map<String, AttachmentDefinition> attachments = Map.of();
+
+    private GunDefinitionRegistry() {}
+
+    @Nullable
+    public static WeaponDefinition getWeapon(@Nullable String id) {
+        if (id == null || id.isBlank()) return null;
+        return weapons.get(normalizeId(id));
+    }
+
+    @Nullable
+    public static AttachmentDefinition getAttachment(@Nullable String id) {
+        if (id == null || id.isBlank()) return null;
+        return attachments.get(normalizeId(id));
+    }
+
+    public static Collection<WeaponDefinition> allWeapons() {
+        return weapons.values();
+    }
+
+    public static Collection<AttachmentDefinition> allAttachments() {
+        return attachments.values();
+    }
+
+    public static Map<String, WeaponDefinition> weaponMap() {
+        return weapons;
+    }
+
+    public static Map<String, AttachmentDefinition> attachmentMap() {
+        return attachments;
+    }
+
+    public static void replaceWeapons(Map<String, WeaponDefinition> loaded) {
+        weapons = sortedImmutableCopy(loaded);
+        ProvingGroundsMod.LOGGER.info("Loaded {} provinggrounds weapon definitions.", weapons.size());
+    }
+
+    public static void replaceAttachments(Map<String, AttachmentDefinition> loaded) {
+        attachments = sortedImmutableCopy(loaded);
+        ProvingGroundsMod.LOGGER.info("Loaded {} provinggrounds attachment definitions.", attachments.size());
+    }
+
+    public static void applySync(Map<String, WeaponDefinition> syncedWeapons,
+                                 Map<String, AttachmentDefinition> syncedAttachments) {
+        weapons = sortedImmutableCopy(syncedWeapons);
+        attachments = sortedImmutableCopy(syncedAttachments);
+        ProvingGroundsMod.LOGGER.debug("Synced {} weapons & {} attachments from server.", weapons.size(), attachments.size());
+    }
+
+    public static void syncToPlayer(ServerPlayer player) {
+        if (player == null) return;
+        PGNetwork.sendTo(player, new S2CGunDefinitionsSyncPacket(weapons, attachments));
+    }
+
+    public static void syncToAll(MinecraftServer server) {
+        if (server == null) return;
+        S2CGunDefinitionsSyncPacket pkt = new S2CGunDefinitionsSyncPacket(weapons, attachments);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            PGNetwork.sendTo(player, pkt);
+        }
+    }
+
+    /** 將 JSON 物件解析為 {@link WeaponDefinition}；純 Java 無 Forge 依賴，可直接由單元測試驗證。 */
+    public static WeaponDefinition parseWeaponJson(String fallbackId, JsonObject json) {
+        String id = normalizeId(strOr(json, "id", fallbackId));
+        WeaponCategory category = WeaponCategory.fromString(requireStr(json, "category", id));
+        AmmoType ammo = AmmoType.fromString(requireStr(json, "ammo_type", id));
+        float baseDamage = (float) requireNum(json, "base_damage", id);
+        float hsMult = (float) numOr(json, "headshot_multiplier", 1.5);
+        int pellets = Math.max(1, (int) numOr(json, "pellet_count", 1));
+        int rpm = Math.max(1, (int) requireNum(json, "rpm", id));
+
+        List<FireMode> fireModes = new ArrayList<>();
+        if (json.has("fire_modes") && json.get("fire_modes").isJsonArray()) {
+            for (JsonElement el : json.getAsJsonArray("fire_modes")) {
+                FireMode mode = FireMode.fromString(el.getAsString());
+                if (!fireModes.contains(mode)) fireModes.add(mode);
+            }
+        }
+        if (fireModes.isEmpty()) fireModes.add(FireMode.SEMI);
+
+        int magSize = Math.max(1, (int) requireNum(json, "magazine_size", id));
+        int tacReload = Math.max(1, (int) numOr(json, "tactical_reload_ticks", 40));
+        int empReload = Math.max(1, (int) numOr(json, "empty_reload_ticks", 55));
+        int adsTicks = Math.max(1, (int) numOr(json, "ads_ticks", 5));
+        double velocity = requireNum(json, "muzzle_velocity", id);
+        double gravity = numOr(json, "gravity", 0.03);
+        double hipSpread = numOr(json, "hip_spread", 3.5);
+        double adsSpread = numOr(json, "ads_spread", 0.25);
+        double recoilPitch = numOr(json, "recoil_pitch", 1.2);
+        double recoilYaw = numOr(json, "recoil_yaw", 0.4);
+
+        EnumMap<AttachmentSlot, List<String>> allowed = new EnumMap<>(AttachmentSlot.class);
+        for (AttachmentSlot s : AttachmentSlot.values()) allowed.put(s, List.of());
+        if (json.has("allowed_attachments") && json.get("allowed_attachments").isJsonObject()) {
+            JsonObject obj = json.getAsJsonObject("allowed_attachments");
+            for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
+                AttachmentSlot slot = AttachmentSlot.fromString(e.getKey());
+                if (slot == null || !e.getValue().isJsonArray()) continue;
+                JsonArray arr = e.getValue().getAsJsonArray();
+                List<String> list = new ArrayList<>(arr.size());
+                for (JsonElement item : arr) {
+                    String aid = normalizeId(item.getAsString());
+                    if (!aid.isBlank() && !list.contains(aid)) list.add(aid);
+                }
+                allowed.put(slot, list);
+            }
+        }
+
+        return new WeaponDefinition(
+            id, category, ammo, baseDamage, hsMult, pellets, rpm, fireModes,
+            magSize, tacReload, empReload, adsTicks, velocity, gravity,
+            hipSpread, adsSpread, recoilPitch, recoilYaw, allowed
+        );
+    }
+
+    /** 將 JSON 物件解析為 {@link AttachmentDefinition}；純 Java 無 Forge 依賴，可直接由單元測試驗證。 */
+    public static AttachmentDefinition parseAttachmentJson(String fallbackId, JsonObject json) {
+        String id = normalizeId(strOr(json, "id", fallbackId));
+        String slotRaw = requireStr(json, "slot", id);
+        AttachmentSlot slot = AttachmentSlot.fromString(slotRaw);
+        if (slot == null) {
+            throw new IllegalArgumentException("Invalid attachment slot '" + slotRaw + "' in " + id);
+        }
+        double adsFov = numOr(json, "ads_fov_multiplier", 1.0);
+        double adsSpeed = numOr(json, "ads_speed_bonus", 0.0);
+        double spreadMult = numOr(json, "spread_multiplier", 1.0);
+        double recoilMult = numOr(json, "recoil_multiplier", 1.0);
+        int magBonus = Math.max(0, (int) numOr(json, "magazine_bonus", 0));
+        double soundRangeMult = numOr(json, "sound_range_multiplier", 1.0);
+        return new AttachmentDefinition(id, slot, adsFov, adsSpeed, spreadMult, recoilMult, magBonus, soundRangeMult);
+    }
+
+    public static String normalizeId(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
+        int colon = trimmed.indexOf(':');
+        return colon >= 0 ? trimmed.substring(colon + 1) : trimmed;
+    }
+
+    private static <T> Map<String, T> sortedImmutableCopy(Map<String, T> source) {
+        if (source == null || source.isEmpty()) return Map.of();
+        List<String> keys = new ArrayList<>(source.keySet());
+        Collections.sort(keys);
+        LinkedHashMap<String, T> ordered = new LinkedHashMap<>();
+        for (String k : keys) ordered.put(k, source.get(k));
+        return Collections.unmodifiableMap(ordered);
+    }
+
+    private static String requireStr(JsonObject obj, String field, String ctx) {
+        if (!obj.has(field) || !obj.get(field).isJsonPrimitive()) {
+            throw new IllegalArgumentException("Missing string field '" + field + "' in " + ctx);
+        }
+        return obj.get(field).getAsString();
+    }
+
+    private static String strOr(JsonObject obj, String field, String def) {
+        return obj.has(field) && obj.get(field).isJsonPrimitive() ? obj.get(field).getAsString() : def;
+    }
+
+    private static double requireNum(JsonObject obj, String field, String ctx) {
+        if (!obj.has(field) || !obj.get(field).isJsonPrimitive()) {
+            throw new IllegalArgumentException("Missing numeric field '" + field + "' in " + ctx);
+        }
+        return obj.get(field).getAsDouble();
+    }
+
+    private static double numOr(JsonObject obj, String field, double def) {
+        return obj.has(field) && obj.get(field).isJsonPrimitive() ? obj.get(field).getAsDouble() : def;
+    }
+}

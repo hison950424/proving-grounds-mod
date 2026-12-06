@@ -1,0 +1,131 @@
+package com.provinggrounds.gun;
+
+import com.google.gson.JsonParser;
+import io.netty.buffer.Unpooled;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 計畫書 v0.47.0 Stage 1：驗證武器／配件 JSON 載入解析、雙端序列化、有效屬性計算與 GunDataHelper NBT 封裝。 */
+final class GunEngineStage1Test {
+
+    @Test
+    void bundledWeaponAndAttachmentJsonsParseAndCoverAllCategoriesAndSlots() throws Exception {
+        Path resRoot = Path.of("src", "main", "resources", "data", "provinggrounds");
+        Map<String, WeaponDefinition> weapons = new LinkedHashMap<>();
+        try (Stream<Path> files = Files.list(resRoot.resolve("weapons"))) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".json")).toList()) {
+                String fallback = p.getFileName().toString().replace(".json", "");
+                WeaponDefinition def = GunDefinitionRegistry.parseWeaponJson(fallback,
+                    JsonParser.parseString(Files.readString(p)).getAsJsonObject());
+                weapons.put(def.id(), def);
+            }
+        }
+
+        Map<String, AttachmentDefinition> attachments = new LinkedHashMap<>();
+        try (Stream<Path> files = Files.list(resRoot.resolve("attachments"))) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".json")).toList()) {
+                String fallback = p.getFileName().toString().replace(".json", "");
+                AttachmentDefinition def = GunDefinitionRegistry.parseAttachmentJson(fallback,
+                    JsonParser.parseString(Files.readString(p)).getAsJsonObject());
+                attachments.put(def.id(), def);
+            }
+        }
+
+        assertTrue(weapons.size() >= 8);
+        assertTrue(attachments.size() >= 13);
+
+        Set<WeaponCategory> coveredCats = EnumSet.noneOf(WeaponCategory.class);
+        for (WeaponDefinition w : weapons.values()) {
+            coveredCats.add(w.category());
+            // 每個白名單配件 ID 都必須存在於預設配件集合且槽位一致
+            for (var entry : w.allowedAttachments().entrySet()) {
+                for (String aid : entry.getValue()) {
+                    AttachmentDefinition ad = attachments.get(aid);
+                    assertNotNull(ad, "Missing allowed attachment " + aid + " referenced by " + w.id());
+                    assertEquals(entry.getKey(), ad.slot());
+                }
+            }
+        }
+        assertEquals(EnumSet.allOf(WeaponCategory.class), coveredCats);
+
+        Set<AttachmentSlot> coveredSlots = EnumSet.noneOf(AttachmentSlot.class);
+        for (AttachmentDefinition a : attachments.values()) coveredSlots.add(a.slot());
+        assertEquals(EnumSet.allOf(AttachmentSlot.class), coveredSlots);
+
+        // 雙端序列化往返檢查
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        WeaponDefinition m4 = weapons.get("m4a1");
+        assertNotNull(m4);
+        m4.toBuffer(buf);
+        WeaponDefinition m4Decoded = WeaponDefinition.fromBuffer(buf);
+        assertEquals(m4, m4Decoded);
+
+        AttachmentDefinition scope4x = attachments.get("scope_4x");
+        assertNotNull(scope4x);
+        scope4x.toBuffer(buf);
+        assertEquals(scope4x, AttachmentDefinition.fromBuffer(buf));
+
+        // 配件生效數值加成驗算
+        WeaponDefinition.EffectiveStats modded = m4.computeEffectiveStats(List.of(
+            scope4x,
+            attachments.get("suppressor"),
+            attachments.get("vertical_grip"),
+            attachments.get("extended_mag"),
+            attachments.get("tactical_stock")
+        ));
+        assertEquals(40, modded.magazineSize());
+        assertEquals(0.42, modded.adsFovMultiplier(), 1e-6);
+        assertTrue(modded.soundRangeMultiplier() < 0.40);
+        assertTrue(modded.recoilPitch() < m4.recoilPitch());
+        assertTrue(modded.hipSpread() < m4.hipSpread());
+    }
+
+    @Test
+    void gunDataHelperReadsAndWritesTagWithoutLeakage() {
+        CompoundTag root = new CompoundTag();
+        assertEquals(0, GunDataHelper.getAmmoCountFromTag(root));
+        GunDataHelper.setAmmoCountOnTag(root, -5);
+        assertEquals(0, GunDataHelper.getAmmoCountFromTag(root));
+        GunDataHelper.setAmmoCountOnTag(root, 27);
+        assertEquals(27, GunDataHelper.getAmmoCountFromTag(root));
+
+        List<FireMode> modes = List.of(FireMode.AUTO, FireMode.BURST, FireMode.SEMI);
+        assertEquals(FireMode.AUTO, GunDataHelper.cycleFireModeOnTag(root, modes));
+        assertEquals(FireMode.BURST, GunDataHelper.cycleFireModeOnTag(root, modes));
+        assertEquals(FireMode.SEMI, GunDataHelper.cycleFireModeOnTag(root, modes));
+        assertEquals(FireMode.AUTO, GunDataHelper.cycleFireModeOnTag(root, modes));
+
+        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.SCOPE, "scope_2x");
+        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.MUZZLE, "suppressor");
+        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.GRIP, "angled_grip");
+        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.MAGAZINE, "extended_mag");
+        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.STOCK, "tactical_stock");
+        assertEquals(5, GunDataHelper.getAllAttachmentsFromTag(root).size());
+        assertEquals("scope_2x", GunDataHelper.getAttachmentFromTag(root, AttachmentSlot.SCOPE));
+
+        GunDataHelper.setAttachmentOnTag(root, AttachmentSlot.SCOPE, null);
+        assertNull(GunDataHelper.getAttachmentFromTag(root, AttachmentSlot.SCOPE));
+        assertEquals(4, GunDataHelper.getAllAttachmentsFromTag(root).size());
+    }
+
+    @Test
+    void malformedJsonThrowsClearValidationException() {
+        var badWeapon = JsonParser.parseString("{\"id\":\"broken\",\"category\":\"LASER\",\"ammo_type\":\"light_ammo\",\"base_damage\":5,\"rpm\":600,\"magazine_size\":30,\"muzzle_velocity\":8}").getAsJsonObject();
+        assertThrows(IllegalArgumentException.class, () -> GunDefinitionRegistry.parseWeaponJson("broken", badWeapon));
+
+        var badAttach = JsonParser.parseString("{\"id\":\"bad\",\"slot\":\"TRIGGER\"}").getAsJsonObject();
+        assertThrows(IllegalArgumentException.class, () -> GunDefinitionRegistry.parseAttachmentJson("bad", badAttach));
+    }
+}

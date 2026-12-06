@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "48"; // 48 = Phase C 物品輪盤延遲切換同步封包 PendingWheelSwitchSyncPacket
+    private static final String VERSION = "49"; // 49 = v0.47.0 S2CGunDefinitionsSyncPacket 雙端槍械定義同步
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -171,6 +171,8 @@ public final class PGNetwork {
             TacticalAudioPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 4 [P4-03] 升階／縮圈警報／結算音效統一控制
         CHANNEL.registerMessage(id++, PendingWheelSwitchSyncPacket.class, PendingWheelSwitchSyncPacket::encode, PendingWheelSwitchSyncPacket::decode,
             PendingWheelSwitchSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase C [AU-02..04] 輪盤延遲切換佇列同步
+        CHANNEL.registerMessage(id++, S2CGunDefinitionsSyncPacket.class, S2CGunDefinitionsSyncPacket::encode, S2CGunDefinitionsSyncPacket::decode,
+            S2CGunDefinitionsSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // v0.47.0 Stage 1 JSON 武器／配件定義雙端同步
 
     }
 

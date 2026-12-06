@@ -1,0 +1,40 @@
+{
+  "id": "awm",
+  "category": "SR",
+  "ammo_type": "sniper_ammo",
+  "base_damage": 24.0,
+  "headshot_multiplier": 2.25,
+  "pellet_count": 1,
+  "rpm": 50,
+  "fire_modes": [
+    "SEMI"
+  ],
+  "magazine_size": 5,
+  "tactical_reload_ticks": 50,
+  "empty_reload_ticks": 72,
+  "ads_ticks": 9,
+  "muzzle_velocity": 14.0,
+  "gravity": 0.012,
+  "hip_spread": 6.5,
+  "ads_spread": 0.02,
+  "recoil_pitch": 3.8,
+  "recoil_yaw": 0.7,
+  "allowed_attachments": {
+    "SCOPE": [
+      "scope_2x",
+      "scope_4x",
+      "scope_8x"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [],
+    "MAGAZINE": [
+      "precision_mag"
+    ],
+    "STOCK": [
+      "tactical_stock"
+    ]
+  }
+}

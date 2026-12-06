@@ -1,0 +1,10 @@
+{
+  "id": "precision_mag",
+  "slot": "MAGAZINE",
+  "ads_fov_multiplier": 1.0,
+  "ads_speed_bonus": 0.0,
+  "spread_multiplier": 0.96,
+  "recoil_multiplier": 0.96,
+  "magazine_bonus": 3,
+  "sound_range_multiplier": 1.0
+}

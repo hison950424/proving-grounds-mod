@@ -1,0 +1,44 @@
+{
+  "id": "vector",
+  "category": "SMG",
+  "ammo_type": "light_ammo",
+  "base_damage": 3.8,
+  "headshot_multiplier": 1.55,
+  "pellet_count": 1,
+  "rpm": 1100,
+  "fire_modes": [
+    "AUTO",
+    "BURST"
+  ],
+  "magazine_size": 25,
+  "tactical_reload_ticks": 30,
+  "empty_reload_ticks": 42,
+  "ads_ticks": 3,
+  "muzzle_velocity": 6.2,
+  "gravity": 0.035,
+  "hip_spread": 1.8,
+  "ads_spread": 0.38,
+  "recoil_pitch": 0.72,
+  "recoil_yaw": 0.3,
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot",
+      "scope_2x"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [
+      "vertical_grip",
+      "angled_grip"
+    ],
+    "MAGAZINE": [
+      "extended_mag"
+    ],
+    "STOCK": [
+      "tactical_stock",
+      "lightweight_stock"
+    ]
+  }
+}

@@ -1,6 +1,11 @@
 {
   "replace": false,
   "values": [
+    "provinggrounds:pg_scope",
+    "provinggrounds:pg_muzzle",
+    "provinggrounds:pg_grip",
+    "provinggrounds:pg_magazine",
+    "provinggrounds:pg_stock",
     { "id": "tacz:attachment", "required": false }
   ]
 }

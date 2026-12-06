@@ -143,6 +143,47 @@ public final class PGBlocks {
         return TACTICAL_GLASS_BLOCKS.get(variant).get();
     }
 
+    /** 戰術槍械、五大配件槽位與四大彈藥（計畫書 v0.47.0 47-01）。 */
+    public static final RegistryObject<Item> PG_GUN = ITEMS.register("pg_gun", com.provinggrounds.gun.PgGunItem::new);
+    public static final RegistryObject<Item> PG_SCOPE = ITEMS.register("pg_scope",
+        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.SCOPE));
+    public static final RegistryObject<Item> PG_MUZZLE = ITEMS.register("pg_muzzle",
+        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.MUZZLE));
+    public static final RegistryObject<Item> PG_GRIP = ITEMS.register("pg_grip",
+        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.GRIP));
+    public static final RegistryObject<Item> PG_MAGAZINE = ITEMS.register("pg_magazine",
+        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.MAGAZINE));
+    public static final RegistryObject<Item> PG_STOCK = ITEMS.register("pg_stock",
+        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.STOCK));
+
+    public static final RegistryObject<Item> LIGHT_AMMO = ITEMS.register("light_ammo",
+        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.LIGHT_AMMO));
+    public static final RegistryObject<Item> HEAVY_AMMO = ITEMS.register("heavy_ammo",
+        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.HEAVY_AMMO));
+    public static final RegistryObject<Item> SNIPER_AMMO = ITEMS.register("sniper_ammo",
+        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SNIPER_AMMO));
+    public static final RegistryObject<Item> SHOTGUN_AMMO = ITEMS.register("shotgun_ammo",
+        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SHOTGUN_AMMO));
+
+    public static Item attachmentItem(com.provinggrounds.gun.AttachmentSlot slot) {
+        return switch (slot) {
+            case SCOPE -> PG_SCOPE.get();
+            case MUZZLE -> PG_MUZZLE.get();
+            case GRIP -> PG_GRIP.get();
+            case MAGAZINE -> PG_MAGAZINE.get();
+            case STOCK -> PG_STOCK.get();
+        };
+    }
+
+    public static Item ammoItem(com.provinggrounds.gun.AmmoType type) {
+        return switch (type) {
+            case LIGHT_AMMO -> LIGHT_AMMO.get();
+            case HEAVY_AMMO -> HEAVY_AMMO.get();
+            case SNIPER_AMMO -> SNIPER_AMMO.get();
+            case SHOTGUN_AMMO -> SHOTGUN_AMMO.get();
+        };
+    }
+
     /** AI 戰術除錯分析儀（管理員專用，只在創造分頁）。 */
     public static final RegistryObject<Item> AI_TACTICAL_ANALYZER =
         ITEMS.register("ai_tactical_analyzer", () -> new com.provinggrounds.item.AiTacticalAnalyzerItem());
@@ -177,6 +218,24 @@ public final class PGBlocks {
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
                 out.accept(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get());
+            })
+            .build());
+
+    public static final RegistryObject<net.minecraft.world.item.CreativeModeTab> WEAPONS_TAB = TABS.register("weapons",
+        () -> net.minecraft.world.item.CreativeModeTab.builder()
+            .title(net.minecraft.network.chat.Component.translatable("itemGroup.provinggrounds.weapons"))
+            .icon(() -> new net.minecraft.world.item.ItemStack(PG_GUN.get()))
+            .displayItems((params, out) -> {
+                for (com.provinggrounds.gun.WeaponDefinition w : com.provinggrounds.gun.GunDefinitionRegistry.allWeapons()) {
+                    out.accept(com.provinggrounds.gun.GunDataHelper.createGunStack(w.id(), true));
+                }
+                for (com.provinggrounds.gun.AttachmentDefinition a : com.provinggrounds.gun.GunDefinitionRegistry.allAttachments()) {
+                    out.accept(com.provinggrounds.gun.GunDataHelper.createAttachmentStack(a.id()));
+                }
+                out.accept(LIGHT_AMMO.get());
+                out.accept(HEAVY_AMMO.get());
+                out.accept(SNIPER_AMMO.get());
+                out.accept(SHOTGUN_AMMO.get());
             })
             .build());
 

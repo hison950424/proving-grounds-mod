@@ -1,0 +1,37 @@
+{
+  "id": "glock19",
+  "category": "PISTOL",
+  "ammo_type": "light_ammo",
+  "base_damage": 4.8,
+  "headshot_multiplier": 1.7,
+  "pellet_count": 1,
+  "rpm": 480,
+  "fire_modes": [
+    "SEMI",
+    "AUTO"
+  ],
+  "magazine_size": 15,
+  "tactical_reload_ticks": 26,
+  "empty_reload_ticks": 38,
+  "ads_ticks": 3,
+  "muzzle_velocity": 6.0,
+  "gravity": 0.035,
+  "hip_spread": 2.0,
+  "ads_spread": 0.3,
+  "recoil_pitch": 0.95,
+  "recoil_yaw": 0.35,
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [],
+    "MAGAZINE": [
+      "extended_mag"
+    ],
+    "STOCK": []
+  }
+}

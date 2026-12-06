@@ -1,0 +1,47 @@
+{
+  "id": "m4a1",
+  "category": "AR",
+  "ammo_type": "light_ammo",
+  "base_damage": 5.5,
+  "headshot_multiplier": 1.75,
+  "pellet_count": 1,
+  "rpm": 750,
+  "fire_modes": [
+    "AUTO",
+    "BURST",
+    "SEMI"
+  ],
+  "magazine_size": 30,
+  "tactical_reload_ticks": 36,
+  "empty_reload_ticks": 52,
+  "ads_ticks": 5,
+  "muzzle_velocity": 8.5,
+  "gravity": 0.025,
+  "hip_spread": 3.4,
+  "ads_spread": 0.2,
+  "recoil_pitch": 1.15,
+  "recoil_yaw": 0.45,
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot",
+      "scope_2x",
+      "scope_4x"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [
+      "vertical_grip",
+      "angled_grip"
+    ],
+    "MAGAZINE": [
+      "extended_mag",
+      "drum_mag"
+    ],
+    "STOCK": [
+      "tactical_stock",
+      "lightweight_stock"
+    ]
+  }
+}

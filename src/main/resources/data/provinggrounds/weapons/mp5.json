@@ -1,0 +1,46 @@
+{
+  "id": "mp5",
+  "category": "SMG",
+  "ammo_type": "light_ammo",
+  "base_damage": 4.4,
+  "headshot_multiplier": 1.6,
+  "pellet_count": 1,
+  "rpm": 850,
+  "fire_modes": [
+    "AUTO",
+    "BURST",
+    "SEMI"
+  ],
+  "magazine_size": 30,
+  "tactical_reload_ticks": 32,
+  "empty_reload_ticks": 46,
+  "ads_ticks": 4,
+  "muzzle_velocity": 6.5,
+  "gravity": 0.035,
+  "hip_spread": 2.1,
+  "ads_spread": 0.35,
+  "recoil_pitch": 0.85,
+  "recoil_yaw": 0.35,
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot",
+      "scope_2x"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [
+      "vertical_grip",
+      "angled_grip"
+    ],
+    "MAGAZINE": [
+      "extended_mag",
+      "drum_mag"
+    ],
+    "STOCK": [
+      "tactical_stock",
+      "lightweight_stock"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "suppressor",
+  "slot": "MUZZLE",
+  "ads_fov_multiplier": 1.0,
+  "ads_speed_bonus": -0.03,
+  "spread_multiplier": 0.95,
+  "recoil_multiplier": 0.92,
+  "magazine_bonus": 0,
+  "sound_range_multiplier": 0.35
+}
