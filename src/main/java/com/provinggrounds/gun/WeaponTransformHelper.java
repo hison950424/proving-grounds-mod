@@ -32,8 +32,8 @@ public final class WeaponTransformHelper {
 
     public static final FirstPersonDisplayTransform DEFAULT_GLOCK17 = new FirstPersonDisplayTransform(
         0.0f, 0.0f, 0.0f,
-        -2.0f / 16.0f, 2.8f / 16.0f, -2.5f / 16.0f,
-        0.75f, 0.75f, 0.75f
+        -1.6f / 16.0f, 3.8f / 16.0f, -4.6f / 16.0f,
+        0.85f, 0.85f, 0.85f
     );
 
     private static final Map<String, FirstPersonDisplayTransform> DISPLAY_CACHE = new ConcurrentHashMap<>();
@@ -262,14 +262,15 @@ public final class WeaponTransformHelper {
             float meetDip = bell(p, 0.54f, 0.10f) * -0.014f;
             float seatImpulse = bell(p, 0.64f, 0.05f) * 0.044f;
             float slideReleaseKick = empty ? bell(p, 0.80f, 0.045f) * 0.040f : 0.0f;
+            // 換彈時往前方推遠（-0.14f）且保持低視位，讓左側舉槍身與右拳皆不遮擋畫面中央
             t.translate(
-                side * (0.055f * raiseEnv),
-                0.045f * raiseEnv + meetDip + seatImpulse - slideReleaseKick * 0.30f,
-                -0.035f * raiseEnv + slideReleaseKick * 0.75f
+                side * (-0.065f * raiseEnv),
+                -0.015f * raiseEnv + meetDip + seatImpulse - slideReleaseKick * 0.30f,
+                -0.140f * raiseEnv + slideReleaseKick * 0.75f
             );
-            t.rotateY(side * (18.0f * raiseEnv));
-            t.rotateZ(side * (38.0f * raiseEnv));
-            t.rotateX(14.0f * raiseEnv + seatImpulse * 130.0f + slideReleaseKick * 110.0f);
+            t.rotateY(side * (16.0f * raiseEnv));
+            t.rotateZ(side * (34.0f * raiseEnv));
+            t.rotateX(10.0f * raiseEnv + seatImpulse * 120.0f + slideReleaseKick * 110.0f);
             return;
         }
 
@@ -290,15 +291,15 @@ public final class WeaponTransformHelper {
         float sprintMix = Mth.clamp(s.sprintBlend(), 0.0f, 1.0f) * adsStabilize * s.drawNonBlockingBlend();
         if (sprintMix > 0.005f) {
             float stride = s.movePhase() * 1.15f;
-            float liftBounce = (Math.abs(Mth.cos(stride)) - 0.35f) * 0.032f * sprintMix;
-            float swayX = Mth.sin(stride) * 0.028f * sprintMix;
-            float yawBounce = Mth.sin(stride) * 6.5f * sprintMix;
-            float rollBounce = Mth.sin(stride) * 4.2f * sprintMix;
-            // 明顯提高 Y 軸並往 -Z 前推，讓玩家衝刺時清楚看到雙手斜跨握槍隨步伐斜向擺動起伏
-            t.translate(side * (-0.165f * sprintMix + swayX), 0.115f * sprintMix + liftBounce, -0.055f * sprintMix);
-            t.rotateY(side * (36.0f * sprintMix + yawBounce));
-            t.rotateZ(side * (-22.0f * sprintMix + rollBounce));
-            t.rotateX(8.0f * sprintMix);
+            float liftBounce = (Math.abs(Mth.cos(stride)) - 0.35f) * 0.024f * sprintMix;
+            float swayX = Mth.sin(stride) * 0.024f * sprintMix;
+            float yawBounce = Mth.sin(stride) * 5.5f * sprintMix;
+            float rollBounce = Mth.sin(stride) * 3.5f * sprintMix;
+            // 衝刺時適度往前推（-0.12f）並微調高度（+0.018f），露出槍身斜跨跑步輪廓且不讓原版手臂擋住螢幕中央
+            t.translate(side * (-0.165f * sprintMix + swayX), 0.018f * sprintMix + liftBounce, -0.120f * sprintMix);
+            t.rotateY(side * (34.0f * sprintMix + yawBounce));
+            t.rotateZ(side * (-20.0f * sprintMix + rollBounce));
+            t.rotateX(4.0f * sprintMix);
         }
         if (s.moveSpeed() > 0.01f && adsStabilize > 0.005f) {
             float walkAmp = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f) * adsStabilize * (1.0f - sprintMix * 0.55f);

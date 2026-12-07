@@ -2,6 +2,14 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.10（2026-12-07 實機錄影校正：格洛克 17 持槍距離比例、拳頭下移見全槍 ＆ 換彈／衝刺視野淨空）
+- **校準 `glock_17` 第一人稱顯示視距與比例（`scripts/generate_gun_models.py` / `glock_17.json` / `WeaponTransformHelper`）：**
+  - `firstperson_righthand` 調整為 `translation=[-1.6, 3.8, -4.6]`、`scale=0.85`（`ads_eye_offset=[0.0, 0.092, 0.0]`），讓格洛克 17 與原版 `1.0` 比例手臂呈現正確比例，且於腰射、開鏡、換彈與衝刺時推離鏡頭、不再被後方手臂吞沒。
+- **下放拳頭接觸至握把底緣（`ClientGunAnim`）：**
+  - 將主手拳頭接觸點再下放至 `p.y - 0.105f`、支援手 `p.y - 0.115f`，確保只有拳頭上緣包覆握把下半部，腰射與開鏡 100% 完整露出滑套、護弓與照門準星。
+- **換彈與衝刺構圖去遮擋（`WeaponTransformHelper` / `ClientGunAnim`）：**
+  - 換彈期間槍身前推（`-0.14f`）並維持低視位側舉，`glock_17_mag` 抬升至左拳上方 `+0.110m` 清晰可見；衝刺姿態維持適度低位前推，露出斜跨槍身輪廓而不被雙臂遮住中央畫面。
+
 ## 0.52.9（2026-12-07 緊急視覺修正：仿 TACZ 開鏡前推視距 ＆ 底部陡角托握幾何）
 - **仿 TACZ 開鏡前推法則（`WeaponTransformHelper` / `WeaponDefinition` / `glock_17.json`）：**
   - 開鏡（ADS）時將 `baseZ` 改為往鏡頭前方前推 **`-0.18` 格**（`ads_eye_offset.z = 0.0`），讓格洛克 17 照門與雙手推離眼睛至舒適據槍視距，徹底消除照門與手臂貼臉放大壓迫。

@@ -83,8 +83,8 @@ class V052MasterTemplateTest {
         assertEquals(17, creativeFill.newAmmo());
         assertEquals(0, creativeFill.consumedReserve());
 
-        // v0.52.3 全掛點自動幾何對齊與 Press Check 機械音效驗證
-        assertEquals(-0.3122f, glock.sockets().muzzlePos().z(), 0.005f);
+        // v0.52.3+ 全掛點自動幾何對齊與 Press Check 機械音效驗證
+        assertEquals(-0.3538f, glock.sockets().muzzlePos().z(), 0.005f);
         assertTrue(glock.sockets().ejectionPos().x() > 0.04f, "拋殼窗應位於滑套右側");
         assertTrue(glock.sockets().ejectionVel().x() > 0.15f && glock.sockets().ejectionVel().z() < 0.0f,
             "空彈殼應向右上後方彈出");
@@ -99,10 +99,10 @@ class V052MasterTemplateTest {
     void weaponTransformHelperAlignsBlockbenchCenterAndRelativeSockets() throws Exception {
         WeaponTransformHelper.FirstPersonDisplayTransform disp =
             WeaponTransformHelper.resolveDisplayTransform("glock_17");
-        assertEquals(0.75f, disp.scaleX(), 1e-4f);
-        assertEquals(-2.0f / 16.0f, disp.transX(), 1e-4f);
-        assertEquals(2.8f / 16.0f, disp.transY(), 1e-4f);
-        assertEquals(-2.5f / 16.0f, disp.transZ(), 1e-4f);
+        assertEquals(0.85f, disp.scaleX(), 1e-4f);
+        assertEquals(-1.6f / 16.0f, disp.transX(), 1e-4f);
+        assertEquals(3.8f / 16.0f, disp.transY(), 1e-4f);
+        assertEquals(-4.6f / 16.0f, disp.transZ(), 1e-4f);
 
         Vector3f center = WeaponTransformHelper.blockbenchToGunSpace(8.0f, 8.0f, 8.0f, disp);
         assertEquals(0.0f, center.x, 1e-5f);
@@ -321,7 +321,7 @@ class V052MasterTemplateTest {
     @Test
     void v0528TaczReloadCantIdleBreathingAndShotRollWorkCleanly() {
         WeaponTransformHelper.FirstPersonDisplayTransform disp = WeaponTransformHelper.resolveDisplayTransform("glock_17");
-        WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.170f, 0.035f);
+        WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.092f, 0.0f);
 
         // 1. TACZ 換彈：0%~30% 向左翻轉 ~38° 露出拋殼窗並微舉
         WeaponTransformHelper.FirstPersonMotionState reloadMid = new WeaponTransformHelper.FirstPersonMotionState(
@@ -378,7 +378,7 @@ class V052MasterTemplateTest {
     @Test
     void v0529AdsPushesForwardAwayFromCameraAndArmsKeepSteepUpwardAngle() throws Exception {
         WeaponTransformHelper.FirstPersonDisplayTransform disp = WeaponTransformHelper.resolveDisplayTransform("glock_17");
-        WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.170f, 0.0f);
+        WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.092f, 0.0f);
 
         WeaponTransformHelper.FirstPersonMotionState hip = new WeaponTransformHelper.FirstPersonMotionState(
             1.0f, false, 0f, false, false, 0f, false,
@@ -407,21 +407,21 @@ class V052MasterTemplateTest {
         // 驗證腰射與開鏡之手臂伸出角度相對於垂直方向維持於 35° ~ 48°（嚴禁水平貼臉）
         Vector3f gripLocal = new Vector3f(
             glock.sockets().mainHandGrip().pos().x(),
-            glock.sockets().mainHandGrip().pos().y() - 0.055f,
-            glock.sockets().mainHandGrip().pos().z() + 0.032f
+            glock.sockets().mainHandGrip().pos().y() - 0.105f,
+            glock.sockets().mainHandGrip().pos().z() + 0.045f
         );
         Vector3f hipPalmCam = gripLocal.mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f adsPalmCam = gripLocal.mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
 
         double hipTiltDeg = Math.toDegrees(Math.atan2(
-            Math.hypot(hipPalmCam.x - 0.42f, hipPalmCam.z - 0.02f),
-            hipPalmCam.y - (-1.38f)
+            Math.hypot(hipPalmCam.x - 0.44f, hipPalmCam.z - 0.04f),
+            hipPalmCam.y - (-1.42f)
         ));
         double adsTiltDeg = Math.toDegrees(Math.atan2(
-            Math.hypot(adsPalmCam.x - 0.30f, adsPalmCam.z - (-0.04f)),
-            adsPalmCam.y - (-1.46f)
+            Math.hypot(adsPalmCam.x - 0.32f, adsPalmCam.z - (-0.02f)),
+            adsPalmCam.y - (-1.48f)
         ));
-        assertTrue(hipTiltDeg >= 34.0 && hipTiltDeg <= 49.0, "Hipfire arm tilt must be 35~48 deg from vertical, actual=" + hipTiltDeg);
-        assertTrue(adsTiltDeg >= 34.0 && adsTiltDeg <= 49.0, "ADS arm tilt must be 35~48 deg from vertical, actual=" + adsTiltDeg);
+        assertTrue(hipTiltDeg >= 35.0 && hipTiltDeg <= 49.0, "Hipfire arm tilt must be 35~48 deg from vertical, actual=" + hipTiltDeg);
+        assertTrue(adsTiltDeg >= 35.0 && adsTiltDeg <= 49.0, "ADS arm tilt must be 35~48 deg from vertical, actual=" + adsTiltDeg);
     }
 }

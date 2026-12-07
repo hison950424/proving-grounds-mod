@@ -141,7 +141,7 @@ public class V0525CombatPolishTest {
         assertTrue(glockSockets.getAsJsonObject("main_hand_grip").getAsJsonArray("pos").get(1).getAsFloat() <= -0.165f,
             "Main grip palm must sit cleanly on polymer grip below slide");
         assertEquals("glock_17_mag_empty", glockSockets.get("empty_mag_item_id").getAsString());
-        assertEquals(0.170f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
+        assertEquals(0.092f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
 
         WeaponTransformHelper.FirstPersonMotionState magSlap = new WeaponTransformHelper.FirstPersonMotionState(
             1.0f, true, 0.64f, true, false, 0f, false,

@@ -146,7 +146,7 @@ public record WeaponDefinition(
                 ? HandGripAnchor.ofPreset(HandGripPreset.PISTOL_GRIP)
                 : new HandGripAnchor(new Vec3f(0.004f, -0.152f, 0.19f), new Vec3f(-10.0f, 0.0f, 4.0f), HandGripPreset.PISTOL_GRIP);
             HandGripAnchor offHold = HandGripAnchor.ofPreset(pistol ? HandGripPreset.PISTOL_SUPPORT : HandGripPreset.RIFLE_HANDGUARD);
-            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.170f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
+            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.092f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
             Vec3f magWell = pistol ? new Vec3f(0.0f, -0.2414f, 0.2175f) : new Vec3f(0.0f, -0.16f, -0.02f);
             Vec3f slideGrip = pistol ? new Vec3f(0.0f, 0.068f, 0.1453f) : new Vec3f(-0.04f, 0.08f, -0.08f);
             Vec3f slideRelease = pistol ? new Vec3f(-0.0497f, 0.0136f, 0.075f) : new Vec3f(-0.048f, 0.02f, 0.04f);

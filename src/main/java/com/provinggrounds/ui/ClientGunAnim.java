@@ -246,7 +246,7 @@ public final class ClientGunAnim {
 
         WeaponDefinition.Vec3f adsEyeOffset = sockets.adsEyeOffset();
         if ("red_dot".equals(GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE))) {
-            adsEyeOffset = new WeaponDefinition.Vec3f(adsEyeOffset.x(), adsEyeOffset.y() - 0.018f, adsEyeOffset.z() - 0.015f);
+            adsEyeOffset = new WeaponDefinition.Vec3f(adsEyeOffset.x(), adsEyeOffset.y() - 0.022f, adsEyeOffset.z() - 0.015f);
         }
 
         WeaponTransformHelper.FirstPersonMotionState motion = new WeaponTransformHelper.FirstPersonMotionState(
@@ -280,14 +280,14 @@ public final class ClientGunAnim {
         PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), event.getPackedLight());
         pose.popPose();
 
-        // 2. 手臂底部托握幾何法則：維持原版 1.0 比例，將手臂限制為從胸前下方以 37°~44° 陡角斜向上伸出，
+        // 2. 手臂底部托握幾何法則：維持原版 1.0 比例，將手臂限制為從胸前下方以 36°~44° 陡角斜向上伸出，
         //    僅露出拳頭末端接觸握把下緣，整條手臂中後段自然沉入視錐底端之下被畫面下緣裁切。
-        float mainShX = Mth.lerp(ads, side * 0.42f, side * 0.30f);
-        float mainShY = Mth.lerp(ads, -1.38f, -1.46f);
-        float mainShZ = Mth.lerp(ads, 0.02f, -0.04f);
-        float offShX = Mth.lerp(ads, side * 0.04f, -side * 0.24f);
-        float offShY = Mth.lerp(ads, -1.40f, -1.48f);
-        float offShZ = Mth.lerp(ads, 0.00f, -0.06f);
+        float mainShX = Mth.lerp(ads, side * 0.44f, side * 0.32f);
+        float mainShY = Mth.lerp(ads, -1.42f, -1.48f);
+        float mainShZ = Mth.lerp(ads, 0.04f, -0.02f);
+        float offShX = Mth.lerp(ads, side * 0.02f, -side * 0.28f);
+        float offShY = Mth.lerp(ads, -1.44f, -1.50f);
+        float offShZ = Mth.lerp(ads, 0.02f, -0.04f);
         Vector3f mainShoulderLocal = new Vector3f(mainShX, mainShY, mainShZ).mulPosition(invCamGunRoot);
         Vector3f offShoulderLocal = new Vector3f(offShX, offShY, offShZ).mulPosition(invCamGunRoot);
 
@@ -377,8 +377,8 @@ public final class ClientGunAnim {
         }
         HumanoidArm mainArm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         WeaponDefinition.Vec3f p = gripAnchor.pos();
-        // 僅讓拳頭最頂端接觸握把下緣（向下偏移 5.5cm、向後 3.2cm），使腰射右側完整露出整把格洛克 17
-        Vector3f palmTarget = new Vector3f(p.x() * side, p.y() - 0.055f, p.z() + 0.032f);
+        // 下放原版 1.0 粗拳頭接觸高度（-0.105m），僅拳頭頂面貼齊握把中下段，腰射右側 100% 露出整把格洛克 17
+        Vector3f palmTarget = new Vector3f(p.x() * side, p.y() - 0.105f, p.z() + 0.045f);
         drawGunSpaceArm(player, skinTex, renderer, mainArm, gunOriginPose, collector, light,
             palmTarget, gripAnchor.rotDeg(), shoulderOrigin, side);
     }
@@ -393,11 +393,11 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f p = holdAnchor.pos();
-        // 支援手拳頭末端輕托於護弓下緣與握把底跟，開鏡時僅露雙拳下方，絕不遮擋照門與準星
+        // 支援手拳頭末端輕托於握把底跟下方（-0.115m），開鏡時拳面完全不遮擋照門與綠色準星
         Vector3f palmTarget = new Vector3f(
-            p.x() * side - side * (0.012f * ads),
-            p.y() - 0.058f - 0.015f * ads,
-            p.z() + 0.022f
+            p.x() * side - side * (0.014f * ads),
+            p.y() - 0.115f - 0.015f * ads,
+            p.z() + 0.032f
         );
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
             palmTarget, holdAnchor.rotDeg(), shoulderOrigin, offSide);
@@ -458,15 +458,15 @@ public final class ClientGunAnim {
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
 
         float mwX = mw.x() * mainSide;
-        float mwY = mw.y();
-        float mwZ = mw.z();
-        float srX = sr.x() * mainSide - mainSide * 0.018f;
-        float srY = sr.y() - 0.014f;
-        float srZ = sr.z();
-        float alignY = mwY - 0.082f;
-        float alignZ = mwZ + 0.022f;
-        float pouchX = offSide * 0.28f;
-        float pouchY = -0.78f;
+        float mwY = mw.y() - 0.085f;
+        float mwZ = mw.z() + 0.022f;
+        float srX = sr.x() * mainSide - mainSide * 0.028f;
+        float srY = sr.y() - 0.075f;
+        float srZ = sr.z() + 0.018f;
+        float alignY = mwY - 0.110f;
+        float alignZ = mwZ + 0.025f;
+        float pouchX = offSide * 0.34f;
+        float pouchY = -0.92f;
         float pouchZ = 0.24f;
 
         float x, y, z;
@@ -532,9 +532,10 @@ public final class ClientGunAnim {
             }
             ItemStack magStack = resolvePureModelStack(modelId);
             gunOriginPose.pushPose();
-            gunOriginPose.translate(palm.x, palm.y + 0.055f, palm.z - 0.018f);
+            // 彈匣露出於左拳上方（+0.110m），讓頂端黃銅子彈清晰對準握把底部彈匣井推進，不被 1.0 手臂遮住
+            gunOriginPose.translate(palm.x, palm.y + 0.110f, palm.z - 0.024f);
             gunOriginPose.rotate(Axis.XP.rotationDegrees(-22.5f));
-            gunOriginPose.scale(0.58f, 0.58f, 0.58f);
+            gunOriginPose.scale(0.65f, 0.65f, 0.65f);
             PgClientCompat.submitLivingItem(magStack, ItemDisplayContext.FIXED, player, gunOriginPose, collector, light);
             gunOriginPose.popPose();
         }
