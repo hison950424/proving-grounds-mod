@@ -284,14 +284,14 @@ public final class ClientGunAnim {
         PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), handLight);
         pose.popPose();
 
-        // 2. TACZ 不對稱雙手握姿（右手主握槍把正下方 ＋ 左手從左下以 ~38° 內轉前探包覆護弓與右指）：
-        //    於 hudFov=70° 下維持原版 1.0 手臂等比尺寸，將手臂沉入底緣外僅露出不對稱前探雙拳。
-        float mainShX = Mth.lerp(ads, side * 0.34f, side * 0.14f);
-        float mainShY = Mth.lerp(ads, -0.78f, -0.92f);
+        // 2. 扣除原版手臂半徑（0.125m）並將雙手收攏至握把最底緣正下方交疊托握（右手握把、左手托底）：
+        //    雙肩座標壓低並置於胸前正下方後方（+Z），確保手臂上表面嚴格低於扳機護弓底緣（-0.0909m），絕不夾靠滑套兩側。
+        float mainShX = Mth.lerp(ads, side * 0.28f, side * 0.12f);
+        float mainShY = Mth.lerp(ads, -0.96f, -1.04f);
         float mainShZ = Mth.lerp(ads, 0.14f, 0.06f);
-        float offShX = Mth.lerp(ads, -side * 0.68f, -side * 1.02f);
-        float offShY = Mth.lerp(ads, -0.94f, -1.06f);
-        float offShZ = Mth.lerp(ads, 0.06f, -0.14f);
+        float offShX = Mth.lerp(ads, -side * 0.26f, -side * 0.32f);
+        float offShY = Mth.lerp(ads, -1.04f, -1.14f);
+        float offShZ = Mth.lerp(ads, 0.08f, -0.02f);
         Vector3f mainShoulderLocal = new Vector3f(mainShX, mainShY, mainShZ).mulPosition(invCamGunRoot);
         Vector3f offShoulderLocal = new Vector3f(offShX, offShY, offShZ).mulPosition(invCamGunRoot);
         Vector3f offPouchLocal = new Vector3f(-side * 0.38f, -0.82f, -0.78f).mulPosition(invCamGunRoot);
@@ -413,10 +413,10 @@ public final class ClientGunAnim {
         }
         HumanoidArm mainArm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         WeaponDefinition.Vec3f p = gripAnchor.pos();
-        // 右手（主握槍手）：對準 grip_core 下半部（local Y ≈ -0.13..-0.26）右後側主握，拳頂低於滑套下緣（+0.0317）約 0.16m，絕不夾住滑套
+        // 右手（主握握把中心正下方）：扣除手臂半徑（0.125m），強制上表面低於護弓底緣（-0.0909m）與握把中段（-0.14m）
         Vector3f palmTarget = new Vector3f(
-            p.x() * side + side * Mth.lerp(ads, 0.032f, 0.042f),
-            p.y() - Mth.lerp(ads, 0.080f, 0.395f),
+            0.0f,
+            p.y() - Mth.lerp(ads, 0.24f, 0.52f),
             p.z() + 0.025f
         );
         drawGunSpaceArm(player, skinTex, renderer, mainArm, gunOriginPose, collector, light,
@@ -433,14 +433,14 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f p = holdAnchor.pos();
-        // 左手（輔助托護手）：較右手更靠前（-0.045 Z 對齊 guard_bottom 與下握把前緣），自左下以 ~38° 內轉斜向托護
+        // 左手（中心交疊托底）：於握把正下方僅微偏 -side * 0.015f，位於右手下方托住彈匣底板（mag_baseplate）
         Vector3f palmTarget = new Vector3f(
-            p.x() * side - side * Mth.lerp(ads, 0.055f, 0.065f),
-            p.y() - Mth.lerp(ads, 0.135f, 0.495f),
-            p.z() - 0.045f
+            -side * 0.015f,
+            p.y() - Mth.lerp(ads, 0.29f, 0.60f),
+            p.z() + 0.105f
         );
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
-            palmTarget, new WeaponDefinition.Vec3f(holdAnchor.rotDeg().x(), 26.0f, 14.0f), shoulderOrigin, offSide);
+            palmTarget, new WeaponDefinition.Vec3f(holdAnchor.rotDeg().x(), 12.0f, 8.0f), shoulderOrigin, offSide);
     }
 
     private static void renderCycleSupportHand(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
@@ -454,9 +454,9 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
-        float restX = hp.x() * side - side * Mth.lerp(ads, 0.055f, 0.065f);
-        float restY = hp.y() - Mth.lerp(ads, 0.135f, 0.495f);
-        float restZ = hp.z() - 0.045f;
+        float restX = -side * 0.015f;
+        float restY = hp.y() - Mth.lerp(ads, 0.29f, 0.60f);
+        float restZ = hp.z() + 0.105f;
         WeaponDefinition.Vec3f sg = sockets.slideGripPos();
         float sgX = sg.x() * side - side * 0.055f;
         float sgY = sg.y() - 0.065f;
@@ -502,9 +502,9 @@ public final class ClientGunAnim {
         WeaponDefinition.Vec3f sr = sockets.slideReleasePos();
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
 
-        float restX = hp.x() * mainSide - mainSide * 0.055f;
-        float restY = hp.y() - 0.135f;
-        float restZ = hp.z() - 0.045f;
+        float restX = -mainSide * 0.015f;
+        float restY = hp.y() - 0.29f;
+        float restZ = hp.z() + 0.105f;
         float mwX = mw.x() * mainSide - mainSide * 0.055f;
         float mwY = mw.y() - 0.135f;
         float mwZ = mw.z() + 0.022f;

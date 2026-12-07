@@ -418,44 +418,47 @@ class V052MasterTemplateTest {
         double zoom = 1.0 / glock.computeEffectiveStats(List.of()).adsFovMultiplier();
         assertTrue(zoom >= 1.15 && zoom <= 1.22, "Iron-sight ADS zoom should be ~1.18x, actual=" + zoom);
 
-        float hipMainLocalY = glock.sockets().mainHandGrip().pos().y() - 0.080f;
-        assertTrue(hipMainLocalY + 0.125f < 0.0317f,
-            "Right fist top must stay strictly below slide bottom (+0.0317m), actual=" + (hipMainLocalY + 0.125f));
+        // 4. 扣除原版手臂半徑（0.125m）並將雙手收攏於握把最底端正下方中心交疊托握（右手握把、左手托底）
+        float hipMainLocalY = glock.sockets().mainHandGrip().pos().y() - 0.24f;
+        float hipOffLocalY = glock.sockets().offHandHold().pos().y() - 0.29f;
+        float hipMainTopY = hipMainLocalY + 0.125f;
+        float hipOffTopY = hipOffLocalY + 0.125f;
+        assertTrue(hipMainTopY <= -0.14f && hipMainTopY < -0.0909f,
+            "Right fist top edge (+0.125m) must stay at/below mid-grip (-0.14m) and guard_bottom (-0.0909m), actual=" + hipMainTopY);
+        assertTrue(0.0317f - hipMainTopY >= 0.17f,
+            "Right fist top must stay >= 17cm clear below slide bottom (+0.0317m), gap=" + (0.0317f - hipMainTopY));
+        assertTrue(hipOffTopY < hipMainTopY, "Support hand must sit strictly below grip hand cradling mag_baseplate");
 
         Vector3f hipMainPalm = new Vector3f(
-            glock.sockets().mainHandGrip().pos().x() + 0.032f,
+            0.0f,
             hipMainLocalY,
             glock.sockets().mainHandGrip().pos().z() + 0.025f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f hipOffPalm = new Vector3f(
-            glock.sockets().offHandHold().pos().x() - 0.055f,
-            glock.sockets().offHandHold().pos().y() - 0.135f,
-            glock.sockets().offHandHold().pos().z() - 0.045f
+            -0.015f,
+            hipOffLocalY,
+            glock.sockets().offHandHold().pos().z() + 0.105f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f adsMainPalm = new Vector3f(
-            glock.sockets().mainHandGrip().pos().x() + 0.042f,
-            glock.sockets().mainHandGrip().pos().y() - 0.395f,
+            0.0f,
+            glock.sockets().mainHandGrip().pos().y() - 0.52f,
             glock.sockets().mainHandGrip().pos().z() + 0.025f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
         Vector3f adsOffPalm = new Vector3f(
-            glock.sockets().offHandHold().pos().x() - 0.065f,
-            glock.sockets().offHandHold().pos().y() - 0.495f,
-            glock.sockets().offHandHold().pos().z() - 0.045f
+            -0.015f,
+            glock.sockets().offHandHold().pos().y() - 0.60f,
+            glock.sockets().offHandHold().pos().z() + 0.105f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
 
-        assertTrue(hipOffPalm.z < hipMainPalm.z - 0.10f, "Support hand must sit forward (-Z) of grip hand in hipfire");
-        assertTrue(adsOffPalm.z < adsMainPalm.z - 0.10f, "Support hand must sit forward (-Z) of grip hand in ADS");
-
-        double hipOffYawDeg = Math.toDegrees(Math.atan2(hipOffPalm.x - (-0.68), -(hipOffPalm.z - 0.06)));
-        double adsOffYawDeg = Math.toDegrees(Math.atan2(adsOffPalm.x - (-1.02), -(adsOffPalm.z - (-0.14))));
-        assertTrue(hipOffYawDeg >= 33.0 && hipOffYawDeg <= 46.0,
-            "Hipfire support hand inward yaw must be 33~46 deg, actual=" + hipOffYawDeg);
-        assertTrue(adsOffYawDeg >= 33.0 && adsOffYawDeg <= 46.0,
-            "ADS support hand inward yaw must be 33~46 deg, actual=" + adsOffYawDeg);
+        assertTrue(Math.abs(adsMainPalm.x) <= 0.01f, "ADS right hand must center cleanly under grip (x≈0), actual=" + adsMainPalm.x);
+        assertTrue(Math.abs(adsMainPalm.x - adsOffPalm.x) <= 0.025f,
+            "ADS hands must converge centrally beneath grip instead of flanking sides, actual dx=" + Math.abs(adsMainPalm.x - adsOffPalm.x));
+        assertTrue(adsOffPalm.y < adsMainPalm.y, "ADS support hand must cradle beneath right hand at mag_baseplate");
 
         double tan35 = Math.tan(Math.toRadians(35.0));
-        Vector3f adsMainAxis = new Vector3f(adsMainPalm).sub(0.14f, -0.92f, 0.06f).normalize();
-        assertTrue(adsMainAxis.z < -0.85f, "Arm bone must point forward (-Z) with fist at front, actual az=" + adsMainAxis.z);
+        Vector3f adsMainAxis = new Vector3f(adsMainPalm).sub(0.12f, -1.04f, 0.06f).normalize();
+        assertTrue(adsMainAxis.z < -0.85f && adsMainAxis.y > 0.10f,
+            "Arm bone must reach forward-up from lower chest (-Z, +Y), actual=" + adsMainAxis);
         Vector3f adsMainSleeve = new Vector3f(adsMainPalm).sub(new Vector3f(adsMainAxis).mul(0.32f));
         double sleeveVisTop = (adsMainSleeve.y + 0.125) - (-tan35 * (-adsMainSleeve.z));
         assertTrue(sleeveVisTop <= 0.01, "ADS sleeve region must clip below 70deg bottom frustum, actual=" + sleeveVisTop);
