@@ -63,6 +63,21 @@ public final class ClientSpatialAudio {
             SoundInstance.Attenuation.NONE, x, y, z, false));
     }
 
+    /** 建立開槍者本人第一人稱非空間衰減槍聲實例（Attenuation.NONE ＋ 頭部中心 relative=true，零左右偏移與距離衰減）。 */
+    public static SimpleSoundInstance createLocalShooterFireSound(Identifier soundId, float volume, float pitch) {
+        return new SimpleSoundInstance(
+            soundId, SoundSource.PLAYERS, volume, pitch,
+            SoundInstance.createUnseededRandom(), false, 0,
+            SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true);
+    }
+
+    /** 於開槍者本機播放正中且音量恆定之第一人稱專屬槍聲。 */
+    public static void playLocalShooterFireSound(Identifier soundId, float volume, float pitch) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || soundId == null) return;
+        mc.getSoundManager().play(createLocalShooterFireSound(soundId, volume, pitch));
+    }
+
     private static boolean isTeammate(Player a, Player b) {
         return a.getTeam() != null && a.getTeam().equals(b.getTeam());
     }

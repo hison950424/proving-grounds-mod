@@ -165,7 +165,20 @@ public final class PgWeaponFireService {
             case SMG, PISTOL -> 1.5f;
         };
         float finalVol = (float) Math.max(0.35, Math.min(4.0, baseVol * soundRangeMult));
-        level.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), sound, SoundSource.PLAYERS, finalVol, pitchJitter);
+        if (shooter instanceof ServerPlayer sp) {
+            // 雙軌音效分離：
+            // 1) 開槍者本人改收非空間衰減（Attenuation.NONE / relative=true）第一人稱專屬聲道，移動不飄音
+            var soundId = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getKey(sound);
+            if (soundId != null) {
+                float localVol = suppressed ? 0.80f : 1.0f;
+                com.provinggrounds.network.PGNetwork.sendTo(sp,
+                    new com.provinggrounds.network.S2CLocalGunshotAudioPacket(soundId, localVol, pitchJitter));
+            }
+            // 2) 周圍觀察者維持世界座標 3D 空間定位音效（傳入 sp 排除開槍者本人避免雙重播音）
+            level.playSound(sp, shooter.getX(), shooter.getEyeY(), shooter.getZ(), sound, SoundSource.PLAYERS, finalVol, pitchJitter);
+        } else {
+            level.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), sound, SoundSource.PLAYERS, finalVol, pitchJitter);
+        }
     }
 
     public static void clearEntity(@Nullable UUID id) {

@@ -2,6 +2,13 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.13（2026-12-08 精準校準與雙軌槍聲修復：實測握把下段對位、本機非衰減槍聲與貼牆穩定性）
+- **依實測 `glock_17` 64 元件幾何精準對位握把下段（`ClientGunAnim`）：**
+  - 依 `grip_core`（`Y = -0.121 .. -0.259m`）與 `guard_bottom`（`Y = -0.091m`）實測座標校準雙拳接觸點（右手主握 `+0.032f / -0.080f / +0.025f`，拳頂低於 `slide` 下緣 `+0.0317m` 達 `0.16m`；左手前移 `-0.045 Z` 並自左下以 `~38°` 內轉斜向托護），徹底杜絕拳頭夾靠滑套兩側。
+- **修復玩家移動開槍時自身槍聲方向與音量飄移 Bug（`PgWeaponFireService` / `S2CLocalGunshotAudioPacket` / `ClientSpatialAudio` / `PGNetwork`）：**
+  - 改採雙軌音效分離：開槍者本人收取 `S2CLocalGunshotAudioPacket`，由 `ClientSpatialAudio.createLocalShooterFireSound` 以 `SoundInstance.Attenuation.NONE` ＋ `relative = true`（頭部中心 `(0, 0, 0)`）播放第一人稱專屬槍聲，高速橫移／跳躍皆正中且音量恆定；周圍觀察者維持 `level.playSound(sp, ...)` 世界 3D 空間定位音效並排除開槍者重複播音。
+- **持續納入並測試驗證開鏡向上前推＋`easeOutCubic` FOV 縮放、貼牆滑行主動跳躍觸發及眼睛空氣位置最低環境光保底。**
+
 ## 0.52.12（2026-12-07 實機手感與視覺精修：TACZ 不對稱握姿、居中精巧比例、Ease-Out 開鏡前推與貼牆修復）
 - **重構雙手為「右手主握槍把 ＋ 左手左下斜向輔助包覆」不對稱立體握姿（`ClientGunAnim`）：**
   - 右手於握把正下方偏右後方貼合握持、手腕對齊槍管軸線；左手自畫面左下側以 **~38° 內轉偏航** 並前移 `-0.048` 格（總體較右手靠前 `~0.18` 格），自左前下方斜向包覆右指與護弓底緣，消除對稱雙柱感。

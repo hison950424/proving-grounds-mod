@@ -418,25 +418,29 @@ class V052MasterTemplateTest {
         double zoom = 1.0 / glock.computeEffectiveStats(List.of()).adsFovMultiplier();
         assertTrue(zoom >= 1.15 && zoom <= 1.22, "Iron-sight ADS zoom should be ~1.18x, actual=" + zoom);
 
+        float hipMainLocalY = glock.sockets().mainHandGrip().pos().y() - 0.080f;
+        assertTrue(hipMainLocalY + 0.125f < 0.0317f,
+            "Right fist top must stay strictly below slide bottom (+0.0317m), actual=" + (hipMainLocalY + 0.125f));
+
         Vector3f hipMainPalm = new Vector3f(
-            glock.sockets().mainHandGrip().pos().x() + 0.045f,
-            glock.sockets().mainHandGrip().pos().y() - 0.085f,
-            glock.sockets().mainHandGrip().pos().z() + 0.032f
+            glock.sockets().mainHandGrip().pos().x() + 0.032f,
+            hipMainLocalY,
+            glock.sockets().mainHandGrip().pos().z() + 0.025f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f hipOffPalm = new Vector3f(
-            glock.sockets().offHandHold().pos().x() - 0.065f,
-            glock.sockets().offHandHold().pos().y() - 0.185f,
-            glock.sockets().offHandHold().pos().z() - 0.048f
+            glock.sockets().offHandHold().pos().x() - 0.055f,
+            glock.sockets().offHandHold().pos().y() - 0.135f,
+            glock.sockets().offHandHold().pos().z() - 0.045f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f adsMainPalm = new Vector3f(
-            glock.sockets().mainHandGrip().pos().x() + 0.048f,
-            glock.sockets().mainHandGrip().pos().y() - 0.415f,
-            glock.sockets().mainHandGrip().pos().z() + 0.032f
+            glock.sockets().mainHandGrip().pos().x() + 0.042f,
+            glock.sockets().mainHandGrip().pos().y() - 0.395f,
+            glock.sockets().mainHandGrip().pos().z() + 0.025f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
         Vector3f adsOffPalm = new Vector3f(
-            glock.sockets().offHandHold().pos().x() - 0.068f,
-            glock.sockets().offHandHold().pos().y() - 0.525f,
-            glock.sockets().offHandHold().pos().z() - 0.048f
+            glock.sockets().offHandHold().pos().x() - 0.065f,
+            glock.sockets().offHandHold().pos().y() - 0.495f,
+            glock.sockets().offHandHold().pos().z() - 0.045f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
 
         assertTrue(hipOffPalm.z < hipMainPalm.z - 0.10f, "Support hand must sit forward (-Z) of grip hand in hipfire");
@@ -465,5 +469,19 @@ class V052MasterTemplateTest {
         int floored = com.provinggrounds.ui.ClientGunAnim.applyAmbientLightFloor(0, 5, 6);
         assertTrue(net.minecraft.util.LightCoordsUtil.block(floored) >= 5);
         assertTrue(net.minecraft.util.LightCoordsUtil.sky(floored) >= 6);
+
+        // 6. 開槍者本人第一人稱專屬音效必須採用 Attenuation.NONE ＋ 頭部中心 relative=true，且伺服器排除開槍者雙重播放
+        var fireSndId = net.minecraft.resources.Identifier.fromNamespaceAndPath("provinggrounds", "weapon.glock19_fire");
+        var localInst = com.provinggrounds.client.ClientSpatialAudio.createLocalShooterFireSound(fireSndId, 1.0f, 1.02f);
+        assertEquals(net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, localInst.getAttenuation());
+        assertTrue(localInst.isRelative(), "Local shooter fire audio must be head-relative (no movement stereo drift)");
+        assertEquals(0.0, localInst.getX(), 1e-6);
+        assertEquals(0.0, localInst.getY(), 1e-6);
+        assertEquals(0.0, localInst.getZ(), 1e-6);
+        assertEquals(net.minecraft.sounds.SoundSource.PLAYERS, localInst.getSource());
+
+        String fireServiceSrc = Files.readString(Path.of("src/main/java/com/provinggrounds/gun/PgWeaponFireService.java"));
+        assertTrue(fireServiceSrc.contains("S2CLocalGunshotAudioPacket") && fireServiceSrc.contains("level.playSound(sp,"),
+            "Server must split local shooter gunshot audio packet and exclude shooter sp from 3D world broadcast");
     }
 }

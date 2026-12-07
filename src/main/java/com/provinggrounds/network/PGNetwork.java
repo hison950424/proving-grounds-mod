@@ -106,6 +106,7 @@ public final class PGNetwork {
         registrar.playToServer(C2SToggleLaserPacket.TYPE, C2SToggleLaserPacket.STREAM_CODEC, C2SToggleLaserPacket::handle);
         registrar.playToClient(S2CBulletTracePacket.TYPE, S2CBulletTracePacket.STREAM_CODEC, S2CBulletTracePacket::handle);
         registrar.playToClient(S2CImpactDecalPacket.TYPE, S2CImpactDecalPacket.STREAM_CODEC, S2CImpactDecalPacket::handle);
+        registrar.playToClient(S2CLocalGunshotAudioPacket.TYPE, S2CLocalGunshotAudioPacket.STREAM_CODEC, S2CLocalGunshotAudioPacket::handle);
     }
 
     /** 客戶端 → 伺服器。 */
