@@ -50,6 +50,7 @@ public final class AiManager {
                 ProvingGroundsMod.LOGGER.error("Failed to spawn AI {}", e.name(), ex);
             }
         }
+        ProvingGroundsMod.LOGGER.info("Spawned {} / {} AI players for Battle Royale.", out.size(), roster.size());
         return out;
     }
 
@@ -57,6 +58,7 @@ public final class AiManager {
         AiIds.add(e.id());
         AiPlayer p = new AiPlayer(server, server.overworld(), new GameProfile(e.id(), e.name()));
         server.getPlayerList().placeNewPlayer(new AiConnection(), p, net.minecraft.server.network.CommonListenerCookie.createInitial(p.getGameProfile(), false));
+        p.connection.markClientLoaded();
         // 上一場留下的玩家存檔可能是旁觀模式：一律改回參賽狀態
         p.getPersistentData().remove(LobbyManager.SPECTATOR_TAG);
         p.getPersistentData().remove(LobbyManager.JOIN_AFTER_TAG);

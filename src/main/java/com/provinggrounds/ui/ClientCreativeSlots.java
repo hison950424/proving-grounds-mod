@@ -88,7 +88,10 @@ public final class ClientCreativeSlots {
         int left = screen.getLeftPos(), top = screen.getTopPos();
         frame(g, left + X - 1, top + BACKPACK_Y - 1);
         if (Backpack.container(mc.player).isEmpty()) faded(g, new ItemStack(PGBlocks.BACKPACK_1.get()), left + X, top + BACKPACK_Y);
-        if (com.provinggrounds.special.client.SpecialHotbar.modeOn()) frame(g, left + X - 1, top + SPECIAL_Y - 1);
+        frame(g, left + X - 1, top + SPECIAL_Y - 1);
+        if (!com.provinggrounds.special.client.SpecialHotbar.modeOn() && SpecialSlot.get(mc.player).isEmpty()) {
+            g.fill(left + X, top + SPECIAL_Y, left + X + 16, top + SPECIAL_Y + 16, 0x60404040);
+        }
     }
 
     private static void frame(GuiGraphicsExtractor g, int x, int y) {

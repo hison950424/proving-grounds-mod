@@ -28,18 +28,32 @@ public class HudEditScreen extends Screen {
 
     private static final int BG = 0xE00F141E, BORDER = 0xFF2A3344, ACCENT = 0xFFE8D060, TEXT = 0xFFFFFFFF,
         DIM = 0xFFA0A8B8, OFF = 0xFF6A7384;
-    private static final int PW = 214, ROW = 18, BH = 14;
-    private static final String[] GROUPS = { "大逃殺", "團隊模式", "通用", "箱子畫面（只能移動）" };
+    private static final int PW = 224, ROW = 18, BH = 14;
+    private static final double NEIGHBOR_FOCUS_RADIUS = 120.0;
 
-    // 記住上次的分頁、捲動、面板位置（同一次遊戲啟動期間）
-    private static int tab;
-    /** 模式篩選（計畫書 6 B2）：0 = 全部、1 = 大逃殺、2 = 團隊模式。通用的元件一律顯示。 */
-    private static int modeFilter;
-    private static final String[] MODE_NAMES = { "全部", "大逃殺", "團隊模式" };
+    // 記住上次的分頁、捲動、面板位置與鄰近聚焦開關（同一次遊戲啟動期間）
+    private static int tab; // 0 = 戰鬥與槍械, 1 = 狀態與小地圖, 2 = 系統與準心
+    private static boolean dragFocusNeighbors = true;
+    private static final String[] TAB_NAMES = { "戰鬥與槍械", "狀態與小地圖", "系統與準心" };
 
-    private static boolean shown(HudLayout.El e) {
-        return modeFilter == 0 || e.group >= 2 || e.group == modeFilter - 1;
+    private static boolean shownInTab(HudLayout.El e) {
+        if (tab == 2) return true;
+        boolean combat = switch (e) {
+            case COMPASS, ARENA_SCORE, KILL_FEED, KILL_ICON, SPECIAL, WALLET, SCOREBOARD, INTERACT, TITLE -> true;
+            default -> false;
+        };
+        return tab == 0 ? combat : !combat;
     }
+
+    private static boolean isNeighborVisible(@Nullable HudLayout.El dragging, HudLayout.El candidate, int sw, int sh) {
+        if (dragging == null || !dragFocusNeighbors || candidate == dragging) return true;
+        HudLayout.Box db = HudLayout.box(dragging, sw, sh);
+        HudLayout.Box cb = HudLayout.box(candidate, sw, sh);
+        double dx = (cb.x() + cb.w() * 0.5) - (db.x() + db.w() * 0.5);
+        double dy = (cb.y() + cb.h() * 0.5) - (db.y() + db.h() * 0.5);
+        return Math.hypot(dx, dy) <= NEIGHBOR_FOCUS_RADIUS;
+    }
+
     private static int scroll;
     private static boolean panelRight, panelCollapsed;
 
@@ -47,7 +61,7 @@ public class HudEditScreen extends Screen {
     private int px, py, ph, listTop, listBottom;
     @Nullable private HudLayout.El selected, dragging;
     private int grabX, grabY;
-    /** 「版面」分頁可點的名稱區（選取元件用）。 */
+    /** 版面分頁可點的名稱區（選取元件用）。 */
     private final List<Object[]> labelHits = new ArrayList<>();
     /** 要畫的文字（分組標題、名稱、數值）。 */
     private final List<Object[]> texts = new ArrayList<>();
@@ -63,7 +77,7 @@ public class HudEditScreen extends Screen {
         px = panelRight ? width - PW - 8 : 8;
         py = (height - ph) / 2;
         listTop = py + 42;
-        listBottom = py + ph - 76; // 下面留空間給選取元件的文字／背景透明度（計畫書 7 A1）
+        listBottom = py + ph - 76;
         labelHits.clear();
         texts.clear();
 
@@ -79,23 +93,20 @@ public class HudEditScreen extends Screen {
             return;
         }
 
-        // 右上：模式篩選（只顯示該模式會出現的元件）
-        // 使用者回饋：改成下拉選單
-        addRenderableWidget(new PGButton(px + PW - 90, py + 4, 80, BH, Component.literal("模式：" + MODE_NAMES[modeFilter] + " ▾"), modeFilter != 0, false,
-            () -> Dropdown.open(px + PW - 90, py + 4 + BH, 80, java.util.List.of(MODE_NAMES), modeFilter, i -> {
-                modeFilter = i;
-                if (selected != null && !shown(selected)) selected = null;
-                scroll = 0;
-                rebuildWidgets();
-            })));
-        int tw = (PW - 20 - 6) / 2;
-        addRenderableWidget(new PGButton(px + 10, py + 20, tw, BH, Component.literal("版面"), tab == 0, false, () -> switchTab(0)));
-        addRenderableWidget(new PGButton(px + 16 + tw, py + 20, tw, BH, Component.literal("其他"), tab == 1, false, () -> switchTab(1)));
+        // 右上：拖曳鄰近聚焦開關（預設開啟：拖曳時隱藏距離大於 120px 的 HUD，確保對齊不遮擋）
+        addRenderableWidget(new PGButton(px + PW - 118, py + 4, 110, BH,
+            Component.literal("鄰近聚焦：" + (dragFocusNeighbors ? "開" : "關")), dragFocusNeighbors, false,
+            () -> { dragFocusNeighbors = !dragFocusNeighbors; rebuildWidgets(); }));
 
-        if (tab == 0) initLayout(); else initOther();
+        int tw = (PW - 20 - 8) / 3;
+        addRenderableWidget(new PGButton(px + 10, py + 20, tw, BH, Component.literal(TAB_NAMES[0]), tab == 0, false, () -> switchTab(0)));
+        addRenderableWidget(new PGButton(px + 14 + tw, py + 20, tw, BH, Component.literal(TAB_NAMES[1]), tab == 1, false, () -> switchTab(1)));
+        addRenderableWidget(new PGButton(px + 18 + tw * 2, py + 20, tw, BH, Component.literal(TAB_NAMES[2]), tab == 2, false, () -> switchTab(2)));
 
-        // 選取中的元件：透明度（計畫書 6 B3）
-        if (tab == 0 && selected != null) {
+        if (tab < 2) initLayout(); else initOther();
+
+        // 選取中的元件：透明度
+        if (tab < 2 && selected != null) {
             // 計畫書 7 A1：文字、背景透明度分開調
             HudLayout.El e = selected;
             int ay = py + ph - 62;
@@ -118,8 +129,8 @@ public class HudEditScreen extends Screen {
             PGButton bPlus = btn(ax + 62, by2, 14, "＋", false, () -> { HudLayout.setBgAlpha(e, HudLayout.bgAlpha(e) + 0.1f); rebuildWidgets(); });
             bPlus.active = HudLayout.bgAlpha(e) < 0.999f;
             addRenderableWidget(bPlus);
-        } else if (tab == 0) {
-            texts.add(new Object[] { px + 10, py + ph - 40, "點一下元件可以調文字、背景透明度", DIM });
+        } else if (tab < 2) {
+            texts.add(new Object[] { px + 10, py + ph - 40, "點一下元件可調整透明度｜拖曳可對齊", DIM });
         }
 
         int bw = (PW - 20 - 12) / 4, by = py + ph - 22, bx = px + 11;
@@ -154,34 +165,27 @@ public class HudEditScreen extends Screen {
 
     private int visibleRows() { return Math.max(1, (listBottom - listTop) / ROW); }
 
-    // ── 版面分頁 ────────────────────────────────────────────────────────────
+    // ── 版面分頁（戰鬥與槍械／狀態與小地圖）────────────────────────────────
 
     private int layoutRowCount() {
-        int n = 0, group = -1;
+        int n = 0;
         for (HudLayout.El e : HudLayout.El.values()) {
-            if (!shown(e)) continue;
-            if (e.group != group) { group = e.group; n++; }
-            n++;
+            if (shownInTab(e)) n++;
         }
         return n;
     }
 
     private void initLayout() {
         scroll = Math.max(0, Math.min(scroll, layoutRowCount() - visibleRows()));
-        int i = 0, group = -1;
+        int i = 0;
         for (HudLayout.El e : HudLayout.El.values()) {
-            if (!shown(e)) continue;
-            if (e.group != group) {
-                group = e.group;
-                int y = rowY(i++);
-                if (y >= 0) texts.add(new Object[] { px + 10, y + 4, GROUPS[group], ACCENT });
-            }
+            if (!shownInTab(e)) continue;
             int y = rowY(i++);
             if (y < 0) continue;
             boolean on = HudLayout.enabled(e);
             texts.add(new Object[] { px + 10, y + 4, e.label, e == selected ? ACCENT : on ? TEXT : OFF });
             labelHits.add(new Object[] { e, px + 8, y, 74 });
-            int x = px + 84;
+            int x = px + 86;
             addRenderableWidget(btn(x, y, 30, on ? "顯示" : "隱藏", on, () -> { HudLayout.setEnabled(e, !HudLayout.enabled(e)); rebuildWidgets(); }));
             x += 33;
             PGButton minus = btn(x, y, 14, "－", false, () -> step(e, -0.1f));
@@ -205,14 +209,29 @@ public class HudEditScreen extends Screen {
         rebuildWidgets();
     }
 
-    // ── 其他分頁 ────────────────────────────────────────────────────────────
+    // ── 系統與準心分頁 ──────────────────────────────────────────────────────
 
     private int otherRows;
 
     private void initOther() {
         PGClientConfig c = PGClientConfig.CLIENT;
         int[] i = { 0 };
-        toggle(i, "點狀準心", c.crosshairDot);
+        // 首行直接提供自訂準心編輯器按鈕
+        int xhY = rowY(i[0]++);
+        if (xhY >= 0) {
+            texts.add(new Object[] { px + 10, xhY + 4, "動態準心設定", ACCENT });
+            addRenderableWidget(btn(px + PW - 10 - 82, xhY, 82, "開啟準心編輯器", true,
+                () -> minecraft.gui.setScreen(new CrosshairEditorScreen(this))));
+        }
+        int nfY = rowY(i[0]++);
+        if (nfY >= 0) {
+            texts.add(new Object[] { px + 10, nfY + 4, "拖曳僅顯示鄰近 HUD", TEXT });
+            addRenderableWidget(btn(px + PW - 10 - 40, nfY, 40, dragFocusNeighbors ? "開" : "關", dragFocusNeighbors, () -> {
+                dragFocusNeighbors = !dragFocusNeighbors;
+                rebuildWidgets();
+            }));
+        }
+        toggle(i, "點狀準心(傳統)", c.crosshairDot);
         toggle(i, "擊殺音效", c.killSoundEnabled);
         stepper(i, "擊殺音量", c.killSoundVolume, 0.1, 0.0, 1.0, true);
         toggle(i, "受擊方向指示", c.damageIndicatorEnabled);
@@ -234,7 +253,7 @@ public class HudEditScreen extends Screen {
         stepper(i, "提示文字大小", c.hudScale, 0.1, 0.5, 2.0, true);
         otherRows = i[0];
         int ny = rowY(i[0]++);
-        if (ny >= 0) texts.add(new Object[] { px + 10, ny + 4, "版面（位置、大小）在「版面」分頁", DIM });
+        if (ny >= 0) texts.add(new Object[] { px + 10, ny + 4, "元件位置與縮放請切換前兩頁", DIM });
     }
 
     private void toggle(int[] i, String label, ModConfigSpec.BooleanValue v) {
@@ -286,7 +305,7 @@ public class HudEditScreen extends Screen {
         // 選取中的元件優先（重疊時好抓）
         if (selected != null && hit(selected, mx, my)) return selected;
         HudLayout.El[] all = HudLayout.El.values();
-        for (int i = all.length - 1; i >= 0; i--) if (shown(all[i]) && hit(all[i], mx, my)) return all[i];
+        for (int i = all.length - 1; i >= 0; i--) if (shownInTab(all[i]) && hit(all[i], mx, my)) return all[i];
         return null;
     }
 
@@ -302,7 +321,7 @@ public class HudEditScreen extends Screen {
         if (Dropdown.mouseClicked(mx, my, height)) return true; // 下拉選單展開中
         if (super.mouseClicked(event, doubleClick)) return true;
         if (inPanel(mx, my)) {
-            if (button == InputConstants.MOUSE_BUTTON_LEFT && tab == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT && tab < 2) {
                 for (Object[] h : labelHits) {
                     int x = (int) h[1], y = (int) h[2], w = (int) h[3];
                     if (mx >= x && mx < x + w && my >= y && my < y + BH) {
@@ -341,9 +360,19 @@ public class HudEditScreen extends Screen {
         if (dragging != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             HudLayout.Box b = HudLayout.box(dragging, width, height);
             int x = (int) mx - grabX, y = (int) my - grabY;
-            // 靠近畫面正中央（4 格內）時自動對齊
+            // 靠近畫面正中央或鄰近 HUD 中心線（4 格內）時自動對齊
             int cx = x + b.w() / 2;
+            int cy = y + b.h() / 2;
             if (Math.abs(cx - width / 2) <= 4) x = width / 2 - b.w() / 2;
+            if (Math.abs(cy - height / 2) <= 4) y = height / 2 - b.h() / 2;
+            for (HudLayout.El other : HudLayout.El.values()) {
+                if (other == dragging || !shownInTab(other)) continue;
+                HudLayout.Box ob = HudLayout.box(other, width, height);
+                int ocx = ob.x() + ob.w() / 2;
+                int ocy = ob.y() + ob.h() / 2;
+                if (Math.abs(cx - ocx) <= 4) x = ocx - b.w() / 2;
+                if (Math.abs(cy - ocy) <= 4) y = ocy - b.h() / 2;
+            }
             HudLayout.moveTo(dragging, x, y, width, height);
             return true;
         }
@@ -364,7 +393,7 @@ public class HudEditScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         if (Dropdown.isOpen()) return Dropdown.mouseScrolled(delta);
         if (inPanel(mx, my)) {
-            int max = Math.max(0, (tab == 0 ? layoutRowCount() : otherRows + 1) - visibleRows());
+            int max = Math.max(0, (tab < 2 ? layoutRowCount() : otherRows + 1) - visibleRows());
             scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(delta)));
             rebuildWidgets();
             return true;
@@ -419,10 +448,25 @@ public class HudEditScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         // 不畫全螢幕暗底：要看得到後面真正的 HUD；只把畫面稍微壓暗，方框比較清楚
         g.fill(0, 0, width, height, 0x40000000);
-        // 畫面正中央的對齊線（拖曳時）
-        if (dragging != null) g.fill(width / 2, 0, width / 2 + 1, height, 0x40E8D060);
+        // 畫面與鄰近元件對齊線（拖曳時顯示）
+        if (dragging != null) {
+            g.fill(width / 2, 0, width / 2 + 1, height, 0x40E8D060);
+            HudLayout.Box db = HudLayout.box(dragging, width, height);
+            int dcx = db.x() + db.w() / 2, dcy = db.y() + db.h() / 2;
+            for (HudLayout.El other : HudLayout.El.values()) {
+                if (other == dragging || !shownInTab(other) || !isNeighborVisible(dragging, other, width, height)) continue;
+                HudLayout.Box ob = HudLayout.box(other, width, height);
+                int ocx = ob.x() + ob.w() / 2, ocy = ob.y() + ob.h() / 2;
+                if (Math.abs(dcx - ocx) <= 4) g.fill(ocx, 0, ocx + 1, height, 0x6038BDF8);
+                if (Math.abs(dcy - ocy) <= 4) g.fill(0, ocy, width, ocy + 1, 0x6038BDF8);
+            }
+        }
         HudLayout.El hover = inPanel(mouseX, mouseY) ? null : elementAt(mouseX, mouseY);
-        for (HudLayout.El e : HudLayout.El.values()) if (shown(e)) drawElement(g, e, e == selected || e == dragging, e == hover);
+        for (HudLayout.El e : HudLayout.El.values()) {
+            if (!shownInTab(e)) continue;
+            if (!isNeighborVisible(dragging, e, width, height)) continue;
+            drawElement(g, e, e == selected || e == dragging, e == hover);
+        }
 
         if (!panelCollapsed) {
             // 側邊面板
@@ -437,7 +481,7 @@ public class HudEditScreen extends Screen {
                 if (t.length > 4) x += ((int) t[4] - font.width(s)) / 2; // 置中在指定寬度
                 g.text(font, s, x, (int) t[1], (int) t[3], false);
             }
-            int total = tab == 0 ? layoutRowCount() : otherRows + 1;
+            int total = tab < 2 ? layoutRowCount() : otherRows + 1;
             if (total > visibleRows()) {
                 // 捲軸
                 int trackH = listBottom - listTop, barH = Math.max(10, trackH * visibleRows() / total);

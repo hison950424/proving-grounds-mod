@@ -39,6 +39,10 @@ public abstract class ItemStackMixin {
     @Inject(method = "getMaxDamage", at = @At("RETURN"), cancellable = true)
     private void provinggrounds$armorDurability(CallbackInfoReturnable<Integer> cir) {
         ItemStack self = (ItemStack) (Object) this;
+        if (self.getItem() instanceof com.provinggrounds.gun.PgGunItem) {
+            cir.setReturnValue(0);
+            return;
+        }
         if (!EvoShieldSystem.isArmorStack(self)) return;
         double mult;
         try {

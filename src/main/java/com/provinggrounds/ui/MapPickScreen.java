@@ -38,18 +38,20 @@ public class MapPickScreen extends Screen {
 
     @Override
     protected void init() {
-        w = Math.min(300, width - 20);
+        clearWidgets();
+        w = Math.min(320, width - 20);
         rows = Math.min(maps.size(), Math.max(1, (height - 110) / ROW_H));
-        scroll = Math.max(0, Math.min(scroll, maps.size() - rows)); // 地圖太多放不下：滾輪捲動
+        scroll = Math.max(0, Math.min(Math.max(0, maps.size() - rows), scroll)); // 地圖太多放不下：滾輪捲動
         h = 52 + rows * ROW_H + 30;
         left = (width - w) / 2;
         top = (height - h) / 2;
+        int listW = maps.size() > rows ? w - 28 : w - 20;
         for (int i = 0; i < rows; i++) {
             int idx = scroll + i;
             MapPickPacket.Entry e = maps.get(idx);
             String label = "#" + e.id() + (e.name().isEmpty() ? "" : "  " + e.name()) + "（生成點 " + e.points() + " 個）";
-            addRenderableWidget(new PGButton(left + 10, top + 44 + i * ROW_H, w - 20, 18, Component.literal(label), false, false,
-                () -> selected = idx));
+            addRenderableWidget(new PGButton(left + 10, top + 44 + i * ROW_H, listW, 18, Component.literal(label), idx == selected, false,
+                () -> { selected = idx; rebuildWidgets(); }));
         }
         addRenderableWidget(new PGButton(left + w - 136, top + h - 24, 60, 16, Component.literal("確認"), true, false, this::confirm));
         addRenderableWidget(new PGButton(left + w - 70, top + h - 24, 60, 16, Component.literal("取消"), false, false, this::onClose));
@@ -57,7 +59,7 @@ public class MapPickScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
-        int next = Math.max(0, Math.min(maps.size() - rows, scroll - (int) Math.signum(delta)));
+        int next = Math.max(0, Math.min(Math.max(0, maps.size() - rows), scroll - (int) Math.signum(delta)));
         if (next != scroll) { scroll = next; rebuildWidgets(); }
         return true;
     }

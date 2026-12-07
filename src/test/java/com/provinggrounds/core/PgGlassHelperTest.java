@@ -40,9 +40,17 @@ final class PgGlassHelperTest {
         assertEquals(TacticalGlassVariant.BLUE,
             PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("blue_stained_glass")));
 
-        // 非整格玻璃片與非玻璃方塊應安全回傳 null
+        // 非整格玻璃片與非玻璃方塊應於 mapBlockIdToVariant 回傳 null，並於 mapPaneBlockIdToVariant 正確映射
         assertNull(PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("glass_pane")));
         assertNull(PgGlassHelper.mapBlockIdToVariant(Identifier.withDefaultNamespace("stone")));
+
+        assertEquals(TacticalGlassVariant.CLEAR,
+            PgGlassHelper.mapPaneBlockIdToVariant(Identifier.withDefaultNamespace("glass_pane")));
+        assertEquals(TacticalGlassVariant.RED,
+            PgGlassHelper.mapPaneBlockIdToVariant(Identifier.withDefaultNamespace("red_stained_glass_pane")));
+        assertEquals(TacticalGlassVariant.LIGHT_BLUE,
+            PgGlassHelper.mapPaneBlockIdToVariant(Identifier.withDefaultNamespace("light_blue_stained_glass_pane")));
+        assertNull(PgGlassHelper.mapPaneBlockIdToVariant(Identifier.withDefaultNamespace("iron_bars")));
     }
 
     @Test

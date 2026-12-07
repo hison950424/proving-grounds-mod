@@ -36,8 +36,9 @@ public final class GunDataHelper {
 
     @Nullable
     public static String getGunId(@Nullable ItemStack stack) {
+        if (!isNativeGun(stack)) return null;
         PgDataComponents.GunState state = readState(stack);
-        if (state == null || state.gunId().isBlank()) return null;
+        if (state == null || state.gunId().isBlank()) return "glock_17";
         return state.gunId();
     }
 
@@ -125,6 +126,104 @@ public final class GunDataHelper {
         }
     }
 
+    // ── 上膛、拉栓循環（防切槍取消）與槍管積熱 ────────────────────────────────
+
+    public static boolean isChambered(@Nullable ItemStack stack) {
+        PgDataComponents.GunState state = readState(stack);
+        return state != null && state.ammo() > 0 && state.chambered();
+    }
+
+    public static void setChambered(ItemStack stack, boolean chambered) {
+        if (stack == null || stack.isEmpty()) return;
+        writeState(stack, readOrEmpty(stack).withChambered(chambered));
+    }
+
+    public static boolean needsBoltCycle(@Nullable ItemStack stack) {
+        PgDataComponents.GunState state = readState(stack);
+        return state != null && state.ammo() > 0 && state.needsBoltCycle();
+    }
+
+    public static void setNeedsBoltCycle(ItemStack stack, boolean needsBoltCycle) {
+        if (stack == null || stack.isEmpty()) return;
+        writeState(stack, readOrEmpty(stack).withNeedsBoltCycle(needsBoltCycle));
+    }
+
+    public static int getCycleRemainingTicks(@Nullable ItemStack stack) {
+        PgDataComponents.GunState state = readState(stack);
+        return state == null ? 0 : state.cycleRemaining();
+    }
+
+    public static int getCycleTotalTicks(@Nullable ItemStack stack) {
+        PgDataComponents.GunState state = readState(stack);
+        return state == null ? 0 : state.cycleTotal();
+    }
+
+    public static boolean isCycling(@Nullable ItemStack stack) {
+        return getCycleRemainingTicks(stack) > 0;
+    }
+
+    public static void setCycleState(ItemStack stack, int remainingTicks, int totalTicks) {
+        if (stack == null || stack.isEmpty()) return;
+        writeState(stack, readOrEmpty(stack).withCycle(remainingTicks, totalTicks));
+    }
+
+    public static void clearCycleState(ItemStack stack) {
+        PgDataComponents.GunState cur = readState(stack);
+        if (cur != null) {
+            PgDataComponents.GunState cleared = cur.withoutCycle();
+            if (cleared != cur) writeState(stack, cleared);
+        }
+    }
+
+    public static void setAmmoPreserveChamber(ItemStack stack, int count) {
+        if (stack == null || stack.isEmpty()) return;
+        writeState(stack, readOrEmpty(stack).withAmmoPreserveChamber(count));
+    }
+
+    /** 驗證該槍枝是否完全就緒可開火（彈匣 > 0、不在換彈或拉栓、且已完成上膛）。 */
+    public static boolean canFireState(@Nullable ItemStack stack) {
+        PgDataComponents.GunState state = readState(stack);
+        return state != null && state.isReadyToFire();
+    }
+
+    public static float getBarrelHeat(@Nullable ItemStack stack) {
+        return getBarrelHeat(stack, System.currentTimeMillis());
+    }
+
+    public static float getBarrelHeat(@Nullable ItemStack stack, long nowMs) {
+        PgDataComponents.GunState state = readState(stack);
+        WeaponDefinition def = resolveWeapon(stack);
+        if (state == null || state.barrelHeat() <= 0.0f) return 0.0f;
+        WeaponDefinition.BallisticsHeatProfile profile = def != null
+            ? def.ballisticsProfile()
+            : WeaponDefinition.BallisticsHeatProfile.defaultsFor(WeaponCategory.PISTOL);
+        return computeCooledHeat(state.barrelHeat(), Math.max(0L, nowMs - state.lastHeatMs()), profile);
+    }
+
+    public static float addBarrelHeat(ItemStack stack, boolean suppressed, long nowMs) {
+        if (stack == null || stack.isEmpty()) return 0.0f;
+        WeaponDefinition def = resolveWeapon(stack);
+        WeaponDefinition.BallisticsHeatProfile profile = def != null
+            ? def.ballisticsProfile()
+            : WeaponDefinition.BallisticsHeatProfile.defaultsFor(WeaponCategory.PISTOL);
+        PgDataComponents.GunState cur = readOrEmpty(stack);
+        float cooled = computeCooledHeat(cur.barrelHeat(), Math.max(0L, nowMs - cur.lastHeatMs()), profile);
+        float delta = profile.heatPerShot() * (suppressed ? profile.suppressedHeatFactor() : 1.0f);
+        float nextHeat = Math.max(0.0f, Math.min(1.0f, cooled + delta));
+        writeState(stack, cur.withHeat(nextHeat, nowMs));
+        return nextHeat;
+    }
+
+    /** 純數學冷卻衰減曲線（可供 JUnit 與雙端共用）：指數散熱搭配微量線性餘熱收斂。 */
+    public static float computeCooledHeat(float storedHeat, long elapsedMs, WeaponDefinition.BallisticsHeatProfile profile) {
+        if (storedHeat <= 0.0f) return 0.0f;
+        if (elapsedMs <= 0L) return Math.min(1.0f, storedHeat);
+        double sec = elapsedMs / 1000.0;
+        double cooled = storedHeat * Math.exp(-profile.heatCoolPerSec() * 1.45 * sec) - 0.02 * sec;
+        if (cooled <= 0.004) return 0.0f;
+        return (float) Math.max(0.0, Math.min(1.0, cooled));
+    }
+
     @Nullable
     public static String getAttachment(@Nullable ItemStack gunStack, AttachmentSlot slot) {
         return getAttachmentFromState(readState(gunStack), slot);
@@ -150,6 +249,41 @@ public final class GunDataHelper {
         return defs;
     }
 
+    public static boolean hasLaserSight(@Nullable ItemStack gunStack) {
+        return "laser_sight".equals(getAttachment(gunStack, AttachmentSlot.GRIP));
+    }
+
+    public static boolean isLaserEnabled(@Nullable ItemStack gunStack) {
+        PgDataComponents.GunState state = readState(gunStack);
+        return state == null || state.laserEnabled();
+    }
+
+    public static boolean isLaserActive(@Nullable ItemStack gunStack) {
+        return hasLaserSight(gunStack) && isLaserEnabled(gunStack);
+    }
+
+    public static void setLaserEnabled(ItemStack gunStack, boolean enabled) {
+        if (gunStack == null || gunStack.isEmpty()) return;
+        writeState(gunStack, readOrEmpty(gunStack).withLaserEnabled(enabled));
+    }
+
+    public static boolean toggleLaser(ItemStack gunStack) {
+        if (gunStack == null || gunStack.isEmpty()) return false;
+        PgDataComponents.GunState next = readOrEmpty(gunStack).toggleLaser();
+        writeState(gunStack, next);
+        return next.laserEnabled();
+    }
+
+    public static List<AttachmentDefinition> resolveActiveAttachmentDefs(@Nullable ItemStack gunStack) {
+        List<AttachmentDefinition> all = resolveInstalledAttachmentDefs(gunStack);
+        if (all.isEmpty() || isLaserEnabled(gunStack)) return all;
+        List<AttachmentDefinition> active = new ArrayList<>(all.size());
+        for (AttachmentDefinition def : all) {
+            if (!"laser_sight".equals(def.id())) active.add(def);
+        }
+        return active;
+    }
+
     public static int getMaxMagazine(@Nullable ItemStack gunStack) {
         WeaponDefinition.EffectiveStats stats = getEffectiveStats(gunStack);
         return stats == null ? 0 : stats.magazineSize();
@@ -159,7 +293,7 @@ public final class GunDataHelper {
     public static WeaponDefinition.EffectiveStats getEffectiveStats(@Nullable ItemStack gunStack) {
         WeaponDefinition def = resolveWeapon(gunStack);
         if (def == null) return null;
-        return def.computeEffectiveStats(resolveInstalledAttachmentDefs(gunStack));
+        return def.computeEffectiveStats(resolveActiveAttachmentDefs(gunStack));
     }
 
     @Nullable
@@ -180,14 +314,20 @@ public final class GunDataHelper {
 
     public static ItemStack createGunStack(String gunId, boolean loaded) {
         String normId = GunDefinitionRegistry.normalizeId(gunId);
+        if (normId.isBlank() || GunDefinitionRegistry.getWeapon(normId) == null) {
+            normId = "glock_17";
+        }
         WeaponDefinition def = GunDefinitionRegistry.getWeapon(normId);
-        ItemStack stack = new ItemStack(PGBlocks.PG_GUN.get());
+        ItemStack stack = new ItemStack(PGBlocks.GLOCK_17.get());
         setGunId(stack, normId);
         if (def != null) {
             setFireMode(stack, def.defaultFireMode());
             setAmmoCount(stack, loaded ? def.magazineSize() : 0);
+            setChambered(stack, loaded);
+            setNeedsBoltCycle(stack, false);
         } else {
             setAmmoCount(stack, 0);
+            setChambered(stack, false);
         }
         return stack;
     }
@@ -254,7 +394,7 @@ public final class GunDataHelper {
 
     @Nullable
     private static PgDataComponents.GunState readState(@Nullable ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return null;
+        if (stack == null || stack.isEmpty() || !PgDataComponents.GUN_STATE.isBound()) return null;
         return stack.get(PgDataComponents.GUN_STATE.get());
     }
 
@@ -264,6 +404,7 @@ public final class GunDataHelper {
     }
 
     private static void writeState(ItemStack stack, PgDataComponents.GunState state) {
+        if (!PgDataComponents.GUN_STATE.isBound()) return;
         stack.set(PgDataComponents.GUN_STATE.get(), state);
     }
 }

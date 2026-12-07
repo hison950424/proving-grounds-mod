@@ -102,7 +102,7 @@ public final class PgThrowableItem extends Item {
         player.startUsingItem(hand);
         if (!level.isClientSide()) {
             level.playSound(null, player.getX(), player.getY() + 1.4, player.getZ(),
-                SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.55f, 1.55f);
+                com.provinggrounds.registry.PgSounds.THROWABLE_PIN_PULL.get(), SoundSource.PLAYERS, 0.75f, 1.0f);
         }
         return InteractionResult.CONSUME;
     }
@@ -151,7 +151,7 @@ public final class PgThrowableItem extends Item {
         entity.setDeltaMovement(look.scale(speed).add(0.0, 0.08, 0.0));
         level.addFreshEntity(entity);
         level.playSound(null, thrower.getX(), thrower.getY() + 1.4, thrower.getZ(),
-            SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.65f, 0.9f);
+            com.provinggrounds.registry.PgSounds.THROWABLE_THROW.get(), SoundSource.PLAYERS, 0.72f, 1.0f);
         return entity;
     }
 

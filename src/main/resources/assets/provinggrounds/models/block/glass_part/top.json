@@ -1,0 +1,28 @@
+{
+  "elements": [
+    {
+      "from": [
+        1,
+        15,
+        0
+      ],
+      "to": [
+        15,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            0,
+            15,
+            1
+          ],
+          "texture": "#tex",
+          "cullface": "north"
+        }
+      }
+    }
+  ]
+}

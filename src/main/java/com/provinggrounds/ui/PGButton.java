@@ -79,13 +79,13 @@ public class PGButton extends AbstractButton {
     /** 共用：一般點擊聲（選單名單、大地圖等自己畫的可點區域也用這個）。 */
     public static void playClick(float pitch) {
         Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-            net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), pitch, 0.6f));
+            com.provinggrounds.registry.PgSounds.UI_BUTTON_CLICK.get(), pitch, 0.6f));
     }
 
     /** 共用：不能操作的提示聲。 */
     public static void playDeny() {
         Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-            net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.6f, 0.5f));
+            com.provinggrounds.registry.PgSounds.UI_BUTTON_DENY.get(), 1.0f, 0.65f));
     }
 
     @Override

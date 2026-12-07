@@ -43,9 +43,28 @@ public final class PgDataComponents {
         int reloadRemaining,
         int reloadTotal,
         boolean emptyReload,
-        Map<String, String> attachments
+        Map<String, String> attachments,
+        boolean laserEnabled,
+        boolean chambered,
+        boolean needsBoltCycle,
+        int cycleRemaining,
+        int cycleTotal,
+        float barrelHeat,
+        long lastHeatMs
     ) {
-        public static final GunState EMPTY = new GunState("", 0, "", 0, 0, false, Map.of());
+        public static final GunState EMPTY = new GunState("", 0, "", 0, 0, false, Map.of(), true, false, false, 0, 0, 0.0f, 0L);
+
+        public GunState(String gunId, int ammo, String fireMode, int reloadRemaining, int reloadTotal,
+                        boolean emptyReload, Map<String, String> attachments) {
+            this(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, true,
+                ammo > 0, false, 0, 0, 0.0f, 0L);
+        }
+
+        public GunState(String gunId, int ammo, String fireMode, int reloadRemaining, int reloadTotal,
+                        boolean emptyReload, Map<String, String> attachments, boolean laserEnabled) {
+            this(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                ammo > 0, false, 0, 0, 0.0f, 0L);
+        }
 
         public GunState {
             gunId = gunId == null ? "" : GunDefinitionRegistry.normalizeId(gunId);
@@ -54,6 +73,14 @@ public final class PgDataComponents {
             reloadRemaining = Math.max(0, reloadRemaining);
             reloadTotal = Math.max(0, reloadTotal);
             attachments = attachments == null ? Map.of() : Map.copyOf(attachments);
+            if (ammo <= 0) {
+                chambered = false;
+                needsBoltCycle = false;
+            }
+            cycleRemaining = Math.max(0, cycleRemaining);
+            cycleTotal = Math.max(0, cycleTotal);
+            barrelHeat = Math.max(0.0f, Math.min(1.0f, Float.isFinite(barrelHeat) ? barrelHeat : 0.0f));
+            lastHeatMs = Math.max(0L, lastHeatMs);
         }
 
         public static final Codec<GunState> CODEC = RecordCodecBuilder.create(inst -> inst.group(
@@ -63,7 +90,14 @@ public final class PgDataComponents {
             Codec.INT.optionalFieldOf("reload_remaining", 0).forGetter(GunState::reloadRemaining),
             Codec.INT.optionalFieldOf("reload_total", 0).forGetter(GunState::reloadTotal),
             Codec.BOOL.optionalFieldOf("empty_reload", false).forGetter(GunState::emptyReload),
-            Codec.unboundedMap(Codec.STRING, Codec.STRING).optionalFieldOf("attachments", Map.of()).forGetter(GunState::attachments)
+            Codec.unboundedMap(Codec.STRING, Codec.STRING).optionalFieldOf("attachments", Map.of()).forGetter(GunState::attachments),
+            Codec.BOOL.optionalFieldOf("laser_enabled", true).forGetter(GunState::laserEnabled),
+            Codec.BOOL.optionalFieldOf("chambered", true).forGetter(GunState::chambered),
+            Codec.BOOL.optionalFieldOf("needs_bolt_cycle", false).forGetter(GunState::needsBoltCycle),
+            Codec.INT.optionalFieldOf("cycle_remaining", 0).forGetter(GunState::cycleRemaining),
+            Codec.INT.optionalFieldOf("cycle_total", 0).forGetter(GunState::cycleTotal),
+            Codec.FLOAT.optionalFieldOf("barrel_heat", 0.0f).forGetter(GunState::barrelHeat),
+            Codec.LONG.optionalFieldOf("last_heat_ms", 0L).forGetter(GunState::lastHeatMs)
         ).apply(inst, GunState::new));
 
         public static final StreamCodec<ByteBuf, GunState> STREAM_CODEC = new StreamCodec<>() {
@@ -79,7 +113,15 @@ public final class PgDataComponents {
                 int reloadTotal = ByteBufCodecs.VAR_INT.decode(buf);
                 boolean emptyReload = ByteBufCodecs.BOOL.decode(buf);
                 Map<String, String> attachments = mapCodec.decode(buf);
-                return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments);
+                boolean laserEnabled = ByteBufCodecs.BOOL.decode(buf);
+                boolean chambered = ByteBufCodecs.BOOL.decode(buf);
+                boolean needsBoltCycle = ByteBufCodecs.BOOL.decode(buf);
+                int cycleRemaining = ByteBufCodecs.VAR_INT.decode(buf);
+                int cycleTotal = ByteBufCodecs.VAR_INT.decode(buf);
+                float barrelHeat = ByteBufCodecs.FLOAT.decode(buf);
+                long lastHeatMs = ByteBufCodecs.VAR_LONG.decode(buf);
+                return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                    chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
             }
 
             @Override
@@ -91,39 +133,103 @@ public final class PgDataComponents {
                 ByteBufCodecs.VAR_INT.encode(buf, val.reloadTotal());
                 ByteBufCodecs.BOOL.encode(buf, val.emptyReload());
                 mapCodec.encode(buf, new HashMap<>(val.attachments()));
+                ByteBufCodecs.BOOL.encode(buf, val.laserEnabled());
+                ByteBufCodecs.BOOL.encode(buf, val.chambered());
+                ByteBufCodecs.BOOL.encode(buf, val.needsBoltCycle());
+                ByteBufCodecs.VAR_INT.encode(buf, val.cycleRemaining());
+                ByteBufCodecs.VAR_INT.encode(buf, val.cycleTotal());
+                ByteBufCodecs.FLOAT.encode(buf, val.barrelHeat());
+                ByteBufCodecs.VAR_LONG.encode(buf, val.lastHeatMs());
             }
         };
 
         public GunState withGunId(String id) {
-            return new GunState(id, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments);
+            return new GunState(id, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
         }
 
         public GunState withAmmo(int count) {
-            return new GunState(gunId, count, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments);
+            return new GunState(gunId, count, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered && count > 0, needsBoltCycle && count > 0, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+        }
+
+        public GunState withAmmoPreserveChamber(int count) {
+            return new GunState(gunId, count, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
         }
 
         public GunState withFireMode(String mode) {
-            return new GunState(gunId, ammo, mode, reloadRemaining, reloadTotal, emptyReload, attachments);
+            return new GunState(gunId, ammo, mode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
         }
 
         public GunState withReload(int remaining, int total, boolean empty) {
             if (remaining <= 0) return withoutReload();
-            return new GunState(gunId, ammo, fireMode, remaining, Math.max(remaining, total), empty, attachments);
+            return new GunState(gunId, ammo, fireMode, remaining, Math.max(remaining, total), empty, attachments, laserEnabled,
+                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs);
         }
 
         public GunState withoutReload() {
             if (reloadRemaining == 0 && reloadTotal == 0 && !emptyReload) return this;
-            return new GunState(gunId, ammo, fireMode, 0, 0, false, attachments);
+            return new GunState(gunId, ammo, fireMode, 0, 0, false, attachments, laserEnabled,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
         }
 
         public GunState withAttachment(AttachmentSlot slot, @Nullable String attachmentId) {
             Map<String, String> next = new HashMap<>(attachments);
+            boolean nextLaser = laserEnabled;
             if (attachmentId == null || attachmentId.isBlank()) {
                 next.remove(slot.key);
             } else {
-                next.put(slot.key, GunDefinitionRegistry.normalizeId(attachmentId));
+                String norm = GunDefinitionRegistry.normalizeId(attachmentId);
+                next.put(slot.key, norm);
+                if (slot == AttachmentSlot.GRIP && "laser_sight".equals(norm)) {
+                    nextLaser = true;
+                }
             }
-            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, next);
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, next, nextLaser,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+        }
+
+        public GunState withLaserEnabled(boolean enabled) {
+            if (laserEnabled == enabled) return this;
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, enabled,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+        }
+
+        public GunState toggleLaser() {
+            return withLaserEnabled(!laserEnabled);
+        }
+
+        public GunState withChambered(boolean ch) {
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                ch && ammo > 0, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+        }
+
+        public GunState withNeedsBoltCycle(boolean bolt) {
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, bolt && ammo > 0, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+        }
+
+        public GunState withCycle(int remaining, int total) {
+            if (remaining <= 0) return withoutCycle();
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, needsBoltCycle, remaining, Math.max(remaining, total), barrelHeat, lastHeatMs);
+        }
+
+        public GunState withoutCycle() {
+            if (cycleRemaining == 0 && cycleTotal == 0) return this;
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs);
+        }
+
+        public GunState withHeat(float heat, long nowMs) {
+            return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, heat, nowMs);
+        }
+
+        public boolean isReadyToFire() {
+            return ammo > 0 && reloadRemaining <= 0 && cycleRemaining <= 0 && chambered && !needsBoltCycle;
         }
     }
 

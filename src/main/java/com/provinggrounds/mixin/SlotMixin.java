@@ -23,17 +23,19 @@ public abstract class SlotMixin {
     @Inject(method = { "mayPlace", "m_5857_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$lockedPlace(ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
         Slot self = (Slot) (Object) this;
+        if (self instanceof com.provinggrounds.special.SpecialSlot.MenuSlot) return;
         if (self.container instanceof Inventory && self.getContainerSlot() == 40) { cir.setReturnValue(false); return; } // 副手格：玩家不能放（計畫書 4 的 A6）
         if (provinggrounds$locked()) cir.setReturnValue(false);
     }
 
     @Inject(method = { "mayPickup", "m_8010_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$lockedPickup(Player player, CallbackInfoReturnable<Boolean> cir) {
+        if (player != null && player.isCreative()) return;
         if (provinggrounds$locked()) cir.setReturnValue(false);
     }
 
     private boolean provinggrounds$locked() {
         Slot self = (Slot) (Object) this; // 一般的成員存取，打包時會轉成正式環境名稱
-        return self.container instanceof Inventory inv && Backpack.locked(inv.player, self.getContainerSlot());
+        return self.container instanceof Inventory inv && !inv.player.isCreative() && Backpack.locked(inv.player, self.getContainerSlot());
     }
 }

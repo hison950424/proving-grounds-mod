@@ -8,118 +8,177 @@
       { "name": "provinggrounds:gas/cough4", "volume": 1.0 }
     ]
   },
+  "weapon.m4a1_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/m4a1_fire", "volume": 0.95 }]
+  },
+  "weapon.akm_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/akm_fire", "volume": 0.98 }]
+  },
+  "weapon.mp5_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/mp5_fire", "volume": 0.90 }]
+  },
+  "weapon.vector_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/vector_fire", "volume": 0.88 }]
+  },
+  "weapon.mk14_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/mk14_fire", "volume": 0.98 }]
+  },
+  "weapon.awm_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/awm_fire", "volume": 1.0 }]
+  },
+  "weapon.m870_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/m870_fire", "volume": 1.0 }]
+  },
+  "weapon.glock19_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/glock19_fire", "volume": 0.88 }]
+  },
   "weapon.rifle_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "minecraft:entity.firework_rocket.large_blast", "type": "event", "volume": 0.9, "pitch": 1.15 }]
+    "sounds": [
+      { "name": "provinggrounds:weapon/rifle_fire1", "volume": 0.95 },
+      { "name": "provinggrounds:weapon/rifle_fire2", "volume": 0.95 }
+    ]
   },
   "weapon.smg_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "minecraft:entity.firework_rocket.blast", "type": "event", "volume": 0.75, "pitch": 1.45 }]
+    "sounds": [
+      { "name": "provinggrounds:weapon/smg_fire1", "volume": 0.9 },
+      { "name": "provinggrounds:weapon/smg_fire2", "volume": 0.9 }
+    ]
   },
   "weapon.sniper_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "minecraft:entity.generic.explode", "type": "event", "volume": 0.85, "pitch": 1.35 }]
+    "sounds": [{ "name": "provinggrounds:weapon/sniper_fire", "volume": 1.0 }]
   },
   "weapon.dmr_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "minecraft:entity.firework_rocket.large_blast", "type": "event", "volume": 0.95, "pitch": 0.95 }]
+    "sounds": [{ "name": "provinggrounds:weapon/dmr_fire", "volume": 0.98 }]
   },
   "weapon.shotgun_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "minecraft:entity.generic.explode", "type": "event", "volume": 0.85, "pitch": 1.55 }]
+    "sounds": [{ "name": "provinggrounds:weapon/shotgun_fire", "volume": 1.0 }]
   },
   "weapon.pistol_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "minecraft:entity.firework_rocket.blast", "type": "event", "volume": 0.7, "pitch": 1.65 }]
+    "sounds": [{ "name": "provinggrounds:weapon/pistol_fire", "volume": 0.88 }]
   },
   "weapon.suppressed_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.suppressed_fire",
-    "sounds": [{ "name": "minecraft:entity.shulker.shoot", "type": "event", "volume": 0.45, "pitch": 1.75 }]
+    "sounds": [{ "name": "provinggrounds:weapon/suppressed_fire", "volume": 0.72 }]
+  },
+  "weapon.dry_fire": {
+    "sounds": [{ "name": "provinggrounds:weapon/dry_fire", "volume": 0.65 }]
   },
   "weapon.reload_tactical": {
     "subtitle": "provinggrounds.subtitle.weapon.reload",
-    "sounds": [{ "name": "minecraft:item.armor.equip_iron", "type": "event", "volume": 0.75, "pitch": 1.35 }]
+    "sounds": [{ "name": "provinggrounds:weapon/reload_tactical", "volume": 0.85 }]
   },
   "weapon.reload_empty": {
     "subtitle": "provinggrounds.subtitle.weapon.reload",
-    "sounds": [{ "name": "minecraft:item.armor.equip_netherite", "type": "event", "volume": 0.85, "pitch": 1.1 }]
+    "sounds": [{ "name": "provinggrounds:weapon/reload_empty", "volume": 0.9 }]
   },
   "weapon.reload_complete": {
     "subtitle": "provinggrounds.subtitle.weapon.reload_complete",
-    "sounds": [{ "name": "minecraft:block.iron_trapdoor.close", "type": "event", "volume": 0.7, "pitch": 1.45 }]
+    "sounds": [{ "name": "provinggrounds:weapon/reload_complete", "volume": 0.85 }]
   },
   "weapon.ads_in": {
-    "sounds": [{ "name": "minecraft:ui.button.click", "type": "event", "volume": 0.25, "pitch": 1.6 }]
+    "sounds": [{ "name": "provinggrounds:weapon/ads_in", "volume": 0.45 }]
   },
   "weapon.ads_out": {
-    "sounds": [{ "name": "minecraft:ui.button.click", "type": "event", "volume": 0.22, "pitch": 1.2 }]
+    "sounds": [{ "name": "provinggrounds:weapon/ads_out", "volume": 0.40 }]
   },
   "weapon.fire_mode": {
-    "sounds": [{ "name": "minecraft:block.lever.click", "type": "event", "volume": 0.45, "pitch": 1.7 }]
+    "sounds": [{ "name": "provinggrounds:weapon/fire_mode", "volume": 0.70 }]
+  },
+  "weapon.laser_toggle": {
+    "sounds": [{ "name": "provinggrounds:weapon/laser_toggle", "volume": 0.65 }]
+  },
+  "weapon.attach_equip": {
+    "sounds": [{ "name": "provinggrounds:weapon/attach_equip", "volume": 0.70 }]
+  },
+  "weapon.attach_detach": {
+    "sounds": [{ "name": "provinggrounds:weapon/attach_detach", "volume": 0.65 }]
   },
   "weapon.hit_body": {
-    "sounds": [{ "name": "minecraft:entity.arrow.hit_player", "type": "event", "volume": 0.5, "pitch": 1.3 }]
+    "sounds": [{ "name": "provinggrounds:weapon/hit_body", "volume": 0.80 }]
   },
   "weapon.hit_headshot": {
-    "sounds": [{ "name": "minecraft:entity.experience_orb.pickup", "type": "event", "volume": 0.75, "pitch": 1.85 }]
+    "sounds": [{ "name": "provinggrounds:weapon/hit_headshot", "volume": 0.90 }]
+  },
+  "weapon.shell_clink": {
+    "sounds": [{ "name": "provinggrounds:weapon/shell_clink", "volume": 0.55 }]
+  },
+  "ui.button_click": {
+    "sounds": [{ "name": "provinggrounds:ui/button_click", "volume": 0.60 }]
+  },
+  "ui.button_deny": {
+    "sounds": [{ "name": "provinggrounds:ui/button_deny", "volume": 0.65 }]
   },
   "throwable.pin_pull": {
     "subtitle": "provinggrounds.subtitle.throwable.pin_pull",
-    "sounds": [{ "name": "minecraft:block.lever.click", "type": "event", "volume": 0.6, "pitch": 1.55 }]
+    "sounds": [{ "name": "provinggrounds:throwable/pin_pull", "volume": 0.75 }]
   },
   "throwable.throw": {
-    "sounds": [{ "name": "minecraft:entity.snowball.throw", "type": "event", "volume": 0.65, "pitch": 0.9 }]
+    "sounds": [{ "name": "provinggrounds:throwable/throw", "volume": 0.70 }]
   },
   "throwable.frag_explode": {
     "subtitle": "provinggrounds.subtitle.throwable.explode",
-    "sounds": [{ "name": "minecraft:entity.generic.explode", "type": "event", "volume": 1.0, "pitch": 1.0 }]
+    "sounds": [{ "name": "provinggrounds:throwable/frag_explode", "volume": 1.0 }]
   },
   "throwable.molotov_break": {
     "subtitle": "provinggrounds.subtitle.throwable.molotov",
-    "sounds": [{ "name": "minecraft:entity.splash_potion.break", "type": "event", "volume": 1.0, "pitch": 0.85 }]
+    "sounds": [{ "name": "provinggrounds:throwable/molotov_break", "volume": 0.95 }]
   },
   "throwable.flash_explode": {
     "subtitle": "provinggrounds.subtitle.throwable.flash",
-    "sounds": [{ "name": "minecraft:entity.firework_rocket.twinkle", "type": "event", "volume": 1.0, "pitch": 1.6 }]
+    "sounds": [{ "name": "provinggrounds:throwable/flash_explode", "volume": 0.98 }]
   },
   "throwable.smoke_deploy": {
     "subtitle": "provinggrounds.subtitle.throwable.smoke",
-    "sounds": [{ "name": "minecraft:block.fire.extinguish", "type": "event", "volume": 1.0, "pitch": 0.7 }]
+    "sounds": [{ "name": "provinggrounds:throwable/smoke_deploy", "volume": 0.90 }]
   },
   "throwable.smoke_end": {
-    "sounds": [{ "name": "minecraft:block.fire.extinguish", "type": "event", "volume": 0.5, "pitch": 0.9 }]
+    "sounds": [{ "name": "provinggrounds:throwable/smoke_end", "volume": 0.55 }]
   },
   "armor.battery_start": {
-    "sounds": [{ "name": "minecraft:block.beacon.activate", "type": "event", "volume": 0.4, "pitch": 1.8 }]
+    "sounds": [{ "name": "provinggrounds:armor/battery_start", "volume": 0.60 }]
   },
   "armor.battery_charge": {
-    "sounds": [{ "name": "minecraft:block.beacon.ambient", "type": "event", "volume": 0.25, "pitch": 1.9 }]
+    "sounds": [{ "name": "provinggrounds:armor/battery_charge", "volume": 0.40 }]
   },
   "armor.battery_complete": {
-    "sounds": [{ "name": "minecraft:block.beacon.deactivate", "type": "event", "volume": 0.55, "pitch": 1.6 }]
+    "sounds": [{ "name": "provinggrounds:armor/battery_complete", "volume": 0.70 }]
   },
   "armor.shield_break": {
     "subtitle": "provinggrounds.subtitle.armor.shield_break",
-    "sounds": [{ "name": "minecraft:item.shield.break", "type": "event", "volume": 0.9, "pitch": 1.2 }]
+    "sounds": [{ "name": "provinggrounds:armor/shield_break", "volume": 0.92 }]
   },
   "armor.evo_upgrade": {
     "subtitle": "provinggrounds.subtitle.armor.evo_upgrade",
-    "sounds": [{ "name": "minecraft:entity.player.levelup", "type": "event", "volume": 0.8, "pitch": 1.4 }]
+    "sounds": [{ "name": "provinggrounds:armor/evo_upgrade", "volume": 0.82 }]
   },
   "movement.wall_slide": {
-    "sounds": [{ "name": "minecraft:block.gravel.step", "type": "event", "volume": 0.4, "pitch": 0.85 }]
+    "sounds": [{ "name": "provinggrounds:movement/wall_slide", "volume": 0.50 }]
   },
   "movement.wall_jump": {
-    "sounds": [{ "name": "minecraft:entity.player.attack.sweep", "type": "event", "volume": 0.45, "pitch": 1.35 }]
+    "sounds": [{ "name": "provinggrounds:movement/wall_jump", "volume": 0.55 }]
   },
   "movement.dive": {
-    "sounds": [{ "name": "minecraft:entity.player.attack.knockback", "type": "event", "volume": 0.5, "pitch": 1.2 }]
+    "sounds": [{ "name": "provinggrounds:movement/dive", "volume": 0.60 }]
   },
   "movement.ledge_climb": {
-    "sounds": [{ "name": "minecraft:item.armor.equip_leather", "type": "event", "volume": 0.45, "pitch": 1.1 }]
+    "sounds": [{ "name": "provinggrounds:movement/ledge_climb", "volume": 0.55 }]
   },
   "glass.shatter": {
     "subtitle": "provinggrounds.subtitle.glass.shatter",
-    "sounds": [{ "name": "minecraft:block.glass.break", "type": "event", "volume": 1.0, "pitch": 1.1 }]
+    "sounds": [{ "name": "provinggrounds:glass/shatter", "volume": 0.95 }]
   }
 }

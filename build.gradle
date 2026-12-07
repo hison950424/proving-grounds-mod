@@ -134,9 +134,9 @@ tasks.named('compileJava') { dependsOn 'checkGunModIsolation' }
 // ── 第三份計畫書 C：箱子不再刷近戰武器 ───────────────────────────────────────
 tasks.register('checkNoMeleeLoot') {
     group = 'verification'
-    description = '檢查戰利品表沒有近戰武器（tags/items/melee.json 的物品）'
+    description = '檢查戰利品表沒有近戰武器（tags/item/melee.json 的物品）'
     def resDir = file('src/main/resources/data')
-    def tagFile = file('src/main/resources/data/provinggrounds/tags/items/melee.json')
+    def tagFile = file('src/main/resources/data/provinggrounds/tags/item/melee.json')
     inputs.dir(resDir)
     doLast {
         def ids = new groovy.json.JsonSlurper().parse(tagFile).values.collect { it instanceof Map ? it.id : it }

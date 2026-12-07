@@ -119,12 +119,38 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void onRegisterConditionalProperties(RegisterConditionalItemModelPropertyEvent event) {
         event.register(id("open"), ParachuteOpenProperty.MAP_CODEC);
+        event.register(id("slide_locked"), SlideLockedProperty.MAP_CODEC);
     }
 
     @SubscribeEvent
     public static void onRegisterRangeProperties(RegisterRangeSelectItemModelPropertyEvent event) {
         event.register(id("weapon_category"), WeaponCategoryProperty.MAP_CODEC);
+        event.register(id("weapon_id"), WeaponIdProperty.MAP_CODEC);
+        event.register(id("attachment_id"), AttachmentIdProperty.MAP_CODEC);
         event.register(id("charge_level"), BatteryChargeProperty.MAP_CODEC);
+    }
+
+    private record SlideLockedProperty() implements ConditionalItemModelProperty {
+        static final MapCodec<SlideLockedProperty> MAP_CODEC = MapCodec.unit(new SlideLockedProperty());
+
+        @Override
+        public boolean get(ItemStack stack, @Nullable ClientLevel level, @Nullable LivingEntity owner,
+                           int seed, ItemDisplayContext ctx) {
+            if (!GunDataHelper.isNativeGun(stack)) return false;
+            if (GunDataHelper.isReloading(stack)) {
+                if (!GunDataHelper.isEmptyReload(stack)) return false;
+                int total = Math.max(1, GunDataHelper.getReloadTotalTicks(stack));
+                int rem = GunDataHelper.getReloadRemainingTicks(stack);
+                float progress = (total - rem) / (float) total;
+                return progress < 0.80f;
+            }
+            return GunDataHelper.getAmmoCount(stack) <= 0;
+        }
+
+        @Override
+        public MapCodec<SlideLockedProperty> type() {
+            return MAP_CODEC;
+        }
     }
 
     private record ParachuteOpenProperty() implements ConditionalItemModelProperty {
@@ -153,6 +179,64 @@ public final class ClientModEvents {
 
         @Override
         public MapCodec<WeaponCategoryProperty> type() {
+            return MAP_CODEC;
+        }
+    }
+
+    private record WeaponIdProperty() implements RangeSelectItemModelProperty {
+        static final MapCodec<WeaponIdProperty> MAP_CODEC = MapCodec.unit(new WeaponIdProperty());
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            String gid = GunDataHelper.getGunId(stack);
+            if (gid == null) return -1.0f;
+            return switch (gid) {
+                case "akm" -> 0.0f;
+                case "awm" -> 0.1f;
+                case "glock19" -> 0.2f;
+                case "m4a1" -> 0.3f;
+                case "m870" -> 0.4f;
+                case "mk14_ebr" -> 0.5f;
+                case "mp5" -> 0.6f;
+                case "vector" -> 0.7f;
+                default -> -1.0f;
+            };
+        }
+
+        @Override
+        public MapCodec<WeaponIdProperty> type() {
+            return MAP_CODEC;
+        }
+    }
+
+    private record AttachmentIdProperty() implements RangeSelectItemModelProperty {
+        static final MapCodec<AttachmentIdProperty> MAP_CODEC = MapCodec.unit(new AttachmentIdProperty());
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            String aid = GunDataHelper.getAttachmentItemId(stack);
+            if (aid == null) return -1.0f;
+            return switch (aid) {
+                case "angled_grip" -> 0.0f;
+                case "compensator" -> 0.1f;
+                case "drum_mag" -> 0.2f;
+                case "extended_mag" -> 0.3f;
+                case "laser_sight" -> 0.4f;
+                case "lightweight_stock" -> 0.5f;
+                case "precision_mag" -> 0.6f;
+                case "red_dot" -> 0.7f;
+                case "scope_2x" -> 0.8f;
+                case "scope_4x" -> 0.9f;
+                case "scope_8x" -> 1.0f;
+                case "suppressor" -> 1.1f;
+                case "tactical_stock" -> 1.2f;
+                case "vertical_grip" -> 1.3f;
+                default -> -1.0f;
+            };
+        }
+
+        @Override
+        public MapCodec<AttachmentIdProperty> type() {
             return MAP_CODEC;
         }
     }
@@ -213,6 +297,7 @@ public final class ClientModEvents {
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）
         event.register(ClientPing.KEY); // 標點（預設 X）
         event.register(ClientGunInput.CYCLE_FIRE_MODE); // 切換射擊模式（預設 B）
+        event.register(ClientGunInput.TOGGLE_LASER); // 切換戰術紅外線（預設 V）
         event.register(ClientGunHudAndAds.RELOAD_KEY); // 戰術／空倉換彈（預設 R）
         event.register(ClientGunHudAndAds.ATTACH_MENU_KEY); // 原生配件快速改裝（預設 Z）
     }

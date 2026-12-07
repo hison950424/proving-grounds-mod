@@ -1,0 +1,483 @@
+package com.provinggrounds.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.gun.GunDataHelper;
+import com.provinggrounds.gun.GunDefinitionRegistry;
+import com.provinggrounds.gun.WeaponCategory;
+import com.provinggrounds.gun.WeaponDefinition;
+import com.provinggrounds.network.S2CBulletTracePacket;
+import com.provinggrounds.registry.PGBlocks;
+import com.provinggrounds.registry.PgSounds;
+import com.provinggrounds.ui.ClientGunAnim;
+import com.provinggrounds.ui.CuboidRenderUtil;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import org.joml.Matrix4f;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * 檔案: ClientGunEffectsRenderer.java
+ * 目的: 計畫書 v0.52.0 (11-14) 客戶端槍械 3D 實景物理特效核心：
+ *   1. 立體星芒槍口火光（Muzzle Flash）：純 3D 多邊形十字星芒，消音器自動縮減為淡煙。
+ *   2. 槍管積熱分級煙霧（Barrel Heat Wisps）：超過 0.35 冒淡淡細煙、超過 0.70 冒濃密過熱蒸氣。
+ *   3. 3D 物理拋殼（shell_9mm）：依左右手對稱方向與 ejection_vel 拋出空心黃銅彈殼，具重力、旋轉、方塊彈跳與銅殼落地清脆音效，停留 6 秒後淡出。
+ *   4. WYSIWYG 長條方柱型曳光軌跡（Rectangular Tracer Ribbon）：依伺服器實彈起點、初速向量、空氣阻力與重力曲率同步步進，呈現真實拋物線曳光。
+ */
+@EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+public final class ClientGunEffectsRenderer {
+
+    private static final int MAX_SHELLS = 72;
+    private static final int MAX_TRACERS = 96;
+    private static final long FLASH_DURATION_NS = 55_000_000L; // 2 幀星芒火光
+    private static final long SHELL_LIFETIME_MS = 6_000L;
+    private static final Random RNG = new Random();
+
+    private static final class MuzzleFlashFx {
+        final Vec3 pos;
+        final Vec3 forward;
+        final long expireNs;
+        final float rollRad;
+        final float scale;
+        final boolean suppressed;
+
+        MuzzleFlashFx(Vec3 pos, Vec3 forward, long expireNs, float rollRad, float scale, boolean suppressed) {
+            this.pos = pos;
+            this.forward = forward;
+            this.expireNs = expireNs;
+            this.rollRad = rollRad;
+            this.scale = scale;
+            this.suppressed = suppressed;
+        }
+    }
+
+    private static final class EjectedShell {
+        final ItemStack stack;
+        final long spawnMs;
+        Vec3 pos;
+        Vec3 prevPos;
+        Vec3 vel;
+        float pitch;
+        float yaw;
+        float spinPitch;
+        float spinYaw;
+        int bounces;
+        boolean asleep;
+
+        EjectedShell(ItemStack stack, Vec3 pos, Vec3 vel) {
+            this.stack = stack;
+            this.spawnMs = System.currentTimeMillis();
+            this.pos = pos;
+            this.prevPos = pos;
+            this.vel = vel;
+            this.pitch = RNG.nextFloat() * 360.0f;
+            this.yaw = RNG.nextFloat() * 360.0f;
+            this.spinPitch = 28.0f + RNG.nextFloat() * 34.0f;
+            this.spinYaw = (RNG.nextBoolean() ? 1f : -1f) * (20.0f + RNG.nextFloat() * 28.0f);
+        }
+    }
+
+    private static final class BulletTracer {
+        Vec3 visualOffset;
+        Vec3 pos;
+        Vec3 prevPos;
+        Vec3 vel;
+        final double gravity;
+        final double airDrag;
+        final int colorRgb;
+        final float length;
+        final float width;
+        int ticksAlive;
+        boolean alive = true;
+
+        BulletTracer(Vec3 visualStart, Vec3 serverOrigin, Vec3 initialVel,
+                     double gravity, double airDrag, int colorRgb, float length, float width) {
+            this.visualOffset = visualStart.subtract(serverOrigin);
+            this.pos = serverOrigin;
+            this.prevPos = serverOrigin;
+            this.vel = initialVel;
+            this.gravity = gravity;
+            this.airDrag = airDrag;
+            this.colorRgb = colorRgb;
+            this.length = Math.max(0.8f, length);
+            this.width = Math.max(0.012f, width);
+        }
+    }
+
+    private static final List<MuzzleFlashFx> FLASHES = new ArrayList<>();
+    private static final List<EjectedShell> SHELLS = new ArrayList<>();
+    private static final List<BulletTracer> TRACERS = new ArrayList<>();
+    private static long lastHeatSmokeTickMs;
+
+    private ClientGunEffectsRenderer() {}
+
+    /** 本機開火瞬間立即觸發槍口 3D 星芒火光（與伺服器彈道封包零延遲銜接）。 */
+    public static void onLocalMuzzleTrigger(Player player, WeaponDefinition def, boolean suppressed) {
+        Minecraft mc = Minecraft.getInstance();
+        if (player == null || mc.level == null) return;
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.sockets().muzzlePos(), 1.0f, firstPerson);
+        Vec3 forward = player.getLookAngle().normalize();
+        synchronized (FLASHES) {
+            FLASHES.add(new MuzzleFlashFx(muzzle, forward, System.nanoTime() + FLASH_DURATION_NS,
+                RNG.nextFloat() * (float) Math.PI, suppressed ? 0.55f : 1.0f, suppressed));
+        }
+        if (suppressed) {
+            mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
+                forward.x * 0.05, 0.012, forward.z * 0.05);
+        }
+    }
+
+    /** 收到伺服器精準彈道向量後，生成 WYSIWYG 長條方柱曳光、3D 物理彈殼與遠距射手火光。 */
+    public static void onServerBulletTrace(S2CBulletTracePacket pkt) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level == null) return;
+
+        Entity shooterEnt = level.getEntity(pkt.shooterEntityId());
+        WeaponDefinition def = GunDefinitionRegistry.getWeapon(pkt.weaponId());
+        WeaponDefinition.WeaponSockets sockets = def != null
+            ? def.sockets()
+            : WeaponDefinition.WeaponSockets.defaultsFor(WeaponCategory.PISTOL, pkt.weaponId());
+
+        boolean isLocal = mc.player != null && pkt.shooterEntityId() == mc.player.getId();
+        boolean firstPersonLocal = isLocal && mc.options.getCameraType().isFirstPerson();
+
+        Vec3 visualMuzzle;
+        if (shooterEnt instanceof Player sp) {
+            visualMuzzle = ClientGunAnim.computeWorldSocket(sp, sockets.muzzlePos(), 1.0f, firstPersonLocal);
+        } else if (shooterEnt instanceof LivingEntity le) {
+            Vec3 eye = le.getEyePosition(1.0f);
+            Vec3 look = le.getLookAngle().normalize();
+            visualMuzzle = eye.add(look.scale(0.65)).add(0, -0.18, 0);
+        } else {
+            visualMuzzle = new Vec3(pkt.originX(), pkt.originY(), pkt.originZ());
+        }
+
+        if (!isLocal && pkt.firstPellet()) {
+            Vec3 fwd = new Vec3(pkt.velX(), pkt.velY(), pkt.velZ()).normalize();
+            synchronized (FLASHES) {
+                FLASHES.add(new MuzzleFlashFx(visualMuzzle, fwd, System.nanoTime() + FLASH_DURATION_NS,
+                    RNG.nextFloat() * (float) Math.PI, pkt.suppressed() ? 0.55f : 0.95f, pkt.suppressed()));
+            }
+        }
+
+        // 1. WYSIWYG 曳光方柱
+        Vec3 serverOrigin = new Vec3(pkt.originX(), pkt.originY(), pkt.originZ());
+        Vec3 initialVel = new Vec3(pkt.velX(), pkt.velY(), pkt.velZ());
+        synchronized (TRACERS) {
+            if (TRACERS.size() >= MAX_TRACERS) TRACERS.remove(0);
+            TRACERS.add(new BulletTracer(
+                visualMuzzle, serverOrigin, initialVel,
+                pkt.gravity(), pkt.airDrag(),
+                pkt.tracerColorRgb(), pkt.tracerLength(), pkt.tracerWidth()
+            ));
+        }
+
+        // 2. 僅在首發彈丸觸發單枚 3D 退殼（霰彈槍多彈丸不重複退多顆殼）
+        if (pkt.firstPellet() && shooterEnt instanceof Player sp) {
+            Vec3 ejectPos = ClientGunAnim.computeWorldSocket(sp, sockets.ejectionPos(), 1.0f, firstPersonLocal);
+            float side = ClientGunAnim.mainHandSide(sp);
+            Vec3 look = sp.getViewVector(1.0f).normalize();
+            Vec3 worldUp = Math.abs(look.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+            Vec3 right = look.cross(worldUp).normalize();
+            Vec3 up = right.cross(look).normalize();
+            WeaponDefinition.Vec3f ev = sockets.ejectionVel();
+            Vec3 worldVel = sp.getDeltaMovement()
+                .add(right.scale(ev.x() * side * (0.85 + RNG.nextDouble() * 0.35)))
+                .add(up.scale(ev.y() * (0.90 + RNG.nextDouble() * 0.25)))
+                .add(look.scale(ev.z()));
+            ItemStack shellStack = resolveShellStack(pkt.shellItemId());
+            synchronized (SHELLS) {
+                if (SHELLS.size() >= MAX_SHELLS) SHELLS.remove(0);
+                SHELLS.add(new EjectedShell(shellStack, ejectPos, worldVel));
+            }
+        }
+    }
+
+    private static ItemStack resolveShellStack(String shellId) {
+        if (shellId != null && !shellId.isBlank()) {
+            Identifier id = shellId.contains(":") ? Identifier.parse(shellId) : Identifier.fromNamespaceAndPath("provinggrounds", shellId);
+            Item found = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            if (found != null) return new ItemStack(found);
+        }
+        return new ItemStack(PGBlocks.SHELL_9MM.get());
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level == null || mc.player == null) {
+            synchronized (FLASHES) { FLASHES.clear(); }
+            synchronized (SHELLS) { SHELLS.clear(); }
+            synchronized (TRACERS) { TRACERS.clear(); }
+            return;
+        }
+
+        // 1. 槍管積熱煙霧（Heat Wisps）：僅本機持槍玩家依 DataComponent 餘熱分級冒煙
+        tickHeatWisps(mc, level);
+
+        // 2. 更新 3D 物理彈殼位置、重力與方塊彈跳
+        long nowMs = System.currentTimeMillis();
+        synchronized (SHELLS) {
+            Iterator<EjectedShell> it = SHELLS.iterator();
+            while (it.hasNext()) {
+                EjectedShell s = it.next();
+                if ((nowMs - s.spawnMs) >= SHELL_LIFETIME_MS) {
+                    it.remove();
+                    continue;
+                }
+                s.prevPos = s.pos;
+                if (s.asleep) continue;
+
+                s.vel = s.vel.scale(0.985).add(0.0, -0.042, 0.0);
+                Vec3 nextPos = s.pos.add(s.vel);
+                BlockHitResult hit = level.clip(new ClipContext(
+                    s.pos, nextPos, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+                if (hit.getType() == HitResult.Type.BLOCK) {
+                    Vec3 n = Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i());
+                    double vn = s.vel.dot(n);
+                    Vec3 reflect = s.vel.subtract(n.scale(2.0 * vn)).scale(0.42);
+                    s.pos = hit.getLocation().add(n.scale(0.025));
+                    s.vel = reflect;
+                    s.spinPitch *= 0.55f;
+                    s.spinYaw *= 0.55f;
+                    if (s.bounces == 0) {
+                        level.playLocalSound(s.pos.x, s.pos.y, s.pos.z,
+                            PgSounds.WEAPON_SHELL_CLINK.get(), SoundSource.PLAYERS,
+                            0.28f, 0.92f + RNG.nextFloat() * 0.18f, false);
+                    }
+                    s.bounces++;
+                    if (s.vel.lengthSqr() < 0.0018 || s.bounces >= 4) {
+                        s.asleep = true;
+                        s.vel = Vec3.ZERO;
+                    }
+                } else {
+                    s.pos = nextPos;
+                    s.pitch += s.spinPitch;
+                    s.yaw += s.spinYaw;
+                }
+            }
+        }
+
+        // 3. 步進曳光彈道（與伺服器 4 子步長、空氣阻力及重力公式完全一致）
+        double dt = 0.25;
+        synchronized (TRACERS) {
+            Iterator<BulletTracer> it = TRACERS.iterator();
+            while (it.hasNext()) {
+                BulletTracer t = it.next();
+                t.prevPos = t.pos;
+                if (!t.alive || t.ticksAlive >= 45) {
+                    it.remove();
+                    continue;
+                }
+                double stepDrag = Math.pow(t.airDrag, dt);
+                for (int sub = 0; sub < 4; sub++) {
+                    Vec3 nextVel = t.vel.scale(stepDrag).add(0.0, -t.gravity * dt, 0.0);
+                    Vec3 end = t.pos.add(nextVel.scale(dt));
+                    BlockHitResult hit = level.clip(new ClipContext(
+                        t.pos, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+                    t.vel = nextVel;
+                    if (hit.getType() == HitResult.Type.BLOCK && !level.getBlockState(hit.getBlockPos()).isAir()) {
+                        t.pos = hit.getLocation();
+                        t.alive = false;
+                        break;
+                    }
+                    t.pos = end;
+                    t.visualOffset = t.visualOffset.scale(0.72);
+                }
+                t.ticksAlive++;
+            }
+        }
+    }
+
+    private static void tickHeatWisps(Minecraft mc, Level level) {
+        Player p = mc.player;
+        if (p == null || !p.isAlive()) return;
+        ItemStack held = p.getMainHandItem();
+        if (!GunDataHelper.isNativeGun(held)) return;
+        float heat = GunDataHelper.getBarrelHeat(held);
+        if (heat <= 0.35f) return;
+
+        long now = System.currentTimeMillis();
+        long interval = heat > 0.70f ? 65L : 150L;
+        if (now - lastHeatSmokeTickMs < interval) return;
+        lastHeatSmokeTickMs = now;
+
+        WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+        WeaponDefinition.WeaponSockets sockets = def != null
+            ? def.sockets()
+            : WeaponDefinition.WeaponSockets.defaultsFor(WeaponCategory.PISTOL, "glock_17");
+        boolean fp = mc.options.getCameraType().isFirstPerson();
+        Vec3 muzzle = ClientGunAnim.computeWorldSocket(p, sockets.muzzlePos(), 1.0f, fp);
+        level.addParticle(heat > 0.70f ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ParticleTypes.SMOKE,
+            muzzle.x, muzzle.y, muzzle.z,
+            (RNG.nextDouble() - 0.5) * 0.006, 0.016 + heat * 0.014, (RNG.nextDouble() - 0.5) * 0.006);
+        if (heat > 0.70f) {
+            Vec3 eject = ClientGunAnim.computeWorldSocket(p, sockets.ejectionPos(), 1.0f, fp);
+            level.addParticle(ParticleTypes.SMOKE, eject.x, eject.y, eject.z,
+                (RNG.nextDouble() - 0.5) * 0.004, 0.018, (RNG.nextDouble() - 0.5) * 0.004);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderLevel(SubmitCustomGeometryEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+
+        float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
+        PoseStack ps = event.getPoseStack();
+
+        // 1. 繪製 3D 物理彈殼（使用 128x128 中空黃銅 shell_9mm 模型，停留最後 1 秒縮小淡出）
+        long nowMs = System.currentTimeMillis();
+        List<EjectedShell> shellSnap;
+        synchronized (SHELLS) {
+            shellSnap = new ArrayList<>(SHELLS);
+        }
+        if (!shellSnap.isEmpty()) {
+            for (EjectedShell s : shellSnap) {
+                long age = nowMs - s.spawnMs;
+                float fadeScale = age > (SHELL_LIFETIME_MS - 900L)
+                    ? Mth.clamp((SHELL_LIFETIME_MS - age) / 900.0f, 0.0f, 1.0f) : 1.0f;
+                if (fadeScale <= 0.02f) continue;
+                Vec3 p = s.prevPos.lerp(s.pos, pt);
+                ps.pushPose();
+                ps.translate(p.x - cam.x, p.y - cam.y, p.z - cam.z);
+                ps.rotate(Axis.YP.rotationDegrees(s.yaw));
+                ps.rotate(Axis.XP.rotationDegrees(s.asleep ? 90.0f : s.pitch));
+                float sc = 0.095f * fadeScale;
+                ps.scale(sc, sc, sc);
+                PgClientCompat.submitItem(s.stack, ItemDisplayContext.FIXED, ps,
+                    event.getSubmitNodeCollector(), LightCoordsUtil.FULL_BRIGHT, 0);
+                ps.popPose();
+            }
+        }
+
+        // 2. 繪製長條方柱型曳光軌跡 + 3D 星芒槍口火光
+        List<BulletTracer> tracerSnap;
+        synchronized (TRACERS) {
+            tracerSnap = new ArrayList<>(TRACERS);
+        }
+        List<MuzzleFlashFx> flashSnap;
+        long nowNs = System.nanoTime();
+        synchronized (FLASHES) {
+            FLASHES.removeIf(f -> nowNs >= f.expireNs);
+            flashSnap = new ArrayList<>(FLASHES);
+        }
+        if (tracerSnap.isEmpty() && flashSnap.isEmpty()) return;
+
+        ps.pushPose();
+        ps.translate(-cam.x, -cam.y, -cam.z);
+        event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.debugQuads(), (pose, vc) -> {
+            Matrix4f m = pose.pose();
+            for (BulletTracer t : tracerSnap) {
+                renderTracerRibbon(vc, m, t, pt);
+            }
+            for (MuzzleFlashFx f : flashSnap) {
+                if (!f.suppressed) renderMuzzleStarburst(vc, m, f, nowNs);
+            }
+        });
+        ps.popPose();
+    }
+
+    /** 繪製發光長條矩型方柱（Oriented Rectangular Prism Ribbon）。 */
+    private static void renderTracerRibbon(VertexConsumer vc, Matrix4f m, BulletTracer t, float pt) {
+        Vec3 head = t.prevPos.lerp(t.pos, pt).add(t.visualOffset);
+        Vec3 dir = t.vel.lengthSqr() > 1e-6 ? t.vel.normalize() : new Vec3(0, 0, 1);
+        Vec3 tail = head.subtract(dir.scale(t.length));
+
+        Vec3 upRef = Math.abs(dir.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 u = dir.cross(upRef).normalize().scale(t.width * 0.5);
+        Vec3 v = dir.cross(u).normalize().scale(t.width * 0.5);
+
+        float r = ((t.colorRgb >> 16) & 255) / 255.0f;
+        float g = ((t.colorRgb >> 8) & 255) / 255.0f;
+        float b = (t.colorRgb & 255) / 255.0f;
+        float alpha = Math.max(0.20f, 0.92f - t.ticksAlive * 0.025f);
+
+        addOrientedBox(vc, m, tail, head, u, v, r, g, b, alpha);
+    }
+
+    private static void renderMuzzleStarburst(VertexConsumer vc, Matrix4f m, MuzzleFlashFx f, long nowNs) {
+        float lifeFrac = Mth.clamp((f.expireNs - nowNs) / (float) FLASH_DURATION_NS, 0.0f, 1.0f);
+        Vec3 dir = f.forward;
+        Vec3 ref = Math.abs(dir.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 rx = dir.cross(ref).normalize();
+        Vec3 ry = dir.cross(rx).normalize();
+
+        double rPetal = (0.14 + 0.08 * lifeFrac) * f.scale;
+        double wPetal = 0.028 * f.scale;
+        // 四向放射星芒片
+        for (int i = 0; i < 4; i++) {
+            double ang = f.rollRad + i * (Math.PI / 4.0);
+            Vec3 arm = rx.scale(Math.cos(ang)).add(ry.scale(Math.sin(ang)));
+            Vec3 perp = dir.scale(wPetal);
+            Vec3 a = f.pos.subtract(arm.scale(rPetal));
+            Vec3 b = f.pos.add(arm.scale(rPetal));
+            addQuad(vc, m, a.subtract(perp), b.subtract(perp), b.add(perp), a.add(perp),
+                1.0f, 0.78f, 0.28f, 0.85f * lifeFrac);
+        }
+        // 高亮白熱核心
+        double core = 0.042 * f.scale;
+        CuboidRenderUtil.addCuboidBox(vc, m,
+            f.pos.x - core, f.pos.y - core, f.pos.z - core,
+            f.pos.x + core, f.pos.y + core, f.pos.z + core,
+            1.0f, 0.97f, 0.82f, 0.95f * lifeFrac);
+    }
+
+    private static void addOrientedBox(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 u, Vec3 v,
+                                       float r, float g, float b, float a) {
+        Vec3 a0 = p0.subtract(u).subtract(v);
+        Vec3 b0 = p0.add(u).subtract(v);
+        Vec3 c0 = p0.add(u).add(v);
+        Vec3 d0 = p0.subtract(u).add(v);
+
+        Vec3 a1 = p1.subtract(u).subtract(v);
+        Vec3 b1 = p1.add(u).subtract(v);
+        Vec3 c1 = p1.add(u).add(v);
+        Vec3 d1 = p1.subtract(u).add(v);
+
+        addQuad(vc, m, a0, b0, b1, a1, r, g, b, a);
+        addQuad(vc, m, b0, c0, c1, b1, r, g, b, a);
+        addQuad(vc, m, c0, d0, d1, c1, r, g, b, a);
+        addQuad(vc, m, d0, a0, a1, d1, r, g, b, a);
+    }
+
+    private static void addQuad(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
+                                float r, float g, float b, float a) {
+        vc.addVertex(m, (float) p0.x, (float) p0.y, (float) p0.z).setColor(r, g, b, a);
+        vc.addVertex(m, (float) p1.x, (float) p1.y, (float) p1.z).setColor(r, g, b, a);
+        vc.addVertex(m, (float) p2.x, (float) p2.y, (float) p2.z).setColor(r, g, b, a);
+        vc.addVertex(m, (float) p3.x, (float) p3.y, (float) p3.z).setColor(r, g, b, a);
+    }
+}

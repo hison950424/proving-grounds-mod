@@ -1,6 +1,110 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "provinggrounds:item/pg_scope"
+    "type": "minecraft:range_dispatch",
+    "property": "provinggrounds:attachment_id",
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "provinggrounds:item/pg_scope"
+    },
+    "entries": [
+      {
+        "threshold": 0.0,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_angled_grip"
+        }
+      },
+      {
+        "threshold": 0.09,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_compensator"
+        }
+      },
+      {
+        "threshold": 0.19,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_drum_mag"
+        }
+      },
+      {
+        "threshold": 0.29,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_extended_mag"
+        }
+      },
+      {
+        "threshold": 0.39,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_laser_sight"
+        }
+      },
+      {
+        "threshold": 0.49,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_lightweight_stock"
+        }
+      },
+      {
+        "threshold": 0.59,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_precision_mag"
+        }
+      },
+      {
+        "threshold": 0.69,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_red_dot"
+        }
+      },
+      {
+        "threshold": 0.79,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_scope_2x"
+        }
+      },
+      {
+        "threshold": 0.89,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_scope_4x"
+        }
+      },
+      {
+        "threshold": 0.99,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_scope_8x"
+        }
+      },
+      {
+        "threshold": 1.09,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_suppressor"
+        }
+      },
+      {
+        "threshold": 1.19,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_tactical_stock"
+        }
+      },
+      {
+        "threshold": 1.29,
+        "model": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/pg_att_vertical_grip"
+        }
+      }
+    ]
   }
 }

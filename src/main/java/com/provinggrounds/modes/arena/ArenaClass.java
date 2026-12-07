@@ -127,7 +127,7 @@ public enum ArenaClass {
         private Kits() {}
 
         /** 團隊死鬥、佔點的初始手槍（所有職業相同；商店不販售，避免跟免費的重複）。 */
-        public static final String STARTER_PISTOL = "provinggrounds:glock19";
+        public static final String STARTER_PISTOL = "provinggrounds:glock_17";
 
         /** 團隊模式補品（計畫書 10）：兩個原生 AI-2 急救包。 */
         public static final String AI2_MEDKIT = "provinggrounds:ai2";

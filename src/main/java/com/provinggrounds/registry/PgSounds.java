@@ -24,7 +24,15 @@ public final class PgSounds {
 
     private static final Map<String, DeferredHolder<SoundEvent, SoundEvent>> ALL = new LinkedHashMap<>();
 
-    // 槍械射擊、消音、換彈與開鏡命中
+    // 槍械射擊（8 把獨立武器音軌 ＋ 分類回退）、消音、換彈、雷射開關、配件與開鏡命中
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M4A1_FIRE       = reg("weapon.m4a1_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_AKM_FIRE        = reg("weapon.akm_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_MP5_FIRE        = reg("weapon.mp5_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_VECTOR_FIRE     = reg("weapon.vector_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_MK14_FIRE       = reg("weapon.mk14_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_AWM_FIRE        = reg("weapon.awm_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M870_FIRE       = reg("weapon.m870_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_GLOCK19_FIRE    = reg("weapon.glock19_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RIFLE_FIRE      = reg("weapon.rifle_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SMG_FIRE        = reg("weapon.smg_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SNIPER_FIRE     = reg("weapon.sniper_fire");
@@ -32,14 +40,23 @@ public final class PgSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SHOTGUN_FIRE    = reg("weapon.shotgun_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_PISTOL_FIRE     = reg("weapon.pistol_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SUPPRESSED_FIRE = reg("weapon.suppressed_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_DRY_FIRE        = reg("weapon.dry_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_TACTICAL = reg("weapon.reload_tactical");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_EMPTY    = reg("weapon.reload_empty");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_COMPLETE = reg("weapon.reload_complete");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_IN          = reg("weapon.ads_in");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_OUT         = reg("weapon.ads_out");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_FIRE_MODE       = reg("weapon.fire_mode");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_LASER_TOGGLE    = reg("weapon.laser_toggle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ATTACH_EQUIP    = reg("weapon.attach_equip");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ATTACH_DETACH   = reg("weapon.attach_detach");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_HIT_BODY        = reg("weapon.hit_body");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_HIT_HEADSHOT    = reg("weapon.hit_headshot");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SHELL_CLINK     = reg("weapon.shell_clink");
+
+    // 介面點擊回饋
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_BUTTON_CLICK        = reg("ui.button_click");
+    public static final DeferredHolder<SoundEvent, SoundEvent> UI_BUTTON_DENY         = reg("ui.button_deny");
 
     // 投擲物拔銷、丟出與引爆
     public static final DeferredHolder<SoundEvent, SoundEvent> THROWABLE_PIN_PULL     = reg("throwable.pin_pull");

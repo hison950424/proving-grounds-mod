@@ -149,6 +149,9 @@ public final class GunCompat {
                 out.add(net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, w.id()));
             }
         }
+        if (out.isEmpty() && com.provinggrounds.gun.GunDefinitionRegistry.getWeapon("glock_17") != null) {
+            out.add(net.minecraft.resources.Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "glock_17"));
+        }
         return out;
     }
 

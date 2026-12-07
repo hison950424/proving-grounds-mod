@@ -8,6 +8,7 @@ import com.provinggrounds.gun.PgAttachmentItem;
 import com.provinggrounds.gun.PgAttachmentService;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.network.C2SAttachActionPacket;
+import com.provinggrounds.network.C2SToggleLaserPacket;
 import com.provinggrounds.network.PGNetwork;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -101,6 +102,13 @@ public class PgAttachmentScreen extends Screen {
                 ? Component.translatable("item.provinggrounds.attachment." + installedId).getString()
                 : "空槽位";
             gfx.text(font, valName, bx + 6, by + 15, installedId != null ? 0xFF4ADE80 : 0xFF64748B, false);
+            if (slot == AttachmentSlot.GRIP && "laser_sight".equals(installedId)) {
+                boolean on = GunDataHelper.isLaserEnabled(gun);
+                int tx = bx + bw - 54, ty = by + 4, tw = 50, th = 20;
+                boolean tHover = inside(mouseX, mouseY, tx, ty, tw, th);
+                gfx.fill(tx, ty, tx + tw, ty + th, on ? (tHover ? 0xFF7F1D1D : 0xFF991B1B) : (tHover ? 0xFF334155 : 0xFF1E293B));
+                gfx.text(font, on ? "雷射 開" : "雷射 關", tx + 6, ty + 6, on ? 0xFFFCA5A5 : 0xFF94A3B8, false);
+            }
         }
 
         // 右側背包相容配件清單
@@ -139,8 +147,13 @@ public class PgAttachmentScreen extends Screen {
         for (int i = 0; i < slots.length; i++) {
             int bx = left + 10;
             int by = top + 48 + i * 33;
+            String installed = GunDataHelper.getAttachment(gun, slots[i]);
+            if (slots[i] == AttachmentSlot.GRIP && "laser_sight".equals(installed)
+                    && inside(mouseX, mouseY, bx + 160 - 54, by + 4, 50, 20)) {
+                PGNetwork.sendToServer(new C2SToggleLaserPacket());
+                return true;
+            }
             if (inside(mouseX, mouseY, bx, by, 160, 28)) {
-                String installed = GunDataHelper.getAttachment(gun, slots[i]);
                 if (installed != null) {
                     PGNetwork.sendToServer(new C2SAttachActionPacket(PgAttachmentService.ACTION_DETACH, slots[i].ordinal(), -1));
                     return true;

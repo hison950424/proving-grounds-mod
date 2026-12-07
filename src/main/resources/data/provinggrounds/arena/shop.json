@@ -13,76 +13,13 @@
  ],
  "items": [
   {
-   "id": "glock19",
-   "name": "Glock 19 戰術手槍",
+   "id": "glock_17",
+   "name": "Glock 17 戰術手槍",
    "price": 90,
    "free": 81,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"glock19\",Ammo:15,FireMode:\"SEMI\"}}",
+   "item": "provinggrounds:glock_17",
    "count": 1,
    "cat": "手槍"
-  },
-  {
-   "id": "mp5",
-   "name": "MP5 衝鋒槍",
-   "price": 260,
-   "free": 234,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"mp5\",Ammo:30,FireMode:\"AUTO\"}}",
-   "count": 1,
-   "cat": "衝鋒槍"
-  },
-  {
-   "id": "vector",
-   "name": "Vector 高速衝鋒槍",
-   "price": 320,
-   "free": 288,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"vector\",Ammo:25,FireMode:\"AUTO\"}}",
-   "count": 1,
-   "cat": "衝鋒槍"
-  },
-  {
-   "id": "m870",
-   "name": "M870 戰術霰彈槍",
-   "price": 290,
-   "free": 261,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"m870\",Ammo:8,FireMode:\"SEMI\"}}",
-   "count": 1,
-   "cat": "散彈槍"
-  },
-  {
-   "id": "m4a1",
-   "name": "M4A1 戰術卡賓步槍",
-   "price": 420,
-   "free": 378,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"m4a1\",Ammo:30,FireMode:\"AUTO\"}}",
-   "count": 1,
-   "cat": "步槍"
-  },
-  {
-   "id": "akm",
-   "name": "AKM 突擊步槍",
-   "price": 450,
-   "free": 405,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"akm\",Ammo:30,FireMode:\"AUTO\"}}",
-   "count": 1,
-   "cat": "步槍"
-  },
-  {
-   "id": "mk14_ebr",
-   "name": "Mk14 EBR 精確射手步槍",
-   "price": 560,
-   "free": 504,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"mk14_ebr\",Ammo:20,FireMode:\"SEMI\"}}",
-   "count": 1,
-   "cat": "步槍"
-  },
-  {
-   "id": "awm",
-   "name": "AWM 栓動狙擊步槍",
-   "price": 750,
-   "free": 675,
-   "item": "provinggrounds:pg_gun{PgGun:{GunId:\"awm\",Ammo:5,FireMode:\"SEMI\"}}",
-   "count": 1,
-   "cat": "狙擊槍"
   },
   {
    "id": "red_dot",

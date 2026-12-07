@@ -1,0 +1,72 @@
+{
+  "id": "glock_17",
+  "category": "PISTOL",
+  "ammo_type": "light_ammo",
+  "base_damage": 5.0,
+  "headshot_multiplier": 1.75,
+  "pellet_count": 1,
+  "rpm": 450,
+  "fire_modes": [
+    "SEMI",
+    "AUTO"
+  ],
+  "magazine_size": 17,
+  "tactical_reload_ticks": 26,
+  "empty_reload_ticks": 38,
+  "ads_ticks": 3,
+  "muzzle_velocity": 6.5,
+  "gravity": 0.032,
+  "hip_spread": 1.85,
+  "ads_spread": 0.25,
+  "recoil_pitch": 0.90,
+  "recoil_yaw": 0.32,
+  "sockets": {
+    "muzzle_pos": [0.0, 0.145, -0.48],
+    "ejection_pos": [0.045, 0.165, -0.10],
+    "ejection_vel": [0.16, 0.14, 0.03],
+    "main_hand_grip": [0.045, -0.095, 0.11],
+    "off_hand_hold": [0.015, -0.115, 0.09],
+    "ads_eye_offset": [0.0, 0.165, 0.0],
+    "canted_angle_deg": 28.0,
+    "mag_item_id": "glock_17_mag",
+    "empty_mag_item_id": "glock_17_mag_empty",
+    "ammo_item_id": "ammo_9mm",
+    "shell_item_id": "shell_9mm"
+  },
+  "animation_profile": {
+    "draw_ticks": 8,
+    "chamber_cycle_ticks": 12,
+    "bolt_cycle_ticks": 12,
+    "recoil_stiffness": 28.0,
+    "recoil_damping": 19.0,
+    "slide_back_z": 0.14,
+    "uses_slide_lock": true,
+    "requires_bolt_cycle": false
+  },
+  "ballistics_profile": {
+    "air_drag": 0.992,
+    "canted_spread_multiplier": 0.75,
+    "tracer_color": "#FFE484",
+    "tracer_length": 2.6,
+    "tracer_width": 0.026,
+    "heat_per_shot": 0.068,
+    "suppressed_heat_factor": 1.45,
+    "heat_cool_per_sec": 0.24
+  },
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [
+      "laser_sight"
+    ],
+    "MAGAZINE": [
+      "extended_mag"
+    ],
+    "STOCK": []
+  }
+}

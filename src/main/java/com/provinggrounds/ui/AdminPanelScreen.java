@@ -199,7 +199,7 @@ public class AdminPanelScreen extends Screen {
             ? "all:" + mask
             : info.brMaps().get(Math.min(selectedMapIdx, info.brMaps().size() - 1)).id() + ":" + mask;
         String regenLabel = selectedMapIdx < 0
-            ? "重製全部 5 張圖（先刪後建）"
+            ? "重製全部 " + info.brMaps().size() + " 張圖（先刪後建）"
             : "重製 #" + currentMapId() + " 選定區域（先刪後建）";
         addBtn(x, y, w, 20, regenLabel, true, hasSelection, () -> exec("br_regen_layers", targetArg));
 
@@ -617,7 +617,7 @@ public class AdminPanelScreen extends Screen {
                     g.fill(listX + 2, ry, listX + listW - 2, ry + 22, ROW_HOV);
                 }
                 if (isAll) {
-                    g.text(font, "全部 5 張預設地圖", listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
+                    g.text(font, "全部 " + info.brMaps().size() + " 張地圖", listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
                     g.text(font, "依序批次重製", listX + 8, ry + 13, DIM, false);
                 } else {
                     MapPickPacket.Entry m = info.brMaps().get(i);
@@ -628,6 +628,18 @@ public class AdminPanelScreen extends Screen {
             }
         }
         g.disableScissor();
+        if (!info.brMaps().isEmpty()) {
+            int totalH = (info.brMaps().size() + 1) * 24;
+            int viewH = Math.max(1, bodyBottom - (bodyTop + 20));
+            if (totalH > viewH) {
+                int barH = Math.max(10, viewH * viewH / totalH);
+                int maxScroll = Math.max(1, totalH - viewH);
+                int clamped = Math.max(0, Math.min(maxScroll, mapScroll));
+                int barY = bodyTop + 19 + (viewH - barH) * clamped / maxScroll;
+                g.fill(listX + listW - 3, bodyTop + 19, listX + listW - 1, bodyBottom - 2, 0x30FFFFFF);
+                g.fill(listX + listW - 3, barY, listX + listW - 1, barY + barH, ACCENT);
+            }
+        }
 
         g.fill(rightX - 1, bodyTop - 1, rightX + rightW + 1, bodyBottom + 1, BORDER);
         g.fill(rightX, bodyTop, rightX + rightW, bodyBottom, PANEL);

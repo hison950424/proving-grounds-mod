@@ -9,9 +9,11 @@ import com.provinggrounds.events.FriendlyFireEvents;
 import com.provinggrounds.modes.arena.ArenaManager;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.S2CHitMarkerPacket;
+import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.special.Plan9Specials;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -122,10 +124,21 @@ public final class PgBulletBallistics {
     public static double computeSpreadDeg(WeaponDefinition def, WeaponDefinition.EffectiveStats stats,
                                           boolean ads, boolean crouching, boolean prone,
                                           boolean sprinting, boolean airborne, boolean sliding) {
+        return computeSpreadDeg(def, stats, ads, crouching, prone, sprinting, airborne, sliding, false);
+    }
+
+    /** 依開鏡、戰術身法與戰術紅外線狀態計算即時散布角（度）：
+     *  - 非開鏡下蹲進入戰術側傾（Canted Stance），腰射散布降低 25%（預設 0.75）。
+     *  - 開啟雷射時跑射散布懲罰再降低 15%。
+     */
+    public static double computeSpreadDeg(WeaponDefinition def, WeaponDefinition.EffectiveStats stats,
+                                          boolean ads, boolean crouching, boolean prone,
+                                          boolean sprinting, boolean airborne, boolean sliding,
+                                          boolean laserActive) {
         double spread = ads ? stats.adsSpread() : stats.hipSpread();
         if (prone) spread *= 0.65;
-        else if (crouching) spread *= 0.80;
-        if (sprinting) spread *= 1.45;
+        else if (crouching) spread *= (!ads ? def.ballisticsProfile().cantedSpreadMultiplier() : 0.80);
+        if (sprinting) spread *= (laserActive ? 1.45 * 0.85 : 1.45);
         if (airborne) spread *= 1.85;
         if (sliding) spread *= 1.25;
         return Math.max(0.01, spread);
@@ -153,13 +166,35 @@ public final class PgBulletBallistics {
 
     public static void fireShot(ServerLevel level, LivingEntity shooter, WeaponDefinition def,
                                 Vec3 origin, Vec3 aimDir, double spreadDeg) {
+        fireShot(level, shooter, def, origin, aimDir, spreadDeg, false, 0.0f);
+    }
+
+    public static void fireShot(ServerLevel level, LivingEntity shooter, WeaponDefinition def,
+                                Vec3 origin, Vec3 aimDir, double spreadDeg,
+                                boolean suppressed, float barrelHeat) {
         int pellets = Math.max(1, def.pelletCount());
         double speed = def.muzzleVelocity();
+        WeaponDefinition.BallisticsHeatProfile profile = def.ballisticsProfile();
+        String shellId = def.sockets().shellItemId();
         for (int i = 0; i < pellets; i++) {
             Vec3 pelletDir = applyConeSpread(aimDir, spreadDeg, RNG);
-            BulletTrack track = new BulletTrack(level, shooter.getUUID(), def, origin, pelletDir.scale(speed));
+            Vec3 initialVel = pelletDir.scale(speed);
+            BulletTrack track = new BulletTrack(level, shooter.getUUID(), def, origin, initialVel);
             if (advanceOneTick(track, shooter)) {
                 ACTIVE.add(track);
+            }
+            com.provinggrounds.network.S2CBulletTracePacket pkt = new com.provinggrounds.network.S2CBulletTracePacket(
+                shooter.getId(), def.id(), shellId,
+                origin.x, origin.y, origin.z,
+                initialVel.x, initialVel.y, initialVel.z,
+                def.gravity(), profile.airDrag(),
+                profile.tracerColorRgb(), profile.tracerLength(), profile.tracerWidth(),
+                suppressed, i == 0, barrelHeat
+            );
+            for (ServerPlayer viewer : level.players()) {
+                if (viewer.distanceToSqr(origin) <= 96.0 * 96.0) {
+                    PGNetwork.sendTo(viewer, pkt);
+                }
             }
         }
     }
@@ -187,11 +222,12 @@ public final class PgBulletBallistics {
         return ent instanceof LivingEntity le ? le : null;
     }
 
-    /** 推進 1 tick（分 4 個子步長）；回傳 true 代表子彈繼續飛行。 */
+    /** 推進 1 tick（分 4 個子步長，套用空氣阻力與重力下墜）；回傳 true 代表子彈繼續飛行。 */
     private static boolean advanceOneTick(BulletTrack track, @Nullable LivingEntity shooter) {
         double dt = 1.0 / SUBSTEPS_PER_TICK;
+        double stepDrag = Math.pow(track.def.ballisticsProfile().airDrag(), dt);
         for (int s = 0; s < SUBSTEPS_PER_TICK; s++) {
-            Vec3 nextVel = track.vel.add(0, -track.def.gravity() * dt, 0);
+            Vec3 nextVel = track.vel.scale(stepDrag).add(0, -track.def.gravity() * dt, 0);
             Vec3 stepStart = track.pos;
             Vec3 stepEnd = stepStart.add(nextVel.scale(dt));
 
@@ -243,7 +279,7 @@ public final class PgBulletBallistics {
                 BlockLedger.get(level.getServer()).recordGlass(level, bp, bs);
                 ArenaManager.onGlassBroken(level, bp, bs);
                 level.destroyBlock(bp, false, shooter);
-                level.playSound(null, bp, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.85f, 1.0f);
+                level.playSound(null, bp, PgSounds.GLASS_SHATTER.get(), SoundSource.BLOCKS, 0.90f, 1.0f);
                 cursor = hit.getLocation().add(unit.scale(0.08));
                 if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end);
                 continue;

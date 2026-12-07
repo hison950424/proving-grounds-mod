@@ -1,8 +1,10 @@
 package com.provinggrounds.gun;
 
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.registry.PgSounds;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -69,7 +71,7 @@ public final class PgAttachmentService {
 
         refundOverflowAmmoIfNeeded(player, gun, def);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-            SoundEvents.IRON_DOOR_OPEN, SoundSource.PLAYERS, 0.50f, 1.75f);
+            PgSounds.WEAPON_ATTACH_EQUIP.get(), SoundSource.PLAYERS, 0.70f, 1.0f);
     }
 
     private static void detachSlot(ServerPlayer player, ItemStack gun, WeaponDefinition def, AttachmentSlot slot) {
@@ -82,7 +84,21 @@ public final class PgAttachmentService {
         refundOverflowAmmoIfNeeded(player, gun, def);
 
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-            SoundEvents.IRON_DOOR_CLOSE, SoundSource.PLAYERS, 0.45f, 1.65f);
+            PgSounds.WEAPON_ATTACH_DETACH.get(), SoundSource.PLAYERS, 0.65f, 1.0f);
+    }
+
+    /** 切換手持槍械已安裝戰術紅外線（laser_sight）的開關並同步 Data Component。 */
+    public static void toggleLaser(@Nullable ServerPlayer player) {
+        if (player == null || !player.isAlive() || player.isSpectator()) return;
+        ItemStack gun = player.getMainHandItem();
+        if (!GunDataHelper.isNativeGun(gun) || !GunDataHelper.hasLaserSight(gun)) return;
+        boolean enabled = GunDataHelper.toggleLaser(gun);
+        player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
+            PgSounds.WEAPON_LASER_TOGGLE.get(), SoundSource.PLAYERS, 0.55f, enabled ? 1.08f : 0.92f);
+        player.sendOverlayMessage(
+            Component.literal("戰術紅外線：" + (enabled ? "開啟" : "關閉"))
+                .withStyle(enabled ? ChatFormatting.RED : ChatFormatting.GRAY)
+        );
     }
 
     private static void refundOverflowAmmoIfNeeded(ServerPlayer player, ItemStack gun, WeaponDefinition def) {

@@ -15,6 +15,7 @@ import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.network.C2SSetAdsPacket;
 import com.provinggrounds.network.C2SStartReloadPacket;
 import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialRegistry;
 import net.minecraft.client.KeyMapping;
@@ -59,8 +60,13 @@ public final class ClientGunHudAndAds {
     private static boolean prevServerAdsSent;
     private static long lastAdsRefreshMs;
     private static long lastRenderNs;
+    private static float crosshairBloom;
 
     private ClientGunHudAndAds() {}
+
+    public static void onShotFired(double recoilPitch) {
+        crosshairBloom = Math.min(4.2f, crosshairBloom + (float) Math.max(0.45, recoilPitch * 0.55));
+    }
 
     public static void requestReloadFromTrigger() {
         Minecraft mc = Minecraft.getInstance();
@@ -110,9 +116,13 @@ public final class ClientGunHudAndAds {
             && !ActionLock.blocksActions(player)
             && !DiveLock.weaponsLocked(player)
             && !GunDataHelper.isReloading(held)
+            && !GunDataHelper.isCycling(held)
             && !player.hasEffect(SpecialRegistry.NO_ADS);
 
         long nowMs = System.currentTimeMillis();
+        if (wantAds != prevServerAdsSent) {
+            player.playSound(wantAds ? PgSounds.WEAPON_ADS_IN.get() : PgSounds.WEAPON_ADS_OUT.get(), 0.42f, 1.0f);
+        }
         if (wantAds != prevServerAdsSent || (wantAds && (nowMs - lastAdsRefreshMs) >= 150L)) {
             prevServerAdsSent = wantAds;
             lastAdsRefreshMs = nowMs;
@@ -120,6 +130,7 @@ public final class ClientGunHudAndAds {
         }
         if (!holdsGun) {
             adsSmooth = 0f;
+            crosshairBloom = 0f;
             PgWeaponRuntime.setClientAdsProgress(0f);
         }
     }
@@ -146,6 +157,9 @@ public final class ClientGunHudAndAds {
             adsSmooth = Math.min(target, adsSmooth + speed * (float) dtSec);
         } else if (adsSmooth > target) {
             adsSmooth = Math.max(target, adsSmooth - speed * (float) dtSec);
+        }
+        if (crosshairBloom > 0f) {
+            crosshairBloom = Math.max(0f, crosshairBloom - (float) (dtSec * 6.5));
         }
         PgWeaponRuntime.setClientAdsProgress(adsSmooth);
     }
@@ -187,6 +201,7 @@ public final class ClientGunHudAndAds {
 
     private static void renderDynamicCrosshair(GuiGraphicsExtractor gfx, Player player, WeaponDefinition def,
                                                WeaponDefinition.EffectiveStats stats, int sw, int sh) {
+        ItemStack held = player.getMainHandItem();
         double spreadDeg = PgBulletBallistics.computeSpreadDeg(
             def, stats,
             adsSmooth > 0.4f,
@@ -194,27 +209,10 @@ public final class ClientGunHudAndAds {
             ClientProneData.isProne(player.getUUID()),
             player.isSprinting(),
             !player.onGround(),
-            WallClimb.isSliding(player)
+            WallClimb.isSliding(player),
+            GunDataHelper.isLaserActive(held)
         );
-        int gap = Mth.clamp((int) Math.round(4.0 + spreadDeg * 4.5), 3, 28);
-        int len = 5;
-        int cx = sw / 2;
-        int cy = sh / 2;
-        int col = 0xE6FFFFFF;
-        int outline = 0x99000000;
-
-        // 中心小點
-        gfx.fill(cx - 1, cy - 1, cx + 1, cy + 1, col);
-        // 上下左右四刻度
-        fillOutlined(gfx, cx, cy - gap - len, cx + 1, cy - gap, col, outline);
-        fillOutlined(gfx, cx, cy + gap + 1, cx + 1, cy + gap + 1 + len, col, outline);
-        fillOutlined(gfx, cx - gap - len, cy, cx - gap, cy + 1, col, outline);
-        fillOutlined(gfx, cx + gap + 1, cy, cx + gap + 1 + len, cy + 1, col, outline);
-    }
-
-    private static void fillOutlined(GuiGraphicsExtractor gfx, int x0, int y0, int x1, int y1, int col, int outline) {
-        gfx.fill(x0 - 1, y0 - 1, x1 + 1, y1 + 1, outline);
-        gfx.fill(x0, y0, x1, y1, col);
+        CrosshairConfig.renderAt(gfx, sw / 2, sh / 2, spreadDeg, crosshairBloom, CrosshairConfig.get());
     }
 
     private static void renderHighPowerScopeMask(GuiGraphicsExtractor gfx, int sw, int sh, float alphaFrac) {
@@ -246,46 +244,61 @@ public final class ClientGunHudAndAds {
     private static void renderWeaponStatusPanel(GuiGraphicsExtractor gfx, Font font, Player player, ItemStack held,
                                                 WeaponDefinition def, WeaponDefinition.EffectiveStats stats, int sw, int sh) {
         int ammo = GunDataHelper.getAmmoCount(held);
-        int maxMag = stats.magazineSize();
+        int maxMag = Math.max(1, stats.magazineSize());
         int reserve = PgReloadManager.countReserveAmmo(player.getInventory(), def.ammoType());
         FireMode mode = GunDataHelper.getFireMode(held);
         if (mode == null) mode = def.defaultFireMode();
         boolean reloading = GunDataHelper.isReloading(held);
+        boolean cycling = !reloading && GunDataHelper.isCycling(held);
+        boolean showBar = reloading || cycling;
 
         int boxW = 148;
-        int boxH = reloading ? 48 : 36;
+        int boxH = showBar ? 48 : 36;
         int x = sw - boxW - 10;
         int y = sh - boxH - 10;
 
-        gfx.fill(x, y, x + boxW, y + boxH, 0xD80F141E);
-        gfx.fill(x, y, x + boxW, y + 1, 0x8038BDF8);
-        gfx.fill(x, y, x + 2, y + boxH, 0xFF38BDF8);
+        // 低對比霧面半透明背景，無厚重刺眼亮框
+        gfx.fill(x, y, x + boxW, y + boxH, 0x5510141A);
 
+        int textSoft = 0xE6F0F4F8;
+        int textDim = 0xB8C4CFD9;
         String name = held.getHoverName().getString();
         if (font.width(name) > boxW - 12) {
             name = font.plainSubstrByWidth(name, boxW - 16) + "..";
         }
-        gfx.text(font, name, x + 6, y + 4, 0xFFE2E8F0, false);
+        gfx.text(font, name, x + 6, y + 4, textSoft, false);
 
-        int ammoColor = ammo == 0 ? 0xFFEF4444 : (ammo <= Math.max(1, maxMag / 4) ? 0xFFFACC15 : 0xFFFFFFFF);
-        String ammoText = ammo + " / " + reserve;
-        gfx.text(font, ammoText, x + 6, y + 16, ammoColor, false);
+        // 僅當彈匣存量低於上限 10%（含 0 發）時，當前彈數才亮起警告紅光；其餘維持柔和白灰文字
+        boolean lowAmmo = ammo == 0 || (ammo * 10 < maxMag);
+        String curStr = String.valueOf(ammo);
+        String resStr = " / " + reserve;
+        gfx.text(font, curStr, x + 6, y + 16, lowAmmo ? 0xFFFF3838 : textSoft, false);
+        gfx.text(font, resStr, x + 6 + font.width(curStr), y + 16, textDim, false);
 
         String modeTag = "[" + mode.zhLabel + "]";
         int modeW = font.width(modeTag);
-        gfx.text(font, modeTag, x + boxW - modeW - 6, y + 16, 0xFF38BDF8, false);
+        gfx.text(font, modeTag, x + boxW - modeW - 6, y + 16, textDim, false);
 
-        if (reloading) {
-            int rem = GunDataHelper.getReloadRemainingTicks(held);
-            int total = Math.max(1, GunDataHelper.getReloadTotalTicks(held));
+        if (GunDataHelper.hasLaserSight(held) && !showBar) {
+            boolean laserOn = GunDataHelper.isLaserEnabled(held);
+            String lTag = laserOn ? "[IR 開]" : "[IR 關]";
+            int lw = font.width(lTag);
+            gfx.text(font, lTag, x + boxW - modeW - lw - 10, y + 16, laserOn ? 0xFFE66868 : 0x998492A4, false);
+        }
+
+        if (showBar) {
+            int rem = reloading ? GunDataHelper.getReloadRemainingTicks(held) : GunDataHelper.getCycleRemainingTicks(held);
+            int total = Math.max(1, reloading ? GunDataHelper.getReloadTotalTicks(held) : GunDataHelper.getCycleTotalTicks(held));
             float pct = Mth.clamp(1.0f - (rem / (float) total), 0.0f, 1.0f);
-            String label = GunDataHelper.isEmptyReload(held) ? "空倉換彈..." : "戰術換彈...";
-            gfx.text(font, label, x + 6, y + 29, 0xFFFACC15, false);
+            String label = reloading
+                ? (GunDataHelper.isEmptyReload(held) ? "空倉換彈..." : "戰術換彈...")
+                : (def.animationProfile().requiresBoltCycle() ? "拉栓上膛..." : "上膛中...");
+            gfx.text(font, label, x + 6, y + 29, textSoft, false);
             int barX = x + 6;
             int barY = y + 40;
             int barW = boxW - 12;
-            gfx.fill(barX, barY, barX + barW, barY + 3, 0xFF1E293B);
-            gfx.fill(barX, barY, barX + Math.round(barW * pct), barY + 3, 0xFFFACC15);
+            gfx.fill(barX, barY, barX + barW, barY + 2, 0x40FFFFFF);
+            gfx.fill(barX, barY, barX + Math.round(barW * pct), barY + 2, 0xE6F0F4F8);
         }
     }
 }

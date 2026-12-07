@@ -168,18 +168,25 @@ public final class ClientForgeEvents {
         }
     }
 
-    /** 第一人稱使用護甲電池：將手持電池舉向鏡頭側邊（頭部旁），並於階段 2 加入微幅電弧振動。 */
+    /** 第一人稱使用護甲電池與原生槍械持槍／切槍／開鏡／後座位移／雙軌換彈姿勢動畫。 */
     @SubscribeEvent
     public static void onRenderHand(net.neoforged.neoforge.client.event.RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || !mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
+        if (mc.player == null) return;
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
-        if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
-        int elapsed = stack.getUseDuration(mc.player) - mc.player.getUseItemRemainingTicks();
-        float lift = Math.min(1.0f, Math.max(0.0f, (elapsed + event.getPartialTick()) / 10.0f));
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
+                && com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
+            ClientGunAnim.onRenderMainHand(event, mc.player);
+            return;
+        }
         float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
             == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
         com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();
+
+        if (!mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
+        if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
+        int elapsed = stack.getUseDuration(mc.player) - mc.player.getUseItemRemainingTicks();
+        float lift = Math.min(1.0f, Math.max(0.0f, (elapsed + event.getPartialTick()) / 10.0f));
         float pulse = elapsed >= com.provinggrounds.item.ArmorBatteryItem.PHASE1_TICKS
             ? (float) Math.sin((elapsed + event.getPartialTick()) * 1.4f) * 0.015f : 0f;
         pose.translate(side * (-0.12f * lift) + pulse, 0.24f * lift + pulse * 0.5f, -0.10f * lift);

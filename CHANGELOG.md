@@ -2,6 +2,41 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.0（2026-12-07 更新）
+
+**Master Weapon Template 單一資料驅動槍械架構、128x128 寫實貼圖重繪、物理雙手與 3D 實景特效里程碑（Minecraft 26.3）。**
+
+- **Master Weapon Template 與防切槍取消上膛狀態機：**
+  - `WeaponDefinition` 與 `GunDefinitionRegistry` 新增純資料驅動 `WeaponSockets`（`muzzle_pos`、`ejection_pos`、`ejection_vel`、`main_hand_grip`、`off_hand_hold`、`ads_eye_offset`、`canted_angle_deg` 與彈匣/彈藥/彈殼 ID）、`AnimationProfile` 與 `BallisticsHeatProfile`（零單槍硬編碼），並以 `glock_17` 作為基準範例。
+  - `PgDataComponents.GunState` 與 `PgReloadManager` 實作持久化 `chambered` / `needsBoltCycle` / `barrelHeat`：空倉換彈直到 100% 完成才設定 `chambered = true`；中途切槍保留未完成標記，切回強制接續補上膛／拉栓動作後方可開火。
+- **128x128 Glock 17 四件組與全道具寫實貼圖升級：**
+  - `scripts/generate_gun_models.py` 產出 61 零件、`128x128` UV 圖集 `glock_17.bbmodel` 及 `glock_17_mag`、`glock_17_mag_empty`、`ammo_9mm`、`shell_9mm` 完整模型與物品註冊；`scripts/upgrade_textures_128.py` 將全模組剩餘 143 張非方塊道具貼圖全部重繪為無黑框寫實 `128x128` PNG。
+- **半透明彩色連接玻璃與部署日誌淨化：**
+  - `PgTacticalGlassBlock` / `PgTacticalGlassPaneBlock` 18 色玻璃中心改為均勻半透明色調（Alpha `82`～`94`）；`tools/deploy.ps1` 過濾 Windows 無害 Netty `kqueue`/`epoll` 原生載入洗版紅字（完整日誌仍保留於 `logs/deploy-server.log`）。
+- **第一人稱雙手、物理阻尼、側傾、鏡像、3D 特效與 HUD / 自訂準心：**
+  - `ClientGunAnim` 實作主副手雙手握持（`main_hand_grip` / `off_hand_hold`）、阻尼出槍與後座曲線、下蹲非開鏡 28° 戰術側傾（腰射散布 `* 0.75`）與左右手選項即時鏡像；新增 `S2CBulletTracePacket` 與 `ClientGunEffectsRenderer` 渲染 3D 星芒火光、槍管積熱煙霧、物理拋殼（`shell_9mm` + `weapon.shell_clink` 落地音效）與 WYSIWYG 長條方柱曳光軌跡。
+  - 槍械 HUD 改為低干擾半透明霧面樣式（僅低於 10% 彈匣量亮紅）；新增 `CrosshairConfig` + `CrosshairEditorScreen`（RGBA、動態/描邊、預設與 `PGXH:v1:...` 分享代碼）；簡化 `HudEditScreen` 分頁並預設開啟「鄰近聚焦」（拖曳時僅顯示半徑 120px 內 HUD 與對齊線）。
+
+## 0.51.0（2026-12-07 更新）
+
+**單槍精雕 `glock_17` ＋ 14 種配件、戰術紅外線雷射指示器、Mono 44.1kHz 全原創音效與透明連接玻璃（Minecraft 26.3）。**
+
+- 精簡武器庫為高細節 `glock_17`（含空倉滑套後定變體 `glock_17_slide_back`）搭配 14 種可裝配配件；新增 `laser_sight`（`V` 鍵開關、`C2SToggleLaserPacket`、`ClientLaserRenderer` 3D 雙重射線不穿牆紅光束與牆面光斑）。
+- 以 `scripts/generate_audio_assets.py` 合成全套原創 Mono 44.1kHz `.ogg` 音效，移除 `sounds.json` 所有原版 `event` 回退；修正 `PgGunItem` 開火不重舉防抽搐與無損戰術玻璃／玻璃片六向無縫連接；新增 `一鍵部署.bat` 自動清理桌面舊檔與同步覆蓋 Prism Launcher 26.3。
+
+## 0.50.0（2026-12-06 更新）
+
+**MC 26.3 實機體驗問題全面修復工程（Minecraft 26.3）。**
+
+- 修復大廳管理員特殊道具欄容器攔截（26.3 `ContainerInput` API）、地圖選單突破 5 張顯示上限、隊伍名稱補齊 `0xFF` Alpha 通道與管理員地圖右鍵功能選單防止點擊穿透。
+- 修復開局 `AiManager` 召喚流程與嵌入式管道相容、槍枝開火與換彈自訂音效觸發、第一人稱持槍握把校正與命中準心回饋。
+
+## 0.49.0（2026-12-06 更新）
+
+**Minecraft 26.3（NeoForge 26.3.0.119 / Java 25）核心遷移架構（`feat/upgrade-mc26` 分支）。**
+
+- 全面遷移至 NeoForge 26.3 強型別 `DataComponents`（`PgDataComponents`）、`CustomPacketPayload`＋`StreamCodec`（`PGNetwork`）、`GuiGraphicsExtractor` 與 26.3 `items/*.json` 物品分派模型。
+
 ## 0.48.0（2026-12-06 更新）
 
 **單一獨立模組化里程碑完成：達成 100% 零外部模組依賴可獨立打包商業發布、全品項原創模型／貼圖／音效管線就緒，並通過 Minecraft `26.x.x` 跨版本架構密封審計。**

@@ -27,10 +27,13 @@ public abstract class CreativeSlotMixin {
         ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
         if (!player.level().getServer().isSameThread()) return; // 原版會把封包排到伺服器執行緒再呼叫一次
         ci.cancel();
-        if (!player.isCreative() || n >= player.inventoryMenu.slots.size()) return;
+        if (!player.hasInfiniteMaterials() || n >= player.inventoryMenu.slots.size()) return;
         Slot slot = player.inventoryMenu.getSlot(n);
-        ItemStack stack = packet.itemStack();
-        if (stack.isEmpty() || slot.mayPlace(stack)) slot.set(stack.copy());
+        ItemStack copy = packet.itemStack().copy();
+        if (copy.isEmpty() || slot.mayPlace(copy)) {
+            slot.setByPlayer(copy);
+            player.inventoryMenu.setRemoteSlot(n, copy);
+        }
         player.inventoryMenu.broadcastChanges();
     }
 }

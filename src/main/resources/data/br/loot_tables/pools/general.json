@@ -39,69 +39,8 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 12,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"glock19\",Ammo:0,FireMode:\"SEMI\"}}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 14,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"mp5\",Ammo:0,FireMode:\"AUTO\"}}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 12,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"vector\",Ammo:0,FireMode:\"AUTO\"}}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 11,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"m870\",Ammo:0,FireMode:\"SEMI\"}}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 14,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"m4a1\",Ammo:0,FireMode:\"AUTO\"}}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 12,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"akm\",Ammo:0,FireMode:\"AUTO\"}}"
-            }
-          ]
+          "name": "provinggrounds:glock_17",
+          "weight": 45
         }
       ]
     }

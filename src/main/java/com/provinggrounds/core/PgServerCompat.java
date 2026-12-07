@@ -118,4 +118,9 @@ public final class PgServerCompat {
         var tc = net.minecraft.world.scores.TeamColor.byName(cf.name().toLowerCase(java.util.Locale.ROOT));
         return tc == null ? 0xFFFFFF : tc.rgb();
     }
+
+    /** MC 26.3 GuiGraphicsExtractor.text 需要完整 ARGB（Alpha = 0xFF），否則 alpha=0 文字會完全消失。 */
+    public static int colorArgb(@Nullable ChatFormatting cf) {
+        return 0xFF000000 | (colorRgb(cf) & 0x00FFFFFF);
+    }
 }

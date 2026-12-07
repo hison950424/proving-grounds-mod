@@ -516,8 +516,7 @@ public final class EvoShieldSystem {
 
         if (upgradedAny) {
             // 柔和的進化音效（上限 0.65f，不與碎甲 / 擊殺爆音）
-            playNotify(attacker, SoundEvents.AMETHYST_CLUSTER_STEP, 0.55f, 1.35f + target.level * 0.1f);
-            playNotify(attacker, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.45f, 1.15f + target.level * 0.12f);
+            playNotify(attacker, com.provinggrounds.registry.PgSounds.ARMOR_EVO_UPGRADE.get(), 0.65f, 0.95f + target.level * 0.05f);
             String label = switch (target) {
                 case T2 -> "T2 藍甲";
                 case T3 -> "T3 紫甲";
@@ -545,11 +544,9 @@ public final class EvoShieldSystem {
             case 2 -> 0.98f; // 護腿：中音
             default -> 1.08f; // 靴子：短促中高音
         };
-        playNotify(victim, SoundEvents.GLASS_BREAK, 0.72f, pitch);
-        playNotify(victim, SoundEvents.SHIELD_BREAK.value(), 0.42f, pitch * 0.92f);
+        playNotify(victim, com.provinggrounds.registry.PgSounds.ARMOR_SHIELD_BREAK.get(), 0.78f, pitch);
         if (attacker != null && attacker != victim && !(attacker instanceof AiPlayer)) {
-            playNotify(attacker, SoundEvents.GLASS_BREAK, 0.78f, pitch);
-            playNotify(attacker, SoundEvents.AMETHYST_BLOCK_BREAK, 0.48f, pitch * 1.05f);
+            playNotify(attacker, com.provinggrounds.registry.PgSounds.ARMOR_SHIELD_BREAK.get(), 0.80f, pitch);
         }
     }
 

@@ -30,7 +30,10 @@ final class Stage2AssetIntegrityTest {
         List<String> blockIds = new ArrayList<>();
         Matcher mb = Pattern.compile("(?:BLOCKS\\.register(?:Block|SimpleBlock)?|crate|parkour)\\(\"([a-z0-9_]+)\"").matcher(src);
         while (mb.find()) blockIds.add(mb.group(1));
-        for (TacticalGlassVariant v : TacticalGlassVariant.values()) blockIds.add(v.id);
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            blockIds.add(v.id);
+            blockIds.add(v.paneId);
+        }
 
         for (String id : blockIds) {
             Path bs = assets.resolve("blockstates").resolve(id + ".json");
@@ -57,7 +60,9 @@ final class Stage2AssetIntegrityTest {
                 JsonObject obj = JsonParser.parseString(Files.readString(p)).getAsJsonObject();
                 if (obj.has("textures")) {
                     for (var e : obj.getAsJsonObject("textures").entrySet()) {
-                        String val = e.getValue().getAsString();
+                        String val = e.getValue().isJsonObject()
+                            ? e.getValue().getAsJsonObject().get("sprite").getAsString()
+                            : e.getValue().getAsString();
                         if (val.startsWith("provinggrounds:")) {
                             Path tex = assets.resolve("textures").resolve(val.substring("provinggrounds:".length()) + ".png");
                             assertTrue(Files.exists(tex) && Files.size(tex) > 32, "Missing texture " + val + " referenced by " + p);
@@ -98,7 +103,7 @@ final class Stage2AssetIntegrityTest {
         Path guide = Path.of("docs", "ASSET_REPLACEMENT_GUIDE.md");
         assertTrue(Files.exists(guide));
         String md = Files.readString(guide);
-        assertTrue(md.contains("provinggrounds:pg_gun") && md.contains("provinggrounds:armor_battery")
+        assertTrue(md.contains("provinggrounds:glock_17") && md.contains("provinggrounds:armor_battery")
             && md.contains("provinggrounds:ai2") && md.contains("weapon.rifle_fire"));
     }
 }

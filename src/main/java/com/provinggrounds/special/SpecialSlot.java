@@ -9,6 +9,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
@@ -36,7 +38,7 @@ public final class SpecialSlot {
     private SpecialSlot() {}
 
     public static boolean isSpecial(ItemStack s) {
-        return !s.isEmpty() && s.is(SpecialRegistry.SPECIAL);
+        return !s.isEmpty() && (s.is(SpecialRegistry.SPECIAL) || s.getItem() instanceof SpecialItem);
     }
 
     public static SimpleContainer container(Player p) {
@@ -98,6 +100,41 @@ public final class SpecialSlot {
         return true;
     }
 
+    /**
+     * 容器介面 Shift＋左鍵快速放入／取出特殊道具欄（涵蓋大廳管理員與創造模式物品欄分頁）。
+     * 當目標格屬於 SpecialSlot.MenuSlot 或來源物品為特殊道具且菜單內含 MenuSlot 時接手處理。
+     */
+    public static boolean handleQuickMove(AbstractContainerMenu menu, int slotId, ContainerInput type, Player player) {
+        if (type != ContainerInput.QUICK_MOVE || slotId < 0 || slotId >= menu.slots.size()) return false;
+        Slot clicked = menu.slots.get(slotId);
+        if (clicked instanceof MenuSlot) {
+            if (!clicked.hasItem() || !clicked.mayPickup(player)) return false;
+            ItemStack moving = clicked.getItem().copy();
+            ItemStack single = moving.copy();
+            if (!player.getInventory().add(single)) return false;
+            clicked.set(ItemStack.EMPTY);
+            clicked.setChanged();
+            menu.broadcastChanges();
+            return true;
+        }
+        ItemStack stack = clicked.getItem();
+        if (!isSpecial(stack) || !clicked.mayPickup(player)) return false;
+        MenuSlot specialSlot = null;
+        for (Slot s : menu.slots) {
+            if (s instanceof MenuSlot ms) {
+                specialSlot = ms;
+                break;
+            }
+        }
+        if (specialSlot == null || specialSlot.hasItem() || !specialSlot.mayPlace(stack)) return false;
+        ItemStack moved = stack.split(1);
+        specialSlot.set(moved);
+        specialSlot.setChanged();
+        clicked.setChanged();
+        menu.broadcastChanges();
+        return true;
+    }
+
     /** 物品欄畫面裡的那一格。 */
     public static class MenuSlot extends Slot {
         public MenuSlot(Container c) { super(c, 0, X, Y); }
@@ -108,8 +145,13 @@ public final class SpecialSlot {
         @Override
         public int getMaxStackSize() { return 1; }
 
-        /** 佔點的整場特殊物品（計畫書 8）不能拿出來。 */
+        /** 佔點的整場特殊物品（計畫書 8）對局中不能拿出來；創造模式／大廳管理員不受限制。 */
         @Override
-        public boolean mayPickup(Player p) { return !DomGear.isGearStack(getItem()) && super.mayPickup(p); }
+        public boolean mayPickup(Player p) {
+            if (p != null && (p.isCreative() || (PgServerCompat.hasOp(p) && com.provinggrounds.core.GameManager.get().isInLobby()))) {
+                return super.mayPickup(p);
+            }
+            return !DomGear.isGearStack(getItem()) && super.mayPickup(p);
+        }
     }
 }

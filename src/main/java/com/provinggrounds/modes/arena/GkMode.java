@@ -143,7 +143,7 @@ public final class GkMode extends ArenaMode {
     private int safeTier(int tier) { return Math.max(0, Math.min(stages() - 1, tier)); }
 
     /** 清單是空的或武器做不出來時的保底手槍。 */
-    private static final String FALLBACK_PISTOL = "provinggrounds:glock19";
+    private static final String FALLBACK_PISTOL = "provinggrounds:glock_17";
 
     /** 這位玩家的 9 階裝備（第一次用到時抽好，整場固定）。 */
     private List<Stage> loadout(UUID id) {

@@ -1,25 +1,44 @@
 package com.provinggrounds.gun;
 
+import com.provinggrounds.registry.PgDataComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 
+import javax.annotation.Nullable;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
  * 檔案: PgGunItem.java
- * 目的: 計畫書 47-01 原生 JSON 驅動武器物品。
- *   不可堆疊、以耐久條顯示當前彈匣余彈比例，並在 Tooltip 展示槍種、基礎傷害、射速與五大配件槽位狀態。
+ * 目的: 計畫書 v0.51.0 原生純彈藥系統槍械物品（格洛克 17 glock_17 示範）：
+ *   1. 徹底廢除耐久度／耐久條（永不損壞，僅顯示彈匣與備彈資訊）。
+ *   2. 覆寫 shouldCauseReequipAnimation：同槽位同槍械更新彈藥數／換彈進度時禁止觸發重舉動畫，
+ *      徹底修復「開槍一直抬槍」抽搐問題。
  */
 public class PgGunItem extends Item {
 
     public PgGunItem(Properties props) {
         super(props.stacksTo(1));
+    }
+
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, @Nullable EquipmentSlot slot) {
+        if (!level.isClientSide() && PgDataComponents.GUN_STATE.isBound()
+                && !stack.has(PgDataComponents.GUN_STATE.get())) {
+            WeaponDefinition def = GunDefinitionRegistry.getWeapon("glock_17");
+            int mag = def != null ? def.magazineSize() : 17;
+            String mode = def != null ? def.defaultFireMode().code : "SEMI";
+            stack.set(PgDataComponents.GUN_STATE.get(),
+                new PgDataComponents.GunState("glock_17", mag, mode, 0, 0, false, Map.of(), true));
+        }
     }
 
     @Override
@@ -33,23 +52,40 @@ public class PgGunItem extends Item {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        return GunDataHelper.getMaxMagazine(stack) > 0;
+        return false;
     }
 
     @Override
-    public int getBarWidth(ItemStack stack) {
-        int max = GunDataHelper.getMaxMagazine(stack);
-        if (max <= 0) return 0;
-        int ammo = Math.min(max, GunDataHelper.getAmmoCount(stack));
-        return Mth.clamp(Math.round(13.0f * ammo / (float) max), 0, 13);
+    public boolean isDamaged(ItemStack stack) {
+        return false;
     }
 
     @Override
-    public int getBarColor(ItemStack stack) {
-        int max = GunDataHelper.getMaxMagazine(stack);
-        if (max <= 0) return 0x38BDF8;
-        float ratio = Mth.clamp(GunDataHelper.getAmmoCount(stack) / (float) max, 0.0f, 1.0f);
-        return Mth.hsvToRgb(ratio * 0.35f, 0.85f, 0.95f);
+    public int getMaxDamage(ItemStack stack) {
+        return 0;
+    }
+
+    @Override
+    public boolean isDamageable(ItemStack stack) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+        return shouldCauseReequip(
+            slotChanged,
+            oldStack.getItem() == newStack.getItem(),
+            GunDataHelper.getGunId(oldStack),
+            GunDataHelper.getGunId(newStack)
+        );
+    }
+
+    /** 純邏輯判定是否需要觸發切槍動畫（開火／換彈更新同槍同槽位元件一律回傳 false，禁止抽搐重舉）。 */
+    public static boolean shouldCauseReequip(boolean slotChanged, boolean sameItem,
+                                             @javax.annotation.Nullable String oldGunId,
+                                             @javax.annotation.Nullable String newGunId) {
+        if (slotChanged || !sameItem) return true;
+        return !Objects.equals(oldGunId, newGunId);
     }
 
     @Override

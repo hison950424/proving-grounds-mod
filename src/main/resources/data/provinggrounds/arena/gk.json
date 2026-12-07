@@ -4,7 +4,7 @@
    "name": "手槍",
    "items": [
     {
-     "gun": "provinggrounds:glock19"
+     "gun": "provinggrounds:glock_17"
     }
    ]
   },
@@ -12,10 +12,10 @@
    "name": "衝鋒槍",
    "items": [
     {
-     "gun": "provinggrounds:mp5"
+     "gun": "provinggrounds:glock_17"
     },
     {
-     "gun": "provinggrounds:vector"
+     "gun": "provinggrounds:glock_17"
     }
    ]
   },
@@ -23,7 +23,7 @@
    "name": "散彈槍",
    "items": [
     {
-     "gun": "provinggrounds:m870"
+     "gun": "provinggrounds:glock_17"
     }
    ]
   },
@@ -31,13 +31,13 @@
    "name": "步槍",
    "items": [
     {
-     "gun": "provinggrounds:m4a1"
+     "gun": "provinggrounds:glock_17"
     },
     {
-     "gun": "provinggrounds:akm"
+     "gun": "provinggrounds:glock_17"
     },
     {
-     "gun": "provinggrounds:mk14_ebr"
+     "gun": "provinggrounds:glock_17"
     }
    ]
   },
@@ -45,7 +45,7 @@
    "name": "狙擊槍",
    "items": [
     {
-     "gun": "provinggrounds:awm"
+     "gun": "provinggrounds:glock_17"
     }
    ]
   },

@@ -268,7 +268,7 @@ public class ArmorBatteryItem extends Item {
         player.startUsingItem(hand);
         if (!level.isClientSide()) {
             level.playSound(null, player.getX(), player.getY() + 1.5, player.getZ(),
-                SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.35f, 1.85f);
+                com.provinggrounds.registry.PgSounds.ARMOR_BATTERY_START.get(), SoundSource.PLAYERS, 0.65f, 1.0f);
         }
         return InteractionResult.CONSUME;
     }
@@ -327,7 +327,7 @@ public class ArmorBatteryItem extends Item {
             }
             if ((elapsed - PHASE1_TICKS) % 10 == 0) {
                 level.playSound(null, p.getX(), p.getY() + 1.2, p.getZ(),
-                    SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS, 0.25f, 1.9f);
+                    com.provinggrounds.registry.PgSounds.ARMOR_BATTERY_CHARGE.get(), SoundSource.PLAYERS, 0.45f, 1.05f);
             }
         }
 
@@ -340,9 +340,7 @@ public class ArmorBatteryItem extends Item {
         clearSpeedPenalty(p);
         ACTIVE_PHASE3_LEFT.put(p.getUUID(), PHASE3_TICKS);
         level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
-            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.65f, 1.35f);
-        level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
-            SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.45f, 1.6f);
+            com.provinggrounds.registry.PgSounds.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 1.0f);
         EvoShieldSystem.syncPlayerArmorState(p, true);
     }
 

@@ -2,10 +2,10 @@ package com.provinggrounds.gun;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.core.DiveLock;
+import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialPreviewManager;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +37,7 @@ public final class PgReloadManager {
     private record ActiveReload(int slot, String gunId) {}
 
     private static final Map<UUID, ActiveReload> ACTIVE = new ConcurrentHashMap<>();
+    private static final Map<UUID, ActiveReload> ACTIVE_CYCLE = new ConcurrentHashMap<>();
 
     private PgReloadManager() {}
 
@@ -44,11 +45,16 @@ public final class PgReloadManager {
 
     public static ReloadPlan decideReload(int currentAmmo, int maxMagazine, int reserveAvailable,
                                           int tacticalReloadTicks, int emptyReloadTicks) {
+        return decideReload(currentAmmo, maxMagazine, reserveAvailable, currentAmmo > 0, tacticalReloadTicks, emptyReloadTicks);
+    }
+
+    public static ReloadPlan decideReload(int currentAmmo, int maxMagazine, int reserveAvailable,
+                                          boolean chambered, int tacticalReloadTicks, int emptyReloadTicks) {
         if (maxMagazine <= 0 || reserveAvailable <= 0 || currentAmmo >= maxMagazine) {
             return new ReloadPlan(false, false, 0, 0);
         }
         int clampedAmmo = Math.max(0, currentAmmo);
-        boolean empty = clampedAmmo == 0;
+        boolean empty = clampedAmmo == 0 || !chambered;
         int ticks = Math.max(1, empty ? emptyReloadTicks : tacticalReloadTicks);
         return new ReloadPlan(true, empty, ticks, maxMagazine - clampedAmmo);
     }
@@ -68,7 +74,7 @@ public final class PgReloadManager {
             return false;
         }
         ItemStack held = player.getMainHandItem();
-        if (!GunDataHelper.isNativeGun(held) || GunDataHelper.isReloading(held)) return false;
+        if (!GunDataHelper.isNativeGun(held) || GunDataHelper.isReloading(held) || GunDataHelper.isCycling(held)) return false;
 
         WeaponDefinition def = GunDataHelper.resolveWeapon(held);
         if (def == null) return false;
@@ -76,29 +82,34 @@ public final class PgReloadManager {
         int currentAmmo = GunDataHelper.getAmmoCount(held);
         int maxMag = GunDataHelper.getMaxMagazine(held);
         int reserve = countReserveAmmo(player.getInventory(), def.ammoType());
+        boolean chambered = GunDataHelper.isChambered(held);
 
-        ReloadPlan plan = decideReload(currentAmmo, maxMag, reserve, def.tacticalReloadTicks(), def.emptyReloadTicks());
+        ReloadPlan plan = decideReload(currentAmmo, maxMag, reserve, chambered, def.tacticalReloadTicks(), def.emptyReloadTicks());
         if (!plan.allowed()) return false;
 
         String gunId = GunDataHelper.getGunId(held);
         if (gunId == null) return false;
 
+        ACTIVE_CYCLE.remove(player.getUUID());
+        GunDataHelper.clearCycleState(held);
         GunDataHelper.setReloadState(held, plan.totalTicks(), plan.totalTicks(), plan.emptyReload());
         ACTIVE.put(player.getUUID(), new ActiveReload(player.getInventory().getSelectedSlot(), gunId));
         PgWeaponRuntime.setServerAdsState(player, false);
 
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-            plan.emptyReload() ? SoundEvents.PISTON_CONTRACT : SoundEvents.IRON_DOOR_CLOSE,
-            SoundSource.PLAYERS, 0.55f, plan.emptyReload() ? 1.25f : 1.55f);
+        player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
+            plan.emptyReload() ? PgSounds.WEAPON_RELOAD_EMPTY.get() : PgSounds.WEAPON_RELOAD_TACTICAL.get(),
+            SoundSource.PLAYERS, 0.75f, 1.0f);
         return true;
     }
 
     public static void cancelReload(@Nullable ServerPlayer player, @Nullable ItemStack stack) {
         if (player != null) {
             ACTIVE.remove(player.getUUID());
+            ACTIVE_CYCLE.remove(player.getUUID());
         }
-        if (stack != null && GunDataHelper.isNativeGun(stack) && GunDataHelper.isReloading(stack)) {
-            GunDataHelper.clearReloadState(stack);
+        if (stack != null && GunDataHelper.isNativeGun(stack)) {
+            if (GunDataHelper.isReloading(stack)) GunDataHelper.clearReloadState(stack);
+            if (GunDataHelper.isCycling(stack)) GunDataHelper.clearCycleState(stack);
         }
     }
 
@@ -109,15 +120,15 @@ public final class PgReloadManager {
 
         ActiveReload active = ACTIVE.get(player.getUUID());
         ItemStack held = player.getMainHandItem();
-        if (PgWeaponRuntime.isServerAds(player) && (!GunDataHelper.isNativeGun(held) || GunDataHelper.isReloading(held))) {
+        if (PgWeaponRuntime.isServerAds(player) && (!GunDataHelper.isNativeGun(held) || GunDataHelper.isReloading(held) || GunDataHelper.isCycling(held))) {
             PgWeaponRuntime.syncServerAdsWithSpeed(player, false);
         }
 
         if (active == null) {
-            // 若玩家手上的物品仍帶有殘留換彈讀條（例如斷線重連或外部切換），安全清除
             if (GunDataHelper.isNativeGun(held) && GunDataHelper.isReloading(held)) {
                 GunDataHelper.clearReloadState(held);
             }
+            tickForcedCycle(player, held);
             return;
         }
 
@@ -142,33 +153,122 @@ public final class PgReloadManager {
         int total = GunDataHelper.getReloadTotalTicks(held);
         boolean empty = GunDataHelper.isEmptyReload(held);
 
+        WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+        if (def == null) {
+            ACTIVE.remove(player.getUUID());
+            GunDataHelper.clearReloadState(held);
+            return;
+        }
+
+        // 空倉換彈於約 65%（剩餘 <= 35%）先插入彈匣（不預先上膛），模擬完整彈匣裝填後才拉滑套；中途切槍將觸發防取消補拉滑套！
+        int magInsertRem = Math.max(1, (total * 35) / 100);
+        if (empty && rem == magInsertRem && GunDataHelper.getAmmoCount(held) == 0) {
+            int maxMag = GunDataHelper.getMaxMagazine(held);
+            int avail = countReserveAmmo(player.getInventory(), def.ammoType());
+            ReloadFillResult partialFill = computeReloadFill(0, maxMag, avail);
+            if (partialFill.consumedReserve() > 0) {
+                consumeReserveAmmo(player.getInventory(), def.ammoType(), partialFill.consumedReserve());
+                GunDataHelper.setAmmoPreserveChamber(held, partialFill.newAmmo());
+            }
+        }
+
         if (rem > 0) {
             GunDataHelper.setReloadState(held, rem, total, empty);
             return;
         }
 
-        // 換彈倒數完成：從背包扣除備彈並補入彈匣
+        // 換彈倒數 100% 完成：戰術換彈補滿並保留上膛；空倉換彈直到此刻才將 chambered 設為 true！
         ACTIVE.remove(player.getUUID());
         GunDataHelper.clearReloadState(held);
 
-        WeaponDefinition def = GunDataHelper.resolveWeapon(held);
-        if (def == null) return;
         int maxMag = GunDataHelper.getMaxMagazine(held);
         int cur = GunDataHelper.getAmmoCount(held);
-        int avail = countReserveAmmo(player.getInventory(), def.ammoType());
-        ReloadFillResult res = computeReloadFill(cur, maxMag, avail);
-        if (res.consumedReserve() > 0) {
-            consumeReserveAmmo(player.getInventory(), def.ammoType(), res.consumedReserve());
-            GunDataHelper.setAmmoCount(held, res.newAmmo());
+        if (cur < maxMag) {
+            int avail = countReserveAmmo(player.getInventory(), def.ammoType());
+            ReloadFillResult res = computeReloadFill(cur, maxMag, avail);
+            if (res.consumedReserve() > 0) {
+                consumeReserveAmmo(player.getInventory(), def.ammoType(), res.consumedReserve());
+                GunDataHelper.setAmmoPreserveChamber(held, res.newAmmo());
+            }
         }
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-            SoundEvents.PISTON_EXTEND, SoundSource.PLAYERS, 0.55f, empty ? 1.35f : 1.75f);
+        if (GunDataHelper.getAmmoCount(held) > 0) {
+            GunDataHelper.setChambered(held, true);
+            GunDataHelper.setNeedsBoltCycle(held, false);
+        }
+        player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
+            PgSounds.WEAPON_RELOAD_COMPLETE.get(), SoundSource.PLAYERS, 0.75f, empty ? 0.98f : 1.05f);
+    }
+
+    /** 防快速切槍取消（Anti-Quick-Switch Cancel）：偵測帶彈卻未完成上膛或拉栓的槍枝，強制補跑完整動作後方解鎖開火。 */
+    private static void tickForcedCycle(ServerPlayer player, ItemStack held) {
+        ActiveCycleCycle: {
+            ActiveReload active = ACTIVE_CYCLE.get(player.getUUID());
+            boolean holdingGun = GunDataHelper.isNativeGun(held);
+            if (active == null) {
+                if (holdingGun && GunDataHelper.isCycling(held)) {
+                    GunDataHelper.clearCycleState(held);
+                }
+                if (!holdingGun || !player.isAlive() || player.isSpectator()
+                    || ActionLock.blocksActions(player) || DiveLock.weaponsLocked(player) || SpecialPreviewManager.isPreviewing(player)) {
+                    return;
+                }
+                int ammo = GunDataHelper.getAmmoCount(held);
+                boolean needsChamber = ammo > 0 && !GunDataHelper.isChambered(held);
+                boolean needsBolt = ammo > 0 && GunDataHelper.needsBoltCycle(held);
+                if (!needsChamber && !needsBolt) return;
+
+                WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+                String gunId = GunDataHelper.getGunId(held);
+                if (def == null || gunId == null) return;
+                int ticks = needsChamber
+                    ? def.animationProfile().chamberCycleTicks()
+                    : def.animationProfile().boltCycleTicks();
+                GunDataHelper.setCycleState(held, ticks, ticks);
+                ACTIVE_CYCLE.put(player.getUUID(), new ActiveReload(player.getInventory().getSelectedSlot(), gunId));
+                PgWeaponRuntime.setServerAdsState(player, false);
+                player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
+                    PgSounds.WEAPON_RELOAD_EMPTY.get(), SoundSource.PLAYERS, 0.65f, 1.12f);
+                return;
+            }
+
+            boolean sameGun = player.getInventory().getSelectedSlot() == active.slot()
+                && holdingGun
+                && active.gunId().equals(GunDataHelper.getGunId(held));
+            boolean interrupted = !sameGun
+                || !player.isAlive()
+                || player.isSpectator()
+                || ActionLock.blocksActions(player)
+                || DiveLock.weaponsLocked(player)
+                || SpecialPreviewManager.isPreviewing(player);
+            if (interrupted || !GunDataHelper.isCycling(held)) {
+                ACTIVE_CYCLE.remove(player.getUUID());
+                clearInventoryGunCycleState(player.getInventory());
+                break ActiveCycleCycle;
+            }
+
+            int rem = GunDataHelper.getCycleRemainingTicks(held) - 1;
+            int total = GunDataHelper.getCycleTotalTicks(held);
+            if (rem > 0) {
+                GunDataHelper.setCycleState(held, rem, total);
+                return;
+            }
+
+            ACTIVE_CYCLE.remove(player.getUUID());
+            GunDataHelper.clearCycleState(held);
+            if (GunDataHelper.getAmmoCount(held) > 0) {
+                GunDataHelper.setChambered(held, true);
+                GunDataHelper.setNeedsBoltCycle(held, false);
+            }
+            player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
+                PgSounds.WEAPON_RELOAD_COMPLETE.get(), SoundSource.PLAYERS, 0.65f, 1.08f);
+        }
     }
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
             ACTIVE.remove(p.getUUID());
+            ACTIVE_CYCLE.remove(p.getUUID());
         }
     }
 
@@ -176,6 +276,7 @@ public final class PgReloadManager {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
             ACTIVE.remove(p.getUUID());
+            ACTIVE_CYCLE.remove(p.getUUID());
         }
     }
 
@@ -184,6 +285,15 @@ public final class PgReloadManager {
             ItemStack st = inv.getItem(i);
             if (GunDataHelper.isNativeGun(st) && GunDataHelper.isReloading(st)) {
                 GunDataHelper.clearReloadState(st);
+            }
+        }
+    }
+
+    private static void clearInventoryGunCycleState(Inventory inv) {
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (GunDataHelper.isNativeGun(st) && GunDataHelper.isCycling(st)) {
+                GunDataHelper.clearCycleState(st);
             }
         }
     }

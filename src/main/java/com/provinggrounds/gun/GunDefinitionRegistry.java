@@ -135,11 +135,87 @@ public final class GunDefinitionRegistry {
             }
         }
 
+        WeaponDefinition.WeaponSockets sockets = parseSockets(json, category, id);
+        WeaponDefinition.AnimationProfile anim = parseAnimProfile(json, category);
+        WeaponDefinition.BallisticsHeatProfile ballistics = parseBallisticsProfile(json, category);
+
         return new WeaponDefinition(
             id, category, ammo, baseDamage, hsMult, pellets, rpm, fireModes,
             magSize, tacReload, empReload, adsTicks, velocity, gravity,
-            hipSpread, adsSpread, recoilPitch, recoilYaw, allowed
+            hipSpread, adsSpread, recoilPitch, recoilYaw, allowed,
+            sockets, anim, ballistics
         );
+    }
+
+    private static WeaponDefinition.WeaponSockets parseSockets(JsonObject root, WeaponCategory cat, String id) {
+        WeaponDefinition.WeaponSockets def = WeaponDefinition.WeaponSockets.defaultsFor(cat, id);
+        if (!root.has("sockets") || !root.get("sockets").isJsonObject()) return def;
+        JsonObject o = root.getAsJsonObject("sockets");
+        return new WeaponDefinition.WeaponSockets(
+            vec3Or(o, "muzzle_pos", def.muzzlePos()),
+            vec3Or(o, "ejection_pos", def.ejectionPos()),
+            vec3Or(o, "ejection_vel", def.ejectionVel()),
+            vec3Or(o, "main_hand_grip", def.mainHandGrip()),
+            vec3Or(o, "off_hand_hold", def.offHandHold()),
+            vec3Or(o, "ads_eye_offset", def.adsEyeOffset()),
+            (float) numOr(o, "canted_angle_deg", def.cantedAngleDeg()),
+            strOr(o, "mag_item_id", def.magItemId()),
+            strOr(o, "empty_mag_item_id", def.emptyMagItemId()),
+            strOr(o, "ammo_item_id", def.ammoItemId()),
+            strOr(o, "shell_item_id", def.shellItemId())
+        );
+    }
+
+    private static WeaponDefinition.AnimationProfile parseAnimProfile(JsonObject root, WeaponCategory cat) {
+        WeaponDefinition.AnimationProfile def = WeaponDefinition.AnimationProfile.defaultsFor(cat);
+        if (!root.has("animation_profile") || !root.get("animation_profile").isJsonObject()) return def;
+        JsonObject o = root.getAsJsonObject("animation_profile");
+        return new WeaponDefinition.AnimationProfile(
+            Math.max(1, (int) numOr(o, "draw_ticks", def.drawTicks())),
+            Math.max(1, (int) numOr(o, "chamber_cycle_ticks", def.chamberCycleTicks())),
+            Math.max(1, (int) numOr(o, "bolt_cycle_ticks", def.boltCycleTicks())),
+            (float) numOr(o, "recoil_stiffness", def.recoilStiffness()),
+            (float) numOr(o, "recoil_damping", def.recoilDamping()),
+            (float) numOr(o, "slide_back_z", def.slideBackZ()),
+            boolOr(o, "uses_slide_lock", def.usesSlideLock()),
+            boolOr(o, "requires_bolt_cycle", def.requiresBoltCycle())
+        );
+    }
+
+    private static WeaponDefinition.BallisticsHeatProfile parseBallisticsProfile(JsonObject root, WeaponCategory cat) {
+        WeaponDefinition.BallisticsHeatProfile def = WeaponDefinition.BallisticsHeatProfile.defaultsFor(cat);
+        if (!root.has("ballistics_profile") || !root.get("ballistics_profile").isJsonObject()) return def;
+        JsonObject o = root.getAsJsonObject("ballistics_profile");
+        int tracerRgb = def.tracerColorRgb();
+        if (o.has("tracer_color") && o.get("tracer_color").isJsonPrimitive()) {
+            String raw = o.get("tracer_color").getAsString().trim();
+            if (raw.startsWith("#")) raw = raw.substring(1);
+            else if (raw.startsWith("0x") || raw.startsWith("0X")) raw = raw.substring(2);
+            try {
+                tracerRgb = Integer.parseUnsignedInt(raw, 16) & 0x00FFFFFF;
+            } catch (NumberFormatException ignored) {}
+        }
+        return new WeaponDefinition.BallisticsHeatProfile(
+            Math.max(0.85, Math.min(1.0, numOr(o, "air_drag", def.airDrag()))),
+            Math.max(0.25, Math.min(1.0, numOr(o, "canted_spread_multiplier", def.cantedSpreadMultiplier()))),
+            tracerRgb,
+            (float) numOr(o, "tracer_length", def.tracerLength()),
+            (float) numOr(o, "tracer_width", def.tracerWidth()),
+            (float) numOr(o, "heat_per_shot", def.heatPerShot()),
+            (float) numOr(o, "suppressed_heat_factor", def.suppressedHeatFactor()),
+            (float) numOr(o, "heat_cool_per_sec", def.heatCoolPerSec())
+        );
+    }
+
+    private static WeaponDefinition.Vec3f vec3Or(JsonObject obj, String field, WeaponDefinition.Vec3f def) {
+        if (!obj.has(field) || !obj.get(field).isJsonArray()) return def;
+        JsonArray arr = obj.getAsJsonArray(field);
+        if (arr.size() < 3) return def;
+        return new WeaponDefinition.Vec3f(arr.get(0).getAsFloat(), arr.get(1).getAsFloat(), arr.get(2).getAsFloat());
+    }
+
+    private static boolean boolOr(JsonObject obj, String field, boolean def) {
+        return obj.has(field) && obj.get(field).isJsonPrimitive() ? obj.get(field).getAsBoolean() : def;
     }
 
     /** 將 JSON 物件解析為 {@link AttachmentDefinition}；純 Java 無 Forge 依賴，可直接由單元測試驗證。 */

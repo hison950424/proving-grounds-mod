@@ -1,0 +1,14 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "provinggrounds:slide_locked",
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "provinggrounds:item/glock_17"
+    },
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "provinggrounds:item/glock_17_slide_back"
+    }
+  }
+}

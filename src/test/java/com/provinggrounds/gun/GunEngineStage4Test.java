@@ -32,7 +32,7 @@ final class GunEngineStage4Test {
         // 商店與槍王之王配置解析完整
         var shop = ArenaData.shop();
         assertFalse(shop.isEmpty());
-        assertTrue(shop.stream().anyMatch(it -> it.item().contains("provinggrounds:pg_gun")));
+        assertTrue(shop.stream().anyMatch(it -> it.item().contains("provinggrounds:glock_17")));
         assertTrue(shop.stream().anyMatch(it -> it.item().contains("provinggrounds:pg_scope")));
         assertTrue(shop.stream().anyMatch(it -> it.item().equals("provinggrounds:tactical_dagger")));
         assertTrue(shop.stream().anyMatch(it -> it.item().equals("provinggrounds:m67")));
@@ -41,7 +41,7 @@ final class GunEngineStage4Test {
         var gkCats = ArenaData.gkCategories();
         assertTrue(gkCats.stream().anyMatch(c -> c.takesAttachments()));
         assertEquals(126, ArenaData.gkSpawns().size());
-        assertEquals("provinggrounds:glock19", ArenaClass.Kits.STARTER_PISTOL);
+        assertEquals("provinggrounds:glock_17", ArenaClass.Kits.STARTER_PISTOL);
         assertEquals("provinggrounds:ai2", ArenaClass.Kits.AI2_MEDKIT);
         assertEquals("provinggrounds:tactical_dagger", ArenaClass.Kits.DAGGER);
     }

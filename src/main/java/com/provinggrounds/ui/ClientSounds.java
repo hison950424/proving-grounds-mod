@@ -32,19 +32,30 @@ public final class ClientSounds {
     public static void onPlaySound(PlaySoundEvent event) {
         SoundInstance s = event.getSound();
         if (s == null) return;
+        Identifier sid = s.getIdentifier();
+        if (sid != null && "minecraft".equals(sid.getNamespace())) {
+            String path = sid.getPath();
+            if (path.startsWith("entity.player.attack.") || (path.startsWith("block.") && path.endsWith(".hit"))) {
+                var mc = net.minecraft.client.Minecraft.getInstance();
+                if (mc.player != null && com.provinggrounds.gun.GunDataHelper.isNativeGun(mc.player.getMainHandItem())) {
+                    event.setSound(null);
+                    return;
+                }
+            }
+        }
         double mul;
         var dmg = currentDamage;
         if (dmg != null && dmg.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) {
             mul = BORDER_HURT_VOLUME; // 圈外傷害的受傷聲
         } else {
-            if (!SMOKE_END.equals(s.getIdentifier())) return;
+            if (!SMOKE_END.equals(sid)) return;
             try { mul = PGClientConfig.CLIENT.smokeDissipateVolume.get(); }
             catch (IllegalStateException e) { mul = 0.5; }
         }
         if (mul >= 0.999) return;
         if (mul <= 0) { event.setSound(null); return; }
         s.getOrResolve(net.minecraft.client.Minecraft.getInstance().getSoundManager()); // 音量要在解析後才拿得到
-        event.setSound(new SimpleSoundInstance(s.getIdentifier(), s.getSource(), (float) (s.getVolume() * mul), s.getPitch(),
+        event.setSound(new SimpleSoundInstance(sid, s.getSource(), (float) (s.getVolume() * mul), s.getPitch(),
             SoundInstance.createUnseededRandom(), s.isLooping(), s.getDelay(), s.getAttenuation(),
             s.getX(), s.getY(), s.getZ(), s.isRelative()));
     }

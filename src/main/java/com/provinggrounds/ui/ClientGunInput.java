@@ -2,6 +2,7 @@ package com.provinggrounds.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.client.ClientGunEffectsRenderer;
 import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
@@ -12,12 +13,15 @@ import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.network.C2SCycleFireModePacket;
 import com.provinggrounds.network.C2SFireWeaponPacket;
+import com.provinggrounds.network.C2SToggleLaserPacket;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.special.ActionLock;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -43,6 +47,13 @@ public final class ClientGunInput {
         InputConstants.KEY_B,
         PgClientCompat.KEY_CATEGORY);
 
+    public static final KeyMapping TOGGLE_LASER = new KeyMapping(
+        "key.provinggrounds.toggle_laser",
+        KeyConflictContext.IN_GAME,
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_V,
+        PgClientCompat.KEY_CATEGORY);
+
     private static final Random RNG = new Random();
     private static boolean prevAttackDown;
     private static long nextAllowedShotNs;
@@ -51,6 +62,9 @@ public final class ClientGunInput {
 
     private static float recoilPitchRemaining;
     private static float recoilYawRemaining;
+    private static float recoilRecoverPitch;
+    private static float recoilRecoverYaw;
+    private static long lastShotClientNs;
     private static long lastRenderNs;
 
     private static volatile Runnable emptyTriggerReloadHook;
@@ -78,19 +92,24 @@ public final class ClientGunInput {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onInteractionTrigger(InputEvent.InteractionKeyMappingTriggered event) {
-        if (!event.isAttack()) return;
+        if (!event.isAttack() && !event.isUseItem()) return;
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null || !GunDataHelper.isNativeGun(player.getMainHandItem())) return;
-        // 抑制原版空揮手臂與破壞方塊動作
+        // 抑制原版空揮手臂、敲擊方塊與無效互動音效
         event.setSwingHand(false);
-        event.setCanceled(true);
+        if (event.isAttack() || mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
+        if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
+            ClientGunAnim.tick(lp);
+        }
         if (player == null) {
             resetState();
             return;
@@ -102,8 +121,15 @@ public final class ClientGunInput {
         }
 
         while (CYCLE_FIRE_MODE.consumeClick()) {
-            if (mc.gui.screen() == null && !ActionLock.blocksActions(player) && !GunDataHelper.isReloading(held)) {
+            if (mc.gui.screen() == null && !ActionLock.blocksActions(player)
+                    && !GunDataHelper.isReloading(held) && !GunDataHelper.isCycling(held)) {
                 PGNetwork.sendToServer(new C2SCycleFireModePacket());
+            }
+        }
+
+        while (TOGGLE_LASER.consumeClick()) {
+            if (mc.gui.screen() == null && !ActionLock.blocksActions(player) && GunDataHelper.hasLaserSight(held)) {
+                PGNetwork.sendToServer(new C2SToggleLaserPacket());
             }
         }
 
@@ -114,6 +140,7 @@ public final class ClientGunInput {
         boolean locked = ActionLock.blocksActions(player)
             || DiveLock.fireLocked(player)
             || GunDataHelper.isReloading(held)
+            || GunDataHelper.isCycling(held)
             || PendingWheelSwitchManager.hasClientPending();
 
         if (locked) {
@@ -167,20 +194,31 @@ public final class ClientGunInput {
             PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), PgWeaponRuntime.adsProgress(player) > 0.4f));
             return;
         }
+        if (!GunDataHelper.canFireState(held)) {
+            return;
+        }
 
         nextAllowedShotNs = nowNs + intervalNs;
         lastBurstTickNs = nowNs;
+        lastShotClientNs = nowNs;
         boolean isAds = PgWeaponRuntime.adsProgress(player) > 0.4f;
         PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), isAds));
         PgWeaponRuntime.markShooting(player);
 
-        WeaponDefinition.EffectiveStats stats = def.computeEffectiveStats(GunDataHelper.resolveInstalledAttachmentDefs(held));
+        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
+        if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
         float postureScale = ClientProneData.isProne(player.getUUID()) ? 0.65f : (player.isCrouching() ? 0.80f : 1.0f);
         if (isAds) postureScale *= 0.78f;
 
-        recoilPitchRemaining += (float) (stats.recoilPitch() * postureScale);
-        float yawKick = (float) ((RNG.nextDouble() * 2.0 - 1.0) * stats.recoilYaw() * postureScale);
-        recoilYawRemaining += yawKick;
+        float side = ClientGunAnim.mainHandSide(player);
+        float kickP = (float) (stats.recoilPitch() * postureScale);
+        float kickY = (float) ((RNG.nextDouble() * 2.0 - 1.0 + 0.18 * side) * stats.recoilYaw() * postureScale);
+        recoilPitchRemaining += kickP;
+        recoilYawRemaining += kickY;
+        recoilRecoverPitch = Math.min(10.0f, recoilRecoverPitch + kickP * 0.52f);
+        recoilRecoverYaw += kickY * 0.45f;
+        ClientGunHudAndAds.onShotFired(stats.recoilPitch());
+        ClientGunEffectsRenderer.onLocalMuzzleTrigger(player, def, stats.soundRangeMultiplier() < 0.62);
     }
 
     @SubscribeEvent
@@ -189,26 +227,44 @@ public final class ClientGunInput {
         double dtSec = lastRenderNs == 0 ? 0.016 : Math.min(0.05, (now - lastRenderNs) / 1.0e9);
         lastRenderNs = now;
 
-        if (Math.abs(recoilPitchRemaining) < 1e-4f && Math.abs(recoilYawRemaining) < 1e-4f) return;
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
+        if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
+            ClientGunAnim.tick(lp);
+        }
         if (player == null) {
             recoilPitchRemaining = 0f;
             recoilYawRemaining = 0f;
+            recoilRecoverPitch = 0f;
+            recoilRecoverYaw = 0f;
             return;
         }
-        float alpha = (float) Math.min(1.0, dtSec * 24.0);
-        float dp = recoilPitchRemaining * alpha;
-        float dy = recoilYawRemaining * alpha;
-        recoilPitchRemaining -= dp;
-        recoilYawRemaining -= dy;
-        player.setXRot(Math.max(-90f, Math.min(90f, player.getXRot() - dp)));
-        player.setYRot(player.getYRot() + dy);
+
+        if (Math.abs(recoilPitchRemaining) > 1e-4f || Math.abs(recoilYawRemaining) > 1e-4f) {
+            float alpha = (float) Math.min(1.0, dtSec * 26.0);
+            float dp = recoilPitchRemaining * alpha;
+            float dy = recoilYawRemaining * alpha;
+            recoilPitchRemaining -= dp;
+            recoilYawRemaining -= dy;
+            player.setXRot(Math.max(-90f, Math.min(90f, player.getXRot() - dp)));
+            player.setYRot(player.getYRot() + dy);
+        } else if ((now - lastShotClientNs) > 130_000_000L
+                && (Math.abs(recoilRecoverPitch) > 1e-4f || Math.abs(recoilRecoverYaw) > 1e-4f)) {
+            float recAlpha = (float) Math.min(1.0, dtSec * 7.5);
+            float rp = recoilRecoverPitch * recAlpha;
+            float ry = recoilRecoverYaw * recAlpha;
+            recoilRecoverPitch -= rp;
+            recoilRecoverYaw -= ry;
+            player.setXRot(Math.max(-90f, Math.min(90f, player.getXRot() + rp)));
+            player.setYRot(player.getYRot() - ry);
+        }
     }
 
     private static void resetState() {
         prevAttackDown = false;
         pendingBurstShots = 0;
+        recoilRecoverPitch = 0f;
+        recoilRecoverYaw = 0f;
         PgWeaponRuntime.setClientTriggerHeld(false);
     }
 }

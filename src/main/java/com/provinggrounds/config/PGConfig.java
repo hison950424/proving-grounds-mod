@@ -352,7 +352,7 @@ public class PGConfig {
         builder.comment("祭壇復活落地後發的物品（皮革全套之外）。格式同 /give：物品ID{NBT} 數量。槍會自動附一份它用的子彈。",
             "物品依快捷欄規則放置（手槍第 3 格、補品第 4 格）。日後換成自製物品時只改這裡。").push("respawn_kit");
         respawnKitItems = builder.defineListAllowEmpty("items",
-            java.util.List.of("provinggrounds:pg_gun{PgGun:{GunId:\"glock19\",Ammo:15,FireMode:\"SEMI\"}} 1", "provinggrounds:ai2 2"),
+            java.util.List.of("provinggrounds:glock_17 1", "provinggrounds:ai2 2"),
             o -> o instanceof String);
         builder.pop();
 
@@ -640,7 +640,7 @@ public class PGConfig {
         weaponDamageScale = builder.comment("上面三類槍算出傷害後再乘的整體倍率（白名單不受影響）").defineInRange("ttk_damage_scale", 1.0, 0.1, 5.0);
         weaponKeepSniperLegacy = builder.comment("半自動狙擊槍保留特調數值（舊基準 [gun_balance] auto_ttk_v2 × dmr_damage_multiplier）")
             .define("keep_sniper_legacy", true);
-        weaponTtkWhitelist = builder.comment("白名單：列在這裡的槍沿用舊基準，不受新的 TTK 影響。格式：槍ID，例如 \"provinggrounds:m4a1\"。",
+        weaponTtkWhitelist = builder.comment("白名單：列在這裡的槍沿用舊基準，不受新的 TTK 影響。格式：槍ID，例如 \"provinggrounds:glock_17\"。",
                 "栓動狙擊、霰彈槍、手槍、爆破武器本來就不受新基準影響，不用列。")
             .defineListAllowEmpty(List.of("ttk_balance_whitelist"), () -> List.<String>of(), o -> o instanceof String);
         weaponSniperHeadMax = builder.comment("狙擊槍爆頭倍率上限（只在覺得狙擊太強時調低；10 = 不設限）")
@@ -713,7 +713,7 @@ public class PGConfig {
         autoTtk = builder.comment("舊基準 TTK（秒）：只給白名單、半自動狙擊與爆破武器沿用；步槍、衝鋒槍、機槍改看 [weapons.balance]").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
         pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數）")
-            .defineList("pistol_shots_v2", java.util.List.of("provinggrounds:glock19=12"),
+            .defineList("pistol_shots_v2", java.util.List.of("provinggrounds:glock_17=12"),
                 o -> o instanceof String);
         cz75HipSpread = builder.comment("CZ75 腰射（站、走、蹲、趴）散布倍率；1 = 原本，越大越不準").defineInRange("cz75_hip_spread_v1", 1.3, 0.1, 10.0);
         cz75AimSpread = builder.comment("CZ75 開鏡散布倍率；1 = 原本，越大越不準").defineInRange("cz75_aim_spread_v1", 1.5, 0.1, 10.0);

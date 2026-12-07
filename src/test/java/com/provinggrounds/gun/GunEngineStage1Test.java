@@ -43,8 +43,8 @@ final class GunEngineStage1Test {
             }
         }
 
-        assertTrue(weapons.size() >= 8);
-        assertTrue(attachments.size() >= 13);
+        assertEquals(1, weapons.size());
+        assertTrue(attachments.size() >= 14);
 
         Set<WeaponCategory> coveredCats = EnumSet.noneOf(WeaponCategory.class);
         for (WeaponDefinition w : weapons.values()) {
@@ -58,7 +58,7 @@ final class GunEngineStage1Test {
                 }
             }
         }
-        assertEquals(EnumSet.allOf(WeaponCategory.class), coveredCats);
+        assertTrue(coveredCats.contains(WeaponCategory.PISTOL));
 
         Set<AttachmentSlot> coveredSlots = EnumSet.noneOf(AttachmentSlot.class);
         for (AttachmentDefinition a : attachments.values()) coveredSlots.add(a.slot());
@@ -66,30 +66,29 @@ final class GunEngineStage1Test {
 
         // 雙端序列化往返檢查
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        WeaponDefinition m4 = weapons.get("m4a1");
-        assertNotNull(m4);
-        m4.toBuffer(buf);
-        WeaponDefinition m4Decoded = WeaponDefinition.fromBuffer(buf);
-        assertEquals(m4, m4Decoded);
+        WeaponDefinition glock = weapons.get("glock_17");
+        assertNotNull(glock);
+        glock.toBuffer(buf);
+        WeaponDefinition glockDecoded = WeaponDefinition.fromBuffer(buf);
+        assertEquals(glock, glockDecoded);
 
-        AttachmentDefinition scope4x = attachments.get("scope_4x");
-        assertNotNull(scope4x);
-        scope4x.toBuffer(buf);
-        assertEquals(scope4x, AttachmentDefinition.fromBuffer(buf));
+        AttachmentDefinition redDot = attachments.get("red_dot");
+        assertNotNull(redDot);
+        redDot.toBuffer(buf);
+        assertEquals(redDot, AttachmentDefinition.fromBuffer(buf));
 
         // 配件生效數值加成驗算
-        WeaponDefinition.EffectiveStats modded = m4.computeEffectiveStats(List.of(
-            scope4x,
+        WeaponDefinition.EffectiveStats modded = glock.computeEffectiveStats(List.of(
+            redDot,
             attachments.get("suppressor"),
-            attachments.get("vertical_grip"),
-            attachments.get("extended_mag"),
-            attachments.get("tactical_stock")
+            attachments.get("laser_sight"),
+            attachments.get("extended_mag")
         ));
-        assertEquals(40, modded.magazineSize());
-        assertEquals(0.42, modded.adsFovMultiplier(), 1e-6);
+        assertEquals(27, modded.magazineSize());
+        assertEquals(0.90, modded.adsFovMultiplier(), 1e-6);
         assertTrue(modded.soundRangeMultiplier() < 0.40);
-        assertTrue(modded.recoilPitch() < m4.recoilPitch());
-        assertTrue(modded.hipSpread() < m4.hipSpread());
+        assertTrue(modded.recoilPitch() < glock.recoilPitch());
+        assertTrue(modded.hipSpread() < glock.hipSpread());
     }
 
     @Test

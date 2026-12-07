@@ -7,6 +7,7 @@ import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.block.ParkourBlock;
 import com.provinggrounds.block.PgTacticalGlassBlock;
+import com.provinggrounds.block.PgTacticalGlassPaneBlock;
 import com.provinggrounds.block.StatsBoardBlock;
 import com.provinggrounds.block.StatsBoardBlockEntity;
 import com.provinggrounds.block.TacticalGlassVariant;
@@ -154,6 +155,11 @@ public final class PGBlocks {
         new EnumMap<>(TacticalGlassVariant.class);
     public static final Map<TacticalGlassVariant, DeferredItem<BlockItem>> TACTICAL_GLASS_ITEMS =
         new EnumMap<>(TacticalGlassVariant.class);
+    /** [v0.51.0] 原生水平／垂直雙向無縫連接戰術玻璃片與對應物品（18 變體）。 */
+    public static final Map<TacticalGlassVariant, DeferredBlock<PgTacticalGlassPaneBlock>> TACTICAL_GLASS_PANE_BLOCKS =
+        new EnumMap<>(TacticalGlassVariant.class);
+    public static final Map<TacticalGlassVariant, DeferredItem<BlockItem>> TACTICAL_GLASS_PANE_ITEMS =
+        new EnumMap<>(TacticalGlassVariant.class);
     static {
         for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
             DeferredBlock<PgTacticalGlassBlock> b = BLOCKS.registerBlock(v.id,
@@ -161,6 +167,12 @@ public final class PGBlocks {
                 () -> PgTacticalGlassBlock.createProperties(v));
             TACTICAL_GLASS_BLOCKS.put(v, b);
             TACTICAL_GLASS_ITEMS.put(v, ITEMS.registerSimpleBlockItem(v.id, b));
+
+            DeferredBlock<PgTacticalGlassPaneBlock> pane = BLOCKS.registerBlock(v.paneId,
+                props -> new PgTacticalGlassPaneBlock(v, props),
+                () -> PgTacticalGlassPaneBlock.createProperties(v));
+            TACTICAL_GLASS_PANE_BLOCKS.put(v, pane);
+            TACTICAL_GLASS_PANE_ITEMS.put(v, ITEMS.registerSimpleBlockItem(v.paneId, pane));
         }
     }
 
@@ -168,8 +180,20 @@ public final class PGBlocks {
         return TACTICAL_GLASS_BLOCKS.get(variant).get();
     }
 
-    /** 戰術槍械、五大配件槽位與四大彈藥。 */
-    public static final DeferredItem<PgGunItem> PG_GUN = ITEMS.registerItem("pg_gun", PgGunItem::new);
+    public static PgTacticalGlassPaneBlock tacticalGlassPane(TacticalGlassVariant variant) {
+        return TACTICAL_GLASS_PANE_BLOCKS.get(variant).get();
+    }
+
+    /** 戰術槍械（v0.52.0 單一模板武器架構 glock_17 與四件組部件）、五大配件槽位與彈藥。 */
+    public static final DeferredItem<PgGunItem> GLOCK_17 = ITEMS.registerItem("glock_17", PgGunItem::new);
+    public static final DeferredItem<Item> GLOCK_17_MAG = ITEMS.registerItem("glock_17_mag",
+        props -> new Item(props.stacksTo(16)));
+    public static final DeferredItem<Item> GLOCK_17_MAG_EMPTY = ITEMS.registerItem("glock_17_mag_empty",
+        props -> new Item(props.stacksTo(16)));
+    public static final DeferredItem<PgAmmoItem> AMMO_9MM = ITEMS.registerItem("ammo_9mm",
+        props -> new PgAmmoItem(AmmoType.LIGHT_AMMO, props));
+    public static final DeferredItem<Item> SHELL_9MM = ITEMS.registerItem("shell_9mm",
+        props -> new Item(props.stacksTo(64)));
     public static final DeferredItem<PgAttachmentItem> PG_SCOPE = ITEMS.registerItem("pg_scope",
         props -> new PgAttachmentItem(AttachmentSlot.SCOPE, props));
     public static final DeferredItem<PgAttachmentItem> PG_MUZZLE = ITEMS.registerItem("pg_muzzle",
@@ -270,6 +294,7 @@ public final class PGBlocks {
                 out.accept(ARMOR_BATTERY.get());
                 out.accept(REVIVE_CARD.get());
                 TACTICAL_GLASS_ITEMS.values().forEach(r -> out.accept(r.get()));
+                TACTICAL_GLASS_PANE_ITEMS.values().forEach(r -> out.accept(r.get()));
                 SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
                 out.accept(SpecialRegistry.SHIELD_HELD.get());
             })
@@ -278,7 +303,7 @@ public final class PGBlocks {
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> WEAPONS_TAB = TABS.register("weapons",
         () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.provinggrounds.weapons"))
-            .icon(() -> new ItemStack(PG_GUN.get()))
+            .icon(() -> new ItemStack(GLOCK_17.get()))
             .displayItems((params, out) -> {
                 for (WeaponDefinition w : GunDefinitionRegistry.allWeapons()) {
                     out.accept(GunDataHelper.createGunStack(w.id(), true));
@@ -286,6 +311,10 @@ public final class PGBlocks {
                 for (AttachmentDefinition a : GunDefinitionRegistry.allAttachments()) {
                     out.accept(GunDataHelper.createAttachmentStack(a.id()));
                 }
+                out.accept(AMMO_9MM.get());
+                out.accept(GLOCK_17_MAG.get());
+                out.accept(GLOCK_17_MAG_EMPTY.get());
+                out.accept(SHELL_9MM.get());
                 out.accept(LIGHT_AMMO.get());
                 out.accept(HEAVY_AMMO.get());
                 out.accept(SNIPER_AMMO.get());

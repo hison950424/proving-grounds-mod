@@ -33,8 +33,167 @@ public record WeaponDefinition(
     double adsSpread,
     double recoilPitch,
     double recoilYaw,
-    Map<AttachmentSlot, List<String>> allowedAttachments
+    Map<AttachmentSlot, List<String>> allowedAttachments,
+    WeaponSockets sockets,
+    AnimationProfile animationProfile,
+    BallisticsHeatProfile ballisticsProfile
 ) {
+    public record Vec3f(float x, float y, float z) {
+        public static Vec3f read(FriendlyByteBuf buf) {
+            return new Vec3f(buf.readFloat(), buf.readFloat(), buf.readFloat());
+        }
+
+        public void write(FriendlyByteBuf buf) {
+            buf.writeFloat(x);
+            buf.writeFloat(y);
+            buf.writeFloat(z);
+        }
+    }
+
+    /** 單一模板武器掛載點（完全資料驅動，零槍枝硬編碼）。 */
+    public record WeaponSockets(
+        Vec3f muzzlePos,
+        Vec3f ejectionPos,
+        Vec3f ejectionVel,
+        Vec3f mainHandGrip,
+        Vec3f offHandHold,
+        Vec3f adsEyeOffset,
+        float cantedAngleDeg,
+        String magItemId,
+        String emptyMagItemId,
+        String ammoItemId,
+        String shellItemId
+    ) {
+        public static WeaponSockets defaultsFor(WeaponCategory category, String weaponId) {
+            boolean pistol = category == WeaponCategory.PISTOL;
+            Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.145f, -0.46f) : new Vec3f(0.0f, 0.16f, -0.78f);
+            Vec3f ejectPos = pistol ? new Vec3f(0.042f, 0.16f, -0.10f) : new Vec3f(0.048f, 0.165f, -0.18f);
+            Vec3f ejectVel = pistol ? new Vec3f(0.15f, 0.13f, 0.03f) : new Vec3f(0.18f, 0.14f, 0.04f);
+            Vec3f mainGrip = pistol ? new Vec3f(0.045f, -0.095f, 0.11f) : new Vec3f(0.055f, -0.10f, 0.14f);
+            Vec3f offHold = pistol ? new Vec3f(0.015f, -0.11f, 0.09f) : new Vec3f(-0.02f, -0.07f, -0.24f);
+            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
+            return new WeaponSockets(
+                muzzle, ejectPos, ejectVel, mainGrip, offHold, adsEye, 28.0f,
+                weaponId + "_mag", weaponId + "_mag_empty", "", "shell_9mm"
+            );
+        }
+
+        public static WeaponSockets read(FriendlyByteBuf buf) {
+            return new WeaponSockets(
+                Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
+                Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
+                buf.readFloat(),
+                buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64)
+            );
+        }
+
+        public void write(FriendlyByteBuf buf) {
+            muzzlePos.write(buf);
+            ejectionPos.write(buf);
+            ejectionVel.write(buf);
+            mainHandGrip.write(buf);
+            offHandHold.write(buf);
+            adsEyeOffset.write(buf);
+            buf.writeFloat(cantedAngleDeg);
+            buf.writeUtf(magItemId, 64);
+            buf.writeUtf(emptyMagItemId, 64);
+            buf.writeUtf(ammoItemId, 64);
+            buf.writeUtf(shellItemId, 64);
+        }
+    }
+
+    /** 物理阻尼、出槍與上膛／拉栓動畫曲線配置。 */
+    public record AnimationProfile(
+        int drawTicks,
+        int chamberCycleTicks,
+        int boltCycleTicks,
+        float recoilStiffness,
+        float recoilDamping,
+        float slideBackZ,
+        boolean usesSlideLock,
+        boolean requiresBoltCycle
+    ) {
+        public static AnimationProfile defaultsFor(WeaponCategory category) {
+            boolean pistol = category == WeaponCategory.PISTOL;
+            boolean bolt = category == WeaponCategory.SR || category == WeaponCategory.SG;
+            return new AnimationProfile(
+                pistol ? 8 : 9,
+                pistol ? 12 : 15,
+                bolt ? 16 : 12,
+                pistol ? 26.0f : 22.0f,
+                pistol ? 19.0f : 16.0f,
+                pistol ? 0.14f : 0.09f,
+                pistol || category == WeaponCategory.AR,
+                bolt
+            );
+        }
+
+        public static AnimationProfile read(FriendlyByteBuf buf) {
+            return new AnimationProfile(
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readBoolean(), buf.readBoolean()
+            );
+        }
+
+        public void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(drawTicks);
+            buf.writeVarInt(chamberCycleTicks);
+            buf.writeVarInt(boltCycleTicks);
+            buf.writeFloat(recoilStiffness);
+            buf.writeFloat(recoilDamping);
+            buf.writeFloat(slideBackZ);
+            buf.writeBoolean(usesSlideLock);
+            buf.writeBoolean(requiresBoltCycle);
+        }
+    }
+
+    /** 空氣阻力、側傾散布、曳光視覺與槍管積熱參數。 */
+    public record BallisticsHeatProfile(
+        double airDrag,
+        double cantedSpreadMultiplier,
+        int tracerColorRgb,
+        float tracerLength,
+        float tracerWidth,
+        float heatPerShot,
+        float suppressedHeatFactor,
+        float heatCoolPerSec
+    ) {
+        public static BallisticsHeatProfile defaultsFor(WeaponCategory category) {
+            int color = switch (category) {
+                case SR, DMR -> 0xFFFFD875;
+                case SG -> 0xFFFFB060;
+                default -> 0xFFFFE484;
+            };
+            float heatShot = switch (category) {
+                case SMG, PISTOL -> 0.065f;
+                case AR -> 0.075f;
+                case SG, DMR -> 0.14f;
+                case SR -> 0.22f;
+            };
+            return new BallisticsHeatProfile(0.992, 0.75, color, 2.8f, 0.028f, heatShot, 1.45f, 0.22f);
+        }
+
+        public static BallisticsHeatProfile read(FriendlyByteBuf buf) {
+            return new BallisticsHeatProfile(
+                buf.readDouble(), buf.readDouble(), buf.readInt(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readFloat(), buf.readFloat()
+            );
+        }
+
+        public void write(FriendlyByteBuf buf) {
+            buf.writeDouble(airDrag);
+            buf.writeDouble(cantedSpreadMultiplier);
+            buf.writeInt(tracerColorRgb);
+            buf.writeFloat(tracerLength);
+            buf.writeFloat(tracerWidth);
+            buf.writeFloat(heatPerShot);
+            buf.writeFloat(suppressedHeatFactor);
+            buf.writeFloat(heatCoolPerSec);
+        }
+    }
+
     /** 套用已裝配配件後的即時武器數值（Stage 2/3/4 與 Tooltip 共用單一真相來源）。 */
     public record EffectiveStats(
         int magazineSize,
@@ -48,6 +207,35 @@ public record WeaponDefinition(
         double recoilPitch,
         double recoilYaw
     ) {}
+
+    public WeaponDefinition(
+        String id,
+        WeaponCategory category,
+        AmmoType ammoType,
+        float baseDamage,
+        float headshotMultiplier,
+        int pelletCount,
+        int rpm,
+        List<FireMode> fireModes,
+        int magazineSize,
+        int tacticalReloadTicks,
+        int emptyReloadTicks,
+        int adsTicks,
+        double muzzleVelocity,
+        double gravity,
+        double hipSpread,
+        double adsSpread,
+        double recoilPitch,
+        double recoilYaw,
+        Map<AttachmentSlot, List<String>> allowedAttachments
+    ) {
+        this(id, category, ammoType, baseDamage, headshotMultiplier, pelletCount, rpm, fireModes,
+            magazineSize, tacticalReloadTicks, emptyReloadTicks, adsTicks, muzzleVelocity, gravity,
+            hipSpread, adsSpread, recoilPitch, recoilYaw, allowedAttachments,
+            WeaponSockets.defaultsFor(category, id),
+            AnimationProfile.defaultsFor(category),
+            BallisticsHeatProfile.defaultsFor(category));
+    }
 
     public WeaponDefinition {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("Weapon id cannot be blank");
@@ -75,6 +263,9 @@ public record WeaponDefinition(
             normalized.put(s, list == null ? List.of() : List.copyOf(list));
         }
         allowedAttachments = Collections.unmodifiableMap(normalized);
+        sockets = sockets != null ? sockets : WeaponSockets.defaultsFor(category, id);
+        animationProfile = animationProfile != null ? animationProfile : AnimationProfile.defaultsFor(category);
+        ballisticsProfile = ballisticsProfile != null ? ballisticsProfile : BallisticsHeatProfile.defaultsFor(category);
     }
 
     public FireMode defaultFireMode() {
@@ -164,6 +355,9 @@ public record WeaponDefinition(
             buf.writeVarInt(allowed.size());
             for (String a : allowed) buf.writeUtf(a, 64);
         }
+        sockets.write(buf);
+        animationProfile.write(buf);
+        ballisticsProfile.write(buf);
     }
 
     public static WeaponDefinition fromBuffer(FriendlyByteBuf buf) {
@@ -194,7 +388,11 @@ public record WeaponDefinition(
             for (int i = 0; i < n; i++) list.add(buf.readUtf(64));
             allowed.put(s, list);
         }
+        WeaponSockets sockets = WeaponSockets.read(buf);
+        AnimationProfile anim = AnimationProfile.read(buf);
+        BallisticsHeatProfile ballistics = BallisticsHeatProfile.read(buf);
         return new WeaponDefinition(id, cat, ammo, dmg, hs, pellets, rpm, modes, mag,
-            tacTicks, empTicks, ads, vel, grav, hip, adsSp, rPitch, rYaw, allowed);
+            tacTicks, empTicks, ads, vel, grav, hip, adsSp, rPitch, rYaw, allowed,
+            sockets, anim, ballistics);
     }
 }

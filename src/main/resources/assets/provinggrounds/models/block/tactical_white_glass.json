@@ -1,7 +1,9 @@
 {
   "parent": "minecraft:block/cube_all",
-  "render_type": "minecraft:cutout",
   "textures": {
-    "all": "provinggrounds:block/tactical_white_glass"
+    "all": {
+      "force_translucent": true,
+      "sprite": "provinggrounds:block/tactical_white_glass"
+    }
   }
 }

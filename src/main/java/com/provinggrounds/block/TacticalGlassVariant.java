@@ -2,7 +2,7 @@ package com.provinggrounds.block;
 
 /**
  * 檔案: TacticalGlassVariant.java
- * 目的: 計畫書 AZ-01 原生無縫連接戰術玻璃方塊變體定義表（無色透明、深灰防眩光、以及 16 種完整標準染色；
+ * 目的: 計畫書 AZ-01 / v0.51.0 原生無縫連接戰術玻璃與玻璃片變體定義表（無色透明、深灰防眩光、以及 16 種完整標準染色；
  *       保持純粹常數枚舉不觸發方塊註冊表初始化，方便雙端與單元測試）。
  */
 public enum TacticalGlassVariant {
@@ -29,9 +29,12 @@ public enum TacticalGlassVariant {
     BROWN("tactical_brown_glass", "brown", "棕色戰術連接玻璃", "Tactical Brown Glass", 0x82593C, 0xB38362, false);
 
     public final String id;
+    public final String paneId;
     public final String colorKey;
     public final String zhTwName;
     public final String enUsName;
+    public final String zhTwPaneName;
+    public final String enUsPaneName;
     public final int borderRgb;
     public final int glintRgb;
     public final boolean tinted;
@@ -39,9 +42,12 @@ public enum TacticalGlassVariant {
     TacticalGlassVariant(String id, String colorKey, String zhTwName, String enUsName,
                          int borderRgb, int glintRgb, boolean tinted) {
         this.id = id;
+        this.paneId = id + "_pane";
         this.colorKey = colorKey;
         this.zhTwName = zhTwName;
         this.enUsName = enUsName;
+        this.zhTwPaneName = zhTwName + "片";
+        this.enUsPaneName = enUsName + " Pane";
         this.borderRgb = borderRgb;
         this.glintRgb = glintRgb;
         this.tinted = tinted;

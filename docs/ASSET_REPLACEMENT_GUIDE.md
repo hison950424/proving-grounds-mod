@@ -1,7 +1,7 @@
 # 《Proving Grounds》商業美術與音效資產替換手冊（ASSET_REPLACEMENT_GUIDE）
 
-> **版本基準：** `v0.48.0`（獨立打包無外部依賴）  
-> **使用方式：** 使用 Blockbench 匯出模型 JSON、貼圖 PNG，或用 Audacity 匯出 `.ogg`（單聲道 44.1kHz Vorbis）直接覆蓋下列對應路徑與修正 `sounds.json`，即可熱替換為最終商業美術與音效，**無需修改任何 Java 程式碼**。
+> **版本基準：** `v0.52.0`（Master Weapon Template 單一模板架構 ＋ 128x128 寫實圖標全面升級 ＋ Blockbench `.bbmodel` 管線 ＋ 全原創 Mono 44.1kHz 音效）  
+> **使用方式：** 所有 3D 模型之原始 Blockbench 專案已置於 `assets_src/bbmodel/*.bbmodel`，可由 `scripts/generate_gun_models.py` 參數化重建或直接以 Blockbench 開啟微調並覆蓋匯出；其餘 2D／半寫實道具圖標可透過 `scripts/upgrade_textures_128.py` 全面重建為 `128x128` 寫實貼圖；音效則可由 `scripts/generate_audio_assets.py` 重建。
 
 ---
 
@@ -39,34 +39,41 @@
 | `provinggrounds:tactical_magenta_glass` | `assets/provinggrounds/blockstates/tactical_magenta_glass.json` | `assets/provinggrounds/models/block/tactical_magenta_glass.json` | `assets/provinggrounds/models/item/tactical_magenta_glass.json` | `assets/provinggrounds/textures/block/tactical_magenta_glass.png` (`16x16`) |
 | `provinggrounds:tactical_pink_glass` | `assets/provinggrounds/blockstates/tactical_pink_glass.json` | `assets/provinggrounds/models/block/tactical_pink_glass.json` | `assets/provinggrounds/models/item/tactical_pink_glass.json` | `assets/provinggrounds/textures/block/tactical_pink_glass.png` (`16x16`) |
 | `provinggrounds:tactical_brown_glass` | `assets/provinggrounds/blockstates/tactical_brown_glass.json` | `assets/provinggrounds/models/block/tactical_brown_glass.json` | `assets/provinggrounds/models/item/tactical_brown_glass.json` | `assets/provinggrounds/textures/block/tactical_brown_glass.png` (`16x16`) |
+| `provinggrounds:tactical_*_glass_pane` (全 18 色玻璃片) | `assets/provinggrounds/blockstates/tactical_*_glass_pane.json` | `assets/provinggrounds/models/block/pane/*.json` | `assets/provinggrounds/models/item/tactical_*_glass_pane.json` | 共用純淨透明框線貼圖 `textures/block/tactical_*_glass.png` |
 ---
 
-## 2. 原生槍械、配件與彈藥（Weapons, Attachments & Ammo）
+## 2. 原生槍械、配件與彈藥（Weapons, Attachments & Ammo — 單槍精雕 `glock_17` ＋ 14 種配件）
 
-### 2.1 槍械主物品與分類視覺模型（`provinggrounds:pg_gun`）
-| 分類 / 武器 ID | 武器定義 JSON | 物品模型 JSON（Overrides） | 貼圖 PNG（建議 32x32 / 64x64） |
-|---|---|---|---|
-| `pg_gun` (`akm`, `AR`) | `data/provinggrounds/weapons/akm.json` | `assets/provinggrounds/models/item/pg_gun_ar.json` | `assets/provinggrounds/textures/item/pg_gun_ar.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`awm`, `SR`) | `data/provinggrounds/weapons/awm.json` | `assets/provinggrounds/models/item/pg_gun_sr.json` | `assets/provinggrounds/textures/item/pg_gun_sr.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`glock19`, `PISTOL`) | `data/provinggrounds/weapons/glock19.json` | `assets/provinggrounds/models/item/pg_gun_pistol.json` | `assets/provinggrounds/textures/item/pg_gun_pistol.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`m4a1`, `AR`) | `data/provinggrounds/weapons/m4a1.json` | `assets/provinggrounds/models/item/pg_gun_ar.json` | `assets/provinggrounds/textures/item/pg_gun_ar.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`m870`, `SG`) | `data/provinggrounds/weapons/m870.json` | `assets/provinggrounds/models/item/pg_gun_sg.json` | `assets/provinggrounds/textures/item/pg_gun_sg.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`mk14_ebr`, `DMR`) | `data/provinggrounds/weapons/mk14_ebr.json` | `assets/provinggrounds/models/item/pg_gun_dmr.json` | `assets/provinggrounds/textures/item/pg_gun_dmr.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`mp5`, `SMG`) | `data/provinggrounds/weapons/mp5.json` | `assets/provinggrounds/models/item/pg_gun_smg.json` | `assets/provinggrounds/textures/item/pg_gun_smg.png` (`16x16` 可升 `32x32`) |
-| `pg_gun` (`vector`, `SMG`) | `data/provinggrounds/weapons/vector.json` | `assets/provinggrounds/models/item/pg_gun_smg.json` | `assets/provinggrounds/textures/item/pg_gun_smg.png` (`16x16` 可升 `32x32`) |
+### 2.1 原生示範槍械四件組（`provinggrounds:glock_17` ＋ 彈匣／子彈／空彈殼）
+| # | 武器 / 部件 ID (`id`) | 類別 | 幾何參考原型 | Blockbench 原始檔 (`assets_src/bbmodel/`) | 物品模型 JSON (`models/item/`) | 128x128 貼圖 (`textures/item/`) |
+|---|---|---|---|---|---|---|
+| 01 | `glock_17` | `PISTOL` | Glock 17 戰術雙色手槍（Master Template 基準範例） | `glock_17.bbmodel` (61 元件) | `glock_17.json` / `glock_17_slide_back.json` | `glock_17.png` (`128x128`) |
+| 02 | `glock_17_mag` / `glock_17_mag_empty` | 彈匣部件 | 實彈顯露彈匣 / 空彈匣高可視橘托彈器 | `glock_17_mag*.bbmodel` | `glock_17_mag*.json` | `glock_17_mag*.png` (`128x128`) |
+| 03 | `ammo_9mm` | `9x19mm` 彈藥 | 獨立 3D 黃銅彈殼＋銅尖彈頭子彈模型 | `ammo_9mm.bbmodel` | `ammo_9mm.json` | `ammo_9mm.png` (`128x128`) |
+| 04 | `shell_9mm` | 空彈殼 | 中空開口黃銅彈殼（供物理拋殼渲染使用） | `shell_9mm.bbmodel` | `shell_9mm.json` | `shell_9mm.png` (`128x128`) |
 
-### 2.2 五大槽位配件與四類彈藥
-| 遊戲內 ID | 槽位 / 類型 | 模型 JSON 路徑 | 貼圖 PNG 路徑 |
-|---|---|---|---|
-| `provinggrounds:pg_scope` | 瞄具槽位（Scope） | `assets/provinggrounds/models/item/pg_scope.json` | `assets/provinggrounds/textures/item/pg_scope.png` (`16x16`/`32x32`) |
-| `provinggrounds:pg_muzzle` | 槍口槽位（Muzzle） | `assets/provinggrounds/models/item/pg_muzzle.json` | `assets/provinggrounds/textures/item/pg_muzzle.png` (`16x16`/`32x32`) |
-| `provinggrounds:pg_grip` | 握把槽位（Grip） | `assets/provinggrounds/models/item/pg_grip.json` | `assets/provinggrounds/textures/item/pg_grip.png` (`16x16`/`32x32`) |
-| `provinggrounds:pg_magazine` | 彈匣槽位（Magazine） | `assets/provinggrounds/models/item/pg_magazine.json` | `assets/provinggrounds/textures/item/pg_magazine.png` (`16x16`/`32x32`) |
-| `provinggrounds:pg_stock` | 槍托槽位（Stock） | `assets/provinggrounds/models/item/pg_stock.json` | `assets/provinggrounds/textures/item/pg_stock.png` (`16x16`/`32x32`) |
-| `provinggrounds:light_ammo` | 輕型彈藥（SMG / Pistol） | `assets/provinggrounds/models/item/light_ammo.json` | `assets/provinggrounds/textures/item/light_ammo.png` (`16x16`) |
-| `provinggrounds:heavy_ammo` | 重型步槍彈（AR / DMR） | `assets/provinggrounds/models/item/heavy_ammo.json` | `assets/provinggrounds/textures/item/heavy_ammo.png` (`16x16`) |
-| `provinggrounds:sniper_ammo` | 狙擊彈藥（SR） | `assets/provinggrounds/models/item/sniper_ammo.json` | `assets/provinggrounds/textures/item/sniper_ammo.png` (`16x16`) |
-| `provinggrounds:shotgun_ammo` | 霰彈彈藥（SG） | `assets/provinggrounds/models/item/shotgun_ammo.json` | `assets/provinggrounds/textures/item/shotgun_ammo.png` (`16x16`) |
+> **註：** `glock_17` 與 14 種配件（`pg_att_*`）及四件組均使用 `128x128` UV 圖集，全數由 `scripts/generate_gun_models.py` 生成。
+
+### 2.2 14 種原生配件與四類彈藥（透過 `provinggrounds:attachment_id` 獨立分派，全 `128x128`）
+| # | 配件 / 彈藥 ID | 槽位 (`AttachmentSlot`) | 對應主物品 | Blockbench 原始檔 (`assets_src/bbmodel/`) | 模型 JSON (`models/item/`) | 64x64 貼圖 (`textures/item/`) |
+|---|---|---|---|---|---|---|
+| 01 | `red_dot` | `SCOPE` (1x 紅點) | `pg_scope` | `red_dot.bbmodel` | `pg_att_red_dot.json` (`pg_scope`) | `pg_att_red_dot.png` |
+| 02 | `scope_2x` | `SCOPE` (2x 全息倍率) | `pg_scope` | `scope_2x.bbmodel` | `pg_att_scope_2x.json` | `pg_att_scope_2x.png` |
+| 03 | `scope_4x` | `SCOPE` (4x 戰術稜鏡) | `pg_scope` | `scope_4x.bbmodel` | `pg_att_scope_4x.json` | `pg_att_scope_4x.png` |
+| 04 | `scope_8x` | `SCOPE` (8x 遠距狙擊鏡) | `pg_scope` | `scope_8x.bbmodel` | `pg_att_scope_8x.json` | `pg_att_scope_8x.png` |
+| 05 | `suppressor` | `MUZZLE` (戰術消音器) | `pg_muzzle` | `suppressor.bbmodel` | `pg_att_suppressor.json` (`pg_muzzle`) | `pg_att_suppressor.png` |
+| 06 | `compensator` | `MUZZLE` (槍口制退補償器) | `pg_muzzle` | `compensator.bbmodel` | `pg_att_compensator.json` | `pg_att_compensator.png` |
+| 07 | `vertical_grip` | `GRIP` (垂直前握把) | `pg_grip` | `vertical_grip.bbmodel` | `pg_att_vertical_grip.json` | `pg_att_vertical_grip.png` |
+| 08 | `angled_grip` | `GRIP` (三角快瞄握把) | `pg_grip` | `angled_grip.bbmodel` | `pg_att_angled_grip.json` | `pg_att_angled_grip.png` |
+| 09 | `laser_sight` | `GRIP` (**戰術紅外線雷射指示器**) | `pg_grip` | `laser_sight.bbmodel` | `pg_att_laser_sight.json` (`pg_grip`) | `pg_att_laser_sight.png` |
+| 10 | `extended_mag` | `MAGAZINE` (擴容彈匣 +10) | `pg_magazine` | `extended_mag.bbmodel` | `pg_att_extended_mag.json` (`pg_magazine`) | `pg_att_extended_mag.png` |
+| 11 | `drum_mag` | `MAGAZINE` (大容量彈鼓 +20) | `pg_magazine` | `drum_mag.bbmodel` | `pg_att_drum_mag.json` | `pg_att_drum_mag.png` |
+| 12 | `precision_mag` | `MAGAZINE` (精密彈匣 +3) | `pg_magazine` | `precision_mag.bbmodel` | `pg_att_precision_mag.json` | `pg_att_precision_mag.png` |
+| 13 | `tactical_stock` | `STOCK` (戰術穩定槍托) | `pg_stock` | `tactical_stock.bbmodel` | `pg_att_tactical_stock.json` (`pg_stock`) | `pg_att_tactical_stock.png` |
+| 14 | `lightweight_stock` | `STOCK` (輕量化折疊槍托) | `pg_stock` | `lightweight_stock.bbmodel` | `pg_att_lightweight_stock.json` | `pg_att_lightweight_stock.png` |
+| — | `light_ammo` / `heavy_ammo` / `sniper_ammo` / `shotgun_ammo` | 四類彈藥 | 各類彈藥物品 | — | `models/item/*_ammo.json` | `textures/item/*_ammo.png` (`128x128`) |
+
+> **註：** 若需由外部照片進一步精修各武器側面造型，執行 `py scripts/generate_gun_models.py` 或以 Blockbench 開啟 `assets_src/bbmodel/<id>.bbmodel` 編輯即可，第一人稱 ADS 瞄具基準皆對齊 `(x=8.0, y=10.7)`。
 
 ---
 
@@ -74,22 +81,22 @@
 
 | 遊戲內 ID | 類別 | 模型 JSON 路徑 | 貼圖 PNG 路徑（建議解析度） |
 |---|---|---|---|
-| `provinggrounds:ai2` | 醫療品（AI-2） | `assets/provinggrounds/models/item/ai2.json` | `assets/provinggrounds/textures/item/ai2.png` (`16x16`/`32x32`) |
-| `provinggrounds:carfak` | 醫療品（CAR） | `assets/provinggrounds/models/item/carfak.json` | `assets/provinggrounds/textures/item/carfak.png` (`16x16`/`32x32`) |
-| `provinggrounds:surv12` | 醫療品（Surv12） | `assets/provinggrounds/models/item/surv12.json` | `assets/provinggrounds/textures/item/surv12.png` (`16x16`/`32x32`) |
-| `provinggrounds:armor_battery` | 護甲電池（滿電 / 主體） | `assets/provinggrounds/models/item/armor_battery.json` | `assets/provinggrounds/textures/item/armor_battery.png` (`16x16`/`32x32`) |
-| `provinggrounds:armor_battery` (<=25%) | 護甲電池（低電量紅條） | `assets/provinggrounds/models/item/armor_battery_low.json` | `assets/provinggrounds/textures/item/armor_battery_low.png` (`16x16`/`32x32`) |
-| `provinggrounds:armor_battery` (~50%) | 護甲電池（中電量黃條） | `assets/provinggrounds/models/item/armor_battery_mid.json` | `assets/provinggrounds/textures/item/armor_battery_mid.png` (`16x16`/`32x32`) |
-| `provinggrounds:armor_battery` (~75%) | 護甲電池（高電量藍條） | `assets/provinggrounds/models/item/armor_battery_high.json` | `assets/provinggrounds/textures/item/armor_battery_high.png` (`16x16`/`32x32`) |
-| `provinggrounds:m67` | 投擲物（M67 破片） | `assets/provinggrounds/models/item/m67.json` | `assets/provinggrounds/textures/item/m67.png` (`16x16`/`32x32`) |
-| `provinggrounds:rgn` | 投擲物（RGN 碰炸） | `assets/provinggrounds/models/item/rgn.json` | `assets/provinggrounds/textures/item/rgn.png` (`16x16`/`32x32`) |
-| `provinggrounds:molotov` | 投擲物（燃燒彈） | `assets/provinggrounds/models/item/molotov.json` | `assets/provinggrounds/textures/item/molotov.png` (`16x16`/`32x32`) |
-| `provinggrounds:flash_grenade` | 投擲物（閃光彈） | `assets/provinggrounds/models/item/flash_grenade.json` | `assets/provinggrounds/textures/item/flash_grenade.png` (`16x16`/`32x32`) |
-| `provinggrounds:smoke_grenade` | 投擲物（M18 煙霧彈） | `assets/provinggrounds/models/item/smoke_grenade.json` | `assets/provinggrounds/textures/item/smoke_grenade.png` (`16x16`/`32x32`) |
-| `provinggrounds:flash_shield` | 副戰術裝備（閃光盾） | `assets/provinggrounds/models/item/flash_shield.json` | `assets/provinggrounds/textures/item/flash_shield.png` (`16x16`/`32x32`) |
-| `provinggrounds:tactical_dagger` | 近戰武器（戰術匕首） | `assets/provinggrounds/models/item/tactical_dagger.json` | `assets/provinggrounds/textures/item/tactical_dagger.png` (`16x16`/`32x32`) |
-| `provinggrounds:karambit` | 近戰武器（爪刀） | `assets/provinggrounds/models/item/karambit.json` | `assets/provinggrounds/textures/item/karambit.png` (`16x16`/`32x32`) |
-| `provinggrounds:baseball_bat` | 近戰武器（球棒） | `assets/provinggrounds/models/item/baseball_bat.json` | `assets/provinggrounds/textures/item/baseball_bat.png` (`16x16`/`32x32`) |
+| `provinggrounds:ai2` | 醫療品（AI-2） | `assets/provinggrounds/models/item/ai2.json` | `assets/provinggrounds/textures/item/ai2.png` (`128x128`) |
+| `provinggrounds:carfak` | 醫療品（CAR） | `assets/provinggrounds/models/item/carfak.json` | `assets/provinggrounds/textures/item/carfak.png` (`128x128`) |
+| `provinggrounds:surv12` | 醫療品（Surv12） | `assets/provinggrounds/models/item/surv12.json` | `assets/provinggrounds/textures/item/surv12.png` (`128x128`) |
+| `provinggrounds:armor_battery` | 護甲電池（滿電 / 主體） | `assets/provinggrounds/models/item/armor_battery.json` | `assets/provinggrounds/textures/item/armor_battery.png` (`128x128`) |
+| `provinggrounds:armor_battery` (<=25%) | 護甲電池（低電量紅條） | `assets/provinggrounds/models/item/armor_battery_low.json` | `assets/provinggrounds/textures/item/armor_battery_low.png` (`128x128`) |
+| `provinggrounds:armor_battery` (~50%) | 護甲電池（中電量黃條） | `assets/provinggrounds/models/item/armor_battery_mid.json` | `assets/provinggrounds/textures/item/armor_battery_mid.png` (`128x128`) |
+| `provinggrounds:armor_battery` (~75%) | 護甲電池（高電量藍條） | `assets/provinggrounds/models/item/armor_battery_high.json` | `assets/provinggrounds/textures/item/armor_battery_high.png` (`128x128`) |
+| `provinggrounds:m67` | 投擲物（M67 破片） | `assets/provinggrounds/models/item/m67.json` | `assets/provinggrounds/textures/item/m67.png` (`128x128`) |
+| `provinggrounds:rgn` | 投擲物（RGN 碰炸） | `assets/provinggrounds/models/item/rgn.json` | `assets/provinggrounds/textures/item/rgn.png` (`128x128`) |
+| `provinggrounds:molotov` | 投擲物（燃燒彈） | `assets/provinggrounds/models/item/molotov.json` | `assets/provinggrounds/textures/item/molotov.png` (`128x128`) |
+| `provinggrounds:flash_grenade` | 投擲物（閃光彈） | `assets/provinggrounds/models/item/flash_grenade.json` | `assets/provinggrounds/textures/item/flash_grenade.png` (`128x128`) |
+| `provinggrounds:smoke_grenade` | 投擲物（M18 煙霧彈） | `assets/provinggrounds/models/item/smoke_grenade.json` | `assets/provinggrounds/textures/item/smoke_grenade.png` (`128x128`) |
+| `provinggrounds:flash_shield` | 副戰術裝備（閃光盾） | `assets/provinggrounds/models/item/flash_shield.json` | `assets/provinggrounds/textures/item/flash_shield.png` (`128x128`) |
+| `provinggrounds:tactical_dagger` | 近戰武器（戰術匕首） | `assets/provinggrounds/models/item/tactical_dagger.json` | `assets/provinggrounds/textures/item/tactical_dagger.png` (`128x128`) |
+| `provinggrounds:karambit` | 近戰武器（爪刀） | `assets/provinggrounds/models/item/karambit.json` | `assets/provinggrounds/textures/item/karambit.png` (`128x128`) |
+| `provinggrounds:baseball_bat` | 近戰武器（球棒） | `assets/provinggrounds/models/item/baseball_bat.json` | `assets/provinggrounds/textures/item/baseball_bat.png` (`128x128`) |
 
 ---
 
@@ -100,51 +107,29 @@
 
 | 遊戲內 ID | 用途 | 模型 JSON 路徑 | 貼圖 PNG 路徑 |
 |---|---|---|---|
-| `provinggrounds:backpack_1` ~ `_3` | 一至三級戰術背包 | `assets/provinggrounds/models/item/backpack_{1,2,3}.json` | `assets/provinggrounds/textures/item/backpack_{1,2,3}.png` (`16x16`) |
-| `provinggrounds:parachute` / `_canopy` | 降落傘與傘衣 | `assets/provinggrounds/models/item/parachute*.json` | `assets/provinggrounds/textures/item/parachute*.png` (`16x16`) |
-| `provinggrounds:revive_card` | 隊友復活牌 | `assets/provinggrounds/models/item/revive_card.json` | `assets/provinggrounds/textures/item/revive_card.png` (`16x16`) |
-| `provinggrounds:ai_tactical_analyzer` | AI 戰術分析儀 | `assets/provinggrounds/models/item/ai_tactical_analyzer.json` | `assets/provinggrounds/textures/item/ai_tactical_analyzer.png` (`16x16`) |
-| 管理員工具（共 12 種） | 建築／出生點／箱子工具 | `assets/provinggrounds/models/item/<tool_id>.json` | `assets/provinggrounds/textures/item/<tool_id>.png` (`16x16`) |
-| 特殊道具（共 103 種） | BR／佔點特殊戰術道具 | `assets/provinggrounds/models/item/<special_id>.json` | `assets/provinggrounds/textures/item/<special_id>.png` (`16x16`) |
+| `provinggrounds:backpack_1` ~ `_3` | 一至三級戰術背包 | `assets/provinggrounds/models/item/backpack_{1,2,3}.json` | `assets/provinggrounds/textures/item/backpack_{1,2,3}.png` (`128x128`) |
+| `provinggrounds:parachute` / `_canopy` | 降落傘與傘衣 | `assets/provinggrounds/models/item/parachute*.json` | `assets/provinggrounds/textures/item/parachute*.png` (`128x128`) |
+| `provinggrounds:revive_card` | 隊友復活牌 | `assets/provinggrounds/models/item/revive_card.json` | `assets/provinggrounds/textures/item/revive_card.png` (`128x128`) |
+| `provinggrounds:ai_tactical_analyzer` | AI 戰術分析儀 | `assets/provinggrounds/models/item/ai_tactical_analyzer.json` | `assets/provinggrounds/textures/item/ai_tactical_analyzer.png` (`128x128`) |
+| 管理員工具（共 12 種） | 建築／出生點／箱子工具 | `assets/provinggrounds/models/item/<tool_id>.json` | `assets/provinggrounds/textures/item/<tool_id>.png` (`128x128`) |
+| 特殊道具（共 103 種） | BR／佔點特殊戰術道具 | `assets/provinggrounds/models/item/<special_id>.json` | `assets/provinggrounds/textures/item/<special_id>.png` (`128x128`) |
 
 ---
 
-## 5. 專屬音效事件表（`assets/provinggrounds/sounds.json`）
+## 5. 專屬音效事件表與來源授權清冊（`assets/provinggrounds/sounds.json`）
 
-> 目前 `sounds.json` 已建立並透過原版基礎音效事件占位（零遺失警告）；製作自訂 `.ogg`（建議單聲道 44100Hz Ogg Vorbis）後，將對應音軌存入 `assets/provinggrounds/sounds/<ogg路徑>.ogg` 並把 `sounds.json` 該條 `type: "event"` 改為 `provinggrounds:<ogg路徑>` 即可。
+> 所有音效均已移除原版 Minecraft `"type": "event"` 回退占位，全面採用 **單聲道（Mono）、44100 Hz Ogg Vorbis** 自訂音檔；可透過 `scripts/generate_audio_assets.py` 重建。
 
-| SoundEvent ID | 類別說明 | 建議替換 OGG 檔案路徑 |
+| SoundEvent ID | 來源與授權類型 | 實裝 OGG 檔案路徑（Mono 44.1kHz） |
 |---|---|---|
-| `provinggrounds:gas_cough` | 毒氣咳嗽（CC0 實錄音軌） | `assets/provinggrounds/sounds/gas/cough1~4.ogg` *(已內建)* |
-| `provinggrounds:weapon.rifle_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/rifle_fire.ogg` |
-| `provinggrounds:weapon.smg_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/smg_fire.ogg` |
-| `provinggrounds:weapon.sniper_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/sniper_fire.ogg` |
-| `provinggrounds:weapon.dmr_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/dmr_fire.ogg` |
-| `provinggrounds:weapon.shotgun_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/shotgun_fire.ogg` |
-| `provinggrounds:weapon.pistol_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/pistol_fire.ogg` |
-| `provinggrounds:weapon.suppressed_fire` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/suppressed_fire.ogg` |
-| `provinggrounds:weapon.reload_tactical` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/reload_tactical.ogg` |
-| `provinggrounds:weapon.reload_empty` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/reload_empty.ogg` |
-| `provinggrounds:weapon.reload_complete` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/reload_complete.ogg` |
-| `provinggrounds:weapon.ads_in` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/ads_in.ogg` |
-| `provinggrounds:weapon.ads_out` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/ads_out.ogg` |
-| `provinggrounds:weapon.fire_mode` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/fire_mode.ogg` |
-| `provinggrounds:weapon.hit_body` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/hit_body.ogg` |
-| `provinggrounds:weapon.hit_headshot` | `weapon` 音效事件 | `assets/provinggrounds/sounds/weapon/hit_headshot.ogg` |
-| `provinggrounds:throwable.pin_pull` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/pin_pull.ogg` |
-| `provinggrounds:throwable.throw` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/throw.ogg` |
-| `provinggrounds:throwable.frag_explode` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/frag_explode.ogg` |
-| `provinggrounds:throwable.molotov_break` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/molotov_break.ogg` |
-| `provinggrounds:throwable.flash_explode` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/flash_explode.ogg` |
-| `provinggrounds:throwable.smoke_deploy` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/smoke_deploy.ogg` |
-| `provinggrounds:throwable.smoke_end` | `throwable` 音效事件 | `assets/provinggrounds/sounds/throwable/smoke_end.ogg` |
-| `provinggrounds:armor.battery_start` | `armor` 音效事件 | `assets/provinggrounds/sounds/armor/battery_start.ogg` |
-| `provinggrounds:armor.battery_charge` | `armor` 音效事件 | `assets/provinggrounds/sounds/armor/battery_charge.ogg` |
-| `provinggrounds:armor.battery_complete` | `armor` 音效事件 | `assets/provinggrounds/sounds/armor/battery_complete.ogg` |
-| `provinggrounds:armor.shield_break` | `armor` 音效事件 | `assets/provinggrounds/sounds/armor/shield_break.ogg` |
-| `provinggrounds:armor.evo_upgrade` | `armor` 音效事件 | `assets/provinggrounds/sounds/armor/evo_upgrade.ogg` |
-| `provinggrounds:movement.wall_slide` | `movement` 音效事件 | `assets/provinggrounds/sounds/movement/wall_slide.ogg` |
-| `provinggrounds:movement.wall_jump` | `movement` 音效事件 | `assets/provinggrounds/sounds/movement/wall_jump.ogg` |
-| `provinggrounds:movement.dive` | `movement` 音效事件 | `assets/provinggrounds/sounds/movement/dive.ogg` |
-| `provinggrounds:movement.ledge_climb` | `movement` 音效事件 | `assets/provinggrounds/sounds/movement/ledge_climb.ogg` |
-| `provinggrounds:glass.shatter` | `glass` 音效事件 | `assets/provinggrounds/sounds/glass/shatter.ogg` |
+| `provinggrounds:gas_cough` | CC0 實錄音軌 | `assets/provinggrounds/sounds/gas/cough1~4.ogg` |
+| `provinggrounds:weapon.m4a1_fire` / `akm_fire` / `mp5_fire` / `vector_fire` / `mk14_fire` / `awm_fire` / `m870_fire` / `glock19_fire` | 原創 DSP 物理波形合成（Studio Original / CC0） | `assets/provinggrounds/sounds/weapon/{m4a1,akm,mp5,vector,mk14,awm,m870,glock19}_fire.ogg` |
+| `provinggrounds:weapon.rifle_fire` / `weapon.smg_fire` / `weapon.sniper_fire` / `weapon.dmr_fire` / `weapon.shotgun_fire` / `weapon.pistol_fire` | 原創 DSP 波形合成（分類相容別名） | `assets/provinggrounds/sounds/weapon/{rifle_fire1~2,smg_fire1~2,sniper_fire,dmr_fire,shotgun_fire,pistol_fire}.ogg` |
+| `provinggrounds:weapon.suppressed_fire` / `dry_fire` | 原創 DSP 波形合成（Studio Original / CC0） | `assets/provinggrounds/sounds/weapon/{suppressed_fire,dry_fire}.ogg` |
+| `provinggrounds:weapon.reload_{tactical,empty,complete}` | 原創 DSP 雙軌換彈合成 | `assets/provinggrounds/sounds/weapon/reload_{tactical,empty,complete}.ogg` |
+| `provinggrounds:weapon.ads_{in,out}` / `fire_mode` / `laser_toggle` | 原創 DSP 微動開關／機械音合成 | `assets/provinggrounds/sounds/weapon/{ads_in,ads_out,fire_mode,laser_toggle}.ogg` |
+| `provinggrounds:weapon.attach_{equip,detach}` / `hit_{body,headshot}` / `shell_clink` | 原創 DSP 導軌鎖定／命中反饋／黃銅彈殼落地合成 | `assets/provinggrounds/sounds/weapon/{attach_equip,attach_detach,hit_body,hit_headshot,shell_clink}.ogg` |
+| `provinggrounds:ui.button_{click,deny}` | 原創 DSP 介面反饋合成 | `assets/provinggrounds/sounds/ui/button_{click,deny}.ogg` |
+| `provinggrounds:throwable.{pin_pull,throw,frag_explode,molotov_break,flash_explode,smoke_deploy,smoke_end}` | 原創 DSP 投擲物與爆震合成 | `assets/provinggrounds/sounds/throwable/*.ogg` |
+| `provinggrounds:armor.{battery_start,battery_charge,battery_complete,shield_break,evo_upgrade}` | 原創 DSP 護甲能量／碎甲音效合成 | `assets/provinggrounds/sounds/armor/*.ogg` |
+| `provinggrounds:movement.{wall_slide,wall_jump,dive,ledge_climb}` / `glass.shatter` | 原創 DSP 身法摩擦／戰術玻璃碎裂合成 | `assets/provinggrounds/sounds/{movement/*,glass/shatter}.ogg` |

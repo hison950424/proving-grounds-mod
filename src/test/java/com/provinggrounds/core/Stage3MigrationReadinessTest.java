@@ -67,8 +67,8 @@ final class Stage3MigrationReadinessTest {
         Path res = Path.of("src", "main", "resources");
         try (Stream<Path> weapons = Files.list(res.resolve("data/provinggrounds/weapons"));
              Stream<Path> atts = Files.list(res.resolve("data/provinggrounds/attachments"))) {
-            assertTrue(weapons.filter(p -> p.toString().endsWith(".json")).count() >= 8);
-            assertTrue(atts.filter(p -> p.toString().endsWith(".json")).count() >= 13);
+            assertEquals(1, weapons.filter(p -> p.toString().endsWith(".json")).count());
+            assertTrue(atts.filter(p -> p.toString().endsWith(".json")).count() >= 14);
         }
         assertTrue(Files.exists(res.resolve("data/br/loot_tables/crates/airdrop.json")));
         assertTrue(Files.exists(res.resolve("data/provinggrounds/arena/shop.json")));

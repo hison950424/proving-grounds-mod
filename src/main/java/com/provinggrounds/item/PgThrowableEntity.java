@@ -250,8 +250,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     private void spawnIncendiary(ServerLevel sl, Vec3 pos) {
-        sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 1.4f, 0.85f);
-        sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 1.4f, 0.8f);
+        sl.playSound(null, pos.x, pos.y, pos.z, com.provinggrounds.registry.PgSounds.THROWABLE_MOLOTOV_BREAK.get(), SoundSource.PLAYERS, 1.25f, 1.0f);
         AreaEffectCloud cloud = new AreaEffectCloud(sl, pos.x, pos.y, pos.z);
         cloud.addTag(INCENDIARY_TAG);
         if (getOwner() instanceof LivingEntity living) cloud.setOwner(living);
@@ -268,7 +267,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     private void flashNearby(ServerLevel sl, Vec3 pos) {
-        sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.4f, 1.8f);
+        sl.playSound(null, pos.x, pos.y, pos.z, com.provinggrounds.registry.PgSounds.THROWABLE_FLASH_EXPLODE.get(), SoundSource.PLAYERS, 1.35f, 1.0f);
         sl.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), pos.x, pos.y + 0.25, pos.z, 1, 0, 0, 0, 0);
         double maxRange = 18.0;
         List<LivingEntity> nearby = sl.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(maxRange));
@@ -293,7 +292,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     }
 
     private void deploySmoke(ServerLevel sl, Vec3 pos) {
-        sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1.5f, 0.7f);
+        sl.playSound(null, pos.x, pos.y, pos.z, com.provinggrounds.registry.PgSounds.THROWABLE_SMOKE_DEPLOY.get(), SoundSource.PLAYERS, 1.35f, 1.0f);
         ServerPlayer ownerPlayer = getOwner() instanceof ServerPlayer sp ? sp : null;
         SpecialWorld.addSmokeAt(sl, pos, ownerPlayer, SmokeTweaks.radius(), SmokeTweaks.smokeDurationTicks());
         sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.x, pos.y + 0.5, pos.z, 35, 1.8, 0.8, 1.8, 0.02);

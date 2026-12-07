@@ -643,7 +643,7 @@ public class MainMenuScreen extends Screen {
         for (int team : teams) {
             List<LobbyStatePacket.AiEntry> members = lobby.ais().stream().filter(a -> a.team() == team).toList();
             TeamManager.Team t = TeamManager.Team.of(team);
-            int color = PgServerCompat.colorRgb(t.color);
+            int color = PgServerCompat.colorArgb(t.color);
             String title = team == 0 ? "AI 孤狼" : t.displayName;
             int code = team == 0 ? AI_SOLO_ROW : team;
             aiList.add(new Row(code, (team != 0 && team == selectedAiTeam ? "▶ " : "") + Tr.t("lobby.team_header", title, members.size()), color, null));
@@ -668,7 +668,7 @@ public class MainMenuScreen extends Screen {
         TeamManager.Team t = TeamManager.Team.of(teamId);
         List<LobbyStatePacket.Entry> members = lobby.players().stream()
             .filter(e -> !e.spectator() && e.team() == teamId).toList();
-        int color = PgServerCompat.colorRgb(t.color);
+        int color = PgServerCompat.colorArgb(t.color);
         rows.add(new Row(teamId, Tr.t("lobby.team_header", t.displayName, members.size()), color, null));
         for (LobbyStatePacket.Entry e : members) rows.add(new Row(teamId, e.name(), TEXT, e));
     }
@@ -1068,10 +1068,11 @@ public class MainMenuScreen extends Screen {
         for (int i = 0; i < visible && from + i < list.size(); i++) {
             Row row = list.get(from + i);
             int ry = listY + i * ROW_H;
+            int rowCol = 0xFF000000 | (row.color() & 0x00FFFFFF);
             boolean hover = mouseX >= x && mouseX < x + w && mouseY >= ry && mouseY < ry + ROW_H;
             if (row.entry() == null) {
                 if (hover && row.team() != -1) g.fill(x, ry, x + w, ry + ROW_H, 0x30FFFFFF);
-                g.text(font, font.plainSubstrByWidth(row.label(), w - 8), x + 4, ry + 2, row.color(), false);
+                g.text(font, font.plainSubstrByWidth(row.label(), w - 8), x + 4, ry + 2, rowCol, false);
             } else {
                 LobbyStatePacket.Entry e = row.entry();
                 if (e.id().equals(selected)) g.fill(x, ry, x + w, ry + ROW_H, SELECT);
@@ -1080,7 +1081,7 @@ public class MainMenuScreen extends Screen {
                 String name = e.name() + (e.op() ? Tr.t("lobby.admin_tag") : "") + (e.joinPending() ? Tr.t("lobby.pending_tag") : "");
                 String tier = e.team() == -3 ? AiTierLabel.suffix(e.name()) : ""; // AI 列：名字後面接強度標籤（先截名字，標籤不被截掉）
                 int tierW = tier.isEmpty() ? 0 : font.width(tier);
-                g.text(font, font.plainSubstrByWidth(name, w - 26 - tierW) + tier, x + 22, ry + 2, row.color(), false);
+                g.text(font, font.plainSubstrByWidth(name, w - 26 - tierW) + tier, x + 22, ry + 2, rowCol, false);
             }
         }
         if (list.size() > visible) {

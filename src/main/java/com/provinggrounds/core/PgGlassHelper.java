@@ -2,6 +2,7 @@ package com.provinggrounds.core;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.PgTacticalGlassBlock;
+import com.provinggrounds.block.PgTacticalGlassPaneBlock;
 import com.provinggrounds.block.TacticalGlassVariant;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -54,10 +55,12 @@ public final class PgGlassHelper {
 
     private PgGlassHelper() {}
 
-    /** 統一判斷方塊是否屬於原生可擊碎戰術玻璃。 */
+    /** 統一判斷方塊是否屬於原生可擊碎戰術玻璃或戰術玻璃片。 */
     public static boolean isBreakableTacticalGlass(@Nullable BlockState state) {
         if (state == null || state.isAir()) return false;
-        return state.getBlock() instanceof PgTacticalGlassBlock || state.is(breakableGlassTag());
+        return state.getBlock() instanceof PgTacticalGlassBlock
+            || state.getBlock() instanceof PgTacticalGlassPaneBlock
+            || state.is(breakableGlassTag());
     }
 
     /**
@@ -76,11 +79,15 @@ public final class PgGlassHelper {
         return dx * dx + dy * dy + dz * dz <= maxReach * maxReach;
     }
 
-    /** 判斷方塊是否可被 /pg migrate_glass 轉換為原生戰術玻璃。 */
+    /** 判斷方塊是否可被 /pg migrate_glass 轉換為原生戰術玻璃或戰術玻璃片。 */
     public static boolean isMigratableExternalGlass(@Nullable BlockState state) {
-        if (state == null || state.isAir() || state.getBlock() instanceof PgTacticalGlassBlock) return false;
+        if (state == null || state.isAir()
+                || state.getBlock() instanceof PgTacticalGlassBlock
+                || state.getBlock() instanceof PgTacticalGlassPaneBlock) {
+            return false;
+        }
         Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        return mapBlockIdToVariant(id) != null;
+        return mapBlockIdToVariant(id) != null || mapPaneBlockIdToVariant(id) != null;
     }
 
     /** 保留供遷移工具查詢未轉換的外部玻璃方塊（獨立版不依賴任何外部玻璃模組）。 */
@@ -107,6 +114,23 @@ public final class PgGlassHelper {
                 for (TacticalGlassVariant color : COLOR_MATCH_ORDER) {
                     if (color.colorKey.equals(prefix)) return color;
                 }
+            }
+        }
+        return null;
+    }
+
+    /** 將原版 minecraft:* 玻璃片名稱映射為對應的 {@link TacticalGlassVariant}。 */
+    @Nullable
+    public static TacticalGlassVariant mapPaneBlockIdToVariant(@Nullable Identifier id) {
+        if (id == null) return null;
+        String ns = id.getNamespace();
+        String path = id.getPath().toLowerCase(Locale.ROOT);
+        if (!"minecraft".equals(ns) || !path.endsWith("_pane")) return null;
+        if ("glass_pane".equals(path)) return TacticalGlassVariant.CLEAR;
+        if (path.endsWith("_stained_glass_pane")) {
+            String prefix = path.substring(0, path.length() - "_stained_glass_pane".length());
+            for (TacticalGlassVariant color : COLOR_MATCH_ORDER) {
+                if (color.colorKey.equals(prefix)) return color;
             }
         }
         return null;

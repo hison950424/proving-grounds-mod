@@ -1,6 +1,7 @@
 package com.provinggrounds.data;
 
 import com.provinggrounds.block.PgTacticalGlassBlock;
+import com.provinggrounds.block.PgTacticalGlassPaneBlock;
 import com.provinggrounds.block.TacticalGlassVariant;
 import com.provinggrounds.core.PgGlassHelper;
 import com.provinggrounds.modes.arena.ArenaMapRegistry;
@@ -157,17 +158,35 @@ public final class GlassMigration {
                             for (int x = xStart; x <= xEnd; x++) {
                                 int wx = (cx << 4) + x;
                                 BlockState st = sec.getBlockState(x, y, z);
-                                if (st.isAir() || st.getBlock() instanceof PgTacticalGlassBlock) continue;
+                                if (st.isAir()
+                                        || st.getBlock() instanceof PgTacticalGlassBlock
+                                        || st.getBlock() instanceof PgTacticalGlassPaneBlock) {
+                                    continue;
+                                }
 
                                 Identifier id = BuiltInRegistries.BLOCK.getKey(st.getBlock());
                                 TacticalGlassVariant target = PgGlassHelper.mapBlockIdToVariant(id);
+                                TacticalGlassVariant paneTarget = target == null ? PgGlassHelper.mapPaneBlockIdToVariant(id) : null;
                                 if (target != null) {
                                     mp.set(wx, wy, wz);
                                     if (filter != null && !filter.test(mp)) continue;
                                     BlockState replacement = PGBlocks.tacticalGlass(target).defaultBlockState();
-                                    level.setBlock(mp, replacement, Block.UPDATE_CLIENTS);
+                                    level.setBlock(mp, replacement, Block.UPDATE_ALL);
                                     converted++;
                                     counts.merge(target, 1, Integer::sum);
+                                } else if (paneTarget != null) {
+                                    mp.set(wx, wy, wz);
+                                    if (filter != null && !filter.test(mp)) continue;
+                                    PgTacticalGlassPaneBlock paneBlk = PGBlocks.tacticalGlassPane(paneTarget);
+                                    BlockState replacement = paneBlk.defaultBlockState();
+                                    if (st.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)) {
+                                        replacement = replacement.setValue(
+                                            net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,
+                                            st.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED));
+                                    }
+                                    level.setBlock(mp, replacement, Block.UPDATE_ALL);
+                                    converted++;
+                                    counts.merge(paneTarget, 1, Integer::sum);
                                 } else if (PgGlassHelper.isLegacyExternalGlass(st) && id != null) {
                                     mp.set(wx, wy, wz);
                                     if (filter != null && !filter.test(mp)) continue;

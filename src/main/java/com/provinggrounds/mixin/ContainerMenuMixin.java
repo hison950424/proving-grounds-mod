@@ -27,6 +27,14 @@ public abstract class ContainerMenuMixin {
         provinggrounds$snapshot.remove();
         // 副手不能主動放東西（計畫書 4 的 A6）：物品欄裡把游標指著的格子和副手對調（F 鍵）一律取消，兩端都擋，畫面不會閃
         if (type == ContainerInput.SWAP && button == 40) { ci.cancel(); return; }
+        // 創造模式或大廳管理員（以及任何非戰鬥狀態）快速 Shift 點擊特殊道具進入／取出特殊物品欄
+        boolean adminOrLobby = player.isCreative()
+            || (player instanceof ServerPlayer spAdmin && com.provinggrounds.core.PgServerCompat.hasOp(spAdmin) && !HotbarRules.active(spAdmin))
+            || !(player instanceof ServerPlayer);
+        if (adminOrLobby && com.provinggrounds.special.SpecialSlot.handleQuickMove((AbstractContainerMenu) (Object) this, slotId, type, player)) {
+            ci.cancel();
+            return;
+        }
         // 拿著配件右鍵點槍：裝上配件（換下來的舊配件留在游標上）。兩端都取消原版的右鍵，伺服器負責真正裝上
         if (type == ContainerInput.PICKUP && button == 1 && com.provinggrounds.modes.br.AttachmentClick.handle((AbstractContainerMenu) (Object) this, slotId, player)) {
             ci.cancel();
