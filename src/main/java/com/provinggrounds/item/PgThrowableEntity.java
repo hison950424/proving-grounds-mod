@@ -123,11 +123,13 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
 
     @Override
     protected Item getDefaultItem() {
-        return itemForKind(getKind());
+        // 注意：super.defineSynchedData() 建構期間尚未定義 DATA_KIND，此處必須回傳固定物品，不可存取 entityData！
+        return PGBlocks.M67.get();
     }
 
     public PgThrowableItem.Kind getKind() {
-        int ord = this.entityData.get(DATA_KIND) & 0xFF;
+        byte raw = this.entityData.get(DATA_KIND);
+        int ord = raw & 0xFF;
         PgThrowableItem.Kind[] vals = PgThrowableItem.Kind.values();
         return ord >= 0 && ord < vals.length ? vals[ord] : PgThrowableItem.Kind.M67;
     }

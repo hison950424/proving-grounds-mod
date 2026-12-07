@@ -4,6 +4,7 @@
     "all": {
       "force_translucent": true,
       "sprite": "provinggrounds:block/tactical_cyan_glass"
-    }
+    },
+    "particle": "provinggrounds:block/tactical_cyan_glass"
   }
 }

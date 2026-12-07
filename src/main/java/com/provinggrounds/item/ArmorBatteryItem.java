@@ -260,8 +260,16 @@ public class ArmorBatteryItem extends Item {
         if (readCharges(stack).isEmpty() || totalCharge(stack) <= 1e-4) {
             return InteractionResult.FAIL;
         }
-        if (player instanceof ServerPlayer sp && EvoShieldSystem.totalMissingShield(sp) <= 1e-4) {
-            sp.sendSystemMessage(Component.literal("護甲護盾已滿").withStyle(ChatFormatting.AQUA), true);
+        if (!EvoShieldSystem.hasAnyArmor(player)) {
+            if (player instanceof ServerPlayer sp) {
+                sp.sendOverlayMessage(Component.literal("未穿戴護甲，無法使用護甲電池").withStyle(ChatFormatting.RED));
+            }
+            return InteractionResult.FAIL;
+        }
+        if (EvoShieldSystem.totalMissingShield(player) <= 1e-4) {
+            if (player instanceof ServerPlayer sp) {
+                sp.sendOverlayMessage(Component.literal("護甲護盾已滿").withStyle(ChatFormatting.AQUA));
+            }
             return InteractionResult.FAIL;
         }
         ACTIVE_PHASE3_LEFT.remove(player.getUUID());
@@ -290,9 +298,19 @@ public class ArmorBatteryItem extends Item {
             return;
         }
 
+        // 讀條中途脫下全部護甲 -> 立即自動暫停中斷
+        if (!EvoShieldSystem.hasAnyArmor(p)) {
+            pauseChannelImmediately(p, "未穿戴護甲，已自動暫停充能", ChatFormatting.YELLOW);
+            return;
+        }
+
         int elapsed = MAX_USE_DURATION - remainingUseTicks;
         if (elapsed < PHASE1_TICKS) {
             clearSpeedPenalty(p);
+            if (EvoShieldSystem.totalMissingShield(p) <= 1e-4) {
+                pauseChannelImmediately(p, "護甲護盾已滿", ChatFormatting.AQUA);
+                return;
+            }
             if (elapsed % 4 == 0 && level instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.getX(), p.getY() + 1.62, p.getZ(),
                     3, 0.18, 0.14, 0.18, 0.02);
@@ -334,6 +352,14 @@ public class ArmorBatteryItem extends Item {
         if (stack.isEmpty() || totalCharge(stack) <= 1e-4 || EvoShieldSystem.totalMissingShield(p) <= 1e-4) {
             enterPhase3(p, level);
         }
+    }
+
+    private void pauseChannelImmediately(ServerPlayer p, String msg, ChatFormatting color) {
+        ACTIVE_PHASE3_LEFT.remove(p.getUUID());
+        clearSpeedPenalty(p);
+        p.stopUsingItem();
+        p.sendOverlayMessage(Component.literal(msg).withStyle(color));
+        EvoShieldSystem.syncPlayerArmorState(p, true);
     }
 
     private void enterPhase3(ServerPlayer p, Level level) {

@@ -2,6 +2,22 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.5（2026-12-07 全面戰鬥手感、3D 道具與實機緊急修復）
+- **分段式機械操作動畫與機械接觸掛點（`WeaponSockets` / `ClientGunAnim` / `WeaponTransformHelper`）：**
+  - `glock_17.json` 匯出真實幾何座標 `mag_well_pos`、`slide_grip_pos`、`slide_release_pos`；換彈與上膛導入「快速就位 → `45~60ms` 接觸停頓施力 → 機械卡入反作用力頓挫」三段式物理張力曲線。
+- **多層體積感高溫槍口火光（`generate_tactical_3d_items.py` / `ClientGunEffectsRenderer`）：**
+  - 生成 4 張 `128x128` 火焰貼圖（`textures/particle/muzzle_flash_0..3.png`），雙端與世界空間同步渲染 3 層縱向噴射火舌＋2 層交錯薔薇氣流片（`entityTranslucentEmissive` 全亮雙面繪製），消音器自動轉為微弱淡煙火花。
+- **格洛克 17 複合配件外顯與 19 項戰術道具全面真 3D 化：**
+  - `items/glock_17.json` 改為 `minecraft:composite`，即時合成 `pg_mounted_*`（紅點鏡、補償器、消音器、雷射、垂直/斜角握把、擴容彈匣）模型於第一/三人稱與 GUI 3D 圖示；所有投擲物、醫療包、4 段護甲電池、近戰武器與彈藥盒升級為多元件 `.bbmodel` + MC 3D 模型與 `display.gui` 3D 圖示。
+- **鏡頭與戰術持槍優化（`ClientGunAnim` / `GameRendererBobMixin` / `WeaponTransformHelper`）：**
+  - 雙肩原點下放至畫面下緣兩側呈現自然夾肘戰術姿態；ADS 開鏡瞬間完全關閉 `bobView` 與走路晃動（零偏移瞄準）；加入 8 字步行微晃與 Non-Blocking 胸前橫置戰術衝刺姿勢。
+- **專屬近戰武器動畫系統（`ClientMeleeAnim`）：**
+  - 實作戰術匕首、爪刀與棒球棍之切刀／握把手臂同步、3 段獨立軌跡輕擊連招（斜劈 → 反手挑斬 → 直刺／迎頭重砸）與右鍵蓄力重擊動作。
+- **緊急 Bug 與操作流暢度修復：**
+  - 修復所有投擲物實體生成時於 `defineSynchedData` 期間讀取未定義 `DATA_KIND` 導致伺服器當機的嚴重錯誤（`PgThrowableEntity`）。
+  - 修復 `PgAttachmentScreen` (`Z` 鍵配件面板) 在 MC `26.3` SDL3 左鍵常數（`MOUSE_BUTTON_LEFT == 1`）不相容及伺服端同步，並支援背包物品雙向左/右鍵拖放裝卸配件（含創造模式）與 `QUICK_CRAFT` 拖曳分發。
+  - 修復無縫 18 色玻璃子模型缺少 `particle` 貼圖鍵導致碎裂紫黑塊、大廳破壞保護、16 階樓梯／半磚上坡減速問題（`EntityRampStepMixin` + `StairMovement`），並新增護甲電池中央進度條 HUD 與無甲／滿甲防呆中斷保護。
+
 ## 0.52.4（2026-12-07 統一座標鏈與戰術拔槍精修）
 - **統一 `WeaponTransformHelper` 第一人稱／世界特效座標鏈**：
   - 由 `models/item/<gun_id>.json` 直接載入 `display.firstperson_righthand` 的 `translation` / `rotation` / `scale`，確保 `ClientGunAnim`（雙手與持槍姿態）、第一人稱 3D 槍口火光與 `ClientGunEffectsRenderer`（拋殼窗彈殼與曳光起點）共用完全同一條「動畫姿態 → `applyItemArmTransform` → `ItemTransform` → 局部掛點」矩陣鏈。

@@ -416,6 +416,11 @@ def build_glock17():
     e.append(box("rear_sight_left", "slide", [7.22, 10.48, 11.35], [7.76, 10.85, 12.18], "barrel", side_tiles={"south": "tritium"}))
     e.append(box("rear_sight_right", "slide", [8.24, 10.48, 11.35], [8.78, 10.85, 12.18], "barrel", side_tiles={"south": "tritium"}))
 
+    # Exposed brass/chamber top & crisp two-tone upper contrast
+    e.append(box("chamber_ejection_floor", "barrel", [7.55, 9.72, 6.25], [8.92, 9.96, 8.65], "brass"))
+    e.append(box("slide_front_serr_l", "slide", [6.80, 8.85, 2.55], [6.90, 9.85, 4.15], "serr"))
+    e.append(box("slide_front_serr_r", "slide", [9.10, 8.85, 2.55], [9.20, 9.85, 4.15], "serr"))
+
     # 2. Fixed barrel, fluted chamber block, crowned muzzle & stainless guide rod (exposed on slide lock!)
     e.append(box("chamber_hood", "barrel", [7.28, 8.75, 6.15], [8.75, 9.98, 8.82], "chamber"))
     e.append(box("chamber_feed_ramp", "barrel", [7.55, 8.20, 6.95], [8.45, 8.82, 8.45], "brass"))
@@ -1132,8 +1137,69 @@ def pad_to_min_elements(specs: list[dict], target_min: int) -> list[dict]:
     return out
 
 
+def build_mounted_glock_attachments() -> dict[str, list[dict]]:
+    """Precision Glock-17 rail/barrel/magwell mounted 3D attachment overlays (in glock_17 coordinate space)."""
+    return {
+        "pg_mounted_red_dot": [
+            box("mnt_rd_plate", "scope", [7.05, 10.28, 8.75], [8.95, 10.48, 11.20], "rail"),
+            box("mnt_rd_deck", "scope", [7.15, 10.46, 8.90], [8.85, 10.68, 11.08], "receiver"),
+            box("mnt_rd_hood_l", "scope", [7.02, 10.62, 9.05], [7.28, 11.55, 10.85], "receiver"),
+            box("mnt_rd_hood_r", "scope", [8.72, 10.62, 9.05], [8.98, 11.55, 10.85], "receiver"),
+            box("mnt_rd_hood_t", "scope", [7.18, 11.42, 9.05], [8.82, 11.68, 10.85], "receiver"),
+            box("mnt_rd_lens", "scope", [7.28, 10.68, 9.65], [8.72, 11.44, 9.85], "lens"),
+            box("mnt_rd_dot", "scope", [7.92, 10.98, 9.62], [8.08, 11.14, 9.88], "laser"),
+            box("mnt_rd_emitter", "scope", [7.78, 10.66, 10.48], [8.22, 10.90, 10.95], "laser"),
+        ],
+        "pg_mounted_compensator": [
+            box("mnt_comp_collar", "muzzle", [7.22, 8.65, 1.05], [8.78, 9.95, 1.48], "rail"),
+            box("mnt_comp_body", "muzzle", [6.98, 8.48, -0.68], [9.02, 10.08, 1.08], "slide"),
+            box("mnt_comp_baffle_f", "muzzle", [7.10, 8.60, -0.95], [8.90, 9.95, -0.65], "chamber"),
+            box("mnt_comp_vent_l", "muzzle", [6.94, 9.05, -0.35], [7.28, 9.80, 0.55], "barrel"),
+            box("mnt_comp_vent_r", "muzzle", [8.72, 9.05, -0.35], [9.06, 9.80, 0.55], "barrel"),
+            box("mnt_comp_port_t", "muzzle", [7.38, 9.92, -0.35], [8.62, 10.14, 0.58], "poly"),
+            box("mnt_comp_bore", "muzzle", [7.76, 9.10, -1.00], [8.24, 9.52, -0.58], "poly"),
+        ],
+        "pg_mounted_suppressor": [
+            box("mnt_supp_piston", "muzzle", [7.42, 8.76, 0.85], [8.58, 9.88, 1.50], "chamber"),
+            box("mnt_supp_body", "muzzle", [7.12, 8.42, -5.85], [8.88, 10.18, 0.90], "poly"),
+            box("mnt_supp_chamfer_t", "muzzle", [7.32, 10.02, -5.80], [8.68, 10.30, 0.85], "barrel"),
+            box("mnt_supp_chamfer_b", "muzzle", [7.32, 8.30, -5.80], [8.68, 8.56, 0.85], "barrel"),
+            box("mnt_supp_rib_a", "muzzle", [7.06, 8.58, -1.40], [8.94, 10.02, -0.90], "rail"),
+            box("mnt_supp_rib_b", "muzzle", [7.06, 8.58, -3.50], [8.94, 10.02, -3.00], "rail"),
+            box("mnt_supp_endcap", "muzzle", [7.24, 8.56, -6.08], [8.76, 10.04, -5.82], "chamber"),
+            box("mnt_supp_bore", "muzzle", [7.78, 9.10, -6.12], [8.22, 9.52, -5.75], "barrel"),
+        ],
+        "pg_mounted_laser_sight": [
+            box("mnt_lsr_clamp", "grip", [7.15, 7.05, 2.25], [8.85, 7.42, 5.45], "rail"),
+            box("mnt_lsr_body", "grip", [7.20, 6.08, 2.05], [8.80, 7.08, 5.55], "receiver"),
+            box("mnt_lsr_bezel", "grip", [7.32, 6.18, 1.75], [8.68, 6.96, 2.12], "chamber"),
+            box("mnt_lsr_diode", "grip", [7.62, 6.38, 1.70], [8.38, 6.78, 1.82], "laser"),
+            box("mnt_lsr_switch_l", "grip", [7.06, 6.35, 4.45], [7.24, 6.82, 5.35], "redmark"),
+            box("mnt_lsr_switch_r", "grip", [8.76, 6.35, 4.45], [8.94, 6.82, 5.35], "redmark"),
+        ],
+        "pg_mounted_angled_grip": [
+            box("mnt_afg_clamp", "grip", [7.15, 7.02, 2.15], [8.85, 7.40, 5.55], "rail"),
+            box("mnt_afg_web", "grip", [7.32, 6.05, 2.20], [8.68, 7.05, 5.45], "poly"),
+            box("mnt_afg_wedge", "grip", [7.28, 5.65, 2.35], [8.72, 6.55, 5.15], "stipple", ("x", 22.5), [8.0, 6.2, 3.8]),
+            box("mnt_afg_stop", "grip", [7.26, 5.42, 1.95], [8.74, 6.35, 2.55], "rail"),
+        ],
+        "pg_mounted_vertical_grip": [
+            box("mnt_vg_clamp", "grip", [7.16, 7.02, 2.40], [8.84, 7.42, 5.20], "rail"),
+            box("mnt_vg_collar", "grip", [7.24, 6.62, 2.75], [8.76, 7.06, 4.85], "barrel"),
+            box("mnt_vg_shaft", "grip", [7.30, 4.25, 2.95], [8.70, 6.65, 4.65], "stipple"),
+            box("mnt_vg_cap", "grip", [7.26, 3.92, 2.90], [8.74, 4.28, 4.70], "poly"),
+        ],
+        "pg_mounted_extended_mag": [
+            box("mnt_ext_sleeve", "magazine", [7.20, 0.15, 9.75], [8.80, 1.85, 12.15], "barrel", ("x", -22.5), [8.0, 7.6, 10.8]),
+            box("mnt_ext_rib_f", "magazine", [7.32, 0.25, 9.58], [8.68, 1.72, 9.82], "poly", ("x", -22.5), [8.0, 7.6, 10.8]),
+            box("mnt_ext_pad", "magazine", [7.08, -0.45, 9.55], [8.92, 0.22, 12.32], "stipple", ("x", -22.5), [8.0, 7.6, 10.8]),
+            box("mnt_ext_wit", "magazine", [8.74, 0.45, 10.65], [8.86, 1.50, 11.10], "brass", ("x", -22.5), [8.0, 7.6, 10.8]),
+        ],
+    }
+
+
 WEAPONS = {
-    "glock_17": ("glock_17", build_glock17(), (42, 46, 54), False, (124, 130, 138), gun_display(fp_trans=(-2.0, 2.8, -2.5), fp_scale=0.75, gui_scale=0.88)),
+    "glock_17": ("glock_17", build_glock17(), (42, 46, 54), False, (124, 130, 138), gun_display(fp_trans=(-2.0, 2.8, -2.5), fp_scale=0.75, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
 }
 
 CATEGORY_ALIASES = {}
@@ -1190,13 +1256,53 @@ def export_model_bundle(bb_name: str, model_names: list[str], specs: list[dict],
 
 def write_items_dispatch() -> None:
     ITEMS_DIR.mkdir(parents=True, exist_ok=True)
-    # 1. glock_17.json: switches cleanly between closed slide & locked-back slide on empty mag / empty reload
+    # 1. glock_17.json: composite base slide-lock switch + 4 mounted attachment layers
     glock_item = {
         "model": {
-            "type": "minecraft:condition",
-            "property": "provinggrounds:slide_locked",
-            "on_false": {"type": "minecraft:model", "model": "provinggrounds:item/glock_17"},
-            "on_true": {"type": "minecraft:model", "model": "provinggrounds:item/glock_17_slide_back"},
+            "type": "minecraft:composite",
+            "models": [
+                {
+                    "type": "minecraft:condition",
+                    "property": "provinggrounds:slide_locked",
+                    "on_false": {"type": "minecraft:model", "model": "provinggrounds:item/glock_17"},
+                    "on_true": {"type": "minecraft:model", "model": "provinggrounds:item/glock_17_slide_back"},
+                },
+                {
+                    "type": "minecraft:range_dispatch",
+                    "property": "provinggrounds:mounted_scope",
+                    "entries": [
+                        {"threshold": 0.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_red_dot"}}
+                    ],
+                    "fallback": {"type": "minecraft:empty"},
+                },
+                {
+                    "type": "minecraft:range_dispatch",
+                    "property": "provinggrounds:mounted_muzzle",
+                    "entries": [
+                        {"threshold": 0.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_compensator"}},
+                        {"threshold": 1.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_suppressor"}},
+                    ],
+                    "fallback": {"type": "minecraft:empty"},
+                },
+                {
+                    "type": "minecraft:range_dispatch",
+                    "property": "provinggrounds:mounted_grip",
+                    "entries": [
+                        {"threshold": 0.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_angled_grip"}},
+                        {"threshold": 1.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_laser_sight"}},
+                        {"threshold": 2.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_vertical_grip"}},
+                    ],
+                    "fallback": {"type": "minecraft:empty"},
+                },
+                {
+                    "type": "minecraft:range_dispatch",
+                    "property": "provinggrounds:mounted_magazine",
+                    "entries": [
+                        {"threshold": 0.5, "model": {"type": "minecraft:model", "model": "provinggrounds:item/pg_mounted_extended_mag"}}
+                    ],
+                    "fallback": {"type": "minecraft:empty"},
+                },
+            ],
         }
     }
     (ITEMS_DIR / "glock_17.json").write_text(json.dumps(glock_item, indent=2) + "\n", encoding="utf-8")
@@ -1268,6 +1374,12 @@ def main() -> None:
         aliases = [model_name] + [slot_item for slot_item, src_aid in SLOT_DEFAULT_ATTACHMENTS.items() if src_aid == aid]
         export_model_bundle(aid, aliases, specs, png_bytes, model_name, attachment_display(gui_scale))
         print(f"Exported attach {aid:18s} -> {len(specs)} elements, 128x128 bbmodel + {aliases}")
+
+    # Export mounted attachment overlays sharing Glock 17 atlas & display transforms
+    glock_disp = WEAPONS["glock_17"][5]
+    for mnt_name, mnt_specs in build_mounted_glock_attachments().items():
+        export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", "glock_17", glock_disp, write_bb=False)
+        print(f"Exported mount  {mnt_name:22s} -> {len(mnt_specs)} elements")
 
     write_items_dispatch()
     calibrate_weapon_sockets_from_geometry()
@@ -1350,10 +1462,39 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
     ]
     support_pos = bb_to_gun_local(support_bb, fp_scale)
 
+    # 5. Mechanical contact sockets (mag_well_pos, slide_grip_pos, slide_release_pos)
+    magwell = by_name["magwell_flare"]
+    mag_center_unrot = [
+        (magwell["from"][0] + magwell["to"][0]) * 0.5,
+        magwell["from"][1] - 0.40,
+        (magwell["from"][2] + magwell["to"][2]) * 0.5,
+    ]
+    magwell_bb = rotate_point_mc(mag_center_unrot, magwell.get("rotation"))
+    mag_well_pos = bb_to_gun_local(magwell_bb, fp_scale)
+
+    serr = by_name.get("serration_3") or by_name["slide_rear_main"]
+    slide_grip_bb = [
+        serr["from"][0] + 0.15,
+        (serr["from"][1] + serr["to"][1]) * 0.5 + 0.18,
+        (serr["from"][2] + serr["to"][2]) * 0.5,
+    ]
+    slide_grip_pos = bb_to_gun_local(slide_grip_bb, fp_scale)
+
+    sstop = by_name["slide_stop_lever"]
+    slide_rel_bb = [
+        sstop["from"][0],
+        (sstop["from"][1] + sstop["to"][1]) * 0.5,
+        (sstop["from"][2] + sstop["to"][2]) * 0.5,
+    ]
+    slide_release_pos = bb_to_gun_local(slide_rel_bb, fp_scale)
+
     return {
         "muzzle_pos": muzzle_pos,
         "ejection_pos": ejection_pos,
         "ejection_vel": [0.22, 0.15, -0.06],
+        "mag_well_pos": mag_well_pos,
+        "slide_grip_pos": slide_grip_pos,
+        "slide_release_pos": slide_release_pos,
         "main_hand_grip": {
             "preset": "PISTOL_GRIP",
             "pos": grip_pos,
@@ -1378,8 +1519,9 @@ def calibrate_weapon_sockets_from_geometry() -> None:
         sockets = wdata.get("sockets", {})
         sockets.update(auto)
         wdata["sockets"] = sockets
+        wdata["ads_eye_offset"] = [0.0, 0.165, 0.035]
         wpath.write_text(json.dumps(wdata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"Auto-calibrated {wid} sockets -> muzzle={auto['muzzle_pos']}, eject={auto['ejection_pos']}, grip={auto['main_hand_grip']['pos']}, off={auto['off_hand_hold']['pos']}")
+        print(f"Auto-calibrated {wid} sockets -> muzzle={auto['muzzle_pos']}, eject={auto['ejection_pos']}, grip={auto['main_hand_grip']['pos']}, magwell={auto['mag_well_pos']}, slideGrip={auto['slide_grip_pos']}")
 
 
 if __name__ == "__main__":

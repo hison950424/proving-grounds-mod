@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.MapCodec;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.client.PgClientCompat;
+import com.provinggrounds.gun.AttachmentSlot;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.item.ArmorBatteryItem;
@@ -127,6 +128,10 @@ public final class ClientModEvents {
         event.register(id("weapon_category"), WeaponCategoryProperty.MAP_CODEC);
         event.register(id("weapon_id"), WeaponIdProperty.MAP_CODEC);
         event.register(id("attachment_id"), AttachmentIdProperty.MAP_CODEC);
+        event.register(id("mounted_scope"), MountedScopeProperty.MAP_CODEC);
+        event.register(id("mounted_muzzle"), MountedMuzzleProperty.MAP_CODEC);
+        event.register(id("mounted_grip"), MountedGripProperty.MAP_CODEC);
+        event.register(id("mounted_magazine"), MountedMagazineProperty.MAP_CODEC);
         event.register(id("charge_level"), BatteryChargeProperty.MAP_CODEC);
     }
 
@@ -239,6 +244,59 @@ public final class ClientModEvents {
         public MapCodec<AttachmentIdProperty> type() {
             return MAP_CODEC;
         }
+    }
+
+    private record MountedScopeProperty() implements RangeSelectItemModelProperty {
+        static final MapCodec<MountedScopeProperty> MAP_CODEC = MapCodec.unit(new MountedScopeProperty());
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
+            return "red_dot".equals(aid) ? 1.0f : 0.0f;
+        }
+
+        @Override public MapCodec<MountedScopeProperty> type() { return MAP_CODEC; }
+    }
+
+    private record MountedMuzzleProperty() implements RangeSelectItemModelProperty {
+        static final MapCodec<MountedMuzzleProperty> MAP_CODEC = MapCodec.unit(new MountedMuzzleProperty());
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.MUZZLE);
+            if ("compensator".equals(aid)) return 1.0f;
+            if ("suppressor".equals(aid)) return 2.0f;
+            return 0.0f;
+        }
+
+        @Override public MapCodec<MountedMuzzleProperty> type() { return MAP_CODEC; }
+    }
+
+    private record MountedGripProperty() implements RangeSelectItemModelProperty {
+        static final MapCodec<MountedGripProperty> MAP_CODEC = MapCodec.unit(new MountedGripProperty());
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.GRIP);
+            if ("angled_grip".equals(aid)) return 1.0f;
+            if ("laser_sight".equals(aid)) return 2.0f;
+            if ("vertical_grip".equals(aid)) return 3.0f;
+            return 0.0f;
+        }
+
+        @Override public MapCodec<MountedGripProperty> type() { return MAP_CODEC; }
+    }
+
+    private record MountedMagazineProperty() implements RangeSelectItemModelProperty {
+        static final MapCodec<MountedMagazineProperty> MAP_CODEC = MapCodec.unit(new MountedMagazineProperty());
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.MAGAZINE);
+            return "extended_mag".equals(aid) ? 1.0f : 0.0f;
+        }
+
+        @Override public MapCodec<MountedMagazineProperty> type() { return MAP_CODEC; }
     }
 
     private record BatteryChargeProperty() implements RangeSelectItemModelProperty {

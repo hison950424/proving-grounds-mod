@@ -1,1 +1,1 @@
-{"parent": "provinggrounds:block/pane_part/post_n_top", "textures": {"tex": {"force_translucent": true, "sprite": "provinggrounds:block/tactical_yellow_glass_inner"}}}
+{"parent": "provinggrounds:block/pane_part/post_n_top", "textures": {"particle": "provinggrounds:block/tactical_yellow_glass", "tex": {"force_translucent": true, "sprite": "provinggrounds:block/tactical_yellow_glass_inner"}}}

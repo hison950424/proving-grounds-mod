@@ -112,7 +112,11 @@ public final class StairMovement {
         double dy = PROBE_UP + drop.y;
         if (Math.abs(dy) < 0.01 || Math.abs(dy) > MAX_RAMP_DY) return 1.0;
 
+        // 上樓維持敏捷推進感（適度緩衝但不低於 0.90，下樓維持平穩貼地）
         double slope = Math.min(Math.abs(dy) / PROBE_DIST, 1.0);
+        if (dy > 0.0) {
+            return Math.max(0.90, 1.0 / Math.sqrt(1.0 + 0.22 * slope * slope));
+        }
         return 1.0 / Math.sqrt(1.0 + slope * slope);
     }
 

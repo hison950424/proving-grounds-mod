@@ -71,8 +71,35 @@ public final class WeaponTransformHelper {
         WeaponDefinition.Vec3f adsEyeOffset,
         float recoilSec,
         float recoilDamping,
-        float slideBackZ
-    ) {}
+        float slideBackZ,
+        float movePhase,
+        float moveSpeed,
+        float sprintBlend
+    ) {
+        public FirstPersonMotionState(
+            float side,
+            boolean reloading,
+            float reloadProgress,
+            boolean emptyReload,
+            boolean cycling,
+            float cycleProgress,
+            boolean isBolt,
+            float drawProgress,
+            float drawNonBlockingBlend,
+            float cantedSmooth,
+            float cantedAngleDeg,
+            float adsProgress,
+            WeaponDefinition.Vec3f adsEyeOffset,
+            float recoilSec,
+            float recoilDamping,
+            float slideBackZ
+        ) {
+            this(side, reloading, reloadProgress, emptyReload, cycling, cycleProgress, isBolt,
+                drawProgress, drawNonBlockingBlend, cantedSmooth, cantedAngleDeg,
+                adsProgress, adsEyeOffset, recoilSec, recoilDamping, slideBackZ,
+                0.0f, 0.0f, 0.0f);
+        }
+    }
 
     public interface TransformSink {
         void translate(float x, float y, float z);
@@ -199,30 +226,53 @@ public final class WeaponTransformHelper {
         if (s.reloading()) {
             float p = s.reloadProgress();
             boolean empty = s.emptyReload();
-            float env = snappyStep(p / 0.14f) * smooth((1.0f - p) / 0.16f);
-            float magDropFlick = empty ? bell(p, 0.14f, 0.12f) * 14.0f : 0.0f;
-            float seatImpulse = bell(p, empty ? 0.62f : 0.64f, 0.065f) * 0.036f;
-            float slideSlap = empty ? bell(p, 0.81f, 0.055f) * 0.045f : 0.0f;
+            // 分段式機械操作節奏：快速側傾亮出彈匣井 -> 退匣微升 -> 拍匣頓挫 -> 拉滑套後坐頓挫 -> 快速回正
+            float env = snappyStep(p / 0.10f) * smooth((1.0f - p) / 0.14f);
+            float magDropLift = bell(p, 0.18f, 0.11f) * 10.5f;
+            float seatImpulse = bell(p, empty ? 0.59f : 0.65f, 0.055f) * 0.044f;
+            float slidePull = empty ? bell(p, 0.78f, 0.060f) * 0.032f : 0.0f;
+            float slideSlap = empty ? bell(p, 0.84f, 0.050f) * 0.052f : 0.0f;
             t.translate(
-                side * (-0.095f * env - magDropFlick * 0.002f),
-                -0.055f * env + seatImpulse - slideSlap * 0.45f,
-                0.048f * env + slideSlap
+                side * (-0.095f * env - magDropLift * 0.0018f),
+                -0.048f * env + seatImpulse + magDropLift * 0.0015f - slideSlap * 0.42f,
+                0.048f * env + slidePull + slideSlap
             );
-            t.rotateY(side * (24.0f * env + magDropFlick * 0.6f));
-            t.rotateZ(side * (-32.0f * env - magDropFlick));
-            t.rotateX(15.0f * env + seatImpulse * 120.0f + slideSlap * 185.0f);
+            t.rotateY(side * (24.0f * env + magDropLift * 0.45f));
+            t.rotateZ(side * (-31.0f * env - magDropLift * 0.75f));
+            t.rotateX(15.0f * env + seatImpulse * 130.0f + slideSlap * 195.0f - slidePull * 85.0f);
             return;
         }
 
         if (s.cycling()) {
             float p = s.cycleProgress();
-            float env = snappyStep(p / 0.15f) * smooth((1.0f - p) / 0.18f);
-            float pullSnap = bell(p, 0.52f, 0.16f) * (s.isBolt() ? 0.046f : 0.036f);
-            t.translate(side * (-0.08f * env), -0.035f * env - pullSnap * 0.3f, 0.055f * env + pullSnap);
-            t.rotateY(side * (22.0f * env));
+            float env = snappyStep(p / 0.14f) * smooth((1.0f - p) / 0.18f);
+            float pullSnap = bell(p, 0.52f, 0.14f) * (s.isBolt() ? 0.048f : 0.038f);
+            t.translate(side * (-0.085f * env), -0.032f * env - pullSnap * 0.35f, 0.055f * env + pullSnap);
+            t.rotateY(side * (23.0f * env));
             t.rotateZ(side * (-28.0f * env));
-            t.rotateX(10.0f * env + pullSnap * 140.0f);
+            t.rotateX(10.0f * env + pullSnap * 150.0f);
             return;
+        }
+
+        // 0. 戰術 8 字步行呼吸微晃 ＋ 胸前橫置戰術衝刺（Non-Blocking：開鏡或開火瞬間歸零無延遲）
+        float ads = s.adsProgress();
+        float adsStabilize = 1.0f - Mth.clamp(ads * 2.5f, 0.0f, 1.0f);
+        float sprintMix = Mth.clamp(s.sprintBlend(), 0.0f, 1.0f) * adsStabilize * s.drawNonBlockingBlend();
+        if (sprintMix > 0.005f) {
+            float bounce = Mth.sin(s.movePhase() * 1.15f) * 0.016f * sprintMix;
+            float yawBounce = Mth.cos(s.movePhase() * 1.15f) * 3.5f * sprintMix;
+            t.translate(side * (-0.145f * sprintMix), -0.055f * sprintMix + bounce, 0.052f * sprintMix);
+            t.rotateY(side * (40.0f * sprintMix + yawBounce));
+            t.rotateZ(side * (-26.0f * sprintMix));
+            t.rotateX(-14.0f * sprintMix);
+        }
+        if (s.moveSpeed() > 0.01f && adsStabilize > 0.005f) {
+            float walkAmp = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f) * adsStabilize * (1.0f - sprintMix * 0.55f);
+            float swX = Mth.sin(s.movePhase()) * 0.014f * walkAmp;
+            float swY = (Math.abs(Mth.cos(s.movePhase())) - 0.5f) * 0.012f * walkAmp;
+            float swRoll = Mth.sin(s.movePhase()) * 1.9f * walkAmp;
+            t.translate(side * swX, swY, 0.0f);
+            t.rotateZ(side * swRoll);
         }
 
         // 1. 帥氣戰術拔槍連貫動作（Tactical Draw Flick，Non-Blocking：開鏡或開火瞬間立即平滑衰減退讓）
@@ -252,7 +302,6 @@ public final class WeaponTransformHelper {
         }
 
         // 3. ADS 開鏡精準對齊準心（依據實際 firstperson_righthand 平移與 ads_eye_offset 計算）
-        float ads = s.adsProgress();
         if (ads > 0.001f) {
             float restOriginX = ARM_ANCHOR_X + disp.transX();
             float baseX = -restOriginX + s.adsEyeOffset().x();

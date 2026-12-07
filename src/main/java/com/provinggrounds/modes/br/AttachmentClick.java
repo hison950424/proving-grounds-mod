@@ -12,33 +12,74 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * 檔案: AttachmentClick.java
- * 目的: 在背包（或箱子）畫面裡拿起配件，右鍵點一把槍 → 直接把配件裝上去（不用打開 原生槍械 改裝畫面）。
- *   只有這把槍能裝的配件才有作用（GunCompat.canAttach，跟配件高亮用同一套判斷）；不能裝的照原版右鍵處理。
- *   同類型位置原本有配件時，舊配件換到游標上。兩端都會呼叫：客戶端只取消原版右鍵（避免畫面閃一下），伺服器真正裝上。
+ * 目的: 在背包／創造物品欄／箱子畫面直接點選裝配槍械配件（支援左鍵／右鍵、雙向點擊、創造模式與生存模式）：
+ *   1. 游標拿配件點槍槽 -> 裝上配件（換下的舊配件留在游標上或放進背包）。
+ *   2. 游標拿槍點配件槽 -> 將該格配件裝進游標槍械（換下的舊配件留在原格或放進背包）。
  */
 public final class AttachmentClick {
 
     private AttachmentClick() {}
 
     /** 回傳 true = 已處理（呼叫端取消原版點擊）。 */
-    public static boolean handle(AbstractContainerMenu menu, int slotId, Player player) {
-        if (slotId < 0 || slotId >= menu.slots.size()) return false;
+    public static boolean handle(AbstractContainerMenu menu, int slotId, int button, Player player) {
+        if ((button != 0 && button != 1) || slotId < 0 || slotId >= menu.slots.size()) return false;
         ItemStack carried = menu.getCarried();
         Slot slot = menu.slots.get(slotId);
-        ItemStack gun = slot.getItem();
-        if (carried.isEmpty() || gun.isEmpty() || !slot.mayPickup(player)) return false;
-        if (!GunCompat.isAttachment(carried) || !GunCompat.canAttach(gun, carried)) return false;
-        if (!(player instanceof ServerPlayer sp)) return true; // 客戶端：只取消原版右鍵，等伺服器結果
-        ItemStack old = GunCompat.installAttachment(sp, gun, carried);
-        if (old == null) {
-            sp.sendOverlayMessage(Component.literal("這把槍現在不能改裝").withStyle(net.minecraft.ChatFormatting.RED));
-            menu.sendAllDataToRemote();
+        ItemStack slotItem = slot.getItem();
+        if (carried.isEmpty() || slotItem.isEmpty() || !slot.mayPickup(player)) return false;
+
+        boolean carriedIsAtt = GunCompat.isAttachment(carried) && GunCompat.canAttach(slotItem, carried);
+        boolean carriedIsGun = !carriedIsAtt && GunCompat.isAttachment(slotItem) && GunCompat.canAttach(carried, slotItem);
+        if (!carriedIsAtt && !carriedIsGun) return false;
+
+        if (!(player instanceof ServerPlayer sp)) {
+            // 客戶端預測執行（並在創造模式「物品欄」分頁同步經由 broadcastChanges 送 ServerboundSetCreativeModeSlotPacket 到伺服器）
+            if (carriedIsAtt) {
+                ItemStack old = GunCompat.installAttachment(player, slotItem, carried);
+                if (old == null) return true;
+                carried.shrink(1);
+                if (!old.isEmpty()) {
+                    if (carried.isEmpty()) menu.setCarried(old);
+                    else player.getInventory().add(old);
+                }
+            } else {
+                ItemStack old = GunCompat.installAttachment(player, carried, slotItem);
+                if (old == null) return true;
+                slotItem.shrink(1);
+                if (!old.isEmpty()) {
+                    if (slotItem.isEmpty()) slot.set(old);
+                    else player.getInventory().add(old);
+                }
+            }
+            slot.setChanged();
+            menu.broadcastChanges();
             return true;
         }
-        carried.shrink(1);
-        if (!old.isEmpty()) {
-            if (carried.isEmpty()) menu.setCarried(old);
-            else if (!sp.getInventory().add(old)) HotbarRules.dropAtFeet(sp, old); // 游標上還有同樣的配件：舊的放進背包
+
+        if (carriedIsAtt) {
+            ItemStack old = GunCompat.installAttachment(sp, slotItem, carried);
+            if (old == null) {
+                sp.sendOverlayMessage(Component.literal("這把槍現在不能改裝").withStyle(net.minecraft.ChatFormatting.RED));
+                menu.sendAllDataToRemote();
+                return true;
+            }
+            carried.shrink(1);
+            if (!old.isEmpty()) {
+                if (carried.isEmpty()) menu.setCarried(old);
+                else if (!sp.getInventory().add(old)) HotbarRules.dropAtFeet(sp, old);
+            }
+        } else {
+            ItemStack old = GunCompat.installAttachment(sp, carried, slotItem);
+            if (old == null) {
+                sp.sendOverlayMessage(Component.literal("這把槍現在不能改裝").withStyle(net.minecraft.ChatFormatting.RED));
+                menu.sendAllDataToRemote();
+                return true;
+            }
+            slotItem.shrink(1);
+            if (!old.isEmpty()) {
+                if (slotItem.isEmpty()) slot.set(old);
+                else if (!sp.getInventory().add(old)) HotbarRules.dropAtFeet(sp, old);
+            }
         }
         slot.setChanged();
         sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.ARMOR_EQUIP_IRON, SoundSource.PLAYERS, 0.6f, 1.4f);

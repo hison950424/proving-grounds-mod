@@ -176,7 +176,8 @@ def generate_pane_blocks_and_items() -> None:
                 mdl = {
                     "parent": f"provinggrounds:block/pane_part/{pk}",
                     "textures": {
-                        "tex": {"force_translucent": True, "sprite": f"provinggrounds:block/{vid}{tex_suffix}"}
+                        "particle": f"provinggrounds:block/{vid}",
+                        "tex": {"force_translucent": True, "sprite": f"provinggrounds:block/{vid}{tex_suffix}"},
                     },
                 }
                 (pane_models_dir / f"{pid}_{pk}_{suffix}.json").write_text(json.dumps(mdl) + "\n", encoding="utf-8")
@@ -221,11 +222,34 @@ def generate_pane_blocks_and_items() -> None:
         (ITEMS_DIR / f"{pid}.json").write_text(json.dumps(item_def, indent=2) + "\n", encoding="utf-8")
 
 
+def fix_full_glass_block_particles() -> None:
+    """Ensure all 18 full connected glass block models & multipart submodels have valid translucent particle textures."""
+    glass_dir = MODELS_BLOCK / "glass"
+    for vid, _ in VARIANTS:
+        particle_tex = f"provinggrounds:block/{vid}"
+        root_mdl = MODELS_BLOCK / f"{vid}.json"
+        if root_mdl.is_file():
+            data = json.loads(root_mdl.read_text(encoding="utf-8"))
+            tex = data.setdefault("textures", {})
+            tex["particle"] = particle_tex
+            root_mdl.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        if glass_dir.is_dir():
+            for sub in glass_dir.glob(f"{vid}_*.json"):
+                if sub.name.startswith(vid + "_pane"):
+                    continue
+                data = json.loads(sub.read_text(encoding="utf-8"))
+                tex = data.setdefault("textures", {})
+                if tex.get("particle") != particle_tex:
+                    tex["particle"] = particle_tex
+                    sub.write_text(json.dumps(data) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     generate_pure_glass_textures()
     write_pane_part_templates()
     generate_pane_blocks_and_items()
-    print(f"Generated 100% pure transparent textures & seamless horizontal+vertical glass panes for {len(VARIANTS)} variants.")
+    fix_full_glass_block_particles()
+    print(f"Generated 100% pure transparent textures, particle bindings & seamless glass panes for {len(VARIANTS)} variants.")
 
 
 if __name__ == "__main__":

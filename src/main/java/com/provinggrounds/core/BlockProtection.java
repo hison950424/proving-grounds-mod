@@ -34,18 +34,57 @@ public final class BlockProtection {
 
     private BlockProtection() {}
 
-    /** 這個位置現在可不可以被爆炸、子彈、火破壞。 */
+    /** 這個位置現在可不可以被爆炸、子彈、火破壞（大廳階段全面禁止）。 */
     public static boolean allowsDamage(Level level, BlockPos pos) {
         if (level.isClientSide()) return true;
+        if (GameManager.get().isInLobby()) return false;
         if (level.dimension() != Level.OVERWORLD) return true; // 其他維度（地獄、終界）不管
         return BattleRoyaleMode.get().allowsBlockDamage(pos);
     }
 
-    /** 玻璃類方塊是否可被子彈或近戰破壞（大逃殺範圍內，或團隊死鬥／佔點模式中）。 */
+    /** 玻璃類方塊是否可被子彈或近戰破壞（大廳全面禁止；僅大逃殺範圍內，或團隊死鬥／佔點模式中）。 */
     public static boolean allowsGlassDamage(Level level, BlockPos pos) {
+        if (!level.isClientSide() && GameManager.get().isInLobby()) return false;
         if (allowsDamage(level, pos)) return true;
         return level.dimension() == Level.OVERWORLD
             && com.provinggrounds.modes.arena.ArenaManager.allowsGlassDamage(pos);
+    }
+
+    /** 大廳保護：嚴禁非創造模式玩家以槍械／投擲物／近戰破壞任何方塊、玻璃或展示框／畫框／盔甲座。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onLobbyBlockBreak(net.neoforged.neoforge.event.level.block.BreakBlockEvent event) {
+        if (event.getLevel() instanceof Level lvl && !lvl.isClientSide() && GameManager.get().isInLobby()) {
+            var p = event.getPlayer();
+            if (p != null && !p.isCreative()
+                    && (com.provinggrounds.gun.GunDataHelper.isNativeGun(p.getMainHandItem())
+                        || p.getMainHandItem().is(com.provinggrounds.compat.GunCompat.MELEE)
+                        || p.getMainHandItem().getItem() instanceof com.provinggrounds.item.PgThrowableItem)) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onLobbyHangingAttack(net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) {
+        if (event.getEntity().level().isClientSide() || !GameManager.get().isInLobby()) return;
+        var p = event.getEntity();
+        var target = event.getTarget();
+        boolean sceneProp = target instanceof net.minecraft.world.entity.decoration.HangingEntity
+            || target instanceof net.minecraft.world.entity.decoration.ArmorStand;
+        if (sceneProp && !p.isCreative()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onLobbyHangingDamage(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
+        if (event.getEntity().level().isClientSide() || !GameManager.get().isInLobby()) return;
+        if (event.getEntity() instanceof net.minecraft.world.entity.decoration.ArmorStand) {
+            var att = event.getSource().getEntity();
+            if (!(att instanceof net.minecraft.world.entity.player.Player p && p.isCreative())) {
+                event.setCanceled(true);
+            }
+        }
     }
 
     // ── 爆炸 ──

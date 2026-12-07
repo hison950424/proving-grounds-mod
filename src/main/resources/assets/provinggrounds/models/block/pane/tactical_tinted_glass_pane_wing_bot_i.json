@@ -1,1 +1,1 @@
-{"parent": "provinggrounds:block/pane_part/wing_bot", "textures": {"tex": {"force_translucent": true, "sprite": "provinggrounds:block/tactical_tinted_glass_inner"}}}
+{"parent": "provinggrounds:block/pane_part/wing_bot", "textures": {"particle": "provinggrounds:block/tactical_tinted_glass", "tex": {"force_translucent": true, "sprite": "provinggrounds:block/tactical_tinted_glass_inner"}}}

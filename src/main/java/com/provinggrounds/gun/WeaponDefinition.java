@@ -100,7 +100,7 @@ public record WeaponDefinition(
         }
     }
 
-    /** 單一模板武器掛載點（完全資料驅動，零槍枝硬編碼）。 */
+    /** 單一模板武器掛載點（完全資料驅動，涵蓋機械接觸點：彈匣井／滑套鋸齒／釋放鈕）。 */
     public record WeaponSockets(
         Vec3f muzzlePos,
         Vec3f ejectionPos,
@@ -112,8 +112,31 @@ public record WeaponDefinition(
         String magItemId,
         String emptyMagItemId,
         String ammoItemId,
-        String shellItemId
+        String shellItemId,
+        Vec3f magWellPos,
+        Vec3f slideGripPos,
+        Vec3f slideReleasePos
     ) {
+        public WeaponSockets(
+            Vec3f muzzlePos,
+            Vec3f ejectionPos,
+            Vec3f ejectionVel,
+            HandGripAnchor mainHandGrip,
+            HandGripAnchor offHandHold,
+            Vec3f adsEyeOffset,
+            float cantedAngleDeg,
+            String magItemId,
+            String emptyMagItemId,
+            String ammoItemId,
+            String shellItemId
+        ) {
+            this(muzzlePos, ejectionPos, ejectionVel, mainHandGrip, offHandHold, adsEyeOffset, cantedAngleDeg,
+                magItemId, emptyMagItemId, ammoItemId, shellItemId,
+                new Vec3f(0.0f, -0.242f, 0.215f),
+                new Vec3f(0.0f, 0.068f, 0.145f),
+                new Vec3f(-0.048f, 0.014f, 0.075f));
+        }
+
         public static WeaponSockets defaultsFor(WeaponCategory category, String weaponId) {
             boolean pistol = category == WeaponCategory.PISTOL;
             Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.0614f, -0.3122f) : new Vec3f(0.0f, 0.085f, -0.62f);
@@ -123,10 +146,14 @@ public record WeaponDefinition(
                 ? HandGripAnchor.ofPreset(HandGripPreset.PISTOL_GRIP)
                 : new HandGripAnchor(new Vec3f(0.004f, -0.152f, 0.19f), new Vec3f(-10.0f, 0.0f, 4.0f), HandGripPreset.PISTOL_GRIP);
             HandGripAnchor offHold = HandGripAnchor.ofPreset(pistol ? HandGripPreset.PISTOL_SUPPORT : HandGripPreset.RIFLE_HANDGUARD);
-            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
+            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.035f) : new Vec3f(0.0f, 0.175f, 0.04f);
+            Vec3f magWell = pistol ? new Vec3f(0.0f, -0.2414f, 0.2175f) : new Vec3f(0.0f, -0.16f, -0.02f);
+            Vec3f slideGrip = pistol ? new Vec3f(0.0f, 0.068f, 0.1453f) : new Vec3f(-0.04f, 0.08f, -0.08f);
+            Vec3f slideRelease = pistol ? new Vec3f(-0.0497f, 0.0136f, 0.075f) : new Vec3f(-0.048f, 0.02f, 0.04f);
             return new WeaponSockets(
                 muzzle, ejectPos, ejectVel, mainGrip, offHold, adsEye, 28.0f,
-                weaponId + "_mag", weaponId + "_mag_empty", "", "shell_9mm"
+                weaponId + "_mag", weaponId + "_mag_empty", "", "shell_9mm",
+                magWell, slideGrip, slideRelease
             );
         }
 
@@ -135,7 +162,8 @@ public record WeaponDefinition(
                 Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
                 HandGripAnchor.read(buf), HandGripAnchor.read(buf), Vec3f.read(buf),
                 buf.readFloat(),
-                buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64)
+                buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64),
+                Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf)
             );
         }
 
@@ -151,6 +179,9 @@ public record WeaponDefinition(
             buf.writeUtf(emptyMagItemId, 64);
             buf.writeUtf(ammoItemId, 64);
             buf.writeUtf(shellItemId, 64);
+            magWellPos.write(buf);
+            slideGripPos.write(buf);
+            slideReleasePos.write(buf);
         }
     }
 

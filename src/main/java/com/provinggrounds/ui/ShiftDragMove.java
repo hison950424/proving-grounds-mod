@@ -65,6 +65,13 @@ public final class ShiftDragMove {
         if (slot == null || !slot.hasItem() || !slot.mayPickup(mc.player) || !visited.add(slot.index)) return;
         if (budget <= 0) { visited.remove(slot.index); return; } // 這個 tick 額度用完，下次經過再處理
         budget--;
+        if (screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen cs) {
+            if (slot.container == mc.player.getInventory()) {
+                mc.player.inventoryMenu.clicked(slot.getContainerSlot(), 0, ContainerInput.QUICK_MOVE, mc.player);
+                mc.player.inventoryMenu.broadcastChanges();
+            }
+            return;
+        }
         mc.gameMode.handleContainerInput(screen.getMenu().containerId, slot.index, 0, ContainerInput.QUICK_MOVE, mc.player);
     }
 

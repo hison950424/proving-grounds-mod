@@ -1,14 +1,104 @@
 {
   "model": {
-    "type": "minecraft:condition",
-    "property": "provinggrounds:slide_locked",
-    "on_false": {
-      "type": "minecraft:model",
-      "model": "provinggrounds:item/glock_17"
-    },
-    "on_true": {
-      "type": "minecraft:model",
-      "model": "provinggrounds:item/glock_17_slide_back"
-    }
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:condition",
+        "property": "provinggrounds:slide_locked",
+        "on_false": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/glock_17"
+        },
+        "on_true": {
+          "type": "minecraft:model",
+          "model": "provinggrounds:item/glock_17_slide_back"
+        }
+      },
+      {
+        "type": "minecraft:range_dispatch",
+        "property": "provinggrounds:mounted_scope",
+        "entries": [
+          {
+            "threshold": 0.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_red_dot"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:range_dispatch",
+        "property": "provinggrounds:mounted_muzzle",
+        "entries": [
+          {
+            "threshold": 0.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_compensator"
+            }
+          },
+          {
+            "threshold": 1.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_suppressor"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:range_dispatch",
+        "property": "provinggrounds:mounted_grip",
+        "entries": [
+          {
+            "threshold": 0.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_angled_grip"
+            }
+          },
+          {
+            "threshold": 1.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_laser_sight"
+            }
+          },
+          {
+            "threshold": 2.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_vertical_grip"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:range_dispatch",
+        "property": "provinggrounds:mounted_magazine",
+        "entries": [
+          {
+            "threshold": 0.5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "provinggrounds:item/pg_mounted_extended_mag"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      }
+    ]
   }
 }

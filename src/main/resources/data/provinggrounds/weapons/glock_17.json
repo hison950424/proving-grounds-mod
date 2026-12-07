@@ -71,7 +71,22 @@
     "mag_item_id": "glock_17_mag",
     "empty_mag_item_id": "glock_17_mag_empty",
     "ammo_item_id": "ammo_9mm",
-    "shell_item_id": "shell_9mm"
+    "shell_item_id": "shell_9mm",
+    "mag_well_pos": [
+      0.0,
+      -0.2524,
+      0.2349
+    ],
+    "slide_grip_pos": [
+      -0.0502,
+      0.0717,
+      0.1331
+    ],
+    "slide_release_pos": [
+      -0.0553,
+      0.0136,
+      0.075
+    ]
   },
   "animation_profile": {
     "draw_ticks": 8,
@@ -110,5 +125,10 @@
       "extended_mag"
     ],
     "STOCK": []
-  }
+  },
+  "ads_eye_offset": [
+    0.0,
+    0.165,
+    0.035
+  ]
 }

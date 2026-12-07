@@ -1,5 +1,6 @@
 package com.provinggrounds.mixin;
 
+import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.special.ActionLock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -18,6 +19,6 @@ public abstract class GameRendererBobMixin {
     @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
     private void provinggrounds$noBobWhileLagged(CallbackInfo ci) {
         var p = Minecraft.getInstance().player;
-        if (p != null && ActionLock.lagged(p)) ci.cancel();
+        if (p != null && (ActionLock.lagged(p) || PgWeaponRuntime.adsProgress(p) > 0.05f)) ci.cancel();
     }
 }

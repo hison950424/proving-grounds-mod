@@ -1,1 +1,1 @@
-{"parent": "provinggrounds:block/glass_part/cbl", "textures": {"tex": {"force_translucent": true, "sprite": "provinggrounds:block/tactical_red_glass_inner"}}}
+{"parent": "provinggrounds:block/glass_part/cbl", "textures": {"tex": {"force_translucent": true, "sprite": "provinggrounds:block/tactical_red_glass_inner"}, "particle": "provinggrounds:block/tactical_red_glass"}}

@@ -162,7 +162,10 @@ public final class GunDefinitionRegistry {
             strOr(o, "mag_item_id", def.magItemId()),
             strOr(o, "empty_mag_item_id", def.emptyMagItemId()),
             strOr(o, "ammo_item_id", def.ammoItemId()),
-            strOr(o, "shell_item_id", def.shellItemId())
+            strOr(o, "shell_item_id", def.shellItemId()),
+            vec3Or(o, "mag_well_pos", def.magWellPos()),
+            vec3Or(o, "slide_grip_pos", def.slideGripPos()),
+            vec3Or(o, "slide_release_pos", def.slideReleasePos())
         );
     }
 

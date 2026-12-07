@@ -599,7 +599,16 @@ public final class EvoShieldSystem {
         return used;
     }
 
-    public static double totalMissingShield(ServerPlayer p) {
+    public static boolean hasAnyArmor(LivingEntity p) {
+        if (p == null) return false;
+        for (EquipmentSlot slot : SLOTS) {
+            if (maxShield(p.getItemBySlot(slot)) > 0.0) return true;
+        }
+        return false;
+    }
+
+    public static double totalMissingShield(LivingEntity p) {
+        if (p == null) return 0.0;
         double miss = 0.0;
         for (EquipmentSlot slot : SLOTS) {
             ItemStack st = p.getItemBySlot(slot);

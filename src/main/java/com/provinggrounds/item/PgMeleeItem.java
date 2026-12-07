@@ -88,9 +88,14 @@ public final class PgMeleeItem extends Item {
             MeleeGlassPacket.breakLookedGlass(sp, true);
             Entity hit = findTarget(sp, MeleeReach.REACH);
             if (hit != null) {
-                hit.hurt(sp.damageSources().playerAttack(sp), 100.0f);
-                level.playSound(null, hit.getX(), hit.getY() + 1.0, hit.getZ(),
-                    SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 0.85f, 0.9f);
+                boolean lobbyProp = com.provinggrounds.core.GameManager.get().isInLobby()
+                    && (hit instanceof net.minecraft.world.entity.decoration.HangingEntity
+                        || hit instanceof net.minecraft.world.entity.decoration.ArmorStand);
+                if (!lobbyProp) {
+                    hit.hurt(sp.damageSources().playerAttack(sp), 100.0f);
+                    level.playSound(null, hit.getX(), hit.getY() + 1.0, hit.getZ(),
+                        SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 0.85f, 0.9f);
+                }
             } else {
                 level.playSound(null, sp.getX(), sp.getY() + 1.2, sp.getZ(),
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.55f, 1.15f);

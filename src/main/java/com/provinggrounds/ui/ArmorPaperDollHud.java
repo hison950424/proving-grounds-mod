@@ -35,8 +35,9 @@ public final class ArmorPaperDollHud {
         if (mc.gameMode != null && mc.gameMode.getPlayerMode() == GameType.SPECTATOR) return;
         if (ClientBRState.isEliminatedWaitingResult()) return;
 
-        // 護甲電池階段 2：螢幕邊緣淡青色電弧掃描光暈
+        // 護甲電池階段 2：螢幕邊緣淡青色電弧掃描光暈 + 畫面中央下方讀條進度條
         renderBatteryVignette(g, mc.player, w, h);
+        renderBatteryProgressBar(g, font, mc.player, w, h);
 
         if (PossessClientState.isPossessing()) return;
         ClientArmorState.refreshLocalFallback();
@@ -172,6 +173,47 @@ public final class ArmorPaperDollHud {
         g.fill(0, 6, 6, h - 6, soft);
         g.fill(w - 6, 6, w, h - 6, soft);
         outline(g, 0, 0, w, h, rim);
+    }
+
+    /** 畫面中央下方半透明護甲電池充能讀條與剩餘秒數顯示。 */
+    private static void renderBatteryProgressBar(GuiGraphicsExtractor g, Font font, LocalPlayer player, int w, int h) {
+        if (!player.isUsingItem()) return;
+        var useStack = player.getUseItem();
+        if (!(useStack.getItem() instanceof ArmorBatteryItem bat)) return;
+
+        int duration = bat.getUseDuration(useStack, player);
+        int elapsed = Math.max(0, duration - player.getUseItemRemainingTicks());
+        double missing = EvoShieldSystem.totalMissingShield(player);
+        double avail = ArmorBatteryItem.primaryCharge(useStack);
+        double injectTotal = Math.min(ArmorBatteryItem.MAX_CHARGE, Math.max(missing, 0.0));
+        // 若開始時護甲已損耗，依可充入上限估算階段 2 ticks，否則取剩餘電量比例
+        int chargeTicks = injectTotal > 1e-3
+            ? (int) Math.ceil(Math.min(injectTotal, Math.max(avail, 1.0)) / ArmorBatteryItem.CHARGE_PER_TICK)
+            : ArmorBatteryItem.PHASE2_TICKS;
+        int estTotalTicks = elapsed >= ArmorBatteryItem.PHASE1_TICKS && missing <= 1e-4
+            ? elapsed + ArmorBatteryItem.PHASE3_TICKS
+            : ArmorBatteryItem.PHASE1_TICKS + Math.max(1, chargeTicks);
+        float progress = Math.max(0.0f, Math.min(1.0f, elapsed / (float) Math.max(1, estTotalTicks)));
+        float remSec = Math.max(0.0f, (estTotalTicks - elapsed) / 20.0f);
+
+        int barW = 116;
+        int barH = 8;
+        int bx = (w - barW) / 2;
+        int by = h / 2 + 24;
+
+        String phaseText = elapsed < ArmorBatteryItem.PHASE1_TICKS
+            ? String.format("啟動護甲電池  %.1fs", remSec)
+            : String.format("護甲充能中  %.1fs", remSec);
+        int textW = font.width(phaseText);
+        g.fill(bx - 4, by - 14, bx + barW + 4, by + barH + 4, 0x90101622);
+        outline(g, bx - 4, by - 14, barW + 8, barH + 18, 0x9038D9F5);
+        g.text(font, phaseText, (w - textW) / 2, by - 10, 0xFFE0F7FF, true);
+
+        g.fill(bx, by, bx + barW, by + barH, 0xB0182230);
+        int fillW = Math.max(2, Math.round(barW * progress));
+        int fillCol = elapsed < ArmorBatteryItem.PHASE1_TICKS ? 0xCC7DD3FC : 0xEE38D9F5;
+        g.fill(bx, by, bx + fillW, by + barH, fillCol);
+        outline(g, bx, by, barW, barH, 0xC05CE6FF);
     }
 
     private static int tierColor(int tier) {

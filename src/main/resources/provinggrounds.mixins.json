@@ -23,7 +23,8 @@
     "EntitySectionStorageMixin",
     "InteractSelfMixin",
     "DashSpeedCapMixin",
-    "AirStepHeightMixin"
+    "AirStepHeightMixin",
+    "EntityRampStepMixin"
   ],
   "client": [
     "EntityRenderRangeMixin",

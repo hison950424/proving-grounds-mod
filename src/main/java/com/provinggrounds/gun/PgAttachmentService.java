@@ -70,6 +70,10 @@ public final class PgAttachmentService {
         }
 
         refundOverflowAmmoIfNeeded(player, gun, def);
+        player.getInventory().setChanged();
+        player.containerMenu.broadcastChanges();
+        player.inventoryMenu.broadcastChanges();
+        player.inventoryMenu.sendAllDataToRemote();
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
             PgSounds.WEAPON_ATTACH_EQUIP.get(), SoundSource.PLAYERS, 0.70f, 1.0f);
     }
@@ -83,6 +87,10 @@ public final class PgAttachmentService {
         giveOrDrop(player, returned);
         refundOverflowAmmoIfNeeded(player, gun, def);
 
+        player.getInventory().setChanged();
+        player.containerMenu.broadcastChanges();
+        player.inventoryMenu.broadcastChanges();
+        player.inventoryMenu.sendAllDataToRemote();
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
             PgSounds.WEAPON_ATTACH_DETACH.get(), SoundSource.PLAYERS, 0.65f, 1.0f);
     }

@@ -117,17 +117,21 @@ public class PgAttachmentScreen extends Screen {
         if (candidates.isEmpty()) {
             gfx.text(font, "（背包內無相容可用配件）", left + 182, top + 52, 0xFF64748B, false);
         } else {
-            int maxShow = Math.min(6, candidates.size());
+            int maxShow = Math.min(12, candidates.size());
+            boolean twoCols = maxShow > 6;
             for (int i = 0; i < maxShow; i++) {
                 InvCandidate c = candidates.get(i);
-                int bx = left + 182;
-                int by = top + 48 + i * 28;
-                int bw = 168;
+                int col = twoCols ? (i / 6) : 0;
+                int row = i % 6;
+                int bx = left + 182 + col * 86;
+                int by = top + 48 + row * 28;
+                int bw = twoCols ? 82 : 168;
                 int bh = 24;
                 boolean hover = inside(mouseX, mouseY, bx, by, bw, bh);
                 gfx.fill(bx, by, bx + bw, by + bh, hover ? 0xFF283548 : 0xFF192230);
                 gfx.fill(bx, by, bx + 2, by + bh, 0xFFE8D060);
-                gfx.text(font, "[" + c.slot().zhLabel + "] " + c.label(), bx + 6, by + 8, 0xFFF8FAFC, false);
+                String text = twoCols ? c.label() : ("[" + c.slot().zhLabel + "] " + c.label());
+                gfx.text(font, font.plainSubstrByWidth(text, bw - 10), bx + 6, by + 8, 0xFFF8FAFC, false);
             }
         }
         super.extractRenderState(gfx, mouseX, mouseY, partialTick);
@@ -135,7 +139,8 @@ public class PgAttachmentScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0 || minecraft == null || minecraft.player == null) {
+        if (event.button() != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT
+                || minecraft == null || minecraft.player == null) {
             return super.mouseClicked(event, doubleClick);
         }
         double mouseX = event.x(), mouseY = event.y();
@@ -162,11 +167,15 @@ public class PgAttachmentScreen extends Screen {
         }
 
         List<InvCandidate> candidates = findCompatible(minecraft.player.getInventory(), def);
-        int maxShow = Math.min(6, candidates.size());
+        int maxShow = Math.min(12, candidates.size());
+        boolean twoCols = maxShow > 6;
         for (int i = 0; i < maxShow; i++) {
-            int bx = left + 182;
-            int by = top + 48 + i * 28;
-            if (inside(mouseX, mouseY, bx, by, 168, 24)) {
+            int col = twoCols ? (i / 6) : 0;
+            int row = i % 6;
+            int bx = left + 182 + col * 86;
+            int by = top + 48 + row * 28;
+            int bw = twoCols ? 82 : 168;
+            if (inside(mouseX, mouseY, bx, by, bw, 24)) {
                 InvCandidate c = candidates.get(i);
                 PGNetwork.sendToServer(new C2SAttachActionPacket(
                     PgAttachmentService.ACTION_INSTALL, c.slot().ordinal(), c.invIndex()));

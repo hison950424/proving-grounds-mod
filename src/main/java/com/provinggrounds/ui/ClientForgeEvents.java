@@ -179,6 +179,11 @@ public final class ClientForgeEvents {
             ClientGunAnim.onRenderMainHand(event, mc.player);
             return;
         }
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
+                && stack.getItem() instanceof com.provinggrounds.item.PgMeleeItem melee) {
+            ClientMeleeAnim.onRenderMainHand(event, mc.player, melee.style());
+            return;
+        }
         float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
             == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
         com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();

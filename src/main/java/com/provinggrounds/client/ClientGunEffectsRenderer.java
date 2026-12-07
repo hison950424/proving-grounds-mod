@@ -17,6 +17,7 @@ import com.provinggrounds.ui.CuboidRenderUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
@@ -71,6 +72,13 @@ public final class ClientGunEffectsRenderer {
 
     private static final Map<String, ItemStack> SHELL_STACK_CACHE = new ConcurrentHashMap<>();
 
+    private static final Identifier[] MUZZLE_FLASH_TEX = {
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/particle/muzzle_flash_0.png"),
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/particle/muzzle_flash_1.png"),
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/particle/muzzle_flash_2.png"),
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/particle/muzzle_flash_3.png"),
+    };
+
     private static final class MuzzleFlashFx {
         final Vec3 pos;
         final Vec3 forward;
@@ -78,14 +86,16 @@ public final class ClientGunEffectsRenderer {
         final float rollRad;
         final float scale;
         final boolean suppressed;
+        final int variant;
 
-        MuzzleFlashFx(Vec3 pos, Vec3 forward, long expireNs, float rollRad, float scale, boolean suppressed) {
+        MuzzleFlashFx(Vec3 pos, Vec3 forward, long expireNs, float rollRad, float scale, boolean suppressed, int variant) {
             this.pos = pos;
             this.forward = forward;
             this.expireNs = expireNs;
             this.rollRad = rollRad;
             this.scale = scale;
             this.suppressed = suppressed;
+            this.variant = Math.floorMod(variant, MUZZLE_FLASH_TEX.length);
         }
     }
 
@@ -181,19 +191,23 @@ public final class ClientGunEffectsRenderer {
     private static volatile float localFpFlashRollRad;
     private static volatile float localFpFlashScale = 1.0f;
     private static volatile boolean localFpFlashSuppressed;
+    private static volatile int localFpFlashVariant;
 
     private ClientGunEffectsRenderer() {}
 
-    /** 本機開火瞬間立即觸發槍口 3D 星芒火光（第一人稱於 RenderHandEvent 共用矩陣鏈渲染）。 */
+    /** 本機開火瞬間立即觸發體積感多層高溫槍口火光（4 張隨機火焰變體）。 */
     public static void onLocalMuzzleTrigger(Player player, WeaponDefinition def, boolean suppressed) {
         Minecraft mc = Minecraft.getInstance();
         if (player == null || mc.level == null) return;
+        float jitter = 0.88f + RNG.nextFloat() * 0.26f;
+        int variant = RNG.nextInt(MUZZLE_FLASH_TEX.length);
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
         if (firstPerson) {
             localFpFlashExpireNs = System.nanoTime() + FLASH_DURATION_NS;
-            localFpFlashRollRad = RNG.nextFloat() * (float) Math.PI;
-            localFpFlashScale = suppressed ? 0.55f : 1.0f;
+            localFpFlashRollRad = RNG.nextFloat() * Mth.TWO_PI;
+            localFpFlashScale = (suppressed ? 0.30f : 1.0f) * jitter;
             localFpFlashSuppressed = suppressed;
+            localFpFlashVariant = variant;
             if (suppressed) {
                 Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.id(), def.sockets().muzzlePos(), 1.0f, true);
                 Vec3 forward = player.getLookAngle().normalize();
@@ -206,7 +220,7 @@ public final class ClientGunEffectsRenderer {
         Vec3 forward = player.getLookAngle().normalize();
         synchronized (FLASHES) {
             FLASHES.add(new MuzzleFlashFx(muzzle, forward, System.nanoTime() + FLASH_DURATION_NS,
-                RNG.nextFloat() * (float) Math.PI, suppressed ? 0.55f : 1.0f, suppressed));
+                RNG.nextFloat() * Mth.TWO_PI, (suppressed ? 0.30f : 1.0f) * jitter, suppressed, variant));
         }
         if (suppressed) {
             mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
@@ -214,42 +228,26 @@ public final class ClientGunEffectsRenderer {
         }
     }
 
-    /** 直接於 RenderHandEvent 共用武器根節點 PoseStack 與 hudProjection 繪製第一人稱槍口星芒火光。 */
+    /** 直接於 RenderHandEvent 共用武器根節點 PoseStack 與 hudProjection 繪製體積感多層高溫火光。 */
     public static void renderFirstPersonMuzzleFlashInHandPose(PoseStack gunRootPose, SubmitNodeCollector collector,
                                                                int light, WeaponDefinition.Vec3f muzzlePos) {
         long nowNs = System.nanoTime();
-        if (nowNs >= localFpFlashExpireNs || localFpFlashSuppressed) return;
+        if (nowNs >= localFpFlashExpireNs) return;
         float lifeFrac = Mth.clamp((localFpFlashExpireNs - nowNs) / (float) FLASH_DURATION_NS, 0.0f, 1.0f);
         if (lifeFrac <= 0.01f) return;
 
         final float roll = localFpFlashRollRad;
-        final float sc = localFpFlashScale * 0.72f;
+        final float sc = localFpFlashScale * 0.85f;
+        final boolean supp = localFpFlashSuppressed;
+        final Identifier tex = MUZZLE_FLASH_TEX[Math.floorMod(localFpFlashVariant, MUZZLE_FLASH_TEX.length)];
+
         gunRootPose.pushPose();
         gunRootPose.translate(muzzlePos.x(), muzzlePos.y(), muzzlePos.z());
-        collector.submitCustomGeometry(gunRootPose, RenderTypes.debugQuads(), (pose, vc) -> {
-            Matrix4f m = pose.pose();
-            double rPetal = (0.14 + 0.08 * lifeFrac) * sc;
-            double wPetal = 0.022 * sc;
-            for (int i = 0; i < 4; i++) {
-                double ang = roll + i * (Math.PI / 4.0);
-                double cx = Math.cos(ang);
-                double cy = Math.sin(ang);
-                Vec3 a = new Vec3(-cx * rPetal, -cy * rPetal, 0);
-                Vec3 b = new Vec3(cx * rPetal, cy * rPetal, 0);
-                Vec3 sideP = new Vec3(-cy * (wPetal * 0.65), cx * (wPetal * 0.65), 0);
-                Vec3 zP = new Vec3(0, 0, -wPetal);
-                // 同時繪製正面星芒與縱向火舌片，確保腰射與 ADS 直視槍管皆清晰飽滿不消失
-                addQuad(vc, m, a.subtract(sideP), b.subtract(sideP), b.add(sideP), a.add(sideP),
-                    1.0f, 0.80f, 0.30f, 0.90f * lifeFrac);
-                addQuad(vc, m, a.subtract(zP), b.subtract(zP), b.add(zP), a.add(zP),
-                    1.0f, 0.72f, 0.22f, 0.78f * lifeFrac);
-            }
-            double core = 0.036 * sc;
-            CuboidRenderUtil.addCuboidBox(vc, m,
-                -core, -core, -core,
-                core, core, core,
-                1.0f, 0.97f, 0.82f, 0.95f * lifeFrac);
-        });
+        collector.submitCustomGeometry(gunRootPose, RenderTypes.entityTranslucentEmissive(tex), (pose, vc) ->
+            emitVolumetricFlash(vc, pose, Vec3.ZERO,
+                new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1),
+                roll, sc, lifeFrac, supp)
+        );
         gunRootPose.popPose();
     }
 
@@ -296,9 +294,11 @@ public final class ClientGunEffectsRenderer {
 
         if (!isLocal && pkt.firstPellet()) {
             Vec3 fwd = new Vec3(pkt.velX(), pkt.velY(), pkt.velZ()).normalize();
+            float jitter = 0.88f + RNG.nextFloat() * 0.26f;
             synchronized (FLASHES) {
                 FLASHES.add(new MuzzleFlashFx(visualMuzzle, fwd, System.nanoTime() + FLASH_DURATION_NS,
-                    RNG.nextFloat() * (float) Math.PI, pkt.suppressed() ? 0.55f : 0.95f, pkt.suppressed()));
+                    RNG.nextFloat() * Mth.TWO_PI, (pkt.suppressed() ? 0.30f : 0.95f) * jitter,
+                    pkt.suppressed(), RNG.nextInt(MUZZLE_FLASH_TEX.length)));
             }
         }
 
@@ -523,18 +523,23 @@ public final class ClientGunEffectsRenderer {
 
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
-        event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.debugQuads(), (pose, vc) -> {
-            Matrix4f m = pose.pose();
-            for (ImpactDecal d : decalSnap) {
-                renderThermalDecal(vc, m, d, nowMs);
-            }
-            for (BulletTracer t : tracerSnap) {
-                renderTracerRibbon(vc, m, t, pt);
-            }
-            for (MuzzleFlashFx f : flashSnap) {
-                if (!f.suppressed) renderMuzzleStarburst(vc, m, f, nowNs);
-            }
-        });
+        if (!decalSnap.isEmpty() || !tracerSnap.isEmpty()) {
+            event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.debugQuads(), (pose, vc) -> {
+                Matrix4f m = pose.pose();
+                for (ImpactDecal d : decalSnap) {
+                    renderThermalDecal(vc, m, d, nowMs);
+                }
+                for (BulletTracer t : tracerSnap) {
+                    renderTracerRibbon(vc, m, t, pt);
+                }
+            });
+        }
+        for (MuzzleFlashFx f : flashSnap) {
+            event.getSubmitNodeCollector().submitCustomGeometry(
+                ps, RenderTypes.entityTranslucentEmissive(MUZZLE_FLASH_TEX[f.variant]),
+                (pose, vc) -> renderMuzzleStarburst(vc, pose, f, nowNs)
+            );
+        }
         ps.popPose();
     }
 
@@ -615,29 +620,90 @@ public final class ClientGunEffectsRenderer {
         addOrientedBox(vc, m, tail, head, u, v, r, g, b, alpha);
     }
 
-    private static void renderMuzzleStarburst(VertexConsumer vc, Matrix4f m, MuzzleFlashFx f, long nowNs) {
+    private static void renderMuzzleStarburst(VertexConsumer vc, PoseStack.Pose pose, MuzzleFlashFx f, long nowNs) {
         float lifeFrac = Mth.clamp((f.expireNs - nowNs) / (float) FLASH_DURATION_NS, 0.0f, 1.0f);
-        Vec3 dir = f.forward;
+        if (lifeFrac <= 0.01f) return;
+        Vec3 dir = f.forward.lengthSqr() > 1e-6 ? f.forward.normalize() : new Vec3(0, 0, -1);
         Vec3 ref = Math.abs(dir.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
         Vec3 rx = dir.cross(ref).normalize();
         Vec3 ry = dir.cross(rx).normalize();
+        emitVolumetricFlash(vc, pose, f.pos, rx, ry, dir, f.rollRad, f.scale, lifeFrac, f.suppressed);
+    }
 
-        double rPetal = (0.14 + 0.08 * lifeFrac) * f.scale;
-        double wPetal = 0.028 * f.scale;
-        for (int i = 0; i < 4; i++) {
-            double ang = f.rollRad + i * (Math.PI / 4.0);
-            Vec3 arm = rx.scale(Math.cos(ang)).add(ry.scale(Math.sin(ang)));
-            Vec3 perp = dir.scale(wPetal);
-            Vec3 a = f.pos.subtract(arm.scale(rPetal));
-            Vec3 b = f.pos.add(arm.scale(rPetal));
-            addQuad(vc, m, a.subtract(perp), b.subtract(perp), b.add(perp), a.add(perp),
-                1.0f, 0.78f, 0.28f, 0.85f * lifeFrac);
+    /** 繪製多角度 3D 體積火焰噴射錐（3 片縱向交錯火舌 + 2 片正交火環薔薇），支援雙面全亮貼圖渲染。 */
+    private static void emitVolumetricFlash(VertexConsumer vc, PoseStack.Pose pose,
+                                            Vec3 origin, Vec3 rx, Vec3 ry, Vec3 forward,
+                                            float rollRad, float scale, float lifeFrac, boolean suppressed) {
+        double jetLen = (0.28 + 0.09 * lifeFrac) * scale;
+        double finR = (0.145 + 0.04 * lifeFrac) * scale;
+        double discR1 = (0.135 + 0.045 * lifeFrac) * scale;
+        double discR2 = (0.095 + 0.03 * lifeFrac) * scale;
+
+        int r = suppressed ? 210 : 255;
+        int g = suppressed ? 195 : 246;
+        int b = suppressed ? 175 : 230;
+        int alpha = Mth.clamp(Math.round((suppressed ? 115 : 245) * lifeFrac), 0, 255);
+        if (alpha <= 4) return;
+
+        // 1. 三層交錯縱向火焰噴射舌片（從槍口冠緣沿砲口軸往前高速噴射，側視／斜視皆呈飽滿火錐）
+        Vec3 backOff = origin.subtract(forward.scale(0.012 * scale));
+        Vec3 tipOff = origin.add(forward.scale(jetLen));
+        for (int k = 0; k < 3; k++) {
+            double ang = rollRad + k * (Math.PI / 3.0);
+            Vec3 radial = rx.scale(Math.cos(ang)).add(ry.scale(Math.sin(ang))).scale(finR);
+            Vec3 b0 = backOff.subtract(radial);
+            Vec3 b1 = backOff.add(radial);
+            Vec3 t0 = tipOff.subtract(radial);
+            Vec3 t1 = tipOff.add(radial);
+            addTexQuadDoubleSided(vc, pose, b0, b1, t1, t0, 0f, 0.50f, 1f, 0.0f, r, g, b, alpha);
         }
-        double core = 0.042 * f.scale;
-        CuboidRenderUtil.addCuboidBox(vc, m,
-            f.pos.x - core, f.pos.y - core, f.pos.z - core,
-            f.pos.x + core, f.pos.y + core, f.pos.z + core,
-            1.0f, 0.97f, 0.82f, 0.95f * lifeFrac);
+
+        // 2. 兩層錯角正面氣流星芒片（直視／ADS 視角完整呈現多瓣不規則燃氣花型）
+        Vec3 c1 = origin.add(forward.scale(0.025 * scale));
+        emitRotatedRosette(vc, pose, c1, rx, ry, rollRad, discR1, r, g, b, alpha);
+        Vec3 c2 = origin.add(forward.scale(0.068 * scale));
+        emitRotatedRosette(vc, pose, c2, rx, ry, rollRad + 0.85f, discR2, 255, Math.min(255, g + 8), Math.min(255, b + 15),
+            Math.max(10, Math.round(alpha * 0.82f)));
+    }
+
+    private static void emitRotatedRosette(VertexConsumer vc, PoseStack.Pose pose,
+                                           Vec3 center, Vec3 rx, Vec3 ry,
+                                           float rollRad, double radius,
+                                           int r, int g, int b, int a) {
+        double c = Math.cos(rollRad) * radius;
+        double s = Math.sin(rollRad) * radius;
+        Vec3 u = rx.scale(c).add(ry.scale(s));
+        Vec3 v = rx.scale(-s).add(ry.scale(c));
+        Vec3 p0 = center.subtract(u).subtract(v);
+        Vec3 p1 = center.add(u).subtract(v);
+        Vec3 p2 = center.add(u).add(v);
+        Vec3 p3 = center.subtract(u).add(v);
+        addTexQuadDoubleSided(vc, pose, p0, p1, p2, p3, 0f, 0f, 1f, 1f, r, g, b, a);
+    }
+
+    private static void addTexQuadDoubleSided(VertexConsumer vc, PoseStack.Pose pose,
+                                              Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3,
+                                              float u0, float v0, float u1, float v1,
+                                              int r, int g, int b, int a) {
+        addTexVertex(vc, pose, p0, u0, v0, r, g, b, a);
+        addTexVertex(vc, pose, p1, u1, v0, r, g, b, a);
+        addTexVertex(vc, pose, p2, u1, v1, r, g, b, a);
+        addTexVertex(vc, pose, p3, u0, v1, r, g, b, a);
+
+        addTexVertex(vc, pose, p3, u0, v1, r, g, b, a);
+        addTexVertex(vc, pose, p2, u1, v1, r, g, b, a);
+        addTexVertex(vc, pose, p1, u1, v0, r, g, b, a);
+        addTexVertex(vc, pose, p0, u0, v0, r, g, b, a);
+    }
+
+    private static void addTexVertex(VertexConsumer vc, PoseStack.Pose pose, Vec3 p,
+                                     float u, float v, int r, int g, int b, int a) {
+        vc.addVertex(pose, (float) p.x, (float) p.y, (float) p.z)
+            .setColor(r, g, b, a)
+            .setUv(u, v)
+            .setOverlay(OverlayTexture.NO_OVERLAY)
+            .setLight(LightCoordsUtil.FULL_BRIGHT)
+            .setNormal(pose, 0.0f, 1.0f, 0.0f);
     }
 
     private static void addOrientedBox(VertexConsumer vc, Matrix4f m, Vec3 p0, Vec3 p1, Vec3 u, Vec3 v,

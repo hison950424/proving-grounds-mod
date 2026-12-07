@@ -1,6 +1,7 @@
 package com.provinggrounds.gun;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.BlockProtection;
 import com.provinggrounds.core.EvoShieldSystem;
 import com.provinggrounds.core.PgGlassHelper;
 import com.provinggrounds.data.BlockLedger;
@@ -290,6 +291,9 @@ public final class PgBulletBallistics {
             BlockState bs = level.getBlockState(bp);
             boolean breakableGlass = PgGlassHelper.isBreakableTacticalGlass(bs) || BlockLedger.isGlass(bs);
             if (breakableGlass) {
+                if (!BlockProtection.allowsGlassDamage(level, bp)) {
+                    return new BlockStepOutcome(true, hit.getLocation(), hit.getDirection());
+                }
                 BlockLedger.get(level.getServer()).recordGlass(level, bp, bs);
                 ArenaManager.onGlassBroken(level, bp, bs);
                 level.destroyBlock(bp, false, shooter);
