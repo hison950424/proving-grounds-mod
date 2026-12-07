@@ -2,6 +2,13 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.3（2026-12-07 更新）
+- **通用武器模板「全掛點自動幾何對齊（Auto-Socket Calibration）」**：`scripts/generate_gun_models.py` 改由實際旋轉後 Blockbench 幾何邊界框精確計算並輸出 `glock_17.json` 的 `muzzle_pos`、`ejection_pos`、`main_hand_grip` 與 `off_hand_hold` 局部座標（同步 `WeaponSockets` 預設），根治雙手偏高、拋殼位置偏移與槍口火光懸浮問題，且空彈殼改由右側拋殼窗向右上後方彈出。
+- **寫實槍械金屬機械換彈與檢視音效**：全面重寫 `scripts/generate_audio_assets.py` 的換彈與拉套聲響合成（多頻段金屬共鳴帶通濾波＋毫秒級鋼鐵撞擊瞬態＋滑軌摩擦噪聲），覆蓋 `reload_tactical.ogg`、`reload_empty.ogg`、`reload_complete.ogg`，並新增 `weapon/press_check.ogg`（`PgSounds.WEAPON_PRESS_CHECK`）。
+- **戰術動作張力曲線與 `I` 鍵檢視上膛（Press Check）**：
+  - `ClientGunAnim` 導入「快啟動 → 急停頓點 → 阻尼過衝回正」張力曲線，並加入 `ViewportEvent.ComputeCameraAngles` 微幅第一人稱鏡頭震動回饋。
+  - 新增「戰術切槍甩槍（約 `18°` 腕部翻轉甩出）」、「高張力空倉拍擊／拉套換彈（側傾甩匣、上拍裝填、拍擊釋放滑套）」以及按 `I` 鍵（`key.provinggrounds.inspect`）執行的 **Press Check**（拉開滑套檢視膛室＋側轉展示髮絲紋不鏽鋼滑套＋回彈鎖定清脆機械聲）。
+
 ## 0.52.2（2026-12-07 實機手感與彈道視覺精修）
 
 **通用手掌拳心基準點與前握把動態換姿覆寫、創造模式無限備彈、高溫冷卻彈孔與單向槍口曳光修正。**

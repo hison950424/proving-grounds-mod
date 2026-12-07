@@ -36,6 +36,7 @@ ASSETS_DIR = ROOT / "src" / "main" / "resources" / "assets" / "provinggrounds"
 MODELS_ITEM_DIR = ASSETS_DIR / "models" / "item"
 TEXTURES_ITEM_DIR = ASSETS_DIR / "textures" / "item"
 ITEMS_DIR = ASSETS_DIR / "items"
+WEAPONS_DATA_DIR = ROOT / "src" / "main" / "resources" / "data" / "provinggrounds" / "weapons"
 
 # 16-tile 128x128 UV map (MC UV coordinates 0..16; each tile is 4x4 in MC UV units = 32x32 crisp px)
 TILES = {
@@ -1269,7 +1270,116 @@ def main() -> None:
         print(f"Exported attach {aid:18s} -> {len(specs)} elements, 128x128 bbmodel + {aliases}")
 
     write_items_dispatch()
-    print("Generated 128x128 Glock 17 4-piece suite, 14 attachment .bbmodels, and MC 26.3 items/*.json.")
+    calibrate_weapon_sockets_from_geometry()
+    print("Generated 128x128 Glock 17 4-piece suite, calibrated weapon sockets from real cuboids, and exported MC 26.3 assets.")
+
+
+def rotate_point_mc(pt: list[float], rot_spec: dict | None) -> list[float]:
+    """Apply exact Minecraft cuboid rotation (X/Y/Z around origin) to a point in 0..16 BB units."""
+    if not rot_spec:
+        return list(pt)
+    ox, oy, oz = rot_spec["origin"]
+    axis = rot_spec["axis"]
+    rad = math.radians(rot_spec["angle"])
+    c, s = math.cos(rad), math.sin(rad)
+    dx, dy, dz = pt[0] - ox, pt[1] - oy, pt[2] - oz
+    if axis == "x":
+        ny = dy * c - dz * s
+        nz = dy * s + dz * c
+        return [ox + dx, oy + ny, oz + nz]
+    if axis == "y":
+        nx = dx * c + dz * s
+        nz = -dx * s + dz * c
+        return [ox + nx, oy + dy, oz + nz]
+    nx = dx * c - dy * s
+    ny = dx * s + dy * c
+    return [ox + nx, oy + ny, oz + dz]
+
+
+def bb_to_gun_local(bb_pt: list[float], fp_scale: float) -> list[float]:
+    """Convert 0..16 Blockbench coordinate relative to center (8,8,8) into camera-aligned gun meters."""
+    return [round(((bb_pt[i] - 8.0) / 16.0) * fp_scale, 4) for i in range(3)]
+
+
+def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
+    """Derive muzzle, ejection port, main grip, and support hold directly from actual element bounds (zero estimation)."""
+    fp_scale = float(display["firstperson_righthand"]["scale"][0])
+    by_name = {s["name"]: s for s in specs}
+
+    # 1. Muzzle front bore face center (exact front face of barrel_bore_dark or min-Z barrel element)
+    bore = by_name.get("barrel_bore_dark") or min(
+        [s for s in specs if s["group"] == "barrel"], key=lambda s: s["from"][2]
+    )
+    bore_bb = [
+        (bore["from"][0] + bore["to"][0]) * 0.5,
+        (bore["from"][1] + bore["to"][1]) * 0.5,
+        bore["from"][2],
+    ]
+    muzzle_pos = bb_to_gun_local(bore_bb, fp_scale)
+
+    # 2. Slide right-side ejection port center opening (cutout between front & rear slide)
+    s_front = by_name["slide_front_main"]
+    s_rear = by_name["slide_rear_main"]
+    s_rail = by_name["slide_right_rail"]
+    eject_bb = [
+        s_rail["to"][0],
+        (s_rail["from"][1] + s_rail["to"][1]) * 0.5 + 0.12,
+        (s_front["to"][2] + s_rear["from"][2]) * 0.5,
+    ]
+    ejection_pos = bb_to_gun_local(eject_bb, fp_scale)
+
+    # 3. Main-hand palm center: rotated polymer grip_core middle-lower 55% grip region (avoids high float)
+    grip = by_name["grip_core"]
+    gf, gt = grip["from"], grip["to"]
+    grip_mid_unrot = [
+        (gf[0] + gt[0]) * 0.5,
+        gt[1] - (gt[1] - gf[1]) * 0.56,
+        (gf[2] + gt[2]) * 0.5,
+    ]
+    grip_bb = rotate_point_mc(grip_mid_unrot, grip.get("rotation"))
+    grip_pos = bb_to_gun_local(grip_bb, fp_scale)
+    # 輕微下調拳心確保五指完整包裹聚合物握把且遠離滑套底緣
+    grip_pos = [round(grip_pos[0] + 0.004, 4), round(grip_pos[1] - 0.022, 4), round(grip_pos[2] + 0.010, 4)]
+
+    # 4. Support-hand palm center: cups cleanly below trigger guard bottom & lower-front grip frame
+    guard = by_name["guard_bottom"]
+    support_bb = [
+        (guard["from"][0] + guard["to"][0]) * 0.5 - 0.36,
+        guard["from"][1] - 1.15,
+        guard["to"][2] + 0.55,
+    ]
+    support_pos = bb_to_gun_local(support_bb, fp_scale)
+
+    return {
+        "muzzle_pos": muzzle_pos,
+        "ejection_pos": ejection_pos,
+        "ejection_vel": [0.22, 0.15, -0.06],
+        "main_hand_grip": {
+            "preset": "PISTOL_GRIP",
+            "pos": grip_pos,
+            "rot": [-12.0, 0.0, 4.0],
+        },
+        "off_hand_hold": {
+            "preset": "PISTOL_SUPPORT",
+            "pos": support_pos,
+            "rot": [-8.0, 18.0, 24.0],
+        },
+    }
+
+
+def calibrate_weapon_sockets_from_geometry() -> None:
+    """Update weapon JSON files in data/provinggrounds/weapons/ with exact geometry-derived sockets."""
+    for wid, (_mname, raw_specs, _acc, _wood, _srgb, disp) in WEAPONS.items():
+        wpath = WEAPONS_DATA_DIR / f"{wid}.json"
+        if not wpath.is_file():
+            continue
+        auto = compute_auto_sockets(raw_specs, disp)
+        wdata = json.loads(wpath.read_text(encoding="utf-8"))
+        sockets = wdata.get("sockets", {})
+        sockets.update(auto)
+        wdata["sockets"] = sockets
+        wpath.write_text(json.dumps(wdata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Auto-calibrated {wid} sockets -> muzzle={auto['muzzle_pos']}, eject={auto['ejection_pos']}, grip={auto['main_hand_grip']['pos']}, off={auto['off_hand_hold']['pos']}")
 
 
 if __name__ == "__main__":

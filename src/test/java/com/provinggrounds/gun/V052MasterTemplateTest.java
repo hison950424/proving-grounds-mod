@@ -75,6 +75,17 @@ class V052MasterTemplateTest {
         var creativeFill = PgReloadManager.computeReloadFill(4, 17, 0, true);
         assertEquals(17, creativeFill.newAmmo());
         assertEquals(0, creativeFill.consumedReserve());
+
+        // v0.52.3 全掛點自動幾何對齊與 Press Check 機械音效驗證
+        assertEquals(-0.3122f, glock.sockets().muzzlePos().z(), 0.005f);
+        assertTrue(glock.sockets().ejectionPos().x() > 0.04f, "拋殼窗應位於滑套右側");
+        assertTrue(glock.sockets().ejectionVel().x() > 0.15f && glock.sockets().ejectionVel().z() < 0.0f,
+            "空彈殼應向右上後方彈出");
+        assertTrue(glock.sockets().mainHandGrip().pos().y() < -0.14f, "主手握把座標應位於握把中段而非滑套上方");
+        assertTrue(glock.sockets().offHandHold().pos().y() < -0.13f, "支援手握持座標應對齊護弓下方");
+        Path pressCheckOgg = RES.resolve("assets/provinggrounds/sounds/weapon/press_check.ogg");
+        assertTrue(Files.exists(pressCheckOgg) && Files.size(pressCheckOgg) > 1000,
+            "應具備 > 1KB 的 weapon/press_check.ogg 機械音效");
     }
 
     @Test

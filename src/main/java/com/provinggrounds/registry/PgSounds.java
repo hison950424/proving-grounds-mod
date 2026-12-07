@@ -53,6 +53,7 @@ public final class PgSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_HIT_BODY        = reg("weapon.hit_body");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_HIT_HEADSHOT    = reg("weapon.hit_headshot");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SHELL_CLINK     = reg("weapon.shell_clink");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_PRESS_CHECK     = reg("weapon.press_check");
 
     // 介面點擊回饋
     public static final DeferredHolder<SoundEvent, SoundEvent> UI_BUTTON_CLICK        = reg("ui.button_click");

@@ -441,6 +441,7 @@
   "key.provinggrounds.toggle_laser": "Toggle Tactical Laser Sight",
   "key.provinggrounds.reload": "Reload Weapon",
   "key.provinggrounds.attachments": "Weapon Attachments Menu",
+  "key.provinggrounds.inspect": "Inspect / Press Check",
   "item.provinggrounds.ai2": "AI-2 Medkit",
   "item.provinggrounds.carfak": "CAR First Aid Kit",
   "item.provinggrounds.surv12": "Surv12 Surgical Kit",

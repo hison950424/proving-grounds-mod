@@ -307,24 +307,71 @@ def generate_all() -> None:
     place(dt, 0.065, click_burst(0.06, 780, 1280, (1000, 3400), 0.016), 0.70)
     master_and_write("weapon/attach_detach.ogg", dt, peak=0.84, drive=1.2)
 
-    # Dual-track reload & completion
-    rt = np.zeros(int(SR * 0.65), dtype=np.float64)
-    place(rt, 0.02, click_burst(0.06, 1650, 2900, (2200, 6800), 0.014), 0.80)
-    place(rt, 0.14, fft_bandpass(noise(int(SR * 0.12)), 900, 3600) * env_exp(int(SR * 0.12), 0.01, 0.05), 0.45)
-    place(rt, 0.36, click_burst(0.07, 820, 1480, (1200, 4600), 0.018), 0.95)
-    master_and_write("weapon/reload_tactical.ogg", rt, peak=0.86, drive=1.3)
+    # Multi-band metallic mechanical reload & press-check synthesis (Mono 44.1kHz, zero cartoon sweeps)
+    def steel_transient(dur: float, modes: list[tuple[float, float, float]], gain: float = 1.0) -> np.ndarray:
+        """Short steel-on-steel impulse transient + damped metallic bandpass modes (1..3ms click attack)."""
+        n = max(64, int(SR * dur))
+        t = np.arange(n, dtype=np.float64) / SR
+        out = np.zeros(n, dtype=np.float64)
+        # Dry sub-3ms steel striker impact click
+        imp_n = min(n, int(SR * 0.0035))
+        out[:imp_n] += np.tanh(noise(imp_n) * 2.2) * np.exp(-np.arange(imp_n) / (SR * 0.0009)) * 0.85
+        for freq, q_val, amp in modes:
+            # Excite metallic bandpass resonance with broadband noise + micro impact
+            exc = noise(n) * np.exp(-t / 0.006)
+            mode = fft_bandpass(exc, max(80.0, freq * (1.0 - 0.5 / q_val)), min(18000.0, freq * (1.0 + 0.5 / q_val)))
+            ring = np.sin(2.0 * math.pi * freq * t) * np.exp(-t / (0.012 + 0.004 * (2000.0 / max(200.0, freq)))) * 0.25
+            out += (mode * 3.2 + ring) * amp
+        return out * gain
 
-    re = np.zeros(int(SR * 0.85), dtype=np.float64)
-    place(re, 0.02, click_burst(0.06, 1750, 3100, (2400, 7200), 0.013), 0.85)
-    place(re, 0.26, click_burst(0.08, 760, 1340, (1000, 4200), 0.018), 0.92)
-    place(re, 0.50, click_burst(0.08, 2200, 3700, (2600, 7800), 0.014), 0.98)
-    place(re, 0.61, click_burst(0.07, 1380, 2680, (1800, 6200), 0.015), 0.90)
-    master_and_write("weapon/reload_empty.ogg", re, peak=0.88, drive=1.3)
+    def slide_friction(dur: float, f_lo: float, f_hi: float, gritty_hz: float = 55.0) -> np.ndarray:
+        """Machined steel/polymer guide rail sliding friction noise with surface texture AM."""
+        n = max(64, int(SR * dur))
+        t = np.arange(n, dtype=np.float64) / SR
+        base = fft_bandpass(noise(n), f_lo, f_hi)
+        grit = 0.68 + 0.32 * np.sin(2.0 * math.pi * gritty_hz * t)
+        env = np.sin(math.pi * (t / max(0.001, dur))) ** 0.7
+        return base * grit * env
 
-    rc = np.zeros(int(SR * 0.25), dtype=np.float64)
-    place(rc, 0.008, click_burst(0.06, 1850, 3100, (2400, 7600), 0.013), 0.90)
-    place(rc, 0.085, click_burst(0.07, 1150, 2350, (1600, 5800), 0.016), 0.85)
-    master_and_write("weapon/reload_complete.ogg", rc, peak=0.86, drive=1.2)
+    # Tactical reload: mag_out catch + slide-out -> tight mag_in insertion + double steel lock clack
+    rt = np.zeros(int(SR * 0.64), dtype=np.float64)
+    # mag_out (0.015s): sharp polymer/steel catch button + magazine drop rail rub
+    place(rt, 0.015, steel_transient(0.055, [(2450, 6.0, 0.7), (4600, 7.0, 0.65), (7800, 5.0, 0.4)], 0.9), 0.90)
+    place(rt, 0.045, slide_friction(0.11, 1200, 4100, 65.0), 0.55)
+    # mag_in (0.34s): tight grip magwell insertion + double steel mag-catch lockup impulse
+    place(rt, 0.320, slide_friction(0.11, 950, 3200, 72.0), 0.62)
+    place(rt, 0.415, steel_transient(0.065, [(1850, 5.5, 0.85), (3650, 7.5, 0.75), (6400, 6.0, 0.5)], 1.05), 0.96)
+    place(rt, 0.436, steel_transient(0.055, [(2750, 6.5, 0.75), (5100, 8.0, 0.65), (8400, 6.0, 0.45)], 0.95), 0.88)
+    master_and_write("weapon/reload_tactical.ogg", room_tail(rt, 0.14), peak=0.89, drive=1.25)
+
+    # Empty reload: mag eject -> firm mag insert lock -> brisk slide release / recoil spring return battery clack
+    re = np.zeros(int(SR * 0.86), dtype=np.float64)
+    # mag_out
+    place(re, 0.015, steel_transient(0.055, [(2550, 6.0, 0.75), (4900, 7.0, 0.65), (8100, 5.5, 0.4)], 0.95), 0.92)
+    place(re, 0.038, slide_friction(0.095, 1300, 4500, 78.0), 0.52)
+    # mag_in + double lock clack
+    place(re, 0.245, slide_friction(0.105, 900, 3400, 68.0), 0.60)
+    place(re, 0.335, steel_transient(0.065, [(1780, 5.5, 0.90), (3550, 7.0, 0.75), (6200, 6.0, 0.45)], 1.05), 0.96)
+    place(re, 0.354, steel_transient(0.055, [(2820, 7.0, 0.75), (5250, 8.0, 0.65), (8600, 6.0, 0.45)], 0.92), 0.85)
+    # slide_release / slide_rack: slide-stop crisp snap + recoil spring rail zip + heavy steel lockup impact
+    place(re, 0.545, steel_transient(0.045, [(3400, 6.5, 0.75), (6100, 7.5, 0.65), (9200, 5.5, 0.4)], 0.95), 0.92)
+    place(re, 0.565, slide_friction(0.085, 2000, 7400, 95.0), 0.65)
+    place(re, 0.635, steel_transient(0.085, [(520, 4.0, 0.95), (1450, 5.5, 0.85), (3100, 7.0, 0.80), (5900, 6.0, 0.55)], 1.15), 1.0)
+    master_and_write("weapon/reload_empty.ogg", room_tail(re, 0.16), peak=0.91, drive=1.35)
+
+    # Complete lockup (forced chamber/bolt cycle finish)
+    rc = np.zeros(int(SR * 0.24), dtype=np.float64)
+    place(rc, 0.006, slide_friction(0.065, 1800, 6800, 88.0), 0.58)
+    place(rc, 0.062, steel_transient(0.075, [(580, 4.2, 0.85), (1950, 6.0, 0.82), (4200, 7.2, 0.68), (7400, 5.5, 0.42)], 1.05), 0.95)
+    master_and_write("weapon/reload_complete.ogg", room_tail(rc, 0.12), peak=0.88, drive=1.25)
+
+    # Press check (I key): quarter slide pull + recoil spring micro creak -> brief inspect pause -> crisp lockup snap
+    pc = np.zeros(int(SR * 0.56), dtype=np.float64)
+    place(pc, 0.015, steel_transient(0.045, [(2400, 6.0, 0.55), (5200, 7.5, 0.45)], 0.75), 0.72)
+    place(pc, 0.045, slide_friction(0.140, 1900, 6400, 72.0), 0.52)
+    place(pc, 0.365, slide_friction(0.055, 2200, 7000, 86.0), 0.48)
+    place(pc, 0.415, steel_transient(0.075, [(640, 4.5, 0.80), (2250, 6.5, 0.82), (4700, 7.5, 0.65), (8100, 5.5, 0.4)], 1.0), 0.94)
+    master_and_write("weapon/press_check.ogg", room_tail(pc, 0.12), peak=0.87, drive=1.20)
 
     # ADS & Hitmarkers
     ads_in = fft_bandpass(noise(int(SR * 0.14)), 400, 2200) * env_exp(int(SR * 0.14), 0.008, 0.035) * 0.55

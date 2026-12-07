@@ -144,6 +144,9 @@ public final class ClientModEvents {
                 float progress = (total - rem) / (float) total;
                 return progress < 0.80f;
             }
+            if (ClientGunAnim.isSlideOpenForInspect(owner)) {
+                return true;
+            }
             return GunDataHelper.getAmmoCount(stack) <= 0;
         }
 
@@ -298,6 +301,7 @@ public final class ClientModEvents {
         event.register(ClientPing.KEY); // 標點（預設 X）
         event.register(ClientGunInput.CYCLE_FIRE_MODE); // 切換射擊模式（預設 B）
         event.register(ClientGunInput.TOGGLE_LASER); // 切換戰術紅外線（預設 V）
+        event.register(ClientGunInput.INSPECT_KEY); // 檢視武器／Press Check（預設 I）
         event.register(ClientGunHudAndAds.RELOAD_KEY); // 戰術／空倉換彈（預設 R）
         event.register(ClientGunHudAndAds.ATTACH_MENU_KEY); // 原生配件快速改裝（預設 Z）
     }

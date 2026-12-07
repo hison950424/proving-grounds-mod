@@ -128,7 +128,7 @@
 | `provinggrounds:weapon.suppressed_fire` / `dry_fire` | 原創 DSP 波形合成（Studio Original / CC0） | `assets/provinggrounds/sounds/weapon/{suppressed_fire,dry_fire}.ogg` |
 | `provinggrounds:weapon.reload_{tactical,empty,complete}` | 原創 DSP 雙軌換彈合成 | `assets/provinggrounds/sounds/weapon/reload_{tactical,empty,complete}.ogg` |
 | `provinggrounds:weapon.ads_{in,out}` / `fire_mode` / `laser_toggle` | 原創 DSP 微動開關／機械音合成 | `assets/provinggrounds/sounds/weapon/{ads_in,ads_out,fire_mode,laser_toggle}.ogg` |
-| `provinggrounds:weapon.attach_{equip,detach}` / `hit_{body,headshot}` / `shell_clink` | 原創 DSP 導軌鎖定／命中反饋／黃銅彈殼落地合成 | `assets/provinggrounds/sounds/weapon/{attach_equip,attach_detach,hit_body,hit_headshot,shell_clink}.ogg` |
+| `provinggrounds:weapon.attach_{equip,detach}` / `hit_{body,headshot}` / `shell_clink` / `press_check` | 原創 DSP 導軌鎖定／命中／彈殼／拉套檢視合成 | `assets/provinggrounds/sounds/weapon/{attach_equip,attach_detach,hit_body,hit_headshot,shell_clink,press_check}.ogg` |
 | `provinggrounds:ui.button_{click,deny}` | 原創 DSP 介面反饋合成 | `assets/provinggrounds/sounds/ui/button_{click,deny}.ogg` |
 | `provinggrounds:throwable.{pin_pull,throw,frag_explode,molotov_break,flash_explode,smoke_deploy,smoke_end}` | 原創 DSP 投擲物與爆震合成 | `assets/provinggrounds/sounds/throwable/*.ogg` |
 | `provinggrounds:armor.{battery_start,battery_charge,battery_complete,shield_break,evo_upgrade}` | 原創 DSP 護甲能量／碎甲音效合成 | `assets/provinggrounds/sounds/armor/*.ogg` |

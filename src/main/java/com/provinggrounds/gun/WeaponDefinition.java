@@ -52,9 +52,9 @@ public record WeaponDefinition(
 
     /** 標準化雙手握姿預設（依武器類型／前握把配件自動切換手掌目標與手腕旋轉角）。 */
     public enum HandGripPreset {
-        CUSTOM(new Vec3f(0.0f, -0.175f, 0.14f), new Vec3f(0.0f, 0.0f, 0.0f)),
-        PISTOL_GRIP(new Vec3f(0.008f, -0.178f, 0.165f), new Vec3f(-12.0f, 0.0f, 4.0f)),
-        PISTOL_SUPPORT(new Vec3f(-0.022f, -0.198f, 0.132f), new Vec3f(-8.0f, 18.0f, 24.0f)),
+        CUSTOM(new Vec3f(0.0f, -0.152f, 0.195f), new Vec3f(0.0f, 0.0f, 0.0f)),
+        PISTOL_GRIP(new Vec3f(0.004f, -0.1519f, 0.1949f), new Vec3f(-12.0f, 0.0f, 4.0f)),
+        PISTOL_SUPPORT(new Vec3f(-0.0169f, -0.15f, 0.0891f), new Vec3f(-8.0f, 18.0f, 24.0f)),
         RIFLE_HANDGUARD(new Vec3f(-0.032f, -0.115f, -0.22f), new Vec3f(8.0f, 16.0f, 20.0f)),
         VERTICAL_GRIP(new Vec3f(0.0f, -0.225f, -0.05f), new Vec3f(-10.0f, 10.0f, 82.0f)),
         ANGLED_GRIP(new Vec3f(-0.015f, -0.195f, -0.04f), new Vec3f(16.0f, 14.0f, 45.0f));
@@ -116,12 +116,12 @@ public record WeaponDefinition(
     ) {
         public static WeaponSockets defaultsFor(WeaponCategory category, String weaponId) {
             boolean pistol = category == WeaponCategory.PISTOL;
-            Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.065f, -0.31f) : new Vec3f(0.0f, 0.085f, -0.62f);
-            Vec3f ejectPos = pistol ? new Vec3f(0.042f, 0.072f, -0.03f) : new Vec3f(0.048f, 0.085f, -0.10f);
-            Vec3f ejectVel = pistol ? new Vec3f(0.15f, 0.13f, 0.03f) : new Vec3f(0.18f, 0.14f, 0.04f);
+            Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.0614f, -0.3122f) : new Vec3f(0.0f, 0.085f, -0.62f);
+            Vec3f ejectPos = pistol ? new Vec3f(0.0539f, 0.0666f, -0.0234f) : new Vec3f(0.048f, 0.085f, -0.10f);
+            Vec3f ejectVel = pistol ? new Vec3f(0.22f, 0.15f, -0.06f) : new Vec3f(0.24f, 0.16f, -0.06f);
             HandGripAnchor mainGrip = pistol
                 ? HandGripAnchor.ofPreset(HandGripPreset.PISTOL_GRIP)
-                : new HandGripAnchor(new Vec3f(0.012f, -0.165f, 0.16f), new Vec3f(-10.0f, 0.0f, 4.0f), HandGripPreset.PISTOL_GRIP);
+                : new HandGripAnchor(new Vec3f(0.004f, -0.152f, 0.19f), new Vec3f(-10.0f, 0.0f, 4.0f), HandGripPreset.PISTOL_GRIP);
             HandGripAnchor offHold = HandGripAnchor.ofPreset(pistol ? HandGripPreset.PISTOL_SUPPORT : HandGripPreset.RIFLE_HANDGUARD);
             Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
             return new WeaponSockets(
