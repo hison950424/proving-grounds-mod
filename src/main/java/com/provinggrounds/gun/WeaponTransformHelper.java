@@ -32,8 +32,8 @@ public final class WeaponTransformHelper {
 
     public static final FirstPersonDisplayTransform DEFAULT_GLOCK17 = new FirstPersonDisplayTransform(
         0.0f, 0.0f, 0.0f,
-        -1.6f / 16.0f, 3.8f / 16.0f, -4.6f / 16.0f,
-        0.85f, 0.85f, 0.85f
+        -4.0f / 16.0f, 2.8f / 16.0f, -7.0f / 16.0f,
+        0.78f, 0.78f, 0.78f
     );
 
     private static final Map<String, FirstPersonDisplayTransform> DISPLAY_CACHE = new ConcurrentHashMap<>();
@@ -344,12 +344,12 @@ public final class WeaponTransformHelper {
             t.rotateZ(side * s.cantedAngleDeg() * cant);
         }
 
-        // 3. ADS 開鏡精準對齊準心（仿 TACZ 開鏡前推法則：Z 軸必須往 -Z 前推離相機 0.18 格，嚴禁貼臉拉近）
+        // 3. ADS 開鏡精準對齊準心（向上抬升 +Y 並明顯往前推出 -Z 0.20 格，雙手自然收束槍把正下方、絕不貼臉）
         if (ads > 0.001f) {
             float restOriginX = ARM_ANCHOR_X + disp.transX();
             float baseX = -restOriginX + s.adsEyeOffset().x();
-            float baseY = 0.050f + s.adsEyeOffset().y();
-            float baseZ = -0.18f + s.adsEyeOffset().z();
+            float baseY = 0.121f + s.adsEyeOffset().y();
+            float baseZ = -0.20f + s.adsEyeOffset().z();
             t.translate(side * (baseX * ads), baseY * ads, baseZ * ads);
         }
 
@@ -391,6 +391,12 @@ public final class WeaponTransformHelper {
     public static float smooth(float v) {
         float c = Mth.clamp(v, 0.0f, 1.0f);
         return c * c * (3.0f - 2.0f * c);
+    }
+
+    /** 遞減式三次方緩動曲線（Ease-Out Cubic）：按下瞬間快速就位、尾段柔和減速定格。 */
+    public static float easeOutCubic(float v) {
+        float c = 1.0f - Mth.clamp(v, 0.0f, 1.0f);
+        return 1.0f - c * c * c;
     }
 
     public static float bell(float x, float center, float radius) {

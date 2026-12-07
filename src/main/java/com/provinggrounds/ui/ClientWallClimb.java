@@ -144,32 +144,41 @@ public final class ClientWallClimb {
         if (com.provinggrounds.client.ClientDiveData.diving()) return;
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
 
-        // AT-03 / AY-03：滯空下降貼近 >= 3.5 格實心牆或 45° < θ <= 75° 斜角可攀牆體時，自動觸發貼牆滑行
-        WallClimb.ClimbTarget slideTarget = WallClimb.findWallSlideTarget(p);
-        if (slideTarget != null) {
-            PgClientCompat.clearMovement(in, true, false, true);
-            WallClimb.startClientLocal(p, slideTarget);
-            WALL_INPUT_GATE.step(true, slideTarget.kind(), nowMask);
-            PgClientGunOps.cancelForClimb(p);
-            PGNetwork.sendToServer(WallClimbPacket.slide(slideTarget.wallPos(), p.getYRot()));
-            return;
+        // AT-03 / AY-03：僅在滯空且主動按下／按住跳躍鍵（Jump 輸入）貼近牆面時才啟動貼牆滑行，避免平時擦牆誤觸
+        if (shouldTriggerWallSlide(p.onGround(), jumpDown, jumpPressed)) {
+            if (jumpPressed) {
+                WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);
+                if (target == null) target = WallClimb.findPeekTarget(p);
+                if (target == null) target = WallClimb.findWallSlideTarget(p);
+                if (target == null) target = WallClimb.findObliqueSlideTarget(p);
+                if (target != null) {
+                    PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
+                    WallClimb.startClientLocal(p, target);
+                    WALL_INPUT_GATE.step(true, target.kind(), nowMask);
+                    PgClientGunOps.cancelForClimb(p);
+                    if (target.kind() == WallClimb.KIND_SLIDE) {
+                        PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
+                    } else {
+                        PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
+                    }
+                }
+                return;
+            }
+            WallClimb.ClimbTarget slideTarget = WallClimb.findWallSlideTarget(p);
+            if (slideTarget != null) {
+                PgClientCompat.clearMovement(in, true, false, true);
+                WallClimb.startClientLocal(p, slideTarget);
+                WALL_INPUT_GATE.step(true, slideTarget.kind(), nowMask);
+                PgClientGunOps.cancelForClimb(p);
+                PGNetwork.sendToServer(WallClimbPacket.slide(slideTarget.wallPos(), p.getYRot()));
+                return;
+            }
         }
+    }
 
-        if (!jumpPressed) return;
-        WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);
-        if (target == null) target = WallClimb.findPeekTarget(p);
-        if (target == null) target = WallClimb.findObliqueSlideTarget(p);
-        if (target == null) return;
-
-        PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
-        WallClimb.startClientLocal(p, target);
-        WALL_INPUT_GATE.step(true, target.kind(), nowMask);
-        PgClientGunOps.cancelForClimb(p);
-        if (target.kind() == WallClimb.KIND_SLIDE) {
-            PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
-        } else {
-            PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
-        }
+    /** 貼牆滑行僅於滯空（!onGround）且主動按下／按住跳躍鍵時觸發，禁止無按鍵擦牆自動吸附。 */
+    public static boolean shouldTriggerWallSlide(boolean onGround, boolean jumpDown, boolean jumpPressed) {
+        return !onGround && (jumpDown || jumpPressed);
     }
 
     /** AT-04：依當前 LookYaw 與方向鍵輸入觸發蹬牆跳（雙端同步、不設自由落體鎖）。 */
@@ -194,11 +203,12 @@ public final class ClientWallClimb {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;
+        int armLight = ClientGunAnim.resolveEyeAirPackedLight(p, event.getPackedLight());
         if (!WallClimb.isClientClimbing(p.getId())) {
             if (WallClimb.isJumpPushing(p)) {
                 event.setCanceled(true);
                 if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                    renderWallJumpArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(), event.getPartialTick());
+                    renderWallJumpArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight, event.getPartialTick());
                 }
             }
             return;
@@ -206,14 +216,14 @@ public final class ClientWallClimb {
         if (WallClimb.isPeeking(p)) { // AT-01 窺探：雙手往前伸撐住牆頂
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                renderPeekArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(), event.getPartialTick());
+                renderPeekArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight, event.getPartialTick());
             }
             return;
         }
-        if (WallClimb.isSliding(p)) { // AT-03 貼牆滑行：雙手貼於前方牆面緩降
+        if (WallClimb.isSliding(p)) { // AT-03 貼牆滑行：雙手貼於前方牆面緩降（採眼睛空氣位置光照＋保底，不變純黑）
             event.setCanceled(true);
             if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
-                renderSlideArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(), event.getPartialTick());
+                renderSlideArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight, event.getPartialTick());
             }
             return;
         }
@@ -229,7 +239,7 @@ public final class ClientWallClimb {
 
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND || p.isInvisible()) return;
-        renderClimbArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), event.getPackedLight(),
+        renderClimbArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight,
             WallClimb.progress(p, pt), WallClimb.kind(p));
     }
 

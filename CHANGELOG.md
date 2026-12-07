@@ -2,6 +2,18 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.12（2026-12-07 實機手感與視覺精修：TACZ 不對稱握姿、居中精巧比例、Ease-Out 開鏡前推與貼牆修復）
+- **重構雙手為「右手主握槍把 ＋ 左手左下斜向輔助包覆」不對稱立體握姿（`ClientGunAnim`）：**
+  - 右手於握把正下方偏右後方貼合握持、手腕對齊槍管軸線；左手自畫面左下側以 **~38° 內轉偏航** 並前移 `-0.048` 格（總體較右手靠前 `~0.18` 格），自左前下方斜向包覆右指與護弓底緣，消除對稱雙柱感。
+- **腰射往畫面中央靠攏並推遠縮小畫面佔比（`generate_gun_models.py` / `glock_17.json` / `WeaponTransformHelper`）：**
+  - `glock_17` `firstperson_righthand` 調整為 `translation=[-4.0, 2.8, -7.0]`、`scale=0.78`，使腰射槍身自然落於畫面水平 **~60.8%** 黃金位置並大幅推遠縮小螢幕面積，視野全面開闊。
+- **向上抬升＋前推開鏡 ＆ 遞減式（Ease-Out Cubic）FOV 縮放（`WeaponTransformHelper` / `ClientGunHudAndAds`）：**
+  - 開鏡（ADS）執行明顯向上抬升（`+0.213m`）與前推（`-0.200m`），並對 `adsProgress` 與 `ViewportEvent.ComputeFov` 套用 `easeOutCubic` 緩動曲線，實現快啟柔停的 TACZ 式開鏡節奏。
+- **貼牆滑行改為「主動按下／按住跳躍鍵」才觸發（`ClientWallClimb`）：**
+  - 新增 `shouldTriggerWallSlide(onGround, jumpDown, jumpPressed)` 閘道，必須在滯空（`!onGround`）且玩家主動按下／按住跳躍鍵時才啟動貼牆滑行，避免平時走位擦牆誤觸吸附。
+- **修復貼牆滑行時第一人稱手部變純黑色 Bug（`ClientGunAnim` / `ClientWallClimb`）：**
+  - 新增 `resolveEyeAirPackedLight` 與 `applyAmbientLightFloor`（最低環境光保底 `block>=5, sky>=6`），改以玩家眼睛所在空氣位置為採樣基準渲染第一人稱手部與武器，貼牆滑行與攀爬時手部亮度完全正常。
+
 ## 0.52.11（2026-12-07 幾何重構：TACZ 相機底部水平前伸手臂構圖 ＆ 換彈手袖防反轉鎖定）
 - **改採 TACZ「相機底部水平前伸（Camera-Bottom Forward Reach）」幾何結構（`ClientGunAnim`）：**
   - 將左右手臂肩膀樞紐大幅壓低並置於相機後方（`mainSh = (+0.44, -0.74, +0.26)` / ADS `(+0.24, -0.82, +0.18)`，`offSh = (-0.22, -0.82, +0.20)` / ADS `(-0.26, -0.84, +0.12)`），使原版 `1.0` 等比手臂從胸口下方以 **Pitch ≈ -76° ~ -82°** 近乎水平向前伸出，取代原本垂直豎立在鏡頭前方的巨大柱狀手臂。

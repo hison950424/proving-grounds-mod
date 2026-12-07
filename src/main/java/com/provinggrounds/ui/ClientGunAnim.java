@@ -22,8 +22,10 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
@@ -273,42 +275,74 @@ public final class ClientGunAnim {
             ? event.getPlayerState().avatarRenderState.skin.body().texturePath()
             : player.getSkin().body().texturePath();
 
+        int handLight = resolveEyeAirPackedLight(player, event.getPackedLight());
+
         // 1. 先於統一父節點繪製槍身本體（與雙手同步跟隨切槍／甩槍／後座／換彈矩陣，第 0 幀手槍合一）
         pose.pushPose();
         pose.translate(side * WeaponTransformHelper.ARM_ANCHOR_X, WeaponTransformHelper.ARM_ANCHOR_Y, WeaponTransformHelper.ARM_ANCHOR_Z);
         ItemDisplayContext ctx = side >= 0 ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
-        PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), event.getPackedLight());
+        PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), handLight);
         pose.popPose();
 
-        // 2. TACZ 相機底部水平前伸法則（Camera-Bottom Forward Reach）：
-        //    維持原版 1.0 手臂等比尺寸，將肩膀樞紐壓低並置於相機後方（+Z），讓手臂以 Pitch ≈ -75°~-82° 近乎水平向前伸出，
-        //    於 hudFov=70° 下使整段手臂與袖子沉入螢幕視錐下緣之外，僅露出左右拳頭最前端 2.5~3.5 像素於左右下方托握握把。
-        float mainShX = Mth.lerp(ads, side * 0.44f, side * 0.24f);
-        float mainShY = Mth.lerp(ads, -0.74f, -0.82f);
-        float mainShZ = Mth.lerp(ads, 0.26f, 0.18f);
-        float offShX = Mth.lerp(ads, -side * 0.22f, -side * 0.26f);
-        float offShY = Mth.lerp(ads, -0.82f, -0.84f);
-        float offShZ = Mth.lerp(ads, 0.20f, 0.12f);
+        // 2. TACZ 不對稱雙手握姿（右手主握槍把正下方 ＋ 左手從左下以 ~38° 內轉前探包覆護弓與右指）：
+        //    於 hudFov=70° 下維持原版 1.0 手臂等比尺寸，將手臂沉入底緣外僅露出不對稱前探雙拳。
+        float mainShX = Mth.lerp(ads, side * 0.34f, side * 0.14f);
+        float mainShY = Mth.lerp(ads, -0.78f, -0.92f);
+        float mainShZ = Mth.lerp(ads, 0.14f, 0.06f);
+        float offShX = Mth.lerp(ads, -side * 0.68f, -side * 1.02f);
+        float offShY = Mth.lerp(ads, -0.94f, -1.06f);
+        float offShZ = Mth.lerp(ads, 0.06f, -0.14f);
         Vector3f mainShoulderLocal = new Vector3f(mainShX, mainShY, mainShZ).mulPosition(invCamGunRoot);
         Vector3f offShoulderLocal = new Vector3f(offShX, offShY, offShZ).mulPosition(invCamGunRoot);
-        Vector3f offPouchLocal = new Vector3f(-side * 0.20f, -0.78f, -0.66f).mulPosition(invCamGunRoot);
+        Vector3f offPouchLocal = new Vector3f(-side * 0.38f, -0.82f, -0.78f).mulPosition(invCamGunRoot);
 
         // 3. 於同一條 Gun-Root 空間繪製原版 1.0 比例雙手與 3D 槍口火光
         pose.pushPose();
         WeaponTransformHelper.applyGunRootTo(poseSink, side, disp);
         if (reloading) {
-            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, 0.0f, sockets.mainHandGrip(), mainShoulderLocal);
-            renderReloadSupportAndMag(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, reloadP, emptyReload, sockets, effectiveOffAnchor, offShoulderLocal, offPouchLocal);
+            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, 0.0f, sockets.mainHandGrip(), mainShoulderLocal);
+            renderReloadSupportAndMag(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, reloadP, emptyReload, sockets, effectiveOffAnchor, offShoulderLocal, offPouchLocal);
         } else if (cycling) {
-            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, ads, sockets.mainHandGrip(), mainShoulderLocal);
-            renderCycleSupportHand(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, ads, cycleP, sockets, effectiveOffAnchor, offShoulderLocal);
+            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, ads, sockets.mainHandGrip(), mainShoulderLocal);
+            renderCycleSupportHand(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, ads, cycleP, sockets, effectiveOffAnchor, offShoulderLocal);
         } else {
-            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, ads, sockets.mainHandGrip(), mainShoulderLocal);
-            renderSupportGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, effectiveOffAnchor, ads, offShoulderLocal);
+            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, ads, sockets.mainHandGrip(), mainShoulderLocal);
+            renderSupportGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, effectiveOffAnchor, ads, offShoulderLocal);
             ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
-                pose, event.getSubmitNodeCollector(), event.getPackedLight(), sockets.muzzlePos());
+                pose, event.getSubmitNodeCollector(), handLight, sockets.muzzlePos());
         }
         pose.popPose();
+    }
+
+    /** 統一以玩家眼睛所在空氣位置為基準採樣環境光照並保留最低環境光保底，徹底防止貼牆時手部／槍身變純黑。 */
+    public static int resolveEyeAirPackedLight(LocalPlayer player, int fallbackLight) {
+        if (player == null || player.level() == null) {
+            return applyAmbientLightFloor(fallbackLight, 5, 6);
+        }
+        var level = player.level();
+        BlockPos eyePos = BlockPos.containing(player.getEyePosition());
+        BlockPos samplePos = eyePos;
+        if (level.getBlockState(eyePos).isSolidRender()) {
+            Vec3 look = player.getLookAngle();
+            BlockPos stepBack = BlockPos.containing(player.getEyePosition().subtract(look.scale(0.65)));
+            if (!level.getBlockState(stepBack).isSolidRender()) {
+                samplePos = stepBack;
+            } else if (!level.getBlockState(eyePos.above()).isSolidRender()) {
+                samplePos = eyePos.above();
+            }
+        }
+        int eyeLight = LightCoordsUtil.getLightCoords(level, samplePos);
+        int merged = LightCoordsUtil.pack(
+            Math.max(LightCoordsUtil.block(eyeLight), LightCoordsUtil.block(fallbackLight)),
+            Math.max(LightCoordsUtil.sky(eyeLight), LightCoordsUtil.sky(fallbackLight))
+        );
+        return applyAmbientLightFloor(merged, 5, 6);
+    }
+
+    public static int applyAmbientLightFloor(int packedLight, int minBlock, int minSky) {
+        int b = Math.min(15, Math.max(minBlock, LightCoordsUtil.block(packedLight)));
+        int s = Math.min(15, Math.max(minSky, LightCoordsUtil.sky(packedLight)));
+        return LightCoordsUtil.pack(b, s);
     }
 
     /** 相容呼叫介面：依物理槍械掛點 (不鏡像 X) 計算世界座標。 */
@@ -379,11 +413,11 @@ public final class ClientGunAnim {
         }
         HumanoidArm mainArm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         WeaponDefinition.Vec3f p = gripAnchor.pos();
-        // 右拳略偏右下外緣托握，開鏡時沉降於槍身右下方邊緣，只露拳頭前端 2.5~3.5 像素
+        // 右手（主握槍手）：貼齊握把正下方偏右後側，手腕對齊槍管軸線穩定持握
         Vector3f palmTarget = new Vector3f(
-            p.x() * side + side * Mth.lerp(ads, 0.110f, 0.140f),
-            p.y() - Mth.lerp(ads, 0.025f, 0.270f),
-            p.z() + 0.015f
+            p.x() * side + side * Mth.lerp(ads, 0.045f, 0.048f),
+            p.y() - Mth.lerp(ads, 0.085f, 0.415f),
+            p.z() + 0.032f
         );
         drawGunSpaceArm(player, skinTex, renderer, mainArm, gunOriginPose, collector, light,
             palmTarget, gripAnchor.rotDeg(), shoulderOrigin, side);
@@ -399,14 +433,14 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f p = holdAnchor.pos();
-        // 左拳略偏左下外緣，與右拳在 X 軸清楚分開，開鏡時雙拳各自沉於槍身左右下緣，中央 100% 露出槍身與準星
+        // 左手（輔助托護手）：比右手更靠前（-0.048 Z）並從左下方以 ~38° 內轉斜向包覆右指與護弓底緣
         Vector3f palmTarget = new Vector3f(
-            p.x() * side - side * Mth.lerp(ads, 0.125f, 0.142f),
-            p.y() - Mth.lerp(ads, 0.060f, 0.330f),
-            p.z() + 0.015f
+            p.x() * side - side * Mth.lerp(ads, 0.065f, 0.068f),
+            p.y() - Mth.lerp(ads, 0.185f, 0.525f),
+            p.z() - 0.048f
         );
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
-            palmTarget, holdAnchor.rotDeg(), shoulderOrigin, offSide);
+            palmTarget, new WeaponDefinition.Vec3f(holdAnchor.rotDeg().x(), 26.0f, 14.0f), shoulderOrigin, offSide);
     }
 
     private static void renderCycleSupportHand(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
@@ -420,9 +454,9 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
-        float restX = hp.x() * side - side * Mth.lerp(ads, 0.125f, 0.142f);
-        float restY = hp.y() - Mth.lerp(ads, 0.060f, 0.330f);
-        float restZ = hp.z() + 0.015f;
+        float restX = hp.x() * side - side * Mth.lerp(ads, 0.065f, 0.068f);
+        float restY = hp.y() - Mth.lerp(ads, 0.185f, 0.525f);
+        float restZ = hp.z() - 0.048f;
         WeaponDefinition.Vec3f sg = sockets.slideGripPos();
         float sgX = sg.x() * side - side * 0.055f;
         float sgY = sg.y() - 0.065f;
@@ -468,9 +502,9 @@ public final class ClientGunAnim {
         WeaponDefinition.Vec3f sr = sockets.slideReleasePos();
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
 
-        float restX = hp.x() * mainSide - mainSide * 0.125f;
-        float restY = hp.y() - 0.060f;
-        float restZ = hp.z() + 0.015f;
+        float restX = hp.x() * mainSide - mainSide * 0.065f;
+        float restY = hp.y() - 0.185f;
+        float restZ = hp.z() - 0.048f;
         float mwX = mw.x() * mainSide - mainSide * 0.055f;
         float mwY = mw.y() - 0.135f;
         float mwZ = mw.z() + 0.022f;

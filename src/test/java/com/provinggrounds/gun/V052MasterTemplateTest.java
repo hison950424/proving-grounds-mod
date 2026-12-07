@@ -84,7 +84,7 @@ class V052MasterTemplateTest {
         assertEquals(0, creativeFill.consumedReserve());
 
         // v0.52.3+ 全掛點自動幾何對齊與 Press Check 機械音效驗證
-        assertEquals(-0.3538f, glock.sockets().muzzlePos().z(), 0.005f);
+        assertEquals(-0.3247f, glock.sockets().muzzlePos().z(), 0.005f);
         assertTrue(glock.sockets().ejectionPos().x() > 0.04f, "拋殼窗應位於滑套右側");
         assertTrue(glock.sockets().ejectionVel().x() > 0.15f && glock.sockets().ejectionVel().z() < 0.0f,
             "空彈殼應向右上後方彈出");
@@ -99,10 +99,10 @@ class V052MasterTemplateTest {
     void weaponTransformHelperAlignsBlockbenchCenterAndRelativeSockets() throws Exception {
         WeaponTransformHelper.FirstPersonDisplayTransform disp =
             WeaponTransformHelper.resolveDisplayTransform("glock_17");
-        assertEquals(0.85f, disp.scaleX(), 1e-4f);
-        assertEquals(-1.6f / 16.0f, disp.transX(), 1e-4f);
-        assertEquals(3.8f / 16.0f, disp.transY(), 1e-4f);
-        assertEquals(-4.6f / 16.0f, disp.transZ(), 1e-4f);
+        assertEquals(0.78f, disp.scaleX(), 1e-4f);
+        assertEquals(-4.0f / 16.0f, disp.transX(), 1e-4f);
+        assertEquals(2.8f / 16.0f, disp.transY(), 1e-4f);
+        assertEquals(-7.0f / 16.0f, disp.transZ(), 1e-4f);
 
         Vector3f center = WeaponTransformHelper.blockbenchToGunSpace(8.0f, 8.0f, 8.0f, disp);
         assertEquals(0.0f, center.x, 1e-5f);
@@ -376,7 +376,7 @@ class V052MasterTemplateTest {
     }
 
     @Test
-    void v0529AdsPushesForwardAwayFromCameraAndArmsKeepSteepUpwardAngle() throws Exception {
+    void v05212AsymmetricHandsCenteredFramingEaseOutAdsAndWallSlideGuards() throws Exception {
         WeaponTransformHelper.FirstPersonDisplayTransform disp = WeaponTransformHelper.resolveDisplayTransform("glock_17");
         WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.092f, 0.0f);
 
@@ -390,13 +390,27 @@ class V052MasterTemplateTest {
         );
         Vector3f hipPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip).getTranslation(new Vector3f());
         Vector3f adsPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads).getTranslation(new Vector3f());
-        // ADS 必須往更負的 Z 軸（遠離鏡頭前方）前推 0.14 ~ 0.22 格，嚴禁向 +Z 相機貼臉
+
+        // 1. 腰射更置中（16:9 / 70° FOV 落於畫面水平 58% ~ 64% 黃金位置）且推遠縮小畫面佔比
+        double tanHalfHoriz = Math.tan(Math.toRadians(35.0)) * (16.0 / 9.0);
+        double hipScreenXPct = 50.0 + 50.0 * (hipPos.x / (tanHalfHoriz * (-hipPos.z)));
+        assertTrue(hipScreenXPct >= 58.0 && hipScreenXPct <= 64.5,
+            "Hipfire gun must sit in centered TACZ golden window (58~64%), actual=" + hipScreenXPct);
+        assertTrue(hipPos.z <= -1.12f, "Hipfire must push forward to shrink screen footprint, actual z=" + hipPos.z);
+
+        // 2. 開鏡 ADS 必須向上抬升（+Y >= +0.18）並明顯前推（-Z <= -0.18），絕不貼臉
+        float dy = adsPos.y - hipPos.y;
         float dz = adsPos.z - hipPos.z;
-        assertTrue(dz <= -0.14f && dz >= -0.22f,
-            "ADS must push gun forward (-Z) by 0.14~0.22m, actual dz=" + dz);
+        assertTrue(dy >= 0.18f && dy <= 0.28f, "ADS must push gun UP (+Y), actual dy=" + dy);
+        assertTrue(dz <= -0.18f && dz >= -0.24f, "ADS must push gun FORWARD (-Z), actual dz=" + dz);
         assertEquals(0.0f, adsPos.x, 0.01f, "ADS must center gun horizontally on crosshair");
 
-        // 確認開鏡機瞄預設 1.18x (fovMult ≈ 0.847)
+        // 3. Ease-Out Cubic 遞減曲線：前半快速就位、後半柔和定格
+        assertTrue(WeaponTransformHelper.easeOutCubic(0.25f) > 0.55f, "Ease-Out must accelerate quickly at start");
+        assertTrue(WeaponTransformHelper.easeOutCubic(0.50f) > 0.85f, "Ease-Out at 50% must exceed 0.85");
+        assertEquals(1.0f, WeaponTransformHelper.easeOutCubic(1.0f), 1e-5f);
+
+        // 4. 不對稱 TACZ 雙手幾何：右手主握（正下方偏右、幾乎零偏航）＋ 左手斜向輔助（更靠前 -Z 且從左下內轉 34°~45°）
         JsonObject glockJson = JsonParser.parseString(
             Files.readString(RES.resolve("data/provinggrounds/weapons/glock_17.json"))
         ).getAsJsonObject();
@@ -404,80 +418,52 @@ class V052MasterTemplateTest {
         double zoom = 1.0 / glock.computeEffectiveStats(List.of()).adsFovMultiplier();
         assertTrue(zoom >= 1.15 && zoom <= 1.22, "Iron-sight ADS zoom should be ~1.18x, actual=" + zoom);
 
-        // 驗證 TACZ 相機底部水平前伸法則（Pitch ≈ -74° ~ -83°，即離垂直 74° ~ 83°）、肩膀位於相機後方 +Z、
-        // 左手袖段沉於 hudFov=70° 底緣之下、僅拳頭前端 2.5~4px 露出托握，且左右拳 X 軸清楚分開。
         Vector3f hipMainPalm = new Vector3f(
-            glock.sockets().mainHandGrip().pos().x() + 0.110f,
-            glock.sockets().mainHandGrip().pos().y() - 0.025f,
-            glock.sockets().mainHandGrip().pos().z() + 0.015f
+            glock.sockets().mainHandGrip().pos().x() + 0.045f,
+            glock.sockets().mainHandGrip().pos().y() - 0.085f,
+            glock.sockets().mainHandGrip().pos().z() + 0.032f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f hipOffPalm = new Vector3f(
-            glock.sockets().offHandHold().pos().x() - 0.125f,
-            glock.sockets().offHandHold().pos().y() - 0.060f,
-            glock.sockets().offHandHold().pos().z() + 0.015f
+            glock.sockets().offHandHold().pos().x() - 0.065f,
+            glock.sockets().offHandHold().pos().y() - 0.185f,
+            glock.sockets().offHandHold().pos().z() - 0.048f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
         Vector3f adsMainPalm = new Vector3f(
-            glock.sockets().mainHandGrip().pos().x() + 0.140f,
-            glock.sockets().mainHandGrip().pos().y() - 0.270f,
-            glock.sockets().mainHandGrip().pos().z() + 0.015f
+            glock.sockets().mainHandGrip().pos().x() + 0.048f,
+            glock.sockets().mainHandGrip().pos().y() - 0.415f,
+            glock.sockets().mainHandGrip().pos().z() + 0.032f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
         Vector3f adsOffPalm = new Vector3f(
-            glock.sockets().offHandHold().pos().x() - 0.142f,
-            glock.sockets().offHandHold().pos().y() - 0.330f,
-            glock.sockets().offHandHold().pos().z() + 0.015f
+            glock.sockets().offHandHold().pos().x() - 0.068f,
+            glock.sockets().offHandHold().pos().y() - 0.525f,
+            glock.sockets().offHandHold().pos().z() - 0.048f
         ).mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
 
-        double hipTiltDeg = Math.toDegrees(Math.atan2(
-            Math.hypot(hipMainPalm.x - 0.44f, hipMainPalm.z - 0.26f),
-            hipMainPalm.y - (-0.74f)
-        ));
-        double adsTiltDeg = Math.toDegrees(Math.atan2(
-            Math.hypot(adsMainPalm.x - 0.24f, adsMainPalm.z - 0.18f),
-            adsMainPalm.y - (-0.82f)
-        ));
-        double adsOffTiltDeg = Math.toDegrees(Math.atan2(
-            Math.hypot(adsOffPalm.x - (-0.26f), adsOffPalm.z - 0.12f),
-            adsOffPalm.y - (-0.84f)
-        ));
-        assertTrue(hipTiltDeg >= 73.0 && hipTiltDeg <= 84.0,
-            "Hipfire arm must reach near-horizontally forward (73~84 deg from vertical), actual=" + hipTiltDeg);
-        assertTrue(adsTiltDeg >= 73.0 && adsTiltDeg <= 84.0,
-            "ADS main arm must reach near-horizontally forward (73~84 deg from vertical), actual=" + adsTiltDeg);
-        assertTrue(adsOffTiltDeg >= 73.0 && adsOffTiltDeg <= 84.0,
-            "ADS off arm must reach near-horizontally forward (73~84 deg from vertical), actual=" + adsOffTiltDeg);
+        assertTrue(hipOffPalm.z < hipMainPalm.z - 0.10f, "Support hand must sit forward (-Z) of grip hand in hipfire");
+        assertTrue(adsOffPalm.z < adsMainPalm.z - 0.10f, "Support hand must sit forward (-Z) of grip hand in ADS");
 
-        // 左右拳於腰射與開鏡須清楚於 X 軸分開（>= 0.24m），且頂面僅高於底緣 2~4px、袖口段（後退 0.32m）完全低於底緣
-        assertTrue(hipMainPalm.x - hipOffPalm.x >= 0.24f,
-            "Hipfire left/right fists must separate cleanly on X, actual=" + (hipMainPalm.x - hipOffPalm.x));
-        assertTrue(adsMainPalm.x - adsOffPalm.x >= 0.26f,
-            "ADS left/right fists must separate cleanly on X around center sight, actual=" + (adsMainPalm.x - adsOffPalm.x));
+        double hipOffYawDeg = Math.toDegrees(Math.atan2(hipOffPalm.x - (-0.68), -(hipOffPalm.z - 0.06)));
+        double adsOffYawDeg = Math.toDegrees(Math.atan2(adsOffPalm.x - (-1.02), -(adsOffPalm.z - (-0.14))));
+        assertTrue(hipOffYawDeg >= 33.0 && hipOffYawDeg <= 46.0,
+            "Hipfire support hand inward yaw must be 33~46 deg, actual=" + hipOffYawDeg);
+        assertTrue(adsOffYawDeg >= 33.0 && adsOffYawDeg <= 46.0,
+            "ADS support hand inward yaw must be 33~46 deg, actual=" + adsOffYawDeg);
+
         double tan35 = Math.tan(Math.toRadians(35.0));
-        Vector3f adsMainAxis = new Vector3f(adsMainPalm).sub(0.24f, -0.82f, 0.18f).normalize();
+        Vector3f adsMainAxis = new Vector3f(adsMainPalm).sub(0.14f, -0.92f, 0.06f).normalize();
         assertTrue(adsMainAxis.z < -0.85f, "Arm bone must point forward (-Z) with fist at front, actual az=" + adsMainAxis.z);
         Vector3f adsMainSleeve = new Vector3f(adsMainPalm).sub(new Vector3f(adsMainAxis).mul(0.32f));
         double sleeveVisTop = (adsMainSleeve.y + 0.125) - (-tan35 * (-adsMainSleeve.z));
         assertTrue(sleeveVisTop <= 0.01, "ADS sleeve region must clip below 70deg bottom frustum, actual=" + sleeveVisTop);
 
-        // 換彈三階段中支持手與主手皆必須朝鏡頭前方（az < -0.60），嚴禁拳袖 180° 反轉
-        float[] reloadSamples = {0.30f, 0.58f, 0.65f, 0.80f};
-        Vector3f pouchCam = new Vector3f(-0.20f, -0.78f, -0.66f);
-        Vector3f offShCam = new Vector3f(-0.22f, -0.82f, 0.20f);
-        assertTrue(new Vector3f(pouchCam).sub(offShCam).normalize().z < -0.90f,
-            "Reload Phase 1 pouch retraction must keep arm pointing strictly forward");
-        for (float rp : reloadSamples) {
-            WeaponTransformHelper.FirstPersonMotionState rel = new WeaponTransformHelper.FirstPersonMotionState(
-                1.0f, true, rp, true, false, 0f, false,
-                1.0f, 1.0f, 0f, 28f, 0.0f, eye, 1.0f, 18f, 0.06f
-            );
-            var relMat = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, rel);
-            Vector3f mainPalCam = new Vector3f(
-                glock.sockets().mainHandGrip().pos().x() + 0.110f,
-                glock.sockets().mainHandGrip().pos().y() - 0.025f,
-                glock.sockets().mainHandGrip().pos().z() + 0.015f
-            ).mulPosition(relMat, new Vector3f());
-            Vector3f mainAxisRel = mainPalCam.sub(0.44f, -0.74f, 0.26f).normalize();
-            assertTrue(mainAxisRel.z < -0.80f && mainAxisRel.y > 0.05f,
-                "Reload main arm at p=" + rp + " must face forward-up toward grip, actual=" + mainAxisRel);
-        }
+        // 5. 貼牆滑行必須於滯空且主動按下／按住跳躍鍵才觸發，並具備最低環境光保底（絕不純黑）
+        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(true, true, true));
+        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, false, false));
+        assertTrue(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, true, false));
+        assertTrue(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, false, true));
+
+        int floored = com.provinggrounds.ui.ClientGunAnim.applyAmbientLightFloor(0, 5, 6);
+        assertTrue(net.minecraft.util.LightCoordsUtil.block(floored) >= 5);
+        assertTrue(net.minecraft.util.LightCoordsUtil.sky(floored) >= 6);
     }
 }

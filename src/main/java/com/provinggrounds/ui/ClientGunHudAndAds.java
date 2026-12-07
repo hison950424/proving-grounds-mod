@@ -12,6 +12,7 @@ import com.provinggrounds.gun.PgBulletBallistics;
 import com.provinggrounds.gun.PgReloadManager;
 import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.gun.WeaponDefinition;
+import com.provinggrounds.gun.WeaponTransformHelper;
 import com.provinggrounds.network.C2SSetAdsPacket;
 import com.provinggrounds.network.C2SStartReloadPacket;
 import com.provinggrounds.network.PGNetwork;
@@ -57,6 +58,9 @@ public final class ClientGunHudAndAds {
         PgClientCompat.KEY_CATEGORY);
 
     private static float adsSmooth;
+    private static float adsAnimStart;
+    private static float adsAnimTarget;
+    private static float adsLinearPhase = 1.0f;
     private static boolean prevServerAdsSent;
     private static long lastAdsRefreshMs;
     private static long lastRenderNs;
@@ -77,6 +81,9 @@ public final class ClientGunHudAndAds {
 
     public static void cancelForClimb(Player player) {
         adsSmooth = 0f;
+        adsAnimStart = 0f;
+        adsAnimTarget = 0f;
+        adsLinearPhase = 1.0f;
         if (prevServerAdsSent) {
             prevServerAdsSent = false;
             PGNetwork.sendToServer(new C2SSetAdsPacket(false));
@@ -90,6 +97,9 @@ public final class ClientGunHudAndAds {
         Player player = mc.player;
         if (player == null) {
             adsSmooth = 0f;
+            adsAnimStart = 0f;
+            adsAnimTarget = 0f;
+            adsLinearPhase = 1.0f;
             if (prevServerAdsSent) prevServerAdsSent = false;
             PgWeaponRuntime.setClientAdsProgress(0f);
             return;
@@ -130,6 +140,9 @@ public final class ClientGunHudAndAds {
         }
         if (!holdsGun) {
             adsSmooth = 0f;
+            adsAnimStart = 0f;
+            adsAnimTarget = 0f;
+            adsLinearPhase = 1.0f;
             crosshairBloom = 0f;
             PgWeaponRuntime.setClientAdsProgress(0f);
         }
@@ -145,6 +158,9 @@ public final class ClientGunHudAndAds {
         Player player = mc.player;
         if (player == null || !GunDataHelper.isNativeGun(player.getMainHandItem())) {
             adsSmooth = 0f;
+            adsAnimStart = 0f;
+            adsAnimTarget = 0f;
+            adsLinearPhase = 1.0f;
             PgWeaponRuntime.setClientAdsProgress(0f);
             return;
         }
@@ -153,10 +169,16 @@ public final class ClientGunHudAndAds {
         int adsTicks = stats != null ? stats.adsTicks() : 5;
         float speed = (float) (20.0 / Math.max(1, adsTicks));
         float target = prevServerAdsSent ? 1.0f : 0.0f;
-        if (adsSmooth < target) {
-            adsSmooth = Math.min(target, adsSmooth + speed * (float) dtSec);
-        } else if (adsSmooth > target) {
-            adsSmooth = Math.max(target, adsSmooth - speed * (float) dtSec);
+        if (Math.abs(target - adsAnimTarget) > 0.01f) {
+            adsAnimStart = adsSmooth;
+            adsAnimTarget = target;
+            adsLinearPhase = 0.0f;
+        }
+        if (adsLinearPhase < 1.0f) {
+            adsLinearPhase = Math.min(1.0f, adsLinearPhase + speed * (float) dtSec);
+            adsSmooth = Mth.lerp(WeaponTransformHelper.easeOutCubic(adsLinearPhase), adsAnimStart, adsAnimTarget);
+        } else {
+            adsSmooth = adsAnimTarget;
         }
         if (crosshairBloom > 0f) {
             crosshairBloom = Math.max(0f, crosshairBloom - (float) (dtSec * 6.5));
@@ -172,6 +194,7 @@ public final class ClientGunHudAndAds {
         ItemStack held = player.getMainHandItem();
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (stats == null) return;
+        // adsSmooth 已套用遞減式 Ease-Out Cubic 曲線，使 FOV 縮放與開鏡位移呈現 TACZ 式快啟柔停節奏
         double fovMult = Mth.lerp(adsSmooth, 1.0, stats.adsFovMultiplier());
         event.setFOV((float) (event.getFOV() * fovMult));
     }

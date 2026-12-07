@@ -1199,7 +1199,7 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
 
 
 WEAPONS = {
-    "glock_17": ("glock_17", build_glock17(), (42, 46, 54), False, (124, 130, 138), gun_display(fp_trans=(-1.6, 3.8, -4.6), fp_scale=0.85, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
+    "glock_17": ("glock_17", build_glock17(), (42, 46, 54), False, (124, 130, 138), gun_display(fp_trans=(-4.0, 2.8, -7.0), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
 }
 
 CATEGORY_ALIASES = {}
