@@ -8,6 +8,8 @@ import com.provinggrounds.registry.PgDataComponents;
 import com.provinggrounds.ui.CrosshairConfig;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -86,6 +88,68 @@ class V052MasterTemplateTest {
         Path pressCheckOgg = RES.resolve("assets/provinggrounds/sounds/weapon/press_check.ogg");
         assertTrue(Files.exists(pressCheckOgg) && Files.size(pressCheckOgg) > 1000,
             "應具備 > 1KB 的 weapon/press_check.ogg 機械音效");
+    }
+
+    @Test
+    void weaponTransformHelperAlignsBlockbenchCenterAndRelativeSockets() throws Exception {
+        WeaponTransformHelper.FirstPersonDisplayTransform disp =
+            WeaponTransformHelper.resolveDisplayTransform("glock_17");
+        assertEquals(0.75f, disp.scaleX(), 1e-4f);
+        assertEquals(-2.0f / 16.0f, disp.transX(), 1e-4f);
+        assertEquals(2.8f / 16.0f, disp.transY(), 1e-4f);
+        assertEquals(-2.5f / 16.0f, disp.transZ(), 1e-4f);
+
+        Vector3f center = WeaponTransformHelper.blockbenchToGunSpace(8.0f, 8.0f, 8.0f, disp);
+        assertEquals(0.0f, center.x, 1e-5f);
+        assertEquals(0.0f, center.y, 1e-5f);
+        assertEquals(0.0f, center.z, 1e-5f);
+
+        JsonObject obj = JsonParser.parseString(
+            Files.readString(RES.resolve("data/provinggrounds/weapons/glock_17.json"))).getAsJsonObject();
+        WeaponDefinition glock = GunDefinitionRegistry.parseWeaponJson("glock_17", obj);
+        Vector3f boreFromBb = WeaponTransformHelper.blockbenchToGunSpace(8.0f, 9.31f, 1.34f, disp);
+        assertEquals(glock.sockets().muzzlePos().x(), boreFromBb.x, 0.002f);
+        assertEquals(glock.sockets().muzzlePos().y(), boreFromBb.y, 0.002f);
+        assertEquals(glock.sockets().muzzlePos().z(), boreFromBb.z, 0.002f);
+
+        // 驗證局部座標相對方向向量：槍口相對於握把必須朝前 (-Z) 與偏上 (+Y)，拋殼窗在右側 (+X)
+        Vector3f gripPos = new Vector3f(
+            glock.sockets().mainHandGrip().pos().x(),
+            glock.sockets().mainHandGrip().pos().y(),
+            glock.sockets().mainHandGrip().pos().z()
+        );
+        Vector3f gripToMuzzle = new Vector3f(boreFromBb).sub(gripPos);
+        assertTrue(gripToMuzzle.z < -0.45f && gripToMuzzle.y > 0.18f,
+            "槍口相對於握把應朝前 (-Z) 且偏上 (+Y)，實際: " + gripToMuzzle);
+
+        // 驗證經 WeaponTransformHelper 統一矩陣變換鏈（含 28° 側傾／ADS）轉換後，剛體距離與相對向量完全不變
+        WeaponTransformHelper.FirstPersonMotionState hipCant = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 1.0f, 28.0f,
+            0.0f, glock.sockets().adsEyeOffset(),
+            1.0f, 19.0f, 0.14f
+        );
+        Matrix4f matCant = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hipCant);
+        Vector3f camMuzzleCant = WeaponTransformHelper.transformSocketToHudCamera(matCant, glock.sockets().muzzlePos(), 1.0f);
+        Vector3f camGripCant = WeaponTransformHelper.transformSocketToHudCamera(matCant, glock.sockets().mainHandGrip().pos(), 1.0f);
+        Vector3f camEjectCant = WeaponTransformHelper.transformSocketToHudCamera(matCant, glock.sockets().ejectionPos(), 1.0f);
+        assertEquals(gripToMuzzle.length(), camMuzzleCant.distance(camGripCant), 1e-3f,
+            "經統一變換鏈旋轉平移後，槍口與握把之間距應嚴格等長");
+        assertTrue(camEjectCant.x > camMuzzleCant.x && camEjectCant.z > camMuzzleCant.z,
+            "拋殼窗轉換後應維持於槍口右後方 (+X, +Z)");
+
+        // 驗證 ADS 開鏡下中心準線回歸至相機視野中央 (x≈0)
+        WeaponTransformHelper.FirstPersonMotionState adsState = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0.0f, 28.0f,
+            1.0f, glock.sockets().adsEyeOffset(),
+            1.0f, 19.0f, 0.14f
+        );
+        Matrix4f matAds = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, adsState);
+        Vector3f camMuzzleAds = WeaponTransformHelper.transformSocketToHudCamera(matAds, glock.sockets().muzzlePos(), 1.0f);
+        assertEquals(0.0f, camMuzzleAds.x, 1e-3f, "ADS 開鏡時槍口 X 軸應精準對準準心中央");
+        assertTrue(WeaponTransformHelper.hudToWorldProjectionScale(70.0f, 100.0f) > 1.6f,
+            "World FOV > HUD FOV 時應正確產生透視比例放大倍率");
     }
 
     @Test

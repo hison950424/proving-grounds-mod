@@ -1,0 +1,309 @@
+package com.provinggrounds.gun;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import javax.annotation.Nullable;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 檔案: WeaponTransformHelper.java
+ * 目的: 通用武器模板統一座標變換鏈（Single Source of Truth）：
+ *   1. 由 models/item/<weapon_id>.json 讀取 display.firstperson_righthand 的 translation / rotation / scale。
+ *   2. 提供 Blockbench 0..16 網格座標 <-> 槍械局部公尺座標 (bbToGunSpace) 統一換算。
+ *   3. 強制讓第一人稱雙手 (ClientGunAnim)、3D 槍口火光、拋殼起點與曳光起點 (ClientGunEffectsRenderer)
+ *      走過完全同一套「動畫姿態 -> applyItemArmTransform -> ItemTransform -> 局部掛點」矩陣鏈，
+ *      並於世界空間切換時進行 HUD FOV (70°) <-> World FOV 透視等比校正。
+ */
+public final class WeaponTransformHelper {
+
+    /** Minecraft FirstPersonHandsAndItemsRenderer.applyItemArmTransform 基準平移。 */
+    public static final float ARM_ANCHOR_X = 0.56f;
+    public static final float ARM_ANCHOR_Y = -0.52f;
+    public static final float ARM_ANCHOR_Z = -0.72f;
+
+    public static final FirstPersonDisplayTransform DEFAULT_GLOCK17 = new FirstPersonDisplayTransform(
+        0.0f, 0.0f, 0.0f,
+        -2.0f / 16.0f, 2.8f / 16.0f, -2.5f / 16.0f,
+        0.75f, 0.75f, 0.75f
+    );
+
+    private static final Map<String, FirstPersonDisplayTransform> DISPLAY_CACHE = new ConcurrentHashMap<>();
+
+    // 最近一幀第一人稱 HUD 相機空間下之武器掛點快照（供 World-Space 拋殼與曳光精確銜接）
+    private static volatile Matrix4f latestFirstPersonGunRoot = new Matrix4f();
+    private static volatile boolean hasLatestFirstPersonMatrix;
+    private static volatile String latestFirstPersonWeaponId = "";
+    private static volatile float latestHudFovDeg = 70.0f;
+    private static volatile float latestWorldFovDeg = 70.0f;
+
+    private WeaponTransformHelper() {}
+
+    /** Item model JSON display.firstperson_righthand（translation 已除 16 換算為世界公尺）。 */
+    public record FirstPersonDisplayTransform(
+        float rotX, float rotY, float rotZ,
+        float transX, float transY, float transZ,
+        float scaleX, float scaleY, float scaleZ
+    ) {}
+
+    /** 單幀第一人稱動畫控制參數（供 PoseStack 與 Matrix4f 共用同一組計算）。 */
+    public record FirstPersonMotionState(
+        float side,
+        boolean reloading,
+        float reloadProgress,
+        boolean emptyReload,
+        boolean cycling,
+        float cycleProgress,
+        boolean isBolt,
+        float drawProgress,
+        float drawNonBlockingBlend,
+        float cantedSmooth,
+        float cantedAngleDeg,
+        float adsProgress,
+        WeaponDefinition.Vec3f adsEyeOffset,
+        float recoilSec,
+        float recoilDamping,
+        float slideBackZ
+    ) {}
+
+    public interface TransformSink {
+        void translate(float x, float y, float z);
+        void rotateX(float deg);
+        void rotateY(float deg);
+        void rotateZ(float deg);
+    }
+
+    /** 從 classpath 讀取 models/item/<weaponId>.json 的 display.firstperson_righthand 並快取。 */
+    public static FirstPersonDisplayTransform resolveDisplayTransform(@Nullable String weaponId) {
+        String key = (weaponId != null && !weaponId.isBlank()) ? weaponId : "glock_17";
+        return DISPLAY_CACHE.computeIfAbsent(key, WeaponTransformHelper::loadDisplayFromResources);
+    }
+
+    private static FirstPersonDisplayTransform loadDisplayFromResources(String weaponId) {
+        String path = "assets/provinggrounds/models/item/" + weaponId + ".json";
+        try (InputStream is = WeaponTransformHelper.class.getClassLoader().getResourceAsStream(path)) {
+            if (is != null) {
+                JsonObject root = JsonParser.parseReader(new InputStreamReader(is, StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject display = root.has("display") ? root.getAsJsonObject("display") : null;
+                JsonObject fp = display != null && display.has("firstperson_righthand")
+                    ? display.getAsJsonObject("firstperson_righthand")
+                    : null;
+                if (fp != null) {
+                    float[] rot = readVec3(fp, "rotation", 0f, 0f, 0f);
+                    float[] tr = readVec3(fp, "translation", -2f, 2.8f, -2.5f);
+                    float[] sc = readVec3(fp, "scale", 0.75f, 0.75f, 0.75f);
+                    return new FirstPersonDisplayTransform(
+                        rot[0], rot[1], rot[2],
+                        tr[0] / 16.0f, tr[1] / 16.0f, tr[2] / 16.0f,
+                        sc[0], sc[1], sc[2]
+                    );
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return DEFAULT_GLOCK17;
+    }
+
+    private static float[] readVec3(JsonObject obj, String key, float dx, float dy, float dz) {
+        if (!obj.has(key) || !obj.get(key).isJsonArray()) return new float[]{dx, dy, dz};
+        JsonArray arr = obj.getAsJsonArray(key);
+        if (arr.size() < 3) return new float[]{dx, dy, dz};
+        return new float[]{arr.get(0).getAsFloat(), arr.get(1).getAsFloat(), arr.get(2).getAsFloat()};
+    }
+
+    /** Blockbench 0..16 網格座標（以 (8,8,8) 為中心）精確轉換為槍身局部公尺座標（含 item scale）。 */
+    public static Vector3f blockbenchToGunSpace(float bbX, float bbY, float bbZ, FirstPersonDisplayTransform disp) {
+        return new Vector3f(
+            ((bbX - 8.0f) / 16.0f) * disp.scaleX(),
+            ((bbY - 8.0f) / 16.0f) * disp.scaleY(),
+            ((bbZ - 8.0f) / 16.0f) * disp.scaleZ()
+        );
+    }
+
+    /** 將第一人稱動畫套用至任意 TransformSink（如 RenderHandEvent PoseStack 或 Matrix4f）。 */
+    public static void applyAnimationTo(TransformSink sink, FirstPersonDisplayTransform disp, FirstPersonMotionState st) {
+        emitMotionChain(sink, disp, st);
+    }
+
+    /** 將武器根節點座標（applyItemArmTransform + ItemTransform）套用至任意 TransformSink。 */
+    public static void applyGunRootTo(TransformSink sink, float side, FirstPersonDisplayTransform disp) {
+        emitGunRoot(sink, side, disp);
+    }
+
+    /** 計算第一人稱 HUD 相機空間（+X右、+Y上、-Z前）下的武器根節點變換矩陣（與 PoseStack 完全同一條鏈）。 */
+    public static Matrix4f buildFirstPersonGunRootMatrix(FirstPersonDisplayTransform disp, FirstPersonMotionState st) {
+        Matrix4f mat = new Matrix4f();
+        TransformSink sink = matrixSink(mat);
+        emitMotionChain(sink, disp, st);
+        emitGunRoot(sink, st.side(), disp);
+        return mat;
+    }
+
+    /** 透過同一條矩陣鏈將槍身局部 Socket 座標換算為 HUD 相機空間座標。 */
+    public static Vector3f transformSocketToHudCamera(Matrix4f gunRootMat, WeaponDefinition.Vec3f socket, float mirrorX) {
+        return new Vector3f(socket.x() * mirrorX, socket.y(), socket.z()).mulPosition(gunRootMat);
+    }
+
+    /** 記錄當幀第一人稱 HUD 相機空間槍根矩陣，供 World VFX 精準銜接。 */
+    public static void recordFirstPersonGunRoot(String weaponId, Matrix4f gunRootMat) {
+        latestFirstPersonWeaponId = weaponId != null ? weaponId : "";
+        latestFirstPersonGunRoot = new Matrix4f(gunRootMat);
+        hasLatestFirstPersonMatrix = true;
+    }
+
+    public static void clearFirstPersonCache() {
+        hasLatestFirstPersonMatrix = false;
+        latestFirstPersonWeaponId = "";
+    }
+
+    public static void updateFovCalibration(float hudFovDeg, float worldFovDeg) {
+        if (hudFovDeg > 5.0f && hudFovDeg < 175.0f) latestHudFovDeg = hudFovDeg;
+        if (worldFovDeg > 5.0f && worldFovDeg < 175.0f) latestWorldFovDeg = worldFovDeg;
+    }
+
+    public static float hudToWorldProjectionScale(float hudFovDeg, float worldFovDeg) {
+        float tanWorld = (float) Math.tan(Math.toRadians(Mth.clamp(worldFovDeg, 15.0f, 165.0f) * 0.5));
+        float tanHud = (float) Math.tan(Math.toRadians(Mth.clamp(hudFovDeg, 15.0f, 165.0f) * 0.5));
+        return Math.max(0.1f, tanWorld / Math.max(0.05f, tanHud));
+    }
+
+    public static float currentHudToWorldScale() {
+        return hudToWorldProjectionScale(latestHudFovDeg, latestWorldFovDeg);
+    }
+
+    @Nullable
+    public static Vector3f tryResolveLatestHudSocket(String weaponId, WeaponDefinition.Vec3f socket, float mirrorX) {
+        if (!hasLatestFirstPersonMatrix) return null;
+        if (weaponId != null && !weaponId.equals(latestFirstPersonWeaponId)) return null;
+        return transformSocketToHudCamera(latestFirstPersonGunRoot, socket, mirrorX);
+    }
+
+    private static void emitGunRoot(TransformSink t, float side, FirstPersonDisplayTransform disp) {
+        t.translate(side * ARM_ANCHOR_X, ARM_ANCHOR_Y, ARM_ANCHOR_Z);
+        t.translate(side * disp.transX(), disp.transY(), disp.transZ());
+        if (Math.abs(disp.rotX()) > 1e-4f) t.rotateX(disp.rotX());
+        if (Math.abs(disp.rotY()) > 1e-4f) t.rotateY(side < 0 ? -disp.rotY() : disp.rotY());
+        if (Math.abs(disp.rotZ()) > 1e-4f) t.rotateZ(side < 0 ? -disp.rotZ() : disp.rotZ());
+    }
+
+    private static void emitMotionChain(TransformSink t, FirstPersonDisplayTransform disp, FirstPersonMotionState s) {
+        float side = s.side();
+        if (s.reloading()) {
+            float p = s.reloadProgress();
+            boolean empty = s.emptyReload();
+            float env = snappyStep(p / 0.14f) * smooth((1.0f - p) / 0.16f);
+            float magDropFlick = empty ? bell(p, 0.14f, 0.12f) * 14.0f : 0.0f;
+            float seatImpulse = bell(p, empty ? 0.62f : 0.64f, 0.065f) * 0.036f;
+            float slideSlap = empty ? bell(p, 0.81f, 0.055f) * 0.045f : 0.0f;
+            t.translate(
+                side * (-0.095f * env - magDropFlick * 0.002f),
+                -0.055f * env + seatImpulse - slideSlap * 0.45f,
+                0.048f * env + slideSlap
+            );
+            t.rotateY(side * (24.0f * env + magDropFlick * 0.6f));
+            t.rotateZ(side * (-32.0f * env - magDropFlick));
+            t.rotateX(15.0f * env + seatImpulse * 120.0f + slideSlap * 185.0f);
+            return;
+        }
+
+        if (s.cycling()) {
+            float p = s.cycleProgress();
+            float env = snappyStep(p / 0.15f) * smooth((1.0f - p) / 0.18f);
+            float pullSnap = bell(p, 0.52f, 0.16f) * (s.isBolt() ? 0.046f : 0.036f);
+            t.translate(side * (-0.08f * env), -0.035f * env - pullSnap * 0.3f, 0.055f * env + pullSnap);
+            t.rotateY(side * (22.0f * env));
+            t.rotateZ(side * (-28.0f * env));
+            t.rotateX(10.0f * env + pullSnap * 140.0f);
+            return;
+        }
+
+        // 1. 帥氣戰術拔槍連貫動作（Tactical Draw Flick，Non-Blocking：開鏡或開火瞬間立即平滑衰減退讓）
+        float drawP = s.drawProgress();
+        float drawBlend = s.drawNonBlockingBlend();
+        if (drawP < 1.0f && drawBlend > 0.005f) {
+            float spring = overshootSpring(drawP, 7.8f, 11.6f);
+            float raiseInv = (1.0f - spring) * drawBlend;
+            // 由下往上帶出 ~22° 利落側傾腕部旋動 ＋ 槍身慣性上揚頓點後回正鎖定
+            float wristRoll = (bell(drawP, 0.32f, 0.27f) * 22.0f - bell(drawP, 0.72f, 0.18f) * 4.5f) * drawBlend;
+            float snapPitch = (bell(drawP, 0.46f, 0.22f) * 11.0f - 48.0f * (1.0f - spring)) * drawBlend;
+            t.translate(
+                side * (0.12f * raiseInv - bell(drawP, 0.36f, 0.24f) * 0.035f * drawBlend),
+                -0.42f * raiseInv + bell(drawP, 0.52f, 0.20f) * 0.032f * drawBlend,
+                0.14f * raiseInv
+            );
+            t.rotateX(snapPitch);
+            t.rotateZ(side * (-24.0f * raiseInv + wristRoll));
+            t.rotateY(side * (18.0f * raiseInv - bell(drawP, 0.38f, 0.24f) * 9.5f * drawBlend));
+        }
+
+        // 2. 下蹲戰術側傾（28° Canted Stance）
+        float cant = s.cantedSmooth();
+        if (cant > 0.005f) {
+            t.translate(side * (-0.09f * cant), 0.045f * cant, -0.02f * cant);
+            t.rotateZ(side * s.cantedAngleDeg() * cant);
+        }
+
+        // 3. ADS 開鏡精準對齊準心（依據實際 firstperson_righthand 平移與 ads_eye_offset 計算）
+        float ads = s.adsProgress();
+        if (ads > 0.001f) {
+            float restOriginX = ARM_ANCHOR_X + disp.transX();
+            float baseX = -restOriginX + s.adsEyeOffset().x();
+            float baseY = 0.050f + s.adsEyeOffset().y();
+            float baseZ = 0.02f + s.adsEyeOffset().z();
+            t.translate(side * (baseX * ads), baseY * ads, baseZ * ads);
+        }
+
+        // 4. 開火剛性後座＋阻尼回正
+        float sec = s.recoilSec();
+        if (sec >= 0.0f && sec < 0.24f) {
+            float attack = Mth.clamp(sec / 0.018f, 0.0f, 1.0f);
+            float decayRate = Math.max(8.0f, s.recoilDamping() * 0.95f);
+            float kick = attack * (float) Math.exp(-decayRate * Math.max(0.0f, sec - 0.018f));
+            if (kick > 0.002f) {
+                float kScale = ads > 0.4f ? 0.68f : 1.0f;
+                t.translate(side * (-0.006f * kick * kScale), 0.018f * kick * kScale, s.slideBackZ() * 0.85f * kick * kScale);
+                t.rotateX(7.4f * kick * kScale);
+                t.rotateZ(side * -2.6f * kick * kScale);
+            }
+        }
+    }
+
+    private static TransformSink matrixSink(Matrix4f mat) {
+        return new TransformSink() {
+            @Override public void translate(float x, float y, float z) { mat.translate(x, y, z); }
+            @Override public void rotateX(float deg) { mat.rotateX((float) Math.toRadians(deg)); }
+            @Override public void rotateY(float deg) { mat.rotateY((float) Math.toRadians(deg)); }
+            @Override public void rotateZ(float deg) { mat.rotateZ((float) Math.toRadians(deg)); }
+        };
+    }
+
+    public static float snappyStep(float v) {
+        float c = 1.0f - Mth.clamp(v, 0.0f, 1.0f);
+        return 1.0f - c * c * c * c;
+    }
+
+    public static float overshootSpring(float t, float damp, float freq) {
+        float c = Mth.clamp(t, 0.0f, 1.0f);
+        if (c >= 0.999f) return 1.0f;
+        return 1.0f - (float) (Math.exp(-damp * c) * Math.cos(freq * c));
+    }
+
+    public static float smooth(float v) {
+        float c = Mth.clamp(v, 0.0f, 1.0f);
+        return c * c * (3.0f - 2.0f * c);
+    }
+
+    public static float bell(float x, float center, float radius) {
+        float d = Math.abs(x - center) / Math.max(0.001f, radius);
+        if (d >= 1.0f) return 0.0f;
+        return 0.5f * (1.0f + Mth.cos(d * (float) Math.PI));
+    }
+}

@@ -8,12 +8,14 @@ import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.GunDefinitionRegistry;
 import com.provinggrounds.gun.WeaponCategory;
 import com.provinggrounds.gun.WeaponDefinition;
+import com.provinggrounds.gun.WeaponTransformHelper;
 import com.provinggrounds.network.S2CBulletTracePacket;
 import com.provinggrounds.network.S2CImpactDecalPacket;
 import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.ui.ClientGunAnim;
 import com.provinggrounds.ui.CuboidRenderUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
@@ -174,14 +176,33 @@ public final class ClientGunEffectsRenderer {
     private static final ArrayDeque<ImpactDecal> DECALS = new ArrayDeque<>(MAX_DECALS + 4);
     private static long lastHeatSmokeTickMs;
 
+    // 第一人稱本機槍口火光（直接在 RenderHandEvent 共用 PoseStack + hudProjection 渲染，與槍口像素級鎖定）
+    private static volatile long localFpFlashExpireNs;
+    private static volatile float localFpFlashRollRad;
+    private static volatile float localFpFlashScale = 1.0f;
+    private static volatile boolean localFpFlashSuppressed;
+
     private ClientGunEffectsRenderer() {}
 
-    /** 本機開火瞬間立即觸發槍口 3D 星芒火光。 */
+    /** 本機開火瞬間立即觸發槍口 3D 星芒火光（第一人稱於 RenderHandEvent 共用矩陣鏈渲染）。 */
     public static void onLocalMuzzleTrigger(Player player, WeaponDefinition def, boolean suppressed) {
         Minecraft mc = Minecraft.getInstance();
         if (player == null || mc.level == null) return;
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
-        Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.sockets().muzzlePos(), 1.0f, firstPerson);
+        if (firstPerson) {
+            localFpFlashExpireNs = System.nanoTime() + FLASH_DURATION_NS;
+            localFpFlashRollRad = RNG.nextFloat() * (float) Math.PI;
+            localFpFlashScale = suppressed ? 0.55f : 1.0f;
+            localFpFlashSuppressed = suppressed;
+            if (suppressed) {
+                Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.id(), def.sockets().muzzlePos(), 1.0f, true);
+                Vec3 forward = player.getLookAngle().normalize();
+                mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
+                    forward.x * 0.05, 0.012, forward.z * 0.05);
+            }
+            return;
+        }
+        Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.id(), def.sockets().muzzlePos(), 1.0f, false);
         Vec3 forward = player.getLookAngle().normalize();
         synchronized (FLASHES) {
             FLASHES.add(new MuzzleFlashFx(muzzle, forward, System.nanoTime() + FLASH_DURATION_NS,
@@ -191,6 +212,45 @@ public final class ClientGunEffectsRenderer {
             mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
                 forward.x * 0.05, 0.012, forward.z * 0.05);
         }
+    }
+
+    /** 直接於 RenderHandEvent 共用武器根節點 PoseStack 與 hudProjection 繪製第一人稱槍口星芒火光。 */
+    public static void renderFirstPersonMuzzleFlashInHandPose(PoseStack gunRootPose, SubmitNodeCollector collector,
+                                                               int light, WeaponDefinition.Vec3f muzzlePos) {
+        long nowNs = System.nanoTime();
+        if (nowNs >= localFpFlashExpireNs || localFpFlashSuppressed) return;
+        float lifeFrac = Mth.clamp((localFpFlashExpireNs - nowNs) / (float) FLASH_DURATION_NS, 0.0f, 1.0f);
+        if (lifeFrac <= 0.01f) return;
+
+        final float roll = localFpFlashRollRad;
+        final float sc = localFpFlashScale * 0.72f;
+        gunRootPose.pushPose();
+        gunRootPose.translate(muzzlePos.x(), muzzlePos.y(), muzzlePos.z());
+        collector.submitCustomGeometry(gunRootPose, RenderTypes.debugQuads(), (pose, vc) -> {
+            Matrix4f m = pose.pose();
+            double rPetal = (0.14 + 0.08 * lifeFrac) * sc;
+            double wPetal = 0.022 * sc;
+            for (int i = 0; i < 4; i++) {
+                double ang = roll + i * (Math.PI / 4.0);
+                double cx = Math.cos(ang);
+                double cy = Math.sin(ang);
+                Vec3 a = new Vec3(-cx * rPetal, -cy * rPetal, 0);
+                Vec3 b = new Vec3(cx * rPetal, cy * rPetal, 0);
+                Vec3 sideP = new Vec3(-cy * (wPetal * 0.65), cx * (wPetal * 0.65), 0);
+                Vec3 zP = new Vec3(0, 0, -wPetal);
+                // 同時繪製正面星芒與縱向火舌片，確保腰射與 ADS 直視槍管皆清晰飽滿不消失
+                addQuad(vc, m, a.subtract(sideP), b.subtract(sideP), b.add(sideP), a.add(sideP),
+                    1.0f, 0.80f, 0.30f, 0.90f * lifeFrac);
+                addQuad(vc, m, a.subtract(zP), b.subtract(zP), b.add(zP), a.add(zP),
+                    1.0f, 0.72f, 0.22f, 0.78f * lifeFrac);
+            }
+            double core = 0.036 * sc;
+            CuboidRenderUtil.addCuboidBox(vc, m,
+                -core, -core, -core,
+                core, core, core,
+                1.0f, 0.97f, 0.82f, 0.95f * lifeFrac);
+        });
+        gunRootPose.popPose();
     }
 
     /** 收到伺服器實體方塊命中封包（未穿透停止），寫入 128 上限環形彈孔緩衝池。 */
@@ -225,7 +285,7 @@ public final class ClientGunEffectsRenderer {
 
         Vec3 visualMuzzle;
         if (shooterEnt instanceof Player sp) {
-            visualMuzzle = ClientGunAnim.computeWorldSocket(sp, sockets.muzzlePos(), 1.0f, firstPersonLocal);
+            visualMuzzle = ClientGunAnim.computeWorldSocket(sp, pkt.weaponId(), sockets.muzzlePos(), 1.0f, firstPersonLocal);
         } else if (shooterEnt instanceof LivingEntity le) {
             Vec3 eye = le.getEyePosition(1.0f);
             Vec3 look = le.getLookAngle().normalize();
@@ -254,7 +314,7 @@ public final class ClientGunEffectsRenderer {
         }
 
         if (pkt.firstPellet() && shooterEnt instanceof Player sp) {
-            Vec3 ejectPos = ClientGunAnim.computeWorldSocket(sp, sockets.ejectionPos(), 1.0f, firstPersonLocal);
+            Vec3 ejectPos = ClientGunAnim.computeWorldSocket(sp, pkt.weaponId(), sockets.ejectionPos(), 1.0f, firstPersonLocal);
             float side = ClientGunAnim.mainHandSide(sp);
             Vec3 look = sp.getViewVector(1.0f).normalize();
             Vec3 worldUp = Math.abs(look.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
@@ -262,7 +322,7 @@ public final class ClientGunEffectsRenderer {
             Vec3 up = right.cross(look).normalize();
             WeaponDefinition.Vec3f ev = sockets.ejectionVel();
             Vec3 worldVel = sp.getDeltaMovement()
-                .add(right.scale(ev.x() * side * (0.85 + RNG.nextDouble() * 0.35)))
+                .add(right.scale(ev.x() * (0.85 + RNG.nextDouble() * 0.35)))
                 .add(up.scale(ev.y() * (0.90 + RNG.nextDouble() * 0.25)))
                 .add(look.scale(ev.z()));
             ItemStack shellStack = resolveShellStack(pkt.shellItemId());
@@ -389,16 +449,17 @@ public final class ClientGunEffectsRenderer {
         lastHeatSmokeTickMs = now;
 
         WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+        String wid = def != null ? def.id() : GunDataHelper.getGunId(held);
         WeaponDefinition.WeaponSockets sockets = def != null
             ? def.sockets()
             : WeaponDefinition.WeaponSockets.defaultsFor(WeaponCategory.PISTOL, "glock_17");
         boolean fp = mc.options.getCameraType().isFirstPerson();
-        Vec3 muzzle = ClientGunAnim.computeWorldSocket(p, sockets.muzzlePos(), 1.0f, fp);
+        Vec3 muzzle = ClientGunAnim.computeWorldSocket(p, wid, sockets.muzzlePos(), 1.0f, fp);
         level.addParticle(heat > 0.70f ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ParticleTypes.SMOKE,
             muzzle.x, muzzle.y, muzzle.z,
             (RNG.nextDouble() - 0.5) * 0.006, 0.016 + heat * 0.014, (RNG.nextDouble() - 0.5) * 0.006);
         if (heat > 0.70f) {
-            Vec3 eject = ClientGunAnim.computeWorldSocket(p, sockets.ejectionPos(), 1.0f, fp);
+            Vec3 eject = ClientGunAnim.computeWorldSocket(p, wid, sockets.ejectionPos(), 1.0f, fp);
             level.addParticle(ParticleTypes.SMOKE, eject.x, eject.y, eject.z,
                 (RNG.nextDouble() - 0.5) * 0.004, 0.018, (RNG.nextDouble() - 0.5) * 0.004);
         }
@@ -409,8 +470,15 @@ public final class ClientGunEffectsRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
 
+        var camState = event.getLevelRenderState().cameraRenderState;
+        float m11 = camState.projectionMatrix.m11();
+        if (m11 > 0.05f) {
+            float worldFovDeg = (float) Math.toDegrees(2.0 * Math.atan(1.0 / m11));
+            WeaponTransformHelper.updateFovCalibration(camState.hudFov, worldFovDeg);
+        }
+
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
+        Vec3 cam = camState.pos;
         PoseStack ps = event.getPoseStack();
 
         long nowMs = System.currentTimeMillis();

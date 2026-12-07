@@ -36,7 +36,7 @@ import java.util.Random;
 
 /**
  * 檔案: ClientGunInput.java
- * 目的: 計畫書 47-03 / v0.52.3 原生槍枝客戶端開火輸入、檢視快捷鍵(I)、切換射擊模式(B)、雷射開關(V)、
+ * 目的: 計畫書 47-03 原生槍枝客戶端開火輸入、切換射擊模式(B)、雷射開關(V)、
  *   平滑後座力與第一人稱微幅機械震動（Micro Camera Shake）。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -54,13 +54,6 @@ public final class ClientGunInput {
         KeyConflictContext.IN_GAME,
         InputConstants.Type.KEYBOARD,
         InputConstants.KEY_V,
-        PgClientCompat.KEY_CATEGORY);
-
-    public static final KeyMapping INSPECT_KEY = new KeyMapping(
-        "key.provinggrounds.inspect",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYBOARD,
-        InputConstants.KEY_I,
         PgClientCompat.KEY_CATEGORY);
 
     private static final Random RNG = new Random();
@@ -100,7 +93,6 @@ public final class ClientGunInput {
         long nowNs = System.nanoTime();
         long intervalNs = Math.round(def.fireIntervalMs() * 1_000_000.0);
         if (nowNs < nextAllowedShotNs) return;
-        ClientGunAnim.cancelPressCheck();
         nextAllowedShotNs = nowNs + intervalNs;
         boolean ads = PgWeaponRuntime.adsProgress(player) > 0.4f;
         PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), ads));
@@ -147,15 +139,6 @@ public final class ClientGunInput {
         while (TOGGLE_LASER.consumeClick()) {
             if (mc.gui.screen() == null && !ActionLock.blocksActions(player) && GunDataHelper.hasLaserSight(held)) {
                 PGNetwork.sendToServer(new C2SToggleLaserPacket());
-            }
-        }
-
-        while (INSPECT_KEY.consumeClick()) {
-            if (mc.gui.screen() == null && !ActionLock.blocksActions(player)
-                    && !GunDataHelper.isReloading(held) && !GunDataHelper.isCycling(held)
-                    && PgWeaponRuntime.adsProgress(player) < 0.2f
-                    && player instanceof net.minecraft.client.player.LocalPlayer lp) {
-                ClientGunAnim.startPressCheck(lp);
             }
         }
 
@@ -224,7 +207,6 @@ public final class ClientGunInput {
             return;
         }
 
-        ClientGunAnim.cancelPressCheck();
         nextAllowedShotNs = nowNs + intervalNs;
         lastBurstTickNs = nowNs;
         lastShotClientNs = nowNs;

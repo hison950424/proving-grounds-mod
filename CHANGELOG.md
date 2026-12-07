@@ -2,6 +2,13 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.4（2026-12-07 統一座標鏈與戰術拔槍精修）
+- **統一 `WeaponTransformHelper` 第一人稱／世界特效座標鏈**：
+  - 由 `models/item/<gun_id>.json` 直接載入 `display.firstperson_righthand` 的 `translation` / `rotation` / `scale`，確保 `ClientGunAnim`（雙手與持槍姿態）、第一人稱 3D 槍口火光與 `ClientGunEffectsRenderer`（拋殼窗彈殼與曳光起點）共用完全同一條「動畫姿態 → `applyItemArmTransform` → `ItemTransform` → 局部掛點」矩陣鏈。
+  - 第一人稱槍口火光改於 `RenderHandEvent` 當幀共用的 `PoseStack` 與 `hudProjection` 渲染（並增加正面星芒與縱向火舌雙面幾何），徹底消除與世界 FOV 不一致造成的錯位；世界空間彈殼與曳光起點加入 `hudFov (70°) ↔ worldFov` 透視等比校正。
+  - 修正手掌指關節基準偏移（`PALM_Y_OFFSET = 9.2/16`）與戰術臂寬比例（`0.44~0.45`），讓左右拳頭紮實握住握把與護弓下方。
+- **移除多餘武器檢視按鍵並重做 Non-Blocking 戰術拔槍動畫**：移除獨立檢視鍵綁定與 Press Check 狀態，升級預設切槍甩槍動作（`22°` 腕部側傾旋動＋慣性上揚頓點），且於開鏡（右鍵）或開火（左鍵）瞬間平滑融出、絕不影響操作手感。
+
 ## 0.52.3（2026-12-07 更新）
 - **通用武器模板「全掛點自動幾何對齊（Auto-Socket Calibration）」**：`scripts/generate_gun_models.py` 改由實際旋轉後 Blockbench 幾何邊界框精確計算並輸出 `glock_17.json` 的 `muzzle_pos`、`ejection_pos`、`main_hand_grip` 與 `off_hand_hold` 局部座標（同步 `WeaponSockets` 預設），根治雙手偏高、拋殼位置偏移與槍口火光懸浮問題，且空彈殼改由右側拋殼窗向右上後方彈出。
 - **寫實槍械金屬機械換彈與檢視音效**：全面重寫 `scripts/generate_audio_assets.py` 的換彈與拉套聲響合成（多頻段金屬共鳴帶通濾波＋毫秒級鋼鐵撞擊瞬態＋滑軌摩擦噪聲），覆蓋 `reload_tactical.ogg`、`reload_empty.ogg`、`reload_complete.ogg`，並新增 `weapon/press_check.ogg`（`PgSounds.WEAPON_PRESS_CHECK`）。
