@@ -68,10 +68,12 @@ public final class ClientGunAnim {
     private static float cantedSmooth;
     private static long lastFrameNs;
 
-    // 換彈張力震動與 3D 退匣一次性觸發追蹤
+    // 連射隨機滾轉、換彈張力震動與 3D 退匣一次性觸發追蹤
+    private static final java.util.Random SHOT_RNG = new java.util.Random();
+    private static long lastShotMsTracked;
+    private static float currentShotRollDeg;
     private static boolean reloadMagEjectDone;
     private static boolean reloadMagSeatJoltDone;
-    private static boolean reloadMagSlapDone;
     private static boolean reloadSlideReleaseJoltDone;
     private static float lastReloadProgress;
 
@@ -190,31 +192,26 @@ public final class ClientGunAnim {
             if (reloadP < lastReloadProgress - 0.2f) {
                 reloadMagEjectDone = false;
                 reloadMagSeatJoltDone = false;
-                reloadMagSlapDone = false;
                 reloadSlideReleaseJoltDone = false;
             }
             lastReloadProgress = reloadP;
-            if (!reloadMagEjectDone && reloadP >= 0.14f) {
+            if (!reloadMagEjectDone && reloadP >= 0.10f) {
                 reloadMagEjectDone = true;
                 ClientGunEffectsRenderer.onLocalMagEject(player, def, sockets.magWellPos());
             }
-            if (!reloadMagSeatJoltDone && reloadP >= (emptyReload ? 0.51f : 0.61f)) {
+            if (!reloadMagSeatJoltDone && reloadP >= 0.64f) {
                 reloadMagSeatJoltDone = true;
-                ClientGunInput.triggerCameraMicroShake(-0.32f, 0.12f * side, 0.45f * side);
+                ClientGunInput.triggerCameraMicroShake(-0.55f, 0.16f * side, 0.70f * side);
+                player.playSound(PgSounds.WEAPON_RELOAD_COMPLETE.get(), 0.50f, 1.14f);
             }
-            if (!reloadMagSlapDone && reloadP >= (emptyReload ? 0.63f : 0.72f)) {
-                reloadMagSlapDone = true;
-                ClientGunInput.triggerCameraMicroShake(-0.62f, 0.18f * side, 0.78f * side);
-                player.playSound(PgSounds.WEAPON_RELOAD_COMPLETE.get(), 0.46f, 1.16f);
-            }
-            if (emptyReload && !reloadSlideReleaseJoltDone && reloadP >= 0.86f) {
+            if (emptyReload && !reloadSlideReleaseJoltDone && reloadP >= 0.80f) {
                 reloadSlideReleaseJoltDone = true;
-                ClientGunInput.triggerCameraMicroShake(0.55f, -0.20f * side, -0.82f * side);
+                ClientGunInput.triggerCameraMicroShake(0.52f, -0.18f * side, -0.78f * side);
+                player.playSound(PgSounds.WEAPON_PRESS_CHECK.get(), 0.45f, 1.18f);
             }
         } else {
             reloadMagEjectDone = false;
             reloadMagSeatJoltDone = false;
-            reloadMagSlapDone = false;
             reloadSlideReleaseJoltDone = false;
             lastReloadProgress = 0.0f;
         }
@@ -229,7 +226,12 @@ public final class ClientGunAnim {
         long nowMs = System.currentTimeMillis();
         long drawElapsed = Math.max(0L, nowMs - drawStartMs);
         float drawP = drawElapsed < drawDurationMs ? Mth.clamp(drawElapsed / (float) drawDurationMs, 0.0f, 1.0f) : 1.0f;
-        long sinceShot = Math.max(0L, nowMs - PgWeaponRuntime.clientLastShootTimeMs());
+        long lastShotAt = PgWeaponRuntime.clientLastShootTimeMs();
+        if (lastShotAt != lastShotMsTracked && lastShotAt > 0L) {
+            lastShotMsTracked = lastShotAt;
+            currentShotRollDeg = (SHOT_RNG.nextFloat() * 2.0f - 1.0f) * 1.2f;
+        }
+        long sinceShot = Math.max(0L, nowMs - lastShotAt);
         float adsAtten = 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
         float shotAtten = sinceShot < 180L ? Mth.clamp(sinceShot / 180.0f, 0.15f, 1.0f) : 1.0f;
         float drawBlend = adsAtten * shotAtten;
@@ -255,7 +257,7 @@ public final class ClientGunAnim {
             cantedSmooth, sockets.cantedAngleDeg(),
             ads, adsEyeOffset,
             sinceShot / 1000.0f, anim.recoilDamping(), anim.slideBackZ(),
-            movePhase, moveSpeedSmooth, sprintSmooth
+            movePhase, moveSpeedSmooth, sprintSmooth, currentShotRollDeg
         );
 
         // 取消原版 RenderHandEvent 並停用 vanillaEquip 分離補償：從切槍第 0 幀起，槍身與雙手就掛載於完全同一條 Gun-Root 父節點矩陣一起抬起甩槍
@@ -278,13 +280,13 @@ public final class ClientGunAnim {
         PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), event.getPackedLight());
         pose.popPose();
 
-        // 2. 開鏡（adsProgress > 0）時依進度動態將原版 1.0 雙肩下沉外推至螢幕底角，避免八字形擋視野
-        float mainShX = Mth.lerp(ads, side * 0.64f, side * 1.18f);
-        float mainShY = Mth.lerp(ads, -0.92f, -1.36f);
-        float mainShZ = Mth.lerp(ads, 0.14f, 0.18f);
-        float offShX = Mth.lerp(ads, -side * 0.70f, -side * 1.24f);
-        float offShY = Mth.lerp(ads, -0.94f, -1.38f);
-        float offShZ = Mth.lerp(ads, 0.12f, 0.16f);
+        // 2. 仿 TACZ 底部內收托握構圖：維持原版 1.0 比例，將雙肩下沉至視錐底緣之外並向中央下方內收，只露拳頭與手腕前緣托住握把
+        float mainShX = Mth.lerp(ads, side * 0.34f, side * 0.22f);
+        float mainShY = Mth.lerp(ads, -1.42f, -1.54f);
+        float mainShZ = Mth.lerp(ads, -0.02f, -0.06f);
+        float offShX = Mth.lerp(ads, -side * 0.08f, -side * 0.22f);
+        float offShY = Mth.lerp(ads, -1.44f, -1.56f);
+        float offShZ = Mth.lerp(ads, -0.04f, -0.08f);
         Vector3f mainShoulderLocal = new Vector3f(mainShX, mainShY, mainShZ).mulPosition(invCamGunRoot);
         Vector3f offShoulderLocal = new Vector3f(offShX, offShY, offShZ).mulPosition(invCamGunRoot);
 
@@ -445,154 +447,87 @@ public final class ClientGunAnim {
         float offSide = -mainSide;
 
         WeaponDefinition.Vec3f mw = sockets.magWellPos();
-        WeaponDefinition.Vec3f sg = sockets.slideGripPos();
+        WeaponDefinition.Vec3f sr = sockets.slideReleasePos();
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
 
         float mwX = mw.x() * mainSide;
         float mwY = mw.y();
         float mwZ = mw.z();
-        float sgX = sg.x() * mainSide - mainSide * 0.022f;
-        float alignY = mwY - 0.072f;
-        float alignZ = mwZ + 0.018f;
-        float slapCockY = mwY - 0.056f;
-        float slapPeakY = mwY + 0.006f;
-        float pouchX = offSide * 0.25f;
-        float pouchY = -0.52f;
-        float pouchZ = 0.26f;
+        float srX = sr.x() * mainSide - mainSide * 0.018f;
+        float srY = sr.y() - 0.014f;
+        float srZ = sr.z();
+        float alignY = mwY - 0.082f;
+        float alignZ = mwZ + 0.022f;
+        float pouchX = offSide * 0.28f;
+        float pouchY = -0.78f;
+        float pouchZ = 0.24f;
 
         float x, y, z;
         boolean showMag = false;
-        boolean useEmptyMagModel = false;
-        if (!empty) {
-            if (p < 0.09f) {
-                float u = WeaponTransformHelper.snappyStep(p / 0.09f);
-                x = Mth.lerp(u, hp.x() * mainSide, mwX);
-                y = Mth.lerp(u, hp.y(), mwY);
-                z = Mth.lerp(u, hp.z(), mwZ);
-            } else if (p < 0.14f) {
-                // 彈匣釋放接觸停頓（~50ms Hold）
-                x = mwX; y = mwY; z = mwZ;
-            } else if (p < 0.34f) {
-                float u = WeaponTransformHelper.snappyStep((p - 0.14f) / 0.20f);
-                x = Mth.lerp(u, mwX, pouchX);
-                y = Mth.lerp(u, mwY, pouchY);
-                z = Mth.lerp(u, mwZ, pouchZ);
-            } else if (p < 0.52f) {
-                float u = WeaponTransformHelper.snappyStep((p - 0.34f) / 0.18f);
-                x = Mth.lerp(u, pouchX, mwX);
-                y = Mth.lerp(u, pouchY, alignY);
-                z = Mth.lerp(u, pouchZ, alignZ);
-                showMag = true;
-            } else if (p < 0.57f) {
-                // 彈匣井入口對位停頓（~50ms Align Hold）
-                x = mwX; y = alignY; z = alignZ;
-                showMag = true;
-            } else if (p < 0.62f) {
-                float u = WeaponTransformHelper.snappyStep((p - 0.57f) / 0.05f);
-                x = mwX;
-                y = Mth.lerp(u, alignY, mwY);
-                z = Mth.lerp(u, alignZ, mwZ);
-                showMag = u < 0.72f;
-            } else if (p < 0.66f) {
-                // 推入卡位停頓（45ms Seated Hold）
-                x = mwX; y = mwY; z = mwZ;
-            } else if (p < 0.70f) {
-                // 彈匣拍擊蓄勢：手掌略微下沉蓄力準備向上補拍
-                float u = WeaponTransformHelper.snappyStep((p - 0.66f) / 0.04f);
-                x = mwX; y = Mth.lerp(u, mwY, slapCockY); z = mwZ;
-            } else if (p < 0.74f) {
-                // 彈匣拍擊（Mag Slap）：掌底爆衝上拍彈匣底板
-                float u = WeaponTransformHelper.snappyStep((p - 0.70f) / 0.04f);
-                x = mwX; y = Mth.lerp(u, slapCockY, slapPeakY); z = mwZ;
-            } else if (p < 0.79f) {
-                // 拍擊咬合停頓（50ms Bite Hold）
-                x = mwX; y = mwY; z = mwZ;
-            } else {
-                float u = WeaponTransformHelper.smooth((p - 0.79f) / 0.21f);
-                x = Mth.lerp(u, mwX, hp.x() * mainSide);
-                y = Mth.lerp(u, mwY, hp.y());
-                z = Mth.lerp(u, mwZ, hp.z());
-            }
+        // TACZ 級三段獨立換彈關鍵幀：
+        //   Phase 1 (0%~30%): 退匣，左手離開握把向下退出畫面，空彈匣從握把底部物理掉落
+        //   Phase 2 (30%~72%): 左手獨立托新彈匣（glock_17_mag）從左下角升起，對準彈匣井向上推入觸發卡榫頓挫
+        //   Phase 3 (72%~100%): 空倉時左手上移以拇指撥動滑套釋放鈕（slide_release_pos）使滑套彈回閉鎖
+        if (p < 0.30f) {
+            float u = WeaponTransformHelper.snappyStep(p / 0.30f);
+            x = Mth.lerp(u, hp.x() * mainSide, pouchX);
+            y = Mth.lerp(u, hp.y(), pouchY);
+            z = Mth.lerp(u, hp.z(), pouchZ);
+        } else if (p < 0.52f) {
+            float u = WeaponTransformHelper.snappyStep((p - 0.30f) / 0.22f);
+            x = Mth.lerp(u, pouchX, mwX);
+            y = Mth.lerp(u, pouchY, alignY);
+            z = Mth.lerp(u, pouchZ, alignZ);
+            showMag = true;
+        } else if (p < 0.58f) {
+            x = mwX; y = alignY; z = alignZ;
+            showMag = true;
+        } else if (p < 0.65f) {
+            float u = WeaponTransformHelper.snappyStep((p - 0.58f) / 0.07f);
+            x = mwX;
+            y = Mth.lerp(u, alignY, mwY);
+            z = Mth.lerp(u, alignZ, mwZ);
+            showMag = u < 0.78f;
+        } else if (p < 0.72f) {
+            x = mwX; y = mwY; z = mwZ;
+        } else if (empty && p < 0.78f) {
+            // 沿槍身左側弧線上移觸及滑套釋放鈕，不穿模下槍身
+            float u = WeaponTransformHelper.snappyStep((p - 0.72f) / 0.06f);
+            x = Mth.lerp(u, mwX, srX) + offSide * 0.060f * WeaponTransformHelper.bell(u, 0.5f, 0.5f);
+            y = Mth.lerp(u, mwY, srY);
+            z = Mth.lerp(u, mwZ, srZ);
+        } else if (empty && p < 0.84f) {
+            // 拇指下壓撥動滑套釋放鈕（峰值於 p=0.80 與 SlideLockedProperty 解鎖同步！）
+            float press = WeaponTransformHelper.bell(p, 0.80f, 0.032f);
+            x = srX + mainSide * 0.010f * press;
+            y = srY - 0.024f * press;
+            z = srZ;
+        } else if (empty) {
+            float u = WeaponTransformHelper.smooth((p - 0.84f) / 0.16f);
+            x = Mth.lerp(u, srX, hp.x() * mainSide) + offSide * 0.040f * WeaponTransformHelper.bell(u, 0.45f, 0.45f);
+            y = Mth.lerp(u, srY, hp.y());
+            z = Mth.lerp(u, srZ, hp.z());
         } else {
-            if (p < 0.09f) {
-                float u = WeaponTransformHelper.snappyStep(p / 0.09f);
-                x = Mth.lerp(u, hp.x() * mainSide, mwX);
-                y = Mth.lerp(u, hp.y(), mwY);
-                z = Mth.lerp(u, hp.z(), mwZ);
-            } else if (p < 0.14f) {
-                // 退匣接觸停頓（~50ms Hold；至 0.14 瞬間掉落 3D 空彈匣實體）
-                x = mwX; y = mwY; z = mwZ;
-            } else if (p < 0.24f) {
-                float u = WeaponTransformHelper.snappyStep((p - 0.14f) / 0.10f);
-                x = Mth.lerp(u, mwX, pouchX);
-                y = Mth.lerp(u, mwY, pouchY);
-                z = Mth.lerp(u, mwZ, pouchZ);
-            } else if (p < 0.42f) {
-                float u = WeaponTransformHelper.snappyStep((p - 0.24f) / 0.18f);
-                x = Mth.lerp(u, pouchX, mwX);
-                y = Mth.lerp(u, pouchY, alignY);
-                z = Mth.lerp(u, pouchZ, alignZ);
-                showMag = true;
-            } else if (p < 0.47f) {
-                // 彈匣井入口對位停頓（~50ms Align Hold）
-                x = mwX; y = alignY; z = alignZ;
-                showMag = true;
-            } else if (p < 0.52f) {
-                float u = WeaponTransformHelper.snappyStep((p - 0.47f) / 0.05f);
-                x = mwX;
-                y = Mth.lerp(u, alignY, mwY);
-                z = Mth.lerp(u, alignZ, mwZ);
-                showMag = u < 0.72f;
-            } else if (p < 0.56f) {
-                // 推入停頓（45ms Seated Hold）
-                x = mwX; y = mwY; z = mwZ;
-            } else if (p < 0.60f) {
-                // 彈匣拍擊蓄勢：手掌略微下沉
-                float u = WeaponTransformHelper.snappyStep((p - 0.56f) / 0.04f);
-                x = mwX; y = Mth.lerp(u, mwY, slapCockY); z = mwZ;
-            } else if (p < 0.64f) {
-                // 彈匣拍擊（Mag Slap）：掌底補拍彈匣底板
-                float u = WeaponTransformHelper.snappyStep((p - 0.60f) / 0.04f);
-                x = mwX; y = Mth.lerp(u, slapCockY, slapPeakY); z = mwZ;
-            } else if (p < 0.68f) {
-                // 拍擊咬合確認停頓（40ms Hold）
-                x = mwX; y = mwY; z = mwZ;
-            } else if (p < 0.76f) {
-                // 由槍身外側弧線繞過握把與護弓至滑套後鋸齒，避免手臂直切穿過槍身
-                float u = WeaponTransformHelper.snappyStep((p - 0.68f) / 0.08f);
-                x = Mth.lerp(u, mwX, sgX) + offSide * 0.070f * WeaponTransformHelper.bell(u, 0.48f, 0.48f);
-                y = Mth.lerp(u, mwY, sg.y());
-                z = Mth.lerp(u, mwZ, sg.z());
-            } else if (p < 0.80f) {
-                // 滑套鋸齒捏緊停頓（~45ms Pinch Hold）
-                x = sgX; y = sg.y(); z = sg.z();
-            } else if (p < 0.89f) {
-                float pull = WeaponTransformHelper.bell(p, 0.845f, 0.045f) * 0.110f;
-                x = sgX;
-                y = sg.y() - pull * 0.08f;
-                z = sg.z() + pull;
-            } else {
-                float u = WeaponTransformHelper.smooth((p - 0.89f) / 0.11f);
-                x = Mth.lerp(u, sgX, hp.x() * mainSide) + offSide * 0.045f * WeaponTransformHelper.bell(u, 0.45f, 0.45f);
-                y = Mth.lerp(u, sg.y(), hp.y());
-                z = Mth.lerp(u, sg.z(), hp.z());
-            }
+            float u = WeaponTransformHelper.smooth((p - 0.72f) / 0.28f);
+            x = Mth.lerp(u, mwX, hp.x() * mainSide);
+            y = Mth.lerp(u, mwY, hp.y());
+            z = Mth.lerp(u, mwZ, hp.z());
         }
 
         Vector3f palm = new Vector3f(x, y, z);
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
-            palm, new WeaponDefinition.Vec3f(0.0f, 0.0f, 8.0f), shoulderOrigin, offSide);
+            palm, new WeaponDefinition.Vec3f(0.0f, 0.0f, 6.0f), shoulderOrigin, offSide);
 
         if (showMag) {
-            String modelId = useEmptyMagModel ? sockets.emptyMagItemId() : sockets.magItemId();
+            String modelId = sockets.magItemId();
             if (modelId == null || modelId.isBlank()) {
-                modelId = useEmptyMagModel ? "glock_17_mag_empty" : "glock_17_mag";
+                modelId = "glock_17_mag";
             }
             ItemStack magStack = resolvePureModelStack(modelId);
             gunOriginPose.pushPose();
-            gunOriginPose.translate(palm.x, palm.y + 0.045f, palm.z - 0.02f);
+            gunOriginPose.translate(palm.x, palm.y + 0.055f, palm.z - 0.018f);
             gunOriginPose.rotate(Axis.XP.rotationDegrees(-22.5f));
-            gunOriginPose.scale(0.55f, 0.55f, 0.55f);
+            gunOriginPose.scale(0.58f, 0.58f, 0.58f);
             PgClientCompat.submitLivingItem(magStack, ItemDisplayContext.FIXED, player, gunOriginPose, collector, light);
             gunOriginPose.popPose();
         }
@@ -615,7 +550,7 @@ public final class ClientGunAnim {
         if (axis.lengthSquared() < 1e-5f) axis.set(0.0f, 0.0f, -1.0f);
         else axis.normalize();
 
-        Vector3f up = new Vector3f(armSide * 0.52f, 0.85f, 0.10f);
+        Vector3f up = new Vector3f(armSide * 0.26f, 0.94f, 0.14f);
         up.sub(new Vector3f(axis).mul(up.dot(axis)));
         if (up.lengthSquared() < 1e-5f) up.set(0.0f, 1.0f, 0.0f);
         else up.normalize();

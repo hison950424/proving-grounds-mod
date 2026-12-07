@@ -74,7 +74,8 @@ public final class WeaponTransformHelper {
         float slideBackZ,
         float movePhase,
         float moveSpeed,
-        float sprintBlend
+        float sprintBlend,
+        float shotRollDeg
     ) {
         public FirstPersonMotionState(
             float side,
@@ -97,7 +98,34 @@ public final class WeaponTransformHelper {
             this(side, reloading, reloadProgress, emptyReload, cycling, cycleProgress, isBolt,
                 drawProgress, drawNonBlockingBlend, cantedSmooth, cantedAngleDeg,
                 adsProgress, adsEyeOffset, recoilSec, recoilDamping, slideBackZ,
-                0.0f, 0.0f, 0.0f);
+                0.0f, 0.0f, 0.0f, 0.0f);
+        }
+
+        public FirstPersonMotionState(
+            float side,
+            boolean reloading,
+            float reloadProgress,
+            boolean emptyReload,
+            boolean cycling,
+            float cycleProgress,
+            boolean isBolt,
+            float drawProgress,
+            float drawNonBlockingBlend,
+            float cantedSmooth,
+            float cantedAngleDeg,
+            float adsProgress,
+            WeaponDefinition.Vec3f adsEyeOffset,
+            float recoilSec,
+            float recoilDamping,
+            float slideBackZ,
+            float movePhase,
+            float moveSpeed,
+            float sprintBlend
+        ) {
+            this(side, reloading, reloadProgress, emptyReload, cycling, cycleProgress, isBolt,
+                drawProgress, drawNonBlockingBlend, cantedSmooth, cantedAngleDeg,
+                adsProgress, adsEyeOffset, recoilSec, recoilDamping, slideBackZ,
+                movePhase, moveSpeed, sprintBlend, 0.0f);
         }
     }
 
@@ -226,23 +254,22 @@ public final class WeaponTransformHelper {
         if (s.reloading()) {
             float p = s.reloadProgress();
             boolean empty = s.emptyReload();
-            // 分段式機械操作節奏：克制且精準的側傾角度，避免空倉拉滑套時槍身斜插穿模手臂；新增「彈匣拍擊」二次衝擊波
-            float env = snappyStep(p / 0.10f) * smooth((1.0f - p) / 0.12f);
-            float rackLevel = empty ? smooth((p - 0.64f) / 0.08f) * (1.0f - smooth((p - 0.89f) / 0.09f)) : 0.0f;
-            float cantAtten = 1.0f - 0.42f * rackLevel;
-            float magDropLift = bell(p, 0.17f, 0.10f) * 6.5f;
-            float seatImpulse = bell(p, empty ? 0.54f : 0.62f, 0.045f) * 0.028f;
-            float magSlapImpulse = bell(p, empty ? 0.64f : 0.72f, 0.045f) * 0.046f;
-            float slidePull = empty ? bell(p, 0.81f, 0.055f) * 0.024f : 0.0f;
-            float slideSlap = empty ? bell(p, 0.87f, 0.045f) * 0.040f : 0.0f;
+            // TACZ 級三段獨立換彈關鍵幀：
+            //   1. 0%~30% 槍身向右上微舉並向左側翻 ~38°（清晰露出右側滑套與拋殼窗）
+            //   2. 30%~72% 槍身保持側舉並於新彈匣推進瞬間下迎，於 p=0.64 觸發清脆向上卡榫頓挫
+            //   3. 72%~100% 空倉時於拇指撥釋 (p=0.80) 瞬間前衝頓挫並平順回正
+            float raiseEnv = snappyStep(p / 0.16f) * smooth((1.0f - p) / 0.14f);
+            float meetDip = bell(p, 0.54f, 0.10f) * -0.014f;
+            float seatImpulse = bell(p, 0.64f, 0.05f) * 0.044f;
+            float slideReleaseKick = empty ? bell(p, 0.80f, 0.045f) * 0.040f : 0.0f;
             t.translate(
-                side * (-0.078f * env - magDropLift * 0.0012f),
-                -0.036f * env + seatImpulse + magSlapImpulse + magDropLift * 0.0012f - slideSlap * 0.35f,
-                0.040f * env + slidePull + slideSlap
+                side * (0.055f * raiseEnv),
+                0.045f * raiseEnv + meetDip + seatImpulse - slideReleaseKick * 0.30f,
+                -0.035f * raiseEnv + slideReleaseKick * 0.75f
             );
-            t.rotateY(side * (14.5f * env * cantAtten + magDropLift * 0.25f));
-            t.rotateZ(side * (-16.5f * env * cantAtten - magDropLift * 0.40f));
-            t.rotateX(7.5f * env + seatImpulse * 95.0f + magSlapImpulse * 145.0f + slideSlap * 140.0f - slidePull * 65.0f);
+            t.rotateY(side * (18.0f * raiseEnv));
+            t.rotateZ(side * (38.0f * raiseEnv));
+            t.rotateX(14.0f * raiseEnv + seatImpulse * 130.0f + slideReleaseKick * 110.0f);
             return;
         }
 
@@ -280,6 +307,14 @@ public final class WeaponTransformHelper {
             float swRoll = Mth.sin(s.movePhase()) * 1.9f * walkAmp;
             t.translate(side * swX, swY, 0.0f);
             t.rotateZ(side * swRoll);
+        } else if (adsStabilize > 0.005f) {
+            // 腰射靜止極細微呼吸起伏（ADS 開鏡時 adsStabilize -> 0 完全鎖定零晃動）
+            float stillBlend = (1.0f - Mth.clamp(s.moveSpeed() * 4.0f, 0.0f, 1.0f)) * adsStabilize;
+            if (stillBlend > 0.005f) {
+                float breath = Mth.sin(s.movePhase() * 0.44f);
+                t.translate(0.0f, breath * 0.0042f * stillBlend, 0.0f);
+                t.rotateX(breath * 0.35f * stillBlend);
+            }
         }
 
         // 1. 帥氣戰術拔槍連貫動作（Tactical Draw Flick，Non-Blocking：開鏡或開火瞬間立即平滑衰減退讓）
@@ -317,7 +352,7 @@ public final class WeaponTransformHelper {
             t.translate(side * (baseX * ads), baseY * ads, baseZ * ads);
         }
 
-        // 4. 開火剛性後座＋阻尼回正
+        // 4. 開火剛性後座＋阻尼回正＋每發 ±1.2° 隨機橫向滾轉 (Roll)
         float sec = s.recoilSec();
         if (sec >= 0.0f && sec < 0.24f) {
             float attack = Mth.clamp(sec / 0.018f, 0.0f, 1.0f);
@@ -327,7 +362,7 @@ public final class WeaponTransformHelper {
                 float kScale = ads > 0.4f ? 0.68f : 1.0f;
                 t.translate(side * (-0.006f * kick * kScale), 0.018f * kick * kScale, s.slideBackZ() * 0.85f * kick * kScale);
                 t.rotateX(7.4f * kick * kScale);
-                t.rotateZ(side * -2.6f * kick * kScale);
+                t.rotateZ(side * (-2.6f * kick * kScale) + s.shotRollDeg() * kick);
             }
         }
     }

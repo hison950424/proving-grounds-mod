@@ -317,4 +317,61 @@ class V052MasterTemplateTest {
         }
         assertEquals(AirStrafePhysics.BASE_AIR_RUN_SPEED, Math.hypot(landed.x, landed.z), 0.01);
     }
+
+    @Test
+    void v0528TaczReloadCantIdleBreathingAndShotRollWorkCleanly() {
+        WeaponTransformHelper.FirstPersonDisplayTransform disp = WeaponTransformHelper.resolveDisplayTransform("glock_17");
+        WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.170f, 0.035f);
+
+        // 1. TACZ 換彈：0%~30% 向左翻轉 ~38° 露出拋殼窗並微舉
+        WeaponTransformHelper.FirstPersonMotionState reloadMid = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, true, 0.25f, true, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 1.0f, 18f, 0.06f
+        );
+        Matrix4f reloadMat = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, reloadMid);
+        Vector3f localXWorld = reloadMat.transformDirection(new Vector3f(1, 0, 0), new Vector3f());
+        // +X 右側應明顯朝 +Y 抬起（sin(38°) ≈ 0.615），確保拋殼窗面朝視角方向
+        assertTrue(localXWorld.y > 0.48f, "TACZ reload must cant gun left (~38 deg) exposing right-side port, y=" + localXWorld.y);
+
+        // 2. 腰射靜止呼吸微動存在，且 ADS 開鏡維持完全零晃動鎖定
+        WeaponTransformHelper.FirstPersonMotionState hipBreathA = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 1.0f, 18f, 0.06f, (float) (-Math.PI / 0.88), 0.0f, 0.0f, 0.0f
+        );
+        WeaponTransformHelper.FirstPersonMotionState hipBreathB = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 1.0f, 18f, 0.06f, (float) (Math.PI / 0.88), 0.0f, 0.0f, 0.0f
+        );
+        float yA = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hipBreathA).getTranslation(new Vector3f()).y;
+        float yB = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hipBreathB).getTranslation(new Vector3f()).y;
+        assertTrue(Math.abs(yB - yA) > 0.004f, "Hip idle breathing must animate subtly over time, diff=" + Math.abs(yB - yA));
+
+        WeaponTransformHelper.FirstPersonMotionState adsA = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 1.0f, eye, 1.0f, 18f, 0.06f, 0.0f, 0.0f, 0.0f, 0.0f
+        );
+        WeaponTransformHelper.FirstPersonMotionState adsB = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 1.0f, eye, 1.0f, 18f, 0.06f, 3.5f, 0.0f, 0.0f, 0.0f
+        );
+        assertEquals(
+            WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, adsA).getTranslation(new Vector3f()).y,
+            WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, adsB).getTranslation(new Vector3f()).y,
+            1e-5f,
+            "ADS must completely freeze breathing motion"
+        );
+
+        // 3. 連射 ±1.2° 隨機滾轉確實在開火後座矩陣產生差異
+        WeaponTransformHelper.FirstPersonMotionState rollPos = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 0.018f, 18f, 0.06f, 0f, 0f, 0f, 1.2f
+        );
+        WeaponTransformHelper.FirstPersonMotionState rollNeg = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 0.018f, 18f, 0.06f, 0f, 0f, 0f, -1.2f
+        );
+        Vector3f dirPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, rollPos).transformDirection(new Vector3f(1, 0, 0), new Vector3f());
+        Vector3f dirNeg = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, rollNeg).transformDirection(new Vector3f(1, 0, 0), new Vector3f());
+        assertTrue(Math.abs(dirPos.y - dirNeg.y) > 0.03f, "Per-shot random roll must visibly tilt recoil roll");
+    }
 }
