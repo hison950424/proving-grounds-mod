@@ -50,7 +50,15 @@ public final class PgReloadManager {
 
     public static ReloadPlan decideReload(int currentAmmo, int maxMagazine, int reserveAvailable,
                                           boolean chambered, int tacticalReloadTicks, int emptyReloadTicks) {
-        if (maxMagazine <= 0 || reserveAvailable <= 0 || currentAmmo >= maxMagazine) {
+        return decideReload(currentAmmo, maxMagazine, reserveAvailable, chambered, false,
+            tacticalReloadTicks, emptyReloadTicks);
+    }
+
+    public static ReloadPlan decideReload(int currentAmmo, int maxMagazine, int reserveAvailable,
+                                          boolean chambered, boolean infiniteAmmo,
+                                          int tacticalReloadTicks, int emptyReloadTicks) {
+        int effReserve = infiniteAmmo ? maxMagazine : reserveAvailable;
+        if (maxMagazine <= 0 || effReserve <= 0 || currentAmmo >= maxMagazine) {
             return new ReloadPlan(false, false, 0, 0);
         }
         int clampedAmmo = Math.max(0, currentAmmo);
@@ -60,10 +68,22 @@ public final class PgReloadManager {
     }
 
     public static ReloadFillResult computeReloadFill(int currentAmmo, int maxMagazine, int reserveAvailable) {
+        return computeReloadFill(currentAmmo, maxMagazine, reserveAvailable, false);
+    }
+
+    public static ReloadFillResult computeReloadFill(int currentAmmo, int maxMagazine, int reserveAvailable,
+                                                     boolean infiniteAmmo) {
         int clampedAmmo = Math.max(0, Math.min(maxMagazine, currentAmmo));
         int need = Math.max(0, maxMagazine - clampedAmmo);
+        if (infiniteAmmo) {
+            return new ReloadFillResult(clampedAmmo + need, 0);
+        }
         int consume = Math.min(need, Math.max(0, reserveAvailable));
         return new ReloadFillResult(clampedAmmo + consume, consume);
+    }
+
+    public static boolean isInfiniteReserve(@Nullable net.minecraft.world.entity.player.Player player) {
+        return player != null && (player.isCreative() || player.hasInfiniteMaterials());
     }
 
     // ── 伺服器換彈觸發、Tick 與中斷保護 ──────────────────────────────────────
@@ -81,10 +101,12 @@ public final class PgReloadManager {
 
         int currentAmmo = GunDataHelper.getAmmoCount(held);
         int maxMag = GunDataHelper.getMaxMagazine(held);
-        int reserve = countReserveAmmo(player.getInventory(), def.ammoType());
+        boolean infinite = isInfiniteReserve(player);
+        int reserve = infinite ? maxMag : countReserveAmmo(player.getInventory(), def.ammoType());
         boolean chambered = GunDataHelper.isChambered(held);
 
-        ReloadPlan plan = decideReload(currentAmmo, maxMag, reserve, chambered, def.tacticalReloadTicks(), def.emptyReloadTicks());
+        ReloadPlan plan = decideReload(currentAmmo, maxMag, reserve, chambered, infinite,
+            def.tacticalReloadTicks(), def.emptyReloadTicks());
         if (!plan.allowed()) return false;
 
         String gunId = GunDataHelper.getGunId(held);
@@ -161,13 +183,16 @@ public final class PgReloadManager {
         }
 
         // 空倉換彈於約 65%（剩餘 <= 35%）先插入彈匣（不預先上膛），模擬完整彈匣裝填後才拉滑套；中途切槍將觸發防取消補拉滑套！
+        boolean infinite = isInfiniteReserve(player);
         int magInsertRem = Math.max(1, (total * 35) / 100);
         if (empty && rem == magInsertRem && GunDataHelper.getAmmoCount(held) == 0) {
             int maxMag = GunDataHelper.getMaxMagazine(held);
-            int avail = countReserveAmmo(player.getInventory(), def.ammoType());
-            ReloadFillResult partialFill = computeReloadFill(0, maxMag, avail);
-            if (partialFill.consumedReserve() > 0) {
+            int avail = infinite ? maxMag : countReserveAmmo(player.getInventory(), def.ammoType());
+            ReloadFillResult partialFill = computeReloadFill(0, maxMag, avail, infinite);
+            if (partialFill.consumedReserve() > 0 && !infinite) {
                 consumeReserveAmmo(player.getInventory(), def.ammoType(), partialFill.consumedReserve());
+            }
+            if (partialFill.newAmmo() > 0) {
                 GunDataHelper.setAmmoPreserveChamber(held, partialFill.newAmmo());
             }
         }
@@ -184,10 +209,12 @@ public final class PgReloadManager {
         int maxMag = GunDataHelper.getMaxMagazine(held);
         int cur = GunDataHelper.getAmmoCount(held);
         if (cur < maxMag) {
-            int avail = countReserveAmmo(player.getInventory(), def.ammoType());
-            ReloadFillResult res = computeReloadFill(cur, maxMag, avail);
-            if (res.consumedReserve() > 0) {
+            int avail = infinite ? maxMag : countReserveAmmo(player.getInventory(), def.ammoType());
+            ReloadFillResult res = computeReloadFill(cur, maxMag, avail, infinite);
+            if (res.consumedReserve() > 0 && !infinite) {
                 consumeReserveAmmo(player.getInventory(), def.ammoType(), res.consumedReserve());
+            }
+            if (res.newAmmo() > cur) {
                 GunDataHelper.setAmmoPreserveChamber(held, res.newAmmo());
             }
         }

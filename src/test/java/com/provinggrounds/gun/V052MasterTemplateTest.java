@@ -53,6 +53,28 @@ class V052MasterTemplateTest {
         assertEquals(glock.sockets(), decoded.sockets());
         assertEquals(glock.animationProfile(), decoded.animationProfile());
         assertEquals(glock.ballisticsProfile(), decoded.ballisticsProfile());
+
+        // v0.52.2 HandGripAnchor & 前握把配件動態換姿覆寫驗證
+        assertEquals(WeaponDefinition.HandGripPreset.PISTOL_GRIP, glock.sockets().mainHandGrip().preset());
+        assertEquals(WeaponDefinition.HandGripPreset.PISTOL_SUPPORT, glock.sockets().offHandHold().preset());
+
+        AttachmentDefinition vert = GunDefinitionRegistry.parseAttachmentJson("vertical_grip",
+            JsonParser.parseString(Files.readString(RES.resolve("data/provinggrounds/attachments/vertical_grip.json"))).getAsJsonObject());
+        assertNotNull(vert.offHandOverride());
+        assertEquals(WeaponDefinition.HandGripPreset.VERTICAL_GRIP, vert.offHandOverride().preset());
+        FriendlyByteBuf abuf = new FriendlyByteBuf(Unpooled.buffer());
+        vert.toBuffer(abuf);
+        AttachmentDefinition decodedVert = AttachmentDefinition.fromBuffer(abuf);
+        assertEquals(vert.offHandOverride(), decodedVert.offHandOverride());
+        assertEquals(vert.offHandOverride(), glock.resolveOffHandAnchor(List.of(vert)));
+        assertEquals(glock.sockets().offHandHold(), glock.resolveOffHandAnchor(List.of()));
+
+        // v0.52.2 創造模式無限備彈驗證（背包 0 備彈仍可滿匣換彈且消耗為 0）
+        var creativePlan = PgReloadManager.decideReload(4, 17, 0, true, true, 26, 38);
+        assertTrue(creativePlan.allowed() && !creativePlan.emptyReload());
+        var creativeFill = PgReloadManager.computeReloadFill(4, 17, 0, true);
+        assertEquals(17, creativeFill.newAmmo());
+        assertEquals(0, creativeFill.consumedReserve());
     }
 
     @Test

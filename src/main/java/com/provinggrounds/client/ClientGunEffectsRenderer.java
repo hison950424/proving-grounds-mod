@@ -9,7 +9,7 @@ import com.provinggrounds.gun.GunDefinitionRegistry;
 import com.provinggrounds.gun.WeaponCategory;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.network.S2CBulletTracePacket;
-import com.provinggrounds.registry.PGBlocks;
+import com.provinggrounds.network.S2CImpactDecalPacket;
 import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.ui.ClientGunAnim;
 import com.provinggrounds.ui.CuboidRenderUtil;
@@ -39,27 +39,35 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import org.joml.Matrix4f;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: ClientGunEffectsRenderer.java
- * 目的: 計畫書 v0.52.0 (11-14) 客戶端槍械 3D 實景物理特效核心：
+ * 目的: 計畫書 v0.52.2 客戶端槍械 3D 實景物理特效核心：
  *   1. 立體星芒槍口火光（Muzzle Flash）：純 3D 多邊形十字星芒，消音器自動縮減為淡煙。
  *   2. 槍管積熱分級煙霧（Barrel Heat Wisps）：超過 0.35 冒淡淡細煙、超過 0.70 冒濃密過熱蒸氣。
- *   3. 3D 物理拋殼（shell_9mm）：依左右手對稱方向與 ejection_vel 拋出空心黃銅彈殼，具重力、旋轉、方塊彈跳與銅殼落地清脆音效，停留 6 秒後淡出。
- *   4. WYSIWYG 長條方柱型曳光軌跡（Rectangular Tracer Ribbon）：依伺服器實彈起點、初速向量、空氣阻力與重力曲率同步步進，呈現真實拋物線曳光。
+ *   3. 3D 物理拋殼（shell_9mm）：依左右手對稱方向與 ejection_vel 拋出空心黃銅彈殼，具重力、旋轉、方塊彈跳與銅殼落地音效，停留 6 秒後淡出。
+ *   4. WYSIWYG 單向往前延伸曳光軌跡（Clamped Tail）：起點緊扣真實槍管末端（支援 ADS／28°側傾／左右手鏡像），尾端絕不倒退穿透槍身與鏡頭。
+ *   5. 高溫冷卻漸變彈孔貼花（Thermal Impact Decals，環形池上限 128）：僅於未穿透實心方塊表面生成（0~1.2s 高溫橘紅 -> 1.2~3.5s 冷卻焦黑 -> 15s 淡出）。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGunEffectsRenderer {
 
     private static final int MAX_SHELLS = 72;
     private static final int MAX_TRACERS = 96;
-    private static final long FLASH_DURATION_NS = 55_000_000L; // 2 幀星芒火光
+    private static final int MAX_DECALS = 128;
+    private static final long FLASH_DURATION_NS = 55_000_000L;
     private static final long SHELL_LIFETIME_MS = 6_000L;
+    private static final long DECAL_LIFETIME_MS = 15_000L;
     private static final Random RNG = new Random();
+
+    private static final Map<String, ItemStack> SHELL_STACK_CACHE = new ConcurrentHashMap<>();
 
     private static final class MuzzleFlashFx {
         final Vec3 pos;
@@ -106,6 +114,7 @@ public final class ClientGunEffectsRenderer {
     }
 
     private static final class BulletTracer {
+        final Vec3 muzzleAnchor;
         Vec3 visualOffset;
         Vec3 pos;
         Vec3 prevPos;
@@ -120,6 +129,7 @@ public final class ClientGunEffectsRenderer {
 
         BulletTracer(Vec3 visualStart, Vec3 serverOrigin, Vec3 initialVel,
                      double gravity, double airDrag, int colorRgb, float length, float width) {
+            this.muzzleAnchor = visualStart;
             this.visualOffset = visualStart.subtract(serverOrigin);
             this.pos = serverOrigin;
             this.prevPos = serverOrigin;
@@ -132,14 +142,41 @@ public final class ClientGunEffectsRenderer {
         }
     }
 
+    private static final class ImpactDecal {
+        final Vec3 pos;
+        final Vec3 normal;
+        final Vec3 uAxis;
+        final Vec3 vAxis;
+        final long spawnMs;
+        final float radius;
+
+        ImpactDecal(Vec3 hitPos, Vec3 normal) {
+            Vec3 n = normal.lengthSqr() > 1e-6 ? normal.normalize() : new Vec3(0, 1, 0);
+            // 沿法線外推 0.003f 防止 Z-Fighting 閃爍
+            this.pos = hitPos.add(n.scale(0.003));
+            this.normal = n;
+            Vec3 ref = Math.abs(n.y) > 0.92 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+            Vec3 baseU = ref.cross(n).normalize();
+            Vec3 baseV = n.cross(baseU).normalize(); // 保證 (baseU × baseV) == +normal
+            double roll = RNG.nextDouble() * Math.PI * 2.0;
+            double c = Math.cos(roll);
+            double s = Math.sin(roll);
+            this.uAxis = baseU.scale(c).add(baseV.scale(s));
+            this.vAxis = baseV.scale(c).subtract(baseU.scale(s));
+            this.spawnMs = System.currentTimeMillis();
+            this.radius = 0.036f + RNG.nextFloat() * 0.012f;
+        }
+    }
+
     private static final List<MuzzleFlashFx> FLASHES = new ArrayList<>();
     private static final List<EjectedShell> SHELLS = new ArrayList<>();
     private static final List<BulletTracer> TRACERS = new ArrayList<>();
+    private static final ArrayDeque<ImpactDecal> DECALS = new ArrayDeque<>(MAX_DECALS + 4);
     private static long lastHeatSmokeTickMs;
 
     private ClientGunEffectsRenderer() {}
 
-    /** 本機開火瞬間立即觸發槍口 3D 星芒火光（與伺服器彈道封包零延遲銜接）。 */
+    /** 本機開火瞬間立即觸發槍口 3D 星芒火光。 */
     public static void onLocalMuzzleTrigger(Player player, WeaponDefinition def, boolean suppressed) {
         Minecraft mc = Minecraft.getInstance();
         if (player == null || mc.level == null) return;
@@ -156,7 +193,22 @@ public final class ClientGunEffectsRenderer {
         }
     }
 
-    /** 收到伺服器精準彈道向量後，生成 WYSIWYG 長條方柱曳光、3D 物理彈殼與遠距射手火光。 */
+    /** 收到伺服器實體方塊命中封包（未穿透停止），寫入 128 上限環形彈孔緩衝池。 */
+    public static void onServerImpactDecal(S2CImpactDecalPacket pkt) {
+        if (Minecraft.getInstance().level == null) return;
+        ImpactDecal decal = new ImpactDecal(
+            new Vec3(pkt.hitX(), pkt.hitY(), pkt.hitZ()),
+            new Vec3(pkt.normalX(), pkt.normalY(), pkt.normalZ())
+        );
+        synchronized (DECALS) {
+            while (DECALS.size() >= MAX_DECALS) {
+                DECALS.removeFirst();
+            }
+            DECALS.addLast(decal);
+        }
+    }
+
+    /** 收到伺服器精準彈道向量後，生成對齊槍口起點之單向往前曳光、3D 物理彈殼與遠距射手火光。 */
     public static void onServerBulletTrace(S2CBulletTracePacket pkt) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
@@ -190,7 +242,6 @@ public final class ClientGunEffectsRenderer {
             }
         }
 
-        // 1. WYSIWYG 曳光方柱
         Vec3 serverOrigin = new Vec3(pkt.originX(), pkt.originY(), pkt.originZ());
         Vec3 initialVel = new Vec3(pkt.velX(), pkt.velY(), pkt.velZ());
         synchronized (TRACERS) {
@@ -202,7 +253,6 @@ public final class ClientGunEffectsRenderer {
             ));
         }
 
-        // 2. 僅在首發彈丸觸發單枚 3D 退殼（霰彈槍多彈丸不重複退多顆殼）
         if (pkt.firstPellet() && shooterEnt instanceof Player sp) {
             Vec3 ejectPos = ClientGunAnim.computeWorldSocket(sp, sockets.ejectionPos(), 1.0f, firstPersonLocal);
             float side = ClientGunAnim.mainHandSide(sp);
@@ -223,8 +273,6 @@ public final class ClientGunEffectsRenderer {
         }
     }
 
-    private static final java.util.Map<String, ItemStack> SHELL_STACK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-
     private static ItemStack resolveShellStack(String shellId) {
         String idStr = (shellId != null && !shellId.isBlank()) ? shellId : "shell_9mm";
         return SHELL_STACK_CACHE.computeIfAbsent(idStr, key -> {
@@ -243,14 +291,19 @@ public final class ClientGunEffectsRenderer {
             synchronized (FLASHES) { FLASHES.clear(); }
             synchronized (SHELLS) { SHELLS.clear(); }
             synchronized (TRACERS) { TRACERS.clear(); }
+            synchronized (DECALS) { DECALS.clear(); }
             return;
         }
 
-        // 1. 槍管積熱煙霧（Heat Wisps）：僅本機持槍玩家依 DataComponent 餘熱分級冒煙
         tickHeatWisps(mc, level);
 
-        // 2. 更新 3D 物理彈殼位置、重力與方塊彈跳
         long nowMs = System.currentTimeMillis();
+        synchronized (DECALS) {
+            while (!DECALS.isEmpty() && (nowMs - DECALS.peekFirst().spawnMs) >= DECAL_LIFETIME_MS) {
+                DECALS.removeFirst();
+            }
+        }
+
         synchronized (SHELLS) {
             Iterator<EjectedShell> it = SHELLS.iterator();
             while (it.hasNext()) {
@@ -292,7 +345,6 @@ public final class ClientGunEffectsRenderer {
             }
         }
 
-        // 3. 步進曳光彈道（與伺服器 4 子步長、空氣阻力及重力公式完全一致）
         double dt = 0.25;
         synchronized (TRACERS) {
             Iterator<BulletTracer> it = TRACERS.iterator();
@@ -361,7 +413,6 @@ public final class ClientGunEffectsRenderer {
         Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
         PoseStack ps = event.getPoseStack();
 
-        // 1. 繪製 3D 物理彈殼（使用 128x128 中空黃銅 shell_9mm 模型，停留最後 1 秒縮小淡出）
         long nowMs = System.currentTimeMillis();
         List<EjectedShell> shellSnap;
         synchronized (SHELLS) {
@@ -386,7 +437,6 @@ public final class ClientGunEffectsRenderer {
             }
         }
 
-        // 2. 繪製長條方柱型曳光軌跡 + 3D 星芒槍口火光
         List<BulletTracer> tracerSnap;
         synchronized (TRACERS) {
             tracerSnap = new ArrayList<>(TRACERS);
@@ -397,12 +447,19 @@ public final class ClientGunEffectsRenderer {
             FLASHES.removeIf(f -> nowNs >= f.expireNs);
             flashSnap = new ArrayList<>(FLASHES);
         }
-        if (tracerSnap.isEmpty() && flashSnap.isEmpty()) return;
+        List<ImpactDecal> decalSnap;
+        synchronized (DECALS) {
+            decalSnap = new ArrayList<>(DECALS);
+        }
+        if (tracerSnap.isEmpty() && flashSnap.isEmpty() && decalSnap.isEmpty()) return;
 
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
         event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.debugQuads(), (pose, vc) -> {
             Matrix4f m = pose.pose();
+            for (ImpactDecal d : decalSnap) {
+                renderThermalDecal(vc, m, d, nowMs);
+            }
             for (BulletTracer t : tracerSnap) {
                 renderTracerRibbon(vc, m, t, pt);
             }
@@ -413,11 +470,70 @@ public final class ClientGunEffectsRenderer {
         ps.popPose();
     }
 
-    /** 繪製發光長條矩型方柱（Oriented Rectangular Prism Ribbon）。 */
+    /** 繪製高溫冷卻漸變彈孔貼花（0~1.2s 高溫亮橘紅 -> 1.2~3.5s 漸變焦黑 -> 13~15s 淡出）。 */
+    private static void renderThermalDecal(VertexConsumer vc, Matrix4f m, ImpactDecal d, long nowMs) {
+        float ageSec = Math.max(0.0f, (nowMs - d.spawnMs) / 1000.0f);
+        if (ageSec >= 15.0f) return;
+
+        float fadeAlpha = ageSec <= 13.0f ? 1.0f : Mth.clamp(1.0f - (ageSec - 13.0f) / 2.0f, 0.0f, 1.0f);
+        if (fadeAlpha <= 0.02f) return;
+
+        Vec3 u = d.uAxis;
+        Vec3 v = d.vAxis;
+        Vec3 nLift1 = d.normal.scale(0.0005);
+        Vec3 nLift2 = d.normal.scale(0.0010);
+
+        // 1. 外圈焦黑撞擊環＋十字放射細裂紋
+        float rOuter = d.radius;
+        addSurfaceQuad(vc, m, d.pos, u.scale(rOuter), v.scale(rOuter),
+            0.09f, 0.08f, 0.08f, 0.85f * fadeAlpha);
+        // 兩條放射裂紋條
+        addSurfaceQuad(vc, m, d.pos.add(nLift1), u.scale(rOuter * 1.45), v.scale(rOuter * 0.16),
+            0.06f, 0.06f, 0.06f, 0.72f * fadeAlpha);
+        addSurfaceQuad(vc, m, d.pos.add(nLift1), u.scale(rOuter * 0.16), v.scale(rOuter * 1.45),
+            0.06f, 0.06f, 0.06f, 0.72f * fadeAlpha);
+
+        // 2. 中心高溫餘燼 -> 深焦黑弾坑動態色階漸變
+        float rInner = rOuter * 0.56f;
+        float heatR, heatG, heatB;
+        if (ageSec < 1.2f) {
+            float t = ageSec / 1.2f;
+            heatR = Mth.lerp(t, 1.0f, 0.96f);
+            heatG = Mth.lerp(t, 0.52f, 0.28f);
+            heatB = Mth.lerp(t, 0.10f, 0.04f);
+        } else if (ageSec < 3.5f) {
+            float t = (ageSec - 1.2f) / 2.3f;
+            float cool = t * t;
+            heatR = Mth.lerp(cool, 0.96f, 0.05f);
+            heatG = Mth.lerp(cool, 0.28f, 0.04f);
+            heatB = Mth.lerp(cool, 0.04f, 0.04f);
+        } else {
+            heatR = 0.04f;
+            heatG = 0.04f;
+            heatB = 0.05f;
+        }
+        addSurfaceQuad(vc, m, d.pos.add(nLift2), u.scale(rInner), v.scale(rInner),
+            heatR, heatG, heatB, 0.96f * fadeAlpha);
+    }
+
+    private static void addSurfaceQuad(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 u, Vec3 v,
+                                       float r, float g, float b, float a) {
+        Vec3 p0 = c.subtract(u).subtract(v);
+        Vec3 p1 = c.add(u).subtract(v);
+        Vec3 p2 = c.add(u).add(v);
+        Vec3 p3 = c.subtract(u).add(v);
+        addQuad(vc, m, p0, p1, p2, p3, r, g, b, a);
+    }
+
+    /** 繪製發光長條矩型方柱，尾端嚴格截斷於 max(槍口起點距離, 當前飛行距離 - 光條長度)，絕不向後穿透槍身。 */
     private static void renderTracerRibbon(VertexConsumer vc, Matrix4f m, BulletTracer t, float pt) {
         Vec3 head = t.prevPos.lerp(t.pos, pt).add(t.visualOffset);
         Vec3 dir = t.vel.lengthSqr() > 1e-6 ? t.vel.normalize() : new Vec3(0, 0, 1);
-        Vec3 tail = head.subtract(dir.scale(t.length));
+
+        double forwardDist = head.subtract(t.muzzleAnchor).dot(dir);
+        if (forwardDist <= 0.03) return;
+        double clampedLen = Math.min(t.length, forwardDist);
+        Vec3 tail = head.subtract(dir.scale(clampedLen));
 
         Vec3 upRef = Math.abs(dir.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
         Vec3 u = dir.cross(upRef).normalize().scale(t.width * 0.5);
@@ -440,7 +556,6 @@ public final class ClientGunEffectsRenderer {
 
         double rPetal = (0.14 + 0.08 * lifeFrac) * f.scale;
         double wPetal = 0.028 * f.scale;
-        // 四向放射星芒片
         for (int i = 0; i < 4; i++) {
             double ang = f.rollRad + i * (Math.PI / 4.0);
             Vec3 arm = rx.scale(Math.cos(ang)).add(ry.scale(Math.sin(ang)));
@@ -450,7 +565,6 @@ public final class ClientGunEffectsRenderer {
             addQuad(vc, m, a.subtract(perp), b.subtract(perp), b.add(perp), a.add(perp),
                 1.0f, 0.78f, 0.28f, 0.85f * lifeFrac);
         }
-        // 高亮白熱核心
         double core = 0.042 * f.scale;
         CuboidRenderUtil.addCuboidBox(vc, m,
             f.pos.x - core, f.pos.y - core, f.pos.z - core,

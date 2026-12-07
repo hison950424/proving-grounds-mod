@@ -6,5 +6,10 @@
   "spread_multiplier": 0.94,
   "recoil_multiplier": 0.8,
   "magazine_bonus": 0,
-  "sound_range_multiplier": 1.0
+  "sound_range_multiplier": 1.0,
+  "off_hand_override": {
+    "preset": "VERTICAL_GRIP",
+    "pos": [0.0, -0.225, -0.05],
+    "rot": [-10.0, 10.0, 82.0]
+  }
 }

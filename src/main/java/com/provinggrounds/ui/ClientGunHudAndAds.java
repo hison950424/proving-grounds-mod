@@ -268,10 +268,11 @@ public final class ClientGunHudAndAds {
         }
         gfx.text(font, name, x + 6, y + 4, textSoft, false);
 
-        // 僅當彈匣存量低於上限 10%（含 0 發）時，當前彈數才亮起警告紅光；其餘維持柔和白灰文字
+        // 僅當彈匣存量低於上限 10%（含 0 發）時，當前彈數才亮起警告紅光；創造模式備彈顯示 ∞
+        boolean infinite = player.isCreative() || player.hasInfiniteMaterials();
         boolean lowAmmo = ammo == 0 || (ammo * 10 < maxMag);
         String curStr = String.valueOf(ammo);
-        String resStr = " / " + reserve;
+        String resStr = infinite ? " / ∞" : (" / " + reserve);
         gfx.text(font, curStr, x + 6, y + 16, lowAmmo ? 0xFFFF3838 : textSoft, false);
         gfx.text(font, resStr, x + 6 + font.width(curStr), y + 16, textDim, false);
 

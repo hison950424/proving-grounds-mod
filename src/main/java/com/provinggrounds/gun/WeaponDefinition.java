@@ -50,13 +50,63 @@ public record WeaponDefinition(
         }
     }
 
+    /** 標準化雙手握姿預設（依武器類型／前握把配件自動切換手掌目標與手腕旋轉角）。 */
+    public enum HandGripPreset {
+        CUSTOM(new Vec3f(0.0f, -0.175f, 0.14f), new Vec3f(0.0f, 0.0f, 0.0f)),
+        PISTOL_GRIP(new Vec3f(0.008f, -0.178f, 0.165f), new Vec3f(-12.0f, 0.0f, 4.0f)),
+        PISTOL_SUPPORT(new Vec3f(-0.022f, -0.198f, 0.132f), new Vec3f(-8.0f, 18.0f, 24.0f)),
+        RIFLE_HANDGUARD(new Vec3f(-0.032f, -0.115f, -0.22f), new Vec3f(8.0f, 16.0f, 20.0f)),
+        VERTICAL_GRIP(new Vec3f(0.0f, -0.225f, -0.05f), new Vec3f(-10.0f, 10.0f, 82.0f)),
+        ANGLED_GRIP(new Vec3f(-0.015f, -0.195f, -0.04f), new Vec3f(16.0f, 14.0f, 45.0f));
+
+        public final Vec3f defaultPos;
+        public final Vec3f defaultRotDeg;
+
+        HandGripPreset(Vec3f defaultPos, Vec3f defaultRotDeg) {
+            this.defaultPos = defaultPos;
+            this.defaultRotDeg = defaultRotDeg;
+        }
+
+        public static HandGripPreset fromString(@Nullable String raw) {
+            if (raw == null || raw.isBlank()) return CUSTOM;
+            try {
+                return valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                return CUSTOM;
+            }
+        }
+    }
+
+    /** 手掌中心握持基準點（包含拳心三維座標 pos 與手腕三軸旋轉角 rotDeg）。 */
+    public record HandGripAnchor(Vec3f pos, Vec3f rotDeg, HandGripPreset preset) {
+        public HandGripAnchor {
+            preset = preset != null ? preset : HandGripPreset.CUSTOM;
+            pos = pos != null ? pos : preset.defaultPos;
+            rotDeg = rotDeg != null ? rotDeg : preset.defaultRotDeg;
+        }
+
+        public static HandGripAnchor ofPreset(HandGripPreset preset) {
+            return new HandGripAnchor(preset.defaultPos, preset.defaultRotDeg, preset);
+        }
+
+        public static HandGripAnchor read(FriendlyByteBuf buf) {
+            return new HandGripAnchor(Vec3f.read(buf), Vec3f.read(buf), buf.readEnum(HandGripPreset.class));
+        }
+
+        public void write(FriendlyByteBuf buf) {
+            pos.write(buf);
+            rotDeg.write(buf);
+            buf.writeEnum(preset);
+        }
+    }
+
     /** 單一模板武器掛載點（完全資料驅動，零槍枝硬編碼）。 */
     public record WeaponSockets(
         Vec3f muzzlePos,
         Vec3f ejectionPos,
         Vec3f ejectionVel,
-        Vec3f mainHandGrip,
-        Vec3f offHandHold,
+        HandGripAnchor mainHandGrip,
+        HandGripAnchor offHandHold,
         Vec3f adsEyeOffset,
         float cantedAngleDeg,
         String magItemId,
@@ -69,8 +119,10 @@ public record WeaponDefinition(
             Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.065f, -0.31f) : new Vec3f(0.0f, 0.085f, -0.62f);
             Vec3f ejectPos = pistol ? new Vec3f(0.042f, 0.072f, -0.03f) : new Vec3f(0.048f, 0.085f, -0.10f);
             Vec3f ejectVel = pistol ? new Vec3f(0.15f, 0.13f, 0.03f) : new Vec3f(0.18f, 0.14f, 0.04f);
-            Vec3f mainGrip = pistol ? new Vec3f(0.012f, -0.145f, 0.135f) : new Vec3f(0.018f, -0.14f, 0.15f);
-            Vec3f offHold = pistol ? new Vec3f(-0.022f, -0.165f, 0.085f) : new Vec3f(-0.03f, -0.10f, -0.18f);
+            HandGripAnchor mainGrip = pistol
+                ? HandGripAnchor.ofPreset(HandGripPreset.PISTOL_GRIP)
+                : new HandGripAnchor(new Vec3f(0.012f, -0.165f, 0.16f), new Vec3f(-10.0f, 0.0f, 4.0f), HandGripPreset.PISTOL_GRIP);
+            HandGripAnchor offHold = HandGripAnchor.ofPreset(pistol ? HandGripPreset.PISTOL_SUPPORT : HandGripPreset.RIFLE_HANDGUARD);
             Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
             return new WeaponSockets(
                 muzzle, ejectPos, ejectVel, mainGrip, offHold, adsEye, 28.0f,
@@ -81,7 +133,7 @@ public record WeaponDefinition(
         public static WeaponSockets read(FriendlyByteBuf buf) {
             return new WeaponSockets(
                 Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
-                Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
+                HandGripAnchor.read(buf), HandGripAnchor.read(buf), Vec3f.read(buf),
                 buf.readFloat(),
                 buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64)
             );
@@ -280,6 +332,18 @@ public record WeaponDefinition(
         if (slot == null || attachmentId == null || attachmentId.isBlank()) return false;
         List<String> list = allowedAttachments.get(slot);
         return list != null && list.contains(attachmentId);
+    }
+
+    /** 依已裝配配件解析最終輔助支援手握姿（前握把配件若附帶 off_hand_override 即自動覆寫，否則還原武器預設托槍點）。 */
+    public HandGripAnchor resolveOffHandAnchor(@Nullable Collection<AttachmentDefinition> attachments) {
+        if (attachments != null) {
+            for (AttachmentDefinition a : attachments) {
+                if (a != null && a.offHandOverride() != null) {
+                    return a.offHandOverride();
+                }
+            }
+        }
+        return sockets.offHandHold();
     }
 
     /** 依每分鐘射速換算兩發子彈之間的最小間隔（毫秒）。 */

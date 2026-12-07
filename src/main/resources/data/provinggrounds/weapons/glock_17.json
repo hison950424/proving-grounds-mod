@@ -24,8 +24,16 @@
     "muzzle_pos": [0.0, 0.065, -0.31],
     "ejection_pos": [0.042, 0.072, -0.03],
     "ejection_vel": [0.16, 0.14, 0.03],
-    "main_hand_grip": [0.012, -0.145, 0.135],
-    "off_hand_hold": [-0.022, -0.165, 0.085],
+    "main_hand_grip": {
+      "preset": "PISTOL_GRIP",
+      "pos": [0.008, -0.178, 0.165],
+      "rot": [-12.0, 0.0, 4.0]
+    },
+    "off_hand_hold": {
+      "preset": "PISTOL_SUPPORT",
+      "pos": [-0.022, -0.198, 0.132],
+      "rot": [-8.0, 18.0, 24.0]
+    },
     "ads_eye_offset": [0.0, 0.165, 0.0],
     "canted_angle_deg": 28.0,
     "mag_item_id": "glock_17_mag",
@@ -62,7 +70,9 @@
       "compensator"
     ],
     "GRIP": [
-      "laser_sight"
+      "laser_sight",
+      "vertical_grip",
+      "angled_grip"
     ],
     "MAGAZINE": [
       "extended_mag"

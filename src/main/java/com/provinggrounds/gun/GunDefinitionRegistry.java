@@ -155,8 +155,8 @@ public final class GunDefinitionRegistry {
             vec3Or(o, "muzzle_pos", def.muzzlePos()),
             vec3Or(o, "ejection_pos", def.ejectionPos()),
             vec3Or(o, "ejection_vel", def.ejectionVel()),
-            vec3Or(o, "main_hand_grip", def.mainHandGrip()),
-            vec3Or(o, "off_hand_hold", def.offHandHold()),
+            anchorOr(o, "main_hand_grip", def.mainHandGrip()),
+            anchorOr(o, "off_hand_hold", def.offHandHold()),
             vec3Or(o, "ads_eye_offset", def.adsEyeOffset()),
             (float) numOr(o, "canted_angle_deg", def.cantedAngleDeg()),
             strOr(o, "mag_item_id", def.magItemId()),
@@ -164,6 +164,36 @@ public final class GunDefinitionRegistry {
             strOr(o, "ammo_item_id", def.ammoItemId()),
             strOr(o, "shell_item_id", def.shellItemId())
         );
+    }
+
+    private static WeaponDefinition.HandGripAnchor anchorOr(JsonObject obj, String field, WeaponDefinition.HandGripAnchor def) {
+        if (!obj.has(field)) return def;
+        JsonElement el = obj.get(field);
+        if (el.isJsonArray()) {
+            JsonArray arr = el.getAsJsonArray();
+            if (arr.size() >= 3) {
+                return new WeaponDefinition.HandGripAnchor(
+                    new WeaponDefinition.Vec3f(arr.get(0).getAsFloat(), arr.get(1).getAsFloat(), arr.get(2).getAsFloat()),
+                    def.rotDeg(),
+                    def.preset()
+                );
+            }
+            return def;
+        }
+        if (el.isJsonObject()) {
+            JsonObject ao = el.getAsJsonObject();
+            WeaponDefinition.HandGripPreset preset = ao.has("preset")
+                ? WeaponDefinition.HandGripPreset.fromString(ao.get("preset").getAsString())
+                : def.preset();
+            WeaponDefinition.Vec3f basePos = ao.has("preset") ? preset.defaultPos : def.pos();
+            WeaponDefinition.Vec3f baseRot = ao.has("preset") ? preset.defaultRotDeg : def.rotDeg();
+            return new WeaponDefinition.HandGripAnchor(
+                vec3Or(ao, "pos", basePos),
+                vec3Or(ao, "rot", baseRot),
+                preset
+            );
+        }
+        return def;
     }
 
     private static WeaponDefinition.AnimationProfile parseAnimProfile(JsonObject root, WeaponCategory cat) {
@@ -232,7 +262,12 @@ public final class GunDefinitionRegistry {
         double recoilMult = numOr(json, "recoil_multiplier", 1.0);
         int magBonus = Math.max(0, (int) numOr(json, "magazine_bonus", 0));
         double soundRangeMult = numOr(json, "sound_range_multiplier", 1.0);
-        return new AttachmentDefinition(id, slot, adsFov, adsSpeed, spreadMult, recoilMult, magBonus, soundRangeMult);
+        WeaponDefinition.HandGripAnchor offOverride = null;
+        if (json.has("off_hand_override") && json.get("off_hand_override").isJsonObject()) {
+            offOverride = anchorOr(json, "off_hand_override",
+                WeaponDefinition.HandGripAnchor.ofPreset(WeaponDefinition.HandGripPreset.VERTICAL_GRIP));
+        }
+        return new AttachmentDefinition(id, slot, adsFov, adsSpeed, spreadMult, recoilMult, magBonus, soundRangeMult, offOverride);
     }
 
     public static String normalizeId(String raw) {

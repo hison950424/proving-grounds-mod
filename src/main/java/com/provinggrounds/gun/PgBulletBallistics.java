@@ -9,9 +9,11 @@ import com.provinggrounds.events.FriendlyFireEvents;
 import com.provinggrounds.modes.arena.ArenaManager;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.S2CHitMarkerPacket;
+import com.provinggrounds.network.S2CImpactDecalPacket;
 import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.special.Plan9Specials;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -245,6 +247,18 @@ public final class PgBulletBallistics {
             if (blockRes.hitSolidWall) {
                 track.level.sendParticles(ParticleTypes.SMOKE,
                     blockRes.stopPos.x, blockRes.stopPos.y, blockRes.stopPos.z, 2, 0.02, 0.02, 0.02, 0.01);
+                if (blockRes.hitFace() != null) {
+                    var unitN = blockRes.hitFace().getUnitVec3i();
+                    S2CImpactDecalPacket decal = new S2CImpactDecalPacket(
+                        blockRes.stopPos.x, blockRes.stopPos.y, blockRes.stopPos.z,
+                        unitN.getX(), unitN.getY(), unitN.getZ()
+                    );
+                    for (ServerPlayer viewer : track.level.players()) {
+                        if (viewer.distanceToSqr(blockRes.stopPos) <= 96.0 * 96.0) {
+                            PGNetwork.sendTo(viewer, decal);
+                        }
+                    }
+                }
                 return false;
             }
 
@@ -256,21 +270,21 @@ public final class PgBulletBallistics {
         return track.ticksAlive < MAX_FLIGHT_TICKS;
     }
 
-    private record BlockStepOutcome(boolean hitSolidWall, Vec3 stopPos) {}
+    private record BlockStepOutcome(boolean hitSolidWall, Vec3 stopPos, @Nullable Direction hitFace) {}
 
     private static BlockStepOutcome traceBlocksThroughGlassAndFences(ServerLevel level, @Nullable LivingEntity shooter,
                                                                       Vec3 start, Vec3 end) {
         Vec3 cursor = start;
         Vec3 dir = end.subtract(start);
         double len = dir.length();
-        if (len < 1e-6) return new BlockStepOutcome(false, end);
+        if (len < 1e-6) return new BlockStepOutcome(false, end, null);
         Vec3 unit = dir.scale(1.0 / len);
 
         for (int guard = 0; guard < 12; guard++) {
             BlockHitResult hit = level.clip(new ClipContext(
                 cursor, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
             if (hit.getType() != HitResult.Type.BLOCK) {
-                return new BlockStepOutcome(false, end);
+                return new BlockStepOutcome(false, end, null);
             }
             BlockPos bp = hit.getBlockPos();
             BlockState bs = level.getBlockState(bp);
@@ -281,17 +295,17 @@ public final class PgBulletBallistics {
                 level.destroyBlock(bp, false, shooter);
                 level.playSound(null, bp, PgSounds.GLASS_SHATTER.get(), SoundSource.BLOCKS, 0.90f, 1.0f);
                 cursor = hit.getLocation().add(unit.scale(0.08));
-                if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end);
+                if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end, null);
                 continue;
             }
             if (BlockLedger.isBulletPassable(bs)) {
                 cursor = hit.getLocation().add(unit.scale(0.08));
-                if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end);
+                if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end, null);
                 continue;
             }
-            return new BlockStepOutcome(true, hit.getLocation());
+            return new BlockStepOutcome(true, hit.getLocation(), hit.getDirection());
         }
-        return new BlockStepOutcome(false, end);
+        return new BlockStepOutcome(false, end, null);
     }
 
     private record EntityHitResult(LivingEntity target, Vec3 hitPos, double distSqr) {}

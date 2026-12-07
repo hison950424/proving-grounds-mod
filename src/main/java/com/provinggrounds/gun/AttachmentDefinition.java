@@ -2,9 +2,11 @@ package com.provinggrounds.gun;
 
 import net.minecraft.network.FriendlyByteBuf;
 
+import javax.annotation.Nullable;
+
 /**
  * 檔案: AttachmentDefinition.java
- * 目的: 計畫書 47-02 配件 JSON 資料定義與雙端序列化封裝。
+ * 目的: 計畫書 47-02 / v0.52.2 配件 JSON 資料定義、支援手動態換姿覆寫與雙端序列化封裝。
  */
 public record AttachmentDefinition(
     String id,
@@ -14,8 +16,23 @@ public record AttachmentDefinition(
     double spreadMultiplier,
     double recoilMultiplier,
     int magazineBonus,
-    double soundRangeMultiplier
+    double soundRangeMultiplier,
+    @Nullable WeaponDefinition.HandGripAnchor offHandOverride
 ) {
+    public AttachmentDefinition(
+        String id,
+        AttachmentSlot slot,
+        double adsFovMultiplier,
+        double adsSpeedBonus,
+        double spreadMultiplier,
+        double recoilMultiplier,
+        int magazineBonus,
+        double soundRangeMultiplier
+    ) {
+        this(id, slot, adsFovMultiplier, adsSpeedBonus, spreadMultiplier, recoilMultiplier,
+            magazineBonus, soundRangeMultiplier, null);
+    }
+
     public AttachmentDefinition {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("Attachment id cannot be blank");
         if (slot == null) throw new IllegalArgumentException("Attachment slot cannot be null for " + id);
@@ -36,18 +53,24 @@ public record AttachmentDefinition(
         buf.writeDouble(recoilMultiplier);
         buf.writeVarInt(magazineBonus);
         buf.writeDouble(soundRangeMultiplier);
+        buf.writeBoolean(offHandOverride != null);
+        if (offHandOverride != null) {
+            offHandOverride.write(buf);
+        }
     }
 
     public static AttachmentDefinition fromBuffer(FriendlyByteBuf buf) {
-        return new AttachmentDefinition(
-            buf.readUtf(64),
-            buf.readEnum(AttachmentSlot.class),
-            buf.readDouble(),
-            buf.readDouble(),
-            buf.readDouble(),
-            buf.readDouble(),
-            buf.readVarInt(),
-            buf.readDouble()
-        );
+        String id = buf.readUtf(64);
+        AttachmentSlot slot = buf.readEnum(AttachmentSlot.class);
+        double fov = buf.readDouble();
+        double adsSpd = buf.readDouble();
+        double spread = buf.readDouble();
+        double recoil = buf.readDouble();
+        int mag = buf.readVarInt();
+        double snd = buf.readDouble();
+        WeaponDefinition.HandGripAnchor override = buf.readBoolean()
+            ? WeaponDefinition.HandGripAnchor.read(buf)
+            : null;
+        return new AttachmentDefinition(id, slot, fov, adsSpd, spread, recoil, mag, snd, override);
     }
 }

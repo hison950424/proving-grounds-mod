@@ -19,7 +19,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class PGNetwork {
 
     /** 封包協議版本；雙端必須一致。 */
-    private static final String VERSION = "52";
+    private static final String VERSION = "53";
 
     private PGNetwork() {}
 
@@ -105,6 +105,7 @@ public final class PGNetwork {
         registrar.playToServer(C2SAttachActionPacket.TYPE, C2SAttachActionPacket.STREAM_CODEC, C2SAttachActionPacket::handle);
         registrar.playToServer(C2SToggleLaserPacket.TYPE, C2SToggleLaserPacket.STREAM_CODEC, C2SToggleLaserPacket::handle);
         registrar.playToClient(S2CBulletTracePacket.TYPE, S2CBulletTracePacket.STREAM_CODEC, S2CBulletTracePacket::handle);
+        registrar.playToClient(S2CImpactDecalPacket.TYPE, S2CImpactDecalPacket.STREAM_CODEC, S2CImpactDecalPacket::handle);
     }
 
     /** 客戶端 → 伺服器。 */
