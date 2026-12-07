@@ -130,6 +130,17 @@ class V052MasterTemplateTest {
                 assertNotNull(img, "無法讀取 PNG: " + p);
                 assertEquals(128, img.getWidth(), "貼圖寬度必須升級為 128px: " + p.getFileName());
                 assertEquals(128, img.getHeight(), "貼圖高度必須升級為 128px: " + p.getFileName());
+                int maxAlpha = 0;
+                int solidPixels = 0;
+                for (int y = 0; y < 128; y++) {
+                    for (int x = 0; x < 128; x++) {
+                        int a = (img.getRGB(x, y) >>> 24) & 0xFF;
+                        if (a > maxAlpha) maxAlpha = a;
+                        if (a >= 200) solidPixels++;
+                    }
+                }
+                assertTrue(maxAlpha >= 200 && solidPixels >= 400,
+                    "物品貼圖不應為透明空格: " + p.getFileName() + " (maxA=" + maxAlpha + ", solid=" + solidPixels + ")");
             }
         }
     }

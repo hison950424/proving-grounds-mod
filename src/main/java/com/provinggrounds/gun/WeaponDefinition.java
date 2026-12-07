@@ -66,11 +66,11 @@ public record WeaponDefinition(
     ) {
         public static WeaponSockets defaultsFor(WeaponCategory category, String weaponId) {
             boolean pistol = category == WeaponCategory.PISTOL;
-            Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.145f, -0.46f) : new Vec3f(0.0f, 0.16f, -0.78f);
-            Vec3f ejectPos = pistol ? new Vec3f(0.042f, 0.16f, -0.10f) : new Vec3f(0.048f, 0.165f, -0.18f);
+            Vec3f muzzle = pistol ? new Vec3f(0.0f, 0.065f, -0.31f) : new Vec3f(0.0f, 0.085f, -0.62f);
+            Vec3f ejectPos = pistol ? new Vec3f(0.042f, 0.072f, -0.03f) : new Vec3f(0.048f, 0.085f, -0.10f);
             Vec3f ejectVel = pistol ? new Vec3f(0.15f, 0.13f, 0.03f) : new Vec3f(0.18f, 0.14f, 0.04f);
-            Vec3f mainGrip = pistol ? new Vec3f(0.045f, -0.095f, 0.11f) : new Vec3f(0.055f, -0.10f, 0.14f);
-            Vec3f offHold = pistol ? new Vec3f(0.015f, -0.11f, 0.09f) : new Vec3f(-0.02f, -0.07f, -0.24f);
+            Vec3f mainGrip = pistol ? new Vec3f(0.012f, -0.145f, 0.135f) : new Vec3f(0.018f, -0.14f, 0.15f);
+            Vec3f offHold = pistol ? new Vec3f(-0.022f, -0.165f, 0.085f) : new Vec3f(-0.03f, -0.10f, -0.18f);
             Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
             return new WeaponSockets(
                 muzzle, ejectPos, ejectVel, mainGrip, offHold, adsEye, 28.0f,

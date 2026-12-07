@@ -184,16 +184,8 @@ public final class PGBlocks {
         return TACTICAL_GLASS_PANE_BLOCKS.get(variant).get();
     }
 
-    /** 戰術槍械（v0.52.0 單一模板武器架構 glock_17 與四件組部件）、五大配件槽位與彈藥。 */
+    /** 戰術槍械（v0.52.1 單一模板武器架構 glock_17）、五大配件槽位與彈藥（彈匣/彈殼保留純 3D 動畫模型不佔用背包實體物品）。 */
     public static final DeferredItem<PgGunItem> GLOCK_17 = ITEMS.registerItem("glock_17", PgGunItem::new);
-    public static final DeferredItem<Item> GLOCK_17_MAG = ITEMS.registerItem("glock_17_mag",
-        props -> new Item(props.stacksTo(16)));
-    public static final DeferredItem<Item> GLOCK_17_MAG_EMPTY = ITEMS.registerItem("glock_17_mag_empty",
-        props -> new Item(props.stacksTo(16)));
-    public static final DeferredItem<PgAmmoItem> AMMO_9MM = ITEMS.registerItem("ammo_9mm",
-        props -> new PgAmmoItem(AmmoType.LIGHT_AMMO, props));
-    public static final DeferredItem<Item> SHELL_9MM = ITEMS.registerItem("shell_9mm",
-        props -> new Item(props.stacksTo(64)));
     public static final DeferredItem<PgAttachmentItem> PG_SCOPE = ITEMS.registerItem("pg_scope",
         props -> new PgAttachmentItem(AttachmentSlot.SCOPE, props));
     public static final DeferredItem<PgAttachmentItem> PG_MUZZLE = ITEMS.registerItem("pg_muzzle",
@@ -311,10 +303,6 @@ public final class PGBlocks {
                 for (AttachmentDefinition a : GunDefinitionRegistry.allAttachments()) {
                     out.accept(GunDataHelper.createAttachmentStack(a.id()));
                 }
-                out.accept(AMMO_9MM.get());
-                out.accept(GLOCK_17_MAG.get());
-                out.accept(GLOCK_17_MAG_EMPTY.get());
-                out.accept(SHELL_9MM.get());
                 out.accept(LIGHT_AMMO.get());
                 out.accept(HEAVY_AMMO.get());
                 out.accept(SNIPER_AMMO.get());

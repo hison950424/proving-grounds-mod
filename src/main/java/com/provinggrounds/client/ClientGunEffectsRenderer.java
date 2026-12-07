@@ -15,8 +15,8 @@ import com.provinggrounds.ui.ClientGunAnim;
 import com.provinggrounds.ui.CuboidRenderUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.LightCoordsUtil;
@@ -24,9 +24,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -223,13 +223,16 @@ public final class ClientGunEffectsRenderer {
         }
     }
 
+    private static final java.util.Map<String, ItemStack> SHELL_STACK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static ItemStack resolveShellStack(String shellId) {
-        if (shellId != null && !shellId.isBlank()) {
-            Identifier id = shellId.contains(":") ? Identifier.parse(shellId) : Identifier.fromNamespaceAndPath("provinggrounds", shellId);
-            Item found = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-            if (found != null) return new ItemStack(found);
-        }
-        return new ItemStack(PGBlocks.SHELL_9MM.get());
+        String idStr = (shellId != null && !shellId.isBlank()) ? shellId : "shell_9mm";
+        return SHELL_STACK_CACHE.computeIfAbsent(idStr, key -> {
+            ItemStack st = new ItemStack(Items.BRICK);
+            Identifier rl = key.contains(":") ? Identifier.parse(key) : Identifier.fromNamespaceAndPath("provinggrounds", key);
+            st.set(DataComponents.ITEM_MODEL, rl);
+            return st;
+        });
     }
 
     @SubscribeEvent

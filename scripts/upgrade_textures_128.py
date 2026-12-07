@@ -216,8 +216,8 @@ def draw_grenade(kind: str, accent=(92, 114, 72)):
     c = new_canvas()
     if kind in ("m67", "rgn", "frag"):
         composite(c, sd_box(NX, NY, 0.0, -0.52, 0.16, 0.14, 0.03), (92, 98, 108), metal=0.85, seed=71)
-        composite(c, sd_circle(NX, NY, 0.22, -0.48, 0.13), (186, 192, 202), metal=0.92, seed=72)
-        composite(c, sd_circle(NX, NY, 0.22, -0.48, 0.08), (0, 0, 0), alpha_scale=0.0)
+        pin_ring = np.maximum(sd_circle(NX, NY, 0.22, -0.48, 0.13), -sd_circle(NX, NY, 0.22, -0.48, 0.068))
+        composite(c, pin_ring, (192, 198, 208), metal=0.92, seed=72)
         composite(c, sd_circle(NX, NY, 0.0, 0.10, 0.48), accent, metal=0.55, seed=73)
         composite(c, sd_box(NX, NY, -0.26, -0.10, 0.07, 0.42, 0.04), (112, 120, 130), metal=0.82, seed=74)
         composite(c, sd_box(NX, NY, 0.0, 0.10, 0.46, 0.055, 0.02), (218, 178, 62), metal=0.5, seed=75)
@@ -431,7 +431,12 @@ def main() -> None:
         if stem.startswith(skip_prefixes) or stem in skip_exact:
             continue
         canvas = render_item(stem)
+        # canvas[:,:,3] 內部混合為 [0.0, 1.0] 覆蓋率，必須轉回 [0, 255] PNG Alpha 通道
+        canvas[:, :, 3] = np.clip(canvas[:, :, 3] * 255.0, 0.0, 255.0)
         rgba = np.clip(np.round(canvas), 0, 255).astype(np.uint8)
+        max_a = int(rgba[:, :, 3].max())
+        nz_a = int((rgba[:, :, 3] > 128).sum())
+        assert max_a >= 200 and nz_a >= 400, f"Texture {png.name} appears blank/transparent (max_a={max_a}, nz={nz_a})"
         write_png_rgba(png, rgba)
         upgraded += 1
     print(f"Upgraded {upgraded} remaining item textures to realistic 128x128 RGBA PNGs cleanly.")

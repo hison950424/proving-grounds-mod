@@ -6,8 +6,8 @@ import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.PgWeaponRuntime;
+import com.provinggrounds.gun.WeaponCategory;
 import com.provinggrounds.gun.WeaponDefinition;
-import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -15,34 +15,43 @@ import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.entity.player.PlayerModelType;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * 檔案: ClientGunAnim.java
- * 目的: 計畫書 v0.52.0 Master Weapon Template 第一人稱雙手握持、物理阻尼曲線、下蹲側傾與左右手即時鏡像引擎：
- *   1. 資料驅動掛載點（Sockets）：主手與輔助副手依武器 JSON 之 main_hand_grip / off_hand_hold 精準貼附於槍身。
- *   2. 物理阻尼動作曲線：切槍舉槍（0.35s–0.45s）、戰術換彈／空倉換彈（雙手與獨立彈匣模型）、防切槍取消強制上膛／拉栓、剛性開火後座與回彈。
- *   3. 戰術下蹲側傾（Canted Stance）：非開鏡且按住下蹲時平滑側傾至 canted_angle_deg（預設 28°）。
- *   4. 左右手切換即時鏡像：即時讀取 mc.options.mainHand()，對稱翻轉武器、雙手手臂、換彈軌跡與後座方向。
+ * 目的: 計畫書 v0.52.1 Master Weapon Template 第一人稱雙手握持、物理阻尼曲線、下蹲側傾與左右手即時鏡像引擎：
+ *   1. 相機原點修正：MC 26.3 RenderHandEvent 觸發時 PoseStack 尚在相機原點 (0,0,0)，
+ *      尚未加上原版手臂平移 (side*0.56, -0.52, -0.72) 與物品 display (-0.125, +0.175, -0.156)；
+ *      因此繪製雙手與獨立彈匣前先推入 gunCenter=(side*0.435, -0.345, -0.876) 再對齊 Socket，確保雙手精準出現在鏡頭視野內握緊槍身。
+ *   2. 雙手握持＋防切槍取消動畫＋下蹲 28° 戰術側傾＋左右手即時鏡像。
  */
 public final class ClientGunAnim {
+
+    /** MC 26.3 FirstPersonHandsAndItemsRenderer 物品中心相對於相機空間的精準座標（display scale 0.75）。 */
+    private static final float GUN_ORIGIN_X = 0.435f;
+    private static final float GUN_ORIGIN_Y = -0.345f;
+    private static final float GUN_ORIGIN_Z = -0.876f;
+
+    private static final Map<String, ItemStack> MODEL_STACK_CACHE = new ConcurrentHashMap<>();
 
     private static int lastSlot = -1;
     private static boolean wasHoldingGun;
@@ -93,10 +102,10 @@ public final class ClientGunAnim {
         WeaponDefinition def = GunDataHelper.resolveWeapon(stack);
         WeaponDefinition.WeaponSockets sockets = def != null
             ? def.sockets()
-            : WeaponDefinition.WeaponSockets.defaultsFor(com.provinggrounds.gun.WeaponCategory.PISTOL, "glock_17");
+            : WeaponDefinition.WeaponSockets.defaultsFor(WeaponCategory.PISTOL, "glock_17");
         WeaponDefinition.AnimationProfile anim = def != null
             ? def.animationProfile()
-            : WeaponDefinition.AnimationProfile.defaultsFor(com.provinggrounds.gun.WeaponCategory.PISTOL);
+            : WeaponDefinition.AnimationProfile.defaultsFor(WeaponCategory.PISTOL);
 
         long nowNs = System.nanoTime();
         double dt = lastFrameNs == 0L ? 0.016 : Math.min(0.05, (nowNs - lastFrameNs) / 1.0e9);
@@ -115,6 +124,10 @@ public final class ClientGunAnim {
             && player.isCrouching() && !ClientProneData.isProne(player.getUUID());
         cantedSmooth += (float) (((wantCant ? 1.0f : 0.0f) - cantedSmooth) * Math.min(1.0, dt * 14.0));
 
+        Identifier skinTex = event.getPlayerState() != null && event.getPlayerState().avatarRenderState != null
+            ? event.getPlayerState().avatarRenderState.skin.body().texturePath()
+            : player.getSkin().body().texturePath();
+
         if (reloading) {
             int rem = GunDataHelper.getReloadRemainingTicks(stack);
             int total = Math.max(1, GunDataHelper.getReloadTotalTicks(stack));
@@ -122,8 +135,11 @@ public final class ClientGunAnim {
             boolean empty = GunDataHelper.isEmptyReload(stack);
 
             applyGunReloadTransform(pose, side, p, empty);
-            renderMainGripArm(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.mainHandGrip());
-            renderReloadSupportAndMag(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, p, empty, sockets);
+            pose.pushPose();
+            pose.translate(side * GUN_ORIGIN_X, GUN_ORIGIN_Y, GUN_ORIGIN_Z);
+            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.mainHandGrip());
+            renderReloadSupportAndMag(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, p, empty, sockets);
+            pose.popPose();
             return;
         }
 
@@ -134,8 +150,11 @@ public final class ClientGunAnim {
             boolean isBolt = def != null && def.animationProfile().requiresBoltCycle();
 
             applyGunCycleTransform(pose, side, p, isBolt);
-            renderMainGripArm(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.mainHandGrip());
-            renderCycleSupportHand(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, p, sockets.offHandHold());
+            pose.pushPose();
+            pose.translate(side * GUN_ORIGIN_X, GUN_ORIGIN_Y, GUN_ORIGIN_Z);
+            renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.mainHandGrip());
+            renderCycleSupportHand(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, p, sockets.offHandHold());
+            pose.popPose();
             return;
         }
 
@@ -157,9 +176,9 @@ public final class ClientGunAnim {
             pose.rotate(Axis.ZP.rotationDegrees(side * sockets.cantedAngleDeg() * cantedSmooth));
         }
 
-        // 3. ADS 開鏡精準對齊（由 WeaponSockets.adsEyeOffset 控制）
+        // 3. ADS 開鏡精準對齊
         if (ads > 0.001f) {
-            float baseX = -0.435f;
+            float baseX = -GUN_ORIGIN_X;
             float baseY = 0.050f + sockets.adsEyeOffset().y();
             pose.translate(side * (baseX * ads), baseY * ads, (0.02f + sockets.adsEyeOffset().z()) * ads);
         }
@@ -179,12 +198,15 @@ public final class ClientGunAnim {
             }
         }
 
-        // 5. 雙手握持（跟隨槍身 PoseStack 同步移動／開鏡／側傾／後座）
-        renderMainGripArm(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.mainHandGrip());
-        renderSupportGripArm(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.offHandHold(), ads);
+        // 5. 雙手握持（推入槍枝物件原點座標系，與持槍模型完全鎖定同步）
+        pose.pushPose();
+        pose.translate(side * GUN_ORIGIN_X, GUN_ORIGIN_Y, GUN_ORIGIN_Z);
+        renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.mainHandGrip());
+        renderSupportGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), event.getPackedLight(), side, sockets.offHandHold(), ads);
+        pose.popPose();
     }
 
-    /** 計算第一人稱或第三人稱武器 Socket 在世界座標中的即時點位（已隨主手方向與側傾／ADS 對稱翻轉）。 */
+    /** 計算第一人稱或第三人稱武器 Socket 在世界座標中的即時點位（已對齊槍中心 (side*0.435, -0.345, -0.876)）。 */
     public static Vec3 computeWorldSocket(Player player, WeaponDefinition.Vec3f socket, float partialTick, boolean firstPerson) {
         Vec3 eye = player.getEyePosition(partialTick);
         Vec3 look = player.getViewVector(partialTick).normalize();
@@ -196,14 +218,13 @@ public final class ClientGunAnim {
         float ads = firstPerson ? PgWeaponRuntime.adsProgress(player) : 0.0f;
         float cant = firstPerson ? cantedSmooth : 0.0f;
 
-        // 基礎手持中心相對視點位移 + 武器本地 socket 位移
-        double baseX = firstPerson ? side * (0.215 * (1.0 - 0.88 * ads) - 0.045 * cant) : side * 0.24;
-        double baseY = firstPerson ? (-0.215 + 0.08 * ads + 0.02 * cant) : -0.22;
-        double baseFwd = firstPerson ? (0.48 - 0.04 * ads) : 0.56;
+        double gx = firstPerson ? side * (GUN_ORIGIN_X * (1.0 - ads) - 0.09 * cant) : side * 0.24;
+        double gy = firstPerson ? (GUN_ORIGIN_Y + 0.215 * ads + 0.045 * cant) : -0.22;
+        double gFwd = firstPerson ? (0.876 - 0.02 * ads + 0.02 * cant) : 0.58;
 
         double lx = socket.x() * side;
         double ly = socket.y();
-        double lz = -socket.z(); // socket.z 負值代表朝向槍口前方
+        double lz = -socket.z(); // socket.z 負值為槍口朝前方向
 
         if (firstPerson && cant > 0.01f) {
             double ang = Math.toRadians(28.0 * side * cant);
@@ -214,9 +235,9 @@ public final class ClientGunAnim {
         }
 
         return eye
-            .add(right.scale(baseX + lx))
-            .add(up.scale(baseY + ly - 0.145))
-            .add(look.scale(baseFwd + (lz - 0.25) * 0.65));
+            .add(right.scale(gx + lx))
+            .add(up.scale(gy + ly))
+            .add(look.scale(gFwd + lz));
     }
 
     private static void applyGunReloadTransform(PoseStack pose, float side, float p, boolean empty) {
@@ -241,35 +262,35 @@ public final class ClientGunAnim {
         pose.rotate(Axis.XP.rotationDegrees(10.0f * env + pullSnap * 130.0f));
     }
 
-    /** 繪製持握武器握把的主手手臂（緊密鎖定於 main_hand_grip 座標）。 */
-    private static void renderMainGripArm(LocalPlayer player, PoseStack gunPose, SubmitNodeCollector collector,
-                                          int light, float side, WeaponDefinition.Vec3f gripSocket) {
+    /** 繪製持握武器握把的主手手臂（於槍身物件原點座標系內，相對於鏡頭前方 z≈-0.74）。 */
+    private static void renderMainGripArm(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
+                                          SubmitNodeCollector collector, int light, float side, WeaponDefinition.Vec3f gripSocket) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
             return;
         }
         HumanoidArm mainArm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         Vector3f handTarget = new Vector3f(gripSocket.x() * side, gripSocket.y(), gripSocket.z());
-        Vector3f shoulderOrigin = new Vector3f(side * 0.26f, -0.36f, 0.44f);
-        drawGunSpaceArm(player, renderer, mainArm, gunPose, collector, light, handTarget, shoulderOrigin, side, 0.72f, 0.92f);
+        Vector3f shoulderOrigin = new Vector3f(side * 0.18f, -0.32f, 0.56f);
+        drawGunSpaceArm(player, skinTex, renderer, mainArm, gunOriginPose, collector, light, handTarget, shoulderOrigin, side, 0.72f, 1.15f);
     }
 
-    /** 繪製平常承托武器／握持的輔助副手手臂（緊密鎖定於 off_hand_hold 座標）。 */
-    private static void renderSupportGripArm(LocalPlayer player, PoseStack gunPose, SubmitNodeCollector collector,
-                                             int light, float side, WeaponDefinition.Vec3f holdSocket, float ads) {
+    /** 繪製承托護木／輔助托底的副手手臂（於槍身物件原點座標系內，雙手持槍清晰可見）。 */
+    private static void renderSupportGripArm(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
+                                             SubmitNodeCollector collector, int light, float side, WeaponDefinition.Vec3f holdSocket, float ads) {
         if (!player.getOffhandItem().isEmpty()) return;
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
             return;
         }
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
-        Vector3f handTarget = new Vector3f(holdSocket.x() * side - side * (0.015f * ads), holdSocket.y(), holdSocket.z());
-        Vector3f shoulderOrigin = new Vector3f(offSide * 0.42f, -0.38f, 0.42f);
-        drawGunSpaceArm(player, renderer, offArm, gunPose, collector, light, handTarget, shoulderOrigin, offSide, 0.68f, 0.94f);
+        Vector3f handTarget = new Vector3f(holdSocket.x() * side - side * (0.01f * ads), holdSocket.y(), holdSocket.z());
+        Vector3f shoulderOrigin = new Vector3f(offSide * 0.54f, -0.36f, 0.58f);
+        drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light, handTarget, shoulderOrigin, offSide, 0.70f, 1.22f);
     }
 
     /** 繪製補拉滑套／拉栓動作的輔助副手（防切槍取消接續動畫）。 */
-    private static void renderCycleSupportHand(LocalPlayer player, PoseStack gunPose, SubmitNodeCollector collector,
-                                               int light, float side, float p, WeaponDefinition.Vec3f holdSocket) {
+    private static void renderCycleSupportHand(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
+                                               SubmitNodeCollector collector, int light, float side, float p, WeaponDefinition.Vec3f holdSocket) {
         if (!player.getOffhandItem().isEmpty()) return;
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
             return;
@@ -280,17 +301,17 @@ public final class ClientGunAnim {
         float pullBack = bell(p, 0.56f, 0.22f) * 0.14f;
         Vector3f handTarget = new Vector3f(
             Mth.lerp(reach, holdSocket.x() * side, 0.01f * side),
-            Mth.lerp(reach, holdSocket.y(), 0.13f),
-            Mth.lerp(reach, holdSocket.z(), -0.05f + pullBack)
+            Mth.lerp(reach, holdSocket.y(), 0.09f),
+            Mth.lerp(reach, holdSocket.z(), -0.02f + pullBack)
         );
-        Vector3f shoulderOrigin = new Vector3f(offSide * 0.42f, -0.38f, 0.42f);
-        drawGunSpaceArm(player, renderer, offArm, gunPose, collector, light, handTarget, shoulderOrigin, offSide, 0.68f, 0.94f);
+        Vector3f shoulderOrigin = new Vector3f(offSide * 0.54f, -0.36f, 0.58f);
+        drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light, handTarget, shoulderOrigin, offSide, 0.70f, 1.22f);
     }
 
-    /** 繪製換彈過程的輔助副手與獨立彈匣模型（戰術實彈匣 vs 空倉空彈匣切換）。 */
-    private static void renderReloadSupportAndMag(LocalPlayer player, PoseStack gunPose, SubmitNodeCollector collector,
-                                                  int light, float mainSide, float p, boolean empty,
-                                                  WeaponDefinition.WeaponSockets sockets) {
+    /** 繪製換彈過程的輔助副手與純動畫專用 3D 彈匣模型（不佔用任何實體物品註冊）。 */
+    private static void renderReloadSupportAndMag(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
+                                                  SubmitNodeCollector collector, int light, float mainSide, float p,
+                                                  boolean empty, WeaponDefinition.WeaponSockets sockets) {
         if (!player.getOffhandItem().isEmpty()) return;
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
             return;
@@ -304,81 +325,84 @@ public final class ClientGunAnim {
         if (!empty) {
             if (p < 0.16f) {
                 float u = smooth(p / 0.16f);
-                x = Mth.lerp(u, offSide * 0.18f, sockets.mainHandGrip().x() * mainSide);
-                y = Mth.lerp(u, -0.26f, -0.18f);
-                z = Mth.lerp(u, 0.08f, 0.11f);
+                x = Mth.lerp(u, sockets.offHandHold().x() * mainSide, sockets.mainHandGrip().x() * mainSide);
+                y = Mth.lerp(u, sockets.offHandHold().y(), -0.18f);
+                z = Mth.lerp(u, sockets.offHandHold().z(), 0.14f);
             } else if (p < 0.44f) {
                 float u = smooth((p - 0.16f) / 0.28f);
-                x = Mth.lerp(u, sockets.mainHandGrip().x() * mainSide, offSide * 0.16f);
+                x = Mth.lerp(u, sockets.mainHandGrip().x() * mainSide, offSide * 0.18f);
                 y = Mth.lerp(u, -0.18f, -0.44f);
-                z = Mth.lerp(u, 0.11f, 0.18f);
+                z = Mth.lerp(u, 0.14f, 0.22f);
                 showMag = u < 0.85f;
             } else if (p < 0.78f) {
                 float u = smooth((p - 0.44f) / 0.34f);
-                x = Mth.lerp(u, offSide * 0.16f, sockets.mainHandGrip().x() * mainSide);
+                x = Mth.lerp(u, offSide * 0.18f, sockets.mainHandGrip().x() * mainSide);
                 y = Mth.lerp(u, -0.44f, -0.16f);
-                z = Mth.lerp(u, 0.18f, 0.10f);
+                z = Mth.lerp(u, 0.22f, 0.13f);
                 showMag = u < 0.82f;
             } else {
                 float u = smooth((p - 0.78f) / 0.22f);
                 x = Mth.lerp(u, sockets.mainHandGrip().x() * mainSide, sockets.offHandHold().x() * mainSide);
                 y = Mth.lerp(u, -0.16f, sockets.offHandHold().y());
-                z = Mth.lerp(u, 0.10f, sockets.offHandHold().z());
+                z = Mth.lerp(u, 0.13f, sockets.offHandHold().z());
             }
         } else {
             if (p < 0.32f) {
                 float u = smooth(p / 0.32f);
-                x = Mth.lerp(u, sockets.mainHandGrip().x() * mainSide, offSide * 0.20f);
+                x = Mth.lerp(u, sockets.mainHandGrip().x() * mainSide, offSide * 0.22f);
                 y = Mth.lerp(u, -0.16f, -0.48f);
-                z = Mth.lerp(u, 0.10f, 0.20f);
+                z = Mth.lerp(u, 0.13f, 0.24f);
                 showMag = u > 0.15f && u < 0.85f;
                 useEmptyMagModel = true;
             } else if (p < 0.66f) {
                 float u = smooth((p - 0.32f) / 0.34f);
-                x = Mth.lerp(u, offSide * 0.20f, sockets.mainHandGrip().x() * mainSide);
+                x = Mth.lerp(u, offSide * 0.22f, sockets.mainHandGrip().x() * mainSide);
                 y = Mth.lerp(u, -0.48f, -0.16f);
-                z = Mth.lerp(u, 0.20f, 0.10f);
+                z = Mth.lerp(u, 0.24f, 0.13f);
                 showMag = u < 0.88f;
             } else if (p < 0.88f) {
                 float u = smooth((p - 0.66f) / 0.22f);
                 x = Mth.lerp(u, sockets.mainHandGrip().x() * mainSide, 0.01f * mainSide);
-                y = Mth.lerp(u, -0.16f, 0.12f);
-                z = Mth.lerp(u, 0.10f, -0.04f + bell(p, 0.82f, 0.06f) * 0.12f);
+                y = Mth.lerp(u, -0.16f, 0.09f);
+                z = Mth.lerp(u, 0.13f, -0.02f + bell(p, 0.82f, 0.06f) * 0.12f);
             } else {
                 float u = smooth((p - 0.88f) / 0.12f);
                 x = Mth.lerp(u, 0.01f * mainSide, sockets.offHandHold().x() * mainSide);
-                y = Mth.lerp(u, 0.12f, sockets.offHandHold().y());
-                z = Mth.lerp(u, -0.04f, sockets.offHandHold().z());
+                y = Mth.lerp(u, 0.09f, sockets.offHandHold().y());
+                z = Mth.lerp(u, -0.02f, sockets.offHandHold().z());
             }
         }
 
         Vector3f hand = new Vector3f(x, y, z);
-        Vector3f shoulder = new Vector3f(offSide * 0.42f, -0.38f, 0.42f);
-        drawGunSpaceArm(player, renderer, offArm, gunPose, collector, light, hand, shoulder, offSide, 0.68f, 0.94f);
+        Vector3f shoulder = new Vector3f(offSide * 0.54f, -0.36f, 0.58f);
+        drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light, hand, shoulder, offSide, 0.70f, 1.22f);
 
         if (showMag) {
-            ItemStack magStack = resolveItemStack(useEmptyMagModel ? sockets.emptyMagItemId() : sockets.magItemId(),
-                useEmptyMagModel ? PGBlocks.GLOCK_17_MAG_EMPTY.get() : PGBlocks.GLOCK_17_MAG.get());
-            gunPose.pushPose();
-            gunPose.translate(hand.x, hand.y + 0.07f, hand.z - 0.02f);
-            gunPose.rotate(Axis.XP.rotationDegrees(-22.5f));
-            gunPose.scale(0.55f, 0.55f, 0.55f);
-            PgClientCompat.submitLivingItem(magStack, ItemDisplayContext.FIXED, player, gunPose, collector, light);
-            gunPose.popPose();
+            String modelId = useEmptyMagModel ? sockets.emptyMagItemId() : sockets.magItemId();
+            if (modelId == null || modelId.isBlank()) {
+                modelId = useEmptyMagModel ? "glock_17_mag_empty" : "glock_17_mag";
+            }
+            ItemStack magStack = resolvePureModelStack(modelId);
+            gunOriginPose.pushPose();
+            gunOriginPose.translate(hand.x, hand.y + 0.07f, hand.z - 0.02f);
+            gunOriginPose.rotate(Axis.XP.rotationDegrees(-22.5f));
+            gunOriginPose.scale(0.55f, 0.55f, 0.55f);
+            PgClientCompat.submitLivingItem(magStack, ItemDisplayContext.FIXED, player, gunOriginPose, collector, light);
+            gunOriginPose.popPose();
         }
     }
 
-    private static ItemStack resolveItemStack(String itemId, Item fallback) {
-        if (itemId != null && !itemId.isBlank()) {
-            Identifier rl = itemId.contains(":") ? Identifier.parse(itemId) : Identifier.fromNamespaceAndPath("provinggrounds", itemId);
-            Item found = BuiltInRegistries.ITEM.getOptional(rl).orElse(null);
-            if (found != null) return new ItemStack(found);
-        }
-        return new ItemStack(fallback);
+    private static ItemStack resolvePureModelStack(String modelId) {
+        return MODEL_STACK_CACHE.computeIfAbsent(modelId, key -> {
+            ItemStack st = new ItemStack(Items.BRICK);
+            Identifier rl = key.contains(":") ? Identifier.parse(key) : Identifier.fromNamespaceAndPath("provinggrounds", key);
+            st.set(DataComponents.ITEM_MODEL, rl);
+            return st;
+        });
     }
 
-    private static void drawGunSpaceArm(LocalPlayer player, AvatarRenderer<?> renderer, HumanoidArm arm,
-                                        PoseStack gunPose, SubmitNodeCollector collector, int light,
+    private static void drawGunSpaceArm(LocalPlayer player, Identifier skinTex, AvatarRenderer<?> renderer, HumanoidArm arm,
+                                        PoseStack ps, SubmitNodeCollector collector, int light,
                                         Vector3f hand, Vector3f shoulder, float armSide,
                                         float widthScale, float lengthScale) {
         PlayerModel model = renderer.getModel();
@@ -386,7 +410,7 @@ public final class ClientGunAnim {
         if (axis.lengthSquared() < 1e-5f) axis.set(0.0f, 0.0f, -1.0f);
         else axis.normalize();
 
-        Vector3f up = new Vector3f(armSide * 0.22f, 1.0f, 0.14f);
+        Vector3f up = new Vector3f(armSide * 0.28f, 1.0f, 0.16f);
         up.sub(new Vector3f(axis).mul(up.dot(axis)));
         if (up.lengthSquared() < 1e-5f) up.set(0.0f, 1.0f, 0.0f);
         else up.normalize();
@@ -400,27 +424,38 @@ public final class ClientGunAnim {
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         float centerX = -armSide * (slim ? 0.5f : 1.0f) / 16.0f;
 
-        gunPose.pushPose();
-        gunPose.translate(hand.x, hand.y, hand.z);
-        gunPose.rotate(new Quaternionf().setFromNormalized(basis));
-        gunPose.scale(widthScale, lengthScale, widthScale);
-        gunPose.translate(-centerX, -10.0f / 16.0f, 0.0f);
-        Identifier skin = player.getSkin().body().texturePath();
-        drawPart(right ? model.rightArm : model.leftArm, gunPose, collector, RenderTypes.entitySolid(skin), light);
-        if (player.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE)) {
-            drawPart(right ? model.rightSleeve : model.leftSleeve, gunPose, collector, RenderTypes.entityTranslucent(skin), light);
-        }
-        gunPose.popPose();
+        ps.pushPose();
+        ps.translate(hand.x, hand.y, hand.z);
+        ps.rotate(new Quaternionf().setFromNormalized(basis));
+        ps.scale(widthScale, lengthScale, widthScale);
+        ps.translate(-centerX, -10.0f / 16.0f, 0.0f);
+
+        ModelPart armPart = right ? model.rightArm : model.leftArm;
+        ModelPart sleevePart = right ? model.rightSleeve : model.leftSleeve;
+        boolean showSleeve = player.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE);
+        drawArmWithOptionalSleeve(armPart, sleevePart, showSleeve, ps, collector, skinTex, light);
+        ps.popPose();
     }
 
-    private static void drawPart(ModelPart part, PoseStack ps, SubmitNodeCollector collector, RenderType renderType, int light) {
-        PartPose saved = part.storePose();
-        boolean visible = part.visible;
-        part.loadPose(PartPose.ZERO);
-        part.visible = true;
-        collector.submitModelPart(part, ps, renderType, light, OverlayTexture.NO_OVERLAY, null);
-        part.loadPose(saved);
-        part.visible = visible;
+    /** 依 MC 26.3 AvatarRenderer 方式繪製單手及其外袖層，確保不殘留模型姿勢污染第三人稱渲染。 */
+    private static void drawArmWithOptionalSleeve(ModelPart armPart, ModelPart sleevePart, boolean showSleeve,
+                                                  PoseStack ps, SubmitNodeCollector collector, Identifier skin, int light) {
+        PartPose savedArm = armPart.storePose();
+        boolean savedArmVis = armPart.visible;
+        PartPose savedSleeve = sleevePart.storePose();
+        boolean savedSleeveVis = sleevePart.visible;
+
+        armPart.loadPose(PartPose.ZERO);
+        armPart.visible = true;
+        sleevePart.loadPose(PartPose.ZERO);
+        sleevePart.visible = showSleeve;
+
+        collector.submitModelPart(armPart, ps, RenderTypes.entityTranslucent(skin), light, OverlayTexture.NO_OVERLAY, null);
+
+        armPart.loadPose(savedArm);
+        armPart.visible = savedArmVis;
+        sleevePart.loadPose(savedSleeve);
+        sleevePart.visible = savedSleeveVis;
     }
 
     private static float smooth(float v) {

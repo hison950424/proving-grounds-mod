@@ -2,6 +2,18 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.1（2026-12-07 緊急實機視覺修正）
+
+**第一人稱雙手座標對齊、143 張 `128x128` 寫實道具 Alpha 通道修復與彈匣／彈殼物品精簡。**
+
+- **第一人稱雙手渲染修復（`ClientGunAnim`）：**
+  - 診斷並修正 MC 26.3 `FirstPersonHandsAndItemsRenderer` 中 `RenderHandEvent` 傳入之 `PoseStack` 尚處於相機原點 `(0, 0, 0)` 而未疊加原版手臂平移 `(±0.56, -0.52, -0.72)` 與物品 `display` 偏移，導致舊版雙手被置於鏡頭後方 `+Z` 而不可見的問題。
+  - 在繪製主副手及獨立彈匣前推入精準槍枝中心偏移 `(±0.435, -0.345, -0.876)` 並校正 `glock_17.json` / `WeaponSockets` 局部座標，同時使用 `RenderTypes.entityTranslucent` 搭配 `playerState.avatarRenderState.skin` 與袖口可視同步，讓雙手含袖口穩定握住握把與護木。
+- **隱形道具貼圖徹底修復（`scripts/upgrade_textures_128.py`）：**
+  - 修復原腳本合成畫布 Alpha 通道維持 `0.0..1.0` 浮點覆蓋率未乘上 `255.0`、轉成 `uint8` 後全數變成 `Alpha = 1`（`0.39%` 近全透明）的嚴重錯誤，重繪全數 143 張道具並加入 `max_alpha >= 200` 自動防呆驗證。
+- **精簡物品註冊（僅保留動畫模型資產）：**
+  - 從 `PGBlocks.java` 與創造模式分頁移除 `glock_17_mag`、`glock_17_mag_empty`、`ammo_9mm`、`shell_9mm` 實體物品註冊，保留 3D `.json`／`.png` 資產並改以 `DataComponents.ITEM_MODEL` 供換彈動畫與 3D 拋殼特效呼叫。
+
 ## 0.52.0（2026-12-07 更新）
 
 **Master Weapon Template 單一資料驅動槍械架構、128x128 寫實貼圖重繪、物理雙手與 3D 實景特效里程碑（Minecraft 26.3）。**
