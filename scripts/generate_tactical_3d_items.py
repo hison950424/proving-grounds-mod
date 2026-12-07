@@ -374,7 +374,7 @@ def main() -> None:
     export_3d_item("armor_battery_low",  build_armor_battery(1, True),  (48, 44, 50), (225, 58, 58),  glow=(255, 76, 76),  write_item_def=False, disp=bat_disp)
 
     melee_disp = item_display(gui_rot=(0, 90, 32), gui_trans=(0.0, 0.2, 0.0), gui_scale=1.05,
-                              fp_rot=(-12, 10, -8), fp_trans=(-1.0, 2.6, -0.5), fp_scale=0.82)
+                              fp_rot=(-14, 10, -8), fp_trans=(-1.0, 3.6, -0.5), fp_scale=0.82)
     export_3d_item("tactical_dagger", build_tactical_dagger(), (44, 48, 56), (32, 34, 40), disp=melee_disp)
     export_3d_item("karambit",        build_karambit(),        (48, 52, 60), (178, 38, 42), disp=melee_disp)
     export_3d_item("baseball_bat",    build_baseball_bat(),    (142, 92, 54), (92, 58, 34), disp=melee_disp)

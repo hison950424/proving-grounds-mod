@@ -288,7 +288,7 @@ class V052MasterTemplateTest {
             assertEquals(-rightGrip.x, leftGrip.x, 1e-5f, style + " grip X must mirror symmetrically");
             assertTrue(rightGrip.y >= -0.04f && rightGrip.y <= 0.05f,
                 style + " grip Y must stay on handle section below crossguard/blade, actual=" + rightGrip.y);
-            assertTrue(rightGrip.z >= 0.04f && rightGrip.z <= 0.09f,
+            assertTrue(rightGrip.z >= 0.01f && rightGrip.z <= 0.09f,
                 style + " grip Z must match tilted handle grip depth, actual=" + rightGrip.z);
         }
 

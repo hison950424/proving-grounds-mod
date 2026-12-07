@@ -129,14 +129,14 @@ public final class ClientMeleeAnim {
     }
 
     /**
-     * 依各近戰武器 3D 模型（fp_trans=(-1.2, 3.2, 0.5), fp_scale=0.68）幾何邊界計算刀柄握持中心點：
-     * 確保拳心實實在在握在刀柄中段下方（遠離護手與刀刃），刀刃完整伸出拳頭前方。
+     * 依各近戰武器 3D 模型（melee_disp: fp_rot=(-14,10,-8), fp_trans=(-1.0,3.6,-0.5), fp_scale=0.82）
+     * 實際幾何邊界推算刀柄握持中心點：確保拳心實實在在握在刀柄中段，護手與刀刃完整伸出拳頭前方。
      */
     public static Vector3f mainHandGripFor(PgMeleeItem.Style style, float side) {
         return switch (style) {
-            case DAGGER -> new Vector3f(side * -0.075f, -0.015f, 0.068f);
-            case KARAMBIT -> new Vector3f(side * -0.075f, 0.035f, 0.056f);
-            case BASEBALL_BAT -> new Vector3f(side * -0.075f, -0.012f, 0.066f);
+            case DAGGER -> new Vector3f(side * -0.088f, -0.008f, 0.020f);
+            case KARAMBIT -> new Vector3f(side * -0.080f, 0.045f, 0.014f);
+            case BASEBALL_BAT -> new Vector3f(side * -0.088f, -0.005f, 0.018f);
         };
     }
 
