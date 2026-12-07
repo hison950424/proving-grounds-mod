@@ -374,4 +374,54 @@ class V052MasterTemplateTest {
         Vector3f dirNeg = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, rollNeg).transformDirection(new Vector3f(1, 0, 0), new Vector3f());
         assertTrue(Math.abs(dirPos.y - dirNeg.y) > 0.03f, "Per-shot random roll must visibly tilt recoil roll");
     }
+
+    @Test
+    void v0529AdsPushesForwardAwayFromCameraAndArmsKeepSteepUpwardAngle() throws Exception {
+        WeaponTransformHelper.FirstPersonDisplayTransform disp = WeaponTransformHelper.resolveDisplayTransform("glock_17");
+        WeaponDefinition.Vec3f eye = new WeaponDefinition.Vec3f(0.0f, 0.170f, 0.0f);
+
+        WeaponTransformHelper.FirstPersonMotionState hip = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0.0f, eye, 1.0f, 18f, 0.06f
+        );
+        WeaponTransformHelper.FirstPersonMotionState ads = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, false, 0f, false, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 1.0f, eye, 1.0f, 18f, 0.06f
+        );
+        Vector3f hipPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip).getTranslation(new Vector3f());
+        Vector3f adsPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads).getTranslation(new Vector3f());
+        // ADS 必須往更負的 Z 軸（遠離鏡頭前方）前推 0.14 ~ 0.22 格，嚴禁向 +Z 相機貼臉
+        float dz = adsPos.z - hipPos.z;
+        assertTrue(dz <= -0.14f && dz >= -0.22f,
+            "ADS must push gun forward (-Z) by 0.14~0.22m, actual dz=" + dz);
+        assertEquals(0.0f, adsPos.x, 0.01f, "ADS must center gun horizontally on crosshair");
+
+        // 確認開鏡機瞄預設 1.18x (fovMult ≈ 0.847)
+        JsonObject glockJson = JsonParser.parseString(
+            Files.readString(RES.resolve("data/provinggrounds/weapons/glock_17.json"))
+        ).getAsJsonObject();
+        WeaponDefinition glock = GunDefinitionRegistry.parseWeaponJson("glock_17", glockJson);
+        double zoom = 1.0 / glock.computeEffectiveStats(List.of()).adsFovMultiplier();
+        assertTrue(zoom >= 1.15 && zoom <= 1.22, "Iron-sight ADS zoom should be ~1.18x, actual=" + zoom);
+
+        // 驗證腰射與開鏡之手臂伸出角度相對於垂直方向維持於 35° ~ 48°（嚴禁水平貼臉）
+        Vector3f gripLocal = new Vector3f(
+            glock.sockets().mainHandGrip().pos().x(),
+            glock.sockets().mainHandGrip().pos().y() - 0.055f,
+            glock.sockets().mainHandGrip().pos().z() + 0.032f
+        );
+        Vector3f hipPalmCam = gripLocal.mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, hip), new Vector3f());
+        Vector3f adsPalmCam = gripLocal.mulPosition(WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, ads), new Vector3f());
+
+        double hipTiltDeg = Math.toDegrees(Math.atan2(
+            Math.hypot(hipPalmCam.x - 0.42f, hipPalmCam.z - 0.02f),
+            hipPalmCam.y - (-1.38f)
+        ));
+        double adsTiltDeg = Math.toDegrees(Math.atan2(
+            Math.hypot(adsPalmCam.x - 0.30f, adsPalmCam.z - (-0.04f)),
+            adsPalmCam.y - (-1.46f)
+        ));
+        assertTrue(hipTiltDeg >= 34.0 && hipTiltDeg <= 49.0, "Hipfire arm tilt must be 35~48 deg from vertical, actual=" + hipTiltDeg);
+        assertTrue(adsTiltDeg >= 34.0 && adsTiltDeg <= 49.0, "ADS arm tilt must be 35~48 deg from vertical, actual=" + adsTiltDeg);
+    }
 }

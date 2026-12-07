@@ -1495,7 +1495,7 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
         "mag_well_pos": mag_well_pos,
         "slide_grip_pos": slide_grip_pos,
         "slide_release_pos": slide_release_pos,
-        "ads_eye_offset": [0.0, 0.170, 0.035],
+        "ads_eye_offset": [0.0, 0.170, 0.0],
         "main_hand_grip": {
             "preset": "PISTOL_GRIP",
             "pos": grip_pos,

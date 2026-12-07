@@ -343,12 +343,12 @@ public final class WeaponTransformHelper {
             t.rotateZ(side * s.cantedAngleDeg() * cant);
         }
 
-        // 3. ADS 開鏡精準對齊準心（依據實際 firstperson_righthand 平移與 ads_eye_offset 計算）
+        // 3. ADS 開鏡精準對齊準心（仿 TACZ 開鏡前推法則：Z 軸必須往 -Z 前推離相機 0.18 格，嚴禁貼臉拉近）
         if (ads > 0.001f) {
             float restOriginX = ARM_ANCHOR_X + disp.transX();
             float baseX = -restOriginX + s.adsEyeOffset().x();
             float baseY = 0.050f + s.adsEyeOffset().y();
-            float baseZ = 0.02f + s.adsEyeOffset().z();
+            float baseZ = -0.18f + s.adsEyeOffset().z();
             t.translate(side * (baseX * ads), baseY * ads, baseZ * ads);
         }
 

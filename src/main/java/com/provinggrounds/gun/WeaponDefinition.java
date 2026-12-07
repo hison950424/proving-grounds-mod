@@ -146,7 +146,7 @@ public record WeaponDefinition(
                 ? HandGripAnchor.ofPreset(HandGripPreset.PISTOL_GRIP)
                 : new HandGripAnchor(new Vec3f(0.004f, -0.152f, 0.19f), new Vec3f(-10.0f, 0.0f, 4.0f), HandGripPreset.PISTOL_GRIP);
             HandGripAnchor offHold = HandGripAnchor.ofPreset(pistol ? HandGripPreset.PISTOL_SUPPORT : HandGripPreset.RIFLE_HANDGUARD);
-            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.165f, 0.035f) : new Vec3f(0.0f, 0.175f, 0.04f);
+            Vec3f adsEye = pistol ? new Vec3f(0.0f, 0.170f, 0.0f) : new Vec3f(0.0f, 0.175f, 0.0f);
             Vec3f magWell = pistol ? new Vec3f(0.0f, -0.2414f, 0.2175f) : new Vec3f(0.0f, -0.16f, -0.02f);
             Vec3f slideGrip = pistol ? new Vec3f(0.0f, 0.068f, 0.1453f) : new Vec3f(-0.04f, 0.08f, -0.08f);
             Vec3f slideRelease = pistol ? new Vec3f(-0.0497f, 0.0136f, 0.075f) : new Vec3f(-0.048f, 0.02f, 0.04f);
@@ -406,8 +406,8 @@ public record WeaponDefinition(
             }
         }
         if (!hasScope) {
-            // 無瞄具時給溫和的機瞄倍率
-            fovMult = category == WeaponCategory.SR ? 0.80 : 0.90;
+            // 無瞄具時給 1.18x 舒適機瞄倍率（視野放大改由攝影機 FOV 負責，槍身本身往前推離相機）
+            fovMult = category == WeaponCategory.SR ? 0.80 : 0.847;
         }
         double clampedSpeed = Math.max(-0.50, Math.min(0.65, speedBonus));
         int effAdsTicks = Math.max(1, (int) Math.round(adsTicks * (1.0 - clampedSpeed)));
