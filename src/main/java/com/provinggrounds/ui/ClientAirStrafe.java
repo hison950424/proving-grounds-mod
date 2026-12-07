@@ -29,8 +29,12 @@ public final class ClientAirStrafe {
 
     private static boolean stepCurveActive;
     private static boolean stepBrakeActive;
+    private static boolean stepOverdriveActive;
+    private static boolean airOverdriveUsed;
+    private static boolean landingFrictionActive;
     private static double preStepSpeed;
     private static float stepYawDelta;
+    private static float stepFwd;
     private static float stepSide;
 
     private static boolean lastSentAir;
@@ -45,6 +49,9 @@ public final class ClientAirStrafe {
         brakedZero = false;
         stepCurveActive = false;
         stepBrakeActive = false;
+        stepOverdriveActive = false;
+        airOverdriveUsed = false;
+        landingFrictionActive = false;
         lastSentAir = false;
         lastSentMode = -1;
     }
@@ -85,11 +92,14 @@ public final class ClientAirStrafe {
     public static Vec3 beforeTravel(LocalPlayer p, Vec3 travelVector) {
         stepCurveActive = false;
         stepBrakeActive = false;
+        stepOverdriveActive = false;
         if (p == null || isExcluded(p)) {
             if (active || jumpedThisAir) {
                 active = false;
                 jumpedThisAir = false;
                 brakedZero = false;
+                airOverdriveUsed = false;
+                landingFrictionActive = false;
                 syncIfChanged(false, AirStrafePhysics.MODE_NONE);
             }
             if (p != null) {
@@ -101,10 +111,22 @@ public final class ClientAirStrafe {
 
         if (p.onGround()) {
             if (active || jumpedThisAir) {
+                Vec3 groundVel = p.getDeltaMovement();
+                if (airOverdriveUsed && Math.hypot(groundVel.x, groundVel.z) > AirStrafePhysics.BASE_AIR_RUN_SPEED + 0.008) {
+                    landingFrictionActive = true;
+                }
                 active = false;
                 jumpedThisAir = false;
                 brakedZero = false;
+                airOverdriveUsed = false;
                 syncIfChanged(false, AirStrafePhysics.MODE_NONE);
+            }
+            if (landingFrictionActive) {
+                Vec3 decayed = AirStrafePhysics.applyLandingFriction(p.getDeltaMovement(), AirStrafePhysics.BASE_AIR_RUN_SPEED);
+                p.setDeltaMovement(decayed);
+                if (Math.hypot(decayed.x, decayed.z) <= AirStrafePhysics.BASE_AIR_RUN_SPEED + 0.006) {
+                    landingFrictionActive = false;
+                }
             }
             wasOnGround = true;
             prevYaw = p.getYRot();
@@ -132,7 +154,20 @@ public final class ClientAirStrafe {
         float side = mv.x; // A = +1, D = -1
 
         boolean curveInput = (-yawDelta * side) > 0.15f && Math.abs(side) > 0.1f;
-        if (forwardTakeoff && fwd < -0.1f && !curveInput) {
+        boolean counterInput = AirStrafePhysics.isCounterStrafeInput(vel, curYaw, fwd, side);
+        if (counterInput || curveInput) {
+            stepOverdriveActive = true;
+            stepCurveActive = curveInput;
+            airOverdriveUsed = true;
+            preStepSpeed = Math.hypot(vel.x, vel.z);
+            stepYawDelta = yawDelta;
+            stepFwd = fwd;
+            stepSide = side;
+            syncIfChanged(jumpedThisAir, counterInput ? AirStrafePhysics.MODE_COUNTER_STRAFE : AirStrafePhysics.MODE_STRAFE);
+            return travelVector;
+        }
+
+        if (forwardTakeoff && fwd < -0.1f) {
             stepBrakeActive = true;
             Vec3 decayed = AirStrafePhysics.applyBrakeDecay(vel);
             if (Math.hypot(decayed.x, decayed.z) < 0.04) brakedZero = true;
@@ -141,15 +176,10 @@ public final class ClientAirStrafe {
             return new Vec3(travelVector.x, travelVector.y, Math.max(travelVector.z, -0.25));
         }
 
-        if (curveInput) {
-            stepCurveActive = true;
+        if (airOverdriveUsed) {
             preStepSpeed = Math.hypot(vel.x, vel.z);
-            stepYawDelta = yawDelta;
-            stepSide = side;
-            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_STRAFE);
-        } else {
-            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_NORMAL);
         }
+        syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_NORMAL);
         return travelVector;
     }
 
@@ -162,8 +192,17 @@ public final class ClientAirStrafe {
             p.setDeltaMovement(capped);
             return;
         }
-        if (stepCurveActive) {
-            p.setDeltaMovement(AirStrafePhysics.stepAirCurve(v, p.getYRot(), preStepSpeed, takeoffSpeed, stepYawDelta, stepSide));
+        if (stepOverdriveActive) {
+            p.setDeltaMovement(AirStrafePhysics.stepCounterStrafeAir(
+                v, p.getYRot(), stepFwd, stepSide, takeoffSpeed, stepCurveActive));
+        } else if (airOverdriveUsed) {
+            // 滯空期間平滑維持身法取得之動量至落地前（不因原版 0.91 阻力急速流失）
+            double curH = Math.hypot(v.x, v.z);
+            double holdH = Math.min(AirStrafePhysics.MAX_OVERDRIVE_AIR_SPEED, preStepSpeed * 0.992);
+            if (holdH > AirStrafePhysics.BASE_AIR_RUN_SPEED && curH > 1e-5 && curH < holdH) {
+                double s = holdH / curH;
+                p.setDeltaMovement(new Vec3(v.x * s, v.y, v.z * s));
+            }
         }
     }
 

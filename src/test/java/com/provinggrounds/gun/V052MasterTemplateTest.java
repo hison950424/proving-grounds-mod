@@ -4,8 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.provinggrounds.block.TacticalGlassVariant;
+import com.provinggrounds.core.AirStrafePhysics;
+import com.provinggrounds.item.PgMeleeItem;
 import com.provinggrounds.registry.PgDataComponents;
+import com.provinggrounds.ui.ClientGunAnim;
+import com.provinggrounds.ui.ClientMeleeAnim;
 import com.provinggrounds.ui.CrosshairConfig;
+import net.minecraft.world.phys.Vec3;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import org.joml.Matrix4f;
@@ -264,5 +269,52 @@ class V052MasterTemplateTest {
         assertEquals(orig.outline, parsed.outline);
         assertEquals(orig.dynamicSpread, parsed.dynamicSpread);
         assertEquals(orig.colorArgb, parsed.colorArgb);
+    }
+
+    @Test
+    void v0527VanillaArmScaleLockedMeleeHandleAnchorsAndCounterStrafeUncapped() throws Exception {
+        // 1. 原版 1.0 手部黃金比例鎖定（嚴禁非等比壓細或拉長手臂）
+        assertEquals(1.0f, ClientGunAnim.ARM_MODEL_SCALE, 1e-6f);
+        String gunAnimSrc = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunAnim.java"));
+        int drawArmIdx = gunAnimSrc.indexOf("private static void drawGunSpaceArm");
+        assertTrue(drawArmIdx >= 0);
+        String drawArmBody = gunAnimSrc.substring(drawArmIdx, gunAnimSrc.indexOf("static void renderMeleeGripArm", drawArmIdx));
+        assertFalse(drawArmBody.contains("ps.scale("), "drawGunSpaceArm must not scale player arm non-uniformly");
+
+        // 2. 近戰武器握持點皆位於刀柄中段區間（遠離刀刃與護手）
+        for (PgMeleeItem.Style style : PgMeleeItem.Style.values()) {
+            Vector3f rightGrip = ClientMeleeAnim.mainHandGripFor(style, 1.0f);
+            Vector3f leftGrip = ClientMeleeAnim.mainHandGripFor(style, -1.0f);
+            assertEquals(-rightGrip.x, leftGrip.x, 1e-5f, style + " grip X must mirror symmetrically");
+            assertTrue(rightGrip.y >= -0.04f && rightGrip.y <= 0.05f,
+                style + " grip Y must stay on handle section below crossguard/blade, actual=" + rightGrip.y);
+            assertTrue(rightGrip.z >= 0.04f && rightGrip.z <= 0.09f,
+                style + " grip Z must match tilted handle grip depth, actual=" + rightGrip.z);
+        }
+
+        // 3. 空中反方向變向（夾角 > 90°）與側向轉向解除基礎速度上限，落地後自然衰減回正常跑速
+        Vec3 movingSouth = new Vec3(0.0, 0.15, 0.28);
+        assertTrue(AirStrafePhysics.isCounterStrafeInput(movingSouth, 0.0f, -1.0f, 0.0f), "S against +Z velocity (>90 deg) must trigger counter-strafe");
+        assertTrue(AirStrafePhysics.isCounterStrafeInput(movingSouth, 0.0f, -0.5f, 1.0f), "A+S (>90 deg) must trigger counter-strafe");
+        assertFalse(AirStrafePhysics.isCounterStrafeInput(movingSouth, 0.0f, 1.0f, 0.0f), "W aligned with velocity (<90 deg) is not counter-strafe");
+
+        Vec3 v = new Vec3(0.0, 0.2, 0.28);
+        float yaw = 0.0f;
+        for (int t = 0; t < 12; t++) {
+            // 連續空中側向甩動（Air Strafe）突破起跳速度上限 0.28 * 1.05 = 0.294
+            v = AirStrafePhysics.stepCounterStrafeAir(v, yaw, 0.0f, 1.0f, 0.28, true);
+            yaw -= 12.0f;
+        }
+        double airPeak = Math.hypot(v.x, v.z);
+        assertTrue(airPeak > 0.28 * AirStrafePhysics.STRAFE_CAP_MULT + 0.05,
+            "Air strafe overdrive must break base 1.05x takeoff cap, actual=" + airPeak);
+        assertTrue(airPeak <= AirStrafePhysics.MAX_OVERDRIVE_AIR_SPEED + 1e-6);
+
+        // 落地後摩擦力平滑衰減回正常跑速（BASE_AIR_RUN_SPEED）
+        Vec3 landed = new Vec3(v.x, 0.0, v.z);
+        for (int t = 0; t < 20; t++) {
+            landed = AirStrafePhysics.applyLandingFriction(landed, AirStrafePhysics.BASE_AIR_RUN_SPEED);
+        }
+        assertEquals(AirStrafePhysics.BASE_AIR_RUN_SPEED, Math.hypot(landed.x, landed.z), 0.01);
     }
 }

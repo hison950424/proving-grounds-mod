@@ -6,6 +6,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
@@ -28,12 +29,19 @@ public final class AirStrafePhysics {
     public static final double MAX_SYSTEM_AIR_SPEED = 0.44;
     public static final double BRAKE_DECAY = 0.78; // 每 tick 衰減 22%
     public static final double REVERSE_CAP = 0.08;
-    public static final byte MODE_NONE = 0, MODE_NORMAL = 1, MODE_STRAFE = 2, MODE_BRAKE = 3;
+    public static final byte MODE_NONE = 0, MODE_NORMAL = 1, MODE_STRAFE = 2, MODE_BRAKE = 3, MODE_COUNTER_STRAFE = 4;
+
+    public static final double BASE_AIR_RUN_SPEED = 0.285;
+    public static final double MAX_OVERDRIVE_AIR_SPEED = 0.54;
+    public static final double COUNTER_STRAFE_ACCEL = 0.088;
+    public static final double AIR_STRAFE_OVERDRIVE_ACCEL = 0.056;
+    public static final double LANDING_FRICTION_EXCESS_DECAY = 0.72;
 
     public static final class ServerState {
         public boolean airJumping;
         public float takeoffSpeed;
         public byte mode;
+        public boolean overdrivePeak;
     }
 
     private static final Map<UUID, ServerState> SERVER = new ConcurrentHashMap<>();
@@ -51,13 +59,41 @@ public final class AirStrafePhysics {
 
     public static void applySyncPacket(UUID id, boolean airJumping, float takeoffSpeed, byte mode) {
         if (!airJumping && mode == MODE_NONE) {
-            SERVER.remove(id);
+            ServerState cur = SERVER.get(id);
+            if (cur == null || !cur.overdrivePeak) {
+                SERVER.remove(id);
+            } else {
+                cur.airJumping = false;
+                cur.mode = MODE_NONE;
+            }
             return;
         }
         ServerState st = SERVER.computeIfAbsent(id, k -> new ServerState());
         st.airJumping = airJumping;
         st.takeoffSpeed = takeoffSpeed;
         st.mode = mode;
+        if (mode == MODE_STRAFE || mode == MODE_COUNTER_STRAFE) {
+            st.overdrivePeak = true;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        ServerState st = SERVER.get(sp.getUUID());
+        if (st == null || !st.overdrivePeak) return;
+        if (isBaseExcluded(sp)) {
+            SERVER.remove(sp.getUUID());
+            return;
+        }
+        if (sp.onGround()) {
+            Vec3 decayed = applyLandingFriction(sp.getDeltaMovement(), BASE_AIR_RUN_SPEED);
+            sp.setDeltaMovement(decayed);
+            if (Math.hypot(decayed.x, decayed.z) <= BASE_AIR_RUN_SPEED + 0.006) {
+                st.overdrivePeak = false;
+                if (!st.airJumping) SERVER.remove(sp.getUUID());
+            }
+        }
     }
 
     /** 雙端通用的基本互斥檢查（飛撲、攀爬、蹬牆跳、窺探衝刺、水中／梯子／鞘翅／飛行／趴下）。 */
@@ -163,5 +199,73 @@ public final class AirStrafePhysics {
         double len = Math.hypot(nx, nz);
         if (len < 1e-6) return vel;
         return new Vec3((nx / len) * targetSpeed, vel.y, (nz / len) * targetSpeed);
+    }
+
+    /** 依視角 yawDeg 與移動輸入 (fwd, strafe: A=+1, D=-1) 計算世界 XZ 平面單位期望方向。 */
+    public static Vec3 wishDirWorldXZ(float yawDeg, float fwdInput, float strafeInput) {
+        double mag = Math.hypot(fwdInput, strafeInput);
+        if (mag < 1e-4) return Vec3.ZERO;
+        double rad = Math.toRadians(yawDeg);
+        double sin = Math.sin(rad);
+        double cos = Math.cos(rad);
+        double wx = strafeInput * cos - fwdInput * sin;
+        double wz = fwdInput * cos + strafeInput * sin;
+        double len = Math.hypot(wx, wz);
+        return len > 1e-6 ? new Vec3(wx / len, 0.0, wz / len) : Vec3.ZERO;
+    }
+
+    /** 當滯空水平輸入方向與目前水平速度夾角大於 90°（點積小於 0）時，判定為空中反方向變向（Counter-Strafe）。 */
+    public static boolean isCounterStrafeInput(Vec3 vel, float yawDeg, float fwdInput, float strafeInput) {
+        double hSpd = Math.hypot(vel.x, vel.z);
+        if (hSpd < 0.04) return false;
+        Vec3 wish = wishDirWorldXZ(yawDeg, fwdInput, strafeInput);
+        if (wish.lengthSqr() < 1e-6) return false;
+        double dot = (vel.x / hSpd) * wish.x + (vel.z / hSpd) * wish.z;
+        return dot < -1e-4;
+    }
+
+    /**
+     * 競技空中反方向變向（Counter-Strafe）／側向弧線（Air Strafe）突破原版速度上限：
+     *   - 夾角 > 90° 反方向輸入：解除基礎跑速與起跳上限鉗制，快速轉向並加速至最高 MAX_OVERDRIVE_AIR_SPEED。
+     *   - 側向轉向（curveStrafe）：依投射速度疊加切線加速，平滑突破起跳速度上限並維持動量至落地前。
+     */
+    public static Vec3 stepCounterStrafeAir(Vec3 vel, float yawDeg, float fwdInput, float strafeInput,
+                                            double takeoffSpeed, boolean curveStrafe) {
+        Vec3 wish = wishDirWorldXZ(yawDeg, fwdInput, strafeInput);
+        if (wish.lengthSqr() < 1e-6) return vel;
+
+        double vx = vel.x;
+        double vz = vel.z;
+        boolean counter = isCounterStrafeInput(vel, yawDeg, fwdInput, strafeInput);
+        if (counter) {
+            vx += wish.x * COUNTER_STRAFE_ACCEL;
+            vz += wish.z * COUNTER_STRAFE_ACCEL;
+        } else if (curveStrafe || Math.abs(strafeInput) > 0.1f) {
+            double proj = vx * wish.x + vz * wish.z;
+            double add = MAX_OVERDRIVE_AIR_SPEED - proj;
+            if (add > 0.0) {
+                double accel = Math.min(add, AIR_STRAFE_OVERDRIVE_ACCEL);
+                vx += wish.x * accel;
+                vz += wish.z * accel;
+            }
+        }
+        double newH = Math.hypot(vx, vz);
+        double ceiling = Math.max(MAX_OVERDRIVE_AIR_SPEED, takeoffSpeed);
+        if (newH > ceiling && newH > 1e-6) {
+            double s = ceiling / newH;
+            vx *= s;
+            vz *= s;
+        }
+        return new Vec3(vx, vel.y, vz);
+    }
+
+    /** 落地後戰術摩擦力自然衰減：超出正常跑速上限之多餘動量每 tick 依 LANDING_FRICTION_EXCESS_DECAY 平滑回落。 */
+    public static Vec3 applyLandingFriction(Vec3 vel, double normalMaxHoriz) {
+        double curH = Math.hypot(vel.x, vel.z);
+        if (curH <= normalMaxHoriz || curH < 1e-6) return vel;
+        double excess = curH - normalMaxHoriz;
+        double targetH = excess < 0.005 ? normalMaxHoriz : normalMaxHoriz + excess * LANDING_FRICTION_EXCESS_DECAY;
+        double scale = targetH / curH;
+        return new Vec3(vel.x * scale, vel.y, vel.z * scale);
     }
 }

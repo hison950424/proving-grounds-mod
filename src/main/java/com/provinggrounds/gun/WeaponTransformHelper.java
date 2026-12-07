@@ -257,17 +257,21 @@ public final class WeaponTransformHelper {
             return;
         }
 
-        // 0. 戰術 8 字步行呼吸微晃 ＋ 胸前橫置戰術衝刺（Non-Blocking：開鏡或開火瞬間歸零無延遲）
+        // 0. 戰術 8 字步行呼吸微晃 ＋ 高位胸前橫置戰術衝刺（Non-Blocking：開鏡或開火瞬間歸零無延遲）
         float ads = s.adsProgress();
         float adsStabilize = 1.0f - Mth.clamp(ads * 2.5f, 0.0f, 1.0f);
         float sprintMix = Mth.clamp(s.sprintBlend(), 0.0f, 1.0f) * adsStabilize * s.drawNonBlockingBlend();
         if (sprintMix > 0.005f) {
-            float bounce = Mth.sin(s.movePhase() * 1.15f) * 0.016f * sprintMix;
-            float yawBounce = Mth.cos(s.movePhase() * 1.15f) * 3.5f * sprintMix;
-            t.translate(side * (-0.145f * sprintMix), -0.055f * sprintMix + bounce, 0.052f * sprintMix);
-            t.rotateY(side * (40.0f * sprintMix + yawBounce));
-            t.rotateZ(side * (-26.0f * sprintMix));
-            t.rotateX(-14.0f * sprintMix);
+            float stride = s.movePhase() * 1.15f;
+            float liftBounce = (Math.abs(Mth.cos(stride)) - 0.35f) * 0.032f * sprintMix;
+            float swayX = Mth.sin(stride) * 0.028f * sprintMix;
+            float yawBounce = Mth.sin(stride) * 6.5f * sprintMix;
+            float rollBounce = Mth.sin(stride) * 4.2f * sprintMix;
+            // 明顯提高 Y 軸並往 -Z 前推，讓玩家衝刺時清楚看到雙手斜跨握槍隨步伐斜向擺動起伏
+            t.translate(side * (-0.165f * sprintMix + swayX), 0.115f * sprintMix + liftBounce, -0.055f * sprintMix);
+            t.rotateY(side * (36.0f * sprintMix + yawBounce));
+            t.rotateZ(side * (-22.0f * sprintMix + rollBounce));
+            t.rotateX(8.0f * sprintMix);
         }
         if (s.moveSpeed() > 0.01f && adsStabilize > 0.005f) {
             float walkAmp = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f) * adsStabilize * (1.0f - sprintMix * 0.55f);

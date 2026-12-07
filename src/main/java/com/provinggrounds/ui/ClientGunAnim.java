@@ -53,8 +53,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ClientGunAnim {
 
-    /** PlayerModel 手臂由肩膀 (y=0) 向下延伸至 +10/16；將拳頭掌心基準微調為 +9.5/16，確保指尖不突出刺穿滑套。 */
-    private static final float PALM_Y_OFFSET = 9.5f / 16.0f;
+    /** 強制黃金規範：第一人稱手臂 100% 鎖定 Minecraft 原版 PlayerModel 等比縮放 1.0，禁止任何寬度壓細或長度拉長。 */
+    public static final float ARM_MODEL_SCALE = 1.0f;
+
+    /** PlayerModel 手臂由肩膀 (y=0) 向下延伸至 +10/16；將拳心鎖定於 +9.0/16，確保拳頭紮實包覆握把並留出 1px 指節頂緣不刺穿滑套／刀刃。 */
+    private static final float PALM_Y_OFFSET = 9.0f / 16.0f;
 
     private static final Map<String, ItemStack> MODEL_STACK_CACHE = new ConcurrentHashMap<>();
 
@@ -255,11 +258,9 @@ public final class ClientGunAnim {
             movePhase, moveSpeedSmooth, sprintSmooth
         );
 
-        // 與槍械模型共用同一條變換鏈（開鏡時抑制額外切槍起伏以保持準心穩定）
-        float vanillaEquip = event.getEquipProgress() * (1.0f - Mth.clamp(ads * 2.5f, 0.0f, 1.0f));
-        if (vanillaEquip > 0.001f) {
-            pose.translate(0.0f, vanillaEquip * 0.6f, 0.0f);
-        }
+        // 取消原版 RenderHandEvent 並停用 vanillaEquip 分離補償：從切槍第 0 幀起，槍身與雙手就掛載於完全同一條 Gun-Root 父節點矩陣一起抬起甩槍
+        event.setCanceled(true);
+
         WeaponTransformHelper.TransformSink poseSink = poseSink(pose);
         WeaponTransformHelper.applyAnimationTo(poseSink, disp, motion);
         Matrix4f camGunRoot = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, motion);
@@ -270,10 +271,24 @@ public final class ClientGunAnim {
             ? event.getPlayerState().avatarRenderState.skin.body().texturePath()
             : player.getSkin().body().texturePath();
 
-        // 依固定身體胸肩攝影機空間座標反推至當前槍根局部空間：開鏡或換彈皆退居畫面最下緣兩側，絕不遮擋視野
-        Vector3f mainShoulderLocal = new Vector3f(side * 0.78f, -1.06f, -0.04f).mulPosition(invCamGunRoot);
-        Vector3f offShoulderLocal = new Vector3f(-side * 0.84f, -1.08f, -0.06f).mulPosition(invCamGunRoot);
+        // 1. 先於統一父節點繪製槍身本體（與雙手同步跟隨切槍／甩槍／後座／換彈矩陣，第 0 幀手槍合一）
+        pose.pushPose();
+        pose.translate(side * WeaponTransformHelper.ARM_ANCHOR_X, WeaponTransformHelper.ARM_ANCHOR_Y, WeaponTransformHelper.ARM_ANCHOR_Z);
+        ItemDisplayContext ctx = side >= 0 ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+        PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), event.getPackedLight());
+        pose.popPose();
 
+        // 2. 開鏡（adsProgress > 0）時依進度動態將原版 1.0 雙肩下沉外推至螢幕底角，避免八字形擋視野
+        float mainShX = Mth.lerp(ads, side * 0.64f, side * 1.18f);
+        float mainShY = Mth.lerp(ads, -0.92f, -1.36f);
+        float mainShZ = Mth.lerp(ads, 0.14f, 0.18f);
+        float offShX = Mth.lerp(ads, -side * 0.70f, -side * 1.24f);
+        float offShY = Mth.lerp(ads, -0.94f, -1.38f);
+        float offShZ = Mth.lerp(ads, 0.12f, 0.16f);
+        Vector3f mainShoulderLocal = new Vector3f(mainShX, mainShY, mainShZ).mulPosition(invCamGunRoot);
+        Vector3f offShoulderLocal = new Vector3f(offShX, offShY, offShZ).mulPosition(invCamGunRoot);
+
+        // 3. 於同一條 Gun-Root 空間繪製原版 1.0 比例雙手與 3D 槍口火光
         pose.pushPose();
         WeaponTransformHelper.applyGunRootTo(poseSink, side, disp);
         if (reloading) {
@@ -361,7 +376,7 @@ public final class ClientGunAnim {
         WeaponDefinition.Vec3f p = gripAnchor.pos();
         Vector3f palmTarget = new Vector3f(p.x() * side, p.y(), p.z());
         drawGunSpaceArm(player, skinTex, renderer, mainArm, gunOriginPose, collector, light,
-            palmTarget, gripAnchor.rotDeg(), shoulderOrigin, side, 0.35f, 1.48f);
+            palmTarget, gripAnchor.rotDeg(), shoulderOrigin, side);
     }
 
     private static void renderSupportGripArm(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
@@ -374,9 +389,9 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f p = holdAnchor.pos();
-        Vector3f palmTarget = new Vector3f(p.x() * side - side * (0.006f * ads), p.y() - 0.012f * ads, p.z());
+        Vector3f palmTarget = new Vector3f(p.x() * side - side * (0.008f * ads), p.y() - 0.024f * ads, p.z());
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
-            palmTarget, holdAnchor.rotDeg(), shoulderOrigin, offSide, 0.33f, 1.52f);
+            palmTarget, holdAnchor.rotDeg(), shoulderOrigin, offSide);
     }
 
     private static void renderCycleSupportHand(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
@@ -415,7 +430,7 @@ public final class ClientGunAnim {
         }
         Vector3f palmTarget = new Vector3f(x, y, z);
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
-            palmTarget, holdAnchor.rotDeg(), shoulderOrigin, offSide, 0.33f, 1.52f);
+            palmTarget, holdAnchor.rotDeg(), shoulderOrigin, offSide);
     }
 
     private static void renderReloadSupportAndMag(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
@@ -566,7 +581,7 @@ public final class ClientGunAnim {
 
         Vector3f palm = new Vector3f(x, y, z);
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
-            palm, new WeaponDefinition.Vec3f(0.0f, 0.0f, 8.0f), shoulderOrigin, offSide, 0.33f, 1.52f);
+            palm, new WeaponDefinition.Vec3f(0.0f, 0.0f, 8.0f), shoulderOrigin, offSide);
 
         if (showMag) {
             String modelId = useEmptyMagModel ? sockets.emptyMagItemId() : sockets.magItemId();
@@ -594,8 +609,7 @@ public final class ClientGunAnim {
 
     private static void drawGunSpaceArm(LocalPlayer player, Identifier skinTex, AvatarRenderer<?> renderer, HumanoidArm arm,
                                         PoseStack ps, SubmitNodeCollector collector, int light,
-                                        Vector3f palmPos, WeaponDefinition.Vec3f rotDeg, Vector3f shoulder, float armSide,
-                                        float widthScale, float lengthScale) {
+                                        Vector3f palmPos, WeaponDefinition.Vec3f rotDeg, Vector3f shoulder, float armSide) {
         PlayerModel model = renderer.getModel();
         Vector3f axis = new Vector3f(palmPos).sub(shoulder);
         if (axis.lengthSquared() < 1e-5f) axis.set(0.0f, 0.0f, -1.0f);
@@ -618,10 +632,9 @@ public final class ClientGunAnim {
         ps.pushPose();
         ps.translate(palmPos.x, palmPos.y, palmPos.z);
         ps.rotate(new Quaternionf().setFromNormalized(basis));
-        // 僅繞前臂骨軸（Y 軸）微幅轉腕，絕不以掌心為軸施加 X/Z 傾斜導致手臂甩進滑套或擋住開鏡視野
+        // 僅繞前臂骨軸（Y 軸）微幅轉腕，維持原版 1.0 等比尺寸（自動相容 Classic 4px / Slim 3px）
         float axialTwist = rotDeg.y() * 0.35f + rotDeg.z() * 0.35f;
         if (Math.abs(axialTwist) > 0.01f) ps.rotate(Axis.YP.rotationDegrees(armSide * axialTwist));
-        ps.scale(widthScale, lengthScale, widthScale);
         ps.translate(-centerX, -PALM_Y_OFFSET, 0.0f);
 
         ModelPart armPart = right ? model.rightArm : model.leftArm;
@@ -631,17 +644,16 @@ public final class ClientGunAnim {
         ps.popPose();
     }
 
-    /** 供近戰武器系統（ClientMeleeAnim）共用同一套 MC 26.3 玩家皮膚單臂＋袖口渲染，肩膀深沉於畫面右下／左下角並將拳心鎖定刀柄。 */
+    /** 供近戰武器系統（ClientMeleeAnim）於共同父節點座標系繪製 1.0 原版比例主手臂，拳心直接鎖定刀柄中段。 */
     static void renderMeleeGripArm(LocalPlayer player, PoseStack ps, SubmitNodeCollector collector, int light,
-                                   float side, Vector3f palmLocal, WeaponDefinition.Vec3f wristRotDeg) {
+                                   float side, Vector3f palmLocal, Vector3f shoulderLocal) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
             return;
         }
         Identifier skinTex = player.getSkin().body().texturePath();
         HumanoidArm arm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
-        Vector3f shoulder = new Vector3f(side * 0.48f, -0.78f, 0.42f);
         drawGunSpaceArm(player, skinTex, renderer, arm, ps, collector, light,
-            palmLocal, wristRotDeg, shoulder, side, 0.34f, 1.44f);
+            palmLocal, new WeaponDefinition.Vec3f(0.0f, 0.0f, 0.0f), shoulderLocal, side);
     }
 
     private static WeaponTransformHelper.TransformSink poseSink(PoseStack pose) {

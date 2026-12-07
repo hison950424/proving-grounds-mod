@@ -137,7 +137,7 @@ def build_tactical_item_atlas(primary: tuple[int, int, int], secondary: tuple[in
 
 
 def item_display(gui_rot=(26, 222, 0), gui_trans=(0.0, 0.4, 0.0), gui_scale=0.95,
-                 fp_rot=(0, -10, 0), fp_trans=(-1.2, 2.5, 0.5), fp_scale=0.68,
+                 fp_rot=(-14, -10, 0), fp_trans=(-1.2, 3.2, 0.5), fp_scale=0.68,
                  tp_trans=(0.0, 1.5, 0.5), tp_scale=0.58):
     return {
         "thirdperson_righthand": {"rotation": [0, 0, 0], "translation": list(tp_trans), "scale": [tp_scale, tp_scale, tp_scale]},
