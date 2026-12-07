@@ -10,7 +10,6 @@ import com.provinggrounds.gun.WeaponTransformHelper;
 import com.provinggrounds.item.PgMeleeItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -25,11 +24,10 @@ import org.joml.Vector3f;
 
 /**
  * 檔案: ClientMeleeAnim.java
- * 目的: 計畫書 v0.52.5 專屬近戰武器第一人稱動態系統：
- *   1. 切刀/切棒專屬戰術拔刀動畫（戰術匕首翻轉鎖握、爪刀指環轉圈、棒球棍扛肩落手）。
- *   2. 3 段輕擊連招獨立軌跡（右斜劈 -> 左上挑反手斬 -> 突刺／重砸），具備清晰起手與收刀頓挫。
- *   3. 右鍵蓄力重擊專屬大動作動畫（含前搖蓄力、爆發揮擊、鏡頭頓挫）。
- *   4. 共用 ClientGunAnim 玩家皮膚手臂＋袖口渲染，確保手腕穩穩握住握把隨動。
+ * 目的: 計畫書 v0.52.6 近戰武器第一人稱單臂動態與握持精修：
+ *   1. 全階段僅顯示主手單臂（副手強制隱藏），肩膀深沉於畫面下緣外側、絕對不擋中央視野。
+ *   2. 先平移至 ARM_ANCHOR，再以武器「刀柄握把中心 (handlePivot)」為軸心執行轉刀、輕擊 3 段連招與重擊擺動，
+ *      徹底根治切刀飛到右上角懸空與刀柄脫離手心之問題。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientMeleeAnim {
@@ -94,7 +92,6 @@ public final class ClientMeleeAnim {
         if (!(held.getItem() instanceof PgMeleeItem melee)) return;
 
         long now = System.currentTimeMillis();
-        // 輕擊中不覆蓋尚未過半的舊揮擊，保留清脆連招節奏
         if (activeAnim == AnimKind.HEAVY && (now - swingStartMs) < swingDurationMs * 0.72f) return;
 
         if (now - lastLightMs <= LIGHT_COMBO_WINDOW_MS) {
@@ -132,7 +129,16 @@ public final class ClientMeleeAnim {
         };
     }
 
-    /** 接管近戰武器主手渲染（停用原版千篇一律的揮刀扭曲，改為 3 段輕擊連招／重擊／切刀／手臂同步）。 */
+    /** 依各自 3D 模型 display.firstperson_righthand 推算之刀柄握把中心點（於 ARM_ANCHOR 空間內）。 */
+    private static Vector3f handlePivotFor(PgMeleeItem.Style style, float side) {
+        return switch (style) {
+            case DAGGER -> new Vector3f(side * -0.075f, -0.031f, 0.031f);
+            case KARAMBIT -> new Vector3f(side * -0.075f, 0.024f, 0.031f);
+            case BASEBALL_BAT -> new Vector3f(side * -0.075f, -0.022f, 0.031f);
+        };
+    }
+
+    /** 接管近戰武器主手渲染：單臂持握、拳心鎖定刀柄、腕心原地轉刀與 3 段輕擊／重擊。 */
     public static void onRenderMainHand(RenderHandEvent event, LocalPlayer player, PgMeleeItem.Style style) {
         ItemStack stack = event.getItemStack();
         PoseStack pose = event.getPoseStack();
@@ -148,76 +154,58 @@ public final class ClientMeleeAnim {
         walkSpeedSmooth += (float) ((rawSpeed - walkSpeedSmooth) * Math.min(1.0, dt * 10.0));
         walkPhase = (walkPhase + (float) (dt * (4.4f + walkSpeedSmooth * 6.5f))) % (Mth.TWO_PI * 16.0f);
 
+        Vector3f handlePivot = handlePivotFor(style, side);
+
         event.setCanceled(true);
         pose.pushPose();
-        applyMotionTransform(pose, player, side, style);
-
-        // 基準第一人稱手臂原點（與 Vanilla applyItemArmTransform 一致）
+        // 先定位到 ARM_ANCHOR 手部基準點，所有轉動皆以「握把中心 (handlePivot)」為原點，絕不繞鏡頭眼心亂飛
         pose.translate(side * WeaponTransformHelper.ARM_ANCHOR_X, WeaponTransformHelper.ARM_ANCHOR_Y, WeaponTransformHelper.ARM_ANCHOR_Z);
+        applyHandMotionAroundPivot(pose, player, side, style, handlePivot);
 
-        // 先繪製緊握刀柄／球棒握把的手臂，再於同一座標系繪製 3D 近戰武器模型
-        Vector3f palmAnchor = switch (style) {
-            case DAGGER -> new Vector3f(side * -0.055f, -0.025f, 0.035f);
-            case KARAMBIT -> new Vector3f(side * -0.050f, -0.020f, 0.040f);
-            case BASEBALL_BAT -> new Vector3f(side * -0.060f, -0.045f, 0.035f);
-        };
+        // 1. 僅繪製主手單臂，且拳心座標精準貼合各武器刀柄中段
         ClientGunAnim.renderMeleeGripArm(player, pose, event.getSubmitNodeCollector(), event.getPackedLight(),
-            side, palmAnchor, new WeaponDefinition.Vec3f(-14.0f, 0.0f, 6.0f));
+            side, new Vector3f(handlePivot), new WeaponDefinition.Vec3f(0.0f, 0.0f, 0.0f));
 
+        // 2. 繪製近戰武器本體（切刀動畫時僅讓刀身／爪刀繞手心旋轉出鞘，手臂維持沉穩就位）
+        pose.pushPose();
+        applyInHandDrawSpin(pose, side, style, handlePivot);
         ItemDisplayContext ctx = side >= 0 ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
         PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), event.getPackedLight());
         pose.popPose();
+
+        pose.popPose();
     }
 
-    private static void applyMotionTransform(PoseStack pose, LocalPlayer player, float side, PgMeleeItem.Style style) {
+    private static void applyHandMotionAroundPivot(PoseStack pose, LocalPlayer player, float side,
+                                                   PgMeleeItem.Style style, Vector3f pivot) {
         long nowMs = System.currentTimeMillis();
 
-        // 1. 步行／衝刺待機擺動
+        // 1. 輕快步行／衝刺擺動
         float sprintMix = player.isSprinting() ? 1.0f : 0.0f;
         if (walkSpeedSmooth > 0.01f) {
-            float sx = Mth.sin(walkPhase) * 0.015f * walkSpeedSmooth;
-            float sy = (Math.abs(Mth.cos(walkPhase)) - 0.5f) * 0.016f * walkSpeedSmooth;
+            float sx = Mth.sin(walkPhase) * 0.012f * walkSpeedSmooth;
+            float sy = (Math.abs(Mth.cos(walkPhase)) - 0.5f) * 0.013f * walkSpeedSmooth;
             pose.translate(side * sx, sy, 0.0f);
-            pose.rotate(Axis.ZP.rotationDegrees(side * Mth.sin(walkPhase) * 2.2f * walkSpeedSmooth));
+            rotateAroundPivot(pose, pivot, 0.0f, 0.0f, side * Mth.sin(walkPhase) * 1.8f * walkSpeedSmooth);
         }
         if (sprintMix > 0.01f) {
-            float drop = style == PgMeleeItem.Style.BASEBALL_BAT ? -0.06f : -0.04f;
-            pose.translate(side * -0.06f * sprintMix, drop * sprintMix, 0.03f * sprintMix);
-            pose.rotate(Axis.XP.rotationDegrees(style == PgMeleeItem.Style.BASEBALL_BAT ? 22.0f : -14.0f));
-            pose.rotate(Axis.YP.rotationDegrees(side * 24.0f));
+            pose.translate(side * (-0.04f * sprintMix), -0.05f * sprintMix, 0.02f * sprintMix);
+            rotateAroundPivot(pose, pivot,
+                (style == PgMeleeItem.Style.BASEBALL_BAT ? 16.0f : -12.0f) * sprintMix,
+                side * (18.0f * sprintMix),
+                0.0f);
         }
 
-        // 2. 切槍／切刀戰術拔出動畫
+        // 2. 切刀時主手臂僅由下方順滑抬至待命位，不跟著刀身大翻轉
         long drawElapsed = nowMs - drawStartMs;
         if (drawElapsed >= 0L && drawElapsed < DRAW_DURATION_MS && activeAnim == AnimKind.NONE) {
             float p = Mth.clamp(drawElapsed / (float) DRAW_DURATION_MS, 0.0f, 1.0f);
-            float inv = 1.0f - WeaponTransformHelper.overshootSpring(p, 7.2f, 10.5f);
-            switch (style) {
-                case KARAMBIT -> {
-                    // 指環高速旋轉甩出並鎖定握持
-                    float spin = (1.0f - WeaponTransformHelper.snappyStep(p / 0.78f)) * 405.0f;
-                    pose.translate(side * (0.10f * inv), -0.34f * inv, 0.12f * inv);
-                    pose.rotate(Axis.ZP.rotationDegrees(side * (spin - 18.0f * inv)));
-                    pose.rotate(Axis.XP.rotationDegrees(-32.0f * inv));
-                }
-                case DAGGER -> {
-                    // 戰術匕首垂直翻轉鎖刃
-                    float flip = (1.0f - WeaponTransformHelper.snappyStep(p / 0.75f)) * 360.0f;
-                    pose.translate(side * (0.08f * inv), -0.38f * inv, 0.10f * inv);
-                    pose.rotate(Axis.XP.rotationDegrees(flip - 25.0f * inv));
-                    pose.rotate(Axis.ZP.rotationDegrees(side * -22.0f * inv));
-                }
-                case BASEBALL_BAT -> {
-                    // 球棒由肩上沉穩下擺至戰術低警戒握持
-                    pose.translate(side * (0.14f * inv), 0.28f * inv - 0.14f * WeaponTransformHelper.bell(p, 0.45f, 0.35f), 0.12f * inv);
-                    pose.rotate(Axis.XP.rotationDegrees(52.0f * inv));
-                    pose.rotate(Axis.ZP.rotationDegrees(side * -42.0f * inv));
-                }
-            }
+            float inv = 1.0f - WeaponTransformHelper.overshootSpring(p, 7.6f, 10.8f);
+            pose.translate(side * (0.03f * inv), -0.22f * inv, 0.06f * inv);
             return;
         }
 
-        // 3. 3 段輕擊連招 ＋ 1 段重擊專屬軌跡
+        // 3. 3 段輕擊連招與重擊（手與刀柄全程同體鎖定揮動）
         if (activeAnim == AnimKind.NONE) return;
         long elapsed = nowMs - swingStartMs;
         if (elapsed >= swingDurationMs) {
@@ -227,19 +215,31 @@ public final class ClientMeleeAnim {
         float p = Mth.clamp(elapsed / (float) swingDurationMs, 0.0f, 1.0f);
 
         if (activeAnim == AnimKind.LIGHT) {
-            applyLightCombo(pose, side, style, comboIndex, p);
+            applyLightCombo(pose, side, style, comboIndex, p, pivot);
         } else {
-            applyHeavyAttack(pose, side, style, p);
+            applyHeavyAttack(pose, side, style, p, pivot);
         }
     }
 
-    private static void applyLightCombo(PoseStack pose, float side, PgMeleeItem.Style style, int combo, float p) {
-        // 前搖快速蓄勢 (0..0.20) -> 高速揮砍弧線 (0.20..0.48) -> 停頓回正 (0.48..1.00)
+    private static void applyInHandDrawSpin(PoseStack pose, float side, PgMeleeItem.Style style, Vector3f pivot) {
+        if (activeAnim != AnimKind.NONE) return;
+        long elapsed = System.currentTimeMillis() - drawStartMs;
+        if (elapsed < 0L || elapsed >= DRAW_DURATION_MS) return;
+        float p = Mth.clamp(elapsed / (float) DRAW_DURATION_MS, 0.0f, 1.0f);
+        float spinFrac = 1.0f - WeaponTransformHelper.snappyStep(p / 0.80f);
+        switch (style) {
+            case KARAMBIT -> rotateAroundPivot(pose, pivot, 0.0f, 0.0f, side * (360.0f * spinFrac));
+            case DAGGER -> rotateAroundPivot(pose, pivot, 360.0f * spinFrac, 0.0f, side * (-14.0f * spinFrac));
+            case BASEBALL_BAT -> rotateAroundPivot(pose, pivot, 32.0f * spinFrac, 0.0f, side * (-24.0f * spinFrac));
+        }
+    }
+
+    private static void applyLightCombo(PoseStack pose, float side, PgMeleeItem.Style style, int combo, float p, Vector3f pivot) {
         float strike;
         if (p < 0.20f) {
-            strike = -0.26f * WeaponTransformHelper.snappyStep(p / 0.20f);
+            strike = -0.22f * WeaponTransformHelper.snappyStep(p / 0.20f);
         } else if (p < 0.48f) {
-            strike = Mth.lerp(WeaponTransformHelper.snappyStep((p - 0.20f) / 0.28f), -0.26f, 1.0f);
+            strike = Mth.lerp(WeaponTransformHelper.snappyStep((p - 0.20f) / 0.28f), -0.22f, 1.0f);
         } else {
             strike = 1.0f - WeaponTransformHelper.smooth((p - 0.48f) / 0.52f);
         }
@@ -248,41 +248,30 @@ public final class ClientMeleeAnim {
             ClientGunInput.triggerCameraMicroShake(0.45f, 0.25f * side * (combo == 1 ? -1.0f : 1.0f), 0.35f * side);
         }
 
-        float heavyScale = style == PgMeleeItem.Style.BASEBALL_BAT ? 1.25f : 1.0f;
+        float reach = style == PgMeleeItem.Style.BASEBALL_BAT ? 1.15f : 1.0f;
         switch (combo) {
             case 0 -> {
-                // 第一段：右上至左下斜劈（Diagonal Forehand Slash）
-                pose.translate(side * (-0.36f * strike * heavyScale), -0.18f * strike, -0.24f * strike);
-                pose.rotate(Axis.YP.rotationDegrees(side * (36.0f * strike)));
-                pose.rotate(Axis.ZP.rotationDegrees(side * (56.0f * strike)));
-                pose.rotate(Axis.XP.rotationDegrees(-68.0f * strike * heavyScale));
+                pose.translate(side * (-0.28f * strike * reach), -0.10f * strike, -0.20f * strike);
+                rotateAroundPivot(pose, pivot, -58.0f * strike * reach, side * (28.0f * strike), side * (46.0f * strike));
             }
             case 1 -> {
-                // 第二段：左至右上挑反手斬（Reverse Backhand Slash）
-                pose.translate(side * (0.26f * strike * heavyScale - 0.14f), 0.14f * strike - 0.06f, -0.25f * strike);
-                pose.rotate(Axis.YP.rotationDegrees(side * (-44.0f * strike)));
-                pose.rotate(Axis.ZP.rotationDegrees(side * (-68.0f * strike)));
-                pose.rotate(Axis.XP.rotationDegrees(-54.0f * strike));
+                pose.translate(side * (0.18f * strike * reach - 0.12f), 0.10f * strike - 0.04f, -0.20f * strike);
+                rotateAroundPivot(pose, pivot, -48.0f * strike, side * (-34.0f * strike), side * (-54.0f * strike));
             }
             default -> {
                 if (style == PgMeleeItem.Style.BASEBALL_BAT) {
-                    // 棒球棍第三段：高舉雙手迎頭重砸（Overhead Smash）
-                    pose.translate(side * (-0.16f * strike), -0.28f * strike + 0.08f, -0.28f * strike);
-                    pose.rotate(Axis.XP.rotationDegrees(-96.0f * strike));
-                    pose.rotate(Axis.ZP.rotationDegrees(side * (16.0f * strike)));
+                    pose.translate(side * (-0.14f * strike), -0.18f * strike + 0.06f, -0.22f * strike);
+                    rotateAroundPivot(pose, pivot, -82.0f * strike, 0.0f, side * (12.0f * strike));
                 } else {
-                    // 匕首／爪刀第三段：極速直刺（Snap Thrust）
                     float thrust = WeaponTransformHelper.bell(p, 0.36f, 0.28f);
-                    pose.translate(side * (-0.18f * thrust), 0.05f * thrust, -0.44f * thrust);
-                    pose.rotate(Axis.XP.rotationDegrees(-74.0f * thrust));
-                    pose.rotate(Axis.ZP.rotationDegrees(side * (18.0f * thrust)));
+                    pose.translate(side * (-0.16f * thrust), 0.04f * thrust, -0.34f * thrust);
+                    rotateAroundPivot(pose, pivot, -68.0f * thrust, 0.0f, side * (14.0f * thrust));
                 }
             }
         }
     }
 
-    private static void applyHeavyAttack(PoseStack pose, float side, PgMeleeItem.Style style, float p) {
-        // 重擊兩段張力：蓄力拉弓感 (0..0.34) -> 爆發突進 (0.34..0.56) -> 慣性回位 (0.56..1.00)
+    private static void applyHeavyAttack(PoseStack pose, float side, PgMeleeItem.Style style, float p, Vector3f pivot) {
         float windup = WeaponTransformHelper.snappyStep(p / 0.34f) * (1.0f - WeaponTransformHelper.snappyStep((p - 0.34f) / 0.14f));
         float burst = p < 0.34f ? 0.0f
             : (p < 0.56f ? WeaponTransformHelper.snappyStep((p - 0.34f) / 0.22f)
@@ -295,37 +284,25 @@ public final class ClientMeleeAnim {
 
         switch (style) {
             case DAGGER -> {
-                // 戰術匕首重擊：向後拉肩蓄力 -> 致命橫貫深刺
-                pose.translate(
-                    side * (0.12f * windup - 0.22f * burst),
-                    0.06f * windup - 0.04f * burst,
-                    0.22f * windup - 0.54f * burst
-                );
-                pose.rotate(Axis.XP.rotationDegrees(26.0f * windup - 82.0f * burst));
-                pose.rotate(Axis.ZP.rotationDegrees(side * (-28.0f * windup + 22.0f * burst)));
+                pose.translate(side * (0.08f * windup - 0.18f * burst), 0.04f * windup - 0.03f * burst, 0.16f * windup - 0.40f * burst);
+                rotateAroundPivot(pose, pivot, 22.0f * windup - 74.0f * burst, 0.0f, side * (-20.0f * windup + 16.0f * burst));
             }
             case KARAMBIT -> {
-                // 爪刀重擊：反手甩環大弧度鉤割
-                pose.translate(
-                    side * (0.18f * windup - 0.44f * burst),
-                    0.12f * windup - 0.16f * burst,
-                    0.16f * windup - 0.34f * burst
-                );
-                pose.rotate(Axis.YP.rotationDegrees(side * (-36.0f * windup + 68.0f * burst)));
-                pose.rotate(Axis.ZP.rotationDegrees(side * (-42.0f * windup + 92.0f * burst)));
-                pose.rotate(Axis.XP.rotationDegrees(-62.0f * burst));
+                pose.translate(side * (0.12f * windup - 0.32f * burst), 0.08f * windup - 0.10f * burst, 0.12f * windup - 0.26f * burst);
+                rotateAroundPivot(pose, pivot, -56.0f * burst, side * (-28.0f * windup + 52.0f * burst), side * (-32.0f * windup + 72.0f * burst));
             }
             case BASEBALL_BAT -> {
-                // 棒球棍重擊：高舉拉滿右肩強打 -> 全力橫掃全壘打重擊
-                pose.translate(
-                    side * (0.24f * windup - 0.52f * burst),
-                    0.18f * windup - 0.14f * burst,
-                    0.18f * windup - 0.36f * burst
-                );
-                pose.rotate(Axis.YP.rotationDegrees(side * (-52.0f * windup + 88.0f * burst)));
-                pose.rotate(Axis.ZP.rotationDegrees(side * (-62.0f * windup + 78.0f * burst)));
-                pose.rotate(Axis.XP.rotationDegrees(22.0f * windup - 58.0f * burst));
+                pose.translate(side * (0.16f * windup - 0.36f * burst), 0.12f * windup - 0.10f * burst, 0.12f * windup - 0.28f * burst);
+                rotateAroundPivot(pose, pivot, 18.0f * windup - 52.0f * burst, side * (-38.0f * windup + 68.0f * burst), side * (-44.0f * windup + 62.0f * burst));
             }
         }
+    }
+
+    private static void rotateAroundPivot(PoseStack pose, Vector3f pivot, float rxDeg, float ryDeg, float rzDeg) {
+        pose.translate(pivot.x, pivot.y, pivot.z);
+        if (Math.abs(ryDeg) > 0.01f) pose.rotate(Axis.YP.rotationDegrees(ryDeg));
+        if (Math.abs(rzDeg) > 0.01f) pose.rotate(Axis.ZP.rotationDegrees(rzDeg));
+        if (Math.abs(rxDeg) > 0.01f) pose.rotate(Axis.XP.rotationDegrees(rxDeg));
+        pose.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 }

@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
@@ -102,6 +103,10 @@ public final class ClientGunEffectsRenderer {
     private static final class EjectedShell {
         final ItemStack stack;
         final long spawnMs;
+        final float renderScale;
+        final float bounceDamp;
+        final float soundPitch;
+        final boolean isMag;
         Vec3 pos;
         Vec3 prevPos;
         Vec3 vel;
@@ -113,15 +118,24 @@ public final class ClientGunEffectsRenderer {
         boolean asleep;
 
         EjectedShell(ItemStack stack, Vec3 pos, Vec3 vel) {
+            this(stack, pos, vel, 0.095f, 0.42f, 0.92f + RNG.nextFloat() * 0.18f, false);
+        }
+
+        EjectedShell(ItemStack stack, Vec3 pos, Vec3 vel,
+                     float renderScale, float bounceDamp, float soundPitch, boolean isMag) {
             this.stack = stack;
             this.spawnMs = System.currentTimeMillis();
+            this.renderScale = renderScale;
+            this.bounceDamp = bounceDamp;
+            this.soundPitch = soundPitch;
+            this.isMag = isMag;
             this.pos = pos;
             this.prevPos = pos;
             this.vel = vel;
-            this.pitch = RNG.nextFloat() * 360.0f;
+            this.pitch = isMag ? -22.5f : RNG.nextFloat() * 360.0f;
             this.yaw = RNG.nextFloat() * 360.0f;
-            this.spinPitch = 28.0f + RNG.nextFloat() * 34.0f;
-            this.spinYaw = (RNG.nextBoolean() ? 1f : -1f) * (20.0f + RNG.nextFloat() * 28.0f);
+            this.spinPitch = isMag ? (14.0f + RNG.nextFloat() * 14.0f) : (28.0f + RNG.nextFloat() * 34.0f);
+            this.spinYaw = (RNG.nextBoolean() ? 1f : -1f) * (isMag ? (10.0f + RNG.nextFloat() * 14.0f) : (20.0f + RNG.nextFloat() * 28.0f));
         }
     }
 
@@ -225,6 +239,31 @@ public final class ClientGunEffectsRenderer {
         if (suppressed) {
             mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
                 forward.x * 0.05, 0.012, forward.z * 0.05);
+        }
+    }
+
+    /** 退匣瞬間於握把彈匣井底部生成具重力、旋轉、地面反彈與清脆落地聲的 3D 空彈匣實體（6 秒後淡出）。 */
+    public static void onLocalMagEject(Player player, WeaponDefinition def, WeaponDefinition.Vec3f magWellPos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (player == null || mc.level == null) return;
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson() && player == mc.player;
+        String wid = def != null ? def.id() : "glock_17";
+        Vec3 dropPos = ClientGunAnim.computeWorldSocket(player, wid, magWellPos, 1.0f, firstPerson);
+        Vec3 look = player.getViewVector(1.0f).normalize();
+        Vec3 worldUp = Math.abs(look.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 right = look.cross(worldUp).normalize();
+        float side = ClientGunAnim.mainHandSide(player);
+        Vec3 dropVel = player.getDeltaMovement().scale(0.5)
+            .add(right.scale(-side * (0.024 + RNG.nextDouble() * 0.014)))
+            .add(look.scale(0.015))
+            .add(0.0, -0.055, 0.0);
+        String magId = def != null && def.sockets().emptyMagItemId() != null && !def.sockets().emptyMagItemId().isBlank()
+            ? def.sockets().emptyMagItemId() : "glock_17_mag_empty";
+        ItemStack magStack = resolveShellStack(magId);
+        synchronized (SHELLS) {
+            if (SHELLS.size() >= MAX_SHELLS) SHELLS.remove(0);
+            SHELLS.add(new EjectedShell(magStack, dropPos, dropVel, 0.22f, 0.34f,
+                0.56f + RNG.nextFloat() * 0.12f, true));
         }
     }
 
@@ -382,15 +421,20 @@ public final class ClientGunEffectsRenderer {
                 if (hit.getType() == HitResult.Type.BLOCK) {
                     Vec3 n = Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i());
                     double vn = s.vel.dot(n);
-                    Vec3 reflect = s.vel.subtract(n.scale(2.0 * vn)).scale(0.42);
-                    s.pos = hit.getLocation().add(n.scale(0.025));
+                    Vec3 reflect = s.vel.subtract(n.scale(2.0 * vn)).scale(s.bounceDamp);
+                    s.pos = hit.getLocation().add(n.scale(s.isMag ? 0.04 : 0.025));
                     s.vel = reflect;
                     s.spinPitch *= 0.55f;
                     s.spinYaw *= 0.55f;
                     if (s.bounces == 0) {
                         level.playLocalSound(s.pos.x, s.pos.y, s.pos.z,
                             PgSounds.WEAPON_SHELL_CLINK.get(), SoundSource.PLAYERS,
-                            0.28f, 0.92f + RNG.nextFloat() * 0.18f, false);
+                            s.isMag ? 0.38f : 0.28f, s.soundPitch, false);
+                        if (s.isMag) {
+                            level.playLocalSound(s.pos.x, s.pos.y, s.pos.z,
+                                SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.PLAYERS,
+                                0.26f, 0.72f + RNG.nextFloat() * 0.10f, false);
+                        }
                     }
                     s.bounces++;
                     if (s.vel.lengthSqr() < 0.0018 || s.bounces >= 4) {
@@ -497,7 +541,7 @@ public final class ClientGunEffectsRenderer {
                 ps.translate(p.x - cam.x, p.y - cam.y, p.z - cam.z);
                 ps.rotate(Axis.YP.rotationDegrees(s.yaw));
                 ps.rotate(Axis.XP.rotationDegrees(s.asleep ? 90.0f : s.pitch));
-                float sc = 0.095f * fadeScale;
+                float sc = s.renderScale * fadeScale;
                 ps.scale(sc, sc, sc);
                 PgClientCompat.submitItem(s.stack, ItemDisplayContext.FIXED, ps,
                     event.getSubmitNodeCollector(), LightCoordsUtil.FULL_BRIGHT, 0);

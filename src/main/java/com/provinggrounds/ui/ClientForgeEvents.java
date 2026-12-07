@@ -174,6 +174,11 @@ public final class ClientForgeEvents {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
+        if (event.getHand() == net.minecraft.world.InteractionHand.OFF_HAND
+                && mc.player.getMainHandItem().getItem() instanceof com.provinggrounds.item.PgMeleeItem) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
                 && com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
             ClientGunAnim.onRenderMainHand(event, mc.player);

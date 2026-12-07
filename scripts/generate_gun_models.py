@@ -1450,15 +1450,15 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
     ]
     grip_bb = rotate_point_mc(grip_mid_unrot, grip.get("rotation"))
     grip_pos = bb_to_gun_local(grip_bb, fp_scale)
-    # 輕微下調拳心確保五指完整包裹聚合物握把且遠離滑套底緣
-    grip_pos = [round(grip_pos[0] + 0.004, 4), round(grip_pos[1] - 0.022, 4), round(grip_pos[2] + 0.010, 4)]
+    # 下調拳心確保五指從正下方緊握聚合物握把中下段，絕不貼靠或遮擋滑套
+    grip_pos = [round(grip_pos[0] + 0.004, 4), round(grip_pos[1] - 0.040, 4), round(grip_pos[2] + 0.012, 4)]
 
-    # 4. Support-hand palm center: cups cleanly below trigger guard bottom & lower-front grip frame
+    # 4. Support-hand palm center: cups cleanly underneath trigger guard & grip heel (no high V-block in ADS)
     guard = by_name["guard_bottom"]
     support_bb = [
-        (guard["from"][0] + guard["to"][0]) * 0.5 - 0.36,
-        guard["from"][1] - 1.15,
-        guard["to"][2] + 0.55,
+        (guard["from"][0] + guard["to"][0]) * 0.5 - 0.24,
+        guard["from"][1] - 1.55,
+        guard["to"][2] + 0.72,
     ]
     support_pos = bb_to_gun_local(support_bb, fp_scale)
 
@@ -1495,15 +1495,16 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
         "mag_well_pos": mag_well_pos,
         "slide_grip_pos": slide_grip_pos,
         "slide_release_pos": slide_release_pos,
+        "ads_eye_offset": [0.0, 0.170, 0.035],
         "main_hand_grip": {
             "preset": "PISTOL_GRIP",
             "pos": grip_pos,
-            "rot": [-12.0, 0.0, 4.0],
+            "rot": [0.0, 0.0, 6.0],
         },
         "off_hand_hold": {
             "preset": "PISTOL_SUPPORT",
             "pos": support_pos,
-            "rot": [-8.0, 18.0, 24.0],
+            "rot": [0.0, 0.0, -14.0],
         },
     }
 
@@ -1519,7 +1520,7 @@ def calibrate_weapon_sockets_from_geometry() -> None:
         sockets = wdata.get("sockets", {})
         sockets.update(auto)
         wdata["sockets"] = sockets
-        wdata["ads_eye_offset"] = [0.0, 0.165, 0.035]
+        wdata.pop("ads_eye_offset", None)
         wpath.write_text(json.dumps(wdata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Auto-calibrated {wid} sockets -> muzzle={auto['muzzle_pos']}, eject={auto['ejection_pos']}, grip={auto['main_hand_grip']['pos']}, magwell={auto['mag_well_pos']}, slideGrip={auto['slide_grip_pos']}")
 

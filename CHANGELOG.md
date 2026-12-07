@@ -2,6 +2,17 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.6（2026-12-07 第一階段：實機動畫與物理細節精修）
+- **槍械第一人稱雙手肩部樞紐與 ADS 視野淨空（`ClientGunAnim` / `glock_17.json`）：**
+  - 將雙手渲染肩膀樞紐轉換至固定身體胸肩攝影機空間並大幅下沉外推（`±0.78~0.84, -1.06~-1.08`），移除繞拳心施加的 X/Z 傾斜並調降 `main_hand_grip` / `off_hand_hold` 與前臂寬度比例（`0.33~0.35`），確保腰射右手穩握聚合物握把下方、開鏡（ADS）手臂退居畫面下緣兩側不呈現「八字形」擋視野。
+- **修正空倉換彈拉滑套穿模（`WeaponTransformHelper` / `ClientGunAnim`）：**
+  - 降低空倉換彈翻轉角並於拉滑套區段自動回穩槍身（`cantAtten`），且支援手改採槍身外側弧線路徑移動至滑套後鋸齒，徹底消除槍身斜插穿過左臂之問題。
+- **「彈匣拍擊（Mag Slap）」二次動作 ＆ 3D 空彈匣物理掉落與落地聲（`ClientGunAnim` / `ClientGunEffectsRenderer`）：**
+  - 退匣瞬間於 `mag_well_pos` 生成使用 `glock_17_mag_empty` 的 3D 空彈匣實體，具備重力、旋轉滾動、方塊表面彈跳、聚合物／金屬落地碰撞聲與 6 秒淡出。
+  - 新彈匣推入停頓後新增「掌底向上補拍（Mag Slap）」二次動作關鍵幀，同步觸發槍身／鏡頭向上頓挫反衝與卡榫咬合聲。
+- **近戰武器單臂持握與「手心轉刀」出鞘（`ClientMeleeAnim` / `ClientForgeEvents`）：**
+  - 持拿近戰武器時強制隱藏副手，僅顯示主手單臂並將拳心精準鎖定於刀柄握把中心（`handlePivot`）；切刀改為手腕平順上抬＋刀身繞手心原地旋轉出鞘，解決飛向右上角懸空與雙臂高舉穿模問題。
+
 ## 0.52.5（2026-12-07 全面戰鬥手感、3D 道具與實機緊急修復）
 - **分段式機械操作動畫與機械接觸掛點（`WeaponSockets` / `ClientGunAnim` / `WeaponTransformHelper`）：**
   - `glock_17.json` 匯出真實幾何座標 `mag_well_pos`、`slide_grip_pos`、`slide_release_pos`；換彈與上膛導入「快速就位 → `45~60ms` 接觸停頓施力 → 機械卡入反作用力頓挫」三段式物理張力曲線。

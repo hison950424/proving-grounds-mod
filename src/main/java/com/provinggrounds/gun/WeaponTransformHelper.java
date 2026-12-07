@@ -226,20 +226,23 @@ public final class WeaponTransformHelper {
         if (s.reloading()) {
             float p = s.reloadProgress();
             boolean empty = s.emptyReload();
-            // 分段式機械操作節奏：快速側傾亮出彈匣井 -> 退匣微升 -> 拍匣頓挫 -> 拉滑套後坐頓挫 -> 快速回正
-            float env = snappyStep(p / 0.10f) * smooth((1.0f - p) / 0.14f);
-            float magDropLift = bell(p, 0.18f, 0.11f) * 10.5f;
-            float seatImpulse = bell(p, empty ? 0.59f : 0.65f, 0.055f) * 0.044f;
-            float slidePull = empty ? bell(p, 0.78f, 0.060f) * 0.032f : 0.0f;
-            float slideSlap = empty ? bell(p, 0.84f, 0.050f) * 0.052f : 0.0f;
+            // 分段式機械操作節奏：克制且精準的側傾角度，避免空倉拉滑套時槍身斜插穿模手臂；新增「彈匣拍擊」二次衝擊波
+            float env = snappyStep(p / 0.10f) * smooth((1.0f - p) / 0.12f);
+            float rackLevel = empty ? smooth((p - 0.64f) / 0.08f) * (1.0f - smooth((p - 0.89f) / 0.09f)) : 0.0f;
+            float cantAtten = 1.0f - 0.42f * rackLevel;
+            float magDropLift = bell(p, 0.17f, 0.10f) * 6.5f;
+            float seatImpulse = bell(p, empty ? 0.54f : 0.62f, 0.045f) * 0.028f;
+            float magSlapImpulse = bell(p, empty ? 0.64f : 0.72f, 0.045f) * 0.046f;
+            float slidePull = empty ? bell(p, 0.81f, 0.055f) * 0.024f : 0.0f;
+            float slideSlap = empty ? bell(p, 0.87f, 0.045f) * 0.040f : 0.0f;
             t.translate(
-                side * (-0.095f * env - magDropLift * 0.0018f),
-                -0.048f * env + seatImpulse + magDropLift * 0.0015f - slideSlap * 0.42f,
-                0.048f * env + slidePull + slideSlap
+                side * (-0.078f * env - magDropLift * 0.0012f),
+                -0.036f * env + seatImpulse + magSlapImpulse + magDropLift * 0.0012f - slideSlap * 0.35f,
+                0.040f * env + slidePull + slideSlap
             );
-            t.rotateY(side * (24.0f * env + magDropLift * 0.45f));
-            t.rotateZ(side * (-31.0f * env - magDropLift * 0.75f));
-            t.rotateX(15.0f * env + seatImpulse * 130.0f + slideSlap * 195.0f - slidePull * 85.0f);
+            t.rotateY(side * (14.5f * env * cantAtten + magDropLift * 0.25f));
+            t.rotateZ(side * (-16.5f * env * cantAtten - magDropLift * 0.40f));
+            t.rotateX(7.5f * env + seatImpulse * 95.0f + magSlapImpulse * 145.0f + slideSlap * 140.0f - slidePull * 65.0f);
             return;
         }
 

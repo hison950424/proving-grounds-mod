@@ -133,5 +133,26 @@ public class V0525CombatPolishTest {
         Vector3f pStill = WeaponTransformHelper.transformSocketToHudCamera(mStill, new WeaponDefinition.Vec3f(0, 0.06f, -0.31f), 1.0f);
         Vector3f pMove = WeaponTransformHelper.transformSocketToHudCamera(mMove, new WeaponDefinition.Vec3f(0, 0.06f, -0.31f), 1.0f);
         assertEquals(0.0f, pStill.distance(pMove), 1e-5f, "ADS must eliminate all walk sway and sprint motion");
+
+        // v0.52.6: verify lowered palm grip + ADS eye offset + non-zero Mag Slap impulse in empty reload
+        JsonObject glockSockets = JsonParser.parseString(
+            Files.readString(RESOURCES.resolve("data/provinggrounds/weapons/glock_17.json"))
+        ).getAsJsonObject().getAsJsonObject("sockets");
+        assertTrue(glockSockets.getAsJsonObject("main_hand_grip").getAsJsonArray("pos").get(1).getAsFloat() <= -0.165f,
+            "Main grip palm must sit cleanly on polymer grip below slide");
+        assertEquals("glock_17_mag_empty", glockSockets.get("empty_mag_item_id").getAsString());
+        assertEquals(0.170f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
+
+        WeaponTransformHelper.FirstPersonMotionState magSlap = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, true, 0.64f, true, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 1.0f, 18f, 0.06f
+        );
+        WeaponTransformHelper.FirstPersonMotionState seatedWait = new WeaponTransformHelper.FirstPersonMotionState(
+            1.0f, true, 0.56f, true, false, 0f, false,
+            1.0f, 1.0f, 0f, 28f, 0f, eye, 1.0f, 18f, 0.06f
+        );
+        Vector3f slapPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, magSlap).getTranslation(new Vector3f());
+        Vector3f waitPos = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, seatedWait).getTranslation(new Vector3f());
+        assertTrue(slapPos.y > waitPos.y + 0.02f, "Mag slap at p=0.64 must impart clear upward impulse");
     }
 }
