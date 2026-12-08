@@ -134,14 +134,16 @@ public class V0525CombatPolishTest {
         Vector3f pMove = WeaponTransformHelper.transformSocketToHudCamera(mMove, new WeaponDefinition.Vec3f(0, 0.06f, -0.31f), 1.0f);
         assertEquals(0.0f, pStill.distance(pMove), 1e-5f, "ADS must eliminate all walk sway and sprint motion");
 
-        // v0.52.6: verify lowered palm grip + ADS eye offset + non-zero Mag Slap impulse in empty reload
+        // v0.52.16+ Plan A + High Tang Grip SSOT: 驗證由 generate_gun_models.py 寫入 glock_17.json 之 0.72x 高握姿與 ads_eye_offset
         JsonObject glockSockets = JsonParser.parseString(
             Files.readString(RESOURCES.resolve("data/provinggrounds/weapons/glock_17.json"))
         ).getAsJsonObject().getAsJsonObject("sockets");
-        assertTrue(glockSockets.getAsJsonObject("main_hand_grip").getAsJsonArray("pos").get(1).getAsFloat() <= -0.165f,
-            "Main grip palm must sit cleanly on polymer grip below slide");
+        float gripY = glockSockets.getAsJsonObject("main_hand_grip").getAsJsonArray("pos").get(1).getAsFloat();
+        assertTrue(gripY >= -0.160f && gripY <= -0.145f,
+            "High Tang Grip palm must sit snugly beneath guard_bottom & beavertail, actual=" + gripY);
         assertEquals("glock_17_mag_empty", glockSockets.get("empty_mag_item_id").getAsString());
-        assertEquals(0.092f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
+        assertEquals(0.094f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
+        assertEquals(-0.025f, glockSockets.getAsJsonArray("ads_eye_offset").get(2).getAsFloat(), 1e-4f);
 
         WeaponTransformHelper.FirstPersonMotionState magSlap = new WeaponTransformHelper.FirstPersonMotionState(
             1.0f, true, 0.64f, true, false, 0f, false,
