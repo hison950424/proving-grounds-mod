@@ -409,22 +409,10 @@ public final class ClientWallClimb {
         ps.scale(0.9f, 1.25f, 0.9f); // 拉長一點，肩膀那端才不會露在畫面裡
         ps.translate(-centerX, -10.0f / 16.0f, 0.0f);
         Identifier skin = p.getSkin().body().texturePath();
-        drawPart(right ? model.rightArm : model.leftArm, ps, collector, RenderTypes.entitySolid(skin), light);
-        if (p.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE)) {
-            drawPart(right ? model.rightSleeve : model.leftSleeve, ps, collector, RenderTypes.entityTranslucent(skin), light);
-        }
+        boolean showSleeve = p.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE);
+        ModelPart cleanArm = ClientGunAnim.resolveFirstPersonArmPart(slim, right, showSleeve);
+        collector.submitModelPart(cleanArm, ps, RenderTypes.entityTranslucent(skin), light, OverlayTexture.NO_OVERLAY, null);
         ps.popPose();
-    }
-
-    /** 暫時把部件歸零來畫，畫完還原（模型是共用的）。 */
-    private static void drawPart(ModelPart part, PoseStack ps, SubmitNodeCollector collector, RenderType renderType, int light) {
-        PartPose saved = part.storePose();
-        boolean visible = part.visible;
-        part.loadPose(PartPose.ZERO);
-        part.visible = true;
-        collector.submitModelPart(part, ps, renderType, light, OverlayTexture.NO_OVERLAY, null);
-        part.loadPose(saved);
-        part.visible = visible;
     }
 
     private static float smooth(float v) {

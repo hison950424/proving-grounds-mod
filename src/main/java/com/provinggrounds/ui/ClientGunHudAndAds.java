@@ -65,8 +65,13 @@ public final class ClientGunHudAndAds {
     private static long lastAdsRefreshMs;
     private static long lastRenderNs;
     private static float crosshairBloom;
+    private static float meleeForwardFovDip;
 
     private ClientGunHudAndAds() {}
+
+    public static void triggerForwardCameraPulse(float dipDeg) {
+        meleeForwardFovDip = Mth.clamp(meleeForwardFovDip + dipDeg, 0.0f, 3.8f);
+    }
 
     public static void onShotFired(double recoilPitch) {
         crosshairBloom = Math.min(4.2f, crosshairBloom + (float) Math.max(0.45, recoilPitch * 0.55));
@@ -176,27 +181,43 @@ public final class ClientGunHudAndAds {
         }
         if (adsLinearPhase < 1.0f) {
             adsLinearPhase = Math.min(1.0f, adsLinearPhase + speed * (float) dtSec);
-            adsSmooth = Mth.lerp(WeaponTransformHelper.easeOutCubic(adsLinearPhase), adsAnimStart, adsAnimTarget);
+            adsSmooth = stepAdsEaseOut(adsLinearPhase, adsAnimStart, adsAnimTarget);
         } else {
             adsSmooth = adsAnimTarget;
         }
         if (crosshairBloom > 0f) {
             crosshairBloom = Math.max(0f, crosshairBloom - (float) (dtSec * 6.5));
         }
+        if (meleeForwardFovDip > 0f) {
+            meleeForwardFovDip = Math.max(0f, meleeForwardFovDip * (float) Math.exp(-16.0 * dtSec) - (float) (dtSec * 3.0));
+        }
         PgWeaponRuntime.setClientAdsProgress(adsSmooth);
+    }
+
+    /** 以非線性三次方減速度曲線（Cubic Ease-Out: 1 - (1 - t)^3）計算開鏡目標進度。 */
+    public static float stepAdsEaseOut(float linearPhase, float start, float target) {
+        return Mth.lerp(WeaponTransformHelper.easeOutCubic(linearPhase), start, target);
     }
 
     @SubscribeEvent
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
-        if (player == null || adsSmooth <= 0.001f) return;
-        ItemStack held = player.getMainHandItem();
-        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
-        if (stats == null) return;
-        // adsSmooth 已套用遞減式 Ease-Out Cubic 曲線，使 FOV 縮放與開鏡位移呈現 TACZ 式快啟柔停節奏
-        double fovMult = Mth.lerp(adsSmooth, 1.0, stats.adsFovMultiplier());
-        event.setFOV((float) (event.getFOV() * fovMult));
+        if (player == null) return;
+        float fov = (float) event.getFOV();
+        if (adsSmooth > 0.001f) {
+            ItemStack held = player.getMainHandItem();
+            WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
+            if (stats != null) {
+                // adsSmooth 已套用遞減式 Ease-Out Cubic 曲線，使 FOV 縮放與開鏡位移呈現 TACZ 式快啟柔停節奏
+                double fovMult = Mth.lerp(adsSmooth, 1.0, stats.adsFovMultiplier());
+                fov = (float) (fov * fovMult);
+            }
+        }
+        if (meleeForwardFovDip > 0.01f) {
+            fov = Math.max(30.0f, fov - meleeForwardFovDip);
+        }
+        event.setFOV(fov);
     }
 
     public static final GuiLayer OVERLAY = (gfx, partialTick) -> {
@@ -214,8 +235,8 @@ public final class ClientGunHudAndAds {
         // 1. 高倍鏡十字遮罩（>= 2.1x 倍鏡即 adsFovMultiplier <= 0.48）
         if (adsSmooth > 0.72f && stats.adsFovMultiplier() <= 0.48) {
             renderHighPowerScopeMask(gfx, sw, sh, (adsSmooth - 0.72f) / 0.28f);
-        } else if (adsSmooth < 0.75f) {
-            // 2. 動態散布準心（完全開鏡時隱藏外部十字）
+        } else if (adsSmooth < 0.75f && shouldShowScreenCrosshair(player)) {
+            // 2. 動態散布準心（受 showCrosshair 與 showCrosshairWithLaser 雙開關控制）
             renderDynamicCrosshair(gfx, player, def, stats, sw, sh);
         }
 
@@ -242,6 +263,28 @@ public final class ClientGunHudAndAds {
             int fillColor = fuseState.cookable() ? 0xCCFF3333 : 0xE6FFFFFF;
             gfx.fill(x, y, x + fillW, y + barH, fillColor);
         }
+    }
+
+    /** v0.52.15：全域準心開關與啟用紅外線時準心顯示開關的純判定邏輯。 */
+    public static boolean shouldShowCrosshair(boolean globalShowCrosshair, boolean showCrosshairWithLaser,
+                                              boolean holdingGun, boolean laserActive) {
+        if (!globalShowCrosshair) return false;
+        if (holdingGun && laserActive && !showCrosshairWithLaser) return false;
+        return true;
+    }
+
+    public static boolean shouldShowScreenCrosshair(@javax.annotation.Nullable Player player) {
+        boolean globalShow = false;
+        boolean withLaser = false;
+        try {
+            globalShow = com.provinggrounds.config.PGClientConfig.CLIENT.showCrosshair.get();
+            withLaser = com.provinggrounds.config.PGClientConfig.CLIENT.showCrosshairWithLaser.get();
+        } catch (IllegalStateException ignored) {}
+        if (player == null) return globalShow;
+        ItemStack held = player.getMainHandItem();
+        boolean holdingGun = GunDataHelper.isNativeGun(held);
+        boolean laserActive = holdingGun && GunDataHelper.isLaserActive(held);
+        return shouldShowCrosshair(globalShow, withLaser, holdingGun, laserActive);
     }
 
     private static void renderDynamicCrosshair(GuiGraphicsExtractor gfx, Player player, WeaponDefinition def,

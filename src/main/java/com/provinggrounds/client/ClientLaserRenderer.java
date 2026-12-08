@@ -28,20 +28,29 @@ import java.util.Optional;
 
 /**
  * 檔案: ClientLaserRenderer.java
- * 目的: 計畫書 v0.51.0 戰術紅外線雷射指示器（laser_sight）第一／三人稱 3D 紅色雷射光束與牆面／實體紅點渲染：
- *   1. 使用深度測試渲染管線並搭配方塊與實體雙重 Raycast，於首個碰撞點精準止步，絕不穿牆。
- *   2. 顏色為 0x88FF1A1A 半透明紅光，落點繪製高亮 3D 紅點立體光斑。
+ * 目的: 計畫書 v0.52.15 真實跟隨槍械朝向＋距離漸變透明戰術紅外線雷射（laser_sight）：
+ *   1. 即時抓取槍械模型紅外線發射器 (laser_emitter / 側導軌) 的世界座標與真實槍管前向方向向量進行碰撞，
+ *      奔跑擺動、換彈側傾與後座上跳皆真實牽引光束方向。
+ *   2. 最大有效距離 MAX_LASER_RANGE = 32.0m（超過截斷），依距離 d 平滑衰減不透明度（0.75f → 0.0f），
+ *      落點繪製隨距離淡化的立體紅點光斑。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientLaserRenderer {
 
-    private static final double MAX_LASER_RANGE = 48.0;
+    public static final double MAX_LASER_RANGE = 32.0;
+    public static final float MAX_BEAM_ALPHA = 0.75f;
     private static final int BEAM_RGB = 0xFF1A1A;
-    private static final float BEAM_ALPHA = 0x88 / 255.0f;
+    private static final int BEAM_SEGMENTS = 12;
 
     private ClientLaserRenderer() {}
 
-    private record BeamRenderData(Vec3 start, Vec3 end, boolean hitSurface) {}
+    private record BeamRenderData(Vec3 start, Vec3 end, double hitDist, boolean hitSurface) {}
+
+    /** 依距離計算紅外線不透明度：近端 ≈ 0.75f，隨距離平滑淡化至 32.0m 趨近 0.0f。 */
+    public static float computeBeamAlphaAtDistance(double distMeters) {
+        if (distMeters < 0.0 || distMeters >= MAX_LASER_RANGE) return 0.0f;
+        return MAX_BEAM_ALPHA * (float) (1.0 - distMeters / MAX_LASER_RANGE);
+    }
 
     @SubscribeEvent
     public static void onRenderLevel(SubmitCustomGeometryEvent event) {
@@ -59,7 +68,7 @@ public final class ClientLaserRenderer {
             if (p != mc.player && p.distanceToSqr(mc.player) > 64.0 * 64.0) continue;
 
             ItemStack held = p.getMainHandItem();
-            if (!GunDataHelper.isNativeGun(held) || !GunDataHelper.isLaserActive(held) || GunDataHelper.isReloading(held)) {
+            if (!GunDataHelper.isNativeGun(held) || !GunDataHelper.isLaserActive(held)) {
                 continue;
             }
             BeamRenderData data = traceBeam(level, p, p == mc.player && firstPersonLocal, pt);
@@ -73,10 +82,20 @@ public final class ClientLaserRenderer {
 
         event.getSubmitNodeCollector().submitCustomGeometry(ps, RenderTypes.linesTranslucentNoDepthWrite(), (pose, vc) -> {
             for (BeamRenderData b : beams) {
-                PgClientCompat.addLine(vc, pose,
-                    b.start().x, b.start().y, b.start().z,
-                    b.end().x, b.end().y, b.end().z,
-                    BEAM_RGB, BEAM_ALPHA, 2.2f);
+                Vec3 total = b.end().subtract(b.start());
+                double len = total.length();
+                if (len < 1.0e-4) continue;
+                int segs = Math.max(2, Math.min(BEAM_SEGMENTS, (int) Math.ceil(len / 2.2)));
+                for (int i = 0; i < segs; i++) {
+                    double t0 = i / (double) segs;
+                    double t1 = (i + 1) / (double) segs;
+                    double dMid = len * ((t0 + t1) * 0.5);
+                    float alpha = computeBeamAlphaAtDistance(dMid);
+                    if (alpha <= 0.01f) continue;
+                    Vec3 p0 = b.start().add(total.scale(t0));
+                    Vec3 p1 = b.start().add(total.scale(t1));
+                    PgClientCompat.addLine(vc, pose, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, BEAM_RGB, alpha, 2.0f);
+                }
             }
         });
 
@@ -84,7 +103,8 @@ public final class ClientLaserRenderer {
             Matrix4f m = pose.pose();
             for (BeamRenderData b : beams) {
                 if (b.hitSurface()) {
-                    drawLaserDot(vc, m, b.end());
+                    float dotScale = Math.max(0.15f, computeBeamAlphaAtDistance(b.hitDist()) / MAX_BEAM_ALPHA);
+                    drawLaserDot(vc, m, b.end(), dotScale);
                 }
             }
         });
@@ -93,32 +113,38 @@ public final class ClientLaserRenderer {
     }
 
     private static BeamRenderData traceBeam(Level level, Player player, boolean firstPerson, float partialTick) {
+        com.provinggrounds.gun.WeaponDefinition def = GunDataHelper.resolveWeapon(player.getMainHandItem());
+        var ray = com.provinggrounds.ui.ClientGunAnim.computeWorldLaserRay(player, def, partialTick, firstPerson);
         Vec3 eye = player.getEyePosition(partialTick);
-        Vec3 look = player.getViewVector(partialTick).normalize();
-        Vec3 worldUp = Math.abs(look.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
-        Vec3 right = look.cross(worldUp).normalize();
-        Vec3 up = right.cross(look).normalize();
-        float handSign = com.provinggrounds.ui.ClientGunAnim.mainHandSide(player);
+        Vec3 muzzle = ray.origin();
+        Vec3 dir = ray.dir();
 
-        Vec3 rayEnd = eye.add(look.scale(MAX_LASER_RANGE));
+        // 若槍口緊貼方塊牆壁（眼睛至槍口間已撞牆），退回撞擊點安全處防止雷射穿牆
+        BlockHitResult clipFromEye = level.clip(new ClipContext(
+            eye, muzzle, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        if (clipFromEye.getType() == HitResult.Type.BLOCK) {
+            muzzle = clipFromEye.getLocation().subtract(dir.scale(0.03));
+        }
+
+        Vec3 rayEnd = muzzle.add(dir.scale(MAX_LASER_RANGE));
         double bestDist = MAX_LASER_RANGE;
         boolean hit = false;
 
         BlockHitResult blockHit = level.clip(new ClipContext(
-            eye, rayEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            muzzle, rayEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         if (blockHit.getType() == HitResult.Type.BLOCK) {
-            bestDist = blockHit.getLocation().distanceTo(eye);
+            bestDist = blockHit.getLocation().distanceTo(muzzle);
             rayEnd = blockHit.getLocation();
             hit = true;
         }
 
-        AABB searchBox = player.getBoundingBox().expandTowards(look.scale(bestDist)).inflate(0.75);
+        AABB searchBox = new AABB(muzzle, rayEnd).inflate(0.5);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, searchBox,
             e -> e != player && e.isAlive() && !e.isSpectator())) {
             AABB box = target.getBoundingBox().inflate(0.05);
-            Optional<Vec3> opt = box.clip(eye, rayEnd);
+            Optional<Vec3> opt = box.clip(muzzle, rayEnd);
             if (opt.isPresent()) {
-                double d = opt.get().distanceTo(eye);
+                double d = opt.get().distanceTo(muzzle);
                 if (d < bestDist) {
                     bestDist = d;
                     rayEnd = opt.get();
@@ -127,43 +153,21 @@ public final class ClientLaserRenderer {
             }
         }
 
-        // 稍微往視線反方向退回 0.015 格，防止紅點嵌入方塊幾何發生 Z-fighting
-        Vec3 dotPos = hit ? rayEnd.subtract(look.scale(0.015)) : rayEnd;
-
-        Vec3 muzzle;
-        com.provinggrounds.gun.WeaponDefinition def = GunDataHelper.resolveWeapon(player.getMainHandItem());
-        if (def != null) {
-            muzzle = com.provinggrounds.ui.ClientGunAnim.computeWorldSocket(
-                player, def.sockets().muzzlePos(), partialTick, firstPerson);
-        } else if (firstPerson) {
-            float ads = PgWeaponRuntime.adsProgress(player);
-            double xOff = handSign * (0.20 * (1.0 - 0.85 * ads));
-            double yOff = -0.13 + 0.055 * ads;
-            double fwdOff = 0.42;
-            muzzle = eye.add(right.scale(xOff)).add(up.scale(yOff)).add(look.scale(fwdOff));
-        } else {
-            double xOff = handSign * 0.24;
-            double yOff = -0.22;
-            double fwdOff = 0.58;
-            muzzle = eye.add(right.scale(xOff)).add(up.scale(yOff)).add(look.scale(fwdOff));
-        }
-
-        if (bestDist < 0.55) {
-            muzzle = eye.add(look.scale(0.12));
-        }
-        return new BeamRenderData(muzzle, dotPos, hit);
+        // 稍微往反方向退回 0.015 格防止紅點嵌入方塊發生 Z-fighting
+        Vec3 dotPos = hit ? rayEnd.subtract(dir.scale(0.015)) : rayEnd;
+        return new BeamRenderData(muzzle, dotPos, bestDist, hit);
     }
 
-    private static void drawLaserDot(VertexConsumer vc, Matrix4f m, Vec3 p) {
-        double rOuter = 0.038;
+    private static void drawLaserDot(VertexConsumer vc, Matrix4f m, Vec3 p, float alphaScale) {
+        double rOuter = 0.036;
         CuboidRenderUtil.addCuboidBox(vc, m,
             p.x - rOuter, p.y - rOuter, p.z - rOuter,
             p.x + rOuter, p.y + rOuter, p.z + rOuter,
-            1.0f, 0.12f, 0.12f, 0.55f);
-        double rCore = 0.018;
+            1.0f, 0.12f, 0.12f, 0.55f * alphaScale);
+        double rCore = 0.017;
         CuboidRenderUtil.addCuboidBox(vc, m,
             p.x - rCore, p.y - rCore, p.z - rCore,
             p.x + rCore, p.y + rCore, p.z + rCore,
-            1.0f, 0.72f, 0.72f, 0.95f);
+            1.0f, 0.72f, 0.72f, 0.95f * alphaScale);
     }
 }

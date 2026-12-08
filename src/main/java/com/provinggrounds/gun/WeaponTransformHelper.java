@@ -32,7 +32,7 @@ public final class WeaponTransformHelper {
 
     public static final FirstPersonDisplayTransform DEFAULT_GLOCK17 = new FirstPersonDisplayTransform(
         0.0f, 0.0f, 0.0f,
-        -4.0f / 16.0f, 2.8f / 16.0f, -7.0f / 16.0f,
+        -4.8f / 16.0f, 3.92f / 16.0f, -3.8f / 16.0f,
         0.78f, 0.78f, 0.78f
     );
 
@@ -207,6 +207,21 @@ public final class WeaponTransformHelper {
         return new Vector3f(socket.x() * mirrorX, socket.y(), socket.z()).mulPosition(gunRootMat);
     }
 
+    /** 將槍身局部前向方向 (0, 0, -1) 經同一條矩陣鏈換算為 HUD 相機空間單位方向向量。 */
+    public static Vector3f transformDirectionToHudCamera(Matrix4f gunRootMat) {
+        Vector3f dir = new Vector3f(0.0f, 0.0f, -1.0f).mulDirection(gunRootMat);
+        if (dir.lengthSquared() > 1.0e-8f) dir.normalize();
+        else dir.set(0.0f, 0.0f, -1.0f);
+        return dir;
+    }
+
+    @Nullable
+    public static Vector3f tryResolveLatestHudDirection(String weaponId) {
+        if (!hasLatestFirstPersonMatrix) return null;
+        if (weaponId != null && !weaponId.equals(latestFirstPersonWeaponId)) return null;
+        return transformDirectionToHudCamera(latestFirstPersonGunRoot);
+    }
+
     /** 記錄當幀第一人稱 HUD 相機空間槍根矩陣，供 World VFX 精準銜接。 */
     public static void recordFirstPersonGunRoot(String weaponId, Matrix4f gunRootMat) {
         latestFirstPersonWeaponId = weaponId != null ? weaponId : "";
@@ -249,123 +264,138 @@ public final class WeaponTransformHelper {
         if (Math.abs(disp.rotZ()) > 1e-4f) t.rotateZ(side < 0 ? -disp.rotZ() : disp.rotZ());
     }
 
+    /** 繞槍身樞紐點 (px, py, pz) 執行動態旋轉與平移，消除繞相機原點的長臂偏移陷阱。 */
+    public static void aroundPivot(TransformSink t, float px, float py, float pz, Runnable body) {
+        t.translate(px, py, pz);
+        body.run();
+        t.translate(-px, -py, -pz);
+    }
+
     private static void emitMotionChain(TransformSink t, FirstPersonDisplayTransform disp, FirstPersonMotionState s) {
         float side = s.side();
-        if (s.reloading()) {
-            float p = s.reloadProgress();
-            boolean empty = s.emptyReload();
-            // TACZ 級三段獨立換彈關鍵幀：
-            //   1. 0%~30% 槍身向右上微舉並向左側翻 ~38°（清晰露出右側滑套與拋殼窗）
-            //   2. 30%~72% 槍身保持側舉並於新彈匣推進瞬間下迎，於 p=0.64 觸發清脆向上卡榫頓挫
-            //   3. 72%~100% 空倉時於拇指撥釋 (p=0.80) 瞬間前衝頓挫並平順回正
-            float raiseEnv = snappyStep(p / 0.16f) * smooth((1.0f - p) / 0.14f);
-            float meetDip = bell(p, 0.54f, 0.10f) * -0.014f;
-            float seatImpulse = bell(p, 0.64f, 0.05f) * 0.044f;
-            float slideReleaseKick = empty ? bell(p, 0.80f, 0.045f) * 0.040f : 0.0f;
-            // 換彈時往前方推遠（-0.14f）且保持低視位，讓左側舉槍身與右拳皆不遮擋畫面中央
-            t.translate(
-                side * (-0.065f * raiseEnv),
-                -0.015f * raiseEnv + meetDip + seatImpulse - slideReleaseKick * 0.30f,
-                -0.140f * raiseEnv + slideReleaseKick * 0.75f
-            );
-            t.rotateY(side * (16.0f * raiseEnv));
-            t.rotateZ(side * (34.0f * raiseEnv));
-            t.rotateX(10.0f * raiseEnv + seatImpulse * 120.0f + slideReleaseKick * 110.0f);
-            return;
-        }
+        float ads = Mth.clamp(s.adsProgress(), 0.0f, 1.0f);
+        float px = side * (ARM_ANCHOR_X + disp.transX());
+        float py = ARM_ANCHOR_Y + disp.transY();
+        float pz = ARM_ANCHOR_Z + disp.transZ();
 
-        if (s.cycling()) {
-            float p = s.cycleProgress();
-            float env = snappyStep(p / 0.14f) * smooth((1.0f - p) / 0.18f);
-            float pullSnap = bell(p, 0.52f, 0.14f) * (s.isBolt() ? 0.048f : 0.038f);
-            t.translate(side * (-0.085f * env), -0.032f * env - pullSnap * 0.35f, 0.055f * env + pullSnap);
-            t.rotateY(side * (23.0f * env));
-            t.rotateZ(side * (-28.0f * env));
-            t.rotateX(10.0f * env + pullSnap * 150.0f);
-            return;
-        }
-
-        // 0. 戰術 8 字步行呼吸微晃 ＋ 高位胸前橫置戰術衝刺（Non-Blocking：開鏡或開火瞬間歸零無延遲）
-        float ads = s.adsProgress();
-        float adsStabilize = 1.0f - Mth.clamp(ads * 2.5f, 0.0f, 1.0f);
-        float sprintMix = Mth.clamp(s.sprintBlend(), 0.0f, 1.0f) * adsStabilize * s.drawNonBlockingBlend();
-        if (sprintMix > 0.005f) {
-            float stride = s.movePhase() * 1.15f;
-            float liftBounce = (Math.abs(Mth.cos(stride)) - 0.35f) * 0.024f * sprintMix;
-            float swayX = Mth.sin(stride) * 0.024f * sprintMix;
-            float yawBounce = Mth.sin(stride) * 5.5f * sprintMix;
-            float rollBounce = Mth.sin(stride) * 3.5f * sprintMix;
-            // 衝刺時適度往前推（-0.12f）並微調高度（+0.018f），露出槍身斜跨跑步輪廓且不讓原版手臂擋住螢幕中央
-            t.translate(side * (-0.165f * sprintMix + swayX), 0.018f * sprintMix + liftBounce, -0.120f * sprintMix);
-            t.rotateY(side * (34.0f * sprintMix + yawBounce));
-            t.rotateZ(side * (-20.0f * sprintMix + rollBounce));
-            t.rotateX(4.0f * sprintMix);
-        }
-        if (s.moveSpeed() > 0.01f && adsStabilize > 0.005f) {
-            float walkAmp = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f) * adsStabilize * (1.0f - sprintMix * 0.55f);
-            float swX = Mth.sin(s.movePhase()) * 0.014f * walkAmp;
-            float swY = (Math.abs(Mth.cos(s.movePhase())) - 0.5f) * 0.012f * walkAmp;
-            float swRoll = Mth.sin(s.movePhase()) * 1.9f * walkAmp;
-            t.translate(side * swX, swY, 0.0f);
-            t.rotateZ(side * swRoll);
-        } else if (adsStabilize > 0.005f) {
-            // 腰射靜止極細微呼吸起伏（ADS 開鏡時 adsStabilize -> 0 完全鎖定零晃動）
-            float stillBlend = (1.0f - Mth.clamp(s.moveSpeed() * 4.0f, 0.0f, 1.0f)) * adsStabilize;
-            if (stillBlend > 0.005f) {
-                float breath = Mth.sin(s.movePhase() * 0.44f);
-                t.translate(0.0f, breath * 0.0042f * stillBlend, 0.0f);
-                t.rotateX(breath * 0.35f * stillBlend);
+        aroundPivot(t, px, py, pz, () -> {
+            if (s.reloading()) {
+                // COD / 三角洲行動式機械換彈張力：大幅抬高至胸前視野並向右傾 42° ＋ 退匣甩脫頓挫 ＋ 上推頂撞 ＋ 空倉前震閉鎖
+                float p = s.reloadProgress();
+                boolean empty = s.emptyReload();
+                float raiseEnv = snappyStep(p / 0.16f) * smooth((1.0f - p) / 0.14f);
+                float ejectFlick = bell(p, 0.22f, 0.06f) * -0.036f;
+                float seatImpulse = bell(p, 0.64f, 0.055f) * 0.048f;
+                float slideLockJolt = empty ? bell(p, 0.80f, 0.045f) * 0.038f : 0.0f;
+                t.translate(
+                    side * (-0.095f * raiseEnv),
+                    0.085f * raiseEnv + ejectFlick + seatImpulse - slideLockJolt * 0.25f,
+                    -0.105f * raiseEnv - slideLockJolt * 0.90f
+                );
+                t.rotateY(side * (14.0f * raiseEnv));
+                t.rotateZ(side * (-42.0f * raiseEnv));
+                t.rotateX(12.0f * raiseEnv + ejectFlick * -140.0f + seatImpulse * 160.0f - slideLockJolt * 180.0f);
+                return;
             }
-        }
 
-        // 1. 帥氣戰術拔槍連貫動作（Tactical Draw Flick，Non-Blocking：開鏡或開火瞬間立即平滑衰減退讓）
-        float drawP = s.drawProgress();
-        float drawBlend = s.drawNonBlockingBlend();
-        if (drawP < 1.0f && drawBlend > 0.005f) {
-            float spring = overshootSpring(drawP, 7.8f, 11.6f);
-            float raiseInv = (1.0f - spring) * drawBlend;
-            // 由下往上帶出 ~22° 利落側傾腕部旋動 ＋ 槍身慣性上揚頓點後回正鎖定
-            float wristRoll = (bell(drawP, 0.32f, 0.27f) * 22.0f - bell(drawP, 0.72f, 0.18f) * 4.5f) * drawBlend;
-            float snapPitch = (bell(drawP, 0.46f, 0.22f) * 11.0f - 48.0f * (1.0f - spring)) * drawBlend;
-            t.translate(
-                side * (0.12f * raiseInv - bell(drawP, 0.36f, 0.24f) * 0.035f * drawBlend),
-                -0.42f * raiseInv + bell(drawP, 0.52f, 0.20f) * 0.032f * drawBlend,
-                0.14f * raiseInv
-            );
-            t.rotateX(snapPitch);
-            t.rotateZ(side * (-24.0f * raiseInv + wristRoll));
-            t.rotateY(side * (18.0f * raiseInv - bell(drawP, 0.38f, 0.24f) * 9.5f * drawBlend));
-        }
-
-        // 2. 下蹲戰術側傾（28° Canted Stance）
-        float cant = s.cantedSmooth();
-        if (cant > 0.005f) {
-            t.translate(side * (-0.09f * cant), 0.045f * cant, -0.02f * cant);
-            t.rotateZ(side * s.cantedAngleDeg() * cant);
-        }
-
-        // 3. ADS 開鏡精準對齊準心（向上抬升 +Y 並明顯往前推出 -Z 0.20 格，雙手自然收束槍把正下方、絕不貼臉）
-        if (ads > 0.001f) {
-            float restOriginX = ARM_ANCHOR_X + disp.transX();
-            float baseX = -restOriginX + s.adsEyeOffset().x();
-            float baseY = 0.121f + s.adsEyeOffset().y();
-            float baseZ = -0.20f + s.adsEyeOffset().z();
-            t.translate(side * (baseX * ads), baseY * ads, baseZ * ads);
-        }
-
-        // 4. 開火剛性後座＋阻尼回正＋每發 ±1.2° 隨機橫向滾轉 (Roll)
-        float sec = s.recoilSec();
-        if (sec >= 0.0f && sec < 0.24f) {
-            float attack = Mth.clamp(sec / 0.018f, 0.0f, 1.0f);
-            float decayRate = Math.max(8.0f, s.recoilDamping() * 0.95f);
-            float kick = attack * (float) Math.exp(-decayRate * Math.max(0.0f, sec - 0.018f));
-            if (kick > 0.002f) {
-                float kScale = ads > 0.4f ? 0.68f : 1.0f;
-                t.translate(side * (-0.006f * kick * kScale), 0.018f * kick * kScale, s.slideBackZ() * 0.85f * kick * kScale);
-                t.rotateX(7.4f * kick * kScale);
-                t.rotateZ(side * (-2.6f * kick * kScale) + s.shotRollDeg() * kick);
+            if (s.cycling()) {
+                float p = s.cycleProgress();
+                float env = snappyStep(p / 0.14f) * smooth((1.0f - p) / 0.18f);
+                float pullSnap = bell(p, 0.52f, 0.14f) * (s.isBolt() ? 0.048f : 0.038f);
+                t.translate(side * (-0.085f * env), -0.032f * env - pullSnap * 0.35f, 0.055f * env + pullSnap);
+                t.rotateY(side * (23.0f * env));
+                t.rotateZ(side * (-28.0f * env));
+                t.rotateX(10.0f * env + pullSnap * 150.0f);
+                return;
             }
-        }
+
+            // 0. TACZ 級腰射三分之二立體視角（Yaw 15° 內偏、Roll 8° 側傾；ADS 時平滑歸零）、步伐 8 字晃動與中央沉穩跑步
+            float adsStabilize = 1.0f - Mth.clamp(ads * 2.5f, 0.0f, 1.0f);
+            float sprintMix = Mth.clamp(s.sprintBlend(), 0.0f, 1.0f) * adsStabilize * s.drawNonBlockingBlend();
+            float cantBlend = Mth.clamp(s.cantedSmooth(), 0.0f, 1.0f);
+            float hipViewMix = (1.0f - Mth.clamp(ads * 1.45f, 0.0f, 1.0f)) * (1.0f - sprintMix) * (1.0f - cantBlend);
+            if (hipViewMix > 0.005f) {
+                t.rotateY(side * (15.0f * hipViewMix));
+                t.rotateZ(side * (8.0f * hipViewMix));
+            }
+            float speedRatio = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f);
+            if (sprintMix > 0.005f) {
+                float stride = s.movePhase() * 1.12f;
+                float dyn = Math.max(0.35f, speedRatio);
+                float swayX = Mth.sin(stride) * 0.024f * dyn * sprintMix;
+                float stepDropY = -Math.abs(Mth.sin(stride)) * 0.020f * dyn * sprintMix;
+                float pitchBounce = Math.abs(Mth.sin(stride)) * 2.2f * dyn * sprintMix;
+                float yawBounce = Mth.sin(stride) * 2.4f * dyn * sprintMix;
+                float rollBounce = Mth.sin(stride) * 3.0f * dyn * sprintMix;
+                t.translate(side * (-0.024f * sprintMix + swayX), -0.040f * sprintMix + stepDropY, -0.032f * sprintMix);
+                t.rotateY(side * (14.0f * sprintMix + yawBounce));
+                t.rotateX(-18.0f * sprintMix - pitchBounce);
+                t.rotateZ(side * (-4.5f * sprintMix + rollBounce));
+            }
+            if (speedRatio > 0.01f && adsStabilize > 0.005f) {
+                float walkAmp = speedRatio * adsStabilize * (1.0f - sprintMix * 0.72f);
+                float swX = Mth.sin(s.movePhase()) * 0.013f * walkAmp;
+                float swY = Mth.sin(s.movePhase() * 2.0f) * 0.008f * walkAmp;
+                float swRoll = Mth.sin(s.movePhase()) * 1.6f * walkAmp;
+                t.translate(side * swX, swY, 0.0f);
+                t.rotateZ(side * swRoll);
+            } else if (adsStabilize > 0.005f) {
+                float stillBlend = (1.0f - Mth.clamp(s.moveSpeed() * 4.0f, 0.0f, 1.0f)) * adsStabilize;
+                if (stillBlend > 0.005f) {
+                    float breath = Mth.sin(s.movePhase() * 0.44f);
+                    t.translate(0.0f, breath * 0.0042f * stillBlend, 0.0f);
+                    t.rotateX(breath * 0.35f * stillBlend);
+                }
+            }
+
+            // 1. 切槍慣性（含輕微上揚過衝回彈，開鏡／開火瞬間平滑融出）
+            float drawP = s.drawProgress();
+            float drawBlend = s.drawNonBlockingBlend();
+            if (drawP < 1.0f && drawBlend > 0.005f) {
+                float spring = overshootSpring(drawP, 6.8f, 12.4f);
+                float raiseInv = (1.0f - spring) * drawBlend;
+                float wristRoll = (bell(drawP, 0.32f, 0.27f) * 22.0f - bell(drawP, 0.72f, 0.18f) * 5.0f) * drawBlend;
+                float snapPitch = (bell(drawP, 0.56f, 0.22f) * 12.0f - 44.0f * (1.0f - spring)) * drawBlend;
+                t.translate(
+                    side * (0.11f * raiseInv - bell(drawP, 0.36f, 0.24f) * 0.032f * drawBlend),
+                    -0.36f * raiseInv + bell(drawP, 0.58f, 0.20f) * 0.036f * drawBlend,
+                    0.12f * raiseInv
+                );
+                t.rotateX(snapPitch);
+                t.rotateZ(side * (-24.0f * raiseInv + wristRoll));
+                t.rotateY(side * (16.0f * raiseInv - bell(drawP, 0.38f, 0.24f) * 9.0f * drawBlend));
+            }
+
+            // 2. 下蹲戰術側傾（28° Canted Stance）
+            if (cantBlend > 0.005f) {
+                t.translate(side * (-0.09f * cantBlend), 0.045f * cantBlend, -0.02f * cantBlend);
+                t.rotateZ(side * s.cantedAngleDeg() * cantBlend);
+            }
+
+            // 3. ADS 開鏡對齊螢幕中心（由 JSON ads_eye_offset 單一來源與 restOriginY 相對校正驅動）
+            if (ads > 0.001f) {
+                float restOriginX = ARM_ANCHOR_X + disp.transX();
+                float restOriginY = ARM_ANCHOR_Y + disp.transY();
+                float baseX = -restOriginX + s.adsEyeOffset().x();
+                float baseY = (-0.224f + s.adsEyeOffset().y()) - restOriginY;
+                float baseZ = -0.20f + s.adsEyeOffset().z();
+                t.translate(side * (baseX * ads), baseY * ads, baseZ * ads);
+            }
+
+            // 4. COD/三角洲式重機械後座力（Z 軸撞擊掌心 0.032m、Pitch +4.5°、隨機滾轉 ±1.5°）
+            float sec = s.recoilSec();
+            if (sec >= 0.0f && sec < 0.24f) {
+                float attack = Mth.clamp(sec / 0.012f, 0.0f, 1.0f);
+                float decayRate = Math.max(9.0f, s.recoilDamping() * 0.92f);
+                float kick = attack * (float) Math.exp(-decayRate * Math.max(0.0f, sec - 0.012f));
+                if (kick > 0.002f) {
+                    float kScale = ads > 0.4f ? 0.72f : 1.0f;
+                    t.translate(side * (-0.004f * kick * kScale), 0.012f * kick * kScale, 0.032f * kick * kScale);
+                    t.rotateX(4.5f * kick * kScale);
+                    t.rotateZ(side * (-1.2f * kick * kScale) + s.shotRollDeg() * kick);
+                }
+            }
+        });
     }
 
     private static TransformSink matrixSink(Matrix4f mat) {

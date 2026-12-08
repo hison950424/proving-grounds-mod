@@ -149,6 +149,12 @@ public final class ClientModEvents {
                 float progress = (total - rem) / (float) total;
                 return progress < 0.80f;
             }
+            if (!GunDataHelper.isReloading(stack) && owner == net.minecraft.client.Minecraft.getInstance().player) {
+                long sinceShot = System.currentTimeMillis() - com.provinggrounds.gun.PgWeaponRuntime.clientLastShootTimeMs();
+                if (sinceShot >= 0L && sinceShot < 52L) {
+                    return true;
+                }
+            }
             return GunDataHelper.getAmmoCount(stack) <= 0;
         }
 

@@ -1,0 +1,283 @@
+package com.provinggrounds.client.anim;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.joml.Vector3f;
+
+import javax.annotation.Nullable;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 檔案: BedrockGeoModel.java
+ * 目的: 解析 Blockbench 基岩版格式（*.geo.json，format_version 1.12.0）第一人稱雙臂與槍械骨骼幾何：
+ *   - 統一骨骼階層：
+ *       root -> right_arm（虎口／手腕軸心）-> right_forearm / right_hand
+ *       root -> left_arm （虎口／手腕軸心）-> left_forearm  / left_hand
+ *       root -> weapon_anchor -> gun_body -> slide / magazine / muzzle_point
+ *   - 同時支援標準 Box UV 與 Per-Face UV，並依玩家 Skin 模型（Steve 4px / Alex 3px）自動適配雙臂尺寸與 UV。
+ */
+public final class BedrockGeoModel {
+
+    public static final List<String> REQUIRED_STANDARD_BONES = List.of(
+        "root",
+        "right_arm", "right_forearm", "right_hand",
+        "left_arm", "left_forearm", "left_hand",
+        "weapon_anchor", "gun_body", "slide", "magazine", "muzzle_point"
+    );
+
+    public record Description(
+        String identifier,
+        int textureWidth,
+        int textureHeight,
+        float visibleBoundsWidth,
+        float visibleBoundsHeight,
+        Vector3f visibleBoundsOffset
+    ) {}
+
+    public record FaceUv(float u, float v, float uSize, float vSize) {}
+
+    public record Cube(
+        Vector3f origin,
+        Vector3f size,
+        @Nullable Vector3f pivot,
+        Vector3f rotationDeg,
+        float inflate,
+        boolean mirror,
+        @Nullable int[] boxUv,
+        Map<String, FaceUv> faceUvs,
+        @Nullable String armRole,
+        float crossSectionScale,
+        @Nullable int[] sleeveUv
+    ) {
+        public boolean isArmSegment() {
+            return armRole != null && !armRole.isBlank();
+        }
+    }
+
+    public record Bone(
+        String name,
+        @Nullable String parent,
+        Vector3f pivot,
+        Vector3f rotationDeg,
+        List<Cube> cubes,
+        Map<String, Vector3f> locators,
+        List<String> childrenNames
+    ) {}
+
+    /** 依 Steve（4px 寬臂）或 Alex（3px 細臂）自動換算後的可渲染立方體 UV 與尺寸（Box UV 格式，適用 64x64 玩家 Skin）。 */
+    public record AdaptedArmCube(
+        Vector3f origin,
+        Vector3f size,
+        int texU,
+        int texV,
+        int boxW,
+        int boxH,
+        int boxD,
+        int sleeveU,
+        int sleeveV,
+        float inflate
+    ) {}
+
+    private static final Map<String, BedrockGeoModel> CACHE = new ConcurrentHashMap<>();
+
+    private final String formatVersion;
+    private final Description description;
+    private final Map<String, Bone> bonesByName;
+    private final List<Bone> orderedBones;
+
+    private BedrockGeoModel(String formatVersion, Description description,
+                            Map<String, Bone> bonesByName, List<Bone> orderedBones) {
+        this.formatVersion = formatVersion;
+        this.description = description;
+        this.bonesByName = Collections.unmodifiableMap(bonesByName);
+        this.orderedBones = Collections.unmodifiableList(orderedBones);
+    }
+
+    @Nullable
+    public static BedrockGeoModel loadFromResources(String resourcePath) {
+        return CACHE.computeIfAbsent(resourcePath, path -> {
+            try (InputStream is = BedrockGeoModel.class.getClassLoader().getResourceAsStream(path)) {
+                if (is == null) return null;
+                try (InputStreamReader r = new InputStreamReader(is, StandardCharsets.UTF_8)) {
+                    return parse(JsonParser.parseReader(r).getAsJsonObject());
+                }
+            } catch (Exception ignored) {
+                return null;
+            }
+        });
+    }
+
+    public static BedrockGeoModel parse(String json) {
+        return parse(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    public static BedrockGeoModel parse(JsonObject root) {
+        String fmt = root.has("format_version") ? root.get("format_version").getAsString() : "1.12.0";
+        JsonArray geos = root.getAsJsonArray("minecraft:geometry");
+        if (geos == null || geos.isEmpty()) {
+            throw new IllegalArgumentException("Missing minecraft:geometry array in .geo.json");
+        }
+        JsonObject geo = geos.get(0).getAsJsonObject();
+        JsonObject descObj = geo.has("description") ? geo.getAsJsonObject("description") : new JsonObject();
+        Description desc = new Description(
+            descObj.has("identifier") ? descObj.get("identifier").getAsString() : "geometry.unknown",
+            descObj.has("texture_width") ? descObj.get("texture_width").getAsInt() : 64,
+            descObj.has("texture_height") ? descObj.get("texture_height").getAsInt() : 64,
+            descObj.has("visible_bounds_width") ? descObj.get("visible_bounds_width").getAsFloat() : 2.0f,
+            descObj.has("visible_bounds_height") ? descObj.get("visible_bounds_height").getAsFloat() : 2.0f,
+            readVec3(descObj, "visible_bounds_offset", 0, 0, 0)
+        );
+
+        Map<String, List<String>> childMap = new LinkedHashMap<>();
+        record RawBone(String name, @Nullable String parent, Vector3f pivot, Vector3f rot,
+                       List<Cube> cubes, Map<String, Vector3f> locators) {}
+        List<RawBone> raws = new ArrayList<>();
+        JsonArray bonesArr = geo.getAsJsonArray("bones");
+        if (bonesArr != null) {
+            for (JsonElement el : bonesArr) {
+                JsonObject bo = el.getAsJsonObject();
+                String name = bo.get("name").getAsString();
+                String parent = bo.has("parent") ? bo.get("parent").getAsString() : null;
+                Vector3f pivot = readVec3(bo, "pivot", 0, 0, 0);
+                Vector3f rot = readVec3(bo, "rotation", 0, 0, 0);
+
+                List<Cube> cubes = new ArrayList<>();
+                if (bo.has("cubes") && bo.get("cubes").isJsonArray()) {
+                    for (JsonElement ce : bo.getAsJsonArray("cubes")) {
+                        cubes.add(parseCube(ce.getAsJsonObject()));
+                    }
+                }
+                Map<String, Vector3f> locators = new LinkedHashMap<>();
+                if (bo.has("locators") && bo.get("locators").isJsonObject()) {
+                    for (var entry : bo.getAsJsonObject("locators").entrySet()) {
+                        if (entry.getValue().isJsonArray()) {
+                            locators.put(entry.getKey(), readArrVec3(entry.getValue().getAsJsonArray(), 0, 0, 0));
+                        } else if (entry.getValue().isJsonObject()) {
+                            locators.put(entry.getKey(), readVec3(entry.getValue().getAsJsonObject(), "offset", 0, 0, 0));
+                        }
+                    }
+                }
+                raws.add(new RawBone(name, parent, pivot, rot, List.copyOf(cubes), Collections.unmodifiableMap(locators)));
+                if (parent != null) {
+                    childMap.computeIfAbsent(parent, k -> new ArrayList<>()).add(name);
+                }
+            }
+        }
+
+        Map<String, Bone> map = new LinkedHashMap<>();
+        List<Bone> list = new ArrayList<>(raws.size());
+        for (RawBone rb : raws) {
+            List<String> kids = childMap.getOrDefault(rb.name(), List.of());
+            Bone b = new Bone(rb.name(), rb.parent(), rb.pivot(), rb.rot(), rb.cubes(), rb.locators(), List.copyOf(kids));
+            map.put(rb.name(), b);
+            list.add(b);
+        }
+        return new BedrockGeoModel(fmt, desc, map, list);
+    }
+
+    private static Cube parseCube(JsonObject co) {
+        Vector3f origin = readVec3(co, "origin", 0, 0, 0);
+        Vector3f size = readVec3(co, "size", 1, 1, 1);
+        Vector3f pivot = co.has("pivot") ? readVec3(co, "pivot", 0, 0, 0) : null;
+        Vector3f rot = readVec3(co, "rotation", 0, 0, 0);
+        float inflate = co.has("inflate") ? co.get("inflate").getAsFloat() : 0.0f;
+        boolean mirror = co.has("mirror") && co.get("mirror").getAsBoolean();
+
+        int[] boxUv = null;
+        Map<String, FaceUv> faceUvs = new LinkedHashMap<>();
+        if (co.has("uv")) {
+            JsonElement uvEl = co.get("uv");
+            if (uvEl.isJsonArray()) {
+                JsonArray a = uvEl.getAsJsonArray();
+                boxUv = new int[]{a.get(0).getAsInt(), a.get(1).getAsInt()};
+            } else if (uvEl.isJsonObject()) {
+                for (var entry : uvEl.getAsJsonObject().entrySet()) {
+                    JsonObject fo = entry.getValue().getAsJsonObject();
+                    JsonArray uv = fo.getAsJsonArray("uv");
+                    JsonArray uvSize = fo.getAsJsonArray("uv_size");
+                    faceUvs.put(entry.getKey(), new FaceUv(
+                        uv.get(0).getAsFloat(), uv.get(1).getAsFloat(),
+                        uvSize.get(0).getAsFloat(), uvSize.get(1).getAsFloat()
+                    ));
+                }
+            }
+        }
+        String armRole = co.has("arm_role") ? co.get("arm_role").getAsString() : null;
+        float crossScale = co.has("cross_section_scale") ? co.get("cross_section_scale").getAsFloat() : 0.72f;
+        int[] sleeveUv = null;
+        if (co.has("sleeve_uv") && co.get("sleeve_uv").isJsonArray()) {
+            JsonArray sa = co.getAsJsonArray("sleeve_uv");
+            sleeveUv = new int[]{sa.get(0).getAsInt(), sa.get(1).getAsInt()};
+        }
+        return new Cube(origin, size, pivot, rot, inflate, mirror, boxUv,
+            Collections.unmodifiableMap(faceUvs), armRole, crossScale, sleeveUv);
+    }
+
+    /** 依玩家 Skin 骨架（slim=Alex 3px / wide=Steve 4px）動態適配手臂立方體幾何寬度與 64x64 Skin Box UV。 */
+    public static AdaptedArmCube adaptArmCubeForSkin(Cube cube, boolean slim) {
+        int pxW = slim ? 3 : 4;
+        float cross = cube.crossSectionScale() > 0.05f ? cube.crossSectionScale() : 0.72f;
+        float w = pxW * cross;
+        float h = 4.0f * cross;
+        boolean hand = cube.armRole() != null && cube.armRole().endsWith("_hand");
+        boolean left = cube.armRole() != null && cube.armRole().startsWith("left_");
+
+        // 與 Bedrock 虎口樞紐對齊：手部 (4px) 為近掌端，前臂 (8px) 沿 +Z 向後方延伸
+        float zLen = hand ? 4.0f : 8.0f;
+        float zOrigin = hand ? -2.0f : 2.0f;
+        Vector3f origin = new Vector3f(-w * 0.5f, -h * 0.5f, zOrigin);
+        Vector3f size = new Vector3f(w, h, zLen);
+
+        int baseU = left ? 32 : 40;
+        int baseV = (left ? 48 : 16) + (hand ? 8 : 0);
+        int sleeveU = left ? 48 : 40;
+        int sleeveV = (left ? 48 : 32) + (hand ? 8 : 0);
+        int boxH = hand ? 4 : 8;
+        int boxD = 4;
+
+        return new AdaptedArmCube(origin, size, baseU, baseV, pxW, boxH, boxD, sleeveU, sleeveV, 0.25f * cross);
+    }
+
+    public boolean hasStandardHierarchy() {
+        for (String req : REQUIRED_STANDARD_BONES) {
+            if (!bonesByName.containsKey(req)) return false;
+        }
+        return "root".equals(bonesByName.get("right_arm").parent())
+            && "right_arm".equals(bonesByName.get("right_forearm").parent())
+            && "right_arm".equals(bonesByName.get("right_hand").parent())
+            && "root".equals(bonesByName.get("left_arm").parent())
+            && "left_arm".equals(bonesByName.get("left_forearm").parent())
+            && "left_arm".equals(bonesByName.get("left_hand").parent())
+            && "root".equals(bonesByName.get("weapon_anchor").parent())
+            && "weapon_anchor".equals(bonesByName.get("gun_body").parent())
+            && "gun_body".equals(bonesByName.get("slide").parent())
+            && "gun_body".equals(bonesByName.get("magazine").parent())
+            && "gun_body".equals(bonesByName.get("muzzle_point").parent());
+    }
+
+    public String formatVersion() { return formatVersion; }
+    public Description description() { return description; }
+    @Nullable public Bone getBone(String name) { return bonesByName.get(name); }
+    public Map<String, Bone> bones() { return bonesByName; }
+    public List<Bone> orderedBones() { return orderedBones; }
+
+    private static Vector3f readVec3(JsonObject obj, String key, float dx, float dy, float dz) {
+        if (!obj.has(key) || !obj.get(key).isJsonArray()) return new Vector3f(dx, dy, dz);
+        return readArrVec3(obj.getAsJsonArray(key), dx, dy, dz);
+    }
+
+    private static Vector3f readArrVec3(JsonArray arr, float dx, float dy, float dz) {
+        if (arr.size() < 3) return new Vector3f(dx, dy, dz);
+        return new Vector3f(arr.get(0).getAsFloat(), arr.get(1).getAsFloat(), arr.get(2).getAsFloat());
+    }
+}

@@ -26,6 +26,9 @@ neoForge {
         client {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            if (System.getProperty('pg.autoShotDir')) {
+                systemProperty 'pg.autoShotDir', System.getProperty('pg.autoShotDir')
+            }
         }
         server {
             server()

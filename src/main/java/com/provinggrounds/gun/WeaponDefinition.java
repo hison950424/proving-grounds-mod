@@ -406,8 +406,12 @@ public record WeaponDefinition(
             }
         }
         if (!hasScope) {
-            // 無瞄具時給 1.18x 舒適機瞄倍率（視野放大改由攝影機 FOV 負責，槍身本身往前推離相機）
-            fovMult = category == WeaponCategory.SR ? 0.80 : 0.847;
+            // 無瞄具機瞄倍率：手槍採用 0.88f 微幅 FOV 拉近，狙擊 0.80f
+            fovMult = switch (category) {
+                case SR -> 0.80;
+                case PISTOL -> 0.88;
+                default -> 0.847;
+            };
         }
         double clampedSpeed = Math.max(-0.50, Math.min(0.65, speedBonus));
         int effAdsTicks = Math.max(1, (int) Math.round(adsTicks * (1.0 - clampedSpeed)));

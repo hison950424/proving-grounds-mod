@@ -227,6 +227,7 @@ public final class ClientGunInput {
         recoilRecoverPitch = Math.min(10.0f, recoilRecoverPitch + kickP * 0.52f);
         recoilRecoverYaw += kickY * 0.45f;
         ClientGunHudAndAds.onShotFired(stats.recoilPitch());
+        triggerCameraMicroShake(-0.62f * (isAds ? 0.72f : 1.0f), (RNG.nextFloat() * 2.0f - 1.0f) * 0.16f, (RNG.nextFloat() * 2.0f - 1.0f) * 0.42f);
         ClientGunEffectsRenderer.onLocalMuzzleTrigger(player, def, stats.soundRangeMultiplier() < 0.62);
     }
 

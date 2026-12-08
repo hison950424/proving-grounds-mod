@@ -39,7 +39,7 @@ public final class PGClientConfig {
     public final ModConfigSpec.BooleanValue damageIndicatorEnabled;
     public final ModConfigSpec.DoubleValue damageIndicatorSeconds;
     // 計畫書 5：準星、互動提示、戰鬥提示
-    public final ModConfigSpec.BooleanValue crosshairDot, defaultKeysV2Applied, defaultKeysV3Applied;
+    public final ModConfigSpec.BooleanValue showCrosshair, showCrosshairWithLaser, crosshairDot, defaultKeysV2Applied, defaultKeysV3Applied;
     public final ModConfigSpec.BooleanValue interactHint, killIconEnabled, killFeedEnabled, killSoundEnabled, domBeacon, antiCampWall;
     public final ModConfigSpec.DoubleValue hudScale, killSoundVolume;
     public final ModConfigSpec.BooleanValue scoreboardToggle;
@@ -104,6 +104,10 @@ public final class PGClientConfig {
         builder.pop();
 
         builder.comment("戰鬥提示（計畫書 5）：所有提示都放在畫面邊緣、小字、短時間淡出，不擋視野").push("hud");
+        showCrosshair = builder.comment("全域是否顯示螢幕準心（預設 false：無準心極致沉浸體驗，可於設定內手動開啟）")
+            .define("show_crosshair_v1", false);
+        showCrosshairWithLaser = builder.comment("武器開啟戰術紅外線雷射時是否仍顯示螢幕準心（預設 false：開啟紅外線即自動隱藏準心，僅以紅外線光點瞄準）")
+            .define("show_crosshair_with_laser_v1", false);
         hudScale = builder.comment("提示文字大小倍率（互動提示、擊殺圖示、擊殺紀錄、戰績面板）").defineInRange("hud_scale", 1.0, 0.5, 2.0);
         crosshairDot = builder.comment("點狀準心（拿槍、空手都是點；關掉 = 原版準星）").define("crosshair_dot", true);
         interactHint = builder.comment("準星下方顯示「F 開啟」「F 扶起」等互動提示（拿槍時一定顯示；這裡關掉只影響空手）").define("interact_hint", true);

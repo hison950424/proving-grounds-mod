@@ -5,6 +5,10 @@ import com.mojang.math.Axis;
 import com.provinggrounds.client.ClientGunEffectsRenderer;
 import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
+import com.provinggrounds.client.anim.BedrockGeoModel;
+import com.provinggrounds.client.anim.BedrockGeoRenderer;
+import com.provinggrounds.client.anim.BedrockKeyframeAnimator;
+import com.provinggrounds.client.anim.ProceduralBlendLayer;
 import com.provinggrounds.gun.AttachmentDefinition;
 import com.provinggrounds.gun.AttachmentSlot;
 import com.provinggrounds.gun.GunDataHelper;
@@ -16,6 +20,8 @@ import com.provinggrounds.registry.PgSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -55,18 +61,15 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ClientGunAnim {
 
-    /** 強制黃金規範：第一人稱手臂 100% 鎖定 Minecraft 原版 PlayerModel 等比縮放 1.0，禁止任何寬度壓細或長度拉長。 */
-    public static final float ARM_MODEL_SCALE = 1.0f;
+    /** 第一人稱方案 A 手臂截面縮放倍率（0.72x 修長前臂／手掌比例：0.25m * 0.72 = 0.18m，長度維持 1.0x 並保留原版 Skin）。 */
+    public static final float ARM_CROSS_SECTION_SCALE = 0.72f;
+    public static final float ARM_MODEL_SCALE = ARM_CROSS_SECTION_SCALE;
 
-    /**
-     * 【全物品通用黃金握持法則】原版手臂標準寬度 0.25m（4px），半徑（半厚度）高達 0.125m（2px）。
-     * 所有第一人稱手持物（槍械、投擲物含伸縮繩梯、近戰武器、醫療用品與特殊道具）皆必須：
-     *   1. 主手：預先扣除 VANILLA_ARM_HALF_THICKNESS_M（0.125m）高度，並允許手臂直接穿模包覆握把或物體握持中心 0.015~0.030m，
-     *      確保手臂上表面嚴格低於滑套／準星瞄準線與道具頂部。
-     *   2. 副手：托住護木底面時讓上緣穿模進入護木底面 0.015~0.025m；側握護木時讓內側穿模進入側壁 0.015~0.025m。
-     */
+    /** 原版 PlayerModel 手臂寬度 0.25m（4px），經 0.72x 收窄後實戰寬度 0.18m、半厚度 0.090m。 */
     public static final float VANILLA_ARM_WIDTH_M = 0.25f;
     public static final float VANILLA_ARM_HALF_THICKNESS_M = VANILLA_ARM_WIDTH_M * 0.5f;
+    public static final float SLIM_ARM_WIDTH_M = VANILLA_ARM_WIDTH_M * ARM_CROSS_SECTION_SCALE;
+    public static final float SLIM_ARM_HALF_THICKNESS_M = SLIM_ARM_WIDTH_M * 0.5f;
 
     public enum HeldItemCategory {
         THROWABLE,
@@ -79,6 +82,7 @@ public final class ClientGunAnim {
     private static final float PALM_Y_OFFSET = 10.0f / 16.0f;
 
     private static final Map<String, ItemStack> MODEL_STACK_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, BedrockKeyframeAnimator> BEDROCK_GUN_ANIMATORS = new ConcurrentHashMap<>();
 
     private static int lastSlot = -1;
     private static boolean wasHoldingGun;
@@ -217,15 +221,16 @@ public final class ClientGunAnim {
             if (!reloadMagEjectDone && reloadP >= 0.10f) {
                 reloadMagEjectDone = true;
                 ClientGunEffectsRenderer.onLocalMagEject(player, def, sockets.magWellPos());
+                ClientGunInput.triggerCameraMicroShake(0.42f, -0.14f * side, -0.58f * side);
             }
             if (!reloadMagSeatJoltDone && reloadP >= 0.64f) {
                 reloadMagSeatJoltDone = true;
-                ClientGunInput.triggerCameraMicroShake(-0.55f, 0.16f * side, 0.70f * side);
+                ClientGunInput.triggerCameraMicroShake(-0.68f, 0.18f * side, -0.75f * side);
                 player.playSound(PgSounds.WEAPON_RELOAD_COMPLETE.get(), 0.50f, 1.14f);
             }
             if (emptyReload && !reloadSlideReleaseJoltDone && reloadP >= 0.80f) {
                 reloadSlideReleaseJoltDone = true;
-                ClientGunInput.triggerCameraMicroShake(0.52f, -0.18f * side, -0.78f * side);
+                ClientGunInput.triggerCameraMicroShake(0.62f, -0.18f * side, 0.72f * side);
                 player.playSound(PgSounds.WEAPON_PRESS_CHECK.get(), 0.45f, 1.18f);
             }
         } else {
@@ -248,7 +253,7 @@ public final class ClientGunAnim {
         long lastShotAt = PgWeaponRuntime.clientLastShootTimeMs();
         if (lastShotAt != lastShotMsTracked && lastShotAt > 0L) {
             lastShotMsTracked = lastShotAt;
-            currentShotRollDeg = (SHOT_RNG.nextFloat() * 2.0f - 1.0f) * 1.2f;
+            currentShotRollDeg = (SHOT_RNG.nextFloat() * 2.0f - 1.0f) * 1.5f;
         }
         long sinceShot = Math.max(0L, nowMs - lastShotAt);
         float adsAtten = 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
@@ -282,6 +287,19 @@ public final class ClientGunAnim {
         // 取消原版 RenderHandEvent 並停用 vanillaEquip 分離補償：從切槍第 0 幀起，槍身與雙手就掛載於完全同一條 Gun-Root 父節點矩陣一起抬起甩槍
         event.setCanceled(true);
 
+        int handLight = resolveEyeAirPackedLight(player, event.getPackedLight());
+        BedrockGeoModel bedrockGeo = BedrockGeoModel.loadFromResources("assets/provinggrounds/geo/" + weaponId + ".geo.json");
+        BedrockKeyframeAnimator bedrockAnim = resolveGunBedrockAnimator(weaponId);
+        if (bedrockGeo != null && bedrockAnim != null && !cycling) {
+            renderWithBedrockPipeline(
+                bedrockGeo, bedrockAnim, player, stack, weaponId, disp, sockets, anim,
+                pose, event.getSubmitNodeCollector(), handLight, side, (float) dt,
+                reloading, reloadP, emptyReload, drawP, drawBlend, wantSprint,
+                ads, adsEyeOffset, sinceShot, currentShotRollDeg
+            );
+            return;
+        }
+
         WeaponTransformHelper.TransformSink poseSink = poseSink(pose);
         WeaponTransformHelper.applyAnimationTo(poseSink, disp, motion);
         Matrix4f camGunRoot = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, motion);
@@ -292,8 +310,6 @@ public final class ClientGunAnim {
             ? event.getPlayerState().avatarRenderState.skin.body().texturePath()
             : player.getSkin().body().texturePath();
 
-        int handLight = resolveEyeAirPackedLight(player, event.getPackedLight());
-
         // 1. 先於統一父節點繪製槍身本體（與雙手同步跟隨切槍／甩槍／後座／換彈矩陣，第 0 幀手槍合一）
         pose.pushPose();
         pose.translate(side * WeaponTransformHelper.ARM_ANCHOR_X, WeaponTransformHelper.ARM_ANCHOR_Y, WeaponTransformHelper.ARM_ANCHOR_Z);
@@ -301,17 +317,11 @@ public final class ClientGunAnim {
         PgClientCompat.submitLivingItem(stack, ctx, player, pose, event.getSubmitNodeCollector(), handLight);
         pose.popPose();
 
-        // 2. 扣除原版手臂半徑（0.125m）並將雙手收攏至握把最底緣正下方交疊托握（右手握把、左手托底）：
-        //    雙肩座標壓低並置於胸前正下方後方（+Z），確保手臂上表面嚴格低於扳機護弓底緣（-0.0909m），絕不夾靠滑套兩側。
-        float mainShX = Mth.lerp(ads, side * 0.28f, side * 0.12f);
-        float mainShY = Mth.lerp(ads, -0.96f, -1.04f);
-        float mainShZ = Mth.lerp(ads, 0.14f, 0.06f);
-        float offShX = Mth.lerp(ads, -side * 0.26f, -side * 0.32f);
-        float offShY = Mth.lerp(ads, -1.04f, -1.14f);
-        float offShZ = Mth.lerp(ads, 0.08f, -0.02f);
-        Vector3f mainShoulderLocal = new Vector3f(mainShX, mainShY, mainShZ).mulPosition(invCamGunRoot);
-        Vector3f offShoulderLocal = new Vector3f(offShX, offShY, offShZ).mulPosition(invCamGunRoot);
-        Vector3f offPouchLocal = new Vector3f(-side * 0.38f, -0.82f, -0.78f).mulPosition(invCamGunRoot);
+        // 2. 方案 A（0.72x 修長手臂，寬 0.18m / 半徑 0.09m）：雙肩基準壓低置於胸前正下方，
+        //    確保從肩至拳整條手臂包圍盒在腰射與開鏡全程嚴格低於滑套底緣與護弓底緣。
+        Vector3f mainShoulderLocal = computeCameraSpaceShoulder(ads, side, true).mulPosition(invCamGunRoot);
+        Vector3f offShoulderLocal = computeCameraSpaceShoulder(ads, side, false).mulPosition(invCamGunRoot);
+        Vector3f offPouchLocal = new Vector3f(-side * 0.34f, -0.82f, -0.78f).mulPosition(invCamGunRoot);
 
         // 3. 於同一條 Gun-Root 空間繪製原版 1.0 比例雙手與 3D 槍口火光
         pose.pushPose();
@@ -360,6 +370,86 @@ public final class ClientGunAnim {
         int b = Math.min(15, Math.max(minBlock, LightCoordsUtil.block(packedLight)));
         int s = Math.min(15, Math.max(minSky, LightCoordsUtil.sky(packedLight)));
         return LightCoordsUtil.pack(b, s);
+    }
+
+    public record WorldRay(Vec3 origin, Vec3 dir) {}
+
+    /** 取得下掛紅外線發射器 (pg_mounted_laser_sight) 在槍身局部空間的二極體出口座標。 */
+    public static WeaponDefinition.Vec3f laserEmitterSocket(@Nullable WeaponDefinition def) {
+        if (def == null || "glock_17".equals(def.id())) {
+            // 對齊 pg_mounted_laser_sight 模型的 mnt_lsr_diode 前端中心 (8.0, 6.58, 1.70) * 0.78
+            return new WeaponDefinition.Vec3f(0.0f, -0.0692f, -0.3071f);
+        }
+        WeaponDefinition.Vec3f muzzle = def.sockets().muzzlePos();
+        return new WeaponDefinition.Vec3f(muzzle.x(), muzzle.y() - 0.133f, muzzle.z() + 0.018f);
+    }
+
+    /**
+     * 計算武器紅外線發射器在世界空間的真實起始位置與「實際槍管前向方向向量」，
+     * 確保奔跑側舉擺動、換彈傾斜與後座力上跳時雷射真實隨槍口偏移，不再偽對準準心。
+     */
+    public static WorldRay computeWorldLaserRay(Player player, @Nullable WeaponDefinition def,
+                                                float partialTick, boolean firstPerson) {
+        Vec3 eye = player.getEyePosition(partialTick);
+        Vec3 look = player.getViewVector(partialTick).normalize();
+        Vec3 worldUp = Math.abs(look.y) > 0.96 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 right = look.cross(worldUp).normalize();
+        Vec3 up = right.cross(look).normalize();
+
+        float side = mainHandSide(player);
+        WeaponDefinition.Vec3f emitter = laserEmitterSocket(def);
+        String weaponId = def != null ? def.id() : "glock_17";
+
+        if (!firstPerson) {
+            Vec3 origin = eye
+                .add(right.scale(side * 0.24 + emitter.x()))
+                .add(up.scale(-0.22 + emitter.y()))
+                .add(look.scale(0.58 - emitter.z()));
+            Vec3 dir = look;
+            if (player.isSprinting() && PgWeaponRuntime.adsProgress(player) < 0.3f) {
+                // 第三人稱持槍奔跑：槍口斜舉朝向左上方與前側
+                dir = look.scale(0.74).add(right.scale(-side * 0.56)).add(up.scale(0.36)).normalize();
+            }
+            return new WorldRay(origin, dir);
+        }
+
+        Vector3f hudCam = WeaponTransformHelper.tryResolveLatestHudSocket(weaponId, emitter, 1.0f);
+        Vector3f hudDir = WeaponTransformHelper.tryResolveLatestHudDirection(weaponId);
+        if (hudCam == null || hudDir == null) {
+            WeaponTransformHelper.FirstPersonDisplayTransform disp = WeaponTransformHelper.resolveDisplayTransform(weaponId);
+            WeaponDefinition.WeaponSockets sockets = def != null
+                ? def.sockets()
+                : WeaponDefinition.WeaponSockets.defaultsFor(WeaponCategory.PISTOL, weaponId);
+            WeaponDefinition.AnimationProfile anim = def != null
+                ? def.animationProfile()
+                : WeaponDefinition.AnimationProfile.defaultsFor(WeaponCategory.PISTOL);
+            float ads = PgWeaponRuntime.adsProgress(player);
+            float sinceSec = Math.max(0L, System.currentTimeMillis() - PgWeaponRuntime.clientLastShootTimeMs()) / 1000.0f;
+            WeaponTransformHelper.FirstPersonMotionState fallback = new WeaponTransformHelper.FirstPersonMotionState(
+                side,
+                false, 0.0f, false,
+                false, 0.0f, anim.requiresBoltCycle(),
+                1.0f, 1.0f,
+                cantedSmooth, sockets.cantedAngleDeg(),
+                ads, sockets.adsEyeOffset(),
+                sinceSec, anim.recoilDamping(), anim.slideBackZ()
+            );
+            Matrix4f rootMat = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, fallback);
+            hudCam = WeaponTransformHelper.transformSocketToHudCamera(rootMat, emitter, 1.0f);
+            hudDir = WeaponTransformHelper.transformDirectionToHudCamera(rootMat);
+        }
+
+        float fovScale = WeaponTransformHelper.currentHudToWorldScale();
+        Vec3 worldOrigin = eye
+            .add(right.scale(hudCam.x * fovScale))
+            .add(up.scale(hudCam.y * fovScale))
+            .add(look.scale(-hudCam.z));
+        Vec3 worldDir = right.scale(hudDir.x * fovScale)
+            .add(up.scale(hudDir.y * fovScale))
+            .add(look.scale(-hudDir.z));
+        if (worldDir.lengthSqr() > 1.0e-8) worldDir = worldDir.normalize();
+        else worldDir = look;
+        return new WorldRay(worldOrigin, worldDir);
     }
 
     /** 相容呼叫介面：依物理槍械掛點 (不鏡像 X) 計算世界座標。 */
@@ -422,6 +512,47 @@ public final class ClientGunAnim {
             .add(look.scale(-hudCam.z));
     }
 
+    /** 計算第一人稱 HUD 相機空間之主／副手肩膀起點座標（供渲染與單元測試視錐包圍盒檢核共用）。 */
+    public static Vector3f computeCameraSpaceShoulder(float ads, float side, boolean isMain) {
+        if (isMain) {
+            return new Vector3f(
+                Mth.lerp(ads, side * 0.22f, side * 0.12f),
+                Mth.lerp(ads, -0.86f, -0.86f),
+                Mth.lerp(ads, 0.16f, 0.12f)
+            );
+        }
+        return new Vector3f(
+            Mth.lerp(ads, -side * 0.24f, -side * 0.19f),
+            Mth.lerp(ads, -0.90f, -0.90f),
+            Mth.lerp(ads, 0.10f, 0.06f)
+        );
+    }
+
+    /** 驗證從肩膀到拳頭之整條 3D 手臂線段（含 armRadius 圓柱半徑）是否全段嚴格低於滑套底緣與瞄準視線。 */
+    public static boolean isArmSegmentClearOfSlideAndSights(Vector3f shoulderCam, Vector3f palmCam,
+                                                            float armRadius, float slideBottomCamY,
+                                                            float sightLineCamY) {
+        for (int i = 0; i <= 20; i++) {
+            float t = i / 20.0f;
+            float y = Mth.lerp(t, shoulderCam.y, palmCam.y);
+            float topY = y + armRadius;
+            if (topY >= slideBottomCamY || topY >= sightLineCamY) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 單一座標真相讀取：直接沿用 WeaponDefinition（由 generate_gun_models.py／glock_17.json 依真實幾何與 0.090m 半徑算定）
+     * 之 main_hand_grip 座標，不於 Java 端另行硬編碼覆寫補丁。
+     */
+    public static Vector3f computeMainGripPalmTarget(WeaponDefinition.HandGripAnchor gripAnchor,
+                                                     float side, float ads) {
+        WeaponDefinition.Vec3f p = gripAnchor.pos();
+        return new Vector3f(p.x() * side, p.y(), p.z());
+    }
+
     private static void renderMainGripArm(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
                                           SubmitNodeCollector collector, int light, float side, float ads,
                                           WeaponDefinition.HandGripAnchor gripAnchor, Vector3f shoulderOrigin) {
@@ -429,48 +560,32 @@ public final class ClientGunAnim {
             return;
         }
         HumanoidArm mainArm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
-        WeaponDefinition.Vec3f p = gripAnchor.pos();
-        // 腰射維持正下方中心（0.0f）；開鏡 ADS 收斂至握把正中心略偏右 side * 0.006f，直接穿模包覆軍綠 grip_core 中下段並扣除 0.125m 手臂半徑
-        Vector3f palmTarget = new Vector3f(
-            side * Mth.lerp(ads, 0.0f, 0.006f),
-            p.y() - Mth.lerp(ads, 0.24f, 0.52f),
-            p.z() + 0.025f
-        );
+        Vector3f palmTarget = computeMainGripPalmTarget(gripAnchor, side, ads);
         drawGunSpaceArm(player, skinTex, renderer, mainArm, gunOriginPose, collector, light,
             palmTarget, gripAnchor.rotDeg(), shoulderOrigin, side);
     }
 
-    /** 依通用黃金握持法則計算副手位置（支援手槍底部托護、護木底握 0.020m 穿模、護木側握 0.020m 內嵌與開鏡包覆）。 */
+    /** 單一座標真相讀取與前握把計算：手槍副手直接沿用 off_hand_hold（緊密 Thumbs-Forward 交疊），護木／握把以 0.090m 半徑包覆。 */
     public static Vector3f computeSupportTargetWithGoldenRule(WeaponDefinition.HandGripAnchor mainGripAnchor,
                                                              WeaponDefinition.HandGripAnchor holdAnchor,
                                                              float ads, float side) {
         WeaponDefinition.Vec3f p = holdAnchor.pos();
-        WeaponDefinition.Vec3f mp = mainGripAnchor.pos();
         float clipWrap = 0.020f;
         return switch (holdAnchor.preset()) {
             case VERTICAL_GRIP, ANGLED_GRIP -> new Vector3f(
                 p.x() * side,
-                p.y() - VANILLA_ARM_HALF_THICKNESS_M + clipWrap - 0.14f * ads,
+                p.y() - SLIM_ARM_HALF_THICKNESS_M + clipWrap - 0.10f * ads,
                 p.z()
             );
             case RIFLE_HANDGUARD -> {
                 boolean sideGrip = Math.abs(p.x()) > 0.020f;
                 yield new Vector3f(
-                    sideGrip ? p.x() * side - side * (VANILLA_ARM_HALF_THICKNESS_M - clipWrap) : p.x() * side,
-                    p.y() - VANILLA_ARM_HALF_THICKNESS_M + clipWrap - 0.12f * ads,
+                    sideGrip ? p.x() * side - side * (SLIM_ARM_HALF_THICKNESS_M - clipWrap) : p.x() * side,
+                    p.y() - SLIM_ARM_HALF_THICKNESS_M + clipWrap - 0.09f * ads,
                     p.z()
                 );
             }
-            default -> {
-                // 手槍托底：腰射於彈匣底板下方；開鏡（ads=1）收斂至 -side*0.022f、比右手低 0.055f、Z 軸靠前 -0.050f
-                float adsMainY = mp.y() - 0.52f;
-                float adsMainZ = mp.z() + 0.025f;
-                yield new Vector3f(
-                    -side * Mth.lerp(ads, 0.015f, 0.022f),
-                    Mth.lerp(ads, p.y() - 0.29f, adsMainY - 0.055f),
-                    Mth.lerp(ads, p.z() + 0.105f, adsMainZ - 0.050f)
-                );
-            }
+            default -> new Vector3f(p.x() * side, p.y(), p.z());
         };
     }
 
@@ -500,9 +615,9 @@ public final class ClientGunAnim {
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
-        float restX = -side * 0.015f;
-        float restY = hp.y() - Mth.lerp(ads, 0.29f, 0.60f);
-        float restZ = hp.z() + 0.105f;
+        float restX = hp.x() * side;
+        float restY = hp.y();
+        float restZ = hp.z();
         WeaponDefinition.Vec3f sg = sockets.slideGripPos();
         float sgX = sg.x() * side - side * 0.055f;
         float sgY = sg.y() - 0.065f;
@@ -548,9 +663,9 @@ public final class ClientGunAnim {
         WeaponDefinition.Vec3f sr = sockets.slideReleasePos();
         WeaponDefinition.Vec3f hp = holdAnchor.pos();
 
-        float restX = -mainSide * 0.015f;
-        float restY = hp.y() - 0.29f;
-        float restZ = hp.z() + 0.105f;
+        float restX = hp.x() * mainSide;
+        float restY = hp.y();
+        float restZ = hp.z();
         float mwX = mw.x() * mainSide - mainSide * 0.055f;
         float mwY = mw.y() - 0.135f;
         float mwZ = mw.z() + 0.022f;
@@ -669,15 +784,16 @@ public final class ClientGunAnim {
         ps.pushPose();
         ps.translate(palmPos.x, palmPos.y, palmPos.z);
         ps.rotate(new Quaternionf().setFromNormalized(basis));
-        // 僅繞前臂骨軸（Y 軸）微幅轉腕，維持原版 1.0 等比尺寸（自動相容 Classic 4px / Slim 3px）
+        // 繞前臂骨軸（Y 軸）微幅轉腕
         float axialTwist = rotDeg.y() * 0.35f + rotDeg.z() * 0.35f;
         if (Math.abs(axialTwist) > 0.01f) ps.rotate(Axis.YP.rotationDegrees(armSide * axialTwist));
+        // 方案 A：第一人稱手臂截面收窄為原版 0.72x（0.18m 修長比例），長度保持 1.0x 並完整保留玩家 Skin 與袖口
+        ps.scale(ARM_CROSS_SECTION_SCALE, 1.0f, ARM_CROSS_SECTION_SCALE);
         ps.translate(-centerX, -PALM_Y_OFFSET, 0.0f);
 
-        ModelPart armPart = right ? model.rightArm : model.leftArm;
-        ModelPart sleevePart = right ? model.rightSleeve : model.leftSleeve;
         boolean showSleeve = player.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE);
-        drawArmWithOptionalSleeve(armPart, sleevePart, showSleeve, ps, collector, skinTex, light);
+        ModelPart cleanArm = resolveFirstPersonArmPart(slim, right, showSleeve);
+        collector.submitModelPart(cleanArm, ps, RenderTypes.entityTranslucent(skinTex), light, OverlayTexture.NO_OVERLAY, null);
         ps.popPose();
     }
 
@@ -696,7 +812,7 @@ public final class ClientGunAnim {
     /** 依通用黃金握持法則計算非槍械手持物（投擲物／繩梯／醫療／電池／特殊道具）拳心位置：預扣 0.125m 手臂半徑並向內穿模 0.020m 包覆物體。 */
     public static Vector3f computeHeldItemPalmTarget(HeldItemCategory cat, float side, float useProgress) {
         float clipWrap = 0.020f;
-        float yComp = -VANILLA_ARM_HALF_THICKNESS_M + clipWrap;
+        float yComp = -SLIM_ARM_HALF_THICKNESS_M + clipWrap;
         return switch (cat) {
             case THROWABLE -> new Vector3f(side * (0.34f - 0.04f * useProgress), -0.44f + yComp + 0.05f * useProgress, -0.58f + 0.08f * useProgress);
             case MEDICAL, ARMOR_BATTERY -> new Vector3f(side * (0.36f - 0.08f * useProgress), -0.46f + yComp + 0.10f * useProgress, -0.56f - 0.04f * useProgress);
@@ -704,7 +820,7 @@ public final class ClientGunAnim {
         };
     }
 
-    /** 統一以原版 1.0 手臂＋0.125m 厚度補償＋適度穿模包覆握持渲染投擲物（含伸縮繩梯）、醫療用品、護甲電池與特殊道具。 */
+    /** 統一以方案 A 0.72x 修長手臂＋0.090m 半徑補償＋適度穿模包覆握持渲染投擲物（含伸縮繩梯）、醫療用品、護甲電池與特殊道具。 */
     public static void renderHeldItemWithGoldenArmRule(RenderHandEvent event, LocalPlayer player,
                                                        ItemStack stack, HeldItemCategory cat, float useProgress) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
@@ -724,13 +840,13 @@ public final class ClientGunAnim {
         palm.y += bob;
         Vector3f shoulder = new Vector3f(side * 0.36f, -0.96f, 0.22f);
 
-        // 1. 先以共用父空間繪製 1.0 手臂（拳頂因已扣 0.125m 半徑而適度穿模 0.02m 包覆道具握柄／下緣）
+        // 1. 先以共用父空間繪製 0.72x 修長手臂
         drawGunSpaceArm(player, skinTex, renderer, arm, ps, event.getSubmitNodeCollector(), handLight,
             palm, new WeaponDefinition.Vec3f(0.0f, 0.0f, 0.0f), shoulder, side);
 
-        // 2. 於拳心正上方（+0.025m，適度與拳頂交疊 0.02m）擺放 3D 道具本體
+        // 2. 於拳心正上方（+0.070m，適度與拳頂交疊 0.02m）擺放 3D 道具本體
         ps.pushPose();
-        ps.translate(palm.x - side * 0.010f, palm.y + VANILLA_ARM_HALF_THICKNESS_M - 0.020f, palm.z - 0.015f);
+        ps.translate(palm.x - side * 0.010f, palm.y + SLIM_ARM_HALF_THICKNESS_M - 0.020f, palm.z - 0.015f);
         if (cat == HeldItemCategory.THROWABLE && useProgress > 0.01f) {
             ps.rotate(Axis.XP.rotationDegrees(-18.0f * useProgress));
             ps.rotate(Axis.ZP.rotationDegrees(side * -14.0f * useProgress));
@@ -753,23 +869,168 @@ public final class ClientGunAnim {
         };
     }
 
-    private static void drawArmWithOptionalSleeve(ModelPart armPart, ModelPart sleevePart, boolean showSleeve,
-                                                  PoseStack ps, SubmitNodeCollector collector, Identifier skin, int light) {
-        PartPose savedArm = armPart.storePose();
-        boolean savedArmVis = armPart.visible;
-        PartPose savedSleeve = sleevePart.storePose();
-        boolean savedSleeveVis = sleevePart.visible;
+    private static final ModelPart[] ZERO_ARMS = new ModelPart[8];
 
-        armPart.loadPose(PartPose.ZERO);
-        armPart.visible = true;
-        sleevePart.loadPose(PartPose.ZERO);
-        sleevePart.visible = showSleeve;
+    /**
+     * 取得專屬於第一人稱延遲渲染（SubmitNodeCollector）的獨立零姿態手臂 ModelPart：
+     * MC 26.3 FeatureRenderer 會在框架結尾才讀取 ModelPart 的 PartPose 與 visible，
+     * 絕不可共用實體 PlayerModel 並立即 loadPose 還原，否則雙手會被覆寫回第三人稱座標系！
+     */
+    public static ModelPart resolveFirstPersonArmPart(boolean slim, boolean right, boolean showSleeve) {
+        int key = (slim ? 4 : 0) | (right ? 2 : 0) | (showSleeve ? 1 : 0);
+        ModelPart cached = ZERO_ARMS[key];
+        if (cached != null) return cached;
+        ModelPart baked = LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, slim), 64, 64).bakeRoot();
+        ModelPart arm = baked.getChild(right ? "right_arm" : "left_arm");
+        ModelPart sleeve = arm.getChild(right ? "right_sleeve" : "left_sleeve");
+        arm.loadPose(PartPose.ZERO);
+        arm.setInitialPose(PartPose.ZERO);
+        arm.visible = true;
+        sleeve.loadPose(PartPose.ZERO);
+        sleeve.setInitialPose(PartPose.ZERO);
+        sleeve.visible = showSleeve;
+        ZERO_ARMS[key] = arm;
+        return arm;
+    }
 
-        collector.submitModelPart(armPart, ps, RenderTypes.entityTranslucent(skin), light, OverlayTexture.NO_OVERLAY, null);
+    @Nullable
+    private static BedrockKeyframeAnimator resolveGunBedrockAnimator(String weaponId) {
+        return BEDROCK_GUN_ANIMATORS.computeIfAbsent(weaponId,
+            id -> BedrockKeyframeAnimator.loadFromResources("assets/provinggrounds/animations/" + id + ".animation.json"));
+    }
 
-        armPart.loadPose(savedArm);
-        armPart.visible = savedArmVis;
-        sleevePart.loadPose(savedSleeve);
-        sleevePart.visible = savedSleeveVis;
+    private static void renderWithBedrockPipeline(
+            BedrockGeoModel geo,
+            BedrockKeyframeAnimator animPlayer,
+            LocalPlayer player,
+            ItemStack stack,
+            String weaponId,
+            WeaponTransformHelper.FirstPersonDisplayTransform disp,
+            WeaponDefinition.WeaponSockets sockets,
+            WeaponDefinition.AnimationProfile anim,
+            PoseStack pose,
+            SubmitNodeCollector collector,
+            int handLight,
+            float side,
+            float dtSec,
+            boolean reloading,
+            float reloadP,
+            boolean emptyReload,
+            float drawP,
+            float drawBlend,
+            boolean wantSprint,
+            float ads,
+            WeaponDefinition.Vec3f adsEyeOffset,
+            long sinceShot,
+            float shotRollDeg) {
+
+        if (reloading) {
+            BedrockKeyframeAnimator.State rs = emptyReload
+                ? BedrockKeyframeAnimator.State.RELOAD_EMPTY
+                : BedrockKeyframeAnimator.State.RELOAD_TACTICAL;
+            animPlayer.transitionTo(rs.clipName, 0.08f, false);
+            BedrockKeyframeAnimator.AnimationClip clip = animPlayer.getClip(rs.clipName);
+            if (clip != null) {
+                animPlayer.setTimeSec(reloadP * clip.animationLength());
+            }
+        } else if (drawP < 0.10f) {
+            animPlayer.transitionTo(BedrockKeyframeAnimator.State.EQUIP.clipName, 0.04f, false);
+        } else if (drawP < 1.0f && drawBlend > 0.4f && BedrockKeyframeAnimator.State.EQUIP.clipName.equals(animPlayer.currentState())) {
+            // 續跑切槍軌道至自然銜接
+        } else if (wantSprint && ads < 0.12f) {
+            animPlayer.transitionTo(BedrockKeyframeAnimator.State.SPRINT);
+        } else if (moveSpeedSmooth > 0.08f && ads < 0.12f) {
+            animPlayer.transitionTo(BedrockKeyframeAnimator.State.WALK);
+        } else {
+            animPlayer.transitionTo(BedrockKeyframeAnimator.State.IDLE);
+        }
+
+        Map<String, BedrockKeyframeAnimator.BonePose> keyPoses = reloading
+            ? animPlayer.advanceCrossFadeOnly(dtSec)
+            : animPlayer.advance(dtSec);
+
+        // 空倉狀態未換彈時鎖定滑套於後方
+        if (!reloading && GunDataHelper.getAmmoCount(stack) <= 0) {
+            keyPoses = new java.util.LinkedHashMap<>(keyPoses);
+            BedrockKeyframeAnimator.BonePose s = keyPoses.computeIfAbsent("slide", k -> new BedrockKeyframeAnimator.BonePose()).copy();
+            s.position.z = ProceduralBlendLayer.SLIDE_BLOWBACK_PX;
+            keyPoses.put("slide", s);
+        }
+
+        ProceduralBlendLayer.Params params = new ProceduralBlendLayer.Params(
+            ads,
+            sinceShot / 1000.0f,
+            anim.recoilDamping(),
+            shotRollDeg,
+            adsEyeOffset.x(),
+            adsEyeOffset.y(),
+            adsEyeOffset.z(),
+            reloading,
+            cantedSmooth > 0.005f,
+            cantedSmooth,
+            sockets.cantedAngleDeg(),
+            side
+        );
+        Map<String, BedrockKeyframeAnimator.BonePose> finalPoses = ProceduralBlendLayer.apply(keyPoses, params);
+
+        // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊
+        BedrockKeyframeAnimator.BonePose weaponPose = finalPoses.get("weapon_anchor");
+        if (weaponPose != null) {
+            Matrix4f camGunRoot = new Matrix4f()
+                .translate(weaponPose.position.x / 16.0f * side, weaponPose.position.y / 16.0f, weaponPose.position.z / 16.0f)
+                .rotateZ((float) Math.toRadians(weaponPose.rotationDeg.z * side))
+                .rotateY((float) Math.toRadians(weaponPose.rotationDeg.y * side))
+                .rotateX((float) Math.toRadians(weaponPose.rotationDeg.x));
+            WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, camGunRoot);
+        }
+
+        Identifier gunTex = Identifier.fromNamespaceAndPath("provinggrounds", "textures/item/" + weaponId + ".png");
+        ItemDisplayContext mountCtx = side >= 0 ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+
+        BedrockGeoRenderer.renderFirstPersonRig(
+            geo, finalPoses, player, gunTex, pose, collector, handLight, side,
+            () -> {
+                if (!reloading) {
+                    ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
+                        pose, collector, handLight, sockets.muzzlePos());
+                }
+                submitMountedAttachmentOverlays(stack, player, pose, collector, handLight, mountCtx, disp, side);
+            }
+        );
+    }
+
+    private static void submitMountedAttachmentOverlays(
+            ItemStack gunStack, LocalPlayer player, PoseStack pose, SubmitNodeCollector collector,
+            int light, ItemDisplayContext ctx, WeaponTransformHelper.FirstPersonDisplayTransform disp, float side) {
+        String scope = GunDataHelper.getAttachment(gunStack, AttachmentSlot.SCOPE);
+        String muzzle = GunDataHelper.getAttachment(gunStack, AttachmentSlot.MUZZLE);
+        String grip = GunDataHelper.getAttachment(gunStack, AttachmentSlot.GRIP);
+        String mag = GunDataHelper.getAttachment(gunStack, AttachmentSlot.MAGAZINE);
+        if ((scope == null || scope.isBlank()) && (muzzle == null || muzzle.isBlank())
+                && (grip == null || grip.isBlank()) && (mag == null || mag.isBlank())) {
+            return;
+        }
+        pose.pushPose();
+        // 抵消 firstperson_righthand display.translation，使掛載配件模型與 gun_body 原點 1:1 吻合
+        pose.translate(-side * disp.transX(), -disp.transY(), -disp.transZ());
+        if ("red_dot".equals(scope)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_red_dot"), ctx, player, pose, collector, light);
+        }
+        if ("compensator".equals(muzzle)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_compensator"), ctx, player, pose, collector, light);
+        } else if ("suppressor".equals(muzzle)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_suppressor"), ctx, player, pose, collector, light);
+        }
+        if ("angled_grip".equals(grip)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_angled_grip"), ctx, player, pose, collector, light);
+        } else if ("laser_sight".equals(grip)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_laser_sight"), ctx, player, pose, collector, light);
+        } else if ("vertical_grip".equals(grip)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_vertical_grip"), ctx, player, pose, collector, light);
+        }
+        if ("extended_mag".equals(mag)) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_extended_mag"), ctx, player, pose, collector, light);
+        }
+        pose.popPose();
     }
 }
