@@ -36,6 +36,8 @@ ASSETS_DIR = ROOT / "src" / "main" / "resources" / "assets" / "provinggrounds"
 MODELS_ITEM_DIR = ASSETS_DIR / "models" / "item"
 TEXTURES_ITEM_DIR = ASSETS_DIR / "textures" / "item"
 ITEMS_DIR = ASSETS_DIR / "items"
+GEO_DIR = ASSETS_DIR / "geo"
+ANIM_DIR = ASSETS_DIR / "animations"
 WEAPONS_DATA_DIR = ROOT / "src" / "main" / "resources" / "data" / "provinggrounds" / "weapons"
 
 # 16-tile 128x128 UV map (MC UV coordinates 0..16; each tile is 4x4 in MC UV units = 32x32 crisp px)
@@ -405,10 +407,12 @@ def build_glock17():
     e.append(box("slide_rear_main", "slide", [6.85, 8.65, 8.8], [9.15, 10.05, 12.6], "slide"))
     e.append(box("slide_left_rail", "slide", [6.85, 8.65, 6.2], [7.25, 9.95, 8.8], "slide"))
     e.append(box("slide_right_rail", "slide", [8.75, 8.65, 6.2], [9.15, 9.95, 8.8], "slide"))
-    e.append(box("slide_top_front", "slide", [7.15, 10.05, 1.9], [8.85, 10.32, 6.2], "slide"))
-    e.append(box("slide_top_rear", "slide", [7.15, 10.05, 8.8], [8.85, 10.32, 12.5], "slide"))
-    e.append(box("slide_bevel_l", "slide", [6.95, 9.95, 1.9], [7.22, 10.22, 12.5], "slide", ("z", 45), [7.1, 10.05, 7.2]))
-    e.append(box("slide_bevel_r", "slide", [8.78, 9.95, 1.9], [9.05, 10.22, 12.5], "slide", ("z", -45), [8.9, 10.05, 7.2]))
+    e.append(box("slide_top_front", "slide", [7.18, 10.05, 1.9], [8.82, 10.34, 6.2], "slide"))
+    e.append(box("slide_top_rear", "slide", [7.18, 10.05, 8.8], [8.82, 10.34, 12.5], "slide"))
+    # 45° 上緣倒角（右側依拋殼窗斷開，搭配較亮倒角面與深邃拋殼槽展現三面受光層次）
+    e.append(box("slide_bevel_l", "slide", [6.88, 9.96, 1.88], [7.26, 10.30, 12.52], "chamber", ("z", 45), [7.12, 10.04, 7.2]))
+    e.append(box("slide_bevel_r_front", "slide", [8.74, 9.96, 1.88], [9.12, 10.30, 6.20], "chamber", ("z", -45), [8.88, 10.04, 4.0]))
+    e.append(box("slide_bevel_r_rear", "slide", [8.74, 9.96, 8.80], [9.12, 10.30, 12.52], "chamber", ("z", -45), [8.88, 10.04, 10.6]))
     e.append(box("slide_front_cap", "slide", [7.12, 8.70, 1.68], [8.88, 9.98, 1.88], "slide"))
     e.append(box("slide_backplate", "slide", [7.0, 8.70, 12.45], [9.0, 10.0, 12.78], "chamber"))
     e.append(box("striker_cover_seam", "slide", [7.35, 9.05, 12.68], [8.65, 9.75, 12.82], "barrel"))
@@ -424,11 +428,11 @@ def build_glock17():
     e.append(box("rear_sight_left", "slide", [7.22, 10.48, 11.35], [7.76, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
     e.append(box("rear_sight_right", "slide", [8.24, 10.48, 11.35], [8.78, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
 
-    # Top breech hood & smooth forward slide (NO front serrations; rear 7 vertical serrations only)
-    e.append(box("chamber_ejection_floor", "barrel", [7.55, 9.72, 6.25], [8.92, 9.96, 8.65], "chamber"))
+    # Top breech hood & deep shadow ejection port contrast
+    e.append(box("chamber_ejection_floor", "barrel", [7.42, 9.48, 6.22], [8.96, 9.76, 8.75], "carbon"))
 
     # 2. Fixed barrel, fluted chamber block, crowned muzzle & dual-stage recoil guide rod
-    e.append(box("chamber_hood", "barrel", [7.28, 8.75, 6.15], [8.75, 9.98, 8.82], "chamber"))
+    e.append(box("chamber_hood", "barrel", [7.28, 8.82, 6.22], [8.70, 9.98, 8.78], "chamber"))
     e.append(box("chamber_feed_ramp", "barrel", [7.55, 8.20, 6.95], [8.45, 8.82, 8.45], "barrel"))
     e.append(box("inner_barrel", "barrel", [7.54, 8.85, 1.48], [8.46, 9.76, 6.3], "barrel"))
     e.append(box("barrel_muzzle_crown", "barrel", [7.62, 8.95, 1.38], [8.38, 9.66, 1.54], "barrel"))
@@ -1207,7 +1211,7 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
 
 
 WEAPONS = {
-    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (32, 33, 38), gun_display(fp_trans=(-4.0, 2.8, -7.0), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
+    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (32, 33, 38), gun_display(fp_trans=(-4.8, 3.92, -3.8), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
 }
 
 CATEGORY_ALIASES = {}
@@ -1391,7 +1395,508 @@ def main() -> None:
 
     write_items_dispatch()
     calibrate_weapon_sockets_from_geometry()
-    print("Generated 128x128 Glock 17 4-piece suite, calibrated weapon sockets from real cuboids, and exported MC 26.3 assets.")
+    export_bedrock_geo_and_animations()
+    print("Generated 128x128 Glock 17 4-piece suite, calibrated weapon sockets from real cuboids, and exported MC 26.3 assets + Bedrock .geo/.animation JSON.")
+
+
+def build_bedrock_arm_bones() -> list[dict]:
+    """Standard first-person dual-arm skeleton pivoted at wrist/palm-web (tiger mouth), auto-adapting Steve 4px / Alex 3px UVs."""
+    return [
+        {
+            "name": "right_arm",
+            "parent": "root",
+            "pivot": [0.0, 0.0, 0.0],
+        },
+        {
+            "name": "right_hand",
+            "parent": "right_arm",
+            "pivot": [0.0, 0.0, 0.0],
+            "cubes": [
+                {
+                    "origin": [-1.44, -1.08, -1.44],
+                    "size": [2.88, 2.16, 2.88],
+                    "uv": [40, 24],
+                    "arm_role": "right_hand",
+                    "cross_section_scale": 0.72,
+                    "sleeve_uv": [40, 40],
+                }
+            ],
+        },
+        {
+            "name": "right_forearm",
+            "parent": "right_arm",
+            "pivot": [0.0, 0.0, 1.44],
+            "cubes": [
+                {
+                    "origin": [-1.44, -1.08, 1.44],
+                    "size": [2.88, 2.16, 8.0],
+                    "uv": [40, 16],
+                    "arm_role": "right_forearm",
+                    "cross_section_scale": 0.72,
+                    "sleeve_uv": [40, 32],
+                }
+            ],
+        },
+        {
+            "name": "left_arm",
+            "parent": "root",
+            "pivot": [0.0, 0.0, 0.0],
+        },
+        {
+            "name": "left_hand",
+            "parent": "left_arm",
+            "pivot": [0.0, 0.0, 0.0],
+            "cubes": [
+                {
+                    "origin": [-1.44, -1.08, -1.44],
+                    "size": [2.88, 2.16, 2.88],
+                    "uv": [32, 56],
+                    "arm_role": "left_hand",
+                    "cross_section_scale": 0.72,
+                    "sleeve_uv": [48, 56],
+                }
+            ],
+        },
+        {
+            "name": "left_forearm",
+            "parent": "left_arm",
+            "pivot": [0.0, 0.0, 1.44],
+            "cubes": [
+                {
+                    "origin": [-1.44, -1.08, 1.44],
+                    "size": [2.88, 2.16, 8.0],
+                    "uv": [32, 48],
+                    "arm_role": "left_forearm",
+                    "cross_section_scale": 0.72,
+                    "sleeve_uv": [48, 48],
+                }
+            ],
+        },
+    ]
+
+
+def to_bedrock_gun_cube(spec: dict, fp_scale: float, tex_size: int) -> dict:
+    """Convert an item-space cuboid spec into exact Bedrock per-face UV cube around gun origin (8,8,8)."""
+    f = spec["from"]
+    t = spec["to"]
+    origin = [round((f[i] - 8.0) * fp_scale, 4) for i in range(3)]
+    size = [round((t[i] - f[i]) * fp_scale, 4) for i in range(3)]
+    uv_scale = tex_size / 16.0
+    uv_faces = {}
+    for face_name in ("north", "east", "south", "west", "up", "down"):
+        tile = spec["side_tiles"].get(face_name, spec["tile"])
+        u0, v0, u1, v1 = TILES[tile]
+        uv_faces[face_name] = {
+            "uv": [round(u0 * uv_scale, 2), round(v0 * uv_scale, 2)],
+            "uv_size": [round((u1 - u0) * uv_scale, 2), round((v1 - v0) * uv_scale, 2)],
+        }
+    cube = {
+        "origin": origin,
+        "size": size,
+        "uv": uv_faces,
+    }
+    if "rotation" in spec:
+        r = spec["rotation"]
+        ro = r["origin"]
+        ax = r["axis"]
+        cube["pivot"] = [round((ro[i] - 8.0) * fp_scale, 4) for i in range(3)]
+        cube["rotation"] = [
+            r["angle"] if ax == "x" else 0.0,
+            r["angle"] if ax == "y" else 0.0,
+            r["angle"] if ax == "z" else 0.0,
+        ]
+    return cube
+
+
+def kf(vec: list[float], lerp_mode: str = "catmullrom") -> dict:
+    return {"vector": [round(float(v), 4) for v in vec], "lerp_mode": lerp_mode}
+
+
+def export_bedrock_geo_and_animations() -> None:
+    """Export Bedrock .geo.json rig template, glock_17.geo.json, glock_17.animation.json & melee_base.animation.json."""
+    GEO_DIR.mkdir(parents=True, exist_ok=True)
+    ANIM_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 1. Universal First-Person Template Rig (fp_rig.geo.json)
+    fp_rig = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.provinggrounds.fp_rig",
+                    "texture_width": 64,
+                    "texture_height": 64,
+                    "visible_bounds_width": 2.0,
+                    "visible_bounds_height": 2.0,
+                    "visible_bounds_offset": [0.0, 0.0, 0.0],
+                },
+                "bones": [
+                    {"name": "root", "pivot": [0.0, 0.0, 0.0]},
+                    *build_bedrock_arm_bones(),
+                    {"name": "weapon_anchor", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
+                    {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0]},
+                    {"name": "slide", "parent": "gun_body", "pivot": [0.0, 1.15, 1.4]},
+                    {"name": "magazine", "parent": "gun_body", "pivot": [0.0, -3.5, 3.3]},
+                    {"name": "muzzle_point", "parent": "gun_body", "pivot": [0.0, 1.0, -5.2]},
+                ],
+            }
+        ],
+    }
+    (GEO_DIR / "fp_rig.geo.json").write_text(json.dumps(fp_rig, indent=2) + "\n", encoding="utf-8")
+
+    # 2. glock_17.geo.json (two-tone chamfered slide + OD green frame + removable mag + muzzle_point + dual wrist-pivoted arms)
+    glock_specs = build_glock17()
+    glock_disp = WEAPONS["glock_17"][5]
+    fp_scale = float(glock_disp["firstperson_righthand"]["scale"][0])
+    glock_sockets = compute_auto_sockets(glock_specs, glock_disp)
+    muzzle_px = [round(v * 16.0, 4) for v in glock_sockets["muzzle_pos"]]
+
+    body_cubes, slide_cubes, mag_cubes = [], [], []
+    for sp in glock_specs:
+        c = to_bedrock_gun_cube(sp, fp_scale, 512)
+        if sp["group"] == "slide":
+            slide_cubes.append(c)
+        elif sp["group"] == "magazine":
+            mag_cubes.append(c)
+        else:
+            body_cubes.append(c)
+
+    glock_geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.provinggrounds.glock_17",
+                    "texture_width": 512,
+                    "texture_height": 512,
+                    "visible_bounds_width": 2.0,
+                    "visible_bounds_height": 2.0,
+                    "visible_bounds_offset": [0.0, 0.0, 0.0],
+                },
+                "bones": [
+                    {"name": "root", "pivot": [0.0, 0.0, 0.0]},
+                    *build_bedrock_arm_bones(),
+                    {"name": "weapon_anchor", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
+                    {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0], "cubes": body_cubes},
+                    {"name": "slide", "parent": "gun_body", "pivot": [0.0, 1.15, 1.4], "cubes": slide_cubes},
+                    {"name": "magazine", "parent": "gun_body", "pivot": [0.0, -3.5, 3.3], "cubes": mag_cubes},
+                    {
+                        "name": "muzzle_point",
+                        "parent": "gun_body",
+                        "pivot": muzzle_px,
+                        "locators": {"muzzle_flash": muzzle_px},
+                    },
+                ],
+            }
+        ],
+    }
+    (GEO_DIR / "glock_17.geo.json").write_text(json.dumps(glock_geo, indent=2) + "\n", encoding="utf-8")
+
+    # 3. glock_17.animation.json (idle / walk / sprint / equip / reload_tactical / reload_empty)
+    # Coordinates in Blockbench 1/16m px around camera origin (0,0,0):
+    # High Tang Grip rest anchor: weapon_anchor=[4.16, -4.40, -15.32] (+0.26m, -0.275m, -0.9575m), rot=[0, 15, 8]
+    # Right palm web at grip_core [0, -2.40, +2.9856] transformed -> [4.32, -6.78, -12.44]; Left palm web (-0.076, -0.020, -0.025)
+    ra_pos = [4.26, -6.74, -12.30]
+    ra_rot = [36.0, 16.0, 6.0]
+    la_pos = [3.08, -7.06, -12.72]
+    la_rot = [34.0, -24.0, -10.0]
+    wa_pos = [4.16, -4.40, -15.32]
+    wa_rot = [0.0, 15.0, 8.0]
+
+    glock_anims = {
+        "format_version": "1.8.0",
+        "animations": {
+            "idle": {
+                "loop": True,
+                "animation_length": 2.4,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {"0.0": kf(wa_pos), "1.2": kf([4.16, -4.32, -15.32]), "2.4": kf(wa_pos)},
+                        "rotation": {"0.0": kf(wa_rot), "1.2": kf([0.4, 15.0, 8.0]), "2.4": kf(wa_rot)},
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf(ra_pos), "1.2": kf([4.26, -6.66, -12.30]), "2.4": kf(ra_pos)},
+                        "rotation": {"0.0": kf(ra_rot), "1.2": kf([36.4, 16.0, 6.0]), "2.4": kf(ra_rot)},
+                    },
+                    "left_arm": {
+                        "position": {"0.0": kf(la_pos), "1.2": kf([3.08, -6.98, -12.72]), "2.4": kf(la_pos)},
+                        "rotation": {"0.0": kf(la_rot), "1.2": kf([34.4, -24.0, -10.0]), "2.4": kf(la_rot)},
+                    },
+                },
+            },
+            "walk": {
+                "loop": True,
+                "animation_length": 0.72,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {
+                            "0.0": kf(wa_pos),
+                            "0.18": kf([4.36, -4.28, -15.32]),
+                            "0.36": kf(wa_pos),
+                            "0.54": kf([3.96, -4.28, -15.32]),
+                            "0.72": kf(wa_pos),
+                        },
+                        "rotation": {
+                            "0.0": kf(wa_rot),
+                            "0.18": kf([0.6, 15.6, 9.6]),
+                            "0.36": kf(wa_rot),
+                            "0.54": kf([0.6, 14.4, 6.4]),
+                            "0.72": kf(wa_rot),
+                        },
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf(ra_pos), "0.18": kf([4.46, -6.62, -12.30]), "0.36": kf(ra_pos), "0.54": kf([4.06, -6.62, -12.30]), "0.72": kf(ra_pos)},
+                        "rotation": {"0.0": kf(ra_rot), "0.36": kf(ra_rot), "0.72": kf(ra_rot)},
+                    },
+                    "left_arm": {
+                        "position": {"0.0": kf(la_pos), "0.18": kf([3.28, -6.94, -12.72]), "0.36": kf(la_pos), "0.54": kf([2.88, -6.94, -12.72]), "0.72": kf(la_pos)},
+                        "rotation": {"0.0": kf(la_rot), "0.36": kf(la_rot), "0.72": kf(la_rot)},
+                    },
+                },
+            },
+            "sprint": {
+                "loop": True,
+                "animation_length": 0.56,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {
+                            "0.0": kf([3.78, -5.04, -15.83]),
+                            "0.14": kf([4.16, -5.36, -15.83]),
+                            "0.28": kf([3.78, -5.04, -15.83]),
+                            "0.42": kf([3.40, -5.36, -15.83]),
+                            "0.56": kf([3.78, -5.04, -15.83]),
+                        },
+                        "rotation": {
+                            "0.0": kf([-18.0, 14.0, -4.5]),
+                            "0.14": kf([-20.2, 16.4, -1.5]),
+                            "0.28": kf([-18.0, 14.0, -4.5]),
+                            "0.42": kf([-20.2, 11.6, -7.5]),
+                            "0.56": kf([-18.0, 14.0, -4.5]),
+                        },
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf([3.92, -7.38, -12.82]), "0.14": kf([4.30, -7.70, -12.82]), "0.28": kf([3.92, -7.38, -12.82]), "0.42": kf([3.54, -7.70, -12.82]), "0.56": kf([3.92, -7.38, -12.82])},
+                        "rotation": {"0.0": kf([26.0, 14.0, -4.5]), "0.28": kf([26.0, 14.0, -4.5]), "0.56": kf([26.0, 14.0, -4.5])},
+                    },
+                    "left_arm": {
+                        "position": {"0.0": kf([2.70, -7.70, -13.22]), "0.14": kf([3.08, -8.02, -13.22]), "0.28": kf([2.70, -7.70, -13.22]), "0.42": kf([2.32, -8.02, -13.22]), "0.56": kf([2.70, -7.70, -13.22])},
+                        "rotation": {"0.0": kf([24.0, -22.0, -12.0]), "0.28": kf([24.0, -22.0, -12.0]), "0.56": kf([24.0, -22.0, -12.0])},
+                    },
+                },
+            },
+            "equip": {
+                "loop": False,
+                "animation_length": 0.36,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {
+                            "0.0": kf([5.92, -10.16, -13.40]),
+                            "0.16": kf([4.00, -4.02, -15.48]),
+                            "0.26": kf([4.12, -4.22, -15.36]),
+                            "0.36": kf(wa_pos),
+                        },
+                        "rotation": {
+                            "0.0": kf([-44.0, 31.0, -16.0]),
+                            "0.16": kf([6.5, 11.0, 14.0]),
+                            "0.26": kf([1.2, 14.2, 9.2]),
+                            "0.36": kf(wa_rot),
+                        },
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf([6.04, -12.50, -10.42]), "0.16": kf([4.10, -6.36, -12.46]), "0.36": kf(ra_pos)},
+                        "rotation": {"0.0": kf([14.0, 26.0, -8.0]), "0.16": kf([38.0, 14.0, 10.0]), "0.36": kf(ra_rot)},
+                    },
+                    "left_arm": {
+                        "position": {"0.0": kf([4.84, -12.82, -10.82]), "0.16": kf([2.92, -6.68, -12.88]), "0.36": kf(la_pos)},
+                        "rotation": {"0.0": kf([12.0, -18.0, -18.0]), "0.16": kf([36.0, -22.0, -6.0]), "0.36": kf(la_rot)},
+                    },
+                },
+            },
+            "reload_tactical": {
+                "loop": False,
+                "animation_length": 1.30,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {
+                            "0.0": kf(wa_pos),
+                            "0.22": kf([2.64, -3.04, -17.00]),
+                            "0.30": kf([2.64, -3.62, -17.00]),
+                            "0.78": kf([2.64, -3.04, -17.00]),
+                            "0.85": kf([2.64, -2.27, -17.00]),
+                            "1.05": kf([2.88, -3.20, -16.60]),
+                            "1.30": kf(wa_pos),
+                        },
+                        "rotation": {
+                            "0.0": kf(wa_rot),
+                            "0.22": kf([12.0, 14.0, -42.0]),
+                            "0.30": kf([17.0, 14.0, -42.0]),
+                            "0.78": kf([12.0, 14.0, -42.0]),
+                            "0.85": kf([20.0, 14.0, -42.0]),
+                            "1.30": kf(wa_rot),
+                        },
+                    },
+                    "magazine": {
+                        "position": {
+                            "0.0": kf([0.0, 0.0, 0.0], "linear"),
+                            "0.26": kf([0.0, 0.0, 0.0], "linear"),
+                            "0.46": kf([0.0, -8.5, 2.2], "linear"),
+                            "0.58": kf([-2.0, -6.8, 3.0], "linear"),
+                            "0.80": kf([0.0, -0.8, 0.3], "linear"),
+                            "0.86": kf([0.0, 0.0, 0.0], "linear"),
+                            "1.30": kf([0.0, 0.0, 0.0], "linear"),
+                        },
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf(ra_pos), "0.22": kf([2.74, -5.38, -13.98]), "0.85": kf([2.74, -4.61, -13.98]), "1.30": kf(ra_pos)},
+                        "rotation": {"0.0": kf(ra_rot), "0.22": kf([40.0, 14.0, -42.0]), "1.30": kf(ra_rot)},
+                    },
+                    "left_arm": {
+                        "position": {
+                            "0.0": kf(la_pos),
+                            "0.24": kf([-2.40, -12.60, -11.40]),
+                            "0.52": kf([-3.60, -13.20, -11.00]),
+                            "0.76": kf([1.40, -7.20, -13.10]),
+                            "0.85": kf([1.50, -5.40, -13.10]),
+                            "1.30": kf(la_pos),
+                        },
+                        "rotation": {"0.0": kf(la_rot), "0.40": kf([46.0, -12.0, -24.0]), "0.85": kf([30.0, -18.0, -14.0]), "1.30": kf(la_rot)},
+                    },
+                },
+            },
+            "reload_empty": {
+                "loop": False,
+                "animation_length": 1.90,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {
+                            "0.0": kf(wa_pos),
+                            "0.24": kf([2.64, -3.04, -17.00]),
+                            "0.40": kf([2.64, -3.62, -17.00]),
+                            "1.12": kf([2.64, -3.04, -17.00]),
+                            "1.22": kf([2.64, -2.27, -17.00]),
+                            "1.52": kf([2.64, -3.19, -17.55]),
+                            "1.64": kf([2.90, -3.40, -16.80]),
+                            "1.90": kf(wa_pos),
+                        },
+                        "rotation": {
+                            "0.0": kf(wa_rot),
+                            "0.24": kf([12.0, 14.0, -42.0]),
+                            "0.40": kf([17.0, 14.0, -42.0]),
+                            "1.12": kf([12.0, 14.0, -42.0]),
+                            "1.22": kf([20.0, 14.0, -42.0]),
+                            "1.52": kf([5.2, 14.0, -42.0]),
+                            "1.90": kf(wa_rot),
+                        },
+                    },
+                    "slide": {
+                        "position": {
+                            "0.0": kf([0.0, 0.0, 1.91], "linear"),
+                            "1.50": kf([0.0, 0.0, 1.91], "linear"),
+                            "1.58": kf([0.0, 0.0, 0.0], "linear"),
+                            "1.90": kf([0.0, 0.0, 0.0], "linear"),
+                        },
+                    },
+                    "magazine": {
+                        "position": {
+                            "0.0": kf([0.0, 0.0, 0.0], "linear"),
+                            "0.32": kf([0.0, 0.0, 0.0], "linear"),
+                            "0.56": kf([0.0, -9.2, 2.4], "linear"),
+                            "0.72": kf([-2.4, -7.8, 3.2], "linear"),
+                            "1.14": kf([0.0, -0.9, 0.3], "linear"),
+                            "1.22": kf([0.0, 0.0, 0.0], "linear"),
+                            "1.90": kf([0.0, 0.0, 0.0], "linear"),
+                        },
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf(ra_pos), "0.24": kf([2.74, -5.38, -13.98]), "1.22": kf([2.74, -4.61, -13.98]), "1.52": kf([2.74, -5.53, -14.53]), "1.90": kf(ra_pos)},
+                        "rotation": {"0.0": kf(ra_rot), "0.24": kf([40.0, 14.0, -42.0]), "1.90": kf(ra_rot)},
+                    },
+                    "left_arm": {
+                        "position": {
+                            "0.0": kf(la_pos),
+                            "0.30": kf([-2.60, -12.80, -11.40]),
+                            "0.70": kf([-3.60, -13.20, -11.00]),
+                            "1.10": kf([1.40, -7.20, -13.10]),
+                            "1.22": kf([1.50, -5.40, -13.10]),
+                            "1.46": kf([1.10, -2.50, -14.40]),
+                            "1.54": kf([1.10, -2.90, -13.40]),
+                            "1.90": kf(la_pos),
+                        },
+                        "rotation": {
+                            "0.0": kf(la_rot),
+                            "0.55": kf([46.0, -12.0, -24.0]),
+                            "1.22": kf([30.0, -18.0, -14.0]),
+                            "1.50": kf([32.0, -20.0, -8.0]),
+                            "1.90": kf(la_rot),
+                        },
+                    },
+                },
+            },
+        },
+    }
+    (ANIM_DIR / "glock_17.animation.json").write_text(json.dumps(glock_anims, indent=2) + "\n", encoding="utf-8")
+
+    # 4. melee_base.animation.json (VALORANT equip / combo 1~3 / heavy tracks)
+    melee_anims = {
+        "format_version": "1.8.0",
+        "animations": {
+            "equip": {
+                "loop": False,
+                "animation_length": 0.42,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {"0.0": kf([5.4, -9.8, -11.8]), "0.18": kf([3.6, -4.0, -13.4]), "0.42": kf([4.2, -4.8, -13.2])},
+                        "rotation": {"0.0": kf([-40.0, -16.0, -65.0]), "0.24": kf([12.0, 4.0, 6.0]), "0.42": kf([0.0, 0.0, 0.0])},
+                    },
+                    "right_arm": {
+                        "position": {"0.0": kf([5.4, -9.8, -11.8]), "0.42": kf([4.2, -4.8, -13.2])},
+                        "rotation": {"0.0": kf([-40.0, -16.0, -65.0]), "0.24": kf([12.0, 4.0, 6.0]), "0.42": kf([0.0, 0.0, 0.0])},
+                    },
+                },
+            },
+            "melee_combo_1": {
+                "loop": False,
+                "animation_length": 0.30,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {"0.0": kf([4.2, -4.8, -13.2]), "0.04": kf([5.4, -3.6, -12.6]), "0.11": kf([-2.6, -8.4, -17.8]), "0.30": kf([4.2, -4.8, -13.2])},
+                        "rotation": {"0.0": kf([0.0, 0.0, 0.0]), "0.04": kf([12.0, -8.0, -12.0]), "0.11": kf([-68.0, 40.0, 58.0]), "0.30": kf([0.0, 0.0, 0.0])},
+                    }
+                },
+            },
+            "melee_combo_2": {
+                "loop": False,
+                "animation_length": 0.30,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {"0.0": kf([4.2, -4.8, -13.2]), "0.04": kf([-0.2, -7.0, -12.6]), "0.11": kf([7.8, -1.8, -17.6]), "0.30": kf([4.2, -4.8, -13.2])},
+                        "rotation": {"0.0": kf([0.0, 0.0, 0.0]), "0.04": kf([10.0, 12.0, 14.0]), "0.11": kf([-56.0, -46.0, -64.0]), "0.30": kf([0.0, 0.0, 0.0])},
+                    }
+                },
+            },
+            "melee_combo_3": {
+                "loop": False,
+                "animation_length": 0.32,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {"0.0": kf([4.2, -4.8, -13.2]), "0.04": kf([5.0, -4.6, -11.9]), "0.12": kf([1.0, -4.2, -20.8]), "0.32": kf([4.2, -4.8, -13.2])},
+                        "rotation": {"0.0": kf([0.0, 0.0, 0.0]), "0.12": kf([-78.0, 6.0, 26.0]), "0.32": kf([0.0, 0.0, 0.0])},
+                    }
+                },
+            },
+            "melee_heavy": {
+                "loop": False,
+                "animation_length": 0.48,
+                "bones": {
+                    "weapon_anchor": {
+                        "position": {"0.0": kf([4.2, -4.8, -13.2]), "0.18": kf([6.4, -3.5, -9.4]), "0.28": kf([0.4, -5.6, -21.8]), "0.48": kf([4.2, -4.8, -13.2])},
+                        "rotation": {"0.0": kf([0.0, 0.0, 0.0]), "0.18": kf([30.0, -12.0, -30.0]), "0.28": kf([-86.0, 12.0, 24.0]), "0.48": kf([0.0, 0.0, 0.0])},
+                    }
+                },
+            },
+        },
+    }
+    (ANIM_DIR / "melee_base.animation.json").write_text(json.dumps(melee_anims, indent=2) + "\n", encoding="utf-8")
 
 
 def rotate_point_mc(pt: list[float], rot_spec: dict | None) -> list[float]:
@@ -1448,27 +1953,24 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
     ]
     ejection_pos = bb_to_gun_local(eject_bb, fp_scale)
 
-    # 3. Main-hand palm center: rotated polymer grip_core middle-lower 55% grip region (avoids high float)
+    # 3. Main-hand palm center (High Tang Grip + Plan A 0.72x arm):
+    #    X/Z aligned to grip_core center; Y lifted snug below beavertail & trigger guard (zero bare grip gap, still clear of slide).
     grip = by_name["grip_core"]
     gf, gt = grip["from"], grip["to"]
     grip_mid_unrot = [
         (gf[0] + gt[0]) * 0.5,
-        gt[1] - (gt[1] - gf[1]) * 0.56,
+        (gf[1] + gt[1]) * 0.5,
         (gf[2] + gt[2]) * 0.5,
     ]
     grip_bb = rotate_point_mc(grip_mid_unrot, grip.get("rotation"))
-    grip_pos = bb_to_gun_local(grip_bb, fp_scale)
-    # 下調拳心確保五指從正下方緊握聚合物握把中下段，絕不貼靠或遮擋滑套
-    grip_pos = [round(grip_pos[0] + 0.004, 4), round(grip_pos[1] - 0.040, 4), round(grip_pos[2] + 0.012, 4)]
-
-    # 4. Support-hand palm center: cups cleanly underneath trigger guard & grip heel (no high V-block in ADS)
+    grip_center = bb_to_gun_local(grip_bb, fp_scale)
     guard = by_name["guard_bottom"]
-    support_bb = [
-        (guard["from"][0] + guard["to"][0]) * 0.5 - 0.24,
-        guard["from"][1] - 1.55,
-        guard["to"][2] + 0.72,
-    ]
-    support_pos = bb_to_gun_local(support_bb, fp_scale)
+    guard_bottom_y = bb_to_gun_local([8.0, guard["from"][1], 8.0], fp_scale)[1]
+    main_palm_y = round(guard_bottom_y - 0.0501, 4)  # -0.1500m: High Tang Grip hugs guard_bottom (-0.0999m) & beavertail, still >11cm below slide (+0.0317m)
+    grip_pos = [round(grip_center[0], 4), main_palm_y, round(grip_center[2], 4)]
+
+    # 4. Support-hand palm center (Thumbs-Forward close overlap: dx=0.076m in 0.075..0.090m, Y -0.020m, Z -0.025m)
+    support_pos = [round(grip_pos[0] - 0.076, 4), round(grip_pos[1] - 0.020, 4), round(grip_pos[2] - 0.025, 4)]
 
     # 5. Mechanical contact sockets (mag_well_pos, slide_grip_pos, slide_release_pos)
     magwell = by_name["magwell_flare"]
@@ -1503,7 +2005,7 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
         "mag_well_pos": mag_well_pos,
         "slide_grip_pos": slide_grip_pos,
         "slide_release_pos": slide_release_pos,
-        "ads_eye_offset": [0.0, 0.092, 0.0],
+        "ads_eye_offset": [0.0, 0.094, -0.025],
         "main_hand_grip": {
             "preset": "PISTOL_GRIP",
             "pos": grip_pos,

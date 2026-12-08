@@ -1,0 +1,224 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.provinggrounds.fp_rig",
+        "texture_width": 64,
+        "texture_height": 64,
+        "visible_bounds_width": 2.0,
+        "visible_bounds_height": 2.0,
+        "visible_bounds_offset": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "bones": [
+        {
+          "name": "root",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "right_arm",
+          "parent": "root",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "right_hand",
+          "parent": "right_arm",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -1.44,
+                -1.08,
+                -1.44
+              ],
+              "size": [
+                2.88,
+                2.16,
+                2.88
+              ],
+              "uv": [
+                40,
+                24
+              ],
+              "arm_role": "right_hand",
+              "cross_section_scale": 0.72,
+              "sleeve_uv": [
+                40,
+                40
+              ]
+            }
+          ]
+        },
+        {
+          "name": "right_forearm",
+          "parent": "right_arm",
+          "pivot": [
+            0.0,
+            0.0,
+            1.44
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -1.44,
+                -1.08,
+                1.44
+              ],
+              "size": [
+                2.88,
+                2.16,
+                8.0
+              ],
+              "uv": [
+                40,
+                16
+              ],
+              "arm_role": "right_forearm",
+              "cross_section_scale": 0.72,
+              "sleeve_uv": [
+                40,
+                32
+              ]
+            }
+          ]
+        },
+        {
+          "name": "left_arm",
+          "parent": "root",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "left_hand",
+          "parent": "left_arm",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -1.44,
+                -1.08,
+                -1.44
+              ],
+              "size": [
+                2.88,
+                2.16,
+                2.88
+              ],
+              "uv": [
+                32,
+                56
+              ],
+              "arm_role": "left_hand",
+              "cross_section_scale": 0.72,
+              "sleeve_uv": [
+                48,
+                56
+              ]
+            }
+          ]
+        },
+        {
+          "name": "left_forearm",
+          "parent": "left_arm",
+          "pivot": [
+            0.0,
+            0.0,
+            1.44
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -1.44,
+                -1.08,
+                1.44
+              ],
+              "size": [
+                2.88,
+                2.16,
+                8.0
+              ],
+              "uv": [
+                32,
+                48
+              ],
+              "arm_role": "left_forearm",
+              "cross_section_scale": 0.72,
+              "sleeve_uv": [
+                48,
+                48
+              ]
+            }
+          ]
+        },
+        {
+          "name": "weapon_anchor",
+          "parent": "root",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "gun_body",
+          "parent": "weapon_anchor",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "slide",
+          "parent": "gun_body",
+          "pivot": [
+            0.0,
+            1.15,
+            1.4
+          ]
+        },
+        {
+          "name": "magazine",
+          "parent": "gun_body",
+          "pivot": [
+            0.0,
+            -3.5,
+            3.3
+          ]
+        },
+        {
+          "name": "muzzle_point",
+          "parent": "gun_body",
+          "pivot": [
+            0.0,
+            1.0,
+            -5.2
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -39,9 +39,9 @@
     "main_hand_grip": {
       "preset": "PISTOL_GRIP",
       "pos": [
-        0.004,
-        -0.1751,
-        0.2043
+        0.0,
+        -0.15,
+        0.1866
       ],
       "rot": [
         0.0,
@@ -52,9 +52,9 @@
     "off_hand_hold": {
       "preset": "PISTOL_SUPPORT",
       "pos": [
-        -0.0117,
-        -0.1755,
-        0.1009
+        -0.076,
+        -0.17,
+        0.1616
       ],
       "rot": [
         0.0,
@@ -64,8 +64,8 @@
     },
     "ads_eye_offset": [
       0.0,
-      0.092,
-      0.0
+      0.094,
+      -0.025
     ],
     "canted_angle_deg": 28.0,
     "mag_item_id": "glock_17_mag",

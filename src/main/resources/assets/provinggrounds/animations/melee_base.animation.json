@@ -1,0 +1,407 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "equip": {
+      "loop": false,
+      "animation_length": 0.42,
+      "bones": {
+        "weapon_anchor": {
+          "position": {
+            "0.0": {
+              "vector": [
+                5.4,
+                -9.8,
+                -11.8
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.18": {
+              "vector": [
+                3.6,
+                -4.0,
+                -13.4
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.42": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          },
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -40.0,
+                -16.0,
+                -65.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.24": {
+              "vector": [
+                12.0,
+                4.0,
+                6.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.42": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          }
+        },
+        "right_arm": {
+          "position": {
+            "0.0": {
+              "vector": [
+                5.4,
+                -9.8,
+                -11.8
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.42": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          },
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -40.0,
+                -16.0,
+                -65.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.24": {
+              "vector": [
+                12.0,
+                4.0,
+                6.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.42": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "melee_combo_1": {
+      "loop": false,
+      "animation_length": 0.3,
+      "bones": {
+        "weapon_anchor": {
+          "position": {
+            "0.0": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.04": {
+              "vector": [
+                5.4,
+                -3.6,
+                -12.6
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.11": {
+              "vector": [
+                -2.6,
+                -8.4,
+                -17.8
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.30": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          },
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.04": {
+              "vector": [
+                12.0,
+                -8.0,
+                -12.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.11": {
+              "vector": [
+                -68.0,
+                40.0,
+                58.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.30": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "melee_combo_2": {
+      "loop": false,
+      "animation_length": 0.3,
+      "bones": {
+        "weapon_anchor": {
+          "position": {
+            "0.0": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.04": {
+              "vector": [
+                -0.2,
+                -7.0,
+                -12.6
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.11": {
+              "vector": [
+                7.8,
+                -1.8,
+                -17.6
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.30": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          },
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.04": {
+              "vector": [
+                10.0,
+                12.0,
+                14.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.11": {
+              "vector": [
+                -56.0,
+                -46.0,
+                -64.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.30": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "melee_combo_3": {
+      "loop": false,
+      "animation_length": 0.32,
+      "bones": {
+        "weapon_anchor": {
+          "position": {
+            "0.0": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.04": {
+              "vector": [
+                5.0,
+                -4.6,
+                -11.9
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.12": {
+              "vector": [
+                1.0,
+                -4.2,
+                -20.8
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.32": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          },
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.12": {
+              "vector": [
+                -78.0,
+                6.0,
+                26.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.32": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "melee_heavy": {
+      "loop": false,
+      "animation_length": 0.48,
+      "bones": {
+        "weapon_anchor": {
+          "position": {
+            "0.0": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.18": {
+              "vector": [
+                6.4,
+                -3.5,
+                -9.4
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.28": {
+              "vector": [
+                0.4,
+                -5.6,
+                -21.8
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.48": {
+              "vector": [
+                4.2,
+                -4.8,
+                -13.2
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          },
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.18": {
+              "vector": [
+                30.0,
+                -12.0,
+                -30.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.28": {
+              "vector": [
+                -86.0,
+                12.0,
+                24.0
+              ],
+              "lerp_mode": "catmullrom"
+            },
+            "0.48": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "lerp_mode": "catmullrom"
+            }
+          }
+        }
+      }
+    }
+  }
+}
