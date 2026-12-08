@@ -231,6 +231,8 @@ public class HudEditScreen extends Screen {
                 rebuildWidgets();
             }));
         }
+        toggle(i, "顯示螢幕準心", c.showCrosshair);
+        toggle(i, "紅外線時顯示準心", c.showCrosshairWithLaser);
         toggle(i, "點狀準心(傳統)", c.crosshairDot);
         toggle(i, "擊殺音效", c.killSoundEnabled);
         stepper(i, "擊殺音量", c.killSoundVolume, 0.1, 0.0, 1.0, true);

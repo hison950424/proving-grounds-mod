@@ -222,12 +222,20 @@ try {
                 }
             }
             $cfgDir = Join-Path $mcDir 'config'
+            $hasClientToml = $false
             if (Test-Path -LiteralPath $cfgDir -PathType Container) {
                 Get-ChildItem -LiteralPath $cfgDir -File -Filter 'provinggrounds*' -ErrorAction SilentlyContinue | ForEach-Object {
+                    if ($_.Name -eq 'provinggrounds-client.toml') { $hasClientToml = $true }
                     [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                         $zip, $_.FullName, "overrides/config/$($_.Name)", [System.IO.Compression.CompressionLevel]::Optimal)
                     $packedFiles++
                 }
+            }
+            if (-not $hasClientToml) {
+                $defaultClientToml = "[hud]`n`tshow_crosshair_v1 = false`n`tshow_crosshair_with_laser_v1 = false`n"
+                $cw = New-Object System.IO.StreamWriter($zip.CreateEntry('overrides/config/provinggrounds-client.toml').Open(), $enc)
+                try { $cw.Write($defaultClientToml) } finally { $cw.Dispose() }
+                $packedFiles++
             }
             $rpDir = Join-Path $mcDir 'resourcepacks'
             if (Test-Path -LiteralPath $rpDir -PathType Container) {

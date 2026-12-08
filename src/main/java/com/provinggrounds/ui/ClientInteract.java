@@ -196,7 +196,12 @@ public final class ClientInteract {
     public static void onCrosshair(RenderGuiLayerEvent.Pre event) {
         if (!event.getName().equals(VanillaGuiLayers.CROSSHAIR)) return;
         Minecraft mc = Minecraft.getInstance();
-        if (!PGClientConfig.CLIENT.crosshairDot.get() || mc.player == null) return;
+        if (mc.player == null) return;
+        if (!ClientGunHudAndAds.shouldShowScreenCrosshair(mc.player)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!PGClientConfig.CLIENT.crosshairDot.get()) return;
         if (GunCompat.holdsGun(mc.player)) return;
         if (event.isCanceled()) return;
         event.setCanceled(true);

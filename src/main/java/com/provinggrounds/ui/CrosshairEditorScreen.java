@@ -22,6 +22,8 @@ public class CrosshairEditorScreen extends Screen {
 
     @Nullable private final Screen parent;
     private CrosshairConfig editing;
+    private boolean showCrosshairEditing;
+    private boolean showCrosshairWithLaserEditing;
     private boolean brightPreviewBg;
     private boolean previewPulse = true;
     @Nullable private EditBox codeBox;
@@ -33,12 +35,14 @@ public class CrosshairEditorScreen extends Screen {
         super(Component.literal("自訂準心設定"));
         this.parent = parent;
         this.editing = CrosshairConfig.get().copy();
+        this.showCrosshairEditing = com.provinggrounds.config.PGClientConfig.CLIENT.showCrosshair.get();
+        this.showCrosshairWithLaserEditing = com.provinggrounds.config.PGClientConfig.CLIENT.showCrosshairWithLaser.get();
     }
 
     @Override
     protected void init() {
         panelW = Math.min(width - 24, 480);
-        panelH = Math.min(height - 24, 296);
+        panelH = Math.min(height - 24, 336);
         leftX = (width - panelW) / 2;
         topY = (height - panelH) / 2;
 
@@ -51,6 +55,8 @@ public class CrosshairEditorScreen extends Screen {
 
         int y = topY + 28;
         int rowH = 18;
+        addToggleRow(ctrlX, y, ctrlW, "顯示螢幕準心", showCrosshairEditing, () -> { showCrosshairEditing = !showCrosshairEditing; rebuildWidgets(); }); y += rowH;
+        addToggleRow(ctrlX, y, ctrlW, "紅外線下顯示準心", showCrosshairWithLaserEditing, () -> { showCrosshairWithLaserEditing = !showCrosshairWithLaserEditing; rebuildWidgets(); }); y += rowH;
         addToggleRow(ctrlX, y, ctrlW, "中心圓點", editing.showDot, () -> { editing.showDot = !editing.showDot; rebuildWidgets(); }); y += rowH;
         addStepperRow(ctrlX, y, ctrlW, "圓點大小", editing.dotSize + " px", editing.dotSize > 1, editing.dotSize < 4,
             () -> { editing.dotSize--; editing.clamp(); rebuildWidgets(); },
@@ -134,6 +140,10 @@ public class CrosshairEditorScreen extends Screen {
         addRenderableWidget(new PGButton(leftX + panelW - 154, footY, 68, 16, Component.literal("取消"), false, false, this::onClose));
         addRenderableWidget(new PGButton(leftX + panelW - 82, footY, 70, 16, Component.literal("儲存套用"), true, false, () -> {
             CrosshairConfig.setAndSave(editing);
+            var clientCfg = com.provinggrounds.config.PGClientConfig.CLIENT;
+            clientCfg.showCrosshair.set(showCrosshairEditing);
+            clientCfg.showCrosshairWithLaser.set(showCrosshairWithLaserEditing);
+            com.provinggrounds.config.PGClientConfig.SPEC.save();
             onClose();
         }));
     }
@@ -193,6 +203,8 @@ public class CrosshairEditorScreen extends Screen {
         int gr = (editing.colorArgb >>> 8) & 0xFF;
         int b = editing.colorArgb & 0xFF;
 
+        drawLabel(g, ctrlX, y, "顯示螢幕準心"); y += rowH;
+        drawLabel(g, ctrlX, y, "紅外線下顯示準心"); y += rowH;
         drawLabel(g, ctrlX, y, "中心圓點"); y += rowH;
         drawStepperLabel(g, ctrlX, y, ctrlW, "圓點大小", editing.dotSize + " px"); y += rowH;
         drawLabel(g, ctrlX, y, "四向刻度"); y += rowH;
