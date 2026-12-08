@@ -1334,11 +1334,11 @@ public final class WallClimb {
         if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
             Vec3 pos = s.peekPos();
             p.setPos(pos.x, pos.y, pos.z);
-            p.setDeltaMovement(Vec3.ZERO);
         }
+        p.setDeltaMovement(Vec3.ZERO);
         if (!p.isAlive() || p.isSpectator() || p.isPassenger() || p.isInWater() || PoseOverride.mustCrawl(p)
             || (!peekStillAllowed(p) && !(p instanceof com.provinggrounds.modes.br.ai.AiPlayer))
-            || p.position().distanceToSqr(s.peekPos()) > 1.5 * 1.5) {
+            || p.position().distanceToSqr(s.peekPos()) > 3.5 * 3.5) {
             cancelServerImpl(p);
         }
     }
@@ -1346,7 +1346,7 @@ public final class WallClimb {
     private static void tickSlide(ServerPlayer p, ClimbState s) {
         p.fallDistance = 0.0f;
         if (p.isUsingItem()) p.stopUsingItem();
-        if (!p.isAlive() || p.isSpectator() || p.isPassenger() || p.onGround() || p.isInWater() || p.onClimbable()
+        if (!p.isAlive() || p.isSpectator() || p.isPassenger() || (p.onGround() && s.tick >= 6) || p.isInWater() || p.onClimbable()
             || PoseOverride.mustCrawl(p) || ProneManager.isMidairDiving(p)) {
             cancelServerImpl(p);
             return;
@@ -1705,6 +1705,13 @@ public final class WallClimb {
             return;
         }
         if (duration <= 0) {
+            if (entityId == localPlayerId) {
+                ClimbState existing = CLIENT_ACTIVE.get(entityId);
+                // 避免伺服器因短暫位置不同步或起滑 6 tick 延遲送來過期 duration=0 而砍斷本地 5 秒貼牆／窺探
+                if (existing != null && existing.local && (existing.peek() || existing.slide()) && existing.tick < existing.duration) {
+                    return;
+                }
+            }
             CLIENT_ACTIVE.remove(entityId);
             return;
         }
@@ -1873,7 +1880,7 @@ public final class WallClimb {
     /** [AT-01] / [AY-07] 窺探：固定在牆緣；100 ticks（5.0 秒）到期強制鬆手並進入自由落體鎖定（FREE_FALL_LOCKED = true）。 */
     private static boolean stepLocalPeek(Player localPlayer, ClimbState s) {
         if (!localPlayer.isAlive() || localPlayer.isSpectator()
-            || (s.lastSet != null && localPlayer.position().distanceToSqr(s.lastSet) > 1.0)) {
+            || (s.lastSet != null && localPlayer.position().distanceToSqr(s.lastSet) > 2.25)) {
             CLIENT_ACTIVE.remove(localPlayer.getId());
             return false;
         }
@@ -1893,12 +1900,12 @@ public final class WallClimb {
         return true;
     }
 
-    /** [AT-03] / [AV-01] / [AY-02] / [AY-07] 貼牆滑行：平滑收斂至 -0.08 blocks/tick；遇開口自動轉窺探／攀爬；100 ticks 後進入自由落體鎖。 */
+    /** [AT-03] / [AV-01] / [AY-02] / [AY-07] / v0.52.15 貼牆滑行：最長 100 ticks（5.0 秒）；僅於中段出現低於起點開口時轉切，不於剛起滑時被牆頂誤斷。 */
     private static boolean stepLocalSlide(Player localPlayer, ClimbState s) {
-        if (!localPlayer.isAlive() || localPlayer.isSpectator() || localPlayer.onGround() || localPlayer.isInWater()
+        if (!localPlayer.isAlive() || localPlayer.isSpectator() || (localPlayer.onGround() && s.tick >= 2) || localPlayer.isInWater()
             || localPlayer.onClimbable() || localPlayer.getAbilities().flying
             || com.provinggrounds.client.ClientDiveData.diving() || PoseOverride.mustCrawl(localPlayer)
-            || !hasSlideWallBeside(localPlayer, s.wallPos, s.tick)) {
+            || !hasSlideWallBeside(localPlayer, s.wallPos, s.yaw, s.tick)) {
             endLocalSlideClean(localPlayer);
             Consumer<Player> stopCb = localSlideStopHandler;
             if (stopCb != null) stopCb.accept(localPlayer);
@@ -1907,7 +1914,7 @@ public final class WallClimb {
         s.slideVy = WallMovementMath.stepWallSlideVerticalVelocity(s.slideVy);
         s.tick++;
         ClimbTarget opening = findSlideOpeningTarget(localPlayer, s);
-        if (opening != null) {
+        if (opening != null && (!isBrMatchClimb(localPlayer) || opening.targetPos().y < s.startPos.y - 0.65)) {
             CLIENT_ACTIVE.remove(localPlayer.getId());
             clientCooldownUntilMs = 0L;
             startClientLocal(localPlayer, opening);
@@ -1934,7 +1941,7 @@ public final class WallClimb {
         localPlayer.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(snapStepX, s.slideVy, snapStepZ));
         localPlayer.setDeltaMovement(0.0, s.slideVy, 0.0);
         localPlayer.fallDistance = 0.0f;
-        if (localPlayer.onGround() || localPlayer.isInWater() || localPlayer.onClimbable()) {
+        if ((localPlayer.onGround() && s.tick >= 2) || localPlayer.isInWater() || localPlayer.onClimbable()) {
             endLocalSlideClean(localPlayer);
             localPlayer.setDeltaMovement(Vec3.ZERO);
             Consumer<Player> stopCb = localSlideStopHandler;
@@ -1946,19 +1953,23 @@ public final class WallClimb {
         return true;
     }
 
-    private static boolean hasSlideWallBeside(Player p, BlockPos wallPos, int tick) {
+    private static boolean hasSlideWallBeside(Player p, BlockPos wallPos, float yaw, int tick) {
         if (wallPos == null) return false;
         Level level = p.level();
         int chestY = Mth.floor(p.getY() + 1.0);
-        double maxDist = tick <= WallMovementMath.SMOOTH_WALL_SNAP_TICKS ? 1.05 : 0.72;
+        double maxDist = tick <= WallMovementMath.SMOOTH_WALL_SNAP_TICKS ? 1.15 : 0.85;
+        WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(yaw);
+        BlockPos frontPos = BlockPos.containing(p.getX() - wn.normalX() * 0.50, chestY + 0.5, p.getZ() - wn.normalZ() * 0.50);
         for (int dy = 1; dy >= -1; dy--) {
-            BlockPos bp = new BlockPos(wallPos.getX(), chestY + dy, wallPos.getZ());
-            VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
-            if (sh.isEmpty()) continue;
-            AABB sb = sh.bounds();
-            double cx = Mth.clamp(p.getX(), bp.getX() + sb.minX, bp.getX() + sb.maxX);
-            double cz = Mth.clamp(p.getZ(), bp.getZ() + sb.minZ, bp.getZ() + sb.maxZ);
-            if (Math.hypot(cx - p.getX(), cz - p.getZ()) <= maxDist) return true;
+            for (BlockPos base : new BlockPos[] { wallPos, frontPos }) {
+                BlockPos bp = new BlockPos(base.getX(), chestY + dy, base.getZ());
+                VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+                if (sh.isEmpty()) continue;
+                AABB sb = sh.bounds();
+                double cx = Mth.clamp(p.getX(), bp.getX() + sb.minX, bp.getX() + sb.maxX);
+                double cz = Mth.clamp(p.getZ(), bp.getZ() + sb.minZ, bp.getZ() + sb.maxZ);
+                if (Math.hypot(cx - p.getX(), cz - p.getZ()) <= maxDist) return true;
+            }
         }
         return false;
     }

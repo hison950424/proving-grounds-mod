@@ -31,6 +31,20 @@ import net.neoforged.bus.api.SubscribeEvent;
 public final class BRMovement {
 
     private static final Identifier SPEED_ID = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "br_speed");
+    /** 原版玩家預設基礎移速（Attributes.MOVEMENT_SPEED 預設值 0.10000000149011612）。 */
+    public static final double VANILLA_BASE_SPEED = 0.10000000149011612;
+    /** v0.52.15：大逃殺預設基礎移速倍率（原版 85%，基礎值約 0.085）。 */
+    public static final double BR_SPEED_MULTIPLIER = 0.85;
+
+    /** 計算大逃殺基礎移動速度（原版基礎值的 85%，約 0.085）。 */
+    public static double computeBrEffectiveSpeed(double vanillaBase) {
+        return vanillaBase * BR_SPEED_MULTIPLIER;
+    }
+
+    /** 計算對應原版基值所需的 MULTIPLY_BASE 修飾量（0.85 -> -0.15）。 */
+    public static double computeBrMultiplyBaseAmount(double multiplier) {
+        return multiplier - 1.0;
+    }
 
     /** 原版重力與空氣阻力（每 tick）。 */
     private static final double GRAVITY = 0.08, DRAG = 0.98;
@@ -53,22 +67,28 @@ public final class BRMovement {
     public static void apply(ServerPlayer player) {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
+        // 清除任何殘留的舊版移速基值偏移與舊修飾器，確保以原版 0.10000000149011612 為唯一起點套用 85%
+        if (Math.abs(attr.getBaseValue() - VANILLA_BASE_SPEED) > 1.0e-7) {
+            attr.setBaseValue(VANILLA_BASE_SPEED);
+        }
         attr.removeModifier(SPEED_ID);
-        attr.addTransientModifier(new AttributeModifier(SPEED_ID, targetMultiplier(player) - 1.0,
-            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        attr.addTransientModifier(new AttributeModifier(SPEED_ID, computeBrMultiplyBaseAmount(targetMultiplier(player)),
+            AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
     }
 
     /**
      * 每 tick 呼叫：手上拿近戰武器時速度是原版的 100%（設定 melee_speed_multiplier），
-     * 其他時候是 speed_multiplier。只有數值變了才重新套用，平常不做事。
+     * 其他時候是 speed_multiplier_v3（預設 0.85）。只有數值變了才重新套用。
      */
     public static void refresh(ServerPlayer player) {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
         AttributeModifier cur = attr.getModifier(SPEED_ID);
         if (cur == null) return; // 還沒套用 BR 速度（例如飛機上之前）
-        double want = targetMultiplier(player) - 1.0;
-        if (Math.abs(cur.amount() - want) > 1e-6) apply(player);
+        double want = computeBrMultiplyBaseAmount(targetMultiplier(player));
+        if (Math.abs(cur.amount() - want) > 1e-6 || Math.abs(attr.getBaseValue() - VANILLA_BASE_SPEED) > 1.0e-7) {
+            apply(player);
+        }
     }
 
     private static double targetMultiplier(ServerPlayer player) {
@@ -84,13 +104,16 @@ public final class BRMovement {
         return attr != null && attr.getModifier(SPEED_ID) != null;
     }
 
-    /** 移除所有 BR 速度修改（包含倒地緩速）。 */
+    /** 移除所有 BR 速度修改（包含倒地緩速）並恢復原版 100% 預設基值 0.10000000149011612。 */
     public static void remove(ServerPlayer player) {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
         attr.removeModifier(SPEED_ID);
         attr.removeModifier(DOWNED_ID);
         attr.removeModifier(DASH_ID);
+        if (Math.abs(attr.getBaseValue() - VANILLA_BASE_SPEED) > 1.0e-7) {
+            attr.setBaseValue(VANILLA_BASE_SPEED);
+        }
     }
 
     // ── 倒地緩速（伺服器端） ─────────────────────────────────────────────────

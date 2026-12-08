@@ -25,6 +25,10 @@ class WallMovementMathTest {
 
         assertEquals(100, WallMovementMath.PEEK_MAX_TICKS);
         assertEquals(100, WallMovementMath.WALL_SLIDE_MAX_TICKS);
+        assertEquals(5.0, WallMovementMath.PEEK_MAX_SECONDS, 1e-9);
+        assertEquals(5.0, WallMovementMath.WALL_SLIDE_MAX_SECONDS, 1e-9);
+        assertEquals(3.5, WallMovementMath.WALL_JUMP_TARGET_DISTANCE, 1e-9);
+        assertEquals(4.5, WallMovementMath.DIVE_TARGET_DISTANCE, 1e-9);
         assertEquals(-0.08, WallMovementMath.WALL_SLIDE_DESCENT_SPEED, 1e-9);
         assertEquals(180.0f, WallMovementMath.WALL_VIEW_TOTAL_ANGLE_DEG, 1e-6f);
         assertEquals(90.0f, WallMovementMath.WALL_VIEW_HALF_ANGLE_DEG, 1e-6f);
@@ -113,7 +117,7 @@ class WallMovementMathTest {
     }
 
     @Test
-    void wallJumpTrajectoriesAchieveOneBlockRiseAndTwoPointFiveBlockDistanceAtOnePointFiveGravity() {
+    void wallJumpTrajectoriesAchieveOneBlockRiseAndThreePointFiveBlockDistanceAtOnePointFiveGravity() {
         assertEquals(0.04, WallMovementMath.TACTICAL_EXTRA_GRAVITY, 1e-9);
         assertEquals(1.5, WallMovementMath.TACTICAL_GRAVITY_MULTIPLIER, 1e-9);
         assertEquals(8, WallMovementMath.WALL_JUMP_ANIM_TICKS);
@@ -123,30 +127,30 @@ class WallMovementMathTest {
         assertEquals(1.0, peak, 0.02, "蹬牆跳應精準向上抬升 1.0 格");
 
         double dist = WallMovementMath.WALL_JUMP_HORIZ_SPEED * WallMovementMath.WALL_JUMP_FLAT_AIR_TICKS;
-        assertEquals(2.5, dist, 0.02, "蹬牆跳平地基準最大水平距離應為 2.5 格");
+        assertEquals(3.5, dist, 0.02, "蹬牆跳平地基準最大水平距離應為 3.5 格 (+1.0 格)");
     }
 
     @Test
-    void diveTrajectoriesCalibrateToThreePointFiveBlocksAtOnePointFiveGravity() {
+    void diveTrajectoriesCalibrateToFourPointFiveBlocksAtOnePointFiveGravity() {
         double airTicks = WallMovementMath.simulateFlatAirTicks(
             WallMovementMath.DIVE_REFERENCE_TAKEOFF_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
         double dist = WallMovementMath.DIVE_HORIZ_SPEED * airTicks;
-        assertEquals(3.5, dist, 0.02, "飛撲平地基準最大水平距離應校準為 3.5 格");
+        assertEquals(4.5, dist, 0.02, "飛撲平地基準最大水平距離應校準為 4.5 格 (+1.0 格)");
         assertTrue(WallMovementMath.DIVE_HORIZ_SPEED < 0.65,
-            "新版 3.5 格校準速度應取代舊版 13 格/秒 (0.65 blocks/tick)");
+            "新版 4.5 格校準速度應取代舊版 13 格/秒 (0.65 blocks/tick)");
         assertEquals(WallMovementMath.DIVE_HORIZ_SPEED, DiveLock.MAX_HORIZONTAL, 1e-9);
     }
 
     @Test
     void wallJumpVelocitySupportsOmnidirectionalAndTangentWallSkimProjection() {
         // 牆面在北側（外法線朝南 +Z）：視角看向西北斜前方 (+110°, wx ≈ -0.94, wz ≈ -0.34) 並按 W，
-        // 屬撞牆／貼牆切線角度，應沿牆面外切線 (-X) 無損投影保留 2.5 格切線滑行並疊加 +0.04 blocks/tick 離牆法線分離
+        // 屬撞牆／貼牆切線角度，應沿牆面外切線 (-X) 無損投影保留 3.5 格切線滑行並疊加 +0.04 blocks/tick 離牆法線分離
         WallMovementMath.HorizontalDir skimLeft = WallMovementMath.resolveWallJumpVelocity(110.0f, 0.0f, 1.0f, 0.0, 1.0);
         assertEquals(-WallMovementMath.WALL_JUMP_HORIZ_SPEED, skimLeft.x(), 1e-6);
         assertEquals(WallMovementMath.WALL_JUMP_SKIM_NORMAL_SPEED, skimLeft.z(), 1e-6);
         double airTicks = WallMovementMath.simulateFlatAirTicks(
             WallMovementMath.WALL_JUMP_INITIAL_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
-        assertEquals(2.5, Math.abs(skimLeft.x()) * airTicks, 0.02, "貼牆滑行式蹬牆跳必須完整保留 2.5 格切線距離");
+        assertEquals(3.5, Math.abs(skimLeft.x()) * airTicks, 0.02, "貼牆滑行式蹬牆跳必須完整保留 3.5 格切線距離");
 
         // 視角看向東北 (-110°) 並按 W，應沿東側外切線 (+X) 無損滑行＋+0.04 法線分離
         WallMovementMath.HorizontalDir skimRight = WallMovementMath.resolveWallJumpVelocity(-110.0f, 0.0f, 1.0f, 0.0, 1.0);

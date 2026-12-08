@@ -40,7 +40,9 @@ public final class WallMovementMath {
     public static final double CLEARANCE_CROUCH = 1.50;
     public static final double CLEARANCE_STAND  = 2.00;
 
-    /** [AT-01] / [AT-03] / [AV-01] / [AY-07] 窺探與貼牆滑行最大持續時間（100 ticks = 5.0 秒）與雙向指數平滑參數。 */
+    /** [AT-01] / [AT-03] / [AV-01] / [AY-07] / v0.52.15 窺探與貼牆滑行最大持續時間（5.0 秒 = 100 ticks）與雙向指數平滑參數。 */
+    public static final double PEEK_MAX_SECONDS = 5.0;
+    public static final double WALL_SLIDE_MAX_SECONDS = 5.0;
     public static final int PEEK_MAX_TICKS = 100;
     public static final int WALL_SLIDE_MAX_TICKS = 100;
     public static final double WALL_SLIDE_DESCENT_SPEED = -0.08;
@@ -83,9 +85,9 @@ public final class WallMovementMath {
     public static final double TACTICAL_GRAVITY_MULTIPLIER = 1.5;
     public static final double TACTICAL_EXTRA_GRAVITY = VANILLA_GRAVITY * (TACTICAL_GRAVITY_MULTIPLIER - 1.0); // 0.04
 
-    /** [AT-04] / [AY-04] 蹬牆跳軌道與動畫常數：抬升 1.0 格、平地最大距離 2.5 格、貼牆滑行式離牆法線偏移 +0.04 blocks/tick、固定 8 ticks 推牆動畫。 */
+    /** [AT-04] / [AY-04] / v0.52.15 蹬牆跳軌道與動畫常數：抬升 1.0 格、平地最大距離 +1 格校準為 3.5 格（原 2.5 + 1.0）、1.5x 重力。 */
     public static final double WALL_JUMP_TARGET_HEIGHT = 1.0;
-    public static final double WALL_JUMP_TARGET_DISTANCE = 2.5;
+    public static final double WALL_JUMP_TARGET_DISTANCE = 3.5;
     public static final double WALL_JUMP_DEFLECT_MIN_DEG = 35.0;
     public static final double WALL_JUMP_SKIM_NORMAL_SPEED = 0.04;
     public static final double WALL_JUMP_SKIM_MAX_DOT = Math.sin(Math.toRadians(12.0));
@@ -101,8 +103,8 @@ public final class WallMovementMath {
     public static final double WALL_JUMP_FLAT_AIR_TICKS = simulateFlatAirTicks(WALL_JUMP_INITIAL_VY, TACTICAL_EXTRA_GRAVITY);
     public static final double WALL_JUMP_HORIZ_SPEED = WALL_JUMP_TARGET_DISTANCE / WALL_JUMP_FLAT_AIR_TICKS;
 
-    /** [AT-05] 飛撲軌道常數：平地起跳至觸地最大水平距離精準校準為 3.5 格（1.5x 重力下）。 */
-    public static final double DIVE_TARGET_DISTANCE = 3.5;
+    /** [AT-05] / v0.52.15 飛撲軌道常數：平地起跳至觸地最大水平距離 +1 格校準為 4.5 格（原 3.5 + 1.0；1.5x 重力下）。 */
+    public static final double DIVE_TARGET_DISTANCE = 4.5;
     public static final double DIVE_REFERENCE_TAKEOFF_VY = 0.42;
     public static final double DIVE_FLAT_AIR_TICKS = simulateFlatAirTicks(DIVE_REFERENCE_TAKEOFF_VY, TACTICAL_EXTRA_GRAVITY);
     public static final double DIVE_HORIZ_SPEED = DIVE_TARGET_DISTANCE / DIVE_FLAT_AIR_TICKS;

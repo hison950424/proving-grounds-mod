@@ -57,6 +57,12 @@ public final class SpecialSpeed {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
+        if (BRMovement.hasBrSpeed(p)) {
+            var br = BattleRoyaleMode.get();
+            if (!br.isRunning() || !br.isParticipant(p.getUUID())) {
+                BRMovement.remove(p);
+            }
+        }
         AttributeInstance attr = p.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
         double want = BRMovement.hasBrSpeed(p) ? 0 : multiplier(p, 1.0, 1.0) - 1.0;
