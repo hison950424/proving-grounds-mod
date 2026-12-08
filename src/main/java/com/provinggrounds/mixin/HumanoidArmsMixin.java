@@ -90,35 +90,48 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
             return;
         }
 
-        // 站立／蹲下持槍與換彈雙手姿態（與 Hitbox.computeLimbPose 一致，補齊換彈微調）
-        if (GunCompat.holdsGun(p) && !WallClimb.isHandsStowed(p, pt)) {
-            boolean right = p.getMainArm() == HumanoidArm.RIGHT;
-            ModelPart mainArm = right ? m.rightArm : m.leftArm;
-            ModelPart offArm = right ? m.leftArm : m.rightArm;
-            float side = right ? 1.0f : -1.0f;
-            float aim = GunCompat.aimProgress(p);
-            float yOff = net.minecraft.util.Mth.lerp(aim, 0.30f, 0.35f);
-            float xOff = net.minecraft.util.Mth.lerp(aim, 1.40f, 1.60f);
+        // 站立／蹲下第三人稱戰術姿勢同步（持槍待機／疾跑／開鏡／投擲／治療／近戰揮砍）
+        if (!WallClimb.isHandsStowed(p, pt)) {
+            var snap = com.provinggrounds.client.ClientTacticalPoseSync.resolveForRender(p, pt);
+            if (snap.kind() != com.provinggrounds.core.TacticalThirdPersonPose.PoseKind.NONE) {
+                boolean right = p.getMainArm() == HumanoidArm.RIGHT;
+                ModelPart mainArm = right ? m.rightArm : m.leftArm;
+                ModelPart offArm = right ? m.leftArm : m.rightArm;
+                float side = right ? 1.0f : -1.0f;
 
-            mainArm.yRot = side * (-yOff) + m.head.yRot;
-            mainArm.xRot = -xOff + m.head.xRot;
-            mainArm.zRot = 0.0f;
-            offArm.yRot = side * 0.80f + m.head.yRot;
-            offArm.xRot = -xOff + m.head.xRot;
-            offArm.zRot = 0.0f;
+                var angles = com.provinggrounds.core.TacticalThirdPersonPose.solvePose(
+                    snap.kind(), right, m.head.xRot, m.head.yRot,
+                    state.walkAnimationPos, state.walkAnimationSpeed,
+                    snap.aimProgress(), snap.actionProgress(), state.ageInTicks);
 
-            var mainStack = p.getMainHandItem();
-            if (com.provinggrounds.gun.GunDataHelper.isReloading(mainStack)) {
-                int rem = com.provinggrounds.gun.GunDataHelper.getReloadRemainingTicks(mainStack);
-                int total = Math.max(1, com.provinggrounds.gun.GunDataHelper.getReloadTotalTicks(mainStack));
-                float rp = net.minecraft.util.Mth.clamp((total - rem + pt) / (float) total, 0.0f, 1.0f);
-                float env = net.minecraft.util.Mth.sin(rp * (float) Math.PI);
-                mainArm.zRot = side * (-0.36f * env);
-                mainArm.yRot = side * (0.28f * env) + m.head.yRot;
-                // 副手下沉抓彈匣再上托進彈
-                float dip = net.minecraft.util.Mth.sin(Math.min(1.0f, rp * 1.35f) * (float) Math.PI);
-                offArm.xRot = -0.85f + 0.55f * dip + m.head.xRot * 0.4f;
-                offArm.yRot = side * (0.55f - 0.25f * dip) + m.head.yRot;
+                m.head.xRot = angles.headXRot();
+                m.head.yRot = angles.headYRot();
+                m.head.zRot = angles.headZRot();
+                if (angles.bodyYRot() != 0.0f) {
+                    m.body.yRot = angles.bodyYRot();
+                }
+
+                mainArm.xRot = angles.mainArmXRot();
+                mainArm.yRot = angles.mainArmYRot();
+                mainArm.zRot = angles.mainArmZRot();
+                offArm.xRot = angles.offArmXRot();
+                offArm.yRot = angles.offArmYRot();
+                offArm.zRot = angles.offArmZRot();
+
+                var mainStack = p.getMainHandItem();
+                if (GunCompat.holdsGun(p) && com.provinggrounds.gun.GunDataHelper.isReloading(mainStack)) {
+                    int rem = com.provinggrounds.gun.GunDataHelper.getReloadRemainingTicks(mainStack);
+                    int total = Math.max(1, com.provinggrounds.gun.GunDataHelper.getReloadTotalTicks(mainStack));
+                    float rp = net.minecraft.util.Mth.clamp((total - rem + pt) / (float) total, 0.0f, 1.0f);
+                    float env = net.minecraft.util.Mth.sin(rp * (float) Math.PI);
+                    mainArm.zRot = side * (-0.36f * env);
+                    mainArm.yRot = side * (0.28f * env) + m.head.yRot;
+                    // 副手下沉抓彈匣再上托進彈
+                    float dip = net.minecraft.util.Mth.sin(Math.min(1.0f, rp * 1.35f) * (float) Math.PI);
+                    offArm.xRot = -0.85f + 0.55f * dip + m.head.xRot * 0.4f;
+                    offArm.yRot = side * (0.55f - 0.25f * dip) + m.head.yRot;
+                }
+                return;
             }
         }
         applyBatteryArmPose(p, m);

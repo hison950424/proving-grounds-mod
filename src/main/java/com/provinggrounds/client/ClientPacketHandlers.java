@@ -38,4 +38,10 @@ public final class ClientPacketHandlers {
         int localId = mc.player != null ? mc.player.getId() : -1;
         WallClimb.applyClientSync(entityId, localId, start, target, yaw, stowTicks, duration, kind);
     }
+
+    public static void handleTacticalPoseSync(int entityId,
+                                              com.provinggrounds.core.TacticalThirdPersonPose.PoseKind kind,
+                                              float aimProgress, float actionProgress) {
+        ClientTacticalPoseSync.applyRemoteSync(entityId, kind, aimProgress, actionProgress);
+    }
 }
