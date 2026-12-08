@@ -2,6 +2,20 @@
 
 版本號規則與舊編號對照見 [docs/VERSIONS.md](docs/VERSIONS.md)。最新的在最上面。
 
+## 0.52.15（2026-12-08 沉浸式預設無準心、微音彈殼、32m 槍口真實紅外線、85% 移速／身法延長與第三人稱動作同步）
+- **預設隱藏準心與紅外線準心雙開關（`PGClientConfig` / `ClientGunHudAndAds` / `ClientInteract` / `ClientForgeEvents` / `CrosshairEditorScreen` / `HudEditScreen` / `tools/deploy.ps1`）：**
+  - 新增 `showCrosshair`（`show_crosshair_v1`，預設 **`false`**）與 `showCrosshairWithLaser`（`show_crosshair_with_laser_v1`，預設 **`false`**），並在準心／HUD 設定面板提供切換按鈕，同時於整合包模板預設寫入 `provinggrounds-client.toml` 確保開局即套用預設無準心體驗；當啟用紅外線且 `showCrosshairWithLaser = false` 時自動隱藏螢幕準心。
+- **彈殼掉落極微音量優化（`ClientGunEffectsRenderer` / `sounds.json`）：**
+  - 將黃銅彈殼碰撞地面音效調降為 `SHELL_DROP_VOLUME = 0.08f`（`0.06f ~ 0.10f` 環境細節微音範圍）並於 `SHELL_DROP_MAX_RANGE = 3.5` 格內隨距離線性衰減（超過 `3.5m` 為 `0.0f`），同步調降 `sounds.json` 基礎音量至 `0.22`。
+- **真實槍口物理方向紅外線系統（`ClientLaserRenderer` / `ClientGunAnim` / `WeaponTransformHelper`）：**
+  - 紅外線射線起點嚴格綁定配件雷射發射口世界座標（`laserEmitterSocket`），方向改採實際槍管前向（`transformDirectionToHudCamera`，完全隨衝刺左傾、換彈側舉與後座力動態偏轉），最大射程鎖定為 **`MAX_LASER_RANGE = 32.0` 格**，光束與光點隨距離由 `MAX_BEAM_ALPHA = 0.75f` 線性衰減至 `32.0m` 處 `0.0f`。
+- **大逃殺 85% 移速與蹬牆跳／飛撲距離＋持續時間雙重校準（`PGConfig` / `BRMovement` / `SpecialSpeed` / `WallMovementMath` / `WallClimb`）：**
+  - 大逃殺移速基準鍵更新為 `speed_multiplier_v3 = 0.85`（以原版 `VANILLA_BASE_SPEED = 0.10000000149011612` 為基準透過 `ADD_MULTIPLIED_BASE -0.15` 實測精準鎖定為 **85%（~0.085）**，並清除殘留修飾器與非大逃殺異常覆寫）。
+  - `WALL_JUMP_TARGET_DISTANCE` 由 `2.5` 提升至 **`3.5` 格**（+1.0 格），`DIVE_TARGET_DISTANCE` 由 `3.5` 提升至 **`4.5` 格**（+1.0 格）。
+  - 修復牆面窺探（`PEEK_MAX_SECONDS = 5.0` / `PEEK_MAX_TICKS = 100`）與貼牆滑行（`WALL_SLIDE_MAX_SECONDS = 5.0` / `WALL_SLIDE_MAX_TICKS = 100`）僅約 1.5 秒即提前墜落之雙端不同步問題（穩定 `tickPeek`／`tickSlide`／`applyClientSync` 寬容機制與方塊接縫 `hasSlideWallBeside` 檢查）。
+- **第三人稱戰術動作與姿勢輕量同步系統（`TacticalThirdPersonPose` / `C2STacticalPosePacket` / `S2CTacticalPosePacket` / `ClientTacticalPoseSync` / `HumanoidArmsMixin`）：**
+  - 建立涵蓋 `IDLE_HOLD`（雙手托槍＋步行擺動）、`SPRINT`（武器橫收胸前、槍口朝左上抬高約 `40°`）、`ADS`（視線齊平據槍追蹤上下俯仰角＋微側頭貼腮）、`THROW_HOLD`（雙手胸前內收端持）、`THROW_READY`（主手高舉向後蓄力＋副手前伸平衡＋投出快速揮臂）、`MEDICAL_HOLD`／`USE_MEDICAL`（胸前並攏握持＋低頭約 `18°` 注視治療）、`MELEE`（單手預備與清楚斜向揮砍擺動）之第三人稱模型動作與即時網路同步。
+
 ## 0.52.14（2026-12-08 手臂半徑幾何補償 ＆ 底部中心交疊托握修正）
 - **扣除原版手臂半徑（`0.125m`）徹底消除手臂夾靠滑套兩側（`ClientGunAnim`）：**
   - 將 `mainPalmTarget.y` 再下沉至 `p.y() - Mth.lerp(ads, 0.24f, 0.52f)`、`offPalmTarget.y` 下沉至 `p.y() - Mth.lerp(ads, 0.29f, 0.60f)`，確保手臂上邊緣嚴格低於扳機護弓底緣（`-0.0909m`）與握把中段（`-0.14m`），距離滑套下緣（`+0.0317m`）保留超過 `17cm` 乾淨空隙。
