@@ -189,19 +189,34 @@ public final class ClientForgeEvents {
             ClientMeleeAnim.onRenderMainHand(event, mc.player, melee.style());
             return;
         }
-        float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
-            == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
-        com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();
-
-        if (!mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
-        if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
-        int elapsed = stack.getUseDuration(mc.player) - mc.player.getUseItemRemainingTicks();
-        float lift = Math.min(1.0f, Math.max(0.0f, (elapsed + event.getPartialTick()) / 10.0f));
-        float pulse = elapsed >= com.provinggrounds.item.ArmorBatteryItem.PHASE1_TICKS
-            ? (float) Math.sin((elapsed + event.getPartialTick()) * 1.4f) * 0.015f : 0f;
-        pose.translate(side * (-0.12f * lift) + pulse, 0.24f * lift + pulse * 0.5f, -0.10f * lift);
-        pose.rotate(com.mojang.math.Axis.ZP.rotationDegrees(side * 24.0f * lift));
-        pose.rotate(com.mojang.math.Axis.XP.rotationDegrees(-18.0f * lift));
+        // 全物品通用黃金握持法則（投擲物／醫療用品／護甲電池皆扣除 0.125m 手臂半徑並適度穿模包覆本體）
+        if (stack.getItem() instanceof com.provinggrounds.item.PgThrowableItem) {
+            float useP = 0.0f;
+            if (mc.player.isUsingItem() && mc.player.getUsedItemHand() == event.getHand()) {
+                int held = Math.max(0, stack.getUseDuration(mc.player) - mc.player.getUseItemRemainingTicks());
+                useP = com.provinggrounds.item.PgThrowableItem.computeFuseHudState(stack, held).progress();
+            }
+            ClientGunAnim.renderHeldItemWithGoldenArmRule(event, mc.player, stack, ClientGunAnim.HeldItemCategory.THROWABLE, useP);
+            return;
+        }
+        if (stack.getItem() instanceof com.provinggrounds.item.PgMedkitItem) {
+            float useP = 0.0f;
+            if (mc.player.isUsingItem() && mc.player.getUsedItemHand() == event.getHand()) {
+                int dur = Math.max(1, stack.getUseDuration(mc.player));
+                int elapsed = Math.max(0, dur - mc.player.getUseItemRemainingTicks());
+                useP = Math.min(1.0f, (elapsed + event.getPartialTick()) / Math.min(12.0f, dur));
+            }
+            ClientGunAnim.renderHeldItemWithGoldenArmRule(event, mc.player, stack, ClientGunAnim.HeldItemCategory.MEDICAL, useP);
+            return;
+        }
+        if (stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem) {
+            float useP = 0.0f;
+            if (mc.player.isUsingItem() && mc.player.getUsedItemHand() == event.getHand()) {
+                int elapsed = Math.max(0, stack.getUseDuration(mc.player) - mc.player.getUseItemRemainingTicks());
+                useP = Math.min(1.0f, (elapsed + event.getPartialTick()) / 10.0f);
+            }
+            ClientGunAnim.renderHeldItemWithGoldenArmRule(event, mc.player, stack, ClientGunAnim.HeldItemCategory.ARMOR_BATTERY, useP);
+        }
     }
 
     /**

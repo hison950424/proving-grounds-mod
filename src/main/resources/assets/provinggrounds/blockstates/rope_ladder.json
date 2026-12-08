@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "anchor=false,facing=north": { "model": "provinggrounds:block/rope_ladder" },
+    "anchor=false,facing=east":  { "model": "provinggrounds:block/rope_ladder", "y": 90 },
+    "anchor=false,facing=south": { "model": "provinggrounds:block/rope_ladder", "y": 180 },
+    "anchor=false,facing=west":  { "model": "provinggrounds:block/rope_ladder", "y": 270 },
+    "anchor=true,facing=north":  { "model": "provinggrounds:block/rope_ladder_anchor" },
+    "anchor=true,facing=east":   { "model": "provinggrounds:block/rope_ladder_anchor", "y": 90 },
+    "anchor=true,facing=south":  { "model": "provinggrounds:block/rope_ladder_anchor", "y": 180 },
+    "anchor=true,facing=west":   { "model": "provinggrounds:block/rope_ladder_anchor", "y": 270 }
+  }
+}

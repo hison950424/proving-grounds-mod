@@ -214,7 +214,7 @@ class V052MasterTemplateTest {
     }
 
     @Test
-    void fourPieceGlockKitAndAllItemTexturesAre128x128() throws Exception {
+    void fourPieceGlockKitAndUpgraded512x512TexturesAndSpecial3dModelsAreValid() throws Exception {
         JsonObject glockModel = JsonParser.parseString(
             Files.readString(ITEM_MODELS.resolve("glock_17.json"))).getAsJsonObject();
         JsonArray els = glockModel.getAsJsonArray("elements");
@@ -224,18 +224,49 @@ class V052MasterTemplateTest {
             assertTrue(Files.isRegularFile(ITEM_MODELS.resolve(kit + ".json")), "缺少四件組模型: " + kit);
         }
 
+        // 所有高精細改版武器／近戰／投擲／醫療／拋繩梯／全部 SpecialType 必須具備 512x512 貼圖＋專屬 3D 模型＋統一右前方 GUI 視角 [26,225,0]
+        List<String> must512And3D = new java.util.ArrayList<>(List.of(
+            "glock_17", "m67", "rgn", "molotov", "flash_grenade", "smoke_grenade", "rope_ladder",
+            "ai2", "carfak", "surv12", "tactical_dagger", "karambit", "baseball_bat",
+            "armor_battery", "armor_battery_high", "armor_battery_mid", "armor_battery_low",
+            "light_ammo", "heavy_ammo", "sniper_ammo", "shotgun_ammo"
+        ));
+        for (com.provinggrounds.special.SpecialType st : com.provinggrounds.special.SpecialType.values()) {
+            must512And3D.add(st.id);
+        }
+        for (String id : must512And3D) {
+            Path tex = ITEM_TEX.resolve(id + ".png");
+            assertTrue(Files.isRegularFile(tex), "缺少 512x512 貼圖: " + id);
+            BufferedImage img = ImageIO.read(tex.toFile());
+            assertEquals(512, img.getWidth(), "貼圖必須升級為 512px: " + id);
+            assertEquals(512, img.getHeight(), "貼圖高度必須升級為 512px: " + id);
+
+            Path mp = ITEM_MODELS.resolve(id + ".json");
+            assertTrue(Files.isRegularFile(mp), "缺少 3D 模型 JSON: " + id);
+            JsonObject mObj = JsonParser.parseString(Files.readString(mp)).getAsJsonObject();
+            assertFalse("minecraft:item/generated".equals(mObj.has("parent") ? mObj.get("parent").getAsString() : ""),
+                "禁止使用平面 item/generated 佔位模型: " + id);
+            assertTrue(mObj.has("elements") && mObj.getAsJsonArray("elements").size() >= 4,
+                "應具備多元件真 3D 幾何模型: " + id);
+            JsonArray guiRot = mObj.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("rotation");
+            assertEquals(26.0, guiRot.get(0).getAsDouble(), 0.5, id + " gui_rot[0]");
+            assertEquals(225.0, guiRot.get(1).getAsDouble(), 0.5, id + " gui_rot[1]");
+            assertEquals(0.0, guiRot.get(2).getAsDouble(), 0.5, id + " gui_rot[2]");
+        }
+
         try (var stream = Files.list(ITEM_TEX)) {
             List<Path> pngs = stream.filter(p -> p.toString().endsWith(".png")).toList();
             assertTrue(pngs.size() >= 150, "物品貼圖數量不應低於預期: " + pngs.size());
             for (Path p : pngs) {
                 BufferedImage img = ImageIO.read(p.toFile());
                 assertNotNull(img, "無法讀取 PNG: " + p);
-                assertEquals(128, img.getWidth(), "貼圖寬度必須升級為 128px: " + p.getFileName());
-                assertEquals(128, img.getHeight(), "貼圖高度必須升級為 128px: " + p.getFileName());
+                int w = img.getWidth(), h = img.getHeight();
+                assertTrue((w == 128 || w == 512) && w == h, "貼圖尺寸必須為 128x128 或 512x512: " + p.getFileName() + " (" + w + "x" + h + ")");
                 int maxAlpha = 0;
                 int solidPixels = 0;
-                for (int y = 0; y < 128; y++) {
-                    for (int x = 0; x < 128; x++) {
+                int step = w >= 512 ? 4 : 1;
+                for (int y = 0; y < h; y += step) {
+                    for (int x = 0; x < w; x += step) {
                         int a = (img.getRGB(x, y) >>> 24) & 0xFF;
                         if (a > maxAlpha) maxAlpha = a;
                         if (a >= 200) solidPixels++;
@@ -245,6 +276,20 @@ class V052MasterTemplateTest {
                     "物品貼圖不應為透明空格: " + p.getFileName() + " (maxA=" + maxAlpha + ", solid=" + solidPixels + ")");
             }
         }
+
+        // 自繪棉花團狀體積煙霧貼圖必須存在且邊緣柔化（無黑框）
+        BufferedImage smokeSprite = ImageIO.read(RES.resolve("assets/provinggrounds/textures/particle/tactical_smoke.png").toFile());
+        assertNotNull(smokeSprite);
+        assertEquals(128, smokeSprite.getWidth());
+        assertEquals(0, (smokeSprite.getRGB(0, 0) >>> 24) & 0xFF, "煙霧貼圖四角須完全透明漸變");
+        assertTrue(((smokeSprite.getRGB(64, 64) >>> 24) & 0xFF) >= 210, "煙霧貼圖中心須具高飽和遮蔽濃度");
+
+        // 語系檔名稱鎖定「格洛克17」／「Glock 17」與戰術拋繩梯
+        JsonObject zh = JsonParser.parseString(Files.readString(RES.resolve("assets/provinggrounds/lang/zh_tw.json"))).getAsJsonObject();
+        JsonObject en = JsonParser.parseString(Files.readString(RES.resolve("assets/provinggrounds/lang/en_us.json"))).getAsJsonObject();
+        assertEquals("格洛克17", zh.get("item.provinggrounds.glock_17").getAsString());
+        assertEquals("Glock 17", en.get("item.provinggrounds.glock_17").getAsString());
+        assertTrue(zh.has("item.provinggrounds.rope_ladder") && en.has("item.provinggrounds.rope_ladder"));
     }
 
     @Test
@@ -286,8 +331,8 @@ class V052MasterTemplateTest {
             Vector3f rightGrip = ClientMeleeAnim.mainHandGripFor(style, 1.0f);
             Vector3f leftGrip = ClientMeleeAnim.mainHandGripFor(style, -1.0f);
             assertEquals(-rightGrip.x, leftGrip.x, 1e-5f, style + " grip X must mirror symmetrically");
-            assertTrue(rightGrip.y >= -0.04f && rightGrip.y <= 0.05f,
-                style + " grip Y must stay on handle section below crossguard/blade, actual=" + rightGrip.y);
+            assertTrue(rightGrip.y >= -0.10f && rightGrip.y <= 0.02f,
+                style + " grip Y (with Golden Rule -0.125m*0.45 compensation) must stay on handle below crossguard/blade, actual=" + rightGrip.y);
             assertTrue(rightGrip.z >= 0.01f && rightGrip.z <= 0.09f,
                 style + " grip Z must match tilted handle grip depth, actual=" + rightGrip.z);
         }
@@ -463,11 +508,34 @@ class V052MasterTemplateTest {
         double sleeveVisTop = (adsMainSleeve.y + 0.125) - (-tan35 * (-adsMainSleeve.z));
         assertTrue(sleeveVisTop <= 0.01, "ADS sleeve region must clip below 70deg bottom frustum, actual=" + sleeveVisTop);
 
-        // 5. 貼牆滑行必須於滯空且主動按下／按住跳躍鍵才觸發，並具備最低環境光保底（絕不純黑）
-        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(true, true, true));
+        // 5. 貼牆滑行：第一下地面起跳 (jumpHeldFromGroundTakeoff=true) 嚴禁觸發，必須於滯空重新按住／按下才觸發
+        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(true, true, false));
         assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, false, false));
+        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, true, true));
         assertTrue(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, true, false));
-        assertTrue(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, false, true));
+
+        // 6. v0.52.14 黃金握持法則（0.125m 半徑補償）、投擲物可掐／不可掐雙色條、超時 0.5m 零水平速與大逃殺投擲物權重／拋繩梯
+        assertEquals(0.25f, com.provinggrounds.ui.ClientGunAnim.VANILLA_ARM_WIDTH_M, 1e-6f);
+        assertEquals(0.125f, com.provinggrounds.ui.ClientGunAnim.VANILLA_ARM_HALF_THICKNESS_M, 1e-6f);
+        assertTrue(com.provinggrounds.item.PgThrowableItem.Kind.FLASH_GRENADE.cookable);
+        assertTrue(com.provinggrounds.item.PgThrowableItem.Kind.SMOKE_GRENADE.cookable);
+        assertFalse(com.provinggrounds.item.PgThrowableItem.Kind.MOLOTOV.cookable);
+        assertFalse(com.provinggrounds.item.PgThrowableItem.Kind.RGN.cookable);
+        assertFalse(com.provinggrounds.item.PgThrowableItem.Kind.ROPE_LADDER.cookable);
+
+        var cookTimeout = com.provinggrounds.item.PgThrowableEntity.computeCookTimeoutPos(
+            new net.minecraft.world.phys.Vec3(0.0, 64.0, 0.0), new net.minecraft.world.phys.Vec3(0.0, 0.0, -1.0), null);
+        assertEquals(0.0, cookTimeout.x, 1e-4);
+        assertEquals(63.85, cookTimeout.y, 1e-4);
+        assertEquals(-0.50, cookTimeout.z, 1e-4);
+
+        String lowLoot = Files.readString(RES.resolve("data/br/loot_tables/crates/low.json"));
+        String midLoot = Files.readString(RES.resolve("data/br/loot_tables/crates/mid.json"));
+        String genPool = Files.readString(RES.resolve("data/br/loot_tables/pools/general.json"));
+        String throwTag = Files.readString(RES.resolve("data/provinggrounds/tags/item/throwable.json"));
+        assertTrue(lowLoot.contains("37") && midLoot.contains("49"), "BR 補給箱投擲池權重須提升 +20%~+25%");
+        assertTrue(genPool.contains("provinggrounds:rope_ladder") && throwTag.contains("provinggrounds:rope_ladder"),
+            "戰術拋繩梯須列入投擲物標籤與 BR 戰利品池");
 
         int floored = com.provinggrounds.ui.ClientGunAnim.applyAmbientLightFloor(0, 5, 6);
         assertTrue(net.minecraft.util.LightCoordsUtil.block(floored) >= 5);

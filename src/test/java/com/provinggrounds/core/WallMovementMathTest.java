@@ -353,4 +353,28 @@ class WallMovementMathTest {
         assertEquals(WallMovementMath.LedgeAction.PEEK,
             WallMovementMath.classifySlideOpeningAction(2.00, false));
     }
+
+    @Test
+    void jump1NeverTriggersWallSlideAndWallJumpDecaysOnePointZeroToZeroPointFiveFiveAndResetsOnWallTurn() {
+        // 第 1 下地面起跳延續 (jumpHeldFromGroundTakeoff=true) 嚴禁觸發貼牆滑行；必須在滯空放開重按才允許
+        assertFalse(WallMovementMath.canAttemptAirborneWallSlide(true, true, false));
+        assertFalse(WallMovementMath.canAttemptAirborneWallSlide(false, true, true));
+        assertFalse(WallMovementMath.canAttemptAirborneWallSlide(false, false, false));
+        assertTrue(WallMovementMath.canAttemptAirborneWallSlide(false, true, false));
+
+        // 同一牆面連續蹬牆跳線性衰減 1.0 -> 0.75 -> 0.55，第 4 次上限封鎖 (0.0)
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(0, 0, 1, 0, 1), 1e-6);
+        assertEquals(0.75, WallMovementMath.resolveDecayedWallJumpScale(1, 0, 1, 0, 1), 1e-6);
+        assertEquals(0.55, WallMovementMath.resolveDecayedWallJumpScale(2, 0, 1, 0, 1), 1e-6);
+        assertEquals(0.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 0, 1), 1e-6);
+
+        // 切換至法線夾角 > 60° 的不同牆面（例如 90° 轉角牆或 180° 對向牆）立即重置衰減為 1.0
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 1, 0), 1e-6);
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 0, -1), 1e-6);
+
+        // 2+ 格高牆於大逃殺先進入分階段窺探 (PEEK_EYE_ABOVE = 0.40m)，<= 1.55m 維持流暢直接起跳跨翻
+        assertTrue(WallMovementMath.shouldStagePeekFirstForBrWall(true, 2.0));
+        assertFalse(WallMovementMath.shouldStagePeekFirstForBrWall(true, 1.5));
+        assertEquals(0.40, WallClimb.PEEK_EYE_ABOVE, 0.05);
+    }
 }

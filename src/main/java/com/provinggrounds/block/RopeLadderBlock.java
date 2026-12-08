@@ -1,0 +1,223 @@
+package com.provinggrounds.block;
+
+import com.provinggrounds.registry.PGBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+import javax.annotation.Nullable;
+
+/**
+ * 檔案: RopeLadderBlock.java
+ * 目的: v0.52.14 戰術可拋繩梯（Tactical Deployable Rope Ladder）：
+ *   - 頂部鉤爪節點（anchor=true，具備 4 點耐久 hp=1..4）與下方垂掛繩梯節點（anchor=false，最多向下展開 10 格至實心地面）。
+ *   - 支援 NeoForge isLadder + climbable 標籤與 1.4x 攀爬速度。
+ *   - 頂部鉤爪被子彈射穿耐久或爆炸摧毀／失依時，下方所有繩梯節點連鎖收起消失。
+ */
+public class RopeLadderBlock extends Block {
+
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final BooleanProperty ANCHOR = BooleanProperty.create("anchor");
+    public static final IntegerProperty HP = IntegerProperty.create("hp", 1, 4);
+
+    public static final double MAX_THROW_RANGE_BLOCKS = 8.5;
+    public static final int MAX_LADDER_DROP_BLOCKS = 10;
+
+    private static final VoxelShape SHAPE_NORTH = Block.box(0.0, 0.0, 12.5, 16.0, 16.0, 16.0);
+    private static final VoxelShape SHAPE_SOUTH = Block.box(0.0, 0.0, 0.0, 16.0, 16.0, 3.5);
+    private static final VoxelShape SHAPE_WEST = Block.box(12.5, 0.0, 0.0, 16.0, 16.0, 16.0);
+    private static final VoxelShape SHAPE_EAST = Block.box(0.0, 0.0, 0.0, 3.5, 16.0, 16.0);
+
+    public RopeLadderBlock(BlockBehaviour.Properties props) {
+        super(props);
+        registerDefaultState(stateDefinition.any()
+            .setValue(FACING, Direction.NORTH)
+            .setValue(ANCHOR, false)
+            .setValue(HP, 4));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FACING, ANCHOR, HP);
+    }
+
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
+    }
+
+    private static VoxelShape shapeFor(BlockState state) {
+        return switch (state.getValue(FACING)) {
+            case SOUTH -> SHAPE_SOUTH;
+            case WEST -> SHAPE_WEST;
+            case EAST -> SHAPE_EAST;
+            default -> SHAPE_NORTH;
+        };
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return shapeFor(state);
+    }
+
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return shapeFor(state);
+    }
+
+    @Override
+    public boolean isLadder(BlockState state, LevelReader level, BlockPos pos, LivingEntity entity) {
+        return true;
+    }
+
+    @Override
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+                                     Direction dir, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
+        if (!state.getValue(ANCHOR)) {
+            if (dir == Direction.UP && !neighbor.is(this)) {
+                return Blocks.AIR.defaultBlockState();
+            }
+        } else {
+            Direction facing = state.getValue(FACING);
+            if (!hasAnchorSupport(level, pos, facing)) {
+                return Blocks.AIR.defaultBlockState();
+            }
+        }
+        return super.updateShape(state, level, ticks, pos, dir, neighborPos, neighbor, random);
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide() && state.getValue(ANCHOR)) {
+            collapseDownward(level, pos.below());
+        }
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    /** 檢查頂端鉤爪後方（同層牆壁或窗沿／屋簷下緣）是否具實心支撐。 */
+    public static boolean hasAnchorSupport(LevelReader level, BlockPos anchorPos, Direction facing) {
+        BlockPos back = anchorPos.relative(facing.getOpposite());
+        if (isSolidAnchorSurface(level, back)) return true;
+        return isSolidAnchorSurface(level, back.below());
+    }
+
+    private static boolean isSolidAnchorSurface(LevelReader level, BlockPos pos) {
+        BlockState s = level.getBlockState(pos);
+        if (s.getBlock() instanceof RopeLadderBlock) return false;
+        return !s.isAir() && !s.getCollisionShape(level, pos).isEmpty();
+    }
+
+    /** 命中 8 格內牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下展開最多 10 格（遇實心方塊提前停止）。 */
+    public static boolean deployFromImpact(ServerLevel level, BlockHitResult hit, Vec3 origin) {
+        if (origin.distanceTo(hit.getLocation()) > MAX_THROW_RANGE_BLOCKS) return false;
+
+        Direction hitDir = hit.getDirection();
+        BlockPos hitBlock = hit.getBlockPos();
+        Direction facing = null;
+        BlockPos anchorPos = null;
+
+        if (hitDir.getAxis().isHorizontal()) {
+            facing = hitDir;
+            anchorPos = hitBlock.relative(facing);
+        } else if (hitDir == Direction.UP) {
+            // 擊中平台／窗台頂面時：優先沿拋擲來源水平方向尋找可懸垂的外側邊緣
+            Vec3 away = origin.subtract(hit.getLocation());
+            Direction preferred = Direction.getApproximateNearest(away.x, 0.0, away.z);
+            Direction[] order = new Direction[] {
+                preferred.getAxis().isHorizontal() ? preferred : Direction.NORTH,
+                preferred.getClockWise(),
+                preferred.getCounterClockWise(),
+                preferred.getOpposite()
+            };
+            for (Direction d : order) {
+                BlockPos side = hitBlock.relative(d);
+                if (level.getBlockState(side).canBeReplaced() && level.getBlockState(side.below()).canBeReplaced()) {
+                    facing = d;
+                    anchorPos = side;
+                    break;
+                }
+            }
+            if (facing == null && level.getBlockState(hitBlock.relative(order[0])).canBeReplaced()) {
+                facing = order[0];
+                anchorPos = hitBlock.relative(facing);
+            }
+        }
+        if (facing == null || anchorPos == null) return false;
+        if (!level.getBlockState(anchorPos).canBeReplaced()) return false;
+        if (!hasAnchorSupport(level, anchorPos, facing)) return false;
+
+        BlockState anchorState = PGBlocks.ROPE_LADDER_BLOCK.get().defaultBlockState()
+            .setValue(FACING, facing)
+            .setValue(ANCHOR, true)
+            .setValue(HP, 4);
+        if (!level.setBlock(anchorPos, anchorState, Block.UPDATE_ALL)) return false;
+
+        BlockState rungState = PGBlocks.ROPE_LADDER_BLOCK.get().defaultBlockState()
+            .setValue(FACING, facing)
+            .setValue(ANCHOR, false)
+            .setValue(HP, 4);
+
+        for (int dy = 1; dy <= MAX_LADDER_DROP_BLOCKS; dy++) {
+            BlockPos p = anchorPos.below(dy);
+            if (p.getY() <= level.getMinY()) break;
+            BlockState existing = level.getBlockState(p);
+            if (!existing.canBeReplaced()) break; // 遇到實心地面或阻擋方塊立即停止展開
+            level.setBlock(p, rungState, Block.UPDATE_ALL);
+        }
+
+        level.playSound(null, anchorPos, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1.05f, 1.15f);
+        level.sendParticles(ParticleTypes.CRIT, anchorPos.getX() + 0.5, anchorPos.getY() + 0.7, anchorPos.getZ() + 0.5, 6, 0.15, 0.15, 0.15, 0.02);
+        return true;
+    }
+
+    /** 子彈或攻擊命中頂部鉤爪耐久：扣血至 0 時擊碎鉤爪並使整條繩梯崩落。 */
+    public static void damageAnchor(ServerLevel level, BlockPos pos, int damage, @Nullable LivingEntity attacker) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof RopeLadderBlock) || !state.getValue(ANCHOR)) return;
+        int curHp = state.getValue(HP);
+        int nextHp = curHp - Math.max(1, damage);
+        if (nextHp <= 0) {
+            level.playSound(null, pos, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 1.1f, 0.85f);
+            level.destroyBlock(pos, false, attacker);
+            collapseDownward(level, pos.below());
+        } else {
+            level.setBlock(pos, state.setValue(HP, nextHp), Block.UPDATE_ALL);
+            level.playSound(null, pos, SoundEvents.ANVIL_HIT, SoundSource.BLOCKS, 0.65f, 1.6f);
+            level.sendParticles(ParticleTypes.CRIT, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 4, 0.12, 0.12, 0.12, 0.04);
+        }
+    }
+
+    /** 從 startPos 起向下收起整串懸掛繩梯。 */
+    public static void collapseDownward(Level level, BlockPos startPos) {
+        for (int dy = 0; dy <= MAX_LADDER_DROP_BLOCKS + 1; dy++) {
+            BlockPos p = startPos.below(dy);
+            BlockState s = level.getBlockState(p);
+            if (!(s.getBlock() instanceof RopeLadderBlock)) break;
+            level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+        }
+    }
+}

@@ -91,6 +91,12 @@ public final class WallMovementMath {
     public static final double WALL_JUMP_SKIM_MAX_DOT = Math.sin(Math.toRadians(12.0));
     public static final int WALL_INPUT_STABILITY_TICKS = 3;
     public static final int WALL_JUMP_ANIM_TICKS = 8;
+    /** v0.52.14：同一面／夾角 <= 60° 牆體連續蹬牆跳線性衰減上限（1.0 -> 0.75 -> 0.55，最多 3 次）。 */
+    public static final int WALL_JUMP_MAX_CHAIN = 3;
+    public static final double[] WALL_JUMP_DECAY_SCALES = { 1.0, 0.75, 0.55 };
+    public static final double WALL_JUMP_CHAIN_RESET_DOT = Math.cos(Math.toRadians(60.0));
+    /** v0.52.14：大逃殺模式 > 1.55m 高牆優先進入「貼牆 → 窺探 → W+Space 翻越」分階段流程（<= 1.55m 維持流暢直接跨越）。 */
+    public static final double BR_HIGH_WALL_PEEK_FIRST_MIN_HEIGHT = 1.55;
     public static final double WALL_JUMP_INITIAL_VY = solveInitialVyForHeight(WALL_JUMP_TARGET_HEIGHT, TACTICAL_EXTRA_GRAVITY);
     public static final double WALL_JUMP_FLAT_AIR_TICKS = simulateFlatAirTicks(WALL_JUMP_INITIAL_VY, TACTICAL_EXTRA_GRAVITY);
     public static final double WALL_JUMP_HORIZ_SPEED = WALL_JUMP_TARGET_DISTANCE / WALL_JUMP_FLAT_AIR_TICKS;
@@ -131,6 +137,38 @@ public final class WallMovementMath {
     public record WallNormal(double normalX, double normalZ, float inwardYaw) {}
 
     private WallMovementMath() {}
+
+    /** v0.52.14：第 1 下起跳（仍按住地面起跳的空白鍵）嚴禁觸發貼牆滑行；必須先處於滯空狀態並重新按下／按住跳躍鍵。 */
+    public static boolean canAttemptAirborneWallSlide(boolean onGround, boolean jumpDown, boolean jumpHeldFromGroundTakeoff) {
+        return !onGround && jumpDown && !jumpHeldFromGroundTakeoff;
+    }
+
+    /** v0.52.14：大逃殺面對 2 格以上（> 1.55m）高牆時採分階段身法，<= 1.55m 低矮障礙維持流暢直接起跳翻越。 */
+    public static boolean shouldStagePeekFirstForBrWall(boolean brMatchClimb, double wallHeight) {
+        return brMatchClimb && wallHeight > BR_HIGH_WALL_PEEK_FIRST_MIN_HEIGHT;
+    }
+
+    /**
+     * v0.52.14：連續蹬牆跳衰減係數計算：
+     * - 切換至法線夾角 > 60° 的不同牆面（dot < cos(60°)）時重置連段計數，回傳 1.0。
+     * - 同面牆體依序回傳 1.0 → 0.75 → 0.55，第 4 次起回傳 0.0（拒絕繼續蹬牆攀升）。
+     */
+    public static double resolveDecayedWallJumpScale(int prevChainCount, double prevNormalX, double prevNormalZ,
+                                                     double curNormalX, double curNormalZ) {
+        if (prevChainCount <= 0) return WALL_JUMP_DECAY_SCALES[0];
+        double dot = prevNormalX * curNormalX + prevNormalZ * curNormalZ;
+        if (dot < WALL_JUMP_CHAIN_RESET_DOT - 1.0e-6) {
+            return WALL_JUMP_DECAY_SCALES[0];
+        }
+        if (prevChainCount >= WALL_JUMP_MAX_CHAIN) return 0.0;
+        return WALL_JUMP_DECAY_SCALES[prevChainCount];
+    }
+
+    public static double wallJumpInitialVyForScale(double scale) {
+        if (scale <= 0.0) return 0.0;
+        if (Math.abs(scale - 1.0) < 1.0e-6) return WALL_JUMP_INITIAL_VY;
+        return solveInitialVyForHeight(WALL_JUMP_TARGET_HEIGHT * scale, TACTICAL_EXTRA_GRAVITY);
+    }
 
     /** [AT-01] / [AT-02] 依牆頂上方淨空判斷四段式最終姿態。 */
     public static PostClimbPose classifyPostClimbPose(double topClearance) {

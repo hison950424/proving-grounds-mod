@@ -98,137 +98,145 @@ def clamp_rgb(r, g, b, a=255):
     )
 
 
-def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slide_rgb: tuple[int, int, int] = (122, 128, 136)) -> np.ndarray:
-    """Create a crisp 128x128 RGBA material atlas (32x32 px per tile) with brushed metal & specular shading."""
-    rng = np.random.default_rng(sum(accent_rgb) + (777 if wood_grain else 13))
-    noise_grid = rng.integers(-5, 6, size=(128, 128))
-    img = np.zeros((128, 128, 4), dtype=np.uint8)
+def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slide_rgb: tuple[int, int, int] = (122, 128, 136),
+                size: int = 128, od_two_tone: bool = False) -> np.ndarray:
+    """Create a crisp RGBA material atlas (128x128 or 512x512; 4x4 grid) with metallic, polymer & RTF stipple shading."""
+    tile_px = size // 4
+    rng = np.random.default_rng(sum(accent_rgb) + (777 if wood_grain else 13) + size)
+    noise_grid = rng.integers(-5, 6, size=(size, size))
+    img = np.zeros((size, size, 4), dtype=np.uint8)
+
+    yy, xx = np.mgrid[0:tile_px, 0:tile_px].astype(np.float64)
+    sc = tile_px / 32.0
+    nx = xx / sc
+    ny = yy / sc
+
+    def put_tile(tx: int, ty: int, r, g, b, a=255):
+        x0, y0 = tx * tile_px, ty * tile_px
+        img[y0:y0 + tile_px, x0:x0 + tile_px, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
+        img[y0:y0 + tile_px, x0:x0 + tile_px, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
+        img[y0:y0 + tile_px, x0:x0 + tile_px, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
+        img[y0:y0 + tile_px, x0:x0 + tile_px, 3] = np.clip(np.rint(a), 0, 255).astype(np.uint8)
 
     sr, sg, sb = slide_rgb
-    # (0,0) Brushed two-tone steel slide (fine anisotropic hairlines + crisp chamfer highlights)
-    def f_slide(x, y):
-        streak = math.sin(y * 1.3 + x * 0.12) * 3.5 + ((y * 5 + x // 3) % 7 - 3) * 1.4 + noise_grid[y, x] * 0.35
-        bevel = 16 if (y <= 1 or y >= 30) else (6 if (x <= 1 or x >= 30) else 0)
-        sheen = 10 * math.exp(-((y - 9.0) ** 2) / 28.0)
-        return clamp_rgb(sr + streak + bevel + sheen, sg + streak + bevel + sheen, sb + streak + bevel + sheen)
+    n0 = noise_grid[0:tile_px, 0:tile_px] * 0.45
+    if od_two_tone:
+        # 暗消光氮化鋼黑 (#1C1D21 ~ #25262B) ＋ 邊緣微高光 (#3E4047)
+        streak = np.sin(ny * 1.4 + nx * 0.10) * 2.2 + ((yy * 3 + xx // max(1, int(3 * sc))) % 7 - 3) * 0.8 + n0 * 0.65
+        bevel = np.where((ny <= 1.2) | (ny >= 30.8), 26.0, np.where((nx <= 1.2) | (nx >= 30.8), 10.0, 0.0))
+        sheen = 5.0 * np.exp(-((ny - 10.0) ** 2) / 34.0)
+        put_tile(0, 0, sr + streak + bevel + sheen, sg + streak + bevel + sheen, sb + streak + bevel + sheen)
 
-    # (1,0) Machined vertical slide serrations
-    def f_serr(x, y):
-        phase = x % 4
-        rib = -32 if phase == 0 else (-14 if phase == 1 else (12 if phase == 2 else 0))
-        bevel = 8 if y <= 2 else (-8 if y >= 29 else 0)
-        return clamp_rgb(sr + rib + bevel, sg + rib + bevel, sb + rib + bevel)
+        # (1,0) 後段 7 道垂直防滑鋸齒 (#1C1D21 ~ #25262B, 槽底暗沉、稜邊微亮)
+        phase = np.floor(nx) % 4
+        rib = np.where(phase == 0, -14.0, np.where(phase == 1, -6.0, np.where(phase == 2, 14.0, 2.0)))
+        s_bev = np.where(ny <= 1.6, 12.0, np.where(ny >= 30.4, -10.0, 0.0))
+        put_tile(1, 0, sr + rib + s_bev + n0 * 0.35, sg + rib + s_bev + n0 * 0.35, sb + rib + s_bev + n0 * 0.35)
 
-    # (2,0) Matte dark polymer frame
-    def f_poly(x, y):
-        g = noise_grid[y + 32, x] * 0.45
-        edge = 7 if (x in (0, 31) or y in (0, 31)) else 0
-        return clamp_rgb(28 + g + edge, 30 + g + edge, 35 + g + edge)
+        # (2,0) 獨立消光深黑操作件與彈匣底板 (#16171A)
+        p_bev = np.where((nx <= 1.0) | (nx >= 31.0) | (ny <= 1.0) | (ny >= 31.0), 8.0, 0.0)
+        put_tile(2, 0, 22 + n0 * 0.4 + p_bev, 23 + n0 * 0.4 + p_bev, 26 + n0 * 0.4 + p_bev)
 
-    # (3,0) Gen4 matrix diamond grip stippling
-    def f_stipple(x, y):
-        gx, gy = x % 4, y % 4
-        raised = 1 <= gx <= 2 and 1 <= gy <= 2
-        v = 44 if raised else 18
-        if gx == 1 and gy == 1:
-            v += 8
-        v += noise_grid[y + 64, x] * 0.30
-        return clamp_rgb(v, v + 2, v + 5)
+        # (3,0) 軍綠 OD Green RTF 矩陣防滑顆粒 (#5C5842 ~ #6E694F 凸粒 / #454231 深凹格影)
+        gx, gy = np.floor(nx) % 3, np.floor(ny) % 3
+        stud = (gx <= 1) & (gy <= 1)
+        crest = (gx == 0) & (gy == 0)
+        r_s = np.where(stud, np.where(crest, 110.0, 96.0), 69.0) + n0 * 0.5
+        g_s = np.where(stud, np.where(crest, 105.0, 91.0), 66.0) + n0 * 0.5
+        b_s = np.where(stud, np.where(crest, 79.0, 68.0), 49.0) + n0 * 0.4
+        put_tile(3, 0, r_s, g_s, b_s)
 
-    # (0,1) Dark gunmetal barrel / bolt
-    def f_barrel(x, y):
-        spec = 16 * math.exp(-((y - 11.0) ** 2) / 24.0) - 5
-        n = noise_grid[y, x + 32] * 0.35
-        return clamp_rgb(44 + spec + n, 48 + spec + n, 56 + spec + n)
+        # (0,1) 深槍鋼槍口／復進導桿 (#24262C)
+        spec = 10.0 * np.exp(-((ny - 12.0) ** 2) / 28.0) - 3.0
+        put_tile(0, 1, 36 + spec + n0 * 0.4, 38 + spec + n0 * 0.4, 44 + spec + n0 * 0.4)
+    else:
+        streak = np.sin(ny * 1.3 + nx * 0.12) * 3.5 + ((ny * 5 + nx // 3) % 7 - 3) * 1.4 + n0 * 0.65
+        bevel = np.where((ny <= 1.1) | (ny >= 30.9), 16.0, np.where((nx <= 1.1) | (nx >= 30.9), 6.0, 0.0))
+        sheen = 10.0 * np.exp(-((ny - 9.0) ** 2) / 28.0)
+        put_tile(0, 0, sr + streak + bevel + sheen, sg + streak + bevel + sheen, sb + streak + bevel + sheen)
+
+        phase = np.floor(nx) % 4
+        rib = np.where(phase == 0, -32.0, np.where(phase == 1, -14.0, np.where(phase == 2, 12.0, 0.0)))
+        s_bev = np.where(ny <= 2.0, 8.0, np.where(ny >= 29.0, -8.0, 0.0))
+        put_tile(1, 0, sr + rib + s_bev, sg + rib + s_bev, sb + rib + s_bev)
+
+        edge = np.where((nx <= 0.9) | (nx >= 31.1) | (ny <= 0.9) | (ny >= 31.1), 7.0, 0.0)
+        put_tile(2, 0, 28 + n0 + edge, 30 + n0 + edge, 35 + n0 + edge)
+
+        gx, gy = np.floor(nx) % 4, np.floor(ny) % 4
+        raised = (gx >= 1) & (gx <= 2) & (gy >= 1) & (gy <= 2)
+        v = np.where(raised, 44.0, 18.0) + np.where((gx == 1) & (gy == 1), 8.0, 0.0) + n0 * 0.55
+        put_tile(3, 0, v, v + 2.0, v + 5.0)
+
+        spec = 16.0 * np.exp(-((ny - 11.0) ** 2) / 24.0) - 5.0
+        put_tile(0, 1, 44 + spec + n0 * 0.7, 48 + spec + n0 * 0.7, 56 + spec + n0 * 0.7)
 
     # (1,1) Anodized black aluminum receiver + subtle seams
-    def f_receiver(x, y):
-        seam = -9 if (y == 15 or x in (0, 31)) else 0
-        rivet = 20 if ((x, y) in ((4, 4), (27, 4), (4, 27), (27, 27))) else 0
-        n = noise_grid[y + 32, x + 32] * 0.35
-        return clamp_rgb(38 + seam + rivet + n, 42 + seam + rivet + n, 49 + seam + rivet + n)
+    seam = np.where((np.abs(ny - 15.0) < 0.8) | (nx < 0.9) | (nx > 31.1), -9.0, 0.0)
+    riv = ((np.hypot(nx - 4.5, ny - 4.5) < 1.2) | (np.hypot(nx - 27.5, ny - 4.5) < 1.2)
+           | (np.hypot(nx - 4.5, ny - 27.5) < 1.2) | (np.hypot(nx - 27.5, ny - 27.5) < 1.2))
+    rivet = np.where(riv, 20.0, 0.0)
+    put_tile(1, 1, 38 + seam + rivet + n0 * 0.7, 42 + seam + rivet + n0 * 0.7, 49 + seam + rivet + n0 * 0.7)
 
     # (2,1) Picatinny rail teeth
-    def f_rail(x, y):
-        tooth = 18 if (x % 8 in (0, 1, 2)) else -14
-        return clamp_rgb(34 + tooth, 37 + tooth, 43 + tooth)
+    tooth = np.where(np.floor(nx) % 8 <= 2, 18.0, -14.0)
+    put_tile(2, 1, 34 + tooth, 37 + tooth, 43 + tooth)
 
-    # (3,1) Brushed dark titanium chamber / dark soot recess
-    def f_chamber(x, y):
-        s = ((x * 2 + y) % 6 - 2.5) * 2.2
-        vign = -18 if (4 <= x <= 27 and 4 <= y <= 27) else 0
-        return clamp_rgb(64 + s + vign * 0.4, 68 + s + vign * 0.4, 75 + s + vign * 0.4)
+    # (3,1) Brushed dark titanium chamber / steel
+    cham_s = ((np.floor(nx) * 2 + np.floor(ny)) % 6 - 2.5) * 1.8
+    vign = np.where((nx >= 4) & (nx <= 27) & (ny >= 4) & (ny <= 27), -7.0, 0.0)
+    base_c = 44.0 if od_two_tone else 64.0
+    put_tile(3, 1, base_c + cham_s + vign, base_c + 3.0 + cham_s + vign, base_c + 9.0 + cham_s + vign)
 
-    # (0,2) Accent finish
+    # (0,2) Accent finish (OD Green #5C5842 ~ #6E694F polymer when od_two_tone=True)
     ar, ag, ab = accent_rgb
-    def f_accent(x, y):
-        if wood_grain:
-            grain = math.sin(y * 0.45 + math.sin(x * 0.2) * 1.6) * 16.0
-        else:
-            grain = noise_grid[y + 64, x + 64] * 0.5
-        bevel = 7 if (x <= 1 or x >= 30 or y <= 1 or y >= 30) else 0
-        return clamp_rgb(ar + grain + bevel, ag + grain * 0.78 + bevel, ab + grain * 0.58 + bevel)
+    if wood_grain:
+        grain = np.sin(ny * 0.45 + np.sin(nx * 0.2) * 1.6) * 16.0
+    elif od_two_tone:
+        grain = np.sin(nx * 0.9 + ny * 1.1) * 3.5 + n0 * 1.35
+    else:
+        grain = n0 * 0.9
+    a_bev = np.where((nx <= 1.2) | (nx >= 30.8) | (ny <= 1.2) | (ny >= 30.8), 11.0 if od_two_tone else 7.0, 0.0)
+    put_tile(0, 2, ar + grain + a_bev, ag + grain * (0.94 if od_two_tone else 0.78) + a_bev, ab + grain * (0.76 if od_two_tone else 0.58) + a_bev)
 
-    # (1,2) Tritium glowing green sight dot
-    def f_tritium(x, y):
-        d = math.hypot(x - 15.5, y - 15.5)
-        if d < 5.5:
-            return (110, 255, 138, 255)
-        if d < 9.5:
-            return (48, 224, 88, 255)
-        return (24, 28, 34, 255)
+    # (1,2) Self-luminous #39FF14 Tritium green sight dot
+    d_t = np.hypot(nx - 15.5, ny - 15.5)
+    t_r = np.where(d_t < 6.8, 57.0, np.where(d_t < 10.5, 42.0, 22.0))
+    t_g = np.where(d_t < 6.8, 255.0, np.where(d_t < 10.5, 210.0, 23.0))
+    t_b = np.where(d_t < 6.8, 20.0, np.where(d_t < 10.5, 24.0, 26.0))
+    put_tile(1, 2, t_r, t_g, t_b)
 
     # (2,2) Multi-coated cyan optic lens (translucent)
-    def f_lens(x, y):
-        glare = 68 if (abs(x - y) <= 3 or abs(x - y - 10) <= 2) else 0
-        return clamp_rgb(48 + glare, 145 + glare, 215 + glare, 165)
+    glare = np.where((np.abs(nx - ny) <= 3.0) | (np.abs(nx - ny - 10.0) <= 2.0), 68.0, 0.0)
+    put_tile(2, 2, 48 + glare, 145 + glare, 215 + glare, 165)
 
     # (3,2) Ruby laser diode / hi-vis orange mag follower
-    def f_laser(x, y):
-        dist = math.hypot(x - 15.5, y - 15.5)
-        if dist < 6.2:
-            return (255, 76, 48, 255)
-        if dist < 11.5:
-            return (215, 48, 28, 255)
-        return (160, 32, 22, 255)
+    d_l = np.hypot(nx - 15.5, ny - 15.5)
+    put_tile(3, 2, np.where(d_l < 6.2, 255.0, np.where(d_l < 11.5, 215.0, 160.0)),
+             np.where(d_l < 6.2, 76.0, np.where(d_l < 11.5, 48.0, 32.0)),
+             np.where(d_l < 6.2, 48.0, np.where(d_l < 11.5, 28.0, 22.0)))
 
     # (0,3) Specular 9mm brass casing cylinder
-    def f_brass(x, y):
-        cyl = 52.0 * math.exp(-((x - 11.0) ** 2) / 38.0) - 22.0 * math.exp(-((x - 25.0) ** 2) / 36.0)
-        brushed = math.sin(y * 1.4) * 3.0 + noise_grid[y + 96, x] * 0.35
-        return clamp_rgb(198 + cyl + brushed, 160 + cyl * 0.85 + brushed, 72 + cyl * 0.55)
+    cyl_b = 52.0 * np.exp(-((nx - 11.0) ** 2) / 38.0) - 22.0 * np.exp(-((nx - 25.0) ** 2) / 36.0)
+    br_b = np.sin(ny * 1.4) * 3.0 + n0 * 0.7
+    put_tile(0, 3, 198 + cyl_b + br_b, 160 + cyl_b * 0.85 + br_b, 72 + cyl_b * 0.55)
 
-    # (1,3) FMJ copper bullet jacket / metallic bronze
-    def f_copper(x, y):
-        cyl = 48.0 * math.exp(-((x - 11.0) ** 2) / 38.0) - 18.0 * math.exp(-((x - 25.0) ** 2) / 36.0)
-        return clamp_rgb(184 + cyl, 108 + cyl * 0.72, 68 + cyl * 0.48)
+    # (1,3) FMJ copper bullet jacket / bronze
+    cyl_c = 48.0 * np.exp(-((nx - 11.0) ** 2) / 38.0) - 18.0 * np.exp(-((nx - 25.0) ** 2) / 36.0)
+    put_tile(1, 3, 184 + cyl_c, 108 + cyl_c * 0.72, 68 + cyl_c * 0.48)
 
-    # (2,3) Carbon fiber weave
-    def f_carbon(x, y):
-        twill = 14 if ((x + y) % 8 < 4) else -7
-        return clamp_rgb(30 + twill, 33 + twill, 38 + twill)
+    # (2,3) Concave rifled bore / dark carbon (#101114 when od_two_tone else weave)
+    if od_two_tone:
+        d_bore = np.hypot(nx - 15.5, ny - 15.5)
+        groove = np.where((d_bore < 11.0) & (((np.floor(np.arctan2(ny - 15.5, nx - 15.5) * 6.0 / math.pi)) % 2) == 0), -5.0, 4.0)
+        put_tile(2, 3, 15 + groove, 16 + groove, 19 + groove)
+    else:
+        twill = np.where((np.floor(nx) + np.floor(ny)) % 8 < 4, 14.0, -7.0)
+        put_tile(2, 3, 30 + twill, 33 + twill, 38 + twill)
 
     # (3,3) Red tactical indicator / highlight
-    def f_redmark(x, y):
-        s = 14 if (8 <= y <= 20) else -6
-        return clamp_rgb(188 + s, 36, 36)
-
-    fill_tile(img, 0, 0, f_slide)
-    fill_tile(img, 1, 0, f_serr)
-    fill_tile(img, 2, 0, f_poly)
-    fill_tile(img, 3, 0, f_stipple)
-    fill_tile(img, 0, 1, f_barrel)
-    fill_tile(img, 1, 1, f_receiver)
-    fill_tile(img, 2, 1, f_rail)
-    fill_tile(img, 3, 1, f_chamber)
-    fill_tile(img, 0, 2, f_accent)
-    fill_tile(img, 1, 2, f_tritium)
-    fill_tile(img, 2, 2, f_lens)
-    fill_tile(img, 3, 2, f_laser)
-    fill_tile(img, 0, 3, f_brass)
-    fill_tile(img, 1, 3, f_copper)
-    fill_tile(img, 2, 3, f_carbon)
-    fill_tile(img, 3, 3, f_redmark)
+    red_s = np.where((ny >= 8) & (ny <= 20), 14.0, -6.0)
+    put_tile(3, 3, 188 + red_s, 36.0, 36.0)
     return img
 
 
@@ -276,20 +284,20 @@ def to_mc_element(spec: dict, tex_key: str = "#gun") -> dict:
     return out
 
 
-def to_bbmodel(name: str, specs: list[dict], png_bytes: bytes, tex_rel: str) -> dict:
+def to_bbmodel(name: str, specs: list[dict], png_bytes: bytes, tex_rel: str, res: int = 128) -> dict:
     b64 = base64.b64encode(png_bytes).decode("ascii")
     tex_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pg.tex.{name}"))
     elements = []
     groups: dict[str, list[str]] = {}
+    uv_scale = res / 16.0
     for idx, spec in enumerate(specs):
         el_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pg.el.{name}.{idx}.{spec['name']}"))
         faces = {}
         for face_name in ("north", "east", "south", "west", "up", "down"):
             tile = spec["side_tiles"].get(face_name, spec["tile"])
-            # Blockbench uses pixel UV (0..128) when resolution is 128x128
             u0, v0, u1, v1 = TILES[tile]
             faces[face_name] = {
-                "uv": [round(u0 * 8.0, 2), round(v0 * 8.0, 2), round(u1 * 8.0, 2), round(v1 * 8.0, 2)],
+                "uv": [round(u0 * uv_scale, 2), round(v0 * uv_scale, 2), round(u1 * uv_scale, 2), round(v1 * uv_scale, 2)],
                 "texture": 0,
             }
         el = {
@@ -335,7 +343,7 @@ def to_bbmodel(name: str, specs: list[dict], png_bytes: bytes, tex_rel: str) -> 
         "visible_box": [1, 1, 0],
         "variable_placeholders": "",
         "variable_placeholder_buttons": [],
-        "resolution": {"width": 128, "height": 128},
+        "resolution": {"width": res, "height": res},
         "elements": elements,
         "outliner": outliner,
         "textures": [
@@ -409,59 +417,59 @@ def build_glock17():
     for k in range(7):
         z0 = 9.55 + k * 0.40
         e.append(box(f"serration_{k}", "slide", [6.78, 8.82, z0], [9.22, 9.88, z0 + 0.18], "serr"))
-    # Sights ride on the upper slide (center aligned at x=8.0, y=10.70)
-    e.append(box("front_sight_post", "slide", [7.78, 10.30, 2.05], [8.22, 10.80, 2.75], "barrel", side_tiles={"south": "tritium", "up": "tritium"}))
-    e.append(box("front_sight_bevel", "slide", [7.84, 10.74, 2.15], [8.16, 10.88, 2.65], "chamber", side_tiles={"south": "tritium"}))
-    e.append(box("rear_sight_base", "slide", [7.22, 10.30, 11.35], [8.78, 10.50, 12.18], "barrel"))
-    e.append(box("rear_sight_left", "slide", [7.22, 10.48, 11.35], [7.76, 10.85, 12.18], "barrel", side_tiles={"south": "tritium"}))
-    e.append(box("rear_sight_right", "slide", [8.24, 10.48, 11.35], [8.78, 10.85, 12.18], "barrel", side_tiles={"south": "tritium"}))
+    # Sights ride on the upper slide (center aligned at x=8.0, y=10.70): #16171A dark housing + #39FF14 3-dot tritium
+    e.append(box("front_sight_post", "slide", [7.78, 10.30, 2.05], [8.22, 10.80, 2.75], "poly", side_tiles={"south": "tritium", "up": "tritium"}))
+    e.append(box("front_sight_bevel", "slide", [7.84, 10.74, 2.15], [8.16, 10.88, 2.65], "poly", side_tiles={"south": "tritium"}))
+    e.append(box("rear_sight_base", "slide", [7.22, 10.30, 11.35], [8.78, 10.50, 12.18], "poly"))
+    e.append(box("rear_sight_left", "slide", [7.22, 10.48, 11.35], [7.76, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
+    e.append(box("rear_sight_right", "slide", [8.24, 10.48, 11.35], [8.78, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
 
-    # Exposed brass/chamber top & crisp two-tone upper contrast
-    e.append(box("chamber_ejection_floor", "barrel", [7.55, 9.72, 6.25], [8.92, 9.96, 8.65], "brass"))
-    e.append(box("slide_front_serr_l", "slide", [6.80, 8.85, 2.55], [6.90, 9.85, 4.15], "serr"))
-    e.append(box("slide_front_serr_r", "slide", [9.10, 8.85, 2.55], [9.20, 9.85, 4.15], "serr"))
+    # Top breech hood & smooth forward slide (NO front serrations; rear 7 vertical serrations only)
+    e.append(box("chamber_ejection_floor", "barrel", [7.55, 9.72, 6.25], [8.92, 9.96, 8.65], "chamber"))
 
-    # 2. Fixed barrel, fluted chamber block, crowned muzzle & stainless guide rod (exposed on slide lock!)
+    # 2. Fixed barrel, fluted chamber block, crowned muzzle & dual-stage recoil guide rod
     e.append(box("chamber_hood", "barrel", [7.28, 8.75, 6.15], [8.75, 9.98, 8.82], "chamber"))
-    e.append(box("chamber_feed_ramp", "barrel", [7.55, 8.20, 6.95], [8.45, 8.82, 8.45], "brass"))
+    e.append(box("chamber_feed_ramp", "barrel", [7.55, 8.20, 6.95], [8.45, 8.82, 8.45], "barrel"))
     e.append(box("inner_barrel", "barrel", [7.54, 8.85, 1.48], [8.46, 9.76, 6.3], "barrel"))
-    e.append(box("barrel_muzzle_crown", "barrel", [7.62, 8.95, 1.38], [8.38, 9.66, 1.54], "chamber"))
-    e.append(box("barrel_bore_dark", "barrel", [7.80, 9.12, 1.34], [8.20, 9.50, 1.48], "poly"))
+    e.append(box("barrel_muzzle_crown", "barrel", [7.62, 8.95, 1.38], [8.38, 9.66, 1.54], "barrel"))
+    e.append(box("barrel_bore_dark", "barrel", [7.78, 9.10, 1.33], [8.22, 9.52, 1.48], "carbon"))
     e.append(box("recoil_rod_full", "barrel", [7.70, 8.22, 1.68], [8.30, 8.60, 5.45], "chamber"))
-    e.append(box("recoil_spring_collar", "barrel", [7.64, 8.15, 1.62], [8.36, 8.66, 1.88], "barrel"))
+    e.append(box("recoil_spring_collar", "barrel", [7.64, 8.15, 1.60], [8.36, 8.66, 1.88], "barrel"))
+    e.append(box("recoil_rod_center", "barrel", [7.84, 8.28, 1.54], [8.16, 8.54, 1.68], "carbon"))
 
-    # 3. Polymer lower frame, dust cover, Picatinny rail, pins & controls
-    e.append(box("frame_rail_bed", "frame", [7.0, 7.65, 2.0], [9.0, 8.62, 12.2], "poly"))
-    e.append(box("dust_cover", "frame", [7.1, 7.45, 2.02], [8.9, 8.15, 5.95], "poly"))
-    for r in range(4):
-        zr = 2.25 + r * 0.85
-        e.append(box(f"under_rail_slot_{r}", "frame", [7.22, 7.22, zr], [8.78, 7.50, zr + 0.42], "rail"))
-    e.append(box("takedown_tab", "frame", [6.86, 7.82, 5.5], [9.14, 8.15, 5.95], "barrel"))
-    e.append(box("locking_block_pin", "frame", [6.88, 7.98, 6.45], [9.12, 8.22, 6.72], "chamber"))
-    e.append(box("trigger_pin", "frame", [6.88, 7.95, 8.55], [9.12, 8.18, 8.80], "chamber"))
-    e.append(box("housing_pin", "frame", [6.90, 7.60, 11.45], [9.10, 7.82, 11.68], "chamber"))
-    e.append(box("slide_stop_lever", "frame", [6.82, 8.10, 8.9], [7.06, 8.48, 10.3], "barrel"))
-    e.append(box("mag_release_btn_l", "frame", [6.84, 6.75, 9.2], [7.06, 7.22, 9.72], "barrel"))
-    e.append(box("mag_release_btn_r", "frame", [8.94, 6.75, 9.2], [9.16, 7.22, 9.72], "barrel"))
-    e.append(box("beavertail", "frame", [7.15, 7.60, 12.1], [8.85, 8.42, 13.05], "poly", ("x", 22.5), [8.0, 8.0, 12.3]))
+    # 3. OD Green polymer lower frame (#5C5842~#6E694F), single-slot front rail & matte black controls (#16171A)
+    e.append(box("frame_rail_bed", "frame", [7.0, 7.65, 2.0], [9.0, 8.62, 12.2], "accent"))
+    e.append(box("dust_cover", "frame", [7.1, 7.36, 2.02], [8.9, 8.15, 5.95], "accent"))
+    e.append(box("under_rail_slot_0", "frame", [7.22, 7.16, 2.45], [8.78, 7.42, 3.35], "accent"))
+    e.append(box("under_rail_notch", "frame", [7.24, 7.18, 3.35], [8.76, 7.38, 3.92], "stipple"))
+    e.append(box("under_rail_rear", "frame", [7.22, 7.16, 3.92], [8.78, 7.42, 5.45], "accent"))
+    e.append(box("takedown_tab", "frame", [6.86, 7.82, 5.5], [9.14, 8.15, 5.95], "poly"))
+    e.append(box("locking_block_pin", "frame", [6.88, 7.98, 6.45], [9.12, 8.22, 6.72], "poly"))
+    e.append(box("trigger_pin", "frame", [6.88, 7.95, 8.55], [9.12, 8.18, 8.80], "poly"))
+    e.append(box("housing_pin", "frame", [6.90, 7.60, 11.45], [9.10, 7.82, 11.68], "poly"))
+    e.append(box("slide_stop_lever", "frame", [6.82, 8.10, 8.9], [7.06, 8.48, 10.3], "poly"))
+    e.append(box("mag_release_btn_l", "frame", [6.84, 6.65, 9.15], [7.08, 7.24, 9.82], "poly"))
+    e.append(box("mag_release_btn_r", "frame", [8.92, 6.65, 9.15], [9.16, 7.24, 9.82], "poly"))
+    e.append(box("beavertail", "frame", [7.15, 7.60, 12.1], [8.85, 8.42, 13.05], "accent", ("x", 22.5), [8.0, 8.0, 12.3]))
 
-    # 4. Trigger guard & safety-blade trigger
-    e.append(box("guard_front", "trigger", [7.48, 6.15, 5.9], [8.52, 7.55, 6.32], "poly"))
-    e.append(box("guard_bottom", "trigger", [7.48, 5.95, 6.0], [8.52, 6.32, 9.35], "poly"))
-    e.append(box("guard_rear_fillet", "trigger", [7.48, 6.08, 8.85], [8.52, 7.52, 9.45], "poly"))
-    e.append(box("trigger_shoe", "trigger", [7.82, 6.50, 7.55], [8.18, 7.55, 8.05], "barrel", ("x", -22.5), [8.0, 7.45, 7.8]))
-    e.append(box("trigger_safety", "trigger", [7.90, 6.60, 7.48], [8.10, 7.35, 7.72], "chamber", ("x", -22.5), [8.0, 7.45, 7.8]))
+    # 4. OD Green trigger guard & independent matte black safety-blade trigger
+    e.append(box("guard_front", "trigger", [7.48, 6.15, 5.9], [8.52, 7.55, 6.32], "accent"))
+    e.append(box("guard_bottom", "trigger", [7.48, 5.95, 6.0], [8.52, 6.32, 9.35], "accent"))
+    e.append(box("guard_rear_fillet", "trigger", [7.48, 6.08, 8.85], [8.52, 7.52, 9.45], "accent"))
+    e.append(box("trigger_shoe", "trigger", [7.82, 6.50, 7.55], [8.18, 7.55, 8.05], "poly", ("x", -22.5), [8.0, 7.45, 7.8]))
+    e.append(box("trigger_safety", "trigger", [7.90, 6.60, 7.48], [8.10, 7.35, 7.72], "poly", ("x", -22.5), [8.0, 7.45, 7.8]))
 
-    # 5. Ergonomic stippled Gen4 grip w/ textured palmswell, finger grooves & magazine base
-    e.append(box("grip_core", "grip", [7.05, 2.75, 9.65], [8.95, 7.80, 12.25], "poly", ("x", -22.5), [8.0, 7.6, 10.8]))
+    # 5. OD Green RTF textured grip w/ 3 finger grooves & independent matte black mag baseplate
+    e.append(box("grip_core", "grip", [7.05, 2.75, 9.65], [8.95, 7.80, 12.25], "accent", ("x", -22.5), [8.0, 7.6, 10.8]))
     e.append(box("grip_stipple_l", "grip", [6.96, 3.05, 9.90], [7.10, 7.15, 11.95], "stipple", ("x", -22.5), [8.0, 7.6, 10.8]))
     e.append(box("grip_stipple_r", "grip", [8.90, 3.05, 9.90], [9.04, 7.15, 11.95], "stipple", ("x", -22.5), [8.0, 7.6, 10.8]))
     e.append(box("grip_backstrap", "grip", [7.30, 3.00, 12.05], [8.70, 7.20, 12.42], "stipple", ("x", -22.5), [8.0, 7.6, 10.8]))
+    e.append(box("grip_front_rtf", "grip", [7.26, 3.10, 9.52], [8.74, 6.50, 9.68], "stipple", ("x", -22.5), [8.0, 7.6, 10.8]))
     for fg in range(3):
         fy = 4.2 + fg * 0.95
-        e.append(box(f"finger_groove_{fg}", "grip", [7.22, fy, 9.35], [8.78, fy + 0.42, 9.80], "poly", ("x", -22.5), [8.0, 7.6, 10.8]))
-    e.append(box("magwell_flare", "grip", [6.96, 2.55, 9.52], [9.04, 3.02, 12.35], "poly", ("x", -22.5), [8.0, 7.6, 10.8]))
-    e.append(box("inserted_mag_body", "magazine", [7.25, 2.05, 9.80], [8.75, 3.00, 12.10], "barrel", ("x", -22.5), [8.0, 7.6, 10.8]))
+        e.append(box(f"finger_groove_{fg}", "grip", [7.22, fy, 9.35], [8.78, fy + 0.42, 9.80], "accent", ("x", -22.5), [8.0, 7.6, 10.8]))
+    e.append(box("magwell_flare", "grip", [6.96, 2.55, 9.52], [9.04, 3.02, 12.35], "accent", ("x", -22.5), [8.0, 7.6, 10.8]))
+    e.append(box("inserted_mag_body", "magazine", [7.25, 2.05, 9.80], [8.75, 3.00, 12.10], "poly", ("x", -22.5), [8.0, 7.6, 10.8]))
     e.append(box("mag_baseplate", "magazine", [7.12, 1.68, 9.65], [8.88, 2.15, 12.28], "poly", ("x", -22.5), [8.0, 7.6, 10.8]))
     return e
 
@@ -1199,7 +1207,7 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
 
 
 WEAPONS = {
-    "glock_17": ("glock_17", build_glock17(), (42, 46, 54), False, (124, 130, 138), gun_display(fp_trans=(-4.0, 2.8, -7.0), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
+    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (32, 33, 38), gun_display(fp_trans=(-4.0, 2.8, -7.0), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
 }
 
 CATEGORY_ALIASES = {}
@@ -1233,15 +1241,15 @@ WEAPON_ID_ORDER = ["glock_17"]
 ATTACHMENT_ID_ORDER = sorted(ATTACHMENTS.keys()) # angled_grip=0..vertical_grip=13
 
 
-def export_model_bundle(bb_name: str, model_names: list[str], specs: list[dict], png_bytes: bytes, tex_name: str, display: dict, write_bb: bool = True):
+def export_model_bundle(bb_name: str, model_names: list[str], specs: list[dict], png_bytes: bytes, tex_name: str, display: dict, write_bb: bool = True, tex_size: int = 128):
     if write_bb:
-        bb_data = to_bbmodel(bb_name, specs, png_bytes, tex_name)
+        bb_data = to_bbmodel(bb_name, specs, png_bytes, tex_name, res=tex_size)
         BBMODEL_DIR.mkdir(parents=True, exist_ok=True)
         (BBMODEL_DIR / f"{bb_name}.bbmodel").write_text(json.dumps(bb_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     mc_elements = [to_mc_element(s, "#gun") for s in specs]
     mc_json = {
-        "texture_size": [128, 128],
+        "texture_size": [tex_size, tex_size],
         "textures": {
             "gun": f"provinggrounds:item/{tex_name}",
             "particle": f"provinggrounds:item/{tex_name}",
@@ -1342,16 +1350,16 @@ def write_items_dispatch() -> None:
 
 
 def main() -> None:
-    # Export sole registered weapon: glock_17 (50-65 precision parts) + empty slide-back + 4-piece kit
+    # Export sole registered weapon: glock_17 (50-65 precision parts, 512x512 OD Green & Nitride Steel)
     for wid, (model_name, raw_specs, accent_rgb, wood, slide_rgb, disp) in WEAPONS.items():
         specs = pad_to_min_elements(raw_specs, 50)
         assert 50 <= len(specs) <= 65, f"{wid} element count {len(specs)} not in 50..65"
-        atlas = build_atlas(accent_rgb, wood_grain=wood, slide_rgb=slide_rgb)
+        atlas = build_atlas(accent_rgb, wood_grain=wood, slide_rgb=slide_rgb, size=512, od_two_tone=(wid == "glock_17"))
         png_bytes = write_png_rgba(TEXTURES_ITEM_DIR / f"{model_name}.png", atlas)
-        export_model_bundle(wid, [model_name], specs, png_bytes, model_name, disp, write_bb=True)
+        export_model_bundle(wid, [model_name], specs, png_bytes, model_name, disp, write_bb=True, tex_size=512)
         slide_back_specs = make_slide_back_specs(specs, z_shift=2.45)
-        export_model_bundle(wid, [f"{model_name}_slide_back"], slide_back_specs, png_bytes, model_name, disp, write_bb=False)
-        print(f"Exported weapon {wid:10s} -> {len(specs)} elements, 128x128 bbmodel + {model_name} + {model_name}_slide_back")
+        export_model_bundle(wid, [f"{model_name}_slide_back"], slide_back_specs, png_bytes, model_name, disp, write_bb=False, tex_size=512)
+        print(f"Exported weapon {wid:10s} -> {len(specs)} elements, 512x512 bbmodel + {model_name} + {model_name}_slide_back")
 
     # Export 4-piece companion parts (magazine, empty magazine, 9mm round, hollow 9mm casing)
     sub_assets = {
@@ -1375,10 +1383,10 @@ def main() -> None:
         export_model_bundle(aid, aliases, specs, png_bytes, model_name, attachment_display(gui_scale))
         print(f"Exported attach {aid:18s} -> {len(specs)} elements, 128x128 bbmodel + {aliases}")
 
-    # Export mounted attachment overlays sharing Glock 17 atlas & display transforms
+    # Export mounted attachment overlays sharing Glock 17 512x512 atlas & display transforms
     glock_disp = WEAPONS["glock_17"][5]
     for mnt_name, mnt_specs in build_mounted_glock_attachments().items():
-        export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", "glock_17", glock_disp, write_bb=False)
+        export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", "glock_17", glock_disp, write_bb=False, tex_size=512)
         print(f"Exported mount  {mnt_name:22s} -> {len(mnt_specs)} elements")
 
     write_items_dispatch()

@@ -302,6 +302,15 @@ public final class PgBulletBallistics {
                 if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end, null);
                 continue;
             }
+            if (bs.getBlock() instanceof com.provinggrounds.block.RopeLadderBlock) {
+                if (bs.getValue(com.provinggrounds.block.RopeLadderBlock.ANCHOR)) {
+                    com.provinggrounds.block.RopeLadderBlock.damageAnchor(level, bp, 1, shooter);
+                    return new BlockStepOutcome(true, hit.getLocation(), hit.getDirection());
+                }
+                cursor = hit.getLocation().add(unit.scale(0.08));
+                if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end, null);
+                continue;
+            }
             if (BlockLedger.isBulletPassable(bs)) {
                 cursor = hit.getLocation().add(unit.scale(0.08));
                 if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end, null);

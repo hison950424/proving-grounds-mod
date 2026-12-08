@@ -66,12 +66,13 @@ public final class ClientWallClimb {
             var lobby = com.provinggrounds.client.ClientLobbyData.get();
             return lobby != null && lobby.inLobby();
         });
-        // AT-01：大逃殺以外的模式（訓練場／團隊死鬥／佔點／槍王等）觸發窺探
-        WallClimb.setClientPeekAllowed(p ->
-            com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_NONE);
+        // v0.52.14：全非創造模式皆允許「邊緣探頭」（包含大逃殺 2+ 格高牆先探頭再主動 W+Space 翻越）
+        WallClimb.setClientPeekAllowed(p -> !p.isCreative());
     }
 
     private static boolean jumpWas;
+    private static boolean wasOnGround = true;
+    private static boolean jumpHeldFromGroundTakeoff;
     private static final com.provinggrounds.core.WallMovementMath.WallInputGate WALL_INPUT_GATE =
         new com.provinggrounds.core.WallMovementMath.WallInputGate();
     private ClientWallClimb() {}
@@ -98,34 +99,83 @@ public final class ClientWallClimb {
 
         var in = event.getInput();
         WallClimb.clearFreeFallIfLanded(p);
+        if (p.onGround()) {
+            jumpHeldFromGroundTakeoff = jumpDown || jumpPressed;
+            wasOnGround = true;
+        } else {
+            if (wasOnGround && jumpDown) {
+                jumpHeldFromGroundTakeoff = true;
+            }
+            wasOnGround = false;
+            if (!jumpDown) {
+                jumpHeldFromGroundTakeoff = false;
+            }
+        }
         if (jumpPressed) {
             WallClimb.clearPostClimbCrouch(p);
         }
 
-        // [AY-04] / [AY-05] / [AY-06] 窺探、攀爬未完成前或貼牆滑行共用：
-        // Tick 0 鎖定按住未放的舊按鍵 + 3 ticks 緩衝；必須重新按下才觸發 Space 垂直自由落體或 W/A/S/D 全向蹬牆跳
+        // [AY-04] / [AY-05] / [AY-06] / v0.52.14 明確輸入分離：
+        // - 貼牆滑行：WASD + 新 Space = 蹬牆跳（含衰減 1.0/0.75/0.55）；靠牆緣按 Space = 邊緣探頭；無牆緣單按 Space = 鬆手墜落
+        // - 邊緣探頭：W + 新 Space = 完整翻越攀爬（Mantle）；A/S/D + 新 Space = 蹬牆跳；單按 Space 或 S = 退離鬆手
         int activeKind = WallClimb.clientActiveKind(p.getId());
         if (activeKind >= 0) {
             WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
             int risingMask = WALL_INPUT_GATE.step(true, activeKind, nowMask);
-            if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0) {
-                if (WallClimb.dropClientLocal(p)) {
+            float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
+            float strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
+            boolean hasMoveInput = forwardDown || backDown || leftDown || rightDown;
+
+            if (activeKind == WallClimb.KIND_PEEK) {
+                if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0) {
+                    if (forwardDown) {
+                        WallClimb.ClimbTarget mantle = WallClimb.findBrMantleTarget(p);
+                        if (mantle != null && mantle.kind() != WallClimb.KIND_PEEK) {
+                            WallClimb.startClientLocal(p, mantle);
+                            WALL_INPUT_GATE.step(true, mantle.kind(), nowMask);
+                            PgClientGunOps.cancelForClimb(p);
+                            PGNetwork.sendToServer(new WallClimbPacket(mantle.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
+                            PgClientCompat.clearMovement(in, true, false, true);
+                            return;
+                        }
+                    } else if (hasMoveInput) {
+                        if (triggerWallJump(p, strafe, fwd)) {
+                            WALL_INPUT_GATE.reset(nowMask);
+                            PgClientCompat.clearMovement(in, true, false, true);
+                            return;
+                        }
+                    } else if (WallClimb.dropClientLocal(p)) {
+                        PGNetwork.sendToServer(WallClimbPacket.drop());
+                        WALL_INPUT_GATE.reset(nowMask);
+                    }
+                } else if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S) != 0) {
+                    if (WallClimb.dropClientLocal(p)) {
+                        PGNetwork.sendToServer(WallClimbPacket.drop());
+                        WALL_INPUT_GATE.reset(nowMask);
+                    }
+                }
+            } else if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0) {
+                if (hasMoveInput) {
+                    if (triggerWallJump(p, strafe, fwd)) {
+                        WALL_INPUT_GATE.reset(nowMask);
+                        PgClientCompat.clearMovement(in, true, false, true);
+                        return;
+                    }
+                } else if (activeKind == WallClimb.KIND_SLIDE) {
+                    WallClimb.ClimbTarget peek = WallClimb.findPeekTargetFromSlide(p);
+                    if (peek != null) {
+                        WallClimb.startClientLocal(p, peek);
+                        WALL_INPUT_GATE.step(true, peek.kind(), nowMask);
+                        PGNetwork.sendToServer(WallClimbPacket.slideConvert(peek.wallPos(), p.getYRot()));
+                        PgClientCompat.clearMovement(in, true, false, true);
+                        return;
+                    } else if (WallClimb.dropClientLocal(p)) {
+                        PGNetwork.sendToServer(WallClimbPacket.drop());
+                        WALL_INPUT_GATE.reset(nowMask);
+                    }
+                } else if (WallClimb.dropClientLocal(p)) {
                     PGNetwork.sendToServer(WallClimbPacket.drop());
                     WALL_INPUT_GATE.reset(nowMask);
-                }
-            } else if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_MOVE_MASK) != 0) {
-                float fwd = ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_W) != 0 ? 1.0f : 0.0f)
-                    - ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S) != 0 ? 1.0f : 0.0f);
-                float strafe = ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_A) != 0 ? 1.0f : 0.0f)
-                    - ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_D) != 0 ? 1.0f : 0.0f);
-                if (fwd == 0.0f && strafe == 0.0f) {
-                    fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
-                    strafe = (leftDown ? 1.0f : 0.0f) - (rightDown ? 1.0f : 0.0f);
-                }
-                if (triggerWallJump(p, strafe, fwd)) {
-                    WALL_INPUT_GATE.reset(nowMask);
-                    PgClientCompat.clearMovement(in, true, false, true);
-                    return;
                 }
             }
             PgClientCompat.clearMovement(in, true, false, true);
@@ -144,13 +194,25 @@ public final class ClientWallClimb {
         if (com.provinggrounds.client.ClientDiveData.diving()) return;
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
 
-        // AT-03 / AY-03：僅在滯空且主動按下／按住跳躍鍵（Jump 輸入）貼近牆面時才啟動貼牆滑行，避免平時擦牆誤觸
-        if (shouldTriggerWallSlide(p.onGround(), jumpDown, jumpPressed)) {
+        // <= 1.55m 低矮障礙（窗台／矮箱）：起跳後搭配前後移動或按跳躍維持流暢直接跨翻
+        if (jumpPressed || (forwardDown && jumpDown)) {
+            WallClimb.ClimbTarget lowClimb = WallClimb.findClimbTarget(p);
+            if (lowClimb != null) {
+                PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
+                WallClimb.startClientLocal(p, lowClimb);
+                WALL_INPUT_GATE.step(true, lowClimb.kind(), nowMask);
+                PgClientGunOps.cancelForClimb(p);
+                PGNetwork.sendToServer(new WallClimbPacket(lowClimb.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
+                return;
+            }
+        }
+
+        // v0.52.14：「第 1 下起跳（從地面起跳）」嚴禁觸發貼牆滑行；必須在滯空後重新按下／按住跳躍才啟動貼牆或窺探
+        if (shouldTriggerWallSlide(p.onGround(), jumpDown, jumpHeldFromGroundTakeoff)) {
             if (jumpPressed) {
-                WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);
-                if (target == null) target = WallClimb.findPeekTarget(p);
-                if (target == null) target = WallClimb.findWallSlideTarget(p);
+                WallClimb.ClimbTarget target = WallClimb.findWallSlideTarget(p);
                 if (target == null) target = WallClimb.findObliqueSlideTarget(p);
+                if (target == null) target = WallClimb.findPeekTarget(p);
                 if (target != null) {
                     PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
                     WallClimb.startClientLocal(p, target);
@@ -176,9 +238,9 @@ public final class ClientWallClimb {
         }
     }
 
-    /** 貼牆滑行僅於滯空（!onGround）且主動按下／按住跳躍鍵時觸發，禁止無按鍵擦牆自動吸附。 */
-    public static boolean shouldTriggerWallSlide(boolean onGround, boolean jumpDown, boolean jumpPressed) {
-        return !onGround && (jumpDown || jumpPressed);
+    /** 貼牆滑行僅於滯空（!onGround）、按住跳躍鍵且非地面第一跳按鍵延續時觸發。 */
+    public static boolean shouldTriggerWallSlide(boolean onGround, boolean jumpDown, boolean jumpHeldFromGroundTakeoff) {
+        return com.provinggrounds.core.WallMovementMath.canAttemptAirborneWallSlide(onGround, jumpDown, jumpHeldFromGroundTakeoff);
     }
 
     /** AT-04：依當前 LookYaw 與方向鍵輸入觸發蹬牆跳（雙端同步、不設自由落體鎖）。 */

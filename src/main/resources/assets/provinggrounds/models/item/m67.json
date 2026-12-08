@@ -1,7 +1,7 @@
 {
   "texture_size": [
-    128,
-    128
+    512,
+    512
   ],
   "textures": {
     "item": "provinggrounds:item/m67",
@@ -711,7 +711,7 @@
     "gui": {
       "rotation": [
         26,
-        220,
+        225,
         0
       ],
       "translation": [

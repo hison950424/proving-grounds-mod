@@ -10,27 +10,32 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:smoke_grenade",
-          "weight": 180
+          "weight": 220
         },
         {
           "type": "minecraft:item",
           "name": "provinggrounds:flash_grenade",
-          "weight": 150
+          "weight": 184
         },
         {
           "type": "minecraft:item",
           "name": "provinggrounds:molotov",
-          "weight": 90
+          "weight": 110
         },
         {
           "type": "minecraft:item",
           "name": "provinggrounds:m67",
-          "weight": 150
+          "weight": 184
         },
         {
           "type": "minecraft:item",
           "name": "provinggrounds:rgn",
-          "weight": 70
+          "weight": 86
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:rope_ladder",
+          "weight": 95
         },
         {
           "type": "minecraft:item",

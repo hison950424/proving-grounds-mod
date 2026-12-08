@@ -229,6 +229,30 @@ public final class BlockProtection {
                 }
             }
         }
+        // v0.52.14：爆炸擊中戰術拋繩梯頂部鉤爪時一律破壞鉤爪並連鎖收起整條繩梯
+        if (level instanceof net.minecraft.server.level.ServerLevel sl) {
+            net.minecraft.world.phys.Vec3 exCenter = ex.center();
+            float exR = Math.min(8f, Math.max(2.5f, explosionRadius(ex)));
+            double exR2 = exR * exR;
+            int exMinX = (int) Math.floor(exCenter.x - exR), exMaxX = (int) Math.ceil(exCenter.x + exR);
+            int exMinY = Math.max(level.getMinY(), (int) Math.floor(exCenter.y - exR));
+            int exMaxY = Math.min(level.getMaxY() - 1, (int) Math.ceil(exCenter.y + exR));
+            int exMinZ = (int) Math.floor(exCenter.z - exR), exMaxZ = (int) Math.ceil(exCenter.z + exR);
+            for (int x = exMinX; x <= exMaxX; x++) {
+                for (int y = exMinY; y <= exMaxY; y++) {
+                    for (int z = exMinZ; z <= exMaxZ; z++) {
+                        double dx = x + 0.5 - exCenter.x, dy = y + 0.5 - exCenter.y, dz = z + 0.5 - exCenter.z;
+                        if (dx * dx + dy * dy + dz * dz > exR2) continue;
+                        BlockPos lp = new BlockPos(x, y, z);
+                        BlockState ls = sl.getBlockState(lp);
+                        if (ls.getBlock() instanceof com.provinggrounds.block.RopeLadderBlock
+                            && ls.getValue(com.provinggrounds.block.RopeLadderBlock.ANCHOR)) {
+                            com.provinggrounds.block.RopeLadderBlock.damageAnchor(sl, lp, 4, null);
+                        }
+                    }
+                }
+            }
+        }
         // 不能炸的：大逃殺範圍外、大廳關掉；祭壇、墓碑等非物資箱方塊實體也不炸，避免祭壇或墓碑消失
         // 物資箱可以被炸掉，但箱子與內容物皆不掉落（比賽結束不修復物資箱）
         event.getAffectedBlocks().removeIf(pos -> !allowsExplosion(level, pos, ex) || holdsTombstone(level, pos)

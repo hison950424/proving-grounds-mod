@@ -204,6 +204,7 @@ public final class ClientGunHudAndAds {
         Player player = mc.player;
         if (mc.gui.hud.isHidden() || player == null || player.hasEffect(SpecialRegistry.HUD_JAM)) return;
         int sw = gfx.guiWidth(), sh = gfx.guiHeight();
+        renderThrowableFuseBar(gfx, player, sw, sh);
         ItemStack held = player.getMainHandItem();
         if (!GunDataHelper.isNativeGun(held)) return;
         WeaponDefinition def = GunDataHelper.resolveWeapon(held);
@@ -221,6 +222,27 @@ public final class ClientGunHudAndAds {
         // 3. 右下角武器狀態 HUD
         renderWeaponStatusPanel(gfx, mc.font, player, held, def, stats, sw, sh);
     };
+
+    /** 準心下方 14px 處繪製 72×3px 投擲物引信讀條（可掐雷：白底＋左至右紅條；不可掐雷：僅純白蓄力條）。 */
+    private static void renderThrowableFuseBar(GuiGraphicsExtractor gfx, Player player, int sw, int sh) {
+        if (!player.isUsingItem()) return;
+        ItemStack useStack = player.getUseItem();
+        int heldTicks = Math.max(0, useStack.getUseDuration(player) - player.getUseItemRemainingTicks());
+        var fuseState = com.provinggrounds.item.PgThrowableItem.computeFuseHudState(useStack, heldTicks);
+        if (!fuseState.visible()) return;
+
+        int barW = 72;
+        int barH = 3;
+        int x = sw / 2 - barW / 2;
+        int y = sh / 2 + 14;
+        // 白色半透明底條
+        gfx.fill(x, y, x + barW, y + barH, 0x70FFFFFF);
+        int fillW = Math.round(barW * Mth.clamp(fuseState.progress(), 0.0f, 1.0f));
+        if (fillW > 0) {
+            int fillColor = fuseState.cookable() ? 0xCCFF3333 : 0xE6FFFFFF;
+            gfx.fill(x, y, x + fillW, y + barH, fillColor);
+        }
+    }
 
     private static void renderDynamicCrosshair(GuiGraphicsExtractor gfx, Player player, WeaponDefinition def,
                                                WeaponDefinition.EffectiveStats stats, int sw, int sh) {

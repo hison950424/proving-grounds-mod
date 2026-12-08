@@ -5,6 +5,7 @@
     { "id": "provinggrounds:rgn", "required": false },
     { "id": "provinggrounds:molotov", "required": false },
     { "id": "provinggrounds:flash_grenade", "required": false },
-    { "id": "provinggrounds:smoke_grenade", "required": false }
+    { "id": "provinggrounds:smoke_grenade", "required": false },
+    { "id": "provinggrounds:rope_ladder", "required": false }
   ]
 }

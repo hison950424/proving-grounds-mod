@@ -318,20 +318,8 @@ public final class SpecialPreviewClient {
             return;
         }
         ItemStack stack = new ItemStack(SpecialRegistry.item(type));
-        event.setCanceled(true);
-        PoseStack ps = event.getPoseStack();
-        boolean right = p.getMainArm() == HumanoidArm.RIGHT;
-        float side = right ? 1.0f : -1.0f;
-        float bob = Mth.sin((p.tickCount + event.getPartialTick()) * 0.14f) * 0.012f;
-        float cockY = pinPulled ? 0.08f : 0.0f;
-        float cockZ = pinPulled ? 0.06f : 0.0f;
-        ps.pushPose();
-        ps.translate(side * 0.50f, -0.44f + bob + cockY, -0.68f + cockZ);
-        ps.scale(0.85f, 0.85f, 0.85f);
-        PgClientCompat.submitLivingItem(stack,
-            right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND,
-            p, ps, event.getSubmitNodeCollector(), event.getPackedLight());
-        ps.popPose();
+        com.provinggrounds.ui.ClientGunAnim.renderHeldItemWithGoldenArmRule(
+            event, p, stack, com.provinggrounds.ui.ClientGunAnim.HeldItemCategory.SPECIAL, pinPulled ? 1.0f : 0.0f);
     }
 
     // ── 準心落點 3D 長方體範圍特效渲染 ──────────────────────────────────────

@@ -1,7 +1,7 @@
 {
   "texture_size": [
-    128,
-    128
+    512,
+    512
   ],
   "textures": {
     "item": "provinggrounds:item/molotov",
@@ -575,7 +575,7 @@
     "gui": {
       "rotation": [
         26,
-        220,
+        225,
         0
       ],
       "translation": [

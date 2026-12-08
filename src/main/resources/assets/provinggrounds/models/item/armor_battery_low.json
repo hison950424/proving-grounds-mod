@@ -1,7 +1,7 @@
 {
   "texture_size": [
-    128,
-    128
+    512,
+    512
   ],
   "textures": {
     "item": "provinggrounds:item/armor_battery_low",
@@ -1100,8 +1100,8 @@
     },
     "gui": {
       "rotation": [
-        24,
-        218,
+        26,
+        225,
         0
       ],
       "translation": [

@@ -60,8 +60,8 @@ public final class SpecialWorld {
     private static final Map<UUID, Burn> BURNS = new HashMap<>();
     private static final List<Cloud> BLIND = new ArrayList<>();
     private static final List<Area> SMOKES = new ArrayList<>();
-    /** 煙幕彈圓柱的高度（格）：比人高一點，站著蹲著都被遮住。 */
-    private static final double SMOKE_HEIGHT = 3.2;
+    /** 煙幕彈圓柱的高度（格）：至少 3.5m 飽和遮蔽視線。 */
+    private static final double SMOKE_HEIGHT = 3.5;
     private static final List<Area> GASES = new ArrayList<>();
     private static final List<SnowTrail> SNOW = new ArrayList<>();
     private static final List<SnowColumn> COLUMNS = new ArrayList<>();
@@ -89,15 +89,18 @@ public final class SpecialWorld {
     public static void addSmoke(ServerPlayer p) {
         long now = p.level().getServer().getTickCount();
         long dur = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
-        double r = SpecialConfig.get().smokeRadius.get();
+        double r = Math.max(4.8, SpecialConfig.get().smokeRadius.get());
         SMOKES.add(new Area(p.level(), p.position(), now + dur, p.getUUID(), r, now));
+        ZoneFx.zone(p.level(), p.position(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14);
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1f, 0.6f);
     }
 
     /** 在指定座標部署戰術煙幕區（供原生煙霧彈 PgThrowableEntity 呼叫）。 */
     public static void addSmokeAt(ServerLevel level, Vec3 pos, @Nullable ServerPlayer owner, double radius, int ticks) {
         long now = level.getServer().getTickCount();
-        SMOKES.add(new Area(level, pos, now + Math.max(20, ticks), owner == null ? null : owner.getUUID(), Math.max(1.5, radius), now));
+        double effectiveRadius = Math.max(4.8, radius);
+        SMOKES.add(new Area(level, pos, now + Math.max(20, ticks), owner == null ? null : owner.getUUID(), effectiveRadius, now));
+        ZoneFx.zone(level, pos, ZoneFx.SOLID_CYL, effectiveRadius, SMOKE_HEIGHT, 0xBBB, 14);
     }
 
     public static void addGas(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
@@ -258,18 +261,6 @@ public final class SpecialWorld {
         for (Area a : SMOKES) {
             double r = a.radius();
             if (now % 10 == 0) ZoneFx.zone(a.level(), a.center(), ZoneFx.SOLID_CYL, r, SMOKE_HEIGHT, 0xBBB, 14);
-            if (now % 2 == 0) {
-                RandomSource rnd = a.level().getRandom();
-                int n = Math.max(4, (int) Math.round(r * r * 0.35));
-                for (int i = 0; i < n; i++) {
-                    double dx = (rnd.nextDouble() * 2 - 1) * r, dz = (rnd.nextDouble() * 2 - 1) * r;
-                    if (dx * dx + dz * dz > r * r) continue;
-                    double dy = 0.2 + rnd.nextDouble() * SMOKE_HEIGHT;
-                    a.level().sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                        a.center().x + dx, a.center().y + dy, a.center().z + dz,
-                        1, 0.25, 0.25, 0.25, 0.004);
-                }
-            }
         }
     }
 

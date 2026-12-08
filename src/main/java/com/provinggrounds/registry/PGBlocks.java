@@ -8,6 +8,7 @@ import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.block.ParkourBlock;
 import com.provinggrounds.block.PgTacticalGlassBlock;
 import com.provinggrounds.block.PgTacticalGlassPaneBlock;
+import com.provinggrounds.block.RopeLadderBlock;
 import com.provinggrounds.block.StatsBoardBlock;
 import com.provinggrounds.block.StatsBoardBlockEntity;
 import com.provinggrounds.block.TacticalGlassVariant;
@@ -222,8 +223,14 @@ public final class PGBlocks {
         props -> new PgThrowableItem(PgThrowableItem.Kind.MOLOTOV, props));
     public static final DeferredItem<PgThrowableItem> FLASH_GRENADE = ITEMS.registerItem("flash_grenade",
         props -> new PgThrowableItem(PgThrowableItem.Kind.FLASH_GRENADE, props));
+    /** 戰術可拋繩梯方塊（頂端錨定鋼爪＋垂掛 10 格攀爬梯）。 */
+    public static final DeferredBlock<RopeLadderBlock> ROPE_LADDER_BLOCK = BLOCKS.registerBlock("rope_ladder", RopeLadderBlock::new,
+        () -> BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(0.35f).sound(SoundType.LADDER).noOcclusion());
+
     public static final DeferredItem<PgThrowableItem> SMOKE_GRENADE = ITEMS.registerItem("smoke_grenade",
         props -> new PgThrowableItem(PgThrowableItem.Kind.SMOKE_GRENADE, props));
+    public static final DeferredItem<PgThrowableItem> ROPE_LADDER = ITEMS.registerItem("rope_ladder",
+        props -> new PgThrowableItem(PgThrowableItem.Kind.ROPE_LADDER, props));
     public static final DeferredItem<PgFlashShieldItem> FLASH_SHIELD = ITEMS.registerItem("flash_shield",
         PgFlashShieldItem::new);
 
@@ -315,6 +322,7 @@ public final class PGBlocks {
                 out.accept(MOLOTOV.get());
                 out.accept(FLASH_GRENADE.get());
                 out.accept(SMOKE_GRENADE.get());
+                out.accept(ROPE_LADDER.get());
                 out.accept(FLASH_SHIELD.get());
                 out.accept(TACTICAL_DAGGER.get());
                 out.accept(KARAMBIT.get());

@@ -27,14 +27,12 @@ public final class ClientSmoke {
         if (mc.level == null || mc.isPaused() || SmokeTweaks.extraRadius() <= 0) return;
         for (Entity e : mc.level.entitiesForRendering()) {
             if (!PgThrowableEntity.isSmokeProjectile(e)) continue;
+            if (e.getDeltaMovement().horizontalDistanceSqr() < 0.002) continue;
             RandomSource random = mc.level.getRandom();
-            double spread = 1.2 + SmokeTweaks.extraRadius() * 0.25;
-            for (int i = 0; i < 4; i++) {
-                mc.level.addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, true,
-                    e.getX() + random.triangle(0, spread),
-                    e.getY() + 0.25 + random.nextDouble() * 1.2,
-                    e.getZ() + random.triangle(0, spread), 0, 0.01, 0);
-            }
+            mc.level.addAlwaysVisibleParticle(ParticleTypes.SMOKE, true,
+                e.getX() + random.triangle(0, 0.12),
+                e.getY() + 0.12,
+                e.getZ() + random.triangle(0, 0.12), 0, 0.0, 0);
         }
     }
 }

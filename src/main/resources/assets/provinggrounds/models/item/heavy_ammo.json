@@ -1,7 +1,7 @@
 {
   "texture_size": [
-    128,
-    128
+    512,
+    512
   ],
   "textures": {
     "item": "provinggrounds:item/heavy_ammo",
@@ -489,7 +489,7 @@
     "gui": {
       "rotation": [
         26,
-        222,
+        225,
         0
       ],
       "translation": [

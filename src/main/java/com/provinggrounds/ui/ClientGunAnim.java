@@ -58,6 +58,23 @@ public final class ClientGunAnim {
     /** 強制黃金規範：第一人稱手臂 100% 鎖定 Minecraft 原版 PlayerModel 等比縮放 1.0，禁止任何寬度壓細或長度拉長。 */
     public static final float ARM_MODEL_SCALE = 1.0f;
 
+    /**
+     * 【全物品通用黃金握持法則】原版手臂標準寬度 0.25m（4px），半徑（半厚度）高達 0.125m（2px）。
+     * 所有第一人稱手持物（槍械、投擲物含伸縮繩梯、近戰武器、醫療用品與特殊道具）皆必須：
+     *   1. 主手：預先扣除 VANILLA_ARM_HALF_THICKNESS_M（0.125m）高度，並允許手臂直接穿模包覆握把或物體握持中心 0.015~0.030m，
+     *      確保手臂上表面嚴格低於滑套／準星瞄準線與道具頂部。
+     *   2. 副手：托住護木底面時讓上緣穿模進入護木底面 0.015~0.025m；側握護木時讓內側穿模進入側壁 0.015~0.025m。
+     */
+    public static final float VANILLA_ARM_WIDTH_M = 0.25f;
+    public static final float VANILLA_ARM_HALF_THICKNESS_M = VANILLA_ARM_WIDTH_M * 0.5f;
+
+    public enum HeldItemCategory {
+        THROWABLE,
+        MEDICAL,
+        ARMOR_BATTERY,
+        SPECIAL
+    }
+
     /** PlayerModel 手臂由肩膀 (y=0) 向下延伸至 +10/16；設為 +10.0/16 讓拳頭最底端切齊接觸握把下緣，絕不讓多餘臂體凸出擋住槍身與滑套。 */
     private static final float PALM_Y_OFFSET = 10.0f / 16.0f;
 
@@ -307,7 +324,7 @@ public final class ClientGunAnim {
             renderCycleSupportHand(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, ads, cycleP, sockets, effectiveOffAnchor, offShoulderLocal);
         } else {
             renderMainGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, ads, sockets.mainHandGrip(), mainShoulderLocal);
-            renderSupportGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, effectiveOffAnchor, ads, offShoulderLocal);
+            renderSupportGripArm(player, skinTex, pose, event.getSubmitNodeCollector(), handLight, side, sockets.mainHandGrip(), effectiveOffAnchor, ads, offShoulderLocal);
             ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
                 pose, event.getSubmitNodeCollector(), handLight, sockets.muzzlePos());
         }
@@ -413,9 +430,9 @@ public final class ClientGunAnim {
         }
         HumanoidArm mainArm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         WeaponDefinition.Vec3f p = gripAnchor.pos();
-        // 右手（主握握把中心正下方）：扣除手臂半徑（0.125m），強制上表面低於護弓底緣（-0.0909m）與握把中段（-0.14m）
+        // 腰射維持正下方中心（0.0f）；開鏡 ADS 收斂至握把正中心略偏右 side * 0.006f，直接穿模包覆軍綠 grip_core 中下段並扣除 0.125m 手臂半徑
         Vector3f palmTarget = new Vector3f(
-            0.0f,
+            side * Mth.lerp(ads, 0.0f, 0.006f),
             p.y() - Mth.lerp(ads, 0.24f, 0.52f),
             p.z() + 0.025f
         );
@@ -423,8 +440,43 @@ public final class ClientGunAnim {
             palmTarget, gripAnchor.rotDeg(), shoulderOrigin, side);
     }
 
+    /** 依通用黃金握持法則計算副手位置（支援手槍底部托護、護木底握 0.020m 穿模、護木側握 0.020m 內嵌與開鏡包覆）。 */
+    public static Vector3f computeSupportTargetWithGoldenRule(WeaponDefinition.HandGripAnchor mainGripAnchor,
+                                                             WeaponDefinition.HandGripAnchor holdAnchor,
+                                                             float ads, float side) {
+        WeaponDefinition.Vec3f p = holdAnchor.pos();
+        WeaponDefinition.Vec3f mp = mainGripAnchor.pos();
+        float clipWrap = 0.020f;
+        return switch (holdAnchor.preset()) {
+            case VERTICAL_GRIP, ANGLED_GRIP -> new Vector3f(
+                p.x() * side,
+                p.y() - VANILLA_ARM_HALF_THICKNESS_M + clipWrap - 0.14f * ads,
+                p.z()
+            );
+            case RIFLE_HANDGUARD -> {
+                boolean sideGrip = Math.abs(p.x()) > 0.020f;
+                yield new Vector3f(
+                    sideGrip ? p.x() * side - side * (VANILLA_ARM_HALF_THICKNESS_M - clipWrap) : p.x() * side,
+                    p.y() - VANILLA_ARM_HALF_THICKNESS_M + clipWrap - 0.12f * ads,
+                    p.z()
+                );
+            }
+            default -> {
+                // 手槍托底：腰射於彈匣底板下方；開鏡（ads=1）收斂至 -side*0.022f、比右手低 0.055f、Z 軸靠前 -0.050f
+                float adsMainY = mp.y() - 0.52f;
+                float adsMainZ = mp.z() + 0.025f;
+                yield new Vector3f(
+                    -side * Mth.lerp(ads, 0.015f, 0.022f),
+                    Mth.lerp(ads, p.y() - 0.29f, adsMainY - 0.055f),
+                    Mth.lerp(ads, p.z() + 0.105f, adsMainZ - 0.050f)
+                );
+            }
+        };
+    }
+
     private static void renderSupportGripArm(LocalPlayer player, Identifier skinTex, PoseStack gunOriginPose,
                                              SubmitNodeCollector collector, int light, float side,
+                                             WeaponDefinition.HandGripAnchor mainGripAnchor,
                                              WeaponDefinition.HandGripAnchor holdAnchor, float ads, Vector3f shoulderOrigin) {
         if (!player.getOffhandItem().isEmpty()) return;
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
@@ -432,13 +484,7 @@ public final class ClientGunAnim {
         }
         HumanoidArm offArm = side >= 0 ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
         float offSide = -side;
-        WeaponDefinition.Vec3f p = holdAnchor.pos();
-        // 左手（中心交疊托底）：於握把正下方僅微偏 -side * 0.015f，位於右手下方托住彈匣底板（mag_baseplate）
-        Vector3f palmTarget = new Vector3f(
-            -side * 0.015f,
-            p.y() - Mth.lerp(ads, 0.29f, 0.60f),
-            p.z() + 0.105f
-        );
+        Vector3f palmTarget = computeSupportTargetWithGoldenRule(mainGripAnchor, holdAnchor, ads, side);
         drawGunSpaceArm(player, skinTex, renderer, offArm, gunOriginPose, collector, light,
             palmTarget, new WeaponDefinition.Vec3f(holdAnchor.rotDeg().x(), 12.0f, 8.0f), shoulderOrigin, offSide);
     }
@@ -635,7 +681,7 @@ public final class ClientGunAnim {
         ps.popPose();
     }
 
-    /** 供近戰武器系統（ClientMeleeAnim）於共同父節點座標系繪製 1.0 原版比例主手臂，拳心直接鎖定刀柄中段。 */
+    /** 供近戰武器系統（ClientMeleeAnim）於共同父節點座標系繪製 1.0 原版比例主手臂，並遵循 0.125m 半徑補償＋適度穿模包覆刀柄。 */
     static void renderMeleeGripArm(LocalPlayer player, PoseStack ps, SubmitNodeCollector collector, int light,
                                    float side, Vector3f palmLocal, Vector3f shoulderLocal) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
@@ -645,6 +691,57 @@ public final class ClientGunAnim {
         HumanoidArm arm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         drawGunSpaceArm(player, skinTex, renderer, arm, ps, collector, light,
             palmLocal, new WeaponDefinition.Vec3f(0.0f, 0.0f, 0.0f), shoulderLocal, side);
+    }
+
+    /** 依通用黃金握持法則計算非槍械手持物（投擲物／繩梯／醫療／電池／特殊道具）拳心位置：預扣 0.125m 手臂半徑並向內穿模 0.020m 包覆物體。 */
+    public static Vector3f computeHeldItemPalmTarget(HeldItemCategory cat, float side, float useProgress) {
+        float clipWrap = 0.020f;
+        float yComp = -VANILLA_ARM_HALF_THICKNESS_M + clipWrap;
+        return switch (cat) {
+            case THROWABLE -> new Vector3f(side * (0.34f - 0.04f * useProgress), -0.44f + yComp + 0.05f * useProgress, -0.58f + 0.08f * useProgress);
+            case MEDICAL, ARMOR_BATTERY -> new Vector3f(side * (0.36f - 0.08f * useProgress), -0.46f + yComp + 0.10f * useProgress, -0.56f - 0.04f * useProgress);
+            case SPECIAL -> new Vector3f(side * 0.36f, -0.45f + yComp + 0.06f * useProgress, -0.60f + 0.04f * useProgress);
+        };
+    }
+
+    /** 統一以原版 1.0 手臂＋0.125m 厚度補償＋適度穿模包覆握持渲染投擲物（含伸縮繩梯）、醫療用品、護甲電池與特殊道具。 */
+    public static void renderHeldItemWithGoldenArmRule(RenderHandEvent event, LocalPlayer player,
+                                                       ItemStack stack, HeldItemCategory cat, float useProgress) {
+        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer)) {
+            return;
+        }
+        event.setCanceled(true);
+        if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND || player.isInvisible()) return;
+
+        float side = mainHandSide(player);
+        PoseStack ps = event.getPoseStack();
+        int handLight = resolveEyeAirPackedLight(player, event.getPackedLight());
+        Identifier skinTex = player.getSkin().body().texturePath();
+        HumanoidArm arm = side >= 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
+
+        float bob = Mth.sin((player.tickCount + event.getPartialTick()) * 0.14f) * 0.010f;
+        Vector3f palm = computeHeldItemPalmTarget(cat, side, useProgress);
+        palm.y += bob;
+        Vector3f shoulder = new Vector3f(side * 0.36f, -0.96f, 0.22f);
+
+        // 1. 先以共用父空間繪製 1.0 手臂（拳頂因已扣 0.125m 半徑而適度穿模 0.02m 包覆道具握柄／下緣）
+        drawGunSpaceArm(player, skinTex, renderer, arm, ps, event.getSubmitNodeCollector(), handLight,
+            palm, new WeaponDefinition.Vec3f(0.0f, 0.0f, 0.0f), shoulder, side);
+
+        // 2. 於拳心正上方（+0.025m，適度與拳頂交疊 0.02m）擺放 3D 道具本體
+        ps.pushPose();
+        ps.translate(palm.x - side * 0.010f, palm.y + VANILLA_ARM_HALF_THICKNESS_M - 0.020f, palm.z - 0.015f);
+        if (cat == HeldItemCategory.THROWABLE && useProgress > 0.01f) {
+            ps.rotate(Axis.XP.rotationDegrees(-18.0f * useProgress));
+            ps.rotate(Axis.ZP.rotationDegrees(side * -14.0f * useProgress));
+        } else if ((cat == HeldItemCategory.MEDICAL || cat == HeldItemCategory.ARMOR_BATTERY) && useProgress > 0.01f) {
+            ps.rotate(Axis.ZP.rotationDegrees(side * 20.0f * useProgress));
+            ps.rotate(Axis.XP.rotationDegrees(-14.0f * useProgress));
+        }
+        ps.scale(0.68f, 0.68f, 0.68f);
+        ItemDisplayContext ctx = side >= 0 ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+        PgClientCompat.submitLivingItem(stack, ctx, player, ps, event.getSubmitNodeCollector(), handLight);
+        ps.popPose();
     }
 
     private static WeaponTransformHelper.TransformSink poseSink(PoseStack pose) {

@@ -10,7 +10,7 @@
         {
           "type": "minecraft:loot_table",
           "name": "br:pools/general",
-          "weight": 40
+          "weight": 49
         },
         {
           "type": "minecraft:loot_table",

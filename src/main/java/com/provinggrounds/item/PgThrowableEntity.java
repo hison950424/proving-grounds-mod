@@ -54,6 +54,8 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     private boolean shouldBounce = true;
     private double bounceFactor = 0.55;
     private boolean detonated;
+    @Nullable
+    private Vec3 originPos;
 
     public PgThrowableEntity(EntityType<? extends PgThrowableEntity> type, Level level) {
         super(type, level);
@@ -65,6 +67,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
         this.entityData.set(DATA_LIFE, kind.fuseTicks);
         this.customGravity = kind.gravity;
         this.shouldBounce = !kind.impactDetonate;
+        this.originPos = owner.getEyePosition();
     }
 
     public static boolean isThrowingProjectile(@Nullable Entity e) {
@@ -75,14 +78,49 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
         return e instanceof PgThrowableEntity p && p.getKind() == PgThrowableItem.Kind.SMOKE_GRENADE;
     }
 
+    /** 掐雷超時座標：玩家視線前方 0.5m（眼睛高度微下偏 0.15m），若牆面更近則自動夾緊於安全距離避免穿牆。 */
+    public static Vec3 computeCookTimeoutPos(Vec3 eye, Vec3 lookDir, @Nullable BlockHitResult wallHit) {
+        Vec3 dir = lookDir.lengthSqr() > 1e-6 ? lookDir.normalize() : new Vec3(0, 0, 1);
+        Vec3 candidate = eye.add(dir.scale(0.50)).add(0.0, -0.15, 0.0);
+        if (wallHit != null && wallHit.getType() == HitResult.Type.BLOCK) {
+            double hitDist = wallHit.getLocation().distanceTo(eye);
+            double safeDist = Math.max(0.08, Math.min(0.50, hitDist - 0.12));
+            return eye.add(dir.scale(safeDist)).add(0.0, -0.12, 0.0);
+        }
+        return candidate;
+    }
+
     public static void spawnDetonatedAt(Level level, @Nullable LivingEntity owner, PgThrowableItem.Kind kind, ItemStack stack) {
         if (level.isClientSide()) return;
-        PgThrowableEntity dummy = owner != null
+        Vec3 spawnPos;
+        if (owner != null) {
+            Vec3 eye = owner.getEyePosition();
+            Vec3 look = owner.getLookAngle().normalize();
+            Vec3 target = eye.add(look.scale(0.50)).add(0.0, -0.15, 0.0);
+            BlockHitResult hit = level.clip(new ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            spawnPos = computeCookTimeoutPos(eye, look, hit);
+        } else {
+            spawnPos = Vec3.ZERO;
+        }
+        PgThrowableEntity entity = owner != null
             ? new PgThrowableEntity(level, owner, kind, stack)
             : new PgThrowableEntity(PGBlocks.PG_THROWABLE.get(), level);
-        Vec3 pos = owner != null ? owner.position().add(0, 0.8, 0) : Vec3.ZERO;
-        dummy.setPos(pos.x, pos.y, pos.z);
-        dummy.detonate();
+        entity.setKind(kind);
+        entity.setItem(stack);
+        entity.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+        entity.setDeltaMovement(Vec3.ZERO);
+        if (kind == PgThrowableItem.Kind.SMOKE_GRENADE && level instanceof ServerLevel sl) {
+            // 煙霧彈超時：零水平初速，立即觸發起煙並保留物理彈體垂直落向腳邊地面
+            entity.deploySmoke(sl, spawnPos);
+            entity.detonated = true;
+            entity.setShouldBounce(false);
+            entity.setGravity(kind.gravity);
+            entity.setLife(26);
+            entity.setDeltaMovement(0.0, -0.05, 0.0);
+            level.addFreshEntity(entity);
+            return;
+        }
+        entity.detonate();
     }
 
     /** 在指定座標生成原生煙霧彈或閃光彈（供 PlanGSpecials 煙幕／閃光絆線呼叫）。 */
@@ -111,6 +149,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
             case MOLOTOV -> PGBlocks.MOLOTOV.get();
             case FLASH_GRENADE -> PGBlocks.FLASH_GRENADE.get();
             case SMOKE_GRENADE -> PGBlocks.SMOKE_GRENADE.get();
+            case ROPE_LADDER -> PGBlocks.ROPE_LADDER.get();
         };
     }
 
@@ -183,7 +222,16 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
             }
             return;
         }
-        if (!detonated && tickCount >= getLife()) {
+        if (detonated) {
+            if (tickCount >= getLife()) discard();
+            return;
+        }
+        if (tickCount >= getLife()) {
+            if (getKind() == PgThrowableItem.Kind.ROPE_LADDER) {
+                refundRopeLadder(position());
+                discard();
+                return;
+            }
             detonate();
         }
     }
@@ -193,6 +241,7 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
         super.onHitEntity(result);
         if (level().isClientSide() || detonated) return;
         PgThrowableItem.Kind k = getKind();
+        if (k == PgThrowableItem.Kind.ROPE_LADDER) return; // 拋繩梯不因擦撞實體提前展開
         if (k.impactDetonate && tickCount >= 4) {
             detonate();
         } else {
@@ -205,6 +254,17 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     protected void onHitBlock(BlockHitResult result) {
         if (level().isClientSide() || detonated) return;
         PgThrowableItem.Kind k = getKind();
+        if (k == PgThrowableItem.Kind.ROPE_LADDER) {
+            detonated = true;
+            Vec3 origin = originPos != null ? originPos : position();
+            boolean deployed = level() instanceof ServerLevel sl
+                && com.provinggrounds.block.RopeLadderBlock.deployFromImpact(sl, result, origin);
+            if (!deployed) {
+                refundRopeLadder(result.getLocation());
+            }
+            discard();
+            return;
+        }
         if (k.impactDetonate && tickCount >= 4) {
             detonate();
             return;
@@ -240,8 +300,21 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
             case MOLOTOV -> spawnIncendiary(sl, pos);
             case FLASH_GRENADE -> flashNearby(sl, pos);
             case SMOKE_GRENADE -> deploySmoke(sl, pos);
+            case ROPE_LADDER -> {}
         }
         discard();
+    }
+
+    private void refundRopeLadder(Vec3 at) {
+        ItemStack back = new ItemStack(PGBlocks.ROPE_LADDER.get());
+        if (getOwner() instanceof ServerPlayer sp && sp.isAlive()) {
+            if (!sp.getInventory().add(back) && level() instanceof ServerLevel sl) {
+                sl.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(sl, sp.getX(), sp.getY() + 0.5, sp.getZ(), back));
+            }
+        } else if (level() instanceof ServerLevel sl) {
+            spawnAtLocation(sl, back);
+        }
+        level().playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 0.7f, 1.3f);
     }
 
     private void explodeFrag(ServerLevel sl, Vec3 pos, PgThrowableItem.Kind k) {
@@ -296,8 +369,9 @@ public final class PgThrowableEntity extends ThrowableItemProjectile {
     private void deploySmoke(ServerLevel sl, Vec3 pos) {
         sl.playSound(null, pos.x, pos.y, pos.z, com.provinggrounds.registry.PgSounds.THROWABLE_SMOKE_DEPLOY.get(), SoundSource.PLAYERS, 1.35f, 1.0f);
         ServerPlayer ownerPlayer = getOwner() instanceof ServerPlayer sp ? sp : null;
-        SpecialWorld.addSmokeAt(sl, pos, ownerPlayer, SmokeTweaks.radius(), SmokeTweaks.smokeDurationTicks());
-        sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.x, pos.y + 0.5, pos.z, 35, 1.8, 0.8, 1.8, 0.02);
+        SpecialWorld.addSmokeAt(sl, pos, ownerPlayer, Math.max(4.8, SmokeTweaks.radius()), SmokeTweaks.smokeDurationTicks());
+        // 僅於罐體引爆點保留微弱噴氣煙絲，主體遮蔽由 ClientZones 自繪棉花團狀體積雲負責
+        sl.sendParticles(ParticleTypes.CLOUD, pos.x, pos.y + 0.2, pos.z, 8, 0.25, 0.15, 0.25, 0.02);
     }
 
     @Override

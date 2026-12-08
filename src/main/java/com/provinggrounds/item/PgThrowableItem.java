@@ -34,8 +34,9 @@ public final class PgThrowableItem extends Item {
         M67("m67", 50, 1.10f, 0.07f, 5.5f, false, true, "長按可掐雷，延遲後強力破片爆炸"),
         RGN("rgn", 45, 1.25f, 0.07f, 6.0f, true, false, "投出後碰撞地面或目標即快速引爆"),
         MOLOTOV("molotov", 80, 1.15f, 0.07f, 4.2f, true, false, "落地碎裂產生持續燃燒火焰區"),
-        FLASH_GRENADE("flash_grenade", 24, 1.15f, 0.07f, 16.0f, false, false, "強光致盲與震盪耳鳴，背對可減輕效果"),
-        SMOKE_GRENADE("smoke_grenade", 10, 1.05f, 0.07f, 6.0f, false, false, "展開大範圍戰術濃煙掩護視線");
+        FLASH_GRENADE("flash_grenade", 24, 1.15f, 0.07f, 16.0f, false, true, "長按可掐雷，強光致盲與震盪耳鳴"),
+        SMOKE_GRENADE("smoke_grenade", 24, 1.05f, 0.07f, 6.0f, false, true, "長按可掐雷，展開大範圍戰術濃煙掩護視線"),
+        ROPE_LADDER("rope_ladder", 80, 1.35f, 0.06f, 8.0f, true, false, "投出鉤住 8 格內牆面／窗沿，向下展開最多 10 格戰術繩梯");
 
         public final String id;
         public final int fuseTicks;
@@ -59,7 +60,24 @@ public final class PgThrowableItem extends Item {
         }
     }
 
-    private static final int PREPARE_TICKS = 5;
+    public static final int PREPARE_TICKS = 5;
+
+    /** 準心下方投擲物引信 HUD 狀態（cookable=true 顯示白底紅條、false 僅顯示純白蓄力條）。 */
+    public record FuseHudState(boolean visible, boolean cookable, float progress) {
+        public static final FuseHudState HIDDEN = new FuseHudState(false, false, 0.0f);
+    }
+
+    /** 計算按住右鍵期間準心下方讀條狀態（可掐雷 0..1 紅色引信、不可掐雷僅顯示純白蓄力條）。 */
+    public static FuseHudState computeFuseHudState(@Nullable ItemStack stack, int heldTicks) {
+        Kind k = kindOf(stack);
+        if (k == null || heldTicks < 0) return FuseHudState.HIDDEN;
+        if (k.cookable) {
+            float cookFrac = Math.max(0.0f, Math.min(1.0f, (heldTicks - PREPARE_TICKS) / (float) Math.max(1, k.fuseTicks)));
+            return new FuseHudState(true, true, cookFrac);
+        }
+        float chargeFrac = Math.max(0.0f, Math.min(1.0f, heldTicks / (float) PREPARE_TICKS));
+        return new FuseHudState(true, false, chargeFrac);
+    }
     private final Kind kind;
 
     public PgThrowableItem(Kind kind, Item.Properties props) {
@@ -126,7 +144,7 @@ public final class PgThrowableItem extends Item {
         if (held < PREPARE_TICKS) return false;
         if (!level.isClientSide()) {
             int fuse = kind == Kind.SMOKE_GRENADE
-                ? SmokeTweaks.fuseTicks()
+                ? (kind.cookable ? Math.max(4, kind.fuseTicks - (held - PREPARE_TICKS)) : SmokeTweaks.fuseTicks())
                 : (kind.cookable ? Math.max(6, kind.fuseTicks - (held - PREPARE_TICKS)) : kind.fuseTicks);
             throwEntity(level, entity, stack, fuse, kind.speed);
             if (entity instanceof Player p) {
