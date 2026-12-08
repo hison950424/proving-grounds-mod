@@ -64,6 +64,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ClientGunEffectsRenderer {
 
     private static final int MAX_SHELLS = 72;
+    public static final float SHELL_DROP_VOLUME = 0.08f;
+    public static final double SHELL_DROP_MAX_RANGE = 3.5;
     private static final int MAX_TRACERS = 96;
     private static final int MAX_DECALS = 128;
     private static final long FLASH_DURATION_NS = 55_000_000L;
@@ -372,6 +374,12 @@ public final class ClientGunEffectsRenderer {
         }
     }
 
+    /** v0.52.15：彈殼落地微音控制（0.08f 極低環境細節音量，且嚴格限制 3.5m 內線性衰減）。 */
+    public static float computeShellDropVolume(double distMeters) {
+        if (distMeters >= SHELL_DROP_MAX_RANGE || distMeters < 0.0) return 0.0f;
+        return SHELL_DROP_VOLUME * (float) (1.0 - distMeters / SHELL_DROP_MAX_RANGE);
+    }
+
     private static ItemStack resolveShellStack(String shellId) {
         String idStr = (shellId != null && !shellId.isBlank()) ? shellId : "shell_9mm";
         return SHELL_STACK_CACHE.computeIfAbsent(idStr, key -> {
@@ -427,13 +435,17 @@ public final class ClientGunEffectsRenderer {
                     s.spinPitch *= 0.55f;
                     s.spinYaw *= 0.55f;
                     if (s.bounces == 0) {
-                        level.playLocalSound(s.pos.x, s.pos.y, s.pos.z,
-                            PgSounds.WEAPON_SHELL_CLINK.get(), SoundSource.PLAYERS,
-                            s.isMag ? 0.38f : 0.28f, s.soundPitch, false);
+                        double dist = mc.player != null ? mc.player.position().distanceTo(s.pos) : 0.0;
+                        float clinkVol = computeShellDropVolume(dist);
+                        if (clinkVol > 0.001f) {
+                            level.playLocalSound(s.pos.x, s.pos.y, s.pos.z,
+                                PgSounds.WEAPON_SHELL_CLINK.get(), SoundSource.PLAYERS,
+                                s.isMag ? clinkVol * 1.25f : clinkVol, s.soundPitch, false);
+                        }
                         if (s.isMag) {
                             level.playLocalSound(s.pos.x, s.pos.y, s.pos.z,
                                 SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.PLAYERS,
-                                0.26f, 0.72f + RNG.nextFloat() * 0.10f, false);
+                                0.14f, 0.72f + RNG.nextFloat() * 0.10f, false);
                         }
                     }
                     s.bounces++;

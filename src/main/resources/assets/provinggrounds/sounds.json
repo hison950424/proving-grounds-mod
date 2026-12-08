@@ -114,7 +114,7 @@
     "sounds": [{ "name": "provinggrounds:weapon/hit_headshot", "volume": 0.90 }]
   },
   "weapon.shell_clink": {
-    "sounds": [{ "name": "provinggrounds:weapon/shell_clink", "volume": 0.55 }]
+    "sounds": [{ "name": "provinggrounds:weapon/shell_clink", "volume": 0.22 }]
   },
   "weapon.press_check": {
     "sounds": [{ "name": "provinggrounds:weapon/press_check", "volume": 0.72 }]
