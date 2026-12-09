@@ -39,7 +39,8 @@ public class V0525CombatPolishTest {
         JsonObject itemDef = JsonParser.parseString(
             Files.readString(RESOURCES.resolve("assets/provinggrounds/items/glock_17.json"))
         ).getAsJsonObject();
-        JsonObject rootModel = itemDef.getAsJsonObject("model");
+        // 外層依 weapon_id 分派長槍；Glock 的組合模型是 fallback
+        JsonObject rootModel = itemDef.getAsJsonObject("model").getAsJsonObject("fallback");
         assertEquals("minecraft:composite", rootModel.get("type").getAsString());
         JsonArray children = rootModel.getAsJsonArray("models");
         assertEquals(5, children.size(), "Composite should combine base slide + 4 attachment slots");

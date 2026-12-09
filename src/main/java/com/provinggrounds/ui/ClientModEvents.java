@@ -210,6 +210,7 @@ public final class ClientModEvents {
                 case "mk14_ebr" -> 0.5f;
                 case "mp5" -> 0.6f;
                 case "vector" -> 0.7f;
+                case "m416" -> 0.8f;        // 長槍模板：items/glock_17.json 的 0.75 門檻分派到 M416 組合模型
                 default -> -1.0f;
             };
         }
@@ -258,7 +259,14 @@ public final class ClientModEvents {
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
             String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
-            return "red_dot".equals(aid) ? 1.0f : 0.0f;
+            if (aid == null) return 0.0f;
+            return switch (aid) {          // Glock 只有 0.5 門檻（紅點）；長槍另有 2x／4x／8x
+                case "red_dot" -> 1.0f;
+                case "scope_2x" -> 2.0f;
+                case "scope_4x" -> 3.0f;
+                case "scope_8x" -> 4.0f;
+                default -> 0.0f;
+            };
         }
 
         @Override public MapCodec<MountedScopeProperty> type() { return MAP_CODEC; }

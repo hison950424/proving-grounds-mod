@@ -51,7 +51,8 @@ final class V051AudioModelLaserTest {
         try (Stream<Path> s = Files.list(RES.resolve("data/provinggrounds/weapons"))) {
             List<String> files = s.filter(p -> p.toString().endsWith(".json"))
                 .map(p -> p.getFileName().toString()).toList();
-            assertEquals(List.of("glock_17.json"), files, "v0.51.0 僅保留唯一示範武器 glock_17.json");
+            assertEquals(List.of("glock_17.json", "m416.json"), files.stream().sorted().toList(),
+                "Glock 17 示範武器＋長槍模板第一把 M416");
         }
 
         WeaponDefinition glock = GunDefinitionRegistry.parseWeaponJson("glock_17",

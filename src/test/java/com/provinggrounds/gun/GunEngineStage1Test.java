@@ -43,7 +43,7 @@ final class GunEngineStage1Test {
             }
         }
 
-        assertEquals(1, weapons.size());
+        assertEquals(2, weapons.size());   // glock_17＋m416（長槍模板第一把）
         assertTrue(attachments.size() >= 14);
 
         Set<WeaponCategory> coveredCats = EnumSet.noneOf(WeaponCategory.class);
@@ -59,6 +59,7 @@ final class GunEngineStage1Test {
             }
         }
         assertTrue(coveredCats.contains(WeaponCategory.PISTOL));
+        assertTrue(coveredCats.contains(WeaponCategory.AR));
 
         Set<AttachmentSlot> coveredSlots = EnumSet.noneOf(AttachmentSlot.class);
         for (AttachmentDefinition a : attachments.values()) coveredSlots.add(a.slot());

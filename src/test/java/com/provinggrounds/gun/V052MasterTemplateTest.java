@@ -743,6 +743,7 @@ class V052MasterTemplateTest {
         assertEquals(0.0, sbGuiRot.get(2).getAsDouble(), 0.5);
         JsonObject itemDispatch = JsonParser.parseString(
             Files.readString(RES.resolve("assets/provinggrounds/items/glock_17.json"))).getAsJsonObject();
-        assertEquals("minecraft:composite", itemDispatch.getAsJsonObject("model").get("type").getAsString());
+        assertEquals("minecraft:composite", itemDispatch.getAsJsonObject("model").getAsJsonObject("fallback").get("type").getAsString(),
+            "Glock 組合模型改為 weapon_id 分派的 fallback");
     }
 }

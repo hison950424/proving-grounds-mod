@@ -1,0 +1,364 @@
+{
+  "texture_size": [
+    512,
+    512
+  ],
+  "textures": {
+    "gun": "provinggrounds:item/m416",
+    "particle": "provinggrounds:item/m416"
+  },
+  "elements": [
+    {
+      "from": [
+        7.25,
+        0.55,
+        6.3
+      ],
+      "to": [
+        8.75,
+        2.0,
+        8.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.2,
+            4.2,
+            15.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "east": {
+          "uv": [
+            12.2,
+            4.2,
+            15.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "south": {
+          "uv": [
+            12.2,
+            4.2,
+            15.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "west": {
+          "uv": [
+            12.2,
+            4.2,
+            15.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "up": {
+          "uv": [
+            12.2,
+            4.2,
+            15.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "down": {
+          "uv": [
+            12.2,
+            4.2,
+            15.8,
+            7.8
+          ],
+          "texture": "#gun"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8.0,
+          4.3,
+          7.4
+        ],
+        "axis": "x",
+        "angle": 22.5
+      }
+    },
+    {
+      "from": [
+        7.18,
+        0.75,
+        7.1
+      ],
+      "to": [
+        8.82,
+        1.8,
+        8.1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.2,
+            4.2,
+            3.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "east": {
+          "uv": [
+            0.2,
+            4.2,
+            3.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "south": {
+          "uv": [
+            0.2,
+            4.2,
+            3.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "west": {
+          "uv": [
+            0.2,
+            4.2,
+            3.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "up": {
+          "uv": [
+            0.2,
+            4.2,
+            3.8,
+            7.8
+          ],
+          "texture": "#gun"
+        },
+        "down": {
+          "uv": [
+            0.2,
+            4.2,
+            3.8,
+            7.8
+          ],
+          "texture": "#gun"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8.0,
+          4.3,
+          7.4
+        ],
+        "axis": "x",
+        "angle": 22.5
+      }
+    },
+    {
+      "from": [
+        7.15,
+        0.2,
+        6.15
+      ],
+      "to": [
+        8.85,
+        0.6,
+        8.65
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.2,
+            0.2,
+            15.8,
+            3.8
+          ],
+          "texture": "#gun"
+        },
+        "east": {
+          "uv": [
+            12.2,
+            0.2,
+            15.8,
+            3.8
+          ],
+          "texture": "#gun"
+        },
+        "south": {
+          "uv": [
+            12.2,
+            0.2,
+            15.8,
+            3.8
+          ],
+          "texture": "#gun"
+        },
+        "west": {
+          "uv": [
+            12.2,
+            0.2,
+            15.8,
+            3.8
+          ],
+          "texture": "#gun"
+        },
+        "up": {
+          "uv": [
+            12.2,
+            0.2,
+            15.8,
+            3.8
+          ],
+          "texture": "#gun"
+        },
+        "down": {
+          "uv": [
+            12.2,
+            0.2,
+            15.8,
+            3.8
+          ],
+          "texture": "#gun"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8.0,
+          4.3,
+          7.4
+        ],
+        "axis": "x",
+        "angle": 22.5
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        1.2,
+        1.2
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        1.2,
+        1.2
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        -6.0,
+        3.616,
+        -4.147
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        6.0,
+        3.616,
+        -4.147
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "gui": {
+      "rotation": [
+        26,
+        225,
+        0
+      ],
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        0.5,
+        0
+      ],
+      "scale": [
+        0.48,
+        0.48,
+        0.48
+      ]
+    }
+  }
+}

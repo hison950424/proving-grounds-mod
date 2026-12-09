@@ -1,0 +1,144 @@
+{
+  "id": "m416",
+  "category": "AR",
+  "ammo_type": "heavy_ammo",
+  "base_damage": 4.4,
+  "headshot_multiplier": 1.6,
+  "pellet_count": 1,
+  "rpm": 700,
+  "fire_modes": [
+    "AUTO",
+    "SEMI"
+  ],
+  "magazine_size": 30,
+  "tactical_reload_ticks": 44,
+  "empty_reload_ticks": 56,
+  "ads_ticks": 5,
+  "muzzle_velocity": 9.0,
+  "gravity": 0.02,
+  "hip_spread": 2.6,
+  "ads_spread": 0.12,
+  "recoil_pitch": 1.1,
+  "recoil_yaw": 0.45,
+  "sockets": {
+    "muzzle_pos": [
+      0.0,
+      0.05,
+      -0.803
+    ],
+    "ejection_pos": [
+      0.0525,
+      0.0688,
+      0.055
+    ],
+    "ejection_vel": [
+      0.24,
+      0.16,
+      0.04
+    ],
+    "mag_well_pos": [
+      0.0,
+      -0.0675,
+      -0.02
+    ],
+    "slide_grip_pos": [
+      0.0,
+      0.115,
+      0.2275
+    ],
+    "slide_release_pos": [
+      -0.055,
+      0.015,
+      0.08
+    ],
+    "shoulder_pos": [
+      0.0,
+      0.0213,
+      0.7175
+    ],
+    "optic_mount_pos": [
+      0.0,
+      0.121,
+      0.06
+    ],
+    "ads_eye_offset": [
+      0.0,
+      0.1179,
+      -0.025
+    ],
+    "main_hand_grip": {
+      "preset": "PISTOL_GRIP",
+      "pos": [
+        0.0,
+        -0.1076,
+        0.2083
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        6.0
+      ]
+    },
+    "off_hand_hold": {
+      "preset": "RIFLE_HANDGUARD",
+      "pos": [
+        0.0,
+        -0.014,
+        -0.295
+      ],
+      "rot": [
+        8.0,
+        16.0,
+        20.0
+      ]
+    }
+  },
+  "animation_profile": {
+    "draw_ticks": 12,
+    "chamber_cycle_ticks": 14,
+    "bolt_cycle_ticks": 14,
+    "recoil_stiffness": 24.0,
+    "recoil_damping": 14.0,
+    "slide_back_z": 0.06,
+    "uses_slide_lock": false,
+    "requires_bolt_cycle": false,
+    "weight_factor": 1.35
+  },
+  "ballistics_profile": {
+    "air_drag": 0.995,
+    "canted_spread_multiplier": 0.75,
+    "tracer_color": "#FFD27A",
+    "tracer_length": 3.2,
+    "tracer_width": 0.028,
+    "heat_per_shot": 0.045,
+    "suppressed_heat_factor": 1.35,
+    "heat_cool_per_sec": 0.3,
+    "hip_cold_scale": 0.4,
+    "hip_max_scale": 2.2,
+    "recoil_per_shot": 0.14,
+    "recoil_cooldown_ms": 300,
+    "recoil_decay_per_sec": 2.4,
+    "ads_climb_cap_deg": 8.0
+  },
+  "allowed_attachments": {
+    "SCOPE": [
+      "red_dot",
+      "scope_2x",
+      "scope_4x",
+      "scope_8x"
+    ],
+    "MUZZLE": [
+      "suppressor",
+      "compensator"
+    ],
+    "GRIP": [
+      "laser_sight",
+      "vertical_grip",
+      "angled_grip"
+    ],
+    "MAGAZINE": [
+      "extended_mag"
+    ],
+    "STOCK": []
+  }
+}

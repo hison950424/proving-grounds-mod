@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（創造模式分類分頁）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（M416 第 1 批：長槍模板＋模型與數值）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）；本輪（創造分頁，第 4 節）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）；本輪（M416 第 1 批，第 4 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，340 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，345 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -33,14 +33,12 @@
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。
 - 切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
 - 道具與介面：配件紫黑方塊修正與背包立體模型（開發版截圖看過）、繩梯可打壞、滿血可用醫療包、創造模式拖曳刪除與特殊物品欄、下樓腳步聲、停用成就／教學彈窗、移除原版迷霧（`V067*`）。
-- 開鏡抬手臂（未實機看過）：`ProceduralBlendLayer` 的 `ADS_*_ARM_PITCH_DEG`／`YAW_DEG`＝右 14°／3°、左 18°／-16°（`V053`）。
-- 開火滑套（`ea75fca`、`V074`；未進遊戲看過）：`generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`，`SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
-- 重量限速（`3ed947d`、`V075`；未進遊戲看過）：`client/anim/WeightSlew` 槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s；開火後座、腰射脈衝、空中慣性不限。
+- 未實機看過：開鏡抬手臂 `ProceduralBlendLayer.ADS_*_ARM_*`（`V053`）；開火滑套 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`（`ea75fca`、`V074`，兩邊同改後重烘）；
+  重量限速 `client/anim/WeightSlew`（`3ed947d`、`V075`；槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s，開火後座等不限）。
 
 ### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`V076*`；**未進遊戲看過**）
 - 「按住開鏡」（預設右鍵＝`InputConstants.MOUSE_BUTTON_RIGHT`＝3）與「點一下開鏡」（預設未綁定），`ClientGunInput.pollAdsInput` 讀取。
-- 互斥：`ClientGunInput.enforceAdsKeyExclusivity`（規則 `gun/AdsKeyExclusivity`）剛改的保留、另一個清成未綁定；兩個同時有保留按住開鏡。
-- 點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
+- 互斥：`ClientGunInput.enforceAdsKeyExclusivity`（規則 `gun/AdsKeyExclusivity`）剛改的保留、另一個清成未綁定。點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
 - 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer`，`mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
 - 無邊框多 1 像素防閃爍（`c4085ee`、`V079`；未進遊戲看過）：`BorderlessWindowPolicy.target`＝高度 +1，避免被 Windows 當獨占全螢幕；單次套用閘門（`093a329`、`V078`）不變；仍強制所有人無邊框（使用者決定）。**待使用者實機確認載入畫面／主選單是否還閃**。
 
@@ -48,29 +46,29 @@
 - 模型（`generate_gun_models.py`，重烘所有槍械資產）：瞄具刪掉 `lens` 面片、atlas (2,2) 透明；4x／8x 筒身 `hollow()` 通透；瞄準點 `emissive=True` → `light_emission: 15`。
 - 分級（純邏輯 `gun/AdsOpticTier`）：FOV 倍率 > 0.75 只縮放；≤ 0.75（2x、4x、8x）開鏡進度 > 0.85 後淡入 `post_effect/ads_blur_{1,2,3}.json`＋`shaders/post/ads_peripheral_blur.fsh`（周邊高斯＋暗角，圓環內不變），
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
-- HUD：高倍鏡不再塗黑 225 遮罩，改畫細暗圓環；2x 中心紅點、4x 以上保留十字刻痕。客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開，關＝純縮放）。
+- HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
 
-### 創造模式分類分頁（本輪、`V082`；**只過建置與單元測試，未進遊戲看過**）
-- 六個分頁（註冊順序即顯示順序）：槍械（圖示 Glock 17，遊戲裡沒有 Glock 19）／配件（紅點）／彈藥（輕型彈藥）／醫療用品（CAR）／戰術道具（M67）／管理與建築（原「Proving Grounds」分頁）。
-- 自動歸類 `registry/PgCreativeCategory`：id 覆寫 `OVERRIDES` → 物品類別實作 `PgCreativeCategory.Marked` → 既有類別預設（槍＋近戰＝槍械、配件、彈藥、醫療包、管理工具／AI 分析儀＝管理）→ 方塊＝管理與建築、其餘＝戰術道具（投擲物、閃光盾、背包、護甲電池、降落傘、復活牌、103 種特殊道具）。只有傘衣模型 `parachute_canopy` 隱藏。
-- `PGBlocks.categoryTab` 掃描 `PGBlocks.ITEMS`＋`SpecialRegistry.ITEMS` 全部註冊項；槍依武器 JSON、配件依同槽位配件 JSON 各展開一個。分頁名稱在 `zh_tw`／`en_us` 的 `itemGroup.provinggrounds.*`。
-- 實際物品比需求少：沒有防彈衣／頭盔／繃帶／止痛藥／能量飲料／彈藥箱，也沒有獨立的步槍、狙擊槍（只有 glock_17 一把武器定義）。
-
-### 更早的輪次（細節見 git 提交）
-- 步態晃動與腳步聲同拍（`01a30db`、`V080`；`gun/GaitPhase`）、開鏡金屬喀噠聲（`e547f4e`、`V081`；`gun/AdsTickTrigger`，只本機播放），皆未進遊戲確認。
+### M416 第 1 批：長槍通用骨架模板＋模型與數值（本輪、`V083`；**只過建置與單元測試，未進遊戲看過**）
+- 使用者核准拆 4 批：①模板＋模型＋數值（本輪）②第一／三人稱動畫（先做樣本）③5.56 音效（先做樣本）④後座與全距離固定傷害手感。彈藥選 A：沿用**重型彈藥**。
+- 模板（`generate_gun_models.py`）：`LONG_GUN_ANCHORS` 六錨點＝`grip_core`／`handguard_bottom`／`stock_buttpad`／`optic_rail_seat`／`barrel_bore_dark`／`ejection_port`，
+  `compute_long_gun_sockets` 產生 JSON sockets（另加 `shoulder_pos`、`optic_mount_pos`，Java 尚未讀取），`build_mounted_long_gun_attachments` 把獨立配件縮放掛到錨點。新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
+- `build_m416`（71 元件，1 單位＝24.5mm，照門線 y=11.30）、`gunmetal` 深槍灰冷鋼貼圖（Glock 貼圖位元不變）；第一人稱縮放 0.80，`long_gun_display` 讓右手握把落在 Glock 握把同一畫面位置。
+- 物品：`items/glock_17.json` 外層改 `weapon_id` 分派（m416＝0.8 ≥ 0.75 門檻），Glock 原組合是 fallback；`mounted_scope` 屬性加 2x／4x／8x（2／3／4）。掛載：紅點、2x、4x、8x、消音器、制退器、垂直／斜握把、雷射、擴容彈匣（槍托配件不開放）。
+- `m416.json`：AR、重型彈藥、30 發、700 RPM、AUTO＋SEMI、傷害 4.4（暫定，第 4 批再調）。開火聲走類別預設（第 3 批換）。
+- **第一人稱目前是備援路徑**（沒有 `geo/m416`／`animations/m416`）：槍身＋程式手臂，左手用 `RIFLE_HANDGUARD` 預設，開鏡眼點只是換算、未對準；換彈／切槍沿用通用程式動作。第三人稱沒有長槍專用姿勢。
+- 連帶：`GunCompat.gunsOfType("rifle")` 現在會抽到 M416（武器模式、槍王之王等用到步槍的地方）。
+- 更早（細節見 git 提交）：步態同拍（`01a30db`、`V080`）、開鏡喀噠聲（`e547f4e`、`V081`）、創造分類分頁（`431fb2f`、`V082`；`registry/PgCreativeCategory`，六頁、方塊進管理與建築），皆未進遊戲確認。
 
 ## 5. 待修／待補（尚未處理）
-- 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
-- 第三人稱槍口火光／拋殼仍是眼睛固定偏移，不跟模型槍口；趴下沒有換彈手勢、身體離地約 0.1 格（`PRONE_Y`）。
+- 讀碼推斷：左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟彈匣走。第三人稱槍口火光／拋殼是眼睛固定偏移；趴下沒換彈手勢、離地約 0.1 格（`PRONE_Y`）。
 - 身法中模型朝向牆面，但伺服器部位判定用視角朝向（讀碼推斷）；其他地方呼叫 `adsProgress(別人)` 的行為沒查。
-- `mixin/CreativePickerMenuMixin` 沒有任何自動驗證證明有注入（`required=false`，失敗不報錯），要實機確認。
-- 創造模式「物品欄」分頁（主背包 27 格）沒有拖到刪除格的手勢。
+- `mixin/CreativePickerMenuMixin` 沒有自動驗證證明有注入（`required=false`），要實機確認；創造「物品欄」分頁沒有拖到刪除格的手勢。
 - 配件截圖缺三角握把，擴容彈匣被手擋住；背包無穿戴模型；護甲電池滿血規則未改；下樓腳步聲未處理半磚；「滑鏟」定案不新增；`inspect` 與握把近戰只能用 `/pganim` 看。
-- 設計備忘：拉栓武器（Bolt-Action）未來實作拉栓動畫時，需預留「開鏡拉栓（Scoped Bolt-Cycling：維持放大視角並微傾槍身拉栓、看彈著點）」與「腰射拉栓」雙狀態。目前拉栓（cycling）中只暫停開鏡。
+- 設計備忘：拉栓武器未來要有「開鏡拉栓（維持放大、微傾槍身、看彈著點）」與「腰射拉栓」雙狀態；目前拉栓中只暫停開鏡。
 - `CLAUDE.md`／`GEMINI.md` 仍寫 1.20.1 Forge 時期的環境與規則（例如禁止建置、版本更新要推主幹），與現況衝突。
 
 ## 6. 音效重製（開火第四版／換彈第五版，**等使用者實機試聽**；只過建置與單元測試）
-- **本輪：scipy＋pedalboard 管線**（Python 3.14.3；numpy 2.5.5、scipy 1.18.1、soundfile 0.14.0、pedalboard 0.9.26 已裝在本機）。
+- **scipy＋pedalboard 管線**（`308b58b`；Python 3.14.3；numpy 2.5.5、scipy 1.18.1、soundfile 0.14.0、pedalboard 0.9.26 已裝在本機）。
   `glock_acoustics.py` 有套件時 `glock19_fire` 主聲波走 `pb_impact`（Compressor -18dB 4:1 起音 4ms → Gain +5dB → Limiter -1dB），
   尾音改 `convolution_tail`＝乾聲前 60ms ⊛ 程式生成 IR `space_ir`（固定種子、不下載任何檔；`IR_DIFFUSE_GAIN=0.02`，調大會有哨音）。
   沒裝或加 `--stdlib` 退回舊配方。**只有 `glock19_fire.ogg` 音色變了（需試聽）**：尾音較長較亮（100～200ms -18.9dB，舊 -20.2）、
@@ -138,6 +136,8 @@
 道具與介面
 - [ ] 7 種配件逐一裝上：無紫黑方塊，腰射／開鏡／換彈位置合理。三種背包分得出等級。
 - [ ] 繩梯打 4 槍或近戰 2 下整條消失；射到梯上的人不扣梯子。三種醫療包滿血可讀條並消耗。
+- [ ] M416（第 1 批）：創造「槍械」頁有 M416、圖示是整把步槍；手持第一／三人稱槍身大小與位置合理、雙手不穿模（備援姿勢）；
+  全自動按住連射、切單發；10 種掛載配件位置正確不穿模；格洛克外觀與手感完全沒變。
 - [ ] 創造分類分頁：六個分頁名稱與圖示正確、順序為槍械→配件→彈藥→醫療→戰術→管理；每把槍與每個配件都在、看不到傘衣模型、沒有物品重複或消失。
 - [ ] 創造「物品欄」分頁：點特殊物品欄時讓滑鼠動一下也放得進；可取出、替換；重登後還在。
 - [ ] 創造清單／搜尋分頁：按住掃快捷欄再移進清單區一起刪；沒移進去不多刪；Shift 掃過會清掉、防具不受影響。

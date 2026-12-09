@@ -171,8 +171,10 @@ def where(cond, a, b):
 
 
 def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slide_rgb: tuple[int, int, int] = (122, 128, 136),
-                size: int = 128, od_two_tone: bool = False) -> np.ndarray:
-    """Create a crisp RGBA material atlas (128x128 or 512x512; 4x4 grid) with metallic, polymer & RTF stipple shading."""
+                size: int = 128, od_two_tone: bool = False, gunmetal: bool = False) -> np.ndarray:
+    """Create a crisp RGBA material atlas (128x128 or 512x512; 4x4 grid) with metallic, polymer & RTF stipple shading.
+    gunmetal=True：長槍用深槍灰冷鋼（沿用 OD 雙色的拉絲高光與銳利稜邊，但聚合物與顆粒全改中性深灰、機匣改冷鋼高光）。"""
+    metal = od_two_tone or gunmetal
     tile_px = size // 4
     noise = noise_values(sum(accent_rgb) + (777 if wood_grain else 13) + size, size * size)
     img = RgbaImage(size, size)
@@ -192,7 +194,7 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
 
             sr, sg, sb = slide_rgb
             n0 = noise[py * size + px] * 0.45
-            if od_two_tone:
+            if metal:
                 # 參考 TACZ 質感：冷色拉絲鋼滑套（高光帶＋亮稜邊＋底部 AO）對比霧面聚合物下槍身
                 row = noise[(py // max(1, int(sc // 4))) % size * size]            # 同一列同值＝順槍身方向的拉絲紋
                 brush = row * 1.5 + n0 * 0.35 + math.sin(ny * 5.3) * 1.2
@@ -218,9 +220,14 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
                 stud = (gx <= 1) & (gy <= 1)
                 crest = (gx == 0) & (gy == 0)
                 ao = where(ny <= 2.0, -10.0, where(ny >= 29.0, -16.0, 0.0))
-                r_s = where(stud, where(crest, 116.0, 96.0), 62.0) + n0 * 0.5 + ao
-                g_s = where(stud, where(crest, 111.0, 91.0), 59.0) + n0 * 0.5 + ao
-                b_s = where(stud, where(crest, 84.0, 68.0), 43.0) + n0 * 0.4 + ao
+                if gunmetal:          # 深灰橡膠握把顆粒
+                    r_s = where(stud, where(crest, 86.0, 66.0), 34.0) + n0 * 0.5 + ao
+                    g_s = r_s + 1.0
+                    b_s = r_s + 4.0
+                else:
+                    r_s = where(stud, where(crest, 116.0, 96.0), 62.0) + n0 * 0.5 + ao
+                    g_s = where(stud, where(crest, 111.0, 91.0), 59.0) + n0 * 0.5 + ao
+                    b_s = where(stud, where(crest, 84.0, 68.0), 43.0) + n0 * 0.4 + ao
                 put_tile(3, 0, r_s, g_s, b_s)
 
                 # (0,1) 深槍鋼槍管／槍口：圓柱雙高光
@@ -251,18 +258,25 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
                 put_tile(0, 1, 44 + spec + n0 * 0.7, 48 + spec + n0 * 0.7, 56 + spec + n0 * 0.7)
 
             # (1,1) Anodized black aluminum receiver + subtle seams
-            seam = where((abs(ny - 15.0) < 0.8) | (nx < 0.9) | (nx > 31.1), -9.0, 0.0)
-            riv = ((math.hypot(nx - 4.5, ny - 4.5) < 1.2) | (math.hypot(nx - 27.5, ny - 4.5) < 1.2)
-                   | (math.hypot(nx - 4.5, ny - 27.5) < 1.2) | (math.hypot(nx - 27.5, ny - 27.5) < 1.2))
-            rivet = where(riv, 20.0, 0.0)
-            put_tile(1, 1, 38 + seam + rivet + n0 * 0.7, 42 + seam + rivet + n0 * 0.7, 49 + seam + rivet + n0 * 0.7)
+            if gunmetal:
+                # 冷鋼機匣：順槍身拉絲＋上緣銳利高光帶＋下緣 AO，不畫鉚釘
+                row = noise[(py // max(1, int(sc // 4))) % size * size]
+                v = (row * 1.2 + n0 * 0.3 + 26.0 * math.exp(-((ny - 5.0) ** 2) / 5.0)
+                     + where(ny <= 0.9, 58.0, where(ny <= 1.8, 22.0, where(ny >= 30.4, -16.0, 0.0))) - ny * 0.30)
+                put_tile(1, 1, 50 + v, 53 + v, 60 + v)
+            else:
+                seam = where((abs(ny - 15.0) < 0.8) | (nx < 0.9) | (nx > 31.1), -9.0, 0.0)
+                riv = ((math.hypot(nx - 4.5, ny - 4.5) < 1.2) | (math.hypot(nx - 27.5, ny - 4.5) < 1.2)
+                       | (math.hypot(nx - 4.5, ny - 27.5) < 1.2) | (math.hypot(nx - 27.5, ny - 27.5) < 1.2))
+                rivet = where(riv, 20.0, 0.0)
+                put_tile(1, 1, 38 + seam + rivet + n0 * 0.7, 42 + seam + rivet + n0 * 0.7, 49 + seam + rivet + n0 * 0.7)
 
             # (2,1) Picatinny rail teeth
             tooth = where(math.floor(nx) % 8 <= 2, 18.0, -14.0)
             put_tile(2, 1, 34 + tooth, 37 + tooth, 43 + tooth)
 
             # (3,1) Brushed dark titanium chamber / steel
-            if od_two_tone:
+            if metal:
                 # 亮面拉絲鋼：倒角稜邊、退殼鉤、插銷與復進桿
                 row = noise[(py // max(1, int(sc // 4))) % size * size]
                 v = (row * 2.0 + n0 * 0.3 + 40.0 * math.exp(-((ny - 8.0) ** 2) / 16.0)
@@ -277,13 +291,16 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
             ar, ag, ab = accent_rgb
             if wood_grain:
                 grain = math.sin(ny * 0.45 + math.sin(nx * 0.2) * 1.6) * 16.0
-            elif od_two_tone:
+            elif metal:
                 # 霧面顆粒聚合物：只有細顆粒與上亮下暗的 AO，不打金屬高光
                 grain = n0 * 2.6 + math.sin(nx * 4.1) * math.sin(ny * 4.7) * 3.0 + 4.0 - ny * 0.42
             else:
                 grain = n0 * 0.9
-            a_bev = where((nx <= 1.2) | (nx >= 30.8) | (ny <= 1.2) | (ny >= 30.8), 11.0 if od_two_tone else 7.0, 0.0)
-            put_tile(0, 2, ar + grain + a_bev, ag + grain * (0.94 if od_two_tone else 0.78) + a_bev, ab + grain * (0.76 if od_two_tone else 0.58) + a_bev)
+            a_bev = where((nx <= 1.2) | (nx >= 30.8) | (ny <= 1.2) | (ny >= 30.8), 11.0 if metal else 7.0, 0.0)
+            if gunmetal:             # 中性深灰聚合物（不偏綠／偏黃）
+                put_tile(0, 2, ar + grain + a_bev, ag + grain + a_bev, ab + grain * 1.04 + a_bev)
+            else:
+                put_tile(0, 2, ar + grain + a_bev, ag + grain * (0.94 if od_two_tone else 0.78) + a_bev, ab + grain * (0.76 if od_two_tone else 0.58) + a_bev)
 
             # (1,2) Self-luminous #39FF14 Tritium green sight dot
             d_t = math.hypot(nx - 15.5, ny - 15.5)
@@ -311,7 +328,7 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
             put_tile(1, 3, 184 + cyl_c, 108 + cyl_c * 0.72, 68 + cyl_c * 0.48)
 
             # (2,3) Concave rifled bore / dark carbon (#101114 when od_two_tone else weave)
-            if od_two_tone:
+            if metal:
                 d_bore = math.hypot(nx - 15.5, ny - 15.5)
                 groove = where((d_bore < 11.0) & (((math.floor(math.atan2(ny - 15.5, nx - 15.5) * 6.0 / math.pi)) % 2) == 0), -5.0, 4.0)
                 put_tile(2, 3, 15 + groove, 16 + groove, 19 + groove)
@@ -680,6 +697,244 @@ def make_slide_back_specs(specs: list[dict], z_shift: float = 2.45) -> list[dict
             s["to"][2] = round(s["to"][2] + z_shift, 4)
             if "rotation" in s:
                 s["rotation"]["origin"][2] = round(s["rotation"]["origin"][2] + z_shift, 4)
+    return out
+
+
+# ── 長槍通用骨架模板（Long-Gun Template）───────────────────────────────────────────
+# 所有步槍／衝鋒槍／狙擊槍共用的六個錨點：每把長槍的模型只要把下列零件名稱放對，
+# compute_long_gun_sockets() 就能自動算出 JSON sockets，配件也依錨點掛載（mount_on_anchor）。
+# 座標慣例同 Glock：x=8 為中線、-z 朝槍口、+z 朝槍托；長槍模型 1 單位＝LONG_GUN_UNIT_MM 毫米。
+LONG_GUN_UNIT_MM = 24.5
+LONG_GUN_ANCHORS = {
+    "main_grip":   "grip_core",          # 右手握把（手掌中心）
+    "support":     "handguard_bottom",   # 左手前握護木（掌心托在護木下緣）
+    "shoulder":    "stock_buttpad",      # 槍托抵肩（後端面中心）
+    "optic_rail":  "optic_rail_seat",    # 頂部導軌瞄具座（導軌上緣）
+    "muzzle":      "barrel_bore_dark",   # 槍口火光點（膛口前端面中心）
+    "ejection":    "ejection_port",      # 右側拋殼口（開口外側中心）
+}
+# 每個錨點在零件包圍盒上取的位置：(x 取法, y 取法, z 取法)；min／max／mid
+LONG_GUN_ANCHOR_PICK = {
+    "main_grip":  ("mid", "mid", "mid"),
+    "support":    ("mid", "min", "mid"),
+    "shoulder":   ("mid", "mid", "max"),
+    "optic_rail": ("mid", "max", "mid"),
+    "muzzle":     ("mid", "mid", "min"),
+    "ejection":   ("max", "mid", "mid"),
+}
+# 第一人稱以 Glock 握把在畫面上的位置為基準：長槍的右手握把對到同一點，雙手手臂程式不用分槍種
+LONG_GUN_FP_SCALE = 0.80
+LONG_GUN_TP_SCALE = 0.55
+
+
+def element_anchor(spec: dict, pick=("mid", "mid", "mid")) -> list[float]:
+    """零件包圍盒上的錨點（含 MC 元素旋轉），Blockbench 0..16 座標。"""
+    f, t = spec["from"], spec["to"]
+    pt = []
+    for i, how in enumerate(pick):
+        pt.append(f[i] if how == "min" else t[i] if how == "max" else (f[i] + t[i]) * 0.5)
+    return rotate_point_mc(pt, spec.get("rotation"))
+
+
+def long_gun_anchor_points(specs: list[dict]) -> dict[str, list[float]]:
+    by_name = {s["name"]: s for s in specs}
+    missing = [part for part in LONG_GUN_ANCHORS.values() if part not in by_name]
+    assert not missing, f"長槍模板缺少錨點零件 {missing}"
+    return {key: [round(v, 4) for v in element_anchor(by_name[part], LONG_GUN_ANCHOR_PICK[key])]
+            for key, part in LONG_GUN_ANCHORS.items()}
+
+
+def mount_on_anchor(specs: list[dict], src_pt, dst_pt, scale: float, prefix: str) -> list[dict]:
+    """把配件零件以 src_pt 為基準等比縮放後平移到 dst_pt（旋轉角不變、旋轉中心一起換算）。"""
+    out = []
+    for sp in specs:
+        ns = copy.deepcopy(sp)
+        ns["name"] = f"{prefix}_{sp['name']}"
+        ns["group"] = prefix
+        ns["from"] = [round(dst_pt[i] + (sp["from"][i] - src_pt[i]) * scale, 4) for i in range(3)]
+        ns["to"] = [round(dst_pt[i] + (sp["to"][i] - src_pt[i]) * scale, 4) for i in range(3)]
+        if "rotation" in ns:
+            o = ns["rotation"]["origin"]
+            ns["rotation"]["origin"] = [round(dst_pt[i] + (o[i] - src_pt[i]) * scale, 4) for i in range(3)]
+        for a, b in zip(ns["from"], ns["to"]):
+            assert -16.0 <= a <= 32.0 and -16.0 <= b <= 32.0, f"Out of bounds {ns['name']}"
+        out.append(ns)
+    return out
+
+
+def build_m416():
+    """M416 全自動突擊步槍（依藍圖分件：消焰器槍管、四面魚骨護木、前後折疊照門、上下機匣、右側拋殼窗、
+    微彎 30 發彈匣、人體工學握把、HK 伸縮槍托）。1 單位＝24.5mm；全長約 31 單位（z -8.0 ~ 22.4）。
+    照門線在 y=11.30（前準星頂端與後照門視窗中心）。"""
+    e = []
+    R = ("x", 22.5)      # 彈匣下段往前彎
+    G = ("x", -22.5)     # 握把往後傾
+    # 1. 消焰器＋槍管
+    e.append(box("flash_hider", "barrel", [7.50, 8.50, -8.00], [8.50, 9.50, -6.50], "barrel",
+                 side_tiles={"east": "rail", "west": "rail", "up": "rail", "down": "rail"}))
+    e.append(box("barrel_bore_dark", "barrel", [7.76, 8.76, -8.06], [8.24, 9.24, -7.60], "carbon"))
+    e.append(box("flash_hider_ring", "barrel", [7.42, 8.42, -6.62], [8.58, 9.58, -6.18], "chamber"))
+    e.append(box("barrel", "barrel", [7.68, 8.68, -6.30], [8.32, 9.32, -2.20], "barrel"))
+    e.append(box("barrel_shoulder", "barrel", [7.60, 8.60, -2.40], [8.40, 9.40, -1.80], "chamber"))
+    # 2. 四面魚骨護木（上下左右導軌＋側面散熱槽）
+    e.append(box("handguard_core", "handguard", [7.00, 8.00, -1.80], [9.00, 10.00, 6.00], "receiver"))
+    e.append(box("handguard_cap", "handguard", [6.90, 7.90, -2.00], [9.10, 10.10, -1.60], "chamber"))
+    e.append(box("handguard_bottom", "handguard", [7.40, 7.72, -1.50], [8.60, 8.00, 5.70], "rail"))
+    e.append(box("handguard_rail_l", "handguard", [6.72, 8.60, -1.50], [7.00, 9.40, 5.70], "rail"))
+    e.append(box("handguard_rail_r", "handguard", [9.00, 8.60, -1.50], [9.28, 9.40, 5.70], "rail"))
+    for k, (z0, z1) in enumerate(((-1.0, 0.4), (0.9, 2.3), (2.8, 4.2))):
+        e.append(box(f"vent_l_{k}", "handguard", [6.96, 9.45, z0], [7.02, 9.80, z1], "carbon"))
+        e.append(box(f"vent_r_{k}", "handguard", [8.98, 9.45, z0], [9.04, 9.80, z1], "carbon"))
+    e.append(box("handguard_screw_l", "handguard", [6.92, 8.20, 5.10], [7.02, 8.50, 5.40], "chamber"))
+    e.append(box("handguard_screw_r", "handguard", [8.98, 8.20, 5.10], [9.08, 8.50, 5.40], "chamber"))
+    # 3. 連續頂部皮卡汀尼導軌（護木＋上機匣）；optic_rail_seat＝瞄具座錨點
+    e.append(box("top_rail", "rail", [7.40, 10.00, -1.80], [8.60, 10.35, 12.40], "rail"))
+    e.append(box("optic_rail_seat", "rail", [7.45, 10.35, 7.40], [8.55, 10.42, 11.00], "rail"))
+    for k in range(5):
+        z0 = -1.4 + k * 1.5
+        e.append(box(f"rail_lug_{k}", "rail", [7.32, 10.35, z0], [8.68, 10.48, z0 + 0.7], "rail"))
+    # 4. 前折疊照門（準星頂端 y=11.30）
+    e.append(box("front_sight_base", "sights", [7.45, 10.35, -1.45], [8.55, 10.75, -0.55], "poly"))
+    e.append(box("front_sight_ear_l", "sights", [7.45, 10.75, -1.25], [7.70, 11.55, -0.75], "poly"))
+    e.append(box("front_sight_ear_r", "sights", [8.30, 10.75, -1.25], [8.55, 11.55, -0.75], "poly"))
+    e.append(box("front_sight_post", "sights", [7.92, 10.75, -1.10], [8.08, 11.30, -0.90], "poly",
+                 side_tiles={"south": "tritium", "up": "tritium"}))
+    # 5. 上機匣（冷鋼）、倒角、拋殼窗、彈殼偏轉器、輔助推進器、拉機柄
+    e.append(box("upper_receiver", "receiver", [7.05, 8.75, 6.00], [8.95, 10.00, 12.60], "slide"))
+    e.append(box("upper_bevel_l", "receiver", [7.02, 9.70, 6.05], [7.40, 10.04, 12.55], "chamber", ("z", 45), [7.20, 9.88, 9.3]))
+    e.append(box("upper_bevel_r", "receiver", [8.60, 9.70, 6.05], [8.98, 10.04, 12.55], "chamber", ("z", -45), [8.80, 9.88, 9.3]))
+    e.append(box("ejection_port", "receiver", [8.95, 9.00, 8.20], [9.05, 9.75, 10.00], "carbon"))
+    e.append(box("dust_cover", "receiver", [8.95, 8.80, 8.10], [9.12, 9.00, 10.10], "chamber"))
+    e.append(box("brass_deflector", "receiver", [8.95, 9.05, 10.10], [9.40, 9.85, 10.80], "receiver", ("y", 22.5), [9.10, 9.45, 10.45]))
+    e.append(box("forward_assist", "receiver", [8.95, 9.55, 10.90], [9.42, 10.00, 11.70], "barrel"))
+    e.append(box("charging_handle", "receiver", [7.35, 9.95, 12.20], [8.65, 10.30, 12.90], "barrel"))
+    # 6. 後折疊照門（視窗中心 y=11.30）
+    e.append(box("rear_sight_base", "sights", [7.30, 10.35, 11.40], [8.70, 10.60, 12.30], "poly"))
+    e.append(box("rear_sight_ear_l", "sights", [7.30, 10.60, 11.55], [7.75, 11.70, 12.15], "poly"))
+    e.append(box("rear_sight_ear_r", "sights", [8.25, 10.60, 11.55], [8.70, 11.70, 12.15], "poly"))
+    e.append(box("rear_aperture_low", "sights", [7.75, 10.60, 11.70], [8.25, 11.10, 12.00], "poly"))
+    e.append(box("rear_aperture_top", "sights", [7.75, 11.50, 11.70], [8.25, 11.70, 12.00], "poly"))
+    # 7. 下機匣、彈匣井、操作件
+    e.append(box("lower_receiver", "receiver", [7.10, 7.55, 6.30], [8.90, 8.75, 12.40], "receiver"))
+    e.append(box("magwell", "receiver", [7.08, 6.65, 6.40], [8.92, 7.60, 8.80], "receiver"))
+    e.append(box("mag_release", "controls", [8.90, 7.90, 8.90], [9.10, 8.30, 9.40], "poly"))
+    e.append(box("bolt_catch", "controls", [6.90, 8.00, 9.20], [7.10, 8.60, 10.00], "poly"))
+    e.append(box("selector", "controls", [6.90, 8.00, 11.00], [7.10, 8.40, 11.60], "redmark"))
+    e.append(box("takedown_pin", "controls", [6.95, 8.15, 6.60], [9.05, 8.40, 6.90], "chamber"))
+    # 8. 護弓與扳機
+    e.append(box("guard_bottom", "trigger", [7.55, 6.85, 8.90], [8.45, 7.15, 11.00], "receiver"))
+    e.append(box("guard_front", "trigger", [7.55, 7.10, 8.90], [8.45, 7.55, 9.20], "receiver"))
+    e.append(box("trigger", "trigger", [7.88, 7.10, 9.80], [8.12, 7.60, 10.10], "barrel", G, [8.0, 7.5, 9.95]))
+    # 9. 微彎 30 發彈匣（上段直、下段前彎）
+    e.append(box("mag_upper", "magazine", [7.25, 4.20, 6.50], [8.75, 6.70, 8.70], "chamber"))
+    e.append(box("mag_lower", "magazine", [7.25, 1.95, 6.30], [8.75, 4.35, 8.50], "chamber", R, [8.0, 4.30, 7.40]))
+    e.append(box("mag_rib_l", "magazine", [7.18, 4.40, 7.10], [7.26, 6.50, 8.10], "barrel"))
+    e.append(box("mag_rib_r", "magazine", [8.74, 4.40, 7.10], [8.82, 6.50, 8.10], "barrel"))
+    e.append(box("mag_basepad", "magazine", [7.15, 1.60, 6.15], [8.85, 2.00, 8.65], "poly", R, [8.0, 4.30, 7.40]))
+    # 10. 人體工學握把（後傾 22.5°）
+    e.append(box("grip_core", "grip", [7.20, 3.80, 10.60], [8.80, 7.60, 12.40], "poly", G, [8.0, 7.5, 11.2]))
+    e.append(box("grip_stipple_l", "grip", [7.10, 4.30, 10.80], [7.22, 7.00, 12.20], "stipple", G, [8.0, 7.5, 11.2]))
+    e.append(box("grip_stipple_r", "grip", [8.78, 4.30, 10.80], [8.90, 7.00, 12.20], "stipple", G, [8.0, 7.5, 11.2]))
+    e.append(box("grip_cap", "grip", [7.15, 3.55, 10.50], [8.85, 3.85, 12.50], "poly", G, [8.0, 7.5, 11.2]))
+    e.append(box("grip_beaver", "grip", [7.25, 7.20, 12.00], [8.75, 7.70, 12.80], "poly"))
+    # 11. 緩衝管＋HK 伸縮槍托
+    e.append(box("castle_nut", "stock", [7.35, 8.45, 12.40], [8.65, 9.75, 12.90], "chamber"))
+    e.append(box("buffer_tube", "stock", [7.50, 8.60, 12.90], [8.50, 9.60, 20.00], "barrel"))
+    e.append(box("stock_body", "stock", [7.15, 7.60, 15.00], [8.85, 9.95, 21.60], "poly"))
+    e.append(box("stock_cheek", "stock", [7.30, 9.95, 16.00], [8.70, 10.40, 21.30], "poly"))
+    e.append(box("stock_toe", "stock", [7.25, 6.60, 18.00], [8.75, 7.60, 21.60], "poly"))
+    for k in range(3):
+        z0 = 16.2 + k * 0.6
+        e.append(box(f"stock_rib_{k}", "stock", [7.30, 6.95, z0], [8.70, 7.60, z0 + 0.32], "poly"))
+    e.append(box("stock_lever", "stock", [7.60, 7.25, 15.50], [8.40, 7.60, 16.60], "chamber"))
+    e.append(box("stock_buttpad", "stock", [7.05, 6.40, 21.55], [8.95, 10.45, 22.35], "stipple"))
+    return e
+
+
+def compute_long_gun_sockets(specs: list[dict], display: dict) -> dict:
+    """長槍六錨點 → 武器 JSON sockets（與 compute_auto_sockets 同格式，另加 shoulder_pos／optic_mount_pos）。"""
+    fp_scale = float(display["firstperson_righthand"]["scale"][0])
+    pts = long_gun_anchor_points(specs)
+    by_name = {s["name"]: s for s in specs}
+    local = lambda pt: bb_to_gun_local(pt, fp_scale)
+    grip = local(pts["main_grip"])
+    guard_bottom_y = local([8.0, by_name["guard_bottom"]["from"][1], 8.0])[1]
+    sight_y = by_name["front_sight_post"]["to"][1]            # 照門線
+    sight_local_y = local([8.0, sight_y, 8.0])[1]
+    return {
+        "muzzle_pos": local(pts["muzzle"]),
+        "ejection_pos": local(pts["ejection"]),
+        "ejection_vel": [0.24, 0.16, 0.04],
+        "mag_well_pos": local(element_anchor(by_name["magwell"], ("mid", "min", "mid"))),
+        "slide_grip_pos": local(element_anchor(by_name["charging_handle"], ("mid", "max", "mid"))),
+        "slide_release_pos": local(element_anchor(by_name["bolt_catch"], ("min", "mid", "mid"))),
+        "shoulder_pos": local(pts["shoulder"]),
+        "optic_mount_pos": local(pts["optic_rail"]),
+        # 同 Glock 的眼點換算比例（0.094 / 幾何照門高 0.1316），長槍改用照門線 y=11.30
+        "ads_eye_offset": [0.0, round(sight_local_y * (0.094 / 0.1316), 4), -0.025],
+        "main_hand_grip": {"preset": "PISTOL_GRIP", "pos": [grip[0], round(guard_bottom_y - 0.0501, 4), grip[2]], "rot": [0.0, 0.0, 6.0]},
+        "off_hand_hold": {"preset": "RIFLE_HANDGUARD", "pos": local(pts["support"]), "rot": [8.0, 16.0, 20.0]},
+    }
+
+
+def long_gun_display(specs: list[dict], fp_scale: float = LONG_GUN_FP_SCALE, tp_scale: float = LONG_GUN_TP_SCALE) -> dict:
+    """長槍顯示變換：第一人稱讓右手握把落在 Glock 握把同一個畫面位置（雙手程式共用）。"""
+    g_disp = WEAPONS_GLOCK_DISPLAY
+    g_scale = float(g_disp["firstperson_righthand"]["scale"][0])
+    g_trans = g_disp["firstperson_righthand"]["translation"]
+    g_grip = element_anchor({s["name"]: s for s in build_glock17()}["grip_core"])
+    m_grip = long_gun_anchor_points(specs)["main_grip"]
+    fp = tuple(round(g_trans[i] + g_scale * (g_grip[i] - 8.0) - fp_scale * (m_grip[i] - 8.0), 3) for i in range(3))
+    disp = gun_display(fp_trans=fp, fp_scale=fp_scale, tp_trans=(0.0, 1.2, 1.2), tp_scale=tp_scale,
+                       gui_scale=0.52, gui_trans=(0.0, 0.0, 0.0))
+    disp["ground"]["scale"] = [0.42, 0.42, 0.42]
+    disp["fixed"]["scale"] = [0.48, 0.48, 0.48]
+    return disp
+
+
+# 長槍掛載配件：(來源模型, 來源基準點函式, 目標錨點, 縮放)
+def build_mounted_long_gun_attachments(weapon_id: str, specs: list[dict]) -> dict[str, list[dict]]:
+    """把獨立配件模型依真實尺寸縮放後掛到長槍錨點；外框 Glock 用的另一套（build_mounted_glock_attachments）不動。"""
+    pts = long_gun_anchor_points(specs)
+    by_name = {s["name"]: s for s in specs}
+
+    def lo(sp_list, axis):
+        return min(min(s["from"][axis], s["to"][axis]) for s in sp_list)
+
+    def hi(sp_list, axis):
+        return max(max(s["from"][axis], s["to"][axis]) for s in sp_list)
+
+    def base_center(sp_list, y_how="min"):
+        return [8.0, lo(sp_list, 1) if y_how == "min" else hi(sp_list, 1), (lo(sp_list, 2) + hi(sp_list, 2)) * 0.5]
+
+    rail = pts["optic_rail"]
+    out = {}
+    # 瞄具：底座下緣貼導軌上緣、前後置中於瞄具座
+    for aid, builder, scale in (("red_dot", build_red_dot, 0.42), ("scope_2x", build_scope_2x, 0.46),
+                                ("scope_4x", build_scope_4x, 0.50), ("scope_8x", build_scope_8x, 0.52)):
+        sp = builder()
+        out[f"pg_mounted_{weapon_id}_{aid}"] = mount_on_anchor(sp, base_center(sp), rail, scale, f"mnt_{aid}")
+    # 槍口：後端貼消焰器前緣（配件中心軸＝槍管軸）
+    muzzle = pts["muzzle"]
+    for aid, builder, scale in (("suppressor", build_suppressor, 0.55), ("compensator", build_compensator, 0.36)):
+        sp = builder()
+        src = [8.0, (lo(sp, 1) + hi(sp, 1)) * 0.5, hi(sp, 2)]
+        out[f"pg_mounted_{weapon_id}_{aid}"] = mount_on_anchor(sp, src, [muzzle[0], muzzle[1], muzzle[2] + 1.20], scale, f"mnt_{aid}")
+    # 下掛：夾座上緣貼護木下導軌、位於護木前段（左手托的位置往前）
+    hg = by_name["handguard_bottom"]
+    under = [8.0, hg["from"][1], hg["from"][2] + 1.6]
+    for aid, builder, scale in (("vertical_grip", build_vertical_grip, 0.50), ("angled_grip", build_angled_grip, 0.50),
+                                ("laser_sight", build_laser_sight, 0.40)):
+        sp = builder()
+        out[f"pg_mounted_{weapon_id}_{aid}"] = mount_on_anchor(sp, base_center(sp, "max"), under, scale, f"mnt_{aid}")
+    # 擴容彈匣：接在原彈匣底板下方的加長段（同樣前彎 22.5°）
+    R = ("x", 22.5)
+    pivot = [8.0, 4.30, 7.40]
+    out[f"pg_mounted_{weapon_id}_extended_mag"] = [
+        box("mnt_ext_body", "magazine", [7.25, 0.55, 6.30], [8.75, 2.00, 8.50], "chamber", R, pivot),
+        box("mnt_ext_rib", "magazine", [7.18, 0.75, 7.10], [8.82, 1.80, 8.10], "barrel", R, pivot),
+        box("mnt_ext_pad", "magazine", [7.15, 0.20, 6.15], [8.85, 0.60, 8.65], "stipple", R, pivot),
+    ]
     return out
 
 
@@ -1340,8 +1595,13 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
     }
 
 
+WEAPONS_GLOCK_DISPLAY = gun_display(fp_trans=(-6.0, 3.92, -3.8), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))
+LONG_GUNS = ("m416",)          # 走長槍通用骨架模板（六錨點、長槍 sockets、長槍掛載配件）
+
 WEAPONS = {
-    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (46, 50, 58), gun_display(fp_trans=(-6.0, 3.92, -3.8), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
+    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (46, 50, 58), WEAPONS_GLOCK_DISPLAY),
+    # M416：深槍灰聚合物＋冷鋼機匣（gunmetal 材質）
+    "m416": ("m416", build_m416(), (60, 63, 68), False, (104, 110, 120), None),   # 顯示變換在檔尾補上
 }
 
 CATEGORY_ALIASES = {}
@@ -1371,7 +1631,9 @@ SLOT_DEFAULT_ATTACHMENTS = {
     "pg_stock":    "tactical_stock",
 }
 
-WEAPON_ID_ORDER = ["glock_17"]
+WEAPON_ID_ORDER = ["glock_17", "m416"]
+# 客戶端 provinggrounds:weapon_id 範圍屬性（ClientModEvents.WeaponIdProperty）：m416＝0.8，其餘（含 glock_17＝-1）走 Glock
+WEAPON_ID_DISPATCH = {"m416": 0.75}
 ATTACHMENT_ID_ORDER = sorted(ATTACHMENTS.keys()) # angled_grip=0..vertical_grip=13
 
 
@@ -1394,6 +1656,24 @@ def export_model_bundle(bb_name: str, model_names: list[str], specs: list[dict],
     MODELS_ITEM_DIR.mkdir(parents=True, exist_ok=True)
     for mname in model_names:
         (MODELS_ITEM_DIR / f"{mname}.json").write_text(json.dumps(mc_json, indent=2) + "\n", encoding="utf-8")
+
+
+def long_gun_item_model(wid: str) -> dict:
+    """長槍組合模型：槍身＋依 mounted_* 屬性疊上的配件（屬性值見 ClientModEvents.Mounted*Property）。"""
+    m = lambda name: {"type": "minecraft:model", "model": f"provinggrounds:item/{name}"}
+    layer = lambda prop, pairs: {
+        "type": "minecraft:range_dispatch",
+        "property": f"provinggrounds:{prop}",
+        "entries": [{"threshold": th, "model": m(f"pg_mounted_{wid}_{aid}")} for th, aid in pairs],
+        "fallback": {"type": "minecraft:empty"},
+    }
+    return {"type": "minecraft:composite", "models": [
+        m(WEAPONS[wid][0]),
+        layer("mounted_scope", [(0.5, "red_dot"), (1.5, "scope_2x"), (2.5, "scope_4x"), (3.5, "scope_8x")]),
+        layer("mounted_muzzle", [(0.5, "compensator"), (1.5, "suppressor")]),
+        layer("mounted_grip", [(0.5, "angled_grip"), (1.5, "laser_sight"), (2.5, "vertical_grip")]),
+        layer("mounted_magazine", [(0.5, "extended_mag")]),
+    ]}
 
 
 def write_items_dispatch() -> None:
@@ -1447,7 +1727,21 @@ def write_items_dispatch() -> None:
             ],
         }
     }
-    (ITEMS_DIR / "glock_17.json").write_text(json.dumps(glock_item, indent=2) + "\n", encoding="utf-8")
+    # 單一槍械物品 glock_17 依 gun_id 分派：長槍各自一套組合模型，其他（含 glock_17）沿用 Glock 組合
+    entries = [{"threshold": WEAPON_ID_DISPATCH[wid], "model": long_gun_item_model(wid)} for wid in LONG_GUNS]
+    dispatch_item = {"model": {
+        "type": "minecraft:range_dispatch",
+        "property": "provinggrounds:weapon_id",
+        "entries": entries,
+        "fallback": glock_item["model"],
+    }}
+    (ITEMS_DIR / "glock_17.json").write_text(json.dumps(dispatch_item, indent=2) + "\n", encoding="utf-8")
+    for wid in LONG_GUNS:
+        for mnt_name in build_mounted_long_gun_attachments(wid, WEAPONS[wid][1]):
+            (ITEMS_DIR / f"{mnt_name}.json").write_text(
+                json.dumps({"model": {"type": "minecraft:model", "model": f"provinggrounds:item/{mnt_name}"}}, indent=2) + "\n",
+                encoding="utf-8",
+            )
 
     # 1b. Companion 3D item models (magazines, 9mm round, hollow 9mm shell)
     for sub_id in ("glock_17_mag", "glock_17_mag_empty", "ammo_9mm", "shell_9mm"):
@@ -1495,10 +1789,15 @@ def main() -> None:
     # Export sole registered weapon: glock_17 (50-65 precision parts, 512x512 OD Green & Nitride Steel)
     for wid, (model_name, raw_specs, accent_rgb, wood, slide_rgb, disp) in WEAPONS.items():
         specs = pad_to_min_elements(raw_specs, 50)
-        assert 50 <= len(specs) <= 65, f"{wid} element count {len(specs)} not in 50..65"
-        atlas = build_atlas(accent_rgb, wood_grain=wood, slide_rgb=slide_rgb, size=512, od_two_tone=(wid == "glock_17"))
+        limit = 80 if wid in LONG_GUNS else 65      # 長槍零件多（護木散熱槽、導軌齒、前後照門），上限放寬到 80
+        assert 50 <= len(specs) <= limit, f"{wid} element count {len(specs)} not in 50..{limit}"
+        atlas = build_atlas(accent_rgb, wood_grain=wood, slide_rgb=slide_rgb, size=512, od_two_tone=(wid == "glock_17"),
+                            gunmetal=(wid in LONG_GUNS))
         png_bytes = write_png_rgba(TEXTURES_ITEM_DIR / f"{model_name}.png", atlas)
         export_model_bundle(wid, [model_name], specs, png_bytes, model_name, disp, write_bb=True, tex_size=512)
+        if wid in LONG_GUNS:
+            print(f"Exported weapon {wid:10s} -> {len(specs)} elements, 512x512 bbmodel + {model_name} (long-gun template)")
+            continue
         slide_back_specs = make_slide_back_specs(specs, z_shift=2.45)
         export_model_bundle(wid, [f"{model_name}_slide_back"], slide_back_specs, png_bytes, model_name, disp, write_bb=False, tex_size=512)
         print(f"Exported weapon {wid:10s} -> {len(specs)} elements, 512x512 bbmodel + {model_name} + {model_name}_slide_back")
@@ -1530,6 +1829,13 @@ def main() -> None:
     for mnt_name, mnt_specs in build_mounted_glock_attachments().items():
         export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", "glock_17", glock_disp, write_bb=False, tex_size=512)
         print(f"Exported mount  {mnt_name:22s} -> {len(mnt_specs)} elements")
+
+    # 長槍掛載配件：共用該槍的 512 貼圖與顯示變換
+    for wid in LONG_GUNS:
+        model_name, raw_specs, _acc, _wood, _srgb, disp = WEAPONS[wid]
+        for mnt_name, mnt_specs in build_mounted_long_gun_attachments(wid, raw_specs).items():
+            export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", model_name, disp, write_bb=False, tex_size=512)
+            print(f"Exported mount  {mnt_name:30s} -> {len(mnt_specs)} elements")
 
     write_items_dispatch()
     calibrate_weapon_sockets_from_geometry()
@@ -2654,7 +2960,7 @@ def calibrate_weapon_sockets_from_geometry() -> None:
         wpath = WEAPONS_DATA_DIR / f"{wid}.json"
         if not wpath.is_file():
             continue
-        auto = compute_auto_sockets(raw_specs, disp)
+        auto = compute_long_gun_sockets(raw_specs, disp) if wid in LONG_GUNS else compute_auto_sockets(raw_specs, disp)
         wdata = json.loads(wpath.read_text(encoding="utf-8"))
         sockets = wdata.get("sockets", {})
         sockets.update(auto)
@@ -2663,6 +2969,10 @@ def calibrate_weapon_sockets_from_geometry() -> None:
         wpath.write_text(json.dumps(wdata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Auto-calibrated {wid} sockets -> muzzle={auto['muzzle_pos']}, eject={auto['ejection_pos']}, grip={auto['main_hand_grip']['pos']}, magwell={auto['mag_well_pos']}, slideGrip={auto['slide_grip_pos']}")
 
+
+# 長槍顯示變換依 Glock 握把畫面位置換算，要等 rotate_point_mc 等函式定義完才能算
+for _wid in LONG_GUNS:
+    WEAPONS[_wid] = (*WEAPONS[_wid][:5], long_gun_display(WEAPONS[_wid][1]))
 
 if __name__ == "__main__":
     main()
