@@ -50,20 +50,21 @@ public final class PgDataComponents {
         int cycleRemaining,
         int cycleTotal,
         float barrelHeat,
-        long lastHeatMs
+        long lastHeatMs,
+        boolean unloading
     ) {
-        public static final GunState EMPTY = new GunState("", 0, "", 0, 0, false, Map.of(), true, false, false, 0, 0, 0.0f, 0L);
+        public static final GunState EMPTY = new GunState("", 0, "", 0, 0, false, Map.of(), true, false, false, 0, 0, 0.0f, 0L, false);
 
         public GunState(String gunId, int ammo, String fireMode, int reloadRemaining, int reloadTotal,
                         boolean emptyReload, Map<String, String> attachments) {
             this(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, true,
-                ammo > 0, false, 0, 0, 0.0f, 0L);
+                ammo > 0, false, 0, 0, 0.0f, 0L, false);
         }
 
         public GunState(String gunId, int ammo, String fireMode, int reloadRemaining, int reloadTotal,
                         boolean emptyReload, Map<String, String> attachments, boolean laserEnabled) {
             this(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                ammo > 0, false, 0, 0, 0.0f, 0L);
+                ammo > 0, false, 0, 0, 0.0f, 0L, false);
         }
 
         public GunState {
@@ -97,7 +98,8 @@ public final class PgDataComponents {
             Codec.INT.optionalFieldOf("cycle_remaining", 0).forGetter(GunState::cycleRemaining),
             Codec.INT.optionalFieldOf("cycle_total", 0).forGetter(GunState::cycleTotal),
             Codec.FLOAT.optionalFieldOf("barrel_heat", 0.0f).forGetter(GunState::barrelHeat),
-            Codec.LONG.optionalFieldOf("last_heat_ms", 0L).forGetter(GunState::lastHeatMs)
+            Codec.LONG.optionalFieldOf("last_heat_ms", 0L).forGetter(GunState::lastHeatMs),
+            Codec.BOOL.optionalFieldOf("unloading", false).forGetter(GunState::unloading)
         ).apply(inst, GunState::new));
 
         public static final StreamCodec<ByteBuf, GunState> STREAM_CODEC = new StreamCodec<>() {
@@ -120,8 +122,9 @@ public final class PgDataComponents {
                 int cycleTotal = ByteBufCodecs.VAR_INT.decode(buf);
                 float barrelHeat = ByteBufCodecs.FLOAT.decode(buf);
                 long lastHeatMs = ByteBufCodecs.VAR_LONG.decode(buf);
+                boolean unloading = ByteBufCodecs.BOOL.decode(buf);
                 return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                    chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                    chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
             }
 
             @Override
@@ -140,39 +143,46 @@ public final class PgDataComponents {
                 ByteBufCodecs.VAR_INT.encode(buf, val.cycleTotal());
                 ByteBufCodecs.FLOAT.encode(buf, val.barrelHeat());
                 ByteBufCodecs.VAR_LONG.encode(buf, val.lastHeatMs());
+                ByteBufCodecs.BOOL.encode(buf, val.unloading());
             }
         };
 
         public GunState withGunId(String id) {
             return new GunState(id, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withAmmo(int count) {
             return new GunState(gunId, count, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered && count > 0, needsBoltCycle && count > 0, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered && count > 0, needsBoltCycle && count > 0, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withAmmoPreserveChamber(int count) {
             return new GunState(gunId, count, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withFireMode(String mode) {
             return new GunState(gunId, ammo, mode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withReload(int remaining, int total, boolean empty) {
             if (remaining <= 0) return withoutReload();
             return new GunState(gunId, ammo, fireMode, remaining, Math.max(remaining, total), empty, attachments, laserEnabled,
-                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs, unloading);
+        }
+
+        /** 開始退彈：沿用換彈倒數；rack＝膛內有彈、需要拉滑套退出（存在 emptyReload 欄位）。 */
+        public GunState withUnload(int remaining, int total, boolean rack) {
+            return new GunState(gunId, ammo, fireMode, remaining, Math.max(remaining, total), rack, attachments, laserEnabled,
+                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs, true);
         }
 
         public GunState withoutReload() {
-            if (reloadRemaining == 0 && reloadTotal == 0 && !emptyReload) return this;
+            if (reloadRemaining == 0 && reloadTotal == 0 && !emptyReload && !unloading) return this;
             return new GunState(gunId, ammo, fireMode, 0, 0, false, attachments, laserEnabled,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, false);
         }
 
         public GunState withAttachment(AttachmentSlot slot, @Nullable String attachmentId) {
@@ -188,13 +198,13 @@ public final class PgDataComponents {
                 }
             }
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, next, nextLaser,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withLaserEnabled(boolean enabled) {
             if (laserEnabled == enabled) return this;
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, enabled,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState toggleLaser() {
@@ -203,29 +213,29 @@ public final class PgDataComponents {
 
         public GunState withChambered(boolean ch) {
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                ch && ammo > 0, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                ch && ammo > 0, needsBoltCycle, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withNeedsBoltCycle(boolean bolt) {
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, bolt && ammo > 0, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs);
+                chambered, bolt && ammo > 0, cycleRemaining, cycleTotal, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withCycle(int remaining, int total) {
             if (remaining <= 0) return withoutCycle();
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, needsBoltCycle, remaining, Math.max(remaining, total), barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, remaining, Math.max(remaining, total), barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withoutCycle() {
             if (cycleRemaining == 0 && cycleTotal == 0) return this;
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs);
+                chambered, needsBoltCycle, 0, 0, barrelHeat, lastHeatMs, unloading);
         }
 
         public GunState withHeat(float heat, long nowMs) {
             return new GunState(gunId, ammo, fireMode, reloadRemaining, reloadTotal, emptyReload, attachments, laserEnabled,
-                chambered, needsBoltCycle, cycleRemaining, cycleTotal, heat, nowMs);
+                chambered, needsBoltCycle, cycleRemaining, cycleTotal, heat, nowMs, unloading);
         }
 
         public boolean isReadyToFire() {
@@ -235,6 +245,23 @@ public final class PgDataComponents {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GunState>> GUN_STATE =
         COMPONENTS.registerComponentType("gun_state", b -> b.persistent(GunState.CODEC).networkSynchronized(GunState.STREAM_CODEC));
+
+    /** 後座力累積（0～1）與最後一發的遊戲刻；每把槍獨立，見 gun/RecoilAccumulation。 */
+    public record RecoilHeat(float value, long lastShotTick) {
+        public static final Codec<RecoilHeat> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+            Codec.FLOAT.fieldOf("value").forGetter(RecoilHeat::value),
+            Codec.LONG.fieldOf("last_shot_tick").forGetter(RecoilHeat::lastShotTick)
+        ).apply(inst, RecoilHeat::new));
+
+        public static final StreamCodec<ByteBuf, RecoilHeat> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.FLOAT, RecoilHeat::value,
+            ByteBufCodecs.VAR_LONG, RecoilHeat::lastShotTick,
+            RecoilHeat::new
+        );
+    }
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<RecoilHeat>> RECOIL_HEAT =
+        COMPONENTS.registerComponentType("recoil_heat", b -> b.persistent(RecoilHeat.CODEC).networkSynchronized(RecoilHeat.STREAM_CODEC));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> ATTACHMENT_ITEM_ID =
         COMPONENTS.registerComponentType("attachment_item_id", b -> b.persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8));

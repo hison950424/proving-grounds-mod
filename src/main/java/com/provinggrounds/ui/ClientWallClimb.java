@@ -39,8 +39,9 @@ import org.joml.Vector3f;
 /**
  * 檔案: ClientWallClimb.java
  * 目的: 客戶端「窺探（AT-01）／攀爬（AT-02）／貼牆滑行（AT-03）」輸入偵測、第一人稱雙手動畫與切槍／切刀控制（只在客戶端）：
- *   1. 窺探／攀爬：跳躍離地且未處於飛撲／自由落體鎖定時，按空白鍵偵測前方 θ <= 45° 內牆緣；若 θ 落於 45°～75° 則自動降級轉為貼牆滑行。
- *   2. 貼牆滑行：滯空下降貼近 >= 3.5 格實心牆面（θ <= 75°）或斜角可攀爬牆體時自動觸發，過程遇牆頂開口自動轉窺探／攀爬（AY-02）。
+ *   1. 三段式：第 1 下跳躍只起跳；滯空中「放開再按」第 2 下才抓牆（高牆→牆緣窺探，低矮障礙→直接跨翻）；
+ *      窺探中第 3 下（或 W+Space）翻越上牆。大廳與大逃殺規則相同；地面按住空白鍵只會連跳。
+ *   2. 貼牆滑行：第 2 下跳躍時構不到牆緣、貼近 >= 3.5 格實心牆面或斜角牆體時觸發，遇牆頂開口自動轉窺探／攀爬（AY-02）。
  *   3. 三者期間均限制水平視角在面朝牆面中心 ±90.0°（180° 廣角），窺探與滑行最多 100 ticks (5.0 秒) 後進入自由落體鎖。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -66,13 +67,13 @@ public final class ClientWallClimb {
             var lobby = com.provinggrounds.client.ClientLobbyData.get();
             return lobby != null && lobby.inLobby();
         });
-        // v0.52.14：全非創造模式皆允許「邊緣探頭」（包含大逃殺 2+ 格高牆先探頭再主動 W+Space 翻越）
+        // v0.52.14：全非創造模式皆允許「邊緣探頭」（大廳／大逃殺高牆先探頭，再按一次跳躍翻越）
         WallClimb.setClientPeekAllowed(p -> !p.isCreative());
     }
 
     private static boolean jumpWas;
-    private static boolean wasOnGround = true;
-    private static boolean jumpHeldFromGroundTakeoff;
+    private static final com.provinggrounds.core.WallMovementMath.AirJumpPress AIR_JUMP =
+        new com.provinggrounds.core.WallMovementMath.AirJumpPress();
     private static final com.provinggrounds.core.WallMovementMath.WallInputGate WALL_INPUT_GATE =
         new com.provinggrounds.core.WallMovementMath.WallInputGate();
     private ClientWallClimb() {}
@@ -99,27 +100,18 @@ public final class ClientWallClimb {
 
         var in = event.getInput();
         WallClimb.clearFreeFallIfLanded(p);
-        if (p.onGround()) {
-            jumpHeldFromGroundTakeoff = jumpDown || jumpPressed;
-            wasOnGround = true;
-        } else {
-            if (wasOnGround && jumpDown) {
-                jumpHeldFromGroundTakeoff = true;
-            }
-            wasOnGround = false;
-            if (!jumpDown) {
-                jumpHeldFromGroundTakeoff = false;
-            }
-        }
+        boolean grabArmed = AIR_JUMP.step(p.onGround(), jumpDown);
         if (jumpPressed) {
             WallClimb.clearPostClimbCrouch(p);
         }
 
         // [AY-04] / [AY-05] / [AY-06] / v0.52.14 明確輸入分離：
         // - 貼牆滑行：WASD + 新 Space = 蹬牆跳（含衰減 1.0/0.75/0.55）；靠牆緣按 Space = 邊緣探頭；無牆緣單按 Space = 鬆手墜落
-        // - 邊緣探頭：W + 新 Space = 完整翻越攀爬（Mantle）；A/S/D + 新 Space = 蹬牆跳；單按 Space 或 S = 退離鬆手
+        // - 邊緣探頭：W + 新 Space = 翻越攀爬（Mantle）；A/D/S + 新 Space = 蹬牆跳；單按 Space = 鬆手下落
+        //   單按方向鍵（含 S）不會鬆手
         int activeKind = WallClimb.clientActiveKind(p.getId());
         if (activeKind >= 0) {
+            AIR_JUMP.consume(); // 身法中的按鍵交給 WALL_INPUT_GATE，離牆後要重新按一次才能再抓
             WallClimb.clampLocalPlayerToCone(p, WallClimb.climbBaseYaw(p));
             int risingMask = WALL_INPUT_GATE.step(true, activeKind, nowMask);
             float fwd = (forwardDown ? 1.0f : 0.0f) - (backDown ? 1.0f : 0.0f);
@@ -127,8 +119,19 @@ public final class ClientWallClimb {
             boolean hasMoveInput = forwardDown || backDown || leftDown || rightDown;
 
             if (activeKind == WallClimb.KIND_PEEK) {
-                if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0) {
-                    if (forwardDown) {
+                var action = com.provinggrounds.core.WallMovementMath.resolvePeekInput(
+                    (risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0,
+                    forwardDown, backDown, leftDown, rightDown,
+                    com.provinggrounds.core.WallMovementMath.isPeekSideLook(p.getYRot(), WallClimb.climbBaseYaw(p)));
+                switch (action) {
+                    case WALL_JUMP -> { // S＋跳＝往身後蹬；A/D＋跳往兩側；側看＋W＋跳往視線前方
+                        if (triggerWallJump(p, strafe, fwd)) {
+                            WALL_INPUT_GATE.reset(nowMask);
+                            PgClientCompat.clearMovement(in, true, false, true);
+                            return;
+                        }
+                    }
+                    case MANTLE -> {
                         WallClimb.ClimbTarget mantle = WallClimb.findBrMantleTarget(p);
                         if (mantle != null && mantle.kind() != WallClimb.KIND_PEEK) {
                             WallClimb.startClientLocal(p, mantle);
@@ -138,21 +141,14 @@ public final class ClientWallClimb {
                             PgClientCompat.clearMovement(in, true, false, true);
                             return;
                         }
-                    } else if (hasMoveInput) {
-                        if (triggerWallJump(p, strafe, fwd)) {
+                    }
+                    case DROP -> {
+                        if (WallClimb.dropClientLocal(p)) {
+                            PGNetwork.sendToServer(WallClimbPacket.drop());
                             WALL_INPUT_GATE.reset(nowMask);
-                            PgClientCompat.clearMovement(in, true, false, true);
-                            return;
                         }
-                    } else if (WallClimb.dropClientLocal(p)) {
-                        PGNetwork.sendToServer(WallClimbPacket.drop());
-                        WALL_INPUT_GATE.reset(nowMask);
                     }
-                } else if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S) != 0) {
-                    if (WallClimb.dropClientLocal(p)) {
-                        PGNetwork.sendToServer(WallClimbPacket.drop());
-                        WALL_INPUT_GATE.reset(nowMask);
-                    }
+                    case HOLD -> { }
                 }
             } else if ((risingMask & com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_SPACE) != 0) {
                 if (hasMoveInput) {
@@ -194,53 +190,26 @@ public final class ClientWallClimb {
         if (com.provinggrounds.client.ClientDiveData.diving()) return;
         if (ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID())) return;
 
-        // <= 1.55m 低矮障礙（窗台／矮箱）：起跳後搭配前後移動或按跳躍維持流暢直接跨翻
-        if (jumpPressed || (forwardDown && jumpDown)) {
-            WallClimb.ClimbTarget lowClimb = WallClimb.findClimbTarget(p);
-            if (lowClimb != null) {
-                PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
-                WallClimb.startClientLocal(p, lowClimb);
-                WALL_INPUT_GATE.step(true, lowClimb.kind(), nowMask);
-                PgClientGunOps.cancelForClimb(p);
-                PGNetwork.sendToServer(new WallClimbPacket(lowClimb.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
-                return;
-            }
-        }
+        // 抓牆只在「滯空中放開後再按」的第 2 下跳躍之後（地面起跳的那一下永遠不算）
+        if (!grabArmed) return;
+        WallClimb.ClimbTarget target = WallClimb.findClimbTarget(p);     // 低矮障礙直接跨翻
+        if (target == null) target = WallClimb.findPeekTarget(p);        // 高牆先牆緣窺探
+        if (target == null) target = WallClimb.findWallSlideTarget(p);   // 構不到牆緣才貼牆滑行
+        if (target == null) target = WallClimb.findObliqueSlideTarget(p);
+        if (target == null) return;
 
-        // v0.52.14：「第 1 下起跳（從地面起跳）」嚴禁觸發貼牆滑行；必須在滯空後重新按下／按住跳躍才啟動貼牆或窺探
-        if (shouldTriggerWallSlide(p.onGround(), jumpDown, jumpHeldFromGroundTakeoff)) {
-            if (jumpPressed) {
-                WallClimb.ClimbTarget target = WallClimb.findWallSlideTarget(p);
-                if (target == null) target = WallClimb.findObliqueSlideTarget(p);
-                if (target == null) target = WallClimb.findPeekTarget(p);
-                if (target != null) {
-                    PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
-                    WallClimb.startClientLocal(p, target);
-                    WALL_INPUT_GATE.step(true, target.kind(), nowMask);
-                    PgClientGunOps.cancelForClimb(p);
-                    if (target.kind() == WallClimb.KIND_SLIDE) {
-                        PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
-                    } else {
-                        PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
-                    }
-                }
-                return;
-            }
-            WallClimb.ClimbTarget slideTarget = WallClimb.findWallSlideTarget(p);
-            if (slideTarget != null) {
-                PgClientCompat.clearMovement(in, true, false, true);
-                WallClimb.startClientLocal(p, slideTarget);
-                WALL_INPUT_GATE.step(true, slideTarget.kind(), nowMask);
-                PgClientGunOps.cancelForClimb(p);
-                PGNetwork.sendToServer(WallClimbPacket.slide(slideTarget.wallPos(), p.getYRot()));
-                return;
-            }
+        AIR_JUMP.consume();
+        PgClientCompat.withActions(in, false, in.keyPresses.shift(), in.keyPresses.sprint());
+        WallClimb.startClientLocal(p, target);
+        WALL_INPUT_GATE.step(true, target.kind(), nowMask);
+        PgClientGunOps.cancelForClimb(p);
+        if (target.kind() == WallClimb.KIND_SLIDE) {
+            PGNetwork.sendToServer(WallClimbPacket.slide(target.wallPos(), p.getYRot()));
+        } else if (target.kind() == WallClimb.KIND_PEEK) {
+            PGNetwork.sendToServer(WallClimbPacket.peek(target.wallPos(), p.getYRot()));
+        } else {
+            PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
         }
-    }
-
-    /** 貼牆滑行僅於滯空（!onGround）、按住跳躍鍵且非地面第一跳按鍵延續時觸發。 */
-    public static boolean shouldTriggerWallSlide(boolean onGround, boolean jumpDown, boolean jumpHeldFromGroundTakeoff) {
-        return com.provinggrounds.core.WallMovementMath.canAttemptAirborneWallSlide(onGround, jumpDown, jumpHeldFromGroundTakeoff);
     }
 
     /** AT-04：依當前 LookYaw 與方向鍵輸入觸發蹬牆跳（雙端同步、不設自由落體鎖）。 */
@@ -266,11 +235,25 @@ public final class ClientWallClimb {
         LocalPlayer p = mc.player;
         if (p == null) return;
         int armLight = ClientGunAnim.resolveEyeAirPackedLight(p, event.getPackedLight());
+        ClientGunAnim.tick(p);
+        if (ClientGunAnim.isHolstering()) return; // 讓槍械管線畫快速收槍
+        if (ClientGunAnim.HAND_RETRACT.active()) { // 飛撲收尾：雙手沉出畫面後才抬槍
+            event.setCanceled(true);
+            if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
+                renderRetractArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight);
+            }
+            return;
+        }
         if (!WallClimb.isClientClimbing(p.getId())) {
             if (WallClimb.isJumpPushing(p)) {
                 event.setCanceled(true);
                 if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
                     renderWallJumpArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight, event.getPartialTick());
+                }
+            } else if (ClientGunAnim.isGunStowedForManeuver()) { // 戰術飛撲與落地收尾
+                event.setCanceled(true);
+                if (event.getHand() == InteractionHand.MAIN_HAND && !p.isInvisible()) {
+                    renderDiveArms(p, event.getPoseStack(), event.getSubmitNodeCollector(), armLight, event.getPartialTick());
                 }
             }
             return;
@@ -291,7 +274,7 @@ public final class ClientWallClimb {
         }
 
         float pt = event.getPartialTick();
-        if (!WallClimb.isHandsStowed(p, pt)) {
+        if (!WallClimb.isHandsStowed(p, pt) && !ClientGunAnim.isGunStowedForManeuver()) {
             float stow = WallClimb.stowProgress(p, pt);
             if (stow > 0.0f) {
                 event.getPoseStack().translate(0.0, -stow * 0.85, 0.0);
@@ -305,33 +288,52 @@ public final class ClientWallClimb {
             WallClimb.progress(p, pt), WallClimb.kind(p));
     }
 
-    // 第一人稱手臂關鍵格（鏡頭座標：+X 右、+Y 上、-Z 前；以右手寫，左手鏡射）：{手掌 x,y,z, 手臂後段指向點 x,y,z}
-    private static final float[] KEY_T = { 0.00f, 0.30f, 0.45f, 0.80f, 1.00f };
-    private static final float[][] KEY_ARM = {
-        { 0.38f, -0.75f, -0.55f, 0.55f, -1.25f, -0.10f }, // 畫面下方
-        { 0.30f, -0.08f, -0.95f, 0.48f, -0.60f, -0.35f }, // 往前伸出去
-        { 0.30f, -0.18f, -0.90f, 0.48f, -0.60f, -0.33f }, // 手掌按上牆頂
-        { 0.30f, -0.42f, -0.68f, 0.52f, -0.22f, -0.12f }, // 往下施力：手肘抬到手掌上方後側
-        { 0.36f, -0.80f, -0.55f, 0.55f, -0.75f, -0.05f }, // 收手
-    };
-    private static final float[] PEEK_LOW  = { 0.40f, -0.80f, -0.55f, 0.55f, -1.20f, -0.10f };
-    private static final float[] PEEK_HOLD = { 0.32f, -0.30f, -0.85f, 0.52f, -0.68f, -0.28f };
-
     /** AT-01 窺探：雙手從下方往前伸出去撐住牆頂，之後只留很小的呼吸起伏。 */
     private static void renderPeekArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
-        float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / WallClimb.PEEK_RISE_TICKS);
-        float[] k = mix(PEEK_LOW, PEEK_HOLD, in);
+        float rise = (WallClimb.clientClimbTick(p.getId()) + pt - holsterDelayTicks(p, pt)) / WallClimb.PEEK_RISE_TICKS;
+        float in = smooth(rise);
+        float[] k = ClimbArmPose.peek(rise);
         float breath = Mth.sin((p.tickCount + pt) * 0.12f) * 0.008f * in;
         drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, breath);
         drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, breath);
     }
 
+    /** 這段身法起手時還在收槍的 tick 數：手臂等槍收完才舉起。 */
+    private static float holsterDelayTicks(LocalPlayer p, float pt) {
+        float elapsed = ClientGunAnim.maneuverElapsedSec();
+        if (elapsed < 0.0f || !ClientGunAnim.isGunStowedForManeuver()) return 0.0f;
+        float startedAt = elapsed - (WallClimb.clientClimbTick(p.getId()) + pt) / 20.0f;
+        return Math.max(0.0f, com.provinggrounds.gun.WeaponHandling.HOLSTER_CLIP_SEC - startedAt) * 20.0f;
+    }
+
+    /** 戰術飛撲：滯空雙手前撲，落地後下壓撐地。 */
+    private static void renderDiveArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
+        float rise = (ClientGunAnim.maneuverElapsedSec() - com.provinggrounds.gun.WeaponHandling.HOLSTER_CLIP_SEC) / 0.12f;
+        if (rise <= 0.1f) diveGround = 0.0f;
+        diveGround += ((p.onGround() ? 1.0f : 0.0f) - diveGround) * 0.12f;
+        float[] k = ClimbArmPose.dive(rise, diveGround);
+        float sway = Mth.sin((p.tickCount + pt) * 0.5f) * 0.012f * (1.0f - diveGround);
+        ClientGunAnim.HAND_RETRACT.shown(k, sway, System.currentTimeMillis());
+        drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, -0.02f, sway);
+        drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.02f, -sway);
+    }
+
+    private static void renderRetractArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light) {
+        long now = System.currentTimeMillis();
+        float[] k = ClientGunAnim.HAND_RETRACT.pose(now);
+        float sway = ClientGunAnim.HAND_RETRACT.sway(now);
+        drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, -0.02f, sway);
+        drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.02f, -sway);
+    }
+
+    private static float diveGround;
+
     /** AT-03 貼牆滑行：雙手舉於前方按住牆面穩定緩降。 */
     private static final float[] SLIDE_HOLD = { 0.34f, -0.05f, -0.82f, 0.54f, -0.58f, -0.22f };
 
     private static void renderSlideArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
-        float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt) / 3.0f);
-        float[] k = mix(PEEK_LOW, SLIDE_HOLD, in);
+        float in = smooth((WallClimb.clientClimbTick(p.getId()) + pt - holsterDelayTicks(p, pt)) / 3.0f);
+        float[] k = mix(ClimbArmPose.PEEK_LOW, SLIDE_HOLD, in);
         float tremble = Mth.sin((p.tickCount + pt) * 0.45f) * 0.012f * in;
         drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, tremble);
         drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, -tremble);
@@ -343,15 +345,22 @@ public final class ClientWallClimb {
     private static void renderWallJumpArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
         float t = WallClimb.progress(p, pt);
         float u = smooth(t);
-        float[] k = mix(PEEK_HOLD, WJ_SHOVE_END, u);
+        float[] k = mix(ClimbArmPose.PEEK_HOLD, WJ_SHOVE_END, u);
         drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, -0.02f, 0.0f);
         drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.02f, 0.0f);
     }
 
     private static void renderClimbArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float t, int kind) {
+        float peekRise = WallClimb.peekRiseAtMantle(p);
+        if (peekRise >= 0.0f) { // 從窺探接續：手臂直接由目前高度往下撐，不重播起手
+            float[] k = ClimbArmPose.climbFromPeek(t, peekRise);
+            drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, 0.0f);
+            drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, 0.0f);
+            return;
+        }
         if (kind == WallClimb.KIND_LOW) {
             // 低牆跨翻：只用左手，靠畫面中間一點伸出去壓一下牆頂就帶過去
-            drawArm(p, ps, collector, light, sample(t), HumanoidArm.LEFT, -0.10f, 0.0f);
+            drawArm(p, ps, collector, light, ClimbArmPose.climb(t), HumanoidArm.LEFT, -0.10f, 0.0f);
             return;
         }
         float lift = 0.0f;
@@ -361,17 +370,10 @@ public final class ClientWallClimb {
             lift = 0.15f * smooth(t / 0.25f) * (1.0f - smooth((t - 0.55f) / 0.30f)) + tug * 0.08f;
             t = t < 0.55f ? Mth.lerp(t / 0.55f, 0.0f, 0.45f) : Mth.lerp((t - 0.55f) / 0.45f, 0.45f, 1.0f);
         }
-        float[] k = sample(t);
+        float[] k = ClimbArmPose.climb(t);
         float stagger = Mth.sin(t * ((float) Math.PI * 2.0f)) * 0.03f; // 左右手微幅交替，有出力節奏
         drawArm(p, ps, collector, light, k, HumanoidArm.LEFT, 0.0f, lift - stagger);
         drawArm(p, ps, collector, light, k, HumanoidArm.RIGHT, 0.0f, lift + stagger);
-    }
-
-    private static float[] sample(float t) {
-        for (int i = 1; i < KEY_T.length; i++) {
-            if (t <= KEY_T[i]) return mix(KEY_ARM[i - 1], KEY_ARM[i], smooth((t - KEY_T[i - 1]) / (KEY_T[i] - KEY_T[i - 1])));
-        }
-        return KEY_ARM[KEY_ARM.length - 1];
     }
 
     private static float[] mix(float[] a, float[] b, float u) {
@@ -418,6 +420,14 @@ public final class ClientWallClimb {
     private static float smooth(float v) {
         float c = Mth.clamp(v, 0.0f, 1.0f);
         return c * c * (3.0f - 2.0f * c);
+    }
+
+    /** 身法開始／結束時若視角被拉回牆面扇形，鏡頭水平角平滑過去。 */
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onCameraAngles(net.neoforged.neoforge.client.event.ViewportEvent.ComputeCameraAngles event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || event.getCamera().isDetached()) return;
+        event.setYaw(StairCamera.CONTINUITY.yaw(WallClimb.clientActiveKind(p.getId()), event.getYaw(), System.nanoTime()));
     }
 
     @SubscribeEvent

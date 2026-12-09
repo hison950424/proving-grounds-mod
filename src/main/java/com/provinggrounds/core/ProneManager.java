@@ -57,6 +57,8 @@ public final class ProneManager {
     /** AI 穿孔洞跳趴（AE-04）不當飛撲：到這個遊戲刻前不觸發。 */
     private static final Map<UUID, Long> NO_DIVE_UNTIL = new HashMap<>();
     private static boolean dirty;
+    /** 最後一次廣播出去的飛撲滯空名單（第三人稱姿勢用）。 */
+    private static final java.util.Set<UUID> syncedDiving = new java.util.HashSet<>();
 
     private ProneManager() {}
 
@@ -142,8 +144,14 @@ public final class ProneManager {
 
     /** AT-02：攀爬完成時依牆頂淨空（1.0 ～ <1.5 格）直接切換為趴下姿態，且不附加額外起身冷卻懲罰。 */
     public static void enterProneNoPenalty(ServerPlayer p) {
-        if (!PGConfig.SERVER.proneEnabled.get()) return;
         if (cannotProne(p) != null) return;
+        enterProneForClimb(p);
+    }
+
+    /** 翻越進 1 格高空間：身法進行中就要先趴下，所以不套「身法中不可趴下」的限制。 */
+    public static void enterProneForClimb(ServerPlayer p) {
+        if (!PGConfig.SERVER.proneEnabled.get()) return;
+        if (p.isSpectator() || !p.isAlive() || p.isPassenger() || BRDowned.isDowned(p)) return;
         UUID id = p.getUUID();
         AIR_PRONE.remove(id);
         DIVING.remove(id);
@@ -263,7 +271,7 @@ public final class ProneManager {
 
     /** 新登入的玩家要知道誰正在趴著。 */
     public static void onLogin(ServerPlayer p) {
-        PGNetwork.sendTo(p, new ProneSyncPacket(syncList()));
+        PGNetwork.sendTo(p, new ProneSyncPacket(syncList(), List.copyOf(syncedDiving)));
     }
 
     /** 團隊模式倒地有變（計畫書 7 E）：下一 tick 重新同步趴下名單。 */
@@ -329,9 +337,18 @@ public final class ProneManager {
                 Footsteps.setQuiet(id, false);
             }
         }
+        java.util.Set<UUID> diving = new java.util.HashSet<>();
+        for (Map.Entry<UUID, Air> en : DIVING.entrySet()) {
+            if (en.getValue().dive() && PRONE.contains(en.getKey())) diving.add(en.getKey());
+        }
+        if (!diving.equals(syncedDiving)) {
+            syncedDiving.clear();
+            syncedDiving.addAll(diving);
+            dirty = true;
+        }
         if (dirty) {
             dirty = false;
-            PGNetwork.sendToAll(new ProneSyncPacket(syncList()));
+            PGNetwork.sendToAll(new ProneSyncPacket(syncList(), List.copyOf(syncedDiving)));
         }
     }
 

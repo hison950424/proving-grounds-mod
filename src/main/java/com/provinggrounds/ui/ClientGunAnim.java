@@ -5,13 +5,24 @@ import com.mojang.math.Axis;
 import com.provinggrounds.client.ClientGunEffectsRenderer;
 import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
+import com.provinggrounds.client.anim.AnimPreview;
 import com.provinggrounds.client.anim.BedrockGeoModel;
 import com.provinggrounds.client.anim.BedrockGeoRenderer;
 import com.provinggrounds.client.anim.BedrockKeyframeAnimator;
+import com.provinggrounds.client.anim.HipfireInstability;
+import com.provinggrounds.client.anim.PoseContinuity;
+import com.provinggrounds.client.anim.RecoilContinuity;
 import com.provinggrounds.client.anim.ProceduralBlendLayer;
 import com.provinggrounds.gun.AttachmentDefinition;
 import com.provinggrounds.gun.AttachmentSlot;
+import com.provinggrounds.core.DiveLock;
+import com.provinggrounds.core.WallClimb;
+import com.provinggrounds.gun.EquipLock;
+import com.provinggrounds.gun.MuzzleLine;
 import com.provinggrounds.gun.GunDataHelper;
+import com.provinggrounds.gun.WeaponHandling;
+import com.provinggrounds.gun.ReloadTimeline;
+import com.provinggrounds.gun.RecoilAccumulation;
 import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.gun.WeaponCategory;
 import com.provinggrounds.gun.WeaponDefinition;
@@ -88,6 +99,8 @@ public final class ClientGunAnim {
     private static boolean wasHoldingGun;
     private static long drawStartMs;
     private static long drawDurationMs = 360L;
+    /** 已經為哪一次切槍（drawStartMs）啟動過抬槍軌道。 */
+    private static long startedForDrawMs;
     private static float cantedSmooth;
     private static long lastFrameNs;
 
@@ -99,6 +112,9 @@ public final class ClientGunAnim {
     private static boolean reloadMagSeatJoltDone;
     private static boolean reloadSlideReleaseJoltDone;
     private static float lastReloadProgress;
+    private static float lastCycleProgress;
+    private static final RecoilContinuity RECOIL_CONTINUITY = new RecoilContinuity();
+    private static final PoseContinuity POSE_CONTINUITY = new PoseContinuity();
 
     // 配件換姿平滑插值狀態
     private static float smoothOffX, smoothOffY, smoothOffZ;
@@ -120,6 +136,12 @@ public final class ClientGunAnim {
         return arm == HumanoidArm.RIGHT ? 1.0f : -1.0f;
     }
 
+    private static final com.provinggrounds.client.anim.AirInertia AIR_INERTIA = new com.provinggrounds.client.anim.AirInertia();
+    private static float airTimeSec;
+
+    private static final RedrawTrigger REDRAW = new RedrawTrigger();
+    static final HandRetract HAND_RETRACT = new HandRetract();
+
     public static void tick(LocalPlayer player) {
         if (player == null) {
             lastSlot = -1;
@@ -132,26 +154,99 @@ public final class ClientGunAnim {
         int slot = player.getInventory().getSelectedSlot();
         ItemStack held = player.getMainHandItem();
         boolean holdsGun = GunDataHelper.isNativeGun(held);
+        // 身法（滑牆、窺探、攀爬、蹬牆跳、飛撲）結束恢復持槍時，重新舉槍一次
+        boolean maneuver = DiveLock.maneuvering(player);
+        if (maneuver && maneuverStartMs == 0L) {
+            maneuverStartMs = System.currentTimeMillis();
+        } else if (!maneuver) {
+            maneuverStartMs = 0L;
+        }
+        maneuverWithGun = maneuver && holdsGun;
+        // 切槍、身法結束（或特殊道具預瞄結束）恢復持槍：一律只抬槍
+        boolean redraw = REDRAW.step(maneuver || DiveLock.weaponsLocked(player), holdsGun);
+        long now = System.currentTimeMillis();
+        if (maneuver || !holdsGun) {
+            HAND_RETRACT.cancelIfActive();
+        }
         if (holdsGun && (slot != lastSlot || !wasHoldingGun)) {
-            drawStartMs = System.currentTimeMillis();
-            offAnchorInitialized = false;
-            WeaponDefinition def = GunDataHelper.resolveWeapon(held);
-            int dTicks = def != null ? def.animationProfile().drawTicks() : 8;
-            drawDurationMs = Mth.clamp(dTicks * 45L, 320L, 420L);
-            player.playSound(PgSounds.WEAPON_ADS_IN.get(), 0.28f, 1.18f);
-            ClientGunInput.triggerCameraMicroShake(-0.35f, 0.22f * mainHandSide(player), 0.78f * mainHandSide(player));
+            HAND_RETRACT.cancel();
+            beginDraw(player, held);
+        } else if (holdsGun && redraw) {
+            if (HAND_RETRACT.begin(now)) {
+                // 先把雙手收出畫面，播完才抬槍；這段期間同樣不能開火、開鏡
+                float weight = WeaponHandling.weightOf(GunDataHelper.resolveWeapon(held));
+                EquipLock.CLIENT.lock(player.getUUID(), player.tickCount,
+                    (int) Math.ceil(HandRetract.SEC * 20.0f) + WeaponHandling.raiseLockTicks(weight));
+            } else {
+                beginDraw(player, held);
+            }
         } else if (!holdsGun) {
             WeaponTransformHelper.clearFirstPersonCache();
+        } else if (HAND_RETRACT.takeFinished(now)) {
+            beginDraw(player, held);
         }
         lastSlot = slot;
         wasHoldingGun = holdsGun;
+    }
+
+    private static long maneuverStartMs;
+    private static boolean maneuverWithGun;
+
+    /** 身法開始至今的秒數；沒在身法中回傳 -1。 */
+    public static float maneuverElapsedSec() {
+        return maneuverStartMs == 0L ? -1.0f : (System.currentTimeMillis() - maneuverStartMs) / 1000.0f;
+    }
+
+    /** 持槍進入身法的最初 0.15 秒：畫面上仍畫槍，播 holster_fast。 */
+    public static boolean isHolstering() {
+        return maneuverWithGun && maneuverStartMs != 0L && maneuverElapsedSec() < WeaponHandling.HOLSTER_CLIP_SEC;
+    }
+
+    /** 持槍身法且槍已收好：第一人稱改畫身法雙手。 */
+    public static boolean isGunStowedForManeuver() {
+        return maneuverWithGun && maneuverStartMs != 0L && maneuverElapsedSec() >= WeaponHandling.HOLSTER_CLIP_SEC;
+    }
+
+    /** 抬槍：重置軌道時間、鎖住開火與開鏡直到播完；只出一聲輕的握把就位聲。 */
+    private static void beginDraw(LocalPlayer player, ItemStack held) {
+        RECOIL_CONTINUITY.reset();
+        long now = System.currentTimeMillis();
+        drawStartMs = now == drawStartMs ? now + 1L : now;
+        offAnchorInitialized = false;
+        WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+        int dTicks = def != null ? def.animationProfile().drawTicks() : 8;
+        drawDurationMs = Mth.clamp(dTicks * 45L, 320L, 420L);
+        EquipLock.CLIENT.lock(player.getUUID(), player.tickCount, WeaponHandling.raiseLockTicks(WeaponHandling.weightOf(def)));
+        com.provinggrounds.client.ClientSpatialAudio.playOwnWeaponSound(PgSounds.WEAPON_ADS_IN.get(), 0.28f, 1.18f);
+        ClientGunInput.triggerCameraMicroShake(-0.35f, 0.22f * mainHandSide(player), 0.78f * mainHandSide(player));
     }
 
     public static float cantedFactor() {
         return cantedSmooth;
     }
 
+    private static float renderPartialTick;
+    private static Vector3f muzzleCamPos, muzzleCamDir;
+    private static long muzzleFrameMs, drawFrameMs;
+    private static boolean drawClipPlaying;
+
+    /** 最近一幀槍管的實際指向；超過 0.25 秒沒畫第一人稱槍模（第三人稱視角）就沿視線。 */
+    public static MuzzleLine currentMuzzleLine(net.minecraft.world.entity.player.Player player) {
+        if (muzzleCamPos == null || System.currentTimeMillis() - muzzleFrameMs > 250L) {
+            return MuzzleLine.alongView(player.getYHeadRot(), player.getXRot());
+        }
+        return MuzzleLine.fromCameraSpace(muzzleCamPos, muzzleCamDir, player.getYHeadRot(), player.getXRot());
+    }
+
+    /** 槍還沒舉好（切槍或身法後抬槍中）：不能開火、開鏡、換彈。 */
+    public static boolean isWeaponNotReady(net.minecraft.world.entity.player.Player player) {
+        boolean animating = drawClipPlaying && System.currentTimeMillis() - drawFrameMs < 250L;
+        return !WeaponHandling.weaponReady(EquipLock.CLIENT.isLocked(player.getUUID(), player.tickCount), animating);
+    }
+
     public static void onRenderMainHand(RenderHandEvent event, LocalPlayer player) {
+        tick(player);
+        renderPartialTick = event.getPartialTick();
         ItemStack stack = event.getItemStack();
         PoseStack pose = event.getPoseStack();
         float side = mainHandSide(player);
@@ -210,28 +305,38 @@ public final class ClientGunAnim {
         if (reloading) {
             int rem = GunDataHelper.getReloadRemainingTicks(stack);
             int total = Math.max(1, GunDataHelper.getReloadTotalTicks(stack));
-            reloadP = Mth.clamp((total - rem + event.getPartialTick()) / (float) total, 0.0f, 1.0f);
-            emptyReload = GunDataHelper.isEmptyReload(stack);
+            reloadP = ReloadTimeline.monotonicProgress(lastReloadProgress,
+                Mth.clamp((total - rem + event.getPartialTick()) / (float) total, 0.0f, 1.0f));
+            boolean unloading = GunDataHelper.isUnloading(stack);
+            // 退彈時 emptyReload 欄位代表「要拉滑套」，換彈專用的事件不觸發
+            emptyReload = !unloading && GunDataHelper.isEmptyReload(stack);
             if (reloadP < lastReloadProgress - 0.2f) {
                 reloadMagEjectDone = false;
                 reloadMagSeatJoltDone = false;
                 reloadSlideReleaseJoltDone = false;
             }
             lastReloadProgress = reloadP;
-            if (!reloadMagEjectDone && reloadP >= 0.10f) {
+            if (unloading) {
+                float len = GunDataHelper.isEmptyReload(stack) ? ReloadTimeline.UNLOAD_LENGTH_SEC : ReloadTimeline.UNLOAD_MAG_ONLY_LENGTH_SEC;
+                if (!reloadMagEjectDone && reloadP * len >= ReloadTimeline.UNLOAD_MAG_RELEASE_SEC) {
+                    reloadMagEjectDone = true; // 彈匣收回身上，不掉到地上
+                    ClientGunInput.triggerCameraMicroShake(0.30f, -0.10f * side, -0.40f * side);
+                }
+                reloadMagSeatJoltDone = true;
+                reloadSlideReleaseJoltDone = true;
+            }
+            if (!reloadMagEjectDone && reloadP >= ReloadTimeline.MAG_RELEASE) {
                 reloadMagEjectDone = true;
                 ClientGunEffectsRenderer.onLocalMagEject(player, def, sockets.magWellPos());
                 ClientGunInput.triggerCameraMicroShake(0.42f, -0.14f * side, -0.58f * side);
             }
-            if (!reloadMagSeatJoltDone && reloadP >= 0.64f) {
+            if (!reloadMagSeatJoltDone && reloadP >= ReloadTimeline.MAG_SLAP) {
                 reloadMagSeatJoltDone = true;
                 ClientGunInput.triggerCameraMicroShake(-0.68f, 0.18f * side, -0.75f * side);
-                player.playSound(PgSounds.WEAPON_RELOAD_COMPLETE.get(), 0.50f, 1.14f);
             }
-            if (emptyReload && !reloadSlideReleaseJoltDone && reloadP >= 0.80f) {
+            if (emptyReload && !reloadSlideReleaseJoltDone && reloadP >= ReloadTimeline.SLIDE_SLAM) {
                 reloadSlideReleaseJoltDone = true;
                 ClientGunInput.triggerCameraMicroShake(0.62f, -0.18f * side, 0.72f * side);
-                player.playSound(PgSounds.WEAPON_PRESS_CHECK.get(), 0.45f, 1.18f);
             }
         } else {
             reloadMagEjectDone = false;
@@ -244,8 +349,10 @@ public final class ClientGunAnim {
         if (cycling) {
             int rem = GunDataHelper.getCycleRemainingTicks(stack);
             int total = Math.max(1, GunDataHelper.getCycleTotalTicks(stack));
-            cycleP = Mth.clamp((total - rem + event.getPartialTick()) / (float) total, 0.0f, 1.0f);
+            cycleP = ReloadTimeline.monotonicProgress(lastCycleProgress,
+                Mth.clamp((total - rem + event.getPartialTick()) / (float) total, 0.0f, 1.0f));
         }
+        lastCycleProgress = cycleP;
 
         long nowMs = System.currentTimeMillis();
         long drawElapsed = Math.max(0L, nowMs - drawStartMs);
@@ -264,7 +371,12 @@ public final class ClientGunAnim {
             ? Mth.clamp((float) player.getDeltaMovement().horizontalDistance() * 5.2f, 0.0f, 1.25f)
             : 0.0f;
         moveSpeedSmooth += (float) ((rawHorizSpeed - moveSpeedSmooth) * Math.min(1.0, dt * 10.0));
-        boolean wantSprint = player.isSprinting() && !reloading && !cycling && ads < 0.12f && !wantCant && sinceShot >= 180L;
+        // 離地（跳躍或掉落超過 0.08 秒）：不播步伐軌道，改用穩定持槍姿態＋垂直慣性
+        float vy = (float) player.getDeltaMovement().y;
+        airTimeSec = player.onGround() ? 0.0f : airTimeSec + (float) dt;
+        boolean airborne = !player.onGround() && (airTimeSec > 0.08f || vy > 0.1f);
+        AIR_INERTIA.update(vy, !airborne, (float) dt);
+        boolean wantSprint = player.isSprinting() && !airborne && !reloading && !cycling && ads < 0.12f && !wantCant && sinceShot >= 180L;
         sprintSmooth += (float) (((wantSprint ? 1.0f : 0.0f) - sprintSmooth) * Math.min(1.0, dt * 12.0));
         movePhase = (movePhase + (float) (dt * (4.6f + moveSpeedSmooth * 6.8f))) % (Mth.TWO_PI * 16.0f);
 
@@ -405,12 +517,7 @@ public final class ClientGunAnim {
                 .add(right.scale(side * 0.24 + emitter.x()))
                 .add(up.scale(-0.22 + emitter.y()))
                 .add(look.scale(0.58 - emitter.z()));
-            Vec3 dir = look;
-            if (player.isSprinting() && PgWeaponRuntime.adsProgress(player) < 0.3f) {
-                // 第三人稱持槍奔跑：槍口斜舉朝向左上方與前側
-                dir = look.scale(0.74).add(right.scale(-side * 0.56)).add(up.scale(0.36)).normalize();
-            }
-            return new WorldRay(origin, dir);
+            return new WorldRay(origin, look); // 衝刺時槍也是朝前端持
         }
 
         Vector3f hudCam = WeaponTransformHelper.tryResolveLatestHudSocket(weaponId, emitter, 1.0f);
@@ -517,13 +624,13 @@ public final class ClientGunAnim {
         if (isMain) {
             return new Vector3f(
                 Mth.lerp(ads, side * 0.22f, side * 0.12f),
-                Mth.lerp(ads, -0.86f, -0.86f),
+                Mth.lerp(ads, -0.86f, -0.56f), // 開鏡抬到胸肩據槍高度
                 Mth.lerp(ads, 0.16f, 0.12f)
             );
         }
         return new Vector3f(
             Mth.lerp(ads, -side * 0.24f, -side * 0.19f),
-            Mth.lerp(ads, -0.90f, -0.90f),
+            Mth.lerp(ads, -0.90f, -0.60f),
             Mth.lerp(ads, 0.10f, 0.06f)
         );
     }
@@ -893,8 +1000,13 @@ public final class ClientGunAnim {
         return arm;
     }
 
+    /** 丟棄已建立的槍械動畫播放器，下一幀重新載入（F3+T）。 */
+    public static void clearBedrockAnimators() {
+        BEDROCK_GUN_ANIMATORS.clear();
+    }
+
     @Nullable
-    private static BedrockKeyframeAnimator resolveGunBedrockAnimator(String weaponId) {
+    public static BedrockKeyframeAnimator resolveGunBedrockAnimator(String weaponId) {
         return BEDROCK_GUN_ANIMATORS.computeIfAbsent(weaponId,
             id -> BedrockKeyframeAnimator.loadFromResources("assets/provinggrounds/animations/" + id + ".animation.json"));
     }
@@ -924,37 +1036,95 @@ public final class ClientGunAnim {
             long sinceShot,
             float shotRollDeg) {
 
-        if (reloading) {
-            BedrockKeyframeAnimator.State rs = emptyReload
-                ? BedrockKeyframeAnimator.State.RELOAD_EMPTY
-                : BedrockKeyframeAnimator.State.RELOAD_TACTICAL;
-            animPlayer.transitionTo(rs.clipName, 0.08f, false);
-            BedrockKeyframeAnimator.AnimationClip clip = animPlayer.getClip(rs.clipName);
+        // /pganim 預覽：指定軌道與時間點，略過狀態機、開火後座與空倉滑套鎖定
+        float weight = WeaponHandling.weightOf(GunDataHelper.resolveWeapon(stack));
+        boolean sprintSynced = false;
+        BedrockKeyframeAnimator.AnimationClip previewClip =
+            AnimPreview.isActive() ? animPlayer.getClip(AnimPreview.clip()) : null;
+        boolean previewing = previewClip != null;
+        if (previewing) {
+            reloading = previewClip.name().startsWith("reload") || previewClip.name().startsWith("unload");
+        } else if (isHolstering()) {
+            animPlayer.transitionTo("holster_fast", 0.03f, false);
+            animPlayer.setTimeSec(maneuverElapsedSec());
+        } else if (drawStartMs != startedForDrawMs) {
+            // 舉槍最高優先：衝刺、開鏡、開槍、換彈都不能打斷
+            startedForDrawMs = drawStartMs;
+            if (System.currentTimeMillis() - drawStartMs < 1500L) {
+                animPlayer.transitionTo(WeaponHandling.DRAW_CLIP, 0.0f, true); // 起點在畫面外，不從中央混成
+                EquipLock.CLIENT.lock(player.getUUID(), player.tickCount, WeaponHandling.raiseLockTicks(weight));
+            }
+        } else if (drawStillPlaying(animPlayer)) {
+            // 續跑抬槍軌道直到播完
+        } else if (reloading) {
+            String reloadClip = GunDataHelper.isUnloading(stack)
+                ? (GunDataHelper.isEmptyReload(stack) ? "unload" : "unload_mag")
+                : (emptyReload ? BedrockKeyframeAnimator.State.RELOAD_EMPTY : BedrockKeyframeAnimator.State.RELOAD_TACTICAL).clipName;
+            animPlayer.transitionTo(reloadClip, 0.08f, false);
+            BedrockKeyframeAnimator.AnimationClip clip = animPlayer.getClip(reloadClip);
             if (clip != null) {
                 animPlayer.setTimeSec(reloadP * clip.animationLength());
             }
-        } else if (drawP < 0.10f) {
-            animPlayer.transitionTo(BedrockKeyframeAnimator.State.EQUIP.clipName, 0.04f, false);
-        } else if (drawP < 1.0f && drawBlend > 0.4f && BedrockKeyframeAnimator.State.EQUIP.clipName.equals(animPlayer.currentState())) {
-            // 續跑切槍軌道至自然銜接
         } else if (wantSprint && ads < 0.12f) {
-            animPlayer.transitionTo(BedrockKeyframeAnimator.State.SPRINT);
-        } else if (moveSpeedSmooth > 0.08f && ads < 0.12f) {
-            animPlayer.transitionTo(BedrockKeyframeAnimator.State.WALK);
+            animPlayer.transitionTo(BedrockKeyframeAnimator.State.SPRINT.clipName, WeaponHandling.sprintInSec(weight), false, true);
+            BedrockKeyframeAnimator.AnimationClip sprintClip = animPlayer.getClip(BedrockKeyframeAnimator.State.SPRINT.clipName);
+            if (sprintClip != null) { // 時間點跟著腳步走，不自己跑
+                sprintSynced = true;
+                animPlayer.setTimeSec(WeaponHandling.sprintClipTime(
+                    player.walkAnimation.position(renderPartialTick), sprintClip.animationLength()));
+            }
         } else {
-            animPlayer.transitionTo(BedrockKeyframeAnimator.State.IDLE);
+            BedrockKeyframeAnimator.State hold = moveSpeedSmooth > 0.08f && airTimeSec <= 0.08f && ads < 0.12f
+                ? BedrockKeyframeAnimator.State.WALK
+                : BedrockKeyframeAnimator.State.IDLE;
+            // 開槍打斷衝刺時縮短混成，讓槍立刻舉回射擊姿勢
+            boolean fireOutOfSprint = sinceShot < 100L
+                && BedrockKeyframeAnimator.State.SPRINT.clipName.equals(animPlayer.currentState());
+            if (fireOutOfSprint) {
+                animPlayer.transitionTo(hold.clipName, 0.05f, false);
+            } else if (BedrockKeyframeAnimator.State.SPRINT.clipName.equals(animPlayer.currentState())) {
+                animPlayer.settleTo(hold.clipName, WeaponHandling.sprintOutSec(weight));
+            } else {
+                animPlayer.transitionTo(hold);
+            }
         }
 
-        Map<String, BedrockKeyframeAnimator.BonePose> keyPoses = reloading
-            ? animPlayer.advanceCrossFadeOnly(dtSec)
-            : animPlayer.advance(dtSec);
+        Map<String, BedrockKeyframeAnimator.BonePose> keyPoses = previewing
+            ? animPlayer.evaluateClip(previewClip.name(), AnimPreview.advance(dtSec, previewClip.animationLength()))
+            : reloading
+                ? animPlayer.advanceCrossFadeOnly(dtSec)
+                : isHolstering() || sprintSynced
+                    ? animPlayer.advanceCrossFadeOnly(dtSec)
+                    : animPlayer.advance(isDrawClip(animPlayer.currentState()) ? dtSec / weight : dtSec); // 重武器舉槍較慢
 
-        // 空倉狀態未換彈時鎖定滑套於後方
-        if (!reloading && GunDataHelper.getAmmoCount(stack) <= 0) {
+        // 握持鎖定：手跟著槍走（含軌道混成期間）
+        keyPoses = ProceduralBlendLayer.lockHandsToWeapon(keyPoses, animPlayer.evaluateClip("idle", 0.0f),
+            previewing ? previewClip.name() : animPlayer.currentState());
+
+        // 空倉狀態滑套鎖定於後方（含剛進入空倉換彈的混成期間，避免滑套先彈回再後退）
+        boolean enteringEmptyReload = reloading && emptyReload && animPlayer.isTransitioning();
+        if (!previewing && (enteringEmptyReload || (!reloading && GunDataHelper.getAmmoCount(stack) <= 0))) {
             keyPoses = new java.util.LinkedHashMap<>(keyPoses);
             BedrockKeyframeAnimator.BonePose s = keyPoses.computeIfAbsent("slide", k -> new BedrockKeyframeAnimator.BonePose()).copy();
             s.position.z = ProceduralBlendLayer.SLIDE_BLOWBACK_PX;
             keyPoses.put("slide", s);
+        }
+
+        // 有 fire 軌道的槍，後座由動畫驅動（可熱重載微調）；沒有的沿用內建公式
+        Map<String, BedrockKeyframeAnimator.BonePose> fireDelta = null;
+        if (previewing) {
+            fireDelta = Map.of();
+        } else if (animPlayer.hasClip("fire")) {
+            String fireClip = GunDataHelper.getAmmoCount(stack) <= 0 && animPlayer.hasClip("fire_last") ? "fire_last" : "fire";
+            fireDelta = reloading ? Map.of() : ProceduralBlendLayer.fireDelta(animPlayer, fireClip, sinceShot / 1000.0f);
+            // 連射：從上一發當下的偏移繼續往上疊
+            if (reloading) {
+                RECOIL_CONTINUITY.reset();
+            } else {
+                RecoilContinuity.Result recoil = RECOIL_CONTINUITY.apply(fireDelta, lastShotMsTracked, sinceShot / 1000.0f, shotRollDeg);
+                fireDelta = recoil.delta();
+                shotRollDeg = recoil.rollDeg();
+            }
         }
 
         ProceduralBlendLayer.Params params = new ProceduralBlendLayer.Params(
@@ -971,37 +1141,95 @@ public final class ClientGunAnim {
             sockets.cantedAngleDeg(),
             side
         );
-        Map<String, BedrockKeyframeAnimator.BonePose> finalPoses = ProceduralBlendLayer.apply(keyPoses, params);
+        Map<String, BedrockKeyframeAnimator.BonePose> finalPoses = ProceduralBlendLayer.apply(keyPoses, params, fireDelta);
+        // 換彈開始／結束：從上一幀實際姿態接續，槍身與左手不瞬移
+        finalPoses = POSE_CONTINUITY.apply(finalPoses, reloading, dtSec, System.currentTimeMillis(),
+            previewing || isDrawClip(animPlayer.currentState()));
+        if (!previewing) {
+            float airScale = 1.0f - 0.7f * Mth.clamp(ads, 0.0f, 1.0f);
+            finalPoses = ProceduralBlendLayer.applyAirInertia(finalPoses,
+                AIR_INERTIA.offsetPx() * airScale, AIR_INERTIA.pitchDeg() * airScale);
+        }
+
+        // 彈道用的槍身姿勢：取在「持槍不穩」之前，晃動只給畫面看、不偏子彈
+        BedrockKeyframeAnimator.BonePose aimBase = finalPoses.get("weapon_anchor");
+        if (!previewing) {
+            WeaponDefinition heldDef = GunDataHelper.resolveWeapon(stack);
+            float acc = heldDef != null
+                ? RecoilAccumulation.current(stack, heldDef, player.level().getGameTime()) : 0.0f;
+            float hipMix = (reloading || isHolstering()) ? 0.0f : 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
+            HipfireInstability.Offset shake = HipfireInstability.LOCAL.update(dtSec, System.currentTimeMillis(), acc, hipMix);
+            finalPoses = ProceduralBlendLayer.applyHipInstability(finalPoses, shake, side);
+        }
 
         // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊
         BedrockKeyframeAnimator.BonePose weaponPose = finalPoses.get("weapon_anchor");
         if (weaponPose != null) {
-            Matrix4f camGunRoot = new Matrix4f()
-                .translate(weaponPose.position.x / 16.0f * side, weaponPose.position.y / 16.0f, weaponPose.position.z / 16.0f)
-                .rotateZ((float) Math.toRadians(weaponPose.rotationDeg.z * side))
-                .rotateY((float) Math.toRadians(weaponPose.rotationDeg.y * side))
-                .rotateX((float) Math.toRadians(weaponPose.rotationDeg.x));
+            Matrix4f camGunRoot = camSpaceRoot(weaponPose, side);
             WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, camGunRoot);
+            if (!previewing) {
+                // 彈道不跟著畫面後座：扣掉開火動畫再算槍口線（腰射散射由伺服器 RecoilAccumulation 決定）
+                Matrix4f ballisticRoot = aimBase != null ? camSpaceRoot(aimBase, side) : camGunRoot;
+                if (fireDelta != null && !reloading && aimBase != null) {
+                    BedrockKeyframeAnimator.BonePose aim = ProceduralBlendLayer.ballisticWeaponPose(
+                        aimBase, keyPoses, params, fireDelta);
+                    ballisticRoot = camSpaceRoot(aim, side);
+                }
+                var socket = sockets.muzzlePos();
+                muzzleCamPos = ballisticRoot.transformPosition(new Vector3f(socket.x() * side, socket.y(), socket.z()));
+                muzzleCamDir = ballisticRoot.transformDirection(new Vector3f(0.0f, 0.0f, -1.0f));
+                muzzleFrameMs = System.currentTimeMillis();
+            }
         }
+        // 抬槍／切槍軌道還在播：開火與開鏡維持鎖定
+        drawClipPlaying = !previewing && drawStillPlaying(animPlayer);
+        drawFrameMs = System.currentTimeMillis();
 
         Identifier gunTex = Identifier.fromNamespaceAndPath("provinggrounds", "textures/item/" + weaponId + ".png");
-        ItemDisplayContext mountCtx = side >= 0 ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
 
+        boolean hideFlash = reloading || previewing;
         BedrockGeoRenderer.renderFirstPersonRig(
             geo, finalPoses, player, gunTex, pose, collector, handLight, side,
             () -> {
-                if (!reloading) {
+                if (!hideFlash) {
                     ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
                         pose, collector, handLight, sockets.muzzlePos());
                 }
-                submitMountedAttachmentOverlays(stack, player, pose, collector, handLight, mountCtx, disp, side);
+                submitMountedAttachmentOverlays(stack, player, pose, collector, handLight, disp);
             }
         );
     }
 
+    /** Bedrock 骨骼姿勢（px、度，右手座標）→ HUD 相機空間矩陣。 */
+    private static Matrix4f camSpaceRoot(BedrockKeyframeAnimator.BonePose pose, float side) {
+        return new Matrix4f()
+            .translate(pose.position.x / 16.0f * side, pose.position.y / 16.0f, pose.position.z / 16.0f)
+            .rotateZ((float) Math.toRadians(pose.rotationDeg.z * side))
+            .rotateY((float) Math.toRadians(pose.rotationDeg.y * side))
+            .rotateX((float) Math.toRadians(pose.rotationDeg.x));
+    }
+
+    /** 本人手上這把槍目前（含冷卻）的後座累積值；不是原生槍為 0。 */
+    public static float localRecoilAccumulation(@Nullable Player player) {
+        if (player == null) return 0.0f;
+        ItemStack held = player.getMainHandItem();
+        WeaponDefinition def = GunDataHelper.isNativeGun(held) ? GunDataHelper.resolveWeapon(held) : null;
+        return def != null ? RecoilAccumulation.current(held, def, player.level().getGameTime()) : 0.0f;
+    }
+
+    private static boolean isDrawClip(String clip) {
+        return WeaponHandling.DRAW_CLIP.equals(clip);
+    }
+
+    private static boolean drawStillPlaying(BedrockKeyframeAnimator animPlayer) {
+        if (!isDrawClip(animPlayer.currentState())) return false;
+        BedrockKeyframeAnimator.AnimationClip clip = animPlayer.getClip(animPlayer.currentState());
+        return clip != null && animPlayer.currentTimeSec() < clip.animationLength() - 0.02f;
+    }
+
     private static void submitMountedAttachmentOverlays(
             ItemStack gunStack, LocalPlayer player, PoseStack pose, SubmitNodeCollector collector,
-            int light, ItemDisplayContext ctx, WeaponTransformHelper.FirstPersonDisplayTransform disp, float side) {
+            int light, WeaponTransformHelper.FirstPersonDisplayTransform disp) {
         String scope = GunDataHelper.getAttachment(gunStack, AttachmentSlot.SCOPE);
         String muzzle = GunDataHelper.getAttachment(gunStack, AttachmentSlot.MUZZLE);
         String grip = GunDataHelper.getAttachment(gunStack, AttachmentSlot.GRIP);
@@ -1012,7 +1240,9 @@ public final class ClientGunAnim {
         }
         pose.pushPose();
         // 抵消 firstperson_righthand display.translation，使掛載配件模型與 gun_body 原點 1:1 吻合
-        pose.translate(-side * disp.transX(), -disp.transY(), -disp.transZ());
+        // 左右手一律用右手情境：原版會把左手的 display 位移 X 反向，左右混用會讓配件橫向偏移
+        pose.translate(-disp.transX(), -disp.transY(), -disp.transZ());
+        ItemDisplayContext ctx = ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
         if ("red_dot".equals(scope)) {
             PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_red_dot"), ctx, player, pose, collector, light);
         }

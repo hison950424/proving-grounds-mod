@@ -176,7 +176,8 @@ public final class ClientSpecial {
     public static void onFog(net.neoforged.neoforge.client.event.ViewportEvent.RenderFog event) {
         float a = gasAmount();
         if (a <= 0) return;
-        float far = event.getFarPlaneDistance(), near = event.getNearPlaneDistance();
+        float far = com.provinggrounds.ui.ClientClearView.effectBaseFar(event.getFarPlaneDistance());
+        float near = com.provinggrounds.ui.ClientClearView.effectBaseNear(event.getNearPlaneDistance());
         event.setFarPlaneDistance(far + (GAS_FOG_FAR - far) * a);
         event.setNearPlaneDistance(near + (-4f - near) * a);
     }

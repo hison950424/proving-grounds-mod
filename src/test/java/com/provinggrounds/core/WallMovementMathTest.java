@@ -35,12 +35,12 @@ class WallMovementMathTest {
     }
 
     @Test
-    void brClimbTopOutAdaptsFourClearanceTiersAndFallsBackToPeekAtHalfBlock() {
+    void brClimbTopOutAdaptsFourClearanceTiersAndRejectsHalfBlockSlits() {
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.0, 0.40, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.0, 0.50, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.0, 0.99, true));
         assertEquals(WallMovementMath.LedgeAction.CLIMB_PRONE,
             WallMovementMath.classifyLedgeAction(2.0, 1.00, true));
@@ -57,7 +57,7 @@ class WallMovementMathTest {
     }
 
     @Test
-    void nonBrModeTriggersPeekForOnePointFiveToThreeBlockWallsWithHalfBlockClearance() {
+    void nonBrModeTriggersPeekForOnePointFiveToThreeBlockWallsWithOneBlockClearance() {
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(1.0, 2.0, false));
         assertEquals(WallMovementMath.LedgeAction.NONE,
@@ -65,7 +65,7 @@ class WallMovementMathTest {
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.5, 0.45, false));
         assertEquals(WallMovementMath.LedgeAction.PEEK,
-            WallMovementMath.classifyLedgeAction(1.5, 0.50, false));
+            WallMovementMath.classifyLedgeAction(1.5, 1.00, false));
         assertEquals(WallMovementMath.LedgeAction.PEEK,
             WallMovementMath.classifyLedgeAction(3.0, 2.00, false));
     }
@@ -164,6 +164,23 @@ class WallMovementMathTest {
 
         WallMovementMath.HorizontalDir lookLeftA = WallMovementMath.resolveWallJumpDirection(110.0f, 1.0f, 0.0f, 0.0, 1.0);
         assertTrue(lookLeftA.z() > 0.85, "自身側向遠離牆體方向應完整保留全向映射");
+    }
+
+    @Test
+    void forwardWallJumpKeepsForwardMomentumWithContactSlowdownInsteadOfSidewaysFling() {
+        // 外法線 +Z（牆在北側）；yaw 180 = 正面朝牆
+        for (float yaw : new float[] { 180.0f, 160.0f, 200.0f, 135.0f }) {
+            WallMovementMath.HorizontalDir v = WallMovementMath.resolveWallJumpVelocity(yaw, 0.0f, 1.0f, 0.0, 1.0);
+            double wishX = -Math.sin(Math.toRadians(yaw));
+            double wishZ = Math.cos(Math.toRadians(yaw));
+            double speed = Math.hypot(v.x(), v.z());
+            assertEquals(wishX, v.x() / speed, 1e-6, "方向必須沿視角向前，yaw=" + yaw);
+            assertEquals(wishZ, v.z() / speed, 1e-6);
+            double scale = speed / WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+            assertTrue(scale >= WallMovementMath.WALL_CONTACT_HEAD_ON_SCALE - 1e-9 && scale < 1.0, "scale=" + scale);
+        }
+        assertEquals(WallMovementMath.WALL_CONTACT_HEAD_ON_SCALE, WallMovementMath.wallContactSpeedScale(1.0), 1e-9);
+        assertTrue(WallMovementMath.wallContactSpeedScale(0.7) > WallMovementMath.wallContactSpeedScale(0.95));
     }
 
     @Test
@@ -340,13 +357,13 @@ class WallMovementMathTest {
     }
 
     @Test
-    void slideOpeningConvertsAtHalfBlockToPeekAndAboveOneBlockByMode() {
-        // AY-02：0.5 格開口在任何模式一律轉窺探；>= 1.0 格在大逃殺／大廳依淨空攀爬，非大逃殺維持窺探
+    void slideOpeningIgnoresHalfBlockSlitsAndConvertsFromOneBlockByMode() {
+        // AY-02：僅 0.5 格的夾縫任何模式都不能抓；>= 1.0 格在大逃殺／大廳依淨空攀爬，非大逃殺維持窺探
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifySlideOpeningAction(0.45, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifySlideOpeningAction(0.50, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifySlideOpeningAction(0.85, false));
         assertEquals(WallMovementMath.LedgeAction.CLIMB_PRONE,
             WallMovementMath.classifySlideOpeningAction(1.00, true));
@@ -360,11 +377,21 @@ class WallMovementMathTest {
 
     @Test
     void jump1NeverTriggersWallSlideAndWallJumpDecaysOnePointZeroToZeroPointFiveFiveAndResetsOnWallTurn() {
-        // 第 1 下地面起跳延續 (jumpHeldFromGroundTakeoff=true) 嚴禁觸發貼牆滑行；必須在滯空放開重按才允許
-        assertFalse(WallMovementMath.canAttemptAirborneWallSlide(true, true, false));
-        assertFalse(WallMovementMath.canAttemptAirborneWallSlide(false, true, true));
-        assertFalse(WallMovementMath.canAttemptAirborneWallSlide(false, false, false));
-        assertTrue(WallMovementMath.canAttemptAirborneWallSlide(false, true, false));
+        // 地面按住空白鍵起跳（含落地連跳）永遠不抓牆；必須滯空放開後再按第二下
+        WallMovementMath.AirJumpPress press = new WallMovementMath.AirJumpPress();
+        assertFalse(press.step(true, true));
+        for (int t = 0; t < 20; t++) assertFalse(press.step(false, true), "按住不放不可抓牆");
+        assertFalse(press.step(true, true), "按住落地連跳不可抓牆");
+        assertFalse(press.step(false, true));
+        assertFalse(press.step(false, false));
+        assertTrue(press.step(false, true), "空中第二下才抓牆");
+        press.consume();
+        assertFalse(press.step(false, true), "抓過牆後要重新按一次");
+        // 稍早按下又放開：緩衝內仍可抓牆，逾時失效
+        press.step(false, false);
+        assertTrue(press.step(false, true));
+        for (int t = 0; t < WallMovementMath.AIR_JUMP_BUFFER_TICKS; t++) assertTrue(press.step(false, false));
+        assertFalse(press.step(false, false));
 
         // 同一牆面連續蹬牆跳線性衰減 1.0 -> 0.75 -> 0.55，第 4 次上限封鎖 (0.0)
         assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(0, 0, 1, 0, 1), 1e-6);
@@ -376,9 +403,10 @@ class WallMovementMathTest {
         assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 1, 0), 1e-6);
         assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 0, -1), 1e-6);
 
-        // 2+ 格高牆於大逃殺先進入分階段窺探 (PEEK_EYE_ABOVE = 0.40m)，<= 1.55m 維持流暢直接起跳跨翻
-        assertTrue(WallMovementMath.shouldStagePeekFirstForBrWall(true, 2.0));
-        assertFalse(WallMovementMath.shouldStagePeekFirstForBrWall(true, 1.5));
+        // 2+ 格高牆於大廳與大逃殺一律先進入分階段窺探 (PEEK_EYE_ABOVE = 0.40m)，<= 1.55m 維持流暢直接起跳跨翻
+        assertTrue(WallMovementMath.shouldStagePeekFirst(true, 2.0));
+        assertFalse(WallMovementMath.shouldStagePeekFirst(true, 1.5));
+        assertFalse(WallMovementMath.shouldStagePeekFirst(false, 2.0));
         assertEquals(0.40, WallClimb.PEEK_EYE_ABOVE, 0.05);
     }
 }

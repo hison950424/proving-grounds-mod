@@ -6,6 +6,8 @@ import com.mojang.math.Axis;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.GunDefinitionRegistry;
+import com.provinggrounds.gun.MuzzleSmokeCurve;
+import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.gun.WeaponCategory;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.gun.WeaponTransformHelper;
@@ -69,6 +71,56 @@ public final class ClientGunEffectsRenderer {
     private static final int MAX_TRACERS = 96;
     private static final int MAX_DECALS = 128;
     private static final long FLASH_DURATION_NS = 55_000_000L;
+    private static final Identifier MUZZLE_SMOKE_TEX =
+        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/particle/muzzle_smoke.png");
+
+    /** 第一人稱槍口煙絲（只在手部繪製，鎖在 muzzle_point 前方）。 */
+    private record Wisp(long bornMs, float strength, float driftX, float roll) {}
+
+    private static final ArrayDeque<Wisp> FP_WISPS = new ArrayDeque<>();
+
+    private static void addFirstPersonWisp(float strength) {
+        synchronized (FP_WISPS) {
+            while (FP_WISPS.size() >= MuzzleSmokeCurve.MAX_WISPS) FP_WISPS.removeFirst();
+            FP_WISPS.add(new Wisp(System.currentTimeMillis(), strength,
+                (RNG.nextFloat() - 0.5f) * 0.02f, RNG.nextFloat() * Mth.TWO_PI));
+        }
+    }
+
+    /** 第三人稱／旁觀用的世界煙粒子：縮小、短命。 */
+    private static void addSmallSmoke(Vec3 at, double vx, double vy, double vz) {
+        var particle = Minecraft.getInstance().particleEngine.createParticle(
+            ParticleTypes.SMOKE, at.x, at.y, at.z, vx, vy, vz);
+        if (particle != null) {
+            particle.scale(0.45f);
+            particle.setLifetime(7);
+        }
+    }
+
+    private static void renderFirstPersonWisps(PoseStack gunRootPose, SubmitNodeCollector collector,
+                                               WeaponDefinition.Vec3f muzzlePos) {
+        List<Wisp> live;
+        long now = System.currentTimeMillis();
+        synchronized (FP_WISPS) {
+            FP_WISPS.removeIf(w -> now - w.bornMs() >= MuzzleSmokeCurve.LIFE_MS);
+            if (FP_WISPS.isEmpty()) return;
+            live = new ArrayList<>(FP_WISPS);
+        }
+        float ads = PgWeaponRuntime.adsProgress(Minecraft.getInstance().player);
+        gunRootPose.pushPose();
+        gunRootPose.translate(muzzlePos.x(), muzzlePos.y(), muzzlePos.z());
+        collector.submitCustomGeometry(gunRootPose, RenderTypes.entityTranslucentEmissive(MUZZLE_SMOKE_TEX), (pose, vc) -> {
+            for (Wisp w : live) {
+                float u = (now - w.bornMs()) / (float) MuzzleSmokeCurve.LIFE_MS;
+                int alpha = Math.round(255.0f * MuzzleSmokeCurve.alpha(u, w.strength(), ads));
+                if (alpha <= 2) continue;
+                Vec3 center = new Vec3(w.driftX() * u, 0.035 * u, -0.02 - 0.07 * u);
+                emitRotatedRosette(vc, pose, center, new Vec3(1, 0, 0), new Vec3(0, 1, 0),
+                    w.roll() + u, MuzzleSmokeCurve.radius(u), 190, 190, 190, alpha);
+            }
+        });
+        gunRootPose.popPose();
+    }
     private static final long SHELL_LIFETIME_MS = 6_000L;
     private static final long DECAL_LIFETIME_MS = 15_000L;
     private static final Random RNG = new Random();
@@ -221,15 +273,11 @@ public final class ClientGunEffectsRenderer {
         if (firstPerson) {
             localFpFlashExpireNs = System.nanoTime() + FLASH_DURATION_NS;
             localFpFlashRollRad = RNG.nextFloat() * Mth.TWO_PI;
-            localFpFlashScale = (suppressed ? 0.30f : 1.0f) * jitter;
+            // 開鏡時火光縮小，避免蓋住照門
+            localFpFlashScale = (suppressed ? 0.30f : 1.0f) * jitter * (1.0f - 0.35f * PgWeaponRuntime.adsProgress(player));
             localFpFlashSuppressed = suppressed;
             localFpFlashVariant = variant;
-            if (suppressed) {
-                Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.id(), def.sockets().muzzlePos(), 1.0f, true);
-                Vec3 forward = player.getLookAngle().normalize();
-                mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
-                    forward.x * 0.05, 0.012, forward.z * 0.05);
-            }
+            addFirstPersonWisp(suppressed ? 1.0f : 0.8f);
             return;
         }
         Vec3 muzzle = ClientGunAnim.computeWorldSocket(player, def.id(), def.sockets().muzzlePos(), 1.0f, false);
@@ -239,8 +287,7 @@ public final class ClientGunEffectsRenderer {
                 RNG.nextFloat() * Mth.TWO_PI, (suppressed ? 0.30f : 1.0f) * jitter, suppressed, variant));
         }
         if (suppressed) {
-            mc.level.addParticle(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
-                forward.x * 0.05, 0.012, forward.z * 0.05);
+            addSmallSmoke(muzzle, forward.x * 0.05, 0.012, forward.z * 0.05);
         }
     }
 
@@ -272,6 +319,7 @@ public final class ClientGunEffectsRenderer {
     /** 直接於 RenderHandEvent 共用武器根節點 PoseStack 與 hudProjection 繪製體積感多層高溫火光。 */
     public static void renderFirstPersonMuzzleFlashInHandPose(PoseStack gunRootPose, SubmitNodeCollector collector,
                                                                int light, WeaponDefinition.Vec3f muzzlePos) {
+        renderFirstPersonWisps(gunRootPose, collector, muzzlePos);
         long nowNs = System.nanoTime();
         if (nowNs >= localFpFlashExpireNs) return;
         float lifeFrac = Mth.clamp((localFpFlashExpireNs - nowNs) / (float) FLASH_DURATION_NS, 0.0f, 1.0f);
@@ -313,6 +361,8 @@ public final class ClientGunEffectsRenderer {
         Level level = mc.level;
         if (level == null) return;
 
+        if (pkt.firstPellet()) ClientTacticalPoseSync.markShot(pkt.shooterEntityId());
+
         Entity shooterEnt = level.getEntity(pkt.shooterEntityId());
         WeaponDefinition def = GunDefinitionRegistry.getWeapon(pkt.weaponId());
         WeaponDefinition.WeaponSockets sockets = def != null
@@ -321,6 +371,11 @@ public final class ClientGunEffectsRenderer {
 
         boolean isLocal = mc.player != null && pkt.shooterEntityId() == mc.player.getId();
         boolean firstPersonLocal = isLocal && mc.options.getCameraType().isFirstPerson();
+        if (isLocal && pkt.firstPellet()) {
+            // 本人腰射：實際彈道偏移方向驅動第一人稱持槍不穩
+            com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotTraced(System.currentTimeMillis(),
+                new Vec3(pkt.velX(), pkt.velY(), pkt.velZ()), ClientGunAnim.localRecoilAccumulation(mc.player));
+        }
 
         Vec3 visualMuzzle;
         if (shooterEnt instanceof Player sp) {
@@ -510,15 +565,12 @@ public final class ClientGunEffectsRenderer {
             ? def.sockets()
             : WeaponDefinition.WeaponSockets.defaultsFor(WeaponCategory.PISTOL, "glock_17");
         boolean fp = mc.options.getCameraType().isFirstPerson();
-        Vec3 muzzle = ClientGunAnim.computeWorldSocket(p, wid, sockets.muzzlePos(), 1.0f, fp);
-        level.addParticle(heat > 0.70f ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ParticleTypes.SMOKE,
-            muzzle.x, muzzle.y, muzzle.z,
-            (RNG.nextDouble() - 0.5) * 0.006, 0.016 + heat * 0.014, (RNG.nextDouble() - 0.5) * 0.006);
-        if (heat > 0.70f) {
-            Vec3 eject = ClientGunAnim.computeWorldSocket(p, wid, sockets.ejectionPos(), 1.0f, fp);
-            level.addParticle(ParticleTypes.SMOKE, eject.x, eject.y, eject.z,
-                (RNG.nextDouble() - 0.5) * 0.004, 0.018, (RNG.nextDouble() - 0.5) * 0.004);
+        if (fp) {
+            addFirstPersonWisp(heat > 0.70f ? 0.7f : 0.45f);
+            return;
         }
+        Vec3 muzzle = ClientGunAnim.computeWorldSocket(p, wid, sockets.muzzlePos(), 1.0f, false);
+        addSmallSmoke(muzzle, (RNG.nextDouble() - 0.5) * 0.006, 0.016 + heat * 0.014, (RNG.nextDouble() - 0.5) * 0.006);
     }
 
     @SubscribeEvent

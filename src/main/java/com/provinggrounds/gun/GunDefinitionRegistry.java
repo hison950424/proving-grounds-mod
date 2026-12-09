@@ -211,7 +211,8 @@ public final class GunDefinitionRegistry {
             (float) numOr(o, "recoil_damping", def.recoilDamping()),
             (float) numOr(o, "slide_back_z", def.slideBackZ()),
             boolOr(o, "uses_slide_lock", def.usesSlideLock()),
-            boolOr(o, "requires_bolt_cycle", def.requiresBoltCycle())
+            boolOr(o, "requires_bolt_cycle", def.requiresBoltCycle()),
+            WeaponHandling.clampWeight((float) numOr(o, "weight_factor", def.weightFactor()))
         );
     }
 
@@ -236,7 +237,15 @@ public final class GunDefinitionRegistry {
             (float) numOr(o, "tracer_width", def.tracerWidth()),
             (float) numOr(o, "heat_per_shot", def.heatPerShot()),
             (float) numOr(o, "suppressed_heat_factor", def.suppressedHeatFactor()),
-            (float) numOr(o, "heat_cool_per_sec", def.heatCoolPerSec())
+            (float) numOr(o, "heat_cool_per_sec", def.heatCoolPerSec()),
+            new WeaponDefinition.RecoilTracks(
+                (float) Math.max(0.0, Math.min(5.0, numOr(o, "hip_cold_scale", def.recoil().hipColdScale()))),
+                (float) Math.max(0.0, Math.min(8.0, numOr(o, "hip_max_scale", def.recoil().hipMaxScale()))),
+                (float) Math.max(0.0, Math.min(1.0, numOr(o, "recoil_per_shot", def.recoil().perShot()))),
+                (int) Math.max(0, Math.min(3000, numOr(o, "recoil_cooldown_ms", def.recoil().cooldownMs()))),
+                (float) Math.max(0.1, Math.min(20.0, numOr(o, "recoil_decay_per_sec", def.recoil().decayPerSec()))),
+                (float) Math.max(0.0, Math.min(30.0, numOr(o, "ads_climb_cap_deg", def.recoil().adsClimbCapDeg())))
+            )
         );
     }
 

@@ -14,7 +14,11 @@ import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.gun.WeaponDefinition;
 import com.provinggrounds.gun.WeaponTransformHelper;
 import com.provinggrounds.network.C2SSetAdsPacket;
+import com.provinggrounds.gun.EquipLock;
+import com.provinggrounds.gun.HoldKeyGate;
+import com.provinggrounds.gun.WeaponHandling;
 import com.provinggrounds.network.C2SStartReloadPacket;
+import com.provinggrounds.network.C2SStartUnloadPacket;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.special.ActionLock;
@@ -49,6 +53,8 @@ public final class ClientGunHudAndAds {
         InputConstants.Type.KEYBOARD,
         InputConstants.KEY_R,
         PgClientCompat.KEY_CATEGORY);
+
+    private static final HoldKeyGate RELOAD_GATE = new HoldKeyGate();
 
     public static final KeyMapping ATTACH_MENU_KEY = new KeyMapping(
         "key.provinggrounds.attachments",
@@ -110,13 +116,24 @@ public final class ClientGunHudAndAds {
             return;
         }
 
+        if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
+            ClientGunAnim.tick(lp); // 先偵測切槍，同一 tick 就鎖住開鏡
+        }
         ItemStack held = player.getMainHandItem();
         boolean holdsGun = GunDataHelper.isNativeGun(held);
+        boolean equipping = ClientGunAnim.isWeaponNotReady(player);
 
-        while (RELOAD_KEY.consumeClick()) {
-            if (mc.gui.screen() == null && holdsGun && !ActionLock.blocksActions(player) && !DiveLock.weaponsLocked(player)) {
-                PGNetwork.sendToServer(new C2SStartReloadPacket());
+        boolean reloadClicked = false;
+        while (RELOAD_KEY.consumeClick()) reloadClicked = true;
+        if (mc.gui.screen() == null && holdsGun && !equipping && !ActionLock.blocksActions(player) && !DiveLock.weaponsLocked(player)) {
+            // 短按（放開時）換彈；按住超過 0.4 秒退彈
+            switch (RELOAD_GATE.update(RELOAD_KEY.isDown(), reloadClicked, System.currentTimeMillis())) {
+                case TAP -> PGNetwork.sendToServer(new C2SStartReloadPacket());
+                case HOLD -> PGNetwork.sendToServer(new C2SStartUnloadPacket());
+                case NONE -> {}
             }
+        } else {
+            RELOAD_GATE.reset();
         }
 
         while (ATTACH_MENU_KEY.consumeClick()) {
@@ -126,6 +143,7 @@ public final class ClientGunHudAndAds {
         }
 
         boolean wantAds = holdsGun
+            && !equipping
             && mc.gui.screen() == null
             && mc.options.keyUse.isDown()
             && !ActionLock.blocksActions(player)
@@ -136,7 +154,8 @@ public final class ClientGunHudAndAds {
 
         long nowMs = System.currentTimeMillis();
         if (wantAds != prevServerAdsSent) {
-            player.playSound(wantAds ? PgSounds.WEAPON_ADS_IN.get() : PgSounds.WEAPON_ADS_OUT.get(), 0.42f, 1.0f);
+            com.provinggrounds.client.ClientSpatialAudio.playOwnWeaponSound(
+                wantAds ? PgSounds.WEAPON_ADS_IN.get() : PgSounds.WEAPON_ADS_OUT.get(), 0.42f, 1.0f);
         }
         if (wantAds != prevServerAdsSent || (wantAds && (nowMs - lastAdsRefreshMs) >= 150L)) {
             prevServerAdsSent = wantAds;
@@ -172,7 +191,8 @@ public final class ClientGunHudAndAds {
         ItemStack held = player.getMainHandItem();
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         int adsTicks = stats != null ? stats.adsTicks() : 5;
-        float speed = (float) (20.0 / Math.max(1, adsTicks));
+        float speed = WeaponHandling.adsSpeedPerSec(adsTicks,
+            WeaponHandling.weightOf(GunDataHelper.resolveWeapon(player.getMainHandItem())));
         float target = prevServerAdsSent ? 1.0f : 0.0f;
         if (Math.abs(target - adsAnimTarget) > 0.01f) {
             adsAnimStart = adsSmooth;
@@ -300,6 +320,10 @@ public final class ClientGunHudAndAds {
             WallClimb.isSliding(player),
             GunDataHelper.isLaserActive(held)
         );
+        if (adsSmooth <= 0.4f) { // 腰射準心跟著後座累積張開
+            spreadDeg = com.provinggrounds.gun.RecoilAccumulation.hipSpreadDeg(def, stats, spreadDeg,
+                com.provinggrounds.gun.RecoilAccumulation.current(held, def, player.level().getGameTime()));
+        }
         CrosshairConfig.renderAt(gfx, sw / 2, sh / 2, spreadDeg, crosshairBloom, CrosshairConfig.get());
     }
 
@@ -380,7 +404,7 @@ public final class ClientGunHudAndAds {
             int total = Math.max(1, reloading ? GunDataHelper.getReloadTotalTicks(held) : GunDataHelper.getCycleTotalTicks(held));
             float pct = Mth.clamp(1.0f - (rem / (float) total), 0.0f, 1.0f);
             String label = reloading
-                ? (GunDataHelper.isEmptyReload(held) ? "空倉換彈..." : "戰術換彈...")
+                ? (GunDataHelper.isUnloading(held) ? "退彈中..." : GunDataHelper.isEmptyReload(held) ? "空倉換彈..." : "戰術換彈...")
                 : (def.animationProfile().requiresBoltCycle() ? "拉栓上膛..." : "上膛中...");
             gfx.text(font, label, x + 6, y + 29, textSoft, false);
             int barX = x + 6;

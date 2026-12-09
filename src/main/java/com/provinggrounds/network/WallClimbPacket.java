@@ -36,6 +36,7 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float st
     public static final byte ACTION_END_SLIDE   = 4;
     public static final byte ACTION_WALL_JUMP    = 5;
     public static final byte ACTION_SLIDE_CONVERT = 6;
+    public static final byte ACTION_PEEK = 7;
 
     public WallClimbPacket(BlockPos wallPos, float yaw, byte action) {
         this(wallPos, yaw, action, 0.0f, 0.0f);
@@ -66,6 +67,11 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float st
         return new WallClimbPacket(wallPos, yaw, ACTION_SLIDE_CONVERT, 0.0f, 0.0f);
     }
 
+    /** AT-01：抓住牆緣進入窺探（與翻越請求分開，伺服器才能正確登記掛牆狀態）。 */
+    public static WallClimbPacket peek(BlockPos wallPos, float yaw) {
+        return new WallClimbPacket(wallPos, yaw, ACTION_PEEK, 0.0f, 0.0f);
+    }
+
     /** AT-04：依當前 LookYaw 與方向鍵觸發蹬牆跳。 */
     public static WallClimbPacket wallJump(float lookYaw, float strafe, float fwd) {
         return new WallClimbPacket(BlockPos.ZERO, lookYaw, ACTION_WALL_JUMP, strafe, fwd);
@@ -94,6 +100,7 @@ public record WallClimbPacket(BlockPos wallPos, float yaw, byte action, float st
                     case ACTION_END_SLIDE -> WallClimb.endSlideClean(sender);
                     case ACTION_WALL_JUMP -> WallClimb.startWallJumpServer(sender, yaw, strafe, fwd);
                     case ACTION_SLIDE_CONVERT -> WallClimb.convertSlideServer(sender, wallPos, yaw);
+                    case ACTION_PEEK -> WallClimb.startPeekFromClient(sender, wallPos, yaw);
                     default -> WallClimb.startServer(sender, wallPos, yaw);
                 }
             }

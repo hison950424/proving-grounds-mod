@@ -78,6 +78,12 @@ public final class ClientSpatialAudio {
         mc.getSoundManager().play(createLocalShooterFireSound(soundId, volume, pitch));
     }
 
+    /** 本人武器的動作音效（換彈、拉滑套、開鏡、切槍、近戰…）：跟著頭部、不分左右。 */
+    public static void playOwnWeaponSound(net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
+        Identifier id = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getKey(sound);
+        if (id != null) playLocalShooterFireSound(id, volume, pitch);
+    }
+
     private static boolean isTeammate(Player a, Player b) {
         return a.getTeam() != null && a.getTeam().equals(b.getTeam());
     }

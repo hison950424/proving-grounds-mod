@@ -1,9 +1,14 @@
 package com.provinggrounds.mixin;
 
+import com.provinggrounds.client.ClientTacticalPoseSync;
 import com.provinggrounds.client.PgRenderStateKeys;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.Hitbox;
+import com.provinggrounds.core.TacticalThirdPersonPose;
+import com.provinggrounds.core.TacticalThirdPersonPose.PoseKind;
+import com.provinggrounds.core.ThirdPersonFire;
 import com.provinggrounds.core.WallClimb;
+import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.network.ChuteSyncPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -25,6 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *      直接套用 Hitbox.computeLimbPose() 算出的平滑姿勢（含趴下持槍瞄準、趴下低姿匍匐），
  *      讓畫面上的四肢、第二層皮膚（袖子／褲管）與伺服器／F3+B 的 Hitbox 100% 同步。
  *   2. 降落傘打開時雙手舉高抓住傘繩。
+ *   3. 站／蹲持槍、開鏡、開火後座、換彈（角度全由 TacticalThirdPersonPose 算，只影響畫面）。
  */
 @Mixin(value = HumanoidModel.class, priority = 1500)
 public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
@@ -39,9 +45,10 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
         float pt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
         float climb = (!p.isInWater() && !p.isFallFlying() && !p.isSleeping()) ? WallClimb.progress(p, pt) : 0.0f;
         if (!p.isInWater() && !p.isFallFlying() && !p.isSleeping() && (state.swimAmount > 0.0001f || climb > 0.0001f)) {
-            boolean stowed = WallClimb.isHandsStowed(p, pt);
+            boolean stowed = Hitbox.handsStowedForManeuver(p, pt);
             boolean holdsGun = !stowed && GunCompat.holdsGun(p);
-            float aim = holdsGun ? GunCompat.aimProgress(p) : 0.0f;
+            // 開鏡進度用同步來的快照：客戶端直接問 GunCompat 會拿到本機玩家的進度
+            float aim = holdsGun ? ClientTacticalPoseSync.resolveForRender(p, pt).aimProgress() : 0.0f;
             ItemUseAnimation mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
                 ? p.getUseItem().getUseAnimation() : ItemUseAnimation.NONE;
             ItemUseAnimation offUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND)
@@ -65,9 +72,15 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
                 offUse,
                 chuteOpen,
                 climb,
-                WallClimb.kind(p)
+                WallClimb.kind(p),
+                Hitbox.isTacticalDiving(p),
+                WallClimb.maneuverBlend(p, pt)
             );
             Hitbox.LimbPose pose = Hitbox.computeLimbPose(input);
+            if (holdsGun && climb <= 0.0001f) {
+                TacticalThirdPersonPose.applyProneGunOverlay(pose, state.swimAmount,
+                    ThirdPersonFire.recoil(ClientTacticalPoseSync.lastShot(p.getId()), System.currentTimeMillis()));
+            }
             copyToPart(pose.head, m.head);
             copyToPart(pose.body, m.body);
             copyToPart(pose.rightArm, m.rightArm);
@@ -91,18 +104,59 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
         }
 
         // 站立／蹲下第三人稱戰術姿勢同步（持槍待機／疾跑／開鏡／投擲／治療／近戰揮砍）
-        if (!WallClimb.isHandsStowed(p, pt)) {
-            var snap = com.provinggrounds.client.ClientTacticalPoseSync.resolveForRender(p, pt);
-            if (snap.kind() != com.provinggrounds.core.TacticalThirdPersonPose.PoseKind.NONE) {
+        if (!Hitbox.handsStowedForManeuver(p, pt)) {
+            var snap = ClientTacticalPoseSync.resolveForRender(p, pt);
+            if (snap.kind() != PoseKind.NONE) {
                 boolean right = p.getMainArm() == HumanoidArm.RIGHT;
                 ModelPart mainArm = right ? m.rightArm : m.leftArm;
                 ModelPart offArm = right ? m.leftArm : m.rightArm;
-                float side = right ? 1.0f : -1.0f;
 
-                var angles = com.provinggrounds.core.TacticalThirdPersonPose.solvePose(
+                var angles = TacticalThirdPersonPose.solvePose(
                     snap.kind(), right, m.head.xRot, m.head.yRot,
                     state.walkAnimationPos, state.walkAnimationSpeed,
                     snap.aimProgress(), snap.actionProgress(), state.ageInTicks);
+
+                // 持槍：站／蹲分開的握持、開火舉槍與後座、換彈
+                boolean gunKind = snap.kind() == PoseKind.IDLE_HOLD || snap.kind() == PoseKind.ADS
+                    || snap.kind() == PoseKind.SPRINT;
+                if (gunKind && GunCompat.holdsGun(p)) {
+                    var shot = ClientTacticalPoseSync.lastShot(p.getId());
+                    long now = System.currentTimeMillis();
+                    float raise = ThirdPersonFire.raise(shot, now);
+                    float recoil = ThirdPersonFire.recoil(shot, now);
+                    boolean sprint = snap.kind() == PoseKind.SPRINT;
+                    var hold = TacticalThirdPersonPose.solveGunHold(
+                        sprint ? PoseKind.IDLE_HOLD : snap.kind(), right, m.head.xRot, m.head.yRot,
+                        state.walkAnimationPos, state.walkAnimationSpeed,
+                        snap.aimProgress(), state.isCrouching, raise, recoil);
+                    var reach = TacticalThirdPersonPose.offShoulderReach(right, TacticalThirdPersonPose.gunRigPitch(
+                        m.head.xRot, state.walkAnimationPos, state.walkAnimationSpeed,
+                        snap.aimProgress(), state.isCrouching, raise, recoil));
+                    angles = hold;
+                    if (sprint) {
+                        // 衝刺：雙手持槍整組左右擺；衝刺中開槍時依舉槍比例過渡到射擊姿勢
+                        var run = TacticalThirdPersonPose.solveSprintHold(right, m.head.xRot, m.head.yRot,
+                            state.walkAnimationPos, state.walkAnimationSpeed);
+                        angles = TacticalThirdPersonPose.blend(run.angles(), hold, raise);
+                        var mainShift = run.mainShoulder().mul(1.0f - raise);
+                        mainArm.x += mainShift.x;
+                        mainArm.y += mainShift.y;
+                        mainArm.z += mainShift.z;
+                        reach = run.offShoulder().lerp(reach, raise);
+                    }
+                    offArm.x += reach.x;
+                    offArm.y += reach.y;
+                    offArm.z += reach.z;
+
+                    var mainStack = p.getMainHandItem();
+                    if (GunDataHelper.isReloading(mainStack)) {
+                        int rem = GunDataHelper.getReloadRemainingTicks(mainStack);
+                        int total = Math.max(1, GunDataHelper.getReloadTotalTicks(mainStack));
+                        angles = TacticalThirdPersonPose.applyReload(angles, right, (total - rem + pt) / (float) total);
+                    }
+                    mainArm.z += recoil * TacticalThirdPersonPose.KICK_PUSH_PX;
+                    offArm.z += recoil * TacticalThirdPersonPose.KICK_PUSH_PX;
+                }
 
                 m.head.xRot = angles.headXRot();
                 m.head.yRot = angles.headYRot();
@@ -118,18 +172,13 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
                 offArm.yRot = angles.offArmYRot();
                 offArm.zRot = angles.offArmZRot();
 
-                var mainStack = p.getMainHandItem();
-                if (GunCompat.holdsGun(p) && com.provinggrounds.gun.GunDataHelper.isReloading(mainStack)) {
-                    int rem = com.provinggrounds.gun.GunDataHelper.getReloadRemainingTicks(mainStack);
-                    int total = Math.max(1, com.provinggrounds.gun.GunDataHelper.getReloadTotalTicks(mainStack));
-                    float rp = net.minecraft.util.Mth.clamp((total - rem + pt) / (float) total, 0.0f, 1.0f);
-                    float env = net.minecraft.util.Mth.sin(rp * (float) Math.PI);
-                    mainArm.zRot = side * (-0.36f * env);
-                    mainArm.yRot = side * (0.28f * env) + m.head.yRot;
-                    // 副手下沉抓彈匣再上托進彈
-                    float dip = net.minecraft.util.Mth.sin(Math.min(1.0f, rp * 1.35f) * (float) Math.PI);
-                    offArm.xRot = -0.85f + 0.55f * dip + m.head.xRot * 0.4f;
-                    offArm.yRot = side * (0.55f - 0.25f * dip) + m.head.yRot;
+                // 攀爬起手的快速收槍：雙手帶著槍往下收到身側
+                float stow = WallClimb.stowProgress(p, pt);
+                if (stow > 0.0f) {
+                    mainArm.xRot = net.minecraft.util.Mth.lerp(stow, mainArm.xRot, -0.25f);
+                    offArm.xRot = net.minecraft.util.Mth.lerp(stow, offArm.xRot, -0.35f);
+                    mainArm.yRot = net.minecraft.util.Mth.lerp(stow, mainArm.yRot, 0.0f);
+                    offArm.yRot = net.minecraft.util.Mth.lerp(stow, offArm.yRot, 0.0f);
                 }
                 return;
             }

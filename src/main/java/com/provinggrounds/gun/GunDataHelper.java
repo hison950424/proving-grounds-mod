@@ -66,9 +66,13 @@ public final class GunDataHelper {
     @Nullable
     public static FireMode getFireMode(@Nullable ItemStack stack) {
         FireMode stored = getFireModeFromState(readState(stack));
-        if (stored != null) return stored;
         WeaponDefinition def = resolveWeapon(stack);
-        return def != null ? def.defaultFireMode() : null;
+        return def == null ? stored : supportedFireMode(def, stored);
+    }
+
+    /** 舊存檔裡留著這把槍已不支援的模式（例如 Glock 的全自動）時，一律退回預設模式。 */
+    public static FireMode supportedFireMode(WeaponDefinition def, @Nullable FireMode stored) {
+        return def.supportsFireMode(stored) ? stored : def.defaultFireMode();
     }
 
     public static void setFireMode(ItemStack stack, FireMode mode) {
@@ -107,6 +111,17 @@ public final class GunDataHelper {
     public static void setReloadState(ItemStack stack, int remainingTicks, int totalTicks, boolean emptyReload) {
         if (stack == null || stack.isEmpty()) return;
         writeState(stack, readOrEmpty(stack).withReload(remainingTicks, totalTicks, emptyReload));
+    }
+
+    /** 退彈中（長按換彈鍵）；退彈同樣視為 reloading，所以開火／開鏡一併鎖住。 */
+    public static boolean isUnloading(@Nullable ItemStack stack) {
+        PgDataComponents.GunState state = readState(stack);
+        return state != null && state.unloading() && state.reloadRemaining() > 0;
+    }
+
+    public static void setUnloadState(ItemStack stack, int totalTicks, boolean rack) {
+        if (stack == null || stack.isEmpty()) return;
+        writeState(stack, readOrEmpty(stack).withUnload(totalTicks, totalTicks, rack));
     }
 
     public static boolean isEmptyReload(@Nullable ItemStack stack) {

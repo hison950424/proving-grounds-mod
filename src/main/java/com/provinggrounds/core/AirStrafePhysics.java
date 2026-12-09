@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 檔案: AirStrafePhysics.java
  * 目的: 計畫書 Phase 1 [P1-01] & [P1-02] #4 雙端共用純物理運算核心（嚴格不含任何客戶端類別，確保 Dedicated Server 零依賴崩潰）：
- *   1. 《特戰英豪》式空中弧線旋轉跳（Air Strafe）純數學運算，嚴格鎖死上限 <= min(takeoffSpeed * 1.05, MAX_SYSTEM_AIR_SPEED)。
+ *   1. 空中弧線轉向／反向變向純數學運算：只能改變方向，水平合速度嚴格鎖在起跳速度（{@link #airSpeedCap}），不能靠甩視角或切方向鍵疊速。
  *   2. 空中逆向急停制動（Air Brake）：每 tick 衰減 22% 水平速度，降到接近 0 後反向速度封頂 0.08 格／tick。
  *   3. 高階 AI（[惡夢] 45%／[強] 25%）JUMP_PEEK 空中急停／弧線折返掩體運算。
  *   4. 伺服器端「主動跳躍滯空（airJumping）」狀態管理，供 AirStepHeightMixin 於空中將 stepHeight 歸零。
@@ -25,23 +25,21 @@ import java.util.concurrent.ConcurrentHashMap;
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class AirStrafePhysics {
 
-    public static final double STRAFE_CAP_MULT = 1.05;
+    public static final double STRAFE_CAP_MULT = 1.0;
     public static final double MAX_SYSTEM_AIR_SPEED = 0.44;
     public static final double BRAKE_DECAY = 0.78; // 每 tick 衰減 22%
     public static final double REVERSE_CAP = 0.08;
     public static final byte MODE_NONE = 0, MODE_NORMAL = 1, MODE_STRAFE = 2, MODE_BRAKE = 3, MODE_COUNTER_STRAFE = 4;
 
-    public static final double BASE_AIR_RUN_SPEED = 0.285;
-    public static final double MAX_OVERDRIVE_AIR_SPEED = 0.54;
+    /** 原地起跳時仍保有的最低空中操控速度（原版步行，格／tick）。 */
+    public static final double MIN_AIR_CONTROL_SPEED = 0.2158;
     public static final double COUNTER_STRAFE_ACCEL = 0.088;
-    public static final double AIR_STRAFE_OVERDRIVE_ACCEL = 0.056;
-    public static final double LANDING_FRICTION_EXCESS_DECAY = 0.72;
+    public static final double AIR_STRAFE_ACCEL = 0.056;
 
     public static final class ServerState {
         public boolean airJumping;
         public float takeoffSpeed;
         public byte mode;
-        public boolean overdrivePeak;
     }
 
     private static final Map<UUID, ServerState> SERVER = new ConcurrentHashMap<>();
@@ -59,41 +57,13 @@ public final class AirStrafePhysics {
 
     public static void applySyncPacket(UUID id, boolean airJumping, float takeoffSpeed, byte mode) {
         if (!airJumping && mode == MODE_NONE) {
-            ServerState cur = SERVER.get(id);
-            if (cur == null || !cur.overdrivePeak) {
-                SERVER.remove(id);
-            } else {
-                cur.airJumping = false;
-                cur.mode = MODE_NONE;
-            }
+            SERVER.remove(id);
             return;
         }
         ServerState st = SERVER.computeIfAbsent(id, k -> new ServerState());
         st.airJumping = airJumping;
         st.takeoffSpeed = takeoffSpeed;
         st.mode = mode;
-        if (mode == MODE_STRAFE || mode == MODE_COUNTER_STRAFE) {
-            st.overdrivePeak = true;
-        }
-    }
-
-    @SubscribeEvent
-    public static void onServerPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer sp)) return;
-        ServerState st = SERVER.get(sp.getUUID());
-        if (st == null || !st.overdrivePeak) return;
-        if (isBaseExcluded(sp)) {
-            SERVER.remove(sp.getUUID());
-            return;
-        }
-        if (sp.onGround()) {
-            Vec3 decayed = applyLandingFriction(sp.getDeltaMovement(), BASE_AIR_RUN_SPEED);
-            sp.setDeltaMovement(decayed);
-            if (Math.hypot(decayed.x, decayed.z) <= BASE_AIR_RUN_SPEED + 0.006) {
-                st.overdrivePeak = false;
-                if (!st.airJumping) SERVER.remove(sp.getUUID());
-            }
-        }
     }
 
     /** 雙端通用的基本互斥檢查（飛撲、攀爬、蹬牆跳、窺探衝刺、水中／梯子／鞘翅／飛行／趴下）。 */
@@ -179,11 +149,11 @@ public final class AirStrafePhysics {
     /**
      * 空中弧線旋轉跳核心：
      *   - 依「視角轉向角速度 × 側向輸入向量」施加垂直向心引導力；
-     *   - 維持起跳切線動量（不因轉向劇烈掉速），嚴格鎖死上限 <= min(takeoffSpeed * 1.05, MAX_SYSTEM_AIR_SPEED)。
+     *   - 維持起跳切線動量（不因轉向劇烈掉速），嚴格鎖死上限 <= {@link #airSpeedCap}。
      */
     public static Vec3 stepAirCurve(Vec3 vel, float yawDeg, double preStepSpeed, double takeoffSpeed,
                                     float yawDeltaDeg, float sideInput) {
-        double maxSpeed = Math.min(MAX_SYSTEM_AIR_SPEED, Math.max(takeoffSpeed, 0.2158) * STRAFE_CAP_MULT);
+        double maxSpeed = airSpeedCap(takeoffSpeed);
         double curH = Math.hypot(vel.x, vel.z);
         double targetSpeed = Mth.clamp(Math.max(curH, preStepSpeed * 0.995), 0.0, maxSpeed);
         if (targetSpeed < 1e-4) return vel;
@@ -224,48 +194,44 @@ public final class AirStrafePhysics {
         return dot < -1e-4;
     }
 
+    /** 本次滯空的水平速度上限＝起跳速度（夾在步行速度與系統上限之間），整段滯空固定不變。 */
+    public static double airSpeedCap(double takeoffSpeed) {
+        return Math.min(MAX_SYSTEM_AIR_SPEED, Math.max(takeoffSpeed, MIN_AIR_CONTROL_SPEED) * STRAFE_CAP_MULT);
+    }
+
+    /** 水平合速度超過上限時等比縮回（垂直速度不動）。 */
+    public static Vec3 limitHorizontal(Vec3 vel, double cap) {
+        double h = Math.hypot(vel.x, vel.z);
+        if (h <= cap || h < 1e-6) return vel;
+        double s = cap / h;
+        return new Vec3(vel.x * s, vel.y, vel.z * s);
+    }
+
     /**
-     * 競技空中反方向變向（Counter-Strafe）／側向弧線（Air Strafe）突破原版速度上限：
-     *   - 夾角 > 90° 反方向輸入：解除基礎跑速與起跳上限鉗制，快速轉向並加速至最高 MAX_OVERDRIVE_AIR_SPEED。
-     *   - 側向轉向（curveStrafe）：依投射速度疊加切線加速，平滑突破起跳速度上限並維持動量至落地前。
+     * 空中反方向變向（Counter-Strafe）／側向引導（Air Strafe）：
+     *   - 夾角 > 90° 反方向輸入：快速反向修正；
+     *   - 側向輸入：往期望方向偏轉；
+     *   - 結果一律以 {@link #airSpeedCap} 封頂，只改方向不加速。
      */
     public static Vec3 stepCounterStrafeAir(Vec3 vel, float yawDeg, float fwdInput, float strafeInput,
                                             double takeoffSpeed, boolean curveStrafe) {
+        double cap = airSpeedCap(takeoffSpeed);
         Vec3 wish = wishDirWorldXZ(yawDeg, fwdInput, strafeInput);
-        if (wish.lengthSqr() < 1e-6) return vel;
+        if (wish.lengthSqr() < 1e-6) return limitHorizontal(vel, cap);
 
         double vx = vel.x;
         double vz = vel.z;
-        boolean counter = isCounterStrafeInput(vel, yawDeg, fwdInput, strafeInput);
-        if (counter) {
+        if (isCounterStrafeInput(vel, yawDeg, fwdInput, strafeInput)) {
             vx += wish.x * COUNTER_STRAFE_ACCEL;
             vz += wish.z * COUNTER_STRAFE_ACCEL;
         } else if (curveStrafe || Math.abs(strafeInput) > 0.1f) {
-            double proj = vx * wish.x + vz * wish.z;
-            double add = MAX_OVERDRIVE_AIR_SPEED - proj;
+            double add = cap - (vx * wish.x + vz * wish.z);
             if (add > 0.0) {
-                double accel = Math.min(add, AIR_STRAFE_OVERDRIVE_ACCEL);
+                double accel = Math.min(add, AIR_STRAFE_ACCEL);
                 vx += wish.x * accel;
                 vz += wish.z * accel;
             }
         }
-        double newH = Math.hypot(vx, vz);
-        double ceiling = Math.max(MAX_OVERDRIVE_AIR_SPEED, takeoffSpeed);
-        if (newH > ceiling && newH > 1e-6) {
-            double s = ceiling / newH;
-            vx *= s;
-            vz *= s;
-        }
-        return new Vec3(vx, vel.y, vz);
-    }
-
-    /** 落地後戰術摩擦力自然衰減：超出正常跑速上限之多餘動量每 tick 依 LANDING_FRICTION_EXCESS_DECAY 平滑回落。 */
-    public static Vec3 applyLandingFriction(Vec3 vel, double normalMaxHoriz) {
-        double curH = Math.hypot(vel.x, vel.z);
-        if (curH <= normalMaxHoriz || curH < 1e-6) return vel;
-        double excess = curH - normalMaxHoriz;
-        double targetH = excess < 0.005 ? normalMaxHoriz : normalMaxHoriz + excess * LANDING_FRICTION_EXCESS_DECAY;
-        double scale = targetH / curH;
-        return new Vec3(vel.x * scale, vel.y, vel.z * scale);
+        return limitHorizontal(new Vec3(vx, vel.y, vz), cap);
     }
 }

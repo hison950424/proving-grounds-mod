@@ -59,8 +59,8 @@ class AiMovementTacticsEvaluatorTest {
         assertFalse(AiMovementTacticsEvaluator.canUseClimb(AiDifficultyResolver.Tier.WEAK, 150, false, 2.8, true));
         assertFalse(AiMovementTacticsEvaluator.canUseClimb(AiDifficultyResolver.Tier.WEAK, 150, false, 1.8, false));
 
-        // [中] AI 窺探：僅限非大逃殺或 0.5 格矮縫；飛撲僅限殘血撤退，不可破門或進攻
-        assertTrue(AiMovementTacticsEvaluator.canUsePeek(AiDifficultyResolver.Tier.MEDIUM, 80, true, 0.5, true));
+        // [中] AI 窺探：僅限非大逃殺（0.5 格矮縫已不可抓）；飛撲僅限殘血撤退，不可破門或進攻
+        assertFalse(AiMovementTacticsEvaluator.canUsePeek(AiDifficultyResolver.Tier.MEDIUM, 80, true, 0.5, true));
         assertFalse(AiMovementTacticsEvaluator.canUsePeek(AiDifficultyResolver.Tier.MEDIUM, 80, true, 2.0, true));
         assertTrue(AiMovementTacticsEvaluator.canUsePeek(AiDifficultyResolver.Tier.MEDIUM, 80, false, 2.0, false));
         assertTrue(AiMovementTacticsEvaluator.canUseDive(AiDifficultyResolver.Tier.MEDIUM, 80, true, false, false));

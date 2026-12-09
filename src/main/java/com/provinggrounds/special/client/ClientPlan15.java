@@ -262,7 +262,8 @@ public final class ClientPlan15 {
     @SubscribeEvent
     public static void onFog(ViewportEvent.RenderFog event) {
         if (blizzard <= 0) return;
-        float far = event.getFarPlaneDistance(), near = event.getNearPlaneDistance();
+        float far = com.provinggrounds.ui.ClientClearView.effectBaseFar(event.getFarPlaneDistance());
+        float near = com.provinggrounds.ui.ClientClearView.effectBaseNear(event.getNearPlaneDistance());
         event.setFarPlaneDistance(far + (Math.min(far, 24f) - far) * blizzard);
         event.setNearPlaneDistance(near + (Math.min(near, 1f) - near) * blizzard);
     }

@@ -19,7 +19,7 @@ import net.neoforged.neoforge.client.event.InputEvent;
 
 /**
  * 檔案: ClientMeleeGlass.java
- * 目的: 徒手或手持原生近戰武器點擊玻璃／玻璃片時傳送 MeleeGlassPacket 給伺服器擊碎。
+ * 目的: 徒手或手持原生近戰武器點擊玻璃／玻璃片（近戰武器另含戰術拋繩梯）時傳送 MeleeGlassPacket 給伺服器處理。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientMeleeGlass {
@@ -52,7 +52,9 @@ public final class ClientMeleeGlass {
             : (held.isEmpty() || held.is(GunCompat.MELEE));
         if (!validTool) return;
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return;
-        if (!BlockLedger.isMeleeBreakable(mc.level.getBlockState(bh.getBlockPos()))) return;
+        var state = mc.level.getBlockState(bh.getBlockPos());
+        boolean ladder = held.is(GunCompat.MELEE) && state.getBlock() instanceof com.provinggrounds.block.RopeLadderBlock;
+        if (!ladder && !BlockLedger.isMeleeBreakable(state)) return;
         double reach = mc.player.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH;
         var eye = mc.player.getEyePosition();
         if (!com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(

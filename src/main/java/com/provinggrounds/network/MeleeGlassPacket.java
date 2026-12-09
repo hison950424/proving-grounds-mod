@@ -1,6 +1,8 @@
 package com.provinggrounds.network;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.block.RopeLadderBlock;
+import com.provinggrounds.block.RopeLadderDamage;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -25,7 +27,7 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MeleeGlassPacket.java
- * 目的: 拿原生近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
+ * 目的: 拿原生近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）；近戰武器另可打斷戰術拋繩梯。
  *   由 PgMeleeItem 左／右鍵或 ClientMeleeGlass 在點擊時觸發破壞，伺服器驗證距離、動作鎖與保護後執行，並由 BlockLedger 記錄復原。
  */
 public record MeleeGlassPacket(BlockPos pos, boolean heavy) implements CustomPacketPayload {
@@ -79,12 +81,22 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) implements CustomPac
         ServerLevel level = p.level();
         if (!level.isLoaded(targetPos)) return false;
         BlockState state = level.getBlockState(targetPos);
+        if (state.getBlock() instanceof RopeLadderBlock) return tryHitLadder(p, level, targetPos);
         if (!BlockLedger.isMeleeBreakable(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
         if (!BlockProtection.allowsGlassDamage(level, targetPos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
         com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, targetPos, state);
         com.provinggrounds.modes.br.ai.AISoundEventBus.noise(p, net.minecraft.world.phys.Vec3.atCenterOf(targetPos)); // AI 聽得到破窗聲
         return level.destroyBlock(targetPos, false, p);
+    }
+
+    /** 戰術拋繩梯：要拿近戰武器（徒手不算），打任何一節都扣頂端鉤爪耐久。 */
+    private static boolean tryHitLadder(ServerPlayer p, ServerLevel level, BlockPos targetPos) {
+        if (!p.getMainHandItem().is(GunCompat.MELEE)) return false;
+        BlockPos anchor = RopeLadderBlock.findAnchor(level, targetPos);
+        if (anchor == null) return false;
+        RopeLadderBlock.damageAnchor(level, anchor, RopeLadderDamage.MELEE_DAMAGE, p);
+        return true;
     }
 
     private void handleInst(IPayloadContext ctx) {

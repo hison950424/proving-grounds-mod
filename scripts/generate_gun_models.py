@@ -17,18 +17,9 @@ import json
 import math
 import os
 import struct
-import sys
 import uuid
 import zlib
 from pathlib import Path
-
-_SCRATCH_PYDEPS = Path(
-    r"C:\Users\assas\.gemini\antigravity\brain\beee76df-3f18-4b28-b06c-377cd7b188f8\scratch\pydeps"
-)
-if _SCRATCH_PYDEPS.exists() and str(_SCRATCH_PYDEPS) not in sys.path:
-    sys.path.insert(0, str(_SCRATCH_PYDEPS))
-
-import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 BBMODEL_DIR = ROOT / "assets_src" / "bbmodel"
@@ -64,11 +55,24 @@ TILES["tan"] = TILES["copper"]
 VALID_ANGLES = {-45, -45.0, -22.5, 0, 0.0, 22.5, 45, 45.0}
 
 
-def write_png_rgba(path: Path, rgba: np.ndarray) -> bytes:
+class RgbaImage:
+    """RGBA 8-bit 影像緩衝（列優先）。"""
+
+    def __init__(self, width: int, height: int):
+        self.width = width
+        self.height = height
+        self.data = bytearray(width * height * 4)
+
+    def set_pixel(self, x: int, y: int, rgba) -> None:
+        i = (y * self.width + x) * 4
+        self.data[i:i + 4] = bytes(rgba)
+
+
+def write_png_rgba(path: Path, img: RgbaImage) -> bytes:
     """Pure Python PNG encoder writing lossless RGBA 8-bit PNG."""
-    h, w, c = rgba.shape
-    assert c == 4
-    raw = b"".join(b"\x00" + rgba[y].tobytes() for y in range(h))
+    w, h = img.width, img.height
+    stride = w * 4
+    raw = b"".join(b"\x00" + bytes(img.data[y * stride:(y + 1) * stride]) for y in range(h))
 
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
@@ -84,13 +88,6 @@ def write_png_rgba(path: Path, rgba: np.ndarray) -> bytes:
     return png_bytes
 
 
-def fill_tile(img: np.ndarray, tx: int, ty: int, fn) -> None:
-    x0, y0 = tx * 32, ty * 32
-    for ly in range(32):
-        for lx in range(32):
-            img[y0 + ly, x0 + lx] = fn(lx, ly)
-
-
 def clamp_rgb(r, g, b, a=255):
     return (
         max(0, min(255, int(round(r)))),
@@ -100,145 +97,232 @@ def clamp_rgb(r, g, b, a=255):
     )
 
 
+def noise_values(seed: int, count: int) -> list[int]:
+    """-5..5 的雜訊序列。逐位元重現 numpy default_rng(seed).integers(-5, 6)（SeedSequence + PCG64），
+    讓貼圖不需要 numpy 也能與既有檔案完全一致。"""
+    m32, m64, m128 = 0xFFFFFFFF, (1 << 64) - 1, (1 << 128) - 1
+
+    entropy = []
+    n = seed
+    while n:
+        entropy.append(n & m32)
+        n >>= 32
+    entropy = entropy or [0]
+
+    hash_const = 0x43B0D7E5
+
+    def hashmix(value):
+        nonlocal hash_const
+        value = (value ^ hash_const) & m32
+        hash_const = (hash_const * 0x931E8875) & m32
+        value = (value * hash_const) & m32
+        return value ^ (value >> 16)
+
+    def mix(x, y):
+        result = (0xCA01F9DD * x - 0x4973F715 * y) & m32
+        return result ^ (result >> 16)
+
+    pool = [hashmix(entropy[i] if i < len(entropy) else 0) for i in range(4)]
+    for src in range(4):
+        for dst in range(4):
+            if src != dst:
+                pool[dst] = mix(pool[dst], hashmix(pool[src]))
+
+    words = []
+    out_const = 0x8B51F9DD
+    for i in range(8):
+        data = (pool[i % 4] ^ out_const) & m32
+        out_const = (out_const * 0x58F38DED) & m32
+        data = (data * out_const) & m32
+        words.append(data ^ (data >> 16))
+    v = [words[2 * k] | (words[2 * k + 1] << 32) for k in range(4)]
+
+    mult = 0x2360ED051FC65DA44385DF649FCCF645
+    inc = ((((v[2] << 64) | v[3]) << 1) | 1) & m128
+    state = (inc + ((v[0] << 64) | v[1])) & m128
+    state = (state * mult + inc) & m128
+
+    buffered = []
+
+    def next32():
+        nonlocal state
+        if buffered:
+            return buffered.pop()
+        state = (state * mult + inc) & m128
+        rot = state >> 122
+        x = ((state >> 64) ^ state) & m64
+        x = ((x >> rot) | (x << ((64 - rot) & 63))) & m64
+        buffered.append(x >> 32)
+        return x & m32
+
+    span = 11
+    threshold = (m32 - (span - 1)) % span
+    out = []
+    for _ in range(count):
+        m = next32() * span
+        while (m & m32) < threshold:
+            m = next32() * span
+        out.append((m >> 32) - 5)
+    return out
+
+
+def where(cond, a, b):
+    return a if cond else b
+
+
 def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slide_rgb: tuple[int, int, int] = (122, 128, 136),
                 size: int = 128, od_two_tone: bool = False) -> np.ndarray:
     """Create a crisp RGBA material atlas (128x128 or 512x512; 4x4 grid) with metallic, polymer & RTF stipple shading."""
     tile_px = size // 4
-    rng = np.random.default_rng(sum(accent_rgb) + (777 if wood_grain else 13) + size)
-    noise_grid = rng.integers(-5, 6, size=(size, size))
-    img = np.zeros((size, size, 4), dtype=np.uint8)
-
-    yy, xx = np.mgrid[0:tile_px, 0:tile_px].astype(np.float64)
+    noise = noise_values(sum(accent_rgb) + (777 if wood_grain else 13) + size, size * size)
+    img = RgbaImage(size, size)
     sc = tile_px / 32.0
-    nx = xx / sc
-    ny = yy / sc
 
-    def put_tile(tx: int, ty: int, r, g, b, a=255):
-        x0, y0 = tx * tile_px, ty * tile_px
-        img[y0:y0 + tile_px, x0:x0 + tile_px, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
-        img[y0:y0 + tile_px, x0:x0 + tile_px, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
-        img[y0:y0 + tile_px, x0:x0 + tile_px, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
-        img[y0:y0 + tile_px, x0:x0 + tile_px, 3] = np.clip(np.rint(a), 0, 255).astype(np.uint8)
+    def to_byte(v) -> int:
+        return max(0, min(255, round(v)))
 
-    sr, sg, sb = slide_rgb
-    n0 = noise_grid[0:tile_px, 0:tile_px] * 0.45
-    if od_two_tone:
-        # 暗消光氮化鋼黑 (#1C1D21 ~ #25262B) ＋ 邊緣微高光 (#3E4047)
-        streak = np.sin(ny * 1.4 + nx * 0.10) * 2.2 + ((yy * 3 + xx // max(1, int(3 * sc))) % 7 - 3) * 0.8 + n0 * 0.65
-        bevel = np.where((ny <= 1.2) | (ny >= 30.8), 26.0, np.where((nx <= 1.2) | (nx >= 30.8), 10.0, 0.0))
-        sheen = 5.0 * np.exp(-((ny - 10.0) ** 2) / 34.0)
-        put_tile(0, 0, sr + streak + bevel + sheen, sg + streak + bevel + sheen, sb + streak + bevel + sheen)
+    for py in range(tile_px):
+        for px in range(tile_px):
+            xx, yy = float(px), float(py)
+            nx, ny = xx / sc, yy / sc
 
-        # (1,0) 後段 7 道垂直防滑鋸齒 (#1C1D21 ~ #25262B, 槽底暗沉、稜邊微亮)
-        phase = np.floor(nx) % 4
-        rib = np.where(phase == 0, -14.0, np.where(phase == 1, -6.0, np.where(phase == 2, 14.0, 2.0)))
-        s_bev = np.where(ny <= 1.6, 12.0, np.where(ny >= 30.4, -10.0, 0.0))
-        put_tile(1, 0, sr + rib + s_bev + n0 * 0.35, sg + rib + s_bev + n0 * 0.35, sb + rib + s_bev + n0 * 0.35)
+            def put_tile(tx: int, ty: int, r, g, b, a=255):
+                img.set_pixel(tx * tile_px + px, ty * tile_px + py,
+                              (to_byte(r), to_byte(g), to_byte(b), to_byte(a)))
 
-        # (2,0) 獨立消光深黑操作件與彈匣底板 (#16171A)
-        p_bev = np.where((nx <= 1.0) | (nx >= 31.0) | (ny <= 1.0) | (ny >= 31.0), 8.0, 0.0)
-        put_tile(2, 0, 22 + n0 * 0.4 + p_bev, 23 + n0 * 0.4 + p_bev, 26 + n0 * 0.4 + p_bev)
+            sr, sg, sb = slide_rgb
+            n0 = noise[py * size + px] * 0.45
+            if od_two_tone:
+                # 參考 TACZ 質感：冷色拉絲鋼滑套（高光帶＋亮稜邊＋底部 AO）對比霧面聚合物下槍身
+                row = noise[(py // max(1, int(sc // 4))) % size * size]            # 同一列同值＝順槍身方向的拉絲紋
+                brush = row * 1.5 + n0 * 0.35 + math.sin(ny * 5.3) * 1.2
+                spec = 34.0 * math.exp(-((ny - 7.5) ** 2) / 7.0) + 12.0 * math.exp(-((ny - 21.0) ** 2) / 26.0)
+                edge = where(ny <= 0.8, 66.0, where(ny <= 1.7, 30.0, where(ny >= 30.2, -20.0, where((nx <= 0.7) | (nx >= 31.3), 26.0, 0.0))))
+                v = brush + spec + edge - ny * 0.34
+                put_tile(0, 0, sr + v, sg + v, sb + v * 1.08)
 
-        # (3,0) 軍綠 OD Green RTF 矩陣防滑顆粒 (#5C5842 ~ #6E694F 凸粒 / #454231 深凹格影)
-        gx, gy = np.floor(nx) % 3, np.floor(ny) % 3
-        stud = (gx <= 1) & (gy <= 1)
-        crest = (gx == 0) & (gy == 0)
-        r_s = np.where(stud, np.where(crest, 110.0, 96.0), 69.0) + n0 * 0.5
-        g_s = np.where(stud, np.where(crest, 105.0, 91.0), 66.0) + n0 * 0.5
-        b_s = np.where(stud, np.where(crest, 79.0, 68.0), 49.0) + n0 * 0.4
-        put_tile(3, 0, r_s, g_s, b_s)
+                # (1,0) 後段防滑鋸齒刻線：深槽 → 槽壁 → 亮稜線 → 稜面
+                phase = math.floor(nx) % 4
+                rib = where(phase == 0, -26.0, where(phase == 1, -12.0, where(phase == 2, 48.0, 14.0)))
+                s_bev = where(ny <= 1.6, 26.0, where(ny >= 29.6, -22.0, 0.0))
+                v = rib + s_bev + brush * 0.4 - ny * 0.30
+                put_tile(1, 0, sr + v, sg + v, sb + v * 1.08)
 
-        # (0,1) 深槍鋼槍口／復進導桿 (#24262C)
-        spec = 10.0 * np.exp(-((ny - 12.0) ** 2) / 28.0) - 3.0
-        put_tile(0, 1, 36 + spec + n0 * 0.4, 38 + spec + n0 * 0.4, 44 + spec + n0 * 0.4)
-    else:
-        streak = np.sin(ny * 1.3 + nx * 0.12) * 3.5 + ((ny * 5 + nx // 3) % 7 - 3) * 1.4 + n0 * 0.65
-        bevel = np.where((ny <= 1.1) | (ny >= 30.9), 16.0, np.where((nx <= 1.1) | (nx >= 30.9), 6.0, 0.0))
-        sheen = 10.0 * np.exp(-((ny - 9.0) ** 2) / 28.0)
-        put_tile(0, 0, sr + streak + bevel + sheen, sg + streak + bevel + sheen, sb + streak + bevel + sheen)
+                # (2,0) 消光陽極黑操作件與彈匣底板：只有細顆粒與稜邊亮線，沒有大面積高光
+                p_bev = where(ny <= 1.2, 30.0, where((nx <= 1.0) | (nx >= 31.0), 16.0, where(ny >= 30.6, -8.0, 0.0)))
+                v = n0 * 0.8 + p_bev
+                put_tile(2, 0, 23 + v, 24 + v, 27 + v)
 
-        phase = np.floor(nx) % 4
-        rib = np.where(phase == 0, -32.0, np.where(phase == 1, -14.0, np.where(phase == 2, 12.0, 0.0)))
-        s_bev = np.where(ny <= 2.0, 8.0, np.where(ny >= 29.0, -8.0, 0.0))
-        put_tile(1, 0, sr + rib + s_bev, sg + rib + s_bev, sb + rib + s_bev)
+                # (3,0) 軍綠 OD Green RTF 矩陣防滑顆粒 (#5C5842 ~ #6E694F 凸粒 / #454231 深凹格影)
+                gx, gy = math.floor(nx) % 3, math.floor(ny) % 3
+                stud = (gx <= 1) & (gy <= 1)
+                crest = (gx == 0) & (gy == 0)
+                ao = where(ny <= 2.0, -10.0, where(ny >= 29.0, -16.0, 0.0))
+                r_s = where(stud, where(crest, 116.0, 96.0), 62.0) + n0 * 0.5 + ao
+                g_s = where(stud, where(crest, 111.0, 91.0), 59.0) + n0 * 0.5 + ao
+                b_s = where(stud, where(crest, 84.0, 68.0), 43.0) + n0 * 0.4 + ao
+                put_tile(3, 0, r_s, g_s, b_s)
 
-        edge = np.where((nx <= 0.9) | (nx >= 31.1) | (ny <= 0.9) | (ny >= 31.1), 7.0, 0.0)
-        put_tile(2, 0, 28 + n0 + edge, 30 + n0 + edge, 35 + n0 + edge)
+                # (0,1) 深槍鋼槍管／槍口：圓柱雙高光
+                spec = (46.0 * math.exp(-((ny - 9.0) ** 2) / 9.0) + 14.0 * math.exp(-((ny - 23.0) ** 2) / 14.0)
+                        - 8.0 * math.exp(-((ny - 30.0) ** 2) / 16.0))
+                v = spec + brush * 0.35
+                put_tile(0, 1, 36 + v, 39 + v, 46 + v)
+            else:
+                streak = math.sin(ny * 1.3 + nx * 0.12) * 3.5 + ((ny * 5 + nx // 3) % 7 - 3) * 1.4 + n0 * 0.65
+                bevel = where((ny <= 1.1) | (ny >= 30.9), 16.0, where((nx <= 1.1) | (nx >= 30.9), 6.0, 0.0))
+                sheen = 10.0 * math.exp(-((ny - 9.0) ** 2) / 28.0)
+                put_tile(0, 0, sr + streak + bevel + sheen, sg + streak + bevel + sheen, sb + streak + bevel + sheen)
 
-        gx, gy = np.floor(nx) % 4, np.floor(ny) % 4
-        raised = (gx >= 1) & (gx <= 2) & (gy >= 1) & (gy <= 2)
-        v = np.where(raised, 44.0, 18.0) + np.where((gx == 1) & (gy == 1), 8.0, 0.0) + n0 * 0.55
-        put_tile(3, 0, v, v + 2.0, v + 5.0)
+                phase = math.floor(nx) % 4
+                rib = where(phase == 0, -32.0, where(phase == 1, -14.0, where(phase == 2, 12.0, 0.0)))
+                s_bev = where(ny <= 2.0, 8.0, where(ny >= 29.0, -8.0, 0.0))
+                put_tile(1, 0, sr + rib + s_bev, sg + rib + s_bev, sb + rib + s_bev)
 
-        spec = 16.0 * np.exp(-((ny - 11.0) ** 2) / 24.0) - 5.0
-        put_tile(0, 1, 44 + spec + n0 * 0.7, 48 + spec + n0 * 0.7, 56 + spec + n0 * 0.7)
+                edge = where((nx <= 0.9) | (nx >= 31.1) | (ny <= 0.9) | (ny >= 31.1), 7.0, 0.0)
+                put_tile(2, 0, 28 + n0 + edge, 30 + n0 + edge, 35 + n0 + edge)
 
-    # (1,1) Anodized black aluminum receiver + subtle seams
-    seam = np.where((np.abs(ny - 15.0) < 0.8) | (nx < 0.9) | (nx > 31.1), -9.0, 0.0)
-    riv = ((np.hypot(nx - 4.5, ny - 4.5) < 1.2) | (np.hypot(nx - 27.5, ny - 4.5) < 1.2)
-           | (np.hypot(nx - 4.5, ny - 27.5) < 1.2) | (np.hypot(nx - 27.5, ny - 27.5) < 1.2))
-    rivet = np.where(riv, 20.0, 0.0)
-    put_tile(1, 1, 38 + seam + rivet + n0 * 0.7, 42 + seam + rivet + n0 * 0.7, 49 + seam + rivet + n0 * 0.7)
+                gx, gy = math.floor(nx) % 4, math.floor(ny) % 4
+                raised = (gx >= 1) & (gx <= 2) & (gy >= 1) & (gy <= 2)
+                v = where(raised, 44.0, 18.0) + where((gx == 1) & (gy == 1), 8.0, 0.0) + n0 * 0.55
+                put_tile(3, 0, v, v + 2.0, v + 5.0)
 
-    # (2,1) Picatinny rail teeth
-    tooth = np.where(np.floor(nx) % 8 <= 2, 18.0, -14.0)
-    put_tile(2, 1, 34 + tooth, 37 + tooth, 43 + tooth)
+                spec = 16.0 * math.exp(-((ny - 11.0) ** 2) / 24.0) - 5.0
+                put_tile(0, 1, 44 + spec + n0 * 0.7, 48 + spec + n0 * 0.7, 56 + spec + n0 * 0.7)
 
-    # (3,1) Brushed dark titanium chamber / steel
-    cham_s = ((np.floor(nx) * 2 + np.floor(ny)) % 6 - 2.5) * 1.8
-    vign = np.where((nx >= 4) & (nx <= 27) & (ny >= 4) & (ny <= 27), -7.0, 0.0)
-    base_c = 44.0 if od_two_tone else 64.0
-    put_tile(3, 1, base_c + cham_s + vign, base_c + 3.0 + cham_s + vign, base_c + 9.0 + cham_s + vign)
+            # (1,1) Anodized black aluminum receiver + subtle seams
+            seam = where((abs(ny - 15.0) < 0.8) | (nx < 0.9) | (nx > 31.1), -9.0, 0.0)
+            riv = ((math.hypot(nx - 4.5, ny - 4.5) < 1.2) | (math.hypot(nx - 27.5, ny - 4.5) < 1.2)
+                   | (math.hypot(nx - 4.5, ny - 27.5) < 1.2) | (math.hypot(nx - 27.5, ny - 27.5) < 1.2))
+            rivet = where(riv, 20.0, 0.0)
+            put_tile(1, 1, 38 + seam + rivet + n0 * 0.7, 42 + seam + rivet + n0 * 0.7, 49 + seam + rivet + n0 * 0.7)
 
-    # (0,2) Accent finish (OD Green #5C5842 ~ #6E694F polymer when od_two_tone=True)
-    ar, ag, ab = accent_rgb
-    if wood_grain:
-        grain = np.sin(ny * 0.45 + np.sin(nx * 0.2) * 1.6) * 16.0
-    elif od_two_tone:
-        grain = np.sin(nx * 0.9 + ny * 1.1) * 3.5 + n0 * 1.35
-    else:
-        grain = n0 * 0.9
-    a_bev = np.where((nx <= 1.2) | (nx >= 30.8) | (ny <= 1.2) | (ny >= 30.8), 11.0 if od_two_tone else 7.0, 0.0)
-    put_tile(0, 2, ar + grain + a_bev, ag + grain * (0.94 if od_two_tone else 0.78) + a_bev, ab + grain * (0.76 if od_two_tone else 0.58) + a_bev)
+            # (2,1) Picatinny rail teeth
+            tooth = where(math.floor(nx) % 8 <= 2, 18.0, -14.0)
+            put_tile(2, 1, 34 + tooth, 37 + tooth, 43 + tooth)
 
-    # (1,2) Self-luminous #39FF14 Tritium green sight dot
-    d_t = np.hypot(nx - 15.5, ny - 15.5)
-    t_r = np.where(d_t < 6.8, 57.0, np.where(d_t < 10.5, 42.0, 22.0))
-    t_g = np.where(d_t < 6.8, 255.0, np.where(d_t < 10.5, 210.0, 23.0))
-    t_b = np.where(d_t < 6.8, 20.0, np.where(d_t < 10.5, 24.0, 26.0))
-    put_tile(1, 2, t_r, t_g, t_b)
+            # (3,1) Brushed dark titanium chamber / steel
+            if od_two_tone:
+                # 亮面拉絲鋼：倒角稜邊、退殼鉤、插銷與復進桿
+                row = noise[(py // max(1, int(sc // 4))) % size * size]
+                v = (row * 2.0 + n0 * 0.3 + 40.0 * math.exp(-((ny - 8.0) ** 2) / 16.0)
+                     + where(ny <= 1.2, 44.0, where(ny >= 30.0, -22.0, 0.0)) - ny * 0.5)
+                put_tile(3, 1, 78 + v, 83 + v, 93 + v)
+            else:
+                cham_s = ((math.floor(nx) * 2 + math.floor(ny)) % 6 - 2.5) * 1.8
+                vign = where((nx >= 4) & (nx <= 27) & (ny >= 4) & (ny <= 27), -7.0, 0.0)
+                put_tile(3, 1, 64.0 + cham_s + vign, 67.0 + cham_s + vign, 73.0 + cham_s + vign)
 
-    # (2,2) Multi-coated cyan optic lens (translucent)
-    glare = np.where((np.abs(nx - ny) <= 3.0) | (np.abs(nx - ny - 10.0) <= 2.0), 68.0, 0.0)
-    put_tile(2, 2, 48 + glare, 145 + glare, 215 + glare, 165)
+            # (0,2) Accent finish (OD Green #5C5842 ~ #6E694F polymer when od_two_tone=True)
+            ar, ag, ab = accent_rgb
+            if wood_grain:
+                grain = math.sin(ny * 0.45 + math.sin(nx * 0.2) * 1.6) * 16.0
+            elif od_two_tone:
+                # 霧面顆粒聚合物：只有細顆粒與上亮下暗的 AO，不打金屬高光
+                grain = n0 * 2.6 + math.sin(nx * 4.1) * math.sin(ny * 4.7) * 3.0 + 4.0 - ny * 0.42
+            else:
+                grain = n0 * 0.9
+            a_bev = where((nx <= 1.2) | (nx >= 30.8) | (ny <= 1.2) | (ny >= 30.8), 11.0 if od_two_tone else 7.0, 0.0)
+            put_tile(0, 2, ar + grain + a_bev, ag + grain * (0.94 if od_two_tone else 0.78) + a_bev, ab + grain * (0.76 if od_two_tone else 0.58) + a_bev)
 
-    # (3,2) Ruby laser diode / hi-vis orange mag follower
-    d_l = np.hypot(nx - 15.5, ny - 15.5)
-    put_tile(3, 2, np.where(d_l < 6.2, 255.0, np.where(d_l < 11.5, 215.0, 160.0)),
-             np.where(d_l < 6.2, 76.0, np.where(d_l < 11.5, 48.0, 32.0)),
-             np.where(d_l < 6.2, 48.0, np.where(d_l < 11.5, 28.0, 22.0)))
+            # (1,2) Self-luminous #39FF14 Tritium green sight dot
+            d_t = math.hypot(nx - 15.5, ny - 15.5)
+            t_r = where(d_t < 6.8, 57.0, where(d_t < 10.5, 42.0, 22.0))
+            t_g = where(d_t < 6.8, 255.0, where(d_t < 10.5, 210.0, 23.0))
+            t_b = where(d_t < 6.8, 20.0, where(d_t < 10.5, 24.0, 26.0))
+            put_tile(1, 2, t_r, t_g, t_b)
 
-    # (0,3) Specular 9mm brass casing cylinder
-    cyl_b = 52.0 * np.exp(-((nx - 11.0) ** 2) / 38.0) - 22.0 * np.exp(-((nx - 25.0) ** 2) / 36.0)
-    br_b = np.sin(ny * 1.4) * 3.0 + n0 * 0.7
-    put_tile(0, 3, 198 + cyl_b + br_b, 160 + cyl_b * 0.85 + br_b, 72 + cyl_b * 0.55)
+            # (2,2) Multi-coated cyan optic lens (translucent)
+            glare = where((abs(nx - ny) <= 3.0) | (abs(nx - ny - 10.0) <= 2.0), 68.0, 0.0)
+            put_tile(2, 2, 48 + glare, 145 + glare, 215 + glare, 165)
 
-    # (1,3) FMJ copper bullet jacket / bronze
-    cyl_c = 48.0 * np.exp(-((nx - 11.0) ** 2) / 38.0) - 18.0 * np.exp(-((nx - 25.0) ** 2) / 36.0)
-    put_tile(1, 3, 184 + cyl_c, 108 + cyl_c * 0.72, 68 + cyl_c * 0.48)
+            # (3,2) Ruby laser diode / hi-vis orange mag follower
+            d_l = math.hypot(nx - 15.5, ny - 15.5)
+            put_tile(3, 2, where(d_l < 6.2, 255.0, where(d_l < 11.5, 215.0, 160.0)),
+                     where(d_l < 6.2, 76.0, where(d_l < 11.5, 48.0, 32.0)),
+                     where(d_l < 6.2, 48.0, where(d_l < 11.5, 28.0, 22.0)))
 
-    # (2,3) Concave rifled bore / dark carbon (#101114 when od_two_tone else weave)
-    if od_two_tone:
-        d_bore = np.hypot(nx - 15.5, ny - 15.5)
-        groove = np.where((d_bore < 11.0) & (((np.floor(np.arctan2(ny - 15.5, nx - 15.5) * 6.0 / math.pi)) % 2) == 0), -5.0, 4.0)
-        put_tile(2, 3, 15 + groove, 16 + groove, 19 + groove)
-    else:
-        twill = np.where((np.floor(nx) + np.floor(ny)) % 8 < 4, 14.0, -7.0)
-        put_tile(2, 3, 30 + twill, 33 + twill, 38 + twill)
+            # (0,3) Specular 9mm brass casing cylinder
+            cyl_b = 52.0 * math.exp(-((nx - 11.0) ** 2) / 38.0) - 22.0 * math.exp(-((nx - 25.0) ** 2) / 36.0)
+            br_b = math.sin(ny * 1.4) * 3.0 + n0 * 0.7
+            put_tile(0, 3, 198 + cyl_b + br_b, 160 + cyl_b * 0.85 + br_b, 72 + cyl_b * 0.55)
 
-    # (3,3) Red tactical indicator / highlight
-    red_s = np.where((ny >= 8) & (ny <= 20), 14.0, -6.0)
-    put_tile(3, 3, 188 + red_s, 36.0, 36.0)
+            # (1,3) FMJ copper bullet jacket / bronze
+            cyl_c = 48.0 * math.exp(-((nx - 11.0) ** 2) / 38.0) - 18.0 * math.exp(-((nx - 25.0) ** 2) / 36.0)
+            put_tile(1, 3, 184 + cyl_c, 108 + cyl_c * 0.72, 68 + cyl_c * 0.48)
+
+            # (2,3) Concave rifled bore / dark carbon (#101114 when od_two_tone else weave)
+            if od_two_tone:
+                d_bore = math.hypot(nx - 15.5, ny - 15.5)
+                groove = where((d_bore < 11.0) & (((math.floor(math.atan2(ny - 15.5, nx - 15.5) * 6.0 / math.pi)) % 2) == 0), -5.0, 4.0)
+                put_tile(2, 3, 15 + groove, 16 + groove, 19 + groove)
+            else:
+                twill = where((math.floor(nx) + math.floor(ny)) % 8 < 4, 14.0, -7.0)
+                put_tile(2, 3, 30 + twill, 33 + twill, 38 + twill)
+
+            # (3,3) Red tactical indicator / highlight
+            red_s = where((ny >= 8) & (ny <= 20), 14.0, -6.0)
+            put_tile(3, 3, 188 + red_s, 36.0, 36.0)
     return img
 
 
@@ -371,7 +455,9 @@ def to_bbmodel(name: str, specs: list[dict], png_bytes: bytes, tex_rel: str, res
     }
 
 
-def gun_display(fp_trans=(-2.0, 2.8, -2.5), fp_scale=0.75, tp_trans=(0.0, 1.8, -1.6), tp_scale=0.72, gui_scale=0.78, gui_trans=(0.5, 0.2, 0.0)):
+# 第三人稱：槍長約 5 像素（手臂 12 像素、拳寬 4 像素），握把收在拳內、滑套露在拳上方。
+# 掛載配件模型共用同一組顯示參數，縮放時一起跟著槍。
+def gun_display(fp_trans=(-2.0, 2.8, -2.5), fp_scale=0.75, tp_trans=(0.0, 0.7, -0.6), tp_scale=0.44, gui_scale=0.78, gui_trans=(0.5, 0.2, 0.0)):
     return {
         "thirdperson_righthand": {"rotation": [0, 0, 0], "translation": list(tp_trans), "scale": [tp_scale, tp_scale, tp_scale]},
         "thirdperson_lefthand": {"rotation": [0, 0, 0], "translation": list(tp_trans), "scale": [tp_scale, tp_scale, tp_scale]},
@@ -414,7 +500,7 @@ def build_glock17():
     e.append(box("slide_bevel_r_front", "slide", [8.74, 9.96, 1.88], [9.12, 10.30, 6.20], "chamber", ("z", -45), [8.88, 10.04, 4.0]))
     e.append(box("slide_bevel_r_rear", "slide", [8.74, 9.96, 8.80], [9.12, 10.30, 12.52], "chamber", ("z", -45), [8.88, 10.04, 10.6]))
     e.append(box("slide_front_cap", "slide", [7.12, 8.70, 1.68], [8.88, 9.98, 1.88], "slide"))
-    e.append(box("slide_backplate", "slide", [7.0, 8.70, 12.45], [9.0, 10.0, 12.78], "chamber"))
+    e.append(box("slide_backplate", "slide", [7.0, 8.70, 12.45], [9.0, 10.0, 12.78], "slide"))
     e.append(box("striker_cover_seam", "slide", [7.35, 9.05, 12.68], [8.65, 9.75, 12.82], "barrel"))
     e.append(box("extractor_claw", "slide", [8.82, 9.25, 8.5], [9.20, 9.55, 9.45], "barrel"))
     e.append(box("extractor_pin", "slide", [8.88, 9.35, 9.55], [9.18, 9.52, 9.85], "chamber"))
@@ -448,9 +534,9 @@ def build_glock17():
     e.append(box("under_rail_notch", "frame", [7.24, 7.18, 3.35], [8.76, 7.38, 3.92], "stipple"))
     e.append(box("under_rail_rear", "frame", [7.22, 7.16, 3.92], [8.78, 7.42, 5.45], "accent"))
     e.append(box("takedown_tab", "frame", [6.86, 7.82, 5.5], [9.14, 8.15, 5.95], "poly"))
-    e.append(box("locking_block_pin", "frame", [6.88, 7.98, 6.45], [9.12, 8.22, 6.72], "poly"))
-    e.append(box("trigger_pin", "frame", [6.88, 7.95, 8.55], [9.12, 8.18, 8.80], "poly"))
-    e.append(box("housing_pin", "frame", [6.90, 7.60, 11.45], [9.10, 7.82, 11.68], "poly"))
+    e.append(box("locking_block_pin", "frame", [6.88, 7.98, 6.45], [9.12, 8.22, 6.72], "chamber"))
+    e.append(box("trigger_pin", "frame", [6.88, 7.95, 8.55], [9.12, 8.18, 8.80], "chamber"))
+    e.append(box("housing_pin", "frame", [6.90, 7.60, 11.45], [9.10, 7.82, 11.68], "chamber"))
     e.append(box("slide_stop_lever", "frame", [6.82, 8.10, 8.9], [7.06, 8.48, 10.3], "poly"))
     e.append(box("mag_release_btn_l", "frame", [6.84, 6.65, 9.15], [7.08, 7.24, 9.82], "poly"))
     e.append(box("mag_release_btn_r", "frame", [8.92, 6.65, 9.15], [9.16, 7.24, 9.82], "poly"))
@@ -1211,7 +1297,7 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
 
 
 WEAPONS = {
-    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (32, 33, 38), gun_display(fp_trans=(-4.8, 3.92, -3.8), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
+    "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (46, 50, 58), gun_display(fp_trans=(-6.0, 3.92, -3.8), fp_scale=0.78, gui_scale=1.08, gui_trans=(0.4, 0.9, 0.0))),
 }
 
 CATEGORY_ALIASES = {}
@@ -1323,6 +1409,14 @@ def write_items_dispatch() -> None:
     for sub_id in ("glock_17_mag", "glock_17_mag_empty", "ammo_9mm", "shell_9mm"):
         (ITEMS_DIR / f"{sub_id}.json").write_text(
             json.dumps({"model": {"type": "minecraft:model", "model": f"provinggrounds:item/{sub_id}"}}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    # 1c. 第一人稱把每個掛載配件當獨立物品畫（ITEM_MODEL=provinggrounds:pg_mounted_*），
+    #     26.3 的 ITEM_MODEL 指向 items/<id>.json；少了它會畫出整格紫黑缺失模型蓋住整把槍
+    for mnt_name in build_mounted_glock_attachments():
+        (ITEMS_DIR / f"{mnt_name}.json").write_text(
+            json.dumps({"model": {"type": "minecraft:model", "model": f"provinggrounds:item/{mnt_name}"}}, indent=2) + "\n",
             encoding="utf-8",
         )
 
@@ -1512,8 +1606,662 @@ def kf(vec: list[float], lerp_mode: str = "catmullrom") -> dict:
     return {"vector": [round(float(v), 4) for v in vec], "lerp_mode": lerp_mode}
 
 
+def mat_mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def rigid_inverse(m):
+    """只含旋轉＋平移的 4x4 反矩陣。"""
+    r = [[m[j][i] for j in range(3)] for i in range(3)]
+    t = [-sum(r[i][k] * m[k][3] for k in range(3)) for i in range(3)]
+    return [r[0] + [t[0]], r[1] + [t[1]], r[2] + [t[2]], [0.0, 0.0, 0.0, 1.0]]
+
+
+def pose_matrix(pos, rot):
+    """T * Rz * Ry * Rx，與 BedrockGeoRenderer／ProceduralBlendLayer 相同的組合順序。"""
+    cx, cy, cz = (math.cos(math.radians(v)) for v in rot)
+    sx, sy, sz = (math.sin(math.radians(v)) for v in rot)
+    rx = [[1, 0, 0, 0], [0, cx, -sx, 0], [0, sx, cx, 0], [0, 0, 0, 1]]
+    ry = [[cy, 0, sy, 0], [0, 1, 0, 0], [-sy, 0, cy, 0], [0, 0, 0, 1]]
+    rz = [[cz, -sz, 0, 0], [sz, cz, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+    t = [[1, 0, 0, pos[0]], [0, 1, 0, pos[1]], [0, 0, 1, pos[2]], [0, 0, 0, 1]]
+    return mat_mul(mat_mul(mat_mul(t, rz), ry), rx)
+
+
+def follow_weapon(arm_rest, weapon_rest, weapon_now, rot_follow: float = 1.0):
+    """回傳手臂在槍身移動後仍握在原位置的 (pos, rot)。rot_follow < 1 時掌心位置不變，但手肘少轉一些。"""
+    m = mat_mul(mat_mul(pose_matrix(*weapon_now), rigid_inverse(pose_matrix(*weapon_rest))), pose_matrix(*arm_rest))
+    ry = math.asin(max(-1.0, min(1.0, -m[2][0])))
+    rx = math.atan2(m[2][1], m[2][2])
+    rz = math.atan2(m[1][0], m[0][0])
+    rigid = [math.degrees(rx), math.degrees(ry), math.degrees(rz)]
+    rot = [arm_rest[1][i] + (rigid[i] - arm_rest[1][i]) * rot_follow for i in range(3)]
+    return [float(m[i][3]) for i in range(3)], rot
+
+
+# ---------------------------------------------------------------------------
+# 第一人稱共用的阻尼曲線：快衝擊 -> 微幅過衝 -> 指數阻尼慢慢收回
+# 開火、換彈／退彈撞擊點、切槍／舉槍／檢視回正都用同一條 settle()；
+# DAMPING、ARRIVE_* 要與 client/anim/DampedEase.java 一致
+# ---------------------------------------------------------------------------
+DAMPING = 5.0
+ARRIVE_OVERSHOOT = 0.05    # 回正時超過目標的比例
+ARRIVE_SPLIT = 0.5         # 前半段靠近並超過目標，後半段阻尼收回
+
+
+def smooth01(u: float) -> float:
+    return u * u * (3.0 - 2.0 * u)
+
+
+def settle(u: float) -> float:
+    """指數阻尼回正：u=0 為 1 且速度為 0，u=1 剛好歸零。"""
+    if u >= 1.0:
+        return 0.0
+    u = max(0.0, u)
+    tail = (1.0 + DAMPING) * math.exp(-DAMPING)
+    return ((1.0 + DAMPING * u) * math.exp(-DAMPING * u) - tail) / (1.0 - tail)
+
+
+def arrive(u: float) -> float:
+    """由 0 到 1 的回正進度：先快速靠近、超過一點，再阻尼收回 1。"""
+    if u >= 1.0:
+        return 1.0
+    if u <= ARRIVE_SPLIT:
+        return (1.0 + ARRIVE_OVERSHOOT) * smooth01(max(0.0, u) / ARRIVE_SPLIT)
+    return 1.0 + ARRIVE_OVERSHOOT * settle((u - ARRIVE_SPLIT) / (1.0 - ARRIVE_SPLIT))
+
+
+class Impact:
+    """疊加在基礎軌跡上的一次撞擊：attack 打到峰值、swing 盪到反向過衝、recover 阻尼歸零。"""
+
+    def __init__(self, at, dpos, drot, attack=0.030, swing=0.055, recover=0.17, overshoot=0.20):
+        self.at, self.delta = at, list(dpos) + list(drot)
+        self.attack, self.swing, self.recover, self.overshoot = attack, swing, recover, overshoot
+
+    def weight(self, t: float) -> float:
+        s = t - self.at
+        if s <= 0.0:
+            return 0.0
+        if s < self.attack:
+            return 1.0 - (1.0 - s / self.attack) ** 3
+        s -= self.attack
+        if s < self.swing:
+            return 1.0 - (1.0 + self.overshoot) * smooth01(s / self.swing)
+        return -self.overshoot * settle((s - self.swing) / self.recover)
+
+    def marks(self):
+        peak = self.at + self.attack
+        trough = peak + self.swing
+        return [(v, 0, "") for v in (self.at, peak, trough, trough + self.recover)]
+
+
+def with_impacts(pose, impacts, t):
+    """pose 為 [x,y,z,pitch,yaw,roll]。"""
+    for hit in impacts:
+        w = hit.weight(t)
+        pose = [v + d * w for v, d in zip(pose, hit.delta)]
+    return pose
+
+
+def impact_marks(impacts):
+    return [m for hit in impacts for m in hit.marks()]
+
+
+def build_glock17_action_clips(wa, ra, la) -> dict:
+    """fire / fire_last / inspect / melee。wa、ra、la 為 idle 第 0 幀的 (pos, rot)。"""
+
+    def bones(frames, lerp, left_override=None, rot_follow=1.0):
+        out = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
+        for t, pos, rot in frames:
+            now = (pos, rot)
+            left = (left_override or {}).get(t) or follow_weapon(la, wa, now, rot_follow)
+            for name, pose in (("weapon_anchor", now), ("right_arm", follow_weapon(ra, wa, now, rot_follow)), ("left_arm", left)):
+                out[name]["position"][str(t)] = kf(pose[0], lerp)
+                out[name]["rotation"][str(t)] = kf(pose[1], lerp)
+        return out
+
+    def slide_track(frames):
+        return {"position": {str(t): kf([0.0, 0.0, z], "linear") for t, z in frames}}
+
+    # 開火後座：0.030 秒瞬爆到峰值（後推 0.032m = 0.512px、上仰 4.5°、橫滾 -1.2°），
+    # 之後 0.19 秒指數阻尼回正（峰值先頓住再拉回）。時間要與 RecoilContinuity.java 一致
+    attack_sec, recover_sec = 0.030, 0.19
+
+    envelope = [(round(attack_sec * i / 6, 4), 1.0 - (1.0 - i / 6) ** 3) for i in range(7)]
+    envelope += [(round(attack_sec + recover_sec * i / 16, 4), max(0.0, settle(i / 16))) for i in range(1, 17)]
+    envelope += [(0.24, 0.0)]
+    kick_frames = [
+        (t,
+         [wa[0][0] - 0.06 * k, wa[0][1] + 0.19 * k, wa[0][2] + 0.512 * k],
+         [wa[1][0] + 4.5 * k, wa[1][1], wa[1][2] - 1.2 * k])
+        for t, k in envelope
+    ]
+    fire = bones(kick_frames, "linear")
+    fire["slide"] = slide_track([(0.0, 0.0), (0.018, 1.911), (0.085, 0.0), (0.24, 0.0)])
+    fire_last = bones(kick_frames, "linear")
+    fire_last["slide"] = slide_track([(0.0, 0.0), (0.018, 1.911), (0.24, 1.911)])
+
+    # 檢視：抬到胸前 -> 亮左側 -> 翻到右側 -> 內傾看彈匣 -> 回正
+    rest_pos, rest_rot = wa
+    inspect_frames = [
+        (0.0, rest_pos, rest_rot),
+        (0.4, [2.4, -3.3, -14.6], [8.0, 52.0, -18.0]),
+        (0.9, [2.2, -3.2, -14.6], [10.0, 60.0, -24.0]),
+        (1.35, [3.0, -3.0, -14.4], [14.0, -18.0, 36.0]),
+        (1.85, [3.1, -2.9, -14.4], [16.0, -26.0, 44.0]),
+        (2.2, [2.8, -3.1, -15.0], [24.0, 18.0, -34.0]),
+        (2.5, [2.8, -3.0, -15.0], [22.0, 18.0, -32.0]),
+    ]
+    inspect = bones(inspect_frames, "catmullrom", rot_follow=0.35)
+
+    def add_return(clip, start, end, extra_times=(), impacts=(), left_from=None):
+        """從 start 那一幀阻尼回正到待機（end 秒），逐幀取樣；left_from 為左手起點（原本放開握把時）。"""
+        t0, pos0, rot0 = start
+        times = bake_times(end, FPS, [(v, 0, "") for v in extra_times], impact_marks(impacts))
+        for t in (v for v in times if v > t0):
+            u = (t - t0) / (end - t0)
+            k = arrive(u)
+            pose = [a + (b - a) * k for a, b in zip(list(pos0) + list(rot0), list(rest_pos) + list(rest_rot))]
+            pose = with_impacts(pose, impacts, t)
+            now = (pose[:3], pose[3:])
+            left = follow_weapon(la, wa, now, 0.35)
+            if left_from:
+                h = smooth01(u)
+                left = (lerp3(left_from[0], left[0], h), lerp3(left_from[1], left[1], h))
+            for name, pose3 in (("weapon_anchor", now), ("right_arm", follow_weapon(ra, wa, now, 0.35)), ("left_arm", left)):
+                clip[name]["position"][str(t)] = kf(pose3[0], "linear")
+                clip[name]["rotation"][str(t)] = kf(pose3[1], "linear")
+
+    # 彈匣推回到位（2.58 秒）輕震一下，同時阻尼回正
+    add_return(inspect, inspect_frames[-1], 2.9,
+               impacts=[Impact(2.58, (0.0, 0.30, 0.0), (2.5, 0.0, 0.0), swing=0.05, recover=0.14)])
+    # 彈匣抽出一小段看餘彈，再推回
+    inspect["magazine"] = {"position": {
+        str(t): kf(v, "linear") for t, v in (
+            (0.0, [0, 0, 0]), (2.15, [0, 0, 0]), (2.3, [0, -2.2, 0.9]), (2.45, [0, -2.2, 0.9]),
+            (2.58, [0, 0, 0]), (2.9, [0, 0, 0]))
+    }}
+
+    # 握把近戰：後引 -> 高速掃過中央 -> Ease-Out 收招；支撐手放開下沉
+    melee_frames = [
+        (0.0, rest_pos, rest_rot),
+        (0.08, [6.2, -3.4, -13.2], [6.0, -14.0, -22.0]),
+        (0.16, [0.2, -2.0, -17.6], [16.0, 62.0, 26.0]),
+        (0.22, [-1.4, -2.5, -17.2], [13.0, 74.0, 32.0]),
+        (0.32, [1.2, -3.6, -16.2], [5.0, 44.0, 20.0]),
+    ]
+    away = ([la[0][0] - 3.2, la[0][1] - 4.0, la[0][2] + 0.8], [la[1][0] + 10.0, la[1][1], la[1][2] - 8.0])
+    melee = bones(melee_frames, "catmullrom", left_override={0.08: away, 0.16: away, 0.22: away, 0.32: away}, rot_follow=0.35)
+    add_return(melee, melee_frames[-1], 0.52, left_from=away)
+
+    return {
+        "fire": {"loop": False, "animation_length": 0.24, "bones": fire},
+        "fire_last": {"loop": "hold_on_last_frame", "animation_length": 0.24, "bones": fire_last},
+        "inspect": {"loop": False, "animation_length": 2.9, "bones": inspect},
+        "melee": {"loop": False, "animation_length": 0.52, "bones": melee},
+    }
+
+
+# ---------------------------------------------------------------------------
+# glock_17 持槍／切槍／換彈動畫（逐幀烘焙，單位 1/16 m；槍身局部：槍口 -Z、上 +Y、右 +X）
+# 右手一律＝槍身矩陣帶動的剛性跟隨；左手在接觸彈匣／滑套的區段用槍身局部接觸點換算，因此 1:1 貼合。
+# ---------------------------------------------------------------------------
+MAG_AXIS = (0.0, -0.9239, 0.3827)      # 彈匣井軸向（握把後傾 22.5°），退匣方向
+MAG_PALM = (0.0, -5.84, 4.60)          # 彈匣入座時掌心拍底板的位置
+SLIDE_PALM = (-1.55, 1.75, 2.80)       # 滑套復位時左手捏後段鋸齒的位置（左上方進手）
+RACK_POSE = [1.80, -2.30, -15.60, 10.0, -14.0, 40.0]  # 右手先把槍向內傾 40°、槍尾轉向左手
+RACK_HAND_ROT = [30.0, -46.0, 12.0]    # 左前臂由左下方自然伸入
+SLIDE_LOCKED_PX = 1.911
+FPS = 60
+
+# 腰射持槍點靠近畫面中央；俯仰／偏航是讓槍管軸線在約 20 格處與螢幕中心視線交會的微內傾角
+# （偏航正值＝槍口朝內。idle 呼吸另加 0～0.4° 俯仰，所以這裡的俯仰取交會角減 0.2°）
+GLOCK_WEAPON_REST = ([2.20, -4.40, -16.12], [0.40, 0.42, 0.0])
+# 平行滿握：右手掌與前臂軸線貼近槍身軸線（俯角小、不外翻），掌心包住握把
+GLOCK_RIGHT_REST = ([2.50, -6.12, -13.10], [12.0, 8.0, 0.0])
+GLOCK_LEFT_REST = ([1.24, -6.46, -13.52], [18.0, -26.0, -6.0])
+
+
+def ease(kind: str, u: float) -> float:
+    if kind == "out":      # 快起慢收（阻力）
+        return 1.0 - (1.0 - u) ** 3
+    if kind == "in":       # 蓄力後猛然加速（拍擊、彈簧復進）
+        return u ** 2.4
+    if kind == "inout":
+        return u * u * (3.0 - 2.0 * u)
+    if kind == "damped":   # 回正：超過一點再阻尼收回
+        return arrive(u)
+    return u
+
+
+def track(keys, t: float):
+    """keys = [(時間, 值或清單, 抵達此鍵的緩動)]。"""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for (t0, v0, _), (t1, v1, kind) in zip(keys, keys[1:]):
+        if t <= t1:
+            u = ease(kind, (t - t0) / (t1 - t0))
+            if isinstance(v0, (int, float)):
+                return v0 + (v1 - v0) * u
+            return [a + (b - a) * u for a, b in zip(v0, v1)]
+    return keys[-1][1]
+
+
+def lerp3(a, b, u):
+    return [x + (y - x) * u for x, y in zip(a, b)]
+
+
+def gun_point(weapon_pose, local):
+    """槍身局部座標 -> 相機空間。"""
+    m = pose_matrix(*weapon_pose)
+    return [sum(m[i][k] * local[k] for k in range(3)) + m[i][3] for i in range(3)]
+
+
+def bake_times(length: float, fps: int, *key_lists) -> list[float]:
+    times = {round(i / fps, 4) for i in range(int(length * fps) + 1)}
+    times.add(round(length, 4))
+    for keys in key_lists:
+        times.update(round(k[0], 4) for k in keys if k[0] <= length)
+    ordered = sorted(times)
+    # 太靠近的取樣點合併，保留關鍵時間
+    keyed = {round(k[0], 4) for keys in key_lists for k in keys} | {round(length, 4), 0.0}
+    out = []
+    for t in ordered:
+        if out and t - out[-1] < 0.004:
+            if t in keyed:
+                out[-1] = t
+            continue
+        out.append(t)
+    return out
+
+
+def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, loop=False) -> dict:
+    """weapon_at(t) -> (pos, rot)；left_at 省略時左手也剛性跟隨。slide_at／mag_at 回傳位移量。"""
+    bones = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
+    if slide_at:
+        bones["slide"] = {"position": {}}
+    if mag_at:
+        bones["magazine"] = {"position": {}}
+    for t in times:
+        key = str(float(t))
+        weapon = weapon_at(t)
+        poses = {
+            "weapon_anchor": weapon,
+            "right_arm": follow_weapon(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon),
+            "left_arm": left_at(t, weapon) if left_at else follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon),
+        }
+        for name, (pos, rot) in poses.items():
+            bones[name]["position"][key] = kf(pos, "linear")
+            bones[name]["rotation"][key] = kf(rot, "linear")
+        if slide_at:
+            bones["slide"]["position"][key] = kf([0.0, 0.0, slide_at(t)], "linear")
+        if mag_at:
+            d = mag_at(t)
+            bones["magazine"]["position"][key] = kf([a * d for a in MAG_AXIS], "linear")
+    return {"loop": loop, "animation_length": length, "bones": bones}
+
+
+def offset_pose(base, dpos=(0.0, 0.0, 0.0), drot=(0.0, 0.0, 0.0)):
+    """base 為 [x,y,z,pitch,yaw,roll]。"""
+    return [base[i] + dpos[i] for i in range(3)] + [base[3 + i] + drot[i] for i in range(3)]
+
+
+# 衝刺＝戰術收槍快跑（High-Ready）：相對待機姿勢的位移（px）與角度（度）
+SPRINT_TUCK_POS = (-1.10, -0.70, 0.80)   # 往胸前中線內收、微降、拉近身體（+Z＝靠近鏡頭）
+SPRINT_TUCK_ROT = (24.0, 20.0, 12.0)     # 槍口上仰、偏左（+Y＝槍口朝左）、槍頂向內側傾
+SPRINT_BOB_Y = 0.42                      # 每一步落地的下沉量（px）
+SPRINT_PUSH_Z = 0.30                     # 每一步前後推進半幅（px）
+SPRINT_BOB_PITCH = 1.6                   # 每一步落地槍口微點頭（度）
+
+
+def build_glock17_hold_clips() -> dict:
+    """idle / walk / sprint：只定義槍身軌跡，雙手完全剛性跟隨。"""
+    base_pos, base_rot = GLOCK_WEAPON_REST
+
+    def idle(t):
+        s = (1.0 - math.cos(math.tau * t / 2.4)) * 0.5
+        return [base_pos[0], base_pos[1] + 0.08 * s, base_pos[2]], [base_rot[0] + 0.4 * s, base_rot[1], base_rot[2]]
+
+    def walk(t):
+        w = math.sin(math.tau * t / 0.72)
+        return ([base_pos[0] + 0.07 * w, base_pos[1] + 0.09 * w * w, base_pos[2]],
+                [base_rot[0] + 0.35 * w * w, base_rot[1] + 0.2 * w, base_rot[2] + 0.5 * w])
+
+    def sprint(t):
+        # 戰術收槍快跑：雙手＋槍是同一個剛體（握姿不變形），整把槍內收到胸前、槍口朝左上（High-Ready）。
+        # 沒有左右擺動；一個軌道週期＝左右各一步。t=0 與 t=0.28 是左／右腳在前（落地），此時最低並微點頭，
+        # 步伐中段回到最高；前後推進比上下起伏晚四分之一步。遊戲內依步伐相位取時間點。
+        step = math.tau * t / 0.28
+        land = (1.0 + math.cos(step)) * 0.5
+        push = math.sin(step)
+        return ([base_pos[0] + SPRINT_TUCK_POS[0],
+                 base_pos[1] + SPRINT_TUCK_POS[1] - SPRINT_BOB_Y * land,
+                 base_pos[2] + SPRINT_TUCK_POS[2] + SPRINT_PUSH_Z * push],
+                [base_rot[0] + SPRINT_TUCK_ROT[0] - SPRINT_BOB_PITCH * land,
+                 base_rot[1] + SPRINT_TUCK_ROT[1],
+                 base_rot[2] + SPRINT_TUCK_ROT[2]])
+
+    return {
+        "idle": baked_clip(2.4, bake_times(2.4, 20, [(1.2, 0, "")]), idle, loop=True),
+        "walk": baked_clip(0.72, bake_times(0.72, 50, [(0.18, 0, ""), (0.54, 0, "")]), walk, loop=True),
+        "sprint": baked_clip(0.56, bake_times(0.56, 50, [(0.14, 0, ""), (0.28, 0, ""), (0.42, 0, "")]), sprint, loop=True),
+    }
+
+
+def build_glock17_reload_clip(empty: bool) -> dict:
+    """換彈三段節奏：推到 75% 受阻停頓 -> 掌心下沉蓄力 -> 一次拍到底，槍身上彈後急停。空倉再拉滑套。"""
+    rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
+    work = [1.40, -0.80, -16.20, 16.0, 55.0, -42.0]  # 彈匣井朝向鏡頭、槍身左側完整可見
+    length = 1.90 if empty else 1.30
+    raise_end = 0.24 if empty else 0.20
+    eject = 0.19 if empty else 0.13
+    out_of_well = 0.30 if empty else 0.22
+    gone = 0.56 if empty else 0.42
+    feed = 0.62 if empty else 0.46          # 新彈匣從畫面下方出現
+    aligned = 0.90 if empty else 0.60
+    mouth = 1.00 if empty else 0.65         # 彈匣頂端進入彈匣井
+    stuck = 1.08 if empty else 0.72         # 插入 75%
+    wound = 1.17 if empty else 0.79
+    strike = 1.19 if empty else 0.81
+    seated = 1.216 if empty else 0.832      # 對齊遊戲內入匣音效（換彈進度 0.64）
+
+    weapon_keys = [
+        (0.0, rest, ""),
+        (raise_end, work, "out"),
+        (mouth, work, "lin"),
+        (stuck, offset_pose(work, (0.0, 0.15, 0.0), (1.0, 0.0, 0.0)), "out"),
+        (strike, offset_pose(work, (0.0, -0.20, 0.0), (-1.0, 0.0, 0.0)), "inout"),
+        (seated, work, "in"),
+        (seated + 0.11, work, "lin"),    # 拍匣後槍身基準不動，震動由撞擊層處理
+    ]
+    # 撞擊點：退匣、掌心拍匣、（空倉）滑套撞回
+    impacts = [
+        Impact(eject, (0.0, -0.35, 0.0), (3.0, 0.0, 0.0), attack=0.035, swing=0.07, recover=0.14),
+        Impact(seated, (0.0, 0.90, 0.0), (7.0, 0.0, 0.0)),
+    ]
+    if empty:
+        pulled = offset_pose(RACK_POSE, (0.0, 0.0, 0.55), (2.0, 0.0, 0.0))
+        weapon_keys += [
+            (1.44, RACK_POSE, "inout"),
+            (1.46, RACK_POSE, "lin"),
+            (1.55, pulled, "out"),
+            (1.65, pulled, "lin"),
+            (1.69, RACK_POSE, "out"),
+        ]
+        impacts.append(Impact(1.65, (0.0, -0.45, -0.60), (-8.0, 0.0, 0.0), swing=0.05, recover=0.14, overshoot=0.18))
+    else:
+        weapon_keys.append((1.00, work, "lin"))
+    weapon_keys.append((length, rest, "damped"))
+
+    mag_keys = [
+        (0.0, 0.0, ""), (eject, 0.0, "lin"), (out_of_well, 3.7, "in"),
+        ((out_of_well + gone) * 0.5, 8.5, "lin"), (gone, 16.0, "lin"), (feed, 16.0, "lin"),
+        (aligned, 5.0, "out"), (mouth, 3.7, "inout"), (stuck, 0.93, "out"),
+        (strike, 0.93, "lin"), (seated, 0.0, "in"), (length, 0.0, "lin"),
+    ]
+    # 掌心相對彈匣底板往下蓄力的距離
+    wind_keys = [(0.0, 0.0, ""), (stuck, 0.0, "lin"), (wound, 1.6, "out"), (strike, 1.6, "lin"), (seated, 0.0, "in")]
+    slide_keys = [
+        (0.0, SLIDE_LOCKED_PX, ""), (1.46, SLIDE_LOCKED_PX, "lin"), (1.55, 2.60, "out"),
+        (1.60, 2.60, "lin"), (1.65, 0.0, "in"), (length, 0.0, "lin"),
+    ]
+
+    def weapon_at(t):
+        v = with_impacts(track(weapon_keys, t), impacts, t)
+        return v[:3], v[3:]
+
+    def mag_hand(t, weapon):
+        d = track(mag_keys, t) + track(wind_keys, t)
+        return gun_point(weapon, [MAG_PALM[i] + MAG_AXIS[i] * d for i in range(3)])
+
+    def slide_hand(weapon, slide_z):
+        return gun_point(weapon, [SLIDE_PALM[0], SLIDE_PALM[1], SLIDE_PALM[2] + slide_z])
+
+    pocket = [2.80, -14.00, -11.50]         # 取新彈匣：往槍的右下方收，不橫越鏡頭前的槍身
+    detach = 0.10
+    away = 0.40 if empty else 0.30
+    hold_end = seated + 0.06
+    rest_left = GLOCK_LEFT_REST[0]
+    working_rot = [50.0, 38.0, 0.0]         # 前臂由右下方進入，不橫越槍身左側
+
+    def left_at(t, weapon):
+        if t <= detach:
+            u = ease("inout", t / detach)
+            held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+            pos = lerp3(held, [held[0] + 0.5, held[1] - 2.4, held[2] + 0.4], u)
+        elif t <= away:
+            start_weapon = weapon_at(detach)
+            held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, start_weapon)[0]
+            pos = lerp3([held[0] + 0.5, held[1] - 2.4, held[2] + 0.4], pocket, ease("inout", (t - detach) / (away - detach)))
+        elif t <= feed:
+            pos = pocket
+        elif t <= aligned:
+            pos = lerp3(pocket, mag_hand(t, weapon), ease("out", (t - feed) / (aligned - feed)))
+        elif t <= hold_end:
+            pos = mag_hand(t, weapon)
+        elif empty:
+            via = gun_point(weapon, [-3.20, -1.60, 4.40])
+            if t <= 1.38:
+                pos = lerp3(mag_hand(t, weapon), via, ease("inout", (t - hold_end) / (1.38 - hold_end)))
+            elif t <= 1.46:
+                pos = lerp3(via, slide_hand(weapon, SLIDE_LOCKED_PX), ease("out", (t - 1.38) / 0.08))
+            elif t <= 1.60:
+                pos = slide_hand(weapon, track(slide_keys, t))
+            elif t <= 1.74:
+                # 放開滑套：手順勢往後帶，並跟著滑套撞擊一起點頭
+                pos = slide_hand(weapon, 2.60 + 0.8 * ease("out", min(1.0, (t - 1.60) / 0.08)))
+            else:
+                held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]   # 貼回正在回正的槍上
+                pos = lerp3(slide_hand(weapon, 3.40), held, ease("inout", (t - 1.74) / (length - 1.74)))
+        else:
+            below = [2.60, -9.60, -12.60]
+            back = 1.14
+            if t <= 1.00:
+                pos = lerp3(mag_hand(t, weapon), below, ease("inout", (t - hold_end) / (1.00 - hold_end)))
+            elif t <= back:
+                pos = lerp3(below, follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0], ease("out", (t - 1.00) / (back - 1.00)))
+            else:
+                pos = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+        rot_keys = [(0.0, GLOCK_LEFT_REST[1], ""), (away, working_rot, "inout")]
+        if empty:
+            rot_keys += [(hold_end, working_rot, "lin"), (1.46, RACK_HAND_ROT, "inout"),
+                         (1.74, RACK_HAND_ROT, "lin"), (length, GLOCK_LEFT_REST[1], "inout")]
+        else:
+            rot_keys += [(0.92, working_rot, "lin"), (1.14, GLOCK_LEFT_REST[1], "inout")]
+        return pos, track(rot_keys, t)
+
+    marks = [(detach, 0, ""), (away, 0, ""), (hold_end, 0, "")]
+    if empty:
+        marks += [(1.38, 0, ""), (1.46, 0, ""), (1.74, 0, "")]
+    times = bake_times(length, FPS, weapon_keys, mag_keys, wind_keys, slide_keys if empty else [], marks,
+                       impact_marks(impacts))
+    return baked_clip(length, times, weapon_at, left_at,
+                      slide_at=(lambda t: track(slide_keys, t)) if empty else None,
+                      mag_at=lambda t: track(mag_keys, t))
+
+
+def build_glock17_unload_clip(rack: bool) -> dict:
+    """退彈：側傾槍身 -> 按下卡榫、左手拔出彈匣收入 -> 膛內有彈時拉滑套退出並鎖在後方。"""
+    rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
+    work = [1.40, -0.80, -16.20, 16.0, 55.0, -42.0]
+    length = 1.40 if rack else 0.90
+    release = 0.26
+    out_of_well = 0.40
+    stowed = 0.58
+    weapon_keys = [
+        (0.0, rest, ""), (0.20, work, "out"), (out_of_well, work, "lin"),
+    ]
+    impacts = [Impact(release, (0.0, 0.30, 0.0), (3.0, 0.0, 0.0), attack=0.035, swing=0.06, recover=0.14)]
+    if rack:
+        pulled = offset_pose(RACK_POSE, (0.0, 0.0, 0.55), (2.0, 0.0, 0.0))
+        weapon_keys += [
+            (0.56, work, "lin"), (0.76, RACK_POSE, "inout"), (0.80, RACK_POSE, "lin"), (0.89, pulled, "out"),
+            (0.92, pulled, "lin"), (0.98, RACK_POSE, "out"), (1.08, RACK_POSE, "lin"),
+        ]
+        # 滑套撞上卡榫鎖住
+        impacts.append(Impact(0.92, (0.0, -0.20, -0.25), (-4.0, 0.0, 0.0), recover=0.14))
+    else:
+        weapon_keys.append((0.56, work, "lin"))
+    weapon_keys.append((length, rest, "damped"))
+    mag_keys = [
+        (0.0, 0.0, ""), (release, 0.0, "lin"), (out_of_well, 3.7, "in"), (0.50, 8.5, "lin"),
+        (stowed, 16.0, "lin"), (length, 16.0, "lin"),
+    ]
+    slide_keys = [
+        (0.0, 0.0, ""), (0.80, 0.0, "lin"), (0.89, 2.60, "out"), (0.92, SLIDE_LOCKED_PX, "in"),
+        (length, SLIDE_LOCKED_PX, "lin"),
+    ]
+    pocket = [2.80, -14.00, -11.50]
+    working_rot = [50.0, 38.0, 0.0]
+
+    def weapon_at(t):
+        v = with_impacts(track(weapon_keys, t), impacts, t)
+        return v[:3], v[3:]
+
+    def mag_hand(t, weapon):
+        d = track(mag_keys, t)
+        return gun_point(weapon, [MAG_PALM[i] + MAG_AXIS[i] * d for i in range(3)])
+
+    def slide_hand(weapon, slide_z):
+        return gun_point(weapon, [SLIDE_PALM[0], SLIDE_PALM[1], SLIDE_PALM[2] + slide_z])
+
+    def left_at(t, weapon):
+        held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+        if t <= 0.08:
+            pos = held
+        elif t <= release:
+            pos = lerp3(held, mag_hand(t, weapon), ease("inout", (t - 0.08) / (release - 0.08)))
+        elif t <= out_of_well:
+            pos = mag_hand(t, weapon)
+        elif t <= stowed:
+            pos = lerp3(mag_hand(out_of_well, weapon), pocket, ease("inout", (t - out_of_well) / (stowed - out_of_well)))
+        elif not rack:
+            pos = lerp3(pocket, held, ease("inout", min(1.0, (t - stowed) / (0.84 - stowed))))
+        elif t <= 0.70:
+            pos = lerp3(pocket, gun_point(weapon, [-3.20, -1.60, 4.40]), ease("inout", (t - stowed) / (0.70 - stowed)))
+        elif t <= 0.80:
+            pos = lerp3(gun_point(weapon, [-3.20, -1.60, 4.40]), slide_hand(weapon, 0.0), ease("out", (t - 0.70) / 0.10))
+        elif t <= 0.92:
+            pos = slide_hand(weapon, track(slide_keys, t))
+        elif t <= 1.06:
+            pos = slide_hand(weapon, SLIDE_LOCKED_PX + 1.2 * ease("out", min(1.0, (t - 0.92) / 0.10)))
+        else:
+            pos = lerp3(slide_hand(weapon, SLIDE_LOCKED_PX + 1.2), held, ease("inout", (t - 1.06) / (length - 1.06)))
+        rot_keys = [(0.0, GLOCK_LEFT_REST[1], ""), (release, working_rot, "inout")]
+        if rack:
+            rot_keys += [(stowed, working_rot, "lin"), (0.80, RACK_HAND_ROT, "inout"),
+                         (1.06, RACK_HAND_ROT, "lin"), (length, GLOCK_LEFT_REST[1], "inout")]
+        else:
+            rot_keys += [(stowed, working_rot, "lin"), (0.84, GLOCK_LEFT_REST[1], "inout")]
+        return pos, track(rot_keys, t)
+
+    marks = [(0.08, 0, ""), (release, 0, ""), (out_of_well, 0, ""), (stowed, 0, "")]
+    if rack:
+        marks += [(0.70, 0, ""), (0.80, 0, ""), (0.92, 0, ""), (1.06, 0, "")]
+    times = bake_times(length, FPS, weapon_keys, mag_keys, slide_keys if rack else [], marks, impact_marks(impacts))
+    return baked_clip(length, times, weapon_at, left_at,
+                      slide_at=(lambda t: track(slide_keys, t)) if rack else None,
+                      mag_at=lambda t: track(mag_keys, t))
+
+
+# 畫面外的舉槍起點（右下方）與左手起點（左下方）
+RAISE_LOW = [7.40, -16.50, -13.00, -34.0, 14.0, -18.0]
+RAISE_LEFT_LOW = [-5.20, -16.00, -11.80]
+RAISE_LEFT_LOW_ROT = [14.0, -34.0, -24.0]
+
+
+def build_glock17_holster_fast_clip() -> dict:
+    """身法起手的快速收槍：雙手帶著槍往右下方抽離畫面（0.15 秒，加速離開）。"""
+    length = 0.15
+    rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
+    keys = [(0.0, rest, ""), (0.04, offset_pose(rest, (0.10, 0.15, 0.30), (3.0, 0.0, -2.0)), "out"),
+            (length, RAISE_LOW, "in")]
+
+    def weapon_at(t):
+        v = track(keys, t)
+        return v[:3], v[3:]
+
+    return baked_clip(length, bake_times(length, FPS, keys), weapon_at)
+
+
+def build_glock17_raise_clip() -> dict:
+    """身法結束後舉槍：右手持槍自右下抬到持槍點，左手自左下抬起貼上輔助握位（不拉滑套）。"""
+    length = 0.36
+    rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
+    keys = [(0.0, RAISE_LOW, ""), (length, rest, "damped")]
+    rot_keys = [(0.0, RAISE_LEFT_LOW_ROT, ""), (0.30, GLOCK_LEFT_REST[1], "out")]
+
+    def weapon_at(t):
+        v = track(keys, t)
+        return v[:3], v[3:]
+
+    def left_at(t, weapon):
+        held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+        u = ease("out", min(1.0, max(0.0, (t - 0.03) / 0.27)))
+        return lerp3(RAISE_LEFT_LOW, held, u), track(rot_keys, t)
+
+    return baked_clip(length, bake_times(length, FPS, keys, rot_keys), weapon_at, left_at)
+
+
+def build_glock17_equip_clip() -> dict:
+    """切槍：雙手自畫面下方舉槍到胸前 -> 左手移到滑套拉動上膛（阻力、定格、彈簧復進、點頭）-> 回腰射。"""
+    length = 0.82
+    rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
+    pulled = offset_pose(RACK_POSE, (0.0, 0.0, 0.55), (2.0, 0.0, 0.0))
+    weapon_keys = [
+        (0.0, RAISE_LOW, ""), (0.36, RACK_POSE, "damped"), (0.38, RACK_POSE, "lin"), (0.47, pulled, "out"),
+        (0.57, pulled, "lin"), (0.61, RACK_POSE, "out"),
+        (length, rest, "damped"),
+    ]
+    # 滑套撞回上膛
+    impacts = [Impact(0.57, (0.0, -0.45, -0.60), (-8.0, 0.0, 0.0), swing=0.045, recover=0.13, overshoot=0.18)]
+    slide_keys = [(0.0, 0.0, ""), (0.38, 0.0, "lin"), (0.47, 2.20, "out"), (0.52, 2.20, "lin"), (0.57, 0.0, "in")]
+    rot_keys = [
+        (0.0, RAISE_LEFT_LOW_ROT, ""), (0.24, GLOCK_LEFT_REST[1], "out"), (0.37, RACK_HAND_ROT, "inout"),
+        (0.60, RACK_HAND_ROT, "lin"), (0.78, GLOCK_LEFT_REST[1], "inout"),
+    ]
+
+    def weapon_at(t):
+        v = with_impacts(track(weapon_keys, t), impacts, t)
+        return v[:3], v[3:]
+
+    def slide_hand(weapon, slide_z):
+        return gun_point(weapon, [SLIDE_PALM[0], SLIDE_PALM[1], SLIDE_PALM[2] + slide_z])
+
+    def left_at(t, weapon):
+        grip = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+        if t <= 0.24:    # 左手自左下方跟著抬到握位
+            pos = lerp3(RAISE_LEFT_LOW, grip, ease("out", t / 0.24))
+        elif t <= 0.38:  # 離開握位移到滑套
+            pos = lerp3(grip, slide_hand(weapon, 0.0), ease("inout", (t - 0.24) / 0.14))
+        elif t <= 0.52:
+            pos = slide_hand(weapon, track(slide_keys, t))
+        elif t <= 0.62:
+            pos = slide_hand(weapon, 2.20 + 0.8 * ease("out", min(1.0, (t - 0.52) / 0.07)))
+        elif t <= 0.76:
+            pos = lerp3(slide_hand(weapon, 3.00), grip, ease("inout", (t - 0.62) / 0.14))
+        else:
+            pos = grip
+        return pos, track(rot_keys, t)
+
+    times = bake_times(length, FPS, weapon_keys, slide_keys, rot_keys, impact_marks(impacts))
+    return baked_clip(length, times, weapon_at, left_at, slide_at=lambda t: track(slide_keys, t))
+
+
+def export_muzzle_smoke_texture() -> None:
+    """16x16 柔邊圓形煙絲貼圖（中心不透明、邊緣淡出）。"""
+    img = RgbaImage(16, 16)
+    for y in range(16):
+        for x in range(16):
+            d = math.hypot(x - 7.5, y - 7.5) / 7.5
+            a = max(0.0, 1.0 - d * d) * (0.85 + 0.15 * math.sin(x * 1.7 + y * 0.9))
+            img.set_pixel(x, y, (255, 255, 255, round(255 * max(0.0, min(1.0, a)))))
+    write_png_rgba(ASSETS_DIR / "textures" / "particle" / "muzzle_smoke.png", img)
+
+
 def export_bedrock_geo_and_animations() -> None:
     """Export Bedrock .geo.json rig template, glock_17.geo.json, glock_17.animation.json & melee_base.animation.json."""
+    export_muzzle_smoke_texture()
     GEO_DIR.mkdir(parents=True, exist_ok=True)
     ANIM_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -1561,6 +2309,10 @@ def export_bedrock_geo_and_animations() -> None:
         else:
             body_cubes.append(c)
 
+    mag_cubes.append(to_bedrock_gun_cube(
+        box("fp_mag_tube", "magazine", [7.35, 3.00, 9.90], [8.65, 7.20, 12.00], "poly", ("x", -22.5), [8.0, 7.6, 10.8]),
+        fp_scale, 512))
+
     glock_geo = {
         "format_version": "1.12.0",
         "minecraft:geometry": [
@@ -1592,248 +2344,23 @@ def export_bedrock_geo_and_animations() -> None:
     }
     (GEO_DIR / "glock_17.geo.json").write_text(json.dumps(glock_geo, indent=2) + "\n", encoding="utf-8")
 
-    # 3. glock_17.animation.json (idle / walk / sprint / equip / reload_tactical / reload_empty)
-    # Coordinates in Blockbench 1/16m px around camera origin (0,0,0):
-    # High Tang Grip rest anchor: weapon_anchor=[4.16, -4.40, -15.32] (+0.26m, -0.275m, -0.9575m), rot=[0, 15, 8]
-    # Right palm web at grip_core [0, -2.40, +2.9856] transformed -> [4.32, -6.78, -12.44]; Left palm web (-0.076, -0.020, -0.025)
-    ra_pos = [4.26, -6.74, -12.30]
-    ra_rot = [36.0, 16.0, 6.0]
-    la_pos = [3.08, -7.06, -12.72]
-    la_rot = [34.0, -24.0, -10.0]
-    wa_pos = [4.16, -4.40, -15.32]
-    wa_rot = [0.0, 15.0, 8.0]
-
+    # 3. glock_17.animation.json（持槍三軌、切槍、兩種換彈由上方產生器烘焙；開火／檢視／近戰另行產生）
     glock_anims = {
         "format_version": "1.8.0",
         "animations": {
-            "idle": {
-                "loop": True,
-                "animation_length": 2.4,
-                "bones": {
-                    "weapon_anchor": {
-                        "position": {"0.0": kf(wa_pos), "1.2": kf([4.16, -4.32, -15.32]), "2.4": kf(wa_pos)},
-                        "rotation": {"0.0": kf(wa_rot), "1.2": kf([0.4, 15.0, 8.0]), "2.4": kf(wa_rot)},
-                    },
-                    "right_arm": {
-                        "position": {"0.0": kf(ra_pos), "1.2": kf([4.26, -6.66, -12.30]), "2.4": kf(ra_pos)},
-                        "rotation": {"0.0": kf(ra_rot), "1.2": kf([36.4, 16.0, 6.0]), "2.4": kf(ra_rot)},
-                    },
-                    "left_arm": {
-                        "position": {"0.0": kf(la_pos), "1.2": kf([3.08, -6.98, -12.72]), "2.4": kf(la_pos)},
-                        "rotation": {"0.0": kf(la_rot), "1.2": kf([34.4, -24.0, -10.0]), "2.4": kf(la_rot)},
-                    },
-                },
-            },
-            "walk": {
-                "loop": True,
-                "animation_length": 0.72,
-                "bones": {
-                    "weapon_anchor": {
-                        "position": {
-                            "0.0": kf(wa_pos),
-                            "0.18": kf([4.36, -4.28, -15.32]),
-                            "0.36": kf(wa_pos),
-                            "0.54": kf([3.96, -4.28, -15.32]),
-                            "0.72": kf(wa_pos),
-                        },
-                        "rotation": {
-                            "0.0": kf(wa_rot),
-                            "0.18": kf([0.6, 15.6, 9.6]),
-                            "0.36": kf(wa_rot),
-                            "0.54": kf([0.6, 14.4, 6.4]),
-                            "0.72": kf(wa_rot),
-                        },
-                    },
-                    "right_arm": {
-                        "position": {"0.0": kf(ra_pos), "0.18": kf([4.46, -6.62, -12.30]), "0.36": kf(ra_pos), "0.54": kf([4.06, -6.62, -12.30]), "0.72": kf(ra_pos)},
-                        "rotation": {"0.0": kf(ra_rot), "0.36": kf(ra_rot), "0.72": kf(ra_rot)},
-                    },
-                    "left_arm": {
-                        "position": {"0.0": kf(la_pos), "0.18": kf([3.28, -6.94, -12.72]), "0.36": kf(la_pos), "0.54": kf([2.88, -6.94, -12.72]), "0.72": kf(la_pos)},
-                        "rotation": {"0.0": kf(la_rot), "0.36": kf(la_rot), "0.72": kf(la_rot)},
-                    },
-                },
-            },
-            "sprint": {
-                "loop": True,
-                "animation_length": 0.56,
-                "bones": {
-                    "weapon_anchor": {
-                        "position": {
-                            "0.0": kf([3.78, -5.04, -15.83]),
-                            "0.14": kf([4.16, -5.36, -15.83]),
-                            "0.28": kf([3.78, -5.04, -15.83]),
-                            "0.42": kf([3.40, -5.36, -15.83]),
-                            "0.56": kf([3.78, -5.04, -15.83]),
-                        },
-                        "rotation": {
-                            "0.0": kf([-18.0, 14.0, -4.5]),
-                            "0.14": kf([-20.2, 16.4, -1.5]),
-                            "0.28": kf([-18.0, 14.0, -4.5]),
-                            "0.42": kf([-20.2, 11.6, -7.5]),
-                            "0.56": kf([-18.0, 14.0, -4.5]),
-                        },
-                    },
-                    "right_arm": {
-                        "position": {"0.0": kf([3.92, -7.38, -12.82]), "0.14": kf([4.30, -7.70, -12.82]), "0.28": kf([3.92, -7.38, -12.82]), "0.42": kf([3.54, -7.70, -12.82]), "0.56": kf([3.92, -7.38, -12.82])},
-                        "rotation": {"0.0": kf([26.0, 14.0, -4.5]), "0.28": kf([26.0, 14.0, -4.5]), "0.56": kf([26.0, 14.0, -4.5])},
-                    },
-                    "left_arm": {
-                        "position": {"0.0": kf([2.70, -7.70, -13.22]), "0.14": kf([3.08, -8.02, -13.22]), "0.28": kf([2.70, -7.70, -13.22]), "0.42": kf([2.32, -8.02, -13.22]), "0.56": kf([2.70, -7.70, -13.22])},
-                        "rotation": {"0.0": kf([24.0, -22.0, -12.0]), "0.28": kf([24.0, -22.0, -12.0]), "0.56": kf([24.0, -22.0, -12.0])},
-                    },
-                },
-            },
-            "equip": {
-                "loop": False,
-                "animation_length": 0.36,
-                "bones": {
-                    "weapon_anchor": {
-                        "position": {
-                            "0.0": kf([5.92, -10.16, -13.40]),
-                            "0.16": kf([4.00, -4.02, -15.48]),
-                            "0.26": kf([4.12, -4.22, -15.36]),
-                            "0.36": kf(wa_pos),
-                        },
-                        "rotation": {
-                            "0.0": kf([-44.0, 31.0, -16.0]),
-                            "0.16": kf([6.5, 11.0, 14.0]),
-                            "0.26": kf([1.2, 14.2, 9.2]),
-                            "0.36": kf(wa_rot),
-                        },
-                    },
-                    "right_arm": {
-                        "position": {"0.0": kf([6.04, -12.50, -10.42]), "0.16": kf([4.10, -6.36, -12.46]), "0.36": kf(ra_pos)},
-                        "rotation": {"0.0": kf([14.0, 26.0, -8.0]), "0.16": kf([38.0, 14.0, 10.0]), "0.36": kf(ra_rot)},
-                    },
-                    "left_arm": {
-                        "position": {"0.0": kf([4.84, -12.82, -10.82]), "0.16": kf([2.92, -6.68, -12.88]), "0.36": kf(la_pos)},
-                        "rotation": {"0.0": kf([12.0, -18.0, -18.0]), "0.16": kf([36.0, -22.0, -6.0]), "0.36": kf(la_rot)},
-                    },
-                },
-            },
-            "reload_tactical": {
-                "loop": False,
-                "animation_length": 1.30,
-                "bones": {
-                    "weapon_anchor": {
-                        "position": {
-                            "0.0": kf(wa_pos),
-                            "0.22": kf([2.64, -3.04, -17.00]),
-                            "0.30": kf([2.64, -3.62, -17.00]),
-                            "0.78": kf([2.64, -3.04, -17.00]),
-                            "0.85": kf([2.64, -2.27, -17.00]),
-                            "1.05": kf([2.88, -3.20, -16.60]),
-                            "1.30": kf(wa_pos),
-                        },
-                        "rotation": {
-                            "0.0": kf(wa_rot),
-                            "0.22": kf([12.0, 14.0, -42.0]),
-                            "0.30": kf([17.0, 14.0, -42.0]),
-                            "0.78": kf([12.0, 14.0, -42.0]),
-                            "0.85": kf([20.0, 14.0, -42.0]),
-                            "1.30": kf(wa_rot),
-                        },
-                    },
-                    "magazine": {
-                        "position": {
-                            "0.0": kf([0.0, 0.0, 0.0], "linear"),
-                            "0.26": kf([0.0, 0.0, 0.0], "linear"),
-                            "0.46": kf([0.0, -8.5, 2.2], "linear"),
-                            "0.58": kf([-2.0, -6.8, 3.0], "linear"),
-                            "0.80": kf([0.0, -0.8, 0.3], "linear"),
-                            "0.86": kf([0.0, 0.0, 0.0], "linear"),
-                            "1.30": kf([0.0, 0.0, 0.0], "linear"),
-                        },
-                    },
-                    "right_arm": {
-                        "position": {"0.0": kf(ra_pos), "0.22": kf([2.74, -5.38, -13.98]), "0.85": kf([2.74, -4.61, -13.98]), "1.30": kf(ra_pos)},
-                        "rotation": {"0.0": kf(ra_rot), "0.22": kf([40.0, 14.0, -42.0]), "1.30": kf(ra_rot)},
-                    },
-                    "left_arm": {
-                        "position": {
-                            "0.0": kf(la_pos),
-                            "0.24": kf([-2.40, -12.60, -11.40]),
-                            "0.52": kf([-3.60, -13.20, -11.00]),
-                            "0.76": kf([1.40, -7.20, -13.10]),
-                            "0.85": kf([1.50, -5.40, -13.10]),
-                            "1.30": kf(la_pos),
-                        },
-                        "rotation": {"0.0": kf(la_rot), "0.40": kf([46.0, -12.0, -24.0]), "0.85": kf([30.0, -18.0, -14.0]), "1.30": kf(la_rot)},
-                    },
-                },
-            },
-            "reload_empty": {
-                "loop": False,
-                "animation_length": 1.90,
-                "bones": {
-                    "weapon_anchor": {
-                        "position": {
-                            "0.0": kf(wa_pos),
-                            "0.24": kf([2.64, -3.04, -17.00]),
-                            "0.40": kf([2.64, -3.62, -17.00]),
-                            "1.12": kf([2.64, -3.04, -17.00]),
-                            "1.22": kf([2.64, -2.27, -17.00]),
-                            "1.52": kf([2.64, -3.19, -17.55]),
-                            "1.64": kf([2.90, -3.40, -16.80]),
-                            "1.90": kf(wa_pos),
-                        },
-                        "rotation": {
-                            "0.0": kf(wa_rot),
-                            "0.24": kf([12.0, 14.0, -42.0]),
-                            "0.40": kf([17.0, 14.0, -42.0]),
-                            "1.12": kf([12.0, 14.0, -42.0]),
-                            "1.22": kf([20.0, 14.0, -42.0]),
-                            "1.52": kf([5.2, 14.0, -42.0]),
-                            "1.90": kf(wa_rot),
-                        },
-                    },
-                    "slide": {
-                        "position": {
-                            "0.0": kf([0.0, 0.0, 1.91], "linear"),
-                            "1.50": kf([0.0, 0.0, 1.91], "linear"),
-                            "1.58": kf([0.0, 0.0, 0.0], "linear"),
-                            "1.90": kf([0.0, 0.0, 0.0], "linear"),
-                        },
-                    },
-                    "magazine": {
-                        "position": {
-                            "0.0": kf([0.0, 0.0, 0.0], "linear"),
-                            "0.32": kf([0.0, 0.0, 0.0], "linear"),
-                            "0.56": kf([0.0, -9.2, 2.4], "linear"),
-                            "0.72": kf([-2.4, -7.8, 3.2], "linear"),
-                            "1.14": kf([0.0, -0.9, 0.3], "linear"),
-                            "1.22": kf([0.0, 0.0, 0.0], "linear"),
-                            "1.90": kf([0.0, 0.0, 0.0], "linear"),
-                        },
-                    },
-                    "right_arm": {
-                        "position": {"0.0": kf(ra_pos), "0.24": kf([2.74, -5.38, -13.98]), "1.22": kf([2.74, -4.61, -13.98]), "1.52": kf([2.74, -5.53, -14.53]), "1.90": kf(ra_pos)},
-                        "rotation": {"0.0": kf(ra_rot), "0.24": kf([40.0, 14.0, -42.0]), "1.90": kf(ra_rot)},
-                    },
-                    "left_arm": {
-                        "position": {
-                            "0.0": kf(la_pos),
-                            "0.30": kf([-2.60, -12.80, -11.40]),
-                            "0.70": kf([-3.60, -13.20, -11.00]),
-                            "1.10": kf([1.40, -7.20, -13.10]),
-                            "1.22": kf([1.50, -5.40, -13.10]),
-                            "1.46": kf([1.10, -2.50, -14.40]),
-                            "1.54": kf([1.10, -2.90, -13.40]),
-                            "1.90": kf(la_pos),
-                        },
-                        "rotation": {
-                            "0.0": kf(la_rot),
-                            "0.55": kf([46.0, -12.0, -24.0]),
-                            "1.22": kf([30.0, -18.0, -14.0]),
-                            "1.50": kf([32.0, -20.0, -8.0]),
-                            "1.90": kf(la_rot),
-                        },
-                    },
-                },
-            },
+            **build_glock17_hold_clips(),
+            "equip": build_glock17_equip_clip(),
+            "reload_tactical": build_glock17_reload_clip(empty=False),
+            "reload_empty": build_glock17_reload_clip(empty=True),
+            "holster_fast": build_glock17_holster_fast_clip(),
+            "raise": build_glock17_raise_clip(),
+            "unload": build_glock17_unload_clip(rack=True),
+            "unload_mag": build_glock17_unload_clip(rack=False),
         },
     }
+    glock_anims["animations"].update(
+        build_glock17_action_clips(GLOCK_WEAPON_REST, GLOCK_RIGHT_REST, GLOCK_LEFT_REST)
+    )
     (ANIM_DIR / "glock_17.animation.json").write_text(json.dumps(glock_anims, indent=2) + "\n", encoding="utf-8")
 
     # 4. melee_base.animation.json (VALORANT equip / combo 1~3 / heavy tracks)

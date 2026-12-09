@@ -10,6 +10,7 @@ Generates 100% original, zero-copyright, Mono 44100 Hz Ogg Vorbis (.ogg) audio a
 - Tactical movement (wall slide, wall jump, dive, ledge climb) & tactical glass shatter
 """
 
+import json
 import math
 import os
 import shutil
@@ -20,12 +21,12 @@ import tempfile
 import wave
 from pathlib import Path
 
-# Support optional local scratch pydeps when running from agent environment
-_SCRATCH_PYDEPS = Path(
-    r"C:\Users\assas\.gemini\antigravity\brain\beee76df-3f18-4b28-b06c-377cd7b188f8\scratch\pydeps"
-)
-if _SCRATCH_PYDEPS.exists() and str(_SCRATCH_PYDEPS) not in sys.path:
-    sys.path.insert(0, str(_SCRATCH_PYDEPS))
+import glock_acoustics
+
+# Glock 17 的音效只用標準函式庫（見 glock_acoustics.py）；其他音效仍需要 numpy
+if __name__ == "__main__" and "--glock-only" in sys.argv:
+    glock_acoustics.generate()
+    raise SystemExit(0)
 
 import numpy as np
 
@@ -36,6 +37,9 @@ RNG = np.random.default_rng(20261207)
 
 
 def find_ffmpeg() -> str:
+    local = Path(__file__).resolve().parent.parent / "tools" / "bin" / "ffmpeg.exe"
+    if local.is_file():
+        return str(local)
     env_bin = os.environ.get("FFMPEG_BIN")
     if env_bin and Path(env_bin).is_file():
         return env_bin
@@ -144,7 +148,8 @@ def place(buf: np.ndarray, offset_s: float, clip: np.ndarray, gain: float = 1.0)
     buf[idx:end] += clip[: end - idx] * gain
 
 
-def master_and_write(rel_path: str, samples: np.ndarray, peak: float = 0.90, drive: float = 1.4) -> None:
+def master_and_write(rel_path: str, samples: np.ndarray, peak: float = 0.90, drive: float = 1.4,
+                     fade_in: int = 64) -> np.ndarray:
     arr = np.asarray(samples, dtype=np.float64)
     arr -= np.mean(arr)
     # Soft analog-style tanh saturation for punch without harsh digital clipping
@@ -154,7 +159,7 @@ def master_and_write(rel_path: str, samples: np.ndarray, peak: float = 0.90, dri
     if mx > 1e-8:
         arr = arr * (peak / mx)
     # Short fade-in / fade-out to avoid click boundaries
-    fi = min(64, len(arr) // 4)
+    fi = min(fade_in, len(arr) // 4)
     fo = min(440, len(arr) // 3)
     if fi > 1:
         arr[:fi] *= np.linspace(0.0, 1.0, fi)
@@ -183,6 +188,7 @@ def master_and_write(rel_path: str, samples: np.ndarray, peak: float = 0.90, dri
     finally:
         if os.path.exists(wav_path):
             os.remove(wav_path)
+    return arr
 
 
 def synth_gunshot(
@@ -242,6 +248,32 @@ def click_burst(dur_s: float, f1: float, f2: float = 0.0, noise_band=(2400.0, 82
     return sig * env_exp(n, 0.0005, decay_s)
 
 
+def steel_transient(dur: float, modes: list[tuple[float, float, float]], gain: float = 1.0) -> np.ndarray:
+    """Short steel-on-steel impulse transient + damped metallic bandpass modes (1..3ms click attack)."""
+    n = max(64, int(SR * dur))
+    t = np.arange(n, dtype=np.float64) / SR
+    out = np.zeros(n, dtype=np.float64)
+    # Dry sub-3ms steel striker impact click
+    imp_n = min(n, int(SR * 0.0035))
+    out[:imp_n] += np.tanh(noise(imp_n) * 2.2) * np.exp(-np.arange(imp_n) / (SR * 0.0009)) * 0.85
+    for freq, q_val, amp in modes:
+        # Excite metallic bandpass resonance with broadband noise + micro impact
+        exc = noise(n) * np.exp(-t / 0.006)
+        mode = fft_bandpass(exc, max(80.0, freq * (1.0 - 0.5 / q_val)), min(18000.0, freq * (1.0 + 0.5 / q_val)))
+        ring = np.sin(2.0 * math.pi * freq * t) * np.exp(-t / (0.012 + 0.004 * (2000.0 / max(200.0, freq)))) * 0.25
+        out += (mode * 3.2 + ring) * amp
+    return out * gain
+
+def slide_friction(dur: float, f_lo: float, f_hi: float, gritty_hz: float = 55.0) -> np.ndarray:
+    """Machined steel/polymer guide rail sliding friction noise with surface texture AM."""
+    n = max(64, int(SR * dur))
+    t = np.arange(n, dtype=np.float64) / SR
+    base = fft_bandpass(noise(n), f_lo, f_hi)
+    grit = 0.68 + 0.32 * np.sin(2.0 * math.pi * gritty_hz * t)
+    env = np.sin(math.pi * (t / max(0.001, dur))) ** 0.7
+    return base * grit * env
+
+
 def generate_all() -> None:
     # 1. Eight individual weapon fire signatures + category fallbacks
     m4a1 = synth_gunshot(0.32, 240, 68, 0.045, (320, 1800), (2200, 7500), 0.055, 0.022, mech_freq=620, tail_s=0.28)
@@ -251,7 +283,6 @@ def generate_all() -> None:
     mk14 = synth_gunshot(0.45, 190, 48, 0.072, (240, 1500), (2600, 8800), 0.085, 0.032, mech_freq=920, crack_gain=1.15, tail_s=0.42)
     awm = synth_gunshot(0.75, 165, 36, 0.120, (140, 1100), (1900, 7800), 0.150, 0.055, mech_freq=540, sub_gain=1.35, tail_s=0.68, post_mech=(0.44, 2150, 1480))
     m870 = synth_gunshot(0.62, 180, 42, 0.095, (160, 1400), (1600, 6800), 0.115, 0.042, mech_freq=480, body_gain=1.15, tail_s=0.45, post_mech=(0.33, 1320, 980))
-    glock19 = synth_gunshot(0.24, 310, 88, 0.034, (450, 2300), (2500, 7900), 0.038, 0.016, mech_freq=1680, tail_s=0.19)
 
     master_and_write("weapon/m4a1_fire.ogg", m4a1, peak=0.92, drive=1.8)
     master_and_write("weapon/akm_fire.ogg", akm, peak=0.94, drive=2.0)
@@ -260,7 +291,6 @@ def generate_all() -> None:
     master_and_write("weapon/mk14_fire.ogg", mk14, peak=0.94, drive=1.9)
     master_and_write("weapon/awm_fire.ogg", awm, peak=0.96, drive=2.1)
     master_and_write("weapon/m870_fire.ogg", m870, peak=0.95, drive=2.0)
-    master_and_write("weapon/glock19_fire.ogg", glock19, peak=0.89, drive=1.6)
 
     # Category fallback sounds (keeps backward compatibility)
     master_and_write("weapon/rifle_fire1.ogg", m4a1, peak=0.92, drive=1.8)
@@ -270,7 +300,6 @@ def generate_all() -> None:
     master_and_write("weapon/sniper_fire.ogg", awm, peak=0.96, drive=2.1)
     master_and_write("weapon/dmr_fire.ogg", mk14, peak=0.94, drive=1.9)
     master_and_write("weapon/shotgun_fire.ogg", m870, peak=0.95, drive=2.0)
-    master_and_write("weapon/pistol_fire.ogg", glock19, peak=0.89, drive=1.6)
 
     # Suppressed & dry fire
     sup_n = int(SR * 0.22)
@@ -284,7 +313,7 @@ def generate_all() -> None:
     dry = np.zeros(int(SR * 0.14), dtype=np.float64)
     place(dry, 0.002, click_burst(0.05, 3200, 4800, (3800, 9000), 0.008), 0.9)
     place(dry, 0.019, click_burst(0.05, 2100, 0, (2500, 6200), 0.010), 0.55)
-    master_and_write("weapon/dry_fire.ogg", dry, peak=0.82, drive=1.1)
+    # dry_fire 由 glock_acoustics 產生
 
     # Laser sight micro-switch toggle, fire mode, attach equip/detach
     laser = np.zeros(int(SR * 0.11), dtype=np.float64)
@@ -306,64 +335,6 @@ def generate_all() -> None:
     place(dt, 0.005, click_burst(0.05, 2700, 4100, (3000, 7800), 0.010), 0.85)
     place(dt, 0.065, click_burst(0.06, 780, 1280, (1000, 3400), 0.016), 0.70)
     master_and_write("weapon/attach_detach.ogg", dt, peak=0.84, drive=1.2)
-
-    # Multi-band metallic mechanical reload & press-check synthesis (Mono 44.1kHz, zero cartoon sweeps)
-    def steel_transient(dur: float, modes: list[tuple[float, float, float]], gain: float = 1.0) -> np.ndarray:
-        """Short steel-on-steel impulse transient + damped metallic bandpass modes (1..3ms click attack)."""
-        n = max(64, int(SR * dur))
-        t = np.arange(n, dtype=np.float64) / SR
-        out = np.zeros(n, dtype=np.float64)
-        # Dry sub-3ms steel striker impact click
-        imp_n = min(n, int(SR * 0.0035))
-        out[:imp_n] += np.tanh(noise(imp_n) * 2.2) * np.exp(-np.arange(imp_n) / (SR * 0.0009)) * 0.85
-        for freq, q_val, amp in modes:
-            # Excite metallic bandpass resonance with broadband noise + micro impact
-            exc = noise(n) * np.exp(-t / 0.006)
-            mode = fft_bandpass(exc, max(80.0, freq * (1.0 - 0.5 / q_val)), min(18000.0, freq * (1.0 + 0.5 / q_val)))
-            ring = np.sin(2.0 * math.pi * freq * t) * np.exp(-t / (0.012 + 0.004 * (2000.0 / max(200.0, freq)))) * 0.25
-            out += (mode * 3.2 + ring) * amp
-        return out * gain
-
-    def slide_friction(dur: float, f_lo: float, f_hi: float, gritty_hz: float = 55.0) -> np.ndarray:
-        """Machined steel/polymer guide rail sliding friction noise with surface texture AM."""
-        n = max(64, int(SR * dur))
-        t = np.arange(n, dtype=np.float64) / SR
-        base = fft_bandpass(noise(n), f_lo, f_hi)
-        grit = 0.68 + 0.32 * np.sin(2.0 * math.pi * gritty_hz * t)
-        env = np.sin(math.pi * (t / max(0.001, dur))) ** 0.7
-        return base * grit * env
-
-    # Tactical reload: mag_out catch + slide-out -> tight mag_in insertion + double steel lock clack
-    rt = np.zeros(int(SR * 0.64), dtype=np.float64)
-    # mag_out (0.015s): sharp polymer/steel catch button + magazine drop rail rub
-    place(rt, 0.015, steel_transient(0.055, [(2450, 6.0, 0.7), (4600, 7.0, 0.65), (7800, 5.0, 0.4)], 0.9), 0.90)
-    place(rt, 0.045, slide_friction(0.11, 1200, 4100, 65.0), 0.55)
-    # mag_in (0.34s): tight grip magwell insertion + double steel mag-catch lockup impulse
-    place(rt, 0.320, slide_friction(0.11, 950, 3200, 72.0), 0.62)
-    place(rt, 0.415, steel_transient(0.065, [(1850, 5.5, 0.85), (3650, 7.5, 0.75), (6400, 6.0, 0.5)], 1.05), 0.96)
-    place(rt, 0.436, steel_transient(0.055, [(2750, 6.5, 0.75), (5100, 8.0, 0.65), (8400, 6.0, 0.45)], 0.95), 0.88)
-    master_and_write("weapon/reload_tactical.ogg", room_tail(rt, 0.14), peak=0.89, drive=1.25)
-
-    # Empty reload: mag eject -> firm mag insert lock -> brisk slide release / recoil spring return battery clack
-    re = np.zeros(int(SR * 0.86), dtype=np.float64)
-    # mag_out
-    place(re, 0.015, steel_transient(0.055, [(2550, 6.0, 0.75), (4900, 7.0, 0.65), (8100, 5.5, 0.4)], 0.95), 0.92)
-    place(re, 0.038, slide_friction(0.095, 1300, 4500, 78.0), 0.52)
-    # mag_in + double lock clack
-    place(re, 0.245, slide_friction(0.105, 900, 3400, 68.0), 0.60)
-    place(re, 0.335, steel_transient(0.065, [(1780, 5.5, 0.90), (3550, 7.0, 0.75), (6200, 6.0, 0.45)], 1.05), 0.96)
-    place(re, 0.354, steel_transient(0.055, [(2820, 7.0, 0.75), (5250, 8.0, 0.65), (8600, 6.0, 0.45)], 0.92), 0.85)
-    # slide_release / slide_rack: slide-stop crisp snap + recoil spring rail zip + heavy steel lockup impact
-    place(re, 0.545, steel_transient(0.045, [(3400, 6.5, 0.75), (6100, 7.5, 0.65), (9200, 5.5, 0.4)], 0.95), 0.92)
-    place(re, 0.565, slide_friction(0.085, 2000, 7400, 95.0), 0.65)
-    place(re, 0.635, steel_transient(0.085, [(520, 4.0, 0.95), (1450, 5.5, 0.85), (3100, 7.0, 0.80), (5900, 6.0, 0.55)], 1.15), 1.0)
-    master_and_write("weapon/reload_empty.ogg", room_tail(re, 0.16), peak=0.91, drive=1.35)
-
-    # Complete lockup (forced chamber/bolt cycle finish)
-    rc = np.zeros(int(SR * 0.24), dtype=np.float64)
-    place(rc, 0.006, slide_friction(0.065, 1800, 6800, 88.0), 0.58)
-    place(rc, 0.062, steel_transient(0.075, [(580, 4.2, 0.85), (1950, 6.0, 0.82), (4200, 7.2, 0.68), (7400, 5.5, 0.42)], 1.05), 0.95)
-    master_and_write("weapon/reload_complete.ogg", room_tail(rc, 0.12), peak=0.88, drive=1.25)
 
     # Press check (I key): quarter slide pull + recoil spring micro creak -> brief inspect pause -> crisp lockup snap
     pc = np.zeros(int(SR * 0.56), dtype=np.float64)
@@ -523,4 +494,6 @@ def generate_all() -> None:
 
 
 if __name__ == "__main__":
-    generate_all()
+    if "--glock-only" not in sys.argv:
+        generate_all()
+    glock_acoustics.generate()

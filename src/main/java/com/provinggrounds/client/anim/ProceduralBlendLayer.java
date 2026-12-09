@@ -57,6 +57,33 @@ public final class ProceduralBlendLayer {
     /** 將程式化物理層（開鏡對齊、後座力、滑套復進、蹲姿側傾）疊加到骨骼姿態 Map（不修改原始 Map）。 */
     public static Map<String, BedrockKeyframeAnimator.BonePose> apply(
             Map<String, BedrockKeyframeAnimator.BonePose> basePoses, Params p) {
+        return apply(basePoses, p, null);
+    }
+
+    /**
+     * 取出 fire／fire_last 動畫在 sec 秒相對第 0 幀的位移與旋轉差值，作為開火後座。
+     * 超過動畫長度回傳空 Map（代表沒有後座，且不再套用內建公式）。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> fireDelta(
+            BedrockKeyframeAnimator animator, String clipName, float sec) {
+        Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>();
+        BedrockKeyframeAnimator.AnimationClip clip = animator.getClip(clipName);
+        if (clip == null || sec < 0.0f || sec >= clip.animationLength()) return out;
+        Map<String, BedrockKeyframeAnimator.BonePose> rest = animator.evaluateClip(clipName, 0.0f);
+        Map<String, BedrockKeyframeAnimator.BonePose> now = animator.evaluateClip(clipName, sec);
+        for (String bone : now.keySet()) {
+            BedrockKeyframeAnimator.BonePose d = now.get(bone).copy();
+            d.position.sub(rest.get(bone).position);
+            d.rotationDeg.sub(rest.get(bone).rotationDeg);
+            out.put(bone, d);
+        }
+        return out;
+    }
+
+    /** fireDelta 不為 null 時，後座與滑套改由動畫差值驅動；雙手一律跟隨 weapon_anchor。 */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> apply(
+            Map<String, BedrockKeyframeAnimator.BonePose> basePoses, Params p,
+            Map<String, BedrockKeyframeAnimator.BonePose> fireDelta) {
         Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>();
         for (var entry : basePoses.entrySet()) {
             out.put(entry.getKey(), entry.getValue().copy());
@@ -76,7 +103,7 @@ public final class ProceduralBlendLayer {
             float targetY = (-0.224f + p.adsEyeOffsetY()) * 16.0f; // -0.130m -> -2.08 px，使 +0.130m 準星對齊 Y=0.000
             float targetZ = (-0.9575f - 0.20f + p.adsEyeOffsetZ()) * 16.0f; // -1.1825m -> -18.92 px
             weapon.position.lerp(new Vector3f(targetX, targetY, targetZ), ads);
-            weapon.rotationDeg.lerp(new Vector3f(0.0f, 0.0f, 0.0f), ads);
+            weapon.rotationDeg.set(BedrockKeyframeAnimator.lerpDegrees(weapon.rotationDeg, new Vector3f(), ads));
         }
 
         // 2. 下蹲 28° 戰術側傾（Canted Stance）
@@ -88,12 +115,25 @@ public final class ProceduralBlendLayer {
 
         // 3. COD / 三角洲行動式開火後座力（-0.032m 前向軸向後衝 / +0.512px +Z、+4.5° Pitch、±1.5° Roll ＋ 滑套後座）
         float sec = p.recoilSec();
-        if (sec >= 0.0f && sec < 0.24f) {
+        if (fireDelta != null) {
+            float kScale = recoilAdsScale(ads);
+            BedrockKeyframeAnimator.BonePose kick = fireDelta.get("weapon_anchor");
+            if (kick != null) {
+                weapon.position.add(kick.position.x * p.side() * kScale, kick.position.y * kScale, kick.position.z * kScale);
+                float envelope = Mth.clamp(kick.rotationDeg.x / RECOIL_PITCH_DEG, 0.0f, 1.0f);
+                weapon.rotationDeg.add(kick.rotationDeg.x * kScale, kick.rotationDeg.y * p.side() * kScale,
+                    kick.rotationDeg.z * p.side() * kScale + p.shotRollDeg() * envelope);
+            }
+            BedrockKeyframeAnimator.BonePose blowback = fireDelta.get("slide");
+            if (blowback != null) {
+                slide.position.z = Math.max(slide.position.z, blowback.position.z);
+            }
+        } else if (sec >= 0.0f && sec < 0.24f) {
             float attack = Mth.clamp(sec / 0.012f, 0.0f, 1.0f);
             float decayRate = Math.max(9.0f, p.recoilDamping() * 0.92f);
             float kick = attack * (float) Math.exp(-decayRate * Math.max(0.0f, sec - 0.012f));
             if (kick > 0.002f) {
-                float kScale = ads > 0.4f ? 0.72f : 1.0f;
+                float kScale = recoilAdsScale(ads);
                 float kickZPx = RECOIL_KICK_BACK_METERS * 16.0f * kick * kScale;
                 weapon.position.add(-0.06f * p.side() * kick * kScale, 0.19f * kick * kScale, kickZPx);
                 weapon.rotationDeg.add(RECOIL_PITCH_DEG * kick * kScale, 0.0f, -1.2f * p.side() * kick * kScale + p.shotRollDeg() * kick);
@@ -112,7 +152,116 @@ public final class ProceduralBlendLayer {
         if (!p.reloading()) {
             transformArmBone(leftArm, deltaMat);
         }
+        // 開鏡時整條前臂隨槍抬起並收向槍身軸線（掌心位置不動，隨開鏡進度漸變）
+        if (ads > 0.001f && !p.reloading()) {
+            rightArm.rotationDeg.x += ADS_RIGHT_ARM_PITCH_DEG * ads;
+            rightArm.rotationDeg.y += ADS_RIGHT_ARM_YAW_DEG * ads;
+            leftArm.rotationDeg.x += ADS_LEFT_ARM_PITCH_DEG * ads;
+            leftArm.rotationDeg.y += ADS_LEFT_ARM_YAW_DEG * ads;
+        }
         return out;
+    }
+
+    /**
+     * 彈道用的槍身姿態：從畫面姿態扣掉開火後座動畫。
+     * 後座對彈道的影響改由 RecoilAccumulation（腰射散射）與 AdsClimb（開鏡）決定，畫面震動不再偏子彈。
+     */
+    public static BedrockKeyframeAnimator.BonePose ballisticWeaponPose(
+            BedrockKeyframeAnimator.BonePose shown, Map<String, BedrockKeyframeAnimator.BonePose> basePoses,
+            Params p, Map<String, BedrockKeyframeAnimator.BonePose> fireDelta) {
+        BedrockKeyframeAnimator.BonePose visual = apply(basePoses, p, fireDelta).get("weapon_anchor");
+        BedrockKeyframeAnimator.BonePose still = apply(basePoses, p, Map.of()).get("weapon_anchor");
+        BedrockKeyframeAnimator.BonePose out = shown.copy();
+        out.position.add(still.position).sub(visual.position);
+        out.rotationDeg.add(still.rotationDeg).sub(visual.rotationDeg);
+        return out;
+    }
+
+    /** 腰射只留小幅槍身震動；開鏡時整把槍的後座較完整。 */
+    public static final float HIP_KICK_SCALE = 0.40f, ADS_KICK_SCALE = 0.72f;
+
+    /** 後座畫面幅度：隨開鏡進度由腰射值漸變到開鏡值，不在單一門檻上跳一下。 */
+    public static float recoilAdsScale(float ads) {
+        return Mth.lerp(Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f), HIP_KICK_SCALE, ADS_KICK_SCALE);
+    }
+
+    /** 空中慣性：整把槍上下微移並俯仰，雙手一起剛性跟隨（不改原始 Map）。 */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyAirInertia(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, float offsetYPx, float pitchDeg) {
+        return applyWeaponOffset(poses, new Vector3f(0f, offsetYPx, 0f), new Vector3f(pitchDeg, 0f, 0f));
+    }
+
+    /**
+     * 腰射持槍不穩：槍身繞 weapon_anchor 偏轉＋滾轉，雙手剛性跟隨（不改原始 Map）。
+     * 只給畫面用：彈道槍口線要用套用前的姿勢（見 ClientGunAnim）。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyHipInstability(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, HipfireInstability.Offset off, float side) {
+        if (off == null || off.isZero()) return poses;
+        return applyWeaponOffset(poses, new Vector3f(),
+            new Vector3f(off.pitchDeg(), off.yawDeg() * side, off.rollDeg() * side));
+    }
+
+    /** 整把槍平移（px）與旋轉（度）一個增量，雙手一起剛性跟隨（不改原始 Map）。 */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyWeaponOffset(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, Vector3f dPosPx, Vector3f dRotDeg) {
+        BedrockKeyframeAnimator.BonePose weapon = poses.get("weapon_anchor");
+        if (weapon == null || (dPosPx.lengthSquared() < 1e-8f && dRotDeg.lengthSquared() < 1e-8f)) return poses;
+        Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>(poses);
+        BedrockKeyframeAnimator.BonePose moved = weapon.copy();
+        moved.position.add(dPosPx);
+        moved.rotationDeg.add(dRotDeg);
+        Matrix4f delta = computeBoneDeltaMatrix(weapon.position, weapon.rotationDeg, moved.position, moved.rotationDeg);
+        out.put("weapon_anchor", moved);
+        for (String bone : new String[]{"right_arm", "left_arm"}) {
+            BedrockKeyframeAnimator.BonePose arm = poses.get(bone);
+            if (arm == null) continue;
+            BedrockKeyframeAnimator.BonePose copy = arm.copy();
+            transformArmBone(copy, delta);
+            out.put(bone, copy);
+        }
+        return out;
+    }
+
+    /**
+     * 開鏡時疊加在腰射握姿上的前臂角度（Pitch 正值＝手肘端往下；右手腰射 12°／8°，左手 18°／-26°）。
+     * 手臂骨架只有手掌＋一段前臂：右手俯角低於約 12°、左手低於約 16~18° 時，前臂後端切面會露進畫面。
+     */
+    public static final float ADS_RIGHT_ARM_PITCH_DEG = 2.0f, ADS_RIGHT_ARM_YAW_DEG = -5.0f;
+    public static final float ADS_LEFT_ARM_PITCH_DEG = 0.0f, ADS_LEFT_ARM_YAW_DEG = 10.0f;
+
+    /** 雙手都剛性鎖定在槍上的持槍軌道。 */
+    private static final java.util.Set<String> BOTH_HANDS_LOCKED = java.util.Set.of("idle", "walk", "sprint", "holster_fast");
+    /** 只鎖右手（左手自行操作彈匣／滑套）的軌道。 */
+    private static final java.util.Set<String> RIGHT_HAND_LOCKED = java.util.Set.of("equip", "raise", "reload_tactical", "reload_empty", "unload", "unload_mag");
+
+    /**
+     * 播放階段的握持鎖定：手臂姿態＝（目前槍身矩陣 × idle 第 0 幀槍身矩陣的反矩陣）× idle 第 0 幀手臂。
+     * 軌道之間混成時手臂與槍身各自內插會分離，這裡一律以槍身為準重算。其他軌道原樣回傳。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> lockHandsToWeapon(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses,
+            Map<String, BedrockKeyframeAnimator.BonePose> idleRest, String clipName) {
+        boolean both = BOTH_HANDS_LOCKED.contains(clipName);
+        if (!both && !RIGHT_HAND_LOCKED.contains(clipName)) return poses;
+        BedrockKeyframeAnimator.BonePose weapon = poses.get("weapon_anchor");
+        BedrockKeyframeAnimator.BonePose restWeapon = idleRest.get("weapon_anchor");
+        if (weapon == null || restWeapon == null) return poses;
+        Matrix4f delta = computeBoneDeltaMatrix(restWeapon.position, restWeapon.rotationDeg,
+            weapon.position, weapon.rotationDeg);
+        Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>(poses);
+        lockArm(out, idleRest, delta, "right_arm");
+        if (both) lockArm(out, idleRest, delta, "left_arm");
+        return out;
+    }
+
+    private static void lockArm(Map<String, BedrockKeyframeAnimator.BonePose> out,
+                                Map<String, BedrockKeyframeAnimator.BonePose> idleRest, Matrix4f delta, String bone) {
+        BedrockKeyframeAnimator.BonePose rest = idleRest.get(bone);
+        if (rest == null) return;
+        BedrockKeyframeAnimator.BonePose arm = rest.copy();
+        transformArmBone(arm, delta);
+        out.put(bone, arm);
     }
 
     private static Matrix4f computeBoneDeltaMatrix(Vector3f fromPos, Vector3f fromRotDeg,

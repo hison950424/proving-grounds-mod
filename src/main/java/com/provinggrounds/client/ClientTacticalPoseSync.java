@@ -3,6 +3,7 @@ package com.provinggrounds.client;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.TacticalThirdPersonPose;
+import com.provinggrounds.core.ThirdPersonFire;
 import com.provinggrounds.core.TacticalThirdPersonPose.PoseKind;
 import com.provinggrounds.core.TacticalThirdPersonPose.PoseSnapshot;
 import com.provinggrounds.item.PgMeleeItem;
@@ -20,6 +21,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
+import javax.annotation.Nullable;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -36,6 +38,7 @@ public final class ClientTacticalPoseSync {
     private static final long THROW_WHIP_DURATION_MS = 260L;
 
     private static final Map<Integer, PoseSnapshot> REMOTE_STATES = new ConcurrentHashMap<>();
+    private static final Map<Integer, ThirdPersonFire.Shot> SHOTS = new ConcurrentHashMap<>();
 
     private static boolean wasUsingThrowable;
     private static int lastThrowableUseTicks;
@@ -54,6 +57,7 @@ public final class ClientTacticalPoseSync {
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) {
             REMOTE_STATES.clear();
+            SHOTS.clear();
             wasUsingThrowable = false;
             lastThrowableUseTicks = 0;
             throwWhipStartMs = 0L;
@@ -103,6 +107,17 @@ public final class ClientTacticalPoseSync {
             System.currentTimeMillis()));
     }
 
+    /** 伺服器彈道封包到達時記一發（本人 F5 與別人共用），驅動第三人稱開火後座。 */
+    public static void markShot(int entityId) {
+        long now = System.currentTimeMillis();
+        SHOTS.compute(entityId, (id, previous) -> ThirdPersonFire.next(previous, now));
+    }
+
+    @Nullable
+    public static ThirdPersonFire.Shot lastShot(int entityId) {
+        return SHOTS.get(entityId);
+    }
+
     public static PoseSnapshot resolveForRender(Player p, float partialTick) {
         if (p == null) return PoseSnapshot.EMPTY;
         long now = System.currentTimeMillis();
@@ -123,7 +138,7 @@ public final class ClientTacticalPoseSync {
 
         // 未收到近期封包時的遠端／Bot 自動回退分類
         PoseKind fallback = TacticalThirdPersonPose.classifyPlayer(p, 0.0f, false);
-        float aim = GunCompat.holdsGun(p) ? GunCompat.aimProgress(p) : 0.0f;
+        float aim = GunCompat.holdsGun(p) ? TacticalThirdPersonPose.ownAimProgress(p) : 0.0f;
         float action = (fallback == PoseKind.MELEE && p.getMainHandItem().getItem() instanceof PgMeleeItem)
             ? p.getSwingAnimation(partialTick)
             : 0.0f;

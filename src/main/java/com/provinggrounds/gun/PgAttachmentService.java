@@ -5,7 +5,6 @@ import com.provinggrounds.registry.PgSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
@@ -74,8 +73,7 @@ public final class PgAttachmentService {
         player.containerMenu.broadcastChanges();
         player.inventoryMenu.broadcastChanges();
         player.inventoryMenu.sendAllDataToRemote();
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-            PgSounds.WEAPON_ATTACH_EQUIP.get(), SoundSource.PLAYERS, 0.70f, 1.0f);
+        WeaponActionAudio.play(player, PgSounds.WEAPON_ATTACH_EQUIP.get(), 0.70f, 1.0f);
     }
 
     private static void detachSlot(ServerPlayer player, ItemStack gun, WeaponDefinition def, AttachmentSlot slot) {
@@ -91,8 +89,7 @@ public final class PgAttachmentService {
         player.containerMenu.broadcastChanges();
         player.inventoryMenu.broadcastChanges();
         player.inventoryMenu.sendAllDataToRemote();
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-            PgSounds.WEAPON_ATTACH_DETACH.get(), SoundSource.PLAYERS, 0.65f, 1.0f);
+        WeaponActionAudio.play(player, PgSounds.WEAPON_ATTACH_DETACH.get(), 0.65f, 1.0f);
     }
 
     /** 切換手持槍械已安裝戰術紅外線（laser_sight）的開關並同步 Data Component。 */
@@ -101,8 +98,7 @@ public final class PgAttachmentService {
         ItemStack gun = player.getMainHandItem();
         if (!GunDataHelper.isNativeGun(gun) || !GunDataHelper.hasLaserSight(gun)) return;
         boolean enabled = GunDataHelper.toggleLaser(gun);
-        player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
-            PgSounds.WEAPON_LASER_TOGGLE.get(), SoundSource.PLAYERS, 0.55f, enabled ? 1.08f : 0.92f);
+        WeaponActionAudio.play(player, PgSounds.WEAPON_LASER_TOGGLE.get(), 0.55f, enabled ? 1.08f : 0.92f);
         player.sendOverlayMessage(
             Component.literal("戰術紅外線：" + (enabled ? "開啟" : "關閉"))
                 .withStyle(enabled ? ChatFormatting.RED : ChatFormatting.GRAY)

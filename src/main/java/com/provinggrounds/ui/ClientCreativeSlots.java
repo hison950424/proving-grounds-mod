@@ -54,6 +54,12 @@ public final class ClientCreativeSlots {
         }
     }
 
+    /** 創造模式「物品欄」分頁的包裝格 → 原本物品欄選單裡的那一格；不是包裝格回傳 null。 */
+    public static Slot target(Slot slot) {
+        if (!init() || !wrapperCtor.getDeclaringClass().isInstance(slot)) return null;
+        try { return (Slot) targetField.get(slot); } catch (IllegalAccessException e) { return null; }
+    }
+
     @SubscribeEvent
     public static void onRender(ScreenEvent.Render.Pre event) {
         if (!(event.getScreen() instanceof CreativeModeInventoryScreen screen) || !init()) return;

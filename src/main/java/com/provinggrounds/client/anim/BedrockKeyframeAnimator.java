@@ -11,12 +11,15 @@ import javax.annotation.Nullable;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 檔案: BedrockKeyframeAnimator.java
@@ -90,24 +93,34 @@ public final class BedrockKeyframeAnimator {
         }
 
         public static BonePose lerp(BonePose a, BonePose b, float alpha) {
-            float t = Mth.clamp(alpha, 0.0f, 1.0f);
+            return mix(a, b, Mth.clamp(alpha, 0.0f, 1.0f));
+        }
+
+        /** 不限制 t 的內插：t 略大於 1 代表超過目標（阻尼回正的過衝）。 */
+        private static BonePose mix(BonePose a, BonePose b, float t) {
             return new BonePose(
                 new Vector3f(a.position).lerp(b.position, t),
-                new Vector3f(a.rotationDeg).lerp(b.rotationDeg, t),
+                lerpDegrees(a.rotationDeg, b.rotationDeg, t),
                 new Vector3f(a.scale).lerp(b.scale, t)
             );
         }
     }
 
     private static final Map<String, Map<String, AnimationClip>> CLIP_CACHE = new ConcurrentHashMap<>();
+    private static final List<String> LOAD_ERRORS = new CopyOnWriteArrayList<>();
+    /** 外部覆寫目錄（客戶端啟動時指定；單元測試與伺服器端為 null）。 */
+    @Nullable private static volatile Path overrideDir;
 
     private final Map<String, AnimationClip> clips;
     private String currentState = State.IDLE.clipName;
     private float currentTimeSec;
     @Nullable private String previousState;
-    private float previousTimeSec;
     private float blendElapsedSec;
     private float blendDurationSec = DEFAULT_CROSS_FADE_SEC;
+    private boolean blendDamped;
+    private boolean blendSettle;
+    /** 換軌道那一刻的實際姿態；混成一律由它出發（舊軌道不再往前播，不會跳回或折返）。 */
+    private Map<String, BonePose> blendFromPose;
 
     public BedrockKeyframeAnimator(Map<String, AnimationClip> clips) {
         this.clips = Collections.unmodifiableMap(new LinkedHashMap<>(clips));
@@ -115,17 +128,58 @@ public final class BedrockKeyframeAnimator {
 
     @Nullable
     public static BedrockKeyframeAnimator loadFromResources(String resourcePath) {
-        Map<String, AnimationClip> parsed = CLIP_CACHE.computeIfAbsent(resourcePath, path -> {
-            try (InputStream is = BedrockKeyframeAnimator.class.getClassLoader().getResourceAsStream(path)) {
-                if (is == null) return null;
-                try (InputStreamReader r = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                    return parseClips(JsonParser.parseReader(r).getAsJsonObject());
-                }
-            } catch (Exception ignored) {
-                return null;
-            }
-        });
+        Map<String, AnimationClip> parsed = CLIP_CACHE.computeIfAbsent(resourcePath, BedrockKeyframeAnimator::loadMerged);
         return parsed == null ? null : new BedrockKeyframeAnimator(parsed);
+    }
+
+    /** 指定外部覆寫目錄；同檔名的 *.animation.json 會逐條覆蓋模組內的同名動畫。 */
+    public static void setOverrideDir(@Nullable Path dir) {
+        overrideDir = dir;
+        clearCache();
+    }
+
+    /** 清空解析快取，下次取用時重讀（F3+T 熱重載）。已建立的播放器需由持有端自行丟棄。 */
+    public static void clearCache() {
+        CLIP_CACHE.clear();
+        LOAD_ERRORS.clear();
+    }
+
+    /** 最近一次清空快取後，覆寫檔的讀取錯誤。 */
+    public static List<String> loadErrors() {
+        return List.copyOf(LOAD_ERRORS);
+    }
+
+    @Nullable
+    private static Map<String, AnimationClip> loadMerged(String resourcePath) {
+        Map<String, AnimationClip> merged = new LinkedHashMap<>();
+        try (InputStream is = BedrockKeyframeAnimator.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            if (is != null) {
+                try (InputStreamReader r = new InputStreamReader(is, StandardCharsets.UTF_8)) {
+                    merged.putAll(parseClips(JsonParser.parseReader(r).getAsJsonObject()));
+                }
+            }
+        } catch (Exception e) {
+            LOAD_ERRORS.add(resourcePath + ": " + e.getMessage());
+        }
+        Path dir = overrideDir;
+        if (dir != null) {
+            Path file = dir.resolve(resourcePath.substring(resourcePath.lastIndexOf('/') + 1));
+            if (Files.isRegularFile(file)) {
+                try {
+                    // 整份解析成功才套用；寫壞的覆寫檔會退回模組內版本
+                    String json = Files.readString(file, StandardCharsets.UTF_8);
+                    if (json.startsWith("\uFEFF")) json = json.substring(1);
+                    merged.putAll(parseClips(JsonParser.parseString(json).getAsJsonObject()));
+                } catch (Exception e) {
+                    LOAD_ERRORS.add(file.getFileName() + ": " + e.getMessage());
+                }
+            }
+        }
+        return merged.isEmpty() ? null : merged;
+    }
+
+    public List<String> clipNames() {
+        return List.copyOf(clips.keySet());
     }
 
     public static BedrockKeyframeAnimator parse(String json) {
@@ -180,7 +234,9 @@ public final class BedrockKeyframeAnimator {
                 JsonObject ko = valEl.getAsJsonObject();
                 Vector3f pre = ko.has("pre") && ko.get("pre").isJsonArray()
                     ? readVec3(ko.getAsJsonArray("pre"))
-                    : (ko.has("vector") && ko.get("vector").isJsonArray() ? readVec3(ko.getAsJsonArray("vector")) : new Vector3f());
+                    : (ko.has("vector") && ko.get("vector").isJsonArray() ? readVec3(ko.getAsJsonArray("vector"))
+                    // Blockbench 存出的關鍵幀可能只有 post
+                    : (ko.has("post") && ko.get("post").isJsonArray() ? readVec3(ko.getAsJsonArray("post")) : new Vector3f()));
                 Vector3f post = ko.has("post") && ko.get("post").isJsonArray()
                     ? readVec3(ko.getAsJsonArray("post"))
                     : pre;
@@ -225,11 +281,18 @@ public final class BedrockKeyframeAnimator {
     }
 
     public void transitionTo(String clipName, float crossFadeSec, boolean restartIfSame) {
+        transitionTo(clipName, crossFadeSec, restartIfSame, false);
+    }
+
+    /** damped＝混成權重走沉重阻尼曲線（重量感），否則線性。 */
+    public void transitionTo(String clipName, float crossFadeSec, boolean restartIfSame, boolean damped) {
         if (!clips.containsKey(clipName)) return;
         if (clipName.equals(currentState) && !restartIfSame) return;
+        blendFromPose = crossFadeSec > 1e-4f ? sampleCurrent() : null;
+        blendDamped = damped;
+        blendSettle = false;
         if (crossFadeSec > 1e-4f) {
             this.previousState = this.currentState;
-            this.previousTimeSec = this.currentTimeSec;
             this.blendDurationSec = crossFadeSec;
             this.blendElapsedSec = 0.0f;
         } else {
@@ -238,6 +301,13 @@ public final class BedrockKeyframeAnimator {
         }
         this.currentState = clipName;
         this.currentTimeSec = 0.0f;
+    }
+
+    /** 回正過渡（衝刺放下槍等）：超過目標一點，再阻尼收回。 */
+    public void settleTo(String clipName, float crossFadeSec) {
+        if (!clips.containsKey(clipName) || clipName.equals(currentState)) return;
+        transitionTo(clipName, crossFadeSec, false, false);
+        blendSettle = true;
     }
 
     public void setTimeSec(float timeSec) {
@@ -257,7 +327,6 @@ public final class BedrockKeyframeAnimator {
     public Map<String, BonePose> advanceCrossFadeOnly(float dtSec) {
         float dt = Math.max(0.0f, dtSec);
         if (previousState != null) {
-            previousTimeSec = stepTime(clips.get(previousState), previousTimeSec + dt);
             blendElapsedSec += dt;
             if (blendElapsedSec >= blendDurationSec) {
                 previousState = null;
@@ -272,7 +341,6 @@ public final class BedrockKeyframeAnimator {
         float dt = Math.max(0.0f, dtSec);
         currentTimeSec = stepTime(clips.get(currentState), currentTimeSec + dt);
         if (previousState != null) {
-            previousTimeSec = stepTime(clips.get(previousState), previousTimeSec + dt);
             blendElapsedSec += dt;
             if (blendElapsedSec >= blendDurationSec) {
                 previousState = null;
@@ -285,7 +353,9 @@ public final class BedrockKeyframeAnimator {
     public Map<String, BonePose> sampleCurrent() {
         if (previousState != null && blendDurationSec > 1e-5f && blendElapsedSec < blendDurationSec) {
             float alpha = Mth.clamp(blendElapsedSec / blendDurationSec, 0.0f, 1.0f);
-            return sampleBlended(previousState, previousTimeSec, currentState, currentTimeSec, alpha);
+            if (blendDamped) alpha = com.provinggrounds.gun.WeaponHandling.heavyCurve(alpha);
+            if (blendSettle) alpha = DampedEase.arrive(alpha);
+            return blendPoses(blendFromPose, evaluateClip(currentState, currentTimeSec), alpha);
         }
         return evaluateClip(currentState, currentTimeSec);
     }
@@ -302,7 +372,7 @@ public final class BedrockKeyframeAnimator {
         for (var entry : clip.bones().entrySet()) {
             BoneTrack tr = entry.getValue();
             Vector3f p = tr.position().isEmpty() ? new Vector3f(0, 0, 0) : sampleChannel(tr.position(), t);
-            Vector3f r = tr.rotation().isEmpty() ? new Vector3f(0, 0, 0) : sampleChannel(tr.rotation(), t);
+            Vector3f r = tr.rotation().isEmpty() ? new Vector3f(0, 0, 0) : sampleRotation(tr.rotation(), t);
             Vector3f s = tr.scale().isEmpty() ? new Vector3f(1, 1, 1) : sampleChannel(tr.scale(), t);
             out.put(entry.getKey(), new BonePose(p, r, s));
         }
@@ -311,24 +381,47 @@ public final class BedrockKeyframeAnimator {
 
     public Map<String, BonePose> sampleBlended(String fromClip, float fromTimeSec,
                                                String toClip, float toTimeSec, float blendAlpha) {
-        Map<String, BonePose> a = evaluateClip(fromClip, fromTimeSec);
-        Map<String, BonePose> b = evaluateClip(toClip, toTimeSec);
-        float alpha = Mth.clamp(blendAlpha, 0.0f, 1.0f);
+        return blendPoses(evaluateClip(fromClip, fromTimeSec), evaluateClip(toClip, toTimeSec), blendAlpha);
+    }
+
+    private static Map<String, BonePose> blendPoses(Map<String, BonePose> a, Map<String, BonePose> b, float blendAlpha) {
+        float alpha = Mth.clamp(blendAlpha, 0.0f, 1.0f + DampedEase.ARRIVE_OVERSHOOT);
         Map<String, BonePose> out = new LinkedHashMap<>();
         for (String bone : a.keySet()) {
             BonePose pa = a.get(bone);
             BonePose pb = b.getOrDefault(bone, new BonePose());
-            out.put(bone, BonePose.lerp(pa, pb, alpha));
+            out.put(bone, BonePose.mix(pa, pb, alpha));
         }
         for (String bone : b.keySet()) {
             if (!out.containsKey(bone)) {
-                out.put(bone, BonePose.lerp(new BonePose(), b.get(bone), alpha));
+                out.put(bone, BonePose.mix(new BonePose(), b.get(bone), alpha));
             }
         }
         return out;
     }
 
     public static Vector3f sampleChannel(List<Keyframe> frames, float timeSec) {
+        return sample(frames, timeSec, false);
+    }
+
+    /** 旋轉通道：相鄰關鍵幀一律走最短弧（350° → 10° 轉 20°，不倒轉 340°）。 */
+    public static Vector3f sampleRotation(List<Keyframe> frames, float timeSec) {
+        return sample(frames, timeSec, true);
+    }
+
+    public static Vector3f lerpDegrees(Vector3f a, Vector3f b, float t) {
+        return new Vector3f(a).lerp(nearestAngles(b, a), t);
+    }
+
+    /** 把 v 的每個分量換成與 ref 相差不超過 180° 的等效角度。 */
+    private static Vector3f nearestAngles(Vector3f v, Vector3f ref) {
+        return new Vector3f(
+            ref.x + Mth.wrapDegrees(v.x - ref.x),
+            ref.y + Mth.wrapDegrees(v.y - ref.y),
+            ref.z + Mth.wrapDegrees(v.z - ref.z));
+    }
+
+    private static Vector3f sample(List<Keyframe> frames, float timeSec, boolean angular) {
         int n = frames.size();
         if (n == 0) return new Vector3f();
         if (n == 1 || timeSec <= frames.get(0).timeSec()) {
@@ -354,9 +447,14 @@ public final class BedrockKeyframeAnimator {
             Vector3f p2 = k2.value();
             Vector3f p0 = idx > 0 ? frames.get(idx - 1).postValue() : new Vector3f(p1).mul(2.0f).sub(p2);
             Vector3f p3 = idx + 2 < n ? frames.get(idx + 2).value() : new Vector3f(p2).mul(2.0f).sub(p1);
+            if (angular) {
+                p0 = nearestAngles(p0, p1);
+                p2 = nearestAngles(p2, p1);
+                p3 = nearestAngles(p3, p2);
+            }
             return catmullRom(p0, p1, p2, p3, u);
         }
-        return new Vector3f(k1.postValue()).lerp(k2.value(), u);
+        return angular ? lerpDegrees(k1.postValue(), k2.value(), u) : new Vector3f(k1.postValue()).lerp(k2.value(), u);
     }
 
     /** 標準 Catmull-Rom 樣條曲線插值（tau = 0.5）。 */

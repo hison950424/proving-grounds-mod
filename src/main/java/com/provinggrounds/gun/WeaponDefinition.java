@@ -194,7 +194,8 @@ public record WeaponDefinition(
         float recoilDamping,
         float slideBackZ,
         boolean usesSlideLock,
-        boolean requiresBoltCycle
+        boolean requiresBoltCycle,
+        float weightFactor
     ) {
         public static AnimationProfile defaultsFor(WeaponCategory category) {
             boolean pistol = category == WeaponCategory.PISTOL;
@@ -207,7 +208,8 @@ public record WeaponDefinition(
                 pistol ? 19.0f : 16.0f,
                 pistol ? 0.14f : 0.09f,
                 pistol || category == WeaponCategory.AR,
-                bolt
+                bolt,
+                WeaponHandling.defaultWeight(category)
             );
         }
 
@@ -215,7 +217,7 @@ public record WeaponDefinition(
             return new AnimationProfile(
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readBoolean(), buf.readBoolean()
+                buf.readBoolean(), buf.readBoolean(), buf.readFloat()
             );
         }
 
@@ -228,6 +230,7 @@ public record WeaponDefinition(
             buf.writeFloat(slideBackZ);
             buf.writeBoolean(usesSlideLock);
             buf.writeBoolean(requiresBoltCycle);
+            buf.writeFloat(weightFactor);
         }
     }
 
@@ -240,7 +243,8 @@ public record WeaponDefinition(
         float tracerWidth,
         float heatPerShot,
         float suppressedHeatFactor,
-        float heatCoolPerSec
+        float heatCoolPerSec,
+        RecoilTracks recoil
     ) {
         public static BallisticsHeatProfile defaultsFor(WeaponCategory category) {
             int color = switch (category) {
@@ -254,14 +258,15 @@ public record WeaponDefinition(
                 case SG, DMR -> 0.14f;
                 case SR -> 0.22f;
             };
-            return new BallisticsHeatProfile(0.992, 0.75, color, 2.8f, 0.028f, heatShot, 1.45f, 0.22f);
+            return new BallisticsHeatProfile(0.992, 0.75, color, 2.8f, 0.028f, heatShot, 1.45f, 0.22f,
+                RecoilTracks.defaultsFor(category));
         }
 
         public static BallisticsHeatProfile read(FriendlyByteBuf buf) {
             return new BallisticsHeatProfile(
                 buf.readDouble(), buf.readDouble(), buf.readInt(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readFloat(), buf.readFloat()
+                buf.readFloat(), buf.readFloat(), RecoilTracks.read(buf)
             );
         }
 
@@ -274,6 +279,47 @@ public record WeaponDefinition(
             buf.writeFloat(heatPerShot);
             buf.writeFloat(suppressedHeatFactor);
             buf.writeFloat(heatCoolPerSec);
+            recoil.write(buf);
+        }
+    }
+
+    /**
+     * 雙軌後座參數（ballistics_profile 內）。
+     * 腰射：散射＝hip_spread × 倍率，倍率隨後座累積值由 hipColdScale 升到 hipMaxScale（狙擊槍固定最大）。
+     * 累積：每發 +perShot；距上一發超過 cooldownMs 後每秒 -decayPerSec。
+     * 開鏡：視角累積上抬上限（每發上抬量沿用 recoil_pitch）。
+     */
+    public record RecoilTracks(
+        float hipColdScale,
+        float hipMaxScale,
+        float perShot,
+        int cooldownMs,
+        float decayPerSec,
+        float adsClimbCapDeg
+    ) {
+        public static RecoilTracks defaultsFor(WeaponCategory category) {
+            return switch (category) {
+                case PISTOL -> new RecoilTracks(0.35f, 2.5f, 0.18f, 350, 2.0f, 6.0f);
+                case SMG -> new RecoilTracks(0.40f, 2.4f, 0.09f, 250, 2.2f, 7.0f);
+                case AR -> new RecoilTracks(0.40f, 2.6f, 0.12f, 300, 2.0f, 9.0f);
+                case DMR -> new RecoilTracks(0.45f, 2.6f, 0.28f, 450, 1.6f, 8.0f);
+                case SR -> new RecoilTracks(2.5f, 2.5f, 0.0f, 0, 1.0f, 8.0f);
+                case SG -> new RecoilTracks(1.0f, 1.6f, 0.30f, 600, 1.5f, 9.0f);
+            };
+        }
+
+        public static RecoilTracks read(FriendlyByteBuf buf) {
+            return new RecoilTracks(buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readVarInt(), buf.readFloat(), buf.readFloat());
+        }
+
+        public void write(FriendlyByteBuf buf) {
+            buf.writeFloat(hipColdScale);
+            buf.writeFloat(hipMaxScale);
+            buf.writeFloat(perShot);
+            buf.writeVarInt(cooldownMs);
+            buf.writeFloat(decayPerSec);
+            buf.writeFloat(adsClimbCapDeg);
         }
     }
 

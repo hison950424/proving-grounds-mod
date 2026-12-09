@@ -16,6 +16,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -31,14 +33,15 @@ public final class PgWeaponFireService {
 
     /** 容許 18% 網路抖動餘裕以確保高射速全自動穩定，同時嚴防外掛倍速改包。 */
     private static final double RPM_JITTER_TOLERANCE = 0.82;
-    private static final Map<UUID, Long> LAST_FIRE_NS = new ConcurrentHashMap<>();
+    private static final FireRateGate FIRE_GATE = new FireRateGate();
 
     private PgWeaponFireService() {}
 
-    public static void tryFire(ServerPlayer shooter, float aimYaw, float aimPitch, boolean ads) {
+    public static void tryFire(ServerPlayer shooter, float aimYaw, float aimPitch, boolean ads, MuzzleLine muzzle) {
         if (shooter == null || !shooter.isAlive() || shooter.isSpectator()) return;
         if (ActionLock.blocksActions(shooter) || ArenaManager.blocksFire(shooter) || DiveLock.fireLocked(shooter)) return;
         if (PendingWheelSwitchManager.hasPending(shooter.getUUID())) return;
+        if (EquipLock.SERVER.isLocked(shooter.getUUID(), shooter.tickCount)) return; // 舉槍完成前不能開火
 
         ItemStack held = shooter.getMainHandItem();
         if (!GunDataHelper.isNativeGun(held) || GunDataHelper.isReloading(held) || GunDataHelper.isCycling(held)) return;
@@ -47,25 +50,36 @@ public final class PgWeaponFireService {
 
         long nowNs = System.nanoTime();
         long minIntervalNs = Math.round(def.fireIntervalMs() * RPM_JITTER_TOLERANCE * 1_000_000.0);
-        Long prevNs = LAST_FIRE_NS.get(shooter.getUUID());
-        if (prevNs != null && (nowNs - prevNs) < minIntervalNs) {
-            return;
-        }
-
         int ammo = GunDataHelper.getAmmoCount(held);
         if (ammo <= 0) {
-            LAST_FIRE_NS.put(shooter.getUUID(), nowNs);
-            shooter.level().playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(),
-                PgSounds.WEAPON_DRY_FIRE.get(), SoundSource.PLAYERS, 0.55f, 1.0f);
+            if (!FIRE_GATE.tryAcquire(shooter.getUUID(), nowNs, minIntervalNs)) return;
+            WeaponActionAudio.play(shooter, PgSounds.WEAPON_DRY_FIRE.get(), 0.55f, 1.0f);
             return;
         }
-        if (!GunDataHelper.canFireState(held)) {
+        if (!GunDataHelper.canFireState(held) || !FIRE_GATE.tryAcquire(shooter.getUUID(), nowNs, minIntervalNs)) {
             return;
         }
 
-        LAST_FIRE_NS.put(shooter.getUUID(), nowNs);
-        Vec3 aimDir = Vec3.directionFromRotation(aimPitch, aimYaw);
-        executeShot(shooter.level(), shooter, held, def, aimDir, ads);
+        // 開鏡：彈道緊貼螢幕中心。腰射：取槍管實際指向，不吸附到畫面中心。
+        // 起點若隔著方塊（貼牆時槍口穿牆）退回眼睛
+        MuzzleLine line = ads ? MuzzleLine.alongView(aimYaw, aimPitch) : muzzle.sanitized(aimYaw, aimPitch);
+        Vec3 eye = shooter.getEyePosition();
+        Vec3 origin = eye.add(line.offset());
+        if (shooter.level().clip(new ClipContext(eye, origin, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter))
+                .getType() != HitResult.Type.MISS) {
+            origin = eye;
+        }
+        // 散射用擊發前的累積值算；之後這一發才記進累積（開鏡開火也累積，但開鏡散射不吃它）
+        long tick = shooter.level().getGameTime();
+        double spreadDeg = currentSpreadDeg(shooter, held, def, ads);
+        if (!ads) {
+            spreadDeg = RecoilAccumulation.hipSpreadDeg(def, statsOf(held, def), spreadDeg,
+                RecoilAccumulation.current(held, def, tick));
+        }
+        float perShotScale = (float) statsOf(held, def).recoilMultiplier()
+            * WeaponHandling.recoilPostureScale(ProneManager.isProne(shooter.getUUID()), shooter.isCrouching());
+        executeShot(shooter.level(), shooter, held, def, origin, line.dir(), ads, spreadDeg);
+        RecoilAccumulation.addShot(held, def, tick, perShotScale);
     }
 
     /** 供 Stage 4 戰術 AI 直接驅動開火使用。 */
@@ -78,19 +92,30 @@ public final class PgWeaponFireService {
 
         long nowNs = System.nanoTime();
         long minIntervalNs = Math.round(def.fireIntervalMs() * RPM_JITTER_TOLERANCE * 1_000_000.0);
-        Long prevNs = LAST_FIRE_NS.get(shooter.getUUID());
-        if (prevNs != null && (nowNs - prevNs) < minIntervalNs) return false;
-
         int ammo = GunDataHelper.getAmmoCount(gunStack);
         if (ammo <= 0) return false;
+        if (!FIRE_GATE.tryAcquire(shooter.getUUID(), nowNs, minIntervalNs)) return false;
 
-        LAST_FIRE_NS.put(shooter.getUUID(), nowNs);
-        executeShot(sl, shooter, gunStack, def, aimDir.normalize(), ads);
+        // AI 假人不套後座累積：沿用原本的圓錐散布
+        executeShot(sl, shooter, gunStack, def, shooter.getEyePosition(), aimDir.normalize(), ads,
+            currentSpreadDeg(shooter, gunStack, def, ads));
         return true;
     }
 
+    private static WeaponDefinition.EffectiveStats statsOf(ItemStack held, WeaponDefinition def) {
+        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
+        return stats != null ? stats : def.computeEffectiveStats(java.util.List.of());
+    }
+
+    /** 擊發瞬間的散布角；要在 markShooting 解除衝刺之前呼叫。 */
+    private static double currentSpreadDeg(LivingEntity shooter, ItemStack held, WeaponDefinition def, boolean ads) {
+        return PgBulletBallistics.computeSpreadDeg(def, statsOf(held, def), ads, shooter.isCrouching(),
+            ProneManager.isProne(shooter.getUUID()), shooter.isSprinting(), !shooter.onGround(),
+            WallClimb.isSliding(shooter), GunDataHelper.isLaserActive(held));
+    }
+
     private static void executeShot(ServerLevel level, LivingEntity shooter, ItemStack held,
-                                    WeaponDefinition def, Vec3 aimDir, boolean ads) {
+                                    WeaponDefinition def, Vec3 origin, Vec3 aimDir, boolean ads, double spreadDeg) {
         int ammo = GunDataHelper.getAmmoCount(held);
         int nextAmmo = Math.max(0, ammo - 1);
         GunDataHelper.setAmmoCount(held, nextAmmo);
@@ -106,23 +131,11 @@ public final class PgWeaponFireService {
         boolean silenced = GunCompat.isSilenced(held);
         com.provinggrounds.modes.br.ai.BulletWatch.onNativeShotFired(shooter, silenced);
 
-        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
-        if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
+        WeaponDefinition.EffectiveStats stats = statsOf(held, def);
         boolean suppressed = silenced || stats.soundRangeMultiplier() < 0.62;
         float heat = GunDataHelper.addBarrelHeat(held, suppressed, System.currentTimeMillis());
 
-        boolean crouching = shooter.isCrouching();
-        boolean prone = ProneManager.isProne(shooter.getUUID());
-        boolean sprinting = shooter.isSprinting();
-        boolean airborne = !shooter.onGround();
-        boolean sliding = WallClimb.isSliding(shooter);
-        boolean laserActive = GunDataHelper.isLaserActive(held);
-
-        double spreadDeg = PgBulletBallistics.computeSpreadDeg(
-            def, stats, ads, crouching, prone, sprinting, airborne, sliding, laserActive);
-        Vec3 muzzleOrigin = shooter.getEyePosition();
-
-        PgBulletBallistics.fireShot(level, shooter, def, muzzleOrigin, aimDir, spreadDeg, suppressed, heat);
+        PgBulletBallistics.fireShot(level, shooter, def, origin, aimDir, spreadDeg, suppressed, heat);
         broadcastGunshotAudio(level, shooter, def, stats.soundRangeMultiplier());
     }
 
@@ -130,16 +143,17 @@ public final class PgWeaponFireService {
         if (shooter == null || !shooter.isAlive() || ActionLock.blocksActions(shooter)) return;
         ItemStack held = shooter.getMainHandItem();
         if (!GunDataHelper.isNativeGun(held) || GunDataHelper.isReloading(held)) return;
+        WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+        if (def == null || def.fireModes().size() < 2) return; // 只有一種模式（Glock 純半自動）：沒有東西可切
         FireMode next = GunDataHelper.cycleFireMode(held);
         if (next == null) return;
-        shooter.level().playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(),
-            PgSounds.WEAPON_FIRE_MODE.get(), SoundSource.PLAYERS, 0.65f, 1.0f);
+        WeaponActionAudio.play(shooter, PgSounds.WEAPON_FIRE_MODE.get(), 0.65f, 1.0f);
         shooter.sendOverlayMessage(Component.literal("射擊模式：" + next.zhLabel).withStyle(ChatFormatting.AQUA));
     }
 
-    private static void broadcastGunshotAudio(ServerLevel level, LivingEntity shooter, WeaponDefinition def, double soundRangeMult) {
-        boolean suppressed = soundRangeMult < 0.62;
-        SoundEvent sound = suppressed ? PgSounds.WEAPON_SUPPRESSED_FIRE.get() : switch (def.id()) {
+    /** 這把槍的開火音效（客戶端本人播放與伺服器廣播共用）。 */
+    public static SoundEvent fireSound(WeaponDefinition def, boolean suppressed) {
+        return suppressed ? PgSounds.WEAPON_SUPPRESSED_FIRE.get() : switch (def.id()) {
             case "glock_17", "glock19" -> PgSounds.WEAPON_GLOCK19_FIRE.get();
             case "m4a1" -> PgSounds.WEAPON_M4A1_FIRE.get();
             case "akm" -> PgSounds.WEAPON_AKM_FIRE.get();
@@ -157,6 +171,11 @@ public final class PgWeaponFireService {
                 case AR -> PgSounds.WEAPON_RIFLE_FIRE.get();
             };
         };
+    }
+
+    private static void broadcastGunshotAudio(ServerLevel level, LivingEntity shooter, WeaponDefinition def, double soundRangeMult) {
+        boolean suppressed = soundRangeMult < 0.62;
+        SoundEvent sound = fireSound(def, suppressed);
         float pitchJitter = 0.96f + level.getRandom().nextFloat() * 0.08f;
         float baseVol = suppressed ? 1.1f : switch (def.category()) {
             case SR -> 3.0f;
@@ -165,23 +184,12 @@ public final class PgWeaponFireService {
             case SMG, PISTOL -> 1.5f;
         };
         float finalVol = (float) Math.max(0.35, Math.min(4.0, baseVol * soundRangeMult));
-        if (shooter instanceof ServerPlayer sp) {
-            // 雙軌音效分離：
-            // 1) 開槍者本人改收非空間衰減（Attenuation.NONE / relative=true）第一人稱專屬聲道，移動不飄音
-            var soundId = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getKey(sound);
-            if (soundId != null) {
-                float localVol = suppressed ? 0.80f : 1.0f;
-                com.provinggrounds.network.PGNetwork.sendTo(sp,
-                    new com.provinggrounds.network.S2CLocalGunshotAudioPacket(soundId, localVol, pitchJitter));
-            }
-            // 2) 周圍觀察者維持世界座標 3D 空間定位音效（傳入 sp 排除開槍者本人避免雙重播音）
-            level.playSound(sp, shooter.getX(), shooter.getEyeY(), shooter.getZ(), sound, SoundSource.PLAYERS, finalVol, pitchJitter);
-        } else {
-            level.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), sound, SoundSource.PLAYERS, finalVol, pitchJitter);
-        }
+        // 開槍者本人的槍聲由客戶端扣扳機當下播放（ClientGunInput），這裡只廣播給周圍其他人
+        level.playSound(shooter instanceof ServerPlayer sp ? sp : null,
+            shooter.getX(), shooter.getEyeY(), shooter.getZ(), sound, SoundSource.PLAYERS, finalVol, pitchJitter);
     }
 
     public static void clearEntity(@Nullable UUID id) {
-        if (id != null) LAST_FIRE_NS.remove(id);
+        if (id != null) FIRE_GATE.clear(id);
     }
 }

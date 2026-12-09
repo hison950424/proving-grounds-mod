@@ -12,6 +12,7 @@
     "EntitySprintMixin",
     "EntitySpecialMixin",
     "LivingSpecialMixin",
+    "LivingSprintLockMixin",
     "CreativeSlotMixin",
     "LevelSetBlockMixin",
     "ExplosionHitPlayersMixin",
@@ -24,7 +25,9 @@
     "InteractSelfMixin",
     "DashSpeedCapMixin",
     "AirStepHeightMixin",
-    "EntityRampStepMixin"
+    "EntityRampStepMixin",
+    "StairStepSoundMixin",
+    "PlayerAdvancementsMixin"
   ],
   "client": [
     "EntityRenderRangeMixin",
@@ -45,7 +48,8 @@
     "LocalPlayerCameraMixin",
     "GameRendererPossessMixin",
     "MultiPlayerGameModeMixin",
-    "ClientInputAccessor"
+    "ClientInputAccessor",
+    "CreativePickerMenuMixin"
   ],
   "injectors": {
     "defaultRequire": 0

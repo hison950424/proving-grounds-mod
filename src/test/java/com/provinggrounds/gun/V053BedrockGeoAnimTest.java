@@ -100,15 +100,16 @@ public class V053BedrockGeoAnimTest {
         // 0.12s Cross-Fade 狀態混成：idle -> sprint
         glockAnim.transitionTo(BedrockKeyframeAnimator.State.IDLE);
         Map<String, BedrockKeyframeAnimator.BonePose> idlePose = glockAnim.advance(0.05f);
-        float idlePitch = idlePose.get("weapon_anchor").rotationDeg.x;
+        float idleY = idlePose.get("weapon_anchor").position.y;
 
         glockAnim.transitionTo(BedrockKeyframeAnimator.State.SPRINT);
         assertTrue(glockAnim.isTransitioning());
         Map<String, BedrockKeyframeAnimator.BonePose> midBlend = glockAnim.advance(0.06f);
         assertEquals(0.5f, glockAnim.currentBlendAlpha(), 0.02f);
-        float midPitch = midBlend.get("weapon_anchor").rotationDeg.x;
-        assertTrue(midPitch < idlePitch - 3.0f && midPitch > -18.0f,
-            "Mid cross-fade from idle to sprint must interpolate smoothly, pitch=" + midPitch);
+        float midY = midBlend.get("weapon_anchor").position.y;
+        float sprintY = glockAnim.evaluateClip("sprint", glockAnim.currentTimeSec()).get("weapon_anchor").position.y;
+        assertTrue(midY < Math.max(idleY, sprintY) && midY > Math.min(idleY, sprintY),
+            "Mid cross-fade from idle to sprint must interpolate smoothly, y=" + midY);
 
         glockAnim.advance(0.08f);
         assertFalse(glockAnim.isTransitioning(), "Cross-fade must complete after 0.12s");
@@ -122,17 +123,50 @@ public class V053BedrockGeoAnimTest {
     }
 
     @Test
+    void adsForearmsRiseWithGunWithoutShowingRearEndOrCoveringSights() {
+        BedrockKeyframeAnimator glockAnim = BedrockKeyframeAnimator.loadFromResources("assets/provinggrounds/animations/glock_17.animation.json");
+        assertNotNull(glockAnim);
+        Map<String, BedrockKeyframeAnimator.BonePose> ads = ProceduralBlendLayer.apply(
+            glockAnim.evaluateAt(BedrockKeyframeAnimator.State.IDLE, 0.0f),
+            ProceduralBlendLayer.Params.forGlock17(1.0f, 1.0f, 0.0f, false));
+        Vector3f weapon = ads.get("weapon_anchor").position;
+        float slideBottomScreen = (weapon.y + 0.0317f * 16.0f) / -weapon.z;
+        float screenBottom = -(float) Math.tan(Math.toRadians(35.0)); // 手部固定 70° 視角
+
+        for (String bone : List.of("right_arm", "left_arm")) {
+            BedrockKeyframeAnimator.BonePose arm = ads.get(bone);
+            assertTrue(arm.rotationDeg.x > 10.0f && arm.rotationDeg.x <= 20.0f,
+                bone + " 前臂要接近槍身軸線，pitch=" + arm.rotationDeg.x);
+            org.joml.Matrix4f m = new org.joml.Matrix4f()
+                .translate(arm.position)
+                .rotateZ((float) Math.toRadians(arm.rotationDeg.z))
+                .rotateY((float) Math.toRadians(arm.rotationDeg.y))
+                .rotateX((float) Math.toRadians(arm.rotationDeg.x));
+            for (float x : new float[]{-1.44f, 1.44f}) {
+                for (float y : new float[]{-1.08f, 1.08f}) {
+                    Vector3f rear = m.transformPosition(new Vector3f(x, y, 9.44f));
+                    assertTrue(rear.y / -rear.z < screenBottom, bone + " 前臂後端必須在畫面下緣之外: " + rear);
+                    for (float z : new float[]{1.44f, 9.44f}) {
+                        Vector3f c = m.transformPosition(new Vector3f(x, y, z));
+                        assertTrue(c.y / -c.z < slideBottomScreen, bone + " 前臂在畫面上必須低於滑套: " + c);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void proceduralBlendLayerDrivesEaseOutAdsRecoilAndHighTangGripSafety() {
         BedrockKeyframeAnimator glockAnim = BedrockKeyframeAnimator.loadFromResources("assets/provinggrounds/animations/glock_17.animation.json");
         assertNotNull(glockAnim);
         Map<String, BedrockKeyframeAnimator.BonePose> idle = glockAnim.evaluateAt(BedrockKeyframeAnimator.State.IDLE, 0.0f);
 
-        // 1. 高握姿驗證：idle 右手虎口緊靠 grip_core (-0.15m -> ~-6.78 px relative to camera, 右手 Y 距滑套底緣保持安全距離)
+        // 1. 高握姿驗證：idle 平行滿握：右手在槍身原點下方約 -0.107m (Y -6.12 px)， 右手 Y 距滑套底緣保持安全距離)
         float weaponY_m = idle.get("weapon_anchor").position.y / 16.0f;
         float rightArmY_m = idle.get("right_arm").position.y / 16.0f;
         float leftArmY_m = idle.get("left_arm").position.y / 16.0f;
-        assertTrue(rightArmY_m - weaponY_m >= -0.16f && rightArmY_m - weaponY_m <= -0.14f,
-            "Idle right hand must align with High Tang Grip (-0.15m below gun origin), diff=" + (rightArmY_m - weaponY_m));
+        assertTrue(rightArmY_m - weaponY_m >= -0.115f && rightArmY_m - weaponY_m <= -0.100f,
+            "Idle right hand must wrap the grip high (about -0.107m below gun origin), diff=" + (rightArmY_m - weaponY_m));
         assertTrue(leftArmY_m < rightArmY_m, "Support hand must nest slightly lower than main grip");
 
         // 2. Cubic Ease-Out ADS 對齊準星正中 + 0.88x FOV + 手臂防遮擋
@@ -164,8 +198,9 @@ public class V053BedrockGeoAnimTest {
             idle, ProceduralBlendLayer.Params.forGlock17(0.0f, 0.012f, 1.5f, false));
         float kickZ_m = (shotPoses.get("weapon_anchor").position.z - idle.get("weapon_anchor").position.z) / 16.0f;
         float kickPitch = shotPoses.get("weapon_anchor").rotationDeg.x - idle.get("weapon_anchor").rotationDeg.x;
-        assertEquals(0.032f, kickZ_m, 0.004f, "Recoil must kick 0.032m back along camera Z");
-        assertTrue(kickPitch >= 4.0f && kickPitch <= 5.0f, "Recoil pitch must peak near +4.5 deg, actual=" + kickPitch);
+        float hip = ProceduralBlendLayer.HIP_KICK_SCALE;
+        assertEquals(0.032f * hip, kickZ_m, 0.002f, "腰射只留小幅槍身後推");
+        assertTrue(kickPitch >= 4.0f * hip && kickPitch <= 5.0f * hip, "腰射槍口上仰只剩小幅，actual=" + kickPitch);
         assertTrue(shotPoses.get("slide").position.z > 1.2f, "Slide bone must blow back during firing peak");
 
         // 4. reload_empty：抬槍至胸前右側傾 42° + 左手脫離換彈 + 彈匣落下與拍入 + 滑套鎖定後釋放

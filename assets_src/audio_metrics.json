@@ -1,0 +1,235 @@
+{
+  "dsp": {
+    "eq_gain_db_400": -13.52,
+    "eq_gain_db_3200": 4.89,
+    "eq_gain_db_9000": 0.8,
+    "comp_reduction_db_first_2ms": 0.14,
+    "comp_reduction_db_after_100ms": 13.9,
+    "saturation_gain_ratio": 2.313
+  },
+  "glock19_fire": {
+    "length_s": 0.18,
+    "decay_30db_s": 0.115,
+    "attack_ms": 0.136,
+    "head_share_800_2500": 0.107,
+    "head_share_3000_12000": 0.7444,
+    "slide_share_4000_10000": 0.4009,
+    "share_80_220": 0.0477,
+    "share_300_500": 0.0237,
+    "share_below_60": 0.0006,
+    "head_crest": 2.257,
+    "head_to_tail_db": 42.39,
+    "head_share_3500_10000": 0.6525,
+    "share_70_180": 0.0368,
+    "share_above_2000": 0.7695,
+    "rms_first_60ms": 0.2398,
+    "tonality": 0.1561,
+    "decoded_peak": 0.8832,
+    "decoded_rms": 0.1287,
+    "layers": {
+      "punch": {
+        "span_ms": [
+          0.63,
+          84.42
+        ],
+        "band_share": 0.4432
+      },
+      "crack": {
+        "span_ms": [
+          0.0,
+          11.5
+        ],
+        "band_share": 0.9344
+      },
+      "blast": {
+        "span_ms": [
+          0.05,
+          44.4
+        ],
+        "band_share": 0.8273
+      },
+      "body": {
+        "span_ms": [
+          0.02,
+          57.19
+        ],
+        "band_share": 0.4778
+      },
+      "mechanic": {
+        "span_ms": [
+          22.02,
+          52.88
+        ],
+        "band_share": 0.4288
+      },
+      "tail": {
+        "span_ms": [
+          2.65,
+          153.9
+        ],
+        "band_share": 0.8343
+      }
+    }
+  },
+  "pistol_fire": {
+    "decoded_peak": 0.7973,
+    "decoded_rms": 0.0771
+  },
+  "glock19_fire_b": {
+    "length_s": 0.124,
+    "decay_30db_s": 0.075,
+    "attack_ms": 0.159,
+    "head_share_800_2500": 0.1034,
+    "head_share_3000_12000": 0.5495,
+    "slide_share_4000_10000": 0.8365,
+    "share_80_220": 0.1287,
+    "share_300_500": 0.0002,
+    "share_below_60": 0.0019,
+    "head_crest": 4.394,
+    "head_to_tail_db": 39.6,
+    "decoded_peak": 0.7947,
+    "decoded_rms": 0.08,
+    "layers": {
+      "punch": {
+        "span_ms": [
+          0.14,
+          31.32
+        ],
+        "band_share": 0.9117
+      },
+      "crack": {
+        "span_ms": [
+          0.0,
+          11.41
+        ],
+        "band_share": 0.7805
+      },
+      "mechanic": {
+        "span_ms": [
+          24.99,
+          66.15
+        ],
+        "band_share": 0.9256
+      },
+      "tail": {
+        "span_ms": [
+          0.34,
+          97.07
+        ],
+        "band_share": 0.9042
+      }
+    }
+  },
+  "glock19_fire_c": {
+    "length_s": 0.108,
+    "decay_30db_s": 0.065,
+    "attack_ms": 0.159,
+    "head_share_800_2500": 0.1127,
+    "head_share_3000_12000": 0.5968,
+    "slide_share_4000_10000": 0.8168,
+    "share_80_220": 0.1292,
+    "share_300_500": 0.0003,
+    "share_below_60": 0.0012,
+    "head_crest": 4.451,
+    "head_to_tail_db": 39.51,
+    "decoded_peak": 0.7496,
+    "decoded_rms": 0.0754,
+    "layers": {
+      "punch": {
+        "span_ms": [
+          0.14,
+          33.85
+        ],
+        "band_share": 0.8649
+      },
+      "crack": {
+        "span_ms": [
+          0.0,
+          10.09
+        ],
+        "band_share": 0.8003
+      },
+      "mechanic": {
+        "span_ms": [
+          19.02,
+          57.55
+        ],
+        "band_share": 0.9345
+      },
+      "tail": {
+        "span_ms": [
+          0.36,
+          77.51
+        ],
+        "band_share": 0.8339
+      }
+    }
+  },
+  "reload_tactical": {
+    "share_below_400": 0.0162,
+    "share_300_500": 0.1213,
+    "share_2500_9000": 0.1932,
+    "share_2200_7500": 0.2181,
+    "decoded_peak": 0.8525,
+    "decoded_rms": 0.0643,
+    "slap_share_below_700": 0.3126,
+    "slap_share_2500_9000": 0.2116,
+    "share_350_950": 0.5554,
+    "share_above_5000": 0.0493,
+    "tonality": 0.3701,
+    "centroid_mag_hz": 1709.5,
+    "after_slap_peak_db": -120.0
+  },
+  "reload_empty": {
+    "share_below_400": 0.0388,
+    "share_300_500": 0.1019,
+    "share_2500_9000": 0.1942,
+    "share_2200_7500": 0.2198,
+    "decoded_peak": 0.8441,
+    "decoded_rms": 0.0612,
+    "slap_share_below_700": 0.4511,
+    "slap_share_2500_9000": 0.1192,
+    "share_350_950": 0.4352,
+    "share_above_5000": 0.0655,
+    "tonality": 0.3689,
+    "centroid_mag_hz": 1261.8,
+    "centroid_slide_hz": 2169.1
+  },
+  "reload_complete": {
+    "share_below_400": 0.0009,
+    "share_300_500": 0.0001,
+    "share_2500_9000": 0.9153,
+    "share_2200_7500": 0.8903,
+    "decoded_peak": 0.8554,
+    "decoded_rms": 0.0566
+  },
+  "equip": {
+    "share_below_400": 0.0004,
+    "share_300_500": 0.0001,
+    "share_2500_9000": 0.9151,
+    "share_2200_7500": 0.8795,
+    "decoded_peak": 0.8618,
+    "decoded_rms": 0.0532
+  },
+  "unload": {
+    "share_below_400": 0.0012,
+    "share_300_500": 0.0002,
+    "share_2500_9000": 0.9317,
+    "share_2200_7500": 0.8898,
+    "decoded_peak": 0.8591,
+    "decoded_rms": 0.0507
+  },
+  "unload_mag": {
+    "share_below_400": 0.0006,
+    "share_300_500": 0.0001,
+    "share_2500_9000": 0.9138,
+    "share_2200_7500": 0.8758,
+    "decoded_peak": 0.8463,
+    "decoded_rms": 0.0396
+  },
+  "dry_fire": {
+    "share_2500_9000": 0.9714,
+    "decoded_peak": 0.7112,
+    "decoded_rms": 0.0646
+  }
+}

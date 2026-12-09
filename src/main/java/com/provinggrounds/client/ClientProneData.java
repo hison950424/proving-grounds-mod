@@ -15,13 +15,17 @@ import java.util.UUID;
 public final class ClientProneData {
 
     private static volatile Set<UUID> prone = Set.of();
+    private static volatile Set<UUID> diving = Set.of();
     private static final Map<UUID, Long> CHANGED_AT = new HashMap<>();
     private static volatile UUID optimisticCrawlId;
     private static volatile long optimisticCrawlUntilMs;
 
     private ClientProneData() {}
 
-    public static synchronized void set(List<UUID> list) {
+    public static boolean isDiving(UUID id) { return diving.contains(id); }
+
+    public static synchronized void set(List<UUID> list, List<UUID> divingList) {
+        diving = Set.copyOf(divingList);
         Set<UUID> next = new HashSet<>(list);
         long now = System.currentTimeMillis();
         for (UUID id : next) if (!prone.contains(id)) CHANGED_AT.put(id, now);
@@ -53,6 +57,7 @@ public final class ClientProneData {
 
     public static synchronized void clear() {
         prone = Set.of();
+        diving = Set.of();
         CHANGED_AT.clear();
         optimisticCrawlId = null;
         optimisticCrawlUntilMs = 0L;

@@ -65,3 +65,8 @@
 - 新增或修改物品後，同步更新 CLAUDE.md 與 GEMINI.md 的第 3 節。
 - **每次版本發布或更新必須完整執行：** 更新 `gradle.properties` 的 `mod_version`、在 `CHANGELOG.md` 最上方補上該版本號與完整更新內容、建立 `v<版本>` Git 標籤，並推送主幹分支與標籤至 GitHub（含建立／更新對應 GitHub Release 並檢附編譯成品）。
 - `.json`／`.mcfunction` 用 UTF-8 無 BOM。接手先讀 `docs/HANDOFF.md`；與另一個 AI 輪流，不切分支、不覆蓋他人未提交修改。
+
+## 5. 文件輕量化與省 Token 規範（強制）
+- **`docs/HANDOFF.md` 嚴格上限 150 行：** 每次更新必須覆寫精簡，不可無限往下累加；已測試通過且穩定運作的舊項目直接移除，只保留「目前版本號、未測試／待修清單、最近 1～2 輪改動摘要與規範」。
+- **平常修復與微調禁止讀取或修改 `CHANGELOG.md` 與 `docs/CHANGELOG_ARCHIVE.md`：** 只有明確執行版本發佈流程時例外。
+- **版本發佈時自動封存舊紀錄：** 更新後 `CHANGELOG.md` 超過 250 行時，把較舊的大版本紀錄搬到 `docs/CHANGELOG_ARCHIVE.md`，主檔只保留最近 3 個大版本（大版本指版本號第二碼，如 0.50／0.51／0.52）。

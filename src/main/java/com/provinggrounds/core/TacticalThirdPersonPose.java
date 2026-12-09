@@ -8,6 +8,8 @@ import com.provinggrounds.item.PgThrowableItem;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix3f;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 
@@ -55,8 +57,12 @@ public final class TacticalThirdPersonPose {
     ) {}
 
     public static final float MEDICAL_USE_HEAD_BOW_RAD = (float) Math.toRadians(18.0);
-    public static final float SPRINT_MUZZLE_RAISE_PITCH_RAD = -1.98f;
-    public static final float SPRINT_INWARD_YAW_RAD = 0.80f;
+    /** 衝刺持槍：整組左右擺動半幅、兩端抬起量、端槍下沉量（弧度）。 */
+    public static final float SPRINT_SWING_YAW_RAD = 0.22f;
+    public static final float SPRINT_BOB_RAD = 0.09f;
+    public static final float SPRINT_CARRY_PITCH_RAD = 0.12f;
+    /** 肩膀樞軸離身體中線的距離（像素，HumanoidModel 固定值）。 */
+    private static final float SHOULDER_X_PX = 5.0f;
 
     private TacticalThirdPersonPose() {}
 
@@ -84,7 +90,7 @@ public final class TacticalThirdPersonPose {
         ItemStack main = p.getMainHandItem();
         ItemStack off = p.getOffhandItem();
         boolean holdsGun = GunCompat.holdsGun(p);
-        float aim = holdsGun ? Math.max(overrideAim, GunCompat.aimProgress(p)) : 0.0f;
+        float aim = holdsGun ? Math.max(overrideAim, ownAimProgress(p)) : 0.0f;
 
         boolean using = p.isUsingItem();
         ItemStack useStack = using ? p.getUseItem() : ItemStack.EMPTY;
@@ -102,9 +108,164 @@ public final class TacticalThirdPersonPose {
         );
     }
 
+    /**
+     * 這位玩家自己的開鏡進度。客戶端的 {@code GunCompat.aimProgress} 對任何實體都回傳「本機玩家」的進度，
+     * 所以別人的姿勢不能用它（否則自己開鏡時，別人看起來也在開鏡）；別人的進度只能靠同步封包。
+     */
+    public static float ownAimProgress(Player p) {
+        if (p.level().isClientSide() && !p.isLocalPlayer()) return 0.0f;
+        return GunCompat.aimProgress(p);
+    }
+
     public static boolean isMedicalOrArmorItem(@Nullable ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         return stack.getItem() instanceof PgMedkitItem || stack.getItem() instanceof ArmorBatteryItem;
+    }
+
+    /** 持槍姿勢整組（雙手＋槍）跟隨視角俯仰的上限（弧度），避免抬頭時槍插進頭裡。 */
+    public static final float GUN_RIG_MAX_PITCH_RAD = 1.2f;
+    /** 單發後座峰值時整組上抬的角度（弧度）與肩膀後縮量（像素）。 */
+    public static final float STAND_KICK_RAD = 0.16f;
+    public static final float CROUCH_KICK_RAD = 0.12f;
+    public static final float PRONE_KICK_RAD = 0.07f;
+    public static final float KICK_PUSH_PX = 1.0f;
+    /** 副手肩膀前探量（像素）：向槍的一側、向前。 */
+    public static final float OFF_REACH_X_PX = 1.0f;
+    public static final float OFF_REACH_Z_PX = 2.0f;
+    public static final float PRONE_GUN_FORWARD_PX = 2.0f;
+
+    // 看正前方時的手臂角度 {主手 x, y, z, 副手 x, y, z}（右手持槍；左手時 y、z 反號）
+    private static final float[] STAND_READY  = { -1.26f, -0.34f, 0.05f, -1.35f, 0.79f, -0.10f };
+    private static final float[] CROUCH_READY = { -1.40f, -0.32f, 0.04f, -1.49f, 0.77f, -0.08f };
+    private static final float[] HIP_FIRE     = { -1.55f, -0.24f, 0.00f, -1.63f, 0.82f, -0.04f };
+    private static final float[] AIM          = { -1.62f, -0.22f, -0.04f, -1.65f, 0.85f, 0.04f };
+
+    /**
+     * 站姿／蹲姿持槍、開鏡與開火後座。雙手與槍視為剛體整組繞肩線俯仰，任何視角下副手都貼在握把上。
+     *
+     * @param fireRaise 剛開過槍的舉槍比例（0..1，見 {@link ThirdPersonFire#raise}）
+     * @param recoil    後座量（單發峰值 1，見 {@link ThirdPersonFire#recoil}）
+     */
+    public static LimbAngles solveGunHold(PoseKind kind, boolean rightHanded,
+                                          float headXRot, float headYRot,
+                                          float walkPos, float walkSpeed,
+                                          float aimProgress, boolean crouching,
+                                          float fireRaise, float recoil) {
+        float side = rightHanded ? 1.0f : -1.0f;
+        float aim = Mth.clamp(aimProgress, 0.0f, 1.0f);
+        if (kind == PoseKind.ADS) aim = Math.max(0.85f, aim);
+        float raise = Mth.clamp(fireRaise, 0.0f, 1.0f);
+        float[] ready = crouching ? CROUCH_READY : STAND_READY;
+        float[] a = new float[6];
+        for (int i = 0; i < 6; i++) a[i] = Mth.lerp(aim, Mth.lerp(raise, ready[i], HIP_FIRE[i]), AIM[i]);
+
+        float rigPitch = gunRigPitch(headXRot, walkPos, walkSpeed, aim, crouching, raise, recoil);
+
+        Vector3f main = rig(rigPitch, headYRot, a[0], side * a[1], side * a[2]);
+        Vector3f off = rig(rigPitch, headYRot, a[3], side * a[4], side * a[5]);
+        return new LimbAngles(headXRot, headYRot, side * (-0.14f * aim), 0.0f,
+            main.x, main.y, main.z, off.x, off.y, off.z);
+    }
+
+    /** 整組持槍姿勢的俯仰（弧度，負值朝上）：腰際只跟 65% 視角，開鏡／開火時完全對齊。 */
+    public static float gunRigPitch(float headXRot, float walkPos, float walkSpeed,
+                                    float aimProgress, boolean crouching, float fireRaise, float recoil) {
+        float aim = Mth.clamp(aimProgress, 0.0f, 1.0f);
+        float sway = Mth.cos(walkPos * 0.6662f) * (crouching ? 0.05f : 0.09f)
+            * Mth.clamp(walkSpeed, 0.0f, 1.0f) * (1.0f - aim * 0.8f);
+        float follow = Mth.lerp(Math.max(aim, Mth.clamp(fireRaise, 0.0f, 1.0f)), 0.65f, 1.0f);
+        return Mth.clamp(headXRot * follow + sway, -GUN_RIG_MAX_PITCH_RAD, GUN_RIG_MAX_PITCH_RAD)
+            - recoil * (crouching ? CROUCH_KICK_RAD : STAND_KICK_RAD);
+    }
+
+    /**
+     * 持槍時副手肩膀往槍的方向前探的位移（像素）。方塊手臂只有一節，不前探的話搆不到握把、看起來懸空。
+     * 位移跟著整組姿勢俯仰，任何視角下兩手相對位置都不變。
+     */
+    public static Vector3f offShoulderReach(boolean rightHanded, float rigPitch) {
+        return new Matrix3f().rotationX(rigPitch)
+            .transform(new Vector3f(rightHanded ? -OFF_REACH_X_PX : OFF_REACH_X_PX, 0.0f, -OFF_REACH_Z_PX));
+    }
+
+    /** 衝刺持槍的手臂角度，以及兩邊肩膀樞軸要加上的位移（像素）。 */
+    public record SprintHold(LimbAngles angles, Vector3f mainShoulder, Vector3f offShoulder) {}
+
+    /**
+     * 衝刺：握姿與站姿持槍相同，雙手＋槍當成一個剛體繞脊椎左右擺、繞肩線微幅起伏。
+     * 兩肩跟著同一個旋轉移動，所以任何步伐相位下副手與握把的相對位置都不變。
+     * 相位與第一人稱一致：cos(walkPos×0.6662)=+1 時雙手與槍擺到持槍手那一側。
+     */
+    public static SprintHold solveSprintHold(boolean rightHanded, float headXRot, float headYRot,
+                                             float walkPos, float walkSpeed) {
+        float side = rightHanded ? 1.0f : -1.0f;
+        float w = Mth.cos(walkPos * 0.6662f);
+        float amp = Mth.clamp(walkSpeed, 0.45f, 1.0f);
+        float yaw = headYRot * 0.35f + side * SPRINT_SWING_YAW_RAD * amp * w;
+        float pitch = Mth.clamp(headXRot * 0.22f, -0.2f, 0.2f)
+            + SPRINT_CARRY_PITCH_RAD - SPRINT_BOB_RAD * amp * w * w; // 兩端高、中線低
+        float[] a = STAND_READY;
+        Vector3f main = rig(pitch, yaw, a[0], side * a[1], side * a[2]);
+        Vector3f off = rig(pitch, yaw, a[3], side * a[4], side * a[5]);
+
+        Matrix3f turn = new Matrix3f().rotationY(yaw);
+        Vector3f mainPivot = new Vector3f(-side * SHOULDER_X_PX, 0.0f, 0.0f);
+        Vector3f offPivot = new Vector3f(side * SHOULDER_X_PX, 0.0f, 0.0f);
+        Vector3f mainShift = turn.transform(new Vector3f(mainPivot)).sub(mainPivot);
+        Vector3f offShift = turn.transform(new Vector3f(offPivot)).sub(offPivot)
+            .add(turn.transform(offShoulderReach(rightHanded, pitch)));
+        return new SprintHold(new LimbAngles(headXRot, headYRot, 0.0f, 0.0f,
+            main.x, main.y, main.z, off.x, off.y, off.z), mainShift, offShift);
+    }
+
+    /** 把整組姿勢的偏航／俯仰套到單一手臂上，回傳 ModelPart 用的 (xRot, yRot, zRot)。 */
+    private static Vector3f rig(float pitch, float yaw, float x, float y, float z) {
+        return new Matrix3f().rotationY(yaw).rotateX(pitch).rotateZ(z).rotateY(y).rotateX(x)
+            .getEulerAnglesZYX(new Vector3f());
+    }
+
+    /** 兩組姿勢逐軸插值（衝刺中開槍：衝刺收槍 → 舉槍射擊）。 */
+    public static LimbAngles blend(LimbAngles from, LimbAngles to, float t) {
+        float w = Mth.clamp(t, 0.0f, 1.0f);
+        return new LimbAngles(
+            Mth.lerp(w, from.headXRot(), to.headXRot()),
+            Mth.lerp(w, from.headYRot(), to.headYRot()),
+            Mth.lerp(w, from.headZRot(), to.headZRot()),
+            Mth.lerp(w, from.bodyYRot(), to.bodyYRot()),
+            Mth.lerp(w, from.mainArmXRot(), to.mainArmXRot()),
+            Mth.lerp(w, from.mainArmYRot(), to.mainArmYRot()),
+            Mth.lerp(w, from.mainArmZRot(), to.mainArmZRot()),
+            Mth.lerp(w, from.offArmXRot(), to.offArmXRot()),
+            Mth.lerp(w, from.offArmYRot(), to.offArmYRot()),
+            Mth.lerp(w, from.offArmZRot(), to.offArmZRot()));
+    }
+
+    /** 換彈：主手把槍側傾、副手下沉抓彈匣再上托。起手與收尾和原持槍姿勢混合，不瞬跳。 */
+    public static LimbAngles applyReload(LimbAngles hold, boolean rightHanded, float progress) {
+        float side = rightHanded ? 1.0f : -1.0f;
+        float rp = Mth.clamp(progress, 0.0f, 1.0f);
+        float env = Mth.sin(rp * (float) Math.PI);
+        float dip = Mth.sin(Math.min(1.0f, rp * 1.35f) * (float) Math.PI);
+        LimbAngles reload = new LimbAngles(
+            hold.headXRot(), hold.headYRot(), hold.headZRot(), hold.bodyYRot(),
+            hold.mainArmXRot(), side * 0.28f * env + hold.headYRot(), side * -0.36f * env,
+            -0.85f + 0.55f * dip + hold.headXRot() * 0.4f,
+            side * (0.55f - 0.25f * dip) + hold.headYRot(), hold.offArmZRot());
+        float in = Mth.clamp(rp / 0.15f, 0.0f, 1.0f);
+        float out = Mth.clamp((1.0f - rp) / 0.15f, 0.0f, 1.0f);
+        return blend(hold, reload, Math.min(in * in * (3.0f - 2.0f * in), out * out * (3.0f - 2.0f * out)));
+    }
+
+    /**
+     * 趴下持槍的畫面修正與後座：只疊加在 Hitbox 算出的趴姿上，不改命中判定。
+     * 雙肩往前探 {@link #PRONE_GUN_FORWARD_PX}（趴姿的身體座標 -Y＝前方），避免槍後端插進臉；
+     * 手臂在趴姿約指向身體前方（xRot≈-π），再往負向轉＝槍口上抬。
+     */
+    public static void applyProneGunOverlay(Hitbox.LimbPose pose, float swimAmount, float recoil) {
+        float forward = PRONE_GUN_FORWARD_PX * Hitbox.proneEase(swimAmount);
+        pose.rightArm.y -= forward;
+        pose.leftArm.y -= forward;
+        pose.rightArm.xRot -= recoil * PRONE_KICK_RAD;
+        pose.leftArm.xRot -= recoil * PRONE_KICK_RAD;
     }
 
     /**
@@ -127,52 +288,12 @@ public final class TacticalThirdPersonPose {
                                        float ageInTicks) {
         float side = rightHanded ? 1.0f : -1.0f;
         float spd = Mth.clamp(walkSpeed, 0.0f, 1.0f);
-        float aim = Mth.clamp(aimProgress, 0.0f, 1.0f);
         float act = Mth.clamp(actionProgress, 0.0f, 1.0f);
 
         return switch (kind) {
-            case IDLE_HOLD, ADS -> {
-                float blendAim = kind == PoseKind.ADS ? Math.max(0.85f, aim) : aim;
-                float sway = Mth.cos(walkPos * 0.6662f) * 0.09f * spd * (1.0f - blendAim * 0.8f);
-                float readyMainX = -1.26f + headXRot * 0.65f + sway;
-                float readyMainY = side * -0.34f + headYRot;
-                float readyMainZ = side * 0.05f;
-                float readyOffX = -1.24f + headXRot * 0.65f - sway;
-                float readyOffY = side * 0.78f + headYRot;
-                float readyOffZ = side * -0.10f;
-
-                float adsMainX = -1.62f + headXRot;
-                float adsMainY = side * -0.22f + headYRot;
-                float adsMainZ = side * -0.04f;
-                float adsOffX = -1.60f + headXRot;
-                float adsOffY = side * 0.68f + headYRot;
-                float adsOffZ = side * 0.04f;
-
-                yield new LimbAngles(
-                    headXRot, headYRot, side * (-0.14f * blendAim),
-                    0.0f,
-                    Mth.lerp(blendAim, readyMainX, adsMainX),
-                    Mth.lerp(blendAim, readyMainY, adsMainY),
-                    Mth.lerp(blendAim, readyMainZ, adsMainZ),
-                    Mth.lerp(blendAim, readyOffX, adsOffX),
-                    Mth.lerp(blendAim, readyOffY, adsOffY),
-                    Mth.lerp(blendAim, readyOffZ, adsOffZ)
-                );
-            }
-            case SPRINT -> {
-                // 疾跑：武器橫收胸前、槍口朝左上方抬高約 40°，並伴隨明顯手臂擺動
-                float pump = Mth.sin(walkPos * 0.6662f) * 0.28f * Math.max(0.45f, spd);
-                yield new LimbAngles(
-                    headXRot, headYRot, 0.0f,
-                    0.0f,
-                    SPRINT_MUZZLE_RAISE_PITCH_RAD + headXRot * 0.22f + pump,
-                    side * -SPRINT_INWARD_YAW_RAD + headYRot * 0.35f - pump * 0.35f,
-                    side * -0.34f,
-                    -1.86f + headXRot * 0.22f - pump * 0.85f,
-                    side * 0.54f + headYRot * 0.35f,
-                    side * 0.16f
-                );
-            }
+            case IDLE_HOLD, ADS -> solveGunHold(kind, rightHanded, headXRot, headYRot,
+                walkPos, walkSpeed, aimProgress, false, 0.0f, 0.0f);
+            case SPRINT -> solveSprintHold(rightHanded, headXRot, headYRot, walkPos, walkSpeed).angles();
             case THROW_HOLD -> {
                 // 持有投擲物未投擲：雙手向中心靠攏，在胸腹部前方端持
                 yield new LimbAngles(

@@ -1,0 +1,30 @@
+{
+  "reload_tactical": {
+    "mag_release": 0.13,
+    "mag_insert": 0.65,
+    "mag_slap": 0.832
+  },
+  "reload_empty": {
+    "mag_release": 0.19,
+    "mag_insert": 1.0,
+    "mag_slap": 1.216,
+    "slide_pull": 1.46,
+    "slide_slam": 1.645
+  },
+  "reload_complete": {
+    "slide_pull": 0.22,
+    "slide_slam": 0.405
+  },
+  "equip": {
+    "slide_pull": 0.38,
+    "slide_slam": 0.565
+  },
+  "unload": {
+    "mag_release": 0.26,
+    "slide_pull": 0.8,
+    "slide_slam": 0.92
+  },
+  "unload_mag": {
+    "mag_release": 0.26
+  }
+}

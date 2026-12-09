@@ -7,10 +7,12 @@ import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.PendingWheelSwitchManager;
+import com.provinggrounds.gun.AdsClimb;
 import com.provinggrounds.gun.FireMode;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.PgWeaponRuntime;
 import com.provinggrounds.gun.WeaponDefinition;
+import com.provinggrounds.gun.WeaponHandling;
 import com.provinggrounds.network.C2SCycleFireModePacket;
 import com.provinggrounds.network.C2SFireWeaponPacket;
 import com.provinggrounds.network.C2SToggleLaserPacket;
@@ -62,10 +64,7 @@ public final class ClientGunInput {
     private static int pendingBurstShots;
     private static long lastBurstTickNs;
 
-    private static float recoilPitchRemaining;
-    private static float recoilYawRemaining;
-    private static float recoilRecoverPitch;
-    private static float recoilRecoverYaw;
+    private static final AdsClimb ADS_CLIMB = new AdsClimb();
     private static float microCamPitch, microCamYaw, microCamRoll;
     private static long lastShotClientNs;
     private static long lastRenderNs;
@@ -88,6 +87,7 @@ public final class ClientGunInput {
     public static void forceSingleShot(Player player) {
         if (player == null || !GunDataHelper.isNativeGun(player.getMainHandItem())) return;
         if (ActionLock.blocksActions(player) || DiveLock.fireLocked(player) || GunDataHelper.isReloading(player.getMainHandItem())) return;
+        if (ClientGunAnim.isWeaponNotReady(player)) return;
         WeaponDefinition def = GunDataHelper.resolveWeapon(player.getMainHandItem());
         if (def == null) return;
         long nowNs = System.nanoTime();
@@ -95,8 +95,29 @@ public final class ClientGunInput {
         if (nowNs < nextAllowedShotNs) return;
         nextAllowedShotNs = nowNs + intervalNs;
         boolean ads = PgWeaponRuntime.adsProgress(player) > 0.4f;
-        PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), ads));
+        PGNetwork.sendToServer(firePacket(player, ads));
         PgWeaponRuntime.markShooting(player);
+        if (GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0) playOwnGunshot(player.getMainHandItem(), def);
+    }
+
+    private static C2SFireWeaponPacket firePacket(Player player, boolean ads) {
+        C2SFireWeaponPacket pkt = new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), ads, ClientGunAnim.currentMuzzleLine(player));
+        // 記下送出的槍管方向，伺服器回傳實際彈道後換算偏移，驅動腰射持槍不穩（只動畫面）
+        com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotSent(System.currentTimeMillis(), pkt.muzzle().dir(), ads);
+        return pkt;
+    }
+
+    /** 本人槍聲：每發建立獨立的音效實例，不等伺服器回應；音高與音量微幅隨機。 */
+    private static void playOwnGunshot(ItemStack held, WeaponDefinition def) {
+        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
+        if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
+        boolean suppressed = com.provinggrounds.compat.GunCompat.isSilenced(held) || stats.soundRangeMultiplier() < 0.62;
+        var soundId = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getKey(
+            com.provinggrounds.gun.PgWeaponFireService.fireSound(def, suppressed));
+        if (soundId == null) return;
+        float volume = (suppressed ? 0.80f : 1.0f) * (0.94f + RNG.nextFloat() * 0.06f);
+        float pitch = 0.97f + RNG.nextFloat() * 0.06f;
+        com.provinggrounds.client.ClientSpatialAudio.playLocalShooterFireSound(soundId, volume, pitch);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -150,6 +171,7 @@ public final class ClientGunInput {
             || DiveLock.fireLocked(player)
             || GunDataHelper.isReloading(held)
             || GunDataHelper.isCycling(held)
+            || ClientGunAnim.isWeaponNotReady(player)
             || PendingWheelSwitchManager.hasClientPending();
 
         if (locked) {
@@ -200,7 +222,7 @@ public final class ClientGunInput {
                 emptyTriggerReloadHook.run();
             }
             nextAllowedShotNs = nowNs + Math.max(intervalNs, 200_000_000L);
-            PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), PgWeaponRuntime.adsProgress(player) > 0.4f));
+            PGNetwork.sendToServer(firePacket(player, PgWeaponRuntime.adsProgress(player) > 0.4f));
             return;
         }
         if (!GunDataHelper.canFireState(held)) {
@@ -211,23 +233,24 @@ public final class ClientGunInput {
         lastBurstTickNs = nowNs;
         lastShotClientNs = nowNs;
         boolean isAds = PgWeaponRuntime.adsProgress(player) > 0.4f;
-        PGNetwork.sendToServer(new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), isAds));
+        PGNetwork.sendToServer(firePacket(player, isAds));
         PgWeaponRuntime.markShooting(player);
+        playOwnGunshot(held, def);
 
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
-        float postureScale = ClientProneData.isProne(player.getUUID()) ? 0.65f : (player.isCrouching() ? 0.80f : 1.0f);
-        if (isAds) postureScale *= 0.78f;
+        // 開鏡：視角（連同槍與準心）累積上抬；腰射：視角不爬升，散射累積算在伺服器端
+        if (isAds) {
+            float posture = WeaponHandling.recoilPostureScale(ClientProneData.isProne(player.getUUID()), player.isCrouching());
+            ADS_CLIMB.kick((float) stats.recoilPitch() * posture,
+                def.ballisticsProfile().recoil().adsClimbCapDeg() * posture);
+        }
 
-        float side = ClientGunAnim.mainHandSide(player);
-        float kickP = (float) (stats.recoilPitch() * postureScale);
-        float kickY = (float) ((RNG.nextDouble() * 2.0 - 1.0 + 0.18 * side) * stats.recoilYaw() * postureScale);
-        recoilPitchRemaining += kickP;
-        recoilYawRemaining += kickY;
-        recoilRecoverPitch = Math.min(10.0f, recoilRecoverPitch + kickP * 0.52f);
-        recoilRecoverYaw += kickY * 0.45f;
         ClientGunHudAndAds.onShotFired(stats.recoilPitch());
-        triggerCameraMicroShake(-0.62f * (isAds ? 0.72f : 1.0f), (RNG.nextFloat() * 2.0f - 1.0f) * 0.16f, (RNG.nextFloat() * 2.0f - 1.0f) * 0.42f);
+        // 腰射只有微弱的瞬間鏡頭跳動（很快彈回，不累積上飛）
+        float roll = (RNG.nextFloat() * 2.0f - 1.0f) * 0.42f;
+        if (isAds) triggerCameraMicroShake(-0.45f, (RNG.nextFloat() * 2.0f - 1.0f) * 0.12f, roll);
+        else triggerCameraMicroShake(-0.22f, (RNG.nextFloat() * 2.0f - 1.0f) * 0.08f, roll);
         ClientGunEffectsRenderer.onLocalMuzzleTrigger(player, def, stats.soundRangeMultiplier() < 0.62);
     }
 
@@ -243,30 +266,12 @@ public final class ClientGunInput {
             ClientGunAnim.tick(lp);
         }
         if (player == null) {
-            recoilPitchRemaining = 0f;
-            recoilYawRemaining = 0f;
-            recoilRecoverPitch = 0f;
-            recoilRecoverYaw = 0f;
+            ADS_CLIMB.reset();
             return;
         }
 
-        if (Math.abs(recoilPitchRemaining) > 1e-4f || Math.abs(recoilYawRemaining) > 1e-4f) {
-            float alpha = (float) Math.min(1.0, dtSec * 26.0);
-            float dp = recoilPitchRemaining * alpha;
-            float dy = recoilYawRemaining * alpha;
-            recoilPitchRemaining -= dp;
-            recoilYawRemaining -= dy;
-            player.setXRot(Math.max(-90f, Math.min(90f, player.getXRot() - dp)));
-            player.setYRot(player.getYRot() + dy);
-        } else if ((now - lastShotClientNs) > 130_000_000L
-                && (Math.abs(recoilRecoverPitch) > 1e-4f || Math.abs(recoilRecoverYaw) > 1e-4f)) {
-            float recAlpha = (float) Math.min(1.0, dtSec * 7.5);
-            float rp = recoilRecoverPitch * recAlpha;
-            float ry = recoilRecoverYaw * recAlpha;
-            recoilRecoverPitch -= rp;
-            recoilRecoverYaw -= ry;
-            player.setXRot(Math.max(-90f, Math.min(90f, player.getXRot() + rp)));
-            player.setYRot(player.getYRot() - ry);
+        if (ADS_CLIMB.totalDeg() > 0.0f) {
+            player.setXRot(ADS_CLIMB.frame(player.getXRot(), (float) dtSec, (now - lastShotClientNs) / 1.0e9f));
         }
 
         float decay = (float) Math.exp(-14.0 * dtSec);
@@ -285,8 +290,7 @@ public final class ClientGunInput {
     private static void resetState() {
         prevAttackDown = false;
         pendingBurstShots = 0;
-        recoilRecoverPitch = 0f;
-        recoilRecoverYaw = 0f;
+        ADS_CLIMB.reset();
         microCamPitch = 0f;
         microCamYaw = 0f;
         microCamRoll = 0f;

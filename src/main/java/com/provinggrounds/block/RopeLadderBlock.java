@@ -36,13 +36,13 @@ import javax.annotation.Nullable;
  * 目的: v0.52.14 戰術可拋繩梯（Tactical Deployable Rope Ladder）：
  *   - 頂部鉤爪節點（anchor=true，具備 4 點耐久 hp=1..4）與下方垂掛繩梯節點（anchor=false，最多向下展開 10 格至實心地面）。
  *   - 支援 NeoForge isLadder + climbable 標籤與 1.4x 攀爬速度。
- *   - 頂部鉤爪被子彈射穿耐久或爆炸摧毀／失依時，下方所有繩梯節點連鎖收起消失。
+ *   - 子彈與近戰打中任何一節都扣頂部鉤爪耐久（RopeLadderDamage）；打斷、爆炸摧毀或失依時，下方所有繩梯節點連鎖收起消失。
  */
 public class RopeLadderBlock extends Block {
 
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty ANCHOR = BooleanProperty.create("anchor");
-    public static final IntegerProperty HP = IntegerProperty.create("hp", 1, 4);
+    public static final IntegerProperty HP = IntegerProperty.create("hp", 1, RopeLadderDamage.MAX_HP);
 
     public static final double MAX_THROW_RANGE_BLOCKS = 8.5;
     public static final int MAX_LADDER_DROP_BLOCKS = 10;
@@ -194,12 +194,22 @@ public class RopeLadderBlock extends Block {
         return true;
     }
 
+    /** 找出這一節繩梯所屬的頂端鉤爪；這格不是繩梯或沒有鉤爪時回傳 null。 */
+    @Nullable
+    public static BlockPos findAnchor(BlockGetter level, BlockPos pos) {
+        int dy = RopeLadderDamage.anchorOffset(
+            n -> level.getBlockState(pos.above(n)).getBlock() instanceof RopeLadderBlock,
+            n -> level.getBlockState(pos.above(n)).getValue(ANCHOR),
+            MAX_LADDER_DROP_BLOCKS);
+        return dy < 0 ? null : pos.above(dy).immutable();
+    }
+
     /** 子彈或攻擊命中頂部鉤爪耐久：扣血至 0 時擊碎鉤爪並使整條繩梯崩落。 */
     public static void damageAnchor(ServerLevel level, BlockPos pos, int damage, @Nullable LivingEntity attacker) {
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof RopeLadderBlock) || !state.getValue(ANCHOR)) return;
         int curHp = state.getValue(HP);
-        int nextHp = curHp - Math.max(1, damage);
+        int nextHp = RopeLadderDamage.remainingHp(curHp, damage);
         if (nextHp <= 0) {
             level.playSound(null, pos, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 1.1f, 0.85f);
             level.destroyBlock(pos, false, attacker);

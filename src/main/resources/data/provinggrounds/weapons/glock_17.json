@@ -7,8 +7,7 @@
   "pellet_count": 1,
   "rpm": 450,
   "fire_modes": [
-    "SEMI",
-    "AUTO"
+    "SEMI"
   ],
   "magazine_size": 17,
   "tactical_reload_ticks": 26,
@@ -96,7 +95,8 @@
     "recoil_damping": 19.0,
     "slide_back_z": 0.14,
     "uses_slide_lock": true,
-    "requires_bolt_cycle": false
+    "requires_bolt_cycle": false,
+    "weight_factor": 1.0
   },
   "ballistics_profile": {
     "air_drag": 0.992,
@@ -106,7 +106,13 @@
     "tracer_width": 0.026,
     "heat_per_shot": 0.068,
     "suppressed_heat_factor": 1.45,
-    "heat_cool_per_sec": 0.24
+    "heat_cool_per_sec": 0.24,
+    "hip_cold_scale": 0.35,
+    "hip_max_scale": 2.5,
+    "recoil_per_shot": 0.18,
+    "recoil_cooldown_ms": 350,
+    "recoil_decay_per_sec": 2.0,
+    "ads_climb_cap_deg": 6.0
   },
   "allowed_attachments": {
     "SCOPE": [

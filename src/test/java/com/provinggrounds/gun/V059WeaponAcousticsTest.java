@@ -1,0 +1,172 @@
+package com.provinggrounds.gun;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 第三批：武器動作音效頭中定位、Glock 17 槍聲與金屬換彈聲規格（量測值由 glock_acoustics.py 寫出）。 */
+class V059WeaponAcousticsTest {
+
+    private static final Path JAVA = Path.of("src/main/java/com/provinggrounds");
+
+    private static JsonObject metrics() throws IOException {
+        return JsonParser.parseString(Files.readString(Path.of("assets_src/audio_metrics.json"))).getAsJsonObject();
+    }
+
+    // 舊配方（試聽期間不播放）；glock19_fire 與兩種換彈是新樣本，規格見 sample* 測試
+    private static final String[] SHOTS = {"glock19_fire_b", "glock19_fire_c"};
+
+    @Test
+    void glockShotIsACrispShortHighFrequencyCrack() throws IOException {
+        for (String name : SHOTS) {
+            JsonObject m = metrics().getAsJsonObject(name);
+            assertTrue(m.get("attack_ms").getAsFloat() <= 0.2f, name + " 0.2ms 內達峰值");
+            assertTrue(m.get("head_share_3000_12000").getAsFloat() > 0.5f, name + " 開頭以 3~12kHz 音爆為主體");
+            assertTrue(m.get("head_share_800_2500").getAsFloat() > 0.08f, name + " 要有中頻衝擊");
+            assertTrue(m.get("slide_share_4000_10000").getAsFloat() > 0.5f, name + " 滑套金屬聲清脆");
+            assertTrue(m.get("share_80_220").getAsFloat() > 0.05f, name + " 要有 Punch 衝擊");
+            assertTrue(m.get("share_80_220").getAsFloat() < 0.25f, name + " 低頻不可蓋過音爆");
+            assertTrue(m.get("share_300_500").getAsFloat() < 0.02f, name + " 紙箱／鼓聲頻段要挖掉");
+            assertTrue(m.get("share_below_60").getAsFloat() < 0.02f, name + " 不可有笨重超低頻");
+            float length = m.get("length_s").getAsFloat();
+            assertTrue(length >= 0.095f && length <= 0.135f, name + " 單發 95~135ms");
+            assertTrue(m.get("decay_30db_s").getAsFloat() <= 0.13f, name);
+        }
+    }
+
+    @Test
+    void sampleShotIsABrightExplosiveCrackWithTrimmedLows() throws IOException {
+        JsonObject m = metrics().getAsJsonObject("glock19_fire");
+        assertTrue(m.get("attack_ms").getAsFloat() <= 0.5f, "起爆即到峰值");
+        assertTrue(m.get("head_share_3500_10000").getAsFloat() > 0.4f, "前 12ms 以高頻爆裂為主");
+        assertTrue(m.get("share_above_2000").getAsFloat() > 0.65f, "整體以高頻爆裂為主");
+        float punch = m.get("share_70_180").getAsFloat();
+        assertTrue(punch > 0.01f && punch < 0.10f, "低頻只留少量衝擊，不可像低音鼓");
+        assertTrue(m.get("rms_first_60ms").getAsFloat() > 0.2f, "存在感要夠");
+        assertTrue(m.get("tonality").getAsFloat() < 0.2f, "不可有哨音／單音");
+        float length = m.get("length_s").getAsFloat();
+        assertTrue(length >= 0.17f && length <= 0.19f, "總長約 180ms");
+        assertTrue(m.get("decay_30db_s").getAsFloat() >= 0.10f, "要有擴散尾音");
+        JsonObject layers = m.getAsJsonObject("layers");
+        assertTrue(spanEnd(layers, "crack") <= 12f, "Crack 只在前 12ms");
+        assertTrue(spanEnd(layers, "blast") <= 50f, "爆炸撕裂聲短而集中");
+        assertTrue(spanStart(layers, "mechanic") >= 20f && spanEnd(layers, "mechanic") <= 55f, "滑套兩擊在 20~55ms");
+        assertTrue(spanEnd(layers, "tail") >= 140f, "反射延續到 140ms 之後");
+    }
+
+    @Test
+    void sampleReloadsAreDampedAndHeavyNotGlassy() throws IOException {
+        for (String name : new String[]{"reload_tactical", "reload_empty"}) {
+            JsonObject m = metrics().getAsJsonObject(name);
+            assertTrue(m.get("share_350_950").getAsFloat() > 0.35f, name + " 要有厚實的低中頻本體");
+            assertTrue(m.get("share_above_5000").getAsFloat() < 0.12f, name + " 高頻不可像敲玻璃");
+            assertTrue(m.get("share_below_400").getAsFloat() < 0.08f, name + " 沒有鼓聲般的低頻");
+        }
+    }
+
+    @Test
+    void onlyTheEmptyReloadRacksTheSlideAndItSoundsBrighter() throws IOException {
+        JsonObject cues = JsonParser.parseString(Files.readString(Path.of("assets_src/audio_cues.json"))).getAsJsonObject();
+        assertFalse(cues.getAsJsonObject("reload_tactical").has("slide_slam"));
+        assertTrue(cues.getAsJsonObject("reload_empty").has("slide_slam"));
+        assertTrue(metrics().getAsJsonObject("reload_tactical").get("after_slap_peak_db").getAsFloat() < -40f,
+                "拍緊彈匣之後必須安靜");
+        JsonObject empty = metrics().getAsJsonObject("reload_empty");
+        float ratio = empty.get("centroid_slide_hz").getAsFloat() / empty.get("centroid_mag_hz").getAsFloat();
+        assertTrue(ratio > 1.15f && ratio < 2.2f, "上膛比彈匣段亮一些但不刺耳: " + ratio);
+    }
+
+    @Test
+    void sampleRecipeUsesNoOscillatorForMetalImpacts() throws IOException {
+        String src = Files.readString(Path.of("scripts/glock_acoustics.py"));
+        String block = src.substring(src.indexOf("試聽樣本（只套用"), src.indexOf("def tonality("));
+        assertFalse(block.contains("phase +="), "累加相位＝掃頻振盪器");
+        // 唯一允許的 math.sin 是低頻重擊的單一半波
+        assertEquals(1, block.split(java.util.regex.Pattern.quote("math.sin("), -1).length - 1);
+        assertTrue(block.contains("math.sin(math.pi * i / samples(0.0045))"));
+    }
+
+    @Test
+    void fourLayersAreTimeAligned() throws IOException {
+        for (String name : SHOTS) {
+            JsonObject layers = metrics().getAsJsonObject(name).getAsJsonObject("layers");
+            assertTrue(spanEnd(layers, "punch") <= 45f, name + " Punch 短而緊");
+            assertTrue(spanStart(layers, "crack") <= 0.2f && spanEnd(layers, "crack") <= 12f, name + " Crack 只在 0~12ms");
+            assertTrue(spanStart(layers, "mechanic") >= 18f && spanStart(layers, "mechanic") <= 30f, name + " 滑套在 18ms 之後");
+            assertTrue(spanEnd(layers, "mechanic") <= 70f, name);
+            assertTrue(spanEnd(layers, "tail") <= 125f, name + " 尾音短");
+        }
+    }
+
+    private static float spanStart(JsonObject layers, String layer) {
+        return layers.getAsJsonObject(layer).getAsJsonArray("span_ms").get(0).getAsFloat();
+    }
+
+    private static float spanEnd(JsonObject layers, String layer) {
+        return layers.getAsJsonObject(layer).getAsJsonArray("span_ms").get(1).getAsFloat();
+    }
+
+    @Test
+    void masterBusHasEqSlowCompressorAndSaturation() throws IOException {
+        JsonObject dsp = metrics().getAsJsonObject("dsp");
+        assertTrue(dsp.get("eq_gain_db_400").getAsFloat() <= -9f, "300~500Hz 大幅削減");
+        assertTrue(dsp.get("eq_gain_db_3200").getAsFloat() >= 3f, "2k~5kHz 提升");
+        assertTrue(dsp.get("comp_reduction_db_first_2ms").getAsFloat() < 1f, "瞬態原樣通過");
+        assertTrue(dsp.get("comp_reduction_db_after_100ms").getAsFloat() > 4f, "後段才壓縮");
+        assertTrue(dsp.get("saturation_gain_ratio").getAsFloat() > 1.2f, "非線性軟削波");
+    }
+
+    @Test
+    void glockOggFilesAreMono44100AndNeitherSilentNorClipped() throws IOException {
+        String[] names = {"glock19_fire", "glock19_fire_b", "glock19_fire_c", "pistol_fire", "dry_fire",
+                "reload_tactical", "reload_empty", "reload_complete", "equip", "unload", "unload_mag"};
+        for (String name : names) {
+            byte[] ogg = Files.readAllBytes(Path.of("src/main/resources/assets/provinggrounds/sounds/weapon/" + name + ".ogg"));
+            int id = new String(ogg, StandardCharsets.ISO_8859_1).indexOf("vorbis");
+            assertTrue(id > 0, name + " 是 Ogg Vorbis");
+            ByteBuffer header = ByteBuffer.wrap(ogg, id + 11, 5).order(ByteOrder.LITTLE_ENDIAN);
+            assertEquals(1, header.get(), name + " 單聲道");
+            assertEquals(44100, header.getInt(), name + " 採樣率");
+            JsonObject m = metrics().getAsJsonObject(name);
+            float peak = m.get("decoded_peak").getAsFloat();
+            assertTrue(peak > 0.5f && peak < 0.99f, name + " 峰值 " + peak);
+            assertTrue(m.get("decoded_rms").getAsFloat() > 0.01f, name + " 不可近乎靜音");
+        }
+    }
+
+    @Test
+    void metalFoleyIsBrightAndNotBoomy() throws IOException {
+        for (String name : new String[]{"reload_complete", "equip", "unload", "unload_mag"}) {
+            JsonObject m = metrics().getAsJsonObject(name);
+            assertTrue(m.get("share_2500_9000").getAsFloat() > 0.6f, name);
+            assertTrue(m.get("share_below_400").getAsFloat() < 0.2f, name);
+        }
+    }
+
+    @Test
+    void ownWeaponSoundsAreHeadLockedNotPositional() throws IOException {
+        for (String file : new String[]{"gun/PgReloadManager.java", "gun/PgAttachmentService.java"}) {
+            String src = Files.readString(JAVA.resolve(file));
+            assertFalse(src.contains("level().playSound("), file + " 的武器動作音效要走 WeaponActionAudio");
+            assertTrue(src.contains("WeaponActionAudio.play("), file);
+        }
+        for (String file : new String[]{"ui/ClientGunAnim.java", "ui/ClientGunHudAndAds.java", "ui/ClientMeleeAnim.java"}) {
+            String src = Files.readString(JAVA.resolve(file));
+            assertFalse(src.contains("player.playSound("), file);
+            assertTrue(src.contains("playOwnWeaponSound("), file);
+        }
+        String audio = Files.readString(JAVA.resolve("client/ClientSpatialAudio.java"));
+        assertTrue(audio.contains("SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true"), "相對聽者、原點、不衰減");
+        String server = Files.readString(JAVA.resolve("gun/WeaponActionAudio.java"));
+        assertTrue(server.contains("playSound(owner,"), "有方位的版本不送給本人，避免重複");
+    }
+}

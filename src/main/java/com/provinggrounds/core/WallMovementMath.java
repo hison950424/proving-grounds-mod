@@ -35,7 +35,8 @@ public final class WallMovementMath {
     public static final double MIN_WALL_SLIDE_HEIGHT = 3.45;
 
     /** [AT-02] 牆頂上方淨空四段門檻（格）。 */
-    public static final double CLEARANCE_PEEK   = 0.50;
+    // 抓緣／落腳至少要有趴得進去的高度；僅 0.5 格的夾縫一律不能抓（否則可沿夾縫分段爬上高牆）
+    public static final double CLEARANCE_PEEK   = 1.00;
     public static final double CLEARANCE_PRONE  = 1.00;
     public static final double CLEARANCE_CROUCH = 1.50;
     public static final double CLEARANCE_STAND  = 2.00;
@@ -93,12 +94,16 @@ public final class WallMovementMath {
     public static final double WALL_JUMP_SKIM_MAX_DOT = Math.sin(Math.toRadians(12.0));
     public static final int WALL_INPUT_STABILITY_TICKS = 3;
     public static final int WALL_JUMP_ANIM_TICKS = 8;
+    /** 正向蹬牆判定：視角朝牆內餘弦 >= 0.5（與牆面法線夾角 <= 60°）。 */
+    public static final double WALL_JUMP_FORWARD_MIN_FACING = 0.5;
+    public static final double WALL_CONTACT_HEAD_ON_SCALE = 0.55;
+    public static final double WALL_CONTACT_GRAZING_SCALE = 0.90;
     /** v0.52.14：同一面／夾角 <= 60° 牆體連續蹬牆跳線性衰減上限（1.0 -> 0.75 -> 0.55，最多 3 次）。 */
     public static final int WALL_JUMP_MAX_CHAIN = 3;
     public static final double[] WALL_JUMP_DECAY_SCALES = { 1.0, 0.75, 0.55 };
     public static final double WALL_JUMP_CHAIN_RESET_DOT = Math.cos(Math.toRadians(60.0));
     /** v0.52.14：大逃殺模式 > 1.55m 高牆優先進入「貼牆 → 窺探 → W+Space 翻越」分階段流程（<= 1.55m 維持流暢直接跨越）。 */
-    public static final double BR_HIGH_WALL_PEEK_FIRST_MIN_HEIGHT = 1.55;
+    public static final double HIGH_WALL_PEEK_FIRST_MIN_HEIGHT = 1.55;
     public static final double WALL_JUMP_INITIAL_VY = solveInitialVyForHeight(WALL_JUMP_TARGET_HEIGHT, TACTICAL_EXTRA_GRAVITY);
     public static final double WALL_JUMP_FLAT_AIR_TICKS = simulateFlatAirTicks(WALL_JUMP_INITIAL_VY, TACTICAL_EXTRA_GRAVITY);
     public static final double WALL_JUMP_HORIZ_SPEED = WALL_JUMP_TARGET_DISTANCE / WALL_JUMP_FLAT_AIR_TICKS;
@@ -140,14 +145,44 @@ public final class WallMovementMath {
 
     private WallMovementMath() {}
 
-    /** v0.52.14：第 1 下起跳（仍按住地面起跳的空白鍵）嚴禁觸發貼牆滑行；必須先處於滯空狀態並重新按下／按住跳躍鍵。 */
-    public static boolean canAttemptAirborneWallSlide(boolean onGround, boolean jumpDown, boolean jumpHeldFromGroundTakeoff) {
-        return !onGround && jumpDown && !jumpHeldFromGroundTakeoff;
+    /** 滯空中按下跳躍後，即使稍早放開仍可抓牆的緩衝 tick 數。 */
+    public static final int AIR_JUMP_BUFFER_TICKS = 5;
+
+    /**
+     * 貼牆／牆緣的起手式：只認「滯空中的跳躍上升沿」。
+     * 地面按住空白鍵起跳、落地連跳都不會武裝；必須在空中放開後再按一次（第二次跳躍鍵）。
+     * 武裝後在按住期間（或按下後 {@link #AIR_JUMP_BUFFER_TICKS} tick 內）持續嘗試抓牆。
+     */
+    public static final class AirJumpPress {
+        private boolean wasDown;
+        private boolean armed;
+        private int ticks;
+
+        public boolean step(boolean onGround, boolean jumpDown) {
+            boolean edge = jumpDown && !wasDown;
+            wasDown = jumpDown;
+            if (onGround) {
+                armed = false;
+                return false;
+            }
+            if (edge) {
+                armed = true;
+                ticks = 0;
+            } else if (armed) {
+                ticks++;
+                if (!jumpDown && ticks > AIR_JUMP_BUFFER_TICKS) armed = false;
+            }
+            return armed;
+        }
+
+        public void consume() {
+            armed = false;
+        }
     }
 
-    /** v0.52.14：大逃殺面對 2 格以上（> 1.55m）高牆時採分階段身法，<= 1.55m 低矮障礙維持流暢直接起跳翻越。 */
-    public static boolean shouldStagePeekFirstForBrWall(boolean brMatchClimb, double wallHeight) {
-        return brMatchClimb && wallHeight > BR_HIGH_WALL_PEEK_FIRST_MIN_HEIGHT;
+    /** 大廳與大逃殺共用：允許攀爬時，> 1.55m 的牆一律先「牆緣窺探」，再按一次跳躍才翻上去；低矮障礙直接跨翻。 */
+    public static boolean shouldStagePeekFirst(boolean climbAllowed, double wallHeight) {
+        return climbAllowed && wallHeight > HIGH_WALL_PEEK_FIRST_MIN_HEIGHT;
     }
 
     /**
@@ -314,7 +349,8 @@ public final class WallMovementMath {
     /**
      * [AT-04] / [AY-04] 依「玩家當前 180° 廣角視角朝向 (LookYaw)」與全方向鍵輸入計算蹬牆跳水平速度向量 (blocks/tick)：
      * - 朝牆外／斜後方移動：直接依目標單位向量 × WALL_JUMP_HORIZ_SPEED 彈射。
-     * - 視角朝牆內或極度貼近牆面斜前方：進行無損牆面外切線投影（完整保留 2.5 格切線距離）＋離牆外法線 +0.04 blocks/tick 防摩擦偏移。
+     * - 正向蹬牆（只按 W、視角與牆面法線夾角 <= 60°）：保留向前越障方向，依撞牆角度做接觸減速（正面 0.55x → 60° 0.90x 之間），不往左右彈飛。
+     * - 其餘朝牆內（斜掠、帶 A/D）：進行無損牆面外切線投影（完整保留 3.5 格切線距離）＋離牆外法線 +0.04 blocks/tick 防摩擦偏移。
      */
     public static HorizontalDir resolveWallJumpVelocity(float lookYaw, float strafe, float fwd,
                                                         double wallOutwardX, double wallOutwardZ) {
@@ -335,6 +371,10 @@ public final class WallMovementMath {
         if (dotOut >= WALL_JUMP_SKIM_MAX_DOT) {
             return new HorizontalDir(dx * WALL_JUMP_HORIZ_SPEED, dz * WALL_JUMP_HORIZ_SPEED);
         }
+        if (fwd > 0.0f && Math.abs(strafe) < 1.0e-4f && -dotOut >= WALL_JUMP_FORWARD_MIN_FACING) {
+            double speed = WALL_JUMP_HORIZ_SPEED * wallContactSpeedScale(-dotOut);
+            return new HorizontalDir(dx * speed, dz * speed);
+        }
 
         double tx = dx - dotOut * nx;
         double tz = dz - dotOut * nz;
@@ -347,6 +387,163 @@ public final class WallMovementMath {
         return new HorizontalDir(
             ux * WALL_JUMP_HORIZ_SPEED + nx * WALL_JUMP_SKIM_NORMAL_SPEED,
             uz * WALL_JUMP_HORIZ_SPEED + nz * WALL_JUMP_SKIM_NORMAL_SPEED);
+    }
+
+    /** 窺探中這一下按鍵要做什麼。 */
+    public enum PeekAction { HOLD, MANTLE, WALL_JUMP, DROP }
+
+    /**
+     * 窺探中只有「新按下的跳躍鍵」會改變狀態；單按方向鍵（含 S）一律抓著不放。
+     * 純跳＝鬆手下落；W＋跳＝翻越（視線轉到側邊時改為前向蹬牆跳）；S／A／D＋跳＝蹬牆跳。
+     */
+    public static PeekAction resolvePeekInput(boolean jumpPressed, boolean forward, boolean back,
+                                              boolean left, boolean right, boolean sideLook) {
+        if (!jumpPressed) return PeekAction.HOLD;
+        if (forward) return sideLook ? PeekAction.WALL_JUMP : PeekAction.MANTLE;
+        return back || left || right ? PeekAction.WALL_JUMP : PeekAction.DROP;
+    }
+
+    /** 累積高度上限：起跳地面到目標牆頂不得超過單次攀爬最大高度（中間的夾縫、半磚不能重新起算）。 */
+    public static boolean isWithinClimbReach(double ledgeTopY, double takeoffGroundY) {
+        return ledgeTopY - takeoffGroundY <= MAX_LEDGE_HEIGHT + 1.0e-4;
+    }
+
+    /**
+     * 翻越途中是否該「現在」就改成趴下／蹲下：目的地是低矮空間，且接下來 lookaheadTicks 內
+     * 站立碰撞箱會撞到東西（blockedAt 以攀爬進度 0..1 回答）。先縮小碰撞箱再滑進去，不會被擠出來。
+     */
+    public static boolean needsLowPoseNow(PostClimbPose pose, int tick, int stowTicks, int duration,
+                                          int lookaheadTicks, java.util.function.Predicate<Float> blockedAt) {
+        if (pose != PostClimbPose.PRONE && pose != PostClimbPose.CROUCH) return false;
+        for (int k = 0; k <= lookaheadTicks; k++) {
+            float frac = Math.max(0.0f, Math.min(1.0f, (tick + k - stowTicks) / (float) Math.max(1, duration)));
+            if (blockedAt.test(frac)) return true;
+        }
+        return false;
+    }
+
+    /** 方塊實際碰撞箱的真實頂面世界 Y；形狀為空（幽靈化等）時沿用 fallback。 */
+    public static double shapeTopY(int blockY, net.minecraft.world.phys.shapes.VoxelShape shape, double fallback) {
+        return shape.isEmpty() ? fallback : blockY + shape.max(net.minecraft.core.Direction.Axis.Y);
+    }
+
+    /** 窺探掛點腳底 Y：讓眼睛固定高出牆頂 eyeAbove（半磚、完整方塊一律相同）。 */
+    public static double peekFeetY(double ledgeTopY, double eyeAbove, double standingEyeHeight) {
+        return ledgeTopY + eyeAbove - standingEyeHeight;
+    }
+
+    /** 貼牆滑行碰到牆緣時是否一律停在窺探：玩家一律是（翻越與否自己決定）；AI 沒有後續按鍵，沿用淨空／牆高規則。 */
+    public static boolean slideLedgeAlwaysPeeks(boolean aiPlayer) {
+        return !aiPlayer;
+    }
+
+    /** 階梯落腳往牆內試探的距離：從低側翻上來要走得夠深，腳底才踩得到最高那一階。 */
+    public static final double[] STAIR_LANDING_FORWARD_STEPS = { 0.0, 0.12, 0.24, 0.36, 0.48 };
+    public static final double[] RAMP_LANDING_FORWARD_STEPS = { 0.0, 0.12, 0.24 };
+
+    /** 翻越階梯途中要暫時忽略碰撞的樓梯方塊：目標牆緣周圍一格內、且位於落腳平面下方（上一階、天花板不受影響）。 */
+    public static boolean isStairInsideClimbPath(int blockX, int blockY, int blockZ,
+                                                 int wallX, int wallZ, double landingY) {
+        return Math.abs(blockX - wallX) <= 1 && Math.abs(blockZ - wallZ) <= 1
+            && blockY < landingY - 0.05 && blockY > landingY - 4.0;
+    }
+
+    /** 伺服器補登記掛牆狀態時，進場瞬間容許的位置落差（客戶端封包早一刻、蹬牆跳速度快）。 */
+    public static final double HANG_ENTRY_TOLERANCE = 1.2;
+    /** 已經掛定在牆緣（要翻越）時容許的位置落差。 */
+    public static final double HANG_SETTLED_TOLERANCE = 0.3;
+
+    /**
+     * 伺服器沒有登記到窺探時，能否承認客戶端掛在這道牆緣：必須是從伺服器認可的貼牆滑行或蹬牆跳接上來，
+     * 且位置就在掛點附近。地面直接宣稱掛牆一律不認。
+     */
+    public static boolean canAdoptClientHang(boolean serverSliding, boolean serverWallJumping,
+                                             double dx, double dy, double dz, double tolerance) {
+        return (serverSliding || serverWallJumping) && dx * dx + dy * dy + dz * dz <= tolerance * tolerance;
+    }
+
+    /** 窺探鏡頭高度：不管從多高進入，進場後一律等於「掛點腳底＋站姿眼高」（＝牆頂＋固定偏移）。 */
+    public static double peekCameraY(double targetFeetY, double standingEyeHeight, double rawCameraY, double elapsedTicks) {
+        double f = Math.max(0.0, Math.min(1.0, elapsedTicks / PEEK_SETTLE_TICKS));
+        double ease = 1.0 - (1.0 - f) * (1.0 - f);
+        return rawCameraY + (targetFeetY + standingEyeHeight - rawCameraY) * ease;
+    }
+
+    /** 貼牆滑行允許跨過的凹槽高度：半格夾縫、半磚缺口仍算同一面牆（只影響滑行，不影響能否抓緣落腳）。 */
+    public static final double SLIDE_SURFACE_MAX_GAP = 0.55;
+
+    /**
+     * 把同一直行的實心區段併成牆面。
+     * @param spans 由低到高排列的 {底, 頂}
+     * @return 包含 seedY 的合併區段 {底, 頂}；seedY 不在任何區段內回傳 null
+     */
+    public static double[] mergeSlideSurface(java.util.List<double[]> spans, double seedY, double maxGap) {
+        double base = 0.0, top = 0.0;
+        boolean open = false;
+        for (double[] span : spans) {
+            if (open && span[0] - top <= maxGap + 1.0e-6) {
+                top = Math.max(top, span[1]);
+                continue;
+            }
+            if (open && seedY >= base - 1.0e-6 && seedY <= top + 1.0e-6) return new double[] { base, top };
+            base = span[0];
+            top = span[1];
+            open = true;
+        }
+        return open && seedY >= base - 1.0e-6 && seedY <= top + 1.0e-6 ? new double[] { base, top } : null;
+    }
+
+    /** 已經掛在牆緣上翻越時，牆高只用來挑動作長短，夾在合法範圍內，不再用起跳地面重新否決。 */
+    public static double peekMantleWallHeight(double exposedHeight) {
+        return Math.max(MIN_LEDGE_HEIGHT, Math.min(MAX_LEDGE_HEIGHT, exposedHeight));
+    }
+
+    /** 斜坡／階梯落腳：取腳底範圍內、不超過牆緣 0.6 格的最高實際表面；沒有更高的面就用牆緣頂。 */
+    public static double resolveRampLandingY(double ledgeTopY, double[] surfaceTops) {
+        double best = ledgeTopY;
+        for (double top : surfaceTops) {
+            if (top > best && top <= ledgeTopY + 0.6 + 1.0e-6) best = top;
+        }
+        return best;
+    }
+
+    /** 窺探中視線是否已轉向側邊（與面朝牆內的角度達 35°），此時前進＋跳＝前向蹬牆跳而不是翻越。 */
+    public static boolean isPeekSideLook(float lookYaw, float wallInwardYaw) {
+        return Math.abs(Mth.wrapDegrees(lookYaw - wallInwardYaw)) >= (float) WALL_JUMP_DEFLECT_MIN_DEG;
+    }
+
+    /**
+     * 窺探中的前向蹬牆跳：人掛在牆緣、正前方就是牆，不能套「正向越障」；
+     * 朝視線前方彈出，指向牆內的分量改為沿牆面切線，並帶一點離牆速度。
+     */
+    public static HorizontalDir resolvePeekWallJumpVelocity(float lookYaw, float strafe, float fwd,
+                                                            double wallOutwardX, double wallOutwardZ) {
+        double nLen = Math.hypot(wallOutwardX, wallOutwardZ);
+        double nx = nLen > 1.0e-6 ? wallOutwardX / nLen : 0.0;
+        double nz = nLen > 1.0e-6 ? wallOutwardZ / nLen : 1.0;
+        double rad = Math.toRadians(lookYaw);
+        double dx = strafe * Math.cos(rad) - fwd * Math.sin(rad);
+        double dz = fwd * Math.cos(rad) + strafe * Math.sin(rad);
+        double len = Math.hypot(dx, dz);
+        if (len < 1.0e-4) return new HorizontalDir(nx * WALL_JUMP_HORIZ_SPEED, nz * WALL_JUMP_HORIZ_SPEED);
+        dx /= len;
+        dz /= len;
+        double dotOut = dx * nx + dz * nz;
+        if (dotOut >= WALL_JUMP_SKIM_MAX_DOT) {
+            return new HorizontalDir(dx * WALL_JUMP_HORIZ_SPEED, dz * WALL_JUMP_HORIZ_SPEED);
+        }
+        double tx = dx - dotOut * nx;
+        double tz = dz - dotOut * nz;
+        double tLen = Math.hypot(tx, tz);
+        if (tLen < 1.0e-4) return new HorizontalDir(nx * WALL_JUMP_HORIZ_SPEED, nz * WALL_JUMP_HORIZ_SPEED);
+        return new HorizontalDir(tx / tLen * WALL_JUMP_HORIZ_SPEED + nx * WALL_JUMP_SKIM_NORMAL_SPEED,
+            tz / tLen * WALL_JUMP_HORIZ_SPEED + nz * WALL_JUMP_SKIM_NORMAL_SPEED);
+    }
+
+    /** 正向撞牆的接觸減速：facing 為視角朝牆內的餘弦值（1 = 正面撞牆）。 */
+    public static double wallContactSpeedScale(double facing) {
+        double u = Math.max(0.0, Math.min(1.0, (facing - WALL_JUMP_FORWARD_MIN_FACING) / (1.0 - WALL_JUMP_FORWARD_MIN_FACING)));
+        return WALL_CONTACT_GRAZING_SCALE + (WALL_CONTACT_HEAD_ON_SCALE - WALL_CONTACT_GRAZING_SCALE) * u;
     }
 
     /** 依 {@link #resolveWallJumpVelocity} 回傳正規化蹬牆跳水平單位方向。 */
@@ -367,6 +564,15 @@ public final class WallMovementMath {
      *   2. 被鎖定按鍵必須先真正放開後才能重新按下觸發；只接受全新上升沿（!wasDown && isDown）。
      *   3. 進入後前 3 ticks（150ms）內暫緩接收脫離／蹬牆跳指令，確保貼牆位置與相機穩定。
      */
+    /** 進入窺探時眼高貼到掛點的 tick 數（3 tick＝0.15 秒）。 */
+    public static final int PEEK_SETTLE_TICKS = 3;
+
+    /** Ease-Out 阻尼：起步快、貼近掛點時放慢。 */
+    public static double peekSettleFactor(int tick) {
+        double f = Math.max(0.0, Math.min(1.0, tick / (double) PEEK_SETTLE_TICKS));
+        return 1.0 - (1.0 - f) * (1.0 - f);
+    }
+
     public static final class WallInputGate {
         public static final int KEY_W     = 1;
         public static final int KEY_S     = 1 << 1;

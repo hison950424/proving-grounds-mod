@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 /**
  * 檔案: PgRenderStateKeys.java
  * 目的: MC 26.3 RenderState 實體橋接鍵（只在客戶端）：
- *   於 LivingEntityRenderer.extractRenderState 記錄實體 ID，供 ArmorHide / ItemInHandLayer / HumanoidArms / LivingRenderer Mixin 反查對應實體。
+ *   由 PgClientCompat 註冊的 render state modifier 記錄實體 ID，供 ArmorHide / ItemInHandLayer / HumanoidArms / LivingRenderer Mixin 反查對應實體。
  */
 public final class PgRenderStateKeys {
     public static final ContextKey<Integer> ENTITY_ID =

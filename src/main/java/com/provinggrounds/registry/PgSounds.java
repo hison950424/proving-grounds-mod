@@ -44,6 +44,9 @@ public final class PgSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_TACTICAL = reg("weapon.reload_tactical");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_EMPTY    = reg("weapon.reload_empty");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_COMPLETE = reg("weapon.reload_complete");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_EQUIP           = reg("weapon.equip");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_UNLOAD          = reg("weapon.unload");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_UNLOAD_MAG      = reg("weapon.unload_mag");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_IN          = reg("weapon.ads_in");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_OUT         = reg("weapon.ads_out");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_FIRE_MODE       = reg("weapon.fire_mode");

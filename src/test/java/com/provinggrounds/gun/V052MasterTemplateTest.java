@@ -100,7 +100,7 @@ class V052MasterTemplateTest {
         WeaponTransformHelper.FirstPersonDisplayTransform disp =
             WeaponTransformHelper.resolveDisplayTransform("glock_17");
         assertEquals(0.78f, disp.scaleX(), 1e-4f);
-        assertEquals(-4.8f / 16.0f, disp.transX(), 1e-4f);
+        assertEquals(-6.0f / 16.0f, disp.transX(), 1e-4f);
         assertEquals(3.92f / 16.0f, disp.transY(), 1e-4f);
         assertEquals(-3.8f / 16.0f, disp.transZ(), 1e-4f);
 
@@ -340,7 +340,7 @@ class V052MasterTemplateTest {
                 style + " grip Z must match tilted handle grip depth, actual=" + rightGrip.z);
         }
 
-        // 3. 空中反方向變向（夾角 > 90°）與側向轉向解除基礎速度上限，落地後自然衰減回正常跑速
+        // 3. 空中反方向變向（夾角 > 90°）與只能改變方向，水平速度不得超過起跳速度
         Vec3 movingSouth = new Vec3(0.0, 0.15, 0.28);
         assertTrue(AirStrafePhysics.isCounterStrafeInput(movingSouth, 0.0f, -1.0f, 0.0f), "S against +Z velocity (>90 deg) must trigger counter-strafe");
         assertTrue(AirStrafePhysics.isCounterStrafeInput(movingSouth, 0.0f, -0.5f, 1.0f), "A+S (>90 deg) must trigger counter-strafe");
@@ -349,21 +349,11 @@ class V052MasterTemplateTest {
         Vec3 v = new Vec3(0.0, 0.2, 0.28);
         float yaw = 0.0f;
         for (int t = 0; t < 12; t++) {
-            // 連續空中側向甩動（Air Strafe）突破起跳速度上限 0.28 * 1.05 = 0.294
             v = AirStrafePhysics.stepCounterStrafeAir(v, yaw, 0.0f, 1.0f, 0.28, true);
             yaw -= 12.0f;
+            assertTrue(Math.hypot(v.x, v.z) <= AirStrafePhysics.airSpeedCap(0.28) + 1e-9,
+                "Air strafe must never stack speed above takeoff, actual=" + Math.hypot(v.x, v.z));
         }
-        double airPeak = Math.hypot(v.x, v.z);
-        assertTrue(airPeak > 0.28 * AirStrafePhysics.STRAFE_CAP_MULT + 0.05,
-            "Air strafe overdrive must break base 1.05x takeoff cap, actual=" + airPeak);
-        assertTrue(airPeak <= AirStrafePhysics.MAX_OVERDRIVE_AIR_SPEED + 1e-6);
-
-        // 落地後摩擦力平滑衰減回正常跑速（BASE_AIR_RUN_SPEED）
-        Vec3 landed = new Vec3(v.x, 0.0, v.z);
-        for (int t = 0; t < 20; t++) {
-            landed = AirStrafePhysics.applyLandingFriction(landed, AirStrafePhysics.BASE_AIR_RUN_SPEED);
-        }
-        assertEquals(AirStrafePhysics.BASE_AIR_RUN_SPEED, Math.hypot(landed.x, landed.z), 0.01);
     }
 
     @Test
@@ -447,17 +437,17 @@ class V052MasterTemplateTest {
         Vector3f hipPos = hipMat.getTranslation(new Vector3f());
         Vector3f adsPos = adsMat.getTranslation(new Vector3f());
 
-        // 1. TACZ 級拉近抬高構圖（Z +0.20m -> -0.9575m、Y +0.07m -> -0.275m、X 落於 58~64% 黃金視窗區）與三分之二立體視角
+        // 1. TACZ 級拉近抬高構圖（Z +0.20m -> -0.9575m、Y +0.07m -> -0.275m、X 落於 55~60% 靠中央）與槍管微內傾
         double tanHalfHoriz = Math.tan(Math.toRadians(35.0)) * (16.0 / 9.0);
         double hipScreenXPct = 50.0 + 50.0 * (hipPos.x / (tanHalfHoriz * (-hipPos.z)));
-        assertTrue(hipScreenXPct >= 58.0 && hipScreenXPct <= 64.5,
-            "Hipfire gun must sit in centered TACZ golden window (58~64%), actual=" + hipScreenXPct);
+        assertTrue(hipScreenXPct >= 55.0 && hipScreenXPct <= 60.0,
+            "Hipfire gun must sit close to screen centre (55~60%), actual=" + hipScreenXPct);
         assertTrue(hipPos.z >= -1.00f && hipPos.z <= -0.92f, "Hipfire must sit +0.20m closer at ~-0.9575m, actual z=" + hipPos.z);
         assertTrue(hipPos.y >= -0.29f && hipPos.y <= -0.25f, "Hipfire must sit +0.07m higher at ~-0.275m, actual y=" + hipPos.y);
         Vector3f hipDir = WeaponTransformHelper.transformDirectionToHudCamera(hipMat);
         Vector3f hipUp = hipMat.transformDirection(new Vector3f(0, 1, 0), new Vector3f()).normalize();
-        assertTrue(hipDir.x < -0.20f && hipUp.x < -0.10f,
-            "Hipfire 3/4 view must turn Yaw +15 deg inward and Roll +8 deg, dir=" + hipDir + " up=" + hipUp);
+        assertTrue(hipDir.x < -0.002f && hipDir.x > -0.05f && hipUp.x < -0.10f,
+            "Hipfire must toe in only slightly toward the centre and keep Roll +8 deg, dir=" + hipDir + " up=" + hipUp);
 
         // 2. 開鏡 ADS 抬升對齊視線（-0.130m）並恢復 0° Yaw / 0° Roll 精準對準螢幕中心
         float dy = adsPos.y - hipPos.y;
@@ -516,11 +506,12 @@ class V052MasterTemplateTest {
         assertTrue(adsMainAxis.z < -0.75f && adsMainAxis.y > 0.10f,
             "Arm bone must reach forward-up from lower chest (-Z, +Y), actual=" + adsMainAxis);
 
-        // 5. 貼牆滑行：第一下地面起跳 (jumpHeldFromGroundTakeoff=true) 嚴禁觸發，必須於滯空重新按住／按下才觸發
-        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(true, true, false));
-        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, false, false));
-        assertFalse(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, true, true));
-        assertTrue(com.provinggrounds.ui.ClientWallClimb.shouldTriggerWallSlide(false, true, false));
+        // 5. 貼牆滑行：第一下地面起跳按住嚴禁觸發，必須於滯空放開後再按才觸發
+        var airPress = new com.provinggrounds.core.WallMovementMath.AirJumpPress();
+        assertFalse(airPress.step(true, true));
+        assertFalse(airPress.step(false, true));
+        assertFalse(airPress.step(false, false));
+        assertTrue(airPress.step(false, true));
 
         // 6. v0.52.14 黃金握持法則（0.125m 半徑補償）、投擲物可掐／不可掐雙色條、超時 0.5m 零水平速與大逃殺投擲物權重／拋繩梯
         assertEquals(0.25f, com.provinggrounds.ui.ClientGunAnim.VANILLA_ARM_WIDTH_M, 1e-6f);
@@ -560,8 +551,10 @@ class V052MasterTemplateTest {
         assertEquals(net.minecraft.sounds.SoundSource.PLAYERS, localInst.getSource());
 
         String fireServiceSrc = Files.readString(Path.of("src/main/java/com/provinggrounds/gun/PgWeaponFireService.java"));
-        assertTrue(fireServiceSrc.contains("S2CLocalGunshotAudioPacket") && fireServiceSrc.contains("level.playSound(sp,"),
-            "Server must split local shooter gunshot audio packet and exclude shooter sp from 3D world broadcast");
+        String gunInputSrc = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunInput.java"));
+        assertTrue(fireServiceSrc.contains("level.playSound(shooter instanceof ServerPlayer sp ? sp : null"),
+            "Server must exclude the shooter from the 3D world broadcast");
+        assertTrue(gunInputSrc.contains("playOwnGunshot(held, def)"), "開槍者本人的槍聲在扣扳機當下於本機播放");
     }
 
     @Test
@@ -620,8 +613,9 @@ class V052MasterTemplateTest {
         // (f) 第三人稱動作姿勢分類與角度特徵驗證
         var sprintPose = com.provinggrounds.core.TacticalThirdPersonPose.solvePose(
             com.provinggrounds.core.TacticalThirdPersonPose.PoseKind.SPRINT, true, 0f, 0f, 2.0f, 1.0f, 0f, 0f, 10f);
-        assertTrue(sprintPose.mainArmXRot() < -1.70f && sprintPose.mainArmYRot() < -0.60f,
-            "Sprint 3P pose must raise gun across chest upper-left");
+        assertTrue(sprintPose.mainArmXRot() > -1.45f && sprintPose.mainArmXRot() < -0.95f
+                && sprintPose.offArmYRot() > 0.45f,
+            "Sprint 3P pose must keep the two-hand hold level in front of the chest");
 
         var adsFlat = com.provinggrounds.core.TacticalThirdPersonPose.solvePose(
             com.provinggrounds.core.TacticalThirdPersonPose.PoseKind.ADS, true, 0f, 0f, 0f, 0f, 1.0f, 0f, 0f);
@@ -676,7 +670,7 @@ class V052MasterTemplateTest {
         assertTrue(p25 > 0.55f && (p50 - p25) > (p75 - p50) && (p75 - p50) > (1.0f - p75),
             "Ease-Out deltas must monotonically decelerate toward target");
 
-        // 2. 腰射向畫面中心靠攏 (-4.8/16 = -0.300m -> hipPos.x = +0.260m) 且 ADS 準星對齊螢幕中心
+        // 2. 腰射向畫面中心靠攏 (-6.0/16 = -0.375m -> hipPos.x = +0.185m) 且 ADS 準星對齊螢幕中心
         JsonObject glockJson = JsonParser.parseString(
             Files.readString(RES.resolve("data/provinggrounds/weapons/glock_17.json"))
         ).getAsJsonObject();
@@ -700,7 +694,7 @@ class V052MasterTemplateTest {
         Vector3f sprintPos = sprintMat.getTranslation(new Vector3f());
         Vector3f sprintDir = WeaponTransformHelper.transformDirectionToHudCamera(sprintMat);
 
-        assertEquals(0.260f, hipPos.x, 1e-4f, "Hipfire X from glock_17.json SSOT must equal +0.260m");
+        assertEquals(0.185f, hipPos.x, 1e-4f, "Hipfire X from glock_17.json SSOT must equal +0.185m");
         assertEquals(-0.275f, hipPos.y, 1e-4f, "Hipfire Y must sit +0.07m higher at -0.275m");
         assertEquals(-0.9575f, hipPos.z, 1e-4f, "Hipfire Z must sit +0.20m closer at -0.9575m");
         assertEquals(0.0f, adsPos.x, 1e-4f, "ADS X must lock dead-center on screen");

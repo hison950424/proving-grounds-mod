@@ -38,7 +38,7 @@
   },
   "weapon.glock19_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
-    "sounds": [{ "name": "provinggrounds:weapon/glock19_fire", "volume": 0.88 }]
+    "sounds": [{ "name": "provinggrounds:weapon/glock19_fire", "volume": 1.0 }]
   },
   "weapon.rifle_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.fire",
@@ -88,6 +88,18 @@
   "weapon.reload_complete": {
     "subtitle": "provinggrounds.subtitle.weapon.reload_complete",
     "sounds": [{ "name": "provinggrounds:weapon/reload_complete", "volume": 0.85 }]
+  },
+  "weapon.unload": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/unload", "volume": 0.9 }]
+  },
+  "weapon.unload_mag": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/unload_mag", "volume": 0.85 }]
+  },
+  "weapon.equip": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload_complete",
+    "sounds": [{ "name": "provinggrounds:weapon/equip", "volume": 0.85 }]
   },
   "weapon.ads_in": {
     "sounds": [{ "name": "provinggrounds:weapon/ads_in", "volume": 0.45 }]

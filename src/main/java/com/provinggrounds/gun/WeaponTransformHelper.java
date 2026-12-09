@@ -30,9 +30,12 @@ public final class WeaponTransformHelper {
     public static final float ARM_ANCHOR_Y = -0.52f;
     public static final float ARM_ANCHOR_Z = -0.72f;
 
+    /** 腰射槍管內傾角，與 generate_gun_models.py 的 GLOCK_WEAPON_REST 偏航一致。 */
+    public static final float HIP_TOE_IN_DEG = 0.42f;
+
     public static final FirstPersonDisplayTransform DEFAULT_GLOCK17 = new FirstPersonDisplayTransform(
         0.0f, 0.0f, 0.0f,
-        -4.8f / 16.0f, 3.92f / 16.0f, -3.8f / 16.0f,
+        -6.0f / 16.0f, 3.92f / 16.0f, -3.8f / 16.0f,
         0.78f, 0.78f, 0.78f
     );
 
@@ -309,31 +312,30 @@ public final class WeaponTransformHelper {
                 return;
             }
 
-            // 0. TACZ 級腰射三分之二立體視角（Yaw 15° 內偏、Roll 8° 側傾；ADS 時平滑歸零）、步伐 8 字晃動與中央沉穩跑步
+            // 0. 腰射姿態（槍管微內傾指向畫面中央、Roll 8° 側傾；ADS 時平滑歸零）、步伐 8 字晃動與中央沉穩跑步
             float adsStabilize = 1.0f - Mth.clamp(ads * 2.5f, 0.0f, 1.0f);
             float sprintMix = Mth.clamp(s.sprintBlend(), 0.0f, 1.0f) * adsStabilize * s.drawNonBlockingBlend();
             float cantBlend = Mth.clamp(s.cantedSmooth(), 0.0f, 1.0f);
             float hipViewMix = (1.0f - Mth.clamp(ads * 1.45f, 0.0f, 1.0f)) * (1.0f - sprintMix) * (1.0f - cantBlend);
             if (hipViewMix > 0.005f) {
-                t.rotateY(side * (15.0f * hipViewMix));
+                t.rotateY(side * (HIP_TOE_IN_DEG * hipViewMix));
                 t.rotateZ(side * (8.0f * hipViewMix));
             }
             float speedRatio = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f);
             if (sprintMix > 0.005f) {
+                // 戰術收槍快跑（備援路徑為 Low-Ready）：取消左右擺動，只隨步伐上下起伏與前後推進
                 float stride = s.movePhase() * 1.12f;
                 float dyn = Math.max(0.35f, speedRatio);
-                float swayX = Mth.sin(stride) * 0.024f * dyn * sprintMix;
                 float stepDropY = -Math.abs(Mth.sin(stride)) * 0.020f * dyn * sprintMix;
                 float pitchBounce = Math.abs(Mth.sin(stride)) * 2.2f * dyn * sprintMix;
-                float yawBounce = Mth.sin(stride) * 2.4f * dyn * sprintMix;
-                float rollBounce = Mth.sin(stride) * 3.0f * dyn * sprintMix;
-                t.translate(side * (-0.024f * sprintMix + swayX), -0.040f * sprintMix + stepDropY, -0.032f * sprintMix);
-                t.rotateY(side * (14.0f * sprintMix + yawBounce));
+                float pushZ = Mth.sin(stride * 2.0f) * 0.012f * dyn * sprintMix;
+                t.translate(side * (-0.024f * sprintMix), -0.040f * sprintMix + stepDropY, -0.032f * sprintMix + pushZ);
+                t.rotateY(side * (14.0f * sprintMix));
                 t.rotateX(-18.0f * sprintMix - pitchBounce);
-                t.rotateZ(side * (-4.5f * sprintMix + rollBounce));
+                t.rotateZ(side * (-4.5f * sprintMix));
             }
             if (speedRatio > 0.01f && adsStabilize > 0.005f) {
-                float walkAmp = speedRatio * adsStabilize * (1.0f - sprintMix * 0.72f);
+                float walkAmp = speedRatio * adsStabilize * (1.0f - sprintMix);
                 float swX = Mth.sin(s.movePhase()) * 0.013f * walkAmp;
                 float swY = Mth.sin(s.movePhase() * 2.0f) * 0.008f * walkAmp;
                 float swRoll = Mth.sin(s.movePhase()) * 1.6f * walkAmp;

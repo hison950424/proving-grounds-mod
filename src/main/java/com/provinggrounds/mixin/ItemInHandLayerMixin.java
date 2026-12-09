@@ -60,7 +60,9 @@ public abstract class ItemInHandLayerMixin<S extends ArmedEntityRenderState> {
     private void provinggrounds$hideWhileClimbing(S state, ItemStackRenderState item, ItemStack stack,
                                                   HumanoidArm arm, PoseStack poseStack, SubmitNodeCollector collector,
                                                   int light, CallbackInfo ci) {
-        if (PgRenderStateKeys.resolve(state) instanceof Player p && WallClimb.isHandsStowed(p)) {
+        // 收槍過半才從手上消失
+        if (PgRenderStateKeys.resolve(state) instanceof Player p
+                && com.provinggrounds.core.Hitbox.handsStowedForManeuver(p, 0.0f) && WallClimb.maneuverBlend(p, 0.0f) >= 0.5f) {
             ci.cancel();
         }
     }

@@ -131,6 +131,13 @@ public final class DiveLock {
             || cooling(p) || dashing(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p);
     }
 
+    /** 正在做身法（滑牆、窺探、攀爬、蹬牆跳、飛撲與其收尾）：武器收起。不含特殊道具預瞄。 */
+    public static boolean maneuvering(@Nullable Entity e) {
+        if (!(e instanceof Player p)) return false;
+        if (p.level().isClientSide() && !p.isLocalPlayer()) return false;
+        return locked(p) || WallClimb.isClimbing(p) || WallClimb.isJumpPushing(p) || cooling(p) || dashing(p);
+    }
+
     public static boolean fireLocked(@Nullable Entity e) {
         if (weaponsLocked(e)) return true;
         if (!(e instanceof Player p)) return false;

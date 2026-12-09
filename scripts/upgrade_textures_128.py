@@ -266,20 +266,6 @@ def draw_melee(kind: str):
     return c
 
 
-def draw_backpack(tier: int):
-    c = new_canvas()
-    base = {1: (92, 86, 68), 2: (56, 68, 86), 3: (42, 46, 54)}[tier]
-    trim = {1: (64, 58, 46), 2: (40, 50, 64), 3: (196, 162, 68)}[tier]
-    composite(c, sd_box(NX, NY, 0.0, -0.58, 0.20, 0.10, 0.04), (36, 38, 42), metal=0.2, weave=True)
-    composite(c, sd_box(NX, NY, 0.0, 0.02, 0.54, 0.58, 0.14), base, weave=True, metal=0.18, seed=110 + tier)
-    composite(c, sd_box(NX, NY, 0.0, 0.18, 0.44, 0.30, 0.09), trim, weave=True, metal=0.22, seed=115 + tier)
-    for my in (-0.28, -0.16, 0.06, 0.18):
-        composite(c, sd_box(NX, NY, 0.0, my, 0.36, 0.028, 0.01), (32, 36, 40), metal=0.2, weave=True)
-    for bx in (-0.22, 0.22):
-        composite(c, sd_box(NX, NY, bx, -0.02, 0.06, 0.09, 0.02), (168, 174, 184), metal=0.88)
-    return c
-
-
 def draw_shield(accent=(84, 178, 255), frame_rgb=(54, 60, 70)):
     c = new_canvas()
     composite(c, sd_box(NX, NY, 0.0, 0.02, 0.50, 0.72, 0.12), frame_rgb, metal=0.78, seed=120)
@@ -399,12 +385,6 @@ def render_item(stem: str):
         return draw_grenade(stem, acc)
     if stem in ("tactical_dagger", "karambit", "baseball_bat"):
         return draw_melee(stem)
-    if stem == "backpack_1":
-        return draw_backpack(1)
-    if stem == "backpack_2":
-        return draw_backpack(2)
-    if stem == "backpack_3":
-        return draw_backpack(3)
     if stem in ("flash_shield", "knockback_shield", "reflect_shield", "shield_bubble"):
         acc = {"flash_shield": (255, 240, 148), "knockback_shield": (238, 142, 52),
                "reflect_shield": (104, 212, 255), "shield_bubble": (82, 174, 246)}[stem]
@@ -423,7 +403,7 @@ def render_item(stem: str):
 
 
 def main() -> None:
-    skip_prefixes = ("glock_17", "pg_att_")
+    skip_prefixes = ("glock_17", "pg_att_", "backpack_")  # backpack: scripts/generate_backpack_models.py
     skip_exact = {"ammo_9mm", "shell_9mm"}
     upgraded = 0
     for png in sorted(TEX_DIR.glob("*.png")):

@@ -99,10 +99,12 @@ public final class Hitbox {
         ItemUseAnimation offUseAnim,
         boolean chuteOpen,
         float climbProgress,
-        int climbKind
+        int climbKind,
+        boolean diving,
+        float maneuverBlend
     ) {
         public static PoseInput fromPlayer(Player p, float pt, float bodyYawDeg, float headYawDeg, float headPitchDeg) {
-            boolean stowed = WallClimb.isHandsStowed(p, pt);
+            boolean stowed = handsStowedForManeuver(p, pt);
             boolean holdsGun = !stowed && GunCompat.holdsGun(p);
             float aim = holdsGun ? GunCompat.aimProgress(p) : 0.0f;
             ItemUseAnimation mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
@@ -127,9 +129,23 @@ public final class Hitbox {
                 offUse,
                 ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater(),
                 WallClimb.progress(p, pt),
-                WallClimb.kind(p)
+                WallClimb.kind(p),
+                isTacticalDiving(p),
+                WallClimb.maneuverBlend(p, pt)
             );
         }
+    }
+
+    /** 身法中武器已收起：攀爬類收槍完成，或持槍飛撲滯空。 */
+    public static boolean handsStowedForManeuver(Player p, float pt) {
+        return WallClimb.isHandsStowed(p, pt) || (isTacticalDiving(p) && GunCompat.holdsGun(p));
+    }
+
+    /** 是否正在戰術飛撲滯空（伺服器問 ProneManager，客戶端看同步名單）。 */
+    public static boolean isTacticalDiving(Player p) {
+        return p.level().isClientSide()
+            ? com.provinggrounds.client.ClientProneData.isDiving(p.getUUID())
+            : ProneManager.isMidairDiving(p);
     }
 
     /**
@@ -333,6 +349,22 @@ public final class Hitbox {
             }
         }
 
+        // 8b. 戰術飛撲滯空：身體打平、抬頭朝前，空手時雙臂前伸撲出去，雙腿併直後揚微張（持槍者維持前指瞄準手勢）
+        if (!in.inWater() && in.diving() && in.swimAmount() > 0.0001f && !in.chuteOpen()) {
+            float e = proneEase(in.swimAmount());
+            p.head.xRot = Mth.lerp(e, p.head.xRot, DIVE_HEAD_X);
+            p.rightLeg.xRot = Mth.lerp(e, p.rightLeg.xRot, 0.55f);
+            p.leftLeg.xRot  = Mth.lerp(e, p.leftLeg.xRot,  0.30f);
+            p.rightLeg.zRot = Mth.lerp(e, p.rightLeg.zRot,  0.24f);
+            p.leftLeg.zRot  = Mth.lerp(e, p.leftLeg.zRot,  -0.24f);
+            if (!in.holdsGun()) {
+                p.rightArm.xRot = Mth.lerp(e, p.rightArm.xRot, DIVE_ARM_X);
+                p.leftArm.xRot  = Mth.lerp(e, p.leftArm.xRot,  DIVE_ARM_X);
+                p.rightArm.zRot = Mth.lerp(e, p.rightArm.zRot,  0.18f);
+                p.leftArm.zRot  = Mth.lerp(e, p.leftArm.zRot,  -0.18f);
+            }
+        }
+
         // 9. 翻爬台階／牆面動畫（雙手往前伸→扣住→往下施力撐起＋雙腿交替提膝上踏，與 ProneAnimMixin／Hitbox 完全同步）
         if (!in.chuteOpen() && in.swimAmount() <= 0.0001f && in.climbProgress() > 0.0001f) {
             float t = Mth.clamp(in.climbProgress(), 0.0f, 1.0f);
@@ -366,19 +398,11 @@ public final class Hitbox {
             p.head.xRot = Mth.lerp(w, p.head.xRot, Mth.clamp(headPitchRad - 0.22f, -1.35f, 1.35f));
 
             if (in.climbKind() == WallClimb.KIND_PEEK) { // AT-01 窺探：雙手往前伸、撐在牆頂上
-                p.rightArm.xRot = PEEK_ARM_X;
-                p.leftArm.xRot  = PEEK_ARM_X;
-                p.rightArm.yRot = -0.10f;
-                p.leftArm.yRot  = 0.10f;
-                p.rightArm.zRot = 0.06f;
-                p.leftArm.zRot  = -0.06f;
+                fromGunHold(p, in.maneuverBlend(), PEEK_ARM_X, 0.10f, 0.06f);
+                setLegs(p, -0.28f, 0.14f, 12.0f, 0.0f); // 掛在牆緣：雙腿自然下垂、右膝微屈
             } else if (in.climbKind() == WallClimb.KIND_SLIDE) { // AT-03 貼牆滑行：雙手前伸高舉貼住牆面摩擦緩降
-                p.rightArm.xRot = SLIDE_ARM_X;
-                p.leftArm.xRot  = SLIDE_ARM_X;
-                p.rightArm.yRot = -0.14f;
-                p.leftArm.yRot  = 0.14f;
-                p.rightArm.zRot = 0.10f;
-                p.leftArm.zRot  = -0.10f;
+                fromGunHold(p, in.maneuverBlend(), SLIDE_ARM_X, 0.14f, 0.10f);
+                setLegs(p, -0.80f, 0.18f, 10.8f, -1.2f); // 貼牆滑行：右腳提膝踩牆煞車、左腳下垂
             } else if (in.climbKind() == WallClimb.KIND_WALL_JUMP) { // AT-04 蹬牆跳：統一 3 格標準雙手推牆收回姿勢
                 float pushX = Mth.lerp(smooth(t), PEEK_ARM_X, -0.35f);
                 p.rightArm.xRot = pushX;
@@ -410,6 +434,17 @@ public final class Hitbox {
         return p;
     }
 
+    /** 雙臂由持槍姿勢（weight 0）過渡到對稱的身法姿勢（weight 1）。 */
+    private static void fromGunHold(LimbPose p, float weight, float armX, float armY, float armZ) {
+        float w = smooth(weight);
+        p.rightArm.xRot = Mth.lerp(w, -1.40f, armX);
+        p.leftArm.xRot  = Mth.lerp(w, -1.40f, armX);
+        p.rightArm.yRot = Mth.lerp(w, -0.30f, -armY);
+        p.leftArm.yRot  = Mth.lerp(w,  0.80f,  armY);
+        p.rightArm.zRot = Mth.lerp(w, 0.0f,  armZ);
+        p.leftArm.zRot  = Mth.lerp(w, 0.0f, -armZ);
+    }
+
     // 翻爬手臂關鍵格（xRot：-π/2＝水平前伸、-π＝高舉、0＝垂下；已含身體前傾的補償）
     private static final float[] ARM_T      = { 0.00f, 0.30f, 0.45f, 0.80f, 1.00f };
     private static final float[] ARM_X      = { -1.20f, -2.35f, -2.05f, -0.55f, -0.30f };
@@ -418,6 +453,19 @@ public final class Hitbox {
     /** 窺探與貼牆滑行時雙臂往前伸撐住牆面／牆頂的角度。 */
     private static final float PEEK_ARM_X = -1.90f;
     private static final float SLIDE_ARM_X = -2.35f;
+    private static final float DIVE_ARM_X = -3.05f;
+    private static final float DIVE_HEAD_X = -1.35f;
+
+    private static void setLegs(LimbPose p, float rightX, float leftX, float rightY, float rightZ) {
+        p.rightLeg.xRot = rightX;
+        p.leftLeg.xRot = leftX;
+        p.rightLeg.yRot = 0.0f;
+        p.leftLeg.yRot = 0.0f;
+        p.rightLeg.y = rightY;
+        p.leftLeg.y = 12.0f;
+        p.rightLeg.z = rightZ;
+        p.leftLeg.z = 0.0f;
+    }
 
     private static float smooth(float v) {
         float c = Mth.clamp(v, 0.0f, 1.0f);

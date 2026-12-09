@@ -1,0 +1,22 @@
+package com.provinggrounds.mixin;
+
+import com.provinggrounds.gun.SprintLockout;
+import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+/**
+ * 檔案: LivingSprintLockMixin.java
+ * 目的: 開火後的禁跑期間，把 setSprinting(true) 改成 false（客戶端與伺服器端都生效）。
+ */
+@Mixin(LivingEntity.class)
+public abstract class LivingSprintLockMixin {
+
+    @ModifyVariable(method = "setSprinting", at = @At("HEAD"), argsOnly = true, remap = false, require = 1)
+    private boolean provinggrounds$blockSprintAfterShot(boolean sprinting) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (!sprinting) return false;
+        return SprintLockout.of(self.level().isClientSide()).filterSprint(true, self.getUUID(), self.tickCount);
+    }
+}

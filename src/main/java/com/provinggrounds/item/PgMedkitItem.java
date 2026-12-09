@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 /**
  * 檔案: PgMedkitItem.java
  * 目的: 原生戰術醫療用品（AI-2 / CAR / Surv12）：
+ *   - 滿血也能使用（照樣讀條、消耗，回血量超過上限的部分浪費）。
  *   - 單次消耗、無冷卻，支援單擊右鍵自動讀條（MultiPlayerGameModeMixin）與再按右鍵／切槽取消。
  *   - 數值對齊大逃殺規格：AI-2 (40t/+20HP/x4)、CAR (100t/+50HP/x2)、Surv12 (160t/+100HP/x1)。
  */
@@ -85,12 +86,6 @@ public final class PgMedkitItem extends Item {
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         if (player instanceof ServerPlayer sp && (DiveLock.weaponsLocked(sp) || WallClimb.isClimbing(sp))) {
-            return InteractionResult.FAIL;
-        }
-        if (player.getHealth() >= player.getMaxHealth() - 0.01f) {
-            if (player instanceof ServerPlayer sp) {
-                sp.sendSystemMessage(Component.literal("生命值已滿").withStyle(ChatFormatting.GREEN), true);
-            }
             return InteractionResult.FAIL;
         }
         player.startUsingItem(hand);

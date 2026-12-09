@@ -117,6 +117,11 @@ public final class BedrockGeoModel {
         });
     }
 
+    /** 清空模型快取（F3+T 熱重載）。 */
+    public static void clearCache() {
+        CACHE.clear();
+    }
+
     public static BedrockGeoModel parse(String json) {
         return parse(JsonParser.parseString(json).getAsJsonObject());
     }

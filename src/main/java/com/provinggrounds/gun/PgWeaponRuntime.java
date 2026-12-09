@@ -41,6 +41,15 @@ public final class PgWeaponRuntime {
         } else {
             SERVER_LAST_SHOOT_MS.put(shooter.getUUID(), now);
         }
+        interruptSprint(shooter);
+    }
+
+    /** 玩家擊發：立即解除衝刺，並重新開始禁跑計時（AI 假人的移動由 AI 自己控制，不套用）。 */
+    private static void interruptSprint(LivingEntity shooter) {
+        if (!(shooter instanceof net.minecraft.world.entity.player.Player)
+                || shooter instanceof com.provinggrounds.modes.br.ai.AiPlayer) return;
+        SprintLockout.of(shooter.level().isClientSide()).onShot(shooter.getUUID(), shooter.tickCount);
+        shooter.setSprinting(false);
     }
 
     public static boolean isShooting(@Nullable LivingEntity entity) {
@@ -76,7 +85,8 @@ public final class PgWeaponRuntime {
     public static void syncServerAdsWithSpeed(@Nullable ServerPlayer player, boolean aiming) {
         if (player == null) return;
         boolean valid = aiming && player.isAlive() && GunDataHelper.isNativeGun(player.getMainHandItem())
-            && !GunDataHelper.isReloading(player.getMainHandItem());
+            && !GunDataHelper.isReloading(player.getMainHandItem())
+            && !EquipLock.SERVER.isLocked(player.getUUID(), player.tickCount);
         setServerAdsState(player, valid);
         var attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
@@ -114,5 +124,6 @@ public final class PgWeaponRuntime {
         SERVER_LAST_SHOOT_MS.remove(id);
         SERVER_ADS_UNTIL_MS.remove(id);
         SERVER_ADS_PROGRESS.remove(id);
+        SprintLockout.SERVER.clear(id);
     }
 }

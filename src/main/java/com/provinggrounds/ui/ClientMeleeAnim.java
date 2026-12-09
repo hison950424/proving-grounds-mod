@@ -66,6 +66,11 @@ public final class ClientMeleeAnim {
 
     private ClientMeleeAnim() {}
 
+    /** 丟棄近戰動畫播放器，下次取用時重新載入（F3+T）。 */
+    public static void clearBedrockAnimator() {
+        meleeBedrockAnimator = null;
+    }
+
     /** 取得近戰通用 Bedrock 關鍵幀播放器（melee_base.animation.json）。 */
     @javax.annotation.Nullable
     public static BedrockKeyframeAnimator bedrockAnimator() {
@@ -106,7 +111,7 @@ public final class ClientMeleeAnim {
                 case DAGGER -> 1.25f;
                 case BASEBALL_BAT -> 0.85f;
             };
-            player.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.25f, pitch);
+            com.provinggrounds.client.ClientSpatialAudio.playOwnWeaponSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.25f, pitch);
         }
         lastSlot = slot;
         wasHoldingMelee = holdsMelee;

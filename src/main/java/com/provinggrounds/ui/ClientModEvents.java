@@ -143,7 +143,7 @@ public final class ClientModEvents {
                            int seed, ItemDisplayContext ctx) {
             if (!GunDataHelper.isNativeGun(stack)) return false;
             if (GunDataHelper.isReloading(stack)) {
-                if (!GunDataHelper.isEmptyReload(stack)) return false;
+                if (GunDataHelper.isUnloading(stack) || !GunDataHelper.isEmptyReload(stack)) return false;
                 int total = Math.max(1, GunDataHelper.getReloadTotalTicks(stack));
                 int rem = GunDataHelper.getReloadRemainingTicks(stack);
                 float progress = (total - rem) / (float) total;

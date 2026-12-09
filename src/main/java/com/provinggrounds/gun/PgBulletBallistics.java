@@ -1,6 +1,8 @@
 package com.provinggrounds.gun;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.block.RopeLadderBlock;
+import com.provinggrounds.block.RopeLadderDamage;
 import com.provinggrounds.core.BlockProtection;
 import com.provinggrounds.core.EvoShieldSystem;
 import com.provinggrounds.core.PgGlassHelper;
@@ -43,10 +45,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -80,6 +84,8 @@ public final class PgBulletBallistics {
         Vec3 vel;
         double traveled;
         int ticksAlive;
+        /** 這顆子彈已經扣過耐久的繩梯鉤爪，穿過多節也只算一次。 */
+        final Set<BlockPos> laddersHit = new HashSet<>();
 
         BulletTrack(ServerLevel level, UUID shooterId, WeaponDefinition def, Vec3 pos, Vec3 vel) {
             this.level = level;
@@ -235,10 +241,13 @@ public final class PgBulletBallistics {
             Vec3 stepEnd = stepStart.add(nextVel.scale(dt));
 
             // 1. 方塊射線（可擊碎穿透原生戰術玻璃與木柵欄）
-            BlockStepOutcome blockRes = traceBlocksThroughGlassAndFences(track.level, shooter, stepStart, stepEnd);
+            List<LadderContact> ladders = new ArrayList<>();
+            BlockStepOutcome blockRes = traceBlocksThroughGlassAndFences(track.level, shooter, stepStart, stepEnd, ladders);
 
             // 2. 實體碰撞（取最早進入點，且必須比實心牆早）
             EntityHitResult entityHit = findClosestLivingHit(track.level, shooter, stepStart, blockRes.stopPos);
+            // 繩梯受擊：只算子彈在打中人之前碰到的部分（射中梯子上的人不會連梯子一起扣）
+            damageLadders(track, shooter, ladders, entityHit != null ? entityHit.distSqr : Double.MAX_VALUE, stepStart);
             if (entityHit != null) {
                 track.traveled += stepStart.distanceTo(entityHit.hitPos);
                 applyEntityHit(track, shooter, entityHit.target, entityHit.hitPos);
@@ -273,8 +282,21 @@ public final class PgBulletBallistics {
 
     private record BlockStepOutcome(boolean hitSolidWall, Vec3 stopPos, @Nullable Direction hitFace) {}
 
+    private record LadderContact(BlockPos pos, Vec3 hitPos) {}
+
+    private static void damageLadders(BulletTrack track, @Nullable LivingEntity shooter, List<LadderContact> contacts,
+                                      double beforeDistSqr, Vec3 start) {
+        for (LadderContact c : contacts) {
+            if (start.distanceToSqr(c.hitPos) >= beforeDistSqr) continue;
+            BlockPos anchor = RopeLadderBlock.findAnchor(track.level, c.pos);
+            if (anchor != null && track.laddersHit.add(anchor)) {
+                RopeLadderBlock.damageAnchor(track.level, anchor, RopeLadderDamage.BULLET_DAMAGE, shooter);
+            }
+        }
+    }
+
     private static BlockStepOutcome traceBlocksThroughGlassAndFences(ServerLevel level, @Nullable LivingEntity shooter,
-                                                                      Vec3 start, Vec3 end) {
+                                                                      Vec3 start, Vec3 end, List<LadderContact> ladders) {
         Vec3 cursor = start;
         Vec3 dir = end.subtract(start);
         double len = dir.length();
@@ -302,9 +324,9 @@ public final class PgBulletBallistics {
                 if (cursor.distanceToSqr(start) >= len * len) return new BlockStepOutcome(false, end, null);
                 continue;
             }
-            if (bs.getBlock() instanceof com.provinggrounds.block.RopeLadderBlock) {
-                if (bs.getValue(com.provinggrounds.block.RopeLadderBlock.ANCHOR)) {
-                    com.provinggrounds.block.RopeLadderBlock.damageAnchor(level, bp, 1, shooter);
+            if (bs.getBlock() instanceof RopeLadderBlock) {
+                ladders.add(new LadderContact(bp.immutable(), hit.getLocation()));
+                if (bs.getValue(RopeLadderBlock.ANCHOR)) { // 鉤爪擋子彈，垂掛段打得中但會穿過
                     return new BlockStepOutcome(true, hit.getLocation(), hit.getDirection());
                 }
                 cursor = hit.getLocation().add(unit.scale(0.08));

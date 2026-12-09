@@ -142,6 +142,8 @@ public final class PgClientCompat {
             }
         });
         event.registerEntityModifier(LIVING_RENDERER_TOKEN, (entity, state) -> {
+            // 一定要在這裡寫：NeoForge 在 extractRenderState 之後會清空 RenderData，寫得太早查不到實體
+            PgRenderStateKeys.attach(entity, state);
             if ((entity instanceof Villager || entity instanceof BoomMelonEntity)
                     && entity.hasEffect(SpecialRegistry.BIG_HEAD)) {
                 state.setRenderData(BIG_HEAD_KEY, Boolean.TRUE);

@@ -118,7 +118,7 @@
 
 ## 5. 專屬音效事件表與來源授權清冊（`assets/provinggrounds/sounds.json`）
 
-> 所有音效均已移除原版 Minecraft `"type": "event"` 回退占位，全面採用 **單聲道（Mono）、44100 Hz Ogg Vorbis** 自訂音檔；可透過 `scripts/generate_audio_assets.py` 重建。
+> 所有音效均已移除原版 Minecraft `"type": "event"` 回退占位，全面採用 **單聲道（Mono）、44100 Hz Ogg Vorbis** 自訂音檔；可透過 `scripts/generate_audio_assets.py` 重建（Glock 17 的開火與操作音效在 `scripts/glock_acoustics.py`，用 `py scripts/generate_audio_assets.py --glock-only` 重建，需 `tools/bin/ffmpeg.exe`）。
 
 | SoundEvent ID | 來源與授權類型 | 實裝 OGG 檔案路徑（Mono 44.1kHz） |
 |---|---|---|

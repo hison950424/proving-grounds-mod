@@ -10,6 +10,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * 檔案: S2CLocalGunshotAudioPacket.java
+ * 備註: 本人槍聲已改由客戶端扣扳機當下播放，伺服器不再送出此封包（保留註冊以免改動協議版本）。
  * 目的: 雙軌音效分離 — 開槍者本人專用第一人稱非空間衰減槍聲（Attenuation.NONE + relative=true），
  *       徹底消除高速移動／橫移／跳躍時 OpenAL 左右聲道偏移與音量衰減飄移。
  */

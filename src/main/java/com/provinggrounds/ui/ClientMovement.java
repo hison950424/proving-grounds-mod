@@ -7,12 +7,16 @@ import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.Footsteps;
+import com.provinggrounds.core.MoveInputMath;
+import com.provinggrounds.gun.SprintLockout;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.QuietWalkPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -25,6 +29,7 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
  * 檔案: ClientMovement.java
  * 目的: 移動方式（只在客戶端）：
  *   - 自動奔跑：按方向鍵往前走就自動奔跑（伺服器設定 auto_sprint）。開槍、瞄準、使用物品、蹲下、靜走、趴下、倒地時不自動奔跑。
+ *   - 開槍會立即中斷奔跑，之後 0.75 秒內不能跑（SprintLockout）。
  *   - 靜走：按住「靜走」鍵（預設 Shift）慢慢走（速度 quiet_walk_speed），腳步聲比較小；開始／停止時告訴伺服器。
  *   - 蹲下用原版的「潛行」鍵（預設改成 Ctrl，ClientKeyDefaults 第一次開遊戲時套用）。原版「疾跑」鍵不再需要（不綁定）。
  *   按鍵都可以在 選項 → 控制 → 按鍵設定 修改。
@@ -36,6 +41,7 @@ public final class ClientMovement {
         InputConstants.Type.KEYBOARD, InputConstants.KEY_LSHIFT, PgClientCompat.KEY_CATEGORY);
 
     private static boolean sentQuiet;
+    private static boolean wasSlow;
 
     private ClientMovement() {}
 
@@ -85,9 +91,23 @@ public final class ClientMovement {
             // 還沒連上伺服器：用預設值
         }
         Vec2 mv = in.getMoveVector();
-        if (Footsteps.localQuiet) {
-            PgClientCompat.setMoveVector(in, mv.x * (float) quietSpeed, mv.y * (float) quietSpeed);
+        boolean crouching = in.keyPresses.shift() && !p.getAbilities().flying && !p.isPassenger() && !p.isInWater();
+        boolean slow = Footsteps.localQuiet || crouching;
+        if (!slow) wasSlow = false;
+        if (slow) {
+            float speed = Footsteps.localQuiet ? (float) quietSpeed : 1.0f;
+            float[] eq = MoveInputMath.equalSpeedInput(mv.x, mv.y, speed);
+            PgClientCompat.setMoveVector(in, eq[0], eq[1]);
             if (p.isSprinting()) p.setSprinting(false);
+            if (!wasSlow && p.onGround()) {
+                // 剛切入慢走：立即丟掉先前奔跑的殘留速度
+                double sneak = crouching ? p.getAttributeValue(Attributes.SNEAKING_SPEED) : 1.0;
+                double limit = MoveInputMath.steadySpeedLimit(speed * sneak, p.getAttributeValue(Attributes.MOVEMENT_SPEED));
+                Vec3 v = p.getDeltaMovement();
+                double[] h = MoveInputMath.clampHorizontal(v.x, v.z, limit);
+                p.setDeltaMovement(h[0], v.y, h[1]);
+                wasSlow = true;
+            }
             return;
         }
         // 奔跑時開鏡強制切換回走路模式
@@ -103,6 +123,7 @@ public final class ClientMovement {
         if (p.isUsingItem() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) return false;
         if (mc.options.keyAttack.isDown() || mc.options.keyUse.isDown()) return false; // 開槍、使用物品時不跑
         if (PgClientGunOps.recentlyShot() || PgClientGunOps.aiming()) return false; // 剛開槍或開鏡時不跑
+        if (SprintLockout.CLIENT.isLocked(p.getUUID(), p.tickCount)) return false; // 開火後 0.75 秒禁跑
         if (ClientProneData.isProne(p.getUUID())) return false;
         int self = ClientBRState.get().selfState();
         if (self == ClientBRState.SELF_DOWNED) return false;
