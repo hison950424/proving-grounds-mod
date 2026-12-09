@@ -1234,18 +1234,25 @@ public final class ClientGunAnim {
 
         // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊
         BedrockKeyframeAnimator.BonePose weaponPose = finalPoses.get("weapon_anchor");
+        // 腰射彈道飄移的槍身跟隨（彈道 100%、槍身 40%＋側傾）：整把槍連雙手繞相機原點（眼睛）轉，
+        // 側傾繞槍管軸，滑套等子骨骼自然沿偏轉後的槍軸運動
+        Matrix4f sprayMat = new Matrix4f();
         if (weaponPose != null) {
             Matrix4f camGunRoot = camSpaceRoot(weaponPose, side);
-            WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, camGunRoot);
             if (!previewing) {
                 // 彈道不跟著畫面後座：扣掉開火動畫再算槍口線（腰射散射由伺服器 RecoilAccumulation 決定）
+                // 這裡是未含飄移的基準槍管線；飄移由伺服器（權威）依同一套狀態機轉上去
                 Matrix4f ballisticRoot = aimBase != null ? camSpaceRoot(aimBase, side) : camGunRoot;
                 var socket = sockets.muzzlePos();
                 muzzleCamPos = ballisticRoot.transformPosition(new Vector3f(socket.x() * side, socket.y(), socket.z()));
                 muzzleCamDir = ballisticRoot.transformDirection(new Vector3f(0.0f, 0.0f, -1.0f));
                 muzzleFrameMs = System.currentTimeMillis();
+                sprayMat = sprayFollowMatrix(player, stack, dtSec, ads, reloading, muzzleCamPos, muzzleCamDir);
             }
+            WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, new Matrix4f(sprayMat).mul(camGunRoot));
         }
+        pose.pushPose();
+        pose.mulPose(sprayMat);
         // 抬槍／切槍軌道還在播：開火與開鏡維持鎖定
         drawClipPlaying = !previewing && drawStillPlaying(animPlayer);
         drawFrameMs = System.currentTimeMillis();
@@ -1269,6 +1276,33 @@ public final class ClientGunAnim {
             // 彈匣類配件綁 magazine 骨骼：換彈拔匣／插匣時跟著彈匣走
             () -> submitMountedAttachmentOverlays(stack, weaponId, player, pose, collector, handLight, disp, true)
         );
+        pose.popPose();
+    }
+
+    /**
+     * 腰射彈道飄移的第一人稱跟隨矩陣（相機空間）：rotateY(-yaw)·rotateX(pitch)（與伺服器 SprayPattern.rotateInView 同一套轉法），
+     * 再繞槍管軸側傾。角度已是 40% 且經限速；開鏡、換彈、收槍時權重為 0，阻尼回正。
+     */
+    private static Matrix4f sprayFollowMatrix(LocalPlayer player, ItemStack stack, float dtSec, float ads, boolean reloading,
+                                              Vector3f muzzlePos, Vector3f muzzleDir) {
+        WeaponDefinition def = GunDataHelper.resolveWeapon(stack);
+        if (def == null) return new Matrix4f();
+        float hipMix = (reloading || isHolstering()) ? 0.0f : 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
+        com.provinggrounds.client.anim.SprayView.Pose sp = com.provinggrounds.client.anim.SprayView.LOCAL.update(
+            ClientGunInput.sprayKey(player, def), stack.get(com.provinggrounds.registry.PgDataComponents.SPRAY_STATE.get()),
+            player.level().getGameTime(), System.currentTimeMillis(), dtSec,
+            def.ballisticsProfile().spray(), def.fireIntervalMs(), hipMix);
+        Matrix4f m = new Matrix4f()
+            .rotateY((float) Math.toRadians(-sp.yawDeg()))
+            .rotateX((float) Math.toRadians(sp.pitchDeg()));
+        if (Math.abs(sp.rollDeg()) > 1.0e-4f && muzzleDir.lengthSquared() > 1.0e-8f) {
+            // 繞槍管軸（指向前方 -Z）正角度＝槍頂往右傾
+            Vector3f axis = new Vector3f(muzzleDir).normalize();
+            m.translate(muzzlePos)
+                .rotate((float) Math.toRadians(sp.rollDeg()), axis)
+                .translate(-muzzlePos.x, -muzzlePos.y, -muzzlePos.z);
+        }
+        return m;
     }
 
     /** Bedrock 骨骼姿勢（px、度，右手座標）→ HUD 相機空間矩陣。 */

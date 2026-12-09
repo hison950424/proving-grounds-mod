@@ -6,6 +6,7 @@ import com.provinggrounds.core.PendingWheelSwitchManager;
 import com.provinggrounds.core.ProneManager;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.modes.arena.ArenaManager;
+import com.provinggrounds.registry.PgDataComponents;
 import com.provinggrounds.registry.PgSounds;
 import com.provinggrounds.special.ActionLock;
 import net.minecraft.ChatFormatting;
@@ -63,6 +64,17 @@ public final class PgWeaponFireService {
         // 開鏡：彈道緊貼螢幕中心。腰射：取槍管實際指向，不吸附到畫面中心。
         // 起點若隔著方塊（貼牆時槍口穿牆）退回眼睛
         MuzzleLine line = ads ? MuzzleLine.alongView(aimYaw, aimPitch) : muzzle.sanitized(aimYaw, aimPitch);
+        long tick = shooter.level().getGameTime();
+        if (!ads) {
+            // 腰射彈道：垂直封頂＋左右定點飄移（伺服器權威；客戶端用同一套狀態機預測槍身 40% 跟隨）
+            // 整條槍管線繞眼睛轉，與第一人稱槍身繞相機原點轉的方式一致
+            SprayPattern.Shot spray = SprayPattern.fire(held.get(PgDataComponents.SPRAY_STATE.get()), tick,
+                def.ballisticsProfile().spray(), def.fireIntervalMs());
+            held.set(PgDataComponents.SPRAY_STATE.get(), spray.next());
+            line = new MuzzleLine(
+                SprayPattern.rotateInView(line.offset(), aimYaw, aimPitch, spray.pitch(), spray.yaw()),
+                SprayPattern.rotateInView(line.dir(), aimYaw, aimPitch, spray.pitch(), spray.yaw()).normalize());
+        }
         Vec3 eye = shooter.getEyePosition();
         Vec3 origin = eye.add(line.offset());
         if (shooter.level().clip(new ClipContext(eye, origin, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter))
@@ -70,7 +82,6 @@ public final class PgWeaponFireService {
             origin = eye;
         }
         // 散射用擊發前的累積值算；之後這一發才記進累積（開鏡開火也累積，但開鏡散射不吃它）
-        long tick = shooter.level().getGameTime();
         double spreadDeg = currentSpreadDeg(shooter, held, def, ads);
         if (!ads) {
             spreadDeg = RecoilAccumulation.hipSpreadDeg(def, statsOf(held, def), spreadDeg,

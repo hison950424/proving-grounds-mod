@@ -172,8 +172,27 @@ public final class ClientGunInput {
         // 腰射擊發瞬間施加後座彈簧脈衝，並記下送出的槍管方向；伺服器回傳實際彈道後再補朝偏移方向的脈衝（只動畫面）
         // 空槍扣扳機沒有火藥反作用力，不施加
         boolean live = GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0;
-        com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotSent(System.currentTimeMillis(), pkt.muzzle().dir(), ads || !live);
+        net.minecraft.world.phys.Vec3 sentDir = pkt.muzzle().dir();
+        if (!ads && live) {
+            // 腰射彈道飄移：用與伺服器相同的狀態機預測這一發（槍身 40% 跟隨由 SprayView 每幀算）；
+            // 彈簧脈衝的「實際偏移」比對改用飄移後的方向，避免把飄移量再當成散布重複震一次
+            ItemStack held = player.getMainHandItem();
+            WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+            if (def != null) {
+                com.provinggrounds.gun.SprayPattern.Shot shot = com.provinggrounds.client.anim.SprayView.LOCAL.onShotSent(
+                    sprayKey(player, def), held.get(com.provinggrounds.registry.PgDataComponents.SPRAY_STATE.get()),
+                    player.level().getGameTime(), System.currentTimeMillis(),
+                    def.ballisticsProfile().spray(), def.fireIntervalMs());
+                sentDir = com.provinggrounds.gun.SprayPattern.rotateInView(sentDir, pkt.yaw(), pkt.pitch(), shot.pitch(), shot.yaw());
+            }
+        }
+        com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotSent(System.currentTimeMillis(), sentDir, ads || !live);
         return pkt;
+    }
+
+    /** 彈道飄移預測的槍識別：快捷欄格位＋槍 id（換槍立即改用該槍的伺服器狀態）。 */
+    public static String sprayKey(Player player, WeaponDefinition def) {
+        return player.getInventory().getSelectedSlot() + ":" + def.id();
     }
 
     /** 本人槍聲：每發建立獨立的音效實例，不等伺服器回應；音高與音量微幅隨機。 */

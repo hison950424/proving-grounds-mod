@@ -263,6 +263,34 @@ public final class PgDataComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<RecoilHeat>> RECOIL_HEAT =
         COMPONENTS.registerComponentType("recoil_heat", b -> b.persistent(RecoilHeat.CODEC).networkSynchronized(RecoilHeat.STREAM_CODEC));
 
+    /** 腰射彈道飄移狀態（垂直封頂＋左右定點飄移），見 gun/SprayPattern；伺服器權威寫入，客戶端預測。 */
+    public static final Codec<com.provinggrounds.gun.SprayPattern.State> SPRAY_STATE_CODEC = RecordCodecBuilder.create(inst -> inst.group(
+        Codec.FLOAT.fieldOf("pitch").forGetter(com.provinggrounds.gun.SprayPattern.State::pitch),
+        Codec.FLOAT.fieldOf("yaw").forGetter(com.provinggrounds.gun.SprayPattern.State::yaw),
+        Codec.INT.fieldOf("target").forGetter(com.provinggrounds.gun.SprayPattern.State::target),
+        Codec.INT.fieldOf("hold_ms").forGetter(com.provinggrounds.gun.SprayPattern.State::holdMs),
+        Codec.LONG.fieldOf("last_shot_tick").forGetter(com.provinggrounds.gun.SprayPattern.State::lastShotTick),
+        Codec.INT.fieldOf("seed").forGetter(com.provinggrounds.gun.SprayPattern.State::seed),
+        Codec.INT.fieldOf("switches").forGetter(com.provinggrounds.gun.SprayPattern.State::switches)
+    ).apply(inst, com.provinggrounds.gun.SprayPattern.State::new));
+
+    public static final StreamCodec<ByteBuf, com.provinggrounds.gun.SprayPattern.State> SPRAY_STATE_STREAM_CODEC = StreamCodec.of(
+        (buf, s) -> {
+            buf.writeFloat(s.pitch());
+            buf.writeFloat(s.yaw());
+            buf.writeByte(s.target());
+            buf.writeInt(s.holdMs());
+            buf.writeLong(s.lastShotTick());
+            buf.writeInt(s.seed());
+            buf.writeInt(s.switches());
+        },
+        buf -> new com.provinggrounds.gun.SprayPattern.State(buf.readFloat(), buf.readFloat(), buf.readByte(),
+            buf.readInt(), buf.readLong(), buf.readInt(), buf.readInt())
+    );
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.provinggrounds.gun.SprayPattern.State>> SPRAY_STATE =
+        COMPONENTS.registerComponentType("spray_state", b -> b.persistent(SPRAY_STATE_CODEC).networkSynchronized(SPRAY_STATE_STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> ATTACHMENT_ITEM_ID =
         COMPONENTS.registerComponentType("attachment_item_id", b -> b.persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8));
 

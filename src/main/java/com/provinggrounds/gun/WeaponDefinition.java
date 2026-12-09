@@ -330,7 +330,8 @@ public record WeaponDefinition(
         float heatPerShot,
         float suppressedHeatFactor,
         float heatCoolPerSec,
-        RecoilTracks recoil
+        RecoilTracks recoil,
+        SprayPattern.Profile spray
     ) {
         public static BallisticsHeatProfile defaultsFor(WeaponCategory category) {
             int color = switch (category) {
@@ -345,14 +346,16 @@ public record WeaponDefinition(
                 case SR -> 0.22f;
             };
             return new BallisticsHeatProfile(0.992, 0.75, color, 2.8f, 0.028f, heatShot, 1.45f, 0.22f,
-                RecoilTracks.defaultsFor(category));
+                RecoilTracks.defaultsFor(category), SprayPattern.Profile.defaultsFor(category));
         }
 
         public static BallisticsHeatProfile read(FriendlyByteBuf buf) {
             return new BallisticsHeatProfile(
                 buf.readDouble(), buf.readDouble(), buf.readInt(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readFloat(), buf.readFloat(), RecoilTracks.read(buf)
+                buf.readFloat(), buf.readFloat(), RecoilTracks.read(buf),
+                new SprayPattern.Profile(buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                    buf.readVarInt(), buf.readVarInt(), buf.readFloat(), buf.readVarInt())
             );
         }
 
@@ -366,6 +369,13 @@ public record WeaponDefinition(
             buf.writeFloat(suppressedHeatFactor);
             buf.writeFloat(heatCoolPerSec);
             recoil.write(buf);
+            buf.writeFloat(spray.maxVerticalPitch());
+            buf.writeFloat(spray.pitchPerShot());
+            buf.writeFloat(spray.maxHorizontalYaw());
+            buf.writeVarInt(spray.swayMinMs());
+            buf.writeVarInt(spray.swayMaxMs());
+            buf.writeFloat(spray.horizontalDriftSpeed());
+            buf.writeVarInt(spray.recoveryMs());
         }
     }
 

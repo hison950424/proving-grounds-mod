@@ -112,7 +112,18 @@
     "recoil_per_shot": 0.18,
     "recoil_cooldown_ms": 350,
     "recoil_decay_per_sec": 2.0,
-    "ads_climb_cap_deg": 6.0
+    "ads_climb_cap_deg": 6.0,
+    "spray": {
+      "max_vertical_pitch": 3.2,
+      "pitch_per_shot": 0.95,
+      "max_horizontal_yaw": 1.6,
+      "sway_switch_window_ms": [
+        200,
+        380
+      ],
+      "horizontal_drift_speed": 14.0,
+      "recovery_time_ms": 220
+    }
   },
   "allowed_attachments": {
     "SCOPE": [

@@ -272,8 +272,30 @@ public final class GunDefinitionRegistry {
                 (int) Math.max(0, Math.min(3000, numOr(o, "recoil_cooldown_ms", def.recoil().cooldownMs()))),
                 (float) Math.max(0.1, Math.min(20.0, numOr(o, "recoil_decay_per_sec", def.recoil().decayPerSec()))),
                 (float) Math.max(0.0, Math.min(30.0, numOr(o, "ads_climb_cap_deg", def.recoil().adsClimbCapDeg())))
-            )
+            ),
+            parseSprayProfile(o, def.spray())
         );
+    }
+
+    /** ballistics_profile.spray：腰射垂直封頂＋左右定點飄移（SprayPattern）。 */
+    private static SprayPattern.Profile parseSprayProfile(JsonObject ballistics, SprayPattern.Profile def) {
+        if (!ballistics.has("spray") || !ballistics.get("spray").isJsonObject()) return def;
+        JsonObject o = ballistics.getAsJsonObject("spray");
+        int lo = def.swayMinMs(), hi = def.swayMaxMs();
+        if (o.has("sway_switch_window_ms") && o.get("sway_switch_window_ms").isJsonArray()
+                && o.getAsJsonArray("sway_switch_window_ms").size() >= 2) {
+            JsonArray w = o.getAsJsonArray("sway_switch_window_ms");
+            lo = w.get(0).getAsInt();
+            hi = w.get(1).getAsInt();
+        }
+        return new SprayPattern.Profile(
+            (float) numOr(o, "max_vertical_pitch", def.maxVerticalPitch()),
+            (float) numOr(o, "pitch_per_shot", def.pitchPerShot()),
+            (float) numOr(o, "max_horizontal_yaw", def.maxHorizontalYaw()),
+            lo, hi,
+            (float) numOr(o, "horizontal_drift_speed", def.horizontalDriftSpeed()),
+            (int) numOr(o, "recovery_time_ms", def.recoveryMs())
+        ).sanitized();
     }
 
     private static WeaponDefinition.Vec3f vec3Or(JsonObject obj, String field, WeaponDefinition.Vec3f def) {

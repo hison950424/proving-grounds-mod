@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（Glock 17 插匣 Magwell Indexing＋`magwell_scrape` 輕刮聲；前一輪 M416 第 2 批）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（腰射彈道「垂直封頂＋左右定點飄移」＋槍身 40% 跟隨；前一輪 Glock 插匣）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
-- 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "60"`（本輪 sockets 加 `optic_eye_offsets`）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）；本輪（Glock 插匣手感，第 4 節）也已本機提交。
+- 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "61"`（本輪武器定義加 `spray` 參數、新資料元件 `spray_state`；兩端都要換新 jar）。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）；本輪（腰射飄移，第 4 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，368 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，376 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -42,6 +42,16 @@
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
 
+### 腰射彈道：垂直封頂＋左右不定時飄移到定點（本輪、`V088`；**只過建置與單元測試，未進遊戲看過**）
+- 狀態機 `gun/SprayPattern`（雙端共用純數學）：每發 +`pitch_per_shot` 到 `max_vertical_pitch` 封頂；水平以 `horizontal_drift_speed` 飄到 ±`max_horizontal_yaw` 定點後鉗制停留，
+  停留時間在 `sway_switch_window_ms` 區間內（seed＋換向次數的 splitmix 決定性亂數），時間到才換向；停火超過射速間隔後依 `recovery_time_ms` smoothstep 回正，完全回正後新一串重抽方向。首發不偏。
+- 參數在武器 JSON `ballistics_profile.spray`（缺省依類別 `SprayPattern.Profile.defaultsFor`）：M416 6.5°／1.15°／±3.8°／240～460ms／18°/s／340ms；Glock 3.2°／0.95°／±1.6°／200～380ms／14°/s／220ms。
+- 伺服器權威：`PgWeaponFireService.tryFire` 腰射時把整條槍管線繞眼睛轉（`SprayPattern.rotateInView`），狀態存物品資料元件 `spray_state`（同步給客戶端）。開鏡與 AI 不套用。
+  連射（間隔 ≤ 射速間隔＋1 刻）一律用標稱間隔推進，所以客戶端 `client/anim/SprayView` 在扣扳機當下用同一狀態機預測；停火 450ms 後改採伺服器狀態校正（高延遲抖動時槍身可能小幅修正）。
+- 第一人稱：只跟隨 40%（`SprayPattern.VISUAL_SCALE`）＋側傾＝槍身偏角 × 0.35（繞槍管軸），整把槍連雙手繞相機原點轉，滑套等子骨骼沿偏轉槍軸；
+  角度變化受 `WeightSlew.GUN_MAX_DEG_PER_SEC` 限速；開鏡／換彈／收槍權重 0 阻尼回正。`HipfireInstability` 的單發震動照常疊加，「實際偏移」比對改用飄移後方向。只做 Bedrock 管線（Glock、M416）。
+- 準心位置沒動（仍在畫面中央）；全距離傷害、模型、音效、開鏡按鍵都沒動。
+
 ### Glock 17 插匣「側緣滑入彈匣槽」＋`magwell_scrape`（本輪、`V087`；**只過建置與單元測試，未進遊戲看過、未試聽**）
 - 動畫（`generate_gun_models.py` 的 `build_glock17_reload_clip`，戰術／空倉都改）：新彈匣（擴容彈匣跟骨骼）帶 0.35 px 側移＋2° 側傾（`MAG_INDEX_LATERAL`）上來 →
   插匣聲前 45ms（`MAG_INDEX_DWELL`）側緣碰井口、頓 45ms 只被壓進 0.06 px，槍身＋右手腕微顫一下（Impact）→ 35ms 順斜角滑正（側移／側傾歸零）→ 沿井軸推到 75%、蓄力拍到底（原節奏不變）。
@@ -61,22 +71,9 @@
 - 手臂姿勢、眼距、衝刺抱槍角度全是讀碼估算，**一定要實機看**；要調只改 `generate_gun_models.py` 的 `LongGunRig`／`LG_*` 後重跑產生器。
 
 ### 批次 B：配件寫實模型與命名（`4a2530a`、`V085`；**未進遊戲看過**）
-- 命名（只改語系，id 不變）：red_dot＝RMR、compm4＝CompM4、holo＝EXPS3、scope_2x＝2 倍稜鏡、scope_4x＝ACOG、scope_8x＝PM II、pistol_suppressor＝Osprey 9mm、
-  suppressor＝SOCOM556、compensator＝SFMB、vertical_grip＝RVG、angled_grip＝AFG-2、laser_sight＝PEQ-15、pistol_extended_mag＝Glock 33 發、extended_mag＝PMAG 40；商店名稱同步。
-- 瞄具（無玻璃、準心自發光）：RMR 斜面超薄護罩、2x 改稜鏡箱體＋短鏡筒、ACOG 加紅色 V 形＋測距刻度、PM II 加密位十字（中央留空＋密位點）；CompM4／EXPS3 沿用批次 A 新模型。
-  4x／8x 周邊模糊沿用 `AdsOpticTier`（FOV ≤ 0.75，2x 也會模糊）。Glock 上的 RMR 掛載模型 `pg_mounted_red_dot` 沒重做。
-- 全部配件圖示貼圖改 512×512＋`gunmetal` 冷鋼／深灰聚合物材質（只改材質，形狀除瞄具外不變）。
-- M416：本體模型拆出照門，`m416_sights_up`／`m416_sights_folded` 由組合模型依 `mounted_scope`（≥ 0.5 放平）切換；
-  彈匣下段改繞上段後下緣 `MAG_KNEE` 前彎（擴容彈匣同軸）；上機匣 slide 色 (104,110,120) → (88,93,102)。
+- 配件改名（只改語系）、5 款瞄具無玻璃自發光準心、配件圖示 512 貼圖、M416 照門依 `mounted_scope` 放平、彈匣 `MAG_KNEE` 前彎；細節見 `HANDOFF_FULL_2026-12-09.md`。
 
-### 批次 A：配件寫實化（`025c58d`、`V084`；未進遊戲看過）
-- 彈匣類配件在 Glock 的 `magazine` 骨骼疊加（`BedrockGeoRenderer` 的 `onMagazinePose`），換彈時跟著彈匣走。
-- 白名單：配件 JSON `weapon_classes`＋`WeaponDefinition.isAttachmentAllowed`；舊存檔不合規配件可拆但不生效。對照表 `gun/AttachmentModelIndex`（新增配件同改產生器 `ATTACHMENTS`）。
-- 副手握把錨點：`sockets.grip_hand_anchor`（產生器 `long_gun_grip_hand_anchors`）；第三人稱 `TacticalThirdPersonPose.supportGripShiftPx`（最多 4 px，估計值）。
-
-### M416 第 1 批（`d96f6fd`、`V083`；未進遊戲看過）
-- 拆 4 批：①模板＋模型＋數值（完成）②動畫（先做樣本）③5.56 音效（先做樣本）④後座手感。彈藥沿用重型彈藥。新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
-- `items/glock_17.json` 外層依 `weapon_id` 分派（m416＝0.8），Glock 組合是 fallback。第一／三人稱動畫見上方第 2 批；`gunsOfType("rifle")` 會抽到 M416。
+### 批次 A（`025c58d`）／M416 第 1 批（`d96f6fd`）：細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
 
 ## 5. 待修／待補（尚未處理）
 - 讀碼推斷：左手持槍時槍身倒角零件飄在照門上方；第三人稱槍口火光／拋殼是眼睛固定偏移；趴下沒換彈手勢、離地約 0.1 格（`PRONE_Y`）；身法中模型朝向牆面但伺服器部位判定用視角朝向。
@@ -116,6 +113,7 @@
 - [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形、有衝刺感但不暈、不擋畫面中央。衝刺中開槍舉回（有重量延遲）。
 - [ ] 重量感：按 R 不彈開、有慣性起步；切槍、開鏡、衝刺進出不瞬移；30／144 fps 一致；開火後座與滑套仍瞬間有力。
 - [ ] 腰射：每發瞬間被震上、往後、隨機扭一下再彈回；連射震顫方向跟彈著一致；停火約 0.3 秒靜止；開鏡、空槍不晃。
+- [ ] 腰射飄移（M416 全自動、Glock 快點）：首發準、彈著往上爬到封頂、左右不定時飄到定點停一下再換邊；槍身同方向小幅（約 4 成）偏＋微側傾，不擋中央；停火回正；多人／高延遲下槍身不亂跳。
 - [ ] 切槍（有彈／空槍／剛補彈）只抬槍、只有輕握把聲，抬完即可開火。
 - [ ] 剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。
 - [ ] 開鏡喀噠聲：音量、清脆金屬輕碰無尾音；只在親手開鏡瞬間響一次，旁人聽不到。
