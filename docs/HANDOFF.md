@@ -44,7 +44,7 @@
 - 開鏡槍身 FOV：sockets 新欄位 `optic_viewmodel_fov`（產生器依視窗大小解算：1 倍視窗半徑＝畫面半高 24%、倍鏡 70%、手槍 RMR 13%，且斷言槍身前段遮擋角 ≥ 視窗 1.2 倍）；`mixin/CameraHudFovMixin` 標記 `calculateHudFov`，`ClientGunHudAndAds.onComputeFov` 只對手持物 FOV 套用（世界縮放不變）。已知小問題：手持物 FOV ≠ 世界 FOV 時，拋殼／曳光的世界座標與畫面槍口會略錯開。
 - 彈道：伺服器 `PgWeaponFireService` 開鏡單發彈散布＝0（霰彈保留），沿視角正中央；開火封包 yaw 改用 `getYRot()`。
 - 開鏡後座 `gun/AdsRecoil`（取代 `AdsClimb`，舊類別保留未用）：每發 `recoil_pitch`×姿勢直接加到玩家視角、無上限（±90°）、停火不回正；水平用 `SprayPattern` 同一狀態機、幅度與速度 60%，只在連射窗口推進；開鏡鏡頭微震只留橫滾。腰射規則不變。
-- **未做**：開鏡時開火槍身動畫「每發間隔內歸位」的時間壓縮（目前沿用 `RecoilContinuity` 0.19 秒回正，全自動時槍身準心可能短暫偏離畫面中央，但子彈仍打在畫面正中央）。
+- 開鏡開火槍身／滑套後座：`ClientGunAnim.adsFireTimeScale` 把 fire 軌道與疊加回正壓進 85% 射速間隔（開鏡進度 0.4～0.9 內插，腰射原節奏），每發在下一發前回到畫面正中央。
 
 ### M416 依藍圖重做模型＋冷鋼貼圖（`37605d6`；**只過建置與單元測試，未進遊戲看過**）
 - `generate_gun_models.py` 的 `build_m416` 重寫（71 → 144 元件）：A2 鳥籠消焰器三面開槽、兩段式槍管、HK 護木上下各 4 個長條散熱孔＋左右側導軌齒（各 10）、頂導軌齒延伸到上機匣（15 齒）、

@@ -1163,12 +1163,17 @@ public final class ClientGunAnim {
             fireDelta = Map.of();
         } else if (animPlayer.hasClip("fire")) {
             String fireClip = GunDataHelper.getAmmoCount(stack) <= 0 && animPlayer.hasClip("fire_last") ? "fire_last" : "fire";
-            fireDelta = reloading ? Map.of() : ProceduralBlendLayer.fireDelta(animPlayer, fireClip, sinceShot / 1000.0f);
+            // 開鏡：開火槍身與滑套後座壓縮到一個射速間隔內歸位（鏡頭後座由 AdsRecoil 直接轉視角，
+            // 槍身每發都要回到畫面正中央，瞄具準心才會在下一發前重新對準落點）
+            WeaponDefinition fireDef = GunDataHelper.resolveWeapon(stack);
+            float fireSec = sinceShot / 1000.0f * adsFireTimeScale(animPlayer.getClip(fireClip),
+                fireDef != null ? fireDef.fireIntervalMs() : 0.0, ads);
+            fireDelta = reloading ? Map.of() : ProceduralBlendLayer.fireDelta(animPlayer, fireClip, fireSec);
             // 連射：從上一發當下的偏移繼續往上疊
             if (reloading) {
                 RECOIL_CONTINUITY.reset();
             } else {
-                RecoilContinuity.Result recoil = RECOIL_CONTINUITY.apply(fireDelta, lastShotMsTracked, sinceShot / 1000.0f, shotRollDeg);
+                RecoilContinuity.Result recoil = RECOIL_CONTINUITY.apply(fireDelta, lastShotMsTracked, fireSec, shotRollDeg);
                 fireDelta = recoil.delta();
                 shotRollDeg = recoil.rollDeg();
             }
@@ -1303,6 +1308,18 @@ public final class ClientGunAnim {
                 .translate(-muzzlePos.x, -muzzlePos.y, -muzzlePos.z);
         }
         return m;
+    }
+
+    /**
+     * 開鏡開火動畫的時間倍率：開鏡到位時把 fire 軌道（與疊加回正 RecoilContinuity.RECOVER_SEC）壓進 85% 射速間隔；
+     * 腰射為 1（原節奏不變），開鏡途中依進度內插。
+     */
+    static float adsFireTimeScale(@Nullable BedrockKeyframeAnimator.AnimationClip clip, double intervalMs, float ads) {
+        if (intervalMs <= 0.0) return 1.0f;
+        float len = Math.max(RecoilContinuity.RECOVER_SEC, clip != null ? clip.animationLength() : 0.0f);
+        float k = Math.max(1.0f, len / (float) (intervalMs / 1000.0 * 0.85));
+        float w = Mth.clamp((ads - 0.4f) / 0.5f, 0.0f, 1.0f);
+        return Mth.lerp(w, 1.0f, k);
     }
 
     /** Bedrock 骨骼姿勢（px、度，右手座標）→ HUD 相機空間矩陣。 */
