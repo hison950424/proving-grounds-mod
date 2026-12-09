@@ -33,6 +33,9 @@ public final class PgSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_AWM_FIRE        = reg("weapon.awm_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M870_FIRE       = reg("weapon.m870_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_GLOCK19_FIRE    = reg("weapon.glock19_fire");
+    /** M416 三層物理聲學槍聲；裝 SOCOM556 消音器時改播 suppressed 版（scripts/m416_acoustics.py）。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M416_FIRE       = reg("weapon.m416_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M416_FIRE_SUPPRESSED = reg("weapon.m416_fire_suppressed");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RIFLE_FIRE      = reg("weapon.rifle_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SMG_FIRE        = reg("weapon.smg_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_SNIPER_FIRE     = reg("weapon.sniper_fire");
@@ -43,6 +46,9 @@ public final class PgSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_DRY_FIRE        = reg("weapon.dry_fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_TACTICAL = reg("weapon.reload_tactical");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_EMPTY    = reg("weapon.reload_empty");
+    /** M416 換彈四段（退匣、magwell_scrape、插匣鎖定、空倉 Bolt Catch Slap），時間軸對齊 M416 長槍動畫。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M416_RELOAD_TACTICAL = reg("weapon.m416_reload_tactical");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M416_RELOAD_EMPTY    = reg("weapon.m416_reload_empty");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_COMPLETE = reg("weapon.reload_complete");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_EQUIP           = reg("weapon.equip");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_UNLOAD          = reg("weapon.unload");

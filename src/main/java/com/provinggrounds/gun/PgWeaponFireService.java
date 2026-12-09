@@ -166,8 +166,11 @@ public final class PgWeaponFireService {
         shooter.sendOverlayMessage(Component.literal("射擊模式：" + next.zhLabel).withStyle(ChatFormatting.AQUA));
     }
 
-    /** 這把槍的開火音效（客戶端本人播放與伺服器廣播共用）。 */
+    /** 這把槍的開火音效（客戶端本人播放與伺服器廣播共用）；有專屬消音槍聲的槍（M416＋SOCOM556）依裝配狀態切換。 */
     public static SoundEvent fireSound(WeaponDefinition def, boolean suppressed) {
+        if ("m416".equals(def.id())) {
+            return suppressed ? PgSounds.WEAPON_M416_FIRE_SUPPRESSED.get() : PgSounds.WEAPON_M416_FIRE.get();
+        }
         return suppressed ? PgSounds.WEAPON_SUPPRESSED_FIRE.get() : switch (def.id()) {
             case "glock_17", "glock19" -> PgSounds.WEAPON_GLOCK19_FIRE.get();
             case "m4a1" -> PgSounds.WEAPON_M4A1_FIRE.get();

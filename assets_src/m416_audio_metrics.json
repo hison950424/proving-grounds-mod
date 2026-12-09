@@ -1,0 +1,155 @@
+{
+  "pipeline": "pedalboard",
+  "playback_pitch_reload": 0.7407,
+  "m416_fire": {
+    "length_s": 0.56,
+    "attack_ms": 0.0,
+    "tonality": 0.1279,
+    "rms_first_60ms": 0.1989,
+    "share_above_2000": 0.5933,
+    "blast_share_55_160": 0.2239,
+    "blast_share_220_900": 0.1603,
+    "blast_share_1500_10000": 0.5141,
+    "head_share_1500_10000": 0.4692,
+    "peak_after_interval_db": -13.2,
+    "tail_rms_150_250_db": -25.92,
+    "tail_rms_400_500_db": -61.54,
+    "tail_centroid_80_160_hz": 2771.4,
+    "tail_centroid_200_300_hz": 2416.6,
+    "layers": {
+      "punch": {
+        "span_ms": [
+          0.41,
+          31.41
+        ]
+      },
+      "powder": {
+        "span_ms": [
+          0.18,
+          32.11
+        ]
+      },
+      "crack": {
+        "span_ms": [
+          0.0,
+          11.09
+        ]
+      },
+      "roar": {
+        "span_ms": [
+          0.05,
+          44.2
+        ]
+      },
+      "mech": {
+        "span_ms": [
+          21.04,
+          64.01
+        ]
+      },
+      "space": {
+        "span_ms": [
+          40.52,
+          244.06
+        ]
+      }
+    },
+    "decoded_peak": 0.9561,
+    "decoded_rms": 0.0688
+  },
+  "m416_fire_suppressed": {
+    "length_s": 0.32,
+    "attack_ms": 0.045,
+    "tonality": 0.1762,
+    "rms_first_60ms": 0.203,
+    "share_above_2000": 0.4584,
+    "blast_share_55_160": 0.0866,
+    "blast_share_220_900": 0.2629,
+    "blast_share_1500_10000": 0.4695,
+    "head_share_1500_10000": 0.4224,
+    "peak_after_interval_db": -18.76,
+    "tail_rms_150_250_db": -37.33,
+    "tail_rms_400_500_db": -166.15,
+    "tail_centroid_80_160_hz": 1888.9,
+    "tail_centroid_200_300_hz": 1646.1,
+    "layers": {
+      "punch": {
+        "span_ms": [
+          0.54,
+          33.88
+        ]
+      },
+      "powder": {
+        "span_ms": [
+          0.34,
+          30.52
+        ]
+      },
+      "crack": {
+        "span_ms": [
+          0.0,
+          10.82
+        ]
+      },
+      "roar": {
+        "span_ms": [
+          0.02,
+          44.94
+        ]
+      },
+      "gas": {
+        "span_ms": [
+          0.16,
+          50.75
+        ]
+      },
+      "mech": {
+        "span_ms": [
+          21.07,
+          64.56
+        ]
+      },
+      "space": {
+        "span_ms": [
+          40.25,
+          185.74
+        ]
+      }
+    },
+    "decoded_peak": 0.8067,
+    "decoded_rms": 0.0908
+  },
+  "m416_reload_tactical": {
+    "length_s": 2.2,
+    "playback_pitch": 0.7407,
+    "tonality": 0.1647,
+    "share_100_450": 0.0,
+    "share_350_950": 0.0003,
+    "share_2200_5800": 0.7358,
+    "steel_tail_ratio_max": 0.4151,
+    "scrape_peak_ratio": 0.1076,
+    "lock_peak_ratio": 1.0,
+    "release_peak_ratio": 0.9563,
+    "centroid_lock_hz": 4171.8,
+    "after_lock_peak_db": -120.0,
+    "decoded_peak": 0.8485,
+    "decoded_rms": 0.0228
+  },
+  "m416_reload_empty": {
+    "length_s": 2.8,
+    "playback_pitch": 0.7407,
+    "tonality": 0.1426,
+    "share_100_450": 0.0,
+    "share_350_950": 0.0003,
+    "share_2200_5800": 0.7308,
+    "steel_tail_ratio_max": 0.5438,
+    "scrape_peak_ratio": 0.1382,
+    "lock_peak_ratio": 0.9799,
+    "release_peak_ratio": 0.7158,
+    "centroid_lock_hz": 3992.2,
+    "bolt_home_peak_ratio": 1.0,
+    "centroid_bolt_hz": 4390.9,
+    "decoded_peak": 0.8651,
+    "decoded_rms": 0.0239
+  }
+}

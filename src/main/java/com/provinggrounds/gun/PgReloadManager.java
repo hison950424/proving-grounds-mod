@@ -123,8 +123,16 @@ public final class PgReloadManager {
         ACTIVE.put(player.getUUID(), new ActiveReload(player.getInventory().getSelectedSlot(), gunId));
         PgWeaponRuntime.setServerAdsState(player, false);
 
-        WeaponActionAudio.play(player, plan.emptyReload() ? PgSounds.WEAPON_RELOAD_EMPTY.get() : PgSounds.WEAPON_RELOAD_TACTICAL.get(), 0.75f, WeaponHandling.actionSoundPitch(weight));
+        WeaponActionAudio.play(player, reloadSound(def, plan.emptyReload()), 0.75f, WeaponHandling.actionSoundPitch(weight));
         return true;
+    }
+
+    /** 換彈音效：M416 有對齊長槍動畫的專屬音軌（播放音高同樣是重量換算，音效檔已預先補償），其他槍用通用音軌。 */
+    public static net.minecraft.sounds.SoundEvent reloadSound(WeaponDefinition def, boolean empty) {
+        if ("m416".equals(def.id())) {
+            return empty ? PgSounds.WEAPON_M416_RELOAD_EMPTY.get() : PgSounds.WEAPON_M416_RELOAD_TACTICAL.get();
+        }
+        return empty ? PgSounds.WEAPON_RELOAD_EMPTY.get() : PgSounds.WEAPON_RELOAD_TACTICAL.get();
     }
 
     /** 退彈：只有槍裡有子彈、且沒有在換彈／上膛時才開始；子彈在動作完成時才退回背包。 */

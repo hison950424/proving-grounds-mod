@@ -1,0 +1,157 @@
+package com.provinggrounds.gun;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** M416 專屬音效：三層開火聲、SOCOM556 消音版、換彈四段（量測值由 scripts/m416_acoustics.py 寫出）。 */
+class V089M416AudioTest {
+
+    private static final Path RES = Path.of("src/main/resources");
+    private static final Path SOUNDS = RES.resolve("assets/provinggrounds/sounds");
+    private static final Path JAVA = Path.of("src/main/java/com/provinggrounds");
+    private static final String[] EVENTS = {"m416_fire", "m416_fire_suppressed", "m416_reload_tactical", "m416_reload_empty"};
+
+    private static JsonObject json(Path p) throws IOException {
+        return JsonParser.parseString(Files.readString(p)).getAsJsonObject();
+    }
+
+    private static JsonObject metrics(String name) throws IOException {
+        return json(Path.of("assets_src/m416_audio_metrics.json")).getAsJsonObject(name);
+    }
+
+    private static boolean imported(JsonObject m) {
+        return m.has("source") && "imported".equals(m.get("source").getAsString());
+    }
+
+    private static float f(JsonObject m, String key) {
+        return m.get(key).getAsFloat();
+    }
+
+    @Test
+    void eventsAreRegisteredAndPointAtRealFiles() throws IOException {
+        JsonObject sounds = json(RES.resolve("assets/provinggrounds/sounds.json"));
+        String registry = Files.readString(JAVA.resolve("registry/PgSounds.java"));
+        for (String name : EVENTS) {
+            JsonObject entry = sounds.getAsJsonObject("weapon." + name);
+            assertNotNull(entry, "sounds.json 缺少 weapon." + name);
+            String file = entry.getAsJsonArray("sounds").get(0).getAsJsonObject().get("name").getAsString();
+            assertEquals("provinggrounds:weapon/" + name, file);
+            assertTrue(Files.size(SOUNDS.resolve("weapon/" + name + ".ogg")) > 2000, name + ".ogg 不存在或是空檔");
+            assertTrue(registry.contains("reg(\"weapon." + name + "\")"), "PgSounds 要註冊 " + name);
+        }
+    }
+
+    @Test
+    void m416UsesItsOwnFireAndReloadSoundsAndSwitchesOnSuppressor() throws IOException {
+        String fire = Files.readString(JAVA.resolve("gun/PgWeaponFireService.java"));
+        assertTrue(fire.contains("suppressed ? PgSounds.WEAPON_M416_FIRE_SUPPRESSED.get() : PgSounds.WEAPON_M416_FIRE.get()"),
+                "M416 依是否裝消音器切換專屬槍聲");
+        assertTrue(fire.indexOf("\"m416\".equals(def.id())") < fire.indexOf("PgSounds.WEAPON_SUPPRESSED_FIRE.get()"),
+                "M416 的判斷要在通用消音槍聲之前");
+        String reload = Files.readString(JAVA.resolve("gun/PgReloadManager.java"));
+        assertTrue(reload.contains("reloadSound(def, plan.emptyReload())"));
+        assertTrue(reload.contains("empty ? PgSounds.WEAPON_M416_RELOAD_EMPTY.get() : PgSounds.WEAPON_M416_RELOAD_TACTICAL.get()"));
+        // SOCOM556 就是 suppressor 配件；GunCompat.isSilenced 以 MUZZLE 是否含 suppressor 判斷
+        assertTrue(json(RES.resolve("data/provinggrounds/weapons/m416.json")).getAsJsonObject("allowed_attachments")
+                .getAsJsonArray("MUZZLE").toString().contains("suppressor"));
+    }
+
+    @Test
+    void reloadCuesFollowTheLongGunAnimationTimeline() throws IOException {
+        JsonObject weapon = json(RES.resolve("data/provinggrounds/weapons/m416.json"));
+        float weight = weapon.getAsJsonObject("animation_profile").get("weight_factor").getAsFloat();
+        JsonObject file = json(Path.of("assets_src/m416_audio_cues.json"));
+        assertEquals(WeaponHandling.actionSoundPitch(weight), file.get("playback_pitch").getAsFloat(), 1e-3f,
+                "音效檔的音高補償要與遊戲播放音高一致");
+        JsonObject lengths = file.getAsJsonObject("lengths");
+        float tactical = lengths.get("m416_reload_tactical").getAsFloat();
+        float empty = lengths.get("m416_reload_empty").getAsFloat();
+        assertEquals(weapon.get("tactical_reload_ticks").getAsInt() / 20.0f, tactical, 1e-3f);
+        assertEquals(weapon.get("empty_reload_ticks").getAsInt() / 20.0f, empty, 1e-3f);
+        JsonObject cues = file.getAsJsonObject("cues");
+        for (var e : java.util.Map.of("m416_reload_tactical", tactical, "m416_reload_empty", empty).entrySet()) {
+            JsonObject c = cues.getAsJsonObject(e.getKey());
+            float len = e.getValue();
+            boolean isEmpty = e.getKey().endsWith("empty");
+            assertEquals(ReloadTimeline.MAG_RELEASE * len, f(c, "mag_release"), 2e-3f, "退匣");
+            assertEquals(ReloadTimeline.magInsert(isEmpty) * len, f(c, "magwell_scrape"), 2e-3f, "碰井口外緣＝magwell_scrape");
+            assertEquals(ReloadTimeline.MAG_SLAP * len, f(c, "mag_lock"), 2e-3f, "插匣鎖定");
+            if (isEmpty) {
+                assertEquals(ReloadTimeline.SLIDE_SLAM * len, f(c, "bolt_catch_slap"), 3e-3f, "空倉拍卡榫");
+            } else {
+                assertFalse(c.has("bolt_catch_slap"), "戰術換彈不拍卡榫");
+            }
+        }
+    }
+
+    @Test
+    void fireIsAThreeLayerRifleShot() throws IOException {
+        JsonObject m = metrics("m416_fire");
+        assertTrue(f(m, "tonality") < 0.2f, "不可有哨音／單音");
+        if (imported(m)) {
+            assertTrue(f(m, "share_above_2000") > 0.4f);
+            return;
+        }
+        assertTrue(f(m, "attack_ms") <= 3f, "起爆即到峰值");
+        assertTrue(f(m, "blast_share_1500_10000") > 0.4f, "前 40ms 以音爆與膛口噴流為主");
+        float punch = f(m, "blast_share_55_160");
+        assertTrue(punch > 0.05f && punch < 0.3f, "有胸腔衝擊但不像低音鼓：" + punch);
+        assertTrue(f(m, "share_above_2000") > 0.5f);
+        assertTrue(f(m, "rms_first_60ms") > 0.15f, "存在感要夠");
+        assertTrue(f(m, "tail_rms_150_250_db") > -32f && f(m, "tail_rms_400_500_db") < f(m, "tail_rms_150_250_db") - 15f,
+                "空間尾音聽得見、持續衰減");
+        assertTrue(f(m, "tail_centroid_200_300_hz") < f(m, "tail_centroid_80_160_hz"), "尾音越來越悶（空氣吸收）");
+        assertTrue(f(m, "peak_after_interval_db") < -9f, "700RPM 下一發之前主聲波已收");
+        JsonObject layers = m.getAsJsonObject("layers");
+        assertTrue(span(layers, "crack", 1) <= 12f, "超音速音爆只在前 12ms");
+        assertTrue(span(layers, "mech", 0) >= 20f && span(layers, "mech", 1) <= 70f, "槍機往復在 20~70ms");
+        assertTrue(span(layers, "space", 0) >= 39f && span(layers, "space", 1) >= 150f, "空間層 40ms 起、延續到 150ms 後");
+    }
+
+    @Test
+    void suppressedShotIsMufflerNotSilence() throws IOException {
+        JsonObject loud = metrics("m416_fire"), m = metrics("m416_fire_suppressed");
+        assertTrue(f(m, "tonality") < 0.2f, "不可有哨音／單音");
+        if (imported(m) || imported(loud)) return;
+        assertTrue(f(m, "blast_share_55_160") < f(loud, "blast_share_55_160") * 0.6f, "爆壓被消音器吃掉");
+        assertTrue(f(m, "tail_rms_150_250_db") < f(loud, "tail_rms_150_250_db") - 5f, "地形回聲小很多");
+        assertTrue(f(m, "head_share_1500_10000") > 0.3f, "5.56 超音速音爆仍在");
+        assertTrue(f(m, "length_s") < f(loud, "length_s"), "比未消音短");
+        assertTrue(f(m, "decoded_peak") < f(loud, "decoded_peak"));
+    }
+
+    @Test
+    void reloadIsCrispDampedSteelInFourSegments() throws IOException {
+        for (String name : new String[]{"m416_reload_tactical", "m416_reload_empty"}) {
+            JsonObject m = metrics(name);
+            assertTrue(f(m, "tonality") < 0.25f, name + " 不可有單音（玻璃聲）");
+            if (imported(m)) {
+                assertTrue(f(m, "share_100_450") < 0.08f && f(m, "share_2200_5800") > 0.25f, name);
+                continue;
+            }
+            assertTrue(f(m, "share_100_450") < 0.01f, name + " 悶響要挖掉");
+            assertTrue(f(m, "share_350_950") < 0.02f, name + " 不像塑膠互敲");
+            assertTrue(f(m, "share_2200_5800") > 0.5f, name + " 能量集中在 2.2k~5.8kHz（聽到的頻率）");
+            float scrape = f(m, "scrape_peak_ratio");
+            assertTrue(scrape > 0.04f && scrape < 0.25f, name + " magwell_scrape 是很輕的前導微音：" + scrape);
+            assertTrue(f(m, "lock_peak_ratio") > 0.8f, name + " 插匣鎖定是重點");
+            assertTrue(f(m, "release_peak_ratio") < f(m, "lock_peak_ratio") + 0.05f, name + " 退匣不比鎖定響");
+            if (name.endsWith("empty")) {
+                assertTrue(f(m, "bolt_home_peak_ratio") > 0.8f, "Bolt Catch Slap 後槍機閉鎖要清楚");
+            } else {
+                assertTrue(f(m, "after_lock_peak_db") < -40f, "戰術換彈鎖定後安靜");
+            }
+        }
+    }
+
+    private static float span(JsonObject layers, String name, int i) {
+        return layers.getAsJsonObject(name).getAsJsonArray("span_ms").get(i).getAsFloat();
+    }
+}

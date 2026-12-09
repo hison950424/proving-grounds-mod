@@ -70,6 +70,22 @@
     "subtitle": "provinggrounds.subtitle.weapon.fire",
     "sounds": [{ "name": "provinggrounds:weapon/pistol_fire", "volume": 0.88 }]
   },
+  "weapon.m416_fire": {
+    "subtitle": "provinggrounds.subtitle.weapon.fire",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_fire", "volume": 1.0 }]
+  },
+  "weapon.m416_fire_suppressed": {
+    "subtitle": "provinggrounds.subtitle.weapon.suppressed_fire",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_fire_suppressed", "volume": 0.8 }]
+  },
+  "weapon.m416_reload_tactical": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical", "volume": 0.9 }]
+  },
+  "weapon.m416_reload_empty": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty", "volume": 0.9 }]
+  },
   "weapon.suppressed_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.suppressed_fire",
     "sounds": [{ "name": "provinggrounds:weapon/suppressed_fire", "volume": 0.72 }]

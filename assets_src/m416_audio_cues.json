@@ -1,0 +1,20 @@
+{
+  "playback_pitch": 0.7407,
+  "lengths": {
+    "m416_reload_tactical": 2.2,
+    "m416_reload_empty": 2.8
+  },
+  "cues": {
+    "m416_reload_tactical": {
+      "mag_release": 0.22,
+      "magwell_scrape": 1.1,
+      "mag_lock": 1.408
+    },
+    "m416_reload_empty": {
+      "mag_release": 0.28,
+      "magwell_scrape": 1.4737,
+      "mag_lock": 1.792,
+      "bolt_catch_slap": 2.4024
+    }
+  }
+}

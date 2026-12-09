@@ -1,0 +1,546 @@
+#!/usr/bin/env python3
+"""
+檔案: m416_acoustics.py
+目的: M416（5.56mm 步槍）開火、SOCOM556 消音開火與換彈音效。沿用 glock_acoustics.py 的 scipy＋pedalboard 管線
+      （本檔必須安裝 numpy、scipy、pedalboard；壓 Ogg Vorbis 用 glock_acoustics.write_ogg，需要 ffmpeg）。
+
+產出（src/main/resources/assets/provinggrounds/sounds/weapon/）：
+  m416_fire.ogg              三層物理聲學開火聲：
+                               1. 膛口爆壓（胸腔壓力脈衝＋火藥爆裂＋5.56 超音速 N 波音爆）
+                               2. 機械層（槍機框撞緩衝管底 → 緩衝簧擦動 → 槍機回膛閉鎖，鋼件寬頻噪音）
+                               3. 空間層（乾聲前 60ms ⊛ 程式生成的地形 IR，隨時間下滑的低通模擬空氣吸收）
+  m416_fire_suppressed.ogg   裝 SOCOM556：爆壓大幅削弱並變悶、加一口氣體噴出聲，超音速音爆照樣在（5.56 是超音速彈），
+                             機械層相對變明顯，空間層更短更暗。
+  m416_reload_tactical.ogg   換彈四段（對齊 generate_gun_models.py 的 lg_reload_clip 時間軸）：
+  m416_reload_empty.ogg        退匣 → magwell_scrape 前導微音 → 插匣鎖定 → （空倉）Bolt Catch Slap 放槍機。
+
+換彈音效的播放音高：伺服器以 WeaponHandling.actionSoundPitch(重量) 播放，M416 重量 1.35 → 音高 0.741，
+Minecraft 的音高同時放慢播放速度。所以動作時間點直接寫「動畫秒數」（遊戲裡換彈時間也乘了 1.35，剛好對齊），
+而所有頻率乘 K＝1/音高、所有物理衰減時間除以 K，玩家實際聽到的音色與阻尼才是設計值（下文一律寫「聽到的」數值）。
+
+換彈禁止玻璃單頻聲：全部是寬頻噪音（Butterworth、Q≈0.7，無共鳴峰）＋急衰減，沒有任何正弦振盪器或掃頻。
+
+外部素材：raw_audio/import.json 啟用中的 m416_* 目標由 scripts/import_foley.py 產生，這裡不覆蓋。
+
+執行： py scripts/m416_acoustics.py           （全部，跳過 import.json 啟用中的目標）
+       py scripts/m416_acoustics.py --skip m416_fire
+"""
+
+import json
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+import scipy.signal as sps
+import pedalboard as pb
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import glock_acoustics as ga  # noqa: E402
+
+SR = ga.SR
+SEED = 20261210
+METRICS_FILE = ga.ROOT / "assets_src" / "m416_audio_metrics.json"
+CUES_FILE = ga.ROOT / "assets_src" / "m416_audio_cues.json"
+
+# ---------------------------------------------------------------- 時間軸（與動畫一致）
+WEIGHT = 1.35                                   # data/provinggrounds/weapons/m416.json animation_profile.weight_factor
+PLAYBACK_PITCH = max(0.6, min(1.4, 1.0 / WEIGHT))   # WeaponHandling.actionSoundPitch
+K = 1.0 / PLAYBACK_PITCH                        # 頻率預先 ×K、物理衰減 ÷K
+
+RELOAD_LENGTHS = {"m416_reload_tactical": 2.20, "m416_reload_empty": 2.80}   # lg_reload_clip 的 L
+# 進度比例：gun/ReloadTimeline（MAG_RELEASE、MAG_INSERT_*、MAG_SLAP、SLIDE_SLAM）
+_INSERT = {"m416_reload_tactical": 0.65 / 1.30, "m416_reload_empty": 1.00 / 1.90}
+MAG_LOCK_RATIO = 0.64
+BOLT_CATCH_RATIO = 0.858
+BOLT_HOME_DELAY = 0.03                          # 動畫：拍卡榫後 30ms 槍機回到定位
+MAGWELL_DWELL = 0.045                           # 動畫：碰到井口外緣的頓點 45ms
+
+
+def _cues(name: str) -> dict:
+    L = RELOAD_LENGTHS[name]
+    c = {"mag_release": round(0.10 * L, 4), "magwell_scrape": round(_INSERT[name] * L, 4),
+         "mag_lock": round(MAG_LOCK_RATIO * L, 4)}
+    if name == "m416_reload_empty":
+        c["bolt_catch_slap"] = round(BOLT_CATCH_RATIO * L, 4)
+    return c
+
+
+M416_CUES = {name: _cues(name) for name in RELOAD_LENGTHS}
+FIRE_LENGTHS = {"m416_fire": 0.560, "m416_fire_suppressed": 0.320}
+# import_foley.py 用：這些目標的素材要先依播放音高預先加速（K 倍），播放時才回到原本速度與音色
+PLAYBACK_COMP = {"m416_reload_tactical": K, "m416_reload_empty": K}
+TARGETS = tuple(FIRE_LENGTHS) + tuple(RELOAD_LENGTHS)
+
+# ---------------------------------------------------------------- 開火規格
+RPM = 700
+SHOT_INTERVAL = 60.0 / RPM                      # 85.7ms：主聲波與機械層要在下一發前收掉
+BLAST_END = 0.040
+CARRIER_REAR_AT = 0.021                         # 槍機框撞緩衝管底
+CARRIER_HOME_AT = 0.058                         # 槍機回膛閉鎖
+TAIL_START = 0.040
+TAIL_RATIO = {"m416_fire": 0.42, "m416_fire_suppressed": 0.26}   # 空間層初始峰值／主聲波峰值（消音後地形回聲小很多）
+TAIL_TAU = {"m416_fire": 0.120, "m416_fire_suppressed": 0.060}
+TAIL_END = {"m416_fire": 0.540, "m416_fire_suppressed": 0.300}
+TAIL_AIR = {"m416_fire": (7500.0, 600.0), "m416_fire_suppressed": (4800.0, 600.0)}
+IR_EARLY = ((0.040, 1.00), (0.0531, 0.82), (0.0697, 0.70), (0.0907, 0.60), (0.1163, 0.50), (0.1471, 0.41),
+            (0.1849, 0.33), (0.2297, 0.26), (0.2819, 0.20), (0.3407, 0.15), (0.4073, 0.10), (0.4801, 0.06))
+IR_DIFFUSE_GAIN = 0.03                          # 太大會讓尾音帶音高感（同 Glock 的經驗）
+PB_COMPRESSOR = {"threshold_db": -16.0, "ratio": 4.0, "attack_ms": 3.0, "release_ms": 60.0}
+PB_MAKEUP_DB = 4.0
+PB_LIMITER = {"threshold_db": -1.0, "release_ms": 40.0}
+FIRE_PEAK = {"m416_fire": 0.95, "m416_fire_suppressed": 0.80}
+
+# ---------------------------------------------------------------- 換彈規格（全部是「聽到的」數值）
+FOLEY_HIGHPASS_HZ = 700.0                       # 三級串接高通：去掉塑膠悶響
+FOLEY_SCOOP = (300.0, -12.0)
+# 鋼件餘震：非諧波、±12% 寬頻帶噪音，時間常數 ≤ 9ms，撞擊後 45ms 收乾
+STEEL_BANDS = ((2210.0, 1.00, 0.0090), (2930.0, 0.90, 0.0075), (3870.0, 0.72, 0.0062), (4950.0, 0.52, 0.0050))
+STEEL_TAIL_RATIO = 0.28
+HIT_END = 0.045
+SCRAPE_DUR = 0.020                              # magwell_scrape：20ms、低音量、1.8k~5.2kHz
+SCRAPE_GAIN = 0.12
+FOLEY_PEAK = 0.86
+
+
+# ---------------------------------------------------------------- 基本元件（numpy）
+def n_of(sec: float) -> int:
+    return max(1, int(round(sec * SR)))
+
+
+def sos_band(lo: float, hi: float, order: int = 1):
+    hi = min(hi, SR * 0.45)
+    return sps.butter(order, (lo, hi), btype="bandpass", fs=SR, output="sos")
+
+
+def bandnoise(rng, n: int, lo: float, hi: float, order: int = 1) -> np.ndarray:
+    return sps.sosfilt(sos_band(lo, hi, order), rng.standard_normal(n))
+
+
+def norm(x: np.ndarray, peak: float = 1.0) -> np.ndarray:
+    m = float(np.max(np.abs(x))) if len(x) else 0.0
+    return x * (peak / m) if m > 1e-12 else x
+
+
+def env(n: int, attack: float, tau: float, end: float | None = None, fade: float = 0.002) -> np.ndarray:
+    t = np.arange(n) / SR
+    e = (1.0 - np.exp(-t / max(attack, 1e-6))) * np.exp(-t / tau)
+    if end is not None:
+        e *= np.clip((end - t) / fade, 0.0, 1.0)
+    return e
+
+
+def place(buf: np.ndarray, at: float, clip: np.ndarray, gain: float = 1.0) -> None:
+    s = int(round(at * SR))
+    lo, hi = max(0, -s), min(len(clip), len(buf) - s)
+    if hi > lo:
+        buf[s + lo: s + hi] += clip[lo:hi] * gain
+
+
+def hard_clip(x: np.ndarray, drive: float) -> np.ndarray:
+    return np.clip(norm(x) * drive, -1.0, 1.0)
+
+
+def pink(rng, n: int) -> np.ndarray:
+    """粉紅噪音（Paul Kellet 三極點近似，用 lfilter 實作）。"""
+    w = rng.standard_normal(n)
+    return (sps.lfilter([0.0990460], [1, -0.99765], w) + sps.lfilter([0.2965164], [1, -0.96300], w)
+            + sps.lfilter([1.0526913], [1, -0.57000], w) + w * 0.1848)
+
+
+def gliding_lowpass(x: np.ndarray, start: float, end: float, f0: float, f1: float) -> np.ndarray:
+    return np.asarray(ga.gliding_lowpass(x.tolist(), start, end, f0, f1))
+
+
+def burst(rng, lo: float, hi: float, attack: float, tau: float, order: int = 1) -> np.ndarray:
+    """一段限頻噪音＋指數急衰減（5 個時間常數長）。Butterworth 濾波沒有共鳴峰。"""
+    n = n_of(tau * 5.0 + attack)
+    return norm(bandnoise(rng, n, lo, hi, order) * env(n, attack, tau, tau * 5.0 + attack, tau))
+
+
+# ---------------------------------------------------------------- 開火：第 1 層 膛口爆壓
+def layer_blast(rng, n: int, suppressed: bool) -> dict:
+    """回傳 {'punch','powder','crack','gas'}：
+    punch  55~160Hz 胸腔壓力脈衝（單一半波＋限頻噪音，非週期）
+    powder 220~900Hz 火藥爆裂（粉紅噪音硬削波）
+    crack  5.56 超音速 N 波（0.45ms 線性正→負壓）＋1.5k~10kHz 寬頻撕裂，只活在前 12ms
+    roar   膛口噴流：1.2k~8kHz 寬頻噪音硬削波，撐到約 50ms（步槍比手槍長的「轟」）
+    gas    消音器才有：300~2500Hz 氣體噴出（pfft）"""
+    t = np.arange(n) / SR
+    pulse = np.zeros(n)
+    m = n_of(0.004)
+    pulse[:m] = np.sin(np.pi * np.arange(m) / m)
+    pulse = sps.sosfilt(sps.butter(2, (55.0, 160.0), btype="bandpass", fs=SR, output="sos"), pulse)
+    rumble = bandnoise(rng, n, 55.0, 160.0, 2) * env(n, 0.0008, 0.013, BLAST_END, 0.012)
+    punch = hard_clip(norm(rumble) + 1.3 * norm(pulse), 1.8)
+
+    powder = pink(rng, n)
+    powder = sps.sosfilt(sos_band(220.0, 900.0, 2), powder) * env(n, 0.0003, 0.010, 0.036, 0.010)
+    powder = norm(sps.sosfilt(sos_band(220.0, 900.0, 1), hard_clip(powder, 3.0)))
+
+    nw = np.zeros(n)
+    k = n_of(0.00045)
+    nw[:k] = np.linspace(1.0, -1.0, k)          # 理想 N 波：瞬間正壓 → 線性降到負壓 → 回零
+    tear = sps.sosfilt(sps.butter(2, 1500.0, btype="highpass", fs=SR, output="sos"), rng.standard_normal(n))
+    tear = norm(tear * env(n, 0.00002, 0.0060, 0.012, 0.002))
+    crack = hard_clip(2.2 * nw + tear, 4.5)
+    crack = norm(sps.sosfilt(sos_band(1500.0, 10000.0, 1), crack))
+
+    roar = bandnoise(rng, n, 1200.0, 8000.0, 1) * env(n, 0.0001, 0.014, 0.052, 0.014)
+    roar = norm(sps.sosfilt(sos_band(1100.0, 8500.0, 1), hard_clip(roar, 3.5)))
+
+    out = {"punch": punch, "powder": powder, "crack": crack, "roar": roar}
+    if suppressed:                              # SOCOM556：爆壓被擋板吃掉、變悶，剩下氣體噴出
+        gas = bandnoise(rng, n, 300.0, 2500.0, 1) * env(n, 0.0015, 0.016, 0.075, 0.015)
+        out["gas"] = norm(gas)
+        out["powder"] = norm(sps.sosfilt(sps.butter(2, 1200.0, btype="lowpass", fs=SR, output="sos"), powder))
+    return out
+
+
+# ---------------------------------------------------------------- 開火：第 2 層 機械
+def steel_click(rng, bright: float = 1.0, size: float = 1.0, body: float = 0.35, k: float = 1.0) -> np.ndarray:
+    """鋼對鋼卡榫瞬態（寬頻噪音，五段頻帶）。k＝播放音高補償（換彈用）。"""
+    out = np.zeros(n_of(0.032 * size / k))
+    b = bright * k
+    for lo, hi, a, tau, g in ((1400, 2200, 0.0002, 0.0030 * size, body), (2200, 3400, 0.0001, 0.0040 * size, 1.00),
+                              (3400, 4700, 0.00008, 0.0030 * size, 0.90), (4700, 5900, 0.00005, 0.0022 * size, 0.70),
+                              (5900, 8200, 0.00003, 0.0012, 0.28)):
+        place(out, 0.0, burst(rng, lo * b, hi * b, a / k, tau / k), g)
+    return norm(out)
+
+
+def steel_latch(rng, buf, at, gain, second=0.005, k=1.0, **hit) -> None:
+    """機械咬合＝兩下相隔數毫秒的鋼件瞬態（喀噠），第二下較小。"""
+    place(buf, at, steel_click(rng, k=k, **hit), gain)
+    place(buf, at + second / k, steel_click(rng, k=k, **{**hit, "size": hit.get("size", 1.0) * 0.6}), gain * 0.55)
+
+
+def scrape(rng, dur: float, lo: float, hi: float, grains: float = 600.0) -> np.ndarray:
+    """不規則顆粒摩擦（導軌、彈匣井、緩衝簧），不是固定頻率的抖音。"""
+    n = n_of(dur)
+    x = bandnoise(rng, n, lo, min(hi, SR * 0.45), 1)
+    steps = max(2, int(dur * grains))
+    marks = np.abs(rng.standard_normal(steps + 1))
+    grain = np.interp(np.arange(n) / n * steps, np.arange(steps + 1), marks)
+    return norm(x * grain * np.sin(np.pi * np.arange(n) / n) ** 0.6)
+
+
+def layer_mechanism(rng, n: int) -> np.ndarray:
+    """槍機框後座撞緩衝管底（較厚，含一點鋁製機匣 700~1800Hz 本體）→ 緩衝簧擦動 → 回膛閉鎖（最亮）。"""
+    out = np.zeros(n)
+    place(out, CARRIER_REAR_AT, burst(rng, 700.0, 1800.0, 0.0003, 0.0045), 0.45)
+    steel_latch(rng, out, CARRIER_REAR_AT, 0.85, 0.0030, bright=0.95, size=0.6, body=0.55)
+    place(out, CARRIER_REAR_AT + 0.006, scrape(rng, 0.026, 2000.0, 6000.0), 0.16)
+    steel_latch(rng, out, CARRIER_HOME_AT, 1.00, 0.0025, bright=1.10, size=0.55)
+    return norm(out)
+
+
+# ---------------------------------------------------------------- 開火：第 3 層 空間
+def space_ir(rng, n: int, tau: float) -> np.ndarray:
+    ir = np.zeros(n)
+    for i, (delay, gain) in enumerate(IR_EARLY):
+        d = delay + (0.0 if i == 0 else rng.uniform(-0.0003, 0.0003))
+        j = int(round(d * SR))
+        if j < n:
+            ir[j] += gain * (1.0 if i == 0 else rng.choice((-1.0, 1.0)))
+        if i > 0:                                   # 地形散射：每道反射再抹成 2~4ms 的稀疏噪音簇，打散梳狀濾波的音高
+            m = n_of(0.002 + 0.002 * i / len(IR_EARLY))
+            cluster = rng.standard_normal(m) * np.exp(-np.arange(m) / m * 3.0) * gain * 0.35
+            hi = min(n, j + 1 + m)
+            if hi > j + 1:
+                ir[j + 1: hi] += cluster[: hi - j - 1]
+    t = np.arange(n) / SR - TAIL_START
+    diffuse = bandnoise(rng, n, 250.0, 6000.0, 2)
+    diffuse *= np.where(t < 0.0, 0.0, (1.0 - np.exp(-np.maximum(t, 0.0) / 0.003)) * np.exp(-np.maximum(t, 0.0) / tau))
+    diffuse *= IR_DIFFUSE_GAIN / max(1e-12, float(np.max(np.abs(diffuse))))
+    return ir + diffuse
+
+
+def layer_space(rng, head: np.ndarray, n: int, name: str) -> np.ndarray:
+    tau, end = TAIL_TAU[name], TAIL_END[name]
+    head = sps.sosfilt(sps.butter(2, 900.0, btype="highpass", fs=SR, output="sos"), head)   # 胸腔壓力是近場，不回來
+    wet = sps.fftconvolve(head, space_ir(rng, n, tau))[:n]
+    t = np.arange(n) / SR
+    wet[t < TAIL_START] = 0.0
+    tt = np.maximum(t - TAIL_START, 0.0)
+    wet *= np.minimum(1.0, tt / 0.003) * np.exp(-tt / (tau * 1.6))
+    wet *= np.clip((end - t) / 0.025, 0.0, 1.0)
+    f0, f1 = TAIL_AIR[name]
+    return norm(gliding_lowpass(wet, TAIL_START, end, f0, f1))
+
+
+def pb_impact(x: np.ndarray) -> np.ndarray:
+    board = pb.Pedalboard([pb.Compressor(**PB_COMPRESSOR), pb.Gain(gain_db=PB_MAKEUP_DB), pb.Limiter(**PB_LIMITER)])
+    return board(norm(x).astype(np.float32)[np.newaxis, :], SR, reset=True)[0].astype(np.float64)
+
+
+SHOT_MIX = {
+    "m416_fire": {"punch": 0.42, "powder": 0.40, "crack": 1.00, "roar": 1.00, "gas": 0.0, "mech": 0.55},
+    "m416_fire_suppressed": {"punch": 0.22, "powder": 0.30, "crack": 0.55, "roar": 0.20, "gas": 0.85, "mech": 0.80},
+}
+
+
+def fire(name: str) -> tuple:
+    """回傳 (成品, 分層)。主聲波（爆壓＋機械）硬削波→壓縮限幅；空間層在母帶後依主聲波峰值固定比例疊入。"""
+    suppressed = name.endswith("suppressed")
+    rng = np.random.default_rng(SEED + (7 if suppressed else 0))
+    n = n_of(FIRE_LENGTHS[name])
+    layers = layer_blast(rng, n, suppressed)
+    layers["mech"] = layer_mechanism(rng, n)
+    mix = SHOT_MIX[name]
+    low = sum(layers[k] * mix[k] for k in ("punch", "powder", "gas", "mech") if k in layers)
+    main = 0.95 * hard_clip(low, 1.6) + 1.4 * layers["crack"] * mix["crack"] + 1.1 * layers["roar"] * mix["roar"]
+    if suppressed:
+        main = sps.sosfilt(sps.butter(2, 6500.0, btype="lowpass", fs=SR, output="sos"), main)
+    main = sps.sosfilt(sps.butter(2, 45.0, btype="highpass", fs=SR, output="sos"), hard_clip(main, 2.2))
+    main = pb_impact(main)
+    head = main.copy()
+    head[n_of(0.060):] = 0.0
+    tail = layer_space(rng, head, n, name)
+    layers["space"] = tail
+    peak = float(np.max(np.abs(main)))
+    out = main + tail * TAIL_RATIO[name] * peak
+    fade = n_of(0.010)
+    out[-fade:] *= np.linspace(1.0, 0.0, fade)
+    return norm(out, FIRE_PEAK[name]), layers
+
+
+# ---------------------------------------------------------------- 換彈四段
+def foley_filter(x: np.ndarray) -> np.ndarray:
+    for _ in range(3):
+        x = sps.sosfilt(sps.butter(2, FOLEY_HIGHPASS_HZ * K, btype="highpass", fs=SR, output="sos"), x)
+    b = ga.biquad_coeffs("peaking", FOLEY_SCOOP[0] * K, 0.7, FOLEY_SCOOP[1])
+    return sps.lfilter([b[0], b[1], b[2]], [1.0, b[3], b[4]], x)
+
+
+def steel_ring(rng, bright: float = 1.0) -> np.ndarray:
+    """高阻尼鋼件餘震：四組非諧波 ±12% 窄帶噪音，2ms 長起、≤9ms 時間常數，45ms（聽到的）前淡出到零。"""
+    n = n_of(HIT_END / K)
+    out = np.zeros(n)
+    t = np.arange(n) / SR
+    for center, gain, tau in STEEL_BANDS:
+        f = center * bright * K
+        x = bandnoise(rng, n, f * 0.88, f * 1.12, 1)
+        out += norm(x * (1.0 - np.exp(-t / (0.002 / K))) * np.exp(-t / (tau / K))) * gain
+    out *= np.clip((HIT_END / K - t) / (0.008 / K), 0.0, 1.0)
+    return norm(out)
+
+
+def magwell_scrape(rng) -> np.ndarray:
+    """彈匣前緣側面輕刮井口外緣：1.8k~5.2kHz 顆粒噪音，2ms 長起、5ms 時間常數，20ms 內收乾。"""
+    x = scrape(rng, SCRAPE_DUR / K, 1800.0 * K, 5200.0 * K, 900.0 * K)
+    t = np.arange(len(x)) / SR
+    e = (1.0 - np.exp(-t / (0.002 / K))) * np.exp(-t / (0.005 / K)) * np.clip((SCRAPE_DUR / K - t) / (0.004 / K), 0.0, 1.0)
+    return norm(x * e)
+
+
+def palm_slap(rng) -> np.ndarray:
+    """掌心拍卡榫：皮肉拍擊的寬頻短噪音（聽到 600~3000Hz，τ 3ms），配上一點卡榫片的鋼件邊緣。"""
+    out = burst(rng, 600.0 * K, 3000.0 * K, 0.0003 / K, 0.0030 / K)
+    place(out, 0.0, steel_click(rng, bright=1.05, size=0.45, body=0.2, k=K), 0.35)
+    return norm(out)
+
+
+def reload_foley(name: str) -> tuple:
+    """回傳 (乾聲, 要掛餘震的撞擊 [(秒, 亮度)], 分段 {名稱: 秒})。"""
+    rng = np.random.default_rng(SEED + 100 + list(RELOAD_LENGTHS).index(name))
+    cue = M416_CUES[name]
+    buf = np.zeros(n_of(RELOAD_LENGTHS[name]))
+    rings = []
+    # 1. 退匣：按彈匣卡榫（喀噠）→ 鋁製彈匣沿井壁滑出 → 離開井口輕碰
+    at = cue["mag_release"]
+    steel_latch(rng, buf, at, 0.55, 0.006, k=K, size=0.9, bright=0.95)
+    place(buf, at + 0.022, scrape(rng, 0.120, 1900.0 * K, 5600.0 * K, 650.0), 0.20)
+    steel_latch(rng, buf, at + 0.160, 0.34, 0.006, k=K, size=0.7, bright=1.02)
+    rings += [(at, 0.95), (at + 0.160, 1.02)]
+    # 2. magwell_scrape：新匣側緣先輕刮井口外緣（與動畫 45ms 頓點同時開始），頓點結束後沿井壁滑入
+    contact = cue["magwell_scrape"]
+    place(buf, contact, magwell_scrape(rng), SCRAPE_GAIN)
+    lock = cue["mag_lock"]
+    run = max(0.05, lock - (contact + MAGWELL_DWELL) - 0.012)
+    place(buf, contact + MAGWELL_DWELL, scrape(rng, run, 2000.0 * K, 5800.0 * K, 700.0), 0.14)
+    # 3. 插匣鎖定：彈匣頂到底（最重的一下，帶一點鋁件中頻）→ 8ms 後彈匣卡榫咬合
+    place(buf, lock, burst(rng, 900.0 * K, 2200.0 * K, 0.0002 / K, 0.0042 / K), 0.38)
+    steel_latch(rng, buf, lock, 1.00, 0.0045, k=K, size=1.25, body=0.55, bright=0.92)
+    steel_latch(rng, buf, lock + 0.008 / K, 0.55, 0.004, k=K, size=0.7, bright=1.06)
+    rings.append((lock, 0.92))
+    # 4. Bolt Catch Slap（空倉）：掌心拍卡榫 → 緩衝簧推槍機框沿導軌衝回 → 槍機閉鎖（全段最亮最重）
+    if "bolt_catch_slap" in cue:
+        slap = cue["bolt_catch_slap"]
+        place(buf, slap, palm_slap(rng), 0.62)
+        place(buf, slap + 0.004, scrape(rng, BOLT_HOME_DELAY - 0.006, 2400.0 * K, 6400.0 * K, 900.0), 0.22)
+        home = slap + BOLT_HOME_DELAY
+        steel_latch(rng, buf, home, 1.00, 0.0030, k=K, size=1.05, bright=1.10, body=0.30)
+        steel_latch(rng, buf, home + 0.018 / K, 0.30, 0.004, k=K, size=0.6, bright=1.12)
+        rings.append((home, 1.10))
+    return buf, rings
+
+
+def peak_in(x: np.ndarray, a: float, b: float) -> float:
+    seg = x[int(SR * a): int(SR * b)]
+    return float(np.max(np.abs(seg))) if len(seg) else 0.0
+
+
+def reload(name: str) -> tuple:
+    """乾聲去悶響、硬削波；鋼件餘震依「該次撞擊削波後峰值 × STEEL_TAIL_RATIO」疊入。"""
+    dry, rings = reload_foley(name)
+    x0 = hard_clip(foley_filter(dry), 2.4)
+    rng = np.random.default_rng(SEED + 400)
+    x = x0.copy()
+    start = 0.012 / K
+    for at, bright in rings:
+        ring = steel_ring(rng, bright)
+        late = float(np.max(np.abs(ring[n_of(start):])))
+        place(x, at, ring, STEEL_TAIL_RATIO * peak_in(x0, at, at + 0.008 / K) / max(1e-9, late))
+    x = foley_filter(x)
+    fade = n_of(0.010)
+    x[-fade:] *= np.linspace(1.0, 0.0, fade)
+    return norm(x), [at for at, _ in rings]
+
+
+# ---------------------------------------------------------------- 量測（頻段一律換算成玩家聽到的 Hz）
+def share(x: np.ndarray, lo: float, hi: float, k: float = 1.0) -> float:
+    n = 1 << max(0, int(np.ceil(np.log2(max(1, len(x))))))
+    power = np.abs(np.fft.rfft(x, n)) ** 2
+    freqs = np.arange(len(power)) * SR / n / k
+    return round(float(power[(freqs >= lo) & (freqs < hi)].sum() / max(power.sum(), 1e-20)), 4)
+
+
+def centroid(x: np.ndarray, k: float = 1.0) -> float:
+    n = 1 << max(0, int(np.ceil(np.log2(max(1, len(x))))))
+    power = np.abs(np.fft.rfft(x, n)) ** 2
+    freqs = np.arange(len(power)) * SR / n / k
+    return round(float((freqs * power).sum() / max(power.sum(), 1e-20)), 1)
+
+
+def tonality(x: np.ndarray) -> float:
+    """哨音指標（定義同 glock_acoustics.tonality）：響亮音框裡 600Hz 以上單一窄峰佔能量的最大比例。"""
+    size = 1024
+    frames = [x[i:i + size] for i in range(0, len(x) - size + 1, size // 2)]
+    if not frames:
+        return 0.0
+    energy = [float(np.sum(f * f)) for f in frames]
+    hann = 0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(size) / size)
+    low = int(600 * size / SR)
+    worst = 0.0
+    for f, e in zip(frames, energy):
+        if e < max(energy) * 0.02:
+            continue
+        power = np.abs(np.fft.fft(f * hann)[:size // 2]) ** 2
+        kk = np.arange(low, size // 2 - 1)
+        worst = max(worst, float((power[kk - 1] + power[kk] + power[kk + 1]).max() / power.sum()))
+    return round(worst, 4)
+
+
+def win(x: np.ndarray, a: float, b: float) -> np.ndarray:
+    seg = x[int(SR * a): int(SR * b)]
+    return seg if len(seg) else np.zeros(1)
+
+
+def rms(x: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(x * x)))
+
+
+def span_ms(x: np.ndarray, floor: float = 0.05) -> list:
+    on = np.nonzero(np.abs(x) >= np.max(np.abs(x)) * floor)[0]
+    return [round(on[0] / SR * 1000.0, 2), round(on[-1] / SR * 1000.0, 2)] if len(on) else [0.0, 0.0]
+
+
+def fire_metrics(x: np.ndarray, layers: dict) -> dict:
+    peak = float(np.max(np.abs(x)))
+    head = rms(win(x, 0.0, 0.060))
+    return {
+        "length_s": round(len(x) / SR, 4),
+        "attack_ms": round(float(np.argmax(np.abs(x) >= peak * 0.7)) / SR * 1000.0, 3),
+        "tonality": tonality(x),
+        "rms_first_60ms": round(head, 4),
+        "share_above_2000": share(x, 2000, SR / 2),
+        "blast_share_55_160": share(win(x, 0.0, BLAST_END), 55, 160),
+        "blast_share_220_900": share(win(x, 0.0, BLAST_END), 220, 900),
+        "blast_share_1500_10000": share(win(x, 0.0, BLAST_END), 1500, 10000),
+        "head_share_1500_10000": share(win(x, 0.0, 0.012), 1500, 10000),
+        "peak_after_interval_db": round(20.0 * np.log10(max(1e-6, peak_in(x, SHOT_INTERVAL, SHOT_INTERVAL + 0.02)) / peak), 2),
+        "tail_rms_150_250_db": round(20.0 * np.log10(max(1e-9, rms(win(x, 0.15, 0.25))) / head), 2),
+        "tail_rms_400_500_db": round(20.0 * np.log10(max(1e-9, rms(win(x, 0.40, 0.50))) / head), 2),
+        "tail_centroid_80_160_hz": centroid(win(x, 0.08, 0.16)),
+        "tail_centroid_200_300_hz": centroid(win(x, 0.20, 0.30)),
+        "layers": {k: {"span_ms": span_ms(v)} for k, v in layers.items()},
+    }
+
+
+def reload_metrics(x: np.ndarray, name: str, hits: list) -> dict:
+    cue = M416_CUES[name]
+    peak = float(np.max(np.abs(x)))
+    ratios = [peak_in(x, at + 0.012 / K, at + 0.040 / K) / max(1e-9, peak_in(x, at, at + 0.008 / K)) for at in hits]
+    m = {
+        "length_s": round(len(x) / SR, 4),
+        "playback_pitch": round(PLAYBACK_PITCH, 4),
+        "tonality": tonality(x),
+        "share_100_450": share(x, 100, 450, K),
+        "share_350_950": share(x, 350, 950, K),
+        "share_2200_5800": share(x, 2200, 5800, K),
+        "steel_tail_ratio_max": round(max(ratios), 4),
+        "scrape_peak_ratio": round(peak_in(x, cue["magwell_scrape"], cue["magwell_scrape"] + SCRAPE_DUR / K) / peak, 4),
+        "lock_peak_ratio": round(peak_in(x, cue["mag_lock"], cue["mag_lock"] + 0.012) / peak, 4),
+        "release_peak_ratio": round(peak_in(x, cue["mag_release"], cue["mag_release"] + 0.012) / peak, 4),
+        "centroid_lock_hz": centroid(win(x, cue["mag_lock"], cue["mag_lock"] + 0.045 / K), K),
+    }
+    if "bolt_catch_slap" in cue:
+        home = cue["bolt_catch_slap"] + BOLT_HOME_DELAY
+        m["bolt_home_peak_ratio"] = round(peak_in(x, home, home + 0.012) / peak, 4)
+        m["centroid_bolt_hz"] = centroid(win(x, home, home + 0.045 / K), K)
+    else:                                         # 戰術換彈：鎖定之後安靜，沒有放槍機聲
+        rest = win(x, cue["mag_lock"] + 0.100, len(x) / SR)
+        m["after_lock_peak_db"] = round(20.0 * np.log10(max(1e-6, float(np.max(np.abs(rest)))) / peak), 2)
+    return m
+
+
+# ---------------------------------------------------------------- 主程式
+def resample_for_playback(x: np.ndarray, k: float) -> np.ndarray:
+    """外部素材預先加速 k 倍（音高同時升高），遊戲以 1/k 音高播放時回到原速原音色。"""
+    if abs(k - 1.0) < 1e-6:
+        return x
+    r = Fraction(1.0 / k).limit_denominator(200)
+    return sps.resample_poly(x, r.numerator, r.denominator)
+
+
+def import_targets() -> set:
+    return {t for t in ga.import_targets() if t in TARGETS}
+
+
+def generate(skip: set | None = None) -> dict:
+    skip = import_targets() if skip is None else set(skip)
+    old = json.loads(METRICS_FILE.read_text(encoding="utf-8")) if METRICS_FILE.is_file() else {}
+    metrics = {"pipeline": "pedalboard", "playback_pitch_reload": round(PLAYBACK_PITCH, 4)}
+    for name in FIRE_LENGTHS:
+        if name in skip:
+            metrics[name] = old.get(name, {})
+            print(f"Skipped {name}.ogg")
+            continue
+        x, layers = fire(name)
+        info = ga.write_ogg(name, x.tolist(), FIRE_PEAK[name], fade_out_s=0.004)
+        metrics[name] = {**fire_metrics(x, layers), **info}
+        print(f"Generated {name}.ogg")
+    for name in RELOAD_LENGTHS:
+        if name in skip:
+            metrics[name] = old.get(name, {})
+            print(f"Skipped {name}.ogg")
+            continue
+        x, hits = reload(name)
+        info = ga.write_ogg(name, x.tolist(), FOLEY_PEAK, fade_out_s=0.004)
+        metrics[name] = {**reload_metrics(x, name, hits), **info}
+        print(f"Generated {name}.ogg")
+    METRICS_FILE.write_text(json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    CUES_FILE.write_text(json.dumps({"playback_pitch": round(PLAYBACK_PITCH, 4), "lengths": RELOAD_LENGTHS,
+                                     "cues": M416_CUES}, indent=2) + "\n", encoding="utf-8")
+    return metrics
+
+
+if __name__ == "__main__":
+    extra = set()
+    if "--skip" in sys.argv and sys.argv.index("--skip") + 1 < len(sys.argv):
+        extra = {s.strip() for s in sys.argv[sys.argv.index("--skip") + 1].split(",") if s.strip()}
+    result = generate(import_targets() | extra)
+    for key in TARGETS:
+        m = {k: v for k, v in result.get(key, {}).items() if k != "layers"}
+        print(key, m)

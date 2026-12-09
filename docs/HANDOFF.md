@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（開鏡視野修正＋開鏡零散布＋開鏡鏡頭後座；前一輪 M416 藍圖重做）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-10（M416 專屬開火／消音／換彈音效；前一輪開鏡視野修正與開鏡後座）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "62"`（本輪 sockets 加 `optic_viewmodel_fov`；61 是 `spray`／`spray_state`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）；本輪（M416 藍圖重做，第 4 節）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；本輪（M416 音效，第 6 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 M416 重做後重建）。固定驗證指令通過，376 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 M416 音效後重建）。固定驗證指令通過，382 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -38,7 +38,7 @@
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
 
-### 開鏡視野修正＋開鏡零散布＋開鏡鏡頭後座（本輪；**只過建置與 376 項測試，未進遊戲看過**）
+### 開鏡視野修正＋開鏡零散布＋開鏡鏡頭後座（`0bf911f`、`3cac604`；**只過建置與 376 項測試，未進遊戲看過**）
 - 成因（讀碼＋`ads_clear_tan` 幾何計算）：CompM4 前後環是實心方塊把視線整個擋住；EXPS3 後方按鍵座高過準心擋住視窗下半；倍鏡視窗只佔畫面半高 15～36%，遠小於 HUD 圓環（67%）；Glock RMR 眼點仍用機瞄、紅點偏上且下緣被底座擋。
 - 模型（`generate_gun_models.py`，已重跑）：CompM4 改中空環＋薄壁（`COMPM4_BORE`）；EXPS3 視窗墊高到電池盒之上（`HOLO_RETICLE_Y`）；2x／4x／8x 管壁減薄、物鏡端開口逐段放大、2x 屈光度環移出視窗；長槍瞄具墊高 `LG_OPTIC_RISER`（加 riser 方塊）；Glock RMR 墊高 0.6、視窗加大（`GLOCK_RMR_DOT`），新增 `optic_eye_offsets.red_dot`。1 倍瞄具眼距 0.20／0.22 → 0.13。
 - 開鏡槍身 FOV：sockets 新欄位 `optic_viewmodel_fov`（產生器依視窗大小解算：1 倍視窗半徑＝畫面半高 24%、倍鏡 70%、手槍 RMR 13%，且斷言槍身前段遮擋角 ≥ 視窗 1.2 倍）；`mixin/CameraHudFovMixin` 標記 `calculateHudFov`，`ClientGunHudAndAds.onComputeFov` 只對手持物 FOV 套用（世界縮放不變）。已知小問題：手持物 FOV ≠ 世界 FOV 時，拋殼／曳光的世界座標與畫面槍口會略錯開。
@@ -47,12 +47,8 @@
 - 開鏡開火槍身／滑套後座：`ClientGunAnim.adsFireTimeScale` 把 fire 軌道與疊加回正壓進 85% 射速間隔（開鏡進度 0.4～0.9 內插，腰射原節奏），每發在下一發前回到畫面正中央。
 
 ### M416 依藍圖重做模型＋冷鋼貼圖（`37605d6`；**只過建置與單元測試，未進遊戲看過**）
-- `generate_gun_models.py` 的 `build_m416` 重寫（71 → 144 元件）：A2 鳥籠消焰器三面開槽、兩段式槍管、HK 護木上下各 4 個長條散熱孔＋左右側導軌齒（各 10）、頂導軌齒延伸到上機匣（15 齒）、
-  QD 背帶座、護木／上機匣接縫、拋殼窗框、輔助推進器蓋、拉機柄左卡榫、喇叭口彈匣井、前後分解銷、快慢機撥桿＋紅標、加大護弓後柱、彈匣縱肋（上下段）、握把指槽與背條、
-  城堡螺帽缺口、槍托斜鼻、22.5° 斜楔＋5 道斜肋、QD 座、加長底板＋側面 X 桁架。前準星螺絲、後照門鼓輪併入 `M416_SIGHT_PARTS`（照門放平模型沒變）。
-- **錨點與 sockets 完全沒變**：六錨點零件與 magwell／charging_handle／bolt_catch／guard_bottom／前準星／後照門／彈匣上下段包圍盒照舊，重跑後 `m416.json`、動畫 JSON 位元組相同，開鏡眼點、骨骼樞紐、配件掛載不變。
-- 貼圖：`build_atlas(cold_steel=True)` 只給長槍（配件與 Glock 貼圖不變）：上機匣（slide）與下機匣／護木（receiver）同一套算式只差 12 階明度，全解析度髮絲紋＋不定長細刮痕、上緣 1～2 px 銳利高光、側緣亮線、下緣 AO；導軌齒頂亮稜、槍管雙高光同步改。彈匣本體改用冷鋼 slide 格。
-- 元件上限 80 → 180（`main()` 與 `V083` 測試同步）。
+- `build_m416` 重寫（71 → 144 元件，消焰器開槽、護木散熱孔與側齒、頂導軌齒、槍托斜楔與桁架等；元件上限 180，`V083`）；**錨點與 sockets 完全沒變**（`m416.json`、動畫 JSON 位元組相同）。
+- 貼圖 `build_atlas(cold_steel=True)` 只給長槍：上下機匣同算式差 12 階明度、髮絲紋＋細刮痕、稜邊高光、下緣 AO；彈匣本體用冷鋼 slide 格。細節見 git 記錄。
 
 ### 腰射彈道：垂直封頂＋左右不定時飄移到定點（`ccaaebe`、`V088`；**只過建置與單元測試，未進遊戲看過**）
 - 狀態機 `gun/SprayPattern`（雙端共用純數學）：每發 +`pitch_per_shot` 到 `max_vertical_pitch` 封頂；水平以 `horizontal_drift_speed` 飄到 ±`max_horizontal_yaw` 定點後鉗制停留，
@@ -64,8 +60,6 @@
   角度變化受 `WeightSlew.GUN_MAX_DEG_PER_SEC` 限速；開鏡／換彈／收槍權重 0 阻尼回正。`HipfireInstability` 的單發震動照常疊加，「實際偏移」比對改用飄移後方向。只做 Bedrock 管線（Glock、M416）。
 - 準心位置沒動（仍在畫面中央）；全距離傷害、模型、音效、開鏡按鍵都沒動。
 
-### Glock 插匣側滑＋`magwell_scrape`（`e9e3e4c`、`V087`）：細節見 git 記錄與 `HANDOFF_FULL_2026-12-09.md`。
-
 ### M416 第 2 批：長槍第一／三人稱專用動畫（`167a06d`、`V086`；**只過建置與單元測試，未進遊戲看過**）
 - 產生器新增 `LongGunRig`／`export_long_gun_fp`：輸出 `geo/m416.geo.json`＋`animations/m416.animation.json`，M416 改走 Bedrock 管線（不再是備援姿勢）。
   骨骼：標準手槍階層＋`sights_up`／`sights_folded`（Java 依 `mounted_scope` 隱藏另一組，同物品組合模型）、`slide`＝拋殼窗亮面槍機（行程 1.2 px）、`charging_handle`、可傾斜 `magazine`（樞軸在彈匣井口）。
@@ -75,7 +69,7 @@
 - 開鏡：`sockets.optic_eye_offsets`（每個瞄具的眼點，準心中心解算到螢幕正中央；機瞄 `ads_eye_offset` 也改幾何解算），`WeaponSockets.adsEyeOffsetFor`。長槍開鏡槍身離眼約 0.36 m（機瞄後端 0.16 m）。
 - 手臂姿勢、眼距、衝刺抱槍角度全是讀碼估算，**一定要實機看**；要調只改 `generate_gun_models.py` 的 `LongGunRig`／`LG_*` 後重跑產生器。
 
-### 批次 B（`4a2530a`）／批次 A（`025c58d`）／M416 第 1 批（`d96f6fd`）：細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
+### Glock 插匣（`e9e3e4c`）／批次 B（`4a2530a`）／批次 A（`025c58d`）／M416 第 1 批（`d96f6fd`）：細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
 
 ## 5. 待修／待補（尚未處理）
 - 讀碼推斷：左手持槍時槍身倒角零件飄在照門上方；第三人稱槍口火光／拋殼是眼睛固定偏移；趴下沒換彈手勢、離地約 0.1 格（`PRONE_Y`）；身法中模型朝向牆面但伺服器部位判定用視角朝向。
@@ -86,7 +80,12 @@
 - scipy＋pedalboard 管線（`308b58b`；套件已裝在本機）：`glock_acoustics.py` 的 `glock19_fire` 走 `pb_impact`＋程式生成 IR 尾音（`IR_DIFFUSE_GAIN=0.02`，調大會有哨音）；沒裝或 `--stdlib` 退回舊配方。只有 `glock19_fire.ogg` 音色變了。
 - 外部素材匯入：`raw_audio/`（不進 git，只提交 `import.json`）→ `py scripts/import_foley.py [--only 名稱] [--dry-run]`；`enabled: true` 的目標產生器不覆蓋；尚未匯入任何真實素材。細節見 `HANDOFF_FULL_2026-12-09.md`。
 - 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 開火要炸開、換彈低頻太重像硬塑膠互敲。**禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通；換彈不可變回玻璃「ㄎㄧㄣ」。**
-- 暫時狀態：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`V056GunAudioTest` 期望 1 個）。指令 `py scripts/generate_audio_assets.py --glock-only`（需要 `tools/bin/ffmpeg.exe`）。M416 目前沿用 Glock 換彈／開火音效（第 3 批做 5.56 音效）。
+- 暫時狀態：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`V056GunAudioTest` 期望 1 個）。指令 `py scripts/generate_audio_assets.py --glock-only`（需要 `tools/bin/ffmpeg.exe`）。
+- **M416 專屬音效（本輪，`V089`；只過建置與測試，未試聽）**：`py scripts/m416_acoustics.py`（numpy＋scipy＋pedalboard，量測寫 `assets_src/m416_audio_{metrics,cues}.json`，不碰 Glock 檔）。
+  `m416_fire`＝三層：膛口爆壓（胸腔脈衝＋火藥爆裂＋5.56 超音速 N 波＋膛口噴流）／機械（21ms 槍機撞緩衝管、58ms 回膛閉鎖）／空間（高通 900Hz 的乾聲 ⊛ 地形 IR，反射抹成噪音簇防梳狀哨音，7.5k→600Hz 空氣吸收，約 0.5 秒）。
+  `m416_fire_suppressed`（裝 SOCOM556＝`suppressor`）：爆壓削弱變悶＋氣體噴出聲，超音速音爆保留、尾音短暗。`PgWeaponFireService.fireSound` 對 m416 依消音狀態切換（本人與廣播共用）。
+  換彈 `m416_reload_{tactical,empty}`（`PgReloadManager.reloadSound`）：退匣 0.10 → magwell_scrape 前導微音（碰井口外緣那刻，20ms）→ 插匣鎖定 0.64 → 空倉 0.858 掌拍卡榫＋30ms 後槍機閉鎖；比例同 `ReloadTimeline`，秒數依動畫 2.2／2.8 秒。
+  遊戲以重量音高 0.741 播放（會放慢），所以頻率預先 ×1.35、衰減 ÷1.35；全是寬頻噪音、高阻尼，沒有正弦。`import_foley.py` 支援 m416_* 目標（素材自動先加速 1.35 倍）。
 
 ## 7. 待實機驗收（沒有使用者實機通過紀錄）
 若動畫看起來沒變，先清掉 `provinggrounds_anim_override` 裡的舊檔。
@@ -121,6 +120,7 @@
 - [ ] 剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。
 - [ ] 開鏡喀噠聲：音量、清脆金屬輕碰無尾音；只在親手開鏡瞬間響一次，旁人聽不到。
 - [ ] 第 6 節試聽：開火有炸開感、尾音越來越悶；換彈清脆像鋼件咬合、不是塑膠或玻璃聲、不刺耳；音量與動作對齊。
+- [ ] M416 音效：全自動連射不糊成一團、尾音有空間感；裝 SOCOM556 立刻換成悶的消音聲（拆掉換回）、別人聽到的也一樣；戰術／空倉換彈每聲對上退匣、碰井口、插到底、拍卡榫的畫面。
 
 第三人稱（F5＋另一位玩家看）
 - [ ] 站、蹲、趴、開鏡、開火、換彈：槍在手上、副手貼槍、抬頭低頭不插進頭。

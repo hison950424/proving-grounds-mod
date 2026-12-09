@@ -1,12 +1,13 @@
 {
   "_說明": "外部 Foley 素材匯入設定。把自己錄的或有授權的 .wav 放進 raw_audio/，在 clips 加一筆並把 enabled 改成 true，再執行 py scripts/import_foley.py。啟用中的 target 之後跑 glock_acoustics.py 不會被覆蓋。",
   "_欄位": {
-    "target": "要取代的音效檔名（不含 .ogg）：reload_tactical／reload_empty／reload_complete／equip／unload／unload_mag／glock19_fire",
+    "target": "要取代的音效檔名（不含 .ogg）：reload_tactical／reload_empty／reload_complete／equip／unload／unload_mag／glock19_fire；M416：m416_fire／m416_fire_suppressed／m416_reload_tactical／m416_reload_empty",
     "layers.file": "raw_audio/ 底下的素材檔（.wav；其他格式會改用 ffmpeg 解碼）",
-    "layers.cue": "對齊哪個動作時間點（FOLEY_CUES 的鍵，例如 mag_release、mag_insert、mag_slap、slide_pull、slide_slam；開火用 start＝0 秒）",
+    "layers.cue": "對齊哪個動作時間點（FOLEY_CUES 的鍵，例如 mag_release、mag_insert、mag_slap、slide_pull、slide_slam；M416 換彈用 mag_release、magwell_scrape、mag_lock、bolt_catch_slap（見 assets_src/m416_audio_cues.json）；開火用 start＝0 秒）",
     "layers.onset_ms": "素材裡撞擊瞬間在第幾毫秒；省略時自動偵測（第一個超過峰值 30% 的樣本）",
     "layers.trim_ms": "從撞擊瞬間往後最多保留幾毫秒（省略＝到檔尾）",
-    "layers.gain_db": "這一層的音量調整"
+    "layers.gain_db": "這一層的音量調整",
+    "m416_reload": "M416 換彈遊戲裡以音高 0.741 播放（重量 1.35）：匯入時素材自動先加速 1.35 倍，玩家聽到的仍是原速原音色；onset_ms／trim_ms 照原素材填即可"
   },
   "highpass_hz": 250.0,
   "presence": {"freq_hz": 3500.0, "q": 0.6, "gain_db": 4.0},
