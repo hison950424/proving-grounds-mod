@@ -81,10 +81,12 @@ class V089M416AudioTest {
             float len = e.getValue();
             boolean isEmpty = e.getKey().endsWith("empty");
             assertEquals(ReloadTimeline.MAG_RELEASE * len, f(c, "mag_release"), 2e-3f, "退匣");
-            assertEquals(ReloadTimeline.magInsert(isEmpty) * len, f(c, "magwell_scrape"), 2e-3f, "碰井口外緣＝magwell_scrape");
+            assertEquals(ReloadTimeline.magInsert(isEmpty) * len, f(c, "magwell_contact"), 2e-3f, "碰井口外緣（動畫頓點）");
             assertEquals(ReloadTimeline.MAG_SLAP * len, f(c, "mag_lock"), 2e-3f, "插匣鎖定");
+            assertEquals(0.045f, f(c, "mag_lock") - f(c, "magwell_scrape"), 2e-3f, "magwell_scrape 在鎖定聲前 45ms");
             if (isEmpty) {
                 assertEquals(ReloadTimeline.SLIDE_SLAM * len, f(c, "bolt_catch_slap"), 3e-3f, "空倉拍卡榫");
+                assertEquals(0.015f, f(c, "bolt_home") - f(c, "bolt_catch_slap"), 2e-3f, "拍擊後 15ms 槍機復進閉鎖");
             } else {
                 assertFalse(c.has("bolt_catch_slap"), "戰術換彈不拍卡榫");
             }
@@ -96,23 +98,25 @@ class V089M416AudioTest {
         JsonObject m = metrics("m416_fire");
         assertTrue(f(m, "tonality") < 0.2f, "不可有哨音／單音");
         if (imported(m)) {
-            assertTrue(f(m, "share_above_2000") > 0.4f);
+            assertTrue(f(m, "share_above_2000") > 0.25f);
             return;
         }
         assertTrue(f(m, "attack_ms") <= 3f, "起爆即到峰值");
-        assertTrue(f(m, "blast_share_1500_10000") > 0.4f, "前 40ms 以音爆與膛口噴流為主");
-        float punch = f(m, "blast_share_55_160");
-        assertTrue(punch > 0.05f && punch < 0.3f, "有胸腔衝擊但不像低音鼓：" + punch);
-        assertTrue(f(m, "share_above_2000") > 0.5f);
+        assertTrue(f(m, "crack_share_2500_6000") > 0.35f, "0~8ms 以 2.5k~6kHz 超音速音爆為主");
+        assertTrue(f(m, "boom_share_120_450") > 0.4f, "5~45ms 有飽滿的 120~450Hz 火藥爆轟");
+        assertTrue(f(m, "mech_share_2000_6000") > 0.2f, "18~42ms 聽得到鋼件閉鎖");
+        assertTrue(f(m, "blast_share_55_160") < 0.3f, "不像低音鼓");
         assertTrue(f(m, "rms_first_60ms") > 0.15f, "存在感要夠");
         assertTrue(f(m, "tail_rms_150_250_db") > -32f && f(m, "tail_rms_400_500_db") < f(m, "tail_rms_150_250_db") - 15f,
-                "空間尾音聽得見、持續衰減");
+                "反射尾音聽得見、高阻尼持續衰減");
         assertTrue(f(m, "tail_centroid_200_300_hz") < f(m, "tail_centroid_80_160_hz"), "尾音越來越悶（空氣吸收）");
         assertTrue(f(m, "peak_after_interval_db") < -9f, "700RPM 下一發之前主聲波已收");
+        assertTrue(f(m, "peak_after_mech_db") < -40f, "槍機聲 42ms 後完全收乾（不留彈簧尾音）");
         JsonObject layers = m.getAsJsonObject("layers");
-        assertTrue(span(layers, "crack", 1) <= 12f, "超音速音爆只在前 12ms");
-        assertTrue(span(layers, "mech", 0) >= 20f && span(layers, "mech", 1) <= 70f, "槍機往復在 20~70ms");
-        assertTrue(span(layers, "space", 0) >= 39f && span(layers, "space", 1) >= 150f, "空間層 40ms 起、延續到 150ms 後");
+        assertTrue(span(layers, "crack", 1) <= 8.5f, "超音速音爆只在 0~8ms");
+        assertTrue(span(layers, "boom", 0) >= 4.5f && span(layers, "boom", 1) <= 46f, "火藥爆轟在 5~45ms");
+        assertTrue(span(layers, "mech", 0) >= 17.5f && span(layers, "mech", 1) <= 42.5f, "活塞與槍機閉鎖在 18~42ms");
+        assertTrue(span(layers, "space", 0) >= 39f && span(layers, "space", 1) >= 150f, "反射尾音 40ms 起、延續到 150ms 後");
     }
 
     @Test
@@ -120,7 +124,9 @@ class V089M416AudioTest {
         JsonObject loud = metrics("m416_fire"), m = metrics("m416_fire_suppressed");
         assertTrue(f(m, "tonality") < 0.2f, "不可有哨音／單音");
         if (imported(m) || imported(loud)) return;
-        assertTrue(f(m, "blast_share_55_160") < f(loud, "blast_share_55_160") * 0.6f, "爆壓被消音器吃掉");
+        assertTrue(f(m, "boom_share_120_450") < f(loud, "boom_share_120_450") * 0.3f, "火藥爆轟大幅衰減");
+        assertTrue(f(m, "share_above_2000") > 0.6f, "保留高壓氣流嘶聲");
+        assertTrue(f(m, "mech_share_2000_6000") > 0.5f, "鋼鐵槍機往復撞擊清楚");
         assertTrue(f(m, "tail_rms_150_250_db") < f(loud, "tail_rms_150_250_db") - 5f, "地形回聲小很多");
         assertTrue(f(m, "head_share_1500_10000") > 0.3f, "5.56 超音速音爆仍在");
         assertTrue(f(m, "length_s") < f(loud, "length_s"), "比未消音短");
@@ -136,8 +142,9 @@ class V089M416AudioTest {
                 assertTrue(f(m, "share_100_450") < 0.08f && f(m, "share_2200_5800") > 0.25f, name);
                 continue;
             }
-            assertTrue(f(m, "share_100_450") < 0.01f, name + " 悶響要挖掉");
-            assertTrue(f(m, "share_350_950") < 0.02f, name + " 不像塑膠互敲");
+            boolean empty = name.endsWith("empty");   // 空倉只有拍卡榫那一下刻意保留低頻瞬態
+            assertTrue(f(m, "share_100_450") < (empty ? 0.05f : 0.01f), name + " 悶響要挖掉");
+            assertTrue(f(m, "share_350_950") < (empty ? 0.04f : 0.02f), name + " 不像塑膠互敲");
             assertTrue(f(m, "share_2200_5800") > 0.5f, name + " 能量集中在 2.2k~5.8kHz（聽到的頻率）");
             float scrape = f(m, "scrape_peak_ratio");
             assertTrue(scrape > 0.04f && scrape < 0.25f, name + " magwell_scrape 是很輕的前導微音：" + scrape);
@@ -145,6 +152,8 @@ class V089M416AudioTest {
             assertTrue(f(m, "release_peak_ratio") < f(m, "lock_peak_ratio") + 0.05f, name + " 退匣不比鎖定響");
             if (name.endsWith("empty")) {
                 assertTrue(f(m, "bolt_home_peak_ratio") > 0.8f, "Bolt Catch Slap 後槍機閉鎖要清楚");
+                assertTrue(f(m, "slap_share_150_900") > 0.3f, "拍擊是低頻瞬態");
+                assertTrue(f(m, "bolt_share_2000_5000") > 0.5f, "槍機閉鎖強化 2k~5kHz 清脆度");
             } else {
                 assertTrue(f(m, "after_lock_peak_db") < -40f, "戰術換彈鎖定後安靜");
             }

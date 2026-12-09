@@ -3,7 +3,7 @@
   "_欄位": {
     "target": "要取代的音效檔名（不含 .ogg）：reload_tactical／reload_empty／reload_complete／equip／unload／unload_mag／glock19_fire；M416：m416_fire／m416_fire_suppressed／m416_reload_tactical／m416_reload_empty",
     "layers.file": "raw_audio/ 底下的素材檔（.wav；其他格式會改用 ffmpeg 解碼）",
-    "layers.cue": "對齊哪個動作時間點（FOLEY_CUES 的鍵，例如 mag_release、mag_insert、mag_slap、slide_pull、slide_slam；M416 換彈用 mag_release、magwell_scrape、mag_lock、bolt_catch_slap（見 assets_src/m416_audio_cues.json）；開火用 start＝0 秒）",
+    "layers.cue": "對齊哪個動作時間點（FOLEY_CUES 的鍵，例如 mag_release、mag_insert、mag_slap、slide_pull、slide_slam；M416 換彈用 mag_release、magwell_contact、magwell_scrape、mag_lock、bolt_catch_slap、bolt_home（見 assets_src/m416_audio_cues.json）；開火用 start＝0 秒）",
     "layers.onset_ms": "素材裡撞擊瞬間在第幾毫秒；省略時自動偵測（第一個超過峰值 30% 的樣本）",
     "layers.trim_ms": "從撞擊瞬間往後最多保留幾毫秒（省略＝到檔尾）",
     "layers.gain_db": "這一層的音量調整",

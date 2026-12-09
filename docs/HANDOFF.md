@@ -4,8 +4,8 @@
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
-- 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "62"`（本輪 sockets 加 `optic_viewmodel_fov`；61 是 `spray`／`spray_state`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；本輪（M416 音效，第 6 節）也已本機提交。
+- 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "62"`（62 是 sockets 加 `optic_viewmodel_fov`，音效改動不動協定；61 是 `spray`／`spray_state`；兩端都要換新 jar）。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`（M416 音效初版）；本輪（M416 第 3 批依規格校正，第 6 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
 - 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 M416 音效後重建）。固定驗證指令通過，382 項測試 0 失敗。之後有人改檔要重建。
 
@@ -82,9 +82,9 @@
 - 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 開火要炸開、換彈低頻太重像硬塑膠互敲。**禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通；換彈不可變回玻璃「ㄎㄧㄣ」。**
 - 暫時狀態：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`V056GunAudioTest` 期望 1 個）。指令 `py scripts/generate_audio_assets.py --glock-only`（需要 `tools/bin/ffmpeg.exe`）。
 - **M416 專屬音效（本輪，`V089`；只過建置與測試，未試聽）**：`py scripts/m416_acoustics.py`（numpy＋scipy＋pedalboard，量測寫 `assets_src/m416_audio_{metrics,cues}.json`，不碰 Glock 檔）。
-  `m416_fire`＝三層：膛口爆壓（胸腔脈衝＋火藥爆裂＋5.56 超音速 N 波＋膛口噴流）／機械（21ms 槍機撞緩衝管、58ms 回膛閉鎖）／空間（高通 900Hz 的乾聲 ⊛ 地形 IR，反射抹成噪音簇防梳狀哨音，7.5k→600Hz 空氣吸收，約 0.5 秒）。
-  `m416_fire_suppressed`（裝 SOCOM556＝`suppressor`）：爆壓削弱變悶＋氣體噴出聲，超音速音爆保留、尾音短暗。`PgWeaponFireService.fireSound` 對 m416 依消音狀態切換（本人與廣播共用）。
-  換彈 `m416_reload_{tactical,empty}`（`PgReloadManager.reloadSound`）：退匣 0.10 → magwell_scrape 前導微音（碰井口外緣那刻，20ms）→ 插匣鎖定 0.64 → 空倉 0.858 掌拍卡榫＋30ms 後槍機閉鎖；比例同 `ReloadTimeline`，秒數依動畫 2.2／2.8 秒。
+  `m416_fire`（HK416 短行程活塞）＝0～8ms 超音速音爆（N 波＋2.5k～6kHz）／5～45ms 120～450Hz 火藥爆轟／18ms 活塞撞槍機框＋31ms 槍機閉鎖（42ms 前收乾、無彈簧尾音）→ 壓縮限幅 → 高阻尼地形 IR 反射尾音（反射抹成噪音簇防哨音，約 0.5 秒）。
+  `m416_fire_suppressed`（裝 SOCOM556＝`suppressor`）：爆轟衰減到 1 成、保留 1.5k～8kHz 高壓氣流嘶聲與清楚的鋼鐵槍機聲，音爆較小、尾音短暗。`PgWeaponFireService.fireSound` 對 m416 依消音狀態切換（本人與廣播共用）。
+  換彈 `m416_reload_{tactical,empty}`（`PgReloadManager.reloadSound`）：退匣 0.10 → 碰井口外緣 0.50（很輕）→ magwell_scrape（鎖定前 45ms、20ms）→ 插匣鎖定 0.64 → 空倉 0.858 拍卡榫低頻瞬態＋15ms 後槍機雙層閉鎖（2k～5kHz）；比例同 `ReloadTimeline`，間隔用動畫秒數。
   遊戲以重量音高 0.741 播放（會放慢），所以頻率預先 ×1.35、衰減 ÷1.35；全是寬頻噪音、高阻尼，沒有正弦。`import_foley.py` 支援 m416_* 目標（素材自動先加速 1.35 倍）。
 
 ## 7. 待實機驗收（沒有使用者實機通過紀錄）
