@@ -1,0 +1,79 @@
+{
+  "targets": {
+    "swap": {}
+  },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "provinggrounds:post/ads_peripheral_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "swap",
+      "uniforms": {
+        "AdsBlurConfig": [
+          {
+            "name": "BlurParams",
+            "type": "vec4",
+            "value": [
+              1.0,
+              0.0,
+              10.0,
+              0.67
+            ]
+          },
+          {
+            "name": "ShapeParams",
+            "type": "vec4",
+            "value": [
+              0.35,
+              0.3333,
+              0.06,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "provinggrounds:post/ads_peripheral_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "swap",
+          "bilinear": true
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {
+        "AdsBlurConfig": [
+          {
+            "name": "BlurParams",
+            "type": "vec4",
+            "value": [
+              0.0,
+              1.0,
+              10.0,
+              0.67
+            ]
+          },
+          {
+            "name": "ShapeParams",
+            "type": "vec4",
+            "value": [
+              0.35,
+              0.3333,
+              0.06,
+              1.0
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

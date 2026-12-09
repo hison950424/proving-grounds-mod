@@ -6,6 +6,7 @@ import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.WallClimb;
+import com.provinggrounds.gun.AdsOpticTier;
 import com.provinggrounds.gun.FireMode;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.PgBulletBallistics;
@@ -27,6 +28,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -72,8 +74,32 @@ public final class ClientGunHudAndAds {
     private static long lastRenderNs;
     private static float crosshairBloom;
     private static float meleeForwardFovDip;
+    /** 本幀要套用的高倍鏡周邊模糊後處理（null＝不套用），由 GameRendererAdsBlurMixin 讀取。 */
+    private static Identifier adsBlurEffect;
+    private static final Identifier[] ADS_BLUR_EFFECTS = buildAdsBlurEffects();
 
     private ClientGunHudAndAds() {}
+
+    private static Identifier[] buildAdsBlurEffects() {
+        Identifier[] out = new Identifier[AdsOpticTier.BLUR_LEVELS + 1];
+        for (int i = 1; i <= AdsOpticTier.BLUR_LEVELS; i++) {
+            out[i] = Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, AdsOpticTier.postEffectPath(i));
+        }
+        return out;
+    }
+
+    /** 高倍鏡開鏡到位時回傳 provinggrounds:ads_blur_N；1 倍瞄具、未開鏡、設定關閉時回傳 null。 */
+    public static Identifier currentAdsBlurEffect() {
+        return adsBlurEffect;
+    }
+
+    private static boolean adsPeripheralBlurEnabled() {
+        try {
+            return com.provinggrounds.config.PGClientConfig.CLIENT.adsPeripheralBlur.get();
+        } catch (IllegalStateException ignored) {
+            return true;
+        }
+    }
 
     public static void triggerForwardCameraPulse(float dipDeg) {
         meleeForwardFovDip = Mth.clamp(meleeForwardFovDip + dipDeg, 0.0f, 3.8f);
@@ -190,6 +216,7 @@ public final class ClientGunHudAndAds {
             adsAnimStart = 0f;
             adsAnimTarget = 0f;
             adsLinearPhase = 1.0f;
+            adsBlurEffect = null;
             PgWeaponRuntime.setClientAdsProgress(0f);
             return;
         }
@@ -217,6 +244,11 @@ public final class ClientGunHudAndAds {
             meleeForwardFovDip = Math.max(0f, meleeForwardFovDip * (float) Math.exp(-16.0 * dtSec) - (float) (dtSec * 3.0));
         }
         PgWeaponRuntime.setClientAdsProgress(adsSmooth);
+        // 開鏡分級：1 倍瞄具只縮放；2 倍以上開鏡到位後逐段淡入周邊模糊＋暗角（可在客戶端設定關閉）
+        int blurLevel = stats != null
+            ? AdsOpticTier.peripheralBlurLevel(stats.adsFovMultiplier(), adsSmooth, adsPeripheralBlurEnabled())
+            : 0;
+        adsBlurEffect = ADS_BLUR_EFFECTS[blurLevel];
     }
 
     /** 以非線性三次方減速度曲線（Cubic Ease-Out: 1 - (1 - t)^3）計算開鏡目標進度。 */
@@ -257,9 +289,10 @@ public final class ClientGunHudAndAds {
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (def == null || stats == null) return;
 
-        // 1. 高倍鏡十字遮罩（>= 2.1x 倍鏡即 adsFovMultiplier <= 0.48）
-        if (adsSmooth > 0.72f && stats.adsFovMultiplier() <= 0.48) {
-            renderHighPowerScopeMask(gfx, sw, sh, (adsSmooth - 0.72f) / 0.28f);
+        // 1. 高倍鏡（2 倍以上）鏡框圓環＋分劃：鏡框外不再塗黑，改由後處理周邊模糊＋暗角（鏡框內完全清晰）
+        if (adsSmooth > 0.72f && AdsOpticTier.isHighPower(stats.adsFovMultiplier())) {
+            renderHighPowerScopeMask(gfx, sw, sh, (adsSmooth - 0.72f) / 0.28f,
+                AdsOpticTier.hasScopeReticle(stats.adsFovMultiplier()));
         } else if (adsSmooth < 0.75f && shouldShowScreenCrosshair(player)) {
             // 2. 動態散布準心（受 showCrosshair 與 showCrosshairWithLaser 雙開關控制）
             renderDynamicCrosshair(gfx, player, def, stats, sw, sh);
@@ -332,21 +365,33 @@ public final class ClientGunHudAndAds {
         CrosshairConfig.renderAt(gfx, sw / 2, sh / 2, spreadDeg, crosshairBloom, CrosshairConfig.get());
     }
 
-    private static void renderHighPowerScopeMask(GuiGraphicsExtractor gfx, int sw, int sh, float alphaFrac) {
-        int a = Mth.clamp(Math.round(alphaFrac * 225.0f), 0, 225);
-        int maskCol = (a << 24) | 0x05070B;
+    private static void renderHighPowerScopeMask(GuiGraphicsExtractor gfx, int sw, int sh, float alphaFrac, boolean reticle) {
+        float af = Mth.clamp(alphaFrac, 0.0f, 1.0f);
         int cx = sw / 2;
         int cy = sh / 2;
-        int radius = Math.min(sw, sh) / 3;
+        int radius = Math.round(Math.min(sw, sh) * AdsOpticTier.WINDOW_RADIUS_FRAC);
 
-        // 上下左右遮罩留下中央觀測窗
-        gfx.fill(0, 0, sw, cy - radius, maskCol);
-        gfx.fill(0, cy + radius, sw, sh, maskCol);
-        gfx.fill(0, cy - radius, cx - radius, cy + radius, maskCol);
-        gfx.fill(cx + radius, cy - radius, sw, cy + radius, maskCol);
+        // 鏡框圓環（細暗環，只標出清晰視窗的邊界，不遮任何畫面）
+        int ringCol = (Math.round(af * 150.0f) << 24) | 0x05070B;
+        for (int dy = -radius - 2; dy <= radius + 2; dy++) {
+            double outer = radius + 2.0, inner = radius;
+            double yy = dy + 0.5;
+            if (Math.abs(yy) > outer) continue;
+            int xo = (int) Math.round(Math.sqrt(outer * outer - yy * yy));
+            int xi = Math.abs(yy) < inner ? (int) Math.round(Math.sqrt(inner * inner - yy * yy)) : 0;
+            gfx.fill(cx - xo, cy + dy, cx - xi, cy + dy + 1, ringCol);
+            gfx.fill(cx + xi, cy + dy, cx + xo, cy + dy + 1, ringCol);
+        }
 
-        // 細十字準線與測距刻痕
-        int lineCol = 0xD8E2E8F0;
+        if (!reticle) {
+            // 2 倍全息：中央自發光紅點（無光照衰減，暗處也清楚）
+            int dotA = Math.round(af * 255.0f) << 24;
+            gfx.fill(cx - 1, cy - 1, cx + 1, cy + 1, dotA | 0xFF3B30);
+            return;
+        }
+
+        // 4 倍以上：細十字準線與測距刻痕
+        int lineCol = (Math.round(af * 0xD8) << 24) | 0xE2E8F0;
         gfx.fill(cx - radius, cy, cx + radius, cy + 1, lineCol);
         gfx.fill(cx, cy - radius, cx + 1, cy + radius, lineCol);
         gfx.fill(cx - 1, cy - 1, cx + 2, cy + 2, 0xFFFF3B30);

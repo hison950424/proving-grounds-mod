@@ -45,6 +45,8 @@ public final class PGClientConfig {
     public final ModConfigSpec.BooleanValue scoreboardToggle;
     public final ModConfigSpec.BooleanValue forceGuiScale;
     public final ModConfigSpec.BooleanValue imeLockEnabled;
+    /** 高倍鏡（2 倍以上）開鏡到位時的周邊模糊＋暗角；關掉＝純縮放（低階顯卡或不喜歡模糊時用）。 */
+    public final ModConfigSpec.BooleanValue adsPeripheralBlur;
 
     private PGClientConfig(ModConfigSpec.Builder builder) {
         builder.push("ui_walk");
@@ -110,6 +112,9 @@ public final class PGClientConfig {
             .define("show_crosshair_with_laser_v1", false);
         hudScale = builder.comment("提示文字大小倍率（互動提示、擊殺圖示、擊殺紀錄、戰績面板）").defineInRange("hud_scale", 1.0, 0.5, 2.0);
         crosshairDot = builder.comment("點狀準心（拿槍、空手都是點；關掉 = 原版準星）").define("crosshair_dot", true);
+        adsPeripheralBlur = builder.comment("高倍鏡（2 倍以上）開鏡到位後，鏡框圓環以外的畫面套用輕量徑向模糊與微幅暗角（鏡框內完全清晰）。",
+                "關掉 = 停用開鏡周邊模糊，切回純縮放。1 倍紅點、全息與機械瞄具一律只縮放、不模糊。")
+            .define("ads_peripheral_blur_v1", true);
         interactHint = builder.comment("準星下方顯示「F 開啟」「F 扶起」等互動提示（拿槍時一定顯示；這裡關掉只影響空手）").define("interact_hint", true);
         killIconEnabled = builder.comment("擊殺時準星附近的小圖示").define("kill_icon", true);
         killFeedEnabled = builder.comment("右上角擊殺紀錄（團隊死鬥／佔點／槍王之王）").define("kill_feed", true);

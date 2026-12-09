@@ -4,7 +4,7 @@ Proving Grounds (v0.51.0) Path A Blockbench High-Precision Asset Pipeline.
 Generates:
 1. Editable Blockbench project files: assets_src/bbmodel/*.bbmodel (with embedded 64x64 textures & part groups)
 2. Runtime MC 26.3 item geometry models: src/main/resources/assets/provinggrounds/models/item/*.json
-3. Procedural 64x64 metallic / polymer / wood / stippled / translucent-lens UV atlases: textures/item/*.png
+3. Procedural 64x64 metallic / polymer / wood / stippled UV atlases (no lens glass: optics are open frames): textures/item/*.png
 4. MC 26.3 client item dispatch definitions: items/pg_gun.json & items/pg_{scope,muzzle,grip,magazine,stock}.json
 
 All cuboid element angles strictly obey Minecraft's allowed {-45, -22.5, 0, 22.5, 45} axis rotations,
@@ -43,7 +43,7 @@ TILES = {
     "chamber":  (12.2, 4.2, 15.8, 7.8),  # (3,1) Brushed titanium / hollow dark bore / soot
     "accent":   (0.2, 8.2, 3.8, 11.8),   # (0,2) Platform finish
     "tritium":  (4.2, 8.2, 7.8, 11.8),   # (1,2) Tritium glowing green sight dot
-    "lens":     (8.2, 8.2, 11.8, 11.8),  # (2,2) Multi-coated cyan/blue optic glass (translucent)
+    # (2,2) 原為半透明鏡片玻璃，已移除（瞄具改為純外框＋自發光瞄準點）；該格貼圖保持全透明不使用
     "laser":    (12.2, 8.2, 15.8, 11.8), # (3,2) Ruby laser diode / hi-vis orange follower
     "brass":    (0.2, 12.2, 3.8, 15.8),  # (0,3) Specular polished 9mm brass casing
     "copper":   (4.2, 12.2, 7.8, 15.8),  # (1,3) FMJ copper bullet jacket / FDE polymer
@@ -292,9 +292,8 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
             t_b = where(d_t < 6.8, 20.0, where(d_t < 10.5, 24.0, 26.0))
             put_tile(1, 2, t_r, t_g, t_b)
 
-            # (2,2) Multi-coated cyan optic lens (translucent)
-            glare = where((abs(nx - ny) <= 3.0) | (abs(nx - ny - 10.0) <= 2.0), 68.0, 0.0)
-            put_tile(2, 2, 48 + glare, 145 + glare, 215 + glare, 165)
+            # (2,2) 已移除的鏡片玻璃格：全透明，不再有任何霧面／玻璃材質
+            put_tile(2, 2, 0.0, 0.0, 0.0, 0.0)
 
             # (3,2) Ruby laser diode / hi-vis orange mag follower
             d_l = math.hypot(nx - 15.5, ny - 15.5)
@@ -326,8 +325,9 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
     return img
 
 
-def box(name: str, group: str, frm, to, tile: str = "receiver", rot=None, origin=None, side_tiles=None):
-    """Build one named element spec; side_tiles overrides specific faces (e.g. {'up':'tritium'})."""
+def box(name: str, group: str, frm, to, tile: str = "receiver", rot=None, origin=None, side_tiles=None, emissive: bool = False):
+    """Build one named element spec; side_tiles overrides specific faces (e.g. {'up':'tritium'}).
+    emissive=True：無光照衰減的自發光零件（light_emission=15），用於瞄準點。"""
     f = [round(float(v), 4) for v in frm]
     t = [round(float(v), 4) for v in to]
     for a, b in zip(f, t):
@@ -340,6 +340,8 @@ def box(name: str, group: str, frm, to, tile: str = "receiver", rot=None, origin
         "tile": tile,
         "side_tiles": side_tiles or {},
     }
+    if emissive:
+        el["emissive"] = True
     if rot is not None:
         axis, angle = rot
         assert angle in VALID_ANGLES, f"Invalid MC angle {angle} on {name}"
@@ -367,7 +369,46 @@ def to_mc_element(spec: dict, tex_key: str = "#gun") -> dict:
     }
     if "rotation" in spec:
         out["rotation"] = spec["rotation"]
+    if spec.get("emissive"):
+        # 26.3 的 light_emission 會在 VertexConsumer.putBakedQuad 把光照座標拉到滿亮：暗處、逆光下瞄準點都維持全亮
+        # （26.3 已無 "shade" 欄位；物品方向陰影由法線決定，瞄準點是極小薄片，影響可忽略）
+        out["light_emission"] = 15
     return out
+
+
+def hollow(name: str, group: str, frm, to, tile: str, bore):
+    """把實心筒身拆成四面牆（上下左右），中央留出 bore=(x0, x1, y0, y1) 的通透視窗（沿 z 軸看穿）。"""
+    x0, y0, z0 = frm
+    x1, y1, z1 = to
+    bx0, bx1, by0, by1 = bore
+    assert x0 < bx0 < bx1 < x1 and y0 < by0 < by1 < y1, f"bore outside {name}"
+    return [
+        box(f"{name}_l", group, [x0, y0, z0], [bx0, y1, z1], tile),
+        box(f"{name}_r", group, [bx1, y0, z0], [x1, y1, z1], tile),
+        box(f"{name}_b", group, [bx0, y0, z0], [bx1, by0, z1], tile),
+        box(f"{name}_t", group, [bx0, by1, z0], [bx1, y1, z1], tile),
+    ]
+
+
+def holo_reticle(prefix: str, group: str, cx: float, cy: float, z: float, r: float = 0.5, w: float = 0.06, d: float = 0.08):
+    """全息瞄準鏡：八邊形細外環＋中心點，全部自發光。"""
+    s = 2.0 * r * math.tan(math.radians(22.5))  # 八邊形邊長
+    h = s * 0.5
+    z0, z1 = z - d * 0.5, z + d * 0.5
+    e = [
+        box(f"{prefix}_ring_t", group, [cx - h, cy + r - w * 0.5, z0], [cx + h, cy + r + w * 0.5, z1], "laser", emissive=True),
+        box(f"{prefix}_ring_b", group, [cx - h, cy - r - w * 0.5, z0], [cx + h, cy - r + w * 0.5, z1], "laser", emissive=True),
+        box(f"{prefix}_ring_l", group, [cx - r - w * 0.5, cy - h, z0], [cx - r + w * 0.5, cy + h, z1], "laser", emissive=True),
+        box(f"{prefix}_ring_r", group, [cx + r - w * 0.5, cy - h, z0], [cx + r + w * 0.5, cy + h, z1], "laser", emissive=True),
+    ]
+    k = r * math.cos(math.radians(45.0))
+    # 斜邊：水平細條繞 z 軸轉 ±45°，切線方向（右上／左下為 -45，左上／右下為 +45）
+    for tag, sx, sy, ang in (("tr", 1, 1, -45), ("bl", -1, -1, -45), ("tl", -1, 1, 45), ("br", 1, -1, 45)):
+        mx, my = cx + sx * k, cy + sy * k
+        e.append(box(f"{prefix}_ring_{tag}", group, [mx - h, my - w * 0.5, z0], [mx + h, my + w * 0.5, z1], "laser",
+                     ("z", ang), [mx, my, z], emissive=True))
+    e.append(box(f"{prefix}_center", group, [cx - 0.07, cy - 0.07, z0], [cx + 0.07, cy + 0.07, z1], "laser", emissive=True))
+    return e
 
 
 def to_bbmodel(name: str, specs: list[dict], png_bytes: bytes, tex_rel: str, res: int = 128) -> dict:
@@ -960,8 +1001,8 @@ def build_red_dot():
         box("hood_top", "hood", [6.9, 10.25, 5.5], [9.1, 10.75, 9.2], "receiver"),
         box("chamfer_tl", "hood", [6.7, 10.0, 5.55], [7.25, 10.55, 9.15], "slide", ("z", 45), [6.95, 10.3, 7.3]),
         box("chamfer_tr", "hood", [8.75, 10.0, 5.55], [9.3, 10.55, 9.15], "slide", ("z", -45), [9.05, 10.3, 7.3]),
-        box("lens_glass", "optic", [7.05, 7.3, 6.4], [8.95, 10.25, 6.7], "lens"),
-        box("red_dot_center", "optic", [7.88, 8.65, 6.35], [8.12, 8.88, 6.75], "laser"),
+        # 無鏡片玻璃：外框內完全通透，只懸浮一顆自發光紅點
+        box("red_dot_center", "optic", [7.9, 8.67, 6.5], [8.1, 8.87, 6.6], "laser", emissive=True),
         box("windage_dial", "turret", [9.25, 6.75, 7.4], [9.65, 7.35, 8.6], "chamber"),
         box("elev_dial", "turret", [7.45, 7.25, 9.5], [8.55, 7.55, 10.5], "chamber"),
         box("side_logo_pad", "housing", [6.5, 6.7, 6.8], [6.8, 7.2, 9.0], "redmark"),
@@ -979,16 +1020,21 @@ def build_scope_2x():
         box("outer_hood_r", "hood", [9.05, 7.2, 4.9], [9.6, 10.6, 10.8], "accent"),
         box("inner_frame_l", "hood", [6.95, 7.4, 5.3], [7.25, 10.3, 10.2], "poly"),
         box("inner_frame_r", "hood", [8.75, 7.4, 5.3], [9.05, 10.3, 10.2], "poly"),
-        box("lens_front", "optic", [7.2, 7.5, 5.6], [8.8, 10.2, 5.95], "lens"),
-        box("lens_rear", "optic", [7.2, 7.5, 9.8], [8.8, 10.2, 10.1], "lens"),
-        box("holo_ring", "optic", [7.85, 8.70, 7.6], [8.15, 9.00, 7.9], "laser"),
-        box("battery_comp", "housing", [6.75, 7.3, 3.6], [9.25, 9.2, 5.0], "poly"),
-        box("brightness_btn_u", "turret", [7.2, 8.0, 10.8], [7.8, 8.6, 11.15], "brass"),
-        box("brightness_btn_d", "turret", [8.2, 8.0, 10.8], [8.8, 8.6, 11.15], "redmark"),
+        # 無前後鏡片：全息細外環＋中心點懸浮在窗框中央
+        *holo_reticle("holo", "optic", 8.0, 8.85, 7.75),
+        # 電池倉移到窗框下緣，不擋視窗
+        box("battery_comp", "housing", [6.75, 6.5, 3.6], [9.25, 7.4, 5.0], "poly"),
+        # 亮度按鈕移到窗框下方機身後端，不擋視窗
+        box("brightness_btn_u", "turret", [7.2, 6.75, 10.8], [7.8, 7.3, 11.15], "brass"),
+        box("brightness_btn_d", "turret", [8.2, 6.75, 10.8], [8.8, 7.3, 11.15], "redmark"),
         box("side_bolts_l", "mount", [6.3, 6.6, 5.8], [6.7, 7.1, 10.2], "chamber"),
         box("side_bolts_r", "mount", [9.3, 6.6, 5.8], [9.7, 7.1, 10.2], "chamber"),
     ]
     return e
+
+
+BORE_4X = (7.25, 8.75, 7.75, 9.75)   # 4 倍鏡通透視窗（中心 8.0, 8.75）
+BORE_8X = (7.30, 8.70, 7.55, 9.15)   # 8 倍鏡通透視窗（中心 8.0, 8.35）
 
 
 def build_scope_4x():
@@ -997,17 +1043,16 @@ def build_scope_4x():
         box("nut_front", "mount", [6.2, 5.35, 5.4], [6.65, 6.15, 6.8], "chamber"),
         box("nut_rear", "mount", [6.2, 5.35, 9.2], [6.65, 6.15, 10.6], "chamber"),
         box("saddle_neck", "mount", [7.1, 6.3, 5.2], [8.9, 7.4, 10.8], "receiver"),
-        box("prism_core", "housing", [6.8, 7.3, 5.4], [9.2, 10.1, 10.6], "receiver"),
-        box("obj_bell", "housing", [6.45, 7.05, 3.1], [9.55, 10.45, 5.6], "receiver"),
+        *hollow("prism_core", "housing", [6.8, 7.3, 5.4], [9.2, 10.1, 10.6], "receiver", BORE_4X),
+        *hollow("obj_bell", "housing", [6.45, 7.05, 3.1], [9.55, 10.45, 5.6], "receiver", BORE_4X),
         box("obj_chamfer_t", "housing", [6.75, 10.15, 3.2], [9.25, 10.75, 5.5], "slide"),
-        box("ocular_tube", "housing", [6.75, 7.35, 10.5], [9.25, 10.05, 12.6], "barrel"),
-        box("eyecup_ring", "housing", [6.65, 7.25, 12.4], [9.35, 10.15, 13.0], "stipple"),
+        *hollow("ocular_tube", "housing", [6.75, 7.35, 10.5], [9.25, 10.05, 12.6], "barrel", BORE_4X),
+        *hollow("eyecup_ring", "housing", [6.65, 7.25, 12.4], [9.35, 10.15, 13.0], "stipple", BORE_4X),
         box("fiber_tube", "optic", [7.65, 10.45, 4.5], [8.35, 11.05, 9.8], "tritium"),
         box("fiber_guard", "optic", [7.55, 10.35, 4.3], [8.45, 10.85, 5.4], "barrel"),
         box("turret_top", "turret", [7.55, 10.1, 7.0], [8.45, 10.65, 8.2], "chamber"),
         box("turret_side", "turret", [9.2, 8.15, 7.0], [9.85, 9.25, 8.2], "chamber"),
-        box("lens_front", "optic", [6.75, 7.35, 3.3], [9.25, 10.15, 3.65], "lens"),
-        box("lens_rear", "optic", [7.0, 7.6, 12.3], [9.0, 9.8, 12.6], "lens"),
+        box("reticle_dot", "optic", [7.92, 8.67, 7.95], [8.08, 8.83, 8.05], "laser", emissive=True),
         box("backup_iron", "turret", [7.7, 10.75, 11.2], [8.3, 11.25, 12.0], "barrel"),
     ]
     return e
@@ -1016,20 +1061,19 @@ def build_scope_4x():
 def build_scope_8x():
     e = [
         box("cantilever_base", "mount", [6.6, 5.0, 4.0], [9.4, 6.1, 12.0], "rail"),
-        box("ring_front", "mount", [6.45, 6.1, 4.8], [9.55, 9.95, 6.2], "chamber"),
-        box("ring_rear", "mount", [6.45, 6.1, 9.8], [9.55, 9.95, 11.2], "chamber"),
-        box("tube_main", "housing", [6.95, 7.15, 4.2], [9.05, 9.55, 11.8], "receiver"),
-        box("obj_taper", "housing", [6.55, 6.80, 2.2], [9.45, 9.90, 4.4], "receiver"),
-        box("sunshade", "housing", [6.30, 6.55, 0.1], [9.70, 10.15, 2.4], "accent"),
-        box("mag_ring", "housing", [6.80, 7.00, 11.6], [9.20, 9.70, 12.9], "stipple"),
+        *hollow("ring_front", "mount", [6.45, 6.1, 4.8], [9.55, 9.95, 6.2], "chamber", BORE_8X),
+        *hollow("ring_rear", "mount", [6.45, 6.1, 9.8], [9.55, 9.95, 11.2], "chamber", BORE_8X),
+        *hollow("tube_main", "housing", [6.95, 7.15, 4.2], [9.05, 9.55, 11.8], "receiver", BORE_8X),
+        *hollow("obj_taper", "housing", [6.55, 6.80, 2.2], [9.45, 9.90, 4.4], "receiver", BORE_8X),
+        *hollow("sunshade", "housing", [6.30, 6.55, 0.1], [9.70, 10.15, 2.4], "accent", BORE_8X),
+        *hollow("mag_ring", "housing", [6.80, 7.00, 11.6], [9.20, 9.70, 12.9], "stipple", BORE_8X),
         box("mag_lever", "housing", [6.70, 9.65, 11.9], [7.30, 10.35, 12.6], "brass"),
-        box("ocular_bell", "housing", [6.60, 6.85, 12.8], [9.40, 9.85, 15.2], "barrel"),
-        box("turret_saddle", "turret", [6.80, 7.00, 7.0], [9.20, 9.70, 8.9], "chamber"),
+        *hollow("ocular_bell", "housing", [6.60, 6.85, 12.8], [9.40, 9.85, 15.2], "barrel", BORE_8X),
+        *hollow("turret_saddle", "turret", [6.80, 7.00, 7.0], [9.20, 9.70, 8.9], "chamber", BORE_8X),
         box("elev_turret", "turret", [7.30, 9.70, 7.25], [8.70, 10.85, 8.65], "brass"),
         box("wind_turret", "turret", [9.20, 7.65, 7.25], [10.35, 9.05, 8.65], "brass"),
         box("parallax_knob", "turret", [5.75, 7.65, 7.25], [6.80, 9.05, 8.65], "chamber"),
-        box("lens_obj", "optic", [6.55, 6.80, 0.6], [9.45, 9.90, 0.95], "lens"),
-        box("lens_ocular", "optic", [6.85, 7.10, 14.9], [9.15, 9.60, 15.25], "lens"),
+        box("reticle_dot", "optic", [7.93, 8.28, 7.95], [8.07, 8.42, 8.05], "laser", emissive=True),
         box("clamp_screws", "mount", [6.15, 5.2, 4.8], [6.65, 5.9, 11.2], "barrel"),
     ]
     return e
@@ -1244,8 +1288,8 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
             box("mnt_rd_hood_l", "scope", [7.02, 10.62, 9.05], [7.28, 11.55, 10.85], "receiver"),
             box("mnt_rd_hood_r", "scope", [8.72, 10.62, 9.05], [8.98, 11.55, 10.85], "receiver"),
             box("mnt_rd_hood_t", "scope", [7.18, 11.42, 9.05], [8.82, 11.68, 10.85], "receiver"),
-            box("mnt_rd_lens", "scope", [7.28, 10.68, 9.65], [8.72, 11.44, 9.85], "lens"),
-            box("mnt_rd_dot", "scope", [7.92, 10.98, 9.62], [8.08, 11.14, 9.88], "laser"),
+            # 無鏡片玻璃：只留懸浮自發光紅點（薄片，不遮視野）
+            box("mnt_rd_dot", "scope", [7.93, 10.99, 9.71], [8.07, 11.13, 9.79], "laser", emissive=True),
             box("mnt_rd_emitter", "scope", [7.78, 10.66, 10.48], [8.22, 10.90, 10.95], "laser"),
         ],
         "pg_mounted_compensator": [

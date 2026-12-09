@@ -1,14 +1,14 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（開鏡按鍵雙模式＋強制無邊框全螢幕）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（瞄具去鏡片玻璃＋開鏡分級視覺）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、
 > `CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（`df0e658`、`dea9173`、`fea569f`、`ea75fca`、`3ed947d`、`ead3485`）；本輪（開鏡按鍵＋無邊框，第 4 節最後）也已本機提交。
+- 先前多輪改動已本機提交（…`ead3485`、`201e58c`）；本輪（瞄具去玻璃＋開鏡分級，第 4 節最後）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，308 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，313 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -41,30 +41,36 @@
 - Glock 半自動、彈道依真實槍口、音效第四版（第 6 節）。
 - 開鏡抬手臂（**未實機看過**）：原因是 `ProceduralBlendLayer` 開鏡時把右／左前臂下壓 24°／16°。現改為
   右 Pitch／Yaw＝14°／3°、左 18°／-16°（`ADS_*_ARM_PITCH_DEG`／`YAW_DEG`），掌心位置不變，`V053` 驗幾何。
-  Glock 骨架**沒有肩膀／上臂**；沒做到 0° 完全平行，因為再平前臂後端切面會露進畫面。
-  `computeCameraSpaceShoulder` 開鏡高度 -0.86／-0.90 → -0.56／-0.60，只影響非 Bedrock 備援路徑，Glock 看不到。
 
 ### 開火滑套後座與復進（`ea75fca`、`V074`；**未進遊戲看過**）
 - 滑套曲線 `generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`：0~20ms 瞬間後衝 → 20~35ms 頓住
   → 35~75ms 餘弦復進 → 反彈卡死；75ms 撞回時 `weapon_anchor` 疊一記往前 `Impact`。調 `SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
 
 ### 重量限速＋加大衝刺擺幅（`3ed947d`、`V075`；**未進遊戲看過**）
-- `client/anim/WeightSlew`：槍身＋雙手＋彈匣＋滑套用同一比例往目標內插；槍身／右手上限 80 px/s、480°/s，左手／彈匣／滑套 240 px/s、900°/s，
-  0.05 秒加速到上限。比上限慢的動作零延遲。不限：開火後座與滑套（`reapplyTransient` 加回）、腰射脈衝、空中慣性；彈道槍口線取限速前姿勢。
-  直接到位：抬槍第一幀、`holster_fast`、`/pganim`、超過 200ms 沒畫。備援路徑在 `WeaponTransformHelper.buildMotionMatrix` 剛體限速。
-- 衝刺擺幅 `SPRINT_SWAY_X` 1.25 px、`_ROLL` 5.5°、`_YAW` 4°（只重烘 `sprint`）；調手感改 `WeightSlew` 常數。
+- `client/anim/WeightSlew`：槍身／右手上限 80 px/s、480°/s，左手／彈匣／滑套 240 px/s、900°/s，0.05 秒加速；開火後座、腰射脈衝、空中慣性不限。
+  衝刺擺幅 `SPRINT_SWAY_X` 1.25 px、`_ROLL` 5.5°、`_YAW` 4°（只重烘 `sprint`）。
 
-### 開鏡按鍵雙模式＋強制無邊框全螢幕（最新一輪，`V076*`；**只過建置與單元測試，未進遊戲看過**）
+### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`V076*`；**未進遊戲看過**）
 - 按鍵設定《Proving Grounds》分類新增「按住開鏡」（預設滑鼠右鍵，26.3 的右鍵代碼是 `InputConstants.MOUSE_BUTTON_RIGHT`＝3，不是 GLFW 的 1）
   與「點一下開鏡」（預設未綁定）。開鏡不再直接讀原版「使用」鍵，改讀這兩個鍵（`ClientGunInput.pollAdsInput`，由 `ClientGunHudAndAds` 每 tick 呼叫）。
 - 互斥：`ClientGunInput.enforceAdsKeyExclusivity` 每 tick 比對兩個綁定，玩家剛改的保留、另一個清成未綁定，按鍵設定畫面同步刷新；
   兩個同時有（例如手改 options.txt）保留按住開鏡。可兩者皆未綁定（等於不能開鏡）。規則在純邏輯 `gun/AdsKeyExclusivity`。
-- 點一下開鏡：按一下持續開鏡、再按收鏡；開始衝刺、換彈中、切快捷欄／抬槍、沒拿槍、翻爬（`cancelForClimb`）時自動解除（`gun/AdsInputState`）。
-  拉栓（cycling）、選單開著、定身等只暫停開鏡不解除。預設右鍵仍與原版「使用」同鍵（按鍵設定會顯示紅字衝突，兩者同時觸發，原本就這樣）。
-- 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**，所以改用 `SDL_SetWindowBordered(false)`＋位置／大小對齊主螢幕 `SDL_GetDisplayBounds`。
-  `client/BorderlessWindowEnforcer` 每 100ms 檢查（有邊框、最大化、被縮放／移動、SDL 全螢幕就拉回；最小化不動），規則在 `BorderlessWindowPolicy`。
-  `mixin/WindowFullscreenMixin` 把原版 `Window.setFullscreen(true)` 改成 false（F11、影像設定的全螢幕開關都不會切獨占），
-  並把 `options.fullscreen` 改回關閉、影像設定按鈕同步顯示關。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。自動截圖開鏡改按「按住開鏡」鍵。
+- 點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
+- 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer` 每 100ms 拉回（規則 `BorderlessWindowPolicy`），
+  `mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
+
+### 瞄具去鏡片玻璃＋開鏡分級視覺（最新一輪，`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
+- 模型（`generate_gun_models.py`，重烘所有槍械資產）：紅點／2x／4x／8x 與 Glock 掛載紅點刪掉全部 `lens` 面片；atlas 第 (2,2) 格改全透明。
+  4x／8x 實心筒身用 `hollow()` 拆成四面牆（`BORE_4X`／`BORE_8X` 通透視窗），2x 電池倉與亮度鈕移到窗框下。
+  瞄準點 `box(..., emissive=True)` → 元素 `light_emission: 15`（26.3 已無 `shade` 欄位）：紅點單點、2x 全息 `holo_reticle()` 八段細外環＋中心點、4x／8x 中心點。
+- 分級（純邏輯 `gun/AdsOpticTier`）：FOV 倍率 > 0.75（紅點 0.9、機瞄 0.88／0.80）只縮放；≤ 0.75（2x 0.68、4x、8x）開鏡進度 > 0.85 後
+  三段淡入後處理 `assets/provinggrounds/post_effect/ads_blur_{1,2,3}.json`＋`shaders/post/ads_peripheral_blur.fsh`
+  （水平＋垂直 9 tap 高斯，最大 10px；視窗半徑＝短邊 1/3、羽化 6%，視窗內逐像素不變；第二趟疊暗角 0.35）。
+  `mixin/GameRendererAdsBlurMixin` 在 `GameRenderer.update` 尾端把效果加進 `requestedPostEffects`（shader 壞掉原版會略過不當機）。
+- HUD：高倍鏡不再塗黑 225 遮罩，改畫細暗圓環；2x 中心紅點、4x 以上保留十字刻痕。客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開，關＝純縮放）。
+
+### 設計備忘（本輪不動工）
+- 拉栓武器（Bolt-Action）未來實作拉栓動畫時，需預留「開鏡拉栓（Scoped Bolt-Cycling：維持放大視角並微傾槍身拉栓、看彈著點）」與「腰射拉栓」雙狀態。目前拉栓（cycling）中只暫停開鏡。
 
 ## 5. 待修／待補（尚未處理）
 - 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
@@ -72,8 +78,7 @@
 - 身法中模型朝向牆面，但伺服器部位判定用視角朝向（讀碼推斷）；其他地方呼叫 `adsProgress(別人)` 的行為沒查。
 - `mixin/CreativePickerMenuMixin` 沒有任何自動驗證證明有注入（`required=false`，失敗不報錯），要實機確認。
 - 創造模式「物品欄」分頁（主背包 27 格）沒有拖到刪除格的手勢。
-- 配件截圖缺三角握把，擴容彈匣被手擋住。背包只有物品外觀，玩家身上沒有穿戴模型。
-- 護甲電池滿血使用規則未改。下樓腳步聲未處理半磚。「滑鏟」定案不新增。
+- 配件截圖缺三角握把，擴容彈匣被手擋住；背包無穿戴模型；護甲電池滿血規則未改；下樓腳步聲未處理半磚；「滑鏟」定案不新增。
 - `inspect` 與握把近戰沒有遊戲內觸發，只能用 `/pganim` 看。
 - `CLAUDE.md`／`GEMINI.md` 仍寫 1.20.1 Forge 時期的環境與規則（例如禁止建置、版本更新要推主幹），與現況衝突。
 
@@ -83,14 +88,7 @@
 - 配方在 `scripts/glock_acoustics.py`「試聽樣本」區塊：`glock19_fire`（第四版）與 6 個 Foley（第五版）
   （`reload_tactical`／`reload_empty`／`reload_complete`／`equip`／`unload`／`unload_mag`）。
   仍是舊配方：`glock19_fire_b`／`_c`、`pistol_fire`、`dry_fire`。沒有檢視（inspect）音效檔。
-- 開火（本輪沒動，重產生後檔案位元相同）：0~35ms 胸腔衝擊 55~140Hz＋火藥爆裂 200~800Hz＋瞬態 1.5k~9kHz；
-  尾音 40~420ms 為主聲波 40%、τ 95ms、`gliding_lowpass` 6.5kHz → 700Hz。調整處 `SAMPLE_SHOT_MIX`、`SAMPLE_TAIL_*`。
-- 換彈第五版：撞擊改 `steel_click`／`steel_latch`（2.2k~3.4k／3.4k~4.7k／4.7k~5.8kHz 三段噪音、衰減 1.5~4ms，
-  只留一點 1.4k~2.2kHz 撐重量）、擦刮 `steel_friction`（2.2k~5.8kHz 顆粒噪音）。`foley_filter`＝900Hz 三級高通（6 階）
-  ＋300Hz -12dB 挖空。餘震 `steel_tail`：2390／3170／4130／5260Hz 非諧波 ±12% 噪音帶、τ 5~8.5ms，9ms 一下細回彈，
-  45ms 前淡出到零（`SAMPLE_HIT_END`）；12~40ms 峰值校正到撞擊 30%（`SAMPLE_STEEL_RATIO`）。舊的 `steel_ring` 只留著沒用。
-- 量測（`assets_src/audio_metrics.json`）：100~450Hz 佔比 0.0、2.2k~5.8kHz 佔 57~70%、5.8kHz 以上 22~40%（上膛 `reload_complete` 最亮）、
-  單音指標 0.13~0.16（舊版 0.23~0.37）；上膛段重心比拍匣段高 1.2 倍。
+- 換彈第五版：鋼件撞擊 `steel_click`／`steel_latch`、擦刮 `steel_friction`、`foley_filter` 高通、餘震 `steel_tail`（細節見 `HANDOFF_FULL_2026-12-09.md`）。
 - 未做：想再加 7kHz 兩級低通壓 5.8kHz 以上嘶聲，重產生那步被權限擋下沒套用（腳本與 .ogg 一致）；實機太刺耳先加它。
 - **暫時狀態**：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`_b`／`_c` 保留不播），`V056GunAudioTest` 期望 1 個。
 - 指令 `py scripts/generate_audio_assets.py --glock-only`；需要 `tools/bin/ffmpeg.exe`（不進 git）。測試 `V059` 已改為第五版規格。
@@ -148,3 +146,5 @@
 - [ ] 按鍵設定：把點一下開鏡綁到某鍵，按住開鏡立刻變未綁定（反之亦然）；重開遊戲仍只有一個。按住／點一下兩種開鏡、衝刺／換彈／切槍自動收鏡。
 - [ ] 啟動即無邊框鋪滿主螢幕、無標題列；按 F11、點影像設定全螢幕、Win+方向鍵、最大化都會回到無邊框；Alt+Tab 不黑屏；多螢幕與 125%／150% 縮放下大小正確。
 - [ ] 遠距、雨天、地獄、水下無霧；毒氣與暴雪的霧、失明效果仍正常。
+- [ ] 紅點／2x／4x／8x 鏡框內無玻璃霧面、看得穿；瞄準點在暗處／逆光仍亮（手持、GUI 圖示、Glock 掛載紅點開鏡）。
+- [ ] 紅點與機瞄開鏡只縮放不模糊；2x 以上開鏡到位才模糊＋暗角，圓環內完全清晰、圓環與模糊邊界對齊；關掉設定變純縮放；日誌無 shader 錯誤；fps 影響可接受。
