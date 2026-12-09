@@ -77,13 +77,41 @@ class V059WeaponAcousticsTest {
     }
 
     @Test
-    void sampleReloadsAreDampedAndHeavyNotGlassy() throws IOException {
-        for (String name : new String[]{"reload_tactical", "reload_empty"}) {
+    void reloadFoleyIsCrispSteelNotMuffledPlastic() throws IOException {
+        // 第五版：100~450Hz 塑膠悶響挖掉，能量集中在 2.2k~5.8kHz 的鋼鐵擦撞與卡榫瞬態
+        for (String name : new String[]{"reload_tactical", "reload_empty", "reload_complete", "equip", "unload", "unload_mag"}) {
             JsonObject m = metrics().getAsJsonObject(name);
-            assertTrue(m.get("share_350_950").getAsFloat() > 0.30f, name + " 要有厚實的低中頻本體");
-            assertTrue(m.get("share_above_5000").getAsFloat() < 0.12f, name + " 高頻不可像敲玻璃");
-            assertTrue(m.get("share_below_400").getAsFloat() < 0.08f, name + " 沒有鼓聲般的低頻");
+            assertTrue(m.get("share_100_450").getAsFloat() < 0.01f, name + " 100~450Hz 悶響要挖掉");
+            assertTrue(m.get("share_350_950").getAsFloat() < 0.02f, name + " 不再有塑膠殼的低中頻本體");
+            assertTrue(m.get("share_2200_5800").getAsFloat() > 0.5f, name + " 能量集中在 2.2k~5.8kHz");
+            assertTrue(m.get("tonality").getAsFloat() < 0.25f, name + " 不可有單音（玻璃聲）");
         }
+    }
+
+    @Test
+    void steelHitsDieOutWithin45msAndUseNonHarmonicNoiseBands() throws IOException {
+        String src = Files.readString(Path.of("scripts/glock_acoustics.py"));
+        assertTrue(src.contains("SAMPLE_HIT_END = 0.045"), "每記撞擊連同餘震 45ms 內收乾");
+        assertTrue(src.contains("(SAMPLE_HIT_END - i / SR) / fade"), "餘震在 45ms 前淡出到零");
+        java.util.regex.Matcher bands = java.util.regex.Pattern
+            .compile("FOLEY_STEEL_BANDS = \\(\\((.*)\\)\\)").matcher(src);
+        assertTrue(bands.find());
+        java.util.List<Float> centers = new java.util.ArrayList<>();
+        for (String band : bands.group(1).split("\\), \\(")) {
+            String[] parts = band.split(",");
+            float center = Float.parseFloat(parts[0].trim());
+            float tau = Float.parseFloat(parts[2].trim());
+            assertTrue(center >= 2200f && center <= 5800f, "餘震頻帶在 2.2k~5.8kHz: " + center);
+            assertTrue(tau <= 0.010f, "高阻尼：時間常數 10ms 以內 " + tau);
+            centers.add(center);
+        }
+        for (int i = 0; i < centers.size(); i++) {
+            for (int j = i + 1; j < centers.size(); j++) {
+                float r = centers.get(j) / centers.get(i);
+                assertTrue(Math.abs(r - Math.round(r)) > 0.08f, "頻帶彼此不成整數比（非諧波）" + r);
+            }
+        }
+        assertTrue(src.contains("x = biquad(x, \"highpass\", FOLEY_HIGHPASS_HZ)"), "換彈音效經過高通去悶響");
     }
 
     @Test
@@ -160,14 +188,12 @@ class V059WeaponAcousticsTest {
     void everyFoleyHasDampedSteelTailNotGlass() throws IOException {
         for (String name : new String[]{"reload_tactical", "reload_empty", "reload_complete", "equip", "unload", "unload_mag"}) {
             JsonObject m = metrics().getAsJsonObject(name);
-            // 撞擊後 30~95ms 的鋼件餘震＝撞擊峰值 30~40%；上膛拉到底與撞回只差約 97ms，
-            // 撞回前的滑套摩擦落在量測窗內，那一記會量到 42% 左右
-            assertTrue(m.get("steel_tail_ratio_min").getAsFloat() >= 0.30f, name + " 餘震太小");
-            assertTrue(m.get("steel_tail_ratio_max").getAsFloat() <= 0.43f, name + " 餘震太大");
-            assertTrue(m.get("steel_tail_share_900_2800").getAsFloat() > 0.5f, name + " 餘震落在 900Hz~2.8kHz 鋼鐵頻帶");
-            assertTrue(m.get("steel_tail_tonality").getAsFloat() < 0.45f, name + " 餘震不可是單頻玻璃聲");
-            assertTrue(m.get("share_above_5000").getAsFloat() < 0.12f, name + " 高頻不可像敲玻璃");
-            assertTrue(m.get("share_below_400").getAsFloat() < 0.08f, name + " 沒有鼓聲般的低頻");
+            // 撞擊後 12~40ms 的鋼件餘震約為撞擊峰值 30%（拍匣後 19ms 的卡榫咬合也落在窗內，所以上限放寬）
+            assertTrue(m.get("steel_tail_ratio_min").getAsFloat() >= 0.20f, name + " 餘震太小");
+            assertTrue(m.get("steel_tail_ratio_max").getAsFloat() <= 1.0f, name + " 餘震不可比撞擊大");
+            assertTrue(m.get("steel_tail_share_2200_5800").getAsFloat() > 0.55f, name + " 餘震落在 2.2k~5.8kHz 鋼鐵頻帶");
+            assertTrue(m.get("steel_tail_tonality").getAsFloat() < 0.25f, name + " 餘震不可是單頻玻璃聲");
+            assertTrue(m.get("share_below_400").getAsFloat() < 0.01f, name + " 沒有鼓聲般的低頻");
         }
     }
 

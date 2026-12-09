@@ -474,8 +474,16 @@ SAMPLE_SHOT_MIX = {"punch": 0.55, "powder": 0.62, "crack": 1.00, "blast": 1.00, 
 SAMPLE_TAIL_START, SAMPLE_TAIL_END = 0.040, 0.420
 SAMPLE_TAIL_RATIO = 0.40                      # 尾音初始峰值＝主聲波峰值的 40%（規格 35%~45%）
 SAMPLE_TAIL_TAU = 0.095                       # 自然指數衰減：420ms 時約比尾音起點低 35dB
-SAMPLE_STEEL_RATIO = 0.35                     # 鋼件餘震（撞擊後 30~95ms）＝撞擊峰值的 35%（規格 30%~40%）
-SAMPLE_STEEL_START, SAMPLE_STEEL_END = 0.030, 0.095
+# 換彈 Foley 第五版（清脆鋼鐵聲）：100~450Hz 悶響整段挖掉，能量集中在 2.2k~5.8kHz 的短促寬頻擦撞與卡榫瞬態；
+# 每記撞擊連同餘震 45ms 內收乾（高阻尼），餘震是多組非諧波窄帶噪音，沒有任何正弦。
+SAMPLE_STEEL_RATIO = 0.30                     # 鋼件餘震（撞擊後 12~40ms）峰值＝撞擊峰值的 30%
+SAMPLE_STEEL_START, SAMPLE_STEEL_END = 0.012, 0.040
+SAMPLE_HIT_END = 0.045                        # 一記撞擊（含餘震）最長 45ms 收乾
+FOLEY_HIGHPASS_HZ = 900.0                     # 三級串接高通（6 階）：450Hz 約 -36dB、200Hz 以下幾乎全滅
+FOLEY_SCOOP = (300.0, -12.0)                  # 再挖一刀 300Hz 中低頻（寬 Q 峰值等化，負增益）
+FOLEY_BRIGHT_BAND = (2200.0, 5800.0)          # 能量要集中的頻段
+# 非諧波鋼鐵共振頻帶（彼此不成整數比；每帶約 ±12% 寬的低 Q 噪音）：(中心 Hz, 增益, 衰減時間常數 秒)
+FOLEY_STEEL_BANDS = ((2390.0, 1.00, 0.0085), (3170.0, 0.90, 0.0072), (4130.0, 0.75, 0.0060), (5260.0, 0.55, 0.0050))
 # 非諧波鋼鐵共振頻帶（彼此不成整數比；每帶約 ±15% 寬的低 Q 噪音，不是正弦）
 STEEL_BANDS = ((930.0, 1.00, 0.038), (1370.0, 0.85, 0.034), (1910.0, 0.70, 0.030), (2630.0, 0.55, 0.026))
 
@@ -541,6 +549,54 @@ def latch(s: Synth, buf: list, at: float, gain: float, second_s: float = 0.006, 
 def friction(s: Synth, buf: list, at: float, dur: float, gain: float, lo: float = 600.0, hi: float = 3200.0) -> None:
     """短促的寬頻金屬摩擦（顆粒噪音），接在撞擊前後。"""
     place(buf, at, scrape(s, dur, lo, hi, 600.0), gain)
+
+
+def steel_click(s: Synth, bright: float = 1.0, size: float = 1.0, body: float = 0.35) -> list:
+    """鋼對鋼卡榫瞬態：2.2k~5.8kHz 三段寬頻噪音極短包絡為主體，1.4k~2.2kHz 一點點撐住重量，
+    5.8k~8kHz 一點邊緣。總長 ≤ 30ms，衰減時間常數 1.5~4ms。全部是噪音，沒有任何振盪器。"""
+    out = [0.0] * samples(0.030 * size)
+    b = bright
+    place(out, 0.0, thud(s, 1400.0 * b, 2200.0 * b, 0.0002, 0.0030 * size, 1), body)
+    place(out, 0.0, thud(s, 2200.0 * b, 3400.0 * b, 0.0001, 0.0040 * size, 1), 1.00)
+    place(out, 0.0, thud(s, 3400.0 * b, 4700.0 * b, 0.00008, 0.0030 * size, 1), 0.90)
+    place(out, 0.0, thud(s, 4700.0 * b, 5800.0 * b, 0.00005, 0.0022 * size, 1), 0.70)
+    place(out, 0.0, thud(s, 5800.0 * b, 8000.0 * b, 0.00003, 0.0012, 1), 0.28)
+    return normalized(out)
+
+
+def steel_latch(s: Synth, buf: list, at: float, gain: float, second_s: float = 0.005, **hit) -> None:
+    """機械咬合＝兩下相隔數毫秒的鋼件瞬態（喀噠），第二下較小較短。"""
+    place(buf, at, steel_click(s, **hit), gain)
+    place(buf, at + second_s, steel_click(s, **{**hit, "size": hit.get("size", 1.0) * 0.6}), gain * 0.55)
+
+
+def steel_friction(s: Synth, buf: list, at: float, dur: float, gain: float,
+                   lo: float = 2200.0, hi: float = 5800.0) -> None:
+    """彈匣沿井壁／滑套沿導軌的鋼件擦刮：2.2k~5.8kHz 不規則顆粒噪音（多頻段摩擦，非單頻）。"""
+    place(buf, at, scrape(s, dur, lo, hi, 700.0), gain)
+
+
+def steel_tail(s: Synth, bright: float = 1.0) -> list:
+    """高阻尼鋼件微震：四組非諧波窄帶噪音（2.4k~5.3kHz），2ms 長起、5~9ms 時間常數急衰減，
+    再補一下 9ms 處的細微二次回彈；撞擊後 SAMPLE_HIT_END（45ms）前收乾。"""
+    n = samples(SAMPLE_HIT_END)
+    out = [0.0] * n
+    for center, gain, tau in FOLEY_STEEL_BANDS:
+        f = center * bright
+        x = band(s.noise(n), f * 0.88, f * 1.12, 1)
+        env = [(1.0 - math.exp(-i / SR / 0.002)) * math.exp(-i / SR / tau) for i in range(n)]
+        place(out, 0.0, normalized(times(x, env)), gain)
+    place(out, 0.009, thud(s, 2600.0 * bright, 5200.0 * bright, 0.0001, 0.0015, 1), 0.45)
+    fade = 0.008
+    out = [v * min(1.0, max(0.0, (SAMPLE_HIT_END - i / SR) / fade)) for i, v in enumerate(out)]
+    return normalized(out)
+
+
+def foley_filter(x: list) -> list:
+    """去掉塑膠悶響：三級 900Hz 高通＋300Hz 寬挖。"""
+    for _ in range(3):
+        x = biquad(x, "highpass", FOLEY_HIGHPASS_HZ)
+    return biquad(x, "peaking", FOLEY_SCOOP[0], 0.7, FOLEY_SCOOP[1])
 
 
 def steel_ring(s: Synth, bright: float = 1.0) -> list:
@@ -663,59 +719,58 @@ def sample_shot_master(layers: dict) -> tuple:
 
 
 def sample_foley_mix(s: Synth, name: str) -> tuple:
-    """回傳 (撞擊與摩擦的乾聲, 要掛鋼件餘震的主要撞擊 [(秒, 亮度)])。"""
+    """回傳 (撞擊與摩擦的乾聲, 要掛鋼件餘震的主要撞擊 [(秒, 亮度)])。第五版：全部改用鋼對鋼元件。"""
     cue = FOLEY_CUES[name]
     buf = [0.0] * samples(FOLEY_LENGTHS[name])
     rings = []
-    if "mag_release" in cue:      # 按卡榫退彈匣：卡榫喀噠 → 彈匣沿井壁滑出 → 離井口輕碰
+    if "mag_release" in cue:      # 按卡榫退彈匣：卡榫喀噠 → 彈匣沿井壁擦出 → 離井口輕碰
         at = cue["mag_release"]
-        latch(s, buf, at, 0.75, 0.007, size=0.8)
-        friction(s, buf, at + 0.022, 0.060, 0.16)
-        latch(s, buf, at + 0.128, 0.34, 0.008, edge=0.2, size=0.8)
-        rings += [(at, 1.0), (at + 0.128, 1.0)]
-    if "mag_slap" in cue:         # 插入新彈匣：碰到井口 → 滑入 → 拍到底（最重的一下）→ 卡榫咬合
-        latch(s, buf, cue["mag_insert"], 0.48, 0.006, edge=0.25)
+        steel_latch(s, buf, at, 0.80, 0.006, size=0.9)
+        steel_friction(s, buf, at + 0.020, 0.055, 0.20)
+        steel_latch(s, buf, at + 0.128, 0.38, 0.006, size=0.7, bright=1.05)
+        rings += [(at, 1.0), (at + 0.128, 1.05)]
+    if "mag_slap" in cue:         # 插入新彈匣：碰到井口 → 擦入 → 拍到底（最重的一下）→ 卡榫咬合
+        steel_latch(s, buf, cue["mag_insert"], 0.50, 0.005, size=0.8)
         run = max(0.04, cue["mag_slap"] - cue["mag_insert"] - 0.060)
-        friction(s, buf, cue["mag_insert"] + 0.030, run, 0.13)
+        steel_friction(s, buf, cue["mag_insert"] + 0.028, run, 0.16)
         at = cue["mag_slap"]
-        latch(s, buf, at, 1.00, 0.0045, body=1.25, size=1.25)
-        latch(s, buf, at + 0.019, 0.55, 0.004, bright=1.15, size=0.7)
-        rings += [(cue["mag_insert"], 1.0), (at, 1.0)]
-    if "slide_slam" in cue:       # 上膛／滑套釋放：頻段整組上移、邊緣更亮
+        steel_latch(s, buf, at, 1.00, 0.0045, size=1.25, body=0.55, bright=0.96)
+        steel_latch(s, buf, at + 0.019, 0.55, 0.004, size=0.7, bright=1.08)
+        rings += [(cue["mag_insert"], 1.0), (at, 0.96)]
+    if "slide_slam" in cue:       # 上膛／滑套釋放：整組再亮一些、邊緣更利
         pull, slam = cue["slide_pull"], cue["slide_slam"]
-        steel = {"bright": 1.15, "body": 0.70, "mid": 0.90, "edge": 0.48}
-        latch(s, buf, pull, 0.34, 0.005, size=0.5, **steel)
-        friction(s, buf, pull + 0.012, 0.070, 0.15, 900.0, 4500.0)
-        latch(s, buf, pull + 0.088, 0.82, 0.005, size=0.85, **steel)
-        friction(s, buf, slam - 0.026, 0.026, 0.18, 1200.0, 5500.0)
-        latch(s, buf, slam, 1.00, 0.0032, size=1.0, **steel)
-        latch(s, buf, slam + 0.022, 0.26, 0.004, size=0.6, **steel)
-        rings += [(pull + 0.088, 1.06), (slam, 1.06)]
+        steel = {"bright": 1.12, "body": 0.20}
+        steel_latch(s, buf, pull, 0.36, 0.004, size=0.5, **steel)
+        steel_friction(s, buf, pull + 0.012, 0.070, 0.20, 2600.0, 6200.0)
+        steel_latch(s, buf, pull + 0.088, 0.84, 0.004, size=0.85, **steel)
+        steel_friction(s, buf, slam - 0.024, 0.024, 0.22, 2800.0, 6400.0)
+        steel_latch(s, buf, slam, 1.00, 0.0030, size=1.0, **steel)
+        steel_latch(s, buf, slam + 0.020, 0.26, 0.004, size=0.6, **steel)
+        rings += [(pull + 0.088, 1.12), (slam, 1.12)]
     return buf, rings
 
 
 def sample_foley_master(s: Synth, name: str) -> tuple:
-    """乾聲先硬削波；鋼件餘震在削波之後依「該次撞擊的削波後峰值 × SAMPLE_STEEL_RATIO」疊入，
+    """乾聲先去悶響、硬削波；鋼件餘震在削波之後依「該次撞擊的削波後峰值 × SAMPLE_STEEL_RATIO」疊入，
     比例不會被削波改掉。回傳 (成品, 主要撞擊時間)。"""
     dry, rings = sample_foley_mix(s, name)
-    x0 = hard_clip(dry, 2.6)
+    x0 = hard_clip(foley_filter(dry), 2.4)
     clips, gains = [], []
     for at, bright in rings:
-        ring = steel_ring(s, bright)
+        ring = steel_tail(s, bright)
         late = max(abs(v) for v in ring[samples(SAMPLE_STEEL_START):])
         clips.append(ring)
-        gains.append(SAMPLE_STEEL_RATIO * peak_in(x0, at, at + 0.012) / late)
-    # 只校正 95ms 內沒有下一記主要撞擊的那些（例如退膛時拉到底與撞回只差 32ms，兩段餘震重疊）
+        gains.append(SAMPLE_STEEL_RATIO * peak_in(x0, at, at + 0.008) / late)
     hits = sorted(at for at, _ in rings)
-    solo = {at for at in hits if not any(at < b <= at + SAMPLE_STEEL_END for b in hits)}
-    for _ in range(4):            # 以成品（含高通與其他摩擦聲）實測比例，迭代校正到目標
+    solo = {at for at in hits if not any(at < b <= at + SAMPLE_HIT_END for b in hits)}
+    for _ in range(4):            # 以成品實測比例，迭代校正到目標
         x = list(x0)
         for (at, _), ring, g in zip(rings, clips, gains):
             place(x, at, ring, g)
-        x = biquad(x, "highpass", 220.0)
+        x = foley_filter(x)
         for i, (at, _) in enumerate(rings):
             if at in solo:
-                r = peak_in(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END) / max(1e-9, peak_in(x, at, at + 0.012))
+                r = peak_in(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END) / max(1e-9, peak_in(x, at, at + 0.008))
                 gains[i] *= min(1.6, max(0.6, SAMPLE_STEEL_RATIO / max(1e-6, r)))
     return normalized(x), sorted(solo)
 
@@ -770,26 +825,33 @@ def centroid(x: list) -> float:
 def sample_foley_metrics(x: list, name: str, hits: list) -> dict:
     cue = FOLEY_CUES[name]
     peak = max(abs(v) for v in x)
-    # 鋼件餘震：每次主要撞擊後 30~95ms 的峰值／撞擊本身 12ms 內的峰值
-    ratios = [peak_in(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END) / max(1e-9, peak_in(x, at, at + 0.012))
+    lo, hi = FOLEY_BRIGHT_BAND
+    # 鋼件餘震：每次主要撞擊後 12~40ms 的峰值／撞擊本身 8ms 內的峰值；50~70ms 的殘量（含摩擦聲）
+    ratios = [peak_in(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END) / max(1e-9, peak_in(x, at, at + 0.008))
               for at in hits]
+    decay = [20.0 * math.log10(max(1e-6, peak_in(x, at + 0.050, at + 0.070)) / max(1e-9, peak_in(x, at, at + 0.008)))
+             for at in hits]
     ring = []
     for at in hits:
         ring += window(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END)
     out = {
+        "share_100_450": spectrum_share(x, 100, 450),
+        "share_2200_5800": spectrum_share(x, lo, hi),
         "share_350_950": spectrum_share(x, 350, 950),
+        "share_above_5800": spectrum_share(x, hi, SR / 2),
         "share_above_5000": spectrum_share(x, 5000, SR / 2),
         "tonality": tonality(x),
         "steel_tail_ratio_min": round(min(ratios), 4),
         "steel_tail_ratio_max": round(max(ratios), 4),
-        "steel_tail_share_900_2800": spectrum_share(ring, 900, 2800),
+        "hit_decay_50_70ms_db_max": round(max(decay), 2),
+        "steel_tail_share_2200_5800": spectrum_share(ring, lo, hi),
         "steel_tail_tonality": tonality(ring),
     }
     if "mag_slap" in cue:
         slap = cue["mag_slap"]
-        out["centroid_mag_hz"] = centroid(window(x, slap, slap + 0.060))
+        out["centroid_mag_hz"] = centroid(window(x, slap, slap + 0.045))
         if "slide_slam" in cue:
-            out["centroid_slide_hz"] = centroid(window(x, cue["slide_slam"], cue["slide_slam"] + 0.060))
+            out["centroid_slide_hz"] = centroid(window(x, cue["slide_slam"], cue["slide_slam"] + 0.045))
         else:                      # 拍彈匣之後必須安靜：沒有任何上膛聲
             rest = window(x, slap + 0.100, len(x) / SR)
             out["after_slap_peak_db"] = round(20.0 * math.log10(max(1e-6, max(abs(v) for v in rest)) / peak), 2)

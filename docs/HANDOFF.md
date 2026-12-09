@@ -1,14 +1,14 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（重量限速＋衝刺擺幅）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（換彈音效第五版：清脆鋼鐵聲）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、
 > `CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（`df0e658`、`dea9173`、`fea569f`、`ea75fca`）；本輪（重量限速＋衝刺擺幅，第 4 節最新一輪）也已本機提交。**未推送、未部署**。
+- 先前多輪改動已本機提交（`df0e658`、`dea9173`、`fea569f`、`ea75fca`、`3ed947d`）；本輪（換彈音效第五版，第 6 節）也已本機提交。**未推送、未部署**。
   不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 14:34）。固定驗證指令通過，288 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，289 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -79,23 +79,23 @@
 - `inspect` 與握把近戰沒有遊戲內觸發，只能用 `/pganim` 看。
 - `CLAUDE.md`／`GEMINI.md` 仍寫 1.20.1 Forge 時期的環境與規則（例如禁止建置、版本更新要推主幹），與現況衝突。
 
-## 6. 音效重製（第四版，**等使用者實機試聽**；只過建置與單元測試）
-- 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 本輪要開火更炸開、尾音聽得見、鋼件餘震明顯（不可回到玻璃聲）。
-  **音效禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通。**
-- 新配方在 `scripts/glock_acoustics.py`「試聽樣本」區塊，套用到 `glock19_fire` 與**全部 6 個 Foley**
-  （`reload_tactical`／`reload_empty`／`reload_complete`／`equip`／`unload`／`unload_mag`；本輪才從舊配方改過來）。
+## 6. 音效重製（開火第四版／換彈第五版，**等使用者實機試聽**；只過建置與單元測試）
+- 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 開火要炸開、尾音聽得見 → 換彈低頻太重像硬塑膠互敲（本輪）。
+  **音效禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通；換彈不可變回玻璃「ㄎㄧㄣ」。**
+- 配方在 `scripts/glock_acoustics.py`「試聽樣本」區塊：`glock19_fire`（第四版）與 6 個 Foley（第五版）
+  （`reload_tactical`／`reload_empty`／`reload_complete`／`equip`／`unload`／`unload_mag`）。
   仍是舊配方：`glock19_fire_b`／`_c`、`pistol_fire`、`dry_fire`。沒有檢視（inspect）音效檔。
-- 開火（總長 0.18 → 0.44 秒）：0~35ms 胸腔衝擊 55~140Hz（`sample_punch`）＋火藥爆裂 200~800Hz（新 `sample_powder`）
-  ＋寬頻瞬態 1.5k~9kHz（`sample_crack`）；總線高通 90Hz → 45Hz 讓胸腔低頻留下。
-  尾音 40~420ms：11 次不等距反射＋粉紅噪音空氣聲，削波後才疊入、初始峰值固定為主聲波 40%（`SAMPLE_TAIL_RATIO`），
-  指數衰減 τ 95ms，`gliding_lowpass` 截止 6.5kHz → 700Hz 模擬空氣吸收（量測：尾音重心 1960Hz → 580Hz）。
-- 金屬餘震：每記主要撞擊（卡榫、彈匣入井、拍底、滑套拉到底、撞回）後掛 `steel_ring`：
-  930／1370／1910／2630Hz 四組 ±15% 寬噪音帶（非諧波、非正弦）、約 13ms 長到最大後 26~38ms 衰減，
-  加 24ms／52ms 兩下二次回彈，95ms 收乾。增益在削波後依實測迭代校正到撞擊峰值 35%（`SAMPLE_STEEL_RATIO`）；
-  上膛拉到底那記因撞回前的摩擦落在量測窗，量到約 40~42%。
-- 調整處：`SAMPLE_SHOT_MIX`、`SAMPLE_TAIL_RATIO`／`_TAU`、`STEEL_BANDS`、`SAMPLE_STEEL_RATIO`；測試 `V059` 已改為新規格。
+- 開火（本輪沒動，重產生後檔案位元相同）：0~35ms 胸腔衝擊 55~140Hz＋火藥爆裂 200~800Hz＋瞬態 1.5k~9kHz；
+  尾音 40~420ms 為主聲波 40%、τ 95ms、`gliding_lowpass` 6.5kHz → 700Hz。調整處 `SAMPLE_SHOT_MIX`、`SAMPLE_TAIL_*`。
+- 換彈第五版：撞擊改 `steel_click`／`steel_latch`（2.2k~3.4k／3.4k~4.7k／4.7k~5.8kHz 三段噪音、衰減 1.5~4ms，
+  只留一點 1.4k~2.2kHz 撐重量）、擦刮 `steel_friction`（2.2k~5.8kHz 顆粒噪音）。`foley_filter`＝900Hz 三級高通（6 階）
+  ＋300Hz -12dB 挖空。餘震 `steel_tail`：2390／3170／4130／5260Hz 非諧波 ±12% 噪音帶、τ 5~8.5ms，9ms 一下細回彈，
+  45ms 前淡出到零（`SAMPLE_HIT_END`）；12~40ms 峰值校正到撞擊 30%（`SAMPLE_STEEL_RATIO`）。舊的 `steel_ring` 只留著沒用。
+- 量測（`assets_src/audio_metrics.json`）：100~450Hz 佔比 0.0、2.2k~5.8kHz 佔 57~70%、5.8kHz 以上 22~40%（上膛 `reload_complete` 最亮）、
+  單音指標 0.13~0.16（舊版 0.23~0.37）；上膛段重心比拍匣段高 1.2 倍。
+- 未做：想再加 7kHz 兩級低通壓 5.8kHz 以上嘶聲，重產生那步被權限擋下沒套用（腳本與 .ogg 一致）；實機太刺耳先加它。
 - **暫時狀態**：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`_b`／`_c` 保留不播），`V056GunAudioTest` 期望 1 個。
-- 指令 `py scripts/generate_audio_assets.py --glock-only`；需要 `tools/bin/ffmpeg.exe`（不進 git）。
+- 指令 `py scripts/generate_audio_assets.py --glock-only`；需要 `tools/bin/ffmpeg.exe`（不進 git）。測試 `V059` 已改為第五版規格。
 
 ## 7. 待實機驗收（沒有使用者實機通過紀錄）
 若動畫看起來沒變，先清掉 `provinggrounds_anim_override` 裡的舊檔。
@@ -130,7 +130,7 @@
 - [ ] 切槍（有彈／空槍／剛補彈）只抬槍、只有輕握把聲，抬完即可開火。
 - [ ] 剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。
 - [ ] 第 6 節試聽：開火第一瞬間有炸開感、不像低音鼓；尾音遠處聽得見、越來越悶；
-  換彈／上膛／退彈每下碰撞有鋼件餘震、不是玻璃聲；音量與動作對齊。
+  換彈／上膛／退彈清脆像鋼件咬合、沒有塑膠悶聲、不是玻璃聲、不會太刺耳太細；音量與動作對齊。
 
 第三人稱（F5＋另一位玩家看）
 - [ ] 站、蹲、趴、開鏡、開火、換彈：槍在手上、副手貼槍、抬頭低頭不插進頭。
