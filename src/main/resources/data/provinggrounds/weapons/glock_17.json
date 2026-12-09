@@ -85,7 +85,17 @@
       -0.0575,
       0.0141,
       0.078
-    ]
+    ],
+    "optic_eye_offsets": {
+      "red_dot": [
+        0.0,
+        0.0368,
+        -0.025
+      ]
+    },
+    "optic_viewmodel_fov": {
+      "red_dot": 0.2986
+    }
   },
   "animation_profile": {
     "draw_ticks": 8,

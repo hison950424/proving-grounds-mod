@@ -222,8 +222,10 @@ class V072HipfireAdsRecoilTest {
         assertTrue(service.contains("if (!ads) {") && service.contains("RecoilAccumulation.hipSpreadDeg("), "只有腰射吃累積散射");
         assertTrue(service.contains("RecoilAccumulation.addShot(held, def, tick, perShotScale)"), "每次開火都累積");
         String input = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunInput.java"));
-        assertTrue(input.contains("if (isAds) {") && input.contains("ADS_CLIMB.kick("), "只有開鏡抬視角");
+        assertTrue(input.contains("if (isAds) {") && input.contains("ADS_RECOIL.onShot("), "只有開鏡抬視角（AdsRecoil：無上限、不回正）");
         assertTrue(input.contains("else triggerCameraMicroShake(-0.22f"), "腰射只有微弱瞬間跳動");
-        assertTrue(!input.contains("player.setYRot("), "後座不再左右轉鏡頭");
+        // 2026-12 使用者改規格：開鏡後座的左右定點飄移直接轉鏡頭；腰射仍不轉
+        assertTrue(input.indexOf("player.setYRot(") == input.lastIndexOf("player.setYRot(")
+            && input.contains("float dy = kick.yawRightDeg();"), "只有開鏡後座（AdsRecoil）左右轉鏡頭");
     }
 }

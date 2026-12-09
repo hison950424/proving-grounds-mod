@@ -123,22 +123,22 @@
     "optic_eye_offsets": {
       "compm4": [
         -0.0,
-        0.026,
-        0.8073
+        -0.0065,
+        0.8773
       ],
       "holo": [
         -0.0,
-        0.0229,
-        0.7862
+        -0.0058,
+        0.8762
       ],
       "scope_2x": [
         -0.0,
-        0.0236,
+        0.0012,
         0.8801
       ],
       "scope_4x": [
         -0.0,
-        0.0142,
+        -0.0008,
         0.8638
       ],
       "scope_8x": [
@@ -149,7 +149,14 @@
     },
     "mag_item_id": "m416_mag",
     "empty_mag_item_id": "m416_mag_empty",
-    "shell_item_id": "shell_556"
+    "shell_item_id": "shell_556",
+    "optic_viewmodel_fov": {
+      "compm4": 0.6343,
+      "holo": 0.5211,
+      "scope_2x": 0.1932,
+      "scope_4x": 0.184,
+      "scope_8x": 0.1258
+    }
   },
   "animation_profile": {
     "draw_ticks": 12,

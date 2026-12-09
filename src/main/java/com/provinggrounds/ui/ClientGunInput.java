@@ -7,7 +7,7 @@ import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.PendingWheelSwitchManager;
-import com.provinggrounds.gun.AdsClimb;
+import com.provinggrounds.gun.AdsRecoil;
 import com.provinggrounds.gun.AdsInputState;
 import com.provinggrounds.gun.AdsKeyExclusivity;
 import com.provinggrounds.gun.FireMode;
@@ -86,9 +86,8 @@ public final class ClientGunInput {
     private static int pendingBurstShots;
     private static long lastBurstTickNs;
 
-    private static final AdsClimb ADS_CLIMB = new AdsClimb();
+    private static final AdsRecoil ADS_RECOIL = new AdsRecoil((int) System.nanoTime());
     private static float microCamPitch, microCamYaw, microCamRoll;
-    private static long lastShotClientNs;
     private static long lastRenderNs;
 
     private static volatile Runnable emptyTriggerReloadHook;
@@ -168,7 +167,7 @@ public final class ClientGunInput {
     }
 
     private static C2SFireWeaponPacket firePacket(Player player, boolean ads) {
-        C2SFireWeaponPacket pkt = new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), ads, ClientGunAnim.currentMuzzleLine(player));
+        C2SFireWeaponPacket pkt = new C2SFireWeaponPacket(player.getYRot(), player.getXRot(), ads, ClientGunAnim.currentMuzzleLine(player));
         // 腰射擊發瞬間施加後座彈簧脈衝，並記下送出的槍管方向；伺服器回傳實際彈道後再補朝偏移方向的脈衝（只動畫面）
         // 空槍扣扳機沒有火藥反作用力，不施加
         boolean live = GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0;
@@ -320,7 +319,6 @@ public final class ClientGunInput {
 
         nextAllowedShotNs = nowNs + intervalNs;
         lastBurstTickNs = nowNs;
-        lastShotClientNs = nowNs;
         boolean isAds = PgWeaponRuntime.adsProgress(player) > 0.4f;
         PGNetwork.sendToServer(firePacket(player, isAds));
         PgWeaponRuntime.markShooting(player);
@@ -328,17 +326,19 @@ public final class ClientGunInput {
 
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
-        // 開鏡：視角（連同槍與準心）累積上抬；腰射：視角不爬升，散射累積算在伺服器端
+        // 開鏡：後座直接累加到玩家視角（垂直無上限上揚＋左右不定時定點飄移 60%，停火不回正），準心永遠在畫面正中央；
+        // 腰射：視角不爬升，彈道飄移與散射算在伺服器端
         if (isAds) {
             float posture = WeaponHandling.recoilPostureScale(ClientProneData.isProne(player.getUUID()), player.isCrouching());
-            ADS_CLIMB.kick((float) stats.recoilPitch() * posture,
-                def.ballisticsProfile().recoil().adsClimbCapDeg() * posture);
+            ADS_RECOIL.onShot(System.currentTimeMillis(), (float) stats.recoilPitch() * posture,
+                def.ballisticsProfile().spray(), posture, def.fireIntervalMs());
         }
 
         ClientGunHudAndAds.onShotFired(stats.recoilPitch());
         // 腰射只有微弱的瞬間鏡頭跳動（很快彈回，不累積上飛）
         float roll = (RNG.nextFloat() * 2.0f - 1.0f) * 0.42f;
-        if (isAds) triggerCameraMicroShake(-0.45f, (RNG.nextFloat() * 2.0f - 1.0f) * 0.12f, roll);
+        // 開鏡只留極小的橫滾（繞畫面中心轉，不移動準心）：俯仰／偏擺的鏡頭震動會讓畫面與子彈方向錯開
+        if (isAds) triggerCameraMicroShake(0.0f, 0.0f, roll * 0.5f);
         else triggerCameraMicroShake(-0.22f, (RNG.nextFloat() * 2.0f - 1.0f) * 0.08f, roll);
         ClientGunEffectsRenderer.onLocalMuzzleTrigger(player, def, stats.soundRangeMultiplier() < 0.62);
     }
@@ -355,12 +355,22 @@ public final class ClientGunInput {
             ClientGunAnim.tick(lp);
         }
         if (player == null) {
-            ADS_CLIMB.reset();
+            ADS_RECOIL.reset();
             return;
         }
 
-        if (ADS_CLIMB.totalDeg() > 0.0f) {
-            player.setXRot(ADS_CLIMB.frame(player.getXRot(), (float) dtSec, (now - lastShotClientNs) / 1.0e9f));
+        AdsRecoil.Delta kick = ADS_RECOIL.frame(System.currentTimeMillis(), (float) dtSec);
+        if (kick != AdsRecoil.Delta.ZERO) {
+            // 與滑鼠轉動（Entity.turn）同一種寫法：本幀與上一幀的角度一起加，畫面插值不抖
+            float dp = -kick.pitchUpDeg();
+            float dy = kick.yawRightDeg();
+            float x = Math.max(-90.0f, Math.min(90.0f, player.getXRot() + dp));
+            dp = x - player.getXRot();
+            player.setXRot(x);
+            player.xRotO = Math.max(-90.0f, Math.min(90.0f, player.xRotO + dp));
+            player.setYRot(player.getYRot() + dy);
+            player.yRotO += dy;
+            player.setYHeadRot(player.getYHeadRot() + dy);
         }
 
         float decay = (float) Math.exp(-14.0 * dtSec);
@@ -379,7 +389,7 @@ public final class ClientGunInput {
     private static void resetState() {
         prevAttackDown = false;
         pendingBurstShots = 0;
-        ADS_CLIMB.reset();
+        ADS_RECOIL.reset();
         microCamPitch = 0f;
         microCamYaw = 0f;
         microCamRoll = 0f;

@@ -966,6 +966,7 @@ def compute_long_gun_sockets(specs: list[dict], display: dict) -> dict:
         # 開鏡眼點：機瞄照門線（y=11.30）與每個瞄具的準心中心都要剛好落在螢幕正中央（M416 第 2 批改為幾何解算）
         "ads_eye_offset": long_gun_iron_eye_offset(specs, fp_scale),
         "optic_eye_offsets": long_gun_optic_eye_offsets(specs, fp_scale),
+        "optic_viewmodel_fov": long_gun_optic_viewmodel_fovs(specs, fp_scale),
         "main_hand_grip": {"preset": "PISTOL_GRIP", "pos": [grip[0], round(guard_bottom_y - 0.0501, 4), grip[2]], "rot": [0.0, 0.0, 6.0]},
         "off_hand_hold": {"preset": "RIFLE_HANDGUARD", "pos": local(pts["support"]), "rot": [8.0, 16.0, 20.0]},
         "grip_hand_anchor": long_gun_grip_hand_anchors(specs, local),
@@ -1028,7 +1029,18 @@ def build_mounted_long_gun_attachments(weapon_id: str, specs: list[dict]) -> dic
                                 ("scope_2x", build_scope_2x, 0.46),
                                 ("scope_4x", build_scope_4x, 0.50), ("scope_8x", build_scope_8x, 0.52)):
         sp = builder()
-        out[f"pg_mounted_{weapon_id}_{aid}"] = mount_on_anchor(sp, base_center(sp), rail, scale, f"mnt_{aid}")
+        riser = LG_OPTIC_RISER.get(aid, 0.0)
+        dst = [rail[0], rail[1] + riser, rail[2]]
+        mounted = mount_on_anchor(sp, base_center(sp), dst, scale, f"mnt_{aid}")
+        if riser > 0.0:
+            # 墊高塊：補在導軌與瞄具底座之間（開鏡時槍身前段不再切進視窗下緣）
+            y0 = min(min(m["from"][1], m["to"][1]) for m in mounted)
+            feet = [m for m in mounted if min(m["from"][1], m["to"][1]) <= y0 + 0.05]
+            z0 = min(min(m["from"][2], m["to"][2]) for m in feet)
+            z1 = max(max(m["from"][2], m["to"][2]) for m in feet)
+            mounted.insert(0, box(f"mnt_{aid}_riser_block", f"mnt_{aid}", [7.42, rail[1] - 0.02, z0 + 0.15],
+                                  [8.58, y0 + 0.01, z1 - 0.15], "rail"))
+        out[f"pg_mounted_{weapon_id}_{aid}"] = mounted
     # 槍口：後端貼消焰器前緣（配件中心軸＝槍管軸）
     muzzle = pts["muzzle"]
     for aid, builder, scale in (("suppressor", build_suppressor, 0.55), ("compensator", build_compensator, 0.36)):
@@ -1382,48 +1394,54 @@ def build_red_dot():
     return e
 
 
+COMPM4_BORE = (6.62, 9.38, 7.72, 10.48)   # CompM4 通透視窗（中心 8.0, 9.10）
+HOLO_RETICLE_Y = 9.975                     # EXPS3 準心中心高度（視窗 8.65～11.30 正中央）
+
+
 def build_compm4():
-    """全尺寸管狀紅點（長槍）：圓管以 45° 倒角近似、QD 底座、上方與右側旋鈕；無鏡片玻璃＋自發光紅點。"""
+    """全尺寸管狀紅點（長槍）：薄壁方管（四角 45° 倒角在管外）、加高 QD 底座、上方與右側旋鈕；無鏡片玻璃＋自發光紅點。
+    2026-12 開鏡視野修正：前後環改成中空（原本實心環整個擋住視線）、管壁減薄 0.5 → 0.25、底座墊高，
+    通透視窗 6.62～9.38 × 7.72～10.48（中心 8.0, 9.10），紅點在視窗正中央。"""
     e = [
         box("qd_base", "mount", [6.5, 5.6, 4.4], [9.5, 6.6, 11.6], "rail"),
         box("qd_lever", "mount", [6.15, 5.7, 6.0], [6.55, 6.5, 9.8], "chamber"),
-        box("riser", "mount", [6.9, 6.6, 5.4], [9.1, 7.4, 10.6], "receiver"),
-        box("tube_top", "tube", [6.85, 10.4, 4.2], [9.15, 10.9, 11.8], "receiver"),
-        box("tube_bottom", "tube", [6.85, 7.3, 4.2], [9.15, 7.8, 11.8], "receiver"),
-        box("tube_left", "tube", [6.35, 7.8, 4.2], [6.85, 10.4, 11.8], "receiver"),
-        box("tube_right", "tube", [9.15, 7.8, 4.2], [9.65, 10.4, 11.8], "receiver"),
-        box("chamfer_tl", "tube", [6.45, 10.05, 4.25], [7.15, 10.75, 11.75], "slide", ("z", 45), [6.8, 10.4, 8.0]),
-        box("chamfer_tr", "tube", [8.85, 10.05, 4.25], [9.55, 10.75, 11.75], "slide", ("z", -45), [9.2, 10.4, 8.0]),
-        box("chamfer_bl", "tube", [6.45, 7.45, 4.25], [7.15, 8.15, 11.75], "slide", ("z", -45), [6.8, 7.8, 8.0]),
-        box("chamfer_br", "tube", [8.85, 7.45, 4.25], [9.55, 8.15, 11.75], "slide", ("z", 45), [9.2, 7.8, 8.0]),
-        box("front_ring", "tube", [6.25, 7.2, 3.9], [9.75, 11.0, 4.4], "chamber"),
-        box("rear_ring", "tube", [6.25, 7.2, 11.6], [9.75, 11.0, 12.1], "chamber"),
-        box("elev_turret", "turret", [7.45, 10.85, 7.2], [8.55, 11.6, 8.6], "chamber"),
-        box("wind_turret", "turret", [9.6, 8.55, 7.2], [10.3, 9.65, 8.6], "chamber"),
-        box("battery_cap", "turret", [5.7, 8.6, 7.4], [6.35, 9.6, 8.4], "redmark"),
+        box("riser", "mount", [6.9, 6.6, 5.4], [9.1, 7.47, 10.6], "receiver"),
+        *hollow("tube", "tube", [6.37, 7.47, 4.2], [9.63, 10.73, 11.8], "receiver", COMPM4_BORE),
+        box("chamfer_tl", "tube", [6.12, 10.48, 4.25], [6.62, 10.98, 11.75], "slide", ("z", 45), [6.37, 10.73, 8.0]),
+        box("chamfer_tr", "tube", [9.38, 10.48, 4.25], [9.88, 10.98, 11.75], "slide", ("z", -45), [9.63, 10.73, 8.0]),
+        box("chamfer_bl", "tube", [6.12, 7.22, 4.25], [6.62, 7.72, 11.75], "slide", ("z", -45), [6.37, 7.47, 8.0]),
+        box("chamfer_br", "tube", [9.38, 7.22, 4.25], [9.88, 7.72, 11.75], "slide", ("z", 45), [9.63, 7.47, 8.0]),
+        *hollow("front_ring", "tube", [6.25, 7.35, 3.9], [9.75, 10.85, 4.4], "chamber", COMPM4_BORE),
+        *hollow("rear_ring", "tube", [6.25, 7.35, 11.6], [9.75, 10.85, 12.1], "chamber", COMPM4_BORE),
+        box("elev_turret", "turret", [7.45, 10.73, 7.2], [8.55, 11.5, 8.6], "chamber"),
+        box("wind_turret", "turret", [9.63, 8.55, 7.2], [10.3, 9.65, 8.6], "chamber"),
+        box("battery_cap", "turret", [5.7, 8.6, 7.4], [6.37, 9.6, 8.4], "redmark"),
         box("red_dot_center", "optic", [7.9, 9.0, 7.95], [8.1, 9.2, 8.05], "laser", emissive=True),
     ]
     return e
 
 
 def build_holo():
-    """EXPS3 式全息瞄準鏡（長槍）：方形視窗＋上方護罩＋後方電池盒；無玻璃，只留自發光環形準心的中心點與四段刻度。"""
+    """EXPS3 式全息瞄準鏡（長槍）：方形視窗＋上方護罩＋後方電池盒；無玻璃，只留自發光環形準心的中心點與四段刻度。
+    2026-12 開鏡視野修正：視窗墊高到電池盒與按鍵座之上（原本按鍵座擋住視窗下半）、側壁減薄 0.45 → 0.30、
+    視窗加高；通透視窗 6.90～9.10 × 8.65～11.30（中心 8.0, 9.975），準心在視窗正中央。"""
+    cy = HOLO_RETICLE_Y
     e = [
         box("qd_base", "mount", [6.5, 5.6, 4.0], [9.5, 6.6, 12.2], "rail"),
         box("qd_lever_l", "mount", [6.15, 5.7, 9.4], [6.55, 6.5, 11.6], "chamber"),
         box("body_deck", "housing", [6.7, 6.6, 4.2], [9.3, 7.6, 12.0], "receiver"),
-        box("rear_battery", "housing", [6.8, 7.6, 9.6], [9.2, 8.9, 12.0], "receiver"),
-        box("control_pad", "housing", [7.2, 8.9, 10.2], [8.8, 9.15, 11.6], "poly"),
-        box("window_left", "hood", [6.6, 7.6, 4.2], [7.05, 11.2, 9.6], "receiver"),
-        box("window_right", "hood", [8.95, 7.6, 4.2], [9.4, 11.2, 9.6], "receiver"),
-        box("window_top", "hood", [6.6, 10.75, 4.2], [9.4, 11.25, 9.6], "receiver"),
-        box("hood_brow", "hood", [6.75, 11.2, 3.9], [9.25, 11.45, 5.2], "slide"),
-        box("front_frame", "hood", [6.6, 7.6, 4.0], [9.4, 7.95, 4.6], "chamber"),
-        box("reticle_center", "optic", [7.93, 9.17, 6.95], [8.07, 9.31, 7.05], "laser", emissive=True),
-        box("reticle_n", "optic", [7.95, 9.62, 6.97], [8.05, 9.82, 7.03], "laser", emissive=True),
-        box("reticle_s", "optic", [7.95, 8.66, 6.97], [8.05, 8.86, 7.03], "laser", emissive=True),
-        box("reticle_w", "optic", [7.44, 9.19, 6.97], [7.64, 9.29, 7.03], "laser", emissive=True),
-        box("reticle_e", "optic", [8.36, 9.19, 6.97], [8.56, 9.29, 7.03], "laser", emissive=True),
+        box("rear_battery", "housing", [6.8, 7.6, 9.6], [9.2, 8.35, 12.0], "receiver"),
+        box("control_pad", "housing", [7.2, 8.35, 10.2], [8.8, 8.55, 11.6], "poly"),
+        box("window_left", "hood", [6.6, 7.6, 4.2], [6.9, 11.6, 9.6], "receiver"),
+        box("window_right", "hood", [9.1, 7.6, 4.2], [9.4, 11.6, 9.6], "receiver"),
+        box("window_top", "hood", [6.6, 11.3, 4.2], [9.4, 11.6, 9.6], "receiver"),
+        box("window_sill", "hood", [6.9, 7.6, 4.0], [9.1, 8.65, 4.6], "chamber"),
+        box("hood_brow", "hood", [6.75, 11.55, 3.9], [9.25, 11.8, 5.2], "slide"),
+        box("reticle_center", "optic", [7.93, cy - 0.07, 6.95], [8.07, cy + 0.07, 7.05], "laser", emissive=True),
+        box("reticle_n", "optic", [7.95, cy + 0.38, 6.97], [8.05, cy + 0.58, 7.03], "laser", emissive=True),
+        box("reticle_s", "optic", [7.95, cy - 0.58, 6.97], [8.05, cy - 0.38, 7.03], "laser", emissive=True),
+        box("reticle_w", "optic", [7.44, cy - 0.05, 6.97], [7.64, cy + 0.05, 7.03], "laser", emissive=True),
+        box("reticle_e", "optic", [8.36, cy - 0.05, 6.97], [8.56, cy + 0.05, 7.03], "laser", emissive=True),
     ]
     return e
 
@@ -1442,44 +1460,51 @@ def stretched(specs: list[dict], scale, center=(8.0, 8.0, 8.0)) -> list[dict]:
     return out
 
 
-BORE_2X = (7.15, 8.85, 7.85, 9.85)   # 2 倍稜鏡通透視窗（中心 8.0, 8.85）
+BORE_2X = (6.90, 9.10, 7.70, 10.00)  # 2 倍稜鏡通透視窗（中心 8.0, 8.85）；2026-12 管壁減薄 0.6 → 0.25～0.35
 
 
 def build_scope_2x():
-    """2 倍稜鏡瞄準鏡：方形稜鏡箱體＋前後短鏡筒（中空通透）＋上方照明旋鈕；自發光圓環＋中心點。"""
+    """2 倍稜鏡瞄準鏡：方形稜鏡箱體＋前後短鏡筒（中空通透）＋上方照明旋鈕；自發光圓環＋中心點。
+    2026-12 開鏡視野修正：鏡筒與稜鏡箱壁減薄、視窗放大；屈光度環移到鏡筒上方（原本壓進視窗上緣）。"""
     e = [
         box("qd_mount", "mount", [6.4, 5.4, 4.8], [9.6, 6.5, 11.2], "rail"),
         box("qd_lever", "mount", [6.1, 5.5, 6.0], [6.45, 6.3, 9.6], "chamber"),
         box("lower_chassis", "housing", [6.7, 6.5, 5.0], [9.3, 7.4, 11.0], "receiver"),
         *hollow("prism_box", "housing", [6.55, 7.35, 6.2], [9.45, 10.45, 9.8], "receiver", BORE_2X),
-        *hollow("obj_tube", "housing", [6.8, 7.55, 4.4], [9.2, 10.15, 6.3], "barrel", BORE_2X),
-        *hollow("eye_tube", "housing", [6.8, 7.55, 9.7], [9.2, 10.15, 11.6], "barrel", BORE_2X),
-        *hollow("eye_cup", "housing", [6.7, 7.45, 11.5], [9.3, 10.25, 12.0], "stipple", BORE_2X),
+        *hollow("obj_tube", "housing", [6.62, 7.42, 4.4], [9.38, 10.28, 6.3], "barrel", BORE_2X),
+        *hollow("eye_tube", "housing", [6.62, 7.42, 9.7], [9.38, 10.28, 11.6], "barrel", BORE_2X),
+        *hollow("eye_cup", "housing", [6.55, 7.35, 11.5], [9.45, 10.35, 12.0], "stipple", BORE_2X),
         box("prism_chamfer_t", "housing", [6.85, 10.35, 6.3], [9.15, 10.7, 9.7], "slide"),
         box("illum_knob", "turret", [7.45, 10.65, 7.4], [8.55, 11.25, 8.6], "chamber"),
-        box("diopter_ring", "turret", [6.65, 9.9, 10.3], [9.35, 10.3, 10.6], "brass"),
+        box("diopter_ring", "turret", [6.65, 10.28, 10.3], [9.35, 10.55, 10.6], "brass"),
         *holo_reticle("holo", "optic", 8.0, 8.85, 7.95, r=0.42),
     ]
     return e
 
 
-BORE_4X = (7.25, 8.75, 7.75, 9.75)   # 4 倍鏡通透視窗（中心 8.0, 8.75）
-BORE_8X = (7.30, 8.70, 7.55, 9.15)   # 8 倍鏡通透視窗（中心 8.0, 8.35）
+BORE_4X = (7.05, 8.95, 7.75, 9.75)   # 4 倍鏡通透視窗（中心 8.0, 8.75）：稜鏡段
+BORE_4X_OBJ = (6.75, 9.25, 7.35, 10.15)   # 物鏡罩（最遠、開口最大）
+BORE_4X_EYE = (6.98, 9.02, 7.65, 9.85)    # 目鏡段
+BORE_8X = (7.20, 8.80, 7.40, 9.30)   # 8 倍鏡通透視窗（中心 8.0, 8.35）：主鏡筒
+BORE_8X_OBJ = (6.80, 9.20, 7.05, 9.65)    # 物鏡錐段
+BORE_8X_SHADE = (6.55, 9.45, 6.85, 9.85)  # 遮光罩（最遠、開口最大）
+BORE_8X_EYE = (6.88, 9.12, 7.10, 9.60)    # 倍率環與目鏡罩
 
 
 def build_scope_4x():
+    """ACOG 式 4 倍鏡。2026-12 開鏡視野修正：各段管壁減薄、物鏡罩開口最大（越遠越寬，視窗不被前段鏡筒切小）。"""
     e = [
         box("mount_base", "mount", [6.6, 5.2, 4.6], [9.4, 6.3, 11.4], "rail"),
         box("nut_front", "mount", [6.2, 5.35, 5.4], [6.65, 6.15, 6.8], "chamber"),
         box("nut_rear", "mount", [6.2, 5.35, 9.2], [6.65, 6.15, 10.6], "chamber"),
         box("saddle_neck", "mount", [7.1, 6.3, 5.2], [8.9, 7.4, 10.8], "receiver"),
-        *hollow("prism_core", "housing", [6.8, 7.3, 5.4], [9.2, 10.1, 10.6], "receiver", BORE_4X),
-        *hollow("obj_bell", "housing", [6.45, 7.05, 3.1], [9.55, 10.45, 5.6], "receiver", BORE_4X),
-        box("obj_chamfer_t", "housing", [6.75, 10.15, 3.2], [9.25, 10.75, 5.5], "slide"),
-        *hollow("ocular_tube", "housing", [6.75, 7.35, 10.5], [9.25, 10.05, 12.6], "barrel", BORE_4X),
-        *hollow("eyecup_ring", "housing", [6.65, 7.25, 12.4], [9.35, 10.15, 13.0], "stipple", BORE_4X),
-        box("fiber_tube", "optic", [7.65, 10.45, 4.5], [8.35, 11.05, 9.8], "tritium"),
-        box("fiber_guard", "optic", [7.55, 10.35, 4.3], [8.45, 10.85, 5.4], "barrel"),
+        *hollow("prism_core", "housing", [6.8, 7.4, 5.4], [9.2, 10.1, 10.6], "receiver", BORE_4X),
+        *hollow("obj_bell", "housing", [6.45, 7.05, 3.1], [9.55, 10.45, 5.6], "receiver", BORE_4X_OBJ),
+        box("obj_chamfer_t", "housing", [6.75, 10.45, 3.2], [9.25, 10.75, 5.5], "slide"),
+        *hollow("ocular_tube", "housing", [6.75, 7.4, 10.5], [9.25, 10.1, 12.6], "barrel", BORE_4X_EYE),
+        *hollow("eyecup_ring", "housing", [6.65, 7.3, 12.4], [9.35, 10.2, 13.0], "stipple", BORE_4X_EYE),
+        box("fiber_tube", "optic", [7.65, 10.45, 5.6], [8.35, 11.05, 9.8], "tritium"),
+        box("fiber_guard", "optic", [7.55, 10.75, 4.3], [8.45, 11.05, 5.4], "barrel"),
         box("turret_top", "turret", [7.55, 10.1, 7.0], [8.45, 10.65, 8.2], "chamber"),
         box("turret_side", "turret", [9.2, 8.15, 7.0], [9.85, 9.25, 8.2], "chamber"),
         # ACOG 紅色自發光 V 形刻度（兩片 ±45° 斜條）＋下方測距刻度
@@ -1494,16 +1519,17 @@ def build_scope_4x():
 
 
 def build_scope_8x():
+    """PM II 式 8 倍鏡。2026-12 開鏡視野修正：主鏡筒與鏡環管壁減薄、物鏡錐段與遮光罩開口逐段放大。"""
     e = [
         box("cantilever_base", "mount", [6.6, 5.0, 4.0], [9.4, 6.1, 12.0], "rail"),
         *hollow("ring_front", "mount", [6.45, 6.1, 4.8], [9.55, 9.95, 6.2], "chamber", BORE_8X),
         *hollow("ring_rear", "mount", [6.45, 6.1, 9.8], [9.55, 9.95, 11.2], "chamber", BORE_8X),
         *hollow("tube_main", "housing", [6.95, 7.15, 4.2], [9.05, 9.55, 11.8], "receiver", BORE_8X),
-        *hollow("obj_taper", "housing", [6.55, 6.80, 2.2], [9.45, 9.90, 4.4], "receiver", BORE_8X),
-        *hollow("sunshade", "housing", [6.30, 6.55, 0.1], [9.70, 10.15, 2.4], "accent", BORE_8X),
-        *hollow("mag_ring", "housing", [6.80, 7.00, 11.6], [9.20, 9.70, 12.9], "stipple", BORE_8X),
-        box("mag_lever", "housing", [6.70, 9.65, 11.9], [7.30, 10.35, 12.6], "brass"),
-        *hollow("ocular_bell", "housing", [6.60, 6.85, 12.8], [9.40, 9.85, 15.2], "barrel", BORE_8X),
+        *hollow("obj_taper", "housing", [6.55, 6.80, 2.2], [9.45, 9.90, 4.4], "receiver", BORE_8X_OBJ),
+        *hollow("sunshade", "housing", [6.30, 6.55, 0.1], [9.70, 10.15, 2.4], "accent", BORE_8X_SHADE),
+        *hollow("mag_ring", "housing", [6.70, 6.90, 11.6], [9.30, 9.80, 12.9], "stipple", BORE_8X_EYE),
+        box("mag_lever", "housing", [6.60, 9.75, 11.9], [7.20, 10.45, 12.6], "brass"),
+        *hollow("ocular_bell", "housing", [6.60, 6.85, 12.8], [9.40, 9.85, 15.2], "barrel", BORE_8X_EYE),
         *hollow("turret_saddle", "turret", [6.80, 7.00, 7.0], [9.20, 9.70, 8.9], "chamber", BORE_8X),
         box("elev_turret", "turret", [7.30, 9.70, 7.25], [8.70, 10.85, 8.65], "brass"),
         box("wind_turret", "turret", [9.20, 7.65, 7.25], [10.35, 9.05, 8.65], "brass"),
@@ -1721,18 +1747,37 @@ def pad_to_min_elements(specs: list[dict], target_min: int) -> list[dict]:
     return out
 
 
+GLOCK_RMR_RISER = 0.60                # Glock RMR 墊高（前準星的上緣角度要低於視窗下緣）
+GLOCK_RMR_DOT = (8.0, 11.24 + GLOCK_RMR_RISER, 9.75)    # Glock 掛載 RMR 的紅點中心（視窗正中央）
+ADS_WINDOW_TARGET_PISTOL = 0.13       # 手槍紅點視窗半徑／畫面半高（手槍舉得遠，放大太多整把槍會塞滿畫面）
+
+
+def _lift(specs: list[dict], dy: float) -> list[dict]:
+    out = []
+    for sp in specs:
+        ns = copy.deepcopy(sp)
+        ns["from"][1] = round(ns["from"][1] + dy, 4)
+        ns["to"][1] = round(ns["to"][1] + dy, 4)
+        out.append(ns)
+    return out
+
+
 def build_mounted_glock_attachments() -> dict[str, list[dict]]:
     """Precision Glock-17 rail/barrel/magwell mounted 3D attachment overlays (in glock_17 coordinate space)."""
     return {
         "pg_mounted_red_dot": [
-            box("mnt_rd_plate", "scope", [7.05, 10.28, 8.75], [8.95, 10.48, 11.20], "rail"),
+            # 2026-12 開鏡視野修正：護罩側壁減薄 0.26 → 0.18、頂樑加高，視窗 7.20～8.80 × 10.68～11.80；
+            # 發射器壓低到底座裡，紅點在視窗正中央（GLOCK_RMR_DOT），開鏡眼點對準它（sockets.optic_eye_offsets.red_dot）
+            box("mnt_rd_plate", "scope", [7.05, 10.28, 8.75], [8.95, 10.48 + GLOCK_RMR_RISER, 11.20], "rail"),
+            *_lift([
             box("mnt_rd_deck", "scope", [7.15, 10.46, 8.90], [8.85, 10.68, 11.08], "receiver"),
-            box("mnt_rd_hood_l", "scope", [7.02, 10.62, 9.05], [7.28, 11.55, 10.85], "receiver"),
-            box("mnt_rd_hood_r", "scope", [8.72, 10.62, 9.05], [8.98, 11.55, 10.85], "receiver"),
-            box("mnt_rd_hood_t", "scope", [7.18, 11.42, 9.05], [8.82, 11.68, 10.85], "receiver"),
+            box("mnt_rd_hood_l", "scope", [7.02, 10.62, 9.05], [7.20, 12.00, 10.85], "receiver"),
+            box("mnt_rd_hood_r", "scope", [8.80, 10.62, 9.05], [8.98, 12.00, 10.85], "receiver"),
+            box("mnt_rd_hood_t", "scope", [7.02, 11.80, 9.05], [8.98, 12.02, 10.85], "receiver"),
             # 無鏡片玻璃：只留懸浮自發光紅點（薄片，不遮視野）
-            box("mnt_rd_dot", "scope", [7.93, 10.99, 9.71], [8.07, 11.13, 9.79], "laser", emissive=True),
-            box("mnt_rd_emitter", "scope", [7.78, 10.66, 10.48], [8.22, 10.90, 10.95], "laser"),
+            box("mnt_rd_dot", "scope", [7.93, 11.17, 9.71], [8.07, 11.31, 9.79], "laser", emissive=True),
+            box("mnt_rd_emitter", "scope", [7.78, 10.58, 10.48], [8.22, 10.70, 10.95], "laser"),
+            ], GLOCK_RMR_RISER),
         ],
         "pg_mounted_compensator": [
             box("mnt_comp_collar", "muzzle", [7.22, 8.65, 1.05], [8.78, 9.95, 1.48], "rail"),
@@ -2920,12 +2965,12 @@ LG_SPRINT_TUCK_POS = (-1.20, -2.60, 2.60)   # 衝刺：槍斜抱胸前、整體�
 LG_SPRINT_TUCK_ROT = (20.0, 30.0, 24.0)     # 槍口朝左上、槍頂內傾
 LG_WALK_SWAY = (0.09, 0.12)        # 走路左右半幅、弧底下沉（px）；比 Glock 重一點
 LG_EYE_RELIEF_M = {                # 開鏡時眼睛到瞄具後端的距離（公尺）：機瞄與紅點較遠、倍鏡較近
-    "iron": 0.16, "compm4": 0.20, "holo": 0.22, "scope_2x": 0.13, "scope_4x": 0.11, "scope_8x": 0.10,
+    "iron": 0.16, "compm4": 0.13, "holo": 0.13, "scope_2x": 0.13, "scope_4x": 0.11, "scope_8x": 0.10,
 }
 # 長槍瞄具：(配件 id, 模型, 掛載縮放, 來源模型上的瞄準點)；瞄準點＝準心中心（自發光點／稜鏡通透視窗中心）
 LONG_GUN_OPTICS = (
-    ("compm4", "build_compm4", 0.44, (8.0, 9.10, 8.0)),
-    ("holo", "build_holo", 0.44, (8.0, 9.24, 7.0)),
+    ("compm4", "build_compm4", 0.44, (8.0, (COMPM4_BORE[2] + COMPM4_BORE[3]) * 0.5, 8.0)),
+    ("holo", "build_holo", 0.44, (8.0, HOLO_RETICLE_Y, 7.0)),
     ("scope_2x", "build_scope_2x", 0.46, (8.0, (BORE_2X[2] + BORE_2X[3]) * 0.5, 7.95)),
     ("scope_4x", "build_scope_4x", 0.50, (8.0, 8.75, 8.0)),
     ("scope_8x", "build_scope_8x", 0.52, (8.0, (BORE_8X[2] + BORE_8X[3]) * 0.5, 8.0)),
@@ -2951,11 +2996,72 @@ def long_gun_optic_eye_offsets(specs: list[dict], fp_scale: float) -> dict:
         sp = globals()[builder]()
         base = lg_optic_mount_base(sp)
         aim_bb = [rail[i] + (aim[i] - base[i]) * scale for i in range(3)]
+        aim_bb[1] += LG_OPTIC_RISER.get(aid, 0.0)
         rear_bb = rail[2] + (max(max(s["from"][2], s["to"][2]) for s in sp) - base[2]) * scale
         aim_m = bb_to_gun_local(aim_bb, fp_scale)
         rear_m = bb_to_gun_local([8.0, 8.0, rear_bb], fp_scale)[2]
         out[aid] = [round(-aim_m[0], 4), round(0.224 - aim_m[1], 4),
                     round(1.1575 - LG_EYE_RELIEF_M[aid] - rear_m, 4)]
+    return out
+
+
+# 開鏡視窗大小（2026-12 開鏡視野修正）：瞄具通透視窗的半徑佔畫面半高的比例目標。
+# 1 倍瞄具保留周邊視野（槍身模型只小幅放大）；2 倍以上視窗對齊 HUD 圓環（AdsOpticTier.WINDOW_RADIUS_FRAC＝短邊 1/3）略大一點。
+ADS_WINDOW_TARGET_1X = 0.24
+ADS_WINDOW_TARGET_SCOPE = 0.70
+HIGH_POWER_OPTICS = ("scope_2x", "scope_4x", "scope_8x")
+# 長槍瞄具墊高（槍身 BB 單位）：槍身前段（折疊前準星座／導軌）的上緣角度要明顯低於視窗下緣
+LG_OPTIC_RISER = {"compm4": 0.65, "holo": 0.25, "scope_2x": 0.45, "scope_4x": 0.30, "scope_8x": 0.0}
+# 槍身（不含瞄具）下緣遮擋角至少要是瞄具視窗半徑的幾倍
+ADS_BODY_MARGIN = 1.2
+
+
+def _corners_bb(sp: dict) -> list[list[float]]:
+    f, t = sp["from"], sp["to"]
+    pts = [[x, y, z] for x in (f[0], t[0]) for y in (f[1], t[1]) for z in (f[2], t[2])]
+    return [rotate_point_mc(p, sp.get("rotation")) for p in pts]
+
+
+def ads_clear_tan(specs: list[dict], fp_scale: float, eye) -> float:
+    """開鏡時（槍身 x,y,z＝眼點解算位置、無旋轉）從眼睛看出去，畫面中心周圍沒有任何零件擋住的半徑（tan 值）。
+    自發光準心不算遮擋。眼前 0.05 m 內（近裁切面）與眼睛後方的零件不算。"""
+    wx, wy, wz = eye[0], -0.224 + eye[1], -1.1575 + eye[2]
+    best = 1.0e9
+    for sp in specs:
+        if sp.get("emissive"):
+            continue
+        cs = [bb_to_gun_local(p, fp_scale) for p in _corners_bb(sp)]
+        cs = [(c[0] + wx, c[1] + wy, c[2] + wz) for c in cs]
+        if min(c[2] for c in cs) >= -0.05:
+            continue
+        cs = [(c[0], c[1], min(c[2], -0.05)) for c in cs]   # 近裁切面以內的部分被切掉
+        us = [c[0] / -c[2] for c in cs]
+        vs = [c[1] / -c[2] for c in cs]
+        u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
+        du = 0.0 if u0 <= 0.0 <= u1 else min(abs(u0), abs(u1))
+        dv = 0.0 if v0 <= 0.0 <= v1 else min(abs(v0), abs(v1))
+        best = min(best, math.hypot(du, dv))
+    return best
+
+
+def optic_viewmodel_fov(aid: str, clear_tan: float) -> float:
+    """開鏡到位時第一人稱槍身模型的 FOV 倍率（相對 70°）：讓瞄具視窗半徑剛好是畫面半高的目標比例。"""
+    target = ADS_WINDOW_TARGET_SCOPE if aid in HIGH_POWER_OPTICS else ADS_WINDOW_TARGET_1X
+    fov = 2.0 * math.degrees(math.atan(clear_tan / target))
+    return round(max(0.05, min(1.0, fov / 70.0)), 4)
+
+
+def long_gun_optic_viewmodel_fovs(specs: list[dict], fp_scale: float) -> dict:
+    eyes = long_gun_optic_eye_offsets(specs, fp_scale)
+    mounts = build_mounted_long_gun_attachments("_", specs)
+    body = [s for s in specs if s["name"] not in M416_SIGHT_PARTS] + m416_sights_folded()
+    out = {}
+    for aid, *_ in LONG_GUN_OPTICS:
+        optic = mounts[f"pg_mounted___{aid}"]
+        clear = ads_clear_tan(optic, fp_scale, eyes[aid])
+        body_clear = ads_clear_tan(body, fp_scale, eyes[aid])
+        assert body_clear >= clear * ADS_BODY_MARGIN,             f"{aid}: 槍身遮到瞄具視窗下緣（槍身 {body_clear:.4f} < 視窗 {clear:.4f} × {ADS_BODY_MARGIN}），加高 LG_OPTIC_RISER"
+        out[aid] = optic_viewmodel_fov(aid, clear)
     return out
 
 
@@ -3876,6 +3982,7 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
         "slide_grip_pos": slide_grip_pos,
         "slide_release_pos": slide_release_pos,
         "ads_eye_offset": [0.0, 0.094, -0.025],
+        **glock_optic_sockets(specs, fp_scale),
         "main_hand_grip": {
             "preset": "PISTOL_GRIP",
             "pos": grip_pos,
@@ -3887,6 +3994,18 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
             "rot": [0.0, 0.0, -14.0],
         },
     }
+
+
+def glock_optic_sockets(specs: list[dict], fp_scale: float) -> dict:
+    """Glock 掛載 RMR：開鏡眼點（紅點對到螢幕正中央，前後距離沿用機瞄）與第一人稱槍身 FOV 倍率。"""
+    eye = [0.0, round(0.224 - bb_to_gun_local([8.0, GLOCK_RMR_DOT[1], 8.0], fp_scale)[1], 4), -0.025]
+    optic = build_mounted_glock_attachments()["pg_mounted_red_dot"]
+    clear = ads_clear_tan(optic, fp_scale, eye)
+    body_clear = ads_clear_tan(specs, fp_scale, eye)
+    assert body_clear >= clear * ADS_BODY_MARGIN, f"Glock RMR：槍身遮到視窗（{body_clear:.4f} < {clear:.4f}）"
+    fov = 2.0 * math.degrees(math.atan(clear / ADS_WINDOW_TARGET_PISTOL))
+    return {"optic_eye_offsets": {"red_dot": eye},
+            "optic_viewmodel_fov": {"red_dot": round(max(0.05, min(1.0, fov / 70.0)), 4)}}
 
 
 def calibrate_weapon_sockets_from_geometry() -> None:

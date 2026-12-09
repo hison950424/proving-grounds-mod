@@ -51,7 +51,8 @@
     "ClientInputAccessor",
     "CreativePickerMenuMixin",
     "WindowFullscreenMixin",
-    "GameRendererAdsBlurMixin"
+    "GameRendererAdsBlurMixin",
+    "CameraHudFovMixin"
   ],
   "injectors": {
     "defaultRequire": 0

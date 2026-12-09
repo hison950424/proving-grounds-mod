@@ -167,8 +167,21 @@ public final class GunDefinitionRegistry {
             vec3Or(o, "slide_grip_pos", def.slideGripPos()),
             vec3Or(o, "slide_release_pos", def.slideReleasePos()),
             gripHandAnchorsOr(o),
-            opticEyeOffsetsOr(o)
+            opticEyeOffsetsOr(o),
+            opticViewmodelFovOr(o)
         );
+    }
+
+    /** sockets.optic_viewmodel_fov：{"scope_4x": 0.18, ...}，開鏡到位時第一人稱槍身 FOV 倍率（夾在 0.05～1.0）。 */
+    private static Map<String, Float> opticViewmodelFovOr(JsonObject sockets) {
+        if (!sockets.has("optic_viewmodel_fov") || !sockets.get("optic_viewmodel_fov").isJsonObject()) return Map.of();
+        JsonObject m = sockets.getAsJsonObject("optic_viewmodel_fov");
+        LinkedHashMap<String, Float> out = new LinkedHashMap<>();
+        for (String key : m.keySet()) {
+            if (!m.get(key).isJsonPrimitive() || !m.get(key).getAsJsonPrimitive().isNumber()) continue;
+            out.put(normalizeId(key), Math.max(0.05f, Math.min(1.0f, m.get(key).getAsFloat())));
+        }
+        return out;
     }
 
     /** sockets.optic_eye_offsets：{"scope_4x": [x, y, z], ...}，裝該瞄具時的開鏡眼點。 */

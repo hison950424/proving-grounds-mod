@@ -83,7 +83,11 @@ public final class PgWeaponFireService {
         }
         // 散射用擊發前的累積值算；之後這一發才記進累積（開鏡開火也累積，但開鏡散射不吃它）
         double spreadDeg = currentSpreadDeg(shooter, held, def, ads);
-        if (!ads) {
+        if (ads && def.pelletCount() <= 1) {
+            // 開鏡單發彈：子彈正中準心（螢幕中心）不加任何隨機散布，首發與連射都和準心 1:1；
+            // 開鏡後座只動玩家視角（客戶端 AdsRecoil），所以每發仍沿當下視角正中央射出。霰彈多彈丸保留散布
+            spreadDeg = 0.0;
+        } else if (!ads) {
             spreadDeg = RecoilAccumulation.hipSpreadDeg(def, statsOf(held, def), spreadDeg,
                 RecoilAccumulation.current(held, def, tick));
         }

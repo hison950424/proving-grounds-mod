@@ -119,13 +119,47 @@ public record WeaponDefinition(
         /** 動態副手握把錨點：前握把配件 id → 副手吸附點（未裝前握把時副手維持 offHandHold 托護木）。 */
         Map<String, HandGripAnchor> gripHandAnchors,
         /** 各瞄具開鏡眼點：瞄具配件 id → ads_eye_offset（準心中心對到螢幕正中央；沒列的瞄具用 adsEyeOffset）。 */
-        Map<String, Vec3f> opticEyeOffsets
+        Map<String, Vec3f> opticEyeOffsets,
+        /** 各瞄具開鏡到位時第一人稱槍身的 FOV 倍率（相對 70°）：讓瞄具視窗在畫面上夠大；沒列的瞄具沿用世界 FOV 倍率。 */
+        Map<String, Float> opticViewmodelFov
     ) {
         public WeaponSockets {
             gripHandAnchors = gripHandAnchors == null || gripHandAnchors.isEmpty()
                 ? Map.of() : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(gripHandAnchors));
             opticEyeOffsets = opticEyeOffsets == null || opticEyeOffsets.isEmpty()
                 ? Map.of() : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(opticEyeOffsets));
+            opticViewmodelFov = opticViewmodelFov == null || opticViewmodelFov.isEmpty()
+                ? Map.of() : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(opticViewmodelFov));
+        }
+
+        public WeaponSockets(
+            Vec3f muzzlePos,
+            Vec3f ejectionPos,
+            Vec3f ejectionVel,
+            HandGripAnchor mainHandGrip,
+            HandGripAnchor offHandHold,
+            Vec3f adsEyeOffset,
+            float cantedAngleDeg,
+            String magItemId,
+            String emptyMagItemId,
+            String ammoItemId,
+            String shellItemId,
+            Vec3f magWellPos,
+            Vec3f slideGripPos,
+            Vec3f slideReleasePos,
+            Map<String, HandGripAnchor> gripHandAnchors,
+            Map<String, Vec3f> opticEyeOffsets
+        ) {
+            this(muzzlePos, ejectionPos, ejectionVel, mainHandGrip, offHandHold, adsEyeOffset, cantedAngleDeg,
+                magItemId, emptyMagItemId, ammoItemId, shellItemId, magWellPos, slideGripPos, slideReleasePos,
+                gripHandAnchors, opticEyeOffsets, Map.of());
+        }
+
+        /** 開鏡到位時第一人稱槍身 FOV 倍率；沒有專屬值回傳 NaN（呼叫端沿用世界 FOV 倍率）。 */
+        public float viewmodelFovFor(@Nullable String scopeId) {
+            if (scopeId == null || scopeId.isBlank()) return Float.NaN;
+            Float v = opticViewmodelFov.get(scopeId);
+            return v != null ? v : Float.NaN;
         }
 
         public WeaponSockets(
@@ -225,8 +259,16 @@ public record WeaponDefinition(
                 buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64),
                 Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
                 readGripAnchors(buf),
-                readOpticEyes(buf)
+                readOpticEyes(buf),
+                readViewmodelFovs(buf)
             );
+        }
+
+        private static Map<String, Float> readViewmodelFovs(FriendlyByteBuf buf) {
+            int n = buf.readVarInt();
+            java.util.LinkedHashMap<String, Float> m = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < n; i++) m.put(buf.readUtf(64), buf.readFloat());
+            return m;
         }
 
         private static Map<String, Vec3f> readOpticEyes(FriendlyByteBuf buf) {
@@ -267,6 +309,11 @@ public record WeaponDefinition(
             for (Map.Entry<String, Vec3f> e : opticEyeOffsets.entrySet()) {
                 buf.writeUtf(e.getKey(), 64);
                 e.getValue().write(buf);
+            }
+            buf.writeVarInt(opticViewmodelFov.size());
+            for (Map.Entry<String, Float> e : opticViewmodelFov.entrySet()) {
+                buf.writeUtf(e.getKey(), 64);
+                buf.writeFloat(e.getValue());
             }
         }
     }

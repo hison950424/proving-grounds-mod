@@ -263,6 +263,13 @@ public final class ClientGunHudAndAds {
         return Mth.lerp(WeaponTransformHelper.easeOutCubic(linearPhase), start, target);
     }
 
+    /** 正在算第一人稱手持物 FOV（由 mixin/CameraHudFovMixin 設定；只在渲染執行緒用）。 */
+    private static boolean computingHudFov;
+
+    public static void setComputingHudFov(boolean value) {
+        computingHudFov = value;
+    }
+
     @SubscribeEvent
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
         Minecraft mc = Minecraft.getInstance();
@@ -274,7 +281,16 @@ public final class ClientGunHudAndAds {
             WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
             if (stats != null) {
                 // adsSmooth 已套用遞減式 Ease-Out Cubic 曲線，使 FOV 縮放與開鏡位移呈現 TACZ 式快啟柔停節奏
-                double fovMult = Mth.lerp(adsSmooth, 1.0, stats.adsFovMultiplier());
+                double target = stats.adsFovMultiplier();
+                if (computingHudFov) {
+                    // 第一人稱槍身：瞄具有專屬倍率就用它（瞄具視窗放大到畫面目標大小），世界縮放不變
+                    WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+                    float vm = def != null
+                        ? def.sockets().viewmodelFovFor(GunDataHelper.getAttachment(held, com.provinggrounds.gun.AttachmentSlot.SCOPE))
+                        : Float.NaN;
+                    if (!Float.isNaN(vm)) target = vm;
+                }
+                double fovMult = Mth.lerp(adsSmooth, 1.0, target);
                 fov = (float) (fov * fovMult);
             }
         }
