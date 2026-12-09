@@ -17,6 +17,23 @@
               "property": "provinggrounds:mounted_scope",
               "entries": [
                 {
+                  "threshold": 0.5,
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "provinggrounds:item/m416_sights_folded"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "provinggrounds:item/m416_sights_up"
+              }
+            },
+            {
+              "type": "minecraft:range_dispatch",
+              "property": "provinggrounds:mounted_scope",
+              "entries": [
+                {
                   "threshold": 1.5,
                   "model": {
                     "type": "minecraft:model",

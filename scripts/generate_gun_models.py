@@ -762,6 +762,23 @@ def mount_on_anchor(specs: list[dict], src_pt, dst_pt, scale: float, prefix: str
     return out
 
 
+MAG_KNEE = [8.0, 4.20, 8.70]      # M416 彈匣前彎轉折軸（上段後下緣）
+M416_SIGHT_PARTS = ("front_sight_base", "front_sight_ear_l", "front_sight_ear_r", "front_sight_post",
+                    "rear_sight_base", "rear_sight_ear_l", "rear_sight_ear_r", "rear_aperture_low", "rear_aperture_top")
+
+
+def m416_sights_folded() -> list[dict]:
+    """裝任何瞄具時的前後折疊照門：整片放平貼在導軌上（高度只剩 0.3），不擋瞄具視線。"""
+    return [
+        box("front_sight_base", "sights", [7.45, 10.35, -1.45], [8.55, 10.62, -0.55], "poly"),
+        box("front_leaf_flat", "sights", [7.50, 10.48, -0.60], [8.50, 10.66, 0.45], "poly"),
+        box("front_post_flat", "sights", [7.92, 10.62, -0.30], [8.08, 10.70, 0.25], "poly"),
+        box("rear_sight_base", "sights", [7.30, 10.35, 11.40], [8.70, 10.60, 12.30], "poly"),
+        box("rear_leaf_flat", "sights", [7.35, 10.50, 10.30], [8.65, 10.68, 11.50], "poly"),
+        box("rear_aperture_flat", "sights", [7.80, 10.64, 10.55], [8.20, 10.70, 10.95], "carbon"),
+    ]
+
+
 def build_m416():
     """M416 全自動突擊步槍（依藍圖分件：消焰器槍管、四面魚骨護木、前後折疊照門、上下機匣、右側拋殼窗、
     微彎 30 發彈匣、人體工學握把、HK 伸縮槍托）。1 單位＝24.5mm；全長約 31 單位（z -8.0 ~ 22.4）。
@@ -827,10 +844,11 @@ def build_m416():
     e.append(box("trigger", "trigger", [7.88, 7.10, 9.80], [8.12, 7.60, 10.10], "barrel", G, [8.0, 7.5, 9.95]))
     # 9. 微彎 30 發彈匣（上段直、下段前彎）
     e.append(box("mag_upper", "magazine", [7.25, 4.20, 6.50], [8.75, 6.70, 8.70], "chamber"))
-    e.append(box("mag_lower", "magazine", [7.25, 1.95, 6.30], [8.75, 4.35, 8.50], "chamber", R, [8.0, 4.30, 7.40]))
+    # 下段與上段同寬同深，繞上段「後下緣」(y=4.20, z=8.70) 前彎：後緣無縫、前緣藏進上段，沒有階梯
+    e.append(box("mag_lower", "magazine", [7.25, 1.80, 6.50], [8.75, 4.20, 8.70], "chamber", R, MAG_KNEE))
     e.append(box("mag_rib_l", "magazine", [7.18, 4.40, 7.10], [7.26, 6.50, 8.10], "barrel"))
     e.append(box("mag_rib_r", "magazine", [8.74, 4.40, 7.10], [8.82, 6.50, 8.10], "barrel"))
-    e.append(box("mag_basepad", "magazine", [7.15, 1.60, 6.15], [8.85, 2.00, 8.65], "poly", R, [8.0, 4.30, 7.40]))
+    e.append(box("mag_basepad", "magazine", [7.15, 1.45, 6.35], [8.85, 1.85, 8.85], "poly", R, MAG_KNEE))
     # 10. 人體工學握把（後傾 22.5°）
     e.append(box("grip_core", "grip", [7.20, 3.80, 10.60], [8.80, 7.60, 12.40], "poly", G, [8.0, 7.5, 11.2]))
     e.append(box("grip_stipple_l", "grip", [7.10, 4.30, 10.80], [7.22, 7.00, 12.20], "stipple", G, [8.0, 7.5, 11.2]))
@@ -950,11 +968,11 @@ def build_mounted_long_gun_attachments(weapon_id: str, specs: list[dict]) -> dic
         out[f"pg_mounted_{weapon_id}_{aid}"] = mount_on_anchor(sp, base_center(sp, "max"), under, scale, f"mnt_{aid}")
     # 擴容彈匣：接在原彈匣底板下方的加長段（同樣前彎 22.5°）
     R = ("x", 22.5)
-    pivot = [8.0, 4.30, 7.40]
+    pivot = MAG_KNEE
     out[f"pg_mounted_{weapon_id}_extended_mag"] = [
-        box("mnt_ext_body", "magazine", [7.25, 0.55, 6.30], [8.75, 2.00, 8.50], "chamber", R, pivot),
-        box("mnt_ext_rib", "magazine", [7.18, 0.75, 7.10], [8.82, 1.80, 8.10], "barrel", R, pivot),
-        box("mnt_ext_pad", "magazine", [7.15, 0.20, 6.15], [8.85, 0.60, 8.65], "stipple", R, pivot),
+        box("mnt_ext_body", "magazine", [7.25, 0.35, 6.50], [8.75, 1.85, 8.70], "chamber", R, pivot),
+        box("mnt_ext_rib", "magazine", [7.18, 0.55, 7.30], [8.82, 1.65, 8.30], "barrel", R, pivot),
+        box("mnt_ext_pad", "magazine", [7.15, 0.00, 6.35], [8.85, 0.40, 8.85], "stipple", R, pivot),
     ]
     return out
 
@@ -1266,22 +1284,24 @@ def build_m870():
 # ── Attachment Model Builders (Detailed Multi-Part Geometry) ────────────
 
 def build_red_dot():
+    """RMR 微型紅點（1x）：低矮鋁底座＋兩側斜面超薄護罩（±22.5°）＋頂樑，無鏡片，只留一顆自發光紅點。"""
     e = [
-        box("rail_base", "mount", [6.6, 5.6, 5.2], [9.4, 6.6, 10.8], "rail"),
-        box("clamp_plate", "mount", [6.3, 5.7, 6.2], [6.65, 6.5, 9.8], "receiver"),
-        box("cross_bolt", "mount", [6.1, 5.85, 7.5], [9.6, 6.35, 8.5], "chamber"),
-        box("emitter_deck", "housing", [6.8, 6.6, 5.4], [9.2, 7.3, 10.6], "receiver"),
-        box("emitter_diode", "housing", [7.6, 7.25, 9.2], [8.4, 7.85, 10.2], "laser"),
-        box("hood_left", "hood", [6.6, 7.2, 5.5], [7.05, 10.4, 9.2], "receiver"),
-        box("hood_right", "hood", [8.95, 7.2, 5.5], [9.4, 10.4, 9.2], "receiver"),
-        box("hood_top", "hood", [6.9, 10.25, 5.5], [9.1, 10.75, 9.2], "receiver"),
-        box("chamfer_tl", "hood", [6.7, 10.0, 5.55], [7.25, 10.55, 9.15], "slide", ("z", 45), [6.95, 10.3, 7.3]),
-        box("chamfer_tr", "hood", [8.75, 10.0, 5.55], [9.3, 10.55, 9.15], "slide", ("z", -45), [9.05, 10.3, 7.3]),
-        # 無鏡片玻璃：外框內完全通透，只懸浮一顆自發光紅點
+        box("rail_base", "mount", [6.6, 5.6, 5.2], [9.4, 6.5, 10.8], "rail"),
+        box("clamp_plate", "mount", [6.3, 5.7, 6.4], [6.65, 6.4, 9.6], "receiver"),
+        box("cross_bolt", "mount", [6.1, 5.85, 7.6], [9.6, 6.3, 8.4], "chamber"),
+        box("body_deck", "housing", [6.75, 6.5, 5.3], [9.25, 7.25, 10.7], "receiver"),
+        box("battery_tray", "housing", [6.9, 6.2, 9.2], [9.1, 6.55, 10.5], "chamber"),
+        box("emitter_diode", "housing", [7.65, 7.2, 9.3], [8.35, 7.7, 10.1], "laser"),
+        # 超薄護罩：兩側往內傾 22.5°、頂樑薄片，前緣斜切
+        box("shroud_left", "hood", [6.75, 7.1, 5.6], [7.05, 10.1, 8.6], "receiver", ("z", -22.5), [6.9, 7.2, 7.1]),
+        box("shroud_right", "hood", [8.95, 7.1, 5.6], [9.25, 10.1, 8.6], "receiver", ("z", 22.5), [9.1, 7.2, 7.1]),
+        box("shroud_top", "hood", [7.35, 9.85, 5.6], [8.65, 10.15, 8.6], "slide"),
+        box("shroud_lip", "hood", [7.45, 9.75, 5.45], [8.55, 9.95, 5.75], "chamber", ("x", -22.5), [8.0, 9.85, 5.6]),
+        box("adjust_l", "turret", [6.55, 6.6, 7.6], [6.8, 7.0, 8.6], "chamber"),
+        box("adjust_r", "turret", [9.2, 6.6, 7.6], [9.45, 7.0, 8.6], "chamber"),
+        # 無鏡片玻璃：護罩內完全通透，只懸浮一顆自發光紅點
         box("red_dot_center", "optic", [7.9, 8.67, 6.5], [8.1, 8.87, 6.6], "laser", emissive=True),
-        box("windage_dial", "turret", [9.25, 6.75, 7.4], [9.65, 7.35, 8.6], "chamber"),
-        box("elev_dial", "turret", [7.45, 7.25, 9.5], [8.55, 7.55, 10.5], "chamber"),
-        box("side_logo_pad", "housing", [6.5, 6.7, 6.8], [6.8, 7.2, 9.0], "redmark"),
+        box("side_logo_pad", "housing", [6.7, 6.6, 6.0], [6.78, 7.1, 8.6], "redmark"),
     ]
     return e
 
@@ -1346,25 +1366,23 @@ def stretched(specs: list[dict], scale, center=(8.0, 8.0, 8.0)) -> list[dict]:
     return out
 
 
+BORE_2X = (7.15, 8.85, 7.85, 9.85)   # 2 倍稜鏡通透視窗（中心 8.0, 8.85）
+
+
 def build_scope_2x():
+    """2 倍稜鏡瞄準鏡：方形稜鏡箱體＋前後短鏡筒（中空通透）＋上方照明旋鈕；自發光圓環＋中心點。"""
     e = [
         box("qd_mount", "mount", [6.4, 5.4, 4.8], [9.6, 6.5, 11.2], "rail"),
         box("qd_lever", "mount", [6.1, 5.5, 6.0], [6.45, 6.3, 9.6], "chamber"),
         box("lower_chassis", "housing", [6.7, 6.5, 5.0], [9.3, 7.4, 11.0], "receiver"),
-        box("outer_hood_top", "hood", [6.5, 10.4, 4.9], [9.5, 11.0, 10.8], "accent"),
-        box("outer_hood_l", "hood", [6.4, 7.2, 4.9], [6.95, 10.6, 10.8], "accent"),
-        box("outer_hood_r", "hood", [9.05, 7.2, 4.9], [9.6, 10.6, 10.8], "accent"),
-        box("inner_frame_l", "hood", [6.95, 7.4, 5.3], [7.25, 10.3, 10.2], "poly"),
-        box("inner_frame_r", "hood", [8.75, 7.4, 5.3], [9.05, 10.3, 10.2], "poly"),
-        # 無前後鏡片：全息細外環＋中心點懸浮在窗框中央
-        *holo_reticle("holo", "optic", 8.0, 8.85, 7.75),
-        # 電池倉移到窗框下緣，不擋視窗
-        box("battery_comp", "housing", [6.75, 6.5, 3.6], [9.25, 7.4, 5.0], "poly"),
-        # 亮度按鈕移到窗框下方機身後端，不擋視窗
-        box("brightness_btn_u", "turret", [7.2, 6.75, 10.8], [7.8, 7.3, 11.15], "brass"),
-        box("brightness_btn_d", "turret", [8.2, 6.75, 10.8], [8.8, 7.3, 11.15], "redmark"),
-        box("side_bolts_l", "mount", [6.3, 6.6, 5.8], [6.7, 7.1, 10.2], "chamber"),
-        box("side_bolts_r", "mount", [9.3, 6.6, 5.8], [9.7, 7.1, 10.2], "chamber"),
+        *hollow("prism_box", "housing", [6.55, 7.35, 6.2], [9.45, 10.45, 9.8], "receiver", BORE_2X),
+        *hollow("obj_tube", "housing", [6.8, 7.55, 4.4], [9.2, 10.15, 6.3], "barrel", BORE_2X),
+        *hollow("eye_tube", "housing", [6.8, 7.55, 9.7], [9.2, 10.15, 11.6], "barrel", BORE_2X),
+        *hollow("eye_cup", "housing", [6.7, 7.45, 11.5], [9.3, 10.25, 12.0], "stipple", BORE_2X),
+        box("prism_chamfer_t", "housing", [6.85, 10.35, 6.3], [9.15, 10.7, 9.7], "slide"),
+        box("illum_knob", "turret", [7.45, 10.65, 7.4], [8.55, 11.25, 8.6], "chamber"),
+        box("diopter_ring", "turret", [6.65, 9.9, 10.3], [9.35, 10.3, 10.6], "brass"),
+        *holo_reticle("holo", "optic", 8.0, 8.85, 7.95, r=0.42),
     ]
     return e
 
@@ -1388,7 +1406,12 @@ def build_scope_4x():
         box("fiber_guard", "optic", [7.55, 10.35, 4.3], [8.45, 10.85, 5.4], "barrel"),
         box("turret_top", "turret", [7.55, 10.1, 7.0], [8.45, 10.65, 8.2], "chamber"),
         box("turret_side", "turret", [9.2, 8.15, 7.0], [9.85, 9.25, 8.2], "chamber"),
-        box("reticle_dot", "optic", [7.92, 8.67, 7.95], [8.08, 8.83, 8.05], "laser", emissive=True),
+        # ACOG 紅色自發光 V 形刻度（兩片 ±45° 斜條）＋下方測距刻度
+        box("chevron_l", "optic", [7.80, 8.70, 7.96], [8.02, 8.76, 8.04], "laser", ("z", 45), [8.0, 8.75, 8.0], emissive=True),
+        box("chevron_r", "optic", [7.98, 8.70, 7.96], [8.20, 8.76, 8.04], "laser", ("z", -45), [8.0, 8.75, 8.0], emissive=True),
+        box("stadia_post", "optic", [7.98, 8.05, 7.97], [8.02, 8.60, 8.03], "laser", emissive=True),
+        box("stadia_1", "optic", [7.90, 8.40, 7.97], [8.10, 8.43, 8.03], "laser", emissive=True),
+        box("stadia_2", "optic", [7.92, 8.22, 7.97], [8.08, 8.25, 8.03], "laser", emissive=True),
         box("backup_iron", "turret", [7.7, 10.75, 11.2], [8.3, 11.25, 12.0], "barrel"),
     ]
     return e
@@ -1409,7 +1432,14 @@ def build_scope_8x():
         box("elev_turret", "turret", [7.30, 9.70, 7.25], [8.70, 10.85, 8.65], "brass"),
         box("wind_turret", "turret", [9.20, 7.65, 7.25], [10.35, 9.05, 8.65], "brass"),
         box("parallax_knob", "turret", [5.75, 7.65, 7.25], [6.80, 9.05, 8.65], "chamber"),
-        box("reticle_dot", "optic", [7.93, 8.28, 7.95], [8.07, 8.42, 8.05], "laser", emissive=True),
+        # PM II 密位十字：四段細線（中央留空）＋十字上的密位點，全部自發光
+        box("mil_h_l", "optic", [7.32, 8.335, 7.97], [7.90, 8.365, 8.03], "laser", emissive=True),
+        box("mil_h_r", "optic", [8.10, 8.335, 7.97], [8.68, 8.365, 8.03], "laser", emissive=True),
+        box("mil_v_t", "optic", [7.985, 8.45, 7.97], [8.015, 9.13, 8.03], "laser", emissive=True),
+        box("mil_v_b", "optic", [7.985, 7.57, 7.97], [8.015, 8.25, 8.03], "laser", emissive=True),
+        box("mil_center", "optic", [7.975, 8.325, 7.96], [8.025, 8.375, 8.04], "laser", emissive=True),
+        *[box(f"mil_dot_{k}", "optic", [x - 0.035, 8.315, 7.96], [x + 0.035, 8.385, 8.04], "laser", emissive=True)
+          for k, x in enumerate((7.55, 7.75, 8.25, 8.45))],
         box("clamp_screws", "mount", [6.15, 5.2, 4.8], [6.65, 5.9, 11.2], "barrel"),
     ]
     return e
@@ -1682,7 +1712,7 @@ LONG_GUNS = ("m416",)          # 走長槍通用骨架模板（六錨點、長�
 WEAPONS = {
     "glock_17": ("glock_17", build_glock17(), (101, 96, 73), False, (46, 50, 58), WEAPONS_GLOCK_DISPLAY),
     # M416：深槍灰聚合物＋冷鋼機匣（gunmetal 材質）
-    "m416": ("m416", build_m416(), (60, 63, 68), False, (104, 110, 120), None),   # 顯示變換在檔尾補上
+    "m416": ("m416", build_m416(), (60, 63, 68), False, (88, 93, 102), None),   # 上機匣冷鋼暗一階（批次 B）   # 顯示變換在檔尾補上
 }
 
 CATEGORY_ALIASES = {}
@@ -1755,6 +1785,10 @@ def long_gun_item_model(wid: str) -> dict:
     }
     return {"type": "minecraft:composite", "models": [
         m(WEAPONS[wid][0]),
+        # 折疊照門：沒裝瞄具（值 0）豎起；裝任何瞄具（值 ≥ 1）放平
+        {"type": "minecraft:range_dispatch", "property": "provinggrounds:mounted_scope",
+         "entries": [{"threshold": 0.5, "model": m(f"{WEAPONS[wid][0]}_sights_folded")}],
+         "fallback": m(f"{WEAPONS[wid][0]}_sights_up")},
         # 值見 gun/AttachmentModelIndex：1＝RMR（手槍件，長槍不畫）、2..4＝倍鏡、5＝全尺寸紅點、6＝全息
         layer("mounted_scope", [(1.5, "scope_2x"), (2.5, "scope_4x"), (3.5, "scope_8x"), (4.5, "compm4"), (5.5, "holo")]),
         layer("mounted_muzzle", [(0.5, "compensator"), (1.5, "suppressor")]),
@@ -1883,7 +1917,14 @@ def main() -> None:
         png_bytes = write_png_rgba(TEXTURES_ITEM_DIR / f"{model_name}.png", atlas)
         export_model_bundle(wid, [model_name], specs, png_bytes, model_name, disp, write_bb=True, tex_size=512)
         if wid in LONG_GUNS:
-            print(f"Exported weapon {wid:10s} -> {len(specs)} elements, 512x512 bbmodel + {model_name} (long-gun template)")
+            # 照門獨立成兩個模型（豎起／放平），由組合模型依 mounted_scope 切換；本體模型不含照門
+            body = [sp for sp in specs if sp["name"] not in M416_SIGHT_PARTS]
+            export_model_bundle(wid, [model_name], body, png_bytes, model_name, disp, write_bb=False, tex_size=512)
+            up = [sp for sp in specs if sp["name"] in M416_SIGHT_PARTS]
+            export_model_bundle(wid, [f"{model_name}_sights_up"], up, b"", model_name, disp, write_bb=False, tex_size=512)
+            export_model_bundle(wid, [f"{model_name}_sights_folded"], m416_sights_folded(), b"", model_name, disp,
+                                write_bb=False, tex_size=512)
+            print(f"Exported weapon {wid:10s} -> {len(body)} body elements + sights up/folded (long-gun template)")
             continue
         slide_back_specs = make_slide_back_specs(specs, z_shift=2.45)
         export_model_bundle(wid, [f"{model_name}_slide_back"], slide_back_specs, png_bytes, model_name, disp, write_bb=False, tex_size=512)
@@ -1905,10 +1946,11 @@ def main() -> None:
     # Export 14 attachments + slot fallback aliases
     for aid, (model_name, raw_specs, accent_rgb, gui_scale) in ATTACHMENTS.items():
         specs = pad_to_min_elements(raw_specs, 12)
-        atlas = build_atlas(accent_rgb, wood_grain=False, slide_rgb=(96, 102, 110))
+        # 批次 B：全配件 512×512，與 M416 同一套冷鋼機匣＋中性深灰戰術聚合物材質
+        atlas = build_atlas(accent_rgb, wood_grain=False, slide_rgb=(96, 102, 110), size=512, gunmetal=True)
         png_bytes = write_png_rgba(TEXTURES_ITEM_DIR / f"{model_name}.png", atlas)
         aliases = [model_name] + [slot_item for slot_item, src_aid in SLOT_DEFAULT_ATTACHMENTS.items() if src_aid == aid]
-        export_model_bundle(aid, aliases, specs, png_bytes, model_name, attachment_display(gui_scale))
+        export_model_bundle(aid, aliases, specs, png_bytes, model_name, attachment_display(gui_scale), tex_size=512)
         print(f"Exported attach {aid:18s} -> {len(specs)} elements, 128x128 bbmodel + {aliases}")
 
     # Export mounted attachment overlays sharing Glock 17 512x512 atlas & display transforms

@@ -23,7 +23,7 @@
   },
   {
    "id": "red_dot",
-   "name": "紅點瞄準鏡",
+   "name": "RMR 微型紅點瞄準鏡",
    "price": 60,
    "free": 54,
    "item": "provinggrounds:pg_scope{PgAttachmentId:\"red_dot\"}",
@@ -33,7 +33,7 @@
   },
   {
    "id": "compm4",
-   "name": "全尺寸紅點瞄準鏡",
+   "name": "CompM4 內紅點瞄準鏡",
    "price": 60,
    "free": 54,
    "item": "provinggrounds:pg_scope{PgAttachmentId:\"compm4\"}",
@@ -43,7 +43,7 @@
   },
   {
    "id": "holo",
-   "name": "全息瞄準鏡",
+   "name": "EXPS3 全息瞄準鏡",
    "price": 60,
    "free": 54,
    "item": "provinggrounds:pg_scope{PgAttachmentId:\"holo\"}",
@@ -53,7 +53,7 @@
   },
   {
    "id": "scope_2x",
-   "name": "2x 全息倍率鏡",
+   "name": "2 倍稜鏡瞄準鏡",
    "price": 90,
    "free": 81,
    "item": "provinggrounds:pg_scope{PgAttachmentId:\"scope_2x\"}",
@@ -63,7 +63,7 @@
   },
   {
    "id": "scope_4x",
-   "name": "4x 戰術瞄準鏡",
+   "name": "ACOG 4 倍光學瞄準鏡",
    "price": 150,
    "free": 135,
    "item": "provinggrounds:pg_scope{PgAttachmentId:\"scope_4x\"}",
@@ -73,7 +73,7 @@
   },
   {
    "id": "scope_8x",
-   "name": "8x 遠距狙擊鏡",
+   "name": "PM II 8 倍狙擊瞄準鏡",
    "price": 240,
    "free": 216,
    "item": "provinggrounds:pg_scope{PgAttachmentId:\"scope_8x\"}",
@@ -83,7 +83,7 @@
   },
   {
    "id": "suppressor",
-   "name": "戰術消音器",
+   "name": "SOCOM556 戰術消音器",
    "price": 120,
    "free": 108,
    "item": "provinggrounds:pg_muzzle{PgAttachmentId:\"suppressor\"}",
@@ -93,7 +93,7 @@
   },
   {
    "id": "pistol_suppressor",
-   "name": "手槍消音器",
+   "name": "Osprey 9mm 消音器",
    "price": 120,
    "free": 108,
    "item": "provinggrounds:pg_muzzle{PgAttachmentId:\"pistol_suppressor\"}",
@@ -103,7 +103,7 @@
   },
   {
    "id": "compensator",
-   "name": "槍口制退補償器",
+   "name": "SFMB 槍口制退器",
    "price": 100,
    "free": 90,
    "item": "provinggrounds:pg_muzzle{PgAttachmentId:\"compensator\"}",
@@ -113,7 +113,7 @@
   },
   {
    "id": "vertical_grip",
-   "name": "垂直前握把",
+   "name": "RVG 戰術垂直握把",
    "price": 90,
    "free": 81,
    "item": "provinggrounds:pg_grip{PgAttachmentId:\"vertical_grip\"}",
@@ -123,7 +123,7 @@
   },
   {
    "id": "angled_grip",
-   "name": "三角快瞄握把",
+   "name": "AFG-2 戰術斜角握把",
    "price": 100,
    "free": 90,
    "item": "provinggrounds:pg_grip{PgAttachmentId:\"angled_grip\"}",
@@ -133,7 +133,7 @@
   },
   {
    "id": "extended_mag",
-   "name": "擴容彈匣 (+10)",
+   "name": "PMAG 40 發擴容彈匣",
    "price": 110,
    "free": 99,
    "item": "provinggrounds:pg_magazine{PgAttachmentId:\"extended_mag\"}",
@@ -143,7 +143,7 @@
   },
   {
    "id": "pistol_extended_mag",
-   "name": "手槍擴容彈匣",
+   "name": "Glock 33 發擴容彈匣",
    "price": 110,
    "free": 99,
    "item": "provinggrounds:pg_magazine{PgAttachmentId:\"pistol_extended_mag\"}",

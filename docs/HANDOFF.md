@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（批次 A：擴容彈匣綁彈匣骨骼、寫實配件白名單、動態副手握把錨點）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（批次 B：配件 512 模型、5 款瞄具、型號命名、M416 照門折平）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "59"`（本輪配件／sockets 封包加欄位）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）；本輪（批次 A，第 4 節）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）；本輪（批次 B，第 4 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，354 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，359 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -46,14 +46,19 @@
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
 
-### 批次 A：配件寫實化（本輪、`V084`；**只過建置與單元測試，未進遊戲看過**）。下一步：批次 B（配件 512 寫實模型、5 款瞄具、型號命名）另開討論串
-- 擴容彈匣：`BedrockGeoRenderer.renderFirstPersonRig` 多一個 `onMagazinePose`（走到 `magazine` 骨骼時呼叫），`ClientGunAnim.submitMountedAttachmentOverlays` 分兩組：
-  彈匣類（`AttachmentModelIndex.followsMagazineBone`）在彈匣骨骼畫、其餘在 `gun_body`。只影響有 Bedrock 動畫的槍（目前 Glock）；M416 沒動畫，彈匣本來就不動。
-- 白名單：配件 JSON 新欄位 `weapon_classes`（空＝不限），`WeaponDefinition.isAttachmentAllowed` 同時檢查武器清單與配件類別；舊存檔裝著不合規配件時保留在槍上可拆，但數值不生效（`GunDataHelper.resolveInstalledAttachmentDefs`）。
-  手槍：`red_dot`（RMR）、`pistol_suppressor`、`compensator`、`laser_sight`、`pistol_extended_mag`（+16＝33 發）。M416：`compm4`、`holo`、2x／4x／8x、`suppressor`、`compensator`、垂直／斜握把、`laser_sight`、`extended_mag`（+10＝40 發）。
-  新增 4 個配件 id（`compm4`、`holo`、`pistol_suppressor`、`pistol_extended_mag`）：圖示模型是暫時版、已加進戰利品池／商店／槍王之王。雷射與制退器手槍步槍共用。對照表在 `gun/AttachmentModelIndex`（新增配件同改產生器 `ATTACHMENTS`，`V084` 會檢查）。
-- 副手握把錨點：武器 `sockets.grip_hand_anchor`（產生器 `long_gun_grip_hand_anchors` 依掛載握把模型算）；`resolveOffHandAnchor` 先找它、再找配件 `off_hand_override`、最後托護木。
-  第一人稱走原本的平滑過渡；第三人稱 `TacticalThirdPersonPose.supportGripShiftPx` 平移副手肩膀（最多 4 px、衝刺不移，換算是估計值）。
+### 批次 B：配件寫實模型與命名（本輪、`V085`；**只過建置與單元測試，未進遊戲看過**）。之後佇列：M416 第 2 批動畫 → Glock 插匣手感（各開一串）
+- 命名（只改語系，id 不變）：red_dot＝RMR、compm4＝CompM4、holo＝EXPS3、scope_2x＝2 倍稜鏡、scope_4x＝ACOG、scope_8x＝PM II、pistol_suppressor＝Osprey 9mm、
+  suppressor＝SOCOM556、compensator＝SFMB、vertical_grip＝RVG、angled_grip＝AFG-2、laser_sight＝PEQ-15、pistol_extended_mag＝Glock 33 發、extended_mag＝PMAG 40；商店名稱同步。
+- 瞄具（無玻璃、準心自發光）：RMR 斜面超薄護罩、2x 改稜鏡箱體＋短鏡筒、ACOG 加紅色 V 形＋測距刻度、PM II 加密位十字（中央留空＋密位點）；CompM4／EXPS3 沿用批次 A 新模型。
+  4x／8x 周邊模糊沿用 `AdsOpticTier`（FOV ≤ 0.75，2x 也會模糊）。Glock 上的 RMR 掛載模型 `pg_mounted_red_dot` 沒重做。
+- 全部配件圖示貼圖改 512×512＋`gunmetal` 冷鋼／深灰聚合物材質（只改材質，形狀除瞄具外不變）。
+- M416：本體模型拆出照門，`m416_sights_up`／`m416_sights_folded` 由組合模型依 `mounted_scope`（≥ 0.5 放平）切換；
+  彈匣下段改繞上段後下緣 `MAG_KNEE` 前彎（擴容彈匣同軸）；上機匣 slide 色 (104,110,120) → (88,93,102)。第 2 批做 geo 時照門要比照這組切換。
+
+### 批次 A：配件寫實化（`025c58d`、`V084`；未進遊戲看過）
+- 彈匣類配件在 Glock 的 `magazine` 骨骼疊加（`BedrockGeoRenderer` 的 `onMagazinePose`），換彈時跟著彈匣走。
+- 白名單：配件 JSON `weapon_classes`＋`WeaponDefinition.isAttachmentAllowed`；舊存檔不合規配件可拆但不生效。對照表 `gun/AttachmentModelIndex`（新增配件同改產生器 `ATTACHMENTS`）。
+- 副手握把錨點：`sockets.grip_hand_anchor`（產生器 `long_gun_grip_hand_anchors`）；第三人稱 `TacticalThirdPersonPose.supportGripShiftPx`（最多 4 px，估計值）。
 
 ### M416 第 1 批（`d96f6fd`、`V083`；未進遊戲看過）
 - 拆 4 批：①模板＋模型＋數值（完成）②動畫（先做樣本）③5.56 音效（先做樣本）④後座手感。彈藥沿用重型彈藥。新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
@@ -105,24 +110,18 @@
 - [ ] 抬槍中不能開鏡開火；半自動一按一發；各姿勢與多人連線彈著點合理。
 - [ ] 身法手臂、舉槍手感；飛撲落地雙手沉出畫面再抬槍，收手中不能開火開鏡。
 - [ ] 快速連點、開鏡中換彈、換彈結束、衝刺中開槍：槍身不往回抽。
-- [ ] 開鏡前臂：跟槍一起抬起、接近平行；照門／紅點不被擋、槍下方不像橫樑；後端無切面
-  （左右手持槍、寬／細手臂皮膚、超寬螢幕、連射、跳躍中開鏡）。
+- [ ] 開鏡前臂：跟槍一起抬起、接近平行；照門／紅點不被擋、槍下方不像橫樑；後端無切面。
 - [ ] Glock 後座「踢上、頓、緩回」；連點不歸零、不抽動、不越疊越高；照門不抬太高。
 - [ ] 開火滑套：一扣就瞬間拉到底、看得到槍管與拋殼、頓一下再「啪」彈回並帶槍身往前一震；開鏡／腰射、連點、最後一發停在後方；滑套不穿過槍管。
 - [ ] 阻尼回正（換彈、退彈、切槍、舉槍、衝刺停下）：不等速、不像彈簧；空倉換彈與 `equip` 收尾是否太急。
 - [ ] 步態同拍：走路與衝刺時每聲腳步正好是槍最低點、左右腳各擺到一側；不比腳步快；停下或跳起來平滑停住不晃。
-- [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形；左右擺幅與滾轉加大後
-  有衝刺感但不暈；手臂後端無破口、不擋畫面中央（左右手、寬／細皮膚、超寬螢幕）。衝刺中開槍舉回（現在有重量延遲）。
-- [ ] 重量感：按 R 第一幀不再彈開、像鋼鐵有慣性起步；換彈拍匣、拉滑套仍有力；切槍抬起、開鏡進出、衝刺進出不瞬移；
-  開鏡會不會太慢對準；高／低幀率（30、144 fps）手感一致；開火後座與滑套仍瞬間有力（不應被拖慢）。
-- [ ] 腰射：每發瞬間被震上、往後、隨機扭一下再彈回（不像刻意擺手）；連射高頻震顫、方向跟彈著偏移一致；
-  停火約 0.3 秒靜止；準心不動；開鏡、空槍不晃；多人延遲下彈道方向脈衝是否太晚。
+- [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形、有衝刺感但不暈、不擋畫面中央。衝刺中開槍舉回（有重量延遲）。
+- [ ] 重量感：按 R 不彈開、有慣性起步；切槍、開鏡、衝刺進出不瞬移；30／144 fps 一致；開火後座與滑套仍瞬間有力。
+- [ ] 腰射：每發瞬間被震上、往後、隨機扭一下再彈回；連射震顫方向跟彈著一致；停火約 0.3 秒靜止；開鏡、空槍不晃。
 - [ ] 切槍（有彈／空槍／剛補彈）只抬槍、只有輕握把聲，抬完即可開火。
 - [ ] 剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。
-- [ ] 開鏡喀噠聲（第 4 節最後）：音量是否太小／太大、是不是清脆金屬輕碰（不像布料或悶響）、無尾音；
-  只在親手開鏡瞬間響一次，換彈結束自動回鏡、連射、點一下開鏡再點收鏡都不響；旁邊的玩家聽不到；收鏡已無聲音是否 OK。
-- [ ] 第 6 節試聽（開火本輪改走 pedalboard 管線，衝擊感與尾音是否比上一版好）：開火第一瞬間有炸開感、不像低音鼓；尾音遠處聽得見、越來越悶；
-  換彈／上膛／退彈清脆像鋼件咬合、沒有塑膠悶聲、不是玻璃聲、不會太刺耳太細；音量與動作對齊。
+- [ ] 開鏡喀噠聲：音量、清脆金屬輕碰無尾音；只在親手開鏡瞬間響一次，旁人聽不到。
+- [ ] 第 6 節試聽：開火有炸開感、尾音越來越悶；換彈清脆像鋼件咬合、不是塑膠或玻璃聲、不刺耳；音量與動作對齊。
 
 第三人稱（F5＋另一位玩家看）
 - [ ] 站、蹲、趴、開鏡、開火、換彈：槍在手上、副手貼槍、抬頭低頭不插進頭。
@@ -135,6 +134,7 @@
 道具與介面
 - [ ] 7 種配件逐一裝上：無紫黑方塊，腰射／開鏡／換彈位置合理。三種背包分得出等級。
 - [ ] 繩梯打 4 槍或近戰 2 下整條消失；射到梯上的人不扣梯子。三種醫療包滿血可讀條並消耗。
+- [ ] 批次 B：配件圖示與名稱、5 款瞄具準心置中發光、M416 裝鏡照門放平、彈匣轉折無階梯。
 - [ ] 批次 A：Glock 換彈時擴容彈匣跟著彈匣拔出插回；Glock 裝不上握把與倍鏡、M416 裝不上 RMR 與手槍件；M416 裝垂直／斜握把時左手（第一、第三人稱）握在握把上、拆掉回護木；舊存檔不合規配件不生效且可拆。
 - [ ] M416（第 1 批）：創造「槍械」頁有 M416、圖示是整把步槍；手持第一／三人稱槍身大小與位置合理、雙手不穿模（備援姿勢）；
   全自動按住連射、切單發；10 種掛載配件位置正確不穿模；格洛克外觀與手感完全沒變。
