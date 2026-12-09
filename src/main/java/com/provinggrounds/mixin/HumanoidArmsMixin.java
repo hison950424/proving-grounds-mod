@@ -120,6 +120,9 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
                 boolean gunKind = snap.kind() == PoseKind.IDLE_HOLD || snap.kind() == PoseKind.ADS
                     || snap.kind() == PoseKind.SPRINT;
                 if (gunKind && GunCompat.holdsGun(p)) {
+                    // 長槍（非手槍）走雙手持步槍的握姿表
+                    var heldDef = GunDataHelper.resolveWeapon(p.getMainHandItem());
+                    boolean longGun = heldDef != null && heldDef.category() != com.provinggrounds.gun.WeaponCategory.PISTOL;
                     var shot = ClientTacticalPoseSync.lastShot(p.getId());
                     long now = System.currentTimeMillis();
                     float raise = ThirdPersonFire.raise(shot, now);
@@ -128,15 +131,15 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
                     var hold = TacticalThirdPersonPose.solveGunHold(
                         sprint ? PoseKind.IDLE_HOLD : snap.kind(), right, m.head.xRot, m.head.yRot,
                         state.walkAnimationPos, state.walkAnimationSpeed,
-                        snap.aimProgress(), state.isCrouching, raise, recoil);
+                        snap.aimProgress(), state.isCrouching, raise, recoil, longGun);
                     var reach = TacticalThirdPersonPose.offShoulderReach(right, TacticalThirdPersonPose.gunRigPitch(
                         m.head.xRot, state.walkAnimationPos, state.walkAnimationSpeed,
-                        snap.aimProgress(), state.isCrouching, raise, recoil));
+                        snap.aimProgress(), state.isCrouching, raise, recoil), longGun);
                     angles = hold;
                     if (sprint) {
                         // 衝刺：雙手持槍整組左右擺；衝刺中開槍時依舉槍比例過渡到射擊姿勢
                         var run = TacticalThirdPersonPose.solveSprintHold(right, m.head.xRot, m.head.yRot,
-                            state.walkAnimationPos, state.walkAnimationSpeed);
+                            state.walkAnimationPos, state.walkAnimationSpeed, longGun);
                         angles = TacticalThirdPersonPose.blend(run.angles(), hold, raise);
                         var mainShift = run.mainShoulder().mul(1.0f - raise);
                         mainArm.x += mainShift.x;
@@ -169,7 +172,7 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
                     if (GunDataHelper.isReloading(mainStack)) {
                         int rem = GunDataHelper.getReloadRemainingTicks(mainStack);
                         int total = Math.max(1, GunDataHelper.getReloadTotalTicks(mainStack));
-                        angles = TacticalThirdPersonPose.applyReload(angles, right, (total - rem + pt) / (float) total);
+                        angles = TacticalThirdPersonPose.applyReload(angles, right, (total - rem + pt) / (float) total, longGun);
                     }
                     mainArm.z += recoil * TacticalThirdPersonPose.KICK_PUSH_PX;
                     offArm.z += recoil * TacticalThirdPersonPose.KICK_PUSH_PX;

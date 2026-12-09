@@ -16,6 +16,7 @@ import org.joml.Vector3f;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 檔案: BedrockGeoRenderer.java
@@ -60,6 +61,23 @@ public final class BedrockGeoRenderer {
             float mirrorX,
             @Nullable Runnable onGunBodyPose,
             @Nullable Runnable onMagazinePose) {
+        return renderFirstPersonRig(geo, bonePoses, player, gunTexture, poseStack, collector, light, mirrorX,
+            Set.of(), onGunBodyPose, onMagazinePose);
+    }
+
+    /** @param hiddenBones 不畫的骨骼（連同子骨骼），例如長槍裝了瞄具時豎起的照門 sights_up。 */
+    public static RenderResult renderFirstPersonRig(
+            BedrockGeoModel geo,
+            Map<String, BedrockKeyframeAnimator.BonePose> bonePoses,
+            AbstractClientPlayer player,
+            Identifier gunTexture,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int light,
+            float mirrorX,
+            Set<String> hiddenBones,
+            @Nullable Runnable onGunBodyPose,
+            @Nullable Runnable onMagazinePose) {
 
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         Identifier skinTex = player.getSkin().body().texturePath();
@@ -75,7 +93,7 @@ public final class BedrockGeoRenderer {
                 geo, root, bonePoses, skinTex, gunTexture, slim,
                 showRightSleeve, showLeftSleeve,
                 poseStack, collector, light, mirrorX,
-                gunBodyMat, muzzleMat, onGunBodyPose, onMagazinePose
+                gunBodyMat, muzzleMat, onGunBodyPose, onMagazinePose, hiddenBones
             );
         }
         return new RenderResult(gunBodyMat, muzzleMat);
@@ -97,8 +115,10 @@ public final class BedrockGeoRenderer {
             Matrix4f outGunBodyMat,
             Matrix4f outMuzzleMat,
             @Nullable Runnable onGunBodyPose,
-            @Nullable Runnable onMagazinePose) {
+            @Nullable Runnable onMagazinePose,
+            Set<String> hiddenBones) {
 
+        if (hiddenBones.contains(bone.name())) return;
         ps.pushPose();
         applyBonePose(ps, bone, bonePoses.get(bone.name()), mirrorX);
 
@@ -168,7 +188,7 @@ public final class BedrockGeoRenderer {
                     geo, child, bonePoses, skinTex, gunTexture, slim,
                     showRightSleeve, showLeftSleeve,
                     ps, collector, light, mirrorX,
-                    outGunBodyMat, outMuzzleMat, onGunBodyPose, onMagazinePose
+                    outGunBodyMat, outMuzzleMat, onGunBodyPose, onMagazinePose, hiddenBones
                 );
             }
         }

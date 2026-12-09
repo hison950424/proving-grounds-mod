@@ -117,11 +117,44 @@ public record WeaponDefinition(
         Vec3f slideGripPos,
         Vec3f slideReleasePos,
         /** 動態副手握把錨點：前握把配件 id → 副手吸附點（未裝前握把時副手維持 offHandHold 托護木）。 */
-        Map<String, HandGripAnchor> gripHandAnchors
+        Map<String, HandGripAnchor> gripHandAnchors,
+        /** 各瞄具開鏡眼點：瞄具配件 id → ads_eye_offset（準心中心對到螢幕正中央；沒列的瞄具用 adsEyeOffset）。 */
+        Map<String, Vec3f> opticEyeOffsets
     ) {
         public WeaponSockets {
             gripHandAnchors = gripHandAnchors == null || gripHandAnchors.isEmpty()
                 ? Map.of() : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(gripHandAnchors));
+            opticEyeOffsets = opticEyeOffsets == null || opticEyeOffsets.isEmpty()
+                ? Map.of() : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(opticEyeOffsets));
+        }
+
+        public WeaponSockets(
+            Vec3f muzzlePos,
+            Vec3f ejectionPos,
+            Vec3f ejectionVel,
+            HandGripAnchor mainHandGrip,
+            HandGripAnchor offHandHold,
+            Vec3f adsEyeOffset,
+            float cantedAngleDeg,
+            String magItemId,
+            String emptyMagItemId,
+            String ammoItemId,
+            String shellItemId,
+            Vec3f magWellPos,
+            Vec3f slideGripPos,
+            Vec3f slideReleasePos,
+            Map<String, HandGripAnchor> gripHandAnchors
+        ) {
+            this(muzzlePos, ejectionPos, ejectionVel, mainHandGrip, offHandHold, adsEyeOffset, cantedAngleDeg,
+                magItemId, emptyMagItemId, ammoItemId, shellItemId, magWellPos, slideGripPos, slideReleasePos,
+                gripHandAnchors, Map.of());
+        }
+
+        /** 開鏡眼點：裝了有專屬眼點的瞄具就用它，否則用機瞄的 adsEyeOffset。 */
+        public Vec3f adsEyeOffsetFor(@Nullable String scopeId) {
+            if (scopeId == null || scopeId.isBlank()) return adsEyeOffset;
+            Vec3f v = opticEyeOffsets.get(scopeId);
+            return v != null ? v : adsEyeOffset;
         }
 
         public WeaponSockets(
@@ -191,8 +224,16 @@ public record WeaponDefinition(
                 buf.readFloat(),
                 buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64),
                 Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
-                readGripAnchors(buf)
+                readGripAnchors(buf),
+                readOpticEyes(buf)
             );
+        }
+
+        private static Map<String, Vec3f> readOpticEyes(FriendlyByteBuf buf) {
+            int n = buf.readVarInt();
+            java.util.LinkedHashMap<String, Vec3f> m = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < n; i++) m.put(buf.readUtf(64), Vec3f.read(buf));
+            return m;
         }
 
         private static Map<String, HandGripAnchor> readGripAnchors(FriendlyByteBuf buf) {
@@ -219,6 +260,11 @@ public record WeaponDefinition(
             slideReleasePos.write(buf);
             buf.writeVarInt(gripHandAnchors.size());
             for (Map.Entry<String, HandGripAnchor> e : gripHandAnchors.entrySet()) {
+                buf.writeUtf(e.getKey(), 64);
+                e.getValue().write(buf);
+            }
+            buf.writeVarInt(opticEyeOffsets.size());
+            for (Map.Entry<String, Vec3f> e : opticEyeOffsets.entrySet()) {
                 buf.writeUtf(e.getKey(), 64);
                 e.getValue().write(buf);
             }

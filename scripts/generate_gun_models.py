@@ -888,8 +888,9 @@ def compute_long_gun_sockets(specs: list[dict], display: dict) -> dict:
         "slide_release_pos": local(element_anchor(by_name["bolt_catch"], ("min", "mid", "mid"))),
         "shoulder_pos": local(pts["shoulder"]),
         "optic_mount_pos": local(pts["optic_rail"]),
-        # 同 Glock 的眼點換算比例（0.094 / 幾何照門高 0.1316），長槍改用照門線 y=11.30
-        "ads_eye_offset": [0.0, round(sight_local_y * (0.094 / 0.1316), 4), -0.025],
+        # 開鏡眼點：機瞄照門線（y=11.30）與每個瞄具的準心中心都要剛好落在螢幕正中央（M416 第 2 批改為幾何解算）
+        "ads_eye_offset": long_gun_iron_eye_offset(specs, fp_scale),
+        "optic_eye_offsets": long_gun_optic_eye_offsets(specs, fp_scale),
         "main_hand_grip": {"preset": "PISTOL_GRIP", "pos": [grip[0], round(guard_bottom_y - 0.0501, 4), grip[2]], "rot": [0.0, 0.0, 6.0]},
         "off_hand_hold": {"preset": "RIFLE_HANDGUARD", "pos": local(pts["support"]), "rot": [8.0, 16.0, 20.0]},
         "grip_hand_anchor": long_gun_grip_hand_anchors(specs, local),
@@ -1865,7 +1866,8 @@ def write_items_dispatch() -> None:
             )
 
     # 1b. Companion 3D item models (magazines, 9mm round, hollow 9mm shell)
-    for sub_id in ("glock_17_mag", "glock_17_mag_empty", "ammo_9mm", "shell_9mm"):
+    for sub_id in ("glock_17_mag", "glock_17_mag_empty", "ammo_9mm", "shell_9mm", "shell_556",
+                   *[f"{w}_mag{s}" for w in LONG_GUNS for s in ("", "_empty")]):
         (ITEMS_DIR / f"{sub_id}.json").write_text(
             json.dumps({"model": {"type": "minecraft:model", "model": f"provinggrounds:item/{sub_id}"}}, indent=2) + "\n",
             encoding="utf-8",
@@ -1936,6 +1938,9 @@ def main() -> None:
         "glock_17_mag_empty": (build_glock17_mag(loaded=False), attachment_display(1.05)),
         "ammo_9mm":           (build_ammo_9mm(),                attachment_display(1.20)),
         "shell_9mm":          (build_shell_9mm(),               attachment_display(1.25)),
+        "shell_556":          (build_shell_556(),               attachment_display(1.25)),
+        **{f"{w}_mag": (build_long_gun_mag(w, True), attachment_display(1.05)) for w in LONG_GUNS},
+        **{f"{w}_mag_empty": (build_long_gun_mag(w, False), attachment_display(1.05)) for w in LONG_GUNS},
     }
     sub_atlas = build_atlas((42, 46, 54), wood_grain=False, slide_rgb=(132, 138, 146))
     for sub_id, (specs, disp) in sub_assets.items():
@@ -2785,6 +2790,687 @@ def build_glock17_equip_clip() -> dict:
     return baked_clip(length, times, weapon_at, left_at, slide_at=lambda t: track(slide_keys, t))
 
 
+# ---------------------------------------------------------------------------
+# 長槍第一人稱專用骨架與動畫（M416 第 2 批）
+# 槍身局部座標單位 px（＝(BB - 8) × 第一人稱縮放 0.80），槍口 -Z、上 +Y、右 +X；相機空間同 Glock（1 px＝1/16 m）。
+# 右手一律跟著槍身剛性移動；左手在接觸彈匣／拉機柄／槍機卡榫時用槍身局部接觸點換算，1:1 貼合。
+# 時間點要與 gun/ReloadTimeline 的進度比例一致（換彈長度不同，比例相同）：
+#   退匣 0.10、插匣開始摩擦 0.50／0.526、拍匣到底 0.64、空倉放槍機 0.858；切槍拉機柄 0.38 秒、放開 0.55 秒；
+#   退彈 1.40／0.90 秒：0.26 退匣、0.80 拉機柄、0.92 槍機鎖住。
+# ---------------------------------------------------------------------------
+LG_BOLT_PX = 1.20                  # 槍機（拋殼窗內）後座行程
+LG_CH_TRAVEL_PX = 1.80             # 拉機柄行程
+LG_SPRINT_TUCK_POS = (-1.20, -2.60, 2.60)   # 衝刺：槍斜抱胸前、整體下沉，不擋畫面中央
+LG_SPRINT_TUCK_ROT = (20.0, 30.0, 24.0)     # 槍口朝左上、槍頂內傾
+LG_WALK_SWAY = (0.09, 0.12)        # 走路左右半幅、弧底下沉（px）；比 Glock 重一點
+LG_EYE_RELIEF_M = {                # 開鏡時眼睛到瞄具後端的距離（公尺）：機瞄與紅點較遠、倍鏡較近
+    "iron": 0.16, "compm4": 0.20, "holo": 0.22, "scope_2x": 0.13, "scope_4x": 0.11, "scope_8x": 0.10,
+}
+# 長槍瞄具：(配件 id, 模型, 掛載縮放, 來源模型上的瞄準點)；瞄準點＝準心中心（自發光點／稜鏡通透視窗中心）
+LONG_GUN_OPTICS = (
+    ("compm4", "build_compm4", 0.44, (8.0, 9.10, 8.0)),
+    ("holo", "build_holo", 0.44, (8.0, 9.24, 7.0)),
+    ("scope_2x", "build_scope_2x", 0.46, (8.0, (BORE_2X[2] + BORE_2X[3]) * 0.5, 7.95)),
+    ("scope_4x", "build_scope_4x", 0.50, (8.0, 8.75, 8.0)),
+    ("scope_8x", "build_scope_8x", 0.52, (8.0, (BORE_8X[2] + BORE_8X[3]) * 0.5, 8.0)),
+)
+
+
+def lg_px(bb_pt, fp_scale: float = LONG_GUN_FP_SCALE) -> list[float]:
+    return [round((bb_pt[i] - 8.0) * fp_scale, 4) for i in range(3)]
+
+
+def lg_optic_mount_base(sp: list[dict]) -> list[float]:
+    ys = [min(s["from"][1], s["to"][1]) for s in sp]
+    zs = [v for s in sp for v in (s["from"][2], s["to"][2])]
+    return [8.0, min(ys), (min(zs) + max(zs)) * 0.5]
+
+
+def long_gun_optic_eye_offsets(specs: list[dict], fp_scale: float) -> dict:
+    """每個瞄具開鏡時的 ads_eye_offset：讓準心中心剛好落在螢幕正中央（ProceduralBlendLayer：
+    槍身 y＝-0.224＋眼點 y、槍身 z＝-1.1575＋眼點 z，準心相機座標＝槍身＋局部座標＝0）。"""
+    rail = long_gun_anchor_points(specs)["optic_rail"]
+    out = {}
+    for aid, builder, scale, aim in LONG_GUN_OPTICS:
+        sp = globals()[builder]()
+        base = lg_optic_mount_base(sp)
+        aim_bb = [rail[i] + (aim[i] - base[i]) * scale for i in range(3)]
+        rear_bb = rail[2] + (max(max(s["from"][2], s["to"][2]) for s in sp) - base[2]) * scale
+        aim_m = bb_to_gun_local(aim_bb, fp_scale)
+        rear_m = bb_to_gun_local([8.0, 8.0, rear_bb], fp_scale)[2]
+        out[aid] = [round(-aim_m[0], 4), round(0.224 - aim_m[1], 4),
+                    round(1.1575 - LG_EYE_RELIEF_M[aid] - rear_m, 4)]
+    return out
+
+
+def long_gun_iron_eye_offset(specs: list[dict], fp_scale: float) -> list[float]:
+    by_name = {s["name"]: s for s in specs}
+    sight_y = bb_to_gun_local([8.0, by_name["front_sight_post"]["to"][1], 8.0], fp_scale)[1]
+    rear_z = bb_to_gun_local([8.0, 8.0, by_name["rear_aperture_top"]["to"][2]], fp_scale)[2]
+    return [0.0, round(0.224 - sight_y, 4), round(1.1575 - LG_EYE_RELIEF_M["iron"] - rear_z, 4)]
+
+
+def pose_from_matrix(m):
+    ry = math.asin(max(-1.0, min(1.0, -m[2][0])))
+    rx = math.atan2(m[2][1], m[2][2])
+    rz = math.atan2(m[1][0], m[0][0])
+    return [float(m[i][3]) for i in range(3)], [math.degrees(rx), math.degrees(ry), math.degrees(rz)]
+
+
+def compose(parent, local):
+    """parent 為 (pos, rot)，local 為子節點相對 parent 的 (pos, rot)；回傳子節點的 (pos, rot)。"""
+    return pose_from_matrix(mat_mul(pose_matrix(*parent), pose_matrix(*local)))
+
+
+def build_bolt_carrier_spec() -> dict:
+    """拋殼窗內的亮面槍機：蓋住暗色開口，開火時往後滑進彈殼偏轉器底下、露出暗色開口。"""
+    return box("bolt_carrier", "bolt", [8.97, 9.05, 8.25], [9.07, 9.70, 9.95], "chamber")
+
+
+class LongGunRig:
+    """一把長槍的第一人稱骨架尺寸（槍身局部 px）與靜止姿勢。"""
+
+    def __init__(self, wid: str, specs: list[dict], fp_scale: float = LONG_GUN_FP_SCALE):
+        self.wid, self.specs, self.fp = wid, specs, fp_scale
+        by = {s["name"]: s for s in specs}
+        px = lambda bb: lg_px(bb, fp_scale)
+        anchors = long_gun_anchor_points(specs)
+        self.grip = px(anchors["main_grip"])
+        self.support = px(anchors["support"])
+        mw = by["magwell"]
+        self.mag_pivot = px([8.0, mw["from"][1], (mw["from"][2] + mw["to"][2]) * 0.5])  # 彈匣井口中心
+        # 左手握彈匣：彈匣下段（前彎後）中段
+        self.mag_grab = px(rotate_point_mc([8.0, 3.30, 7.40], by["mag_lower"].get("rotation")))
+        bc = by["bolt_catch"]
+        self.bolt_catch = px([bc["from"][0], (bc["from"][1] + bc["to"][1]) * 0.5, (bc["from"][2] + bc["to"][2]) * 0.5])
+        ch = by["charging_handle"]
+        self.ch_latch = px([ch["from"][0], ch["to"][1], (ch["from"][2] + ch["to"][2]) * 0.5])
+        # 腰射：右手握把在 Glock 右手附近、槍托抵在畫面右下方（肩窩），槍管約 20 格處與螢幕中心視線交會（偏航正值＝槍口朝內）
+        self.weapon_rest = ([3.00, -4.90, -13.20], [0.60, 1.20, 0.0])
+        # 右手：掌心包住後傾 22.5° 的握把，前臂往右後下方（手肘端往下 36°、往外 13°）
+        self.right_local = ([self.grip[0], self.grip[1], self.grip[2]], [36.0, 13.0, -6.0])
+        # 左手：掌心托在護木下緣偏左（手掌半厚 1.08 px，包覆 0.03），前臂往左後下方
+        self.left_local = ([self.support[0] - 0.30, self.support[1] - 1.05, self.support[2]], [22.0, -30.0, -10.0])
+        self.right_rest = compose(self.weapon_rest, self.right_local)
+        self.left_rest = compose(self.weapon_rest, self.left_local)
+
+    # 雙手跟槍
+    def right_at(self, weapon):
+        return follow_weapon(self.right_rest, self.weapon_rest, weapon)
+
+    def left_held(self, weapon):
+        return follow_weapon(self.left_rest, self.weapon_rest, weapon)
+
+    def rest6(self):
+        return list(self.weapon_rest[0]) + list(self.weapon_rest[1])
+
+    # 彈匣骨骼：(往下抽出量 d, 前後偏移 dz, 側向偏移 dx, 前傾角, 側傾角) → 骨骼 (位移, 旋轉)
+    @staticmethod
+    def mag_bone(mp):
+        d, dz, dx, tilt, roll = mp
+        return [dx, -d, dz], [-tilt, 0.0, roll]
+
+    def mag_point(self, mp, local):
+        pos, rot = self.mag_bone(mp)
+        r = pose_matrix([0.0, 0.0, 0.0], rot)
+        rel = [local[i] - self.mag_pivot[i] for i in range(3)]
+        return [self.mag_pivot[i] + pos[i] + sum(r[i][k] * rel[k] for k in range(3)) for i in range(3)]
+
+
+def lg_baked_clip(rig: LongGunRig, length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, ch_at=None,
+                  loop=False) -> dict:
+    bones = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
+    if slide_at:
+        bones["slide"] = {"position": {}}
+    if mag_at:
+        bones["magazine"] = {"position": {}, "rotation": {}}
+    if ch_at:
+        bones["charging_handle"] = {"position": {}}
+    for t in times:
+        key = str(float(t))
+        weapon = weapon_at(t)
+        poses = {"weapon_anchor": weapon, "right_arm": rig.right_at(weapon),
+                 "left_arm": left_at(t, weapon) if left_at else rig.left_held(weapon)}
+        for name, (pos, rot) in poses.items():
+            bones[name]["position"][key] = kf(pos, "linear")
+            bones[name]["rotation"][key] = kf(rot, "linear")
+        if slide_at:
+            bones["slide"]["position"][key] = kf([0.0, 0.0, slide_at(t)], "linear")
+        if mag_at:
+            pos, rot = rig.mag_bone(mag_at(t))
+            bones["magazine"]["position"][key] = kf(pos, "linear")
+            bones["magazine"]["rotation"][key] = kf(rot, "linear")
+        if ch_at:
+            bones["charging_handle"]["position"][key] = kf([0.0, 0.0, ch_at(t)], "linear")
+    return {"loop": loop, "animation_length": length, "bones": bones}
+
+
+def lg_hold_clips(rig: LongGunRig) -> dict:
+    """idle／walk／sprint：只定義槍身軌跡，雙手剛性跟隨。walk／sprint 的時間點由遊戲內 walkDist 步態相位決定
+    （GaitPhase，與腳步聲 1:1），軌道長度、落地時間與 Glock 相同：每聲腳步＝擺到一側且最低（下半圓弧）。"""
+    base_pos, base_rot = rig.weapon_rest
+
+    def idle(t):
+        s = (1.0 - math.cos(math.tau * t / 2.4)) * 0.5
+        return [base_pos[0], base_pos[1] + 0.10 * s, base_pos[2]], [base_rot[0] + 0.35 * s, base_rot[1], base_rot[2]]
+
+    def walk(t):
+        w = math.sin(math.tau * t / 0.72)
+        dip = abs(w)
+        return ([base_pos[0] + LG_WALK_SWAY[0] * w, base_pos[1] - LG_WALK_SWAY[1] * dip, base_pos[2]],
+                [base_rot[0] - 0.45 * dip, base_rot[1] + 0.25 * w, base_rot[2] + 0.7 * w])
+
+    def sprint(t):
+        theta = math.tau * t / 0.56
+        sway, land, lag, push = math.sin(theta), abs(math.sin(theta)), math.cos(theta), math.sin(2.0 * theta)
+        return ([base_pos[0] + LG_SPRINT_TUCK_POS[0] - SPRINT_SWAY_X * sway,
+                 base_pos[1] + LG_SPRINT_TUCK_POS[1] - SPRINT_BOB_Y * land,
+                 base_pos[2] + LG_SPRINT_TUCK_POS[2] + SPRINT_PUSH_Z * push],
+                [base_rot[0] + LG_SPRINT_TUCK_ROT[0] - SPRINT_BOB_PITCH * land,
+                 base_rot[1] + LG_SPRINT_TUCK_ROT[1] - SPRINT_SWAY_YAW * lag,
+                 base_rot[2] + LG_SPRINT_TUCK_ROT[2] - SPRINT_SWAY_ROLL * sway])
+
+    return {
+        "idle": lg_baked_clip(rig, 2.4, bake_times(2.4, 20, [(1.2, 0, "")]), idle, loop=True),
+        "walk": lg_baked_clip(rig, 0.72, bake_times(0.72, 50, [(0.18, 0, ""), (0.54, 0, "")]), walk, loop=True),
+        "sprint": lg_baked_clip(rig, 0.56, bake_times(0.56, 50, [(0.14, 0, ""), (0.28, 0, ""), (0.42, 0, "")]),
+                                sprint, loop=True),
+    }
+
+
+def lg_bolt_blowback(t: float, locked: bool) -> float:
+    """開火槍機往復（px，+Z＝往後）：12ms 衝到後止點 → 頓 8ms 拋殼 → 30ms 餘弦復進 → 一下小反彈。
+    700 發／分的射速每發只有 86ms，整個往復在 58ms 內做完。"""
+    if t <= 0.0:
+        return 0.0
+    if t < 0.012:
+        return LG_BOLT_PX * (1.0 - (1.0 - t / 0.012) ** 4)
+    if locked or t < 0.020:
+        return LG_BOLT_PX
+    if t < 0.050:
+        return LG_BOLT_PX * math.cos(math.pi * 0.5 * (t - 0.020) / 0.030)
+    if t < 0.058:
+        return 0.06 * math.sin(math.pi * (t - 0.050) / 0.008)
+    return 0.0
+
+
+def lg_action_clips(rig: LongGunRig) -> dict:
+    """fire／fire_last（槍機往復、槍托頂肩）、inspect、melee（槍托撞擊）。"""
+    wa = rig.weapon_rest
+    attack_sec, recover_sec = RecoilContinuity_ATTACK, RecoilContinuity_RECOVER
+
+    def kick_env(t):
+        if t < attack_sec:
+            return 1.0 - (1.0 - t / attack_sec) ** 3
+        return max(0.0, settle((t - attack_sec) / recover_sec))
+
+    def fire_frames(times):
+        out = []
+        for t in times:
+            k = kick_env(t)
+            # 長槍：主要是往後頂進肩窩（0.70 px），槍口上揚較小（3.0°），微橫滾
+            out.append((t, [wa[0][0] - 0.04 * k, wa[0][1] + 0.12 * k, wa[0][2] + 0.70 * k],
+                        [wa[1][0] + 3.0 * k, wa[1][1], wa[1][2] - 0.8 * k]))
+        return out
+
+    def bones(frames, lerp="linear", rot_follow=1.0, left_override=None):
+        out = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
+        for t, pos, rot in frames:
+            now = (pos, rot)
+            left = (left_override or {}).get(t) or follow_weapon(rig.left_rest, wa, now, rot_follow)
+            for name, pose in (("weapon_anchor", now), ("right_arm", follow_weapon(rig.right_rest, wa, now, rot_follow)),
+                               ("left_arm", left)):
+                out[name]["position"][str(t)] = kf(pose[0], lerp)
+                out[name]["rotation"][str(t)] = kf(pose[1], lerp)
+        return out
+
+    times = sorted({round(attack_sec * i / 6, 4) for i in range(7)}
+                   | {round(attack_sec + recover_sec * i / 16, 4) for i in range(1, 17)} | {0.24})
+    bolt_times = sorted({round(0.002 * i, 4) for i in range(31)} | {0.24})
+    fire = bones(fire_frames(times))
+    fire["slide"] = {"position": {str(t): kf([0.0, 0.0, lg_bolt_blowback(t, False)], "linear") for t in bolt_times}}
+    fire_last = bones(fire_frames(times))
+    fire_last["slide"] = {"position": {str(t): kf([0.0, 0.0, lg_bolt_blowback(t, True)], "linear") for t in bolt_times}}
+
+    rest_pos, rest_rot = wa
+    inspect_frames = [
+        (0.0, rest_pos, rest_rot),
+        (0.45, [rest_pos[0] - 1.6, rest_pos[1] + 1.2, rest_pos[2] + 2.0], [8.0, 26.0, 24.0]),     # 亮左側
+        (1.05, [rest_pos[0] - 1.6, rest_pos[1] + 1.3, rest_pos[2] + 2.0], [10.0, 30.0, 28.0]),
+        (1.55, [rest_pos[0] - 0.6, rest_pos[1] + 1.0, rest_pos[2] + 1.6], [12.0, -16.0, -34.0]),  # 翻到右側看拋殼窗
+        (2.15, [rest_pos[0] - 0.6, rest_pos[1] + 1.1, rest_pos[2] + 1.6], [14.0, -20.0, -38.0]),
+        (2.50, [rest_pos[0] - 0.2, rest_pos[1] + 0.4, rest_pos[2] + 0.6], [6.0, -4.0, -8.0]),
+    ]
+    inspect = bones(inspect_frames, "catmullrom", rot_follow=0.35)
+    for t in bake_times(2.9, FPS, [(2.5, 0, "")]):
+        if t <= 2.5:
+            continue
+        k = arrive((t - 2.5) / 0.4)
+        p0, r0 = inspect_frames[-1][1], inspect_frames[-1][2]
+        now = (lerp3(p0, rest_pos, k), lerp3(r0, rest_rot, k))
+        for name, pose in (("weapon_anchor", now), ("right_arm", follow_weapon(rig.right_rest, wa, now, 0.35)),
+                           ("left_arm", follow_weapon(rig.left_rest, wa, now, 0.35))):
+            inspect[name]["position"][str(t)] = kf(pose[0], "linear")
+            inspect[name]["rotation"][str(t)] = kf(pose[1], "linear")
+
+    # 槍托撞擊：收回 → 槍身橫擺、槍托往前左方頂出 → 收招；左手放開護木往下
+    melee_frames = [
+        (0.0, rest_pos, rest_rot),
+        (0.08, [rest_pos[0] + 0.8, rest_pos[1] - 0.6, rest_pos[2] + 1.2], [4.0, -10.0, -12.0]),
+        (0.17, [rest_pos[0] - 2.6, rest_pos[1] + 0.8, rest_pos[2] - 3.2], [10.0, 58.0, 22.0]),
+        (0.24, [rest_pos[0] - 3.0, rest_pos[1] + 0.6, rest_pos[2] - 3.4], [8.0, 64.0, 26.0]),
+        (0.34, [rest_pos[0] - 1.2, rest_pos[1] - 0.2, rest_pos[2] - 1.2], [4.0, 30.0, 12.0]),
+    ]
+    away = ([rig.left_rest[0][0] - 3.0, rig.left_rest[0][1] - 4.5, rig.left_rest[0][2] + 2.0],
+            [rig.left_rest[1][0] + 12.0, rig.left_rest[1][1], rig.left_rest[1][2] - 8.0])
+    melee = bones(melee_frames, "catmullrom", rot_follow=0.35,
+                  left_override={t: away for t, _, _ in melee_frames[1:]})
+    for t in bake_times(0.52, FPS, [(0.34, 0, "")]):
+        if t <= 0.34:
+            continue
+        u = (t - 0.34) / 0.18
+        k = arrive(u)
+        p0, r0 = melee_frames[-1][1], melee_frames[-1][2]
+        now = (lerp3(p0, rest_pos, k), lerp3(r0, rest_rot, k))
+        held = follow_weapon(rig.left_rest, wa, now, 0.35)
+        h = smooth01(u)
+        left = (lerp3(away[0], held[0], h), lerp3(away[1], held[1], h))
+        for name, pose in (("weapon_anchor", now), ("right_arm", follow_weapon(rig.right_rest, wa, now, 0.35)),
+                           ("left_arm", left)):
+            melee[name]["position"][str(t)] = kf(pose[0], "linear")
+            melee[name]["rotation"][str(t)] = kf(pose[1], "linear")
+
+    return {
+        "fire": {"loop": False, "animation_length": 0.24, "bones": fire},
+        "fire_last": {"loop": "hold_on_last_frame", "animation_length": 0.24, "bones": fire_last},
+        "inspect": {"loop": False, "animation_length": 2.9, "bones": inspect},
+        "melee": {"loop": False, "animation_length": 0.52, "bones": melee},
+    }
+
+
+# 與 client/anim/RecoilContinuity.java 一致
+RecoilContinuity_ATTACK = 0.030
+RecoilContinuity_RECOVER = 0.19
+
+LG_MAG_HAND_ROT = [58.0, -30.0, 10.0]    # 左手握彈匣：前臂由左下方伸入
+LG_BOLT_HAND_ROT = [18.0, -64.0, 6.0]    # 左手掌拍槍機卡榫：由左側橫向拍入
+LG_CH_HAND_ROT = [-6.0, -38.0, -20.0]    # 左手拉機柄：由左上方勾住
+LG_POCKET = [-3.60, -15.50, -9.50]       # 腰間彈匣袋（畫面左下方外）
+LG_RAISE_LOW = [7.80, -17.50, -11.00, -30.0, 16.0, -20.0]
+LG_RAISE_LEFT_LOW = [-5.60, -16.50, -12.00]
+LG_RAISE_LEFT_LOW_ROT = [14.0, -34.0, -24.0]
+
+
+def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
+    """三段式插匣（Magwell Indexing）：新彈匣帶前傾＋側偏接近 → 先碰到彈匣井外緣頓住（槍身與右手被撞得微偏）
+    → 沿斜角滑回中心軸 → 往上推到底鎖定。空倉再用左手掌拍槍機卡榫放槍機。擴容彈匣綁在 magazine 骨骼上一起動。"""
+    L = 2.80 if empty else 2.20
+    s = lambda p: round(p * L, 4)                      # 進度 → 秒
+    rest = rig.rest6()
+    work = offset_pose(rest, (-1.40, -0.60, 1.60), (8.0, 4.0, -30.0))     # 槍頂往右翻 30°，彈匣井朝向左手
+    grab = s(0.08)
+    release = s(0.10)                                 # ReloadTimeline.MAG_RELEASE
+    raise_end = s(0.14)
+    out_of_well = release + 0.16
+    gone = release + (0.22 if empty else 0.40)
+    feed = s(0.36) if empty else s(0.37)
+    contact = s(ReloadTimeline_INSERT_EMPTY if empty else ReloadTimeline_INSERT_TACTICAL)
+    approach = contact - 0.08
+    dwell = contact + 0.045                           # 碰到外緣的短促阻力頓點（45ms）
+    seated = s(0.64)                                  # ReloadTimeline.MAG_SLAP
+    aligned = seated - 0.105
+    weapon_keys = [(0.0, rest, ""), (raise_end, work, "out"), (seated + 0.12, work, "lin")]
+    impacts = [
+        Impact(release, (0.0, -0.25, 0.0), (2.0, 0.0, 0.0), attack=0.03, swing=0.06, recover=0.14),
+        # 彈匣前緣撞上彈匣井外緣：槍身連右手被頂得往上、往左扭一下（受迫偏轉），很短
+        Impact(contact, (0.06, 0.12, 0.0), (1.0, -0.6, -1.4), attack=0.012, swing=0.028, recover=0.07, overshoot=0.15),
+        Impact(seated, (0.0, 0.60, 0.0), (4.5, 0.0, 0.0)),
+    ]
+    slam = s(0.858)                                   # ReloadTimeline.SLIDE_SLAM
+    if empty:
+        bolt_pose = offset_pose(work, (0.30, 0.30, 0.0), (0.0, -6.0, 12.0))  # 稍微轉回，讓左側卡榫面向左手
+        weapon_keys += [(slam - 0.25, bolt_pose, "inout"), (slam + 0.05, bolt_pose, "lin")]
+        impacts.append(Impact(slam, (0.0, -0.30, -0.45), (-5.0, 0.0, 0.0), swing=0.05, recover=0.14, overshoot=0.18))
+    weapon_keys.append((L, rest, "damped"))
+
+    # 彈匣 (d, dz, dx, 前傾, 側傾)：舊匣抽出 → 帶走；新匣從下方帶 14° 前傾＋側偏上來
+    seat0 = (0.0, 0.0, 0.0, 0.0, 0.0)
+    feed_mp = (14.0, -1.6, 0.5, 14.0, 4.0)
+    approach_mp = (1.40, -0.85, 0.34, 9.0, 3.0)
+    contact_mp = (0.75, -0.62, 0.30, 7.0, 2.5)
+    dwell_mp = (0.80, -0.58, 0.28, 6.6, 2.3)           # 被外緣頂回一點點
+    aligned_mp = (0.38, 0.0, 0.0, 0.0, 0.0)
+    drop = 22.0 if empty else 16.0
+    mag_keys = [
+        (0.0, seat0, ""), (release, seat0, "lin"), (out_of_well, (4.0, 0.0, 0.0, 2.0, 0.0), "in"),
+        (gone, (drop, -0.6, -0.4, 8.0, -3.0), "in" if empty else "lin"), (feed, feed_mp, "lin"),
+        (approach, approach_mp, "out"), (contact, contact_mp, "out"), (dwell, dwell_mp, "out"),
+        (aligned, aligned_mp, "inout"), (seated, seat0, "in"), (L, seat0, "lin"),
+    ]
+
+    def mp_at(t):
+        return tuple(track([(k[0], list(k[1]), k[2]) for k in mag_keys], t))
+
+    slide_keys = [(0.0, LG_BOLT_PX, ""), (slam, LG_BOLT_PX, "lin"), (slam + 0.03, 0.0, "in"), (L, 0.0, "lin")]
+
+    def weapon_at(t):
+        v = with_impacts(track(weapon_keys, t), impacts, t)
+        return v[:3], v[3:]
+
+    def mag_hand(t, weapon):
+        return gun_point(weapon, rig.mag_point(mp_at(t), rig.mag_grab))
+
+    def catch_hand(weapon, out_px):
+        c = rig.bolt_catch
+        return gun_point(weapon, [c[0] - 1.50 - out_px, c[1] + 0.10, c[2]])
+
+    hold_end = seated + 0.06
+    back_home = s(0.84) if not empty else None
+    away = out_of_well + 0.04 if empty else gone
+
+    def left_at(t, weapon):
+        held = rig.left_held(weapon)[0]
+        if t <= grab:
+            pos = lerp3(held, mag_hand(t, weapon), ease("inout", t / grab))
+        elif t <= away:
+            pos = mag_hand(t, weapon)
+        elif t <= feed:
+            src = mag_hand(away, weapon_at(away))
+            pos = lerp3(src, LG_POCKET, ease("inout", min(1.0, (t - away) / max(0.05, feed - 0.06 - away))))
+        elif t <= approach:
+            pos = lerp3(LG_POCKET, mag_hand(t, weapon), ease("out", (t - feed) / (approach - feed)))
+        elif t <= hold_end:
+            pos = mag_hand(t, weapon)
+        elif not empty:
+            pos = lerp3(mag_hand(hold_end, weapon), held, ease("inout", min(1.0, (t - hold_end) / (back_home - hold_end))))
+        elif t <= slam - 0.10:
+            pos = lerp3(mag_hand(hold_end, weapon), catch_hand(weapon, 1.4), ease("inout", (t - hold_end) / (slam - 0.10 - hold_end)))
+        elif t <= slam:
+            pos = catch_hand(weapon, 1.4 * (1.0 - ease("in", (t - (slam - 0.10)) / 0.10)))   # 蓄力後一掌拍下
+        elif t <= slam + 0.10:
+            pos = catch_hand(weapon, 0.9 * ease("out", (t - slam) / 0.10))                   # 拍完彈開
+        else:
+            pos = lerp3(catch_hand(weapon, 0.9), held, ease("inout", min(1.0, (t - slam - 0.10) / (L - 0.08 - slam - 0.10))))
+        rot_keys = [(0.0, rig.left_rest[1], ""), (grab, LG_MAG_HAND_ROT, "inout")]
+        if empty:
+            rot_keys += [(hold_end, LG_MAG_HAND_ROT, "lin"), (slam - 0.10, LG_BOLT_HAND_ROT, "inout"),
+                         (slam + 0.10, LG_BOLT_HAND_ROT, "lin"), (L - 0.08, rig.left_rest[1], "inout")]
+        else:
+            rot_keys += [(hold_end, LG_MAG_HAND_ROT, "lin"), (back_home, rig.left_rest[1], "inout")]
+        return pos, track(rot_keys, t)
+
+    marks = [(grab, 0, ""), (away, 0, ""), (approach, 0, ""), (contact, 0, ""), (dwell, 0, ""), (hold_end, 0, "")]
+    if empty:
+        marks += [(slam - 0.10, 0, ""), (slam + 0.10, 0, "")]
+    times = bake_times(L, FPS, weapon_keys, [(k[0], 0, "") for k in mag_keys], slide_keys if empty else [], marks,
+                       impact_marks(impacts))
+    return lg_baked_clip(rig, L, times, weapon_at, left_at,
+                         slide_at=(lambda t: track(slide_keys, t)) if empty else None, mag_at=mp_at)
+
+
+# 與 gun/ReloadTimeline 的進度比例一致
+ReloadTimeline_INSERT_TACTICAL = 0.65 / 1.30
+ReloadTimeline_INSERT_EMPTY = 1.00 / 1.90
+
+
+def lg_charging_pull(rig: LongGunRig, weapon, ch_z):
+    c = rig.ch_latch
+    return gun_point(weapon, [c[0] - 1.00, c[1] + 1.10, c[2] + ch_z])
+
+
+def lg_equip_clip(rig: LongGunRig) -> dict:
+    """切槍：自右下方舉槍 → 左手勾拉機柄往後拉到底（槍機跟著後退）→ 放開彈回上膛（點頭）→ 左手回護木。"""
+    length = 0.90
+    rest = rig.rest6()
+    rack = offset_pose(rest, (-0.80, 0.40, 1.40), (6.0, -4.0, 12.0))   # 槍頂往左傾，拉機柄轉向左手
+    pulled = offset_pose(rack, (0.0, 0.0, 0.40), (1.5, 0.0, 0.0))
+    weapon_keys = [(0.0, LG_RAISE_LOW, ""), (0.34, rack, "damped"), (0.38, rack, "lin"), (0.47, pulled, "out"),
+                   (0.55, pulled, "lin"), (0.60, rack, "out"), (length, rest, "damped")]
+    impacts = [Impact(0.55, (0.0, -0.40, -0.55), (-6.0, 0.0, 0.0), swing=0.045, recover=0.13, overshoot=0.18)]
+    ch_keys = [(0.0, 0.0, ""), (0.38, 0.0, "lin"), (0.47, LG_CH_TRAVEL_PX, "out"), (0.52, LG_CH_TRAVEL_PX, "lin"),
+               (0.55, 0.0, "in")]
+    bolt_keys = [(0.0, 0.0, ""), (0.38, 0.0, "lin"), (0.47, LG_BOLT_PX, "out"), (0.52, LG_BOLT_PX, "lin"),
+                 (0.55, 0.0, "in")]
+    rot_keys = [(0.0, LG_RAISE_LEFT_LOW_ROT, ""), (0.22, rig.left_rest[1], "out"), (0.36, LG_CH_HAND_ROT, "inout"),
+                (0.60, LG_CH_HAND_ROT, "lin"), (0.80, rig.left_rest[1], "inout")]
+
+    def weapon_at(t):
+        v = with_impacts(track(weapon_keys, t), impacts, t)
+        return v[:3], v[3:]
+
+    def left_at(t, weapon):
+        held = rig.left_held(weapon)[0]
+        if t <= 0.22:
+            pos = lerp3(LG_RAISE_LEFT_LOW, held, ease("out", t / 0.22))
+        elif t <= 0.38:
+            pos = lerp3(held, lg_charging_pull(rig, weapon, 0.0), ease("inout", (t - 0.22) / 0.16))
+        elif t <= 0.52:
+            pos = lg_charging_pull(rig, weapon, track(ch_keys, t))
+        elif t <= 0.62:
+            pos = lg_charging_pull(rig, weapon, LG_CH_TRAVEL_PX + 0.6 * ease("out", min(1.0, (t - 0.52) / 0.07)))
+        elif t <= 0.80:
+            pos = lerp3(lg_charging_pull(rig, weapon, LG_CH_TRAVEL_PX + 0.6), held, ease("inout", (t - 0.62) / 0.18))
+        else:
+            pos = held
+        return pos, track(rot_keys, t)
+
+    times = bake_times(length, FPS, weapon_keys, ch_keys, rot_keys, impact_marks(impacts))
+    return lg_baked_clip(rig, length, times, weapon_at, left_at,
+                         slide_at=lambda t: track(bolt_keys, t), ch_at=lambda t: track(ch_keys, t))
+
+
+def lg_raise_clip(rig: LongGunRig) -> dict:
+    length = 0.40
+    keys = [(0.0, LG_RAISE_LOW, ""), (length, rig.rest6(), "damped")]
+    rot_keys = [(0.0, LG_RAISE_LEFT_LOW_ROT, ""), (0.32, rig.left_rest[1], "out")]
+
+    def weapon_at(t):
+        v = track(keys, t)
+        return v[:3], v[3:]
+
+    def left_at(t, weapon):
+        u = ease("out", min(1.0, max(0.0, (t - 0.03) / 0.29)))
+        return lerp3(LG_RAISE_LEFT_LOW, rig.left_held(weapon)[0], u), track(rot_keys, t)
+
+    return lg_baked_clip(rig, length, bake_times(length, FPS, keys, rot_keys), weapon_at, left_at)
+
+
+def lg_holster_fast_clip(rig: LongGunRig) -> dict:
+    length = 0.15
+    rest = rig.rest6()
+    keys = [(0.0, rest, ""), (0.04, offset_pose(rest, (0.10, 0.15, 0.30), (3.0, 0.0, -2.0)), "out"),
+            (length, LG_RAISE_LOW, "in")]
+
+    def weapon_at(t):
+        v = track(keys, t)
+        return v[:3], v[3:]
+
+    return lg_baked_clip(rig, length, bake_times(length, FPS, keys), weapon_at)
+
+
+def lg_unload_clip(rig: LongGunRig, rack: bool) -> dict:
+    """退彈：側翻槍身 → 左手抽出彈匣收進彈匣袋 → 膛內有彈時拉機柄退出那發、槍機被卡榫鎖在後方。"""
+    length = 1.40 if rack else 0.90
+    rest = rig.rest6()
+    work = offset_pose(rest, (-1.40, -0.60, 1.60), (8.0, 4.0, -30.0))
+    release, out_of_well, stowed = 0.26, 0.40, 0.58
+    weapon_keys = [(0.0, rest, ""), (0.20, work, "out"), (out_of_well, work, "lin")]
+    impacts = [Impact(release, (0.0, 0.25, 0.0), (2.5, 0.0, 0.0), attack=0.035, swing=0.06, recover=0.14)]
+    if rack:
+        rack_pose = offset_pose(rest, (-0.80, 0.40, 1.40), (6.0, -4.0, 12.0))
+        pulled = offset_pose(rack_pose, (0.0, 0.0, 0.40), (1.5, 0.0, 0.0))
+        weapon_keys += [(0.56, work, "lin"), (0.76, rack_pose, "inout"), (0.80, rack_pose, "lin"), (0.89, pulled, "out"),
+                        (0.92, pulled, "lin"), (0.98, rack_pose, "out"), (1.08, rack_pose, "lin")]
+        impacts.append(Impact(0.92, (0.0, -0.20, -0.25), (-3.0, 0.0, 0.0), recover=0.14))
+    else:
+        weapon_keys.append((0.56, work, "lin"))
+    weapon_keys.append((length, rest, "damped"))
+    mag_keys = [(0.0, [0.0] * 5, ""), (release, [0.0] * 5, "lin"), (out_of_well, [4.0, 0.0, 0.0, 2.0, 0.0], "in"),
+                (stowed, [16.0, -0.6, -0.4, 8.0, -3.0], "lin"), (length, [16.0, -0.6, -0.4, 8.0, -3.0], "lin")]
+    ch_keys = [(0.0, 0.0, ""), (0.80, 0.0, "lin"), (0.89, LG_CH_TRAVEL_PX, "out"), (0.92, LG_CH_TRAVEL_PX, "lin"),
+               (0.98, 0.0, "in"), (length, 0.0, "lin")]
+    bolt_keys = [(0.0, 0.0, ""), (0.80, 0.0, "lin"), (0.89, LG_BOLT_PX + 0.3, "out"), (0.92, LG_BOLT_PX, "in"),
+                 (length, LG_BOLT_PX, "lin")]
+
+    def weapon_at(t):
+        v = with_impacts(track(weapon_keys, t), impacts, t)
+        return v[:3], v[3:]
+
+    mp_at = lambda t: tuple(track(mag_keys, t))
+
+    def mag_hand(t, weapon):
+        return gun_point(weapon, rig.mag_point(mp_at(t), rig.mag_grab))
+
+    def left_at(t, weapon):
+        held = rig.left_held(weapon)[0]
+        if t <= 0.08:
+            pos = held
+        elif t <= release:
+            pos = lerp3(held, mag_hand(t, weapon), ease("inout", (t - 0.08) / (release - 0.08)))
+        elif t <= out_of_well:
+            pos = mag_hand(t, weapon)
+        elif t <= stowed:
+            pos = lerp3(mag_hand(out_of_well, weapon), LG_POCKET, ease("inout", (t - out_of_well) / (stowed - out_of_well)))
+        elif not rack:
+            pos = lerp3(LG_POCKET, held, ease("inout", min(1.0, (t - stowed) / (0.84 - stowed))))
+        elif t <= 0.80:
+            pos = lerp3(LG_POCKET, lg_charging_pull(rig, weapon, 0.0), ease("inout", (t - stowed) / (0.80 - stowed)))
+        elif t <= 0.98:
+            pos = lg_charging_pull(rig, weapon, track(ch_keys, t) if t <= 0.92 else LG_CH_TRAVEL_PX)
+        elif t <= 1.06:
+            pos = lg_charging_pull(rig, weapon, LG_CH_TRAVEL_PX + 0.6 * ease("out", (t - 0.98) / 0.08))
+        else:
+            pos = lerp3(lg_charging_pull(rig, weapon, LG_CH_TRAVEL_PX + 0.6), held, ease("inout", (t - 1.06) / (length - 1.06)))
+        rot_keys = [(0.0, rig.left_rest[1], ""), (release, LG_MAG_HAND_ROT, "inout")]
+        if rack:
+            rot_keys += [(stowed, LG_MAG_HAND_ROT, "lin"), (0.80, LG_CH_HAND_ROT, "inout"),
+                         (1.06, LG_CH_HAND_ROT, "lin"), (length, rig.left_rest[1], "inout")]
+        else:
+            rot_keys += [(stowed, LG_MAG_HAND_ROT, "lin"), (0.84, rig.left_rest[1], "inout")]
+        return pos, track(rot_keys, t)
+
+    marks = [(0.08, 0, ""), (release, 0, ""), (out_of_well, 0, ""), (stowed, 0, "")]
+    if rack:
+        marks += [(0.80, 0, ""), (0.92, 0, ""), (0.98, 0, ""), (1.06, 0, "")]
+    times = bake_times(length, FPS, weapon_keys, mag_keys, ch_keys if rack else [], marks, impact_marks(impacts))
+    return lg_baked_clip(rig, length, times, weapon_at, left_at,
+                         slide_at=(lambda t: track(bolt_keys, t)) if rack else None, mag_at=mp_at,
+                         ch_at=(lambda t: track(ch_keys, t)) if rack else None)
+
+
+def lg_support_grip_clips(rig: LongGunRig) -> dict:
+    """裝下掛前握把時左手的靜止握姿（相對腰射槍身；ClientGunAnim 依 sockets.grip_hand_anchor 同一組零件換算）。
+    掌心中心＝握把握持段中心，方塊手掌把握把包在裡面，不穿模到槍身外。"""
+    mounts = build_mounted_long_gun_attachments(rig.wid, rig.specs)
+    hand_rot = {"vertical_grip": [26.0, -26.0, -4.0], "angled_grip": [30.0, -32.0, -16.0]}
+    out = {}
+    for aid, (_preset, part, _rot) in GRIP_HAND_PARTS.items():
+        sp = {s["name"]: s for s in mounts[f"pg_mounted_{rig.wid}_{aid}"]}[part]
+        c = lg_px(element_anchor(sp), rig.fp)
+        local = ([c[0], c[1] + (0.15 if aid == "vertical_grip" else 0.0), c[2]], hand_rot[aid])
+        pos, rot = compose(rig.weapon_rest, local)
+        out[f"support_{aid}"] = {"loop": False, "animation_length": 0.05, "bones": {
+            "left_arm": {"position": {"0.0": kf(pos, "linear")}, "rotation": {"0.0": kf(rot, "linear")}}}}
+    return out
+
+
+def export_long_gun_fp(wid: str) -> None:
+    """長槍第一人稱 .geo.json（照門豎起／放平兩組、亮面槍機、拉機柄、可傾斜彈匣）與 .animation.json。"""
+    specs = WEAPONS[wid][1]
+    disp = WEAPONS[wid][5]
+    fp = float(disp["firstperson_righthand"]["scale"][0])
+    rig = LongGunRig(wid, specs, fp)
+    sockets = compute_long_gun_sockets(specs, disp)
+    muzzle_px = [round(v * 16.0, 4) for v in sockets["muzzle_pos"]]
+    cube = lambda sp: to_bedrock_gun_cube(sp, fp, 512)
+    body, mag, sights_up, ch = [], [], [], []
+    for sp in specs:
+        if sp["name"] in M416_SIGHT_PARTS:
+            sights_up.append(cube(sp))
+        elif sp["name"] == "charging_handle":
+            ch.append(cube(sp))
+        elif sp["group"] == "magazine":
+            mag.append(cube(sp))
+        else:
+            body.append(cube(sp))
+    folded = [cube(sp) for sp in m416_sights_folded()]
+    bolt = [cube(build_bolt_carrier_spec())]
+    port = rig.ch_latch
+    geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [{
+            "description": {
+                "identifier": f"geometry.provinggrounds.{wid}",
+                "texture_width": 512, "texture_height": 512,
+                "visible_bounds_width": 3.0, "visible_bounds_height": 2.0, "visible_bounds_offset": [0.0, 0.0, 0.0],
+            },
+            "bones": [
+                {"name": "root", "pivot": [0.0, 0.0, 0.0]},
+                *build_bedrock_arm_bones(),
+                {"name": "weapon_anchor", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
+                {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0], "cubes": body},
+                # 照門：沒裝瞄具顯示 sights_up、裝任何瞄具顯示 sights_folded（ClientGunAnim 依 mounted_scope 隱藏另一組）
+                {"name": "sights_up", "parent": "gun_body", "pivot": [0.0, 0.0, 0.0], "cubes": sights_up},
+                {"name": "sights_folded", "parent": "gun_body", "pivot": [0.0, 0.0, 0.0], "cubes": folded},
+                {"name": "slide", "parent": "gun_body", "pivot": lg_px([9.0, 9.4, 9.1], fp), "cubes": bolt},
+                {"name": "charging_handle", "parent": "gun_body", "pivot": [0.0, port[1], port[2]], "cubes": ch},
+                {"name": "magazine", "parent": "gun_body", "pivot": rig.mag_pivot, "cubes": mag},
+                {"name": "muzzle_point", "parent": "gun_body", "pivot": muzzle_px, "locators": {"muzzle_flash": muzzle_px}},
+            ],
+        }],
+    }
+    (GEO_DIR / f"{wid}.geo.json").write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+
+    anims = {
+        **lg_hold_clips(rig),
+        "equip": lg_equip_clip(rig),
+        "raise": lg_raise_clip(rig),
+        "holster_fast": lg_holster_fast_clip(rig),
+        "reload_tactical": lg_reload_clip(rig, empty=False),
+        "reload_empty": lg_reload_clip(rig, empty=True),
+        "unload": lg_unload_clip(rig, rack=True),
+        "unload_mag": lg_unload_clip(rig, rack=False),
+        **lg_action_clips(rig),
+        **lg_support_grip_clips(rig),
+    }
+    (ANIM_DIR / f"{wid}.animation.json").write_text(
+        json.dumps({"format_version": "1.8.0", "animations": anims}, indent=2) + "\n", encoding="utf-8")
+
+
+def build_shell_556():
+    """5.56×45mm 空彈殼（瓶頸形：長彈身 → 肩部 → 細頸，開口朝上）。"""
+    return [
+        box("shell_rim", "shell", [6.70, 0.50, 6.70], [9.30, 1.10, 9.30], "brass"),
+        box("shell_groove", "shell", [6.95, 1.10, 6.95], [9.05, 1.55, 9.05], "chamber"),
+        box("shell_primer", "shell", [7.50, 0.44, 7.50], [8.50, 0.56, 8.50], "chamber"),
+        box("shell_body", "shell", [6.70, 1.55, 6.70], [9.30, 11.60, 9.30], "brass"),
+        box("shell_shoulder", "shell", [7.05, 11.60, 7.05], [8.95, 12.60, 8.95], "brass"),
+        box("shell_neck", "shell", [7.40, 12.60, 7.40], [8.60, 15.20, 8.60], "brass"),
+        box("shell_mouth_soot", "shell", [7.60, 15.10, 7.60], [8.40, 15.30, 8.40], "chamber"),
+    ]
+
+
+def build_long_gun_mag(wid: str, loaded: bool) -> list[dict]:
+    """長槍獨立彈匣（換彈時掉在地上的空匣／彈匣模型）：取槍身彈匣零件，移到模型中央。"""
+    shift = [0.0, 4.0, 0.4]
+    out = []
+    for sp in WEAPONS[wid][1]:
+        if sp["group"] != "magazine":
+            continue
+        ns = copy.deepcopy(sp)
+        ns["from"] = [round(ns["from"][i] + shift[i], 4) for i in range(3)]
+        ns["to"] = [round(ns["to"][i] + shift[i], 4) for i in range(3)]
+        if "rotation" in ns:
+            ns["rotation"]["origin"] = [round(ns["rotation"]["origin"][i] + shift[i], 4) for i in range(3)]
+        out.append(ns)
+    if loaded:
+        out.append(box("top_round", "round", [7.55, 10.70, 6.95], [8.45, 11.30, 8.95], "brass"))
+        out.append(box("top_round_tip", "round", [7.70, 10.78, 6.45], [8.30, 11.22, 6.95], "copper"))
+    else:
+        out.append(box("follower", "follower", [7.40, 10.55, 7.00], [8.60, 10.75, 8.95], "laser"))
+    return out
+
+
 def export_muzzle_smoke_texture() -> None:
     """16x16 柔邊圓形煙絲貼圖（中心不透明、邊緣淡出）。"""
     img = RgbaImage(16, 16)
@@ -2899,6 +3585,10 @@ def export_bedrock_geo_and_animations() -> None:
         build_glock17_action_clips(GLOCK_WEAPON_REST, GLOCK_RIGHT_REST, GLOCK_LEFT_REST)
     )
     (ANIM_DIR / "glock_17.animation.json").write_text(json.dumps(glock_anims, indent=2) + "\n", encoding="utf-8")
+
+    # 3b. 長槍第一人稱專用骨架與動畫（M416 第 2 批）
+    for wid in LONG_GUNS:
+        export_long_gun_fp(wid)
 
     # 4. melee_base.animation.json (VALORANT equip / combo 1~3 / heavy tracks)
     melee_anims = {
@@ -3090,6 +3780,8 @@ def calibrate_weapon_sockets_from_geometry() -> None:
         if not wpath.is_file():
             continue
         auto = compute_long_gun_sockets(raw_specs, disp) if wid in LONG_GUNS else compute_auto_sockets(raw_specs, disp)
+        if wid in LONG_GUNS:   # 長槍專用彈匣／空匣與 5.56 彈殼模型
+            auto.update({"mag_item_id": f"{wid}_mag", "empty_mag_item_id": f"{wid}_mag_empty", "shell_item_id": "shell_556"})
         wdata = json.loads(wpath.read_text(encoding="utf-8"))
         sockets = wdata.get("sockets", {})
         sockets.update(auto)

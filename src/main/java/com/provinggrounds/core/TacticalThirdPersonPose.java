@@ -139,6 +139,17 @@ public final class TacticalThirdPersonPose {
     private static final float[] CROUCH_READY = { -1.40f, -0.32f, 0.04f, -1.49f, 0.77f, -0.08f };
     private static final float[] HIP_FIRE     = { -1.55f, -0.24f, 0.00f, -1.63f, 0.82f, -0.04f };
     private static final float[] AIM          = { -1.62f, -0.22f, -0.04f, -1.65f, 0.85f, 0.04f };
+    // 長槍（步槍／衝鋒槍／狙擊）雙手持槍：主手握把貼近胸口（手臂抬得比手槍低、手肘往外），
+    // 副手往槍口方向伸長托護木（橫越胸前）；開鏡時整組抬到肩線、頭往槍托側靠（臉頰貼槍托）
+    private static final float[] RIFLE_STAND_READY  = { -1.06f, -0.16f, 0.10f, -1.40f, 0.60f, -0.06f };
+    private static final float[] RIFLE_CROUCH_READY = { -1.18f, -0.15f, 0.08f, -1.52f, 0.58f, -0.05f };
+    private static final float[] RIFLE_HIP_FIRE     = { -1.30f, -0.12f, 0.06f, -1.55f, 0.58f, -0.03f };
+    private static final float[] RIFLE_AIM          = { -1.42f, -0.08f, 0.02f, -1.62f, 0.52f, 0.02f };
+    /** 長槍副手肩膀前探量（像素）：護木比手槍輔助握位遠得多。 */
+    public static final float RIFLE_OFF_REACH_X_PX = 1.6f;
+    public static final float RIFLE_OFF_REACH_Z_PX = 3.4f;
+    /** 長槍開鏡頭部往槍托側傾（弧度，臉頰貼槍托）。 */
+    public static final float RIFLE_CHEEK_TILT_RAD = 0.20f;
 
     /**
      * 站姿／蹲姿持槍、開鏡與開火後座。雙手與槍視為剛體整組繞肩線俯仰，任何視角下副手都貼在握把上。
@@ -151,19 +162,32 @@ public final class TacticalThirdPersonPose {
                                           float walkPos, float walkSpeed,
                                           float aimProgress, boolean crouching,
                                           float fireRaise, float recoil) {
+        return solveGunHold(kind, rightHanded, headXRot, headYRot, walkPos, walkSpeed, aimProgress, crouching,
+            fireRaise, recoil, false);
+    }
+
+    /** @param longGun 長槍（非手槍）：改用雙手持步槍的握姿表與臉頰貼槍托。 */
+    public static LimbAngles solveGunHold(PoseKind kind, boolean rightHanded,
+                                          float headXRot, float headYRot,
+                                          float walkPos, float walkSpeed,
+                                          float aimProgress, boolean crouching,
+                                          float fireRaise, float recoil, boolean longGun) {
         float side = rightHanded ? 1.0f : -1.0f;
         float aim = Mth.clamp(aimProgress, 0.0f, 1.0f);
         if (kind == PoseKind.ADS) aim = Math.max(0.85f, aim);
         float raise = Mth.clamp(fireRaise, 0.0f, 1.0f);
-        float[] ready = crouching ? CROUCH_READY : STAND_READY;
+        float[] ready = longGun ? (crouching ? RIFLE_CROUCH_READY : RIFLE_STAND_READY) : (crouching ? CROUCH_READY : STAND_READY);
+        float[] hip = longGun ? RIFLE_HIP_FIRE : HIP_FIRE;
+        float[] aimed = longGun ? RIFLE_AIM : AIM;
         float[] a = new float[6];
-        for (int i = 0; i < 6; i++) a[i] = Mth.lerp(aim, Mth.lerp(raise, ready[i], HIP_FIRE[i]), AIM[i]);
+        for (int i = 0; i < 6; i++) a[i] = Mth.lerp(aim, Mth.lerp(raise, ready[i], hip[i]), aimed[i]);
 
         float rigPitch = gunRigPitch(headXRot, walkPos, walkSpeed, aim, crouching, raise, recoil);
 
         Vector3f main = rig(rigPitch, headYRot, a[0], side * a[1], side * a[2]);
         Vector3f off = rig(rigPitch, headYRot, a[3], side * a[4], side * a[5]);
-        return new LimbAngles(headXRot, headYRot, side * (-0.14f * aim), 0.0f,
+        float tilt = longGun ? RIFLE_CHEEK_TILT_RAD : 0.14f;
+        return new LimbAngles(headXRot, headYRot, side * (-tilt * aim), 0.0f,
             main.x, main.y, main.z, off.x, off.y, off.z);
     }
 
@@ -183,8 +207,13 @@ public final class TacticalThirdPersonPose {
      * 位移跟著整組姿勢俯仰，任何視角下兩手相對位置都不變。
      */
     public static Vector3f offShoulderReach(boolean rightHanded, float rigPitch) {
-        return new Matrix3f().rotationX(rigPitch)
-            .transform(new Vector3f(rightHanded ? -OFF_REACH_X_PX : OFF_REACH_X_PX, 0.0f, -OFF_REACH_Z_PX));
+        return offShoulderReach(rightHanded, rigPitch, false);
+    }
+
+    public static Vector3f offShoulderReach(boolean rightHanded, float rigPitch, boolean longGun) {
+        float x = longGun ? RIFLE_OFF_REACH_X_PX : OFF_REACH_X_PX;
+        float z = longGun ? RIFLE_OFF_REACH_Z_PX : OFF_REACH_Z_PX;
+        return new Matrix3f().rotationX(rigPitch).transform(new Vector3f(rightHanded ? -x : x, 0.0f, -z));
     }
 
     /** 槍身局部座標（公尺，第一人稱縮放）→ 第三人稱模型像素：16 px/格 × 長槍第三／第一人稱縮放比 0.55／0.80。 */
@@ -218,13 +247,18 @@ public final class TacticalThirdPersonPose {
      */
     public static SprintHold solveSprintHold(boolean rightHanded, float headXRot, float headYRot,
                                              float walkPos, float walkSpeed) {
+        return solveSprintHold(rightHanded, headXRot, headYRot, walkPos, walkSpeed, false);
+    }
+
+    public static SprintHold solveSprintHold(boolean rightHanded, float headXRot, float headYRot,
+                                             float walkPos, float walkSpeed, boolean longGun) {
         float side = rightHanded ? 1.0f : -1.0f;
         float w = Mth.cos(walkPos * 0.6662f);
         float amp = Mth.clamp(walkSpeed, 0.45f, 1.0f);
         float yaw = headYRot * 0.35f + side * SPRINT_SWING_YAW_RAD * amp * w;
         float pitch = Mth.clamp(headXRot * 0.22f, -0.2f, 0.2f)
             + SPRINT_CARRY_PITCH_RAD - SPRINT_BOB_RAD * amp * w * w; // 兩端高、中線低
-        float[] a = STAND_READY;
+        float[] a = longGun ? RIFLE_STAND_READY : STAND_READY;
         Vector3f main = rig(pitch, yaw, a[0], side * a[1], side * a[2]);
         Vector3f off = rig(pitch, yaw, a[3], side * a[4], side * a[5]);
 
@@ -233,7 +267,7 @@ public final class TacticalThirdPersonPose {
         Vector3f offPivot = new Vector3f(side * SHOULDER_X_PX, 0.0f, 0.0f);
         Vector3f mainShift = turn.transform(new Vector3f(mainPivot)).sub(mainPivot);
         Vector3f offShift = turn.transform(new Vector3f(offPivot)).sub(offPivot)
-            .add(turn.transform(offShoulderReach(rightHanded, pitch)));
+            .add(turn.transform(offShoulderReach(rightHanded, pitch, longGun)));
         return new SprintHold(new LimbAngles(headXRot, headYRot, 0.0f, 0.0f,
             main.x, main.y, main.z, off.x, off.y, off.z), mainShift, offShift);
     }
@@ -262,6 +296,34 @@ public final class TacticalThirdPersonPose {
 
     /** 換彈：主手把槍側傾、副手下沉抓彈匣再上托。起手與收尾和原持槍姿勢混合，不瞬跳。 */
     public static LimbAngles applyReload(LimbAngles hold, boolean rightHanded, float progress) {
+        return applyReload(hold, rightHanded, progress, false);
+    }
+
+    /**
+     * 長槍換彈：主手把槍往右翻、槍口微抬，副手離開護木往下到腹前彈匣井抽換彈匣再推回；
+     * 前 0.10 退匣、0.50 新匣碰到彈匣井、0.64 推到底（與第一人稱 ReloadTimeline 同一時間比例）。
+     */
+    public static LimbAngles applyReload(LimbAngles hold, boolean rightHanded, float progress, boolean longGun) {
+        if (!longGun) return applyPistolReload(hold, rightHanded, progress);
+        float side = rightHanded ? 1.0f : -1.0f;
+        float rp = Mth.clamp(progress, 0.0f, 1.0f);
+        float env = Mth.sin(rp * (float) Math.PI);
+        // 副手：0.10~0.36 往下抽匣到腰間、0.36~0.50 帶新匣上來、0.64 推到底後回護木
+        float down = rp < 0.10f ? 0.0f : rp < 0.36f ? (rp - 0.10f) / 0.26f : rp < 0.50f ? 1.0f - (rp - 0.36f) / 0.14f * 0.7f
+            : rp < 0.64f ? 0.3f * (1.0f - (rp - 0.50f) / 0.14f) : 0.0f;
+        float atWell = rp < 0.06f ? rp / 0.06f : rp < 0.70f ? 1.0f : Math.max(0.0f, 1.0f - (rp - 0.70f) / 0.15f);
+        LimbAngles reload = new LimbAngles(
+            hold.headXRot() + 0.18f * env, hold.headYRot(), hold.headZRot(), hold.bodyYRot(),
+            hold.mainArmXRot() + 0.10f * env, hold.mainArmYRot() + side * 0.12f * env, side * -0.30f * env,
+            Mth.lerp(atWell, hold.offArmXRot(), -0.95f + 0.55f * down + hold.headXRot() * 0.35f),
+            Mth.lerp(atWell, hold.offArmYRot(), side * (0.42f - 0.12f * down) + hold.headYRot()),
+            hold.offArmZRot());
+        float in = Mth.clamp(rp / 0.12f, 0.0f, 1.0f);
+        float out = Mth.clamp((1.0f - rp) / 0.15f, 0.0f, 1.0f);
+        return blend(hold, reload, Math.min(in * in * (3.0f - 2.0f * in), out * out * (3.0f - 2.0f * out)));
+    }
+
+    private static LimbAngles applyPistolReload(LimbAngles hold, boolean rightHanded, float progress) {
         float side = rightHanded ? 1.0f : -1.0f;
         float rp = Mth.clamp(progress, 0.0f, 1.0f);
         float env = Mth.sin(rp * (float) Math.PI);

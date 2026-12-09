@@ -63,8 +63,8 @@
     ],
     "ads_eye_offset": [
       0.0,
-      0.1179,
-      -0.025
+      0.059,
+      0.7975
     ],
     "main_hand_grip": {
       "preset": "PISTOL_GRIP",
@@ -119,7 +119,37 @@
           45.0
         ]
       }
-    }
+    },
+    "optic_eye_offsets": {
+      "compm4": [
+        -0.0,
+        0.026,
+        0.8073
+      ],
+      "holo": [
+        -0.0,
+        0.0229,
+        0.7862
+      ],
+      "scope_2x": [
+        -0.0,
+        0.0236,
+        0.8801
+      ],
+      "scope_4x": [
+        -0.0,
+        0.0142,
+        0.8638
+      ],
+      "scope_8x": [
+        -0.0,
+        0.0159,
+        0.8012
+      ]
+    },
+    "mag_item_id": "m416_mag",
+    "empty_mag_item_id": "m416_mag_empty",
+    "shell_item_id": "shell_556"
   },
   "animation_profile": {
     "draw_ticks": 12,

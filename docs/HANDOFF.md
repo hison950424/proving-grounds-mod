@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（批次 B：配件 512 模型、5 款瞄具、型號命名、M416 照門折平）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（M416 第 2 批：長槍第一／三人稱專用動畫、三段式插匣、各瞄具開鏡置中）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
-- 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "59"`（本輪配件／sockets 封包加欄位）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）；本輪（批次 B，第 4 節）也已本機提交。
+- 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "60"`（本輪 sockets 加 `optic_eye_offsets`）。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）；本輪（M416 第 2 批，第 4 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，359 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，366 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -34,11 +34,9 @@
 - 未實機看過：開鏡抬手臂 `ProceduralBlendLayer.ADS_*_ARM_*`（`V053`）；開火滑套 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`（`ea75fca`、`V074`，兩邊同改後重烘）；
   重量限速 `client/anim/WeightSlew`（`3ed947d`、`V075`；槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s，開火後座等不限）。
 
-### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`V076*`；**未進遊戲看過**）
-- 「按住開鏡」（預設右鍵＝`InputConstants.MOUSE_BUTTON_RIGHT`＝3）與「點一下開鏡」（預設未綁定），`ClientGunInput.pollAdsInput` 讀取。
-- 互斥：`ClientGunInput.enforceAdsKeyExclusivity`（規則 `gun/AdsKeyExclusivity`）剛改的保留、另一個清成未綁定。點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
-- 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer`，`mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
-- 無邊框多 1 像素防閃爍（`c4085ee`、`V079`；未進遊戲看過）：`BorderlessWindowPolicy.target`＝高度 +1，避免被 Windows 當獨占全螢幕；單次套用閘門（`093a329`、`V078`）不變；仍強制所有人無邊框（使用者決定）。**待使用者實機確認載入畫面／主選單是否還閃**。
+### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`c4085ee`、`V076*`、`V078`、`V079`；**未進遊戲看過**）
+- 「按住開鏡」（右鍵）／「點一下開鏡」（預設未綁定）互斥：`ClientGunInput.enforceAdsKeyExclusivity`、`gun/AdsInputState`。
+- 26.3 視窗後端是 SDL3：`client/BorderlessWindowEnforcer`＋`mixin/WindowFullscreenMixin`；高度 +1 防閃爍；開發測試加 `-Dprovinggrounds.windowed=true`。**待確認載入畫面是否還閃**。
 
 ### 瞄具去鏡片玻璃＋開鏡分級視覺（`b05d3f1`、`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
 - 模型（`generate_gun_models.py`，重烘所有槍械資產）：瞄具刪掉 `lens` 面片、atlas (2,2) 透明；4x／8x 筒身 `hollow()` 通透；瞄準點 `emissive=True` → `light_emission: 15`。
@@ -46,14 +44,26 @@
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
 
-### 批次 B：配件寫實模型與命名（本輪、`V085`；**只過建置與單元測試，未進遊戲看過**）。之後佇列：M416 第 2 批動畫 → Glock 插匣手感（各開一串）
+### M416 第 2 批：長槍第一／三人稱專用動畫（本輪、`V086`；**只過建置與單元測試，未進遊戲看過**）。下一串：Glock 插匣手感＋`magwell_scrape`
+- 產生器新增 `LongGunRig`／`export_long_gun_fp`：輸出 `geo/m416.geo.json`＋`animations/m416.animation.json`，M416 改走 Bedrock 管線（不再是備援姿勢）。
+  骨骼：標準手槍階層＋`sights_up`／`sights_folded`（Java 依 `mounted_scope` 隱藏另一組，同物品組合模型）、`slide`＝拋殼窗亮面槍機（行程 1.2 px）、`charging_handle`、可傾斜 `magazine`（樞軸在彈匣井口）。
+- 軌道：idle／walk／sprint（長度與落地時間同 Glock，`GaitPhase` 依 walkDist 與腳步聲同拍、下半圓弧擺動）、equip（拉機柄上膛）、raise、holster_fast、fire／fire_last（槍機 58ms 往復、頂肩後座）、
+  reload_tactical 2.2 秒／reload_empty 2.8 秒、unload／unload_mag、inspect、melee（槍托）、`support_vertical_grip`／`support_angled_grip`（前握把左手握姿）。
+- 三段式插匣：新匣帶 14° 前傾＋側偏上來 → 進度 0.50（空倉 0.526）碰彈匣井外緣、45ms 頓點並把槍身＋右手撞偏一下 → 沿斜角回中心軸 → 0.64 推到底；空倉 0.858 左手掌拍槍機卡榫放槍機。時間比例同 `ReloadTimeline`（換彈音效與鏡頭震動沿用）。
+- 開鏡：`sockets.optic_eye_offsets`（每個瞄具的眼點，準心中心解算到螢幕正中央；機瞄 `ads_eye_offset` 也改幾何解算），`WeaponSockets.adsEyeOffsetFor`。長槍開鏡槍身離眼約 0.36 m（機瞄後端 0.16 m）。
+- 前握把：`ProceduralBlendLayer.retargetSupportHand`（左手在護木握位 1.5 px 內才吸附到握把，換彈抓匣時不吸附、回護木時平順接上）。空倉槍機停點改讀 `fire_last` 最後一幀。
+- 5.56 彈殼 `shell_556`、`m416_mag`／`m416_mag_empty`（掉落空匣）；m416.json 的 `shell_item_id`／`mag_item_id`／`empty_mag_item_id`。
+- 第三人稱：`TacticalThirdPersonPose` 長槍握姿表（RIFLE_*）、副手前探 3.4 px、開鏡頭往槍托側傾、長槍換彈手勢；`HumanoidArmsMixin` 依槍種（非手槍）切換。角度是估計值。
+- 手臂姿勢、眼距、衝刺抱槍角度全是讀碼估算，**一定要實機看**；要調只改 `generate_gun_models.py` 的 `LongGunRig`／`LG_*` 後重跑產生器。
+
+### 批次 B：配件寫實模型與命名（`4a2530a`、`V085`；**未進遊戲看過**）
 - 命名（只改語系，id 不變）：red_dot＝RMR、compm4＝CompM4、holo＝EXPS3、scope_2x＝2 倍稜鏡、scope_4x＝ACOG、scope_8x＝PM II、pistol_suppressor＝Osprey 9mm、
   suppressor＝SOCOM556、compensator＝SFMB、vertical_grip＝RVG、angled_grip＝AFG-2、laser_sight＝PEQ-15、pistol_extended_mag＝Glock 33 發、extended_mag＝PMAG 40；商店名稱同步。
 - 瞄具（無玻璃、準心自發光）：RMR 斜面超薄護罩、2x 改稜鏡箱體＋短鏡筒、ACOG 加紅色 V 形＋測距刻度、PM II 加密位十字（中央留空＋密位點）；CompM4／EXPS3 沿用批次 A 新模型。
   4x／8x 周邊模糊沿用 `AdsOpticTier`（FOV ≤ 0.75，2x 也會模糊）。Glock 上的 RMR 掛載模型 `pg_mounted_red_dot` 沒重做。
 - 全部配件圖示貼圖改 512×512＋`gunmetal` 冷鋼／深灰聚合物材質（只改材質，形狀除瞄具外不變）。
 - M416：本體模型拆出照門，`m416_sights_up`／`m416_sights_folded` 由組合模型依 `mounted_scope`（≥ 0.5 放平）切換；
-  彈匣下段改繞上段後下緣 `MAG_KNEE` 前彎（擴容彈匣同軸）；上機匣 slide 色 (104,110,120) → (88,93,102)。第 2 批做 geo 時照門要比照這組切換。
+  彈匣下段改繞上段後下緣 `MAG_KNEE` 前彎（擴容彈匣同軸）；上機匣 slide 色 (104,110,120) → (88,93,102)。
 
 ### 批次 A：配件寫實化（`025c58d`、`V084`；未進遊戲看過）
 - 彈匣類配件在 Glock 的 `magazine` 骨骼疊加（`BedrockGeoRenderer` 的 `onMagazinePose`），換彈時跟著彈匣走。
@@ -62,7 +72,7 @@
 
 ### M416 第 1 批（`d96f6fd`、`V083`；未進遊戲看過）
 - 拆 4 批：①模板＋模型＋數值（完成）②動畫（先做樣本）③5.56 音效（先做樣本）④後座手感。彈藥沿用重型彈藥。新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
-- `items/glock_17.json` 外層依 `weapon_id` 分派（m416＝0.8），Glock 組合是 fallback。第一人稱是備援路徑（無 `geo/m416`），第三人稱無長槍姿勢；`gunsOfType("rifle")` 會抽到 M416。
+- `items/glock_17.json` 外層依 `weapon_id` 分派（m416＝0.8），Glock 組合是 fallback。第一／三人稱動畫見上方第 2 批；`gunsOfType("rifle")` 會抽到 M416。
 - 更早（未進遊戲確認）：步態同拍（`01a30db`、`V080`）、開鏡喀噠聲（`e547f4e`、`V081`）、創造分類分頁（`431fb2f`、`V082`；`registry/PgCreativeCategory`）。
 
 ## 5. 待修／待補（尚未處理）
@@ -72,24 +82,10 @@
 - 設計備忘：拉栓武器要有「開鏡拉栓」與「腰射拉栓」雙狀態（目前拉栓中只暫停開鏡）。`CLAUDE.md`／`GEMINI.md` 仍是 1.20.1 時期規則，與現況衝突。
 
 ## 6. 音效重製（開火第四版／換彈第五版，**等使用者實機試聽**；只過建置與單元測試）
-- **scipy＋pedalboard 管線**（`308b58b`；Python 3.14.3；numpy 2.5.5、scipy 1.18.1、soundfile 0.14.0、pedalboard 0.9.26 已裝在本機）。
-  `glock_acoustics.py` 有套件時 `glock19_fire` 主聲波走 `pb_impact`（Compressor -18dB 4:1 起音 4ms → Gain +5dB → Limiter -1dB），
-  尾音改 `convolution_tail`＝乾聲前 60ms ⊛ 程式生成 IR `space_ir`（固定種子、不下載任何檔；`IR_DIFFUSE_GAIN=0.02`，調大會有哨音）。
-  沒裝或加 `--stdlib` 退回舊配方。**只有 `glock19_fire.ogg` 音色變了（需試聽）**：尾音較長較亮（100～200ms -18.9dB，舊 -20.2）、
-  胸腔低頻略少（70～180Hz 5.2%，舊 9.1%）、解碼峰值 0.95（舊 0.92）；其他時序與檔案不變。
-- **外部素材匯入**：`raw_audio/`（原始素材不進 git，只提交 `import.json`）→ `py scripts/import_foley.py [--only 名稱] [--dry-run]`：
-  讀 .wav（soundfile，其他格式 ffmpeg）→ 單聲道 44.1kHz → 偵測撞擊點對齊 `FOLEY_CUES`（開火用 `start`）→ 4 階高通 250Hz
-  → pedalboard 寬 Q 峰值 EQ（3.5kHz、Q 0.6、+4dB）→ 4 階 7kHz 低通 → `.ogg`，量測值寫入 `audio_metrics.json`（`source: imported`）。
-  `import.json` 中 `enabled: true` 的目標，`glock_acoustics.generate()` 會跳過不覆蓋（另可 `--skip a,b`）。範例項目預設關閉，尚未匯入任何真實素材。
-- `V059`：`source: imported` 的項目改用寬鬆規格，合成音規格不變。
-- 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 開火要炸開、尾音聽得見 → 換彈低頻太重像硬塑膠互敲。
-  **音效禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通；換彈不可變回玻璃「ㄎㄧㄣ」。**
-- 配方在 `scripts/glock_acoustics.py`「試聽樣本」區塊：`glock19_fire`（第四版）與 6 個 Foley（第五版）
-  （`reload_tactical`／`reload_empty`／`reload_complete`／`equip`／`unload`／`unload_mag`）。
-  仍是舊配方：`glock19_fire_b`／`_c`、`pistol_fire`、`dry_fire`。沒有檢視（inspect）音效檔。
-- 換彈第五版：鋼件撞擊 `steel_click`／`steel_latch`、擦刮 `steel_friction`、`foley_filter` 高通、餘震 `steel_tail`（細節見 `HANDOFF_FULL_2026-12-09.md`）；實機太刺耳可再加 7kHz 兩級低通（未做）。
-- **暫時狀態**：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`_b`／`_c` 保留不播），`V056GunAudioTest` 期望 1 個。
-- 指令 `py scripts/generate_audio_assets.py --glock-only`；需要 `tools/bin/ffmpeg.exe`（不進 git）。測試 `V059` 已改為第五版規格。
+- scipy＋pedalboard 管線（`308b58b`；套件已裝在本機）：`glock_acoustics.py` 的 `glock19_fire` 走 `pb_impact`＋程式生成 IR 尾音（`IR_DIFFUSE_GAIN=0.02`，調大會有哨音）；沒裝或 `--stdlib` 退回舊配方。只有 `glock19_fire.ogg` 音色變了。
+- 外部素材匯入：`raw_audio/`（不進 git，只提交 `import.json`）→ `py scripts/import_foley.py [--only 名稱] [--dry-run]`；`enabled: true` 的目標產生器不覆蓋；尚未匯入任何真實素材。細節見 `HANDOFF_FULL_2026-12-09.md`。
+- 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 開火要炸開、換彈低頻太重像硬塑膠互敲。**禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通；換彈不可變回玻璃「ㄎㄧㄣ」。**
+- 暫時狀態：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`V056GunAudioTest` 期望 1 個）。指令 `py scripts/generate_audio_assets.py --glock-only`（需要 `tools/bin/ffmpeg.exe`）。M416 目前沿用 Glock 換彈／開火音效（第 3 批做 5.56 音效）。
 
 ## 7. 待實機驗收（沒有使用者實機通過紀錄）
 若動畫看起來沒變，先清掉 `provinggrounds_anim_override` 裡的舊檔。
@@ -136,8 +132,9 @@
 - [ ] 繩梯打 4 槍或近戰 2 下整條消失；射到梯上的人不扣梯子。三種醫療包滿血可讀條並消耗。
 - [ ] 批次 B：配件圖示與名稱、5 款瞄具準心置中發光、M416 裝鏡照門放平、彈匣轉折無階梯。
 - [ ] 批次 A：Glock 換彈時擴容彈匣跟著彈匣拔出插回；Glock 裝不上握把與倍鏡、M416 裝不上 RMR 與手槍件；M416 裝垂直／斜握把時左手（第一、第三人稱）握在握把上、拆掉回護木；舊存檔不合規配件不生效且可拆。
-- [ ] M416（第 1 批）：創造「槍械」頁有 M416、圖示是整把步槍；手持第一／三人稱槍身大小與位置合理、雙手不穿模（備援姿勢）；
-  全自動按住連射、切單發；10 種掛載配件位置正確不穿模；格洛克外觀與手感完全沒變。
+- [ ] M416（第 1 批）：創造「槍械」頁有 M416、圖示是整把步槍；全自動按住連射、切單發；10 種掛載配件位置正確不穿模；格洛克外觀與手感完全沒變。
+- [ ] M416（第 2 批）：腰射右手握把、槍托抵在右下肩窩、左手托護木不穿模；裝 RVG／AFG-2 左手在握把上、拆掉回護木；機瞄與 CompM4／EXPS3／2x／ACOG／PM II 開鏡準心在正中央、照門裝鏡放平；
+  開火槍機往復＋5.56 彈殼；戰術／空倉換彈三段式插匣（碰外緣頓一下、滑正、推到底）、擴容彈匣跟著動、空倉拍卡榫放槍機；切槍拉機柄；走跑擺動與腳步同拍；第三人稱雙手持步槍、開鏡、開火、換彈。
 - [ ] 創造分類分頁：六個分頁名稱與圖示正確、順序為槍械→配件→彈藥→醫療→戰術→管理；每把槍與每個配件都在、看不到傘衣模型、沒有物品重複或消失。
 - [ ] 創造「物品欄」分頁：點特殊物品欄時讓滑鼠動一下也放得進；可取出、替換；重登後還在。
 - [ ] 創造清單／搜尋分頁：按住掃快捷欄再移進清單區一起刪；沒移進去不多刪；Shift 掃過會清掉、防具不受影響。

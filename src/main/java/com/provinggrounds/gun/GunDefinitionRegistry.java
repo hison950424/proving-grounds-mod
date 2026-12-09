@@ -166,8 +166,21 @@ public final class GunDefinitionRegistry {
             vec3Or(o, "mag_well_pos", def.magWellPos()),
             vec3Or(o, "slide_grip_pos", def.slideGripPos()),
             vec3Or(o, "slide_release_pos", def.slideReleasePos()),
-            gripHandAnchorsOr(o)
+            gripHandAnchorsOr(o),
+            opticEyeOffsetsOr(o)
         );
+    }
+
+    /** sockets.optic_eye_offsets：{"scope_4x": [x, y, z], ...}，裝該瞄具時的開鏡眼點。 */
+    private static Map<String, WeaponDefinition.Vec3f> opticEyeOffsetsOr(JsonObject sockets) {
+        if (!sockets.has("optic_eye_offsets") || !sockets.get("optic_eye_offsets").isJsonObject()) return Map.of();
+        JsonObject m = sockets.getAsJsonObject("optic_eye_offsets");
+        LinkedHashMap<String, WeaponDefinition.Vec3f> out = new LinkedHashMap<>();
+        for (String key : m.keySet()) {
+            WeaponDefinition.Vec3f v = vec3Or(m, key, null);
+            if (v != null) out.put(normalizeId(key), v);
+        }
+        return out;
     }
 
     /** sockets.grip_hand_anchor：{"vertical_grip": {preset,pos,rot}, ...}，裝該前握把時副手吸附的位置。 */

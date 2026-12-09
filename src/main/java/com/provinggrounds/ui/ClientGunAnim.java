@@ -401,8 +401,10 @@ public final class ClientGunAnim {
         gaitTheta = computeGaitTheta(player, event.getPartialTick());
         breathPhase = (breathPhase + (float) (dt * 4.6f)) % (Mth.TWO_PI * 16.0f);
 
-        WeaponDefinition.Vec3f adsEyeOffset = sockets.adsEyeOffset();
-        if ("red_dot".equals(GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE))) {
+        // 開鏡眼點：長槍每個瞄具有自己的眼點（準心中心對到螢幕正中央，sockets.optic_eye_offsets），沒有的用機瞄
+        String scopeId = GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
+        WeaponDefinition.Vec3f adsEyeOffset = sockets.adsEyeOffsetFor(scopeId);
+        if ("red_dot".equals(scopeId) && !sockets.opticEyeOffsets().containsKey("red_dot")) {
             adsEyeOffset = new WeaponDefinition.Vec3f(adsEyeOffset.x(), adsEyeOffset.y() - 0.022f, adsEyeOffset.z() - 0.015f);
         }
 
@@ -1136,15 +1138,22 @@ public final class ClientGunAnim {
                     : animPlayer.advance(isDrawClip(animPlayer.currentState()) ? dtSec / weight : dtSec); // 重武器舉槍較慢
 
         // 握持鎖定：手跟著槍走（含軌道混成期間）
-        keyPoses = ProceduralBlendLayer.lockHandsToWeapon(keyPoses, animPlayer.evaluateClip("idle", 0.0f),
+        Map<String, BedrockKeyframeAnimator.BonePose> idleRest = animPlayer.evaluateClip("idle", 0.0f);
+        keyPoses = ProceduralBlendLayer.lockHandsToWeapon(keyPoses, idleRest,
             previewing ? previewClip.name() : animPlayer.currentState());
+        // 動態副手握把錨點：裝垂直／斜握把時左手從護木移到握把（support_<握把 id> 軌道是相對腰射槍身的握姿）
+        String gripId = GunDataHelper.getAttachment(stack, AttachmentSlot.GRIP);
+        if (gripId != null && !gripId.isBlank() && animPlayer.hasClip("support_" + gripId)) {
+            keyPoses = ProceduralBlendLayer.retargetSupportHand(keyPoses, idleRest,
+                animPlayer.evaluateClip("support_" + gripId, 0.0f));
+        }
 
         // 空倉狀態滑套鎖定於後方（含剛進入空倉換彈的混成期間，避免滑套先彈回再後退）
         boolean enteringEmptyReload = reloading && emptyReload && animPlayer.isTransitioning();
         if (!previewing && (enteringEmptyReload || (!reloading && GunDataHelper.getAmmoCount(stack) <= 0))) {
             keyPoses = new java.util.LinkedHashMap<>(keyPoses);
             BedrockKeyframeAnimator.BonePose s = keyPoses.computeIfAbsent("slide", k -> new BedrockKeyframeAnimator.BonePose()).copy();
-            s.position.z = ProceduralBlendLayer.SLIDE_BLOWBACK_PX;
+            s.position.z = lockedSlidePx(animPlayer);
             keyPoses.put("slide", s);
         }
 
@@ -1244,8 +1253,12 @@ public final class ClientGunAnim {
         Identifier gunTex = Identifier.fromNamespaceAndPath("provinggrounds", "textures/item/" + weaponId + ".png");
 
         boolean hideFlash = reloading || previewing;
+        // 長槍折疊照門：裝任何瞄具放平（隱藏 sights_up），沒裝豎起（隱藏 sights_folded），與物品組合模型同一規則
+        java.util.Set<String> hiddenBones = geo.getBone("sights_up") == null ? java.util.Set.of()
+            : java.util.Set.of(com.provinggrounds.gun.AttachmentModelIndex.mountedScope(scopeOf(stack)) >= 0.5f
+                ? "sights_up" : "sights_folded");
         BedrockGeoRenderer.renderFirstPersonRig(
-            geo, finalPoses, player, gunTex, pose, collector, handLight, side,
+            geo, finalPoses, player, gunTex, pose, collector, handLight, side, hiddenBones,
             () -> {
                 if (!hideFlash) {
                     ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
@@ -1273,6 +1286,20 @@ public final class ClientGunAnim {
         ItemStack held = player.getMainHandItem();
         WeaponDefinition def = GunDataHelper.isNativeGun(held) ? GunDataHelper.resolveWeapon(held) : null;
         return def != null ? RecoilAccumulation.current(held, def, player.level().getGameTime()) : 0.0f;
+    }
+
+    private static String scopeOf(ItemStack stack) {
+        return GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
+    }
+
+    /** 空倉時滑套／槍機停在後方的位置：取 fire_last 軌道最後一幀（長槍槍機行程比手槍滑套短），沒有就用手槍值。 */
+    private static float lockedSlidePx(BedrockKeyframeAnimator animPlayer) {
+        BedrockKeyframeAnimator.AnimationClip last = animPlayer.getClip("fire_last");
+        if (last != null) {
+            BedrockKeyframeAnimator.BonePose s = animPlayer.evaluateClip("fire_last", last.animationLength()).get("slide");
+            if (s != null && s.position.z > 0.01f) return s.position.z;
+        }
+        return ProceduralBlendLayer.SLIDE_BLOWBACK_PX;
     }
 
     private static boolean isDrawClip(String clip) {

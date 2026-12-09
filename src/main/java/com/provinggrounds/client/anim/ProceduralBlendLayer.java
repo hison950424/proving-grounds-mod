@@ -302,6 +302,39 @@ public final class ProceduralBlendLayer {
         return out;
     }
 
+    /** 左手離護木靜止握位多遠（px）以內才吸附到前握把；換彈時左手去抓彈匣就不吸附，回到護木時再平順接上。 */
+    public static final float SUPPORT_RETARGET_RANGE_PX = 1.5f;
+
+    /**
+     * 動態副手握把錨點（長槍第一人稱）：左手在護木握位時改握到前握把。
+     * {@code supportPose} 的 left_arm 是相對 idle 第 0 幀槍身的握把握姿；兩者都隨目前槍身矩陣換算，
+     * 位移以「握把握位 − 護木握位」的差值疊加（保留軌道細節），越接近護木握位權重越高（不改原始 Map）。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> retargetSupportHand(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses,
+            Map<String, BedrockKeyframeAnimator.BonePose> idleRest,
+            Map<String, BedrockKeyframeAnimator.BonePose> supportPose) {
+        BedrockKeyframeAnimator.BonePose weapon = poses.get("weapon_anchor"), restWeapon = idleRest.get("weapon_anchor");
+        BedrockKeyframeAnimator.BonePose left = poses.get("left_arm"), restLeft = idleRest.get("left_arm");
+        BedrockKeyframeAnimator.BonePose grip = supportPose.get("left_arm");
+        if (weapon == null || restWeapon == null || left == null || restLeft == null || grip == null) return poses;
+        Matrix4f delta = computeBoneDeltaMatrix(restWeapon.position, restWeapon.rotationDeg,
+            weapon.position, weapon.rotationDeg);
+        BedrockKeyframeAnimator.BonePose onGuard = restLeft.copy();
+        transformArmBone(onGuard, delta);
+        BedrockKeyframeAnimator.BonePose onGrip = grip.copy();
+        transformArmBone(onGrip, delta);
+        float u = Mth.clamp(1.0f - left.position.distance(onGuard.position) / SUPPORT_RETARGET_RANGE_PX, 0.0f, 1.0f);
+        float w = u * u * (3.0f - 2.0f * u);
+        if (w <= 0.0f) return poses;
+        BedrockKeyframeAnimator.BonePose moved = left.copy();
+        moved.position.add(new Vector3f(onGrip.position).sub(onGuard.position).mul(w));
+        moved.rotationDeg.set(BedrockKeyframeAnimator.lerpDegrees(left.rotationDeg, onGrip.rotationDeg, w));
+        Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>(poses);
+        out.put("left_arm", moved);
+        return out;
+    }
+
     private static void lockArm(Map<String, BedrockKeyframeAnimator.BonePose> out,
                                 Map<String, BedrockKeyframeAnimator.BonePose> idleRest, Matrix4f delta, String bone) {
         BedrockKeyframeAnimator.BonePose rest = idleRest.get(bone);
