@@ -14,7 +14,7 @@ import java.util.Map;
  *   1. Cubic Ease-Out 開鏡（1 - (1 - t)^3）：將 weapon_anchor 準星平順對齊螢幕正中心水平線（0, -0.130m, -1.1825m），
  *      同步計算手槍 FOV 拉近倍率（0.88f），並確保雙手隨高握姿跟隨且嚴格低於黑鋼滑套底緣。
  *   2. COD / 三角洲行動開火後座力：沿 Z 軸向後推入掌心（0.032m / 0.512 px）、槍口上仰 +4.5°、隨機橫滾 ±1.5°，
- *      並同步驅動 slide 滑套骨骼快速後座復進（+1.91 px）。
+ *      並同步驅動 slide 滑套骨骼：瞬間後衝 → 後止點頓點露膛 → 餘弦復進撞回閉鎖 → 反彈（+1.91 px，見 slideBlowback）。
  */
 public final class ProceduralBlendLayer {
 
@@ -138,12 +138,7 @@ public final class ProceduralBlendLayer {
                 weapon.position.add(-0.06f * p.side() * kick * kScale, 0.19f * kick * kScale, kickZPx);
                 weapon.rotationDeg.add(RECOIL_PITCH_DEG * kick * kScale, 0.0f, -1.2f * p.side() * kick * kScale + p.shotRollDeg() * kick);
             }
-            if (sec < 0.085f) {
-                float slideEnv = sec < 0.018f
-                    ? (sec / 0.018f)
-                    : Math.max(0.0f, 1.0f - (sec - 0.018f) / 0.067f);
-                slide.position.z = Math.max(slide.position.z, SLIDE_BLOWBACK_PX * slideEnv);
-            }
+            slide.position.z = Math.max(slide.position.z, slideBlowback(sec, false));
         }
 
         // 4. 依 weapon_anchor 的程式化位移/旋轉變化矩陣同步帶動雙手握持（高握姿完全不脫手、換彈時保留左手獨立軌道）
@@ -175,6 +170,33 @@ public final class ProceduralBlendLayer {
         out.position.add(still.position).sub(visual.position);
         out.rotationDeg.add(still.rotationDeg).sub(visual.rotationDeg);
         return out;
+    }
+
+    /** 開火滑套時間軸（秒）：瞬間後衝結束、後止點頓點結束、復進撞回閉鎖。 */
+    public static final float SLIDE_BACK_END = 0.020f, SLIDE_HOLD_END = 0.035f, SLIDE_RETURN_END = 0.075f;
+    /** 撞回閉鎖後往後的兩下反彈：{開始, 結束, 峰值 px}。 */
+    private static final float[][] SLIDE_BOUNCES = { {0.075f, 0.087f, 0.09f}, {0.087f, 0.095f, 0.025f} };
+
+    /**
+     * 開火滑套後移量（px，+Z＝往後），與 generate_gun_models.py 的 slide_blowback 相同：
+     * 0~20ms Ease-Out 四次方瞬間後衝到後止點 → 20~35ms 頓住露膛拋殼 → 35~75ms 餘弦復進（越回越快）撞回閉鎖
+     * → 75~95ms 往後彈兩下。locked＝最後一發，停在後方。只驅動滑套骨骼，槍管槍膛不動。
+     */
+    public static float slideBlowback(float sec, boolean locked) {
+        if (sec <= 0.0f) return 0.0f;
+        if (sec < SLIDE_BACK_END) {
+            float r = 1.0f - sec / SLIDE_BACK_END;
+            return SLIDE_BLOWBACK_PX * (1.0f - r * r * r * r);
+        }
+        if (locked || sec < SLIDE_HOLD_END) return SLIDE_BLOWBACK_PX;
+        if (sec < SLIDE_RETURN_END) {
+            float u = (sec - SLIDE_HOLD_END) / (SLIDE_RETURN_END - SLIDE_HOLD_END);
+            return SLIDE_BLOWBACK_PX * (float) Math.cos(Math.PI * 0.5 * u);
+        }
+        for (float[] b : SLIDE_BOUNCES) {
+            if (sec >= b[0] && sec < b[1]) return b[2] * (float) Math.sin(Math.PI * (sec - b[0]) / (b[1] - b[0]));
+        }
+        return 0.0f;
     }
 
     /** 腰射只留小幅槍身震動；開鏡時整把槍的後座較完整。 */

@@ -56,10 +56,11 @@ public class V054AnimDevToolsTest {
         assertTrue(attack >= 0.025f && attack <= 0.035f);
         float recover = com.provinggrounds.client.anim.RecoilContinuity.RECOVER_SEC;
         assertTrue(recover >= 0.15f && recover <= 0.20f);
+        // 純後座曲線看 fire_last；fire 另疊滑套撞回閉鎖的前衝（V074 驗）
         float previous = -1.0f;
         for (int ms = 0; ms <= 240; ms += 2) {
             float sec = ms / 1000.0f;
-            float pitch = ProceduralBlendLayer.fireDelta(anim, "fire", Math.min(sec, 0.2399f))
+            float pitch = ProceduralBlendLayer.fireDelta(anim, "fire_last", Math.min(sec, 0.2399f))
                 .get("weapon_anchor").rotationDeg.x;
             if (sec <= attack) {
                 assertTrue(pitch >= previous, "上踢段單調 " + ms);

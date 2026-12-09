@@ -1707,6 +1707,39 @@ def impact_marks(impacts):
     return [m for hit in impacts for m in hit.marks()]
 
 
+# ---------------------------------------------------------------------------
+# 開火滑套曲線（單位 px，+Z＝往後）；要與 client/anim/ProceduralBlendLayer.slideBlowback 一致
+#   0~20ms   瞬間後衝：Ease-Out 四次方，第一幀就拉開七成以上，撞到後止點
+#   20~35ms  後止點機械頓點：露膛、拋殼
+#   35~75ms  復進簧彈回：餘弦（起步靜止、越回越快），以最高速撞回閉鎖
+#   75~95ms  閉鎖反彈：往後彈兩下（0.09／0.025 px）後死死卡住
+# 只動滑套骨骼；槍管、槍膛在 gun_body 不動。
+# ---------------------------------------------------------------------------
+SLIDE_TRAVEL_PX = 1.911
+SLIDE_BACK_END = 0.020
+SLIDE_HOLD_END = 0.035
+SLIDE_RETURN_END = 0.075
+SLIDE_BOUNCES = ((0.075, 0.087, 0.09), (0.087, 0.095, 0.025))   # (開始, 結束, 峰值 px)
+SLIDE_SAMPLE_TIMES = [round(0.0025 * i, 4) for i in range(41)] + [0.24]
+
+
+def slide_blowback(t: float, locked: bool) -> float:
+    """locked＝最後一發（滑套卡在後方不復進）。"""
+    if t <= 0.0:
+        return 0.0
+    if t < SLIDE_BACK_END:
+        return SLIDE_TRAVEL_PX * (1.0 - (1.0 - t / SLIDE_BACK_END) ** 4)
+    if locked or t < SLIDE_HOLD_END:
+        return SLIDE_TRAVEL_PX
+    if t < SLIDE_RETURN_END:
+        u = (t - SLIDE_HOLD_END) / (SLIDE_RETURN_END - SLIDE_HOLD_END)
+        return SLIDE_TRAVEL_PX * math.cos(math.pi * 0.5 * u)
+    for start, end, peak in SLIDE_BOUNCES:
+        if start <= t < end:
+            return peak * math.sin(math.pi * (t - start) / (end - start))
+    return 0.0
+
+
 def build_glock17_action_clips(wa, ra, la) -> dict:
     """fire / fire_last / inspect / melee。wa、ra、la 為 idle 第 0 幀的 (pos, rot)。"""
 
@@ -1727,19 +1760,33 @@ def build_glock17_action_clips(wa, ra, la) -> dict:
     # 之後 0.19 秒指數阻尼回正（峰值先頓住再拉回）。時間要與 RecoilContinuity.java 一致
     attack_sec, recover_sec = 0.030, 0.19
 
-    envelope = [(round(attack_sec * i / 6, 4), 1.0 - (1.0 - i / 6) ** 3) for i in range(7)]
-    envelope += [(round(attack_sec + recover_sec * i / 16, 4), max(0.0, settle(i / 16))) for i in range(1, 17)]
-    envelope += [(0.24, 0.0)]
-    kick_frames = [
-        (t,
-         [wa[0][0] - 0.06 * k, wa[0][1] + 0.19 * k, wa[0][2] + 0.512 * k],
-         [wa[1][0] + 4.5 * k, wa[1][1], wa[1][2] - 1.2 * k])
-        for t, k in envelope
-    ]
-    fire = bones(kick_frames, "linear")
-    fire["slide"] = slide_track([(0.0, 0.0), (0.018, 1.911), (0.085, 0.0), (0.24, 0.0)])
-    fire_last = bones(kick_frames, "linear")
-    fire_last["slide"] = slide_track([(0.0, 0.0), (0.018, 1.911), (0.24, 1.911)])
+    def kick_env(t):
+        if t < attack_sec:
+            return 1.0 - (1.0 - t / attack_sec) ** 3
+        return max(0.0, settle((t - attack_sec) / recover_sec))
+
+    def kick_frames_for(times, jolt=None):
+        frames = []
+        for t in times:
+            k = kick_env(t)
+            pose = [wa[0][0] - 0.06 * k, wa[0][1] + 0.19 * k, wa[0][2] + 0.512 * k,
+                    wa[1][0] + 4.5 * k, wa[1][1], wa[1][2] - 1.2 * k]
+            if jolt:
+                pose = with_impacts(pose, [jolt], t)
+            frames.append((t, pose[:3], pose[3:]))
+        return frames
+
+    base_times = [round(attack_sec * i / 6, 4) for i in range(7)]
+    base_times += [round(attack_sec + recover_sec * i / 16, 4) for i in range(1, 17)] + [0.24]
+    # 滑套撞回閉鎖（SLIDE_RETURN_END）那一下，整把槍往前一頓、槍口微點頭，再阻尼收回
+    jolt = Impact(SLIDE_RETURN_END, (0.0, -0.03, -0.22), (-0.9, 0.0, 0.0),
+                  attack=0.006, swing=0.014, recover=0.035, overshoot=0.25)
+    jolt_times = [round(SLIDE_RETURN_END + 0.0025 * i, 4) for i in range(25)] + [m[0] for m in jolt.marks()]
+    fire_times = sorted({round(t, 4) for t in base_times + jolt_times})
+    fire = bones(kick_frames_for(fire_times, jolt), "linear")
+    fire["slide"] = slide_track([(t, slide_blowback(t, False)) for t in SLIDE_SAMPLE_TIMES])
+    fire_last = bones(kick_frames_for(sorted(set(base_times))), "linear")
+    fire_last["slide"] = slide_track([(t, slide_blowback(t, True)) for t in SLIDE_SAMPLE_TIMES])
 
     # 檢視：抬到胸前 -> 亮左側 -> 翻到右側 -> 內傾看彈匣 -> 回正
     rest_pos, rest_rot = wa
