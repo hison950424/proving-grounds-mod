@@ -61,7 +61,7 @@ class V083LongGunTemplateM416Test {
         assertTrue(Files.isRegularFile(ASSETS.resolve("textures/item/m416.png")));
         JsonObject model = json(ASSETS.resolve("models/item/m416.json"));
         int elements = model.getAsJsonArray("elements").size();
-        assertTrue(elements >= 50 && elements <= 80, "M416 元件數 " + elements);
+        assertTrue(elements >= 50 && elements <= 180, "M416 元件數（藍圖重做後細節增加，上限 180） " + elements);
         JsonObject weapon = json(Path.of("src/main/resources/data/provinggrounds/weapons/m416.json"));
         for (var slot : weapon.getAsJsonObject("allowed_attachments").entrySet()) {
             for (JsonElement aid : slot.getValue().getAsJsonArray()) {

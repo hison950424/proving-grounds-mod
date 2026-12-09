@@ -171,7 +171,7 @@ def where(cond, a, b):
 
 
 def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slide_rgb: tuple[int, int, int] = (122, 128, 136),
-                size: int = 128, od_two_tone: bool = False, gunmetal: bool = False) -> np.ndarray:
+                size: int = 128, od_two_tone: bool = False, gunmetal: bool = False, cold_steel: bool = False) -> np.ndarray:
     """Create a crisp RGBA material atlas (128x128 or 512x512; 4x4 grid) with metallic, polymer & RTF stipple shading.
     gunmetal=True：長槍用深槍灰冷鋼（沿用 OD 雙色的拉絲高光與銳利稜邊，但聚合物與顆粒全改中性深灰、機匣改冷鋼高光）。"""
     metal = od_two_tone or gunmetal
@@ -339,6 +339,32 @@ def build_atlas(accent_rgb: tuple[int, int, int], wood_grain: bool = False, slid
             # (3,3) Red tactical indicator / highlight
             red_s = where((ny >= 8) & (ny <= 20), 14.0, -6.0)
             put_tile(3, 3, 188 + red_s, 36.0, 36.0)
+
+            if cold_steel:
+                # 長槍深槍灰冷鋼（M416 藍圖重做）：上機匣（slide）、下機匣與護木（receiver）同一套色階與算式，
+                # 只差一階明度；全解析度髮絲紋（每列獨立＋不定長細刮痕）、上緣 1～2 px 銳利稜邊高光、側緣亮線、下緣 AO。
+                hrow = ((py * 73856093) ^ 0x5BD1E995) & 0xFFFF
+                seg = (px + (hrow % 64)) // 48
+                hs = (((py * 2654435761) ^ (seg * 40503)) >> 7) & 0xFF
+                hair = (hrow % 11 - 5) * 0.9 + where(hs < 18, 7.0, where(hs > 236, -5.0, 0.0)) + n0 * 0.25
+                c_edge = where(ny <= 0.6, 78.0, where(ny <= 1.4, 34.0, where(ny >= 30.8, -26.0,
+                               where((nx <= 0.5) | (nx >= 31.5), 30.0, 0.0))))
+                c_spec = 28.0 * math.exp(-((ny - 6.0) ** 2) / 6.0) + 10.0 * math.exp(-((ny - 20.0) ** 2) / 30.0)
+                v = hair + c_edge + c_spec - ny * 0.32
+                put_tile(0, 0, sr + v, sg + v, sb + v * 1.08)
+                put_tile(1, 1, sr - 12 + v, sg - 12 + v, sb - 12 + v * 1.08)
+                # 皮卡汀尼導軌：齒頂亮稜、齒間深槽，同色階
+                t_ph = math.floor(nx) % 8
+                tooth_c = where(t_ph <= 2, 16.0, where(t_ph == 3, 40.0, -18.0))
+                v = tooth_c + hair * 0.6 + where(ny <= 0.8, 36.0, where(ny >= 30.8, -18.0, 0.0))
+                put_tile(2, 1, sr - 30 + v, sg - 30 + v, sb - 30 + v * 1.08)
+                # 槍管：圓柱雙高光＋細髮絲
+                v = (40.0 * math.exp(-((ny - 9.0) ** 2) / 8.0) + 12.0 * math.exp(-((ny - 23.0) ** 2) / 14.0)
+                     - 10.0 * math.exp(-((ny - 30.0) ** 2) / 12.0) + hair * 0.6)
+                put_tile(0, 1, 38 + v, 41 + v, 47 + v)
+                # 亮面拉絲鋼（倒角、銷、環）：更亮的稜邊
+                v = hair * 1.4 + 36.0 * math.exp(-((ny - 7.0) ** 2) / 12.0) + where(ny <= 1.0, 56.0, where(ny >= 30.4, -26.0, 0.0)) - ny * 0.5
+                put_tile(3, 1, 74 + v, 79 + v, 88 + v)
     return img
 
 
@@ -763,8 +789,9 @@ def mount_on_anchor(specs: list[dict], src_pt, dst_pt, scale: float, prefix: str
 
 
 MAG_KNEE = [8.0, 4.20, 8.70]      # M416 彈匣前彎轉折軸（上段後下緣）
-M416_SIGHT_PARTS = ("front_sight_base", "front_sight_ear_l", "front_sight_ear_r", "front_sight_post",
-                    "rear_sight_base", "rear_sight_ear_l", "rear_sight_ear_r", "rear_aperture_low", "rear_aperture_top")
+M416_SIGHT_PARTS = ("front_sight_base", "front_sight_ear_l", "front_sight_ear_r", "front_sight_post", "front_sight_screw",
+                    "rear_sight_base", "rear_sight_ear_l", "rear_sight_ear_r", "rear_aperture_low", "rear_aperture_top",
+                    "rear_sight_drum")
 
 
 def m416_sights_folded() -> list[dict]:
@@ -780,92 +807,140 @@ def m416_sights_folded() -> list[dict]:
 
 
 def build_m416():
-    """M416 全自動突擊步槍（依藍圖分件：消焰器槍管、四面魚骨護木、前後折疊照門、上下機匣、右側拋殼窗、
-    微彎 30 發彈匣、人體工學握把、HK 伸縮槍托）。1 單位＝24.5mm；全長約 31 單位（z -8.0 ~ 22.4）。
-    照門線在 y=11.30（前準星頂端與後照門視窗中心）。"""
+    """M416 全自動突擊步槍（2026-12 依多視角藍圖重做：主側視、右側拋殼窗、頂部魚骨導軌俯視、方塊化剪影）。
+    1 單位＝24.5mm；全長約 30.4 單位（z -8.0 ~ 22.35），槍管軸 x=8、y=9.0；照門線 y=11.30。
+    六錨點零件（barrel_bore_dark、handguard_bottom、optic_rail_seat、ejection_port、grip_core、stock_buttpad）
+    與動畫／插槽用零件（magwell、charging_handle、bolt_catch、guard_bottom、前準星、後照門、彈匣上下段）的包圍盒
+    與重做前完全相同：sockets、開鏡眼點、骨骼樞紐、配件掛載都不變，只增加外觀細節。"""
     e = []
     R = ("x", 22.5)      # 彈匣下段往前彎
     G = ("x", -22.5)     # 握把往後傾
-    # 1. 消焰器＋槍管
-    e.append(box("flash_hider", "barrel", [7.50, 8.50, -8.00], [8.50, 9.50, -6.50], "barrel",
-                 side_tiles={"east": "rail", "west": "rail", "up": "rail", "down": "rail"}))
+    GO = [8.0, 7.5, 11.2]
+    # 1. A2 鳥籠消焰器（左／右／上三面開槽、下面封閉）＋鎖緊環＋兩段式槍管
+    e.append(box("flash_hider", "barrel", [7.50, 8.50, -7.85], [8.50, 9.50, -6.55], "barrel"))
+    e.append(box("flash_hider_crown", "barrel", [7.46, 8.46, -8.00], [8.54, 9.54, -7.78], "chamber"))
     e.append(box("barrel_bore_dark", "barrel", [7.76, 8.76, -8.06], [8.24, 9.24, -7.60], "carbon"))
+    e.append(box("flash_slot_l", "barrel", [7.47, 8.82, -7.62], [7.52, 9.18, -6.80], "carbon"))
+    e.append(box("flash_slot_r", "barrel", [8.48, 8.82, -7.62], [8.53, 9.18, -6.80], "carbon"))
+    e.append(box("flash_slot_t", "barrel", [7.82, 9.48, -7.62], [8.18, 9.53, -6.80], "carbon"))
     e.append(box("flash_hider_ring", "barrel", [7.42, 8.42, -6.62], [8.58, 9.58, -6.18], "chamber"))
-    e.append(box("barrel", "barrel", [7.68, 8.68, -6.30], [8.32, 9.32, -2.20], "barrel"))
+    e.append(box("barrel", "barrel", [7.70, 8.70, -6.30], [8.30, 9.30, -4.30], "barrel"))
+    e.append(box("barrel_step", "barrel", [7.66, 8.66, -4.42], [8.34, 9.34, -4.22], "chamber"))
+    e.append(box("barrel_rear", "barrel", [7.64, 8.64, -4.30], [8.36, 9.36, -2.20], "barrel"))
     e.append(box("barrel_shoulder", "barrel", [7.60, 8.60, -2.40], [8.40, 9.40, -1.80], "chamber"))
-    # 2. 四面魚骨護木（上下左右導軌＋側面散熱槽）
+    # 2. HK 四面魚骨護木：前端蓋、左右側導軌＋齒、上下兩排長條散熱孔、QD 背帶座、鎖緊螺絲
     e.append(box("handguard_core", "handguard", [7.00, 8.00, -1.80], [9.00, 10.00, 6.00], "receiver"))
     e.append(box("handguard_cap", "handguard", [6.90, 7.90, -2.00], [9.10, 10.10, -1.60], "chamber"))
     e.append(box("handguard_bottom", "handguard", [7.40, 7.72, -1.50], [8.60, 8.00, 5.70], "rail"))
     e.append(box("handguard_rail_l", "handguard", [6.72, 8.60, -1.50], [7.00, 9.40, 5.70], "rail"))
     e.append(box("handguard_rail_r", "handguard", [9.00, 8.60, -1.50], [9.28, 9.40, 5.70], "rail"))
-    for k, (z0, z1) in enumerate(((-1.0, 0.4), (0.9, 2.3), (2.8, 4.2))):
-        e.append(box(f"vent_l_{k}", "handguard", [6.96, 9.45, z0], [7.02, 9.80, z1], "carbon"))
-        e.append(box(f"vent_r_{k}", "handguard", [8.98, 9.45, z0], [9.04, 9.80, z1], "carbon"))
+    for k in range(10):
+        z0 = -1.30 + k * 0.70
+        e.append(box(f"side_tooth_l_{k}", "handguard", [6.65, 8.62, z0], [6.72, 9.38, z0 + 0.26], "rail"))
+        e.append(box(f"side_tooth_r_{k}", "handguard", [9.28, 8.62, z0], [9.35, 9.38, z0 + 0.26], "rail"))
+    for k, (z0, z1) in enumerate(((-1.05, 0.25), (0.55, 1.95), (2.25, 3.65), (3.95, 5.25))):
+        e.append(box(f"vent_l_{k}", "handguard", [6.96, 9.48, z0], [7.02, 9.82, z1], "carbon"))
+        e.append(box(f"vent_r_{k}", "handguard", [8.98, 9.48, z0], [9.04, 9.82, z1], "carbon"))
+        e.append(box(f"vent_low_l_{k}", "handguard", [6.96, 8.12, z0 + 0.15], [7.02, 8.44, z1 - 0.15], "carbon"))
+        e.append(box(f"vent_low_r_{k}", "handguard", [8.98, 8.12, z0 + 0.15], [9.04, 8.44, z1 - 0.15], "carbon"))
+    e.append(box("qd_socket_l", "handguard", [6.82, 8.16, -1.48], [6.92, 8.60, -1.04], "chamber"))
+    e.append(box("qd_hole_l", "handguard", [6.79, 8.28, -1.36], [6.83, 8.48, -1.16], "carbon"))
     e.append(box("handguard_screw_l", "handguard", [6.92, 8.20, 5.10], [7.02, 8.50, 5.40], "chamber"))
     e.append(box("handguard_screw_r", "handguard", [8.98, 8.20, 5.10], [9.08, 8.50, 5.40], "chamber"))
-    # 3. 連續頂部皮卡汀尼導軌（護木＋上機匣）；optic_rail_seat＝瞄具座錨點
+    # 3. 連續頂部皮卡汀尼導軌（護木＋上機匣，俯視圖中心軸 x=8）；optic_rail_seat＝瞄具座錨點（齒間凹槽高度）
     e.append(box("top_rail", "rail", [7.40, 10.00, -1.80], [8.60, 10.35, 12.40], "rail"))
     e.append(box("optic_rail_seat", "rail", [7.45, 10.35, 7.40], [8.55, 10.42, 11.00], "rail"))
-    for k in range(5):
-        z0 = -1.4 + k * 1.5
-        e.append(box(f"rail_lug_{k}", "rail", [7.32, 10.35, z0], [8.68, 10.48, z0 + 0.7], "rail"))
+    lugs = [-0.30 + k * 0.75 for k in range(8)] + [6.30 + k * 0.75 for k in range(7)]
+    for k, z0 in enumerate(lugs):
+        e.append(box(f"rail_lug_{k}", "rail", [7.32, 10.35, z0], [8.68, 10.48, z0 + 0.40], "rail"))
     # 4. 前折疊照門（準星頂端 y=11.30）
     e.append(box("front_sight_base", "sights", [7.45, 10.35, -1.45], [8.55, 10.75, -0.55], "poly"))
     e.append(box("front_sight_ear_l", "sights", [7.45, 10.75, -1.25], [7.70, 11.55, -0.75], "poly"))
     e.append(box("front_sight_ear_r", "sights", [8.30, 10.75, -1.25], [8.55, 11.55, -0.75], "poly"))
     e.append(box("front_sight_post", "sights", [7.92, 10.75, -1.10], [8.08, 11.30, -0.90], "poly",
                  side_tiles={"south": "tritium", "up": "tritium"}))
-    # 5. 上機匣（冷鋼）、倒角、拋殼窗、彈殼偏轉器、輔助推進器、拉機柄
+    e.append(box("front_sight_screw", "sights", [7.40, 10.45, -1.15], [7.46, 10.65, -0.85], "chamber"))
+    # 5. 上機匣（冷鋼）：與護木接縫、倒角、左側凸台、拋殼窗＋框、防塵蓋、彈殼偏轉器、輔助推進器、拉機柄＋左側卡榫
     e.append(box("upper_receiver", "receiver", [7.05, 8.75, 6.00], [8.95, 10.00, 12.60], "slide"))
+    e.append(box("upper_seam", "receiver", [6.99, 8.78, 5.97], [9.01, 9.98, 6.05], "carbon"))
     e.append(box("upper_bevel_l", "receiver", [7.02, 9.70, 6.05], [7.40, 10.04, 12.55], "chamber", ("z", 45), [7.20, 9.88, 9.3]))
     e.append(box("upper_bevel_r", "receiver", [8.60, 9.70, 6.05], [8.98, 10.04, 12.55], "chamber", ("z", -45), [8.80, 9.88, 9.3]))
+    e.append(box("upper_boss_l", "receiver", [6.98, 9.20, 7.30], [7.06, 9.62, 8.30], "slide"))
     e.append(box("ejection_port", "receiver", [8.95, 9.00, 8.20], [9.05, 9.75, 10.00], "carbon"))
+    e.append(box("ejection_frame_top", "receiver", [8.95, 9.75, 8.10], [9.08, 9.84, 10.10], "chamber"))
+    e.append(box("ejection_frame_front", "receiver", [8.95, 9.00, 8.05], [9.08, 9.75, 8.20], "chamber"))
     e.append(box("dust_cover", "receiver", [8.95, 8.80, 8.10], [9.12, 9.00, 10.10], "chamber"))
     e.append(box("brass_deflector", "receiver", [8.95, 9.05, 10.10], [9.40, 9.85, 10.80], "receiver", ("y", 22.5), [9.10, 9.45, 10.45]))
     e.append(box("forward_assist", "receiver", [8.95, 9.55, 10.90], [9.42, 10.00, 11.70], "barrel"))
+    e.append(box("forward_assist_cap", "receiver", [9.42, 9.62, 11.00], [9.52, 9.93, 11.60], "chamber"))
     e.append(box("charging_handle", "receiver", [7.35, 9.95, 12.20], [8.65, 10.30, 12.90], "barrel"))
-    # 6. 後折疊照門（視窗中心 y=11.30）
+    e.append(box("charging_latch", "receiver", [7.05, 9.98, 12.45], [7.35, 10.26, 12.88], "barrel"))
+    # 6. 後折疊照門（視窗中心 y=11.30）＋右側風偏鼓輪
     e.append(box("rear_sight_base", "sights", [7.30, 10.35, 11.40], [8.70, 10.60, 12.30], "poly"))
     e.append(box("rear_sight_ear_l", "sights", [7.30, 10.60, 11.55], [7.75, 11.70, 12.15], "poly"))
     e.append(box("rear_sight_ear_r", "sights", [8.25, 10.60, 11.55], [8.70, 11.70, 12.15], "poly"))
     e.append(box("rear_aperture_low", "sights", [7.75, 10.60, 11.70], [8.25, 11.10, 12.00], "poly"))
     e.append(box("rear_aperture_top", "sights", [7.75, 11.50, 11.70], [8.25, 11.70, 12.00], "poly"))
-    # 7. 下機匣、彈匣井、操作件
+    e.append(box("rear_sight_drum", "sights", [8.70, 10.62, 11.62], [8.92, 10.98, 12.02], "chamber"))
+    # 7. 下機匣：前樞軸凸耳、喇叭口彈匣井、操作件（左：槍機卡榫、快慢機＋紅色標記；右：彈匣釋放鈕）、前後分解銷
     e.append(box("lower_receiver", "receiver", [7.10, 7.55, 6.30], [8.90, 8.75, 12.40], "receiver"))
+    e.append(box("lower_front_lug", "receiver", [7.30, 7.70, 6.05], [8.70, 8.70, 6.35], "receiver"))
     e.append(box("magwell", "receiver", [7.08, 6.65, 6.40], [8.92, 7.60, 8.80], "receiver"))
+    e.append(box("magwell_lip", "receiver", [7.02, 6.48, 6.28], [8.98, 6.72, 8.92], "chamber"))
+    e.append(box("magwell_ridge_l", "receiver", [7.02, 6.90, 6.60], [7.09, 7.45, 8.60], "slide"))
+    e.append(box("lower_tail", "receiver", [7.15, 7.15, 11.30], [8.85, 7.60, 12.45], "receiver"))
     e.append(box("mag_release", "controls", [8.90, 7.90, 8.90], [9.10, 8.30, 9.40], "poly"))
     e.append(box("bolt_catch", "controls", [6.90, 8.00, 9.20], [7.10, 8.60, 10.00], "poly"))
+    e.append(box("bolt_catch_paddle", "controls", [6.86, 7.80, 9.35], [6.92, 8.05, 9.85], "poly"))
     e.append(box("selector", "controls", [6.90, 8.00, 11.00], [7.10, 8.40, 11.60], "redmark"))
+    e.append(box("selector_lever", "controls", [6.85, 8.12, 11.15], [6.91, 8.30, 11.95], "poly"))
+    e.append(box("selector_mark_fire", "controls", [6.89, 8.45, 10.95], [6.93, 8.58, 11.30], "redmark"))
     e.append(box("takedown_pin", "controls", [6.95, 8.15, 6.60], [9.05, 8.40, 6.90], "chamber"))
-    # 8. 護弓與扳機
+    e.append(box("takedown_pin_rear", "controls", [6.95, 8.30, 12.00], [9.05, 8.55, 12.28], "chamber"))
+    # 8. 加大護弓與扳機
     e.append(box("guard_bottom", "trigger", [7.55, 6.85, 8.90], [8.45, 7.15, 11.00], "receiver"))
     e.append(box("guard_front", "trigger", [7.55, 7.10, 8.90], [8.45, 7.55, 9.20], "receiver"))
+    e.append(box("guard_rear", "trigger", [7.60, 7.05, 10.80], [8.40, 7.55, 11.05], "receiver"))
     e.append(box("trigger", "trigger", [7.88, 7.10, 9.80], [8.12, 7.60, 10.10], "barrel", G, [8.0, 7.5, 9.95]))
-    # 9. 微彎 30 發彈匣（上段直、下段前彎）
-    e.append(box("mag_upper", "magazine", [7.25, 4.20, 6.50], [8.75, 6.70, 8.70], "chamber"))
+    # 9. HK 鋼製 30 發微彎彈匣（上段直、下段繞 MAG_KNEE 前彎；側面縱向加強肋）
+    e.append(box("mag_upper", "magazine", [7.25, 4.20, 6.50], [8.75, 6.70, 8.70], "slide"))
     # 下段與上段同寬同深，繞上段「後下緣」(y=4.20, z=8.70) 前彎：後緣無縫、前緣藏進上段，沒有階梯
-    e.append(box("mag_lower", "magazine", [7.25, 1.80, 6.50], [8.75, 4.20, 8.70], "chamber", R, MAG_KNEE))
+    e.append(box("mag_lower", "magazine", [7.25, 1.80, 6.50], [8.75, 4.20, 8.70], "slide", R, MAG_KNEE))
     e.append(box("mag_rib_l", "magazine", [7.18, 4.40, 7.10], [7.26, 6.50, 8.10], "barrel"))
     e.append(box("mag_rib_r", "magazine", [8.74, 4.40, 7.10], [8.82, 6.50, 8.10], "barrel"))
+    e.append(box("mag_rib_front_l", "magazine", [7.18, 4.40, 6.62], [7.26, 6.50, 6.86], "barrel"))
+    e.append(box("mag_rib_front_r", "magazine", [8.74, 4.40, 6.62], [8.82, 6.50, 6.86], "barrel"))
+    for k, (z0, z1) in enumerate(((6.62, 6.86), (7.10, 8.10))):
+        e.append(box(f"mag_rib_low_l_{k}", "magazine", [7.18, 2.05, z0], [7.26, 4.15, z1], "barrel", R, MAG_KNEE))
+        e.append(box(f"mag_rib_low_r_{k}", "magazine", [8.74, 2.05, z0], [8.82, 4.15, z1], "barrel", R, MAG_KNEE))
     e.append(box("mag_basepad", "magazine", [7.15, 1.45, 6.35], [8.85, 1.85, 8.85], "poly", R, MAG_KNEE))
-    # 10. 人體工學握把（後傾 22.5°）
-    e.append(box("grip_core", "grip", [7.20, 3.80, 10.60], [8.80, 7.60, 12.40], "poly", G, [8.0, 7.5, 11.2]))
-    e.append(box("grip_stipple_l", "grip", [7.10, 4.30, 10.80], [7.22, 7.00, 12.20], "stipple", G, [8.0, 7.5, 11.2]))
-    e.append(box("grip_stipple_r", "grip", [8.78, 4.30, 10.80], [8.90, 7.00, 12.20], "stipple", G, [8.0, 7.5, 11.2]))
-    e.append(box("grip_cap", "grip", [7.15, 3.55, 10.50], [8.85, 3.85, 12.50], "poly", G, [8.0, 7.5, 11.2]))
+    # 10. 人體工學握把（後傾 22.5°）：顆粒側板、前緣指槽、背條、底蓋、海狸尾
+    e.append(box("grip_core", "grip", [7.20, 3.80, 10.60], [8.80, 7.60, 12.40], "poly", G, GO))
+    e.append(box("grip_stipple_l", "grip", [7.10, 4.30, 10.80], [7.22, 7.00, 12.20], "stipple", G, GO))
+    e.append(box("grip_stipple_r", "grip", [8.78, 4.30, 10.80], [8.90, 7.00, 12.20], "stipple", G, GO))
+    e.append(box("grip_finger_bump", "grip", [7.32, 5.30, 10.42], [8.68, 5.80, 10.62], "poly", G, GO))
+    e.append(box("grip_backstrap", "grip", [7.28, 4.10, 12.38], [8.72, 7.20, 12.56], "poly", G, GO))
+    e.append(box("grip_cap", "grip", [7.15, 3.55, 10.50], [8.85, 3.85, 12.50], "poly", G, GO))
     e.append(box("grip_beaver", "grip", [7.25, 7.20, 12.00], [8.75, 7.70, 12.80], "poly"))
-    # 11. 緩衝管＋HK 伸縮槍托
+    # 11. 緩衝管＋HK E 型伸縮槍托（前端斜鼻、頰板、下方 22.5° 斜楔＋斜肋、QD 座、桁架底板）
     e.append(box("castle_nut", "stock", [7.35, 8.45, 12.40], [8.65, 9.75, 12.90], "chamber"))
+    e.append(box("castle_notch_t", "stock", [7.85, 9.74, 12.55], [8.15, 9.78, 12.75], "carbon"))
+    e.append(box("castle_notch_l", "stock", [7.31, 8.95, 12.55], [7.36, 9.25, 12.75], "carbon"))
     e.append(box("buffer_tube", "stock", [7.50, 8.60, 12.90], [8.50, 9.60, 20.00], "barrel"))
+    e.append(box("stock_nose", "stock", [7.25, 8.05, 14.55], [8.75, 9.80, 15.05], "poly"))
     e.append(box("stock_body", "stock", [7.15, 7.60, 15.00], [8.85, 9.95, 21.60], "poly"))
     e.append(box("stock_cheek", "stock", [7.30, 9.95, 16.00], [8.70, 10.40, 21.30], "poly"))
-    e.append(box("stock_toe", "stock", [7.25, 6.60, 18.00], [8.75, 7.60, 21.60], "poly"))
-    for k in range(3):
-        z0 = 16.2 + k * 0.6
-        e.append(box(f"stock_rib_{k}", "stock", [7.30, 6.95, z0], [8.70, 7.60, z0 + 0.32], "poly"))
+    e.append(box("stock_wedge", "stock", [7.25, 5.60, 16.30], [8.75, 6.95, 21.60], "poly", R, [8.0, 5.60, 21.60]))
+    for k in range(5):
+        z0 = 17.30 + k * 0.80
+        e.append(box(f"stock_rib_{k}", "stock", [7.20, 5.70, z0], [8.80, 6.75, z0 + 0.30], "poly", R, [8.0, 5.60, 21.60]))
     e.append(box("stock_lever", "stock", [7.60, 7.25, 15.50], [8.40, 7.60, 16.60], "chamber"))
+    e.append(box("stock_qd_l", "stock", [7.08, 8.30, 15.60], [7.16, 8.80, 16.10], "chamber"))
     e.append(box("stock_buttpad", "stock", [7.05, 6.40, 21.55], [8.95, 10.45, 22.35], "stipple"))
+    e.append(box("buttpad_toe", "stock", [7.05, 5.35, 21.45], [8.95, 6.45, 22.30], "stipple"))
+    for side, x0, x1 in (("l", 7.00, 7.06), ("r", 8.94, 9.00)):
+        e.append(box(f"butt_truss_{side}_a", "stock", [x0, 6.95, 21.83], [x1, 8.85, 22.07], "carbon", ("x", 22.5), [8.0, 7.90, 21.95]))
+        e.append(box(f"butt_truss_{side}_b", "stock", [x0, 6.95, 21.83], [x1, 8.85, 22.07], "carbon", ("x", -22.5), [8.0, 7.90, 21.95]))
     return e
 
 
@@ -1912,10 +1987,10 @@ def main() -> None:
     # Export sole registered weapon: glock_17 (50-65 precision parts, 512x512 OD Green & Nitride Steel)
     for wid, (model_name, raw_specs, accent_rgb, wood, slide_rgb, disp) in WEAPONS.items():
         specs = pad_to_min_elements(raw_specs, 50)
-        limit = 80 if wid in LONG_GUNS else 65      # 長槍零件多（護木散熱槽、導軌齒、前後照門），上限放寬到 80
+        limit = 180 if wid in LONG_GUNS else 65     # 長槍零件多（護木散熱孔、側導軌齒、頂導軌齒、前後照門、槍托桁架），上限 180
         assert 50 <= len(specs) <= limit, f"{wid} element count {len(specs)} not in 50..{limit}"
         atlas = build_atlas(accent_rgb, wood_grain=wood, slide_rgb=slide_rgb, size=512, od_two_tone=(wid == "glock_17"),
-                            gunmetal=(wid in LONG_GUNS))
+                            gunmetal=(wid in LONG_GUNS), cold_steel=(wid in LONG_GUNS))
         png_bytes = write_png_rgba(TEXTURES_ITEM_DIR / f"{model_name}.png", atlas)
         export_model_bundle(wid, [model_name], specs, png_bytes, model_name, disp, write_bb=True, tex_size=512)
         if wid in LONG_GUNS:

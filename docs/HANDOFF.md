@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（腰射彈道「垂直封頂＋左右定點飄移」＋槍身 40% 跟隨；前一輪 Glock 插匣）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（M416 依多視角藍圖重做方塊模型＋512 冷鋼貼圖；前一輪腰射飄移彈道）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "61"`（本輪武器定義加 `spray` 參數、新資料元件 `spray_state`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）；本輪（腰射飄移，第 4 節）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）；本輪（M416 藍圖重做，第 4 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，376 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 M416 重做後重建）。固定驗證指令通過，376 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -23,18 +23,14 @@
   第一人稱姿勢跳變一律經 `WeightSlew` 限速（開火後座、腰射脈衝、空中慣性除外）。
 
 ## 3. 協作方式（省 token）
-- 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。
-- 音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
+- 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
-- 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。
-- 切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
-- 未實機看過：開鏡抬手臂 `ProceduralBlendLayer.ADS_*_ARM_*`（`V053`）；開火滑套 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`（`ea75fca`、`V074`，兩邊同改後重烘）；
-  重量限速 `client/anim/WeightSlew`（`3ed947d`、`V075`；槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s，開火後座等不限）。
+- 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
+- 未實機看過：開鏡抬手臂 `ProceduralBlendLayer.ADS_*_ARM_*`（`V053`）；開火滑套 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`（`ea75fca`、`V074`，兩邊同改後重烘）；重量限速 `client/anim/WeightSlew`（`3ed947d`、`V075`；槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s，開火後座等不限）。
 
 ### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`c4085ee`、`V076*`、`V078`、`V079`；**未進遊戲看過**）
-- 「按住開鏡」（右鍵）／「點一下開鏡」（預設未綁定）互斥：`ClientGunInput.enforceAdsKeyExclusivity`、`gun/AdsInputState`。
-- 26.3 視窗後端是 SDL3：`client/BorderlessWindowEnforcer`＋`mixin/WindowFullscreenMixin`；高度 +1 防閃爍；開發測試加 `-Dprovinggrounds.windowed=true`。**待確認載入畫面是否還閃**。
+- 「按住開鏡」（右鍵）／「點一下開鏡」（預設未綁定）互斥：`ClientGunInput.enforceAdsKeyExclusivity`、`gun/AdsInputState`。26.3 視窗後端是 SDL3：`client/BorderlessWindowEnforcer`＋`mixin/WindowFullscreenMixin`；高度 +1 防閃爍；開發測試加 `-Dprovinggrounds.windowed=true`。**待確認載入畫面是否還閃**。
 
 ### 瞄具去鏡片玻璃＋開鏡分級視覺（`b05d3f1`、`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
 - 模型（`generate_gun_models.py`，重烘所有槍械資產）：瞄具刪掉 `lens` 面片、atlas (2,2) 透明；4x／8x 筒身 `hollow()` 通透；瞄準點 `emissive=True` → `light_emission: 15`。
@@ -42,7 +38,15 @@
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
 
-### 腰射彈道：垂直封頂＋左右不定時飄移到定點（本輪、`V088`；**只過建置與單元測試，未進遊戲看過**）
+### M416 依藍圖重做模型＋冷鋼貼圖（本輪；**只過建置與單元測試，未進遊戲看過**）
+- `generate_gun_models.py` 的 `build_m416` 重寫（71 → 144 元件）：A2 鳥籠消焰器三面開槽、兩段式槍管、HK 護木上下各 4 個長條散熱孔＋左右側導軌齒（各 10）、頂導軌齒延伸到上機匣（15 齒）、
+  QD 背帶座、護木／上機匣接縫、拋殼窗框、輔助推進器蓋、拉機柄左卡榫、喇叭口彈匣井、前後分解銷、快慢機撥桿＋紅標、加大護弓後柱、彈匣縱肋（上下段）、握把指槽與背條、
+  城堡螺帽缺口、槍托斜鼻、22.5° 斜楔＋5 道斜肋、QD 座、加長底板＋側面 X 桁架。前準星螺絲、後照門鼓輪併入 `M416_SIGHT_PARTS`（照門放平模型沒變）。
+- **錨點與 sockets 完全沒變**：六錨點零件與 magwell／charging_handle／bolt_catch／guard_bottom／前準星／後照門／彈匣上下段包圍盒照舊，重跑後 `m416.json`、動畫 JSON 位元組相同，開鏡眼點、骨骼樞紐、配件掛載不變。
+- 貼圖：`build_atlas(cold_steel=True)` 只給長槍（配件與 Glock 貼圖不變）：上機匣（slide）與下機匣／護木（receiver）同一套算式只差 12 階明度，全解析度髮絲紋＋不定長細刮痕、上緣 1～2 px 銳利高光、側緣亮線、下緣 AO；導軌齒頂亮稜、槍管雙高光同步改。彈匣本體改用冷鋼 slide 格。
+- 元件上限 80 → 180（`main()` 與 `V083` 測試同步）。
+
+### 腰射彈道：垂直封頂＋左右不定時飄移到定點（`ccaaebe`、`V088`；**只過建置與單元測試，未進遊戲看過**）
 - 狀態機 `gun/SprayPattern`（雙端共用純數學）：每發 +`pitch_per_shot` 到 `max_vertical_pitch` 封頂；水平以 `horizontal_drift_speed` 飄到 ±`max_horizontal_yaw` 定點後鉗制停留，
   停留時間在 `sway_switch_window_ms` 區間內（seed＋換向次數的 splitmix 決定性亂數），時間到才換向；停火超過射速間隔後依 `recovery_time_ms` smoothstep 回正，完全回正後新一串重抽方向。首發不偏。
 - 參數在武器 JSON `ballistics_profile.spray`（缺省依類別 `SprayPattern.Profile.defaultsFor`）：M416 6.5°／1.15°／±3.8°／240～460ms／18°/s／340ms；Glock 3.2°／0.95°／±1.6°／200～380ms／14°/s／220ms。
@@ -70,10 +74,7 @@
 - 第三人稱：`TacticalThirdPersonPose` 長槍握姿表（RIFLE_*）、副手前探 3.4 px、開鏡頭往槍托側傾、長槍換彈手勢；`HumanoidArmsMixin` 依槍種（非手槍）切換。角度是估計值。
 - 手臂姿勢、眼距、衝刺抱槍角度全是讀碼估算，**一定要實機看**；要調只改 `generate_gun_models.py` 的 `LongGunRig`／`LG_*` 後重跑產生器。
 
-### 批次 B：配件寫實模型與命名（`4a2530a`、`V085`；**未進遊戲看過**）
-- 配件改名（只改語系）、5 款瞄具無玻璃自發光準心、配件圖示 512 貼圖、M416 照門依 `mounted_scope` 放平、彈匣 `MAG_KNEE` 前彎；細節見 `HANDOFF_FULL_2026-12-09.md`。
-
-### 批次 A（`025c58d`）／M416 第 1 批（`d96f6fd`）：細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
+### 批次 B（`4a2530a`）／批次 A（`025c58d`）／M416 第 1 批（`d96f6fd`）：細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
 
 ## 5. 待修／待補（尚未處理）
 - 讀碼推斷：左手持槍時槍身倒角零件飄在照門上方；第三人稱槍口火光／拋殼是眼睛固定偏移；趴下沒換彈手勢、離地約 0.1 格（`PRONE_Y`）；身法中模型朝向牆面但伺服器部位判定用視角朝向。
@@ -136,6 +137,7 @@
 - [ ] M416（第 1 批）：創造「槍械」頁有 M416、圖示是整把步槍；全自動按住連射、切單發；10 種掛載配件位置正確不穿模；格洛克外觀與手感完全沒變。
 - [ ] M416（第 2 批）：腰射右手握把、槍托抵在右下肩窩、左手托護木不穿模；裝 RVG／AFG-2 左手在握把上、拆掉回護木；機瞄與 CompM4／EXPS3／2x／ACOG／PM II 開鏡準心在正中央、照門裝鏡放平；
   開火槍機往復＋5.56 彈殼；戰術／空倉換彈三段式插匣（碰外緣頓一下、滑正、推到底）、擴容彈匣跟著動、空倉拍卡榫放槍機；切槍拉機柄；走跑擺動與腳步同拍；第三人稱雙手持步槍、開鏡、開火、換彈。
+- [ ] M416 藍圖重做：手持／F5／物品欄圖示外觀接近藍圖（消焰器開槽、護木散熱孔與側齒、頂導軌齒、槍托斜楔與桁架）；冷鋼髮絲紋與稜邊高光看得出、上下機匣與護木同色階；裝瞄具不穿頂導軌齒、照門放平；握把／左手／彈匣換彈位置與重做前相同。
 - [ ] 創造分類分頁：六個分頁名稱與圖示正確、順序為槍械→配件→彈藥→醫療→戰術→管理；每把槍與每個配件都在、看不到傘衣模型、沒有物品重複或消失。
 - [ ] 創造「物品欄」分頁：點特殊物品欄時讓滑鼠動一下也放得進；可取出、替換；重登後還在。
 - [ ] 創造清單／搜尋分頁：按住掃快捷欄再移進清單區一起刪；沒移進去不多刪；Shift 掃過會清掉、防具不受影響。
