@@ -19,7 +19,7 @@ public final class AttachmentModelIndex {
     public static final List<String> ORDER = List.of(
         "angled_grip", "compensator", "compm4", "drum_mag", "extended_mag", "holo", "laser_sight",
         "lightweight_stock", "pistol_extended_mag", "pistol_suppressor", "precision_mag", "red_dot",
-        "scope_2x", "scope_4x", "scope_8x", "suppressor", "tactical_stock", "vertical_grip"
+        "scope_2x", "scope_4x", "scope_6x", "scope_8x", "suppressor", "tactical_stock", "vertical_grip"
     );
 
     /** Glock 17 沿用 v0.52 的掛載模型檔名（手槍件對應到同一組 Glock 模型）。 */
@@ -48,6 +48,7 @@ public final class AttachmentModelIndex {
             case "scope_8x" -> 4.0f;
             case "compm4" -> 5.0f;      // 全尺寸紅點（長槍）
             case "holo" -> 6.0f;        // 全息（長槍）
+            case "scope_6x" -> 7.0f;    // 6 倍光學（長槍、連狙；瞄具批次 1 新增，接在最後避免舊值位移）
             default -> 0.0f;
         };
     }

@@ -30,6 +30,7 @@ class V085AttachmentModelsAndNamesTest {
             Map.entry("red_dot", "RMR 微型紅點瞄準鏡"), Map.entry("compm4", "CompM4 內紅點瞄準鏡"),
             Map.entry("holo", "EXPS3 全息瞄準鏡"), Map.entry("scope_2x", "2 倍稜鏡瞄準鏡"),
             Map.entry("scope_4x", "ACOG 4 倍光學瞄準鏡"), Map.entry("scope_8x", "PM II 8 倍狙擊瞄準鏡"),
+            Map.entry("scope_6x", "6 倍光學瞄準鏡"),
             Map.entry("pistol_suppressor", "Osprey 9mm 消音器"), Map.entry("suppressor", "SOCOM556 戰術消音器"),
             Map.entry("compensator", "SFMB 槍口制退器"), Map.entry("vertical_grip", "RVG 戰術垂直握把"),
             Map.entry("angled_grip", "AFG-2 戰術斜角握把"), Map.entry("laser_sight", "PEQ-15 雷射指示器"),
@@ -56,7 +57,7 @@ class V085AttachmentModelsAndNamesTest {
 
     @Test
     void fiveOpticsHaveGlowingReticleAndNoGlass() throws IOException {
-        for (String id : List.of("red_dot", "compm4", "holo", "scope_4x", "scope_8x", "scope_2x")) {
+        for (String id : List.of("red_dot", "compm4", "holo", "scope_4x", "scope_6x", "scope_8x", "scope_2x")) {
             JsonObject model = json(ASSETS.resolve("models/item/pg_att_" + id + ".json"));
             int glow = 0;
             for (JsonElement el : model.getAsJsonArray("elements")) {
@@ -69,10 +70,11 @@ class V085AttachmentModelsAndNamesTest {
         // ACOG 紅色 V 形刻度、PM II 密位十字：自發光件較多
         assertTrue(countGlow("scope_4x") >= 5, "ACOG V 形＋測距刻度");
         assertTrue(countGlow("scope_8x") >= 9, "PM II 密位十字＋密位點");
+        assertTrue(countGlow("scope_6x") >= 5, "6 倍細十字＋紅色中心點");
         String py = Files.readString(Path.of("scripts/generate_gun_models.py"));
         assertTrue(py.contains("size=512, gunmetal=True"), "配件貼圖走 512 冷鋼材質");
         // 4x、8x 開鏡周邊模糊（FOV 倍率 ≤ 0.75 才會啟用）
-        for (String id : List.of("scope_4x", "scope_8x")) {
+        for (String id : List.of("scope_4x", "scope_6x", "scope_8x")) {
             AttachmentDefinition a = GunDefinitionRegistry.parseAttachmentJson(id,
                 json(Path.of("src/main/resources/data/provinggrounds/attachments/" + id + ".json")));
             assertTrue(a.adsFovMultiplier() <= 0.75, id);
@@ -99,7 +101,7 @@ class V085AttachmentModelsAndNamesTest {
         JsonObject first = sights.getAsJsonArray("entries").get(0).getAsJsonObject();
         assertEquals(0.5f, first.get("threshold").getAsFloat(), 1e-4f);
         assertEquals("provinggrounds:item/m416_sights_folded", first.getAsJsonObject("model").get("model").getAsString());
-        for (String aid : List.of("compm4", "holo", "scope_2x", "scope_4x", "scope_8x")) {
+        for (String aid : List.of("compm4", "holo", "scope_2x", "scope_4x", "scope_6x", "scope_8x")) {
             assertTrue(AttachmentModelIndex.mountedScope(aid) >= 1.0f, aid + " 會讓照門放平");
         }
         // 放平的照門比豎起的矮

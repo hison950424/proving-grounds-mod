@@ -89,12 +89,12 @@
     "optic_eye_offsets": {
       "red_dot": [
         0.0,
-        0.0368,
+        0.0339,
         -0.025
       ]
     },
     "optic_viewmodel_fov": {
-      "red_dot": 0.2986
+      "red_dot": 0.3295
     }
   },
   "animation_profile": {

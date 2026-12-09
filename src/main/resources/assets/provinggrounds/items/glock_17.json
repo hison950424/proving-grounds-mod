@@ -67,6 +67,13 @@
                     "type": "minecraft:model",
                     "model": "provinggrounds:item/pg_mounted_m416_holo"
                   }
+                },
+                {
+                  "threshold": 6.5,
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "provinggrounds:item/pg_mounted_m416_scope_6x"
+                  }
                 }
               ],
               "fallback": {

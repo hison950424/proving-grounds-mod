@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-10（M416 專屬開火／消音／換彈音效；前一輪開鏡視野修正與開鏡後座）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-10（瞄具批次 1：依藍圖重製 6 款瞄具模型＋新增 6 倍鏡；前一輪 M416 專屬音效）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "62"`（62 是 sockets 加 `optic_viewmodel_fov`，音效改動不動協定；61 是 `spray`／`spray_state`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`（M416 音效初版）；本輪（M416 第 3 批依規格校正，第 6 節）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`（M416 音效初版）、`ba0ed76`（M416 第 3 批音效）；本輪（瞄具批次 1，第 4 節第一項）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 M416 音效後重建）。固定驗證指令通過，382 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 瞄具批次 1 後重建）。固定驗證指令通過，385 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -26,29 +26,31 @@
 - 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
+### 瞄具批次 1：藍圖重製＋6 倍鏡（`V090`；**只過建置與測試＋離線線框預覽，未進遊戲看過**）
+- 產生器新工具：`ocyl`（4 塊＝實心正八角柱：旋鈕／調節塔）、`octube`（8 片壁＝中空八角鏡筒，通透孔內切半徑 b）、`sqtube`（方箱＋45° 倒角稜）、`turret`、`_scope_rings`、`_cantilever_base`。
+- RMR（`RMR_WIN` 1.39:1、壁厚 0.14；Glock 掛載版壁厚 0.09、視窗 1.44:1，`GLOCK_RMR_DOT` y 11.30）、EXPS3（後段 2.76×1.95、前緣內框 1.38:1，雙層護罩＋裝甲＋右側電池倉＋後面板），準心高度不變（9.975）。
+- 2x／ACOG／6x／PM II 全改多段八角鏡筒＋分件調節塔＋底座；光軸 `SCOPE{2,4,6,8}_CY`＝8.90／8.75／9.00／8.60。視窗變大，`optic_viewmodel_fov` 由產生器重算（2x 0.22、4x 0.23、6x 0.15、8x 0.13、EXPS3 0.44）。
+- `ads_clear_tan`：斜放零件改用投影凸包算遮擋（原外框矩形會大幅高估；CompM4 數值不變）。
+- 6 倍鏡 `scope_6x`：`attachments/scope_6x.json`（FOV 0.32 → 自動走外圍模糊＋十字分劃，AR／DMR／SR）、M416 白名單、`AttachmentModelIndex`（ORDER 插入、mounted_scope＝7）、語系、組合模型門檻 6.5。創造「配件」分頁自動列出。**沒加進戰利品表／空投／商店**。
+- 貼圖：瞄具配件改 `cold_steel`（slide (74,78,85) 消光深槍灰），`serr` 格在冷鋼模式畫成滾花＋白色刻度環（長槍本體不用這格）；掛載在 M416 上的瞄具用 M416 貼圖（同算式）。
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
-- 未實機看過：開鏡抬手臂 `ProceduralBlendLayer.ADS_*_ARM_*`（`V053`）；開火滑套 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`（`ea75fca`、`V074`，兩邊同改後重烘）；重量限速 `client/anim/WeightSlew`（`3ed947d`、`V075`；槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s，開火後座等不限）。
+- 未實機看過：開鏡抬手臂（`V053`）、開火滑套 `slideBlowback`（`V074`，產生器與 Java 同改）、重量限速 `client/anim/WeightSlew`（`V075`）。
 
 ### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`c4085ee`、`V076*`、`V078`、`V079`；**未進遊戲看過**）
 - 「按住開鏡」（右鍵）／「點一下開鏡」（預設未綁定）互斥：`ClientGunInput.enforceAdsKeyExclusivity`、`gun/AdsInputState`。26.3 視窗後端是 SDL3：`client/BorderlessWindowEnforcer`＋`mixin/WindowFullscreenMixin`；高度 +1 防閃爍；開發測試加 `-Dprovinggrounds.windowed=true`。**待確認載入畫面是否還閃**。
 
 ### 瞄具去鏡片玻璃＋開鏡分級視覺（`b05d3f1`、`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
 - 模型（`generate_gun_models.py`，重烘所有槍械資產）：瞄具刪掉 `lens` 面片、atlas (2,2) 透明；4x／8x 筒身 `hollow()` 通透；瞄準點 `emissive=True` → `light_emission: 15`。
-- 分級（純邏輯 `gun/AdsOpticTier`）：FOV 倍率 > 0.75 只縮放；≤ 0.75（2x、4x、8x）開鏡進度 > 0.85 後淡入 `post_effect/ads_blur_{1,2,3}.json`＋`shaders/post/ads_peripheral_blur.fsh`（周邊高斯＋暗角，圓環內不變），
-  由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
-- HUD：高倍鏡改畫細暗圓環（2x 紅點、4x 以上十字刻痕）；客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開）。
+- 分級（純邏輯 `gun/AdsOpticTier`）：FOV 倍率 > 0.75 只縮放；≤ 0.75（2x 以上）開鏡進度 > 0.85 後淡入 `post_effect/ads_blur_{1,2,3}.json`＋`shaders/post/ads_peripheral_blur.fsh`，由 `mixin/GameRendererAdsBlurMixin` 加入；設定 `[hud] ads_peripheral_blur_v1`。
 
 ### 開鏡視野修正＋開鏡零散布＋開鏡鏡頭後座（`0bf911f`、`3cac604`；**只過建置與 376 項測試，未進遊戲看過**）
-- 成因（讀碼＋`ads_clear_tan` 幾何計算）：CompM4 前後環是實心方塊把視線整個擋住；EXPS3 後方按鍵座高過準心擋住視窗下半；倍鏡視窗只佔畫面半高 15～36%，遠小於 HUD 圓環（67%）；Glock RMR 眼點仍用機瞄、紅點偏上且下緣被底座擋。
-- 模型（`generate_gun_models.py`，已重跑）：CompM4 改中空環＋薄壁（`COMPM4_BORE`）；EXPS3 視窗墊高到電池盒之上（`HOLO_RETICLE_Y`）；2x／4x／8x 管壁減薄、物鏡端開口逐段放大、2x 屈光度環移出視窗；長槍瞄具墊高 `LG_OPTIC_RISER`（加 riser 方塊）；Glock RMR 墊高 0.6、視窗加大（`GLOCK_RMR_DOT`），新增 `optic_eye_offsets.red_dot`。1 倍瞄具眼距 0.20／0.22 → 0.13。
+- 模型：CompM4 中空環（`COMPM4_BORE`）、長槍瞄具墊高 `LG_OPTIC_RISER`、Glock RMR 墊高 0.6＋`optic_eye_offsets.red_dot`；1 倍瞄具眼距 0.13（其餘瞄具已被批次 1 取代）。
 - 開鏡槍身 FOV：sockets 新欄位 `optic_viewmodel_fov`（產生器依視窗大小解算：1 倍視窗半徑＝畫面半高 24%、倍鏡 70%、手槍 RMR 13%，且斷言槍身前段遮擋角 ≥ 視窗 1.2 倍）；`mixin/CameraHudFovMixin` 標記 `calculateHudFov`，`ClientGunHudAndAds.onComputeFov` 只對手持物 FOV 套用（世界縮放不變）。已知小問題：手持物 FOV ≠ 世界 FOV 時，拋殼／曳光的世界座標與畫面槍口會略錯開。
-- 彈道：伺服器 `PgWeaponFireService` 開鏡單發彈散布＝0（霰彈保留），沿視角正中央；開火封包 yaw 改用 `getYRot()`。
-- 開鏡後座 `gun/AdsRecoil`（取代 `AdsClimb`，舊類別保留未用）：每發 `recoil_pitch`×姿勢直接加到玩家視角、無上限（±90°）、停火不回正；水平用 `SprayPattern` 同一狀態機、幅度與速度 60%，只在連射窗口推進；開鏡鏡頭微震只留橫滾。腰射規則不變。
+- 彈道：開鏡單發彈散布＝0（霰彈保留）。開鏡後座 `gun/AdsRecoil`（取代 `AdsClimb`，舊類別保留未用）：每發 `recoil_pitch`×姿勢直接加到玩家視角、無上限（±90°）、停火不回正；水平用 `SprayPattern` 同一狀態機、幅度與速度 60%，只在連射窗口推進；開鏡鏡頭微震只留橫滾。腰射規則不變。
 - 開鏡開火槍身／滑套後座：`ClientGunAnim.adsFireTimeScale` 把 fire 軌道與疊加回正壓進 85% 射速間隔（開鏡進度 0.4～0.9 內插，腰射原節奏），每發在下一發前回到畫面正中央。
 
 ### M416 依藍圖重做模型＋冷鋼貼圖（`37605d6`；**只過建置與單元測試，未進遊戲看過**）
 - `build_m416` 重寫（71 → 144 元件，消焰器開槽、護木散熱孔與側齒、頂導軌齒、槍托斜楔與桁架等；元件上限 180，`V083`）；**錨點與 sockets 完全沒變**（`m416.json`、動畫 JSON 位元組相同）。
-- 貼圖 `build_atlas(cold_steel=True)` 只給長槍：上下機匣同算式差 12 階明度、髮絲紋＋細刮痕、稜邊高光、下緣 AO；彈匣本體用冷鋼 slide 格。細節見 git 記錄。
 
 ### 腰射彈道：垂直封頂＋左右不定時飄移到定點（`ccaaebe`、`V088`；**只過建置與單元測試，未進遊戲看過**）
 - 狀態機 `gun/SprayPattern`（雙端共用純數學）：每發 +`pitch_per_shot` 到 `max_vertical_pitch` 封頂；水平以 `horizontal_drift_speed` 飄到 ±`max_horizontal_yaw` 定點後鉗制停留，
@@ -56,20 +58,17 @@
 - 參數在武器 JSON `ballistics_profile.spray`（缺省依類別 `SprayPattern.Profile.defaultsFor`）：M416 6.5°／1.15°／±3.8°／240～460ms／18°/s／340ms；Glock 3.2°／0.95°／±1.6°／200～380ms／14°/s／220ms。
 - 伺服器權威：`PgWeaponFireService.tryFire` 腰射時把整條槍管線繞眼睛轉（`SprayPattern.rotateInView`），狀態存物品資料元件 `spray_state`（同步給客戶端）。開鏡與 AI 不套用。
   連射（間隔 ≤ 射速間隔＋1 刻）一律用標稱間隔推進，所以客戶端 `client/anim/SprayView` 在扣扳機當下用同一狀態機預測；停火 450ms 後改採伺服器狀態校正（高延遲抖動時槍身可能小幅修正）。
-- 第一人稱：只跟隨 40%（`SprayPattern.VISUAL_SCALE`）＋側傾＝槍身偏角 × 0.35（繞槍管軸），整把槍連雙手繞相機原點轉，滑套等子骨骼沿偏轉槍軸；
-  角度變化受 `WeightSlew.GUN_MAX_DEG_PER_SEC` 限速；開鏡／換彈／收槍權重 0 阻尼回正。`HipfireInstability` 的單發震動照常疊加，「實際偏移」比對改用飄移後方向。只做 Bedrock 管線（Glock、M416）。
-- 準心位置沒動（仍在畫面中央）；全距離傷害、模型、音效、開鏡按鍵都沒動。
+- 第一人稱只跟隨 40%＋側傾 × 0.35，受 `WeightSlew` 限速；開鏡／換彈／收槍阻尼回正。只做 Bedrock 管線（Glock、M416）。
 
 ### M416 第 2 批：長槍第一／三人稱專用動畫（`167a06d`、`V086`；**只過建置與單元測試，未進遊戲看過**）
 - 產生器新增 `LongGunRig`／`export_long_gun_fp`：輸出 `geo/m416.geo.json`＋`animations/m416.animation.json`，M416 改走 Bedrock 管線（不再是備援姿勢）。
   骨骼：標準手槍階層＋`sights_up`／`sights_folded`（Java 依 `mounted_scope` 隱藏另一組，同物品組合模型）、`slide`＝拋殼窗亮面槍機（行程 1.2 px）、`charging_handle`、可傾斜 `magazine`（樞軸在彈匣井口）。
-- 軌道：idle／walk／sprint（長度與落地時間同 Glock，`GaitPhase` 依 walkDist 與腳步聲同拍、下半圓弧擺動）、equip（拉機柄上膛）、raise、holster_fast、fire／fire_last（槍機 58ms 往復、頂肩後座）、
-  reload_tactical 2.2 秒／reload_empty 2.8 秒、unload／unload_mag、inspect、melee（槍托）、`support_vertical_grip`／`support_angled_grip`（前握把左手握姿）。
+- 軌道：idle／walk／sprint／equip／raise／holster_fast／fire／fire_last／reload_tactical 2.2 秒／reload_empty 2.8 秒／unload／inspect／melee／前握把握姿。
 - 三段式插匣：新匣帶 14° 前傾＋側偏上來 → 進度 0.50（空倉 0.526）碰彈匣井外緣、45ms 頓點並把槍身＋右手撞偏一下 → 沿斜角回中心軸 → 0.64 推到底；空倉 0.858 左手掌拍槍機卡榫放槍機。時間比例同 `ReloadTimeline`（換彈音效與鏡頭震動沿用）。
 - 開鏡：`sockets.optic_eye_offsets`（每個瞄具的眼點，準心中心解算到螢幕正中央；機瞄 `ads_eye_offset` 也改幾何解算），`WeaponSockets.adsEyeOffsetFor`。長槍開鏡槍身離眼約 0.36 m（機瞄後端 0.16 m）。
 - 手臂姿勢、眼距、衝刺抱槍角度全是讀碼估算，**一定要實機看**；要調只改 `generate_gun_models.py` 的 `LongGunRig`／`LG_*` 後重跑產生器。
 
-### Glock 插匣（`e9e3e4c`）／批次 B（`4a2530a`）／批次 A（`025c58d`）／M416 第 1 批（`d96f6fd`）：細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
+- 舊批次（Glock 插匣、批次 A／B、M416 第 1 批）細節見 `HANDOFF_FULL_2026-12-09.md`；新長槍：加 `build_xxx()`、放進 `LONG_GUNS`／`WEAPONS`／`WEAPON_ID_DISPATCH`，Java `WeaponIdProperty` 給值。
 
 ## 5. 待修／待補（尚未處理）
 - 讀碼推斷：左手持槍時槍身倒角零件飄在照門上方；第三人稱槍口火光／拋殼是眼睛固定偏移；趴下沒換彈手勢、離地約 0.1 格（`PRONE_Y`）；身法中模型朝向牆面但伺服器部位判定用視角朝向。
@@ -103,7 +102,8 @@
 - [ ] 腰射持槍靠中央：不擋準心、前臂後端無破口（左右手、寬／細皮膚、超寬螢幕、衝刺、各配件）。
 - [ ] 腰射打牆（5／10／20 格）：首發貼近中心；快速連點時四面散開且逐漸變寬、有上限、停約 1 秒後恢復；視角不爬升。
 - [ ] 開鏡打牆：首發正中準心；連射視角一直往上、左右不定時飄到定點停一下再換邊（約腰射 6 成）、停火不回正、下壓可抵銷；準心始終對落點。
-- [ ] 開鏡視野（RMR／CompM4／EXPS3／2x／ACOG／PM II）：視窗不再全黑、下緣不被槍身擋、紅點／準心在視窗與螢幕正中央；倍鏡視窗與 HUD 圓環大致對齊；開鏡過程槍身放大不突兀。
+- [ ] 瞄具批次 1：6 款外觀接近藍圖（寬扁薄框、八角多段鏡筒、滾花刻度鈕、雙鏡環）；6 倍鏡在創造配件頁、能裝 M416、開鏡有外圍模糊與十字；視窗沒被底座或環擋。
+- [ ] 開鏡視野（RMR／CompM4／EXPS3／2x／ACOG／6x／PM II）：視窗不再全黑、下緣不被槍身擋、紅點／準心在視窗與螢幕正中央；倍鏡視窗與 HUD 圓環大致對齊；開鏡過程槍身放大不突兀。
 - [ ] 抬槍中不能開鏡開火；半自動一按一發；各姿勢與多人連線彈著點合理。
 - [ ] 身法手臂、舉槍手感；飛撲落地雙手沉出畫面再抬槍，收手中不能開火開鏡。
 - [ ] 快速連點、開鏡中換彈、換彈結束、衝刺中開槍：槍身不往回抽。

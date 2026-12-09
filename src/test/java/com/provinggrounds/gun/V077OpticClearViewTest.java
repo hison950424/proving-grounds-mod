@@ -24,7 +24,7 @@ public class V077OpticClearViewTest {
     /** 已移除的鏡片玻璃格 UV（模型裡不可再出現）。 */
     private static final double[] LENS_UV = {8.2, 8.2, 11.8, 11.8};
     private static final List<String> OPTIC_MODELS = List.of(
-        "pg_att_red_dot", "pg_att_scope_2x", "pg_att_scope_4x", "pg_att_scope_8x", "pg_mounted_red_dot", "pg_scope");
+        "pg_att_red_dot", "pg_att_scope_2x", "pg_att_scope_4x", "pg_att_scope_6x", "pg_att_scope_8x", "pg_mounted_red_dot", "pg_scope");
 
     private static JsonObject read(Path p) throws Exception {
         return JsonParser.parseString(Files.readString(p)).getAsJsonObject();
@@ -74,10 +74,13 @@ public class V077OpticClearViewTest {
     @Test
     void scopeTubesAreHollowSoTheViewIsUnobstructed() throws Exception {
         // 沿 z 軸看穿 4x／8x 筒身中心線時，不可有任何非自發光零件擋住
+        // 瞄具批次 1：各倍鏡光軸高度改為 SCOPE*_CY（八角鏡筒），RMR 視窗中心 8.175
         assertClearBore("pg_att_scope_4x", 8.0, 8.75);
-        assertClearBore("pg_att_scope_8x", 8.0, 8.35);
-        assertClearBore("pg_att_scope_2x", 8.0, 9.4);
-        assertClearBore("pg_att_red_dot", 8.0, 9.4);
+        assertClearBore("pg_att_scope_6x", 8.0, 9.0);
+        assertClearBore("pg_att_scope_8x", 8.0, 8.6);
+        assertClearBore("pg_att_scope_2x", 8.0, 8.9);
+        assertClearBore("pg_att_red_dot", 8.0, 8.175);
+        assertClearBore("pg_att_holo", 8.0, 9.975);
     }
 
     private static void assertClearBore(String name, double x, double y) throws Exception {
@@ -99,7 +102,7 @@ public class V077OpticClearViewTest {
             assertEquals(0, AdsOpticTier.peripheralBlurLevel(f, 1.0f, true));
         }
         // 2x 0.68、4x、8x 0.24：到位才模糊
-        for (double f : new double[]{0.68, 0.45, 0.24}) {
+        for (double f : new double[]{0.68, 0.45, 0.32, 0.24}) {
             assertTrue(AdsOpticTier.isHighPower(f));
             assertEquals(0, AdsOpticTier.peripheralBlurLevel(f, 0.5f, true), "還沒開鏡到位不模糊");
             assertEquals(0, AdsOpticTier.peripheralBlurLevel(f, 0.85f, true));

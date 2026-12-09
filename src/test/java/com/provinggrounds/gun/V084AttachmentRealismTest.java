@@ -57,7 +57,7 @@ class V084AttachmentRealismTest {
     @Test
     void rifleTakesFullSizeParts() throws IOException {
         WeaponDefinition m = weapon("m416");
-        assertEquals(Set.of("compm4", "holo", "scope_2x", "scope_4x", "scope_8x"),
+        assertEquals(Set.of("compm4", "holo", "scope_2x", "scope_4x", "scope_6x", "scope_8x"),
             Set.copyOf(m.allowedAttachments().get(AttachmentSlot.SCOPE)));
         assertFalse(m.allowedAttachments().get(AttachmentSlot.SCOPE).contains("red_dot"), "RMR 不上長槍");
         assertEquals(Set.of("vertical_grip", "angled_grip", "laser_sight"), Set.copyOf(m.allowedAttachments().get(AttachmentSlot.GRIP)));
@@ -82,7 +82,7 @@ class V084AttachmentRealismTest {
         // 配件本身的類別限制
         assertFalse(atts.get("vertical_grip").fitsCategory(WeaponCategory.PISTOL));
         assertFalse(atts.get("angled_grip").fitsCategory(WeaponCategory.PISTOL));
-        for (String scope : List.of("scope_2x", "scope_4x", "scope_8x", "compm4", "holo")) {
+        for (String scope : List.of("scope_2x", "scope_4x", "scope_6x", "scope_8x", "compm4", "holo")) {
             assertFalse(atts.get(scope).fitsCategory(WeaponCategory.PISTOL), scope + " 不可上手槍");
         }
         assertFalse(atts.get("red_dot").fitsCategory(WeaponCategory.AR));
