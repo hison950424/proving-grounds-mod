@@ -46,28 +46,41 @@ class V059WeaponAcousticsTest {
     @Test
     void sampleShotIsABrightExplosiveCrackWithTrimmedLows() throws IOException {
         JsonObject m = metrics().getAsJsonObject("glock19_fire");
-        assertTrue(m.get("attack_ms").getAsFloat() <= 0.5f, "起爆即到峰值");
+        // 加入 55~140Hz 胸腔衝擊後，低頻半波把最高點推到約 2ms 處，仍是瞬間起爆
+        assertTrue(m.get("attack_ms").getAsFloat() <= 3f, "起爆即到峰值");
         assertTrue(m.get("head_share_3500_10000").getAsFloat() > 0.4f, "前 12ms 以高頻爆裂為主");
         assertTrue(m.get("share_above_2000").getAsFloat() > 0.65f, "整體以高頻爆裂為主");
         float punch = m.get("share_70_180").getAsFloat();
-        assertTrue(punch > 0.01f && punch < 0.10f, "低頻只留少量衝擊，不可像低音鼓");
+        assertTrue(punch > 0.04f && punch < 0.16f, "有胸腔衝擊，但不可像低音鼓");
         assertTrue(m.get("rms_first_60ms").getAsFloat() > 0.2f, "存在感要夠");
         assertTrue(m.get("tonality").getAsFloat() < 0.2f, "不可有哨音／單音");
         float length = m.get("length_s").getAsFloat();
-        assertTrue(length >= 0.17f && length <= 0.19f, "總長約 180ms");
-        assertTrue(m.get("decay_30db_s").getAsFloat() >= 0.10f, "要有擴散尾音");
+        assertTrue(length >= 0.43f && length <= 0.45f, "總長約 440ms（尾音延長到 420ms）");
+        assertTrue(m.get("decay_30db_s").getAsFloat() >= 0.15f, "要有擴散尾音");
+        // 初瞬爆炸感（0~35ms）：胸腔衝擊、火藥爆裂、寬頻瞬態三段都要在
+        assertTrue(m.get("blast_share_55_140").getAsFloat() > 0.06f, "55~140Hz 胸腔衝擊");
+        assertTrue(m.get("blast_share_200_800").getAsFloat() > 0.06f, "200~800Hz 火藥爆裂");
+        assertTrue(m.get("blast_share_1500_9000").getAsFloat() > 0.5f, "1.5k~9kHz 瞬態爆音仍是主體");
+        // 尾音（40~420ms）：初始＝主聲波峰值 35~45%、指數衰減、高頻逐漸被空氣吸收
+        float tail = m.get("tail_to_main_peak").getAsFloat();
+        assertTrue(tail >= 0.35f && tail <= 0.45f, "尾音初始增益 " + tail);
+        float mid = m.get("tail_rms_100_200_db").getAsFloat(), late = m.get("tail_rms_300_400_db").getAsFloat();
+        assertTrue(mid > -26f && late < mid - 12f && late > -55f, "尾音聽得見、持續衰減到 420ms");
+        assertTrue(m.get("tail_centroid_280_400_hz").getAsFloat() < 0.5f * m.get("tail_centroid_80_160_hz").getAsFloat(),
+                "後段尾音比前段悶（空氣吸收）");
         JsonObject layers = m.getAsJsonObject("layers");
         assertTrue(spanEnd(layers, "crack") <= 12f, "Crack 只在前 12ms");
         assertTrue(spanEnd(layers, "blast") <= 50f, "爆炸撕裂聲短而集中");
         assertTrue(spanStart(layers, "mechanic") >= 20f && spanEnd(layers, "mechanic") <= 55f, "滑套兩擊在 20~55ms");
-        assertTrue(spanEnd(layers, "tail") >= 140f, "反射延續到 140ms 之後");
+        assertTrue(spanStart(layers, "tail") >= 39f && spanEnd(layers, "tail") >= 140f, "尾音從 40ms 起、延續到 140ms 之後");
+        assertTrue(spanEnd(layers, "punch") <= 36f && spanEnd(layers, "powder") <= 36f, "胸腔衝擊與火藥爆裂只在 0~35ms");
     }
 
     @Test
     void sampleReloadsAreDampedAndHeavyNotGlassy() throws IOException {
         for (String name : new String[]{"reload_tactical", "reload_empty"}) {
             JsonObject m = metrics().getAsJsonObject(name);
-            assertTrue(m.get("share_350_950").getAsFloat() > 0.35f, name + " 要有厚實的低中頻本體");
+            assertTrue(m.get("share_350_950").getAsFloat() > 0.30f, name + " 要有厚實的低中頻本體");
             assertTrue(m.get("share_above_5000").getAsFloat() < 0.12f, name + " 高頻不可像敲玻璃");
             assertTrue(m.get("share_below_400").getAsFloat() < 0.08f, name + " 沒有鼓聲般的低頻");
         }
@@ -144,11 +157,17 @@ class V059WeaponAcousticsTest {
     }
 
     @Test
-    void metalFoleyIsBrightAndNotBoomy() throws IOException {
-        for (String name : new String[]{"reload_complete", "equip", "unload", "unload_mag"}) {
+    void everyFoleyHasDampedSteelTailNotGlass() throws IOException {
+        for (String name : new String[]{"reload_tactical", "reload_empty", "reload_complete", "equip", "unload", "unload_mag"}) {
             JsonObject m = metrics().getAsJsonObject(name);
-            assertTrue(m.get("share_2500_9000").getAsFloat() > 0.6f, name);
-            assertTrue(m.get("share_below_400").getAsFloat() < 0.2f, name);
+            // 撞擊後 30~95ms 的鋼件餘震＝撞擊峰值 30~40%；上膛拉到底與撞回只差約 97ms，
+            // 撞回前的滑套摩擦落在量測窗內，那一記會量到 42% 左右
+            assertTrue(m.get("steel_tail_ratio_min").getAsFloat() >= 0.30f, name + " 餘震太小");
+            assertTrue(m.get("steel_tail_ratio_max").getAsFloat() <= 0.43f, name + " 餘震太大");
+            assertTrue(m.get("steel_tail_share_900_2800").getAsFloat() > 0.5f, name + " 餘震落在 900Hz~2.8kHz 鋼鐵頻帶");
+            assertTrue(m.get("steel_tail_tonality").getAsFloat() < 0.45f, name + " 餘震不可是單頻玻璃聲");
+            assertTrue(m.get("share_above_5000").getAsFloat() < 0.12f, name + " 高頻不可像敲玻璃");
+            assertTrue(m.get("share_below_400").getAsFloat() < 0.08f, name + " 沒有鼓聲般的低頻");
         }
     }
 

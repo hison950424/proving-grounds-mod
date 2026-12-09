@@ -376,7 +376,7 @@ def shot_metrics(x: list) -> dict:
 
 
 def layer_metrics(layers: dict) -> dict:
-    bands = {"punch": (70, 220), "crack": (2500, 12000), "blast": (2500, 8000), "body": (700, 3200), "mechanic": (2200, 10000), "tail": (500, 8000)}
+    bands = {"punch": (70, 220), "powder": (200, 800), "crack": (2500, 12000), "blast": (2500, 8000), "body": (700, 3200), "mechanic": (2200, 10000), "tail": (500, 8000)}
     return {name: {"span_ms": active_span_ms(x), "band_share": spectrum_share(x, *bands[name])}
             for name, x in layers.items()}
 
@@ -462,14 +462,22 @@ def dry_fire_mix(s: Synth) -> list:
     return buf
 
 
-# ---------------------------------------------------------------- 試聽樣本（只套用在 glock19_fire、reload_tactical、reload_empty）
-# 使用者確認前，其他變體與操作音沿用上面的舊配方；確認後再整套改用這裡。
+# ---------------------------------------------------------------- 試聽樣本（只套用在 glock19_fire 與全部 Foley 操作音）
+# glock19_fire_b／_c、pistol_fire、dry_fire 仍沿用上面的舊配方，使用者確認後再整套改用這裡。
 # 禁用事項（實機回報過的成因）：掃頻或調頻振盪器（啾啾雷射聲）、任何高頻孤立正弦脈衝（敲玻璃杯聲）、高 Q 帶通。
 SAMPLE_FIRE = "glock19_fire"
-SAMPLE_FOLEYS = ("reload_tactical", "reload_empty")
-SAMPLE_SHOT_S = 0.180
+SAMPLE_FOLEYS = tuple(FOLEY_CUES)
+SAMPLE_SHOT_S = 0.440                         # 主聲波＋延長到 420ms 的空氣尾音，再留 20ms 收乾
 SAMPLE_REAR_AT, SAMPLE_HOME_AT = 0.022, 0.045
-SAMPLE_SHOT_MIX = {"punch": 0.22, "crack": 1.00, "blast": 1.00, "body": 0.45, "mechanic": 0.60, "tail": 0.34}
+SAMPLE_BLAST_END = 0.035                      # 初瞬爆炸感（胸腔衝擊＋火藥爆裂）只活在 0~35ms
+SAMPLE_SHOT_MIX = {"punch": 0.55, "powder": 0.62, "crack": 1.00, "blast": 1.00, "body": 0.40, "mechanic": 0.60}
+SAMPLE_TAIL_START, SAMPLE_TAIL_END = 0.040, 0.420
+SAMPLE_TAIL_RATIO = 0.40                      # 尾音初始峰值＝主聲波峰值的 40%（規格 35%~45%）
+SAMPLE_TAIL_TAU = 0.095                       # 自然指數衰減：420ms 時約比尾音起點低 35dB
+SAMPLE_STEEL_RATIO = 0.35                     # 鋼件餘震（撞擊後 30~95ms）＝撞擊峰值的 35%（規格 30%~40%）
+SAMPLE_STEEL_START, SAMPLE_STEEL_END = 0.030, 0.095
+# 非諧波鋼鐵共振頻帶（彼此不成整數比；每帶約 ±15% 寬的低 Q 噪音，不是正弦）
+STEEL_BANDS = ((930.0, 1.00, 0.038), (1370.0, 0.85, 0.034), (1910.0, 0.70, 0.030), (2630.0, 0.55, 0.026))
 
 
 def hard_clip(x: list, drive: float) -> list:
@@ -487,6 +495,24 @@ def pink(s: Synth, n: int) -> list:
         b2 = 0.57000 * b2 + w * 1.0526913
         out.append(b0 + b1 + b2 + w * 0.1848)
     return out
+
+
+def gliding_lowpass(x: list, start_s: float, end_s: float, f0: float, f1: float) -> list:
+    """空氣吸收：截止頻率隨時間由 f0 等比滑到 f1 的兩極點低通（濾波器的參數在變，訊號本身沒有任何掃頻音）。"""
+    out = []
+    y1 = y2 = 0.0
+    span = max(1e-6, end_s - start_s)
+    for i, v in enumerate(x):
+        u = min(1.0, max(0.0, (i / SR - start_s) / span))
+        a = math.exp(-2.0 * math.pi * f0 * (f1 / f0) ** u / SR)
+        y1 = (1.0 - a) * v + a * y1
+        y2 = (1.0 - a) * y1 + a * y2
+        out.append(y2)
+    return out
+
+
+def peak_in(x: list, a: float, b: float) -> float:
+    return max((abs(v) for v in window(x, a, b)), default=0.0)
 
 
 def thud(s: Synth, lo: float, hi: float, attack_s: float, decay_s: float, order: int = 2) -> list:
@@ -517,25 +543,49 @@ def friction(s: Synth, buf: list, at: float, dur: float, gain: float, lo: float 
     place(buf, at, scrape(s, dur, lo, hi, 600.0), gain)
 
 
+def steel_ring(s: Synth, bright: float = 1.0) -> list:
+    """鋼件高阻尼微震尾音：四組非諧波頻帶（900Hz~2.8kHz）的限頻噪音，撞擊後約 8ms 才長起來
+    （撞擊本身蓋住前段），約 13ms 最大、之後各自以 26~38ms 的時間常數衰減；再疊兩下細微的二次機械回彈；
+    撞擊後 95ms 收乾。全部是噪音，沒有單一頻率可以「ㄎㄧㄣ」。"""
+    n = samples(SAMPLE_STEEL_END + 0.002)
+    out = [0.0] * n
+    for center, gain, tau in STEEL_BANDS:
+        f = center * bright
+        x = band(s.noise(n), f * 0.85, f * 1.15, 1)
+        env = [(1.0 - math.exp(-i / SR / 0.008)) * math.exp(-i / SR / tau) for i in range(n)]
+        place(out, 0.0, normalized(times(x, env)), gain)
+    for at, gain in ((0.024, 0.55), (0.052, 0.30)):          # 二次回彈：卡榫與彈簧再碰兩下
+        place(out, at, thud(s, 900.0 * bright, 2800.0 * bright, 0.0001, 0.0028, 1), gain)
+    fade = 0.012
+    out = [v * min(1.0, max(0.0, (SAMPLE_STEEL_END - i / SR) / fade)) for i, v in enumerate(out)]
+    return normalized(out)
+
+
 def sample_punch(s: Synth, n: int) -> list:
-    """低頻重擊：固定截止的低通噪音與單一壓力脈衝，沒有任何振盪器或滑音。"""
-    rumble = biquad(biquad(s.noise(n), "lowpass", 170.0), "lowpass", 170.0)
-    rumble = normalized(times(rumble, envelope(n, 0.0008, 0.028, 0.090, 0.025)))
+    """55~140Hz 胸腔衝擊：固定截止的限頻噪音與單一壓力脈衝，35ms 收掉；沒有任何振盪器或滑音。"""
+    rumble = band(s.noise(n), 55.0, 140.0, 2)
+    rumble = normalized(times(rumble, envelope(n, 0.0008, 0.012, SAMPLE_BLAST_END, 0.012)))
     pulse = [0.0] * n
     for i in range(min(n, samples(0.0045))):
         pulse[i] = math.sin(math.pi * i / samples(0.0045))          # 單一半波，不是週期訊號
-    pulse = normalized(biquad(biquad(pulse, "lowpass", 220.0), "highpass", 55.0))
-    return normalized(hard_clip([a + b for a, b in zip(rumble, pulse)], 1.6))
+    pulse = normalized(biquad(biquad(pulse, "lowpass", 140.0), "highpass", 55.0))
+    return normalized(hard_clip([a + 1.2 * b for a, b in zip(rumble, pulse)], 1.8))
+
+
+def sample_powder(s: Synth, n: int) -> list:
+    """200~800Hz 火藥爆裂：粉紅噪音硬削波，給第一瞬間「炸開」的厚度，35ms 收掉。"""
+    burst = times(band(pink(s, n), 200.0, 800.0, 2), envelope(n, 0.0003, 0.009, SAMPLE_BLAST_END, 0.010))
+    return normalized(band(hard_clip(burst, 3.0), 200.0, 800.0, 1))
 
 
 def sample_crack(s: Synth, n: int) -> list:
-    """「啪」：狄拉克脈衝＋白噪音突發，硬削波做出空氣撕裂感；只活在前 12ms。"""
-    burst = times(biquad(s.noise(n), "highpass", 1800.0), envelope(n, 0.00002, 0.0085, 0.012, 0.002))
+    """「啪」：狄拉克脈衝＋1.5k~9kHz 寬頻白噪音突發，硬削波做出空氣撕裂感；只活在前 12ms。"""
+    burst = times(biquad(s.noise(n), "highpass", 1500.0), envelope(n, 0.00002, 0.0085, 0.012, 0.002))
     burst = normalized(burst)
     for i, v in enumerate((3.0, -2.4, 1.2, -0.6)):
         burst[i] += v
     clipped = hard_clip(burst, 5.0)
-    return normalized(biquad(biquad(clipped, "highpass", 2500.0), "lowpass", 8500.0))
+    return normalized(biquad(biquad(clipped, "highpass", 1500.0), "lowpass", 9000.0))
 
 
 def sample_blast(s: Synth, n: int) -> list:
@@ -559,58 +609,79 @@ def sample_mechanic(s: Synth, n: int) -> list:
 
 
 def sample_tail(s: Synth, n: int, dry: list) -> list:
-    """戶外擴散：爆震本體的多次不等距反射（越晚越悶越小）＋稀薄的粉紅噪音空氣聲。"""
+    """子彈破空與地形擴散（40~420ms）：爆震本體的多次不等距反射＋稀薄的粉紅噪音空氣聲，
+    整體自然指數衰減，並以隨時間下滑的低通（6.5kHz → 700Hz）模擬空氣吸收高頻。"""
     out = [0.0] * n
-    taps = ((0.0137, 0.55, 5200.0), (0.0231, 0.46, 4200.0), (0.0367, 0.40, 3400.0), (0.0533, 0.33, 2700.0),
-            (0.0719, 0.27, 2200.0), (0.0971, 0.21, 1700.0), (0.1279, 0.16, 1300.0))
-    for delay, gain, cutoff in taps:
-        place(out, delay, biquad(dry, "lowpass", cutoff), gain)
-    air = times(band(pink(s, n), 300.0, 3500.0, 1), envelope(n, 0.010, 0.065))
-    out = [a + 0.35 * b for a, b in zip(normalized(out), normalized(air))]
-    fade = 0.025
-    return normalized([v * min(1.0, max(0.0, (SAMPLE_SHOT_S - i / SR) / fade)) for i, v in enumerate(out)])
+    taps = ((0.040, 1.00), (0.0527, 0.86), (0.0689, 0.74), (0.0893, 0.66), (0.1137, 0.55), (0.1441, 0.45),
+            (0.1789, 0.36), (0.2213, 0.27), (0.2689, 0.20), (0.3251, 0.14), (0.3797, 0.10))
+    for delay, gain in taps:
+        place(out, delay, dry, gain)
+    air = [0.0] * n
+    place(air, SAMPLE_TAIL_START, band(pink(s, n), 250.0, 6000.0, 1), 1.0)
+    out = [a + 0.55 * b for a, b in zip(normalized(out), normalized(air))]
+    env = []
+    for i in range(n):
+        t = i / SR - SAMPLE_TAIL_START
+        if t < 0.0:
+            env.append(0.0)
+            continue
+        fade = min(1.0, (SAMPLE_TAIL_END - SAMPLE_TAIL_START - t) / 0.020) if t > 0 else 0.0
+        env.append(min(1.0, t / 0.003) * math.exp(-t / SAMPLE_TAIL_TAU) * max(0.0, fade))
+    out = gliding_lowpass(times(out, env), SAMPLE_TAIL_START, SAMPLE_TAIL_END, 6500.0, 700.0)
+    return normalized(out)
 
 
 def sample_shot_layers(s: Synth) -> dict:
     n = samples(SAMPLE_SHOT_S)
     layers = {
         "punch": sample_punch(s, n),
+        "powder": sample_powder(s, n),
         "crack": sample_crack(s, n),
         "blast": sample_blast(s, n),
         "body": sample_body(s, n),
         "mechanic": sample_mechanic(s, n),
     }
     dry = [0.0] * n
-    for name in ("crack", "blast", "body"):
+    for name in ("crack", "blast", "body", "powder"):
         place(dry, 0.0, layers[name], SAMPLE_SHOT_MIX[name])
-    layers["tail"] = sample_tail(s, n, dry)
+    layers["tail"] = sample_tail(s, n, window(dry, 0.0, 0.060))
     return layers
 
 
-def sample_shot_master(layers: dict) -> list:
-    """低中頻先硬削波，爆裂聲之後才疊上去（避免被低頻壓扁），最後再硬削一次拉高密度。"""
+def sample_shot_master(layers: dict) -> tuple:
+    """主聲波：低中頻（胸腔衝擊＋火藥爆裂＋本體＋滑套）先硬削波，爆裂聲之後才疊上去（避免被低頻壓扁），
+    再硬削一次拉高密度。尾音在削波之後才依主聲波峰值的固定比例疊入，比例不會被削波吃掉。
+    回傳 (成品, 尾音實際佔主聲波峰值的比例)。"""
     high = ("crack", "blast")
-    low = hard_clip(mix({k: v for k, v in layers.items() if k not in high}, SAMPLE_SHOT_MIX), 1.6)
-    out = [0.6 * a + 1.5 * b + 1.2 * c for a, b, c in zip(low, layers["crack"], layers["blast"])]
-    return biquad(biquad(hard_clip(out, 2.4), "highpass", 90.0), "highpass", 45.0)   # 90Hz 高通收低頻量感
+    main_layers = {k: v for k, v in layers.items() if k not in high and k != "tail"}
+    low = hard_clip(mix(main_layers, SAMPLE_SHOT_MIX), 1.6)
+    out = [0.95 * a + 1.5 * b + 1.2 * c for a, b, c in zip(low, layers["crack"], layers["blast"])]
+    main = biquad(biquad(hard_clip(out, 2.4), "highpass", 45.0), "highpass", 45.0)
+    main_peak = max(abs(v) for v in main)
+    tail = [v * SAMPLE_TAIL_RATIO * main_peak for v in layers["tail"]]
+    return [a + b for a, b in zip(main, tail)], round(max(abs(v) for v in tail) / main_peak, 4)
 
 
-def sample_foley_mix(s: Synth, name: str) -> list:
+def sample_foley_mix(s: Synth, name: str) -> tuple:
+    """回傳 (撞擊與摩擦的乾聲, 要掛鋼件餘震的主要撞擊 [(秒, 亮度)])。"""
     cue = FOLEY_CUES[name]
     buf = [0.0] * samples(FOLEY_LENGTHS[name])
-    # 按卡榫退彈匣：卡榫喀噠 → 彈匣沿井壁滑出 → 離井口輕碰
-    at = cue["mag_release"]
-    latch(s, buf, at, 0.75, 0.007, size=0.8)
-    friction(s, buf, at + 0.022, 0.060, 0.16)
-    latch(s, buf, at + 0.128, 0.34, 0.008, edge=0.2, size=0.8)
-    # 插入新彈匣：碰到井口 → 滑入 → 拍到底（最重的一下）→ 卡榫咬合
-    latch(s, buf, cue["mag_insert"], 0.48, 0.006, edge=0.25)
-    run = max(0.04, cue["mag_slap"] - cue["mag_insert"] - 0.060)
-    friction(s, buf, cue["mag_insert"] + 0.030, run, 0.13)
-    at = cue["mag_slap"]
-    latch(s, buf, at, 1.00, 0.0045, body=1.25, size=1.25)
-    latch(s, buf, at + 0.019, 0.55, 0.004, bright=1.15, size=0.7)
-    if "slide_slam" in cue:       # 只有空倉換彈才上膛：頻段整組上移、邊緣更亮
+    rings = []
+    if "mag_release" in cue:      # 按卡榫退彈匣：卡榫喀噠 → 彈匣沿井壁滑出 → 離井口輕碰
+        at = cue["mag_release"]
+        latch(s, buf, at, 0.75, 0.007, size=0.8)
+        friction(s, buf, at + 0.022, 0.060, 0.16)
+        latch(s, buf, at + 0.128, 0.34, 0.008, edge=0.2, size=0.8)
+        rings += [(at, 1.0), (at + 0.128, 1.0)]
+    if "mag_slap" in cue:         # 插入新彈匣：碰到井口 → 滑入 → 拍到底（最重的一下）→ 卡榫咬合
+        latch(s, buf, cue["mag_insert"], 0.48, 0.006, edge=0.25)
+        run = max(0.04, cue["mag_slap"] - cue["mag_insert"] - 0.060)
+        friction(s, buf, cue["mag_insert"] + 0.030, run, 0.13)
+        at = cue["mag_slap"]
+        latch(s, buf, at, 1.00, 0.0045, body=1.25, size=1.25)
+        latch(s, buf, at + 0.019, 0.55, 0.004, bright=1.15, size=0.7)
+        rings += [(cue["mag_insert"], 1.0), (at, 1.0)]
+    if "slide_slam" in cue:       # 上膛／滑套釋放：頻段整組上移、邊緣更亮
         pull, slam = cue["slide_pull"], cue["slide_slam"]
         steel = {"bright": 1.15, "body": 0.70, "mid": 0.90, "edge": 0.48}
         latch(s, buf, pull, 0.34, 0.005, size=0.5, **steel)
@@ -619,7 +690,34 @@ def sample_foley_mix(s: Synth, name: str) -> list:
         friction(s, buf, slam - 0.026, 0.026, 0.18, 1200.0, 5500.0)
         latch(s, buf, slam, 1.00, 0.0032, size=1.0, **steel)
         latch(s, buf, slam + 0.022, 0.26, 0.004, size=0.6, **steel)
-    return buf
+        rings += [(pull + 0.088, 1.06), (slam, 1.06)]
+    return buf, rings
+
+
+def sample_foley_master(s: Synth, name: str) -> tuple:
+    """乾聲先硬削波；鋼件餘震在削波之後依「該次撞擊的削波後峰值 × SAMPLE_STEEL_RATIO」疊入，
+    比例不會被削波改掉。回傳 (成品, 主要撞擊時間)。"""
+    dry, rings = sample_foley_mix(s, name)
+    x0 = hard_clip(dry, 2.6)
+    clips, gains = [], []
+    for at, bright in rings:
+        ring = steel_ring(s, bright)
+        late = max(abs(v) for v in ring[samples(SAMPLE_STEEL_START):])
+        clips.append(ring)
+        gains.append(SAMPLE_STEEL_RATIO * peak_in(x0, at, at + 0.012) / late)
+    # 只校正 95ms 內沒有下一記主要撞擊的那些（例如退膛時拉到底與撞回只差 32ms，兩段餘震重疊）
+    hits = sorted(at for at, _ in rings)
+    solo = {at for at in hits if not any(at < b <= at + SAMPLE_STEEL_END for b in hits)}
+    for _ in range(4):            # 以成品（含高通與其他摩擦聲）實測比例，迭代校正到目標
+        x = list(x0)
+        for (at, _), ring, g in zip(rings, clips, gains):
+            place(x, at, ring, g)
+        x = biquad(x, "highpass", 220.0)
+        for i, (at, _) in enumerate(rings):
+            if at in solo:
+                r = peak_in(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END) / max(1e-9, peak_in(x, at, at + 0.012))
+                gains[i] *= min(1.6, max(0.6, SAMPLE_STEEL_RATIO / max(1e-6, r)))
+    return normalized(x), sorted(solo)
 
 
 def tonality(x: list) -> float:
@@ -649,6 +747,15 @@ def sample_shot_metrics(x: list) -> dict:
         "share_above_2000": spectrum_share(x, 2000, SR / 2),
         "rms_first_60ms": round(rms(window(x, 0.0, 0.060)), 4),
         "tonality": tonality(x),
+        # 初瞬爆炸感（0~35ms）的三段頻帶
+        "blast_share_55_140": spectrum_share(window(x, 0.0, SAMPLE_BLAST_END), 55, 140),
+        "blast_share_200_800": spectrum_share(window(x, 0.0, SAMPLE_BLAST_END), 200, 800),
+        "blast_share_1500_9000": spectrum_share(window(x, 0.0, SAMPLE_BLAST_END), 1500, 9000),
+        # 尾音：60ms 之後主聲波已收，量到的就是尾音；高頻逐段變少＝空氣吸收
+        "tail_rms_100_200_db": round(20.0 * math.log10(max(1e-9, rms(window(x, 0.10, 0.20)) / rms(window(x, 0.0, 0.060)))), 2),
+        "tail_rms_300_400_db": round(20.0 * math.log10(max(1e-9, rms(window(x, 0.30, 0.40)) / rms(window(x, 0.0, 0.060)))), 2),
+        "tail_centroid_80_160_hz": centroid(window(x, 0.08, 0.16)),
+        "tail_centroid_280_400_hz": centroid(window(x, 0.28, 0.40)),
     }
 
 
@@ -660,21 +767,32 @@ def centroid(x: list) -> float:
     return round(sum(k * SR / n * p for k, p in enumerate(power)) / max(1e-20, sum(power)), 1)
 
 
-def sample_foley_metrics(x: list, name: str) -> dict:
+def sample_foley_metrics(x: list, name: str, hits: list) -> dict:
     cue = FOLEY_CUES[name]
-    slap = cue["mag_slap"]
     peak = max(abs(v) for v in x)
+    # 鋼件餘震：每次主要撞擊後 30~95ms 的峰值／撞擊本身 12ms 內的峰值
+    ratios = [peak_in(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END) / max(1e-9, peak_in(x, at, at + 0.012))
+              for at in hits]
+    ring = []
+    for at in hits:
+        ring += window(x, at + SAMPLE_STEEL_START, at + SAMPLE_STEEL_END)
     out = {
         "share_350_950": spectrum_share(x, 350, 950),
         "share_above_5000": spectrum_share(x, 5000, SR / 2),
         "tonality": tonality(x),
-        "centroid_mag_hz": centroid(window(x, slap, slap + 0.060)),
+        "steel_tail_ratio_min": round(min(ratios), 4),
+        "steel_tail_ratio_max": round(max(ratios), 4),
+        "steel_tail_share_900_2800": spectrum_share(ring, 900, 2800),
+        "steel_tail_tonality": tonality(ring),
     }
-    if "slide_slam" in cue:
-        out["centroid_slide_hz"] = centroid(window(x, cue["slide_slam"], cue["slide_slam"] + 0.060))
-    else:                          # 拍彈匣之後必須安靜：沒有任何上膛聲
-        rest = window(x, slap + 0.100, len(x) / SR)
-        out["after_slap_peak_db"] = round(20.0 * math.log10(max(1e-6, max(abs(v) for v in rest)) / peak), 2)
+    if "mag_slap" in cue:
+        slap = cue["mag_slap"]
+        out["centroid_mag_hz"] = centroid(window(x, slap, slap + 0.060))
+        if "slide_slam" in cue:
+            out["centroid_slide_hz"] = centroid(window(x, cue["slide_slam"], cue["slide_slam"] + 0.060))
+        else:                      # 拍彈匣之後必須安靜：沒有任何上膛聲
+            rest = window(x, slap + 0.100, len(x) / SR)
+            out["after_slap_peak_db"] = round(20.0 * math.log10(max(1e-6, max(abs(v) for v in rest)) / peak), 2)
     return out
 
 
@@ -692,14 +810,17 @@ def generate() -> dict:
             metrics["pistol_fire"] = write_ogg("pistol_fire", shot, 0.80)   # 其他手槍沿用舊配方
         if name == SAMPLE_FIRE:                                             # 試聽樣本覆蓋舊檔
             layers = sample_shot_layers(Synth(SEED + index))
-            shot = normalized(sample_shot_master(layers), 0.92)
+            shot, tail_ratio = sample_shot_master(layers)
+            shot = normalized(shot, 0.92)
             info = write_ogg(name, shot, 0.92)
-            metrics[name] = {**sample_shot_metrics(shot), **info, "layers": layer_metrics(layers)}
+            metrics[name] = {**sample_shot_metrics(shot), **info, "tail_to_main_peak": tail_ratio,
+                             "layers": layer_metrics(layers)}
 
     for index, name in enumerate(FOLEY_CUES):
         s = Synth(SEED + 100 + index)
+        hits = []
         if name in SAMPLE_FOLEYS:
-            x = normalized(biquad(hard_clip(sample_foley_mix(s, name), 2.6), "highpass", 220.0))
+            x, hits = sample_foley_master(s, name)
         else:
             x = normalized(process(foley_mix(s, name), drive=1.5))
         info = write_ogg(name, x, 0.86)
@@ -712,7 +833,7 @@ def generate() -> dict:
             entry["slap_share_below_700"] = spectrum_share(seg, 0, 700)
             entry["slap_share_2500_9000"] = spectrum_share(seg, 2500, 9000)
         if name in SAMPLE_FOLEYS:
-            entry.update(sample_foley_metrics(x, name))
+            entry.update(sample_foley_metrics(x, name, hits))
         metrics[name] = entry
 
     dry = normalized(process(dry_fire_mix(Synth(SEED + 200)), drive=1.4))

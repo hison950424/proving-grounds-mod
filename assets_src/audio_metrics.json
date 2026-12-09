@@ -8,66 +8,81 @@
     "saturation_gain_ratio": 2.313
   },
   "glock19_fire": {
-    "length_s": 0.18,
-    "decay_30db_s": 0.115,
-    "attack_ms": 0.136,
-    "head_share_800_2500": 0.107,
-    "head_share_3000_12000": 0.7444,
-    "slide_share_4000_10000": 0.4009,
-    "share_80_220": 0.0477,
-    "share_300_500": 0.0237,
-    "share_below_60": 0.0006,
-    "head_crest": 2.257,
-    "head_to_tail_db": 42.39,
-    "head_share_3500_10000": 0.6525,
-    "share_70_180": 0.0368,
-    "share_above_2000": 0.7695,
-    "rms_first_60ms": 0.2398,
-    "tonality": 0.1561,
-    "decoded_peak": 0.8832,
-    "decoded_rms": 0.1287,
+    "length_s": 0.44,
+    "decay_30db_s": 0.185,
+    "attack_ms": 2.336,
+    "head_share_800_2500": 0.0851,
+    "head_share_3000_12000": 0.5743,
+    "slide_share_4000_10000": 0.5129,
+    "share_80_220": 0.0907,
+    "share_300_500": 0.0627,
+    "share_below_60": 0.0048,
+    "head_crest": 2.447,
+    "head_to_tail_db": 72.5,
+    "head_share_3500_10000": 0.5146,
+    "share_70_180": 0.0914,
+    "share_above_2000": 0.6824,
+    "rms_first_60ms": 0.2331,
+    "tonality": 0.1577,
+    "blast_share_55_140": 0.1094,
+    "blast_share_200_800": 0.1065,
+    "blast_share_1500_9000": 0.6823,
+    "tail_rms_100_200_db": -20.21,
+    "tail_rms_300_400_db": -41.85,
+    "tail_centroid_80_160_hz": 1962.1,
+    "tail_centroid_280_400_hz": 584.3,
+    "decoded_peak": 0.9228,
+    "decoded_rms": 0.0884,
+    "tail_to_main_peak": 0.4,
     "layers": {
       "punch": {
         "span_ms": [
-          0.63,
-          84.42
+          1.41,
+          30.91
         ],
-        "band_share": 0.4432
+        "band_share": 0.7779
+      },
+      "powder": {
+        "span_ms": [
+          1.29,
+          26.89
+        ],
+        "band_share": 0.9471
       },
       "crack": {
         "span_ms": [
           0.0,
-          11.5
+          11.43
         ],
-        "band_share": 0.9344
+        "band_share": 0.88
       },
       "blast": {
         "span_ms": [
-          0.05,
-          44.4
+          0.07,
+          46.83
         ],
-        "band_share": 0.8273
+        "band_share": 0.8483
       },
       "body": {
         "span_ms": [
-          0.02,
-          57.19
+          0.11,
+          57.73
         ],
-        "band_share": 0.4778
+        "band_share": 0.4232
       },
       "mechanic": {
         "span_ms": [
           22.02,
-          52.88
+          53.13
         ],
-        "band_share": 0.4288
+        "band_share": 0.2778
       },
       "tail": {
         "span_ms": [
-          2.65,
-          153.9
+          40.48,
+          233.97
         ],
-        "band_share": 0.8343
+        "band_share": 0.7889
       }
     }
   },
@@ -166,66 +181,102 @@
     }
   },
   "reload_tactical": {
-    "share_below_400": 0.0162,
-    "share_300_500": 0.1213,
-    "share_2500_9000": 0.1932,
-    "share_2200_7500": 0.2181,
-    "decoded_peak": 0.8525,
-    "decoded_rms": 0.0643,
-    "slap_share_below_700": 0.3126,
-    "slap_share_2500_9000": 0.2116,
-    "share_350_950": 0.5554,
-    "share_above_5000": 0.0493,
-    "tonality": 0.3701,
-    "centroid_mag_hz": 1709.5,
+    "share_below_400": 0.0104,
+    "share_300_500": 0.0786,
+    "share_2500_9000": 0.1943,
+    "share_2200_7500": 0.2445,
+    "decoded_peak": 0.8598,
+    "decoded_rms": 0.068,
+    "slap_share_below_700": 0.2629,
+    "slap_share_2500_9000": 0.2058,
+    "share_350_950": 0.3919,
+    "share_above_5000": 0.0441,
+    "tonality": 0.2715,
+    "steel_tail_ratio_min": 0.3459,
+    "steel_tail_ratio_max": 0.35,
+    "steel_tail_share_900_2800": 0.6794,
+    "steel_tail_tonality": 0.2023,
+    "centroid_mag_hz": 1772.2,
     "after_slap_peak_db": -120.0
   },
   "reload_empty": {
-    "share_below_400": 0.0388,
-    "share_300_500": 0.1019,
-    "share_2500_9000": 0.1942,
-    "share_2200_7500": 0.2198,
-    "decoded_peak": 0.8441,
-    "decoded_rms": 0.0612,
-    "slap_share_below_700": 0.4511,
-    "slap_share_2500_9000": 0.1192,
-    "share_350_950": 0.4352,
-    "share_above_5000": 0.0655,
-    "tonality": 0.3689,
-    "centroid_mag_hz": 1261.8,
-    "centroid_slide_hz": 2169.1
+    "share_below_400": 0.0264,
+    "share_300_500": 0.0705,
+    "share_2500_9000": 0.2029,
+    "share_2200_7500": 0.2398,
+    "decoded_peak": 0.8498,
+    "decoded_rms": 0.0673,
+    "slap_share_below_700": 0.3827,
+    "slap_share_2500_9000": 0.1413,
+    "share_350_950": 0.3409,
+    "share_above_5000": 0.0558,
+    "tonality": 0.3006,
+    "steel_tail_ratio_min": 0.3048,
+    "steel_tail_ratio_max": 0.4015,
+    "steel_tail_share_900_2800": 0.6368,
+    "steel_tail_tonality": 0.3307,
+    "centroid_mag_hz": 1411.1,
+    "centroid_slide_hz": 2023.9
   },
   "reload_complete": {
-    "share_below_400": 0.0009,
-    "share_300_500": 0.0001,
-    "share_2500_9000": 0.9153,
-    "share_2200_7500": 0.8903,
-    "decoded_peak": 0.8554,
-    "decoded_rms": 0.0566
+    "share_below_400": 0.0102,
+    "share_300_500": 0.0173,
+    "share_2500_9000": 0.2382,
+    "share_2200_7500": 0.2581,
+    "decoded_peak": 0.8558,
+    "decoded_rms": 0.0697,
+    "share_350_950": 0.3918,
+    "share_above_5000": 0.076,
+    "tonality": 0.3655,
+    "steel_tail_ratio_min": 0.3489,
+    "steel_tail_ratio_max": 0.4191,
+    "steel_tail_share_900_2800": 0.6241,
+    "steel_tail_tonality": 0.2496
   },
   "equip": {
-    "share_below_400": 0.0004,
-    "share_300_500": 0.0001,
-    "share_2500_9000": 0.9151,
-    "share_2200_7500": 0.8795,
-    "decoded_peak": 0.8618,
-    "decoded_rms": 0.0532
+    "share_below_400": 0.0059,
+    "share_300_500": 0.0208,
+    "share_2500_9000": 0.2774,
+    "share_2200_7500": 0.3072,
+    "decoded_peak": 0.8414,
+    "decoded_rms": 0.0692,
+    "share_350_950": 0.224,
+    "share_above_5000": 0.0791,
+    "tonality": 0.2325,
+    "steel_tail_ratio_min": 0.3378,
+    "steel_tail_ratio_max": 0.3499,
+    "steel_tail_share_900_2800": 0.6379,
+    "steel_tail_tonality": 0.1831
   },
   "unload": {
-    "share_below_400": 0.0012,
-    "share_300_500": 0.0002,
-    "share_2500_9000": 0.9317,
-    "share_2200_7500": 0.8898,
-    "decoded_peak": 0.8591,
-    "decoded_rms": 0.0507
+    "share_below_400": 0.0207,
+    "share_300_500": 0.0645,
+    "share_2500_9000": 0.2718,
+    "share_2200_7500": 0.312,
+    "decoded_peak": 0.8746,
+    "decoded_rms": 0.0661,
+    "share_350_950": 0.2939,
+    "share_above_5000": 0.0639,
+    "tonality": 0.3298,
+    "steel_tail_ratio_min": 0.3473,
+    "steel_tail_ratio_max": 0.35,
+    "steel_tail_share_900_2800": 0.6676,
+    "steel_tail_tonality": 0.3133
   },
   "unload_mag": {
-    "share_below_400": 0.0006,
-    "share_300_500": 0.0001,
-    "share_2500_9000": 0.9138,
-    "share_2200_7500": 0.8758,
-    "decoded_peak": 0.8463,
-    "decoded_rms": 0.0396
+    "share_below_400": 0.0238,
+    "share_300_500": 0.0761,
+    "share_2500_9000": 0.1725,
+    "share_2200_7500": 0.2317,
+    "decoded_peak": 0.8625,
+    "decoded_rms": 0.0584,
+    "share_350_950": 0.4183,
+    "share_above_5000": 0.0473,
+    "tonality": 0.2961,
+    "steel_tail_ratio_min": 0.35,
+    "steel_tail_ratio_max": 0.3849,
+    "steel_tail_share_900_2800": 0.66,
+    "steel_tail_tonality": 0.2888
   },
   "dry_fire": {
     "share_2500_9000": 0.9714,
