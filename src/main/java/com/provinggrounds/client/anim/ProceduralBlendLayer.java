@@ -225,6 +225,30 @@ public final class ProceduralBlendLayer {
             new Vector3f(off.pitchDeg(), off.yawDeg() * side, off.rollDeg() * side));
     }
 
+    /**
+     * 重量限速之後把開火後座加回去：槍身增量＝visual − still（雙手剛性跟隨），
+     * 滑套取開火後衝與限速後位置的較大者。still／visual 是同一幀扣掉／含開火後座的 apply 結果（不改原始 Map）。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> reapplyTransient(
+            Map<String, BedrockKeyframeAnimator.BonePose> limited,
+            Map<String, BedrockKeyframeAnimator.BonePose> still,
+            Map<String, BedrockKeyframeAnimator.BonePose> visual) {
+        BedrockKeyframeAnimator.BonePose sw = still.get("weapon_anchor"), vw = visual.get("weapon_anchor");
+        Map<String, BedrockKeyframeAnimator.BonePose> out = limited;
+        if (sw != null && vw != null) {
+            out = applyWeaponOffset(limited, new Vector3f(vw.position).sub(sw.position),
+                new Vector3f(vw.rotationDeg).sub(sw.rotationDeg));
+        }
+        BedrockKeyframeAnimator.BonePose ss = still.get("slide"), vs = visual.get("slide"), ls = out.get("slide");
+        if (ss != null && vs != null && ls != null && vs.position.z > ss.position.z + 1e-5f) {
+            if (out == limited) out = new LinkedHashMap<>(limited);
+            BedrockKeyframeAnimator.BonePose s = ls.copy();
+            s.position.z = Math.max(s.position.z, vs.position.z);
+            out.put("slide", s);
+        }
+        return out;
+    }
+
     /** 整把槍平移（px）與旋轉（度）一個增量，雙手一起剛性跟隨（不改原始 Map）。 */
     public static Map<String, BedrockKeyframeAnimator.BonePose> applyWeaponOffset(
             Map<String, BedrockKeyframeAnimator.BonePose> poses, Vector3f dPosPx, Vector3f dRotDeg) {

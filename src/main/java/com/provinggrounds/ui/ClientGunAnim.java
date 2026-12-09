@@ -11,6 +11,7 @@ import com.provinggrounds.client.anim.BedrockGeoRenderer;
 import com.provinggrounds.client.anim.BedrockKeyframeAnimator;
 import com.provinggrounds.client.anim.HipfireInstability;
 import com.provinggrounds.client.anim.PoseContinuity;
+import com.provinggrounds.client.anim.WeightSlew;
 import com.provinggrounds.client.anim.RecoilContinuity;
 import com.provinggrounds.client.anim.ProceduralBlendLayer;
 import com.provinggrounds.gun.AttachmentDefinition;
@@ -115,6 +116,10 @@ public final class ClientGunAnim {
     private static float lastCycleProgress;
     private static final RecoilContinuity RECOIL_CONTINUITY = new RecoilContinuity();
     private static final PoseContinuity POSE_CONTINUITY = new PoseContinuity();
+    /** 第一人稱重量感：最終輸出的最大移動／角速度與起步加速（不含開火後座、腰射脈衝、空中慣性）。 */
+    private static final WeightSlew WEIGHT_SLEW = new WeightSlew();
+    /** 備援路徑已經為哪一次切槍直接到位過。 */
+    private static long fallbackSlewDrawMs;
 
     // 配件換姿平滑插值狀態
     private static float smoothOffX, smoothOffY, smoothOffZ;
@@ -413,8 +418,16 @@ public final class ClientGunAnim {
         }
 
         WeaponTransformHelper.TransformSink poseSink = poseSink(pose);
-        WeaponTransformHelper.applyAnimationTo(poseSink, disp, motion);
-        Matrix4f camGunRoot = WeaponTransformHelper.buildFirstPersonGunRootMatrix(disp, motion);
+        // 重量感限速（備援路徑）：只限動作鏈本身，開火後座以相對量疊回去
+        Matrix4f motionMat = WeaponTransformHelper.buildMotionMatrix(disp, motion);
+        Matrix4f stillMat = WeaponTransformHelper.buildMotionMatrix(disp, motion.withoutRecoil());
+        boolean slewSnap = isHolstering() || drawStartMs != fallbackSlewDrawMs;
+        fallbackSlewDrawMs = drawStartMs;
+        Matrix4f shownMotion = WEIGHT_SLEW.apply(stillMat, (float) dt, System.currentTimeMillis(), slewSnap)
+            .mul(new Matrix4f(stillMat).invert().mul(motionMat));
+        pose.translate(shownMotion.m30(), shownMotion.m31(), shownMotion.m32());
+        pose.rotate(shownMotion.getUnnormalizedRotation(new org.joml.Quaternionf()).normalize());
+        Matrix4f camGunRoot = new Matrix4f(shownMotion).mul(WeaponTransformHelper.buildGunRootMatrix(side, disp));
         WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, camGunRoot);
         Matrix4f invCamGunRoot = new Matrix4f(camGunRoot).invert();
 
@@ -1039,6 +1052,7 @@ public final class ClientGunAnim {
         // /pganim 預覽：指定軌道與時間點，略過狀態機、開火後座與空倉滑套鎖定
         float weight = WeaponHandling.weightOf(GunDataHelper.resolveWeapon(stack));
         boolean sprintSynced = false;
+        boolean drawJustStarted = false;
         BedrockKeyframeAnimator.AnimationClip previewClip =
             AnimPreview.isActive() ? animPlayer.getClip(AnimPreview.clip()) : null;
         boolean previewing = previewClip != null;
@@ -1050,6 +1064,7 @@ public final class ClientGunAnim {
         } else if (drawStartMs != startedForDrawMs) {
             // 舉槍最高優先：衝刺、開鏡、開槍、換彈都不能打斷
             startedForDrawMs = drawStartMs;
+            drawJustStarted = true;
             if (System.currentTimeMillis() - drawStartMs < 1500L) {
                 animPlayer.transitionTo(WeaponHandling.DRAW_CLIP, 0.0f, true); // 起點在畫面外，不從中央混成
                 EquipLock.CLIENT.lock(player.getUUID(), player.tickCount, WeaponHandling.raiseLockTicks(weight));
@@ -1141,18 +1156,41 @@ public final class ClientGunAnim {
             sockets.cantedAngleDeg(),
             side
         );
-        Map<String, BedrockKeyframeAnimator.BonePose> finalPoses = ProceduralBlendLayer.apply(keyPoses, params, fireDelta);
+        // visual＝含開火後座；still＝同一幀扣掉開火後座（重量限速只作用在 still，後座是刻意的瞬間衝擊）
+        Map<String, BedrockKeyframeAnimator.BonePose> visualPoses = ProceduralBlendLayer.apply(keyPoses, params, fireDelta);
+        Map<String, BedrockKeyframeAnimator.BonePose> rawStill = ProceduralBlendLayer.apply(keyPoses, params, Map.of());
+        Map<String, BedrockKeyframeAnimator.BonePose> stillPoses = rawStill;
+        long frameMs = System.currentTimeMillis();
         // 換彈開始／結束：從上一幀實際姿態接續，槍身與左手不瞬移
-        finalPoses = POSE_CONTINUITY.apply(finalPoses, reloading, dtSec, System.currentTimeMillis(),
+        stillPoses = POSE_CONTINUITY.apply(stillPoses, reloading, dtSec, frameMs,
             previewing || isDrawClip(animPlayer.currentState()));
-        if (!previewing) {
-            float airScale = 1.0f - 0.7f * Mth.clamp(ads, 0.0f, 1.0f);
-            finalPoses = ProceduralBlendLayer.applyAirInertia(finalPoses,
-                AIR_INERTIA.offsetPx() * airScale, AIR_INERTIA.pitchDeg() * airScale);
+
+        // 彈道用的槍身姿勢：不限速、不含腰射彈簧脈衝（畫面的重量延遲與震動都不偏子彈）。
+        // 有 fire 軌道的槍扣掉開火後座；沒有的保留內建後座（與先前相同）
+        BedrockKeyframeAnimator.BonePose aimBase = null;
+        BedrockKeyframeAnimator.BonePose stillWeapon = stillPoses.get("weapon_anchor");
+        if (stillWeapon != null) {
+            aimBase = stillWeapon.copy();
+            BedrockKeyframeAnimator.BonePose vw = visualPoses.get("weapon_anchor"), sw0 = rawStill.get("weapon_anchor");
+            if (fireDelta == null && vw != null && sw0 != null) {
+                aimBase.position.add(vw.position).sub(sw0.position);
+                aimBase.rotationDeg.add(vw.rotationDeg).sub(sw0.rotationDeg);
+            }
         }
 
-        // 彈道用的槍身姿勢：取在「腰射後座彈簧脈衝」之前，震動只給畫面看、不偏子彈
-        BedrockKeyframeAnimator.BonePose aimBase = finalPoses.get("weapon_anchor");
+        // 重量感：槍身與雙手的最大移動／角速度與起步加速；抬槍起手、收槍、預覽直接到位
+        Map<String, BedrockKeyframeAnimator.BonePose> finalPoses = WEIGHT_SLEW.apply(stillPoses, dtSec, frameMs,
+            previewing || drawJustStarted || isHolstering());
+        finalPoses = ProceduralBlendLayer.reapplyTransient(finalPoses, rawStill, visualPoses);
+        if (!previewing) {
+            float airScale = 1.0f - 0.7f * Mth.clamp(ads, 0.0f, 1.0f);
+            float airY = AIR_INERTIA.offsetPx() * airScale, airPitch = AIR_INERTIA.pitchDeg() * airScale;
+            finalPoses = ProceduralBlendLayer.applyAirInertia(finalPoses, airY, airPitch);
+            if (aimBase != null) {
+                aimBase.position.y += airY;
+                aimBase.rotationDeg.x += airPitch;
+            }
+        }
         if (!previewing) {
             WeaponDefinition heldDef = GunDataHelper.resolveWeapon(stack);
             float acc = heldDef != null
@@ -1170,11 +1208,6 @@ public final class ClientGunAnim {
             if (!previewing) {
                 // 彈道不跟著畫面後座：扣掉開火動畫再算槍口線（腰射散射由伺服器 RecoilAccumulation 決定）
                 Matrix4f ballisticRoot = aimBase != null ? camSpaceRoot(aimBase, side) : camGunRoot;
-                if (fireDelta != null && !reloading && aimBase != null) {
-                    BedrockKeyframeAnimator.BonePose aim = ProceduralBlendLayer.ballisticWeaponPose(
-                        aimBase, keyPoses, params, fireDelta);
-                    ballisticRoot = camSpaceRoot(aim, side);
-                }
                 var socket = sockets.muzzlePos();
                 muzzleCamPos = ballisticRoot.transformPosition(new Vector3f(socket.x() * side, socket.y(), socket.z()));
                 muzzleCamDir = ballisticRoot.transformDirection(new Vector3f(0.0f, 0.0f, -1.0f));

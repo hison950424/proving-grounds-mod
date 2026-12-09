@@ -1957,12 +1957,12 @@ def offset_pose(base, dpos=(0.0, 0.0, 0.0), drot=(0.0, 0.0, 0.0)):
 SPRINT_TUCK_POS = (-1.10, -0.70, 0.80)   # 往胸前中線內收、微降、拉近身體（+Z＝靠近鏡頭）
 SPRINT_TUCK_ROT = (24.0, 20.0, 12.0)     # 槍口上仰、偏左（+Y＝槍口朝左）、槍頂向內側傾
 # 步態擺錘（U 型下半圓弧）：θ 一圈＝左右各一步。左右 sin(θ)、垂直 cos²(θ)：落地是弧底、步伐中段擺到兩側最高
-SPRINT_SWAY_X = 0.75                     # 左右擺動半幅（px）
+SPRINT_SWAY_X = 1.25                     # 左右擺動半幅（px；0.75 → 1.25，往右擺最遠只比腰射位置多 0.15 px，不進畫面中央）
 SPRINT_BOB_Y = 0.42                      # 弧底（落地）相對兩側最高點的下沉量（px）
 SPRINT_PUSH_Z = 0.25                     # 每一步前後推進半幅（px）
 SPRINT_BOB_PITCH = 1.6                   # 落地（弧底）槍口微點頭（度）
-SPRINT_SWAY_ROLL = 3.0                   # 擺到側邊時槍頂倒向弧心（像擺錘桿，度）
-SPRINT_SWAY_YAW = 2.4                    # 橫移時槍口落後於雙手的偏航慣性（度）
+SPRINT_SWAY_ROLL = 5.5                   # 擺到側邊時槍頂倒向弧心（像擺錘桿，度；3.0 → 5.5）
+SPRINT_SWAY_YAW = 4.0                    # 橫移時槍口落後於雙手的偏航慣性（度；2.4 → 4.0）
 
 
 def build_glock17_hold_clips() -> dict:

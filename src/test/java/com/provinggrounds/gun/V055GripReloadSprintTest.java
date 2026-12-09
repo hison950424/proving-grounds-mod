@@ -69,8 +69,8 @@ public class V055GripReloadSprintTest {
         for (int i = 0; i <= 40; i++) {
             var now = at("sprint", anim.getClip("sprint").animationLength() * i / 40.0f).get("weapon_anchor");
             var rest = at("idle", 0.0f).get("weapon_anchor");
-            assertEquals(20.0f, now.rotationDeg.y - rest.rotationDeg.y, 2.5f, "衝刺偏航只隨擺錘慣性微動");
-            assertEquals(12.0f, now.rotationDeg.z - rest.rotationDeg.z, 3.1f, "衝刺橫滾只隨擺錘微動");
+            assertEquals(20.0f, now.rotationDeg.y - rest.rotationDeg.y, 4.2f, "衝刺偏航只隨擺錘慣性擺動（±4°）");
+            assertEquals(12.0f, now.rotationDeg.z - rest.rotationDeg.z, 5.7f, "衝刺橫滾只隨擺錘擺動（±5.5°）");
         }
         assertTrue(at("idle", 0.0f).get("right_arm").rotationDeg.x <= 15.0f, "平行滿握：右前臂接近槍身軸線");
     }

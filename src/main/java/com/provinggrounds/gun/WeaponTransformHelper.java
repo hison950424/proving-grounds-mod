@@ -130,6 +130,14 @@ public final class WeaponTransformHelper {
                 adsProgress, adsEyeOffset, recoilSec, recoilDamping, slideBackZ,
                 movePhase, moveSpeed, sprintBlend, 0.0f);
         }
+
+        /** 同一幀但不含開火後座（重量限速只作用在這份上，後座是刻意的瞬間衝擊）。 */
+        public FirstPersonMotionState withoutRecoil() {
+            return new FirstPersonMotionState(side, reloading, reloadProgress, emptyReload, cycling, cycleProgress, isBolt,
+                drawProgress, drawNonBlockingBlend, cantedSmooth, cantedAngleDeg,
+                adsProgress, adsEyeOffset, -1.0f, recoilDamping, slideBackZ,
+                movePhase, moveSpeed, sprintBlend, shotRollDeg);
+        }
     }
 
     public interface TransformSink {
@@ -194,6 +202,20 @@ public final class WeaponTransformHelper {
     /** 將武器根節點座標（applyItemArmTransform + ItemTransform）套用至任意 TransformSink。 */
     public static void applyGunRootTo(TransformSink sink, float side, FirstPersonDisplayTransform disp) {
         emitGunRoot(sink, side, disp);
+    }
+
+    /** 只有第一人稱動作鏈（applyAnimationTo 那一段）的矩陣，供重量限速使用。 */
+    public static Matrix4f buildMotionMatrix(FirstPersonDisplayTransform disp, FirstPersonMotionState st) {
+        Matrix4f mat = new Matrix4f();
+        emitMotionChain(matrixSink(mat), disp, st);
+        return mat;
+    }
+
+    /** 只有武器根節點（applyGunRootTo 那一段）的矩陣。 */
+    public static Matrix4f buildGunRootMatrix(float side, FirstPersonDisplayTransform disp) {
+        Matrix4f mat = new Matrix4f();
+        emitGunRoot(matrixSink(mat), side, disp);
+        return mat;
     }
 
     /** 計算第一人稱 HUD 相機空間（+X右、+Y上、-Z前）下的武器根節點變換矩陣（與 PoseStack 完全同一條鏈）。 */
@@ -330,14 +352,14 @@ public final class WeaponTransformHelper {
                 float sway = Mth.sin(stride);
                 float land = Mth.cos(stride) * Mth.cos(stride);
                 float lag = Mth.cos(stride);
-                float swayX = sway * 0.016f * dyn * sprintMix;
+                float swayX = sway * 0.027f * dyn * sprintMix;
                 float stepDropY = -land * 0.020f * dyn * sprintMix;
                 float pitchBounce = land * 2.2f * dyn * sprintMix;
                 float pushZ = Mth.sin(stride * 2.0f) * 0.012f * dyn * sprintMix;
                 t.translate(side * (-0.024f * sprintMix + swayX), -0.040f * sprintMix + stepDropY, -0.032f * sprintMix + pushZ);
-                t.rotateY(side * (14.0f * sprintMix - lag * 1.2f * dyn * sprintMix));
+                t.rotateY(side * (14.0f * sprintMix - lag * 1.6f * dyn * sprintMix));
                 t.rotateX(-18.0f * sprintMix - pitchBounce);
-                t.rotateZ(side * (-4.5f * sprintMix - sway * 2.0f * dyn * sprintMix));
+                t.rotateZ(side * (-4.5f * sprintMix - sway * 3.7f * dyn * sprintMix));
             }
             if (speedRatio > 0.01f && adsStabilize > 0.005f) {
                 float walkAmp = speedRatio * adsStabilize * (1.0f - sprintMix);

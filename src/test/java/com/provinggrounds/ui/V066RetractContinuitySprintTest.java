@@ -217,13 +217,13 @@ class V066RetractContinuitySprintTest {
         assertEquals(0.0f, land.distance(otherLand), 0.02f, "兩腳落地都在弧底");
         assertEquals(0.42f, leftPeak.position.y - land.y, 0.03f, "擺到左側升高");
         assertEquals(0.42f, rightPeak.position.y - land.y, 0.03f, "擺到右側升高");
-        assertEquals(-0.75f, leftPeak.position.x - land.x, 0.03f, "左擺");
-        assertEquals(0.75f, rightPeak.position.x - land.x, 0.03f, "右擺");
-        assertTrue(leftPeak.rotationDeg.z < rightPeak.rotationDeg.z - 4.0f, "側邊時槍頂倒向弧心（滾轉）");
+        assertEquals(-1.25f, leftPeak.position.x - land.x, 0.03f, "左擺（加大擺幅）");
+        assertEquals(1.25f, rightPeak.position.x - land.x, 0.03f, "右擺（加大擺幅）");
+        assertTrue(leftPeak.rotationDeg.z < rightPeak.rotationDeg.z - 9.0f, "側邊時槍頂倒向弧心（滾轉 ±5.5°）");
         for (int i = 0; i <= 100; i++) {
             var p = anim.evaluateClip("sprint", len * i / 100.0f).get("weapon_anchor").position;
-            float dx = (p.x - land.x) / 0.75f;
-            // U 型：高度＝橫移的平方（y − 弧底 ＝ 0.42·sin²θ，x 偏移 ＝ 0.75·sinθ）
+            float dx = (p.x - land.x) / 1.25f;
+            // U 型：高度＝橫移的平方（y − 弧底 ＝ 0.42·sin²θ，x 偏移 ＝ 1.25·sinθ）
             assertEquals(0.42f * dx * dx, p.y - land.y, 0.03f, "下半圓弧軌跡 i=" + i);
         }
         assertEquals(0.0f, WeaponHandling.sprintClipTime(0.0f, len), 1e-6f);
