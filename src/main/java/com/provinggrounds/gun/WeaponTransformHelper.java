@@ -323,16 +323,21 @@ public final class WeaponTransformHelper {
             }
             float speedRatio = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f);
             if (sprintMix > 0.005f) {
-                // 戰術收槍快跑（備援路徑為 Low-Ready）：取消左右擺動，只隨步伐上下起伏與前後推進
+                // 戰術收槍快跑（備援路徑為 Low-Ready）：步態擺錘＝左右 sin(θ)＋垂直 cos²(θ) 的 U 型下半圓弧，
+                // 落地是弧底（最低、點頭），步伐中段擺到兩側最高；側邊時槍頂倒向弧心、弧底橫移最快時槍口落後（偏航慣性）
                 float stride = s.movePhase() * 1.12f;
                 float dyn = Math.max(0.35f, speedRatio);
-                float stepDropY = -Math.abs(Mth.sin(stride)) * 0.020f * dyn * sprintMix;
-                float pitchBounce = Math.abs(Mth.sin(stride)) * 2.2f * dyn * sprintMix;
+                float sway = Mth.sin(stride);
+                float land = Mth.cos(stride) * Mth.cos(stride);
+                float lag = Mth.cos(stride);
+                float swayX = sway * 0.016f * dyn * sprintMix;
+                float stepDropY = -land * 0.020f * dyn * sprintMix;
+                float pitchBounce = land * 2.2f * dyn * sprintMix;
                 float pushZ = Mth.sin(stride * 2.0f) * 0.012f * dyn * sprintMix;
-                t.translate(side * (-0.024f * sprintMix), -0.040f * sprintMix + stepDropY, -0.032f * sprintMix + pushZ);
-                t.rotateY(side * (14.0f * sprintMix));
+                t.translate(side * (-0.024f * sprintMix + swayX), -0.040f * sprintMix + stepDropY, -0.032f * sprintMix + pushZ);
+                t.rotateY(side * (14.0f * sprintMix - lag * 1.2f * dyn * sprintMix));
                 t.rotateX(-18.0f * sprintMix - pitchBounce);
-                t.rotateZ(side * (-4.5f * sprintMix));
+                t.rotateZ(side * (-4.5f * sprintMix - sway * 2.0f * dyn * sprintMix));
             }
             if (speedRatio > 0.01f && adsStabilize > 0.005f) {
                 float walkAmp = speedRatio * adsStabilize * (1.0f - sprintMix);

@@ -1909,9 +1909,13 @@ def offset_pose(base, dpos=(0.0, 0.0, 0.0), drot=(0.0, 0.0, 0.0)):
 # 衝刺＝戰術收槍快跑（High-Ready）：相對待機姿勢的位移（px）與角度（度）
 SPRINT_TUCK_POS = (-1.10, -0.70, 0.80)   # 往胸前中線內收、微降、拉近身體（+Z＝靠近鏡頭）
 SPRINT_TUCK_ROT = (24.0, 20.0, 12.0)     # 槍口上仰、偏左（+Y＝槍口朝左）、槍頂向內側傾
-SPRINT_BOB_Y = 0.42                      # 每一步落地的下沉量（px）
-SPRINT_PUSH_Z = 0.30                     # 每一步前後推進半幅（px）
-SPRINT_BOB_PITCH = 1.6                   # 每一步落地槍口微點頭（度）
+# 步態擺錘（U 型下半圓弧）：θ 一圈＝左右各一步。左右 sin(θ)、垂直 cos²(θ)：落地是弧底、步伐中段擺到兩側最高
+SPRINT_SWAY_X = 0.75                     # 左右擺動半幅（px）
+SPRINT_BOB_Y = 0.42                      # 弧底（落地）相對兩側最高點的下沉量（px）
+SPRINT_PUSH_Z = 0.25                     # 每一步前後推進半幅（px）
+SPRINT_BOB_PITCH = 1.6                   # 落地（弧底）槍口微點頭（度）
+SPRINT_SWAY_ROLL = 3.0                   # 擺到側邊時槍頂倒向弧心（像擺錘桿，度）
+SPRINT_SWAY_YAW = 2.4                    # 橫移時槍口落後於雙手的偏航慣性（度）
 
 
 def build_glock17_hold_clips() -> dict:
@@ -1929,17 +1933,20 @@ def build_glock17_hold_clips() -> dict:
 
     def sprint(t):
         # 戰術收槍快跑：雙手＋槍是同一個剛體（握姿不變形），整把槍內收到胸前、槍口朝左上（High-Ready）。
-        # 沒有左右擺動；一個軌道週期＝左右各一步。t=0 與 t=0.28 是左／右腳在前（落地），此時最低並微點頭，
-        # 步伐中段回到最高；前後推進比上下起伏晚四分之一步。遊戲內依步伐相位取時間點。
-        step = math.tau * t / 0.28
-        land = (1.0 + math.cos(step)) * 0.5
-        push = math.sin(step)
-        return ([base_pos[0] + SPRINT_TUCK_POS[0],
+        # 步態擺錘：t=0／0.28 為左／右腳落地＝弧底（最低、點頭），步伐中段擺到左／右兩側最高，
+        # 左右 sin(θ) 搭配垂直 cos²(θ) 畫出 U 型下半圓弧。擺到側邊時槍頂倒向弧心（滾轉），
+        # 弧底橫移最快，槍口落後雙手（偏航慣性）。遊戲內依步伐相位取時間點。
+        theta = math.tau * t / 0.56
+        sway = math.sin(theta)                 # +1＝擺到左側（-X）
+        land = math.cos(theta) ** 2            # 1＝弧底
+        lag = math.cos(theta)                  # 橫移速度（+＝正往左移）
+        push = math.sin(2.0 * theta)
+        return ([base_pos[0] + SPRINT_TUCK_POS[0] - SPRINT_SWAY_X * sway,
                  base_pos[1] + SPRINT_TUCK_POS[1] - SPRINT_BOB_Y * land,
                  base_pos[2] + SPRINT_TUCK_POS[2] + SPRINT_PUSH_Z * push],
                 [base_rot[0] + SPRINT_TUCK_ROT[0] - SPRINT_BOB_PITCH * land,
-                 base_rot[1] + SPRINT_TUCK_ROT[1],
-                 base_rot[2] + SPRINT_TUCK_ROT[2]])
+                 base_rot[1] + SPRINT_TUCK_ROT[1] - SPRINT_SWAY_YAW * lag,
+                 base_rot[2] + SPRINT_TUCK_ROT[2] - SPRINT_SWAY_ROLL * sway])
 
     return {
         "idle": baked_clip(2.4, bake_times(2.4, 20, [(1.2, 0, "")]), idle, loop=True),

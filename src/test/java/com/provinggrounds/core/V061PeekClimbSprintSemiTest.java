@@ -86,14 +86,19 @@ class V061PeekClimbSprintSemiTest {
         var a = anim.evaluateClip("sprint", leftFootForward);
         var b = anim.evaluateClip("sprint", rightFootForward);
         var mid = anim.evaluateClip("sprint", midStride);
-        // 戰術收槍快跑：左右腳落地時槍在同一位置（沒有左右擺動），都是最低點；步伐中段回到最高
-        assertEquals(0.0f, a.get("weapon_anchor").position.distance(b.get("weapon_anchor").position), 0.02f,
-            "左右腳落地姿勢相同");
-        assertTrue(mid.get("weapon_anchor").position.y - a.get("weapon_anchor").position.y > 0.3f, "落地下沉");
+        // 步態擺錘：左右腳落地都是 U 型弧底（同一點、最低），步伐中段擺到側邊並升高；
+        // 弧底橫移最快，兩腳落地時槍口偏航慣性方向相反
+        var ga = a.get("weapon_anchor");
+        var gb = b.get("weapon_anchor");
+        var gm = mid.get("weapon_anchor");
+        assertEquals(0.0f, ga.position.distance(gb.position), 0.02f, "左右腳落地都在弧底");
+        assertTrue(gm.position.y - ga.position.y > 0.3f, "落地下沉");
+        assertTrue(Math.abs(gm.position.x - ga.position.x) > 0.5f, "步伐中段擺到側邊");
+        assertTrue(Math.abs(ga.rotationDeg.y - gb.rotationDeg.y) > 3.0f,
+            "兩腳落地偏航慣性相反 " + ga.rotationDeg.y + " / " + gb.rotationDeg.y);
         for (String arm : new String[] { "right_arm", "left_arm" }) {
             float hand = a.get(arm).position.distance(mid.get(arm).position);
-            assertTrue(hand > 0.2f, arm + " 手跟著槍起伏");
-            assertEquals(0.0f, a.get(arm).position.distance(b.get(arm).position), 0.02f, arm);
+            assertTrue(hand > 0.2f, arm + " 手跟著槍擺動");
         }
     }
 

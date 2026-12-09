@@ -1151,7 +1151,7 @@ public final class ClientGunAnim {
                 AIR_INERTIA.offsetPx() * airScale, AIR_INERTIA.pitchDeg() * airScale);
         }
 
-        // 彈道用的槍身姿勢：取在「持槍不穩」之前，晃動只給畫面看、不偏子彈
+        // 彈道用的槍身姿勢：取在「腰射後座彈簧脈衝」之前，震動只給畫面看、不偏子彈
         BedrockKeyframeAnimator.BonePose aimBase = finalPoses.get("weapon_anchor");
         if (!previewing) {
             WeaponDefinition heldDef = GunDataHelper.resolveWeapon(stack);

@@ -208,17 +208,23 @@ class V066RetractContinuitySprintTest {
     }
 
     @Test
-    void sprintBobsOncePerStepWithoutSideSway() {
+    void sprintSwingsAlongALowerSemicircleArc() {
         float len = anim.getClip("sprint").animationLength();
         var land = anim.evaluateClip("sprint", 0.0f).get("weapon_anchor").position;
         var otherLand = anim.evaluateClip("sprint", len * 0.5f).get("weapon_anchor").position;
-        var middle = anim.evaluateClip("sprint", len * 0.25f).get("weapon_anchor").position;
-        assertEquals(0.0f, land.distance(otherLand), 0.02f, "兩腳落地姿勢相同");
-        assertEquals(0.42f, middle.y - land.y, 0.03f, "每步落地下沉");
+        var leftPeak = anim.evaluateClip("sprint", len * 0.25f).get("weapon_anchor");
+        var rightPeak = anim.evaluateClip("sprint", len * 0.75f).get("weapon_anchor");
+        assertEquals(0.0f, land.distance(otherLand), 0.02f, "兩腳落地都在弧底");
+        assertEquals(0.42f, leftPeak.position.y - land.y, 0.03f, "擺到左側升高");
+        assertEquals(0.42f, rightPeak.position.y - land.y, 0.03f, "擺到右側升高");
+        assertEquals(-0.75f, leftPeak.position.x - land.x, 0.03f, "左擺");
+        assertEquals(0.75f, rightPeak.position.x - land.x, 0.03f, "右擺");
+        assertTrue(leftPeak.rotationDeg.z < rightPeak.rotationDeg.z - 4.0f, "側邊時槍頂倒向弧心（滾轉）");
         for (int i = 0; i <= 100; i++) {
             var p = anim.evaluateClip("sprint", len * i / 100.0f).get("weapon_anchor").position;
-            assertEquals(land.x, p.x, 1e-3f, "沒有左右擺動 i=" + i);
-            assertTrue(p.y >= land.y - 0.02f && p.y <= middle.y + 0.02f, "上下起伏範圍 i=" + i);
+            float dx = (p.x - land.x) / 0.75f;
+            // U 型：高度＝橫移的平方（y − 弧底 ＝ 0.42·sin²θ，x 偏移 ＝ 0.75·sinθ）
+            assertEquals(0.42f * dx * dx, p.y - land.y, 0.03f, "下半圓弧軌跡 i=" + i);
         }
         assertEquals(0.0f, WeaponHandling.sprintClipTime(0.0f, len), 1e-6f);
     }

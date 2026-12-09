@@ -102,8 +102,10 @@ public final class ClientGunInput {
 
     private static C2SFireWeaponPacket firePacket(Player player, boolean ads) {
         C2SFireWeaponPacket pkt = new C2SFireWeaponPacket(player.getYHeadRot(), player.getXRot(), ads, ClientGunAnim.currentMuzzleLine(player));
-        // 記下送出的槍管方向，伺服器回傳實際彈道後換算偏移，驅動腰射持槍不穩（只動畫面）
-        com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotSent(System.currentTimeMillis(), pkt.muzzle().dir(), ads);
+        // 腰射擊發瞬間施加後座彈簧脈衝，並記下送出的槍管方向；伺服器回傳實際彈道後再補朝偏移方向的脈衝（只動畫面）
+        // 空槍扣扳機沒有火藥反作用力，不施加
+        boolean live = GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0;
+        com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotSent(System.currentTimeMillis(), pkt.muzzle().dir(), ads || !live);
         return pkt;
     }
 

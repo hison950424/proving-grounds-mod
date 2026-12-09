@@ -44,7 +44,7 @@ class V071SprintGripGunScaleTest {
     }
 
     @Test
-    void firstPersonSprintTucksTheRigidGripIntoHighReadyWithoutSideSway() {
+    void firstPersonSprintTucksTheRigidGripIntoHighReadyWithPendulumSway() {
         var anim = BedrockKeyframeAnimator.loadFromResources("assets/provinggrounds/animations/glock_17.animation.json");
         var idle = anim.evaluateClip("idle", 0.0f);
         float length = anim.getClip("sprint").animationLength();
@@ -65,13 +65,14 @@ class V071SprintGripGunScaleTest {
             assertTrue(gun.rotationDeg.x > rest.rotationDeg.x + 18f, "槍口上仰 " + gun.rotationDeg);
             assertTrue(gun.rotationDeg.y > rest.rotationDeg.y + 15f, "槍口朝左 " + gun.rotationDeg);
             assertTrue(gun.rotationDeg.z > rest.rotationDeg.z + 8f, "槍頂內傾 " + gun.rotationDeg);
-            assertTrue(gun.position.x < rest.position.x - 0.8f, "往胸前中線內收");
+            assertTrue(gun.position.x < rest.position.x - 0.2f, "擺到最右仍在胸前中線內側");
             assertTrue(gun.position.z > rest.position.z + 0.4f, "拉近身體");
             minX = Math.min(minX, gun.position.x); maxX = Math.max(maxX, gun.position.x);
             minY = Math.min(minY, gun.position.y); maxY = Math.max(maxY, gun.position.y);
             minZ = Math.min(minZ, gun.position.z); maxZ = Math.max(maxZ, gun.position.z);
         }
-        assertTrue(maxX - minX < 0.01f, "取消左右擺動");
+        assertTrue((maxX + minX) * 0.5f < idle.get("weapon_anchor").position.x - 0.8f, "擺動中心往胸前中線內收");
+        assertTrue(maxX - minX > 1.2f && maxX - minX < 2.0f, "左右擺錘 " + (maxX - minX));
         assertTrue(maxY - minY > 0.3f && maxY - minY < 0.8f, "隨步伐上下起伏 " + (maxY - minY));
         assertTrue(maxZ - minZ > 0.3f && maxZ - minZ < 1.0f, "微幅前後推進 " + (maxZ - minZ));
     }

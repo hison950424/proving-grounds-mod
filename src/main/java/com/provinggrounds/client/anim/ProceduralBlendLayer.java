@@ -192,13 +192,14 @@ public final class ProceduralBlendLayer {
     }
 
     /**
-     * 腰射持槍不穩：槍身繞 weapon_anchor 偏轉＋滾轉，雙手剛性跟隨（不改原始 Map）。
+     * 腰射後座彈簧脈衝：槍身繞 weapon_anchor 偏轉＋滾轉＋向後頂，雙手剛性跟隨（不改原始 Map）。
      * 只給畫面用：彈道槍口線要用套用前的姿勢（見 ClientGunAnim）。
      */
     public static Map<String, BedrockKeyframeAnimator.BonePose> applyHipInstability(
             Map<String, BedrockKeyframeAnimator.BonePose> poses, HipfireInstability.Offset off, float side) {
         if (off == null || off.isZero()) return poses;
-        return applyWeaponOffset(poses, new Vector3f(),
+        // backPx：槍身被後座頂向鏡頭（骨架 +Z＝靠近鏡頭），雙手一起被推回
+        return applyWeaponOffset(poses, new Vector3f(0f, 0f, off.backPx()),
             new Vector3f(off.pitchDeg(), off.yawDeg() * side, off.rollDeg() * side));
     }
 
