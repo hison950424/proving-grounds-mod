@@ -9,6 +9,8 @@ package com.provinggrounds.gun;
  *     只在連射中（距上一發不超過射速間隔＋1 刻）推進，停火即停住。
  *   - 停火：完全不回正，視角留在最後的後座／壓槍位置；玩家自己往下壓的角度直接保留（只送出增量）。
  *   - 停火超過射速間隔＋回正時間（腰射 recoveryMs）後，下一串重新抽方向，水平從目前視角重新起算。
+ *   - 後座蓄力（與腰射同一套 {@link SprayPattern#charge}／{@link SprayPattern#cool}）：未蓄滿前水平只有 10% 微幅抖動，
+ *     蓄滿後恢復 100%（即開鏡 60% 幅度的全量），停火冷卻到門檻以下才重新收斂。
  * 角度慣例：pitchUp 正＝視角往上（Minecraft xRot 要減），yawRight 正＝往右（yRot 要加）。
  */
 public final class AdsRecoil {
@@ -41,7 +43,8 @@ public final class AdsRecoil {
     public static SprayPattern.Profile adsProfile(SprayPattern.Profile hip, float postureScale) {
         float s = YAW_SCALE * Math.max(0f, postureScale);
         return new SprayPattern.Profile(hip.maxVerticalPitch(), hip.pitchPerShot(), hip.maxHorizontalYaw() * s,
-            hip.swayMinMs(), hip.swayMaxMs(), Math.max(0.1f, hip.horizontalDriftSpeed() * s), hip.recoveryMs());
+            hip.swayMinMs(), hip.swayMaxMs(), Math.max(0.1f, hip.horizontalDriftSpeed() * s), hip.recoveryMs(),
+            hip.buildupShots());
     }
 
     /**
@@ -62,7 +65,10 @@ public final class AdsRecoil {
             yawClockMs = nowMs;
         } else {
             advanceYawTo(nowMs);
+            double idle = nowMs - lastShotMs - intervalMs - SprayPattern.MS_PER_TICK;
+            yawState = SprayPattern.cool(yawState, idle, profile);
         }
+        yawState = SprayPattern.charge(yawState, profile);
         pendingPitch += Math.max(0f, pitchKickDeg);
         lastShotMs = nowMs;
     }
@@ -103,6 +109,16 @@ public final class AdsRecoil {
     /** 這一串目前的水平偏角（相對這一串開始時的視角）。 */
     public float burstYaw() {
         return appliedYaw;
+    }
+
+    /** 目前後座蓄力值（0～1）。 */
+    public float buildup() {
+        return yawState != null ? yawState.buildup() : 0f;
+    }
+
+    /** 目前是否已蓄滿（水平恢復 100%）。 */
+    public boolean charged() {
+        return yawState != null && yawState.charged();
     }
 
     /** 收槍、切槍、離開世界：丟掉還沒套用的後座（已套用的視角不動）。 */

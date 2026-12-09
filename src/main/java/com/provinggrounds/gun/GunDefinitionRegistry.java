@@ -252,7 +252,8 @@ public final class GunDefinitionRegistry {
             (float) numOr(o, "slide_back_z", def.slideBackZ()),
             boolOr(o, "uses_slide_lock", def.usesSlideLock()),
             boolOr(o, "requires_bolt_cycle", def.requiresBoltCycle()),
-            WeaponHandling.clampWeight((float) numOr(o, "weight_factor", def.weightFactor()))
+            WeaponHandling.clampWeight((float) numOr(o, "weight_factor", def.weightFactor())),
+            RecoilClass.parse(strOr(o, "recoil_class", null), def.recoilClass())
         );
     }
 
@@ -307,7 +308,8 @@ public final class GunDefinitionRegistry {
             (float) numOr(o, "max_horizontal_yaw", def.maxHorizontalYaw()),
             lo, hi,
             (float) numOr(o, "horizontal_drift_speed", def.horizontalDriftSpeed()),
-            (int) numOr(o, "recovery_time_ms", def.recoveryMs())
+            (int) numOr(o, "recovery_time_ms", def.recoveryMs()),
+            (int) numOr(o, "buildup_shots", def.buildupShots())
         ).sanitized();
     }
 

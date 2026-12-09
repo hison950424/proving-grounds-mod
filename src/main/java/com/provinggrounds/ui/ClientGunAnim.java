@@ -1189,7 +1189,8 @@ public final class ClientGunAnim {
             cantedSmooth > 0.005f,
             cantedSmooth,
             sockets.cantedAngleDeg(),
-            side
+            side,
+            anim.recoilClass().adsViewmodelPitchKeep
         );
         // visual＝含開火後座；still＝同一幀扣掉開火後座（重量限速只作用在 still，後座是刻意的瞬間衝擊）
         Map<String, BedrockKeyframeAnimator.BonePose> visualPoses = ProceduralBlendLayer.apply(keyPoses, params, fireDelta);

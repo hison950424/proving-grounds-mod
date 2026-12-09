@@ -271,7 +271,9 @@ public final class PgDataComponents {
         Codec.INT.fieldOf("hold_ms").forGetter(com.provinggrounds.gun.SprayPattern.State::holdMs),
         Codec.LONG.fieldOf("last_shot_tick").forGetter(com.provinggrounds.gun.SprayPattern.State::lastShotTick),
         Codec.INT.fieldOf("seed").forGetter(com.provinggrounds.gun.SprayPattern.State::seed),
-        Codec.INT.fieldOf("switches").forGetter(com.provinggrounds.gun.SprayPattern.State::switches)
+        Codec.INT.fieldOf("switches").forGetter(com.provinggrounds.gun.SprayPattern.State::switches),
+        Codec.FLOAT.optionalFieldOf("buildup", 0f).forGetter(com.provinggrounds.gun.SprayPattern.State::buildup),
+        Codec.BOOL.optionalFieldOf("charged", false).forGetter(com.provinggrounds.gun.SprayPattern.State::charged)
     ).apply(inst, com.provinggrounds.gun.SprayPattern.State::new));
 
     public static final StreamCodec<ByteBuf, com.provinggrounds.gun.SprayPattern.State> SPRAY_STATE_STREAM_CODEC = StreamCodec.of(
@@ -283,9 +285,11 @@ public final class PgDataComponents {
             buf.writeLong(s.lastShotTick());
             buf.writeInt(s.seed());
             buf.writeInt(s.switches());
+            buf.writeFloat(s.buildup());
+            buf.writeBoolean(s.charged());
         },
         buf -> new com.provinggrounds.gun.SprayPattern.State(buf.readFloat(), buf.readFloat(), buf.readByte(),
-            buf.readInt(), buf.readLong(), buf.readInt(), buf.readInt())
+            buf.readInt(), buf.readLong(), buf.readInt(), buf.readInt(), buf.readFloat(), buf.readBoolean())
     );
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.provinggrounds.gun.SprayPattern.State>> SPRAY_STATE =

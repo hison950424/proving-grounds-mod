@@ -328,7 +328,8 @@ public record WeaponDefinition(
         float slideBackZ,
         boolean usesSlideLock,
         boolean requiresBoltCycle,
-        float weightFactor
+        float weightFactor,
+        RecoilClass recoilClass
     ) {
         public static AnimationProfile defaultsFor(WeaponCategory category) {
             boolean pistol = category == WeaponCategory.PISTOL;
@@ -342,7 +343,8 @@ public record WeaponDefinition(
                 pistol ? 0.14f : 0.09f,
                 pistol || category == WeaponCategory.AR,
                 bolt,
-                WeaponHandling.defaultWeight(category)
+                WeaponHandling.defaultWeight(category),
+                RecoilClass.defaultFor(category)
             );
         }
 
@@ -350,7 +352,8 @@ public record WeaponDefinition(
             return new AnimationProfile(
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readBoolean(), buf.readBoolean(), buf.readFloat()
+                buf.readBoolean(), buf.readBoolean(), buf.readFloat(),
+                buf.readEnum(RecoilClass.class)
             );
         }
 
@@ -364,6 +367,7 @@ public record WeaponDefinition(
             buf.writeBoolean(usesSlideLock);
             buf.writeBoolean(requiresBoltCycle);
             buf.writeFloat(weightFactor);
+            buf.writeEnum(recoilClass);
         }
     }
 
@@ -402,7 +406,7 @@ public record WeaponDefinition(
                 buf.readFloat(), buf.readFloat(), buf.readFloat(),
                 buf.readFloat(), buf.readFloat(), RecoilTracks.read(buf),
                 new SprayPattern.Profile(buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                    buf.readVarInt(), buf.readVarInt(), buf.readFloat(), buf.readVarInt())
+                    buf.readVarInt(), buf.readVarInt(), buf.readFloat(), buf.readVarInt(), buf.readVarInt())
             );
         }
 
@@ -423,6 +427,7 @@ public record WeaponDefinition(
             buf.writeVarInt(spray.swayMaxMs());
             buf.writeFloat(spray.horizontalDriftSpeed());
             buf.writeVarInt(spray.recoveryMs());
+            buf.writeVarInt(spray.buildupShots());
         }
     }
 

@@ -173,7 +173,8 @@
     "slide_back_z": 0.06,
     "uses_slide_lock": false,
     "requires_bolt_cycle": false,
-    "weight_factor": 1.35
+    "weight_factor": 1.35,
+    "recoil_class": "standard"
   },
   "ballistics_profile": {
     "air_drag": 0.995,
@@ -199,7 +200,8 @@
         460
       ],
       "horizontal_drift_speed": 18.0,
-      "recovery_time_ms": 340
+      "recovery_time_ms": 340,
+      "buildup_shots": 5
     }
   },
   "allowed_attachments": {

@@ -30,9 +30,9 @@ class V088SprayPatternTest {
 
     @Test
     void weaponJsonParametersMatchSpec() throws IOException {
-        assertEquals(new SprayPattern.Profile(6.5f, 1.15f, 3.8f, 240, 460, 18.0f, 340),
+        assertEquals(new SprayPattern.Profile(6.5f, 1.15f, 3.8f, 240, 460, 18.0f, 340, 5),
             load("m416").ballisticsProfile().spray());
-        assertEquals(new SprayPattern.Profile(3.2f, 0.95f, 1.6f, 200, 380, 14.0f, 220),
+        assertEquals(new SprayPattern.Profile(3.2f, 0.95f, 1.6f, 200, 380, 14.0f, 220, 3),
             load("glock_17").ballisticsProfile().spray());
     }
 

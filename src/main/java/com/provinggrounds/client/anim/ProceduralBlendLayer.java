@@ -35,11 +35,14 @@ public final class ProceduralBlendLayer {
         boolean canted,
         float cantedSmooth,
         float cantedAngleDeg,
-        float side
+        float side,
+        /** 開鏡到位時槍身垂直上揚保留比例（gun/RecoilClass：常規 0.12、高後座 1.0）。 */
+        float adsPitchKeep
     ) {
         public static Params forGlock17(float adsEase, float recoilSec, float shotRollDeg, boolean reloading) {
             return new Params(adsEase, recoilSec, 19.0f, shotRollDeg,
-                0.0f, 0.094f, -0.025f, reloading, false, 0.0f, 28.0f, 1.0f);
+                0.0f, 0.094f, -0.025f, reloading, false, 0.0f, 28.0f, 1.0f,
+                com.provinggrounds.gun.RecoilClass.STANDARD.adsViewmodelPitchKeep);
         }
     }
 
@@ -118,14 +121,18 @@ public final class ProceduralBlendLayer {
         // 開鏡：左右偏航與側移由 AdsRecoil 直接轉玩家視角，槍模不再疊加左右偏航假性位移（避免與視角旋轉重複）；
         // 抵肩後衝、上揚與橫滾維持完整力度
         float lateral = recoilLateralScale(ads);
+        // 開鏡槍身上揚分級（RecoilClass）：常規武器只留沿槍軸的 Z 軸抵肩後衝，上揚／上抬／橫滾壓到 ≤ 15%；
+        // 高後座武器保留 100% 槍口上跳。腰射（ads ≤ 0.2）一律 100%。
+        float rise = recoilAdsPitchScale(ads, p.adsPitchKeep());
         if (fireDelta != null) {
             float kScale = recoilAdsScale(ads);
             BedrockKeyframeAnimator.BonePose kick = fireDelta.get("weapon_anchor");
             if (kick != null) {
-                weapon.position.add(kick.position.x * p.side() * kScale * lateral, kick.position.y * kScale, kick.position.z * kScale);
+                weapon.position.add(kick.position.x * p.side() * kScale * lateral, kick.position.y * kScale * rise,
+                    kick.position.z * kScale);
                 float envelope = Mth.clamp(kick.rotationDeg.x / RECOIL_PITCH_DEG, 0.0f, 1.0f);
-                weapon.rotationDeg.add(kick.rotationDeg.x * kScale, kick.rotationDeg.y * p.side() * kScale * lateral,
-                    kick.rotationDeg.z * p.side() * kScale + p.shotRollDeg() * envelope);
+                weapon.rotationDeg.add(kick.rotationDeg.x * kScale * rise, kick.rotationDeg.y * p.side() * kScale * lateral,
+                    (kick.rotationDeg.z * p.side() * kScale + p.shotRollDeg() * envelope) * rise);
             }
             BedrockKeyframeAnimator.BonePose blowback = fireDelta.get("slide");
             if (blowback != null) {
@@ -138,8 +145,9 @@ public final class ProceduralBlendLayer {
             if (kick > 0.002f) {
                 float kScale = recoilAdsScale(ads);
                 float kickZPx = RECOIL_KICK_BACK_METERS * 16.0f * kick * kScale;
-                weapon.position.add(-0.06f * p.side() * kick * kScale * lateral, 0.19f * kick * kScale, kickZPx);
-                weapon.rotationDeg.add(RECOIL_PITCH_DEG * kick * kScale, 0.0f, -1.2f * p.side() * kick * kScale + p.shotRollDeg() * kick);
+                weapon.position.add(-0.06f * p.side() * kick * kScale * lateral, 0.19f * kick * kScale * rise, kickZPx);
+                weapon.rotationDeg.add(RECOIL_PITCH_DEG * kick * kScale * rise, 0.0f,
+                    (-1.2f * p.side() * kick * kScale + p.shotRollDeg() * kick) * rise);
             }
             slide.position.z = Math.max(slide.position.z, slideBlowback(sec, false));
         }
@@ -213,6 +221,14 @@ public final class ProceduralBlendLayer {
     /** 開火後座的左右偏航與側移倍率：腰射 1，開鏡到位 0（左右只由視角旋轉表現），與 recoilAdsScale 同一段進度漸變。 */
     public static float recoilLateralScale(float ads) {
         return 1.0f - Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f);
+    }
+
+    /**
+     * 開火槍身垂直上揚（俯仰、上抬位移、橫滾）倍率：腰射 1，開鏡到位為 adsPitchKeep（RecoilClass），
+     * 與 recoilAdsScale 同一段進度漸變。
+     */
+    public static float recoilAdsPitchScale(float ads, float adsPitchKeep) {
+        return Mth.lerp(Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f), 1.0f, Mth.clamp(adsPitchKeep, 0.0f, 1.0f));
     }
 
     /** 空中慣性：整把槍上下微移並俯仰，雙手一起剛性跟隨（不改原始 Map）。 */
