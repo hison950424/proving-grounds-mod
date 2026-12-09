@@ -41,6 +41,25 @@ public final class BedrockGeoRenderer {
             int light,
             float mirrorX,
             @Nullable Runnable onGunBodyPose) {
+        return renderFirstPersonRig(geo, bonePoses, player, gunTexture, poseStack, collector, light, mirrorX,
+            onGunBodyPose, null);
+    }
+
+    /**
+     * @param onMagazinePose 走到 magazine 骨骼（已套用換彈動畫的拔匣／插匣位移）時呼叫：彈匣類配件在這裡疊加，
+     *                       才會跟著彈匣一起移動，不會殘留在槍身上。
+     */
+    public static RenderResult renderFirstPersonRig(
+            BedrockGeoModel geo,
+            Map<String, BedrockKeyframeAnimator.BonePose> bonePoses,
+            AbstractClientPlayer player,
+            Identifier gunTexture,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int light,
+            float mirrorX,
+            @Nullable Runnable onGunBodyPose,
+            @Nullable Runnable onMagazinePose) {
 
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         Identifier skinTex = player.getSkin().body().texturePath();
@@ -56,7 +75,7 @@ public final class BedrockGeoRenderer {
                 geo, root, bonePoses, skinTex, gunTexture, slim,
                 showRightSleeve, showLeftSleeve,
                 poseStack, collector, light, mirrorX,
-                gunBodyMat, muzzleMat, onGunBodyPose
+                gunBodyMat, muzzleMat, onGunBodyPose, onMagazinePose
             );
         }
         return new RenderResult(gunBodyMat, muzzleMat);
@@ -77,7 +96,8 @@ public final class BedrockGeoRenderer {
             float mirrorX,
             Matrix4f outGunBodyMat,
             Matrix4f outMuzzleMat,
-            @Nullable Runnable onGunBodyPose) {
+            @Nullable Runnable onGunBodyPose,
+            @Nullable Runnable onMagazinePose) {
 
         ps.pushPose();
         applyBonePose(ps, bone, bonePoses.get(bone.name()), mirrorX);
@@ -87,6 +107,10 @@ public final class BedrockGeoRenderer {
             outGunBodyMat.set(ps.last().pose());
             if (onGunBodyPose != null) {
                 onGunBodyPose.run();
+            }
+        } else if ("magazine".equals(name)) {
+            if (onMagazinePose != null) {
+                onMagazinePose.run();
             }
         } else if ("muzzle_point".equals(name)) {
             Vector3f mp = new Vector3f(bone.pivot()).mul(PX_TO_M);
@@ -144,7 +168,7 @@ public final class BedrockGeoRenderer {
                     geo, child, bonePoses, skinTex, gunTexture, slim,
                     showRightSleeve, showLeftSleeve,
                     ps, collector, light, mirrorX,
-                    outGunBodyMat, outMuzzleMat, onGunBodyPose
+                    outGunBodyMat, outMuzzleMat, onGunBodyPose, onMagazinePose
                 );
             }
         }

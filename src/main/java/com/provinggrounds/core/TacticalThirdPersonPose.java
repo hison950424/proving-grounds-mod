@@ -187,6 +187,27 @@ public final class TacticalThirdPersonPose {
             .transform(new Vector3f(rightHanded ? -OFF_REACH_X_PX : OFF_REACH_X_PX, 0.0f, -OFF_REACH_Z_PX));
     }
 
+    /** 槍身局部座標（公尺，第一人稱縮放）→ 第三人稱模型像素：16 px/格 × 長槍第三／第一人稱縮放比 0.55／0.80。 */
+    public static final float THIRD_PERSON_PX_PER_GUN_M = 16.0f * 0.55f / 0.80f;
+    /** 副手吸附位移上限（像素），避免資料錯誤時手臂飛走。 */
+    public static final float SUPPORT_GRIP_MAX_SHIFT_PX = 4.0f;
+
+    /**
+     * 動態副手握把錨點（第三人稱）：副手從預設托護木點 {@code baseHold} 移到前握把錨點 {@code target} 時，
+     * 副手肩膀樞軸要加的位移（像素）。槍身 +y 朝上、-z 朝槍口；模型 +y 朝下、-z 朝前，位移跟著整組俯仰。
+     */
+    public static Vector3f supportGripShiftPx(float baseX, float baseY, float baseZ,
+                                              float targetX, float targetY, float targetZ,
+                                              boolean rightHanded, float rigPitch) {
+        float side = rightHanded ? 1.0f : -1.0f;
+        Vector3f d = new Vector3f(
+            (targetX - baseX) * side * THIRD_PERSON_PX_PER_GUN_M,
+            -(targetY - baseY) * THIRD_PERSON_PX_PER_GUN_M,
+            (targetZ - baseZ) * THIRD_PERSON_PX_PER_GUN_M);
+        if (d.length() > SUPPORT_GRIP_MAX_SHIFT_PX) d.normalize(SUPPORT_GRIP_MAX_SHIFT_PX);
+        return new Matrix3f().rotationX(rigPitch).transform(d);
+    }
+
     /** 衝刺持槍的手臂角度，以及兩邊肩膀樞軸要加上的位移（像素）。 */
     public record SprintHold(LimbAngles angles, Vector3f mainShoulder, Vector3f offShoulder) {}
 

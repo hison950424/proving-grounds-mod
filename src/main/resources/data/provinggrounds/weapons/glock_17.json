@@ -119,16 +119,14 @@
       "red_dot"
     ],
     "MUZZLE": [
-      "suppressor",
+      "pistol_suppressor",
       "compensator"
     ],
     "GRIP": [
-      "laser_sight",
-      "vertical_grip",
-      "angled_grip"
+      "laser_sight"
     ],
     "MAGAZINE": [
-      "extended_mag"
+      "pistol_extended_mag"
     ],
     "STOCK": []
   }

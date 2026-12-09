@@ -3,6 +3,8 @@ package com.provinggrounds.gun;
 import net.minecraft.network.FriendlyByteBuf;
 
 import javax.annotation.Nullable;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * 檔案: AttachmentDefinition.java
@@ -17,8 +19,25 @@ public record AttachmentDefinition(
     double recoilMultiplier,
     int magazineBonus,
     double soundRangeMultiplier,
-    @Nullable WeaponDefinition.HandGripAnchor offHandOverride
+    @Nullable WeaponDefinition.HandGripAnchor offHandOverride,
+    /** 寫實相容性：可安裝的武器類別（空集合＝不限）。手槍專用件只列 PISTOL，長槍件列步槍類。 */
+    Set<WeaponCategory> weaponClasses
 ) {
+    public AttachmentDefinition(
+        String id,
+        AttachmentSlot slot,
+        double adsFovMultiplier,
+        double adsSpeedBonus,
+        double spreadMultiplier,
+        double recoilMultiplier,
+        int magazineBonus,
+        double soundRangeMultiplier,
+        @Nullable WeaponDefinition.HandGripAnchor offHandOverride
+    ) {
+        this(id, slot, adsFovMultiplier, adsSpeedBonus, spreadMultiplier, recoilMultiplier,
+            magazineBonus, soundRangeMultiplier, offHandOverride, Set.of());
+    }
+
     public AttachmentDefinition(
         String id,
         AttachmentSlot slot,
@@ -42,6 +61,13 @@ public record AttachmentDefinition(
         recoilMultiplier = Math.max(0.10, Math.min(2.00, recoilMultiplier));
         magazineBonus = Math.max(0, magazineBonus);
         soundRangeMultiplier = Math.max(0.10, Math.min(2.00, soundRangeMultiplier));
+        weaponClasses = weaponClasses == null || weaponClasses.isEmpty()
+            ? Set.of() : Set.copyOf(EnumSet.copyOf(weaponClasses));
+    }
+
+    /** 此配件能否裝在該類別武器上（寫實白名單）。 */
+    public boolean fitsCategory(@Nullable WeaponCategory category) {
+        return weaponClasses.isEmpty() || (category != null && weaponClasses.contains(category));
     }
 
     public void toBuffer(FriendlyByteBuf buf) {
@@ -57,6 +83,9 @@ public record AttachmentDefinition(
         if (offHandOverride != null) {
             offHandOverride.write(buf);
         }
+        int mask = 0;
+        for (WeaponCategory c : weaponClasses) mask |= 1 << c.ordinal();
+        buf.writeVarInt(mask);
     }
 
     public static AttachmentDefinition fromBuffer(FriendlyByteBuf buf) {
@@ -71,6 +100,9 @@ public record AttachmentDefinition(
         WeaponDefinition.HandGripAnchor override = buf.readBoolean()
             ? WeaponDefinition.HandGripAnchor.read(buf)
             : null;
-        return new AttachmentDefinition(id, slot, fov, adsSpd, spread, recoil, mag, snd, override);
+        int mask = buf.readVarInt();
+        EnumSet<WeaponCategory> classes = EnumSet.noneOf(WeaponCategory.class);
+        for (WeaponCategory c : WeaponCategory.values()) if ((mask & (1 << c.ordinal())) != 0) classes.add(c);
+        return new AttachmentDefinition(id, slot, fov, adsSpd, spread, recoil, mag, snd, override, classes);
     }
 }

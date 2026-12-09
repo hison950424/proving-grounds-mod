@@ -6,5 +6,12 @@
   "spread_multiplier": 1.0,
   "recoil_multiplier": 1.0,
   "magazine_bonus": 10,
-  "sound_range_multiplier": 1.0
+  "sound_range_multiplier": 1.0,
+  "weapon_classes": [
+    "AR",
+    "SMG",
+    "DMR",
+    "SR",
+    "SG"
+  ]
 }

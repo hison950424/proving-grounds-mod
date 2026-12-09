@@ -115,8 +115,35 @@ public record WeaponDefinition(
         String shellItemId,
         Vec3f magWellPos,
         Vec3f slideGripPos,
-        Vec3f slideReleasePos
+        Vec3f slideReleasePos,
+        /** 動態副手握把錨點：前握把配件 id → 副手吸附點（未裝前握把時副手維持 offHandHold 托護木）。 */
+        Map<String, HandGripAnchor> gripHandAnchors
     ) {
+        public WeaponSockets {
+            gripHandAnchors = gripHandAnchors == null || gripHandAnchors.isEmpty()
+                ? Map.of() : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(gripHandAnchors));
+        }
+
+        public WeaponSockets(
+            Vec3f muzzlePos,
+            Vec3f ejectionPos,
+            Vec3f ejectionVel,
+            HandGripAnchor mainHandGrip,
+            HandGripAnchor offHandHold,
+            Vec3f adsEyeOffset,
+            float cantedAngleDeg,
+            String magItemId,
+            String emptyMagItemId,
+            String ammoItemId,
+            String shellItemId,
+            Vec3f magWellPos,
+            Vec3f slideGripPos,
+            Vec3f slideReleasePos
+        ) {
+            this(muzzlePos, ejectionPos, ejectionVel, mainHandGrip, offHandHold, adsEyeOffset, cantedAngleDeg,
+                magItemId, emptyMagItemId, ammoItemId, shellItemId, magWellPos, slideGripPos, slideReleasePos, Map.of());
+        }
+
         public WeaponSockets(
             Vec3f muzzlePos,
             Vec3f ejectionPos,
@@ -163,8 +190,16 @@ public record WeaponDefinition(
                 HandGripAnchor.read(buf), HandGripAnchor.read(buf), Vec3f.read(buf),
                 buf.readFloat(),
                 buf.readUtf(64), buf.readUtf(64), buf.readUtf(64), buf.readUtf(64),
-                Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf)
+                Vec3f.read(buf), Vec3f.read(buf), Vec3f.read(buf),
+                readGripAnchors(buf)
             );
+        }
+
+        private static Map<String, HandGripAnchor> readGripAnchors(FriendlyByteBuf buf) {
+            int n = buf.readVarInt();
+            java.util.LinkedHashMap<String, HandGripAnchor> m = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < n; i++) m.put(buf.readUtf(64), HandGripAnchor.read(buf));
+            return m;
         }
 
         public void write(FriendlyByteBuf buf) {
@@ -182,6 +217,11 @@ public record WeaponDefinition(
             magWellPos.write(buf);
             slideGripPos.write(buf);
             slideReleasePos.write(buf);
+            buf.writeVarInt(gripHandAnchors.size());
+            for (Map.Entry<String, HandGripAnchor> e : gripHandAnchors.entrySet()) {
+                buf.writeUtf(e.getKey(), 64);
+                e.getValue().write(buf);
+            }
         }
     }
 
@@ -408,16 +448,23 @@ public record WeaponDefinition(
     public boolean isAttachmentAllowed(AttachmentSlot slot, @Nullable String attachmentId) {
         if (slot == null || attachmentId == null || attachmentId.isBlank()) return false;
         List<String> list = allowedAttachments.get(slot);
-        return list != null && list.contains(attachmentId);
+        if (list == null || !list.contains(attachmentId)) return false;
+        // 寫實白名單：配件本身也要允許此武器類別（手槍件不上長槍、步槍握把與 2x 以上倍鏡不上手槍）
+        AttachmentDefinition a = GunDefinitionRegistry.getAttachment(attachmentId);
+        return a == null || a.fitsCategory(category);
     }
 
-    /** 依已裝配配件解析最終輔助支援手握姿（前握把配件若附帶 off_hand_override 即自動覆寫，否則還原武器預設托槍點）。 */
+    /**
+     * 依已裝配配件解析副手握姿（動態副手握把錨點）：
+     * 武器 sockets.grip_hand_anchor 有該前握把 → 吸附到握把；否則用配件的 off_hand_override；都沒有 → 托護木。
+     */
     public HandGripAnchor resolveOffHandAnchor(@Nullable Collection<AttachmentDefinition> attachments) {
         if (attachments != null) {
             for (AttachmentDefinition a : attachments) {
-                if (a != null && a.offHandOverride() != null) {
-                    return a.offHandOverride();
-                }
+                if (a == null || a.slot() != AttachmentSlot.GRIP) continue;
+                HandGripAnchor onGrip = sockets.gripHandAnchors().get(a.id());
+                if (onGrip != null) return onGrip;
+                if (a.offHandOverride() != null) return a.offHandOverride();
             }
         }
         return sockets.offHandHold();

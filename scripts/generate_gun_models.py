@@ -874,7 +874,26 @@ def compute_long_gun_sockets(specs: list[dict], display: dict) -> dict:
         "ads_eye_offset": [0.0, round(sight_local_y * (0.094 / 0.1316), 4), -0.025],
         "main_hand_grip": {"preset": "PISTOL_GRIP", "pos": [grip[0], round(guard_bottom_y - 0.0501, 4), grip[2]], "rot": [0.0, 0.0, 6.0]},
         "off_hand_hold": {"preset": "RIFLE_HANDGUARD", "pos": local(pts["support"]), "rot": [8.0, 16.0, 20.0]},
+        "grip_hand_anchor": long_gun_grip_hand_anchors(specs, local),
     }
+
+
+# 動態副手握把錨點：前握把掛載模型上「手掌包住的那一段」；ClientGunAnim 的握把預設會再往下扣半個手臂厚＋0.02
+GRIP_HAND_PARTS = {
+    "vertical_grip": ("VERTICAL_GRIP", "mnt_vertical_grip_grip_shaft", [-10.0, 10.0, 82.0]),
+    "angled_grip": ("ANGLED_GRIP", "mnt_angled_grip_palm_cradle", [16.0, 14.0, 45.0]),
+}
+SUPPORT_PALM_LIFT_M = 0.07        # ＝細手臂半厚 0.09 − 包覆量 0.02（ClientGunAnim.computeSupportTargetWithGoldenRule 會扣回）：手掌中心落在握把中段
+
+
+def long_gun_grip_hand_anchors(specs: list[dict], local) -> dict:
+    mounts = build_mounted_long_gun_attachments("_", specs)
+    out = {}
+    for aid, (preset, part, rot) in GRIP_HAND_PARTS.items():
+        sp = {s["name"]: s for s in mounts[f"pg_mounted___{aid}"]}[part]
+        c = local(element_anchor(sp))
+        out[aid] = {"preset": preset, "pos": [0.0, round(c[1] + SUPPORT_PALM_LIFT_M, 4), c[2]], "rot": rot}
+    return out
 
 
 def long_gun_display(specs: list[dict], fp_scale: float = LONG_GUN_FP_SCALE, tp_scale: float = LONG_GUN_TP_SCALE) -> dict:
@@ -910,7 +929,9 @@ def build_mounted_long_gun_attachments(weapon_id: str, specs: list[dict]) -> dic
     rail = pts["optic_rail"]
     out = {}
     # 瞄具：底座下緣貼導軌上緣、前後置中於瞄具座
-    for aid, builder, scale in (("red_dot", build_red_dot, 0.42), ("scope_2x", build_scope_2x, 0.46),
+    # 長槍瞄具白名單：全尺寸紅點、全息、2x／4x／8x（RMR 微型紅點只給手槍）
+    for aid, builder, scale in (("compm4", build_compm4, 0.44), ("holo", build_holo, 0.44),
+                                ("scope_2x", build_scope_2x, 0.46),
                                 ("scope_4x", build_scope_4x, 0.50), ("scope_8x", build_scope_8x, 0.52)):
         sp = builder()
         out[f"pg_mounted_{weapon_id}_{aid}"] = mount_on_anchor(sp, base_center(sp), rail, scale, f"mnt_{aid}")
@@ -1265,6 +1286,66 @@ def build_red_dot():
     return e
 
 
+def build_compm4():
+    """全尺寸管狀紅點（長槍）：圓管以 45° 倒角近似、QD 底座、上方與右側旋鈕；無鏡片玻璃＋自發光紅點。"""
+    e = [
+        box("qd_base", "mount", [6.5, 5.6, 4.4], [9.5, 6.6, 11.6], "rail"),
+        box("qd_lever", "mount", [6.15, 5.7, 6.0], [6.55, 6.5, 9.8], "chamber"),
+        box("riser", "mount", [6.9, 6.6, 5.4], [9.1, 7.4, 10.6], "receiver"),
+        box("tube_top", "tube", [6.85, 10.4, 4.2], [9.15, 10.9, 11.8], "receiver"),
+        box("tube_bottom", "tube", [6.85, 7.3, 4.2], [9.15, 7.8, 11.8], "receiver"),
+        box("tube_left", "tube", [6.35, 7.8, 4.2], [6.85, 10.4, 11.8], "receiver"),
+        box("tube_right", "tube", [9.15, 7.8, 4.2], [9.65, 10.4, 11.8], "receiver"),
+        box("chamfer_tl", "tube", [6.45, 10.05, 4.25], [7.15, 10.75, 11.75], "slide", ("z", 45), [6.8, 10.4, 8.0]),
+        box("chamfer_tr", "tube", [8.85, 10.05, 4.25], [9.55, 10.75, 11.75], "slide", ("z", -45), [9.2, 10.4, 8.0]),
+        box("chamfer_bl", "tube", [6.45, 7.45, 4.25], [7.15, 8.15, 11.75], "slide", ("z", -45), [6.8, 7.8, 8.0]),
+        box("chamfer_br", "tube", [8.85, 7.45, 4.25], [9.55, 8.15, 11.75], "slide", ("z", 45), [9.2, 7.8, 8.0]),
+        box("front_ring", "tube", [6.25, 7.2, 3.9], [9.75, 11.0, 4.4], "chamber"),
+        box("rear_ring", "tube", [6.25, 7.2, 11.6], [9.75, 11.0, 12.1], "chamber"),
+        box("elev_turret", "turret", [7.45, 10.85, 7.2], [8.55, 11.6, 8.6], "chamber"),
+        box("wind_turret", "turret", [9.6, 8.55, 7.2], [10.3, 9.65, 8.6], "chamber"),
+        box("battery_cap", "turret", [5.7, 8.6, 7.4], [6.35, 9.6, 8.4], "redmark"),
+        box("red_dot_center", "optic", [7.9, 9.0, 7.95], [8.1, 9.2, 8.05], "laser", emissive=True),
+    ]
+    return e
+
+
+def build_holo():
+    """EXPS3 式全息瞄準鏡（長槍）：方形視窗＋上方護罩＋後方電池盒；無玻璃，只留自發光環形準心的中心點與四段刻度。"""
+    e = [
+        box("qd_base", "mount", [6.5, 5.6, 4.0], [9.5, 6.6, 12.2], "rail"),
+        box("qd_lever_l", "mount", [6.15, 5.7, 9.4], [6.55, 6.5, 11.6], "chamber"),
+        box("body_deck", "housing", [6.7, 6.6, 4.2], [9.3, 7.6, 12.0], "receiver"),
+        box("rear_battery", "housing", [6.8, 7.6, 9.6], [9.2, 8.9, 12.0], "receiver"),
+        box("control_pad", "housing", [7.2, 8.9, 10.2], [8.8, 9.15, 11.6], "poly"),
+        box("window_left", "hood", [6.6, 7.6, 4.2], [7.05, 11.2, 9.6], "receiver"),
+        box("window_right", "hood", [8.95, 7.6, 4.2], [9.4, 11.2, 9.6], "receiver"),
+        box("window_top", "hood", [6.6, 10.75, 4.2], [9.4, 11.25, 9.6], "receiver"),
+        box("hood_brow", "hood", [6.75, 11.2, 3.9], [9.25, 11.45, 5.2], "slide"),
+        box("front_frame", "hood", [6.6, 7.6, 4.0], [9.4, 7.95, 4.6], "chamber"),
+        box("reticle_center", "optic", [7.93, 9.17, 6.95], [8.07, 9.31, 7.05], "laser", emissive=True),
+        box("reticle_n", "optic", [7.95, 9.62, 6.97], [8.05, 9.82, 7.03], "laser", emissive=True),
+        box("reticle_s", "optic", [7.95, 8.66, 6.97], [8.05, 8.86, 7.03], "laser", emissive=True),
+        box("reticle_w", "optic", [7.44, 9.19, 6.97], [7.64, 9.29, 7.03], "laser", emissive=True),
+        box("reticle_e", "optic", [8.36, 9.19, 6.97], [8.56, 9.29, 7.03], "laser", emissive=True),
+    ]
+    return e
+
+
+def stretched(specs: list[dict], scale, center=(8.0, 8.0, 8.0)) -> list[dict]:
+    """各軸分別縮放（做手槍版配件：較短較細）；旋轉角不變，旋轉中心一起換算。"""
+    out = []
+    for sp in specs:
+        ns = copy.deepcopy(sp)
+        ns["from"] = [round(center[i] + (sp["from"][i] - center[i]) * scale[i], 4) for i in range(3)]
+        ns["to"] = [round(center[i] + (sp["to"][i] - center[i]) * scale[i], 4) for i in range(3)]
+        if "rotation" in ns:
+            o = ns["rotation"]["origin"]
+            ns["rotation"]["origin"] = [round(center[i] + (o[i] - center[i]) * scale[i], 4) for i in range(3)]
+        out.append(ns)
+    return out
+
+
 def build_scope_2x():
     e = [
         box("qd_mount", "mount", [6.4, 5.4, 4.8], [9.6, 6.5, 11.2], "rail"),
@@ -1617,6 +1698,11 @@ ATTACHMENTS = {
     "angled_grip":       ("pg_att_angled_grip",       build_angled_grip(),       (118, 102, 76),1.15),
     "laser_sight":       ("pg_att_laser_sight",       build_laser_sight(),       (122, 106, 78),1.25),
     "extended_mag":      ("pg_att_extended_mag",      build_extended_mag(),      (118, 102, 76),1.00),
+    # 批次 A 新增：長槍全尺寸紅點／全息；手槍專用消音器／擴容彈匣（較短較細）。批次 B 會全部重做 512 寫實版
+    "compm4":            ("pg_att_compm4",            build_compm4(),            (48, 52, 58),  1.20),
+    "holo":              ("pg_att_holo",              build_holo(),              (40, 44, 50),  1.25),
+    "pistol_suppressor": ("pg_att_pistol_suppressor", stretched(build_suppressor(), (0.82, 0.82, 0.66)), (46, 50, 56), 1.20),
+    "pistol_extended_mag": ("pg_att_pistol_extended_mag", stretched(build_extended_mag(), (0.82, 0.92, 0.82)), (52, 54, 58), 1.05),
     "drum_mag":          ("pg_att_drum_mag",          build_drum_mag(),          (46, 50, 58),  0.95),
     "precision_mag":     ("pg_att_precision_mag",     build_precision_mag(),     (66, 82, 58),  1.05),
     "tactical_stock":    ("pg_att_tactical_stock",    build_tactical_stock(),    (118, 102, 78),0.95),
@@ -1669,7 +1755,8 @@ def long_gun_item_model(wid: str) -> dict:
     }
     return {"type": "minecraft:composite", "models": [
         m(WEAPONS[wid][0]),
-        layer("mounted_scope", [(0.5, "red_dot"), (1.5, "scope_2x"), (2.5, "scope_4x"), (3.5, "scope_8x")]),
+        # 值見 gun/AttachmentModelIndex：1＝RMR（手槍件，長槍不畫）、2..4＝倍鏡、5＝全尺寸紅點、6＝全息
+        layer("mounted_scope", [(1.5, "scope_2x"), (2.5, "scope_4x"), (3.5, "scope_8x"), (4.5, "compm4"), (5.5, "holo")]),
         layer("mounted_muzzle", [(0.5, "compensator"), (1.5, "suppressor")]),
         layer("mounted_grip", [(0.5, "angled_grip"), (1.5, "laser_sight"), (2.5, "vertical_grip")]),
         layer("mounted_magazine", [(0.5, "extended_mag")]),
@@ -1760,10 +1847,10 @@ def write_items_dispatch() -> None:
 
     # 2. Five attachment slot items: dispatch per attachment_id so all 14 attachments render uniquely
     slot_map = {
-        "pg_scope":    ["red_dot", "scope_2x", "scope_4x", "scope_8x"],
-        "pg_muzzle":   ["compensator", "suppressor"],
+        "pg_scope":    ["red_dot", "compm4", "holo", "scope_2x", "scope_4x", "scope_8x"],
+        "pg_muzzle":   ["compensator", "suppressor", "pistol_suppressor"],
         "pg_grip":     ["angled_grip", "laser_sight", "vertical_grip"],
-        "pg_magazine": ["drum_mag", "extended_mag", "precision_mag"],
+        "pg_magazine": ["drum_mag", "extended_mag", "pistol_extended_mag", "precision_mag"],
         "pg_stock":    ["lightweight_stock", "tactical_stock"],
     }
     for slot_item, aid_list in slot_map.items():

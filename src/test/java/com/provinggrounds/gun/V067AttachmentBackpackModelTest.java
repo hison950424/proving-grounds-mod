@@ -30,11 +30,13 @@ public class V067AttachmentBackpackModelTest {
 
     @Test
     void everyMountedAttachmentUsedInFirstPersonHasAnItemDefinition() throws IOException {
-        String src = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunAnim.java"));
-        Matcher m = Pattern.compile("resolvePureModelStack\\(\"([a-z0-9_]+)\"\\)").matcher(src);
+        // 第一人稱掛載模型名稱改由 gun/AttachmentModelIndex.mountedModel 決定（Glock 沿用舊檔名）
         Set<String> ids = new HashSet<>();
-        while (m.find()) ids.add(m.group(1));
-        assertEquals(7, ids.size(), "掛載配件清單：" + ids);
+        for (String aid : com.provinggrounds.gun.AttachmentModelIndex.ORDER) {
+            String model = com.provinggrounds.gun.AttachmentModelIndex.mountedModel("glock_17", aid);
+            if (model != null) ids.add(model);
+        }
+        assertEquals(5, ids.size(), "Glock 掛載配件（白名單後：RMR、制退器、手槍消音器、雷射、手槍擴容彈匣）：" + ids);
         for (String id : ids) {
             Path def = ASSETS.resolve("items/" + id + ".json");
             assertTrue(Files.isRegularFile(def), "缺少物品定義：" + id);

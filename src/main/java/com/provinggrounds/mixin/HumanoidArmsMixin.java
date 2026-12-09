@@ -148,6 +148,23 @@ public abstract class HumanoidArmsMixin<T extends HumanoidRenderState> {
                     offArm.y += reach.y;
                     offArm.z += reach.z;
 
+                    // 動態副手握把錨點：裝垂直／斜握把時副手從護木移到握把（衝刺收槍時不移）
+                    var gripWeapon = GunDataHelper.resolveWeapon(p.getMainHandItem());
+                    if (gripWeapon != null && !sprint) {
+                        var base = gripWeapon.sockets().offHandHold().pos();
+                        var target = gripWeapon.resolveOffHandAnchor(
+                            GunDataHelper.resolveActiveAttachmentDefs(p.getMainHandItem())).pos();
+                        if (base != target) {
+                            var shift = TacticalThirdPersonPose.supportGripShiftPx(
+                                base.x(), base.y(), base.z(), target.x(), target.y(), target.z(), right,
+                                TacticalThirdPersonPose.gunRigPitch(m.head.xRot, state.walkAnimationPos,
+                                    state.walkAnimationSpeed, snap.aimProgress(), state.isCrouching, raise, recoil));
+                            offArm.x += shift.x;
+                            offArm.y += shift.y;
+                            offArm.z += shift.z;
+                        }
+                    }
+
                     var mainStack = p.getMainHandItem();
                     if (GunDataHelper.isReloading(mainStack)) {
                         int rem = GunDataHelper.getReloadRemainingTicks(mainStack);

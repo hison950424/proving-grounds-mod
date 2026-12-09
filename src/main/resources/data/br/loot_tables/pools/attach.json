@@ -46,6 +46,28 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:pg_scope",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{PgAttachmentId:\"holo\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:pg_scope",
+          "weight": 16,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{PgAttachmentId:\"compm4\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:pg_scope",
           "weight": 14,
           "functions": [
             {
@@ -90,6 +112,17 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:pg_muzzle",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{PgAttachmentId:\"pistol_suppressor\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:pg_muzzle",
           "weight": 12,
           "functions": [
             {
@@ -128,6 +161,17 @@
             {
               "function": "minecraft:set_nbt",
               "tag": "{PgAttachmentId:\"extended_mag\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:pg_magazine",
+          "weight": 12,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{PgAttachmentId:\"pistol_extended_mag\"}"
             }
           ]
         },

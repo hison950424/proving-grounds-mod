@@ -70,12 +70,15 @@
  "attachments": {
   "scope": [
    "provinggrounds:pg_scope{PgAttachmentId:\"red_dot\"}",
+   "provinggrounds:pg_scope{PgAttachmentId:\"compm4\"}",
+   "provinggrounds:pg_scope{PgAttachmentId:\"holo\"}",
    "provinggrounds:pg_scope{PgAttachmentId:\"scope_2x\"}",
    "provinggrounds:pg_scope{PgAttachmentId:\"scope_4x\"}",
    "provinggrounds:pg_scope{PgAttachmentId:\"scope_8x\"}"
   ],
   "muzzle": [
    "provinggrounds:pg_muzzle{PgAttachmentId:\"suppressor\"}",
+   "provinggrounds:pg_muzzle{PgAttachmentId:\"pistol_suppressor\"}",
    "provinggrounds:pg_muzzle{PgAttachmentId:\"compensator\"}"
   ],
   "grip": [
@@ -84,6 +87,7 @@
   ],
   "mag": [
    "provinggrounds:pg_magazine{PgAttachmentId:\"extended_mag\"}",
+   "provinggrounds:pg_magazine{PgAttachmentId:\"pistol_extended_mag\"}",
    "provinggrounds:pg_magazine{PgAttachmentId:\"drum_mag\"}",
    "provinggrounds:pg_magazine{PgAttachmentId:\"precision_mag\"}"
   ],

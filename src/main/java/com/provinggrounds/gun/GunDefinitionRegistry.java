@@ -165,8 +165,22 @@ public final class GunDefinitionRegistry {
             strOr(o, "shell_item_id", def.shellItemId()),
             vec3Or(o, "mag_well_pos", def.magWellPos()),
             vec3Or(o, "slide_grip_pos", def.slideGripPos()),
-            vec3Or(o, "slide_release_pos", def.slideReleasePos())
+            vec3Or(o, "slide_release_pos", def.slideReleasePos()),
+            gripHandAnchorsOr(o)
         );
+    }
+
+    /** sockets.grip_hand_anchor：{"vertical_grip": {preset,pos,rot}, ...}，裝該前握把時副手吸附的位置。 */
+    private static Map<String, WeaponDefinition.HandGripAnchor> gripHandAnchorsOr(JsonObject sockets) {
+        if (!sockets.has("grip_hand_anchor") || !sockets.get("grip_hand_anchor").isJsonObject()) return Map.of();
+        JsonObject m = sockets.getAsJsonObject("grip_hand_anchor");
+        LinkedHashMap<String, WeaponDefinition.HandGripAnchor> out = new LinkedHashMap<>();
+        for (String key : m.keySet()) {
+            WeaponDefinition.HandGripPreset preset = key.contains("angled")
+                ? WeaponDefinition.HandGripPreset.ANGLED_GRIP : WeaponDefinition.HandGripPreset.VERTICAL_GRIP;
+            out.put(normalizeId(key), anchorOr(m, key, WeaponDefinition.HandGripAnchor.ofPreset(preset)));
+        }
+        return out;
     }
 
     private static WeaponDefinition.HandGripAnchor anchorOr(JsonObject obj, String field, WeaponDefinition.HandGripAnchor def) {
@@ -279,7 +293,14 @@ public final class GunDefinitionRegistry {
             offOverride = anchorOr(json, "off_hand_override",
                 WeaponDefinition.HandGripAnchor.ofPreset(WeaponDefinition.HandGripPreset.VERTICAL_GRIP));
         }
-        return new AttachmentDefinition(id, slot, adsFov, adsSpeed, spreadMult, recoilMult, magBonus, soundRangeMult, offOverride);
+        java.util.EnumSet<WeaponCategory> classes = java.util.EnumSet.noneOf(WeaponCategory.class);
+        if (json.has("weapon_classes") && json.get("weapon_classes").isJsonArray()) {
+            for (JsonElement el : json.getAsJsonArray("weapon_classes")) {
+                classes.add(WeaponCategory.fromString(el.getAsString()));
+            }
+        }
+        return new AttachmentDefinition(id, slot, adsFov, adsSpeed, spreadMult, recoilMult, magBonus, soundRangeMult,
+            offOverride, classes);
     }
 
     public static String normalizeId(String raw) {

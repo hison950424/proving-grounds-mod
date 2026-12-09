@@ -32,6 +32,26 @@
    "atype": "瞄具"
   },
   {
+   "id": "compm4",
+   "name": "全尺寸紅點瞄準鏡",
+   "price": 60,
+   "free": 54,
+   "item": "provinggrounds:pg_scope{PgAttachmentId:\"compm4\"}",
+   "count": 1,
+   "cat": "配件",
+   "atype": "瞄具"
+  },
+  {
+   "id": "holo",
+   "name": "全息瞄準鏡",
+   "price": 60,
+   "free": 54,
+   "item": "provinggrounds:pg_scope{PgAttachmentId:\"holo\"}",
+   "count": 1,
+   "cat": "配件",
+   "atype": "瞄具"
+  },
+  {
    "id": "scope_2x",
    "name": "2x 全息倍率鏡",
    "price": 90,
@@ -72,6 +92,16 @@
    "atype": "槍口"
   },
   {
+   "id": "pistol_suppressor",
+   "name": "手槍消音器",
+   "price": 120,
+   "free": 108,
+   "item": "provinggrounds:pg_muzzle{PgAttachmentId:\"pistol_suppressor\"}",
+   "count": 1,
+   "cat": "配件",
+   "atype": "槍口"
+  },
+  {
    "id": "compensator",
    "name": "槍口制退補償器",
    "price": 100,
@@ -107,6 +137,16 @@
    "price": 110,
    "free": 99,
    "item": "provinggrounds:pg_magazine{PgAttachmentId:\"extended_mag\"}",
+   "count": 1,
+   "cat": "配件",
+   "atype": "彈匣"
+  },
+  {
+   "id": "pistol_extended_mag",
+   "name": "手槍擴容彈匣",
+   "price": 110,
+   "free": 99,
+   "item": "provinggrounds:pg_magazine{PgAttachmentId:\"pistol_extended_mag\"}",
    "count": 1,
    "cat": "配件",
    "atype": "彈匣"

@@ -15,6 +15,7 @@ import com.provinggrounds.client.anim.WeightSlew;
 import com.provinggrounds.client.anim.RecoilContinuity;
 import com.provinggrounds.client.anim.ProceduralBlendLayer;
 import com.provinggrounds.gun.AttachmentDefinition;
+import com.provinggrounds.gun.AttachmentModelIndex;
 import com.provinggrounds.gun.AttachmentSlot;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.WallClimb;
@@ -61,6 +62,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -1249,8 +1251,10 @@ public final class ClientGunAnim {
                     ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
                         pose, collector, handLight, sockets.muzzlePos());
                 }
-                submitMountedAttachmentOverlays(stack, player, pose, collector, handLight, disp);
-            }
+                submitMountedAttachmentOverlays(stack, weaponId, player, pose, collector, handLight, disp, false);
+            },
+            // 彈匣類配件綁 magazine 骨骼：換彈拔匣／插匣時跟著彈匣走
+            () -> submitMountedAttachmentOverlays(stack, weaponId, player, pose, collector, handLight, disp, true)
         );
     }
 
@@ -1281,39 +1285,28 @@ public final class ClientGunAnim {
         return clip != null && animPlayer.currentTimeSec() < clip.animationLength() - 0.02f;
     }
 
+    /**
+     * 疊加掛載配件模型。magazineGroup＝true 只畫彈匣類（在 magazine 骨骼座標系呼叫），false 畫其餘部位（gun_body）。
+     * magazine 骨骼靜止時與 gun_body 原點重合，所以同一個掛載模型兩邊位置一致。
+     */
     private static void submitMountedAttachmentOverlays(
-            ItemStack gunStack, LocalPlayer player, PoseStack pose, SubmitNodeCollector collector,
-            int light, WeaponTransformHelper.FirstPersonDisplayTransform disp) {
-        String scope = GunDataHelper.getAttachment(gunStack, AttachmentSlot.SCOPE);
-        String muzzle = GunDataHelper.getAttachment(gunStack, AttachmentSlot.MUZZLE);
-        String grip = GunDataHelper.getAttachment(gunStack, AttachmentSlot.GRIP);
-        String mag = GunDataHelper.getAttachment(gunStack, AttachmentSlot.MAGAZINE);
-        if ((scope == null || scope.isBlank()) && (muzzle == null || muzzle.isBlank())
-                && (grip == null || grip.isBlank()) && (mag == null || mag.isBlank())) {
-            return;
+            ItemStack gunStack, String weaponId, LocalPlayer player, PoseStack pose, SubmitNodeCollector collector,
+            int light, WeaponTransformHelper.FirstPersonDisplayTransform disp, boolean magazineGroup) {
+        List<String> models = new ArrayList<>(4);
+        for (AttachmentSlot slot : AttachmentSlot.values()) {
+            if (AttachmentModelIndex.followsMagazineBone(slot) != magazineGroup) continue;
+            String aid = GunDataHelper.getAttachment(gunStack, slot);
+            String model = AttachmentModelIndex.mountedModel(weaponId, aid);
+            if (model != null) models.add(model);
         }
+        if (models.isEmpty()) return;
         pose.pushPose();
         // 抵消 firstperson_righthand display.translation，使掛載配件模型與 gun_body 原點 1:1 吻合
         // 左右手一律用右手情境：原版會把左手的 display 位移 X 反向，左右混用會讓配件橫向偏移
         pose.translate(-disp.transX(), -disp.transY(), -disp.transZ());
         ItemDisplayContext ctx = ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
-        if ("red_dot".equals(scope)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_red_dot"), ctx, player, pose, collector, light);
-        }
-        if ("compensator".equals(muzzle)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_compensator"), ctx, player, pose, collector, light);
-        } else if ("suppressor".equals(muzzle)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_suppressor"), ctx, player, pose, collector, light);
-        }
-        if ("angled_grip".equals(grip)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_angled_grip"), ctx, player, pose, collector, light);
-        } else if ("laser_sight".equals(grip)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_laser_sight"), ctx, player, pose, collector, light);
-        } else if ("vertical_grip".equals(grip)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_vertical_grip"), ctx, player, pose, collector, light);
-        }
-        if ("extended_mag".equals(mag)) {
-            PgClientCompat.submitLivingItem(resolvePureModelStack("pg_mounted_extended_mag"), ctx, player, pose, collector, light);
+        for (String model : models) {
+            PgClientCompat.submitLivingItem(resolvePureModelStack(model), ctx, player, pose, collector, light);
         }
         pose.popPose();
     }

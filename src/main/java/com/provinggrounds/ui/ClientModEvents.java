@@ -226,25 +226,7 @@ public final class ClientModEvents {
 
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
-            String aid = GunDataHelper.getAttachmentItemId(stack);
-            if (aid == null) return -1.0f;
-            return switch (aid) {
-                case "angled_grip" -> 0.0f;
-                case "compensator" -> 0.1f;
-                case "drum_mag" -> 0.2f;
-                case "extended_mag" -> 0.3f;
-                case "laser_sight" -> 0.4f;
-                case "lightweight_stock" -> 0.5f;
-                case "precision_mag" -> 0.6f;
-                case "red_dot" -> 0.7f;
-                case "scope_2x" -> 0.8f;
-                case "scope_4x" -> 0.9f;
-                case "scope_8x" -> 1.0f;
-                case "suppressor" -> 1.1f;
-                case "tactical_stock" -> 1.2f;
-                case "vertical_grip" -> 1.3f;
-                default -> -1.0f;
-            };
+            return com.provinggrounds.gun.AttachmentModelIndex.iconValue(GunDataHelper.getAttachmentItemId(stack));
         }
 
         @Override
@@ -258,15 +240,7 @@ public final class ClientModEvents {
 
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
-            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
-            if (aid == null) return 0.0f;
-            return switch (aid) {          // Glock 只有 0.5 門檻（紅點）；長槍另有 2x／4x／8x
-                case "red_dot" -> 1.0f;
-                case "scope_2x" -> 2.0f;
-                case "scope_4x" -> 3.0f;
-                case "scope_8x" -> 4.0f;
-                default -> 0.0f;
-            };
+            return com.provinggrounds.gun.AttachmentModelIndex.mountedScope(GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE));
         }
 
         @Override public MapCodec<MountedScopeProperty> type() { return MAP_CODEC; }
@@ -277,10 +251,7 @@ public final class ClientModEvents {
 
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
-            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.MUZZLE);
-            if ("compensator".equals(aid)) return 1.0f;
-            if ("suppressor".equals(aid)) return 2.0f;
-            return 0.0f;
+            return com.provinggrounds.gun.AttachmentModelIndex.mountedMuzzle(GunDataHelper.getAttachment(stack, AttachmentSlot.MUZZLE));
         }
 
         @Override public MapCodec<MountedMuzzleProperty> type() { return MAP_CODEC; }
@@ -291,11 +262,7 @@ public final class ClientModEvents {
 
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
-            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.GRIP);
-            if ("angled_grip".equals(aid)) return 1.0f;
-            if ("laser_sight".equals(aid)) return 2.0f;
-            if ("vertical_grip".equals(aid)) return 3.0f;
-            return 0.0f;
+            return com.provinggrounds.gun.AttachmentModelIndex.mountedGrip(GunDataHelper.getAttachment(stack, AttachmentSlot.GRIP));
         }
 
         @Override public MapCodec<MountedGripProperty> type() { return MAP_CODEC; }
@@ -306,8 +273,7 @@ public final class ClientModEvents {
 
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
-            String aid = GunDataHelper.getAttachment(stack, AttachmentSlot.MAGAZINE);
-            return "extended_mag".equals(aid) ? 1.0f : 0.0f;
+            return com.provinggrounds.gun.AttachmentModelIndex.mountedMagazine(GunDataHelper.getAttachment(stack, AttachmentSlot.MAGAZINE));
         }
 
         @Override public MapCodec<MountedMagazineProperty> type() { return MAP_CODEC; }

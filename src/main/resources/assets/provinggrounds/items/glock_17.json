@@ -17,13 +17,6 @@
               "property": "provinggrounds:mounted_scope",
               "entries": [
                 {
-                  "threshold": 0.5,
-                  "model": {
-                    "type": "minecraft:model",
-                    "model": "provinggrounds:item/pg_mounted_m416_red_dot"
-                  }
-                },
-                {
                   "threshold": 1.5,
                   "model": {
                     "type": "minecraft:model",
@@ -42,6 +35,20 @@
                   "model": {
                     "type": "minecraft:model",
                     "model": "provinggrounds:item/pg_mounted_m416_scope_8x"
+                  }
+                },
+                {
+                  "threshold": 4.5,
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "provinggrounds:item/pg_mounted_m416_compm4"
+                  }
+                },
+                {
+                  "threshold": 5.5,
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "provinggrounds:item/pg_mounted_m416_holo"
                   }
                 }
               ],

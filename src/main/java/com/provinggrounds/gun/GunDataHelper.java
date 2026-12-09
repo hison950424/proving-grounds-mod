@@ -257,9 +257,11 @@ public final class GunDataHelper {
         Map<AttachmentSlot, String> map = getInstalledAttachments(gunStack);
         if (map.isEmpty()) return List.of();
         List<AttachmentDefinition> defs = new ArrayList<>(map.size());
+        WeaponDefinition weapon = resolveWeapon(gunStack);
         for (String id : map.values()) {
             AttachmentDefinition def = GunDefinitionRegistry.getAttachment(id);
-            if (def != null) defs.add(def);
+            // 舊存檔可能裝著現在白名單不允許的配件：保留在槍上（可拆下），但不生效
+            if (def != null && (weapon == null || weapon.isAttachmentAllowed(def.slot(), def.id()))) defs.add(def);
         }
         return defs;
     }

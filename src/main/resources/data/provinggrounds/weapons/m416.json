@@ -91,6 +91,34 @@
         16.0,
         20.0
       ]
+    },
+    "grip_hand_anchor": {
+      "vertical_grip": {
+        "preset": "VERTICAL_GRIP",
+        "pos": [
+          0.0,
+          -0.0715,
+          -0.395
+        ],
+        "rot": [
+          -10.0,
+          10.0,
+          82.0
+        ]
+      },
+      "angled_grip": {
+        "preset": "ANGLED_GRIP",
+        "pos": [
+          0.0,
+          -0.0513,
+          -0.3728
+        ],
+        "rot": [
+          16.0,
+          14.0,
+          45.0
+        ]
+      }
     }
   },
   "animation_profile": {
@@ -122,7 +150,8 @@
   },
   "allowed_attachments": {
     "SCOPE": [
-      "red_dot",
+      "compm4",
+      "holo",
       "scope_2x",
       "scope_4x",
       "scope_8x"
@@ -132,9 +161,9 @@
       "compensator"
     ],
     "GRIP": [
-      "laser_sight",
       "vertical_grip",
-      "angled_grip"
+      "angled_grip",
+      "laser_sight"
     ],
     "MAGAZINE": [
       "extended_mag"

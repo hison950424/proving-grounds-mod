@@ -6,5 +6,8 @@
   "spread_multiplier": 0.95,
   "recoil_multiplier": 1.0,
   "magazine_bonus": 0,
-  "sound_range_multiplier": 1.0
+  "sound_range_multiplier": 1.0,
+  "weapon_classes": [
+    "PISTOL"
+  ]
 }

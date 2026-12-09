@@ -9,7 +9,22 @@
   "sound_range_multiplier": 1.0,
   "off_hand_override": {
     "preset": "ANGLED_GRIP",
-    "pos": [-0.015, -0.195, -0.04],
-    "rot": [16.0, 14.0, 45.0]
-  }
+    "pos": [
+      -0.015,
+      -0.195,
+      -0.04
+    ],
+    "rot": [
+      16.0,
+      14.0,
+      45.0
+    ]
+  },
+  "weapon_classes": [
+    "AR",
+    "SMG",
+    "DMR",
+    "SR",
+    "SG"
+  ]
 }
