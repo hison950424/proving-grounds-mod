@@ -55,5 +55,7 @@ class V081AdsTickSoundTest {
         String client = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunHudAndAds.java"));
         assertTrue(client.contains("ADS_TICK.update(holdsGun && adsInput, wantAds)"));
         assertTrue(client.contains("playOwnWeaponSound(PgSounds.WEAPON_ADS_TICK.get()"), "只在本機播放，不發封包");
+        assertFalse(client.contains("WEAPON_ADS_OUT"), "開鏡／收鏡不再播放布料摩擦聲");
+        assertFalse(client.contains("PgSounds.WEAPON_ADS_IN.get() :"), "開鏡不再播放布料摩擦聲");
     }
 }

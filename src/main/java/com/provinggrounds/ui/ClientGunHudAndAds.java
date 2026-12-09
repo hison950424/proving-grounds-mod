@@ -194,10 +194,7 @@ public final class ClientGunHudAndAds {
         }
 
         long nowMs = System.currentTimeMillis();
-        if (wantAds != prevServerAdsSent) {
-            com.provinggrounds.client.ClientSpatialAudio.playOwnWeaponSound(
-                wantAds ? PgSounds.WEAPON_ADS_IN.get() : PgSounds.WEAPON_ADS_OUT.get(), 0.42f, 1.0f);
-        }
+        // 舊的開鏡／收鏡布料摩擦聲（weapon.ads_in／ads_out）已依使用者要求移除，開鏡只剩上面的金屬喀噠聲
         if (wantAds != prevServerAdsSent || (wantAds && (nowMs - lastAdsRefreshMs) >= 150L)) {
             prevServerAdsSent = wantAds;
             lastAdsRefreshMs = nowMs;
