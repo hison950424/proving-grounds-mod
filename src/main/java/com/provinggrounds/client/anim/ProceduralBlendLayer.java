@@ -115,13 +115,16 @@ public final class ProceduralBlendLayer {
 
         // 3. COD / 三角洲行動式開火後座力（-0.032m 前向軸向後衝 / +0.512px +Z、+4.5° Pitch、±1.5° Roll ＋ 滑套後座）
         float sec = p.recoilSec();
+        // 開鏡：左右偏航與側移由 AdsRecoil 直接轉玩家視角，槍模不再疊加左右偏航假性位移（避免與視角旋轉重複）；
+        // 抵肩後衝、上揚與橫滾維持完整力度
+        float lateral = recoilLateralScale(ads);
         if (fireDelta != null) {
             float kScale = recoilAdsScale(ads);
             BedrockKeyframeAnimator.BonePose kick = fireDelta.get("weapon_anchor");
             if (kick != null) {
-                weapon.position.add(kick.position.x * p.side() * kScale, kick.position.y * kScale, kick.position.z * kScale);
+                weapon.position.add(kick.position.x * p.side() * kScale * lateral, kick.position.y * kScale, kick.position.z * kScale);
                 float envelope = Mth.clamp(kick.rotationDeg.x / RECOIL_PITCH_DEG, 0.0f, 1.0f);
-                weapon.rotationDeg.add(kick.rotationDeg.x * kScale, kick.rotationDeg.y * p.side() * kScale,
+                weapon.rotationDeg.add(kick.rotationDeg.x * kScale, kick.rotationDeg.y * p.side() * kScale * lateral,
                     kick.rotationDeg.z * p.side() * kScale + p.shotRollDeg() * envelope);
             }
             BedrockKeyframeAnimator.BonePose blowback = fireDelta.get("slide");
@@ -135,7 +138,7 @@ public final class ProceduralBlendLayer {
             if (kick > 0.002f) {
                 float kScale = recoilAdsScale(ads);
                 float kickZPx = RECOIL_KICK_BACK_METERS * 16.0f * kick * kScale;
-                weapon.position.add(-0.06f * p.side() * kick * kScale, 0.19f * kick * kScale, kickZPx);
+                weapon.position.add(-0.06f * p.side() * kick * kScale * lateral, 0.19f * kick * kScale, kickZPx);
                 weapon.rotationDeg.add(RECOIL_PITCH_DEG * kick * kScale, 0.0f, -1.2f * p.side() * kick * kScale + p.shotRollDeg() * kick);
             }
             slide.position.z = Math.max(slide.position.z, slideBlowback(sec, false));
@@ -205,6 +208,11 @@ public final class ProceduralBlendLayer {
     /** 後座畫面幅度：隨開鏡進度由腰射值漸變到開鏡值，不在單一門檻上跳一下。 */
     public static float recoilAdsScale(float ads) {
         return Mth.lerp(Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f), HIP_KICK_SCALE, ADS_KICK_SCALE);
+    }
+
+    /** 開火後座的左右偏航與側移倍率：腰射 1，開鏡到位 0（左右只由視角旋轉表現），與 recoilAdsScale 同一段進度漸變。 */
+    public static float recoilLateralScale(float ads) {
+        return 1.0f - Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f);
     }
 
     /** 空中慣性：整把槍上下微移並俯仰，雙手一起剛性跟隨（不改原始 Map）。 */

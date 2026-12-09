@@ -442,7 +442,8 @@ def hollow(name: str, group: str, frm, to, tile: str, bore):
     ]
 
 
-def holo_reticle(prefix: str, group: str, cx: float, cy: float, z: float, r: float = 0.5, w: float = 0.06, d: float = 0.08):
+def holo_reticle(prefix: str, group: str, cx: float, cy: float, z: float, r: float = 0.5, w: float = 0.06, d: float = 0.08,
+                 c: float = 0.07):
     """全息瞄準鏡：八邊形細外環＋中心點，全部自發光。"""
     s = 2.0 * r * math.tan(math.radians(22.5))  # 八邊形邊長
     h = s * 0.5
@@ -459,7 +460,7 @@ def holo_reticle(prefix: str, group: str, cx: float, cy: float, z: float, r: flo
         mx, my = cx + sx * k, cy + sy * k
         e.append(box(f"{prefix}_ring_{tag}", group, [mx - h, my - w * 0.5, z0], [mx + h, my + w * 0.5, z1], "laser",
                      ("z", ang), [mx, my, z], emissive=True))
-    e.append(box(f"{prefix}_center", group, [cx - 0.07, cy - 0.07, z0], [cx + 0.07, cy + 0.07, z1], "laser", emissive=True))
+    e.append(box(f"{prefix}_center", group, [cx - c, cy - c, z0], [cx + c, cy + c, z1], "laser", emissive=True))
     return e
 
 
@@ -601,11 +602,12 @@ def build_glock17():
         z0 = 9.55 + k * 0.40
         e.append(box(f"serration_{k}", "slide", [6.78, 8.82, z0], [9.22, 9.88, z0 + 0.18], "serr"))
     # Sights ride on the upper slide (center aligned at x=8.0, y=10.70): #16171A dark housing + #39FF14 3-dot tritium
-    e.append(box("front_sight_post", "slide", [7.78, 10.30, 2.05], [8.22, 10.80, 2.75], "poly", side_tiles={"south": "tritium", "up": "tritium"}))
-    e.append(box("front_sight_bevel", "slide", [7.84, 10.74, 2.15], [8.16, 10.88, 2.65], "poly", side_tiles={"south": "tritium"}))
-    e.append(box("rear_sight_base", "slide", [7.22, 10.30, 11.35], [8.78, 10.50, 12.18], "poly"))
-    e.append(box("rear_sight_left", "slide", [7.22, 10.48, 11.35], [7.76, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
-    e.append(box("rear_sight_right", "slide", [8.24, 10.48, 11.35], [8.78, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
+    # 2026-12 基瞄極細化：前準星寬 0.44 → 0.22、照門兩耳 0.54 → 0.26（缺口寬度不變），少擋目標
+    e.append(box("front_sight_post", "slide", [7.89, 10.30, 2.05], [8.11, 10.80, 2.75], "poly", side_tiles={"south": "tritium", "up": "tritium"}))
+    e.append(box("front_sight_bevel", "slide", [7.92, 10.74, 2.15], [8.08, 10.88, 2.65], "poly", side_tiles={"south": "tritium"}))
+    e.append(box("rear_sight_base", "slide", [7.50, 10.30, 11.35], [8.50, 10.50, 12.18], "poly"))
+    e.append(box("rear_sight_left", "slide", [7.50, 10.48, 11.35], [7.76, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
+    e.append(box("rear_sight_right", "slide", [8.24, 10.48, 11.35], [8.50, 10.85, 12.18], "poly", side_tiles={"south": "tritium"}))
 
     # Top breech hood & deep shadow ejection port contrast
     e.append(box("chamber_ejection_floor", "barrel", [7.42, 9.48, 6.22], [8.96, 9.76, 8.75], "carbon"))
@@ -864,9 +866,10 @@ def build_m416():
         e.append(box(f"rail_lug_{k}", "rail", [7.32, 10.35, z0], [8.68, 10.48, z0 + 0.40], "rail"))
     # 4. 前折疊照門（準星頂端 y=11.30）
     e.append(box("front_sight_base", "sights", [7.45, 10.35, -1.45], [8.55, 10.75, -0.55], "poly"))
-    e.append(box("front_sight_ear_l", "sights", [7.45, 10.75, -1.25], [7.70, 11.55, -0.75], "poly"))
-    e.append(box("front_sight_ear_r", "sights", [8.30, 10.75, -1.25], [8.55, 11.55, -0.75], "poly"))
-    e.append(box("front_sight_post", "sights", [7.92, 10.75, -1.10], [8.08, 11.30, -0.90], "poly",
+    # 2026-12 基瞄極細化：準星柱寬 0.16 → 0.08、護耳 0.25 → 0.12（外緣不變）
+    e.append(box("front_sight_ear_l", "sights", [7.45, 10.75, -1.25], [7.57, 11.55, -0.75], "poly"))
+    e.append(box("front_sight_ear_r", "sights", [8.43, 10.75, -1.25], [8.55, 11.55, -0.75], "poly"))
+    e.append(box("front_sight_post", "sights", [7.96, 10.75, -1.10], [8.04, 11.30, -0.90], "poly",
                  side_tiles={"south": "tritium", "up": "tritium"}))
     e.append(box("front_sight_screw", "sights", [7.40, 10.45, -1.15], [7.46, 10.65, -0.85], "chamber"))
     # 5. 上機匣（冷鋼）：與護木接縫、倒角、左側凸台、拋殼窗＋框、防塵蓋、彈殼偏轉器、輔助推進器、拉機柄＋左側卡榫
@@ -886,11 +889,12 @@ def build_m416():
     e.append(box("charging_latch", "receiver", [7.05, 9.98, 12.45], [7.35, 10.26, 12.88], "barrel"))
     # 6. 後折疊照門（視窗中心 y=11.30）＋右側風偏鼓輪
     e.append(box("rear_sight_base", "sights", [7.30, 10.35, 11.40], [8.70, 10.60, 12.30], "poly"))
-    e.append(box("rear_sight_ear_l", "sights", [7.30, 10.60, 11.55], [7.75, 11.70, 12.15], "poly"))
-    e.append(box("rear_sight_ear_r", "sights", [8.25, 10.60, 11.55], [8.70, 11.70, 12.15], "poly"))
-    e.append(box("rear_aperture_low", "sights", [7.75, 10.60, 11.70], [8.25, 11.10, 12.00], "poly"))
-    e.append(box("rear_aperture_top", "sights", [7.75, 11.50, 11.70], [8.25, 11.70, 12.00], "poly"))
-    e.append(box("rear_sight_drum", "sights", [8.70, 10.62, 11.62], [8.92, 10.98, 12.02], "chamber"))
+    # 2026-12 基瞄極細化：照門兩耳 0.45 → 0.22、覘孔上樑 0.20 → 0.10、覘孔放大（中心仍是 y=11.30）
+    e.append(box("rear_sight_ear_l", "sights", [7.53, 10.60, 11.55], [7.75, 11.70, 12.15], "poly"))
+    e.append(box("rear_sight_ear_r", "sights", [8.25, 10.60, 11.55], [8.47, 11.70, 12.15], "poly"))
+    e.append(box("rear_aperture_low", "sights", [7.75, 10.60, 11.70], [8.25, 11.00, 12.00], "poly"))
+    e.append(box("rear_aperture_top", "sights", [7.75, 11.60, 11.70], [8.25, 11.70, 12.00], "poly"))
+    e.append(box("rear_sight_drum", "sights", [8.47, 10.62, 11.62], [8.69, 10.98, 12.02], "chamber"))
     # 7. 下機匣：前樞軸凸耳、喇叭口彈匣井、操作件（左：槍機卡榫、快慢機＋紅色標記；右：彈匣釋放鈕）、前後分解銷
     e.append(box("lower_receiver", "receiver", [7.10, 7.55, 6.30], [8.90, 8.75, 12.40], "receiver"))
     e.append(box("lower_front_lug", "receiver", [7.30, 7.70, 6.05], [8.70, 8.70, 6.35], "receiver"))
@@ -1482,7 +1486,7 @@ def build_red_dot():
         box("windage_slot", "turret", [9.48, 6.79, 6.06], [9.50, 6.87, 6.54], "poly"),
         *ocyl("elev_screw", "turret", "y", [7.05, 0, 10.2], 0.28, y0, y0 + 0.10, "serr"),
         # 無鏡片玻璃：護罩內完全通透，只懸浮一顆自發光紅點（視窗正中央）
-        box("red_dot_center", "optic", [7.92, cy - 0.08, 6.05], [8.08, cy + 0.08, 6.13], "laser", emissive=True),
+        box("red_dot_center", "optic", [7.96, cy - 0.04, 6.05], [8.04, cy + 0.04, 6.13], "laser", emissive=True),
     ]
     return e
 
@@ -1509,7 +1513,7 @@ def build_compm4():
         box("elev_turret", "turret", [7.45, 10.73, 7.2], [8.55, 11.5, 8.6], "chamber"),
         box("wind_turret", "turret", [9.63, 8.55, 7.2], [10.3, 9.65, 8.6], "chamber"),
         box("battery_cap", "turret", [5.7, 8.6, 7.4], [6.37, 9.6, 8.4], "redmark"),
-        box("red_dot_center", "optic", [7.9, 9.0, 7.95], [8.1, 9.2, 8.05], "laser", emissive=True),
+        box("red_dot_center", "optic", [7.95, 9.05, 7.95], [8.05, 9.15, 8.05], "laser", emissive=True),
     ]
     return e
 
@@ -1560,11 +1564,12 @@ def build_holo():
         *ocyl("elev_knob", "turret", "x", [0, 8.25, 8.0], 0.36, x1 + t, x1 + t + 0.22, "serr"),
         *ocyl("wind_knob", "turret", "x", [0, 7.25, 9.0], 0.36, x1 + t, x1 + t + 0.22, "serr"),
         # 全息準心：細圓環（8 段）＋中心點，外加十字四段刻度（跨在圓環外）
-        *holo_reticle("holo", "optic", 8.0, cy, 7.0, r=0.55),
-        box("reticle_n", "optic", [7.97, cy + 0.62, 6.97], [8.03, cy + 0.84, 7.03], "laser", emissive=True),
-        box("reticle_s", "optic", [7.97, cy - 0.84, 6.97], [8.03, cy - 0.62, 7.03], "laser", emissive=True),
-        box("reticle_w", "optic", [7.16, cy - 0.03, 6.97], [7.38, cy + 0.03, 7.03], "laser", emissive=True),
-        box("reticle_e", "optic", [8.62, cy - 0.03, 6.97], [8.84, cy + 0.03, 7.03], "laser", emissive=True),
+        # 2026-12 準心極細化：圓環線寬 0.06 → 0.03、中心點 0.14 → 0.07、十字刻度 0.06 → 0.03
+        *holo_reticle("holo", "optic", 8.0, cy, 7.0, r=0.55, w=0.03, c=0.035),
+        box("reticle_n", "optic", [7.985, cy + 0.62, 6.97], [8.015, cy + 0.84, 7.03], "laser", emissive=True),
+        box("reticle_s", "optic", [7.985, cy - 0.84, 6.97], [8.015, cy - 0.62, 7.03], "laser", emissive=True),
+        box("reticle_w", "optic", [7.16, cy - 0.015, 6.97], [7.38, cy + 0.015, 7.03], "laser", emissive=True),
+        box("reticle_e", "optic", [8.62, cy - 0.015, 6.97], [8.84, cy + 0.015, 7.03], "laser", emissive=True),
     ]
     return e
 
@@ -1988,7 +1993,8 @@ def pad_to_min_elements(specs: list[dict], target_min: int) -> list[dict]:
 
 GLOCK_RMR_RISER = 0.60                # Glock RMR 墊高（前準星的上緣角度要低於視窗下緣）
 GLOCK_RMR_DOT = (8.0, 11.30 + GLOCK_RMR_RISER, 9.75)    # Glock 掛載 RMR 的紅點中心（視窗 10.68～11.92 正中央）
-ADS_WINDOW_TARGET_PISTOL = 0.13       # 手槍紅點視窗半徑／畫面半高（手槍舉得遠，放大太多整把槍會塞滿畫面）
+ADS_WINDOW_TARGET_PISTOL = 0.11       # 手槍紅點視窗半徑／畫面半高（手槍舉得遠，放大太多整把槍會塞滿畫面；2026-12 自然眼距再縮小）
+GLOCK_ADS_EYE_Z = -0.085              # Glock 開鏡眼點前後（機瞄與 RMR 共用）：2026-12 自然眼距，由 -0.025 往後拉 6 公分
 
 
 def _lift(specs: list[dict], dy: float) -> list[dict]:
@@ -2019,7 +2025,7 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
             box("mnt_rd_button_up", "scope", [7.07, 10.50, 9.95], [7.15, 10.64, 10.40], "poly"),
             box("mnt_rd_windage", "scope", [8.85, 10.50, 9.30], [8.93, 10.66, 9.62], "serr"),
             # 無鏡片玻璃：只留懸浮自發光紅點（薄片，不遮視野）
-            box("mnt_rd_dot", "scope", [7.93, 11.23, 9.71], [8.07, 11.37, 9.79], "laser", emissive=True),
+            box("mnt_rd_dot", "scope", [7.965, 11.265, 9.71], [8.035, 11.335, 9.79], "laser", emissive=True),
             box("mnt_rd_emitter", "scope", [7.78, 10.58, 10.48], [8.22, 10.70, 10.95], "laser"),
             ], GLOCK_RMR_RISER),
         ],
@@ -3216,9 +3222,11 @@ LG_CH_TRAVEL_PX = 1.80             # 拉機柄行程
 LG_SPRINT_TUCK_POS = (-1.20, -2.60, 2.60)   # 衝刺：槍斜抱胸前、整體下沉，不擋畫面中央
 LG_SPRINT_TUCK_ROT = (20.0, 30.0, 24.0)     # 槍口朝左上、槍頂內傾
 LG_WALK_SWAY = (0.09, 0.12)        # 走路左右半幅、弧底下沉（px）；比 Glock 重一點
-LG_EYE_RELIEF_M = {                # 開鏡時眼睛到瞄具後端的距離（公尺）：機瞄與紅點較遠、倍鏡較近
-    "iron": 0.16, "compm4": 0.13, "holo": 0.13, "scope_2x": 0.13, "scope_4x": 0.11, "scope_6x": 0.10, "scope_8x": 0.10,
+LG_EYE_RELIEF_M = {                # 開鏡時眼睛到瞄具後端的距離（公尺）：2026-12 自然眼距，全部往後拉約 6 公分（正常抵肩，不貼臉貼鏡）
+    "iron": 0.22, "compm4": 0.19, "holo": 0.19, "scope_2x": 0.19, "scope_4x": 0.17, "scope_6x": 0.16, "scope_8x": 0.16,
 }
+# 機瞄彈著點：準星頂端放在畫面正中央下方這麼多角度（度），子彈落在準星頂端上方一點點，目標輪廓不被準星蓋住
+IRON_POI_ABOVE_POST_DEG = 0.22
 # 長槍瞄具：(配件 id, 模型, 掛載縮放, 來源模型上的瞄準點)；瞄準點＝準心中心（自發光點／稜鏡通透視窗中心）
 LONG_GUN_OPTICS = (
     ("compm4", "build_compm4", 0.44, (8.0, (COMPM4_BORE[2] + COMPM4_BORE[3]) * 0.5, 8.0)),
@@ -3260,8 +3268,9 @@ def long_gun_optic_eye_offsets(specs: list[dict], fp_scale: float) -> dict:
 
 # 開鏡視窗大小（2026-12 開鏡視野修正）：瞄具通透視窗的半徑佔畫面半高的比例目標。
 # 1 倍瞄具保留周邊視野（槍身模型只小幅放大）；2 倍以上視窗對齊 HUD 圓環（AdsOpticTier.WINDOW_RADIUS_FRAC＝短邊 1/3）略大一點。
-ADS_WINDOW_TARGET_1X = 0.24
-ADS_WINDOW_TARGET_SCOPE = 0.70
+# 2026-12 自然眼距：視窗縮小，畫面裡看得到完整鏡框外緣與周邊視野（倍鏡視窗＋鏡框都落在 HUD 模糊邊界 AdsOpticTier.WINDOW_RADIUS_FRAC 內）
+ADS_WINDOW_TARGET_1X = 0.19
+ADS_WINDOW_TARGET_SCOPE = 0.50
 HIGH_POWER_OPTICS = ("scope_2x", "scope_4x", "scope_6x", "scope_8x")
 # 長槍瞄具墊高（槍身 BB 單位）：槍身前段（折疊前準星座／導軌）的上緣角度要明顯低於視窗下緣
 LG_OPTIC_RISER = {"compm4": 0.65, "holo": 0.25, "scope_2x": 0.45, "scope_4x": 0.30, "scope_6x": 0.0, "scope_8x": 0.0}
@@ -3353,11 +3362,31 @@ def long_gun_optic_viewmodel_fovs(specs: list[dict], fp_scale: float) -> dict:
     return out
 
 
+def iron_poi_drop(post_cam_z: float) -> float:
+    """機瞄：準星頂端要放在畫面中心下方多少公尺（距離 post_cam_z 公尺處張 IRON_POI_ABOVE_POST_DEG 度）。"""
+    return abs(post_cam_z) * math.tan(math.radians(IRON_POI_ABOVE_POST_DEG))
+
+
 def long_gun_iron_eye_offset(specs: list[dict], fp_scale: float) -> list[float]:
     by_name = {s["name"]: s for s in specs}
-    sight_y = bb_to_gun_local([8.0, by_name["front_sight_post"]["to"][1], 8.0], fp_scale)[1]
+    post = by_name["front_sight_post"]
+    sight_y = bb_to_gun_local([8.0, post["to"][1], 8.0], fp_scale)[1]
     rear_z = bb_to_gun_local([8.0, 8.0, by_name["rear_aperture_top"]["to"][2]], fp_scale)[2]
-    return [0.0, round(0.224 - sight_y, 4), round(1.1575 - LG_EYE_RELIEF_M["iron"] - rear_z, 4)]
+    eye_z = round(1.1575 - LG_EYE_RELIEF_M["iron"] - rear_z, 4)
+    post_z = bb_to_gun_local([8.0, 8.0, (post["from"][2] + post["to"][2]) * 0.5], fp_scale)[2]
+    drop = iron_poi_drop(-1.1575 + eye_z + post_z)
+    return [0.0, round(0.224 - sight_y - drop, 4), eye_z]
+
+
+def glock_iron_eye_offset(specs: list[dict], fp_scale: float) -> list[float]:
+    """Glock 機瞄開鏡眼點：準星頂端（含倒角）在畫面中心正下方一點點，子彈落在準星頂端上方。"""
+    by_name = {s["name"]: s for s in specs}
+    top = max(by_name[n]["to"][1] for n in ("front_sight_post", "front_sight_bevel") if n in by_name)
+    post = by_name["front_sight_post"]
+    sight_y = bb_to_gun_local([8.0, top, 8.0], fp_scale)[1]
+    post_z = bb_to_gun_local([8.0, 8.0, (post["from"][2] + post["to"][2]) * 0.5], fp_scale)[2]
+    drop = iron_poi_drop(-1.1575 + GLOCK_ADS_EYE_Z + post_z)
+    return [0.0, round(0.224 - sight_y - drop, 4), GLOCK_ADS_EYE_Z]
 
 
 def pose_from_matrix(m):
@@ -4269,7 +4298,7 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
         "mag_well_pos": mag_well_pos,
         "slide_grip_pos": slide_grip_pos,
         "slide_release_pos": slide_release_pos,
-        "ads_eye_offset": [0.0, 0.094, -0.025],
+        "ads_eye_offset": glock_iron_eye_offset(specs, fp_scale),
         **glock_optic_sockets(specs, fp_scale),
         "main_hand_grip": {
             "preset": "PISTOL_GRIP",
@@ -4286,7 +4315,7 @@ def compute_auto_sockets(specs: list[dict], display: dict) -> dict:
 
 def glock_optic_sockets(specs: list[dict], fp_scale: float) -> dict:
     """Glock 掛載 RMR：開鏡眼點（紅點對到螢幕正中央，前後距離沿用機瞄）與第一人稱槍身 FOV 倍率。"""
-    eye = [0.0, round(0.224 - bb_to_gun_local([8.0, GLOCK_RMR_DOT[1], 8.0], fp_scale)[1], 4), -0.025]
+    eye = [0.0, round(0.224 - bb_to_gun_local([8.0, GLOCK_RMR_DOT[1], 8.0], fp_scale)[1], 4), GLOCK_ADS_EYE_Z]
     optic = build_mounted_glock_attachments()["pg_mounted_red_dot"]
     clear = ads_clear_tan(optic, fp_scale, eye)
     body_clear = ads_clear_tan(specs, fp_scale, eye)

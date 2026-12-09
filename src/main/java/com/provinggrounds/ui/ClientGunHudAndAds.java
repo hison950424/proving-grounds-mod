@@ -45,7 +45,7 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
 /**
  * 檔案: ClientGunHudAndAds.java
  * 目的: 計畫書 47-05 / 47-06 客戶端換彈按鍵(R)、配件改裝快捷鍵(Z)、開鏡平滑 FOV 縮放、
- *   高倍鏡十字遮罩、動態身法準心與右下角槍枝彈藥 HUD。
+ *   動態身法準心與右下角槍枝彈藥 HUD（高倍鏡準心只在瞄具模型上，HUD 不另畫）。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGunHudAndAds {
@@ -312,11 +312,10 @@ public final class ClientGunHudAndAds {
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (def == null || stats == null) return;
 
-        // 1. 高倍鏡（2 倍以上）鏡框圓環＋分劃：鏡框外不再塗黑，改由後處理周邊模糊＋暗角（鏡框內完全清晰）
-        if (adsSmooth > 0.72f && AdsOpticTier.isHighPower(stats.adsFovMultiplier())) {
-            renderHighPowerScopeMask(gfx, sw, sh, (adsSmooth - 0.72f) / 0.28f,
-                AdsOpticTier.hasScopeReticle(stats.adsFovMultiplier()));
-        } else if (adsSmooth < 0.75f && shouldShowScreenCrosshair(player)) {
+        // 1. 高倍鏡（2 倍以上）：HUD 不再疊任何圓環或分劃（2026-12 去除雙準心重疊），
+        //    只看瞄具模型本體上的單一自發光刻度準心；鏡框外由後處理周邊模糊＋暗角處理
+        boolean highPowerAds = adsSmooth > 0.72f && AdsOpticTier.isHighPower(stats.adsFovMultiplier());
+        if (!highPowerAds && adsSmooth < 0.75f && shouldShowScreenCrosshair(player)) {
             // 2. 動態散布準心（受 showCrosshair 與 showCrosshairWithLaser 雙開關控制）
             renderDynamicCrosshair(gfx, player, def, stats, sw, sh);
         }
@@ -386,44 +385,6 @@ public final class ClientGunHudAndAds {
                 com.provinggrounds.gun.RecoilAccumulation.current(held, def, player.level().getGameTime()));
         }
         CrosshairConfig.renderAt(gfx, sw / 2, sh / 2, spreadDeg, crosshairBloom, CrosshairConfig.get());
-    }
-
-    private static void renderHighPowerScopeMask(GuiGraphicsExtractor gfx, int sw, int sh, float alphaFrac, boolean reticle) {
-        float af = Mth.clamp(alphaFrac, 0.0f, 1.0f);
-        int cx = sw / 2;
-        int cy = sh / 2;
-        int radius = Math.round(Math.min(sw, sh) * AdsOpticTier.WINDOW_RADIUS_FRAC);
-
-        // 鏡框圓環（細暗環，只標出清晰視窗的邊界，不遮任何畫面）
-        int ringCol = (Math.round(af * 150.0f) << 24) | 0x05070B;
-        for (int dy = -radius - 2; dy <= radius + 2; dy++) {
-            double outer = radius + 2.0, inner = radius;
-            double yy = dy + 0.5;
-            if (Math.abs(yy) > outer) continue;
-            int xo = (int) Math.round(Math.sqrt(outer * outer - yy * yy));
-            int xi = Math.abs(yy) < inner ? (int) Math.round(Math.sqrt(inner * inner - yy * yy)) : 0;
-            gfx.fill(cx - xo, cy + dy, cx - xi, cy + dy + 1, ringCol);
-            gfx.fill(cx + xi, cy + dy, cx + xo, cy + dy + 1, ringCol);
-        }
-
-        if (!reticle) {
-            // 2 倍全息：中央自發光紅點（無光照衰減，暗處也清楚）
-            int dotA = Math.round(af * 255.0f) << 24;
-            gfx.fill(cx - 1, cy - 1, cx + 1, cy + 1, dotA | 0xFF3B30);
-            return;
-        }
-
-        // 4 倍以上：細十字準線與測距刻痕
-        int lineCol = (Math.round(af * 0xD8) << 24) | 0xE2E8F0;
-        gfx.fill(cx - radius, cy, cx + radius, cy + 1, lineCol);
-        gfx.fill(cx, cy - radius, cx + 1, cy + radius, lineCol);
-        gfx.fill(cx - 1, cy - 1, cx + 2, cy + 2, 0xFFFF3B30);
-        for (int i = 1; i <= 3; i++) {
-            int off = i * (radius / 5);
-            gfx.fill(cx - 4, cy + off, cx + 5, cy + off + 1, lineCol);
-            gfx.fill(cx - off, cy - 3, cx - off + 1, cy + 4, lineCol);
-            gfx.fill(cx + off, cy - 3, cx + off + 1, cy + 4, lineCol);
-        }
     }
 
     private static void renderWeaponStatusPanel(GuiGraphicsExtractor gfx, Font font, Player player, ItemStack held,

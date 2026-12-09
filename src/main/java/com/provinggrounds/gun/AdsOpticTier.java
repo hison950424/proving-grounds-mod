@@ -7,20 +7,21 @@ package com.provinggrounds.gun;
  *   <li>高倍鏡（2 倍以上，FOV 倍率 &lt;= 0.75；2x＝0.68、4x、8x）：縮放＋開鏡到位後鏡框圓環以外徑向模糊＋微幅暗角。</li>
  * </ul>
  * 模糊用後處理 {@code provinggrounds:ads_blur_1..3}（三段強度，開鏡最後 15% 進度逐段淡入），
- * 鏡框視窗半徑與 HUD 高倍鏡準線同為畫面短邊的 1/3。
+ * 清晰區半徑為畫面短邊的 0.40（2026-12 自然眼距：倍鏡視窗與整圈鏡框外緣都在清晰區內）；
+ * HUD 不再疊加圓環或十字分劃，準心只在瞄具模型本體上（去除雙準心重疊）。
  */
 public final class AdsOpticTier {
 
     /** FOV 倍率小於等於此值視為 2 倍以上高倍鏡（2x 鏡為 0.68；紅點 0.9、手槍機瞄 0.88、狙擊機瞄 0.80）。 */
     public static final double HIGH_POWER_FOV_THRESHOLD = 0.75;
-    /** FOV 倍率小於等於此值另外畫十字分劃（4 倍以上）。 */
+    /** FOV 倍率小於等於此值為 4 倍以上（模型本體帶十字分劃；HUD 不另畫）。 */
     public static final double RETICLE_FOV_THRESHOLD = 0.48;
     /** 開鏡進度超過此值才開始淡入周邊模糊（＝開鏡幾乎到位）。 */
     public static final float BLUR_START_PROGRESS = 0.85f;
     /** 後處理段數（對應 ads_blur_1..N.json）。 */
     public static final int BLUR_LEVELS = 3;
-    /** 鏡框視窗半徑／畫面短邊（shader 與 HUD 圓環共用）。 */
-    public static final float WINDOW_RADIUS_FRAC = 1.0f / 3.0f;
+    /** 周邊模糊清晰區半徑／畫面短邊（與 post_effect/ads_blur_*.json 的 ShapeParams.y 一致）。 */
+    public static final float WINDOW_RADIUS_FRAC = 0.40f;
 
     private AdsOpticTier() {}
 

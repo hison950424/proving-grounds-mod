@@ -143,8 +143,9 @@ public class V0525CombatPolishTest {
         assertTrue(gripY >= -0.160f && gripY <= -0.145f,
             "High Tang Grip palm must sit snugly beneath guard_bottom & beavertail, actual=" + gripY);
         assertEquals("glock_17_mag_empty", glockSockets.get("empty_mag_item_id").getAsString());
-        assertEquals(0.094f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
-        assertEquals(-0.025f, glockSockets.getAsJsonArray("ads_eye_offset").get(2).getAsFloat(), 1e-4f);
+        // 2026-12 自然眼距＋機瞄彈著點在準星頂端上方一點點（由產生器依準星幾何解算）
+        assertEquals(0.0778f, glockSockets.getAsJsonArray("ads_eye_offset").get(1).getAsFloat(), 1e-4f);
+        assertEquals(-0.085f, glockSockets.getAsJsonArray("ads_eye_offset").get(2).getAsFloat(), 1e-4f);
 
         WeaponTransformHelper.FirstPersonMotionState magSlap = new WeaponTransformHelper.FirstPersonMotionState(
             1.0f, true, 0.64f, true, false, 0f, false,

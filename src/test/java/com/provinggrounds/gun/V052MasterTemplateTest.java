@@ -452,8 +452,9 @@ class V052MasterTemplateTest {
         // 2. 開鏡 ADS 抬升對齊視線（-0.130m）並恢復 0° Yaw / 0° Roll 精準對準螢幕中心
         float dy = adsPos.y - hipPos.y;
         float dz = adsPos.z - hipPos.z;
-        assertEquals(0.145f, dy, 1e-3f, "ADS must align sights to horizon (-0.275 + 0.145 = -0.130m), actual dy=" + dy);
-        assertTrue(dz <= -0.18f && dz >= -0.24f, "ADS must push gun FORWARD (-Z), actual dz=" + dz);
+        // 2026-12：準星頂端貼在畫面中心正下方（彈著點在準星上方一點點）、自然眼距往後 6 公分
+        assertEquals(0.1288f, dy, 1e-3f, "ADS must align front post top just below horizon (-0.275 + 0.1288), actual dy=" + dy);
+        assertTrue(dz <= -0.26f && dz >= -0.31f, "ADS must push gun FORWARD (-Z), actual dz=" + dz);
         assertEquals(0.0f, adsPos.x, 0.01f, "ADS must center gun horizontally on crosshair");
 
         // 3. Ease-Out Cubic 遞減曲線與 0.88f 手槍 FOV 縮放
@@ -698,8 +699,8 @@ class V052MasterTemplateTest {
         assertEquals(-0.275f, hipPos.y, 1e-4f, "Hipfire Y must sit +0.07m higher at -0.275m");
         assertEquals(-0.9575f, hipPos.z, 1e-4f, "Hipfire Z must sit +0.20m closer at -0.9575m");
         assertEquals(0.0f, adsPos.x, 1e-4f, "ADS X must lock dead-center on screen");
-        assertEquals(0.145f, adsPos.y - hipPos.y, 1e-4f, "ADS lift must align sights cleanly at Y=-0.130m (tritium Y=0.000)");
-        assertEquals(-0.225f, adsPos.z - hipPos.z, 1e-4f, "ADS push must match -0.200 - 0.025 = -0.225m");
+        assertEquals(0.1288f, adsPos.y - hipPos.y, 1e-4f, "ADS lift: front post top just below screen centre (2026-12 POI)");
+        assertEquals(-0.285f, adsPos.z - hipPos.z, 1e-4f, "ADS push must match -0.200 - 0.085 = -0.285m (natural eye relief)");
 
         // 3. aroundPivot 一致性與中央沉穩跑步：X 維持於右側中央區（絕不甩至左側）、Y 下沉約 0.040m、槍口下壓 18°、Yaw 內偏 14°
         assertTrue(sprintPos.x > 0.15f && sprintPos.x < hipPos.x,

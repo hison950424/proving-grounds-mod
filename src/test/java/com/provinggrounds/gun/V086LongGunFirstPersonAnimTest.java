@@ -56,8 +56,9 @@ class V086LongGunFirstPersonAnimTest {
     @Test
     void everyAllowedOpticPutsItsReticleCenterOnScreenCenter() throws IOException {
         WeaponDefinition m = GunDefinitionRegistry.parseWeaponJson("m416", json(WEAPON));
-        // 機瞄：準星頂端（照門線 y=11.30）
-        assertEquals(0.0f, adsWeaponY(m.sockets().adsEyeOffset()) + local(11.30f), 0.002f, "機瞄照門線置中");
+        // 機瞄：準星頂端（照門線 y=11.30）在畫面中心正下方一點點（2026-12：子彈落在準星頂端上方，目標不被準星蓋住）
+        float postTop = adsWeaponY(m.sockets().adsEyeOffset()) + local(11.30f);
+        assertTrue(postTop < -0.001f && postTop > -0.006f, "機瞄準星頂端要貼在畫面中心下方，實際 " + postTop);
         for (String aid : m.allowedAttachments().get(AttachmentSlot.SCOPE)) {
             WeaponDefinition.Vec3f eye = m.sockets().adsEyeOffsetFor(aid);
             assertNotSame(m.sockets().adsEyeOffset(), eye, aid + " 要有自己的開鏡眼點");

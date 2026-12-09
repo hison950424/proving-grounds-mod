@@ -63,8 +63,8 @@
     ],
     "ads_eye_offset": [
       0.0,
-      0.059,
-      0.7975
+      0.0557,
+      0.7375
     ],
     "main_hand_grip": {
       "preset": "PISTOL_GRIP",
@@ -124,44 +124,44 @@
       "compm4": [
         -0.0,
         -0.0065,
-        0.8773
+        0.8173
       ],
       "holo": [
         -0.0,
         -0.0058,
-        0.8773
+        0.8173
       ],
       "scope_2x": [
         -0.0,
         -0.0012,
-        0.864
+        0.804
       ],
       "scope_4x": [
         -0.0,
         -0.0008,
-        0.8594
+        0.7994
       ],
       "scope_6x": [
         -0.0,
         0.0042,
-        0.824
+        0.764
       ],
       "scope_8x": [
         -0.0,
         0.0094,
-        0.796
+        0.736
       ]
     },
     "mag_item_id": "m416_mag",
     "empty_mag_item_id": "m416_mag_empty",
     "shell_item_id": "shell_556",
     "optic_viewmodel_fov": {
-      "compm4": 0.6343,
-      "holo": 0.4415,
-      "scope_2x": 0.2197,
-      "scope_4x": 0.226,
-      "scope_6x": 0.1461,
-      "scope_8x": 0.1271
+      "compm4": 0.6675,
+      "holo": 0.465,
+      "scope_2x": 0.2544,
+      "scope_4x": 0.2604,
+      "scope_6x": 0.1746,
+      "scope_8x": 0.1541
     }
   },
   "animation_profile": {

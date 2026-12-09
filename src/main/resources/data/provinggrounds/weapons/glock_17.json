@@ -63,8 +63,8 @@
     },
     "ads_eye_offset": [
       0.0,
-      0.094,
-      -0.025
+      0.0778,
+      -0.085
     ],
     "canted_angle_deg": 28.0,
     "mag_item_id": "glock_17_mag",
@@ -90,11 +90,11 @@
       "red_dot": [
         0.0,
         0.0339,
-        -0.025
+        -0.085
       ]
     },
     "optic_viewmodel_fov": {
-      "red_dot": 0.3295
+      "red_dot": 0.3686
     }
   },
   "animation_profile": {
