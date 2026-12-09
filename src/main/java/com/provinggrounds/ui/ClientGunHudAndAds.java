@@ -7,6 +7,7 @@ import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.gun.AdsOpticTier;
+import com.provinggrounds.gun.AdsTickTrigger;
 import com.provinggrounds.gun.FireMode;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.PgBulletBallistics;
@@ -101,6 +102,9 @@ public final class ClientGunHudAndAds {
         }
     }
 
+    /** 開鏡喀噠聲的觸發判斷（按鍵意圖與實際開鏡同 tick 上升才響）。 */
+    private static final AdsTickTrigger ADS_TICK = new AdsTickTrigger();
+
     public static void triggerForwardCameraPulse(float dipDeg) {
         meleeForwardFovDip = Mth.clamp(meleeForwardFovDip + dipDeg, 0.0f, 3.8f);
     }
@@ -140,6 +144,7 @@ public final class ClientGunHudAndAds {
             adsLinearPhase = 1.0f;
             if (prevServerAdsSent) prevServerAdsSent = false;
             ClientGunInput.clearAdsToggle();
+            ADS_TICK.reset();
             PgWeaponRuntime.setClientAdsProgress(0f);
             return;
         }
@@ -182,6 +187,11 @@ public final class ClientGunHudAndAds {
             && !GunDataHelper.isReloading(held)
             && !GunDataHelper.isCycling(held)
             && !player.hasEffect(SpecialRegistry.NO_ADS);
+
+        // 開鏡瞬間金屬輕碰：只在玩家親手開鏡的那一 tick 響一次（換彈結束自動回鏡、連射都不算），只在本機播放
+        if (ADS_TICK.update(holdsGun && adsInput, wantAds)) {
+            com.provinggrounds.client.ClientSpatialAudio.playOwnWeaponSound(PgSounds.WEAPON_ADS_TICK.get(), 1.0f, 1.0f);
+        }
 
         long nowMs = System.currentTimeMillis();
         if (wantAds != prevServerAdsSent) {

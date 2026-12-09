@@ -8,7 +8,7 @@
 混音總線依序經過三道 DSP：EQ 塑形 → 慢啟動壓縮器 → 磁帶飽和。
 濾波器一律是因果（minimum-phase）biquad，不會在起爆前產生前震。
 
-單獨執行： py scripts/glock_acoustics.py
+單獨執行： py scripts/glock_acoustics.py（只產生開鏡喀噠聲：加 --ads-tick-only）
 """
 
 import cmath
@@ -858,6 +858,47 @@ def sample_foley_metrics(x: list, name: str, hits: list) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- 開鏡瞬間金屬輕碰（glock19_ads_in）
+# 瞄具座／背帶環的「喀噠」：15~25ms、高阻尼、能量集中 2.4k~4.8kHz，不含布料摩擦與悶響，無尾音。
+ADS_TICK = "glock19_ads_in"
+ADS_TICK_LEN_S = 0.022                        # 全長 22ms（含 4ms 收尾）
+ADS_TICK_BAND = (2400.0, 4800.0)
+ADS_TICK_PEAK_RATIO = 0.10                    # 峰值＝開火樣本峰值（0.92）的 10%（規格 8%~12%）
+ADS_TICK_FIRE_PEAK = 0.92
+
+
+def ads_tick_mix(s: Synth) -> list:
+    """兩下極短鋼件瞬態（喀 → 4.5ms 後較小的噠），各自只有限頻噪音、1~2ms 時間常數急衰減，
+    之後三級 2.4kHz 高通＋三級 4.8kHz 低通（Q 0.707，無共鳴峰）切掉頻段外能量。沒有任何振盪器。"""
+    lo, hi = ADS_TICK_BAND
+    n = samples(ADS_TICK_LEN_S)
+    out = [0.0] * n
+    for at, gain, tau, f_lo, f_hi in ((0.0, 1.00, 0.0018, 2600.0, 4200.0),
+                                      (0.0045, 0.55, 0.0012, 3000.0, 4600.0)):
+        m = samples(tau * 6.0)
+        hit = times(band(s.noise(m), f_lo, f_hi, 1), envelope(m, 0.00005, tau, tau * 6.0, tau))
+        place(out, at, normalized(hit), gain)
+    for _ in range(3):
+        out = biquad(biquad(out, "highpass", lo), "lowpass", hi)
+    fade = 0.004                              # 收尾：最後 4ms 線性歸零，確保 22ms 內完全收乾
+    end = ADS_TICK_LEN_S
+    return [v * min(1.0, max(0.0, (end - i / SR) / fade)) for i, v in enumerate(out)]
+
+
+def generate_ads_tick() -> dict:
+    """只產生 glock19_ads_in.ogg，不碰其他任何音效檔與量測檔。"""
+    x = ads_tick_mix(Synth(SEED + 300))
+    peak = ADS_TICK_FIRE_PEAK * ADS_TICK_PEAK_RATIO
+    info = write_ogg(ADS_TICK, x, peak, fade_out_s=0.002)
+    lo, hi = ADS_TICK_BAND
+    x = normalized(x)
+    metrics = {"length_ms": round(len(x) / SR * 1000.0, 2), "active_span_ms": active_span_ms(x, 0.03),
+               "share_2400_4800": spectrum_share(x, lo, hi), "share_below_1500": spectrum_share(x, 0, 1500),
+               "peak_ratio_to_fire": round(info["decoded_peak"] / ADS_TICK_FIRE_PEAK, 4), **info}
+    print(f"Generated {ADS_TICK}.ogg: {metrics}")
+    return metrics
+
+
 # ---------------------------------------------------------------- 主程式
 def generate() -> dict:
     metrics = {"dsp": dsp_metrics()}
@@ -908,4 +949,9 @@ def generate() -> dict:
 
 
 if __name__ == "__main__":
-    generate()
+    import sys
+    if "--ads-tick-only" in sys.argv:     # 只產生開鏡喀噠聲，其他 .ogg 完全不動
+        generate_ads_tick()
+    else:
+        generate()
+        generate_ads_tick()

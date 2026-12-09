@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（第一人稱步態晃動與腳步聲同拍）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（開鏡瞬間金屬輕碰音效 ads_tick）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；本輪（步態與腳步聲同拍，第 4 節最後）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）；本輪（開鏡喀噠聲，第 4 節最後）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，330 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，334 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -33,8 +33,7 @@
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。
 - 切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。
 - 第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
-- 道具與介面：配件紫黑方塊修正與背包立體模型（開發版截圖看過）、繩梯可打壞、滿血可用醫療包、
-  創造模式拖曳刪除與特殊物品欄、下樓腳步聲、停用成就／教學彈窗、移除原版迷霧（`V067*`）。
+- 道具與介面：配件紫黑方塊修正與背包立體模型（開發版截圖看過）、繩梯可打壞、滿血可用醫療包、創造模式拖曳刪除與特殊物品欄、下樓腳步聲、停用成就／教學彈窗、移除原版迷霧（`V067*`）。
 - Glock 半自動、彈道依真實槍口、音效第四版（第 6 節）。
 - 開鏡抬手臂（未實機看過）：`ProceduralBlendLayer` 的 `ADS_*_ARM_PITCH_DEG`／`YAW_DEG`＝右 14°／3°、左 18°／-16°（`V053`）。
 - 開火滑套（`ea75fca`、`V074`；未進遊戲看過）：`generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`，`SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
@@ -44,31 +43,30 @@
 - 「按住開鏡」（預設右鍵＝`InputConstants.MOUSE_BUTTON_RIGHT`＝3）與「點一下開鏡」（預設未綁定），`ClientGunInput.pollAdsInput` 讀取。
 - 互斥：`ClientGunInput.enforceAdsKeyExclusivity`（規則 `gun/AdsKeyExclusivity`）剛改的保留、另一個清成未綁定；兩個同時有保留按住開鏡。
 - 點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
-- 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer`，
-  `mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
-- 無邊框多 1 像素防閃爍（`c4085ee`、`V079`；未進遊戲看過）：`BorderlessWindowPolicy.target`＝高度 +1，避免被 Windows 當獨占全螢幕；
-  單次套用閘門（`093a329`、`V078`）不變；仍強制所有人無邊框（使用者決定）。**待使用者實機確認載入畫面／主選單是否還閃**。
+- 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer`，`mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
+- 無邊框多 1 像素防閃爍（`c4085ee`、`V079`；未進遊戲看過）：`BorderlessWindowPolicy.target`＝高度 +1，避免被 Windows 當獨占全螢幕；單次套用閘門（`093a329`、`V078`）不變；仍強制所有人無邊框（使用者決定）。**待使用者實機確認載入畫面／主選單是否還閃**。
 
 ### 瞄具去鏡片玻璃＋開鏡分級視覺（`b05d3f1`、`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
-- 模型（`generate_gun_models.py`，重烘所有槍械資產）：紅點／2x／4x／8x 與 Glock 掛載紅點刪掉全部 `lens` 面片；atlas 第 (2,2) 格改全透明。
-  4x／8x 實心筒身用 `hollow()` 拆成四面牆（`BORE_4X`／`BORE_8X` 通透視窗），2x 電池倉與亮度鈕移到窗框下。
-  瞄準點 `box(..., emissive=True)` → 元素 `light_emission: 15`（26.3 已無 `shade` 欄位）：紅點單點、2x 全息 `holo_reticle()` 八段細外環＋中心點、4x／8x 中心點。
-- 分級（純邏輯 `gun/AdsOpticTier`）：FOV 倍率 > 0.75（紅點 0.9、機瞄 0.88／0.80）只縮放；≤ 0.75（2x 0.68、4x、8x）開鏡進度 > 0.85 後
-  三段淡入後處理 `assets/provinggrounds/post_effect/ads_blur_{1,2,3}.json`＋`shaders/post/ads_peripheral_blur.fsh`
-  （水平＋垂直 9 tap 高斯，最大 10px；視窗半徑＝短邊 1/3、羽化 6%，視窗內逐像素不變；第二趟疊暗角 0.35）。
-  `mixin/GameRendererAdsBlurMixin` 在 `GameRenderer.update` 尾端把效果加進 `requestedPostEffects`（shader 壞掉原版會略過不當機）。
+- 模型（`generate_gun_models.py`，重烘所有槍械資產）：瞄具刪掉 `lens` 面片、atlas (2,2) 透明；4x／8x 筒身 `hollow()` 通透；瞄準點 `emissive=True` → `light_emission: 15`。
+- 分級（純邏輯 `gun/AdsOpticTier`）：FOV 倍率 > 0.75 只縮放；≤ 0.75（2x、4x、8x）開鏡進度 > 0.85 後淡入 `post_effect/ads_blur_{1,2,3}.json`＋`shaders/post/ads_peripheral_blur.fsh`（周邊高斯＋暗角，圓環內不變），
+  由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡不再塗黑 225 遮罩，改畫細暗圓環；2x 中心紅點、4x 以上保留十字刻痕。客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開，關＝純縮放）。
 
-### 步態晃動與腳步聲 1:1 同拍（最新一輪，`V080`；**只過建置與單元測試，未進遊戲看過**）
-- 成因：衝刺軌道時間用原版肢體擺動 `walkAnimation.position`（約快 1.3 倍）、走路軌道與備援路徑用時間自己跑（`movePhase` 每秒 4.6～13 弧度、衝刺再 ×1.12），都比腳步聲快。
-- 26.3 腳步聲：`Entity.moveDist` 每次移動加「水平位移×0.6」，跨過整數響一聲；本機 `ClientAvatarState.walkDist` 同樣累加。
-- 純邏輯 `gun/GaitPhase`：θ＝π·(walkDist插值＋(moveDist−walkDist))＋π/2。走 1 單位＝半圈＝一聲腳步，走路與衝刺同係數。
-  **與使用者公式 θ＝walkDist×π 差固定 π/2**：不加的話最低點會落在兩聲腳步正中間；加了之後腳步聲那刻 sinθ＝±1。
-  左右 sinθ（左右腳落地各到一側極值）、垂直 −|sinθ|（每聲腳步最低）。moveDist−walkDist 修正爬梯造成的錯位（平地為 0）。
-- 套用：`ClientGunAnim.computeGaitTheta` → 衝刺與**走路**軌道都 `GaitPhase.clipTime` 鎖時間（`gaitSynced`）；備援路徑 `WeaponTransformHelper` 拿掉 ×1.12 與 sin(2θ)。
-  靜止呼吸改用獨立 `breathPhase`（不是步態，只在站著不動時淡入）。停下／騰空沿用 `moveSpeedSmooth`／`sprintSmooth` 平滑歸零，`WeightSlew` 不變。
-- 軌道重烘（只換 `glock_17.animation.json` 的 `walk`／`sprint`，其他軌道逐一比對未變）：幅度不變（衝刺擺 1.25 px、沉 0.42 px、滾轉 5.5°、偏航 4°）。
-  **外形跟著改**：舊版「落地在中線最低、兩側最高」的擺錘，改成使用者指定的「落地擺到側邊且最低、兩步中間回中線最高」。`V061`／`V066` 舊斷言已改成新外形。
+### 步態晃動與腳步聲 1:1 同拍（`01a30db`、`V080`；**未進遊戲看過**；細節見 git 該次提交與 `gun/GaitPhase` 註解）
+- 純邏輯 `gun/GaitPhase`：θ＝π·(walkDist插值＋(moveDist−walkDist))＋π/2，走 1 單位＝半圈＝一聲腳步（與使用者公式差固定 π/2，讓腳步那刻在極值）。
+- `ClientGunAnim.computeGaitTheta` → 衝刺與走路軌道 `GaitPhase.clipTime` 鎖時間；備援路徑拿掉 ×1.12 與 sin(2θ)；靜止呼吸用獨立 `breathPhase`。
+- 只重烘 `glock_17.animation.json` 的 `walk`／`sprint`，幅度不變；外形改成「落地擺到側邊且最低、兩步中間回中線最高」。
+
+### 開鏡瞬間金屬輕碰 ads_tick（最新一輪，`V081`；**只過建置與單元測試，未進遊戲聽過**）
+- 音檔 `sounds/weapon/glock19_ads_in.ogg`：`scripts/glock_acoustics.py` 的 `ads_tick_mix`／`generate_ads_tick`，
+  兩下限頻噪音瞬態（喀→4.5ms 後較小的噠，時間常數 1.8／1.2ms）＋三級 2.4kHz 高通＋三級 4.8kHz 低通，全長 22ms、實際發聲約 9ms。
+  實測：2.4～4.8kHz 佔 74%、1.5kHz 以下 0.02%、峰值＝開火樣本峰值的 9.9%。
+  只產生這一檔：`py scripts/glock_acoustics.py --ads-tick-only`（不帶參數會全部重產生，其他 .ogg 本輪未重產生、位元未變）。
+- 事件 `weapon.ads_tick`（`sounds.json` 指向 `glock19_ads_in`，`attenuation_distance: 2`）；`PgSounds.WEAPON_ADS_TICK`＝`regFixed(..., 2.0f)`（固定範圍事件）。
+- 觸發（純邏輯 `gun/AdsTickTrigger`）：同一 tick「開鏡按鍵意圖」(`adsInput`) 與「實際開鏡」(`wantAds`) **兩者同時** false→true 才響。
+  換彈／拉栓／抬槍結束後自動回鏡（按鍵一直按著）、按下時被擋住之後才開鏡、連射維持開鏡都不響。
+  `ClientGunHudAndAds.onClientTick` 用 `ClientSpatialAudio.playOwnWeaponSound`（只在本機、不發封包，別人聽不到）。
+- 原本開鏡的 `weapon.ads_in`（0.42 音量）仍在每次開鏡狀態切換時播放，沒動；兩聲會疊在一起。
 
 ## 5. 待修／待補（尚未處理）
 - 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
@@ -125,6 +123,8 @@
   停火約 0.3 秒靜止；準心不動；開鏡、空槍不晃；多人延遲下彈道方向脈衝是否太晚。
 - [ ] 切槍（有彈／空槍／剛補彈）只抬槍、只有輕握把聲，抬完即可開火。
 - [ ] 剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。
+- [ ] 開鏡喀噠聲（第 4 節最後）：音量是否太小／太大、是不是清脆金屬輕碰（不像布料或悶響）、無尾音；
+  只在親手開鏡瞬間響一次，換彈結束自動回鏡、連射、點一下開鏡再點收鏡都不響；旁邊的玩家聽不到；與原本 ads_in 疊起來是否太吵。
 - [ ] 第 6 節試聽：開火第一瞬間有炸開感、不像低音鼓；尾音遠處聽得見、越來越悶；
   換彈／上膛／退彈清脆像鋼件咬合、沒有塑膠悶聲、不是玻璃聲、不會太刺耳太細；音量與動作對齊。
 

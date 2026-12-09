@@ -49,6 +49,8 @@ public final class PgSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_UNLOAD_MAG      = reg("weapon.unload_mag");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_IN          = reg("weapon.ads_in");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_OUT         = reg("weapon.ads_out");
+    /** 開鏡瞬間金屬輕碰（瞄具座／背帶環「喀噠」）：固定範圍 2 格，只在本機播放給持槍者自己聽。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ADS_TICK        = regFixed("weapon.ads_tick", 2.0f);
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_FIRE_MODE       = reg("weapon.fire_mode");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_LASER_TOGGLE    = reg("weapon.laser_toggle");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_ATTACH_EQUIP    = reg("weapon.attach_equip");
@@ -90,6 +92,14 @@ public final class PgSounds {
     private static DeferredHolder<SoundEvent, SoundEvent> reg(String key) {
         DeferredHolder<SoundEvent, SoundEvent> obj = SOUNDS.register(key,
             () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, key)));
+        ALL.put(key, obj);
+        return obj;
+    }
+
+    /** 固定可聽範圍的音效事件（例如只給自己聽的極近距離機械聲）。 */
+    private static DeferredHolder<SoundEvent, SoundEvent> regFixed(String key, float range) {
+        DeferredHolder<SoundEvent, SoundEvent> obj = SOUNDS.register(key,
+            () -> SoundEvent.createFixedRangeEvent(Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, key), range));
         ALL.put(key, obj);
         return obj;
     }

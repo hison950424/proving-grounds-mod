@@ -104,6 +104,9 @@
   "weapon.ads_in": {
     "sounds": [{ "name": "provinggrounds:weapon/ads_in", "volume": 0.45 }]
   },
+  "weapon.ads_tick": {
+    "sounds": [{ "name": "provinggrounds:weapon/glock19_ads_in", "volume": 1.0, "attenuation_distance": 2 }]
+  },
   "weapon.ads_out": {
     "sounds": [{ "name": "provinggrounds:weapon/ads_out", "volume": 0.40 }]
   },
