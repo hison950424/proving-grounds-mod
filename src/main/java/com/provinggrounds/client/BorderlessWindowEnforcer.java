@@ -18,19 +18,20 @@ import java.nio.IntBuffer;
 
 /**
  * 檔案: BorderlessWindowEnforcer.java
- * 目的: 客戶端一啟動就把遊戲視窗固定成「無邊框全螢幕」（主螢幕原生解析度、桌面座標對齊），之後持續維持：
- *   - 原版「全螢幕」選項一律改回關閉（F11、影像設定按鈕都一樣），進入全螢幕的要求由 mixin/WindowFullscreenMixin 擋下；
- *   - 視窗被加回邊框、最大化、縮放或移動時，自動拉回無邊框全螢幕；最小化時不處理。
+ * 目的: 遊戲載入完成後把視窗設成「無邊框全螢幕」（主螢幕原生解析度、桌面座標對齊），只套用一次：
+ *   - 載入完成後第一次能判斷時，邊框、尺寸或位置與主螢幕不符才套用；已正確就不動；
+ *   - 之後玩家最大化、縮放、移動視窗都不再重設（{@link BorderlessWindowPolicy.StartupGate} 鎖住）；
+ *   - 原版「全螢幕」選項一律改回關閉（F11、影像設定按鈕都一樣），進入全螢幕的要求由 mixin/WindowFullscreenMixin 擋下。
  *   規則在 {@link BorderlessWindowPolicy}；SDL 呼叫都在渲染（主）執行緒。
  */
 @EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class BorderlessWindowEnforcer {
 
-    /** 視窗狀態檢查間隔（毫秒）；選項改動另外每個 tick 立即處理。 */
+    /** 套用前的等待檢查間隔（毫秒）；套用或判定正確後就不再檢查。選項改動另外每個 tick 立即處理。 */
     private static final long CHECK_INTERVAL_MS = 100L;
 
+    private static final BorderlessWindowPolicy.StartupGate GATE = new BorderlessWindowPolicy.StartupGate();
     private static long lastCheckMs;
-    private static boolean loggedApply;
 
     private BorderlessWindowEnforcer() {}
 
@@ -42,13 +43,14 @@ public final class BorderlessWindowEnforcer {
 
     @SubscribeEvent
     public static void onRenderFrame(RenderFrameEvent.Post event) {
-        if (!BorderlessWindowPolicy.enabled()) return;
+        if (!BorderlessWindowPolicy.enabled() || GATE.done()) return;
         long now = System.currentTimeMillis();
         if (now - lastCheckMs < CHECK_INTERVAL_MS) return;
         lastCheckMs = now;
         Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
         enforceFullscreenOptionOff(mc);
-        enforceBorderless(mc.getWindow());
+        applyOnceAfterStartup(mc.isGameLoadFinished(), mc.getWindow());
     }
 
     /** 原版全螢幕選項維持關閉，影像設定畫面的按鈕同步顯示「關」。 */
@@ -66,14 +68,19 @@ public final class BorderlessWindowEnforcer {
         }
     }
 
-    private static void enforceBorderless(Window window) {
-        if (window == null) return;
+    /** 遊戲載入完成後只判斷一次：不符就套用一次，已正確就不動；之後永遠不再重設視窗。 */
+    private static void applyOnceAfterStartup(boolean gameLoadFinished, Window window) {
+        if (!gameLoadFinished || window == null) return;
         long handle = window.handle();
         if (handle == 0L) return;
         BorderlessWindowPolicy.Rect display = primaryDisplayBounds();
-        BorderlessWindowPolicy.State state = readState(handle);
-        BorderlessWindowPolicy.Plan plan = BorderlessWindowPolicy.plan(state, display);
-        if (!plan.any()) return;
+        BorderlessWindowPolicy.Step step = GATE.check(true, readState(handle), display);
+        if (step.decision() == BorderlessWindowPolicy.Decision.ALREADY_CORRECT) {
+            ProvingGroundsMod.LOGGER.info("Borderless: window already matches primary display, no reset needed");
+            return;
+        }
+        if (step.decision() != BorderlessWindowPolicy.Decision.APPLY) return;
+        BorderlessWindowPolicy.Plan plan = step.plan();
 
         if (plan.leaveSdlFullscreen() && !SDLVideo.SDL_SetWindowFullscreen(handle, false)) {
             ProvingGroundsMod.LOGGER.warn("Borderless: failed to leave SDL fullscreen: {}", SDLError.SDL_GetError());
@@ -93,10 +100,7 @@ public final class BorderlessWindowEnforcer {
             }
         }
         window.syncWindow();
-        if (!loggedApply) {
-            loggedApply = true;
-            ProvingGroundsMod.LOGGER.info("Applied borderless fullscreen window at {},{} {}x{}", display.x(), display.y(), display.w(), display.h());
-        }
+        ProvingGroundsMod.LOGGER.info("Applied borderless fullscreen window once at {},{} {}x{}", display.x(), display.y(), display.w(), display.h());
     }
 
     private static BorderlessWindowPolicy.Rect primaryDisplayBounds() {

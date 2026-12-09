@@ -6,6 +6,8 @@ package com.provinggrounds.client;
  *   26.3 的視窗後端是 SDL3（不是 GLFW）：無邊框＝SDL_SetWindowBordered(false)，
  *   位置與大小對齊主螢幕的桌面範圍（x, y 到螢幕寬高）。原版全螢幕選項一律維持關閉，避免切換獨占全螢幕時黑屏閃爍。
  *   開發測試若需要一般視窗，可用 JVM 參數 -Dprovinggrounds.windowed=true 關閉此功能。
+ *   套用時機：只在「遊戲載入完成後」由 {@link StartupGate} 檢查，邊框、尺寸或位置與主螢幕不符才套用一次；
+ *   已正確就完全不動。之後玩家最大化、縮放、移動視窗都不再重設，避免反覆重設造成閃爍或卡頓。
  */
 public final class BorderlessWindowPolicy {
 
@@ -53,5 +55,44 @@ public final class BorderlessWindowPolicy {
         boolean removeBorder = s.bordered();
         boolean moveResize = leave || restore || !display.equals(s.window());
         return new Plan(leave, restore, removeBorder, moveResize);
+    }
+
+    /** 單次閘門每次檢查的結果。 */
+    public enum Decision {
+        /** 還不能判斷（遊戲尚未載入完成、最小化、讀不到螢幕範圍），下次再檢查。 */
+        WAIT,
+        /** 已經是無邊框且對齊主螢幕：不動，之後也不再檢查。 */
+        ALREADY_CORRECT,
+        /** 不符：照 {@link Step#plan()} 套用這一次，之後不再檢查。 */
+        APPLY,
+        /** 已處理過（套用或判定正確）：永遠不再重設視窗。 */
+        DONE
+    }
+
+    public record Step(Decision decision, Plan plan) {
+        static final Step WAIT = new Step(Decision.WAIT, Plan.NONE);
+        static final Step DONE = new Step(Decision.DONE, Plan.NONE);
+    }
+
+    /**
+     * 啟動後單次套用的閘門：遊戲載入完成後第一次能判斷時決定套用或不動，然後鎖住；
+     * 之後無論視窗被最大化、縮放或移動都回傳 DONE，不會再重設視窗。
+     */
+    public static final class StartupGate {
+        private boolean done;
+
+        public boolean done() {
+            return done;
+        }
+
+        public Step check(boolean gameLoadFinished, State state, Rect display) {
+            if (done) return Step.DONE;
+            if (!gameLoadFinished || state == null || state.minimized() || display == null || !display.valid()) {
+                return Step.WAIT;
+            }
+            done = true;
+            Plan p = plan(state, display);
+            return p.any() ? new Step(Decision.APPLY, p) : new Step(Decision.ALREADY_CORRECT, Plan.NONE);
+        }
     }
 }
