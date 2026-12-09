@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（無邊框全螢幕改為啟動後單次套用）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（無邊框視窗多 1 像素防閃爍）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（…`ead3485`、`201e58c`）；`b05d3f1`（瞄具去玻璃＋開鏡分級）與本輪（無邊框單次套用，第 4 節最後）也已本機提交。
+- 先前多輪改動已本機提交（…`ead3485`、`201e58c`）；`b05d3f1`（瞄具去玻璃＋開鏡分級）、`093a329`（無邊框單次套用）與本輪（無邊框多 1 像素，第 4 節最後）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，319 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，324 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -57,9 +57,9 @@
 - 點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
 - 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer`，
   `mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
-- **無邊框改單次套用（最新一輪，`V078`；只過建置與單元測試，未進遊戲看過）**：原本每 100ms 拉回、最大化／縮放／移動都會重設。現由 `BorderlessWindowPolicy.StartupGate`
-  等 `Minecraft.isGameLoadFinished()` 後、第一次能判斷（非最小化、讀得到主螢幕）時，邊框／尺寸／位置不符才套用一次，已正確不動；之後永不重設。
-  日誌：`Applied borderless fullscreen window once` 或 `already matches primary display`。全螢幕選項每 tick 改回關閉與 mixin 不變。
+- **無邊框多 1 像素防閃爍（最新一輪，`V079`；只過建置與單元測試，未進遊戲看過）**：使用者回報載入畫面／主選單閃爍（手機遠端串流觀看），
+  推論是視窗剛好等於螢幕被 Windows 當獨占全螢幕。目標改為 `BorderlessWindowPolicy.target(display)`＝高度 +`OVERSCAN_PX`(1)，仍強制所有人無邊框（使用者決定，不加關閉開關）；單次套用閘門（`093a329`、`V078`）不變。
+  日誌：`Applied borderless fullscreen window once at 0,0 1920x1081 (display 1920x1080 + 1px overscan)`。**待使用者實機確認是否還閃**。
 
 ### 瞄具去鏡片玻璃＋開鏡分級視覺（`b05d3f1`、`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
 - 模型（`generate_gun_models.py`，重烘所有槍械資產）：紅點／2x／4x／8x 與 Glock 掛載紅點刪掉全部 `lens` 面片；atlas 第 (2,2) 格改全透明。
@@ -144,7 +144,7 @@
 - [ ] 下樓（走、衝、蹲、靜步）腳步聲連續不重複；跳下只有落地聲；別人聽得到。
 - [ ] 沒有成就／配方／教學彈窗，按 L 不開成就畫面。
 - [ ] 按鍵設定：把點一下開鏡綁到某鍵，按住開鏡立刻變未綁定（反之亦然）；重開遊戲仍只有一個。按住／點一下兩種開鏡、衝刺／換彈／切槍自動收鏡。
-- [ ] 載入完成後無邊框鋪滿主螢幕、無標題列，只重設一次（日誌一行）；之後最大化、縮放、移動、F11 都不再重設、不閃爍；Alt+Tab 不黑屏；多螢幕與 125%／150% 縮放下大小正確。
+- [ ] 無邊框鋪滿主螢幕（1920x1081）、無標題列、只套用一次；Mojang 載入畫面與主選單不閃（本機與手機串流都看）；F11、Alt+Tab、多螢幕、125%／150% 縮放正常。
 - [ ] 遠距、雨天、地獄、水下無霧；毒氣與暴雪的霧、失明效果仍正常。
 - [ ] 紅點／2x／4x／8x 鏡框內無玻璃霧面、看得穿；瞄準點在暗處／逆光仍亮（手持、GUI 圖示、Glock 掛載紅點開鏡）。
 - [ ] 紅點與機瞄開鏡只縮放不模糊；2x 以上開鏡到位才模糊＋暗角，圓環內完全清晰、圓環與模糊邊界對齊；關掉設定變純縮放；日誌無 shader 錯誤；fps 影響可接受。

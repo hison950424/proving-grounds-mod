@@ -18,7 +18,7 @@ import java.nio.IntBuffer;
 
 /**
  * 檔案: BorderlessWindowEnforcer.java
- * 目的: 遊戲載入完成後把視窗設成「無邊框全螢幕」（主螢幕原生解析度、桌面座標對齊），只套用一次：
+ * 目的: 遊戲載入完成後把視窗設成「無邊框全螢幕」（主螢幕原生解析度、高度多 1 像素防閃爍、桌面座標對齊），只套用一次：
  *   - 載入完成後第一次能判斷時，邊框、尺寸或位置與主螢幕不符才套用；已正確就不動；
  *   - 之後玩家最大化、縮放、移動視窗都不再重設（{@link BorderlessWindowPolicy.StartupGate} 鎖住）；
  *   - 原版「全螢幕」選項一律改回關閉（F11、影像設定按鈕都一樣），進入全螢幕的要求由 mixin/WindowFullscreenMixin 擋下。
@@ -91,16 +91,18 @@ public final class BorderlessWindowEnforcer {
         if (plan.removeBorder() && !SDLVideo.SDL_SetWindowBordered(handle, false)) {
             ProvingGroundsMod.LOGGER.warn("Borderless: failed to remove window decorations: {}", SDLError.SDL_GetError());
         }
+        BorderlessWindowPolicy.Rect target = BorderlessWindowPolicy.target(display);
         if (plan.moveResize()) {
-            if (!SDLVideo.SDL_SetWindowSize(handle, display.w(), display.h())) {
+            if (!SDLVideo.SDL_SetWindowSize(handle, target.w(), target.h())) {
                 ProvingGroundsMod.LOGGER.warn("Borderless: failed to resize window: {}", SDLError.SDL_GetError());
             }
-            if (!SDLVideo.SDL_SetWindowPosition(handle, display.x(), display.y())) {
+            if (!SDLVideo.SDL_SetWindowPosition(handle, target.x(), target.y())) {
                 ProvingGroundsMod.LOGGER.debug("Borderless: window manager declined positioning: {}", SDLError.SDL_GetError());
             }
         }
         window.syncWindow();
-        ProvingGroundsMod.LOGGER.info("Applied borderless fullscreen window once at {},{} {}x{}", display.x(), display.y(), display.w(), display.h());
+        ProvingGroundsMod.LOGGER.info("Applied borderless fullscreen window once at {},{} {}x{} (display {}x{} + {}px overscan)",
+            target.x(), target.y(), target.w(), target.h(), display.w(), display.h(), BorderlessWindowPolicy.OVERSCAN_PX);
     }
 
     private static BorderlessWindowPolicy.Rect primaryDisplayBounds() {

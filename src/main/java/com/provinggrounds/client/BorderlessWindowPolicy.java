@@ -8,6 +8,9 @@ package com.provinggrounds.client;
  *   開發測試若需要一般視窗，可用 JVM 參數 -Dprovinggrounds.windowed=true 關閉此功能。
  *   套用時機：只在「遊戲載入完成後」由 {@link StartupGate} 檢查，邊框、尺寸或位置與主螢幕不符才套用一次；
  *   已正確就完全不動。之後玩家最大化、縮放、移動視窗都不再重設，避免反覆重設造成閃爍或卡頓。
+ *   目標尺寸＝主螢幕範圍「高度多 {@link #OVERSCAN_PX} 像素」：無邊框視窗若剛好等於螢幕大小，
+ *   Windows／顯示卡驅動會把它當獨占全螢幕改走直接翻頁（independent flip），在載入畫面與主選單閃爍
+ *   （透過遠端串流觀看尤其明顯）；多出的 1 像素落在螢幕外，玩家看起來仍鋪滿整個螢幕。
  */
 public final class BorderlessWindowPolicy {
 
@@ -15,6 +18,9 @@ public final class BorderlessWindowPolicy {
     public static final String DISABLE_PROPERTY = "provinggrounds.windowed";
 
     private BorderlessWindowPolicy() {}
+
+    /** 無邊框視窗比主螢幕多出的高度（像素），避免被系統當成獨占全螢幕而閃爍。 */
+    public static final int OVERSCAN_PX = 1;
 
     public static boolean enabled() {
         return !Boolean.getBoolean(DISABLE_PROPERTY);
@@ -30,6 +36,12 @@ public final class BorderlessWindowPolicy {
         public boolean valid() {
             return w > 0 && h > 0;
         }
+    }
+
+    /** 無邊框視窗要套用的目標範圍：主螢幕左上角對齊，寬度相同、高度多 {@link #OVERSCAN_PX} 像素。 */
+    public static Rect target(Rect display) {
+        if (display == null) return null;
+        return new Rect(display.x(), display.y(), display.w(), display.h() + OVERSCAN_PX);
     }
 
     /** 目前的視窗狀態（由 SDL 視窗旗標與位置大小取得）。 */
@@ -53,7 +65,7 @@ public final class BorderlessWindowPolicy {
         boolean leave = s.sdlFullscreen();
         boolean restore = s.maximized();
         boolean removeBorder = s.bordered();
-        boolean moveResize = leave || restore || !display.equals(s.window());
+        boolean moveResize = leave || restore || !target(display).equals(s.window());
         return new Plan(leave, restore, removeBorder, moveResize);
     }
 

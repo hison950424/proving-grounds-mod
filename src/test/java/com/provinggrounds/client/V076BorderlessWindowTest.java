@@ -51,7 +51,7 @@ class V076BorderlessWindowTest {
 
     @Test
     void alreadyBorderlessFullScreenNeedsNothing() {
-        Plan p = BorderlessWindowPolicy.plan(new State(false, false, false, false, SCREEN), SCREEN);
+        Plan p = BorderlessWindowPolicy.plan(new State(false, false, false, false, BorderlessWindowPolicy.target(SCREEN)), SCREEN);
         assertFalse(p.any(), "已經是無邊框全螢幕就不動，不會每幀重設造成閃爍");
     }
 

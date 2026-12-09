@@ -23,7 +23,7 @@ class V078BorderlessApplyOnceTest {
 
     private static final Rect SCREEN = new Rect(0, 0, 2560, 1440);
     private static final State SMALL_BORDERED = new State(false, true, false, false, new Rect(853, 480, 854, 480));
-    private static final State CORRECT = new State(false, false, false, false, SCREEN);
+    private static final State CORRECT = new State(false, false, false, false, BorderlessWindowPolicy.target(SCREEN));
 
     @Test
     void waitsUntilGameLoadFinished() {
