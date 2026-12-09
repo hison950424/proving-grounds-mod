@@ -8,6 +8,8 @@ import com.provinggrounds.client.PgClientCompat;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.PendingWheelSwitchManager;
 import com.provinggrounds.gun.AdsClimb;
+import com.provinggrounds.gun.AdsInputState;
+import com.provinggrounds.gun.AdsKeyExclusivity;
 import com.provinggrounds.gun.FireMode;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.PgWeaponRuntime;
@@ -58,6 +60,26 @@ public final class ClientGunInput {
         InputConstants.KEY_V,
         PgClientCompat.KEY_CATEGORY);
 
+    /** 按住開鏡（預設滑鼠右鍵）；與「點一下開鏡」互斥，最多一個有綁定。 */
+    public static final KeyMapping ADS_HOLD = new KeyMapping(
+        "key.provinggrounds.ads_hold",
+        KeyConflictContext.IN_GAME,
+        InputConstants.Type.MOUSE,
+        InputConstants.MOUSE_BUTTON_RIGHT,
+        PgClientCompat.KEY_CATEGORY);
+
+    /** 點一下開鏡（預設未綁定）；與「按住開鏡」互斥。 */
+    public static final KeyMapping ADS_TOGGLE = new KeyMapping(
+        "key.provinggrounds.ads_toggle",
+        KeyConflictContext.IN_GAME,
+        InputConstants.UNKNOWN,
+        PgClientCompat.KEY_CATEGORY);
+
+    private static final AdsInputState ADS_INPUT = new AdsInputState();
+    private static final AdsKeyExclusivity.Tracker ADS_KEYS = new AdsKeyExclusivity.Tracker();
+    private static boolean prevSprinting;
+    private static int prevSelectedSlot = -1;
+
     private static final Random RNG = new Random();
     private static boolean prevAttackDown;
     private static long nextAllowedShotNs;
@@ -77,6 +99,51 @@ public final class ClientGunInput {
         microCamPitch = Math.max(-3.5f, Math.min(3.5f, microCamPitch + pitchDeg));
         microCamYaw = Math.max(-3.5f, Math.min(3.5f, microCamYaw + yawDeg));
         microCamRoll = Math.max(-4.5f, Math.min(4.5f, microCamRoll + rollDeg));
+    }
+
+    /**
+     * 開鏡按鍵輸入（每個客戶端 tick 由 {@link ClientGunHudAndAds} 呼叫一次，選單開著也要呼叫以丟掉殘留點擊）。
+     * 按住開鏡：按著才開；點一下開鏡：切換，開始衝刺、換彈、切槍或沒拿槍時自動解除。
+     */
+    public static boolean pollAdsInput(Player player, boolean holdsGun, boolean equipping, boolean reloading) {
+        int clicks = 0;
+        while (ADS_TOGGLE.consumeClick()) clicks++;
+        boolean sprinting = player.isSprinting();
+        boolean sprintStarted = sprinting && !prevSprinting;
+        prevSprinting = sprinting;
+        int slot = player.getInventory().getSelectedSlot();
+        boolean switched = prevSelectedSlot >= 0 && slot != prevSelectedSlot;
+        prevSelectedSlot = slot;
+        boolean cancel = !holdsGun || equipping || reloading || sprintStarted || switched;
+        return ADS_INPUT.update(ADS_HOLD.isDown(), clicks, cancel);
+    }
+
+    /** 解除「點一下開鏡」的持續開鏡（翻爬、離開世界等）。 */
+    public static void clearAdsToggle() {
+        ADS_INPUT.reset();
+        prevSprinting = false;
+        prevSelectedSlot = -1;
+    }
+
+    /**
+     * 「按住開鏡」與「點一下開鏡」只能二選一：玩家改了其中一個，另一個自動清成未綁定。
+     * 按鍵設定畫面開著時同步刷新按鈕文字。
+     */
+    private static void enforceAdsKeyExclusivity(Minecraft mc) {
+        String hold = ADS_HOLD.getKey().getName() + "|" + ADS_HOLD.getKeyModifier();
+        String toggle = ADS_TOGGLE.getKey().getName() + "|" + ADS_TOGGLE.getKeyModifier();
+        AdsKeyExclusivity.Clear clear = ADS_KEYS.update(hold, !ADS_HOLD.isUnbound(), toggle, !ADS_TOGGLE.isUnbound());
+        if (clear == AdsKeyExclusivity.Clear.NONE) return;
+        KeyMapping target = clear == AdsKeyExclusivity.Clear.HOLD ? ADS_HOLD : ADS_TOGGLE;
+        target.setKeyModifierAndCode(net.neoforged.neoforge.client.settings.KeyModifier.NONE, InputConstants.UNKNOWN);
+        KeyMapping.resetMapping();
+        ADS_INPUT.reset();
+        ADS_KEYS.accept(ADS_HOLD.getKey().getName() + "|" + ADS_HOLD.getKeyModifier(),
+            ADS_TOGGLE.getKey().getName() + "|" + ADS_TOGGLE.getKeyModifier());
+        if (mc.options != null) mc.options.save();
+        if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.controls.KeyBindsScreen keyBinds) {
+            keyBinds.refreshKeybindLabels();
+        }
     }
 
     public static void setEmptyTriggerReloadHook(Runnable hook) {
@@ -138,6 +205,7 @@ public final class ClientGunInput {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        enforceAdsKeyExclusivity(mc);
         Player player = mc.player;
         if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
             ClientGunAnim.tick(lp);

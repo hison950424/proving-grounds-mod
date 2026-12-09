@@ -439,6 +439,8 @@
   "item.provinggrounds.attachment.lightweight_stock": "輕量化快瞄槍托",
   "key.provinggrounds.fire_mode": "切換射擊模式",
   "key.provinggrounds.toggle_laser": "切換戰術紅外線雷射",
+  "key.provinggrounds.ads_hold": "按住開鏡",
+  "key.provinggrounds.ads_toggle": "點一下開鏡",
   "key.provinggrounds.reload": "戰術／空倉換彈",
   "key.provinggrounds.attachments": "開啟槍械配件改裝選單",
   "item.provinggrounds.ai2": "AI-2 急救包",

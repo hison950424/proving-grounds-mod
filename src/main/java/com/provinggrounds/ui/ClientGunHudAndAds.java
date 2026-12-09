@@ -95,6 +95,7 @@ public final class ClientGunHudAndAds {
         adsAnimStart = 0f;
         adsAnimTarget = 0f;
         adsLinearPhase = 1.0f;
+        ClientGunInput.clearAdsToggle(); // 翻爬強制收鏡：點一下開鏡一併解除，翻完不會自己再開鏡
         if (prevServerAdsSent) {
             prevServerAdsSent = false;
             PGNetwork.sendToServer(new C2SSetAdsPacket(false));
@@ -112,6 +113,7 @@ public final class ClientGunHudAndAds {
             adsAnimTarget = 0f;
             adsLinearPhase = 1.0f;
             if (prevServerAdsSent) prevServerAdsSent = false;
+            ClientGunInput.clearAdsToggle();
             PgWeaponRuntime.setClientAdsProgress(0f);
             return;
         }
@@ -142,10 +144,13 @@ public final class ClientGunHudAndAds {
             }
         }
 
+        // 開鏡按鍵：按住開鏡／點一下開鏡（按鍵設定二選一；點一下開鏡在衝刺、換彈、切槍時自動解除）
+        boolean adsInput = ClientGunInput.pollAdsInput(player, holdsGun, equipping,
+            holdsGun && GunDataHelper.isReloading(held));
         boolean wantAds = holdsGun
             && !equipping
             && mc.gui.screen() == null
-            && mc.options.keyUse.isDown()
+            && adsInput
             && !ActionLock.blocksActions(player)
             && !DiveLock.weaponsLocked(player)
             && !GunDataHelper.isReloading(held)

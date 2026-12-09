@@ -362,6 +362,8 @@ public final class ClientModEvents {
         event.register(ClientPing.KEY); // 標點（預設 X）
         event.register(ClientGunInput.CYCLE_FIRE_MODE); // 切換射擊模式（預設 B）
         event.register(ClientGunInput.TOGGLE_LASER); // 切換戰術紅外線（預設 V）
+        event.register(ClientGunInput.ADS_HOLD); // 按住開鏡（預設滑鼠右鍵；與點一下開鏡二選一）
+        event.register(ClientGunInput.ADS_TOGGLE); // 點一下開鏡（預設未綁定）
         event.register(ClientGunHudAndAds.RELOAD_KEY); // 戰術／空倉換彈（預設 R）
         event.register(ClientGunHudAndAds.ATTACH_MENU_KEY); // 原生配件快速改裝（預設 Z）
     }

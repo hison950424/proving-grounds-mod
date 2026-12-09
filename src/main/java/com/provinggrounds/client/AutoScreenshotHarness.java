@@ -107,7 +107,7 @@ public final class AutoScreenshotHarness {
             }
             case WAIT_HIPFIRE -> {
                 if (mc.player == null) return;
-                mc.options.keyUse.setDown(false);
+                setAdsKey(mc, false);
                 mc.options.keyUp.setDown(false);
                 mc.options.keySprint.setDown(false);
                 mc.player.setXRot(0.0f);
@@ -119,13 +119,13 @@ public final class AutoScreenshotHarness {
             case COPY_HIPFIRE -> {
                 if (--waitTicks > 0) return;
                 copyLatestScreenshot(mc, outDir.resolve("shot_1_hipfire.png"));
-                mc.options.keyUse.setDown(true);
+                setAdsKey(mc, true);
                 waitTicks = 22;
                 stage = Stage.WAIT_ADS;
             }
             case WAIT_ADS -> {
                 if (mc.player == null) return;
-                mc.options.keyUse.setDown(true);
+                setAdsKey(mc, true);
                 mc.player.setXRot(0.0f);
                 if (--waitTicks > 0) return;
                 triggerGrab(mc);
@@ -135,7 +135,7 @@ public final class AutoScreenshotHarness {
             case COPY_ADS -> {
                 if (--waitTicks > 0) return;
                 copyLatestScreenshot(mc, outDir.resolve("shot_2_ads.png"));
-                mc.options.keyUse.setDown(false);
+                setAdsKey(mc, false);
                 mc.options.keyUp.setDown(true);
                 mc.options.keySprint.setDown(true);
                 if (mc.player != null) mc.player.setSprinting(true);
@@ -144,7 +144,7 @@ public final class AutoScreenshotHarness {
             }
             case WAIT_SPRINT -> {
                 if (mc.player == null) return;
-                mc.options.keyUse.setDown(false);
+                setAdsKey(mc, false);
                 mc.options.keyUp.setDown(true);
                 mc.options.keySprint.setDown(true);
                 mc.player.setSprinting(true);
@@ -157,7 +157,7 @@ public final class AutoScreenshotHarness {
             case COPY_SPRINT -> {
                 if (--waitTicks > 0) return;
                 copyLatestScreenshot(mc, outDir.resolve("shot_3_sprint.png"));
-                mc.options.keyUse.setDown(false);
+                setAdsKey(mc, false);
                 mc.options.keyUp.setDown(false);
                 mc.options.keySprint.setDown(false);
                 if (mc.player != null) mc.player.setSprinting(false);
@@ -209,6 +209,12 @@ public final class AutoScreenshotHarness {
             sp.setItemInHand(InteractionHand.OFF_HAND, net.minecraft.world.item.ItemStack.EMPTY);
             sp.inventoryMenu.broadcastChanges();
         });
+    }
+
+    /** 模擬開鏡：同時按住原版使用鍵與「按住開鏡」鍵（開鏡改由按住開鏡鍵判定）。 */
+    private static void setAdsKey(Minecraft mc, boolean down) {
+        mc.options.keyUse.setDown(down);
+        com.provinggrounds.ui.ClientGunInput.ADS_HOLD.setDown(down);
     }
 
     private static void triggerGrab(Minecraft mc) {

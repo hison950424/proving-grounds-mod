@@ -5,7 +5,7 @@
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
 - 雙端：ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange
-- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer
+- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,WindowFullscreen（強制無邊框全螢幕）
 - 原生系統（0.45.0～0.48.0）：原生戰術連接玻璃在 `block/PgTacticalGlassBlock`＋`core/PgGlassHelper`；原生 JSON 槍械與配件引擎在 `gun/`；原生醫療／投擲／閃光盾／近戰在 `item/Pg{Medkit,Throwable,FlashShield,Melee}Item`＋`PgMeleeOps`，統一音效註冊表 `registry/PgSounds`；所有 `ItemStack` 自訂資料讀寫統一經 `data/helper/PgItemDataHelper`（與 `GunDataHelper`）封裝，徹底零外部模組依賴。
 - 客戶端隔離：所有 `net.minecraft.client.*` 匯入僅限於 `client/`、`ui/`、`special/client/`、`mixin/`、`gun/Client*` 套件；雙端封包委派 `client/ClientPacketHandlers`、盾牌擴展委派 `special/client/KnockbackShieldClientExt`。
 

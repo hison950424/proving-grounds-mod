@@ -439,6 +439,8 @@
   "item.provinggrounds.attachment.lightweight_stock": "Lightweight Stock",
   "key.provinggrounds.fire_mode": "Cycle Fire Mode",
   "key.provinggrounds.toggle_laser": "Toggle Tactical Laser Sight",
+  "key.provinggrounds.ads_hold": "Aim Down Sights (Hold)",
+  "key.provinggrounds.ads_toggle": "Aim Down Sights (Toggle)",
   "key.provinggrounds.reload": "Reload Weapon",
   "key.provinggrounds.attachments": "Weapon Attachments Menu",
   "item.provinggrounds.ai2": "AI-2 Medkit",

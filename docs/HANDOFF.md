@@ -1,14 +1,14 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（換彈音效第五版：清脆鋼鐵聲）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（開鏡按鍵雙模式＋強制無邊框全螢幕）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、
 > `CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（`df0e658`、`dea9173`、`fea569f`、`ea75fca`、`3ed947d`）；本輪（換彈音效第五版，第 6 節）也已本機提交。**未推送、未部署**。
-  不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，289 項測試 0 失敗。之後有人改檔要重建。
+- 先前多輪改動已本機提交（`df0e658`、`dea9173`、`fea569f`、`ea75fca`、`3ed947d`、`ead3485`）；本輪（開鏡按鍵＋無邊框，第 4 節最後）也已本機提交。
+  **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，308 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -44,29 +44,27 @@
   Glock 骨架**沒有肩膀／上臂**；沒做到 0° 完全平行，因為再平前臂後端切面會露進畫面。
   `computeCameraSpaceShoulder` 開鏡高度 -0.86／-0.90 → -0.56／-0.60，只影響非 Bedrock 備援路徑，Glock 看不到。
 
-### 開火滑套後座與復進（上一輪，`ea75fca`、`V074`；**只過建置與單元測試，未進遊戲看過**）
-- 只改第一人稱 `fire`／`fire_last` 的滑套軌道（2.5ms 一格烘焙）與 `fire` 的槍身閉鎖前衝；彈道、後座數值、音效、衝刺、第三人稱都沒動。
-- 滑套曲線（`generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`，後者給沒有 fire 軌道的備援路徑）：
-  0~20ms Ease-Out 四次方瞬間後衝 1.911 px（2.5ms 已拉開 41%、10ms 94%）→ 20~35ms 後止點頓住露膛拋殼
-  → 35~75ms 餘弦復進（起步靜止、越回越快，最高速撞回）→ 75~95ms 往後反彈 0.09／0.025 px 後卡死。最後一發 20ms 到底後停住。
-- 閉鎖震動：75ms 撞回瞬間 `weapon_anchor` 疊一記 `Impact`（往前 0.22 px、下 0.03 px、槍口點頭 0.9°；6ms 到峰、約 55ms 收乾淨），
-  腰射同樣乘 0.4 倍。滑套 20ms 到底、槍身後座 30ms 才到峰值＝滑套先動槍身跟隨（後座時間軸沒改）。
-- 滑套骨骼只含上滑套、照門準星、抽殼勾；槍管、槍膛罩、復進桿在 `gun_body` 不動（模型本來就這樣，沒改 geo）。
-- 只重烘 `fire`／`fire_last`；調手感 `SLIDE_*` 常數兩邊要同改後重烘。`V054` 純後座曲線檢查改看 `fire_last`。
+### 開火滑套後座與復進（`ea75fca`、`V074`；**未進遊戲看過**）
+- 滑套曲線 `generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`：0~20ms 瞬間後衝 → 20~35ms 頓住
+  → 35~75ms 餘弦復進 → 反彈卡死；75ms 撞回時 `weapon_anchor` 疊一記往前 `Impact`。調 `SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
 
-### 重量限速＋加大衝刺擺幅（最新一輪，`V075`；**只過建置與單元測試，未進遊戲看過**）
-- 成因（讀動畫檔量測）：`reload_tactical` 第 0 幀槍身角速度 973°/s、`reload_empty` 拉滑套 1376°/s、`equip` 680°/s，
-  起步沒有加速段，所以按 R 那一幀像塑膠一樣彈開。
-- 新 `client/anim/WeightSlew`：最終輸出的槍身＋雙手＋彈匣＋滑套用**同一個比例**往目標內插（握姿不會因各自限速脫開）。
-  槍身與右手上限 80 px/s、480°/s；左手／彈匣／滑套 240 px/s、900°/s；0.05 秒從靜止加速到上限、同樣減速度煞停不過衝。
-  目標本身比上限慢（走路、衝刺擺錘、呼吸）時每幀直接到位、零延遲。換彈、切槍抬起、開鏡進出、衝刺進出、握持鎖定切換都會被限。
-- 不限的：開火後座與滑套後衝（`ProceduralBlendLayer.reapplyTransient` 在限速後以 visual−still 差值加回）、腰射彈簧脈衝、空中慣性。
-  直接到位：抬槍第一幀（畫面外起手）、收槍 `holster_fast`（避免舊槍半途消失）、`/pganim` 預覽、超過 200ms 沒畫。
-- 彈道槍口線改取**限速前**姿勢（畫面延遲不偏子彈；有 fire 軌道的槍照舊扣掉開火後座）。
-- 備援路徑（沒有 Bedrock 骨架的槍）：`WeaponTransformHelper.buildMotionMatrix` 整條動作鏈當剛體，用平移＋四元數限速，後座以相對矩陣疊回。
-- 衝刺擺幅：`SPRINT_SWAY_X` 0.75→1.25 px、`SPRINT_SWAY_ROLL` 3→5.5°、`SPRINT_SWAY_YAW` 2.4→4°（只重烘 `sprint` 軌道）；
-  往中央最多內收 2.35 px、往右只比腰射位置多 0.15 px。備援路徑左右 0.016→0.027、滾轉 2→3.7°、偏航 1.2→1.6°（再大會讓 `V052` 槍口不夠朝左）。
-  改了測試容許值 `V055`／`V066`／`V071`。調手感改 `WeightSlew` 常數；調擺幅改 `SPRINT_SWAY_*` 後重烘 `sprint`。
+### 重量限速＋加大衝刺擺幅（`3ed947d`、`V075`；**未進遊戲看過**）
+- `client/anim/WeightSlew`：槍身＋雙手＋彈匣＋滑套用同一比例往目標內插；槍身／右手上限 80 px/s、480°/s，左手／彈匣／滑套 240 px/s、900°/s，
+  0.05 秒加速到上限。比上限慢的動作零延遲。不限：開火後座與滑套（`reapplyTransient` 加回）、腰射脈衝、空中慣性；彈道槍口線取限速前姿勢。
+  直接到位：抬槍第一幀、`holster_fast`、`/pganim`、超過 200ms 沒畫。備援路徑在 `WeaponTransformHelper.buildMotionMatrix` 剛體限速。
+- 衝刺擺幅 `SPRINT_SWAY_X` 1.25 px、`_ROLL` 5.5°、`_YAW` 4°（只重烘 `sprint`）；調手感改 `WeightSlew` 常數。
+
+### 開鏡按鍵雙模式＋強制無邊框全螢幕（最新一輪，`V076*`；**只過建置與單元測試，未進遊戲看過**）
+- 按鍵設定《Proving Grounds》分類新增「按住開鏡」（預設滑鼠右鍵，26.3 的右鍵代碼是 `InputConstants.MOUSE_BUTTON_RIGHT`＝3，不是 GLFW 的 1）
+  與「點一下開鏡」（預設未綁定）。開鏡不再直接讀原版「使用」鍵，改讀這兩個鍵（`ClientGunInput.pollAdsInput`，由 `ClientGunHudAndAds` 每 tick 呼叫）。
+- 互斥：`ClientGunInput.enforceAdsKeyExclusivity` 每 tick 比對兩個綁定，玩家剛改的保留、另一個清成未綁定，按鍵設定畫面同步刷新；
+  兩個同時有（例如手改 options.txt）保留按住開鏡。可兩者皆未綁定（等於不能開鏡）。規則在純邏輯 `gun/AdsKeyExclusivity`。
+- 點一下開鏡：按一下持續開鏡、再按收鏡；開始衝刺、換彈中、切快捷欄／抬槍、沒拿槍、翻爬（`cancelForClimb`）時自動解除（`gun/AdsInputState`）。
+  拉栓（cycling）、選單開著、定身等只暫停開鏡不解除。預設右鍵仍與原版「使用」同鍵（按鍵設定會顯示紅字衝突，兩者同時觸發，原本就這樣）。
+- 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**，所以改用 `SDL_SetWindowBordered(false)`＋位置／大小對齊主螢幕 `SDL_GetDisplayBounds`。
+  `client/BorderlessWindowEnforcer` 每 100ms 檢查（有邊框、最大化、被縮放／移動、SDL 全螢幕就拉回；最小化不動），規則在 `BorderlessWindowPolicy`。
+  `mixin/WindowFullscreenMixin` 把原版 `Window.setFullscreen(true)` 改成 false（F11、影像設定的全螢幕開關都不會切獨占），
+  並把 `options.fullscreen` 改回關閉、影像設定按鈕同步顯示關。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。自動截圖開鏡改按「按住開鏡」鍵。
 
 ## 5. 待修／待補（尚未處理）
 - 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
@@ -147,4 +145,6 @@
 - [ ] 創造清單／搜尋分頁：按住掃快捷欄再移進清單區一起刪；沒移進去不多刪；Shift 掃過會清掉、防具不受影響。
 - [ ] 下樓（走、衝、蹲、靜步）腳步聲連續不重複；跳下只有落地聲；別人聽得到。
 - [ ] 沒有成就／配方／教學彈窗，按 L 不開成就畫面。
+- [ ] 按鍵設定：把點一下開鏡綁到某鍵，按住開鏡立刻變未綁定（反之亦然）；重開遊戲仍只有一個。按住／點一下兩種開鏡、衝刺／換彈／切槍自動收鏡。
+- [ ] 啟動即無邊框鋪滿主螢幕、無標題列；按 F11、點影像設定全螢幕、Win+方向鍵、最大化都會回到無邊框；Alt+Tab 不黑屏；多螢幕與 125%／150% 縮放下大小正確。
 - [ ] 遠距、雨天、地獄、水下無霧；毒氣與暴雪的霧、失明效果仍正常。
