@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（音效 scipy＋pedalboard 管線與外部素材匯入）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（創造模式分類分頁）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）；本輪（音效管線，第 6 節開頭）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）；本輪（創造分頁，第 4 節）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，335 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，340 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -50,14 +50,14 @@
   由 `mixin/GameRendererAdsBlurMixin` 加進 `requestedPostEffects`（shader 壞掉原版會略過）。
 - HUD：高倍鏡不再塗黑 225 遮罩，改畫細暗圓環；2x 中心紅點、4x 以上保留十字刻痕。客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開，關＝純縮放）。
 
-### 步態晃動與腳步聲 1:1 同拍（`01a30db`、`V080`；**未進遊戲看過**；細節見 git 該次提交與 `gun/GaitPhase` 註解）
-- 純邏輯 `gun/GaitPhase`：θ＝π·(walkDist插值＋(moveDist−walkDist))＋π/2，走 1 單位＝半圈＝一聲腳步（與使用者公式差固定 π/2，讓腳步那刻在極值）。
-- `ClientGunAnim.computeGaitTheta` → 衝刺與走路軌道 `GaitPhase.clipTime` 鎖時間；備援路徑拿掉 ×1.12 與 sin(2θ)；靜止呼吸用獨立 `breathPhase`。
-- 只重烘 `glock_17.animation.json` 的 `walk`／`sprint`，幅度不變；外形改成「落地擺到側邊且最低、兩步中間回中線最高」。
+### 創造模式分類分頁（本輪、`V082`；**只過建置與單元測試，未進遊戲看過**）
+- 六個分頁（註冊順序即顯示順序）：槍械（圖示 Glock 17，遊戲裡沒有 Glock 19）／配件（紅點）／彈藥（輕型彈藥）／醫療用品（CAR）／戰術道具（M67）／管理與建築（原「Proving Grounds」分頁）。
+- 自動歸類 `registry/PgCreativeCategory`：id 覆寫 `OVERRIDES` → 物品類別實作 `PgCreativeCategory.Marked` → 既有類別預設（槍＋近戰＝槍械、配件、彈藥、醫療包、管理工具／AI 分析儀＝管理）→ 方塊＝管理與建築、其餘＝戰術道具（投擲物、閃光盾、背包、護甲電池、降落傘、復活牌、103 種特殊道具）。只有傘衣模型 `parachute_canopy` 隱藏。
+- `PGBlocks.categoryTab` 掃描 `PGBlocks.ITEMS`＋`SpecialRegistry.ITEMS` 全部註冊項；槍依武器 JSON、配件依同槽位配件 JSON 各展開一個。分頁名稱在 `zh_tw`／`en_us` 的 `itemGroup.provinggrounds.*`。
+- 實際物品比需求少：沒有防彈衣／頭盔／繃帶／止痛藥／能量飲料／彈藥箱，也沒有獨立的步槍、狙擊槍（只有 glock_17 一把武器定義）。
 
-### 開鏡瞬間金屬輕碰 ads_tick（`e547f4e`、`V081`；**未進遊戲聽過**）
-- 音檔 `glock19_ads_in.ogg`（`glock_acoustics.py` 的 `ads_tick_mix`，22ms、2.4～4.8kHz）；事件 `weapon.ads_tick`（2 格、只本機播放）。
-- 觸發 `gun/AdsTickTrigger`：按鍵意圖與實際開鏡同一 tick 由 false→true 才響；開鏡／收鏡不再播布料聲 `ads_in`／`ads_out`（檔案保留給切槍）。
+### 更早的輪次（細節見 git 提交）
+- 步態晃動與腳步聲同拍（`01a30db`、`V080`；`gun/GaitPhase`）、開鏡金屬喀噠聲（`e547f4e`、`V081`；`gun/AdsTickTrigger`，只本機播放），皆未進遊戲確認。
 
 ## 5. 待修／待補（尚未處理）
 - 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
@@ -65,8 +65,7 @@
 - 身法中模型朝向牆面，但伺服器部位判定用視角朝向（讀碼推斷）；其他地方呼叫 `adsProgress(別人)` 的行為沒查。
 - `mixin/CreativePickerMenuMixin` 沒有任何自動驗證證明有注入（`required=false`，失敗不報錯），要實機確認。
 - 創造模式「物品欄」分頁（主背包 27 格）沒有拖到刪除格的手勢。
-- 配件截圖缺三角握把，擴容彈匣被手擋住；背包無穿戴模型；護甲電池滿血規則未改；下樓腳步聲未處理半磚；「滑鏟」定案不新增。
-- `inspect` 與握把近戰沒有遊戲內觸發，只能用 `/pganim` 看。
+- 配件截圖缺三角握把，擴容彈匣被手擋住；背包無穿戴模型；護甲電池滿血規則未改；下樓腳步聲未處理半磚；「滑鏟」定案不新增；`inspect` 與握把近戰只能用 `/pganim` 看。
 - 設計備忘：拉栓武器（Bolt-Action）未來實作拉栓動畫時，需預留「開鏡拉栓（Scoped Bolt-Cycling：維持放大視角並微傾槍身拉栓、看彈著點）」與「腰射拉栓」雙狀態。目前拉栓（cycling）中只暫停開鏡。
 - `CLAUDE.md`／`GEMINI.md` 仍寫 1.20.1 Forge 時期的環境與規則（例如禁止建置、版本更新要推主幹），與現況衝突。
 
@@ -139,6 +138,7 @@
 道具與介面
 - [ ] 7 種配件逐一裝上：無紫黑方塊，腰射／開鏡／換彈位置合理。三種背包分得出等級。
 - [ ] 繩梯打 4 槍或近戰 2 下整條消失；射到梯上的人不扣梯子。三種醫療包滿血可讀條並消耗。
+- [ ] 創造分類分頁：六個分頁名稱與圖示正確、順序為槍械→配件→彈藥→醫療→戰術→管理；每把槍與每個配件都在、看不到傘衣模型、沒有物品重複或消失。
 - [ ] 創造「物品欄」分頁：點特殊物品欄時讓滑鼠動一下也放得進；可取出、替換；重登後還在。
 - [ ] 創造清單／搜尋分頁：按住掃快捷欄再移進清單區一起刪；沒移進去不多刪；Shift 掃過會清掉、防具不受影響。
 - [ ] 下樓（走、衝、蹲、靜步）腳步聲連續不重複；跳下只有落地聲；別人聽得到。

@@ -274,61 +274,66 @@ public final class PGBlocks {
     public static final DeferredHolder<MenuType<?>, MenuType<TombstoneMenu>> TOMBSTONE_MENU =
         MENUS.register("tombstone", () -> new MenuType<>(TombstoneMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
+    /**
+     * 創造模式分頁：槍械／配件／彈藥／醫療用品／戰術道具／管理與建築。
+     * 每個分頁掃描 PGBlocks.ITEMS 與 SpecialRegistry.ITEMS 的全部註冊項，依 {@link PgCreativeCategory#of} 自動歸類，
+     * 新物品只要落在正確分類（類別預設、實作 {@link PgCreativeCategory.Marked} 或 OVERRIDES）就會出現在對應分頁。
+     * 註冊順序＝分頁顯示順序。
+     */
     public static final DeferredRegister<CreativeModeTab> TABS =
         DeferredRegister.create(BuiltInRegistries.CREATIVE_MODE_TAB, ProvingGroundsMod.MOD_ID);
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> ADMIN_TAB = TABS.register("admin_tools",
-        () -> CreativeModeTab.builder()
-            .title(Component.literal("Proving Grounds"))
-            .icon(() -> new ItemStack(ADMIN_TOOLS.get(AdminToolItem.Tool.FLOAT_TEXT).get()))
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> WEAPONS_TAB =
+        categoryTab(PgCreativeCategory.WEAPONS, () -> new ItemStack(GLOCK_17.get()));
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> ATTACHMENTS_TAB =
+        categoryTab(PgCreativeCategory.ATTACHMENTS, () -> GunDataHelper.createAttachmentStack("red_dot"));
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> AMMO_TAB =
+        categoryTab(PgCreativeCategory.AMMO, () -> new ItemStack(LIGHT_AMMO.get()));
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MEDICAL_TAB =
+        categoryTab(PgCreativeCategory.MEDICAL, () -> new ItemStack(CARFAK.get()));
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TACTICAL_TAB =
+        categoryTab(PgCreativeCategory.TACTICAL, () -> new ItemStack(M67.get()));
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> ADMIN_TAB =
+        categoryTab(PgCreativeCategory.ADMIN, () -> new ItemStack(ADMIN_TOOLS.get(AdminToolItem.Tool.FLOAT_TEXT).get()));
+
+    private static DeferredHolder<CreativeModeTab, CreativeModeTab> categoryTab(PgCreativeCategory category,
+                                                                               java.util.function.Supplier<ItemStack> icon) {
+        return TABS.register(category.tabId, () -> CreativeModeTab.builder()
+            .title(Component.translatable(category.translationKey()))
+            .icon(icon)
             .displayItems((params, out) -> {
-                ADMIN_TOOLS.values().forEach(r -> out.accept(r.get()));
-                out.accept(AI_TACTICAL_ANALYZER.get());
-                out.accept(STATS_BOARD_ITEM.get());
-                out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
-                out.accept(ALTAR_ITEM.get());
-                out.accept(ELEVATOR_ITEM.get());
-                out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
-                out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
-                out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
-                out.accept(ARMOR_BATTERY.get());
-                out.accept(REVIVE_CARD.get());
-                TACTICAL_GLASS_ITEMS.values().forEach(r -> out.accept(r.get()));
-                TACTICAL_GLASS_PANE_ITEMS.values().forEach(r -> out.accept(r.get()));
-                SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
-                out.accept(SpecialRegistry.SHIELD_HELD.get());
+                for (DeferredHolder<Item, ? extends Item> entry : allModItems()) {
+                    Item item = entry.get();
+                    if (PgCreativeCategory.of(entry.getId().getPath(), item) == category) {
+                        acceptExpanded(item, out);
+                    }
+                }
             })
             .build());
+    }
 
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> WEAPONS_TAB = TABS.register("weapons",
-        () -> CreativeModeTab.builder()
-            .title(Component.translatable("itemGroup.provinggrounds.weapons"))
-            .icon(() -> new ItemStack(GLOCK_17.get()))
-            .displayItems((params, out) -> {
-                for (WeaponDefinition w : GunDefinitionRegistry.allWeapons()) {
-                    out.accept(GunDataHelper.createGunStack(w.id(), true));
-                }
-                for (AttachmentDefinition a : GunDefinitionRegistry.allAttachments()) {
+    /** 本模組全部已註冊物品（註冊順序）：PGBlocks 在前、特殊道具在後。 */
+    public static java.util.List<DeferredHolder<Item, ? extends Item>> allModItems() {
+        java.util.List<DeferredHolder<Item, ? extends Item>> all = new java.util.ArrayList<>(ITEMS.getEntries());
+        all.addAll(SpecialRegistry.ITEMS.getEntries());
+        return all;
+    }
+
+    /** 槍械依武器定義、配件依同槽位的配件定義各展開一個物品；其他物品原樣放入。 */
+    private static void acceptExpanded(Item item, CreativeModeTab.Output out) {
+        if (item instanceof PgGunItem) {
+            for (WeaponDefinition w : GunDefinitionRegistry.allWeapons()) {
+                out.accept(GunDataHelper.createGunStack(w.id(), true));
+            }
+        } else if (item instanceof PgAttachmentItem attachment) {
+            for (AttachmentDefinition a : GunDefinitionRegistry.allAttachments()) {
+                if (a.slot() == attachment.slot()) {
                     out.accept(GunDataHelper.createAttachmentStack(a.id()));
                 }
-                out.accept(LIGHT_AMMO.get());
-                out.accept(HEAVY_AMMO.get());
-                out.accept(SNIPER_AMMO.get());
-                out.accept(SHOTGUN_AMMO.get());
-                out.accept(AI2.get());
-                out.accept(CARFAK.get());
-                out.accept(SURV12.get());
-                out.accept(M67.get());
-                out.accept(RGN.get());
-                out.accept(MOLOTOV.get());
-                out.accept(FLASH_GRENADE.get());
-                out.accept(SMOKE_GRENADE.get());
-                out.accept(ROPE_LADDER.get());
-                out.accept(FLASH_SHIELD.get());
-                out.accept(TACTICAL_DAGGER.get());
-                out.accept(KARAMBIT.get());
-                out.accept(BASEBALL_BAT.get());
-            })
-            .build());
+            }
+        } else {
+            out.accept(item);
+        }
+    }
 
     private PGBlocks() {}
 
@@ -350,6 +355,6 @@ public final class PGBlocks {
     }
 
     private static void onBuildCreativeTabContents(BuildCreativeModeTabContentsEvent event) {
-        // 已透過專屬分頁 ADMIN_TAB / WEAPONS_TAB 註冊完畢，預留事件掛鉤供跨版本相容。
+        // 已透過 PgCreativeCategory 六個專屬分頁註冊完畢，預留事件掛鉤供跨版本相容。
     }
 }
