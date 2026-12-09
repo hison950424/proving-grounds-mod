@@ -105,8 +105,13 @@ public class V055GripReloadSprintTest {
         for (String clip : List.of("reload_tactical", "reload_empty")) {
             float length = anim.getClip(clip).animationLength();
             for (int i = 0; i <= 300; i++) {
-                Vector3f p = at(clip, length * i / 300.0f).get("magazine").position;
-                assertEquals(0.0f, p.x, 1e-3f, clip + " 彈匣不得左右偏");
+                float t = length * i / 300.0f;
+                Vector3f p = at(clip, t).get("magazine").position;
+                // 插匣 Magwell Indexing（v0.87）：只有新彈匣上來到側滑對正完成前可以帶 0.35 px 側偏
+                boolean tactical = clip.equals("reload_tactical");
+                float gone = tactical ? 0.42f : 0.56f, insert = tactical ? 0.65f : 1.00f;
+                boolean indexing = t > gone && t < insert + 0.036f;
+                assertEquals(0.0f, p.x, indexing ? 0.351f : 1e-3f, clip + " 彈匣不得左右偏");
                 assertEquals(p.y * -0.3827f, p.z * 0.9239f, 2e-3f, clip + " 彈匣須沿彈匣井軸向");
             }
         }

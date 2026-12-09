@@ -57,6 +57,11 @@ FOLEY_CUES = {
     "unload": {"mag_release": 0.26, "slide_pull": 0.80, "slide_slam": 0.92},
     "unload_mag": {"mag_release": 0.26},
 }
+# 插匣前導邊緣輕刮（magwell_scrape）：彈匣側緣先碰到井口邊緣，比插匣聲（mag_insert）早 45ms，
+# 長 20ms（15～25ms）、低音量、高阻尼；與動畫的 MAG_INDEX_DWELL 頓點同時開始
+MAGWELL_SCRAPE_LEAD = 0.045
+MAGWELL_SCRAPE_DUR = 0.020
+MAGWELL_SCRAPE_GAIN = 0.12
 FOLEY_LENGTHS = {"reload_tactical": 1.10, "reload_empty": 1.80, "reload_complete": 0.56,
                  "equip": 0.74, "unload": 1.30, "unload_mag": 0.62}
 
@@ -610,6 +615,18 @@ def steel_tail(s: Synth, bright: float = 1.0) -> list:
     return normalized(out)
 
 
+def magwell_scrape(name: str) -> list:
+    """聚合物彈匣唇對鋼製井口邊緣的極短輕刮：1.8k~5.2kHz 寬頻顆粒噪音（不是單頻、不是掃頻），
+    2ms 長起、5ms 時間常數急衰減，20ms 內收乾。用獨立的亂數種子，不改動其他元件的聲音。"""
+    s = Synth(SEED + sum(map(ord, name)))
+    x = scrape(s, MAGWELL_SCRAPE_DUR, 1800.0, 5200.0, 900.0)
+    n = len(x)
+    fade = 0.004
+    env = [(1.0 - math.exp(-i / SR / 0.002)) * math.exp(-i / SR / 0.005)
+           * min(1.0, max(0.0, (MAGWELL_SCRAPE_DUR - i / SR) / fade)) for i in range(n)]
+    return normalized(times(x, env))
+
+
 def foley_filter(x: list) -> list:
     """去掉塑膠悶響：三級 900Hz 高通＋300Hz 寬挖。"""
     for _ in range(3):
@@ -750,7 +767,8 @@ def sample_foley_mix(s: Synth, name: str) -> tuple:
         steel_friction(s, buf, at + 0.020, 0.055, 0.20)
         steel_latch(s, buf, at + 0.128, 0.38, 0.006, size=0.7, bright=1.05)
         rings += [(at, 1.0), (at + 0.128, 1.05)]
-    if "mag_slap" in cue:         # 插入新彈匣：碰到井口 → 擦入 → 拍到底（最重的一下）→ 卡榫咬合
+    if "mag_slap" in cue:         # 插入新彈匣：側緣輕刮井口 → 碰到井口 → 擦入 → 拍到底（最重的一下）→ 卡榫咬合
+        place(buf, cue["mag_insert"] - MAGWELL_SCRAPE_LEAD, magwell_scrape(name), MAGWELL_SCRAPE_GAIN)
         steel_latch(s, buf, cue["mag_insert"], 0.50, 0.005, size=0.8)
         run = max(0.04, cue["mag_slap"] - cue["mag_insert"] - 0.060)
         steel_friction(s, buf, cue["mag_insert"] + 0.028, run, 0.16)

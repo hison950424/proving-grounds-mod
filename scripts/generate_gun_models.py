@@ -2339,6 +2339,11 @@ def build_glock17_action_clips(wa, ra, la) -> dict:
 # ---------------------------------------------------------------------------
 MAG_AXIS = (0.0, -0.9239, 0.3827)      # 彈匣井軸向（握把後傾 22.5°），退匣方向
 MAG_PALM = (0.0, -5.84, 4.60)          # 彈匣入座時掌心拍底板的位置
+MAG_PIVOT = (0.0, -3.5, 3.3)           # 彈匣骨骼樞紐（= geo 的 magazine pivot，彈匣井口中心）
+# 插匣 Magwell Indexing（與 M416 同一套三段式）：新彈匣帶側向微偏 (px, 側傾°) 上來，先輕觸井口邊緣
+MAG_INDEX_LATERAL = (0.35, 2.0)
+MAG_INDEX_DWELL = 0.045                # 輕觸邊緣的阻力頓點（35～50ms），結束於 mag_insert；摩擦微音起點同此
+MAG_INDEX_SLIDE = 0.035                # 頓點後順斜角側滑對正的時間
 SLIDE_PALM = (-1.55, 1.75, 2.80)       # 滑套復位時左手捏後段鋸齒的位置（左上方進手）
 RACK_POSE = [1.80, -2.30, -15.60, 10.0, -14.0, 40.0]  # 右手先把槍向內傾 40°、槍尾轉向左手
 RACK_HAND_ROT = [30.0, -46.0, 12.0]    # 左前臂由左下方自然伸入
@@ -2406,13 +2411,29 @@ def bake_times(length: float, fps: int, *key_lists) -> list[float]:
     return out
 
 
-def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, loop=False) -> dict:
-    """weapon_at(t) -> (pos, rot)；left_at 省略時左手也剛性跟隨。slide_at／mag_at 回傳位移量。"""
+def mag_bone_pose(d, lateral=(0.0, 0.0)):
+    """Glock 彈匣骨骼：沿井軸抽出量 d＋(側向位移 px, 側傾角°) → (位移, 旋轉)。旋轉繞 MAG_PIVOT。"""
+    dx, roll = lateral
+    return [MAG_AXIS[0] * d + dx, MAG_AXIS[1] * d, MAG_AXIS[2] * d], [0.0, 0.0, roll]
+
+
+def mag_local_point(d, lateral, local):
+    """彈匣上一點（彈匣入座時的槍身局部座標）在彈匣位移／側傾後的槍身局部座標。"""
+    pos, rot = mag_bone_pose(d, lateral)
+    r = pose_matrix([0.0, 0.0, 0.0], rot)
+    rel = [local[i] - MAG_PIVOT[i] for i in range(3)]
+    return [MAG_PIVOT[i] + pos[i] + sum(r[i][k] * rel[k] for k in range(3)) for i in range(3)]
+
+
+def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, loop=False,
+               mag_lat_at=None) -> dict:
+    """weapon_at(t) -> (pos, rot)；left_at 省略時左手也剛性跟隨。slide_at／mag_at 回傳位移量；
+    mag_lat_at(t) -> (側向位移 px, 側傾角°)，給插匣側緣對正用。"""
     bones = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
     if slide_at:
         bones["slide"] = {"position": {}}
     if mag_at:
-        bones["magazine"] = {"position": {}}
+        bones["magazine"] = {"position": {}, "rotation": {}} if mag_lat_at else {"position": {}}
     for t in times:
         key = str(float(t))
         weapon = weapon_at(t)
@@ -2427,8 +2448,10 @@ def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=Non
         if slide_at:
             bones["slide"]["position"][key] = kf([0.0, 0.0, slide_at(t)], "linear")
         if mag_at:
-            d = mag_at(t)
-            bones["magazine"]["position"][key] = kf([a * d for a in MAG_AXIS], "linear")
+            pos, rot = mag_bone_pose(mag_at(t), mag_lat_at(t) if mag_lat_at else (0.0, 0.0))
+            bones["magazine"]["position"][key] = kf(pos, "linear")
+            if mag_lat_at:
+                bones["magazine"]["rotation"][key] = kf(rot, "linear")
     return {"loop": loop, "animation_length": length, "bones": bones}
 
 
@@ -2491,7 +2514,9 @@ def build_glock17_hold_clips() -> dict:
 
 
 def build_glock17_reload_clip(empty: bool) -> dict:
-    """換彈三段節奏：推到 75% 受阻停頓 -> 掌心下沉蓄力 -> 一次拍到底，槍身上彈後急停。空倉再拉滑套。"""
+    """換彈：Magwell Indexing 三段式插匣（與 M416 同一曲線）——新彈匣帶約 2° 側向微偏上來，
+    先輕觸彈匣井邊緣 45ms 阻力頓點（右手腕跟著微顫）→ 順斜角側滑對正 → 推到 75% 受阻停頓 ->
+    掌心下沉蓄力 -> 一次拍到底，槍身上彈後急停。空倉再拉滑套。"""
     rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
     work = [1.40, -0.80, -16.20, 16.0, 55.0, -42.0]  # 彈匣井朝向鏡頭、槍身左側完整可見
     length = 1.90 if empty else 1.30
@@ -2500,8 +2525,10 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     out_of_well = 0.30 if empty else 0.22
     gone = 0.56 if empty else 0.42
     feed = 0.62 if empty else 0.46          # 新彈匣從畫面下方出現
-    aligned = 0.90 if empty else 0.60
-    mouth = 1.00 if empty else 0.65         # 彈匣頂端進入彈匣井
+    aligned = 0.90 if empty else 0.57
+    mouth = 1.00 if empty else 0.65         # 彈匣頂端進入彈匣井（頓點結束、開始側滑對正）
+    contact = mouth - MAG_INDEX_DWELL       # 彈匣頂端側緣輕觸井口邊緣（＝magwell_scrape 摩擦微音）
+    indexed = mouth + MAG_INDEX_SLIDE       # 側滑對正完成，之後沿井軸直推
     stuck = 1.08 if empty else 0.72         # 插入 75%
     wound = 1.17 if empty else 0.79
     strike = 1.19 if empty else 0.81
@@ -2520,6 +2547,9 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     impacts = [
         Impact(eject, (0.0, -0.35, 0.0), (3.0, 0.0, 0.0), attack=0.035, swing=0.07, recover=0.14),
         Impact(seated, (0.0, 0.90, 0.0), (7.0, 0.0, 0.0)),
+        # 彈匣側緣碰到井口：短促的阻力頓點傳回右手腕，槍身微顫一下就收（不改基礎軌跡）
+        Impact(contact, (0.05, 0.12, 0.0), (0.8, 0.0, -0.6), attack=0.010, swing=0.025, recover=0.07,
+               overshoot=0.35),
     ]
     if empty:
         pulled = offset_pose(RACK_POSE, (0.0, 0.0, 0.55), (2.0, 0.0, 0.0))
@@ -2538,8 +2568,17 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     mag_keys = [
         (0.0, 0.0, ""), (eject, 0.0, "lin"), (out_of_well, 3.7, "in"),
         ((out_of_well + gone) * 0.5, 8.5, "lin"), (gone, 16.0, "lin"), (feed, 16.0, "lin"),
-        (aligned, 5.0, "out"), (mouth, 3.7, "inout"), (stuck, 0.93, "out"),
+        (aligned, 5.0, "out"),
+        (contact, 3.80, "out"),             # 輕觸井口邊緣
+        (mouth, 3.74, "lin"),               # 阻力頓點：只被壓進 0.06 px
+        (indexed, 3.20, "inout"),           # 順斜角側滑對正
+        (stuck, 0.93, "out"),               # 沿井軸推到 75%
         (strike, 0.93, "lin"), (seated, 0.0, "in"), (length, 0.0, "lin"),
+    ]
+    tilt = list(MAG_INDEX_LATERAL)
+    lat_keys = [
+        (0.0, [0.0, 0.0], ""), (gone, [0.0, 0.0], "lin"), (feed, tilt, "lin"),
+        (contact, tilt, "lin"), (mouth, tilt, "lin"), (indexed, [0.0, 0.0], "inout"), (length, [0.0, 0.0], "lin"),
     ]
     # 掌心相對彈匣底板往下蓄力的距離
     wind_keys = [(0.0, 0.0, ""), (stuck, 0.0, "lin"), (wound, 1.6, "out"), (strike, 1.6, "lin"), (seated, 0.0, "in")]
@@ -2553,8 +2592,10 @@ def build_glock17_reload_clip(empty: bool) -> dict:
         return v[:3], v[3:]
 
     def mag_hand(t, weapon):
-        d = track(mag_keys, t) + track(wind_keys, t)
-        return gun_point(weapon, [MAG_PALM[i] + MAG_AXIS[i] * d for i in range(3)])
+        # 掌心＝彈匣底板（隨彈匣位移與側傾），再加蓄力時往下離開底板的距離
+        palm = mag_local_point(track(mag_keys, t), track(lat_keys, t), MAG_PALM)
+        w = track(wind_keys, t)
+        return gun_point(weapon, [palm[i] + MAG_AXIS[i] * w for i in range(3)])
 
     def slide_hand(weapon, slide_z):
         return gun_point(weapon, [SLIDE_PALM[0], SLIDE_PALM[1], SLIDE_PALM[2] + slide_z])
@@ -2615,11 +2656,11 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     marks = [(detach, 0, ""), (away, 0, ""), (hold_end, 0, "")]
     if empty:
         marks += [(1.38, 0, ""), (1.46, 0, ""), (1.74, 0, "")]
-    times = bake_times(length, FPS, weapon_keys, mag_keys, wind_keys, slide_keys if empty else [], marks,
+    times = bake_times(length, FPS, weapon_keys, mag_keys, lat_keys, wind_keys, slide_keys if empty else [], marks,
                        impact_marks(impacts))
     return baked_clip(length, times, weapon_at, left_at,
                       slide_at=(lambda t: track(slide_keys, t)) if empty else None,
-                      mag_at=lambda t: track(mag_keys, t))
+                      mag_at=lambda t: track(mag_keys, t), mag_lat_at=lambda t: track(lat_keys, t))
 
 
 def build_glock17_unload_clip(rack: bool) -> dict:
