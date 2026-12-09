@@ -208,25 +208,27 @@ class V066RetractContinuitySprintTest {
     }
 
     @Test
-    void sprintSwingsAlongALowerSemicircleArc() {
+    void sprintSwingsWithTheFootfallAtTheBottomOfEachDip() {
+        // 步態相位鎖定 walkDist（GaitPhase）：軌道 1/4、3/4 處＝左／右腳落地＝擺到側邊極值且最低；0、1/2 處＝兩步中間（中線、最高）
         float len = anim.getClip("sprint").animationLength();
-        var land = anim.evaluateClip("sprint", 0.0f).get("weapon_anchor").position;
-        var otherLand = anim.evaluateClip("sprint", len * 0.5f).get("weapon_anchor").position;
-        var leftPeak = anim.evaluateClip("sprint", len * 0.25f).get("weapon_anchor");
-        var rightPeak = anim.evaluateClip("sprint", len * 0.75f).get("weapon_anchor");
-        assertEquals(0.0f, land.distance(otherLand), 0.02f, "兩腳落地都在弧底");
-        assertEquals(0.42f, leftPeak.position.y - land.y, 0.03f, "擺到左側升高");
-        assertEquals(0.42f, rightPeak.position.y - land.y, 0.03f, "擺到右側升高");
-        assertEquals(-1.25f, leftPeak.position.x - land.x, 0.03f, "左擺（加大擺幅）");
-        assertEquals(1.25f, rightPeak.position.x - land.x, 0.03f, "右擺（加大擺幅）");
-        assertTrue(leftPeak.rotationDeg.z < rightPeak.rotationDeg.z - 9.0f, "側邊時槍頂倒向弧心（滾轉 ±5.5°）");
+        var mid = anim.evaluateClip("sprint", 0.0f).get("weapon_anchor").position;
+        var otherMid = anim.evaluateClip("sprint", len * 0.5f).get("weapon_anchor").position;
+        var leftLand = anim.evaluateClip("sprint", len * 0.25f).get("weapon_anchor");
+        var rightLand = anim.evaluateClip("sprint", len * 0.75f).get("weapon_anchor");
+        assertEquals(0.0f, mid.distance(otherMid), 0.02f, "兩步中間都回到中線最高點");
+        assertEquals(-0.42f, leftLand.position.y - mid.y, 0.03f, "左腳落地最低");
+        assertEquals(-0.42f, rightLand.position.y - mid.y, 0.03f, "右腳落地最低");
+        assertEquals(-1.25f, leftLand.position.x - mid.x, 0.03f, "左擺（擺幅不變）");
+        assertEquals(1.25f, rightLand.position.x - mid.x, 0.03f, "右擺（擺幅不變）");
+        assertTrue(leftLand.rotationDeg.z < rightLand.rotationDeg.z - 9.0f, "側邊滾轉 ±5.5°");
         for (int i = 0; i <= 100; i++) {
             var p = anim.evaluateClip("sprint", len * i / 100.0f).get("weapon_anchor").position;
-            float dx = (p.x - land.x) / 1.25f;
-            // U 型：高度＝橫移的平方（y − 弧底 ＝ 0.42·sin²θ，x 偏移 ＝ 1.25·sinθ）
-            assertEquals(0.42f * dx * dx, p.y - land.y, 0.03f, "下半圓弧軌跡 i=" + i);
+            float dx = (p.x - mid.x) / 1.25f;
+            // 垂直＝−|橫移|：y − 中線 ＝ −0.42·|sinθ|，x 偏移 ＝ 1.25·sinθ
+            assertEquals(-0.42f * Math.abs(dx), p.y - mid.y, 0.03f, "U 型下沉軌跡 i=" + i);
         }
-        assertEquals(0.0f, WeaponHandling.sprintClipTime(0.0f, len), 1e-6f);
+        assertEquals(len * 0.25f, WeaponHandling.sprintClipTime(com.provinggrounds.gun.GaitPhase.theta(0.0f, 0.0f), len), 1e-5f,
+            "腳步聲（walkDist 整數點）對到落地那一格");
     }
 
     @Test

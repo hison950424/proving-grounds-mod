@@ -28,12 +28,11 @@ public final class WeaponHandling {
     }
 
     /**
-     * 衝刺軌道時間＝步伐相位。walkPos 是原版肢體擺動位置：cos(walkPos×0.6662) 為正時左腿在前，
-     * 對應軌道第 0 秒（雙手與槍擺向右側）。
+     * 衝刺／走路軌道時間＝步態相位（{@link GaitPhase}，鎖定 walkDist，與腳步聲同拍）。
+     * 舊版用原版肢體擺動位置 walkAnimation（cos(pos×0.6662)），比腳步聲快約 1.3 倍，已不用。
      */
-    public static float sprintClipTime(float walkPos, float clipLength) {
-        double cycle = walkPos * 0.6662 / (Math.PI * 2.0);
-        return (float) ((cycle - Math.floor(cycle)) * clipLength);
+    public static float sprintClipTime(float gaitTheta, float clipLength) {
+        return GaitPhase.clipTime(gaitTheta, clipLength);
     }
 
     /** 掏出武器（切槍、身法後恢復持槍）一律播這條軌道：純抬槍，不論彈量都不拉滑套。 */

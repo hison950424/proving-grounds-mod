@@ -80,22 +80,22 @@ class V061PeekClimbSprintSemiTest {
     void sprintBobsTheWholeRigRigidlyAndFollowsTheFeet() {
         var anim = BedrockKeyframeAnimator.loadFromResources("assets/provinggrounds/animations/glock_17.animation.json");
         float len = anim.getClip("sprint").animationLength();
-        float leftFootForward = WeaponHandling.sprintClipTime(0.0f, len);
-        float rightFootForward = WeaponHandling.sprintClipTime((float) (Math.PI / 0.6662), len);
-        float midStride = WeaponHandling.sprintClipTime((float) (Math.PI / 0.6662 / 2.0), len);
+        // 步態相位鎖定 walkDist：walkDist 整數點＝腳步聲（左、右腳交替），0.5＝兩步中間
+        float leftFootForward = WeaponHandling.sprintClipTime(com.provinggrounds.gun.GaitPhase.theta(0.0f, 0.0f), len);
+        float rightFootForward = WeaponHandling.sprintClipTime(com.provinggrounds.gun.GaitPhase.theta(1.0f, 0.0f), len);
+        float midStride = WeaponHandling.sprintClipTime(com.provinggrounds.gun.GaitPhase.theta(0.5f, 0.0f), len);
         var a = anim.evaluateClip("sprint", leftFootForward);
         var b = anim.evaluateClip("sprint", rightFootForward);
         var mid = anim.evaluateClip("sprint", midStride);
-        // 步態擺錘：左右腳落地都是 U 型弧底（同一點、最低），步伐中段擺到側邊並升高；
-        // 弧底橫移最快，兩腳落地時槍口偏航慣性方向相反
+        // 步態：左右腳落地各擺到一側極值且一樣低，兩步中間回到中線最高；兩腳落地時槍頂滾轉方向相反
         var ga = a.get("weapon_anchor");
         var gb = b.get("weapon_anchor");
         var gm = mid.get("weapon_anchor");
-        assertEquals(0.0f, ga.position.distance(gb.position), 0.02f, "左右腳落地都在弧底");
+        assertEquals(0.0f, ga.position.y - gb.position.y, 0.02f, "左右腳落地一樣低");
         assertTrue(gm.position.y - ga.position.y > 0.3f, "落地下沉");
-        assertTrue(Math.abs(gm.position.x - ga.position.x) > 0.5f, "步伐中段擺到側邊");
-        assertTrue(Math.abs(ga.rotationDeg.y - gb.rotationDeg.y) > 3.0f,
-            "兩腳落地偏航慣性相反 " + ga.rotationDeg.y + " / " + gb.rotationDeg.y);
+        assertTrue(Math.abs(ga.position.x - gb.position.x) > 2.0f, "左右腳落地擺到兩側");
+        assertTrue(Math.abs(ga.rotationDeg.z - gb.rotationDeg.z) > 9.0f,
+            "兩腳落地滾轉相反 " + ga.rotationDeg.z + " / " + gb.rotationDeg.z);
         for (String arm : new String[] { "right_arm", "left_arm" }) {
             float hand = a.get(arm).position.distance(mid.get(arm).position);
             assertTrue(hand > 0.2f, arm + " 手跟著槍擺動");

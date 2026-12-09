@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（無邊框視窗多 1 像素防閃爍）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（第一人稱步態晃動與腳步聲同拍）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（…`ead3485`、`201e58c`）；`b05d3f1`（瞄具去玻璃＋開鏡分級）、`093a329`（無邊框單次套用）與本輪（無邊框多 1 像素，第 4 節最後）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；本輪（步態與腳步聲同拍，第 4 節最後）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，324 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，330 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -20,7 +20,7 @@
 - 同一資料夾可能由 Gemini 輪流修改：動手前先看 `git status`。
 - 不可退步的手感：Glock 高握與 Thumbs-Forward、開鏡手臂低於滑套、開鏡 Cubic Ease-Out（手槍 FOV 0.88）、
   COD 式後座（開鏡槍身動畫；腰射依使用者要求縮為 0.4 倍）、換彈右傾 42°、預設無準心、
-  衝刺＝戰術收槍 High-Ready（雙手握姿鎖死）＋U 型擺錘步態、腰射＝彈簧脈衝後座（沒開火完全不動）、
+  衝刺＝戰術收槍 High-Ready（雙手握姿鎖死）＋步態與腳步聲同拍（`GaitPhase`）、腰射＝彈簧脈衝後座（沒開火完全不動）、
   第一人稱姿勢跳變一律經 `WeightSlew` 限速（開火後座、腰射脈衝、空中慣性除外）。
 
 ## 3. 協作方式（省 token）
@@ -29,37 +29,25 @@
 - 音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
-- 身法：衝刺舉槍與鎖定、身法手臂、窺探按鍵分離與固定視高、複合牆、低矮空間姿態、貼牆滑行停窺探、
-  蹬牆跳接翻越、階梯落點與碰撞（`V064SlabSlideStairTest`）。窺探高度與蹬牆跳翻不上的成因**未確認**（讀碼推斷）。
+- 身法：窺探、複合牆、低矮空間、貼牆滑行、蹬牆跳翻越、階梯（`V064`）。窺探高度與蹬牆跳翻不上的成因**未確認**。
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。
 - 切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。
-- 第三人稱：持槍／開火／換彈／衝刺／身法；修好原本在 26.3 從未執行的整套姿勢；槍縮為 scale 0.44
-  （`V069`、`V071`；只用開發版截圖看過本人 F5，多人未測）。
+- 第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
 - 道具與介面：配件紫黑方塊修正與背包立體模型（開發版截圖看過）、繩梯可打壞、滿血可用醫療包、
   創造模式拖曳刪除與特殊物品欄、下樓腳步聲、停用成就／教學彈窗、移除原版迷霧（`V067*`）。
 - Glock 半自動、彈道依真實槍口、音效第四版（第 6 節）。
-- 開鏡抬手臂（**未實機看過**）：原因是 `ProceduralBlendLayer` 開鏡時把右／左前臂下壓 24°／16°。現改為
-  右 Pitch／Yaw＝14°／3°、左 18°／-16°（`ADS_*_ARM_PITCH_DEG`／`YAW_DEG`），掌心位置不變，`V053` 驗幾何。
-
-### 開火滑套後座與復進（`ea75fca`、`V074`；**未進遊戲看過**）
-- 滑套曲線 `generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`：0~20ms 瞬間後衝 → 20~35ms 頓住
-  → 35~75ms 餘弦復進 → 反彈卡死；75ms 撞回時 `weapon_anchor` 疊一記往前 `Impact`。調 `SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
-
-### 重量限速＋加大衝刺擺幅（`3ed947d`、`V075`；**未進遊戲看過**）
-- `client/anim/WeightSlew`：槍身／右手上限 80 px/s、480°/s，左手／彈匣／滑套 240 px/s、900°/s，0.05 秒加速；開火後座、腰射脈衝、空中慣性不限。
-  衝刺擺幅 `SPRINT_SWAY_X` 1.25 px、`_ROLL` 5.5°、`_YAW` 4°（只重烘 `sprint`）。
+- 開鏡抬手臂（未實機看過）：`ProceduralBlendLayer` 的 `ADS_*_ARM_PITCH_DEG`／`YAW_DEG`＝右 14°／3°、左 18°／-16°（`V053`）。
+- 開火滑套（`ea75fca`、`V074`；未進遊戲看過）：`generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`，`SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
+- 重量限速（`3ed947d`、`V075`；未進遊戲看過）：`client/anim/WeightSlew` 槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s；開火後座、腰射脈衝、空中慣性不限。
 
 ### 開鏡按鍵雙模式＋強制無邊框全螢幕（`201e58c`、`V076*`；**未進遊戲看過**）
-- 按鍵設定《Proving Grounds》分類新增「按住開鏡」（預設滑鼠右鍵，26.3 的右鍵代碼是 `InputConstants.MOUSE_BUTTON_RIGHT`＝3，不是 GLFW 的 1）
-  與「點一下開鏡」（預設未綁定）。開鏡不再直接讀原版「使用」鍵，改讀這兩個鍵（`ClientGunInput.pollAdsInput`，由 `ClientGunHudAndAds` 每 tick 呼叫）。
-- 互斥：`ClientGunInput.enforceAdsKeyExclusivity` 每 tick 比對兩個綁定，玩家剛改的保留、另一個清成未綁定，按鍵設定畫面同步刷新；
-  兩個同時有（例如手改 options.txt）保留按住開鏡。可兩者皆未綁定（等於不能開鏡）。規則在純邏輯 `gun/AdsKeyExclusivity`。
+- 「按住開鏡」（預設右鍵＝`InputConstants.MOUSE_BUTTON_RIGHT`＝3）與「點一下開鏡」（預設未綁定），`ClientGunInput.pollAdsInput` 讀取。
+- 互斥：`ClientGunInput.enforceAdsKeyExclusivity`（規則 `gun/AdsKeyExclusivity`）剛改的保留、另一個清成未綁定；兩個同時有保留按住開鏡。
 - 點一下開鏡：衝刺、換彈、切槍、沒拿槍、翻爬自動解除（`gun/AdsInputState`）；拉栓、選單、定身只暫停。右鍵與原版「使用」同鍵（紅字衝突，原本就這樣）。
 - 無邊框：26.3 視窗後端是 **SDL3 不是 GLFW**：`SDL_SetWindowBordered(false)`＋對齊主螢幕；`client/BorderlessWindowEnforcer`，
   `mixin/WindowFullscreenMixin` 擋掉獨占全螢幕。開發測試要一般視窗：JVM 參數 `-Dprovinggrounds.windowed=true`。
-- **無邊框多 1 像素防閃爍（最新一輪，`V079`；只過建置與單元測試，未進遊戲看過）**：使用者回報載入畫面／主選單閃爍（手機遠端串流觀看），
-  推論是視窗剛好等於螢幕被 Windows 當獨占全螢幕。目標改為 `BorderlessWindowPolicy.target(display)`＝高度 +`OVERSCAN_PX`(1)，仍強制所有人無邊框（使用者決定，不加關閉開關）；單次套用閘門（`093a329`、`V078`）不變。
-  日誌：`Applied borderless fullscreen window once at 0,0 1920x1081 (display 1920x1080 + 1px overscan)`。**待使用者實機確認是否還閃**。
+- 無邊框多 1 像素防閃爍（`c4085ee`、`V079`；未進遊戲看過）：`BorderlessWindowPolicy.target`＝高度 +1，避免被 Windows 當獨占全螢幕；
+  單次套用閘門（`093a329`、`V078`）不變；仍強制所有人無邊框（使用者決定）。**待使用者實機確認載入畫面／主選單是否還閃**。
 
 ### 瞄具去鏡片玻璃＋開鏡分級視覺（`b05d3f1`、`V077`；**只過建置與單元測試，未進遊戲看過，shader 未實際編譯過**）
 - 模型（`generate_gun_models.py`，重烘所有槍械資產）：紅點／2x／4x／8x 與 Glock 掛載紅點刪掉全部 `lens` 面片；atlas 第 (2,2) 格改全透明。
@@ -70,6 +58,17 @@
   （水平＋垂直 9 tap 高斯，最大 10px；視窗半徑＝短邊 1/3、羽化 6%，視窗內逐像素不變；第二趟疊暗角 0.35）。
   `mixin/GameRendererAdsBlurMixin` 在 `GameRenderer.update` 尾端把效果加進 `requestedPostEffects`（shader 壞掉原版會略過不當機）。
 - HUD：高倍鏡不再塗黑 225 遮罩，改畫細暗圓環；2x 中心紅點、4x 以上保留十字刻痕。客戶端設定 `[hud] ads_peripheral_blur_v1`（預設開，關＝純縮放）。
+
+### 步態晃動與腳步聲 1:1 同拍（最新一輪，`V080`；**只過建置與單元測試，未進遊戲看過**）
+- 成因：衝刺軌道時間用原版肢體擺動 `walkAnimation.position`（約快 1.3 倍）、走路軌道與備援路徑用時間自己跑（`movePhase` 每秒 4.6～13 弧度、衝刺再 ×1.12），都比腳步聲快。
+- 26.3 腳步聲：`Entity.moveDist` 每次移動加「水平位移×0.6」，跨過整數響一聲；本機 `ClientAvatarState.walkDist` 同樣累加。
+- 純邏輯 `gun/GaitPhase`：θ＝π·(walkDist插值＋(moveDist−walkDist))＋π/2。走 1 單位＝半圈＝一聲腳步，走路與衝刺同係數。
+  **與使用者公式 θ＝walkDist×π 差固定 π/2**：不加的話最低點會落在兩聲腳步正中間；加了之後腳步聲那刻 sinθ＝±1。
+  左右 sinθ（左右腳落地各到一側極值）、垂直 −|sinθ|（每聲腳步最低）。moveDist−walkDist 修正爬梯造成的錯位（平地為 0）。
+- 套用：`ClientGunAnim.computeGaitTheta` → 衝刺與**走路**軌道都 `GaitPhase.clipTime` 鎖時間（`gaitSynced`）；備援路徑 `WeaponTransformHelper` 拿掉 ×1.12 與 sin(2θ)。
+  靜止呼吸改用獨立 `breathPhase`（不是步態，只在站著不動時淡入）。停下／騰空沿用 `moveSpeedSmooth`／`sprintSmooth` 平滑歸零，`WeightSlew` 不變。
+- 軌道重烘（只換 `glock_17.animation.json` 的 `walk`／`sprint`，其他軌道逐一比對未變）：幅度不變（衝刺擺 1.25 px、沉 0.42 px、滾轉 5.5°、偏航 4°）。
+  **外形跟著改**：舊版「落地在中線最低、兩側最高」的擺錘，改成使用者指定的「落地擺到側邊且最低、兩步中間回中線最高」。`V061`／`V066` 舊斷言已改成新外形。
 
 ## 5. 待修／待補（尚未處理）
 - 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
@@ -117,7 +116,8 @@
 - [ ] Glock 後座「踢上、頓、緩回」；連點不歸零、不抽動、不越疊越高；照門不抬太高。
 - [ ] 開火滑套：一扣就瞬間拉到底、看得到槍管與拋殼、頓一下再「啪」彈回並帶槍身往前一震；開鏡／腰射、連點、最後一發停在後方；滑套不穿過槍管。
 - [ ] 阻尼回正（換彈、退彈、切槍、舉槍、衝刺停下）：不等速、不像彈簧；空倉換彈與 `equip` 收尾是否太急。
-- [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形；隨左右腳畫 U 型弧（落地最低、兩側最高），左右擺幅與滾轉加大後
+- [ ] 步態同拍：走路與衝刺時每聲腳步正好是槍最低點、左右腳各擺到一側；不比腳步快；停下或跳起來平滑停住不晃。
+- [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形；左右擺幅與滾轉加大後
   有衝刺感但不暈；手臂後端無破口、不擋畫面中央（左右手、寬／細皮膚、超寬螢幕）。衝刺中開槍舉回（現在有重量延遲）。
 - [ ] 重量感：按 R 第一幀不再彈開、像鋼鐵有慣性起步；換彈拍匣、拉滑套仍有力；切槍抬起、開鏡進出、衝刺進出不瞬移；
   開鏡會不會太慢對準；高／低幀率（30、144 fps）手感一致；開火後座與滑套仍瞬間有力（不應被拖慢）。

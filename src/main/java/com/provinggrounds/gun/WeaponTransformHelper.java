@@ -78,8 +78,38 @@ public final class WeaponTransformHelper {
         float movePhase,
         float moveSpeed,
         float sprintBlend,
-        float shotRollDeg
+        float shotRollDeg,
+        float breathPhase
     ) {
+        /** 舊呼叫端：呼吸沿用 movePhase。movePhase＝步態相位 θ（{@link GaitPhase}，鎖定 walkDist）。 */
+        public FirstPersonMotionState(
+            float side,
+            boolean reloading,
+            float reloadProgress,
+            boolean emptyReload,
+            boolean cycling,
+            float cycleProgress,
+            boolean isBolt,
+            float drawProgress,
+            float drawNonBlockingBlend,
+            float cantedSmooth,
+            float cantedAngleDeg,
+            float adsProgress,
+            WeaponDefinition.Vec3f adsEyeOffset,
+            float recoilSec,
+            float recoilDamping,
+            float slideBackZ,
+            float movePhase,
+            float moveSpeed,
+            float sprintBlend,
+            float shotRollDeg
+        ) {
+            this(side, reloading, reloadProgress, emptyReload, cycling, cycleProgress, isBolt,
+                drawProgress, drawNonBlockingBlend, cantedSmooth, cantedAngleDeg,
+                adsProgress, adsEyeOffset, recoilSec, recoilDamping, slideBackZ,
+                movePhase, moveSpeed, sprintBlend, shotRollDeg, movePhase);
+        }
+
         public FirstPersonMotionState(
             float side,
             boolean reloading,
@@ -136,7 +166,7 @@ public final class WeaponTransformHelper {
             return new FirstPersonMotionState(side, reloading, reloadProgress, emptyReload, cycling, cycleProgress, isBolt,
                 drawProgress, drawNonBlockingBlend, cantedSmooth, cantedAngleDeg,
                 adsProgress, adsEyeOffset, -1.0f, recoilDamping, slideBackZ,
-                movePhase, moveSpeed, sprintBlend, shotRollDeg);
+                movePhase, moveSpeed, sprintBlend, shotRollDeg, breathPhase);
         }
     }
 
@@ -345,13 +375,14 @@ public final class WeaponTransformHelper {
             }
             float speedRatio = Mth.clamp(s.moveSpeed(), 0.0f, 1.25f);
             if (sprintMix > 0.005f) {
-                // 戰術收槍快跑（備援路徑為 Low-Ready）：步態擺錘＝左右 sin(θ)＋垂直 cos²(θ) 的 U 型下半圓弧，
-                // 落地是弧底（最低、點頭），步伐中段擺到兩側最高；側邊時槍頂倒向弧心、弧底橫移最快時槍口落後（偏航慣性）
-                float stride = s.movePhase() * 1.12f;
+                // 戰術收槍快跑（備援路徑為 Low-Ready）：步態相位 θ 鎖定 walkDist（GaitPhase，與腳步聲 1:1），
+                // 左右 sin(θ)：左右腳落地各擺到一側極值；垂直 −|sin(θ)| 的 U 型下沉：每聲腳步那刻最低（點頭），
+                // 兩步中間回到最高；側邊時槍頂倒向外側、橫移最快時槍口落後（偏航慣性）
+                float stride = s.movePhase();
                 float dyn = Math.max(0.35f, speedRatio);
-                float sway = Mth.sin(stride);
-                float land = Mth.cos(stride) * Mth.cos(stride);
-                float lag = Mth.cos(stride);
+                float sway = GaitPhase.sway(stride);
+                float land = -GaitPhase.dip(stride);
+                float lag = GaitPhase.lateralVelocity(stride);
                 float swayX = sway * 0.027f * dyn * sprintMix;
                 float stepDropY = -land * 0.020f * dyn * sprintMix;
                 float pitchBounce = land * 2.2f * dyn * sprintMix;
@@ -363,15 +394,16 @@ public final class WeaponTransformHelper {
             }
             if (speedRatio > 0.01f && adsStabilize > 0.005f) {
                 float walkAmp = speedRatio * adsStabilize * (1.0f - sprintMix);
-                float swX = Mth.sin(s.movePhase()) * 0.013f * walkAmp;
-                float swY = Mth.sin(s.movePhase() * 2.0f) * 0.008f * walkAmp;
-                float swRoll = Mth.sin(s.movePhase()) * 1.6f * walkAmp;
+                // 走路同一個步態相位：左右 sin(θ)、垂直 −|sin(θ)|（每聲腳步最低）
+                float swX = GaitPhase.sway(s.movePhase()) * 0.013f * walkAmp;
+                float swY = GaitPhase.dip(s.movePhase()) * 0.008f * walkAmp;
+                float swRoll = GaitPhase.sway(s.movePhase()) * 1.6f * walkAmp;
                 t.translate(side * swX, swY, 0.0f);
                 t.rotateZ(side * swRoll);
             } else if (adsStabilize > 0.005f) {
                 float stillBlend = (1.0f - Mth.clamp(s.moveSpeed() * 4.0f, 0.0f, 1.0f)) * adsStabilize;
                 if (stillBlend > 0.005f) {
-                    float breath = Mth.sin(s.movePhase() * 0.44f);
+                    float breath = Mth.sin(s.breathPhase() * 0.44f);
                     t.translate(0.0f, breath * 0.0042f * stillBlend, 0.0f);
                     t.rotateX(breath * 0.35f * stillBlend);
                 }

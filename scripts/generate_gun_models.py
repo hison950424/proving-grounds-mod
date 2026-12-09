@@ -2000,7 +2000,9 @@ def offset_pose(base, dpos=(0.0, 0.0, 0.0), drot=(0.0, 0.0, 0.0)):
 # 衝刺＝戰術收槍快跑（High-Ready）：相對待機姿勢的位移（px）與角度（度）
 SPRINT_TUCK_POS = (-1.10, -0.70, 0.80)   # 往胸前中線內收、微降、拉近身體（+Z＝靠近鏡頭）
 SPRINT_TUCK_ROT = (24.0, 20.0, 12.0)     # 槍口上仰、偏左（+Y＝槍口朝左）、槍頂向內側傾
-# 步態擺錘（U 型下半圓弧）：θ 一圈＝左右各一步。左右 sin(θ)、垂直 cos²(θ)：落地是弧底、步伐中段擺到兩側最高
+# 步態（與腳步聲 1:1，Java GaitPhase）：θ 一圈＝左右各一步（兩聲腳步）。左右 sin(θ)：左右腳落地各到一側極值；
+# 垂直 −|sin(θ)| 的 U 型下沉：每聲腳步那刻最低（點頭），兩步中間回到最高。遊戲內 θ＝π·walkDist＋π/2，
+# 軌道時間 t＝frac(θ/2π)·長度，所以 t＝長度×1/4、3/4 是左／右腳落地
 SPRINT_SWAY_X = 1.25                     # 左右擺動半幅（px；0.75 → 1.25，往右擺最遠只比腰射位置多 0.15 px，不進畫面中央）
 SPRINT_BOB_Y = 0.42                      # 弧底（落地）相對兩側最高點的下沉量（px）
 SPRINT_PUSH_Z = 0.25                     # 每一步前後推進半幅（px）
@@ -2018,18 +2020,20 @@ def build_glock17_hold_clips() -> dict:
         return [base_pos[0], base_pos[1] + 0.08 * s, base_pos[2]], [base_rot[0] + 0.4 * s, base_rot[1], base_rot[2]]
 
     def walk(t):
+        # 走路：與衝刺同一個步態相位（t＝0.18／0.54 左右腳落地＝擺到側邊極值且最低）
         w = math.sin(math.tau * t / 0.72)
-        return ([base_pos[0] + 0.07 * w, base_pos[1] + 0.09 * w * w, base_pos[2]],
-                [base_rot[0] + 0.35 * w * w, base_rot[1] + 0.2 * w, base_rot[2] + 0.5 * w])
+        dip = abs(w)
+        return ([base_pos[0] + 0.07 * w, base_pos[1] - 0.09 * dip, base_pos[2]],
+                [base_rot[0] - 0.35 * dip, base_rot[1] + 0.2 * w, base_rot[2] + 0.5 * w])
 
     def sprint(t):
         # 戰術收槍快跑：雙手＋槍是同一個剛體（握姿不變形），整把槍內收到胸前、槍口朝左上（High-Ready）。
-        # 步態擺錘：t=0／0.28 為左／右腳落地＝弧底（最低、點頭），步伐中段擺到左／右兩側最高，
-        # 左右 sin(θ) 搭配垂直 cos²(θ) 畫出 U 型下半圓弧。擺到側邊時槍頂倒向弧心（滾轉），
-        # 弧底橫移最快，槍口落後雙手（偏航慣性）。遊戲內依步伐相位取時間點。
+        # 步態：t=0.14／0.42 為左／右腳落地＝擺到左／右側極值且最低（點頭），兩步中間（t=0／0.28）回到中線最高；
+        # 左右 sin(θ) 搭配垂直 −|sin(θ)| 的 U 型下沉。擺到側邊時槍頂傾斜（滾轉），
+        # 中線橫移最快，槍口落後雙手（偏航慣性）。遊戲內依 walkDist 步態相位取時間點（GaitPhase）。
         theta = math.tau * t / 0.56
         sway = math.sin(theta)                 # +1＝擺到左側（-X）
-        land = math.cos(theta) ** 2            # 1＝弧底
+        land = abs(math.sin(theta))            # 1＝落地最低
         lag = math.cos(theta)                  # 橫移速度（+＝正往左移）
         push = math.sin(2.0 * theta)
         return ([base_pos[0] + SPRINT_TUCK_POS[0] - SPRINT_SWAY_X * sway,

@@ -19,6 +19,7 @@ import com.provinggrounds.gun.AttachmentSlot;
 import com.provinggrounds.core.DiveLock;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.gun.EquipLock;
+import com.provinggrounds.gun.GaitPhase;
 import com.provinggrounds.gun.MuzzleLine;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.WeaponHandling;
@@ -129,9 +130,20 @@ public final class ClientGunAnim {
     // 戰術 8 字步行與胸前衝刺狀態
     private static float moveSpeedSmooth;
     private static float sprintSmooth;
-    private static float movePhase;
+    /** 步態相位（GaitPhase：鎖定 walkDist，與腳步聲同拍；不隨時間自己跑）。 */
+    private static float gaitTheta;
+    /** 靜止持槍呼吸（不是步態，只在站著不動時淡入）。 */
+    private static float breathPhase;
 
     private ClientGunAnim() {}
+
+    /** 本機玩家目前的步態相位（渲染插值後的 walkDist，並修正爬梯造成的 moveDist 錯位）。 */
+    private static float computeGaitTheta(LocalPlayer player, float partialTick) {
+        var state = player.avatarState();
+        float walkNow = state.getInterpolatedWalkDistance(1.0f);
+        float walkLerp = state.getInterpolatedWalkDistance(partialTick);
+        return GaitPhase.theta(walkLerp, player.moveDist - walkNow);
+    }
 
     /** 即時取得目前主手方向係數（右手 +1.0f，左手 -1.0f），確保選項切換當幀即時生效。 */
     public static float mainHandSide(@Nullable Player player) {
@@ -383,7 +395,9 @@ public final class ClientGunAnim {
         AIR_INERTIA.update(vy, !airborne, (float) dt);
         boolean wantSprint = player.isSprinting() && !airborne && !reloading && !cycling && ads < 0.12f && !wantCant && sinceShot >= 180L;
         sprintSmooth += (float) (((wantSprint ? 1.0f : 0.0f) - sprintSmooth) * Math.min(1.0, dt * 12.0));
-        movePhase = (movePhase + (float) (dt * (4.6f + moveSpeedSmooth * 6.8f))) % (Mth.TWO_PI * 16.0f);
+        // 步態相位只跟著實際走過的距離走（停下或騰空就不前進），幅度由 moveSpeedSmooth／sprintSmooth 平滑歸零
+        gaitTheta = computeGaitTheta(player, event.getPartialTick());
+        breathPhase = (breathPhase + (float) (dt * 4.6f)) % (Mth.TWO_PI * 16.0f);
 
         WeaponDefinition.Vec3f adsEyeOffset = sockets.adsEyeOffset();
         if ("red_dot".equals(GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE))) {
@@ -398,7 +412,7 @@ public final class ClientGunAnim {
             cantedSmooth, sockets.cantedAngleDeg(),
             ads, adsEyeOffset,
             sinceShot / 1000.0f, anim.recoilDamping(), anim.slideBackZ(),
-            movePhase, moveSpeedSmooth, sprintSmooth, currentShotRollDeg
+            gaitTheta, moveSpeedSmooth, sprintSmooth, currentShotRollDeg, breathPhase
         );
 
         // 取消原版 RenderHandEvent 並停用 vanillaEquip 分離補償：從切槍第 0 幀起，槍身與雙手就掛載於完全同一條 Gun-Root 父節點矩陣一起抬起甩槍
@@ -1051,7 +1065,7 @@ public final class ClientGunAnim {
 
         // /pganim 預覽：指定軌道與時間點，略過狀態機、開火後座與空倉滑套鎖定
         float weight = WeaponHandling.weightOf(GunDataHelper.resolveWeapon(stack));
-        boolean sprintSynced = false;
+        boolean gaitSynced = false;
         boolean drawJustStarted = false;
         BedrockKeyframeAnimator.AnimationClip previewClip =
             AnimPreview.isActive() ? animPlayer.getClip(AnimPreview.clip()) : null;
@@ -1083,10 +1097,9 @@ public final class ClientGunAnim {
         } else if (wantSprint && ads < 0.12f) {
             animPlayer.transitionTo(BedrockKeyframeAnimator.State.SPRINT.clipName, WeaponHandling.sprintInSec(weight), false, true);
             BedrockKeyframeAnimator.AnimationClip sprintClip = animPlayer.getClip(BedrockKeyframeAnimator.State.SPRINT.clipName);
-            if (sprintClip != null) { // 時間點跟著腳步走，不自己跑
-                sprintSynced = true;
-                animPlayer.setTimeSec(WeaponHandling.sprintClipTime(
-                    player.walkAnimation.position(renderPartialTick), sprintClip.animationLength()));
+            if (sprintClip != null) { // 時間點鎖定步態相位（walkDist），與腳步聲同拍，不自己跑
+                gaitSynced = true;
+                animPlayer.setTimeSec(GaitPhase.clipTime(gaitTheta, sprintClip.animationLength()));
             }
         } else {
             BedrockKeyframeAnimator.State hold = moveSpeedSmooth > 0.08f && airTimeSec <= 0.08f && ads < 0.12f
@@ -1102,13 +1115,21 @@ public final class ClientGunAnim {
             } else {
                 animPlayer.transitionTo(hold);
             }
+            // 走路軌道同樣鎖定步態相位：一個迴圈＝左右各一步（兩聲腳步）
+            if (BedrockKeyframeAnimator.State.WALK.clipName.equals(animPlayer.currentState())) {
+                BedrockKeyframeAnimator.AnimationClip walkClip = animPlayer.getClip(BedrockKeyframeAnimator.State.WALK.clipName);
+                if (walkClip != null) {
+                    gaitSynced = true;
+                    animPlayer.setTimeSec(GaitPhase.clipTime(gaitTheta, walkClip.animationLength()));
+                }
+            }
         }
 
         Map<String, BedrockKeyframeAnimator.BonePose> keyPoses = previewing
             ? animPlayer.evaluateClip(previewClip.name(), AnimPreview.advance(dtSec, previewClip.animationLength()))
             : reloading
                 ? animPlayer.advanceCrossFadeOnly(dtSec)
-                : isHolstering() || sprintSynced
+                : isHolstering() || gaitSynced
                     ? animPlayer.advanceCrossFadeOnly(dtSec)
                     : animPlayer.advance(isDrawClip(animPlayer.currentState()) ? dtSec / weight : dtSec); // 重武器舉槍較慢
 
