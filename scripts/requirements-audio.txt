@@ -1,3 +1,7 @@
-# 只有重生「非 Glock」音效時需要（py scripts/generate_audio_assets.py）
-# Glock 音效只用標準函式庫：py scripts/generate_audio_assets.py --glock-only
+# 音效腳本用套件：py -m pip install -r scripts/requirements-audio.txt
+# glock_acoustics.py：有這些套件時開火樣本走 scipy＋pedalboard 母帶管線，沒有時退回純標準函式庫
+# import_foley.py（外部素材匯入）與 generate_audio_assets.py（非 Glock 音效）必須安裝
 numpy
+scipy
+soundfile
+pedalboard

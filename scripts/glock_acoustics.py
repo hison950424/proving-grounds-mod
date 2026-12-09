@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """
 檔案: glock_acoustics.py
-目的: Glock 17 開火與金屬操作音效。只用 Python 標準函式庫；壓 Ogg Vorbis 需要 ffmpeg
+目的: Glock 17 開火與金屬操作音效。壓 Ogg Vorbis 需要 ffmpeg
       （依序找環境變數 FFMPEG_BIN、專案 tools/bin/ffmpeg.exe、PATH）。
+
+母帶管線：有安裝 numpy＋scipy＋pedalboard（scripts/requirements-audio.txt）時，開火樣本 glock19_fire 改走
+「pedalboard 壓縮→增益→限幅」加強衝擊感，尾音改用程式生成的零版權空間脈衝響應（IR）做 scipy 卷積；
+沒裝時自動退回原本的純標準函式庫配方（兩者時序與音量規格相同，音色略有差異）。
+換彈 Foley 仍是標準函式庫配方（寬 Q、沒有單頻正弦），兩種環境產出相同。
+
+外部素材：raw_audio/import.json 列出的目標由 scripts/import_foley.py 產生，這裡 generate() 會跳過不覆蓋。
 
 四層分軌合成：Punch（低頻衝擊）／Crack（高頻音爆）／Mechanic（鋼製機械）／Tail（空氣尾音），
 混音總線依序經過三道 DSP：EQ 塑形 → 慢啟動壓縮器 → 磁帶飽和。
 濾波器一律是因果（minimum-phase）biquad，不會在起爆前產生前震。
 
-單獨執行： py scripts/glock_acoustics.py（只產生開鏡喀噠聲：加 --ads-tick-only）
+單獨執行： py scripts/glock_acoustics.py（只產生開鏡喀噠聲：加 --ads-tick-only；
+           強制用舊的標準函式庫管線：加 --stdlib；另外跳過某些檔：--skip 名稱1,名稱2）
 """
 
 import cmath
@@ -23,11 +31,21 @@ import tempfile
 import wave
 from pathlib import Path
 
+try:                                          # 選用：scipy＋pedalboard 母帶管線
+    import numpy as np
+    import scipy.signal as sps
+    import pedalboard as pb
+    HAVE_PEDALBOARD = True
+except ImportError:                           # 沒裝就退回標準函式庫配方
+    np = sps = pb = None
+    HAVE_PEDALBOARD = False
+
 SR = 44100
 ROOT = Path(__file__).resolve().parent.parent
 SOUNDS_DIR = ROOT / "src" / "main" / "resources" / "assets" / "provinggrounds" / "sounds"
 CUES_FILE = ROOT / "assets_src" / "audio_cues.json"
 METRICS_FILE = ROOT / "assets_src" / "audio_metrics.json"
+IMPORT_FILE = ROOT / "raw_audio" / "import.json"
 SEED = 20261208
 
 # 事件時間（秒）必須與 generate_gun_models.py 的動畫關鍵幀、ReloadTimeline.java 一致
@@ -700,7 +718,8 @@ def sample_shot_layers(s: Synth) -> dict:
     dry = [0.0] * n
     for name in ("crack", "blast", "body", "powder"):
         place(dry, 0.0, layers[name], SAMPLE_SHOT_MIX[name])
-    layers["tail"] = sample_tail(s, n, window(dry, 0.0, 0.060))
+    head = window(dry, 0.0, 0.060)
+    layers["tail"] = convolution_tail(head, n) if USE_PEDALBOARD else sample_tail(s, n, head)
     return layers
 
 
@@ -713,6 +732,8 @@ def sample_shot_master(layers: dict) -> tuple:
     low = hard_clip(mix(main_layers, SAMPLE_SHOT_MIX), 1.6)
     out = [0.95 * a + 1.5 * b + 1.2 * c for a, b, c in zip(low, layers["crack"], layers["blast"])]
     main = biquad(biquad(hard_clip(out, 2.4), "highpass", 45.0), "highpass", 45.0)
+    if USE_PEDALBOARD:                        # 壓縮限幅加強衝擊感（定義在檔尾 pedalboard 區塊）
+        main = pb_impact(main)
     main_peak = max(abs(v) for v in main)
     tail = [v * SAMPLE_TAIL_RATIO * main_peak for v in layers["tail"]]
     return [a + b for a, b in zip(main, tail)], round(max(abs(v) for v in tail) / main_peak, 4)
@@ -899,19 +920,84 @@ def generate_ads_tick() -> dict:
     return metrics
 
 
+# ---------------------------------------------------------------- scipy＋pedalboard 母帶管線（選用）
+# 只作用在開火樣本 glock19_fire：主聲波「壓縮 → 補償增益 → 限幅」把起爆後的主體推密、峰值鎖住；
+# 尾音改成「乾聲前 60ms ⊛ 程式生成的空間脈衝響應」。IR 全部由固定種子的噪音與延遲線算出，零版權、不下載任何檔案。
+USE_PEDALBOARD = HAVE_PEDALBOARD
+PB_COMPRESSOR = {"threshold_db": -18.0, "ratio": 4.0, "attack_ms": 4.0, "release_ms": 70.0}  # 4ms 慢啟動：起爆瞬態先通過
+PB_MAKEUP_DB = 5.0
+PB_LIMITER = {"threshold_db": -1.0, "release_ms": 40.0}
+IR_SEED = SEED + 500
+# 早期反射（秒, 增益）：地面、牆面、遠處地形，不等距避免梳狀濾波的音高感
+IR_EARLY = ((0.040, 1.00), (0.0527, 0.80), (0.0689, 0.66), (0.0893, 0.55), (0.1137, 0.44), (0.1441, 0.34),
+            (0.1789, 0.26), (0.2213, 0.19), (0.2689, 0.13), (0.3251, 0.09), (0.3797, 0.06))
+IR_DIFFUSE_GAIN = 0.02                        # 擴散殘響峰值（早期反射首記＝1）；調大會讓尾音帶音高感（實測 0.14 時哨音指標超標）
+IR_DIFFUSE_BAND = (250.0, 6000.0)
+
+
+def pb_impact(x: list) -> list:
+    """pedalboard：Compressor → Gain → Limiter（加強開火衝擊感、把峰值鎖在 -1dBFS 內）。"""
+    a = np.asarray(normalized(x), dtype=np.float32)[np.newaxis, :]
+    board = pb.Pedalboard([pb.Compressor(**PB_COMPRESSOR), pb.Gain(gain_db=PB_MAKEUP_DB), pb.Limiter(**PB_LIMITER)])
+    return board(a, SR, reset=True)[0].astype(float).tolist()
+
+
+def space_ir(n: int) -> "np.ndarray":
+    """程式生成的空間脈衝響應：40ms 起的不等距早期反射（隨機極性、±0.3ms 抖動）
+    ＋寬頻擴散噪音（3ms 長起、SAMPLE_TAIL_TAU 指數衰減）。"""
+    rng = np.random.default_rng(IR_SEED)
+    ir = np.zeros(n)
+    for delay, gain in IR_EARLY:
+        jitter = 0.0 if delay == IR_EARLY[0][0] else rng.uniform(-0.0003, 0.0003)
+        k = int(round((delay + jitter) * SR))
+        if k < n:
+            ir[k] += gain * (1.0 if delay == IR_EARLY[0][0] else rng.choice((-1.0, 1.0)))
+    t = np.arange(n) / SR - SAMPLE_TAIL_START
+    sos = sps.butter(2, IR_DIFFUSE_BAND, btype="bandpass", fs=SR, output="sos")
+    diffuse = sps.sosfilt(sos, rng.standard_normal(n))
+    env = np.where(t < 0.0, 0.0, (1.0 - np.exp(-np.maximum(t, 0.0) / 0.003)) * np.exp(-np.maximum(t, 0.0) / SAMPLE_TAIL_TAU))
+    diffuse *= env
+    diffuse *= IR_DIFFUSE_GAIN / max(1e-12, np.max(np.abs(diffuse)))
+    return ir + diffuse
+
+
+def convolution_tail(head: list, n: int) -> list:
+    """尾音（40~420ms）：乾聲卷積空間 IR，再以 6.5kHz → 700Hz 下滑低通模擬空氣吸收、420ms 前收乾。"""
+    wet = sps.fftconvolve(np.asarray(head, dtype=float), space_ir(n))[:n]
+    t = np.arange(n) / SR
+    wet[t < SAMPLE_TAIL_START] = 0.0
+    wet *= np.clip((SAMPLE_TAIL_END - t) / 0.020, 0.0, 1.0)
+    out = gliding_lowpass(wet.tolist(), SAMPLE_TAIL_START, SAMPLE_TAIL_END, 6500.0, 700.0)
+    return normalized(out)
+
+
+def import_targets() -> set:
+    """raw_audio/import.json 裡啟用中的匯入目標：generate() 不可覆蓋這些 .ogg。"""
+    if not IMPORT_FILE.is_file():
+        return set()
+    cfg = json.loads(IMPORT_FILE.read_text(encoding="utf-8"))
+    return {c["target"] for c in cfg.get("clips", []) if c.get("enabled", False)}
+
+
 # ---------------------------------------------------------------- 主程式
-def generate() -> dict:
-    metrics = {"dsp": dsp_metrics()}
+def generate(skip: set | None = None) -> dict:
+    """重新產生全部 Glock 音效。skip（預設＝import.json 啟用中的匯入目標）裡的 .ogg 不寫入，量測值沿用舊檔。"""
+    skip = import_targets() if skip is None else set(skip)
+    old = json.loads(METRICS_FILE.read_text(encoding="utf-8")) if METRICS_FILE.is_file() else {}
+    metrics = {"dsp": dsp_metrics(), "pipeline": "pedalboard" if USE_PEDALBOARD else "stdlib"}
     for index, (name, pitch, volume, rear_at, home_at, tail_s) in enumerate(FIRE_VARIANTS):
         s = Synth(SEED + index)
         layers = shot_layers(s, pitch, rear_at, home_at, tail_s)
         shot = process(mix(layers, SHOT_MIX), drive=2.2)
         shot = normalized(shot, 0.80 * volume)
-        info = write_ogg(name, shot, 0.80 * volume)
-        metrics[name] = {**shot_metrics(shot), **info, "layers": layer_metrics(layers)}
-        if index == 0:
+        if name in skip:
+            metrics[name] = old.get(name, {})
+        else:
+            info = write_ogg(name, shot, 0.80 * volume)
+            metrics[name] = {**shot_metrics(shot), **info, "layers": layer_metrics(layers)}
+        if index == 0 and "pistol_fire" not in skip:
             metrics["pistol_fire"] = write_ogg("pistol_fire", shot, 0.80)   # 其他手槍沿用舊配方
-        if name == SAMPLE_FIRE:                                             # 試聽樣本覆蓋舊檔
+        if name == SAMPLE_FIRE and name not in skip:                        # 試聽樣本覆蓋舊檔
             layers = sample_shot_layers(Synth(SEED + index))
             shot, tail_ratio = sample_shot_master(layers)
             shot = normalized(shot, 0.92)
@@ -922,6 +1008,10 @@ def generate() -> dict:
     for index, name in enumerate(FOLEY_CUES):
         s = Synth(SEED + 100 + index)
         hits = []
+        if name in skip:                      # 外部匯入素材：不覆蓋，量測值沿用 import_foley.py 寫的
+            metrics[name] = old.get(name, {})
+            print(f"Skipped {name}.ogg (imported)")
+            continue
         if name in SAMPLE_FOLEYS:
             x, hits = sample_foley_master(s, name)
         else:
@@ -939,19 +1029,36 @@ def generate() -> dict:
             entry.update(sample_foley_metrics(x, name, hits))
         metrics[name] = entry
 
-    dry = normalized(process(dry_fire_mix(Synth(SEED + 200)), drive=1.4))
-    metrics["dry_fire"] = {"share_2500_9000": spectrum_share(dry, 2500, 9000), **write_ogg("dry_fire", dry, 0.72)}
+    if "dry_fire" in skip:
+        metrics["dry_fire"] = old.get("dry_fire", {})
+    else:
+        dry = normalized(process(dry_fire_mix(Synth(SEED + 200)), drive=1.4))
+        metrics["dry_fire"] = {"share_2500_9000": spectrum_share(dry, 2500, 9000), **write_ogg("dry_fire", dry, 0.72)}
+    for name in ("pistol_fire",):
+        if name in skip:
+            metrics[name] = old.get(name, {})
 
     METRICS_FILE.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     CUES_FILE.write_text(json.dumps(FOLEY_CUES, indent=2) + "\n", encoding="utf-8")
-    print("Generated Glock 17 four-layer fire variants, foley and dry fire (stdlib DSP).")
+    print(f"Generated Glock 17 fire variants, foley and dry fire ({metrics['pipeline']} pipeline; skipped: {sorted(skip)}).")
     return metrics
+
+
+def parse_skip(argv: list) -> set | None:
+    """--skip a,b,c 額外跳過；會與 import.json 的匯入目標合併。"""
+    if "--skip" not in argv:
+        return None
+    extra = argv[argv.index("--skip") + 1] if argv.index("--skip") + 1 < len(argv) else ""
+    return import_targets() | {x.strip() for x in extra.split(",") if x.strip()}
 
 
 if __name__ == "__main__":
     import sys
+    if "--stdlib" in sys.argv:            # 強制用舊的純標準函式庫管線
+        USE_PEDALBOARD = False
     if "--ads-tick-only" in sys.argv:     # 只產生開鏡喀噠聲，其他 .ogg 完全不動
         generate_ads_tick()
     else:
-        generate()
-        generate_ads_tick()
+        generate(parse_skip(sys.argv))
+        if ADS_TICK not in import_targets():
+            generate_ads_tick()

@@ -1,13 +1,13 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-09（開鏡瞬間金屬輕碰音效 ads_tick）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-09（音效 scipy＋pedalboard 管線與外部素材匯入）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "58"`。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）；本輪（開鏡喀噠聲，第 4 節最後）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）；本輪（音效管線，第 6 節開頭）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，334 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-09 本輪重建）。固定驗證指令通過，335 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -31,10 +31,8 @@
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
 - 身法：窺探、複合牆、低矮空間、貼牆滑行、蹬牆跳翻越、階梯（`V064`）。窺探高度與蹬牆跳翻不上的成因**未確認**。
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。
-- 切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。
-- 第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
+- 切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。
 - 道具與介面：配件紫黑方塊修正與背包立體模型（開發版截圖看過）、繩梯可打壞、滿血可用醫療包、創造模式拖曳刪除與特殊物品欄、下樓腳步聲、停用成就／教學彈窗、移除原版迷霧（`V067*`）。
-- Glock 半自動、彈道依真實槍口、音效第四版（第 6 節）。
 - 開鏡抬手臂（未實機看過）：`ProceduralBlendLayer` 的 `ADS_*_ARM_PITCH_DEG`／`YAW_DEG`＝右 14°／3°、左 18°／-16°（`V053`）。
 - 開火滑套（`ea75fca`、`V074`；未進遊戲看過）：`generate_gun_models.py` 的 `slide_blowback`＝Java `ProceduralBlendLayer.slideBlowback`，`SLIDE_*` 兩邊同改後重烘 `fire`／`fire_last`。
 - 重量限速（`3ed947d`、`V075`；未進遊戲看過）：`client/anim/WeightSlew` 槍身／右手 80 px/s、480°/s，其餘 240 px/s、900°/s；開火後座、腰射脈衝、空中慣性不限。
@@ -57,16 +55,9 @@
 - `ClientGunAnim.computeGaitTheta` → 衝刺與走路軌道 `GaitPhase.clipTime` 鎖時間；備援路徑拿掉 ×1.12 與 sin(2θ)；靜止呼吸用獨立 `breathPhase`。
 - 只重烘 `glock_17.animation.json` 的 `walk`／`sprint`，幅度不變；外形改成「落地擺到側邊且最低、兩步中間回中線最高」。
 
-### 開鏡瞬間金屬輕碰 ads_tick（最新一輪，`V081`；**只過建置與單元測試，未進遊戲聽過**）
-- 音檔 `sounds/weapon/glock19_ads_in.ogg`：`scripts/glock_acoustics.py` 的 `ads_tick_mix`／`generate_ads_tick`，
-  兩下限頻噪音瞬態（喀→4.5ms 後較小的噠，時間常數 1.8／1.2ms）＋三級 2.4kHz 高通＋三級 4.8kHz 低通，全長 22ms、實際發聲約 9ms。
-  實測：2.4～4.8kHz 佔 74%、1.5kHz 以下 0.02%、峰值＝開火樣本峰值的 9.9%。
-  只產生這一檔：`py scripts/glock_acoustics.py --ads-tick-only`（不帶參數會全部重產生，其他 .ogg 本輪未重產生、位元未變）。
-- 事件 `weapon.ads_tick`（`sounds.json` 指向 `glock19_ads_in`，`attenuation_distance: 2`）；`PgSounds.WEAPON_ADS_TICK`＝`regFixed(..., 2.0f)`（固定範圍事件）。
-- 觸發（純邏輯 `gun/AdsTickTrigger`）：同一 tick「開鏡按鍵意圖」(`adsInput`) 與「實際開鏡」(`wantAds`) **兩者同時** false→true 才響。
-  換彈／拉栓／抬槍結束後自動回鏡（按鍵一直按著）、按下時被擋住之後才開鏡、連射維持開鏡都不響。
-  `ClientGunHudAndAds.onClientTick` 用 `ClientSpatialAudio.playOwnWeaponSound`（只在本機、不發封包，別人聽不到）。
-- 移除布料摩擦：開鏡／收鏡不再播 `weapon.ads_in`／`ads_out`（舊檔是 140ms 400～2200Hz 噪音沙沙聲）；事件與檔案保留，切槍握把就位聲（`ClientGunAnim`）仍用 `ads_in`。
+### 開鏡瞬間金屬輕碰 ads_tick（`e547f4e`、`V081`；**未進遊戲聽過**）
+- 音檔 `glock19_ads_in.ogg`（`glock_acoustics.py` 的 `ads_tick_mix`，22ms、2.4～4.8kHz）；事件 `weapon.ads_tick`（2 格、只本機播放）。
+- 觸發 `gun/AdsTickTrigger`：按鍵意圖與實際開鏡同一 tick 由 false→true 才響；開鏡／收鏡不再播布料聲 `ads_in`／`ads_out`（檔案保留給切槍）。
 
 ## 5. 待修／待補（尚未處理）
 - 左手持槍時槍身倒角零件飄在照門上方；擴容彈匣外套換彈時不跟著彈匣走（皆讀碼推斷）。
@@ -80,13 +71,22 @@
 - `CLAUDE.md`／`GEMINI.md` 仍寫 1.20.1 Forge 時期的環境與規則（例如禁止建置、版本更新要推主幹），與現況衝突。
 
 ## 6. 音效重製（開火第四版／換彈第五版，**等使用者實機試聽**；只過建置與單元測試）
+- **本輪：scipy＋pedalboard 管線**（Python 3.14.3；numpy 2.5.5、scipy 1.18.1、soundfile 0.14.0、pedalboard 0.9.26 已裝在本機）。
+  `glock_acoustics.py` 有套件時 `glock19_fire` 主聲波走 `pb_impact`（Compressor -18dB 4:1 起音 4ms → Gain +5dB → Limiter -1dB），
+  尾音改 `convolution_tail`＝乾聲前 60ms ⊛ 程式生成 IR `space_ir`（固定種子、不下載任何檔；`IR_DIFFUSE_GAIN=0.02`，調大會有哨音）。
+  沒裝或加 `--stdlib` 退回舊配方。**只有 `glock19_fire.ogg` 音色變了（需試聽）**：尾音較長較亮（100～200ms -18.9dB，舊 -20.2）、
+  胸腔低頻略少（70～180Hz 5.2%，舊 9.1%）、解碼峰值 0.95（舊 0.92）；長度 440ms、尾音比例 40%、各層時序不變。換彈／其他檔位元不變。
+- **外部素材匯入**：`raw_audio/`（原始素材不進 git，只提交 `import.json`）→ `py scripts/import_foley.py [--only 名稱] [--dry-run]`：
+  讀 .wav（soundfile，其他格式 ffmpeg）→ 單聲道 44.1kHz → 偵測撞擊點對齊 `FOLEY_CUES`（開火用 `start`）→ 4 階高通 250Hz
+  → pedalboard 寬 Q 峰值 EQ（3.5kHz、Q 0.6、+4dB）→ 4 階 7kHz 低通 → `.ogg`，量測值寫入 `audio_metrics.json`（`source: imported`）。
+  `import.json` 中 `enabled: true` 的目標，`glock_acoustics.generate()` 會跳過不覆蓋（另可 `--skip a,b`）。範例項目預設關閉，尚未匯入任何真實素材。
+- `V059`：`source: imported` 的項目改用寬鬆規格（悶響、清脆度、單音、拍匣後安靜度、上膛亮度比），合成音規格不變；新增 `generatorNeverOverwritesImportedFoley`。
 - 歷次回饋：雷射／哨音 → 低音鼓、敲玻璃杯 → 開火要炸開、尾音聽得見 → 換彈低頻太重像硬塑膠互敲（本輪）。
   **音效禁用：掃頻／調頻、高頻孤立正弦、高 Q 帶通；換彈不可變回玻璃「ㄎㄧㄣ」。**
 - 配方在 `scripts/glock_acoustics.py`「試聽樣本」區塊：`glock19_fire`（第四版）與 6 個 Foley（第五版）
   （`reload_tactical`／`reload_empty`／`reload_complete`／`equip`／`unload`／`unload_mag`）。
   仍是舊配方：`glock19_fire_b`／`_c`、`pistol_fire`、`dry_fire`。沒有檢視（inspect）音效檔。
-- 換彈第五版：鋼件撞擊 `steel_click`／`steel_latch`、擦刮 `steel_friction`、`foley_filter` 高通、餘震 `steel_tail`（細節見 `HANDOFF_FULL_2026-12-09.md`）。
-- 未做：想再加 7kHz 兩級低通壓 5.8kHz 以上嘶聲，重產生那步被權限擋下沒套用（腳本與 .ogg 一致）；實機太刺耳先加它。
+- 換彈第五版：鋼件撞擊 `steel_click`／`steel_latch`、擦刮 `steel_friction`、`foley_filter` 高通、餘震 `steel_tail`（細節見 `HANDOFF_FULL_2026-12-09.md`）；實機太刺耳可再加 7kHz 兩級低通（未做）。
 - **暫時狀態**：`sounds.json` 的 `weapon.glock19_fire` 只列一個檔（`_b`／`_c` 保留不播），`V056GunAudioTest` 期望 1 個。
 - 指令 `py scripts/generate_audio_assets.py --glock-only`；需要 `tools/bin/ffmpeg.exe`（不進 git）。測試 `V059` 已改為第五版規格。
 
@@ -125,7 +125,7 @@
 - [ ] 剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。
 - [ ] 開鏡喀噠聲（第 4 節最後）：音量是否太小／太大、是不是清脆金屬輕碰（不像布料或悶響）、無尾音；
   只在親手開鏡瞬間響一次，換彈結束自動回鏡、連射、點一下開鏡再點收鏡都不響；旁邊的玩家聽不到；收鏡已無聲音是否 OK。
-- [ ] 第 6 節試聽：開火第一瞬間有炸開感、不像低音鼓；尾音遠處聽得見、越來越悶；
+- [ ] 第 6 節試聽（開火本輪改走 pedalboard 管線，衝擊感與尾音是否比上一版好）：開火第一瞬間有炸開感、不像低音鼓；尾音遠處聽得見、越來越悶；
   換彈／上膛／退彈清脆像鋼件咬合、沒有塑膠悶聲、不是玻璃聲、不會太刺耳太細；音量與動作對齊。
 
 第三人稱（F5＋另一位玩家看）

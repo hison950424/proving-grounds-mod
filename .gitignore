@@ -14,3 +14,6 @@ libs/
 tools/release.local.json
 # 本機音效編碼器（約 105MB），不提交
 tools/bin/
+# 外部 Foley 原始素材（授權與檔案大小因素不提交；只提交 raw_audio/import.json）
+raw_audio/*
+!raw_audio/import.json
