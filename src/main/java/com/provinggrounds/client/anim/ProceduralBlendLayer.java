@@ -238,15 +238,16 @@ public final class ProceduralBlendLayer {
     }
 
     /**
-     * 腰射後座彈簧脈衝：槍身繞 weapon_anchor 偏轉＋滾轉＋向後頂，雙手剛性跟隨（不改原始 Map）。
+     * 全武器通用槍身彈簧後座（ViewmodelRecoilSpring）：沿槍軸往後抵肩（腰射、開鏡完整保留）＋單向槍口上跳
+     * （腰射 100%，開鏡到位乘 adsPitchKeep：常規 0.12、高後座 1.0）。雙手剛性跟隨（不改原始 Map）。
      * 只給畫面用：彈道槍口線要用套用前的姿勢（見 ClientGunAnim）。
      */
-    public static Map<String, BedrockKeyframeAnimator.BonePose> applyHipInstability(
-            Map<String, BedrockKeyframeAnimator.BonePose> poses, HipfireInstability.Offset off, float side) {
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyRecoilSpring(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, ViewmodelRecoilSpring.Offset off, float ads, float adsPitchKeep) {
         if (off == null || off.isZero()) return poses;
+        float rise = recoilAdsPitchScale(ads, adsPitchKeep);
         // backPx：槍身被後座頂向鏡頭（骨架 +Z＝靠近鏡頭），雙手一起被推回
-        return applyWeaponOffset(poses, new Vector3f(0f, 0f, off.backPx()),
-            new Vector3f(off.pitchDeg(), off.yawDeg() * side, off.rollDeg() * side));
+        return applyWeaponOffset(poses, new Vector3f(0f, 0f, off.backPx()), new Vector3f(off.pitchDeg() * rise, 0f, 0f));
     }
 
     /**

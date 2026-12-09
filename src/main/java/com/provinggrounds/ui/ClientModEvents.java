@@ -240,7 +240,11 @@ public final class ClientModEvents {
 
         @Override
         public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
-            return com.provinggrounds.gun.AttachmentModelIndex.mountedScope(GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE));
+            String sid = GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
+            float v = com.provinggrounds.gun.AttachmentModelIndex.mountedScope(sid);
+            // 通用規則：裝了任何瞄具（含尚未建組合模型的新瞄具）照門都放平；0.75 只過照門門檻 0.5，不會選到任何瞄具模型
+            if (v < 0.5f && sid != null && !sid.isBlank()) v = 0.75f;
+            return v;
         }
 
         @Override public MapCodec<MountedScopeProperty> type() { return MAP_CODEC; }

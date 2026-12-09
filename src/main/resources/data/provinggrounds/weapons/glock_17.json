@@ -107,7 +107,9 @@
     "uses_slide_lock": true,
     "requires_bolt_cycle": false,
     "weight_factor": 1.0,
-    "recoil_class": "standard"
+    "high_recoil_viewmodel_pitch": false,
+    "hip_kick_pitch_deg": 0.9,
+    "kick_back_px": 0.45
   },
   "ballistics_profile": {
     "air_drag": 0.992,

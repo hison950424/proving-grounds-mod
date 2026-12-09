@@ -7,12 +7,14 @@
   "cues": {
     "m416_reload_tactical": {
       "mag_release": 0.22,
+      "pouch": 0.594,
       "magwell_contact": 1.1,
       "magwell_scrape": 1.363,
       "mag_lock": 1.408
     },
     "m416_reload_empty": {
       "mag_release": 0.28,
+      "pouch": 0.784,
       "magwell_contact": 1.4737,
       "magwell_scrape": 1.747,
       "mag_lock": 1.792,

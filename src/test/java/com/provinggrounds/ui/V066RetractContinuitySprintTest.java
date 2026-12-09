@@ -235,7 +235,7 @@ class V066RetractContinuitySprintTest {
     void renderPipelineUsesTheContinuityLayers() throws java.io.IOException {
         String gun = java.nio.file.Files.readString(
             java.nio.file.Path.of("src/main/java/com/provinggrounds/ui/ClientGunAnim.java"));
-        for (String needle : List.of("RECOIL_CONTINUITY.apply", "POSE_CONTINUITY.apply",
+        for (String needle : List.of("ViewmodelRecoilSpring.LOCAL.update(dtSec)", "POSE_CONTINUITY.apply",
             "monotonicProgress(lastReloadProgress", "HAND_RETRACT.begin(now)", "HAND_RETRACT.takeFinished(now)")) {
             assertTrue(gun.contains(needle), needle);
         }

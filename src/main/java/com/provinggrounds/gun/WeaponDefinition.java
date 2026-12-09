@@ -329,8 +329,41 @@ public record WeaponDefinition(
         boolean usesSlideLock,
         boolean requiresBoltCycle,
         float weightFactor,
-        RecoilClass recoilClass
+        RecoilClass recoilClass,
+        /** 全武器通用彈簧後座：每發槍口單向上跳峰值（度，依口徑分級；開鏡依 recoilClass 壓制）。 */
+        float hipKickPitchDeg,
+        /** 每發沿槍軸往後抵肩的峰值（px）。 */
+        float kickBackPx
     ) {
+        /** 高後座標籤（JSON high_recoil_viewmodel_pitch）：開鏡保留 100% 槍身上揚。 */
+        public boolean highRecoilViewmodelPitch() {
+            return recoilClass == RecoilClass.HEAVY;
+        }
+
+        /** 依類別（口徑）的預設槍口上跳（度）。 */
+        public static float defaultKickPitch(WeaponCategory c) {
+            return switch (c) {
+                case PISTOL -> 0.9f;
+                case AR -> 0.7f;
+                case SMG -> 0.5f;
+                case DMR -> 1.4f;
+                case SR -> 2.6f;
+                case SG -> 2.0f;
+            };
+        }
+
+        /** 依類別的預設抵肩後衝（px）。 */
+        public static float defaultKickBack(WeaponCategory c) {
+            return switch (c) {
+                case PISTOL -> 0.45f;
+                case AR -> 0.55f;
+                case SMG -> 0.40f;
+                case DMR -> 0.70f;
+                case SR -> 0.95f;
+                case SG -> 0.90f;
+            };
+        }
+
         public static AnimationProfile defaultsFor(WeaponCategory category) {
             boolean pistol = category == WeaponCategory.PISTOL;
             boolean bolt = category == WeaponCategory.SR || category == WeaponCategory.SG;
@@ -344,7 +377,9 @@ public record WeaponDefinition(
                 pistol || category == WeaponCategory.AR,
                 bolt,
                 WeaponHandling.defaultWeight(category),
-                RecoilClass.defaultFor(category)
+                RecoilClass.defaultFor(category),
+                defaultKickPitch(category),
+                defaultKickBack(category)
             );
         }
 
@@ -353,7 +388,7 @@ public record WeaponDefinition(
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(),
                 buf.readBoolean(), buf.readBoolean(), buf.readFloat(),
-                buf.readEnum(RecoilClass.class)
+                buf.readEnum(RecoilClass.class), buf.readFloat(), buf.readFloat()
             );
         }
 
@@ -368,6 +403,8 @@ public record WeaponDefinition(
             buf.writeBoolean(requiresBoltCycle);
             buf.writeFloat(weightFactor);
             buf.writeEnum(recoilClass);
+            buf.writeFloat(hipKickPitchDeg);
+            buf.writeFloat(kickBackPx);
         }
     }
 

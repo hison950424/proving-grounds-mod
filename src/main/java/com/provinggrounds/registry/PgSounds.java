@@ -49,6 +49,15 @@ public final class PgSounds {
     /** M416 換彈四段（退匣、magwell_scrape、插匣鎖定、空倉 Bolt Catch Slap），時間軸對齊 M416 長槍動畫。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M416_RELOAD_TACTICAL = reg("weapon.m416_reload_tactical");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_M416_RELOAD_EMPTY    = reg("weapon.m416_reload_empty");
+
+    /** M416 換彈逐段音效（本人客戶端依動畫關鍵幀觸發，見 gun/M416ReloadCues）：weapon.m416_reload_{tactical,empty}_{段}。 */
+    static {
+        for (boolean empty : new boolean[] {false, true}) {
+            for (String seg : com.provinggrounds.gun.M416ReloadCues.segments(empty)) {
+                reg(com.provinggrounds.gun.M416ReloadCues.soundKey(empty, seg));
+            }
+        }
+    }
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_RELOAD_COMPLETE = reg("weapon.reload_complete");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_EQUIP           = reg("weapon.equip");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEAPON_UNLOAD          = reg("weapon.unload");

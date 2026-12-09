@@ -9,10 +9,8 @@ import com.provinggrounds.client.anim.AnimPreview;
 import com.provinggrounds.client.anim.BedrockGeoModel;
 import com.provinggrounds.client.anim.BedrockGeoRenderer;
 import com.provinggrounds.client.anim.BedrockKeyframeAnimator;
-import com.provinggrounds.client.anim.HipfireInstability;
 import com.provinggrounds.client.anim.PoseContinuity;
 import com.provinggrounds.client.anim.WeightSlew;
-import com.provinggrounds.client.anim.RecoilContinuity;
 import com.provinggrounds.client.anim.ProceduralBlendLayer;
 import com.provinggrounds.gun.AttachmentDefinition;
 import com.provinggrounds.gun.AttachmentModelIndex;
@@ -117,7 +115,6 @@ public final class ClientGunAnim {
     private static boolean reloadSlideReleaseJoltDone;
     private static float lastReloadProgress;
     private static float lastCycleProgress;
-    private static final RecoilContinuity RECOIL_CONTINUITY = new RecoilContinuity();
     private static final PoseContinuity POSE_CONTINUITY = new PoseContinuity();
     /** 第一人稱重量感：最終輸出的最大移動／角速度與起步加速（不含開火後座、腰射脈衝、空中慣性）。 */
     private static final WeightSlew WEIGHT_SLEW = new WeightSlew();
@@ -228,7 +225,7 @@ public final class ClientGunAnim {
 
     /** 抬槍：重置軌道時間、鎖住開火與開鏡直到播完；只出一聲輕的握把就位聲。 */
     private static void beginDraw(LocalPlayer player, ItemStack held) {
-        RECOIL_CONTINUITY.reset();
+        com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.reset();
         long now = System.currentTimeMillis();
         drawStartMs = now == drawStartMs ? now + 1L : now;
         offAnchorInitialized = false;
@@ -334,6 +331,16 @@ public final class ClientGunAnim {
                 reloadMagSeatJoltDone = false;
                 reloadSlideReleaseJoltDone = false;
             }
+            // M416 換彈逐段音效：依第一人稱換彈動畫進度跨過關鍵幀時播放（退匣→抽新匣→碰井口輕刮→鎖定→拍卡榫閉鎖）
+            if (!unloading && com.provinggrounds.gun.M416ReloadCues.handlesLocally(def)) {
+                float pitch = com.provinggrounds.gun.WeaponHandling.actionSoundPitch(com.provinggrounds.gun.WeaponHandling.weightOf(def));
+                String[] segs = com.provinggrounds.gun.M416ReloadCues.segments(emptyReload);
+                for (int i : com.provinggrounds.gun.M416ReloadCues.crossed(emptyReload, lastReloadProgress, reloadP)) {
+                    com.provinggrounds.client.ClientSpatialAudio.playLocalShooterFireSound(
+                        net.minecraft.resources.Identifier.fromNamespaceAndPath("provinggrounds",
+                            com.provinggrounds.gun.M416ReloadCues.soundKey(emptyReload, segs[i])), 1.0f, pitch);
+                }
+            }
             lastReloadProgress = reloadP;
             if (unloading) {
                 float len = GunDataHelper.isEmptyReload(stack) ? ReloadTimeline.UNLOAD_LENGTH_SEC : ReloadTimeline.UNLOAD_MAG_ONLY_LENGTH_SEC;
@@ -379,7 +386,7 @@ public final class ClientGunAnim {
         long lastShotAt = PgWeaponRuntime.clientLastShootTimeMs();
         if (lastShotAt != lastShotMsTracked && lastShotAt > 0L) {
             lastShotMsTracked = lastShotAt;
-            currentShotRollDeg = (SHOT_RNG.nextFloat() * 2.0f - 1.0f) * 1.5f;
+            currentShotRollDeg = 0.0f; // 全武器通用規則：不再有每發隨機橫滾（高頻顫抖來源）
         }
         long sinceShot = Math.max(0L, nowMs - lastShotAt);
         float adsAtten = 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
@@ -1157,25 +1164,23 @@ public final class ClientGunAnim {
             keyPoses.put("slide", s);
         }
 
-        // 有 fire 軌道的槍，後座由動畫驅動（可熱重載微調）；沒有的沿用內建公式
-        Map<String, BedrockKeyframeAnimator.BonePose> fireDelta = null;
-        if (previewing) {
-            fireDelta = Map.of();
-        } else if (animPlayer.hasClip("fire")) {
-            String fireClip = GunDataHelper.getAmmoCount(stack) <= 0 && animPlayer.hasClip("fire_last") ? "fire_last" : "fire";
-            // 開鏡與腰射同一個開火節奏（2026-12 恢復開鏡槍模正常後座力度，不再壓縮進射速間隔）；
-            // 開鏡的上揚與左右飄移由 AdsRecoil 100% 直接轉玩家視角
-            float fireSec = sinceShot / 1000.0f;
-            fireDelta = reloading ? Map.of() : ProceduralBlendLayer.fireDelta(animPlayer, fireClip, fireSec);
-            // 連射：從上一發當下的偏移繼續往上疊
-            if (reloading) {
-                RECOIL_CONTINUITY.reset();
-            } else {
-                RecoilContinuity.Result recoil = RECOIL_CONTINUITY.apply(fireDelta, lastShotMsTracked, fireSec, shotRollDeg);
-                fireDelta = recoil.delta();
-                shotRollDeg = recoil.rollDeg();
+        // 全武器通用後座（2026-12）：整把槍的開火後座一律由臨界阻尼彈簧 ViewmodelRecoilSpring 驅動（無隨機顫抖），
+        // fire 軌道只保留滑套／槍機／機柄等子骨骼的往復；沒有 fire 軌道的槍滑套用內建 slideBlowback
+        Map<String, BedrockKeyframeAnimator.BonePose> fireDelta = Map.of();
+        float fireSec = sinceShot / 1000.0f;
+        if (!previewing && !reloading) {
+            if (animPlayer.hasClip("fire")) {
+                String fireClip = GunDataHelper.getAmmoCount(stack) <= 0 && animPlayer.hasClip("fire_last") ? "fire_last" : "fire";
+                fireDelta = new java.util.LinkedHashMap<>(ProceduralBlendLayer.fireDelta(animPlayer, fireClip, fireSec));
+                fireDelta.remove("weapon_anchor");
+            } else if (fireSec < 0.24f) {
+                BedrockKeyframeAnimator.BonePose s = new BedrockKeyframeAnimator.BonePose();
+                s.position.z = ProceduralBlendLayer.slideBlowback(fireSec, GunDataHelper.getAmmoCount(stack) <= 0);
+                fireDelta = Map.of("slide", s);
             }
         }
+        shotRollDeg = 0.0f;
+        if (reloading || previewing) com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.reset();
 
         ProceduralBlendLayer.Params params = new ProceduralBlendLayer.Params(
             ads,
@@ -1194,6 +1199,12 @@ public final class ClientGunAnim {
         );
         // visual＝含開火後座；still＝同一幀扣掉開火後座（重量限速只作用在 still，後座是刻意的瞬間衝擊）
         Map<String, BedrockKeyframeAnimator.BonePose> visualPoses = ProceduralBlendLayer.apply(keyPoses, params, fireDelta);
+        // 槍身彈簧後座：沿槍軸往後抵肩（腰射與開鏡完整）＋單向槍口上跳（開鏡依 RecoilClass 壓到 12%／保留 100%）
+        com.provinggrounds.client.anim.ViewmodelRecoilSpring.Offset kick =
+            com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.update(dtSec);
+        if (!previewing && !kick.isZero()) {
+            visualPoses = ProceduralBlendLayer.applyRecoilSpring(visualPoses, kick, ads, anim.recoilClass().adsViewmodelPitchKeep);
+        }
         Map<String, BedrockKeyframeAnimator.BonePose> rawStill = ProceduralBlendLayer.apply(keyPoses, params, Map.of());
         Map<String, BedrockKeyframeAnimator.BonePose> stillPoses = rawStill;
         long frameMs = System.currentTimeMillis();
@@ -1227,14 +1238,6 @@ public final class ClientGunAnim {
                 aimBase.rotationDeg.x += airPitch;
             }
         }
-        if (!previewing) {
-            WeaponDefinition heldDef = GunDataHelper.resolveWeapon(stack);
-            float acc = heldDef != null
-                ? RecoilAccumulation.current(stack, heldDef, player.level().getGameTime()) : 0.0f;
-            float hipMix = (reloading || isHolstering()) ? 0.0f : 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
-            HipfireInstability.Offset shake = HipfireInstability.LOCAL.update(dtSec, System.currentTimeMillis(), acc, hipMix);
-            finalPoses = ProceduralBlendLayer.applyHipInstability(finalPoses, shake, side);
-        }
 
         // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊
         BedrockKeyframeAnimator.BonePose weaponPose = finalPoses.get("weapon_anchor");
@@ -1264,10 +1267,10 @@ public final class ClientGunAnim {
         Identifier gunTex = Identifier.fromNamespaceAndPath("provinggrounds", "textures/item/" + weaponId + ".png");
 
         boolean hideFlash = reloading || previewing;
-        // 長槍折疊照門：裝任何瞄具放平（隱藏 sights_up），沒裝豎起（隱藏 sights_folded），與物品組合模型同一規則
+        // 長槍通用規則：頂部導軌裝上任何光學瞄具（紅點／全息／倍鏡，含之後新增的瞄具）就放平前後照門
+        // （隱藏 sights_up），沒裝豎起（隱藏 sights_folded）；任何有 sights_up 骨骼的長槍都適用
         java.util.Set<String> hiddenBones = geo.getBone("sights_up") == null ? java.util.Set.of()
-            : java.util.Set.of(com.provinggrounds.gun.AttachmentModelIndex.mountedScope(scopeOf(stack)) >= 0.5f
-                ? "sights_up" : "sights_folded");
+            : java.util.Set.of(opticMounted(stack) ? "sights_up" : "sights_folded");
         BedrockGeoRenderer.renderFirstPersonRig(
             geo, finalPoses, player, gunTex, pose, collector, handLight, side, hiddenBones,
             () -> {
@@ -1328,6 +1331,12 @@ public final class ClientGunAnim {
 
     private static String scopeOf(ItemStack stack) {
         return GunDataHelper.getAttachment(stack, AttachmentSlot.SCOPE);
+    }
+
+    /** 瞄具槽裝了任何瞄具（不限已知 id）。 */
+    static boolean opticMounted(ItemStack stack) {
+        String sid = scopeOf(stack);
+        return sid != null && !sid.isBlank();
     }
 
     /** 空倉時滑套／槍機停在後方的位置：取 fire_last 軌道最後一幀（長槍槍機行程比手槍滑套短），沒有就用手槍值。 */

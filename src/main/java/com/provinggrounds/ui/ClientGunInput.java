@@ -168,24 +168,22 @@ public final class ClientGunInput {
 
     private static C2SFireWeaponPacket firePacket(Player player, boolean ads) {
         C2SFireWeaponPacket pkt = new C2SFireWeaponPacket(player.getYRot(), player.getXRot(), ads, ClientGunAnim.currentMuzzleLine(player));
-        // 腰射擊發瞬間施加後座彈簧脈衝，並記下送出的槍管方向；伺服器回傳實際彈道後再補朝偏移方向的脈衝（只動畫面）
-        // 空槍扣扳機沒有火藥反作用力，不施加
+        // 空槍扣扳機沒有火藥反作用力：不給槍身後座、不推進彈道飄移
         boolean live = GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0;
-        net.minecraft.world.phys.Vec3 sentDir = pkt.muzzle().dir();
-        if (!ads && live) {
-            // 腰射彈道飄移：用與伺服器相同的狀態機預測這一發（槍身 40% 跟隨由 SprayView 每幀算）；
-            // 彈簧脈衝的「實際偏移」比對改用飄移後的方向，避免把飄移量再當成散布重複震一次
-            ItemStack held = player.getMainHandItem();
-            WeaponDefinition def = GunDataHelper.resolveWeapon(held);
-            if (def != null) {
-                com.provinggrounds.gun.SprayPattern.Shot shot = com.provinggrounds.client.anim.SprayView.LOCAL.onShotSent(
+        ItemStack held = player.getMainHandItem();
+        WeaponDefinition def = GunDataHelper.resolveWeapon(held);
+        if (live && def != null) {
+            // 全武器通用槍身後座：臨界阻尼彈簧衝量（無隨機、無顫抖；腰射與開鏡同一套，開鏡上揚由 RecoilClass 壓制）
+            com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.onShot(
+                def.animationProfile().hipKickPitchDeg(), def.animationProfile().kickBackPx(), def.fireIntervalMs());
+            if (!ads) {
+                // 腰射彈道飄移：用與伺服器相同的狀態機預測這一發（槍身 40% 跟隨由 SprayView 每幀算）
+                com.provinggrounds.client.anim.SprayView.LOCAL.onShotSent(
                     sprayKey(player, def), held.get(com.provinggrounds.registry.PgDataComponents.SPRAY_STATE.get()),
                     player.level().getGameTime(), System.currentTimeMillis(),
                     def.ballisticsProfile().spray(), def.fireIntervalMs());
-                sentDir = com.provinggrounds.gun.SprayPattern.rotateInView(sentDir, pkt.yaw(), pkt.pitch(), shot.pitch(), shot.yaw());
             }
         }
-        com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotSent(System.currentTimeMillis(), sentDir, ads || !live);
         return pkt;
     }
 

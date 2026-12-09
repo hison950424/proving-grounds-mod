@@ -371,11 +371,6 @@ public final class ClientGunEffectsRenderer {
 
         boolean isLocal = mc.player != null && pkt.shooterEntityId() == mc.player.getId();
         boolean firstPersonLocal = isLocal && mc.options.getCameraType().isFirstPerson();
-        if (isLocal && pkt.firstPellet()) {
-            // 本人腰射：實際彈道偏移方向補一記後座彈簧脈衝（槍口震偏方向與這發散布一致）
-            com.provinggrounds.client.anim.HipfireInstability.LOCAL.onShotTraced(System.currentTimeMillis(),
-                new Vec3(pkt.velX(), pkt.velY(), pkt.velZ()), ClientGunAnim.localRecoilAccumulation(mc.player));
-        }
 
         Vec3 visualMuzzle;
         if (shooterEnt instanceof Player sp) {

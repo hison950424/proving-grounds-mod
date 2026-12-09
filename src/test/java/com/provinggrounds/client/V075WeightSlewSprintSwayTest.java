@@ -190,8 +190,10 @@ class V075WeightSlewSprintSwayTest {
         String gun = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunAnim.java"));
         int slew = gun.indexOf("WEIGHT_SLEW.apply(stillPoses");
         int recoil = gun.indexOf("reapplyTransient(finalPoses");
-        int hip = gun.indexOf("applyHipInstability(finalPoses");
-        assertTrue(slew > 0 && recoil > slew && hip > recoil, "限速 → 加回後座 → 腰射脈衝");
+        int spring = gun.indexOf("applyRecoilSpring(visualPoses");
+        // 2026-12 全武器通用彈簧後座：彈簧後座算在 visual 裡，限速後經 reapplyTransient 加回（不受重量延遲）
+        assertTrue(slew > 0 && recoil > slew && spring > 0 && spring < slew, "彈簧後座 → 限速 → 加回後座");
+        assertTrue(!gun.contains("HipfireInstability"), "隨機顫抖已移除");
         assertTrue(gun.contains("WEIGHT_SLEW.apply(stillMat"), "備援路徑也限速");
     }
 }

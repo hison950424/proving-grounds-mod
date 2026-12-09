@@ -19,9 +19,14 @@ public final class WeaponActionAudio {
     private WeaponActionAudio() {}
 
     public static void play(ServerPlayer owner, SoundEvent sound, float volume, float pitch) {
+        play(owner, sound, volume, pitch, true);
+    }
+
+    /** @param ownerHears false＝本人客戶端自己依動畫關鍵幀播逐段音效（M416 換彈），這裡只播給旁人。 */
+    public static void play(ServerPlayer owner, SoundEvent sound, float volume, float pitch, boolean ownerHears) {
         // 第一個參數＝不要送給這個玩家
         owner.level().playSound(owner, owner.getX(), owner.getEyeY(), owner.getZ(), sound, SoundSource.PLAYERS, volume, pitch);
-        if (owner instanceof AiPlayer) return;
+        if (owner instanceof AiPlayer || !ownerHears) return;
         Identifier id = BuiltInRegistries.SOUND_EVENT.getKey(sound);
         if (id != null) PGNetwork.sendTo(owner, new S2CLocalGunshotAudioPacket(id, volume, pitch));
     }

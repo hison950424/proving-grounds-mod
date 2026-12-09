@@ -19,7 +19,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class PGNetwork {
 
     /** 封包協議版本；雙端必須一致。 */
-    private static final String VERSION = "63";
+    private static final String VERSION = "64";
 
     private PGNetwork() {}
 

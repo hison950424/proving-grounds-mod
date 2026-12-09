@@ -80,11 +80,47 @@
   },
   "weapon.m416_reload_tactical": {
     "subtitle": "provinggrounds.subtitle.weapon.reload",
-    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical", "volume": 0.9 }]
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical", "volume": 1.0 }]
   },
   "weapon.m416_reload_empty": {
     "subtitle": "provinggrounds.subtitle.weapon.reload",
-    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty", "volume": 0.9 }]
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_tactical_out": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical_out", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_tactical_pouch": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical_pouch", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_tactical_insert": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical_insert", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_tactical_lock": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_tactical_lock", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_empty_out": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty_out", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_empty_pouch": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty_pouch", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_empty_insert": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty_insert", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_empty_lock": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty_lock", "volume": 1.0 }]
+  },
+  "weapon.m416_reload_empty_bolt": {
+    "subtitle": "provinggrounds.subtitle.weapon.reload",
+    "sounds": [{ "name": "provinggrounds:weapon/m416_reload_empty_bolt", "volume": 1.0 }]
   },
   "weapon.suppressed_fire": {
     "subtitle": "provinggrounds.subtitle.weapon.suppressed_fire",

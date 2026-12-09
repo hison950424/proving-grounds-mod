@@ -123,7 +123,10 @@ public final class PgReloadManager {
         ACTIVE.put(player.getUUID(), new ActiveReload(player.getInventory().getSelectedSlot(), gunId));
         PgWeaponRuntime.setServerAdsState(player, false);
 
-        WeaponActionAudio.play(player, reloadSound(def, plan.emptyReload()), 0.75f, WeaponHandling.actionSoundPitch(weight));
+        // M416：本人聽客戶端依換彈動畫關鍵幀逐段觸發的音效（聲畫同步），伺服器完整音軌只給旁人
+        boolean m416 = M416ReloadCues.handlesLocally(def);
+        WeaponActionAudio.play(player, reloadSound(def, plan.emptyReload()), m416 ? 1.0f : 0.75f,
+            WeaponHandling.actionSoundPitch(weight), !m416);
         return true;
     }
 

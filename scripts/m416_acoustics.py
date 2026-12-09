@@ -16,6 +16,10 @@
   m416_reload_empty.ogg        退匣 → magwell_scrape（插匣鎖定前 45ms、20ms 低音量鋼邊輕刮）→ 插匣鎖定
                                → （空倉）Bolt Catch Slap：拍擊低頻瞬態，15ms 後槍機高速復進閉鎖的雙層清脆鋼鐵撞擊。
                              這些間隔都是「動畫秒數」（與動畫一起被重量放慢）。
+  m416_reload_{tactical,empty}_{out,pouch,insert,lock[,bolt]}.ogg
+                             2026-12：同一條時間軸切成逐段音效，本人客戶端依第一人稱換彈動畫的關鍵幀進度逐段觸發
+                             （ClientGunAnim，嚴格聲畫同步）；完整檔只給旁人聽。新增 pouch（從彈匣袋抽新匣）補上退匣到插匣之間的空白。
+  2026-12 開火重塑：130~420Hz 火藥爆轟加重加長、超音速音爆更尖，空間反射尾音延長到約 1.2 秒自然衰減（不再停火瞬間死寂）。
 
 換彈音效的播放音高：伺服器以 WeaponHandling.actionSoundPitch(重量) 播放，M416 重量 1.35 → 音高 0.741，
 Minecraft 的音高同時放慢播放速度。所以動作時間點直接寫「動畫秒數」（遊戲裡換彈時間也乘了 1.35，剛好對齊），
@@ -52,6 +56,10 @@ PLAYBACK_PITCH = max(0.6, min(1.4, 1.0 / WEIGHT))   # WeaponHandling.actionSound
 K = 1.0 / PLAYBACK_PITCH                        # 頻率預先 ×K、物理衰減 ÷K
 
 RELOAD_LENGTHS = {"m416_reload_tactical": 2.20, "m416_reload_empty": 2.80}   # lg_reload_clip 的 L
+# 從彈匣袋抽新匣的進度比例（動畫：左手到 LG_POCKET 抓匣，新匣在 feed＝0.37L／0.36L 出現前 0.22 秒）；
+# 與 ui/ClientGunAnim.M416_POUCH_TACTICAL／_EMPTY 相同
+POUCH_RATIO = {"m416_reload_tactical": 0.27, "m416_reload_empty": 0.28}
+SEGMENT_PREROLL = 0.004                         # 每段音效比關鍵幀早 4ms 開始（保住瞬態起音）
 # 進度比例：gun/ReloadTimeline（MAG_RELEASE、MAG_INSERT_*、MAG_SLAP、SLIDE_SLAM）
 _INSERT = {"m416_reload_tactical": 0.65 / 1.30, "m416_reload_empty": 1.00 / 1.90}
 MAG_LOCK_RATIO = 0.64
@@ -64,7 +72,8 @@ MAGWELL_DWELL = 0.045                           # 動畫：碰到井口外緣的
 def _cues(name: str) -> dict:
     L = RELOAD_LENGTHS[name]
     lock = MAG_LOCK_RATIO * L
-    c = {"mag_release": round(0.10 * L, 4), "magwell_contact": round(_INSERT[name] * L, 4),
+    c = {"mag_release": round(0.10 * L, 4), "pouch": round(POUCH_RATIO[name] * L, 4),
+         "magwell_contact": round(_INSERT[name] * L, 4),
          "magwell_scrape": round(lock - SCRAPE_LEAD, 4), "mag_lock": round(lock, 4)}
     if name == "m416_reload_empty":
         c["bolt_catch_slap"] = round(BOLT_CATCH_RATIO * L, 4)
@@ -73,7 +82,7 @@ def _cues(name: str) -> dict:
 
 
 M416_CUES = {name: _cues(name) for name in RELOAD_LENGTHS}
-FIRE_LENGTHS = {"m416_fire": 0.560, "m416_fire_suppressed": 0.320}
+FIRE_LENGTHS = {"m416_fire": 1.250, "m416_fire_suppressed": 0.320}
 # import_foley.py 用：這些目標的素材要先依播放音高預先加速（K 倍），播放時才回到原本速度與音色
 PLAYBACK_COMP = {"m416_reload_tactical": K, "m416_reload_empty": K}
 TARGETS = tuple(FIRE_LENGTHS) + tuple(RELOAD_LENGTHS)
@@ -88,13 +97,18 @@ MECH_WINDOW = (0.018, 0.042)                    # 活塞與槍機閉鎖 18~42ms
 PISTON_AT = 0.018                               # 短行程活塞推桿撞槍機框
 BOLT_LOCK_AT = 0.031                            # 槍機組閉鎖（緊實高阻尼）
 TAIL_START = 0.040
-TAIL_RATIO = {"m416_fire": 0.42, "m416_fire_suppressed": 0.26}   # 空間層初始峰值／主聲波峰值（消音後地形回聲小很多）
-TAIL_TAU = {"m416_fire": 0.090, "m416_fire_suppressed": 0.050}   # 高阻尼 IR
-TAIL_END = {"m416_fire": 0.540, "m416_fire_suppressed": 0.300}
-TAIL_AIR = {"m416_fire": (7500.0, 600.0), "m416_fire_suppressed": (4800.0, 600.0)}
+TAIL_RATIO = {"m416_fire": 0.50, "m416_fire_suppressed": 0.26}   # 空間層初始峰值／主聲波峰值（消音後地形回聲小很多）
+TAIL_TAU = {"m416_fire": 0.260, "m416_fire_suppressed": 0.050}   # 2026-12：未消音尾音拉長成自然衰減的空間迴響
+TAIL_END = {"m416_fire": 1.230, "m416_fire_suppressed": 0.300}
+TAIL_FADE = {"m416_fire": 0.300, "m416_fire_suppressed": 0.025}  # 尾端淡出長度（長尾音慢慢淡掉，不硬切）
+TAIL_HEAD_HP = {"m416_fire": 220.0, "m416_fire_suppressed": 900.0}  # 回授進空間層的高通：未消音保留爆轟低頻的迴響厚度
+TAIL_AIR = {"m416_fire": (5200.0, 300.0), "m416_fire_suppressed": (4800.0, 600.0)}
+BOOM_BAND = (130.0, 420.0)                      # 2026-12 使用者規格：飽滿火藥爆轟 130~420Hz
+BOOM_TAU = {"m416_fire": 0.014, "m416_fire_suppressed": 0.011}
 IR_EARLY = ((0.040, 1.00), (0.0531, 0.82), (0.0697, 0.70), (0.0907, 0.60), (0.1163, 0.50), (0.1471, 0.41),
             (0.1849, 0.33), (0.2297, 0.26), (0.2819, 0.20), (0.3407, 0.15), (0.4073, 0.10), (0.4801, 0.06))
-IR_DIFFUSE_GAIN = 0.03                          # 太大會讓尾音帶音高感（同 Glock 的經驗）
+DIFFUSE_BAND = {"m416_fire": (200.0, 2600.0), "m416_fire_suppressed": (250.0, 6000.0)}   # 未消音迴響偏暗、偏厚
+IR_DIFFUSE_GAIN = {"m416_fire": 0.07, "m416_fire_suppressed": 0.03}                         # 太大會讓尾音帶音高感（同 Glock 的經驗）
 PB_COMPRESSOR = {"threshold_db": -16.0, "ratio": 4.0, "attack_ms": 3.0, "release_ms": 60.0}
 PB_MAKEUP_DB = 4.0
 PB_LIMITER = {"threshold_db": -1.0, "release_ms": 40.0}
@@ -173,7 +187,7 @@ def delayed(x: np.ndarray, sec: float) -> np.ndarray:
     return np.concatenate([np.zeros(k), x[:-k]]) if k > 0 else x
 
 
-def layer_blast(rng, n: int, suppressed: bool) -> dict:
+def layer_blast(rng, n: int, suppressed: bool, name: str = "m416_fire") -> dict:
     """回傳 {'crack','boom','hiss'}：
     crack  0~8ms：5.56 超音速 N 波（0.45ms 線性正→負壓）＋2.5k~6kHz 寬頻撕裂（硬削波後再限頻）
     boom   5~45ms：120~450Hz 槍口火藥爆轟（粉紅噪音硬削波，4 階限頻，無共鳴峰）
@@ -189,8 +203,8 @@ def layer_blast(rng, n: int, suppressed: bool) -> dict:
     crack = norm(crack)
 
     start, end = BOOM_WINDOW
-    boom = sps.sosfilt(sos_band(120.0, 450.0, 2), pink(rng, n)) * env(n, 0.0012, 0.011, end - start, 0.010)
-    boom = norm(delayed(sps.sosfilt(sos_band(120.0, 450.0, 2), hard_clip(boom, 2.6)), start))
+    boom = sps.sosfilt(sos_band(*BOOM_BAND, 2), pink(rng, n)) * env(n, 0.0012, BOOM_TAU[name], end - start, 0.010)
+    boom = norm(delayed(sps.sosfilt(sos_band(*BOOM_BAND, 2), hard_clip(boom, 2.6)), start))
 
     out = {"crack": crack, "boom": boom}
     if suppressed:                              # SOCOM556：爆轟被擋板吃掉，剩高壓氣流從擋板間洩出的嘶聲
@@ -239,7 +253,7 @@ def layer_mechanism(rng, n: int) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- 開火：第 3 層 空間
-def space_ir(rng, n: int, tau: float) -> np.ndarray:
+def space_ir(rng, n: int, tau: float, name: str = "m416_fire") -> np.ndarray:
     ir = np.zeros(n)
     for i, (delay, gain) in enumerate(IR_EARLY):
         d = delay + (0.0 if i == 0 else rng.uniform(-0.0003, 0.0003))
@@ -253,21 +267,21 @@ def space_ir(rng, n: int, tau: float) -> np.ndarray:
             if hi > j + 1:
                 ir[j + 1: hi] += cluster[: hi - j - 1]
     t = np.arange(n) / SR - TAIL_START
-    diffuse = bandnoise(rng, n, 250.0, 6000.0, 2)
+    diffuse = bandnoise(rng, n, *DIFFUSE_BAND[name], 2)
     diffuse *= np.where(t < 0.0, 0.0, (1.0 - np.exp(-np.maximum(t, 0.0) / 0.003)) * np.exp(-np.maximum(t, 0.0) / tau))
-    diffuse *= IR_DIFFUSE_GAIN / max(1e-12, float(np.max(np.abs(diffuse))))
+    diffuse *= IR_DIFFUSE_GAIN[name] / max(1e-12, float(np.max(np.abs(diffuse))))
     return ir + diffuse
 
 
 def layer_space(rng, head: np.ndarray, n: int, name: str) -> np.ndarray:
     tau, end = TAIL_TAU[name], TAIL_END[name]
-    head = sps.sosfilt(sps.butter(2, 900.0, btype="highpass", fs=SR, output="sos"), head)   # 胸腔壓力是近場，不回來
-    wet = sps.fftconvolve(head, space_ir(rng, n, tau))[:n]
+    head = sps.sosfilt(sps.butter(2, TAIL_HEAD_HP[name], btype="highpass", fs=SR, output="sos"), head)
+    wet = sps.fftconvolve(head, space_ir(rng, n, tau, name))[:n]
     t = np.arange(n) / SR
     wet[t < TAIL_START] = 0.0
     tt = np.maximum(t - TAIL_START, 0.0)
     wet *= np.minimum(1.0, tt / 0.003) * np.exp(-tt / (tau * 1.6))
-    wet *= np.clip((end - t) / 0.025, 0.0, 1.0)
+    wet *= np.clip((end - t) / TAIL_FADE[name], 0.0, 1.0)
     f0, f1 = TAIL_AIR[name]
     return norm(gliding_lowpass(wet, TAIL_START, end, f0, f1))
 
@@ -278,7 +292,7 @@ def pb_impact(x: np.ndarray) -> np.ndarray:
 
 
 SHOT_MIX = {
-    "m416_fire": {"crack": 1.00, "boom": 0.55, "hiss": 0.0, "mech": 0.85},
+    "m416_fire": {"crack": 1.15, "boom": 0.72, "hiss": 0.0, "mech": 1.45},
     "m416_fire_suppressed": {"crack": 0.45, "boom": 0.12, "hiss": 0.80, "mech": 0.95},
 }
 
@@ -288,7 +302,7 @@ def fire(name: str) -> tuple:
     suppressed = name.endswith("suppressed")
     rng = np.random.default_rng(SEED + (7 if suppressed else 0))
     n = n_of(FIRE_LENGTHS[name])
-    layers = layer_blast(rng, n, suppressed)
+    layers = layer_blast(rng, n, suppressed, name)
     layers["mech"] = layer_mechanism(rng, n)
     mix = SHOT_MIX[name]
     body = sum(layers[k] * mix[k] for k in ("boom", "hiss", "mech") if k in layers)
@@ -301,6 +315,7 @@ def fire(name: str) -> tuple:
     head[n_of(0.060):] = 0.0
     tail = layer_space(rng, head, n, name)
     layers["space"] = tail
+    layers["dry"] = main / max(1e-9, float(np.max(np.abs(main))))
     peak = float(np.max(np.abs(main)))
     out = main + tail * TAIL_RATIO[name] * peak
     fade = n_of(0.010)
@@ -355,9 +370,15 @@ def reload_foley(name: str) -> tuple:
     place(buf, at + 0.022, scrape(rng, 0.120, 1900.0 * K, 5600.0 * K, 650.0), 0.20)
     steel_latch(rng, buf, at + 0.160, 0.34, 0.006, k=K, size=0.7, bright=1.02)
     rings += [(at, 0.95), (at + 0.160, 1.02)]
-    # 2. 新匣碰井口外緣（動畫頓點，很輕）→ 沿井壁滑入 → magwell_scrape：鎖定前 45ms 側緣輕刮井口鋼邊
+    # 1b. 從彈匣袋抽新匣（填補退匣到插匣之間的空白）：袋口尼龍摩擦 → 匣身碰到袋扣一下 → 拉出時匣內彈簧輕響
+    pouch = cue["pouch"]
+    place(buf, pouch, scrape(rng, 0.140, 1700.0 * K, 6200.0 * K, 420.0), 0.16)
+    steel_latch(rng, buf, pouch + 0.090, 0.30, 0.007, k=K, size=0.65, bright=0.88, body=0.30)
+    place(buf, pouch + 0.150, scrape(rng, 0.060, 2400.0 * K, 6600.0 * K, 900.0), 0.09)
+    rings.append((pouch + 0.090, 0.88))
+    # 2. 新匣碰井口外緣（動畫頓點，輕刮微音）→ 沿井壁滑入 → magwell_scrape：鎖定前 45ms 側緣輕刮井口鋼邊
     contact = cue["magwell_contact"]
-    place(buf, contact, scrape(rng, 0.012, 2000.0 * K, 5200.0 * K, 900.0), 0.06)
+    place(buf, contact, scrape(rng, 0.014, 2000.0 * K, 5200.0 * K, 900.0), 0.15)
     lock = cue["mag_lock"]
     run = max(0.05, cue["magwell_scrape"] - (contact + MAGWELL_DWELL) - 0.004)
     place(buf, contact + MAGWELL_DWELL, scrape(rng, run, 2000.0 * K, 5800.0 * K, 700.0), 0.10)
@@ -373,7 +394,7 @@ def reload_foley(name: str) -> tuple:
         slap = cue["bolt_catch_slap"]
         place(buf, slap, steel_click(rng, bright=1.0, size=0.45, body=0.2, k=K), 0.22)
         home = cue["bolt_home"]
-        steel_latch(rng, buf, home, 1.00, 0.0025, k=K, size=0.95, bright=0.90, body=0.45)
+        steel_latch(rng, buf, home, 1.20, 0.0025, k=K, size=0.95, bright=0.90, body=0.45)
         steel_latch(rng, buf, home + 0.007 / K, 0.80, 0.0025, k=K, size=0.80, bright=1.00, body=0.35)
         rings.append((home, 0.95))
     return buf, rings
@@ -470,13 +491,56 @@ def fire_metrics(x: np.ndarray, layers: dict) -> dict:
         "peak_after_mech_db": round(20.0 * np.log10(max(1e-6, peak_in(layers["mech"], MECH_WINDOW[1], MECH_WINDOW[1] + 0.03))
                                                     / max(1e-9, float(np.max(np.abs(layers["mech"]))))), 2),
         "head_share_1500_10000": share(win(x, 0.0, 0.012), 1500, 10000),
-        "peak_after_interval_db": round(20.0 * np.log10(max(1e-6, peak_in(x, SHOT_INTERVAL, SHOT_INTERVAL + 0.02)) / peak), 2),
+        "peak_after_interval_db": round(20.0 * np.log10(max(1e-6, peak_in(layers["dry"], SHOT_INTERVAL, SHOT_INTERVAL + 0.02))), 2),
+        "tail_rms_700_800_db": round(20.0 * np.log10(max(1e-9, rms(win(x, 0.70, 0.80))) / head), 2),
+        "tail_rms_last_50ms_db": round(20.0 * np.log10(max(1e-9, rms(win(x, len(x) / SR - 0.05, len(x) / SR))) / head), 2),
         "tail_rms_150_250_db": round(20.0 * np.log10(max(1e-9, rms(win(x, 0.15, 0.25))) / head), 2),
         "tail_rms_400_500_db": round(20.0 * np.log10(max(1e-9, rms(win(x, 0.40, 0.50))) / head), 2),
         "tail_centroid_80_160_hz": centroid(win(x, 0.08, 0.16)),
         "tail_centroid_200_300_hz": centroid(win(x, 0.20, 0.30)),
         "layers": {k: {"span_ms": span_ms(v)} for k, v in layers.items()},
     }
+
+
+def longest_silence(x: np.ndarray, floor_db: float = -40.0) -> float:
+    """最長的「幾乎沒聲音」區間（秒，10ms 窗峰值低於整條峰值 floor_db）。"""
+    peak = float(np.max(np.abs(x)))
+    hop = n_of(0.010)
+    quiet = [float(np.max(np.abs(x[i:i + hop]))) < peak * 10 ** (floor_db / 20.0) for i in range(0, len(x) - hop, hop)]
+    best = run = 0
+    for q in quiet:
+        run = run + 1 if q else 0
+        best = max(best, run)
+    return round(best * 0.010, 3)
+
+
+def reload_segments(name: str) -> list:
+    """切段：[(後綴, 起點秒, 終點秒)]，起點＝關鍵幀前 SEGMENT_PREROLL；每段到下一段起點為止。"""
+    c = M416_CUES[name]
+    marks = [("out", c["mag_release"]), ("pouch", c["pouch"]), ("insert", c["magwell_contact"]), ("lock", c["mag_lock"])]
+    if "bolt_catch_slap" in c:
+        marks.append(("bolt", c["bolt_catch_slap"]))
+    starts = [max(0.0, at - SEGMENT_PREROLL) for _, at in marks]
+    ends = starts[1:] + [RELOAD_LENGTHS[name]]
+    return [(suffix, a, b) for (suffix, _), a, b in zip(marks, starts, ends)]
+
+
+def write_segments(name: str, x: np.ndarray) -> dict:
+    """逐段寫 ogg，保留段與段之間的相對音量（以整條的峰值為準）。"""
+    full = float(np.max(np.abs(x)))
+    out = {}
+    for suffix, a, b in reload_segments(name):
+        seg = x[n_of(a): n_of(b)].copy()
+        if len(seg) == 0:
+            continue
+        fade = min(len(seg) // 3, n_of(0.010))
+        if fade > 0:
+            seg[-fade:] *= np.linspace(1.0, 0.0, fade)
+        rel = float(np.max(np.abs(seg))) / max(1e-9, full)
+        info = ga.write_ogg(f"{name}_{suffix}", seg.tolist(), max(0.02, FOLEY_PEAK * rel), fade_out_s=0.004)
+        out[suffix] = {"start_s": round(a, 4), "end_s": round(b, 4), "ratio": round((a + SEGMENT_PREROLL) / RELOAD_LENGTHS[name], 4),
+                       "relative_peak": round(rel, 4), **info}
+    return out
 
 
 def reload_metrics(x: np.ndarray, name: str, hits: list) -> dict:
@@ -494,6 +558,9 @@ def reload_metrics(x: np.ndarray, name: str, hits: list) -> dict:
         "scrape_peak_ratio": round(peak_in(x, cue["magwell_scrape"], cue["magwell_scrape"] + SCRAPE_DUR / K) / peak, 4),
         "lock_peak_ratio": round(peak_in(x, cue["mag_lock"], cue["mag_lock"] + 0.012) / peak, 4),
         "release_peak_ratio": round(peak_in(x, cue["mag_release"], cue["mag_release"] + 0.012) / peak, 4),
+        "pouch_peak_ratio": round(peak_in(x, cue["pouch"], cue["pouch"] + 0.200) / peak, 4),
+        "contact_peak_ratio": round(peak_in(x, cue["magwell_contact"], cue["magwell_contact"] + 0.016) / peak, 4),
+        "longest_silence_s": longest_silence(x),
         "centroid_lock_hz": centroid(win(x, cue["mag_lock"], cue["mag_lock"] + 0.045 / K), K),
     }
     if "bolt_catch_slap" in cue:
@@ -541,7 +608,7 @@ def generate(skip: set | None = None) -> dict:
             continue
         x, hits = reload(name)
         info = ga.write_ogg(name, x.tolist(), FOLEY_PEAK, fade_out_s=0.004)
-        metrics[name] = {**reload_metrics(x, name, hits), **info}
+        metrics[name] = {**reload_metrics(x, name, hits), **info, "segments": write_segments(name, x)}
         print(f"Generated {name}.ogg")
     METRICS_FILE.write_text(json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     CUES_FILE.write_text(json.dumps({"playback_pitch": round(PLAYBACK_PITCH, 4), "lengths": RELOAD_LENGTHS,
