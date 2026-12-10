@@ -181,6 +181,13 @@ public final class ClientForgeEvents {
             return;
         }
         if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
+                && com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)
+                && !com.provinggrounds.gun.GunDataHelper.isNativeGun(mc.player.getMainHandItem())) {
+            // 收槍過渡播完、已切到一般物品：原版可見物品還是舊槍（下一個 tick 才換），槍已沉出畫面，不再畫回來
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
                 && com.provinggrounds.gun.GunDataHelper.isNativeGun(stack)) {
             ClientGunAnim.onRenderMainHand(event, mc.player);
             return;

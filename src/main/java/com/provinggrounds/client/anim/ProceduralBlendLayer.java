@@ -435,7 +435,7 @@ public final class ProceduralBlendLayer {
 
     /**
      * 同上，但右手的握姿取「目前軌道本身在這個時間點」相對槍身的握姿（clipNow＝currentState 在 currentTime 的取樣）。
-     * 換彈軌道的右手會改握握把左側外緣（產生器 *_RELOAD_GRIP_SHIFT_X），所以不能一律用 idle 握姿；
+     * 換彈軌道的右手手腕會吸收側翻、前臂留在畫面右下（產生器 reload_right_hand），所以不能一律用 idle 握姿；
      * 混成期間一樣以目前槍身為準重算，雙手不脫開。clipNow 缺骨骼時退回 idle 握姿。
      */
     public static Map<String, BedrockKeyframeAnimator.BonePose> lockHandsToWeapon(

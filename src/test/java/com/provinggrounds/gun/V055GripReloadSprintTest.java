@@ -95,7 +95,7 @@ public class V055GripReloadSprintTest {
             float t = anim.getClip("equip").animationLength() * i / 200.0f;
             assertHandsOnGrip(at("equip", t), List.of("right_arm"), "equip@" + t);
         }
-        // 換彈（2026-12 V100）：右手只沿槍身 X 軸往握把左側外緣滑（0 ～ -1.40 px），高度與前後位置不離開握把
+        // 換彈（2026-12 修正）：右手只沿槍身 +X 微幅貼到握把右側外緣（0 ～ +0.25 px），高度與前後位置不離開握把；絕不往左滑
         Vector3f idleGrip = inGunSpace(at("idle", 0.0f), "right_arm");
         for (String clip : List.of("reload_tactical", "reload_empty")) {
             float length = anim.getClip(clip).animationLength();
@@ -103,9 +103,9 @@ public class V055GripReloadSprintTest {
                 float t = length * i / 200.0f;
                 Vector3f d = inGunSpace(at(clip, t), "right_arm").sub(idleGrip);
                 assertTrue(Math.abs(d.y) < 0.1f && Math.abs(d.z) < 0.1f, clip + "@" + t + " 右手離開握把 " + d);
-                assertTrue(d.x <= 0.1f && d.x >= -1.45f, clip + "@" + t + " 右手只往左側外緣滑 " + d.x);
+                assertTrue(d.x >= -0.02f && d.x <= 0.27f, clip + "@" + t + " 右手只往握把右側外緣微貼 " + d.x);
             }
-            assertEquals(-1.40f, inGunSpace(at(clip, length * 0.5f), "right_arm").x - idleGrip.x, 0.02f, clip + " 中段握左側外緣");
+            assertEquals(0.25f, inGunSpace(at(clip, length * 0.5f), "right_arm").x - idleGrip.x, 0.02f, clip + " 中段貼握把右側外緣");
         }
     }
 

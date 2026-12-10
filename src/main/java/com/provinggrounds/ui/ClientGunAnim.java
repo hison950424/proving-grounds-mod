@@ -167,6 +167,8 @@ public final class ClientGunAnim {
             WeaponTransformHelper.clearFirstPersonCache();
             return;
         }
+        // 收槍過渡：收完才真的切到目標槽位（之後的切槍偵測照常接上抬槍）
+        com.provinggrounds.client.HolsterSwitch.update(player);
         int slot = player.getInventory().getSelectedSlot();
         ItemStack held = player.getMainHandItem();
         boolean holdsGun = GunDataHelper.isNativeGun(held);
@@ -257,13 +259,15 @@ public final class ClientGunAnim {
     /** 槍還沒舉好（切槍或身法後抬槍中）：不能開火、開鏡、換彈。 */
     public static boolean isWeaponNotReady(net.minecraft.world.entity.player.Player player) {
         boolean animating = drawClipPlaying && System.currentTimeMillis() - drawFrameMs < 250L;
-        return !WeaponHandling.weaponReady(EquipLock.CLIENT.isLocked(player.getUUID(), player.tickCount), animating);
+        return !WeaponHandling.weaponReady(EquipLock.CLIENT.isLocked(player.getUUID(), player.tickCount), animating)
+            || com.provinggrounds.client.HolsterSwitch.locked(); // 收槍過渡中（含切回原槍的收回）
     }
 
     public static void onRenderMainHand(RenderHandEvent event, LocalPlayer player) {
         tick(player);
         renderPartialTick = event.getPartialTick();
-        ItemStack stack = event.getItemStack();
+        // 原版第一人稱的「可見物品」在切格後會慢一兩個 tick 才換；主手已經是另一把槍就直接畫主手那把
+        ItemStack stack = GunDataHelper.isNativeGun(player.getMainHandItem()) ? player.getMainHandItem() : event.getItemStack();
         PoseStack pose = event.getPoseStack();
         float side = mainHandSide(player);
 
@@ -1146,7 +1150,7 @@ public final class ClientGunAnim {
 
         // 握持鎖定：手跟著槍走（含軌道混成期間）
         Map<String, BedrockKeyframeAnimator.BonePose> idleRest = animPlayer.evaluateClip("idle", 0.0f);
-        // 換彈軌道的右手握姿（握把左側外緣）取自軌道本身，混成期間仍以目前槍身為準
+        // 換彈軌道的右手握姿（手腕吸收側翻、前臂留在右下）取自軌道本身，混成期間仍以目前槍身為準
         keyPoses = ProceduralBlendLayer.lockHandsToWeapon(keyPoses, idleRest,
             previewing ? previewClip.name() : animPlayer.currentState(),
             previewing ? keyPoses : animPlayer.evaluateClip(animPlayer.currentState(), animPlayer.currentTimeSec()));
@@ -1258,6 +1262,14 @@ public final class ClientGunAnim {
                 aimBase.position.y += airY;
                 aimBase.rotationDeg.x += airPitch;
             }
+        }
+        // 收槍過渡（HolsterSwitch）：整把槍連雙手繞後方支點（槍托抵肩點／握把掌心）下壓沉出畫面下緣，
+        // 共用爆發曲線、不經重量限速；收槍中不能開火，所以不動彈道用的 aimBase
+        float[] holster = previewing ? null : com.provinggrounds.client.HolsterSwitch.poseOffset();
+        if (holster != null) {
+            finalPoses = ProceduralBlendLayer.applyWeaponOffsetAbout(finalPoses,
+                new org.joml.Vector3f(holster[0], holster[1], holster[2]),
+                new org.joml.Vector3f(holster[3], holster[4], holster[5]), recoilPivotPx);
         }
 
         // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊

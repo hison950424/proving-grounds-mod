@@ -1,7 +1,7 @@
 """產生高倍鏡動態視差殘影（Scope Shadow）貼圖：textures/gui/scope_shadow.png。
 
 16 格橫排（每格 256×256），第 i 格＝清晰圓相對鏡框位移 s＝(i+1)/16（以鏡框內緣半徑為 1）：
-鏡框內（半徑 1.03，多出的 3% 會蓋在薄框上，填滿 16 邊形頂點的縫）、清晰圓外的部分是黑色月牙，月牙一律在 +x（右）側，
+鏡框內（半徑 0.985，2026-12 嚴格內圓裁切：連羽化邊都在鏡框內緣以內，不蓋到薄框與外景）、清晰圓外的部分是黑色月牙，月牙一律在 +x（右）側，
 客戶端 ClientGunHudAndAds 依 ScopeShadow.angleRad() 轉到正確方向，相鄰兩格交叉淡入淡出。
 羽化寬度隨位移變寬（位移小＝細邊淡影、位移大＝厚月牙），邊緣做 smoothstep，沒有硬邊。
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 FRAMES = 16
 SIZE = 256
-RIM = 1.03          # 鏡框內緣外擴（蓋到薄框上）
+RIM = 0.985         # 圓遮罩半徑（鏡框內緣為 1；2026-12 由 1.03 內縮，月牙不出框）
 MAX_ALPHA = 0.94
 OUT = Path(__file__).resolve().parent.parent / "src/main/resources/assets/provinggrounds/textures/gui/scope_shadow.png"
 

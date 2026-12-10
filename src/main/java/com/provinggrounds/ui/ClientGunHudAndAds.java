@@ -102,8 +102,6 @@ public final class ClientGunHudAndAds {
     private static float rimCamTanX, rimCamTanY, rimInnerTan;
     private static long rimPoseFrameNs;
     private static float rimViewmodelFov = 1.0f;
-    /** 投影結果離畫面中心最多這麼遠（畫面半高比例），防止資料異常時殘影飄到鏡框外。 */
-    private static final float RIM_CENTER_CLAMP = 0.6f;
 
     private ClientGunHudAndAds() {}
 
@@ -387,19 +385,23 @@ public final class ClientGunHudAndAds {
         int f1 = Math.min(SHADOW_FRAMES - 1, f0 + 1);
         float w1 = pos < 0f ? 0f : Mth.clamp(pos - f0, 0f, 1f);
         float a0 = pos < 0f ? Mth.clamp(m * SHADOW_FRAMES, 0f, 1f) : 1.0f - w1;
-        // 圓形裁切：貼圖本身只在半徑 1.03 的圓內有月牙，圓心與半徑對到本幀薄框實際投影位置（跟著槍身晃動與後座），
-        // 所以月牙永遠在鏡框內緣、不會飄到框外；沒有本幀投影時退回畫面中心
+        // 嚴格內圓裁切：貼圖本身只在半徑 0.985 的圓內有月牙（圓外 alpha＝0），圓心固定在鏡框中心、半徑內縮到鏡框內緣以內
+        // （ScopeShadow.clipCircle）；槍身投影只在跟預期鏡框幾乎一致時才微調圓心，投影異常時一律不用，殘影不可能飛出鏡框
         float half = sh * 0.5f;
-        float cx = sw * 0.5f, cy = half, innerFrac = rimInnerFracNow;
+        boolean hasProj = false;
+        float px = 0f, py = 0f, pr = 0f;
         if (rimPoseFrameNs != 0L && System.nanoTime() - rimPoseFrameNs < 100_000_000L) {
             float tanHalf = (float) Math.tan(Math.toRadians(35.0 * Mth.lerp(adsSmooth, 1.0, rimViewmodelFov)));
             if (tanHalf > 1.0e-4f && !Float.isNaN(tanHalf)) {
-                cx += Mth.clamp(rimCamTanX / tanHalf, -RIM_CENTER_CLAMP, RIM_CENTER_CLAMP) * half;
-                cy -= Mth.clamp(rimCamTanY / tanHalf, -RIM_CENTER_CLAMP, RIM_CENTER_CLAMP) * half;
-                innerFrac = Mth.clamp(rimInnerTan / tanHalf, 0.3f, 1.0f);
+                hasProj = true;
+                px = rimCamTanX / tanHalf;
+                py = -rimCamTanY / tanHalf;
+                pr = rimInnerTan / tanHalf;
             }
         }
-        float radius = innerFrac * half * SHADOW_CELL_SPAN;
+        float[] clip = com.provinggrounds.gun.ScopeShadow.clipCircle(rimInnerFracNow, hasProj, px, py, pr);
+        float cx = sw * 0.5f + clip[0] * half, cy = half + clip[1] * half;
+        float radius = clip[2] * half * SHADOW_CELL_SPAN;
         gfx.pose().pushMatrix();
         gfx.pose().translate(cx, cy);
         gfx.pose().rotate(SCOPE_SHADOW.angleRad());

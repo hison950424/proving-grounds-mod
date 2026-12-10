@@ -66,7 +66,34 @@ class V097ScopeRimExteriorTest {
         for (int i = 0; i < 200; i++) s.update(1 / 144f, 3000f, -3000f, 20f, 20f);
         assertTrue(s.displayOffset(1.0f) <= ScopeShadow.MAX_DISPLAY_OFFSET + 1e-6f);
         assertTrue(s.displayOffset(5.0f) <= ScopeShadow.MAX_DISPLAY_OFFSET + 1e-6f);
-        assertTrue(s.displayOffset(1.0f) > 0.5f, "最大位移仍要看得出月牙");
+        assertTrue(s.displayOffset(1.0f) > 0.25f, "最大位移仍要看得出月牙");
+        assertTrue(ScopeShadow.MAX_DISPLAY_OFFSET <= 0.30f + 1e-6f, "2026-12：最大位移鉗制在鏡片內半徑 30% 以內");
+    }
+
+    @Test
+    void clipCircleNeverLeavesTheInnerRim() {
+        float inner = AdsOpticTier.RIM_INNER_FRAC;
+        // 實機截圖的情況：投影異常（圓心偏 0.6、半徑 1.0）→ 完全不採用，固定畫面中心、半徑在內緣以內
+        float[] bad = ScopeShadow.clipCircle(inner, true, 0.6f, 0.6f, 1.0f);
+        assertEquals(0f, bad[0], 1e-6f);
+        assertEquals(0f, bad[1], 1e-6f);
+        assertTrue(bad[2] < inner, "裁切半徑必須小於鏡框內緣");
+        float[] none = ScopeShadow.clipCircle(inner, false, 0f, 0f, 0f);
+        assertEquals(inner * ScopeShadow.CLIP_INSET, none[2], 1e-6f);
+        float[] nan = ScopeShadow.clipCircle(inner, true, Float.NaN, 0f, inner);
+        assertEquals(0f, nan[0], 1e-6f);
+        // 合理的小幅晃動才採用投影，且半徑仍不超過內緣
+        float[] ok = ScopeShadow.clipCircle(inner, true, 0.03f, -0.02f, inner * 1.05f);
+        assertEquals(0.03f, ok[0], 1e-6f);
+        assertTrue(ok[2] <= inner * ScopeShadow.CLIP_INSET + 1e-6f);
+        // 窮舉：任何輸入下，裁切圓（含最大月牙）都完整落在鏡框內緣圓（以畫面中心為圓心）之內＋允許的晃動量
+        java.util.Random rnd = new java.util.Random(7);
+        for (int i = 0; i < 5000; i++) {
+            float[] c = ScopeShadow.clipCircle(inner, rnd.nextBoolean(), rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1,
+                rnd.nextFloat() * 1.5f);
+            assertTrue(Math.hypot(c[0], c[1]) <= ScopeShadow.MAX_RIM_SWAY + 1e-6f);
+            assertTrue(c[2] <= inner * ScopeShadow.CLIP_INSET + 1e-6f);
+        }
     }
 
     @Test
