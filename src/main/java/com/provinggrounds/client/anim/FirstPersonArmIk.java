@@ -18,6 +18,17 @@ import org.joml.Vector3f;
  */
 public final class FirstPersonArmIk {
 
+    /**
+     * 手臂截面縮放（Steve 4px／Alex 3px 皮膚寬 × 本值）。2026-12 第二版由 0.72 縮到 0.56（約 22%），
+     * 跟 M416 護木、Glock 握把比例協調；與產生器 ARM_CROSS_SECTION 一致（geo 的 cross_section_scale）。
+     */
+    public static final float CROSS_SECTION_SCALE = 0.56f;
+    /**
+     * 肩窩錨點離「腰射靜止手肘」幾個大臂長（與產生器 ARM_SHOULDER_REACH 一致）：肩窩往外、往後推到鏡頭平面附近或後方，
+     * 靜止時大臂被等比拉長到 UPPER_ARM_LEN×SHOULDER_REACH，一出手肘就斜離畫面，不再貼著鏡頭佔滿左下／右下角。
+     */
+    public static final float SHOULDER_REACH = 1.7f;
+
     /** 手腕關節在手臂局部座標（虎口軸心）的 z（px）。 */
     public static final float WRIST_Z = 2.0f;
     /** 手腕 → 手肘。 */
@@ -30,7 +41,8 @@ public final class FirstPersonArmIk {
      * M416 側翻時縮到約 4 px），而側翻期間手肘與大臂都在畫面下緣外，所以讓看不到的大臂吸收，看得到的小臂守住握把。
      */
     public static final float UPPER_STRETCH_MIN = 0.45f;
-    public static final float UPPER_STRETCH_MAX = 2.25f;
+    /** 肩窩外移後靜止就是 1.7 倍，上限跟著放寬到 3.0 倍（換彈把槍往前推時仍只伸縮看不到的大臂）。 */
+    public static final float UPPER_STRETCH_MAX = 3.0f;
 
     private FirstPersonArmIk() {}
 

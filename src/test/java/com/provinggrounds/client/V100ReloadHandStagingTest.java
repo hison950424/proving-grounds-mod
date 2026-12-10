@@ -33,9 +33,9 @@ class V100ReloadHandStagingTest {
             .rotateX((float) Math.toRadians(rDeg.x));
     }
 
-    /** 手掌（z -2..2）＋前臂（z 2..10）表面取樣點，寬 4px×0.72（Steve，最寬）。 */
+    /** 手掌（z -2..2）＋前臂（z 2..10）表面取樣點，寬 4px×CROSS_SECTION_SCALE（Steve，最寬）。 */
     private static List<Vector3f> armPoints() {
-        float w = 4.0f * 0.72f, h = 4.0f * 0.72f;
+        float w = 4.0f * com.provinggrounds.client.anim.FirstPersonArmIk.CROSS_SECTION_SCALE, h = w;
         List<Vector3f> pts = new ArrayList<>();
         for (int i = 0; i <= 4; i++)
             for (int j = 0; j <= 4; j++)
@@ -57,7 +57,7 @@ class V100ReloadHandStagingTest {
 
     /** 換彈握姿：前臂相對槍身的俯角（產生器 RELOAD_FOREARM_REL_ROT）與掌心沿 +X 外移量（RELOAD_PALM_OUTWARD）。 */
     private static final float RELOAD_FOREARM_PITCH_DEG = 4.0f;
-    private static final Map<String, Float> PALM_OUTWARD = Map.of("glock_17", 2.15f, "m416", 2.25f);
+    private static final Map<String, Float> PALM_OUTWARD = Map.of("glock_17", 1.80f, "m416", 1.95f);   // 手臂截面 0.56 後重算（舊 2.15／2.25）
 
     @Test
     void rightHandIsBoundToGunLocalSpaceWhileTilted() {
@@ -188,7 +188,7 @@ class V100ReloadHandStagingTest {
 
     /** 手臂取樣點（手掌＋前臂，含內部）轉到槍身局部座標後，落在槍身方塊內部（容差 0.01 px）的數量。 */
     private static int penetration(Matrix4f rel, List<float[]> cubes) {
-        float w = 4.0f * 0.72f, h = 4.0f * 0.72f;
+        float w = 4.0f * com.provinggrounds.client.anim.FirstPersonArmIk.CROSS_SECTION_SCALE, h = w;
         int n = 0;
         for (int i = 0; i <= 8; i++)
             for (int j = 0; j <= 8; j++)

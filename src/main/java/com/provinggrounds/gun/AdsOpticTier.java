@@ -7,7 +7,7 @@ package com.provinggrounds.gun;
  *   <li>高倍鏡（2 倍以上，FOV 倍率 &lt;= 0.75；2x＝0.68、4x、8x）：縮放＋開鏡到位後鏡框圓環以外徑向模糊＋微幅暗角。</li>
  * </ul>
  * 模糊用後處理 {@code provinggrounds:ads_blur_1..3}（三段強度，開鏡最後 15% 進度逐段淡入），
- * 清晰區半徑為畫面短邊的 0.36，剛好在開鏡薄鏡框外緣（半高 0.70＝短邊 0.35）外側，所以「框內清晰、框外模糊」；
+ * 清晰區半徑為畫面高度的 0.36，剛好在開鏡薄鏡框外緣（半高 0.70＝畫面高 0.35）外側，所以「框內清晰、框外模糊」；
  * HUD 不再疊加圓環或十字分劃，準心只在瞄具模型本體上（去除雙準心重疊）。
  * <p>
  * 2026-12 薄鏡框：高倍鏡開鏡進度 ≥ {@link #BEZEL_SWAP_PROGRESS} 時第一人稱改畫 {@code pg_mounted_<槍>_<鏡>_ads}
@@ -24,7 +24,7 @@ public final class AdsOpticTier {
     public static final float BLUR_START_PROGRESS = 0.85f;
     /** 後處理段數（對應 ads_blur_1..N.json）。 */
     public static final int BLUR_LEVELS = 3;
-    /** 周邊模糊清晰區半徑／畫面短邊（與 post_effect/ads_blur_*.json 的 ShapeParams.y 一致）。 */
+    /** 周邊模糊清晰區半徑／畫面高度（與 post_effect/ads_blur_*.json 的 ShapeParams.y 一致；shader 以畫面高為基準、置中正圓）。 */
     public static final float WINDOW_RADIUS_FRAC = 0.36f;
     /** 開鏡薄鏡框外緣半徑／畫面半高（＝產生器 ADS_RIM_OUTER_TARGET）。 */
     public static final float RIM_OUTER_FRAC = 0.70f;

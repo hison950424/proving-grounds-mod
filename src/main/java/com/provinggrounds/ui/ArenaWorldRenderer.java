@@ -196,7 +196,7 @@ public final class ArenaWorldRenderer {
         var cfg = PGClientConfig.CLIENT;
         Vec3 me = mc.player.position();
         float yaw = mc.player.getYRot();
-        double halfFov = mc.options.fov().get() / 2.0 * (w / (double) Math.max(1, h)) * 0.9;
+        double halfFov = com.provinggrounds.client.CompetitiveFov.VERTICAL_FOV_DEG / 2.0 * (w / (double) Math.max(1, h)) * 0.9;
         for (ArenaStatePacket.Marker k : s.markers()) {
             if (k.kind() == 0 && cfg.domBeacon.get()) {
                 double dx = k.x() - me.x, dz = k.z() - me.z;

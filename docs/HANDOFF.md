@@ -1,12 +1,12 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-10（第一人稱雙節手臂：手掌＋小臂＋手肘＋大臂＋2-Bone IK，肩膀錨定畫面外側、小臂貼握把）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-10（手臂縮細＋肩窩外移、移除視差殘影、垂直 FOV 統一 70.5°、HUD 四邊錨點）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "64"`（64 是 animation_profile 加 `hip_kick_pitch_deg`／`kick_back_px`；63 是蓄力與 `recoil_class`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）、`27a9f90`（後座樞軸）、`d7d8b7c`（瞄具準心與薄鏡框）、`918ea45`（倍鏡外殼與殘影）、`e2b57e0`（張力曲線）、`aaf5da3`（切槍換彈演出）、`3219f5b`（殘影 PoseStack 投影）、`82fe2ad`（換彈雙手站位）、`e86dfe9`（換彈右手／殘影裁切／收槍過渡）、`ed2eb77`（收槍時長＋首幀重置）、`c9aea9c`（換彈右手第三版）、`5a386d7`（右手臂掛槍身矩陣）；本輪（第 4 節第一項）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）、`27a9f90`（後座樞軸）、`d7d8b7c`（瞄具準心與薄鏡框）、`918ea45`（倍鏡外殼與殘影）、`e2b57e0`（張力曲線）、`aaf5da3`（切槍換彈演出）、`3219f5b`（殘影 PoseStack 投影）、`82fe2ad`（換彈雙手站位）、`e86dfe9`（換彈右手／殘影裁切／收槍過渡）、`ed2eb77`（收槍時長＋首幀重置）、`c9aea9c`（換彈右手第三版）、`5a386d7`（右手臂掛槍身矩陣）、`1616538`（雙節手臂 IK）；本輪（第 4 節第一項）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 雙節手臂 IK 後重建）。固定驗證指令通過，441 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 手臂縮細／FOV 鎖定後重建）。固定驗證指令通過，442 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。 驗證指令固定：`./gradlew.bat clean check build --no-daemon --offline --console=plain`。
@@ -24,38 +24,33 @@
 - 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
-### 第一人稱雙節手臂＋雙骨骼 IK（`V103` 新增；**只過建置與測試，未進遊戲看過**；換彈總長與雙手時間軸、收槍切槍、殘影、倍鏡、彈道、音效、按鍵都沒動）
-- 骨架：`right_arm`／`left_arm`（虎口軸心，動畫照舊驅動）底下＝手掌 z -2..2、小臂 `*_forearm`（手腕 z=2 → 手肘，長 6 px）、新骨骼大臂 `*_upper_arm`（手肘 → 肩膀，長 8 px）。
-  長度、重疊與肩窩方向都在產生器 `ARM_*` 常數（`build_bedrock_arm_bones`），Java 常數在 `client/anim/FirstPersonArmIk`（兩邊要一致）。
-- 肩窩錨點：geo 的 root locator `right_shoulder`／`left_shoulder`（`shoulder_anchor`：腰射握姿的手肘往 `ARM_SHOULDER_DIR` 後上外走一個大臂長，都在畫面外）；每把槍自動算，新槍自動套用。
-- IK（`FirstPersonArmIk.solve`，`BedrockGeoRenderer.armIkSegments` 每幀呼叫）：小臂偏好方向＝握姿軸（換彈時與槍身平行）；肩膀到偏好手肘的距離在大臂長 0.45～2.25 倍內就只伸縮大臂（小臂完全不折）；
-  超出才在兩球交圓上取最靠近偏好手肘的點（手肘往下外折），搆不到就朝肩膀打直再拉長大臂。實測：Glock 換彈肩膀距離約 17 px、M416 約 4 px（第一人稱姿勢不是真人可及距離），
-  這時手肘與大臂都在畫面下緣外（`V103` 驗證），所以看得到的小臂守住握把、看不到的大臂吸收。**若嫌手肘折太多／太少**：調 `ARM_SHOULDER_DIR`（重跑產生器）或 `UPPER_STRETCH_MIN／MAX`。
-- 皮膚 UV（`BedrockGeoRenderer.emitArmSegment`、geo `skin_rows`／`end_caps`）：Classic 4px／Slim 3px；側面 12 列連續分配（大臂 0..4、小臂 4..8、手掌 8..12），拳頭底蓋、肩膀頂蓋；
-  順便修掉舊版兩個問題：左右側面 UV 轉了 90°（長度方向貼成橫向）、前臂皮膚上下顛倒。關節兩側各重疊 1.44 px（截面半高），手掌與大臂外擴 0.03／0.04 px 防 Z-fighting；袖子套在小臂與大臂。
-- `V103`：geo 骨架／錨點／Classic 與 Slim 寬度與 UV 列連續；所有軌道每幀肩膀端接在錨點、手肘與手腕不分離；靜止 IK 不改原握姿、手肘最低；換彈側翻 >30° 時小臂偏差 <1°、手肘折角 >10° 且在手腕－肩膀連線下方；鏡像一致。
-### 右手臂＝槍身矩陣子節點＋換彈握姿重做（`5a386d7`；`V100` 改寫、`V055`；**只過建置與測試，未進遊戲看過**；換彈總長、左手軌跡、側翻角、收槍狀態機都沒動）
-- 根因（實查）：實機 jar 的動畫與 repo 相同、無覆寫檔，上一版右手數學上已剛性跟槍；但相對槍身仍是腰射握姿（前臂往下 Glock 12°／M416 36°、掌心包在握把裡），
-  槍身側翻 42°＋上揚後，這根往下的前臂投影到畫面上幾乎垂直（M416 約 -95°，槍身 -63°），手掌塞進握把。另外右手原本與槍身同掛 root，靠各層重算歐拉角跟隨，晚到的層可能讓兩者脫開。
-- 渲染層：`BedrockGeoRenderer` 把 right_arm 改畫在 weapon_anchor 底下（`gunLocalArmMatrix`＝槍身⁻¹×右手）；`ClientGunAnim` 在所有層之後用 `ProceduralBlendLayer.rebindRightArmToWeapon` 把右手掛回最終槍身矩陣。
-- 產生器：`reload_grip_local` 在槍身局部座標定義換彈握姿：前臂轉到與槍身平行（`RELOAD_FOREARM_REL_ROT` 俯角 4°），掌心沿 +X 外移 `RELOAD_PALM_OUTWARD`（`reload_palm_clearance` 依 geo 方塊自動算：Glock 2.15、M416 2.25 px，含 0.05 間隙）；換彈軌道改 120fps 烘焙（`RELOAD_BAKE_FPS`）。新槍自動套用。
-- `V100` 逐點驗證：前臂只在「腰射握姿→平行」路徑上、側翻 >30° 時與槍身平行 <1°、掌心貼外側、手掌＋前臂對 geo 方塊零穿模；渲染局部矩陣與重新掛回各一項。**若手掌離槍太遠**：調 `RELOAD_PALM_CLEAR_MARGIN`；前臂太平調 `RELOAD_FOREARM_REL_ROT`。
-### 收槍時長對等掏槍＋切槍首幀原子級重置（`ed2eb77`；`V101` 改寫、`V102`；**只過建置與測試，未進遊戲看過**；協定與伺服器 tick 不變）
-- 收槍總長＝該槍掏槍時間 `HolsterTransition.equipMs`（raise 軌道長度×重量，跟 `ClientGunAnim` 以 dt／重量播抬槍一致）：Glock 0.36 秒（7.2 tick）、M416 0.54 秒（10.8 tick），新槍自動套用。
-  動作改兩段：前 22%（`ANTICIPATION`）微幅上提蓄力（上提約 0.6 px、槍口揚 4.5°／7°、反向微傾）→ 爆發釋放，Ease-In-Out 三次方下壓，槍口下壓（s^0.75）領先、槍身下沉（s^1.3）落後＝弧線，
-  同時內傾沉出下緣；約 70% 時間點之前都看得到槍。狀態機改成「時間線性進度」＋`holsterPose(進度)`；收回原槍、收回中再切走都從進度接續；連續滾輪仍只收一次、收槍全程鎖開火開鏡換彈。
-- 首幀閃現成因（讀碼）：①切格可能在 RenderHandEvent 中途發生（`ClientGunAnim.tick` 內呼叫）；②抬槍第一幀就推進 dt，爆發曲線在掉幀時一幀甩上來 >1 px；③腰射飄移 `SprayView` 的畫面角度、開鏡頂點、上一把開火的後座／滑套動畫會套到新槍；
-  ④原版 `itemUsed` 只歸零 mainHandHeight，oMainHandHeight 沒歸零，切到一般物品第一幀從舊高度插值。
-  修正：`HolsterSwitch` 只在 tick 開頭與 `RenderFrameEvent.Pre` 推進（同幀用同一時間）；切格同一瞬間經新 `mixin/FirstPersonHandsAccessor` 把原版可見物品換新、mainHandHeight／oMainHandHeight 鎖 0，
-  目標是槍就 `ClientGunAnim.beginDrawAtomic`（清彈簧後座、`AdsLockPunch`、`SprayView`、換彈／拉機柄進度，同步 lastSlot）；抬槍首幀 `WeaponHandling.drawAdvanceSec` 固定 0；開火時間早於本次抬槍視為 10 秒前。
-- **若嫌收槍太久**：改 `HolsterTransition.equipMs` 的倍率（目前 1.0）；蓄力太明顯調 `RIFLE_/PISTOL_ANTICIPATION`。
-### 換彈右手方向修正＋視差殘影嚴格裁切＋收槍過渡（`e86dfe9`；未進遊戲看過）：換彈側翻以右手握把為支點（`reload_pivot_on_hand`、`RELOAD_HAND_X_SLACK`）；
-  `ScopeShadow.clipCircle` 圓心固定鏡框中心、半徑 ≤ 內緣×0.98、`MAX_DISPLAY_OFFSET` 0.30；收槍過渡 `client/anim/HolsterTransition`＋`client/HolsterSwitch`（細節見 git 訊息）。
+### 手臂縮細＋肩窩外移、移除視差殘影、FOV 70.5° 與 HUD 錨點（`V104` 新增；**只過建置與測試，未進遊戲看過**；協定不變，仍 64）
+- 手臂：截面 0.72 → 0.56（約 -22%；產生器 `ARM_CROSS_SECTION`＝Java `FirstPersonArmIk.CROSS_SECTION_SCALE`），關節重疊跟著變 1.12 px。
+  長度不縮：小臂再短，M416 左手手肘會被拉進畫面下緣。換彈掌心外移量自動重算：Glock 1.80、M416 1.95 px（舊 2.15／2.25，`V055`／`V100` 已改）。
+- 肩窩：`ARM_SHOULDER_DIR` (0.30,0.35,0.89) → (0.50,0.15,0.85)，距離＝`ARM_SHOULDER_REACH` 1.7 個大臂長（Java `SHOULDER_REACH`），肩膀退到鏡頭平面附近或後方、往外 7～11 px。
+  根因：舊 M416 左肩停在鏡頭前 4.3 px、畫面左下緣正下方，大臂貼著鏡頭佔滿左下角（實機截圖）。靜止時大臂被等比拉長 1.7 倍（看不到的部分），`UPPER_STRETCH_MAX` 2.25 → 3.0。
+  `V104` 驗證腰射時大臂沿線在畫面內 ≤ 2 成；`V103` 改為對照 1.7 倍靜止長度。**若手肘折太多**：調 `ARM_SHOULDER_DIR` 的 Y 或 `ARM_SHOULDER_REACH`（重跑產生器，Java 常數同步）。
+- 視差殘影（Scope Shadow）**整套移除**：`gun/ScopeShadow`、`textures/gui/scope_shadow.png`、`scripts/generate_scope_shadow.py`、HUD 繪製與 `ClientGunAnim` 的薄框投影回饋都刪了（`gun/ScopeRimGeometry` 只剩測試在用）。
+  技術原因：它是 GUI 層的 2D 貼圖，只能用畫面圓形裁切；為了不出框，圓心只在偏離中心很小（`MAX_RIM_SWAY`）時才跟 3D 鏡框投影走，後座彈簧、開鏡頂點、步態晃動一大就被鎖回畫面中心＝跟鏡框脫節；
+  GUI 管線沒有模板緩衝可以照 3D 鏡框形狀遮罩，改成畫在鏡片平面的半透明面片又會跟自發光分劃、周邊模糊後處理搶繪製順序，無法保證零破綻，所以照使用者原則移除。
+- FOV：新 `client/CompetitiveFov`：世界 FOV 在最高優先序把原版滑桿值換成 70.5°（16:9 水平 103°），衝刺／水下等倍率與之後的開鏡倍率照乘；手持物 FOV（原版固定 70）不動；
+  沒開畫面時把 FOV 選項拉回 70（關掉影像設定滑桿就歸位）。`ArenaWorldRenderer` 的光柱可視判斷改用 70.5。純客戶端，沒動封包。
+- 解析度：查過程式**沒有 1081x1440 鎖定**；無邊框本來就讀主螢幕原生寬高（任何比例），唯一非原生的是防閃爍的高度 +1 px（例 1920x1081，`BorderlessWindowPolicy.OVERSCAN_PX`，刻意保留，避免載入畫面閃爍回歸）。
+- 鏡框與模糊：3D 薄框本來就以垂直 FOV 投影（半徑＝畫面半高固定比例、置中正圓）；周邊模糊 shader 改以畫面高度（`OutSize.y`）為基準，不再用短邊。
+- HUD：新 `ui/HudAnchors`：右下面板（含換彈進度條）貼右下、邊距＝畫面短邊 2%（最少 6），窄畫面會壓到快捷欄時自動抬到快捷欄上方。
+### 第一人稱雙節手臂＋雙骨骼 IK（`1616538`；`V103`；未進遊戲看過）
+- 骨架：`right_arm`／`left_arm`（虎口軸心）底下＝手掌 z -2..2、小臂 `*_forearm`（6 px）、大臂 `*_upper_arm`（8 px，IK 伸縮到 root locator `right_shoulder`／`left_shoulder`）；產生器 `ARM_*`＝Java `client/anim/FirstPersonArmIk`（兩邊要一致）。
+- IK：小臂偏好＝握姿軸；肩膀距離在大臂長 `UPPER_STRETCH_MIN`～`MAX`（現 0.45～3.0）內只伸縮看不到的大臂，超出才在兩球交圓上往下外折手肘。皮膚 UV 12 列連續（大臂 0..4、小臂 4..8、手掌 8..12），袖子套小臂與大臂。
+### 右手臂＝槍身矩陣子節點＋換彈握姿重做（`5a386d7`；`V100`、`V055`；未進遊戲看過）：`BedrockGeoRenderer` 把 right_arm 畫在 weapon_anchor 底下、`rebindRightArmToWeapon` 最後掛回；
+  產生器 `reload_grip_local`：換彈時前臂與槍身平行（`RELOAD_FOREARM_REL_ROT` 俯角 4°），掌心外移 `reload_palm_clearance` 自動算（含 `RELOAD_PALM_CLEAR_MARGIN`）；換彈軌道 120fps 烘焙。
+### 收槍時長對等掏槍＋切槍首幀原子級重置（`ed2eb77`；`V101`、`V102`；未進遊戲看過）：收槍總長＝`HolsterTransition.equipMs`（Glock 0.36／M416 0.54 秒），前 22% 蓄力上提再弧線沉出；
+  切格只在 tick 開頭與 `RenderFrameEvent.Pre`，經 `mixin/FirstPersonHandsAccessor` 同瞬間換物品並鎖 mainHandHeight，`ClientGunAnim.beginDrawAtomic` 清殘留後座／飄移（細節見 git 訊息）。
+### 換彈右手方向修正＋收槍過渡（`e86dfe9`；未進遊戲看過）：換彈側翻以右手握把為支點（`reload_pivot_on_hand`、`RELOAD_HAND_X_SLACK`）；收槍過渡 `client/anim/HolsterTransition`＋`client/HolsterSwitch`。
 ### 切槍與換彈演出升級（`aaf5da3`、`V099`）＋張力曲線 Snappy Force Curve（`e2b57e0`、`V098`）：**只過建置與測試，未進遊戲看過**；數值細節見 git 訊息與產生器註解
 - **競技鐵律**：軌道長度與伺服器 tick 不可變（Glock raise 0.36／equip 0.82／換彈 1.30・1.90 秒＝26・38 tick；M416 raise 0.40／equip 0.90／換彈 2.20・2.80 秒＝44・56 tick；draw_ticks 8／12），`V099FlourishFixedDurationTest` 鎖死；加造型只能重排關鍵幀。
 - 共用曲線 `client/anim/DampedEase`（＝產生器 `arrive()`／`snap01()`）：前 40% 爆發衝過 10%、後 60% 阻尼單調鎖定；產生器緩動 `"snap"`／`"sink"`，爆發段 240fps 烘焙（`SNAP_BAKE_FPS`）。
 - 切槍（遊戲內播 `raise`，equip 只給 `/pganim`）：Glock 手腕上甩 `GLOCK_FLICK_*`、M416 右下大弧度拉起撞肩 `LG_DRAW_*`＋`lg_shoulder_slap`，起點 `RAISE_LOW`。換彈：側甩拋匣、側翻 40～42°、插匣頂撞＋餘震、空倉重拍、`lateral_ring` 橫震；音效時間點不變。 腰射口徑上跳與抵肩 ×1.4、滑套撞回整槍前頓（`applyReturnJolt`）；開鏡抵肩 ×1.40（`ADS_BACK_BOOST`）＋到位頂點 `AdsLockPunch`。**若太甩太暈**：先調 `GLOCK_FLICK_COCK`、`LG_DRAW_ARC`、甩匣橫滾。
-### 更早（細節見各類別註解與 `HANDOFF_FULL_2026-12-09.md`）：`V097`／`V096` 倍鏡外殼、薄框、殘影（`gun/ScopeShadow`、`gun/ScopeRimGeometry`）；`27a9f90` 後座樞軸 `RecoilPivot`；`bbd4e0a` 通用彈簧後座 `ViewmodelRecoilSpring`；`7cdf7fe` 後座分級 `gun/RecoilClass`＋蓄力（`spray.buildup_shots`）；`fd20609` 自然眼距 `LG_EYE_RELIEF_M`、開鏡視角後座 `AdsRecoil`。
+### 更早（細節見各類別註解與 `HANDOFF_FULL_2026-12-09.md`）：`V097`／`V096` 倍鏡外殼、薄框；`27a9f90` 後座樞軸 `RecoilPivot`；`bbd4e0a` 通用彈簧後座 `ViewmodelRecoilSpring`；`7cdf7fe` 後座分級 `gun/RecoilClass`＋蓄力（`spray.buildup_shots`）；`fd20609` 自然眼距 `LG_EYE_RELIEF_M`、開鏡視角後座 `AdsRecoil`。
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。未實機看過：開鏡抬手臂（`V053`）、開火滑套 `slideBlowback`（`V074`，產生器與 Java 同改）、重量限速 `client/anim/WeightSlew`（`V075`）。
 - 開鏡按鍵雙模式＋強制無邊框（`201e58c`、`c4085ee`，未進遊戲看過）：「按住開鏡」（右鍵）／「點一下開鏡」（預設未綁定）互斥：`ClientGunInput.enforceAdsKeyExclusivity`、`gun/AdsInputState`。26.3 視窗後端是 SDL3：`client/BorderlessWindowEnforcer`＋`mixin/WindowFullscreenMixin`；高度 +1 防閃爍；開發測試加 `-Dprovinggrounds.windowed=true`。**待確認載入畫面是否還閃**。
 
@@ -101,9 +96,12 @@
 - [ ] 快速連點、開鏡中換彈、換彈結束、衝刺中開槍：槍身不往回抽。
 - [ ] 開鏡前臂：跟槍一起抬起、接近平行；照門／紅點不被擋、槍下方不像橫樑；後端無切面；鏡框內無玻璃霧面、瞄準點暗處仍亮。
 - [ ] 開火滑套：一扣就瞬間拉到底、看得到槍管與拋殼、頓一下再「啪」彈回並帶槍身往前一震；開鏡／腰射、連點、最後一發停在後方；滑套不穿過槍管。
-- [ ] 雙節手臂（本輪）：腰射、開鏡、換彈側翻、開火、收槍、衝刺時手肘自然往下外折、看不到手肘接縫或破洞、看不到肩膀端；Classic／Slim 皮膚與袖子層的花紋方向正確（拳頭在前、肩膀在後，側面不再橫貼）；左手持槍也看。
+- [ ] 手臂縮細＋肩窩外移（本輪）：M416／Glock 腰射時手臂比護木／握把細、左下與右下角不再被大臂塞滿，只看到小臂往前托槍；換彈側翻與開鏡時手肘不突然冒進畫面；Classic／Slim 都看。
+- [ ] FOV 70.5°（本輪）：影像設定把 FOV 滑桿拉到 30 或 110，關掉設定後畫面視野不變、滑桿回到 70；衝刺 FOV 效果仍在；開鏡倍率跟以前一樣；16:9、16:10、21:9 與手機串流都看準心中央目標大小一致。
+- [ ] 右下彈藥面板（本輪）：各解析度／GUI 縮放都貼右下角、不壓快捷欄；換彈進度條在面板內。
+- [ ] 雙節手臂（上一輪）：腰射、開鏡、換彈側翻、開火、收槍、衝刺時手肘自然往下外折、看不到手肘接縫或破洞、看不到肩膀端；Classic／Slim 皮膚與袖子層的花紋方向正確（拳頭在前、肩膀在後，側面不再橫貼）；左手持槍也看。
 - [ ] 換彈右手（上一輪）：M416／Glock 換彈側翻時前臂沿槍身方向斜放（不再垂直）、截面跟槍一起側傾，手掌貼在握把右側外面不塞進握把／機匣；右手留在畫面右側不擋槍；彈匣井與拋殼窗看得到；左右手寬細皮膚都看。
-- [ ] 視差殘影（本輪）：2x～8x 甩滑鼠、橫移、剛開鏡時，黑色月牙只在鏡框內側邊緣、羽化，任何時候都不出框、不蓋外景與 UI 按鍵。
+- [ ] 視差殘影已移除（本輪）：2x～8x 甩滑鼠、橫移、剛開鏡時鏡框內外都不再出現任何黑色月牙。
 - [ ] 收槍時長與首幀（本輪）：Glock 收槍約 0.36 秒、M416 約 0.54 秒（跟掏槍一樣久），看得到先微微上提再沿弧線下壓內傾沉出下緣；手槍切步槍、步槍切手槍、槍切方塊再切回槍，
   新物品第一幀就在正下方、不會閃一下到持槍位或沿用上一把的歪斜（60／144 FPS 與掉幀時都看）；連滾多格只收一次。
 - [ ] 收槍過渡（上一輪）：持槍按數字鍵／滾輪，槍先下壓沉出畫面（M416 往右下、Glock 往下）才換；換到另一把槍接切槍上甩、換到方塊／物品／空手從下方約 2.5 tick 抬起；收槍中不能開火開鏡換彈；連滾多格只收一次、停在最後一格；收到一半切回原槍平滑回來；多人時別人看到換槍時間合理。
@@ -114,7 +112,7 @@
 - [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形、有衝刺感但不暈、不擋畫面中央。衝刺中開槍舉回（有重量延遲）。
 - [ ] 重量感：按 R 不彈開、有慣性起步；切槍、開鏡、衝刺進出不瞬移；30／144 fps 一致；開火後座與滑套仍瞬間有力。
 - [ ] 瞄具準心：紅點小而亮、全息圈小一圈且線細、ACOG 箭頭尖端乾淨無尖刺、2x～8x 線條細但看得清（太細就回報哪一款）。
-- [ ] 高倍鏡開鏡（`V097`）：到位後仍看得到調節塔、側旋鈕、ACOG 光纖條、外殼與底座，框內全清晰、沒有黑色長隧道、看不到導軌；換模型那一下不突兀；甩滑鼠、橫移、開火時黑色月牙始終貼在鏡框內緣、不出框，移動滑順不一格一格跳（60／144 FPS），停下約 0.15 秒消失。
+- [ ] 高倍鏡開鏡（`V097`）：到位後仍看得到調節塔、側旋鈕、ACOG 光纖條、外殼與底座，框內全清晰、沒有黑色長隧道、看不到導軌；換模型那一下不突兀；寬螢幕下清晰區仍是正圓。
 - [ ] 後座支點：M416 槍托抵肩處幾乎不動、槍口前端跳最多；Glock 握把底部穩、槍口上翻；連射槍口左右擺跟彈著飄移同方向，不再整把平移或翹翹板。
 - [ ] 通用彈簧後座：腰射每發往肩膀頂一下＋槍口小幅往上（M416 約 0.7°、Glock 約 0.9°），射擊間隔內回正、完全沒有原地亂顫；連射是規律的抵肩脈動；開鏡只剩抵肩；空槍不動。
 - [ ] 腰射飄移（M416 全自動、Glock 快點）：首發準、彈著往上爬到封頂、左右不定時飄到定點停一下再換邊；槍身同方向小幅（約 4 成）偏＋微側傾，不擋中央；停火回正；多人／高延遲下槍身不亂跳。
@@ -146,5 +144,5 @@
 - [ ] 創造「物品欄」分頁：點特殊物品欄時讓滑鼠動一下也放得進、重登後還在；清單／搜尋分頁按住掃快捷欄移進清單區一起刪、Shift 掃過清掉、防具不受影響。
 - [ ] 下樓（走、衝、蹲、靜步）腳步聲連續不重複；跳下只有落地聲；別人聽得到。
 - [ ] 按鍵設定：把點一下開鏡綁到某鍵，按住開鏡立刻變未綁定（反之亦然）；重開遊戲仍只有一個。按住／點一下兩種開鏡、衝刺／換彈／切槍自動收鏡。
-- [ ] 無邊框鋪滿主螢幕（1920x1081）、無標題列、只套用一次；Mojang 載入畫面與主選單不閃（本機與手機串流都看）；F11、Alt+Tab、多螢幕、125%／150% 縮放正常。
+- [ ] 無邊框鋪滿主螢幕（原生寬高＋高度 1 px，例 1920x1081）、無標題列、只套用一次；Mojang 載入畫面與主選單不閃（本機與手機串流都看）；F11、Alt+Tab、多螢幕、125%／150% 縮放正常。
 - [ ] 紅點與機瞄開鏡只縮放不模糊；2x 以上開鏡到位才模糊＋暗角，整圈鏡框在清晰區內；關掉設定變純縮放；日誌無 shader 錯誤；fps 影響可接受。

@@ -79,29 +79,8 @@ public final class ClientGunHudAndAds {
     private static Identifier adsBlurEffect;
     private static final Identifier[] ADS_BLUR_EFFECTS = buildAdsBlurEffects();
 
-    /** 高倍鏡動態視差殘影（Scope Shadow）狀態，只在開鏡薄框變體啟用時更新與繪製。 */
-    private static final com.provinggrounds.gun.ScopeShadow SCOPE_SHADOW = new com.provinggrounds.gun.ScopeShadow();
-    private static final Identifier SCOPE_SHADOW_TEX =
-        Identifier.fromNamespaceAndPath(ProvingGroundsMod.MOD_ID, "textures/gui/scope_shadow.png");
-    /** scope_shadow.png：16 格橫排、每格 256 px，格子半寬＝鏡框內緣半徑 × 1.04（見 scripts/generate_scope_shadow.py）。 */
-    private static final int SHADOW_FRAMES = 16;
-    private static final int SHADOW_CELL = 256;
-    private static final float SHADOW_CELL_SPAN = 1.04f;
-    private static boolean rimWasActive;
-    private static float prevYawDeg = Float.NaN;
-    private static float prevPitchDeg = Float.NaN;
-    /** 本幀殘影強度（倍率分級）與目前薄框內緣半徑（畫面半高的比例）。 */
-    private static float scopeShadowStrength;
-    private static float rimInnerFracNow;
-    /** 上一幀插值後的玩家位置（每幀算移動速度，不用 20Hz 的 getDeltaMovement 階梯）。 */
-    private static double prevPosX = Double.NaN, prevPosY, prevPosZ;
-    /**
-     * 本幀薄框在畫面上的實際位置（ClientGunAnim 畫第一人稱槍身時用目前槍身矩陣投影寫入）：
-     * 中心與內緣半徑都是 tan 值（x 向右、y 向上），繪製時除以手持 FOV 半角換成畫面半高比例。
-     */
-    private static float rimCamTanX, rimCamTanY, rimInnerTan;
-    private static long rimPoseFrameNs;
-    private static float rimViewmodelFov = 1.0f;
+    // 2026-12：高倍鏡動態視差殘影（Scope Shadow）已整套移除——它是 GUI 層的 2D 螢幕空間貼圖，
+    // 只能以固定畫面圓裁切，跟著後座彈簧、開鏡頂點、步態與橫移晃動的 3D 鏡框對不齊，快速轉視角時會飛出鏡框外。
 
     private ClientGunHudAndAds() {}
 
@@ -254,7 +233,6 @@ public final class ClientGunHudAndAds {
             adsLinearPhase = 1.0f;
             adsBlurEffect = null;
             PgWeaponRuntime.setClientAdsProgress(0f);
-            resetScopeShadow();
             return;
         }
         ItemStack held = player.getMainHandItem();
@@ -286,137 +264,6 @@ public final class ClientGunHudAndAds {
             ? AdsOpticTier.peripheralBlurLevel(stats.adsFovMultiplier(), adsSmooth, adsPeripheralBlurEnabled())
             : 0;
         adsBlurEffect = ADS_BLUR_EFFECTS[blurLevel];
-        updateScopeShadow(player, held, stats, (float) dtSec, event.getPartialTick().getGameTimeDeltaPartialTick(true));
-    }
-
-    /**
-     * 記錄本幀開鏡薄框的實際畫面位置（ClientGunAnim 畫薄框模型當下用完整 PoseStack 算出的相機空間座標）：
-     * center＝薄框中心、innerEdge＝薄框內緣上一點（gun/ScopeRimGeometry）。視差殘影用它做圓形裁切，跟著鏡框走、不會跑到框外。
-     */
-    public static void recordScopeRimPose(org.joml.Vector3f center, org.joml.Vector3f innerEdge) {
-        float dc = -center.z, de = -innerEdge.z;
-        if (!(dc > 0.01f) || !(de > 0.01f)) {
-            rimPoseFrameNs = 0L;
-            return;
-        }
-        float tx = center.x / dc, ty = center.y / dc;
-        float r = (float) Math.hypot(innerEdge.x / de - tx, innerEdge.y / de - ty);
-        if (!Float.isFinite(tx) || !Float.isFinite(ty) || !(r > 1.0e-4f)) {
-            rimPoseFrameNs = 0L;
-            return;
-        }
-        rimCamTanX = tx;
-        rimCamTanY = ty;
-        rimInnerTan = r;
-        rimPoseFrameNs = System.nanoTime();
-    }
-
-    private static void resetScopeShadow() {
-        SCOPE_SHADOW.reset();
-        rimWasActive = false;
-        scopeShadowStrength = 0f;
-        prevYawDeg = Float.NaN;
-        prevPitchDeg = Float.NaN;
-        prevPosX = Double.NaN;
-    }
-
-    /**
-     * 高倍鏡動態視差殘影：開鏡薄框變體啟用時，依視角角速度與橫移速度推動月牙；剛換到薄框的那一幀給一次開鏡衝量。
-     * 停穩後 150 ms 內消退（ScopeShadow.RELEASE_TAU_MS）。
-     * 每個渲染幀用 partialTick 插值後的視角與位置算角速度與移動速度（不是 20Hz 遊戲刻），ScopeShadow 內再做連續阻尼。
-     */
-    private static void updateScopeShadow(Player player, ItemStack held, @javax.annotation.Nullable WeaponDefinition.EffectiveStats stats,
-                                          float dtSec, float partialTick) {
-        WeaponDefinition wdef = GunDataHelper.resolveWeapon(held);
-        String weaponId = wdef != null ? wdef.id() : GunDataHelper.getGunId(held);
-        String scope = GunDataHelper.getAttachment(held, com.provinggrounds.gun.AttachmentSlot.SCOPE);
-        boolean rim = stats != null && AdsOpticTier.hasAdsRim(weaponId, scope) && AdsOpticTier.rimActive(adsSmooth);
-        float yaw = player.getViewYRot(partialTick);
-        float pitch = player.getViewXRot(partialTick);
-        net.minecraft.world.phys.Vec3 pos = player.getPosition(partialTick);
-        if (!rim) {
-            resetScopeShadow();
-            prevYawDeg = yaw;
-            prevPitchDeg = pitch;
-            prevPosX = pos.x;
-            prevPosY = pos.y;
-            prevPosZ = pos.z;
-            return;
-        }
-        float dt = Math.max(1.0e-3f, dtSec);
-        float yawRate = Float.isNaN(prevYawDeg) ? 0f : Mth.wrapDegrees(yaw - prevYawDeg) / dt;
-        float pitchRate = Float.isNaN(prevPitchDeg) ? 0f : (pitch - prevPitchDeg) / dt;
-        prevYawDeg = yaw;
-        prevPitchDeg = pitch;
-        // 朝視角右方與上方的移動速度（格／秒）：插值位置的逐幀差分；MC 面向 yaw＝0 時前方 +Z、右方 -X
-        double vx = Double.isNaN(prevPosX) ? 0.0 : (pos.x - prevPosX) / dt;
-        double vy = Double.isNaN(prevPosX) ? 0.0 : (pos.y - prevPosY) / dt;
-        double vz = Double.isNaN(prevPosX) ? 0.0 : (pos.z - prevPosZ) / dt;
-        prevPosX = pos.x;
-        prevPosY = pos.y;
-        prevPosZ = pos.z;
-        double yr = Math.toRadians(yaw);
-        float strafe = (float) Mth.clamp(vx * -Math.cos(yr) + vz * -Math.sin(yr), -20.0, 20.0);
-        float up = (float) Mth.clamp(vy, -20.0, 20.0);
-        if (player.onGround()) up = 0f;
-        if (!rimWasActive) SCOPE_SHADOW.kickAdsEntry();
-        rimWasActive = true;
-        SCOPE_SHADOW.update(dt, yawRate, pitchRate, strafe, up);
-        scopeShadowStrength = com.provinggrounds.gun.ScopeShadow.strengthFor(stats.adsFovMultiplier());
-        // 開鏡最後 5% 槍身 FOV 還在收：薄框半徑依目前槍身 FOV 換算（第一人稱手持 FOV 基準固定 70 度）
-        float vm = wdef != null ? wdef.sockets().viewmodelFovFor(scope) : Float.NaN;
-        rimViewmodelFov = Float.isNaN(vm) ? 1.0f : vm;
-        float scale = 1.0f;
-        if (!Float.isNaN(vm)) {
-            double full = Math.tan(Math.toRadians(35.0 * vm));
-            double now = Math.tan(Math.toRadians(35.0 * Mth.lerp(adsSmooth, 1.0, vm)));
-            scale = (float) (full / Math.max(1.0e-4, now));
-        }
-        rimInnerFracNow = AdsOpticTier.RIM_INNER_FRAC * scale;
-    }
-
-    /** 在鏡框內緣畫羽化黑色月牙（兩格交叉淡入淡出、依方向旋轉）。 */
-    private static void renderScopeShadow(GuiGraphicsExtractor gfx, int sw, int sh) {
-        if (!rimWasActive || scopeShadowStrength <= 0f) return;
-        float m = SCOPE_SHADOW.displayOffset(scopeShadowStrength);
-        if (m < 0.01f) return;
-        float pos = m * SHADOW_FRAMES - 1.0f;       // 第 0 格＝位移 1/16
-        int f0 = Mth.clamp((int) Math.floor(pos), 0, SHADOW_FRAMES - 1);
-        int f1 = Math.min(SHADOW_FRAMES - 1, f0 + 1);
-        float w1 = pos < 0f ? 0f : Mth.clamp(pos - f0, 0f, 1f);
-        float a0 = pos < 0f ? Mth.clamp(m * SHADOW_FRAMES, 0f, 1f) : 1.0f - w1;
-        // 嚴格內圓裁切：貼圖本身只在半徑 0.985 的圓內有月牙（圓外 alpha＝0），圓心固定在鏡框中心、半徑內縮到鏡框內緣以內
-        // （ScopeShadow.clipCircle）；槍身投影只在跟預期鏡框幾乎一致時才微調圓心，投影異常時一律不用，殘影不可能飛出鏡框
-        float half = sh * 0.5f;
-        boolean hasProj = false;
-        float px = 0f, py = 0f, pr = 0f;
-        if (rimPoseFrameNs != 0L && System.nanoTime() - rimPoseFrameNs < 100_000_000L) {
-            float tanHalf = (float) Math.tan(Math.toRadians(35.0 * Mth.lerp(adsSmooth, 1.0, rimViewmodelFov)));
-            if (tanHalf > 1.0e-4f && !Float.isNaN(tanHalf)) {
-                hasProj = true;
-                px = rimCamTanX / tanHalf;
-                py = -rimCamTanY / tanHalf;
-                pr = rimInnerTan / tanHalf;
-            }
-        }
-        float[] clip = com.provinggrounds.gun.ScopeShadow.clipCircle(rimInnerFracNow, hasProj, px, py, pr);
-        float cx = sw * 0.5f + clip[0] * half, cy = half + clip[1] * half;
-        float radius = clip[2] * half * SHADOW_CELL_SPAN;
-        gfx.pose().pushMatrix();
-        gfx.pose().translate(cx, cy);
-        gfx.pose().rotate(SCOPE_SHADOW.angleRad());
-        gfx.pose().scale(radius / (SHADOW_CELL * 0.5f), radius / (SHADOW_CELL * 0.5f));
-        blitShadowFrame(gfx, f0, a0);
-        if (f1 != f0 && w1 > 0.002f) blitShadowFrame(gfx, f1, w1);
-        gfx.pose().popMatrix();
-    }
-
-    private static void blitShadowFrame(GuiGraphicsExtractor gfx, int frame, float alpha) {
-        int a = Mth.clamp(Math.round(alpha * 255f), 0, 255);
-        if (a == 0) return;
-        gfx.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, SCOPE_SHADOW_TEX,
-            -SHADOW_CELL / 2, -SHADOW_CELL / 2, (float) (frame * SHADOW_CELL), 0f, SHADOW_CELL, SHADOW_CELL,
-            SHADOW_CELL, SHADOW_CELL, SHADOW_CELL * SHADOW_FRAMES, SHADOW_CELL, (a << 24) | 0xFFFFFF);
     }
 
     /** 以非線性三次方減速度曲線（Cubic Ease-Out: 1 - (1 - t)^3）計算開鏡目標進度。 */
@@ -429,6 +276,11 @@ public final class ClientGunHudAndAds {
 
     public static void setComputingHudFov(boolean value) {
         computingHudFov = value;
+    }
+
+    /** 目前這次 ComputeFov 是不是在算第一人稱手持物 FOV（client/CompetitiveFov 只鎖世界 FOV）。 */
+    public static boolean isComputingHudFov() {
+        return computingHudFov;
     }
 
     @SubscribeEvent
@@ -472,9 +324,6 @@ public final class ClientGunHudAndAds {
         WeaponDefinition def = GunDataHelper.resolveWeapon(held);
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (def == null || stats == null) return;
-
-        // 0. 高倍鏡開鏡薄框內的動態視差黑色月牙（剛開鏡、甩槍、橫移時出現，停穩 150 ms 內消退）
-        renderScopeShadow(gfx, sw, sh);
 
         // 1. 高倍鏡（2 倍以上）：HUD 不再疊任何圓環或分劃（2026-12 去除雙準心重疊），
         //    只看瞄具模型本體上的單一自發光刻度準心；鏡框外由後處理周邊模糊＋暗角處理
@@ -564,8 +413,10 @@ public final class ClientGunHudAndAds {
 
         int boxW = 148;
         int boxH = showBar ? 48 : 36;
-        int x = sw - boxW - 10;
-        int y = sh - boxH - 10;
+        // 相對螢幕四邊的動態錨點（ui/HudAnchors）：貼右下角、邊距依畫面大小縮放；窄螢幕會撞到快捷欄時自動抬到快捷欄上方
+        int[] at = HudAnchors.weaponPanel(sw, sh, boxW, boxH);
+        int x = at[0];
+        int y = at[1];
 
         // 低對比霧面半透明背景，無厚重刺眼亮框
         gfx.fill(x, y, x + boxW, y + boxH, 0x5510141A);

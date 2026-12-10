@@ -1437,7 +1437,6 @@ public final class ClientGunAnim {
             ItemStack gunStack, String weaponId, LocalPlayer player, PoseStack pose, SubmitNodeCollector collector,
             int light, WeaponTransformHelper.FirstPersonDisplayTransform disp, boolean magazineGroup) {
         List<String> models = new ArrayList<>(4);
-        com.provinggrounds.gun.ScopeRimGeometry.Rim rimGeo = null;
         for (AttachmentSlot slot : AttachmentSlot.values()) {
             if (AttachmentModelIndex.followsMagazineBone(slot) != magazineGroup) continue;
             String aid = GunDataHelper.getAttachment(gunStack, slot);
@@ -1446,7 +1445,6 @@ public final class ClientGunAnim {
             if (model != null && slot == AttachmentSlot.SCOPE && com.provinggrounds.gun.AdsOpticTier.hasAdsRim(weaponId, aid)
                 && com.provinggrounds.gun.AdsOpticTier.rimActive(ClientGunHudAndAds.adsProgress())) {
                 model = com.provinggrounds.gun.AdsOpticTier.rimModel(model);
-                rimGeo = com.provinggrounds.gun.ScopeRimGeometry.rimFor(weaponId, aid);
             }
             if (model != null) models.add(model);
         }
@@ -1456,18 +1454,6 @@ public final class ClientGunAnim {
         // 左右手一律用右手情境：原版會把左手的 display 位移 X 反向，左右混用會讓配件橫向偏移
         pose.translate(-disp.transX(), -disp.transY(), -disp.transZ());
         ItemDisplayContext ctx = ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
-        if (rimGeo != null) {
-            // 視差殘影的圓形裁切：用畫薄框當下的完整 PoseStack（含原版走路起伏、受傷晃動、後座、彈道跟隨）
-            // ＋物品 display 變換（平移→XYZ 旋轉→縮放→-0.5 置中）把薄框中心與內緣投影給 HUD
-            Matrix4f m = new Matrix4f(pose.last().pose())
-                .translate(disp.transX(), disp.transY(), disp.transZ())
-                .rotateXYZ((float) Math.toRadians(disp.rotX()), (float) Math.toRadians(disp.rotY()), (float) Math.toRadians(disp.rotZ()))
-                .scale(disp.scaleX(), disp.scaleY(), disp.scaleZ())
-                .translate(-0.5f, -0.5f, -0.5f);
-            Vector3f c = m.transformPosition(new Vector3f(rimGeo.x() / 16.0f, rimGeo.y() / 16.0f, rimGeo.z() / 16.0f));
-            Vector3f e = m.transformPosition(new Vector3f(rimGeo.x() / 16.0f, (rimGeo.y() + rimGeo.innerRadius()) / 16.0f, rimGeo.z() / 16.0f));
-            ClientGunHudAndAds.recordScopeRimPose(c, e);
-        }
         for (String model : models) {
             PgClientCompat.submitLivingItem(resolvePureModelStack(model), ctx, player, pose, collector, light);
         }

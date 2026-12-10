@@ -95,7 +95,7 @@ public class V055GripReloadSprintTest {
             float t = anim.getClip("equip").animationLength() * i / 200.0f;
             assertHandsOnGrip(at("equip", t), List.of("right_arm"), "equip@" + t);
         }
-        // 換彈（2026-12 第四版）：右手掌心只沿槍身 +X 平移到握把右側外緣（產生器 reload_palm_clearance 依 geo 算出 2.15 px：
+        // 換彈（2026-12 第四版）：右手掌心只沿槍身 +X 平移到握把右側外緣（產生器 reload_palm_clearance 依 geo 算出 1.80 px（手臂截面 0.56）：
         // 手掌＋前臂零穿模再留 0.05 px），高度與前後位置不離開握把；絕不往左滑（零穿模本身由 V100 對 geo 方塊逐點驗證）
         Vector3f idleGrip = inGunSpace(at("idle", 0.0f), "right_arm");
         for (String clip : List.of("reload_tactical", "reload_empty")) {
@@ -112,7 +112,7 @@ public class V055GripReloadSprintTest {
     }
 
     /** Glock 換彈掌心沿槍身 +X 的外移量（px）＝產生器 RELOAD_PALM_OUTWARD["glock_17"]。 */
-    static final float GLOCK_RELOAD_PALM_OUTWARD = 2.15f;
+    static final float GLOCK_RELOAD_PALM_OUTWARD = 1.80f;   // 2026-12 手臂截面 0.72→0.56 後重算（舊 2.15）
 
     @Test
     void magazineTravelsAlongTheWellAxisWithPauseBeforeTheSlap() {

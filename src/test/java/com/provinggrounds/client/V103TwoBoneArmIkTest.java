@@ -53,8 +53,8 @@ class V103TwoBoneArmIkTest {
                     int px = slim ? 3 : 4;
                     for (var c : List.of(hand, fore, up)) {
                         assertEquals(px, c.boxW(), s + " 皮膚寬度");
-                        assertEquals(px * 0.72f, c.size().x, 1e-4f, s + " 截面寬");
-                        assertEquals(4 * 0.72f, c.size().y, 1e-4f, s + " 截面高");
+                        assertEquals(px * FirstPersonArmIk.CROSS_SECTION_SCALE, c.size().x, 1e-4f, s + " 截面寬");
+                        assertEquals(4 * FirstPersonArmIk.CROSS_SECTION_SCALE, c.size().y, 1e-4f, s + " 截面高");
                         assertEquals(side.equals("left") ? 32 : 40, c.texU(), s);
                         assertEquals(side.equals("left") ? 48 : 16, c.texV(), s);
                         assertEquals(side.equals("left") ? 48 : 40, c.sleeveU(), s);
@@ -152,7 +152,8 @@ class V103TwoBoneArmIkTest {
                 assertTrue(rest.elbow().y < rest.wrist().y && rest.elbow().y < rest.shoulder().y,
                     weapon + " " + arm + " 手肘不是最低點");
                 assertTrue(belowWristShoulderLine(rest) < -0.5f, weapon + " " + arm + " 靜止手肘沒有往下折");
-                assertEquals(FirstPersonArmIk.UPPER_ARM_LEN, rest.upperLen(), 1e-3f, weapon + " " + arm + " 靜止大臂長");
+                assertEquals(FirstPersonArmIk.UPPER_ARM_LEN * FirstPersonArmIk.SHOULDER_REACH, rest.upperLen(), 1e-2f,
+                    weapon + " " + arm + " 靜止大臂長（肩窩外移後的等比拉長）");
             }
             Vector3f restRot = idle.get("weapon_anchor").rotationDeg;
             int tilted = 0;
@@ -167,7 +168,7 @@ class V103TwoBoneArmIkTest {
                     var sol = BedrockGeoRenderer.armIkSolve(g, "right_arm", poses).solution();
                     assertTrue(sol.elbowBendDeg() < 150f, at + " 手肘反折 " + sol.elbowBendDeg());
                     // 大臂明顯伸縮時（姿勢超出真人可及距離）手肘一定在畫面下緣外，玩家看不到大臂長度變化
-                    if (Math.abs(sol.upperLen() / FirstPersonArmIk.UPPER_ARM_LEN - 1f) > 0.25f) {
+                    if (Math.abs(sol.upperLen() / (FirstPersonArmIk.UPPER_ARM_LEN * FirstPersonArmIk.SHOULDER_REACH) - 1f) > 0.25f) {
                         Vector3f e = sol.elbow();
                         assertTrue(e.z > -0.5f || e.y / -e.z < -TAN_HALF_VFOV, at + " 大臂伸縮時手肘在畫面內 " + e);
                     }

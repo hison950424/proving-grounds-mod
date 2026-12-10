@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 2026-12 瞄具準心微縮去毛邊＋高倍鏡開鏡薄鏡框＋動態視差殘影（Scope Shadow）＋外景模糊。
+ * 2026-12 瞄具準心微縮去毛邊＋高倍鏡開鏡薄鏡框＋外景模糊（動態視差殘影已於 2026-12 移除，見 V104）。
  */
 class V096ScopeRimShadowTest {
 
@@ -24,46 +24,6 @@ class V096ScopeRimShadowTest {
 
     private static JsonObject json(Path p) throws Exception {
         return JsonParser.parseString(Files.readString(p)).getAsJsonObject();
-    }
-
-    @Test
-    void shadowFadesWithin150msAfterMotionStops() {
-        ScopeShadow s = new ScopeShadow();
-        for (int i = 0; i < 30; i++) s.update(1 / 144f, 400f, 0f, 0f, 0f);   // 快速向右甩
-        float peak = s.offset();
-        assertTrue(peak > 0.9f, "甩槍時月牙要明顯：" + peak);
-        assertTrue(s.x() < 0f, "向右甩 → 月牙在左緣（來向）");
-        float t = 0f;
-        while (t < ScopeShadow.SETTLE_MS / 1000f) {
-            s.update(1 / 144f, 0f, 0f, 0f, 0f);
-            t += 1 / 144f;
-        }
-        assertTrue(s.offset() < peak * 0.05f, "停穩 150 ms 內要消退到 5% 以下：" + s.offset());
-    }
-
-    @Test
-    void shadowDirectionsAndDeadzone() {
-        ScopeShadow s = new ScopeShadow();
-        for (int i = 0; i < 40; i++) s.update(0.01f, 5f, 3f, 0.1f, 0f);   // 手抖、慢走：不出現
-        assertEquals(0f, s.offset(), 1e-3f);
-        for (int i = 0; i < 40; i++) s.update(0.01f, 0f, 200f, 0f, 0f);   // 往下看 → 上緣
-        assertTrue(s.y() < -0.5f);
-        s.reset();
-        for (int i = 0; i < 40; i++) s.update(0.01f, 0f, 0f, 2.6f, 0f);   // 向右橫移 → 左緣
-        assertTrue(s.x() < -0.5f);
-        s.reset();
-        s.kickAdsEntry();
-        assertTrue(s.y() > 0.5f, "剛開鏡：下緣月牙");
-        for (int i = 0; i < 15; i++) s.update(0.01f, 0f, 0f, 0f, 0f);
-        assertTrue(s.offset() < 0.05f, "剛開鏡的殘影 150 ms 內消退");
-    }
-
-    @Test
-    void strengthGrowsWithMagnification() {
-        assertEquals(0f, ScopeShadow.strengthFor(0.9), 1e-6f, "1 倍瞄具沒有殘影");
-        float s2 = ScopeShadow.strengthFor(0.68), s4 = ScopeShadow.strengthFor(0.42);
-        float s6 = ScopeShadow.strengthFor(0.32), s8 = ScopeShadow.strengthFor(0.24);
-        assertTrue(s2 > 0.4f && s2 < s4 && s4 < s6 && s6 < s8 && s8 <= 1.0f);
     }
 
     @Test

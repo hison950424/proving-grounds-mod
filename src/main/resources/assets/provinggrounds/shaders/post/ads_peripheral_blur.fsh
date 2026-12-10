@@ -2,7 +2,7 @@
 #extension GL_ARB_separate_shader_objects : require
 
 // 高倍鏡開鏡周邊徑向模糊＋微幅暗角（Proving Grounds）
-// 鏡框視窗（畫面中心、半徑＝短邊 × WindowFrac）內 mask＝0，輸出與原畫面逐像素相同（100% 清晰）；
+// 鏡框視窗（畫面正中心、半徑＝畫面高度 × WindowFrac，寬螢幕／超寬螢幕都是正圓）內 mask＝0，輸出與原畫面逐像素相同（100% 清晰）；
 // 視窗外經羽化帶漸進到全模糊。可分離高斯：第一趟水平、第二趟垂直（第二趟順便疊暗角）。
 
 uniform sampler2D InSampler;
@@ -14,7 +14,7 @@ layout(std140) uniform SamplerInfo {
 
 layout(std140) uniform AdsBlurConfig {
     vec4 BlurParams;   // xy＝模糊方向，z＝最大半徑（像素），w＝強度 0..1
-    vec4 ShapeParams;  // x＝暗角強度，y＝視窗半徑／短邊，z＝羽化寬度／短邊，w＝>0.5 時套暗角
+    vec4 ShapeParams;  // x＝暗角強度，y＝視窗半徑／畫面高，z＝羽化寬度／畫面高，w＝>0.5 時套暗角
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -24,9 +24,10 @@ layout(location = 0) out vec4 fragColor;
 void main() {
     vec2 px = (texCoord - 0.5) * OutSize;
     float dist = length(px);
-    float shortSide = min(OutSize.x, OutSize.y);
-    float win = ShapeParams.y * shortSide;
-    float feather = max(1.0, ShapeParams.z * shortSide);
+    // 一律以畫面高度為基準（與 3D 薄鏡框一樣：垂直 FOV 固定，鏡框半徑＝畫面半高的固定比例）
+    float screenH = OutSize.y;
+    float win = ShapeParams.y * screenH;
+    float feather = max(1.0, ShapeParams.z * screenH);
     float mask = smoothstep(win, win + feather, dist);
 
     vec4 center = texture(InSampler, texCoord);

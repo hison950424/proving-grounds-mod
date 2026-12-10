@@ -2399,12 +2399,18 @@ def main() -> None:
 # ---------------------------------------------------------------------------
 ARM_WRIST_Z = 2.0            # 手腕關節（手臂局部 px）：手掌 z -2..2、小臂從這裡開始
 ARM_FOREARM_LEN = 6.0        # 手腕 → 手肘
-ARM_UPPER_LEN = 8.0          # 手肘 → 肩膀
-ARM_JOINT_OVERLAP = 1.44     # 關節兩側互相延伸（＝截面半高 4px×0.72／2），彎折時外側楔形縫被蓋住
+ARM_UPPER_LEN = 8.0          # 手肘 → 肩膀（大臂方塊原長；實際長度由 IK 伸縮到肩窩錨點）
+# 手臂截面縮放（2026-12 第二版：0.72 → 0.56，約縮 22%）：Steve 4px／Alex 3px 皮膚寬 × 本值；與 Java FirstPersonArmIk.CROSS_SECTION_SCALE 一致。
+# 長度不縮：小臂再短，M416 左手手肘就會被拉進畫面下緣（投影 y≈-0.69，畫面邊緣 -0.71）。
+ARM_CROSS_SECTION = 0.56
+ARM_JOINT_OVERLAP = round(4.0 * ARM_CROSS_SECTION / 2, 4)  # 關節兩側互相延伸（＝截面半高），彎折時外側楔形縫被蓋住
 ARM_HAND_INFLATE = 0.03      # 手掌、大臂比小臂略粗一點點，重疊段不 Z-fighting
 ARM_UPPER_INFLATE = 0.04
-# 腰射靜止時從手肘往肩窩的方向（右手；左手 X 取負）：往後、往上、往外——手肘是整條手臂最低點，自然向下外折
-ARM_SHOULDER_DIR = (0.30, 0.35, 0.89)
+# 腰射靜止時從手肘往肩窩的方向（右手；左手 X 取負）：往外、往後（+Z＝鏡頭後方）、微微往上——手肘仍是整條手臂最低點，自然向下外折。
+# 2026-12 第二版：舊方向 (0.30, 0.35, 0.89)＋一個大臂長讓 M416 左肩停在鏡頭前 4.3 px、畫面左下緣正下方，大臂貼著鏡頭佔滿左下角；
+# 現在肩窩往外、往後推到鏡頭平面附近或後方（ARM_SHOULDER_REACH 倍大臂長），大臂一出手肘就斜離畫面。
+ARM_SHOULDER_DIR = (0.50, 0.15, 0.85)
+ARM_SHOULDER_REACH = 1.7     # 肩窩離手肘幾個大臂長（靜止時大臂被 IK 等比拉長，看不到的部分吸收）；與 Java SHOULDER_REACH 一致
 
 
 def _arm_point(rest, z: float):
@@ -2413,12 +2419,12 @@ def _arm_point(rest, z: float):
 
 
 def shoulder_anchor(arm_rest, side: float) -> list[float]:
-    """肩窩錨點（root＝相機空間 px）：腰射靜止握姿的手肘往 ARM_SHOULDER_DIR 走一個大臂長。
+    """肩窩錨點（root＝相機空間 px）：腰射靜止握姿的手肘往 ARM_SHOULDER_DIR 走 ARM_SHOULDER_REACH 個大臂長。
     這樣靜止時 IK 解出的小臂與原握姿完全相同，換彈側翻／開鏡／後座時肩膀固定、只由手肘折角吸收。"""
     elbow = _arm_point(arm_rest, ARM_WRIST_Z + ARM_FOREARM_LEN)
     d = [ARM_SHOULDER_DIR[0] * side, ARM_SHOULDER_DIR[1], ARM_SHOULDER_DIR[2]]
     n = math.sqrt(sum(v * v for v in d))
-    return [round(elbow[i] + d[i] / n * ARM_UPPER_LEN, 4) for i in range(3)]
+    return [round(elbow[i] + d[i] / n * ARM_UPPER_LEN * ARM_SHOULDER_REACH, 4) for i in range(3)]
 
 
 def arm_shoulder_locators(right_rest, left_rest) -> dict:
@@ -2434,7 +2440,7 @@ def _arm_cube(role: str, z0: float, z1: float, row0: float, row1: float, uv, sle
         "inflate": inflate,
         "uv": uv,
         "arm_role": role,
-        "cross_section_scale": 0.72,
+        "cross_section_scale": ARM_CROSS_SECTION,
         "sleeve_uv": sleeve_uv,
         "skin_rows": [round(row0, 4), round(row1, 4)],
         "end_caps": caps,
@@ -2798,8 +2804,8 @@ GLOCK_LEFT_REST = ([1.24, -6.46, -13.52], [18.0, -26.0, -6.0])
 RELOAD_FOREARM_REL_ROT = (4.0, 0.0, 0.0)   # 換彈握姿：前臂相對槍身的角度（俯角 4°＝手肘端微微往下，其餘與槍身平行）
 RELOAD_PALM_CLEAR_MARGIN = 0.05            # 手掌內側面與握把右側面之間留的間隙（px）
 RELOAD_PALM_OUTWARD = {}                   # 武器 id -> 掌心沿槍身 +X 外移量（px），export 時由 geo 算出
-RELOAD_ARM_W = 4.0 * 0.72                  # 手臂截面（Steve 最寬 4px × 0.72），與 BedrockGeoModel.adaptArmCubeForSkin 一致
-RELOAD_ARM_H = 4.0 * 0.72
+RELOAD_ARM_W = 4.0 * ARM_CROSS_SECTION     # 手臂截面（Steve 最寬 4px × ARM_CROSS_SECTION），與 BedrockGeoModel.adaptArmCubeForSkin 一致
+RELOAD_ARM_H = 4.0 * ARM_CROSS_SECTION
 # 換彈軌道烘焙密度：右手掛在槍身外側 2 px，槍身急轉（空倉重拍前翻轉）時 60fps 線性內插會讓掌心偏離握把約 0.03 px，提高到 120fps
 RELOAD_BAKE_FPS = 120
 # 側翻時握把會被轉到槍身左下方：整把槍在畫面上往右補位，讓右手掌（握把）最多只比腰射握位往左 RELOAD_HAND_X_SLACK px，
@@ -2895,12 +2901,13 @@ def _geo_gun_cubes(geo):
 
 
 def reload_arm_samples():
-    """手掌（z -2..2）＋前臂（z 2..10）的取樣點（手臂局部 px）。"""
+    """手掌（z -2..手腕）＋小臂（手腕..手肘）的取樣點（手臂局部 px）。"""
+    z_end = ARM_WRIST_Z + ARM_FOREARM_LEN
     pts = []
     for i in range(9):
         for j in range(9):
             for k in range(25):
-                pts.append([-RELOAD_ARM_W / 2 + RELOAD_ARM_W * i / 8, -RELOAD_ARM_H / 2 + RELOAD_ARM_H * j / 8, -2.0 + 12.0 * k / 24])
+                pts.append([-RELOAD_ARM_W / 2 + RELOAD_ARM_W * i / 8, -RELOAD_ARM_H / 2 + RELOAD_ARM_H * j / 8, -2.0 + (z_end + 2.0) * k / 24])
     return pts
 
 

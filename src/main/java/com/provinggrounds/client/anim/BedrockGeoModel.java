@@ -232,7 +232,7 @@ public final class BedrockGeoModel {
             }
         }
         String armRole = co.has("arm_role") ? co.get("arm_role").getAsString() : null;
-        float crossScale = co.has("cross_section_scale") ? co.get("cross_section_scale").getAsFloat() : 0.72f;
+        float crossScale = co.has("cross_section_scale") ? co.get("cross_section_scale").getAsFloat() : FirstPersonArmIk.CROSS_SECTION_SCALE;
         int[] sleeveUv = null;
         if (co.has("sleeve_uv") && co.get("sleeve_uv").isJsonArray()) {
             JsonArray sa = co.getAsJsonArray("sleeve_uv");
@@ -259,7 +259,7 @@ public final class BedrockGeoModel {
      */
     public static AdaptedArmCube adaptArmCubeForSkin(Cube cube, boolean slim) {
         int pxW = slim ? 3 : 4;
-        float cross = cube.crossSectionScale() > 0.05f ? cube.crossSectionScale() : 0.72f;
+        float cross = cube.crossSectionScale() > 0.05f ? cube.crossSectionScale() : FirstPersonArmIk.CROSS_SECTION_SCALE;
         float w = pxW * cross;
         float h = 4.0f * cross;
         String role = cube.armRole() == null ? "" : cube.armRole();
