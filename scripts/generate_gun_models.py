@@ -2784,6 +2784,39 @@ GLOCK_WEAPON_REST = ([2.20, -4.40, -16.12], [0.40, 0.42, 0.0])
 GLOCK_RIGHT_REST = ([2.50, -6.12, -13.10], [12.0, 8.0, 0.0])
 GLOCK_LEFT_REST = ([1.24, -6.46, -13.52], [18.0, -26.0, -6.0])
 
+# 換彈期間右手改握握把左側外緣（槍身局部 -X 平移）：手掌方塊（Steve 4px×0.72）右緣不超過槍身右側面，
+# 不穿模到右側滑套／拋殼窗，也不擋握把底端彈匣井。數值由 V100 測試用 geo＋動畫逐點驗證（新槍要重算）。
+GLOCK_RELOAD_GRIP_SHIFT_X = -1.40
+LG_RELOAD_GRIP_SHIFT_X = -1.30
+# 甩匣瞬間左手順勢下沉的落點（畫面下緣外，模擬伸向腰際彈匣袋）與下沉時間
+GLOCK_RELOAD_POCKET = [2.40, -18.50, -11.50]
+LG_RELOAD_POCKET = [-3.20, -19.50, -10.00]
+RELOAD_LEFT_DROP_SEC = 0.12
+RELOAD_GRIP_ENTER_FRAC = 0.12     # 側翻角到 12% 就已換到左側握位（烘焙內插也不露出右側）
+RELOAD_GRIP_RELEASE_FRAC = 0.65   # 回正段前 65% 持住左側握位
+
+
+def follow_weapon_shifted(arm_rest, weapon_rest, weapon_now, dx: float):
+    """follow_weapon，再把手在槍身局部座標沿 X 平移 dx（負＝往槍身左側）。"""
+    m = mat_mul(mat_mul(mat_mul(pose_matrix(*weapon_now), pose_matrix([dx, 0.0, 0.0], [0.0, 0.0, 0.0])),
+                        rigid_inverse(pose_matrix(*weapon_rest))), pose_matrix(*arm_rest))
+    return pose_from_matrix(m)
+
+
+def reload_grip_weight(t: float, enter_end: float, ret_start: float, length: float, tilt_frac: float = 1.0) -> float:
+    """換彈握位權重：側翻角走到 RELOAD_GRIP_ENTER_FRAC 時就已滑到左側握位（跟著實際側翻角、無過衝），整段持住；
+    槍身回正到幾乎直立後（回正段後 35%）才滑回腰射握位。tilt_frac＝目前側翻角／換彈側翻角。"""
+    release = ret_start + (length - ret_start) * RELOAD_GRIP_RELEASE_FRAC
+    if t <= 0.0:
+        return 0.0
+    if t < enter_end:
+        return min(1.0, max(0.0, tilt_frac) / RELOAD_GRIP_ENTER_FRAC)
+    if t <= release:
+        return 1.0
+    if t >= length:
+        return 0.0
+    return 1.0 - smooth01((t - release) / (length - release))
+
 
 def ease(kind: str, u: float) -> float:
     if kind == "out":      # 快起慢收（阻力）
@@ -2866,7 +2899,7 @@ def mag_local_point(d, lateral, local):
 
 
 def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, loop=False,
-               mag_lat_at=None) -> dict:
+               mag_lat_at=None, right_shift_at=None) -> dict:
     """weapon_at(t) -> (pos, rot)；left_at 省略時左手也剛性跟隨。slide_at／mag_at 回傳位移量；
     mag_lat_at(t) -> (側向位移 px, 側傾角°)，給插匣側緣對正用。"""
     bones = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
@@ -2879,7 +2912,8 @@ def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=Non
         weapon = weapon_at(t)
         poses = {
             "weapon_anchor": weapon,
-            "right_arm": follow_weapon(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon),
+            "right_arm": (follow_weapon_shifted(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon, right_shift_at(t))
+                          if right_shift_at else follow_weapon(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon)),
             "left_arm": left_at(t, weapon) if left_at else follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon),
         }
         for name, (pos, rot) in poses.items():
@@ -3056,22 +3090,18 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     def slide_hand_above(weapon):
         return gun_point(weapon, [SLIDE_PALM[0] - 0.4, SLIDE_PALM[1] + 1.9, SLIDE_PALM[2] + SLIDE_LOCKED_PX + 0.5])
 
-    pocket = [2.80, -14.00, -11.50]         # 取新彈匣：往槍的右下方收，不橫越鏡頭前的槍身
-    detach = 0.10
-    away = 0.40 if empty else 0.30
+    # 甩匣瞬間左手鬆開、順勢下沉到畫面下緣外（腰際彈匣袋），插匣時才帶新彈匣從下方切入；彈匣井與甩匣軌跡全程露空
+    pocket = GLOCK_RELOAD_POCKET
+    away = eject + RELOAD_LEFT_DROP_SEC
     hold_end = seated + 0.06
-    rest_left = GLOCK_LEFT_REST[0]
     working_rot = [50.0, 38.0, 0.0]         # 前臂由右下方進入，不橫越槍身左側
 
     def left_at(t, weapon):
-        if t <= detach:
-            u = ease("inout", t / detach)
-            held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
-            pos = lerp3(held, [held[0] + 0.5, held[1] - 2.4, held[2] + 0.4], u)
+        if t <= eject:
+            pos = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
         elif t <= away:
-            start_weapon = weapon_at(detach)
-            held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, start_weapon)[0]
-            pos = lerp3([held[0] + 0.5, held[1] - 2.4, held[2] + 0.4], pocket, ease("inout", (t - detach) / (away - detach)))
+            held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon_at(eject))[0]
+            pos = lerp3(held, pocket, ease("out", (t - eject) / (away - eject)))
         elif t <= feed:
             pos = pocket
         elif t <= aligned:
@@ -3106,7 +3136,7 @@ def build_glock17_reload_clip(empty: bool) -> dict:
                 pos = lerp3(below, follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0], ease("out", (t - 1.00) / (back - 1.00)))
             else:
                 pos = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
-        rot_keys = [(0.0, GLOCK_LEFT_REST[1], ""), (away, working_rot, "inout")]
+        rot_keys = [(0.0, GLOCK_LEFT_REST[1], ""), (eject, GLOCK_LEFT_REST[1], "lin"), (away, working_rot, "inout")]
         if empty:
             rot_keys += [(hold_end, working_rot, "lin"), (1.46, RACK_HAND_ROT, "inout"),
                          (1.74, RACK_HAND_ROT, "lin"), (length, GLOCK_LEFT_REST[1], "inout")]
@@ -3114,14 +3144,17 @@ def build_glock17_reload_clip(empty: bool) -> dict:
             rot_keys += [(0.92, working_rot, "lin"), (1.14, GLOCK_LEFT_REST[1], "inout")]
         return pos, track(rot_keys, t)
 
-    marks = [(detach, 0, ""), (away, 0, ""), (hold_end, 0, "")]
+    marks = [(eject, 0, ""), (away, 0, ""), (hold_end, 0, "")]
     if empty:
         marks += [(1.38, 0, ""), (GLOCK_SLAP_WIND, 0, ""), (GLOCK_SLAP_HIT, 0, ""), (1.74, 0, "")]
     times = bake_times(length, FPS, weapon_keys, mag_keys, lat_keys, wind_keys, slide_keys if empty else [], marks,
                        impact_marks(impacts))
+    ret_start = weapon_keys[-2][0]
     return baked_clip(length, times, weapon_at, left_at,
                       slide_at=(lambda t: track(slide_keys, t)) if empty else None,
-                      mag_at=lambda t: track(mag_keys, t), mag_lat_at=lambda t: track(lat_keys, t))
+                      mag_at=lambda t: track(mag_keys, t), mag_lat_at=lambda t: track(lat_keys, t),
+                      right_shift_at=lambda t: GLOCK_RELOAD_GRIP_SHIFT_X * reload_grip_weight(
+                          t, raise_end, ret_start, length, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
 
 
 def build_glock17_unload_clip(rack: bool) -> dict:
@@ -3690,7 +3723,7 @@ class LongGunRig:
 
 
 def lg_baked_clip(rig: LongGunRig, length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, ch_at=None,
-                  loop=False) -> dict:
+                  loop=False, right_shift_at=None) -> dict:
     bones = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
     if slide_at:
         bones["slide"] = {"position": {}}
@@ -3701,7 +3734,9 @@ def lg_baked_clip(rig: LongGunRig, length, times, weapon_at, left_at=None, slide
     for t in times:
         key = str(float(t))
         weapon = weapon_at(t)
-        poses = {"weapon_anchor": weapon, "right_arm": rig.right_at(weapon),
+        right = (follow_weapon_shifted(rig.right_rest, rig.weapon_rest, weapon, right_shift_at(t))
+                 if right_shift_at else rig.right_at(weapon))
+        poses = {"weapon_anchor": weapon, "right_arm": right,
                  "left_arm": left_at(t, weapon) if left_at else rig.left_held(weapon)}
         for name, (pos, rot) in poses.items():
             bones[name]["position"][key] = kf(pos, "linear")
@@ -3945,15 +3980,20 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
     hold_end = seated + 0.06
     back_home = s(0.84) if not empty else None
 
+    drop_end = release + RELOAD_LEFT_DROP_SEC
+
     def left_at(t, weapon):
         held = rig.left_held(weapon)[0]
         if t <= release:
             pos = held                                   # 左手穩住護木，右手按釋放鈕甩匣
-        elif t <= feed:
+        elif t <= drop_end:
+            # 甩匣同一瞬間左手鬆開、順勢下沉撤出畫面下緣（伸向腰際彈匣袋），彈匣井與甩匣軌跡全程露空
             src = rig.left_held(weapon_at(release))[0]
-            pos = lerp3(src, LG_POCKET, ease("inout", min(1.0, (t - release) / max(0.05, feed - 0.06 - release))))
+            pos = lerp3(src, LG_RELOAD_POCKET, ease("out", (t - release) / (drop_end - release)))
+        elif t <= feed:
+            pos = LG_RELOAD_POCKET
         elif t <= approach:
-            pos = lerp3(LG_POCKET, mag_hand(t, weapon), ease("out", (t - feed) / (approach - feed)))
+            pos = lerp3(LG_RELOAD_POCKET, mag_hand(t, weapon), ease("out", (t - feed) / (approach - feed)))
         elif t <= hold_end:
             pos = mag_hand(t, weapon)
         elif not empty:
@@ -3966,7 +4006,7 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
             pos = catch_hand(weapon, 0.9 * ease("out", (t - slam) / 0.10))                   # 拍完彈開
         else:
             pos = lerp3(catch_hand(weapon, 0.9), held, ease("inout", min(1.0, (t - slam - 0.10) / (L - 0.08 - slam - 0.10))))
-        rot_keys = [(0.0, rig.left_rest[1], ""), (release, rig.left_rest[1], "lin"), (feed, LG_MAG_HAND_ROT, "inout")]
+        rot_keys = [(0.0, rig.left_rest[1], ""), (release, rig.left_rest[1], "lin"), (drop_end, LG_MAG_HAND_ROT, "inout")]
         if empty:
             rot_keys += [(hold_end, LG_MAG_HAND_ROT, "lin"), (slam - 0.10, LG_BOLT_HAND_ROT, "inout"),
                          (slam + 0.10, LG_BOLT_HAND_ROT, "lin"), (L - 0.08, rig.left_rest[1], "inout")]
@@ -3974,13 +4014,16 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
             rot_keys += [(hold_end, LG_MAG_HAND_ROT, "lin"), (back_home, rig.left_rest[1], "inout")]
         return pos, track(rot_keys, t)
 
-    marks = [(release, 0, ""), (approach, 0, ""), (contact, 0, ""), (dwell, 0, ""), (hold_end, 0, "")]
+    marks = [(release, 0, ""), (drop_end, 0, ""), (approach, 0, ""), (contact, 0, ""), (dwell, 0, ""), (hold_end, 0, "")]
     if empty:
         marks += [(slam - 0.10, 0, ""), (slam + 0.10, 0, "")]
     times = bake_times(L, FPS, weapon_keys, [(k[0], 0, "") for k in mag_keys], slide_keys if empty else [], marks,
                        impact_marks(impacts))
+    ret_start = weapon_keys[-2][0]
     return lg_baked_clip(rig, L, times, weapon_at, left_at,
-                         slide_at=(lambda t: track(slide_keys, t)) if empty else None, mag_at=mp_at)
+                         slide_at=(lambda t: track(slide_keys, t)) if empty else None, mag_at=mp_at,
+                         right_shift_at=lambda t: LG_RELOAD_GRIP_SHIFT_X * reload_grip_weight(
+                             t, raise_end, ret_start, L, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
 
 
 # 與 gun/ReloadTimeline 的進度比例一致

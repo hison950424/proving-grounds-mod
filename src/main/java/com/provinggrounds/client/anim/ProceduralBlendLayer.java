@@ -433,6 +433,30 @@ public final class ProceduralBlendLayer {
         return out;
     }
 
+    /**
+     * 同上，但右手的握姿取「目前軌道本身在這個時間點」相對槍身的握姿（clipNow＝currentState 在 currentTime 的取樣）。
+     * 換彈軌道的右手會改握握把左側外緣（產生器 *_RELOAD_GRIP_SHIFT_X），所以不能一律用 idle 握姿；
+     * 混成期間一樣以目前槍身為準重算，雙手不脫開。clipNow 缺骨骼時退回 idle 握姿。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> lockHandsToWeapon(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses,
+            Map<String, BedrockKeyframeAnimator.BonePose> idleRest, String clipName,
+            Map<String, BedrockKeyframeAnimator.BonePose> clipNow) {
+        Map<String, BedrockKeyframeAnimator.BonePose> out = lockHandsToWeapon(poses, idleRest, clipName);
+        if (clipNow == null || BOTH_HANDS_LOCKED.contains(clipName) || !RIGHT_HAND_LOCKED.contains(clipName)) return out;
+        BedrockKeyframeAnimator.BonePose weapon = poses.get("weapon_anchor");
+        BedrockKeyframeAnimator.BonePose clipWeapon = clipNow.get("weapon_anchor");
+        BedrockKeyframeAnimator.BonePose clipRight = clipNow.get("right_arm");
+        if (weapon == null || clipWeapon == null || clipRight == null) return out;
+        Matrix4f delta = computeBoneDeltaMatrix(clipWeapon.position, clipWeapon.rotationDeg,
+            weapon.position, weapon.rotationDeg);
+        BedrockKeyframeAnimator.BonePose arm = clipRight.copy();
+        transformArmBone(arm, delta);
+        Map<String, BedrockKeyframeAnimator.BonePose> res = new LinkedHashMap<>(out);
+        res.put("right_arm", arm);
+        return res;
+    }
+
     /** 左手離護木靜止握位多遠（px）以內才吸附到前握把；換彈時左手去抓彈匣就不吸附，回到護木時再平順接上。 */
     public static final float SUPPORT_RETARGET_RANGE_PX = 1.5f;
 

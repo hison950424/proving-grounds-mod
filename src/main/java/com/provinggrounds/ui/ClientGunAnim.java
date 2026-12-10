@@ -1146,8 +1146,10 @@ public final class ClientGunAnim {
 
         // 握持鎖定：手跟著槍走（含軌道混成期間）
         Map<String, BedrockKeyframeAnimator.BonePose> idleRest = animPlayer.evaluateClip("idle", 0.0f);
+        // 換彈軌道的右手握姿（握把左側外緣）取自軌道本身，混成期間仍以目前槍身為準
         keyPoses = ProceduralBlendLayer.lockHandsToWeapon(keyPoses, idleRest,
-            previewing ? previewClip.name() : animPlayer.currentState());
+            previewing ? previewClip.name() : animPlayer.currentState(),
+            previewing ? keyPoses : animPlayer.evaluateClip(animPlayer.currentState(), animPlayer.currentTimeSec()));
         // 動態副手握把錨點：裝垂直／斜握把時左手從護木移到握把（support_<握把 id> 軌道是相對腰射槍身的握姿）
         String gripId = GunDataHelper.getAttachment(stack, AttachmentSlot.GRIP);
         if (gripId != null && !gripId.isBlank() && animPlayer.hasClip("support_" + gripId)) {
