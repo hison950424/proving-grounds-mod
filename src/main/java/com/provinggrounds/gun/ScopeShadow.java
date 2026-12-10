@@ -1,0 +1,113 @@
+package com.provinggrounds.gun;
+
+/**
+ * 高倍鏡動態視差黑色殘影（Eye-Box Scope Shadow）的純邏輯（不碰 net.minecraft.client，方便單元測試）。
+ * <p>
+ * 模擬前物鏡與後目鏡光軸還沒對齊：剛開鏡到位、快速甩滑鼠、開鏡快速橫移時，鏡框內緣出現羽化的黑色月牙；
+ * 動作停穩後在 {@link #SETTLE_MS} 毫秒內平滑消退，恢復完整清晰的圓形鏡內視野。
+ * <ul>
+ *   <li>方向：殘影出現在「動作的來向」那一側（向右甩、向右橫移 → 左緣變暗；往下看 → 上緣變暗），像目鏡慢半拍跟上。</li>
+ *   <li>大小：{@link #offset()} 是鏡內清晰圓相對鏡框的位移（以鏡框半徑為 1），0＝沒有殘影、1＝最大月牙。</li>
+ *   <li>強度：倍率越高越明顯（{@link #strengthFor}：2 倍約 0.53、8 倍 1.0）。</li>
+ * </ul>
+ * 跟隨用非對稱一階追隨：出現快（{@link #ATTACK_TAU_MS}）、消退 {@link #RELEASE_TAU_MS}（150 ms 後剩不到 5%）。
+ * 螢幕座標：x 向右、y 向下。
+ */
+public final class ScopeShadow {
+
+    /** 停穩後殘影要在這段時間內消退（毫秒）。 */
+    public static final float SETTLE_MS = 150.0f;
+    /** 出現的時間常數（毫秒）。 */
+    public static final float ATTACK_TAU_MS = 28.0f;
+    /** 消退的時間常數（毫秒）：exp(-150/48) ≈ 4.4%。 */
+    public static final float RELEASE_TAU_MS = 48.0f;
+    /** 視角角速度達到這個值（度／秒）時殘影最大。 */
+    public static final float FULL_ANGULAR_DEG_PER_SEC = 140.0f;
+    /** 低於這個角速度（度／秒）視為穩住（忽略微小手抖與後座下壓）。 */
+    public static final float ANGULAR_DEADZONE_DEG_PER_SEC = 12.0f;
+    /** 橫移速度達到這個值（格／秒）時殘影最大（開鏡走路約 1.3 格／秒）。 */
+    public static final float FULL_STRAFE_BLOCKS_PER_SEC = 2.6f;
+    /** 低於這個移動速度（格／秒）不產生殘影。 */
+    public static final float STRAFE_DEADZONE = 0.25f;
+    /** 剛開鏡到位的初始殘影大小（月牙出現在下緣，鏡子從下方舉上來）。 */
+    public static final float ADS_ENTRY_KICK = 0.8f;
+    /** 單幀最多前進的時間（秒），掉幀時不會一次跳太多。 */
+    private static final float MAX_DT = 0.05f;
+
+    private float x;
+    private float y;
+
+    /** 歸零（收鏡、換槍、沒裝高倍鏡）。 */
+    public void reset() {
+        x = 0.0f;
+        y = 0.0f;
+    }
+
+    /** 剛開鏡到位：鏡子從下方舉到眼前，下緣先出現月牙再消退。 */
+    public void kickAdsEntry() {
+        x = 0.0f;
+        y = Math.max(y, ADS_ENTRY_KICK);
+    }
+
+    /**
+     * 每個渲染幀呼叫一次。
+     *
+     * @param dtSec           距上一幀秒數
+     * @param yawRateDeg      視角水平角速度（度／秒，向右轉為正）
+     * @param pitchRateDeg    視角垂直角速度（度／秒，往下看為正）
+     * @param strafeRight     朝視角右方的移動速度（格／秒）
+     * @param moveUp          垂直移動速度（格／秒，往上為正）
+     */
+    public void update(float dtSec, float yawRateDeg, float pitchRateDeg, float strafeRight, float moveUp) {
+        float dt = Math.max(0.0f, Math.min(MAX_DT, dtSec));
+        float tx = -(dead(yawRateDeg, ANGULAR_DEADZONE_DEG_PER_SEC) / FULL_ANGULAR_DEG_PER_SEC)
+            - (dead(strafeRight, STRAFE_DEADZONE) / FULL_STRAFE_BLOCKS_PER_SEC);
+        float ty = -(dead(pitchRateDeg, ANGULAR_DEADZONE_DEG_PER_SEC) / FULL_ANGULAR_DEG_PER_SEC)
+            + (dead(moveUp, STRAFE_DEADZONE) / FULL_STRAFE_BLOCKS_PER_SEC);
+        float tl = (float) Math.hypot(tx, ty);
+        if (tl > 1.0f) {
+            tx /= tl;
+            ty /= tl;
+            tl = 1.0f;
+        }
+        float cur = (float) Math.hypot(x, y);
+        float tau = tl > cur ? ATTACK_TAU_MS : RELEASE_TAU_MS;
+        float k = 1.0f - (float) Math.exp(-(dt * 1000.0f) / tau);
+        x += (tx - x) * k;
+        y += (ty - y) * k;
+        if (Math.abs(x) < 1.0e-4f) x = 0.0f;
+        if (Math.abs(y) < 1.0e-4f) y = 0.0f;
+    }
+
+    /** 月牙大小 0..1（清晰圓相對鏡框的位移，以鏡框半徑為 1）。 */
+    public float offset() {
+        return Math.min(1.0f, (float) Math.hypot(x, y));
+    }
+
+    /** 月牙所在那一側的螢幕角度（弧度，x 向右、y 向下；0＝右緣）。 */
+    public float angleRad() {
+        return (float) Math.atan2(y, x);
+    }
+
+    public float x() {
+        return x;
+    }
+
+    public float y() {
+        return y;
+    }
+
+    /** 依瞄具 FOV 倍率決定強度：2 倍（0.68）約 0.53、4 倍 0.81、6 倍 0.91、8 倍（0.24）1.0；1 倍瞄具 0。 */
+    public static float strengthFor(double adsFovMultiplier) {
+        if (!AdsOpticTier.isHighPower(adsFovMultiplier)) return 0.0f;
+        double t = (AdsOpticTier.HIGH_POWER_FOV_THRESHOLD - adsFovMultiplier) / (AdsOpticTier.HIGH_POWER_FOV_THRESHOLD - 0.24);
+        t = Math.max(0.0, Math.min(1.0, t));
+        return (float) (0.45 + 0.55 * t);
+    }
+
+    private static float dead(float v, float zone) {
+        float a = Math.abs(v);
+        if (a <= zone) return 0.0f;
+        return Math.copySign(a - zone, v);
+    }
+}

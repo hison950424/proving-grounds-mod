@@ -442,10 +442,29 @@ def hollow(name: str, group: str, frm, to, tile: str, bore):
     ]
 
 
-def holo_reticle(prefix: str, group: str, cx: float, cy: float, z: float, r: float = 0.5, w: float = 0.06, d: float = 0.08,
+RETICLE_DEPTH = 0.01   # 自發光分劃薄片深度（2026-12 去毛邊：原 0.06～0.08，斜看會露出側面像外溢的粗邊）
+
+
+def chevron_reticle(prefix: str, cy: float, z: float, arm: float, w: float, ang: float = 45.0):
+    """乾淨斜接的 V 形（^）箭頭：兩臂上緣都通過頂點 (8, cy)、內端剛好停在頂點不外凸，
+    頂點下方的三角缺口用一塊轉 45° 的小方塊補滿（上頂點＝箭頭尖，兩上邊與兩臂上緣共線），不會長出尖刺毛邊。"""
+    z0, z1 = z - RETICLE_DEPTH * 0.5, z + RETICLE_DEPTH * 0.5
+    k = w / math.sqrt(2.0)
+    return [
+        box(f"{prefix}_l", "optic", [8.0 - arm, cy - w, z0], [8.0, cy, z1], "laser", ("z", ang), [8.0, cy, z], emissive=True),
+        box(f"{prefix}_r", "optic", [8.0, cy - w, z0], [8.0 + arm, cy, z1], "laser", ("z", -ang), [8.0, cy, z], emissive=True),
+        box(f"{prefix}_tip", "optic", [8.0 - w * 0.5, cy - k - w * 0.5, z0], [8.0 + w * 0.5, cy - k + w * 0.5, z1], "laser",
+            ("z", 45), [8.0, cy - k, z], emissive=True),
+    ]
+
+
+def holo_reticle(prefix: str, group: str, cx: float, cy: float, z: float, r: float = 0.5, w: float = 0.06, d: float = RETICLE_DEPTH,
                  c: float = 0.07):
-    """全息瞄準鏡：八邊形細外環＋中心點，全部自發光。"""
-    s = 2.0 * r * math.tan(math.radians(22.5))  # 八邊形邊長
+    """全息瞄準鏡：八邊形細外環＋中心點，全部自發光。
+    2026-12 去毛邊：每段取「外緣邊長」，相鄰兩段外角剛好接在八邊形頂點、不再凸出尖刺也不留缺口
+    （原本取中線邊長，轉角外緣多出 w/2·tan22.5 的尖角、內角留縫）；多出的內角藏在鄰段線條裡。
+    深度改成極薄片 RETICLE_DEPTH，稍微斜看也不會露出側面變粗。"""
+    s = 2.0 * (r + w * 0.5) * math.tan(math.radians(22.5))  # 八邊形外緣邊長
     h = s * 0.5
     z0, z1 = z - d * 0.5, z + d * 0.5
     e = [
@@ -980,6 +999,7 @@ def compute_long_gun_sockets(specs: list[dict], display: dict) -> dict:
         "ads_eye_offset": long_gun_iron_eye_offset(specs, fp_scale),
         "optic_eye_offsets": long_gun_optic_eye_offsets(specs, fp_scale),
         "optic_viewmodel_fov": long_gun_optic_viewmodel_fovs(specs, fp_scale),
+        "optic_rim": long_gun_optic_rim_fracs(specs, fp_scale),
         "main_hand_grip": {"preset": "PISTOL_GRIP", "pos": [grip[0], round(guard_bottom_y - 0.0501, 4), grip[2]], "rot": [0.0, 0.0, 6.0]},
         "off_hand_hold": {"preset": "RIFLE_HANDGUARD", "pos": local(pts["support"]), "rot": [8.0, 16.0, 20.0]},
         "grip_hand_anchor": long_gun_grip_hand_anchors(specs, local),
@@ -1486,7 +1506,8 @@ def build_red_dot():
         box("windage_slot", "turret", [9.48, 6.79, 6.06], [9.50, 6.87, 6.54], "poly"),
         *ocyl("elev_screw", "turret", "y", [7.05, 0, 10.2], 0.28, y0, y0 + 0.10, "serr"),
         # 無鏡片玻璃：護罩內完全通透，只懸浮一顆自發光紅點（視窗正中央）
-        box("red_dot_center", "optic", [7.96, cy - 0.04, 6.05], [8.04, cy + 0.04, 6.13], "laser", emissive=True),
+        # 2026-12 準心微縮：0.08 → 0.045（1080p 約 5 px），遠距離不遮目標；薄片深度
+        box("red_dot_center", "optic", [7.9775, cy - 0.0225, 6.085], [8.0225, cy + 0.0225, 6.095], "laser", emissive=True),
     ]
     return e
 
@@ -1513,7 +1534,7 @@ def build_compm4():
         box("elev_turret", "turret", [7.45, 10.73, 7.2], [8.55, 11.5, 8.6], "chamber"),
         box("wind_turret", "turret", [9.63, 8.55, 7.2], [10.3, 9.65, 8.6], "chamber"),
         box("battery_cap", "turret", [5.7, 8.6, 7.4], [6.37, 9.6, 8.4], "redmark"),
-        box("red_dot_center", "optic", [7.95, 9.05, 7.95], [8.05, 9.15, 8.05], "laser", emissive=True),
+        box("red_dot_center", "optic", [7.97, 9.07, 7.995], [8.03, 9.13, 8.005], "laser", emissive=True),  # 2026-12 微縮 0.10 → 0.06
     ]
     return e
 
@@ -1564,12 +1585,14 @@ def build_holo():
         *ocyl("elev_knob", "turret", "x", [0, 8.25, 8.0], 0.36, x1 + t, x1 + t + 0.22, "serr"),
         *ocyl("wind_knob", "turret", "x", [0, 7.25, 9.0], 0.36, x1 + t, x1 + t + 0.22, "serr"),
         # 全息準心：細圓環（8 段）＋中心點，外加十字四段刻度（跨在圓環外）
-        # 2026-12 準心極細化：圓環線寬 0.06 → 0.03、中心點 0.14 → 0.07、十字刻度 0.06 → 0.03
-        *holo_reticle("holo", "optic", 8.0, cy, 7.0, r=0.55, w=0.03, c=0.035),
-        box("reticle_n", "optic", [7.985, cy + 0.62, 6.97], [8.015, cy + 0.84, 7.03], "laser", emissive=True),
-        box("reticle_s", "optic", [7.985, cy - 0.84, 6.97], [8.015, cy - 0.62, 7.03], "laser", emissive=True),
-        box("reticle_w", "optic", [7.16, cy - 0.015, 6.97], [7.38, cy + 0.015, 7.03], "laser", emissive=True),
-        box("reticle_e", "optic", [8.62, cy - 0.015, 6.97], [8.84, cy + 0.015, 7.03], "laser", emissive=True),
+        # 2026-12 準心微縮：外圓環半徑 0.55 → 0.42（-24%）、線寬 0.03 → 0.018、中心點 0.07 → 0.044、
+        # 十字刻度 0.03 → 0.018 寬並跟著圓環內收（0.62～0.84 → 0.47～0.64）；全部薄片深度防側面外溢
+        *holo_reticle("holo", "optic", 8.0, cy, 7.0, r=0.42, w=0.018, c=0.022),
+        *[box(f"reticle_{tag}", "optic", f, t, "laser", emissive=True) for tag, f, t in (
+            ("n", [7.991, cy + 0.47, 6.995], [8.009, cy + 0.64, 7.005]),
+            ("s", [7.991, cy - 0.64, 6.995], [8.009, cy - 0.47, 7.005]),
+            ("w", [7.36, cy - 0.009, 6.995], [7.53, cy + 0.009, 7.005]),
+            ("e", [8.47, cy - 0.009, 6.995], [8.64, cy + 0.009, 7.005]))],
     ]
     return e
 
@@ -1629,7 +1652,8 @@ def build_scope_2x():
           for k, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1)))],
         *octube("eye_tube", "housing", 8.0, cy, 9.75, 11.4, 1.38, 1.18, "barrel"),
         *octube("eye_ring", "housing", 8.0, cy, 11.4, 12.3, 1.52, 1.20, "serr"),
-        *holo_reticle("holo", "optic", 8.0, cy, 7.6, r=0.42),
+        # 2026-12 削細：線寬 0.06 → 0.016、中心點 0.14 → 0.044（原本 1080p 粗到約 14／32 px）
+        *holo_reticle("holo", "optic", 8.0, cy, 7.6, r=0.42, w=0.016, c=0.022),
     ]
     return e
 
@@ -1668,31 +1692,33 @@ def build_scope_4x():
         *octube("eye_bell", "housing", 8.0, cy, 11.7, 12.8, 1.50, 1.20, "receiver"),
         *octube("eye_rubber", "housing", 8.0, cy, 12.8, 13.1, 1.45, 1.22, "poly"),
         box("eye_lug", "housing", [9.45, cy - 0.25, 11.85], [9.75, cy + 0.30, 12.5], "receiver"),
-        # ACOG 紅色自發光 V 形刻度（兩片 ±45° 斜條）＋下方測距刻度
-        box("chevron_l", "optic", [7.80, cy - 0.05, 7.96], [8.02, cy + 0.01, 8.04], "laser", ("z", 45), [8.0, cy, 8.0], emissive=True),
-        box("chevron_r", "optic", [7.98, cy - 0.05, 7.96], [8.20, cy + 0.01, 8.04], "laser", ("z", -45), [8.0, cy, 8.0], emissive=True),
-        box("stadia_post", "optic", [7.98, cy - 0.70, 7.97], [8.02, cy - 0.15, 8.03], "laser", emissive=True),
-        box("stadia_1", "optic", [7.90, cy - 0.35, 7.97], [8.10, cy - 0.32, 8.03], "laser", emissive=True),
-        box("stadia_2", "optic", [7.92, cy - 0.53, 7.97], [8.08, cy - 0.50, 8.03], "laser", emissive=True),
+        # ACOG 紅色自發光 V 形刻度＋下方測距刻度。2026-12 削細去毛邊：臂寬 0.06 → 0.018 且乾淨斜接
+        # （原本兩臂各越過頂點 0.02、上緣高出 0.01，頂點冒出尖刺），立柱 0.04 → 0.014、刻度線 0.03 → 0.012
+        *chevron_reticle("chevron", cy, 8.0, 0.20, 0.018),
+        box("stadia_post", "optic", [7.993, cy - 0.70, 7.995], [8.007, cy - 0.16, 8.005], "laser", emissive=True),
+        box("stadia_1", "optic", [7.91, cy - 0.346, 7.995], [8.09, cy - 0.334, 8.005], "laser", emissive=True),
+        box("stadia_2", "optic", [7.93, cy - 0.526, 7.995], [8.07, cy - 0.514, 8.005], "laser", emissive=True),
     ]
     return e
 
 
 def _cross_reticle(cy: float, z: float, reach: float, gap: float = 0.10, ticks=(0.35, 0.60)):
     """細十字分劃（四段細線、中央留空）＋中心紅點＋線上刻度，全部自發光。"""
-    zl, zh = z - 0.03, z + 0.03
+    # 2026-12 削細：線寬 0.03 → 0.012、中心點 0.08 → 0.03、刻度 0.024 → 0.010；全部同一薄片深度（中心點原本較厚，斜看露側面）
+    zl, zh = z - RETICLE_DEPTH * 0.5, z + RETICLE_DEPTH * 0.5
+    hw = 0.006
     e = [
-        box("ret_h_l", "optic", [8.0 - reach, cy - 0.015, zl], [8.0 - gap, cy + 0.015, zh], "laser", emissive=True),
-        box("ret_h_r", "optic", [8.0 + gap, cy - 0.015, zl], [8.0 + reach, cy + 0.015, zh], "laser", emissive=True),
-        box("ret_v_t", "optic", [7.985, cy + gap, zl], [8.015, cy + reach, zh], "laser", emissive=True),
-        box("ret_v_b", "optic", [7.985, cy - reach, zl], [8.015, cy - gap, zh], "laser", emissive=True),
-        box("ret_center", "optic", [7.96, cy - 0.04, z - 0.04], [8.04, cy + 0.04, z + 0.04], "laser", emissive=True),
+        box("ret_h_l", "optic", [8.0 - reach, cy - hw, zl], [8.0 - gap, cy + hw, zh], "laser", emissive=True),
+        box("ret_h_r", "optic", [8.0 + gap, cy - hw, zl], [8.0 + reach, cy + hw, zh], "laser", emissive=True),
+        box("ret_v_t", "optic", [8.0 - hw, cy + gap, zl], [8.0 + hw, cy + reach, zh], "laser", emissive=True),
+        box("ret_v_b", "optic", [8.0 - hw, cy - reach, zl], [8.0 + hw, cy - gap, zh], "laser", emissive=True),
+        box("ret_center", "optic", [7.985, cy - 0.015, zl], [8.015, cy + 0.015, zh], "laser", emissive=True),
     ]
     for k, d in enumerate(ticks):
         for s, tag in ((-1, "l"), (1, "r")):
-            e.append(box(f"ret_tick_{tag}{k}", "optic", [8.0 + s * d - 0.012, cy - 0.06, zl], [8.0 + s * d + 0.012, cy + 0.06, zh],
+            e.append(box(f"ret_tick_{tag}{k}", "optic", [8.0 + s * d - 0.005, cy - 0.05, zl], [8.0 + s * d + 0.005, cy + 0.05, zh],
                          "laser", emissive=True))
-        e.append(box(f"ret_tick_b{k}", "optic", [7.94, cy - d - 0.012, zl], [8.06, cy - d + 0.012, zh], "laser", emissive=True))
+        e.append(box(f"ret_tick_b{k}", "optic", [7.95, cy - d - 0.005, zl], [8.05, cy - d + 0.005, zh], "laser", emissive=True))
     return e
 
 
@@ -1780,12 +1806,13 @@ def build_scope_8x():
         *octube("eye_bell", "housing", 8.0, cy, 12.7, 14.9, 1.32, 0.95, "receiver"),
         *octube("eye_ring", "housing", 8.0, cy, 14.9, 15.5, 1.40, 0.95, "serr"),
         # PM II 密位十字：四段細線（中央留空）＋十字上的密位點，全部自發光
-        box("mil_h_l", "optic", [7.22, cy - 0.015, 8.07], [7.90, cy + 0.015, 8.13], "laser", emissive=True),
-        box("mil_h_r", "optic", [8.10, cy - 0.015, 8.07], [8.78, cy + 0.015, 8.13], "laser", emissive=True),
-        box("mil_v_t", "optic", [7.985, cy + 0.10, 8.07], [8.015, cy + 0.78, 8.13], "laser", emissive=True),
-        box("mil_v_b", "optic", [7.985, cy - 0.78, 8.07], [8.015, cy - 0.10, 8.13], "laser", emissive=True),
-        box("mil_center", "optic", [7.975, cy - 0.025, 8.06], [8.025, cy + 0.025, 8.14], "laser", emissive=True),
-        *[box(f"mil_dot_{k}", "optic", [x - 0.035, cy - 0.035, 8.06], [x + 0.035, cy + 0.035, 8.14], "laser", emissive=True)
+        # 2026-12 削細：線寬 0.03 → 0.012、中心點 0.05 → 0.028、密位點 0.07 → 0.032，全部同一薄片深度
+        box("mil_h_l", "optic", [7.22, cy - 0.006, 8.095], [7.90, cy + 0.006, 8.105], "laser", emissive=True),
+        box("mil_h_r", "optic", [8.10, cy - 0.006, 8.095], [8.78, cy + 0.006, 8.105], "laser", emissive=True),
+        box("mil_v_t", "optic", [7.994, cy + 0.10, 8.095], [8.006, cy + 0.78, 8.105], "laser", emissive=True),
+        box("mil_v_b", "optic", [7.994, cy - 0.78, 8.095], [8.006, cy - 0.10, 8.105], "laser", emissive=True),
+        box("mil_center", "optic", [7.986, cy - 0.014, 8.095], [8.014, cy + 0.014, 8.105], "laser", emissive=True),
+        *[box(f"mil_dot_{k}", "optic", [x - 0.016, cy - 0.016, 8.095], [x + 0.016, cy + 0.016, 8.105], "laser", emissive=True)
           for k, x in enumerate((7.55, 7.75, 8.25, 8.45))],
     ]
     return e
@@ -2025,7 +2052,7 @@ def build_mounted_glock_attachments() -> dict[str, list[dict]]:
             box("mnt_rd_button_up", "scope", [7.07, 10.50, 9.95], [7.15, 10.64, 10.40], "poly"),
             box("mnt_rd_windage", "scope", [8.85, 10.50, 9.30], [8.93, 10.66, 9.62], "serr"),
             # 無鏡片玻璃：只留懸浮自發光紅點（薄片，不遮視野）
-            box("mnt_rd_dot", "scope", [7.965, 11.265, 9.71], [8.035, 11.335, 9.79], "laser", emissive=True),
+            box("mnt_rd_dot", "scope", [7.979, 11.279, 9.745], [8.021, 11.321, 9.755], "laser", emissive=True),  # 2026-12 微縮 0.07 → 0.042
             box("mnt_rd_emitter", "scope", [7.78, 10.58, 10.48], [8.22, 10.70, 10.95], "laser"),
             ], GLOCK_RMR_RISER),
         ],
@@ -2234,6 +2261,10 @@ def write_items_dispatch() -> None:
     }}
     (ITEMS_DIR / "glock_17.json").write_text(json.dumps(dispatch_item, indent=2) + "\n", encoding="utf-8")
     for wid in LONG_GUNS:
+        for aid in HIGH_POWER_OPTICS:
+            rim_name = f"pg_mounted_{wid}_{aid}_ads"
+            (ITEMS_DIR / f"{rim_name}.json").write_text(json.dumps(
+                {"model": {"type": "minecraft:model", "model": f"provinggrounds:item/{rim_name}"}}, indent=2) + "\n", encoding="utf-8")
         for mnt_name in build_mounted_long_gun_attachments(wid, WEAPONS[wid][1]):
             (ITEMS_DIR / f"{mnt_name}.json").write_text(
                 json.dumps({"model": {"type": "minecraft:model", "model": f"provinggrounds:item/{mnt_name}"}}, indent=2) + "\n",
@@ -2348,6 +2379,11 @@ def main() -> None:
         for mnt_name, mnt_specs in build_mounted_long_gun_attachments(wid, raw_specs).items():
             export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", model_name, disp, write_bb=False, tex_size=512)
             print(f"Exported mount  {mnt_name:30s} -> {len(mnt_specs)} elements")
+        # 高倍鏡開鏡到位專用薄框變體（只有第一人稱用，見 long_gun_optic_rims）
+        for aid, (rim_specs, t_in, t_out) in long_gun_optic_rims(raw_specs, disp["firstperson_righthand"]["scale"][0]).items():
+            rim_name = f"pg_mounted_{wid}_{aid}_ads"
+            export_model_bundle(rim_name, [rim_name], rim_specs, b"", model_name, disp, write_bb=False, tex_size=512)
+            print(f"Exported ADS rim {rim_name:30s} -> inner tan {t_in:.4f} / outer {t_out:.4f}")
 
     write_items_dispatch()
     calibrate_weapon_sockets_from_geometry()
@@ -3342,24 +3378,99 @@ def _hull_origin_distance(pts) -> float:
 
 
 def optic_viewmodel_fov(aid: str, clear_tan: float) -> float:
-    """開鏡到位時第一人稱槍身模型的 FOV 倍率（相對 70°）：讓瞄具視窗半徑剛好是畫面半高的目標比例。"""
-    target = ADS_WINDOW_TARGET_SCOPE if aid in HIGH_POWER_OPTICS else ADS_WINDOW_TARGET_1X
+    """開鏡到位時第一人稱槍身模型的 FOV 倍率（相對 70°）：讓瞄具視窗半徑剛好是畫面半高的目標比例。
+    高倍鏡傳入的是開鏡薄鏡框的外緣（ADS_RIM_OUTER_TARGET），1 倍瞄具是通透視窗最窄處。"""
+    target = ADS_RIM_OUTER_TARGET if aid in HIGH_POWER_OPTICS else ADS_WINDOW_TARGET_1X
     fov = 2.0 * math.degrees(math.atan(clear_tan / target))
     return round(max(0.05, min(1.0, fov / 70.0)), 4)
+
+
+# ── 高倍鏡開鏡薄鏡框（2026-12 自然眼距＋薄鏡框＋外景模糊）────────────────────────────
+# 開鏡到位（進度 ≥ AdsOpticTier.BEZEL_SWAP_PROGRESS）時第一人稱改畫 pg_mounted_<槍>_<鏡>_ads：
+# 只剩目鏡端一圈 16 邊形薄框＋自發光分劃，不畫長鏡筒（原本鏡筒內壁從目鏡一路縮到最窄處＝黑色隧道）。
+# 框內緣半徑取「槍身（準星座／導軌）不會露進框內」的最大值，所以框內 100% 是清晰外景；框外直接是外景＋槍身（後處理模糊）。
+ADS_RIM_OUTER_TARGET = 0.70   # 薄框外緣半徑／畫面半高（＝AdsOpticTier.RIM_OUTER_FRAC；模糊清晰區 WINDOW_RADIUS_FRAC＝短邊 0.36 剛好在框外）
+ADS_RIM_RATIO = 1.08          # 外緣／內緣（銳利薄邊：1080p 約 25 px）
+ADS_RIM_BODY_MARGIN = 1.06    # 框內緣比槍身最近遮擋再小 6%
+ADS_RIM_DEPTH = 0.12          # 薄框前後厚度（掛載後槍身 BB 單位）
+
+
+def ring16(name: str, group: str, cx: float, cy: float, z0: float, z1: float, r_in: float, r_out: float, tile: str):
+    """16 邊形薄環（沿 z 軸）：內切半徑 r_in、外側 r_out。每段取外緣邊長（外角剛好接在頂點、不凸出毛邊也不留缺口，多出的內角藏在鄰段裡），
+    方向角 k×22.5°，用水平／直立長條配 0、±22.5、±45 度旋轉拼出（MC 模型只允許這幾種角度）。"""
+    w = r_out - r_in
+    rm = (r_in + r_out) * 0.5
+    half_len = r_out * math.tan(math.radians(11.25))   # 外緣邊長的一半
+    out = []
+    for k in range(16):
+        phi = k * 22.5                         # 這一段的法線方向（度）
+        mx = cx + rm * math.cos(math.radians(phi))
+        my = cy + rm * math.sin(math.radians(phi))
+        pm = phi % 180.0
+        if pm in (0.0, 22.5, 45.0, 135.0, 157.5):
+            # 直立長條（長軸 90°）轉 β＝法線角 → 長軸＝切線方向
+            beta = pm if pm <= 45.0 else pm - 180.0
+            frm, to = [mx - w * 0.5, my - half_len, z0], [mx + w * 0.5, my + half_len, z1]
+            ang = beta
+        else:
+            # 水平長條（長軸 0°）轉 α＝法線角＋90°
+            alpha = (pm + 90.0) % 180.0
+            alpha = alpha if alpha <= 45.0 else alpha - 180.0
+            frm, to = [mx - half_len, my - w * 0.5, z0], [mx + half_len, my + w * 0.5, z1]
+            ang = alpha
+        rot = ("z", ang) if ang else None
+        out.append(box(f"{name}_{k}", group, frm, to, tile, rot, [round(mx, 4), round(my, 4), (z0 + z1) * 0.5] if ang else None))
+    return out
+
+
+def long_gun_optic_rims(specs: list[dict], fp_scale: float) -> dict:
+    """每個高倍鏡的開鏡薄框變體：{aid: (零件清單, 內緣 tan, 外緣 tan)}；tan 是從眼睛看出去的半徑。"""
+    eyes = long_gun_optic_eye_offsets(specs, fp_scale)
+    mounts = build_mounted_long_gun_attachments("_", specs)
+    body = [s for s in specs if s["name"] not in M416_SIGHT_PARTS] + m416_sights_folded()
+    out = {}
+    for aid in HIGH_POWER_OPTICS:
+        optic = mounts[f"pg_mounted___{aid}"]
+        eye = eyes[aid]
+        wx, wy, wz = eye[0], -0.224 + eye[1], -1.1575 + eye[2]
+        body_clear = ads_clear_tan(body, fp_scale, eye)
+        t_in = body_clear / ADS_RIM_BODY_MARGIN
+        t_out = t_in * ADS_RIM_RATIO
+        z_rear = max(max(sp["from"][2], sp["to"][2]) for sp in optic)
+        cam_z = abs((z_rear - 8.0) / 16.0 * fp_scale + wz)
+        to_bb = 16.0 / fp_scale
+        cx = 8.0 - wx * to_bb                  # 光軸（畫面中心）在槍身 BB 座標
+        cy = 8.0 - wy * to_bb
+        r_in = t_in * cam_z * to_bb
+        r_out = t_out * cam_z * to_bb
+        rim = ring16(f"mnt_{aid}_ads_rim", f"mnt_{aid}", round(cx, 4), round(cy, 4),
+                     round(z_rear - ADS_RIM_DEPTH, 4), round(z_rear, 4), r_in, r_out, "chamber")
+        reticle = [sp for sp in optic if sp.get("emissive")]
+        got = ads_clear_tan(rim, fp_scale, eye)
+        assert abs(got - t_in) < t_in * 0.08, f"{aid}: 薄框內緣投影 {got:.4f} 應為 {t_in:.4f}"
+        out[aid] = (rim + reticle, t_in, t_out)
+    return out
 
 
 def long_gun_optic_viewmodel_fovs(specs: list[dict], fp_scale: float) -> dict:
     eyes = long_gun_optic_eye_offsets(specs, fp_scale)
     mounts = build_mounted_long_gun_attachments("_", specs)
     body = [s for s in specs if s["name"] not in M416_SIGHT_PARTS] + m416_sights_folded()
+    rims = long_gun_optic_rims(specs, fp_scale)
     out = {}
     for aid, *_ in LONG_GUN_OPTICS:
         optic = mounts[f"pg_mounted___{aid}"]
         clear = ads_clear_tan(optic, fp_scale, eyes[aid])
         body_clear = ads_clear_tan(body, fp_scale, eyes[aid])
         assert body_clear >= clear * ADS_BODY_MARGIN,             f"{aid}: 槍身遮到瞄具視窗下緣（槍身 {body_clear:.4f} < 視窗 {clear:.4f} × {ADS_BODY_MARGIN}），加高 LG_OPTIC_RISER"
-        out[aid] = optic_viewmodel_fov(aid, clear)
+        out[aid] = optic_viewmodel_fov(aid, rims[aid][2] if aid in rims else clear)
     return out
+
+
+def long_gun_optic_rim_fracs(specs: list[dict], fp_scale: float) -> dict:
+    """sockets.optic_rim：{aid: [內緣, 外緣]}＝開鏡到位時薄框半徑／畫面半高（客戶端視差殘影與模糊範圍對齊用）。"""
+    rims = long_gun_optic_rims(specs, fp_scale)
+    return {aid: [round(ADS_RIM_OUTER_TARGET / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGET] for aid in rims}
 
 
 def iron_poi_drop(post_cam_z: float) -> float:

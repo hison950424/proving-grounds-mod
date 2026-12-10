@@ -7,8 +7,12 @@ package com.provinggrounds.gun;
  *   <li>高倍鏡（2 倍以上，FOV 倍率 &lt;= 0.75；2x＝0.68、4x、8x）：縮放＋開鏡到位後鏡框圓環以外徑向模糊＋微幅暗角。</li>
  * </ul>
  * 模糊用後處理 {@code provinggrounds:ads_blur_1..3}（三段強度，開鏡最後 15% 進度逐段淡入），
- * 清晰區半徑為畫面短邊的 0.40（2026-12 自然眼距：倍鏡視窗與整圈鏡框外緣都在清晰區內）；
+ * 清晰區半徑為畫面短邊的 0.36，剛好在開鏡薄鏡框外緣（半高 0.70＝短邊 0.35）外側，所以「框內清晰、框外模糊」；
  * HUD 不再疊加圓環或十字分劃，準心只在瞄具模型本體上（去除雙準心重疊）。
+ * <p>
+ * 2026-12 薄鏡框：高倍鏡開鏡進度 ≥ {@link #BEZEL_SWAP_PROGRESS} 時第一人稱改畫 {@code pg_mounted_<槍>_<鏡>_ads}
+ * （產生器 long_gun_optic_rims：只剩目鏡端一圈 16 邊形薄框＋自發光分劃，不畫長鏡筒隧道），
+ * 框內緣／外緣半徑＝畫面半高 {@link #RIM_INNER_FRAC}／{@link #RIM_OUTER_FRAC}（與武器 JSON sockets.optic_rim 一致）。
  */
 public final class AdsOpticTier {
 
@@ -21,7 +25,15 @@ public final class AdsOpticTier {
     /** 後處理段數（對應 ads_blur_1..N.json）。 */
     public static final int BLUR_LEVELS = 3;
     /** 周邊模糊清晰區半徑／畫面短邊（與 post_effect/ads_blur_*.json 的 ShapeParams.y 一致）。 */
-    public static final float WINDOW_RADIUS_FRAC = 0.40f;
+    public static final float WINDOW_RADIUS_FRAC = 0.36f;
+    /** 開鏡薄鏡框外緣半徑／畫面半高（＝產生器 ADS_RIM_OUTER_TARGET）。 */
+    public static final float RIM_OUTER_FRAC = 0.70f;
+    /** 開鏡薄鏡框內緣半徑／畫面半高（外緣 ÷ ADS_RIM_RATIO 1.08）。 */
+    public static final float RIM_INNER_FRAC = 0.6481f;
+    /** 開鏡進度到這裡才把整支倍鏡換成薄框變體（周邊模糊此時已到第 3 段，換模型不顯眼）。 */
+    public static final float BEZEL_SWAP_PROGRESS = 0.95f;
+    /** 有開鏡薄框變體的瞄具（長槍高倍鏡；手槍 RMR、1 倍紅點與全息沒有）。 */
+    private static final java.util.Set<String> RIM_OPTICS = java.util.Set.of("scope_2x", "scope_4x", "scope_6x", "scope_8x");
 
     private AdsOpticTier() {}
 
@@ -40,6 +52,21 @@ public final class AdsOpticTier {
         if (!blurEnabled || !isHighPower(adsFovMultiplier) || adsProgress <= BLUR_START_PROGRESS) return 0;
         float t = Math.min(1.0f, (adsProgress - BLUR_START_PROGRESS) / (1.0f - BLUR_START_PROGRESS));
         return Math.max(1, Math.min(BLUR_LEVELS, (int) Math.ceil(t * BLUR_LEVELS - 1.0e-4)));
+    }
+
+    /** 這個瞄具裝在這把槍上有沒有開鏡薄框變體（手槍外框 Glock 沒有長槍掛載模型）。 */
+    public static boolean hasAdsRim(String weaponId, String scopeId) {
+        return weaponId != null && scopeId != null && !"glock_17".equals(weaponId) && RIM_OPTICS.contains(scopeId);
+    }
+
+    /** 開鏡進度是否已到薄框變體（只對 {@link #hasAdsRim} 的瞄具有意義）。 */
+    public static boolean rimActive(float adsProgress) {
+        return adsProgress >= BEZEL_SWAP_PROGRESS;
+    }
+
+    /** 薄框變體的掛載模型名稱（{@code pg_mounted_<槍>_<鏡>_ads}）。 */
+    public static String rimModel(String mountedModel) {
+        return mountedModel + "_ads";
     }
 
     /** 段數對應的後處理資源路徑（命名空間 provinggrounds），0 段回傳 null。 */

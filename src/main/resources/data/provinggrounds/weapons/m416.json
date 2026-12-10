@@ -158,10 +158,28 @@
     "optic_viewmodel_fov": {
       "compm4": 0.6675,
       "holo": 0.465,
-      "scope_2x": 0.2544,
-      "scope_4x": 0.2604,
-      "scope_6x": 0.1746,
-      "scope_8x": 0.1541
+      "scope_2x": 0.2693,
+      "scope_4x": 0.2667,
+      "scope_6x": 0.2425,
+      "scope_8x": 0.2215
+    },
+    "optic_rim": {
+      "scope_2x": [
+        0.6481,
+        0.7
+      ],
+      "scope_4x": [
+        0.6481,
+        0.7
+      ],
+      "scope_6x": [
+        0.6481,
+        0.7
+      ],
+      "scope_8x": [
+        0.6481,
+        0.7
+      ]
     }
   },
   "animation_profile": {

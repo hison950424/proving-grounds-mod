@@ -1382,6 +1382,11 @@ public final class ClientGunAnim {
             if (AttachmentModelIndex.followsMagazineBone(slot) != magazineGroup) continue;
             String aid = GunDataHelper.getAttachment(gunStack, slot);
             String model = AttachmentModelIndex.mountedModel(weaponId, aid);
+            // 高倍鏡開鏡到位：整支倍鏡換成只剩目鏡薄框＋分劃的開鏡變體（不畫長鏡筒隧道，框外直接是外景）
+            if (model != null && slot == AttachmentSlot.SCOPE && com.provinggrounds.gun.AdsOpticTier.hasAdsRim(weaponId, aid)
+                && com.provinggrounds.gun.AdsOpticTier.rimActive(ClientGunHudAndAds.adsProgress())) {
+                model = com.provinggrounds.gun.AdsOpticTier.rimModel(model);
+            }
             if (model != null) models.add(model);
         }
         if (models.isEmpty()) return;
