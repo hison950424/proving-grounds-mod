@@ -48,8 +48,8 @@
 - 實機問題（截圖）：開鏡到位只剩光禿 16 邊形圓環；黑色月牙跑到鏡框外、轉視角時一格一格跳。
 - 外殼：產生器 `carve_ads_bore` 把整支倍鏡的非發光零件逐一檢查，伸進「眼睛看出去半徑 < 框內緣」視錐的零件沿自己某一面往內削（挑削最少的面），削不乾淨（整塊都在框內的前段鏡筒／物鏡）才拿掉；
   調節塔、側旋鈕、ACOG 光纖條、目鏡外殼、底座原樣保留。`pg_mounted_m416_scope_{2x,4x,6x,8x}_ads`＝薄框＋削過的外殼＋分劃（產生器 assert 外殼不伸進框內）。
-- 殘影位置：`ClientGunAnim` 用含後座／晃動／彈道跟隨的相機空間槍身矩陣，把薄框中心（光軸上、眼前 `AdsOpticTier.rimReliefM` 公尺＝JSON `optic_rim` 第 3 值＝產生器 `LG_EYE_RELIEF_M`）投影給 `ClientGunHudAndAds.recordScopeRimPose`；
-  月牙貼圖本身是圓形遮罩，圓心與半徑對到本幀鏡框實際位置（偏離中心最多 0.35 半高，沒投影時退回中心）。畫面位移上限 `ScopeShadow.MAX_DISPLAY_OFFSET` 0.55。
+- 殘影位置（第二版，實機仍跑掉後改）：JSON `optic_rim` 每項 7 值＝[內緣, 外緣, 眼距, 薄框中心 BB x,y,z, 內緣半徑 BB]，客戶端 `gun/ScopeRimGeometry` 從 classpath 讀（不經網路、協定不變）；
+  `ClientGunAnim.submitMountedAttachmentOverlays` 畫薄框當下用完整 PoseStack（含原版走路起伏、後座、彈道跟隨）＋物品 display 變換把中心與內緣投影給 `ClientGunHudAndAds.recordScopeRimPose`；月牙貼圖是圓形遮罩，圓心半徑對到本幀鏡框（偏離中心上限 0.6 半高）。位移上限 `ScopeShadow.MAX_DISPLAY_OFFSET` 0.55。
 - 平滑：每個渲染幀用 `getViewYRot/XRot(partialTick)` 與插值位置差分算角速度與橫移（不再用 20Hz 的 `getDeltaMovement`），輸入先過 16 ms 連續阻尼（`RATE_SMOOTH_TAU_MS`），消退 τ 改 38 ms（150 ms 內仍 <5%）。
 - **若月牙圓心明顯偏離鏡框（整個圓歪一邊）**：代表槍身矩陣與產生器眼點座標有固定偏差，回報截圖即可調。
 ### 瞄具準心微縮＋高倍鏡薄鏡框／視差殘影／外景模糊（`V096`；未進遊戲看過）：細節見產生器 `long_gun_optic_rims`、`gun/ScopeShadow`、`ClientGunHudAndAds.renderScopeShadow` 註解與 git `d7d8b7c`。
