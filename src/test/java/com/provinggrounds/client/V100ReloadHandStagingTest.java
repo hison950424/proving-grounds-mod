@@ -57,7 +57,9 @@ class V100ReloadHandStagingTest {
 
     /** 換彈握姿：前臂相對槍身的俯角（產生器 RELOAD_FOREARM_REL_ROT）與掌心沿 +X 外移量（RELOAD_PALM_OUTWARD）。 */
     private static final float RELOAD_FOREARM_PITCH_DEG = 4.0f;
-    private static final Map<String, Float> PALM_OUTWARD = Map.of("glock_17", 1.80f, "m416", 1.95f);   // 手臂截面 0.56 後重算（舊 2.15／2.25）
+    private static final Map<String, Float> PALM_OUTWARD = Map.of("glock_17", 1.80f, "m416", 2.20f);   // M416 間隙 0.05→0.30 px（2026-12 第五版）
+    /** 掌心沿槍身 +Z 往後退（產生器 RELOAD_PALM_BACK）：M416 退到握把正側面，離開下機匣與彈匣井。 */
+    private static final Map<String, Float> PALM_BACK = Map.of("glock_17", 0.0f, "m416", 1.00f);
 
     @Test
     void rightHandIsBoundToGunLocalSpaceWhileTilted() {
@@ -71,7 +73,7 @@ class V100ReloadHandStagingTest {
                 "assets/provinggrounds/animations/" + weapon + ".animation.json");
             BedrockGeoModel geo = BedrockGeoModel.loadFromResources("assets/provinggrounds/geo/" + weapon + ".geo.json");
             List<float[]> cubes = gunCubes(geo);
-            float outward = PALM_OUTWARD.get(weapon);
+            float outward = PALM_OUTWARD.get(weapon), back = PALM_BACK.get(weapon);
             var idle = anim.evaluateClip("idle", 0f);
             Matrix4f restRel = relative(idle);
             Vector3f restPalm = palm(idle);
@@ -97,7 +99,9 @@ class V100ReloadHandStagingTest {
                     Vector3f d = rel.getTranslation(new Vector3f()).sub(restRel.getTranslation(new Vector3f()));
                     assertTrue(d.x > -0.02f && d.x < outward + 0.02f, at + " 掌心沒貼在握把外側面 dx=" + d.x);
                     assertEquals(0f, d.y, 0.03f, at + " 掌心上下離開握把");
-                    assertEquals(0f, d.z, 0.03f, at + " 掌心前後離開握把");
+                    // 前後：只往握把後方（槍托方向）退 0～back，與外移同一個權重
+                    assertTrue(d.z > -0.03f && d.z < back + 0.03f, at + " 掌心前後離開握把 dz=" + d.z);
+                    if (outward > 0f) assertEquals(d.x / outward * back, d.z, 0.04f, at + " 外移與後退不同步");
                     // 槍繞右手握把側翻：手掌仍在畫面右半邊、最多比腰射握位往左 1 px（含甩匣等衝擊）
                     Vector3f p = palm(poses);
                     assertTrue(p.x >= restPalm.x - 1.0f && p.x > 1.0f, at + " 右手掌往左橫移 " + (restPalm.x - p.x) + " px");
@@ -108,6 +112,7 @@ class V100ReloadHandStagingTest {
                         Vector3f up = rel.transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
                         assertTrue(Math.abs(up.x) < 0.02f, at + " 右手掌繞前臂軸扭轉 " + up.x);
                         assertEquals(outward, d.x, 0.02f, at + " 側翻時掌心沒貼到握把右側外緣");
+                        assertEquals(back, d.z, 0.03f, at + " 側翻時掌心沒退到握把正側面");
                         assertEquals(0, penetration(rel, cubes), at + " 右手掌／前臂穿進槍身");
                     }
                 }

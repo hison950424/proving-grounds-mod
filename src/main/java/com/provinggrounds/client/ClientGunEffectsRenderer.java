@@ -374,7 +374,10 @@ public final class ClientGunEffectsRenderer {
 
         Vec3 visualMuzzle;
         if (shooterEnt instanceof Player sp) {
-            visualMuzzle = ClientGunAnim.computeWorldSocket(sp, pkt.weaponId(), sockets.muzzlePos(), 1.0f, firstPersonLocal);
+            // 本人第一人稱：曳光起點＝這一幀實際畫出的 3D 槍口尖端（命中判定仍是伺服器沿準心線的射線）
+            visualMuzzle = firstPersonLocal
+                ? ClientGunAnim.computeWorldMuzzleTip(sp, pkt.weaponId(), sockets.muzzlePos())
+                : ClientGunAnim.computeWorldSocket(sp, pkt.weaponId(), sockets.muzzlePos(), 1.0f, false);
         } else if (shooterEnt instanceof LivingEntity le) {
             Vec3 eye = le.getEyePosition(1.0f);
             Vec3 look = le.getLookAngle().normalize();

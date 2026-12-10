@@ -20,6 +20,7 @@ import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.gun.EquipLock;
 import com.provinggrounds.gun.GaitPhase;
 import com.provinggrounds.gun.MuzzleLine;
+import com.provinggrounds.gun.MuzzleTipTracker;
 import com.provinggrounds.gun.GunDataHelper;
 import com.provinggrounds.gun.WeaponHandling;
 import com.provinggrounds.gun.ReloadTimeline;
@@ -1343,6 +1344,8 @@ public final class ClientGunAnim {
             }
             WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, new Matrix4f(sprayMat).mul(camGunRoot));
         }
+        // 這一幀 PoseStack 的起點（含原版視角晃動）：用來把畫出來的槍口矩陣換回 HUD 相機空間
+        Matrix4f eventBase = new Matrix4f(pose.last().pose());
         pose.pushPose();
         pose.mulPose(sprayMat);
         // 抬槍／切槍軌道還在播：開火與開鏡維持鎖定
@@ -1358,12 +1361,14 @@ public final class ClientGunAnim {
         if (geo.getBone("sights_up") != null) hiddenBones.add(opticMounted(stack) ? "sights_up" : "sights_folded");
         // 戰術換彈 L 型雙彈匣交接的備用彈匣：只有軌道給了它姿勢、且縮放為 1 時才畫（其他軌道、混合過渡中一律不畫）
         if (spareMagazineHidden(finalPoses)) hiddenBones.add(SPARE_MAGAZINE_BONE);
-        BedrockGeoRenderer.renderFirstPersonRig(
+        // 槍口火光畫在 muzzle_point 骨骼（3D 槍口尖端）上；沒有這根骨骼的槍退回武器 JSON 的掛點
+        WeaponDefinition.Vec3f flashAt = muzzleBoneSocket(geo, sockets.muzzlePos(), side);
+        BedrockGeoRenderer.RenderResult rendered = BedrockGeoRenderer.renderFirstPersonRig(
             geo, finalPoses, player, gunTex, pose, collector, handLight, side, hiddenBones,
             () -> {
                 if (!hideFlash) {
                     ClientGunEffectsRenderer.renderFirstPersonMuzzleFlashInHandPose(
-                        pose, collector, handLight, sockets.muzzlePos());
+                        pose, collector, handLight, flashAt);
                 }
                 submitMountedAttachmentOverlays(stack, weaponId, player, pose, collector, handLight, disp, false);
             },
@@ -1371,6 +1376,42 @@ public final class ClientGunAnim {
             () -> submitMountedAttachmentOverlays(stack, weaponId, player, pose, collector, handLight, disp, true)
         );
         pose.popPose();
+        // 每幀記下實際畫出的 3D 槍口尖端（含所有疊加層），本人曳光與世界空間槍口特效從這裡出發
+        if (geo.getBone("muzzle_point") != null && !previewing) {
+            MuzzleTipTracker.record(weaponId, eventBase, rendered.muzzleMatrix(), System.currentTimeMillis());
+        }
+    }
+
+    /** muzzle_point 骨骼的樞紐（槍身座標，公尺；左手持槍鏡像 X）＝3D 槍口尖端；沒有這根骨骼回傳 fallback。 */
+    public static WeaponDefinition.Vec3f muzzleBoneSocket(BedrockGeoModel geo, WeaponDefinition.Vec3f fallback, float side) {
+        BedrockGeoModel.Bone b = geo == null ? null : geo.getBone("muzzle_point");
+        if (b == null) return fallback;
+        Vector3f p = new Vector3f(b.pivot()).mul(1.0f / 16.0f);
+        return new WeaponDefinition.Vec3f(p.x * side, p.y, p.z);
+    }
+
+    /**
+     * 本人第一人稱的世界空間槍口尖端：取最近一幀實際畫出的 3D 槍口（MuzzleTipTracker），用這一幀的相機位置與朝向
+     * （渲染用的插值 partialTick，不是 tick 結束時的位置）換到世界座標；沒有記錄時退回舊的掛點推算。
+     */
+    public static Vec3 computeWorldMuzzleTip(Player player, @Nullable String weaponId, WeaponDefinition.Vec3f fallbackSocket) {
+        Vector3f tip = MuzzleTipTracker.latestTip(weaponId, System.currentTimeMillis());
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (tip == null || player != mc.player) {
+            return computeWorldSocket(player, weaponId, fallbackSocket, renderPartialTick, true);
+        }
+        net.minecraft.client.Camera cam = mc.gameRenderer.mainCamera();
+        Vec3 eye = cam.position();
+        org.joml.Vector3fc f = cam.forwardVector(), u = cam.upVector();
+        if (f.lengthSquared() < 1.0e-6f || u.lengthSquared() < 1.0e-6f) {
+            return computeWorldSocket(player, weaponId, fallbackSocket, renderPartialTick, true);
+        }
+        Vector3f r = new Vector3f(f).cross(u).normalize();
+        double[] w = MuzzleTipTracker.hudToWorld(
+            new double[]{eye.x, eye.y, eye.z}, new double[]{f.x(), f.y(), f.z()},
+            new double[]{u.x(), u.y(), u.z()}, new double[]{r.x, r.y, r.z},
+            tip, WeaponTransformHelper.currentHudToWorldScale());
+        return new Vec3(w[0], w[1], w[2]);
     }
 
     /**
