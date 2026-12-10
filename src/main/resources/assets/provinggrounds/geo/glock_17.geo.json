@@ -21,7 +21,19 @@
             0.0,
             0.0,
             0.0
-          ]
+          ],
+          "locators": {
+            "right_shoulder": [
+              5.9836,
+              -4.9897,
+              1.7527
+            ],
+            "left_shoulder": [
+              -4.73,
+              -5.7764,
+              0.4221
+            ]
+          }
         },
         {
           "name": "right_arm",
@@ -44,23 +56,31 @@
             {
               "origin": [
                 -1.44,
-                -1.08,
-                -1.44
+                -1.44,
+                -2.0
               ],
               "size": [
                 2.88,
-                2.16,
-                2.88
+                2.88,
+                4.0
               ],
+              "inflate": 0.03,
               "uv": [
                 40,
-                24
+                16
               ],
               "arm_role": "right_hand",
               "cross_section_scale": 0.72,
               "sleeve_uv": [
                 40,
-                40
+                32
+              ],
+              "skin_rows": [
+                12.0,
+                8.0
+              ],
+              "end_caps": [
+                "fist"
               ]
             }
           ]
@@ -71,20 +91,21 @@
           "pivot": [
             0.0,
             0.0,
-            1.44
+            2.0
           ],
           "cubes": [
             {
               "origin": [
                 -1.44,
-                -1.08,
-                1.44
+                -1.44,
+                0.56
               ],
               "size": [
                 2.88,
-                2.16,
-                8.0
+                2.88,
+                8.88
               ],
+              "inflate": 0.0,
               "uv": [
                 40,
                 16
@@ -94,6 +115,52 @@
               "sleeve_uv": [
                 40,
                 32
+              ],
+              "skin_rows": [
+                8.96,
+                3.04
+              ],
+              "end_caps": []
+            }
+          ]
+        },
+        {
+          "name": "right_upper_arm",
+          "parent": "right_arm",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -1.44,
+                -1.44,
+                -1.44
+              ],
+              "size": [
+                2.88,
+                2.88,
+                9.44
+              ],
+              "inflate": 0.04,
+              "uv": [
+                40,
+                16
+              ],
+              "arm_role": "right_upper_arm",
+              "cross_section_scale": 0.72,
+              "sleeve_uv": [
+                40,
+                32
+              ],
+              "skin_rows": [
+                4.72,
+                0.0
+              ],
+              "end_caps": [
+                "shoulder"
               ]
             }
           ]
@@ -119,23 +186,31 @@
             {
               "origin": [
                 -1.44,
-                -1.08,
-                -1.44
+                -1.44,
+                -2.0
               ],
               "size": [
                 2.88,
-                2.16,
-                2.88
+                2.88,
+                4.0
               ],
+              "inflate": 0.03,
               "uv": [
                 32,
-                56
+                48
               ],
               "arm_role": "left_hand",
               "cross_section_scale": 0.72,
               "sleeve_uv": [
                 48,
-                56
+                48
+              ],
+              "skin_rows": [
+                12.0,
+                8.0
+              ],
+              "end_caps": [
+                "fist"
               ]
             }
           ]
@@ -146,20 +221,21 @@
           "pivot": [
             0.0,
             0.0,
-            1.44
+            2.0
           ],
           "cubes": [
             {
               "origin": [
                 -1.44,
-                -1.08,
-                1.44
+                -1.44,
+                0.56
               ],
               "size": [
                 2.88,
-                2.16,
-                8.0
+                2.88,
+                8.88
               ],
+              "inflate": 0.0,
               "uv": [
                 32,
                 48
@@ -169,6 +245,52 @@
               "sleeve_uv": [
                 48,
                 48
+              ],
+              "skin_rows": [
+                8.96,
+                3.04
+              ],
+              "end_caps": []
+            }
+          ]
+        },
+        {
+          "name": "left_upper_arm",
+          "parent": "left_arm",
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -1.44,
+                -1.44,
+                -1.44
+              ],
+              "size": [
+                2.88,
+                2.88,
+                9.44
+              ],
+              "inflate": 0.04,
+              "uv": [
+                32,
+                48
+              ],
+              "arm_role": "left_upper_arm",
+              "cross_section_scale": 0.72,
+              "sleeve_uv": [
+                48,
+                48
+              ],
+              "skin_rows": [
+                4.72,
+                0.0
+              ],
+              "end_caps": [
+                "shoulder"
               ]
             }
           ]

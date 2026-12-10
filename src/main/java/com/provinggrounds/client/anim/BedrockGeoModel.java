@@ -21,8 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * 檔案: BedrockGeoModel.java
  * 目的: 解析 Blockbench 基岩版格式（*.geo.json，format_version 1.12.0）第一人稱雙臂與槍械骨骼幾何：
  *   - 統一骨骼階層：
- *       root -> right_arm（虎口／手腕軸心）-> right_forearm / right_hand
- *       root -> left_arm （虎口／手腕軸心）-> left_forearm  / left_hand
+ *       root -> right_arm（虎口／手腕軸心）-> right_hand / right_forearm / right_upper_arm（大臂可省略，舊模型相容）
+ *       root -> left_arm （虎口／手腕軸心）-> left_hand  / left_forearm  / left_upper_arm
+ *     小臂與大臂的姿勢由渲染層雙骨骼 IK（FirstPersonArmIk）每幀解算；肩窩錨點是 root 的 locator right_shoulder／left_shoulder。
  *       root -> weapon_anchor -> gun_body -> slide / magazine / muzzle_point
  *   - 同時支援標準 Box UV 與 Per-Face UV，並依玩家 Skin 模型（Steve 4px / Alex 3px）自動適配雙臂尺寸與 UV。
  */
@@ -57,7 +58,9 @@ public final class BedrockGeoModel {
         Map<String, FaceUv> faceUvs,
         @Nullable String armRole,
         float crossSectionScale,
-        @Nullable int[] sleeveUv
+        @Nullable int[] sleeveUv,
+        @Nullable float[] skinRows,
+        @Nullable List<String> endCaps
     ) {
         public boolean isArmSegment() {
             return armRole != null && !armRole.isBlank();
@@ -74,7 +77,13 @@ public final class BedrockGeoModel {
         List<String> childrenNames
     ) {}
 
-    /** 依 Steve（4px 寬臂）或 Alex（3px 細臂）自動換算後的可渲染立方體 UV 與尺寸（Box UV 格式，適用 64x64 玩家 Skin）。 */
+    /**
+     * 依 Classic（Steve 4px 寬臂）或 Slim（Alex 3px 細臂）換算後的手臂段：幾何（px，沿局部 +Z 往肩膀）＋64x64 皮膚展開。
+     *   texU／texV、sleeveU／sleeveV＝手臂（袖子）在皮膚上的區塊左上角（端蓋列），側面 12 列從 texV+boxD 開始；
+     *   rowAtZ0／rowAtZ1＝方塊 z0 端與 z1 端對應的側面列（0＝肩、12＝拳），手掌／小臂／大臂接成同一條連續皮膚；
+     *   capFist／capShoulder＝z0 端畫拳頭底蓋、z1 端畫肩膀頂蓋（其餘端在關節重疊段內，用該列皮膚封口）；
+     *   baseInflate＝皮膚層外擴（重疊段防 Z-fighting），inflate＝袖子層再外擴。
+     */
     public record AdaptedArmCube(
         Vector3f origin,
         Vector3f size,
@@ -85,7 +94,12 @@ public final class BedrockGeoModel {
         int boxD,
         int sleeveU,
         int sleeveV,
-        float inflate
+        float inflate,
+        float baseInflate,
+        float rowAtZ0,
+        float rowAtZ1,
+        boolean capFist,
+        boolean capShoulder
     ) {}
 
     private static final Map<String, BedrockGeoModel> CACHE = new ConcurrentHashMap<>();
@@ -224,33 +238,65 @@ public final class BedrockGeoModel {
             JsonArray sa = co.getAsJsonArray("sleeve_uv");
             sleeveUv = new int[]{sa.get(0).getAsInt(), sa.get(1).getAsInt()};
         }
+        float[] skinRows = null;
+        if (co.has("skin_rows") && co.get("skin_rows").isJsonArray()) {
+            JsonArray ra = co.getAsJsonArray("skin_rows");
+            skinRows = new float[]{ra.get(0).getAsFloat(), ra.get(1).getAsFloat()};
+        }
+        List<String> endCaps = null;
+        if (co.has("end_caps") && co.get("end_caps").isJsonArray()) {
+            List<String> caps = new ArrayList<>();
+            for (JsonElement e : co.getAsJsonArray("end_caps")) caps.add(e.getAsString());
+            endCaps = List.copyOf(caps);
+        }
         return new Cube(origin, size, pivot, rot, inflate, mirror, boxUv,
-            Collections.unmodifiableMap(faceUvs), armRole, crossScale, sleeveUv);
+            Collections.unmodifiableMap(faceUvs), armRole, crossScale, sleeveUv, skinRows, endCaps);
     }
 
-    /** 依玩家 Skin 骨架（slim=Alex 3px / wide=Steve 4px）動態適配手臂立方體幾何寬度與 64x64 Skin Box UV。 */
+    /**
+     * 依玩家 Skin 骨架（slim=Alex 3px / wide=Steve 4px）適配手臂段寬度與 64x64 皮膚 UV。
+     * 新模型（有 skin_rows）：長度與皮膚列取自 geo（產生器是唯一來源）；舊模型：手掌 z -2..2、前臂 z 2..10。
+     */
     public static AdaptedArmCube adaptArmCubeForSkin(Cube cube, boolean slim) {
         int pxW = slim ? 3 : 4;
         float cross = cube.crossSectionScale() > 0.05f ? cube.crossSectionScale() : 0.72f;
         float w = pxW * cross;
         float h = 4.0f * cross;
-        boolean hand = cube.armRole() != null && cube.armRole().endsWith("_hand");
-        boolean left = cube.armRole() != null && cube.armRole().startsWith("left_");
+        String role = cube.armRole() == null ? "" : cube.armRole();
+        boolean hand = role.endsWith("_hand");
+        boolean upper = role.endsWith("_upper_arm");
+        boolean left = role.startsWith("left_");
 
-        // 與 Bedrock 虎口樞紐對齊：手部 (4px) 為近掌端，前臂 (8px) 沿 +Z 向後方延伸
-        float zLen = hand ? 4.0f : 8.0f;
-        float zOrigin = hand ? -2.0f : 2.0f;
+        float zOrigin, zLen, row0, row1, baseInflate;
+        boolean capFist, capShoulder;
+        if (cube.skinRows() != null) {
+            zOrigin = cube.origin().z;
+            zLen = cube.size().z;
+            row0 = cube.skinRows()[0];
+            row1 = cube.skinRows()[1];
+            baseInflate = cube.inflate();
+            List<String> caps = cube.endCaps() == null ? List.of() : cube.endCaps();
+            capFist = caps.contains("fist");
+            capShoulder = caps.contains("shoulder");
+        } else {
+            // 舊模型：虎口樞紐對齊，手部 (4px) 為近掌端，前臂 (8px) 沿 +Z 向後方延伸
+            zLen = hand ? 4.0f : 8.0f;
+            zOrigin = hand ? -2.0f : 2.0f;
+            row0 = hand ? 12.0f : 8.0f;
+            row1 = hand ? 8.0f : 0.0f;
+            baseInflate = 0.0f;
+            capFist = hand;
+            capShoulder = !hand;
+        }
         Vector3f origin = new Vector3f(-w * 0.5f, -h * 0.5f, zOrigin);
         Vector3f size = new Vector3f(w, h, zLen);
 
         int baseU = left ? 32 : 40;
-        int baseV = (left ? 48 : 16) + (hand ? 8 : 0);
+        int baseV = left ? 48 : 16;
         int sleeveU = left ? 48 : 40;
-        int sleeveV = (left ? 48 : 32) + (hand ? 8 : 0);
-        int boxH = hand ? 4 : 8;
-        int boxD = 4;
-
-        return new AdaptedArmCube(origin, size, baseU, baseV, pxW, boxH, boxD, sleeveU, sleeveV, 0.25f * cross);
+        int sleeveV = left ? 48 : 32;
+        return new AdaptedArmCube(origin, size, baseU, baseV, pxW, 12, 4, sleeveU, sleeveV,
+            0.25f * cross, baseInflate, row0, row1, capFist, capShoulder);
     }
 
     public boolean hasStandardHierarchy() {

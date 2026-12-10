@@ -2391,80 +2391,85 @@ def main() -> None:
     print("Generated 128x128 Glock 17 4-piece suite, calibrated weapon sockets from real cuboids, and exported MC 26.3 assets + Bedrock .geo/.animation JSON.")
 
 
+# ---------------------------------------------------------------------------
+# 第一人稱雙節手臂（2026-12）：手掌＋小臂（Forearm）＋手肘關節＋大臂（Upper Arm），沿手臂局部 +Z 往肩膀延伸。
+# 手掌與小臂掛在 right_arm／left_arm（虎口軸心）底下；大臂的姿勢由渲染層 2-Bone IK（client/anim/FirstPersonArmIk）
+# 每幀解算：小臂順著握姿方向到手肘，大臂從手肘連回 root 上的肩窩錨點 right_shoulder／left_shoulder。
+# 長度與 Java FirstPersonArmIk 一致；皮膚 12 列（0＝肩、12＝拳）依段落連續分配：大臂 0..4、小臂 4..8、手掌 8..12。
+# ---------------------------------------------------------------------------
+ARM_WRIST_Z = 2.0            # 手腕關節（手臂局部 px）：手掌 z -2..2、小臂從這裡開始
+ARM_FOREARM_LEN = 6.0        # 手腕 → 手肘
+ARM_UPPER_LEN = 8.0          # 手肘 → 肩膀
+ARM_JOINT_OVERLAP = 1.44     # 關節兩側互相延伸（＝截面半高 4px×0.72／2），彎折時外側楔形縫被蓋住
+ARM_HAND_INFLATE = 0.03      # 手掌、大臂比小臂略粗一點點，重疊段不 Z-fighting
+ARM_UPPER_INFLATE = 0.04
+# 腰射靜止時從手肘往肩窩的方向（右手；左手 X 取負）：往後、往上、往外——手肘是整條手臂最低點，自然向下外折
+ARM_SHOULDER_DIR = (0.30, 0.35, 0.89)
+
+
+def _arm_point(rest, z: float):
+    m = pose_matrix(*rest)
+    return [m[i][2] * z + m[i][3] for i in range(3)]
+
+
+def shoulder_anchor(arm_rest, side: float) -> list[float]:
+    """肩窩錨點（root＝相機空間 px）：腰射靜止握姿的手肘往 ARM_SHOULDER_DIR 走一個大臂長。
+    這樣靜止時 IK 解出的小臂與原握姿完全相同，換彈側翻／開鏡／後座時肩膀固定、只由手肘折角吸收。"""
+    elbow = _arm_point(arm_rest, ARM_WRIST_Z + ARM_FOREARM_LEN)
+    d = [ARM_SHOULDER_DIR[0] * side, ARM_SHOULDER_DIR[1], ARM_SHOULDER_DIR[2]]
+    n = math.sqrt(sum(v * v for v in d))
+    return [round(elbow[i] + d[i] / n * ARM_UPPER_LEN, 4) for i in range(3)]
+
+
+def arm_shoulder_locators(right_rest, left_rest) -> dict:
+    return {"right_shoulder": shoulder_anchor(right_rest, 1.0), "left_shoulder": shoulder_anchor(left_rest, -1.0)}
+
+
+def _arm_cube(role: str, z0: float, z1: float, row0: float, row1: float, uv, sleeve_uv, caps, inflate: float) -> dict:
+    """手臂段方塊：寬高由渲染層依 Classic 4px／Slim 3px 皮膚決定，這裡給長度範圍、皮膚列（z0 端→z1 端）與外露端蓋。"""
+    half = RELOAD_ARM_H / 2
+    return {
+        "origin": [-half, -half, round(z0, 4)],
+        "size": [RELOAD_ARM_W, RELOAD_ARM_H, round(z1 - z0, 4)],
+        "inflate": inflate,
+        "uv": uv,
+        "arm_role": role,
+        "cross_section_scale": 0.72,
+        "sleeve_uv": sleeve_uv,
+        "skin_rows": [round(row0, 4), round(row1, 4)],
+        "end_caps": caps,
+    }
+
+
 def build_bedrock_arm_bones() -> list[dict]:
-    """Standard first-person dual-arm skeleton pivoted at wrist/palm-web (tiger mouth), auto-adapting Steve 4px / Alex 3px UVs."""
-    return [
-        {
-            "name": "right_arm",
-            "parent": "root",
-            "pivot": [0.0, 0.0, 0.0],
-        },
-        {
-            "name": "right_hand",
-            "parent": "right_arm",
-            "pivot": [0.0, 0.0, 0.0],
-            "cubes": [
-                {
-                    "origin": [-1.44, -1.08, -1.44],
-                    "size": [2.88, 2.16, 2.88],
-                    "uv": [40, 24],
-                    "arm_role": "right_hand",
-                    "cross_section_scale": 0.72,
-                    "sleeve_uv": [40, 40],
-                }
-            ],
-        },
-        {
-            "name": "right_forearm",
-            "parent": "right_arm",
-            "pivot": [0.0, 0.0, 1.44],
-            "cubes": [
-                {
-                    "origin": [-1.44, -1.08, 1.44],
-                    "size": [2.88, 2.16, 8.0],
-                    "uv": [40, 16],
-                    "arm_role": "right_forearm",
-                    "cross_section_scale": 0.72,
-                    "sleeve_uv": [40, 32],
-                }
-            ],
-        },
-        {
-            "name": "left_arm",
-            "parent": "root",
-            "pivot": [0.0, 0.0, 0.0],
-        },
-        {
-            "name": "left_hand",
-            "parent": "left_arm",
-            "pivot": [0.0, 0.0, 0.0],
-            "cubes": [
-                {
-                    "origin": [-1.44, -1.08, -1.44],
-                    "size": [2.88, 2.16, 2.88],
-                    "uv": [32, 56],
-                    "arm_role": "left_hand",
-                    "cross_section_scale": 0.72,
-                    "sleeve_uv": [48, 56],
-                }
-            ],
-        },
-        {
-            "name": "left_forearm",
-            "parent": "left_arm",
-            "pivot": [0.0, 0.0, 1.44],
-            "cubes": [
-                {
-                    "origin": [-1.44, -1.08, 1.44],
-                    "size": [2.88, 2.16, 8.0],
-                    "uv": [32, 48],
-                    "arm_role": "left_forearm",
-                    "cross_section_scale": 0.72,
-                    "sleeve_uv": [48, 48],
-                }
-            ],
-        },
-    ]
+    """第一人稱雙臂：虎口軸心 right_arm／left_arm → 手掌、小臂、大臂（大臂與小臂姿勢由渲染層 IK 解算），
+    Classic 4px／Slim 3px 皮膚 UV 由渲染層依 skin_rows 連續展開（手掌／小臂／大臂接縫處皮膚列連續）。"""
+    o = ARM_JOINT_OVERLAP
+    wz, lf, lu = ARM_WRIST_Z, ARM_FOREARM_LEN, ARM_UPPER_LEN
+    fr = 4.0 / lf   # 小臂每 px 幾列皮膚
+    ur = 4.0 / lu
+    bones = []
+    for side, uv_arm, uv_sleeve in (("right", (40, 16), (40, 32)), ("left", (32, 48), (48, 48))):
+        bones += [
+            {"name": f"{side}_arm", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
+            {
+                "name": f"{side}_hand", "parent": f"{side}_arm", "pivot": [0.0, 0.0, 0.0],
+                "cubes": [_arm_cube(f"{side}_hand", -2.0, wz, 12.0, 8.0, list(uv_arm), list(uv_sleeve), ["fist"],
+                                    ARM_HAND_INFLATE)],
+            },
+            {
+                "name": f"{side}_forearm", "parent": f"{side}_arm", "pivot": [0.0, 0.0, wz],
+                "cubes": [_arm_cube(f"{side}_forearm", wz - o, wz + lf + o, 8.0 + o * fr, 4.0 - o * fr,
+                                    list(uv_arm), list(uv_sleeve), [], 0.0)],
+            },
+            {
+                # 大臂方塊在「手肘局部」座標：z=0 是手肘、+Z 往肩膀；渲染層把它放到 IK 解出的手肘並朝肩窩錨點
+                "name": f"{side}_upper_arm", "parent": f"{side}_arm", "pivot": [0.0, 0.0, 0.0],
+                "cubes": [_arm_cube(f"{side}_upper_arm", -o, lu, 4.0 + o * ur, 0.0,
+                                    list(uv_arm), list(uv_sleeve), ["shoulder"], ARM_UPPER_INFLATE)],
+            },
+        ]
+    return bones
 
 
 def to_bedrock_gun_cube(spec: dict, fp_scale: float, tex_size: int) -> dict:
@@ -4382,7 +4387,8 @@ def export_long_gun_fp(wid: str) -> None:
                 "visible_bounds_width": 3.0, "visible_bounds_height": 2.0, "visible_bounds_offset": [0.0, 0.0, 0.0],
             },
             "bones": [
-                {"name": "root", "pivot": [0.0, 0.0, 0.0]},
+                {"name": "root", "pivot": [0.0, 0.0, 0.0],
+                 "locators": arm_shoulder_locators(rig.right_rest, rig.left_rest)},
                 *build_bedrock_arm_bones(),
                 {"name": "weapon_anchor", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
                 {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0], "cubes": body},
@@ -4480,7 +4486,8 @@ def export_bedrock_geo_and_animations() -> None:
                     "visible_bounds_offset": [0.0, 0.0, 0.0],
                 },
                 "bones": [
-                    {"name": "root", "pivot": [0.0, 0.0, 0.0]},
+                    {"name": "root", "pivot": [0.0, 0.0, 0.0],
+                     "locators": arm_shoulder_locators(GLOCK_RIGHT_REST, GLOCK_LEFT_REST)},
                     *build_bedrock_arm_bones(),
                     {"name": "weapon_anchor", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
                     {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0]},
@@ -4527,7 +4534,8 @@ def export_bedrock_geo_and_animations() -> None:
                     "visible_bounds_offset": [0.0, 0.0, 0.0],
                 },
                 "bones": [
-                    {"name": "root", "pivot": [0.0, 0.0, 0.0]},
+                    {"name": "root", "pivot": [0.0, 0.0, 0.0],
+                     "locators": arm_shoulder_locators(GLOCK_RIGHT_REST, GLOCK_LEFT_REST)},
                     *build_bedrock_arm_bones(),
                     {"name": "weapon_anchor", "parent": "root", "pivot": [0.0, 0.0, 0.0]},
                     {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0], "cubes": body_cubes},

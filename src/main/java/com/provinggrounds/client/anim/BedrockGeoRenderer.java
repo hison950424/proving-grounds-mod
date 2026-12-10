@@ -23,6 +23,7 @@ import java.util.Set;
  * 目的: 將 BedrockGeoModel ＋ BedrockKeyframeAnimator ＋ ProceduralBlendLayer 的骨骼姿態，
  *   以標準階層變換（root -> weapon_anchor/gun_body/slide/magazine/muzzle_point 與虎口軸心 right_arm/left_arm）
  *   右手臂（right_arm）在渲染時是槍身矩陣（weapon_anchor）的子節點：先套槍身姿態，再乘右手在槍身局部座標的握姿。
+ *   雙臂是「手掌＋小臂＋手肘＋大臂」兩節骨架：小臂／大臂由 FirstPersonArmIk（2-Bone IK）每幀解算，大臂肩膀端錨定 root 的肩窩 locator。
  *   直接透過 MC 26.3 SubmitNodeCollector 渲染，並動態綁定 AbstractClientPlayer.getSkin()（自動適配 Steve 4px／Alex 3px）。
  */
 public final class BedrockGeoRenderer {
@@ -165,6 +166,58 @@ public final class BedrockGeoRenderer {
         return new Matrix4f(w.last().pose()).invert().mul(a.last().pose());
     }
 
+    /** 肩窩錨點 locator 名稱（root 骨骼上，root 空間 px）。 */
+    public static String shoulderLocator(String armBone) {
+        return armBone.startsWith("left_") ? "left_shoulder" : "right_shoulder";
+    }
+
+    /**
+     * 手臂根骨骼（right_arm／left_arm）底下小臂與大臂的 IK 局部矩陣（公尺、已鏡像，直接乘在手臂骨骼的 PoseStack 上）。
+     * 不是手臂根骨骼、geo 沒有大臂骨骼或肩窩 locator（舊模型）時回傳空表，照舊用骨骼姿勢畫。
+     */
+    public static Map<String, Matrix4f> armIkSegments(BedrockGeoModel geo, BedrockGeoModel.Bone armBone,
+                                                      Map<String, BedrockKeyframeAnimator.BonePose> bonePoses, float mirrorX) {
+        FirstPersonArmIk.Segments seg = armIkSolve(geo, armBone.name(), bonePoses);
+        if (seg == null) return Map.of();
+        String side = armBone.name().substring(0, armBone.name().length() - "_arm".length());
+        return Map.of(side + "_forearm", toRenderSpace(seg.forearm(), mirrorX),
+            side + "_upper_arm", toRenderSpace(seg.upperArm(), mirrorX));
+    }
+
+    /** 純數學版（px、未鏡像），供測試與除錯：手臂根骨骼在 root 空間的矩陣＋肩窩錨點 → IK 解。 */
+    @Nullable
+    public static FirstPersonArmIk.Segments armIkSolve(BedrockGeoModel geo, String armBone,
+                                                       Map<String, BedrockKeyframeAnimator.BonePose> bonePoses) {
+        if (!"right_arm".equals(armBone) && !"left_arm".equals(armBone)) return null;
+        String side = armBone.substring(0, armBone.length() - "_arm".length());
+        BedrockGeoModel.Bone bone = geo.getBone(armBone);
+        BedrockGeoModel.Bone root = geo.getBone("root");
+        if (bone == null || root == null || geo.getBone(side + "_upper_arm") == null
+                || geo.getBone(side + "_forearm") == null) return null;
+        Vector3f shoulder = root.locators().get(shoulderLocator(armBone));
+        if (shoulder == null) return null;
+        return FirstPersonArmIk.segments(armRootMatrixPx(bone, bonePoses.get(armBone)), shoulder);
+    }
+
+    /** 手臂根骨骼在 root 空間的矩陣（px、未鏡像），與 applyBonePose 同一套組合。 */
+    public static Matrix4f armRootMatrixPx(BedrockGeoModel.Bone bone, @Nullable BedrockKeyframeAnimator.BonePose pose) {
+        PoseStack a = new PoseStack();
+        applyBonePose(a, bone, pose, 1.0f);
+        Matrix4f m = new Matrix4f(a.last().pose());
+        Vector3f t = m.getTranslation(new Vector3f()).mul(16.0f);
+        return m.setTranslation(t);
+    }
+
+    /** px、未鏡像的局部矩陣 → 渲染用（公尺；左手持槍時以 X 鏡像共軛）。 */
+    static Matrix4f toRenderSpace(Matrix4f px, float mirrorX) {
+        Matrix4f m = new Matrix4f(px);
+        m.setTranslation(m.getTranslation(new Vector3f()).mul(PX_TO_M));
+        if (mirrorX < 0.0f) {
+            m = new Matrix4f().scale(-1.0f, 1.0f, 1.0f).mul(m).scale(-1.0f, 1.0f, 1.0f);
+        }
+        return m;
+    }
+
     /** 畫一根骨骼的方塊與子骨骼；PoseStack 已套好這根骨骼的姿勢。 */
     private static void renderBoneContents(
             BedrockGeoModel geo,
@@ -207,14 +260,10 @@ public final class BedrockGeoRenderer {
                 collector.submitCustomGeometry(ps, RenderTypes.entityTranslucent(skinTex), (pose, vc) -> {
                     for (BedrockGeoModel.Cube c : bone.cubes()) {
                         BedrockGeoModel.AdaptedArmCube adapted = BedrockGeoModel.adaptArmCubeForSkin(c, slim);
-                        emitArmBox(vc, pose, adapted.origin(), adapted.size(),
-                            adapted.texU(), adapted.texV(), adapted.boxW(), adapted.boxH(), adapted.boxD(),
-                            64.0f, 64.0f, light, 0.0f);
-                        // 袖口外層僅套於前臂（forearm），指掌（hand）保留皮膚拳頭與腕帶細節
-                        if (showSleeve && name.endsWith("_forearm")) {
-                            emitArmBox(vc, pose, adapted.origin(), adapted.size(),
-                                adapted.sleeveU(), adapted.sleeveV(), adapted.boxW(), adapted.boxH(), adapted.boxD(),
-                                64.0f, 64.0f, light, adapted.inflate());
+                        emitArmSegment(vc, pose, adapted, false, light);
+                        // 袖口外層套於小臂與大臂，指掌（hand）保留皮膚拳頭與腕帶細節
+                        if (showSleeve && (name.endsWith("_forearm") || name.endsWith("_upper_arm"))) {
+                            emitArmSegment(vc, pose, adapted, true, light);
                         }
                     }
                 });
@@ -243,9 +292,19 @@ public final class BedrockGeoRenderer {
             }
         }
 
+        // 手臂根骨骼（虎口軸心）：小臂與大臂改用 2-Bone IK 解出的局部矩陣（肩膀端錨定肩窩 locator）
+        Map<String, Matrix4f> ikSegments = armIkSegments(geo, bone, bonePoses, mirrorX);
         for (String childName : bone.childrenNames()) {
             BedrockGeoModel.Bone child = geo.getBone(childName);
-            if (child != null) {
+            Matrix4f ik = ikSegments.get(childName);
+            if (child != null && ik != null) {
+                if (hiddenBones.contains(childName)) continue;
+                ps.pushPose();
+                ps.mulPose(ik);
+                renderBoneContents(geo, child, bonePoses, skinTex, gunTexture, slim, showRightSleeve, showLeftSleeve,
+                    ps, collector, light, mirrorX, outGunBodyMat, outMuzzleMat, onGunBodyPose, onMagazinePose, hiddenBones);
+                ps.popPose();
+            } else if (child != null) {
                 renderBoneRecursive(
                     geo, child, bonePoses, skinTex, gunTexture, slim,
                     showRightSleeve, showLeftSleeve,
@@ -281,24 +340,67 @@ public final class BedrockGeoRenderer {
         ps.translate(-px, -py, -pz);
     }
 
-    private static void emitArmBox(VertexConsumer vc, PoseStack.Pose pose,
-                                   Vector3f originPx, Vector3f sizePx,
-                                   int u, int v, int w, int h, int d,
-                                   float texW, float texH, int light, float inflatePx) {
-        float x0 = (originPx.x - inflatePx) * PX_TO_M;
-        float y0 = (originPx.y - inflatePx) * PX_TO_M;
-        float z0 = (originPx.z - inflatePx) * PX_TO_M;
-        float x1 = (originPx.x + sizePx.x + inflatePx) * PX_TO_M;
-        float y1 = (originPx.y + sizePx.y + inflatePx) * PX_TO_M;
-        float z1 = (originPx.z + sizePx.z + inflatePx) * PX_TO_M;
+    /**
+     * 手臂段：沿局部 +Z（拳 → 肩）的長方體，貼 64x64 玩家皮膚（Classic 4px／Slim 3px）。
+     * 展開依原版手臂的相鄰關係：外側(-X) → 正面(+Y) → 內側(+X) → 背面(-Y) 繞一圈，側面的 v 一律沿手臂長度（z1 端＝靠肩的列），
+     * 列數取自 rowAtZ0／rowAtZ1：手掌 12..8、小臂 8..4、大臂 4..0 連成同一條皮膚，關節處皮膚列連續、沒有接縫。
+     */
+    static void emitArmSegment(VertexConsumer vc, PoseStack.Pose pose, BedrockGeoModel.AdaptedArmCube a,
+                               boolean sleeve, int light) {
+        float inf = a.baseInflate() + (sleeve ? a.inflate() : 0.0f);
+        Vector3f o = a.origin(), sz = a.size();
+        float x0 = (o.x - inf) * PX_TO_M, y0 = (o.y - inf) * PX_TO_M, z0 = (o.z - inf) * PX_TO_M;
+        float x1 = (o.x + sz.x + inf) * PX_TO_M, y1 = (o.y + sz.y + inf) * PX_TO_M, z1 = (o.z + sz.z + inf) * PX_TO_M;
+        int u = sleeve ? a.sleeveU() : a.texU();
+        int capV = sleeve ? a.sleeveV() : a.texV();
+        int w = a.boxW(), d = a.boxD();
+        float side0 = capV + d;
+        float vz0 = side0 + clampRow(a.rowAtZ0()), vz1 = side0 + clampRow(a.rowAtZ1());
+        float t = 64.0f;
+        // +Y 正面：x0 鄰外側
+        quadUv(vc, pose, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0,
+            u + d, vz1, u + d + w, vz1, u + d + w, vz0, u + d, vz0, t, light, 0, 1, 0);
+        // -Y 背面：x1 鄰內側
+        quadUv(vc, pose, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1,
+            u + 2 * d + 2 * w, vz0, u + 2 * d + w, vz0, u + 2 * d + w, vz1, u + 2 * d + 2 * w, vz1, t, light, 0, -1, 0);
+        // -X 外側：y1 鄰正面、y0 鄰背面
+        quadUv(vc, pose, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0,
+            u, vz0, u, vz1, u + d, vz1, u + d, vz0, t, light, -1, 0, 0);
+        // +X 內側：y1 鄰正面、y0 鄰背面
+        quadUv(vc, pose, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1,
+            u + 2 * d + w, vz1, u + 2 * d + w, vz0, u + d + w, vz0, u + d + w, vz1, t, light, 1, 0, 0);
+        // -Z 端（拳頭）：外露時用原版拳頭底蓋，否則在關節重疊段內，用該列皮膚封口
+        if (a.capFist()) {
+            quadUv(vc, pose, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0,
+                u + d + 2 * w, capV, u + d + w, capV, u + d + w, capV + d, u + d + 2 * w, capV + d, t, light, 0, 0, -1);
+        } else {
+            quadUv(vc, pose, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0,
+                u + d + w, vz0, u + d, vz0, u + d, vz0, u + d + w, vz0, t, light, 0, 0, -1);
+        }
+        // +Z 端（肩膀）：外露時用原版肩膀頂蓋
+        if (a.capShoulder()) {
+            quadUv(vc, pose, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
+                u + d, capV, u + d + w, capV, u + d + w, capV + d, u + d, capV + d, t, light, 0, 0, 1);
+        } else {
+            quadUv(vc, pose, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
+                u + d, vz1, u + d + w, vz1, u + d + w, vz1, u + d, vz1, t, light, 0, 0, 1);
+        }
+    }
 
-        // 對應 64x64 玩家 Skin 手臂 Box UV 展開（+Z 朝後肩、-Z 朝前拳、+Y 朝上方背脊，嚴格採向外逆時針繞序）
-        quad(vc, pose, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, u + d, v + d, u + d + w, v + d + h, texW, texH, light, 0, 1, 0);          // +Y 頂面
-        quad(vc, pose, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, u + d + w + d, v + d, u + d + 2 * w + d, v + d + h, texW, texH, light, 0, -1, 0); // -Y 底面
-        quad(vc, pose, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, u + d + w, v, u + d + 2 * w, v + d, texW, texH, light, 0, 0, -1);          // -Z 拳端
-        quad(vc, pose, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, u + d, v, u + d + w, v + d, texW, texH, light, 0, 0, 1);                  // +Z 腕/肩端
-        quad(vc, pose, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, u, v + d, u + d, v + d + h, texW, texH, light, -1, 0, 0);                  // -X 外側
-        quad(vc, pose, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, u + d + w, v + d, u + 2 * d + w, v + d + h, texW, texH, light, 1, 0, 0);  // +X 內側
+    /** 側面列夾在 0..12 內（關節重疊段的延伸列不會讀到皮膚區塊外）。 */
+    private static float clampRow(float r) {
+        return Math.max(0.0f, Math.min(12.0f, r));
+    }
+
+    private static void quadUv(VertexConsumer vc, PoseStack.Pose pose,
+                               float ax, float ay, float az, float bx, float by, float bz,
+                               float cx, float cy, float cz, float dx, float dy, float dz,
+                               float ua, float va, float ub, float vb, float uc, float vcc, float ud, float vd,
+                               float tex, int light, float nx, float ny, float nz) {
+        vc.addVertex(pose, ax, ay, az).setColor(255, 255, 255, 255).setUv(ua / tex, va / tex).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, bx, by, bz).setColor(255, 255, 255, 255).setUv(ub / tex, vb / tex).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, cx, cy, cz).setColor(255, 255, 255, 255).setUv(uc / tex, vcc / tex).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, dx, dy, dz).setColor(255, 255, 255, 255).setUv(ud / tex, vd / tex).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
     }
 
     private static void emitFaceUvBox(VertexConsumer vc, PoseStack.Pose pose, BedrockGeoModel.Cube c,
