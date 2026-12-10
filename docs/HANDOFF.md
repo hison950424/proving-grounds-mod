@@ -1,13 +1,12 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-10（全武器通用彈簧後座＋M416 開火重塑與換彈逐段同步＋語系補齊；前一輪後座分級與蓄力）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-10（後座樞軸改到槍托抵肩點／握把掌心＋腰射槍口左右擺；前一輪通用彈簧後座與 M416 音效）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
-
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "64"`（64 是 animation_profile 加 `hip_kick_pitch_deg`／`kick_back_px`；63 是蓄力與 `recoil_class`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）；本輪（第 4 節第一項）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）；本輪（第 4 節第一項）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 通用彈簧後座與 M416 音效後重建）。固定驗證指令通過，396 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 後座樞軸後重建）。固定驗證指令通過，400 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -26,6 +25,10 @@
 - 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
+### 後座樞軸改到後方身體支點＋腰射槍口左右擺（`V095`；**未進遊戲看過**；協定不變）
+- `client/anim/RecoilPivot`：長槍（非 PISTOL）支點＝模型最後端（weapon_anchor 子樹方塊最大 Z，M416 約 11.5 px）＝槍托抵肩點；手槍＝`sockets.main_hand_grip`（握把掌心）。取自模型與插槽、每槍快取。
+- 彈簧後座 `ProceduralBlendLayer.applyRecoilSpring(..., pivotPx)` 改用 `applyWeaponOffsetAbout` 繞支點轉（支點只隨抵肩後衝平移）；40% 彈道跟隨 `sprayFollowMatrix` 也繞相機空間支點 `pivotCam`（原本繞眼睛）。
+- 腰射槍口左右擺：`ViewmodelRecoilSpring` 新 yaw 軸（有號），每發衝量＝上跳 × `ClientGunInput.HIP_YAW_KICK_RATIO`(0.6) × 目前飄移方向 × 蓄力倍率（未滿 10%）；無隨機。開鏡左右歸零、上跳照 RecoilClass，同一支點。
 ### 全武器通用彈簧後座＋M416 開火重塑與換彈逐段同步＋語系（`V093`、`V094`、`V089`；**只過建置與測試，未進遊戲看過／聽過**）
 - 槍身後座通用規則：刪除 `HipfireInstability`（每發隨機扭轉＋欠阻尼回彈＝高頻顫抖）與每發隨機橫滾；整把槍的開火後座改由 `client/anim/ViewmodelRecoilSpring`
   （臨界阻尼解析解、無隨機）驅動：每發沿槍軸往後抵肩＋單向槍口上跳，ω＝6／射擊間隔，所以一個間隔內回到 4% 以下。fire 軌道只保留滑套／槍機子骨骼。
@@ -38,13 +41,9 @@
 - 語系：補 `item.provinggrounds.{m416, gun.m416, m416_mag, m416_mag_empty, shell_556}`（中英）；`V094` 檢查所有槍、配件、彈匣、彈殼都有名稱。
 - 照門折疊通用化：第一人稱 `ClientGunAnim.opticMounted`＝瞄具槽有任何瞄具就放平；物品模型 `mounted_scope` 對未知瞄具回 0.75（只過照門門檻）。
 
-### 開鏡槍模後座分級＋後座蓄力兩階段水平飄移（`V092`、`7cdf7fe`；**只過建置與測試，未進遊戲看過**）
-- 分級標籤 `gun/RecoilClass`（武器 JSON `animation_profile.recoil_class`：`standard`／`heavy`；未填時 SR、DMR＝heavy，其餘 standard；M416、Glock 已明寫 standard）。
-  只影響開鏡第一人稱槍模：`ProceduralBlendLayer.recoilAdsPitchScale`（Params 新欄位 `adsPitchKeep`）把開火上揚、上抬位移與橫滾在開鏡到位時乘 standard 0.12／heavy 1.0；
-  Z 軸抵肩後衝完整保留、左右照舊歸零；腰射不變。玩家視角 `AdsRecoil`（無上限上揚、停火不回正）未改。
-- 蓄力 `SprayPattern.State` 新欄位 `buildup`／`charged`（`spray_state` 存檔用 optional 欄位，舊物品相容）；`Profile` 新欄位 `buildupShots`（JSON `spray.buildup_shots`：M416 5、Glock 3；預設 SMG 6、DMR 3、SR 1、SG 2）。
-  每發 +1/buildupShots（`charge`），蓄滿前水平定點幅度只有 `PRE_CHARGE_YAW_SCALE`＝10%，蓄滿立即 100% 換向＋鉗制；停火後依 `recovery_time_ms` 線性冷卻（`cool`），低於 `RELEASE_THRESHOLD`＝0.5 才解除；完全回正時歸零。
-  腰射（伺服器 `fire`＋客戶端 `SprayView` 預測）與開鏡（`AdsRecoil.onShot`，開鏡幅度仍為腰射 60%）共用同一套。垂直後座、彈著散布、傷害都沒動。
+### 開鏡槍模後座分級＋後座蓄力（`7cdf7fe`、`V092`；**未進遊戲看過**）
+- `gun/RecoilClass`（standard 開鏡上揚 12%／heavy 100%；SR、DMR 預設 heavy）。蓄力 `SprayPattern.State.buildup／charged`、`spray.buildup_shots`（M416 5、Glock 3）：
+  未滿水平 10%、蓄滿 100%，停火依 `recovery_time_ms` 冷卻到 0.5 以下才解除；腰射（伺服器＋`SprayView`）與開鏡 `AdsRecoil` 共用。
 
 ### 開鏡自然眼距＋準心極細化＋開鏡後座視角驅動（`fd20609`、`V091`；**未進遊戲看過**）
 - 產生器 `LG_EYE_RELIEF_M` 全部 +6 cm、Glock `GLOCK_ADS_EYE_Z=-0.085`；視窗目標 `ADS_WINDOW_TARGET_1X` 0.19／`_SCOPE` 0.50／`_PISTOL` 0.11；模糊清晰區 `AdsOpticTier.WINDOW_RADIUS_FRAC` 0.40。
@@ -115,6 +114,7 @@
 - [ ] 步態同拍：走路與衝刺時每聲腳步正好是槍最低點、左右腳各擺到一側；不比腳步快；停下或跳起來平滑停住不晃。
 - [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形、有衝刺感但不暈、不擋畫面中央。衝刺中開槍舉回（有重量延遲）。
 - [ ] 重量感：按 R 不彈開、有慣性起步；切槍、開鏡、衝刺進出不瞬移；30／144 fps 一致；開火後座與滑套仍瞬間有力。
+- [ ] 後座支點：M416 槍托抵肩處幾乎不動、槍口前端跳最多；Glock 握把底部穩、槍口上翻；連射槍口左右擺跟彈著飄移同方向，不再整把平移或翹翹板。
 - [ ] 通用彈簧後座：腰射每發往肩膀頂一下＋槍口小幅往上（M416 約 0.7°、Glock 約 0.9°），射擊間隔內回正、完全沒有原地亂顫；連射是規律的抵肩脈動；開鏡只剩抵肩；空槍不動。
 - [ ] 腰射飄移（M416 全自動、Glock 快點）：首發準、彈著往上爬到封頂、左右不定時飄到定點停一下再換邊；槍身同方向小幅（約 4 成）偏＋微側傾，不擋中央；停火回正；多人／高延遲下槍身不亂跳。
 - [ ] 切槍只抬槍、抬完即可開火；剩彈換彈直接回待機；打空換彈最後拉滑套且聲音對齊；中途切槍再切回仍是空槍、備彈沒少。

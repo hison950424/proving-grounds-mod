@@ -166,6 +166,9 @@ public final class ClientGunInput {
         if (GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0) playOwnGunshot(player.getMainHandItem(), def);
     }
 
+    /** 腰射每發槍口左右擺峰值相對上跳的比例。 */
+    public static final float HIP_YAW_KICK_RATIO = 0.6f;
+
     private static C2SFireWeaponPacket firePacket(Player player, boolean ads) {
         C2SFireWeaponPacket pkt = new C2SFireWeaponPacket(player.getYRot(), player.getXRot(), ads, ClientGunAnim.currentMuzzleLine(player));
         // 空槍扣扳機沒有火藥反作用力：不給槍身後座、不推進彈道飄移
@@ -173,16 +176,20 @@ public final class ClientGunInput {
         ItemStack held = player.getMainHandItem();
         WeaponDefinition def = GunDataHelper.resolveWeapon(held);
         if (live && def != null) {
-            // 全武器通用槍身後座：臨界阻尼彈簧衝量（無隨機、無顫抖；腰射與開鏡同一套，開鏡上揚由 RecoilClass 壓制）
-            com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.onShot(
-                def.animationProfile().hipKickPitchDeg(), def.animationProfile().kickBackPx(), def.fireIntervalMs());
+            float yawKick = 0.0f;
             if (!ads) {
                 // 腰射彈道飄移：用與伺服器相同的狀態機預測這一發（槍身 40% 跟隨由 SprayView 每幀算）
-                com.provinggrounds.client.anim.SprayView.LOCAL.onShotSent(
+                com.provinggrounds.gun.SprayPattern.Shot shot = com.provinggrounds.client.anim.SprayView.LOCAL.onShotSent(
                     sprayKey(player, def), held.get(com.provinggrounds.registry.PgDataComponents.SPRAY_STATE.get()),
                     player.level().getGameTime(), System.currentTimeMillis(),
                     def.ballisticsProfile().spray(), def.fireIntervalMs());
+                // 槍口前端左右擺：方向＝目前飄移方向、幅度隨蓄力（未滿 10%），決定性、無隨機
+                yawKick = def.animationProfile().hipKickPitchDeg() * HIP_YAW_KICK_RATIO
+                    * shot.next().target() * com.provinggrounds.gun.SprayPattern.yawScale(shot.next());
             }
+            // 全武器通用槍身後座：臨界阻尼彈簧衝量（繞後方支點，無隨機顫抖；開鏡上揚由 RecoilClass 壓制、左右歸零）
+            com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.onShot(
+                def.animationProfile().hipKickPitchDeg(), def.animationProfile().kickBackPx(), yawKick, def.fireIntervalMs());
         }
         return pkt;
     }

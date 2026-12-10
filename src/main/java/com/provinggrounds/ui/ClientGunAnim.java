@@ -1202,8 +1202,13 @@ public final class ClientGunAnim {
         // 槍身彈簧後座：沿槍軸往後抵肩（腰射與開鏡完整）＋單向槍口上跳（開鏡依 RecoilClass 壓到 12%／保留 100%）
         com.provinggrounds.client.anim.ViewmodelRecoilSpring.Offset kick =
             com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.update(dtSec);
+        // 後座樞軸＝後方身體支點（長槍槍托抵肩點、手槍握把掌心），槍口前端擺最大（腰射、開鏡同一支點）
+        WeaponDefinition pivotDef = GunDataHelper.resolveWeapon(stack);
+        org.joml.Vector3f recoilPivotPx = pivotDef != null
+            ? com.provinggrounds.client.anim.RecoilPivot.pivotPx(geo, pivotDef) : new org.joml.Vector3f();
         if (!previewing && !kick.isZero()) {
-            visualPoses = ProceduralBlendLayer.applyRecoilSpring(visualPoses, kick, ads, anim.recoilClass().adsViewmodelPitchKeep);
+            visualPoses = ProceduralBlendLayer.applyRecoilSpring(visualPoses, kick, ads,
+                anim.recoilClass().adsViewmodelPitchKeep, recoilPivotPx);
         }
         Map<String, BedrockKeyframeAnimator.BonePose> rawStill = ProceduralBlendLayer.apply(keyPoses, params, Map.of());
         Map<String, BedrockKeyframeAnimator.BonePose> stillPoses = rawStill;
@@ -1241,7 +1246,7 @@ public final class ClientGunAnim {
 
         // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊
         BedrockKeyframeAnimator.BonePose weaponPose = finalPoses.get("weapon_anchor");
-        // 腰射彈道飄移的槍身跟隨（彈道 100%、槍身 40%＋側傾）：整把槍連雙手繞相機原點（眼睛）轉，
+        // 腰射彈道飄移的槍身跟隨（彈道 100%、槍身 40%＋側傾）：整把槍連雙手繞後方支點（槍托／握把掌心）轉，
         // 側傾繞槍管軸，滑套等子骨骼自然沿偏轉後的槍軸運動
         Matrix4f sprayMat = new Matrix4f();
         if (weaponPose != null) {
@@ -1254,7 +1259,10 @@ public final class ClientGunAnim {
                 muzzleCamPos = ballisticRoot.transformPosition(new Vector3f(socket.x() * side, socket.y(), socket.z()));
                 muzzleCamDir = ballisticRoot.transformDirection(new Vector3f(0.0f, 0.0f, -1.0f));
                 muzzleFrameMs = System.currentTimeMillis();
-                sprayMat = sprayFollowMatrix(player, stack, dtSec, ads, reloading, muzzleCamPos, muzzleCamDir);
+                // 40% 彈道跟隨同樣繞後方支點（不再繞眼睛整把平移），後端穩、槍口擺
+                Vector3f pivotCam = camGunRoot.transformPosition(
+                    new Vector3f(recoilPivotPx.x / 16.0f * side, recoilPivotPx.y / 16.0f, recoilPivotPx.z / 16.0f));
+                sprayMat = sprayFollowMatrix(player, stack, dtSec, ads, reloading, muzzleCamPos, muzzleCamDir, pivotCam);
             }
             WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, new Matrix4f(sprayMat).mul(camGunRoot));
         }
@@ -1291,7 +1299,7 @@ public final class ClientGunAnim {
      * 再繞槍管軸側傾。角度已是 40% 且經限速；開鏡、換彈、收槍時權重為 0，阻尼回正。
      */
     private static Matrix4f sprayFollowMatrix(LocalPlayer player, ItemStack stack, float dtSec, float ads, boolean reloading,
-                                              Vector3f muzzlePos, Vector3f muzzleDir) {
+                                              Vector3f muzzlePos, Vector3f muzzleDir, Vector3f pivotCam) {
         WeaponDefinition def = GunDataHelper.resolveWeapon(stack);
         if (def == null) return new Matrix4f();
         float hipMix = (reloading || isHolstering()) ? 0.0f : 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
@@ -1299,9 +1307,12 @@ public final class ClientGunAnim {
             ClientGunInput.sprayKey(player, def), stack.get(com.provinggrounds.registry.PgDataComponents.SPRAY_STATE.get()),
             player.level().getGameTime(), System.currentTimeMillis(), dtSec,
             def.ballisticsProfile().spray(), def.fireIntervalMs(), hipMix);
+        // 繞後方支點（槍托抵肩點／握把掌心，相機空間）轉：支點不動，槍口前端偏最多
         Matrix4f m = new Matrix4f()
+            .translate(pivotCam)
             .rotateY((float) Math.toRadians(-sp.yawDeg()))
-            .rotateX((float) Math.toRadians(sp.pitchDeg()));
+            .rotateX((float) Math.toRadians(sp.pitchDeg()))
+            .translate(-pivotCam.x, -pivotCam.y, -pivotCam.z);
         if (Math.abs(sp.rollDeg()) > 1.0e-4f && muzzleDir.lengthSquared() > 1.0e-8f) {
             // 繞槍管軸（指向前方 -Z）正角度＝槍頂往右傾
             Vector3f axis = new Vector3f(muzzleDir).normalize();

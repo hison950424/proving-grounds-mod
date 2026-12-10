@@ -244,10 +244,67 @@ public final class ProceduralBlendLayer {
      */
     public static Map<String, BedrockKeyframeAnimator.BonePose> applyRecoilSpring(
             Map<String, BedrockKeyframeAnimator.BonePose> poses, ViewmodelRecoilSpring.Offset off, float ads, float adsPitchKeep) {
+        return applyRecoilSpring(poses, off, ads, adsPitchKeep, new Vector3f());
+    }
+
+    /**
+     * 同上，旋轉繞後方支點 pivotPx（RecoilPivot：長槍槍托抵肩點、手槍握把掌心）做槓桿：支點不動、槍口前端擺最大。
+     * 左右擺動（yawRightDeg）腰射完整、開鏡到位歸零（左右只由視角旋轉表現）。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyRecoilSpring(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, ViewmodelRecoilSpring.Offset off, float ads, float adsPitchKeep,
+            Vector3f pivotPx) {
         if (off == null || off.isZero()) return poses;
         float rise = recoilAdsPitchScale(ads, adsPitchKeep);
+        // 骨架 yaw 正＝槍口往左，所以往右擺取負
+        Vector3f rot = new Vector3f(off.pitchDeg() * rise, -off.yawRightDeg() * recoilLateralScale(ads), 0f);
         // backPx：槍身被後座頂向鏡頭（骨架 +Z＝靠近鏡頭），雙手一起被推回
-        return applyWeaponOffset(poses, new Vector3f(0f, 0f, off.backPx()), new Vector3f(off.pitchDeg() * rise, 0f, 0f));
+        return applyWeaponOffsetAbout(poses, new Vector3f(0f, 0f, off.backPx()), rot, pivotPx);
+    }
+
+    /**
+     * 整把槍繞「槍身座標」中的支點 pivotPx 旋轉 dRotDeg（局部座標，先 Z 再 Y 再 X），再整體平移 dPosPx；雙手剛性跟隨。
+     * 支點本身只受平移影響（不因旋轉移動），離支點越遠位移越大。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyWeaponOffsetAbout(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, Vector3f dPosPx, Vector3f dRotDeg, Vector3f pivotPx) {
+        BedrockKeyframeAnimator.BonePose weapon = poses.get("weapon_anchor");
+        if (weapon == null || (dPosPx.lengthSquared() < 1e-8f && dRotDeg.lengthSquared() < 1e-8f)) return poses;
+        Matrix4f from = boneMatrix(weapon.position, weapon.rotationDeg);
+        Matrix4f to = new Matrix4f().translate(dPosPx).mul(from)
+            .translate(pivotPx)
+            .rotateZ((float) Math.toRadians(dRotDeg.z))
+            .rotateY((float) Math.toRadians(dRotDeg.y))
+            .rotateX((float) Math.toRadians(dRotDeg.x))
+            .translate(-pivotPx.x, -pivotPx.y, -pivotPx.z);
+        Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>(poses);
+        BedrockKeyframeAnimator.BonePose moved = weapon.copy();
+        to.getTranslation(moved.position);
+        Vector3f e = to.getEulerAnglesZYX(new Vector3f());
+        moved.rotationDeg.set((float) Math.toDegrees(e.x), (float) Math.toDegrees(e.y), (float) Math.toDegrees(e.z));
+        out.put("weapon_anchor", moved);
+        Matrix4f delta = new Matrix4f(to).mul(new Matrix4f(from).invert());
+        for (String bone : new String[]{"right_arm", "left_arm"}) {
+            BedrockKeyframeAnimator.BonePose arm = poses.get(bone);
+            if (arm == null) continue;
+            BedrockKeyframeAnimator.BonePose copy = arm.copy();
+            transformArmBone(copy, delta);
+            out.put(bone, copy);
+        }
+        return out;
+    }
+
+    /** 槍身支點（px，槍身座標）經骨骼姿勢後在父座標中的位置。 */
+    public static Vector3f pivotInParent(BedrockKeyframeAnimator.BonePose weapon, Vector3f pivotPx) {
+        return boneMatrix(weapon.position, weapon.rotationDeg).transformPosition(new Vector3f(pivotPx));
+    }
+
+    private static Matrix4f boneMatrix(Vector3f pos, Vector3f rotDeg) {
+        return new Matrix4f()
+            .translate(pos.x, pos.y, pos.z)
+            .rotateZ((float) Math.toRadians(rotDeg.z))
+            .rotateY((float) Math.toRadians(rotDeg.y))
+            .rotateX((float) Math.toRadians(rotDeg.x));
     }
 
     /**
