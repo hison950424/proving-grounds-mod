@@ -103,7 +103,7 @@ public final class ClientGunHudAndAds {
     private static long rimPoseFrameNs;
     private static float rimViewmodelFov = 1.0f;
     /** 投影結果離畫面中心最多這麼遠（畫面半高比例），防止資料異常時殘影飄到鏡框外。 */
-    private static final float RIM_CENTER_CLAMP = 0.35f;
+    private static final float RIM_CENTER_CLAMP = 0.6f;
 
     private ClientGunHudAndAds() {}
 
@@ -292,28 +292,24 @@ public final class ClientGunHudAndAds {
     }
 
     /**
-     * 記錄本幀開鏡薄框的實際畫面位置：薄框中心在光軸上、瞄具後端（眼前 {@link AdsOpticTier#rimReliefM} 公尺），
-     * 槍身局部座標＝(-眼點x, 0.224-眼點y, 1.1575-眼距-眼點z)（與產生器 long_gun_optic_eye_offsets 同一套），
-     * 經含後座、晃動、彈道跟隨的相機空間槍身矩陣投影。視差殘影用它做圓形裁切，跟著鏡框走、不會跑到框外。
+     * 記錄本幀開鏡薄框的實際畫面位置（ClientGunAnim 畫薄框模型當下用完整 PoseStack 算出的相機空間座標）：
+     * center＝薄框中心、innerEdge＝薄框內緣上一點（gun/ScopeRimGeometry）。視差殘影用它做圓形裁切，跟著鏡框走、不會跑到框外。
      */
-    public static void recordScopeRimPose(org.joml.Matrix4f camGunRoot, WeaponDefinition.Vec3f eye, String scopeId,
-                                          float side, float viewmodelFov) {
-        float relief = AdsOpticTier.rimReliefM(scopeId);
-        if (Float.isNaN(relief) || Float.isNaN(viewmodelFov) || eye == null) {
+    public static void recordScopeRimPose(org.joml.Vector3f center, org.joml.Vector3f innerEdge) {
+        float dc = -center.z, de = -innerEdge.z;
+        if (!(dc > 0.01f) || !(de > 0.01f)) {
             rimPoseFrameNs = 0L;
             return;
         }
-        org.joml.Vector3f p = camGunRoot.transformPosition(
-            new org.joml.Vector3f(-eye.x() * side, 0.224f - eye.y(), 1.1575f - relief - eye.z()));
-        float depth = -p.z;
-        if (!(depth > 0.02f) || !Float.isFinite(p.x) || !Float.isFinite(p.y)) {
+        float tx = center.x / dc, ty = center.y / dc;
+        float r = (float) Math.hypot(innerEdge.x / de - tx, innerEdge.y / de - ty);
+        if (!Float.isFinite(tx) || !Float.isFinite(ty) || !(r > 1.0e-4f)) {
             rimPoseFrameNs = 0L;
             return;
         }
-        float restInnerTan = AdsOpticTier.RIM_INNER_FRAC * (float) Math.tan(Math.toRadians(35.0 * viewmodelFov));
-        rimCamTanX = p.x / depth;
-        rimCamTanY = p.y / depth;
-        rimInnerTan = restInnerTan * relief / depth;
+        rimCamTanX = tx;
+        rimCamTanY = ty;
+        rimInnerTan = r;
         rimPoseFrameNs = System.nanoTime();
     }
 

@@ -49,9 +49,14 @@ class V097ScopeRimExteriorTest {
         JsonObject rim = json(RES.resolve("data/provinggrounds/weapons/m416.json")).getAsJsonObject("sockets").getAsJsonObject("optic_rim");
         for (String aid : HIGH) {
             JsonArray r = rim.getAsJsonArray(aid);
-            assertEquals(3, r.size());
+            assertEquals(7, r.size());
             assertEquals(r.get(2).getAsFloat(), AdsOpticTier.rimReliefM(aid), 1e-4f, aid);
+            ScopeRimGeometry.Rim g = ScopeRimGeometry.rimFor("m416", aid);
+            assertTrue(g != null, aid + " 客戶端要從 classpath 讀得到薄框中心");
+            assertEquals(8.0f, g.x(), 1e-3f, "薄框中心在槍身中線");
+            assertTrue(g.innerRadius() > 0.1f && g.innerRadius() < 1.0f);
         }
+        assertTrue(ScopeRimGeometry.rimFor("m416", "holo") == null);
         assertTrue(Float.isNaN(AdsOpticTier.rimReliefM("holo")));
     }
 

@@ -2380,7 +2380,7 @@ def main() -> None:
             export_model_bundle(mnt_name, [mnt_name], mnt_specs, b"", model_name, disp, write_bb=False, tex_size=512)
             print(f"Exported mount  {mnt_name:30s} -> {len(mnt_specs)} elements")
         # 高倍鏡開鏡到位專用薄框變體（只有第一人稱用，見 long_gun_optic_rims）
-        for aid, (rim_specs, t_in, t_out) in long_gun_optic_rims(raw_specs, disp["firstperson_righthand"]["scale"][0]).items():
+        for aid, (rim_specs, t_in, t_out, _center) in long_gun_optic_rims(raw_specs, disp["firstperson_righthand"]["scale"][0]).items():
             rim_name = f"pg_mounted_{wid}_{aid}_ads"
             export_model_bundle(rim_name, [rim_name], rim_specs, b"", model_name, disp, write_bb=False, tex_size=512)
             print(f"Exported ADS rim {rim_name:30s} -> inner tan {t_in:.4f} / outer {t_out:.4f}")
@@ -3489,7 +3489,7 @@ def ring16(name: str, group: str, cx: float, cy: float, z0: float, z1: float, r_
 
 
 def long_gun_optic_rims(specs: list[dict], fp_scale: float) -> dict:
-    """每個高倍鏡的開鏡薄框變體：{aid: (零件清單, 內緣 tan, 外緣 tan)}；tan 是從眼睛看出去的半徑。"""
+    """每個高倍鏡的開鏡薄框變體：{aid: (零件清單, 內緣 tan, 外緣 tan, [薄框中心 BB x, y, z, 內緣半徑 BB])}；tan 是從眼睛看出去的半徑。"""
     eyes = long_gun_optic_eye_offsets(specs, fp_scale)
     mounts = build_mounted_long_gun_attachments("_", specs)
     body = [s for s in specs if s["name"] not in M416_SIGHT_PARTS] + m416_sights_folded()
@@ -3517,7 +3517,8 @@ def long_gun_optic_rims(specs: list[dict], fp_scale: float) -> dict:
         # 只把伸進「從眼睛看出去半徑 < 框內緣」視錐的部分（內部中段鏡筒管壁＝黑色隧道）削掉
         shell = carve_ads_bore([sp for sp in optic if not sp.get("emissive")], fp_scale, eye, t_in)
         assert ads_clear_tan(shell, fp_scale, eye) >= t_in * 0.999, f"{aid}: 外殼削切後仍伸進框內"
-        out[aid] = (rim + shell + reticle, t_in, t_out)
+        center = [round(cx, 4), round(cy, 4), round(z_rear - ADS_RIM_DEPTH * 0.5, 4), round(r_in, 4)]
+        out[aid] = (rim + shell + reticle, t_in, t_out, center)
     return out
 
 
@@ -3587,10 +3588,11 @@ def long_gun_optic_viewmodel_fovs(specs: list[dict], fp_scale: float) -> dict:
 
 
 def long_gun_optic_rim_fracs(specs: list[dict], fp_scale: float) -> dict:
-    """sockets.optic_rim：{aid: [內緣, 外緣, 眼距 m]}＝開鏡到位時薄框半徑／畫面半高，與眼睛到薄框的距離
-    （客戶端把薄框中心投影到畫面、視差殘影的圓形裁切跟著槍身晃動對齊；＝AdsOpticTier.rimReliefM）。"""
+    """sockets.optic_rim：{aid: [內緣, 外緣, 眼距 m, 中心 BB x, y, z, 內緣半徑 BB]}＝開鏡到位時薄框半徑／畫面半高、眼睛到薄框距離，
+    以及薄框在開鏡變體模型裡的中心與內緣半徑（客戶端用畫薄框當下的 PoseStack 投影到畫面，視差殘影的圓形裁切跟著鏡框走；
+    見 gun/ScopeRimGeometry）。"""
     rims = long_gun_optic_rims(specs, fp_scale)
-    return {aid: [round(ADS_RIM_OUTER_TARGET / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGET, LG_EYE_RELIEF_M[aid]] for aid in rims}
+    return {aid: [round(ADS_RIM_OUTER_TARGET / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGET, LG_EYE_RELIEF_M[aid], *rims[aid][3]] for aid in rims}
 
 
 def iron_poi_drop(post_cam_z: float) -> float:
