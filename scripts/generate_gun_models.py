@@ -2784,12 +2784,19 @@ GLOCK_WEAPON_REST = ([2.20, -4.40, -16.12], [0.40, 0.42, 0.0])
 GLOCK_RIGHT_REST = ([2.50, -6.12, -13.10], [12.0, 8.0, 0.0])
 GLOCK_LEFT_REST = ([1.24, -6.46, -13.52], [18.0, -26.0, -6.0])
 
-# 換彈期間右手站位（2026-12 第三版，依實機截圖：前一版前臂只跟槍身轉 20%、維持直立，槍身側翻 40～42° 時整條前臂穿進槍身）。
-# 現在右手掌與前臂完整綁在槍身局部座標（Gun Local Space）：繼承槍身換彈的 Roll／Pitch／Yaw 與位移，前臂軸線與槍身的相對角度
-# 全程等於腰射平行滿握，只沿槍身局部 +X 往握把外側面（右側、遠離彈匣井與機匣內部）貼出 RELOAD_GRIP_OUTWARD_X，零穿模。
-# 右手留在畫面右側由 reload_pivot_on_hand（槍繞右手握把側翻）負責。V100 逐點驗證相對姿勢；V055 驗證貼外側 0～0.25 px。
-RELOAD_GRIP_OUTWARD_X = 0.25
-RELOAD_WRIST_FOLLOW = 1.00   # 1＝前臂 100% 跟槍身轉（與槍身平行）；調小會讓前臂維持直立而穿進槍身
+# 換彈期間右手站位（2026-12 第四版，依實機截圖：第三版右手雖已剛性綁在槍身上，但相對槍身仍是腰射握姿——前臂往下 12°（Glock）／36°（M416）、
+# 掌心包在握把裡——槍身側翻 40～42° 並上揚後，這個往下的前臂被甩成畫面上近乎直立的一根，手掌也塞進握把與機匣）。
+# 現在換彈握姿直接定義在槍身局部座標（Gun Local Space）：遊戲內右手臂渲染時掛在槍身矩陣底下（BedrockGeoRenderer），
+# 前臂軸線轉到與槍身軸線平行（只留 RELOAD_FOREARM_REL_ROT 的微小下垂），掌心沿槍身 +X 平移到握把右側外緣：
+# 位移量由 reload_palm_clearance 依該槍 geo 方塊自動算出（手掌＋前臂零穿模再留 RELOAD_PALM_CLEAR_MARGIN），全武器共用同一套規則。
+# 右手留在畫面右側由 reload_pivot_on_hand（槍繞右手握把側翻）負責。V100 逐點驗證相對姿勢與零穿模；V055 驗證貼外側。
+RELOAD_FOREARM_REL_ROT = (4.0, 0.0, 0.0)   # 換彈握姿：前臂相對槍身的角度（俯角 4°＝手肘端微微往下，其餘與槍身平行）
+RELOAD_PALM_CLEAR_MARGIN = 0.05            # 手掌內側面與握把右側面之間留的間隙（px）
+RELOAD_PALM_OUTWARD = {}                   # 武器 id -> 掌心沿槍身 +X 外移量（px），export 時由 geo 算出
+RELOAD_ARM_W = 4.0 * 0.72                  # 手臂截面（Steve 最寬 4px × 0.72），與 BedrockGeoModel.adaptArmCubeForSkin 一致
+RELOAD_ARM_H = 4.0 * 0.72
+# 換彈軌道烘焙密度：右手掛在槍身外側 2 px，槍身急轉（空倉重拍前翻轉）時 60fps 線性內插會讓掌心偏離握把約 0.03 px，提高到 120fps
+RELOAD_BAKE_FPS = 120
 # 側翻時握把會被轉到槍身左下方：整把槍在畫面上往右補位，讓右手掌（握把）最多只比腰射握位往左 RELOAD_HAND_X_SLACK px，
 # 等於「槍繞著右手握把側翻」，右手穩穩留在畫面右側，不跟著槍往中央／左側漂。
 RELOAD_HAND_X_SLACK = 0.60
@@ -2845,16 +2852,73 @@ def _quat_slerp(a, b, t: float):
     return [v / n for v in r]
 
 
-def reload_right_hand(arm_rest, weapon_rest, weapon_now, w: float):
-    """換彈右手：w＝換彈握姿權重（reload_grip_weight）。手掌與前臂剛性綁在槍身局部座標（完整繼承換彈旋轉與位移），
-    只沿槍身 +X 貼到握把外側面 RELOAD_GRIP_OUTWARD_X×w；RELOAD_WRIST_FOLLOW＜1 時前臂才往腰射方向收回（目前 1＝完全平行）。"""
-    pos, rot = follow_weapon_shifted(arm_rest, weapon_rest, weapon_now, RELOAD_GRIP_OUTWARD_X * w)
+def reload_grip_local(arm_rest, weapon_rest, w: float, outward_x: float):
+    """換彈右手在槍身局部座標的姿勢矩陣：w＝換彈握姿權重。掌心由腰射握位沿 +X 平移 outward_x×w，
+    手臂旋轉由腰射相對角度球面內插到 RELOAD_FOREARM_REL_ROT（w=1 時前臂與槍身平行）。"""
+    rel = mat_mul(rigid_inverse(pose_matrix(*weapon_rest)), pose_matrix(*arm_rest))
+    w = max(0.0, min(1.0, w))
+    pos = [rel[0][3] + outward_x * w, rel[1][3], rel[2][3]]
+    q_rest = _mat_to_quat(rel)
+    q_target = _mat_to_quat(pose_matrix([0.0, 0.0, 0.0], list(RELOAD_FOREARM_REL_ROT)))
+    return _quat_to_mat(_quat_slerp(q_rest, q_target, w), pos)
+
+
+def reload_right_hand(arm_rest, weapon_rest, weapon_now, w: float, outward_x: float):
+    """換彈右手：手掌與前臂是槍身矩陣的子節點（＝槍身矩陣 × reload_grip_local），完整繼承換彈的旋轉與位移。"""
     if w <= 0.0:
-        return pos, rot
-    q_rigid = _mat_to_quat(pose_matrix([0.0, 0.0, 0.0], rot))
-    q_rest = _mat_to_quat(pose_matrix([0.0, 0.0, 0.0], arm_rest[1]))
-    q = _quat_slerp(q_rigid, q_rest, max(0.0, min(1.0, w)) * (1.0 - RELOAD_WRIST_FOLLOW))
-    return pose_from_matrix(_quat_to_mat(q, pos))
+        return follow_weapon(arm_rest, weapon_rest, weapon_now)
+    return pose_from_matrix(mat_mul(pose_matrix(*weapon_now), reload_grip_local(arm_rest, weapon_rest, w, outward_x)))
+
+
+def _geo_gun_cubes(geo):
+    """geo 裡所有槍身方塊（不含手臂）：(下界, 上界, 方塊旋轉反矩陣或 None)，座標為槍身局部 px。"""
+    out = []
+    for bone in geo["minecraft:geometry"][0]["bones"]:
+        for c in bone.get("cubes", []):
+            if c.get("arm_role"):
+                continue
+            inf = c.get("inflate", 0.0)
+            lo = [c["origin"][i] - inf for i in range(3)]
+            hi = [c["origin"][i] + c["size"][i] + inf for i in range(3)]
+            inv = None
+            if c.get("rotation") and any(abs(v) > 1e-6 for v in c["rotation"]):
+                pv = c["pivot"]
+                m = mat_mul(pose_matrix(pv, c["rotation"]), pose_matrix([-pv[0], -pv[1], -pv[2]], [0.0, 0.0, 0.0]))
+                inv = rigid_inverse(m)
+            out.append((lo, hi, inv))
+    return out
+
+
+def reload_arm_samples():
+    """手掌（z -2..2）＋前臂（z 2..10）的取樣點（手臂局部 px）。"""
+    pts = []
+    for i in range(9):
+        for j in range(9):
+            for k in range(25):
+                pts.append([-RELOAD_ARM_W / 2 + RELOAD_ARM_W * i / 8, -RELOAD_ARM_H / 2 + RELOAD_ARM_H * j / 8, -2.0 + 12.0 * k / 24])
+    return pts
+
+
+def reload_arm_penetration(cubes, grip_local) -> int:
+    """手臂取樣點有幾個落在槍身方塊內部（容差 0.01 px）。"""
+    n = 0
+    for p in reload_arm_samples():
+        q = [sum(grip_local[i][k] * p[k] for k in range(3)) + grip_local[i][3] for i in range(3)]
+        for lo, hi, inv in cubes:
+            r = [sum(inv[i][k] * q[k] for k in range(3)) + inv[i][3] for i in range(3)] if inv else q
+            if all(lo[i] + 0.01 < r[i] < hi[i] - 0.01 for i in range(3)):
+                n += 1
+                break
+    return n
+
+
+def reload_palm_clearance(geo, arm_rest, weapon_rest) -> float:
+    """掌心沿槍身 +X 最少要外移多少（px）手掌＋前臂才完全不穿進槍身，再加 RELOAD_PALM_CLEAR_MARGIN。"""
+    cubes = _geo_gun_cubes(geo)
+    dx = 0.0
+    while dx < 8.0 and reload_arm_penetration(cubes, reload_grip_local(arm_rest, weapon_rest, 1.0, dx)) > 0:
+        dx += 0.05
+    return round(dx + RELOAD_PALM_CLEAR_MARGIN, 3)
 
 
 def reload_pivot_on_hand(arm_rest, weapon_rest, weapon_now, w: float, base=None):
@@ -2978,7 +3042,8 @@ def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=Non
         weapon = weapon_at(t)
         poses = {
             "weapon_anchor": weapon,
-            "right_arm": (reload_right_hand(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon, right_grip_at(t))
+            "right_arm": (reload_right_hand(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon, right_grip_at(t),
+                                            RELOAD_PALM_OUTWARD["glock_17"])
                           if right_grip_at else follow_weapon(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, weapon)),
             "left_arm": left_at(t, weapon) if left_at else follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon),
         }
@@ -3216,7 +3281,7 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     marks = [(eject, 0, ""), (away, 0, ""), (hold_end, 0, "")]
     if empty:
         marks += [(1.38, 0, ""), (GLOCK_SLAP_WIND, 0, ""), (GLOCK_SLAP_HIT, 0, ""), (1.74, 0, "")]
-    times = bake_times(length, FPS, weapon_keys, mag_keys, lat_keys, wind_keys, slide_keys if empty else [], marks,
+    times = bake_times(length, RELOAD_BAKE_FPS, weapon_keys, mag_keys, lat_keys, wind_keys, slide_keys if empty else [], marks,
                        impact_marks(impacts))
     ret_start = weapon_keys[-2][0]
     return baked_clip(length, times, weapon_at, left_at,
@@ -3803,7 +3868,7 @@ def lg_baked_clip(rig: LongGunRig, length, times, weapon_at, left_at=None, slide
     for t in times:
         key = str(float(t))
         weapon = weapon_at(t)
-        right = (reload_right_hand(rig.right_rest, rig.weapon_rest, weapon, right_grip_at(t))
+        right = (reload_right_hand(rig.right_rest, rig.weapon_rest, weapon, right_grip_at(t), RELOAD_PALM_OUTWARD[rig.wid])
                  if right_grip_at else rig.right_at(weapon))
         poses = {"weapon_anchor": weapon, "right_arm": right,
                  "left_arm": left_at(t, weapon) if left_at else rig.left_held(weapon)}
@@ -4089,7 +4154,7 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
     marks = [(release, 0, ""), (drop_end, 0, ""), (approach, 0, ""), (contact, 0, ""), (dwell, 0, ""), (hold_end, 0, "")]
     if empty:
         marks += [(slam - 0.10, 0, ""), (slam + 0.10, 0, "")]
-    times = bake_times(L, FPS, weapon_keys, [(k[0], 0, "") for k in mag_keys], slide_keys if empty else [], marks,
+    times = bake_times(L, RELOAD_BAKE_FPS, weapon_keys, [(k[0], 0, "") for k in mag_keys], slide_keys if empty else [], marks,
                        impact_marks(impacts))
     ret_start = weapon_keys[-2][0]
     return lg_baked_clip(rig, L, times, weapon_at, left_at,
@@ -4332,6 +4397,7 @@ def export_long_gun_fp(wid: str) -> None:
         }],
     }
     (GEO_DIR / f"{wid}.geo.json").write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+    RELOAD_PALM_OUTWARD[wid] = reload_palm_clearance(geo, rig.right_rest, rig.weapon_rest)
 
     anims = {
         **lg_hold_clips(rig),
@@ -4478,6 +4544,7 @@ def export_bedrock_geo_and_animations() -> None:
         ],
     }
     (GEO_DIR / "glock_17.geo.json").write_text(json.dumps(glock_geo, indent=2) + "\n", encoding="utf-8")
+    RELOAD_PALM_OUTWARD["glock_17"] = reload_palm_clearance(glock_geo, GLOCK_RIGHT_REST, GLOCK_WEAPON_REST)
 
     # 3. glock_17.animation.json（持槍三軌、切槍、兩種換彈由上方產生器烘焙；開火／檢視／近戰另行產生）
     glock_anims = {

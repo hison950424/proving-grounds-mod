@@ -95,7 +95,8 @@ public class V055GripReloadSprintTest {
             float t = anim.getClip("equip").animationLength() * i / 200.0f;
             assertHandsOnGrip(at("equip", t), List.of("right_arm"), "equip@" + t);
         }
-        // 換彈（2026-12 修正）：右手只沿槍身 +X 微幅貼到握把右側外緣（0 ～ +0.25 px），高度與前後位置不離開握把；絕不往左滑
+        // 換彈（2026-12 第四版）：右手掌心只沿槍身 +X 平移到握把右側外緣（產生器 reload_palm_clearance 依 geo 算出 2.15 px：
+        // 手掌＋前臂零穿模再留 0.05 px），高度與前後位置不離開握把；絕不往左滑（零穿模本身由 V100 對 geo 方塊逐點驗證）
         Vector3f idleGrip = inGunSpace(at("idle", 0.0f), "right_arm");
         for (String clip : List.of("reload_tactical", "reload_empty")) {
             float length = anim.getClip(clip).animationLength();
@@ -103,11 +104,15 @@ public class V055GripReloadSprintTest {
                 float t = length * i / 200.0f;
                 Vector3f d = inGunSpace(at(clip, t), "right_arm").sub(idleGrip);
                 assertTrue(Math.abs(d.y) < 0.1f && Math.abs(d.z) < 0.1f, clip + "@" + t + " 右手離開握把 " + d);
-                assertTrue(d.x >= -0.02f && d.x <= 0.27f, clip + "@" + t + " 右手只往握把右側外緣微貼 " + d.x);
+                assertTrue(d.x >= -0.02f && d.x <= GLOCK_RELOAD_PALM_OUTWARD + 0.02f, clip + "@" + t + " 右手只往握把右側外緣平移 " + d.x);
             }
-            assertEquals(0.25f, inGunSpace(at(clip, length * 0.5f), "right_arm").x - idleGrip.x, 0.02f, clip + " 中段貼握把右側外緣");
+            assertEquals(GLOCK_RELOAD_PALM_OUTWARD, inGunSpace(at(clip, length * 0.5f), "right_arm").x - idleGrip.x, 0.02f,
+                clip + " 中段掌心貼握把右側外緣");
         }
     }
+
+    /** Glock 換彈掌心沿槍身 +X 的外移量（px）＝產生器 RELOAD_PALM_OUTWARD["glock_17"]。 */
+    static final float GLOCK_RELOAD_PALM_OUTWARD = 2.15f;
 
     @Test
     void magazineTravelsAlongTheWellAxisWithPauseBeforeTheSlap() {

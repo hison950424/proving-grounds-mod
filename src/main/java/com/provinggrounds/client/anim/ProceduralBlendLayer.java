@@ -457,6 +457,29 @@ public final class ProceduralBlendLayer {
         return res;
     }
 
+    /**
+     * 右手臂重新掛回槍身（Gun Local Space）：取 gripSource 裡右手相對槍身的握姿（含換彈握姿、開鏡前臂微調），
+     * 套到 poses 目前的槍身矩陣上。之後才疊的層（換彈接續、重量限速、空中慣性、收槍）只動槍身，
+     * 右手一律跟著槍身矩陣走，不會因為各層各自內插歐拉角而與槍身脫開（不改原始 Map）。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> rebindRightArmToWeapon(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses,
+            Map<String, BedrockKeyframeAnimator.BonePose> gripSource) {
+        BedrockKeyframeAnimator.BonePose weapon = poses.get("weapon_anchor"), arm = poses.get("right_arm");
+        BedrockKeyframeAnimator.BonePose srcWeapon = gripSource.get("weapon_anchor"), srcArm = gripSource.get("right_arm");
+        if (weapon == null || arm == null || srcWeapon == null || srcArm == null) return poses;
+        Matrix4f gunLocal = boneMatrix(srcWeapon.position, srcWeapon.rotationDeg).invert()
+            .mul(boneMatrix(srcArm.position, srcArm.rotationDeg));
+        Matrix4f m = boneMatrix(weapon.position, weapon.rotationDeg).mul(gunLocal);
+        BedrockKeyframeAnimator.BonePose out = arm.copy();
+        m.getTranslation(out.position);
+        Vector3f e = m.getEulerAnglesZYX(new Vector3f());
+        out.rotationDeg.set((float) Math.toDegrees(e.x), (float) Math.toDegrees(e.y), (float) Math.toDegrees(e.z));
+        Map<String, BedrockKeyframeAnimator.BonePose> res = new LinkedHashMap<>(poses);
+        res.put("right_arm", out);
+        return res;
+    }
+
     /** 左手離護木靜止握位多遠（px）以內才吸附到前握把；換彈時左手去抓彈匣就不吸附，回到護木時再平順接上。 */
     public static final float SUPPORT_RETARGET_RANGE_PX = 1.5f;
 

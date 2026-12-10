@@ -22,6 +22,7 @@ import java.util.Set;
  * 檔案: BedrockGeoRenderer.java
  * 目的: 將 BedrockGeoModel ＋ BedrockKeyframeAnimator ＋ ProceduralBlendLayer 的骨骼姿態，
  *   以標準階層變換（root -> weapon_anchor/gun_body/slide/magazine/muzzle_point 與虎口軸心 right_arm/left_arm）
+ *   右手臂（right_arm）在渲染時是槍身矩陣（weapon_anchor）的子節點：先套槍身姿態，再乘右手在槍身局部座標的握姿。
  *   直接透過 MC 26.3 SubmitNodeCollector 渲染，並動態綁定 AbstractClientPlayer.getSkin()（自動適配 Steve 4px／Alex 3px）。
  */
 public final class BedrockGeoRenderer {
@@ -119,9 +120,70 @@ public final class BedrockGeoRenderer {
             Set<String> hiddenBones) {
 
         if (hiddenBones.contains(bone.name())) return;
+        // 右手臂是槍身矩陣的子節點：不在 root 底下畫，改在 weapon_anchor 套用完槍身姿態後才畫（見下方）
+        if (rendersUnderWeapon(geo, bone)) return;
         ps.pushPose();
         applyBonePose(ps, bone, bonePoses.get(bone.name()), mirrorX);
 
+        String name = bone.name();
+        if ("weapon_anchor".equals(name)) {
+            BedrockGeoModel.Bone rightArm = geo.getBone(RIGHT_ARM);
+            if (rightArm != null && !hiddenBones.contains(RIGHT_ARM)) {
+                ps.pushPose();
+                // 槍身局部座標（Gun Local Space）中的右手握姿：PoseStack 已是槍身矩陣，再乘這個局部矩陣，
+                // 槍身的任何旋轉（換彈側翻、上揚、後座、收槍、空中慣性）都原封不動傳給手掌與前臂
+                ps.mulPose(gunLocalArmMatrix(geo, bonePoses, mirrorX));
+                renderBoneContents(geo, rightArm, bonePoses, skinTex, gunTexture, slim, showRightSleeve, showLeftSleeve,
+                    ps, collector, light, mirrorX, outGunBodyMat, outMuzzleMat, onGunBodyPose, onMagazinePose, hiddenBones);
+                ps.popPose();
+            }
+        }
+        renderBoneContents(geo, bone, bonePoses, skinTex, gunTexture, slim, showRightSleeve, showLeftSleeve,
+            ps, collector, light, mirrorX, outGunBodyMat, outMuzzleMat, onGunBodyPose, onMagazinePose, hiddenBones);
+        ps.popPose();
+    }
+
+    public static final String RIGHT_ARM = "right_arm";
+
+    /** 右手臂與槍身同掛 root（標準骨架）時，渲染層把右手臂改掛到 weapon_anchor 底下。 */
+    public static boolean rendersUnderWeapon(BedrockGeoModel geo, BedrockGeoModel.Bone bone) {
+        if (!RIGHT_ARM.equals(bone.name())) return false;
+        BedrockGeoModel.Bone weapon = geo.getBone("weapon_anchor");
+        return weapon != null && java.util.Objects.equals(weapon.parent(), bone.parent());
+    }
+
+    /**
+     * 右手臂在槍身局部座標的矩陣＝（槍身骨骼矩陣）⁻¹ ×（右手臂骨骼矩陣），兩者用與 applyBonePose 完全相同的組合（含鏡像）。
+     * 渲染時 PoseStack 已在槍身矩陣上，乘上它就得到右手臂；純數學、可單元測試。
+     */
+    public static Matrix4f gunLocalArmMatrix(BedrockGeoModel geo, Map<String, BedrockKeyframeAnimator.BonePose> bonePoses,
+                                             float mirrorX) {
+        PoseStack w = new PoseStack();
+        applyBonePose(w, geo.getBone("weapon_anchor"), bonePoses.get("weapon_anchor"), mirrorX);
+        PoseStack a = new PoseStack();
+        applyBonePose(a, geo.getBone(RIGHT_ARM), bonePoses.get(RIGHT_ARM), mirrorX);
+        return new Matrix4f(w.last().pose()).invert().mul(a.last().pose());
+    }
+
+    /** 畫一根骨骼的方塊與子骨骼；PoseStack 已套好這根骨骼的姿勢。 */
+    private static void renderBoneContents(
+            BedrockGeoModel geo,
+            BedrockGeoModel.Bone bone,
+            Map<String, BedrockKeyframeAnimator.BonePose> bonePoses,
+            Identifier skinTex,
+            Identifier gunTexture,
+            boolean slim,
+            boolean showRightSleeve,
+            boolean showLeftSleeve,
+            PoseStack ps,
+            SubmitNodeCollector collector,
+            int light,
+            float mirrorX,
+            Matrix4f outGunBodyMat,
+            Matrix4f outMuzzleMat,
+            @Nullable Runnable onGunBodyPose,
+            @Nullable Runnable onMagazinePose,
+            Set<String> hiddenBones) {
         String name = bone.name();
         if ("gun_body".equals(name)) {
             outGunBodyMat.set(ps.last().pose());
@@ -192,7 +254,6 @@ public final class BedrockGeoRenderer {
                 );
             }
         }
-        ps.popPose();
     }
 
     public static void applyBonePose(PoseStack ps, BedrockGeoModel.Bone bone,

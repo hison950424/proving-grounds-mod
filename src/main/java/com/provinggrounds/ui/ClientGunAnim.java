@@ -1300,6 +1300,9 @@ public final class ClientGunAnim {
                 new org.joml.Vector3f(holster[3], holster[4], holster[5]), recoilPivotPx);
         }
 
+        // 右手臂＝槍身矩陣的子節點：握姿取自 visualPoses（換彈握姿、開鏡前臂微調都在裡面），套到最終槍身矩陣上；
+        // 渲染層（BedrockGeoRenderer）也把右手臂掛在 weapon_anchor 底下畫
+        finalPoses = ProceduralBlendLayer.rebindRightArmToWeapon(finalPoses, visualPoses);
         // 紀錄純 HUD 相機空間槍身根矩陣，供拋殼、曳光與紅外線 1:1 對齊
         BedrockKeyframeAnimator.BonePose weaponPose = finalPoses.get("weapon_anchor");
         // 腰射彈道飄移的槍身跟隨（彈道 100%、槍身 40%＋側傾）：整把槍連雙手繞後方支點（槍托／握把掌心）轉，
