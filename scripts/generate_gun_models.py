@@ -2784,12 +2784,12 @@ GLOCK_WEAPON_REST = ([2.20, -4.40, -16.12], [0.40, 0.42, 0.0])
 GLOCK_RIGHT_REST = ([2.50, -6.12, -13.10], [12.0, 8.0, 0.0])
 GLOCK_LEFT_REST = ([1.24, -6.46, -13.52], [18.0, -26.0, -6.0])
 
-# 換彈期間右手站位（2026-12 修正：上一版沿槍身 -X 往握把左側滑，加上前臂剛性跟著槍身大角度偏航／側翻，
-# 整條右前臂被甩到螢幕左側擋住槍身與握把）。現在：手掌仍握在握把上，只沿槍身局部 +X 微幅貼到握把右側外緣；
-# 前臂方向由手腕吸收大部分側翻，只跟槍身轉 RELOAD_WRIST_FOLLOW 的比例，所以前臂始終從畫面右下方伸進來、不跨越槍身。
-# V100 測試逐點驗證：前臂末端永遠在手掌右側、且在槍身錨點右側。
+# 換彈期間右手站位（2026-12 第三版，依實機截圖：前一版前臂只跟槍身轉 20%、維持直立，槍身側翻 40～42° 時整條前臂穿進槍身）。
+# 現在右手掌與前臂完整綁在槍身局部座標（Gun Local Space）：繼承槍身換彈的 Roll／Pitch／Yaw 與位移，前臂軸線與槍身的相對角度
+# 全程等於腰射平行滿握，只沿槍身局部 +X 往握把外側面（右側、遠離彈匣井與機匣內部）貼出 RELOAD_GRIP_OUTWARD_X，零穿模。
+# 右手留在畫面右側由 reload_pivot_on_hand（槍繞右手握把側翻）負責。V100 逐點驗證相對姿勢；V055 驗證貼外側 0～0.25 px。
 RELOAD_GRIP_OUTWARD_X = 0.25
-RELOAD_WRIST_FOLLOW = 0.20
+RELOAD_WRIST_FOLLOW = 1.00   # 1＝前臂 100% 跟槍身轉（與槍身平行）；調小會讓前臂維持直立而穿進槍身
 # 側翻時握把會被轉到槍身左下方：整把槍在畫面上往右補位，讓右手掌（握把）最多只比腰射握位往左 RELOAD_HAND_X_SLACK px，
 # 等於「槍繞著右手握把側翻」，右手穩穩留在畫面右側，不跟著槍往中央／左側漂。
 RELOAD_HAND_X_SLACK = 0.60
@@ -2846,8 +2846,8 @@ def _quat_slerp(a, b, t: float):
 
 
 def reload_right_hand(arm_rest, weapon_rest, weapon_now, w: float):
-    """換彈右手：w＝換彈握姿權重（reload_grip_weight）。手掌仍握在握把（沿槍身 +X 微幅貼外緣），
-    前臂方向從「剛性跟槍」往「腰射前臂方向」收回 w×(1-RELOAD_WRIST_FOLLOW)：手腕吸收側翻，前臂留在畫面右下。"""
+    """換彈右手：w＝換彈握姿權重（reload_grip_weight）。手掌與前臂剛性綁在槍身局部座標（完整繼承換彈旋轉與位移），
+    只沿槍身 +X 貼到握把外側面 RELOAD_GRIP_OUTWARD_X×w；RELOAD_WRIST_FOLLOW＜1 時前臂才往腰射方向收回（目前 1＝完全平行）。"""
     pos, rot = follow_weapon_shifted(arm_rest, weapon_rest, weapon_now, RELOAD_GRIP_OUTWARD_X * w)
     if w <= 0.0:
         return pos, rot

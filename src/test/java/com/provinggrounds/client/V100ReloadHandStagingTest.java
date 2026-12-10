@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 2026-12 換彈雙手站位與視野開窗：
- *   - 右手（2026-12 修正方向）：換彈全程手掌留在畫面右側（含衝擊最多比腰射握位往左 1 px），前臂末端永遠在手掌右側、
- *     從畫面右下方伸進來，不跨越槍身到螢幕左側（上一版前臂剛性跟著槍身偏航被甩到 x≈-4 px）；
+ *   - 右手（2026-12 第三版）：手掌＋前臂綁在槍身局部座標、與槍身平行同步轉（前一版前臂維持直立而穿進槍身），
+ *     掌心只往握把外側面貼 0～0.25 px；槍繞右手握把側翻，手掌留在畫面右側；
  *   - 甩匣後左手整隻（手掌＋前臂）撤到畫面下緣外，直到新彈匣出現（feed）才回來；
  *   - 軌道總長不變（V099 另有逐條鎖死）。
  */
@@ -54,11 +54,14 @@ class V100ReloadHandStagingTest {
     }
 
     @Test
-    void rightHandStaysOnTheRightSideOfTheScreenWhileTilted() {
+    void rightHandIsBoundToGunLocalSpaceWhileTilted() {
+        // 2026-12 第三版（實機截圖：前臂維持直立、槍身側翻 40～42° 時穿進槍身）：
+        // 右手掌＋前臂完整繼承槍身換彈旋轉，相對槍身的角度全程＝腰射平行滿握，只沿槍身局部 +X 貼到握把外側面
         for (String weapon : List.of("glock_17", "m416")) {
             BedrockKeyframeAnimator anim = BedrockKeyframeAnimator.loadFromResources(
                 "assets/provinggrounds/animations/" + weapon + ".animation.json");
             var idle = anim.evaluateClip("idle", 0f);
+            Matrix4f restRel = relative(idle);
             Vector3f restPalm = palm(idle);
             Vector3f rest = idle.get("weapon_anchor").rotationDeg;
             float maxTilt = 0f;
@@ -69,13 +72,24 @@ class V100ReloadHandStagingTest {
                     var poses = anim.evaluateClip(clip, t);
                     Vector3f r = poses.get("weapon_anchor").rotationDeg;
                     maxTilt = Math.max(maxTilt, Math.abs(r.z - rest.z));
-                    Vector3f p = palm(poses);
-                    Vector3f f = forearmEnd(poses);
                     String at = weapon + " " + clip + "@" + t;
-                    // 支點補位 0.6 px＋甩匣／碰井口等衝擊的短暫橫移，總計不超過 1 px，且手掌始終在畫面右半邊
+                    Matrix4f rel = relative(poses);
+                    // 前臂軸線（手臂 +Z）與槍身的相對方向不變＝與槍身平行同步轉
+                    Vector3f axis = rel.transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
+                    Vector3f restAxis = restRel.transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
+                    float deg = (float) Math.toDegrees(Math.acos(Math.min(1f, axis.dot(restAxis))));
+                    assertTrue(deg < 1.5f, at + " 右前臂沒跟槍身轉，相對偏 " + deg + "°");
+                    Vector3f up = rel.transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
+                    Vector3f restUp = restRel.transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
+                    assertTrue(up.dot(restUp) > 0.9995f, at + " 右手掌繞前臂軸扭轉");
+                    // 掌心錨點在槍身局部座標只往握把外側面（+X）貼 0～0.25 px，高度與前後不離開握把
+                    Vector3f d = rel.getTranslation(new Vector3f()).sub(restRel.getTranslation(new Vector3f()));
+                    assertTrue(d.x > -0.02f && d.x < 0.27f, at + " 掌心沒貼在握把外側面 dx=" + d.x);
+                    assertEquals(0f, d.y, 0.03f, at + " 掌心上下離開握把");
+                    assertEquals(0f, d.z, 0.03f, at + " 掌心前後離開握把");
+                    // 槍繞右手握把側翻：手掌仍在畫面右半邊、最多比腰射握位往左 1 px（含甩匣等衝擊）
+                    Vector3f p = palm(poses);
                     assertTrue(p.x >= restPalm.x - 1.0f && p.x > 1.0f, at + " 右手掌往左橫移 " + (restPalm.x - p.x) + " px");
-                    assertTrue(f.x >= p.x + 0.2f, at + " 右前臂往左跨越槍身 " + (p.x - f.x) + " px");
-                    assertTrue(f.x > 0.5f, at + " 右前臂末端跑到螢幕中線左側 x=" + f.x);
                 }
             }
             // 槍身側翻角仍完整保留（M416 約 40°、Glock 側傾）
@@ -83,13 +97,15 @@ class V100ReloadHandStagingTest {
         }
     }
 
-    private static Vector3f palm(Map<String, BedrockKeyframeAnimator.BonePose> poses) {
-        return new Vector3f(poses.get("right_arm").position);
+    /** 右手在槍身局部座標（Gun Local Space）的姿勢。 */
+    private static Matrix4f relative(Map<String, BedrockKeyframeAnimator.BonePose> poses) {
+        var w = poses.get("weapon_anchor");
+        var a = poses.get("right_arm");
+        return bone(w.position, w.rotationDeg).invert().mul(bone(a.position, a.rotationDeg));
     }
 
-    private static Vector3f forearmEnd(Map<String, BedrockKeyframeAnimator.BonePose> poses) {
-        var a = poses.get("right_arm");
-        return bone(a.position, a.rotationDeg).transformPosition(new Vector3f(0f, 0f, 10f));
+    private static Vector3f palm(Map<String, BedrockKeyframeAnimator.BonePose> poses) {
+        return new Vector3f(poses.get("right_arm").position);
     }
 
     @Test
