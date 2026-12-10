@@ -49,6 +49,7 @@
     "GameRendererPossessMixin",
     "MultiPlayerGameModeMixin",
     "ClientInputAccessor",
+    "FirstPersonHandsAccessor",
     "CreativePickerMenuMixin",
     "WindowFullscreenMixin",
     "GameRendererAdsBlurMixin",

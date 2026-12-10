@@ -101,6 +101,8 @@ public final class ClientGunAnim {
     private static boolean wasHoldingGun;
     private static long drawStartMs;
     private static long drawDurationMs = 360L;
+    /** 開火時間早於本次抬槍時，畫面用的「距上一發」至少視為這麼久（所有開火動畫都已播完）。 */
+    private static final long DRAW_STALE_SHOT_MS = 10_000L;
     /** 已經為哪一次切槍（drawStartMs）啟動過抬槍軌道。 */
     private static long startedForDrawMs;
     private static float cantedSmooth;
@@ -167,8 +169,8 @@ public final class ClientGunAnim {
             WeaponTransformHelper.clearFirstPersonCache();
             return;
         }
-        // 收槍過渡：收完才真的切到目標槽位（之後的切槍偵測照常接上抬槍）
-        com.provinggrounds.client.HolsterSwitch.update(player);
+        // 收槍過渡的切格只在 tick 開頭與 RenderFrameEvent.Pre 推進（HolsterSwitch），渲染途中不切格，
+        // 切格當下已由 beginDrawAtomic 開始抬槍並同步 lastSlot，這裡不會重複觸發
         int slot = player.getInventory().getSelectedSlot();
         ItemStack held = player.getMainHandItem();
         boolean holdsGun = GunDataHelper.isNativeGun(held);
@@ -225,9 +227,31 @@ public final class ClientGunAnim {
         return maneuverWithGun && maneuverStartMs != 0L && maneuverElapsedSec() >= WeaponHandling.HOLSTER_CLIP_SEC;
     }
 
-    /** 抬槍：重置軌道時間、鎖住開火與開鏡直到播完；只出一聲輕的握把就位聲。 */
+    /**
+     * 收槍過渡切格同一瞬間（早於該幀渲染）呼叫：新武器立刻開始抬槍、同步 lastSlot，
+     * 讓該幀 RenderHandEvent 不必再偵測換格，第一幀就是抬槍軌道時間 0（正下方起手點）。
+     */
+    public static void beginDrawAtomic(LocalPlayer player) {
+        if (player == null) return;
+        ItemStack held = player.getMainHandItem();
+        if (!GunDataHelper.isNativeGun(held)) return;
+        HAND_RETRACT.cancel();
+        beginDraw(player, held);
+        lastSlot = player.getInventory().getSelectedSlot();
+        wasHoldingGun = true;
+    }
+
+    /**
+     * 抬槍：重置軌道時間、鎖住開火與開鏡直到播完；只出一聲輕的握把就位聲。
+     * 首幀原子級重置：上一把槍殘留的彈簧後座、開鏡頂點、腰射飄移角、換彈／拉機柄進度一律歸零，
+     * 開火時間早於這次抬槍的後座／滑套動畫不再套到新槍（見 onRenderMainHand 的 visualSinceShot）。
+     */
     private static void beginDraw(LocalPlayer player, ItemStack held) {
         com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.reset();
+        com.provinggrounds.client.anim.AdsLockPunch.LOCAL.reset();
+        com.provinggrounds.client.anim.SprayView.LOCAL.reset();
+        lastReloadProgress = 0.0f;
+        lastCycleProgress = 0.0f;
         long now = System.currentTimeMillis();
         drawStartMs = now == drawStartMs ? now + 1L : now;
         offAnchorInitialized = false;
@@ -393,6 +417,9 @@ public final class ClientGunAnim {
             currentShotRollDeg = 0.0f; // 全武器通用規則：不再有每發隨機橫滾（高頻顫抖來源）
         }
         long sinceShot = Math.max(0L, nowMs - lastShotAt);
+        if (lastShotAt < drawStartMs) {
+            sinceShot = Math.max(sinceShot, DRAW_STALE_SHOT_MS); // 上一把槍（或抬槍前）的開火：後座、滑套、回位頓點都不套到新槍
+        }
         float adsAtten = 1.0f - Mth.clamp(ads * 1.6f, 0.0f, 1.0f);
         float shotAtten = sinceShot < 180L ? Mth.clamp(sinceShot / 180.0f, 0.15f, 1.0f) : 1.0f;
         float drawBlend = adsAtten * shotAtten;
@@ -1146,7 +1173,8 @@ public final class ClientGunAnim {
                 ? animPlayer.advanceCrossFadeOnly(dtSec)
                 : isHolstering() || gaitSynced
                     ? animPlayer.advanceCrossFadeOnly(dtSec)
-                    : animPlayer.advance(isDrawClip(animPlayer.currentState()) ? dtSec / weight : dtSec); // 重武器舉槍較慢
+                    : animPlayer.advance(WeaponHandling.drawAdvanceSec(drawJustStarted,
+                        isDrawClip(animPlayer.currentState()), dtSec, weight)); // 重武器舉槍較慢；抬槍首幀固定在時間 0
 
         // 握持鎖定：手跟著槍走（含軌道混成期間）
         Map<String, BedrockKeyframeAnimator.BonePose> idleRest = animPlayer.evaluateClip("idle", 0.0f);

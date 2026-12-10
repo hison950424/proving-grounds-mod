@@ -38,6 +38,16 @@ public final class WeaponHandling {
     /** 掏出武器（切槍、身法後恢復持槍）一律播這條軌道：純抬槍，不論彈量都不拉滑套。 */
     public static final String DRAW_CLIP = "raise";
 
+    /**
+     * 每幀推進第一人稱動畫軌道的秒數：抬槍軌道照重量放慢（dt／重量）；抬槍第一幀（frameZero）固定 0，
+     * 新武器第一幀嚴格停在正下方起手點（軌道時間 0），不因該幀的 dt 先被爆發曲線甩上來一截。
+     */
+    public static float drawAdvanceSec(boolean frameZero, boolean drawClip, float dtSec, float w) {
+        if (frameZero) return 0.0f;
+        float dt = Math.max(0.0f, dtSec);
+        return drawClip ? dt / clampWeight(w) : dt;
+    }
+
     public static int raiseLockTicks(float w) {
         return (int) Math.ceil(RAISE_CLIP_SEC * clampWeight(w) * 20.0f - 1.0e-3f);
     }
