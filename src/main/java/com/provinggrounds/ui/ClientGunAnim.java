@@ -1265,6 +1265,13 @@ public final class ClientGunAnim {
                 sprayMat = sprayFollowMatrix(player, stack, dtSec, ads, reloading, muzzleCamPos, muzzleCamDir, pivotCam);
             }
             WeaponTransformHelper.recordFirstPersonGunRoot(weaponId, new Matrix4f(sprayMat).mul(camGunRoot));
+            // 高倍鏡開鏡薄框：把薄框中心投影位置交給 HUD，視差殘影的圓形裁切跟著鏡框走
+            String rimScope = scopeOf(stack);
+            if (!previewing && com.provinggrounds.gun.AdsOpticTier.hasAdsRim(weaponId, rimScope)
+                && com.provinggrounds.gun.AdsOpticTier.rimActive(ClientGunHudAndAds.adsProgress())) {
+                ClientGunHudAndAds.recordScopeRimPose(new Matrix4f(sprayMat).mul(camGunRoot),
+                    sockets.adsEyeOffsetFor(rimScope), rimScope, side, sockets.viewmodelFovFor(rimScope));
+            }
         }
         pose.pushPose();
         pose.mulPose(sprayMat);

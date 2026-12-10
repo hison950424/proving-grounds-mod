@@ -3448,7 +3448,61 @@ def long_gun_optic_rims(specs: list[dict], fp_scale: float) -> dict:
         reticle = [sp for sp in optic if sp.get("emissive")]
         got = ads_clear_tan(rim, fp_scale, eye)
         assert abs(got - t_in) < t_in * 0.08, f"{aid}: 薄框內緣投影 {got:.4f} 應為 {t_in:.4f}"
-        out[aid] = (rim + reticle, t_in, t_out)
+        # 2026-12 實機回饋：開鏡到位不可只剩光禿圓環，外部造型（調節塔、側旋鈕、光纖條、外殼、底座）全部保留，
+        # 只把伸進「從眼睛看出去半徑 < 框內緣」視錐的部分（內部中段鏡筒管壁＝黑色隧道）削掉
+        shell = carve_ads_bore([sp for sp in optic if not sp.get("emissive")], fp_scale, eye, t_in)
+        assert ads_clear_tan(shell, fp_scale, eye) >= t_in * 0.999, f"{aid}: 外殼削切後仍伸進框內"
+        out[aid] = (rim + shell + reticle, t_in, t_out)
+    return out
+
+
+ADS_CARVE_MIN_THICK = 0.02    # 削切後最薄保留厚度（BB 單位），再薄就整塊不畫
+
+
+def carve_ads_bore(specs: list[dict], fp_scale: float, eye, t_clear: float) -> list[dict]:
+    """開鏡薄框變體的外殼：每個零件若從眼睛看出去會伸進半徑 t_clear 的視錐（＝框內看得到的鏡筒內壁），
+    就沿它自己的某一面往內削（零件本地座標，旋轉照舊），挑削掉最少的那一面；任何一面都削不乾淨才整塊拿掉。
+    沒伸進視錐的零件（調節塔、旋鈕、光纖條、目鏡外殼、底座）原封不動。"""
+    target = t_clear * 1.002
+    out = []
+    for sp in specs:
+        if ads_clear_tan([sp], fp_scale, eye) >= target:
+            out.append(sp)
+            continue
+        best = None
+        for i in range(3):
+            lo, hi = sp["from"][i], sp["to"][i]
+            length = hi - lo
+            if length <= ADS_CARVE_MIN_THICK:
+                continue
+            for side in (0, 1):
+                def trimmed(cut: float, i=i, side=side, lo=lo, hi=hi):
+                    t = dict(sp)
+                    f, to = list(sp["from"]), list(sp["to"])
+                    if side == 0:
+                        f[i] = round(lo + cut, 4)
+                    else:
+                        to[i] = round(hi - cut, 4)
+                    t["from"], t["to"] = f, to
+                    return t
+                max_cut = length - ADS_CARVE_MIN_THICK
+                if ads_clear_tan([trimmed(max_cut)], fp_scale, eye) < target:
+                    continue
+                a, b = 0.0, max_cut
+                for _ in range(32):
+                    m = (a + b) * 0.5
+                    if ads_clear_tan([trimmed(m)], fp_scale, eye) >= target:
+                        b = m
+                    else:
+                        a = m
+                cut = min(max_cut, math.ceil(b * 10000.0) / 10000.0)
+                cand = trimmed(cut)
+                if ads_clear_tan([cand], fp_scale, eye) < target:
+                    continue
+                if best is None or cut / length < best[0]:
+                    best = (cut / length, cand)
+        if best is not None:
+            out.append(best[1])
     return out
 
 
@@ -3468,9 +3522,10 @@ def long_gun_optic_viewmodel_fovs(specs: list[dict], fp_scale: float) -> dict:
 
 
 def long_gun_optic_rim_fracs(specs: list[dict], fp_scale: float) -> dict:
-    """sockets.optic_rim：{aid: [內緣, 外緣]}＝開鏡到位時薄框半徑／畫面半高（客戶端視差殘影與模糊範圍對齊用）。"""
+    """sockets.optic_rim：{aid: [內緣, 外緣, 眼距 m]}＝開鏡到位時薄框半徑／畫面半高，與眼睛到薄框的距離
+    （客戶端把薄框中心投影到畫面、視差殘影的圓形裁切跟著槍身晃動對齊；＝AdsOpticTier.rimReliefM）。"""
     rims = long_gun_optic_rims(specs, fp_scale)
-    return {aid: [round(ADS_RIM_OUTER_TARGET / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGET] for aid in rims}
+    return {aid: [round(ADS_RIM_OUTER_TARGET / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGET, LG_EYE_RELIEF_M[aid]] for aid in rims}
 
 
 def iron_poi_drop(post_cam_z: float) -> float:

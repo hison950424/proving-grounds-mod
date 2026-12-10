@@ -82,7 +82,7 @@ class V096ScopeRimShadowTest {
                 if (el.has("light_emission")) emissive++;
                 else rimParts++;
             }
-            assertEquals(16, rimParts, name + " 只剩 16 段薄框，不含長鏡筒");
+            assertTrue(rimParts > 40, name + " 開鏡變體保留倍鏡外部造型（薄框＋調節塔、旋鈕、外殼、底座）：" + rimParts);
             assertTrue(emissive >= 3, name + " 保留分劃");
         }
         assertFalse(AdsOpticTier.hasAdsRim("glock_17", "scope_4x"));

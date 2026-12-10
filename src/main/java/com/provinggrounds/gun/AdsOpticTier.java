@@ -11,7 +11,7 @@ package com.provinggrounds.gun;
  * HUD 不再疊加圓環或十字分劃，準心只在瞄具模型本體上（去除雙準心重疊）。
  * <p>
  * 2026-12 薄鏡框：高倍鏡開鏡進度 ≥ {@link #BEZEL_SWAP_PROGRESS} 時第一人稱改畫 {@code pg_mounted_<槍>_<鏡>_ads}
- * （產生器 long_gun_optic_rims：只剩目鏡端一圈 16 邊形薄框＋自發光分劃，不畫長鏡筒隧道），
+ * （產生器 long_gun_optic_rims：目鏡端 16 邊形薄框＋自發光分劃＋完整外部造型；只削掉伸進框內視錐的內部鏡筒管壁），
  * 框內緣／外緣半徑＝畫面半高 {@link #RIM_INNER_FRAC}／{@link #RIM_OUTER_FRAC}（與武器 JSON sockets.optic_rim 一致）。
  */
 public final class AdsOpticTier {
@@ -30,6 +30,12 @@ public final class AdsOpticTier {
     public static final float RIM_OUTER_FRAC = 0.70f;
     /** 開鏡薄鏡框內緣半徑／畫面半高（外緣 ÷ ADS_RIM_RATIO 1.08）。 */
     public static final float RIM_INNER_FRAC = 0.6481f;
+    /**
+     * 開鏡到位時眼睛到薄框的距離（公尺）＝產生器 LG_EYE_RELIEF_M＝武器 JSON sockets.optic_rim 第 3 個值。
+     * 客戶端用它把薄框中心（光軸上、在瞄具後端）經目前槍身矩陣投影到畫面，視差殘影的圓形裁切跟著槍身晃動對齊。
+     */
+    private static final java.util.Map<String, Float> RIM_RELIEF_M = java.util.Map.of(
+        "scope_2x", 0.19f, "scope_4x", 0.17f, "scope_6x", 0.16f, "scope_8x", 0.16f);
     /** 開鏡進度到這裡才把整支倍鏡換成薄框變體（周邊模糊此時已到第 3 段，換模型不顯眼）。 */
     public static final float BEZEL_SWAP_PROGRESS = 0.95f;
     /** 有開鏡薄框變體的瞄具（長槍高倍鏡；手槍 RMR、1 倍紅點與全息沒有）。 */
@@ -62,6 +68,12 @@ public final class AdsOpticTier {
     /** 開鏡進度是否已到薄框變體（只對 {@link #hasAdsRim} 的瞄具有意義）。 */
     public static boolean rimActive(float adsProgress) {
         return adsProgress >= BEZEL_SWAP_PROGRESS;
+    }
+
+    /** 眼睛到薄框的距離（公尺）；沒有薄框變體回傳 NaN。 */
+    public static float rimReliefM(String scopeId) {
+        Float v = scopeId != null ? RIM_RELIEF_M.get(scopeId) : null;
+        return v != null ? v : Float.NaN;
     }
 
     /** 薄框變體的掛載模型名稱（{@code pg_mounted_<槍>_<鏡>_ads}）。 */

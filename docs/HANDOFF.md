@@ -1,12 +1,12 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-10（瞄具準心微縮去毛邊＋高倍鏡開鏡薄鏡框／動態視差殘影／外景模糊；前一輪後座樞軸）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-10（開鏡到位保留倍鏡外部造型＋視差殘影鏡框內裁切與逐幀平滑；前一輪瞄具準心與薄鏡框）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "64"`（64 是 animation_profile 加 `hip_kick_pitch_deg`／`kick_back_px`；63 是蓄力與 `recoil_class`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）、`27a9f90`（後座樞軸）；本輪（第 4 節第一項）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）、`27a9f90`（後座樞軸）、`d7d8b7c`（瞄具準心與薄鏡框）；本輪（第 4 節第一項）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 瞄具薄框後重建）。固定驗證指令通過，405 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 倍鏡外殼與殘影修正後重建）。固定驗證指令通過，409 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
 - 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
@@ -25,13 +25,21 @@
 - 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
+### 開鏡到位保留倍鏡外部造型＋視差殘影鏡框內裁切與逐幀平滑（`V097`；**只過建置與測試，未進遊戲看過**；協定不變）
+- 實機問題（截圖）：開鏡到位只剩光禿 16 邊形圓環；黑色月牙跑到鏡框外、轉視角時一格一格跳。
+- 外殼：產生器 `carve_ads_bore` 把整支倍鏡的非發光零件逐一檢查，伸進「眼睛看出去半徑 < 框內緣」視錐的零件沿自己某一面往內削（挑削最少的面），削不乾淨（整塊都在框內的前段鏡筒／物鏡）才拿掉；
+  調節塔、側旋鈕、ACOG 光纖條、目鏡外殼、底座原樣保留。`pg_mounted_m416_scope_{2x,4x,6x,8x}_ads`＝薄框＋削過的外殼＋分劃（產生器 assert 外殼不伸進框內）。
+- 殘影位置：`ClientGunAnim` 用含後座／晃動／彈道跟隨的相機空間槍身矩陣，把薄框中心（光軸上、眼前 `AdsOpticTier.rimReliefM` 公尺＝JSON `optic_rim` 第 3 值＝產生器 `LG_EYE_RELIEF_M`）投影給 `ClientGunHudAndAds.recordScopeRimPose`；
+  月牙貼圖本身是圓形遮罩，圓心與半徑對到本幀鏡框實際位置（偏離中心最多 0.35 半高，沒投影時退回中心）。畫面位移上限 `ScopeShadow.MAX_DISPLAY_OFFSET` 0.55。
+- 平滑：每個渲染幀用 `getViewYRot/XRot(partialTick)` 與插值位置差分算角速度與橫移（不再用 20Hz 的 `getDeltaMovement`），輸入先過 16 ms 連續阻尼（`RATE_SMOOTH_TAU_MS`），消退 τ 改 38 ms（150 ms 內仍 <5%）。
+- **若月牙圓心明顯偏離鏡框（整個圓歪一邊）**：代表槍身矩陣與產生器眼點座標有固定偏差，回報截圖即可調。
 ### 瞄具準心微縮去毛邊＋高倍鏡開鏡薄鏡框／視差殘影／外景模糊（`V096`；**只過建置、測試與離線投影預覽，未進遊戲看過**；協定不變）
 - 準心（產生器 `generate_gun_models.py`）：所有自發光分劃改成 0.01 薄片（`RETICLE_DEPTH`，原 0.06～0.08 斜看會露側面）；RMR 紅點 0.08→0.045、CompM4 0.10→0.06、Glock RMR 0.07→0.042；
   EXPS3 外環半徑 0.55→0.42（-24%）、線寬 0.03→0.018、十字刻度跟著內收；2x 線寬 0.06→0.016、中心 0.14→0.044；ACOG 新 `chevron_reticle`（臂寬 0.018、兩臂停在頂點＋45° 小方塊補尖，不再冒尖刺）、立柱與測距線削細；6x／8x 線寬 0.03→0.012。
   `holo_reticle` 八邊形每段改取外緣邊長（外角不凸出也不留縫）。
 - 薄鏡框：產生器 `long_gun_optic_rims` 為 2x／4x／6x／8x 產生 `pg_mounted_m416_<鏡>_ads`（目鏡端 16 邊形薄環 `ring16`＋分劃，不畫長鏡筒）；
   框內緣＝槍身（準星座／導軌）最近遮擋 ÷1.06，所以框內 100% 外景、看不到導軌。高倍鏡槍身 FOV 改由框外緣＝畫面半高 0.70 決定（`ADS_RIM_OUTER_TARGET`，sockets.`optic_rim`）。
-  `ClientGunAnim.submitMountedAttachmentOverlays` 在開鏡進度 ≥ `AdsOpticTier.BEZEL_SWAP_PROGRESS`(0.95) 換成薄框變體。**換模型那一下可能看得到鏡身消失，要實機看**。
+  `ClientGunAnim.submitMountedAttachmentOverlays` 在開鏡進度 ≥ `AdsOpticTier.BEZEL_SWAP_PROGRESS`(0.95) 換成開鏡變體（`V097` 起保留外殼、只削內部鏡筒）。
 - 外景模糊：`ads_blur_1..3.json` 清晰區 0.40→0.36 短邊（剛好在框外）、羽化 0.06→0.04、模糊半徑 10→16 px。
 - 視差殘影：純邏輯 `gun/ScopeShadow`（視角角速度＋橫移速度 → 月牙在來向那側；出現 τ28ms、消退 τ48ms＝150ms 剩 <5%；剛換到薄框給一次下緣衝量；強度依倍率 2x 0.53～8x 1.0）。
   繪製在 `ClientGunHudAndAds.renderScopeShadow`（貼圖 `textures/gui/scope_shadow.png`＝`py scripts/generate_scope_shadow.py` 產生 16 格月牙，相鄰格交叉淡入、依方向旋轉）。
@@ -45,15 +53,9 @@
   幅度依口徑在 `animation_profile.hip_kick_pitch_deg`／`kick_back_px`（M416 0.7°／0.55 px、Glock 0.9°／0.45 px；預設見 `AnimationProfile.defaultKickPitch`）。
   開鏡：`ProceduralBlendLayer.applyRecoilSpring` 抵肩完整、上跳乘 `RecoilClass`（JSON 新別名 `high_recoil_viewmodel_pitch`，true＝heavy 100%）。40% 彈道跟隨（`SprayView`）沿用，彈簧位移在跟隨矩陣內，所以沿偏轉後的槍軸。
   `RecoilContinuity` 不再用於渲染（類別保留給舊測試）。
-- M416 開火 `m416_fire.ogg`：爆轟 130～420Hz 加重加長（`BOOM_TAU` 17→14ms、混音 boom 0.72／mech 1.45／crack 1.15）、空間迴響改約 1.25 秒自然衰減（`TAIL_TAU` 0.26、低頻也進迴響、尾端 0.3 秒淡出）。消音版沒改。
-- M416 換彈：新增「從彈匣袋抽新匣」段補空白、碰井口輕刮調大；整條切成逐段 ogg `m416_reload_{tactical,empty}_{out,pouch,insert,lock[,bolt]}`，
-  本人客戶端在 `ClientGunAnim` 依換彈動畫進度跨過 `gun/M416ReloadCues` 的關鍵幀時逐段播（聲畫同步），伺服器完整音軌只給旁人（`WeaponActionAudio.play(..., ownerHears=false)`）。音量 0.75／0.9 → 1.0。
-- 語系：補 `item.provinggrounds.{m416, gun.m416, m416_mag, m416_mag_empty, shell_556}`（中英）；`V094` 檢查所有槍、配件、彈匣、彈殼都有名稱。
-- 照門折疊通用化：第一人稱 `ClientGunAnim.opticMounted`＝瞄具槽有任何瞄具就放平；物品模型 `mounted_scope` 對未知瞄具回 0.75（只過照門門檻）。
 
 ### 更早（細節見各類別註解與 `HANDOFF_FULL_2026-12-09.md`）
 - `7cdf7fe` 開鏡槍模後座分級 `gun/RecoilClass`＋後座蓄力（`spray.buildup_shots`）；`fd20609` 自然眼距 `LG_EYE_RELIEF_M`、準心極細化、開鏡視角後座 `AdsRecoil`。
-- `ccaaebe` 腰射彈道狀態機 `gun/SprayPattern`（伺服器權威，參數在武器 JSON `ballistics_profile.spray`，客戶端預測 `client/anim/SprayView`）。
 ### 瞄具批次 1：藍圖重製＋6 倍鏡（`V090`；**只過建置與測試＋離線線框預覽，未進遊戲看過**）
 - 產生器新工具：`ocyl`（4 塊＝實心正八角柱：旋鈕／調節塔）、`octube`（8 片壁＝中空八角鏡筒，通透孔內切半徑 b）、`sqtube`（方箱＋45° 倒角稜）、`turret`、`_scope_rings`、`_cantilever_base`。
 - RMR（`RMR_WIN` 1.39:1、壁厚 0.14；Glock 掛載版壁厚 0.09、視窗 1.44:1，`GLOCK_RMR_DOT` y 11.30）、EXPS3（後段 2.76×1.95、前緣內框 1.38:1，雙層護罩＋裝甲＋右側電池倉＋後面板），準心高度不變（9.975）。
@@ -110,7 +112,7 @@
 - [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形、有衝刺感但不暈、不擋畫面中央。衝刺中開槍舉回（有重量延遲）。
 - [ ] 重量感：按 R 不彈開、有慣性起步；切槍、開鏡、衝刺進出不瞬移；30／144 fps 一致；開火後座與滑套仍瞬間有力。
 - [ ] 瞄具準心：紅點小而亮、全息圈小一圈且線細、ACOG 箭頭尖端乾淨無尖刺、2x～8x 線條細但看得清（太細就回報哪一款）。
-- [ ] 高倍鏡開鏡：到位後只剩一圈薄鏡框、框內全清晰看不到導軌、框外是模糊外景＋槍身；換成薄框那一下是否突兀；剛開鏡、甩滑鼠、開鏡橫移時框內緣出現黑色月牙，停下約 0.15 秒消失；倍率越高越明顯。
+- [ ] 高倍鏡開鏡（`V097`）：到位後仍看得到調節塔、側旋鈕、ACOG 光纖條、外殼與底座，框內全清晰、沒有黑色長隧道、看不到導軌；換模型那一下不突兀；甩滑鼠、橫移、開火時黑色月牙始終貼在鏡框內緣、不出框，移動滑順不一格一格跳（60／144 FPS），停下約 0.15 秒消失。
 - [ ] 後座支點：M416 槍托抵肩處幾乎不動、槍口前端跳最多；Glock 握把底部穩、槍口上翻；連射槍口左右擺跟彈著飄移同方向，不再整把平移或翹翹板。
 - [ ] 通用彈簧後座：腰射每發往肩膀頂一下＋槍口小幅往上（M416 約 0.7°、Glock 約 0.9°），射擊間隔內回正、完全沒有原地亂顫；連射是規律的抵肩脈動；開鏡只剩抵肩；空槍不動。
 - [ ] 腰射飄移（M416 全自動、Glock 快點）：首發準、彈著往上爬到封頂、左右不定時飄到定點停一下再換邊；槍身同方向小幅（約 4 成）偏＋微側傾，不擋中央；停火回正；多人／高延遲下槍身不亂跳。

@@ -11,6 +11,9 @@ package com.provinggrounds.gun;
  *   <li>強度：倍率越高越明顯（{@link #strengthFor}：2 倍約 0.53、8 倍 1.0）。</li>
  * </ul>
  * 跟隨用非對稱一階追隨：出現快（{@link #ATTACK_TAU_MS}）、消退 {@link #RELEASE_TAU_MS}（150 ms 後剩不到 5%）。
+ * 2026-12 平滑化：每個渲染幀（不是 20Hz 遊戲刻）用插值後的視角與位置算角速度，先經 {@link #RATE_SMOOTH_TAU_MS} 的
+ * 連續阻尼濾掉滑鼠事件不均與遊戲刻速度的階梯，再推動月牙，所以 60～144+ FPS 都是連續滑順、不會一格一格跳。
+ * 畫面上的月牙位移最多 {@link #MAX_DISPLAY_OFFSET}（鏡框半徑為 1），永遠貼在鏡框內緣。
  * 螢幕座標：x 向右、y 向下。
  */
 public final class ScopeShadow {
@@ -20,7 +23,11 @@ public final class ScopeShadow {
     /** 出現的時間常數（毫秒）。 */
     public static final float ATTACK_TAU_MS = 28.0f;
     /** 消退的時間常數（毫秒）：exp(-150/48) ≈ 4.4%。 */
-    public static final float RELEASE_TAU_MS = 48.0f;
+    public static final float RELEASE_TAU_MS = 38.0f;
+    /** 輸入角速度／移動速度的連續阻尼時間常數（毫秒）：濾掉逐幀滑鼠量化與 20Hz 速度階梯。 */
+    public static final float RATE_SMOOTH_TAU_MS = 16.0f;
+    /** 畫面上清晰圓最多偏移鏡框內緣半徑的這個比例（月牙不會吃掉超過一小半視野，也不會離開鏡框）。 */
+    public static final float MAX_DISPLAY_OFFSET = 0.55f;
     /** 視角角速度達到這個值（度／秒）時殘影最大。 */
     public static final float FULL_ANGULAR_DEG_PER_SEC = 140.0f;
     /** 低於這個角速度（度／秒）視為穩住（忽略微小手抖與後座下壓）。 */
@@ -36,11 +43,19 @@ public final class ScopeShadow {
 
     private float x;
     private float y;
+    private float yawRate;
+    private float pitchRate;
+    private float strafe;
+    private float lift;
 
     /** 歸零（收鏡、換槍、沒裝高倍鏡）。 */
     public void reset() {
         x = 0.0f;
         y = 0.0f;
+        yawRate = 0.0f;
+        pitchRate = 0.0f;
+        strafe = 0.0f;
+        lift = 0.0f;
     }
 
     /** 剛開鏡到位：鏡子從下方舉到眼前，下緣先出現月牙再消退。 */
@@ -60,10 +75,15 @@ public final class ScopeShadow {
      */
     public void update(float dtSec, float yawRateDeg, float pitchRateDeg, float strafeRight, float moveUp) {
         float dt = Math.max(0.0f, Math.min(MAX_DT, dtSec));
-        float tx = -(dead(yawRateDeg, ANGULAR_DEADZONE_DEG_PER_SEC) / FULL_ANGULAR_DEG_PER_SEC)
-            - (dead(strafeRight, STRAFE_DEADZONE) / FULL_STRAFE_BLOCKS_PER_SEC);
-        float ty = -(dead(pitchRateDeg, ANGULAR_DEADZONE_DEG_PER_SEC) / FULL_ANGULAR_DEG_PER_SEC)
-            + (dead(moveUp, STRAFE_DEADZONE) / FULL_STRAFE_BLOCKS_PER_SEC);
+        float ks = 1.0f - (float) Math.exp(-(dt * 1000.0f) / RATE_SMOOTH_TAU_MS);
+        yawRate += (yawRateDeg - yawRate) * ks;
+        pitchRate += (pitchRateDeg - pitchRate) * ks;
+        strafe += (strafeRight - strafe) * ks;
+        lift += (moveUp - lift) * ks;
+        float tx = -(dead(yawRate, ANGULAR_DEADZONE_DEG_PER_SEC) / FULL_ANGULAR_DEG_PER_SEC)
+            - (dead(strafe, STRAFE_DEADZONE) / FULL_STRAFE_BLOCKS_PER_SEC);
+        float ty = -(dead(pitchRate, ANGULAR_DEADZONE_DEG_PER_SEC) / FULL_ANGULAR_DEG_PER_SEC)
+            + (dead(lift, STRAFE_DEADZONE) / FULL_STRAFE_BLOCKS_PER_SEC);
         float tl = (float) Math.hypot(tx, ty);
         if (tl > 1.0f) {
             tx /= tl;
@@ -82,6 +102,11 @@ public final class ScopeShadow {
     /** 月牙大小 0..1（清晰圓相對鏡框的位移，以鏡框半徑為 1）。 */
     public float offset() {
         return Math.min(1.0f, (float) Math.hypot(x, y));
+    }
+
+    /** 畫面上實際的清晰圓位移（已乘強度並限制在 {@link #MAX_DISPLAY_OFFSET} 以內）。 */
+    public float displayOffset(float strength) {
+        return Math.min(MAX_DISPLAY_OFFSET, offset() * Math.max(0.0f, strength) * MAX_DISPLAY_OFFSET);
     }
 
     /** 月牙所在那一側的螢幕角度（弧度，x 向右、y 向下；0＝右緣）。 */
