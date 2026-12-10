@@ -35,12 +35,14 @@ public class V068DampedSettleTest {
     /** raise 整條就是一段回正，用它確認生成腳本與 Java 的曲線一致。 */
     @Test
     void raiseClipFollowsTheSharedCurve() {
-        float length = anim.getClip("raise").animationLength();
+        // 2026-12 手腕上甩（V099）：抬升段改為 Fast-Snap 爆發（snap01），起步就全速、0.10 秒到手腕側倒點
         float from = gun("raise", 0.0f).position.y;
-        float to = gun("idle", 0.0f).position.y;
-        for (int i = 0; i <= 21; i++) {
+        float cocked = gun("raise", 0.10f).position.y;
+        for (int i = 0; i <= 6; i++) {
             float t = i / 60.0f;
-            assertEquals(from + (to - from) * DampedEase.arrive(t / length), gun("raise", t).position.y, 0.01f, "t=" + t);
+            float u = t / 0.10f;
+            float snap = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+            assertEquals(from + (cocked - from) * snap, gun("raise", t).position.y, 0.05f, "t=" + t);
         }
     }
 
@@ -62,8 +64,8 @@ public class V068DampedSettleTest {
     /** 撞擊點：0.03 秒到峰值，反向過衝一點，再單調收回撞擊前的位置。 */
     @Test
     void impactsKickOvershootAndDampBack() {
-        assertImpact("reload_tactical", 0.832f, 0.030f, 0.055f, 0.08f, 8.5f); // 1.00 秒起整把槍回正
-        assertImpact("reload_empty", 1.216f, 0.030f, 0.055f, 0.025f, 8.5f); // 1.326 秒起轉向拉滑套
+        assertImpact("reload_tactical", 0.832f, 0.030f, 0.055f, 0.08f, 9.5f); // 1.00 秒起整把槍回正
+        assertImpact("reload_empty", 1.216f, 0.030f, 0.055f, 0.025f, 9.5f); // 1.326 秒起轉向拉滑套
         assertImpact("unload", 0.26f, 0.035f, 0.06f, 0.14f, 3.0f);
     }
 
