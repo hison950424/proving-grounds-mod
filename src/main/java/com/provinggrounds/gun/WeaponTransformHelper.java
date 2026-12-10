@@ -300,6 +300,11 @@ public final class WeaponTransformHelper {
         return Math.max(0.1f, tanWorld / Math.max(0.05f, tanHud));
     }
 
+    /** 最近一幀世界相機的垂直 FOV（度，含衝刺／開鏡倍率）。 */
+    public static float latestWorldFovDeg() {
+        return latestWorldFovDeg;
+    }
+
     public static float currentHudToWorldScale() {
         return hudToWorldProjectionScale(latestHudFovDeg, latestWorldFovDeg);
     }

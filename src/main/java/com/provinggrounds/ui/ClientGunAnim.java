@@ -1310,6 +1310,28 @@ public final class ClientGunAnim {
                 aimBase.rotationDeg.x += airPitch;
             }
         }
+        // 貼牆避讓（Wall Collision High-Ready）：槍口前方碰到方塊就繞後方支點把槍連雙手往上舉，不插進牆；
+        // 彈道用的槍身（aimBase）一起舉：子彈真的沿舉起的槍管走，實際著彈點準心會顯示在哪裡
+        float wallRaise;
+        if (previewing) {
+            com.provinggrounds.client.anim.WallRaise.LOCAL.reset();
+            wallRaise = 0.0f;
+        } else {
+            float trigger = com.provinggrounds.client.anim.WallRaise.triggerDistance(
+                restMuzzleDepth(idleRest.get("weapon_anchor"), geo, sockets.muzzlePos(), side));
+            float target = reloading || isHolstering() || drawJustStarted ? 0.0f
+                : com.provinggrounds.client.anim.WallRaise.targetFor(wallProbeDistance(player, side, trigger + 0.3f), trigger);
+            wallRaise = com.provinggrounds.client.anim.WallRaise.LOCAL.update(target, dtSec);
+        }
+        if (Math.abs(wallRaise) > 1.0e-4f) {
+            Vector3f raisePos = com.provinggrounds.client.anim.WallRaise.offsetPx(wallRaise);
+            Vector3f raiseRot = com.provinggrounds.client.anim.WallRaise.rotationDeg(wallRaise);
+            finalPoses = ProceduralBlendLayer.applyWeaponOffsetAbout(finalPoses, raisePos, raiseRot, recoilPivotPx);
+            if (aimBase != null) {
+                aimBase = ProceduralBlendLayer.applyWeaponOffsetAbout(Map.of("weapon_anchor", aimBase), raisePos, raiseRot,
+                    recoilPivotPx).get("weapon_anchor");
+            }
+        }
         // 收槍過渡（HolsterSwitch）：整把槍連雙手繞後方支點（槍托抵肩點／握把掌心）下壓沉出畫面下緣，
         // 共用爆發曲線、不經重量限速；收槍中不能開火，所以不動彈道用的 aimBase
         float[] holster = previewing ? null : com.provinggrounds.client.HolsterSwitch.poseOffset();
@@ -1380,6 +1402,47 @@ public final class ClientGunAnim {
         if (geo.getBone("muzzle_point") != null && !previewing) {
             MuzzleTipTracker.record(weaponId, eventBase, rendered.muzzleMatrix(), System.currentTimeMillis());
         }
+    }
+
+    /** 腰射靜止時槍口離鏡頭的深度（公尺）＝這把槍實際伸多長，貼牆避讓的觸發距離由它決定。 */
+    public static float restMuzzleDepth(@Nullable BedrockKeyframeAnimator.BonePose restWeapon, BedrockGeoModel geo,
+                                 WeaponDefinition.Vec3f fallbackSocket, float side) {
+        WeaponDefinition.Vec3f tip = muzzleBoneSocket(geo, fallbackSocket, side);
+        if (restWeapon == null || tip == null) return 0.6f;
+        Vector3f p = camSpaceRoot(restWeapon, side).transformPosition(new Vector3f(tip.x(), tip.y(), tip.z()));
+        return Math.max(0.2f, -p.z);
+    }
+
+    /**
+     * 從胸口／肩膀（與眼睛）沿視線往前找方塊，回傳最近的距離（公尺；沒碰到回傳無限大）。
+     * 用這一幀的相機位置與朝向，跟畫面一致。
+     */
+    static float wallProbeDistance(LocalPlayer player, float side, float maxDist) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.level == null || player.isSpectator()) return Float.POSITIVE_INFINITY;
+        net.minecraft.client.Camera cam = mc.gameRenderer.mainCamera();
+        Vec3 eye = cam.position();
+        org.joml.Vector3fc f = cam.forwardVector(), u = cam.upVector();
+        if (f.lengthSquared() < 1.0e-6f) return Float.POSITIVE_INFINITY;
+        Vec3 fwd = new Vec3(f.x(), f.y(), f.z()).normalize();
+        Vec3 up = new Vec3(u.x(), u.y(), u.z());
+        Vec3 right = fwd.cross(up).normalize();
+        Vec3[] starts = {
+            eye,
+            eye.add(up.scale(-0.16)).add(right.scale(0.12 * side)),   // 肩膀（持槍手側、略低）
+            eye.add(up.scale(-0.30)).add(right.scale(0.06 * side)),   // 胸口
+        };
+        float best = Float.POSITIVE_INFINITY;
+        for (Vec3 start : starts) {
+            Vec3 end = start.add(fwd.scale(maxDist));
+            net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(
+                start, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+            if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                best = Math.min(best, (float) hit.getLocation().subtract(start).dot(fwd));
+            }
+        }
+        return best;
     }
 
     /** muzzle_point 骨骼的樞紐（槍身座標，公尺；左手持槍鏡像 X）＝3D 槍口尖端；沒有這根骨骼回傳 fallback。 */

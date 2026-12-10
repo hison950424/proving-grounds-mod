@@ -194,7 +194,8 @@ public final class ClientGunHudAndAds {
             && !DiveLock.weaponsLocked(player)
             && !GunDataHelper.isReloading(held)
             && !GunDataHelper.isCycling(held)
-            && !player.hasEffect(SpecialRegistry.NO_ADS);
+            && !player.hasEffect(SpecialRegistry.NO_ADS)
+            && !com.provinggrounds.client.anim.WallRaise.LOCAL.blocksAds();   // 貼牆大幅舉槍時不能開鏡
 
         // 開鏡瞬間金屬輕碰：只在玩家親手開鏡的那一 tick 響一次（換彈結束自動回鏡、連射都不算），只在本機播放
         if (ADS_TICK.update(holdsGun && adsInput, wantAds)) {
@@ -328,9 +329,20 @@ public final class ClientGunHudAndAds {
         // 1. 高倍鏡（2 倍以上）：HUD 不再疊任何圓環或分劃（2026-12 去除雙準心重疊），
         //    只看瞄具模型本體上的單一自發光刻度準心；鏡框外由後處理周邊模糊＋暗角處理
         boolean highPowerAds = adsSmooth > 0.72f && AdsOpticTier.isHighPower(stats.adsFovMultiplier());
-        if (!highPowerAds && adsSmooth < 0.75f && shouldShowScreenCrosshair(player)) {
-            // 2. 動態散布準心（受 showCrosshair 與 showCrosshairWithLaser 雙開關控制）
-            renderDynamicCrosshair(gfx, player, def, stats, sw, sh);
+        // 2. 腰射實際著彈點：沿槍管彈道線找第一個方塊／目標並投影到畫面；槍口受阻時主準心移到牆上的著彈點
+        boolean hip = !highPowerAds && adsSmooth < 0.75f;
+        ImpactState impact = hip ? updateImpactCrosshair(player, sw, sh, partialTick) : null;
+        if (!hip) impactShown = null;
+        boolean blocked = impact != null && impact.obstructed();
+        int cx = impact != null ? Math.round(impact.x()) : sw / 2;
+        int cy = impact != null ? Math.round(impact.y()) : sh / 2;
+        if (hip && shouldShowScreenCrosshair(player)) {
+            // 動態散布準心（受 showCrosshair 與 showCrosshairWithLaser 雙開關控制），畫在實際著彈點
+            renderDynamicCrosshair(gfx, player, def, stats, cx, cy);
+        }
+        if (blocked) {
+            // 槍口受阻：不論準心開關都提示（子彈會打在牆上）；中心留極細半透明定位點
+            renderBlockedMarker(gfx, cx, cy, sw, sh);
         }
 
         // 3. 右下角武器狀態 HUD
@@ -380,8 +392,94 @@ public final class ClientGunHudAndAds {
         return shouldShowCrosshair(globalShow, withLaser, holdingGun, laserActive);
     }
 
+    /** 這一幀的實際著彈點準心（GUI 座標）與是否受阻。 */
+    record ImpactState(float x, float y, boolean obstructed) {}
+
+    private static float[] impactShown;
+    private static long impactLastNs;
+
+    /**
+     * 沿伺服器同一條腰射彈道線（ClientGunAnim.currentMuzzleLine，穿過第一人稱 3D 槍口）找第一個方塊或目標，
+     * 投影到畫面並平滑跟隨；沒被擋就回到中心。
+     */
+    private static ImpactState updateImpactCrosshair(Player player, int sw, int sh, net.minecraft.client.DeltaTracker dt) {
+        Minecraft mc = Minecraft.getInstance();
+        float cx = sw * 0.5f, cy = sh * 0.5f;
+        long now = System.nanoTime();
+        float dtSec = impactLastNs == 0L ? 0.016f : Math.min(0.1f, (now - impactLastNs) / 1.0e9f);
+        impactLastNs = now;
+        if (mc.level == null || !(player instanceof net.minecraft.client.player.LocalPlayer lp)) return null;
+        net.minecraft.client.Camera cam = mc.gameRenderer.mainCamera();
+        org.joml.Vector3fc f = cam.forwardVector(), u = cam.upVector();
+        if (f.lengthSquared() < 1.0e-6f) return null;
+        net.minecraft.world.phys.Vec3 eye = cam.position();
+        org.joml.Vector3f r = new org.joml.Vector3f(f).cross(u).normalize();
+        double[] eyeA = {eye.x, eye.y, eye.z}, fA = {f.x(), f.y(), f.z()}, uA = {u.x(), u.y(), u.z()}, rA = {r.x, r.y, r.z};
+
+        com.provinggrounds.gun.MuzzleLine line = ClientGunAnim.currentMuzzleLine(lp);
+        float pt = dt.getGameTimeDeltaPartialTick(false);
+        net.minecraft.world.phys.Vec3 start = player.getEyePosition(pt).add(line.offset());
+        double range = 256.0;
+        net.minecraft.world.phys.Vec3 barrelHit = rayHit(player, start, line.dir(), range);
+        boolean hitSomething = barrelHit != null;
+        net.minecraft.world.phys.Vec3 point = hitSomething ? barrelHit : start.add(line.dir().scale(range));
+        net.minecraft.world.phys.Vec3 look = new net.minecraft.world.phys.Vec3(f.x(), f.y(), f.z());
+        net.minecraft.world.phys.Vec3 viewHit = rayHit(player, eye, look, range);
+        double viewDist = viewHit != null ? viewHit.distanceTo(eye) : Double.POSITIVE_INFINITY;
+
+        float[] p = com.provinggrounds.gun.ImpactCrosshair.project(eyeA, fA, uA, rA,
+            new double[]{point.x, point.y, point.z}, WeaponTransformHelper.latestWorldFovDeg(), sw, sh);
+        // 衝刺時槍收在胸前（High-Ready），不提示受阻；貼牆舉槍除外
+        float raise = com.provinggrounds.client.anim.WallRaise.LOCAL.value();
+        boolean blocked = (!player.isSprinting() || raise > com.provinggrounds.gun.ImpactCrosshair.OBSTRUCT_RAISE)
+            && com.provinggrounds.gun.ImpactCrosshair.obstructed(
+                hitSomething ? point.distanceTo(eye) : Double.POSITIVE_INFINITY, viewDist, hitSomething, raise);
+        float tx = blocked && p[2] > 0f ? Mth.clamp(p[0], 4f, sw - 4f) : cx;
+        float ty = blocked && p[2] > 0f ? Mth.clamp(p[1], 4f, sh - 4f) : cy;
+        if (impactShown == null) impactShown = new float[]{cx, cy};
+        impactShown = com.provinggrounds.gun.ImpactCrosshair.follow(impactShown, tx, ty, cx, cy, dtSec);
+        return new ImpactState(impactShown[0], impactShown[1], blocked);
+    }
+
+    /** 從 start 沿 dir 找第一個方塊或可命中的實體，回傳命中點；都沒有回傳 null。 */
+    @javax.annotation.Nullable
+    private static net.minecraft.world.phys.Vec3 rayHit(Player player, net.minecraft.world.phys.Vec3 start,
+                                                         net.minecraft.world.phys.Vec3 dir, double range) {
+        net.minecraft.world.phys.Vec3 end = start.add(dir.scale(range));
+        net.minecraft.world.phys.BlockHitResult block = player.level().clip(new net.minecraft.world.level.ClipContext(
+            start, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        net.minecraft.world.phys.Vec3 best = block.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? null : block.getLocation();
+        net.minecraft.world.phys.Vec3 limit = best != null ? best : end;
+        net.minecraft.world.phys.EntityHitResult ent = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(
+            player, start, limit, new net.minecraft.world.phys.AABB(start, limit).inflate(1.0),
+            e -> !e.isSpectator() && e.isPickable() && e != player, start.distanceToSqr(limit));
+        return ent != null ? ent.getLocation() : best;
+    }
+
+    /** 槍口受阻提示：著彈點四角紅色括號＋中心極細半透明定位點。 */
+    private static void renderBlockedMarker(GuiGraphicsExtractor gfx, int x, int y, int sw, int sh) {
+        int red = 0xE6FF4A3A, shade = 0x8C000000;
+        int g = 5, l = 3;
+        int[][] corners = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+        for (int[] c : corners) {
+            int ox = x + c[0] * g, oy = y + c[1] * g;
+            int hx0 = Math.min(ox, ox - c[0] * l), hx1 = Math.max(ox, ox - c[0] * l) + 1;
+            int vy0 = Math.min(oy, oy - c[1] * l), vy1 = Math.max(oy, oy - c[1] * l) + 1;
+            gfx.fill(hx0 - 1, oy - 1, hx1 + 1, oy + 2, shade);
+            gfx.fill(ox - 1, vy0 - 1, ox + 2, vy1 + 1, shade);
+            gfx.fill(hx0, oy, hx1, oy + 1, red);
+            gfx.fill(ox, vy0, ox + 1, vy1, red);
+        }
+        gfx.fill(x - 1, y, x + 2, y + 1, red);
+        gfx.fill(x, y - 1, x + 1, y + 2, red);
+        // 畫面中心的極細半透明定位點（防迷失）
+        int mx = sw / 2, my = sh / 2;
+        gfx.fill(mx, my, mx + 1, my + 1, 0x70FFFFFF);
+    }
+
     private static void renderDynamicCrosshair(GuiGraphicsExtractor gfx, Player player, WeaponDefinition def,
-                                               WeaponDefinition.EffectiveStats stats, int sw, int sh) {
+                                               WeaponDefinition.EffectiveStats stats, int centerX, int centerY) {
         ItemStack held = player.getMainHandItem();
         double spreadDeg = PgBulletBallistics.computeSpreadDeg(
             def, stats,
@@ -397,7 +495,7 @@ public final class ClientGunHudAndAds {
             spreadDeg = com.provinggrounds.gun.RecoilAccumulation.hipSpreadDeg(def, stats, spreadDeg,
                 com.provinggrounds.gun.RecoilAccumulation.current(held, def, player.level().getGameTime()));
         }
-        CrosshairConfig.renderAt(gfx, sw / 2, sh / 2, spreadDeg, crosshairBloom, CrosshairConfig.get());
+        CrosshairConfig.renderAt(gfx, centerX, centerY, spreadDeg, crosshairBloom, CrosshairConfig.get());
     }
 
     private static void renderWeaponStatusPanel(GuiGraphicsExtractor gfx, Font font, Player player, ItemStack held,
