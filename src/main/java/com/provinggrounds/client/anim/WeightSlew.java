@@ -35,6 +35,9 @@ public final class WeightSlew {
 
     private static final String[] GUN_BONES = {"weapon_anchor", "right_arm"};
     private static final String[] HAND_BONES = {"left_arm", "magazine", "slide"};
+    private static final String[] HAND_BONES_NO_MAG = {"left_arm", "slide"};
+    /** 備用彈匣骨骼（ClientGunAnim.SPARE_MAGAZINE_BONE）。 */
+    static final String SPARE_MAGAZINE = "magazine_spare";
 
     private final Governor governor = new Governor();
     private final Map<String, BedrockKeyframeAnimator.BonePose> shown = new LinkedHashMap<>();
@@ -65,16 +68,18 @@ public final class WeightSlew {
             return target;
         }
 
+        // Glock 戰術換彈 L 型交接：兩支彈匣會在同一幀交換姿勢（外觀相同、畫面上看不出），彈匣骨骼不限速也不拖慢別的骨骼
+        String[] handBones = target.containsKey(SPARE_MAGAZINE) ? HAND_BONES_NO_MAG : HAND_BONES;
         float need = 0.0f; // 以「最高速要跑幾秒」計的剩餘距離
         need = Math.max(need, distance(target, GUN_BONES, GUN_MAX_PX_PER_SEC, GUN_MAX_DEG_PER_SEC));
-        need = Math.max(need, distance(target, HAND_BONES, HAND_MAX_PX_PER_SEC, HAND_MAX_DEG_PER_SEC));
+        need = Math.max(need, distance(target, handBones, HAND_MAX_PX_PER_SEC, HAND_MAX_DEG_PER_SEC));
         float f = governor.fraction(need, dt);
         if (f >= 1.0f) {
             remember(target);
             return target;
         }
         Map<String, BedrockKeyframeAnimator.BonePose> out = new LinkedHashMap<>(target);
-        for (String[] group : new String[][]{GUN_BONES, HAND_BONES}) {
+        for (String[] group : new String[][]{GUN_BONES, handBones}) {
             for (String bone : group) {
                 BedrockKeyframeAnimator.BonePose to = target.get(bone), from = shown.get(bone);
                 if (to != null && from != null) out.put(bone, BedrockKeyframeAnimator.BonePose.lerp(from, to, f));

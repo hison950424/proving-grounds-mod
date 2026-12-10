@@ -125,6 +125,8 @@ public class V055GripReloadSprintTest {
                 boolean tactical = clip.equals("reload_tactical");
                 float gone = tactical ? 0.42f : 0.56f, insert = tactical ? 0.65f : 1.00f;
                 boolean indexing = t > gone && t < insert + 0.036f;
+                // 戰術換彈 L 型雙彈匣交接（2026-12）：0.52～0.585 手腕帶著兩支彈匣轉 90°，這段舊彈匣不在井軸上
+                if (tactical && t > 0.515f && t < 0.590f) continue;
                 assertEquals(0.0f, p.x, indexing ? 0.351f : 1e-3f, clip + " 彈匣不得左右偏");
                 assertEquals(p.y * -0.3827f, p.z * 0.9239f, 2e-3f, clip + " 彈匣須沿彈匣井軸向");
             }

@@ -82,6 +82,8 @@ class V099FlourishFixedDurationTest {
         for (String path : new String[]{GLOCK, M416}) {
             BedrockKeyframeAnimator a = BedrockKeyframeAnimator.loadFromResources(path);
             for (String clip : new String[]{"reload_tactical", "reload_empty"}) {
+                // Glock 有餘彈換彈改「L 型雙彈匣交接」：舊彈匣被左手接住、不甩匣（見 V105）
+                if (path.equals(GLOCK) && clip.equals("reload_tactical")) continue;
                 float release = a.getClip(clip).animationLength() * ReloadTimeline.MAG_RELEASE;
                 var before = gun(a, clip, release);
                 var flick = gun(a, clip, release + 0.022f);

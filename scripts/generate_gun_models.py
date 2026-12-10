@@ -3041,14 +3041,20 @@ def mag_local_point(d, lateral, local):
 
 
 def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=None, loop=False,
-               mag_lat_at=None, right_grip_at=None) -> dict:
+               mag_lat_at=None, right_grip_at=None, mag_pose_at=None, spare_at=None) -> dict:
     """weapon_at(t) -> (pos, rot)；left_at 省略時左手也剛性跟隨。slide_at／mag_at 回傳位移量；
-    mag_lat_at(t) -> (側向位移 px, 側傾角°)，給插匣側緣對正用。"""
+    mag_lat_at(t) -> (側向位移 px, 側傾角°)，給插匣側緣對正用。
+    mag_pose_at(t) -> 彈匣骨骼 (pos, rot)（直接給姿勢，蓋過 mag_at）；spare_at(t) -> 備用彈匣骨骼 magazine_spare 的
+    (pos, rot, scale)（戰術換彈 L 型雙彈匣交接用；scale 0＝藏起來）。"""
     bones = {name: {"position": {}, "rotation": {}} for name in ("weapon_anchor", "right_arm", "left_arm")}
     if slide_at:
         bones["slide"] = {"position": {}}
-    if mag_at:
+    if mag_pose_at:
+        bones["magazine"] = {"position": {}, "rotation": {}}
+    elif mag_at:
         bones["magazine"] = {"position": {}, "rotation": {}} if mag_lat_at else {"position": {}}
+    if spare_at:
+        bones[GLOCK_SPARE_MAG_BONE] = {"position": {}, "rotation": {}, "scale": {}}
     for t in times:
         key = str(float(t))
         weapon = weapon_at(t)
@@ -3064,11 +3070,20 @@ def baked_clip(length, times, weapon_at, left_at=None, slide_at=None, mag_at=Non
             bones[name]["rotation"][key] = kf(rot, "linear")
         if slide_at:
             bones["slide"]["position"][key] = kf([0.0, 0.0, slide_at(t)], "linear")
-        if mag_at:
+        if mag_pose_at:
+            pos, rot = mag_pose_at(t)
+            bones["magazine"]["position"][key] = kf(pos, "linear")
+            bones["magazine"]["rotation"][key] = kf(rot, "linear")
+        elif mag_at:
             pos, rot = mag_bone_pose(mag_at(t), mag_lat_at(t) if mag_lat_at else (0.0, 0.0))
             bones["magazine"]["position"][key] = kf(pos, "linear")
             if mag_lat_at:
                 bones["magazine"]["rotation"][key] = kf(rot, "linear")
+        if spare_at:
+            pos, rot, sc = spare_at(t)
+            bones[GLOCK_SPARE_MAG_BONE]["position"][key] = kf(pos, "linear")
+            bones[GLOCK_SPARE_MAG_BONE]["rotation"][key] = kf(rot, "linear")
+            bones[GLOCK_SPARE_MAG_BONE]["scale"][key] = kf([sc, sc, sc], "linear")
     return {"loop": loop, "animation_length": length, "bones": bones}
 
 
@@ -3131,6 +3146,217 @@ def build_glock17_hold_clips() -> dict:
 
 
 def build_glock17_reload_clip(empty: bool) -> dict:
+    if not empty:
+        return build_glock17_tactical_clip()
+    return _build_glock17_reload_clip_legacy(empty)
+
+
+# ---------------------------------------------------------------------------
+# Glock 有餘彈戰術換彈（2026-12）：「L 型雙彈匣並排交接」，膛內已有子彈，全程不碰滑套。
+# 兩個彈匣都在左手掌心（樞紐＝舊彈匣底板 h）：舊彈匣沿井軸、新彈匣繞 X 軸轉 -90° 橫躺（往槍口方向、在握把右側 GLOCK_L_LAT）。
+#   0.13 按卡榫（喀）：舊彈匣鬆脫掉出 1.2 px、被摩擦卡住；左手下沉拿新彈匣 → 帶上來橫貼握把底部前緣（L 型）；
+#   0.44～0.52 左手握住兩支彈匣把舊匣抽出 → 0.52～0.605 手腕一轉 90°：新匣轉正對準井口、舊匣橫到握把左側；
+#   之後與原本相同的插匣節奏（0.65 插匣聲、0.832 拍到底＝遊戲內鎖定聲與向上頂撞），左手帶著舊匣下沉出畫面、回到握把。
+# 骨骼：magazine（有擴容彈匣等配件跟著）一開始是舊彈匣；新彈匣先用備用骨骼 magazine_spare（同一組方塊）。
+# 手腕轉完（0.585，新匣轉正在井口下方）的那一刻兩根骨骼「同一瞬間交換姿勢」——兩支彈匣外觀相同，畫面上看不出交換——
+# 之後 magazine 是插進井裡的新彈匣（插匣側緣對正、75% 停頓、拍到底與空倉相同），magazine_spare 是左手裡的舊彈匣，
+# 拍完跟左手下沉，出畫面後縮成 0 藏起來（其他軌道沒有這根骨骼＝不畫）。
+# 時間點（喀 0.13、插匣 0.65、鎖定 0.832）與總長 1.30 秒都不變，音效檔不用重做；伺服器 tick 不變。
+# ---------------------------------------------------------------------------
+GLOCK_SPARE_MAG_BONE = "magazine_spare"
+GLOCK_L_LAT = 1.55          # 新彈匣在舊彈匣右側的間距（彈匣半寬 0.69＋握把底半寬 0.81 再留一點）
+GLOCK_L_UNSEAT = 1.20       # 按卡榫後舊匣掉出的量（被摩擦卡住）
+GLOCK_L_PULL = 6.20         # 抽出舊匣：頂端完全離開井口（插匣接觸 3.80），再多留空間讓手腕轉時新匣不掃到握把
+GLOCK_L_TWIST_END = 5.40    # 手腕轉完時新彈匣沿井軸的位置（之後直直往上推到 3.80 碰井口）
+GLOCK_L_DROP = 18.0         # 新彈匣從腰際上來／舊彈匣沉出：相機空間往下的距離（px，畫面下緣外）
+GLOCK_L_TWIST = 90.0        # 手腕轉的角度
+
+
+def _glock_mag_rigid(d: float):
+    """彈匣沿井軸往外 d 的剛體變換（槍身局部 px）。"""
+    return pose_matrix([MAG_AXIS[0] * d, MAG_AXIS[1] * d, MAG_AXIS[2] * d], [0.0, 0.0, 0.0])
+
+
+def _about(point, rot, lat=(0.0, 0.0, 0.0)):
+    """T(point+lat)·R·T(-point)。"""
+    return mat_mul(pose_matrix([point[i] + lat[i] for i in range(3)], rot), pose_matrix([-v for v in point], [0.0, 0.0, 0.0]))
+
+
+def glock_l_pair_offset():
+    """新彈匣相對舊彈匣（掌心樞紐＝舊匣底板 MAG_PALM）：右移 GLOCK_L_LAT、繞 X 轉 -90°（頂端朝槍口橫躺）。"""
+    return _about(MAG_PALM, [-GLOCK_L_TWIST, 0.0, 0.0], (GLOCK_L_LAT, 0.0, 0.0))
+
+
+def _glock_mag_rigid_lat(d: float, lateral):
+    """沿井軸 d＋插匣側緣對正 (側移 px, 側傾°) 的彈匣剛體變換（同 mag_bone_pose，繞 MAG_PIVOT）。"""
+    pos, rot = mag_bone_pose(d, lateral)
+    return mat_mul(pose_matrix([pos[i] + MAG_PIVOT[i] for i in range(3)], rot), pose_matrix([-v for v in MAG_PIVOT], [0.0, 0.0, 0.0]))
+
+
+def mag_bone_from_rigid(m):
+    """彈匣剛體變換 → 骨骼 (pos, rot)：骨骼＝T(pos)·T(樞紐)·R·T(-樞紐)。"""
+    _, rot = pose_from_matrix(m)
+    r = pose_matrix([0.0, 0.0, 0.0], rot)
+    rp = [sum(r[i][k] * MAG_PIVOT[k] for k in range(3)) for i in range(3)]
+    return [m[i][3] - MAG_PIVOT[i] + rp[i] for i in range(3)], rot
+
+
+def build_glock17_tactical_clip() -> dict:
+    rest = GLOCK_WEAPON_REST[0] + GLOCK_WEAPON_REST[1]
+    work = [1.40, -0.80, -16.20, 16.0, 55.0, -42.0]   # 側翻 42°、握把底部與彈匣井朝向鏡頭
+    length = 1.30
+    raise_end, eject = 0.20, 0.13
+    unseat_end = 0.19
+    away = eject + RELOAD_LEFT_DROP_SEC                 # 0.25：左手到腰際拿新彈匣
+    grab_end = 0.30
+    staged = 0.44                                       # 新彈匣 L 型橫貼握把底部前緣
+    pulled = 0.52                                       # 舊彈匣抽出
+    twisted = 0.585                                     # 手腕轉完：新彈匣轉正在井口正下方
+    contact = 0.65 - MAG_INDEX_DWELL                    # 0.605：新彈匣頂端碰到井口
+    mouth, stuck, wound, strike, seated = 0.65, 0.72, 0.79, 0.81, 0.832
+    hold_end = seated + 0.06                            # 交換骨骼的瞬間（兩支都在左手）
+    sink_end, back = 1.00, 1.14
+
+    insert_work = offset_pose(work, (-0.10, 0.35, 0.0), (7.0, 6.0, 0.0))
+    weapon_keys = [
+        (0.0, rest, ""), (raise_end, work, "damped"), (0.42, work, "lin"),
+        (0.46, insert_work, "snap"), (mouth, insert_work, "lin"),
+        (stuck, offset_pose(insert_work, (0.0, 0.15, 0.0), (1.0, 0.0, 0.0)), "out"),
+        (strike, offset_pose(insert_work, (0.0, -0.20, 0.0), (-1.0, 0.0, 0.0)), "inout"),
+        (seated, insert_work, "in"), (seated + 0.11, insert_work, "lin"), (1.00, insert_work, "lin"),
+        (length, rest, "damped"),
+    ]
+    impacts = [
+        # 拇指按卡榫：只有小小一頓（彈匣被左手接住，不甩匣）
+        Impact(eject, (0.25, -0.20, 0.0), (-0.8, -1.2, 2.5), attack=0.015, swing=0.04, recover=0.10, overshoot=0.25),
+        # 抽出舊匣：手腕往下一帶
+        Impact(pulled, (0.0, -0.25, 0.0), (-1.2, 0.0, 0.8), attack=0.020, swing=0.05, recover=0.12, overshoot=0.25),
+        # 新匣推入鎖定：向上頂撞＋結構餘震（同空倉）
+        Impact(seated, (0.0, 1.40, 0.10), (9.5, 0.0, 1.2)),
+        Impact(seated + 0.045, (0.0, 0.30, 0.0), (2.2, 0.0, -0.6), attack=0.010, swing=0.030, recover=0.08, overshoot=0.30),
+        Impact(contact, (0.05, 0.12, 0.0), (0.8, 0.0, -0.6), attack=0.010, swing=0.025, recover=0.07, overshoot=0.35),
+    ]
+    # 新彈匣（插匣段）沿井軸的位置與掌心蓄力
+    ins_keys = [(twisted, GLOCK_L_TWIST_END, ""), (contact, 3.80, "out"), (mouth, 3.74, "lin"), (mouth + MAG_INDEX_SLIDE, 3.20, "inout"),
+                (stuck, 0.93, "out"), (strike, 0.93, "lin"), (seated, 0.0, "in"), (length, 0.0, "lin")]
+    wind_keys = [(0.0, 0.0, ""), (stuck, 0.0, "lin"), (wound, 1.6, "out"), (strike, 1.6, "lin"), (seated, 0.0, "in")]
+    pull_keys = [(0.0, 0.0, ""), (eject, 0.0, "lin"), (unseat_end, GLOCK_L_UNSEAT, "out"), (staged, GLOCK_L_UNSEAT, "lin"),
+                 (pulled, GLOCK_L_PULL, "inout")]
+    far_keys = [(0.0, GLOCK_L_DROP, ""), (grab_end, GLOCK_L_DROP, "lin"), (staged, 0.0, "out")]
+    indexed = mouth + MAG_INDEX_SLIDE
+    tilt = list(MAG_INDEX_LATERAL)
+    lat_keys = [(0.0, [0.0, 0.0], ""), (twisted, [0.0, 0.0], "lin"), (contact, tilt, "out"), (mouth, tilt, "lin"),
+                (indexed, [0.0, 0.0], "inout"), (length, [0.0, 0.0], "lin")]
+    B = glock_l_pair_offset()
+    B_inv = rigid_inverse(B)
+
+    def weapon_at(t):
+        b = track(weapon_keys, t)
+        v = with_impacts(b, impacts, t)
+        w = reload_grip_weight(t, raise_end, weapon_keys[-2][0], length, (v[5] - rest[5]) / (work[5] - rest[5]))
+        return reload_pivot_on_hand(GLOCK_RIGHT_REST, GLOCK_WEAPON_REST, (v[:3], v[3:]), w, (b[:3], b[3:]))
+
+    def cam_down_local(t, k):
+        """相機空間往下 k px，換成此刻槍身局部座標的位移（只轉方向）。"""
+        r = pose_matrix([0.0, 0.0, 0.0], weapon_at(t)[1])
+        return [r[0][i] * 0.0 + r[1][i] * -k + r[2][i] * 0.0 for i in range(3)]
+
+    def pair_frame(t):
+        """掌心雙彈匣的剛體框（舊彈匣＝框·I、新彈匣＝框·B）；插匣段由新彈匣反推（含掌心蓄力）。"""
+        if t <= pulled:
+            return _glock_mag_rigid(track(pull_keys, t))
+        if t <= twisted:
+            u = ease("inout", (t - pulled) / (twisted - pulled))
+            start = _glock_mag_rigid(GLOCK_L_PULL)
+            end = mat_mul(_glock_mag_rigid(GLOCK_L_TWIST_END), B_inv)
+            # 繞掌心樞紐（舊匣底板）轉：樞紐位置線性移動、角度 0→90°
+            h0 = [start[i][3] + MAG_PALM[i] for i in range(3)]
+            h1 = [sum(end[i][k] * MAG_PALM[k] for k in range(3)) + end[i][3] for i in range(3)]
+            hp = lerp3(h0, h1, u)
+            return _about(MAG_PALM, [GLOCK_L_TWIST * u, 0.0, 0.0], [hp[i] - MAG_PALM[i] for i in range(3)])
+        # 轉完後新彈匣插進井裡；舊彈匣與掌心一起往下蓄力（新匣停在 75% 不動）
+        return mat_mul(_glock_mag_rigid_lat(track(ins_keys, t) + track(wind_keys, t), track(lat_keys, t)), B_inv)
+
+    def new_mag(t):
+        if t <= staged:
+            return mat_mul(pose_matrix(cam_down_local(t, track(far_keys, t)), [0.0, 0.0, 0.0]),
+                           mat_mul(_glock_mag_rigid(GLOCK_L_UNSEAT), B))
+        if t <= twisted:
+            return mat_mul(pair_frame(t), B)
+        return _glock_mag_rigid_lat(track(ins_keys, t), track(lat_keys, t))
+
+    def palm_local(t):
+        """左手掌心（槍身局部）：兩支彈匣底板中間。"""
+        if t < staged:
+            f = new_mag(t)
+            mid = [MAG_PALM[0] - GLOCK_L_LAT * 0.5, MAG_PALM[1], MAG_PALM[2]]
+            return [sum(f[i][k] * mid[k] for k in range(3)) + f[i][3] for i in range(3)]
+        f = pair_frame(t)
+        mid = [MAG_PALM[0] + GLOCK_L_LAT * 0.5, MAG_PALM[1], MAG_PALM[2]]
+        return [sum(f[i][k] * mid[k] for k in range(3)) + f[i][3] for i in range(3)]
+
+    working_rot = [50.0, 38.0, 0.0]
+    twist_rot = [50.0, 38.0, -35.0]         # 手腕一轉
+
+    def left_at(t, weapon):
+        if t <= eject:
+            pos = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+        elif t <= away:
+            held = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon_at(eject))[0]
+            pos = lerp3(held, gun_point(weapon_at(away), palm_local(away)), ease("out", (t - eject) / (away - eject)))
+        elif t <= hold_end:
+            pos = gun_point(weapon, palm_local(t))
+        elif t <= sink_end:
+            pos = gun_point(weapon, sink_palm(t))       # 帶著舊匣沿井軸往外沉，不掃過握把
+        elif t <= back:
+            src = gun_point(weapon_at(sink_end), sink_palm(sink_end))
+            pos = lerp3(src, follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0], ease("out", (t - sink_end) / (back - sink_end)))
+        else:
+            pos = follow_weapon(GLOCK_LEFT_REST, GLOCK_WEAPON_REST, weapon)[0]
+        rot_keys = [(0.0, GLOCK_LEFT_REST[1], ""), (eject, GLOCK_LEFT_REST[1], "lin"), (away, working_rot, "inout"),
+                    (pulled, working_rot, "lin"), (twisted, twist_rot, "inout"), (hold_end, twist_rot, "lin"),
+                    (back, GLOCK_LEFT_REST[1], "inout")]
+        return pos, track(rot_keys, t)
+
+    def sink_d(t):
+        u = max(0.0, min(1.0, (t - hold_end) / (sink_end - hold_end)))
+        d = cam_down_local(t, GLOCK_L_DROP * ease("in", u))
+        d[0] -= 1.2 * ease("out", u)       # 先往槍身左外側讓開，不擦過握把
+        return d
+
+    def sink_palm(t):
+        p = palm_local(hold_end)
+        d = sink_d(t)
+        return [p[i] + d[i] for i in range(3)]
+
+    def mag_pose_at(t):
+        if t < twisted:
+            return mag_bone_from_rigid(pair_frame(t))                 # 舊彈匣
+        return mag_bone_from_rigid(new_mag(t))                       # 交換後：插進井裡的新彈匣
+
+    def spare_at(t):
+        if t < away:
+            return (*mag_bone_from_rigid(new_mag(away)), 0.0)          # 還在腰際，不畫
+        if t < twisted:
+            return (*mag_bone_from_rigid(new_mag(t)), 1.0)            # 新彈匣
+        if t < hold_end:
+            return (*mag_bone_from_rigid(pair_frame(t)), 1.0)         # 交換後：左手裡的舊彈匣
+        if t < sink_end:
+            return (*mag_bone_from_rigid(mat_mul(pose_matrix(sink_d(t), [0.0, 0.0, 0.0]), B_inv)), 1.0)   # 交換後：左手裡的舊彈匣
+        return (*mag_bone_from_rigid(_glock_mag_rigid(0.0)), 0.0)    # 出畫面後收起來
+
+    marks = [(eject, 0, ""), (unseat_end, 0, ""), (away, 0, ""), (grab_end, 0, ""), (staged, 0, ""), (pulled, 0, ""),
+             (twisted - 0.0005, 0, ""), (twisted, 0, ""), (contact, 0, ""), (indexed, 0, ""), (hold_end - 0.0005, 0, ""), (hold_end, 0, ""), (sink_end - 0.0005, 0, ""), (sink_end, 0, ""),
+             (away - 0.0005, 0, "")]
+    times = bake_times(length, RELOAD_BAKE_FPS, weapon_keys, ins_keys, lat_keys, wind_keys, pull_keys, far_keys, marks,
+                       impact_marks(impacts))
+    ret_start = weapon_keys[-2][0]
+    return baked_clip(length, times, weapon_at, left_at, mag_pose_at=mag_pose_at, spare_at=spare_at,
+                      right_grip_at=lambda t: reload_grip_weight(
+                          t, raise_end, ret_start, length, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
+
+
+def _build_glock17_reload_clip_legacy(empty: bool) -> dict:
     """換彈：Magwell Indexing 三段式插匣（與 M416 同一曲線）——新彈匣帶約 2° 側向微偏上來，
     先輕觸彈匣井邊緣 45ms 阻力頓點（右手腕跟著微顫）→ 順斜角側滑對正 → 推到 75% 受阻停頓 ->
     掌心下沉蓄力 -> 一次拍到底，槍身上彈後急停。空倉再拉滑套。"""
@@ -3832,6 +4058,8 @@ class LongGunRig:
         self.mag_pivot = px([8.0, mw["from"][1], (mw["from"][2] + mw["to"][2]) * 0.5])  # 彈匣井口中心
         # 左手握彈匣：彈匣下段（前彎後）中段
         self.mag_grab = px(rotate_point_mc([8.0, 3.30, 7.40], by["mag_lower"].get("rotation")))
+        # 彈匣底板中心（戰術換彈左手掌心往上重拍的位置）
+        self.mag_base = px(rotate_point_mc([8.0, 1.80, 7.60], by["mag_lower"].get("rotation")))
         bc = by["bolt_catch"]
         self.bolt_catch = px([bc["from"][0], (bc["from"][1] + bc["to"][1]) * 0.5, (bc["from"][2] + bc["to"][2]) * 0.5])
         ch = by["charging_handle"]
@@ -4047,6 +4275,10 @@ RecoilContinuity_RECOVER = 0.19
 
 LG_MAG_HAND_ROT = [58.0, -30.0, 10.0]    # 左手握彈匣：前臂由左下方伸入
 LG_BOLT_HAND_ROT = [18.0, -64.0, 6.0]    # 左手掌拍槍機卡榫：由左側橫向拍入
+LG_SLAP_HAND_ROT = [74.0, -22.0, 8.0]    # 戰術換彈：左手掌心朝上、前臂由下方立起，重拍彈匣底板
+LG_SLAP_WIND_PX = 1.80                   # 重拍前掌心離開底板往下蓄力的距離
+LG_SLAP_WIND_SEC = 0.055                 # 蓄力完成到拍上底板（＝入座鎖定聲 seated）的時間
+LG_SLAP_BOUNCE_PX = 0.60                 # 拍完掌心往下彈開
 LG_CH_HAND_ROT = [-6.0, -38.0, -20.0]    # 左手拉機柄：由左上方勾住
 LG_POCKET = [-3.60, -15.50, -9.50]       # 腰間彈匣袋（畫面左下方外）
 LG_RAISE_LOW = [5.80, -20.00, -11.00, -36.0, 12.0, -12.0]   # 正下方大幅抬升＋微傾（2026-12 張力升級）
@@ -4099,12 +4331,17 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
     dwell_mp = (0.80, -0.58, 0.28, 6.6, 2.3)           # 被外緣頂回一點點
     aligned_mp = (0.38, 0.0, 0.0, 0.0, 0.0)
     drop = 22.0 if empty else 16.0
+    # 有餘彈戰術換彈（不拍槍機）：彈匣推到剩 0.38 px 先停住，左手放開往下蓄力，再用掌心往上重拍底板鎖定（seated＝鎖定聲）
+    slap_wind = seated - LG_SLAP_WIND_SEC
+    slap_release = aligned + 0.020
+    seat_keys = [(aligned, aligned_mp, "inout"), (seated, seat0, "in")] if empty else \
+        [(aligned, aligned_mp, "inout"), (seated - 0.012, aligned_mp, "lin"), (seated, seat0, "in")]
     mag_keys = [
         (0.0, seat0, ""), (release, seat0, "lin"), (flung, (6.0, 0.0, 1.2, 4.0, 14.0), "snap"),
         (gone, (drop, -0.6, 3.2, 12.0, 30.0), "lin"), (feed, feed_mp, "lin"),
         (approach, approach_mp, "snap"),                # 斜向高速切入彈匣井
         (contact, contact_mp, "out"), (dwell, dwell_mp, "out"),
-        (aligned, aligned_mp, "inout"), (seated, seat0, "in"), (L, seat0, "lin"),
+        *seat_keys, (L, seat0, "lin"),
     ]
 
     def mp_at(t):
@@ -4121,6 +4358,11 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
 
     def mag_hand(t, weapon):
         return gun_point(weapon, rig.mag_point(mp_at(t), rig.mag_grab))
+
+    def base_hand(t, weapon, down):
+        """掌心在彈匣底板下方 down px（槍身局部往下＝彈匣抽出方向）。"""
+        b = rig.mag_point(mp_at(t), rig.mag_base)
+        return gun_point(weapon, [b[0], b[1] - down, b[2]])
 
     def catch_hand(weapon, out_px):
         c = rig.bolt_catch
@@ -4143,10 +4385,23 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
             pos = LG_RELOAD_POCKET
         elif t <= approach:
             pos = lerp3(LG_RELOAD_POCKET, mag_hand(t, weapon), ease("out", (t - feed) / (approach - feed)))
-        elif t <= hold_end:
+        elif empty and t <= hold_end:
             pos = mag_hand(t, weapon)
+        elif not empty and t <= slap_release:
+            pos = mag_hand(t, weapon)
+        elif not empty and t <= slap_wind:
+            # 放開彈匣、掌心翻到底板正下方往下蓄力
+            u = ease("inout", (t - slap_release) / (slap_wind - slap_release))
+            pos = lerp3(mag_hand(t, weapon), base_hand(t, weapon, LG_SLAP_WIND_PX), u)
+        elif not empty and t <= seated:
+            # 一掌往上重拍彈匣底板（加速撞上）
+            u = ease("in", (t - slap_wind) / (seated - slap_wind))
+            pos = base_hand(t, weapon, LG_SLAP_WIND_PX * (1.0 - u))
+        elif not empty and t <= hold_end:
+            pos = base_hand(t, weapon, LG_SLAP_BOUNCE_PX * ease("out", (t - seated) / (hold_end - seated)))   # 拍完彈開
         elif not empty:
-            pos = lerp3(mag_hand(hold_end, weapon), held, ease("inout", min(1.0, (t - hold_end) / (back_home - hold_end))))
+            pos = lerp3(base_hand(hold_end, weapon, LG_SLAP_BOUNCE_PX), held,
+                        ease("inout", min(1.0, (t - hold_end) / (back_home - hold_end))))   # 直接前伸回握護木
         elif t <= slam - 0.10:
             pos = lerp3(mag_hand(hold_end, weapon), catch_hand(weapon, 2.2), ease("inout", (t - hold_end) / (slam - 0.10 - hold_end)))
         elif t <= slam:
@@ -4160,12 +4415,15 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
             rot_keys += [(hold_end, LG_MAG_HAND_ROT, "lin"), (slam - 0.10, LG_BOLT_HAND_ROT, "inout"),
                          (slam + 0.10, LG_BOLT_HAND_ROT, "lin"), (L - 0.08, rig.left_rest[1], "inout")]
         else:
-            rot_keys += [(hold_end, LG_MAG_HAND_ROT, "lin"), (back_home, rig.left_rest[1], "inout")]
+            rot_keys += [(slap_release, LG_MAG_HAND_ROT, "lin"), (slap_wind, LG_SLAP_HAND_ROT, "inout"),
+                         (hold_end, LG_SLAP_HAND_ROT, "lin"), (back_home, rig.left_rest[1], "inout")]
         return pos, track(rot_keys, t)
 
     marks = [(release, 0, ""), (drop_end, 0, ""), (approach, 0, ""), (contact, 0, ""), (dwell, 0, ""), (hold_end, 0, "")]
     if empty:
         marks += [(slam - 0.10, 0, ""), (slam + 0.10, 0, "")]
+    else:
+        marks += [(slap_release, 0, ""), (slap_wind, 0, ""), (seated, 0, "")]
     times = bake_times(L, RELOAD_BAKE_FPS, weapon_keys, [(k[0], 0, "") for k in mag_keys], slide_keys if empty else [], marks,
                        impact_marks(impacts))
     ret_start = weapon_keys[-2][0]
@@ -4309,6 +4567,11 @@ def lg_unload_clip(rig: LongGunRig, rack: bool) -> dict:
 
     def mag_hand(t, weapon):
         return gun_point(weapon, rig.mag_point(mp_at(t), rig.mag_grab))
+
+    def base_hand(t, weapon, down):
+        """掌心在彈匣底板下方 down px（槍身局部往下＝彈匣抽出方向）。"""
+        b = rig.mag_point(mp_at(t), rig.mag_base)
+        return gun_point(weapon, [b[0], b[1] - down, b[2]])
 
     def left_at(t, weapon):
         held = rig.left_held(weapon)[0]
@@ -4548,6 +4811,9 @@ def export_bedrock_geo_and_animations() -> None:
                     {"name": "gun_body", "parent": "weapon_anchor", "pivot": [0.0, 0.0, 0.0], "cubes": body_cubes},
                     {"name": "slide", "parent": "gun_body", "pivot": [0.0, 1.15, 1.4], "cubes": slide_cubes},
                     {"name": "magazine", "parent": "gun_body", "pivot": [0.0, -3.5, 3.3], "cubes": mag_cubes},
+                    # 戰術換彈 L 型雙彈匣交接用的第二支彈匣（同一組方塊）；只有 reload_tactical 有它的軌道，其他時候不畫
+                    {"name": GLOCK_SPARE_MAG_BONE, "parent": "gun_body", "pivot": [0.0, -3.5, 3.3],
+                     "cubes": [dict(c) for c in mag_cubes]},
                     {
                         "name": "muzzle_point",
                         "parent": "gun_body",

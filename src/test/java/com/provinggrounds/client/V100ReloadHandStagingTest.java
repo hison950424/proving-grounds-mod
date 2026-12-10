@@ -230,7 +230,7 @@ class V100ReloadHandStagingTest {
     void leftHandLeavesTheViewRightAfterTheEjectUntilTheNewMagArrives() {
         // {武器, 軌道, 甩匣（秒）, 新匣出現 feed（秒）}
         Object[][] cases = {
-            {"glock_17", "reload_tactical", 0.13f, 0.46f}, {"glock_17", "reload_empty", 0.19f, 0.62f},
+            {"glock_17", "reload_tactical", 0.13f, 0.30f}   /* L 型交接：0.30 左手帶新匣上來 */, {"glock_17", "reload_empty", 0.19f, 0.62f},
             {"m416", "reload_tactical", 0.22f, 0.814f}, {"m416", "reload_empty", 0.28f, 1.008f},
         };
         for (Object[] c : cases) {

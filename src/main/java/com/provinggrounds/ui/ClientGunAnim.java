@@ -76,6 +76,20 @@ public final class ClientGunAnim {
 
     /** 第一人稱方案 A 手臂截面縮放倍率（0.72x 修長前臂／手掌比例：0.25m * 0.72 = 0.18m，長度維持 1.0x 並保留原版 Skin）。 */
     public static final float ARM_CROSS_SECTION_SCALE = 0.72f;
+
+    /** Glock 戰術換彈「L 型雙彈匣交接」的第二支彈匣骨骼（產生器 GLOCK_SPARE_MAG_BONE）。 */
+    public static final String SPARE_MAGAZINE_BONE = "magazine_spare";
+
+    /** 備用彈匣沒有姿勢（其他軌道）或縮放不是 1（藏起來／混合過渡中）就不畫。 */
+    public static boolean spareMagazineHidden(@javax.annotation.Nullable java.util.Map<String, BedrockKeyframeAnimator.BonePose> poses) {
+        BedrockKeyframeAnimator.BonePose p = poses == null ? null : poses.get(SPARE_MAGAZINE_BONE);
+        return p == null || p.scale == null || p.scale.x < 0.999f;
+    }
+
+    /** 有餘彈換彈時舊彈匣被左手接住（Glock L 型交接），不掉到地上；M416 側甩拋匣、空倉換彈照舊掉落。 */
+    public static boolean tacticalReloadRetainsMagazine(String weaponId, boolean emptyReload) {
+        return !emptyReload && "glock_17".equals(weaponId);
+    }
     public static final float ARM_MODEL_SCALE = ARM_CROSS_SECTION_SCALE;
 
     /** 原版 PlayerModel 手臂寬度 0.25m（4px），經 0.72x 收窄後實戰寬度 0.18m、半厚度 0.090m。 */
@@ -381,8 +395,12 @@ public final class ClientGunAnim {
             }
             if (!reloadMagEjectDone && reloadP >= ReloadTimeline.MAG_RELEASE) {
                 reloadMagEjectDone = true;
-                ClientGunEffectsRenderer.onLocalMagEject(player, def, sockets.magWellPos());
-                ClientGunInput.triggerCameraMicroShake(0.42f, -0.14f * side, -0.58f * side);
+                if (tacticalReloadRetainsMagazine(def.id(), emptyReload)) {
+                    ClientGunInput.triggerCameraMicroShake(0.18f, -0.06f * side, -0.22f * side);   // 只按卡榫，彈匣留在左手
+                } else {
+                    ClientGunEffectsRenderer.onLocalMagEject(player, def, sockets.magWellPos());
+                    ClientGunInput.triggerCameraMicroShake(0.42f, -0.14f * side, -0.58f * side);
+                }
             }
             if (!reloadMagSeatJoltDone && reloadP >= ReloadTimeline.MAG_SLAP) {
                 reloadMagSeatJoltDone = true;
@@ -1336,8 +1354,10 @@ public final class ClientGunAnim {
         boolean hideFlash = reloading || previewing;
         // 長槍通用規則：頂部導軌裝上任何光學瞄具（紅點／全息／倍鏡，含之後新增的瞄具）就放平前後照門
         // （隱藏 sights_up），沒裝豎起（隱藏 sights_folded）；任何有 sights_up 骨骼的長槍都適用
-        java.util.Set<String> hiddenBones = geo.getBone("sights_up") == null ? java.util.Set.of()
-            : java.util.Set.of(opticMounted(stack) ? "sights_up" : "sights_folded");
+        java.util.Set<String> hiddenBones = new java.util.HashSet<>();
+        if (geo.getBone("sights_up") != null) hiddenBones.add(opticMounted(stack) ? "sights_up" : "sights_folded");
+        // 戰術換彈 L 型雙彈匣交接的備用彈匣：只有軌道給了它姿勢、且縮放為 1 時才畫（其他軌道、混合過渡中一律不畫）
+        if (spareMagazineHidden(finalPoses)) hiddenBones.add(SPARE_MAGAZINE_BONE);
         BedrockGeoRenderer.renderFirstPersonRig(
             geo, finalPoses, player, gunTex, pose, collector, handLight, side, hiddenBones,
             () -> {
