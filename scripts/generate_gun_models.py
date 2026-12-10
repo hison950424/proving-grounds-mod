@@ -2538,13 +2538,13 @@ def follow_weapon(arm_rest, weapon_rest, weapon_now, rot_follow: float = 1.0):
 
 
 # ---------------------------------------------------------------------------
-# 第一人稱共用的阻尼曲線：快衝擊 -> 微幅過衝 -> 指數阻尼慢慢收回
-# 開火、換彈／退彈撞擊點、切槍／舉槍／檢視回正都用同一條 settle()；
+# 第一人稱共用的張力曲線（Snappy Force Curve）：極速爆發 -> 約 10% 機械慣性過衝 -> 指數阻尼沉穩鎖定
+# 開火、換彈／退彈撞擊點、切槍／舉槍／檢視回正、換彈側翻都用同一條 settle()／arrive()；
 # DAMPING、ARRIVE_* 要與 client/anim/DampedEase.java 一致
 # ---------------------------------------------------------------------------
 DAMPING = 5.0
-ARRIVE_OVERSHOOT = 0.05    # 回正時超過目標的比例
-ARRIVE_SPLIT = 0.5         # 前半段靠近並超過目標，後半段阻尼收回
+ARRIVE_OVERSHOOT = 0.10    # 回正時超過目標的比例（2026-12 張力升級：0.05 → 0.10，規範 8%～12%）
+ARRIVE_SPLIT = 0.40        # 前 40% 爆發衝過目標，後 60% 阻尼收回鎖定（0.5 → 0.4）
 
 
 def smooth01(u: float) -> float:
@@ -2560,12 +2560,17 @@ def settle(u: float) -> float:
     return ((1.0 + DAMPING * u) * math.exp(-DAMPING * u) - tail) / (1.0 - tail)
 
 
+def snap01(u: float) -> float:
+    """極速爆發：起步就全速（Ease-Out 三次方），到過衝頂點時速度剛好歸零。"""
+    return 1.0 - (1.0 - u) ** 3
+
+
 def arrive(u: float) -> float:
-    """由 0 到 1 的回正進度：先快速靠近、超過一點，再阻尼收回 1。"""
+    """由 0 到 1 的回正進度：極速爆發衝過目標約 10%，再阻尼沉穩收回 1（不來回彈）。"""
     if u >= 1.0:
         return 1.0
     if u <= ARRIVE_SPLIT:
-        return (1.0 + ARRIVE_OVERSHOOT) * smooth01(max(0.0, u) / ARRIVE_SPLIT)
+        return (1.0 + ARRIVE_OVERSHOOT) * snap01(max(0.0, u) / ARRIVE_SPLIT)
     return 1.0 + ARRIVE_OVERSHOOT * settle((u - ARRIVE_SPLIT) / (1.0 - ARRIVE_SPLIT))
 
 
@@ -2603,6 +2608,12 @@ def with_impacts(pose, impacts, t):
 
 def impact_marks(impacts):
     return [m for hit in impacts for m in hit.marks()]
+
+
+def lateral_ring(at: float, scale: float = 1.0) -> "Impact":
+    """槍機／滑套釋放閉鎖：清脆的橫向冷鋼震動（短促橫移＋偏航＋橫滾，反向過衝 45% 後歸位）。"""
+    return Impact(at, (0.40 * scale, 0.0, 0.0), (0.0, 2.6 * scale, 2.4 * scale),
+                  attack=0.010, swing=0.022, recover=0.07, overshoot=0.45)
 
 
 # ---------------------------------------------------------------------------
@@ -2807,11 +2818,20 @@ def gun_point(weapon_pose, local):
     return [sum(m[i][k] * local[k] for k in range(3)) + m[i][3] for i in range(3)]
 
 
+SNAP_BAKE_FPS = 240   # 張力曲線爆發段（arrive 前 ARRIVE_SPLIT）加密取樣，線性內插時雙手不脫離握把
+
+
 def bake_times(length: float, fps: int, *key_lists) -> list[float]:
     times = {round(i / fps, 4) for i in range(int(length * fps) + 1)}
     times.add(round(length, 4))
     for keys in key_lists:
         times.update(round(k[0], 4) for k in keys if k[0] <= length)
+        for k0, k1 in zip(keys, keys[1:]):
+            if len(k1) > 2 and k1[2] == "damped" and k1[0] > k0[0]:
+                burst_end = k0[0] + (k1[0] - k0[0]) * ARRIVE_SPLIT
+                n = int((burst_end - k0[0]) * SNAP_BAKE_FPS)
+                times.update(round(k0[0] + i / SNAP_BAKE_FPS, 4) for i in range(1, n + 1)
+                             if k0[0] + i / SNAP_BAKE_FPS <= length)
     ordered = sorted(times)
     # 太靠近的取樣點合併，保留關鍵時間
     keyed = {round(k[0], 4) for keys in key_lists for k in keys} | {round(length, 4), 0.0}
@@ -2950,7 +2970,7 @@ def build_glock17_reload_clip(empty: bool) -> dict:
 
     weapon_keys = [
         (0.0, rest, ""),
-        (raise_end, work, "out"),
+        (raise_end, work, "damped"),     # 側翻 42°：爆發翻過頭約 10% 再鎖定
         (mouth, work, "lin"),
         (stuck, offset_pose(work, (0.0, 0.15, 0.0), (1.0, 0.0, 0.0)), "out"),
         (strike, offset_pose(work, (0.0, -0.20, 0.0), (-1.0, 0.0, 0.0)), "inout"),
@@ -2959,8 +2979,10 @@ def build_glock17_reload_clip(empty: bool) -> dict:
     ]
     # 撞擊點：退匣、掌心拍匣、（空倉）滑套撞回
     impacts = [
-        Impact(eject, (0.0, -0.35, 0.0), (3.0, 0.0, 0.0), attack=0.035, swing=0.07, recover=0.14),
-        Impact(seated, (0.0, 0.90, 0.0), (7.0, 0.0, 0.0)),
+        # 退匣：整把槍俐落往下一頓（彈匣甩出）
+        Impact(eject, (0.0, -0.70, 0.05), (-2.0, 0.0, 0.0), attack=0.025, swing=0.06, recover=0.14),
+        # 新匣推入鎖定：明確的向上頂撞衝量（Upward Mag-Lock Punch）
+        Impact(seated, (0.0, 1.25, 0.10), (8.5, 0.0, 1.2)),
         # 彈匣側緣碰到井口：短促的阻力頓點傳回右手腕，槍身微顫一下就收（不改基礎軌跡）
         Impact(contact, (0.05, 0.12, 0.0), (0.8, 0.0, -0.6), attack=0.010, swing=0.025, recover=0.07,
                overshoot=0.35),
@@ -2975,6 +2997,7 @@ def build_glock17_reload_clip(empty: bool) -> dict:
             (1.69, RACK_POSE, "out"),
         ]
         impacts.append(Impact(1.65, (0.0, -0.45, -0.60), (-8.0, 0.0, 0.0), swing=0.05, recover=0.14, overshoot=0.18))
+        impacts.append(lateral_ring(1.65))
     else:
         weapon_keys.append((1.00, work, "lin"))
     weapon_keys.append((length, rest, "damped"))
@@ -3162,7 +3185,7 @@ def build_glock17_unload_clip(rack: bool) -> dict:
 
 
 # 畫面外的舉槍起點（右下方）與左手起點（左下方）
-RAISE_LOW = [7.40, -16.50, -13.00, -34.0, 14.0, -18.0]
+RAISE_LOW = [5.40, -19.00, -13.00, -38.0, 10.0, -12.0]   # 正下方大幅抬升＋微傾（2026-12 張力升級）
 RAISE_LEFT_LOW = [-5.20, -16.00, -11.80]
 RAISE_LEFT_LOW_ROT = [14.0, -34.0, -24.0]
 
@@ -3211,7 +3234,8 @@ def build_glock17_equip_clip() -> dict:
         (length, rest, "damped"),
     ]
     # 滑套撞回上膛
-    impacts = [Impact(0.57, (0.0, -0.45, -0.60), (-8.0, 0.0, 0.0), swing=0.045, recover=0.13, overshoot=0.18)]
+    impacts = [Impact(0.57, (0.0, -0.45, -0.60), (-8.0, 0.0, 0.0), swing=0.045, recover=0.13, overshoot=0.18),
+               lateral_ring(0.57, 0.7)]
     slide_keys = [(0.0, 0.0, ""), (0.38, 0.0, "lin"), (0.47, 2.20, "out"), (0.52, 2.20, "lin"), (0.57, 0.0, "in")]
     rot_keys = [
         (0.0, RAISE_LEFT_LOW_ROT, ""), (0.24, GLOCK_LEFT_REST[1], "out"), (0.37, RACK_HAND_ROT, "inout"),
@@ -3801,7 +3825,7 @@ LG_MAG_HAND_ROT = [58.0, -30.0, 10.0]    # 左手握彈匣：前臂由左下方�
 LG_BOLT_HAND_ROT = [18.0, -64.0, 6.0]    # 左手掌拍槍機卡榫：由左側橫向拍入
 LG_CH_HAND_ROT = [-6.0, -38.0, -20.0]    # 左手拉機柄：由左上方勾住
 LG_POCKET = [-3.60, -15.50, -9.50]       # 腰間彈匣袋（畫面左下方外）
-LG_RAISE_LOW = [7.80, -17.50, -11.00, -30.0, 16.0, -20.0]
+LG_RAISE_LOW = [5.80, -20.00, -11.00, -36.0, 12.0, -12.0]   # 正下方大幅抬升＋微傾（2026-12 張力升級）
 LG_RAISE_LEFT_LOW = [-5.60, -16.50, -12.00]
 LG_RAISE_LEFT_LOW_ROT = [14.0, -34.0, -24.0]
 
@@ -3812,7 +3836,7 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
     L = 2.80 if empty else 2.20
     s = lambda p: round(p * L, 4)                      # 進度 → 秒
     rest = rig.rest6()
-    work = offset_pose(rest, (-1.40, -0.60, 1.60), (8.0, 4.0, -30.0))     # 槍頂往右翻 30°，彈匣井朝向左手
+    work = offset_pose(rest, (-1.40, -0.60, 1.60), (8.0, 4.0, -40.0))     # 戰術側翻 40°（30 → 40），彈匣井與左側完整朝向左手
     grab = s(0.08)
     release = s(0.10)                                 # ReloadTimeline.MAG_RELEASE
     raise_end = s(0.14)
@@ -3824,18 +3848,21 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
     dwell = contact + 0.045                           # 碰到外緣的短促阻力頓點（45ms）
     seated = s(0.64)                                  # ReloadTimeline.MAG_SLAP
     aligned = seated - 0.105
-    weapon_keys = [(0.0, rest, ""), (raise_end, work, "out"), (seated + 0.12, work, "lin")]
+    weapon_keys = [(0.0, rest, ""), (raise_end, work, "damped"), (seated + 0.12, work, "lin")]
     impacts = [
-        Impact(release, (0.0, -0.25, 0.0), (2.0, 0.0, 0.0), attack=0.03, swing=0.06, recover=0.14),
+        # 退匣：整把槍俐落往下一頓
+        Impact(release, (0.0, -0.75, 0.08), (-2.2, 0.0, 0.0), attack=0.025, swing=0.06, recover=0.14),
         # 彈匣前緣撞上彈匣井外緣：槍身連右手被頂得往上、往左扭一下（受迫偏轉），很短
         Impact(contact, (0.06, 0.12, 0.0), (1.0, -0.6, -1.4), attack=0.012, swing=0.028, recover=0.07, overshoot=0.15),
-        Impact(seated, (0.0, 0.60, 0.0), (4.5, 0.0, 0.0)),
+        # 新匣推入鎖定：明確的向上頂撞衝量（Upward Mag-Lock Punch）
+        Impact(seated, (0.0, 1.15, 0.10), (7.5, 0.0, 1.5), attack=0.022),
     ]
     slam = s(0.858)                                   # ReloadTimeline.SLIDE_SLAM
     if empty:
         bolt_pose = offset_pose(work, (0.30, 0.30, 0.0), (0.0, -6.0, 12.0))  # 稍微轉回，讓左側卡榫面向左手
         weapon_keys += [(slam - 0.25, bolt_pose, "inout"), (slam + 0.05, bolt_pose, "lin")]
         impacts.append(Impact(slam, (0.0, -0.30, -0.45), (-5.0, 0.0, 0.0), swing=0.05, recover=0.14, overshoot=0.18))
+        impacts.append(lateral_ring(slam))
     weapon_keys.append((L, rest, "damped"))
 
     # 彈匣 (d, dz, dx, 前傾, 側傾)：舊匣抽出 → 帶走；新匣從下方帶 14° 前傾＋側偏上來
@@ -3931,7 +3958,8 @@ def lg_equip_clip(rig: LongGunRig) -> dict:
     pulled = offset_pose(rack, (0.0, 0.0, 0.40), (1.5, 0.0, 0.0))
     weapon_keys = [(0.0, LG_RAISE_LOW, ""), (0.34, rack, "damped"), (0.38, rack, "lin"), (0.47, pulled, "out"),
                    (0.55, pulled, "lin"), (0.60, rack, "out"), (length, rest, "damped")]
-    impacts = [Impact(0.55, (0.0, -0.40, -0.55), (-6.0, 0.0, 0.0), swing=0.045, recover=0.13, overshoot=0.18)]
+    impacts = [Impact(0.55, (0.0, -0.40, -0.55), (-6.0, 0.0, 0.0), swing=0.045, recover=0.13, overshoot=0.18),
+               lateral_ring(0.55, 0.7)]
     ch_keys = [(0.0, 0.0, ""), (0.38, 0.0, "lin"), (0.47, LG_CH_TRAVEL_PX, "out"), (0.52, LG_CH_TRAVEL_PX, "lin"),
                (0.55, 0.0, "in")]
     bolt_keys = [(0.0, 0.0, ""), (0.38, 0.0, "lin"), (0.47, LG_BOLT_PX, "out"), (0.52, LG_BOLT_PX, "lin"),

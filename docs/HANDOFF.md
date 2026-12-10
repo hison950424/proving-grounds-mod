@@ -1,23 +1,22 @@
 # 交接文件（新對話先讀這份）
 
-> 最後更新：2026-12-10（開鏡到位保留倍鏡外部造型＋視差殘影鏡框內裁切與逐幀平滑；前一輪瞄具準心與薄鏡框）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
+> 最後更新：2026-12-10（全武器第一人稱張力曲線：極速爆發＋10% 過衝鎖定、換彈側翻與衝量、腰射／開鏡後座加重；前一輪倍鏡外殼與殘影）。專案根目錄：`C:\mcdatapack\proving-grounds-mod`（Windows）。
 > 平常不用讀：`HANDOFF_ARCHIVE.md`（1.20.1 時期）、`HANDOFF_FULL_2026-12-09.md`（本檔精簡前全文，含各項成因與實作細節）、`CHANGELOG_ARCHIVE.md`（0.49.0 以前）。
 ## 1. 目前版本
 - 分支 `feat/upgrade-mc26`；Minecraft `26.3`／NeoForge `26.3.0.119`；`mod_version=0.52.15`；通訊協定 `PGNetwork.VERSION = "64"`（64 是 animation_profile 加 `hip_kick_pitch_deg`／`kick_back_px`；63 是蓄力與 `recoil_class`；兩端都要換新 jar）。
-- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）、`27a9f90`（後座樞軸）、`d7d8b7c`（瞄具準心與薄鏡框）；本輪（第 4 節第一項）也已本機提交。
+- 先前多輪改動已本機提交（…`201e58c`、`b05d3f1`、`093a329`、`c4085ee`）；`01a30db`（步態同拍）、`e547f4e`（開鏡喀噠聲）、`308b58b`（音效管線）、`431fb2f`（創造分頁）、`d96f6fd`（M416 第 1 批）、`025c58d`（批次 A）、`4a2530a`（批次 B）、`167a06d`（M416 第 2 批）、`e9e3e4c`（Glock 插匣）、`ccaaebe`（腰射飄移）、`37605d6`（M416 藍圖）、`0bf911f`／`3cac604`（開鏡）；`bec96c3`／`ba0ed76`（M416 音效）、`0f4937a`（瞄具批次 1）、`fd20609`（開鏡眼距與視角後座）、`7cdf7fe`（後座分級與蓄力）、`bbd4e0a`（通用彈簧後座＋M416 音效＋語系）、`27a9f90`（後座樞軸）、`d7d8b7c`（瞄具準心與薄鏡框）、`918ea45`（倍鏡外殼與殘影）；本輪（第 4 節第一項）也已本機提交。
   **未推送、未部署**。不要 stash／reset／切分支。這些改動還沒寫進 `CHANGELOG.md`。
-- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 倍鏡外殼與殘影修正後重建）。固定驗證指令通過，409 項測試 0 失敗。之後有人改檔要重建。
+- 產物：`build\libs\provinggrounds-0.52.15.jar`（2026-12-10 張力曲線升級後重建）。固定驗證指令通過，416 項測試 0 失敗。之後有人改檔要重建。
 
 ## 2. 專案鐵律
-- 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。
-- 驗證指令固定：`./gradlew.bat clean check build --no-daemon --offline --console=plain`。
+- 嚴禁修改 `main` 分支與 `backups/` 目錄（含 `C:\mcdatapack\backups\`）與任何 1.20.1 舊目錄。 驗證指令固定：`./gradlew.bat clean check build --no-daemon --offline --console=plain`。
 - 嚴禁自動執行 `一鍵部署.bat`、`tools/deploy.ps1`、`tools/release.ps1` 或任何打包部署腳本。
 - 提交、推送要使用者開口才做；不提交機密與執行產物。下載任何東西前先問（檔名、來源、大小、用途）。
 - `.json`／`.mcfunction` 一律 UTF-8 無 BOM。
 - 槍械元件／插槽／第一人稱座標唯一來源是 `scripts/generate_gun_models.py`，Java 不寫死位置補丁。
 - 使用者第一次做模組：用繁體中文，每步先白話說明；誠實區分「已實測／只編譯／未做」。可能由 Gemini 輪流修改：動手前先看 `git status`。
 - 不可退步的手感：Glock 高握與 Thumbs-Forward、開鏡手臂低於滑套、開鏡 Cubic Ease-Out（手槍 FOV 0.88）、
-  COD 式後座（開鏡槍身動畫；腰射依使用者要求縮為 0.4 倍）、換彈右傾 42°、預設無準心、
+  COD 式後座（開鏡槍身動畫；腰射依使用者要求縮為 0.4 倍）、換彈側翻 40～42°、預設無準心、張力曲線（極速爆發＋10% 過衝＋阻尼鎖定，不可改回線性／smoothstep）、
   衝刺＝戰術收槍 High-Ready（雙手握姿鎖死）＋步態與腳步聲同拍（`GaitPhase`）、腰射＝彈簧脈衝後座（沒開火完全不動）、
   第一人稱姿勢跳變一律經 `WeightSlew` 限速（開火後座、腰射脈衝、空中慣性除外）。
 
@@ -25,6 +24,15 @@
 - 一份計畫開一個新對話；做完更新本檔（150 行內）。一次 2～3 項同類工作；問題用「怎麼做 → 看到什麼 → 應該怎樣」描述，使用者改主意先停下。音效／動畫先做樣本給使用者確認再做整套；上一輪未實機試玩，先提醒試玩再開下一輪。
 
 ## 4. 近期改動摘要（皆已本機提交；除另註明外只過建置與單元測試）
+### 全武器第一人稱張力曲線 Snappy Force Curve＋慣性過衝鎖定（`V098`；**只過建置與測試，未進遊戲看過**；協定不變）
+- 共用曲線（`client/anim/DampedEase`＝產生器 `arrive()`／`snap01()`）：前 40% Ease-Out 三次方爆發衝過目標 10%（`ARRIVE_OVERSHOOT` 0.05→0.10、`ARRIVE_SPLIT` 0.5→0.4），後 60% 指數阻尼單調鎖定、不來回彈。
+  切槍／舉槍／換彈回正／衝刺放下（`settleTo`）都走它；換彈側翻那一下也改 `"damped"`。產生器 `bake_times` 在爆發段改 240fps 取樣（`SNAP_BAKE_FPS`），否則右手會脫離握把。
+- 切槍舉槍：`RAISE_LOW`／`LG_RAISE_LOW` 改正下方大幅抬升（y -19／-20、俯 -38°／-36°、橫滾只剩 -12° 微傾），過衝時槍口越過準星線約 3.8° 再下沉鎖定。
+- 換彈：M416 側翻 30°→40°（Glock 維持 42°）；退匣整槍往下頓（-0.7 px、槍口 -2°）；插匣鎖定向上頂撞（Glock 1.25 px＋8.5°、M416 1.15 px＋7.5°）；
+  空倉放槍機／拉滑套放手／切槍拉機柄放手加 `lateral_ring`（橫移＋偏航 2.6°＋橫滾 2.4°，反向過衝 45%，約 0.1 秒歸位）。
+- 重量限速 `WeightSlew` 放寬讓爆發通過：槍身 80→180 px/s、480→960°/s、起步 0.05→0.035 s。**若覺得太急或太飄**，先調這三個值與 `ARRIVE_OVERSHOOT`。
+- 腰射：口徑上跳與抵肩約 ×1.4（M416 1.0°／0.78 px、Glock 1.25°／0.62 px，`WeaponDefinition.defaultKick*` 同步）；滑套／槍機撞回閉鎖（75ms）整槍往前頓 0.3 px＋槍口下點 0.85°（`ProceduralBlendLayer.applyReturnJolt`，最後一發不頓）。
+- 開鏡：開火 Z 軸抵肩 ×1.40（`ADS_BACK_BOOST`，只沿光軸、上揚仍照 RecoilClass）；新 `client/anim/AdsLockPunch`：開鏡進度衝過 0.90 時沿槍軸往肩膀頂 0.42 px（約 22ms 峰值、0.15 秒內收回），關鏡到 0.5 以下才再觸發。開鏡進度、FOV、瞄具模型與殘影都沒改。
 ### 開鏡到位保留倍鏡外部造型＋視差殘影鏡框內裁切與逐幀平滑（`V097`；**只過建置與測試，未進遊戲看過**；協定不變）
 - 實機問題（截圖）：開鏡到位只剩光禿 16 邊形圓環；黑色月牙跑到鏡框外、轉視角時一格一格跳。
 - 外殼：產生器 `carve_ads_bore` 把整支倍鏡的非發光零件逐一檢查，伸進「眼睛看出去半徑 < 框內緣」視錐的零件沿自己某一面往內削（挑削最少的面），削不乾淨（整塊都在框內的前段鏡筒／物鏡）才拿掉；
@@ -47,21 +55,13 @@
 - `client/anim/RecoilPivot`：長槍（非 PISTOL）支點＝模型最後端（weapon_anchor 子樹方塊最大 Z，M416 約 11.5 px）＝槍托抵肩點；手槍＝`sockets.main_hand_grip`（握把掌心）。取自模型與插槽、每槍快取。
 - 彈簧後座 `ProceduralBlendLayer.applyRecoilSpring(..., pivotPx)` 改用 `applyWeaponOffsetAbout` 繞支點轉（支點只隨抵肩後衝平移）；40% 彈道跟隨 `sprayFollowMatrix` 也繞相機空間支點 `pivotCam`（原本繞眼睛）。
 - 腰射槍口左右擺：`ViewmodelRecoilSpring` 新 yaw 軸（有號），每發衝量＝上跳 × `ClientGunInput.HIP_YAW_KICK_RATIO`(0.6) × 目前飄移方向 × 蓄力倍率（未滿 10%）；無隨機。開鏡左右歸零、上跳照 RecoilClass，同一支點。
-### 全武器通用彈簧後座＋M416 開火重塑與換彈逐段同步＋語系（`V093`、`V094`、`V089`；**只過建置與測試，未進遊戲看過／聽過**）
-- 槍身後座通用規則：刪除 `HipfireInstability`（每發隨機扭轉＋欠阻尼回彈＝高頻顫抖）與每發隨機橫滾；整把槍的開火後座改由 `client/anim/ViewmodelRecoilSpring`
-  （臨界阻尼解析解、無隨機）驅動：每發沿槍軸往後抵肩＋單向槍口上跳，ω＝6／射擊間隔，所以一個間隔內回到 4% 以下。fire 軌道只保留滑套／槍機子骨骼。
-  幅度依口徑在 `animation_profile.hip_kick_pitch_deg`／`kick_back_px`（M416 0.7°／0.55 px、Glock 0.9°／0.45 px；預設見 `AnimationProfile.defaultKickPitch`）。
-  開鏡：`ProceduralBlendLayer.applyRecoilSpring` 抵肩完整、上跳乘 `RecoilClass`（JSON 新別名 `high_recoil_viewmodel_pitch`，true＝heavy 100%）。40% 彈道跟隨（`SprayView`）沿用，彈簧位移在跟隨矩陣內，所以沿偏轉後的槍軸。
-  `RecoilContinuity` 不再用於渲染（類別保留給舊測試）。
+### 全武器通用彈簧後座（`V093`、`V094`；未進遊戲看過）
+- 整把槍開火後座＝`client/anim/ViewmodelRecoilSpring`（臨界阻尼、無隨機，ω＝6／射擊間隔）；fire 軌道只留滑套／槍機子骨骼。幅度在 `animation_profile.hip_kick_pitch_deg`／`kick_back_px`；
+  開鏡上跳乘 `RecoilClass`（JSON `high_recoil_viewmodel_pitch`）。`RecoilContinuity` 不再用於渲染。
 
-### 更早（細節見各類別註解與 `HANDOFF_FULL_2026-12-09.md`）
-- `7cdf7fe` 開鏡槍模後座分級 `gun/RecoilClass`＋後座蓄力（`spray.buildup_shots`）；`fd20609` 自然眼距 `LG_EYE_RELIEF_M`、準心極細化、開鏡視角後座 `AdsRecoil`。
-### 瞄具批次 1：藍圖重製＋6 倍鏡（`V090`；**只過建置與測試＋離線線框預覽，未進遊戲看過**）
-- 產生器新工具：`ocyl`（4 塊＝實心正八角柱：旋鈕／調節塔）、`octube`（8 片壁＝中空八角鏡筒，通透孔內切半徑 b）、`sqtube`（方箱＋45° 倒角稜）、`turret`、`_scope_rings`、`_cantilever_base`。
-- RMR（`RMR_WIN` 1.39:1、壁厚 0.14；Glock 掛載版壁厚 0.09、視窗 1.44:1，`GLOCK_RMR_DOT` y 11.30）、EXPS3（後段 2.76×1.95、前緣內框 1.38:1，雙層護罩＋裝甲＋右側電池倉＋後面板），準心高度不變（9.975）。
-- 2x／ACOG／6x／PM II 全改多段八角鏡筒＋分件調節塔＋底座；光軸 `SCOPE{2,4,6,8}_CY`＝8.90／8.75／9.00／8.60。`ads_clear_tan` 斜放零件用投影凸包算遮擋。
-- 6 倍鏡 `scope_6x`：`attachments/scope_6x.json`（FOV 0.32 → 自動走外圍模糊＋十字分劃，AR／DMR／SR）、M416 白名單、`AttachmentModelIndex`（ORDER 插入、mounted_scope＝7）、語系、組合模型門檻 6.5。創造「配件」分頁自動列出。**沒加進戰利品表／空投／商店**。
-- 貼圖：瞄具配件改 `cold_steel`（slide (74,78,85) 消光深槍灰），`serr` 格在冷鋼模式畫成滾花＋白色刻度環（長槍本體不用這格）；掛載在 M416 上的瞄具用 M416 貼圖（同算式）。
+### 更早（細節見各類別註解與 `HANDOFF_FULL_2026-12-09.md`）：`7cdf7fe` 後座分級 `gun/RecoilClass`＋蓄力（`spray.buildup_shots`）；`fd20609` 自然眼距 `LG_EYE_RELIEF_M`、開鏡視角後座 `AdsRecoil`。
+### 瞄具批次 1：藍圖重製＋6 倍鏡（`V090`；未進遊戲看過；細節見 `HANDOFF_FULL_2026-12-09.md` 與產生器註解）
+- 產生器工具 `ocyl`／`octube`／`sqtube`／`turret`；光軸 `SCOPE{2,4,6,8}_CY`；6 倍鏡 `scope_6x`（M416 白名單、創造「配件」頁，**沒加進戰利品表／空投／商店**）；瞄具貼圖 `cold_steel`。
 - 第一人稱：飛撲收手、動畫防回朔、Glock 後座與連射疊加、全動畫阻尼回正（`V066`、`V068`、`V071`）。調槍身後座動畫要同改 `generate_gun_models.py` 與 `client/anim/RecoilContinuity`。切槍只播 `raise`（鎖定 0.4s）；空倉換彈才上膛，中途打斷仍是 0 發、備彈不扣（`V070`）。第三人稱：持槍／開火／換彈／衝刺／身法、槍 scale 0.44（`V069`、`V071`；只看過本人 F5 截圖，多人未測）。未實機看過：開鏡抬手臂（`V053`）、開火滑套 `slideBlowback`（`V074`，產生器與 Java 同改）、重量限速 `client/anim/WeightSlew`（`V075`）。
 - 開鏡按鍵雙模式＋強制無邊框（`201e58c`、`c4085ee`，未進遊戲看過）：「按住開鏡」（右鍵）／「點一下開鏡」（預設未綁定）互斥：`ClientGunInput.enforceAdsKeyExclusivity`、`gun/AdsInputState`。26.3 視窗後端是 SDL3：`client/BorderlessWindowEnforcer`＋`mixin/WindowFullscreenMixin`；高度 +1 防閃爍；開發測試加 `-Dprovinggrounds.windowed=true`。**待確認載入畫面是否還閃**。
 
@@ -107,7 +107,8 @@
 - [ ] 快速連點、開鏡中換彈、換彈結束、衝刺中開槍：槍身不往回抽。
 - [ ] 開鏡前臂：跟槍一起抬起、接近平行；照門／紅點不被擋、槍下方不像橫樑；後端無切面；鏡框內無玻璃霧面、瞄準點暗處仍亮。
 - [ ] 開火滑套：一扣就瞬間拉到底、看得到槍管與拋殼、頓一下再「啪」彈回並帶槍身往前一震；開鏡／腰射、連點、最後一發停在後方；滑套不穿過槍管。
-- [ ] 阻尼回正（換彈、退彈、切槍、舉槍、衝刺停下）：不等速、不像彈簧；空倉換彈與 `equip` 收尾是否太急。
+- [ ] 張力曲線（`V098`）：切槍從正下方甩上來、槍口衝過準星線一點再「喀」沉穩下沉；換彈側翻約 40°、退匣往下頓、插匣往上頂、放槍機橫向一震；
+  開鏡抬槍到位往肩膀一頂但鏡框與準心不跳；腰射每發明顯抵肩＋上跳＋滑套撞回往前一頓；不像彈簧來回晃、不暈、不擋畫面中央（60／144 FPS）。
 - [ ] 步態同拍：走路與衝刺時每聲腳步正好是槍最低點、左右腳各擺到一側；不比腳步快；停下或跳起來平滑停住不晃。
 - [ ] 衝刺收槍：槍內收胸前、槍口左上，雙手不變形、有衝刺感但不暈、不擋畫面中央。衝刺中開槍舉回（有重量延遲）。
 - [ ] 重量感：按 R 不彈開、有慣性起步；切槍、開鏡、衝刺進出不瞬移；30／144 fps 一致；開火後座與滑套仍瞬間有力。

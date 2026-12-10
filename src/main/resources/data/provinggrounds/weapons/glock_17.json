@@ -108,8 +108,8 @@
     "requires_bolt_cycle": false,
     "weight_factor": 1.0,
     "high_recoil_viewmodel_pitch": false,
-    "hip_kick_pitch_deg": 0.9,
-    "kick_back_px": 0.45
+    "hip_kick_pitch_deg": 1.25,
+    "kick_back_px": 0.62
   },
   "ballistics_profile": {
     "air_drag": 0.992,

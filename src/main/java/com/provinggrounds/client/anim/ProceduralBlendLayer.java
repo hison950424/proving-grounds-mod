@@ -258,8 +258,57 @@ public final class ProceduralBlendLayer {
         float rise = recoilAdsPitchScale(ads, adsPitchKeep);
         // 骨架 yaw 正＝槍口往左，所以往右擺取負
         Vector3f rot = new Vector3f(off.pitchDeg() * rise, -off.yawRightDeg() * recoilLateralScale(ads), 0f);
-        // backPx：槍身被後座頂向鏡頭（骨架 +Z＝靠近鏡頭），雙手一起被推回
-        return applyWeaponOffsetAbout(poses, new Vector3f(0f, 0f, off.backPx()), rot, pivotPx);
+        // backPx：槍身被後座頂向鏡頭（骨架 +Z＝靠近鏡頭），雙手一起被推回；開鏡沿槍軸抵肩加重（光軸方向，準心不偏）
+        return applyWeaponOffsetAbout(poses, new Vector3f(0f, 0f, off.backPx() * adsBackBoost(ads)), rot, pivotPx);
+    }
+
+    /** 開鏡到位時沿槍軸 Z 軸抵肩後座的加重倍率（腰射 1.0；開鏡只沿光軸移動，鏡框不偏、不遮準心）。 */
+    public static final float ADS_BACK_BOOST = 1.40f;
+
+    public static float adsBackBoost(float ads) {
+        return Mth.lerp(Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f), 1.0f, ADS_BACK_BOOST);
+    }
+
+    /**
+     * 滑套／槍機高速復進撞回閉鎖（slideBlowback 的 SLIDE_RETURN_END）那一下的整槍前頓權重：
+     * 6ms 打到峰值 → 14ms 反向過衝 25% → 35ms 阻尼歸零；與產生器的 Impact 同形狀。0 代表沒有。
+     */
+    public static final float RETURN_JOLT_ATTACK = 0.006f, RETURN_JOLT_SWING = 0.014f, RETURN_JOLT_RECOVER = 0.035f,
+        RETURN_JOLT_OVERSHOOT = 0.25f;
+    /** 前頓幅度：沿槍軸往前（px，-Z）與槍口下點（度，負＝往下）。 */
+    public static final float RETURN_JOLT_FORWARD_PX = 0.30f, RETURN_JOLT_PITCH_DEG = -0.85f;
+
+    public static float returnJoltWeight(float sec) {
+        float s = sec - SLIDE_RETURN_END;
+        if (s <= 0.0f) return 0.0f;
+        if (s < RETURN_JOLT_ATTACK) {
+            float r = 1.0f - s / RETURN_JOLT_ATTACK;
+            return 1.0f - r * r * r;
+        }
+        s -= RETURN_JOLT_ATTACK;
+        if (s < RETURN_JOLT_SWING) {
+            float x = s / RETURN_JOLT_SWING;
+            return 1.0f - (1.0f + RETURN_JOLT_OVERSHOOT) * x * x * (3.0f - 2.0f * x);
+        }
+        s -= RETURN_JOLT_SWING;
+        if (s >= RETURN_JOLT_RECOVER) return 0.0f;
+        return -RETURN_JOLT_OVERSHOOT * DampedEase.settle(s / RETURN_JOLT_RECOVER);
+    }
+
+    /**
+     * 套用滑套／槍機復進前頓（只給畫面）：腰射完整；開鏡只留沿槍軸的 Z 分量一半、下點乘 RecoilClass 保留比例，
+     * 鏡框不跳。繞後方支點旋轉，雙手剛性跟隨。locked（最後一發停在後方）不頓。
+     */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyReturnJolt(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, float sec, boolean locked, float ads, float adsPitchKeep,
+            Vector3f pivotPx) {
+        if (locked) return poses;
+        float w = returnJoltWeight(sec);
+        if (Math.abs(w) < 1e-4f) return poses;
+        float adsT = Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f);
+        float z = -RETURN_JOLT_FORWARD_PX * w * Mth.lerp(adsT, 1.0f, 0.5f);
+        float pitch = RETURN_JOLT_PITCH_DEG * w * recoilAdsPitchScale(ads, adsPitchKeep);
+        return applyWeaponOffsetAbout(poses, new Vector3f(0f, 0f, z), new Vector3f(pitch, 0f, 0f), pivotPx);
     }
 
     /**

@@ -29,8 +29,8 @@ class V093UniversalRecoilSpringTest {
     void kickValuesComeFromJsonByCaliber() throws Exception {
         var m = load("m416").animationProfile();
         var g = load("glock_17").animationProfile();
-        assertEquals(0.7f, m.hipKickPitchDeg(), 1e-6f);
-        assertEquals(0.9f, g.hipKickPitchDeg(), 1e-6f);
+        assertEquals(1.0f, m.hipKickPitchDeg(), 1e-6f);
+        assertEquals(1.25f, g.hipKickPitchDeg(), 1e-6f);
         assertFalse(m.highRecoilViewmodelPitch());
         assertFalse(g.highRecoilViewmodelPitch());
         assertEquals(RecoilClass.STANDARD, m.recoilClass());
@@ -84,7 +84,7 @@ class V093UniversalRecoilSpringTest {
         assertEquals(0.7f, hip.rotationDeg.x, 1e-5f);
         assertEquals(0.7f * 0.12f, ads.rotationDeg.x, 1e-5f);
         assertEquals(0.7f, heavy.rotationDeg.x, 1e-5f);
-        assertEquals(0.5f, ads.position.z, 1e-5f, "開鏡 Z 軸抵肩完整");
+        assertEquals(0.5f * ProceduralBlendLayer.ADS_BACK_BOOST, ads.position.z, 1e-5f, "開鏡 Z 軸抵肩完整且加重");
         assertEquals(0f, ads.rotationDeg.y, 0f);
         assertEquals(0f, ads.rotationDeg.z, 0f);
     }

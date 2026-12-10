@@ -62,8 +62,8 @@ public class V068DampedSettleTest {
     /** 撞擊點：0.03 秒到峰值，反向過衝一點，再單調收回撞擊前的位置。 */
     @Test
     void impactsKickOvershootAndDampBack() {
-        assertImpact("reload_tactical", 0.832f, 0.030f, 0.055f, 0.08f, 7.0f); // 1.00 秒起整把槍回正
-        assertImpact("reload_empty", 1.216f, 0.030f, 0.055f, 0.025f, 7.0f); // 1.326 秒起轉向拉滑套
+        assertImpact("reload_tactical", 0.832f, 0.030f, 0.055f, 0.08f, 8.5f); // 1.00 秒起整把槍回正
+        assertImpact("reload_empty", 1.216f, 0.030f, 0.055f, 0.025f, 8.5f); // 1.326 秒起轉向拉滑套
         assertImpact("unload", 0.26f, 0.035f, 0.06f, 0.14f, 3.0f);
     }
 

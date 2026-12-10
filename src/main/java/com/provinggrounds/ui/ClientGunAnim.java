@@ -1210,6 +1210,20 @@ public final class ClientGunAnim {
             visualPoses = ProceduralBlendLayer.applyRecoilSpring(visualPoses, kick, ads,
                 anim.recoilClass().adsViewmodelPitchKeep, recoilPivotPx);
         }
+        // 2026-12 張力升級：滑套／槍機復進撞回閉鎖時整把槍往前一頓（只給畫面，彈道用 still）
+        if (!previewing && !reloading && PgWeaponRuntime.clientLastShootTimeMs() > 0L) {
+            visualPoses = ProceduralBlendLayer.applyReturnJolt(visualPoses, fireSec,
+                GunDataHelper.getAmmoCount(stack) <= 0, ads, anim.recoilClass().adsViewmodelPitchKeep, recoilPivotPx);
+        }
+        // 開鏡舉槍鎖定頓點：開鏡進度衝到位那一刻沿槍軸往肩膀一頂再沉穩收回（純 Z 軸＝光軸方向，鏡框與準心不偏）
+        if (previewing || reloading || ads < com.provinggrounds.client.anim.AdsLockPunch.REARM_BELOW) {
+            com.provinggrounds.client.anim.AdsLockPunch.LOCAL.rearm();
+        }
+        float adsLockPx = com.provinggrounds.client.anim.AdsLockPunch.LOCAL.update(ads, dtSec);
+        if (!previewing && Math.abs(adsLockPx) > 1e-4f) {
+            visualPoses = ProceduralBlendLayer.applyWeaponOffset(visualPoses, new org.joml.Vector3f(0f, 0f, adsLockPx),
+                new org.joml.Vector3f());
+        }
         Map<String, BedrockKeyframeAnimator.BonePose> rawStill = ProceduralBlendLayer.apply(keyPoses, params, Map.of());
         Map<String, BedrockKeyframeAnimator.BonePose> stillPoses = rawStill;
         long frameMs = System.currentTimeMillis();

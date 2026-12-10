@@ -23,13 +23,13 @@ import java.util.Map;
 public final class WeightSlew {
 
     /** 槍身與握槍手：最高移動速度（px／秒）與最高角速度（度／秒）。 */
-    public static final float GUN_MAX_PX_PER_SEC = 80.0f;
-    public static final float GUN_MAX_DEG_PER_SEC = 480.0f;
+    public static final float GUN_MAX_PX_PER_SEC = 180.0f;   // 2026-12 張力升級 80 → 180（讓極速爆發與過衝通過）
+    public static final float GUN_MAX_DEG_PER_SEC = 960.0f;  // 480 → 960
     /** 左手、彈匣、滑套（徒手操作，較輕）。 */
     public static final float HAND_MAX_PX_PER_SEC = 240.0f;
     public static final float HAND_MAX_DEG_PER_SEC = 900.0f;
     /** 從靜止加速到最高速（也是從最高速煞停）要花的時間。 */
-    public static final float RAMP_SEC = 0.05f;
+    public static final float RAMP_SEC = 0.035f;             // 0.05 → 0.035：起步慣性更短促
     /** 超過這麼久沒畫（收槍、換物品、切視角），舊姿勢作廢、直接到位。 */
     private static final long STALE_MS = 200L;
 

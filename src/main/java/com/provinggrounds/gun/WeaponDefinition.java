@@ -340,27 +340,27 @@ public record WeaponDefinition(
             return recoilClass == RecoilClass.HEAVY;
         }
 
-        /** 依類別（口徑）的預設槍口上跳（度）。 */
+        /** 依類別（口徑）的預設槍口上跳（度；2026-12 張力升級約 ×1.4）。 */
         public static float defaultKickPitch(WeaponCategory c) {
             return switch (c) {
-                case PISTOL -> 0.9f;
-                case AR -> 0.7f;
-                case SMG -> 0.5f;
-                case DMR -> 1.4f;
-                case SR -> 2.6f;
-                case SG -> 2.0f;
+                case PISTOL -> 1.25f;
+                case AR -> 1.0f;
+                case SMG -> 0.7f;
+                case DMR -> 1.95f;
+                case SR -> 3.4f;
+                case SG -> 2.7f;
             };
         }
 
-        /** 依類別的預設抵肩後衝（px）。 */
+        /** 依類別的預設抵肩後衝（px；2026-12 張力升級約 ×1.4）。 */
         public static float defaultKickBack(WeaponCategory c) {
             return switch (c) {
-                case PISTOL -> 0.45f;
-                case AR -> 0.55f;
-                case SMG -> 0.40f;
-                case DMR -> 0.70f;
-                case SR -> 0.95f;
-                case SG -> 0.90f;
+                case PISTOL -> 0.62f;
+                case AR -> 0.78f;
+                case SMG -> 0.56f;
+                case DMR -> 0.98f;
+                case SR -> 1.30f;
+                case SG -> 1.25f;
             };
         }
 
