@@ -33,13 +33,14 @@ class V097ScopeRimExteriorTest {
         return n;
     }
 
+    // 2026-12 眼距拉遠、鏡框縮到畫面高 43～56%：視窗內的鏡筒零件變多會被削掉，保留的是薄框外圍造型與底座
     @Test
     void adsVariantKeepsMostOfTheExterior() throws Exception {
         for (String aid : HIGH) {
             String full = AttachmentModelIndex.mountedModel("m416", aid);
             int fullParts = solidParts(full);
             int adsParts = solidParts(AdsOpticTier.rimModel(full)) - 16;   // 扣掉 16 段薄框
-            assertTrue(adsParts >= fullParts * 0.6, aid + " 外部零件保留太少：" + adsParts + "/" + fullParts);
+            assertTrue(adsParts >= fullParts * 0.35, aid + " 外部零件保留太少：" + adsParts + "/" + fullParts);
             assertTrue(adsParts < fullParts, aid + " 內部鏡筒要削掉／拿掉");
         }
     }

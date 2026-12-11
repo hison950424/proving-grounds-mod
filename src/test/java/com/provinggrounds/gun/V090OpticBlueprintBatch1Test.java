@@ -89,7 +89,7 @@ public class V090OpticBlueprintBatch1Test {
         assertFalse(a.fitsCategory(WeaponCategory.PISTOL));
         assertTrue(AdsOpticTier.isHighPower(a.adsFovMultiplier()), "開鏡到位啟用外圍徑向模糊");
         assertTrue(AdsOpticTier.hasScopeReticle(a.adsFovMultiplier()));
-        assertTrue(a.adsFovMultiplier() < 0.42 && a.adsFovMultiplier() > 0.24, "介於 4 倍與 8 倍之間");
+        assertTrue(a.adsFovMultiplier() < 0.2843 && a.adsFovMultiplier() > 0.1432, "介於 4 倍與 8 倍之間");
         assertTrue(AttachmentModelIndex.ORDER.contains("scope_6x"));
         assertEquals(7.0f, AttachmentModelIndex.mountedScope("scope_6x"));
         String item = json(ASSETS.resolve("items/glock_17.json")).toString();

@@ -101,8 +101,11 @@ public class V077OpticClearViewTest {
             assertFalse(AdsOpticTier.isHighPower(f));
             assertEquals(0, AdsOpticTier.peripheralBlurLevel(f, 1.0f, true));
         }
-        // 2x 0.68、4x、8x 0.24：到位才模糊
-        for (double f : new double[]{0.68, 0.45, 0.32, 0.24}) {
+        // 2x 周邊 100% 清晰，不模糊
+        assertTrue(AdsOpticTier.isHighPower(0.552));
+        assertEquals(0, AdsOpticTier.peripheralBlurLevel(0.552, 1.0f, true));
+        // 4x 以上：到位才模糊
+        for (double f : new double[]{0.45, 0.2843, 0.1906, 0.1432}) {
             assertTrue(AdsOpticTier.isHighPower(f));
             assertEquals(0, AdsOpticTier.peripheralBlurLevel(f, 0.5f, true), "還沒開鏡到位不模糊");
             assertEquals(0, AdsOpticTier.peripheralBlurLevel(f, 0.85f, true));
@@ -112,7 +115,7 @@ public class V077OpticClearViewTest {
         // 淡入段數遞增
         int prev = 0;
         for (float p = 0.85f; p <= 1.0001f; p += 0.01f) {
-            int lvl = AdsOpticTier.peripheralBlurLevel(0.68, Math.min(1.0f, p), true);
+            int lvl = AdsOpticTier.peripheralBlurLevel(0.2843, Math.min(1.0f, p), true);
             assertTrue(lvl >= prev && lvl <= AdsOpticTier.BLUR_LEVELS);
             prev = lvl;
         }

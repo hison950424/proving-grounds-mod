@@ -309,9 +309,29 @@ public final class ClientGunHudAndAds {
             }
         }
         if (meleeForwardFovDip > 0.01f) {
-            fov = Math.max(30.0f, fov - meleeForwardFovDip);
+            fov = Math.max(Math.min(30.0f, fov), fov - meleeForwardFovDip);
         }
         event.setFOV(fov);
+    }
+
+    /** 開鏡靈敏度依真實放大倍率等比例降低（只對倍鏡；1 倍瞄具與機瞄不變）。 */
+    @SubscribeEvent
+    public static void onPlayerTurn(net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent event) {
+        Player player = Minecraft.getInstance().player;
+        if (player == null || adsSmooth <= 0.001f) return;
+        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(player.getMainHandItem());
+        if (stats == null || !AdsOpticTier.isHighPower(stats.adsFovMultiplier())) return;
+        double turnScale = Mth.lerp(adsSmooth, 1.0, 1.0 / AdsOpticTier.magnification(stats.adsFovMultiplier()));
+        event.setMouseSensitivity(AdsOpticTier.scaledSensitivity(event.getMouseSensitivity(), turnScale));
+    }
+
+    /** 倍鏡開鏡權重 0..1（開鏡進度 0.5 起淡入、0.9 到滿）；沒拿倍鏡槍回傳 0。 */
+    public static float highPowerAdsWeight() {
+        Player player = Minecraft.getInstance().player;
+        if (player == null || adsSmooth <= 0.5f) return 0.0f;
+        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(player.getMainHandItem());
+        if (stats == null || !AdsOpticTier.isHighPower(stats.adsFovMultiplier())) return 0.0f;
+        return Mth.clamp((adsSmooth - 0.5f) / 0.4f, 0.0f, 1.0f);
     }
 
     public static final GuiLayer OVERLAY = (gfx, partialTick) -> {

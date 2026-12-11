@@ -32,8 +32,8 @@ class V096ScopeRimShadowTest {
         for (String aid : HIGH) {
             assertTrue(AdsOpticTier.hasAdsRim("m416", aid));
             JsonArray r = rim.getAsJsonArray(aid);
-            assertEquals(AdsOpticTier.RIM_INNER_FRAC, r.get(0).getAsFloat(), 1e-3f);
-            assertEquals(AdsOpticTier.RIM_OUTER_FRAC, r.get(1).getAsFloat(), 1e-3f);
+            assertEquals(AdsOpticTier.rimOuterFrac(aid) / AdsOpticTier.RIM_RATIO, r.get(0).getAsFloat(), 1e-3f);
+            assertEquals(AdsOpticTier.rimOuterFrac(aid), r.get(1).getAsFloat(), 1e-3f);
             String name = AdsOpticTier.rimModel(AttachmentModelIndex.mountedModel("m416", aid));
             assertTrue(Files.isRegularFile(RES.resolve("assets/provinggrounds/items/" + name + ".json")), name);
             int rimParts = 0, emissive = 0;
@@ -47,7 +47,7 @@ class V096ScopeRimShadowTest {
         }
         assertFalse(AdsOpticTier.hasAdsRim("glock_17", "scope_4x"));
         assertFalse(AdsOpticTier.hasAdsRim("m416", "holo"));
-        assertTrue(AdsOpticTier.WINDOW_RADIUS_FRAC > AdsOpticTier.RIM_OUTER_FRAC * 0.5f, "模糊從薄框外側開始");
+        assertTrue(AdsOpticTier.WINDOW_RADIUS_FRAC > AdsOpticTier.MAX_RIM_OUTER_FRAC * 0.5f, "模糊從薄框外側開始");
     }
 
     @Test

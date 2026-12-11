@@ -1310,6 +1310,30 @@ public final class ClientGunAnim {
                 aimBase.rotationDeg.x += airPitch;
             }
         }
+        // 倍鏡開鏡射擊：鏡身與槍身只沿光軸撞擊／前頓（機械後座），上下左右與旋轉收回靜止開鏡姿勢，分劃線鎖心
+        float scoped = previewing || reloading ? 0.0f : ClientGunHudAndAds.highPowerAdsWeight();
+        if (scoped > 0.0f && PgWeaponRuntime.clientLastShootTimeMs() > 0L) {
+            float lock = scoped * Mth.clamp((0.40f - fireSec) / 0.10f, 0.0f, 1.0f);
+            if (lock > 0.0f) {
+                BedrockKeyframeAnimator.BonePose rest = ProceduralBlendLayer.apply(keyPoses,
+                    new ProceduralBlendLayer.Params(ads, 10.0f, anim.recoilDamping(), 0.0f, adsEyeOffset.x(), adsEyeOffset.y(),
+                        adsEyeOffset.z(), false, false, 0.0f, sockets.cantedAngleDeg(), side,
+                        anim.recoilClass().adsViewmodelPitchKeep), Map.of()).get("weapon_anchor");
+                BedrockKeyframeAnimator.BonePose now = finalPoses.get("weapon_anchor");
+                if (rest != null && now != null && cantedSmooth <= 0.005f) {
+                    BedrockKeyframeAnimator.BonePose locked = now.copy();
+                    locked.position.x = Mth.lerp(lock, now.position.x, rest.position.x);
+                    locked.position.y = Mth.lerp(lock, now.position.y, rest.position.y);
+                    locked.rotationDeg.lerp(rest.rotationDeg, lock);
+                    finalPoses = new java.util.LinkedHashMap<>(finalPoses);
+                    finalPoses.put("weapon_anchor", locked);
+                }
+                float bolt = com.provinggrounds.client.anim.AdsBoltKick.offsetPx(fireSec,
+                    GunDataHelper.getAmmoCount(stack) <= 0) * scoped;
+                finalPoses = ProceduralBlendLayer.applyWeaponOffset(finalPoses,
+                    new org.joml.Vector3f(0f, 0f, bolt), new org.joml.Vector3f());
+            }
+        }
         // 貼牆避讓（Wall Collision High-Ready）：槍口前方碰到方塊就繞後方支點把槍連雙手往上舉，不插進牆；
         // 彈道用的槍身（aimBase）一起舉：子彈真的沿舉起的槍管走，實際著彈點準心會顯示在哪裡
         float wallRaise;

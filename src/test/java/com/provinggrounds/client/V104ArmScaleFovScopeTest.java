@@ -126,7 +126,7 @@ class V104ArmScaleFovScopeTest {
             }
         }
         // 清晰區（畫面高 0.36）包住開鏡薄框外緣（半高 0.70＝畫面高 0.35）
-        assertTrue(AdsOpticTier.WINDOW_RADIUS_FRAC > AdsOpticTier.RIM_OUTER_FRAC * 0.5f);
+        assertTrue(AdsOpticTier.WINDOW_RADIUS_FRAC > AdsOpticTier.MAX_RIM_OUTER_FRAC * 0.5f);
     }
 
     @Test

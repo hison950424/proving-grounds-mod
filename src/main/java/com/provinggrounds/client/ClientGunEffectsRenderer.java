@@ -325,17 +325,20 @@ public final class ClientGunEffectsRenderer {
         float lifeFrac = Mth.clamp((localFpFlashExpireNs - nowNs) / (float) FLASH_DURATION_NS, 0.0f, 1.0f);
         if (lifeFrac <= 0.01f) return;
 
+        // 倍鏡開鏡：火光縮小、變淡並壓低，不在準心正下方閃成一團
+        final float scoped = com.provinggrounds.ui.ClientGunHudAndAds.highPowerAdsWeight();
+        final float alphaMul = 1.0f - 0.70f * scoped;
         final float roll = localFpFlashRollRad;
-        final float sc = localFpFlashScale * 0.85f;
+        final float sc = localFpFlashScale * 0.85f * (1.0f - 0.50f * scoped);
         final boolean supp = localFpFlashSuppressed;
         final Identifier tex = MUZZLE_FLASH_TEX[Math.floorMod(localFpFlashVariant, MUZZLE_FLASH_TEX.length)];
 
         gunRootPose.pushPose();
-        gunRootPose.translate(muzzlePos.x(), muzzlePos.y(), muzzlePos.z());
+        gunRootPose.translate(muzzlePos.x(), muzzlePos.y() - 0.04f * scoped, muzzlePos.z());
         collector.submitCustomGeometry(gunRootPose, RenderTypes.entityTranslucentEmissive(tex), (pose, vc) ->
             emitVolumetricFlash(vc, pose, Vec3.ZERO,
                 new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1),
-                roll, sc, lifeFrac, supp)
+                roll, sc, lifeFrac, supp, alphaMul)
         );
         gunRootPose.popPose();
     }
@@ -740,6 +743,13 @@ public final class ClientGunEffectsRenderer {
     private static void emitVolumetricFlash(VertexConsumer vc, PoseStack.Pose pose,
                                             Vec3 origin, Vec3 rx, Vec3 ry, Vec3 forward,
                                             float rollRad, float scale, float lifeFrac, boolean suppressed) {
+        emitVolumetricFlash(vc, pose, origin, rx, ry, forward, rollRad, scale, lifeFrac, suppressed, 1.0f);
+    }
+
+    private static void emitVolumetricFlash(VertexConsumer vc, PoseStack.Pose pose,
+                                            Vec3 origin, Vec3 rx, Vec3 ry, Vec3 forward,
+                                            float rollRad, float scale, float lifeFrac, boolean suppressed,
+                                            float alphaMul) {
         double jetLen = (0.28 + 0.09 * lifeFrac) * scale;
         double finR = (0.145 + 0.04 * lifeFrac) * scale;
         double discR1 = (0.135 + 0.045 * lifeFrac) * scale;
@@ -748,7 +758,7 @@ public final class ClientGunEffectsRenderer {
         int r = suppressed ? 210 : 255;
         int g = suppressed ? 195 : 246;
         int b = suppressed ? 175 : 230;
-        int alpha = Mth.clamp(Math.round((suppressed ? 115 : 245) * lifeFrac), 0, 255);
+        int alpha = Mth.clamp(Math.round((suppressed ? 115 : 245) * lifeFrac * alphaMul), 0, 255);
         if (alpha <= 4) return;
 
         // 1. 三層交錯縱向火焰噴射舌片（從槍口冠緣沿砲口軸往前高速噴射，側視／斜視皆呈飽滿火錐）

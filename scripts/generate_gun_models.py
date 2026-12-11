@@ -3735,7 +3735,7 @@ LG_SPRINT_TUCK_POS = (-1.20, -2.60, 2.60)   # 衝刺：槍斜抱胸前、整體�
 LG_SPRINT_TUCK_ROT = (20.0, 30.0, 24.0)     # 槍口朝左上、槍頂內傾
 LG_WALK_SWAY = (0.09, 0.12)        # 走路左右半幅、弧底下沉（px）；比 Glock 重一點
 LG_EYE_RELIEF_M = {                # 開鏡時眼睛到瞄具後端的距離（公尺）：2026-12 自然眼距，全部往後拉約 6 公分（正常抵肩，不貼臉貼鏡）
-    "iron": 0.22, "compm4": 0.19, "holo": 0.19, "scope_2x": 0.19, "scope_4x": 0.17, "scope_6x": 0.16, "scope_8x": 0.16,
+    "iron": 0.22, "compm4": 0.19, "holo": 0.19, "scope_2x": 0.28, "scope_4x": 0.28, "scope_6x": 0.28, "scope_8x": 0.28,
 }
 # 機瞄彈著點：準星頂端放在畫面正中央下方這麼多角度（度），子彈落在準星頂端上方一點點，目標輪廓不被準星蓋住
 IRON_POI_ABOVE_POST_DEG = 0.22
@@ -3856,7 +3856,7 @@ def _hull_origin_distance(pts) -> float:
 def optic_viewmodel_fov(aid: str, clear_tan: float) -> float:
     """開鏡到位時第一人稱槍身模型的 FOV 倍率（相對 70°）：讓瞄具視窗半徑剛好是畫面半高的目標比例。
     高倍鏡傳入的是開鏡薄鏡框的外緣（ADS_RIM_OUTER_TARGET），1 倍瞄具是通透視窗最窄處。"""
-    target = ADS_RIM_OUTER_TARGET if aid in HIGH_POWER_OPTICS else ADS_WINDOW_TARGET_1X
+    target = ADS_RIM_OUTER_TARGETS.get(aid, ADS_WINDOW_TARGET_1X)
     fov = 2.0 * math.degrees(math.atan(clear_tan / target))
     return round(max(0.05, min(1.0, fov / 70.0)), 4)
 
@@ -3865,7 +3865,11 @@ def optic_viewmodel_fov(aid: str, clear_tan: float) -> float:
 # 開鏡到位（進度 ≥ AdsOpticTier.BEZEL_SWAP_PROGRESS）時第一人稱改畫 pg_mounted_<槍>_<鏡>_ads：
 # 只剩目鏡端一圈 16 邊形薄框＋自發光分劃，不畫長鏡筒（原本鏡筒內壁從目鏡一路縮到最窄處＝黑色隧道）。
 # 框內緣半徑取「槍身（準星座／導軌）不會露進框內」的最大值，所以框內 100% 是清晰外景；框外直接是外景＋槍身（後處理模糊）。
-ADS_RIM_OUTER_TARGET = 0.70   # 薄框外緣半徑／畫面半高（＝AdsOpticTier.RIM_OUTER_FRAC；模糊清晰區 WINDOW_RADIUS_FRAC＝短邊 0.36 剛好在框外）
+# 薄框外緣半徑／畫面半高＝鏡框直徑／畫面高（＝AdsOpticTier.RIM_OUTER_FRACS；2026-12 眼距拉遠後 2x 約 43%、4x 以上約 55%）
+ADS_RIM_OUTER_TARGETS = {"scope_2x": 0.43, "scope_4x": 0.55, "scope_6x": 0.56, "scope_8x": 0.56}
+ADS_SHELL_MAX = 1.11          # 開鏡變體的鏡身／調節塔最多凸出薄框外緣 11%（不再上下撐滿畫面）
+ADS_MOUNT_PARTS = ("mount_base", "clamp", "thumb_nut", "neck", "saddle", "front_web", "cant_arm", "hex_nut",
+                   "bolt_head", "ring_leg", "riser_block")   # 底座件：留在原位連到導軌，不往光軸收
 ADS_RIM_RATIO = 1.08          # 外緣／內緣（銳利薄邊：1080p 約 25 px）
 ADS_RIM_BODY_MARGIN = 1.06    # 框內緣比槍身最近遮擋再小 6%
 ADS_RIM_DEPTH = 0.12          # 薄框前後厚度（掛載後槍身 BB 單位）
@@ -3921,16 +3925,86 @@ def long_gun_optic_rims(specs: list[dict], fp_scale: float) -> dict:
         r_out = t_out * cam_z * to_bb
         rim = ring16(f"mnt_{aid}_ads_rim", f"mnt_{aid}", round(cx, 4), round(cy, 4),
                      round(z_rear - ADS_RIM_DEPTH, 4), round(z_rear, 4), r_in, r_out, "chamber")
-        reticle = [sp for sp in optic if sp.get("emissive")]
+        reticle = ads_reticle(aid, round(cy, 4), round(z_rear - ADS_RIM_DEPTH * 0.5, 4), r_out)
         got = ads_clear_tan(rim, fp_scale, eye)
         assert abs(got - t_in) < t_in * 0.08, f"{aid}: 薄框內緣投影 {got:.4f} 應為 {t_in:.4f}"
         # 2026-12 實機回饋：開鏡到位不可只剩光禿圓環，外部造型（調節塔、側旋鈕、光纖條、外殼、底座）全部保留，
         # 只把伸進「從眼睛看出去半徑 < 框內緣」視錐的部分（內部中段鏡筒管壁＝黑色隧道）削掉
-        shell = carve_ads_bore([sp for sp in optic if not sp.get("emissive")], fp_scale, eye, t_in)
+        shell = carve_ads_bore(shrink_ads_shell([sp for sp in optic if not sp.get("emissive")], fp_scale, eye,
+                                                t_out * ADS_SHELL_MAX, cx, cy), fp_scale, eye, t_in)
         assert ads_clear_tan(shell, fp_scale, eye) >= t_in * 0.999, f"{aid}: 外殼削切後仍伸進框內"
         center = [round(cx, 4), round(cy, 4), round(z_rear - ADS_RIM_DEPTH * 0.5, 4), round(r_in, 4)]
         out[aid] = (rim + shell + reticle, t_in, t_out, center)
     return out
+
+
+def shrink_ads_shell(specs: list[dict], fp_scale: float, eye, t_max: float, cx: float, cy: float) -> list[dict]:
+    """鏡身零件若從眼睛看出去超過半徑 t_max，就以光軸為中心沿 x／y 收進來（鏡壁變薄、調節塔變小凸點）；底座件不動。"""
+    wx, wy, wz = eye[0], -0.224 + eye[1], -1.1575 + eye[2]
+    out = []
+    for sp in specs:
+        if any(tag in sp["name"] for tag in ADS_MOUNT_PARTS):
+            out.append(sp)
+            continue
+        far = 0.0
+        for corner in _corners_bb(sp):
+            c = bb_to_gun_local(corner, fp_scale)
+            depth = -min(c[2] + wz, -0.05)
+            far = max(far, math.hypot(c[0] + wx, c[1] + wy) / depth)
+        if far <= t_max:
+            out.append(sp)
+            continue
+        k = t_max / far
+
+        def pull(p, k=k):
+            return [round(cx + (p[0] - cx) * k, 4), round(cy + (p[1] - cy) * k, 4), p[2]]
+        t = dict(sp)
+        t["from"], t["to"] = pull(sp["from"]), pull(sp["to"])
+        if sp.get("rotation"):
+            rot = dict(sp["rotation"])
+            rot["origin"] = pull(rot["origin"])
+            t["rotation"] = rot
+        out.append(t)
+    return out
+
+
+def ads_reticle(aid: str, cy: float, z: float, r_out: float) -> list[dict]:
+    """開鏡薄框變體專用分劃。尺寸以「1080p 螢幕像素」指定，再換成薄框平面的 BB 單位，所以各倍鏡線寬一致。"""
+    px = r_out / (ADS_RIM_OUTER_TARGETS[aid] * 540.0)     # 1080p 下 1 px 對應的 BB 長度
+    z0, z1 = z - RETICLE_DEPTH * 0.5, z + RETICLE_DEPTH * 0.5
+    inner = r_out / ADS_RIM_RATIO
+    group = f"mnt_{aid}"
+    e = []
+
+    def seg(tag, x0, y0, x1, y1):
+        e.append(box(f"mnt_{aid}_ret_{tag}", group, [8.0 + x0, cy + y0, z0], [8.0 + x1, cy + y1, z1], "laser", emissive=True))
+
+    hw = 0.75 * px                                          # 線寬 1.5 px（720p 仍有 1 px，不會閃爍消失）
+    if aid == "scope_2x":
+        # 細紅箭頭（尖端＝瞄準點）＋下方垂直微刻度
+        for sp in chevron_reticle(f"mnt_{aid}_ret_chevron", cy, z, 24.0 * px, 3.2 * px):
+            sp["group"] = group
+            e.append(sp)
+        seg("post", -px, -100.0 * px, px, -26.0 * px)
+        for k, d in enumerate((40.0, 62.0, 84.0)):
+            half = (11.0 - 2.5 * k) * px
+            seg(f"tick{k}", -half, -d * px - px, half, -d * px + px)
+        return e
+    reach, gap = inner * 0.86, 9.0 * px
+    seg("h_l", -reach, -hw, -gap, hw)
+    seg("h_r", gap, -hw, reach, hw)
+    seg("v_t", -hw, gap, hw, reach)
+    seg("v_b", -hw, -reach, hw, -gap)
+    seg("center", -1.5 * px, -1.5 * px, 1.5 * px, 1.5 * px)
+    step = inner * {"scope_4x": 0.22, "scope_6x": 0.16, "scope_8x": 0.13}[aid]
+    count = {"scope_4x": 3, "scope_6x": 4, "scope_8x": 5}[aid]
+    for k in range(1, count + 1):
+        d = k * step
+        half = (7.0 if k % 2 == 0 else 4.5) * px
+        for tag, s in (("l", -1.0), ("r", 1.0)):
+            seg(f"tick_{tag}{k}", s * d - hw, -half, s * d + hw, half)
+        seg(f"tick_b{k}", -half, -d - hw, half, -d + hw)
+    return e
 
 
 ADS_CARVE_MIN_THICK = 0.02    # 削切後最薄保留厚度（BB 單位），再薄就整塊不畫
@@ -4003,7 +4077,8 @@ def long_gun_optic_rim_fracs(specs: list[dict], fp_scale: float) -> dict:
     以及薄框在開鏡變體模型裡的中心與內緣半徑（客戶端用畫薄框當下的 PoseStack 投影到畫面，視差殘影的圓形裁切跟著鏡框走；
     見 gun/ScopeRimGeometry）。"""
     rims = long_gun_optic_rims(specs, fp_scale)
-    return {aid: [round(ADS_RIM_OUTER_TARGET / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGET, LG_EYE_RELIEF_M[aid], *rims[aid][3]] for aid in rims}
+    return {aid: [round(ADS_RIM_OUTER_TARGETS[aid] / ADS_RIM_RATIO, 4), ADS_RIM_OUTER_TARGETS[aid], LG_EYE_RELIEF_M[aid], *rims[aid][3]]
+            for aid in rims}
 
 
 def iron_poi_drop(post_cam_z: float) -> float:

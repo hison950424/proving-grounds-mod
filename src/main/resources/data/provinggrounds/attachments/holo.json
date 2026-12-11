@@ -1,7 +1,7 @@
 {
   "id": "holo",
   "slot": "SCOPE",
-  "ads_fov_multiplier": 0.873,
+  "ads_fov_multiplier": 0.898,
   "ads_speed_bonus": 0.07,
   "spread_multiplier": 0.95,
   "recoil_multiplier": 1.0,

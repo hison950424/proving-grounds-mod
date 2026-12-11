@@ -42,7 +42,7 @@ public class PgAttachmentItem extends Item {
         AttachmentDefinition def = id == null ? null : GunDefinitionRegistry.getAttachment(id);
         if (def == null) return;
         if (slot == AttachmentSlot.SCOPE && Math.abs(def.adsFovMultiplier() - 1.0) > 0.01) {
-            double zoom = 1.0 / def.adsFovMultiplier();
+            double zoom = AdsOpticTier.magnification(def.adsFovMultiplier());
             tooltip.accept(Component.literal(String.format("瞄準倍率: %.1fx", zoom)).withStyle(ChatFormatting.GREEN));
         }
         if (def.magazineBonus() > 0) {
