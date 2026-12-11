@@ -148,13 +148,22 @@ public final class CrosshairConfig {
 
     public static void renderAt(GuiGraphicsExtractor gfx, int cx, int cy, double spreadDeg, float bloom, CrosshairConfig cfg) {
         if (cfg == null) cfg = get();
+        int dynExtra = cfg.dynamicSpread ? Mth.clamp((int) Math.round((spreadDeg + bloom) * 3.8), 0, 26) : 0;
+        draw(gfx, cx, cy, Mth.clamp(cfg.innerGap + dynExtra, 1, 34), cfg);
+    }
+
+    /** 腰射用：四向內緣＝基本間距＋散射半徑（GUI px），上限畫面高的四分之一。 */
+    public static void renderAtRadius(GuiGraphicsExtractor gfx, int cx, int cy, float radiusPx, CrosshairConfig cfg) {
+        if (cfg == null) cfg = get();
+        int extra = cfg.dynamicSpread ? Math.round(radiusPx) : 0;
+        draw(gfx, cx, cy, Mth.clamp(cfg.innerGap + extra, 1, Math.max(34, gfx.guiHeight() / 4)), cfg);
+    }
+
+    private static void draw(GuiGraphicsExtractor gfx, int cx, int cy, int gap, CrosshairConfig cfg) {
         int col = cfg.colorArgb;
         int alpha = (col >>> 24) & 0xFF;
         int outlineAlpha = Math.round(alpha * 0.72f);
         int outCol = outlineAlpha << 24;
-
-        int dynExtra = cfg.dynamicSpread ? Mth.clamp((int) Math.round((spreadDeg + bloom) * 3.8), 0, 26) : 0;
-        int gap = Mth.clamp(cfg.innerGap + dynExtra, 1, 34);
 
         if (cfg.showDot) {
             int halfNeg = cfg.dotSize / 2;

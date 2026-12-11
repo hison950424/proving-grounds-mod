@@ -439,7 +439,7 @@ public final class ClientGunHudAndAds {
         com.provinggrounds.gun.MuzzleLine line = ClientGunAnim.currentMuzzleLine(lp);
         float pt = dt.getGameTimeDeltaPartialTick(false);
         net.minecraft.world.phys.Vec3 start = player.getEyePosition(pt).add(line.offset());
-        double range = 256.0;
+        double range = com.provinggrounds.gun.ImpactCrosshair.TRACE_RANGE;
         net.minecraft.world.phys.Vec3 barrelHit = rayHit(player, start, line.dir(), range);
         boolean hitSomething = barrelHit != null;
         net.minecraft.world.phys.Vec3 point = hitSomething ? barrelHit : start.add(line.dir().scale(range));
@@ -449,11 +449,13 @@ public final class ClientGunHudAndAds {
 
         float[] p = com.provinggrounds.gun.ImpactCrosshair.project(eyeA, fA, uA, rA,
             new double[]{point.x, point.y, point.z}, WeaponTransformHelper.latestWorldFovDeg(), sw, sh);
-        // 衝刺時槍收在胸前（High-Ready），不提示受阻；貼牆舉槍除外
+        // 衝刺時槍收在胸前（High-Ready），不提示受阻；貼牆舉槍除外。判定與伺服器開火共用 barrelDiverts
         float raise = com.provinggrounds.client.anim.WallRaise.LOCAL.value();
-        boolean blocked = (!player.isSprinting() || raise > com.provinggrounds.gun.ImpactCrosshair.OBSTRUCT_RAISE)
-            && com.provinggrounds.gun.ImpactCrosshair.obstructed(
-                hitSomething ? point.distanceTo(eye) : Double.POSITIVE_INFINITY, viewDist, hitSomething, raise);
+        boolean raised = raise > com.provinggrounds.gun.ImpactCrosshair.OBSTRUCT_RAISE;
+        boolean blocked = (!player.isSprinting() || raised)
+            && (raised || com.provinggrounds.gun.ImpactCrosshair.barrelDiverts(
+                com.provinggrounds.gun.ImpactCrosshair.angleDeg(line.dir(), look),
+                hitSomething ? point.distanceTo(eye) : Double.POSITIVE_INFINITY, viewDist, hitSomething));
         float tx = blocked && p[2] > 0f ? Mth.clamp(p[0], 4f, sw - 4f) : cx;
         float ty = blocked && p[2] > 0f ? Mth.clamp(p[1], 4f, sh - 4f) : cy;
         if (impactShown == null) impactShown = new float[]{cx, cy};
@@ -461,20 +463,14 @@ public final class ClientGunHudAndAds {
         return new ImpactState(impactShown[0], impactShown[1], blocked);
     }
 
-    /** 從 start 沿 dir 找第一個方塊或可命中的實體，回傳命中點；都沒有回傳 null。 */
+    /** 從 start 沿 dir 找第一個方塊，回傳命中點；沒有回傳 null。只看方塊（掩體），與伺服器判定一致。 */
     @javax.annotation.Nullable
     private static net.minecraft.world.phys.Vec3 rayHit(Player player, net.minecraft.world.phys.Vec3 start,
                                                          net.minecraft.world.phys.Vec3 dir, double range) {
-        net.minecraft.world.phys.Vec3 end = start.add(dir.scale(range));
         net.minecraft.world.phys.BlockHitResult block = player.level().clip(new net.minecraft.world.level.ClipContext(
-            start, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            start, start.add(dir.scale(range)), net.minecraft.world.level.ClipContext.Block.COLLIDER,
             net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-        net.minecraft.world.phys.Vec3 best = block.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? null : block.getLocation();
-        net.minecraft.world.phys.Vec3 limit = best != null ? best : end;
-        net.minecraft.world.phys.EntityHitResult ent = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(
-            player, start, limit, new net.minecraft.world.phys.AABB(start, limit).inflate(1.0),
-            e -> !e.isSpectator() && e.isPickable() && e != player, start.distanceToSqr(limit));
-        return ent != null ? ent.getLocation() : best;
+        return block.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? null : block.getLocation();
     }
 
     /** 槍口受阻提示：著彈點四角紅色括號＋中心極細半透明定位點。 */
@@ -511,9 +507,12 @@ public final class ClientGunHudAndAds {
             WallClimb.isSliding(player),
             GunDataHelper.isLaserActive(held)
         );
-        if (adsSmooth <= 0.4f) { // 腰射準心跟著後座累積張開
+        if (adsSmooth <= 0.4f) { // 腰射準心：四向間距＝目前散射半徑投影到畫面的實際大小
             spreadDeg = com.provinggrounds.gun.RecoilAccumulation.hipSpreadDeg(def, stats, spreadDeg,
                 com.provinggrounds.gun.RecoilAccumulation.current(held, def, player.level().getGameTime()));
+            CrosshairConfig.renderAtRadius(gfx, centerX, centerY, com.provinggrounds.gun.ImpactCrosshair.spreadRadiusPx(
+                spreadDeg, WeaponTransformHelper.latestWorldFovDeg(), gfx.guiHeight()), CrosshairConfig.get());
+            return;
         }
         CrosshairConfig.renderAt(gfx, centerX, centerY, spreadDeg, crosshairBloom, CrosshairConfig.get());
     }

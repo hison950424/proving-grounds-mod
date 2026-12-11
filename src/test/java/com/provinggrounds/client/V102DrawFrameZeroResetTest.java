@@ -64,8 +64,7 @@ class V102DrawFrameZeroResetTest {
             gun.indexOf("private static long maneuverStartMs"));
         assertFalse(tick.contains("HolsterSwitch.update("), "渲染途中（RenderHandEvent）不可切格");
         String begin = gun.substring(gun.indexOf("private static void beginDraw("), gun.indexOf("public static float cantedFactor()"));
-        for (String reset : List.of("ViewmodelRecoilSpring.LOCAL.reset()", "AdsLockPunch.LOCAL.reset()",
-                "SprayView.LOCAL.reset()", "lastReloadProgress = 0.0f", "lastCycleProgress = 0.0f")) {
+        for (String reset : List.of("ViewmodelRecoilSpring.LOCAL.reset()", "AdsLockPunch.LOCAL.reset()", "lastReloadProgress = 0.0f", "lastCycleProgress = 0.0f")) {
             assertTrue(begin.contains(reset), "抬槍時清掉上一把殘留：" + reset);
         }
         assertTrue(gun.contains("lastShotAt < drawStartMs"), "抬槍前的開火後座不套到新槍");

@@ -2,7 +2,6 @@ package com.provinggrounds.gun;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.provinggrounds.client.anim.SprayView;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.phys.Vec3;
@@ -17,7 +16,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 《特戰英豪》式腰射彈道：垂直封頂、左右定點飄移與停留、回正、雙端決定性、槍身 40% 跟隨。 */
+/** 《特戰英豪》式腰射彈道：垂直封頂、左右定點飄移與停留、回正、決定性（2026-12 起腰射改走與開鏡相同的視角後座，此狀態機只供其水平飄移）。 */
 class V088SprayPatternTest {
 
     private static final Path RES = Path.of("src/main/resources");
@@ -98,18 +97,6 @@ class V088SprayPatternTest {
             assertEquals(a[i][0], b[i][0], 0f);
             assertEquals(a[i][1], b[i][1], 0f);
         }
-        // 客戶端預測器與伺服器走同一個狀態機
-        SprayView view = new SprayView();
-        SprayPattern.State server = null;
-        for (int i = 0; i < 30; i++) {
-            long tick = 500L + i * 3L;
-            SprayPattern.Shot s = SprayPattern.fire(server, tick, glock.ballisticsProfile().spray(), glock.fireIntervalMs());
-            server = s.next();
-            SprayPattern.Shot c = view.onShotSent("0:glock_17", null, tick, 10_000L + i * 150L,
-                glock.ballisticsProfile().spray(), glock.fireIntervalMs());
-            assertEquals(s.pitch(), c.pitch(), 0f);
-            assertEquals(s.yaw(), c.yaw(), 0f);
-        }
     }
 
     @Test
@@ -147,33 +134,5 @@ class V088SprayPatternTest {
         assertTrue(out.dot(right) < 0, "yRight 為負＝往左");
         double ang = Math.toDegrees(Math.acos(Math.min(1.0, out.dot(fwd))));
         assertEquals(Math.hypot(pUp, yRight), ang, 0.05);
-    }
-
-    @Test
-    void firstPersonFollowsFortyPercentWithRoll() throws IOException {
-        WeaponDefinition m416 = load("m416");
-        var p = m416.ballisticsProfile().spray();
-        SprayView view = new SprayView();
-        SprayPattern.Shot last = null;
-        long now = 0L;
-        for (int i = 0; i < 20; i++) {
-            now = 1000L + i * 100L;
-            last = view.onShotSent("0:m416", null, 200L + i * 2L, now, p, m416.fireIntervalMs());
-        }
-        SprayView.Pose pose = SprayView.Pose.ZERO;
-        for (int f = 0; f < 60; f++) pose = view.update("0:m416", null, 238L, now, 0.016f, p, m416.fireIntervalMs(), 1f);
-        SprayPattern.State settled = SprayPattern.settle(last.next(), 0, p, m416.fireIntervalMs());
-        assertEquals(settled.pitch() * 0.40f, pose.pitchDeg(), 1e-4f);
-        assertEquals(settled.yaw() * 0.40f, pose.yawDeg(), 1e-4f);
-        assertEquals(pose.yawDeg() * 0.35f, pose.rollDeg(), 1e-5f);
-        // 限速：一幀 16ms 最多轉 480°/s × 0.016
-        SprayView fresh = new SprayView();
-        fresh.onShotSent("0:m416", null, 300L, 5000L, p, m416.fireIntervalMs());
-        SprayView.Pose one = fresh.update("0:m416", null, 300L, 5000L, 0.001f, p, m416.fireIntervalMs(), 1f);
-        assertTrue(Math.abs(one.pitchDeg()) <= 0.48f + 1e-5f);
-        // 開鏡（hipMix 0）阻尼回正
-        SprayView.Pose ads = pose;
-        for (int f = 0; f < 120; f++) ads = view.update("0:m416", null, 238L, now, 0.016f, p, m416.fireIntervalMs(), 0f);
-        assertEquals(0f, ads.pitchDeg(), 1e-5f);
     }
 }

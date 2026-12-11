@@ -104,7 +104,5 @@ class V095RecoilPivotTest {
         for (int i = 0; i < 86; i++) min = Math.min(min, s.update(0.001f).yawRightDeg());
         assertEquals(-0.4f, min, 0.02f, "往左擺到峰值");
         assertTrue(Math.abs(s.current().yawRightDeg()) < 0.4f * 0.08f, "射擊間隔內回正");
-        String gun = readUnchecked("src/main/java/com/provinggrounds/ui/ClientGunAnim.java");
-        assertTrue(gun.contains(".translate(pivotCam)"), "40% 彈道跟隨也繞後方支點");
     }
 }

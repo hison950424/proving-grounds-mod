@@ -6,6 +6,7 @@ package com.provinggrounds.gun;
  *   用目前世界相機（位置、朝向、世界 FOV、畫面比例）投影到畫面座標。
  *   沒被擋（槍管線命中的東西不比視線命中點近）＝準心平滑回到中心（腰射槍管本來就跟視線差 1° 左右，不算受阻）；
  *   槍口被牆、轉角掩體擋住或正在貼牆舉槍＝主準心移到牆上的實際著彈點並標示「槍口受阻」，中心留一個半透明定位點。
+ *   伺服器開火與客戶端準心共用 barrelDiverts：沒有分流時子彈走視角中心（與開鏡同一條核心彈道）。
  *   純數學、無客戶端依賴，可單元測試。
  */
 public final class ImpactCrosshair {
@@ -19,7 +20,33 @@ public final class ImpactCrosshair {
     public static final float FOLLOW_RATE = 28.0f;
     public static final float SNAP_PX = 1.5f;
 
+    /** 槍管偏離視線超過此角度（度）＝刻意偏開（貼牆舉槍超過 OBSTRUCT_RAISE、衝刺收槍），彈道跟著槍管。 */
+    public static final double BARREL_DEFLECT_DEG = 6.0;
+    /** 掩體擋槍口只算這個距離（公尺）以內；更遠的地面、牆緣不讓彈道離開準心。 */
+    public static final double OBSTRUCT_MAX_M = 8.0;
+    /** 找第一個方塊的射線長度（公尺）。 */
+    public static final double TRACE_RANGE = 256.0;
+
     private ImpactCrosshair() {}
+
+    /** 腰射這一發是否要改走槍管線（否則走視角中心）。伺服器與客戶端共用。 */
+    public static boolean barrelDiverts(double deflectDeg, double barrelHitDist, double viewHitDist,
+                                        boolean barrelHitSomething) {
+        if (deflectDeg > BARREL_DEFLECT_DEG) return true;
+        return barrelHitDist <= OBSTRUCT_MAX_M && obstructed(barrelHitDist, viewHitDist, barrelHitSomething, 0f);
+    }
+
+    /** 兩個單位向量的夾角（度）。 */
+    public static double angleDeg(net.minecraft.world.phys.Vec3 a, net.minecraft.world.phys.Vec3 b) {
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, a.normalize().dot(b.normalize())))));
+    }
+
+    /** 散布半角（度）在畫面上的半徑（GUI px），依目前世界垂直 FOV 投影。 */
+    public static float spreadRadiusPx(double spreadDeg, float worldFovDeg, int guiH) {
+        double tanHalf = Math.tan(Math.toRadians(Math.max(1.0f, Math.min(179.0f, worldFovDeg)) * 0.5));
+        double r = Math.tan(Math.toRadians(Math.max(0.0, Math.min(45.0, spreadDeg)))) / tanHalf * guiH * 0.5;
+        return (float) r;
+    }
 
     /**
      * 世界點 → GUI 畫面座標。

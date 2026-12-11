@@ -120,8 +120,8 @@ class V072HipfireAdsRecoilTest {
         double cold = RecoilAccumulation.hipSpreadDeg(def, stats, base, 0.0f);
         double half = RecoilAccumulation.hipSpreadDeg(def, stats, base, 0.5f);
         double full = RecoilAccumulation.hipSpreadDeg(def, stats, base, 1.0f);
-        assertEquals(base * 0.35, cold, 1e-5);
-        assertEquals(base * 2.5, full, 1e-5);
+        assertEquals(base * 0.35 * RecoilAccumulation.HIP_SPREAD_MULTIPLIER, cold, 1e-5);
+        assertEquals(base * 2.5 * RecoilAccumulation.HIP_SPREAD_MULTIPLIER, full, 1e-5);
         assertTrue(cold < half && half < full);
         assertEquals(full, RecoilAccumulation.hipSpreadDeg(def, stats, base, 7.0f), 1e-6, "上限鎖定");
 
@@ -145,7 +145,7 @@ class V072HipfireAdsRecoilTest {
         var stats = def.computeEffectiveStats(java.util.List.of());
         double standing = PgBulletBallistics.computeSpreadDeg(def, stats, false, false, false, false, false, false);
         double prone = PgBulletBallistics.computeSpreadDeg(def, stats, false, false, true, false, false, false);
-        double max = stats.hipSpread() * 2.5;
+        double max = stats.hipSpread() * 2.5 * RecoilAccumulation.HIP_SPREAD_MULTIPLIER;
         for (float heat : new float[]{0.0f, 0.3f, 1.0f}) {
             assertEquals(max, RecoilAccumulation.hipSpreadDeg(def, stats, standing, heat), 1e-5);
             assertEquals(max, RecoilAccumulation.hipSpreadDeg(def, stats, prone, heat), 1e-5, "趴下也不能盲狙");
@@ -218,14 +218,14 @@ class V072HipfireAdsRecoilTest {
     @Test
     void firingPathKeepsTheTwoTracksSeparate() throws IOException {
         String service = Files.readString(Path.of("src/main/java/com/provinggrounds/gun/PgWeaponFireService.java"));
-        assertTrue(service.contains("ads ? MuzzleLine.alongView(aimYaw, aimPitch)"), "開鏡走螢幕中心");
+        assertTrue(service.contains("MuzzleLine line = MuzzleLine.alongView(aimYaw, aimPitch);"), "腰射與開鏡同走視角中心");
         assertTrue(service.contains("if (!ads) {") && service.contains("RecoilAccumulation.hipSpreadDeg("), "只有腰射吃累積散射");
         assertTrue(service.contains("RecoilAccumulation.addShot(held, def, tick, perShotScale)"), "每次開火都累積");
         String input = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunInput.java"));
-        assertTrue(input.contains("if (isAds) {") && input.contains("ADS_RECOIL.onShot("), "只有開鏡抬視角（AdsRecoil：無上限、不回正）");
-        assertTrue(input.contains("else triggerCameraMicroShake(-0.22f"), "腰射只有微弱瞬間跳動");
-        // 2026-12 使用者改規格：開鏡後座的左右定點飄移直接轉鏡頭；腰射仍不轉
+        // 2026-12 使用者改規格：腰射與開鏡共用同一套視角後座
+        assertTrue(input.contains("ADS_RECOIL.onShot(") && !input.contains("if (isAds) {"), "視角後座不分腰射開鏡");
+        assertTrue(!input.contains("triggerCameraMicroShake(-0.22f"), "鏡頭震動只留橫滾");
         assertTrue(input.indexOf("player.setYRot(") == input.lastIndexOf("player.setYRot(")
-            && input.contains("float dy = kick.yawRightDeg();"), "只有開鏡後座（AdsRecoil）左右轉鏡頭");
+            && input.contains("float dy = kick.yawRightDeg();"), "只有視角後座左右轉鏡頭");
     }
 }

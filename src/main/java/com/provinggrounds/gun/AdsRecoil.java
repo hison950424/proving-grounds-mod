@@ -2,15 +2,15 @@ package com.provinggrounds.gun;
 
 /**
  * 檔案: AdsRecoil.java
- * 目的: 開鏡（ADS）專屬雙軸後座（客戶端用，純數學可單元測試）。後座直接累加到玩家視角，所以準心永遠在畫面正中央，
- *   子彈沿視角正中央射出（伺服器開鏡單發彈零散布），準心與落點 1:1。
+ * 目的: 腰射與開鏡共用的唯一一套視角後座（客戶端用，純數學可單元測試；類名沿用舊稱）。後座直接累加到玩家視角，
+ *   彈道核心永遠是視角中心，壓槍手感兩邊完全一致；差別只在伺服器的隨機散射（腰射大、開鏡零）。
  *   - 垂直：每發把視角往上抬 pitchPerShot（平滑追上，約 0.1 秒內到位），沒有上限（只受視角 ±90° 物理極限）。
- *   - 水平：與腰射 {@link SprayPattern} 同一套「飄到定點→鉗制停留→不定時換向」狀態機，最大偏角與飄移速度為腰射的 60%；
+ *   - 水平：{@link SprayPattern} 的「飄到定點→鉗制停留→不定時換向」狀態機，最大偏角與飄移速度為 JSON 值的 60%；
  *     只在連射中（距上一發不超過射速間隔＋1 刻）推進，停火即停住。
  *   - 停火：完全不回正，視角留在最後的後座／壓槍位置；玩家自己往下壓的角度直接保留（只送出增量）。
- *   - 停火超過射速間隔＋回正時間（腰射 recoveryMs）後，下一串重新抽方向，水平從目前視角重新起算。
- *   - 後座蓄力（與腰射同一套 {@link SprayPattern#charge}／{@link SprayPattern#cool}）：未蓄滿前水平只有 10% 微幅抖動，
- *     蓄滿後恢復 100%（即開鏡 60% 幅度的全量），停火冷卻到門檻以下才重新收斂。
+ *   - 停火超過射速間隔＋回正時間（recoveryMs）後，下一串重新抽方向，水平從目前視角重新起算。
+ *   - 後座蓄力（{@link SprayPattern#charge}／{@link SprayPattern#cool}）：未蓄滿前水平只有 10% 微幅抖動，
+ *     蓄滿後恢復全量，停火冷卻到門檻以下才重新收斂。
  * 角度慣例：pitchUp 正＝視角往上（Minecraft xRot 要減），yawRight 正＝往右（yRot 要加）。
  */
 public final class AdsRecoil {
@@ -99,6 +99,11 @@ public final class AdsRecoil {
         float d = yawState.yaw() - appliedYaw;
         appliedYaw = yawState.yaw();
         return d;
+    }
+
+    /** 槍身左右擺方向（-1～1）：目前飄移方向 × 蓄力幅度。 */
+    public float yawKickDirection() {
+        return yawState != null ? yawState.target() * SprayPattern.yawScale(yawState) : 0f;
     }
 
     /** 還沒套用到視角的垂直後座（度）。 */

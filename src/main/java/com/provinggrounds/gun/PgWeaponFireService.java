@@ -61,19 +61,14 @@ public final class PgWeaponFireService {
             return;
         }
 
-        // 開鏡：彈道緊貼螢幕中心。腰射：取槍管實際指向，不吸附到畫面中心。
+        // 腰射與開鏡共用同一條核心彈道＝視角中心（後座一律是客戶端 AdsRecoil 的視角後座，伺服器照回報的視角射擊）；
+        // 腰射只在槍管明顯偏開（貼牆舉槍、衝刺收槍）或近距離被掩體擋住時才改走槍管實際指向。
         // 起點若隔著方塊（貼牆時槍口穿牆）退回眼睛
-        MuzzleLine line = ads ? MuzzleLine.alongView(aimYaw, aimPitch) : muzzle.sanitized(aimYaw, aimPitch);
+        MuzzleLine line = MuzzleLine.alongView(aimYaw, aimPitch);
         long tick = shooter.level().getGameTime();
         if (!ads) {
-            // 腰射彈道：垂直封頂＋左右定點飄移（伺服器權威；客戶端用同一套狀態機預測槍身 40% 跟隨）
-            // 整條槍管線繞眼睛轉，與第一人稱槍身繞相機原點轉的方式一致
-            SprayPattern.Shot spray = SprayPattern.fire(held.get(PgDataComponents.SPRAY_STATE.get()), tick,
-                def.ballisticsProfile().spray(), def.fireIntervalMs());
-            held.set(PgDataComponents.SPRAY_STATE.get(), spray.next());
-            line = new MuzzleLine(
-                SprayPattern.rotateInView(line.offset(), aimYaw, aimPitch, spray.pitch(), spray.yaw()),
-                SprayPattern.rotateInView(line.dir(), aimYaw, aimPitch, spray.pitch(), spray.yaw()).normalize());
+            MuzzleLine barrel = muzzle.sanitized(aimYaw, aimPitch);
+            if (barrelDiverts(shooter, line.dir(), barrel)) line = barrel;
         }
         Vec3 eye = shooter.getEyePosition();
         Vec3 origin = eye.add(line.offset());
@@ -95,6 +90,23 @@ public final class PgWeaponFireService {
             * WeaponHandling.recoilPostureScale(ProneManager.isProne(shooter.getUUID()), shooter.isCrouching());
         executeShot(shooter.level(), shooter, held, def, origin, line.dir(), ads, spreadDeg);
         RecoilAccumulation.addShot(held, def, tick, perShotScale);
+    }
+
+    /** 與客戶端著彈點準心同一套判定：槍管線是否該取代視角中心線。 */
+    private static boolean barrelDiverts(ServerPlayer shooter, Vec3 view, MuzzleLine barrel) {
+        Vec3 eye = shooter.getEyePosition();
+        Vec3 barrelHit = blockHit(shooter, eye.add(barrel.offset()), barrel.dir());
+        Vec3 viewHit = blockHit(shooter, eye, view);
+        return ImpactCrosshair.barrelDiverts(ImpactCrosshair.angleDeg(barrel.dir(), view),
+            barrelHit != null ? barrelHit.distanceTo(eye) : Double.POSITIVE_INFINITY,
+            viewHit != null ? viewHit.distanceTo(eye) : Double.POSITIVE_INFINITY, barrelHit != null);
+    }
+
+    @Nullable
+    private static Vec3 blockHit(ServerPlayer shooter, Vec3 start, Vec3 dir) {
+        var hit = shooter.level().clip(new ClipContext(start, start.add(dir.scale(ImpactCrosshair.TRACE_RANGE)),
+            ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
+        return hit.getType() == HitResult.Type.MISS ? null : hit.getLocation();
     }
 
     /** 供 Stage 4 戰術 AI 直接驅動開火使用。 */

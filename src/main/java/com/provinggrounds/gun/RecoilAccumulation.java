@@ -17,6 +17,9 @@ public final class RecoilAccumulation {
 
     private static final long MS_PER_TICK = 50L;
 
+    /** 腰射隨機散射半徑倍率（全武器共用）：彈道軌跡與開鏡相同，腰射只是散得更開。 */
+    public static final float HIP_SPREAD_MULTIPLIER = 1.35f;
+
     private RecoilAccumulation() {}
 
     /** 冷卻衰減後的累積值。 */
@@ -55,9 +58,9 @@ public final class RecoilAccumulation {
         WeaponDefinition.RecoilTracks t = def.ballisticsProfile().recoil();
         if (def.category() == WeaponCategory.SR) {
             // 禁止盲狙：固定最大值，蹲／趴也不能縮小（跳躍等懲罰照算）
-            return Math.max(stats.hipSpread(), postureSpreadDeg) * t.hipMaxScale();
+            return Math.max(stats.hipSpread(), postureSpreadDeg) * t.hipMaxScale() * HIP_SPREAD_MULTIPLIER;
         }
         float a = Math.max(0.0f, Math.min(1.0f, accumulation));
-        return postureSpreadDeg * (t.hipColdScale() + (t.hipMaxScale() - t.hipColdScale()) * a);
+        return postureSpreadDeg * (t.hipColdScale() + (t.hipMaxScale() - t.hipColdScale()) * a) * HIP_SPREAD_MULTIPLIER;
     }
 }
