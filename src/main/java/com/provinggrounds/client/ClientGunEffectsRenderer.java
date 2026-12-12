@@ -166,6 +166,8 @@ public final class ClientGunEffectsRenderer {
         Vec3 vel;
         float pitch;
         float yaw;
+        float prevPitch;
+        float prevYaw;
         float spinPitch;
         float spinYaw;
         int bounces;
@@ -188,6 +190,8 @@ public final class ClientGunEffectsRenderer {
             this.vel = vel;
             this.pitch = isMag ? -22.5f : RNG.nextFloat() * 360.0f;
             this.yaw = RNG.nextFloat() * 360.0f;
+            this.prevPitch = this.pitch;
+            this.prevYaw = this.yaw;
             this.spinPitch = isMag ? (14.0f + RNG.nextFloat() * 14.0f) : (28.0f + RNG.nextFloat() * 34.0f);
             this.spinYaw = (RNG.nextBoolean() ? 1f : -1f) * (isMag ? (10.0f + RNG.nextFloat() * 14.0f) : (20.0f + RNG.nextFloat() * 28.0f));
         }
@@ -476,6 +480,8 @@ public final class ClientGunEffectsRenderer {
                     continue;
                 }
                 s.prevPos = s.pos;
+                s.prevPitch = s.pitch;
+                s.prevYaw = s.yaw;
                 if (s.asleep) continue;
 
                 s.vel = s.vel.scale(0.985).add(0.0, -0.042, 0.0);
@@ -604,8 +610,9 @@ public final class ClientGunEffectsRenderer {
                 Vec3 p = s.prevPos.lerp(s.pos, pt);
                 ps.pushPose();
                 ps.translate(p.x - cam.x, p.y - cam.y, p.z - cam.z);
-                ps.rotate(Axis.YP.rotationDegrees(s.yaw));
-                ps.rotate(Axis.XP.rotationDegrees(s.asleep ? 90.0f : s.pitch));
+                // 旋轉跟位置一樣用 partialTick 插值（自旋角度是每 tick 累加、不繞回 360，直接線性內插）
+                ps.rotate(Axis.YP.rotationDegrees(Mth.lerp(pt, s.prevYaw, s.yaw)));
+                ps.rotate(Axis.XP.rotationDegrees(s.asleep ? 90.0f : Mth.lerp(pt, s.prevPitch, s.pitch)));
                 float sc = s.renderScale * fadeScale;
                 ps.scale(sc, sc, sc);
                 PgClientCompat.submitItem(s.stack, ItemDisplayContext.FIXED, ps,

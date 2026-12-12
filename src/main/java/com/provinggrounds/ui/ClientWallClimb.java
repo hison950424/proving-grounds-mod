@@ -310,7 +310,9 @@ public final class ClientWallClimb {
     private static void renderDiveArms(LocalPlayer p, PoseStack ps, SubmitNodeCollector collector, int light, float pt) {
         float rise = (ClientGunAnim.maneuverElapsedSec() - com.provinggrounds.gun.WeaponHandling.HOLSTER_CLIP_SEC) / 0.12f;
         if (rise <= 0.1f) diveGround = 0.0f;
-        diveGround += ((p.onGround() ? 1.0f : 0.0f) - diveGround) * 0.12f;
+        // 依實際幀間隔收斂（60 FPS 時每幀 12%），不同刷新率速度一致
+        float frames60 = Minecraft.getInstance().getDeltaTracker().getRealtimeDeltaTicks() * 3.0f;
+        diveGround += ((p.onGround() ? 1.0f : 0.0f) - diveGround) * (1.0f - (float) Math.pow(0.88, frames60));
         float[] k = ClimbArmPose.dive(rise, diveGround);
         float sway = Mth.sin((p.tickCount + pt) * 0.5f) * 0.012f * (1.0f - diveGround);
         ClientGunAnim.HAND_RETRACT.shown(k, sway, System.currentTimeMillis());

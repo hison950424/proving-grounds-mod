@@ -2821,7 +2821,9 @@ GLOCK_RELOAD_POCKET = [2.40, -18.50, -11.50]
 LG_RELOAD_POCKET = [-3.20, -19.50, -10.00]
 RELOAD_LEFT_DROP_SEC = 0.12
 RELOAD_GRIP_ENTER_FRAC = 0.12     # 側翻角到 12% 就已換到換彈握姿（手腕吸收側翻）
-RELOAD_GRIP_RELEASE_FRAC = 0.65   # 回正段前 65% 持住換彈握姿
+RELOAD_GRIP_RELEASE_FRAC = 0.65   # 只給 reload_pivot_on_hand 的槍身補位權重：回正段前 65% 持住
+# 右手回正（2026-12）：跟著槍身側翻角回正。側翻角剩不到回正起點的 70% 就開始滑回腰射握位，槍身端平那一刻剛好到位
+RELOAD_GRIP_RETURN_SPAN = 0.70
 
 
 def follow_weapon_shifted(arm_rest, weapon_rest, weapon_now, dx: float):
@@ -2953,7 +2955,7 @@ def reload_pivot_on_hand(arm_rest, weapon_rest, weapon_now, w: float, base=None)
 
 def reload_grip_weight(t: float, enter_end: float, ret_start: float, length: float, tilt_frac: float = 1.0) -> float:
     """換彈握姿權重：側翻角走到 RELOAD_GRIP_ENTER_FRAC 時就已換到換彈握姿（跟著實際側翻角、無過衝），整段持住；
-    槍身回正到幾乎直立後（回正段後 35%）才滑回腰射握位。tilt_frac＝目前側翻角／換彈側翻角。"""
+    回正段前 65% 持住、之後滑回（現在回正段只用於槍身補位；右手握姿改用 reload_right_grip_weight）。tilt_frac＝目前側翻角／換彈側翻角。"""
     release = ret_start + (length - ret_start) * RELOAD_GRIP_RELEASE_FRAC
     if t <= 0.0:
         return 0.0
@@ -2964,6 +2966,19 @@ def reload_grip_weight(t: float, enter_end: float, ret_start: float, length: flo
     if t >= length:
         return 0.0
     return 1.0 - smooth01((t - release) / (length - release))
+
+
+def reload_right_grip_weight(t: float, enter_end: float, weapon_keys, length: float, tilt_frac: float) -> float:
+    """右手換彈握姿權重：進場與持住同 reload_grip_weight；槍身回正段改由側翻角驅動（不含撞擊震動的基準軌跡），
+    右手與槍身同步滑回握把，端平瞬間權重歸零；回正的過衝與阻尼收回期間維持 0。"""
+    ret_start = weapon_keys[-2][0]
+    if t <= ret_start:
+        return reload_grip_weight(t, enter_end, ret_start, length, tilt_frac)
+    if t >= length:
+        return 0.0
+    rest_roll = weapon_keys[-1][1][5]
+    left = (track(weapon_keys, t)[5] - rest_roll) / (track(weapon_keys, ret_start)[5] - rest_roll)
+    return smooth01(max(0.0, min(1.0, left / RELOAD_GRIP_RETURN_SPAN)))
 
 
 def ease(kind: str, u: float) -> float:
@@ -3356,10 +3371,9 @@ def build_glock17_tactical_clip() -> dict:
              (away - 0.0005, 0, "")]
     times = bake_times(length, RELOAD_BAKE_FPS, weapon_keys, ins_keys, lat_keys, wind_keys, pull_keys, far_keys, marks,
                        impact_marks(impacts))
-    ret_start = weapon_keys[-2][0]
     return baked_clip(length, times, weapon_at, left_at, mag_pose_at=mag_pose_at, spare_at=spare_at,
-                      right_grip_at=lambda t: reload_grip_weight(
-                          t, raise_end, ret_start, length, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
+                      right_grip_at=lambda t: reload_right_grip_weight(
+                          t, raise_end, weapon_keys, length, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
 
 
 def _build_glock17_reload_clip_legacy(empty: bool) -> dict:
@@ -3527,12 +3541,11 @@ def _build_glock17_reload_clip_legacy(empty: bool) -> dict:
         marks += [(1.38, 0, ""), (GLOCK_SLAP_WIND, 0, ""), (GLOCK_SLAP_HIT, 0, ""), (1.74, 0, "")]
     times = bake_times(length, RELOAD_BAKE_FPS, weapon_keys, mag_keys, lat_keys, wind_keys, slide_keys if empty else [], marks,
                        impact_marks(impacts))
-    ret_start = weapon_keys[-2][0]
     return baked_clip(length, times, weapon_at, left_at,
                       slide_at=(lambda t: track(slide_keys, t)) if empty else None,
                       mag_at=lambda t: track(mag_keys, t), mag_lat_at=lambda t: track(lat_keys, t),
-                      right_grip_at=lambda t: reload_grip_weight(
-                          t, raise_end, ret_start, length, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
+                      right_grip_at=lambda t: reload_right_grip_weight(
+                          t, raise_end, weapon_keys, length, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
 
 
 def build_glock17_unload_clip(rack: bool) -> dict:
@@ -4508,11 +4521,10 @@ def lg_reload_clip(rig: LongGunRig, empty: bool) -> dict:
         marks += [(slap_release, 0, ""), (slap_wind, 0, ""), (seated, 0, "")]
     times = bake_times(L, RELOAD_BAKE_FPS, weapon_keys, [(k[0], 0, "") for k in mag_keys], slide_keys if empty else [], marks,
                        impact_marks(impacts))
-    ret_start = weapon_keys[-2][0]
     return lg_baked_clip(rig, L, times, weapon_at, left_at,
                          slide_at=(lambda t: track(slide_keys, t)) if empty else None, mag_at=mp_at,
-                         right_grip_at=lambda t: reload_grip_weight(
-                             t, raise_end, ret_start, L, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
+                         right_grip_at=lambda t: reload_right_grip_weight(
+                          t, raise_end, weapon_keys, L, (weapon_at(t)[1][2] - rest[5]) / (work[5] - rest[5])))
 
 
 # 與 gun/ReloadTimeline 的進度比例一致

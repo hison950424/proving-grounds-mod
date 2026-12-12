@@ -10,6 +10,7 @@ import com.provinggrounds.client.anim.BedrockGeoModel;
 import com.provinggrounds.client.anim.BedrockGeoRenderer;
 import com.provinggrounds.client.anim.BedrockKeyframeAnimator;
 import com.provinggrounds.client.anim.PoseContinuity;
+import com.provinggrounds.client.anim.TickProgressClock;
 import com.provinggrounds.client.anim.WeightSlew;
 import com.provinggrounds.client.anim.ProceduralBlendLayer;
 import com.provinggrounds.gun.AttachmentDefinition;
@@ -132,6 +133,9 @@ public final class ClientGunAnim {
     private static boolean reloadSlideReleaseJoltDone;
     private static float lastReloadProgress;
     private static float lastCycleProgress;
+    /** 換彈／拉機柄進度逐渲染幀前進（不直接吃整數剩餘 tick）。 */
+    private static final TickProgressClock RELOAD_CLOCK = new TickProgressClock();
+    private static final TickProgressClock CYCLE_CLOCK = new TickProgressClock();
     private static final PoseContinuity POSE_CONTINUITY = new PoseContinuity();
     /** 第一人稱重量感：最終輸出的最大移動／角速度與起步加速（不含開火後座、腰射脈衝、空中慣性）。 */
     private static final WeightSlew WEIGHT_SLEW = new WeightSlew();
@@ -266,6 +270,8 @@ public final class ClientGunAnim {
         com.provinggrounds.client.anim.AdsLockPunch.LOCAL.reset();
         lastReloadProgress = 0.0f;
         lastCycleProgress = 0.0f;
+        RELOAD_CLOCK.reset();
+        CYCLE_CLOCK.reset();
         long now = System.currentTimeMillis();
         drawStartMs = now == drawStartMs ? now + 1L : now;
         offAnchorInitialized = false;
@@ -364,7 +370,7 @@ public final class ClientGunAnim {
             int rem = GunDataHelper.getReloadRemainingTicks(stack);
             int total = Math.max(1, GunDataHelper.getReloadTotalTicks(stack));
             reloadP = ReloadTimeline.monotonicProgress(lastReloadProgress,
-                Mth.clamp((total - rem + event.getPartialTick()) / (float) total, 0.0f, 1.0f));
+                RELOAD_CLOCK.update(rem, total, (float) dt));
             boolean unloading = GunDataHelper.isUnloading(stack);
             // 退彈時 emptyReload 欄位代表「要拉滑套」，換彈專用的事件不觸發
             emptyReload = !unloading && GunDataHelper.isEmptyReload(stack);
@@ -415,6 +421,7 @@ public final class ClientGunAnim {
             reloadMagSeatJoltDone = false;
             reloadSlideReleaseJoltDone = false;
             lastReloadProgress = 0.0f;
+            RELOAD_CLOCK.reset();
         }
 
         float cycleP = 0.0f;
@@ -422,7 +429,9 @@ public final class ClientGunAnim {
             int rem = GunDataHelper.getCycleRemainingTicks(stack);
             int total = Math.max(1, GunDataHelper.getCycleTotalTicks(stack));
             cycleP = ReloadTimeline.monotonicProgress(lastCycleProgress,
-                Mth.clamp((total - rem + event.getPartialTick()) / (float) total, 0.0f, 1.0f));
+                CYCLE_CLOCK.update(rem, total, (float) dt));
+        } else {
+            CYCLE_CLOCK.reset();
         }
         lastCycleProgress = cycleP;
 

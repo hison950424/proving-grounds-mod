@@ -202,7 +202,10 @@ public final class ClientForgeEvents {
             float useP = 0.0f;
             if (mc.player.isUsingItem() && mc.player.getUsedItemHand() == event.getHand()) {
                 int held = Math.max(0, stack.getUseDuration(mc.player) - mc.player.getUseItemRemainingTicks());
-                useP = com.provinggrounds.item.PgThrowableItem.computeFuseHudState(stack, held).progress();
+                // 蓄力進度以 partialTick 在本 tick 與下一 tick 之間內插，手的動作不會一格一格跳
+                useP = net.minecraft.util.Mth.lerp(event.getPartialTick(),
+                    com.provinggrounds.item.PgThrowableItem.computeFuseHudState(stack, held).progress(),
+                    com.provinggrounds.item.PgThrowableItem.computeFuseHudState(stack, held + 1).progress());
             }
             ClientGunAnim.renderHeldItemWithGoldenArmRule(event, mc.player, stack, ClientGunAnim.HeldItemCategory.THROWABLE, useP);
             return;
