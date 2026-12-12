@@ -253,7 +253,8 @@ public final class GunDefinitionRegistry {
             boolOr(o, "uses_slide_lock", def.usesSlideLock()),
             boolOr(o, "requires_bolt_cycle", def.requiresBoltCycle()),
             WeaponHandling.clampWeight((float) numOr(o, "weight_factor", def.weightFactor())),
-            o.has("high_recoil_viewmodel_pitch")
+            // recoil_class 優先；舊欄位 high_recoil_viewmodel_pitch 只在沒寫 recoil_class 時生效
+            !o.has("recoil_class") && o.has("high_recoil_viewmodel_pitch")
                 ? (boolOr(o, "high_recoil_viewmodel_pitch", false) ? RecoilClass.HEAVY : RecoilClass.STANDARD)
                 : RecoilClass.parse(strOr(o, "recoil_class", null), def.recoilClass()),
             (float) Math.max(0.0, Math.min(6.0, numOr(o, "hip_kick_pitch_deg", def.hipKickPitchDeg()))),

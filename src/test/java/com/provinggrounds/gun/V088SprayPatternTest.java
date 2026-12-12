@@ -29,9 +29,9 @@ class V088SprayPatternTest {
 
     @Test
     void weaponJsonParametersMatchSpec() throws IOException {
-        assertEquals(new SprayPattern.Profile(6.5f, 1.15f, 3.8f, 240, 460, 18.0f, 340, 5),
+        assertEquals(new SprayPattern.Profile(6.5f, 0.8f, 2.75f, 240, 460, 13.0f, 340, 5),
             load("m416").ballisticsProfile().spray());
-        assertEquals(new SprayPattern.Profile(3.2f, 0.95f, 1.6f, 200, 380, 14.0f, 220, 3),
+        assertEquals(new SprayPattern.Profile(3.2f, 0.65f, 1.15f, 200, 380, 10.0f, 220, 3),
             load("glock_17").ballisticsProfile().spray());
     }
 
@@ -63,7 +63,7 @@ class V088SprayPatternTest {
         float[][] r = spray(m416, 40, 2, null);
         assertEquals(0f, r[0][0], 1e-6f);
         assertEquals(0f, r[0][1], 1e-6f);
-        assertEquals(1.15f, r[1][0], 1e-5f);
+        assertEquals(0.8f, r[1][0], 1e-5f);
         for (int i = 1; i < r.length; i++) assertTrue(r[i][0] >= r[i - 1][0] - 1e-6f, "垂直只上不下");
         assertEquals(6.5f, r[r.length - 1][0], 1e-5f, "封頂");
     }
@@ -75,14 +75,14 @@ class V088SprayPatternTest {
         int holdsLeft = 0, holdsRight = 0, flips = 0;
         float prevDir = 0f;
         for (int i = 1; i < r.length; i++) {
-            assertTrue(Math.abs(r[i][1]) <= 3.8f + 1e-5f, "不超過定點");
-            if (Math.abs(r[i][1] - 3.8f) < 1e-5f && Math.abs(r[i - 1][1] - 3.8f) < 1e-5f) holdsRight++;
-            if (Math.abs(r[i][1] + 3.8f) < 1e-5f && Math.abs(r[i - 1][1] + 3.8f) < 1e-5f) holdsLeft++;
+            assertTrue(Math.abs(r[i][1]) <= 2.75f + 1e-5f, "不超過定點");
+            if (Math.abs(r[i][1] - 2.75f) < 1e-5f && Math.abs(r[i - 1][1] - 2.75f) < 1e-5f) holdsRight++;
+            if (Math.abs(r[i][1] + 2.75f) < 1e-5f && Math.abs(r[i - 1][1] + 2.75f) < 1e-5f) holdsLeft++;
             float d = Math.signum(r[i][1] - r[i - 1][1]);
             if (d != 0f && prevDir != 0f && d != prevDir) flips++;
             if (d != 0f) prevDir = d;
-            // 每發最多橫移 18°/s × 射速間隔
-            assertTrue(Math.abs(r[i][1] - r[i - 1][1]) <= 18.0f * m416.fireIntervalMs() / 1000.0 + 1e-4);
+            // 每發最多橫移 13°/s × 射速間隔
+            assertTrue(Math.abs(r[i][1] - r[i - 1][1]) <= 13.0f * m416.fireIntervalMs() / 1000.0 + 1e-4);
         }
         assertTrue(holdsLeft > 0 && holdsRight > 0, "左右兩個定點都有鉗制停留");
         assertTrue(flips >= 3, "不定時換向");

@@ -302,12 +302,19 @@ public final class ProceduralBlendLayer {
     public static Map<String, BedrockKeyframeAnimator.BonePose> applyReturnJolt(
             Map<String, BedrockKeyframeAnimator.BonePose> poses, float sec, boolean locked, float ads, float adsPitchKeep,
             Vector3f pivotPx) {
+        return applyReturnJolt(poses, sec, locked, ads, adsPitchKeep, pivotPx, 1.0f);
+    }
+
+    /** 同上；pitchScale＝口徑視覺等級×配件後座倍率，只縮下點角度，沿槍軸的前頓保留。 */
+    public static Map<String, BedrockKeyframeAnimator.BonePose> applyReturnJolt(
+            Map<String, BedrockKeyframeAnimator.BonePose> poses, float sec, boolean locked, float ads, float adsPitchKeep,
+            Vector3f pivotPx, float pitchScale) {
         if (locked) return poses;
         float w = returnJoltWeight(sec);
         if (Math.abs(w) < 1e-4f) return poses;
         float adsT = Mth.clamp((ads - 0.2f) / 0.4f, 0.0f, 1.0f);
         float z = -RETURN_JOLT_FORWARD_PX * w * Mth.lerp(adsT, 1.0f, 0.5f);
-        float pitch = RETURN_JOLT_PITCH_DEG * w * recoilAdsPitchScale(ads, adsPitchKeep);
+        float pitch = RETURN_JOLT_PITCH_DEG * w * recoilAdsPitchScale(ads, adsPitchKeep) * pitchScale;
         return applyWeaponOffsetAbout(poses, new Vector3f(0f, 0f, z), new Vector3f(pitch, 0f, 0f), pivotPx);
     }
 

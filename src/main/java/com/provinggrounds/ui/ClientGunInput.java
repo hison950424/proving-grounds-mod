@@ -166,6 +166,15 @@ public final class ClientGunInput {
         if (GunDataHelper.getAmmoCount(player.getMainHandItem()) > 0) playOwnGunshot(player.getMainHandItem(), def);
     }
 
+    /** 第一人稱上跳／晃動倍率＝口徑視覺等級 × 配件與姿勢的最終後座倍率。 */
+    static float visualRecoilScale(Player player, ItemStack held, WeaponDefinition def) {
+        WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
+        if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
+        float posture = WeaponHandling.recoilPostureScale(ClientProneData.isProne(player.getUUID()), player.isCrouching());
+        return WeaponHandling.finalRecoilScale(stats.recoilMultiplier(), posture)
+            * def.animationProfile().recoilClass().visualShakeScale;
+    }
+
     /** 腰射每發槍口左右擺峰值相對上跳的比例。 */
     public static final float HIP_YAW_KICK_RATIO = 0.6f;
 
@@ -180,14 +189,18 @@ public final class ClientGunInput {
             WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
             if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
             float posture = WeaponHandling.recoilPostureScale(ClientProneData.isProne(player.getUUID()), player.isCrouching());
-            ADS_RECOIL.onShot(System.currentTimeMillis(), (float) stats.recoilPitch() * posture,
-                def.ballisticsProfile().spray(), posture, def.fireIntervalMs());
+            // 配件×姿勢（下限 35%）同時作用在垂直、水平與第一人稱動畫
+            float recoil = WeaponHandling.finalRecoilScale(stats.recoilMultiplier(), posture);
+            float visual = recoil * def.animationProfile().recoilClass().visualShakeScale;
+            ADS_RECOIL.onShot(System.currentTimeMillis(), (float) def.recoilPitch() * recoil,
+                def.ballisticsProfile().spray(), recoil, def.fireIntervalMs());
             // 腰射槍口前端左右擺：方向＝目前後座飄移方向、幅度隨蓄力（未滿 10%），決定性、無隨機
             float yawKick = ads ? 0.0f
-                : def.animationProfile().hipKickPitchDeg() * HIP_YAW_KICK_RATIO * ADS_RECOIL.yawKickDirection();
+                : def.animationProfile().hipKickPitchDeg() * visual * HIP_YAW_KICK_RATIO * ADS_RECOIL.yawKickDirection();
             // 全武器通用槍身後座：臨界阻尼彈簧衝量（繞後方支點，無隨機顫抖；開鏡上揚由 RecoilClass 壓制、左右歸零）
             com.provinggrounds.client.anim.ViewmodelRecoilSpring.LOCAL.onShot(
-                def.animationProfile().hipKickPitchDeg(), def.animationProfile().kickBackPx(), yawKick, def.fireIntervalMs());
+                def.animationProfile().hipKickPitchDeg() * visual, def.animationProfile().kickBackPx() * recoil,
+                yawKick, def.fireIntervalMs());
         }
         return pkt;
     }
@@ -327,7 +340,7 @@ public final class ClientGunInput {
         WeaponDefinition.EffectiveStats stats = GunDataHelper.getEffectiveStats(held);
         if (stats == null) stats = def.computeEffectiveStats(java.util.List.of());
         ClientGunHudAndAds.onShotFired(stats.recoilPitch());
-        float roll = (RNG.nextFloat() * 2.0f - 1.0f) * 0.42f;
+        float roll = (RNG.nextFloat() * 2.0f - 1.0f) * 0.42f * visualRecoilScale(player, held, def);
         // 鏡頭震動只留橫滾（繞畫面中心轉，不移動準心）：俯仰／偏擺的震動會讓畫面與子彈方向錯開
         triggerCameraMicroShake(0.0f, 0.0f, isAds ? roll * 0.5f : roll);
         ClientGunEffectsRenderer.onLocalMuzzleTrigger(player, def, stats.soundRangeMultiplier() < 0.62);

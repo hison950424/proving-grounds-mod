@@ -17,8 +17,8 @@
   "gravity": 0.032,
   "hip_spread": 1.85,
   "ads_spread": 0.25,
-  "recoil_pitch": 0.9,
-  "recoil_yaw": 0.32,
+  "recoil_pitch": 0.65,
+  "recoil_yaw": 0.23,
   "sockets": {
     "muzzle_pos": [
       0.0,
@@ -107,7 +107,7 @@
     "uses_slide_lock": true,
     "requires_bolt_cycle": false,
     "weight_factor": 1.0,
-    "high_recoil_viewmodel_pitch": false,
+    "recoil_class": "standard",
     "hip_kick_pitch_deg": 1.25,
     "kick_back_px": 0.62
   },
@@ -128,13 +128,13 @@
     "ads_climb_cap_deg": 6.0,
     "spray": {
       "max_vertical_pitch": 3.2,
-      "pitch_per_shot": 0.95,
-      "max_horizontal_yaw": 1.6,
+      "pitch_per_shot": 0.65,
+      "max_horizontal_yaw": 1.15,
       "sway_switch_window_ms": [
         200,
         380
       ],
-      "horizontal_drift_speed": 14.0,
+      "horizontal_drift_speed": 10.0,
       "recovery_time_ms": 220,
       "buildup_shots": 3
     }

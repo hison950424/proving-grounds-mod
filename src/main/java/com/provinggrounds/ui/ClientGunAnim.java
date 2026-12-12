@@ -1265,7 +1265,9 @@ public final class ClientGunAnim {
         // 2026-12 張力升級：滑套／槍機復進撞回閉鎖時整把槍往前一頓（只給畫面，彈道用 still）
         if (!previewing && !reloading && PgWeaponRuntime.clientLastShootTimeMs() > 0L) {
             visualPoses = ProceduralBlendLayer.applyReturnJolt(visualPoses, fireSec,
-                GunDataHelper.getAmmoCount(stack) <= 0, ads, anim.recoilClass().adsViewmodelPitchKeep, recoilPivotPx);
+                GunDataHelper.getAmmoCount(stack) <= 0, ads, anim.recoilClass().adsViewmodelPitchKeep, recoilPivotPx,
+                pivotDef != null ? ClientGunInput.visualRecoilScale(player, stack, pivotDef)
+                    : anim.recoilClass().visualShakeScale);
         }
         // 開鏡舉槍鎖定頓點：開鏡進度衝到位那一刻沿槍軸往肩膀一頂再沉穩收回（純 Z 軸＝光軸方向，鏡框與準心不偏）
         if (previewing || reloading || ads < com.provinggrounds.client.anim.AdsLockPunch.REARM_BELOW) {

@@ -4,34 +4,41 @@ import java.util.Locale;
 
 /**
  * 檔案: RecoilClass.java
- * 目的: 武器後座分級標籤（weapon JSON animation_profile.recoil_class）。只影響開鏡時第一人稱槍身模型的
- *   垂直上揚旋轉（Viewmodel Pitch Kick）與上抬位移保留比例；玩家視角後座（AdsRecoil）與彈道不受影響。
- *   - STANDARD：常規全自動步槍／衝鋒槍／手槍（M416、Glock 17）。開鏡只保留沿槍軸往玩家方向的 Z 軸抵肩後座，
- *     上揚、上抬與橫滾壓到 12%（≤ 15% 微震），鏡框與準心視野不被槍模遮擋。
- *   - HEAVY：單發／大口徑／高後座（栓動狙擊、連狙 DMR、重口徑）。開鏡保留 100% 槍口上跳回饋。
- * 未填時依類別：SR、DMR 為 HEAVY，其餘 STANDARD。
+ * 目的: 口徑／重型後座視覺等級（weapon JSON animation_profile.recoil_class）。只管第一人稱畫面；
+ *   玩家視角後座（AdsRecoil）的數值在各武器 JSON 的 recoil_pitch／spray，彈道不受影響。
+ *   - STANDARD（"standard"）：標準口徑步槍／衝鋒槍／手槍（M416 5.56、Glock 17 9mm）。腰射與開鏡的槍口上跳、
+ *     左右擺、橫滾與前頓下點只剩 60%（護眼緊實），前後軸向抵肩與槍機復進前頓完整保留；
+ *     開鏡時上揚再壓到 12%，鏡框與準心視野不被槍模遮擋。
+ *   - HEAVY（"high_caliber"／"heavy"）：大口徑／高後座（7.62 戰鬥步槍、狙擊、DMR、霰彈）。
+ *     上跳與晃動 100%，開鏡也保留 100% 槍口上跳回饋。
+ * 未填時依類別：SR、DMR、SG 為 HEAVY，其餘 STANDARD；7.62 戰鬥步槍（類別 AR）要在 JSON 明寫 high_caliber。
  */
 public enum RecoilClass {
-    STANDARD(0.12f),
-    HEAVY(1.0f);
+    STANDARD(0.12f, 0.60f),
+    HEAVY(1.0f, 1.0f);
 
     /** 開鏡到位時槍身垂直上揚（含上抬位移與橫滾）保留比例。 */
     public final float adsViewmodelPitchKeep;
 
-    RecoilClass(float adsViewmodelPitchKeep) {
+    /** 第一人稱槍口上跳／左右擺／橫滾／前頓下點的幅度倍率（腰射與開鏡相同；前後軸向位移不乘）。 */
+    public final float visualShakeScale;
+
+    RecoilClass(float adsViewmodelPitchKeep, float visualShakeScale) {
         this.adsViewmodelPitchKeep = adsViewmodelPitchKeep;
+        this.visualShakeScale = visualShakeScale;
     }
 
     public static RecoilClass defaultFor(WeaponCategory category) {
-        return category == WeaponCategory.SR || category == WeaponCategory.DMR ? HEAVY : STANDARD;
+        return category == WeaponCategory.SR || category == WeaponCategory.DMR || category == WeaponCategory.SG
+            ? HEAVY : STANDARD;
     }
 
-    /** JSON 字串（standard／heavy，大小寫不拘）；無法辨識回傳 fallback。 */
+    /** JSON 字串（standard／high_caliber／heavy，大小寫不拘）；無法辨識回傳 fallback。 */
     public static RecoilClass parse(String raw, RecoilClass fallback) {
         if (raw == null) return fallback;
         return switch (raw.trim().toLowerCase(Locale.ROOT)) {
             case "standard", "normal", "auto" -> STANDARD;
-            case "heavy", "high", "high_recoil", "single_shot", "large_caliber" -> HEAVY;
+            case "heavy", "high_caliber", "high", "high_recoil", "single_shot", "large_caliber" -> HEAVY;
             default -> fallback;
         };
     }

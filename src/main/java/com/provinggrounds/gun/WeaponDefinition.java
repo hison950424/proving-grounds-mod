@@ -651,6 +651,8 @@ public record WeaponDefinition(
                 default -> 0.847;
             };
         }
+        spreadMult = Math.max(WeaponHandling.MIN_SPREAD_SCALE, spreadMult);
+        recoilMult = Math.max(WeaponHandling.MIN_RECOIL_SCALE, recoilMult);
         double clampedSpeed = Math.max(-0.50, Math.min(0.65, speedBonus));
         int effAdsTicks = Math.max(1, (int) Math.round(adsTicks * (1.0 - clampedSpeed)));
         return new EffectiveStats(

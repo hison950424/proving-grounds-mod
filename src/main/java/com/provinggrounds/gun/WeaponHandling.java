@@ -111,6 +111,16 @@ public final class WeaponHandling {
         return x * x * x * (x * (x * 6.0f - 15.0f) + 10.0f);
     }
 
+    /** 配件與姿勢疊加後的後座力下限（相對裸槍站立）。 */
+    public static final double MIN_RECOIL_SCALE = 0.35;
+    /** 配件與姿勢疊加後的散射半徑下限（相對裸槍站立）。 */
+    public static final double MIN_SPREAD_SCALE = 0.30;
+
+    /** 最終後座倍率＝配件倍率 × 姿勢倍率，不低於 {@link #MIN_RECOIL_SCALE}。 */
+    public static float finalRecoilScale(double attachmentMultiplier, float postureScale) {
+        return (float) Math.max(MIN_RECOIL_SCALE, attachmentMultiplier * postureScale);
+    }
+
     /** 趴下／蹲下對後座的倍率（腰射偏移上限與開鏡上抬共用）。 */
     public static float recoilPostureScale(boolean prone, boolean crouching) {
         return prone ? 0.65f : (crouching ? 0.80f : 1.0f);

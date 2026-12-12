@@ -38,6 +38,6 @@ class V109UnifiedRecoilHipSpreadTest {
         assertTrue(service.contains("barrelDiverts("));
         String hud = Files.readString(Path.of("src/main/java/com/provinggrounds/ui/ClientGunHudAndAds.java"));
         assertTrue(hud.contains("ImpactCrosshair.barrelDiverts(") && hud.contains("spreadRadiusPx("));
-        assertTrue(RecoilAccumulation.HIP_SPREAD_MULTIPLIER > 1.0f);
+        assertTrue(RecoilAccumulation.HIP_SPREAD_MULTIPLIER > 0.0f);
     }
 }

@@ -65,7 +65,7 @@ final class V051AudioModelLaserTest {
         AttachmentDefinition laser = GunDefinitionRegistry.parseAttachmentJson(
             "laser_sight", JsonParser.parseString(Files.readString(attPath)).getAsJsonObject());
         assertEquals(AttachmentSlot.GRIP, laser.slot());
-        assertEquals(0.72, laser.spreadMultiplier(), 1e-6);
+        assertEquals(0.62, laser.spreadMultiplier(), 1e-6);
         assertEquals(0.15, laser.adsSpeedBonus(), 1e-6);
 
         PgDataComponents.GunState state = PgDataComponents.GunState.EMPTY

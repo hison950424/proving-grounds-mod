@@ -147,10 +147,12 @@ public final class PgBulletBallistics {
         double spread = ads ? stats.adsSpread() : stats.hipSpread();
         if (prone) spread *= 0.65;
         else if (crouching) spread *= (!ads ? def.ballisticsProfile().cantedSpreadMultiplier() : 0.80);
-        if (sprinting) spread *= (laserActive ? 1.45 * 0.85 : 1.45);
-        if (airborne) spread *= 1.85;
-        if (sliding) spread *= 1.25;
-        return Math.max(0.01, spread);
+        if (sprinting) spread *= (laserActive ? 1.35 * 0.85 : 1.35);
+        if (airborne) spread *= 1.65;
+        if (sliding) spread *= 1.20;
+        // 配件＋姿勢再怎麼疊，都不低於裸槍站立散射的 30%
+        double floor = (ads ? def.adsSpread() : def.hipSpread()) * WeaponHandling.MIN_SPREAD_SCALE;
+        return Math.max(0.01, Math.max(floor, spread));
     }
 
     /** 在目標方向周圍按圓錐散布角隨機偏移出彈道單位向量。 */

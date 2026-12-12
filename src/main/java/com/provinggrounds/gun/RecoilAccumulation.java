@@ -17,8 +17,8 @@ public final class RecoilAccumulation {
 
     private static final long MS_PER_TICK = 50L;
 
-    /** 腰射隨機散射半徑倍率（全武器共用）：彈道軌跡與開鏡相同，腰射只是散得更開。 */
-    public static final float HIP_SPREAD_MULTIPLIER = 1.35f;
+    /** 腰射隨機散射半徑倍率（全武器共用）：彈道軌跡與開鏡相同，腰射只是散得更開（2026-12 由 1.35 收斂三分之一）。 */
+    public static final float HIP_SPREAD_MULTIPLIER = 0.90f;
 
     private RecoilAccumulation() {}
 

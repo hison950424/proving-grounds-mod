@@ -86,8 +86,8 @@ public final class PgWeaponFireService {
             spreadDeg = RecoilAccumulation.hipSpreadDeg(def, statsOf(held, def), spreadDeg,
                 RecoilAccumulation.current(held, def, tick));
         }
-        float perShotScale = (float) statsOf(held, def).recoilMultiplier()
-            * WeaponHandling.recoilPostureScale(ProneManager.isProne(shooter.getUUID()), shooter.isCrouching());
+        float perShotScale = WeaponHandling.finalRecoilScale(statsOf(held, def).recoilMultiplier(),
+            WeaponHandling.recoilPostureScale(ProneManager.isProne(shooter.getUUID()), shooter.isCrouching()));
         executeShot(shooter.level(), shooter, held, def, origin, line.dir(), ads, spreadDeg);
         RecoilAccumulation.addShot(held, def, tick, perShotScale);
     }
