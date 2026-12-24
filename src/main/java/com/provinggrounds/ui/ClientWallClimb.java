@@ -167,12 +167,13 @@ public final class ClientWallClimb {
                         haltInput(in);
                         return;
                     }
+                    // 蹬牆次數用完：往前按時若構得到牆緣就改為窺探，不要沒反應
+                    if (activeKind == WallClimb.KIND_SLIDE && forwardDown && tryPeekFromSlide(p, nowMask)) {
+                        haltInput(in);
+                        return;
+                    }
                 } else if (activeKind == WallClimb.KIND_SLIDE) {
-                    WallClimb.ClimbTarget peek = WallClimb.findPeekTargetFromSlide(p);
-                    if (peek != null) {
-                        WallClimb.startClientLocal(p, peek);
-                        WALL_INPUT_GATE.step(true, peek.kind(), nowMask);
-                        PGNetwork.sendToServer(WallClimbPacket.slideConvert(peek.wallPos(), p.getYRot()));
+                    if (tryPeekFromSlide(p, nowMask)) {
                         haltInput(in);
                         return;
                     } else if (WallClimb.dropClientLocal(p)) {
@@ -221,6 +222,16 @@ public final class ClientWallClimb {
         } else {
             PGNetwork.sendToServer(new WallClimbPacket(target.wallPos(), p.getYRot(), WallClimbPacket.ACTION_START));
         }
+    }
+
+    /** 滑行中構得到牆緣就轉成窺探。 */
+    private static boolean tryPeekFromSlide(LocalPlayer p, int nowMask) {
+        WallClimb.ClimbTarget peek = WallClimb.findPeekTargetFromSlide(p);
+        if (peek == null) return false;
+        WallClimb.startClientLocal(p, peek);
+        WALL_INPUT_GATE.step(true, peek.kind(), nowMask);
+        PGNetwork.sendToServer(WallClimbPacket.slideConvert(peek.wallPos(), p.getYRot()));
+        return true;
     }
 
     /** AT-04：依當前 LookYaw 與方向鍵輸入觸發蹬牆跳（雙端同步、不設自由落體鎖）。 */

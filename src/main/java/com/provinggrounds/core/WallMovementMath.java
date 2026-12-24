@@ -408,6 +408,21 @@ public final class WallMovementMath {
         return ledgeTopY - takeoffGroundY <= MAX_LEDGE_HEIGHT + 1.0e-4;
     }
 
+    /** 牆緣高度起算點：往上蹬過牆後改用最後一次蹬牆的高度；已掉到比那裡更低就用目前高度。不會低於起跳地面。 */
+    public static double climbReferenceY(double groundY, double wallNodeY, double feetY) {
+        return Double.isNaN(wallNodeY) ? groundY : Math.max(groundY, Math.min(wallNodeY, feetY));
+    }
+
+    /**
+     * 牆緣對應的牆高；不能抓回傳 NaN（離起算點太高由 {@link #isWithinClimbReach} 另外擋）。
+     * @param midWall 人已經靠蹬牆或滑行掛在高牆半空：牆緣離腳底再近也算高牆，一律先窺探
+     */
+    public static double resolveLedgeWallHeight(double exposedHeight, double relativeHeight, double minHeight, boolean midWall) {
+        if (exposedHeight >= minHeight && exposedHeight <= MAX_LEDGE_HEIGHT) return exposedHeight;
+        if (midWall) return MAX_LEDGE_HEIGHT;
+        return relativeHeight >= minHeight && relativeHeight <= MAX_LEDGE_HEIGHT ? relativeHeight : Double.NaN;
+    }
+
     /**
      * 翻越途中是否該「現在」就改成趴下／蹲下：目的地是低矮空間，且接下來 lookaheadTicks 內
      * 站立碰撞箱會撞到東西（blockedAt 以攀爬進度 0..1 回答）。先縮小碰撞箱再滑進去，不會被擠出來。
