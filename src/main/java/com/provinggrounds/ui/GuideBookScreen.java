@@ -23,7 +23,7 @@ import java.util.Locale;
  * 目的: 遊戲內「圖文教學＋道具圖鑑」互動介面。
  *   - 分頁 1（圖文教學）：5 大章節（大逃殺流程、團隊模式、戰術操作與快捷鍵、特殊道具機制、管理員工具），
  *     搭配真實物品圖示、按鍵徽章與戰術示意圖。
- *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、85 種特殊道具與 11 種管理工具，
+ *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、92 種特殊道具與 11 種管理工具，
  *     支援分類篩選、中英文關鍵字搜尋與右側詳情卡片（放大圖示、取得來源、效果說明、使用提示）。
  */
 public class GuideBookScreen extends Screen {
@@ -713,9 +713,9 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "85 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "92 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 85 種道具。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 92 種道具。",
                 "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷、靜電線圈、臭臭彈、龍息彈、緩速球 2 次，鉤索 3 次，炸彈包 2 顆，絆線 2 條；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
@@ -841,7 +841,7 @@ public class GuideBookScreen extends Screen {
             "只有 OP 或創造模式可以放置與破壞。",
             List.of("戰績展示", "大廳方塊")));
 
-        // 2. 85 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
+        // 2. 92 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
@@ -901,18 +901,20 @@ public class GuideBookScreen extends Screen {
                  RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE, GAS_GRENADE, ROOT_ORB, FIRE_DRILL,
                  THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE, BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE,
                  FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB, SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM,
-                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> Category.OFFENSE;
+                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE, AIMBOT -> Category.OFFENSE;
             case ADRENALINE, INVIS_CLOAK, SPRING_SHOES, ENEMY_SCANNER_BASIC, ENEMY_SCANNER, ENEMY_SCANNER_PLUS,
                  BLAST_SCANNER_BASIC, BLAST_SCANNER, BLAST_SCANNER_PLUS, WARP_PEARL, SILENT_BOOTS,
                  RADAR_PULSE, DECOY, RECALL, RECALL_PLUS, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET,
-                 ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL -> Category.MOBILITY;
+                 ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL,
+                 DRONE, XRAY -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT -> Category.DEFENSE;
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT,
+                 REFLECT_SHIELD, FAKE_FLARE -> Category.DEFENSE;
             default -> Category.CHAOS;
         };
     }
 
-    /** 批 14 攻擊、控場類的用法提示；其他道具回傳 null。 */
+    /** 批 14、15 的用法提示；其他道具回傳 null。 */
     private static String assaultTip(SpecialType t) {
         return switch (t) {
             case BOMB_PACK -> "丟到自己腳下再引爆，可以把自己彈上高處；丟在門口等人經過再引爆，能把他推下樓。1 分鐘沒引爆會消失，重丟不扣次數。";
@@ -929,6 +931,12 @@ public class GuideBookScreen extends Screen {
             case SNOW_STORM -> "所有人都看不遠，適合過空曠地、撤退或貼近狙擊手。";
             case QUICK_CEMENT -> "空地被打時往敵人方向的地上丟，馬上有掩體；蹲下就能完全遮住。";
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> "門框、走廊兩側各丟一個節點；敵人靠近到 1 格就看得到線，拉在轉角後面最不容易被發現。";
+            case DRONE -> "遙控時本體蹲著不能動，先躲好再放；用不完可以飛到敵人頭上再按一次特殊道具鍵引爆。";
+            case XRAY -> "站著不動的人看不到；衝進房子前先開，隔牆就知道裡面有沒有人在走。";
+            case FAKE_CORPSE -> "被追到轉角後再用；隱身的 5 秒內別開槍、別打藥，馬上換位置。";
+            case FAKE_SOUND -> "放好就離開，從另一側進攻；敵方 AI 也會被聲音騙過去。";
+            case REFLECT_SHIELD -> "只擋正面左右各 60 度，護盾期間要一直面對敵人，背後和側面還是會受傷。";
+            case AIMBOT -> "要開鏡才會鎖頭；隔著牆也會鎖過去，等對方露頭再開火。";
             default -> null;
         };
     }
@@ -950,7 +958,7 @@ public class GuideBookScreen extends Screen {
         if (t == SpecialType.FIRST_AID_SHOT) return "集「瞬扶隊友、倒地自救、即時補血」三合一，建議留到關鍵交火時機。";
         if (t == SpecialType.TOTEM || t == SpecialType.SHIELD_BUBBLE) return "開戰前或進房衝鋒前先開啟，可大幅提高對槍容錯率。";
         if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時按 Q 拿起、右鍵閃回。";
-        if (t == SpecialType.FLARE_GUN) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
+        if (t == SpecialType.FLARE_GUN || t == SpecialType.FAKE_FLARE) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
         if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
         return "放入物品欄上方的特殊物品欄後，按 Q 拿到手上，再按右鍵施放。";

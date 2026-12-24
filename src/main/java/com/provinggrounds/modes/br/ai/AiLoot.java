@@ -170,12 +170,22 @@ final class AiLoot {
             if (brain.nav.failed()) finish();
             return true;
         }
+        java.util.UUID trap = be instanceof CrateBlockEntity c ? c.isFake() ? c.fakeOwner() : null : ((TombstoneBlockEntity) be).fakeOwner();
+        if (trap != null && (trap.equals(self.getUUID()) || com.provinggrounds.core.TeamManager.get().isSameTeam(trap, self.getUUID()))) {
+            finish(); // 自己隊伍放的假箱、假墓碑：知道是假的，不去碰
+            return true;
+        }
         brain.lookAt(center(pos));
         brain.holdStill();
         if (!aimingAt(pos)) return true; // 準心還沒轉到箱子上
         if (open == null) {
             if (be instanceof CrateBlockEntity crate && crate.isFake()) { // 假箱：跟玩家一樣觸發陷阱
                 SpecialUse.triggerFakeCrate(self.serverLevel(), pos, self, crate.fakeOwner());
+                finish();
+                return true;
+            }
+            if (be instanceof TombstoneBlockEntity && trap != null) { // 敵人的假墓碑
+                com.provinggrounds.special.ReconSpecials.fakeCorpseOpened(self, pos, trap);
                 finish();
                 return true;
             }

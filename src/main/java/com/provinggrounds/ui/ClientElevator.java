@@ -34,7 +34,8 @@ public final class ClientElevator {
         boolean jumpPressed = jump && !jumpWas, sneakPressed = sneak && !sneakWas;
         jumpWas = jump;
         sneakWas = sneak;
-        if (p == null || mc.screen != null || p.isSpectator() || p.isPassenger()) return;
+        if (p == null || mc.screen != null || p.isSpectator() || p.isPassenger()
+            || com.provinggrounds.special.ActionLock.piloting(p)) return;
         if (!jumpPressed && !sneakPressed) return;
         if (!onElevator(p)) return;
         if (jumpPressed) PGNetwork.sendToServer(new ElevatorPacket(true));

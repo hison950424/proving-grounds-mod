@@ -85,6 +85,13 @@
     "provinggrounds:quick_cement",
     "provinggrounds:flash_tripwire",
     "provinggrounds:quake_tripwire",
-    "provinggrounds:root_tripwire"
+    "provinggrounds:root_tripwire",
+    "provinggrounds:drone",
+    "provinggrounds:xray",
+    "provinggrounds:fake_corpse",
+    "provinggrounds:fake_flare",
+    "provinggrounds:fake_sound",
+    "provinggrounds:reflect_shield",
+    "provinggrounds:aimbot"
   ]
 }

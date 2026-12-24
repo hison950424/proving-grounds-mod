@@ -31,6 +31,8 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     public static final int SIZE = 54;
 
     private String owner = "";
+    /** 死屍偽裝留下的假墓碑：使用者（null = 真墓碑）。 */
+    @Nullable private java.util.UUID fakeOwner;
     private final SimpleContainer items = new SimpleContainer(SIZE) {
         @Override
         public void setChanged() {
@@ -64,6 +66,14 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
         owner = name;
         setChanged();
     }
+
+    public void markFake(java.util.UUID by) {
+        fakeOwner = by;
+        setChanged();
+    }
+
+    @Nullable
+    public java.util.UUID fakeOwner() { return fakeOwner; }
 
     /** 放到指定的格子（墓碑建立時用）；那格已經有東西回傳 false。 */
     public boolean put(int index, ItemStack stack) {
@@ -109,6 +119,7 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.putString("owner", owner);
+        if (fakeOwner != null) tag.putUUID("fake_owner", fakeOwner);
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         for (int i = 0; i < SIZE; i++) list.set(i, items.getItem(i));
         ContainerHelper.saveAllItems(tag, list);
@@ -118,6 +129,7 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     public void load(CompoundTag tag) {
         super.load(tag);
         owner = tag.getString("owner");
+        fakeOwner = tag.hasUUID("fake_owner") ? tag.getUUID("fake_owner") : null;
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, list);
         for (int i = 0; i < SIZE; i++) items.setItem(i, list.get(i));

@@ -97,6 +97,7 @@ public final class ClientWallClimb {
         boolean jumpDown = noScreen && mc.options.keyJump.isDown();
         boolean jumpPressed = jumpDown && !jumpWas;
         jumpWas = jumpDown;
+        if (com.provinggrounds.special.ActionLock.piloting(p)) return; // 遙控無人機：空白鍵是上升，本體不抓牆
 
         boolean forwardDown = noScreen && mc.options.keyUp.isDown();
         boolean backDown = noScreen && mc.options.keyDown.isDown();

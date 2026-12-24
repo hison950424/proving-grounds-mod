@@ -15,7 +15,7 @@
 - 大逃殺：`modes/BattleRoyaleMode`、`modes/br/`（含排位 RankSystem）。模式分「娛樂」「競技」。
 - AI 敵人：`modes/br/ai/`（大廳名單 `AiRoster`、本體 `AiPlayer`＝假的 ServerPlayer、反透視感知 `AiSenses`、行為 `AiBrain`／`AiCombat`／`AiSupport`／`AiLoot`、自製尋路 `AiPathfinder`／`AiNavigator`、追擊戰術 `AiTactics`、搶制高點 `AiHighGround`、爆破脫困與救援 `AiBreach`、聽覺 `AISoundEventBus`／`AiHearing`（只給聲音種類與 ±1.5 格的大概位置）、拉扯換點 `AiKite`（門檻 `[battle_royale.ai] kite_hp_threshold_ratio`）、勸架與舔包警戒 `AiThirdParty`、落點 `AiLanding`、三層狀態機在 `AiBrain`（戰略 10 tick／戰術 5 tick／執行每 tick，新行為加進 `tactics` 或 `goals`）、黑板 `AIBlackboard`（鎖定時間、失敗目標黑名單）與小隊 `TeamBlackboard`（原 AiSquad，含交叉火力分工）、尋路排隊 `AiPathScheduler`、10 秒進度看門狗（定點行為要呼叫 `holdStill()`）、依站著人數切換 `SquadMode`（滿編／雙人／獨狼）、交戰熱區 `TeamDangerZoneMap`（`danger_zone_cooldown_seconds`，搜刮、尋路、高點、祭壇都要避開）、倒地報點與清點後才救援 `AiRescue`／`DownedAlertInfo`（附近 20 格無敵、攻擊方向被牆或煙遮住、2.5 秒沒中彈才可扶）、負面狀態 `AiStatus`（lrtactical blind／deafened、暈眩、毒火）、搜刮分兩階段（`LootBuildings` 只給建築與入口，箱子要 14 格內親眼看到，AI 不可掃描物資點座標找箱子）、煙幕彈調整 `compat/SmokeTweaks`＋`ui/ClientSmoke`（[battle_royale.smoke_grenade]：0.5 秒引爆、+3 秒、半徑 +2），AI 煙幕一律 `throwSmoke` 蹲下低拋到自己或倒地隊友身邊、可見目標直瞄不加提前量、彈道資料量自實際子彈（`TaczBot.ballistics`，伺服器 `GlobalBulletSpeedModifier=2`，不可用槍包原始彈速推算）、30 格以上瞄上胸＋點射、兩人以上有指揮官（`TeamBlackboard.leader`，只發布建議用的 `SquadIntent`，不可強制或打斷隊員動作；隊員自己跑戰略層）、落點加權隨機＋`GlobalSquadDropRegistry`（56 格互斥）、空投自第 1 階段結束起每階段抽一次、AI-2 回 20、撤退與掩體點一律過 `zoneSafe`（圈內縮 2 格）、打藥只被敵方實體直接傷害中斷、背包整理與自丟忽略 `AiBag`、數值 `AiTuning`、管理員監控 `AiDebug`＝道具 `ai_debug`／`/pg debug ai`；沒有難度分級、視野前方 180 度、開箱需 4.5 格內無遮擋且準心對準；觀戰附身按背包鍵唯讀看目標物品 `SpectateInvPacket`；復活牌發光只送同隊存活隊友）；槍與近戰走 `compat/TaczBot`、`compat/LrBot`。AI 程式不可直接讀敵人座標；AI 不寫入玩家永久數據。
 - 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
-- 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`、`Plan15Specials`（體型、DASH、鉤索）、`PlanGSpecials`（風場、跳板、穿牆術）、`AssaultSpecials`（攻擊控場 12 種：區域、炸彈包、火牆、阿拉花瓜 `BoomMelonEntity`、黑洞、聲波、水泥）、`Tripwires`（絆線連線、返還、觸發；節點與靜電線圈是 `MineEntity`，`SpecialType.isDevice` 可被打掉，規則 `TrapRules`）；體型倍率一律問 `SpecialHooks.scaleOf`；選目標用 `Targets`；區域外觀用 `ZoneFx`→`client/ClientZones`，不用伺服器粒子；次數 `SpecialType.maxUses`；操作為按 Q 拿起、右鍵施放（投擲類按住預備、放開丟出）：狀態 `SpecialPreviewManager`、規格 `SpecialPreviewSpec`（新道具自動套用；新的球要補 `throwSpeed`，碰到就停的列進 `stopsOnHit`，要顯示範圍就補 `profileOf`）、客戶端 `special/client/SpecialPreviewClient`，AI 直接呼叫 `SpecialUse.useNow`；炸彈包丟出後按 Q 直接引爆（`AssaultSpecials.bombOf`）；模式規則 `DomGear`。
+- 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`、`Plan15Specials`（體型、DASH、鉤索）、`PlanGSpecials`（風場、跳板、穿牆術）、`AssaultSpecials`（攻擊控場 12 種：區域、炸彈包、火牆、阿拉花瓜 `BoomMelonEntity`、黑洞、聲波、水泥）、`Tripwires`（絆線連線、返還、觸發；節點與靜電線圈是 `MineEntity`，`SpecialType.isDevice` 可被打掉，規則 `TrapRules`）、`ReconSpecials`（無人偵察機 `DroneInputPacket`、X 光、假聲、死屍偽裝、全反擊護盾、自動鎖頭；客戶端 `client/ClientRecon`；遙控中一律問 `ActionLock.piloting`；假墓碑＝`TombstoneBlockEntity.fakeOwner`）；體型倍率一律問 `SpecialHooks.scaleOf`；選目標用 `Targets`；區域外觀用 `ZoneFx`→`client/ClientZones`，不用伺服器粒子；次數 `SpecialType.maxUses`；操作為按 Q 拿起、右鍵施放（投擲類按住預備、放開丟出）：狀態 `SpecialPreviewManager`、規格 `SpecialPreviewSpec`（新道具自動套用；新的球要補 `throwSpeed`，碰到就停的列進 `stopsOnHit`，要顯示範圍就補 `profileOf`）、客戶端 `special/client/SpecialPreviewClient`，AI 直接呼叫 `SpecialUse.useNow`；炸彈包丟出後按 Q 直接引爆（`AssaultSpecials.bombOf`）；模式規則 `DomGear`。
 - 醫療品三階數值 `compat/LrMedical`（反射改 lrtactical）；團隊初始手槍 `ArenaClass.Kits.STARTER_PISTOL`、補品上限 4。
 - 敵人偵測器 `special/ScannerManager`（HUD 方位提示，不發光；被偵測者整隊只收文字警告、收不到任何方位）；地雷炸方塊 `core/BlockProtection.mineBlast`。
 - 伺服器數據介面 `ui/ServerStatsScreen`（各模式累計在 `data/PlayerDataManager`）。
@@ -39,12 +39,12 @@
 - 團隊場地重生點保護預覽：客戶端快取與尺寸 `client/ArenaCampPreview`、3D 框 `ui/ArenaWorldRenderer`、設定頁 `ui/AdminPanelScreen`、同步 `AdminPanelPacket.campSync`、指令 `/pg arena map preview`。
 - 大廳 `core/LobbyManager`；TACZ 只能在 `compat/` 以反射存取。
 
-特殊道具（85 種）：
-- 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷。
+特殊道具（92 種）：
+- 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷、無人偵察機、X 光透視眼鏡。
 - 機動：彈簧鞋、靜音靴、傳送珠、回溯點、回溯點加強版、隱形斗篷、強心劑、一雙溜冰鞋、送大家一雙溜冰鞋、無實體化、擬態、殘影分身、重新跳傘器、多人重新跳傘器、多人重新跳傘指定器、DASH、鉤索、升空風場、彈簧跳板、穿牆術、縮小化。
-- 防護：擊退盾、煙幕彈、不死圖騰、護盾泡泡、急救針、護甲修復包、強化護甲修復包、圈外庇護、臨時雪牆、巨大化。
-- 攻擊控場：致盲珠、擊退風暴彈、地雷、燃燒地雷、震爆地雷、毒氣彈、定身球、火焰鑽頭、雷神錘、雷神錘加強版、磁人手榴彈、炸彈包、龍息彈、阿拉花瓜、微型黑洞、冰凍彈、火牆、靜電線圈、震盪聲波彈、緩速球、臭臭彈、硫酸雨、這是我50年不洗頭為你積的一場雪、快乾水泥、閃光絆線、震盪絆線、定身絆線。
-- 干擾趣味：假的普通箱、假的中階箱、假的高階箱、信號槍、不可控的洗腦工具、賭徒釣竿、沒救的賭徒釣竿、欸你看、欸你們看、欸幹你手上有蟑螂、領域展開:刀戰、敵我不分、被害妄想症、123木頭人、走火詛咒、簡陋的空間交換器、空間交換器、顯示干擾器、過熱詛咒。
+- 防護：擊退盾、煙幕彈、不死圖騰、護盾泡泡、急救針、護甲修復包、強化護甲修復包、圈外庇護、臨時雪牆、巨大化、全反擊護盾、死屍偽裝。
+- 攻擊控場：致盲珠、擊退風暴彈、地雷、燃燒地雷、震爆地雷、毒氣彈、定身球、火焰鑽頭、雷神錘、雷神錘加強版、磁人手榴彈、炸彈包、龍息彈、阿拉花瓜、微型黑洞、冰凍彈、火牆、靜電線圈、震盪聲波彈、緩速球、臭臭彈、硫酸雨、這是我50年不洗頭為你積的一場雪、快乾水泥、閃光絆線、震盪絆線、定身絆線、這不是外掛?。
+- 干擾趣味：假的普通箱、假的中階箱、假的高階箱、信號槍、不可控的洗腦工具、賭徒釣竿、沒救的賭徒釣竿、欸你看、欸你們看、欸幹你手上有蟑螂、領域展開:刀戰、敵我不分、被害妄想症、123木頭人、走火詛咒、簡陋的空間交換器、空間交換器、顯示干擾器、過熱詛咒、假聲產生器、假的信號槍（名稱與說明跟真的完全相同，落地是假箱）。
 
 ## 4. 開發與省額度規範（強制）
 - 全程用繁體中文回覆與寫註解。

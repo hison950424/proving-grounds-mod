@@ -43,6 +43,9 @@ public class AiPlayer extends ServerPlayer {
     /** 聽到敵人的聲音（AISoundEventBus）。 */
     void hear(AISoundEventBus.Kind kind, Vec3 pos) { brain.hearing.add(kind, pos); }
 
+    /** X 光透視眼鏡：隔牆看到移動中的敵人在哪。 */
+    public void xrayClue(java.util.UUID id, Vec3 pos) { brain.senses.report(id, pos, server.getTickCount()); }
+
     boolean geared() { return brain.highGround.geared(); }
 
     /** 裝備與血量評分（選指揮官、分派舔包）。 */

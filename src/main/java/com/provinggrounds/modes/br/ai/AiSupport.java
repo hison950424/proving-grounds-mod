@@ -579,7 +579,7 @@ final class AiSupport {
 
     private static final Set<SpecialType> SCANNERS = Set.of(SpecialType.ENEMY_SCANNER_BASIC, SpecialType.ENEMY_SCANNER,
         SpecialType.ENEMY_SCANNER_PLUS, SpecialType.BLAST_SCANNER_BASIC, SpecialType.BLAST_SCANNER, SpecialType.BLAST_SCANNER_PLUS,
-        SpecialType.RADAR_PULSE);
+        SpecialType.RADAR_PULSE, SpecialType.DRONE, SpecialType.XRAY);
 
     /** AI 會用的特殊道具（不會用的不撿，免得佔住唯一的特殊道具欄）。 */
     static boolean canUse(@Nullable SpecialType type) {
@@ -591,7 +591,8 @@ final class AiSupport {
                  FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN,
                  DASH, GRAPPLE_HOOK, GIANT_FORM, SHRINK_FORM, UPDRAFT, SPRING_PAD,
                  BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE, FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB,
-                 SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM, QUICK_CEMENT, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> true;
+                 SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM, QUICK_CEMENT, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE,
+                 AIMBOT, REFLECT_SHIELD, FAKE_CORPSE, FAKE_SOUND, FAKE_FLARE -> true;
             default -> false;
         };
     }
@@ -610,6 +611,8 @@ final class AiSupport {
             }
         }
         if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);
+        if (noIntel && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.FAKE_FLARE), null);
+        if (healing) useSpecial(Set.of(SpecialType.FAKE_SOUND), null); // 打藥時用假聲把敵人引開
         if (noIntel && !healing) planTripwire();
         if ((brain.now + self.getId()) % 100 == 0) share();
     }
@@ -747,12 +750,16 @@ final class AiSupport {
 
     void combatSpecials(AiSenses.Contact c, double dist) {
         Vec3 at = c.predicted(brain.now);
-        if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM), null)) return;
+        if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.REFLECT_SHIELD), null)) return;
+        if (self.getHealth() < 50 && useSpecial(Set.of(SpecialType.FAKE_CORPSE), null)) { // 快撐不住：裝死脫身，隱身期間先不開槍
+            brain.combat.holdFire(80);
+            return;
+        }
         if (self.getHealth() < self.getMaxHealth() * 0.45f && self.onGround()
             && useSpecial(Set.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD), self.position())) return; // 殘血：丟在腳下脫身
         if (assaultSpecials(c, dist, at)) return;
         if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
-        if (dist < 45 && useSpecial(Set.of(SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM), null)) return;
+        if (dist < 45 && useSpecial(Set.of(SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM, SpecialType.AIMBOT), null)) return;
         if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), at)) return;
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,

@@ -421,6 +421,41 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:drone",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fake_flare",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fake_corpse",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:xray",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:reflect_shield",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fake_sound",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:aimbot",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:giant_form",
           "weight": 3
         },

@@ -338,7 +338,7 @@ public final class SpecialPreviewClient {
             return new Aim(new Vec3(feet.x, Math.min(feet.y, land.y), feet.z), end, true);
         }
         if (type.isMine()) return new Aim(feet, null, p.onGround());
-        if (type == SpecialType.SMOKE_BURST) return new Aim(feet, null, true);
+        if (type == SpecialType.SMOKE_BURST || type == SpecialType.FAKE_SOUND) return new Aim(feet, null, true);
         if (type.isFakeCrate()) {
             BlockPos pos = SpecialUse.fakeCratePos(p);
             return new Aim(Vec3.atBottomCenterOf(pos != null ? pos : p.blockPosition().relative(p.getDirection())), null, pos != null);

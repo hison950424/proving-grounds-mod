@@ -93,7 +93,8 @@ public final class ClientInteract {
         giveUpTicks = 0;
         while (INTERACT.consumeClick()) {
             if (p != null && mc.screen == null && mc.gameMode != null
-                && !com.provinggrounds.special.ActionLock.brainwashed(p)) interact(mc, p); // 洗腦中不能互動（計畫書 6 E1）
+                && !com.provinggrounds.special.ActionLock.brainwashed(p)
+                && !com.provinggrounds.special.ActionLock.piloting(p)) interact(mc, p); // 洗腦中不能互動（計畫書 6 E1）
         }
     }
 

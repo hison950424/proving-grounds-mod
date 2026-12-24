@@ -120,8 +120,13 @@ public final class Tripwires {
         Vec3 pos = from.add(ahead.scale(FLASH_DISTANCE));
         HitResult wall = level.clip(new ClipContext(from, pos, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, victim));
         if (wall.getType() != HitResult.Type.MISS) pos = wall.getLocation().subtract(ahead.scale(0.2)); // 面前有牆：停在牆前
-        if (owner != null && LrGrenades.spawnFlash(level, pos, owner, ahead.scale(0.25).add(0, 0.1, 0), FLASH_DELAY)) return;
-        FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + (long) FLASH_DELAY)); // 主人離線或沒有 LR Tactical：用原版失明代替
+        flashAt(level, pos, owner, ahead.scale(0.25).add(0, 0.1, 0), FLASH_DELAY);
+    }
+
+    /** 在 pos 放一顆 delay tick 後引爆的閃光彈；主人離線或沒有 LR Tactical 時用原版失明代替。 */
+    static void flashAt(ServerLevel level, Vec3 pos, @Nullable ServerPlayer owner, Vec3 motion, int delay) {
+        if (owner != null && LrGrenades.spawnFlash(level, pos, owner, motion, delay)) return;
+        FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + (long) delay));
     }
 
     static void tick(long now) {

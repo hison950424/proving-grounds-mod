@@ -44,6 +44,9 @@ final class AiCombat {
     private final AiPlayer self;
 
     private long holdFireUntil;
+
+    /** 接下來 ticks 內不開槍（死屍偽裝隱身時）。 */
+    void holdFire(int ticks) { holdFireUntil = Math.max(holdFireUntil, brain.now + ticks); }
     private boolean wasReloading;
     /** 遠距離點射已經打了幾發、這一輪打幾發。 */
     private int burst, burstLimit = 4;
@@ -397,7 +400,8 @@ final class AiCombat {
         Vec3 eye = self.getEyePosition();
         Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(c.aim);
         double dist = point.distanceTo(eye);
-        if (c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        boolean locked = c.visible && self.hasEffect(com.provinggrounds.special.SpecialRegistry.AIMBOT.get()); // 自動鎖頭：只對親眼看得到的目標有效
+        if (!locked && c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
         double[] b = TaczBot.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {
@@ -411,6 +415,7 @@ final class AiCombat {
             point = point.add(vel.x * t, Math.abs(vel.y) > 0.15 ? vel.y * t : 0, vel.z * t);
         }
         point = point.add(0, drop(gun, point), 0);
+        if (locked) return point;
         if (brain.now >= nextJitter) {
             nextJitter = brain.now + 4;
             var random = self.getRandom();

@@ -166,6 +166,7 @@ public final class SpecialWorld {
         Plan15Specials.tick(server);
         PlanGSpecials.tick(server);
         AssaultSpecials.tick(server);
+        ReconSpecials.tick(server);
         if (now % 20 == 0) {
             NO_FALL.values().removeIf(t -> t < now);
             for (ServerLevel l : server.getAllLevels()) expireSnow(l);
@@ -352,6 +353,7 @@ public final class SpecialWorld {
         Plan15Specials.cleanup(server);
         PlanGSpecials.cleanup(server);
         AssaultSpecials.cleanup(server);
+        ReconSpecials.cleanup(server);
         for (ServerLevel level : server.getAllLevels()) {
             Ledger l = Ledger.getIfLoaded(level);
             if (l != null) {
@@ -370,7 +372,8 @@ public final class SpecialWorld {
             List<Entity> remove = new ArrayList<>();
             for (Entity e : level.getAllEntities()) {
                 if (e instanceof MineEntity || e instanceof DecoyEntity || e instanceof SpecialProjectile
-                    || e instanceof com.provinggrounds.special.entity.BoomMelonEntity || e.getTags().contains(ANCHOR_TAG)) remove.add(e);
+                    || e instanceof com.provinggrounds.special.entity.BoomMelonEntity || e.getTags().contains(ANCHOR_TAG)
+                    || e.getTags().contains(ReconSpecials.DRONE_TAG)) remove.add(e);
             }
             remove.forEach(Entity::discard);
         }
@@ -380,7 +383,8 @@ public final class SpecialWorld {
                     SpecialRegistry.SHIELD_BUBBLE, SpecialRegistry.BUBBLE_SPEED, SpecialRegistry.ZONE_SHELTER, SpecialRegistry.GASSED,
                     SpecialRegistry.TOTEM_HELD, SpecialRegistry.BRAINWASH, SpecialRegistry.ROOTED,
                     SpecialRegistry.FRIEND_OR_FOE, SpecialRegistry.PARANOIA, SpecialRegistry.MISFIRE, SpecialRegistry.ICE_SKATES,
-                    SpecialRegistry.HUD_JAM, SpecialRegistry.OVERHEAT, SpecialRegistry.ETHEREAL, SpecialRegistry.MIMIC, SpecialRegistry.BLIZZARD)) {
+                    SpecialRegistry.HUD_JAM, SpecialRegistry.OVERHEAT, SpecialRegistry.ETHEREAL, SpecialRegistry.MIMIC, SpecialRegistry.BLIZZARD,
+                    SpecialRegistry.AIMBOT, SpecialRegistry.REFLECT_SHIELD, SpecialRegistry.DRONE_CTRL)) {
                 p.removeEffect(eff.get());
             }
             Totem.remove(p);

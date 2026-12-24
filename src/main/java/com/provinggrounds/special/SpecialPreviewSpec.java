@@ -87,6 +87,7 @@ public final class SpecialPreviewSpec {
             case CHICKEN_STRIKE -> new Profile(PreviewShape.ZONE_RING, 25, 4, 0, 2.5);
             case BLACK_HOLE -> new Profile(PreviewShape.ZONE_RING, 24, AssaultSpecials.HOLE_RADIUS, 0, 1.8);
             case FIRE_WALL -> new Profile(PreviewShape.WALL_BOX, 15, 0, 0.3, 4);
+            case FAKE_SOUND -> new Profile(PreviewShape.ZONE_RING, 0, 15, 0, 0.6);
             case QUICK_CEMENT -> new Profile(PreviewShape.WALL_BOX, 0, 0, 1, 2);
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> new Profile(PreviewShape.BEAM_RAY, 0, 0.25, 0, 0.25);
             default -> null;

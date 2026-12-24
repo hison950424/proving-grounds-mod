@@ -2744,7 +2744,7 @@ public class BattleRoyaleMode {
         }
     }
 
-    private int colorOf(UUID id) {
+    public int colorOf(UUID id) {
         Integer c = TeamManager.get().getTeamOrSolo(id).color.getColor();
         return c != null ? c : 0xFFFFFF;
     }

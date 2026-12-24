@@ -120,11 +120,34 @@ public final class Tombstones {
         return null;
     }
 
+    /** 死屍偽裝：在腳邊放一座空的假墓碑（跟真的一起記錄，伺服器當掉也清得掉）。沒有位置回傳 null。 */
+    @Nullable
+    public static BlockPos placeFake(ServerPlayer p) {
+        ServerLevel level = p.serverLevel();
+        BlockPos pos = findSpot(level, p.blockPosition());
+        if (pos == null) return null;
+        level.setBlockAndUpdate(pos, PGBlocks.TOMBSTONE.get().defaultBlockState());
+        if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity t) {
+            t.setOwner(p.getGameProfile().getName());
+            t.markFake(p.getUUID());
+        }
+        Ledger.get(level).add(pos);
+        return pos;
+    }
+
+    /** 收掉假墓碑；那一格不是假墓碑就不動。 */
+    public static void removeFake(ServerLevel level, BlockPos pos) {
+        if (!(level.getBlockEntity(pos) instanceof TombstoneBlockEntity t) || t.fakeOwner() == null) return;
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        Ledger.get(level).remove(pos);
+    }
+
     /** 墓碑往下掉（TombstoneBlock 的重力）：更新記錄的位置。 */
     public static void moved(ServerLevel level, BlockPos from, BlockPos to) {
         Ledger l = Ledger.get(level);
         l.remove(from);
         l.add(to);
+        com.provinggrounds.special.ReconSpecials.tombMoved(level, from, to);
     }
 
     /** 墓碑被拿空自動消失時：從記錄移除。 */

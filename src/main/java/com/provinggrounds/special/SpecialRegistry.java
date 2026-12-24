@@ -75,6 +75,10 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> SHRUNK        = effect("shrunk", MobEffectCategory.BENEFICIAL, 0x80E060);
     // 批 14：暴雪（視野變短）
     public static final RegistryObject<MobEffect> BLIZZARD      = effect("blizzard", MobEffectCategory.HARMFUL, 0xE8F4FF);
+    public static final RegistryObject<MobEffect> AIMBOT        = effect("aimbot", MobEffectCategory.BENEFICIAL, 0xFF3030);
+    public static final RegistryObject<MobEffect> REFLECT_SHIELD = effect("reflect_shield", MobEffectCategory.BENEFICIAL, 0x60C0FF);
+    /** 正在遙控無人機（跟 ROOTED 一起給）。 */
+    public static final RegistryObject<MobEffect> DRONE_CTRL    = effect("drone_ctrl", MobEffectCategory.NEUTRAL, 0x60A060);
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",

@@ -18,6 +18,10 @@ import java.util.function.Supplier;
 public record SpecialFxPacket(byte kind, int a, int b, double x, double y, double z) {
 
     public static final byte COUGH = 0, DISORIENT = 1, RADAR = 2, SELF_REVIVE = 3, PEARL = 4, FORCE_LOOK_UP = 5; // PEARL：a = 1 傳送珠飛行中、0 結束；FORCE_LOOK_UP：強制看向正上方
+    /** 「這不是外掛?」要鎖定的人：a = 實體編號 + 1（0 = 沒有目標）。 */
+    public static final byte AIM_TARGET = 6;
+    /** 鏡頭改看某個實體：a = 實體編號 + 1（0 = 回到自己）。遙控無人機用。 */
+    public static final byte CAMERA = 7;
     /** 火牆新增一個牆點：a = 牆編號、b = 剩餘 tick、(x, y, z) = 牆點；b = 0 代表對局清場，畫面上的火牆與區域全部清掉。 */
     public static final byte WALL = 8;
     /** 區域外觀（special/ZoneFx）：a = 打包的形狀／半徑／高度／顏色、b = 持續 tick、(x, y, z) = 中心。編號沿用後續版本，中間空著的留給之後的批次。 */

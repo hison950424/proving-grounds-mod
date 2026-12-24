@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 /**
  * 檔案: SpecialType.java
- * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 85 種）。
+ * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 92 種）。
  *   每一種：物品 ID（provinggrounds:<id>）、繁體中文名稱、英文名稱、說明、占位貼圖的主色。
  *   箱子出現的權重寫在資料檔 data/br/loot_tables/special.json（改權重不用改程式）。
  */
@@ -95,7 +95,15 @@ public enum SpecialType {
     QUICK_CEMENT("quick_cement", "快乾水泥", "Quick Cement", "投出（一直反彈到碰地板），落地處築起寬 4 格、高 2 格的水泥矮牆 12 秒（只佔空位，不破壞建築）", 0x909090),
     FLASH_TRIPWIRE("flash_tripwire", "閃光絆線", "Flash Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他面前 0.5 秒後炸出一顆閃光彈（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0xFF4040),
     QUAKE_TRIPWIRE("quake_tripwire", "震盪絆線", "Quake Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆震盪聲波彈（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0xA070F0),
-    ROOT_TRIPWIRE("root_tripwire", "定身絆線", "Root Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆定身球（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0x50E0B0);
+    ROOT_TRIPWIRE("root_tripwire", "定身絆線", "Root Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆定身球（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0x50E0B0),
+    // ── 批 15：偵測、欺敵、防護 ──
+    DRONE("drone", "無人偵察機", "Recon Drone", "放出一台可遙控的偵察機（75 血，最多飛 10 秒；跳躍上升、蹲下下降、再按特殊道具鍵 1 秒後引爆，期間本體強制蹲下不動）：看到的敵人被標記發光 1 秒（只有你與隊友看得到）；被打爆時延遲 1 秒爆炸", 0x60A060),
+    XRAY("xray", "X 光透視眼鏡", "X-Ray Goggles", "20 秒內可以隔牆看到半徑 20 格內正在移動的人的輪廓（AI 也獲得同樣的感知）", 0xE0E0E0),
+    FAKE_CORPSE("fake_corpse", "死屍偽裝", "Play Dead", "原地留下一座假墓碑並廣播假的陣亡訊息，自己隱身 5 秒、移動速度 +40%（開槍、使用物品或時間到就現形）；敵人打開假墓碑會發光 3 秒並震盪", 0x806060),
+    FAKE_FLARE("fake_flare", "信號槍", "Flare Gun", "在你的位置召喚一個空投（會通知全體玩家）", 0xF04040), // 刻意跟真的信號槍一模一樣：投下來的是假空投箱（打開會受傷、發光、震盪）
+    FAKE_SOUND("fake_sound", "假聲產生器", "Fake Sound Box", "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位", 0xD0A060),
+    REFLECT_SHIELD("reflect_shield", "全反擊護盾", "Reflect Shield", "舉起變色護盾 5 秒，正面打來的子彈與投擲物傷害完全無效，並全額反彈給攻擊者", 0x60C0FF),
+    AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030);
 
     public final String id, zh, en, desc;
     public final int color;

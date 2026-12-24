@@ -80,7 +80,7 @@ public final class ClientForgeEvents {
             }
         }
         while (ClientModEvents.PRONE.consumeClick()) {
-            if (mc.player == null || mc.screen != null) continue;
+            if (mc.player == null || mc.screen != null || com.provinggrounds.special.ActionLock.piloting(mc.player)) continue;
             // 本地先擋一次冷卻（避免連按灌封包）；真正的判斷在伺服器
             long now = System.currentTimeMillis();
             if (now - lastProneRequest < 250) continue;
@@ -89,7 +89,8 @@ public final class ClientForgeEvents {
             PGNetwork.sendToServer(ClientDive.togglePacket(mc.player)); // 附實際移動方向，伺服器決定飛撲或原地趴
         }
         // 趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下）
-        boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null;
+        boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null
+            && !com.provinggrounds.special.ActionLock.piloting(mc.player); // 遙控無人機時蹲下鍵是下降
         if (sneakDown && !sneakWasDown && mc.player != null && mc.player.onGround()
             && com.provinggrounds.client.ClientProneData.isProne(mc.player.getUUID())) {
             long nowMs = System.currentTimeMillis();

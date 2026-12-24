@@ -91,6 +91,7 @@ public final class ClientSpecial {
         radarStart = -1;
         ClientPlan9Specials.clear();
         ClientPlan15.clear();
+        ClientRecon.clear();
         ClientZones.clear();
         ClientFireWall.clear();
         SpecialPreviewClient.clear();
@@ -137,6 +138,8 @@ public final class ClientSpecial {
                 else { ClientFireWall.clear(); ClientZones.clear(); } // 對局清場
             }
             case SpecialFxPacket.SHAKE -> ClientPlan15.shake(fx.a());
+            case SpecialFxPacket.AIM_TARGET -> ClientRecon.setAimTarget(fx.a());
+            case SpecialFxPacket.CAMERA -> ClientRecon.setCamera(fx.a());
             case SpecialFxPacket.BOMB -> SpecialHotbar.bombOut = fx.a() != 0;
             case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
             case SpecialFxPacket.DASH -> ClientPlan15.startDash(fx.a());

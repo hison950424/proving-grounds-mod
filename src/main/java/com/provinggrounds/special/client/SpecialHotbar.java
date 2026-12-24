@@ -86,6 +86,7 @@ public final class SpecialHotbar {
             hint = !SpecialPreviewSpec.isThrowable(holding) ? "[" + use + "] 施放　[" + key + "] 收起"
                 : SpecialPreviewClient.pinPulled() ? "放開丟出　[" + key + "] 收起" : "按住 [" + use + "] 預備　[" + key + "] 收起";
         }
+        else if (com.provinggrounds.special.ActionLock.piloting(p)) hint = "[" + key + "] 引爆";
         else if (holdingShield(p)) hint = "[" + key + "] 衝撞";
         else if (pearlFlying) hint = "[" + key + "] 傳送";
         else if (bombReady(stack)) hint = "[" + key + "] 引爆";

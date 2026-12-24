@@ -71,6 +71,17 @@ public final class KillEvents {
         lastSource = null;
     }
 
+    /** 死屍偽裝：假的擊殺紀錄。假擊殺者自己也看得到，但不給擊殺圖示與音效。 */
+    public static void arenaFakeKill(ArenaMode m, @Nullable ServerPlayer killer, ServerPlayer victim, int flags) {
+        ArenaMode.ArenaPlayer k = killer == null ? null : m.player(killer.getUUID()), v = m.player(victim.getUUID());
+        if (v == null) return;
+        ItemStack weapon = killer != null ? killer.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
+        for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
+            if (!m.isParticipant(p.getUUID())) continue;
+            PGNetwork.sendTo(p, new KillNoticePacket(true, false, k == null ? "" : k.name, k == null ? 0xFFFFFF : m.colorOf(k), v.name, m.colorOf(v), weapon, flags, 0));
+        }
+    }
+
     /** 掉線分身被殺（計畫書 7 D）：沒有被擊殺者的玩家物件，用名字與隊伍顏色。 */
     public static void arenaKillOffline(ArenaMode m, net.minecraft.server.MinecraftServer server, @Nullable ServerPlayer killer,
                                         @Nullable ArenaMode.ArenaPlayer k, ArenaMode.ArenaPlayer v, int lostStreak) {
@@ -170,6 +181,7 @@ public final class KillEvents {
         net.minecraft.world.entity.LivingEntity victim = event.getEntity();
         if (victim instanceof com.provinggrounds.special.entity.DecoyEntity d && d.isBody()) return; // 掉線分身：各模式自己發擊殺提示（計畫書 7 D）
         if (victim instanceof com.provinggrounds.special.entity.BoomMelonEntity) return; // 阿拉花瓜的小村民不算擊殺
+        if (victim.getTags().contains(com.provinggrounds.special.ReconSpecials.DRONE_TAG)) return; // 無人機不算擊殺
         if (victim instanceof ServerPlayer vp) {
             if (inMiniDm(vp) || com.provinggrounds.modes.BattleRoyaleMode.get().isParticipant(vp.getUUID())
                 || com.provinggrounds.modes.arena.ArenaManager.isParticipant(vp.getUUID())) return;

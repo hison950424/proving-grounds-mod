@@ -39,7 +39,7 @@ import java.util.UUID;
 /**
  * 檔案: SpecialUse.java
  * 目的: 特殊道具操作的伺服器端處理（計畫書 4 的 B2、AY-09）。玩家按 Q 拿到手上、右鍵施放（SpecialPreviewManager），AI 直接 useNow：
- *   1. 擊退盾穿戴中 → 衝撞；傳送珠飛行中 → 立刻傳送；炸彈包已丟出 → 引爆（「再次按使用鍵」）。
+ *   1. 擊退盾穿戴中 → 衝撞；傳送珠飛行中 → 立刻傳送；炸彈包已丟出或正在遙控無人機 → 引爆（「再次按使用鍵」）。
  *   2. 否則使用特殊物品欄那一格：驗證持有、動作鎖定（ActionLock）、冷卻，成功後物品銷毀。
  *   每個物品只是把參數交給共用引擎（GlowManager、Engines、SpecialWorld、MineEntity…）。
  *   用不了（例如沒有敵人可以偵測）時不消耗，並提示原因。
@@ -88,6 +88,11 @@ public final class SpecialUse {
             }
             case SpecialUsePacket.KEY, SpecialUsePacket.HOLD -> {
                 boolean hold = action == SpecialUsePacket.HOLD;
+                if (ReconSpecials.piloting(p)) { // 遙控無人機中：引爆
+                    if (hold) SpecialPreviewManager.reject(p);
+                    ReconSpecials.detonateDrone(p);
+                    return;
+                }
                 if (KnockbackShield.active(p) || pearlFlying(p) || bombReady(p)) { // 跟進動作：衝撞、傳送、引爆
                     if (hold) SpecialPreviewManager.reject(p);
                     BattleRoyaleMode.get().interruptProgress(p);
@@ -278,10 +283,10 @@ public final class SpecialUse {
                 level.addFreshEntity(MineEntity.create(level, type, p, p.position()));
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.PLAYERS, 0.6f, 0.8f);
             }
-            case FLARE_GUN -> {
+            case FLARE_GUN, FAKE_FLARE -> { // 假信號槍：空投看起來完全一樣，落地的是假箱
                 var airdrops = BattleRoyaleMode.get().airdrops();
                 if (airdrops == null || !BattleRoyaleMode.get().isInPlay()) { msg(p, "現在不能召喚空投"); return false; }
-                airdrops.flareDrop(p);
+                airdrops.flareDrop(p, type == SpecialType.FAKE_FLARE);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 2f, 0.8f);
             }
             case SMOKE_BURST -> SpecialWorld.addSmoke(p);
@@ -327,6 +332,8 @@ public final class SpecialUse {
             case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE ->
                 SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
             case FIRE_WALL, CHICKEN_STRIKE, SNOW_STORM, ACID_RAIN, BOMB_PACK -> { if (!AssaultSpecials.use(p, type)) return false; }
+            // ── 批 15：偵測、欺敵、防護類 ──
+            case DRONE, XRAY, FAKE_CORPSE, FAKE_SOUND, REFLECT_SHIELD, AIMBOT -> { if (!ReconSpecials.use(p, type)) return false; }
             // ── 計畫書 9：新增 17 種特殊道具 ──
             case LOOK_UP_ONE, LOOK_UP_ALL, COCKROACH, DOMAIN_EXPANSION, FRIEND_OR_FOE, PARANOIA,
                  RED_LIGHT, MAGNET_GRENADE, MISFIRE_CURSE, CRUDE_SWAPPER, SPACE_SWAPPER,
