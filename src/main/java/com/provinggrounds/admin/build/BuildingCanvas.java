@@ -746,17 +746,101 @@ public final class BuildingCanvas {
         BlockState st = level.getBlockState(p);
         if (st.isAir() || !st.blocksMotion()) return false;
         Block b = st.getBlock();
-        if (b instanceof StairBlock || b instanceof DoorBlock || b instanceof TrapDoorBlock || st.is(PGBlocks.ELEVATOR.get())) {
+        if (b instanceof StairBlock || b instanceof DoorBlock || b instanceof TrapDoorBlock || isElevator(st)) {
             return false;
         }
         return !(b instanceof SlabBlock && st.getValue(SlabBlock.TYPE) == SlabType.BOTTOM);
+    }
+
+    private static boolean isElevator(BlockState st) {
+        return PGBlocks.ELEVATOR.isPresent() && st.is(PGBlocks.ELEVATOR.get());
+    }
+
+    /**
+     * 從建築外圍走路就到得了的地方再補幾個物資點（finalizeShapes 之後呼叫）：
+     * 只挑貼著掩體、不擋門與樓梯、彼此至少隔 3 格的空位，並盡量離既有物資點遠，讓每一層都分得到。
+     */
+    public int addExtraLoot(int extra, long seed) {
+        if (extra <= 0 || lootPoints.isEmpty()) return 0;
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (BlockPos p : previous.keySet()) {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minZ = Math.min(minZ, p.getZ());
+            maxZ = Math.max(maxZ, p.getZ());
+        }
+        minX--;
+        minZ--;
+        maxX++;
+        maxZ++;
+        // 從外圍一圈的地面開始走（只算走路與跳一格，不算梯子電梯），才不會補到上不去的屋頂或密室
+        Set<BlockPos> seen = new LinkedHashSet<>();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                if (x != minX && x != maxX && z != minZ && z != maxZ) continue;
+                BlockPos p = new BlockPos(x, origin.getY() + 1, z);
+                if (canStand(p)) seen.add(p);
+            }
+        }
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(seen);
+        while (!queue.isEmpty() && seen.size() < 12000) {
+            BlockPos at = queue.poll();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos side = at.relative(d);
+                if (side.getX() < minX || side.getX() > maxX || side.getZ() < minZ || side.getZ() > maxZ) continue;
+                for (int dy = 1; dy >= -1; dy--) {
+                    BlockPos to = side.above(dy);
+                    if (!canStand(to)) continue;
+                    if (dy == 1 && level.getBlockState(at.above(2)).blocksMotion()) continue;
+                    if (dy == -1 && level.getBlockState(side.above()).blocksMotion()) continue;
+                    if (seen.add(to)) queue.add(to);
+                    break;
+                }
+            }
+        }
+        List<BlockPos> pool = new ArrayList<>();
+        for (BlockPos p : seen) {
+            if (previous.containsKey(p.below()) && isValidOpenSlot(p) && countAdjacentCover(p) >= 1 && !isDoorwayPassage(p)) pool.add(p);
+        }
+        int added = 0;
+        while (added < extra) {
+            BlockPos best = null;
+            double bestScore = 0.0;
+            for (BlockPos p : pool) {
+                double near = 144.0;
+                for (BlockPos q : lootPoints) {
+                    double dy = (p.getY() - q.getY()) * 3.0; // 不同樓層視為離得遠
+                    double dx = p.getX() - q.getX(), dz = p.getZ() - q.getZ();
+                    near = Math.min(near, dx * dx + dz * dz + dy * dy);
+                    if (near < 9.0) break;
+                }
+                if (near < 9.0) continue;
+                long h = (p.asLong() ^ seed) * 0x9E3779B97F4A7C15L;
+                double score = near * (0.6 + 0.4 * ((h >>> 40) / (double) (1 << 24)));
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = p;
+                }
+            }
+            if (best == null) break;
+            lootPoints.add(best);
+            added++;
+        }
+        return added;
+    }
+
+    private boolean canStand(BlockPos p) {
+        Block below = level.getBlockState(p.below()).getBlock();
+        if (below instanceof net.minecraft.world.level.block.FenceBlock || below instanceof net.minecraft.world.level.block.WallBlock) return false;
+        return !level.getBlockState(p).blocksMotion() && !level.getBlockState(p.above()).blocksMotion()
+            && level.getBlockState(p.below()).blocksMotion() && level.getBlockState(p).getFluidState().isEmpty();
     }
 
     private boolean isCoverBlock(BlockState st) {
         if (st.isAir() || !st.blocksMotion()) return false;
         Block b = st.getBlock();
         return !(b instanceof DoorBlock || b instanceof StairBlock || b instanceof TrapDoorBlock
-            || b instanceof LadderBlock || st.is(PGBlocks.ELEVATOR.get()));
+            || b instanceof LadderBlock || isElevator(st));
     }
 
     private int countAdjacentCover(BlockPos p) {

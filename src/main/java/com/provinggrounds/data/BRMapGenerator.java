@@ -92,6 +92,8 @@ public final class BRMapGenerator {
         int smallIdx;
         boolean yardWallsDone;
         int lootAdded;
+        double extraLootRatio = -1.0;
+        double extraLootOwed;
         boolean altarsPlaced;
         int microIdx;
         int coverIdx;
@@ -508,7 +510,7 @@ public final class BRMapGenerator {
         }
         if (!job.hasLayer(LAYER_WILD)) {
             for (MicroPoi m : job.plan.microPois) {
-                if (Math.abs(wx - m.x()) <= 7 && Math.abs(wz - m.z()) <= 7) return true;
+                if (Math.abs(wx - m.x()) <= m.halfX() + 2 && Math.abs(wz - m.z()) <= m.halfZ() + 2) return true;
             }
         }
         // 局部重製時一律保護復活祭壇本體與廣場
@@ -653,6 +655,7 @@ public final class BRMapGenerator {
         BuildingCanvas canvas = new BuildingCanvas(job.level, new BlockPos(b.originX(), b.y(), b.originZ()), b.facing());
         b.bp().builder().build(canvas);
         canvas.finalizeShapes();
+        topUpLoot(job, b.bp().lootCount(), canvas);
         registerLoot(job, canvas);
 
         if (job.majorIdx % 8 == 0) {
@@ -672,8 +675,9 @@ public final class BRMapGenerator {
         for (int k = 0; k < SMALL_PER_TICK && job.smallIdx < job.plan.smallBuildings.size(); k++) {
             SmallBuilding sb = job.plan.smallBuildings.get(job.smallIdx++);
             BuildingCanvas canvas = new BuildingCanvas(job.level, new BlockPos(sb.originX(), sb.y(), sb.originZ()), sb.facing());
-            WildStructures.buildSmall(sb.kind(), canvas);
+            WildStructures.buildSmall(sb.kind(), canvas, sb.biome());
             canvas.finalizeShapes();
+            topUpLoot(job, sb.kind().lootCount, canvas);
             registerLoot(job, canvas);
         }
         if (job.smallIdx >= job.plan.smallBuildings.size()) {
@@ -744,6 +748,14 @@ public final class BRMapGenerator {
         if (MapRelightJob.isRunning()) return false;
         job.phase = Phase.WAIT_RENDER;
         return false;
+    }
+
+    /** 依整張圖的目標密度替這棟補物資點；空間不夠沒補到的數量留給下一棟。 */
+    private static void topUpLoot(Job job, int base, BuildingCanvas canvas) {
+        if (job.extraLootRatio < 0) job.extraLootRatio = job.plan.extraLootRatio();
+        job.extraLootOwed += base * job.extraLootRatio;
+        int want = (int) Math.min(job.extraLootOwed, base * 1.2);
+        job.extraLootOwed -= canvas.addExtraLoot(want, job.preset.seed());
     }
 
     private static void registerLoot(Job job, BuildingCanvas canvas) {
@@ -1078,6 +1090,10 @@ public final class BRMapGenerator {
         Block wallBlk = (c.biome() == RegionBiome.DESERT_SAND || c.biome() == RegionBiome.RED_CANYON)
             ? Blocks.SANDSTONE_WALL
             : (c.biome() == RegionBiome.ARCTIC_SNOW ? Blocks.DEEPSLATE_BRICK_WALL : Blocks.STONE_BRICK_WALL);
+        // 有的聚落沒有圍牆，有的是木柵欄，其餘用石牆
+        double style = BRMapPresets.hash01(c.centerX(), c.centerZ(), seed ^ 0xD00L);
+        if (style < 0.35) return;
+        if (style < 0.60) wallBlk = c.biome() == RegionBiome.ARCTIC_SNOW ? Blocks.SPRUCE_FENCE : Blocks.OAK_FENCE;
         BlockState wall = wallBlk.defaultBlockState();
         int y = c.y() + 1;
         // 沿著聚落外緣放置不封死的轉角護欄掩體（保留大開口進出，提供庭院對槍遮蔽）

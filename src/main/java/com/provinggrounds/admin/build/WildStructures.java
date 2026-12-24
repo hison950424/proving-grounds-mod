@@ -7,9 +7,10 @@ import net.minecraft.world.level.block.Blocks;
 
 /**
  * 檔案: WildStructures.java
- * 目的: 提供給大逃殺程序化地圖使用的第二層「小型衛星房區（14 種）」與第三層「野外戰術微據點（8 種）」建築藍圖：
+ * 目的: 提供給大逃殺程序化地圖使用的小區域建築（32 種）與野區微據點（22 種）的種類、尺寸與各地區選用表：
  *   - 全數遵守無木頭儲物箱／木桶、無電梯、寬出入口、樓梯底部至少預留 2 格順暢上梯空間、完整室內掩體與照明規範；
- *   - 每個小型建物約 11×11～15×13（內含 8～9 個物資點）；每個野區微據點約 11×11（內含 3 個露天掩體物資點）。
+ *   - 小區域建築 7×7～25×15（新增樣式在 WildSmallBuildings）；微據點 7×7～25×17（新增樣式在 WildMicroSites）；
+ *   - 材質依 WildPalette 換成當地建材。
  */
 public final class WildStructures {
 
@@ -27,7 +28,25 @@ public final class WildStructures {
         BARN(15, 13, 9),
         WORKSHOP(13, 11, 8),
         SHRINE_HALL(13, 11, 8),
-        RADAR_SHACK(13, 11, 8);
+        RADAR_SHACK(13, 11, 8),
+        SHED(7, 7, 3),
+        GUARD_POST(7, 7, 3),
+        KIOSK(9, 7, 4),
+        CABIN(9, 9, 4),
+        TENT(11, 9, 4),
+        IGLOO(9, 9, 4),
+        FISH_HUT(9, 9, 4),
+        TEAHOUSE(11, 9, 5),
+        GARAGE(13, 9, 6),
+        STABLE(9, 17, 7),
+        GREENHOUSE(11, 17, 7),
+        MARKET(17, 11, 7),
+        ROWHOUSE(21, 11, 13),
+        INN(17, 15, 13),
+        SCHOOL(25, 15, 16),
+        DEPOT(21, 17, 13),
+        FORTLET(19, 19, 12),
+        LAB(17, 13, 10);
 
         public final int width;
         public final int depth;
@@ -48,7 +67,21 @@ public final class WildStructures {
         CRASHED_CONVOY(11, 11, 3),
         WATER_TOWER(11, 11, 3),
         TRENCH_POST(11, 11, 3),
-        LUMBER_CAMP(11, 11, 3);
+        LUMBER_CAMP(11, 11, 3),
+        SNIPER_NEST(7, 7, 2),
+        SUPPLY_DROP(7, 7, 2),
+        WELL(7, 7, 2),
+        STONE_CIRCLE(11, 11, 3),
+        BOAT_WRECK(17, 9, 4),
+        PLANE_WRECK(25, 17, 7),
+        RADIO_MAST(13, 13, 4),
+        BURNT_HOUSE(15, 13, 5),
+        ARTILLERY(17, 17, 5),
+        SCRAPYARD(21, 21, 7),
+        TRENCH_MAZE(19, 19, 6),
+        PLAYGROUND(15, 15, 5),
+        AQUEDUCT(25, 7, 4),
+        FARM_FIELD(23, 17, 5);
 
         public final int width;
         public final int depth;
@@ -63,31 +96,76 @@ public final class WildStructures {
 
     private WildStructures() {}
 
-    /** 依區域生態選出多樣化搭配的小型房區建築種類。 */
-    public static SmallKind[] smallKindsFor(RegionBiome biome) {
+    /** 一個地區可用的小區域建築，分小、中、大三級。 */
+    public record SmallPalette(SmallKind[] small, SmallKind[] medium, SmallKind[] large) {}
+
+    private static SmallKind[] k(SmallKind... kinds) { return kinds; }
+
+    public static SmallPalette smallKindsFor(RegionBiome biome) {
         return switch (biome) {
-            case DESERT_SAND, RED_CANYON -> new SmallKind[] {
-                SmallKind.ADOBE, SmallKind.WATCHTOWER, SmallKind.BUNKER, SmallKind.WORKSHOP, SmallKind.GAS_STATION
-            };
-            case ARCTIC_SNOW -> new SmallKind[] {
-                SmallKind.ARCTIC_POD, SmallKind.RADAR_SHACK, SmallKind.BUNKER, SmallKind.WATCHTOWER, SmallKind.WAREHOUSE
-            };
-            case SAKURA_HIGHLAND -> new SmallKind[] {
-                SmallKind.MINKA, SmallKind.SHRINE_HALL, SmallKind.COTTAGE, SmallKind.HOUSE, SmallKind.CLINIC
-            };
-            case MEDIEVAL_VALLEY -> new SmallKind[] {
-                SmallKind.COTTAGE, SmallKind.BARN, SmallKind.WATCHTOWER, SmallKind.SHRINE_HALL, SmallKind.MINKA
-            };
-            case INDUSTRIAL_YARD, HARBOR_COAST -> new SmallKind[] {
-                SmallKind.WAREHOUSE, SmallKind.WORKSHOP, SmallKind.GAS_STATION, SmallKind.RADAR_SHACK, SmallKind.BUNKER
-            };
-            default -> new SmallKind[] {
-                SmallKind.HOUSE, SmallKind.CLINIC, SmallKind.GAS_STATION, SmallKind.WORKSHOP, SmallKind.WAREHOUSE, SmallKind.WATCHTOWER
-            };
+            case DESERT_SAND -> new SmallPalette(
+                k(SmallKind.TENT, SmallKind.SHED, SmallKind.KIOSK, SmallKind.GUARD_POST),
+                k(SmallKind.ADOBE, SmallKind.WATCHTOWER, SmallKind.GARAGE, SmallKind.MARKET, SmallKind.GAS_STATION),
+                k(SmallKind.FORTLET, SmallKind.INN, SmallKind.ROWHOUSE));
+            case RED_CANYON -> new SmallPalette(
+                k(SmallKind.TENT, SmallKind.CABIN, SmallKind.SHED, SmallKind.GUARD_POST),
+                k(SmallKind.ADOBE, SmallKind.BUNKER, SmallKind.WORKSHOP, SmallKind.STABLE, SmallKind.WATCHTOWER),
+                k(SmallKind.DEPOT, SmallKind.FORTLET, SmallKind.LAB));
+            case ARCTIC_SNOW -> new SmallPalette(
+                k(SmallKind.IGLOO, SmallKind.CABIN, SmallKind.GUARD_POST, SmallKind.TENT),
+                k(SmallKind.ARCTIC_POD, SmallKind.RADAR_SHACK, SmallKind.BUNKER, SmallKind.GARAGE, SmallKind.GREENHOUSE),
+                k(SmallKind.LAB, SmallKind.DEPOT, SmallKind.INN));
+            case SAKURA_HIGHLAND -> new SmallPalette(
+                k(SmallKind.TEAHOUSE, SmallKind.CABIN, SmallKind.KIOSK, SmallKind.SHED),
+                k(SmallKind.MINKA, SmallKind.SHRINE_HALL, SmallKind.STABLE, SmallKind.MARKET, SmallKind.GREENHOUSE),
+                k(SmallKind.INN, SmallKind.ROWHOUSE, SmallKind.SCHOOL));
+            case MEDIEVAL_VALLEY -> new SmallPalette(
+                k(SmallKind.CABIN, SmallKind.SHED, SmallKind.TENT, SmallKind.KIOSK),
+                k(SmallKind.COTTAGE, SmallKind.BARN, SmallKind.WATCHTOWER, SmallKind.STABLE, SmallKind.MARKET),
+                k(SmallKind.FORTLET, SmallKind.INN, SmallKind.ROWHOUSE));
+            case INDUSTRIAL_YARD -> new SmallPalette(
+                k(SmallKind.SHED, SmallKind.GUARD_POST, SmallKind.KIOSK),
+                k(SmallKind.WAREHOUSE, SmallKind.WORKSHOP, SmallKind.GARAGE, SmallKind.RADAR_SHACK, SmallKind.GAS_STATION),
+                k(SmallKind.DEPOT, SmallKind.LAB, SmallKind.ROWHOUSE));
+            case HARBOR_COAST -> new SmallPalette(
+                k(SmallKind.FISH_HUT, SmallKind.SHED, SmallKind.KIOSK, SmallKind.GUARD_POST),
+                k(SmallKind.WAREHOUSE, SmallKind.WORKSHOP, SmallKind.MARKET, SmallKind.GARAGE, SmallKind.HOUSE),
+                k(SmallKind.DEPOT, SmallKind.INN, SmallKind.ROWHOUSE));
+            default -> new SmallPalette(
+                k(SmallKind.CABIN, SmallKind.SHED, SmallKind.KIOSK, SmallKind.TENT),
+                k(SmallKind.HOUSE, SmallKind.CLINIC, SmallKind.GAS_STATION, SmallKind.GARAGE, SmallKind.BARN, SmallKind.GREENHOUSE),
+                k(SmallKind.SCHOOL, SmallKind.ROWHOUSE, SmallKind.INN));
         };
     }
 
-    public static void buildSmall(SmallKind kind, BuildingCanvas c) {
+    private static final MicroKind[] ROADSIDE = {
+        MicroKind.CHECKPOINT, MicroKind.CRASHED_CONVOY, MicroKind.WATER_TOWER, MicroKind.SUPPLY_DROP, MicroKind.RADIO_MAST
+    };
+    private static final MicroKind[] WILD = {
+        MicroKind.FIELD_CAMP, MicroKind.RUIN_WALLS, MicroKind.TRENCH_POST, MicroKind.SNIPER_NEST, MicroKind.PLANE_WRECK,
+        MicroKind.ARTILLERY, MicroKind.TRENCH_MAZE
+    };
+
+    /** 路旁／荒野的共用樣式，再加上當地特色（特色放兩次，出現機率較高）。 */
+    public static MicroKind[] microKindsFor(RegionBiome biome, boolean roadside) {
+        MicroKind[] local = switch (biome) {
+            case DESERT_SAND, RED_CANYON -> new MicroKind[] { MicroKind.WELL, MicroKind.STONE_CIRCLE, MicroKind.AQUEDUCT, MicroKind.PLANE_WRECK };
+            case ARCTIC_SNOW -> new MicroKind[] { MicroKind.RADIO_MAST, MicroKind.PLANE_WRECK, MicroKind.LUMBER_CAMP, MicroKind.SUPPLY_DROP };
+            case SAKURA_HIGHLAND -> new MicroKind[] { MicroKind.STONE_CIRCLE, MicroKind.WELL, MicroKind.FARM_FIELD, MicroKind.LUMBER_CAMP };
+            case MEDIEVAL_VALLEY -> new MicroKind[] { MicroKind.AQUEDUCT, MicroKind.BURNT_HOUSE, MicroKind.FARM_FIELD, MicroKind.WELL };
+            case INDUSTRIAL_YARD -> new MicroKind[] { MicroKind.SCRAPYARD, MicroKind.CONTAINER_YARD, MicroKind.RADIO_MAST, MicroKind.ARTILLERY };
+            case HARBOR_COAST -> new MicroKind[] { MicroKind.BOAT_WRECK, MicroKind.CONTAINER_YARD, MicroKind.SCRAPYARD, MicroKind.BOAT_WRECK };
+            default -> new MicroKind[] { MicroKind.BURNT_HOUSE, MicroKind.PLAYGROUND, MicroKind.FARM_FIELD, MicroKind.LUMBER_CAMP };
+        };
+        MicroKind[] common = roadside ? ROADSIDE : WILD;
+        MicroKind[] out = java.util.Arrays.copyOf(common, common.length + local.length * 2);
+        System.arraycopy(local, 0, out, common.length, local.length);
+        System.arraycopy(local, 0, out, common.length + local.length, local.length);
+        return out;
+    }
+
+    public static void buildSmall(SmallKind kind, BuildingCanvas c, RegionBiome biome) {
+        WildPalette p = WildPalette.of(biome);
         switch (kind) {
             case HOUSE -> buildHouse(c);
             case GAS_STATION -> buildGasStation(c);
@@ -103,10 +181,29 @@ public final class WildStructures {
             case WORKSHOP -> buildWorkshop(c);
             case SHRINE_HALL -> buildShrineHall(c);
             case RADAR_SHACK -> buildRadarShack(c);
+            case SHED -> WildSmallBuildings.shed(c, p);
+            case GUARD_POST -> WildSmallBuildings.guardPost(c, p);
+            case KIOSK -> WildSmallBuildings.kiosk(c, p);
+            case CABIN -> WildSmallBuildings.cabin(c, p);
+            case TENT -> WildSmallBuildings.tent(c, p);
+            case IGLOO -> WildSmallBuildings.igloo(c, p);
+            case FISH_HUT -> WildSmallBuildings.fishHut(c, p);
+            case TEAHOUSE -> WildSmallBuildings.teahouse(c, p);
+            case GARAGE -> WildSmallBuildings.garage(c, p);
+            case STABLE -> WildSmallBuildings.stable(c, p);
+            case GREENHOUSE -> WildSmallBuildings.greenhouse(c, p);
+            case MARKET -> WildSmallBuildings.market(c, p);
+            case ROWHOUSE -> WildSmallBuildings.rowhouse(c, p);
+            case INN -> WildSmallBuildings.inn(c, p);
+            case SCHOOL -> WildSmallBuildings.school(c, p);
+            case DEPOT -> WildSmallBuildings.depot(c, p);
+            case FORTLET -> WildSmallBuildings.fortlet(c, p);
+            case LAB -> WildSmallBuildings.lab(c, p);
         }
     }
 
     public static void buildMicroPoi(MicroKind kind, BuildingCanvas c, RegionBiome biome) {
+        WildPalette p = WildPalette.of(biome);
         switch (kind) {
             case CHECKPOINT -> buildCheckpoint(c, biome);
             case FIELD_CAMP -> buildFieldCamp(c, biome);
@@ -116,6 +213,20 @@ public final class WildStructures {
             case WATER_TOWER -> buildWaterTower(c, biome);
             case TRENCH_POST -> buildTrenchPost(c, biome);
             case LUMBER_CAMP -> buildLumberCamp(c, biome);
+            case SNIPER_NEST -> WildMicroSites.sniperNest(c, p);
+            case SUPPLY_DROP -> WildMicroSites.supplyDrop(c, p);
+            case WELL -> WildMicroSites.well(c, p);
+            case STONE_CIRCLE -> WildMicroSites.stoneCircle(c, p);
+            case BOAT_WRECK -> WildMicroSites.boatWreck(c, p);
+            case PLANE_WRECK -> WildMicroSites.planeWreck(c, p);
+            case RADIO_MAST -> WildMicroSites.radioMast(c, p);
+            case BURNT_HOUSE -> WildMicroSites.burntHouse(c, p);
+            case ARTILLERY -> WildMicroSites.artillery(c, p);
+            case SCRAPYARD -> WildMicroSites.scrapyard(c, p);
+            case TRENCH_MAZE -> WildMicroSites.trenchMaze(c, p);
+            case PLAYGROUND -> WildMicroSites.playground(c, p);
+            case AQUEDUCT -> WildMicroSites.aqueduct(c, p);
+            case FARM_FIELD -> WildMicroSites.farmField(c, p);
         }
     }
 
@@ -411,15 +522,16 @@ public final class WildStructures {
         c.bedUnit(-5, 4, -4, 5, 1, Blocks.WHITE_WOOL, Blocks.LIGHT_BLUE_WOOL);
         c.bedUnit(-5, 7, -4, 8, 1, Blocks.WHITE_WOOL, Blocks.LIGHT_BLUE_WOOL);
         c.counter(0, 5, 1, 6, 1, Blocks.SMOOTH_STONE);
-        c.bedUnit(-5, 7, -4, 8, 6, Blocks.RED_WOOL, Blocks.WHITE_WOOL);
+        c.bedUnit(-2, 7, -1, 8, 6, Blocks.RED_WOOL, Blocks.WHITE_WOOL);
         c.deskUnit(2, 6, 7, Blocks.IRON_BLOCK, Blocks.QUARTZ_STAIRS, Direction.NORTH);
 
         c.staircaseZ(4, 5, 0, 5, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.LIGHT_GRAY_CONCRETE, Blocks.WHITE_CONCRETE);
+        c.staircaseZ(-5, -4, 5, 10, 4, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.WHITE_CONCRETE);
         c.ceilingLights(-3, 2, 4, 2, 8, 4, 4, Blocks.SEA_LANTERN);
         c.ceilingLights(-4, 4, 9, 2, 8, 4, 4, Blocks.SEA_LANTERN);
 
         c.loot(-5, 1, 2); c.loot(-2, 1, 8); c.loot(2, 1, 8); c.loot(5, 1, 2);
-        c.loot(-5, 6, 4); c.loot(0, 6, 8); c.loot(4, 6, 8); c.loot(0, 11, 5);
+        c.loot(-2, 6, 2); c.loot(0, 6, 8); c.loot(4, 6, 8); c.loot(0, 11, 5);
     }
 
     private static void buildBarn(BuildingCanvas c) {
@@ -495,11 +607,12 @@ public final class WildStructures {
 
         c.columnGrid(-3, 3, 1, 5, 3, 7, 6, 4, Blocks.RED_CONCRETE);
         c.tallCover(-1, 5, 1, 5, 1, Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
-        c.staircaseZ(4, 5, 0, 6, 3, 1, Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_PLANKS, Blocks.RED_TERRACOTTA);
+        c.counter(-5, 9, -4, 9, 1, Blocks.DARK_OAK_PLANKS);
+        c.counter(4, 9, 5, 9, 1, Blocks.DARK_OAK_PLANKS);
         c.ceilingLights(-3, 2, 5, 2, 8, 3, 3, Blocks.SHROOMLIGHT);
 
         c.loot(-5, 1, 2); c.loot(5, 1, 2); c.loot(-4, 1, 8); c.loot(2, 1, 8);
-        c.loot(0, 1, 4); c.loot(-4, 7, 5); c.loot(0, 7, 7); c.loot(3, 7, 3);
+        c.loot(0, 1, 4); c.loot(-2, 1, 1); c.loot(5, 1, 8); c.loot(0, 1, 6);
     }
 
     private static void buildRadarShack(BuildingCanvas c) {
@@ -662,7 +775,7 @@ public final class WildStructures {
 
         c.loot(-3, 1, -2);
         c.loot(3, 1, 2);
-        c.loot(0, 3, 0);
+        c.loot(2, 1, 0);
     }
 
     private static void buildLumberCamp(BuildingCanvas c, RegionBiome biome) {

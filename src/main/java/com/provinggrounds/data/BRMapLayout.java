@@ -25,7 +25,7 @@ import java.util.List;
 public final class BRMapLayout {
 
     /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
-    public static final int LAYOUT_VERSION = 2;
+    public static final int LAYOUT_VERSION = 3;
 
     /** 分區平均用：4 個方位 × 內外 2 圈。 */
     private static final int SECTORS = 8;
@@ -100,7 +100,15 @@ public final class BRMapLayout {
         int y,
         int z,
         Direction facing
-    ) {}
+    ) {
+        /** 佔地的半寬（東西向）；基地與地形整平都用這個範圍。 */
+        public int halfX() { return (facing.getAxis() == Direction.Axis.Z ? kind.width : kind.depth) / 2; }
+        public int halfZ() { return (facing.getAxis() == Direction.Axis.Z ? kind.depth : kind.width) / 2; }
+
+        ClearArea clearArea() {
+            return new ClearArea(x - halfX() - 8, x + halfX() + 8, z - halfZ() - 8, z + halfZ() + 8);
+        }
+    }
 
     public record RoadSeg(int x0, int z0, int x1, int z1, int halfWidth, boolean countryPath) {}
 
@@ -191,9 +199,10 @@ public final class BRMapLayout {
 
             // 野區微據點平地
             for (MicroPoi m : microPois) {
-                if (Math.abs(wx - m.x()) > 13 || Math.abs(wz - m.z()) > 13) continue;
-                double dx = Math.max(0.0, Math.abs(wx - m.x()) - 5.5);
-                double dz = Math.max(0.0, Math.abs(wz - m.z()) - 5.5);
+                int hx = m.halfX(), hz = m.halfZ();
+                if (Math.abs(wx - m.x()) > hx + 8 || Math.abs(wz - m.z()) > hz + 8) continue;
+                double dx = Math.max(0.0, Math.abs(wx - m.x()) - hx - 0.5);
+                double dz = Math.max(0.0, Math.abs(wz - m.z()) - hz - 0.5);
                 double dist = Math.hypot(dx, dz);
                 if (dist <= 0.001) return m.y();
                 if (dist < 7.0) {
@@ -245,10 +254,26 @@ public final class BRMapLayout {
             return bestSeg;
         }
 
+        /**
+         * 為了達到目標物資密度，每棟建築要在原有物資點之外再補的比例（0～0.9）。
+         * 目標每千格 4.41 點，取第 1 張與第 5 張手工地圖的中間值。
+         */
+        public double extraLootRatio() {
+            double target = LOOT_PER_BLOCK * Math.PI * preset.radius() * preset.radius();
+            int inside = 0, micro = 0;
+            for (PlacedBuilding b : buildings) inside += b.bp().lootCount();
+            for (SmallBuilding b : smallBuildings) inside += b.kind().lootCount;
+            for (MicroPoi m : microPois) micro += m.kind().lootCount;
+            if (inside == 0) return 0.0;
+            return Math.max(0.0, Math.min(0.9, (target - micro - inside) / inside));
+        }
+
         public RegionBiome biomeAtWorld(int wx, int wz) {
             return BRMapPresets.biomeAt(preset, wx - centerX, wz - centerZ);
         }
     }
+
+    static final double LOOT_PER_BLOCK = 0.00441;
 
     private BRMapLayout() {}
 
@@ -467,8 +492,8 @@ public final class BRMapLayout {
         if (wild) {
             Plan terrain = new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, List.of(), List.of());
             micros = placeMicroPois(preset, newSeed, cx, cz, old.buildings, smalls, old.altars, terrain);
-            for (MicroPoi m : old.microPois) areas.add(new ClearArea(m.x() - 13, m.x() + 13, m.z() - 13, m.z() + 13));
-            for (MicroPoi m : micros) areas.add(new ClearArea(m.x() - 13, m.x() + 13, m.z() - 13, m.z() + 13));
+            for (MicroPoi m : old.microPois) areas.add(m.clearArea());
+            for (MicroPoi m : micros) areas.add(m.clearArea());
         }
         if (cover) {
             Plan terrain = new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, micros, List.of());
@@ -608,10 +633,10 @@ public final class BRMapLayout {
     }
 
     /** 小區域數量上限（依面積，不是依半徑，大地圖才不會特別空）。 */
-    static int maxCompounds(int radius) { return Math.max(9, Math.round(radius * radius / 11000f)); }
+    static int maxCompounds(int radius) { return Math.max(9, Math.round(radius * radius / 7000f)); }
 
     /** 野區微據點數量上限（依面積）。 */
-    static int maxMicroPois(int radius) { return Math.max(8, Math.round(radius * radius / 14000f)); }
+    static int maxMicroPois(int radius) { return Math.max(9, Math.round(radius * radius / 8000f)); }
 
     private static void packSmallCompounds(Preset preset, long seed, int mapCx, int mapCz,
                                            List<PlacedBuilding> majors, List<DistrictBox> districts,
@@ -650,12 +675,10 @@ public final class BRMapLayout {
                         break;
                     }
                 }
-                // 局部重製時，祭壇與沒勾選的微據點留在原地，新房區要讓開
-                for (BlockPos a : keepAltars) blocked |= Math.hypot(a.getX() - cx, a.getZ() - cz) < 52.0;
-                for (MicroPoi m : keepMicros) blocked |= Math.hypot(m.x() - cx, m.z() - cz) < 54.0;
+                for (BlockPos p : keepAltars) blocked |= Math.hypot(p.getX() - cx, p.getZ() - cz) < 22.0;
                 if (blocked) continue;
 
-                double minCompDist = (cluster > 0.66) ? 56.0 : 88.0;
+                double minCompDist = (cluster > 0.66) ? 46.0 : 66.0;
                 boolean nearCompound = false;
                 for (CompoundBox cb : outCompounds) {
                     if (Math.hypot(cb.centerX() - cx, cb.centerZ() - cz) < minCompDist) {
@@ -681,46 +704,182 @@ public final class BRMapLayout {
 
                 int elev = Math.max(preset.waterLevel() + 2, (int) Math.round(nh));
                 RegionBiome biome = BRMapPresets.biomeAt(preset, relX, relZ);
-                SmallKind[] palette = WildStructures.smallKindsFor(biome);
-                int wantCount = (cluster > 0.65 || BRMapPresets.hash01(cx, cz, seed ^ 0x666L) > 0.45) ? 3 : 2;
-
-                List<SmallBuilding> group = new ArrayList<>();
-                for (int k = 0; k < wantCount; k++) {
-                    SmallKind kind = palette[(int) Math.floor(BRMapPresets.hash01(cx + k * 13L, cz - k * 7L, seed ^ 0x777L) * palette.length) % palette.length];
-                    SmallBuilding slot = findSmallSlot(seed, mapCx, mapCz, cx, cz, elev, biome, kind, k, maxCornerR, dirs, majors, outSmall, group);
-                    if (slot != null) {
-                        group.add(slot);
-                    }
+                List<SmallBuilding> group = layoutHamlet(preset, seed, mapCx, mapCz, cx, cz, elev, biome, cluster, maxCornerR, dirs, majors, roads, outSmall);
+                // 整群範圍要離城區、其他房區、祭壇與保留的微據點夠遠，太擠就從最後一棟開始拿掉
+                CompoundBox box = null;
+                while (!group.isEmpty()) {
+                    box = compoundBox(biome, cx, cz, elev, group);
+                    if (compoundFits(preset, box, mapCx, mapCz, districts, outCompounds, keepAltars, keepMicros)) break;
+                    group.remove(group.size() - 1);
                 }
+                if (group.isEmpty()) continue;
 
-                if (group.size() >= 2) {
-                    outSmall.addAll(group);
-                    int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-                    int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
-                    for (SmallBuilding sb : group) {
-                        minX = Math.min(minX, sb.minX());
-                        maxX = Math.max(maxX, sb.maxX());
-                        minZ = Math.min(minZ, sb.minZ());
-                        maxZ = Math.max(maxZ, sb.maxZ());
-                    }
-                    outCompounds.add(new CompoundBox(biome, cx, cz, elev, minX - 4, maxX + 4, minZ - 4, maxZ + 4));
-                    filled[sectorOf(relX, relZ, lim, seed)]++;
-                    boolean pathClear = true;
-                    for (MicroPoi m : keepMicros) {
-                        pathClear &= pointToSegmentDist(m.x(), m.z(), cx, cz, nearRoadX, nearRoadZ) >= 12.0;
-                    }
-                    if (minRoadDist <= 165.0 && pathClear) {
-                        roads.add(new RoadSeg(cx, cz, nearRoadX, nearRoadZ, 1, true));
-                    }
+                outSmall.addAll(group);
+                outCompounds.add(box);
+                filled[sectorOf(relX, relZ, lim, seed)]++;
+                boolean pathClear = true;
+                for (MicroPoi m : keepMicros) {
+                    pathClear &= pointToSegmentDist(m.x(), m.z(), cx, cz, nearRoadX, nearRoadZ) >= Math.max(m.halfX(), m.halfZ()) + 6.0;
+                }
+                for (int i = 1; i < 12; i++) { // 小路不穿過湖面與河面
+                    double px = cx + (nearRoadX - cx) * i / 12.0 - mapCx, pz = cz + (nearRoadZ - cz) * i / 12.0 - mapCz;
+                    pathClear &= evalNaturalHeight(preset, px, pz) > preset.waterLevel() + 0.5;
+                }
+                if (minRoadDist <= 165.0 && pathClear) {
+                    roads.add(new RoadSeg(cx, cz, nearRoadX, nearRoadZ, 1, true));
                 }
             }
         }
     }
 
+    private static CompoundBox compoundBox(RegionBiome biome, int cx, int cz, int elev, List<SmallBuilding> group) {
+        int minX = cx - 2, maxX = cx + 2, minZ = cz - 2, maxZ = cz + 2;
+        for (SmallBuilding sb : group) {
+            minX = Math.min(minX, sb.minX());
+            maxX = Math.max(maxX, sb.maxX());
+            minZ = Math.min(minZ, sb.minZ());
+            maxZ = Math.max(maxZ, sb.maxZ());
+        }
+        return new CompoundBox(biome, cx, cz, elev, minX - 4, maxX + 4, minZ - 4, maxZ + 4);
+    }
+
+    private static boolean compoundFits(Preset preset, CompoundBox c, int mapCx, int mapCz, List<DistrictBox> districts,
+                                        List<CompoundBox> others, List<BlockPos> altars, List<MicroPoi> micros) {
+        for (DistrictBox d : districts) {
+            if (c.minX() - 12 <= d.maxX() && d.minX() - 12 <= c.maxX() && c.minZ() - 12 <= d.maxZ() && d.minZ() - 12 <= c.maxZ()) return false;
+        }
+        for (CompoundBox o : others) {
+            if (c.minX() - 14 <= o.maxX() && o.minX() - 14 <= c.maxX() && c.minZ() - 14 <= o.maxZ() && o.minZ() - 14 <= c.maxZ()) return false;
+        }
+        for (BlockPos a : altars) if (boxDist(c, a.getX(), a.getZ()) < 18.0) return false;
+        for (MicroPoi m : micros) if (boxDist(c, m.x(), m.z()) < Math.max(m.halfX(), m.halfZ()) + 15.0) return false;
+        // 四角與四邊中點都要是陸地，而且跟院落的高低差不能太大（否則接坡會變成斷崖）
+        int[] xs = { c.minX(), (c.minX() + c.maxX()) / 2, c.maxX() }, zs = { c.minZ(), (c.minZ() + c.maxZ()) / 2, c.maxZ() };
+        for (int x : xs) {
+            for (int z : zs) {
+                double h = evalNaturalHeight(preset, x - mapCx, z - mapCz);
+                if (h <= preset.waterLevel() + 0.5 || Math.abs(h - c.y()) > 6.0) return false;
+            }
+        }
+        return true;
+    }
+
+    private static double boxDist(CompoundBox c, int x, int z) {
+        return Math.hypot(Math.max(0, Math.max(c.minX() - x, x - c.maxX())), Math.max(0, Math.max(c.minZ() - z, z - c.maxZ())));
+    }
+
+    /**
+     * 一個小區域的房子：1～6 棟，排法有散落、沿街、圍院三種。
+     * 獨棟偏向大型建築；多棟時最多兩棟大型，其餘中小型混搭，同一群盡量不重複。
+     */
+    private static List<SmallBuilding> layoutHamlet(Preset preset, long seed, int mapCx, int mapCz, int cx, int cz, int elev,
+                                                    RegionBiome biome, double cluster, double maxCornerR, Direction[] dirs,
+                                                    List<PlacedBuilding> majors, List<RoadSeg> roads, List<SmallBuilding> existing) {
+        WildStructures.SmallPalette palette = WildStructures.smallKindsFor(biome);
+        double roll = BRMapPresets.hash01(cx, cz, seed ^ 0x666L) + (cluster > 0.62 ? 0.18 : 0.0);
+        int want = roll < 0.17 ? 1 : roll < 0.36 ? 2 : roll < 0.58 ? 3 : roll < 0.78 ? 4 : roll < 0.95 ? 5 : 6;
+        List<SmallKind> kinds = new ArrayList<>();
+        int large = 0;
+        for (int k = 0; k < want; k++) {
+            SmallKind kind = null;
+            for (int t = 0; t < 6; t++) {
+                double tier = BRMapPresets.hash01(cx + k * 13L, cz + t * 31L, seed ^ 0x777L);
+                boolean big = large < 2 && tier < (want == 1 ? 0.62 : k == 0 ? 0.45 : 0.14);
+                SmallKind[] from = big ? palette.large() : tier < 0.62 ? palette.medium() : palette.small();
+                if (want == 1 && !big) from = palette.medium();
+                SmallKind pick = from[(int) (BRMapPresets.hash01(cz - k * 7L, cx + t * 17L, seed ^ 0x778L) * from.length) % from.length];
+                if (kind == null || !kinds.contains(pick)) {
+                    if (kind != null && isLarge(palette, kind)) large--;
+                    kind = pick;
+                    if (big) large++;
+                }
+                if (!kinds.contains(kind)) break;
+            }
+            kinds.add(kind);
+        }
+
+        double style = BRMapPresets.hash01(cz, cx, seed ^ 0x779L);
+        boolean street = want >= 3 && style < 0.36;
+        boolean yard = want >= 3 && !street && style < 0.68;
+        boolean alongX = BRMapPresets.hash01(cx, cz, seed ^ 0x77AL) < 0.5;
+        List<SmallBuilding> group = new ArrayList<>();
+        int[][] reach = { { 0, 0 }, { 0, 0 } }; // 沿街：兩側各自往前／往後排到哪裡
+        for (int k = 0; k < want; k++) {
+            SmallKind kind = kinds.get(k);
+            double j1 = BRMapPresets.hash01(cx + k, cz, seed ^ 0x77BL), j2 = BRMapPresets.hash01(cx, cz + k, seed ^ 0x77CL);
+            int x = cx, z = cz;
+            Direction face;
+            if (want == 1) {
+                face = dirs[(int) (j1 * 4) % 4];
+                x -= face.getStepX() * (kind.depth / 2);
+                z -= face.getStepZ() * (kind.depth / 2);
+            } else if (street) {
+                int side = k % 2;
+                int half = kind.width / 2 + 2, gap = 3 + (int) (j1 * 4);
+                boolean fwd = (k / 2) % 2 == 0;
+                int along;
+                if (k < 2) {
+                    along = (int) Math.round((j2 - 0.5) * 8);
+                    reach[side][0] = along - half;
+                    reach[side][1] = along + half;
+                } else if (fwd) {
+                    along = reach[side][0] - gap - half;
+                    reach[side][0] = along - half;
+                } else {
+                    along = reach[side][1] + gap + half;
+                    reach[side][1] = along + half;
+                }
+                int off = (side == 0 ? 1 : -1) * (5 + (int) (j2 * 3));
+                x += alongX ? along : off;
+                z += alongX ? off : along;
+                face = alongX ? (side == 0 ? Direction.SOUTH : Direction.NORTH) : (side == 0 ? Direction.EAST : Direction.WEST);
+            } else if (yard && k < 4) {
+                int out = 11 + (int) (j1 * 5);
+                face = Direction.from2DDataValue((k + (alongX ? 0 : 1)) % 4);
+                x += face.getStepX() * out + face.getClockWise().getStepX() * (int) Math.round((j2 - 0.5) * 6);
+                z += face.getStepZ() * out + face.getClockWise().getStepZ() * (int) Math.round((j2 - 0.5) * 6);
+            } else {
+                double angle = (k * 0.381966 + j1 * 0.3) * Math.PI * 2.0, dist = 8.0 + k * 5.0 + j2 * 9.0;
+                x += (int) Math.round(Math.cos(angle) * dist);
+                z += (int) Math.round(Math.sin(angle) * dist);
+                face = dirs[(int) (j2 * 4) % 4];
+            }
+            int[] box = footprint(kind.width, kind.depth, x, z, face);
+            if (allCornersWithin(box, mapCx, mapCz, maxCornerR) && !overlapsAnyMajor(box, majors, MAJOR_GAP)
+                && !overlapsAnySmall(box, existing, SMALL_GAP) && !overlapsAnySmall(box, group, SMALL_GAP) && !hitsMainRoad(box, roads)) {
+                group.add(new SmallBuilding(kind, biome, x, elev, z, face, box[0], box[1], box[2], box[3]));
+            } else {
+                SmallBuilding slot = findSmallSlot(seed, mapCx, mapCz, cx, cz, elev, biome, kind, k, maxCornerR, dirs, majors, roads, existing, group);
+                if (slot != null) group.add(slot);
+            }
+        }
+        return group;
+    }
+
+    private static boolean isLarge(WildStructures.SmallPalette palette, SmallKind kind) {
+        for (SmallKind l : palette.large()) if (l == kind) return true;
+        return false;
+    }
+
+    private static boolean hitsMainRoad(int[] box, List<RoadSeg> roads) {
+        for (RoadSeg r : roads) {
+            if (r.countryPath()) continue;
+            int pad = r.halfWidth() + 1;
+            if (Math.max(r.x0(), r.x1()) < box[0] - pad || Math.min(r.x0(), r.x1()) > box[1] + pad
+                || Math.max(r.z0(), r.z1()) < box[2] - pad || Math.min(r.z0(), r.z1()) > box[3] + pad) continue;
+            int steps = Math.max(1, (int) Math.hypot(r.x1() - r.x0(), r.z1() - r.z0()) / 2);
+            for (int i = 0; i <= steps; i++) {
+                double x = r.x0() + (r.x1() - r.x0()) * i / (double) steps, z = r.z0() + (r.z1() - r.z0()) * i / (double) steps;
+                if (x >= box[0] - pad && x <= box[1] + pad && z >= box[2] - pad && z <= box[3] + pad) return true;
+            }
+        }
+        return false;
+    }
+
     @Nullable
     private static SmallBuilding findSmallSlot(long seed, int mapCx, int mapCz, int cx, int cz, int elev,
                                                RegionBiome biome, SmallKind kind, int idx, double maxCornerR,
-                                               Direction[] dirs, List<PlacedBuilding> majors,
+                                               Direction[] dirs, List<PlacedBuilding> majors, List<RoadSeg> roads,
                                                List<SmallBuilding> existingSmall, List<SmallBuilding> group) {
         int dirSeed = Math.floorMod(Long.hashCode(seed ^ (cx * 73856093L) ^ (cz * 19349663L) ^ idx), 4);
         int signX = (dirSeed % 2 == 0) ? 1 : -1;
@@ -747,6 +906,7 @@ public final class BRMapLayout {
                     if (overlapsAnyMajor(box, majors, MAJOR_GAP)) continue;
                     if (overlapsAnySmall(box, existingSmall, SMALL_GAP)) continue;
                     if (overlapsAnySmall(box, group, SMALL_GAP)) continue;
+                    if (hitsMainRoad(box, roads)) continue;
                     double bCx = 0.5 * (box[0] + box[1]);
                     double bCz = 0.5 * (box[2] + box[3]);
                     double d = Math.hypot(bCx - cx, bCz - cz);
@@ -911,8 +1071,7 @@ public final class BRMapLayout {
         int lim = preset.radius() - 26;
         int maxMicro = maxMicroPois(preset.radius());
         int[] filled = new int[SECTORS];
-        MicroKind[] roadsidePool = { MicroKind.CHECKPOINT, MicroKind.CONTAINER_YARD, MicroKind.CRASHED_CONVOY, MicroKind.WATER_TOWER };
-        MicroKind[] wildPool = { MicroKind.FIELD_CAMP, MicroKind.RUIN_WALLS, MicroKind.TRENCH_POST, MicroKind.LUMBER_CAMP };
+        java.util.EnumMap<MicroKind, Integer> used = new java.util.EnumMap<>(MicroKind.class);
 
         // 第 1 輪偏重路旁與群落帶，數量不足再放寬補滿
         for (int pass = 0; pass < 2 && list.size() < maxMicro; pass++) {
@@ -935,7 +1094,7 @@ public final class BRMapLayout {
                 int sy = terrain.surfaceY(wx, wz);
                 if (sy <= preset.waterLevel() + 1) continue;
                 if (rd < 4.5) continue;
-                if (pointHitsAnyBuilding(wx, wz, 9, majors, smalls)) continue;
+                if (pointHitsAnyBuilding(wx, wz, 7, majors, smalls)) continue;
 
                 boolean skip = false;
                 for (DistrictBox d : terrain.districts) {
@@ -946,20 +1105,59 @@ public final class BRMapLayout {
                 }
                 if (skip) continue;
                 for (MicroPoi m : list) {
-                    if (Math.hypot(m.x() - wx, m.z() - wz) < 62.0) { skip = true; break; }
+                    if (Math.hypot(m.x() - wx, m.z() - wz) < 54.0) { skip = true; break; }
                 }
                 if (skip) continue;
 
                 RegionBiome biome = terrain.biomeAtWorld(wx, wz);
-                double pick = BRMapPresets.hash01(wx, wz, seed ^ 0xAAAL);
-                MicroKind[] kinds = roadside ? roadsidePool : wildPool;
-                MicroKind kind = kinds[(int) Math.floor(pick * kinds.length) % kinds.length];
-                Direction facing = Direction.from2DDataValue(Math.floorMod(wx * 13 + wz * 29, 4));
+                MicroKind[] kinds = WildStructures.microKindsFor(biome, roadside);
+                Direction facing = Direction.from2DDataValue((int) (BRMapPresets.hash01(wz, wx, seed ^ 0xAABL) * 4) % 4);
+                // 抽幾種看哪些放得下，再挑這張圖目前用最少的那種
+                MicroPoi best = null;
+                for (int t = 0; t < 7; t++) {
+                    MicroKind kind = kinds[(int) (BRMapPresets.hash01(wx + t * 19L, wz, seed ^ 0xAAAL) * kinds.length) % kinds.length];
+                    if (best != null && used.getOrDefault(kind, 0) >= used.getOrDefault(best.kind(), 0)) continue;
+                    MicroPoi m = new MicroPoi(kind, biome, wx, sy, wz, facing);
+                    if (microFits(preset, m, rd, majors, smalls, altars, terrain)) best = m;
+                }
+                if (best == null) {
+                    best = new MicroPoi(roadside ? MicroKind.SUPPLY_DROP : MicroKind.SNIPER_NEST, biome, wx, sy, wz, facing);
+                    if (!microFits(preset, best, rd, majors, smalls, altars, terrain)) continue;
+                }
+                used.merge(best.kind(), 1, Integer::sum);
                 filled[sectorOf(rx, rz, lim, seed)]++;
-                list.add(new MicroPoi(kind, biome, wx, sy, wz, facing));
+                list.add(best);
             }
         }
         return list;
+    }
+
+    /** 大小不一的微據點：整塊基地要離開道路、建築、祭壇與水面，而且原本就夠平。 */
+    private static boolean microFits(Preset preset, MicroPoi m, double roadDist, List<PlacedBuilding> majors, List<SmallBuilding> smalls,
+                                     List<BlockPos> altars, Plan terrain) {
+        int hx = m.halfX(), hz = m.halfZ();
+        if (roadDist < Math.max(4.5, Math.min(hx, hz) - 1.0)) return false;
+        int[] box = { m.x() - hx, m.x() + hx, m.z() - hz, m.z() + hz };
+        if (!allCornersWithin(box, terrain.centerX, terrain.centerZ, preset.radius() - 14.0)) return false;
+        if (overlapsAnyMajor(box, majors, 4) || overlapsAnySmall(box, smalls, 4)) return false;
+        for (DistrictBox d : terrain.districts) {
+            if (box[0] - 4 <= d.maxX() && d.minX() - 4 <= box[1] && box[2] - 4 <= d.maxZ() && d.minZ() - 4 <= box[3]) return false;
+        }
+        for (CompoundBox c : terrain.compounds) {
+            if (box[0] <= c.maxX() && c.minX() <= box[1] && box[2] <= c.maxZ() && c.minZ() <= box[3]) return false;
+        }
+        for (BlockPos a : altars) {
+            double dx = Math.max(0, Math.abs(a.getX() - m.x()) - hx), dz = Math.max(0, Math.abs(a.getZ() - m.z()) - hz);
+            if (Math.hypot(dx, dz) < 9.0) return false;
+        }
+        for (int dx = -hx; dx <= hx; dx += Math.max(1, hx)) {
+            for (int dz = -hz; dz <= hz; dz += Math.max(1, hz)) {
+                int y = terrain.surfaceY(m.x() + dx, m.z() + dz);
+                if (y <= preset.waterLevel() || Math.abs(y - m.y()) > 4) return false;
+                if (terrain.roadDistance(m.x() + dx, m.z() + dz) < 0.5) return false;
+            }
+        }
+        return true;
     }
 
     private static List<CoverSpot> placeOutdoorCovers(Preset preset, long seed, int mapCx, int mapCz,
@@ -991,7 +1189,7 @@ public final class BRMapLayout {
                 if (pointHitsAnyBuilding(wx, wz, 5, majors, smalls)) continue;
                 boolean skip = false;
                 for (MicroPoi m : microPois) {
-                    if (Math.abs(m.x() - wx) <= 8 && Math.abs(m.z() - wz) <= 8) { skip = true; break; }
+                    if (Math.abs(m.x() - wx) <= m.halfX() + 3 && Math.abs(m.z() - wz) <= m.halfZ() + 3) { skip = true; break; }
                 }
                 if (skip) continue;
                 for (BlockPos a : altars) {
