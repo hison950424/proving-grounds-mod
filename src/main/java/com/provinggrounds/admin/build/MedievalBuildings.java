@@ -102,12 +102,12 @@ final class MedievalBuildings {
         for (int px = -4; px <= 4; px += 2) c.pillar(px, 8, 12, 9, Blocks.GOLD_BLOCK);
 
         // 雙鐘樓全連通樓梯 (0->6->12->18->25，最後一段接 y=18->25 共 7 階)
-        c.staircaseZ(-15, -14, 0, 6, 3, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(14, 15, 0, 6, 3, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(-15, -14, 6, 12, 8, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(14, 15, 6, 12, 8, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(-15, -14, 12, 18, 3, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(-12, -11, 18, 25, 8, -1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        c.cornerStairs(-16, 1, 0, 6, 6, -1, 1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.cornerStairs(16, 1, 0, 6, 6, -1, -1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.cornerStairs(-16, 1, 6, 12, 6, -1, 1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.cornerStairs(16, 1, 6, 12, 6, -1, -1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.cornerStairs(-16, 1, 12, 18, 6, -1, 1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.cornerStairs(-16, 1, 18, 25, 6, -1, 1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
         // 教堂後側也有樓梯接 2F 環廊 (0->7)
         c.staircaseZ(-16, -15, 0, 7, 25, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(15, 16, 0, 7, 25, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
@@ -158,9 +158,12 @@ final class MedievalBuildings {
             c.parapet(tc[0], 18, tc[1], tc[0] + 6, tc[1] + 6, Blocks.STONE_BRICK_WALL, true);
             c.doorwaySide(tc[0] < 0 ? tc[0] + 6 : tc[0], 1, tc[1] + 2, 2);
             c.doorway(tc[0] + 2, 7, tc[1] < 10 ? tc[1] + 6 : tc[1], 2);
-            c.staircaseZ(tc[0] + 1, tc[0] + 2, 0, 6, tc[1] + 1, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
-            c.staircaseZ(tc[0] + 4, tc[0] + 5, 6, 12, tc[1] + 5, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
-            c.staircaseZ(tc[0] + 1, tc[0] + 2, 12, 17, tc[1] + 1, 1, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS);
+            c.doorwaySide(tc[0] < 0 ? tc[0] + 6 : tc[0], 7, tc[1] < 10 ? tc[1] + 1 : tc[1] + 4, 2); // 通往前後城牆走道
+            // 塔內只有 5×5，沿外牆轉角上樓；每層同一位置往上疊
+            int outerX = tc[0] < 0 ? tc[0] + 1 : tc[0] + 5, turn = tc[0] < 0 ? 1 : -1, toWall = tc[1] < 10 ? -1 : 1;
+            c.cornerStairs(outerX, 1, 0, 6, tc[1] + 3, toWall, turn, 2, 3, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
+            c.cornerStairs(outerX, 1, 6, 12, tc[1] + 3, toWall, turn, 2, 3, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
+            c.cornerStairs(outerX, 1, 12, 17, tc[1] + 3, toWall, turn, 2, 3, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS);
         }
 
         // 中央大院：石井＋鐵匠棚＋戰術木柵掩體
@@ -273,7 +276,7 @@ final class MedievalBuildings {
         // 雙寬樓梯連接 0->7->13->19 (無電梯)
         c.staircaseZ(-18, -17, 0, 7, 15, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(17, 18, 0, 7, 15, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
-        c.staircaseZ(-18, -17, 7, 13, 29, -1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
+        c.staircaseZ(-19, -18, 7, 13, 28, -1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(17, 18, 13, 19, 20, -1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DARK_OAK_PLANKS);
 
         c.ceilingLights(-16, 16, 18, 7, 30, 8, 7, Blocks.SEA_LANTERN);
@@ -356,9 +359,9 @@ final class MedievalBuildings {
         c.parapet(11, 19, 21, 18, 30, Blocks.STONE_BRICK_WALL, true);
         c.doorwaySide(10, 1, 24, 3);
         c.doorwaySide(11, 1, 24, 3);
-        c.staircaseZ(12, 13, 0, 6, 22, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
-        c.staircaseZ(15, 16, 6, 12, 28, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
-        c.staircaseZ(12, 13, 12, 18, 22, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        c.cornerStairs(17, 2, 0, 6, 24, 1, -1, 4, 2, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
+        c.cornerStairs(17, 2, 6, 12, 24, 1, -1, 4, 2, Blocks.STONE_BRICK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
+        c.cornerStairs(17, 2, 12, 18, 24, 1, -1, 4, 2, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
 
         // 42 個物資箱點位（貼近噴泉／植栽／牆壁／書架／長椅／鐘樓垛口）
         c.loot(-3, 1, 14);  c.loot(3, 1, 14);   c.loot(-6, 1, 9);   c.loot(6, 1, 9);

@@ -147,7 +147,7 @@ class WildStructuresWalkTest {
     }
 
     /** 高 2 格的人：平走、上一格（踏階或跳）、往下最多 3 格、爬梯子。 */
-    private static Set<BlockPos> walk(FakeServer w, BlockPos start) {
+    static Set<BlockPos> walk(FakeServer w, BlockPos start) {
         Set<BlockPos> seen = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         seen.add(start);

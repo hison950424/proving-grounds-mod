@@ -227,7 +227,7 @@ final class CivicBuildings {
         c.deskUnit(16, 19, 10, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.SOUTH);
         c.deskUnit(20, 19, 14, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
         c.staircaseZ(16, 17, 0, 6, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(16, 17, 6, 12, 15, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(16, 17, 6, 12, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(16, 17, 12, 18, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.elevator(21, 16, 0, 6, 12, 18);
 
@@ -385,7 +385,7 @@ final class CivicBuildings {
 
         c.staircaseZ(-17, -16, 0, 6, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(16, 17, 0, 6, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
-        c.staircaseZ(-17, -16, 6, 12, 24, -1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
+        c.staircaseZ(-17, -16, 6, 12, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(16, 17, 12, 17, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DARK_OAK_PLANKS);
 
         c.ceilingLights(-15, 15, 5, 6, 28, 7, 7, Blocks.SEA_LANTERN);
@@ -537,7 +537,7 @@ final class CivicBuildings {
 
         c.staircaseZ(-16, -15, 0, 6, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
         c.staircaseZ(15, 16, 0, 6, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
-        c.staircaseZ(-16, -15, 6, 12, 23, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
+        c.staircaseZ(-16, -15, 6, 12, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
         c.staircaseZ(15, 16, 12, 17, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.QUARTZ_BLOCK);
 
         c.ceilingLights(-13, 13, 5, 6, 26, 6, 6, Blocks.SEA_LANTERN);

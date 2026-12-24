@@ -289,7 +289,7 @@ public final class WildStructures {
 
         c.counter(-6, 10, -2, 11, 1, Blocks.POLISHED_ANDESITE);
         c.tallCover(1, 9, 4, 9, 1, Blocks.IRON_BLOCK, Blocks.SMOOTH_STONE_SLAB);
-        c.staircaseZ(-6, -5, 0, 5, 7, 1, Blocks.STONE_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
+        c.staircaseX(8, 9, 0, 5, -4, 1, Blocks.STONE_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
 
         c.ceilingLights(-3, 5, 4, 2, 10, 4, 4, Blocks.SEA_LANTERN);
 

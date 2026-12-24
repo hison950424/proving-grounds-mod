@@ -236,7 +236,9 @@ final class DesertBuildings {
         c.staircaseZ(-11, -10, 0, 6, 15, 1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
         c.staircaseZ(10, 11, 0, 6, 15, 1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
         c.staircaseZ(-6, -5, 6, 12, 22, -1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
-        c.staircaseZ(-1, 0, 12, 20, 19, 1, Blocks.SANDSTONE_STAIRS, Blocks.GOLD_BLOCK, Blocks.SANDSTONE);
+        // 塔頂越往上越窄，貼著中心轉角而上才不會穿出斜面
+        c.cornerStairs(-1, 1, 12, 20, 17, 1, 1, 5, 1, Blocks.SANDSTONE_STAIRS, Blocks.GOLD_BLOCK, Blocks.SANDSTONE);
+        c.stair(-1, 15, 15, Blocks.SANDSTONE_STAIRS, Direction.NORTH); // 補回起點上方被清掉的外側石階
 
         c.ceilingLights(-12, 12, 5, 9, 33, 6, 6, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(-8, 8, 11, 13, 29, 5, 5, Blocks.OCHRE_FROGLIGHT);
@@ -376,11 +378,11 @@ final class DesertBuildings {
         c.parapet(9, 18, 18, 17, 28, Blocks.STONE_BRICK_WALL, true);
         c.doorwaySide(9, 1, 22, 3);
 
-        c.staircaseZ(-15, -14, 0, 6, 20, 1, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE, Blocks.SANDSTONE);
+        c.staircaseZ(-11, -10, 0, 6, 21, 1, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE, Blocks.SANDSTONE);
         c.staircaseZ(4, 5, 6, 12, 25, -1, Blocks.SANDSTONE_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.SANDSTONE);
-        c.staircaseZ(11, 12, 0, 6, 20, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(14, 15, 6, 12, 26, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(11, 12, 12, 17, 20, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(10, 11, 0, 6, 21, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(15, 16, 6, 12, 25, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(10, 11, 12, 17, 21, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
 
         c.ceilingLights(-12, 4, 5, 20, 26, 6, 4, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(-12, 4, 11, 20, 26, 6, 4, Blocks.OCHRE_FROGLIGHT);
@@ -432,7 +434,7 @@ final class DesertBuildings {
             c.windowZ(innerX, 8, 10, 22, 9, Blocks.SANDSTONE_WALL);
             int stX = x0 < 0 ? x0 + 1 : x1 - 2;
             c.staircaseZ(stX, stX + 1, 0, 6, 14, 1, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE, Blocks.SANDSTONE);
-            c.staircaseZ(stX, stX + 1, 6, 12, 22, -1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
+            c.staircaseZ(stX, stX + 1, 6, 12, 14, 1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
             c.ceilingLights(x0 + 2, x1 - 2, 5, 8, 24, 3, 6, Blocks.OCHRE_FROGLIGHT);
             c.ceilingLights(x0 + 2, x1 - 2, 11, 8, 24, 3, 6, Blocks.OCHRE_FROGLIGHT);
         }
