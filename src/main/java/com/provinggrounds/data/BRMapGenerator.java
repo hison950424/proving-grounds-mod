@@ -69,6 +69,16 @@ public final class BRMapGenerator {
     public static final int LAYER_COVER = 8;
     public static final int LAYER_ALL   = LAYER_MAJOR | LAYER_SMALL | LAYER_WILD | LAYER_COVER;
 
+    /** 只搬復活祭壇（單獨使用，不與其他區域混用；LAYER_ALL 不含它，完整重製本來就會重放祭壇）。 */
+    public static final int LAYER_ALTAR = 16;
+
+    /** 遮罩整理：只搬祭壇、部分區域，或（沒勾、全勾）完整重製。 */
+    public static int normalizeMask(int mask) {
+        if (mask == LAYER_ALTAR) return LAYER_ALTAR;
+        int m = mask & LAYER_ALL;
+        return m == 0 ? LAYER_ALL : m;
+    }
+
     private enum Phase { TERRAIN, CLEAR_REGIONS, MAJOR_BUILDINGS, SMALL_BUILDINGS, ALTARS_AND_WILD, RELIGHT, WAIT_RENDER }
 
     private record QueueItem(Preset preset, @Nullable Integer replaceMapId, @Nullable int[] forcedCenter, int layerMask) {}
@@ -81,6 +91,7 @@ public final class BRMapGenerator {
         final Plan plan;
         final boolean isRegen;
         final int layerMask;
+        final List<CoverSpot> coversToBuild;
         final Deque<ChunkPos> terrainChunks = new ArrayDeque<>();
         final int totalChunks;
         int doneChunks;
@@ -104,7 +115,7 @@ public final class BRMapGenerator {
         final long startMs = System.currentTimeMillis();
 
         Job(ServerLevel level, Preset preset, CommandSourceStack src, int mapId, Plan plan, boolean isRegen, int layerMask,
-            List<BRMapLayout.ClearArea> clearAreas) {
+            List<BRMapLayout.ClearArea> clearAreas, java.util.Set<CoverSpot> keptCovers) {
             this.level = level;
             this.preset = preset;
             this.src = src;
@@ -112,14 +123,16 @@ public final class BRMapGenerator {
             this.plan = plan;
             this.isRegen = isRegen;
             this.clearBoxes = clearAreas;
-            this.layerMask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
+            this.layerMask = normalizeMask(layerMask);
+            this.coversToBuild = !hasLayer(LAYER_ALTAR) ? plan.covers
+                : plan.covers.stream().filter(c -> !keptCovers.contains(c)).toList();
 
             boolean partial = isRegen && this.layerMask != LAYER_ALL;
             if (partial) {
                 for (BRMapLayout.ClearArea a : clearBoxes) totalClearCols += (a.maxX() - a.minX() + 1) * (a.maxZ() - a.minZ() + 1);
                 this.totalChunks = 0;
                 this.phase = Phase.CLEAR_REGIONS;
-                this.altarsPlaced = true; // 局部區域重製不更動既有復活祭壇
+                this.altarsPlaced = !hasLayer(LAYER_ALTAR); // 其他局部重製不更動既有復活祭壇
                 return;
             }
 
@@ -171,9 +184,14 @@ public final class BRMapGenerator {
         return BRMapPresets.byDisplayName(map.name);
     }
 
+    static int[] centerOf(MapRegistry.BRMap m) {
+        return new int[] { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+    }
+
     public static String layerMaskLabel(int mask) {
-        int m = mask & LAYER_ALL;
-        if (m == 0 || m == LAYER_ALL) return "全部區域";
+        int m = normalizeMask(mask);
+        if (m == LAYER_ALTAR) return "只搬祭壇";
+        if (m == LAYER_ALL) return "全部區域";
         List<String> parts = new ArrayList<>();
         if ((m & LAYER_MAJOR) != 0) parts.add("大區域");
         if ((m & LAYER_SMALL) != 0) parts.add("小區域");
@@ -219,13 +237,13 @@ public final class BRMapGenerator {
     public static String startRegenAllLayers(MinecraftServer server, int layerMask, CommandSourceStack src) {
         String guard = checkReady(src);
         if (guard != null) return guard;
-        int mask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
+        int mask = normalizeMask(layerMask);
         MapRegistry reg = MapRegistry.get(server);
         List<QueueItem> matched = new ArrayList<>();
         for (MapRegistry.BRMap m : reg.all()) {
             Preset p = matchPreset(m);
             if (p != null) {
-                int[] center = { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+                int[] center = centerOf(m);
                 matched.add(new QueueItem(p, m.id, center, mask));
             }
         }
@@ -267,8 +285,8 @@ public final class BRMapGenerator {
             return String.format("地圖 #%d「%s」不是程式生成的主題地圖，為避免蓋掉已拒絕重製。確定要蓋的話，請先把它改名為「%s」（/pg map set %d <x> <z> <半徑> %s）。",
                 mapId, m.name, preset.displayName(), mapId, preset.displayName());
         }
-        int mask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
-        int[] center = { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+        int mask = normalizeMask(layerMask);
+        int[] center = centerOf(m);
         if (mask != LAYER_ALL) {
             String err = partialGuard(server, mapId, preset, center);
             if (err != null) return err;
@@ -340,7 +358,7 @@ public final class BRMapGenerator {
         Preset preset = item.preset();
         MapRegistry reg = MapRegistry.get(server);
         boolean isRegen = item.replaceMapId() != null;
-        int mask = (item.layerMask() & LAYER_ALL) == 0 ? LAYER_ALL : (item.layerMask() & LAYER_ALL);
+        int mask = normalizeMask(item.layerMask());
         boolean partial = isRegen && mask != LAYER_ALL;
         int id;
         int[] slot;
@@ -380,16 +398,25 @@ public final class BRMapGenerator {
         Plan plan;
         List<BRMapLayout.ClearArea> clearAreas = List.of();
         if (partial) {
-            BRMapLayout.Rebuild rebuild = BRMapLayout.rebuildLayers(oldPlan, (mask & LAYER_MAJOR) != 0,
+            BRMapLayout.Rebuild rebuild = mask == LAYER_ALTAR ? BRMapLayout.relocateAltars(oldPlan, seed) : BRMapLayout.rebuildLayers(oldPlan, (mask & LAYER_MAJOR) != 0,
                 (mask & LAYER_SMALL) != 0, (mask & LAYER_WILD) != 0, (mask & LAYER_COVER) != 0, seed);
+            if (rebuild == null) {
+                say(src, String.format("[搬移祭壇] 地圖 #%d「%s」找不到足夠的空地，這張圖維持原狀。", id, preset.displayName()), ChatFormatting.RED);
+                return;
+            }
             plan = rebuild.plan();
+            if (mask == LAYER_ALTAR) {
+                AltarLedger ledger = AltarLedger.get(server);
+                for (BlockPos a : oldPlan.altars) ledger.remove(a);
+            }
             clearAreas = rebuild.areas();
         } else {
             plan = BRMapLayout.rollPlan(preset, seed, slot[0], slot[1]);
         }
         store.remove(id); // 做完才寫回；中途取消或當機就必須完整重製
         // 地形與地表都要用這次佈局的種子
-        Job job = new Job(server.overworld(), plan.preset, src, id, plan, isRegen, mask, clearAreas);
+        Job job = new Job(server.overworld(), plan.preset, src, id, plan, isRegen, mask, clearAreas,
+            oldPlan == null ? java.util.Set.of() : new java.util.HashSet<>(oldPlan.covers));
         if (partial) {
             MapRegistry.BRMap oldMap = reg.getMap(id);
             if (oldMap != null) {
@@ -493,6 +520,19 @@ public final class BRMapGenerator {
 
     /** 保護未被勾選重製的區域（避免重製野區／掩體時誤刪大城區、小房區或祭壇）。 */
     private static boolean isProtectedByUnselected(Job job, int wx, int wz) {
+        if (job.hasLayer(LAYER_ALTAR)) {
+            // 搬祭壇會改到緊鄰城區與聚落的坡地，所以只保護基地本身，不留外圈，否則會剩一圈斷崖
+            for (BRMapLayout.DistrictBox d : job.plan.districts) {
+                if (wx >= d.minX() && wx <= d.maxX() && wz >= d.minZ() && wz <= d.maxZ()) return true;
+            }
+            for (CompoundBox c : job.plan.compounds) {
+                if (wx >= c.minX() && wx <= c.maxX() && wz >= c.minZ() && wz <= c.maxZ()) return true;
+            }
+            for (MicroPoi m : job.plan.microPois) {
+                if (Math.abs(wx - m.x()) <= m.halfX() + 1 && Math.abs(wz - m.z()) <= m.halfZ() + 1) return true;
+            }
+            return false;
+        }
         if (!job.hasLayer(LAYER_MAJOR)) {
             for (BRMapLayout.DistrictBox d : job.plan.districts) {
                 if (wx >= d.minX() - 2 && wx <= d.maxX() + 2 && wz >= d.minZ() - 2 && wz <= d.maxZ() + 2) return true;
@@ -694,7 +734,7 @@ public final class BRMapGenerator {
     }
 
     private static boolean tickAltarsAndWild(Job job) {
-        int wildTotal = job.plan.microPois.size() + job.plan.covers.size();
+        int wildTotal = job.plan.microPois.size() + job.coversToBuild.size();
         progress(job, String.format("佈置祭壇與野區 %d / %d", job.microIdx + job.coverIdx, wildTotal),
             0.72f + 0.13f * ratio(job.microIdx + job.coverIdx, wildTotal));
         if (!job.altarsPlaced) {
@@ -705,7 +745,7 @@ public final class BRMapGenerator {
             }
             job.altarsPlaced = true;
             say(job.src, String.format("[#%d %s] 已設置 %d 座祭壇，正在佈置 %d 個野區微據點與 %d 處樹林／野外掩體…",
-                job.mapId, job.preset.displayName(), job.plan.altars.size(), job.plan.microPois.size(), job.plan.covers.size()), ChatFormatting.GRAY);
+                job.mapId, job.preset.displayName(), job.plan.altars.size(), job.hasLayer(LAYER_WILD) ? job.plan.microPois.size() : 0, job.coversToBuild.size()), ChatFormatting.GRAY);
             return false;
         }
         if (job.hasLayer(LAYER_WILD)) {
@@ -721,14 +761,14 @@ public final class BRMapGenerator {
             job.microIdx = job.plan.microPois.size();
         }
 
-        if (job.hasLayer(LAYER_COVER)) {
+        if (job.hasLayer(LAYER_COVER) || job.hasLayer(LAYER_ALTAR)) {
             long deadline = System.nanoTime() + COVER_BUDGET_MS * 1_000_000L;
-            while (job.coverIdx < job.plan.covers.size() && System.nanoTime() < deadline) {
-                buildOutdoorCover(job.level, job.plan, job.plan.covers.get(job.coverIdx++), job.preset.seed());
+            while (job.coverIdx < job.coversToBuild.size() && System.nanoTime() < deadline) {
+                buildOutdoorCover(job.level, job.plan, job.coversToBuild.get(job.coverIdx++), job.preset.seed());
             }
-            if (job.coverIdx < job.plan.covers.size()) return false;
+            if (job.coverIdx < job.coversToBuild.size()) return false;
         } else {
-            job.coverIdx = job.plan.covers.size();
+            job.coverIdx = job.coversToBuild.size();
         }
         BRLayoutStore.get(job.level.getServer()).put(job.mapId, job.plan);
         job.phase = Phase.RELIGHT;

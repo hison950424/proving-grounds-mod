@@ -48,6 +48,32 @@ public class AltarLedger extends SavedData {
         if (entries.remove(pos)) setDirty();
     }
 
+    /**
+     * 清掉「有紀錄、世界上卻沒有祭壇」的假祭壇（舊版重製地圖會留下）。只檢查程式生成的主題地圖，
+     * 已在目前佈局裡的不用查，所以平常不會載入額外區塊。
+     */
+    public static int pruneMissing(MinecraftServer server) {
+        AltarLedger ledger = get(server);
+        MapRegistry reg = MapRegistry.get(server);
+        java.util.Map<Integer, Set<BlockPos>> known = new java.util.HashMap<>();
+        int removed = 0;
+        for (BlockPos pos : new java.util.ArrayList<>(ledger.entries)) {
+            MapRegistry.BRMap map = reg.findAt(pos.getX() + 0.5, pos.getZ() + 0.5);
+            BRMapPresets.Preset preset = map == null ? null : BRMapGenerator.matchPreset(map);
+            if (preset == null) continue;
+            Set<BlockPos> planned = known.computeIfAbsent(map.id, id -> {
+                int[] c = BRMapGenerator.centerOf(map);
+                BRMapLayout.Plan plan = BRLayoutStore.get(server).find(id, preset, c[0], c[1]);
+                return plan == null ? Set.of() : Set.copyOf(plan.altars);
+            });
+            if (planned.contains(pos)) continue;
+            if (server.overworld().getBlockState(pos).getBlock() instanceof com.provinggrounds.block.AltarBlock) continue;
+            ledger.remove(pos);
+            removed++;
+        }
+        return removed;
+    }
+
     public void clear() {
         if (!entries.isEmpty()) {
             entries.clear();

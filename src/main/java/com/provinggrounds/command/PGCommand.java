@@ -358,6 +358,8 @@ public class PGCommand {
                             .executes(ctx -> mapGenerateRegenOne(ctx.getSource(),
                                 IntegerArgumentType.getInteger(ctx, "id"),
                                 StringArgumentType.getString(ctx, "preset"))))))
+                // 只搬祭壇：建築與物資點不動，不用整張重製
+                .then(Commands.literal("altars").executes(ctx -> mapMoveAltars(ctx.getSource())))
                 .then(Commands.literal("status").executes(ctx -> {
                     ok(ctx.getSource(), com.provinggrounds.data.BRMapGenerator.statusText(), false);
                     return 1;
@@ -454,6 +456,13 @@ public class PGCommand {
 
     private static int mapGenerateRegenAll(CommandSourceStack src) {
         String err = com.provinggrounds.data.BRMapGenerator.startRegenAll(src.getServer(), src);
+        if (err != null) { fail(src, err); return 0; }
+        return 1;
+    }
+
+    private static int mapMoveAltars(CommandSourceStack src) {
+        String err = com.provinggrounds.data.BRMapGenerator.startRegenAllLayers(src.getServer(),
+            com.provinggrounds.data.BRMapGenerator.LAYER_ALTAR, src);
         if (err != null) { fail(src, err); return 0; }
         return 1;
     }

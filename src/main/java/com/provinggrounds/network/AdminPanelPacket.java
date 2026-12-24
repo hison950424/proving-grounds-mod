@@ -409,7 +409,8 @@ public record AdminPanelPacket(
         int mask = BRMapGenerator.LAYER_ALL;
         if (parts.length > 1) {
             try {
-                mask = Integer.parseInt(parts[1].trim()) & BRMapGenerator.LAYER_ALL;
+                int asked = Integer.parseInt(parts[1].trim());
+                mask = asked == BRMapGenerator.LAYER_ALTAR ? asked : asked & BRMapGenerator.LAYER_ALL;
             } catch (NumberFormatException ignored) {}
         }
         if (mask == 0) {

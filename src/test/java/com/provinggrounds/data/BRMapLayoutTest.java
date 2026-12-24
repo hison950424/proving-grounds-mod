@@ -54,7 +54,7 @@ class BRMapLayoutTest {
 
     @Test
     void allFivePlansPackDenseThreeTierStructuresWithoutOverlap() {
-        int[] expectedAltars = { 5, 7, 9, 11, 13 };
+        int[] expectedAltars = { 4, 5, 7, 8, 9 };
         int[] minCompounds = { 2, 4, 6, 8, 10 };
         int[] minCovers = { 50, 90, 140, 200, 260 };
 

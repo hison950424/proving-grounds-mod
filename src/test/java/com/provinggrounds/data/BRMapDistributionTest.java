@@ -121,6 +121,64 @@ class BRMapDistributionTest {
     }
 
     @Test
+    void altarsAreFewAndSpreadOverTheWholeMap() {
+        for (Preset base : BRMapPresets.all()) {
+            double farthest = 0;
+            for (int s = 0; s < SEEDS; s++) {
+                Plan p = BRMapLayout.rollPlan(base, 104729L * s + 3, 4992, -5008);
+                assertEquals(base.altarCount(), p.altars.size());
+                assertTrue(BRMapLayout.altarsSpaced(p), base.key() + " 種子 " + s + " 祭壇太近 " + p.altars);
+                farthest = Math.max(farthest, farthestFromAltar(p));
+            }
+            assertTrue(farthest <= base.radius() * 0.8, base.key() + " 有地方離祭壇太遠 " + farthest);
+        }
+    }
+
+    private static double farthestFromAltar(Plan p) {
+        double far = 0;
+        int r = p.preset.radius();
+        for (int x = -r; x <= r; x += 15) {
+            for (int z = -r; z <= r; z += 15) {
+                int wx = p.centerX + x, wz = p.centerZ + z;
+                if (Math.hypot(x, z) > r * 0.95 || p.surfaceY(wx, wz) <= p.preset.waterLevel()) continue;
+                far = Math.max(far, p.altars.stream().mapToDouble(a -> Math.hypot(a.getX() - wx, a.getZ() - wz)).min().orElse(9999));
+            }
+        }
+        return far;
+    }
+
+    @Test
+    void movingAltarsLeavesEverythingElseAlone() {
+        for (Preset base : BRMapPresets.all()) {
+            for (int s = 0; s < 6; s++) {
+                Plan old = BRMapLayout.rollPlan(base, 42 + s, 4992, 4992);
+                BRMapLayout.Rebuild r = BRMapLayout.relocateAltars(old, 99 + s);
+                assertNotNull(r, base.key() + " 找不到空地");
+                Plan now = r.plan();
+                assertEquals(base.altarCount(), now.altars.size());
+                assertTrue(BRMapLayout.altarsSpaced(now), base.key() + " 搬完太近 " + now.altars);
+                assertTrue(BRMapLayout.isComplete(now), base.key() + " 搬完撞到建築");
+                assertNotEquals(old.altars, now.altars);
+                assertEquals(old.buildings, now.buildings);
+                assertEquals(old.smallBuildings, now.smallBuildings);
+                assertEquals(old.microPois, now.microPois);
+                assertEquals(old.roads, now.roads);
+                assertTrue(now.covers.size() >= old.covers.size() * 0.85, base.key() + " 掩體少太多");
+                // 地面高度有變的位置都在清除範圍內，而且不在建築基地底下
+                for (int x = old.centerX - base.radius(); x <= old.centerX + base.radius(); x += 4) {
+                    for (int z = old.centerZ - base.radius(); z <= old.centerZ + base.radius(); z += 4) {
+                        if (old.surfaceY(x, z) == now.surfaceY(x, z)) continue;
+                        final int fx = x, fz = z;
+                        assertTrue(r.areas().stream().anyMatch(a -> a.near(fx, fz, 0)), base.key() + " 漏清 " + x + "," + z);
+                        assertTrue(now.districts.stream().noneMatch(d -> fx >= d.minX() && fx <= d.maxX() && fz >= d.minZ() && fz <= d.maxZ()));
+                        assertTrue(now.compounds.stream().noneMatch(c -> fx >= c.minX() && fx <= c.maxX() && fz >= c.minZ() && fz <= c.maxZ()));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void openGroundAlwaysHasShelterNearbyButIsNotFilledUp() {
         for (Preset base : BRMapPresets.all()) {
             Plan p = BRMapLayout.rollPlan(base, 77, 0, 0);

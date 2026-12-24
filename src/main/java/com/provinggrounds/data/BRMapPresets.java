@@ -60,6 +60,11 @@ public final class BRMapPresets {
         double lakeX,
         double lakeZ
     ) {
+        /** 祭壇彼此至少要隔幾格（300 格地圖 180，700 格地圖 280）。 */
+        public int minAltarGap() {
+            return 105 + radius / 4;
+        }
+
         /** 同一主題換一個亂數種子：骨架、方位、大小分級、地形起伏全部重抽；同種子結果固定。 */
         public Preset withSeed(long newSeed) {
             for (Preset def : DEFS) {
@@ -130,7 +135,7 @@ public final class BRMapPresets {
     }
 
     private static final List<Preset> DEFS = List.of(
-        // 1. 300 格：緊湊海灣港城（4 大密集城區・17 棟建築・5 座祭壇）
+        // 1. 300 格：緊湊海灣港城（4 大密集城區・17 棟建築・4 座祭壇）
         new Preset(
             "harbor", "鐵灣港城", 300, Theme.HARBOR, 600300L, 62,
             List.of(
@@ -147,7 +152,7 @@ public final class BRMapPresets {
                     "civ_high_school", "civ_parking_garage", "mod_fire_station", "mod_tactical_hq"
                 ))
             ),
-            5,
+            4,
             List.of(
                 Skeleton.of(9, 9, -0.45, -0.25, 0.15, 0.5, 0.6, -0.05, 0.1, -0.55),
                 Skeleton.of(9, 9, 0.3, -0.4, -0.35, 0.45, 0.5, 0.25, -0.5, -0.3),
@@ -155,7 +160,7 @@ public final class BRMapPresets {
             ), 0, 9, 9
         ),
 
-        // 2. 400 格：荒漠峽谷綠洲（5 大密集城區・22 棟建築・7 座祭壇）
+        // 2. 400 格：荒漠峽谷綠洲（5 大密集城區・22 棟建築・5 座祭壇）
         new Preset(
             "desert", "赤砂帝國", 400, Theme.DESERT, 600400L, 62,
             List.of(
@@ -175,7 +180,7 @@ public final class BRMapPresets {
                     "des_bazaar_citadel", "med_market_hall", "des_caravanserai", "civ_metro_station", "mod_fire_station"
                 ))
             ),
-            7,
+            5,
             List.of(
                 Skeleton.of(-0.08, 0.3, -0.35, 0.35, -0.45, -0.35, 0.6, 0.35, 0.2, -0.5, 0.1, 0.62),
                 Skeleton.of(0.0, 0.33, 0.3, 0.45, -0.55, -0.42, -0.35, 0.5, 0.6, -0.3, 0.05, -0.55),
@@ -183,7 +188,7 @@ public final class BRMapPresets {
             ), 0, 9, 9
         ),
 
-        // 3. 500 格：極地冰川科研要塞（6 大密集城區・30 棟建築・9 座祭壇）
+        // 3. 500 格：極地冰川科研要塞（6 大密集城區・30 棟建築・7 座祭壇）
         new Preset(
             "arctic", "極光要塞", 500, Theme.ARCTIC, 600500L, 62,
             List.of(
@@ -206,7 +211,7 @@ public final class BRMapPresets {
                     "mod_prison_fortress", "ind_train_depot", "civ_metro_station", "mod_fire_station", "sci_radar_array"
                 ))
             ),
-            9,
+            7,
             List.of(
                 Skeleton.of(0.1, -0.05, -0.35, -0.3, 0.3, -0.6, 0.65, 0.1, 0.15, 0.4, -0.65, 0.15, -0.3, 0.62),
                 Skeleton.of(0, 0.15, 0.35, 0.25, -0.1, -0.65, 0.6, -0.35, -0.15, 0.6, -0.4, -0.2, -0.6, 0.35),
@@ -214,7 +219,7 @@ public final class BRMapPresets {
             ), 0, 9, 9
         ),
 
-        // 4. 600 格：東西方古都山谷（7 大密集城區・38 棟建築・11 座祭壇）
+        // 4. 600 格：東西方古都山谷（7 大密集城區・38 棟建築・8 座祭壇）
         new Preset(
             "imperial", "緋櫻古城", 600, Theme.IMPERIAL, 600600L, 62,
             List.of(
@@ -240,7 +245,7 @@ public final class BRMapPresets {
                     "mar_biodome_jungle", "civ_grand_library", "civ_metro_station", "med_market_hall", "jp_onsen_ryokan"
                 ))
             ),
-            11,
+            8,
             List.of(
                 Skeleton.of(9, 9, -0.3, -0.15, 0.45, 0.15, 0.5, -0.45, 0.2, 0.65, -0.7, 0.1, -0.25, -0.68, -0.3, 0.45),
                 Skeleton.of(9, 9, -0.45, 0.25, 0.35, -0.3, 0.7, 0.1, 0.32, 0.4, -0.35, -0.25, -0.5, -0.6, -0.3, 0.72),
@@ -248,7 +253,7 @@ public final class BRMapPresets {
             ), 0, 9, 9
         ),
 
-        // 5. 700 格：八大風格全境群島（9 大密集城區・55 棟建築・13 座祭壇）
+        // 5. 700 格：八大風格全境群島（9 大密集城區・55 棟建築・9 座祭壇）
         new Preset(
             "continent", "萬象大陸", 700, Theme.CONTINENT, 600700L, 62,
             List.of(
@@ -280,7 +285,7 @@ public final class BRMapPresets {
                     "mod_prison_fortress", "mod_police_hq", "civ_high_school", "mod_tactical_hq", "civ_parking_garage", "mod_hospital"
                 ))
             ),
-            13,
+            9,
             List.of(
                 Skeleton.of(9, 9, -0.3, 0.2, -0.2, -0.7, 0.34, -0.6, 0.65, -0.2, 0.6, 0.25, 0.15, 0.68, -0.3, 0.55, -0.72, 0.1, -0.5, -0.3),
                 Skeleton.of(9, 9, 0.35, -0.15, -0.1, -0.7, 0.5, -0.55, -0.6, -0.35, -0.25, -0.3, -0.3, 0.7, 0.42, 0.4, -0.65, 0.2, 0.72, 0.1),

@@ -200,9 +200,13 @@ public class AdminPanelScreen extends Screen {
             ? "all:" + mask
             : info.brMaps().get(Math.min(selectedMapIdx, info.brMaps().size() - 1)).id() + ":" + mask;
         String regenLabel = selectedMapIdx < 0
-            ? "重製全部 5 張圖（先刪後建）"
-            : "重製 #" + currentMapId() + " 選定區域（先刪後建）";
-        addBtn(x, y, w, 20, regenLabel, true, hasSelection, () -> exec("br_regen_layers", targetArg));
+            ? "重製全部 5 張圖"
+            : "重製 #" + currentMapId() + " 選定區域";
+        int altarW = Math.min(76, w / 3);
+        addBtn(x, y, w - altarW - 4, 20, regenLabel, true, hasSelection, () -> exec("br_regen_layers", targetArg));
+        // 只重新分佈復活祭壇，建築與物資點不動
+        String altarArg = (selectedMapIdx < 0 ? "all" : String.valueOf(currentMapId())) + ":" + BRMapGenerator.LAYER_ALTAR;
+        addBtn(x + w - altarW, y, altarW, 20, "只搬祭壇", false, !info.brMaps().isEmpty(), () -> exec("br_regen_layers", altarArg));
 
         y += 22;
         int tw = (w - 8) / 3;

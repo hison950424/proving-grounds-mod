@@ -411,7 +411,7 @@ public final class BRMapLayout {
 
         // 復活祭壇：確保同時避開大城區建築與小房區建築
         Plan preAltar = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, List.of(), List.of(), List.of());
-        List<BlockPos> altars = placeAltars(preset, centerX, centerZ, preAltar);
+        List<BlockPos> altars = placeAltars(preset, preset.seed(), centerX, centerZ, preAltar);
 
         // 第三層：路旁檢查哨與荒野戰術微據點
         Plan preMicro = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, List.of(), List.of());
@@ -428,7 +428,7 @@ public final class BRMapLayout {
     public static Plan rollPlan(Preset base, long seed, int centerX, int centerZ) {
         for (int attempt = 0; attempt < 40; attempt++) {
             Plan plan = buildPlan(base.withSeed(seed + attempt * 0x9E3779B97F4A7C15L), centerX, centerZ);
-            if (isComplete(plan)) return plan;
+            if (isComplete(plan) && altarsSpaced(plan)) return plan;
         }
         return buildPlan(base, centerX, centerZ);
     }
@@ -1028,38 +1028,151 @@ public final class BRMapLayout {
     }
 
     /** 祭壇：每次從隨機候選點挑離其他祭壇最遠的陸地，避開城區、房區與道路。 */
-    private static List<BlockPos> placeAltars(Preset preset, int mapCx, int mapCz, Plan terrain) {
-        List<BlockPos> result = new ArrayList<>();
-        double maxR = preset.radius() - 24.0;
-        for (int i = 0; i < preset.altarCount(); i++) {
-            int[] best = null;
-            double bestScore = -1.0;
-            for (int k = 0; k < 160; k++) {
-                double angle = BRMapPresets.hash01(i, k, preset.seed() ^ 0xA17AL) * Math.PI * 2.0;
-                double r = Math.sqrt(BRMapPresets.hash01(k, i, preset.seed() ^ 0xA17BL)) * maxR;
-                int x = mapCx + (int) Math.round(Math.cos(angle) * r);
-                int z = mapCz + (int) Math.round(Math.sin(angle) * r);
-                if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.roadDistance(x, z) < 8.0) continue;
-                if (pointHitsAnyBuilding(x, z, 9, terrain.buildings, terrain.smallBuildings)) continue;
-                boolean inside = false;
-                for (DistrictBox d : terrain.districts) {
-                    inside |= x >= d.minX() - 6 && x <= d.maxX() + 6 && z >= d.minZ() - 6 && z <= d.maxZ() + 6;
-                }
-                for (CompoundBox c : terrain.compounds) {
-                    inside |= x >= c.minX() - 6 && x <= c.maxX() + 6 && z >= c.minZ() - 6 && z <= c.maxZ() + 6;
-                }
-                if (inside) continue;
-                double score = (maxR - r) * 0.5 + 40.0;
-                for (BlockPos a : result) score = Math.min(score, Math.hypot(a.getX() - x, a.getZ() - z));
-                if (score > bestScore) {
-                    bestScore = score;
-                    best = new int[] { x, z };
+    /**
+     * 復活祭壇：把陸地分成數量相同、大小相近的區，每區在最靠近中心的空地放一座，
+     * 並盡量讓「離最近祭壇最遠的地方」最近。彼此至少隔 minAltarGap；真的擠不下時取間距最大的一組。
+     */
+    private static List<BlockPos> placeAltars(Preset preset, long seed, int mapCx, int mapCz, Plan terrain) {
+        int n = preset.altarCount();
+        double lim = preset.radius() * 0.88;
+        List<int[]> spots = new ArrayList<>();
+        for (int gx = -(int) lim; gx <= lim; gx += 12) {
+            for (int gz = -(int) lim; gz <= lim; gz += 12) {
+                int x = mapCx + gx + (int) Math.round((BRMapPresets.hash01(gx, gz, seed ^ 0xA17AL) - 0.5) * 10.0);
+                int z = mapCz + gz + (int) Math.round((BRMapPresets.hash01(gx, gz, seed ^ 0xA17BL) - 0.5) * 10.0);
+                if (Math.hypot(x - mapCx, z - mapCz) <= lim && altarFits(preset, x, z, terrain)) spots.add(new int[] { x, z });
+            }
+        }
+        if (spots.size() < n) return List.of(); // 不足時由 rollPlan 換種子
+
+        List<int[]> land = new ArrayList<>();
+        int step = Math.max(12, preset.radius() / 16);
+        double landR = preset.radius() * 0.95;
+        for (int gx = -(int) landR; gx <= landR; gx += step) {
+            for (int gz = -(int) landR; gz <= landR; gz += step) {
+                if (Math.hypot(gx, gz) <= landR && terrain.surfaceY(mapCx + gx, mapCz + gz) > preset.waterLevel()) {
+                    land.add(new int[] { mapCx + gx, mapCz + gz });
                 }
             }
-            if (best == null) break; // 不足時由 rollPlan 換種子
-            result.add(new BlockPos(best[0], terrain.surfaceY(best[0], best[1]) + 1, best[1]));
         }
+
+        int[][] best = null;
+        double bestGap = -1.0, bestFar = Double.MAX_VALUE;
+        for (int start = 0; start < 16; start++) {
+            int[][] at = new int[n][];
+            for (int i = 0; i < n; i++) at[i] = spots.get((int) (BRMapPresets.hash01(start, i, seed ^ 0xA17CL) * spots.size()) % spots.size());
+            for (int round = 0; round < 12; round++) {
+                double[] sx = new double[n], sz = new double[n];
+                int[] count = new int[n];
+                for (int[] p : land) {
+                    int k = nearestOf(at, p);
+                    sx[k] += p[0];
+                    sz[k] += p[1];
+                    count[k]++;
+                }
+                for (int i = 0; i < n; i++) {
+                    if (count[i] == 0) continue;
+                    double tx = sx[i] / count[i], tz = sz[i] / count[i], d = Double.MAX_VALUE;
+                    for (int[] s : spots) {
+                        double e = Math.hypot(s[0] - tx, s[1] - tz);
+                        if (e < d) {
+                            d = e;
+                            at[i] = s;
+                        }
+                    }
+                }
+            }
+            double gap = preset.minAltarGap(), far = 0.0;
+            for (int i = 0; i < n; i++) for (int k = 0; k < i; k++) gap = Math.min(gap, Math.hypot(at[i][0] - at[k][0], at[i][1] - at[k][1]));
+            for (int[] p : land) {
+                int[] a = at[nearestOf(at, p)];
+                far = Math.max(far, Math.hypot(a[0] - p[0], a[1] - p[1]));
+            }
+            if (gap > bestGap || gap == bestGap && far < bestFar) {
+                best = at;
+                bestGap = gap;
+                bestFar = far;
+            }
+        }
+        if (bestGap <= 0.0) return List.of();
+        List<BlockPos> result = new ArrayList<>();
+        for (int[] a : best) result.add(new BlockPos(a[0], terrain.surfaceY(a[0], a[1]) + 1, a[1]));
         return result;
+    }
+
+    private static int nearestOf(int[][] at, int[] p) {
+        int best = 0;
+        double d = Double.MAX_VALUE;
+        for (int i = 0; i < at.length; i++) {
+            double e = Math.hypot(at[i][0] - p[0], at[i][1] - p[1]);
+            if (e < d) {
+                d = e;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** 祭壇廣場要離開水面、道路、建築與聚落；已經有微據點時（只搬祭壇）也不能動到它的地面。 */
+    private static boolean altarFits(Preset preset, int x, int z, Plan terrain) {
+        if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.roadDistance(x, z) < 8.0) return false;
+        if (pointHitsAnyBuilding(x, z, 9, terrain.buildings, terrain.smallBuildings)) return false;
+        for (DistrictBox d : terrain.districts) {
+            if (x >= d.minX() - 6 && x <= d.maxX() + 6 && z >= d.minZ() - 6 && z <= d.maxZ() + 6) return false;
+        }
+        for (CompoundBox c : terrain.compounds) {
+            if (x >= c.minX() - 6 && x <= c.maxX() + 6 && z >= c.minZ() - 6 && z <= c.maxZ() + 6) return false;
+        }
+        for (MicroPoi m : terrain.microPois) {
+            if (Math.abs(x - m.x()) <= m.halfX() + ALTAR_REACH && Math.abs(z - m.z()) <= m.halfZ() + ALTAR_REACH) return false;
+        }
+        return true;
+    }
+
+    static boolean altarsSpaced(Plan plan) {
+        for (BlockPos a : plan.altars) {
+            for (BlockPos b : plan.altars) {
+                if (a != b && Math.hypot(a.getX() - b.getX(), a.getZ() - b.getZ()) < plan.preset.minAltarGap()) return false;
+            }
+        }
+        return true;
+    }
+
+    /** 祭壇廣場影響地形的範圍（surfaceY 的平地加緩坡），搬祭壇時清這麼大。 */
+    private static final int ALTAR_REACH = 16;
+
+    /**
+     * 只搬祭壇：建築、道路、聚落、微據點全部不動，祭壇依現在的數量規則重新分佈。
+     * 被舊廣場或新廣場範圍碰到的小掩體先移除，再在這些範圍裡補上新的。
+     */
+    @Nullable
+    public static Rebuild relocateAltars(Plan old, long newSeed) {
+        Preset preset = old.preset;
+        int cx = old.centerX, cz = old.centerZ;
+        Plan bare = new Plan(preset, cx, cz, old.buildings, old.smallBuildings, old.districts, old.compounds, old.roads,
+            List.of(), old.microPois, List.of());
+        List<BlockPos> altars = placeAltars(preset, newSeed, cx, cz, bare);
+        if (altars.size() != preset.altarCount()) return null;
+
+        List<ClearArea> plazas = new ArrayList<>();
+        for (List<BlockPos> group : List.of(old.altars, altars)) {
+            for (BlockPos a : group) {
+                plazas.add(new ClearArea(a.getX() - ALTAR_REACH, a.getX() + ALTAR_REACH, a.getZ() - ALTAR_REACH, a.getZ() + ALTAR_REACH));
+            }
+        }
+        List<ClearArea> areas = new ArrayList<>(plazas);
+        List<CoverSpot> covers = new ArrayList<>(old.covers);
+        covers.removeIf(c -> {
+            int r = WildCovers.byId(c.kind()).radius + 1;
+            if (plazas.stream().noneMatch(p -> p.near(c.x(), c.z(), r))) return false;
+            areas.add(new ClearArea(c.x() - r, c.x() + r, c.z() - r, c.z() + r));
+            return true;
+        });
+        Plan terrain = new Plan(preset, cx, cz, old.buildings, old.smallBuildings, old.districts, old.compounds, old.roads,
+            altars, old.microPois, List.of());
+        fillOpenGround(preset, newSeed, covers, old.buildings, old.smallBuildings, old.microPois, altars, terrain, plazas);
+        return new Rebuild(new Plan(preset, cx, cz, old.buildings, old.smallBuildings, old.districts, old.compounds, old.roads,
+            altars, old.microPois, covers), areas);
     }
 
     private static List<MicroPoi> placeMicroPois(Preset preset, long seed, int mapCx, int mapCz,
@@ -1197,13 +1310,23 @@ public final class BRMapLayout {
             }
         }
 
-        // 太空曠的地方補一個中型掩體，決賽圈縮到哪裡都有東西可以躲
+        fillOpenGround(preset, seed, list, majors, smalls, microPois, altars, terrain, null);
+        return list;
+    }
+
+    /** 太空曠的地方補一個中型掩體，決賽圈縮到哪裡都有東西可以躲；within 不是 null 時只補這些範圍內。 */
+    private static void fillOpenGround(Preset preset, long seed, List<CoverSpot> list, List<PlacedBuilding> majors,
+                                       List<SmallBuilding> smalls, List<MicroPoi> microPois, List<BlockPos> altars, Plan terrain,
+                                       @Nullable List<ClearArea> within) {
+        int mapCx = terrain.centerX, mapCz = terrain.centerZ;
+        int lim = preset.radius() - 18;
         for (int gx = -lim; gx <= lim; gx += 24) {
             for (int gz = -lim; gz <= lim; gz += 24) {
                 for (int t = 0; t < 4; t++) {
                     int wx = mapCx + gx + (int) Math.round((BRMapPresets.hash01(gx + t, gz, seed ^ 0x505L) - 0.5) * 18.0);
                     int wz = mapCz + gz + (int) Math.round((BRMapPresets.hash01(gx, gz + t, seed ^ 0x506L) - 0.5) * 18.0);
                     if (Math.hypot(wx - mapCx, wz - mapCz) > lim || terrain.surfaceY(wx, wz) <= preset.waterLevel()) continue;
+                    if (within != null && within.stream().noneMatch(a -> a.near(wx, wz, 0))) continue;
                     if (hasShelterNear(wx, wz, 21.0, list, majors, smalls, microPois)) break;
                     CoverSpot spot = coverOf(terrain.biomeAtWorld(wx, wz), 1, wx, wz, seed);
                     if (!coverFits(spot, list, majors, smalls, microPois, altars, terrain)) continue;
@@ -1212,7 +1335,6 @@ public final class BRMapLayout {
                 }
             }
         }
-        return list;
     }
 
     private static CoverSpot coverOf(RegionBiome biome, int tier, int x, int z, long seed) {
