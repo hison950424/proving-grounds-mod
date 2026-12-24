@@ -23,7 +23,7 @@ import java.util.Locale;
  * 目的: 遊戲內「圖文教學＋道具圖鑑」互動介面。
  *   - 分頁 1（圖文教學）：5 大章節（大逃殺流程、團隊模式、戰術操作與快捷鍵、特殊道具機制、管理員工具），
  *     搭配真實物品圖示、按鍵徽章與戰術示意圖。
- *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、69 種特殊道具與 11 種管理工具，
+ *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、85 種特殊道具與 11 種管理工具，
  *     支援分類篩選、中英文關鍵字搜尋與右側詳情卡片（放大圖示、取得來源、效果說明、使用提示）。
  */
 public class GuideBookScreen extends Screen {
@@ -713,10 +713,10 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "69 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "85 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 69 種道具。",
-                "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷 2 次，鉤索 3 次；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 85 種道具。",
+                "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷、靜電線圈、臭臭彈、龍息彈、緩速球 2 次，鉤索 3 次，炸彈包 2 顆，絆線 2 條；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
             new GuideCard("護甲抗彈率（v5 平衡）", "中高階甲差距明確", List.of(
@@ -841,14 +841,14 @@ public class GuideBookScreen extends Screen {
             "只有 OP 或創造模式可以放置與破壞。",
             List.of("戰績展示", "大廳方塊")));
 
-        // 2. 69 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
+        // 2. 85 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
             tags.add("Q 拿起・右鍵施放");
             if (t.maxUses() > 1) tags.add("可用 " + t.maxUses() + " 次");
             if (t.isBounceBall()) tags.add("可反彈牆壁");
-            if (t.isMine()) tags.add("地雷陷阱");
+            if (t.isMine() || t.isDevice()) tags.add(t.isMine() ? "地雷陷阱" : "可以被打掉");
             if (t.isFakeCrate()) tags.add("偽裝陷阱");
 
             String tip = buildSpecialTip(t);
@@ -899,14 +899,37 @@ public class GuideBookScreen extends Screen {
         return switch (t) {
             case BLIND_ORB, KNOCKBACK_SHIELD, WIND_BOMB, FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH,
                  RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE, GAS_GRENADE, ROOT_ORB, FIRE_DRILL,
-                 THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE -> Category.OFFENSE;
+                 THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE, BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE,
+                 FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB, SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM,
+                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> Category.OFFENSE;
             case ADRENALINE, INVIS_CLOAK, SPRING_SHOES, ENEMY_SCANNER_BASIC, ENEMY_SCANNER, ENEMY_SCANNER_PLUS,
                  BLAST_SCANNER_BASIC, BLAST_SCANNER, BLAST_SCANNER_PLUS, WARP_PEARL, SILENT_BOOTS,
                  RADAR_PULSE, DECOY, RECALL, RECALL_PLUS, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET,
                  ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM -> Category.DEFENSE;
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT -> Category.DEFENSE;
             default -> Category.CHAOS;
+        };
+    }
+
+    /** 批 14 攻擊、控場類的用法提示；其他道具回傳 null。 */
+    private static String assaultTip(SpecialType t) {
+        return switch (t) {
+            case BOMB_PACK -> "丟到自己腳下再引爆，可以把自己彈上高處；丟在門口等人經過再引爆，能把他推下樓。1 分鐘沒引爆會消失，重丟不扣次數。";
+            case DRAGON_BOMB -> "丟在門口或樓梯封路；自己和隊友踩進去一樣會受傷。";
+            case CHICKEN_STRIKE -> "1 秒後才開始空降，對躲在掩體後的敵人特別有效；小村民 30 血，落地後可以先打掉。";
+            case BLACK_HOLE -> "飛得很慢，先往敵人的掩體後面丟，再趁他被吸住時開火；自己也會被吸過去。";
+            case FREEZE_BOMB -> "在冰上會一路滑行、很難急停，適合丟在轉角或樓梯口。";
+            case FIRE_WALL -> "成形的 2 秒內轉動視角可以讓火牆轉彎；擋得住敵人和 AI 的視線，擋不住子彈。";
+            case STATIC_COIL -> "丟在扶人或打藥的必經之處；敵人可以先把線圈打掉。";
+            case SONIC_BOMB -> "進房前先丟，裡面的人 10 秒聽不到你的腳步聲；記得離開 8 格，自己也會中。";
+            case SLOW_BALL -> "減速會影響所有人，丟完別急著衝進去。";
+            case STINK_BOMB -> "反胃會讓畫面扭曲，逼蹲點的人離開掩體。";
+            case ACID_RAIN -> "自己也會被淋到，先找好屋頂再用。";
+            case SNOW_STORM -> "所有人都看不遠，適合過空曠地、撤退或貼近狙擊手。";
+            case QUICK_CEMENT -> "空地被打時往敵人方向的地上丟，馬上有掩體；蹲下就能完全遮住。";
+            case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> "門框、走廊兩側各丟一個節點；敵人靠近到 1 格就看得到線，拉在轉角後面最不容易被發現。";
+            default -> null;
         };
     }
 
@@ -916,6 +939,8 @@ public class GuideBookScreen extends Screen {
             ? "畫面上方的橘色箭頭指向目標；全場（含敵人）都看得到同一名目標的方位，適合號召隊友集火。"
             : "畫面上方的藍色箭頭指向最近的敵人（箭頭朝上 = 正前方），不會讓敵人發光，只有自己看得到。";
         if (t.isFakeCrate()) return "放在熱門房區或空投附近最容易誘敵上鉤。";
+        String assault = assaultTip(t);
+        if (assault != null) return assault;
         if (t.bouncesUntilLanding()) return "撞牆會一直反彈，碰到地板才展開；往腳下丟可以立刻脫身，敵人和隊友也都能用。";
         if (t == SpecialType.DASH) return "空中也能用；途中抓牆或飛撲會提早結束衝刺。";
         if (t == SpecialType.GRAPPLE_HOOK) return "鉤中敵人會整條用掉，落空只扣 1 次；拉到面前後馬上近戰或散彈收尾。";

@@ -39,7 +39,7 @@ import java.util.UUID;
 /**
  * 檔案: SpecialUse.java
  * 目的: 特殊道具操作的伺服器端處理（計畫書 4 的 B2、AY-09）。玩家按 Q 拿到手上、右鍵施放（SpecialPreviewManager），AI 直接 useNow：
- *   1. 擊退盾穿戴中 → 衝撞；傳送珠飛行中 → 立刻傳送（「再次按使用鍵」）。
+ *   1. 擊退盾穿戴中 → 衝撞；傳送珠飛行中 → 立刻傳送；炸彈包已丟出 → 引爆（「再次按使用鍵」）。
  *   2. 否則使用特殊物品欄那一格：驗證持有、動作鎖定（ActionLock）、冷卻，成功後物品銷毀。
  *   每個物品只是把參數交給共用引擎（GlowManager、Engines、SpecialWorld、MineEntity…）。
  *   用不了（例如沒有敵人可以偵測）時不消耗，並提示原因。
@@ -88,7 +88,7 @@ public final class SpecialUse {
             }
             case SpecialUsePacket.KEY, SpecialUsePacket.HOLD -> {
                 boolean hold = action == SpecialUsePacket.HOLD;
-                if (KnockbackShield.active(p) || pearlFlying(p)) { // 跟進動作：衝撞、傳送
+                if (KnockbackShield.active(p) || pearlFlying(p) || bombReady(p)) { // 跟進動作：衝撞、傳送、引爆
                     if (hold) SpecialPreviewManager.reject(p);
                     BattleRoyaleMode.get().interruptProgress(p);
                     useNow(p);
@@ -104,6 +104,11 @@ public final class SpecialUse {
             }
             default -> {}
         }
+    }
+
+    /** 炸彈包已經丟出去：再按一次特殊道具鍵直接引爆，不用拿到手上。 */
+    private static boolean bombReady(ServerPlayer p) {
+        return AssaultSpecials.bombOf(p) != null && SpecialItem.typeOf(SpecialSlot.get(p)) == SpecialType.BOMB_PACK;
     }
 
     private static boolean pearlFlying(ServerPlayer p) {
@@ -151,6 +156,8 @@ public final class SpecialUse {
         Long last = LAST_USE.get(p.getUUID());
         int cooldown = SpecialConfig.get().useCooldownTicks.get();
         if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // 上一次還沒衝完，不要連按把兩次都用掉
+        boolean detonating = bombReady(p);
+        if (detonating) cooldown = 3; // 丟出去之後要能馬上引爆
         if (last != null && now - last < cooldown) return false;
         keepItem = false;
         consumeAll = false;
@@ -158,7 +165,7 @@ public final class SpecialUse {
         LAST_USE.put(p.getUUID(), now);
         if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用多次者全部用完才進冷卻）
             if (!keepItem && !consumeAll && type.maxUses() > 1) {
-                int left = SpecialItem.usesLeft(stack) - 1;
+                int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
                 if (left > 0) {
                     ItemStack rest = stack.copy();
                     rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
@@ -173,7 +180,7 @@ public final class SpecialUse {
             return true;
         }
         if (!consumeAll && type.maxUses() > 1) { // 計畫書 7 C11：可以用多次，次數存在物品 NBT
-            int left = SpecialItem.usesLeft(stack) - 1;
+            int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
             if (left > 0) {
                 ItemStack rest = stack.copy();
                 rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
@@ -186,6 +193,11 @@ public final class SpecialUse {
         }
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
         return true;
+    }
+
+    /** 使用後剩幾次。炸彈包剩偶數次 = 下一步是丟、奇數次 = 下一步是引爆；丟出去的炸彈沒引爆就消失時，重丟不扣次數。 */
+    static int usesAfter(SpecialType type, int left, boolean detonating) {
+        return type == SpecialType.BOMB_PACK && detonating != (left % 2 == 1) ? left : left - 1;
     }
 
     /** 這次使用後物品留著（回溯點第一次使用只記錄位置）。 */
@@ -307,6 +319,14 @@ public final class SpecialUse {
             // ── 批 9：機動、變身類（邏輯在 Plan15Specials、PlanGSpecials） ──
             case PHASE_TUNNEL -> { if (!PlanGSpecials.use(p, type)) return false; }
             case GIANT_FORM, SHRINK_FORM, DASH, GRAPPLE_HOOK -> { if (!Plan15Specials.use(p, type)) return false; }
+            // ── 批 14：攻擊、控場類（邏輯在 AssaultSpecials、Tripwires；線圈與絆線節點是 MineEntity） ──
+            case STATIC_COIL, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> {
+                if (!Engines.inCombat(p) && !p.isCreative()) { msg(p, "只能在對戰中使用"); return false; } // 跟地雷相同
+                SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
+            }
+            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE ->
+                SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
+            case FIRE_WALL, CHICKEN_STRIKE, SNOW_STORM, ACID_RAIN, BOMB_PACK -> { if (!AssaultSpecials.use(p, type)) return false; }
             // ── 計畫書 9：新增 17 種特殊道具 ──
             case LOOK_UP_ONE, LOOK_UP_ALL, COCKROACH, DOMAIN_EXPANSION, FRIEND_OR_FOE, PARANOIA,
                  RED_LIGHT, MAGNET_GRENADE, MISFIRE_CURSE, CRUDE_SWAPPER, SPACE_SWAPPER,

@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 /**
  * 檔案: SpecialType.java
- * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 69 種）。
+ * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 85 種）。
  *   每一種：物品 ID（provinggrounds:<id>）、繁體中文名稱、英文名稱、說明、占位貼圖的主色。
  *   箱子出現的權重寫在資料檔 data/br/loot_tables/special.json（改權重不用改程式）。
  */
@@ -78,7 +78,24 @@ public enum SpecialType {
     SHRINK_FORM("shrink_form", "縮小化", "Shrink Form", "10 秒內體型縮成三十分之一、最大生命變十分之一、移動速度與跳躍力 +200%，結束回滿血", 0x80E060),
     UPDRAFT("updraft", "升空風場", "Updraft", "投出（一直反彈到碰地板），落地處升起 17 格高的上升氣流 12 秒，進去的人被往上吹", 0x80E0E0),
     SPRING_PAD("spring_pad", "彈簧跳板", "Spring Pad", "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被彈到約 16 格高、落地不摔傷", 0x60E060),
-    PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 3 格內的牆（厚度 12 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0);
+    PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 3 格內的牆（厚度 12 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0),
+    // ── 批 14：攻擊、控場（新的一律加在最後：地雷與封包存的是順序） ──
+    BOMB_PACK("bomb_pack", "炸彈包", "Satchel Charge", "丟出會黏住的炸彈包，再按特殊道具鍵遙控引爆，把半徑 4 格內所有人彈飛，不會受傷（共 2 顆）", 0x506030),
+    DRAGON_BOMB("dragon_bomb", "龍息彈", "Dragon Breath Bomb", "投出（可反彈牆壁 1 次，落地馬上觸發），留下 8 秒龍息火場，踏進去持續灼燒傷害（可以用 2 次）", 0xA040E0),
+    CHICKEN_STRIKE("chicken_strike", "阿拉花瓜", "Alahuakbar", "朝準心標記一個點（最遠 25 格），在標點上方 10 格用降落傘召喚 5 隻爆炸小村民，落地後追最近的敵人，貼身自爆（大逃殺才會炸地形）；自爆前被打死就沒事", 0xFFF0C0),
+    BLACK_HOLE("black_hole", "微型黑洞", "Micro Black Hole", "投出一顆不受重力、慢慢前進的黑洞（碰到東西就停）；2 秒後開始把半徑 8.5 格內的人與掉落物吸過去，10 秒後消失", 0x302040),
+    FREEZE_BOMB("freeze_bomb", "冰凍彈", "Freeze Bomb", "投出反彈落地後凍結半徑 5 格地面 8 秒，使範圍內目標進入慣性滑行狀態（離開範圍即解除）", 0x80C0FF),
+    FIRE_WALL("fire_wall", "火牆", "Fire Wall", "沿準心方向在地上往前燒出 15 格長、4 格高的火牆（每秒 8 格，延伸時轉視角會跟著轉），整道成形後維持 12 秒；擋住視線，穿過的人灼燒 3 秒", 0xF06000),
+    STATIC_COIL("static_coil", "靜電線圈", "Static Coil", "投出（一直反彈到碰地板），落地待機；敵人靠近就展開半徑 6 格的電弧領域 10 秒，每秒電人、打斷打藥與救援（線圈可被打掉）（可以用 2 次）", 0x40C0F0),
+    SONIC_BOMB("sonic_bomb", "震盪聲波彈", "Sonic Bomb", "投出（撞到任何東西就觸發，不反彈），半徑 8 格內所有人螢幕震盪 3 秒、耳鳴 10 秒（聽不到聲音）", 0xC0C0FF),
+    SLOW_BALL("slow_ball", "緩速球", "Slow Ball", "投出（可反彈牆壁 1 次，落地馬上觸發），形成持續 10 秒的緩速區域（半徑 5 格），裡面的人緩速 IV（可以用 2 次）", 0x7090B0),
+    STINK_BOMB("stink_bomb", "臭臭彈", "Stink Bomb", "投出（可反彈牆壁 1 次，落地馬上觸發），形成持續 10 秒的臭氣區域（半徑 5 格），裡面的人反胃（可以用 2 次）", 0x909020),
+    ACID_RAIN("acid_rain", "硫酸雨", "Acid Rain", "以自己為中心半徑 35 格下 12 秒酸雨，頭上沒有遮蔽的人每 0.5 秒受 2 傷害", 0x80E020),
+    SNOW_STORM("snow_storm", "這是我50年不洗頭為你積的一場雪", "Fifty Years Of Dandruff", "以自己為中心半徑 50 格下起 15 秒超大暴雪，範圍內看不遠", 0xE8F4FF),
+    QUICK_CEMENT("quick_cement", "快乾水泥", "Quick Cement", "投出（一直反彈到碰地板），落地處築起寬 4 格、高 2 格的水泥矮牆 12 秒（只佔空位，不破壞建築）", 0x909090),
+    FLASH_TRIPWIRE("flash_tripwire", "閃光絆線", "Flash Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他面前 0.5 秒後炸出一顆閃光彈（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0xFF4040),
+    QUAKE_TRIPWIRE("quake_tripwire", "震盪絆線", "Quake Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆震盪聲波彈（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0xA070F0),
+    ROOT_TRIPWIRE("root_tripwire", "定身絆線", "Root Tripwire", "投出兩個節點（碰到方塊就黏住），10 格內連成雷射絆線；敵人碰到絆線，在他腳下往下丟出一顆定身球（可以放 2 條、共投 4 次；第一條放置失敗全額返還，第二條失敗返還一半）", 0x50E0B0);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -98,20 +115,33 @@ public enum SpecialType {
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
-    /** 可以用幾次：鉤索 3 次；臨時雪牆、彈簧鞋、殘影分身、DASH、所有地雷 2 次；其他 1 次。剩餘次數存在物品 NBT pg_uses。 */
+    /** 可以用幾次，剩餘次數存在物品 NBT pg_uses。炸彈包 4 = 丟、引爆各兩次；絆線 4 = 兩條，各兩個節點。 */
     public int maxUses() {
-        if (this == GRAPPLE_HOOK) return 3;
-        return this == SNOW_WALL || this == SPRING_SHOES || this == DECOY || this == DASH || isMine() ? 2 : 1;
+        return switch (this) {
+            case BOMB_PACK, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> 4;
+            case GRAPPLE_HOOK -> 3;
+            case SNOW_WALL, SPRING_SHOES, DECOY, DASH, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
+                 STATIC_COIL, STINK_BOMB, DRAGON_BOMB, SLOW_BALL -> 2;
+            default -> 1;
+        };
     }
+
+    /** 兩個節點連成雷射線的絆線。 */
+    public boolean isTripwire() { return this == FLASH_TRIPWIRE || this == QUAKE_TRIPWIRE || this == ROOT_TRIPWIRE; }
+
+    /** 放在場上、敵人靠近才發動，而且可以被打掉的裝置（靜電線圈與絆線；一般地雷打不掉）。 */
+    public boolean isDevice() { return this == STATIC_COIL || isTripwire(); }
 
     public boolean isMine() { return this == RECON_MINE || this == LAND_MINE || this == FIRE_MINE || this == SHOCK_MINE; }
 
     /** 可以丟出、碰到牆壁會反彈、落地馬上觸發的球類特殊道具（計畫書 9）。 */
     public boolean isBounceBall() {
         return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE
-            || bouncesUntilLanding();
+            || this == STINK_BOMB || this == DRAGON_BOMB || this == SLOW_BALL || bouncesUntilLanding();
     }
 
     /** 撞牆、天花板會一直反彈，碰到地板才觸發的球類（其他球類只反彈 1 次）。 */
-    public boolean bouncesUntilLanding() { return this == UPDRAFT || this == SPRING_PAD; }
+    public boolean bouncesUntilLanding() { 
+        return this == UPDRAFT || this == SPRING_PAD || this == QUICK_CEMENT || this == FREEZE_BOMB || this == STATIC_COIL;
+    }
 }

@@ -46,7 +46,8 @@ final class AiStatus {
         deaf = has("lrtactical", "deafened");
         stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get());
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
-            || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned");
+            || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
+            || com.provinggrounds.special.AssaultSpecials.inDragonFire(self, 0.5);
     }
 
     String labels() {
@@ -145,5 +146,46 @@ final class AiStatus {
         }
         brain.state = "脫離毒火區";
         return true;
+    }
+
+    @Nullable private Vec3 shelter;
+    private long nextShelterSearch;
+
+    /** 硫酸雨：淋得到雨就找最近的屋頂；躲好之後沒看到敵人就待著。回傳 true = 這 tick 在處理。 */
+    boolean tickShelter(@Nullable AiSenses.Contact target) {
+        if (!com.provinggrounds.special.AssaultSpecials.inAcidZone(self)) {
+            shelter = null;
+            return false;
+        }
+        boolean seen = target != null && target.visible;
+        if (!self.serverLevel().canSeeSky(self.blockPosition().above())) {
+            if (shelter == null || seen) return false; // 本來就在屋裡，或要應戰：照常行動
+            brain.holdStill();
+            brain.state = "躲酸雨";
+            return true;
+        }
+        if (brain.now >= nextShelterSearch && (shelter == null || brain.nav.failed() || self.position().distanceToSqr(shelter) < 1.5)) {
+            nextShelterSearch = brain.now + 20;
+            shelter = findRoof();
+            brain.nav.stop();
+        }
+        if (shelter == null) return false;
+        brain.walkTo(shelter, 0.5);
+        if (seen) brain.combat.suppress(target);
+        brain.state = "躲酸雨";
+        return true;
+    }
+
+    @Nullable
+    private Vec3 findRoof() {
+        var level = self.serverLevel();
+        for (int r = 2; r <= 20; r += 2) {
+            for (int i = 0; i < 16; i++) {
+                double a = i * Math.PI / 8;
+                var p = AiNavigator.standPos(level, self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
+                if (p != null && !level.canSeeSky(p.above()) && brain.zoneSafe(Vec3.atBottomCenterOf(p))) return Vec3.atBottomCenterOf(p);
+            }
+        }
+        return null;
     }
 }

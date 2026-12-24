@@ -91,7 +91,7 @@ public final class NewSpecials {
     }
 
     /** 同隊（含自己）用一般魔法傷害（隊伍關閉友傷時也一定會受傷）；敵人算在使用者頭上（擊殺紀錄正確）。 */
-    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, ServerPlayer victim) {
+    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim) {
         if (owner == null || Engines.ally(owner, victim)) return level.damageSources().magic();
         return level.damageSources().playerAttack(owner);
     }

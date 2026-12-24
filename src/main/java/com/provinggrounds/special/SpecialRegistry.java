@@ -1,6 +1,7 @@
 package com.provinggrounds.special;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.special.entity.BoomMelonEntity;
 import com.provinggrounds.special.entity.DecoyEntity;
 import com.provinggrounds.special.entity.MineEntity;
 import com.provinggrounds.special.entity.SpecialProjectile;
@@ -72,6 +73,8 @@ public final class SpecialRegistry {
     // 批 9：體型
     public static final RegistryObject<MobEffect> GIANT         = effect("giant", MobEffectCategory.BENEFICIAL, 0xE08030);
     public static final RegistryObject<MobEffect> SHRUNK        = effect("shrunk", MobEffectCategory.BENEFICIAL, 0x80E060);
+    // 批 14：暴雪（視野變短）
+    public static final RegistryObject<MobEffect> BLIZZARD      = effect("blizzard", MobEffectCategory.HARMFUL, 0xE8F4FF);
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",
@@ -83,6 +86,10 @@ public final class SpecialRegistry {
     public static final RegistryObject<EntityType<SpecialProjectile>> PROJECTILE = ENTITIES.register("special_projectile",
         () -> EntityType.Builder.<SpecialProjectile>of(SpecialProjectile::new, MobCategory.MISC).sized(0.25f, 0.25f)
             .clientTrackingRange(8).updateInterval(2).build("special_projectile"));
+    /** 阿拉花瓜的爆炸小村民。 */
+    public static final RegistryObject<EntityType<BoomMelonEntity>> BOOM_MELON = ENTITIES.register("boom_melon",
+        () -> EntityType.Builder.<BoomMelonEntity>of(BoomMelonEntity::new, MobCategory.MISC).sized(0.6f, 1.95f)
+            .clientTrackingRange(10).build("boom_melon"));
 
     private SpecialRegistry() {}
 
@@ -106,6 +113,7 @@ public final class SpecialRegistry {
 
     private static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(DECOY.get(), DecoyEntity.createAttributes().build());
+        event.put(BOOM_MELON.get(), BoomMelonEntity.createAttributes().build());
     }
 
     public static Item item(SpecialType t) { return ITEM.get(t).get(); }

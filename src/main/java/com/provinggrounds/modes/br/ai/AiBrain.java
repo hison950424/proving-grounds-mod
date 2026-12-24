@@ -210,6 +210,7 @@ final class AiBrain {
         senses.setAlerted(suppression.confused() || senses.alert != null
             || now - TeamBlackboard.of(self.getUUID()).lastCombat < 100);
         senses.update(now);
+        support.tickBomb();
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
@@ -472,7 +473,7 @@ final class AiBrain {
 
     private boolean doHazard() {
         zoneMove = true; // 走出毒火：不過濾
-        return status.tickHazard(target);
+        return status.tickHazard(target) || status.tickShelter(target);
     }
 
     private boolean doThrow() {

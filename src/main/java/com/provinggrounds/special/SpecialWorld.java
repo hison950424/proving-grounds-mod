@@ -96,8 +96,9 @@ public final class SpecialWorld {
         level.playSound(null, at.x, at.y, at.z, SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 1f, 0.7f);
     }
 
-    /** from 到 to 的視線有沒有穿過煙幕彈的煙（AI 感知用）。 */
+    /** from 到 to 的視線有沒有穿過煙幕彈的煙或火牆（AI 感知用）。 */
     public static boolean smokeBlocks(ServerLevel level, Vec3 from, Vec3 to) {
+        if (AssaultSpecials.wallBlocks(level, from, to)) return true; // 火牆
         if (SMOKES.isEmpty()) return false;
         double r = SpecialConfig.get().smokeRadius.get();
         Vec3 d = to.subtract(from);
@@ -117,6 +118,20 @@ public final class SpecialWorld {
         SpecialProjectile.throwFrom(p, SpecialType.SNOW_WALL, SpecialPreviewSpec.throwSpeed(SpecialType.SNOW_WALL));
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 1f, 0.8f);
     }
+
+    private static final net.minecraft.world.level.block.Block CEMENT = Blocks.GRAY_CONCRETE;
+
+    /** 快乾水泥：只放在空氣上，到期或清場時拆掉；跟雪牆一起記在存檔，伺服器重開也清得掉。 */
+    static void placeCement(ServerLevel level, BlockPos pos, long expireGameTime) {
+        if (!level.getBlockState(pos).isAir()) return;
+        level.setBlockAndUpdate(pos, CEMENT.defaultBlockState());
+        Ledger l = Ledger.get(level);
+        l.snow.put(pos.asLong(), expireGameTime);
+        l.setDirty();
+    }
+
+    /** 雪牆或水泥（到期、清場時要拆的臨時方塊）。 */
+    private static boolean temporary(BlockState st) { return st.is(Blocks.SNOW_BLOCK) || st.is(CEMENT); }
 
     /** 臨時雪牆投擲物飛過一格時呼叫：0.5 秒後在該格地面升起雪牆。 */
     public static void recordSnowColumn(ServerLevel level, int x, int z, double ballY) {
@@ -150,6 +165,7 @@ public final class SpecialWorld {
         Plan9Specials.tick(server);
         Plan15Specials.tick(server);
         PlanGSpecials.tick(server);
+        AssaultSpecials.tick(server);
         if (now % 20 == 0) {
             NO_FALL.values().removeIf(t -> t < now);
             for (ServerLevel l : server.getAllLevels()) expireSnow(l);
@@ -293,7 +309,7 @@ public final class SpecialWorld {
         boolean changed = ledger.snow.entrySet().removeIf(e -> {
             if (e.getValue() > now) return false;
             BlockPos p = BlockPos.of(e.getKey());
-            if (level.isLoaded(p) && level.getBlockState(p).is(Blocks.SNOW_BLOCK)) level.removeBlock(p, false);
+            if (level.isLoaded(p) && temporary(level.getBlockState(p))) level.removeBlock(p, false);
             return true;
         });
         if (changed) ledger.setDirty();
@@ -335,12 +351,13 @@ public final class SpecialWorld {
         Plan9Specials.cleanup(server);
         Plan15Specials.cleanup(server);
         PlanGSpecials.cleanup(server);
+        AssaultSpecials.cleanup(server);
         for (ServerLevel level : server.getAllLevels()) {
             Ledger l = Ledger.getIfLoaded(level);
             if (l != null) {
                 for (long key : l.snow.keySet()) {
                     BlockPos p = BlockPos.of(key);
-                    if (level.getBlockState(p).is(Blocks.SNOW_BLOCK)) level.removeBlock(p, false);
+                    if (temporary(level.getBlockState(p))) level.removeBlock(p, false);
                 }
                 for (long key : l.crates) {
                     BlockPos p = BlockPos.of(key);
@@ -352,7 +369,8 @@ public final class SpecialWorld {
             }
             List<Entity> remove = new ArrayList<>();
             for (Entity e : level.getAllEntities()) {
-                if (e instanceof MineEntity || e instanceof DecoyEntity || e instanceof SpecialProjectile || e.getTags().contains(ANCHOR_TAG)) remove.add(e);
+                if (e instanceof MineEntity || e instanceof DecoyEntity || e instanceof SpecialProjectile
+                    || e instanceof com.provinggrounds.special.entity.BoomMelonEntity || e.getTags().contains(ANCHOR_TAG)) remove.add(e);
             }
             remove.forEach(Entity::discard);
         }
@@ -362,7 +380,7 @@ public final class SpecialWorld {
                     SpecialRegistry.SHIELD_BUBBLE, SpecialRegistry.BUBBLE_SPEED, SpecialRegistry.ZONE_SHELTER, SpecialRegistry.GASSED,
                     SpecialRegistry.TOTEM_HELD, SpecialRegistry.BRAINWASH, SpecialRegistry.ROOTED,
                     SpecialRegistry.FRIEND_OR_FOE, SpecialRegistry.PARANOIA, SpecialRegistry.MISFIRE, SpecialRegistry.ICE_SKATES,
-                    SpecialRegistry.HUD_JAM, SpecialRegistry.OVERHEAT, SpecialRegistry.ETHEREAL, SpecialRegistry.MIMIC)) {
+                    SpecialRegistry.HUD_JAM, SpecialRegistry.OVERHEAT, SpecialRegistry.ETHEREAL, SpecialRegistry.MIMIC, SpecialRegistry.BLIZZARD)) {
                 p.removeEffect(eff.get());
             }
             Totem.remove(p);

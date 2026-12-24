@@ -23,7 +23,7 @@ class SpecialBatchOneTest {
 
     @Test
     void newTypesAreAppendedSoOldOrdinalsStay() {
-        assertEquals(69, SpecialType.values().length);
+        assertEquals(85, SpecialType.values().length);
         assertEquals(61, SpecialType.MIMIC.ordinal(), "舊道具的順序不能動（地雷與封包存的是順序）");
         for (SpecialType t : NEW) assertTrue(t.ordinal() > SpecialType.MIMIC.ordinal(), t.id);
     }
@@ -39,8 +39,9 @@ class SpecialBatchOneTest {
 
     @Test
     void onlyNewBallsBounceUntilLanding() {
+        Set<SpecialType> expected = Set.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD, SpecialType.QUICK_CEMENT, SpecialType.FREEZE_BOMB, SpecialType.STATIC_COIL);
         for (SpecialType t : SpecialType.values()) {
-            assertEquals(t == SpecialType.UPDRAFT || t == SpecialType.SPRING_PAD, t.bouncesUntilLanding(), t.id);
+            assertEquals(expected.contains(t), t.bouncesUntilLanding(), t.id);
             if (t.bouncesUntilLanding()) assertTrue(t.isBounceBall(), t.id);
         }
     }

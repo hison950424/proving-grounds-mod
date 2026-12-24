@@ -70,6 +70,9 @@ public final class DomGear {
         gear(1, SpecialType.SILENT_BOOTS,        8);
         gear(1, SpecialType.DASH,                6);
         gear(1, SpecialType.PHASE_TUNNEL,        8);
+        gear(1, SpecialType.SLOW_BALL,           5);
+        gear(1, SpecialType.SONIC_BOMB,          6);
+        gear(1, SpecialType.QUICK_CEMENT,        7);
 
         // 中（每 2 回合可用，原一律 +25% → 依實戰價值細分為 +8%～+16%）
         gear(2, SpecialType.ICE_SKATES_ALL,      8);
@@ -102,6 +105,16 @@ public final class DomGear {
         gear(2, SpecialType.SPRING_PAD,          9);
         gear(2, SpecialType.UPDRAFT,             11);
         gear(2, SpecialType.GRAPPLE_HOOK,        14);
+        gear(2, SpecialType.SNOW_STORM,          10);
+        gear(2, SpecialType.STINK_BOMB,          11);
+        gear(2, SpecialType.BOMB_PACK,           11);
+        gear(2, SpecialType.FREEZE_BOMB,         11);
+        gear(2, SpecialType.FIRE_WALL,           11);
+        gear(2, SpecialType.STATIC_COIL,         12);
+        gear(2, SpecialType.FLASH_TRIPWIRE,      12);
+        gear(2, SpecialType.QUAKE_TRIPWIRE,      12);
+        gear(2, SpecialType.ROOT_TRIPWIRE,       12);
+        gear(2, SpecialType.DRAGON_BOMB,         13);
 
         // 強（每 3 回合可用，原一律 +50% → 依實戰價值細分為 +18%～+28%）
         gear(3, SpecialType.GAMBLER_ROD,         18);
@@ -115,10 +128,12 @@ public final class DomGear {
         gear(3, SpecialType.TOTEM,               28);
         gear(3, SpecialType.SHRINK_FORM,         22);
         gear(3, SpecialType.GIANT_FORM,          24);
+        gear(3, SpecialType.BLACK_HOLE,          22);
+        gear(3, SpecialType.CHICKEN_STRIKE,      24);
 
         // 沒寫的 = 0（室內團隊模式排除）：
         //   大逃殺專屬：信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）
-        //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）
+        //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）、硫酸雨（屋頂下完全沒效果）
     }
 
     private static List<? extends String> cachedList;
@@ -408,6 +423,19 @@ public final class DomGear {
         if (st == null || dom() == null) return false;
         st.cooldown = 0;
         refreshSlot(p, st);
+        return true;
+    }
+
+    /** 退回 n 次（絆線放置失敗）：這回合可以再用。回傳 true = 已處理。 */
+    static boolean refundUses(ServerPlayer p, SpecialType type, int n) {
+        State st = STATES.get(p.getUUID());
+        if (st == null || dom() == null || st.type != type) return false;
+        int left = st.cooldown > 0 || SpecialSlot.get(p).isEmpty() ? 0 : SpecialItem.usesLeft(SpecialSlot.get(p));
+        left = Math.min(type.maxUses(), left + n);
+        st.cooldown = 0;
+        st.partialUsed = left < type.maxUses();
+        refreshSlot(p, st);
+        SpecialSlot.set(p, Tripwires.withUses(SpecialSlot.get(p).copy(), left));
         return true;
     }
 

@@ -308,6 +308,7 @@ final class AiSenses {
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
+        if (self.hasEffect(com.provinggrounds.special.SpecialRegistry.BLIZZARD.get())) range = Math.min(range, 24); // 暴雪裡看不遠
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);

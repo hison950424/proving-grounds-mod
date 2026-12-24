@@ -31,6 +31,11 @@ public final class SpecialHotbar {
 
     /** 傳送珠是否還在飛（伺服器用 SpecialFxPacket 通知）。 */
     static volatile boolean pearlFlying;
+    /** 自己丟出去的炸彈包還在場上。 */
+    static volatile boolean bombOut;
+
+    /** 再按特殊道具鍵會引爆。 */
+    static boolean bombReady(ItemStack slot) { return bombOut && com.provinggrounds.special.SpecialItem.typeOf(slot) == SpecialType.BOMB_PACK; }
 
     public static boolean modeOn() {
         LobbyStatePacket lobby = ClientLobbyData.get();
@@ -83,6 +88,7 @@ public final class SpecialHotbar {
         }
         else if (holdingShield(p)) hint = "[" + key + "] 衝撞";
         else if (pearlFlying) hint = "[" + key + "] 傳送";
+        else if (bombReady(stack)) hint = "[" + key + "] 引爆";
         else if (cd == 1) hint = "下回合可用";
         else if (cd > 1) hint = "冷卻剩 " + cd + " 回合";
         else if (!stack.isEmpty()) hint = "[" + key + "] 拿起";

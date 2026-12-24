@@ -115,8 +115,8 @@ public final class SpecialPreviewClient {
         if (localType != null) { stow(); return; }
         ItemStack stack = SpecialSlot.get(p);
         SpecialType type = SpecialItem.typeOf(stack);
-        if (type == null || SpecialHotbar.pearlFlying || SpecialHotbar.holdingShield(p) || handsBusy(p) || SpecialHotbar.domCooldown(stack) > 0) {
-            send(SpecialUsePacket.KEY); // 衝撞、傳送，或由伺服器說明不能用的原因
+        if (type == null || SpecialHotbar.pearlFlying || SpecialHotbar.holdingShield(p) || SpecialHotbar.bombReady(stack) || handsBusy(p) || SpecialHotbar.domCooldown(stack) > 0) {
+            send(SpecialUsePacket.KEY); // 衝撞、傳送、引爆，或由伺服器說明不能用的原因
             return;
         }
         ClientGunAim.cancelForClimb(p); // 收鏡、取消換彈
@@ -319,8 +319,18 @@ public final class SpecialPreviewClient {
     }
 
     private static Aim aim(LocalPlayer p, SpecialType type, SpecialPreviewSpec.Profile prof, Vec3 eye, Vec3 look, Vec3 feet) {
-        if (type.isBounceBall()) {
+        if (type == SpecialType.FIRE_WALL) { // 沿地面往前，成形時還會跟著準心轉
+            Vec3 ahead = Vec3.directionFromRotation(0, p.getViewYRot(1f));
+            return new Aim(feet.add(ahead), feet.add(ahead.scale(1 + prof.maxRange())), true);
+        }
+        if (type == SpecialType.CHICKEN_STRIKE) return new Aim(AssaultSpecials.strikeGround(p.level(), p, eye, look), null, true);
+        if (type.isBounceBall() || SpecialPreviewSpec.stopsOnHit(type)) {
             Vec3 land = landing(p, type, eye, look);
+            if (type == SpecialType.QUICK_CEMENT) { // 寬面對著飛來的方向
+                Vec3 flight = new Vec3(land.x - eye.x, 0, land.z - eye.z);
+                Vec3 side = (flight.lengthSqr() < 0.01 ? Vec3.directionFromRotation(0, p.getYRot()) : flight.normalize()).yRot(Mth.HALF_PI).scale(2);
+                return new Aim(land.subtract(side), land.add(side), true);
+            }
             if (type != SpecialType.SNOW_WALL) return new Aim(land, null, true);
             Vec3 d = new Vec3(land.x - feet.x, 0, land.z - feet.z); // 雪牆：沿路升起，最遠 maxRange
             double len = d.length();
@@ -348,7 +358,7 @@ public final class SpecialPreviewClient {
         Vec3 far = eye.add(look.scale(prof.maxRange()));
         BlockHitResult hit = clip(p, eye, far);
         if (hit.getType() == HitResult.Type.BLOCK) return new Aim(hit.getLocation(), null, true);
-        if (prof.shape() != SpecialPreviewSpec.PreviewShape.ZONE_RING) return new Aim(far, null, true);
+        if (prof.shape() != SpecialPreviewSpec.PreviewShape.ZONE_RING || type == SpecialType.BLACK_HOLE) return new Aim(far, null, true);
         return new Aim(clip(p, far.add(0, 6, 0), far.subtract(0, 24, 0)).getLocation(), null, true);
     }
 
@@ -366,7 +376,7 @@ public final class SpecialPreviewClient {
             BlockHitResult hit = clip(p, pos, pos.add(vel));
             if (hit.getType() == HitResult.Type.BLOCK) {
                 Direction face = hit.getDirection();
-                if (face == Direction.UP || (bounces >= 1 && !type.bouncesUntilLanding())) return hit.getLocation();
+                if (face == Direction.UP || SpecialPreviewSpec.stopsOnHit(type) || (bounces >= 1 && !type.bouncesUntilLanding())) return hit.getLocation();
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
                 vel = vel.subtract(n.scale(2 * vel.dot(n))).scale(0.72);

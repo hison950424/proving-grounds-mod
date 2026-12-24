@@ -137,6 +137,67 @@ public final class ClientZones {
         buffers.endBatch(type);
     }
 
+    private static final net.minecraft.resources.ResourceLocation RAIN_TEX = new net.minecraft.resources.ResourceLocation("textures/environment/rain.png");
+
+    /**
+     * 硫酸雨：人在酸雨範圍（半徑 35 的綠色大圓柱）內時，用原版下雨的貼圖與畫法（粒子 shader＋rain.png 的垂直雨絲面片），
+     * 把顏色乘上深綠色（RGB 20,120,30）。只畫頭上沒有遮蔽的地方；離開範圍或區域結束（伺服器不再送區域）就立刻消失。
+     */
+    @SubscribeEvent
+    public static void onAcidRain(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER || ZONES.isEmpty()) return;
+        Minecraft mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (level == null) return;
+        Vec3 cam = event.getCamera().getPosition();
+        boolean in = false;
+        for (Zone z : ZONES) {
+            if (z.shape != 0 || z.rgb != 0x4C4 || z.r < 30f) continue;
+            double dx = cam.x - z.c.x, dz = cam.z - z.c.z;
+            if (dx * dx + dz * dz < z.r * z.r) { in = true; break; }
+        }
+        if (!in) return;
+        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getParticleShader);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, RAIN_TEX);
+        com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+        com.mojang.blaze3d.systems.RenderSystem.depthMask(false);
+        mc.gameRenderer.lightTexture().turnOnLightLayer();
+        com.mojang.blaze3d.vertex.BufferBuilder bb = com.mojang.blaze3d.vertex.Tesselator.getInstance().getBuilder();
+        bb.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.PARTICLE);
+        float ft = ((tick % 20) + event.getPartialTick()) / 20f;
+        int cx0 = (int) Math.floor(cam.x), cz0 = (int) Math.floor(cam.z);
+        int count = 0;
+        for (int ox = -9; ox <= 9; ox++) {
+            for (int oz = -9; oz <= 9; oz++) {
+                double d2 = ox * ox + oz * oz;
+                if (d2 > 81) continue;
+                int x = cx0 + ox, zz = cz0 + oz;
+                int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, zz);
+                double yMin = Math.max(top, cam.y - 8), yMax = cam.y + 10;
+                if (yMax - yMin < 1.0) continue; // 頭上有屋頂：這一格沒有雨
+                double px = x + 0.5 - cam.x, pz = zz + 0.5 - cam.z;
+                double len = Math.max(0.001, Math.hypot(px, pz));
+                double ax = -pz / len * 0.5, az = px / len * 0.5;
+                float alpha = (float) ((1.0 - d2 / 81.0) * 0.6 + 0.2);
+                int light = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, new net.minecraft.core.BlockPos(x, (int) yMax, zz));
+                float v0 = (float) yMin * 0.25f + ft, v1 = (float) yMax * 0.25f + ft;
+                float r = 20 / 255f, g = 120 / 255f, b = 30 / 255f;
+                bb.vertex(px - ax, yMin - cam.y, pz - az).uv(0f, v1).color(r, g, b, alpha).uv2(light).endVertex();
+                bb.vertex(px + ax, yMin - cam.y, pz + az).uv(1f, v1).color(r, g, b, alpha).uv2(light).endVertex();
+                bb.vertex(px + ax, yMax - cam.y, pz + az).uv(1f, v0).color(r, g, b, alpha).uv2(light).endVertex();
+                bb.vertex(px - ax, yMax - cam.y, pz - az).uv(0f, v0).color(r, g, b, alpha).uv2(light).endVertex();
+                count++;
+            }
+        }
+        if (count > 0) com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(bb.end());
+        else bb.end().release();
+        mc.gameRenderer.lightTexture().turnOffLightLayer();
+        com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+    }
+
     /** 鏡頭有沒有在這個區域裡面（圓柱／球）。 */
     private static boolean insideZone(Zone z, Vec3 cam) {
         double dx = cam.x - z.c.x, dz = cam.z - z.c.z;

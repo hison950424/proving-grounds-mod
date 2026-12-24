@@ -54,6 +54,9 @@ public class AiPlayer extends ServerPlayer {
 
     boolean blinded() { return brain.status.blind; }
 
+    /** 自己發現的陷阱、火場：尋路繞開 ticks（不告訴隊友）。 */
+    public void avoidTrap(Vec3 at, int ticks) { brain.nav.avoid(at, server.getTickCount() + (long) ticks); }
+
     /** 有子彈從身邊掠過（BulletWatch）。 */
     void bulletNear(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
         try {

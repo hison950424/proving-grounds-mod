@@ -69,6 +69,22 @@
     "provinggrounds:spring_pad",
     "provinggrounds:phase_tunnel",
     "provinggrounds:giant_form",
-    "provinggrounds:shrink_form"
+    "provinggrounds:shrink_form",
+    "provinggrounds:bomb_pack",
+    "provinggrounds:dragon_bomb",
+    "provinggrounds:chicken_strike",
+    "provinggrounds:black_hole",
+    "provinggrounds:freeze_bomb",
+    "provinggrounds:fire_wall",
+    "provinggrounds:static_coil",
+    "provinggrounds:sonic_bomb",
+    "provinggrounds:slow_ball",
+    "provinggrounds:stink_bomb",
+    "provinggrounds:acid_rain",
+    "provinggrounds:snow_storm",
+    "provinggrounds:quick_cement",
+    "provinggrounds:flash_tripwire",
+    "provinggrounds:quake_tripwire",
+    "provinggrounds:root_tripwire"
   ]
 }

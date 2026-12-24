@@ -87,10 +87,12 @@ public final class ClientSpecial {
         driftLeft = 0;
         gasLevel = 0;
         SpecialHotbar.pearlFlying = false;
+        SpecialHotbar.bombOut = false;
         radarStart = -1;
         ClientPlan9Specials.clear();
         ClientPlan15.clear();
         ClientZones.clear();
+        ClientFireWall.clear();
         SpecialPreviewClient.clear();
     }
 
@@ -130,6 +132,12 @@ public final class ClientSpecial {
             case SpecialFxPacket.ZONE -> ClientZones.addZone(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.LINE_A -> ClientZones.lineStart(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.LINE_B -> ClientZones.lineEnd(fx.a(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.WALL -> {
+                if (fx.b() > 0) ClientFireWall.addPoint(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
+                else { ClientFireWall.clear(); ClientZones.clear(); } // 對局清場
+            }
+            case SpecialFxPacket.SHAKE -> ClientPlan15.shake(fx.a());
+            case SpecialFxPacket.BOMB -> SpecialHotbar.bombOut = fx.a() != 0;
             case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
             case SpecialFxPacket.DASH -> ClientPlan15.startDash(fx.a());
             default -> {}

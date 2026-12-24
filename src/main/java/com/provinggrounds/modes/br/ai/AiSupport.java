@@ -10,6 +10,7 @@ import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.special.AssaultSpecials;
 import com.provinggrounds.special.SpecialItem;
 import com.provinggrounds.special.SpecialSlot;
 import com.provinggrounds.special.SpecialType;
@@ -588,7 +589,9 @@ final class AiSupport {
                  THOR_HAMMER_PLUS, SPACE_SWAPPER, CRUDE_SWAPPER, BRAINWASH, BLIND_ORB, OVERHEAT_CURSE, MISFIRE_CURSE,
                  KNOCKBACK_SHIELD, FIRE_DRILL, LAND_MINE, FIRE_MINE, SHOCK_MINE, RECON_MINE, ZONE_SHELTER, ADRENALINE,
                  FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN,
-                 DASH, GRAPPLE_HOOK, GIANT_FORM, SHRINK_FORM, UPDRAFT, SPRING_PAD -> true;
+                 DASH, GRAPPLE_HOOK, GIANT_FORM, SHRINK_FORM, UPDRAFT, SPRING_PAD,
+                 BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE, FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB,
+                 SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM, QUICK_CEMENT, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> true;
             default -> false;
         };
     }
@@ -607,6 +610,7 @@ final class AiSupport {
             }
         }
         if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);
+        if (noIntel && !healing) planTripwire();
         if ((brain.now + self.getId()) % 100 == 0) share();
     }
 
@@ -678,11 +682,75 @@ final class AiSupport {
         return true;
     }
 
+    /** 丟出去的炸彈包：看得到的敵人靠近炸彈，或丟出 2 秒後引爆（每 tick）。 */
+    void tickBomb() {
+        var bomb = AssaultSpecials.bombOf(self);
+        if (bomb == null || !specialIs(SpecialType.BOMB_PACK)) return;
+        boolean near = false;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (c.visible && c.pos.distanceToSqr(bomb.position()) < 9) near = true;
+        }
+        if (near || bomb.tickCount > 40) SpecialUse.useNow(self);
+    }
+
+    private static final Set<SpecialType> TRIPWIRES = Set.of(SpecialType.FLASH_TRIPWIRE, SpecialType.QUAKE_TRIPWIRE, SpecialType.ROOT_TRIPWIRE);
+    /** 第二個節點要丟的位置與時間；上一條絆線的位置（不要兩條拉在同一處）。 */
+    @Nullable private Vec3 secondNode, lastWire;
+    private long secondNodeAt;
+
+    /** 沒有敵情、人在室內：找兩面 4.5 格內、相距 1.5～9.5 格的牆拉一條絆線。 */
+    private void planTripwire() {
+        SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
+        if (type == null || !type.isTripwire()) return;
+        if (secondNode != null) {
+            if (brain.now < secondNodeAt) return;
+            if (brain.now - secondNodeAt < 40) useSpecial(TRIPWIRES, secondNode.subtract(0, 0.8, 0)); // useSpecial 會瞄高 0.8 格
+            secondNode = null;
+            return;
+        }
+        if (brain.now < nextSpecial || !self.onGround() || self.serverLevel().canSeeSky(self.blockPosition())
+            || (lastWire != null && lastWire.distanceToSqr(self.position()) < 12 * 12)) return;
+        Vec3 eye = self.getEyePosition();
+        Vec3[] hits = new Vec3[8];
+        for (int i = 0; i < 8; i++) {
+            Vec3 dir = new Vec3(Math.cos(i * Math.PI / 4), -0.15, Math.sin(i * Math.PI / 4)).normalize();
+            HitResult h = self.serverLevel().clip(new ClipContext(eye, eye.add(dir.scale(4.5)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+            if (h.getType() != HitResult.Type.MISS) hits[i] = h.getLocation();
+        }
+        for (int i = 0; i < 8; i++) {
+            for (int k = 2; k <= 4; k++) { // 相隔 90～180 度
+                Vec3 a = hits[i], b = hits[(i + k) % 8];
+                if (a == null || b == null || a.distanceTo(b) < 1.5 || a.distanceTo(b) > 9.5) continue;
+                if (!useSpecial(TRIPWIRES, a.subtract(0, 0.8, 0))) return;
+                secondNode = b;
+                lastWire = self.position();
+                secondNodeAt = nextSpecial = brain.now + 12;
+                return;
+            }
+        }
+        nextSpecial = brain.now + 40; // 這裡沒有合適的牆，晚點再找
+    }
+
+    /** 批 14 的攻擊、控場道具。 */
+    private boolean assaultSpecials(AiSenses.Contact c, double dist, Vec3 at) {
+        if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return true;
+        if (dist > 8 && dist < 24 && useSpecial(Set.of(SpecialType.CHICKEN_STRIKE), at)) return true;
+        if (dist > 9 && dist < 30 && useSpecial(Set.of(SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB, SpecialType.SLOW_BALL, SpecialType.SONIC_BOMB,
+            SpecialType.FREEZE_BOMB, SpecialType.BLACK_HOLE, SpecialType.STATIC_COIL, SpecialType.BOMB_PACK), at)) return true;
+        if (c.visible && dist > 6 && dist < 40 && self.getHealth() < self.getMaxHealth() * 0.6f) { // 中彈後在身前 3 格立矮牆
+            Vec3 to = at.subtract(self.position()).multiply(1, 0, 1).normalize();
+            if (useSpecial(Set.of(SpecialType.QUICK_CEMENT), self.position().add(to.scale(3)).subtract(0, 0.8, 0))) return true;
+        }
+        if (dist < 30 && self.getHealth() < self.getMaxHealth() * 0.6f && useSpecial(Set.of(SpecialType.SNOW_STORM), null)) return true;
+        return dist < 30 && !self.serverLevel().canSeeSky(self.blockPosition().above()) && useSpecial(Set.of(SpecialType.ACID_RAIN), null); // 自己有屋頂才下
+    }
+
     void combatSpecials(AiSenses.Contact c, double dist) {
         Vec3 at = c.predicted(brain.now);
         if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM), null)) return;
         if (self.getHealth() < self.getMaxHealth() * 0.45f && self.onGround()
             && useSpecial(Set.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD), self.position())) return; // 殘血：丟在腳下脫身
+        if (assaultSpecials(c, dist, at)) return;
         if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
         if (dist < 45 && useSpecial(Set.of(SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM), null)) return;
         if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), at)) return;

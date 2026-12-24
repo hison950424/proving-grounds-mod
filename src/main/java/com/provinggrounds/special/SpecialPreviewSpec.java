@@ -7,7 +7,7 @@ import javax.annotation.Nullable;
  * 目的: 特殊道具「按 Q 拿起 → 右鍵施放」的規格表（雙端共用、不碰客戶端類別，方便單元測試）。取自 0cbf2ed 的 AX-03／AY-09。
  *   所有特殊道具預設都走這個流程，新增道具不用另外登記：
  *     - 一般道具：點右鍵立刻施放。
- *     - 投擲類（SpecialType.isBounceBall、傳送珠、火焰鑽頭）：按住右鍵預備、放開丟出。新的球要在 throwSpeed 補初速，伺服器丟出也用這個值。
+ *     - 投擲類（isThrowable：反彈球、傳送珠、火焰鑽頭、黑洞、碰到就停的球）：按住右鍵預備、放開丟出。新的球要在 throwSpeed 補初速，伺服器丟出也用這個值。
  *     - 需要顯示施放範圍的道具：在 profileOf 補一列。
  */
 public final class SpecialPreviewSpec {
@@ -33,17 +33,26 @@ public final class SpecialPreviewSpec {
 
     /** 右鍵要「按住預備、放開丟出」的投擲類。 */
     public static boolean isThrowable(@Nullable SpecialType type) {
-        return type != null && (type.isBounceBall() || type == SpecialType.WARP_PEARL || type == SpecialType.FIRE_DRILL);
+        return type != null && (type.isBounceBall() || type == SpecialType.WARP_PEARL || type == SpecialType.FIRE_DRILL
+            || type == SpecialType.BLACK_HOLE || stopsOnHit(type));
+    }
+
+    /** 碰到方塊就停住或觸發、完全不反彈的投擲物。 */
+    public static boolean stopsOnHit(SpecialType type) {
+        return type == SpecialType.SONIC_BOMB || type == SpecialType.BOMB_PACK || type.isTripwire();
     }
 
     /** 投擲初速（格／tick）；0 = 不是固定初速的投擲物（傳送珠看設定檔）。 */
     public static float throwSpeed(SpecialType type) {
         return switch (type) {
             case SNOW_WALL -> 1.5f;
-            case WIND_BOMB -> 1.4f;
+            case WIND_BOMB, SONIC_BOMB -> 1.4f;
             case MAGNET_GRENADE -> 1.35f;
-            case ROOT_ORB, UPDRAFT, SPRING_PAD -> 1.3f;
+            case ROOT_ORB, UPDRAFT, SPRING_PAD, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, QUICK_CEMENT, FREEZE_BOMB, STATIC_COIL,
+                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> 1.3f;
             case GAS_GRENADE, FIRE_DRILL -> 1.2f;
+            case BOMB_PACK -> 1.1f;
+            case BLACK_HOLE -> 0.275f;
             default -> 0f;
         };
     }
@@ -70,6 +79,16 @@ public final class SpecialPreviewSpec {
             case SPRING_PAD -> new Profile(PreviewShape.DEPLOY_BOX, 0, 0.9, 1.5, 0.45);
             case RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE -> new Profile(PreviewShape.DEPLOY_BOX, 0, 3, 0.8, 0.4);
             case FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH -> new Profile(PreviewShape.DEPLOY_BOX, 0, 0, 1, 1);
+            case FREEZE_BOMB, STINK_BOMB, SLOW_BALL -> new Profile(PreviewShape.ZONE_RING, 0, 5, 0, 1.6);
+            case DRAGON_BOMB -> new Profile(PreviewShape.ZONE_RING, 0, 3.5, 0, 1.6);
+            case SONIC_BOMB -> new Profile(PreviewShape.ZONE_RING, 0, AssaultSpecials.SONIC_RADIUS, 0, 1.6);
+            case STATIC_COIL -> new Profile(PreviewShape.ZONE_RING, 0, 6, 0, 1.8);
+            case BOMB_PACK -> new Profile(PreviewShape.ZONE_RING, 0, AssaultSpecials.BOMB_RADIUS, 0, 1.5);
+            case CHICKEN_STRIKE -> new Profile(PreviewShape.ZONE_RING, 25, 4, 0, 2.5);
+            case BLACK_HOLE -> new Profile(PreviewShape.ZONE_RING, 24, AssaultSpecials.HOLE_RADIUS, 0, 1.8);
+            case FIRE_WALL -> new Profile(PreviewShape.WALL_BOX, 15, 0, 0.3, 4);
+            case QUICK_CEMENT -> new Profile(PreviewShape.WALL_BOX, 0, 0, 1, 2);
+            case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> new Profile(PreviewShape.BEAM_RAY, 0, 0.25, 0, 0.25);
             default -> null;
         };
     }

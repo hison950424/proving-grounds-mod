@@ -169,6 +169,7 @@ public final class KillEvents {
         if (!(event.getSource().getEntity() instanceof ServerPlayer killer) || killer == event.getEntity()) return;
         net.minecraft.world.entity.LivingEntity victim = event.getEntity();
         if (victim instanceof com.provinggrounds.special.entity.DecoyEntity d && d.isBody()) return; // 掉線分身：各模式自己發擊殺提示（計畫書 7 D）
+        if (victim instanceof com.provinggrounds.special.entity.BoomMelonEntity) return; // 阿拉花瓜的小村民不算擊殺
         if (victim instanceof ServerPlayer vp) {
             if (inMiniDm(vp) || com.provinggrounds.modes.BattleRoyaleMode.get().isParticipant(vp.getUUID())
                 || com.provinggrounds.modes.arena.ArenaManager.isParticipant(vp.getUUID())) return;
