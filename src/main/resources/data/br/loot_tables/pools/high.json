@@ -892,17 +892,6 @@
         {
           "type": "minecraft:item",
           "name": "lrtactical:consumable",
-          "weight": 40,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:carfak\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:consumable",
           "weight": 30,
           "functions": [
             {

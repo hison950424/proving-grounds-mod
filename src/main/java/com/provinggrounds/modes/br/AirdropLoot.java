@@ -32,13 +32,12 @@ public final class AirdropLoot {
         boolean guns = WeaponMode.current() != WeaponMode.THROWABLE; // 投擲物模式沒有槍：不放鏡與子彈
         List<List<ItemStack>> groups = new ArrayList<>(); // 保底（同一組放相鄰）
         List<ItemStack> extras = new ArrayList<>();       // 戰利品表抽到的其他東西，放得下才放
-        int min = 2, max = 3, ai2 = 4, car = 2, surv = 1;
+        int min = 2, max = 3, ai2 = 4, surv = 1;
         double netherite = 0.25;
         List<? extends String> scopes = List.of("tacz:scope_standard_8x");
         try {
             PGConfig c = PGConfig.SERVER;
             ai2 = c.airdropAi2.get();
-            car = c.airdropCar.get();
             surv = c.airdropSurv.get();
             min = c.airdropAmmoMin.get();
             max = Math.max(min, c.airdropAmmoMax.get());
@@ -68,7 +67,6 @@ public final class AirdropLoot {
         }
 
         medical(groups, "lrtactical:ai2", ai2);
-        medical(groups, "lrtactical:carfak", car);
         medical(groups, "lrtactical:surv12", surv);
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY.get(), 2)));
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY_LARGE.get(), 1)));

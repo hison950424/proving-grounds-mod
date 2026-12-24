@@ -65,7 +65,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
     public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
-    public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
+    public final ForgeConfigSpec.IntValue airdropAi2, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
     public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> airdropScopes;
     public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
@@ -396,7 +396,6 @@ public class PGConfig {
         brAirdropFallSpeed = builder.comment("空投下降速度（格/秒）")
             .defineInRange("fall_speed", 8.0, 1.0, 60.0);
         airdropAi2 = builder.comment("空投箱保底 AI-2 數量").defineInRange("guaranteed_ai2", 4, 0, 16);
-        airdropCar = builder.comment("空投箱保底 CAR 急救包數量").defineInRange("guaranteed_car", 2, 0, 8);
         airdropSurv = builder.comment("空投箱保底 Surv12 手術包數量").defineInRange("guaranteed_surv12", 1, 0, 4);
         airdropAmmoMin = builder.comment("空投槍最少附幾組子彈").defineInRange("gun_ammo_stacks_min", 2, 0, 6);
         airdropAmmoMax = builder.comment("空投槍最多附幾組子彈").defineInRange("gun_ammo_stacks_max", 3, 0, 6);
