@@ -19,7 +19,7 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * 檔案: ClientMeleeGlass.java
- * 目的: 非 lrtactical 的近戰武器（後備路徑）左／右鍵打玻璃／玻璃片時送 MeleeGlassPacket 給伺服器打破。
+ * 目的: 非 lrtactical 的近戰武器（左／右鍵）與徒手（左鍵）打玻璃／玻璃片時送 MeleeGlassPacket 給伺服器打破。
  *   lrtactical 刀械改由伺服器端 MeleeGlassMixin 在各自真正的揮刀命中幀打破，避免未完成拔刀或揮刀前就提早破玻璃。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -48,7 +48,8 @@ public final class ClientMeleeGlass {
     private static void trySend(Minecraft mc, boolean heavy) {
         if (mc.player == null || mc.level == null || com.provinggrounds.special.ActionLock.blocksActions(mc.player)) return;
         ItemStack held = mc.player.getMainHandItem();
-        if (!held.is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(held)) return;
+        boolean melee = held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held);
+        if (!melee && (heavy || !held.isEmpty())) return; // 徒手只能用左鍵打
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return;
         if (!BlockLedger.isMeleeBreakable(mc.level.getBlockState(bh.getBlockPos()))) return;
         long now = System.currentTimeMillis();

@@ -34,6 +34,7 @@
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 身法：規則與數值 `core/WallMovementMath`、狀態 `core/WallClimb`（跨翻／窺探／滑牆／蹬牆跳，AI 只用翻越）、空中操控 `core/AirStrafePhysics`、飛撲 `core/ProneManager`＋`ui/ClientDive`、武器鎖一律問 `core/DiveLock`、開火禁跑 `gun/SprintLockout`、樓梯 `core/StairStepAssist`；客戶端輸入與手臂 `ui/ClientWallClimb`。
+- 自製戰術玻璃：`block/PgTacticalGlassBlock`（整格）、`PgTacticalGlassPaneBlock`（玻璃片）、18 色 `TacticalGlassVariant`；玻璃判斷與名稱對應 `core/PgGlassHelper`，外部玻璃轉換 `/pg migrate_glass`（`data/GlassMigration`）。
 - 大廳 `core/LobbyManager`；TACZ 只能在 `compat/` 以反射存取。
 
 特殊道具（62 種）：

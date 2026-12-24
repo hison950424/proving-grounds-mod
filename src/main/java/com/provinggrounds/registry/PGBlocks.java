@@ -1,5 +1,8 @@
 package com.provinggrounds.registry;
 
+import com.provinggrounds.block.PgTacticalGlassBlock;
+import com.provinggrounds.block.PgTacticalGlassPaneBlock;
+import com.provinggrounds.block.TacticalGlassVariant;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.block.AltarBlockEntity;
@@ -115,6 +118,32 @@ public final class PGBlocks {
     public static final RegistryObject<Item> BACKPACK_3 = ITEMS.register("backpack_3",
         () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
 
+    /** 自製無縫連接戰術玻璃與玻璃片（無色、防眩光與 16 色）。 */
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<PgTacticalGlassPaneBlock>> TACTICAL_GLASS_PANE_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    /** 戰術玻璃物品：先 18 種整格，再 18 種玻璃片（創造分頁順序）。 */
+    public static final java.util.List<RegistryObject<Item>> TACTICAL_GLASS_ITEMS = new java.util.ArrayList<>();
+    static {
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<PgTacticalGlassBlock> b = BLOCKS.register(v.id, () -> new PgTacticalGlassBlock(v));
+            TACTICAL_GLASS_BLOCKS.put(v, b);
+            TACTICAL_GLASS_ITEMS.add(ITEMS.register(v.id, () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<PgTacticalGlassPaneBlock> b = BLOCKS.register(v.paneId, () -> new PgTacticalGlassPaneBlock(v));
+            TACTICAL_GLASS_PANE_BLOCKS.put(v, b);
+            TACTICAL_GLASS_ITEMS.add(ITEMS.register(v.paneId, () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+    }
+
+    public static PgTacticalGlassBlock tacticalGlass(TacticalGlassVariant variant) {
+        return TACTICAL_GLASS_BLOCKS.get(variant).get();
+    }
+
+    public static PgTacticalGlassPaneBlock tacticalGlassPane(TacticalGlassVariant variant) {
+        return TACTICAL_GLASS_PANE_BLOCKS.get(variant).get();
+    }
+
     /** 管理員工具物品（計畫書 B6～B10），放在專屬的創造模式分頁「PG 管理工具」。 */
     public static final java.util.Map<com.provinggrounds.item.AdminToolItem.Tool, RegistryObject<Item>> ADMIN_TOOLS = new java.util.EnumMap<>(com.provinggrounds.item.AdminToolItem.Tool.class);
     static {
@@ -147,6 +176,7 @@ public final class PGBlocks {
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(REVIVE_CARD.get());
+                TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
                 out.accept(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get());
@@ -190,5 +220,6 @@ public final class PGBlocks {
             event.accept(BACKPACK_2);
             event.accept(BACKPACK_3);
         }
+        if (event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) TACTICAL_GLASS_ITEMS.forEach(event::accept);
     }
 }

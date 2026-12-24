@@ -654,7 +654,7 @@ public class GuideBookScreen extends Screen {
         list.add(new GuideChapter("4. 大逃殺與競技排位", "娛樂・競技・AI 敵人", 0xFFE8D060, List.of(
             new GuideCard("標準流程：跳傘 → 搜刮 → 縮圈 → 吃雞", "基本規則", List.of(
                 "• 大廳按 " + menuKey + " 點「準備」，全員準備後進入倒數登機；跳傘後搜刮普通／中階／高階／空投物資箱。",
-                "• 升級 1～3 級背包可解鎖更多物品欄；物資箱被破壞或炸毀時不會掉落箱內物品。玻璃可被子彈或近戰打破。",
+                "• 升級 1～3 級背包可解鎖更多物品欄；物資箱被破壞或炸毀時不會掉落箱內物品。玻璃可被子彈、近戰或徒手（左鍵）打破。",
                 "• 白圈為目前安全區，藍虛線為下一圈，圈外持續扣毒傷；最後存活的隊伍／玩家獲勝。"
             ), VisualKind.ITEM, new ItemStack(PGBlocks.BACKPACK_3.get()), "", 0xFFE8D060),
             new GuideCard("倒地救援與復活祭壇", "50 HP・0.5 HP/秒", List.of(

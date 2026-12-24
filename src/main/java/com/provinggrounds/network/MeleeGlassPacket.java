@@ -19,11 +19,11 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MeleeGlassPacket.java
- * 目的: 拿近戰武器打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
+ * 目的: 拿近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
  *   - lrtactical 刀械：由伺服器端 MeleeGlassMixin 在每把刀各自的真實揮刀命中幀（IMeleeWeapon.attack）
  *     直接呼叫 tryBreakGlassAtAim，因此完全依照該刀的拔刀時間、左／右鍵與連段揮刀延遲與冷卻判定。
- *   - 其他非 lrtactical 的 #provinggrounds:melee 近戰武器：由 ClientMeleeGlass 在點擊時傳送此封包作為後備路徑。
- *   伺服器端驗證：手持近戰武器、未被動作鎖定、目標為玻璃／玻璃片、該位置允許破壞（BlockProtection），
+ *   - 其他非 lrtactical 的 #provinggrounds:melee 近戰武器與徒手（只限左鍵）：由 ClientMeleeGlass 在點擊時傳送此封包作為後備路徑。
+ *   伺服器端驗證：手持近戰武器或空手、距離、未被動作鎖定、目標為玻璃／玻璃片、該位置允許破壞（BlockProtection），
  *   通過後打破（不掉落，並由 BlockLedger 記錄於賽後／開局還原）。
  */
 public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
@@ -69,9 +69,13 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer p = ctx.get().getSender();
             if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
-            if (!p.getMainHandItem().is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(p.getMainHandItem())) return;
+            var held = p.getMainHandItem();
+            boolean melee = held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held);
+            if (!melee && (heavy || !held.isEmpty())) return; // 徒手只能用左鍵打
             ServerLevel level = p.serverLevel();
-            if (!level.isLoaded(pos) || p.getEyePosition().distanceToSqr(pos.getCenter()) > 5.5 * 5.5) return;
+            Vec3 eye = p.getEyePosition();
+            if (!level.isLoaded(pos) || !com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(
+                    eye.x, eye.y, eye.z, pos.getX(), pos.getY(), pos.getZ(), p.isCreative() ? 5.5 : 5.0)) return; // 準星距離＋0.5 格網路誤差
             long now = level.getGameTime();
             Long last = LAST.get(p.getUUID());
             int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;

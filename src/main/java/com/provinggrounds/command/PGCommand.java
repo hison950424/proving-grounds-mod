@@ -35,6 +35,7 @@ import java.util.Locale;
  * 檔案: PGCommand.java
  * 目的: 管理員指令（OP 等級 2 以上）。
  *   /pg reload | reset | status | mode <mode>
+ *   /pg migrate_glass [半徑|loaded|br:<id>|arena:<id>]   把外部與原版玻璃換成自製戰術玻璃
  *   /pg glass [restore]   被打破的玻璃（原版與模組；數量／立刻修復；每局開始自動修）
  *   /pg map  list | set <id> <x> <z> <radius> [name] | here <id> <radius> [name] | remove <id>
  *            | render <id> | render cancel   （產生大地圖／小地圖俯視圖）
@@ -124,6 +125,23 @@ public class PGCommand {
                         ctx.getSource().sendSuccess(() -> com.provinggrounds.admin.build.BuildingCatalog.undo(p), false);
                         return 1;
                     })))
+                // 把外部 connectedglass 與原版玻璃換成自製戰術玻璃（要在移除外部玻璃模組之前執行）
+                .then(Commands.literal("migrate_glass").requires(OP)
+                    .executes(ctx -> migrateGlass(ctx.getSource(), "256"))
+                    .then(Commands.argument("target", StringArgumentType.greedyString()) // word() 不收冒號，br:<id> 會打不進去
+                        .suggests((ctx, b) -> {
+                            b.suggest("256");
+                            b.suggest("512");
+                            b.suggest("loaded");
+                            for (var m : MapRegistry.get(ctx.getSource().getServer()).all()) {
+                                b.suggest("br:" + m.id);
+                            }
+                            for (var a : com.provinggrounds.modes.arena.ArenaMapRegistry.get(ctx.getSource().getServer()).customMaps()) {
+                                b.suggest("arena:" + a.id());
+                            }
+                            return b.buildFuture();
+                        })
+                        .executes(ctx -> migrateGlass(ctx.getSource(), StringArgumentType.getString(ctx, "target")))))
                 // 復原最近一次刪除的浮空文字（與 B10 物品共用同一段程式）
                 .then(Commands.literal("text").requires(OP)
                     .then(Commands.literal("undo").executes(ctx -> {
@@ -151,6 +169,35 @@ public class PGCommand {
         return given;
     }
 
+    private static int migrateGlass(CommandSourceStack src, String target) {
+        // 對局中轉換會被賽後還原蓋掉；還沒修回的破玻璃先修回，才會一起被轉換
+        if (com.provinggrounds.data.BlockLedger.recording()) {
+            fail(src, "對局進行中（或正在記錄方塊變化），請結束後再轉換玻璃。");
+            return 0;
+        }
+        com.provinggrounds.data.BlockLedger.get(src.getServer()).restoreAll(src.getServer().overworld());
+        var res = com.provinggrounds.data.GlassMigration.migrateByArg(src.getLevel(), src.getPosition(), target);
+        if (res == null) {
+            fail(src, "無效的遷移範圍：「" + target + "」（支援半徑數字如 256、loaded、br:<id> 或 arena:<id>）。");
+            return 0;
+        }
+        ok(src, "已掃描 " + res.chunksScanned() + " 個區塊，共成功轉換 " + res.convertedCount() + " 塊玻璃方塊為自製戰術玻璃。", true);
+        if (res.chunksSkipped() > 0) {
+            src.sendSuccess(() -> Component.literal(PREFIX + "範圍內還有 " + res.chunksSkipped()
+                + " 個區塊沒載入、沒有轉換。請走到那附近再執行一次，全部轉完才能移除外部玻璃模組。").withStyle(ChatFormatting.YELLOW), false);
+        }
+        if (!res.perVariant().isEmpty()) {
+            StringBuilder breakdown = new StringBuilder("明細：");
+            res.perVariant().forEach((v, c) -> breakdown.append(v.id).append("×").append(c).append(" "));
+            ok(src, breakdown.toString().trim(), false);
+        }
+        if (!res.unmatchedExternal().isEmpty()) {
+            StringBuilder rem = new StringBuilder("未匹配殘留玻璃（需手動更換）：");
+            res.unmatchedExternal().forEach((id, c) -> rem.append(id).append("×").append(c).append(" "));
+            src.sendSuccess(() -> Component.literal(PREFIX + rem.toString().trim()).withStyle(ChatFormatting.YELLOW), false);
+        }
+        return res.convertedCount();
+    }
     // ═════════════════════════════════════════════════════════════════════════
     // 基本
     // ═════════════════════════════════════════════════════════════════════════
