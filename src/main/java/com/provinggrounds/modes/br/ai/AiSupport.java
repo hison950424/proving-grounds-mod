@@ -448,9 +448,8 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
-        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算、護甲電池讀條受擊不中斷）；躲在自己放的煙裡時照打
-        boolean usingBattery = AiItems.isBattery(self.getUseItem());
-        if (!usingBattery && brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
+        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算；護甲電池與醫療品一樣被敵人打到就中斷）；躲在自己放的煙裡時照打
+        if (brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
             stopHealing();
             return false;
         }
@@ -515,7 +514,7 @@ final class AiSupport {
             }
             medicine = s.copyWithCount(1);
             countBefore = s.getCount();
-            useTotal = AiItems.isBattery(s) ? 72 : Math.max(20, LrMedical.useTicks(s));
+            useTotal = AiItems.isBattery(s) ? s.getUseDuration() : Math.max(20, LrMedical.useTicks(s));
             useTicks = 0;
             self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
             return true;

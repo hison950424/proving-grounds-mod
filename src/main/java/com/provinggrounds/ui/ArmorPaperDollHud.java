@@ -81,8 +81,7 @@ public final class ArmorPaperDollHud {
     private static void renderBatteryVignette(GuiGraphics g, LocalPlayer player, int w, int h) {
         boolean charging = ClientArmorState.isSelfChargingBattery();
         if (!charging && player.isUsingItem() && player.getUseItem().getItem() instanceof ArmorBatteryItem bat) {
-            int elapsed = bat.getUseDuration(player.getUseItem()) - player.getUseItemRemainingTicks();
-            charging = elapsed >= ArmorBatteryItem.PHASE1_TICKS;
+            charging = true;
         }
         if (!charging) return;
         float pulse = 0.55f + 0.45f * (float) Math.sin(System.currentTimeMillis() / 130.0);
@@ -102,13 +101,10 @@ public final class ArmorPaperDollHud {
         if (!player.isUsingItem() || !(player.getUseItem().getItem() instanceof ArmorBatteryItem bat)) return;
         net.minecraft.world.item.ItemStack stack = player.getUseItem();
         int elapsed = Math.max(0, bat.getUseDuration(stack) - player.getUseItemRemainingTicks());
-        double missing = EvoShieldSystem.totalMissingShield(player);
-        boolean starting = elapsed < ArmorBatteryItem.PHASE1_TICKS;
-        // 還要充幾 tick：缺的護盾與手上這疊的總電量取小的
-        int left = (int) Math.ceil(Math.min(missing, ArmorBatteryItem.totalCharge(stack)) / ArmorBatteryItem.CHARGE_PER_TICK);
-        int total = starting ? ArmorBatteryItem.PHASE1_TICKS + left : elapsed + left;
+        boolean starting = false;
+        int total = bat.getUseDuration(stack);
         float progress = total <= 0 ? 1f : Math.min(1f, elapsed / (float) total);
-        String text = String.format(starting ? "啟動護甲電池  %.1fs" : "護甲充能中  %.1fs", Math.max(0, total - elapsed) / 20f);
+        String text = String.format("護甲充能中  %.1fs", Math.max(0, total - elapsed) / 20f);
 
         int barW = 116, barH = 8, bx = (w - barW) / 2, by = h / 2 + 34;
         g.fill(bx - 4, by - 14, bx + barW + 4, by + barH + 4, 0x90101622);

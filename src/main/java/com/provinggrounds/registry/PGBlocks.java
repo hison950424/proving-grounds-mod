@@ -131,7 +131,9 @@ public final class PGBlocks {
     public static final RegistryObject<Item> BACKPACK_3 = ITEMS.register("backpack_3",
         () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
     public static final RegistryObject<Item> ARMOR_BATTERY = ITEMS.register("armor_battery",
-        () -> new com.provinggrounds.item.ArmorBatteryItem(new Item.Properties().rarity(Rarity.UNCOMMON)));
+        () -> new com.provinggrounds.item.ArmorBatteryItem(false, new Item.Properties().rarity(Rarity.UNCOMMON)));
+    public static final RegistryObject<Item> ARMOR_BATTERY_LARGE = ITEMS.register("armor_battery_large",
+        () -> new com.provinggrounds.item.ArmorBatteryItem(true, new Item.Properties().rarity(Rarity.RARE)));
 
     /** 自製無縫連接戰術玻璃與玻璃片（無色、防眩光與 16 色）。 */
     public static final java.util.Map<TacticalGlassVariant, RegistryObject<PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
@@ -196,6 +198,7 @@ public final class PGBlocks {
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(ARMOR_BATTERY.get());
+                out.accept(ARMOR_BATTERY_LARGE.get());
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));

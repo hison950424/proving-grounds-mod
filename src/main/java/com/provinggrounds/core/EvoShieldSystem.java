@@ -399,6 +399,7 @@ public final class EvoShieldSystem {
         if (rawAmount <= 0 || target.level().isClientSide || !(target instanceof ServerPlayer victim)) {
             return rawAmount;
         }
+        interruptHealing(victim, source);
         if (com.provinggrounds.modes.br.BRDowned.isDowned(victim)) return rawAmount; // 倒地中：護盾不擋
         boolean isFall = source.is(DamageTypeTags.IS_FALL);
         double effectiveAmount = isFall ? halveFallDamage(rawAmount) : rawAmount;
@@ -593,6 +594,21 @@ public final class EvoShieldSystem {
         return used;
     }
 
+    /** 這位玩家的護甲是否已經升到最高階（累積升級值已達 T4 門檻）。 */
+    public static boolean isMaxEvo(ServerPlayer p) {
+        return targetTierForDamage(state(p.getUUID()).evoDamage).level >= Tier.T4.level;
+    }
+
+    /** 被槍打中：中斷正在讀條的護甲電池與醫療用品（毒圈、投擲物、摔落不算）。 */
+    private static void interruptHealing(ServerPlayer victim, DamageSource source) {
+        if (!victim.isUsingItem() || !source.is(com.provinggrounds.compat.GunCompat.BULLET_DAMAGE)) return;
+        ItemStack using = victim.getUseItem();
+        boolean battery = using.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem;
+        if (!battery && com.provinggrounds.compat.LrMedical.useTicks(using) <= 0) return;
+        victim.stopUsingItem();
+        victim.displayClientMessage(Component.literal(battery ? "護甲充能被打斷了" : "治療被打斷了").withStyle(ChatFormatting.RED), true);
+    }
+
     public static boolean hasAnyArmor(LivingEntity e) {
         for (EquipmentSlot slot : SLOTS) if (maxShield(e.getItemBySlot(slot)) > 0) return true;
         return false;
@@ -644,11 +660,7 @@ public final class EvoShieldSystem {
 
     public static boolean isChargingBattery(ServerPlayer p, long now) {
         ItemStack active = p.getUseItem();
-        if (!active.isEmpty() && active.is(PGBlocks.ARMOR_BATTERY.get())) {
-            int elapsed = active.getUseDuration() - p.getUseItemRemainingTicks();
-            return elapsed >= com.provinggrounds.item.ArmorBatteryItem.PHASE1_TICKS
-                && !com.provinggrounds.item.ArmorBatteryItem.finishing(p.getUUID());
-        }
+        if (!active.isEmpty() && active.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem) return true;
         PlayerState ps = STATES.get(p.getUUID());
         return ps != null && (now - ps.lastBatteryChargeTick) <= 2;
     }
