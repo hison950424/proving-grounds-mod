@@ -131,6 +131,42 @@ class WallMovementMathTest {
     }
 
     @Test
+    void upwardSlideJumpRisesTwoBlocksHigherAndDecaysTheSameWay() {
+        double[] expected = { 3.0, 2.25, 1.65 };
+        for (int i = 0; i < expected.length; i++) {
+            double scale = WallMovementMath.resolveDecayedWallJumpScale(i, 0.0, 1.0, 0.0, 1.0);
+            double up = WallMovementMath.simulatePeakHeight(
+                WallMovementMath.wallJumpInitialVyForScale(scale, true), WallMovementMath.TACTICAL_EXTRA_GRAVITY);
+            double other = WallMovementMath.simulatePeakHeight(
+                WallMovementMath.wallJumpInitialVyForScale(scale, false), WallMovementMath.TACTICAL_EXTRA_GRAVITY);
+            assertEquals(expected[i], up, 0.02);
+            assertEquals(WallMovementMath.WALL_JUMP_TARGET_HEIGHT * scale, other, 0.02, "其他方向高度不變");
+        }
+        assertEquals(0.0, WallMovementMath.wallJumpInitialVyForScale(0.0, true), 1e-9);
+    }
+
+    @Test
+    void onlyForwardJumpWhileSlidingCountsAsUpward() {
+        // 外法線 +Z（牆在北側）；yaw 180 = 正面朝牆
+        assertTrue(WallMovementMath.isUpwardSlideJump(true, 180.0f, 0.0f, 1.0f, 0.0, 1.0));
+        assertTrue(WallMovementMath.isUpwardSlideJump(true, 135.0f, 0.0f, 1.0f, 0.0, 1.0));
+        assertFalse(WallMovementMath.isUpwardSlideJump(false, 180.0f, 0.0f, 1.0f, 0.0, 1.0), "窺探中蹬牆跳不加高");
+        assertFalse(WallMovementMath.isUpwardSlideJump(true, 180.0f, 0.0f, -1.0f, 0.0, 1.0), "往後");
+        assertFalse(WallMovementMath.isUpwardSlideJump(true, 180.0f, 1.0f, 0.0f, 0.0, 1.0), "往側邊");
+        assertFalse(WallMovementMath.isUpwardSlideJump(true, 180.0f, 1.0f, 1.0f, 0.0, 1.0), "斜向");
+        assertFalse(WallMovementMath.isUpwardSlideJump(true, 110.0f, 0.0f, 1.0f, 0.0, 1.0), "視角偏離牆面");
+    }
+
+    @Test
+    void ledgeStaysReachableAtTheTopOfAnUpwardJump() {
+        double node = WallMovementMath.wallNodeYAfterJump(2.0, 1.0, true);
+        double ref = WallMovementMath.climbReferenceY(0.0, node, 5.0);
+        assertTrue(WallMovementMath.isWithinClimbReach(6.8, ref), "跳到最高點時腳上方 1.8 格的牆緣要抓得到");
+        assertFalse(WallMovementMath.isWithinClimbReach(7.5, ref));
+        assertEquals(2.0, WallMovementMath.wallNodeYAfterJump(2.0, 1.0, false), 1e-9);
+    }
+
+    @Test
     void diveTrajectoriesCalibrateToFourPointFiveBlocksAtOnePointFiveGravity() {
         double airTicks = WallMovementMath.simulateFlatAirTicks(
             WallMovementMath.DIVE_REFERENCE_TAKEOFF_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);

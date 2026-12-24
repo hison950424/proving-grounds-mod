@@ -1777,14 +1777,15 @@ public final class WallClimb {
 
         double vx = vel.x() * scale;
         double vz = vel.z() * scale;
-        double vy = WallMovementMath.wallJumpInitialVyForScale(scale);
+        boolean upward = WallMovementMath.isUpwardSlideJump(s.slide(), lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
+        double vy = WallMovementMath.wallJumpInitialVyForScale(scale, upward);
         double vLen = Math.hypot(vx, vz);
         double dirX = vLen > 1.0e-6 ? vx / vLen : wn.normalX();
         double dirZ = vLen > 1.0e-6 ? vz / vLen : wn.normalZ();
         clearPostClimbCrouch(p);
         SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
         SERVER_COOLDOWN.remove(p.getUUID());
-        SERVER_WALL_NODE_Y.put(p.getUUID(), p.getY());
+        SERVER_WALL_NODE_Y.put(p.getUUID(), WallMovementMath.wallNodeYAfterJump(p.getY(), scale, upward));
         SERVER_JUMP_FLIGHT.put(p.getUUID(), new WallJumpFlight(s.wallPos, vx, vz));
         SERVER_JUMP_ANIM.put(p.getUUID(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
         p.setDeltaMovement(vx, vy, vz);
@@ -1794,7 +1795,7 @@ public final class WallClimb {
             SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.55f, 1.15f);
         Vec3 start = p.position();
         Vec3 targetHint = start.add(dirX * (WallMovementMath.WALL_JUMP_TARGET_DISTANCE * scale),
-            WallMovementMath.WALL_JUMP_TARGET_HEIGHT * scale, dirZ * (WallMovementMath.WALL_JUMP_TARGET_DISTANCE * scale));
+            WallMovementMath.wallJumpHeight(scale, upward), dirZ * (WallMovementMath.WALL_JUMP_TARGET_DISTANCE * scale));
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, targetHint, s.yaw, 0, WALL_JUMP_ANIM_TICKS, KIND_WALL_JUMP));
         return true;
     }
@@ -2309,10 +2310,11 @@ public final class WallClimb {
 
         double vx = vel.x() * scale;
         double vz = vel.z() * scale;
-        double vy = WallMovementMath.wallJumpInitialVyForScale(scale);
+        boolean upward = WallMovementMath.isUpwardSlideJump(s.slide(), lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
+        double vy = WallMovementMath.wallJumpInitialVyForScale(scale, upward);
         clientFreeFallLocked = false;
         clientCooldownUntilMs = 0L;
-        clientWallNodeY = localPlayer.getY();
+        clientWallNodeY = WallMovementMath.wallNodeYAfterJump(localPlayer.getY(), scale, upward);
         clientJumpFlight = new WallJumpFlight(s.wallPos, vx, vz);
         CLIENT_JUMP_ANIM.put(localPlayer.getId(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
         localPlayer.setDeltaMovement(vx, vy, vz);
