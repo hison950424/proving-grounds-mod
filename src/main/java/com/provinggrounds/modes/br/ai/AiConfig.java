@@ -75,6 +75,21 @@ final class AiConfig {
     static int smokeDivertWeight() { return get(PGConfig.SERVER.brAiSmokeDivertWeight, 3); }
     static int altCoverWeight() { return get(PGConfig.SERVER.brAiAltCoverWeight, 4); }
     static int peekSwapTicks() { return get(PGConfig.SERVER.brAiPeekSwapTicks, 70); }
+    static int peekBurstTicks() { return get(PGConfig.SERVER.brAiPeekBurstTicks, 24); }
+    static double coverCrouchHeight() { return get(PGConfig.SERVER.brAiCoverCrouchHeight, 1.27); }
+    static int rayBudget() { return get(PGConfig.SERVER.brAiRayBudget, 12); }
+    static int searchCacheTicks() { return get(PGConfig.SERVER.brAiSearchCache, 10); }
+    static double coverFanOffset() { return get(PGConfig.SERVER.brAiFanOffset, 1.2); }
+    static double coverInsetDepth() { return get(PGConfig.SERVER.brAiCoverInset, 0.55); }
+    static double coverArriveRadius() { return get(PGConfig.SERVER.brAiCoverArrive, 0.75); }
+    static int healTimeoutTicks() { return get(PGConfig.SERVER.brAiHealTimeout, 50); }
+    static double healSafeDistance() { return get(PGConfig.SERVER.brAiHealSafeDistance, 18.0); }
+    static double healBreachRange() { return get(PGConfig.SERVER.brAiHealBreach, 6.5); }
+    static double cqcRange() { return get(PGConfig.SERVER.brAiCqcRange, 8.0); }
+    static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
+    static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
+    static int cqcMemoryTicks() { return get(PGConfig.SERVER.brAiCqcMemory, 30); }
+    static double cqcSwitchMargin() { return get(PGConfig.SERVER.brAiCqcSwitchMargin, 2.0); }
     static double crossfireAngle() { return get(PGConfig.SERVER.brAiCrossfireAngle, 30.0); }
     static double longBurstRange() { return get(PGConfig.SERVER.brAiLongBurstRange, 35.0); }
     static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }

@@ -55,6 +55,9 @@ final class AiRetaliate {
 
     boolean active() { return plan != null && brain.now < until && zoneActive(); }
 
+    /** 被分派繞到懷疑區域側翼（主動搜剿，歸進攻狀態執行）。 */
+    boolean flanking() { return zoneActive() && !active() && squad().zoneFlankers.containsKey(self.getUUID()); }
+
     /** 目前選的是背向撤退。 */
     boolean retreating() { return active() && plan == Plan.RETREAT; }
 
@@ -100,7 +103,7 @@ final class AiRetaliate {
         thrown = false;
         boolean armorGone = true;
         for (ItemStack piece : self.getArmorSlots()) if (!piece.isEmpty()) armorGone = false;
-        Vec3 cover = brain.support.findCover(center);
+        Vec3 cover = brain.support.findCoverNow(center);
         boolean coverNear = cover != null && cover.distanceToSqr(self.position()) <= 12 * 12;
         ItemStack gun = self.getMainHandItem();
         boolean ammo = AiItems.isGun(gun) ? TaczBot.loaded(gun) >= 8 : brain.combat.bestGunSlot(center.distanceTo(self.position())) >= 0;
@@ -171,6 +174,11 @@ final class AiRetaliate {
         if (plan == Plan.COVER) {
             if (brain.support.moveToCover(center)) {
                 brain.forceRun();
+                brain.acceptRefusal();
+                brain.state = plan.label;
+                return true;
+            }
+            if (brain.support.coverPending()) { // 掩體還在找：先別丟東西
                 brain.acceptRefusal();
                 brain.state = plan.label;
                 return true;

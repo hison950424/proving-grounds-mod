@@ -49,7 +49,10 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
     public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
-        brAiPeekSwapTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
+        brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
+    public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiHealTimeout, brAiCqcCooldown, brAiCqcMemory;
+    public final ForgeConfigSpec.DoubleValue brAiCoverCrouchHeight, brAiFanOffset, brAiCoverInset, brAiCoverArrive,
+        brAiHealSafeDistance, brAiHealBreach, brAiCqcRange, brAiCqcFlankAngle, brAiCqcSwitchMargin;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
     public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
@@ -483,7 +486,7 @@ public class PGConfig {
         brAiZoneSeconds = builder.comment("懷疑區域維持幾秒").defineInRange("zone_seconds", 8, 2, 60);
         brAiEnableMicro = builder.comment("AI 微操層開關（蛇行、弧形繞背、閃身騙槍等）。AI 戰術除錯分析儀蹲下右鍵可切換")
             .define("enableMicroOverlays", true);
-        brAiEnableCqc = builder.comment("AI 貼臉應變開關：5 格內出現敵人或腳步聲就中斷搜刮、打藥與祭壇，立刻重新決定")
+        brAiEnableCqc = builder.comment("AI 貼臉應變開關：5 格內出現敵人或腳步聲就中斷搜刮、打藥與祭壇；近距離突然冒出敵人就解除戰鬥狀態鎖定並反打")
             .define("enableCqcLockBreak", true);
         brAiEnableSafeRevive = builder.comment("AI 扶人前的清點開關：附近沒敵人、攻擊方向被牆或煙擋住、2.5 秒沒中彈才扶。關掉就直接去扶")
             .define("enableSafeRevive", true);
@@ -500,6 +503,32 @@ public class PGConfig {
         brAiAltCoverWeight = builder.comment("撤退變體權重：交替掩護撤退").defineInRange("variant_alt_cover_weight", 4, 0, 100);
         brAiPeekSwapTicks = builder.comment("同一側掩體對槍累積幾 tick 就換位（實際在這個值到 +10 之間）")
             .defineInRange("peek_swap_ticks", 70, 40, 200);
+        brAiPeekBurstTicks = builder.comment("AI 掩體探頭一次連射幾 tick（實際在這個值到 +8 之間；24 = 1.2～1.6 秒）")
+            .defineInRange("peek_burst_ticks", 24, 10, 100);
+        brAiCoverCrouchHeight = builder.comment("掩體判定：蹲著要遮住的高度（格）。調低會讓一格高的矮牆也算蹲姿掩體，但實際上頭會露出來")
+            .defineInRange("cover_crouch_protect_height", 1.27, 0.5, 1.62);
+        brAiRayBudget = builder.comment("AI 分幀：每位 AI 每 tick 找掩體最多用幾條射線，用完順延下一 tick")
+            .defineInRange("cover_ray_budget_per_tick", 12, 4, 200);
+        brAiSearchCache = builder.comment("AI 掩體搜尋的結果快取幾 tick").defineInRange("cover_search_cache_ticks", 10, 1, 60);
+        brAiFanOffset = builder.comment("撤退／打藥掩體：敵人左右橫移幾格也要看不到（扇形三射線的偏移；0 = 只看正中）")
+            .defineInRange("cover_fan_offset", 1.2, 0.0, 3.0);
+        brAiCoverInset = builder.comment("掩體停靠點往掩體內側縮幾格（後面站不下就不縮）").defineInRange("cover_inset_depth", 0.55, 0.0, 1.2);
+        brAiCoverArrive = builder.comment("走到掩體停靠點幾格內算到位").defineInRange("cover_arrive_radius", 0.75, 0.3, 1.5);
+        brAiHealTimeout = builder.comment("撤退找掩體超過幾 tick 就改在安全的原地打藥（50 = 2.5 秒）")
+            .defineInRange("retreat_heal_timeout_ticks", 50, 10, 400);
+        brAiHealSafeDistance = builder.comment("原地打藥：最近的已知威脅超過這個距離，就算沒遮蔽也開始打")
+            .defineInRange("heal_safe_distance", 18.0, 4.0, 64.0);
+        brAiHealBreach = builder.comment("打藥讀條中這麼近出現看得到的敵人就中斷反打（0 = 關閉）")
+            .defineInRange("heal_breach_cancel_range", 6.5, 0.0, 16.0);
+        brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
+            .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
+        brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")
+            .defineInRange("cqc_flank_angle", 90.0, 30.0, 180.0);
+        brAiCqcCooldown = builder.comment("貼臉豁免觸發後幾 tick 內不再觸發").defineInRange("cqc_override_cooldown_ticks", 10, 0, 100);
+        brAiCqcMemory = builder.comment("貼臉豁免：近距敵人記住幾 tick；記得的人不會再觸發（30 = 1.5 秒）")
+            .defineInRange("cqc_threat_memory_ticks", 30, 0, 200);
+        brAiCqcSwitchMargin = builder.comment("近距內換目標：新敵人要比目前目標近幾格以上")
+            .defineInRange("cqc_target_switch_margin", 2.0, 0.0, 8.0);
         brAiCrossfireAngle = builder.comment("兩名掩體對槍員與目標的夾角小於幾度時，一人橫移到側翼")
             .defineInRange("crossfire_min_angle", 30.0, 0.0, 90.0);
         brAiLongBurstRange = builder.comment("超過這個距離改打 3～5 發短點射，敵人剛縮回補 2～3 發")

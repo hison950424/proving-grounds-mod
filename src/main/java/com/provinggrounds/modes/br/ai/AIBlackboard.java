@@ -38,6 +38,8 @@ final class AIBlackboard {
 
     void lock(Lock key, long now) { locks.put(key, now + LOCK_TICKS); }
 
+    void unlock(Lock key) { locks.remove(key); }
+
     boolean locked(Lock key, long now) {
         return held(key, now) && !emergency(now);
     }

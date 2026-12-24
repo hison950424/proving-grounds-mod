@@ -31,6 +31,7 @@
 - AI 受創反制 `AiRetaliate`（門檻為實際血量 [battle_royale.ai] zone_*；只能用偏移過的懷疑區域 `TeamBlackboard.threatCenter`，15 格內開火才可精準鎖定）。
 - AI 目標規範：新目標一律先過 `AiBrain.zoneAllows`；移動一律走 `walkTo／travel`（`AiProgress` 3 秒無進展→黑名單 400 tick）；進圈、躲雷、出毒火要設 `zoneMove`；戰術／目標有 40 tick 鎖定（`crisis`、`urgent` 例外），新增戰術要更新 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
 - AI 戰鬥架構（0.44.0）：情報層 `ThreatContext`（感官只寫情報）→ 仲裁器 `AiArbitrator` 的 4 個互斥主狀態（撤退打藥／掩體對槍／進攻／警戒架角，鎖定 30～40 tick，重創、跌破撤退血量、無槍貼臉才可插隊）→ 微操副層 `AiMicro`（只改當 tick 的移動與蹲跳，不改目的地）。`AiRetaliate`、`AiSuppression`、`AiAmbush`、`AiPlaybook`、`AiPro`、`AiKite` 只是主狀態的執行者：戰鬥行為加進仲裁器的狀態或變體，不要再往 `tactics` 清單加戰鬥戰術。監控器第二列固定 `[主狀態] | [情報] | [微操]`。數值在 [battle_royale.ai]。
+- AI 掩體與打藥：掩體好壞一律問 `AiCover`（分級、扇形三射線、內縮停靠），找掩體用 `AiSupport.findCover`（分幀，射線預算 `AiRayBudget`；回 null 先看 `coverPending()`，一次性決定才用 `findCoverNow`），走進掩體用 `approachCover`（這段設 `precisionStep`，微操不可改方向）、必須蹲著用 `forceCrouch`；貼臉反打 `AiArbitrator.checkCloseQuarters／checkHealBreach`，換人只能走 `focusOn`（保留強度反應時間）；追擊只在進攻狀態（`engage(目標, true)`）。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 身法：規則與數值 `core/WallMovementMath`、狀態 `core/WallClimb`（跨翻／窺探／滑牆／蹬牆跳，AI 只用翻越）、空中操控 `core/AirStrafePhysics`、飛撲 `core/ProneManager`＋`ui/ClientDive`、武器鎖一律問 `core/DiveLock`、開火禁跑 `gun/SprintLockout`、樓梯 `core/StairStepAssist`；客戶端輸入與手臂 `ui/ClientWallClimb`。

@@ -45,6 +45,7 @@ final class AiMicro {
     String label() { return brain.now - noteTick <= 10 ? note : "無"; }
 
     void apply(@Nullable AiSenses.Contact target) {
+        if (brain.precisionStep) return; // 正在踩進掩體：不改移動方向
         if (!AiConfig.microEnabled()) return;
         long now = brain.now;
         boolean retreating = brain.arbitrator.retreating() && brain.support.isHealing();
@@ -65,6 +66,9 @@ final class AiMicro {
             }
             return;
         }
+
+        // 掩體循環的躲藏／探頭中：位置歸掩體控制，這裡最多原地瞬蹲
+        boolean inCover = brain.arbitrator.state != AiArbitrator.State.PUSH && brain.combat.coverHolding();
 
         // 掩體架點時聽到近處拉插銷：換一側探頭
         for (AiHearing.Heard h : brain.hearing.recent()) {
@@ -92,6 +96,11 @@ final class AiMicro {
 
         // 近戰弧形繞背＋瞬蹲
         boolean armed = AiItems.isGun(held) || held.is(GunCompat.MELEE) && self.getInventory().selected == HotbarRules.PISTOL;
+        if (target.visible && armed && dist <= AiConfig.closeArcRange() && inCover) {
+            crouchNow(now);
+            note("掩體瞬蹲");
+            return;
+        }
         if (target.visible && armed && dist <= AiConfig.closeArcRange()) {
             if (now >= nextFlip) { // 大角度單向繞一段，偶爾反向
                 if (self.getRandom().nextInt(3) != 0) side = -side;
@@ -107,16 +116,21 @@ final class AiMicro {
                 want = across.add(to.scale(radial));
             }
             if (!steer(want)) side = -side;
-            if (now >= nextCrouch) { // 瞬蹲 0.2～0.35 秒
-                crouchUntil = now + 4 + self.getRandom().nextInt(4);
-                nextCrouch = now + 12 + self.getRandom().nextInt(14);
-            }
-            brain.wantCombatDodgeCrouch = AiConfig.crouchSpam() && now < crouchUntil;
+            crouchNow(now);
             note("近戰繞背");
             return;
         }
 
-        jiggle(target, dist, moving);
+        if (!inCover) jiggle(target, dist, moving);
+    }
+
+    /** 瞬蹲 0.2～0.35 秒。 */
+    private void crouchNow(long now) {
+        if (now >= nextCrouch) {
+            crouchUntil = now + 4 + self.getRandom().nextInt(4);
+            nextCrouch = now + 12 + self.getRandom().nextInt(14);
+        }
+        brain.wantCombatDodgeCrouch = AiConfig.crouchSpam() && now < crouchUntil;
     }
 
     /** 閃身騙槍：對方架著這個轉角時，露肩看一眼立刻縮回（看到就刷新他的位置），之後才正式探頭。 */

@@ -106,6 +106,12 @@ final class AiBrain {
     @Nullable private Vec3 wander;
     private boolean wanderFlat;
     private static final float TURN_RATE = 40f, TRAVEL_TURN_RATE = 18f;
+    /** 這 tick 躲在矮掩體後或原地打藥：一定要蹲著（不受姿勢鎖定限制）。 */
+    boolean forceCrouch;
+    /** 這 tick 正在踩進掩體停靠點最後一小段：微操不可以改移動方向。 */
+    boolean precisionStep;
+    /** 每 tick 找掩體的射線預算。 */
+    final AiRayBudget rays = new AiRayBudget();
     /** 這 tick 戰術性蹲下（閃子彈、掩體後換彈）。 */
     boolean wantCrouch;
     private long wanderUntil;
@@ -154,6 +160,8 @@ final class AiBrain {
         wantCrouch = false;
         wantStealthCrouch = false;
         wantCombatDodgeCrouch = false;
+        forceCrouch = false;
+        precisionStep = false;
         runForced = false;
         stationary = false;
         nav.priority = 1;
@@ -253,8 +261,8 @@ final class AiBrain {
 
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
-    /** tactics 前幾項（致盲～毒火）不受鎖定限制；撤退狀態與戰鬥狀態在清單中的位置。 */
-    private static final int URGENT_TACTICS = 9, RETREAT_INDEX = 13, COMBAT_INDEX = 17;
+    /** tactics 前幾項（致盲～毒火）不受鎖定限制；治療中、撤退狀態與戰鬥狀態在清單中的位置。 */
+    private static final int URGENT_TACTICS = 9, HEALING_INDEX = 9, RETREAT_INDEX = 13, COMBAT_INDEX = 17;
 
     private final AiProgress progress = new AiProgress();
     // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
@@ -320,6 +328,8 @@ final class AiBrain {
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
+        // 近距離突然冒出敵人：解除主狀態鎖定；打藥中被貼臉：放下藥反打
+        boolean surprised = arbitrator.checkCloseQuarters() | arbitrator.checkHealBreach();
         target = combat.chooseTarget();
         if (target != null) {
             focus = target.predicted(now).add(target.aim);
@@ -327,7 +337,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency() | checkCloseThreat();
+        boolean interrupt = checkEmergency() | checkCloseThreat() | surprised;
         if (ambush.sense(target)) { // 突襲：1 tick 內放下手邊的事、重新決定
             loot.interrupt();
             if (self.isUsingItem() && combat.bestGunSlot(12) >= 0) support.interruptHealing();
@@ -379,7 +389,8 @@ final class AiBrain {
     /** 不受行動鎖定限制的戰術（清單前段的保命項目，加上看得到敵人時的交戰）。 */
     private boolean urgent(BooleanSupplier option) {
         int i = tactics.indexOf(option);
-        return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX
+        // 已經在打藥就一定輪到打藥流程，否則被鎖定的「撤退／開始打藥」只會站著空轉
+        return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX || (i == HEALING_INDEX && support.isHealing())
             || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused())));
     }
 
@@ -387,7 +398,12 @@ final class AiBrain {
     private boolean crisis() {
         if (now - lastEnemyHit <= 10) return true;
         if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 36) return true;
-        return ambush.active() || outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
+        return ambush.active() || zonePressure();
+    }
+
+    /** 人在圈外，或毒圈正在收、自己還沒進下一圈。 */
+    boolean zonePressure() {
+        return outsideZone() || (circle != null && circle.isShrinking() && shouldMoveIn(circle));
     }
 
     private boolean doRetreat() {
@@ -857,14 +873,13 @@ final class AiBrain {
             || (mode() == SquadMode.SOLO ? wallSides(2) >= 2 : besideWall());
     }
 
-    /** reach 格內有幾個方向有跟頭一樣高的實心方塊。 */
+    /** reach 格內有幾個方向有兩格高的完整實心方塊（柵欄、樓梯、玻璃等假掩體不算）。 */
     private int wallSides(int reach) {
-        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.2, self.getZ());
+        BlockPos feet = BlockPos.containing(self.getX(), self.getY() + 0.2, self.getZ());
         int sides = 0;
         for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             for (int d = 1; d <= reach; d++) {
-                BlockPos p = head.relative(side, d);
-                if (self.serverLevel().getBlockState(p).isCollisionShapeFullBlock(self.serverLevel(), p)) {
+                if (AiCover.full(self.serverLevel(), feet.relative(side, d))) {
                     sides++;
                     break;
                 }
@@ -918,17 +933,8 @@ final class AiBrain {
         return true;
     }
 
-    /** 兩格內有跟頭一樣高的實心方塊（貼著牆或轉角）。 */
-    private boolean besideWall() {
-        BlockPos head = BlockPos.containing(self.getX(), self.getY() + 1.2, self.getZ());
-        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
-            for (int d = 1; d <= 2; d++) {
-                BlockPos p = head.relative(side, d);
-                if (self.serverLevel().getBlockState(p).isCollisionShapeFullBlock(self.serverLevel(), p)) return true;
-            }
-        }
-        return false;
-    }
+    /** 兩格內有有效實心掩體（貼著牆或轉角）。 */
+    private boolean besideWall() { return wallSides(2) > 0; }
 
     /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */
     private void noteDangers(TeamBlackboard squad) {
@@ -1572,7 +1578,8 @@ final class AiBrain {
             sprint = true;
         }
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
-        boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
+        boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
+            || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
         boolean sleepy = com.provinggrounds.special.ActionLock.sleepy(self); // 已經被強制趴下，不用自己按
         if (!sleepy && !BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
