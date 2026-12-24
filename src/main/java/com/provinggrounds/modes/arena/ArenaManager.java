@@ -249,7 +249,13 @@ public final class ArenaManager {
             return;
         }
         event.setCanceled(true);
-        if (!p.getInventory().add(stack.copy())) p.drop(stack.copy(), false);
+        ItemStack back = stack.copy();
+        if (!p.getInventory().add(back)) {
+            // 背包放不下：直接生成只有本人撿得起來的掉落物。
+            // 不可以呼叫 p.drop()，它會再觸發一次丟棄事件、無限循環讓伺服器當機（StackOverflowError）
+            net.minecraft.world.entity.item.ItemEntity left = p.spawnAtLocation(back);
+            if (left != null) left.setTarget(p.getUUID());
+        }
         p.inventoryMenu.broadcastChanges();
     }
 

@@ -215,7 +215,10 @@ public class MainMenuScreen extends Screen {
             y = arenaRows(sx, y, sw, gm, lobby, canEdit, teamMode);
         } else {
         y = choice(sx, y, sw, "地圖", map == null ? "（無）" : map.name(), maps.stream().map(MenuDataPacket.MapEntry::name).toList(),
-            maps.indexOf(map), canEdit && maps.size() > 1, i -> send(LobbyManager.Action.SET_MAP, maps.get(i).id()));
+            // 地圖清單還沒同步到（剛加入）時 map 是 null；不可變清單的 indexOf(null) 會丟例外讓客戶端當掉
+            map == null ? -1 : maps.indexOf(map), canEdit && maps.size() > 1, i -> {
+                if (i >= 0 && i < maps.size()) send(LobbyManager.Action.SET_MAP, maps.get(i).id());
+            });
         setting(sx, y, sw, "預覽大逃殺地圖", map != null, () -> {
             PGNetwork.sendToServer(new MenuRequestPacket());
             if (minecraft != null) minecraft.setScreen(new BigMapScreen());
