@@ -408,6 +408,14 @@ public final class WallMovementMath {
         return ledgeTopY - takeoffGroundY <= MAX_LEDGE_HEIGHT + 1.0e-4;
     }
 
+    /** 走路跨得上去的高度；比這高、又不到最低牆高的方塊平常用跳的，被天花板擋住時才改用攀爬。 */
+    public static final double LOW_OBSTACLE_MIN_HEIGHT = 0.6;
+
+    /** 是否為「平常直接跳上去」的低矮方塊（例如一格高）。 */
+    public static boolean isLowObstacle(double height, double minClimbHeight) {
+        return height > LOW_OBSTACLE_MIN_HEIGHT + 1.0e-4 && height < minClimbHeight;
+    }
+
     /** 牆緣高度起算點：往上蹬過牆後改用最後一次蹬牆的高度；已掉到比那裡更低就用目前高度。不會低於起跳地面。 */
     public static double climbReferenceY(double groundY, double wallNodeY, double feetY) {
         return Double.isNaN(wallNodeY) ? groundY : Math.max(groundY, Math.min(wallNodeY, feetY));

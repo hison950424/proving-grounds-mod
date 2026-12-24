@@ -197,6 +197,15 @@ public final class ClientWallClimb {
             in.forwardImpulse = 0.0f;
         }
 
+        // 頭頂太低跳不起來、前方一格高的方塊上面鑽得進去：W＋空白直接攀爬
+        if (jumpPressed && forwardDown && p.onGround() && !p.onClimbable() && !lockFlightSteer && !isSkydiveActive(p)) {
+            WallClimb.ClimbTarget low = WallClimb.findGroundLowGap(p);
+            if (low != null) {
+                begin(p, in, low, nowMask);
+                return;
+            }
+        }
+
         if (mc.screen != null || p.onGround() || p.onClimbable()) return;
         if (isSkydiveActive(p) || WallClimb.isFreeFallLocked(p)) return;
         if (com.provinggrounds.client.ClientDiveData.diving()) return;
@@ -208,8 +217,10 @@ public final class ClientWallClimb {
         if (target == null) target = WallClimb.findPeekTarget(p);        // 高牆先牆緣窺探
         if (target == null) target = WallClimb.findWallSlideTarget(p);   // 構不到牆緣才貼牆滑行
         if (target == null) target = WallClimb.findObliqueSlideTarget(p);
-        if (target == null) return;
+        if (target != null) begin(p, in, target, nowMask);
+    }
 
+    private static void begin(LocalPlayer p, net.minecraft.client.player.Input in, WallClimb.ClimbTarget target, int nowMask) {
         AIR_JUMP.consume();
         in.jumping = false;
         WallClimb.startClientLocal(p, target);

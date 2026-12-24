@@ -5,7 +5,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.AABB;
@@ -19,6 +23,7 @@ import java.util.List;
  * 目的: 身法用的「非完整方塊」幾何判定（雙端共用，只讀方塊，不碰玩家狀態）：
  *   1. 薄片附著物：貼在方塊側面的開啟地板門、門板。視為牆面的一部分，不是地面也不是另一道牆。
  *   2. 樓梯與方塊之間的半格空間：碰撞箱是 45° 斜坡，要改看樓梯真正的台階形狀才找得到。
+ *   3. 夾在牆裡的柵欄層：不是牆緣，與上下方塊算同一面牆。
  */
 public final class WallSurface {
 
@@ -104,6 +109,35 @@ public final class WallSurface {
             }
         }
         return depth;
+    }
+
+    /** 內縮層最多凹進多少格仍視為同一面牆（柵欄 0.375、石牆 0.25、鐵欄杆 0.44）。 */
+    private static final double MAX_INSET = 0.5;
+
+    /**
+     * 這一格是不是夾在牆裡的柵欄（下面、上面都是方塊）：凹槽太淺人進不去，所以不是牆緣，整道牆連同柵欄算同一面。
+     * 玻璃片不算（打破後就是窗戶）。
+     * @param nx/nz 牆面外法線
+     */
+    public static boolean isFenceLayer(BlockGetter level, BlockPos pos, int nx, int nz) {
+        BlockState st = level.getBlockState(pos);
+        if (!(st.getBlock() instanceof FenceBlock || st.getBlock() instanceof WallBlock
+            || st.getBlock() instanceof FenceGateBlock || st.is(Blocks.IRON_BARS))) return false;
+        VoxelShape mid = st.getCollisionShape(level, pos);
+        VoxelShape low = level.getBlockState(pos.below()).getCollisionShape(level, pos.below());
+        VoxelShape up = level.getBlockState(pos.above()).getCollisionShape(level, pos.above());
+        if (mid.isEmpty() || low.isEmpty() || up.isEmpty()) return false;
+        if (low.max(Direction.Axis.Y) < 0.95 || mid.max(Direction.Axis.Y) < 0.95 || up.min(Direction.Axis.Y) > 0.05) return false;
+        double wall = outerFace(low.bounds(), nx, nz);
+        double inset = wall - outerFace(mid.bounds(), nx, nz);
+        return inset >= WallMovementMath.UPPER_ATTACHMENT_RECESS_THRESHOLD - EPS && inset <= MAX_INSET
+            && wall - outerFace(up.bounds(), nx, nz) < WallMovementMath.UPPER_ATTACHMENT_RECESS_THRESHOLD - EPS;
+    }
+
+    /** 沿外法線方向最外側的位置（越大越靠近玩家）。 */
+    private static double outerFace(AABB b, int nx, int nz) {
+        if (nx != 0) return nx > 0 ? b.maxX : -b.minX;
+        return nz > 0 ? b.maxZ : -b.minZ;
     }
 
     /** 正放樓梯。 */

@@ -71,6 +71,36 @@ public final class WallAlign {
         return null;
     }
 
+    /** 低矮方塊上方被擋住時的鑽入結果。 */
+    public record LowEntry(Vec3 target, WallMovementMath.PostClimbPose pose) {}
+
+    /**
+     * 從 start 爬上低矮方塊、進到牆內的落點與姿勢：能站就不需要攀爬（回傳 null），否則先試蹲、再試趴；
+     * 上升與往內走的整段路都要容得下該姿勢。都不行也回傳 null。
+     * @param min/max 方塊沿牆面方向的範圍
+     */
+    public static LowEntry lowEntry(Vec3 start, double face, boolean onX, int sign, double top,
+                                    double min, double max, Predicate<AABB> free) {
+        double mid = (min + max) * 0.5;
+        double lo = max - min >= 0.6 ? min + 0.29 : mid, hi = max - min >= 0.6 ? max - 0.29 : mid;
+        double natural = Mth.clamp(onX ? start.z : start.x, lo, hi);
+        for (WallMovementMath.PostClimbPose pose : new WallMovementMath.PostClimbPose[] {
+                WallMovementMath.PostClimbPose.STAND, WallMovementMath.PostClimbPose.CROUCH, WallMovementMath.PostClimbPose.PRONE }) {
+            double height = WallClimb.poseHeight(pose);
+            double y = pose == WallMovementMath.PostClimbPose.CROUCH ? top : top + 0.01; // 蹲姿正好 1.5 格，不能再墊高
+            for (double depth : new double[] { 0.5, 0.35 }) {
+                double in = face - sign * depth;
+                double t = nearest(natural, lo, hi, c -> free.test(onX ? body(in, y, c, height) : body(c, y, in, height)));
+                if (Double.isNaN(t)) continue;
+                Vec3 target = onX ? new Vec3(in, y, t) : new Vec3(t, y, in);
+                boolean sideFirst = needsSideFirst(start, target, onX, height, free);
+                if (!pathFree(start, target, onX, sideFirst, height, free)) continue;
+                return pose == WallMovementMath.PostClimbPose.STAND ? null : new LowEntry(target, pose);
+            }
+        }
+        return null;
+    }
+
     /** 翻越路線；sideFirst＝左右位移在上升途中先完成，之後才往牆內走。 */
     public static Vec3 path(Vec3 start, Vec3 target, float t, boolean onX, boolean sideFirst) {
         Vec3 at = WallClimb.interpolatePos(start, target, t);

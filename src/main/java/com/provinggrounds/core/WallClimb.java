@@ -374,7 +374,80 @@ public final class WallClimb {
     @Nullable
     public static ClimbTarget findClimbTarget(Player p) {
         if (!canStartBase(p) || isFreeFallLocked(p) || !climbModeAllowed(p)) return null;
-        return scanLedges(p, false, isAi(p), false); // AI 不做窺探，高牆直接一段翻越
+        ClimbTarget ledge = scanLedges(p, false, isAi(p), false); // AI 不做窺探，高牆直接一段翻越
+        if (ledge != null || isAi(p)) return ledge;
+        ClimbTarget low = scanLowGap(p, false);
+        // 抬頭看著上面的牆緣時，優先抓上面那道
+        return low != null && p.getXRot() < LOW_GAP_LOOK_UP_PITCH && findPeekTarget(p) != null ? null : low;
+    }
+
+    /** 抬頭超過這個角度就視為想抓上面的牆緣，而不是鑽進眼前的低矮空間。 */
+    private static final float LOW_GAP_LOOK_UP_PITCH = -30.0f;
+
+    /** 站在地上、頭頂太低跳不起來，但前方一格高的方塊上面鑽得進去：這一下跳躍直接改成攀爬。 */
+    @Nullable
+    public static ClimbTarget findGroundLowGap(Player p) {
+        if (!p.onGround() || !climbModeAllowed(p)) return null;
+        return scanLowGap(p, true);
+    }
+
+    @Nullable
+    private static ClimbTarget scanLowGap(Player p, boolean needLowCeiling) {
+        if (p.level().isClientSide()
+            && (CLIENT_ACTIVE.containsKey(p.getId()) || System.currentTimeMillis() < clientCooldownUntilMs)) return null;
+        double rad = Math.toRadians(p.getYRot());
+        double fx = -Math.sin(rad), fz = Math.cos(rad);
+        int base = Mth.floor(lowGapFloorY(p) + 1.0e-4);
+        for (double dist : new double[] { 0.36, 0.62, 0.90 }) {
+            for (int by = base; by <= base + 1; by++) {
+                BlockPos pos = BlockPos.containing(p.getX() + fx * dist, by + 0.5, p.getZ() + fz * dist);
+                ClimbTarget target = lowGapAt(p, pos, fx, fz, needLowCeiling);
+                if (target != null) return target;
+            }
+        }
+        return null;
+    }
+
+    /** 腳下實際地面高度（不沿用起跳點，避免從高處掉下來時把高牆當成低矮方塊）。 */
+    private static double lowGapFloorY(Player p) {
+        return p.onGround() ? p.getY() : p.getY() - measureGroundClearanceBelow(p.level(), p.getX(), p.getY(), p.getZ());
+    }
+
+    /** 低矮方塊（不到最低牆高，平常用跳的）上方或頭頂被擋住、站著過不去時的攀爬目標。 */
+    @Nullable
+    private static ClimbTarget lowGapAt(Player p, BlockPos wallPos, double fx, double fz, boolean needLowCeiling) {
+        if (isAi(p) || !canStartPosture(p) || isFreeFallLocked(p)) return null;
+        Level level = p.level();
+        wallPos = WallSurface.backingWall(level, wallPos, p.getX(), p.getZ());
+        BlockState st = level.getBlockState(wallPos);
+        if (com.provinggrounds.block.RopeLadderBlock.is(st) || st.getBlock() instanceof StairBlock
+            || SlabRampShapes.isRampBlock(level, wallPos, st)) return null; // 樓梯與斜坡用走的
+        VoxelShape shape = st.getCollisionShape(level, wallPos);
+        if (shape.isEmpty()) return null;
+        double top = wallPos.getY() + shape.max(Direction.Axis.Y);
+        double minHeight = isBrMatchClimb(p) ? WallMovementMath.MIN_BR_CLIMB_HEIGHT : WallMovementMath.MIN_LEDGE_HEIGHT;
+        if (!WallMovementMath.isLowObstacle(top - lowGapFloorY(p), minHeight)) return null;
+
+        AABB b = shape.bounds().move(wallPos);
+        WallMovementMath.WallNormal wn = WallMovementMath.resolveWallNormal(p.getX(), p.getZ(), b.minX, b.maxX, b.minZ, b.maxZ);
+        int nx = (int) wn.normalX(), nz = (int) wn.normalZ();
+        if (-nx * fx - nz * fz < WallMovementMath.WALL_CLIMB_TRIGGER_FACING_DOT - 1.0e-6) return null;
+        if (WallSurface.isFenceLayer(level, wallPos.above(), nx, nz)) return null;
+        boolean onX = nx != 0;
+        int sign = onX ? nx : nz;
+        double face = onX ? (nx < 0 ? b.minX : b.maxX) : (nz < 0 ? b.minZ : b.maxZ);
+        double front = ((onX ? p.getX() : p.getZ()) - face) * sign - WallMovementMath.PLAYER_HALF_WIDTH;
+        if (!WallMovementMath.isWithinHorizontalTolerance(front, isToleranceAllowed(p))) return null;
+        double tang = onX ? p.getZ() : p.getX(), min = onX ? b.minZ : b.minX, max = onX ? b.maxZ : b.maxX;
+        if (tang < min - 0.20 || tang > max + 0.20) return null;
+
+        java.util.function.Predicate<AABB> free = box -> level.noCollision(p, box);
+        if (needLowCeiling && free.test(WallAlign.body(p.getX(), top + 0.01, p.getZ(), 1.8))) return null; // 跳得起來就照常跳
+        Vec3 start = computeSafeInitialStart(p, new ClimbTarget(wallPos, new Vec3(p.getX(), top, p.getZ()), wn.inwardYaw(),
+            KIND_LOW, WallMovementMath.PostClimbPose.PRONE));
+        WallAlign.LowEntry entry = WallAlign.lowEntry(start, face, onX, sign, top, min, max, free);
+        return entry == null ? null
+            : new ClimbTarget(wallPos.immutable(), entry.target(), wn.inwardYaw(), KIND_LOW, entry.pose());
     }
 
     /** 計畫書 AT-01 / AW-01 / AW-02：尋找可窺探懸掛的牆緣（包含大逃殺 > 1.55m 高牆分階段窺探）。 */
@@ -623,6 +696,9 @@ public final class WallClimb {
         double topY = onStep ? stepTop : wallPos.getY() + shape.max(Direction.Axis.Y);
 
         WallMovementMath.WallNormal normal = WallMovementMath.resolveWallNormal(p.getX(), p.getZ(), minX, maxX, minZ, maxZ);
+        // 夾在牆裡的柵欄與它下面那格都不是牆緣，要抓的是最上面
+        if (!onStep && (WallSurface.isFenceLayer(level, wallPos, (int) normal.normalX(), (int) normal.normalZ())
+            || WallSurface.isFenceLayer(level, wallPos.above(), (int) normal.normalX(), (int) normal.normalZ()))) return null;
         double[] exposed = measureExposedWallBounds(level, wallPos, shape, (int) normal.normalX(), (int) normal.normalZ());
         double exposedHeight = (onStep ? topY : exposed[1]) - exposed[0];
         double relGroundHeight = topY - groundY;
@@ -755,7 +831,7 @@ public final class WallClimb {
         return Math.abs(WallMovementMath.wallOutwardNormalFromInwardYaw(inwardYaw).normalX()) > 0.5;
     }
 
-    private static double poseHeight(WallMovementMath.PostClimbPose pose) {
+    static double poseHeight(WallMovementMath.PostClimbPose pose) {
         return switch (pose) {
             case PRONE -> 0.6;
             case CROUCH -> 1.5;
@@ -1010,6 +1086,13 @@ public final class WallClimb {
         if (shape.isEmpty()) return null;
 
         AABB sb = shape.bounds();
+        WallMovementMath.WallNormal seedNormal = WallMovementMath.resolveWallNormal(p.getX(), p.getZ(),
+            wallPos.getX() + sb.minX, wallPos.getX() + sb.maxX, wallPos.getZ() + sb.minZ, wallPos.getZ() + sb.maxZ);
+        if (WallSurface.isFenceLayer(level, wallPos, (int) seedNormal.normalX(), (int) seedNormal.normalZ())) {
+            wallPos = wallPos.above(); // 胸口對到牆裡的柵欄：改用上面那格方塊的牆面，才會貼在外側
+            shape = level.getBlockState(wallPos).getCollisionShape(level, wallPos);
+            sb = shape.bounds();
+        }
         double minX = wallPos.getX() + sb.minX;
         double maxX = wallPos.getX() + sb.maxX;
         double minZ = wallPos.getZ() + sb.minZ;
@@ -1120,6 +1203,7 @@ public final class WallClimb {
                 if (WallMovementMath.isRecessedUpperAttachment(
                         refBounds.minX, refBounds.maxX, refBounds.minZ, refBounds.maxZ,
                         ub.minX, ub.maxX, ub.minZ, ub.maxZ, stepX, stepZ)) {
+                    if (WallSurface.isFenceLayer(level, bp, stepX, stepZ)) continue; // 柵欄上面還有方塊：同一道牆
                     break;
                 }
                 topY = bp.getY() + sh.max(Direction.Axis.Y);
@@ -1146,7 +1230,8 @@ public final class WallClimb {
             if (sh.isEmpty()) continue;
             AABB b = sh.bounds();
             if (dy > 0 && WallMovementMath.isRecessedUpperAttachment(seed.minX, seed.maxX, seed.minZ, seed.maxZ,
-                    b.minX, b.maxX, b.minZ, b.maxZ, stepX, stepZ)) break;
+                    b.minX, b.maxX, b.minZ, b.maxZ, stepX, stepZ)
+                    && !WallSurface.isFenceLayer(level, bp, stepX, stepZ)) break;
             spans.add(new double[] { bp.getY() + sh.min(Direction.Axis.Y), bp.getY() + sh.max(Direction.Axis.Y) });
         }
         double[] merged = WallMovementMath.mergeSlideSurface(spans, seedPos.getY() + seed.minY,
@@ -1195,7 +1280,11 @@ public final class WallClimb {
     }
 
     private static boolean canStartBase(Player p) {
-        if (p.onGround()) return false;
+        return !p.onGround() && canStartPosture(p);
+    }
+
+    /** 除了「必須滯空」以外的起手條件。 */
+    private static boolean canStartPosture(Player p) {
         if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return false; // 巨大化／縮小化：抓牆的高度都是用正常體型算的
         if (p.isSpectator() || p.isPassenger() || p.isFallFlying() || p.isSleeping() || p.getAbilities().flying) return false;
         if (p.isInWater() || p.isInLava()) return false;
@@ -1368,12 +1457,14 @@ public final class WallClimb {
             }
             return;
         }
-        if (!canStartBase(p) || !Float.isFinite(yaw)) {
+        ServerLevel level = p.serverLevel();
+        if (!level.isLoaded(wallPos)) return;
+        ClimbTarget low = fromPeek || !Float.isFinite(yaw) ? null
+            : lowGapAt(p, wallPos, -Math.sin(Math.toRadians(yaw)), Math.cos(Math.toRadians(yaw)), false);
+        if ((low == null && !canStartBase(p)) || !Float.isFinite(yaw)) {
             PGNetwork.sendTo(p, new WallClimbSyncPacket(p.getId(), p.position(), p.position(), yaw, 0, 0, KIND_MID));
             return;
         }
-        ServerLevel level = p.serverLevel();
-        if (!level.isLoaded(wallPos)) return;
         long now = level.getGameTime();
         Long cd = SERVER_COOLDOWN.get(p.getUUID());
         if (!fromPeek && cd != null && now < cd) {
@@ -1392,9 +1483,10 @@ public final class WallClimb {
         double fx = -Math.sin(rad);
         double fz = Math.cos(rad);
         ClimbTarget target = fromPeek ? mantleFromPeek(p, existing) : null;
-        if (target == null) {
+        if (target == null && !p.onGround()) {
             target = computeSweptTarget(p, wallPos, fx, fz, takeoffGroundY(p), false, fromPeek || isAi(p));
         }
+        if (target == null) target = low;
         if (target == null) {
             target = computeSweptTarget(p, wallPos, fx, fz, takeoffGroundY(p), true, false);
         }
@@ -1428,6 +1520,10 @@ public final class WallClimb {
         state.stairPath = level.getBlockState(target.wallPos()).getBlock() instanceof StairBlock;
         state.sideFirst = needsSideFirst(p, state);
         SERVER_ACTIVE.put(p.getUUID(), state);
+        if (!isAi(p) && lowPoseDue(p, state, SERVER_LOW_POSE_LOOKAHEAD)) { // 頭頂很低時第一步就會撞到，不能等到下一 tick
+            state.lowPoseEntered = true;
+            applyServerPostClimbPose(p, state.postPose);
+        }
         SERVER_JUMP_FLIGHT.remove(p.getUUID());
         SERVER_JUMP_ANIM.remove(p.getUUID());
         p.setDeltaMovement(Vec3.ZERO);
