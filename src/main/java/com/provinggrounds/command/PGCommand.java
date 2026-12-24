@@ -441,7 +441,7 @@ public class PGCommand {
         for (var p : com.provinggrounds.data.BRMapPresets.all()) {
             int bldCount = p.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
             ok(src, String.format("  %s (%d 格)「%s」：區數 %d｜大建築 %d 棟｜復活祭壇 %d 座",
-                p.key(), p.radius(), p.displayName(), p.districts().size(), bldCount, p.altars().size()), false);
+                p.key(), p.radius(), p.displayName(), p.districts().size(), bldCount, p.altarCount()), false);
         }
         return com.provinggrounds.data.BRMapPresets.all().size();
     }

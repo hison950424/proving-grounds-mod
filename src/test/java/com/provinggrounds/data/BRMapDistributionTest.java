@@ -24,20 +24,51 @@ class BRMapDistributionTest {
                 Plan p = BRMapLayout.rollPlan(base, 7919L * s + 13, 4992, -5008);
                 String at = base.key() + " 種子 " + s;
                 assertTrue(BRMapLayout.isComplete(p), at + " 佈局不完整");
-                // 東、西、北三側都要有（南側在港灣與大陸是海，另外不檢查）
-                int east = 0, west = 0, north = 0;
-                for (CompoundBox c : p.compounds) {
-                    if (c.centerX() > p.centerX) east++; else west++;
-                    if (c.centerZ() < p.centerZ) north++;
+                // 每一側分到的數量要跟得上那一側可蓋的陸地比例（海的方位每次不同）
+                int[] land = new int[4], got = new int[4];
+                int landAll = 0;
+                for (int x = -base.radius(); x <= base.radius(); x += 12) {
+                    for (int z = -base.radius(); z <= base.radius(); z += 12) {
+                        if (Math.hypot(x, z) > base.radius() - 36
+                            || BRMapLayout.evalNaturalHeight(p.preset, x, z) <= base.waterLevel() + 1.5) continue;
+                        final int wx = p.centerX + x, wz = p.centerZ + z;
+                        if (p.districts.stream().anyMatch(d -> wx >= d.minX() - 26 && wx <= d.maxX() + 26
+                            && wz >= d.minZ() - 26 && wz <= d.maxZ() + 26)) continue;
+                        landAll++;
+                        side(land, x, z);
+                    }
                 }
-                for (MicroPoi m : p.microPois) {
-                    if (m.x() > p.centerX) east++; else west++;
-                    if (m.z() < p.centerZ) north++;
+                for (CompoundBox c : p.compounds) side(got, c.centerX() - p.centerX, c.centerZ() - p.centerZ);
+                for (MicroPoi m : p.microPois) side(got, m.x() - p.centerX, m.z() - p.centerZ);
+                double total = p.compounds.size() + p.microPois.size();
+                for (int i = 0; i < 4; i++) {
+                    assertTrue(got[i] / total >= 0.5 * land[i] / landAll,
+                        at + " 第 " + i + " 側太空：" + got[i] + "/" + total + "，陸地 " + land[i] + "/" + landAll);
                 }
-                int total = p.compounds.size() + p.microPois.size();
-                assertTrue(east >= total * 0.25 && west >= total * 0.25, at + " 東西失衡 " + west + "/" + east);
-                assertTrue(north >= total * 0.25, at + " 北側過空 " + north + "/" + total);
             }
+        }
+    }
+
+    private static void side(int[] n, int x, int z) {
+        n[x > 0 ? 0 : 1]++;
+        n[z > 0 ? 2 : 3]++;
+    }
+
+    @Test
+    void districtsVaryInPlaceAndSizeButKeepEveryBuilding() {
+        for (Preset base : BRMapPresets.all()) {
+            java.util.Set<String> places = new java.util.HashSet<>();
+            int want = base.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
+            for (int s = 0; s < SEEDS; s++) {
+                Preset p = base.withSeed(31L * s + 5);
+                assertEquals(p, base.withSeed(31L * s + 5), "同種子要得到同佈局");
+                places.add(p.districts().get(0).relX() / 40 + "," + p.districts().get(0).relZ() / 40);
+                assertEquals(want, p.districts().stream().mapToInt(d -> d.buildingIds().size()).sum());
+                int min = p.districts().stream().mapToInt(d -> d.buildingIds().size()).min().orElse(0);
+                int max = p.districts().stream().mapToInt(d -> d.buildingIds().size()).max().orElse(0);
+                assertTrue(min >= 2 && max - min >= 2, base.key() + " 城區大小太一致 " + min + "～" + max);
+            }
+            assertTrue(places.size() >= 8, base.key() + " 主城位置變化太少 " + places);
         }
     }
 

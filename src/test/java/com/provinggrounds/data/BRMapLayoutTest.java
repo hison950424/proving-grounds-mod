@@ -65,7 +65,7 @@ class BRMapLayoutTest {
         for (int idx = 0; idx < all.size(); idx++) {
             Preset preset = all.get(idx);
             int expectedMajors = preset.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
-            Plan plan = BRMapLayout.buildPlan(preset, 5000, 5000);
+            Plan plan = BRMapLayout.rollPlan(preset, preset.seed(), 5000, 5000);
 
             assertEquals(expectedMajors, plan.buildings.size(),
                 "大城區建築未能全部擺放成功: " + preset.key());

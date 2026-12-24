@@ -5,7 +5,6 @@ import com.provinggrounds.admin.build.BuildingCatalog;
 import com.provinggrounds.admin.build.WildStructures;
 import com.provinggrounds.admin.build.WildStructures.MicroKind;
 import com.provinggrounds.admin.build.WildStructures.SmallKind;
-import com.provinggrounds.data.BRMapPresets.AltarHint;
 import com.provinggrounds.data.BRMapPresets.DistrictDef;
 import com.provinggrounds.data.BRMapPresets.Preset;
 import com.provinggrounds.data.BRMapPresets.RegionBiome;
@@ -26,7 +25,7 @@ import java.util.List;
 public final class BRMapLayout {
 
     /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
-    public static final int LAYOUT_VERSION = 1;
+    public static final int LAYOUT_VERSION = 2;
 
     /** 分區平均用：4 個方位 × 內外 2 圈。 */
     private static final int SECTORS = 8;
@@ -264,38 +263,53 @@ public final class BRMapLayout {
         double edgeR = preset.radius() - 10.0;
         Theme th = preset.theme();
 
+        double cx = preset.canonX(relX, relZ);
+        double cz = preset.canonZ(relX, relZ);
+
         if (th == Theme.HARBOR) {
-            if (relZ > 75.0) {
-                double bay = Math.min(1.0, (relZ - 75.0) / 120.0);
-                hill -= bay * 10.5;
-            }
+            // 彎曲的海岸線
+            double coast = 78.0 + Math.sin(cx * 0.021) * 24.0;
+            if (cz > coast) hill -= Math.min(1.0, (cz - coast) / 110.0) * 11.5;
         } else if (th == Theme.DESERT) {
-            double dune = Math.sin((relX + relZ) * 0.055) * 1.6;
-            hill += dune + 1.5;
-            if (Math.hypot(relX - 95.0, relZ + 95.0) < 38.0) {
-                hill -= 9.0;
+            hill += Math.sin((relX + relZ) * 0.055) * 1.6 + 1.5;
+            // 乾峽谷：谷底保持在水面以上
+            double d = Math.abs(cz - Math.sin(cx * 0.011) * 60.0);
+            if (d < 30.0) {
+                double t = 1.0 - d / 30.0;
+                hill = Math.max(preset.waterLevel() + 2.0, hill - t * t * (3.0 - 2.0 * t) * 9.0);
+            } else if (d < 60.0) {
+                hill += (1.0 - Math.abs(d - 45.0) / 15.0) * 3.0;
             }
         } else if (th == Theme.ARCTIC) {
-            if (relZ < -120.0) hill += Math.min(1.0, (-relZ - 120.0) / 250.0) * 6.5;
-            if (Math.hypot(relX - 180.0, relZ - 95.0) < 55.0) hill -= 9.5;
+            // 山脊把地圖分成兩側，中間有幾處埡口
+            double d = Math.abs(cz - Math.sin(cx * 0.009) * 55.0);
+            if (d < 60.0) {
+                double t = 1.0 - d / 60.0;
+                hill += t * t * (3.0 - 2.0 * t) * (8.0 + Math.sin(cx * 0.024) * 5.0);
+            }
         } else if (th == Theme.IMPERIAL) {
-            double riverX = 165.0 + Math.sin(relZ * 0.012) * 55.0;
-            double dRiv = Math.abs(relX - riverX);
-            if (dRiv < 24.0) {
-                double t = 1.0 - dRiv / 24.0;
+            double d = Math.abs(cx - (0.05 * preset.radius() + Math.sin(cz * 0.012) * 70.0));
+            if (d < 24.0) {
+                double t = 1.0 - d / 24.0;
                 hill -= t * t * 12.0;
             }
         } else if (th == Theme.CONTINENT) {
-            double rx = Math.abs(relX - Math.sin(relZ * 0.008) * 65.0);
-            double rz = Math.abs(relZ - Math.cos(relX * 0.008) * 65.0);
-            double dCanal = Math.min(rx, rz);
-            if (dCanal < 26.0 && r > 125.0) {
-                double t = 1.0 - dCanal / 26.0;
+            double d = Math.abs(cx - (0.12 * preset.radius() + Math.sin(cz * 0.008) * 65.0));
+            if (d < 26.0) {
+                double t = 1.0 - d / 26.0;
                 hill -= t * t * 12.5;
             }
-            if (relZ > 365.0) {
-                hill -= Math.min(1.0, (relZ - 365.0) / 180.0) * 10.0;
-            }
+            double coast = 0.52 * preset.radius() + Math.sin(cx * 0.011) * 35.0;
+            if (cz > coast) hill -= Math.min(1.0, (cz - coast) / 170.0) * 10.0;
+        }
+
+        // 湖泊（綠洲旁的水塘、冰湖）
+        double lakeR = th == Theme.ARCTIC ? 66.0 : 42.0;
+        double dl = Math.hypot(cx - preset.lakeX(), cz - preset.lakeZ());
+        if (dl < lakeR) {
+            double t = 1.0 - dl / lakeR;
+            double w = Math.min(1.0, t * 2.2);
+            hill += (preset.waterLevel() - 5.0 - hill) * w * w * (3.0 - 2.0 * w);
         }
 
         if (r > edgeR) {
@@ -306,13 +320,27 @@ public final class BRMapLayout {
         return hill;
     }
 
+    /** 城區平台高度跟著當地地形，四周才不會變成斷崖；水邊至少高出水面 3 格。 */
+    private static int districtElevation(Preset preset, DistrictDef d) {
+        double sum = 0.0;
+        int n = 0;
+        for (int dx = -48; dx <= 48; dx += 24) {
+            for (int dz = -48; dz <= 48; dz += 24) {
+                sum += evalNaturalHeight(preset, d.relX() + dx, d.relZ() + dz);
+                n++;
+            }
+        }
+        return Math.max(preset.waterLevel() + 3, Math.min(84, (int) Math.round(sum / n)));
+    }
+
     /** 依預設計算完整三層密集建築、道路支線、祭壇、微據點與高密度野外掩體配置。 */
     public static Plan buildPlan(Preset preset, int centerX, int centerZ) {
         List<PlacedBuilding> placed = new ArrayList<>();
         List<DistrictBox> districtBoxes = new ArrayList<>();
 
         // 第一層：大城區密集街廓
-        for (DistrictDef d : preset.districts()) {
+        for (DistrictDef def : preset.districts()) {
+            DistrictDef d = new DistrictDef(def.name(), def.relX(), def.relZ(), districtElevation(preset, def), def.biome(), def.buildingIds());
             int dcx = centerX + d.relX();
             int dcz = centerZ + d.relZ();
             List<PlacedBuilding> distPlaced = new ArrayList<>();
@@ -350,7 +378,7 @@ public final class BRMapLayout {
         }
 
         // 建立主幹道與環狀公路
-        List<RoadSeg> roads = buildMainRoads(centerX, centerZ, preset.districts());
+        List<RoadSeg> roads = buildMainRoads(preset, centerX, centerZ);
 
         // 第二層：空白地帶自動填充小型衛星房區（2～3 棟小建物圍合＋支線小路）
         List<SmallBuilding> smallBuildings = new ArrayList<>();
@@ -360,7 +388,7 @@ public final class BRMapLayout {
 
         // 復活祭壇：確保同時避開大城區建築與小房區建築
         Plan preAltar = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, List.of(), List.of(), List.of());
-        List<BlockPos> altars = placeAltars(preset, centerX, centerZ, placed, smallBuildings, preAltar);
+        List<BlockPos> altars = placeAltars(preset, centerX, centerZ, preAltar);
 
         // 第三層：路旁檢查哨與荒野戰術微據點
         Plan preMicro = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, List.of(), List.of());
@@ -375,7 +403,7 @@ public final class BRMapLayout {
 
     /** 用新種子產生佈局；極少數種子會擠不下全部建築，就換下一個種子再試。 */
     public static Plan rollPlan(Preset base, long seed, int centerX, int centerZ) {
-        for (int attempt = 0; attempt < 12; attempt++) {
+        for (int attempt = 0; attempt < 40; attempt++) {
             Plan plan = buildPlan(base.withSeed(seed + attempt * 0x9E3779B97F4A7C15L), centerX, centerZ);
             if (isComplete(plan)) return plan;
         }
@@ -384,7 +412,16 @@ public final class BRMapLayout {
 
     static boolean isComplete(Plan plan) {
         int want = plan.preset.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
-        if (plan.buildings.size() != want || plan.altars.size() != plan.preset.altars().size()) return false;
+        if (plan.buildings.size() != want || plan.altars.size() != plan.preset.altarCount()) return false;
+        // 兩個城區的平台高度不同，範圍不能碰在一起
+        for (int i = 0; i < plan.districts.size(); i++) {
+            DistrictBox a = plan.districts.get(i);
+            for (int j = i + 1; j < plan.districts.size(); j++) {
+                DistrictBox b = plan.districts.get(j);
+                if (a.minX() - 12 <= b.maxX() && b.minX() - 12 <= a.maxX()
+                    && a.minZ() - 12 <= b.maxZ() && b.minZ() - 12 <= a.maxZ()) return false;
+            }
+        }
         for (BlockPos a : plan.altars) {
             if (pointHitsAnyBuilding(a.getX(), a.getZ(), 4, plan.buildings, plan.smallBuildings)) return false;
         }
@@ -480,6 +517,12 @@ public final class BRMapLayout {
         int dirBase = Math.floorMod(Long.hashCode(preset.seed() ^ (idx * 0x9E3779B9L + dcx * 31L + dcz * 17L)), 4);
         int scanSignX = (dirBase % 2 == 0) ? 1 : -1;
         int scanSignZ = (dirBase < 2) ? 1 : -1;
+        // 城區外形：方正、東西向長街、南北向長街、留大廣場、鬆散
+        int shape = (int) (BRMapPresets.hash01(d.relX(), d.relZ(), preset.seed() ^ 0x54A9L) * 5);
+        double stretchX = shape == 1 ? 0.7 : (shape == 2 ? 1.35 : 1.0);
+        double stretchZ = shape == 1 ? 1.35 : (shape == 2 ? 0.7 : 1.0);
+        double plaza = shape == 3 ? 34.0 : 12.0;
+        int gap = shape == 4 ? MAJOR_GAP + 6 : MAJOR_GAP;
         PlacedBuilding best = null;
         double bestScore = Double.MAX_VALUE;
         for (int shell = 6; shell <= 148; shell += 4) {
@@ -502,11 +545,11 @@ public final class BRMapLayout {
                     for (Direction f : tryDirs) {
                         int[] box = footprint(bp.width(), bp.depth(), ox, oz, f);
                         if (!allCornersWithin(box, mapCx, mapCz, maxCornerR)) continue;
-                        if (overlapsAnyMajor(box, allPlaced, MAJOR_GAP)) continue;
+                        if (overlapsAnyMajor(box, allPlaced, gap)) continue;
                         double cx = 0.5 * (box[0] + box[1]);
                         double cz = 0.5 * (box[2] + box[3]);
-                        double distFromCenter = Math.hypot(cx - dcx, cz - dcz);
-                        if (distFromCenter < 12.0) continue;
+                        if (Math.hypot(cx - dcx, cz - dcz) < plaza) continue;
+                        double distFromCenter = Math.hypot((cx - dcx) * stretchX, (cz - dcz) * stretchZ);
                         double score = distFromCenter + (f == primary ? 0.0 : 3.5);
                         if (score < bestScore) {
                             bestScore = score;
@@ -516,7 +559,7 @@ public final class BRMapLayout {
                     }
                 }
             }
-            if (best != null && shell >= bestScore * 0.75) break;
+            if (best != null && shell * Math.min(stretchX, stretchZ) >= bestScore * 0.75) break;
         }
         return best;
     }
@@ -771,71 +814,94 @@ public final class BRMapLayout {
         return false;
     }
 
-    private static List<RoadSeg> buildMainRoads(int cx, int cz, List<DistrictDef> districts) {
+    /** 道路：先用最短的路把所有城區連起來，再補幾條短的替代路線；路面帶彎，不再是放射加環狀。 */
+    private static List<RoadSeg> buildMainRoads(Preset preset, int cx, int cz) {
         List<RoadSeg> segs = new ArrayList<>();
-        if (districts.isEmpty()) return segs;
-        DistrictDef hub = districts.get(0);
-        int hx = cx + hub.relX();
-        int hz = cz + hub.relZ();
-
-        List<DistrictDef> outer = new ArrayList<>();
-        for (int i = 1; i < districts.size(); i++) {
-            DistrictDef d = districts.get(i);
-            segs.add(new RoadSeg(hx, hz, cx + d.relX(), cz + d.relZ(), 3, false));
-            outer.add(d);
+        List<DistrictDef> ds = preset.districts();
+        int n = ds.size();
+        List<int[]> edges = new ArrayList<>();
+        for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) edges.add(new int[] { i, j });
+        edges.sort(Comparator.comparingDouble(e -> Math.hypot(ds.get(e[0]).relX() - ds.get(e[1]).relX(), ds.get(e[0]).relZ() - ds.get(e[1]).relZ())));
+        int[] group = new int[n];
+        for (int i = 0; i < n; i++) group[i] = i;
+        List<int[]> chosen = new ArrayList<>();
+        List<int[]> spare = new ArrayList<>();
+        for (int[] e : edges) {
+            int ga = group[e[0]], gb = group[e[1]];
+            if (ga == gb) {
+                spare.add(e);
+                continue;
+            }
+            for (int i = 0; i < n; i++) if (group[i] == gb) group[i] = ga;
+            chosen.add(e);
         }
-        if (outer.size() >= 2) {
-            outer.sort(Comparator.comparingDouble(d -> Math.atan2(d.relZ(), d.relX())));
-            for (int i = 0; i < outer.size(); i++) {
-                DistrictDef a = outer.get(i);
-                DistrictDef b = outer.get((i + 1) % outer.size());
-                segs.add(new RoadSeg(cx + a.relX(), cz + a.relZ(), cx + b.relX(), cz + b.relZ(), 2, false));
+        int main = chosen.size();
+        for (int[] e : spare) {
+            if (chosen.size() >= main + Math.max(1, n / 3)) break;
+            boolean crosses = false;
+            for (int[] c : chosen) crosses |= crosses(ds.get(e[0]), ds.get(e[1]), ds.get(c[0]), ds.get(c[1]));
+            if (!crosses) chosen.add(e);
+        }
+        for (int i = 0; i < chosen.size(); i++) {
+            DistrictDef a = ds.get(chosen.get(i)[0]), b = ds.get(chosen.get(i)[1]);
+            int half = a.buildingIds().size() + b.buildingIds().size() >= 10 && i < main ? 3 : 2;
+            double dx = b.relX() - a.relX(), dz = b.relZ() - a.relZ();
+            double bend = (BRMapPresets.hash01(a.relX() + b.relX(), a.relZ() + b.relZ(), preset.seed() ^ 0x80ADL) - 0.5) * 0.36;
+            int parts = 5, px = cx + a.relX(), pz = cz + a.relZ();
+            for (int k = 1; k <= parts; k++) {
+                double t = k / (double) parts, off = Math.sin(t * Math.PI) * bend;
+                int x = cx + (int) Math.round(a.relX() + dx * t - dz * off);
+                int z = cz + (int) Math.round(a.relZ() + dz * t + dx * off);
+                segs.add(new RoadSeg(px, pz, x, z, half, false));
+                px = x;
+                pz = z;
             }
         }
         return segs;
     }
 
-    private static List<BlockPos> placeAltars(Preset preset, int mapCx, int mapCz,
-                                              List<PlacedBuilding> majors, List<SmallBuilding> smalls, Plan terrain) {
-        List<BlockPos> result = new ArrayList<>();
-        double maxR = preset.radius() - 22.0;
-        for (AltarHint hint : preset.altars()) {
-            int[] found = findClearPoint(mapCx + hint.relX(), mapCz + hint.relZ(), mapCx, mapCz, maxR, 8, majors, smalls, result, 36);
-            int ax = found[0];
-            int az = found[1];
-            int groundY = Math.max(preset.waterLevel() + 1, terrain.surfaceY(ax, az));
-            result.add(new BlockPos(ax, groundY + 1, az));
-        }
-        return result;
+    private static boolean crosses(DistrictDef a, DistrictDef b, DistrictDef c, DistrictDef d) {
+        if (a == c || a == d || b == c || b == d) return false;
+        return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
     }
 
-    private static int[] findClearPoint(int startX, int startZ, int mapCx, int mapCz, double maxR, int buildingGap,
-                                        List<PlacedBuilding> majors, List<SmallBuilding> smalls,
-                                        List<BlockPos> existingAltars, int minAltarSep) {
-        double maxSq = maxR * maxR;
-        double minAltarSq = minAltarSep * (double) minAltarSep;
-        for (int r = 0; r <= 128; r += 6) {
-            for (int dx = -r; dx <= r; dx += 6) {
-                for (int dz = -r; dz <= r; dz += 6) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                    int x = startX + dx;
-                    int z = startZ + dz;
-                    double rx = x - mapCx, rz = z - mapCz;
-                    if (rx * rx + rz * rz > maxSq) continue;
-                    if (pointHitsAnyBuilding(x, z, buildingGap, majors, smalls)) continue;
-                    boolean nearAltar = false;
-                    for (BlockPos a : existingAltars) {
-                        double adx = a.getX() - x, adz = a.getZ() - z;
-                        if (adx * adx + adz * adz < minAltarSq) {
-                            nearAltar = true;
-                            break;
-                        }
-                    }
-                    if (!nearAltar) return new int[] { x, z };
+    private static double side(DistrictDef a, DistrictDef b, DistrictDef p) {
+        return Math.signum((double) (b.relX() - a.relX()) * (p.relZ() - a.relZ()) - (double) (b.relZ() - a.relZ()) * (p.relX() - a.relX()));
+    }
+
+    /** 祭壇：每次從隨機候選點挑離其他祭壇最遠的陸地，避開城區、房區與道路。 */
+    private static List<BlockPos> placeAltars(Preset preset, int mapCx, int mapCz, Plan terrain) {
+        List<BlockPos> result = new ArrayList<>();
+        double maxR = preset.radius() - 24.0;
+        for (int i = 0; i < preset.altarCount(); i++) {
+            int[] best = null;
+            double bestScore = -1.0;
+            for (int k = 0; k < 160; k++) {
+                double angle = BRMapPresets.hash01(i, k, preset.seed() ^ 0xA17AL) * Math.PI * 2.0;
+                double r = Math.sqrt(BRMapPresets.hash01(k, i, preset.seed() ^ 0xA17BL)) * maxR;
+                int x = mapCx + (int) Math.round(Math.cos(angle) * r);
+                int z = mapCz + (int) Math.round(Math.sin(angle) * r);
+                if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.roadDistance(x, z) < 8.0) continue;
+                if (pointHitsAnyBuilding(x, z, 9, terrain.buildings, terrain.smallBuildings)) continue;
+                boolean inside = false;
+                for (DistrictBox d : terrain.districts) {
+                    inside |= x >= d.minX() - 6 && x <= d.maxX() + 6 && z >= d.minZ() - 6 && z <= d.maxZ() + 6;
+                }
+                for (CompoundBox c : terrain.compounds) {
+                    inside |= x >= c.minX() - 6 && x <= c.maxX() + 6 && z >= c.minZ() - 6 && z <= c.maxZ() + 6;
+                }
+                if (inside) continue;
+                double score = (maxR - r) * 0.5 + 40.0;
+                for (BlockPos a : result) score = Math.min(score, Math.hypot(a.getX() - x, a.getZ() - z));
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = new int[] { x, z };
                 }
             }
+            if (best == null) break; // 不足時由 rollPlan 換種子
+            result.add(new BlockPos(best[0], terrain.surfaceY(best[0], best[1]) + 1, best[1]));
         }
-        return new int[] { startX, startZ };
+        return result;
     }
 
     private static List<MicroPoi> placeMicroPois(Preset preset, long seed, int mapCx, int mapCz,
@@ -872,6 +938,9 @@ public final class BRMapLayout {
                 if (pointHitsAnyBuilding(wx, wz, 9, majors, smalls)) continue;
 
                 boolean skip = false;
+                for (DistrictBox d : terrain.districts) {
+                    skip |= wx >= d.minX() - 10 && wx <= d.maxX() + 10 && wz >= d.minZ() - 10 && wz <= d.maxZ() + 10;
+                }
                 for (BlockPos a : altars) {
                     if (Math.hypot(a.getX() - wx, a.getZ() - wz) < 15.0) { skip = true; break; }
                 }
