@@ -27,6 +27,7 @@ import java.util.List;
  *         大廳預覽時顯示選定地圖的虛線邊界與地形（若玩家位在該地圖範圍內才顯示自己座標）。
  *   操作：滾輪縮放（以滑鼠位置為中心）、左鍵點一下標點（每人一個）、左鍵按住拖曳移動、一般玩家右鍵回到全圖；
  *         管理員右鍵可開啟選單選擇「傳送到此處（TP）」或「重設全圖視角」。
+ *         （或按 F／鍵盤選單鍵）；地圖太多時下拉選單可用滾輪捲動。
  *         非對局中所有玩家都能用上方下拉選單切換預覽任一張大逃殺地圖（只影響自己的畫面）。
  */
 public class BigMapScreen extends Screen {
@@ -62,6 +63,10 @@ public class BigMapScreen extends Screen {
     private int seenMenuVer = Integer.MIN_VALUE;
     private boolean mapDropOpen;
     private int dropX, dropY, dropW;
+    /** 地圖下拉選單：最上面一列是第幾張地圖；最多同時顯示幾列。 */
+    private int mapDropScroll;
+    private static final int MAX_DROP_ROWS = 10;
+    private double lastMouseX = -1, lastMouseY = -1;
 
     public BigMapScreen() {
         this(-1);
@@ -223,6 +228,12 @@ public class BigMapScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double delta) {
+        if (mapDropOpen) { // 選單開著時滾輪只捲選單，不縮放底下的地圖
+            MenuDataPacket menu = ClientMenuData.get();
+            int total = menu != null ? menu.maps().size() : 0;
+            mapDropScroll = clampDropScroll(mapDropScroll - (int) Math.signum(delta), total);
+            return true;
+        }
         ctxOpen = false;
         if (!inMap(mx, my)) return super.mouseScrolled(mx, my, delta);
         double wx = viewX + (mx - mapX) / mapSize * span, wz = viewZ + (my - mapY) / mapSize * span;
@@ -239,9 +250,10 @@ public class BigMapScreen extends Screen {
         if (mapDropOpen) {
             MenuDataPacket menu = ClientMenuData.get();
             List<MenuDataPacket.MapEntry> maps = menu != null ? menu.maps() : List.of();
-            int dropH = maps.size() * CTX_ROW_H + CTX_PAD * 2;
+            int dropH = visibleDropRows(maps.size()) * CTX_ROW_H + CTX_PAD * 2;
+            dragging = false;
             if (button == 0 && mx >= dropX && mx < dropX + dropW && my >= dropY && my < dropY + dropH) {
-                int idx = ((int) my - dropY - CTX_PAD) / CTX_ROW_H;
+                int idx = mapDropScroll + ((int) my - dropY - CTX_PAD) / CTX_ROW_H;
                 mapDropOpen = false;
                 if (idx >= 0 && idx < maps.size()) {
                     MenuDataPacket.MapEntry chosen = maps.get(idx);
@@ -255,10 +267,13 @@ public class BigMapScreen extends Screen {
                 return true;
             }
             mapDropOpen = false;
-            if (super.mouseClicked(mx, my, button)) return true;
+            // 點在下拉按鈕本身＝關閉選單；不往下傳，否則按鈕會再把選單打開
+            if (mx >= dropX && mx < dropX + dropW && my >= 5 && my < 23) return true;
+            super.mouseClicked(mx, my, button);
             return true;
         }
         if (ctxOpen) {
+            dragging = false;
             if (button == 0 && mx >= ctxX && mx < ctxX + ctxW && my >= ctxY && my < ctxY + ctxH) {
                 int row = ((int) my - ctxY - CTX_PAD) / CTX_ROW_H;
                 ctxOpen = false;
@@ -298,13 +313,14 @@ public class BigMapScreen extends Screen {
                 return true;
             }
             ctxOpen = false;
-            if (super.mouseClicked(mx, my, button)) return true;
-            return inMap(mx, my);
+            super.mouseClicked(mx, my, button);
+            return true; // 關閉選單的這一下不穿透到地圖（不會誤標點或拖曳）
         }
 
         if (super.mouseClicked(mx, my, button)) return true;
         if (!inMap(mx, my)) return false;
         if (button == 1) {
+            dragging = false;
             if (isAdmin()) openContextMenu(mx, my);
             else resetView();
             return true;
@@ -321,6 +337,7 @@ public class BigMapScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (ctxOpen || mapDropOpen) return true;
         if (dragging && button == 0) {
             if (!dragMoved && Math.hypot(mx - pressX, my - pressY) <= CLICK_SLOP) return true;
             dragMoved = true;
@@ -334,11 +351,20 @@ public class BigMapScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if (button == 0 && dragging && !dragMoved && inMap(mx, my)) {
+        if (button == 0 && !ctxOpen && !mapDropOpen && dragging && !dragMoved && inMap(mx, my)) {
             ClientPing.markOnMap(viewX + (pressX - mapX) / mapSize * span, viewZ + (pressY - mapY) / mapSize * span);
         }
         dragging = false;
         return super.mouseReleased(mx, my, button);
+    }
+
+    /** 下拉選單實際顯示幾列（受畫面高度限制）。 */
+    private int visibleDropRows(int total) {
+        return Math.min(total, Math.max(1, Math.min(MAX_DROP_ROWS, (height - dropY - 12) / CTX_ROW_H)));
+    }
+
+    private int clampDropScroll(int scroll, int total) {
+        return Math.max(0, Math.min(Math.max(0, total - visibleDropRows(total)), scroll));
     }
 
     private void clampView() {
@@ -354,6 +380,8 @@ public class BigMapScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
         if (ClientMenuData.version() != seenMenuVer) {
             rebuildWidgets();
         }
@@ -436,18 +464,26 @@ public class BigMapScreen extends Screen {
         List<MenuDataPacket.MapEntry> maps = menu != null ? menu.maps() : List.of();
         if (maps.isEmpty()) return;
         int curId = currentLobbyMap() != null ? currentLobbyMap().id() : -1;
-        int dropH = maps.size() * CTX_ROW_H + CTX_PAD * 2;
+        int visRows = visibleDropRows(maps.size());
+        mapDropScroll = clampDropScroll(mapDropScroll, maps.size());
+        int dropH = visRows * CTX_ROW_H + CTX_PAD * 2;
         g.fill(dropX - 1, dropY - 1, dropX + dropW + 1, dropY + dropH + 1, BORDER);
         g.fill(dropX, dropY, dropX + dropW, dropY + dropH, 0xF5121824);
-        for (int i = 0; i < maps.size(); i++) {
-            MenuDataPacket.MapEntry m = maps.get(i);
-            int ry = dropY + CTX_PAD + i * CTX_ROW_H;
+        for (int r = 0; r < visRows; r++) {
+            MenuDataPacket.MapEntry m = maps.get(mapDropScroll + r);
+            int ry = dropY + CTX_PAD + r * CTX_ROW_H;
             boolean sel = m.id() == curId;
             boolean hov = mouseX >= dropX && mouseX < dropX + dropW && mouseY >= ry && mouseY < ry + CTX_ROW_H;
             if (sel) g.fill(dropX + 2, ry, dropX + dropW - 2, ry + CTX_ROW_H, 0x45E8D060);
             else if (hov) g.fill(dropX + 2, ry, dropX + dropW - 2, ry + CTX_ROW_H, 0x26FFFFFF);
             String label = font.plainSubstrByWidth("#" + m.id() + " " + (m.name().isBlank() ? "地圖" : m.name()), dropW - 14);
             g.drawString(font, label, dropX + 7, ry + 5, sel ? ACCENT : (hov ? 0xFFFFFFFF : TEXT_DIM), false);
+        }
+        if (maps.size() > visRows) { // 捲軸
+            int barH = Math.max(8, dropH * visRows / maps.size());
+            int barY = dropY + (dropH - barH) * mapDropScroll / Math.max(1, maps.size() - visRows);
+            g.fill(dropX + dropW - 3, dropY + 2, dropX + dropW - 1, dropY + dropH - 2, 0x35FFFFFF);
+            g.fill(dropX + dropW - 3, barY, dropX + dropW - 1, barY + barH, ACCENT);
         }
     }
 
@@ -524,6 +560,13 @@ public class BigMapScreen extends Screen {
         if (keyCode == 256 && (ctxOpen || mapDropOpen)) {
             ctxOpen = false;
             mapDropOpen = false;
+            return true;
+        }
+        if ((keyCode == 70 || keyCode == 348) && isAdmin()) { // F 或鍵盤選單鍵：在滑鼠位置開管理員選單
+            boolean over = inMap(lastMouseX, lastMouseY);
+            mapDropOpen = false;
+            dragging = false;
+            openContextMenu(over ? lastMouseX : mapX + mapSize / 2.0, over ? lastMouseY : mapY + mapSize / 2.0);
             return true;
         }
         if (ClientModEvents.OPEN_MENU.matches(keyCode, scanCode)) {

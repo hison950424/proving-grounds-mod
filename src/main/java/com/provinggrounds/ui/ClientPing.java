@@ -53,7 +53,18 @@ public final class ClientPing {
 
     private static java.util.List<com.provinggrounds.network.MapMarkSyncPacket.Mark> marks = java.util.List.of();
 
+    private static java.util.List<com.provinggrounds.network.MapDeathMarkSyncPacket.Mark> deaths = java.util.List.of();
+
     private ClientPing() {}
+
+    public static void receiveDeaths(java.util.List<com.provinggrounds.network.MapDeathMarkSyncPacket.Mark> list) {
+        deaths = java.util.List.copyOf(list);
+    }
+
+    /** 同隊隊友的死亡位置（伺服器已過濾成只有同隊看得到）。 */
+    public static java.util.List<com.provinggrounds.network.MapDeathMarkSyncPacket.Mark> deaths() {
+        return deaths;
+    }
 
     public static void receiveMarks(java.util.List<com.provinggrounds.network.MapMarkSyncPacket.Mark> list) {
         marks = java.util.List.copyOf(list);
@@ -84,7 +95,7 @@ public final class ClientPing {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null) { PINGS.clear(); marks = java.util.List.of(); return; }
+        if (p == null) { PINGS.clear(); marks = java.util.List.of(); deaths = java.util.List.of(); return; }
         long now = System.currentTimeMillis();
         PINGS.values().removeIf(g -> now - g.start() > SHOW_MS);
         while (KEY.consumeClick()) {

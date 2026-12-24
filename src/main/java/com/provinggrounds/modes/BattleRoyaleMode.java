@@ -454,6 +454,7 @@ public class BattleRoyaleMode {
 
         players.addAll(AiManager.spawnAll(server, ais)); // AI 敵人：此時階段還是 IDLE，登入事件不會自己把它們加入
         com.provinggrounds.core.MapMarks.clear(); // 大廳裡標的點不帶進對局
+        com.provinggrounds.core.MapDeathMarks.clear();
         com.provinggrounds.core.WallClimb.clearAllDash(server); // 翻爬取消的衝刺不跨局
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
@@ -1428,6 +1429,7 @@ public class BattleRoyaleMode {
         // 屍體位置：掉進虛空時用最後站穩的位置
 
         Vec3 corpse = safePos(victim, part);
+        com.provinggrounds.core.MapDeathMarks.add(part.id, part.name, corpse, victim.server.getTickCount()); // 同隊地圖骷髏標記
         clearDowned(victim, part);
         dropHeldCards(victim, part, corpse);
 
@@ -1662,6 +1664,7 @@ public class BattleRoyaleMode {
         ProvingGroundsMod.LOGGER.info("BR eliminated (offline): {} by {} ({})", part.name, killer != null ? killer.getGameProfile().getName() : "-", why);
         PGNetwork.sendToAll(new KillFeedPacket(killer != null ? killer.getGameProfile().getName() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
             part.name, colorOf(part.id), false));
+        com.provinggrounds.core.MapDeathMarks.add(part.id, part.name, s.pos, level.getServer().getTickCount()); // 掉線分身的墓碑也標給同隊
         clearDowned(null, part);
         dropHeldCards(null, part, s.pos);
         com.provinggrounds.modes.br.Tombstones.placeOffline(level, s.pos, s.name, s.items(),
@@ -2054,6 +2057,7 @@ public class BattleRoyaleMode {
         vp.alive = true;
         vp.finalDead = false;
         vp.downed = false;
+        com.provinggrounds.core.MapDeathMarks.remove(vp.id); // 復活後移除死亡標記
         vp.state = PlayerState.GLIDE;
         vp.lastSkydiveToggle = tickCount;
         vp.groundTicks = 0;
@@ -2406,6 +2410,7 @@ public class BattleRoyaleMode {
             running.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(savedMobSpawning, running);
             savedMobSpawning = null;
         }
+        com.provinggrounds.core.MapDeathMarks.clear(); // 正常結束與強制停止都會走到這裡
         phase = Phase.IDLE;
         participants.clear();
         damagers.clear();
