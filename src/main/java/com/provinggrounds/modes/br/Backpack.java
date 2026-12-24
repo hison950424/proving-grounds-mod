@@ -1,6 +1,5 @@
 package com.provinggrounds.modes.br;
 
-import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.item.BackpackItem;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -28,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 每個玩家有一格「背包欄」（InventoryMenuMixin 加在物品欄畫面、副手格的正上方），只接受 BackpackItem。
  *     背包也可以放在物品欄裡帶著（例如拿去給隊友），只有裝在背包欄的才會解鎖格子。
  *   - 主背包 27 格（3 列 × 9 欄，Inventory 9～35）依背包等級一列一列解鎖：一級開最下列、二級加中間列、
- *     三級加最上列，每列開左邊 backpack_columns 欄（預設 7，也就是 7／14／21 格）。沒有背包時全鎖。
+ *     三級加最上列，每級解鎖整列 9 欄（也就是 9／18／27 格）。沒有背包時全鎖。
  *   - 鎖定只在 BR 進行中的參賽者身上生效（跟快捷欄規則一樣），大廳與創造模式不受影響。
  *   - 鎖定格不能放、不能拿（SlotMixin 改 Slot.mayPlace／mayPickup，伺服器與客戶端都檢查）；
  *     容量變小時，鎖定格裡的物品由 HotbarRules.normalize 搬到開放的格子，放不下掉在腳邊。
@@ -108,13 +107,9 @@ public final class Backpack {
         return level(container(p).getItem(0));
     }
 
-    /** 每列開放的欄數（設定 backpack_columns；還沒載入時用預設 7）。 */
+    /** 每列開放的欄數：每級解鎖一整列，固定 9。 */
     public static int columns() {
-        try {
-            return PGConfig.SERVER.backpackColumns.get();
-        } catch (IllegalStateException e) {
-            return 7;
-        }
+        return 9;
     }
 
     /** 等級對應的開放格數（等級 × 每列欄數）。 */

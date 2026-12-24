@@ -94,7 +94,6 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue wheelHoldSeconds;
     public final ForgeConfigSpec.BooleanValue uiWalkAllowed;
     public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> randomMelee;
-    public final ForgeConfigSpec.IntValue backpackColumns;
     public final ForgeConfigSpec.DoubleValue mvpKill, mvpAssist, mvpDamagePerPoint, mvpRevive, mvpAltar, mvpWinBonus;
     public final ForgeConfigSpec.DoubleValue adminTextDeleteRange, adminSpawnViewRange;
     public final ForgeConfigSpec.IntValue adminTextUndoMax;
@@ -331,9 +330,7 @@ public class PGConfig {
                 "lrtactical:melee{MeleeWeaponId:\"cs2_wt:talon\"}"), o -> o instanceof String);
         builder.pop();
 
-        builder.comment("背包：一級開主背包最下列、二級加中間列、三級加最上列（沒有背包 = 全鎖，只對 BR 參賽者生效）。").push("backpack");
-        backpackColumns = builder.comment("每一列從左邊開放幾格（9 = 整列）。預設 7：一級 7 格、二級 14 格、三級 21 格")
-            .defineInRange("backpack_columns", 7, 1, 9);
+        builder.comment("背包：每級解鎖一整列：一級最下列（9 格）、二級加中間列（18 格）、三級加最上列（27 格）（沒有背包 = 全鎖，只對 BR 參賽者生效）。").push("backpack");
         builder.pop();
 
         builder.comment("本場數據：MVP 分數 = 擊殺×kill ＋ 助攻×assist ＋ 傷害÷damage_per_point ＋ 扶起×revive ＋ 祭壇復活×altar ＋（獲勝 ＋ win_bonus）").push("result");

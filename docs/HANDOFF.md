@@ -3,7 +3,7 @@
 > 最後更新：2026-12-24　目前版本：**0.48.1**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
 > 工作分支：`port/tacz-1.20.1`（從標籤 v0.44.0／8fc2415 建立）。`feat/upgrade-mc26`、`main`、`backups/` 不可動。
 
-- **貼牆滑行修正（最新，待測）**：空中再按跳躍面對任何夠高的垂直牆（牆高 ≥1.06／1.45 格；攀爬與窺探構不到時），不論牆頂有沒有空間、牆高在 3.05～3.45 格之間，都會貼牆滑行；上升中也能切入；離地淨空門檻由 1.15 降為 0.30 格。
+- **背包整列解鎖（最新，待測）**：背包每級解鎖主背包一整列（9／18／27 格），`Backpack.columns()` 固定 9，已移除 `backpack_columns` 設定。　- **貼牆滑行修正（最新，待測）**：空中再按跳躍面對任何夠高的垂直牆（牆高 ≥1.06／1.45 格；攀爬與窺探構不到時），不論牆頂有沒有空間、牆高在 3.05～3.45 格之間，都會貼牆滑行；上升中也能切入；離地淨空門檻由 1.15 降為 0.30 格。
 - **護甲／電池／破甲音（最新，待測）**：護甲不再被動恢復（`EvoShieldSystem.onServerTick`）；電池單顆電量 75→45（`BatteryCharges.MAX_CHARGE`，讀條 47 tick 補 45 點，依頭→胸→腿→靴）；破甲音效換成自己合成的新音（`tools/make_shield_break_sound.py` → `sounds/armor/shield_break.ogg`，約 0.85 秒；墜落吸收仍用原版盾牌格擋音）。程式在 `core/WallClimb.computeSlideTargetAtSample` 與 `findWallSlideTargetImpl`。
 ## 規則摘要
 - 一律繁體中文；不 push、不 reset --hard、不執行部署腳本（`一鍵部署.bat`、`tools/deploy.ps1` 由使用者手動執行）。
