@@ -3,14 +3,14 @@
 > 最後更新：2026-12-24　目前版本：**0.48.1**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
 > 工作分支：`port/tacz-1.20.1`（從標籤 v0.44.0／8fc2415 建立）。`feat/upgrade-mc26`、`main`、`backups/` 不可動。
 
-- **貼牆滑行修正（最新，待測）**：空中再按跳躍面對任何夠高的垂直牆（牆高 ≥1.06／1.45 格；攀爬與窺探構不到時），不論牆頂有沒有空間、牆高在 3.05～3.45 格之間，都會貼牆滑行；上升中也能切入；離地淨空門檻由 1.15 降為 0.30 格。程式在 `core/WallClimb.computeSlideTargetAtSample` 與 `findWallSlideTargetImpl`。
+- **貼牆滑行修正（最新，待測）**：空中再按跳躍面對任何夠高的垂直牆（牆高 ≥1.06／1.45 格；攀爬與窺探構不到時），不論牆頂有沒有空間、牆高在 3.05～3.45 格之間，都會貼牆滑行；上升中也能切入；離地淨空門檻由 1.15 降為 0.30 格。
+- **護甲／電池／破甲音（最新，待測）**：護甲不再被動恢復（`EvoShieldSystem.onServerTick`）；電池單顆電量 75→45（`BatteryCharges.MAX_CHARGE`，讀條 47 tick 補 45 點，依頭→胸→腿→靴）；破甲音效換成自己合成的新音（`tools/make_shield_break_sound.py` → `sounds/armor/shield_break.ogg`，約 0.85 秒；墜落吸收仍用原版盾牌格擋音）。程式在 `core/WallClimb.computeSlideTargetAtSample` 與 `findWallSlideTargetImpl`。
 ## 規則摘要
 - 一律繁體中文；不 push、不 reset --hard、不執行部署腳本（`一鍵部署.bat`、`tools/deploy.ps1` 由使用者手動執行）。
 - 一次只開一個施工討論串；完成建置測試 → 更新本檔 → 本機 commit 後停止。
 - 建置指令：`./gradlew.bat clean check build --no-daemon --offline --console=plain`（成品 `build/libs/provinggrounds-<版本>.jar`）。
-- 平常不讀改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`。`git stash` 裡有 `feat/upgrade-mc26` 的 CLAUDE.md／GEMINI.md 未提交修改，保留不動。
+- 平常不讀改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`；`git stash` 裡有 `feat/upgrade-mc26` 的 CLAUDE.md／GEMINI.md 未提交修改，保留不動。
 - 未追蹤的 `tools/bin/`（ffmpeg.exe，約 101 MB）、`.cache/`、`config/` 是本機檔案，不提交。
-## 已完成（批 2～17 都只通過建置與單元測試，還沒進遊戲測過）
 ## 批 3 重點
 - 方塊 ID `provinggrounds:tactical_<色>_glass`、`..._glass_pane`。轉換指令：整個伺服器用批 8 的一鍵更換；單一範圍 `/pg migrate_glass [半徑|loaded|br:<id>|arena:<id>]`，不能復原。
 - **順序不能反：先備份世界 → 保留 connectedglass 執行轉換到沒有「未載入區塊」與「殘留玻璃」提示 → 才移除 connectedglass（與前置 fusion、supermartijn642corelib，若沒有別的模組在用）。** 先移除的話，舊玻璃會直接從世界消失。

@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 全身制：整套只有一池護盾，存在胸甲的 NBT 上（其他部位只是外觀）。
  *       T1 皮革（白）15，累計傷害 150 升 T2；T2 鐵（藍）30，450 升 T3；T3 鑽石（紫）45，950 升 T4；T4 獄髓（紅）60
  *   - 任何傷害（子彈、近戰、爆炸、毒圈）都先扣這一池，打穿與 0 護盾直擊皆 1:1 進本體 HP。
- *   - 脫戰滿 8 秒（160 tick）且在安全區內，每秒被動恢復 3.0 護盾。
+ *   - （已取消）護甲不再被動恢復，只能靠電池與修復道具。
  *   - 只管玩家（含 AI 敵人）；倒地中不擋傷害。護甲修復包讓該件護盾上限 +25%、強化版讓該件多擋 1.5% 子彈傷害。
  *   - 僅大逃殺啟用傷害累積進化；非 BR 模式沿用既有固定階護甲與護盾池，不進化。
  */
@@ -573,11 +573,7 @@ public final class EvoShieldSystem {
             if (!batteryActive) com.provinggrounds.item.ArmorBatteryItem.clearSpeedPenalty(p); // 電池用完、切走都要解除減速
             ps.chargingBattery = batteryActive;
 
-            // 脫戰 >= 8s 且在安全區內（非倒地中），按 頭 -> 胸 -> 腿 -> 靴 每秒恢復 3.0 護盾
-            boolean downed = com.provinggrounds.modes.br.BRDowned.isDowned(p);
-            if (!downed && safeZone && now % PASSIVE_REGEN_EVERY == 0 && now - ps.lastCombatTick >= PASSIVE_DELAY_TICKS) {
-                rechargePlayerStrictOrder(p, PASSIVE_REGEN_PER_TICK * PASSIVE_REGEN_EVERY);
-            }
+            // 護甲不再隨時間自然恢復，只能靠護甲電池、修復包等道具補充
 
             if (now >= ps.hitFlashUntilTick) ps.hitSlotMask = 0;
 
