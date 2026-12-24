@@ -33,6 +33,7 @@
 - AI 戰鬥架構（0.44.0）：情報層 `ThreatContext`（感官只寫情報）→ 仲裁器 `AiArbitrator` 的 4 個互斥主狀態（撤退打藥／掩體對槍／進攻／警戒架角，鎖定 30～40 tick，重創、跌破撤退血量、無槍貼臉才可插隊）→ 微操副層 `AiMicro`（只改當 tick 的移動與蹲跳，不改目的地）。`AiRetaliate`、`AiSuppression`、`AiAmbush`、`AiPlaybook`、`AiPro`、`AiKite` 只是主狀態的執行者：戰鬥行為加進仲裁器的狀態或變體，不要再往 `tactics` 清單加戰鬥戰術。監控器第二列固定 `[主狀態] | [情報] | [微操]`。數值在 [battle_royale.ai]。
 - AI 掩體與打藥：掩體好壞一律問 `AiCover`（分級、扇形三射線、內縮停靠），找掩體用 `AiSupport.findCover`（分幀，射線預算 `AiRayBudget`；回 null 先看 `coverPending()`，一次性決定才用 `findCoverNow`），走進掩體用 `approachCover`（這段設 `precisionStep`，微操不可改方向）、必須蹲著用 `forceCrouch`；貼臉反打 `AiArbitrator.checkCloseQuarters／checkHealBreach`，換人只能走 `focusOn`（保留強度反應時間）；追擊只在進攻狀態（`engage(目標, true)`）。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
+- AI 遠距狙擊應變 `AiAntiSniper`（仲裁器在掩體與警戒狀態呼叫；只收帶誤差的開火位置）；掐雷 `AiCombat.releaseReady`（手雷引信、初速在 `COOK` 表，換槍包或改資料檔要同步）；炸牆打人 `AiBreach.wallBang`；道具對 AI 的強制效果一律加在 `AiPranks`（`afterInput` 為移動與走火），敵我不分認錯的隊友會在 `contacts` 裡，寫小隊情報前先問 `AiSenses.mate`；燃燒瓶餘火擊殺歸屬 `core/IncendiaryAttributionTracker`。
 - AI 分級身法 `AiMovementTacticsEvaluator`（權限、冷卻、連段、翻牆高度上限 `climbLimit`、落點檢查 `safePath`；起跳與空中趴下在 `tickFrame` 排程，放在微操之後）；轉角側移拉出 `AiCornerPeek`。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 身法：規則與數值 `core/WallMovementMath`、狀態 `core/WallClimb`（跨翻／窺探／滑牆／蹬牆跳，AI 掛牆由 `AiMovementTacticsEvaluator` 控制）、空中操控 `core/AirStrafePhysics`、飛撲 `core/ProneManager`＋`ui/ClientDive`、武器鎖一律問 `core/DiveLock`、開火禁跑 `gun/SprintLockout`、樓梯 `core/StairStepAssist`；客戶端輸入與手臂 `ui/ClientWallClimb`。

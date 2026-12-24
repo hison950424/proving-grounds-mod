@@ -198,7 +198,7 @@ final class AiArbitrator {
         interrupted = false;
         // 情報失效、也沒有進行中的戰術：離開戰鬥
         if (!brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
-            && !brain.retaliate.active() && !brain.suppression.confused() && now >= variantUntil) {
+            && !brain.retaliate.active() && !brain.suppression.confused() && !brain.antiSniper.active() && now >= variantUntil) {
             state = null;
             variant = Variant.NONE;
             detail = "";
@@ -243,6 +243,7 @@ final class AiArbitrator {
         if (guarding() || (seen && now < closeUntil)) return State.COVER; // 近距離突然冒出敵人：先反打
         // 優勢窗口：沒有殘血的人一起壓上
         if (rushing()) return State.PUSH;
+        if (brain.antiSniper.active()) return State.COVER; // 被遠距狙擊：不繞側翼，先躲
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
         // 多人交戰同一目標時只有被指派的側翼手繞過去，其他人留在掩體壓制
         if (flankAllowed(target) && (canPursue(target) || (!seen && brain.retaliate.flanking()) || splitFlank(target))) return State.PUSH;
@@ -606,6 +607,7 @@ final class AiArbitrator {
     private boolean cover(@Nullable AiSenses.Contact target) {
         long now = brain.now;
         if (guarding()) return rearGuard(target);
+        if (antiSniper(target)) return true;
         if (brain.pro.tickDowned(target)) {
             detail = "補殺架屍";
             brain.nav.priority = 2;
@@ -634,6 +636,13 @@ final class AiArbitrator {
         if (brain.combat.coverPosition() == null) detail = "空地橫移";
         else if (brain.combat.rushingCover()) detail = "移入掩體";
         else detail = far ? "遠距點射" : "換位游擊";
+        return true;
+    }
+
+    /** 遠距狙擊應變（掩體對槍與警戒狀態共用）。 */
+    private boolean antiSniper(@Nullable AiSenses.Contact target) {
+        if (!brain.antiSniper.tick(target)) return false;
+        detail = brain.antiSniper.label();
         return true;
     }
 
@@ -857,6 +866,7 @@ final class AiArbitrator {
     // ── 警戒架角 ─────────────────────────────────────────────────────────────
 
     private boolean search(@Nullable AiSenses.Contact target) {
+        if (antiSniper(target)) return true;
         if (brain.pro.tickDowned(target)) {
             detail = "補殺架屍";
             brain.nav.priority = 2;

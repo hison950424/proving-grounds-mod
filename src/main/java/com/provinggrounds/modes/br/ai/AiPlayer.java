@@ -63,6 +63,12 @@ public class AiPlayer extends ServerPlayer {
     /** 自己小隊被偵測器掃到（只知道暴露了，不知道方位）。 */
     public void scanAlert() { brain.exposedUntil = server.getTickCount() + 100; }
 
+    /** 被「欸你看」叫到：抬頭一下，眼前的人全部跟丟。 */
+    public void forceLookUp() {
+        pranks.lookUp();
+        brain.senses.contacts.values().forEach(c -> c.visible = false);
+    }
+
     boolean blinded() { return brain.status.blind; }
 
     /** 自己發現的陷阱、火場：尋路繞開 ticks（不告訴隊友）。 */

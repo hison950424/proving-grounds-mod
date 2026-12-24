@@ -428,10 +428,20 @@ final class AiMovementTacticsEvaluator {
 
     /** 撤退途中被盯上：撲進掩體；附近沒有掩體就往反方向撲。每次撤退只擲一次骰子。 */
     boolean tryRetreatDive(@Nullable AiSenses.Contact target, Vec3 from, @Nullable Vec3 cover, long retreatSince) {
-        AiDifficultyResolver.Tier t = tier();
-        if (rolledRetreat == retreatSince || !diveAllowed(t, true, false) || !ready(Skill.DIVE)) return false;
         boolean pressed = (target != null && target.visible) || self.hitWithin(40);
-        if (!pressed || from.distanceToSqr(self.position()) > CLUE_RANGE * CLUE_RANGE || !canLaunch()) return false;
+        if (!pressed || from.distanceToSqr(self.position()) > CLUE_RANGE * CLUE_RANGE) return false;
+        return rollDive(from, cover, retreatSince);
+    }
+
+    /** 被遠距狙擊、快跑到掩體時撲進去（機率同撤退，每次應變只抽一次）。 */
+    boolean trySniperDive(Vec3 cover, long since) { return rollDive(cover, cover, since); }
+
+    /** 往這個方向踩一步半會不會踩空或摔下去。 */
+    boolean safeStep(Vec3 dir) { return safePath(self.position(), dir, 1.5, 0.9, 3); }
+
+    private boolean rollDive(Vec3 from, @Nullable Vec3 cover, long retreatSince) {
+        AiDifficultyResolver.Tier t = tier();
+        if (rolledRetreat == retreatSince || !diveAllowed(t, true, false) || !ready(Skill.DIVE) || !canLaunch()) return false;
         Vec3 dir = (cover != null ? cover.subtract(self.position()) : self.position().subtract(from)).multiply(1, 0, 1);
         double dist = dir.length();
         if (dist < 0.1 || (cover != null && (dist < COVER_DIVE_MIN || dist > COVER_DIVE_MAX))) return false;

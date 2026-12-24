@@ -135,6 +135,7 @@ final class AiBrain {
         this.ambush = new AiAmbush(this);
         this.pro = new AiPro(this);
         this.suppression = new AiSuppression(this);
+        this.antiSniper = new AiAntiSniper(this);
         this.playbook = new AiPlaybook(this);
         this.retaliate = new AiRetaliate(this);
         this.threat = new ThreatContext(this);
@@ -181,6 +182,7 @@ final class AiBrain {
             threat.clear();
             peek.reset();
             movement.reset();
+            antiSniper.clear();
             AiReactionHelper.clear(self); // 死亡、重生、對局外：反應計時歸零
             apply();
             return;
@@ -210,6 +212,7 @@ final class AiBrain {
             senses.update(now);
             noteSightings(own);
             state = "倒地求生";
+            antiSniper.clear();
             support.tickDowned();
             apply();
             return;
@@ -248,16 +251,20 @@ final class AiBrain {
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-            for (AiSenses.Contact c : senses.contacts.values()) if (c.visible && !c.shared) squad.report(self, c);
-            squad.receive(self, senses.contacts, now);
+            if (!self.pranks.jammed()) { // 顯示干擾中：收不到也送不出小隊情報
+                for (AiSenses.Contact c : senses.contacts.values()) if (c.visible && !c.shared) squad.report(self, c);
+                squad.receive(self, senses.contacts, now);
+            }
             noteDangers(squad);
         }
+        self.pranks.tick(this);
         think(br);
         micro.apply(target);
         peek.frame();
         movement.tickFrame(target);
         AiAmmoManager.guaranteeFloor(this);
-        bag.tick();
+        if (!self.pranks.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
+        if (self.pranks.rooted()) holdStill(); // 定身中不算卡住
         watchdog();
         sectorWatch();
         apply();
@@ -292,6 +299,7 @@ final class AiBrain {
     final AiAmbush ambush;
     final AiPro pro;
     final AiSuppression suppression;
+    final AiAntiSniper antiSniper;
     final AiPlaybook playbook;
     final AiRetaliate retaliate;
     final AiArbitrator arbitrator;
@@ -384,7 +392,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | surprised;
+        boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | antiSniper.poll() | surprised;
         if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
         if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
         if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
@@ -472,7 +480,7 @@ final class AiBrain {
         // 已經在打藥就一定輪到打藥流程，否則被鎖定的「撤退／開始打藥」只會站著空轉
         return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX || (i == HEALING_INDEX && support.isHealing())
             || (i == REVIVE_INDEX && arbitrator.rescueUrgent())
-            || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused())));
+            || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused() || antiSniper.active())));
     }
 
     /** 三種最高危機：剛被敵人打中、敵人在 6 格內、毒圈正要吞掉自己。 */
@@ -1048,7 +1056,9 @@ final class AiBrain {
 
     /** 自己親眼看到（或偵測器給的）敵人寫進小隊敵情表。 */
     private void noteSightings(TeamBlackboard squad) {
+        if (self.pranks.jammed()) return;
         for (AiSenses.Contact c : senses.contacts.values()) {
+            if (senses.mate(c.id)) continue;
             if (c.visible && !c.shared) {
                 if ((now + self.getId()) % 5 == 0) squad.enemies.note(c.id, c.pos, 1, 1, now);
             } else if (c.rough && now - c.seenTick < 2) {
@@ -1469,6 +1479,7 @@ final class AiBrain {
                     near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
                 squad.mateHitAt = t;
                 squad.mateHitFrom = about;
+                if (!suppression.hidden(shooter, silenced)) antiSniper.onFire(shooter, about, t);
             }
         }
         AiSenses.Alert before = senses.alert;
@@ -1508,6 +1519,11 @@ final class AiBrain {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
         if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
         now = self.server.getTickCount();
+        if (!suppression.hidden(shooter, silenced) && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
+            double error = silenced ? AiConfig.silencedError() : AiConfig.loudError();
+            antiSniper.onFire(shooter, shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,
+                (self.getRandom().nextDouble() * 2 - 1) * error), now);
+        }
         suppression.whiz(shooter, silenced, flight);
         if (target == null || !target.visible) {
             loot.interrupt();
@@ -1566,7 +1582,7 @@ final class AiBrain {
         if (watch && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算沒進展
             if (arrived) {
                 progress.arrived(spot);
-            } else if (!status.stunned && nav.breaking == null && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
+            } else if (!status.stunned && !self.pranks.rooted() && nav.breaking == null && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
                 && progress.stalled(spot, self.position(), nav.pathLeft(), now)) {
                 giveUp(spot);
                 return refuseMove();
@@ -1654,7 +1670,7 @@ final class AiBrain {
      */
     boolean select(int slot, Prio prio) {
         Inventory inv = self.getInventory();
-        if (board.altar != null) return inv.selected == slot; // 讀祭壇中不換手
+        if (board.altar != null || self.pranks.brainwashed()) return inv.selected == slot; // 讀祭壇、被洗腦時不換手
         if (grantedTick != now) {
             grantedTick = now;
             granted = prio;
@@ -1863,6 +1879,7 @@ final class AiBrain {
         // 門口、低天花板下一律不跳（會撞頭原地蹦）
         if (jump && nav.forceYaw == null && nav.jumpForbidden(move)) jump = false;
         self.setJumping(jump);
+        self.pranks.afterInput(inverted ? move.scale(-1) : move, !BattleRoyaleMode.get().isDowned(self.getUUID()));
     }
 
     // ── 圈與巡邏 ─────────────────────────────────────────────────────────────

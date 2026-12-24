@@ -69,6 +69,40 @@ final class AiBallistics {
         if (h < 0.3) return new Vec3(0, dy > 0 ? speed : -speed, 0);
         double ux = dx / h, uz = dz / h;
 
+        double[] nearest = new double[1];
+        List<Arc> arcs = arcs(h, dy, speed, g, high, nearest);
+        int fuse = life(e);
+        Arc pick = null;
+        for (Arc arc : arcs) {
+            if (!clear(level, e, from, to, velocity(arc.angle(), speed, ux, uz), g)) continue;
+            if (arc.ticks() <= fuse) {
+                pick = arc;
+                break;
+            }
+            if (pick == null) pick = arc;
+        }
+        if (pick == null && !arcs.isEmpty()) pick = arcs.get(0);
+        return velocity(pick != null ? pick.angle() : nearest[0], speed, ux, uz);
+    }
+
+    /** 從 from 丟到 to 實際會走的那條弧線要飛幾 tick（掐雷用，跟 solve 同一套挑法）；打不到或路上被擋住回傳 -1。 */
+    static int flightTicks(ServerLevel level, Entity thrower, Vec3 from, Vec3 to, double speed, double g, boolean high) {
+        double dx = to.x - from.x, dz = to.z - from.z, h = Math.sqrt(dx * dx + dz * dz);
+        if (h < 0.3) return -1;
+        for (Arc arc : arcs(h, to.y - from.y, speed, g, high, new double[1])) {
+            if (clear(level, thrower, from, to, velocity(arc.angle(), speed, dx / h, dz / h), g)) return arc.ticks();
+        }
+        return -1;
+    }
+
+    /** 不看障礙物時最先會選的弧線飛幾 tick；打不到回傳 -1。 */
+    static int openFlightTicks(double h, double dy, double speed, double g, boolean high) {
+        List<Arc> arcs = arcs(h, dy, speed, g, high, new double[1]);
+        return arcs.isEmpty() ? -1 : arcs.get(0).ticks();
+    }
+
+    /** 打得到的弧線，依偏好排序（低平或高拋優先）；nearest[0] 放誤差最小的角度。 */
+    private static List<Arc> arcs(double h, double dy, double speed, double g, boolean high, double[] nearest) {
         List<Arc> arcs = new ArrayList<>();
         double bestAngle = Math.toRadians(40), bestError = Double.MAX_VALUE;
         double prevAngle = 0, prevError = Double.NaN;
@@ -100,19 +134,8 @@ final class AiBallistics {
         }
         arcs.sort(Comparator.comparingInt(Arc::ticks)); // 低平的先試
         if (high) java.util.Collections.reverse(arcs);
-
-        int fuse = life(e);
-        Arc pick = null;
-        for (Arc arc : arcs) {
-            if (!clear(level, e, from, to, velocity(arc.angle(), speed, ux, uz), g)) continue;
-            if (arc.ticks() <= fuse) {
-                pick = arc;
-                break;
-            }
-            if (pick == null) pick = arc;
-        }
-        if (pick == null && !arcs.isEmpty()) pick = arcs.get(0);
-        return velocity(pick != null ? pick.angle() : bestAngle, speed, ux, uz);
+        nearest[0] = bestAngle;
+        return arcs;
     }
 
     private static Vec3 velocity(double angle, double speed, double ux, double uz) {

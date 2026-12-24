@@ -200,6 +200,10 @@ public final class Plan9Specials {
 
     private static void forceLookUp(ServerPlayer t) {
         t.setXRot(-90f);
+        if (t instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) { // AI 沒有客戶端
+            ai.forceLookUp();
+            return;
+        }
         PGNetwork.sendTo(t, SpecialFxPacket.of(SpecialFxPacket.FORCE_LOOK_UP, 0, 0));
     }
 

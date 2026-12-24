@@ -25,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -251,6 +252,7 @@ final class AiCombat {
     /** 對目標採取行動。pursuit = 看不到人時可以追出去。回傳 false = 這 tick 不管他（讓出給其他行為）。 */
     boolean engage(AiSenses.Contact c, boolean pursuit) {
         if (c.visible) return fight(c);
+        if (brain.breach.wallBang(c)) return true; // 躲在薄牆後：丟雷炸開
         long hidden = brain.now - c.seenTick;
         double gap = self.position().distanceTo(c.pos);
         if (hidden <= PRE_AIM_TICKS && !c.shared && !c.rough && gap > 2.5 && gap < 40 && bestGunSlot(gap) >= 0) return holdAngle(c, gap);
@@ -534,7 +536,7 @@ final class AiCombat {
     /** 開一槍；沒有點放停頓，只受槍本身射速限制。 */
     private void fire(Vec3 aim) {
         long now = brain.now;
-        if (self.pranks.floorLocked()) return;
+        if (self.pranks.lookingUp()) return;
         if (brain.status.stunned) { // 準心晃動
             aim = aim.add((self.getRandom().nextDouble() - 0.5) * 2.4, (self.getRandom().nextDouble() - 0.5) * 1.6,
                 (self.getRandom().nextDouble() - 0.5) * 2.4);
@@ -545,8 +547,8 @@ final class AiCombat {
         double h = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
-        yaw += self.pranks.aimError();
-        pitch = Mth.clamp(pitch + self.pranks.aimError() * 0.5f, -90f, 90f);
+        yaw += self.pranks.aimError() + self.pranks.aimDrift(now);
+        pitch = Mth.clamp(pitch + self.pranks.aimError() * 0.5f + self.pranks.aimDrift(now + 9) * 0.4f, -90f, 90f);
         self.setSprinting(false);
         brain.sprint = false;
         switch (TaczBot.shoot(self, pitch, yaw)) {
@@ -574,6 +576,7 @@ final class AiCombat {
 
     /** 射線上有隊友就先不開槍。 */
     private boolean teammateInLine(Vec3 aim) {
+        if (self.pranks.confusedSides()) return false; // 敵我不分：分不出擋在前面的是誰
         Vec3 eye = self.getEyePosition();
         for (ServerPlayer p : self.serverLevel().players()) {
             if (p == self || p.isSpectator() || !TeamManager.get().isSameTeam(p.getUUID(), self.getUUID())) continue;
@@ -1059,7 +1062,7 @@ final class AiCombat {
     }
 
     /** 落點附近有同隊隊友（投雷前檢查，避免誤傷）。 */
-    private boolean teammateNear(Vec3 at, double radius) {
+    boolean teammateNear(Vec3 at, double radius) {
         for (ServerPlayer p : self.serverLevel().players()) {
             if (p != self && !p.isSpectator() && TeamManager.get().isSameTeam(p.getUUID(), self.getUUID())
                 && p.position().distanceToSqr(at) <= radius * radius) return true;
@@ -1098,8 +1101,58 @@ final class AiCombat {
         pendingToss = new Toss(throwAt, low, highToss && !low);
         pendingTossUntil = brain.now + 5;
         self.releaseUsingItem();
+        endThrow();
+    }
+
+    private void endThrow() {
         throwTicks = -1;
         throwAt = null;
+        cookHold = -1;
+    }
+
+    // 掐雷：可以掐的定時手雷 { 預備 tick, 引信 tick, 出手初速, 重力 }，數值同各手雷的資料檔
+    private static final Map<String, double[]> COOK = Map.of(
+        "lrtactical:m67", new double[] { 5, 50, 1.1, 0.07 },
+        "suffuse:m24", new double[] { 5, 55, 0.9, 0.07 },
+        "suffuse:m24_cluster", new double[] { 5, 55, 0.7, 0.09 });
+    /** 落地後還留幾 tick 才爆（避免半空中先炸）。 */
+    static final int COOK_BUFFER = 4;
+    /** 沒對準時最多多握到第幾 tick；對準的容許角度。 */
+    private static final int AIM_HOLD = 10;
+    private static final float AIM_TOLERANCE = 8;
+    private String throwId = "";
+    /** 這次不掐（炸牆之類，丟完自己還要退開）。 */
+    private boolean noCook;
+    /** 這次總共要握幾 tick、預估飛幾 tick（-1 = 還沒算）。 */
+    private int cookHold = -1, cookFlight;
+
+    /** 掐雷要握住的總 tick：預備時間＋（引信－飛行－緩衝）。flight < 0 = 打不到，不掐。 */
+    static int cookHoldTicks(int prepare, int fuse, int flight) {
+        return prepare + (flight < 0 ? 0 : Math.max(0, fuse - flight - COOK_BUFFER));
+    }
+
+    /** 這 tick 可不可以放手。不能掐的投擲物照舊握 24 tick。 */
+    private boolean releaseReady(float yaw, float pitch) {
+        double[] spec = noCook ? null : COOK.get(throwId);
+        if (spec == null) return throwTicks >= 24;
+        if (!self.isUsingItem()) return true; // 握著的雷被打斷了：結束這次投擲
+        if (cookHold < 0) {
+            cookFlight = AiBallistics.flightTicks(self.serverLevel(), self, self.getEyePosition(), throwAt, spec[2], spec[3], highToss);
+            cookHold = cookHoldTicks((int) spec[0], (int) spec[1], cookFlight);
+        }
+        int held = self.getTicksUsingItem(); // 引信照實際握住的時間燒
+        if (held < cookHold) return false;
+        boolean aimed = Math.abs(Mth.wrapDegrees(self.getYRot() - yaw)) <= AIM_TOLERANCE
+            && Math.abs(self.getXRot() - pitch) <= AIM_TOLERANCE;
+        // 還沒轉過去就多等一下，但不能等到會在半空中爆
+        return aimed || held >= AIM_HOLD || (cookFlight >= 0 && held + 1 - spec[0] + cookFlight + COOK_BUFFER > spec[1]);
+    }
+
+    /** 倒地或被震暈：握著的投擲物鬆手掉在腳邊，照剩餘引信爆炸。 */
+    void dropThrow() {
+        if (throwTicks < 0) return;
+        throwAt = self.position();
+        release(true);
     }
 
     // ── 給拉扯、規避、決賽圈用 ───────────────────────────────────────────────
@@ -1150,11 +1203,13 @@ final class AiCombat {
 
     /** 爆破脫困用：丟爆破手榴彈，不受交戰的冷卻與距離限制。 */
     boolean throwBreach(Vec3 target) {
-        return throwNow(AiItems.EXPLOSIVES, target);
+        if (!throwNow(AiItems.EXPLOSIVES, target)) return false;
+        noCook = true; // 離爆點近，要留時間退開
+        return true;
     }
 
     private boolean throwNow(Set<String> ids, Vec3 target) {
-        if (throwTicks >= 0) return false;
+        if (throwTicks >= 0 || brain.status.stunned || self.pranks.brainwashed()) return false; // 洗腦：切不到投擲物
         int from = AiItems.findThrowable(self, ids);
         if (from < 0) return false;
         brain.select(HotbarRules.THROW, AiBrain.Prio.USE);
@@ -1164,6 +1219,9 @@ final class AiCombat {
         self.gameMode.useItem(self, self.serverLevel(), stack, InteractionHand.MAIN_HAND);
         throwTicks = 0;
         throwAt = target;
+        throwId = AiItems.throwableId(stack);
+        noCook = false;
+        cookHold = -1;
         lowToss = false;
         highToss = false;
         nextThrow = brain.now + (brain.mode() == SquadMode.FULL ? 60 : 90);
@@ -1173,6 +1231,10 @@ final class AiCombat {
     /** 投擲進行中回傳 true（這 tick 只做投擲）。 */
     boolean tickThrow() {
         if (throwTicks < 0 || throwAt == null) return false;
+        if (brain.status.stunned) {
+            dropThrow();
+            return false;
+        }
         double dx = throwAt.x - self.getX(), dz = throwAt.z - self.getZ(), dy = throwAt.y - self.getEyeY();
         double h = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f;
@@ -1188,7 +1250,8 @@ final class AiCombat {
         brain.look(yaw, pitch);
         // 預備投擲時也左右移動
         brain.move = new Vec3(-dz, 0, dx).normalize().scale((brain.now / 10) % 2 == 0 ? 0.6 : -0.6);
-        if (++throwTicks >= 24) release(false);
+        throwTicks++;
+        if (releaseReady(yaw, pitch)) release(false);
         return true;
     }
 }

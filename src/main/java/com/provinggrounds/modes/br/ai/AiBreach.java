@@ -20,6 +20,7 @@ import java.util.UUID;
  * 檔案: AiBreach.java
  * 目的: 爆破脫困。AI 被完全封住（尋路確認走不出去）超過 3 秒、大廳「炸毀方塊」允許投擲物、身上有爆破手榴彈時，
  *       朝目標方向 1～2 格厚的牆腳丟手榴彈，然後退開 4.5 格以上、蹲下躲爆炸，炸開後通過。
+ *       敵人躲在薄牆後時也會用同一套方法炸牆打人（wallBang）。
  *       受困的 AI 會通知小隊；牆外拿得到手榴彈又走不進去的隊友會過來從外面炸開，裡面的人先退到另一側。
  */
 final class AiBreach {
@@ -60,6 +61,31 @@ final class AiBreach {
     /** 看門狗保底：附近有可以炸的牆、規則允許、身上有手榴彈就直接炸。 */
     boolean force(@Nullable Circle circle) {
         return allowed() && armed() && blast == null && blow(circle);
+    }
+
+    private long nextWallTry;
+
+    /**
+     * 敵人剛躲到可破壞的薄牆後（3～12 格、看不到本人、位置夠確定）：過了強度反應時間朝中間那面牆的牆腳丟雷，
+     * 丟完照原本流程退開，炸開後由交戰或追擊自然穿過缺口。回傳 true = 這 tick 丟出去了。
+     */
+    boolean wallBang(AiSenses.Contact c) {
+        long now = brain.now;
+        if (c.visible || c.rough || blast != null || now < nextWallTry || (now + self.getId()) % 5 != 0) return false;
+        long hidden = now - c.seenTick;
+        double dist = self.position().distanceTo(c.pos);
+        if (hidden < 2 || hidden > 120 || dist < 3 || dist > 12 || !allowed() || !armed()) return false;
+        if (brain.senses.canSee(self.getEyePosition(), c.pos.add(0, 1.2, 0))) return false; // 中間沒有東西擋著
+        Wall wall = findWall(self.position(), c.pos, true);
+        if (wall == null || horizontalSqr(Vec3.atCenterOf(wall.face()), self.position()) >= horizontalSqr(c.pos, self.position())) return false;
+        Vec3 at = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(0.55));
+        if (brain.combat.teammateNear(at, 6)) return false;
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.WALL_BREACH, true, now)) return false;
+        AiReactionHelper.release(self, AiReactionHelper.Channel.WALL_BREACH);
+        boolean thrown = brain.combat.throwBreach(at);
+        nextWallTry = now + (thrown ? 300 : 40);
+        if (thrown) throwingAt(at, 110);
+        return thrown;
     }
 
     /** 丟完正在退開躲爆炸。 */
@@ -229,7 +255,11 @@ final class AiBreach {
 
     /** 從 from 往四個方向找 1～2 格厚、後面是空地的可破壞牆；挑最薄、最朝向 toward 的。 */
     @Nullable
-    private Wall findWall(Vec3 from, Vec3 toward) {
+    private Wall findWall(Vec3 from, Vec3 toward) { return findWall(from, toward, false); }
+
+    /** aligned = 只看朝向 toward 的方向（炸牆打人用，不炸背後的牆）。 */
+    @Nullable
+    private Wall findWall(Vec3 from, Vec3 toward, boolean aligned) {
         BlockPos base = BlockPos.containing(from.x, from.y + 0.1, from.z);
         Vec3 want = new Vec3(toward.x - from.x, 0, toward.z - from.z).normalize();
         List<Direction> dirs = new ArrayList<>();
@@ -238,6 +268,7 @@ final class AiBreach {
         Wall best = null;
         int bestThickness = 3;
         for (Direction d : dirs) {
+            if (aligned && d.getStepX() * want.x + d.getStepZ() * want.z < 0.5) continue;
             BlockPos p = base;
             for (int i = 1; i <= 8; i++) {
                 p = base.relative(d, i);

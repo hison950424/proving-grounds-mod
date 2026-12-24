@@ -194,6 +194,7 @@ final class AiSenses {
         Meter m = meters.get(id);
         int react = dist <= 8 || (m != null && m.memory) ? 2 : alerted ? 2 + self.getRandom().nextInt(2) : 5 + self.getRandom().nextInt(4);
         if (m != null && m.peripheral && dist > 8) react += 3; // 餘光發現要先轉頭對準
+        if (self.pranks.confusedSides()) react += 8; // 敵我不分：先猶豫是誰
         return react;
     }
 
@@ -205,16 +206,20 @@ final class AiSenses {
         vis.clear();
     }
 
+    /** 這個人其實是隊友（敵我不分時才會出現在 contacts）：不可以寫進小隊情報。 */
+    boolean mate(UUID id) { return TeamManager.get().isSameTeam(id, self.getUUID()); }
+
     void update(long now) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id));
+        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id)
+            || (mate(c.id) && !self.pranks.confusedSides())); // 效果結束：忘掉認錯的隊友
         if (alert != null && now - alert.tick() > 100) alert = null;
         hits.removeIf(h -> now - h.tick() > 60);
         // 每 3 tick 全面掃描；已經看著的敵人每 tick 追蹤（瞄準才跟得上）
         boolean full = (now + self.getId()) % SCAN_EVERY == 0;
-        if (full) readScanners(br, now);
+        if (full && !self.pranks.jammed()) readScanners(br, now); // 顯示干擾：看不到偵測器與地圖
         for (ServerPlayer t : self.serverLevel().players()) {
-            if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
+            if (t == self || !br.isAliveParticipant(t.getUUID()) || (mate(t.getUUID()) && !self.pranks.mistakes(t))) continue;
             Contact c = contacts.get(t.getUUID());
             Meter pending = meters.get(t.getUUID());
             boolean building = pending != null && pending.value > 0 && pending.value < 1;
@@ -316,7 +321,7 @@ final class AiSenses {
     /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
-        if (self.blinded() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
+        if (self.blinded() || self.pranks.lookingUp() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
         double range = AiTuning.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;

@@ -202,7 +202,7 @@ final class TeamBlackboard {
         double best = Double.MAX_VALUE;
         for (AiPlayer m : standing) {
             for (AiSenses.Contact c : m.contacts().values()) {
-                if (!c.visible || c.shared) continue;
+                if (!c.visible || c.shared || TeamManager.get().isSameTeam(c.id, m.getUUID())) continue;
                 // 正面架槍手優先挑離掩體最近的人（沒有掩體的人加罰分）
                 Vec3 spot = m.coverSpot();
                 double coverPenalty = spot == null ? 25 : Math.min(25, spot.distanceTo(m.position()) * 2);
@@ -401,6 +401,7 @@ final class TeamBlackboard {
 
     /** 把自己親眼看到的情報告訴隊友。 */
     void report(AiPlayer sender, AiSenses.Contact seen) {
+        if (TeamManager.get().isSameTeam(seen.id, sender.getUUID())) return; // 敵我不分時認錯的隊友，不通報
         Report old = reports.get(seen.id);
         if (old != null && old.contact().seenTick >= seen.seenTick) return;
         reports.put(seen.id, new Report(seen.copyShared(), sender.getUUID(), sender.position()));
