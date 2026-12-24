@@ -51,7 +51,9 @@ public final class ClientMeleeGlass {
         boolean melee = held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held);
         if (!melee && (heavy || !held.isEmpty())) return; // 徒手只能用左鍵打
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return;
-        if (!BlockLedger.isMeleeBreakable(mc.level.getBlockState(bh.getBlockPos()))) return;
+        var state = mc.level.getBlockState(bh.getBlockPos());
+        boolean ladder = melee && com.provinggrounds.block.RopeLadderBlock.is(state); // 繩梯要拿近戰武器才打得斷
+        if (!ladder && !BlockLedger.isMeleeBreakable(state)) return;
         long now = System.currentTimeMillis();
         if (now - lastSent < 150) return;
         lastSent = now;

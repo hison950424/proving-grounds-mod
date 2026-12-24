@@ -197,6 +197,7 @@ public final class BlockProtection {
                 }
             }
         }
+        if (level instanceof net.minecraft.server.level.ServerLevel sl) breakRopeLadders(sl, ex);
         // 不能炸的：大逃殺範圍外、大廳關掉；祭壇、墓碑等非物資箱方塊實體也不炸，避免祭壇或墓碑消失
         // 物資箱可以被炸掉，但箱子與內容物皆不掉落（比賽結束不修復物資箱）
         event.getAffectedBlocks().removeIf(pos -> !allowsExplosion(level, pos, ex) || holdsTombstone(level, pos)
@@ -207,6 +208,19 @@ public final class BlockProtection {
             }
         }
         if (before > 0 && event.getAffectedBlocks().isEmpty()) ProvingGroundsMod.LOGGER.debug("Explosion block damage blocked ({} blocks).", before);
+    }
+
+    /** 爆炸波及戰術拋繩梯的鉤爪：不管那裡能不能炸方塊，整條繩梯都收起。 */
+    private static void breakRopeLadders(net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.Explosion ex) {
+        net.minecraft.world.phys.Vec3 c = ex.getPosition();
+        double r = Math.min(8f, Math.max(2.5f, explosionRadius(ex)));
+        for (BlockPos p : BlockPos.betweenClosed(BlockPos.containing(c.x - r, c.y - r, c.z - r), BlockPos.containing(c.x + r, c.y + r, c.z + r))) {
+            if (p.distToCenterSqr(c) > r * r) continue;
+            BlockState st = level.getBlockState(p);
+            if (com.provinggrounds.block.RopeLadderBlock.is(st) && st.getValue(com.provinggrounds.block.RopeLadderBlock.ANCHOR)) {
+                com.provinggrounds.block.RopeLadderBlock.damageAnchor(level, p.immutable(), com.provinggrounds.block.RopeLadderDamage.MAX_HP, null);
+            }
+        }
     }
 
     /** 這一格是墓碑，或是撐著墓碑的那一格（任何爆炸都不能動）。 */
@@ -235,7 +249,7 @@ public final class BlockProtection {
 
     public static void beginBulletHit(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        boolean allowed = allowsDamage(level, pos)
+        boolean allowed = allowsDamage(level, pos) || com.provinggrounds.block.RopeLadderBlock.is(state) // 繩梯到處都能打斷
             || (com.provinggrounds.data.BlockLedger.isGlass(state) && allowsGlassDamage(level, pos));
         guarded = allowed ? null : pos.immutable();
     }

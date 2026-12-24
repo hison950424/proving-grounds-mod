@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    { "id": "lrtactical:throwable", "required": false }
+    { "id": "lrtactical:throwable", "required": false },
+    "provinggrounds:rope_ladder"
   ]
 }

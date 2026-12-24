@@ -247,6 +247,7 @@ public final class ClientForgeEvents {
         ClientAirStrafe.clear();
         com.provinggrounds.core.Footsteps.clearClient();
         StairCamera.clear();
+        com.provinggrounds.client.ArenaCampPreview.clear();
         com.provinggrounds.core.WallClimb.clearClient();
         com.provinggrounds.core.DiveLock.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();

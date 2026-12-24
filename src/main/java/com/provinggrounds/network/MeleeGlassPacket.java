@@ -1,5 +1,7 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.block.RopeLadderBlock;
+import com.provinggrounds.block.RopeLadderDamage;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.BlockProtection;
 import com.provinggrounds.data.BlockLedger;
@@ -19,7 +21,7 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MeleeGlassPacket.java
- * 目的: 拿近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
+ * 目的: 拿近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）；近戰武器另可打斷戰術拋繩梯。
  *   - lrtactical 刀械：由伺服器端 MeleeGlassMixin 在每把刀各自的真實揮刀命中幀（IMeleeWeapon.attack）
  *     直接呼叫 tryBreakGlassAtAim，因此完全依照該刀的拔刀時間、左／右鍵與連段揮刀延遲與冷卻判定。
  *   - 其他非 lrtactical 的 #provinggrounds:melee 近戰武器與徒手（只限左鍵）：由 ClientMeleeGlass 在點擊時傳送此封包作為後備路徑。
@@ -57,12 +59,22 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         ServerLevel level = p.serverLevel();
         if (!level.isLoaded(targetPos)) return false;
         BlockState state = level.getBlockState(targetPos);
+        if (RopeLadderBlock.is(state)) return tryHitLadder(p, level, targetPos);
         if (!BlockLedger.isMeleeBreakable(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
         if (!BlockProtection.allowsGlassDamage(level, targetPos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
         com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, targetPos, state);
         com.provinggrounds.modes.br.ai.AISoundEventBus.noise(p, targetPos.getCenter()); // AI 聽得到破窗聲
         return level.destroyBlock(targetPos, false, p);
+    }
+
+    /** 戰術拋繩梯：要拿近戰武器（徒手不算），打任何一節都扣頂端鉤爪耐久。 */
+    private static boolean tryHitLadder(ServerPlayer p, ServerLevel level, BlockPos targetPos) {
+        if (!p.getMainHandItem().is(GunCompat.MELEE)) return false;
+        BlockPos anchor = RopeLadderBlock.findAnchor(level, targetPos);
+        if (anchor == null) return false;
+        RopeLadderBlock.damageAnchor(level, anchor, RopeLadderDamage.MELEE_DAMAGE, p);
+        return true;
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

@@ -1,5 +1,7 @@
 package com.provinggrounds.events;
 
+import com.provinggrounds.block.RopeLadderBlock;
+import com.provinggrounds.block.RopeLadderDamage;
 import com.provinggrounds.data.BlockLedger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +14,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /**
  * 檔案: GlassEvents.java
  * 目的: 記錄被打破的玻璃（原版與模組，比賽外由 BlockLedger 記錄，每局開始時修回去；比賽中所有方塊由 LevelSetBlockMixin 記錄）。
- *   子彈打破：由槍械適配層（GunCompat）呼叫 onBulletHit。
+ *   子彈打破：由槍械適配層（GunCompat）呼叫 onBulletHit（同一個入口也處理子彈打斷戰術拋繩梯）。
  *   爆炸波及：ExplosionEvent.Detonate 在方塊被炸掉之前觸發，這時記下受影響的玻璃。
  */
 public class GlassEvents {
@@ -20,6 +22,11 @@ public class GlassEvents {
     /** 子彈打到方塊（伺服器端，在 TACZ 打破玻璃之前）。 */
     public static void onBulletHit(Level level, BlockPos pos, BlockState state) {
         if (level instanceof ServerLevel sl) {
+            if (RopeLadderBlock.is(state)) { // 打中繩梯任何一節都扣頂端鉤爪的耐久
+                BlockPos anchor = RopeLadderBlock.findAnchor(sl, pos);
+                if (anchor != null) RopeLadderBlock.damageAnchor(sl, anchor, RopeLadderDamage.BULLET_DAMAGE, null);
+                return;
+            }
             BlockLedger.get(sl.getServer()).recordGlass(sl, pos, state);
             if (BlockLedger.isGlass(state)) com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(sl, pos, state);
         }

@@ -7,18 +7,22 @@ import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.data.MapRelightJob;
 import com.provinggrounds.data.MapRenderJob;
 import com.provinggrounds.data.MarkerScanJob;
+import com.provinggrounds.modes.arena.ArenaManager;
 import com.provinggrounds.modes.arena.ArenaMapGenerator;
 import com.provinggrounds.modes.arena.ArenaMapRegistry;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
@@ -55,10 +59,38 @@ public record AdminPanelPacket(
             : ArenaMapGenerator.isRunning() ? ArenaMapGenerator.statusText()
             : "無背景作業（閒置）";
         var activeArena = areg.active(com.provinggrounds.config.PGConfig.SERVER.arena);
-        String campInfo = (activeArena.antiCampSquare() ? "s:" : "c:") + activeArena.antiCampRadius()
-            + ":" + activeArena.redCampBounds().encodeCsv()
-            + ":" + activeArena.blueCampBounds().encodeCsv();
+        String campInfo = buildCampSyncPayload(activeArena);
         return new AdminPanelPacket(true, areg.activeId(), status, List.copyOf(br), List.copyOf(arenas), "", campInfo);
+    }
+
+    public static AdminPanelPacket campSync(MinecraftServer server, String action) {
+        ArenaMapRegistry areg = ArenaMapRegistry.get(server);
+        var activeArena = areg.active(com.provinggrounds.config.PGConfig.SERVER.arena);
+        return new AdminPanelPacket(false, areg.activeId(), "", List.of(), List.of(), action, buildCampSyncPayload(activeArena));
+    }
+
+    private static String buildCampSyncPayload(ArenaMapRegistry.ActiveArena a) {
+        return (a.antiCampSquare() ? "s:" : "c:") + a.antiCampRadius()
+            + ":" + a.redCampBounds().encodeCsv()
+            + ":" + a.blueCampBounds().encodeCsv()
+            + "|" + sanitizeField(a.name())
+            + "|" + encodeSpawns(a.redSpawns())
+            + "|" + encodeSpawns(a.blueSpawns());
+    }
+
+    private static String sanitizeField(String s) {
+        return s == null ? "" : s.replace("|", " ").replace(":", " ");
+    }
+
+    private static String encodeSpawns(List<Vec3> list) {
+        if (list == null || list.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            Vec3 v = list.get(i);
+            if (i > 0) sb.append(';');
+            sb.append(String.format(Locale.ROOT, "%.2f,%.2f,%.2f", v.x, v.y, v.z));
+        }
+        return sb.toString();
     }
 
     public static AdminPanelPacket run(String action, String arg) {
@@ -81,7 +113,7 @@ public record AdminPanelPacket(
             buf.writeUtf(a.name(), 64);
         }
         buf.writeUtf(action == null ? "" : action, 64);
-        buf.writeUtf(arg == null ? "" : arg, 64);
+        buf.writeUtf(arg == null ? "" : arg, 4096);
     }
 
     public static AdminPanelPacket decode(FriendlyByteBuf buf) {
@@ -95,15 +127,31 @@ public record AdminPanelPacket(
         List<MenuDataPacket.ArenaMapEntry> arenas = new ArrayList<>(an);
         for (int i = 0; i < an; i++) arenas.add(new MenuDataPacket.ArenaMapEntry(buf.readUtf(64), buf.readUtf(64)));
         String action = buf.readUtf(64);
-        String arg = buf.readUtf(64);
+        String arg = buf.readUtf(4096);
         return new AdminPanelPacket(open, activeArena, jobStatus, List.copyOf(br), List.copyOf(arenas), action, arg);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         NetworkEvent.Context c = ctx.get();
         c.enqueueWork(() -> {
-            if (open) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.provinggrounds.ui.AdminPanelScreen.open(this));
+            if (c.getDirection().getReceptionSide().isClient()) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                    com.provinggrounds.client.ArenaCampPreview.applyServerSync(activeArenaId, arg);
+                    if (open) {
+                        com.provinggrounds.ui.AdminPanelScreen.open(this);
+                    } else if ("camp_sync".equals(action)) {
+                        com.provinggrounds.ui.AdminPanelScreen.onCampSynced(activeArenaId, arg);
+                    } else if ("camp_toggle".equals(action)) {
+                        boolean on = com.provinggrounds.client.ArenaCampPreview.togglePinnedInWorld();
+                        var mc = net.minecraft.client.Minecraft.getInstance();
+                        if (mc.player != null) {
+                            mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                on ? "[團隊場地] 已開啟重生點保護區世界 3D 預覽框（再輸入一次隱藏）"
+                                    : "[團隊場地] 已關閉重生點保護區世界預覽框")
+                                .withStyle(on ? net.minecraft.ChatFormatting.GREEN : net.minecraft.ChatFormatting.GRAY), false);
+                        }
+                    }
+                });
                 return;
             }
             ServerPlayer p = c.getSender();
@@ -131,6 +179,18 @@ public record AdminPanelPacket(
             }
             if ("arena_camp".equals(action)) {
                 handleArenaCamp(p, arg);
+                return;
+            }
+            if ("camp_refresh".equals(action)) {
+                PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
+                return;
+            }
+            if ("arena_select".equals(action)) {
+                String cmd = resolveCommand(action, arg);
+                if (cmd != null) {
+                    p.server.getCommands().performPrefixedCommand(src, cmd);
+                    PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
+                }
                 return;
             }
             if (handleToolAction(p, action, arg)) {
@@ -173,6 +233,7 @@ public record AdminPanelPacket(
                 blueBounds.north(), blueBounds.south(), blueBounds.west(), blueBounds.east())
             : "圓形、半徑 " + radius + " 格";
 
+        String suffix = ArenaManager.isRunning() ? "（提醒：對戰進行中，將於下場生效）" : "";
         if (ArenaMapRegistry.DEFAULT_ID.equalsIgnoreCase(mapId)) {
             var ac = com.provinggrounds.config.PGConfig.SERVER.arena;
             ac.antiCampShape.set(square ? "square" : "circle");
@@ -183,11 +244,13 @@ public record AdminPanelPacket(
             ac.antiCampRedBounds.save();
             ac.antiCampBlueBounds.set(blueBounds.encodeCsv());
             ac.antiCampBlueBounds.save();
-            p.sendSystemMessage(AdminTools.ok("已更新「經典場地」重生點保護：" + desc));
+            p.sendSystemMessage(AdminTools.ok("已更新「經典場地」重生點保護：" + desc + suffix));
+            PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
         } else if (ArenaMapRegistry.get(p.server).updateAntiCamp(mapId, square, radius, redBounds, blueBounds)) {
             var def = ArenaMapRegistry.get(p.server).getMap(mapId);
             String name = def != null ? def.name() : mapId;
-            p.sendSystemMessage(AdminTools.ok("已更新「" + name + "」重生點保護：" + desc));
+            p.sendSystemMessage(AdminTools.ok("已更新「" + name + "」重生點保護：" + desc + suffix));
+            PGNetwork.sendTo(p, campSync(p.server, "camp_sync"));
         } else {
             p.sendSystemMessage(AdminTools.err("找不到團隊場地：" + mapId));
         }

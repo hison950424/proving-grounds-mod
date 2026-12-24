@@ -91,7 +91,7 @@ public final class AiBag {
         }
         for (int i = 35; i >= 0 && throwables > MAX_THROWABLES; i--) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(self, i) || !s.is(HotbarRules.THROWABLE)) continue;
+            if (!AiItems.usable(self, i) || !AiItems.isThrowable(s)) continue;
             if (brain.loot.reserved(s)) return;
             discard(s, Math.min(s.getCount(), throwables - MAX_THROWABLES));
             return;
@@ -105,6 +105,7 @@ public final class AiBag {
     }
 
     private boolean useless(ItemStack s) {
+        if (AiItems.isRopeLadder(s)) return true;
         if (s.getItem() instanceof BackpackItem) return Backpack.level(s) <= Backpack.level(self);
         if (s.getItem() instanceof ArmorItem armor) {
             return AiItems.armorScore(s) <= AiItems.armorScore(self.getItemBySlot(armor.getEquipmentSlot())) + 0.1;

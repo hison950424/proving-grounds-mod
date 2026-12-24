@@ -292,6 +292,11 @@
               "tag": "{ThrowableId:\"lrtactical:smoke_grenade\"}"
             }
           ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:rope_ladder",
+          "weight": 16
         }
       ]
     }

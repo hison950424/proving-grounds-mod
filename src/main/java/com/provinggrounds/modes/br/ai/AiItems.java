@@ -115,6 +115,15 @@ final class AiItems {
         };
     }
 
+    /** AI 會用的投擲物（不含戰術拋繩梯：AI 不會丟，所以不撿也不留）。 */
+    static boolean isThrowable(ItemStack s) {
+        return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && !isRopeLadder(s);
+    }
+
+    static boolean isRopeLadder(ItemStack s) {
+        return s.getItem() instanceof com.provinggrounds.item.RopeLadderItem;
+    }
+
     static String throwableId(ItemStack s) {
         return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && s.hasTag() ? s.getTag().getString("ThrowableId") : "";
     }
@@ -138,7 +147,7 @@ final class AiItems {
     static int countThrowables(AiPlayer p) {
         Inventory inv = p.getInventory();
         int n = 0;
-        for (int i = 0; i < 36; i++) if (usable(p, i) && inv.getItem(i).is(HotbarRules.THROWABLE)) n += inv.getItem(i).getCount();
+        for (int i = 0; i < 36; i++) if (usable(p, i) && isThrowable(inv.getItem(i))) n += inv.getItem(i).getCount();
         return n;
     }
 

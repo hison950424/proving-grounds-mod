@@ -100,6 +100,19 @@ public final class PGBlocks {
         return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
     }
 
+    /** 戰術拋繩梯：垂掛的繩梯方塊（只能用投擲物展開）、投擲物品、飛行中的實體。 */
+    public static final RegistryObject<com.provinggrounds.block.RopeLadderBlock> ROPE_LADDER_BLOCK = BLOCKS.register("rope_ladder",
+        () -> new com.provinggrounds.block.RopeLadderBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD)
+            .strength(0.35f).sound(SoundType.LADDER).noOcclusion().noLootTable()));
+    public static final RegistryObject<Item> ROPE_LADDER = ITEMS.register("rope_ladder",
+        () -> new com.provinggrounds.item.RopeLadderItem(new Item.Properties().stacksTo(4)));
+    public static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITIES =
+        DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.RopeLadderProjectile>> ROPE_LADDER_PROJECTILE =
+        ENTITIES.register("rope_ladder", () -> net.minecraft.world.entity.EntityType.Builder
+            .<com.provinggrounds.item.RopeLadderProjectile>of(com.provinggrounds.item.RopeLadderProjectile::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2).build("rope_ladder"));
+
     public static final RegistryObject<Item> REVIVE_CARD = ITEMS.register("revive_card",
         () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 
@@ -176,6 +189,7 @@ public final class PGBlocks {
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(REVIVE_CARD.get());
+                out.accept(ROPE_LADDER.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
@@ -196,6 +210,7 @@ public final class PGBlocks {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
+        ENTITIES.register(modBus);
         TABS.register(modBus);
         MENUS.register(modBus);
         modBus.addListener(PGBlocks::addToCreativeTab);

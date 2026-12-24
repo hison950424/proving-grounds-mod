@@ -573,6 +573,7 @@ public final class WallClimb {
                                                   double fx, double fz, double groundY, boolean allowTolerance) {
         Level level = p.level();
         BlockState st = level.getBlockState(wallPos);
+        if (com.provinggrounds.block.RopeLadderBlock.is(st)) return null; // 繩梯不是牆，用爬的
         VoxelShape shape = st.getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
 
@@ -825,6 +826,7 @@ public final class WallClimb {
                                                           double fx, double fz, boolean allowTolerance, boolean obliqueOnly) {
         Level level = p.level();
         BlockState st = level.getBlockState(wallPos);
+        if (com.provinggrounds.block.RopeLadderBlock.is(st)) return null; // 繩梯不是牆，用爬的
         VoxelShape shape = st.getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
 

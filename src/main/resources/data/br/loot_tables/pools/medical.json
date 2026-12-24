@@ -72,6 +72,11 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:rope_ladder",
+          "weight": 26
+        },
+        {
+          "type": "minecraft:item",
           "name": "lrtactical:throwable",
           "weight": 60,
           "functions": [

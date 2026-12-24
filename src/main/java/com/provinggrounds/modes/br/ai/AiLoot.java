@@ -707,7 +707,7 @@ final class AiLoot {
         }
         if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
         return switch (HotbarRules.kind(s)) {
-            case THROWABLE -> AiItems.countThrowables(p) < AiBag.MAX_THROWABLES && hasRoom(p, s);
+            case THROWABLE -> AiItems.isThrowable(s) && AiItems.countThrowables(p) < AiBag.MAX_THROWABLES && hasRoom(p, s);
             case SPECIAL -> AiSupport.canUse(SpecialItem.typeOf(s)) && SpecialSlot.get(p).isEmpty();
             case MELEE -> p.getInventory().getItem(HotbarRules.PISTOL).isEmpty();
             default -> false;
@@ -820,7 +820,7 @@ final class AiLoot {
 
     private boolean takeOther(Container crate, int slot, ItemStack s) {
         HotbarRules.Kind kind = HotbarRules.kind(s);
-        if (kind == HotbarRules.Kind.THROWABLE) return AiItems.countThrowables(self) < AiBag.MAX_THROWABLES && insert(crate, slot, 1);
+        if (kind == HotbarRules.Kind.THROWABLE) return AiItems.isThrowable(s) && AiItems.countThrowables(self) < AiBag.MAX_THROWABLES && insert(crate, slot, 1);
         if (kind == HotbarRules.Kind.SPECIAL) { // 只撿會用的；特殊道具欄滿了就放不進去
             return AiSupport.canUse(SpecialItem.typeOf(s)) && insert(crate, slot, s.getCount());
         }
