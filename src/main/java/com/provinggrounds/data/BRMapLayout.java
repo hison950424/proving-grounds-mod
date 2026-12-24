@@ -2,6 +2,8 @@ package com.provinggrounds.data;
 
 import com.provinggrounds.admin.build.BuildingBlueprint;
 import com.provinggrounds.admin.build.BuildingCatalog;
+import com.provinggrounds.admin.build.WildCovers;
+import com.provinggrounds.admin.build.WildCovers.CoverKind;
 import com.provinggrounds.admin.build.WildStructures;
 import com.provinggrounds.admin.build.WildStructures.MicroKind;
 import com.provinggrounds.admin.build.WildStructures.SmallKind;
@@ -25,7 +27,7 @@ import java.util.List;
 public final class BRMapLayout {
 
     /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
-    public static final int LAYOUT_VERSION = 3;
+    public static final int LAYOUT_VERSION = 4;
 
     /** 分區平均用：4 個方位 × 內外 2 圈。 */
     private static final int SECTORS = 8;
@@ -112,11 +114,7 @@ public final class BRMapLayout {
 
     public record RoadSeg(int x0, int z0, int x1, int z1, int halfWidth, boolean countryPath) {}
 
-    /**
-     * 野外掩體種類：
-     *   0 = 軍車／吉普車、1 = L 形沙包／石磚掩體、2 = 可穿行貨櫃／斷垣、
-     *   3 = 多棵成簇樹林＋倒木、4 = 巨石岩脊群、5 = 長條戰術矮牆掩體。
-     */
+    /** 野外掩體；kind 是 WildCovers.CoverKind 的順序編號。 */
     public record CoverSpot(int x, int z, RegionBiome biome, int kind) {}
 
     public static final class Plan {
@@ -1182,46 +1180,68 @@ public final class BRMapLayout {
                 double keepProb = density > 0.58 ? 0.80 : (density > 0.36 ? 0.36 : 0.12);
                 if (gate > keepProb) continue;
 
-                if (terrain.roadDistance(wx, wz) < 3.8) continue;
                 int sy = terrain.surfaceY(wx, wz);
                 if (sy <= preset.waterLevel()) continue;
 
-                if (pointHitsAnyBuilding(wx, wz, 5, majors, smalls)) continue;
-                boolean skip = false;
-                for (MicroPoi m : microPois) {
-                    if (Math.abs(m.x() - wx) <= m.halfX() + 3 && Math.abs(m.z() - wz) <= m.halfZ() + 3) { skip = true; break; }
-                }
-                if (skip) continue;
-                for (BlockPos a : altars) {
-                    if (Math.hypot(a.getX() - wx, a.getZ() - wz) < 9.0) { skip = true; break; }
-                }
-                if (skip) continue;
-
                 RegionBiome biome = terrain.biomeAtWorld(wx, wz);
-                double cluster = BRMapPresets.noise2D(rx * 0.024, rz * 0.024, seed ^ 0xBBBL);
+                // 林地帶以大型樹叢為主，空曠帶以中小型為主；放不下就換小一級
+                double wood = BRMapPresets.noise2D(rx * 0.024, rz * 0.024, seed ^ 0xBBBL);
                 double pick = BRMapPresets.hash01(wx, wz, seed ^ 0x303L);
-                int kind;
-                if (biome != RegionBiome.DESERT_SAND && biome != RegionBiome.RED_CANYON && cluster > 0.54 && pick < 0.68) {
-                    kind = 3; // 成片森林樹叢帶
-                } else if (cluster < 0.28 || pick < 0.20) {
-                    kind = 4; // 多格巨石／山岩柱／冰丘
-                } else if (pick < 0.36) {
-                    kind = 5; // 長條戰術矮牆
-                } else if (pick < 0.52) {
-                    kind = 1; // L 型戰術沙包／石磚掩體
-                } else if (pick < 0.66) {
-                    kind = 0; // 軍車／吉普車
-                } else if (pick < 0.80) {
-                    kind = 2; // 貨櫃／斷垣
-                } else if (pick < 0.90) {
-                    kind = 6; // 乾草堆＋木柵掩體
-                } else {
-                    kind = 7; // 工業管線／鐵網掩體
+                int tier = wood > 0.58 ? (pick < 0.50 ? 2 : pick < 0.85 ? 1 : 0) : (pick < 0.12 ? 2 : pick < 0.55 ? 1 : 0);
+                for (; tier >= 0; tier--) {
+                    CoverSpot spot = coverOf(biome, tier, wx, wz, seed);
+                    if (!coverFits(spot, list, majors, smalls, microPois, altars, terrain)) continue;
+                    list.add(spot);
+                    break;
                 }
-                list.add(new CoverSpot(wx, wz, biome, kind));
+            }
+        }
+
+        // 太空曠的地方補一個中型掩體，決賽圈縮到哪裡都有東西可以躲
+        for (int gx = -lim; gx <= lim; gx += 24) {
+            for (int gz = -lim; gz <= lim; gz += 24) {
+                for (int t = 0; t < 4; t++) {
+                    int wx = mapCx + gx + (int) Math.round((BRMapPresets.hash01(gx + t, gz, seed ^ 0x505L) - 0.5) * 18.0);
+                    int wz = mapCz + gz + (int) Math.round((BRMapPresets.hash01(gx, gz + t, seed ^ 0x506L) - 0.5) * 18.0);
+                    if (Math.hypot(wx - mapCx, wz - mapCz) > lim || terrain.surfaceY(wx, wz) <= preset.waterLevel()) continue;
+                    if (hasShelterNear(wx, wz, 21.0, list, majors, smalls, microPois)) break;
+                    CoverSpot spot = coverOf(terrain.biomeAtWorld(wx, wz), 1, wx, wz, seed);
+                    if (!coverFits(spot, list, majors, smalls, microPois, altars, terrain)) continue;
+                    list.add(spot);
+                    break;
+                }
             }
         }
         return list;
+    }
+
+    private static CoverSpot coverOf(RegionBiome biome, int tier, int x, int z, long seed) {
+        CoverKind[] kinds = WildCovers.kindsFor(biome)[tier];
+        CoverKind kind = kinds[(int) (BRMapPresets.hash01(x, z, seed ^ 0x304L + tier) * kinds.length) % kinds.length];
+        return new CoverSpot(x, z, biome, kind.ordinal());
+    }
+
+    /** 依掩體實際大小避開道路、建築、微據點、祭壇與其他掩體。 */
+    private static boolean coverFits(CoverSpot c, List<CoverSpot> list, List<PlacedBuilding> majors, List<SmallBuilding> smalls,
+                                     List<MicroPoi> microPois, List<BlockPos> altars, Plan terrain) {
+        int r = WildCovers.byId(c.kind()).radius;
+        if (terrain.roadDistance(c.x(), c.z()) < Math.max(3.5, r)) return false;
+        if (pointHitsAnyBuilding(c.x(), c.z(), r + 2, majors, smalls)) return false;
+        for (MicroPoi m : microPois) {
+            if (Math.abs(m.x() - c.x()) <= m.halfX() + r + 1 && Math.abs(m.z() - c.z()) <= m.halfZ() + r + 1) return false;
+        }
+        for (BlockPos a : altars) if (Math.hypot(a.getX() - c.x(), a.getZ() - c.z()) < r + 7.0) return false;
+        for (CoverSpot o : list) {
+            if (Math.hypot(o.x() - c.x(), o.z() - c.z()) < r + WildCovers.byId(o.kind()).radius + 2.0) return false;
+        }
+        return true;
+    }
+
+    static boolean hasShelterNear(int x, int z, double range, List<CoverSpot> covers, List<PlacedBuilding> majors,
+                                  List<SmallBuilding> smalls, List<MicroPoi> microPois) {
+        for (CoverSpot c : covers) if (Math.hypot(c.x() - x, c.z() - z) <= range) return true;
+        for (MicroPoi m : microPois) if (Math.hypot(m.x() - x, m.z() - z) <= range) return true;
+        return pointHitsAnyBuilding(x, z, (int) range - 4, majors, smalls);
     }
 
     private static boolean pointHitsAnyBuilding(int x, int z, int gap, List<PlacedBuilding> majors, List<SmallBuilding> smalls) {

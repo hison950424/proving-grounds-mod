@@ -121,6 +121,27 @@ class BRMapDistributionTest {
     }
 
     @Test
+    void openGroundAlwaysHasShelterNearbyButIsNotFilledUp() {
+        for (Preset base : BRMapPresets.all()) {
+            Plan p = BRMapLayout.rollPlan(base, 77, 0, 0);
+            int land = 0, bare = 0, blocked = 0;
+            for (int x = -base.radius() + 30; x <= base.radius() - 30; x += 9) {
+                for (int z = -base.radius() + 30; z <= base.radius() - 30; z += 9) {
+                    if (Math.hypot(x, z) > base.radius() - 30 || p.surfaceY(x, z) <= base.waterLevel()) continue;
+                    land++;
+                    if (!BRMapLayout.hasShelterNear(x, z, 30.0, p.covers, p.buildings, p.smallBuildings, p.microPois)) bare++;
+                    final int fx = x, fz = z;
+                    if (p.covers.stream().anyMatch(c -> Math.hypot(c.x() - fx, c.z() - fz)
+                        <= com.provinggrounds.admin.build.WildCovers.byId(c.kind()).radius + 3)) blocked++;
+                }
+            }
+            assertTrue(bare <= land * 0.02, base.key() + " 太空曠的地方 " + bare + "/" + land);
+            assertTrue(blocked <= land * 0.35, base.key() + " 掩體太密，空投難找空地 " + blocked + "/" + land);
+            assertTrue(p.covers.stream().mapToInt(BRMapLayout.CoverSpot::kind).distinct().count() >= 9, base.key() + " 掩體樣式太少");
+        }
+    }
+
+    @Test
     void handmadeMapsWithSameRadiusAreNotMatched() {
         for (String name : new String[] { "經典", "腐蝕之地", "櫻峰之城", "山吹城", "普羅米修斯禁區", null }) {
             assertNull(BRMapPresets.byDisplayName(name));

@@ -2,6 +2,7 @@ package com.provinggrounds.data;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.admin.build.BuildingCanvas;
+import com.provinggrounds.admin.build.WildCovers;
 import com.provinggrounds.admin.build.WildStructures;
 import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.core.GameManager;
@@ -1171,112 +1172,10 @@ public final class BRMapGenerator {
 
     private static void buildOutdoorCover(ServerLevel level, Plan plan, CoverSpot c, long seed) {
         int wx = c.x(), wz = c.z();
-        int wy = plan.surfaceY(wx, wz) + 1;
-        Direction dir = Direction.from2DDataValue(Math.floorMod(wx * 31 + wz * 17, 4));
-        BuildingCanvas canvas = new BuildingCanvas(level, new BlockPos(wx, wy - 1, wz), dir);
-
-        switch (c.kind()) {
-            case 0 -> {
-                Block body = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.TERRACOTTA;
-                    case ARCTIC_SNOW -> Blocks.WHITE_CONCRETE;
-                    default -> Blocks.GREEN_CONCRETE;
-                };
-                canvas.parkedCar(0, 1, 0, body, ((wx + wz) & 1) == 0);
-            }
-            case 1 -> {
-                Block base = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE;
-                    case ARCTIC_SNOW -> Blocks.POLISHED_DIORITE;
-                    default -> Blocks.STONE_BRICKS;
-                };
-                Block slab = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SMOOTH_SANDSTONE_SLAB;
-                    case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
-                    default -> Blocks.STONE_BRICK_SLAB;
-                };
-                canvas.bunkerCoverL(-1, 1, 0, 3, 3, base, slab);
-            }
-            case 2 -> {
-                if (c.biome() == RegionBiome.DESERT_SAND || c.biome() == RegionBiome.RED_CANYON) {
-                    canvas.pillar(-2, 1, 3, 0, Blocks.SANDSTONE);
-                    canvas.pillar(2, 1, 2, 1, Blocks.RED_SANDSTONE);
-                    canvas.box(-1, 1, 0, 1, 1, 0, Blocks.SMOOTH_SANDSTONE_SLAB);
-                } else {
-                    Block col = (c.biome() == RegionBiome.INDUSTRIAL_YARD || c.biome() == RegionBiome.HARBOR_COAST)
-                        ? Blocks.BLUE_CONCRETE : Blocks.CYAN_CONCRETE;
-                    canvas.box(-1, 1, -2, 1, 3, 2, col);
-                    canvas.clear(0, 1, -2, 0, 2, 2);
-                }
-            }
-            case 3 -> {
-                // 成簇樹林帶：3 棵高低交錯樹干＋樹叢＋倒木，有效切斷野外視線
-                Block trunk = switch (c.biome()) {
-                    case ARCTIC_SNOW -> Blocks.SPRUCE_LOG;
-                    case SAKURA_HIGHLAND -> Blocks.CHERRY_LOG;
-                    default -> Blocks.OAK_LOG;
-                };
-                Block leaves = switch (c.biome()) {
-                    case ARCTIC_SNOW -> Blocks.SPRUCE_LEAVES;
-                    case SAKURA_HIGHLAND -> Blocks.CHERRY_LEAVES;
-                    default -> Blocks.OAK_LEAVES;
-                };
-                int[][] trees = { {0, 0, 4}, {-4, -3, 3}, {4, 3, 5} };
-                for (int[] t : trees) {
-                    int tx = t[0], tz = t[1], h = t[2];
-                    canvas.box(tx - 2, h, tz - 2, tx + 2, h + 1, tz + 2, leaves);
-                    canvas.box(tx - 1, h + 2, tz - 1, tx + 1, h + 2, tz + 1, leaves);
-                    canvas.pillar(tx, 1, h, tz, trunk);
-                }
-                // 倒木低掩體＋樹叢
-                canvas.box(-2, 1, 2, 1, 1, 2, trunk);
-                if (BRMapPresets.hash01(wx, wz, seed ^ 0xE01L) > 0.4) {
-                    canvas.box(2, 1, -3, 3, 2, -2, leaves);
-                }
-            }
-            case 4 -> {
-                // 多格不規則巨石／山岩柱／冰丘群
-                Block rock = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.RED_SANDSTONE;
-                    case ARCTIC_SNOW -> Blocks.PACKED_ICE;
-                    default -> Blocks.ANDESITE;
-                };
-                Block slab = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.RED_SANDSTONE_SLAB;
-                    case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
-                    default -> Blocks.ANDESITE_SLAB;
-                };
-                canvas.box(-2, 1, -1, 1, 2, 2, rock);
-                canvas.box(-1, 3, 0, 0, 3, 1, rock);
-                canvas.bottomSlab(2, 1, 0, slab);
-                canvas.bottomSlab(-2, 3, 0, slab);
-            }
-            case 6 -> {
-                // 乾草堆＋木柵半掩體（田園／高原聚落外側）
-                canvas.box(-1, 1, 0, 0, 2, 1, Blocks.HAY_BLOCK);
-                canvas.set(1, 1, 0, Blocks.HAY_BLOCK);
-                canvas.box(-2, 1, -1, -2, 1, 1, Blocks.OAK_FENCE);
-            }
-            case 7 -> {
-                // 工業銅管線／鐵欄遮蔽物
-                canvas.box(-2, 1, 0, 2, 1, 0, Blocks.OXIDIZED_COPPER);
-                canvas.box(-1, 2, 0, 1, 2, 0, Blocks.IRON_BARS);
-            }
-            default -> {
-                // 長條戰術矮牆／田埂半掩體（5 格寬、附半磚探頭位）
-                Block wall = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE;
-                    case ARCTIC_SNOW -> Blocks.DEEPSLATE_BRICKS;
-                    default -> Blocks.COBBLESTONE;
-                };
-                Block slab = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE_SLAB;
-                    case ARCTIC_SNOW -> Blocks.DEEPSLATE_BRICK_SLAB;
-                    default -> Blocks.STONE_BRICK_SLAB;
-                };
-                canvas.tallCover(-2, 0, 2, 0, 1, wall, slab);
-            }
-        }
+        Direction dir = Direction.from2DDataValue((int) (BRMapPresets.hash01(wz, wx, seed ^ 0xE02L) * 4) % 4);
+        BuildingCanvas canvas = new BuildingCanvas(level, new BlockPos(wx, plan.surfaceY(wx, wz), wz), dir);
+        WildCovers.build(WildCovers.byId(c.kind()), canvas, c.biome(), BRMapPresets.hash01(wx, wz, seed ^ 0xE01L),
+            p -> plan.surfaceY(p.getX(), p.getZ()));
         canvas.finalizeShapes();
     }
 

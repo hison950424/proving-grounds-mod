@@ -68,6 +68,36 @@ class WildStructuresWalkTest {
         assertTrue(bad.isEmpty(), String.join("\n", bad));
     }
 
+    /** 掩體在斜坡上也要貼著地面：不超出宣告半徑，而且沒有整塊浮空。 */
+    @Test
+    void coversStayInsideTheirRadiusAndTouchTheGround() {
+        List<String> bad = new ArrayList<>();
+        for (WildCovers.CoverKind kind : WildCovers.CoverKind.values()) {
+            for (RegionBiome biome : RegionBiome.values()) {
+                for (int v = 0; v < 4; v++) {
+                    FakeServer w = FakeServer.create();
+                    BuildingCanvas c = new BuildingCanvas(w, new BlockPos(0, 64, 0), Direction.EAST);
+                    java.util.function.ToIntFunction<BlockPos> slope = p -> 64 + Math.floorDiv(p.getX(), 3);
+                    WildCovers.build(kind, c, biome, v / 4.0 + 0.01, slope);
+                    c.finalizeShapes();
+                    boolean ground = false, tall = false;
+                    for (BlockPos p : c.previousBlocks().keySet()) {
+                        if (w.open(p)) continue;
+                        if (Math.max(Math.abs(p.getX()), Math.abs(p.getZ())) > kind.radius) bad.add(kind + " 超出半徑 " + p);
+                        int above = p.getY() - slope.applyAsInt(p);
+                        ground |= above == 1;
+                        tall |= above >= 2;
+                        if (above >= 1 && above <= 2 && w.open(p.below()) && p.getY() - 1 > slope.applyAsInt(p)) bad.add(kind + "/" + biome + " 浮空 " + p);
+                    }
+                    if (!ground || !tall && kind != WildCovers.CoverKind.LOW_WALL) bad.add(kind + "/" + biome + "/" + v + " 沒有遮蔽效果");
+                }
+            }
+        }
+        assertTrue(bad.isEmpty(), String.join("\n", bad));
+        assertTrue(WildCovers.CoverKind.values().length >= 24);
+        for (RegionBiome biome : RegionBiome.values()) assertTrue(WildCovers.kindsFor(biome).length == 3);
+    }
+
     /** 大型建築只檢查自動補上的物資點（原有物資點有些要靠電梯或垂直動線）。 */
     @Test
     void extraLootInBigBuildingsIsReachable() {
