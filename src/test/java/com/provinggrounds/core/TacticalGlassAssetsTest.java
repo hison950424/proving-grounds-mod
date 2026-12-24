@@ -120,4 +120,18 @@ class TacticalGlassAssetsTest {
             }
         }
     }
+
+    /** 無色玻璃中間要完全透明，只有外圈看得見。 */
+    @Test
+    void clearGlassIsOnlyABorder() throws IOException {
+        var face = javax.imageio.ImageIO.read(ASSETS.resolve("textures/block/tactical_clear_glass.png").toFile());
+        var inner = javax.imageio.ImageIO.read(ASSETS.resolve("textures/block/tactical_clear_glass_inner.png").toFile());
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                boolean border = x == 0 || y == 0 || x == 15 || y == 15;
+                assertEquals(border ? 255 : 0, face.getRGB(x, y) >>> 24, x + "," + y);
+                assertEquals(0, inner.getRGB(x, y) >>> 24, x + "," + y);
+            }
+        }
+    }
 }

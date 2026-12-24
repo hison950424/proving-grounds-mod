@@ -1,12 +1,12 @@
 # 交接文件（精簡版，上限 150 行）
 
-> 最後更新：2026-12-24　目前版本：**0.44.0**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-24　目前版本：**0.48.1**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
 > 工作分支：`port/tacz-1.20.1`（從標籤 v0.44.0／8fc2415 建立）。`feat/upgrade-mc26`、`main`、`backups/` 不可動。
 
 ## 規則摘要
 - 一律繁體中文；不 push、不 reset --hard、不執行部署腳本（`一鍵部署.bat`、`tools/deploy.ps1` 由使用者手動執行）。
 - 一次只開一個施工討論串；完成建置測試 → 更新本檔 → 本機 commit 後停止。
-- 建置指令：`./gradlew.bat clean check build --no-daemon --offline --console=plain`（成品 `build/libs/provinggrounds-0.44.0.jar`）。
+- 建置指令：`./gradlew.bat clean check build --no-daemon --offline --console=plain`（成品 `build/libs/provinggrounds-<版本>.jar`）。
 - 平常不讀改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`。
 - `git stash` 裡有 `feat/upgrade-mc26` 的 CLAUDE.md／GEMINI.md 未提交修改，保留不動。
 - 未追蹤的 `tools/bin/`（ffmpeg.exe，約 101 MB）、`.cache/`、`config/` 是本機檔案，不提交。
@@ -18,9 +18,8 @@
 
 ## 批 3 重點
 - 方塊 ID：`provinggrounds:tactical_<色>_glass`、`..._glass_pane`；創造模式在「染色方塊」與「Proving Grounds」分頁。同色相鄰會隱藏接縫。
-- 轉換指令（管理員）：`/pg migrate_glass [半徑|loaded|br:<id>|arena:<id>]`，把 connectedglass 與**原版**玻璃一起換成戰術玻璃，不能復原，對局中不能執行。
+- 轉換指令（管理員）：整個伺服器用批 8 的一鍵更換；單一範圍用 `/pg migrate_glass [半徑|loaded|br:<id>|arena:<id>]`。connectedglass 與**原版**玻璃都會換，不能復原。
 - **順序不能反：先備份世界 → 保留 connectedglass 執行轉換到沒有「未載入區塊」與「殘留玻璃」提示 → 才移除 connectedglass（與它的前置 fusion、supermartijn642corelib，若沒有別的模組在用）。** 先移除的話，舊玻璃會直接從世界消失。
-- `br:<id>` 與半徑只處理已載入的區塊，沒載入的會提示數量；`arena:<id>` 會自動載入。
 - 徒手左鍵也能打破玻璃；近戰打玻璃的距離維持 0.44.0 的設定。玻璃復原時，有任何生物站在那格都會延後。
 - 已移除 connectedglass、fusion、supermartijn642corelib 的中文語言檔。
 
@@ -107,8 +106,21 @@
 4. 管理員控制台調四邊／半徑時，2D 圖與 3D 框即時跟著變；套用後重開仍是新值，下一場生效。
 5. 對戰中敵方重生區的紅牆位置與預覽一致。
 
+## 批 8 重點（自製玻璃調整，版本 0.48.1）
+- 無色玻璃（整格與玻璃片）中間完全透明、只剩邊框，改用鏤空圖層；玻璃片的外露邊緣與轉角用 `tactical_clear_glass_edge` 貼圖畫實心框。其他 17 色沒改。
+- 一鍵更換全伺服器玻璃 `data/GlassServerJob`：`/pg migrate_glass all` 顯示警告，`all confirm` 開始，`status`／`cancel`；管理員控制台「系統維護」也有按鈕（按兩下）。涵蓋所有維度與未載入區塊，只載入有舊玻璃的區塊；對局中自動暫停；可重複執行。
+- 不會換：箱子與背包裡的玻璃物品。之後用建築藍圖或重新生成地圖會再出現原版玻璃，要再執行一次。
+- 唯讀掃過伺服器存檔（2026-12-24）：約 29 萬區塊，存檔中已無 connectedglass 方塊，約 2800 個區塊還有原版玻璃。
+- 沒有改封包，連線版本仍是 `0.44.0-m3`；但客戶端也要換新 jar 才看得到新外觀。
+- **只通過建置與單元測試，還沒進遊戲測過。**
+
+## 批 8 待測項目
+1. 無色玻璃大面積拼接只有外圈有框；玻璃片的轉角、尾端、上下緣有框；隔著它看水、煙霧正常。
+2. 先備份，再一鍵更換：進度條會走、伺服器不明顯卡頓，完成後遠處地圖的玻璃也換好、玻璃片接得上牆。
+3. 更換途中開一場對局會暫停，結束後自動繼續。
+
 ## 後續事項
-- 移植全部完成（批 1～7），接下來由使用者一起實測。
+- 移植批 1～7 與批 8 完成，由使用者實測中。下一批：搬運 41 種特殊道具（使用者已同意開始）。
 - `tools/release.local.json`（本機檔，不提交）2026-12-24 已改指 1.20.1 伺服器與客戶端（原本是 `server_mc26`、`ProvingGrounds_26.3_Client`、jdk-25）。一鍵部署會直接刪除兩邊的 `provinggrounds-*.jar`（不備份）並立刻啟動伺服器，執行前要先備份世界。
 - 舊地圖玻璃用 1.20.1 的世界做轉換（26.3 版沒有改地圖內容，26.3 開過的世界不能退回）。
 - 醫療包、投擲物、閃光盾、近戰、自製槍械與配件不移植（沿用 TaCZ／LR Tactical）。

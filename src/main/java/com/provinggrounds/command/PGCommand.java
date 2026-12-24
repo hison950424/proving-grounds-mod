@@ -36,6 +36,7 @@ import java.util.Locale;
  * 目的: 管理員指令（OP 等級 2 以上）。
  *   /pg reload | reset | status | mode <mode>
  *   /pg migrate_glass [半徑|loaded|br:<id>|arena:<id>]   把外部與原版玻璃換成自製戰術玻璃
+ *   /pg migrate_glass all confirm | status | cancel      一次換完整個伺服器（所有維度、含未載入區塊）
  *   /pg glass [restore]   被打破的玻璃（原版與模組；數量／立刻修復；每局開始自動修）
  *   /pg map  list | set <id> <x> <z> <radius> [name] | here <id> <radius> [name] | remove <id>
  *            | render <id> | render cancel   （產生大地圖／小地圖俯視圖）
@@ -128,6 +129,28 @@ public class PGCommand {
                 // 把外部 connectedglass 與原版玻璃換成自製戰術玻璃（要在移除外部玻璃模組之前執行）
                 .then(Commands.literal("migrate_glass").requires(OP)
                     .executes(ctx -> migrateGlass(ctx.getSource(), "256"))
+                    .then(Commands.literal("all")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(PREFIX + "這會把整個伺服器（所有地圖、大廳、所有維度）的 connectedglass 與原版玻璃"
+                                + "全部換成自製戰術玻璃，不能復原。請先關服備份 world 資料夾，確定後輸入：").withStyle(ChatFormatting.YELLOW)
+                                .append(Component.literal("/pg migrate_glass all confirm").withStyle(s -> s.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                                    .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/pg migrate_glass all confirm")))), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("confirm").executes(ctx -> {
+                            String err = com.provinggrounds.data.GlassServerJob.start(ctx.getSource().getServer(), ctx.getSource());
+                            if (err != null) { fail(ctx.getSource(), err); return 0; }
+                            return 1;
+                        })))
+                    .then(Commands.literal("status").executes(ctx -> {
+                        ok(ctx.getSource(), com.provinggrounds.data.GlassServerJob.statusText(), false);
+                        return 1;
+                    }))
+                    .then(Commands.literal("cancel").executes(ctx -> {
+                        if (com.provinggrounds.data.GlassServerJob.cancel()) return 1;
+                        fail(ctx.getSource(), com.provinggrounds.data.GlassServerJob.statusText());
+                        return 0;
+                    }))
                     .then(Commands.argument("target", StringArgumentType.greedyString()) // word() 不收冒號，br:<id> 會打不進去
                         .suggests((ctx, b) -> {
                             b.suggest("256");
@@ -170,6 +193,10 @@ public class PGCommand {
     }
 
     private static int migrateGlass(CommandSourceStack src, String target) {
+        if (com.provinggrounds.data.GlassServerJob.isRunning()) {
+            fail(src, com.provinggrounds.data.GlassServerJob.statusText());
+            return 0;
+        }
         // 對局中轉換會被賽後還原蓋掉；還沒修回的破玻璃先修回，才會一起被轉換
         if (com.provinggrounds.data.BlockLedger.recording()) {
             fail(src, "對局進行中（或正在記錄方塊變化），請結束後再轉換玻璃。");

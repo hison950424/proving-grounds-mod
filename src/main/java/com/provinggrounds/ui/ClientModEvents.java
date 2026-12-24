@@ -71,19 +71,23 @@ public final class ClientModEvents {
         com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play); // 本機腳步聲空間定位
         event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
             com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new)); // 墓碑畫面
-        // 戰術玻璃貼圖是半透明的，要用半透明圖層
+        // 戰術玻璃貼圖是半透明的，要用半透明圖層；無色玻璃中間全透明，用鏤空圖層（不會擋住後面的水、雲與粒子）
         event.enqueueWork(() -> {
-            var layer = net.minecraft.client.renderer.RenderType.translucent();
-            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_BLOCKS.values().forEach(b ->
-                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), layer));
-            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_PANE_BLOCKS.values().forEach(b ->
-                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), layer));
+            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_BLOCKS.forEach((v, b) ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
+            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_PANE_BLOCKS.forEach((v, b) ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
         });
         // 降落傘打開時手上的傘包改用看不見的模型（models/item/parachute.json 的 overrides）
         event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
             com.provinggrounds.registry.PGBlocks.PARACHUTE.get(),
             new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "open"),
             (stack, level, entity, seed) -> com.provinggrounds.item.ParachuteItem.isOpen(stack) ? 1f : 0f));
+    }
+
+    private static net.minecraft.client.renderer.RenderType glassLayer(com.provinggrounds.block.TacticalGlassVariant v) {
+        return v == com.provinggrounds.block.TacticalGlassVariant.CLEAR
+            ? net.minecraft.client.renderer.RenderType.cutout() : net.minecraft.client.renderer.RenderType.translucent();
     }
 
 

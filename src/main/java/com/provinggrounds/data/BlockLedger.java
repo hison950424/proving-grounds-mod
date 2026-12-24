@@ -199,6 +199,16 @@ public class BlockLedger extends SavedData {
 
     public int size() { return original.size(); }
 
+    /** 把紀錄裡的舊玻璃改記成戰術玻璃（更換全伺服器玻璃時用，之後才不會還原出舊玻璃）。 */
+    public void migrateGlass() {
+        for (Map.Entry<Long, Entry> e : original.entrySet()) {
+            BlockState now = GlassMigration.replacementFor(e.getValue().state());
+            if (now == null) continue;
+            e.setValue(new Entry(now, e.getValue().blockEntity()));
+            setDirty();
+        }
+    }
+
     // ── 還原 ──
 
     /** 把所有記錄的方塊放回原樣，回傳數量。依區塊排序，同區塊只載入一次。 */

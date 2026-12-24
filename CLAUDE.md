@@ -34,7 +34,7 @@
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 身法：規則與數值 `core/WallMovementMath`、狀態 `core/WallClimb`（跨翻／窺探／滑牆／蹬牆跳，AI 只用翻越）、空中操控 `core/AirStrafePhysics`、飛撲 `core/ProneManager`＋`ui/ClientDive`、武器鎖一律問 `core/DiveLock`、開火禁跑 `gun/SprintLockout`、樓梯 `core/StairStepAssist`；客戶端輸入與手臂 `ui/ClientWallClimb`。
-- 自製戰術玻璃：`block/PgTacticalGlassBlock`（整格）、`PgTacticalGlassPaneBlock`（玻璃片）、18 色 `TacticalGlassVariant`；玻璃判斷與名稱對應 `core/PgGlassHelper`，外部玻璃轉換 `/pg migrate_glass`（`data/GlassMigration`）。
+- 自製戰術玻璃：`block/PgTacticalGlassBlock`（整格）、`PgTacticalGlassPaneBlock`（玻璃片）、18 色 `TacticalGlassVariant`；玻璃判斷與名稱對應 `core/PgGlassHelper`，外部玻璃轉換 `/pg migrate_glass`（`data/GlassMigration`；全伺服器 `all confirm`＝`data/GlassServerJob`）。
 - 戰術拋繩梯（投擲物，不是特殊道具）：方塊與展開 `block/RopeLadderBlock`、受擊 `RopeLadderDamage`、加速 `RopeLadderEvents`、物品與飛行 `item/RopeLadderItem`／`RopeLadderProjectile`；子彈走 `GlassEvents.onBulletHit`、近戰走 `MeleeGlassPacket`；`WallClimb` 不把它當牆，AI 會爬但不撿不丟。
 - 團隊場地重生點保護預覽：客戶端快取與尺寸 `client/ArenaCampPreview`、3D 框 `ui/ArenaWorldRenderer`、設定頁 `ui/AdminPanelScreen`、同步 `AdminPanelPacket.campSync`、指令 `/pg arena map preview`。
 - 大廳 `core/LobbyManager`；TACZ 只能在 `compat/` 以反射存取。
