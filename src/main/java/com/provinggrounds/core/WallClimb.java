@@ -1774,7 +1774,7 @@ public final class WallClimb {
         SERVER_EDGE_MEMORY.remove(id);
     }
 
-    /** [AT-04] / [AY-04] / v0.52.14：執行含連續衰減上限（1.0 -> 0.75 -> 0.55，最多 3 次；切換 > 60° 牆體重置）的蹬牆跳。 */
+    /** [AT-04] / [AY-04] / v0.52.14：執行含連續衰減上限（1.0 -> 0.9 -> 0.8 -> 0.7 -> 0.6，最多 5 次；切換 > 60° 牆體重置）的蹬牆跳。 */
     public static boolean startWallJumpServer(ServerPlayer p, float lookYaw, float strafe, float fwd) {
         ClimbState s = SERVER_ACTIVE.get(p.getUUID());
         if (s == null || !Float.isFinite(lookYaw) || !Float.isFinite(strafe) || !Float.isFinite(fwd)) return false;
@@ -1796,15 +1796,14 @@ public final class WallClimb {
 
         double vx = vel.x() * scale;
         double vz = vel.z() * scale;
-        boolean upward = WallMovementMath.isUpwardSlideJump(s.slide(), lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
-        double vy = WallMovementMath.wallJumpInitialVyForScale(scale, upward);
+        double vy = WallMovementMath.wallJumpInitialVyForScale(scale);
         double vLen = Math.hypot(vx, vz);
         double dirX = vLen > 1.0e-6 ? vx / vLen : wn.normalX();
         double dirZ = vLen > 1.0e-6 ? vz / vLen : wn.normalZ();
         clearPostClimbCrouch(p);
         SERVER_FREE_FALL_LOCKED.remove(p.getUUID());
         SERVER_COOLDOWN.remove(p.getUUID());
-        SERVER_WALL_NODE_Y.put(p.getUUID(), WallMovementMath.wallNodeYAfterJump(p.getY(), scale, upward));
+        SERVER_WALL_NODE_Y.put(p.getUUID(), p.getY());
         SERVER_JUMP_FLIGHT.put(p.getUUID(), new WallJumpFlight(s.wallPos, vx, vz));
         SERVER_JUMP_ANIM.put(p.getUUID(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
         p.setDeltaMovement(vx, vy, vz);
@@ -1814,7 +1813,7 @@ public final class WallClimb {
             SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.55f, 1.15f);
         Vec3 start = p.position();
         Vec3 targetHint = start.add(dirX * (WallMovementMath.WALL_JUMP_TARGET_DISTANCE * scale),
-            WallMovementMath.wallJumpHeight(scale, upward), dirZ * (WallMovementMath.WALL_JUMP_TARGET_DISTANCE * scale));
+            WallMovementMath.WALL_JUMP_TARGET_HEIGHT * scale, dirZ * (WallMovementMath.WALL_JUMP_TARGET_DISTANCE * scale));
         PGNetwork.sendToAll(new WallClimbSyncPacket(p.getId(), start, targetHint, s.yaw, 0, WALL_JUMP_ANIM_TICKS, KIND_WALL_JUMP));
         return true;
     }
@@ -2306,7 +2305,7 @@ public final class WallClimb {
         return (s != null && s.local) ? s.kind : -1;
     }
 
-    /** 客戶端：AT-04 / AY-04 / v0.52.14 含連續衰減上限（1.0 -> 0.75 -> 0.55，最多 3 次）之蹬牆跳。 */
+    /** 客戶端：AT-04 / AY-04 / v0.52.14 含連續衰減上限（1.0 -> 0.9 -> 0.8 -> 0.7 -> 0.6，最多 5 次）之蹬牆跳。 */
     public static boolean triggerWallJumpClientLocal(Player localPlayer, float lookYaw, float strafe, float fwd) {
         ClimbState s = CLIENT_ACTIVE.get(localPlayer.getId());
         if (s == null || !s.local) return false;
@@ -2329,11 +2328,10 @@ public final class WallClimb {
 
         double vx = vel.x() * scale;
         double vz = vel.z() * scale;
-        boolean upward = WallMovementMath.isUpwardSlideJump(s.slide(), lookYaw, strafe, fwd, wn.normalX(), wn.normalZ());
-        double vy = WallMovementMath.wallJumpInitialVyForScale(scale, upward);
+        double vy = WallMovementMath.wallJumpInitialVyForScale(scale);
         clientFreeFallLocked = false;
         clientCooldownUntilMs = 0L;
-        clientWallNodeY = WallMovementMath.wallNodeYAfterJump(localPlayer.getY(), scale, upward);
+        clientWallNodeY = localPlayer.getY();
         clientJumpFlight = new WallJumpFlight(s.wallPos, vx, vz);
         CLIENT_JUMP_ANIM.put(localPlayer.getId(), new JumpAnimState(s.yaw, WALL_JUMP_ANIM_TICKS));
         localPlayer.setDeltaMovement(vx, vy, vz);

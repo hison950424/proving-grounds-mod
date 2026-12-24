@@ -79,6 +79,8 @@ public final class ClientWallClimb {
     }
 
     private static boolean jumpWas;
+    /** 蹬牆次數用完後放手，按住的方向鍵還沒放開。 */
+    private static boolean verticalDrop;
     private static final com.provinggrounds.core.WallMovementMath.AirJumpPress AIR_JUMP =
         new com.provinggrounds.core.WallMovementMath.AirJumpPress();
     private static final com.provinggrounds.core.WallMovementMath.WallInputGate WALL_INPUT_GATE =
@@ -120,7 +122,7 @@ public final class ClientWallClimb {
         }
 
         // [AY-04] / [AY-05] / [AY-06] / v0.52.14 明確輸入分離：
-        // - 貼牆滑行：WASD + 新 Space = 蹬牆跳（含衰減 1.0/0.75/0.55）；靠牆緣按 Space = 邊緣探頭；無牆緣單按 Space = 鬆手墜落
+        // - 貼牆滑行：WASD + 新 Space = 蹬牆跳（每次少一成、最多 5 次，用完後不論方向都改為垂直自由落體）；靠牆緣按 Space = 邊緣探頭；無牆緣單按 Space = 鬆手墜落
         // - 邊緣探頭：W + 新 Space = 翻越攀爬（Mantle）；A/D/S + 新 Space = 蹬牆跳；單按 Space = 鬆手下落
         //   單按方向鍵（含 S）不會鬆手
         int activeKind = WallClimb.clientActiveKind(p.getId());
@@ -171,10 +173,11 @@ public final class ClientWallClimb {
                         haltInput(in);
                         return;
                     }
-                    // 蹬牆次數用完：往前按時若構得到牆緣就改為窺探，不要沒反應
-                    if (activeKind == WallClimb.KIND_SLIDE && forwardDown && tryPeekFromSlide(p, nowMask)) {
-                        haltInput(in);
-                        return;
+                    // 蹬牆次數用完：不論按哪個方向都放手，垂直自由落體到落地
+                    if (activeKind == WallClimb.KIND_SLIDE && WallClimb.dropClientLocal(p)) {
+                        PGNetwork.sendToServer(WallClimbPacket.drop());
+                        WALL_INPUT_GATE.reset(nowMask);
+                        verticalDrop = true;
                     }
                 } else if (activeKind == WallClimb.KIND_SLIDE) {
                     if (tryPeekFromSlide(p, nowMask)) {
@@ -195,7 +198,11 @@ public final class ClientWallClimb {
         }
         WALL_INPUT_GATE.step(false, -1, nowMask);
 
-        boolean lockFlightSteer = WallClimb.isWallJumping(p) || com.provinggrounds.client.ClientDiveData.diving();
+        // 蹬牆次數用完的放手：當下按住的方向鍵不推動身體，全部放開後才恢復空中操控
+        if (verticalDrop && (!WallClimb.isFreeFallLocked(p) || !(forwardDown || backDown || leftDown || rightDown))) {
+            verticalDrop = false;
+        }
+        boolean lockFlightSteer = verticalDrop || WallClimb.isWallJumping(p) || com.provinggrounds.client.ClientDiveData.diving();
         if (lockFlightSteer) {
             in.leftImpulse = 0.0f;
             in.forwardImpulse = 0.0f;

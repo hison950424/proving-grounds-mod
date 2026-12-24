@@ -89,8 +89,6 @@ public final class WallMovementMath {
     /** [AT-04] / [AY-04] / v0.52.15 蹬牆跳軌道與動畫常數：抬升 1.0 格、平地最大距離 +1 格校準為 3.5 格（原 2.5 + 1.0）、1.5x 重力。 */
     public static final double WALL_JUMP_TARGET_HEIGHT = 1.0;
     public static final double WALL_JUMP_TARGET_DISTANCE = 3.5;
-    /** 貼牆滑行中往前（朝牆）蹬跳比其他方向多抬升的高度（格）；連續蹬跳時與基本高度一起遞減。 */
-    public static final double WALL_JUMP_UPWARD_BONUS_HEIGHT = 2.0;
     public static final double WALL_JUMP_DEFLECT_MIN_DEG = 35.0;
     public static final double WALL_JUMP_SKIM_NORMAL_SPEED = 0.04;
     public static final double WALL_JUMP_SKIM_MAX_DOT = Math.sin(Math.toRadians(12.0));
@@ -100,9 +98,9 @@ public final class WallMovementMath {
     public static final double WALL_JUMP_FORWARD_MIN_FACING = 0.5;
     public static final double WALL_CONTACT_HEAD_ON_SCALE = 0.55;
     public static final double WALL_CONTACT_GRAZING_SCALE = 0.90;
-    /** v0.52.14：同一面／夾角 <= 60° 牆體連續蹬牆跳線性衰減上限（1.0 -> 0.75 -> 0.55，最多 3 次）。 */
-    public static final int WALL_JUMP_MAX_CHAIN = 3;
-    public static final double[] WALL_JUMP_DECAY_SCALES = { 1.0, 0.75, 0.55 };
+    /** v0.52.14：同一面／夾角 <= 60° 牆體連續蹬牆跳線性衰減上限（每次少一成：1.0 -> 0.9 -> 0.8 -> 0.7 -> 0.6，最多 5 次）。 */
+    public static final int WALL_JUMP_MAX_CHAIN = 5;
+    public static final double[] WALL_JUMP_DECAY_SCALES = { 1.0, 0.9, 0.8, 0.7, 0.6 };
     public static final double WALL_JUMP_CHAIN_RESET_DOT = Math.cos(Math.toRadians(60.0));
     /** v0.52.14：大逃殺模式 > 1.55m 高牆優先進入「貼牆 → 窺探 → W+Space 翻越」分階段流程（<= 1.55m 維持流暢直接跨越）。 */
     public static final double HIGH_WALL_PEEK_FIRST_MIN_HEIGHT = 1.55;
@@ -190,7 +188,7 @@ public final class WallMovementMath {
     /**
      * v0.52.14：連續蹬牆跳衰減係數計算：
      * - 切換至法線夾角 > 60° 的不同牆面（dot < cos(60°)）時重置連段計數，回傳 1.0。
-     * - 同面牆體依序回傳 1.0 → 0.75 → 0.55，第 4 次起回傳 0.0（拒絕繼續蹬牆攀升）。
+     * - 同面牆體依序回傳 1.0 → 0.9 → 0.8 → 0.7 → 0.6，第 6 次起回傳 0.0（滑牆中由客戶端改為垂直自由落體）。
      */
     public static double resolveDecayedWallJumpScale(int prevChainCount, double prevNormalX, double prevNormalZ,
                                                      double curNormalX, double curNormalZ) {
@@ -204,37 +202,9 @@ public final class WallMovementMath {
     }
 
     public static double wallJumpInitialVyForScale(double scale) {
-        return wallJumpInitialVyForScale(scale, false);
-    }
-
-    /** 蹬牆跳垂直初速；upward 為貼牆滑行往前（往上）蹬跳。 */
-    public static double wallJumpInitialVyForScale(double scale, boolean upward) {
         if (scale <= 0.0) return 0.0;
-        if (!upward && Math.abs(scale - 1.0) < 1.0e-6) return WALL_JUMP_INITIAL_VY;
-        return solveInitialVyForHeight(wallJumpHeight(scale, upward), TACTICAL_EXTRA_GRAVITY);
-    }
-
-    /** 蹬牆跳抬升高度：一般 1.0 格、往上蹬 3.0 格，再乘連續蹬跳的遞減係數。 */
-    public static double wallJumpHeight(double scale, boolean upward) {
-        return (WALL_JUMP_TARGET_HEIGHT + (upward ? WALL_JUMP_UPWARD_BONUS_HEIGHT : 0.0)) * scale;
-    }
-
-    /** 蹬牆後的牆緣高度起算點：往上蹬多跳的高度也要算進去，否則跳到高處反而抓不到牆緣。 */
-    public static double wallNodeYAfterJump(double feetY, double scale, boolean upward) {
-        return feetY + (upward ? WALL_JUMP_UPWARD_BONUS_HEIGHT * scale : 0.0);
-    }
-
-    /** 是否為「往上蹬」：貼牆滑行中只按前進，且視角與牆面夾角在 60 度內（與正向蹬牆同一判定）。 */
-    public static boolean isUpwardSlideJump(boolean sliding, float lookYaw, float strafe, float fwd,
-                                            double wallOutwardX, double wallOutwardZ) {
-        if (!sliding) return false;
-        double rad = Math.toRadians(lookYaw);
-        double facing = Math.sin(rad) * wallOutwardX - Math.cos(rad) * wallOutwardZ;
-        return isForwardWallJump(strafe, fwd, facing);
-    }
-
-    private static boolean isForwardWallJump(float strafe, float fwd, double facing) {
-        return fwd > 0.0f && Math.abs(strafe) < 1.0e-4f && facing >= WALL_JUMP_FORWARD_MIN_FACING;
+        if (Math.abs(scale - 1.0) < 1.0e-6) return WALL_JUMP_INITIAL_VY;
+        return solveInitialVyForHeight(WALL_JUMP_TARGET_HEIGHT * scale, TACTICAL_EXTRA_GRAVITY);
     }
 
     /** [AT-01] / [AT-02] 依牆頂上方淨空判斷四段式最終姿態。 */
@@ -401,7 +371,7 @@ public final class WallMovementMath {
         if (dotOut >= WALL_JUMP_SKIM_MAX_DOT) {
             return new HorizontalDir(dx * WALL_JUMP_HORIZ_SPEED, dz * WALL_JUMP_HORIZ_SPEED);
         }
-        if (isForwardWallJump(strafe, fwd, -dotOut)) {
+        if (fwd > 0.0f && Math.abs(strafe) < 1.0e-4f && -dotOut >= WALL_JUMP_FORWARD_MIN_FACING) {
             double speed = WALL_JUMP_HORIZ_SPEED * wallContactSpeedScale(-dotOut);
             return new HorizontalDir(dx * speed, dz * speed);
         }

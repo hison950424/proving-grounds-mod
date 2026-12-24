@@ -131,42 +131,6 @@ class WallMovementMathTest {
     }
 
     @Test
-    void upwardSlideJumpRisesTwoBlocksHigherAndDecaysTheSameWay() {
-        double[] expected = { 3.0, 2.25, 1.65 };
-        for (int i = 0; i < expected.length; i++) {
-            double scale = WallMovementMath.resolveDecayedWallJumpScale(i, 0.0, 1.0, 0.0, 1.0);
-            double up = WallMovementMath.simulatePeakHeight(
-                WallMovementMath.wallJumpInitialVyForScale(scale, true), WallMovementMath.TACTICAL_EXTRA_GRAVITY);
-            double other = WallMovementMath.simulatePeakHeight(
-                WallMovementMath.wallJumpInitialVyForScale(scale, false), WallMovementMath.TACTICAL_EXTRA_GRAVITY);
-            assertEquals(expected[i], up, 0.02);
-            assertEquals(WallMovementMath.WALL_JUMP_TARGET_HEIGHT * scale, other, 0.02, "其他方向高度不變");
-        }
-        assertEquals(0.0, WallMovementMath.wallJumpInitialVyForScale(0.0, true), 1e-9);
-    }
-
-    @Test
-    void onlyForwardJumpWhileSlidingCountsAsUpward() {
-        // 外法線 +Z（牆在北側）；yaw 180 = 正面朝牆
-        assertTrue(WallMovementMath.isUpwardSlideJump(true, 180.0f, 0.0f, 1.0f, 0.0, 1.0));
-        assertTrue(WallMovementMath.isUpwardSlideJump(true, 135.0f, 0.0f, 1.0f, 0.0, 1.0));
-        assertFalse(WallMovementMath.isUpwardSlideJump(false, 180.0f, 0.0f, 1.0f, 0.0, 1.0), "窺探中蹬牆跳不加高");
-        assertFalse(WallMovementMath.isUpwardSlideJump(true, 180.0f, 0.0f, -1.0f, 0.0, 1.0), "往後");
-        assertFalse(WallMovementMath.isUpwardSlideJump(true, 180.0f, 1.0f, 0.0f, 0.0, 1.0), "往側邊");
-        assertFalse(WallMovementMath.isUpwardSlideJump(true, 180.0f, 1.0f, 1.0f, 0.0, 1.0), "斜向");
-        assertFalse(WallMovementMath.isUpwardSlideJump(true, 110.0f, 0.0f, 1.0f, 0.0, 1.0), "視角偏離牆面");
-    }
-
-    @Test
-    void ledgeStaysReachableAtTheTopOfAnUpwardJump() {
-        double node = WallMovementMath.wallNodeYAfterJump(2.0, 1.0, true);
-        double ref = WallMovementMath.climbReferenceY(0.0, node, 5.0);
-        assertTrue(WallMovementMath.isWithinClimbReach(6.8, ref), "跳到最高點時腳上方 1.8 格的牆緣要抓得到");
-        assertFalse(WallMovementMath.isWithinClimbReach(7.5, ref));
-        assertEquals(2.0, WallMovementMath.wallNodeYAfterJump(2.0, 1.0, false), 1e-9);
-    }
-
-    @Test
     void diveTrajectoriesCalibrateToFourPointFiveBlocksAtOnePointFiveGravity() {
         double airTicks = WallMovementMath.simulateFlatAirTicks(
             WallMovementMath.DIVE_REFERENCE_TAKEOFF_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
@@ -429,15 +393,20 @@ class WallMovementMathTest {
         for (int t = 0; t < WallMovementMath.AIR_JUMP_BUFFER_TICKS; t++) assertTrue(press.step(false, false));
         assertFalse(press.step(false, false));
 
-        // 同一牆面連續蹬牆跳線性衰減 1.0 -> 0.75 -> 0.55，第 4 次上限封鎖 (0.0)
-        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(0, 0, 1, 0, 1), 1e-6);
-        assertEquals(0.75, WallMovementMath.resolveDecayedWallJumpScale(1, 0, 1, 0, 1), 1e-6);
-        assertEquals(0.55, WallMovementMath.resolveDecayedWallJumpScale(2, 0, 1, 0, 1), 1e-6);
-        assertEquals(0.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 0, 1), 1e-6);
+        // 同一牆面連續蹬牆跳每次少一成，抬升高度等於係數（格），第 6 次上限封鎖 (0.0)
+        double[] rises = { 1.0, 0.9, 0.8, 0.7, 0.6 };
+        assertEquals(rises.length, WallMovementMath.WALL_JUMP_MAX_CHAIN);
+        for (int i = 0; i < rises.length; i++) {
+            double scale = WallMovementMath.resolveDecayedWallJumpScale(i, 0, 1, 0, 1);
+            assertEquals(rises[i], scale, 1e-6);
+            assertEquals(rises[i], WallMovementMath.simulatePeakHeight(
+                WallMovementMath.wallJumpInitialVyForScale(scale), WallMovementMath.TACTICAL_EXTRA_GRAVITY), 0.02);
+        }
+        assertEquals(0.0, WallMovementMath.resolveDecayedWallJumpScale(5, 0, 1, 0, 1), 1e-6);
 
         // 切換至法線夾角 > 60° 的不同牆面（例如 90° 轉角牆或 180° 對向牆）立即重置衰減為 1.0
-        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 1, 0), 1e-6);
-        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(3, 0, 1, 0, -1), 1e-6);
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(5, 0, 1, 1, 0), 1e-6);
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(5, 0, 1, 0, -1), 1e-6);
 
         // 2+ 格高牆於大廳與大逃殺一律先進入分階段窺探 (PEEK_EYE_ABOVE = 0.40m)，<= 1.55m 維持流暢直接起跳跨翻
         assertTrue(WallMovementMath.shouldStagePeekFirst(true, 2.0));
