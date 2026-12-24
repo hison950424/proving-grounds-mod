@@ -283,7 +283,8 @@ final class AiSupport {
                 best = i;
             }
         }
-        if (best < 0) return false;
+        // 打完也跑不進圈就別站著讀條，直接跑
+        if (best < 0 || !AiZoneRun.healSaves(self.getHealth(), self.getMaxHealth(), dps, need, medicines(-1))) return false;
         forcedMedicine = best;
         healing = true;
         healStart = brain.now;
@@ -293,6 +294,33 @@ final class AiSupport {
         cover = null;
         brain.nav.stop();
         return true;
+    }
+
+    /** 身上的醫療品（每個一筆）；skip = 這一格少算一個（正在用的那個）。 */
+    private List<AiZoneRun.Med> medicines(int skip) {
+        List<AiZoneRun.Med> out = new ArrayList<>();
+        Inventory inv = self.getInventory();
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+            int count = s.getCount() - (i == skip ? 1 : 0);
+            for (int n = 0; n < count; n++) out.add(new AiZoneRun.Med(Math.max(20, LrMedical.useTicks(s)) / 20.0, AiItems.healAmount(s)));
+        }
+        return out;
+    }
+
+    /** 圈外打藥中：把手上這個讀完再跑，進不進得了圈（runSeconds = 跑進圈要幾秒）。 */
+    boolean finishingSaves(double dps, double runSeconds) {
+        if (!healing) return false;
+        boolean started = useTicks >= 0; // 開始讀條後藥已經換到補品格
+        int slot = started ? HotbarRules.HEAL : forcedMedicine;
+        if (slot < 0) return false;
+        ItemStack s = self.getInventory().getItem(slot);
+        if (!AiItems.isMedical(s)) return false;
+        double left = (started ? useTotal - useTicks : Math.max(20, LrMedical.useTicks(s)) + Math.max(0, notBefore - brain.now)) / 20.0;
+        double hp = self.getHealth() - Math.max(0, left) * dps;
+        return hp > 0 && AiZoneRun.healSaves(Math.min(self.getMaxHealth(), hp + AiItems.healAmount(s)), self.getMaxHealth(), dps, runSeconds,
+            medicines(slot));
     }
 
     boolean isHealing() { return healing; }

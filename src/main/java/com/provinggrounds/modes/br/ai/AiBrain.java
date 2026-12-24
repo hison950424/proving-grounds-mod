@@ -67,7 +67,6 @@ final class AiBrain {
     private Vec3 dogPos = Vec3.ZERO, escapeDir = Vec3.ZERO;
     private long dogTick, dogSeen, escapeUntil, lastReset = -1000;
     private int resets;
-    private long nextLandingCheck;
     private double lastRemaining;
     // 翻上屋頂後往內踩實
     private Vec3 settleDir = Vec3.ZERO, settleFrom = Vec3.ZERO;
@@ -257,6 +256,7 @@ final class AiBrain {
         micro.apply(target);
         peek.frame();
         movement.tickFrame(target);
+        AiAmmoManager.guaranteeFloor(this);
         bag.tick();
         watchdog();
         sectorWatch();
@@ -324,7 +324,7 @@ final class AiBrain {
     /** 自己小隊被偵測器掃到，提高警覺到這個時間（手上保持拿槍）。 */
     long exposedUntil;
     /** 5 格內有敵人動靜：這段時間不開箱、不整理背包、不開始非緊急讀條。 */
-    private long closeThreatUntil, lastCloseSound;
+    private long closeThreatUntil, lastCloseSound, lastLootAlert;
 
     boolean closeThreat() { return now < closeThreatUntil; }
 
@@ -354,6 +354,24 @@ final class AiBrain {
         return fresh;
     }
 
+    /**
+     * 搜刮時每 5 tick 聽一次 24 格內的敵方腳步聲與槍聲：一有動靜就蓋上箱子、2 秒內不再搜，改由聽聲預瞄與交戰接手。
+     * 手上還沒有能打的槍時繼續搜（不然只會空手發呆）。
+     */
+    private boolean checkLootAlert() {
+        if (now % 5 != 0 || (loot.target() == null && loot.groundTarget() == null) || combat.bestGunSlot(12) < 0) return false;
+        for (AiHearing.Heard h : hearing.recent()) {
+            if (h.tick() <= lastLootAlert || now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 24 * 24) continue;
+            AISoundEventBus.Kind k = h.kind();
+            if (k != AISoundEventBus.Kind.WALK && k != AISoundEventBus.Kind.SPRINT && k != AISoundEventBus.Kind.GUNFIRE) continue;
+            lastLootAlert = now + 100; // 遠處一直有聲音時，至少讓它搜 3 秒再重新警戒
+            loot.interrupt();
+            closeThreatUntil = Math.max(closeThreatUntil, now + 40);
+            return true;
+        }
+        return false;
+    }
+
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
@@ -366,7 +384,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency() | checkCloseThreat() | surprised;
+        boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | surprised;
         if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
         if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
         if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
@@ -388,6 +406,17 @@ final class AiBrain {
             interrupt = true;
         }
         threat.update(target);
+        if (zoneRunFirst()) {
+            support.interruptHealing();
+            if (board.altar != null) {
+                if (br.isReadingAltar(self.getUUID())) br.interruptProgress(self);
+                board.altar = null;
+            }
+            if (run(urgentZoneRun)) {
+                choose(urgentZoneRun);
+                return;
+            }
+        }
         boolean pending = combat.throwing() || br.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
@@ -412,6 +441,15 @@ final class AiBrain {
             }
         }
         tactic = null;
+    }
+
+    private final BooleanSupplier urgentZoneRun = this::doZoneRun;
+
+    /** 要不要放下所有事先跑圈：撐不到安全區，而且不是正在脫困、炸牆、丟東西，手上的藥讀完也救不回來。 */
+    private boolean zoneRunFirst() {
+        if (status.blind || status.hazard || now < settleUntil || now < escapeUntil || detour != null
+            || combat.throwing() || breach.retreating() || !zoneRunUrgent()) return false;
+        return !support.isHealing() || !support.finishingSaves(br.zoneDamagePerSecond(), zoneRunSeconds());
     }
 
     private void choose(BooleanSupplier option) {
@@ -481,6 +519,23 @@ final class AiBrain {
         focus = null;
         combatFocus = false;
         TaczBot.aim(self, false);
+    }
+
+    /** 跑進安全區（圈正在收時是下一圈）要幾秒。 */
+    private double zoneRunSeconds() {
+        return AiZoneRun.seconds(outsideZone() ? circle.distanceOutside(self.getX(), self.getZ())
+            : Math.hypot(self.getX() - circle.nextX(), self.getZ() - circle.nextZ()) - circle.nextRadius());
+    }
+
+    /** 人在圈外（或圈正在收、趕到下一圈再加打藥就來不及），照目前血量撐不到安全區。 */
+    private boolean zoneRunUrgent() {
+        if (circle == null || !circle.started()) return false;
+        if (!outsideZone()) {
+            final double healSeconds = 4; // 估計一個醫療品的讀條秒數
+            if (!circle.isShrinking() || circle.nextRadius() < 0 || !shouldMoveIn(circle)
+                || zoneRunSeconds() + healSeconds <= circle.secondsLeft()) return false;
+        }
+        return AiZoneRun.urgent(self.getHealth(), br.zoneDamagePerSecond(), zoneRunSeconds());
     }
 
     private boolean outsideZone() {
@@ -559,6 +614,18 @@ final class AiBrain {
 
     /** 看門狗觸發後的強制脫離：朝一個方向衝跳。 */
     private boolean doWatchdogEscape() {
+        if (detour != null) { // 繞行中：走到、超時、走不到或遇敵就結束
+            if (now >= detourUntil || nav.failed() || (target != null && target.visible)) {
+                detour = null;
+            } else {
+                zoneMove = true; // 不套用圈外與進展過濾
+                if (!walkTo(detour, 1.2)) {
+                    state = "繞路脫困";
+                    return true;
+                }
+                detour = null;
+            }
+        }
         if (now >= escapeUntil) return false;
         state = "強制脫困";
         move = escapeDir;
@@ -594,7 +661,7 @@ final class AiBrain {
     }
 
     private boolean doZoneRun() {
-        if (!outsideZone() || (target != null && target.visible)) return false;
+        if (!zoneRunUrgent() && (!outsideZone() || (target != null && target.visible))) return false;
         loot.interrupt();
         nav.priority = 2;
         support.zoneSpecials();
@@ -1186,6 +1253,50 @@ final class AiBrain {
 
     // ── 進度看門狗 ───────────────────────────────────────────────────────────
 
+    // 同一點反覆脫困：次數、起點、繞行中繼點
+    private int stuckStreak;
+    private Vec3 streakPos = Vec3.ZERO;
+    @Nullable private Vec3 detour;
+    private long detourUntil;
+    /** 連續脫困幾次、淨移動不到幾格就改繞路；目標與那一帶封多久。 */
+    private static final int STREAK_LIMIT = 2, DETOUR_TICKS = 200;
+    private static final double STREAK_RADIUS = 3;
+
+    /** 在同一點連續卡住：把目前目標與朝它走的那一帶封 10 秒，改走側向 60～120 度的中繼點。回傳有沒有改成繞路。 */
+    private boolean tryDetour(Vec3 here, @Nullable Vec3 to) {
+        if (stuckStreak == 0 || Math.hypot(here.x - streakPos.x, here.z - streakPos.z) >= STREAK_RADIUS) {
+            stuckStreak = 0;
+            streakPos = here;
+        }
+        if (++stuckStreak < STREAK_LIMIT || (target != null && target.visible)) return false;
+        if (to == null) to = circle != null ? new Vec3(circle.nextX(), here.y, circle.nextZ()) : here.add(1, 0, 0);
+        Vec3 toward = to.subtract(here).multiply(1, 0, 1);
+        toward = toward.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : toward.normalize();
+        board.ban(BlockPos.containing(to), now, DETOUR_TICKS);
+        nav.avoid(here.add(toward.scale(4)), now + DETOUR_TICKS);
+        int first = self.getRandom().nextBoolean() ? 1 : -1;
+        Vec3 unsure = null;
+        for (int degrees : new int[] { 90, 60, 120 }) {
+            for (int side : new int[] { first, -first }) {
+                Vec3 q = here.add(toward.yRot((float) Math.toRadians(side * degrees)).scale(9));
+                BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, here.y, q.z);
+                if (p == null || Math.abs(p.getY() - here.y) > 4 || board.banned(p, now)
+                    || (!outsideZone() && !zoneAllows(Vec3.atBottomCenterOf(p)))) continue;
+                int reach = nav.checkReach(Vec3.atBottomCenterOf(p), now);
+                if (reach > 0) return startDetour(Vec3.atBottomCenterOf(p));
+                if (reach == 0 && unsure == null) unsure = Vec3.atBottomCenterOf(p); // 這 tick 尋路額度用完：先記著
+            }
+        }
+        return unsure != null && startDetour(unsure);
+    }
+
+    private boolean startDetour(Vec3 to) {
+        detour = to;
+        detourUntil = now + DETOUR_TICKS;
+        stuckStreak = 0;
+        return true;
+    }
+
     /** 這 tick 是定點架槍、打藥、扶人之類該站著的事，看門狗不計時。 */
     void holdStill() { stationary = true; }
 
@@ -1209,6 +1320,7 @@ final class AiBrain {
         AiMatchStatsTracker.stuck();
         dogPos = p;
         dogTick = now;
+        Vec3 blockedGoal = nav.goal();
         loot.abandon();
         highGround.abandon();
         wander = null;
@@ -1220,7 +1332,12 @@ final class AiBrain {
         crouching = false;
         self.setShiftKeyDown(false);
         if (ProneManager.isProne(self.getUUID())) ProneManager.toggle(self);
+        if (tryDetour(p, blockedGoal)) return;
         if (breach.force(circle)) return;
+        if (nav.enclosed(now)) { // 室內不朝安全區直線硬推（只會貼牆磨）：改找出口
+            nav.requestExit(now);
+            return;
+        }
         Vec3 to = circle != null ? new Vec3(circle.nextX() - p.x, 0, circle.nextZ() - p.z) : new Vec3(1, 0, 0);
         to = to.lengthSqr() < 1 ? new Vec3(1, 0, 0) : to.normalize();
         if (again) to = to.yRot((float) (self.getRandom().nextDouble() * Math.PI * 2)); // 上次沒用：換方向
@@ -1438,8 +1555,15 @@ final class AiBrain {
                 return refuseMove();
             }
         }
+        // 跑圈、撤退或長途轉點而人在室內：直接找路到不了時先找出口
+        double flat = Math.hypot(goal.x - self.getX(), goal.z - self.getZ());
+        boolean pressure = zoneMove || outsideZone();
+        boolean transfer = target == null || !target.visible || arbitrator.retreating();
+        nav.leaveBuilding = !BattleRoyaleMode.get().isDowned(self.getUUID())
+            && ((pressure && flat > 12) || (transfer && flat > AiConfig.indoorExitRadius()));
         boolean arrived = nav.moveTo(goal, near, anyHeight, now);
-        if (watch) {
+        nav.leaveBuilding = false;
+        if (watch && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算沒進展
             if (arrived) {
                 progress.arrived(spot);
             } else if (!status.stunned && nav.breaking == null && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
@@ -1616,6 +1740,37 @@ final class AiBrain {
         sectorActive = true;
     }
 
+    private Vec3 stillAt = Vec3.ZERO;
+    private long stillSince = -1, nextUnstick;
+
+    /** 想走卻連續 10 tick 位移不到 0.15 格（卡門框、樓梯邊、半磚角）：往旁邊挪 0.35 格再小跳一下，1 秒最多一次。 */
+    private void microUnstick() {
+        if (move.lengthSqr() < 0.04 || stationary || precisionStep || status.stunned || self.isUsingItem() || support.isHealing()
+            || loot.opening() || self.isPassenger() || self.getPose() == Pose.SWIMMING || nav.forceYaw != null || overridesMovement()
+            || com.provinggrounds.special.ActionLock.rooted(self) || com.provinggrounds.special.ActionLock.sleepy(self)) {
+            stillSince = -1;
+            return;
+        }
+        if (stillSince < 0 || Math.hypot(self.getX() - stillAt.x, self.getZ() - stillAt.z) >= 0.15) {
+            stillSince = now;
+            stillAt = self.position();
+            return;
+        }
+        if (now - stillSince < 10 || now < nextUnstick || !self.onGround()) return;
+        nextUnstick = now + 20;
+        stillSince = -1;
+        Vec3 side = new Vec3(-move.z, 0, move.x).normalize().scale(self.getRandom().nextBoolean() ? 0.35 : -0.35);
+        if (!nudgeable(side)) side = side.scale(-1);
+        if (nudgeable(side)) self.move(MoverType.SELF, side);
+        if (!nav.stairFooting()) jump = true; // 樓梯上不跳（會從側邊滑下去）；門口與低天花板由下面的規則擋掉
+    }
+
+    /** 往旁邊挪過去不會撞牆，也不會踩空。 */
+    private boolean nudgeable(Vec3 side) {
+        var box = self.getBoundingBox().move(side);
+        return self.serverLevel().noCollision(self, box) && !self.serverLevel().noCollision(self, box.move(0, -0.6, 0));
+    }
+
     private void apply() {
         if (nav.breaking != null) breakGlass(nav.breaking);
         if (nav.forceYaw != null) { // 翻爬要正對牆壁
@@ -1679,6 +1834,7 @@ final class AiBrain {
             crouching = false;
             sprint = true;
         }
+        microUnstick();
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
             || (peek.wantsCrouch() && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
@@ -1774,42 +1930,41 @@ final class AiBrain {
 
     // ── 登機與跳傘 ───────────────────────────────────────────────────────────
 
-    private Vec3 landing(BattleRoyaleMode br) {
+    /** 空中的目標落點；還沒選好（被航線尾端送下來）就由指揮官在附近挑一個。 */
+    private Vec3 landing() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (squad.landing != null) return squad.landing;
         if (squad.follower(self.getUUID())) return self.position(); // 落點由指揮官決定
-        Vec3 picked = AiLanding.pick(self);
+        Vec3 picked = AiLanding.pickAirborne(self);
         if (picked == null) return self.position();
         squad.landing = picked;
         return picked;
     }
 
-    /** 飛機上：原定落點上空出現兩隊以上的降落傘：換一個（隊上第一位負責看）。 */
-    private void avoidCrowd(Vec3 target) {
-        if (now < nextLandingCheck || TeamBlackboard.of(self.getUUID()).follower(self.getUUID())) return;
-        nextLandingCheck = now + 20;
-        if (AiLanding.enemyTeams(self, target) < 2) return;
-        Vec3 other = AiLanding.pick(self);
-        if (other != null && AiLanding.enemyTeams(self, other) < 2) TeamBlackboard.of(self.getUUID()).landing = other;
-    }
-
     private void tickPlane(BattleRoyaleMode br) {
-        Vec3 target = landing(br);
-        if (TeamBlackboard.of(self.getUUID()).landing == null) return; // 等指揮官選落點
-        avoidCrowd(target);
-        Vec3 from = br.planePosition(), dir = br.planeDirection();
-        double along = (target.x - from.x) * dir.x + (target.z - from.z) * dir.z;
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         double remaining = br.planeRemaining();
         double speed = lastRemaining > remaining ? lastRemaining - remaining : 1.5; // 飛機每 tick 前進幾格
         lastRemaining = remaining;
-        // 依全航線時間表跳機（各隊分散在航線 10%～88%）
-        double progress = 1 - remaining / Math.max(1, br.planeLength());
-        if (progress < DropSchedule.progress(TeamManager.get().teamKey(self.getUUID()))) {
-            jumpAt = -1;
+        if (squad.landing == null) { // 飛到本隊的時段（各隊平均分散在航線上）才由指揮官選落點
+            double progress = 1 - remaining / Math.max(1, br.planeLength());
+            if (!squad.follower(self.getUUID()) && now >= squad.nextLandingPick
+                && (progress >= DropSchedule.progress(TeamManager.get().teamKey(self.getUUID())) - 0.04 || remaining < 200)) {
+                squad.nextLandingPick = now + 10;
+                squad.landing = AiLanding.pickFromPlane(self);
+            }
             return;
         }
-        if (jumpAt < 0) jumpAt = now + self.getRandom().nextInt(8); // 隊友前後幾乎同時跳
+        if (squad.dropTick < 0) {
+            Vec3 from = br.planePosition(), dir = br.planeDirection();
+            double along = (squad.landing.x - from.x) * dir.x + (squad.landing.z - from.z) * dir.z;
+            // 飛到航線上離落點最近的位置才跳，各隊之間錯開；快到尾端就不再等
+            if (remaining > 60 && (along > speed * 1.5
+                || !GlobalSquadDropRegistry.mayJump(now, DropSchedule.spacing(AiConfig.dropSpacing())))) return;
+            squad.dropTick = now;
+            GlobalSquadDropRegistry.jumped(now);
+        }
+        if (jumpAt < 0) jumpAt = Math.max(now, squad.dropTick + self.getRandom().nextInt(8)); // 隊友前後幾乎同時跳
         if (now >= jumpAt) br.onSkydiveKey(self);
     }
 
@@ -1819,10 +1974,7 @@ final class AiBrain {
             aim = self.position();
         } else {
             List<AiPlayer> mates = TeamBlackboard.mates(self);
-            if ((now + self.getId()) % 5 == 0 && !mates.isEmpty()) { // 空中每 5 tick 重看落點
-                if (!TeamBlackboard.of(self.getUUID()).follower(self.getUUID())) AiLanding.redirect(self, now);
-            }
-            aim = landing(br);
+            aim = landing();
             Vec3 mine = self.getY() - aim.y < 90 ? AiLanding.memberSpot(self) : null; // 低空：各降各的屋頂
             if (mine != null) {
                 aim = mine;
@@ -1834,9 +1986,13 @@ final class AiBrain {
         double dx = aim.x - self.getX(), dz = aim.z - self.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
         boolean chute = br.isChuteOpen(self.getUUID());
-        double speed = Math.min(chute ? 0.45 : 1.1, h / 6);
-        double vy = chute ? -0.32 : (h < 25 ? -1.0 : -0.45);
-        double above = self.getY() - aim.y;
+        double above = self.getY() - aim.y, dive = AiConfig.dropDiveDistance();
+        boolean diving = !hasLanded && h <= dive;
+        // 到落點上方：收傘快速下降（跟玩家按空白鍵一樣，跳傘中不吃摔落傷害）
+        if (diving && chute && above > 6) br.onSkydiveKey(self);
+        // 遠處全速滑翔，接近才減速對準
+        double speed = h > dive ? (chute ? 0.45 : 1.1) : Math.min(chute ? 0.45 : 1.1, h / 6);
+        double vy = chute ? -0.32 : diving ? -1.2 : hasLanded && h < 25 ? -1.0 : -0.45;
         if (!hasLanded && h > 3 && above < h * 0.7) vy = Math.max(vy, -0.14); // 高度不夠：放平滑過去，別落在牆外
         float yaw = self.getYRot();
         if (h > 0.3) yaw = Mth.approachDegrees(yaw, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f, 15);

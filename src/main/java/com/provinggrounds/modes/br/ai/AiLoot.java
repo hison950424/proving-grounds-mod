@@ -37,8 +37,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,6 +50,7 @@ import java.util.UUID;
  *       不會超額也不會憑空生出東西。
  *   開箱規則跟真人一樣：眼睛到箱子中心 4.5 格內、中間沒有方塊擋住、準心實際對準箱子。
  *   小隊分工：自己用不到、隊友需要的東西，背得下就代拿、走到隊友附近丟給他；背不下就把箱子位置告訴那位隊友。
+ *   防卡死：同一箱連開 2 次都沒拿到東西就 30 秒不碰；別的 AI 正開著的箱子先跳過；原地發呆 2 秒就換一棟。
  */
 final class AiLoot {
 
@@ -64,6 +67,12 @@ final class AiLoot {
     private final AiPlayer self;
     private final Set<BlockPos> visited = new HashSet<>();
     private final Set<UUID> ignored = new HashSet<>();
+    /** 暫時不碰的箱子 → 解除的 tick。 */
+    private final Map<BlockPos, Long> ignoredCrates = new HashMap<>();
+    /** 這個箱子連續開了幾次都沒拿到東西。 */
+    private final Map<BlockPos, Integer> failedOpens = new HashMap<>();
+    private static final int IGNORE_TICKS = 600, BUSY_TICKS = 100, MAX_FAILED_OPENS = 2;
+    private static final CrateLocks LOCKS = new CrateLocks();
     private final List<Parcel> parcels = new ArrayList<>();
     /** 隊友丟給我、等我去撿的掉落物。 */
     private final List<ItemEntity> gifts = new ArrayList<>();
@@ -88,6 +97,53 @@ final class AiLoot {
             open.stopOpen(self);
             open = null;
         }
+        if (target != null) LOCKS.release(target, self.getUUID());
+    }
+
+    /** 是否正在翻箱子。 */
+    boolean opening() { return open != null; }
+
+    /** 開箱佔用表：一個箱子同時只給一位 AI 開。持有者 5 秒沒續約就失效；換一局清空。 */
+    static final class CrateLocks {
+        private record Hold(UUID owner, long since) {}
+
+        private final Map<BlockPos, Hold> holds = new HashMap<>();
+        private long game = -1;
+
+        void sync(long gameId) {
+            if (gameId != game) holds.clear();
+            game = gameId;
+        }
+
+        /** 取得或續約；別人正開著回傳 false。 */
+        boolean acquire(BlockPos pos, UUID who, long now) {
+            Hold h = holds.get(pos);
+            if (h != null && !h.owner().equals(who) && now - h.since() < BUSY_TICKS) return false;
+            holds.put(pos.immutable(), new Hold(who, now));
+            return true;
+        }
+
+        void release(BlockPos pos, UUID who) {
+            Hold h = holds.get(pos);
+            if (h != null && h.owner().equals(who)) holds.remove(pos);
+        }
+    }
+
+    private boolean isIgnored(BlockPos p) {
+        Long until = ignoredCrates.get(p);
+        if (until == null) return false;
+        if (brain.now < until) return true;
+        ignoredCrates.remove(p);
+        return false;
+    }
+
+    /** 暫時放棄這個箱子，ticks 之後還能回來（不算搜過）。 */
+    private void leave(BlockPos pos, int ticks) {
+        ignoredCrates.put(pos.immutable(), brain.now + ticks);
+        interrupt();
+        TeamBlackboard.of(self.getUUID()).tips.remove(pos, self.getUUID());
+        target = null;
+        brain.nav.stop();
     }
 
     /** geared = 裝備齊全：只順手撿好東西、搜空投與隊友通報的箱子，不再逐箱翻找。 */
@@ -111,9 +167,35 @@ final class AiLoot {
                     brain.nav.stop();
                 }
             }
-            if (target == null) return walkToDeliver() || (!geared && explore());
+            if (target == null) {
+                if (walkToDeliver()) return true;
+                if (geared) return false;
+                watchIdle();
+                return explore();
+            }
         }
         return tickBox(target);
+    }
+
+    private Vec3 idlePos = Vec3.ZERO;
+    private long idleSince, idleSeen;
+
+    /** 找房子時原地站超過 2 秒（不含轉頭看房、打玻璃）：這棟 20 秒內不再選，換一棟。 */
+    private void watchIdle() {
+        boolean gap = brain.now - idleSeen > 5;
+        idleSeen = brain.now;
+        if (gap || brain.now < lookUntil || brain.nav.breakingGlass(brain.now) || self.isUsingItem()
+            || self.position().distanceToSqr(idlePos) > 1.0) {
+            idlePos = self.position();
+            idleSince = brain.now;
+            return;
+        }
+        if (brain.now - idleSince <= 40) return;
+        idleSince = brain.now;
+        if (house != null) brain.board.ban(BlockPos.containing(house.center()), brain.now);
+        house = null;
+        roomsLeft.clear();
+        brain.nav.stop();
     }
 
     /** 縮圈後落到圈外的舊目標：清掉並永久忽略。 */
@@ -189,6 +271,16 @@ final class AiLoot {
                 finish();
                 return true;
             }
+            LOCKS.sync(BattleRoyaleMode.get().currentGameId());
+            if (!LOCKS.acquire(pos, self.getUUID(), brain.now)) { // 別的 AI 正開著：先去別的
+                leave(pos, BUSY_TICKS);
+                return true;
+            }
+            if (failedOpens.merge(pos.immutable(), 1, Integer::sum) > MAX_FAILED_OPENS) { // 一直被打斷、什麼都沒拿到
+                failedOpens.remove(pos);
+                leave(pos, IGNORE_TICKS);
+                return true;
+            }
             box.startOpen(self);
             if (be instanceof CrateBlockEntity crate) crate.unpackLootTable(self);
             open = box;
@@ -198,7 +290,10 @@ final class AiLoot {
         }
         if (brain.now >= nextTake) {
             nextTake = brain.now + 3;
-            if (!takeOne(box)) {
+            if (takeOne(box)) {
+                failedOpens.remove(pos);
+                LOCKS.acquire(pos, self.getUUID(), brain.now); // 續約
+            } else {
                 shareLeftovers(box, pos);
                 finish();
             }
@@ -289,13 +384,19 @@ final class AiLoot {
         }
         if (house == null) {
             Circle circle = BattleRoyaleMode.get().circle();
-            double best = 150 * 150;
-            for (LootBuildings.Building b : LootBuildings.all()) {
-                double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
-                if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))
-                    || brain.board.banned(BlockPos.containing(b.entrance(self.serverLevel(), self.position())), brain.now)) continue;
-                best = d;
-                house = b;
+            // 先避開隊友正在巡的建築；一棟都沒有才放寬，不原地發呆
+            Set<Integer> taken = new HashSet<>();
+            for (AiPlayer mate : TeamBlackboard.mates(self)) if (mate != self) taken.add(mate.brainHouse());
+            for (int pass = 0; pass < 2 && house == null; pass++) {
+                double best = 150 * 150;
+                for (LootBuildings.Building b : LootBuildings.all()) {
+                    if (pass == 0 && taken.contains(b.id)) continue;
+                    double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
+                    if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))
+                        || brain.board.banned(BlockPos.containing(b.entrance(self.serverLevel(), self.position())), brain.now)) continue;
+                    best = d;
+                    house = b;
+                }
             }
             if (house == null) return false;
             houseUntil = brain.now + 1600;
@@ -332,6 +433,12 @@ final class AiLoot {
         double nextScore = Double.MAX_VALUE;
         for (Vec3 r : roomsLeft) {
             double d = r.distanceToSqr(self.position()) + Math.abs(r.y - self.getY()) * 60; // 同一層先看完
+            for (AiPlayer mate : TeamBlackboard.mates(self)) { // 同一棟裡不要擠到隊友身邊的房間
+                if (mate != self && mate.distanceToSqr(r) < 36) {
+                    d += 900;
+                    break;
+                }
+            }
             if (d < nextScore) {
                 nextScore = d;
                 next = r;
@@ -359,7 +466,7 @@ final class AiLoot {
 
     /** 不該去的地方：圈外、交戰熱區；雙人模式時離隊友太遠的。 */
     private boolean off(@Nullable Circle circle, BlockPos p) {
-        if (!brain.zoneAllows(Vec3.atCenterOf(p)) || brain.board.banned(p, brain.now) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
+        if (isIgnored(p) || !brain.zoneAllows(Vec3.atCenterOf(p)) || brain.board.banned(p, brain.now) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)) return true;
         return false;
     }
 
@@ -434,9 +541,12 @@ final class AiLoot {
     @Nullable
     BlockPos target() { return target; }
 
+    /** 正在巡的建築編號；沒有回傳 -1。 */
+    int houseId() { return house == null ? -1 : house.id; }
+
     /** 小隊指派我去搜這一個。搜過了回傳 false。 */
     boolean assign(BlockPos p) {
-        if (visited.contains(p) || !brain.zoneAllows(Vec3.atCenterOf(p)) || brain.board.banned(p, brain.now)) return false;
+        if (visited.contains(p) || isIgnored(p) || !brain.zoneAllows(Vec3.atCenterOf(p)) || brain.board.banned(p, brain.now)) return false;
         if (!p.equals(target)) {
             interrupt();
             ground = null;
@@ -711,10 +821,7 @@ final class AiLoot {
             }
             return true;
         }
-        for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
-            ItemStack gun = p.getInventory().getItem(g);
-            if (TaczBot.isAmmoFor(gun, s)) return hasRoom(p, s); // 合用的子彈不設上限
-        }
+        if (s.is(GunCompat.AMMO)) return AiAmmoManager.accepts(p, s) && hasRoom(p, s);
         if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
         if (AiItems.isBattery(s)) return AiItems.countBatteries(p) < AiBag.MAX_BATTERIES && hasRoom(p, s);
         return switch (HotbarRules.kind(s)) {
@@ -823,12 +930,8 @@ final class AiLoot {
     }
 
     private boolean takeAmmo(Container crate, int slot, ItemStack s) {
-        for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
-            ItemStack gun = self.getInventory().getItem(g);
-            if (!TaczBot.isAmmoFor(gun, s)) continue;
-            return insert(crate, slot, s.getCount());
-        }
-        return false;
+        int room = AiAmmoManager.remaining(self, s); // 只拿到上限為止，多的留在箱內
+        return room > 0 && insert(crate, slot, room);
     }
 
     private boolean takeOther(Container crate, int slot, ItemStack s) {

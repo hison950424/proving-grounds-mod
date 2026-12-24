@@ -41,7 +41,10 @@ public class PGConfig {
         brAiBaitRange, brAiDisciplineRadius, brAiDisciplineRange;
     public final ForgeConfigSpec.IntValue brAiDisciplineStage;
     public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
-    public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
+    public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius;
+    // AI 跳傘與室內找出口
+    public final ForgeConfigSpec.DoubleValue brAiDropExclusive, brAiDropLateralMin, brAiDropLateralMax, brAiDropMaxDistance, brAiDropDive;
+    public final ForgeConfigSpec.IntValue brAiDropSpacing, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
     public final ForgeConfigSpec.BooleanValue brAiPlaybook;
     public final ForgeConfigSpec.DoubleValue brAiZoneSingle, brAiZoneWindow, brAiZoneHealth, brAiRetreatHealth, brAiPressHealth,
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
@@ -476,8 +479,16 @@ public class PGConfig {
         brAiViewAlertCore = builder.comment("交戰或遭冷槍時的主視錐全角（度）").defineInRange("view_alert_core_degrees", 100.0, 30.0, 180.0);
         brAiSilencedRange = builder.comment("裝消音器的槍聲 AI 聽得到的距離（格）").defineInRange("silenced_hearing_range", 20.0, 4.0, 64.0);
         brAiWhizRadius = builder.comment("子彈從 AI 身邊幾格內掠過會讓它警覺").defineInRange("bullet_whiz_radius", 2.5, 0.5, 8.0);
-        brAiDropRadius = builder.comment("AI 小隊跳傘落點互斥半徑（格）；地圖寬度的 18% 比這個大時用 18%")
-            .defineInRange("drop_exclusion_radius_v2", 240.0, 48.0, 600.0);
+        brAiDropExclusive = builder.comment("AI 跳傘：別隊已登記的落點幾格內不能再選").defineInRange("drop_exclusive_distance", 160.0, 48.0, 400.0);
+        brAiDropLateralMin = builder.comment("AI 跳傘：優先挑航線兩側橫向至少幾格的房區").defineInRange("drop_lateral_min", 60.0, 0.0, 180.0);
+        brAiDropLateralMax = builder.comment("AI 跳傘：優先挑航線兩側橫向最多幾格的房區").defineInRange("drop_lateral_max", 140.0, 20.0, 300.0);
+        brAiDropMaxDistance = builder.comment("AI 跳傘：選點時落點離飛機最遠幾格").defineInRange("drop_max_distance", 180.0, 60.0, 400.0);
+        brAiDropDive = builder.comment("AI 跳傘：水平距離落點幾格內改成快速下降").defineInRange("drop_dive_distance", 25.0, 5.0, 80.0);
+        brAiDropSpacing = builder.comment("AI 跳傘：兩支小隊跳機至少隔幾 tick（隊伍太多時自動縮短）").defineInRange("drop_squad_spacing_ticks", 35, 0, 100);
+        brAiExitRadius = builder.comment("AI 室內找出口：搜尋半徑（格）").defineInRange("indoor_exit_radius", 28, 8, 48);
+        brAiExitUp = builder.comment("AI 室內找出口：出口最多比自己高幾格").defineInRange("indoor_exit_up", 14, 4, 32);
+        brAiExitNodes = builder.comment("AI 室內找出口：尋路節點上限").defineInRange("indoor_exit_max_nodes", 8000, 2000, 20000);
+        brAiDeadEndTicks = builder.comment("AI 室內找出口：貼牆磨不動的方向封鎖幾 tick").defineInRange("indoor_dead_end_ticks", 100, 20, 600);
         brAiPlaybook = builder.comment("AI 小隊使用進攻戰術（夾擊、破點、煙幕、假攻）").define("offense_playbook", true);
         brAiZoneSingle = builder.comment("AI 受擊區域鎖定：單次扣血門檻（實際血量，滿血 100）").defineInRange("zone_single_damage_hp", 25.0, 1.0, 100.0);
         brAiZoneWindow = builder.comment("AI 受擊區域鎖定：3 秒內累計扣血門檻").defineInRange("zone_window_damage_hp", 30.0, 1.0, 200.0);

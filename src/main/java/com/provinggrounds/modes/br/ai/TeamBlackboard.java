@@ -46,7 +46,6 @@ final class TeamBlackboard {
     // 空降
     /** 每位隊員在落點房區裡分配到的降落位置。 */
     final Map<UUID, Vec3> spots = new HashMap<>();
-    long nextRedirect;
     /** 比航線最近點早（正）或晚（負）幾 tick 跳機。 */
     final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-70, 71);
 
@@ -304,6 +303,8 @@ final class TeamBlackboard {
     long mateHitAt = -1000;
     @Nullable Vec3 mateHitFrom;
 
+    /** 本隊決定跳機的時間（-1 = 還沒到）；指揮官下次選落點的時間。 */
+    long dropTick = -1, nextLandingPick;
     /** 本隊的跳傘落點。 */
     @Nullable Vec3 landing;
     private final Map<UUID, Report> reports = new HashMap<>();

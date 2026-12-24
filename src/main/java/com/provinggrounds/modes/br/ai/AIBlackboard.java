@@ -84,6 +84,8 @@ final class AIBlackboard {
 
     void ban(BlockPos p, long now) { banned.put(p.immutable(), now + BAN_TICKS); }
 
+    void ban(BlockPos p, long now, int ticks) { banned.put(p.immutable(), now + ticks); }
+
     private final Map<java.util.UUID, Long> bannedItems = new HashMap<>();
 
     void ban(java.util.UUID entity, long now) { bannedItems.put(entity, now + BAN_TICKS); }

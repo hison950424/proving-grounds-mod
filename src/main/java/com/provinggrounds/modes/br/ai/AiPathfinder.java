@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.StairsShape;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -26,6 +27,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
 
 /**
  * 檔案: AiPathfinder.java
@@ -122,6 +125,56 @@ final class AiPathfinder {
         return finder.search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
     }
 
+    /** 出口搜尋結果：路線與中繼點。 */
+    record Exit(List<Step> steps, Vec3 pos) {}
+
+    /** 這一格頭上完全沒有遮蓋（玻璃屋頂也算有遮蓋，樹葉不算）。 */
+    static boolean openSky(ServerLevel level, BlockPos p) {
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getX(), p.getZ()) <= p.getY() + 1;
+    }
+
+    /**
+     * 找走出建築的路：從腳下照路程由近到遠展開，第一個走得到的露天位置就是出口；
+     * 都沒有就回傳走得到、比自己高至少 2 格的樓梯或門（往上一層走）。只考慮水平 radius 格內、高度 -2～+up、allowed 同意的位置。
+     */
+    @Nullable
+    static Exit findExit(ServerLevel level, Vec3 from, boolean breakGlass, boolean canProne, Map<BlockPos, Long> penalties,
+                         int maxNodes, int radius, int up, Predicate<Vec3> allowed, List<Vec3> dangers, double maxClimb) {
+        AiPathfinder finder = new AiPathfinder(level, breakGlass, canProne, penalties);
+        finder.dangers = dangers;
+        finder.maxClimb = maxClimb;
+        Node start = finder.startNode(from);
+        if (start == null) return null;
+        finder.nodes.put(start.pos, start);
+        finder.open.add(start);
+        Node end = null;
+        double upperValue = -Double.MAX_VALUE;
+        int expanded = 0;
+        while (!finder.open.isEmpty() && expanded < maxNodes) {
+            Node n = finder.open.poll();
+            if (n.closed) continue;
+            n.closed = true;
+            expanded++;
+            double dx = n.pos.getX() + 0.5 - from.x, dz = n.pos.getZ() + 0.5 - from.z;
+            if (dx * dx + dz * dz > (double) radius * radius) continue;
+            double rise = n.cell.floor() - start.cell.floor();
+            if (n != start && rise >= -2 && rise <= up && allowed.test(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5))) {
+                if (openSky(level, n.pos)) {
+                    end = n;
+                    break;
+                }
+                double value = rise * 10 - n.cost * 0.1;
+                if (rise >= 2 && value > upperValue && (n.cell.stair() || openable(level.getBlockState(n.pos)))) {
+                    upperValue = value;
+                    end = n;
+                }
+            }
+            finder.expand(n, null, true); // 沒有目標點：估計值一律 0
+        }
+        if (end == null) return null;
+        return new Exit(finder.steps(start, end), new Vec3(end.pos.getX() + 0.5, end.cell.floor(), end.pos.getZ() + 0.5));
+    }
+
     /** 這格是不是 AI 打得破的玻璃（玻璃、玻璃片，且這個位置允許破壞）。鐵欄杆一律當作打不破。 */
     static boolean breakable(ServerLevel level, BlockPos p) {
         BlockState s = level.getBlockState(p);
@@ -162,8 +215,14 @@ final class AiPathfinder {
             }
             expand(n, goal, anyHeight);
         }
+        boolean enclosed = !reached && open.isEmpty() && expanded < Math.min(maxNodes, ENCLOSED_CELLS);
+        return new Result(steps(start, best), reached, enclosed);
+    }
+
+    /** 把 start 到 end 的節點鏈整理成路線。 */
+    private List<Step> steps(Node start, Node end) {
         List<Node> chain = new ArrayList<>();
-        for (Node n = best; n != null && n != start; n = n.parent) chain.add(n);
+        for (Node n = end; n != null && n != start; n = n.parent) chain.add(n);
         Collections.reverse(chain);
         // 樓梯格、半磚類的上下坡
         boolean[] slope = new boolean[chain.size()];
@@ -183,11 +242,11 @@ final class AiPathfinder {
             }
             out.add(new Step(at, n.move, n.cell.posture(), n.cell.stair(), precise));
         }
-        boolean enclosed = !reached && open.isEmpty() && expanded < Math.min(maxNodes, ENCLOSED_CELLS);
-        return new Result(out, reached, enclosed);
+        return out;
     }
 
-    private static double heuristic(Node n, Vec3 goal, boolean anyHeight) {
+    private static double heuristic(Node n, @Nullable Vec3 goal, boolean anyHeight) {
+        if (goal == null) return 0;
         double dx = Math.abs(n.pos.getX() + 0.5 - goal.x), dz = Math.abs(n.pos.getZ() + 0.5 - goal.z);
         double flat = Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
         return (flat + (anyHeight ? 0 : Math.abs(n.cell.floor() - goal.y) * HEIGHT_WEIGHT)) * 1.05;
@@ -209,7 +268,7 @@ final class AiPathfinder {
         return null;
     }
 
-    private void expand(Node n, Vec3 goal, boolean anyHeight) {
+    private void expand(Node n, @Nullable Vec3 goal, boolean anyHeight) {
         boolean fromLow = n.cell.posture() != Posture.STAND;
         for (int[] d : DIRS) {
             boolean diagonal = d[0] != 0 && d[1] != 0;

@@ -404,6 +404,13 @@ public class BattleRoyaleMode {
         return p != null && p.alive && (isDroppingState(p.state) || tickCount <= p.fallImmuneUntil);
     }
 
+    /** AI 後期補彈：第 2 圈開始縮圈起到這局結束（對局結束時 circle 已清空，自然失效）。 */
+    public boolean aiAmmoFloorActive() {
+        if (phase != Phase.ACTIVE || circle == null) return false;
+        int done = circle.completedStages();
+        return done >= 2 || (done == 1 && circle.isShrinking());
+    }
+
     private boolean inPlay() {
         return phase == Phase.PLANE || phase == Phase.ACTIVE;
     }

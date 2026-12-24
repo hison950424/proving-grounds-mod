@@ -17,6 +17,7 @@ final class DropSchedule {
 
     private static final Map<String, Double> SLOTS = new HashMap<>();
     private static long gameId;
+    private static int maxSpacing = 100;
 
     private DropSchedule() {}
 
@@ -35,6 +36,9 @@ final class DropSchedule {
         return slot;
     }
 
+    /** 兩隊跳機的間隔上限：隊伍越多越短，否則後面的隊伍會擠到航線尾端才跳。 */
+    static int spacing(int wanted) { return Math.min(wanted, maxSpacing); }
+
     private static void build(BattleRoyaleMode br) {
         List<String> teams = new ArrayList<>();
         for (AiPlayer ai : AiManager.all()) {
@@ -51,6 +55,7 @@ final class DropSchedule {
         }
         double flightTicks = Math.max(100, br.planeLength() / Math.max(0.1, speed));
         int n = teams.size();
+        maxSpacing = (int) ((LAST - FIRST) * flightTicks / n * 0.7);
         double gap = Math.min(40.0 / flightTicks, (LAST - FIRST) / Math.max(1, n - 1));
         double previous = FIRST - gap;
         var random = java.util.concurrent.ThreadLocalRandom.current();
