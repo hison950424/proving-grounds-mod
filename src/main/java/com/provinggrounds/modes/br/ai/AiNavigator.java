@@ -344,7 +344,7 @@ final class AiNavigator {
                     if (!pos.equals(glass)) {
                         glass = pos;
                         glassSince = now;
-                    } else if (now - glassSince > 60) { // 一直打不到：放棄這條路
+                    } else if (now - glassSince > 60 + AiReactionHelper.MAX_DELAY) { // 一直打不到：放棄這條路
                         glass = null;
                         penalties.put(pos, now + 200);
                         path = null;

@@ -98,7 +98,7 @@ final class AiSupport {
             Vec3 from = threat.predicted(brain.now);
             spot = findCover(from);
             if (spot == null) spot = brain.zoneClamp(self.position().add(self.position().subtract(from).normalize().scale(10)));
-            useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
+            useSpecialDecided(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
         }
         healing = true;
         healStart = brain.now;
@@ -685,9 +685,23 @@ final class AiSupport {
     }
 
     /** 身上的特殊道具在清單裡就使用（target != null 時先朝那裡瞄）。 */
-    boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
+    boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) { return useSpecial(types, target, true); }
+
+    /** 只會問一次的決策（救援、拉扯、開始打藥）用：不再等保命道具的反應時間，否則永遠等不到第二次詢問。 */
+    boolean useSpecialDecided(Set<SpecialType> types, @Nullable Vec3 target) { return useSpecial(types, target, false); }
+
+    /** 保命類道具：交火中施放前要先過依強度的反應時間。 */
+    private static final Set<SpecialType> DEFENSIVE = Set.of(SpecialType.SNOW_WALL, SpecialType.SMOKE_BURST, SpecialType.QUICK_CEMENT,
+        SpecialType.REFLECT_SHIELD, SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.FAKE_CORPSE,
+        SpecialType.UPDRAFT, SpecialType.SPRING_PAD);
+
+    private boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target, boolean gated) {
         SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
         if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
+        if (gated && DEFENSIVE.contains(type)) {
+            if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GADGET_DEFENSE, true, brain.now)) return false;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.GADGET_DEFENSE);
+        }
         if (target != null) {
             Vec3 d = target.add(0, 0.8, 0).subtract(self.getEyePosition());
             double h = Math.sqrt(d.x * d.x + d.z * d.z);

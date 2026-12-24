@@ -51,7 +51,14 @@ public final class AiRoster {
 
     /** 解散一支 AI 隊（成員一起移除）。 */
     public static boolean removeTeam(int team) {
-        return team != 0 && ENTRIES.removeIf(e -> e.team() == team);
+        return team != 0 && ENTRIES.removeIf(e -> dropIfIn(e, team));
+    }
+
+    /** 屬於這一隊就清掉單體強度並回傳 true（給 removeIf 用；同名 AI 的 UUID 固定，不清會被下一位沿用）。 */
+    private static boolean dropIfIn(Entry e, int team) {
+        if (e.team() != team) return false;
+        AiDifficultyResolver.clearOverride(e.id());
+        return true;
     }
 
     /** 移動一位 AI：team = AI 隊編號、0 = 孤狼、-1 = 新開一隊。 */
@@ -75,7 +82,10 @@ public final class AiRoster {
 
     public static int size() { return ENTRIES.size(); }
 
-    public static void clear() { ENTRIES.clear(); }
+    public static void clear() {
+        ENTRIES.clear();
+        AiDifficultyResolver.clearOverrides();
+    }
 
     /** 名單是否符合競技規則：每隊剛好 teamSize 人（單排全部孤狼）。 */
     public static boolean matchesCompetitive(int teamSize) {
@@ -132,9 +142,10 @@ public final class AiRoster {
         if (target == null) return false;
         if (wholeTeam && target.team() != 0) {
             int team = target.team();
-            ENTRIES.removeIf(e -> e.team() == team);
+            ENTRIES.removeIf(e -> dropIfIn(e, team));
         } else {
             ENTRIES.remove(target);
+            AiDifficultyResolver.clearOverride(target.id());
         }
         return true;
     }

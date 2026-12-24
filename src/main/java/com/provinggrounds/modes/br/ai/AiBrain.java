@@ -166,6 +166,7 @@ final class AiBrain {
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
             threat.clear();
+            AiReactionHelper.clear(self); // 死亡、重生、對局外：反應計時歸零
             apply();
             return;
         }
@@ -1257,6 +1258,7 @@ final class AiBrain {
             "小隊模式：" + squad.modeLabel() + "　交戰熱區：" + squad.dangers.centers(now).size() + " 處　祭壇鎖定："
                 + (board.altar == null ? "無" : board.altar.toShortString()),
             "走不到的黑名單：" + board.bannedCount() + "　看門狗重置：" + resets + " 次　緊急中斷中：" + (board.emergency(now) ? "是" : "否"),
+            "強度：" + AiDifficultyResolver.getEffectiveTier(self).zh + (AiDifficultyResolver.override(self.getUUID()) == null ? "（全場設定）" : "（單獨設定）"),
             "物品：" + items);
     }
 
@@ -1362,7 +1364,7 @@ final class AiBrain {
         if (watch) {
             if (arrived) {
                 progress.arrived(spot);
-            } else if (!status.stunned && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
+            } else if (!status.stunned && nav.breaking == null && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
                 && progress.stalled(spot, self.position(), nav.pathLeft(), now)) {
                 giveUp(spot);
                 return refuseMove();
@@ -1475,6 +1477,11 @@ final class AiBrain {
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
     void breakGlass(BlockPos pos) {
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GLASS_BREACH, true, now)) { // 依強度的反應時間到了才動手
+            move = Vec3.ZERO;
+            jump = false;
+            return;
+        }
         glassUntil = now + 10;
         if (self.getInventory().selected != HotbarRules.PISTOL) {
             if (!select(HotbarRules.PISTOL, Prio.GLASS)) { // 切換冷卻中：先站著等

@@ -112,8 +112,13 @@ final class AiHearing {
 
     /** 聽到拉插銷：馬上離開掩體死角、拉開距離。 */
     boolean tickEvade() {
+        boolean pending = false;
         for (Heard h : recent()) {
-            if (h.kind() != Kind.THROW || h.tick() <= evadedTick || brain.now - h.tick() > 20) continue;
+            // 依強度的反應時間到了才閃；有效期加上最長反應時間，弱 AI 才來得及動作
+            if (h.kind() != Kind.THROW || h.tick() <= evadedTick || brain.now - h.tick() > 20 + AiReactionHelper.MAX_DELAY) continue;
+            pending = true;
+            if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GRENADE_DODGE, true, brain.now)) continue;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.GRENADE_DODGE);
             evadedTick = brain.now + 60;
             Vec3 away = new Vec3(self.getX() - h.pos().x, 0, self.getZ() - h.pos().z);
             away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
@@ -122,6 +127,7 @@ final class AiHearing {
             brain.combat.dropCover();
             brain.nav.stop();
         }
+        if (!pending) AiReactionHelper.release(self, AiReactionHelper.Channel.GRENADE_DODGE);
         if (evadeSpot == null) return false;
         if (brain.now > evadeUntil || brain.nav.failed() || brain.walkTo(evadeSpot, 1.5)) {
             evadeSpot = null;

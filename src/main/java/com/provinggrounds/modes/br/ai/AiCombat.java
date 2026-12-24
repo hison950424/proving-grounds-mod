@@ -71,6 +71,11 @@ final class AiCombat {
     private int velLag;
     private Vec3 jitter = Vec3.ZERO;
     private long nextJitter;
+    // 首發反應時間：這次發現的目標、發現時間、抽到幾 tick
+    @Nullable private UUID delayTarget;
+    private long delaySince = -1;
+    private int delayTicks;
+    private long lastShotTick = -100;
     // 掩體探頭複合行動
     private long burstUntil;
     private float peekHealth;
@@ -137,8 +142,13 @@ final class AiCombat {
             && (held.visible || brain.now - held.seenTick < 30)
             && !(best != null && best.visible && best.pos.distanceToSqr(self.position()) < 36)) return held;
         if (best != null && !best.id.equals(board.target)) {
+            // 原本有目標、現在要換人：先過反應時間。第一次索敵不套用（由首發開火處理）
+            if (held != null && !AiReactionHelper.check(self, AiReactionHelper.Channel.TARGET_SWITCH, true, brain.now)) return held;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.TARGET_SWITCH);
             board.target = best.id;
             board.lock(AIBlackboard.Lock.TARGET, brain.now);
+        } else {
+            AiReactionHelper.release(self, AiReactionHelper.Channel.TARGET_SWITCH);
         }
         return best;
     }
@@ -274,7 +284,7 @@ final class AiCombat {
     /** 中遠距：敵人剛縮回去，朝掩體邊緣再補 2～3 發。這 tick 有在壓制回傳 true。 */
     private boolean suppressLeftover(AiSenses.Contact c, double dist) {
         long hidden = brain.now - c.seenTick;
-        if (dist < AiConfig.longBurstRange() || hidden < 2 || hidden > 30) return false;
+        if (dist < AiConfig.longBurstRange() || hidden < 2 || hidden > 30 || c.seenTick - lastShotTick > 20) return false; // 剛才還沒來得及開火就不補射
         if (suppressSeen != c.seenTick) {
             suppressSeen = c.seenTick;
             suppressLeft = 2 + self.getRandom().nextInt(2);
@@ -379,7 +389,7 @@ final class AiCombat {
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
-        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : c.react))
+        if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : firstShotDelay(c)))
             // 遠距離等鏡頭舉好再打（最多等半秒多）
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
             && !teammateInLine(aim)) {
@@ -401,7 +411,7 @@ final class AiCombat {
         Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(c.aim);
         double dist = point.distanceTo(eye);
         boolean locked = c.visible && self.hasEffect(com.provinggrounds.special.SpecialRegistry.AIMBOT.get()); // 自動鎖頭：只對親眼看得到的目標有效
-        if (!locked && c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
+        if (!locked && c.aimHead && c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
         double[] b = TaczBot.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {
@@ -422,6 +432,16 @@ final class AiCombat {
             jitter = new Vec3(random.nextDouble() * 2 - 1, (random.nextDouble() * 2 - 1) * 0.5, random.nextDouble() * 2 - 1);
         }
         return point.add(jitter.scale(AiConfig.jitter() * Math.min(3, dist / LONG_RANGE)));
+    }
+
+    /** 首發反應時間依強度，每次重新發現（c.since 改變）抽一次；持續交火不重抽。 */
+    private int firstShotDelay(AiSenses.Contact c) {
+        if (!c.id.equals(delayTarget) || c.since != delaySince) {
+            delayTarget = c.id;
+            delaySince = c.since;
+            delayTicks = AiReactionHelper.sampleDelay(self);
+        }
+        return delayTicks;
     }
 
     /** 目標速度：急停或反向時，4～6 tick 之後才跟上。 */
@@ -491,6 +511,7 @@ final class AiCombat {
             case NO_AMMO -> TaczBot.reload(self);
             case FAILED -> holdFireUntil = now + 10;
             case FIRED -> { // 遠距離點射：打幾發停一下讓槍口收回
+                lastShotTick = now;
                 String type = AiItems.gunType(self.getMainHandItem());
                 if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("dmr") || type.equals("smg") || type.equals("mg"))
                     && ++burst >= burstLimit) {
@@ -883,6 +904,8 @@ final class AiCombat {
 
     /** 受擊但沒看到人：轉向來源方向警戒、往那邊搜索。 */
     void investigateAlert(AiSenses.Alert alert) {
+        // 依強度的反應時間到了才轉身（連續受擊不重新計時）
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.HIT_TURN, true, brain.now)) return;
         int slot = bestGunSlot(20);
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
         Vec3 point = self.position().add(alert.dir().scale(18));

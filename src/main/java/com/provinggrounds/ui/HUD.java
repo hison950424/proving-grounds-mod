@@ -262,21 +262,22 @@ public final class HUD {
                 ? (d.killer().isEmpty() ? Tr.t("hud.feed.downed") + " " : " " + Tr.t("hud.feed.knock") + " ")
                 : (d.killer().isEmpty() ? "☠ " : "  ▸  ");
             String marks = d.headshot() ? " ◎" : ""; // 爆頭
-            int wKiller = font.width(d.killer());
+            String killer = AiTierLabel.decorate(d.killer()), victim = AiTierLabel.decorate(d.victim());
+            int wKiller = font.width(killer);
             int wSep = font.width(sep);
-            int wVictim = font.width(d.victim() + marks);
+            int wVictim = font.width(victim + marks);
             int boxW = wKiller + wSep + wVictim + PAD * 2;
             int x = w - boxW - 8;
             g.fill(x, y, x + boxW, y + 14, withAlpha(BG, alpha * 0.92f));
             int tx = x + PAD;
             if (!d.killer().isEmpty()) {
-                g.drawString(font, d.killer(), tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.killer(), d.killerColor()), alpha), false);
+                g.drawString(font, killer, tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.killer(), d.killerColor()), alpha), false);
                 tx += wKiller;
             }
             g.drawString(font, sep, tx, y + 3, withAlpha(TEXT_DIM, alpha), false);
             tx += wSep;
-            g.drawString(font, d.victim(), tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.victim(), d.victimColor()), alpha), false);
-            if (!marks.isEmpty()) g.drawString(font, marks, tx + font.width(d.victim()), y + 3, withAlpha(0xFFFFD040, alpha), false);
+            g.drawString(font, victim, tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.victim(), d.victimColor()), alpha), false);
+            if (!marks.isEmpty()) g.drawString(font, marks, tx + font.width(victim), y + 3, withAlpha(0xFFFFD040, alpha), false);
             y += 16;
         }
     }

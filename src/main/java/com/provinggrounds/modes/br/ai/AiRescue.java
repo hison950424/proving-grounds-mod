@@ -222,7 +222,7 @@ public final class AiRescue {
                 return true;
             }
             if (self.position().distanceToSqr(info.pos) <= 28 * 28) {
-                boolean placed = brain.support.useSpecial(Set.of(SpecialType.SNOW_WALL), near)
+                boolean placed = brain.support.useSpecialDecided(Set.of(SpecialType.SNOW_WALL), near)
                     || (canSmoke && brain.combat.throwSmoke(near));
                 if (placed) {
                     squad.rescueSmoke.put(info.victim, now);

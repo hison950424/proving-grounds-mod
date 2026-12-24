@@ -6,6 +6,7 @@ import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.CirclePreset;
 
+import com.provinggrounds.modes.br.ai.AiDifficultyResolver;
 import com.provinggrounds.modes.br.ai.AiRoster;
 import com.provinggrounds.network.LobbyStatePacket;
 import com.provinggrounds.network.PGNetwork;
@@ -82,7 +83,9 @@ public final class LobbyManager {
         AI_NEW_TEAM,        // 管理員：建立新的 AI 隊（arg = 人數）
         AI_TEAM_ADD,        // 管理員：往 AI 隊加一位（arg = 隊伍編號）
         AI_TEAM_REMOVE,     // 管理員：解散 AI 隊（arg = 隊伍編號）
-        SET_AI_TEAM         // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
+        SET_AI_TEAM,        // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
+        SET_AI_TIER,        // 管理員：全場 AI 強度（arg = AiDifficultyResolver.Tier 順序：0 弱、1 中、2 強、3 惡夢）
+        SET_AI_TIER_ONE     // 管理員：單一 AI 強度（target = AI；arg -1 跟隨全場，其餘同上）
     }
 
     /** 團隊模式可選場地（id, 名稱），第一個固定是設定檔的經典場地，其餘依 id 排序；客戶端以相同順序顯示。 */
@@ -517,6 +520,11 @@ public final class LobbyManager {
                 if (targetId == null || !AiRoster.remove(targetId, isCompetitiveLobby())) return false;
             }
             case CLEAR_AI -> AiRoster.clear();
+            case SET_AI_TIER -> AiDifficultyResolver.setGlobal(AiDifficultyResolver.Tier.byOrdinal(arg));
+            case SET_AI_TIER_ONE -> {
+                if (targetId == null || AiRoster.entries().stream().noneMatch(e -> e.id().equals(targetId))) return false;
+                AiDifficultyResolver.setOverride(targetId, arg < 0 ? null : AiDifficultyResolver.Tier.byOrdinal(arg));
+            }
             case AI_NEW_TEAM, AI_TEAM_ADD, AI_TEAM_REMOVE, SET_AI_TEAM -> {
                 if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
                 if (isCompetitiveLobby()) { deny(sender, "競技模式的 AI 隊伍固定滿編，請用「確認加入 AI 隊伍」。"); return false; }
@@ -828,7 +836,8 @@ public final class LobbyManager {
         }
         List<LobbyStatePacket.AiEntry> ais = new ArrayList<>();
         for (AiRoster.Entry a : AiRoster.entries()) {
-            ais.add(new LobbyStatePacket.AiEntry(a.id(), a.name(), a.team()));
+            AiDifficultyResolver.Tier own = AiDifficultyResolver.override(a.id());
+            ais.add(new LobbyStatePacket.AiEntry(a.id(), a.name(), a.team(), own == null ? -1 : own.ordinal()));
         }
         int map = resolveMapId(server);
         boolean comp = isCompetitiveLobby();
@@ -840,6 +849,6 @@ public final class LobbyManager {
             shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
-            aiEnabled, aiSquadSize, ais, players);
+            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal());
     }
 }

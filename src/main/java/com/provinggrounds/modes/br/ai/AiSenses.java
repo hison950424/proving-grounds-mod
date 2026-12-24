@@ -53,6 +53,8 @@ final class AiSenses {
         boolean facingAway;
         /** 這次發現後多少 tick 才能開火（舉槍反應）。 */
         int react = AiTuning.REACTION_TICKS;
+        /** 瞄準點是頭部中心。 */
+        boolean aimHead = true;
 
         Contact(UUID id) { this.id = id; }
 
@@ -61,6 +63,7 @@ final class AiSenses {
             c.pos = pos;
             c.vel = vel;
             c.aim = aim;
+            c.aimHead = aimHead;
             c.seenTick = seenTick;
             c.since = seenTick;
             c.shared = true;
@@ -86,7 +89,10 @@ final class AiSenses {
     /** 最近 3 秒打中自己的各個方向（判斷是否被多方夾擊）。 */
     final java.util.List<Alert> hits = new java.util.ArrayList<>();
 
-    AiSenses(AiPlayer self) { this.self = self; }
+    AiSenses(AiPlayer self) {
+        this.self = self;
+        this.vis = new AiVisibilityHelper(this, self);
+    }
 
     /** 一個目標的認知累積：0～1，滿了才算發現。 */
     private static final class Meter {
@@ -97,8 +103,11 @@ final class AiSenses {
 
     private final Map<UUID, Meter> meters = new HashMap<>();
     private boolean alerted;
-    /** 這次掃描裡目標在餘光區、遮住一半。 */
-    private boolean lastPeripheral, lastPartial;
+    /** 這次掃描裡目標在餘光區。 */
+    private boolean lastPeripheral;
+    /** 最近一次 visibleAim 回傳的瞄準點是不是頭部中心。 */
+    private boolean lastAimHead = true;
+    private final AiVisibilityHelper vis;
 
     void setAlerted(boolean value) { alerted = value; }
 
@@ -135,6 +144,7 @@ final class AiSenses {
             c.pos = t.position();
             c.vel = Vec3.ZERO;
             c.aim = new Vec3(0, 1.3, 0);
+            c.aimHead = false;
             c.since = now;
             c.react = 2;
         }
@@ -179,7 +189,6 @@ final class AiSenses {
         double rate = dt / ticks;
         if (running) rate *= 1.3;
         else if (t.isCrouching() || t.getPose() == Pose.SWIMMING) rate *= 0.5;
-        if (lastPartial) rate *= 0.6;
         if (lastPeripheral) rate *= 0.35;
         if (m.memory) rate *= 2.5;
         m.value = (float) Math.min(1, m.value + rate);
@@ -199,6 +208,7 @@ final class AiSenses {
         alert = null;
         hits.clear();
         meters.clear();
+        vis.clear();
     }
 
     void update(long now) {
@@ -242,6 +252,7 @@ final class AiSenses {
             }
             c.pos = p;
             c.aim = aim;
+            c.aimHead = lastAimHead;
             Vec3 look = Vec3.directionFromRotation(0, t.getYHeadRot());
             Vec3 toMe = new Vec3(self.getX() - p.x, 0, self.getZ() - p.z).normalize();
             c.facingAway = look.dot(toMe) < -0.2;
@@ -279,6 +290,7 @@ final class AiSenses {
         c.pos = estimate;
         c.vel = Vec3.ZERO;
         c.aim = new Vec3(0, 1.6, 0);
+        c.aimHead = true;
         c.seenTick = now;
         c.since = now;
         c.visible = false;
@@ -287,7 +299,7 @@ final class AiSenses {
     }
 
     /** 頭部判定框正中心相對腳底的位移。趴下時子彈判定用貼地小框，改瞄眼睛高度（在框內）。 */
-    private static Vec3 headCenter(ServerPlayer t) {
+    static Vec3 headCenter(ServerPlayer t) {
         if (t.getPose() != Pose.SWIMMING && !t.isPassenger() && com.provinggrounds.special.SpecialHooks.scaleOf(t) == 1f) {
             for (Hitbox.PartBox part : Hitbox.computeParts(t, 1f)) {
                 if (part.kind() != 5) continue;
@@ -328,15 +340,11 @@ final class AiSenses {
         double total = AiConfig.viewTotal() / 2, core = (alerted ? AiConfig.viewAlertCore() : AiConfig.viewCore()) / 2;
         if (dist > CLOSE_AWARE && !glowing && off > total) return null;
         lastPeripheral = off > core;
-        // 一律瞄頭部中心；頭被擋住、身體露出來時才打露出的部位
-        Vec3 head = headCenter(t);
-        if (canSee(self.getEyePosition(), t.position().add(head))) {
-            lastPartial = !canSee(self.getEyePosition(), t.position().add(0, 0.2, 0));
-            return head;
-        }
-        lastPartial = true;
-        for (double h : new double[] { t.getBbHeight() * 0.68, 0.2 }) {
-            if (canSee(self.getEyePosition(), t.position().add(0, h, 0))) return new Vec3(0, h, 0);
+        // 依強度偏好頭或胸口；偏好部位被擋住時打任何露出來的部位
+        AiVisibilityHelper.Spot spot = vis.findFirstVisibleHitboxPoint(t);
+        if (spot != null) {
+            lastAimHead = spot.head();
+            return spot.offset();
         }
         if (glowing) { // 隔著牆看到外框：知道位置，但標記為看不到身體部位（不開槍）
             clue(t.getUUID(), t.position(), false, self.server.getTickCount());

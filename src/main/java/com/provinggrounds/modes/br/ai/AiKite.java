@@ -254,7 +254,7 @@ final class AiKite {
             squad.lastSmoke = now;
             squad.lastSmoker = self.getUUID();
             Vec3 between = self.position().lerp(enemy, 0.35);
-            if (!brain.support.useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
+            if (!brain.support.useSpecialDecided(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
                 && brain.combat.throwSmoke(brain.combat.selfScreen(enemy))) return true;
         }
         Circle circle = BattleRoyaleMode.get().circle();

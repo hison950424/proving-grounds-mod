@@ -394,8 +394,13 @@ public class MainMenuScreen extends Screen {
                 y += PITCH;
             }
         }
+        y = choice(sx, y, sw, "AI 強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
+            i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
             UUID id = selected;
+            int own = lobby.ais().stream().filter(a -> a.id().equals(id)).findFirst().map(LobbyStatePacket.AiEntry::tier).orElse(-1);
+            y = choice(sx, y, sw, "選取的 AI", TIERS_ONE.get(own + 1), TIERS_ONE, own + 1, canEdit,
+                i -> send(LobbyManager.Action.SET_AI_TIER_ONE, i - 1, id));
             setting(sx, y, sw, comp ? "移除選取的 AI 隊" : "移除選取的 AI", true, () -> {
                 send(LobbyManager.Action.REMOVE_AI, 0, id);
                 selected = null;
@@ -535,6 +540,10 @@ public class MainMenuScreen extends Screen {
     }
 
     private static final List<String> OFF_ON = List.of("關", "開");
+    /** AI 強度（順序＝AiDifficultyResolver.Tier）。 */
+    private static final List<String> TIERS = java.util.Arrays.stream(com.provinggrounds.modes.br.ai.AiDifficultyResolver.Tier.values())
+        .map(t -> t.zh + "（" + t.headPct + "%頭）").toList();
+    private static final List<String> TIERS_ONE = java.util.stream.Stream.concat(java.util.stream.Stream.of("跟隨全場"), TIERS.stream()).toList();
     private static final List<String> TEAM_MODES = java.util.Arrays.stream(LobbyManager.TeamMode.values()).map(m -> m.displayName).toList();
 
     /** 一列下拉選單（使用者回饋：取代「點一下換下一個」）。value = 按鈕上顯示的字；點按鈕展開 options，選一個呼叫 pick。 */
@@ -1006,7 +1015,8 @@ public class MainMenuScreen extends Screen {
                 else if (hover && op) g.fill(x, ry, x + w, ry + ROW_H, 0x20FFFFFF);
                 if (!e.spectator()) g.drawString(font, e.ready() ? "✔" : "·", x + 12, ry + 2, e.ready() ? READY : TEXT_DIM, false);
                 String name = e.name() + (e.op() ? Tr.t("lobby.admin_tag") : "") + (e.joinPending() ? Tr.t("lobby.pending_tag") : "");
-                g.drawString(font, font.plainSubstrByWidth(name, w - 26), x + 22, ry + 2, row.color(), false);
+                String tier = e.team() == -3 ? AiTierLabel.suffix(e.name()) : ""; // AI 列：先截名字，標籤不被截掉
+                g.drawString(font, font.plainSubstrByWidth(name, w - 26 - font.width(tier)) + tier, x + 22, ry + 2, row.color(), false);
             }
         }
         if (list.size() > visible) {
