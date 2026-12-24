@@ -25,6 +25,13 @@ import java.util.List;
  */
 public final class BRMapLayout {
 
+    /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
+    public static final int LAYOUT_VERSION = 1;
+
+    /** 分區平均用：4 個方位 × 內外 2 圈。 */
+    private static final int SECTORS = 8;
+    private static final double INNER_RING = 0.62;
+
     private static final int MAJOR_GAP = 6;
     private static final int SMALL_GAP = 4;
     private static final int CIRCLE_MARGIN = 16;
@@ -348,7 +355,8 @@ public final class BRMapLayout {
         // 第二層：空白地帶自動填充小型衛星房區（2～3 棟小建物圍合＋支線小路）
         List<SmallBuilding> smallBuildings = new ArrayList<>();
         List<CompoundBox> compounds = new ArrayList<>();
-        packSmallCompounds(preset, centerX, centerZ, placed, districtBoxes, roads, smallBuildings, compounds);
+        packSmallCompounds(preset, preset.seed(), centerX, centerZ, placed, districtBoxes, List.of(), List.of(),
+            roads, smallBuildings, compounds);
 
         // 復活祭壇：確保同時避開大城區建築與小房區建築
         Plan preAltar = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, List.of(), List.of(), List.of());
@@ -356,13 +364,112 @@ public final class BRMapLayout {
 
         // 第三層：路旁檢查哨與荒野戰術微據點
         Plan preMicro = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, List.of(), List.of());
-        List<MicroPoi> microPois = placeMicroPois(preset, centerX, centerZ, placed, smallBuildings, altars, preMicro);
+        List<MicroPoi> microPois = placeMicroPois(preset, preset.seed(), centerX, centerZ, placed, smallBuildings, altars, preMicro);
 
         // 野外高密度成片樹林／岩丘／長條戰術掩體／車輛／貨櫃
         Plan preCover = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, microPois, List.of());
-        List<CoverSpot> covers = placeOutdoorCovers(preset, centerX, centerZ, placed, smallBuildings, microPois, altars, preCover);
+        List<CoverSpot> covers = placeOutdoorCovers(preset, preset.seed(), centerX, centerZ, placed, smallBuildings, microPois, altars, preCover);
 
         return new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, microPois, covers);
+    }
+
+    /** 用新種子產生佈局；極少數種子會擠不下全部建築，就換下一個種子再試。 */
+    public static Plan rollPlan(Preset base, long seed, int centerX, int centerZ) {
+        for (int attempt = 0; attempt < 12; attempt++) {
+            Plan plan = buildPlan(base.withSeed(seed + attempt * 0x9E3779B97F4A7C15L), centerX, centerZ);
+            if (isComplete(plan)) return plan;
+        }
+        return buildPlan(base, centerX, centerZ);
+    }
+
+    static boolean isComplete(Plan plan) {
+        int want = plan.preset.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
+        if (plan.buildings.size() != want || plan.altars.size() != plan.preset.altars().size()) return false;
+        for (BlockPos a : plan.altars) {
+            if (pointHitsAnyBuilding(a.getX(), a.getZ(), 4, plan.buildings, plan.smallBuildings)) return false;
+        }
+        return true;
+    }
+
+    /** 局部重製要清空並還原地表的範圍。 */
+    public record ClearArea(int minX, int maxX, int minZ, int maxZ) {
+        boolean near(int x, int z, int margin) {
+            return x >= minX - margin && x <= maxX + margin && z >= minZ - margin && z <= maxZ + margin;
+        }
+    }
+
+    public record Rebuild(Plan plan, List<ClearArea> areas) {}
+
+    /**
+     * 局部重製：沒勾選的層原封沿用舊佈局，勾選的小區域／野區／小掩體用新種子重抽。
+     * 大區域牽動地形與道路，局部重製時只在原位重蓋；要換佈局請完整重製。
+     * 清除範圍同時包含舊位置與新位置；落在範圍內又沒勾選的小掩體一併移除，快照才會跟世界一致。
+     */
+    public static Rebuild rebuildLayers(Plan old, boolean major, boolean small, boolean wild, boolean cover, long newSeed) {
+        Preset preset = old.preset;
+        int cx = old.centerX, cz = old.centerZ;
+        List<SmallBuilding> smalls = new ArrayList<>(old.smallBuildings);
+        List<CompoundBox> compounds = new ArrayList<>(old.compounds);
+        List<RoadSeg> roads = new ArrayList<>(old.roads);
+        List<MicroPoi> micros = new ArrayList<>(old.microPois);
+        List<CoverSpot> covers = new ArrayList<>(old.covers);
+        List<ClearArea> areas = new ArrayList<>();
+
+        if (major) {
+            for (DistrictBox d : old.districts) areas.add(new ClearArea(d.minX() - 8, d.maxX() + 8, d.minZ() - 8, d.maxZ() + 8));
+        }
+        if (small) {
+            smalls.clear();
+            compounds.clear();
+            roads.removeIf(RoadSeg::countryPath);
+            packSmallCompounds(preset, newSeed, cx, cz, old.buildings, old.districts, old.altars,
+                wild ? List.of() : old.microPois, roads, smalls, compounds);
+            addCompoundAreas(areas, old.compounds, old.roads);
+            addCompoundAreas(areas, compounds, roads);
+        }
+        if (wild) {
+            Plan terrain = new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, List.of(), List.of());
+            micros = placeMicroPois(preset, newSeed, cx, cz, old.buildings, smalls, old.altars, terrain);
+            for (MicroPoi m : old.microPois) areas.add(new ClearArea(m.x() - 13, m.x() + 13, m.z() - 13, m.z() + 13));
+            for (MicroPoi m : micros) areas.add(new ClearArea(m.x() - 13, m.x() + 13, m.z() - 13, m.z() + 13));
+        }
+        if (cover) {
+            Plan terrain = new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, micros, List.of());
+            covers = placeOutdoorCovers(preset, newSeed, cx, cz, old.buildings, smalls, micros, old.altars, terrain);
+            for (CoverSpot c : old.covers) areas.add(coverArea(c));
+            for (CoverSpot c : covers) areas.add(coverArea(c));
+        } else {
+            List<ClearArea> hit = new ArrayList<>();
+            covers.removeIf(c -> {
+                for (ClearArea a : areas) {
+                    if (a.near(c.x(), c.z(), 7)) {
+                        hit.add(coverArea(c));
+                        return true;
+                    }
+                }
+                return false;
+            });
+            areas.addAll(hit);
+        }
+        return new Rebuild(new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, micros, covers), areas);
+    }
+
+    private static ClearArea coverArea(CoverSpot c) {
+        return new ClearArea(c.x() - 7, c.x() + 7, c.z() - 7, c.z() + 7);
+    }
+
+    /** 院落外 14 格的接坡與支線小路都要一起還原。 */
+    private static void addCompoundAreas(List<ClearArea> areas, List<CompoundBox> compounds, List<RoadSeg> roads) {
+        for (CompoundBox c : compounds) areas.add(new ClearArea(c.minX() - 15, c.maxX() + 15, c.minZ() - 15, c.maxZ() + 15));
+        for (RoadSeg r : roads) {
+            if (!r.countryPath()) continue;
+            int steps = Math.max(1, (int) Math.ceil(Math.hypot(r.x1() - r.x0(), r.z1() - r.z0()) / 6.0));
+            for (int i = 0; i <= steps; i++) {
+                int x = (int) Math.round(r.x0() + (r.x1() - r.x0()) * i / (double) steps);
+                int z = (int) Math.round(r.z0() + (r.z1() - r.z0()) * i / (double) steps);
+                areas.add(new ClearArea(x - 5, x + 5, z - 5, z + 5));
+            }
+        }
     }
 
     @Nullable
@@ -414,46 +521,96 @@ public final class BRMapLayout {
         return best;
     }
 
-    private static void packSmallCompounds(Preset preset, int mapCx, int mapCz,
+    /** 候選點所屬分區（方位隨種子旋轉，避免分界永遠落在正東西南北）。 */
+    static int sectorOf(double relX, double relZ, double lim, long seed) {
+        double turn = BRMapPresets.hash01(3, 7, seed ^ 0x5EC7L);
+        double a = Math.atan2(relZ, relX) / (Math.PI * 2.0) + 1.0 + turn;
+        int quarter = (int) Math.floor((a - Math.floor(a)) * 4.0) & 3;
+        return quarter + (Math.hypot(relX, relZ) > lim * INNER_RING ? 4 : 0);
+    }
+
+    /**
+     * 從剩下的候選點挑下一個：目前最空的分區優先，再加隨機量讓疏密有變化。
+     * （以前照座標由西往東掃、滿額就停，地圖東半邊會整片空白。）
+     */
+    private static int[] takeBalanced(List<int[]> pool, int[] filled, int mapCx, int mapCz, double lim, long seed) {
+        int best = 0;
+        double bestScore = Double.MAX_VALUE;
+        for (int i = 0; i < pool.size(); i++) {
+            int[] c = pool.get(i);
+            int sector = sectorOf(c[0] - mapCx, c[1] - mapCz, lim, seed);
+            double share = sector < 4 ? INNER_RING * INNER_RING : 1.0 - INNER_RING * INNER_RING;
+            double score = filled[sector] / (share * 2.0) + BRMapPresets.hash01(c[0], c[1], seed ^ 0xBA1AL) * 2.0;
+            if (score < bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        return pool.remove(best);
+    }
+
+    /** 帶隨機起點與抖動的候選點，涵蓋整張地圖。 */
+    private static List<int[]> scatterCandidates(int mapCx, int mapCz, int lim, int step, double jitter, long seed) {
+        List<int[]> out = new ArrayList<>();
+        int px = (int) (BRMapPresets.hash01(11, 5, seed ^ 0xF1L) * step);
+        int pz = (int) (BRMapPresets.hash01(5, 11, seed ^ 0xF2L) * step);
+        for (int gx = -lim - px; gx <= lim; gx += step) {
+            for (int gz = -lim - pz; gz <= lim; gz += step) {
+                int x = gx + (int) Math.round((BRMapPresets.hash01(gx, gz, seed ^ 0x444L) - 0.5) * jitter);
+                int z = gz + (int) Math.round((BRMapPresets.hash01(gx, gz, seed ^ 0x555L) - 0.5) * jitter);
+                if (Math.hypot(x, z) <= lim) out.add(new int[] { mapCx + x, mapCz + z });
+            }
+        }
+        return out;
+    }
+
+    /** 小區域數量上限（依面積，不是依半徑，大地圖才不會特別空）。 */
+    static int maxCompounds(int radius) { return Math.max(9, Math.round(radius * radius / 11000f)); }
+
+    /** 野區微據點數量上限（依面積）。 */
+    static int maxMicroPois(int radius) { return Math.max(8, Math.round(radius * radius / 14000f)); }
+
+    private static void packSmallCompounds(Preset preset, long seed, int mapCx, int mapCz,
                                            List<PlacedBuilding> majors, List<DistrictBox> districts,
+                                           List<BlockPos> keepAltars, List<MicroPoi> keepMicros,
                                            List<RoadSeg> roads, List<SmallBuilding> outSmall, List<CompoundBox> outCompounds) {
         int lim = preset.radius() - 36;
-        int step = 92;
-        int maxCompounds = Math.max(4, preset.radius() / 32);
+        int maxCompounds = maxCompounds(preset.radius());
         double maxCornerR = preset.radius() - CIRCLE_MARGIN;
         Direction[] dirs = Direction.Plane.HORIZONTAL.stream().toArray(Direction[]::new);
+        int[] filled = new int[SECTORS];
 
-        for (int gx = -lim; gx <= lim && outCompounds.size() < maxCompounds; gx += step) {
-            int row = Math.floorDiv(gx + lim, step);
-            int zShift = (row % 2 == 1) ? step / 2 : 0;
-            for (int gz = -lim + zShift; gz <= lim && outCompounds.size() < maxCompounds; gz += step) {
-                int jx = (int) Math.round((BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x444L) - 0.5) * 44.0);
-                int jz = (int) Math.round((BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x555L) - 0.5) * 44.0);
-                int cx = mapCx + gx + jx;
-                int cz = mapCz + gz + jz;
+        // 第 1 輪照群聚噪聲挑（有疏有密），數量不足再放寬補滿
+        for (int pass = 0; pass < 2 && outCompounds.size() < maxCompounds; pass++) {
+            List<int[]> pool = scatterCandidates(mapCx, mapCz, lim, 60, 44.0, seed ^ (pass * 0x71L));
+            while (!pool.isEmpty() && outCompounds.size() < maxCompounds) {
+                int[] at = takeBalanced(pool, filled, mapCx, mapCz, lim, seed);
+                int cx = at[0];
+                int cz = at[1];
                 double relX = cx - mapCx;
                 double relZ = cz - mapCz;
-                if (Math.hypot(relX, relZ) > lim) continue;
 
-                // 有機群聚噪聲：只在中高群聚區與隨機散落點放置小房區，避免平均網格感且大幅降低數量
-                double cluster = BRMapPresets.noise2D(relX * 0.011 + 17.0, relZ * 0.011 - 29.0, preset.seed() ^ 0x411L);
-                double sparseGate = BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x412L);
-                if (cluster < 0.44 && sparseGate > 0.22) continue;
-                if (cluster < 0.56 && sparseGate > 0.62) continue;
+                double cluster = BRMapPresets.noise2D(relX * 0.011 + 17.0, relZ * 0.011 - 29.0, seed ^ 0x411L);
+                double sparseGate = BRMapPresets.hash01(cx, cz, seed ^ 0x412L);
+                if (pass == 0 && cluster < 0.44 && sparseGate > 0.22) continue;
+                if (pass == 0 && cluster < 0.56 && sparseGate > 0.62) continue;
 
                 // 避開水域（例如港口與護城河），只把房區蓋在陸地上
                 double nh = evalNaturalHeight(preset, relX, relZ);
                 if (nh <= preset.waterLevel() + 1.5) continue;
 
-                // 避開各大城區腹地與主幹道正中央
-                boolean nearDistrict = false;
+                // 避開各大城區腹地
+                boolean blocked = false;
                 for (DistrictBox d : districts) {
                     if (cx >= d.minX() - 26 && cx <= d.maxX() + 26 && cz >= d.minZ() - 26 && cz <= d.maxZ() + 26) {
-                        nearDistrict = true;
+                        blocked = true;
                         break;
                     }
                 }
-                if (nearDistrict) continue;
+                // 局部重製時，祭壇與沒勾選的微據點留在原地，新房區要讓開
+                for (BlockPos a : keepAltars) blocked |= Math.hypot(a.getX() - cx, a.getZ() - cz) < 52.0;
+                for (MicroPoi m : keepMicros) blocked |= Math.hypot(m.x() - cx, m.z() - cz) < 54.0;
+                if (blocked) continue;
 
                 double minCompDist = (cluster > 0.66) ? 56.0 : 88.0;
                 boolean nearCompound = false;
@@ -482,12 +639,12 @@ public final class BRMapLayout {
                 int elev = Math.max(preset.waterLevel() + 2, (int) Math.round(nh));
                 RegionBiome biome = BRMapPresets.biomeAt(preset, relX, relZ);
                 SmallKind[] palette = WildStructures.smallKindsFor(biome);
-                int wantCount = (cluster > 0.65 || BRMapPresets.hash01(cx, cz, preset.seed() ^ 0x666L) > 0.45) ? 3 : 2;
+                int wantCount = (cluster > 0.65 || BRMapPresets.hash01(cx, cz, seed ^ 0x666L) > 0.45) ? 3 : 2;
 
                 List<SmallBuilding> group = new ArrayList<>();
                 for (int k = 0; k < wantCount; k++) {
-                    SmallKind kind = palette[(int) Math.floor(BRMapPresets.hash01(cx + k * 13L, cz - k * 7L, preset.seed() ^ 0x777L) * palette.length) % palette.length];
-                    SmallBuilding slot = findSmallSlot(preset.seed(), mapCx, mapCz, cx, cz, elev, biome, kind, k, maxCornerR, dirs, majors, outSmall, group);
+                    SmallKind kind = palette[(int) Math.floor(BRMapPresets.hash01(cx + k * 13L, cz - k * 7L, seed ^ 0x777L) * palette.length) % palette.length];
+                    SmallBuilding slot = findSmallSlot(seed, mapCx, mapCz, cx, cz, elev, biome, kind, k, maxCornerR, dirs, majors, outSmall, group);
                     if (slot != null) {
                         group.add(slot);
                     }
@@ -504,7 +661,12 @@ public final class BRMapLayout {
                         maxZ = Math.max(maxZ, sb.maxZ());
                     }
                     outCompounds.add(new CompoundBox(biome, cx, cz, elev, minX - 4, maxX + 4, minZ - 4, maxZ + 4));
-                    if (minRoadDist <= 165.0) {
+                    filled[sectorOf(relX, relZ, lim, seed)]++;
+                    boolean pathClear = true;
+                    for (MicroPoi m : keepMicros) {
+                        pathClear &= pointToSegmentDist(m.x(), m.z(), cx, cz, nearRoadX, nearRoadZ) >= 12.0;
+                    }
+                    if (minRoadDist <= 165.0 && pathClear) {
                         roads.add(new RoadSeg(cx, cz, nearRoadX, nearRoadZ, 1, true));
                     }
                 }
@@ -676,34 +838,33 @@ public final class BRMapLayout {
         return new int[] { startX, startZ };
     }
 
-    private static List<MicroPoi> placeMicroPois(Preset preset, int mapCx, int mapCz,
+    private static List<MicroPoi> placeMicroPois(Preset preset, long seed, int mapCx, int mapCz,
                                                  List<PlacedBuilding> majors, List<SmallBuilding> smalls,
                                                  List<BlockPos> altars, Plan terrain) {
         List<MicroPoi> list = new ArrayList<>();
         int lim = preset.radius() - 26;
-        double maxSq = lim * (double) lim;
-        int step = 76;
-        int maxMicro = Math.max(4, preset.radius() / 36);
+        int maxMicro = maxMicroPois(preset.radius());
+        int[] filled = new int[SECTORS];
         MicroKind[] roadsidePool = { MicroKind.CHECKPOINT, MicroKind.CONTAINER_YARD, MicroKind.CRASHED_CONVOY, MicroKind.WATER_TOWER };
         MicroKind[] wildPool = { MicroKind.FIELD_CAMP, MicroKind.RUIN_WALLS, MicroKind.TRENCH_POST, MicroKind.LUMBER_CAMP };
 
-        for (int gx = -lim; gx <= lim && list.size() < maxMicro; gx += step) {
-            for (int gz = -lim; gz <= lim && list.size() < maxMicro; gz += step) {
-                int jx = (int) Math.round((BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x888L) - 0.5) * 30.0);
-                int jz = (int) Math.round((BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x999L) - 0.5) * 30.0);
-                int wx = mapCx + gx + jx;
-                int wz = mapCz + gz + jz;
+        // 第 1 輪偏重路旁與群落帶，數量不足再放寬補滿
+        for (int pass = 0; pass < 2 && list.size() < maxMicro; pass++) {
+            List<int[]> pool = scatterCandidates(mapCx, mapCz, lim, 46, 30.0, seed ^ 0x888L ^ (pass * 0x73L));
+            while (!pool.isEmpty() && list.size() < maxMicro) {
+                int[] at = takeBalanced(pool, filled, mapCx, mapCz, lim, seed);
+                int wx = at[0];
+                int wz = at[1];
                 double rx = wx - mapCx, rz = wz - mapCz;
-                if (rx * rx + rz * rz > maxSq) continue;
 
                 double rd = terrain.roadDistance(wx, wz);
                 boolean roadside = rd <= 28.0;
-                double cluster = BRMapPresets.noise2D(rx * 0.014 - 9.0, rz * 0.014 + 21.0, preset.seed() ^ 0x812L);
-                double chance = BRMapPresets.hash01(wx, wz, preset.seed() ^ 0x813L);
+                double cluster = BRMapPresets.noise2D(rx * 0.014 - 9.0, rz * 0.014 + 21.0, seed ^ 0x812L);
+                double chance = BRMapPresets.hash01(wx, wz, seed ^ 0x813L);
                 // 路旁哨站偏重於某些群落段，荒野點非均勻出現且數量減半
-                if (!roadside && cluster < 0.48) continue;
-                if (!roadside && chance > 0.55) continue;
-                if (roadside && chance > 0.65) continue;
+                if (pass == 0 && !roadside && cluster < 0.48) continue;
+                if (pass == 0 && !roadside && chance > 0.55) continue;
+                if (pass == 0 && roadside && chance > 0.65) continue;
 
                 int sy = terrain.surfaceY(wx, wz);
                 if (sy <= preset.waterLevel() + 1) continue;
@@ -721,17 +882,18 @@ public final class BRMapLayout {
                 if (skip) continue;
 
                 RegionBiome biome = terrain.biomeAtWorld(wx, wz);
-                double pick = BRMapPresets.hash01(wx, wz, preset.seed() ^ 0xAAAL);
-                MicroKind[] pool = roadside ? roadsidePool : wildPool;
-                MicroKind kind = pool[(int) Math.floor(pick * pool.length) % pool.length];
+                double pick = BRMapPresets.hash01(wx, wz, seed ^ 0xAAAL);
+                MicroKind[] kinds = roadside ? roadsidePool : wildPool;
+                MicroKind kind = kinds[(int) Math.floor(pick * kinds.length) % kinds.length];
                 Direction facing = Direction.from2DDataValue(Math.floorMod(wx * 13 + wz * 29, 4));
+                filled[sectorOf(rx, rz, lim, seed)]++;
                 list.add(new MicroPoi(kind, biome, wx, sy, wz, facing));
             }
         }
         return list;
     }
 
-    private static List<CoverSpot> placeOutdoorCovers(Preset preset, int mapCx, int mapCz,
+    private static List<CoverSpot> placeOutdoorCovers(Preset preset, long seed, int mapCx, int mapCz,
                                                       List<PlacedBuilding> majors, List<SmallBuilding> smalls,
                                                       List<MicroPoi> microPois, List<BlockPos> altars, Plan terrain) {
         List<CoverSpot> list = new ArrayList<>();
@@ -740,16 +902,16 @@ public final class BRMapLayout {
         int step = 20;
         for (int gx = -lim; gx <= lim; gx += step) {
             for (int gz = -lim; gz <= lim; gz += step) {
-                int jx = (int) Math.round((BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x101L) - 0.5) * 14.0);
-                int jz = (int) Math.round((BRMapPresets.hash01(gx, gz, preset.seed() ^ 0x202L) - 0.5) * 14.0);
+                int jx = (int) Math.round((BRMapPresets.hash01(gx, gz, seed ^ 0x101L) - 0.5) * 14.0);
+                int jz = (int) Math.round((BRMapPresets.hash01(gx, gz, seed ^ 0x202L) - 0.5) * 14.0);
                 int wx = mapCx + gx + jx;
                 int wz = mapCz + gz + jz;
                 double rx = wx - mapCx, rz = wz - mapCz;
                 if (rx * rx + rz * rz > maxSq) continue;
 
                 // 非均勻密度噪聲：密林/亂石群密集(80%)、中度(35%)、開闊平原極少(12%)，避免全圖整齊平均塞滿
-                double density = BRMapPresets.noise2D(rx * 0.016 + 33.0, rz * 0.016 - 19.0, preset.seed() ^ 0xC13L);
-                double gate = BRMapPresets.hash01(wx, wz, preset.seed() ^ 0xC14L);
+                double density = BRMapPresets.noise2D(rx * 0.016 + 33.0, rz * 0.016 - 19.0, seed ^ 0xC13L);
+                double gate = BRMapPresets.hash01(wx, wz, seed ^ 0xC14L);
                 double keepProb = density > 0.58 ? 0.80 : (density > 0.36 ? 0.36 : 0.12);
                 if (gate > keepProb) continue;
 
@@ -769,8 +931,8 @@ public final class BRMapLayout {
                 if (skip) continue;
 
                 RegionBiome biome = terrain.biomeAtWorld(wx, wz);
-                double cluster = BRMapPresets.noise2D(rx * 0.024, rz * 0.024, preset.seed() ^ 0xBBBL);
-                double pick = BRMapPresets.hash01(wx, wz, preset.seed() ^ 0x303L);
+                double cluster = BRMapPresets.noise2D(rx * 0.024, rz * 0.024, seed ^ 0xBBBL);
+                double pick = BRMapPresets.hash01(wx, wz, seed ^ 0x303L);
                 int kind;
                 if (biome != RegionBiome.DESERT_SAND && biome != RegionBiome.RED_CANYON && cluster > 0.54 && pick < 0.68) {
                     kind = 3; // 成片森林樹叢帶

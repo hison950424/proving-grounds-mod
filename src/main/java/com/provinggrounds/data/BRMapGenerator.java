@@ -70,8 +70,6 @@ public final class BRMapGenerator {
 
     private enum Phase { TERRAIN, CLEAR_REGIONS, MAJOR_BUILDINGS, SMALL_BUILDINGS, ALTARS_AND_WILD, RELIGHT, WAIT_RENDER }
 
-    private record ClearBox(int minX, int maxX, int minZ, int maxZ, int layerBit) {}
-
     private record QueueItem(Preset preset, @Nullable Integer replaceMapId, @Nullable int[] forcedCenter, int layerMask) {}
 
     private static final class Job {
@@ -85,7 +83,7 @@ public final class BRMapGenerator {
         final Deque<ChunkPos> terrainChunks = new ArrayDeque<>();
         final int totalChunks;
         int doneChunks;
-        final List<ClearBox> clearBoxes = new ArrayList<>();
+        final List<BRMapLayout.ClearArea> clearBoxes;
         int clearBoxIdx;
         int clearColIdx;
         int clearedCols;
@@ -102,18 +100,20 @@ public final class BRMapGenerator {
         Phase phase = Phase.TERRAIN;
         final long startMs = System.currentTimeMillis();
 
-        Job(ServerLevel level, Preset preset, CommandSourceStack src, int mapId, Plan plan, boolean isRegen, int layerMask) {
+        Job(ServerLevel level, Preset preset, CommandSourceStack src, int mapId, Plan plan, boolean isRegen, int layerMask,
+            List<BRMapLayout.ClearArea> clearAreas) {
             this.level = level;
             this.preset = preset;
             this.src = src;
             this.mapId = mapId;
             this.plan = plan;
             this.isRegen = isRegen;
+            this.clearBoxes = clearAreas;
             this.layerMask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
 
             boolean partial = isRegen && this.layerMask != LAYER_ALL;
             if (partial) {
-                buildClearBoxes();
+                for (BRMapLayout.ClearArea a : clearBoxes) totalClearCols += (a.maxX() - a.minX() + 1) * (a.maxZ() - a.minZ() + 1);
                 this.totalChunks = 0;
                 this.phase = Phase.CLEAR_REGIONS;
                 this.altarsPlaced = true; // 局部區域重製不更動既有復活祭壇
@@ -140,40 +140,6 @@ public final class BRMapGenerator {
         boolean hasLayer(int bit) {
             return (layerMask & bit) != 0;
         }
-
-        private void buildClearBoxes() {
-            if (hasLayer(LAYER_MAJOR)) {
-                for (BRMapLayout.DistrictBox d : plan.districts) {
-                    addBox(d.minX() - 8, d.maxX() + 8, d.minZ() - 8, d.maxZ() + 8, LAYER_MAJOR);
-                }
-                for (PlacedBuilding b : plan.buildings) {
-                    addBox(b.minX() - 2, b.maxX() + 2, b.minZ() - 2, b.maxZ() + 2, LAYER_MAJOR);
-                }
-            }
-            if (hasLayer(LAYER_SMALL)) {
-                for (CompoundBox c : plan.compounds) {
-                    addBox(c.minX() - 5, c.maxX() + 5, c.minZ() - 5, c.maxZ() + 5, LAYER_SMALL);
-                }
-                for (SmallBuilding sb : plan.smallBuildings) {
-                    addBox(sb.minX() - 2, sb.maxX() + 2, sb.minZ() - 2, sb.maxZ() + 2, LAYER_SMALL);
-                }
-            }
-            if (hasLayer(LAYER_WILD)) {
-                for (MicroPoi m : plan.microPois) {
-                    addBox(m.x() - 10, m.x() + 10, m.z() - 10, m.z() + 10, LAYER_WILD);
-                }
-            }
-            if (hasLayer(LAYER_COVER)) {
-                for (BRMapLayout.CoverSpot c : plan.covers) {
-                    addBox(c.x() - 6, c.x() + 6, c.z() - 6, c.z() + 6, LAYER_COVER);
-                }
-            }
-        }
-
-        private void addBox(int minX, int maxX, int minZ, int maxZ, int bit) {
-            clearBoxes.add(new ClearBox(minX, maxX, minZ, maxZ, bit));
-            totalClearCols += (maxX - minX + 1) * (maxZ - minZ + 1);
-        }
     }
 
     private static final Deque<QueueItem> QUEUE = new ArrayDeque<>();
@@ -199,13 +165,7 @@ public final class BRMapGenerator {
     @Nullable
     public static Preset matchPreset(MapRegistry.BRMap map) {
         if (map == null) return null;
-        for (Preset p : BRMapPresets.all()) {
-            if (map.name != null && map.name.equals(p.displayName())) return p;
-        }
-        for (Preset p : BRMapPresets.all()) {
-            if (Math.abs(map.radius - p.radius()) < 1.0) return p;
-        }
-        return null;
+        return BRMapPresets.byDisplayName(map.name);
     }
 
     public static String layerMaskLabel(int mask) {
@@ -269,6 +229,12 @@ public final class BRMapGenerator {
         if (matched.isEmpty()) {
             return "找不到已生成的 5 張主題地圖；請先使用 /pg map generate all 生成，或指定編號 /pg map generate regen <編號> <預設>。";
         }
+        if (mask != LAYER_ALL) {
+            for (QueueItem q : matched) {
+                String err = partialGuard(server, q.replaceMapId(), q.preset(), q.forcedCenter());
+                if (err != null) return err;
+            }
+        }
         QUEUE.clear();
         QUEUE.addAll(matched);
         queueSource = src;
@@ -294,12 +260,28 @@ public final class BRMapGenerator {
         if (guard != null) return guard;
         MapRegistry.BRMap m = MapRegistry.get(server).getMap(mapId);
         if (m == null) return "找不到地圖 #" + mapId + "。";
+        if (matchPreset(m) == null) {
+            return String.format("地圖 #%d「%s」不是程式生成的主題地圖，為避免蓋掉已拒絕重製。確定要蓋的話，請先把它改名為「%s」（/pg map set %d <x> <z> <半徑> %s）。",
+                mapId, m.name, preset.displayName(), mapId, preset.displayName());
+        }
         int mask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
         int[] center = { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+        if (mask != LAYER_ALL) {
+            String err = partialGuard(server, mapId, preset, center);
+            if (err != null) return err;
+        }
         QUEUE.clear();
         queueSource = src;
         launchNext(server, new QueueItem(preset, mapId, center, mask), src);
         return null;
+    }
+
+    /** 局部重製要知道舊佈局才清得乾淨；沒有可用的快照就要求先完整重製。 */
+    @Nullable
+    private static String partialGuard(MinecraftServer server, int mapId, Preset preset, int[] center) {
+        if (BRLayoutStore.get(server).find(mapId, preset, center[0], center[1]) != null) return null;
+        return String.format("地圖 #%d「%s」沒有可用的佈局紀錄（舊版生成、規則已更新，或上次重製沒有做完），請先勾選全部四個區域完整重製一次，之後就能只重製部分區域。",
+            mapId, preset.displayName());
     }
 
     @Nullable
@@ -318,7 +300,7 @@ public final class BRMapGenerator {
         if (!isRunning()) return false;
         QUEUE.clear();
         if (current != null) {
-            say(src, String.format("[生成地圖] 已取消「%s」（#%d）與後續排程。",
+            say(src, String.format("[生成地圖] 已取消「%s」（#%d）與後續排程；這張地圖只做到一半，請再完整重製一次。",
                 current.preset.displayName(), current.mapId), ChatFormatting.YELLOW);
             current = null;
         }
@@ -359,6 +341,16 @@ public final class BRMapGenerator {
         boolean partial = isRegen && mask != LAYER_ALL;
         int id;
         int[] slot;
+        BRLayoutStore store = BRLayoutStore.get(server);
+        long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+        Plan oldPlan = null;
+        if (partial) {
+            oldPlan = store.find(item.replaceMapId(), preset, item.forcedCenter()[0], item.forcedCenter()[1]);
+            if (oldPlan == null) {
+                say(src, partialGuard(server, item.replaceMapId(), preset, item.forcedCenter()), ChatFormatting.RED);
+                return;
+            }
+        }
         if (isRegen) {
             id = item.replaceMapId();
             slot = item.forcedCenter() != null ? item.forcedCenter() : freeSlot(reg, preset.radius());
@@ -382,8 +374,19 @@ public final class BRMapGenerator {
             reg.setMap(id, preset.displayName(), slot[0], slot[1], preset.radius());
         }
 
-        Plan plan = BRMapLayout.buildPlan(preset, slot[0], slot[1]);
-        Job job = new Job(server.overworld(), preset, src, id, plan, isRegen, mask);
+        Plan plan;
+        List<BRMapLayout.ClearArea> clearAreas = List.of();
+        if (partial) {
+            BRMapLayout.Rebuild rebuild = BRMapLayout.rebuildLayers(oldPlan, (mask & LAYER_MAJOR) != 0,
+                (mask & LAYER_SMALL) != 0, (mask & LAYER_WILD) != 0, (mask & LAYER_COVER) != 0, seed);
+            plan = rebuild.plan();
+            clearAreas = rebuild.areas();
+        } else {
+            plan = BRMapLayout.rollPlan(preset, seed, slot[0], slot[1]);
+        }
+        store.remove(id); // 做完才寫回；中途取消或當機就必須完整重製
+        // 地形與地表都要用這次佈局的種子
+        Job job = new Job(server.overworld(), plan.preset, src, id, plan, isRegen, mask, clearAreas);
         if (partial) {
             MapRegistry.BRMap oldMap = reg.getMap(id);
             if (oldMap != null) {
@@ -445,7 +448,7 @@ public final class BRMapGenerator {
         long deadline = System.nanoTime() + CHUNK_BUDGET_MS * 1_000_000L;
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         while (job.clearBoxIdx < job.clearBoxes.size() && System.nanoTime() < deadline) {
-            ClearBox box = job.clearBoxes.get(job.clearBoxIdx);
+            BRMapLayout.ClearArea box = job.clearBoxes.get(job.clearBoxIdx);
             int w = box.maxX() - box.minX() + 1;
             int d = box.maxZ() - box.minZ() + 1;
             int total = w * d;
@@ -479,7 +482,7 @@ public final class BRMapGenerator {
 
     private static boolean isInClearBoxes(Job job, int wx, int wz) {
         if (isProtectedByUnselected(job, wx, wz)) return false;
-        for (ClearBox b : job.clearBoxes) {
+        for (BRMapLayout.ClearArea b : job.clearBoxes) {
             if (wx >= b.minX() && wx <= b.maxX() && wz >= b.minZ() && wz <= b.maxZ()) return true;
         }
         return false;
@@ -582,12 +585,19 @@ public final class BRMapGenerator {
 
         // 先清掉地表以上的舊建築與地下 6 格殘留（徹底清除舊版曾插到地底的玻璃片／鐵柵欄）
         int clearTop = Math.min(level.getMaxBuildHeight() - 1, Math.max(160, sy + 64));
-        for (int y = sy - 6; y <= clearTop; y++) {
+        // 往下補到 12 格：新舊佈局的平地高度不同，墊高時底下不能留空洞
+        boolean bridge = road && sy <= waterLevel;
+        boolean bridgeRail = bridge && (roadEdge || countryPath && roadDist > -0.7) && ((wx + wz) & 1) == 0;
+        for (int y = sy - 12; y <= clearTop; y++) {
             mp.set(wx, y, wz);
             BlockState want;
             if (y < sy) want = sub;
             else if (y == sy) want = top;
-            else if (sy <= waterLevel && y <= waterLevel) want = water;
+            else if (sy <= waterLevel && y <= waterLevel) {
+                want = job.preset.theme() == BRMapPresets.Theme.ARCTIC && y == waterLevel ? Blocks.PACKED_ICE.defaultBlockState() : water;
+            }
+            else if (bridge && y == waterLevel + 2) want = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+            else if (bridgeRail && y == waterLevel + 3) want = Blocks.STONE_BRICK_WALL.defaultBlockState();
             else want = air;
             if (level.getBlockState(mp) != want) {
                 level.removeBlockEntity(mp);
@@ -715,6 +725,7 @@ public final class BRMapGenerator {
         } else {
             job.coverIdx = job.plan.covers.size();
         }
+        BRLayoutStore.get(job.level.getServer()).put(job.mapId, job.plan);
         job.phase = Phase.RELIGHT;
         return false;
     }

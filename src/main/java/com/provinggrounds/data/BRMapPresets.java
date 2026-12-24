@@ -45,7 +45,12 @@ public final class BRMapPresets {
         int waterLevel,
         List<DistrictDef> districts,
         List<AltarHint> altars
-    ) {}
+    ) {
+        /** 同一主題換一個亂數種子（每次完整重製都換，地形起伏與各層佈局跟著變）。 */
+        public Preset withSeed(long newSeed) {
+            return new Preset(key, displayName, radius, theme, newSeed, waterLevel, districts, altars);
+        }
+    }
 
     private static final List<Preset> ALL = List.of(
         // 1. 300 格：緊湊海灣港城（4 大密集城區・17 棟建築・5 座祭壇）
@@ -246,6 +251,16 @@ public final class BRMapPresets {
             if (p.key().equals(clean) || String.valueOf(p.radius()).equals(clean) || p.displayName().equals(token.trim())) {
                 return p;
             }
+        }
+        return null;
+    }
+
+    /** 只用名稱比對：不可再用半徑猜，否則半徑相同的手工舊地圖會被當成主題地圖重製而蓋掉。 */
+    @Nullable
+    public static Preset byDisplayName(@Nullable String name) {
+        if (name == null) return null;
+        for (Preset p : ALL) {
+            if (p.displayName().equals(name.trim())) return p;
         }
         return null;
     }
