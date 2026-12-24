@@ -797,12 +797,31 @@ public final class WallClimb {
             headX = hx;
             headZ = north ? l.minZ() + 0.2 : l.maxZ() - 0.2;
         }
-        if (measureTopClearance(level, p, headX, top, headZ, 0.15) < WallMovementMath.CLEARANCE_PEEK) return null;
+        if (measureTopClearance(level, p, headX, top, headZ, 0.15) < WallMovementMath.CLEARANCE_PEEK
+            && !lipClear(level, p, above, l, top, tang)) return null;
         Vec3 clear = clearOfAttachments(level, l, hx, hz, hy, top);
         hx = clear.x;
         hz = clear.z;
         if (!level.noCollision(p, p.getDimensions(Pose.STANDING).makeBoundingBox(hx, hy, hz).deflate(1.0E-4))) return null;
         return new ClimbTarget(wallPos.immutable(), new Vec3(hx, hy, hz), l.normal().inwardYaw(), KIND_PEEK, WallMovementMath.PostClimbPose.NONE);
+    }
+
+    /** 牆緣上方是內縮的石牆類方塊（只縮 0.25 格，比頭部檢查範圍淺）：改看它前面露出來的窄邊有沒有空間。 */
+    private static boolean lipClear(Level level, Player p, BlockPos above, Ledge l, double top, double tang) {
+        VoxelShape up = level.getBlockState(above).getCollisionShape(level, above);
+        if (up.isEmpty()) return false;
+        int nx = (int) Math.round(l.normal().normalX()), nz = (int) Math.round(l.normal().normalZ());
+        AABB ub = up.bounds().move(above);
+        if (!WallMovementMath.isRecessedUpperAttachment(l.minX(), l.maxX(), l.minZ(), l.maxZ(),
+            ub.minX, ub.maxX, ub.minZ, ub.maxZ, nx, nz)) return false;
+        boolean onX = nx != 0;
+        int sign = onX ? nx : nz;
+        double face = onX ? (nx < 0 ? l.minX() : l.maxX()) : (nz < 0 ? l.minZ() : l.maxZ());
+        double a = face - sign * 0.02, b = face - sign * (WallMovementMath.UPPER_ATTACHMENT_RECESS_THRESHOLD - 0.01);
+        double lo = Math.min(a, b), hi = Math.max(a, b), y0 = top + 0.01, y1 = y0 + 0.96; // 淨空同樣要 1 格
+        return level.noCollision(p, onX
+            ? new AABB(lo, y0, tang - 0.15, hi, y1, tang + 0.15)
+            : new AABB(tang - 0.15, y0, lo, tang + 0.15, y1, hi));
     }
 
     /** 掛點沿牆面的座標：旁邊有較高的方塊時，挪到之後翻上去不會撞到的位置（優先能站著進去，再來蹲、趴）。 */

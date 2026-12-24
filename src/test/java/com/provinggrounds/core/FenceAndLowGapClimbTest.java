@@ -84,6 +84,68 @@ class FenceAndLowGapClimbTest {
         assertFalse(WallSurface.isFenceLayer(wall(S, F, F, S), new BlockPos(0, 1, 1), 0, -1));
     }
 
+    /** 方塊頂端放石牆類方塊：石牆只內縮 0.25 格，前緣一樣抓得到、窺探得到。 */
+    @Test
+    void wallBlockOnTopOfALedgeCanStillBePeeked() {
+        for (Block top : new Block[] { Blocks.STONE_BRICK_WALL, Blocks.COBBLESTONE_WALL, Blocks.DEEPSLATE_BRICK_WALL, F, Blocks.IRON_BARS }) {
+            for (boolean connected : new boolean[] { false, true }) {
+                for (Block[] column : new Block[][] { { S, S, top }, { S, S, top, top }, { S, S, S, top }, { S, S, S, top, top } }) {
+                    int ledge = column[2] == S ? 2 : 1;
+                    FakeWorld w = wall(column);
+                    if (connected) connectEastWest(w);
+                    for (double y = ledge - 0.7; y <= ledge + 0.1; y += 0.2) {
+                        String at = top + " connected=" + connected + " 高=" + column.length + " y=" + y;
+                        WallClimb.ClimbTarget t = WallClimb.findPeekTarget(air(w, y));
+                        assertNotNull(t, at);
+                        assertEquals(ledge, t.wallPos().getY(), at);
+                        assertEquals(WallClimb.KIND_PEEK, t.kind(), at);
+                        assertEquals(1.0 - WallMovementMath.STANDARD_WALL_OFFSET, t.targetPos().z, 1.0e-6, at);
+                    }
+                }
+            }
+        }
+    }
+
+    /** 四個方向都要一樣。 */
+    @Test
+    void wallBlockOnTopIsPeekedFromEverySide() {
+        FakeWorld w = FakeWorld.create().floor().put(0, 0, 1, S).put(0, 1, 1, S).put(0, 2, 1, Blocks.STONE_BRICK_WALL);
+        double[][] spots = { { 0.5, 0.68, 0 }, { 0.5, 2.32, 180 }, { -0.32, 1.5, -90 }, { 1.32, 1.5, 90 } };
+        for (double[] at : spots) {
+            WallClimb.clearClient();
+            WallClimb.ClimbTarget t = WallClimb.findPeekTarget(FakeWorld.player(w, at[0], 0.8, at[1], (float) at[2], false));
+            assertNotNull(t, "yaw=" + at[2]);
+            assertEquals(new BlockPos(0, 1, 1), t.wallPos());
+        }
+    }
+
+    @Test
+    void solidRoofAboveTheLedgeStillBlocksThePeek() {
+        assertNull(WallClimb.findPeekTarget(air(wall(S, S, S, S), 0.8)), "整面實心牆");
+        FakeWorld w = wall(S, S, Blocks.STONE_BRICK_WALL, S);
+        assertNull(WallClimb.findPeekTarget(air(w, 0.8)), "夾在牆裡的石牆仍算同一道牆");
+        // 石牆朝玩家這側也有接出來（與牆面齊平），前面沒有窄邊
+        FakeWorld flush = wall(S, S, Blocks.STONE_BRICK_WALL);
+        flush.blocks.replaceAll((pos, st) -> st.is(Blocks.STONE_BRICK_WALL)
+            ? st.setValue(net.minecraft.world.level.block.WallBlock.NORTH_WALL, net.minecraft.world.level.block.state.properties.WallSide.TALL) : st);
+        assertNull(WallClimb.findPeekTarget(air(flush, 0.8)), "石牆與牆面齊平");
+    }
+
+    /** 石牆、柵欄左右相連的樣子（遊戲裡並排時的實際形狀）。 */
+    private static void connectEastWest(FakeWorld w) {
+        for (var e : w.blocks.entrySet()) {
+            var st = e.getValue();
+            if (st.getBlock() instanceof net.minecraft.world.level.block.WallBlock) {
+                st = st.setValue(net.minecraft.world.level.block.WallBlock.EAST_WALL, net.minecraft.world.level.block.state.properties.WallSide.TALL)
+                    .setValue(net.minecraft.world.level.block.WallBlock.WEST_WALL, net.minecraft.world.level.block.state.properties.WallSide.TALL);
+            } else if (st.getBlock() instanceof net.minecraft.world.level.block.CrossCollisionBlock) {
+                st = st.setValue(net.minecraft.world.level.block.CrossCollisionBlock.EAST, true)
+                    .setValue(net.minecraft.world.level.block.CrossCollisionBlock.WEST, true);
+            }
+            e.setValue(st);
+        }
+    }
+
     private static void assertPathFits(FakeWorld w, Vec3 start, WallClimb.ClimbTarget t) {
         double h = WallClimb.poseHeight(t.postPose());
         boolean side = WallAlign.needsSideFirst(start, t.targetPos(), false, h, b -> w.noCollision(null, b));
