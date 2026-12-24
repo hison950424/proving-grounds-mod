@@ -30,7 +30,8 @@
     "LivingSprintLockMixin",
     "StairStepSoundMixin",
     "EntitySectionStorageMixin",
-    "TaczBigHeadMixin"
+    "TaczBigHeadMixin",
+    "TaczUnloadDropMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -54,7 +55,8 @@
     "LrDiveClientMeleeMixin",
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
-    "MultiPlayerGameModeMixin"
+    "MultiPlayerGameModeMixin",
+    "TaczUnloadClientMixin"
   ],
   "injectors": {
     "defaultRequire": 0
