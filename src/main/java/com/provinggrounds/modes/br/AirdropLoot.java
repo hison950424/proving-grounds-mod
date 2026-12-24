@@ -80,14 +80,6 @@ public final class AirdropLoot {
                 groups.add(List.of(scope));
             }
         }
-        Item[][] armor = {
-            { Items.DIAMOND_HELMET, Items.NETHERITE_HELMET }, { Items.DIAMOND_CHESTPLATE, Items.NETHERITE_CHESTPLATE },
-            { Items.DIAMOND_LEGGINGS, Items.NETHERITE_LEGGINGS }, { Items.DIAMOND_BOOTS, Items.NETHERITE_BOOTS } };
-        for (Item[] piece : armor) {
-            groups.add(List.of(com.provinggrounds.core.EvoShieldSystem.initializeArmor(
-                new ItemStack(random.nextFloat() < netherite ? piece[1] : piece[0]))));
-        }
-
         // 放得下的前提下加入其他東西，再用空格補滿後整組打亂
         int used = groups.stream().mapToInt(List::size).sum();
         for (ItemStack s : extras) {

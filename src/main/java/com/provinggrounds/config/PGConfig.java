@@ -204,7 +204,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue venueMaxHealth;
     public final ForgeConfigSpec.ConfigValue<String> venueAmmoBox;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> weaponModeThrowables;
-    public final ForgeConfigSpec.DoubleValue autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
+    public final ForgeConfigSpec.DoubleValue rifleTtk, smgTtk, mgTtk, autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
     public final ForgeConfigSpec.DoubleValue cz75HipSpread, cz75AimSpread;
     public final ForgeConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange;
@@ -693,7 +693,10 @@ public class PGConfig {
                 "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
                 "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}", "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
                 "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
-        autoTtk = builder.comment("步槍、衝鋒槍、機槍、半自動狙擊的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
+        rifleTtk = builder.comment("步槍的目標 TTK（秒）").defineInRange("rifle_ttk_v3", 1.5, 0.2, 20.0);
+        smgTtk = builder.comment("衝鋒槍的目標 TTK（秒）").defineInRange("smg_ttk_v3", 1.3, 0.2, 20.0);
+        mgTtk = builder.comment("機槍的目標 TTK（秒）").defineInRange("mg_ttk_v3", 1.55, 0.2, 20.0);
+        autoTtk = builder.comment("半自動狙擊（射手步槍）與未分類槍種的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
         pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
             .defineList("pistol_shots_v2", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4"),

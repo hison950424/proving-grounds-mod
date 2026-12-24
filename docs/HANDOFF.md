@@ -112,7 +112,7 @@
 - 大逃殺開局與復活穿 T1，累計傷害 150／450／950 升級；其他模式不升級，重生補滿。8 秒沒受傷且在圈內每秒回 3 點。倒地中護盾不擋。
 - 護甲電池：每顆 75、疊 2 顆，單擊右鍵自動讀條（`MultiPlayerGameModeMixin`＋`ui/ClientBattery`），再按右鍵或換格取消。來源：醫療戰利品、空投 2 顆、團隊模式起始 1 顆。AI 會撿會用。懸停電量一直是 75 的原因：`readCharges` 用 `TAG_ANY_NUMERIC` 讀 NBT 清單，型別不符回空清單，永遠當滿電、也永遠扣不完；已改 `TAG_DOUBLE`。電池一律顯示電量條。
 - 事件順序不能改：`BulletHitEvents`（NORMAL）→ `ArmorEvents`（LOW，扣護盾）→ `ArenaManager`（LOWEST，只記扣血）。護盾全擋時沒有扣血事件，由 `onFullyAbsorbed` 補通知。
-- 與 0cbf2ed 不同：**沒有搬 26.3 的槍械傷害重調**，沿用現在的 TaCZ 傷害；護甲修復包改成護盾上限 +25%、強化版多擋 1.5% 子彈傷害；護盾面板可在 HUD 設定移動或關閉。
+- 與 0cbf2ed 不同：**沒有搬 26.3 的槍械傷害重調**，沿用現在的 TaCZ 傷害；護甲修復包改成護盾上限 +25%、強化版多擋 1.5% 子彈傷害；護盾面板可在 HUD 設定移動或關閉。 **批 B 調整：** 槍械目標 TTK 改為步槍 1.5、衝鋒槍 1.3、機槍 1.55 秒（`GunBalance`，設定 `rifle_ttk_v3`／`smg_ttk_v3`／`mg_ttk_v3`）；毒圈（OUTSIDE_BORDER）直接扣真實血量、護盾不擋；箱子（`pools/high`、`medical`）與空投不再出盔甲，開局與復活仍穿皮革，團隊與死鬥商店不動。
 - AI 戰術分析儀 `item/AiTacticalAnalyzerItem`＋`AiMatchStatsTracker`：只在創造分頁，OP 或創造模式能用。三個開關是微操、貼臉應變、安全救援（[battle_royale.ai]）。戰報在 `logs/provinggrounds/ai_stats/`。
 ## 批 17 待測項目
 1. 血量條上方護盾條與實際一致；任何部位被打都扣同一池，歸零有碎甲聲、整套模型消失，補盾後重新出現。TaCZ、LR 近戰、手榴彈、毒圈、摔落都測。

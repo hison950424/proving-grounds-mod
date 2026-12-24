@@ -93,10 +93,18 @@ public final class GunBalance {
                 kind = "smg";
             }
             case "smg" -> {
-                target = perShot(hp, c.autoTtk.get(), rpm, s.magazine());
+                target = perShot(hp, c.smgTtk.get(), rpm, s.magazine());
                 kind = "smg";
             }
-            default -> { // rifle、mg、其他
+            case "mg" -> {
+                target = perShot(hp, c.mgTtk.get(), rpm, s.magazine());
+                kind = "rifle";
+            }
+            case "rifle" -> {
+                target = perShot(hp, c.rifleTtk.get(), rpm, s.magazine());
+                kind = "rifle";
+            }
+            default -> { // 其他
                 target = perShot(hp, c.autoTtk.get(), rpm, s.magazine());
                 kind = "rifle";
             }

@@ -381,6 +381,7 @@ public final class EvoShieldSystem {
     public static boolean handlesDamage(DamageSource source) {
         if (source == null) return false;
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return false;
+        if (source.is(DamageTypes.OUTSIDE_BORDER)) return false; // 毒圈直接扣真實血量，護盾不擋（防止拉電撐圈）
         return true;
     }
 
