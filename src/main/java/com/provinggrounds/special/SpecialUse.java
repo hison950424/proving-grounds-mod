@@ -98,6 +98,7 @@ public final class SpecialUse {
         long now = p.server.getTickCount();
         Long last = LAST_USE.get(p.getUUID());
         if (last != null && now - last < SpecialConfig.get().useCooldownTicks.get()) return;
+        if (com.provinggrounds.core.DiveLock.locked(p)) { msg(p, "現在不能使用特殊道具"); return; } // 飛撲與窺探中不能使用特殊道具
         keepItem = false;
         if (!use(p, type)) return;
         LAST_USE.put(p.getUUID(), now);

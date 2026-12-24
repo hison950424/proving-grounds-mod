@@ -131,7 +131,7 @@ public final class ClientGunAim {
         if (p == null || mc.screen != null || event.getAction() != GLFW.GLFW_PRESS || !init()) return;
         InputConstants.Key key = aimKey.getKey();
         if (key.getType() != InputConstants.Type.MOUSE || key.getValue() != event.getButton()) return;
-        if (drawing(p) || com.provinggrounds.core.WallClimb.isClientClimbing(p.getId())) event.setCanceled(true);
+        if (drawing(p) || com.provinggrounds.core.DiveLock.weaponsLocked(p)) event.setCanceled(true);
     }
 
     /** 2、3. 每個 tick：切槍中或攀爬中就關掉開鏡；切槍結束時還按著開鏡鍵就開鏡。 */
@@ -142,7 +142,7 @@ public final class ClientGunAim {
         LocalPlayer p = mc.player;
         if (p == null || !init()) return;
         boolean draw = drawing(p);
-        boolean climbing = com.provinggrounds.core.WallClimb.isClientClimbing(p.getId());
+        boolean climbing = com.provinggrounds.core.DiveLock.weaponsLocked(p); // 攀爬、窺探、滑牆、飛撲、落地收手中一律收鏡
         try {
             Object cop = fromLocal.invoke(null, p);
             if ((draw || climbing) && Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);

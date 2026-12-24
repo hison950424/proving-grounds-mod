@@ -6,11 +6,15 @@ import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.client.ClientProneData;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.Footsteps;
+import com.provinggrounds.core.MoveInputMath;
+import com.provinggrounds.gun.SprintLockout;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.QuietWalkPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
@@ -37,6 +41,8 @@ public final class ClientMovement {
     private static boolean sentQuiet;
     private static KeyMapping taczAim;
     private static boolean aimLooked;
+
+    private static boolean wasSlow;
 
     private ClientMovement() {}
 
@@ -86,10 +92,25 @@ public final class ClientMovement {
         } catch (IllegalStateException ignored) {
             // 還沒連上伺服器：用預設值
         }
-        if (Footsteps.localQuiet) {
-            in.forwardImpulse *= (float) quietSpeed;
-            in.leftImpulse *= (float) quietSpeed;
+        boolean crouching = in.shiftKeyDown && !p.getAbilities().flying && !p.isPassenger() && !p.isInWater();
+        boolean slow = Footsteps.localQuiet || crouching;
+        if (!slow) wasSlow = false;
+        if (slow) {
+            float speed = Footsteps.localQuiet ? (float) quietSpeed : 1.0f;
+            // 蹲行倍率（含迅捷潛行）原版已乘在輸入上，較大那一軸就是目前的倍率
+            double stride = speed * Math.max(Math.abs(in.leftImpulse), Math.abs(in.forwardImpulse));
+            float[] eq = MoveInputMath.equalSpeedInput(in.leftImpulse, in.forwardImpulse, speed);
+            in.leftImpulse = eq[0];
+            in.forwardImpulse = eq[1];
             if (p.isSprinting()) p.setSprinting(false);
+            if (!wasSlow && p.onGround() && stride > 0.0) {
+                // 剛切入慢走：立即丟掉先前奔跑的殘留速度
+                double limit = MoveInputMath.steadySpeedLimit(stride, p.getAttributeValue(Attributes.MOVEMENT_SPEED));
+                Vec3 v = p.getDeltaMovement();
+                double[] h = MoveInputMath.clampHorizontal(v.x, v.z, limit);
+                p.setDeltaMovement(h[0], v.y, h[1]);
+                wasSlow = true;
+            }
             return;
         }
         // 奔跑時開鏡強制切換回走路模式
@@ -106,6 +127,7 @@ public final class ClientMovement {
         if (p.isUsingItem() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) return false;
         if (mc.options.keyAttack.isDown() || mc.options.keyUse.isDown()) return false; // 開槍、使用物品時不跑
         if (com.provinggrounds.compat.TaczInstantFire.recentlyShot()) return false; // 剛開槍 300ms 內維持擺正不切回歪槍奔跑
+        if (SprintLockout.CLIENT.isLocked(p.getUUID(), p.tickCount)) return false; // 開火後 0.75 秒禁跑
         KeyMapping aim = taczAim();
         if (aim != null && aim.isDown()) return false; // TACZ 瞄準時不跑
         if (ClientProneData.isProne(p.getUUID())) return false;

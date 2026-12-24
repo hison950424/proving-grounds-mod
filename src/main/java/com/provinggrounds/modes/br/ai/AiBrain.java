@@ -195,6 +195,8 @@ final class AiBrain {
             hasLanded = true;
             landedAt = now;
         }
+        com.provinggrounds.core.AirStrafePhysics.tickAiGroundReset(self); // 落地後恢復可走上台階的高度
+        if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) WallClimb.cancelServer(self); // AI 不用窺探與滑牆，避免掛在牆上
         if (WallClimb.isClimbing(self)) { // 翻爬中雙手騰不出來
             self.zza = 0;
             self.xxa = 0;

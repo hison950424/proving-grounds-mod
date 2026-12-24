@@ -92,6 +92,12 @@ public abstract class BlockCollisionMixin {
 
         // 正放樓梯改為 45° 斜坡碰撞箱
         if (state.getBlock() instanceof StairBlock && state.hasProperty(StairBlock.HALF) && state.getValue(StairBlock.HALF) == Half.BOTTOM) {
+            // 翻越階梯途中：路徑上的樓梯暫時不擋本人，避免側面被推擠、伺服器把位置拉回
+            if (ctx instanceof EntityCollisionContext ecc
+                    && com.provinggrounds.core.WallClimb.ignoresStairCollision(ecc.getEntity(), pos)) {
+                cir.setReturnValue(Shapes.empty());
+                return;
+            }
             cir.setReturnValue(StairRampShapes.forState(state));
             return;
         }

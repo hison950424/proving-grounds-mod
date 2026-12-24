@@ -71,6 +71,7 @@ public final class TaczBot {
     }
 
     public static void aim(LivingEntity e, boolean aiming) {
+        if (aiming && com.provinggrounds.core.DiveLock.weaponsLocked(e)) return; // 身法中與落地冷卻中不能開鏡
         if (!init()) return;
         try {
             aim.invoke(op(e), aiming);
@@ -78,7 +79,7 @@ public final class TaczBot {
     }
 
     public static void reload(LivingEntity e) {
-        if (!init()) return;
+        if (!init() || com.provinggrounds.core.DiveLock.weaponsLocked(e)) return;
         try {
             reload.invoke(op(e));
         } catch (ReflectiveOperationException | RuntimeException ignored) {}
@@ -104,6 +105,7 @@ public final class TaczBot {
     /** 朝指定角度開一次槍。 */
     public static Shot shoot(LivingEntity e, float pitch, float yaw) {
         if (!init()) return Shot.FAILED;
+        if (com.provinggrounds.core.DiveLock.fireLocked(e)) return Shot.WAIT; // 身法中與落地冷卻中不開火
         try {
             Object operator = op(e);
             long timestamp = System.currentTimeMillis() - baseTimestamp.getLong(dataHolder.invoke(operator));

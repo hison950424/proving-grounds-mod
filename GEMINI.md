@@ -4,8 +4,8 @@
 - MC 1.20.1／Forge 47.3.0（伺服器 47.4.8）／Java 17；ID `provinggrounds`。以下路徑省略 `src/main/java/com/provinggrounds/`。
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
-- 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange
-- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer
+- 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange,TaczDiveAim,LrDiveMelee,DashSpeedCap,AirStepHeight,LivingSprintLock,StairStepSound
+- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,CameraSmooth,LocalPlayerPush,TaczDiveClientAim,TaczDiveClientShoot,LrDiveClientMelee
 
 ## 2. 註冊表
 - 方塊、方塊實體、選單、創造分頁、一般物品：`registry/PGBlocks`
@@ -33,7 +33,8 @@
 - AI 戰鬥架構（0.44.0）：情報層 `ThreatContext`（感官只寫情報）→ 仲裁器 `AiArbitrator` 的 4 個互斥主狀態（撤退打藥／掩體對槍／進攻／警戒架角，鎖定 30～40 tick，重創、跌破撤退血量、無槍貼臉才可插隊）→ 微操副層 `AiMicro`（只改當 tick 的移動與蹲跳，不改目的地）。`AiRetaliate`、`AiSuppression`、`AiAmbush`、`AiPlaybook`、`AiPro`、`AiKite` 只是主狀態的執行者：戰鬥行為加進仲裁器的狀態或變體，不要再往 `tactics` 清單加戰鬥戰術。監控器第二列固定 `[主狀態] | [情報] | [微操]`。數值在 [battle_royale.ai]。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
-- 大廳 `core/LobbyManager`；翻爬 `core/WallClimb`；TACZ 只能在 `compat/` 以反射存取。
+- 身法：規則與數值 `core/WallMovementMath`、狀態 `core/WallClimb`（跨翻／窺探／滑牆／蹬牆跳，AI 只用翻越）、空中操控 `core/AirStrafePhysics`、飛撲 `core/ProneManager`＋`ui/ClientDive`、武器鎖一律問 `core/DiveLock`、開火禁跑 `gun/SprintLockout`、樓梯 `core/StairStepAssist`；客戶端輸入與手臂 `ui/ClientWallClimb`。
+- 大廳 `core/LobbyManager`；TACZ 只能在 `compat/` 以反射存取。
 
 特殊道具（62 種）：
 - 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷。

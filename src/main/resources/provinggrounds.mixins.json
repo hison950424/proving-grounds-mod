@@ -22,7 +22,13 @@
     "ArmorAbsorbMixin",
     "BlockCollisionMixin",
     "PlayerInventoryMixin",
-    "EntityTrackingRangeMixin"
+    "EntityTrackingRangeMixin",
+    "TaczDiveAimMixin",
+    "LrDiveMeleeMixin",
+    "DashSpeedCapMixin",
+    "AirStepHeightMixin",
+    "LivingSprintLockMixin",
+    "StairStepSoundMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -38,7 +44,12 @@
     "GuiGraphicsFillMixin",
     "PlayerSkinMixin",
     "ArmorHideMixin",
-    "LivingRendererMixin"
+    "LivingRendererMixin",
+    "CameraSmoothMixin",
+    "LocalPlayerPushMixin",
+    "TaczDiveClientAimMixin",
+    "TaczDiveClientShootMixin",
+    "LrDiveClientMeleeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

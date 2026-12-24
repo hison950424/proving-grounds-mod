@@ -158,7 +158,8 @@ public final class GunCompat {
         if (ModList.get().isLoaded("tacz")) {
             GunAdapter adapter = new TaczGunAdapter();
             active = adapter;
-            if (adapter.registerBlocker(e -> com.provinggrounds.special.ActionLock.blocksActions(e) || com.provinggrounds.modes.arena.ArenaManager.blocksFire(e))) {
+            if (adapter.registerBlocker(e -> com.provinggrounds.special.ActionLock.blocksActions(e) || com.provinggrounds.modes.arena.ArenaManager.blocksFire(e)
+                    || com.provinggrounds.core.DiveLock.fireLocked(e))) { // 身法中與落地冷卻中不能開槍
                 ProvingGroundsMod.LOGGER.info("Gun adapter enabled: {}", adapter.name());
             }
             adapter.registerHitListener(ArmorEvents::recordHit); // 防彈：記錄爆頭
@@ -171,7 +172,13 @@ public final class GunCompat {
                 return com.provinggrounds.core.Hitbox.hitsModel(target, bullet.position().subtract(v), bullet.position().add(v));
             });
             adapter.registerBlockHitListener(com.provinggrounds.events.GlassEvents::onBulletHit); // 記錄被子彈打破的玻璃
-            adapter.registerShootListener(shooter -> { for (var l : SHOOT_LISTENERS) l.accept(shooter); }); // 開槍通知（中斷讀條等）
+            adapter.registerShootListener(shooter -> {
+                if (shooter != null) { // 開火後 0.75 秒禁跑（兩端各自計時）
+                    com.provinggrounds.gun.SprintLockout.of(shooter.level().isClientSide()).onShot(shooter.getUUID(), shooter.tickCount);
+                    if (shooter.isSprinting()) shooter.setSprinting(false);
+                }
+                for (var l : SHOOT_LISTENERS) l.accept(shooter);
+            }); // 開槍通知（中斷讀條等）
             TaczRedraw.register(); // 翻爬後重新拿槍不算收槍時間
 
         } else {

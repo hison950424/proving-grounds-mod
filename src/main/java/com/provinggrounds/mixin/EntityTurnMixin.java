@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * 檔案: EntityTurnMixin.java
  * 目的: 在滑鼠轉動套用到鏡頭的當下直接夾限（只在客戶端）：
- *   1. 翻爬期間限制左右轉頭角度（±45°）。
+ *   1. 窺探／攀爬／貼牆滑行期間限制水平視角（以面朝牆面為中心左右各 90°）。
  *   2. 跳傘鞘翅滑翔期間限制最大抬頭角度（glide_pitch_up_max）。
  *   因為是在 Entity.turn 輸入層直接擋住超出的角度變化量，玩家感受到的是乾脆的卡住感，不會有橡皮筋拉回感。
  */
@@ -42,7 +42,8 @@ public abstract class EntityTurnMixin {
 
         if (!Float.isNaN(baseYaw)) {
             float curOff = Mth.wrapDegrees(local.getYRot() - baseYaw);
-            float newOff = Mth.clamp(curOff + dYaw, -WallClimb.MAX_YAW_OFFSET, WallClimb.MAX_YAW_OFFSET);
+            float halfCone = com.provinggrounds.core.WallMovementMath.WALL_VIEW_HALF_ANGLE_DEG;
+            float newOff = Mth.clamp(curOff + dYaw, -halfCone, halfCone);
             float appliedYaw = newOff - curOff;
             local.setYRot(local.getYRot() + appliedYaw);
             local.yRotO += appliedYaw;

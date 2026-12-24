@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 檔案: ItemInHandLayerMixin.java
- * 目的: 第三人稱攀爬期間隱藏雙手所持物品（含槍械、近戰刀械與補品），
+ * 目的: 第三人稱攀爬、窺探、滑牆與持槍飛撲期間隱藏雙手所持物品（含槍械、近戰刀械與補品），
  *   與第一人稱「先收起物品騰出雙手再爬上」的演出一致（只在客戶端）。
  */
 @Mixin(ItemInHandLayer.class)
@@ -29,7 +29,8 @@ public abstract class ItemInHandLayerMixin {
     private void provinggrounds$hideWhileClimbing(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx,
                                                   HumanoidArm arm, PoseStack poseStack, MultiBufferSource buf,
                                                   int light, CallbackInfo ci) {
-        if (entity instanceof Player p && WallClimb.isHandsStowed(p)) {
+        if (entity instanceof Player p && com.provinggrounds.core.Hitbox.handsStowedForManeuver(p, 0.0f)
+                && WallClimb.maneuverBlend(p, 0.0f) >= 0.5f) { // 手臂過渡到一半才藏起槍
             ci.cancel();
         }
     }

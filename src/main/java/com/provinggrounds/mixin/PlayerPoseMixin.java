@@ -24,6 +24,11 @@ public abstract class PlayerPoseMixin {
         if (PoseOverride.mustCrawl(self)) {
             self.setPose(Pose.SWIMMING);
             ci.cancel();
+            return;
+        }
+        if (com.provinggrounds.core.WallClimb.isPostClimbCrouching(self)) { // 翻進低矮空間：自動蹲下
+            self.setPose(Pose.CROUCHING);
+            ci.cancel();
         }
     }
 

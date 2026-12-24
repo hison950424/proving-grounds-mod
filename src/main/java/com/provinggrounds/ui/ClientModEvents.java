@@ -67,6 +67,7 @@ public final class ClientModEvents {
 
     @SubscribeEvent
     public static void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play); // 本機腳步聲空間定位
         event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
             com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new)); // 墓碑畫面
         // 降落傘打開時手上的傘包改用看不見的模型（models/item/parachute.json 的 overrides）

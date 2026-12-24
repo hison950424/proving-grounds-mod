@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 檔案: LivingSpecialMixin.java
- * 目的: 靜音靴：有靜音效果的玩家落地時不播落地聲（playBlockFallSound = m_21229_）。
+ * 目的: 靜音靴：有靜音效果的玩家落地時不播落地聲；其他玩家改由 Footsteps 播放（playBlockFallSound = m_21229_）。
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingSpecialMixin {
@@ -18,6 +18,12 @@ public abstract class LivingSpecialMixin {
 
     @Inject(method = { "playBlockFallSound", "m_21229_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$silentFall(CallbackInfo ci) {
-        if (SpecialHooks.silent((LivingEntity) (Object) this)) ci.cancel();
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (SpecialHooks.silent(self)) {
+            ci.cancel();
+        } else if (self instanceof net.minecraft.world.entity.player.Player p) {
+            com.provinggrounds.core.Footsteps.playLandingFromVanillaFall(p);
+            ci.cancel();
+        }
     }
 }

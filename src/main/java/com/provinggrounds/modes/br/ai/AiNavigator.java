@@ -658,7 +658,7 @@ final class AiNavigator {
             } else {
                 self.setYRot(face);
                 WallClimb.ClimbTarget landing = WallClimb.findClimbTarget(self);
-                if (landing != null) {
+                if (landing != null && landing.kind() <= WallClimb.KIND_HIGH) { // 只接翻越，不接窺探／滑牆
                     WallClimb.startServer(self, landing.wallPos(), landing.yaw());
                     if (WallClimb.isClimbing(self)) {
                         climbEnd = landing.targetPos();
@@ -694,7 +694,7 @@ final class AiNavigator {
         self.setYRot(yaw);
         self.setYHeadRot(yaw);
         WallClimb.ClimbTarget target = WallClimb.findClimbTarget(self);
-        if (target != null) {
+        if (target != null && target.kind() <= WallClimb.KIND_HIGH) {
             WallClimb.startServer(self, target.wallPos(), target.yaw());
             if (WallClimb.isClimbing(self)) {
                 climbEnd = target.targetPos();

@@ -86,12 +86,27 @@ public final class ClientForgeEvents {
             if (now - lastProneRequest < 250) continue;
             // 計畫書 10：在空中就可以直接趴下（移除 onGround 限制）
             lastProneRequest = now;
-            PGNetwork.sendToServer(new com.provinggrounds.network.ProneTogglePacket());
+            PGNetwork.sendToServer(ClientDive.togglePacket(mc.player)); // 附實際移動方向，伺服器決定飛撲或原地趴
         }
+        // 趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下）
+        boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null;
+        if (sneakDown && !sneakWasDown && mc.player != null && mc.player.onGround()
+            && com.provinggrounds.client.ClientProneData.isProne(mc.player.getUUID())) {
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - lastProneRequest >= 250) {
+                lastProneRequest = nowMs;
+                PGNetwork.sendToServer(new com.provinggrounds.network.ProneTogglePacket(true));
+            }
+        }
+        sneakWasDown = sneakDown;
         updateCrawlPoses(mc);
         syncBodyYaw(mc);
+        if (mc.player != null) {
+            com.provinggrounds.core.Footsteps.tickClientLanding(mc.player, com.provinggrounds.client.ClientDiveData.diving());
+        }
     }
 
+    private static boolean sneakWasDown;
     private static long lastProneRequest = 0;
 
     /**
@@ -229,7 +244,11 @@ public final class ClientForgeEvents {
         com.provinggrounds.client.ClientProneData.clear();
         ClientStatsBoard.clear();
         SpawnPointRenderer.clear();
+        ClientAirStrafe.clear();
+        com.provinggrounds.core.Footsteps.clearClient();
+        StairCamera.clear();
         com.provinggrounds.core.WallClimb.clearClient();
+        com.provinggrounds.core.DiveLock.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();
         FORCED_CRAWL.clear();
     }

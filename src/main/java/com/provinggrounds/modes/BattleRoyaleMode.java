@@ -454,6 +454,7 @@ public class BattleRoyaleMode {
 
         players.addAll(AiManager.spawnAll(server, ais)); // AI 敵人：此時階段還是 IDLE，登入事件不會自己把它們加入
         com.provinggrounds.core.MapMarks.clear(); // 大廳裡標的點不帶進對局
+        com.provinggrounds.core.WallClimb.clearAllDash(server); // 翻爬取消的衝刺不跨局
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
         spotted.clear();
@@ -2400,6 +2401,7 @@ public class BattleRoyaleMode {
         boarding.clear();
         boardingStarted = false;
         MinecraftServer running = GameManager.get().getServer();
+        if (running != null) com.provinggrounds.core.WallClimb.clearAllDash(running); // 翻爬取消的衝刺不跨局
         if (savedMobSpawning != null && running != null) {
             running.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(savedMobSpawning, running);
             savedMobSpawning = null;

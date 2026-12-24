@@ -41,7 +41,7 @@ public abstract class HumanoidArmsMixin {
         float pt = net.minecraft.client.Minecraft.getInstance().getFrameTime();
         float climb = (!p.isInWater() && !p.isFallFlying() && !p.isSleeping()) ? WallClimb.progress(p, pt) : 0.0f;
         if (!p.isInWater() && !p.isFallFlying() && !p.isSleeping() && (m.swimAmount > 0.0001f || climb > 0.0001f)) {
-            boolean stowed = WallClimb.isHandsStowed(p, pt);
+            boolean stowed = Hitbox.handsStowedForManeuver(p, pt);
             boolean holdsGun = !stowed && GunCompat.holdsGun(p);
             float aim = holdsGun ? GunCompat.aimProgress(p) : 0.0f;
             UseAnim mainUse = (!stowed && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND)
@@ -67,7 +67,9 @@ public abstract class HumanoidArmsMixin {
                 offUse,
                 chuteOpen,
                 climb,
-                WallClimb.kind(p)
+                WallClimb.kind(p),
+                Hitbox.isTacticalDiving(p),
+                WallClimb.maneuverBlend(p, pt)
             );
             Hitbox.LimbPose pose = Hitbox.computeLimbPose(input);
             copyToPart(pose.head, m.head);
