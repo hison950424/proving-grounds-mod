@@ -68,6 +68,16 @@ class AirStrafePhysicsTest {
     }
 
     @Test
+    void holdingBackAfterForwardJumpKeepsAcceleratingBackwardPastTheStopPoint() {
+        Vec3 v = new Vec3(0.0, 0.1, 0.02); // 前飛被煞到幾乎停住（朝 +Z，yaw=0 面向 +Z）
+        for (int i = 0; i < 6; i++) {
+            if (i == 0) assertTrue(AirStrafePhysics.isCounterStrafeInput(v, 0.0f, -1f, 0f));
+            v = AirStrafePhysics.stepCounterStrafeAir(v, 0.0f, -1f, 0f, 0.25, false);
+        }
+        assertTrue(v.z < -0.15, "按住後退應該能退回來：" + v.z);
+    }
+
+    @Test
     void brJumpHeightCapsBelowOnePointOneFiveWhileNonBrJumpClearsUnderOnePointFive() throws Exception {
         Method jumpHeightFor = BRMovement.class.getDeclaredMethod("jumpHeightFor", double.class);
         Method velocityForHeight = BRMovement.class.getDeclaredMethod("velocityForHeight", double.class);

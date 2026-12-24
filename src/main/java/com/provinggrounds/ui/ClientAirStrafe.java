@@ -141,7 +141,7 @@ public final class ClientAirStrafe {
 
         boolean curveInput = (-yawDelta * side) > 0.15f && Math.abs(side) > 0.1f;
         boolean counterInput = AirStrafePhysics.isCounterStrafeInput(vel, curYaw, fwd, side);
-        if (counterInput || curveInput) {
+        if (counterInput || curveInput || fwd < -0.1f) { // 按住後退一律走空中操控，才能退回來
             stepSteerActive = true;
             stepCurveActive = curveInput;
             airSteerUsed = true;

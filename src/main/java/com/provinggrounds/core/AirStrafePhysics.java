@@ -187,7 +187,8 @@ public final class AirStrafePhysics {
     /** 當滯空水平輸入方向與目前水平速度夾角大於 90°（點積小於 0）時，判定為空中反方向變向（Counter-Strafe）。 */
     public static boolean isCounterStrafeInput(Vec3 vel, float yawDeg, float fwdInput, float strafeInput) {
         double hSpd = Math.hypot(vel.x, vel.z);
-        if (hSpd < 0.04) return false;
+        // 前飛的速度被反向輸入煞到幾乎停住後，仍要能繼續往後退（不再被 0.08 的反向速度上限卡死）
+        if (hSpd < 0.04) return fwdInput < -0.1f;
         Vec3 wish = wishDirWorldXZ(yawDeg, fwdInput, strafeInput);
         if (wish.lengthSqr() < 1e-6) return false;
         double dot = (vel.x / hSpd) * wish.x + (vel.z / hSpd) * wish.z;
@@ -224,7 +225,7 @@ public final class AirStrafePhysics {
         if (isCounterStrafeInput(vel, yawDeg, fwdInput, strafeInput)) {
             vx += wish.x * COUNTER_STRAFE_ACCEL;
             vz += wish.z * COUNTER_STRAFE_ACCEL;
-        } else if (curveStrafe || Math.abs(strafeInput) > 0.1f) {
+        } else if (curveStrafe || Math.abs(strafeInput) > 0.1f || fwdInput < -0.1f) { // 按住後退也能加速退回（上限仍是起跳速度）
             double add = cap - (vx * wish.x + vz * wish.z);
             if (add > 0.0) {
                 double accel = Math.min(add, AIR_STRAFE_ACCEL);
