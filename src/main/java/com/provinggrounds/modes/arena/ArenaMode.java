@@ -1185,6 +1185,18 @@ public abstract class ArenaMode {
         GameManager.get().reset();
     }
 
+    /** at 是不是在任何一個重生點的水平 radius 格內。 */
+    public boolean nearSpawn(Vec3 at, double radius) {
+        List<Vec3> spawns = new ArrayList<>(teamSpawns(RED));
+        spawns.addAll(teamSpawns(BLUE));
+        spawns.addAll(arenaGkSpawns());
+        for (Vec3 s : spawns) {
+            double dx = s.x - at.x, dz = s.z - at.z;
+            if (dx * dx + dz * dz <= radius * radius && Math.abs(s.y - at.y) < 4) return true;
+        }
+        return false;
+    }
+
     /** 結束時清理場地（屏障、據點地板…）。 */
     protected void onFinish() {}
 

@@ -23,7 +23,8 @@ import javax.annotation.Nullable;
  * 目的: 墓碑。玩家在 BR 被淘汰時不噴裝，身上所有物品（含背包欄）收進死亡位置的墓碑。
  *   任何人右鍵都能打開查看並拿取（像箱子一樣，拿東西時一樣套用快捷欄規則）；拿空後墓碑自動消失。
  *   一局結束時（含強制停止、當機後的下一局）全部清除，見 modes/br/Tombstones。
- *   不會掉落物品，也不能被破壞（硬度 -1、爆炸抗性很高、BlockProtection 的爆炸也排除方塊實體）。
+ *   不會掉落物品，也不能被破壞（硬度 -1、爆炸抗性很高；任何爆炸都炸不掉墓碑，BlockProtection 也不讓爆炸
+ *   炸掉墓碑正下方那一格，墓碑不會因為地板被炸掉而掉進洞裡）。
  *   受重力（使用者回饋）：下面沒有方塊時往下掉，掉到第一個能站的方塊上，裡面的物品跟著搬過去。
  */
 public class TombstoneBlock extends BaseEntityBlock {
@@ -67,6 +68,21 @@ public class TombstoneBlock extends BaseEntityBlock {
         BlockEntity nbe = level.getBlockEntity(to);
         if (nbe != null && data != null) { nbe.load(data); nbe.setChanged(); }
         com.provinggrounds.modes.br.Tombstones.moved(level, pos, to);
+    }
+
+    /** 爆炸炸不掉墓碑：就算別的模組把它列進受害方塊，這裡也什麼都不做。 */
+    @Override
+    public void onBlockExploded(BlockState state, Level level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {}
+
+    @Override
+    public boolean canDropFromExplosion(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {
+        return false;
+    }
+
+    /** 生物（凋零、終界龍等）也破壞不了。 */
+    @Override
+    public boolean canEntityDestroy(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.world.entity.Entity entity) {
+        return false;
     }
 
     @Override

@@ -93,6 +93,7 @@ public final class BlockProtection {
         for (BlockPos p : BlockPos.betweenClosed(base.offset(-n, -n, -n), base.offset(n, n, n))) {
             if (p.distToCenterSqr(center.x, center.y, center.z) > r2) continue;
             if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, p)) continue;
+            if (holdsTombstone(level, p)) continue;
             BlockState st = level.getBlockState(p);
             if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue;
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
@@ -198,7 +199,7 @@ public final class BlockProtection {
         }
         // 不能炸的：大逃殺範圍外、大廳關掉；祭壇、墓碑等非物資箱方塊實體也不炸，避免祭壇或墓碑消失
         // 物資箱可以被炸掉，但箱子與內容物皆不掉落（比賽結束不修復物資箱）
-        event.getAffectedBlocks().removeIf(pos -> !allowsExplosion(level, pos, ex)
+        event.getAffectedBlocks().removeIf(pos -> !allowsExplosion(level, pos, ex) || holdsTombstone(level, pos)
             || (level.dimension() == Level.OVERWORLD && level.getBlockEntity(pos) != null && !isCrate(level, pos)));
         if (level.dimension() == Level.OVERWORLD) {
             for (BlockPos pos : event.getAffectedBlocks()) {
@@ -206,6 +207,12 @@ public final class BlockProtection {
             }
         }
         if (before > 0 && event.getAffectedBlocks().isEmpty()) ProvingGroundsMod.LOGGER.debug("Explosion block damage blocked ({} blocks).", before);
+    }
+
+    /** 這一格是墓碑，或是撐著墓碑的那一格（任何爆炸都不能動）。 */
+    private static boolean holdsTombstone(Level level, BlockPos pos) {
+        return level.getBlockState(pos).getBlock() instanceof com.provinggrounds.block.TombstoneBlock
+            || level.getBlockState(pos.above()).getBlock() instanceof com.provinggrounds.block.TombstoneBlock;
     }
 
     private static boolean isCrate(Level level, BlockPos pos) {
