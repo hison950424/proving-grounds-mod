@@ -175,7 +175,8 @@ public final class ArenaManager {
 
     // ── 事件 ─────────────────────────────────────────────────────────────────
 
-    @SubscribeEvent(priority = EventPriority.LOW)
+    /** 要比護盾（ArmorEvents，LOW）晚跑：這裡只記真正扣到血的部分，打在護盾上的由 EvoShieldSystem 登記。 */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
         if (current == null || event.isCanceled() || event.getAmount() <= 0) return;
         if (event.getEntity() instanceof ServerPlayer victim && event.getSource().getEntity() instanceof ServerPlayer attacker) {

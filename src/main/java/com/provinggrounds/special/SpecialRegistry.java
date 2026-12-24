@@ -117,6 +117,16 @@ public final class SpecialRegistry {
 
     /** 音效（assets/provinggrounds/sounds.json）。毒氣咳嗽：公眾領域的咳嗽錄音切出 4 聲並過濾雜音（tools/extract_cough_clips.py，來源見 docs/CREDITS.md）。 */
     public static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ProvingGroundsMod.MOD_ID);
+    /** 進化護甲與護甲電池的音效。 */
+    public static final RegistryObject<net.minecraft.sounds.SoundEvent> ARMOR_BATTERY_START = sound("armor.battery_start"),
+        ARMOR_BATTERY_CHARGE = sound("armor.battery_charge"), ARMOR_BATTERY_COMPLETE = sound("armor.battery_complete"),
+        ARMOR_SHIELD_BREAK = sound("armor.shield_break"), ARMOR_EVO_UPGRADE = sound("armor.evo_upgrade");
+
+    private static RegistryObject<net.minecraft.sounds.SoundEvent> sound(String id) {
+        return SOUNDS.register(id, () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+            new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, id)));
+    }
+
     public static final RegistryObject<net.minecraft.sounds.SoundEvent> GAS_COUGH = SOUNDS.register("gas_cough",
         () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, "gas_cough")));
 

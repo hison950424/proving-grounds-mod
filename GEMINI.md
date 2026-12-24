@@ -5,7 +5,7 @@
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
 - 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange,TaczDiveAim,LrDiveMelee,DashSpeedCap,AirStepHeight,LivingSprintLock,StairStepSound,EntitySectionStorage,TaczBigHead
-- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,CameraSmooth,LocalPlayerPush,TaczDiveClientAim,TaczDiveClientShoot,LrDiveClientMelee,GameRendererBob,LocalPlayerCamera
+- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,CameraSmooth,LocalPlayerPush,TaczDiveClientAim,TaczDiveClientShoot,LrDiveClientMelee,GameRendererBob,LocalPlayerCamera,MultiPlayerGameMode
 
 ## 2. 註冊表
 - 方塊、方塊實體、選單、創造分頁、一般物品：`registry/PGBlocks`
@@ -38,6 +38,9 @@
 - 戰術拋繩梯（投擲物，不是特殊道具）：方塊與展開 `block/RopeLadderBlock`、受擊 `RopeLadderDamage`、加速 `RopeLadderEvents`、物品與飛行 `item/RopeLadderItem`／`RopeLadderProjectile`；子彈走 `GlassEvents.onBulletHit`、近戰走 `MeleeGlassPacket`；`WallClimb` 不把它當牆，AI 會爬但不撿不丟。
 - 團隊場地重生點保護預覽：客戶端快取與尺寸 `client/ArenaCampPreview`、3D 框 `ui/ArenaWorldRenderer`、設定頁 `ui/AdminPanelScreen`、同步 `AdminPanelPacket.campSync`、指令 `/pg arena map preview`。
 - 大廳 `core/LobbyManager`；TACZ 只能在 `compat/` 以反射存取。
+- 進化護甲 `core/EvoShieldSystem`（四部位獨立護盾，存物品 NBT；玩家與 AI 的減傷只走這裡，不再用防彈百分比與耐久；大逃殺累計傷害升級）：扣盾在 `events/ArmorEvents`（LOW，不可調早），同步 `ArmorShieldSyncPacket`→`client/ClientArmorState`→`ui/ArmorPaperDollHud`；判斷護甲好壞用 `armorScore`、缺盾用 `totalMissingShield`，給新護甲用 `initializeArmor`。
+- 護甲電池 `item/ArmorBatteryItem`（數值 `BatteryCharges`；屬 HEALING 標籤但不是補血，AI 判斷用 `AiItems.isBattery`；單擊自動讀條 `ui/ClientBattery`）。
+- AI 戰術除錯分析儀 `item/AiTacticalAnalyzerItem`＋`modes/br/ai/AiMatchStatsTracker`（只收統計，不影響決策；開關在 `AiConfig`；戰報 `logs/provinggrounds/ai_stats/`）。
 
 特殊道具（103 種）：
 - 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷、無人偵察機、X 光透視眼鏡。

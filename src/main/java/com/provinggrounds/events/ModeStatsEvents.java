@@ -37,6 +37,11 @@ public final class ModeStatsEvents {
         PlayerDataManager.get().addFreeStats(attacker, MINI_DM, 0, 0, Math.min(event.getAmount(), victim.getHealth()));
     }
 
+    /** 打在護盾上的傷害（EvoShieldSystem 呼叫）。 */
+    public static void addDamage(ServerPlayer attacker, ServerPlayer victim, float amount) {
+        if (inMiniDm(victim) && inMiniDm(attacker)) PlayerDataManager.get().addFreeStats(attacker, MINI_DM, 0, 0, amount);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer victim) || !inMiniDm(victim)) return;

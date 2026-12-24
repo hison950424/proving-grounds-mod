@@ -351,7 +351,7 @@ public final class SpecialUse {
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.8f, 1.8f);
     }
 
-    /** 修復所有護甲：普通版增加耐久上限 +25%（不可疊加）；強化版增加抗彈係數 +1.5%（不可疊加）。 */
+    /** 修復所有護甲：護盾補滿；普通版護盾上限 +25%（不可疊加）；強化版多擋 1.5% 子彈傷害（不可疊加）。 */
     private static void repairArmor(ServerPlayer p, boolean plus) {
         for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
             ItemStack a = p.getItemBySlot(slot);
@@ -364,9 +364,10 @@ public final class SpecialUse {
             a.setDamageValue(0);
         }
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1.4f);
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p);
     }
 
-    /** 護甲修復包耐久上限 +25% 標記（不可疊加，物品 NBT）。 */
+    /** 護甲修復包護盾上限 +25% 標記（不可疊加，物品 NBT）。 */
     public static final String DURA_TAG = "pg_dura_bonus";
     /** 強化護甲修復包抗彈係數 +1.5% 標記（不可疊加，物品 NBT）。 */
     public static final String BULLETPROOF_TAG = "pg_bp_bonus";

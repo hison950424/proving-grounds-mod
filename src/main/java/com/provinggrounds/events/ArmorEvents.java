@@ -1,6 +1,7 @@
 package com.provinggrounds.events;
 
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.EvoShieldSystem;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
@@ -21,22 +22,18 @@ import java.util.Map;
 
 /**
  * 檔案: ArmorEvents.java
- * 目的: 防彈。被 TACZ 子彈打中時，依身上原版防具材質額外減傷（伺服器端）。
+ * 目的: 判斷傷害打中哪個部位，交給進化護甲（core/EvoShieldSystem）用那個部位的護盾擋（伺服器端）。
  *
  * TACZ 的子彈傷害流程（已確認 1.1.8）：
  *   1. 算出傷害（距離衰減 × 爆頭倍率），觸發 EntityHurtByGunEvent.Pre（帶爆頭判定）。
- *   2. 依槍的穿甲率拆成兩次扣血：
- *        一般部分 = 傷害 × (1 − 穿甲率)，傷害類型 tacz:bullet / tacz:bullet_void
- *        穿甲部分 = 傷害 × 穿甲率，      傷害類型 tacz:bullet_ignore_armor / tacz:bullet_void_ignore_armor
+ *   2. 依槍的穿甲率拆成「一般」與「穿甲」兩次扣血；兩次都打在同一個部位的護盾上。
  *
- * 我們的做法（使用者回饋：只算被打中部位的那一件，不把全身相加）：
- *   - 只處理「一般部分」，穿甲部分照樣全額打進去 → 穿甲率越高的槍，防彈越沒用。
+ * 規則：
  *   - 被打中的部位（Hitbox.armorSlotHit）：頭 → 頭盔、身體與手 → 胸甲、腳上半 → 護腿、腳下 1/3 → 靴子。
  *     判斷不出來時：爆頭 → 頭盔，其他 → 胸甲。
- *   - 減傷只看那一件：減該材質的防彈比例（bulletproof_*）。bullet_ignores_vanilla_armor 關掉時，才再用那一件自己的護甲值算原版減傷。
- *     原版「全身護甲加總」的減傷與四件一起扣耐久，對子彈不再套用（mixin/ArmorAbsorbMixin）。
- *   - 耐久只扣那一件（跟原版一樣：每 4 點傷害扣 1，至少 1）。
- *   - 爆頭倍率已經包含在傷害裡，防彈是在爆頭倍率之後才減。
+ *   - 玩家與 AI 敵人：先扣該部位護盾，打穿的部分直接扣血；不再用材質防彈百分比，也不扣耐久。
+ *   - 其他實體（分身、斷線留下的身體）沒有護盾：一般子彈照舊減該材質的防彈比例（bulletproof_*），耐久只扣那一件。
+ *   - 原版「全身護甲加總」的減傷不套用（mixin/ArmorAbsorbMixin）。
  */
 public class ArmorEvents {
 
@@ -56,8 +53,14 @@ public class ArmorEvents {
         HITS.put(target.getId(), new Hit(bullet.getId(), headshot, now, slot));
     }
 
-    /** 子彈的一般部分：原版的全身護甲減傷不套用，改由這裡只算被打中的那一件（ArmorAbsorbMixin 呼叫）。 */
-    public static boolean handlesArmor(DamageSource source) {
+    /** 玩家（含 AI 敵人）：由進化護甲的護盾處理，原版護甲減傷與耐久都不套用（虛空與 /kill 除外）。 */
+    public static boolean handlesArmor(LivingEntity target, DamageSource source) {
+        if (target instanceof net.minecraft.server.level.ServerPlayer) return EvoShieldSystem.handlesDamage(source);
+        return bulletproof(source);
+    }
+
+    /** 玩家以外的實體（例如分身、斷線留下的身體）：子彈照舊用材質防彈比例。 */
+    private static boolean bulletproof(DamageSource source) {
         try {
             return PGConfig.SERVER.bulletproofEnabled.get() && source.is(BULLETS) && !source.is(DamageTypeTags.BYPASSES_ARMOR);
         } catch (IllegalStateException e) {
@@ -65,40 +68,31 @@ public class ArmorEvents {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    /** 要比職業加減傷、訓練場歸零、擬態解除等（NORMAL 以前）晚跑：護盾只擋最後算出來的傷害。 */
+    @SubscribeEvent(priority = EventPriority.LOW)
     public void onHurt(LivingHurtEvent event) {
-        PGConfig cfg = PGConfig.SERVER;
         DamageSource source = event.getSource();
-        if (!handlesArmor(source)) return; // 穿甲部分、非子彈：照原版
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide) return;
+        if (target.level().isClientSide || event.getAmount() <= 0 || !handlesArmor(target, source)) return;
 
         EquipmentSlot slot = lookupSlot(target, source);
-        if (slot == null) {
-            Boolean headshot = lookupHeadshot(target, source);
-            slot = Boolean.TRUE.equals(headshot) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST;
-        }
-        ItemStack piece = target.getItemBySlot(slot);
-        if (!(piece.getItem() instanceof ArmorItem armor)) return; // 那個部位沒穿：不減傷
+        if (slot == null) slot = Boolean.TRUE.equals(lookupHeadshot(target, source)) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST;
         float amount = event.getAmount();
-        double reduction = fullSetReduction(armor.getMaterial(), cfg);
-        // 強化護甲修復包：該件護甲抗彈係數 +1.5%（不可疊加）
-        if (piece.getTag() != null && piece.getTag().getBoolean(com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) {
-            double bonus;
-            try { bonus = cfg.special.armorPlusBulletproofBonus.get(); } catch (IllegalStateException e) { bonus = 0.015; }
-            reduction = Math.min(0.95, reduction + bonus);
+        ItemStack piece = target.getItemBySlot(slot);
+        if (target instanceof net.minecraft.server.level.ServerPlayer) {
+            if (source.is(BULLETS)) amount *= (float) EvoShieldSystem.bulletMultiplier(piece); // 強化護甲修復包
+            event.setAmount(EvoShieldSystem.processHurt(target, source, amount, slot));
+            return;
         }
-        float reduced = (float) (amount * (1.0 - reduction));
+        if (!(piece.getItem() instanceof ArmorItem armor)) return; // 那個部位沒穿：不減傷
+        PGConfig cfg = PGConfig.SERVER;
+        float reduced = (float) (amount * (1.0 - fullSetReduction(armor.getMaterial(), cfg)));
         if (!cfg.bulletIgnoresVanillaArmor.get()) { // 預設 true：子彈只算防彈率，不吃原版護甲值
             reduced = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(reduced, armor.getDefense(), armor.getToughness());
         }
         event.setAmount(Math.max(0, reduced));
-        // 耐久只扣被打中的那一件
-        if (!piece.isEmpty() && amount > 0) {
-            int dmg = Math.max(1, (int) (amount / 4.0f));
-            final EquipmentSlot s = slot;
-            piece.hurtAndBreak(dmg, target, e -> e.broadcastBreakEvent(s));
-        }
+        final EquipmentSlot s = slot;
+        piece.hurtAndBreak(Math.max(1, (int) (amount / 4.0f)), target, e -> e.broadcastBreakEvent(s)); // 耐久只扣被打中的那一件
     }
 
     /** 這次傷害打中的部位；沒有紀錄或判斷不出來回傳 null。 */

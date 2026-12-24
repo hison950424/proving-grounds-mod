@@ -73,8 +73,12 @@ final class AiSupport {
     boolean startHealing(@Nullable AiSenses.Contact threat) {
         if (healing) return true;
         float hp = self.getHealth() / self.getMaxHealth();
+        double missingShield = com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self);
         boolean visible = threat != null && threat.visible;
-        if (hp >= (visible ? LOW_HEALTH : 0.75f) || AiItems.countMedical(self) == 0) return false;
+        boolean wantHeal = hp < (visible ? LOW_HEALTH : 0.75f) && AiItems.countMedical(self) > 0;
+        // 血量夠但護盾缺很多：用護甲電池（跟打藥走同一套找掩護流程）
+        boolean wantBattery = !wantHeal && missingShield >= (visible ? 35.0 : 20.0) && AiItems.countBatteries(self) > 0;
+        if (!wantHeal && !wantBattery) return false;
         Vec3 spot = null;
         smokeUntil = 0;
         notBefore = 0;
@@ -260,8 +264,9 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
-        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算）；躲在自己放的煙裡時照打
-        if (brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
+        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算、護甲電池讀條受擊不中斷）；躲在自己放的煙裡時照打
+        boolean usingBattery = AiItems.isBattery(self.getUseItem());
+        if (!usingBattery && brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
             stopHealing();
             return false;
         }
@@ -290,13 +295,13 @@ final class AiSupport {
             brain.select(HotbarRules.HEAL, AiBrain.Prio.USE);
             HotbarRules.wheelSelect(self, HotbarRules.HEAL, from);
             ItemStack s = self.getInventory().getItem(HotbarRules.HEAL);
-            if (!AiItems.isMedical(s)) {
+            if (!AiItems.isMedical(s) && !AiItems.isBattery(s)) {
                 stopHealing();
                 return false;
             }
             medicine = s.copyWithCount(1);
             countBefore = s.getCount();
-            useTotal = Math.max(20, LrMedical.useTicks(s));
+            useTotal = AiItems.isBattery(s) ? 72 : Math.max(20, LrMedical.useTicks(s));
             useTicks = 0;
             self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
             return true;
@@ -304,6 +309,12 @@ final class AiSupport {
         useTicks++;
         if (threat != null) brain.lookAt(threat.predicted(brain.now).add(0, 1.4, 0));
         ItemStack held = self.getInventory().getItem(HotbarRules.HEAL);
+        if (AiItems.isBattery(medicine)) {
+            if (!self.isUsingItem() || com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) <= 1e-3 || !AiItems.isBattery(held)) {
+                stopHealing();
+            }
+            return true;
+        }
         boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameTags(held, medicine);
         if (consumed) {
             stopHealing();
@@ -332,24 +343,32 @@ final class AiSupport {
         self.stopUsingItem();
     }
 
-    /** 依缺血量挑醫療品。 */
+    /** 依缺血量挑醫療品；若優先缺護盾或無缺血則選護甲電池。 */
     private int chooseMedicine() {
-        if (forcedMedicine >= 0 && AiItems.isMedical(self.getInventory().getItem(forcedMedicine))) return forcedMedicine;
+        if (forcedMedicine >= 0 && (AiItems.isMedical(self.getInventory().getItem(forcedMedicine))
+                || AiItems.isBattery(self.getInventory().getItem(forcedMedicine)))) return forcedMedicine;
         float missing = self.getMaxHealth() - self.getHealth();
-        if (missing < 5) return -1;
         Inventory inv = self.getInventory();
         int best = -1;
         double bestScore = Double.MAX_VALUE;
-        for (int i = 0; i < 36; i++) {
-            ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
-            double score = Math.abs(AiItems.healAmount(s) - missing);
-            if (score < bestScore) {
-                bestScore = score;
-                best = i;
+        if (missing >= 5) {
+            for (int i = 0; i < 36; i++) {
+                ItemStack s = inv.getItem(i);
+                if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+                double score = Math.abs(AiItems.healAmount(s) - missing);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
             }
         }
-        return best;
+        if (best >= 0) return best;
+        if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 15.0) {
+            for (int i = 0; i < 36; i++) {
+                if (AiItems.usable(self, i) && AiItems.isBattery(inv.getItem(i))) return i;
+            }
+        }
+        return -1;
     }
 
     /** 找附近一個敵人看不到的站位。 */
@@ -605,11 +624,8 @@ final class AiSupport {
         if (noIntel && brain.now - brain.landedAt > 400) useSpecial(SCANNERS, null);
         if (noIntel && self.onGround() && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.RECON_MINE), null);
         if (specialIs(SpecialType.ARMOR_REPAIR) || specialIs(SpecialType.ARMOR_REPAIR_PLUS)) {
-            for (ItemStack s : self.getArmorSlots()) {
-                if (s.isDamageableItem() && s.getDamageValue() > s.getMaxDamage() * 0.35) {
-                    useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
-                    break;
-                }
+            if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 20.0) { // 護盾缺很多才用
+                useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
             }
         }
         if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);

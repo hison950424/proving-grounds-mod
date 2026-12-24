@@ -130,6 +130,8 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.BackpackItem(2, new Item.Properties().rarity(Rarity.UNCOMMON)));
     public static final RegistryObject<Item> BACKPACK_3 = ITEMS.register("backpack_3",
         () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
+    public static final RegistryObject<Item> ARMOR_BATTERY = ITEMS.register("armor_battery",
+        () -> new com.provinggrounds.item.ArmorBatteryItem(new Item.Properties().rarity(Rarity.UNCOMMON)));
 
     /** 自製無縫連接戰術玻璃與玻璃片（無色、防眩光與 16 色）。 */
     public static final java.util.Map<TacticalGlassVariant, RegistryObject<PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
@@ -165,6 +167,10 @@ public final class PGBlocks {
         }
     }
 
+    /** AI 戰術除錯分析儀（管理員專用，只在創造分頁）。 */
+    public static final RegistryObject<Item> AI_TACTICAL_ANALYZER =
+        ITEMS.register("ai_tactical_analyzer", () -> new com.provinggrounds.item.AiTacticalAnalyzerItem());
+
     /** 墓碑畫面（跟物品欄一樣的分區）。 */
     public static final DeferredRegister<net.minecraft.world.inventory.MenuType<?>> MENUS =
         DeferredRegister.create(ForgeRegistries.MENU_TYPES, ProvingGroundsMod.MOD_ID);
@@ -181,6 +187,7 @@ public final class PGBlocks {
             .displayItems((params, out) -> {
                 // 管理員會用到的全部放這裡（看板、箱子、祭壇、背包、工具），不用到各個原版分頁找
                 ADMIN_TOOLS.values().forEach(r -> out.accept(r.get()));
+                out.accept(AI_TACTICAL_ANALYZER.get());
                 out.accept(STATS_BOARD_ITEM.get());
                 out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
                 out.accept(ALTAR_ITEM.get());
@@ -188,6 +195,7 @@ public final class PGBlocks {
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
+                out.accept(ARMOR_BATTERY.get());
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));

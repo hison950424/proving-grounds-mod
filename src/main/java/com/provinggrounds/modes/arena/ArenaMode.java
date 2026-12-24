@@ -243,7 +243,20 @@ public abstract class ArenaMode {
             if (giveGun && kind() == GameManager.GameMode.TDM) giveSupportRespawnThrowable(p, ap);
         }
         ensureOne(p, cfg.ammoBox.get());
+        if (giveGun) ensureOneBattery(p);
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 開局、重生、換職業：身上護甲的護盾補滿
         p.setHealth(p.getMaxHealth());
+    }
+
+    private static void ensureOneBattery(ServerPlayer p) {
+        net.minecraft.world.item.Item bat = com.provinggrounds.registry.PGBlocks.ARMOR_BATTERY.get();
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).is(bat)) return;
+        }
+        ItemStack stack = new ItemStack(bat, 1);
+        com.provinggrounds.modes.br.HotbarRules.insert(p, stack);
+        if (!stack.isEmpty()) inv.add(stack);
     }
 
     /**
@@ -320,6 +333,15 @@ public abstract class ArenaMode {
         if (vp == null || ap == null || sameSide(vp, ap)) return;
         recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
         ap.damage += Math.min(amount, victim.getHealth() + victim.getAbsorptionAmount());
+    }
+
+    /** 打在護盾上的傷害（EvoShieldSystem 呼叫）：登記助攻並全額計入傷害。 */
+    public void recordShieldDamage(ServerPlayer victim, ServerPlayer attacker, float amount) {
+        if (victim == attacker || endTicks >= 0) return;
+        ArenaPlayer vp = players.get(victim.getUUID()), ap = players.get(attacker.getUUID());
+        if (vp == null || ap == null || sameSide(vp, ap)) return;
+        recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
+        ap.damage += amount;
     }
 
     /** 結算助攻（所有團隊模式＋槍王之王）：15 秒內造成過傷害的非擊殺敵人獲得助攻音效、旗幟，並於團隊模式補滿 AI-2。 */

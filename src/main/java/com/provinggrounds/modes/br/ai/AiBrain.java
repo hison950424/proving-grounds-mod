@@ -229,6 +229,7 @@ final class AiBrain {
         bag.tick();
         watchdog();
         apply();
+        AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode()); // 只記錄，不影響行為
     }
 
     // ── 三層狀態機 ───────────────────────────────────────────────────────────
@@ -294,6 +295,7 @@ final class AiBrain {
 
     /** 5 格內出現敵方腳步聲或貼臉的敵人：立刻中斷開箱、整理、讀祭壇與血量還夠時的打藥。 */
     private boolean checkCloseThreat() {
+        if (!AiConfig.cqcEnabled()) return false;
         boolean threat = target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 25;
         for (AiHearing.Heard h : hearing.recent()) {
             if (h.tick() <= lastCloseSound || now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 25) continue;
@@ -1143,6 +1145,7 @@ final class AiBrain {
         boolean again = now - lastReset < 600;
         lastReset = now;
         resets++;
+        AiMatchStatsTracker.stuck();
         dogPos = p;
         dogTick = now;
         loot.abandon();
@@ -1205,6 +1208,34 @@ final class AiBrain {
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
         return new AiDebugPacket.Entry(self.getId(), self.position(), line1, line2, line3, nav.remainingPath(),
             focus == null ? 0 : combatFocus ? 1 : 2, focus == null ? Vec3.ZERO : focus, stuck);
+    }
+
+    /** 分析儀用的即時診斷快照。 */
+    List<String> tacticalSnapshot() {
+        BattleRoyaleMode mode = BattleRoyaleMode.get();
+        now = self.server.getTickCount();
+        List<String> out = new ArrayList<>();
+        out.add("§6── AI 診斷：" + self.getGameProfile().getName() + " ──");
+        out.add(String.format("血量 %.0f/%.0f　護盾 %d%s　目前行為：%s", self.getHealth(), self.getMaxHealth(),
+            (int) java.util.Arrays.stream(com.provinggrounds.core.EvoShieldSystem.readWornShields(self)).sum(),
+            mode.isDowned(self.getUUID()) ? "　（倒地）" : "", state));
+        out.add("主狀態：" + arbitrator.stateLabel() + "　鎖定剩餘 " + arbitrator.lockRemaining() + " tick　變體：" + arbitrator.variantLabel()
+            + "　微操：" + micro.label());
+        out.add("情報：" + threat.label() + (threat.valid() && threat.type == ThreatContext.Type.SUSPECTED_ZONE
+            ? "（懷疑區域半徑 " + (int) threat.radius + " 格）" : "") + "　視覺認知槽最高 " + senses.recognition() + "%");
+        StringBuilder guns = new StringBuilder("武器：");
+        for (int slot : new int[] { HotbarRules.LARGE_A, HotbarRules.LARGE_B, HotbarRules.PISTOL }) {
+            ItemStack s = self.getInventory().getItem(slot);
+            if (s.isEmpty()) continue;
+            guns.append(s.getHoverName().getString());
+            if (AiItems.isGun(s)) guns.append(" ").append(TaczBot.loaded(s)).append("+").append(AiItems.reserve(self, s));
+            guns.append("　");
+        }
+        out.add(guns.toString());
+        out.add("醫療品 " + AiItems.countMedical(self) + "　護甲電池 " + AiItems.countBatteries(self) + "　投擲物 " + AiItems.countThrowables(self));
+        out.add("最近放棄救援原因：" + AiMatchStatsTracker.lastGiveUp(self.getUUID()) + "　最近放棄掩體原因："
+            + AiMatchStatsTracker.lastCoverReason(self.getUUID()));
+        return out;
     }
 
     List<String> debugDetails() {

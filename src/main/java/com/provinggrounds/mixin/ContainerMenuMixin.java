@@ -33,6 +33,11 @@ public abstract class ContainerMenuMixin {
             ci.cancel();
             return;
         }
+        // 護甲電池（殘量／滿電分拆與 2 顆混合堆疊合併）
+        if (com.provinggrounds.item.ArmorBatteryItem.handleMenuClick((AbstractContainerMenu) (Object) this, slotId, button, type, player)) {
+            ci.cancel();
+            return;
+        }
         // 在其他物品介面拿取並替換自己的背包：舊背包放回另一個物品介面（而非掉在地上或留在游標／自己背包）
         if (player instanceof ServerPlayer sp
                 && com.provinggrounds.modes.br.Backpack.handleContainerClick((AbstractContainerMenu) (Object) this, slotId, button, type, sp)) {

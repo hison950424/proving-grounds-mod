@@ -110,6 +110,13 @@ final class AiSenses {
         return c != null && c.visible && !c.shared;
     }
 
+    /** 目前認知累積最高的目標（百分比）。 */
+    int recognition() {
+        float best = 0;
+        for (Meter m : meters.values()) best = Math.max(best, m.value);
+        return (int) (best * 100);
+    }
+
     /** 監控器：正在累積認知的目標。 */
     String label() {
         for (Meter m : meters.values()) {

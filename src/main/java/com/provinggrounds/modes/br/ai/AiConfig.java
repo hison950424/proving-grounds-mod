@@ -19,6 +19,24 @@ final class AiConfig {
         }
     }
 
+    static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
+    static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
+    static boolean safeReviveEnabled() { return get(PGConfig.SERVER.brAiEnableSafeRevive, true); }
+    static boolean autoExportStats() { return get(PGConfig.SERVER.brAiAutoExportStats, true); }
+
+    /** 分析儀切換開關：寫回伺服器設定檔。 */
+    static void setToggles(boolean micro, boolean cqc, boolean safeRevive) {
+        try {
+            PGConfig c = PGConfig.SERVER;
+            c.brAiEnableMicro.set(micro);
+            c.brAiEnableCqc.set(cqc);
+            c.brAiEnableSafeRevive.set(safeRevive);
+            c.brAiEnableSafeRevive.save();
+        } catch (IllegalStateException ignored) {
+            // 設定還沒載入：不處理
+        }
+    }
+
     static boolean crouchSpam() { return get(PGConfig.SERVER.brAiCrouchSpam, true); }
     static boolean velocityLead() { return get(PGConfig.SERVER.brAiVelocityLead, true); }
     static double jitter() { return get(PGConfig.SERVER.brAiAimJitter, 0.12); }

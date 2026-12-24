@@ -51,6 +51,7 @@ public final class ClientModEvents {
         event.registerAboveAll("interact_hint", ClientInteract.HINT_OVERLAY); // 準星下方的 F 互動提示
         event.registerAboveAll("kill_hud", KillHud.OVERLAY); // 擊殺圖示與擊殺紀錄
         event.registerAboveAll("arena_world_hint", ArenaWorldRenderer.OVERLAY); // 據點箭頭、敵方重生區提示
+        event.registerAboveAll("armor_paper_doll", ArmorPaperDollHud.OVERLAY); // 左下四部位護盾與電池讀條
         event.registerAboveAll("scoreboard", ScoreboardPanel.OVERLAY); // 戰績面板（Caps Lock）
 
         event.registerAbove(net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.HOTBAR.id(), "special_hotbar", com.provinggrounds.special.client.SpecialHotbar.OVERLAY); // 特殊物品快捷欄
@@ -84,6 +85,11 @@ public final class ClientModEvents {
             com.provinggrounds.registry.PGBlocks.PARACHUTE.get(),
             new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "open"),
             (stack, level, entity, seed) -> com.provinggrounds.item.ParachuteItem.isOpen(stack) ? 1f : 0f));
+        // 護甲電池依最優先那一顆「用掉的比例」換模型（滿／高／中／低，models/item/armor_battery.json 的 overrides）
+        event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
+            com.provinggrounds.registry.PGBlocks.ARMOR_BATTERY.get(),
+            new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "charge_used"),
+            (stack, level, entity, seed) -> 1f - com.provinggrounds.item.ArmorBatteryItem.chargeFraction(stack)));
     }
 
     private static net.minecraft.client.renderer.RenderType glassLayer(com.provinggrounds.block.TacticalGlassVariant v) {

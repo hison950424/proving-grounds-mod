@@ -152,7 +152,13 @@ public final class AiRescue {
     boolean tick(@Nullable AiSenses.Contact target) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        squad.downed.values().removeIf(d -> !br.isAliveParticipant(d.victim) || !br.isDowned(d.victim));
+        squad.downed.values().removeIf(d -> {
+            if (br.isAliveParticipant(d.victim) && br.isDowned(d.victim)) return false;
+            if (!br.isAliveParticipant(d.victim)) {
+                AiMatchStatsTracker.giveUp(self.getUUID(), d.victim, AiMatchStatsTracker.GiveUp.VICTIM_DEAD, brain.now);
+            }
+            return true;
+        });
         DownedAlertInfo info = null;
         for (DownedAlertInfo d : squad.downed.values()) {
             if (!d.victim.equals(self.getUUID())
@@ -189,13 +195,20 @@ public final class AiRescue {
         }
         // 看得到敵人而且他威脅到倒地處（或他就是兇手）：先打
         if (target != null && target.visible && (target.id.equals(info.attacker) || target.pos.distanceToSqr(info.pos) < CLEAR * CLEAR
-            || target.pos.distanceToSqr(self.position()) < CLEAR * CLEAR)) return false;
+            || target.pos.distanceToSqr(self.position()) < CLEAR * CLEAR)) {
+            if (rescuer) AiMatchStatsTracker.giveUp(self.getUUID(), info.victim, AiMatchStatsTracker.GiveUp.CLOSE_THREAT, now);
+            return false;
+        }
 
         Vec3 threatEye = info.attackerPos.add(0, 1.6, 0);
         Long smoked = squad.rescueSmoke.get(info.victim);
         boolean screened = attackerGone || !brain.senses.canSee(threatEye, info.pos.add(0, 0.5, 0))
             || (smoked != null && now - smoked >= 22 && now - smoked < 300);
         boolean quiet = now - info.lastDanger >= QUIET;
+        if (!AiConfig.safeReviveEnabled()) { // 分析儀關掉「扶人前清點」：直接去扶
+            enemyNear = false;
+            screened = quiet = true;
+        }
         int gun = brain.combat.bestGunSlot(24);
 
         // 第二階段：暴露中就建立掩護
@@ -217,6 +230,9 @@ public final class AiRescue {
                     return true;
                 }
             }
+        }
+        if (rescuer && !screened && AiItems.findThrowable(self, AiItems.SMOKE) < 0) {
+            AiMatchStatsTracker.giveUp(self.getUUID(), info.victim, AiMatchStatsTracker.GiveUp.NO_SMOKE, now);
         }
         // 第三階段：全部達標才扶
         if (rescuer && (attackerGone || !enemyNear) && screened && quiet && !brain.support.reviveDelayed()) {

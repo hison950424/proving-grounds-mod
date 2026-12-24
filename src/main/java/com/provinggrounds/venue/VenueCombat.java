@@ -134,6 +134,7 @@ public final class VenueCombat {
         List<ItemStack> items = LOADOUT.remove(p.getUUID());
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 還原的是死掉當下的護甲：護盾補滿
         p.clearFire();
         p.inventoryMenu.broadcastChanges();
     }

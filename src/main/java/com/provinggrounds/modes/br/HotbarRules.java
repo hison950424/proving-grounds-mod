@@ -280,7 +280,12 @@ public final class HotbarRules {
 
     private static void merge(Inventory inv, ItemStack stack, int slot) {
         ItemStack there = inv.getItem(slot);
-        if (stack.isEmpty() || there.isEmpty() || !ItemStack.isSameItemSameTags(there, stack)) return;
+        if (stack.isEmpty() || there.isEmpty()) return;
+        if (com.provinggrounds.item.ArmorBatteryItem.canMerge(there, stack)) {
+            if (com.provinggrounds.item.ArmorBatteryItem.mergeInto(there, stack, stack.getCount()) > 0) inv.setChanged();
+            return;
+        }
+        if (!ItemStack.isSameItemSameTags(there, stack)) return;
         int room = Math.min(there.getMaxStackSize(), inv.getMaxStackSize()) - there.getCount();
         if (room <= 0) return;
         int n = Math.min(room, stack.getCount());

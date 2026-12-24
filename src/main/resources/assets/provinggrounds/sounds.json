@@ -2,10 +2,64 @@
   "gas_cough": {
     "subtitle": "provinggrounds.subtitle.gas_cough",
     "sounds": [
-      { "name": "provinggrounds:gas/cough1", "volume": 1.0 },
-      { "name": "provinggrounds:gas/cough2", "volume": 1.0 },
-      { "name": "provinggrounds:gas/cough3", "volume": 1.0 },
-      { "name": "provinggrounds:gas/cough4", "volume": 1.0 }
+      {
+        "name": "provinggrounds:gas/cough1",
+        "volume": 1.0
+      },
+      {
+        "name": "provinggrounds:gas/cough2",
+        "volume": 1.0
+      },
+      {
+        "name": "provinggrounds:gas/cough3",
+        "volume": 1.0
+      },
+      {
+        "name": "provinggrounds:gas/cough4",
+        "volume": 1.0
+      }
+    ]
+  },
+  "armor.battery_start": {
+    "sounds": [
+      {
+        "name": "provinggrounds:armor/battery_start",
+        "volume": 0.6
+      }
+    ]
+  },
+  "armor.battery_charge": {
+    "sounds": [
+      {
+        "name": "provinggrounds:armor/battery_charge",
+        "volume": 0.4
+      }
+    ]
+  },
+  "armor.battery_complete": {
+    "sounds": [
+      {
+        "name": "provinggrounds:armor/battery_complete",
+        "volume": 0.7
+      }
+    ]
+  },
+  "armor.shield_break": {
+    "subtitle": "provinggrounds.subtitle.armor.shield_break",
+    "sounds": [
+      {
+        "name": "provinggrounds:armor/shield_break",
+        "volume": 0.92
+      }
+    ]
+  },
+  "armor.evo_upgrade": {
+    "subtitle": "provinggrounds.subtitle.armor.evo_upgrade",
+    "sounds": [
+      {
+        "name": "provinggrounds:armor/evo_upgrade",
+        "volume": 0.82
+      }
     ]
   }
 }

@@ -47,6 +47,7 @@ public class PGConfig {
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
     public final ForgeConfigSpec.IntValue brAiZoneSeconds;
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
+    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
@@ -480,6 +481,13 @@ public class PGConfig {
         brAiSilencedError = builder.comment("有消音：懷疑區域中心偏移最多幾格").defineInRange("zone_silenced_error", 14.0, 0.0, 60.0);
         brAiSilencedRadius = builder.comment("有消音：懷疑區域半徑").defineInRange("zone_silenced_radius", 22.0, 2.0, 96.0);
         brAiZoneSeconds = builder.comment("懷疑區域維持幾秒").defineInRange("zone_seconds", 8, 2, 60);
+        brAiEnableMicro = builder.comment("AI 微操層開關（蛇行、弧形繞背、閃身騙槍等）。AI 戰術除錯分析儀蹲下右鍵可切換")
+            .define("enableMicroOverlays", true);
+        brAiEnableCqc = builder.comment("AI 貼臉應變開關：5 格內出現敵人或腳步聲就中斷搜刮、打藥與祭壇，立刻重新決定")
+            .define("enableCqcLockBreak", true);
+        brAiEnableSafeRevive = builder.comment("AI 扶人前的清點開關：附近沒敵人、攻擊方向被牆或煙擋住、2.5 秒沒中彈才扶。關掉就直接去扶")
+            .define("enableSafeRevive", true);
+        brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
         brAiStateLock = builder.comment("AI 戰鬥主狀態切換後至少鎖定幾 tick（實際在這個值 ±5 之間）")
             .defineInRange("combat_state_lock_ticks", 35, 30, 100);
         brAiEmergencyHit = builder.comment("單次扣血達到這個值可以打破主狀態鎖定（實際血量，滿血 100）")

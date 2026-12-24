@@ -77,6 +77,7 @@ public final class AiManager {
         for (AiPlayer p : list) {
             p.getInventory().clearContent();
             TeamManager.get().unassign(p);
+            com.provinggrounds.core.EvoShieldSystem.resetPlayer(p.getUUID());
             if (server.getPlayerList().getPlayer(p.getUUID()) == p) server.getPlayerList().remove(p);
         }
         LobbyManager.get().broadcast();
@@ -124,6 +125,11 @@ public final class AiManager {
         if (event.getEntity() instanceof AiPlayer ai && event.getAmount() > 0) {
             ai.hurtBy(event.getSource(), event.getAmount(), ai.getHealth() - event.getAmount());
         }
+    }
+
+    /** 傷害全被護盾吃掉時沒有扣血事件，由 EvoShieldSystem 直接通知。 */
+    public static void shieldHit(AiPlayer ai, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        ai.hurtBy(source, amount, ai.getHealth());
     }
 
     @SubscribeEvent

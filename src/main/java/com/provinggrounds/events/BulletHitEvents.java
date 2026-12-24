@@ -59,7 +59,8 @@ public class BulletHitEvents {
         event.setCanceled(true);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    /** 要比護盾（ArmorEvents，LOW）早跑：傷害全被護盾吃掉時一樣不能被擊退。 */
+    @SubscribeEvent
     public void onHurt(LivingHurtEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && event.getAmount() > 0 && noKnockback()) HURT.putIfAbsent(p, null);
     }

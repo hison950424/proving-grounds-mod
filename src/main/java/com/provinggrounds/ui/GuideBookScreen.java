@@ -713,14 +713,16 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・護盾・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
                 "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
                 "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷、靜電線圈、臭臭彈、龍息彈、緩速球 2 次，鉤索 3 次，炸彈包 2 顆，絆線 2 條；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
-            new GuideCard("護甲抗彈率（v5 平衡）", "中高階甲差距明確", List.of(
-                "• 皮革／海龜甲：8%｜鎖鏈／金甲：12%｜鐵甲：18%｜鑽石甲：28%｜獄髓甲：36%。",
+            new GuideCard("進化護甲與護甲電池", "四部位獨立護盾", List.of(
+                "• 每件護甲有自己的護盾（頭／胸／腿／靴）：皮革 10/20/14/6｜鐵 15/30/21/9｜鑽石 20/40/28/12｜獄髓 25/50/35/15。子彈只扣打中的部位，打穿才扣血。",
+                "• 大逃殺開局穿白甲，累計傷害 150／450／950 自動升級成藍／紫／紅甲；8 秒沒受傷且在圈內會慢慢回盾。",
+                "• 【護甲電池】單擊右鍵自動充能（每顆 75），依頭→胸→腿→靴補盾，受擊不中斷；再按右鍵或換格取消。",
                 "• 擊倒／擊殺／助攻皆有專屬不同樣式的戰術旗幟與高亮音效，方便即時判斷戰果。"
             ), VisualKind.ITEM, new ItemStack(Items.NETHERITE_CHESTPLATE), "", 0xFF80C8FF),
             new GuideCard("遠距視野與各槍種射程", "雙端 32 區塊（512 格）", List.of(

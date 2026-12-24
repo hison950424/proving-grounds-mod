@@ -53,7 +53,8 @@
     "TaczDiveClientShootMixin",
     "LrDiveClientMeleeMixin",
     "GameRendererBobMixin",
-    "LocalPlayerCameraMixin"
+    "LocalPlayerCameraMixin",
+    "MultiPlayerGameModeMixin"
   ],
   "injectors": {
     "defaultRequire": 0
