@@ -89,7 +89,8 @@ public final class ClientForgeEvents {
             PGNetwork.sendToServer(ClientDive.togglePacket(mc.player)); // 附實際移動方向，伺服器決定飛撲或原地趴
         }
         // 趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下）
-        boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null
+        var sneakKey = mc.player != null && com.provinggrounds.special.client.ClientPrank.keysInverted(mc.player) ? mc.options.keyJump : mc.options.keyShift;
+        boolean sneakDown = sneakKey.isDown() && mc.screen == null
             && !com.provinggrounds.special.ActionLock.piloting(mc.player); // 遙控無人機時蹲下鍵是下降
         if (sneakDown && !sneakWasDown && mc.player != null && mc.player.onGround()
             && com.provinggrounds.client.ClientProneData.isProne(mc.player.getUUID())) {

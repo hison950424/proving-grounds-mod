@@ -24,6 +24,9 @@ public final class EntityScaleManager {
 
     private static final Map<UUID, Long> IMMUNE_UNTIL = new ConcurrentHashMap<>();
 
+    /** 大頭模式的頭部倍率（以脖子為中心，模型與判定共用）。 */
+    public static final float BIG_HEAD = 3f;
+
     private EntityScaleManager() {}
 
     /** 整體體型倍率（兩端都能問）。 */

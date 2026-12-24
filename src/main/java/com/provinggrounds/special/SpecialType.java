@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 /**
  * 檔案: SpecialType.java
- * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 92 種）。
+ * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 103 種）。
  *   每一種：物品 ID（provinggrounds:<id>）、繁體中文名稱、英文名稱、說明、占位貼圖的主色。
  *   箱子出現的權重寫在資料檔 data/br/loot_tables/special.json（改權重不用改程式）。
  */
@@ -103,7 +103,19 @@ public enum SpecialType {
     FAKE_FLARE("fake_flare", "信號槍", "Flare Gun", "在你的位置召喚一個空投（會通知全體玩家）", 0xF04040), // 刻意跟真的信號槍一模一樣：投下來的是假空投箱（打開會受傷、發光、震盪）
     FAKE_SOUND("fake_sound", "假聲產生器", "Fake Sound Box", "放在原地 15 秒，在周圍 15 格內隨機位置播放腳步聲、落地聲、換彈聲、打藥聲，誘導敵人與 AI 轉向假方位", 0xD0A060),
     REFLECT_SHIELD("reflect_shield", "全反擊護盾", "Reflect Shield", "舉起變色護盾 5 秒，正面打來的子彈與投擲物傷害完全無效，並全額反彈給攻擊者", 0x60C0FF),
-    AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030);
+    AIMBOT("aimbot", "這不是外掛?", "Not A Cheat?", "7 秒內開鏡時視角自動鎖定 50 格內最近敵人的頭（無視牆壁）", 0xFF3030),
+    // 批 16：干擾類
+    BIG_HEAD("big_head", "大頭模式", "Big Head Mode", "半徑 20 格內所有人（含自己）8 秒內頭放大 3 倍，爆頭判定也跟著變大", 0xF0B080),
+    KEYBOARD_WET("keyboard_wet", "你的鍵盤進水了", "Wet Keyboard", "15 格內最近的敵人 6 秒內移動、跳蹲按鍵全部反過來", 0x60A0D0),
+    GO_TO_SLEEP("go_to_sleep", "GO TO SLEEP", "GO TO SLEEP", "半徑 8 格內所有人（含自己）7 秒內眼皮越來越重（畫面漸黑）、被強制趴下無法起身", 0x302060),
+    BLIND_SNIPER("blind_sniper", "盲狙大師", "Blind Sniper", "半徑 15 格內所有人（含自己）8 秒內不能開鏡，只能腰射", 0x909090),
+    HEAVY_GUN("heavy_gun", "這把槍太重了", "This Gun Is Heavy", "15 格內最近的敵人 6 秒內開鏡速度慢 3 倍、移動速度 -30%", 0x707070),
+    EMPTY_MAG("empty_mag", "你媽有告訴你你忘記換彈了嗎", "Forgot To Reload", "15 格內最近的敵人手上那把槍的子彈瞬間清空，必須換彈", 0xB09060),
+    HIGH_SENSITIVITY("high_sensitivity", "高敏手感好", "High Sensitivity", "半徑 20 格內所有人（含自己）10 秒內滑鼠靈敏度強制拉到最高", 0xFF60A0),
+    FLOOR_LOOK("floor_look", "ㄟ你踩到...地板了", "You Stepped On The Floor", "強制半徑 20 格內最近的敵人看向地板，1 秒內抬不起頭", 0x907050),
+    SERVER_LAG("server_lag", "欸伺服器卡了", "Server Lag", "場上所有人 5 秒內無法操作、視角固定、沒有走路晃動、照最後方向一直走，時間到全部瞬間回到原位", 0x707888),
+    SHOELACE("shoelace", "你的褲子脫線鉤到我的鞋子了", "Loose Thread", "15 秒內顯示一條通往 45 格內最近敵人腳下的毛線（只有你和隊友看得到）；附近沒有敵人也能使用", 0xF040C0),
+    VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF);
 
     public final String id, zh, en, desc;
     public final int color;

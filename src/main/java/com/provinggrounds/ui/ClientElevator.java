@@ -31,6 +31,11 @@ public final class ClientElevator {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         boolean jump = mc.options.keyJump.isDown(), sneak = mc.options.keyShift.isDown();
+        if (p != null && com.provinggrounds.special.client.ClientPrank.keysInverted(p)) { // 鍵盤進水：上下相反
+            boolean t = jump;
+            jump = sneak;
+            sneak = t;
+        }
         boolean jumpPressed = jump && !jumpWas, sneakPressed = sneak && !sneakWas;
         jumpWas = jump;
         sneakWas = sneak;

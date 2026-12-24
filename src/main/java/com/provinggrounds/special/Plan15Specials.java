@@ -247,7 +247,7 @@ public final class Plan15Specials {
             Map.Entry<UUID, Dash> en = it.next();
             ServerPlayer p = server.getPlayerList().getPlayer(en.getKey());
             // 衝刺途中抓牆、飛撲：交給身法，不再推
-            if (p == null || !p.isAlive() || p.isSpectator() || ActionLock.rooted(p)
+            if (p == null || !p.isAlive() || p.isSpectator() || ActionLock.rooted(p) || ActionLock.lagged(p)
                 || WallClimb.isClimbing(p) || ProneManager.isMidairDiving(p) || DiveLock.locked(p)) {
                 it.remove();
                 if (p != null) PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.DASH, 0, 0));

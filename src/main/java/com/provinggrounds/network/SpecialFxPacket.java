@@ -36,6 +36,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte DASH = 14;
     /** 自己的炸彈包：a = 1 在場上（再按特殊道具鍵引爆）、0 = 沒有了。 */
     public static final byte BOMB = 15;
+    /** 這不是我的視角：鏡頭改看 a = 實體編號 + 1（0 = 結束），本體照常操控。 */
+    public static final byte VIEW_SWAP = 16;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

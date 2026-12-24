@@ -1286,6 +1286,7 @@ public final class WallClimb {
     /** 除了「必須滯空」以外的起手條件。 */
     private static boolean canStartPosture(Player p) {
         if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return false; // 巨大化／縮小化：抓牆的高度都是用正常體型算的
+        if (com.provinggrounds.special.ActionLock.lagged(p)) return false;
         if (p.isSpectator() || p.isPassenger() || p.isFallFlying() || p.isSleeping() || p.getAbilities().flying) return false;
         if (p.isInWater() || p.isInLava()) return false;
         if (PoseOverride.mustCrawl(p) || p.getPose() == Pose.SWIMMING) return false;

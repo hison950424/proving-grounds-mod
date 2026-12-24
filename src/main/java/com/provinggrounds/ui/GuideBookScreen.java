@@ -23,7 +23,7 @@ import java.util.Locale;
  * 目的: 遊戲內「圖文教學＋道具圖鑑」互動介面。
  *   - 分頁 1（圖文教學）：5 大章節（大逃殺流程、團隊模式、戰術操作與快捷鍵、特殊道具機制、管理員工具），
  *     搭配真實物品圖示、按鍵徽章與戰術示意圖。
- *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、92 種特殊道具與 11 種管理工具，
+ *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、103 種特殊道具與 11 種管理工具，
  *     支援分類篩選、中英文關鍵字搜尋與右側詳情卡片（放大圖示、取得來源、效果說明、使用提示）。
  */
 public class GuideBookScreen extends Screen {
@@ -713,9 +713,9 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "92 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 92 種道具。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
                 "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷、靜電線圈、臭臭彈、龍息彈、緩速球 2 次，鉤索 3 次，炸彈包 2 顆，絆線 2 條；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
@@ -841,7 +841,7 @@ public class GuideBookScreen extends Screen {
             "只有 OP 或創造模式可以放置與破壞。",
             List.of("戰績展示", "大廳方塊")));
 
-        // 2. 92 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
+        // 2. 103 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
@@ -906,7 +906,7 @@ public class GuideBookScreen extends Screen {
                  BLAST_SCANNER_BASIC, BLAST_SCANNER, BLAST_SCANNER_PLUS, WARP_PEARL, SILENT_BOOTS,
                  RADAR_PULSE, DECOY, RECALL, RECALL_PLUS, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET,
                  ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL,
-                 DRONE, XRAY -> Category.MOBILITY;
+                 DRONE, XRAY, SHOELACE -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
                  ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT,
                  REFLECT_SHIELD, FAKE_FLARE -> Category.DEFENSE;
@@ -914,7 +914,7 @@ public class GuideBookScreen extends Screen {
         };
     }
 
-    /** 批 14、15 的用法提示；其他道具回傳 null。 */
+    /** 批 14～16 的用法提示；其他道具回傳 null。 */
     private static String assaultTip(SpecialType t) {
         return switch (t) {
             case BOMB_PACK -> "丟到自己腳下再引爆，可以把自己彈上高處；丟在門口等人經過再引爆，能把他推下樓。1 分鐘沒引爆會消失，重丟不扣次數。";
@@ -937,6 +937,17 @@ public class GuideBookScreen extends Screen {
             case FAKE_SOUND -> "放好就離開，從另一側進攻；敵方 AI 也會被聲音騙過去。";
             case REFLECT_SHIELD -> "只擋正面左右各 60 度，護盾期間要一直面對敵人，背後和側面還是會受傷。";
             case AIMBOT -> "要開鏡才會鎖頭；隔著牆也會鎖過去，等對方露頭再開火。";
+            case BIG_HEAD -> "自己的頭也會變大，先躲好或趁敵人比較多的時候用。";
+            case KEYBOARD_WET -> "趁敵人站在高處邊緣或正要衝過來時用最有效。";
+            case GO_TO_SLEEP -> "自己也會被強制趴下、畫面漸黑；開槍不受影響，先架好位置再用。";
+            case BLIND_SNIPER -> "自己也不能開鏡，拿衝鋒槍或散彈槍貼近狙擊手時用。";
+            case HEAVY_GUN -> "對方要按住開鏡鍵 0.6 秒才會開鏡，趁這時候露頭先開火。";
+            case EMPTY_MAG -> "開戰的瞬間用，逼敵人換彈或切副武器；換到一半的也會重來。";
+            case HIGH_SENSITIVITY -> "自己也會中；不用瞄準的時候（近戰、丟投擲物、撤退）比較划算。";
+            case FLOOR_LOOK -> "只有 1 秒，先瞄好敵人再用，馬上開火。";
+            case SERVER_LAG -> "斷線期間照最後方向一直走，發動前先站定，別走向懸崖；時間到大家都會回到原位。";
+            case SHOELACE -> "毛線會沿著走得到的路畫，每秒更新一次；隊友也看得到。";
+            case VIEW_SWAP -> "畫面是對方的，但走路和開槍仍是自己的身體；用之前先躲好，再從對方的畫面看他在哪裡。";
             default -> null;
         };
     }

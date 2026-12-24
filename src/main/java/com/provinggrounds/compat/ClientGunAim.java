@@ -2,6 +2,8 @@ package com.provinggrounds.compat;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.special.ActionLock;
+import com.provinggrounds.special.SpecialRegistry;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -24,11 +26,15 @@ import java.lang.reflect.Method;
  *     1. 切槍冷卻中（IGunOperator.getSynDrawCoolDown() > 0）按下開鏡鍵（滑鼠）→ 在 TACZ 收到之前取消；
  *     2. 每個 tick 再檢查一次：切槍中已經在開鏡（例如鍵盤綁定、其他途徑）就關掉；
  *     3. 切槍動畫跑完時如果還按著開鏡鍵，自動開鏡（不用再按一次）。
+ *     4. 盲狙大師（NO_ADS）期間不能開鏡；槍太重（HEAVY_GUN）時按住 0.6 秒才開鏡。效果結束還按著就恢復開鏡。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGunAim {
 
-    private static boolean ready, failed, wasDrawing;
+    private static boolean ready, failed, wasDrawing, wasNoAds, wasHeavy;
+    /** 槍太重：開鏡鍵已經按住幾 tick。 */
+    private static int heavyHeld;
+    private static final int HEAVY_AIM_TICKS = 12;
     private static Method fromLiving, getDrawCoolDown, cancelReload, fromLocal, isAim, aim, shoot, drawGun;
     private static KeyMapping aimKey;
 
@@ -131,7 +137,8 @@ public final class ClientGunAim {
         if (p == null || mc.screen != null || event.getAction() != GLFW.GLFW_PRESS || !init()) return;
         InputConstants.Key key = aimKey.getKey();
         if (key.getType() != InputConstants.Type.MOUSE || key.getValue() != event.getButton()) return;
-        if (drawing(p) || com.provinggrounds.core.DiveLock.weaponsLocked(p)) event.setCanceled(true);
+        if (drawing(p) || com.provinggrounds.core.DiveLock.weaponsLocked(p) || p.hasEffect(SpecialRegistry.NO_ADS.get())
+            || (p.hasEffect(SpecialRegistry.HEAVY_GUN.get()) && !aiming())) event.setCanceled(true); // 已經開鏡時放行，切換模式才關得掉
     }
 
     /** 2、3. 每個 tick：切槍中或攀爬中就關掉開鏡；切槍結束時還按著開鏡鍵就開鏡。 */
@@ -143,17 +150,24 @@ public final class ClientGunAim {
         if (p == null || !init()) return;
         boolean draw = drawing(p);
         boolean climbing = com.provinggrounds.core.DiveLock.weaponsLocked(p); // 攀爬、窺探、滑牆、飛撲、落地收手中一律收鏡
+        boolean noAds = p.hasEffect(SpecialRegistry.NO_ADS.get()), heavy = p.hasEffect(SpecialRegistry.HEAVY_GUN.get());
+        boolean blocked = draw || climbing || noAds || ActionLock.lagged(p);
+        boolean held = mc.screen == null && GunCompat.holdsGun(p) && physicallyDown(mc, aimKey.getKey());
+        heavyHeld = heavy && held && !blocked ? heavyHeld + 1 : 0;
         try {
             Object cop = fromLocal.invoke(null, p);
-            if ((draw || climbing) && Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);
-            if (!climbing && wasDrawing && !draw && mc.screen == null && physicallyDown(mc, aimKey.getKey())) {
-                aimKey.setDown(true); // 一直按著右鍵：動畫跑完就開鏡（按住模式）
+            if (blocked && Boolean.TRUE.equals(isAim.invoke(cop))) aim.invoke(cop, false);
+            boolean resume = heavy ? heavyHeld == HEAVY_AIM_TICKS : wasDrawing || wasNoAds || wasHeavy;
+            if (held && !blocked && resume && !Boolean.TRUE.equals(isAim.invoke(cop))) {
+                aimKey.setDown(true); // 一直按著右鍵：動畫跑完或干擾結束就開鏡（按住模式）
                 aim.invoke(cop, true);
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // 取不到就不處理
         }
         wasDrawing = draw;
+        wasNoAds = noAds || ActionLock.lagged(p);
+        wasHeavy = heavy;
     }
 
     /** 現在是不是正在開鏡（互動提示在開鏡時不顯示）。 */

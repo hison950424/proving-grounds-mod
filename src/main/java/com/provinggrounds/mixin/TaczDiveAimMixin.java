@@ -23,6 +23,7 @@ public abstract class TaczDiveAimMixin {
 
     @Inject(method = "aim", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void provinggrounds$noAimWhileDiving(boolean aiming, CallbackInfo ci) {
-        if (aiming && DiveLock.weaponsLocked(shooter)) ci.cancel();
+        if (aiming && (DiveLock.weaponsLocked(shooter)
+            || shooter.hasEffect(com.provinggrounds.special.SpecialRegistry.NO_ADS.get()))) ci.cancel(); // 盲狙大師也走這裡
     }
 }

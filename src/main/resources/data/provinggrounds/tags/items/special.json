@@ -92,6 +92,17 @@
     "provinggrounds:fake_flare",
     "provinggrounds:fake_sound",
     "provinggrounds:reflect_shield",
-    "provinggrounds:aimbot"
+    "provinggrounds:aimbot",
+    "provinggrounds:big_head",
+    "provinggrounds:keyboard_wet",
+    "provinggrounds:go_to_sleep",
+    "provinggrounds:blind_sniper",
+    "provinggrounds:heavy_gun",
+    "provinggrounds:empty_mag",
+    "provinggrounds:high_sensitivity",
+    "provinggrounds:floor_look",
+    "provinggrounds:server_lag",
+    "provinggrounds:shoelace",
+    "provinggrounds:view_swap"
   ]
 }

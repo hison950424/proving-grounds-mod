@@ -12,6 +12,8 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
@@ -79,6 +81,18 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> REFLECT_SHIELD = effect("reflect_shield", MobEffectCategory.BENEFICIAL, 0x60C0FF);
     /** 正在遙控無人機（跟 ROOTED 一起給）。 */
     public static final RegistryObject<MobEffect> DRONE_CTRL    = effect("drone_ctrl", MobEffectCategory.NEUTRAL, 0x60A060);
+    // 批 16：干擾類
+    public static final RegistryObject<MobEffect> HYPERSENSE    = effect("hypersense", MobEffectCategory.HARMFUL, 0xFF60A0);
+    public static final RegistryObject<MobEffect> FLOOR_LOCK    = effect("floor_lock", MobEffectCategory.HARMFUL, 0x907050);
+    public static final RegistryObject<MobEffect> SERVER_LAG    = effect("server_lag", MobEffectCategory.HARMFUL, 0x707888);
+    public static final RegistryObject<MobEffect> BIG_HEAD      = effect("big_head", MobEffectCategory.NEUTRAL, 0xF0B080);
+    public static final RegistryObject<MobEffect> KEY_INVERT    = effect("key_invert", MobEffectCategory.HARMFUL, 0x60A0D0);
+    public static final RegistryObject<MobEffect> SLEEPY        = effect("sleepy", MobEffectCategory.HARMFUL, 0x302060);
+    public static final RegistryObject<MobEffect> NO_ADS        = effect("no_ads", MobEffectCategory.HARMFUL, 0x909090);
+    public static final RegistryObject<MobEffect> VIEW_SWAP     = effect("view_swap", MobEffectCategory.NEUTRAL, 0x80A0FF);
+    /** 槍太重：移動速度 -30%（開鏡變慢在 compat/ClientGunAim）。 */
+    public static final RegistryObject<MobEffect> HEAVY_GUN     = EFFECTS.register("heavy_gun", () -> new MobEffect(MobEffectCategory.HARMFUL, 0x707070) {}
+        .addAttributeModifier(Attributes.MOVEMENT_SPEED, "7c1d8a52-3b0e-4e9f-8a6d-2f4b9c1e5a07", -0.3, AttributeModifier.Operation.MULTIPLY_TOTAL));
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",

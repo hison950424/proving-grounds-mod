@@ -167,6 +167,7 @@ public final class SpecialWorld {
         PlanGSpecials.tick(server);
         AssaultSpecials.tick(server);
         ReconSpecials.tick(server);
+        PrankSpecials.tick(server);
         if (now % 20 == 0) {
             NO_FALL.values().removeIf(t -> t < now);
             for (ServerLevel l : server.getAllLevels()) expireSnow(l);
@@ -354,6 +355,7 @@ public final class SpecialWorld {
         PlanGSpecials.cleanup(server);
         AssaultSpecials.cleanup(server);
         ReconSpecials.cleanup(server);
+        PrankSpecials.cleanup(server);
         for (ServerLevel level : server.getAllLevels()) {
             Ledger l = Ledger.getIfLoaded(level);
             if (l != null) {
@@ -384,7 +386,9 @@ public final class SpecialWorld {
                     SpecialRegistry.TOTEM_HELD, SpecialRegistry.BRAINWASH, SpecialRegistry.ROOTED,
                     SpecialRegistry.FRIEND_OR_FOE, SpecialRegistry.PARANOIA, SpecialRegistry.MISFIRE, SpecialRegistry.ICE_SKATES,
                     SpecialRegistry.HUD_JAM, SpecialRegistry.OVERHEAT, SpecialRegistry.ETHEREAL, SpecialRegistry.MIMIC, SpecialRegistry.BLIZZARD,
-                    SpecialRegistry.AIMBOT, SpecialRegistry.REFLECT_SHIELD, SpecialRegistry.DRONE_CTRL)) {
+                    SpecialRegistry.AIMBOT, SpecialRegistry.REFLECT_SHIELD, SpecialRegistry.DRONE_CTRL,
+                    SpecialRegistry.HYPERSENSE, SpecialRegistry.FLOOR_LOCK, SpecialRegistry.SERVER_LAG, SpecialRegistry.BIG_HEAD,
+                    SpecialRegistry.KEY_INVERT, SpecialRegistry.SLEEPY, SpecialRegistry.NO_ADS, SpecialRegistry.VIEW_SWAP, SpecialRegistry.HEAVY_GUN)) {
                 p.removeEffect(eff.get());
             }
             Totem.remove(p);

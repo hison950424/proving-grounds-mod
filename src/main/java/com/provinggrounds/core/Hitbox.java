@@ -593,6 +593,47 @@ public final class Hitbox {
             kind);
     }
 
+    /** 大頭模式：頭部以脖子（局部原點）為中心放大；其他人原樣回傳。 */
+    private static List<PartBox> withBigHead(Entity e, List<PartBox> parts) {
+        if (!com.provinggrounds.special.SpecialHooks.bigHead(e)) return parts;
+        List<PartBox> out = new ArrayList<>(parts.size());
+        for (PartBox p : parts) out.add(p.kind() == 5 ? enlarge(p, com.provinggrounds.special.EntityScaleManager.BIG_HEAD) : p);
+        return out;
+    }
+
+    static PartBox enlarge(PartBox p, float s) {
+        return new PartBox(p.partToEntity(), p.minX() * s, p.minY() * s, p.minZ() * s, p.maxX() * s, p.maxY() * s, p.maxZ() * s, p.kind());
+    }
+
+    /**
+     * 大頭模式：子彈路線（from → to）打進放大的頭的位置；不是大頭或沒打到回傳 null（TaczBigHeadMixin 用）。
+     * 玩家用精準部位框，並依射手的延遲往回看幾 tick；村民用同比例的方框。
+     */
+    @Nullable
+    public static Vec3 bigHeadHit(Entity target, @Nullable Entity shooter, Vec3 from, Vec3 to) {
+        if (!com.provinggrounds.special.SpecialHooks.bigHead(target)) return null;
+        if (!(target instanceof Player p)) return mobHead(target.position(), target.getBbWidth(), target.getBbHeight()).clip(from, to).orElse(null);
+        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f || p.isPassenger() || p.isFallFlying() || p.isSleeping()) return null;
+        Snap snap = Snap.capture(p);
+        Deque<Snap> hist = HISTORY.get(p.getUUID());
+        if (hist != null && shooter instanceof net.minecraft.server.level.ServerPlayer sp) {
+            int back = Math.min(sp.latency / 50, hist.size()) - 1; // 最新的在最前面
+            if (back >= 0) for (Snap s : hist) if (back-- == 0) snap = s;
+        }
+        for (PartBox part : withBigHead(p, computeParts(snap.bodyYaw(), snap.input()))) {
+            if (part.kind() != 5) continue;
+            double[] hit = segmentEntry(from, to, snap.x(), snap.y(), snap.z(), part, 0);
+            return hit == null ? null : from.lerp(to, hit[0]);
+        }
+        return null;
+    }
+
+    /** 村民放大後的頭：脖子在身高 72% 處，頭寬約碰撞箱的 0.8 倍、頭高約身高的 0.3 倍。 */
+    static net.minecraft.world.phys.AABB mobHead(Vec3 feet, double width, double height) {
+        double s = com.provinggrounds.special.EntityScaleManager.BIG_HEAD, r = width * 0.4 * s, y = feet.y + height * 0.72;
+        return new net.minecraft.world.phys.AABB(feet.x - r, y, feet.z - r, feet.x + r, y + height * 0.3 * s, feet.z + r);
+    }
+
     /** 子彈路線（a → b）有沒有打到人物模型。 */
     public static boolean hitsModel(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p)) return true;
@@ -605,18 +646,18 @@ public final class Hitbox {
             return true;
         }
         if (p.isPassenger() || p.isFallFlying() || p.isSleeping()) return true;
-        if (check(Snap.capture(p), a, b, tol)) return true;
+        if (check(p, Snap.capture(p), a, b, tol)) return true;
         Deque<Snap> hist = HISTORY.get(p.getUUID());
-        if (hist != null) for (Snap s : hist) if (check(s, a, b, tol)) return true;
+        if (hist != null) for (Snap s : hist) if (check(p, s, a, b, tol)) return true;
         return false;
     }
 
-    private static boolean check(Snap s, Vec3 a, Vec3 b, double tol) {
+    private static boolean check(Player p, Snap s, Vec3 a, Vec3 b, double tol) {
         Pose pose = s.pose();
         if (pose != Pose.STANDING && pose != Pose.CROUCHING && pose != Pose.SWIMMING) return true;
         // 趴下過半後原版碰撞箱已縮成 0.6×0.6 貼地小框，避免誤漏判定
         if (s.input().swimAmount() > 0.5f) return true;
-        List<PartBox> parts = computeParts(s.bodyYaw(), s.input());
+        List<PartBox> parts = withBigHead(p, computeParts(s.bodyYaw(), s.input()));
         for (PartBox part : parts) {
             if (segmentEntry(a, b, s.x(), s.y(), s.z(), part, tol) != null) return true;
         }
@@ -637,7 +678,7 @@ public final class Hitbox {
         for (Snap s : snaps) {
             Pose pose = s.pose();
             if (pose != Pose.STANDING && pose != Pose.CROUCHING && pose != Pose.SWIMMING) return null;
-            List<PartBox> parts = computeParts(s.bodyYaw(), s.input());
+            List<PartBox> parts = withBigHead(p, computeParts(s.bodyYaw(), s.input()));
             PartBox best = null;
             double bestT = 2.0, bestLocalY = 0.0;
             for (PartBox part : parts) {

@@ -19,6 +19,7 @@ public final class PoseOverride {
 
     public static boolean mustCrawl(Player p) {
         if (p.isSpectator() || p.isPassenger()) return false; // 坐姿倒地坐在座椅上，不趴
+        if (com.provinggrounds.special.ActionLock.sleepy(p)) return true; // GO TO SLEEP
         if (p.level().isClientSide) {
             return ClientProneData.isProne(p.getUUID()) || ClientBRState.get().crawling().contains(p.getUUID());
         }

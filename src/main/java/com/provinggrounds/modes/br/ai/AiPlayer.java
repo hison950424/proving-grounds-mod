@@ -19,6 +19,8 @@ public class AiPlayer extends ServerPlayer {
 
     private int errors;
     private final AiBrain brain;
+    /** 干擾類道具的影響。 */
+    final AiPranks pranks = new AiPranks(this);
 
     public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile) {
         super(server, level, profile);

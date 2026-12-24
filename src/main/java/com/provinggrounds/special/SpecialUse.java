@@ -334,6 +334,9 @@ public final class SpecialUse {
             case FIRE_WALL, CHICKEN_STRIKE, SNOW_STORM, ACID_RAIN, BOMB_PACK -> { if (!AssaultSpecials.use(p, type)) return false; }
             // ── 批 15：偵測、欺敵、防護類 ──
             case DRONE, XRAY, FAKE_CORPSE, FAKE_SOUND, REFLECT_SHIELD, AIMBOT -> { if (!ReconSpecials.use(p, type)) return false; }
+            // ── 批 16：干擾類 ──
+            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, HIGH_SENSITIVITY, FLOOR_LOOK, SERVER_LAG,
+                 SHOELACE, VIEW_SWAP -> { if (!PrankSpecials.use(p, type)) return false; }
             // ── 計畫書 9：新增 17 種特殊道具 ──
             case LOOK_UP_ONE, LOOK_UP_ALL, COCKROACH, DOMAIN_EXPANSION, FRIEND_OR_FOE, PARANOIA,
                  RED_LIGHT, MAGNET_GRENADE, MISFIRE_CURSE, CRUDE_SWAPPER, SPACE_SWAPPER,

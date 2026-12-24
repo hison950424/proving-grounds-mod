@@ -467,6 +467,7 @@ final class AiCombat {
     /** 開一槍；沒有點放停頓，只受槍本身射速限制。 */
     private void fire(Vec3 aim) {
         long now = brain.now;
+        if (self.pranks.floorLocked()) return;
         if (brain.status.stunned) { // 準心晃動
             aim = aim.add((self.getRandom().nextDouble() - 0.5) * 2.4, (self.getRandom().nextDouble() - 0.5) * 1.6,
                 (self.getRandom().nextDouble() - 0.5) * 2.4);
@@ -477,6 +478,8 @@ final class AiCombat {
         double h = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
+        yaw += self.pranks.aimError();
+        pitch = Mth.clamp(pitch + self.pranks.aimError() * 0.5f, -90f, 90f);
         self.setSprinting(false);
         brain.sprint = false;
         switch (TaczBot.shoot(self, pitch, yaw)) {

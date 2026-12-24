@@ -592,7 +592,9 @@ final class AiSupport {
                  DASH, GRAPPLE_HOOK, GIANT_FORM, SHRINK_FORM, UPDRAFT, SPRING_PAD,
                  BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE, FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB,
                  SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM, QUICK_CEMENT, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE,
-                 AIMBOT, REFLECT_SHIELD, FAKE_CORPSE, FAKE_SOUND, FAKE_FLARE -> true;
+                 AIMBOT, REFLECT_SHIELD, FAKE_CORPSE, FAKE_SOUND, FAKE_FLARE,
+                 BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, HIGH_SENSITIVITY, FLOOR_LOOK, SERVER_LAG,
+                 SHOELACE, VIEW_SWAP -> true;
             default -> false;
         };
     }
@@ -760,6 +762,7 @@ final class AiSupport {
         if (assaultSpecials(c, dist, at)) return;
         if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
         if (dist < 45 && useSpecial(Set.of(SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM, SpecialType.AIMBOT), null)) return;
+        if (prankSpecials(c, dist)) return;
         if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), at)) return;
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
@@ -771,9 +774,21 @@ final class AiSupport {
         }
     }
 
+    /** 干擾類：都不用瞄準。範圍型會影響自己，所以只在看得到敵人、距離夠近時用。 */
+    private boolean prankSpecials(AiSenses.Contact c, double dist) {
+        if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), null)) return true;
+        if (dist < 25 && useSpecial(Set.of(SpecialType.VIEW_SWAP), null)) return true;
+        if (!c.visible) return false;
+        if (dist < 20 && useSpecial(Set.of(SpecialType.FLOOR_LOOK, SpecialType.HIGH_SENSITIVITY, SpecialType.SERVER_LAG), null)) return true;
+        if (dist < 18 && useSpecial(Set.of(SpecialType.BIG_HEAD), null)) return true;
+        if (dist < 15 && useSpecial(Set.of(SpecialType.KEYBOARD_WET, SpecialType.HEAVY_GUN, SpecialType.EMPTY_MAG, SpecialType.BLIND_SNIPER), null)) return true;
+        return dist < 8 && self.getHealth() > self.getMaxHealth() * 0.6f && useSpecial(Set.of(SpecialType.GO_TO_SLEEP), null);
+    }
+
     void pursuitSpecials(AiSenses.Contact c, Vec3 estimate, double dist) {
         if (brain.now - c.seenTick < 10) return;
         Vec3 ahead = estimate.add(c.vel.scale(20));
+        if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), null)) return;
         if (dist < 30 && useSpecial(Set.of(SpecialType.GAS_GRENADE, SpecialType.ROOT_ORB, SpecialType.FIRE_DRILL, SpecialType.SNOW_WALL), ahead)) return;
         if (dist < 16) useSpecial(Set.of(SpecialType.LAND_MINE, SpecialType.FIRE_MINE, SpecialType.SHOCK_MINE, SpecialType.RECON_MINE), ahead);
         if (dist > 10) useSpecial(Set.of(SpecialType.DASH), ahead);

@@ -29,7 +29,8 @@
     "AirStepHeightMixin",
     "LivingSprintLockMixin",
     "StairStepSoundMixin",
-    "EntitySectionStorageMixin"
+    "EntitySectionStorageMixin",
+    "TaczBigHeadMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -50,7 +51,9 @@
     "LocalPlayerPushMixin",
     "TaczDiveClientAimMixin",
     "TaczDiveClientShootMixin",
-    "LrDiveClientMeleeMixin"
+    "LrDiveClientMeleeMixin",
+    "GameRendererBobMixin",
+    "LocalPlayerCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 0

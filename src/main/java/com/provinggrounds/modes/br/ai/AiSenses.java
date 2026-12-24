@@ -257,6 +257,8 @@ final class AiSenses {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             if (GlowManager.glowFor(self, t) == 2) clue(t.getUUID(), new Vec3(t.getX(), self.getY(), t.getZ()), false, now); // 地圖只有平面位置
         }
+        // 褲子脫線：沿著毛線就找得到人
+        if (com.provinggrounds.special.PrankSpecials.traced(self) instanceof ServerPlayer t && br.isAliveParticipant(t.getUUID())) clue(t.getUUID(), t.position(), false, now);
     }
 
     /** 隊友倒地報點給的兇手位置。 */
@@ -309,6 +311,7 @@ final class AiSenses {
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
         if (self.hasEffect(com.provinggrounds.special.SpecialRegistry.BLIZZARD.get())) range = Math.min(range, 24); // 暴雪裡看不遠
+        range = self.pranks.viewRange(range);
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);

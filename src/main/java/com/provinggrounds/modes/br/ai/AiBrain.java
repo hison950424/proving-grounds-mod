@@ -182,6 +182,12 @@ final class AiBrain {
             tickDrop(br);
             return;
         }
+        if (self.pranks.lagged()) { // 欸伺服器卡了：不思考，照最後方向滑行
+            state = "斷線";
+            loot.interrupt();
+            self.pranks.coast();
+            return;
+        }
         if (br.isDowned(self.getUUID())) {
             loot.interrupt();
             if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
@@ -1499,13 +1505,14 @@ final class AiBrain {
         }
         if (status.stunned) rate *= 0.25f;
         if (hasLook) {
-            float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, rate);
+            float yaw = Mth.approachDegrees(self.getYRot(), wantYaw + self.pranks.overshoot(now), rate);
             float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
             self.setYRot(yaw);
             self.setXRot(pitch);
             self.setYHeadRot(yaw);
             self.setYBodyRot(yaw);
         }
+        if (self.pranks.floorLocked()) self.setXRot(90f);
         // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
         if (senses.alerted() && (target == null || !target.visible) && !combatFocus) {
             self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
@@ -1529,15 +1536,24 @@ final class AiBrain {
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
-        if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
+        boolean sleepy = com.provinggrounds.special.ActionLock.sleepy(self); // 已經被強制趴下，不用自己按
+        if (!sleepy && !BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
         }
         boolean crawling = self.getPose() == Pose.SWIMMING;
         if (crawling) crouch = false;
+        boolean inverted = self.pranks.keysInverted() && nav.forceYaw == null;
+        if (inverted) { // 鍵盤進水：跳蹲互換、方向相反
+            boolean j = jump;
+            jump = crouch;
+            crouch = j;
+        }
+        if (sleepy) jump = crouch = false;
         self.setShiftKeyDown(crouch);
         // 使用物品、蹲下、趴下時跟玩家一樣變慢
         float slow = self.isUsingItem() ? 0.2f : crouch || crawling ? 0.3f : 1f;
         if (status.stunned) slow *= 0.4f;
+        if (inverted) slow = -slow;
         self.zza = (float) (move.x * -sin + move.z * cos) * slow;
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
         self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs && !nav.walkOnly);

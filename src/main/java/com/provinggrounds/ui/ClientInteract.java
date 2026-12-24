@@ -100,7 +100,7 @@ public final class ClientInteract {
 
     private static void interact(Minecraft mc, LocalPlayer p) {
         if (p.isSpectator()) return;
-        HitResult hit = mc.hitResult;
+        HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         PGNetwork.sendToServer(InteractKeyPacket.mark());
         InteractionResult res = InteractionResult.PASS;
         int entityId = -1;
@@ -160,7 +160,7 @@ public final class ClientInteract {
 
     @Nullable
     private static String currentHint(Minecraft mc, LocalPlayer p) {
-        HitResult hit = mc.hitResult;
+        HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         if (hit instanceof EntityHitResult eh) return downedAlly(p, eh.getEntity()) ? "F 扶起" : null;
         if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK) return label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos());
         return null;

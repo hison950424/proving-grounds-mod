@@ -94,15 +94,18 @@ public final class ClientWallClimb {
         if (!(event.getEntity() instanceof LocalPlayer p) || p != mc.player) return;
 
         boolean noScreen = mc.screen == null;
-        boolean jumpDown = noScreen && mc.options.keyJump.isDown();
+        // 鍵盤進水：這裡直接讀按鍵，要自己反過來（輸入本身由 ClientPrank 反轉）
+        var o = mc.options;
+        boolean inv = com.provinggrounds.special.client.ClientPrank.keysInverted(p);
+        boolean jumpDown = noScreen && (inv ? o.keyShift : o.keyJump).isDown();
         boolean jumpPressed = jumpDown && !jumpWas;
         jumpWas = jumpDown;
-        if (com.provinggrounds.special.ActionLock.piloting(p)) return; // 遙控無人機：空白鍵是上升，本體不抓牆
+        if (com.provinggrounds.special.ActionLock.piloting(p) || com.provinggrounds.special.ActionLock.lagged(p)) return; // 遙控無人機：空白鍵是上升，本體不抓牆
 
-        boolean forwardDown = noScreen && mc.options.keyUp.isDown();
-        boolean backDown = noScreen && mc.options.keyDown.isDown();
-        boolean leftDown = noScreen && mc.options.keyLeft.isDown();
-        boolean rightDown = noScreen && mc.options.keyRight.isDown();
+        boolean forwardDown = noScreen && (inv ? o.keyDown : o.keyUp).isDown();
+        boolean backDown = noScreen && (inv ? o.keyUp : o.keyDown).isDown();
+        boolean leftDown = noScreen && (inv ? o.keyRight : o.keyLeft).isDown();
+        boolean rightDown = noScreen && (inv ? o.keyLeft : o.keyRight).isDown();
         int nowMask = (forwardDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_W : 0)
             | (backDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_S : 0)
             | (leftDown ? com.provinggrounds.core.WallMovementMath.WallInputGate.KEY_A : 0)

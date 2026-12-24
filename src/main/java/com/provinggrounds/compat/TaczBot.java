@@ -20,7 +20,9 @@ public final class TaczBot {
     public enum Shot { FIRED, WAIT, NEED_DRAW, NEED_BOLT, NO_AMMO, SPRINTING, FAILED }
 
     private static Method fromLiving, draw, shoot, reload, aim, bolt, dataHolder, reloadState, stateType, isReloading;
-    private static Method getIGun, ammoCount, inBarrel, getIAmmo, ammoOfGun;
+    private static Method getIGun, ammoCount, inBarrel, getIAmmo, ammoOfGun, setAmmoCount, setInBarrel;
+    private static java.lang.reflect.Constructor<?> entityResult;
+    private static boolean entityResultTried;
     private static Field baseTimestamp;
     private static boolean ready, failed;
 
@@ -46,6 +48,8 @@ public final class TaczBot {
             getIGun = gun.getMethod("getIGunOrNull", ItemStack.class);
             ammoCount = gun.getMethod("getCurrentAmmoCount", ItemStack.class);
             inBarrel = gun.getMethod("hasBulletInBarrel", ItemStack.class);
+            setAmmoCount = gun.getMethod("setCurrentAmmoCount", ItemStack.class, int.class);
+            setInBarrel = gun.getMethod("setBulletInBarrel", ItemStack.class, boolean.class);
             Class<?> ammo = Class.forName("com.tacz.guns.api.item.IAmmo");
             getIAmmo = ammo.getMethod("getIAmmoOrNull", ItemStack.class);
             ammoOfGun = ammo.getMethod("isAmmoOfGun", ItemStack.class, ItemStack.class);
@@ -72,6 +76,7 @@ public final class TaczBot {
 
     public static void aim(LivingEntity e, boolean aiming) {
         if (aiming && com.provinggrounds.core.DiveLock.weaponsLocked(e)) return; // 身法中與落地冷卻中不能開鏡
+        if (aiming && e.hasEffect(com.provinggrounds.special.SpecialRegistry.NO_ADS.get())) return; // 盲狙大師
         if (!init()) return;
         try {
             aim.invoke(op(e), aiming);
@@ -136,6 +141,32 @@ public final class TaczBot {
             return n + ((Boolean) inBarrel.invoke(g, gun) ? 1 : 0);
         } catch (ReflectiveOperationException | RuntimeException e) {
             return 0;
+        }
+    }
+
+    /** 直接設定彈匣與槍膛的子彈（忘記換彈：0 發、槍膛空）。 */
+    public static void setLoaded(ItemStack gun, int count, boolean barrel) {
+        if (!init() || gun.isEmpty()) return;
+        try {
+            Object g = getIGun.invoke(null, gun);
+            if (g == null) return;
+            setAmmoCount.invoke(g, gun, count);
+            setInBarrel.invoke(g, gun, barrel);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {}
+    }
+
+    /** 組一個 TACZ 的「打中 target 的頭」結果（大頭模式，TaczBigHeadMixin 用）；做不出來回傳 null。 */
+    @javax.annotation.Nullable
+    public static Object headshotResult(net.minecraft.world.entity.Entity target, net.minecraft.world.phys.Vec3 at) {
+        try {
+            if (!entityResultTried) {
+                entityResultTried = true;
+                entityResult = Class.forName("com.tacz.guns.entity.EntityKineticBullet$EntityResult")
+                    .getConstructor(net.minecraft.world.entity.Entity.class, net.minecraft.world.phys.Vec3.class, boolean.class);
+            }
+            return entityResult == null ? null : entityResult.newInstance(target, at, true);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
         }
     }
 

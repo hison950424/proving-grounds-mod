@@ -92,6 +92,11 @@ public final class ProneManager {
     public static void toggle(ServerPlayer p, boolean toCrouch, @javax.annotation.Nullable MoveHint hint) {
         if (!PGConfig.SERVER.proneEnabled.get()) return;
         if (toCrouch && !PRONE.contains(p.getUUID())) return;
+        if (com.provinggrounds.special.ActionLock.lagged(p)) return;
+        if (com.provinggrounds.special.ActionLock.sleepy(p)) {
+            actionBar(p, "眼皮太重，爬不起來");
+            return;
+        }
         long now = p.level().getGameTime();
         UUID id = p.getUUID();
         if (PRONE.contains(id)) {
@@ -276,10 +281,11 @@ public final class ProneManager {
     /** 團隊模式倒地有變（計畫書 7 E）：下一 tick 重新同步趴下名單。 */
     public static void markDirty() { dirty = true; }
 
-    /** 同步給客戶端的趴下名單：自己趴下的人＋團隊模式倒地的人。 */
+    /** 同步給客戶端的趴下名單：自己趴下的人＋團隊模式倒地的人＋GO TO SLEEP 的人。 */
     private static List<UUID> syncList() {
         List<UUID> out = new ArrayList<>(PRONE);
         for (UUID id : com.provinggrounds.modes.arena.ArenaManager.downedIds()) if (!out.contains(id)) out.add(id);
+        for (UUID id : com.provinggrounds.special.PrankSpecials.sleepers()) if (!out.contains(id)) out.add(id);
         return out;
     }
 
