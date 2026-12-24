@@ -13,7 +13,7 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
 /**
  * 檔案: ArmorPaperDollHud.java
- * 目的: 血量條上方的全身護甲值（顏色隨等級）與護甲電池階段 2 第一人稱淡青色邊緣掃描光暈（純客戶端）。
+ * 目的: 原版飢餓值位置（快捷欄右上方）的全身護甲值（顏色隨等級）與護甲電池階段 2 第一人稱淡青色邊緣掃描光暈（純客戶端）。
  *   - 全身制：一條護盾條＋數字，皮革白／鐵深藍／鑽石深紫／獄髓深紅；歸零顯示紅框。受擊閃白 4 tick。
  *   - BR 局內另有進化進度細線；原版護甲列與左下人形面板都已取消。
  */
@@ -41,7 +41,7 @@ public final class ArmorPaperDollHud {
         HudLayout.pop(g);
     }
 
-    /** 全身制護甲值：畫在血量條正上方，一條護盾條＋數字，顏色隨護甲等級（皮革白、鐵深藍、鑽石深紫、獄髓深紅）。 */
+    /** 全身制護甲值：畫在原版飢餓值的位置，一條護盾條＋數字，顏色隨護甲等級（皮革白、鐵深藍、鑽石深紫、獄髓深紅）。 */
     private static void renderPanel(GuiGraphics g, Font font, HudLayout.Box box) {
         int tier = ClientArmorState.tier(1);
         float cur = ClientArmorState.cur(1);
