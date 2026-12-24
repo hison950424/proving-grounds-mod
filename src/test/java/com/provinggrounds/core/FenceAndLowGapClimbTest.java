@@ -196,4 +196,67 @@ class FenceAndLowGapClimbTest {
         assertNull(WallClimb.findClimbTarget(up));
         assertEquals(2, WallClimb.findPeekTarget(up).wallPos().getY());
     }
+
+    private static void setWallNode(double y) {
+        try {
+            var f = WallClimb.class.getDeclaredField("clientWallNodeY");
+            f.setAccessible(true);
+            f.setDouble(null, y);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** 連續蹬牆到高牆中間的一格洞：腳到洞口高度直接鑽入，還在下方時先窺探。 */
+    @Test
+    void wallJumpingUpToAHoleInAHighWallEntersIt() {
+        FakeWorld w = wall(S, S, S, S, S, A, S, S);
+        for (double y = 4.9; y <= 5.6; y += 0.1) {
+            FakeWorld.FakePlayer p = air(w, y);
+            setWallNode(4.2);
+            WallClimb.ClimbTarget t = WallClimb.findClimbTarget(p);
+            assertNotNull(t, "y=" + y);
+            assertEquals(4, t.wallPos().getY());
+            assertEquals(PostClimbPose.PRONE, t.postPose());
+            assertPathFits(w, p.position(), t);
+        }
+        FakeWorld.FakePlayer below = air(w, 4.0);
+        setWallNode(3.4);
+        assertNull(WallClimb.findClimbTarget(below));
+        assertEquals(4, WallClimb.findPeekTarget(below).wallPos().getY());
+        FakeWorld.FakePlayer open = air(wall(S, S, S, S, S), 5.1);
+        setWallNode(4.2);
+        assertNull(WallClimb.findClimbTarget(open), "上方是空的就不用鑽");
+    }
+
+    private static WallClimb.ClimbTarget mantle(FakeWorld w) {
+        WallClimb.ClimbTarget hang = WallClimb.findPeekTarget(air(w, 0.8));
+        assertNotNull(hang);
+        Vec3 at = hang.targetPos();
+        WallClimb.clearClient();
+        FakeWorld.FakePlayer p = FakeWorld.player(w, at.x, at.y, at.z, 0f, false);
+        WallClimb.startClientLocal(p, hang);
+        WallClimb.ClimbTarget t = WallClimb.findBrMantleTarget(p);
+        if (t != null) assertPathFits(w, at, t);
+        WallClimb.clearClient();
+        return t;
+    }
+
+    /** 掛在兩格牆緣翻上去：洞口只有一格、頭上有突出的方塊、洞裡鋪地毯都要進得去。 */
+    @Test
+    void hangingPlayerClimbsIntoLowSpaces() {
+        assertEquals(PostClimbPose.PRONE, mantle(wall(S, S, A, S)).postPose());
+        assertEquals(PostClimbPose.STAND, mantle(wall(S, S)).postPose());
+
+        FakeWorld overhang = wall(S, S);
+        for (int x = -2; x <= 2; x++) overhang.put(x, 3, 0, S);
+        assertEquals(PostClimbPose.PRONE, mantle(overhang).postPose());
+
+        assertEquals(PostClimbPose.PRONE, mantle(wall(S, S, Blocks.WHITE_CARPET, S)).postPose());
+
+        FakeWorld oneAndHalf = wall(S, S);
+        for (int x = -2; x <= 2; x++) oneAndHalf.blocks.put(new BlockPos(x, 3, 1), Blocks.STONE_SLAB.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP));
+        assertEquals(PostClimbPose.CROUCH, mantle(oneAndHalf).postPose());
+    }
 }

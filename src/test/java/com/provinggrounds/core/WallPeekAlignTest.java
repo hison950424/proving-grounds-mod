@@ -89,4 +89,45 @@ class WallPeekAlignTest {
         assertEquals(target, WallAlign.path(start, target, 1.0f, false, true));
         assertFalse(WallAlign.needsSideFirst(start, target, false, 1.8, without(LEDGE)), "沒有東西擋就走原路線");
     }
+
+    private static WallAlign.LowEntry enter(Vec3 start, Predicate<AABB> free) {
+        return WallAlign.lowEntry(start, 1.0, false, -1, 2.0, 0.0, 1.0, free);
+    }
+
+    private static void assertEnters(WallMovementMath.PostClimbPose pose, Vec3 start, Predicate<AABB> free) {
+        WallAlign.LowEntry entry = enter(start, free);
+        assertNotNull(entry);
+        assertEquals(pose, entry.pose());
+        boolean sideFirst = WallAlign.needsSideFirst(start, entry.target(), false, WallClimb.poseHeight(pose), free);
+        assertTrue(WallAlign.pathFree(start, entry.target(), false, sideFirst, WallClimb.poseHeight(pose), free));
+    }
+
+    private static final Vec3 HANG = new Vec3(0.5, 0.78, 0.69);
+
+    @Test
+    void hangingUnderAnOverhangCrawlsInsteadOfFailing() {
+        // 頭上突出的方塊離牆緣 1 格，牆內是挑高空間：站著翻會撞頭，改用趴的
+        assertEnters(WallMovementMath.PostClimbPose.PRONE, HANG, without(LEDGE, new AABB(0, 3, 0, 1, 4, 1)));
+        assertEnters(WallMovementMath.PostClimbPose.CROUCH, HANG, without(LEDGE, new AABB(0, 3.5, 0, 1, 4, 1)));
+        assertNull(enter(HANG, without(LEDGE)), "沒有東西擋就照原本站著翻");
+        assertNull(enter(HANG, without(LEDGE, new AABB(0, 2.5, 0, 1, 4, 2))), "半格縫仍然進不去");
+    }
+
+    @Test
+    void hangingClimbFitsOneAndOneAndAHalfBlockGaps() {
+        assertEnters(WallMovementMath.PostClimbPose.PRONE, HANG, without(LEDGE, new AABB(0, 3, 1, 1, 5, 2)));
+        assertEnters(WallMovementMath.PostClimbPose.CROUCH, HANG, without(LEDGE, new AABB(0, 3.5, 1, 1, 5, 2)));
+    }
+
+    @Test
+    void wallJumpingUpToTheLipStillEntersTheGap() {
+        Predicate<AABB> free = without(LEDGE, TALL_LEFT, TALL_RIGHT, new AABB(0, 3, 1, 1, 5, 2));
+        for (double feet = 1.85; feet <= 2.65; feet += 0.1) {
+            assertTrue(WallMovementMath.isLipAtFeet(2.0, 2.0, feet), "feet=" + feet);
+            assertEnters(WallMovementMath.PostClimbPose.PRONE, new Vec3(0.2, feet, 0.69), free);
+        }
+        assertFalse(WallMovementMath.isLipAtFeet(2.0, 2.0, 1.7), "還在牆緣下方：先窺探");
+        assertFalse(WallMovementMath.isLipAtFeet(2.0, 2.0, 2.8), "已經高過牆緣太多");
+        assertFalse(WallMovementMath.isLipAtFeet(0.5, 2.0, 2.0), "半磚用走的");
+    }
 }

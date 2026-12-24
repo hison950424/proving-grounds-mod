@@ -113,6 +113,7 @@ abstract class FakeWorld extends Level {
         @Override public Abilities getAbilities() { return new Abilities(); }
         @Override public ItemStack getItemBySlot(EquipmentSlot slot) { return ItemStack.EMPTY; }
         @Override public ItemStack getMainHandItem() { return ItemStack.EMPTY; }
+        @Override public void stopUsingItem() {}
     }
 
     @SuppressWarnings("unchecked")

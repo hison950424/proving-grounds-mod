@@ -416,6 +416,18 @@ public final class WallMovementMath {
         return height > LOW_OBSTACLE_MIN_HEIGHT + 1.0e-4 && height < minClimbHeight;
     }
 
+    /** 趴下時的身體高度。 */
+    public static final double PRONE_BODY_HEIGHT = 0.60;
+    /** 滯空時牆緣在腳底上方／下方多少格內，算是「腳已經到牆緣高度」（更高的牆緣走窺探）。 */
+    public static final double LIP_ABOVE_FEET = 0.15, LIP_BELOW_FEET = 0.65;
+
+    /** 腳已經到牆緣高度（通常是蹬牆上來的）；離地不到一步高的不算。 */
+    public static boolean isLipAtFeet(double heightAboveFloor, double lipTopY, double feetY) {
+        double diff = lipTopY - feetY;
+        return heightAboveFloor > LOW_OBSTACLE_MIN_HEIGHT + 1.0e-4
+            && diff <= LIP_ABOVE_FEET + 1.0e-6 && diff >= -LIP_BELOW_FEET - 1.0e-6;
+    }
+
     /** 牆緣高度起算點：往上蹬過牆後改用最後一次蹬牆的高度；已掉到比那裡更低就用目前高度。不會低於起跳地面。 */
     public static double climbReferenceY(double groundY, double wallNodeY, double feetY) {
         return Double.isNaN(wallNodeY) ? groundY : Math.max(groundY, Math.min(wallNodeY, feetY));
