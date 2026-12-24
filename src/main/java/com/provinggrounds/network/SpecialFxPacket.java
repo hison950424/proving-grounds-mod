@@ -18,6 +18,12 @@ import java.util.function.Supplier;
 public record SpecialFxPacket(byte kind, int a, int b, double x, double y, double z) {
 
     public static final byte COUGH = 0, DISORIENT = 1, RADAR = 2, SELF_REVIVE = 3, PEARL = 4, FORCE_LOOK_UP = 5; // PEARL：a = 1 傳送珠飛行中、0 結束；FORCE_LOOK_UP：強制看向正上方
+    /** 區域外觀（special/ZoneFx）：a = 打包的形狀／半徑／高度／顏色、b = 持續 tick、(x, y, z) = 中心。編號沿用後續版本，中間空著的留給之後的批次。 */
+    public static final byte ZONE = 9;
+    /** 光束：LINE_A = 起點（a = 線編號、b = 持續 tick | 顏色 << 16），LINE_B = 終點（a = 線編號）。 */
+    public static final byte LINE_A = 10, LINE_B = 11;
+    /** 自己正在 DASH：a = 剩餘 tick（0 = 提早結束）。 */
+    public static final byte DASH = 14;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

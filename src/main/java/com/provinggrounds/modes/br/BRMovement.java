@@ -143,7 +143,7 @@ public final class BRMovement {
             if (player instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) {
                 double jh = GLOBAL_MAX_JUMP_HEIGHT;
                 try { jh = Math.min(PGConfig.SERVER.brJumpHeight.get(), GLOBAL_MAX_JUMP_HEIGHT); } catch (IllegalStateException ignored) {}
-                if (jh > 0) adjustJump(ai, jh);
+                if (jh > 0 && !hasShrinkJump(ai)) adjustJump(ai, jh);
                 AirStrafePhysics.onServerAiJumpTakeoff(ai);
             }
             return;
@@ -164,12 +164,17 @@ public final class BRMovement {
         } else {
             jh = LOBBY_JUMP_HEIGHT;
         }
-        adjustJump(player, jh);
+        if (!hasShrinkJump(player)) adjustJump(player, jh);
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
             if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
                 com.provinggrounds.ui.ClientAirStrafe.onJumpTakeoff(lp);
             }
         });
+    }
+
+    /** 縮小化：跳躍力由道具決定，不套模式的跳躍高度。 */
+    private static boolean hasShrinkJump(Player p) {
+        return com.provinggrounds.special.SpecialHooks.scaleOf(p) < 0.8f;
     }
 
     private static void adjustJump(Player player, double targetHeight) {

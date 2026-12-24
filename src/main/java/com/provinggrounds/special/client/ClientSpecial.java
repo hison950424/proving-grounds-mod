@@ -91,6 +91,8 @@ public final class ClientSpecial {
         SpecialHotbar.pearlFlying = false;
         radarStart = -1;
         ClientPlan9Specials.clear();
+        ClientPlan15.clear();
+        ClientZones.clear();
     }
 
     public static List<GlowSyncPacket.Entry> mapTargets() {
@@ -126,6 +128,10 @@ public final class ClientSpecial {
                 radarCenter = new Vec3(fx.x(), fx.y(), fx.z());
                 radarRadius = fx.a();
             }
+            case SpecialFxPacket.ZONE -> ClientZones.addZone(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.LINE_A -> ClientZones.lineStart(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.LINE_B -> ClientZones.lineEnd(fx.a(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.DASH -> ClientPlan15.startDash(fx.a());
             default -> {}
         }
     }

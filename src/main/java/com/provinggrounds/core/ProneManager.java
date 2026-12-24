@@ -189,6 +189,7 @@ public final class ProneManager {
     private static void tryStartDive(ServerPlayer p, long now, @javax.annotation.Nullable MoveHint hint) {
         UUID id = p.getUUID();
         if (GROUND_PRONE.contains(id)) return;                        // 趴著直接起跳
+        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return; // 巨大化／縮小化不能飛撲
         Long no = NO_DIVE_UNTIL.get(id);
         if (no != null && now <= no) return;                          // AE-04 穿孔洞：完全不套
         if (p.isFallFlying() || p.getAbilities().flying || p.onClimbable() || p.isInWater() || p.isPassenger()) return;

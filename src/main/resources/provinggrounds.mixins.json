@@ -28,7 +28,8 @@
     "DashSpeedCapMixin",
     "AirStepHeightMixin",
     "LivingSprintLockMixin",
-    "StairStepSoundMixin"
+    "StairStepSoundMixin",
+    "EntitySectionStorageMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",

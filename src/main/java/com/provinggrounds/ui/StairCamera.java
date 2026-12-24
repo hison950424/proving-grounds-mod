@@ -167,7 +167,7 @@ public final class StairCamera {
     }
 
     private static boolean isProneCrawling(LocalPlayer p) {
-        if (SpecialHooks.isEthereal(p)) return false;
+        if (SpecialHooks.isGiant(p) || SpecialHooks.isEthereal(p)) return false;
         return PoseOverride.mustCrawl(p) || (p.getPose() == Pose.SWIMMING && !p.isInWater());
     }
 

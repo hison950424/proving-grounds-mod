@@ -62,6 +62,13 @@
     "provinggrounds:hud_jammer",
     "provinggrounds:overheat_curse",
     "provinggrounds:ethereal",
-    "provinggrounds:mimic"
+    "provinggrounds:mimic",
+    "provinggrounds:dash",
+    "provinggrounds:grapple_hook",
+    "provinggrounds:updraft",
+    "provinggrounds:spring_pad",
+    "provinggrounds:phase_tunnel",
+    "provinggrounds:giant_form",
+    "provinggrounds:shrink_form"
   ]
 }

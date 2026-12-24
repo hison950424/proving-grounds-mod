@@ -69,6 +69,9 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> OVERHEAT      = effect("overheat", MobEffectCategory.HARMFUL, 0xF08020);
     public static final RegistryObject<MobEffect> ETHEREAL      = effect("ethereal", MobEffectCategory.BENEFICIAL, 0xB0E0FF);
     public static final RegistryObject<MobEffect> MIMIC         = effect("mimic", MobEffectCategory.BENEFICIAL, 0xC09040);
+    // 批 9：體型
+    public static final RegistryObject<MobEffect> GIANT         = effect("giant", MobEffectCategory.BENEFICIAL, 0xE08030);
+    public static final RegistryObject<MobEffect> SHRUNK        = effect("shrunk", MobEffectCategory.BENEFICIAL, 0x80E060);
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",

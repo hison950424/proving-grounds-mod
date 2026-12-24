@@ -97,13 +97,16 @@ public final class SpecialUse {
         if (why != null) { msg(p, why); return; }
         long now = p.server.getTickCount();
         Long last = LAST_USE.get(p.getUUID());
-        if (last != null && now - last < SpecialConfig.get().useCooldownTicks.get()) return;
+        int cooldown = SpecialConfig.get().useCooldownTicks.get();
+        if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // 上一次還沒衝完，不要連按把兩次都用掉
+        if (last != null && now - last < cooldown) return;
         if (com.provinggrounds.core.DiveLock.locked(p)) { msg(p, "現在不能使用特殊道具"); return; } // 飛撲與窺探中不能使用特殊道具
         keepItem = false;
+        consumeAll = false;
         if (!use(p, type)) return;
         LAST_USE.put(p.getUUID(), now);
-        if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
-            if (!keepItem && type.twoUses()) {
+        if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用多次者全部用完才進冷卻）
+            if (!keepItem && !consumeAll && type.maxUses() > 1) {
                 int left = SpecialItem.usesLeft(stack) - 1;
                 if (left > 0) {
                     ItemStack rest = stack.copy();
@@ -118,7 +121,7 @@ public final class SpecialUse {
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
             return;
         }
-        if (type.twoUses()) { // 計畫書 7 C11：可以用 2 次，次數存在物品 NBT
+        if (!consumeAll && type.maxUses() > 1) { // 計畫書 7 C11：可以用多次，次數存在物品 NBT
             int left = SpecialItem.usesLeft(stack) - 1;
             if (left > 0) {
                 ItemStack rest = stack.copy();
@@ -135,6 +138,11 @@ public final class SpecialUse {
 
     /** 這次使用後物品留著（回溯點第一次使用只記錄位置）。 */
     private static boolean keepItem;
+
+    /** 這次使用後整個用掉，不看剩餘次數（鉤索鉤中人）。 */
+    private static boolean consumeAll;
+
+    static void consumeWhole() { consumeAll = true; }
 
     /** 使用一個特殊物品。回傳 false = 沒有用掉（已提示原因）。 */
     private static boolean use(ServerPlayer p, SpecialType type) {
@@ -246,6 +254,10 @@ public final class SpecialUse {
             case RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET -> {
                 if (!NewSpecials.reSkydive(p, type)) return false;
             }
+            // ── 批 9：機動、變身類（邏輯在 Plan15Specials、PlanGSpecials） ──
+            case UPDRAFT, SPRING_PAD -> SpecialProjectile.throwFrom(p, type, 1.3f);
+            case PHASE_TUNNEL -> { if (!PlanGSpecials.use(p, type)) return false; }
+            case GIANT_FORM, SHRINK_FORM, DASH, GRAPPLE_HOOK -> { if (!Plan15Specials.use(p, type)) return false; }
             // ── 計畫書 9：新增 17 種特殊道具 ──
             case LOOK_UP_ONE, LOOK_UP_ALL, COCKROACH, DOMAIN_EXPANSION, FRIEND_OR_FOE, PARANOIA,
                  RED_LIGHT, MAGNET_GRENADE, MISFIRE_CURSE, CRUDE_SWAPPER, SPACE_SWAPPER,

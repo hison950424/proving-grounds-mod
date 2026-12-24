@@ -313,6 +313,41 @@
           "type": "minecraft:item",
           "name": "provinggrounds:mimic",
           "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:dash",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:grapple_hook",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:updraft",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:spring_pad",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:phase_tunnel",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:giant_form",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:shrink_form",
+          "weight": 4
         }
       ]
     }

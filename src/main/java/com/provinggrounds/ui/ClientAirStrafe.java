@@ -56,7 +56,8 @@ public final class ClientAirStrafe {
 
     public static boolean isExcluded(Player p) {
         if (AirStrafePhysics.isBaseExcluded(p)) return true;
-        return p != null && p.isLocalPlayer() && ClientDiveData.diving();
+        return p != null && p.isLocalPlayer()
+            && (ClientDiveData.diving() || com.provinggrounds.special.client.ClientPlan15.dashing()); // DASH 比跳躍快，不能被空中限速砍掉
     }
 
     public static boolean shouldZeroClientStepHeight(Player p) {

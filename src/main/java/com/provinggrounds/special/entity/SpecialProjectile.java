@@ -25,10 +25,14 @@ import javax.annotation.Nullable;
  * 檔案: SpecialProjectile.java
  * 目的: 特殊道具丟出去的投擲實體（計畫書 4、6、9）：
  *   - 球類品（臨時雪牆、擊退風暴彈、毒氣彈、定身球、磁人手榴彈）：碰到牆壁或天花板反彈 1 次，碰到地面馬上觸發！
+ *   - 升空風場、彈簧跳板：撞牆與天花板一直反彈，碰到地板才觸發；飛超過 5 秒就地觸發。
  *   - 傳送珠：不受重力，飛到盡頭或再按 Q 傳送到正下方。
  *   - 火焰鑽頭：不受重力、穿過玩家；碰到方塊後往內穿透最多 7 格，穿到對面才開始形成扇形灼燒（超過 7 格則失敗）。
  */
 public class SpecialProjectile extends ThrowableItemProjectile {
+
+    /** 一直反彈的球類最久飛多少 tick。 */
+    private static final int BOUNCE_TIMEOUT = 100;
 
     private Vec3 start;
     /** 球類品已經反彈的次數（最多反彈牆壁 1 次）。 */
@@ -72,6 +76,14 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
         if (start == null) start = position();
         SpecialType k = kind();
+        if (k != null && k.bouncesUntilLanding()) {
+            ZoneFx.zone(level, position(), ZoneFx.SPHERE, 0.3, 0, k == SpecialType.UPDRAFT ? ZoneFx.CYAN : ZoneFx.GREEN, 2); // 飛行拖尾（客戶端畫）
+            if (tickCount >= BOUNCE_TIMEOUT) {
+                PlanGSpecials.landed(level, k, position());
+                discard();
+                return;
+            }
+        }
         if (k == SpecialType.SNOW_WALL) {
             SpecialConfig s = SpecialConfig.get();
             Vec3 pos = position();
@@ -145,7 +157,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         // 球類特殊道具（計畫書 9）：撞到牆壁或天花板可反彈 1 次；撞到地面（UP）則是馬上觸發
         if (k0 != null && k0.isBounceBall() && hit instanceof BlockHitResult bh && level() instanceof ServerLevel lv) {
             Direction face = bh.getDirection();
-            if (face != Direction.UP && bounces < 1) {
+            if (face != Direction.UP && (bounces < 1 || k0.bouncesUntilLanding())) {
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
                 Vec3 vel = getDeltaMovement();
@@ -178,6 +190,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             discard();
         } else if (k == SpecialType.MAGNET_GRENADE) {
             Plan9Specials.magnetBurst(level, at);
+            discard();
+        } else if (k != null && k.bouncesUntilLanding()) {
+            PlanGSpecials.landed(level, k, at);
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {

@@ -68,6 +68,8 @@ public final class DomGear {
         gear(1, SpecialType.SNOW_WALL,           6);
         gear(1, SpecialType.ARMOR_REPAIR,        7);
         gear(1, SpecialType.SILENT_BOOTS,        8);
+        gear(1, SpecialType.DASH,                6);
+        gear(1, SpecialType.PHASE_TUNNEL,        8);
 
         // 中（每 2 回合可用，原一律 +25% → 依實戰價值細分為 +8%～+16%）
         gear(2, SpecialType.ICE_SKATES_ALL,      8);
@@ -97,6 +99,9 @@ public final class DomGear {
         gear(2, SpecialType.ARMOR_REPAIR_PLUS,   15);
         gear(2, SpecialType.ETHEREAL,            15);
         gear(2, SpecialType.INVIS_CLOAK,         16);
+        gear(2, SpecialType.SPRING_PAD,          9);
+        gear(2, SpecialType.UPDRAFT,             11);
+        gear(2, SpecialType.GRAPPLE_HOOK,        14);
 
         // 強（每 3 回合可用，原一律 +50% → 依實戰價值細分為 +18%～+28%）
         gear(3, SpecialType.GAMBLER_ROD,         18);
@@ -108,6 +113,8 @@ public final class DomGear {
         gear(3, SpecialType.DOMAIN_EXPANSION,    24);
         gear(3, SpecialType.SHIELD_BUBBLE,       25);
         gear(3, SpecialType.TOTEM,               28);
+        gear(3, SpecialType.SHRINK_FORM,         22);
+        gear(3, SpecialType.GIANT_FORM,          24);
 
         // 沒寫的 = 0（室內團隊模式排除）：
         //   大逃殺專屬：信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）

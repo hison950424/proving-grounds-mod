@@ -2,7 +2,7 @@ package com.provinggrounds.special;
 
 /**
  * 檔案: SpecialType.java
- * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 62 種）。
+ * 目的: 全部特殊道具的清單（計畫書 4、6、9，共 69 種）。
  *   每一種：物品 ID（provinggrounds:<id>）、繁體中文名稱、英文名稱、說明、占位貼圖的主色。
  *   箱子出現的權重寫在資料檔 data/br/loot_tables/special.json（改權重不用改程式）。
  */
@@ -70,7 +70,15 @@ public enum SpecialType {
     HUD_JAMMER("hud_jammer", "顯示干擾器", "HUD Jammer", "半徑 20 格內所有玩家（含自己）15 秒內隱藏準心、血條、彈藥數、快捷欄、小地圖等所有抬頭顯示器", 0x505060),
     OVERHEAT_CURSE("overheat_curse", "過熱詛咒", "Overheat Curse", "半徑 20 格內所有玩家（含自己）15 秒內持續拿著同一格快捷欄物品超過 3 秒就會灼傷並震盪", 0xF08020),
     ETHEREAL("ethereal", "無實體化", "Ethereal", "5 秒內進入半透明幽靈狀態，無法攻擊也不受傷害，但可以直接穿過厚度 1 格的任何方塊", 0xB0E0FF),
-    MIMIC("mimic", "擬態", "Mimic", "自動對準最近方塊中心並隨機變成一種物資箱，受到傷害或移動時自動解除，最多持續 60 秒", 0xC09040);
+    MIMIC("mimic", "擬態", "Mimic", "自動對準最近方塊中心並隨機變成一種物資箱，受到傷害或移動時自動解除，最多持續 60 秒", 0xC09040),
+    // ── 批 9：機動、變身類（新種類一律加在最後面，順序會存進地雷與封包） ──
+    DASH("dash", "DASH", "DASH", "朝面向的水平方向高速衝刺約 10 格，撞到牆就停（可以用 2 次）", 0x40E0FF),
+    GRAPPLE_HOOK("grapple_hook", "鉤索", "Grapple Hook", "朝準心射出 15 格鉤索：撞到牆或沒中扣耐久（共 3 次）；鉤中敵人把他拉到面前，鉤索用掉", 0xA0A0A8),
+    GIANT_FORM("giant_form", "巨大化", "Giant Form", "10 秒內體型放大 30 倍、最大生命 10 倍並回滿血、移動速度 -50%；大逃殺會炸掉並撞碎周圍方塊，其他模式只震飛敵人", 0xE08030),
+    SHRINK_FORM("shrink_form", "縮小化", "Shrink Form", "10 秒內體型縮成三十分之一、最大生命變十分之一、移動速度與跳躍力 +200%，結束回滿血", 0x80E060),
+    UPDRAFT("updraft", "升空風場", "Updraft", "投出（一直反彈到碰地板），落地處升起 17 格高的上升氣流 12 秒，進去的人被往上吹", 0x80E0E0),
+    SPRING_PAD("spring_pad", "彈簧跳板", "Spring Pad", "投出（一直反彈到碰地板），落地處放一塊跳板 15 秒，踩上去的人被彈到約 16 格高、落地不摔傷", 0x60E060),
+    PHASE_TUNNEL("phase_tunnel", "穿牆術", "Phase Tunnel", "對著 3 格內的牆（厚度 12 格以下）在牆上開一條 8 秒的通道，所有人都能走過，時間到牆恢復原狀", 0x8060C0);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -90,13 +98,20 @@ public enum SpecialType {
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
-    /** 可以用 2 次（臨時雪牆、彈簧鞋、殘影分身、所有地雷）。剩餘次數存在物品 NBT pg_uses。 */
-    public boolean twoUses() { return this == SNOW_WALL || this == SPRING_SHOES || this == DECOY || isMine(); }
+    /** 可以用幾次：鉤索 3 次；臨時雪牆、彈簧鞋、殘影分身、DASH、所有地雷 2 次；其他 1 次。剩餘次數存在物品 NBT pg_uses。 */
+    public int maxUses() {
+        if (this == GRAPPLE_HOOK) return 3;
+        return this == SNOW_WALL || this == SPRING_SHOES || this == DECOY || this == DASH || isMine() ? 2 : 1;
+    }
 
     public boolean isMine() { return this == RECON_MINE || this == LAND_MINE || this == FIRE_MINE || this == SHOCK_MINE; }
 
-    /** 可以丟出、可反彈牆壁 1 次、落地馬上觸發的球類特殊道具（計畫書 9）。 */
+    /** 可以丟出、碰到牆壁會反彈、落地馬上觸發的球類特殊道具（計畫書 9）。 */
     public boolean isBounceBall() {
-        return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE;
+        return this == SNOW_WALL || this == WIND_BOMB || this == GAS_GRENADE || this == ROOT_ORB || this == MAGNET_GRENADE
+            || bouncesUntilLanding();
     }
+
+    /** 撞牆、天花板會一直反彈，碰到地板才觸發的球類（其他球類只反彈 1 次）。 */
+    public boolean bouncesUntilLanding() { return this == UPDRAFT || this == SPRING_PAD; }
 }

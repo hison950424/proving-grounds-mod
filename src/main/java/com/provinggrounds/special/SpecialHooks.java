@@ -23,7 +23,23 @@ public final class SpecialHooks {
     /** 客戶端同步：正在「擬態」的玩家 UUID → 箱子類型（0 木箱、1 鐵箱、2 金箱）。 */
     public static final Map<UUID, Integer> CLIENT_MIMIC = new ConcurrentHashMap<>();
 
+    /** 客戶端同步：體型被放大／縮小的玩家 UUID → 倍率。 */
+    public static final Map<UUID, Float> CLIENT_SCALE = new ConcurrentHashMap<>();
+    /** 場上有沒有巨大化的玩家（伺服器端／客戶端各一個旗標；實體搜尋範圍要放大）。 */
+    public static volatile boolean serverGiant, clientGiant;
+
     private SpecialHooks() {}
+
+    /** 這個實體目前的體型倍率（1 = 正常）。兩端都能問。 */
+    public static float scaleOf(Entity e) {
+        if (!(e instanceof Player) || e.level() == null) return 1f;
+        if (e.level().isClientSide) return CLIENT_SCALE.getOrDefault(e.getUUID(), 1f);
+        return Plan15Specials.serverScale(e.getUUID());
+    }
+
+    public static boolean isGiant(Entity e) {
+        return (serverGiant || clientGiant) && scaleOf(e) > 1.5f;
+    }
 
     /** 靜音靴：這個玩家的移動聲音要不要靜音。 */
     public static boolean silent(Entity e) {
@@ -64,6 +80,8 @@ public final class SpecialHooks {
         CLIENT_DISGUISED.clear();
         CLIENT_ETHEREAL.clear();
         CLIENT_MIMIC.clear();
+        CLIENT_SCALE.clear();
+        clientGiant = false;
         CLIENT_DOMAINS = java.util.List.of();
     }
 
