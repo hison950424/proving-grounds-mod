@@ -126,6 +126,7 @@ final class AiCombat {
         int keep = AiTuning.MEMORY_TICKS + 80;
         TeamBlackboard own = TeamBlackboard.of(self.getUUID());
         UUID squadFocus = brain.now < own.releaseUntil && own.releaseFocus != null ? own.releaseFocus : own.focusEnemy(brain.now);
+        UUID priority = own.priorityFocus(brain.now);
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
             long age = brain.now - c.seenTick;
             if (c.visible && age > 4) c.visible = false;
@@ -134,6 +135,7 @@ final class AiCombat {
             if (c.shared) score += 20;
             if (BattleRoyaleMode.get().isDowned(c.id)) score += 60; // 站著的敵人優先
             if (c.id.equals(squadFocus)) score -= 12; // 小隊集火目標
+            if (c.visible && c.id.equals(priority) && c.pos.distanceToSqr(self.position()) <= 25 * 25) score -= 70; // 殘血、補血或換彈中：優先收掉
             if (score < bestScore) {
                 bestScore = score;
                 best = c;

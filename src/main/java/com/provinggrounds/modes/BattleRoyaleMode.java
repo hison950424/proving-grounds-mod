@@ -251,6 +251,13 @@ public class BattleRoyaleMode {
         return d != null && d.alive && d.downed ? d.id : null;
     }
 
+    /** 這位倒地者還要讀條幾 tick 才會被扶起來（沒人在扶就是完整時間）。 */
+    public int reviveTicksLeft(UUID downed) {
+        Participant d = participants.get(downed);
+        int total = PGConfig.SERVER.brReviveSeconds.get() * 20;
+        return d == null ? total : Math.max(0, total - d.reviveTicks);
+    }
+
     /** 倒地中而且有隊友正在扶（含剛開始）。 */
     public boolean isBeingRevived(UUID id) {
         Participant d = participants.get(id);

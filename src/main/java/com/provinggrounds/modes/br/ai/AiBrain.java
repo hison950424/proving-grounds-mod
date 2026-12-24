@@ -108,6 +108,8 @@ final class AiBrain {
     private static final float TURN_RATE = 40f, TRAVEL_TURN_RATE = 18f;
     /** 這 tick 躲在矮掩體後或原地打藥：一定要蹲著（不受姿勢鎖定限制）。 */
     boolean forceCrouch;
+    /** 這 tick 要趴著（一格高掩體後面扶人）。 */
+    boolean wantProne;
     /** 這 tick 正在踩進掩體停靠點最後一小段：微操不可以改移動方向。 */
     boolean precisionStep;
     /** 每 tick 找掩體的射線預算。 */
@@ -161,6 +163,7 @@ final class AiBrain {
         wantStealthCrouch = false;
         wantCombatDodgeCrouch = false;
         forceCrouch = false;
+        wantProne = false;
         precisionStep = false;
         runForced = false;
         stationary = false;
@@ -201,6 +204,7 @@ final class AiBrain {
             loot.interrupt();
             if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
             senses.update(now);
+            noteSightings(own);
             state = "倒地求生";
             support.tickDowned();
             apply();
@@ -225,6 +229,7 @@ final class AiBrain {
         senses.setAlerted(suppression.confused() || senses.alert != null
             || now - TeamBlackboard.of(self.getUUID()).lastCombat < 100);
         senses.update(now);
+        noteSightings(own);
         support.tickBomb();
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
@@ -237,6 +242,7 @@ final class AiBrain {
         micro.apply(target);
         bag.tick();
         watchdog();
+        sectorWatch();
         apply();
         AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode()); // 只記錄，不影響行為
     }
@@ -261,8 +267,8 @@ final class AiBrain {
 
     /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
-    /** tactics 前幾項（致盲～毒火）不受鎖定限制；治療中、撤退狀態與戰鬥狀態在清單中的位置。 */
-    private static final int URGENT_TACTICS = 9, HEALING_INDEX = 9, RETREAT_INDEX = 13, COMBAT_INDEX = 17;
+    /** tactics 前幾項（致盲～毒火）不受鎖定限制；治療中、撤退狀態、扶人與戰鬥狀態在清單中的位置。 */
+    private static final int URGENT_TACTICS = 9, HEALING_INDEX = 9, RETREAT_INDEX = 13, REVIVE_INDEX = 15, COMBAT_INDEX = 17;
 
     private final AiProgress progress = new AiProgress();
     // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
@@ -338,6 +344,19 @@ final class AiBrain {
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
         boolean interrupt = checkEmergency() | checkCloseThreat() | surprised;
+        if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
+        if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
+        if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
+            TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+            if (isCommander()) {
+                if (now % 20 == 0) planIntent(squad);
+                if (TeamTactics.advantage(this)) {
+                    squad.intent = SquadIntent.ADVANCE;
+                    squad.intentPoint = squad.advantageAt;
+                }
+            }
+            TeamTactics.assignRoles(this);
+        }
         if (ambush.sense(target)) { // 突襲：1 tick 內放下手邊的事、重新決定
             loot.interrupt();
             if (self.isUsingItem() && combat.bestGunSlot(12) >= 0) support.interruptHealing();
@@ -391,6 +410,7 @@ final class AiBrain {
         int i = tactics.indexOf(option);
         // 已經在打藥就一定輪到打藥流程，否則被鎖定的「撤退／開始打藥」只會站著空轉
         return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX || (i == HEALING_INDEX && support.isHealing())
+            || (i == REVIVE_INDEX && arbitrator.rescueUrgent())
             || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused())));
     }
 
@@ -936,6 +956,17 @@ final class AiBrain {
     /** 兩格內有有效實心掩體（貼著牆或轉角）。 */
     private boolean besideWall() { return wallSides(2) > 0; }
 
+    /** 自己親眼看到（或偵測器給的）敵人寫進小隊敵情表。 */
+    private void noteSightings(TeamBlackboard squad) {
+        for (AiSenses.Contact c : senses.contacts.values()) {
+            if (c.visible && !c.shared) {
+                if ((now + self.getId()) % 5 == 0) squad.enemies.note(c.id, c.pos, 1, 1, now);
+            } else if (c.rough && now - c.seenTick < 2) {
+                squad.enemies.note(c.id, c.pos, 8, 0.6, c.seenTick);
+            }
+        }
+    }
+
     /** 回報熱區裡的敵蹤；劣勢交火剛結束時把那裡記成熱區。 */
     private void noteDangers(TeamBlackboard squad) {
         for (AiSenses.Contact c : senses.contacts.values()) {
@@ -1210,6 +1241,8 @@ final class AiBrain {
         line1 += status.labels() + senses.label();
         // 第二列固定三段式：主狀態(變體)｜情報｜微操
         line1 += "\n[主狀態: " + arbitrator.stateLabel() + "] | [情報: " + threat.label() + "] | [微操: " + micro.label() + "]";
+        String rescueLabel = rescue.label();
+        if (!rescueLabel.isEmpty()) line1 += "\n" + rescueLabel;
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;
         AiPlayer lead = commander();
         if (lead != null && lead != self) line2 += AiDebugPacket.LINK + lead.getId(); // 監控畫面畫編隊連線
@@ -1282,6 +1315,22 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         if (amount >= AiConfig.emergencyHit()) arbitrator.interrupt(); // 重創：允許打破主狀態鎖定
+        // 受擊寫進小隊敵情表：近距離知道位置，遠距離只知道偏移過的大概區域；遠處的消音冷槍完全不寫
+        if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
+            && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
+            boolean silenced = GunCompat.isSilenced(shooter.getMainHandItem());
+            if (!silenced || shooter.distanceTo(self) <= AiSuppression.CONFUSE_RANGE) {
+                boolean near = shooter.distanceTo(self) <= 15;
+                double error = near ? 0 : silenced ? AiConfig.silencedError() : AiConfig.loudError();
+                Vec3 about = shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,
+                    (self.getRandom().nextDouble() * 2 - 1) * error);
+                TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+                squad.enemies.note(shooter.getUUID(), about,
+                    near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
+                squad.mateHitAt = t;
+                squad.mateHitFrom = about;
+            }
+        }
         AiSenses.Alert before = senses.alert;
         // 挨打太多：推出懷疑威脅區域並選反制策略（不寫入攻擊者的真實方向）
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
@@ -1514,6 +1563,36 @@ final class AiBrain {
         }
     }
 
+    /** 這 tick 正在看自己的警戒扇區（此時不做原本的左右擺頭）。 */
+    private boolean sectorActive;
+    private float sweepOffset;
+    private long nextSweep;
+
+    /**
+     * 同隊至少 2 名 AI 在附近警戒（沒交戰、沒在走、沒有別的東西要看）時，依人數均分四面八方，
+     * 各自在扇區中心 ±35 度內每 25～45 tick 換一個角度慢慢掃視；任何隊員看到敵人、被打或收到通報就立即解除。
+     */
+    private void sectorWatch() {
+        sectorActive = false;
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        if (combatFocus || senses.alert != null || squad.alertFor(self, now) != null
+            || senses.contacts.values().stream().anyMatch(c -> c.visible)) {
+            squad.noteEngaged(now);
+            return;
+        }
+        if (hasLook || move.lengthSqr() > 0.01 || !senses.alerted() || self.isUsingItem() || support.isHealing()
+            || combat.throwing() || nav.forceYaw != null) return;
+        squad.noteWatching(self, now);
+        Float center = squad.sectorYaw(self, now);
+        if (center == null) return;
+        if (now >= nextSweep) {
+            nextSweep = now + 25 + self.getRandom().nextInt(21);
+            sweepOffset = (self.getRandom().nextFloat() * 2f - 1f) * 35f;
+        }
+        look(center + sweepOffset, 0);
+        sectorActive = true;
+    }
+
     private void apply() {
         if (nav.breaking != null) breakGlass(nav.breaking);
         if (nav.forceYaw != null) { // 翻爬要正對牆壁
@@ -1558,7 +1637,7 @@ final class AiBrain {
         }
         if (self.pranks.floorLocked()) self.setXRot(90f);
         // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
-        if (senses.alerted() && (target == null || !target.visible) && !combatFocus) {
+        if (!sectorActive && senses.alerted() && (target == null || !target.visible) && !combatFocus) {
             self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
@@ -1580,7 +1659,7 @@ final class AiBrain {
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
             || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
-        boolean prone = nav.posture == AiPathfinder.Posture.PRONE;
+        boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne;
         boolean sleepy = com.provinggrounds.special.ActionLock.sleepy(self); // 已經被強制趴下，不用自己按
         if (!sleepy && !BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）

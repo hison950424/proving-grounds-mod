@@ -161,20 +161,21 @@ final class AiSupport {
     /** 正在讀條（或原地準備讀條），不是還在跑向掩體。 */
     boolean reading() { return healing && (useTicks >= 0 || cover == null); }
 
-    /** 威脅的眼睛位置：指定的主要威脅，加上自己記得的其他敵人（最近看到的最多三筆）。只用情報，不讀真實座標。 */
+    /** 威脅的眼睛位置：指定的主要威脅，加上小隊敵情表裡信心夠高、在範圍內的（最多再三筆）。只用情報。 */
     private List<Vec3> threatEyes(@Nullable Vec3 primary) {
         List<Vec3> out = new ArrayList<>();
         if (primary != null) out.add(primary.add(0, 1.6, 0));
         long now = brain.now;
-        List<AiSenses.Contact> known = new ArrayList<>(brain.senses.contacts.values());
-        known.sort(Comparator.comparingLong((AiSenses.Contact c) -> -c.seenTick));
+        double range = AiConfig.reviveThreatRange();
+        List<SquadIntel.SharedIntelEntry> known = new ArrayList<>(
+            TeamBlackboard.of(self.getUUID()).enemies.active(now, AiConfig.coverThreatConfidence()));
+        known.sort(Comparator.comparingDouble((SquadIntel.SharedIntelEntry e) -> -e.confidence(now)));
         int added = 0;
-        for (AiSenses.Contact c : known) {
+        for (SquadIntel.SharedIntelEntry e : known) {
             if (added >= 3) break;
-            Vec3 at = c.predicted(now);
-            if (c.rough || now - c.seenTick > 160 || BattleRoyaleMode.get().isDowned(c.id)
-                || at.distanceToSqr(self.position()) > 45 * 45 || (primary != null && at.distanceToSqr(primary) < 3 * 3)) continue;
-            out.add(at.add(0, 1.6, 0));
+            if (e.lastKnownPos.distanceToSqr(self.position()) > range * range
+                || (primary != null && e.lastKnownPos.distanceToSqr(primary) < 3 * 3)) continue;
+            out.add(e.lastKnownPos.add(0, 1.6, 0));
             added++;
         }
         return out;
@@ -748,6 +749,17 @@ final class AiSupport {
         self.stopUsingItem();
         TaczBot.aim(self, false);
         brain.nav.stop();
+        brain.rescue.noteReading();
+        if (brain.rescue.proneReading(id)) brain.wantProne = true;
+        DownedAlertInfo info = TeamBlackboard.of(self.getUUID()).downed.get(id);
+        if (info != null) {
+            if (!brain.wantProne) crouchBehind(info.attackerPos); // 矮掩體後蹲著拉人
+            if (brain.arbitrator.abortReading(info)) { // 煙快散或敵人繞出視線：主動中斷
+                br.interruptProgress(self);
+                delayRevive(brain.now + 40);
+                return false;
+            }
+        }
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.useNow(self);
         return true;

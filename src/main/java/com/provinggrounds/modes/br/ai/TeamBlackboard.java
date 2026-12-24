@@ -122,6 +122,12 @@ final class TeamBlackboard {
     private Vec3 suppressDir = new Vec3(1, 0, 0);
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
+    /** 這輪被指派側翼包抄的人（最多 2 位）；其他非壓制手的人留在掩體對槍。 */
+    private final java.util.Set<UUID> flankers = new java.util.HashSet<>();
+    /** 殘血或補血／換彈中的敵人：全隊優先集火（有效 4 秒）。 */
+    @Nullable private UUID focusTarget;
+    private long focusUntil;
+    static final int FOCUS_TICKS = 80;
 
     // 戰後舔包
     long lootStart, lootDeadline;
@@ -134,8 +140,8 @@ final class TeamBlackboard {
     /** 側翼包抄的人 → 左（1）或右（-1）。 */
     final Map<UUID, Integer> zoneFlankers = new HashMap<>();
 
-    /** 全隊最近一筆有效威脅情報（統一情報層寫入）。 */
-    @Nullable ThreatContext.Intel intel;
+    /** 小隊共享敵情記憶表（約 18 秒）。 */
+    final SquadIntel enemies = new SquadIntel();
 
     // 進攻戰術
     @Nullable AiPlaybook.Play play;
@@ -166,6 +172,17 @@ final class TeamBlackboard {
 
     /** 倒地隊友身上最近一次放煙的時間。 */
     final Map<UUID, Long> rescueSmoke = new HashMap<>();
+    /** 煙丟歪、已經補丟過一次的倒地者。 */
+    final java.util.Set<UUID> rescueRetried = new java.util.HashSet<>();
+
+    // 救援分工：全隊同一時間只有一位救援者
+    @Nullable UUID rescuer, rescueVictim;
+    long nextRescueAssign;
+    /** 救援者最後一次在趕路或讀條的時間。 */
+    long rescueActive = -1000;
+    /** 救援失敗的死地：中心、建立時間、到期時間。 */
+    record Forbidden(Vec3 center, long since, long until) {}
+    final List<Forbidden> forbidden = new ArrayList<>();
 
     /** 隊長（第一位站著的隊員）每秒分配一次：共同目標、一名正面壓制手，其他人往兩側包抄。 */
     void coordinate(AiPlayer self, long now) {
@@ -187,7 +204,10 @@ final class TeamBlackboard {
         for (AiPlayer m : standing) {
             for (AiSenses.Contact c : m.contacts().values()) {
                 if (!c.visible || c.shared) continue;
-                double score = c.pos.distanceTo(m.position()) - (c.id.equals(crossEnemy) ? 200 : 0)
+                // 正面架槍手優先挑離掩體最近的人（沒有掩體的人加罰分）
+                Vec3 spot = m.coverSpot();
+                double coverPenalty = spot == null ? 25 : Math.min(25, spot.distanceTo(m.position()) * 2);
+                double score = c.pos.distanceTo(m.position()) + coverPenalty - (c.id.equals(crossEnemy) ? 200 : 0)
                     - (m.getUUID().equals(leader) ? 120 : 0) // 指揮官看到的敵人優先
                     - (m.getUUID().equals(suppressor) ? 100 : 0);
                 if (score < best) {
@@ -206,6 +226,8 @@ final class TeamBlackboard {
         if (!front.getUUID().equals(suppressor)) sides.clear();
         suppressor = front.getUUID();
         int next = 1;
+        List<AiPlayer> others = new ArrayList<>();
+        Map<UUID, Double> angle = new HashMap<>();
         for (AiPlayer m : standing) {
             if (m == front) continue;
             Vec3 mine = new Vec3(m.getX() - seen.pos.x, 0, m.getZ() - seen.pos.z);
@@ -214,8 +236,32 @@ final class TeamBlackboard {
                 sides.put(m.getUUID(), Math.abs(cross) > 6 ? (cross > 0 ? 1 : -1) : next);
                 next = -next;
             }
+            others.add(m);
+            angle.put(m.getUUID(), Math.abs(cross)); // 離正面軸線越遠，側翼角度越好
         }
+        // 同一時間最多 2 位側翼，其餘留在掩體對槍
+        others.sort(java.util.Comparator.comparingDouble((AiPlayer m) -> -angle.get(m.getUUID())));
+        flankers.clear();
+        for (int i = 0; i < Math.min(2, others.size()); i++) flankers.add(others.get(i).getUUID());
     }
+
+    /** 這個人這輪是不是側翼包抄手（只有兩人以上交戰同一目標時才有分工）。 */
+    boolean isFlanker(UUID id, long now) { return now < crossUntil && flankers.contains(id); }
+
+    /** 兩人以上正在對付同一個目標、而且這個人不是側翼：留在掩體正面壓制。 */
+    boolean mustHoldCover(UUID id, @Nullable UUID enemy, long now) {
+        return now < crossUntil && enemy != null && enemy.equals(crossEnemy) && !flankers.contains(id);
+    }
+
+    /** 標記優先集火目標（4 秒）。 */
+    void markFocus(UUID enemy, long now) {
+        focusTarget = enemy;
+        focusUntil = now + FOCUS_TICKS;
+    }
+
+    /** 有效的優先集火目標；沒有回傳 null。 */
+    @Nullable
+    UUID priorityFocus(long now) { return now < focusUntil ? focusTarget : null; }
 
     /** 目前小隊集火的目標；沒有回傳 null。 */
     @Nullable
@@ -223,7 +269,7 @@ final class TeamBlackboard {
 
     /** 0 = 不用包抄（壓制手、沒分工、目標不同）；±1 = 往哪一側包抄。 */
     int flankSide(UUID self, @Nullable UUID enemy, long now) {
-        if (now >= crossUntil || enemy == null || !enemy.equals(crossEnemy) || self.equals(suppressor)) return 0;
+        if (now >= crossUntil || enemy == null || !enemy.equals(crossEnemy) || self.equals(suppressor) || !flankers.contains(self)) return 0;
         return sides.getOrDefault(self, 0);
     }
 
@@ -241,6 +287,22 @@ final class TeamBlackboard {
     UUID looter;
     long siteExpires;
     final java.util.Set<net.minecraft.core.BlockPos> looted = new java.util.HashSet<>();
+
+    // 優勢窗口
+    long advantageUntil;
+    @Nullable Vec3 advantageAt;
+    String advantageWhy = "";
+    // 角色分工
+    final Map<UUID, TeamTactics.Role> roles = new HashMap<>();
+    long rolesUntil;
+    // 統一撤退集結點
+    @Nullable Vec3 retreatAnchorPos;
+    long retreatUntil, retreatPlanned = -1000;
+    /** 集結點掩體後每位隊員自己的站位（相距 1.5～2 格）。 */
+    final Map<UUID, Vec3> retreatSlots = new HashMap<>();
+    // 隊友剛中彈的大概威脅位置（壓制手回擊用）
+    long mateHitAt = -1000;
+    @Nullable Vec3 mateHitFrom;
 
     /** 本隊的跳傘落點。 */
     @Nullable Vec3 landing;
@@ -265,6 +327,67 @@ final class TeamBlackboard {
         if (alertPoint == null || now - alertTick > 100 || self.getUUID().equals(alertSender)) return null;
         return alertPoint;
     }
+
+    // ── 警戒扇區分工 ────────────────────────────────────────────
+
+    /** 正在「警戒中、沒交戰」的隊員 → 最近一次回報的 tick 與位置。 */
+    private final Map<UUID, Long> watchTick = new HashMap<>();
+    private final Map<UUID, Vec3> watchPos = new HashMap<>();
+    /** 小隊最近一次有人看到敵人／受擊／收到通報的 tick（這之後 SECTOR_RELEASE tick 內不分散）。 */
+    private long engagedTick = -1000;
+    private float sectorBase;
+    private long sectorBaseAt = -1000;
+    static final int SECTOR_RELEASE = 60;
+
+    /** 有隊員交戰、被打或收到通報：立即解除分散，轉入協同作戰。 */
+    void noteEngaged(long now) { engagedTick = now; }
+
+    void noteWatching(AiPlayer self, long now) {
+        watchTick.put(self.getUUID(), now);
+        watchPos.put(self.getUUID(), self.position());
+    }
+
+    /**
+     * 這名隊員的負責方位角（Minecraft 偏航角）；不用分散時回傳 null。
+     * 條件：同隊至少 2 名「警戒中」的存活 AI、最近 SECTOR_RELEASE tick 內沒人交戰。
+     * 角度：依 UUID 排序取順位 i，n 人均分 → 第 i 人負責 基準 + i × 360 / n（2 人 0/180、3 人 0/120/240、4 人 0/90/180/270）。
+     * 基準軸＝警戒隊員的中心指向主威脅方向（最近交火點 → 隊友通報點 → 下一個圈中心），三者都沒有就 0。
+     */
+    @Nullable
+    Float sectorYaw(AiPlayer self, long now) {
+        if (now - engagedTick < SECTOR_RELEASE) return null;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        List<UUID> ids = new ArrayList<>();
+        for (Map.Entry<UUID, Long> e : watchTick.entrySet()) {
+            if (now - e.getValue() <= 10 && br.isAliveParticipant(e.getKey()) && !br.isDowned(e.getKey())
+                && watchPos.get(e.getKey()).distanceToSqr(self.position()) < 30 * 30) ids.add(e.getKey()); // 分散在遠處的人各看各的
+        }
+        if (ids.size() < 2 || !ids.contains(self.getUUID())) return null;
+        java.util.Collections.sort(ids);
+        int n = ids.size(), idx = ids.indexOf(self.getUUID());
+        if (now - sectorBaseAt >= 40) {
+            sectorBaseAt = now;
+            double cx = 0, cz = 0;
+            for (UUID id : ids) {
+                Vec3 p = watchPos.get(id);
+                if (p != null) { cx += p.x; cz += p.z; }
+            }
+            cx /= n;
+            cz /= n;
+            Vec3 threat = lastCombatAt != null ? lastCombatAt : alertPoint;
+            double tx, tz;
+            boolean has = true;
+            if (threat != null) { tx = threat.x; tz = threat.z; }
+            else if (br.circle() != null) { tx = br.circle().nextX(); tz = br.circle().nextZ(); }
+            else { tx = cx; tz = cz; has = false; }
+            sectorBase = has && (tx - cx) * (tx - cx) + (tz - cz) * (tz - cz) > 1
+                ? (float) (Math.atan2(tz - cz, tx - cx) * 57.29577951308232) - 90f : 0f;
+        }
+        return sectorOf(sectorBase, idx, n);
+    }
+
+    /** n 人均分四面八方時，第 idx 人負責的方位角。 */
+    static float sectorOf(float base, int idx, int n) { return base + idx * (360f / n); }
 
     static TeamBlackboard of(UUID member) {
         long now = BattleRoyaleMode.get().currentGameId();

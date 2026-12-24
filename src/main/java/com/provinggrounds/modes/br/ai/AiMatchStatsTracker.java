@@ -38,7 +38,7 @@ public final class AiMatchStatsTracker {
 
     /** 放棄救援的原因。 */
     enum GiveUp {
-        NO_SMOKE("無煙且暴露"), CLOSE_THREAT("近距威脅優先"), VICTIM_DEAD("倒地者已死亡");
+        NO_SMOKE("無煙且暴露"), FORBIDDEN("救援禁區鎖定中"), CLOSE_THREAT("近距威脅優先"), VICTIM_DEAD("倒地者已死亡");
         final String label;
         GiveUp(String label) { this.label = label; }
     }

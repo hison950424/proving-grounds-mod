@@ -44,8 +44,45 @@ final class AiMicro {
     /** 監控器文字。 */
     String label() { return brain.now - noteTick <= 10 ? note : "無"; }
 
+    /** 戰鬥中跟隊友疊在一起時往側邊推開（掩體躲藏／探頭、扶人時不推）。 */
+    private void spacing() {
+        long now = brain.now;
+        double min = AiConfig.spacingDistance();
+        if (min <= 0 || brain.arbitrator.actedAt != now || brain.combat.throwing() || self.isUsingItem() || brain.nav.stairFooting()
+            || brain.nav.forceYaw != null || (brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding())
+            || brain.arbitrator.retreating() // 撤退中不推，免得被擠離路線
+            || com.provinggrounds.modes.BattleRoyaleMode.get().reviveTargetOf(self.getUUID()) != null
+            || narrowPassage()) return;
+        for (AiPlayer m : TeamBlackboard.mates(self)) {
+            if (m == self || m.distanceToSqr(self) >= min * min || com.provinggrounds.modes.BattleRoyaleMode.get().isDowned(m.getUUID())) continue;
+            Vec3 away = self.position().subtract(m.position()).multiply(1, 0, 1);
+            away = away.lengthSqr() < 0.01 ? new Vec3(self.getId() % 2 == 0 ? 1 : -1, 0, 0) : away.normalize();
+            Vec3 want = brain.move.lengthSqr() > 0.01 ? brain.move.normalize().add(away.scale(0.5)) : away.scale(0.6);
+            steer(want);
+            return;
+        }
+    }
+
+    /** 窄通道：前進方向的左右兩側 1.5 格內都有實心牆（側推只會把人推到牆上）。 */
+    private boolean narrowPassage() {
+        Vec3 ahead = brain.move.lengthSqr() > 0.01 ? brain.move.normalize()
+            : Vec3.directionFromRotation(0, self.getYRot());
+        Vec3 side = new Vec3(-ahead.z, 0, ahead.x).normalize();
+        return wallWithin(side) && wallWithin(side.scale(-1));
+    }
+
+    private boolean wallWithin(Vec3 dir) {
+        var level = self.serverLevel();
+        for (double d = 0.5; d <= 1.5; d += 0.5) {
+            var p = net.minecraft.core.BlockPos.containing(self.getX() + dir.x * d, self.getY() + 1.2, self.getZ() + dir.z * d);
+            if (level.getBlockState(p).isCollisionShapeFullBlock(level, p)) return true;
+        }
+        return false;
+    }
+
     void apply(@Nullable AiSenses.Contact target) {
         if (brain.precisionStep) return; // 正在踩進掩體：不改移動方向
+        spacing();
         if (!AiConfig.microEnabled()) return;
         long now = brain.now;
         boolean retreating = brain.arbitrator.retreating() && brain.support.isHealing();

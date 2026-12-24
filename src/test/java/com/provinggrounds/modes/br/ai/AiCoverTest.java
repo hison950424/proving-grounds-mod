@@ -135,4 +135,20 @@ class AiCoverTest {
         assertFalse(rays.available(100));
         assertTrue(rays.available(101));
     }
+
+    @Test
+    void oneBlockWallHidesDownedBodyButNotCrouching() {
+        World w = new World().put(0, 0, 1, Blocks.STONE);
+        assertTrue(AiCover.hidesDowned(w, FEET, EYE, 2.0), "倒地爬行一格高就夠");
+        assertFalse(AiCover.has(w, FEET, EYE, 2.0, CoverTier.TIER_1_CROUCH), "蹲著會露頭");
+        assertFalse(AiCover.hidesDowned(new World().put(0, 0, 1, Blocks.OAK_FENCE), FEET, EYE, 2.0), "柵欄不算");
+    }
+
+    @Test
+    void downedBodyNeedsEveryThreatBlocked() {
+        World w = new World().put(0, 0, 1, Blocks.STONE).put(0, 1, 1, Blocks.STONE);
+        assertTrue(AiCover.shieldedDowned(w, self, FEET, List.of(EYE)));
+        assertFalse(AiCover.shieldedDowned(w, self, FEET, List.of(EYE, new Vec3(15.5, 1.6, 0.5))), "側面還有人看得到");
+        assertTrue(AiCover.shieldedDowned(w, self, FEET, List.of()), "沒有已知威脅");
+    }
 }

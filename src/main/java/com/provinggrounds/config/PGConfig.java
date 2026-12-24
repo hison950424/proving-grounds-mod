@@ -51,6 +51,12 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiHealTimeout, brAiCqcCooldown, brAiCqcMemory;
+    // 救援、小隊敵情與小隊戰術
+    public final ForgeConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
+        brAiForbiddenRadius, brAiForbiddenRelease, brAiSmokeRadiusRatio, brAiSmokeCenterRatio, brAiLightThrowRange, brAiCoverDownedHeight,
+        brAiIntelDecay, brAiIntelMinConfidence, brAiCoverConfidence, brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
+    public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds, brAiSmokeMinTicks, brAiSmokeExpandTicks,
+        brAiIntelMemory, brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
     public final ForgeConfigSpec.DoubleValue brAiCoverCrouchHeight, brAiFanOffset, brAiCoverInset, brAiCoverArrive,
         brAiHealSafeDistance, brAiHealBreach, brAiCqcRange, brAiCqcFlankAngle, brAiCqcSwitchMargin;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
@@ -488,7 +494,7 @@ public class PGConfig {
             .define("enableMicroOverlays", true);
         brAiEnableCqc = builder.comment("AI 貼臉應變開關：5 格內出現敵人或腳步聲就中斷搜刮、打藥與祭壇；近距離突然冒出敵人就解除戰鬥狀態鎖定並反打")
             .define("enableCqcLockBreak", true);
-        brAiEnableSafeRevive = builder.comment("AI 扶人前的清點開關：附近沒敵人、攻擊方向被牆或煙擋住、2.5 秒沒中彈才扶。關掉就直接去扶")
+        brAiEnableSafeRevive = builder.comment("AI 安全救援開關：已知敵人看不到倒地處、旁邊有掩體或煙遮住、2.5 秒沒中彈才扶，救援者倒下的地方列為禁區。關掉就不檢查遮蔽與禁區")
             .define("enableSafeRevive", true);
         brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
         brAiStateLock = builder.comment("AI 戰鬥主狀態切換後至少鎖定幾 tick（實際在這個值 ±5 之間）")
@@ -520,6 +526,48 @@ public class PGConfig {
             .defineInRange("heal_safe_distance", 18.0, 4.0, 64.0);
         brAiHealBreach = builder.comment("打藥讀條中這麼近出現看得到的敵人就中斷反打（0 = 關閉）")
             .defineInRange("heal_breach_cancel_range", 6.5, 0.0, 16.0);
+        brAiAdvantageHealth = builder.comment("優勢窗口：全隊平均血量與個人血量至少這個比例才壓上")
+            .defineInRange("advantage_min_health_ratio", 0.55, 0.2, 1.0);
+        brAiAdvantageRange = builder.comment("優勢窗口：多近聽到敵人倒地、打藥、換彈算破綻").defineInRange("advantage_hear_range", 25.0, 5.0, 64.0);
+        brAiAdvantageTicks = builder.comment("優勢窗口持續幾 tick").defineInRange("advantage_ticks", 100, 20, 600);
+        brAiRoleTicks = builder.comment("小隊角色分配鎖定幾 tick").defineInRange("role_lock_ticks", 100, 20, 600);
+        brAiSpacing = builder.comment("戰鬥中隊友間距小於幾格就側向推開（0 = 關閉）").defineInRange("squad_spacing_distance", 3.5, 0.0, 8.0);
+        brAiPathExposed = builder.comment("救援路徑連續暴露超過幾格就先遮蔽").defineInRange("revive_path_exposed_limit", 4.0, 1.0, 32.0);
+        brAiAbortSmoke = builder.comment("讀條中：煙剩不到幾 tick 視為快散（剩餘讀條比這短就撐完）")
+            .defineInRange("revive_abort_smoke_ticks", 30, 0, 200);
+        brAiEmergencyBleed = builder.comment("倒地者剩幾 tick 流血死亡時放寬救援條件").defineInRange("revive_emergency_bleed_ticks", 100, 0, 600);
+        brAiReviveThreatRange = builder.comment("AI 救援安全檢查：倒地點多遠內的已知敵人與懷疑區域算威脅")
+            .defineInRange("revive_threat_range", 45.0, 10.0, 128.0);
+        brAiReviveCoverRadius = builder.comment("AI 救援安全檢查：倒地點幾格內要有掩體或煙擋住威脅方向")
+            .defineInRange("revive_cover_radius", 3.5, 1.0, 12.0);
+        brAiReviveCloseThreat = builder.comment("這麼近有直接看得到的敵人時，一律先打再救")
+            .defineInRange("revive_close_threat_range", 18.0, 4.0, 64.0);
+        brAiReviveSmokeOffset = builder.comment("掩護煙丟在倒地隊友往威脅方向幾格")
+            .defineInRange("revive_smoke_offset_v2", 1.5, 0.0, 8.0);
+        brAiSmokeCenterRatio = builder.comment("救援用煙要真的罩住人：煙中心與倒地者的水平距離不超過半徑 × 這個比例")
+            .defineInRange("revive_smoke_center_ratio", 0.75, 0.2, 1.0);
+        brAiLightThrowRange = builder.comment("AI 丟煙：這個距離內用輕拋（初速低、不亂彈）")
+            .defineInRange("smoke_light_throw_range", 12.0, 2.0, 32.0);
+        brAiCoverDownedHeight = builder.comment("掩體判定：倒地爬行要遮住的高度（格）")
+            .defineInRange("cover_downed_protect_height", 0.6, 0.2, 1.2);
+        brAiIntelMemory = builder.comment("小隊敵情最多記幾 tick（360 = 18 秒）").defineInRange("intel_memory_ticks", 360, 300, 400);
+        brAiIntelDecay = builder.comment("敵情信心值每秒下降多少").defineInRange("intel_decay_per_second", 0.055, 0.01, 0.2);
+        brAiIntelMinConfidence = builder.comment("信心值至少多少的敵情才拿來判斷威脅與救援安全")
+            .defineInRange("intel_min_confidence", 0.25, 0.1, 1.0);
+        brAiReviveOverwatch = builder.comment("大編制隊伍（超過 group_size 人）最多幾人留在旁邊架槍掩護救援")
+            .defineInRange("revive_overwatch_count", 2, 0, 10);
+        brAiForbiddenRadius = builder.comment("防下水餃：救援者在趕路或讀條時倒下，周圍幾格列為救援禁區")
+            .defineInRange("revive_forbidden_radius", 12.0, 2.0, 32.0);
+        brAiForbiddenSeconds = builder.comment("救援禁區持續幾秒").defineInRange("revive_forbidden_seconds", 15, 1, 120);
+        brAiForbiddenRelease = builder.comment("禁區周圍這麼近已經沒有已知威脅就提前解除")
+            .defineInRange("revive_forbidden_release_range", 40.0, 5.0, 128.0);
+        brAiCoverConfidence = builder.comment("掩體與打藥安全檢查：敵情表信心值高於這個值的威脅才算")
+            .defineInRange("cover_threat_min_confidence", 0.5, 0.0, 1.0);
+        brAiSmokeRadiusRatio = builder.comment("救援判定用的煙霧半徑 = 實際半徑 × 這個比例（邊緣太薄不算）")
+            .defineInRange("revive_smoke_radius_ratio", 0.85, 0.3, 1.0);
+        brAiSmokeMinTicks = builder.comment("煙還要能維持幾 tick 以上才算遮得住（100 = 5 秒，夠拉完人）")
+            .defineInRange("revive_smoke_min_remaining_ticks", 100, 0, 600);
+        brAiSmokeExpandTicks = builder.comment("煙引爆後幾 tick 才算展開完成").defineInRange("revive_smoke_expand_ticks", 10, 0, 100);
         brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
             .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
         brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")

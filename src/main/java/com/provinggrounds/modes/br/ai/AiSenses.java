@@ -374,6 +374,53 @@ final class AiSenses {
         return true;
     }
 
+    // ── 救援用的嚴格視線判定 ─────────────────────────────────────────────────
+
+    /** from 到 to 的視線是否「安全地」斷掉：被方塊擋住，或穿過已展開、剩餘時間足夠的煙。剛丟出、快散掉的煙不算。 */
+    boolean safelyBlocked(Vec3 from, Vec3 to) { return stillBlocked(from, to, AiConfig.reviveSmokeMinTicks()); }
+
+    /** 同上，但煙只要還能維持 left tick 就算（讀條中監看用）。 */
+    boolean stillBlocked(Vec3 from, Vec3 to, int left) {
+        return self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
+            .getType() != HitResult.Type.MISS || smokeScreens(from, to, left);
+    }
+
+    /** from 到 to 的視線穿過可靠的煙，跟有沒有方塊無關。 */
+    boolean smokeScreens(Vec3 from, Vec3 to) { return smokeScreens(from, to, AiConfig.reviveSmokeMinTicks()); }
+
+    private boolean smokeScreens(Vec3 from, Vec3 to, int left) {
+        ServerLevel level = self.serverLevel();
+        double ratio = AiConfig.reviveSmokeRadiusRatio();
+        if (SpecialWorld.smokeOccludes(level, from, to, ratio, AiConfig.reviveSmokeExpandTicks(), left)) return true;
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
+        for (Entity smoke : reliableSmokes(new AABB(from, to), left)) {
+            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return true;
+        }
+        return false;
+    }
+
+    /** 這個點是不是真的被可靠的煙罩住（水平距離在煙半徑的一定比例內），不是只擦到邊緣。 */
+    boolean smokeCovers(Vec3 pos) {
+        ServerLevel level = self.serverLevel();
+        double ratio = AiConfig.reviveSmokeCenterRatio();
+        int left = AiConfig.reviveSmokeMinTicks();
+        if (SpecialWorld.smokeCovers(level, pos, ratio, AiConfig.reviveSmokeExpandTicks(), left)) return true;
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
+        for (Entity smoke : reliableSmokes(new AABB(pos, pos), left)) {
+            double dx = smoke.getX() - pos.x, dz = smoke.getZ() - pos.z;
+            if (Math.abs(smoke.getY() - pos.y) <= 4 && dx * dx + dz * dz <= radius * radius) return true;
+        }
+        return false;
+    }
+
+    /** 附近已經展開、還能維持 left tick 以上的煙幕彈。 */
+    private java.util.List<Entity> reliableSmokes(AABB box, int left) {
+        int open = com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + AiConfig.reviveSmokeExpandTicks();
+        return self.serverLevel().getEntities(self, box.inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1),
+            x -> x.tickCount >= open && com.provinggrounds.compat.SmokeTweaks.isSmoke(x)
+                && com.provinggrounds.compat.SmokeTweaks.remainingTicks(x) >= left);
+    }
+
     private static double segmentDistanceSqr(Vec3 a, Vec3 b, Vec3 p) {
         Vec3 ab = b.subtract(a);
         double len = ab.lengthSqr();

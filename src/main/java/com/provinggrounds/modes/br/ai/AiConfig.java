@@ -22,6 +22,36 @@ final class AiConfig {
     static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
     static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
     static boolean safeReviveEnabled() { return get(PGConfig.SERVER.brAiEnableSafeRevive, true); }
+
+    // 小隊戰術與共享敵情
+    static double advantageHealth() { return get(PGConfig.SERVER.brAiAdvantageHealth, 0.55); }
+    static double advantageHearRange() { return get(PGConfig.SERVER.brAiAdvantageRange, 25.0); }
+    static int advantageTicks() { return get(PGConfig.SERVER.brAiAdvantageTicks, 100); }
+    static int roleTicks() { return get(PGConfig.SERVER.brAiRoleTicks, 100); }
+    static double spacingDistance() { return get(PGConfig.SERVER.brAiSpacing, 3.5); }
+    static int intelMemoryTicks() { return get(PGConfig.SERVER.brAiIntelMemory, 360); }
+    static double intelDecay() { return get(PGConfig.SERVER.brAiIntelDecay, 0.055); }
+    static double intelMinConfidence() { return get(PGConfig.SERVER.brAiIntelMinConfidence, 0.25); }
+    static double coverThreatConfidence() { return get(PGConfig.SERVER.brAiCoverConfidence, 0.5); }
+
+    // 救援
+    static double reviveThreatRange() { return get(PGConfig.SERVER.brAiReviveThreatRange, 45.0); }
+    static double reviveCoverRadius() { return get(PGConfig.SERVER.brAiReviveCoverRadius, 3.5); }
+    static double reviveCloseThreat() { return get(PGConfig.SERVER.brAiReviveCloseThreat, 18.0); }
+    static double reviveSmokeOffset() { return get(PGConfig.SERVER.brAiReviveSmokeOffset, 1.5); }
+    static double reviveSmokeCenterRatio() { return get(PGConfig.SERVER.brAiSmokeCenterRatio, 0.75); }
+    static double reviveSmokeRadiusRatio() { return get(PGConfig.SERVER.brAiSmokeRadiusRatio, 0.85); }
+    static int reviveSmokeMinTicks() { return get(PGConfig.SERVER.brAiSmokeMinTicks, 100); }
+    static int reviveSmokeExpandTicks() { return get(PGConfig.SERVER.brAiSmokeExpandTicks, 10); }
+    static double pathExposedLimit() { return get(PGConfig.SERVER.brAiPathExposed, 4.0); }
+    static int abortSmokeTicks() { return get(PGConfig.SERVER.brAiAbortSmoke, 30); }
+    static int emergencyBleedTicks() { return get(PGConfig.SERVER.brAiEmergencyBleed, 100); }
+    static double lightThrowRange() { return get(PGConfig.SERVER.brAiLightThrowRange, 12.0); }
+    static double coverDownedHeight() { return get(PGConfig.SERVER.brAiCoverDownedHeight, 0.6); }
+    static int reviveOverwatch() { return get(PGConfig.SERVER.brAiReviveOverwatch, 2); }
+    static double forbiddenRadius() { return get(PGConfig.SERVER.brAiForbiddenRadius, 12.0); }
+    static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }
+    static double forbiddenReleaseRange() { return get(PGConfig.SERVER.brAiForbiddenRelease, 40.0); }
     static boolean autoExportStats() { return get(PGConfig.SERVER.brAiAutoExportStats, true); }
 
     /** 分析儀切換開關：寫回伺服器設定檔。 */
