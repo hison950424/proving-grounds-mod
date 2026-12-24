@@ -71,6 +71,8 @@ final class AiSupport {
     private Vec3 coverThreat = Vec3.ZERO;
     /** 最後一次打藥結束（尋點超時從這之後重新算）。 */
     long healEndedAt = -1000;
+    /** 本次補給是否先用護甲電池、是否在安全狀態（安全時缺 1 點就補）。 */
+    private boolean preferBattery, healSafe;
     /** 最後一次判定「空地沒有掩體也沒有煙、不能站樁補血」的時間（仲裁器看這個決定改邊退邊打）。 */
     long openFieldAt = -1000;
     static final int OPEN_FIELD_COOLDOWN = 40;
@@ -99,9 +101,14 @@ final class AiSupport {
         float hp = self.getHealth() / self.getMaxHealth();
         double missingShield = com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self);
         boolean visible = threat != null && threat.visible;
-        boolean wantHeal = hp < (visible ? LOW_HEALTH : 0.75f) && AiItems.countMedical(self) > 0;
-        // 血量夠但護盾缺很多：用護甲電池（跟打藥走同一套找掩護流程）
-        boolean wantBattery = !wantHeal && missingShield >= (visible ? 35.0 : 20.0) && AiItems.countBatteries(self) > 0;
+        // 安全狀態（看不到敵人、近 5 秒沒被敵人打到）：護盾與血量都補滿；交戰中維持原本門檻
+        boolean safe = !visible && (brain.lastEnemyHit < 0 || brain.now - brain.lastEnemyHit > 100);
+        boolean wantHeal = AiItems.countMedical(self) > 0
+            && (safe ? self.getMaxHealth() - self.getHealth() >= 1 : hp < (visible ? LOW_HEALTH : 0.75f));
+        boolean wantBattery = AiItems.countBatteries(self) > 0
+            && missingShield >= (safe ? 1.0 : visible ? 35.0 : 20.0);
+        preferBattery = wantBattery; // 電池優先於回血
+        healSafe = safe;
         if (!wantHeal && !wantBattery) return false;
         if (brain.now - openFieldAt < OPEN_FIELD_COOLDOWN) return false; // 剛判定過空地沒辦法補：先邊退邊打
         Vec3 spot = null;
@@ -567,9 +574,15 @@ final class AiSupport {
                 || AiItems.isBattery(self.getInventory().getItem(forcedMedicine)))) return forcedMedicine;
         float missing = self.getMaxHealth() - self.getHealth();
         Inventory inv = self.getInventory();
+        // 優先級：護甲電池 > 回血
+        if (preferBattery) {
+            for (int i = 0; i < 36; i++) {
+                if (AiItems.usable(self, i) && AiItems.isBattery(inv.getItem(i))) return i;
+            }
+        }
         int best = -1;
         double bestScore = Double.MAX_VALUE;
-        if (missing >= 5) {
+        if (missing >= (healSafe ? 1 : 5)) {
             for (int i = 0; i < 36; i++) {
                 ItemStack s = inv.getItem(i);
                 if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
@@ -581,7 +594,7 @@ final class AiSupport {
             }
         }
         if (best >= 0) return best;
-        if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 15.0) {
+        if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= (healSafe ? 1.0 : 15.0)) {
             for (int i = 0; i < 36; i++) {
                 if (AiItems.usable(self, i) && AiItems.isBattery(inv.getItem(i))) return i;
             }
