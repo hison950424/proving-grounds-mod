@@ -56,6 +56,10 @@ public final class Footsteps {
     private static final Map<UUID, Integer> SERVER_AIR_TICKS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> SERVER_LAST_LAND_TICK = new ConcurrentHashMap<>();
     private static final Set<UUID> SERVER_WAS_DIVING = ConcurrentHashMap.newKeySet();
+    /** 伺服器：每位玩家上次出腳步聲時的水平步距（walkDist），用來擋掉沒在移動的假腳步。 */
+    private static final Map<UUID, Float> SERVER_LAST_STEP_WALK = new ConcurrentHashMap<>();
+    /** 兩次腳步聲之間水平步距至少要走這麼多（原版正常步伐約 0.6～1.0，趴爬／蹲走也遠大於此）。 */
+    private static final float MIN_WALK_BETWEEN_STEPS = 0.25f;
     private static int clientAirTicks;
     private static boolean clientWasDiving;
     private static long clientLastLandMs;
@@ -89,6 +93,7 @@ public final class Footsteps {
         SERVER_AIR_TICKS.remove(id);
         SERVER_LAST_LAND_TICK.remove(id);
         SERVER_WAS_DIVING.remove(id);
+        SERVER_LAST_STEP_WALK.remove(id);
     }
 
     /** 判定是否屬於高頻尖銳材質（草植、樹葉、砂礫／砂、鐵金屬、玻璃等），套用 0.78x 音量 × 0.92x 音高柔化。 */
@@ -142,6 +147,12 @@ public final class Footsteps {
         }
 
         if (!(p instanceof ServerPlayer sp)) return false;
+        // 站著不動卻出聲：原版步距 moveDist 含垂直位移，貼地抖動（樓梯、半磚邊緣、位置微調）也會累積出聲。
+        // 水平步距 walkDist 只算水平移動，自上次出聲起沒有真的往前走就不出聲。
+        Float lastWalk = SERVER_LAST_STEP_WALK.get(sp.getUUID());
+        float walkNow = sp.walkDist;
+        if (lastWalk != null && walkNow >= lastWalk && walkNow - lastWalk < MIN_WALK_BETWEEN_STEPS) return true;
+        SERVER_LAST_STEP_WALK.put(sp.getUUID(), walkNow);
         boolean wasSprint = SERVER_WAS_SPRINTING.contains(sp.getUUID());
         boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !wasSprint;
         if (pose == SpatialFootstepMath.PoseKind.SPRINT) SERVER_WAS_SPRINTING.add(sp.getUUID());

@@ -26,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 目的: 背包系統（計畫書 B3）。
  *   - 每個玩家有一格「背包欄」（InventoryMenuMixin 加在物品欄畫面、副手格的正上方），只接受 BackpackItem。
  *     背包也可以放在物品欄裡帶著（例如拿去給隊友），只有裝在背包欄的才會解鎖格子。
- *   - 主背包 27 格（3 列 × 9 欄，Inventory 9～35）依背包等級一列一列解鎖：一級開最下列、二級加中間列、
- *     三級加最上列，每級解鎖整列 9 欄（也就是 9／18／27 格）。沒有背包時全鎖。
+ *   - 主背包 27 格（3 列 × 9 欄，Inventory 9～35）：沒有背包時只開最右一直行 3 格；依背包等級一列一列解鎖：
+ *     一級開最下列、二級加中間列、三級加最上列，每級解鎖整列 9 欄（總開放 11／19／27 格）。
  *   - 鎖定只在 BR 進行中的參賽者身上生效（跟快捷欄規則一樣），大廳與創造模式不受影響。
  *   - 鎖定格不能放、不能拿（SlotMixin 改 Slot.mayPlace／mayPickup，伺服器與客戶端都檢查）；
  *     容量變小時，鎖定格裡的物品由 HotbarRules.normalize 搬到開放的格子，放不下掉在腳邊。
@@ -112,9 +112,13 @@ public final class Backpack {
         return 9;
     }
 
-    /** 等級對應的開放格數（等級 × 每列欄數）。 */
+    /** 沒裝背包也開放的欄（主背包最右一直行，3 格）。 */
+    public static final int BASE_COLUMN = 8;
+
+    /** 等級對應的開放總格數：每級整列 9 格，加上沒被整列涵蓋的最右一直行（0 級 3、1 級 11、2 級 19、3 級 27）。 */
     public static int slotsFor(int level) {
-        return Math.max(0, Math.min(3, level)) * columns();
+        int lv = Math.max(0, Math.min(3, level));
+        return lv * columns() + (3 - lv);
     }
 
     private static boolean rulesActive(Player p) {
@@ -127,7 +131,8 @@ public final class Backpack {
         if (slot < 9 || slot > 35 || !rulesActive(p)) return false;
         int row = (slot - 9) / 9, col = (slot - 9) % 9; // row 0 = 最上列
         int fromBottom = 2 - row;                        // 0 = 最下列
-        return fromBottom >= level(p) || col >= columns();
+        if (col == BASE_COLUMN) return false;            // 最右一直行：初始就開放
+        return fromBottom >= level(p);
     }
 
     // ── 裝上、清除 ───────────────────────────────────────────────────────────
