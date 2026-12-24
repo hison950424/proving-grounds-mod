@@ -39,15 +39,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: EvoShieldSystem.java
- * 目的: APEX 式四部位進化護甲系統（Evo Shield）。
- *   - 四階護甲容量（頭 20% / 胸 40% / 腿 28% / 靴 12%）：
- *       T1 皮革（白）：50（頭 10、胸 20、腿 14、靴 6），累計傷害 150 升 T2
- *       T2 鐵（藍）：  75（頭 15、胸 30、腿 21、靴 9），累計傷害 450（+300）升 T3
- *       T3 鑽石（紫）：100（頭 20、胸 40、腿 28、靴 12），累計傷害 950（+500）升 T4
- *       T4 獄髓（紅）：125（頭 25、胸 50、腿 35、靴 15）
- *   - 單體直接攻擊只扣命中部位護盾，打穿與 0 護盾直擊皆 1:1 進本體 HP。
- *   - 爆炸與毒圈（OUTSIDE_BORDER）依 20% / 40% / 28% / 12% 同時扣除各部位，已碎部位直接進 HP。
- *   - 脫戰滿 8 秒（160 tick）且在安全區內，依 頭 -> 胸 -> 腿 -> 靴 順序每秒被動恢復 3.0 護盾。
+ * 目的: APEX 式全身進化護甲系統（Evo Shield）。
+ *   - 全身制：整套只有一池護盾，存在胸甲的 NBT 上（其他部位只是外觀）。
+ *       T1 皮革（白）15，累計傷害 150 升 T2；T2 鐵（藍）30，450 升 T3；T3 鑽石（紫）45，950 升 T4；T4 獄髓（紅）60
+ *   - 任何傷害（子彈、近戰、爆炸、毒圈）都先扣這一池，打穿與 0 護盾直擊皆 1:1 進本體 HP。
+ *   - 脫戰滿 8 秒（160 tick）且在安全區內，每秒被動恢復 3.0 護盾。
  *   - 只管玩家（含 AI 敵人）；倒地中不擋傷害。護甲修復包讓該件護盾上限 +25%、強化版讓該件多擋 1.5% 子彈傷害。
  *   - 僅大逃殺啟用傷害累積進化；非 BR 模式沿用既有固定階護甲與護盾池，不進化。
  */
@@ -65,7 +61,7 @@ public final class EvoShieldSystem {
         EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
     /** 部位護盾分攤比例（總和 1.00）：頭 20% / 胸 40% / 腿 28% / 靴 12%。 */
-    public static final double[] SLOT_SHARE = { 0.20, 0.40, 0.28, 0.12 };
+    public static final double[] SLOT_SHARE = { 0.0, 1.0, 0.0, 0.0 };
 
     /** 進化門檻（累計有效對敵傷害）。 */
     public static final double EVO_T2_THRESHOLD = 150.0;
@@ -74,10 +70,10 @@ public final class EvoShieldSystem {
 
     public enum Tier {
         NONE(0, 0, 0, 0, 0, 0xFF666E7A),
-        T1(1, 10, 20, 14, 6, 0xFFF2F5F8),   // 白（皮革）
-        T2(2, 15, 30, 21, 9, 0xFF3FA9F5),   // 藍（鐵）
-        T3(3, 20, 40, 28, 12, 0xFFB066FF),  // 紫（鑽石）
-        T4(4, 25, 50, 35, 15, 0xFFE84848);  // 紅（獄髓）
+        T1(1, 0, 15, 0, 0, 0xFFF2F5F8),   // 白（皮革）
+        T2(2, 0, 30, 0, 0, 0xFF2A5CD6),   // 藍（鐵）
+        T3(3, 0, 45, 0, 0, 0xFF7B2FC9),  // 紫（鑽石）
+        T4(4, 0, 60, 0, 0, 0xFFB01E1E);  // 紅（獄髓）
 
         public final int level;
         public final double head, chest, legs, feet;
@@ -424,8 +420,7 @@ public final class EvoShieldSystem {
             brokeMask = res.brokeMask();
             hitMask = res.hitMask();
         } else {
-            int idx = isFall ? 3 : slotIndex(hitSlot); // [AY-08] 摔落傷害優先全額扣除靴子 (Slot 3 = FEET) 護盾
-            if (idx < 0) idx = 1; // 無法判定位址時（如純近戰沒射線）預設打擊胸甲
+            int idx = 1; // 全身制：整套護盾存在胸甲上，不分命中部位
             hitMask = (1 << idx);
             SingleHitResult res = resolveSingleHit(shields, idx, effectiveAmount);
             hpDamage = res.hpDamage();
@@ -692,7 +687,7 @@ public final class EvoShieldSystem {
         int mask = 0;
         for (int i = 0; i < 4; i++) {
             ItemStack st = e.getItemBySlot(SLOTS[i]);
-            if (maxShield(st) > 0 && getShield(st) <= 1e-6) mask |= (1 << i);
+            if (maxShield(st) > 0 && getShield(st) <= 1e-6) return 0b1111; // 全身制：護盾歸零，整套模型一起消失
         }
         return mask;
     }

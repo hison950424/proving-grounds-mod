@@ -43,7 +43,7 @@
 - 團隊場地重生點保護預覽：客戶端快取與尺寸 `client/ArenaCampPreview`、3D 框 `ui/ArenaWorldRenderer`、設定頁 `ui/AdminPanelScreen`、同步 `AdminPanelPacket.campSync`、指令 `/pg arena map preview`。
 - 大逃殺地圖生成：主題 `data/BRMapPresets`、佈局 `BRMapLayout`（改規則要升 `LAYOUT_VERSION`）、施工 `BRMapGenerator`、佈局紀錄 `BRLayoutStore`、小建築與微據點 `admin/build/WildStructures`（新樣式 `WildSmallBuildings`／`WildMicroSites`、地區建材 `WildPalette`、小掩體 24 種 `WildCovers`（列舉順序會存檔，只能往後加）；新增後 `WildStructuresWalkTest` 會自動檢查走不走得到）、樓梯用 `BuildingCanvas.staircaseZ／staircaseX／cornerStairs`（起點前留 2 格、上下層不可相貼，`StairFlightTest` 會檢查）、物資密度補足 `Plan.extraLootRatio`→`BuildingCanvas.addExtraLoot`；重製只認主題名稱，不可用半徑配對。；祭壇分區平均放 `BRMapLayout.placeAltars`、只搬祭壇 `relocateAltars`（`LAYER_ALTAR`，不可與其他層混用）、清假紀錄 `AltarLedger.pruneMissing`
 - 大廳 `core/LobbyManager`；TACZ 只能在 `compat/` 以反射存取。
-- 進化護甲 `core/EvoShieldSystem`（四部位獨立護盾，存物品 NBT；玩家與 AI 的減傷只走這裡，不再用防彈百分比與耐久；大逃殺累計傷害升級）：扣盾在 `events/ArmorEvents`（LOW，不可調早），同步 `ArmorShieldSyncPacket`→`client/ClientArmorState`→`ui/ArmorPaperDollHud`；判斷護甲好壞用 `armorScore`、缺盾用 `totalMissingShield`，給新護甲用 `initializeArmor`。
+- 進化護甲 `core/EvoShieldSystem`（全身制一池護盾，存胸甲 NBT，皮革15、每級+15；HUD 在血量條上方 `ui/ArmorPaperDollHud`；玩家與 AI 的減傷只走這裡，不再用防彈百分比與耐久；大逃殺累計傷害升級）：扣盾在 `events/ArmorEvents`（LOW，不可調早），同步 `ArmorShieldSyncPacket`→`client/ClientArmorState`→`ui/ArmorPaperDollHud`；判斷護甲好壞用 `armorScore`、缺盾用 `totalMissingShield`，給新護甲用 `initializeArmor`。
 - 護甲電池 `item/ArmorBatteryItem`（數值 `BatteryCharges`；屬 HEALING 標籤但不是補血，AI 判斷用 `AiItems.isBattery`；單擊自動讀條 `ui/ClientBattery`）。
 - AI 戰術除錯分析儀 `item/AiTacticalAnalyzerItem`＋`modes/br/ai/AiMatchStatsTracker`（只收統計，不影響決策；開關在 `AiConfig`；戰報 `logs/provinggrounds/ai_stats/`）。
 

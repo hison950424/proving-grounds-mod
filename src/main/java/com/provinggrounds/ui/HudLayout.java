@@ -90,7 +90,7 @@ public final class HudLayout {
         INTERACT("互動提示", 2, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 40, h / 2 + 11, 80, 10)),
         TITLE("上方標題", 2, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 100, 58, 200, 22)),
         /** 進化護甲四部位護盾（左下）。 */
-        ARMOR("護甲護盾", 2, Pivot.BOTTOM_LEFT, (w, h) -> new Box(10, Math.max(130, h - 122), 86, 110)),
+        ARMOR("護甲護盾", 2, Pivot.BOTTOM_LEFT, (w, h) -> new Box(w / 2 - 91, h - 62, 81, 12)),
         SPECIAL("特殊道具格", 2, Pivot.BOTTOM_CENTER, (w, h) -> new Box(w / 2 + 99, h - 32, 22, 32)),
         /** 原版藥水效果圖示（右上角；計畫書 6 B4）。 */
         EFFECTS("藥水效果圖示", 2, Pivot.TOP_RIGHT, (w, h) -> new Box(w - 126, 0, 126, 52)),

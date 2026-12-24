@@ -61,7 +61,7 @@ public final class ClientArmorState {
         int idx = EvoShieldSystem.slotIndex(slot);
         if (idx < 0) return false;
         // 先看手頭裝備本身是否有 synced NBT，同時合併伺服器公開的 brokenMask（遠端觀察他人都看得到）
-        ItemStack stack = entity.getItemBySlot(slot);
+        ItemStack stack = entity.getItemBySlot(EquipmentSlot.CHEST); // 全身制：護盾在胸甲上，歸零整套一起隱藏
         if (stack.hasTag() && stack.getTag().contains(EvoShieldSystem.TAG_SHIELD)
                 && EvoShieldSystem.getShield(stack) <= 1e-6) {
             return true;

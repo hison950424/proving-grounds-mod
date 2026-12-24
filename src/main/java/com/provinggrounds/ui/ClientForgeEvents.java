@@ -291,7 +291,7 @@ public final class ClientForgeEvents {
                 default -> net.minecraft.ChatFormatting.WHITE;
             };
             event.getToolTip().add(net.minecraft.network.chat.Component.literal(
-                String.format("%s｜部位護盾 %.0f / %.0f", tierLabel, Math.ceil(cur), max)).withStyle(cf));
+                String.format("%s｜全身護盾 %.0f / %.0f", tierLabel, Math.ceil(cur), max)).withStyle(cf));
         }
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
         if (tag == null) return;

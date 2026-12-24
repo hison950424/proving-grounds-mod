@@ -84,7 +84,7 @@ public class ArmorBatteryItem extends Item {
         List<Double> out = new ArrayList<>(count);
         CompoundTag tag = stack.getTag();
         if (tag != null && tag.contains(TAG_CHARGES, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(TAG_CHARGES, Tag.TAG_ANY_NUMERIC);
+            ListTag list = tag.getList(TAG_CHARGES, Tag.TAG_DOUBLE);
             for (int i = 0; i < list.size() && out.size() < count; i++) {
                 double val = list.getDouble(i);
                 if (val > 1e-4) out.add(Math.min(MAX_CHARGE, val));
@@ -450,12 +450,12 @@ public class ArmorBatteryItem extends Item {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        return hasAnyPartial(stack);
+        return !stack.isEmpty(); // 滿電也顯示電量條
     }
 
     @Override
     public int getBarWidth(ItemStack stack) {
-        return (int) Math.max(1, Math.min(13, Math.round(13.0 * primaryCharge(stack) / MAX_CHARGE)));
+        return (int) Math.max(1, Math.min(13, Math.round(13.0 * totalCharge(stack) / (MAX_CHARGE * Math.max(1, stack.getCount())))));
     }
 
     @Override

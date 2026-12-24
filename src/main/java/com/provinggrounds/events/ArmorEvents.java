@@ -80,7 +80,7 @@ public class ArmorEvents {
         float amount = event.getAmount();
         ItemStack piece = target.getItemBySlot(slot);
         if (target instanceof net.minecraft.server.level.ServerPlayer) {
-            if (source.is(BULLETS)) amount *= (float) EvoShieldSystem.bulletMultiplier(piece); // 強化護甲修復包
+            if (source.is(BULLETS)) amount *= (float) EvoShieldSystem.bulletMultiplier(target.getItemBySlot(EquipmentSlot.CHEST)); // 強化護甲修復包
             event.setAmount(EvoShieldSystem.processHurt(target, source, amount, slot));
             return;
         }
