@@ -72,6 +72,42 @@ public class TombstoneMenu extends AbstractContainerMenu {
         for (Slot s : ChestExtraSlots.create(inv)) addSlot(s);
     }
 
+    /**
+     * 點墓碑的防具格：整套互換。自己身上四件換到墓碑（保留護盾缺口），墓碑四件穿到自己身上；
+     * 死後第一次有人換走時，換到的那套護盾補滿。
+     */
+    @Override
+    public void clicked(int slotId, int button, net.minecraft.world.inventory.ClickType type, Player player) {
+        if (slotId >= ARMOR && slotId < ARMOR + 4 && (type == net.minecraft.world.inventory.ClickType.PICKUP
+                || type == net.minecraft.world.inventory.ClickType.QUICK_MOVE)
+                && getCarried().isEmpty() && slots.get(slotId).hasItem()) {
+            if (player instanceof net.minecraft.server.level.ServerPlayer sp) swapArmorSet(sp);
+            return; // 客戶端等伺服器同步
+        }
+        super.clicked(slotId, button, type, player);
+    }
+
+    private void swapArmorSet(net.minecraft.server.level.ServerPlayer sp) {
+        boolean first = tomb instanceof TombstoneBlockEntity.Items it && !it.armorTaken;
+        for (int i = 0; i < 4; i++) {
+            int invIdx = 3 - i; // Inventory.armor：0 腳、1 腿、2 胸、3 頭
+            ItemStack mine = sp.getInventory().armor.get(invIdx);
+            ItemStack theirs = tomb.getItem(ARMOR + i);
+            if (first && !theirs.isEmpty()) {
+                theirs = theirs.copy();
+                com.provinggrounds.core.EvoShieldSystem.setShield(theirs, com.provinggrounds.core.EvoShieldSystem.maxShield(theirs));
+            }
+            sp.getInventory().armor.set(invIdx, theirs);
+            tomb.setItem(ARMOR + i, mine);
+        }
+        if (tomb instanceof TombstoneBlockEntity.Items it) it.armorTaken = true;
+        tomb.setChanged();
+        com.provinggrounds.core.EvoShieldSystem.syncPlayerArmorState(sp, true);
+        sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON,
+            net.minecraft.sounds.SoundSource.PLAYERS, 1f, 1f);
+        broadcastChanges();
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         Slot slot = slots.get(index);
