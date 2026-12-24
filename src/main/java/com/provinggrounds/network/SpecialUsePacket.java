@@ -8,17 +8,21 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: SpecialUsePacket.java
- * 目的: 客戶端 → 伺服器。玩家按下「使用特殊物品」鍵（預設 Q）。伺服器驗證後使用特殊物品欄裡的物品（SpecialUse）。
+ * 目的: 客戶端 → 伺服器。特殊道具的操作（伺服器在 SpecialUse.onAction 驗證）：
+ *   KEY     按了特殊道具鍵但不是拿起：擊退盾衝撞、傳送珠傳送，或問伺服器為什麼不能用；
+ *   HOLD    把特殊道具拿到手上；CANCEL 收起；CONFIRM 右鍵施放手上的特殊道具。
  */
-public record SpecialUsePacket() {
+public record SpecialUsePacket(byte action) {
 
-    public void encode(FriendlyByteBuf buf) {}
+    public static final byte KEY = 0, HOLD = 1, CANCEL = 2, CONFIRM = 3;
 
-    public static SpecialUsePacket decode(FriendlyByteBuf buf) { return new SpecialUsePacket(); }
+    public void encode(FriendlyByteBuf buf) { buf.writeByte(action); }
+
+    public static SpecialUsePacket decode(FriendlyByteBuf buf) { return new SpecialUsePacket(buf.readByte()); }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer p = ctx.get().getSender();
-        ctx.get().enqueueWork(() -> { if (p != null) { com.provinggrounds.modes.BattleRoyaleMode.get().interruptProgress(p); com.provinggrounds.special.SpecialUse.onKey(p); } });
+        ctx.get().enqueueWork(() -> { if (p != null) com.provinggrounds.special.SpecialUse.onAction(p, action); });
         ctx.get().setPacketHandled(true);
     }
 }

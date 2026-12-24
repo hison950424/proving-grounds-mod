@@ -59,6 +59,7 @@ public final class SpecialEvents {
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
         Totem.tick(p);
+        SpecialPreviewManager.tick(p);
         com.provinggrounds.core.Hitbox.record(p); // 精準命中的位置記錄（延遲補償用）
         KnockbackShield.tick(p);
         if (p.tickCount % 20 == 0) KnockbackShield.sanity(p);
@@ -146,6 +147,7 @@ public final class SpecialEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
+            SpecialPreviewManager.end(p, false);
             KnockbackShield.restore(p);
             com.provinggrounds.core.Footsteps.setQuiet(p.getUUID(), false);
             com.provinggrounds.core.Hitbox.forget(p.getUUID());

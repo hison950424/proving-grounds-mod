@@ -497,7 +497,7 @@ public class HudEditScreen extends Screen {
             case KILL_ICON -> new String[] { "╳", "擊殺" };
             case INTERACT -> new String[] { "F 開啟" };
             case TITLE -> new String[] { "上方標題（倒數、淘汰…）" };
-            case SPECIAL -> new String[] { "[Q]", "▢" };
+            case SPECIAL -> new String[] { "[Q] 拿起", "▢" };
             case EFFECTS -> new String[] { "▣ ▣ ▣", "藥水效果" };
             case CHEST_INV -> new String[] { "背包", "（防具、特殊格、快捷欄）", "打開箱子時的位置" };
             case CHEST_BOX -> new String[] { "箱子", "打開箱子時的位置" };

@@ -5,9 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.network.GlowSyncPacket;
-import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
-import com.provinggrounds.network.SpecialUsePacket;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
@@ -44,7 +42,7 @@ import java.util.Set;
 /**
  * 檔案: ClientSpecial.java
  * 目的: 特殊物品系統的客戶端（只在客戶端載入）：
- *   - 「使用特殊物品」鍵（預設 Q，可在按鍵設定修改）→ 送 SpecialUsePacket，伺服器驗證後使用。
+ *   - 「使用特殊物品」鍵（預設 Q，可在按鍵設定修改）→ 拿到手上／收起，右鍵才施放（SpecialPreviewClient）。
  *   - 動作鎖定的輸入層：倒地、隱形斗篷時，左右鍵在客戶端就先擋掉（手感乾淨；伺服器另外擋）。
  *   - 發光：GlowSyncPacket 的清單 → 畫發光外框（EntitySpecialMixin）與地圖紅點（MapRender）；
  *           殘影分身對使用者與隊友帶淡色輪廓。
@@ -93,6 +91,7 @@ public final class ClientSpecial {
         ClientPlan9Specials.clear();
         ClientPlan15.clear();
         ClientZones.clear();
+        SpecialPreviewClient.clear();
     }
 
     public static List<GlowSyncPacket.Entry> mapTargets() {
@@ -131,6 +130,7 @@ public final class ClientSpecial {
             case SpecialFxPacket.ZONE -> ClientZones.addZone(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.LINE_A -> ClientZones.lineStart(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.LINE_B -> ClientZones.lineEnd(fx.a(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
             case SpecialFxPacket.DASH -> ClientPlan15.startDash(fx.a());
             default -> {}
         }
@@ -158,7 +158,7 @@ public final class ClientSpecial {
         if (p == null) { if (gasShader) stopGasShader(mc); clear(); gasLevel = 0; return; }
         if (gasShader) stopGasShader(mc); // 舊版的模糊著色器：跟優化模組一起用會整個畫面變黑，不再使用
         while (USE_KEY.consumeClick()) {
-            if (mc.screen == null) PGNetwork.sendToServer(new SpecialUsePacket());
+            if (mc.screen == null) SpecialPreviewClient.handleUseKey(p);
         }
         if (p.tickCount % 10 == 0) rebuildGlowing();
         tickConcussion(p);

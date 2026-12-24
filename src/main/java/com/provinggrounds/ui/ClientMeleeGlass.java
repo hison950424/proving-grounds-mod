@@ -47,6 +47,7 @@ public final class ClientMeleeGlass {
 
     private static void trySend(Minecraft mc, boolean heavy) {
         if (mc.player == null || mc.level == null || com.provinggrounds.special.ActionLock.blocksActions(mc.player)) return;
+        if (com.provinggrounds.special.SpecialPreviewManager.isPreviewing(mc.player)) return; // 手上拿的是特殊道具
         ItemStack held = mc.player.getMainHandItem();
         boolean melee = held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held);
         if (!melee && (heavy || !held.isEmpty())) return; // 徒手只能用左鍵打

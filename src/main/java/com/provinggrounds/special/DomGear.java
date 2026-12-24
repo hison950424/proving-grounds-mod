@@ -243,7 +243,7 @@ public final class DomGear {
         if (s.isEmpty()) return;
         SpecialType t = SpecialItem.typeOf(s);
         SpecialSlot.set(p, s);
-        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用）").withStyle(ChatFormatting.GOLD), true);
+        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -327,7 +327,7 @@ public final class DomGear {
             int tier = tier(st.type);
             int cd = cooldownRounds(tier);
             String freq = cd <= 1 ? "每回合可用" : "使用後冷卻 " + cd + " 回合";
-            p.sendSystemMessage(Component.literal("[佔點] 你的特殊道具：" + st.type.zh + "（" + tierName(tier) + "，" + freq + "，按 Q 使用；"
+            p.sendSystemMessage(Component.literal("[佔點] 你的特殊道具：" + st.type.zh + "（" + tierName(tier) + "，" + freq + "，按 Q 拿起、右鍵施放；"
                 + "商店價格 +" + markupPercent(st.type) + "%）。").withStyle(ChatFormatting.AQUA));
         }
     }

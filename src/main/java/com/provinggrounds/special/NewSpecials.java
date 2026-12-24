@@ -208,7 +208,7 @@ public final class NewSpecials {
         Recall r = RECALLS.get(p.getUUID());
         if (r == null || r.until() < now) {
             RECALLS.put(p.getUUID(), new Recall(type, p.level().dimension(), p.position(), p.getHealth(), now + RECALL_TICKS));
-            msg(p, "已記錄回溯點：20 秒內再按一次使用鍵回到這裡", ChatFormatting.AQUA);
+            msg(p, "已記錄回溯點：20 秒內再拿起來按右鍵回到這裡", ChatFormatting.AQUA);
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.7f, 1.6f);
             return 0;
         }
@@ -248,7 +248,7 @@ public final class NewSpecials {
             }
             if (now % 20 == 0) {
                 long left = (r.until() - now) / 20;
-                msg(p, "回溯點：剩 " + left + " 秒（按使用鍵回去）", ChatFormatting.AQUA);
+                msg(p, "回溯點：剩 " + left + " 秒（拿起來按右鍵回去）", ChatFormatting.AQUA);
             }
         }
     }

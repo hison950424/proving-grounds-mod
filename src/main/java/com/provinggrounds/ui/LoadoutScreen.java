@@ -275,7 +275,7 @@ public final class LoadoutScreen extends Screen {
             y += 10;
         }
         y += 8;
-        y = drawWrapped(g, "佔點規則：整場固定使用這一種（按 Q 使用），使用後依強度冷卻（弱 1／中 2／強 3 回合）。", x, y, maxW, DIM);
+        y = drawWrapped(g, "佔點規則：整場固定使用這一種（按 Q 拿起、右鍵施放），使用後依強度冷卻（弱 1／中 2／強 3 回合）。", x, y, maxW, DIM);
         if (isForced()) {
             y += 8;
             String note = confirmedLocal ? "✔ 你已確認選擇，正在等待其他玩家…" : "點左下角「確認特殊道具」完成選擇";

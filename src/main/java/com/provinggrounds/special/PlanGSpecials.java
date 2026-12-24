@@ -140,12 +140,8 @@ public final class PlanGSpecials {
     private static final List<Opened> TUNNELS = new ArrayList<>();
 
     /** 沿準心 3D 視線（含水平斜角與上下斜角）穿厚度 12 格以下的牆：通道截面寬 2、高 2。回傳 false = 沒有牆或太厚。 */
-    private static boolean tunnel(ServerPlayer p) {
-        ServerLevel level = p.serverLevel();
-        Vec3 eye = p.getEyePosition();
-        Vec3 dir = p.getLookAngle().normalize();
-        boolean alongX = Math.abs(dir.x) >= Math.abs(dir.z);
-        int px = alongX ? 0 : 1, pz = alongX ? 1 : 0; // 截面水平方向（垂直於視線的主軸）
+    /** 沿視線找牆的起點與終點距離；-1 = 找不到（起點：3.5 格內沒有牆；終點：太厚）。客戶端預覽也用。 */
+    public static double[] tunnelSpan(net.minecraft.world.level.Level level, Vec3 eye, Vec3 dir) {
         double tStart = -1, tEnd = -1;
         for (double t = 0.3; t <= 17.0; t += 0.25) {
             BlockPos b = BlockPos.containing(eye.add(dir.scale(t)));
@@ -155,6 +151,17 @@ public final class PlanGSpecials {
                 else if (t > 3.5) break; // 牆要在 3.5 格內開始
             } else if (!wall) { tEnd = t; break; }
         }
+        return new double[] { tStart, tEnd };
+    }
+
+    private static boolean tunnel(ServerPlayer p) {
+        ServerLevel level = p.serverLevel();
+        Vec3 eye = p.getEyePosition();
+        Vec3 dir = p.getLookAngle().normalize();
+        boolean alongX = Math.abs(dir.x) >= Math.abs(dir.z);
+        int px = alongX ? 0 : 1, pz = alongX ? 1 : 0; // 截面水平方向（垂直於視線的主軸）
+        double[] span = tunnelSpan(level, eye, dir);
+        double tStart = span[0], tEnd = span[1];
         if (tStart < 0) { msg(p, "準心前方 3 格內沒有牆", ChatFormatting.RED); return false; }
         if (tEnd < 0 || tEnd - tStart > 12.0) { msg(p, "牆太厚了（要 12 格以下）", ChatFormatting.RED); return false; }
         Set<BlockPos> cells = new LinkedHashSet<>();
@@ -195,7 +202,7 @@ public final class PlanGSpecials {
             || b instanceof net.minecraft.world.level.block.LeverBlock || b instanceof RopeLadderBlock;
     }
 
-    private static boolean solid(ServerLevel level, BlockPos p) {
+    private static boolean solid(net.minecraft.world.level.Level level, BlockPos p) {
         return !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
     }
 

@@ -22,6 +22,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte ZONE = 9;
     /** 光束：LINE_A = 起點（a = 線編號、b = 持續 tick | 顏色 << 16），LINE_B = 終點（a = 線編號）。 */
     public static final byte LINE_A = 10, LINE_B = 11;
+    /** 某人把特殊道具拿到手上：a = 實體編號、b = SpecialPreviewSpec 的種類代碼（0 = 收起；收到自己的 0 = 伺服器要你收起）。 */
+    public static final byte PREVIEW_SYNC = 13;
     /** 自己正在 DASH：a = 剩餘 tick（0 = 提早結束）。 */
     public static final byte DASH = 14;
 

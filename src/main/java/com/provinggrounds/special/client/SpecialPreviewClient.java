@@ -1,0 +1,380 @@
+package com.provinggrounds.special.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.compat.ClientGunAim;
+import com.provinggrounds.core.DiveLock;
+import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.network.SpecialUsePacket;
+import com.provinggrounds.special.*;
+import com.provinggrounds.ui.CuboidRenderUtil;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 檔案: SpecialPreviewClient.java
+ * 目的: 特殊道具「按 Q 拿到手上 → 右鍵施放」的客戶端（取自 0cbf2ed 的 AX-03／AY-09）：
+ *   1. Q 拿起、再按 Q 收起；滾輪、數字鍵、換格、打開任何畫面也會收起。快捷欄選的格子始終不變。
+ *   2. 右鍵：一般道具點一下施放；投擲類按住預備、放開丟出。施放後等伺服器回覆才收起，沒用成就繼續拿著。
+ *   3. 拿著時左鍵、丟棄鍵、原本武器的動作都不作用；第一、第三人稱手上顯示那件道具。
+ *   4. 有範圍的道具在目標處畫框：綠色 = 可以，紅色 = 伺服器會拒絕（例如 3 格內沒有牆）。只是提示，能不能用由伺服器決定。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
+public final class SpecialPreviewClient {
+
+    /** 送出施放後，這幾 tick 內不重複送（等伺服器回覆）。 */
+    private static final int CONFIRM_WAIT = 5;
+    /** 拿起時從畫面下方升上來的時間（毫秒）。 */
+    private static final float RAISE_MS = 150f;
+    /** 球類落點最多模擬幾 tick。 */
+    private static final int SIM_TICKS = 80;
+
+    private static volatile @Nullable SpecialType localType;
+    private static boolean pinPulled;
+    private static int heldSlot, confirmWait;
+    private static long heldSince;
+    /** 其他人手上的特殊道具（實體編號 → 種類）。 */
+    private static final Map<Integer, SpecialType> OTHERS = new ConcurrentHashMap<>();
+
+    static { SpecialPreviewManager.setClientProvider(p -> localType != null && p.isLocalPlayer()); }
+
+    private SpecialPreviewClient() {}
+
+    @Nullable
+    static SpecialType localType() { return localType; }
+
+    static boolean pinPulled() { return pinPulled; }
+
+    /** 這個人手上該畫的特殊道具；沒拿著回傳空物品。 */
+    public static ItemStack heldStack(Player p) {
+        SpecialType t = p.isLocalPlayer() ? localType : OTHERS.get(p.getId());
+        return t == null ? ItemStack.EMPTY : new ItemStack(SpecialRegistry.item(t));
+    }
+
+    static void clear() {
+        drop();
+        OTHERS.clear();
+    }
+
+    private static void drop() {
+        localType = null;
+        pinPulled = false;
+        confirmWait = 0;
+    }
+
+    /** 伺服器同步：別人拿起或收起；收到自己的 0 = 施放成功、不准拿或被迫收起。 */
+    static void applySync(int entityId, int code) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        SpecialType t = SpecialPreviewSpec.decodeSyncCode(code);
+        if (p != null && p.getId() == entityId) {
+            if (t == null) drop();
+        } else if (t == null) {
+            OTHERS.remove(entityId);
+        } else {
+            OTHERS.put(entityId, t);
+        }
+    }
+
+    // ── 拿起、收起、施放 ─────────────────────────────────────────────────────
+
+    private static boolean handsBusy(LocalPlayer p) { return DiveLock.locked(p) || ActionLock.blocksSpecial(p); }
+
+    /** 按下特殊道具鍵。 */
+    static void handleUseKey(LocalPlayer p) {
+        if (localType != null) { stow(); return; }
+        ItemStack stack = SpecialSlot.get(p);
+        SpecialType type = SpecialItem.typeOf(stack);
+        if (type == null || SpecialHotbar.pearlFlying || SpecialHotbar.holdingShield(p) || handsBusy(p) || SpecialHotbar.domCooldown(stack) > 0) {
+            send(SpecialUsePacket.KEY); // 衝撞、傳送，或由伺服器說明不能用的原因
+            return;
+        }
+        ClientGunAim.cancelForClimb(p); // 收鏡、取消換彈
+        p.stopUsingItem();
+        pinPulled = false;
+        confirmWait = 0;
+        heldSlot = p.getInventory().selected;
+        heldSince = System.currentTimeMillis();
+        localType = type;
+        send(SpecialUsePacket.HOLD);
+    }
+
+    private static void stow() {
+        if (localType == null) return;
+        drop();
+        if (Minecraft.getInstance().getConnection() != null) send(SpecialUsePacket.CANCEL);
+    }
+
+    private static void send(byte action) { PGNetwork.sendToServer(new SpecialUsePacket(action)); }
+
+    private static void pressUse(LocalPlayer p) {
+        if (confirmWait > 0 || pinPulled) return;
+        if (SpecialPreviewSpec.isThrowable(localType)) {
+            pinPulled = true;
+            p.playSound(SoundEvents.LEVER_CLICK, 0.55f, 1.45f);
+        } else {
+            confirm();
+        }
+    }
+
+    private static void confirm() {
+        pinPulled = false;
+        confirmWait = CONFIRM_WAIT;
+        send(SpecialUsePacket.CONFIRM);
+    }
+
+    // ── 輸入 ─────────────────────────────────────────────────────────────────
+
+    /** 拿著特殊道具而且沒開畫面。 */
+    private static boolean active(Minecraft mc) { return localType != null && mc.player != null && mc.screen == null; }
+
+    /** receiveCanceled：持槍時 ClientGunAim 也會取消右鍵（武器鎖住不能開鏡），不能因此收不到。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onMouseButton(InputEvent.MouseButton.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!active(mc)) return;
+        boolean use = mc.options.keyUse.matchesMouse(event.getButton());
+        if (event.getAction() == GLFW.GLFW_PRESS) {
+            if (use || mc.options.keyAttack.matchesMouse(event.getButton())) event.setCanceled(true);
+            if (use) pressUse(mc.player);
+        } else if (event.getAction() == GLFW.GLFW_RELEASE && use && pinPulled) {
+            confirm(); // 放開的事件不取消，讓按鍵狀態照常歸零
+        }
+    }
+
+    /** 使用鍵改綁到鍵盤時。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onKey(InputEvent.Key event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!active(mc) || !mc.options.keyUse.matches(event.getKey(), event.getScanCode())) return;
+        if (event.getAction() == GLFW.GLFW_PRESS) pressUse(mc.player);
+        else if (event.getAction() == GLFW.GLFW_RELEASE && pinPulled) confirm();
+    }
+
+    /** 原本就按著的左右鍵也不能動到手上原本的武器、補品（F 互動不走這個事件，照常可用）。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
+        if (localType == null || event.isPickBlock()) return;
+        event.setCanceled(true);
+        event.setSwingHand(false);
+    }
+
+    /** 滾輪：收起，換格照原版處理。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onScroll(InputEvent.MouseScrollingEvent event) {
+        if (active(Minecraft.getInstance())) stow();
+    }
+
+    @SubscribeEvent
+    public static void onScreenOpen(ScreenEvent.Opening event) {
+        if (event.getNewScreen() != null) stow();
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (localType == null || p == null) return;
+        if (event.phase == TickEvent.Phase.START) { // 在原版處理按鍵之前
+            for (var key : mc.options.keyHotbarSlots) if (key.isDown()) { stow(); return; } // 同一格的數字鍵也算切回武器
+            while (mc.options.keyUse.consumeClick()) { /* 吃掉 */ }
+            while (mc.options.keyAttack.consumeClick()) { /* 吃掉 */ }
+            while (mc.options.keyDrop.consumeClick()) { /* 吃掉：不要丟掉看不見的武器 */ }
+            return;
+        }
+        if (confirmWait > 0) confirmWait--;
+        if (!p.isAlive() || p.isSpectator() || p.getInventory().selected != heldSlot
+            || SpecialItem.typeOf(SpecialSlot.get(p)) != localType || handsBusy(p)) {
+            stow();
+        } else if (pinPulled && mc.screen == null && !physicallyDown(mc, mc.options.keyUse.getKey())) {
+            confirm(); // 沒收到放開的事件
+        }
+    }
+
+    /** 右鍵按下的事件被取消，KeyMapping 不知道它按著，所以直接問鍵盤滑鼠。 */
+    private static boolean physicallyDown(Minecraft mc, InputConstants.Key key) {
+        long win = mc.getWindow().getWindow();
+        if (key.getType() == InputConstants.Type.MOUSE) return GLFW.glfwGetMouseButton(win, key.getValue()) == GLFW.GLFW_PRESS;
+        return key.getType() == InputConstants.Type.KEYSYM && InputConstants.isKeyDown(win, key.getValue());
+    }
+
+    // ── 第一人稱手持 ─────────────────────────────────────────────────────────
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onRenderHand(RenderHandEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || localType == null) return;
+        event.setCanceled(true);
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        boolean right = p.getMainArm() == HumanoidArm.RIGHT;
+        float raise = 1f - Math.min(1f, (System.currentTimeMillis() - heldSince) / RAISE_MS);
+        float bob = Mth.sin((p.tickCount + event.getPartialTick()) * 0.14f) * 0.012f;
+        float pull = pinPulled ? 1f : 0f; // 投擲預備：往上往後收
+        PoseStack ps = event.getPoseStack();
+        ps.pushPose();
+        ps.translate((right ? 0.5f : -0.5f), -0.44f + bob + pull * 0.08f - raise * 0.6f, -0.68f + pull * 0.06f);
+        ps.scale(0.85f, 0.85f, 0.85f);
+        mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(p, heldStack(p),
+            right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND,
+            !right, ps, event.getMultiBufferSource(), event.getPackedLight());
+        ps.popPose();
+    }
+
+    // ── 施放範圍 ─────────────────────────────────────────────────────────────
+
+    /** at = 圖形底部中心（直線類是終點）；end = 牆或通道的另一端；null 代表用不到。 */
+    private record Aim(Vec3 at, @Nullable Vec3 end, boolean valid) {}
+
+    @SubscribeEvent
+    public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        SpecialType type = localType;
+        LocalPlayer p = Minecraft.getInstance().player;
+        SpecialPreviewSpec.Profile prof = SpecialPreviewSpec.profileOf(type);
+        if (p == null || prof == null) return;
+        float pt = event.getPartialTick();
+        Vec3 eye = p.getEyePosition(pt), look = p.getViewVector(pt);
+        Aim aim = aim(p, type, prof, eye, look, p.getPosition(pt));
+
+        Vec3 cam = event.getCamera().getPosition();
+        PoseStack ps = event.getPoseStack();
+        ps.pushPose();
+        ps.translate(-cam.x, -cam.y, -cam.z);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buf = Tesselator.getInstance().getBuilder();
+        buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        draw(buf, ps.last().pose(), prof, aim, eye.add(0, -0.25, 0));
+        BufferUploader.drawWithShader(buf.end());
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        ps.popPose();
+    }
+
+    private static void draw(BufferBuilder buf, Matrix4f m, SpecialPreviewSpec.Profile prof, Aim aim, Vec3 from) {
+        float r = aim.valid() ? 0.16f : 0.94f, g = aim.valid() ? 0.94f : 0.22f, b = aim.valid() ? 0.63f : 0.22f;
+        Vec3 c = aim.at();
+        switch (prof.shape()) {
+            case ZONE_RING -> ring(buf, m, c, prof.radius(), prof.height(), r, g, b, 0.5f);
+            case COLUMN_PRISM -> ring(buf, m, c, prof.radius(), prof.height(), r, g, b, 0.4f);
+            case DEPLOY_BOX -> {
+                double hw = prof.width() / 2;
+                CuboidRenderUtil.addCuboidBox(buf, m, c.x - hw, c.y, c.z - hw, c.x + hw, c.y + prof.height(), c.z + hw, r, g, b, 0.5f);
+                if (prof.radius() > prof.width()) ring(buf, m, c, prof.radius(), 0.3, r, g, b, 0.4f);
+            }
+            case WALL_BOX -> {
+                Vec3 e = aim.end() == null ? c : aim.end();
+                CuboidRenderUtil.addCuboidWallSegment(buf, m, c.x, c.z, e.x, e.z, c.y, c.y + prof.height(), prof.width() / 2, r, g, b, 0.45f, 0.35f, true);
+            }
+            case BEAM_RAY -> {
+                CuboidRenderUtil.addCuboidBeam(buf, m, from, c, CuboidRenderUtil.STANDARD_BEAM_HALF_WIDTH, r, g, b, 0.75f);
+                ring(buf, m, c, prof.radius(), prof.height(), r, g, b, 0.5f);
+            }
+        }
+    }
+
+    private static void ring(BufferBuilder buf, Matrix4f m, Vec3 c, double radius, double height, float r, float g, float b, float alpha) {
+        int n = 24;
+        for (int i = 0; i < n; i++) {
+            double a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
+            CuboidRenderUtil.addCuboidWallSegment(buf, m, c.x + Math.cos(a0) * radius, c.z + Math.sin(a0) * radius,
+                c.x + Math.cos(a1) * radius, c.z + Math.sin(a1) * radius, c.y + 0.04, c.y + height, 0.07, r, g, b, alpha, alpha * 0.35f, false);
+        }
+    }
+
+    private static Aim aim(LocalPlayer p, SpecialType type, SpecialPreviewSpec.Profile prof, Vec3 eye, Vec3 look, Vec3 feet) {
+        if (type.isBounceBall()) {
+            Vec3 land = landing(p, type, eye, look);
+            if (type != SpecialType.SNOW_WALL) return new Aim(land, null, true);
+            Vec3 d = new Vec3(land.x - feet.x, 0, land.z - feet.z); // 雪牆：沿路升起，最遠 maxRange
+            double len = d.length();
+            Vec3 end = len <= prof.maxRange() ? land : feet.add(d.scale(prof.maxRange() / len));
+            return new Aim(new Vec3(feet.x, Math.min(feet.y, land.y), feet.z), end, true);
+        }
+        if (type.isMine()) return new Aim(feet, null, p.onGround());
+        if (type == SpecialType.SMOKE_BURST) return new Aim(feet, null, true);
+        if (type.isFakeCrate()) {
+            BlockPos pos = SpecialUse.fakeCratePos(p);
+            return new Aim(Vec3.atBottomCenterOf(pos != null ? pos : p.blockPosition().relative(p.getDirection())), null, pos != null);
+        }
+        if (type == SpecialType.PHASE_TUNNEL) {
+            double[] span = PlanGSpecials.tunnelSpan(p.level(), eye, look);
+            boolean ok = span[0] >= 0 && span[1] >= 0 && span[1] - span[0] <= 12.0;
+            double t0 = span[0] >= 0 ? span[0] : prof.maxRange();
+            return new Aim(eye.add(look.scale(t0)).subtract(0, 1.4, 0), eye.add(look.scale(ok ? span[1] : t0 + 0.5)), ok);
+        }
+        if (type == SpecialType.BLIND_ORB) {
+            Vec3 c = eye.add(look.scale(prof.maxRange())).subtract(0, 1.5, 0);
+            Vec3 side = Vec3.directionFromRotation(0, p.getYRot()).scale(1.5);
+            return new Aim(c.subtract(side), c.add(side), true);
+        }
+        // 直線準心：雷神錘、跳傘指定器沒指到方塊時落在下方地面
+        Vec3 far = eye.add(look.scale(prof.maxRange()));
+        BlockHitResult hit = clip(p, eye, far);
+        if (hit.getType() == HitResult.Type.BLOCK) return new Aim(hit.getLocation(), null, true);
+        if (prof.shape() != SpecialPreviewSpec.PreviewShape.ZONE_RING) return new Aim(far, null, true);
+        return new Aim(clip(p, far.add(0, 6, 0), far.subtract(0, 24, 0)).getLocation(), null, true);
+    }
+
+    private static BlockHitResult clip(LocalPlayer p, Vec3 from, Vec3 to) {
+        return p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+    }
+
+    /** 照 SpecialProjectile 的規則推算球的落點：重力 0.03、阻力 0.99、撞牆反彈（速度剩 72%）、碰地板觸發。 */
+    private static Vec3 landing(LocalPlayer p, SpecialType type, Vec3 eye, Vec3 look) {
+        Vec3 pos = eye.subtract(0, 0.1, 0);
+        Vec3 own = p.getDeltaMovement();
+        Vec3 vel = look.scale(SpecialPreviewSpec.throwSpeed(type)).add(own.x, p.onGround() ? 0 : own.y, own.z);
+        int bounces = 0;
+        for (int t = 0; t < SIM_TICKS; t++) {
+            BlockHitResult hit = clip(p, pos, pos.add(vel));
+            if (hit.getType() == HitResult.Type.BLOCK) {
+                Direction face = hit.getDirection();
+                if (face == Direction.UP || (bounces >= 1 && !type.bouncesUntilLanding())) return hit.getLocation();
+                bounces++;
+                Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
+                vel = vel.subtract(n.scale(2 * vel.dot(n))).scale(0.72);
+                pos = hit.getLocation().add(n.scale(0.15));
+            }
+            pos = pos.add(vel);
+            vel = vel.scale(0.99).add(0, -0.03, 0);
+        }
+        return pos;
+    }
+}

@@ -33,7 +33,7 @@ import java.util.Set;
 /**
  * 檔案: AiSupport.java
  * 目的: AI 的生存與合作：撤到掩體吃補品、扶隊友、撿復活牌到祭壇、分享物資、使用特殊道具。
- *       全部呼叫玩家用的同一套入口（使用物品、F 鍵扶起、祭壇、特殊道具鍵）。
+ *       全部呼叫玩家用的同一套入口（使用物品、F 鍵扶起、祭壇；特殊道具直接施放，不用先拿起）。
  */
 final class AiSupport {
 
@@ -393,7 +393,7 @@ final class AiSupport {
             return;
         }
         if (specialIs(SpecialType.FIRST_AID_SHOT)) {
-            SpecialUse.onKey(self);
+            SpecialUse.useNow(self);
             return;
         }
         if (brain.rescue.tickDownedCrawl()) return; // 有報點：爬向背敵側的掩體
@@ -445,7 +445,7 @@ final class AiSupport {
         TaczBot.aim(self, false);
         brain.nav.stop();
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
-        if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
+        if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.useNow(self);
         return true;
     }
 
@@ -674,7 +674,7 @@ final class AiSupport {
             brain.look(yaw, pitch);
         }
         nextSpecial = brain.now + 100;
-        SpecialUse.onKey(self);
+        SpecialUse.useNow(self);
         return true;
     }
 

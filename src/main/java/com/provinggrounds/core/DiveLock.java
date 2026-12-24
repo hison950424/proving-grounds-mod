@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       locked        ＝全部動作（飛撲滯空、窺探），道具也鎖。
  *       weaponsLocked ＝武器（開槍、開鏡、換彈、揮擊）：locked＋翻爬中＋飛撲落地後 5 tick（AP-09）＋翻爬／窺探衝刺滯空（AP-10，落地當 tick 解除）。
  *       fireLocked    ＝開火與揮擊：weaponsLocked＋團隊死鬥重生區保護中（AP-08，可以開鏡）。
+ *       手上拿著特殊道具（SpecialPreviewManager）也算 weaponsLocked，但不算 maneuvering（收起後武器立刻能用，不重播舉槍）。
  *       另提供飛撲與衝刺滯空的水平速度上限 13 格／秒（AP-11，由 DashSpeedCapMixin 套在移動上）。
  *       窺探（AO）中連投擲物也不行。
  *       計畫書 AN：移動方向飛撲滯空期間（不含原地跳趴）禁止開槍、開鏡、換彈、近戰、
@@ -129,7 +130,7 @@ public final class DiveLock {
         if (!(e instanceof Player p)) return false;
         if (p.level().isClientSide() && !p.isLocalPlayer()) return false;
         if (p.level().isClientSide() && clientRetracting) return true; // 身法收尾：雙手收出畫面、槍還沒舉起
-        return maneuvering(p);
+        return maneuvering(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p); // 手上拿著特殊道具
     }
 
     private static volatile boolean clientRetracting;

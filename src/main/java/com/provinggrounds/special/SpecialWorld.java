@@ -114,7 +114,7 @@ public final class SpecialWorld {
     }
 
     public static void addSnowTrail(ServerPlayer p) {
-        SpecialProjectile.throwFrom(p, SpecialType.SNOW_WALL, 1.5f);
+        SpecialProjectile.throwFrom(p, SpecialType.SNOW_WALL, SpecialPreviewSpec.throwSpeed(SpecialType.SNOW_WALL));
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 1f, 0.8f);
     }
 

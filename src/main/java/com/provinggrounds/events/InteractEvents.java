@@ -64,10 +64,10 @@ public final class InteractEvents {
         if (!interacted) br.startAltarByKey(p);
     }
 
-    /** 這次右鍵要不要擋：副手一律擋；主手拿槍、不是 F 鍵就擋。 */
+    /** 這次右鍵要不要擋：副手一律擋；主手拿槍或手上拿著特殊道具、不是 F 鍵就擋。 */
     private static boolean block(Player p, InteractionHand hand) {
         if (hand == InteractionHand.OFF_HAND) return true;
-        return GunCompat.holdsGun(p) && !byKey(p);
+        return (GunCompat.holdsGun(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) && !byKey(p);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -93,7 +93,7 @@ public final class InteractEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        if (event.getHand() == InteractionHand.OFF_HAND) {
+        if (event.getHand() == InteractionHand.OFF_HAND || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(event.getEntity())) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.PASS);
             return;

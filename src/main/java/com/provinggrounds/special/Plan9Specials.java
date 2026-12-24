@@ -161,7 +161,7 @@ public final class Plan9Specials {
             case FRIEND_OR_FOE -> friendOrFoe(p);
             case PARANOIA -> paranoia(p);
             case RED_LIGHT -> redLight(p);
-            case MAGNET_GRENADE -> { SpecialProjectile.throwFrom(p, SpecialType.MAGNET_GRENADE, 1.35f); yield true; }
+            case MAGNET_GRENADE -> { SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type)); yield true; }
             case MISFIRE_CURSE -> misfireCurse(p);
             case CRUDE_SWAPPER -> crudeSwapper(p);
             case SPACE_SWAPPER -> spaceSwapper(p);

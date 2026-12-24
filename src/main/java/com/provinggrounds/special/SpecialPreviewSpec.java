@@ -1,0 +1,87 @@
+package com.provinggrounds.special;
+
+import javax.annotation.Nullable;
+
+/**
+ * 檔案: SpecialPreviewSpec.java
+ * 目的: 特殊道具「按 Q 拿起 → 右鍵施放」的規格表（雙端共用、不碰客戶端類別，方便單元測試）。取自 0cbf2ed 的 AX-03／AY-09。
+ *   所有特殊道具預設都走這個流程，新增道具不用另外登記：
+ *     - 一般道具：點右鍵立刻施放。
+ *     - 投擲類（SpecialType.isBounceBall、傳送珠、火焰鑽頭）：按住右鍵預備、放開丟出。新的球要在 throwSpeed 補初速，伺服器丟出也用這個值。
+ *     - 需要顯示施放範圍的道具：在 profileOf 補一列。
+ */
+public final class SpecialPreviewSpec {
+
+    /** 施放目標處的預覽形狀。 */
+    public enum PreviewShape {
+        /** 圓形範圍。 */
+        ZONE_RING,
+        /** 牆或通道。 */
+        WALL_BOX,
+        /** 直立光柱。 */
+        COLUMN_PRISM,
+        /** 放在地上的東西。 */
+        DEPLOY_BOX,
+        /** 直線。 */
+        BEAM_RAY
+    }
+
+    /** maxRange：直線類的最遠距離（球類照彈道算，不看這個）；其餘為預覽圖形的尺寸。 */
+    public record Profile(PreviewShape shape, double maxRange, double radius, double width, double height) {}
+
+    private SpecialPreviewSpec() {}
+
+    /** 右鍵要「按住預備、放開丟出」的投擲類。 */
+    public static boolean isThrowable(@Nullable SpecialType type) {
+        return type != null && (type.isBounceBall() || type == SpecialType.WARP_PEARL || type == SpecialType.FIRE_DRILL);
+    }
+
+    /** 投擲初速（格／tick）；0 = 不是固定初速的投擲物（傳送珠看設定檔）。 */
+    public static float throwSpeed(SpecialType type) {
+        return switch (type) {
+            case SNOW_WALL -> 1.5f;
+            case WIND_BOMB -> 1.4f;
+            case MAGNET_GRENADE -> 1.35f;
+            case ROOT_ORB, UPDRAFT, SPRING_PAD -> 1.3f;
+            case GAS_GRENADE, FIRE_DRILL -> 1.2f;
+            default -> 0f;
+        };
+    }
+
+    /** 拿著時要畫的施放範圍；null = 不用畫（自身增益、偵測、以自己為中心的全體效果）。 */
+    @Nullable
+    public static Profile profileOf(@Nullable SpecialType type) {
+        if (type == null) return null;
+        return switch (type) {
+            case THOR_HAMMER, THOR_HAMMER_PLUS -> new Profile(PreviewShape.ZONE_RING, 100, 10, 0, 3);
+            case RESKYDIVE_TARGET -> new Profile(PreviewShape.ZONE_RING, 100, 5, 0, 3);
+            case SMOKE_BURST -> new Profile(PreviewShape.ZONE_RING, 0, 8, 0, 3.2);
+            case MAGNET_GRENADE -> new Profile(PreviewShape.ZONE_RING, 0, 5, 0, 1.6);
+            case GAS_GRENADE -> new Profile(PreviewShape.DEPLOY_BOX, 0, 0, 3, 2.5);
+            case ROOT_ORB -> new Profile(PreviewShape.ZONE_RING, 0, 4.5, 0, 1.6);
+            case WIND_BOMB -> new Profile(PreviewShape.ZONE_RING, 0, 2.5, 0, 1.6);
+            case WARP_PEARL -> new Profile(PreviewShape.BEAM_RAY, 35, 0.6, 0, 1.8);
+            case GRAPPLE_HOOK -> new Profile(PreviewShape.BEAM_RAY, 15, 0.45, 0, 0.45);
+            case FIRE_DRILL -> new Profile(PreviewShape.BEAM_RAY, 60, 0.6, 0, 0.6);
+            case SNOW_WALL -> new Profile(PreviewShape.WALL_BOX, 15, 0, 1, 4);
+            case BLIND_ORB -> new Profile(PreviewShape.WALL_BOX, 1.5, 0, 3, 3);
+            case PHASE_TUNNEL -> new Profile(PreviewShape.WALL_BOX, 3.5, 0, 2, 2);
+            case UPDRAFT -> new Profile(PreviewShape.COLUMN_PRISM, 0, 1.5, 0, 17);
+            case SPRING_PAD -> new Profile(PreviewShape.DEPLOY_BOX, 0, 0.9, 1.5, 0.45);
+            case RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE -> new Profile(PreviewShape.DEPLOY_BOX, 0, 3, 0.8, 0.4);
+            case FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH -> new Profile(PreviewShape.DEPLOY_BOX, 0, 0, 1, 1);
+            default -> null;
+        };
+    }
+
+    /** 同步封包用：0 = 沒拿著，其餘為種類順序 + 1。 */
+    public static int encodeSyncCode(@Nullable SpecialType type) {
+        return type == null ? 0 : type.ordinal() + 1;
+    }
+
+    @Nullable
+    public static SpecialType decodeSyncCode(int code) {
+        SpecialType[] all = SpecialType.values();
+        return code <= 0 || code > all.length ? null : all[code - 1];
+    }
+}
