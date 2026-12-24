@@ -1873,6 +1873,19 @@ public final class WallClimb {
         return s != null ? s.tick : -1;
     }
 
+    /** AI 用：目前掛著的牆的朝向（面朝牆內）；沒在做身法就回傳自己的朝向。 */
+    public static float serverWallYaw(ServerPlayer p) {
+        ClimbState s = SERVER_ACTIVE.get(p.getUUID());
+        return s != null ? s.yaw : p.getYRot();
+    }
+
+    /** AI 用：這次翻爬的落腳點；沒在翻爬回傳 null。 */
+    @Nullable
+    public static Vec3 serverClimbTarget(ServerPlayer p) {
+        ClimbState s = SERVER_ACTIVE.get(p.getUUID());
+        return s != null && !s.peek() && !s.slide() ? s.targetPos : null;
+    }
+
     /** AT-04 → AT-05：滯空蹬牆跳期間銜接飛撲時，立刻結束蹬牆跳狀態與推牆動畫。 */
     public static void onEnterDiveServer(ServerPlayer p) {
         SERVER_JUMP_FLIGHT.remove(p.getUUID());

@@ -90,6 +90,8 @@ final class AiPathfinder {
     private final Map<BlockPos, Long> penalties;
     /** 交戰熱區中心：穿過的節點成本很高。 */
     private List<Vec3> dangers = List.of();
+    /** 最高翻得過幾格高的牆（弱級 AI 較低）。 */
+    private double maxClimb = 3.0;
     private static final double DANGER_COST = 5;
     private final Map<BlockPos, Cell> cells = new HashMap<>();
     private final Map<BlockPos, Node> nodes = new HashMap<>();
@@ -109,8 +111,14 @@ final class AiPathfinder {
      */
     static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
                        boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers) {
+        return find(level, from, goal, near, anyHeight, breakGlass, canProne, penalties, maxNodes, dangers, 3.0);
+    }
+
+    static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
+                       boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers, double maxClimb) {
         AiPathfinder finder = new AiPathfinder(level, breakGlass, canProne, penalties);
         finder.dangers = dangers;
+        finder.maxClimb = maxClimb;
         return finder.search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
     }
 
@@ -243,7 +251,7 @@ final class AiPathfinder {
                     if (!clear(x, c.floor() + 1.8, n.cell.floor() + 1.8, z)) continue; // 往下跳的那一柱不能有東西擋
                     move = Move.DROP;
                     cost += dropCost(diff);
-                } else if (!diagonal && diff >= 1.5 && diff <= 3.0) {
+                } else if (!diagonal && diff >= 1.5 && diff <= maxClimb) {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) {
                         // 頭上是外凸屋簷：退後一格起跳翻得上去才算
                         if (!clear(n.pos.getX() - d[0], n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ() - d[1])

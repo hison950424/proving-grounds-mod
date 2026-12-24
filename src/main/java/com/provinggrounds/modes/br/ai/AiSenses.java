@@ -53,8 +53,6 @@ final class AiSenses {
         boolean facingAway;
         /** 這次發現後多少 tick 才能開火（舉槍反應）。 */
         int react = AiTuning.REACTION_TICKS;
-        /** 瞄準點是頭部中心。 */
-        boolean aimHead = true;
 
         Contact(UUID id) { this.id = id; }
 
@@ -63,7 +61,6 @@ final class AiSenses {
             c.pos = pos;
             c.vel = vel;
             c.aim = aim;
-            c.aimHead = aimHead;
             c.seenTick = seenTick;
             c.since = seenTick;
             c.shared = true;
@@ -105,8 +102,6 @@ final class AiSenses {
     private boolean alerted;
     /** 這次掃描裡目標在餘光區。 */
     private boolean lastPeripheral;
-    /** 最近一次 visibleAim 回傳的瞄準點是不是頭部中心。 */
-    private boolean lastAimHead = true;
     private final AiVisibilityHelper vis;
 
     void setAlerted(boolean value) { alerted = value; }
@@ -144,7 +139,6 @@ final class AiSenses {
             c.pos = t.position();
             c.vel = Vec3.ZERO;
             c.aim = new Vec3(0, 1.3, 0);
-            c.aimHead = false;
             c.since = now;
             c.react = 2;
         }
@@ -252,7 +246,6 @@ final class AiSenses {
             }
             c.pos = p;
             c.aim = aim;
-            c.aimHead = lastAimHead;
             Vec3 look = Vec3.directionFromRotation(0, t.getYHeadRot());
             Vec3 toMe = new Vec3(self.getX() - p.x, 0, self.getZ() - p.z).normalize();
             c.facingAway = look.dot(toMe) < -0.2;
@@ -290,7 +283,6 @@ final class AiSenses {
         c.pos = estimate;
         c.vel = Vec3.ZERO;
         c.aim = new Vec3(0, 1.6, 0);
-        c.aimHead = true;
         c.seenTick = now;
         c.since = now;
         c.visible = false;
@@ -343,7 +335,6 @@ final class AiSenses {
         // 依強度偏好頭或胸口；偏好部位被擋住時打任何露出來的部位
         AiVisibilityHelper.Spot spot = vis.findFirstVisibleHitboxPoint(t);
         if (spot != null) {
-            lastAimHead = spot.head();
             return spot.offset();
         }
         if (glowing) { // 隔著牆看到外框：知道位置，但標記為看不到身體部位（不開槍）

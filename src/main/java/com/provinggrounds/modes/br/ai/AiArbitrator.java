@@ -52,6 +52,8 @@ final class AiArbitrator {
     private long angleTick, closeCooldown, closeUntil = -1;
     /** 進入撤退狀態的時間（尋點超時保底用）、貼臉反打持續到的時間。 */
     private long retreatSince, counterUntil;
+    /** 已經考慮過封煙的那次撤退。 */
+    private long smokedFor = -1;
     /** 最後一次由仲裁器接管身體的 tick（微操層只在這時疊加）。 */
     long actedAt = -1;
     @Nullable private Vec3 spot;
@@ -289,6 +291,15 @@ final class AiArbitrator {
     boolean tickRetreat(@Nullable AiSenses.Contact target) {
         decide(target);
         if (state != State.RETREAT) return false;
+        boolean fresh = smokedFor != retreatSince;
+        smokedFor = retreatSince;
+        if (fresh && brain.movement.retreatSmoke(target)) { // 剛開始撤退：先在面前封煙
+            nextVariant = brain.now + 60;
+            detail = "封煙撤退";
+            brain.state = "封煙撤退";
+            acted();
+            return true;
+        }
         boolean done = retreat(target);
         if (done) {
             acted();
@@ -392,6 +403,8 @@ final class AiArbitrator {
         // 全隊統一撤退：離集結點遠就先往那裡撤（敵人不在臉上時）
         TeamTactics.planRetreat(brain);
         if (teamRetreat(target)) return true;
+        Vec3 shelter = brain.support.coverPos() != null ? brain.support.coverPos() : brain.combat.coverPosition();
+        if (from != null && shelter != null && dive(target, from, shelter)) return true;
         detail = "撤向掩體";
         if (brain.kite.tick(target)) {
             brain.state = brain.kite.describe();
@@ -408,6 +421,7 @@ final class AiArbitrator {
         // 撤退的前 1.5 秒敵人還看得到：槍口對著敵人邊後退邊壓制，不把後背丟給敵人
         if (target != null && target.visible && now - retreatSince < AiSupport.SIDESTEP_TICKS) brain.combat.suppress(target);
         if (!brain.support.moveToCover(from) && !brain.support.hasCover()) {
+            if (!brain.support.coverPending() && dive(target, from, null)) return true;
             if (!brain.support.coverPending()) { // 附近找不到掩體：不背對敵人直線逃跑，讓出去改邊退邊打
                 brain.support.openFieldAt = now;
                 return false;
@@ -438,6 +452,13 @@ final class AiArbitrator {
             if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceToSqr(self) < 1.5 * 1.5) return mine;
         }
         return null;
+    }
+
+    /** 被盯著撤退時撲出去（依強度的機率，每次撤退只抽一次）。 */
+    private boolean dive(@Nullable AiSenses.Contact target, Vec3 from, @Nullable Vec3 shelter) {
+        if (!brain.movement.tryRetreatDive(target, from, shelter, retreatSince)) return false;
+        detail = "飛撲撤退";
+        return true;
     }
 
     private boolean teamRetreat(@Nullable AiSenses.Contact target) {
@@ -704,6 +725,10 @@ final class AiArbitrator {
             detail = Variant.SILENT_BACK.label;
             return true;
         }
+        if (brain.movement.tryDoorwayDive(target)) {
+            detail = "破門飛撲";
+            return true;
+        }
         if (brain.playbook.tick(target)) {
             detail = brain.playbook.label();
             return true;
@@ -853,6 +878,14 @@ final class AiArbitrator {
         if (!brain.pro.holding() && brain.hearing.tickPrefire(target)) {
             detail = "提前開火";
             brain.state = "提前開火";
+            return true;
+        }
+        if (!brain.pro.holding() && brain.peek.tick(target)) {
+            detail = "轉角拉出";
+            return true;
+        }
+        if (!brain.pro.holding() && brain.movement.tryStartPeek(target)) {
+            detail = "牆緣窺探";
             return true;
         }
         if (brain.pro.tickCorner(target)) {

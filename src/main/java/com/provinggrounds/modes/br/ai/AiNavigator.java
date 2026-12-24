@@ -122,6 +122,15 @@ final class AiNavigator {
         this.board = board;
     }
 
+    @Nullable private AiMovementTacticsEvaluator movement;
+
+    void bindMovement(AiMovementTacticsEvaluator value) { movement = value; }
+
+    /** 依強度與戰況，現在最多翻幾格高的牆。 */
+    private double climbLimit(long now) {
+        return movement == null ? AiMovementTacticsEvaluator.FULL_CLIMB : movement.climbLimit(trappedFor(now));
+    }
+
     @Nullable
     Vec3 goal() { return goal; }
 
@@ -135,7 +144,7 @@ final class AiNavigator {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return false;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
-            stairBans, NODES_MULTI_FLOOR, dangers(now)).reached();
+            stairBans, NODES_MULTI_FLOOR, dangers(now), climbLimit(now)).reached();
     }
 
     /** 跟 reachable 一樣，但分得出「沒輪到額度」：1 走得到、-1 走不到、0 這次沒算。 */
@@ -143,7 +152,7 @@ final class AiNavigator {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return 0;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
-            stairBans, NODES_MULTI_FLOOR, dangers(now)).reached() ? 1 : -1;
+            stairBans, NODES_MULTI_FLOOR, dangers(now), climbLimit(now)).reached() ? 1 : -1;
     }
 
     /** 走到 to 附近的路線節點（只用來推算轉角，不改目前路線）；沒配到尋路額度回傳空清單。 */
@@ -151,7 +160,7 @@ final class AiNavigator {
         List<Vec3> out = new ArrayList<>();
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return out;
         for (AiPathfinder.Step step : AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, false, false,
-            stairBans, 600, dangers(now)).steps()) out.add(step.pos());
+            stairBans, 600, dangers(now), climbLimit(now)).steps()) out.add(step.pos());
         return out;
     }
 
@@ -371,7 +380,7 @@ final class AiNavigator {
             if (forced.ordinal() > posture.ordinal()) posture = forced;
             switch (step.move()) {
                 case JUMP -> { if (ny > 0.55 && h < 1.6 && self.onGround()) jump = true; }
-                case CLIMB -> climb(step.pos(), nx, nz, ny, h);
+                case CLIMB -> climb(step.pos(), nx, nz, ny, h, now);
                 case LADDER -> { if (ny > 0.2) jump = true; }
                 default -> {}
             }
@@ -562,7 +571,7 @@ final class AiNavigator {
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         Vec3 to = waypoint != null ? waypoint : target;
         AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
-            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now));
+            waypoint == null && anyHeight, hasMelee, proneAllowed(), costly, multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now), climbLimit(now));
         path = r.steps();
         index = 0;
         // 一步都走不近：算這個目標失敗一次
@@ -631,8 +640,17 @@ final class AiNavigator {
     }
 
     /** 面向牆、起跳、在空中抓住牆頂翻上去。 */
-    private void climb(Vec3 end, double nx, double nz, double ny, double h) {
+    private void climb(Vec3 end, double nx, double nz, double ny, double h, long now) {
         if (ny < 0.5 || h > (eave > 0 ? 3.0 : 1.7) || h < 0.05) return;
+        // 起跳前再確認一次：路線算好之後可能進了交戰或冷卻，翻不了就重找一條不用翻的路
+        double limit = climbLimit(now);
+        if (eave == 0 && self.onGround() && limit < AiMovementTacticsEvaluator.FULL_CLIMB && ny > limit + 0.05) {
+            climbJumpTicks = 0;
+            climbMove = Vec3.ZERO;
+            path = null;
+            nextRepath = now;
+            return;
+        }
         Vec3 forward = new Vec3(nx / h, 0, nz / h);
         // 頭上有外凸屋簷：先退開一格多，起跳後往前越過屋簷邊緣
         if (eave == 0 && self.onGround() && !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(
@@ -662,6 +680,7 @@ final class AiNavigator {
                     WallClimb.startServer(self, landing.wallPos(), landing.yaw());
                     if (WallClimb.isClimbing(self)) {
                         climbEnd = landing.targetPos();
+                        if (movement != null) movement.used();
                         eave = 0;
                         path = null;
                     }
@@ -698,6 +717,7 @@ final class AiNavigator {
             WallClimb.startServer(self, target.wallPos(), target.yaw());
             if (WallClimb.isClimbing(self)) {
                 climbEnd = target.targetPos();
+                if (movement != null) movement.used();
                 climbJumpTicks = 0;
                 path = null;
             }

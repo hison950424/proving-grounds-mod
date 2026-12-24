@@ -447,19 +447,18 @@ final class AiCombat {
         return true;
     }
 
-    /** 超過這個距離改瞄上胸、站定點射。 */
+    /** 超過這個距離站定點射。 */
     private static final double LONG_RANGE = 30;
 
     /**
      * 瞄準點：目標位置＋依子彈實際飛行時間的提前量（變向有慣性延遲）＋這把槍的重力下墜補償＋隨距離放大的小偏移。
-     * 30 格以上瞄上胸中心。
+     * 不分距離都瞄抽到的部位，不往下移。
      */
     private Vec3 leadPoint(AiSenses.Contact c, ItemStack gun) {
         Vec3 eye = self.getEyePosition();
         Vec3 point = (c.visible ? c.pos : c.predicted(brain.now)).add(c.aim);
         double dist = point.distanceTo(eye);
         boolean locked = c.visible && self.hasEffect(com.provinggrounds.special.SpecialRegistry.AIMBOT.get()); // 自動鎖頭：只對親眼看得到的目標有效
-        if (!locked && c.aimHead && c.aim.y > 1.2 && dist >= LONG_RANGE) point = point.add(0, -0.28, 0);
         Vec3 vel = laggedVelocity(c);
         double[] b = TaczBot.ballistics(gun);
         if (b != null && AiConfig.velocityLead()) {

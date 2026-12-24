@@ -141,6 +141,9 @@ final class AiBrain {
         this.threat = new ThreatContext(this);
         this.arbitrator = new AiArbitrator(this);
         this.micro = new AiMicro(this);
+        this.peek = new AiCornerPeek(this);
+        this.movement = new AiMovementTacticsEvaluator(this);
+        this.nav.bindMovement(movement);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -177,6 +180,8 @@ final class AiBrain {
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
             threat.clear();
+            peek.reset();
+            movement.reset();
             AiReactionHelper.clear(self); // 死亡、重生、對局外：反應計時歸零
             apply();
             return;
@@ -215,8 +220,18 @@ final class AiBrain {
             landedAt = now;
         }
         com.provinggrounds.core.AirStrafePhysics.tickAiGroundReset(self); // 落地後恢復可走上台階的高度
-        if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) WallClimb.cancelServer(self); // AI 不用窺探與滑牆，避免掛在牆上
-        if (WallClimb.isClimbing(self)) { // 翻爬中雙手騰不出來
+        if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) { // 掛在牆上：只做探頭、放手或蹬牆跳
+            senses.update(now);
+            noteSightings(own);
+            movement.tickHanging();
+            self.zza = 0;
+            self.xxa = 0;
+            self.setJumping(false);
+            self.setShiftKeyDown(false);
+            return;
+        }
+        if (WallClimb.isClimbing(self) && !movement.tryClimbEscape()) { // 翻爬中雙手騰不出來
+            if (nav.climbEnd == null) nav.climbEnd = WallClimb.serverClimbTarget(self); // 滑牆滑到開口自動翻進去
             self.zza = 0;
             self.xxa = 0;
             self.setJumping(false);
@@ -240,6 +255,8 @@ final class AiBrain {
         }
         think(br);
         micro.apply(target);
+        peek.frame();
+        movement.tickFrame(target);
         bag.tick();
         watchdog();
         sectorWatch();
@@ -280,6 +297,9 @@ final class AiBrain {
     final AiArbitrator arbitrator;
     /** 微操副層。 */
     final AiMicro micro;
+    /** 轉角側移拉出、依強度的身法。 */
+    final AiCornerPeek peek;
+    final AiMovementTacticsEvaluator movement;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -307,6 +327,9 @@ final class AiBrain {
     private long closeThreatUntil, lastCloseSound;
 
     boolean closeThreat() { return now < closeThreatUntil; }
+
+    @Nullable
+    AiSenses.Contact target() { return target; }
 
     /** 5 格內出現敵方腳步聲或貼臉的敵人：立刻中斷開箱、整理、讀祭壇與血量還夠時的打藥。 */
     private boolean checkCloseThreat() {
@@ -1658,8 +1681,8 @@ final class AiBrain {
         }
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
-            || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
-        boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne;
+            || (peek.wantsCrouch() && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
+        boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne || peek.wantsProne();
         boolean sleepy = com.provinggrounds.special.ActionLock.sleepy(self); // 已經被強制趴下，不用自己按
         if (!sleepy && !BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
