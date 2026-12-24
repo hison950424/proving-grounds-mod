@@ -34,7 +34,8 @@
 - AI 掩體與打藥：掩體好壞一律問 `AiCover`（分級、扇形三射線、內縮停靠），找掩體用 `AiSupport.findCover`（分幀，射線預算 `AiRayBudget`；回 null 先看 `coverPending()`，一次性決定才用 `findCoverNow`），走進掩體用 `approachCover`（這段設 `precisionStep`，微操不可改方向）、必須蹲著用 `forceCrouch`；貼臉反打 `AiArbitrator.checkCloseQuarters／checkHealBreach`，換人只能走 `focusOn`（保留強度反應時間）；追擊只在進攻狀態（`engage(目標, true)`）。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 遠距狙擊應變 `AiAntiSniper`（仲裁器在掩體與警戒狀態呼叫；只收帶誤差的開火位置）；掐雷 `AiCombat.releaseReady`（手雷引信、初速在 `COOK` 表，換槍包或改資料檔要同步）；炸牆打人 `AiBreach.wallBang`；道具對 AI 的強制效果一律加在 `AiPranks`（`afterInput` 為移動與走火），敵我不分認錯的隊友會在 `contacts` 裡，寫小隊情報前先問 `AiSenses.mate`；燃燒瓶餘火擊殺歸屬 `core/IncendiaryAttributionTracker`。
-- AI 分級身法 `AiMovementTacticsEvaluator`（權限、冷卻、連段、翻牆高度上限 `climbLimit`、落點檢查 `safePath`；起跳與空中趴下在 `tickFrame` 排程，放在微操之後）；轉角側移拉出 `AiCornerPeek`。
+- AI 分級身法 `AiMovementTacticsEvaluator`（權限、冷卻、連段、翻牆高度上限 `climbLimit`、落點檢查 `safePath`；起跳與空中趴下在 `tickFrame` 排程，放在微操之後）；轉角側移拉出 `AiCornerPeek`；連續蹬牆往上 `chainUp／tickChain`（只在滑牆中觸發）；矮開口爬入 `AiPathfinder.lowClimb`→`AiNavigator.lowClimb`。
+- AI 特殊道具：會用的清單 `AiSupport.canUse`，施放一律走 `AiSupport.useSpecial`（回傳 false＝沒用成）；拋物線、誤傷檢查、脫身與穿牆術在 `AiGadgets`，新增範圍型道具要補 `impactRadius` 或 `auraRadius`。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 身法：規則與數值 `core/WallMovementMath`、狀態 `core/WallClimb`（跨翻／窺探／滑牆／蹬牆跳，AI 掛牆由 `AiMovementTacticsEvaluator` 控制）、空中操控 `core/AirStrafePhysics`、飛撲 `core/ProneManager`＋`ui/ClientDive`、武器鎖一律問 `core/DiveLock`、開火禁跑 `gun/SprintLockout`、樓梯 `core/StairStepAssist`；客戶端輸入與手臂 `ui/ClientWallClimb`。
 - 自製戰術玻璃：`block/PgTacticalGlassBlock`（整格）、`PgTacticalGlassPaneBlock`（玻璃片）、18 色 `TacticalGlassVariant`；玻璃判斷與名稱對應 `core/PgGlassHelper`，外部玻璃轉換 `/pg migrate_glass`（`data/GlassMigration`；全伺服器 `all confirm`＝`data/GlassServerJob`）。

@@ -225,6 +225,13 @@ public final class NewSpecials {
         return 1;
     }
 
+    /** AI 用：同一個世界裡還有效的回溯點位置；沒有回傳 null。 */
+    @javax.annotation.Nullable
+    public static Vec3 recallPoint(ServerPlayer p) {
+        Recall r = RECALLS.get(p.getUUID());
+        return r == null || r.until() < p.server.getTickCount() || r.dim() != p.level().dimension() ? null : r.pos();
+    }
+
     private static void tickRecalls(MinecraftServer server, long now) {
         for (Iterator<Map.Entry<UUID, Recall>> it = RECALLS.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Recall> en = it.next();

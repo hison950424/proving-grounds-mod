@@ -94,6 +94,7 @@ final class AiSupport {
      */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
         if (healing) return true;
+        if (com.provinggrounds.special.ActionLock.cloaked(self)) return false; // 隱形斗篷期間不能用物品
         if (breacher() != null || ProneManager.isMidairDiving(self) || self.pranks.brainwashed()) return false; // 敵人貼臉：先打；洗腦：切不到藥
         float hp = self.getHealth() / self.getMaxHealth();
         double missingShield = com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self);
@@ -195,6 +196,7 @@ final class AiSupport {
 
     /** 撤退找掩體找太久：目前位置還算安全就原地蹲下打藥。 */
     boolean startHealHere(@Nullable AiSenses.Contact threat) {
+        if (com.provinggrounds.special.ActionLock.cloaked(self)) return false;
         if (ProneManager.isMidairDiving(self) || self.pranks.brainwashed()) return false; // 飛撲中不能打藥；洗腦：切不到藥
         if (healing || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null) return false;
         if (!safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) return false;
@@ -946,7 +948,9 @@ final class AiSupport {
                  SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM, QUICK_CEMENT, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE,
                  AIMBOT, REFLECT_SHIELD, FAKE_CORPSE, FAKE_SOUND, FAKE_FLARE,
                  BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, HIGH_SENSITIVITY, FLOOR_LOOK, SERVER_LAG,
-                 SHOELACE, VIEW_SWAP -> true;
+                 SHOELACE, VIEW_SWAP,
+                 PHASE_TUNNEL, INVIS_CLOAK, SILENT_BOOTS, SPRING_SHOES, DECOY, RECALL, RECALL_PLUS, COCKROACH, LOOK_UP_ONE,
+                 FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH -> true;
             default -> false;
         };
     }
@@ -963,6 +967,9 @@ final class AiSupport {
         }
         if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);
         if (noIntel && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.FAKE_FLARE), null);
+        if (noIntel && self.onGround() && brain.now - brain.landedAt > 400 && !self.serverLevel().canSeeSky(self.blockPosition())) { // 假箱放在室內才像真的
+            useSpecial(Set.of(SpecialType.FAKE_CRATE_LOW, SpecialType.FAKE_CRATE_MID, SpecialType.FAKE_CRATE_HIGH), null);
+        }
         if (healing) useSpecial(Set.of(SpecialType.FAKE_SOUND), null); // 打藥時用假聲把敵人引開
         if (noIntel && !healing) planTripwire();
         if ((brain.now + self.getId()) % 100 == 0) share();
@@ -1031,23 +1038,26 @@ final class AiSupport {
     private boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target, boolean gated) {
         SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
         if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
+        if (!brain.gadgets.safe(type, target)) return false; // 會波及自己或隊友：先留著
         if (gated && DEFENSIVE.contains(type)) {
             if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GADGET_DEFENSE, true, brain.now)) return false;
             AiReactionHelper.release(self, AiReactionHelper.Channel.GADGET_DEFENSE);
         }
         if (target != null) {
-            Vec3 d = target.add(0, 0.8, 0).subtract(self.getEyePosition());
+            // 落地才觸發的球瞄腳邊，其他瞄身體；投擲類照初速抬高，才不會半路就掉下來
+            boolean feet = AiGadgets.lobbed(type) && !type.isTripwire() && type != SpecialType.BOMB_PACK;
+            Vec3 d = target.add(0, feet ? 0.3 : 0.8, 0).subtract(self.getEyePosition());
             double h = Math.sqrt(d.x * d.x + d.z * d.z);
             float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
-            float pitch = (float) -(Mth.atan2(d.y, h) * Mth.RAD_TO_DEG);
+            float pitch = AiGadgets.pitch(type, h, d.y);
             self.setYRot(yaw);
             self.setXRot(pitch);
             self.setYHeadRot(yaw);
             brain.look(yaw, pitch);
         }
-        nextSpecial = brain.now + 100;
-        SpecialUse.useNow(self);
-        return true;
+        boolean used = SpecialUse.useNow(self);
+        nextSpecial = brain.now + (used ? 100 : 20); // 沒用成（條件不符、冷卻中）：不當作用過，過一下再試
+        return used;
     }
 
     /** 丟出去的炸彈包：看得到的敵人靠近炸彈，或丟出 2 秒後引爆（每 tick）。 */
@@ -1142,6 +1152,7 @@ final class AiSupport {
         if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), null)) return true;
         if (dist < 25 && useSpecial(Set.of(SpecialType.VIEW_SWAP), null)) return true;
         if (!c.visible) return false;
+        if (dist < 18 && useSpecial(Set.of(SpecialType.COCKROACH, SpecialType.LOOK_UP_ONE), null)) return true;
         if (dist < 20 && useSpecial(Set.of(SpecialType.FLOOR_LOOK, SpecialType.HIGH_SENSITIVITY, SpecialType.SERVER_LAG), null)) return true;
         if (dist < 18 && useSpecial(Set.of(SpecialType.BIG_HEAD), null)) return true;
         if (dist < 15 && useSpecial(Set.of(SpecialType.KEYBOARD_WET, SpecialType.HEAVY_GUN, SpecialType.EMPTY_MAG, SpecialType.BLIND_SNIPER), null)) return true;
@@ -1150,6 +1161,7 @@ final class AiSupport {
 
     void pursuitSpecials(AiSenses.Contact c, Vec3 estimate, double dist) {
         if (brain.now - c.seenTick < 10) return;
+        brain.gadgets.armRecall(c);
         Vec3 ahead = estimate.add(c.vel.scale(20));
         if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), null)) return;
         if (dist < 30 && useSpecial(Set.of(SpecialType.GAS_GRENADE, SpecialType.ROOT_ORB, SpecialType.FIRE_DRILL, SpecialType.SNOW_WALL), ahead)) return;
@@ -1158,6 +1170,6 @@ final class AiSupport {
     }
 
     void zoneSpecials() {
-        useSpecial(Set.of(SpecialType.ZONE_SHELTER, SpecialType.ADRENALINE), null);
+        useSpecial(Set.of(SpecialType.ZONE_SHELTER, SpecialType.ADRENALINE, SpecialType.SILENT_BOOTS), null);
     }
 }

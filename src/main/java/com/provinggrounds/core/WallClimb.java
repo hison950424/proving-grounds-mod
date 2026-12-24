@@ -375,8 +375,9 @@ public final class WallClimb {
     public static ClimbTarget findClimbTarget(Player p) {
         if (!canStartBase(p) || isFreeFallLocked(p) || !climbModeAllowed(p)) return null;
         ClimbTarget ledge = scanLedges(p, false, isAi(p), false); // AI 不做窺探，高牆直接一段翻越
-        if (ledge != null || isAi(p)) return ledge;
+        if (ledge != null) return ledge;
         ClimbTarget low = scanLowGap(p, false);
+        if (isAi(p)) return low;
         // 抬頭看著上面的牆緣時，優先抓上面那道
         return low != null && p.getXRot() < LOW_GAP_LOOK_UP_PITCH && findPeekTarget(p) != null ? null : low;
     }
@@ -389,6 +390,18 @@ public final class WallClimb {
     public static ClimbTarget findGroundLowGap(Player p) {
         if (!p.onGround() || !climbModeAllowed(p)) return null;
         return scanLowGap(p, true);
+    }
+
+    /** AI 用：站在地上，前方一格高的方塊上面只剩 1～1.5 格也鑽得進去時的攀爬目標（不管頭頂高低，路線已經決定要鑽）。 */
+    @Nullable
+    public static ClimbTarget findAiGroundLowEntry(ServerPlayer p) {
+        return p.onGround() && climbModeAllowed(p) ? scanLowGap(p, false) : null;
+    }
+
+    /** AI 用：落地前已經連續蹬了幾次牆。 */
+    public static int serverWallJumps(Player p) {
+        JumpChain chain = SERVER_JUMP_CHAIN.get(p.getUUID());
+        return chain == null ? 0 : chain.count();
     }
 
     @Nullable
@@ -432,7 +445,7 @@ public final class WallClimb {
     /** 低矮方塊（不到最低牆高，平常用跳的）或腳邊的牆緣，上方或頭頂被擋住、站著過不去時的攀爬目標。 */
     @Nullable
     private static ClimbTarget lowGapAt(Player p, BlockPos wallPos, double fx, double fz, boolean needLowCeiling) {
-        if (isAi(p) || !canStartPosture(p) || isFreeFallLocked(p)) return null;
+        if (!canStartPosture(p) || isFreeFallLocked(p)) return null;
         Level level = p.level();
         wallPos = WallSurface.backingWall(level, wallPos, p.getX(), p.getZ());
         BlockState st = level.getBlockState(wallPos);

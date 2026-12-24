@@ -143,6 +143,7 @@ final class AiBrain {
         this.micro = new AiMicro(this);
         this.peek = new AiCornerPeek(this);
         this.movement = new AiMovementTacticsEvaluator(this);
+        this.gadgets = new AiGadgets(this);
         this.nav.bindMovement(movement);
     }
 
@@ -182,6 +183,7 @@ final class AiBrain {
             threat.clear();
             peek.reset();
             movement.reset();
+            gadgets.reset();
             antiSniper.clear();
             AiReactionHelper.clear(self); // 死亡、重生、對局外：反應計時歸零
             apply();
@@ -308,6 +310,7 @@ final class AiBrain {
     /** 轉角側移拉出、依強度的身法。 */
     final AiCornerPeek peek;
     final AiMovementTacticsEvaluator movement;
+    final AiGadgets gadgets;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;

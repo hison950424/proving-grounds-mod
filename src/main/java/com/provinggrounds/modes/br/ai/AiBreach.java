@@ -153,6 +153,11 @@ final class AiBreach {
             return false;
         }
         squad.trapped.put(self.getUUID(), self.position());
+        Vec3 to = brain.nav.goal();
+        if (brain.now >= nextTry && to != null && brain.gadgets.tryTunnelOut(to)) { // 有穿牆術：開通道走出去，不用炸
+            nextTry = brain.now + 160;
+            return true;
+        }
         if (!allowed()) return false;
         return armed() && brain.now >= nextTry && blow(circle);
     }

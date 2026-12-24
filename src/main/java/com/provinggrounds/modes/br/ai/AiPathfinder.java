@@ -34,6 +34,7 @@ import javax.annotation.Nullable;
  * 檔案: AiPathfinder.java
  * 目的: 自製的 AI 3D 尋路（A* 演算法），照「玩家能做的動作」找路：
  *       走路、斜走、跳上一格、往下跳（關閉摔落傷害時任意高度，否則 3 格內）、翻爬 1.5～3 格高的牆、爬梯子、
+ *       從站姿爬進 1～3 格高、上方只剩 1～1.5 格的開口（窗戶、矮洞），再從開口另一側落下、
  *       開木門與柵欄門（正對門框直走）、游泳；
  *       1.5 格高的通道要蹲下、1 格高的通道要趴下；樓梯是 45 度斜坡（腳底高度算在中央、順著樓梯方向走）。
  *       高度差的權重很高，目標在別的樓層時會先找通往那一層的路，不會停在正上方打轉。
@@ -96,6 +97,8 @@ final class AiPathfinder {
     /** 最高翻得過幾格高的牆（弱級 AI 較低）。 */
     private double maxClimb = 3.0;
     private static final double DANGER_COST = 5;
+    /** 矮入口離地不到這個高度：站在地上直接爬，不用先跳。 */
+    static final double JUMP_FREE_LOW = 1.06;
     private final Map<BlockPos, Cell> cells = new HashMap<>();
     private final Map<BlockPos, Node> nodes = new HashMap<>();
     private final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.score, b.score));
@@ -300,8 +303,18 @@ final class AiPathfinder {
                 Move move;
                 if (Math.abs(diff) <= (stairs ? 1.1 : 0.6)) {
                     move = Move.WALK;
+                } else if (!fromLow && low && !diagonal && !stairs && lowClimb(diff, maxClimb)) {
+                    // 頭頂要讓得開：高處的開口要先跳起來抓，一格高的直接爬
+                    double head = diff < JUMP_FREE_LOW ? c.floor() + 1.0 : c.floor() + 1.8;
+                    if (!clear(n.pos.getX(), n.cell.floor() + 1.8, head, n.pos.getZ())) continue;
+                    move = Move.CLIMB;
+                    cost += 5;
+                } else if (fromLow && !diagonal && !stairs && c.posture() == Posture.STAND && diff < -0.6 && (freeFall || diff >= -3.2)) {
+                    if (!clear(x, c.floor() + 1.8, n.cell.floor() + 0.9, z)) continue; // 從窗洞、矮洞邊緣落下
+                    move = Move.DROP;
+                    cost += dropCost(diff);
                 } else if (low) {
-                    continue; // 矮通道裡不能跳、不能爬
+                    continue; // 矮通道裡不能跳、不能往上爬
                 } else if (diff > 0.6 && diff <= 1.25) {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue; // 起跳要有頭頂空間
                     move = Move.JUMP;
@@ -357,6 +370,9 @@ final class AiPathfinder {
         if (isStair(here) || isStair(under)) return true;
         return here.getCollisionShape(level, side).isEmpty() && under.getCollisionShape(level, side.below()).isEmpty();
     }
+
+    /** 從站姿爬得進「上方只剩 1～1.5 格」的開口：至少接近一格高（更矮的用走的），最高同翻牆上限。 */
+    static boolean lowClimb(double diff, double maxClimb) { return diff >= 0.9 && diff <= maxClimb; }
 
     private double dropCost(double diff) {
         return freeFall ? 0.2 + Math.min(1.5, -diff * 0.05) : 0.35 * -diff;

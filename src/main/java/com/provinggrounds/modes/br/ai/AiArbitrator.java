@@ -379,6 +379,11 @@ final class AiArbitrator {
             return brain.ambush.tick(target) || (brain.kite.active() && brain.kite.tick(target));
         }
         Vec3 from = target != null ? target.predicted(now) : brain.threat.valid() ? brain.threat.pos : null;
+        Vec3 hideout = brain.support.coverPos() != null ? brain.support.coverPos() : brain.combat.coverPosition();
+        if (from != null && brain.gadgets.tryEscape(target, from, hideout)) { // 手上有脫身道具：先用
+            detail = "道具脫身";
+            return true;
+        }
         // 找掩體找太久：目前位置安全就原地蹲下打藥
         if (now - Math.max(retreatSince, brain.support.healEndedAt) > AiConfig.healTimeoutTicks() && brain.support.startHealHere(target)) {
             detail = "超時原地打藥";

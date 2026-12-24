@@ -63,6 +63,8 @@ final class AiNavigator {
     private int unstickTicks;
     private double unstickSide = 1;
     private int climbJumpTicks;
+    /** 正要爬進一格高的矮洞：貼到牆也不要跳（會撞頭或跳過抓取高度）。 */
+    private boolean noHop;
     private int wallTicks, slideTicks;
     private Vec3 slideDir = Vec3.ZERO;
     // 屋簷下退後起跳：0 沒有、1 後退中、2 起跳前衝
@@ -504,6 +506,7 @@ final class AiNavigator {
 
         Vec3 dir = Vec3.ZERO;
         boolean careful = false;
+        noHop = false;
         if (path != null && index < path.size()) {
             AiPathfinder.Step step = path.get(index);
             // 到了（或已經衝過頭）的節點一次推進，避免回頭繞圈；樓梯與轉角一次只推進一格
@@ -562,7 +565,12 @@ final class AiNavigator {
             if (forced.ordinal() > posture.ordinal()) posture = forced;
             switch (step.move()) {
                 case JUMP -> { if (ny > 0.55 && h < 1.6 && self.onGround()) jump = true; }
-                case CLIMB -> climb(step.pos(), nx, nz, ny, h, now);
+                case CLIMB -> {
+                    if (step.posture() != AiPathfinder.Posture.STAND && step.pos().y - stepFrom.y < AiPathfinder.JUMP_FREE_LOW) {
+                        noHop = true;
+                        lowClimb(step.pos(), nx, nz, h, now);
+                    } else climb(step.pos(), nx, nz, ny, h, now);
+                }
                 case LADDER -> { if (ny > 0.2) jump = true; }
                 default -> {}
             }
@@ -572,7 +580,7 @@ final class AiNavigator {
             dir = new Vec3(dx, 0, dz).normalize(); // 還沒輪到找路：先直走
         }
         // 樓梯與矮通道不亂跳（跳起來會從斜坡側邊滑下去、撞到門框）
-        if (!careful && self.horizontalCollision && self.onGround()) jump = true;
+        if (!careful && !noHop && self.horizontalCollision && self.onGround()) jump = true;
         if (self.isInWater()) jump = true;
         if (unstickTicks > 0 && climbJumpTicks == 0) {
             unstickTicks--;
@@ -765,6 +773,7 @@ final class AiNavigator {
             AiPathfinder.Step s = path.get(i);
             double dx = s.pos().x - self.getX(), dz = s.pos().z - self.getZ();
             if (i > index && dx * dx + dz * dz > 2.0 * 2.0) break; // 方塊中心 2 格內 ≈ 入口前 1.5 格
+            if (i >= index && s.move() == AiPathfinder.Move.CLIMB) break; // 要站著才抓得到牆，爬進去的途中才會壓低
             if (s.posture().ordinal() > posture.ordinal()) posture = s.posture();
         }
     }
@@ -848,6 +857,38 @@ final class AiNavigator {
             if (u.distanceToSqr(at) < 9) return true;
         }
         return false;
+    }
+
+    /** 一格高、上方只剩 1～1.5 格的入口：走到貼牆，直接從地上爬進去。 */
+    private void lowClimb(Vec3 end, double nx, double nz, double h, long now) {
+        if (h > 1.9 || h < 0.05 || !self.onGround()) return;
+        if (!AiPathfinder.lowClimb(1.0, climbLimit(now))) { // 進了交戰或冷卻：換路
+            climbJumpTicks = 0;
+            path = null;
+            nextRepath = now;
+            return;
+        }
+        float yaw = (float) (Mth.atan2(nz, nx) * Mth.RAD_TO_DEG) - 90f;
+        forceYaw = yaw;
+        self.setYRot(yaw);
+        self.setYHeadRot(yaw);
+        WallClimb.ClimbTarget target = WallClimb.findAiGroundLowEntry(self);
+        if (target != null) {
+            WallClimb.startServer(self, target.wallPos(), target.yaw());
+            if (WallClimb.isClimbing(self)) {
+                climbEnd = target.targetPos();
+                if (movement != null) movement.used();
+                climbJumpTicks = 0;
+                path = null;
+                return;
+            }
+        }
+        if (++climbJumpTicks > 30) { // 爬不進去：這個入口先不走
+            climbJumpTicks = 0;
+            penalties.put(BlockPos.containing(end.add(0, 0.01, 0)), now + 300);
+            path = null;
+            stuck++;
+        }
     }
 
     /** 面向牆、起跳、在空中抓住牆頂翻上去。 */

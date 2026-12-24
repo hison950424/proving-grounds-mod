@@ -95,6 +95,13 @@ final class AiBallistics {
         return -1;
     }
 
+    /** 不看障礙物的低平弧線仰角（弧度，往上為正）；打不到時回傳誤差最小的角度。 */
+    static double angle(double h, double dy, double speed, double g) {
+        double[] nearest = new double[1];
+        List<Arc> arcs = arcs(h, dy, speed, g, false, nearest);
+        return arcs.isEmpty() ? nearest[0] : arcs.get(0).angle();
+    }
+
     /** 不看障礙物時最先會選的弧線飛幾 tick；打不到回傳 -1。 */
     static int openFlightTicks(double h, double dy, double speed, double g, boolean high) {
         List<Arc> arcs = arcs(h, dy, speed, g, high, new double[1]);

@@ -24,6 +24,7 @@ import javax.annotation.Nullable;
  * 檔案: AiMovementTacticsEvaluator.java
  * 目的: AI 身法的分級權限（弱／中／強／惡夢）與執行。
  *       弱只會攀爬 2 格以下的牆；中加上牆緣窺探與撤退飛撲；強全部會、最多連 2 段；惡夢最多連 3 段。
+ *       強以上滑牆時，目的地在上方就面牆連續蹬跳（最多 5 次、一次比一次矮）攀上牆頂或開口。
  *       冷卻 6／4／2.5／1.5 秒。中以上平常趕路的翻牆不受冷卻限制（否則會卡在牆邊），交戰中才受限。
  * 執行者：決策由 AiArbitrator 呼叫 try… 系列；每 tick 由 AiBrain 呼叫 tickFrame（在微操之後，所以起跳方向不會被改掉）
  *       與 tickHanging（掛在牆上時）；AiNavigator 翻牆前問 climbLimit。
@@ -58,6 +59,9 @@ final class AiMovementTacticsEvaluator {
     /** 這次撤退已經擲過飛撲骰子（值＝撤退開始時間）。 */
     private long rolledRetreat = -1;
     private long nextSmoke, freeClimbUntil;
+    /** 面牆連續蹬跳往上：牆的朝向與開始時間（-1＝沒在做）。 */
+    private float chainYaw;
+    private long chainSince = -1;
 
     AiMovementTacticsEvaluator(AiBrain brain) {
         this.brain = brain;
@@ -141,6 +145,24 @@ final class AiMovementTacticsEvaluator {
         return Mth.wrapDegrees(wallYaw + (side >= 0 ? turn : -turn));
     }
 
+    /** 每次蹬完到再貼上牆會掉的高度、最後一次蹬完伸手抓得到腳底上方幾格的牆緣。 */
+    private static final double CHAIN_LOSS = 0.15, CHAIN_GRAB = 1.8;
+
+    /** 已經蹬了 used 次，剩下的次數（高度遞減）全部面牆往上蹬，最高還抓得到腳底上方幾格的牆緣。 */
+    static double chainReach(int used) {
+        double reach = CHAIN_GRAB;
+        for (int i = Math.max(0, used); i < WallMovementMath.WALL_JUMP_MAX_CHAIN; i++) {
+            reach += WallMovementMath.WALL_JUMP_DECAY_SCALES[i] - CHAIN_LOSS;
+        }
+        return reach;
+    }
+
+    /** 值不值得連蹬上去：目的地在上方、還有次數、牆頂構得到，而且不會爬到比目的地高太多的地方。 */
+    static boolean chainWorth(int used, double feetY, double topY, double goalY) {
+        return used < WallMovementMath.WALL_JUMP_MAX_CHAIN && goalY > feetY + 1.5 && topY <= goalY + 2.5
+            && topY > feetY && topY - feetY <= chainReach(used);
+    }
+
     // ── 狀態 ─────────────────────────────────────────────────────────────────
 
     AiDifficultyResolver.Tier tier() { return AiDifficultyResolver.getEffectiveTier(self); }
@@ -159,6 +181,7 @@ final class AiMovementTacticsEvaluator {
         peekClue = null;
         scanning = false;
         rolledRetreat = -1;
+        chainSince = -1;
         lastSkill = -10000;
         nextPeek = nextDoor = nextSmoke = freeClimbUntil = 0;
     }
@@ -179,6 +202,11 @@ final class AiMovementTacticsEvaluator {
             launch = null;
             diveAt = -1;
             peekJump = -1;
+            chainSince = -1;
+            return;
+        }
+        if (chainSince >= 0) {
+            tickChain();
             return;
         }
         if (launch != null) {
@@ -400,11 +428,80 @@ final class AiMovementTacticsEvaluator {
 
     private void tickSlide(AiDifficultyResolver.Tier t) {
         brain.state = "貼牆滑行";
+        if (WallClimb.serverActiveTick(self) >= 2 && chainUp(t)) return;
         if (WallClimb.serverActiveTick(self) < 6 || !canUse(t, Skill.WALL_JUMP, since(), true)) return;
         boolean enemy = brain.senses.contacts.values().stream()
             .anyMatch(c -> c.visible && c.pos.distanceToSqr(self.position()) <= 20 * 20);
         boolean landing = !self.serverLevel().noCollision(self, self.getBoundingBox().move(0, -1.6, 0));
         if (enemy || landing) wallJump(WallClimb.serverWallYaw(self), false, enemy && maxCombo(t) >= 3);
+    }
+
+    /** 滑牆中，目的地在上方、牆頂構得到、附近沒有敵人看著：面牆往上蹬一次。 */
+    private boolean chainUp(AiDifficultyResolver.Tier t) {
+        Vec3 goal = brain.nav.goal();
+        if (goal == null || !canUse(t, Skill.WALL_JUMP, since(), true) || self.hitWithin(20)
+            || brain.senses.contacts.values().stream().anyMatch(c -> c.visible)) {
+            chainSince = -1;
+            return false;
+        }
+        float yaw = WallClimb.serverWallYaw(self);
+        double top = wallTop(yaw);
+        if (Double.isNaN(top) || !chainWorth(WallClimb.serverWallJumps(self), self.getY(), top, goal.y)
+            || WallClimb.triggerAiWallJump(self, yaw, 0f, 1f) == null) {
+            chainSince = -1;
+            return false;
+        }
+        brain.nav.climbEnd = null;
+        chainYaw = yaw;
+        if (chainSince < 0) chainSince = brain.now;
+        used();
+        brain.state = "連續蹬牆";
+        return true;
+    }
+
+    /** 蹬起來之後：面向牆，抓得到牆緣就翻上去，抓不到就再貼牆，由 tickSlide 接著蹬。 */
+    private void tickChain() {
+        if (self.onGround() || self.isInWater() || brain.now - chainSince > 160) {
+            chainSince = -1;
+            return;
+        }
+        WallMovementMath.WallNormal n = WallMovementMath.wallOutwardNormalFromInwardYaw(chainYaw);
+        brain.nav.forceYaw = chainYaw;
+        brain.move = new Vec3(-n.normalX(), 0, -n.normalZ());
+        brain.jump = false;
+        brain.wantCrouch = brain.wantStealthCrouch = brain.forceCrouch = brain.wantCombatDodgeCrouch = false;
+        brain.state = "連續蹬牆";
+        self.setYRot(chainYaw);
+        self.setYHeadRot(chainYaw);
+        WallClimb.ClimbTarget edge = WallClimb.findClimbTarget(self);
+        if (edge != null && edge.kind() <= WallClimb.KIND_HIGH) {
+            WallClimb.startServer(self, edge.wallPos(), edge.yaw());
+            if (WallClimb.isClimbing(self)) {
+                chainSince = -1;
+                brain.nav.stop(); // 舊路線從牆下出發，已經不能用
+                brain.nav.climbEnd = edge.targetPos();
+                used();
+                return;
+            }
+        }
+        WallClimb.ClimbTarget wall = WallClimb.findWallSlideTarget(self);
+        if (wall != null) WallClimb.startSlideServer(self, wall.wallPos(), wall.yaw());
+    }
+
+    /** 面前這道牆往上第一個鑽得進去（至少 1 格淨空）的牆緣高度；自己這一側被擋住或 7 格內沒有回傳 NaN。 */
+    private double wallTop(float wallYaw) {
+        ServerLevel level = self.serverLevel();
+        WallMovementMath.WallNormal n = WallMovementMath.wallOutwardNormalFromInwardYaw(wallYaw);
+        BlockPos base = BlockPos.containing(self.getX() - n.normalX() * 0.8, self.getY() + 0.5, self.getZ() - n.normalZ() * 0.8);
+        for (int i = 0; i <= 7; i++) {
+            BlockPos p = base.above(i);
+            if (!solid(level, p) || solid(level, p.above())) continue;
+            double top = p.getY() + level.getBlockState(p).getCollisionShape(level, p).max(Direction.Axis.Y);
+            if (top <= self.getY() + 0.5) continue;
+            AABB column = new AABB(self.getX() - 0.25, self.getY() + 0.5, self.getZ() - 0.25, self.getX() + 0.25, top + 0.9, self.getZ() + 0.25);
+            return level.noCollision(self, column) ? top : Double.NaN;
+        }
+        return Double.NaN;
     }
 
     // ── 飛撲 ─────────────────────────────────────────────────────────────────
