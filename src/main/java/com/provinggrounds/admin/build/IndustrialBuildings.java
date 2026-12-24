@@ -90,6 +90,7 @@ final class IndustrialBuildings {
         c.box(10, 1, 25, 17, 4, 27, Blocks.WHITE_CONCRETE);
         c.clear(11, 1, 26, 16, 3, 26);
         c.doorway(12, 1, 25, 2);
+        c.doorwaySide(10, 1, 26, 1); // 前門正對貨櫃，另開側門
         c.windowX(11, 2, 25, 11, 3, Blocks.GLASS_PANE);
         c.deskUnit(15, 1, 26, Blocks.SMOOTH_STONE, Blocks.POLISHED_ANDESITE_STAIRS, Direction.NORTH);
 

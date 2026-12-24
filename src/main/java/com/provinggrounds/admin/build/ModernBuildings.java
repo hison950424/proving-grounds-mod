@@ -726,6 +726,7 @@ final class ModernBuildings {
         c.walls(-5, 13, 19, 5, 16, 26, Blocks.GRAY_CONCRETE);
         c.box(-5, 17, 19, 5, 17, 26, Blocks.DEEPSLATE_TILES);
         c.doorway(-1, 13, 19, 3);
+        c.cornerStairs(4, 2, 12, 17, 22, 1, -1, 2, 3, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.pillar(0, 18, 19, 23, Blocks.IRON_BARS);
         c.tallCover(-12, 8, -7, 8, 13, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
         c.tallCover(7, 8, 12, 8, 13, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);

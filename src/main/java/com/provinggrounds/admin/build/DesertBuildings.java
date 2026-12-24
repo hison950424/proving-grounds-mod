@@ -72,6 +72,10 @@ final class DesertBuildings {
         // 南北同側二樓空橋 (z=15..19, x=-14..-12 & 12..14)
         c.box(-15, 6, 15, -12, 6, 19, Blocks.SMOOTH_SANDSTONE);
         c.box(12, 6, 15, 15, 6, 19, Blocks.SMOOTH_SANDSTONE);
+        for (int dz : new int[] { 15, 19 }) {
+            c.doorway(-14, 7, dz, 2);
+            c.doorway(13, 7, dz, 2);
+        }
 
         // 48 個物資箱點位 (每棟堡樓貼牆／掩體各 10 點 + 市集貼攤位與橋欄 8 點 = 48)
         for (int[] reg : new int[][] { { -14, 8 }, { -14, 25 }, { 14, 8 }, { 14, 25 } }) {
@@ -100,7 +104,7 @@ final class DesertBuildings {
         c.doorwaySide(streetX, 7, z0 + 9 - (rear ? 5 : 0), 2);
         c.doorway(midX - 1, 1, rear ? z1 : z0, 3);
         c.windowZ(streetX, 2, z0 + 2, z0 + 4, 3, Blocks.OAK_FENCE);
-        c.windowZ(streetX, 8, z0 + 2, z0 + 4, 3 + 6, Blocks.OAK_FENCE);
+        c.windowZ(streetX, 8, z0 + (rear ? 8 : 2), z0 + (rear ? 10 : 4), 3 + 6, Blocks.OAK_FENCE); // 避開通往木橋的門
         c.bunkerCoverL(midX, 1, midZ + 2, westSide ? -2 : 2, -2, Blocks.RED_SANDSTONE, Blocks.SANDSTONE_SLAB);
         c.counter(midX - 2, z0 + 3, midX + 2, z0 + 3, 7, Blocks.TERRACOTTA);
         c.tallCover(midX - 3, midZ, midX + 3, midZ, 13, Blocks.SANDSTONE, Blocks.SMOOTH_SANDSTONE_SLAB);

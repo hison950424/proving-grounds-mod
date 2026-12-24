@@ -57,6 +57,7 @@ final class MaritimeBuildings {
         c.box(-7, 4, 5, 7, 4, 12, Blocks.DEEPSLATE_TILES);
         c.parapet(-12, 5, 12, 12, 49, Blocks.IRON_BARS, false);
         c.parapet(-7, 5, 5, 7, 12, Blocks.IRON_BARS, false);
+        c.doorway(-1, 1, 12, 3); // 艦首船艙的艙門
         // 碼頭登艦側面舷門
         c.doorwaySide(-12, 1, 20, 3);
         c.doorwaySide(12, 1, 20, 3);
@@ -168,8 +169,8 @@ final class MaritimeBuildings {
         c.windowX(-14, 9, 7, 14, 9, Blocks.IRON_BARS);
         c.windowX(-14, 9, 35, 14, 9, Blocks.IRON_BARS);
         // 雙研究帳篷站點
-        c.counter(-16, 19, -15, 22, 9, Blocks.QUARTZ_BLOCK);
-        c.counter(15, 19, 16, 22, 9, Blocks.QUARTZ_BLOCK);
+        c.counter(-16, 22, -16, 25, 9, Blocks.QUARTZ_BLOCK); // 貼外側，環橋才走得過去
+        c.counter(16, 22, 16, 25, 9, Blocks.QUARTZ_BLOCK);
 
         // 寬 2 格鋼橋樓梯 0->8 (無電梯)
         c.staircaseZ(-17, -16, 0, 8, 12, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
@@ -388,6 +389,8 @@ final class MaritimeBuildings {
         c.staircaseZ(-11, -10, 0, 4, 24, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(10, 11, 0, 4, 24, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(-2, -1, 4, 9, 17, -1, Blocks.STONE_BRICK_STAIRS, Blocks.ORANGE_CONCRETE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(1, 2, 4, 9, 15, 1, Blocks.STONE_BRICK_STAIRS, Blocks.BLUE_CONCRETE, Blocks.DEEPSLATE_BRICKS); // 中間天橋
+        c.staircaseX(37, 38, 15, 19, -2, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS); // 艦橋屋頂
         c.staircaseZ(1, 2, 4, 9, 24, 1, Blocks.STONE_BRICK_STAIRS, Blocks.GREEN_CONCRETE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseX(42, 43, 4, 10, -7, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseX(39, 40, 10, 15, 7, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);

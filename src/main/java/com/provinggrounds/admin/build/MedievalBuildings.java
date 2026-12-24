@@ -157,7 +157,7 @@ final class MedievalBuildings {
             c.box(tc[0], 17, tc[1], tc[0] + 6, 17, tc[1] + 6, Blocks.STONE_BRICKS);
             c.parapet(tc[0], 18, tc[1], tc[0] + 6, tc[1] + 6, Blocks.STONE_BRICK_WALL, true);
             c.doorwaySide(tc[0] < 0 ? tc[0] + 6 : tc[0], 1, tc[1] + 2, 2);
-            c.doorway(tc[0] + 2, 7, tc[1] < 10 ? tc[1] + 6 : tc[1], 2);
+            c.doorway(tc[0] < 0 ? tc[0] + 1 : tc[0] + 4, 7, tc[1] < 10 ? tc[1] + 6 : tc[1], 2); // 對準兩側城牆走道
             c.doorwaySide(tc[0] < 0 ? tc[0] + 6 : tc[0], 7, tc[1] < 10 ? tc[1] + 1 : tc[1] + 4, 2); // 通往前後城牆走道
             // 塔內只有 5×5，沿外牆轉角上樓；每層同一位置往上疊
             int outerX = tc[0] < 0 ? tc[0] + 1 : tc[0] + 5, turn = tc[0] < 0 ? 1 : -1, toWall = tc[1] < 10 ? -1 : 1;

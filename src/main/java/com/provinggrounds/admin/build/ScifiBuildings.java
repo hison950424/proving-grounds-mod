@@ -198,12 +198,21 @@ final class ScifiBuildings {
         c.doorway(-1, 2, 22, 3);
         c.stair(-5, 1, 15, Blocks.QUARTZ_STAIRS, Direction.EAST);
         c.stair(5, 1, 15, Blocks.QUARTZ_STAIRS, Direction.WEST);
-        // 艙內兩排戰術座椅掩體
-        c.sofaZ(-2, 2, 11, 19, Blocks.POLISHED_ANDESITE_STAIRS, Direction.EAST);
-        c.sofaZ(2, 2, 11, 19, Blocks.POLISHED_ANDESITE_STAIRS, Direction.WEST);
+        c.doorwaySide(-3, 2, 14, 3); // 內層艙壁也要開，艙門才通
+        c.doorwaySide(3, 2, 14, 3);
+        c.doorway(-1, 2, 21, 3);
+        // 艙內兩排戰術座椅掩體（艙門前留空）
+        for (int[] row : new int[][] { { 11, 13 }, { 17, 19 } }) {
+            c.sofaZ(-2, 2, row[0], row[1], Blocks.POLISHED_ANDESITE_STAIRS, Direction.EAST);
+            c.sofaZ(2, 2, row[0], row[1], Blocks.POLISHED_ANDESITE_STAIRS, Direction.WEST);
+        }
         // 左右雙機翼＋海晶燈引擎尾噴口
         c.box(-10, 2, 12, -5, 2, 19, Blocks.QUARTZ_BLOCK);
         c.box(5, 2, 12, 10, 2, 19, Blocks.QUARTZ_BLOCK);
+        for (int wx : new int[] { -5, 5 }) { // 艙門外降一階，出艙可以走上機翼
+            c.clear(wx, 2, 14, wx, 2, 16);
+            c.box(wx, 1, 14, wx, 1, 16, Blocks.QUARTZ_BLOCK);
+        }
         c.box(-3, 2, 23, -2, 3, 23, Blocks.SEA_LANTERN);
         c.box(2, 2, 23, 3, 3, 23, Blocks.SEA_LANTERN);
 

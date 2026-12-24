@@ -122,6 +122,24 @@ class WildStructuresWalkTest {
         assertTrue(got >= want * 0.9, "大型建築補不滿物資點：" + got + "/" + want);
     }
 
+    /** 大型建築設計好的物資點都要走得到；只有要攀 2 格高台或下水的少數幾點例外（數量寫死，變多就失敗）。 */
+    @Test
+    void plannedLootInBigBuildingsIsReachable() {
+        Map<String, Integer> climbOrSwim = Map.of("med_grand_theater", 6, "med_gothic_cathedral", 2, "des_oasis_palace", 1);
+        List<String> bad = new ArrayList<>();
+        for (BuildingBlueprint b : BuildingCatalog.all()) {
+            FakeServer w = FakeServer.create();
+            BuildingCanvas c = new BuildingCanvas(w, new BlockPos(0, 64, 0), Direction.NORTH);
+            b.builder().build(c);
+            c.finalizeShapes();
+            Set<BlockPos> seen = walk(w, new BlockPos(0, 65, 45));
+            List<String> miss = new ArrayList<>();
+            for (BlockPos p : c.lootPoints()) if (!seen.contains(p)) miss.add("(" + p.getX() + "," + (p.getY() - 64) + "," + -p.getZ() + ")");
+            if (miss.size() > climbOrSwim.getOrDefault(b.id(), 0)) bad.add(b.id() + " 走不到 " + miss);
+        }
+        assertTrue(bad.isEmpty(), String.join("\n", bad));
+    }
+
     private static void check(String name, int width, int depth, boolean centred, int loot, Consumer<BuildingCanvas> builder, List<String> bad) {
         FakeServer w = FakeServer.create();
         BuildingCanvas c = new BuildingCanvas(w, new BlockPos(0, 64, 0), Direction.NORTH);
