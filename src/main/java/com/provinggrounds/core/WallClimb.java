@@ -590,7 +590,6 @@ public final class WallClimb {
     @Nullable
     private static ClimbTarget findWallSlideTargetImpl(Player p, boolean obliqueOnly) {
         if (!canStartBase(p) || isFreeFallLocked(p) || p.onClimbable()) return null;
-        if (!obliqueOnly && p.getDeltaMovement().y > 0.08) return null; // AV-01：允許頂點附近微幅上升切入（k_accel = 0.18）
         if (p.level().isClientSide()) {
             if (!p.isLocalPlayer() || CLIENT_ACTIVE.containsKey(p.getId()) || System.currentTimeMillis() < clientCooldownUntilMs) return null;
             WallJumpFlight jf = clientJumpFlight;
@@ -1197,12 +1196,16 @@ public final class WallClimb {
         WallMovementMath.ApproachResult approach = WallMovementMath.classifyWallApproach(normalDot, wallHeight, minClimbHeight);
         boolean stagedBrHighSlide = !obliqueOnly && WallMovementMath.shouldStagePeekFirst(climbModeAllowed(p), wallHeight)
             && approach == WallMovementMath.ApproachResult.CLIMB_OR_PEEK;
-        if (approach != WallMovementMath.ApproachResult.OBLIQUE_SLIDE && !stagedBrHighSlide) {
+        // 只要前方是夠高的垂直牆面就能貼牆滑行：不論牆頂有沒有空間、牆高落在哪一段
+        // （攀爬／窺探已在呼叫端先試過，構不到才輪到這裡；牆太矮能直接跨過的不算）
+        boolean anyVerticalWall = !obliqueOnly && wallHeight >= minClimbHeight;
+        if (approach != WallMovementMath.ApproachResult.OBLIQUE_SLIDE && !stagedBrHighSlide && !anyVerticalWall) {
             return null;
         }
         if (WallMovementMath.isWallSlideHeight(wallHeight)) {
             if (obliqueOnly) return null;
-            if (!WallMovementMath.isWithinSlideVerticalWindow(sampleY, wallBounds[1], groundClearance)) {
+            // 離地淨空放寬到 0.30：剛起跳、離地面還近時再按一次跳躍也要能貼牆
+            if (sampleY > wallBounds[1] + WallMovementMath.SLIDE_TOP_ABOVE_TOLERANCE + 1.0e-6 || groundClearance < 0.30) {
                 return null;
             }
         } else {

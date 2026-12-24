@@ -3,12 +3,12 @@
 > 最後更新：2026-12-24　目前版本：**0.48.1**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
 > 工作分支：`port/tacz-1.20.1`（從標籤 v0.44.0／8fc2415 建立）。`feat/upgrade-mc26`、`main`、`backups/` 不可動。
 
+- **貼牆滑行修正（最新，待測）**：空中再按跳躍面對任何夠高的垂直牆（牆高 ≥1.06／1.45 格；攀爬與窺探構不到時），不論牆頂有沒有空間、牆高在 3.05～3.45 格之間，都會貼牆滑行；上升中也能切入；離地淨空門檻由 1.15 降為 0.30 格。程式在 `core/WallClimb.computeSlideTargetAtSample` 與 `findWallSlideTargetImpl`。
 ## 規則摘要
 - 一律繁體中文；不 push、不 reset --hard、不執行部署腳本（`一鍵部署.bat`、`tools/deploy.ps1` 由使用者手動執行）。
 - 一次只開一個施工討論串；完成建置測試 → 更新本檔 → 本機 commit 後停止。
 - 建置指令：`./gradlew.bat clean check build --no-daemon --offline --console=plain`（成品 `build/libs/provinggrounds-<版本>.jar`）。
-- 平常不讀改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`。
-- `git stash` 裡有 `feat/upgrade-mc26` 的 CLAUDE.md／GEMINI.md 未提交修改，保留不動。
+- 平常不讀改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`。`git stash` 裡有 `feat/upgrade-mc26` 的 CLAUDE.md／GEMINI.md 未提交修改，保留不動。
 - 未追蹤的 `tools/bin/`（ffmpeg.exe，約 101 MB）、`.cache/`、`config/` 是本機檔案，不提交。
 ## 已完成（批 2～17 都只通過建置與單元測試，還沒進遊戲測過）
 ## 批 3 重點
