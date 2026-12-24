@@ -24,6 +24,7 @@ public class WorldEvents {
         GameManager.get().setServer(server);
         // 讀取跨局玩家資料（world/data/provinggrounds_players.dat）
         PlayerDataManager.get().attach(server);
+        com.provinggrounds.data.AiTierStore.restore(server); // 全場 AI 強度還原
         // 崩潰恢復：一律從大廳開始；參賽者重新登入時依 pg_br 標記還原
         GameManager.get().reset();
         int ghosts = com.provinggrounds.data.AltarLedger.pruneMissing(server);

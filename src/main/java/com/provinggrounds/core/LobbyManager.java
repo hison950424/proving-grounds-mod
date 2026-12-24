@@ -520,7 +520,11 @@ public final class LobbyManager {
                 if (targetId == null || !AiRoster.remove(targetId, isCompetitiveLobby())) return false;
             }
             case CLEAR_AI -> AiRoster.clear();
-            case SET_AI_TIER -> AiDifficultyResolver.setGlobal(AiDifficultyResolver.Tier.byOrdinal(arg));
+            case SET_AI_TIER -> {
+                AiDifficultyResolver.Tier tier = AiDifficultyResolver.Tier.byOrdinal(arg);
+                AiDifficultyResolver.setGlobal(tier);
+                com.provinggrounds.data.AiTierStore.save(server, tier); // 重啟後保留
+            }
             case SET_AI_TIER_ONE -> {
                 if (targetId == null || AiRoster.entries().stream().noneMatch(e -> e.id().equals(targetId))) return false;
                 AiDifficultyResolver.setOverride(targetId, arg < 0 ? null : AiDifficultyResolver.Tier.byOrdinal(arg));

@@ -49,11 +49,8 @@ final class AiCombat {
     /** 接下來 ticks 內不開槍（死屍偽裝隱身時）。 */
     void holdFire(int ticks) { holdFireUntil = Math.max(holdFireUntil, brain.now + ticks); }
     private boolean wasReloading;
-    /** 遠距離點射已經打了幾發、這一輪打幾發。 */
-    private int burst, burstLimit = 4;
     // 敵人剛縮回時的補射
-    private long suppressSeen = -1, nextSuppress;
-    private int suppressLeft;
+    private long nextSuppress;
     /** 同一側掩體打多久要換位（每次找到掩體時抽）。 */
     private int swapTicks = 70;
     /** 下一次投擲走高拋（越過矮牆、反斜坡）。 */
@@ -74,7 +71,7 @@ final class AiCombat {
     private long nextJitter;
     // 首發反應時間：這次發現的目標、發現時間、抽到幾 tick
     @Nullable private UUID delayTarget;
-    private long delaySince = -1;
+    private long delaySince = -1, delayLastSeen = -1000;
     private int delayTicks;
     private long lastShotTick = -100;
     // 掩體探頭複合行動
@@ -327,18 +324,13 @@ final class AiCombat {
     private boolean suppressLeftover(AiSenses.Contact c, double dist) {
         long hidden = brain.now - c.seenTick;
         if (dist < AiConfig.longBurstRange() || hidden < 2 || hidden > 30 || c.seenTick - lastShotTick > 20) return false; // 剛才還沒來得及開火就不補射
-        if (suppressSeen != c.seenTick) {
-            suppressSeen = c.seenTick;
-            suppressLeft = 2 + self.getRandom().nextInt(2);
-        }
         ItemStack gun = self.getMainHandItem();
-        if (suppressLeft <= 0 || !AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
+        if (!AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) return false;
         String type = AiItems.gunType(gun);
         if (type.equals("rpg") || type.equals("shotgun")) return false;
         Vec3 aim = c.pos.add(c.aim).add(0, drop(gun, c.pos), 0);
         brain.snapLook(aim);
         if (brain.now >= holdFireUntil && brain.now >= nextSuppress && !teammateInLine(aim)) {
-            suppressLeft--;
             nextSuppress = brain.now + 5;
             fire(aim);
         }
@@ -485,11 +477,15 @@ final class AiCombat {
 
     /** 首發反應時間依強度，每次重新發現（c.since 改變）抽一次；持續交火不重抽。 */
     private int firstShotDelay(AiSenses.Contact c) {
+        long now = brain.now;
         if (!c.id.equals(delayTarget) || c.since != delaySince) {
+            // 同一個人 3 秒（60 tick）內重新出現：幾乎立刻反應（2～4 tick）；超過才完整抽樣首發反應
+            boolean recent = c.id.equals(delayTarget) && now - delayLastSeen <= 60;
             delayTarget = c.id;
             delaySince = c.since;
-            delayTicks = AiReactionHelper.sampleDelay(self);
+            delayTicks = recent ? 2 + self.getRandom().nextInt(3) : AiReactionHelper.sampleDelay(self);
         }
+        delayLastSeen = now;
         return delayTicks;
     }
 
@@ -559,17 +555,7 @@ final class AiCombat {
             case NEED_BOLT -> TaczBot.bolt(self);
             case NO_AMMO -> TaczBot.reload(self);
             case FAILED -> holdFireUntil = now + 10;
-            case FIRED -> { // 遠距離點射：打幾發停一下讓槍口收回
-                lastShotTick = now;
-                String type = AiItems.gunType(self.getMainHandItem());
-                if (h >= LONG_RANGE && (type.equals("rifle") || type.equals("dmr") || type.equals("smg") || type.equals("mg"))
-                    && ++burst >= burstLimit) {
-                    burst = 0;
-                    // 超過遠距點射距離：每次 3～5 發
-                    burstLimit = h >= AiConfig.longBurstRange() ? 3 + self.getRandom().nextInt(3) : 4;
-                    holdFireUntil = now + 6 + self.getRandom().nextInt(4);
-                }
-            }
+            case FIRED -> lastShotTick = now; // 不設發數上限：連射由彈匣、換彈與後座力自然決定
             default -> {}
         }
     }

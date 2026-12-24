@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -231,7 +232,11 @@ final class AiPlaybook {
         if (TeamBlackboard.mates(self).stream().noneMatch(m -> m.hitWithin(80))) return false;
         if (windowFor != squad.playStart) {
             windowFor = squad.playStart;
-            findWindow(goal);
+            beginWindowScan(goal);
+        }
+        if (windowScan != null) { // 分幀掃描：掃完前先照一般路線走
+            stepWindowScan();
+            if (windowScan != null) return false;
         }
         Vec3 at = window;
         BlockPos pane = glass;
@@ -254,27 +259,49 @@ final class AiPlaybook {
         return true;
     }
 
-    /** 目標周圍 6 格、一樓高度、外側站得住的玻璃（挑離正面進攻路線最偏的）。 */
-    private void findWindow(Vec3 goal) {
+    /** 側窗掃描進度（分幀，每 tick 只看一小批方塊）。 */
+    private static final class WindowScan {
+        List<BlockPos> cells = new ArrayList<>();
+        int index;
+        double best = Double.MAX_VALUE;
+        Vec3 goal, front;
+    }
+
+    @Nullable private WindowScan windowScan;
+    private static final int WINDOW_CELLS_PER_TICK = 90;
+
+    /** 目標周圍 6 格、一樓高度、外側站得住的玻璃（挑離正面進攻路線最偏的）；分幀完成。 */
+    private void beginWindowScan(Vec3 goal) {
         window = null;
         glass = null;
-        var level = self.serverLevel();
-        Vec3 front = self.position().subtract(goal).multiply(1, 0, 1).normalize();
-        double best = Double.MAX_VALUE;
+        WindowScan sc = new WindowScan();
+        sc.goal = goal;
+        sc.front = self.position().subtract(goal).multiply(1, 0, 1).normalize();
         BlockPos center = BlockPos.containing(goal);
-        for (BlockPos p : BlockPos.betweenClosed(center.offset(-6, 0, -6), center.offset(6, 2, 6))) {
+        for (BlockPos p : BlockPos.betweenClosed(center.offset(-6, 0, -6), center.offset(6, 2, 6))) sc.cells.add(p.immutable());
+        windowScan = sc;
+    }
+
+    private void stepWindowScan() {
+        WindowScan sc = windowScan;
+        if (sc == null) return;
+        var level = self.serverLevel();
+        int end = Math.min(sc.cells.size(), sc.index + WINDOW_CELLS_PER_TICK);
+        for (; sc.index < end; sc.index++) {
+            BlockPos p = sc.cells.get(sc.index);
             if (!level.isLoaded(p) || level.getBlockState(p).getSoundType() != SoundType.GLASS) continue;
-            Vec3 out = Vec3.atCenterOf(p).subtract(goal).multiply(1, 0, 1).normalize();
+            Vec3 out = Vec3.atCenterOf(p).subtract(sc.goal).multiply(1, 0, 1).normalize();
             BlockPos stand = AiNavigator.standPos(level, p.getX() + 0.5 + out.x * 1.3, p.getY() - 1, p.getZ() + 0.5 + out.z * 1.3);
             if (stand == null || Math.abs(stand.getY() - p.getY()) > 2 || !level.canSeeSky(stand.above())) continue; // 只找站在屋外的窗
             Vec3 at = Vec3.atBottomCenterOf(stand);
-            double score = Math.abs(out.dot(front)) * 10 + at.distanceTo(self.position());
-            if (score < best && brain.zoneSafe(at)) {
-                best = score;
+            double score = Math.abs(out.dot(sc.front)) * 10 + at.distanceTo(self.position());
+            if (score < sc.best && brain.zoneSafe(at)) {
+                sc.best = score;
                 window = at;
-                glass = p.immutable();
+                glass = p;
             }
         }
+        if (sc.index >= sc.cells.size()) windowScan = null;
     }
 
     private void choose(TeamBlackboard squad, List<AiPlayer> mates, Vec3 enemy) {

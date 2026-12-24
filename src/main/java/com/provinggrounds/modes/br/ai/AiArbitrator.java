@@ -41,6 +41,9 @@ final class AiArbitrator {
     private Variant variant = Variant.NONE;
     /** 這 tick 做的事（監控器顯示在主狀態括號裡）。 */
     private String detail = "";
+    /** 狀態最短停留：切換後 35 tick 內不再被一般條件切走。 */
+    private static final int DWELL_TICKS = 35;
+    private long dwellUntil;
     private long lockUntil, decidedAt = -1, variantUntil, nextVariant, nextCrossfire, nextBackstab, retreatFailed = -1;
     private boolean interrupted, wasRush;
     private float lastRatio = 1;
@@ -194,10 +197,13 @@ final class AiArbitrator {
         boolean cornered = !armed() && target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 4 * 4;
         boolean rush = TeamTactics.advantage(brain);
         boolean urgent = interrupted || crossed || (cornered && state != State.PUSH) || (rush && !wasRush);
+        // 遲滯鎖：切換後駐留 35 tick，擋住一般切換；血量 < 25%、有人貼到 4 格內、或優勢窗口剛開啟（10 tick 偵測一次，要立刻壓上）才可打破
+        boolean closeFace = target != null && target.visible && target.pos.distanceToSqr(self.position()) < 4 * 4;
+        boolean dwelling = state != null && state != State.RETREAT && now < dwellUntil && hp >= 0.25f && !closeFace && !(rush && !wasRush) && !interrupted && !crossed;
         wasRush = rush;
         interrupted = false;
         // 情報失效、也沒有進行中的戰術：離開戰鬥
-        if (!brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
+        if (!dwelling && !brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
             && !brain.retaliate.active() && !brain.suppression.confused() && !brain.antiSniper.active() && now >= variantUntil) {
             state = null;
             variant = Variant.NONE;
@@ -205,7 +211,7 @@ final class AiArbitrator {
             return;
         }
         State want = desired(target, cornered);
-        if (state == null || (want != state && (urgent || now >= lockUntil))) {
+        if (state == null || (want != state && !dwelling && (urgent || now >= lockUntil))) {
             if (state != null && state != want) AiMatchStatsTracker.stateSwitch();
             state = want;
             if (want == State.RETREAT) retreatSince = now;
@@ -216,6 +222,7 @@ final class AiArbitrator {
             spot = null;
             int base = AiConfig.lockTicks();
             lockUntil = now + base - 5 + self.getRandom().nextInt(11);
+            dwellUntil = now + DWELL_TICKS;
         }
     }
 
