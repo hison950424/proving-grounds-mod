@@ -1,185 +1,23 @@
-# 交接文件（給接手的 Claude 對話）
+# 交接文件（精簡版，上限 150 行）
 
-> 用途：對話記憶（上下文）快滿時，把重點交接給新的對話。**接手的對話先讀完這份**，記憶到 90% 時更新這份文件、提交，再開新對話交接（使用者會提醒）。
-> 最後更新：2026-12-01（**v0.43.0 已發佈到 GitHub**，網路版本 43，含大逃殺 AI 敵人、地圖標點等；使用者已用部署批次檔編譯並開服，AI 功能的 `docs/TESTING.md` 項目尚待使用者回報。規範以 CLAUDE.md 為準：不主動執行建置。）
+> 最後更新：2026-12-24　目前版本：**0.44.0**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 工作分支：`port/tacz-1.20.1`（從標籤 v0.44.0／8fc2415 建立）。`feat/upgrade-mc26`、`main`、`backups/` 不可動。
 
-## 1. 使用者與溝通
-- 一律用**繁體中文**；使用者第一次做 Forge 模組、不懂程式：每一步先用白話說明「要做什麼、為什麼、做完會怎樣」，術語第一次出現附一句解釋。
-- 使用者常用**手機遠端**看：結尾訊息要能獨立看懂，最後一句寫出問題與選項（例如「要現在發佈嗎？（現在發佈／先不要）」）。
-- 回報時要誠實：哪些實測過、哪些只編譯過、哪些沒做，都講清楚。
-- 對話記憶用到 **90%** 要在回覆開頭提醒（`get_usage` 的 `context.percentUsed`）。
-- 自動記憶資料夾（`C:\Users\assas\.claude\projects\...tacz-reborn\memory\`，索引 `MEMORY.md`）跟著工作資料夾自動載入，裡面有更多偏好。
+## 規則摘要
+- 一律繁體中文；不 push、不 reset --hard、不執行部署腳本（`一鍵部署.bat`、`tools/deploy.ps1` 由使用者手動執行）。
+- 一次只開一個施工討論串；完成建置測試 → 更新本檔 → 本機 commit 後停止。
+- 建置指令：`./gradlew.bat clean check build --no-daemon --offline --console=plain`（成品 `build/libs/provinggrounds-0.44.0.jar`）。
+- 平常不讀改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`。
 
-## 2. 規則
-- **分工（使用者確認過）**：模組的所有實作（新要求、回饋、修錯）都由「目前接手的那個對話」負責，其他對話不寫程式。對話記憶用到 **90%**（`get_usage` 的 `context.percentUsed`）時：先在回覆開頭提醒使用者 → 更新本檔（最後更新日期、已完成、進行中／待決定）並提交 → 開新對話交接，並把這條「所有實作由新對話負責、90% 交接」的規則一起交代下去。
-- **Claude 與 Gemini 輪流（使用者 2026-11-26 確認）**：使用者會輪流用 Claude 和 Gemini 改這個模組，**同一時間只有一個 AI 在這個資料夾工作**，都在 `feature/phase1-setup` 分支上，不另開分支或資料夾（避免合併衝突）。
-  - 開始前：先讀本檔，跑 `git status`、`git log -3` 看上一個 AI 做到哪；有不是自己改的、還沒提交的檔案就先問使用者，不要覆蓋、不要 stash、不要切分支。
-  - 結束前：全部提交，並更新本檔的「最後更新」與「進行中／待決定」，讓下一個 AI 接得上。
-  - 提交訊息結尾寫實際做事的 AI（例如 Gemini 寫自己的名字），不要冒用別的 AI 的名字。
-- **發佈與驗證節奏（使用者 2026-11-26 新規則）**：連續修改調整期間先改程式與文件，**等使用者決定要發佈時再一次執行 `gradlew build`、開發伺服器開機檢查與 `git commit`**，避免每改一小項就等編譯開服。
-- **發佈（使用者 2026-12-01 新規則：只需要更新 GitHub）**：使用者先用「一鍵編譯與部署.bat」編好 → 寫 `CHANGELOG.md` 段落 → 提交（含版本號）→ 標籤 `v<版本>` → 推送分支與標籤 → `gh release create --prerelease` 附上 `build\libs\provinggrounds-<版本>.jar`。不跑 `tools\release.ps1`、不用問伺服器與客戶端關了沒。版本規則：`docs/VERSIONS.md`。
-  發佈後告訴使用者測試步驟在 `docs/TESTING.md`；`docs/NEXT_RELEASE_NOTES.md` 內容移到 CHANGELOG 後清空。
-- **下載**：做模組需要的東西可以下載，但先問，說明用途、檔名、來源、大小；能核對雜湊就核對。素材要能散佈的授權（公眾領域／CC0，CC BY 要記在 `docs/CREDITS.md`）。不要用其他遊戲的素材。
-- 改伺服器設定預設值：用**改名的設定鍵**（例如 `xxx_v2`），不要動使用者的 toml。改伺服器 toml 前確認沒有 java 在跑。
-- `.mcfunction`／`.json` 用 UTF-8 無 BOM。提交訊息繁體中文，結尾 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。
-- 不要分享使用者的 email 或個資；不要取出 git 憑證；release 腳本不 `--force`、不改寫歷史。
+## 批 1（已完成）
+- 從 v0.44.0 建立 `port/tacz-1.20.1`；`libs/` 內 `tacz-1.20.1-1.1.8-hotfix.jar`、`lrtactical-1.20.1-0.4.3.jar` 都在。
+- 離線建置與測試通過（含 checkGunModIsolation、checkNoMeleeLoot）。
+- `feat/upgrade-mc26` 的 CLAUDE.md／GEMINI.md 未提交修改（各多 1 行）已放進 git stash（訊息「feat/upgrade-mc26 的 CLAUDE.md/GEMINI.md 未提交修改」），另有補丁備份在 scratchpad。
 
-## 3. 位置與工具
-| 東西 | 位置 |
-|---|---|
-| 模組原始碼 | `C:\mcdatapack\proving-grounds-mod`（分支 `feature/phase1-setup`，套件 `com.provinggrounds`） |
-| 模組伺服器 | `C:\mcdatapack\1.20.1 Proving Grounds_Server_Mod`（設定 `world/serverconfig/provinggrounds-server.toml`） |
-| Prism 客戶端 | `C:\Users\assas\AppData\Roaming\PrismLauncher\instances\1.20.1 Proving Grounds_Client_Mod\minecraft` |
-| 舊資料包（舊版規則參考） | `C:\mcdatapack\1.20.1 Proving Grounds_Server Side_V3.0.0\world\datapacks\tacz_reborn` |
-| ffmpeg | `C:\mcdatapack\tools\ffmpeg\bin\` |
-| Python | `C:\Users\assas\AppData\Local\Programs\Python\Python314\python.exe`（加 `-I`；印中文設 `PYTHONIOENCODING=utf-8`） |
-| javap（看 TACZ 類別） | `C:\Program Files\Java\jdk-17\bin\javap.exe` |
-| 槍包原始立體聲備份 | `C:\mcdatapack\backups\tacz_stereo_20261124` |
+## 待使用者測試
+- 手動執行部署（`一鍵部署.bat`）後進 1.20.1 客戶端與伺服器，確認 TaCZ 槍械、大逃殺、大廳可正常載入。
 
-- 開發伺服器：`./gradlew runServer`（用 `run_in_background`，等日誌出現 `Done (`），RCON 埠 25575，密碼在 `run/server.properties`。開發客戶端：`./gradlew runClient`（只能看日誌，電腦控制工具抓不到遊戲視窗）。
-- Mixin 沒有 refmap：`remap = false`，方法名同時寫開發名與 SRG 名。SRG 對照：`~/.gradle/caches/forge_gradle/mcp_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/joined/downloadClientMappings/client_mappings.txt`（官方名→混淆名）＋同目錄 `rename/config/joined.tsrg`（混淆名→SRG）。客戶端專用 mixin 放 `provinggrounds.mixins.json` 的 `client`。
-- TACZ 只能在 `compat/` 用反射存取（建置的 `checkGunModIsolation` 會檢查）。TACZ 設定可用反射設值（例：`ClientGunAim.applyDotCrosshairOnce`、`hideTaczInteractText`）。
-- 小技巧：Bash heredoc 會吃反斜線，大段替換建議用 Write 寫一個替換清單檔再用 Python 套用；`./gradlew build -q` 會跑完整檢查。
-
-## 4. 已完成（重點）
-- v0.25.0 已發佈：計畫書 5（`docs/PLAN5_REPORT.md`）、互動鍵 F、點狀準心、邊緣標題、擊殺提示、團隊模式規則、防蹲點、佔點光柱、戰績面板、商店 122 把槍（`docs/SHOP_PRICES.md`）、跑庫塔、方塊還原（`data/BlockLedger` + `LevelSetBlockMixin`）、只有大逃殺會破壞方塊（`core/BlockProtection`）、匯入地圖（`/pg map import`，`docs/MAP_IMPORT.md`）、全員準備自動開始、單人可開任何模式、不擊退（`events/BulletHitEvents`、`ExplosionHitPlayersMixin`）、倒地速度 30%。
-- 已提交、**未發佈（v0.26.0）**，說明草稿 `docs/NEXT_RELEASE_NOTES.md`：降落傘（`item/ParachuteItem`、`ui/ParachuteRenderer`、`HumanoidArmsMixin`）、毒氣彈（模糊漸變、真人咳嗽 `tools/extract_cough_clips.py`、方向偏移）、槍聲方向（`tools/mono_gunpack_sounds.py`，已處理客戶端槍包）、管理員 F3+B 精準判定框（`ui/HitboxDebugRenderer`）、隱藏 TACZ 互動字樣、全體孤狼、一般物品優先放背包。
-
-## 5. 進行中／待決定
-- **v0.44.0 已實作並推送（2026-12-01 晚上，Claude Sonnet 5.5），尚未編譯**：下一步一定先請使用者跑「一鍵編譯與部署.bat」並回報；有紅字就修（沒有編譯器自查過，風險集中在 `modes/br/ai/` 的新舊檔案），修完提交、推送、`gh release edit v0.44.0`（標籤不移動）。之後依 `docs/TESTING.md` Z1～Z13 實測。
-  - 版本：`mod_version=0.44.0`；`PGNetwork.VERSION` 由數字 "44" 改為字串 "0.44.0"（照計畫書「連線版本一致」；下面舊條目的「網路版本 44」是歷史紀錄）。
-  - AI 架構見 CLAUDE.md 第 3 節「AI 戰鬥架構」：`ThreatContext` → `AiArbitrator` → `AiMicro`；`AiBrain.tactics` 的戰鬥戰術只剩 `doRetreat`／`doCombat`。
-  - 與計畫書不同（要告訴使用者／等回饋）：物資箱倍率直接改戰利品表 json，**沒有**做 [battle_royale.loot] 設定；撤退打藥需要身上有藥（沒藥照打）；「假攻誘敵」移除、「雙線夾擊」保留為沒有高點時的備案；打空切近戰只在 4 格內（4～15 格切副武器，沒有副武器就照舊換彈）；換彈「背身低頭」只做蹲低；佯撤、煙霧轉向等是抽權重發生，不保證每次出現。
-- （已完成，見上一條）**新任務交接（2026-12-01 晚上，上一個對話記憶約 83% 交接）**：使用者送來 `docs/PLAN_v0.44.0.md`（版號升 0.44.0、物資箱強化、AI 戰鬥架構收斂重構），**尚未開始實作**。版號依使用者要求改為 0.44.0（網路版本是否同步改要看程式裡的版本標籤；計畫書寫「連線版本一致」，未指定網路協定號 44 是否變動，動手前先確認程式寫法，不確定就問使用者）。AI 重構很大，建議分批提交：版號＋物資箱 → 情報層 ThreatContext → 主狀態仲裁（取代 AiRetaliate／AiSuppression／AiPlaybook／AiAmbush／AiPro 等各自搶權）→ 微操副層 → 監控器格式；每批可各自編譯。
-  - 注意：目前 AI 程式在 `modes/br/ai/`，戰術清單在 `AiBrain.tactics`（改順序要同步 `URGENT_TACTICS`／`ENGAGE_INDEX`）；使用者之前所有批次都已編譯成功（`2e90dac`），但遊戲內幾乎沒實測。
-  - 工作方式（上一個對話實測有效）：Windows 上用 `py`（`python` 是假的商店捷徑）寫小腳本做精確取代、保留 UTF-8 無 BOM 與換行；發佈頁用 `gh release edit`。0.44.0 是新版號：CHANGELOG 新增 0.44.0 段、建 `v0.44.0` 標籤與 Release（不附 jar，因為部署批次檔從 GitHub Releases 抓更新內容），舊標籤不動。
-- **接手重點（2026-12-01 18:03）**：`2e90dac` 編譯成功（jar 18:03，含 874265d、54ba03f、6c5c62a、08705bc、e319d42、2e90dac 六批）。下一步是遊戲內實測（`docs/TESTING.md` Y、X、W、V、U、T 與更早各段），修正實測問題優先於新功能。下面條目寫的「尚未編譯」以本條為準。版本 0.43.1、網路版本 44。流程：改完 → 提交 → CHANGELOG 0.43.1 段 → 推 `feature/phase1-setup` → `gh release edit v0.43.1 --notes-file <該段>`（不附 jar）；不自己編譯；繁體中文白話回覆。對話記憶約 82%，到 90% 提醒使用者並開新對話（把這條規則帶過去）。
-- **AI 懷疑威脅區域（2026-12-01，網路版本 44，尚未編譯）**：取代上一批的精準鎖定；測試 `docs/TESTING.md` Y1～Y4。874265d 起共六批都還沒確認能編譯；下一步一定先請使用者編譯。對話記憶約 83%。
-- **AI 受創鎖敵（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` X1～X3。自行決定：傷害門檻 6／8 視為 20 血單位（100 血時 30／40）。874265d 起的批次都還沒確認能編譯；下一步先請使用者編譯。對話記憶約 80%。
-- **空投保底戰利品（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` W1～W3。874265d 起的批次都還沒確認能編譯。對話記憶約 77%。
-- **開局防卡頓／狙擊／孤狼／跳傘排程（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` V1～V6。874265d、54ba03f 與本批都還沒確認能編譯。未做／改做法：分批傳送改在倒數結束後連續登機（不是倒數 8～3 秒高空待機）；箱子戰利品本來就是開箱才生成、沒有三層掃描，未另做地圖快取檔；客戶端武器面板數值不會反映伺服器平衡；AI 滑翔操作沿用原本。對話記憶約 75%。
-- **大廳雙欄分隊／槍王玻璃（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` U1～U7。自行決定：AI 總上限維持 40（設定 max_ai）；團隊死鬥玻璃復原從 10 秒改共用 15 秒；新增大廳動作列舉值放在最後（封包格式不變）。
-- **舔包／倒地掩體／跳傘／掠過／消音／視錐／進攻戰術（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` T1～T8。自行決定：8 格內任何方向瞬發（新規格總視野 150 度取代上一份的 16 格全向察覺，R6 描述以此為準）；舔包員走路期限＝max(60 tick, 距離×8)，不是固定 3 秒。
-- **編譯狀態（2026-12-01 15:56）**：使用者回報 `3c6f205` 編譯成功（含 `af57106`）。下一步是遊戲內實測：`docs/TESTING.md` S、R 與更早的 Q、P、N、M 各段；修正實測問題優先於新功能。下面條目寫的「尚未編譯」以本條為準。版號：使用者上一份計畫書寫 v0.42.1，維持 0.43.1，尚未得到明確回覆。
-- **AI 高分段戰術（2026-12-01，網路版本 44，尚未編譯）**：使用者計畫書標題寫 v0.42.1，版號仍維持 0.43.1（已請使用者確認）。測試 `docs/TESTING.md` S1～S6。簡化處：彈匣容量用看過的最大裝彈量估；轉角點用尋路路線上最後一個看得到的節點；「未被發現」以全隊 10 秒內沒被打判定。
-- **突襲應變／跳傘分散／靜步與游擊／槍王崩潰／場地規則（2026-12-01，網路版本 44，尚未編譯）**：測試 `docs/TESTING.md` R1～R9。槍王崩潰根因：`GkMode.statusLine` 在階段超過上限後仍取 `order.get(stage-1)`；現在階段不再超過上限並加 `matchEnded`。自行決定：交戰中不強制衝刺（TACZ 衝刺時不能開槍），只有無槍逃逸／搶槍強制；場地依 30 格內最近座標切換。
-- **編譯狀態（2026-12-01 14:33）**：使用者回報 `95d07fb` 編譯成功（0.43.1 jar；含 `357f02a`、`91ad911`、`9b834e0`、`95d07fb` 四批）。下一步是遊戲內實測：`docs/TESTING.md` Q、P、N、M 與更早各段；修正實測問題優先於新功能。下面條目寫的「尚未編譯」以本條為準。
-- **AI 防震盪／防死循環（2026-12-01，網路版本 44，尚未編譯）**：安全區硬性過濾（`zoneAllows`）、進展看門狗（`AiProgress`）、黑名單 400 tick（含掉落物 UUID）、行動鎖定 40 tick。測試 `docs/TESTING.md` Q1～Q5；最需留意誤判放棄（繞路、樓梯）。自行決定：倒地爬行、進圈、躲雷、出毒火、看得到敵人時的移動不套用看門狗。
-- **大廳提示／跑酷方塊／偵測器／AI 微操（2026-12-01，Claude Sonnet 5.5，網路版本 44，尚未編譯）**：使用者貼的 5 項需求。下一步請使用者跑「一鍵編譯與部署.bat」（這批連同 `357f02a`、`91ad911` 都還沒確認能編譯），有紅字先修；測試 `docs/TESTING.md` P1～P9。
-  - 自行決定（待使用者確認）：「功能方塊」做成踩了回檢查點的返回方塊；一般偵測器也會警告被偵測隊伍；爆破系列第三方隊伍仍看得到方向；投擲物只保證第一落點，落地彈跳沿用模組物理。
-  - 舊跑酷方塊曾因嚴重 BUG 移除；舊碼與跑庫塔共用存檔名（可能是崩潰原因，推測未驗證）。
-- **接手（2026-12-01 下午，上一個對話記憶 91% 交接）**：
-  - 規則：繁體中文白話回覆；不自己編譯；改完提交 → CHANGELOG 0.43.1 段 → 推 `feature/phase1-setup` → `gh release edit v0.43.1 --notes-file <該段>`（不附 jar、不移動標籤）；版號只照使用者說的改；網路版本 44。**對話記憶到 90% 要在回覆開頭提醒、更新本檔、提交、開新對話並把這條規則帶過去。**
-  - 尚未確認編譯：`357f02a`（AI 負面狀態、兩階段進屋搜刮）與其後的煙幕彈那批。下一步先請使用者跑「一鍵編譯與部署.bat」，有紅字先修。
-  - 煙幕彈：模組固定第 40 tick 冒煙（資料的 fuse_time 無效），`SmokeTweaks` 以撥快實體 tickCount 達成；低拋靠改投擲物初速（`AiManager.onSmokeSpawn`）。需實測客戶端粒子與持續時間。
-  - 之後以遊戲實測回報的問題優先於新功能。
-- **AI 負面狀態／兩階段進屋搜刮（2026-12-01，網路版本 44，已推送、尚未編譯）**：測試 `docs/TESTING.md` M1～M6。建築是把物資點依距離聚類（寬 40 格內），入口優先用門；沒有分析牆上破洞。地圖物資點座標仍用於落點、聚類建築與搶高點，開箱目標只來自視線。對話記憶已約 9 成，下一批工作請開新對話。
-- **接手重點（2026-12-01 中午）**：
-  - 狀態：`feature/phase1-setup` 最新程式已編譯通過並推上 GitHub；版本 0.43.1（版號只照使用者說的改）、網路版本 44。
-  - 流程：改完 → 提交 → `CHANGELOG.md` 0.43.1 段補內容 → 推送 → `gh release edit v0.43.1 --notes-file <該段>`；不附 jar、不移動標籤。使用者自己跑「一鍵編譯與部署.bat」，回報結果後在本檔與 `TESTING.md` 標記並推送。
-  - 待做：遊戲內實測幾乎都還沒回報（`docs/TESTING.md` C～L，建議先測基本行為、K 彈道、L 救援、I／J 指揮官），修正實測問題優先於新功能。
-  - 注意：AI 主循環是三層狀態機（`AiBrain` 的 `tactics`／`goals` 清單）；定點行為要 `holdStill()`；撤退點要過 `zoneSafe`；指揮官只給建議（`SquadIntent`），不可強制隊員。改 `AiBrain` 用整段刪除時要核對沒有多刪方法（曾發生過）；區域變數不要跟欄位同名（`bag` 曾撞名導致編譯失敗）。
-- **AI 倒地報點／清點後救援（2026-12-01，網路版本 44，已推送、使用者回報 `ca87184` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` L1～L4。AI 只和 AI 組隊，所以報點只對 AI 小隊有作用。注意：兇手一直在附近時隊友會一直不扶（照需求）。對話記憶近 90%，下一批大改請開新對話。
-- **AI 彈道偏高修正（2026-12-01，網路版本 44，已推送、使用者回報 `1391bff` 編譯沒有錯誤、尚未實測）**：原因是 `tacz-common.toml` 的 `GlobalBulletSpeedModifier=2.0` 沒算進 AI 的下墜補償（彈速少一半、補償約多 3～4 倍）；改在子彈生成時量實際初速／gravity／friction。測試 `docs/TESTING.md` K1～K3。
-- **指揮官改非強制大方向／空投提前／AI-2 回 20／落點分散（2026-12-01，網路版本 44，已推送、使用者回報 `8defd6f` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` J1～J5。`SquadOrder` 已刪（改 `SquadIntent`）；舊空投設定 two_chance、min_gap_seconds 停用但保留。復活牌仍有「建議人選」避免擠同一張。對話記憶接近上限時依規則換新對話。
-- **AI 指揮官／圈邊過濾／圈外打藥／背包整理（2026-12-01，網路版本 44，已推送、使用者回報 `4da982c` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` I1～I5。監控器編組連線用 `AiDebugPacket.LINK` 附在 line2（封包格式未變）。簡化處：集火仍由各隊員依分數挑（指揮官看到的敵人加權）；ORDER_MOVE_TO／FLANK 以跟隨指揮官與 `coordinate` 分工實現。
-- **AI 存活模式／祭壇鎖定／直瞄／熱區／空降／爬屋頂（2026-12-01，網路版本 44，已推送、使用者回報 `0ed0e20` 編譯沒有錯誤、尚未實測）**：測試 `docs/TESTING.md` H1～H8。簡化處：雙人遇滿編的「卡窄口防守」只做到露天撤退、室內不追；獨狼「走建築陰影、避開主幹道」只做蹲走與貼圈邊；熱區是圓形不是網格。
-- **編譯狀態（2026-12-01 10:05）**：使用者回報 `fc45a08` 編譯沒有錯誤（0.43.1 jar，含以下各批 AI 改動）。下一步是遊戲內實測（`docs/TESTING.md` G、F、E、D、C）。
-- **發佈規則（2026-12-01 起）**：每次更新完成後把更新內容寫進 `CHANGELOG.md`（版號由使用者指定，目前 0.43.1）並推上 GitHub；並在 GitHub 建立／更新 `v<版本>` 的 Release（只有更新內容，**不附 jar**），因為「一鍵編譯與部署.bat」是從 GitHub Releases 抓更新內容。新版號：建標籤＋Release；同版號再更新：`gh release edit` 改內容（標籤不移動、不 --force）。
-- **AI 分層狀態機＋小隊戰術（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` G1～G8。`AiSquad` 改名 `TeamBlackboard`。看門狗不保證百分之百脫困（沒有傳送保底）。
-- **AI 聽覺＋冠軍戰術（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` F1～F10。簡化處：聲音位置不做牆壁衰減；勸架只靠聽到的槍聲位置分兩群；清邊只調整目的地到圈邊（尋路不避開圈中心）；封路只在有目擊／聲音情報且敵人較低時丟投擲物。
-- **AI 13 項更新（2026-12-01，網路版本 44，尚未實測）**：測試 `docs/TESTING.md` E1～E14。`AiDifficulty` 已刪除（改 `AiTuning`）；新增 `AiHighGround`、`AiBreach`、`AiDebug`、`SpectateInvPacket`／`SpectateInventoryScreen`、`AiDebugPacket`／`AiDebugRenderer`。簡化處：制高點只抽樣評估高度與物資點、爆破只處理四個水平方向 1～2 格牆、監控器圖示借用望遠鏡。
-- **AI 旋轉樓梯防摔（2026-12-01，網路版本 43，尚未實測）**：`AiPathfinder.Step.precise`、`AiNavigator.guardLedge/watchFall/stairBans`；測試 `docs/TESTING.md` D1～D4。接續 0.43.1（需求裡寫的 v0.43.4 是筆誤，使用者已確認）。
-- **AI 跳落／瞄頭／移動／武器仲裁（2026-12-01，接續 0.43.1，網路版本 43，尚未實測）**：測試 `docs/TESTING.md` C1～C8。手持欄位一律走 `AiBrain.select(slot, Prio)`；跳落依世界 `fallDamage` 規則；脫困在 `AiNavigator`。上一批（ec8775f）使用者已編成 0.43.1。對話記憶約 85%，接近交接門檻。
-- **AI 七項修正（2026-12-01，接續 v0.43.0，網路版本仍 43，尚未實測）**：測試 `docs/TESTING.md` B1～B8。重點：`AiPathfinder`（高度權重、樓梯、蹲趴通道、懲罰區）、`AiNavigator`（中心線、中繼點、卡點）、`AiCombat`（掩體探頭循環、提前量）、`AiTactics`（強：撤退方向、出口）、`BattleRoyaleMode.reviveTargetOf／isBeingRevived`。三難度的感知與槍法數值相同（`AiDifficulty` 靜態常數）。
-- **大逃殺 AI 敵人（網路版本 40，Claude Sonnet 5.5，尚未實測）**：下一步是請使用者跑「一鍵編譯與部署.bat」，優先修編譯錯誤，再依 `docs/TESTING.md` A1～A13 實測。程式在 `modes/br/ai/`、`compat/TaczBot`、`compat/LrBot`。
-  - 已知簡化：沒有分析建築出口／窄口與縮圈路線截擊（只依敵人移動向量推算與固定側翼偏移）；地雷丟在推算方向；小隊情報是內部分享（沒有畫面標點）；不主動撿地上物（踩到才撿）；不搭本模組的電梯方塊。
-  - 追加（網路版本 43，含標點隊內編號、`MapPreviewPacket` 讓所有玩家切換預覽地圖、近戰打不破鐵欄杆，未編譯）：永久地圖標點 `core/MapMarks`＋`MapMarkSyncPacket`（大地圖左鍵／X）；AI 打玻璃抄近路（`AiPathfinder` 成本＋`MeleeGlassPacket.tryBreakGlassAtAim`）。
-  - 追加（同日）：自製 A* 尋路 `AiPathfinder`（走、跳、落下、翻爬、梯子、門）＋`AiNavigator`；AI 翻爬走 `WallClimb.startServer`、位置由 `serverClimbPos` 推進；搜墓碑；偵測器經 `ScannerManager.readings`／`GlowManager.glowFor`。
-  - 待使用者決定：AI 頭頂名條目前跟玩家一樣只有同隊看得到（敵人看不到）；競技模式有 AI 時 RP 照算；AI 加入時聊天欄會有「加入遊戲」訊息、佔伺服器人數上限。
-- **v0.40.1（決賽圈 `11.5` 格＋邊界平滑移動＋容器替換背包＋HUD 面板收起與大地圖標題位置調整＋5 張地圖三層高密度升級與原地重建）**：
-  - `BattleRoyaleMode.tick()` 縮圈時 10Hz 同步＋`ClientBRState.smoothCircle()` 逐幀線性插值驅動 `CircleRenderer`／`HUD`／`BigMapScreen`，消除邊界跳格；`Backpack.handleContainerClick()`＋`ContainerMenuMixin` 支援在其他容器內 Shift+點擊或游標點擊替換背包時將舊背包放回原容器。
-  - `HudEditScreen` 支援側邊設定面板「收起／展開設定」；`BigMapScreen.renderMapTitle` 將地圖名稱（含「地圖預覽：xxx」）移至地圖左側顯示（極窄視窗自動退回安全截斷置放），避免與「HUD 設定」按鈕重疊。
-  - 新增室內近距團隊地圖「黑曜地堡」：`ObsidianBunkerBlueprint`（85×14×65 雙層全室內、走道 3～4 格寬、高密度沙包／機櫃／貨櫃掩體、紅藍 3 出口、4 樓梯＋2F 天橋）＋`ArenaMapRegistry`（SavedData 切換 `default` 與自訂場地）＋`ArenaMapGenerator`＋`/pg arena map <generate|regen|list|select|tp|status|cancel>`，連動 `ArenaMode`／`TdmMode`／`DomMode`／`GkMode`；新增 `ObsidianBunkerBlueprintTest` 驗證 3D BFS 屏障封鎖與全圖連通性。
-  - 新增 `MapRelightJob`（`ChunkSkyLightSources` + `ThreadedLevelLightEngine` 天空／方塊光照清空重傳並補送 `ClientboundLightUpdatePacket`）＋`/pg map relight [all|<id>|status|cancel]`，同時接入 `BRMapGenerator` 的 `RELIGHT` 階段與 `initializeLightSources()`，徹底解決 5 張新地圖地面殘留陰影問題。
-  - `Circle.FINAL_RADIUS` 由 `7.5` 改為 `11.5` 格（並同步更新 `CircleCommand`/`CirclePreset`/`PGConfig` 說明）。
-  - 新增 `admin/build/WildStructures.java`（8 種無木箱小型建築 `HOUSE`/`GAS_STATION`/`BUNKER`/`WAREHOUSE`/`MINKA`/`COTTAGE`/`ADOBE`/`ARCTIC_POD`＋4 種野區微據點 `CHECKPOINT`/`FIELD_CAMP`/`CONTAINER_YARD`/`RUIN_WALLS`），擴充 `BRMapLayout` 自動在大城區間填入小房區（帶支線小路）、微據點與密集樹林／岩脊／戰術矮牆掩體，並在 `BRMapGenerator` 加入 `/pg map generate regen` 原地重建機制。
-  - 網路協定維持 `PGNetwork.VERSION="35"`（屬於 `small` 更新）；擴充 `BRMapLayoutTest` 驗證全部三層建築零重疊與數量密度。
-- **v0.40.0（5 張主題大逃殺地圖生成＋大廳地圖預覽＋管理員右鍵傳送，已於 `4ab4c96` 發佈）**：
-  - 新增 `BRMapPresets`、`BRMapLayout`、`BRMapGenerator` 與 `/pg map generate <list|all|status|cancel|preset>`：提供 `300 / 400 / 500 / 600 / 700` 五張主題分區密集建築群地圖（共 17/22/30/38/55 棟無木箱建築）、放射與環狀道路及跨河橋、野外戰術掩體、多座復活祭壇（5/7/9/11/13 座並寫入 `AltarLedger`）與自動 `MapRenderJob` 俯視圖；新增 `BRMapLayoutTest` 驗證零重疊與邊界/祭壇配置。
-  - `MenuDataPacket.MapEntry` 擴充地圖中心／半徑，`MenuRequestPacket` 與 `LobbyManager` 在玩家進入大廳、開啟選單、切換大逃殺地圖或切回大逃殺模式時同步大逃殺地圖俯視圖（`MapImagePacket`）。
-  - `MainMenuScreen` 於大廳大逃殺模式為所有玩家提供「預覽大逃殺地圖」入口；`BigMapScreen` 支援大廳預覽與管理員右鍵點擊任意位置開啟選單並透過 `MapTeleportPacket`（伺服器強制載入區塊＋高程安全檢查）傳送過去。
-  - `PGNetwork.VERSION` 已升為 `"35"`（下次發佈需走 `big`）。
-- **v0.39.0（室內物資點緊貼掩體＋8 大風格各新增 3 棟建築共 52 棟＋半磚平滑與平地等速，已於 `4c43820` 發佈）**：
-  - `SlabRampShapes`＋`BlockCollisionMixin` 對生物將下半磚與相鄰上半磚／實心方塊高差接縫轉為 16 階／8 階平滑斜坡，`StairMovement` 擴充支援半磚斜坡 3D 等速補償與下階貼地。
-  - `BuildingCanvas.finalizeLootNearCover()` 在定型時自動把開闊處物資點吸附到鄰近掩體旁並避開門洞；同時 8 個建築檔共調整既有走廊物資點並新增 24 棟建築（皆無木箱、無新增電梯、寬樓梯與多入口掩體）。
-  - 已更新 `PGNetwork.VERSION` 為 `"34"`（`v0.39.0` `big`），並新增 `SlabRampShapesTest` 與 `BuildingCatalogTest`；尚未於真實客戶端／伺服器實測（見 `docs/TESTING.md` 的 `J1～J4`、`K1～K3`）。
-- **v0.38.2（近戰破玻璃依各刀真實揮刀命中幀＋樓梯與平地 3D 等速＋攀爬放慢 100% 與方向取消＋決賽圈半徑 7.5 格，已於 `c0e5b97` 發佈）**：
-  1. `mixin/MeleeGlassMixin.java` + `provinggrounds.mixins.json` + `compat/GunCompat.java`：新增 `@Pseudo` Mixin 掛勾 `CombatProperties.postAttack` 呼叫 `IMeleeWeapon.attack` 的瞬間，讓伺服器在每把 `lrtactical` 近戰武器各自真正的揮刀命中幀呼叫 `MeleeGlassPacket.tryBreakGlassAtAim`，自動完全遵循每把刀的拔刀時間、左／右鍵與連段揮刀延遲與冷卻。
-  2. `network/MeleeGlassPacket.java` + `ui/ClientMeleeGlass.java`：`lrtactical` 近戰武器不再於滑鼠按下瞬間送包，也不再受 `COOLDOWN_LIGHT = 10` / `COOLDOWN_HEAVY = 14` 固定冷卻限制；封包格式與 `PGNetwork.VERSION = "33"` 維持不變（屬 `small` 更新），僅為非 `lrtactical` 近戰武器保留原本按鍵破玻璃後備路徑。
-  3. `ui/StairMovement.java` + `mixin/StairMovementMixin.java`：移除寫死 `0.70` 減速，改為依玩家實際移動方向對 45° 斜坡量測腳底幾何坡度 `m = |dy| / 0.25`（0.5 格高腳底框避免矮天花板誤擋），套用 `1 / sqrt(1 + m^2)` 使 3D 實際移動速度在直上、直下、斜走、橫走與平地平台皆維持與平地 100% 相同，並補足 3D 距離至 `walkDist` 與下樓 `moveDist` 維持相同視野晃動與腳步聲節奏。
-  4. `core/WallClimb.java` + `ui/ClientWallClimb.java` + `network/WallClimbPacket.java`：攀爬速度減慢 100%（`STOW_TICKS = 4`、`DURATION_TICKS = 18`，共 22 tick ≈ 1.1 秒，`TaczRedraw.expect` 延長至 `4000L`）；攀爬中偵測新按下後退／左／右鍵（或第 2 tick 起持續按後退）即朝該水平方向輕推取消攀爬，本地立即恢復動作與舉槍動畫，並透過 `WallClimbPacket.cancel()`（`yaw = NaN`，不改封包格式與版本 `33`）通知伺服器解除鎖定及同步所有客戶端。
-  5. `modes/br/Circle.java` + `command/CircleCommand.java` + `config/PGConfig.java` + `modes/br/CirclePreset.java`：大逃殺決賽圈固定半徑 `Circle.FINAL_RADIUS` 由 `2.5` 格增加 5 格改為 `7.5` 格（直徑 15 格），並同步更新指令顯示與註解說明。
-- **v0.38.0 已發佈（樓梯 45° 斜坡、柵欄石牆 1 格高、跳躍二段空白鍵翻爬零抖動與切刀演出，Gemini 實作）**：
-  1. `core/StairRampShapes.java` + `mixin/BlockCollisionMixin.java`：雙端將所有正放樓梯（`Half.BOTTOM` 含直階與內／外轉角）改為 16 階（每階 0.0625 格）45° 平滑斜坡碰撞箱；並將 `#minecraft:fences`、`#minecraft:walls` 與關閉中 `#minecraft:fence_gates` 碰撞高度改為 1 格高可直接跳過。
-  2. `core/WallClimb.java` + `ui/ClientWallClimb.java` + `mixin/StairMovementMixin.java` + `network/WallClimbPacket.java` + `network/WallClimbSyncPacket.java`：改為「跳躍浮空後再按空白鍵」即可攀爬前方 ±45° 內、頂面不高於自身頭頂的任意碰撞方塊；於 `LivingEntity.travel` HEAD 接管本地移動並取消伺服器每 tick `setPos` 回扯，徹底消除第一人稱視角抖動。
-  3. 第一人稱與重新切刀／切槍：`ui/ClientWallClimb.java` 于 `RenderHandEvent` 先 2 tick 下收手持物品後改畫雙手前抓向下撐起手臂（`renderPlayerArm` `m_109346_`）；翻完透過 `ClientGunAim.triggerItemDraw`（`AnimateGeoItemRenderer.tryInit` + TACZ `draw`）重播 `lrtactical` 切刀與 `TACZ` 切槍動畫，並以 `MeleeDrawSpeed.restartDraw` 重置伺服器拔刀計時。
-  4. 同步包含 `ActionLock` 動作鎖定、`EntityTurnMixin` 攀爬左右 ±45° 轉頭限制、`ItemInHandLayerMixin` 第三人稱空手、`Hitbox`＋`ProneAnimMixin`＋`HumanoidArmsMixin` 同步判定框，以及 `PGNetwork.VERSION = "33"`。
-- **v0.37.0 已發佈（近戰右鍵破玻璃／鐵欄、柵欄石牆攀爬完善、跳傘優化與樓梯一致化，Gemini 實作，待正式客戶端實測 `G1～G6`）**：
-  1. `ui/ClientMeleeGlass.java` + `network/MeleeGlassPacket.java`：支援近戰左／右鍵破壞玻璃、玻璃片與鐵欄杆（監聽 `InteractionKeyMappingTriggered` 與 `MouseButton.Pre` 防 `lrtactical` 攔截；右鍵冷卻 14 tick）。
-  2. `core/WallClimb.java` + `network/WallClimbPacket.java` + `network/WallClimbSyncPacket.java` + `ui/ClientWallClimb.java` + `mixin/ItemInHandLayerMixin.java`：需視野面向牆面（±55° 內）才觸發攀爬；持物／持槍時先 3 tick 收起物品騰雙手再翻爬（第一／三人稱隱藏手持物品），爬完重播切換舉起與 TACZ draw 動畫；透過 `ActionLock` + `DownedEvents` + `ClientGunAim`／`GunCompat` 禁止開槍、攻擊、使用與中斷持續吃藥／換彈。
-  3. `mixin/EntityTurnMixin.java` + `ui/ClientForgeEvents.java` + `ui/ClientSkydive.java`：在 `Entity.turn` 輸入層直接硬限攀爬左右 ±45° 與跳傘鞘翅抬頭角度，消除橡皮筋拉扯感。
-  4. `ui/HUD.java` + `ui/HudLayout.java` + `ui/ParachuteRenderer.java` + `modes/BattleRoyaleMode.java` + `events/BREvents.java` + `special/NewSpecials.java` + `special/SpecialEvents.java`：拉高提示高度並清除飛機／自動開傘重複提示，雙腳落地當下雙端立即結束跳傘狀態並保留 12 tick 摔落傷害免疫。
-  5. `core/Hitbox.java` + `mixin/ProneAnimMixin.java` + `mixin/HumanoidArmsMixin.java` + `PGNetwork.java`（VERSION `31` → `32`）：攀爬動畫與伺服器／`F3+B` Hitbox 完全同步。
-  6. `ui/StairMovement.java` + `mixin/StairMovementMixin.java`：上、下樓梯水平速度降 30% 且不中斷疾跑，下樓梯自動貼地降階踩過每一格台階、維持上下一致的速度感。
-- **v0.36.0 已發佈（大逃殺電梯戰術平衡＋8 大風格共 28 棟超大型無木箱高物資建築，Gemini 實作）**：
-  1. `block/ElevatorEvents.java`：大逃殺進行中（非創造／旁觀）搭乘電梯需讀條 **1.8 秒**，兩層播放機械警示音與雲霧粒子，離開方塊或受 `LivingHurtEvent` 傷害立即中斷，到達後響鈴並冷卻 **6 秒**（大廳／創造／團隊模式維持即時傳送）。
-  2. `BuildingStyle.java` + `BuildingPickerScreen.java` + `BuildingCatalog.java`：擴充為 **8 大風格**（2 列 × 4 欄分頁）、`MAX_UNDO = 8`、`PGNetwork.VERSION` 升為 `31`。
-  3. 升級既有 4 風格（各補強掩體與物資點＋各新增 1 棟超大型：`mod_prison_fortress`、`ind_oil_refinery`、`jp_edo_street`、`sci_mech_bay`），並新建 `CivicBuildings.java`、`MedievalBuildings.java`、`DesertBuildings.java`、`MaritimeBuildings.java` 各 3 棟（合計 **28 棟**，每棟 **34～52 個物資點**，零木箱，僅 4 棟超高建築留單座電梯）。
-- **v0.35.0 已發佈（建築生成修復、12 棟高物資大型無木箱建築、物資工具準星指向＋3D 預覽框，Gemini 實作）**：
-  1. `admin/build/BuildingCanvas.java`：`finalizeShapes()` 改為兩輪 `Block.updateFromNeighbourShapes`（第二輪依 Y 由高到低排序）修復玻璃片／石牆／鐵欄／柵欄／樓梯轉角連接；新增 `staircaseZ`／`staircaseX` 讓最後一階精準與上層地板齊平；補地基深度擴為 16 格；新增無木箱室內掩體與照明輔助函式。
-  2. `ModernBuildings.java`、`IndustrialBuildings.java`、`JapaneseBuildings.java`、`ScifiBuildings.java`：刪除舊 40 棟建築，重製 4 風格各 3 棟（共 12 棟，尺寸 `29×25×19`～`39×31×18`，每棟 **28～36 個物資點**）大型／超大型建築與豐富掩體內裝（零木箱／木桶）。
-  3. `admin/AdminTools.java`、`admin/SpawnPointView.java`、`ui/SpawnPointRenderer.java`、`item/AdminToolItem.java`：`SPAWN_PLACER`／`SPAWN_REMOVER` 改為準星 16 格射線指向判定（防隔牆誤刪），手持自動顯示黃框，放置顯示綠／橘預覽框，刪除顯示紅鎖定放大框＋交叉線。
-  4. `BuildingCatalog.java`、`BuildingStyle.java`、`ui/BuildingPickerScreen.java`、`PGNetwork.java`（VERSION `29` → `30`）：更新 12 棟註解／上限 `MAX_UNDO = 10`／舊 NBT 失效自動彈窗重選。
-- **v0.34.0 已發佈（大逃殺建築生成工具與 4 風格共 40 棟建築，Gemini 實作）**：
-  1. `admin/build/BuildingStyle.java` + `BuildingBlueprint.java` + `BuildingCanvas.java` + `BuildingCatalog.java`：支援 4 向旋轉、飛行對地（24 格）、斜坡往下補地基（12 格）、自動登記物資點到目前所在的 BR 地圖、最多 15 筆一鍵復原（還原方塊＋移除新增物資點）。
-  2. `ModernBuildings.java`（10 棟）、`IndustrialBuildings.java`（10 棟）、`JapaneseBuildings.java`（10 棟）、`ScifiBuildings.java`（10 棟）：4 種風格共 40 棟命名建築。
-  3. `item/AdminToolItem.java` + `command/PGCommand.java` + `network/BuildingPacket.java` + `PGNetwork.java`（VERSION 升為 `29`，下次發佈為 `big` → `v0.34.0`）：新增 `building_placer` 與 `building_undo` 工具物品與 `/pg build undo`。
-  4. `ui/BuildingPickerScreen.java` + `ui/BuildingPreviewRenderer.java`＋圖示／模型／語系檔：4 風格分類選擇 UI 與手持 3D 青色佔地／金色正門預覽框。
-- **v0.33.3 已發佈（分身藏 ID、UI 跳躍、站姿同步轉身、斷線無敵修復、佔點不噴裝、移除 C4、職業限撿與槍王丟槍，Gemini 實作，待正式客戶端實測）**：
-  1. `special/client/DecoyRenderer.java` + `special/entity/DecoyEntity.java`：分身隱藏頭頂 ID（`shouldShowName = false`）。
-  2. `ui/UiWalk.java`：開 UI 介面時一併接管跳躍鍵（`in.jumping = jump`）。
-  3. `ui/ClientForgeEvents.java` + `core/Hitbox.java`：站立／蹲下／趴下全面同步 `yBodyRot` 與視角朝向（消除 45° 轉向延遲）。
-  4. `core/DisconnectBodies.java` + `venue/VenueManager.java` + `events/PlayerEvents.java` + `modes/BattleRoyaleMode.java` + `modes/arena/ArenaMode.java`：修復斷線重連後無敵（迷你死鬥斷線不再清空場地紀錄且登入自動偵測場地；重連強制清 `invulnerable`／`abilities.invulnerable`／`spawnInvulnerableTime`／`ETHEREAL`／`protectUntil`；BR 回歸補齊 `GameManager.addPlayer` 與隊伍同步）。
-  5. `modes/arena/DomMode.java` + `modes/arena/ArenaManager.java`：佔點死亡直接清空玩家背包並取消全部掉落物（不噴裝、不產墓碑）。
-  6. `data/provinggrounds/arena/shop.json` + `assets/lrtactical/lang/zh_tw.json`：移除全部 C4。
-  7. `modes/arena/ArenaClass.java` + `modes/arena/ArenaMode.java` + `modes/arena/ArenaManager.java`：團隊死鬥／佔點禁止拾取非本職業限定槍械。
-  8. `assets/provinggrounds/lang/zh_tw.json` + `en_us.json`：「槍戰對決」改名為「槍王之王」。
-  9. `modes/arena/GkMode.java` + `modes/arena/ArenaMode.java` + `modes/arena/ArenaManager.java`：槍王之王允許丟棄槍械並以 `pg_gk_owner` 鎖定僅限本人拾取，沒有武器滿 5 秒自動補發本階段武器並清除場上丟棄的槍。
-- **v0.33.2 已發佈（蹲下 Hitbox、趴下手感、室內團隊精簡、護甲修復包／殘影／彈簧鞋、佔點冷卻與獨立定價，Gemini 實作，待正式客戶端實測）**：
-  1. `core/Hitbox.java`：蹲下時補上 `-0.125f` Y 位移（對齊原版 `PlayerRenderer.getRenderOffset`），修復蹲下 Hitbox 整體偏高。
-  2. `ui/ClientMovement.java` + `core/Footsteps.java` + `network/QuietWalkPacket.java` + `core/ProneManager.java`：趴下／倒地爬行時雙端禁止蹲下（`shiftKeyDown = false`）與靜走。
-  3. `ui/ClientForgeEvents.java` + `core/ProneManager.java` + `config/PGConfig.java`：移除 0.5x 趴下動畫放慢（動畫時間減半，約 0.55 秒），冷卻預設改鍵名 `prone.cooldown_seconds_v2 = 0.5`（減半）。
-  4. `special/DomGear.java` + `special/NewSpecials.java`：團隊模式（佔點選單、團隊死鬥隨機池、團隊死鬥賭徒釣竿掉落）排除 6 種不適合室內作戰的道具（三種重新跳傘、擬態、兩把雷神錘）。
-  5. `special/SpecialType.java` + `special/SpecialUse.java` + `special/SpecialConfig.java` + `mixin/ItemStackMixin.java` + `events/ArmorEvents.java` + `ui/ClientForgeEvents.java` + 語系檔：殘影分身改為可用 2 次；護甲修復包新增耐久上限 +25%（不可疊加，`pg_dura_bonus`）；強化護甲修復包改為抗彈係數 +1.5%（不可疊加，`pg_bp_bonus`），並於防具提示顯示強化效果。
-  6. `special/DomGear.java` + `modes/arena/ArenaConfig.java` + `modes/arena/ArenaMode.java` + `client/ClientDomGear.java` + `special/client/SpecialHotbar.java` + `ui/LoadoutScreen.java` + `ui/ShopScreen.java`：佔點模式特殊道具改為依強度冷卻回合（弱 1／中 2／強 3，以 NBT `pg_dom_cd` 同步顯示），並調降商店加價為 51 種道具各自獨立定價（弱 +2%～+8%、中 +8%～+16%、強 +18%～+28%，支援 `item_markup_overrides_v1` 單獨覆寫），網路協定維持 28（small 更新）。
-  7. `special/SpecialType.java` + `special/SpecialUse.java` + `special/DomGear.java` + 語系檔：彈簧鞋改為可用 2 次（第 1 次 60% 衝刺強度、第 2 次 40% 強度），並讓佔點模式中所有 `twoUses()` 道具可同回合用 2 次；全部已通過 `gradlew build` 與 `gradlew runServer`（0 ERROR），已發佈為 `v0.33.2`。
-- **v0.33.1 已發佈（趴下動畫重製與 Hitbox 全面對齊，Gemini 實作）**：
-  1. `mixin/ProneAnimMixin.java`：接管陸地 `PlayerRenderer.setupRotations`（`m_7523_`），將貼地偏移（`Hitbox.PRONE_Y/Z`）移到 `RX(-90°)` 之前並套用 `proneEase` 平滑曲線，徹底消除插進地板問題。
-  2. `core/Hitbox.java` 重寫為原版 `Matrix4f` 轉換鏈＋共用 `computeLimbPose()`：修正四肢走路擺動相反、支援 `swimAmount` 平滑過渡插值（`ProneManager` 伺服器端也同步 0.5x 過渡速度）、完整對齊手持物品／使用動作（舉盾／拉弓／弩／望遠鏡／長矛）／攻擊揮手／TACZ 持槍與開鏡（新增 `GunCompat.aimProgress`）／降落傘／陸地趴下爬行與趴下持槍。
-  3. `mixin/HumanoidArmsMixin.java`（priority 1500）：陸地趴下時直接套用 `Hitbox.computeLimbPose()`，取代原版水中划水動作並保證畫面四肢與 Hitbox 100% 一致。
-  4. `ui/ClientForgeEvents.java` + `core/ProneManager.java`：每 tick 與每渲染幀將趴下玩家的 `yBodyRot` 鎖定跟隨視角，消除 45° 轉向延遲。
-  5. 網路版本維持 28；`gradlew build`、`gradlew runServer` 與 `release.ps1 -Level small`（v0.33.1）皆已通過，等待使用者實測 `TESTING.md` 的 `A1～A6`。
-- **v0.33.0 已發佈（計畫書 10＋領域展開實體碰撞，Gemini 實作）**：詳細說明在 `docs/PLAN10.md`。
-- **v0.32.0／v0.32.1 已發佈（計畫書 9＋熱修）**：詳細紀錄在 `docs/PLAN9.md`。
-- **未發佈（下一版 v0.30.2）**：標點不被方塊擋住＋顯示在地圖、致盲珠速度 ×2、閃光盾耐久 50、強心劑自傷不擊退、距離減傷兩段、刀打玻璃要冷卻、墓碑重力、近戰傷害平衡（左鍵 20／右鍵 55）。說明在 `docs/NEXT_RELEASE_NOTES.md`，測試在 `docs/TESTING.md` 最上面 L1～L8。都已提交、建置與開發伺服器通過，還沒實測、還沒發佈（發佈前照規則問伺服器與客戶端關了沒）。
-- **佔點特殊物品裝備（計畫書 8）已完成、未發佈**（eab405c）：佔點移除職業、自選三個（冷卻制）、商店一次性特殊物品、長按 5 特殊物品輪盤、佔點投擲物改長按 6、每回合冷卻歸零。強度表與做法在 `docs/PLAN8_DOM_SPECIALS.md` 最後；核心在 `special/DomGear.java`；網路版本 25。測試 D1～D11 在 `docs/TESTING.md` 最上面。建置與開發伺服器通過，**還沒在真正客戶端實測**。使用者說不確定怎麼設計比較好玩，設計是 Claude 決定的，回饋後可能要調。
-- 這個對話（「電腦4.0」）做過的重點：計畫書 7 全部（v0.29.0）、標點（X，近戰改 Y）、防彈只算被打中部位（`mixin/ArmorAbsorbMixin`＋`events/ArmorEvents`，防彈率已減半）、一行匯入地圖（`/pg map import auto`）、移除跑酷方塊（`events/LegacyCleanup` 清排行榜）、子彈穿透方塊（改伺服器與客戶端 `tacz/immersive_ballistic/data/tacz/tags/blocks/bullet_ignore.json`，原檔備份 `C:\mcdatapackackupsullet_ignore_20261125`）、隊友一律藍色（`ui/ClientTeamColors`）、刀子距離 1.75（`events/MeleeReach`）、下拉選單（`ui/Dropdown`）。
-- **計畫書 7（`docs/PLAN7.md`，使用者手機端寫的第七份）**：A1～A8、B、C1～C11、D、E、F、G 全部完成並提交，建置與開發伺服器啟動通過（**都還沒在真正客戶端、多人實測**）。每項的做法、與計畫書不同的地方都寫在 PLAN7.md 最後的「電腦端進度紀錄」。發佈說明 `docs/NEXT_RELEASE_NOTES.md`、測試步驟 `docs/TESTING.md` 最上面已寫好。網路版本 23。墓碑畫面沒有套用 A4 的位置設定（回報裡說明）。
-- **計畫書 6（`docs/PLAN6.md`）**：A1～A21、B、C、D、E 全部完成並提交，建置與開發伺服器啟動通過（**都還沒在真正客戶端實測**）。發佈說明 `docs/NEXT_RELEASE_NOTES.md`、測試步驟 `docs/TESTING.md` 最上面已寫好。A22 已移除 variantbarrels（jar 在伺服器與客戶端的 mods-backup），v0.28.0 已發佈，等使用者實測回饋。
-- v0.27.0 已發佈（比賽中調 HUD、子彈彈道、降落傘繩、圈外受傷聲、炸毀方塊開關、補品互換——互換已在計畫書 6 A2 拿掉）。
-- **介面大小 3 重新排版＋HUD 自訂畫面**：已完成並提交（0b85849，屬於未發佈的 v0.26.0），建置與開發伺服器啟動都通過，**還沒在真正客戶端看過**。內容：`ui/ClientGuiScale`（固定介面大小 3，設定 `[gui] force_gui_scale_v1`）、`ui/HudLayout`（15 個 HUD 元件的位置／大小／開關，存 `config/provinggrounds-hud.json`）、`ui/HudEditScreen`（主選單首頁「HUD 介面設定」）、主選單／大廳／商店／選地圖重新排版。測試項目 UI-1～5、HE-1～7 在 `docs/TESTING.md` 最上面。等使用者測完回饋。
-- **Spark 已移除**（2026-11-24，移到伺服器與客戶端的 mods-backup）。改裝 5 個優化模組：客戶端 Embeddium 0.3.31、ImmediatelyFast 1.5.5、Entity Culling 1.11.3、FerriteCore 6.0.1、ModernFix 5.27.91；伺服器只裝 FerriteCore、ModernFix（正式伺服器已實際開關一次正常）。使用者若回報畫面異常，先懷疑 Embeddium。FPS 報告分析：20% 在等 FPS 上限、地形繪製 33%、我們 HUD 6.5% 已改 drawManaged。
-- 已完成（未發佈 v0.26.0）：電梯方塊（block/ElevatorEvents）、準星 65%＋黑框（TACZ 準星改 EMPTY）、拔刀動畫播完才加速（events/MeleeDrawSpeed）。
-- **三個第三方資料包**（armored elytra、custom villager shops、elevators，在伺服器 `world/datapacks/`）每 tick 搜尋實體，佔伺服器 22.9%，建議移除，**還沒問使用者**。
-- 未做：掉線分身（H1）、大逃殺掉線保留、團隊模式倒地開關、擊殺的穿牆樣式、大逃殺戰績面板。
+## 後續批次（尚未做）
+- 自製戰術玻璃、使用者調整過的新版身法。
+- 醫療包、投擲物、閃光盾、近戰、自製槍械與配件不移植（沿用 TaCZ／LR Tactical）。
+- 槍包製作方向：照 TaCZ Wiki 教學，用 Blockbench（基岩版實體模型）做模型、文字編輯器寫 JSON；順序＝先跑通範例槍 → 只改數值名稱 → 換貼圖模型 → 最後才做動畫。資料夾／zip 分 assets 與 data，名稱僅小寫英數底線。
