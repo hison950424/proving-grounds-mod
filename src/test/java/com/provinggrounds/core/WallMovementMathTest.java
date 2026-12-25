@@ -25,18 +25,22 @@ class WallMovementMathTest {
 
         assertEquals(100, WallMovementMath.PEEK_MAX_TICKS);
         assertEquals(100, WallMovementMath.WALL_SLIDE_MAX_TICKS);
+        assertEquals(5.0, WallMovementMath.PEEK_MAX_SECONDS, 1e-9);
+        assertEquals(5.0, WallMovementMath.WALL_SLIDE_MAX_SECONDS, 1e-9);
+        assertEquals(3.5, WallMovementMath.WALL_JUMP_TARGET_DISTANCE, 1e-9);
+        assertEquals(4.5, WallMovementMath.DIVE_TARGET_DISTANCE, 1e-9);
         assertEquals(-0.08, WallMovementMath.WALL_SLIDE_DESCENT_SPEED, 1e-9);
         assertEquals(180.0f, WallMovementMath.WALL_VIEW_TOTAL_ANGLE_DEG, 1e-6f);
         assertEquals(90.0f, WallMovementMath.WALL_VIEW_HALF_ANGLE_DEG, 1e-6f);
     }
 
     @Test
-    void brClimbTopOutAdaptsFourClearanceTiersAndFallsBackToPeekAtHalfBlock() {
+    void brClimbTopOutAdaptsFourClearanceTiersAndRejectsHalfBlockSlits() {
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.0, 0.40, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.0, 0.50, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.0, 0.99, true));
         assertEquals(WallMovementMath.LedgeAction.CLIMB_PRONE,
             WallMovementMath.classifyLedgeAction(2.0, 1.00, true));
@@ -53,7 +57,7 @@ class WallMovementMathTest {
     }
 
     @Test
-    void nonBrModeTriggersPeekForOnePointFiveToThreeBlockWallsWithHalfBlockClearance() {
+    void nonBrModeTriggersPeekForOnePointFiveToThreeBlockWallsWithOneBlockClearance() {
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(1.0, 2.0, false));
         assertEquals(WallMovementMath.LedgeAction.NONE,
@@ -61,7 +65,7 @@ class WallMovementMathTest {
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifyLedgeAction(2.5, 0.45, false));
         assertEquals(WallMovementMath.LedgeAction.PEEK,
-            WallMovementMath.classifyLedgeAction(1.5, 0.50, false));
+            WallMovementMath.classifyLedgeAction(1.5, 1.00, false));
         assertEquals(WallMovementMath.LedgeAction.PEEK,
             WallMovementMath.classifyLedgeAction(3.0, 2.00, false));
     }
@@ -113,7 +117,7 @@ class WallMovementMathTest {
     }
 
     @Test
-    void wallJumpTrajectoriesAchieveOneBlockRiseAndTwoPointFiveBlockDistanceAtOnePointFiveGravity() {
+    void wallJumpTrajectoriesAchieveOneBlockRiseAndThreePointFiveBlockDistanceAtOnePointFiveGravity() {
         assertEquals(0.04, WallMovementMath.TACTICAL_EXTRA_GRAVITY, 1e-9);
         assertEquals(1.5, WallMovementMath.TACTICAL_GRAVITY_MULTIPLIER, 1e-9);
         assertEquals(8, WallMovementMath.WALL_JUMP_ANIM_TICKS);
@@ -123,30 +127,30 @@ class WallMovementMathTest {
         assertEquals(1.0, peak, 0.02, "蹬牆跳應精準向上抬升 1.0 格");
 
         double dist = WallMovementMath.WALL_JUMP_HORIZ_SPEED * WallMovementMath.WALL_JUMP_FLAT_AIR_TICKS;
-        assertEquals(2.5, dist, 0.02, "蹬牆跳平地基準最大水平距離應為 2.5 格");
+        assertEquals(3.5, dist, 0.02, "蹬牆跳平地基準最大水平距離應為 3.5 格 (+1.0 格)");
     }
 
     @Test
-    void diveTrajectoriesCalibrateToThreePointFiveBlocksAtOnePointFiveGravity() {
+    void diveTrajectoriesCalibrateToFourPointFiveBlocksAtOnePointFiveGravity() {
         double airTicks = WallMovementMath.simulateFlatAirTicks(
             WallMovementMath.DIVE_REFERENCE_TAKEOFF_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
         double dist = WallMovementMath.DIVE_HORIZ_SPEED * airTicks;
-        assertEquals(3.5, dist, 0.02, "飛撲平地基準最大水平距離應校準為 3.5 格");
+        assertEquals(4.5, dist, 0.02, "飛撲平地基準最大水平距離應校準為 4.5 格 (+1.0 格)");
         assertTrue(WallMovementMath.DIVE_HORIZ_SPEED < 0.65,
-            "新版 3.5 格校準速度應取代舊版 13 格/秒 (0.65 blocks/tick)");
+            "新版 4.5 格校準速度應取代舊版 13 格/秒 (0.65 blocks/tick)");
         assertEquals(WallMovementMath.DIVE_HORIZ_SPEED, DiveLock.MAX_HORIZONTAL, 1e-9);
     }
 
     @Test
     void wallJumpVelocitySupportsOmnidirectionalAndTangentWallSkimProjection() {
         // 牆面在北側（外法線朝南 +Z）：視角看向西北斜前方 (+110°, wx ≈ -0.94, wz ≈ -0.34) 並按 W，
-        // 屬撞牆／貼牆切線角度，應沿牆面外切線 (-X) 無損投影保留 2.5 格切線滑行並疊加 +0.04 blocks/tick 離牆法線分離
+        // 屬撞牆／貼牆切線角度，應沿牆面外切線 (-X) 無損投影保留 3.5 格切線滑行並疊加 +0.04 blocks/tick 離牆法線分離
         WallMovementMath.HorizontalDir skimLeft = WallMovementMath.resolveWallJumpVelocity(110.0f, 0.0f, 1.0f, 0.0, 1.0);
         assertEquals(-WallMovementMath.WALL_JUMP_HORIZ_SPEED, skimLeft.x(), 1e-6);
         assertEquals(WallMovementMath.WALL_JUMP_SKIM_NORMAL_SPEED, skimLeft.z(), 1e-6);
         double airTicks = WallMovementMath.simulateFlatAirTicks(
             WallMovementMath.WALL_JUMP_INITIAL_VY, WallMovementMath.TACTICAL_EXTRA_GRAVITY);
-        assertEquals(2.5, Math.abs(skimLeft.x()) * airTicks, 0.02, "貼牆滑行式蹬牆跳必須完整保留 2.5 格切線距離");
+        assertEquals(3.5, Math.abs(skimLeft.x()) * airTicks, 0.02, "貼牆滑行式蹬牆跳必須完整保留 3.5 格切線距離");
 
         // 視角看向東北 (-110°) 並按 W，應沿東側外切線 (+X) 無損滑行＋+0.04 法線分離
         WallMovementMath.HorizontalDir skimRight = WallMovementMath.resolveWallJumpVelocity(-110.0f, 0.0f, 1.0f, 0.0, 1.0);
@@ -160,6 +164,23 @@ class WallMovementMathTest {
 
         WallMovementMath.HorizontalDir lookLeftA = WallMovementMath.resolveWallJumpDirection(110.0f, 1.0f, 0.0f, 0.0, 1.0);
         assertTrue(lookLeftA.z() > 0.85, "自身側向遠離牆體方向應完整保留全向映射");
+    }
+
+    @Test
+    void forwardWallJumpKeepsForwardMomentumWithContactSlowdownInsteadOfSidewaysFling() {
+        // 外法線 +Z（牆在北側）；yaw 180 = 正面朝牆
+        for (float yaw : new float[] { 180.0f, 160.0f, 200.0f, 135.0f }) {
+            WallMovementMath.HorizontalDir v = WallMovementMath.resolveWallJumpVelocity(yaw, 0.0f, 1.0f, 0.0, 1.0);
+            double wishX = -Math.sin(Math.toRadians(yaw));
+            double wishZ = Math.cos(Math.toRadians(yaw));
+            double speed = Math.hypot(v.x(), v.z());
+            assertEquals(wishX, v.x() / speed, 1e-6, "方向必須沿視角向前，yaw=" + yaw);
+            assertEquals(wishZ, v.z() / speed, 1e-6);
+            double scale = speed / WallMovementMath.WALL_JUMP_HORIZ_SPEED;
+            assertTrue(scale >= WallMovementMath.WALL_CONTACT_HEAD_ON_SCALE - 1e-9 && scale < 1.0, "scale=" + scale);
+        }
+        assertEquals(WallMovementMath.WALL_CONTACT_HEAD_ON_SCALE, WallMovementMath.wallContactSpeedScale(1.0), 1e-9);
+        assertTrue(WallMovementMath.wallContactSpeedScale(0.7) > WallMovementMath.wallContactSpeedScale(0.95));
     }
 
     @Test
@@ -336,13 +357,13 @@ class WallMovementMathTest {
     }
 
     @Test
-    void slideOpeningConvertsAtHalfBlockToPeekAndAboveOneBlockByMode() {
-        // AY-02：0.5 格開口在任何模式一律轉窺探；>= 1.0 格在大逃殺／大廳依淨空攀爬，非大逃殺維持窺探
+    void slideOpeningIgnoresHalfBlockSlitsAndConvertsFromOneBlockByMode() {
+        // AY-02：僅 0.5 格的夾縫任何模式都不能抓；>= 1.0 格在大逃殺／大廳依淨空攀爬，非大逃殺維持窺探
         assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifySlideOpeningAction(0.45, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifySlideOpeningAction(0.50, true));
-        assertEquals(WallMovementMath.LedgeAction.PEEK,
+        assertEquals(WallMovementMath.LedgeAction.NONE,
             WallMovementMath.classifySlideOpeningAction(0.85, false));
         assertEquals(WallMovementMath.LedgeAction.CLIMB_PRONE,
             WallMovementMath.classifySlideOpeningAction(1.00, true));
@@ -352,5 +373,45 @@ class WallMovementMathTest {
             WallMovementMath.classifySlideOpeningAction(2.00, true));
         assertEquals(WallMovementMath.LedgeAction.PEEK,
             WallMovementMath.classifySlideOpeningAction(2.00, false));
+    }
+
+    @Test
+    void jump1NeverTriggersWallSlideAndWallJumpDecaysOnePointZeroToZeroPointFiveFiveAndResetsOnWallTurn() {
+        // 地面按住空白鍵起跳（含落地連跳）永遠不抓牆；必須滯空放開後再按第二下
+        WallMovementMath.AirJumpPress press = new WallMovementMath.AirJumpPress();
+        assertFalse(press.step(true, true));
+        for (int t = 0; t < 20; t++) assertFalse(press.step(false, true), "按住不放不可抓牆");
+        assertFalse(press.step(true, true), "按住落地連跳不可抓牆");
+        assertFalse(press.step(false, true));
+        assertFalse(press.step(false, false));
+        assertTrue(press.step(false, true), "空中第二下才抓牆");
+        press.consume();
+        assertFalse(press.step(false, true), "抓過牆後要重新按一次");
+        // 稍早按下又放開：緩衝內仍可抓牆，逾時失效
+        press.step(false, false);
+        assertTrue(press.step(false, true));
+        for (int t = 0; t < WallMovementMath.AIR_JUMP_BUFFER_TICKS; t++) assertTrue(press.step(false, false));
+        assertFalse(press.step(false, false));
+
+        // 同一牆面連續蹬牆跳每次少一成，抬升高度等於係數（格），第 6 次上限封鎖 (0.0)
+        double[] rises = { 1.0, 0.9, 0.8, 0.7, 0.6 };
+        assertEquals(rises.length, WallMovementMath.WALL_JUMP_MAX_CHAIN);
+        for (int i = 0; i < rises.length; i++) {
+            double scale = WallMovementMath.resolveDecayedWallJumpScale(i, 0, 1, 0, 1);
+            assertEquals(rises[i], scale, 1e-6);
+            assertEquals(rises[i], WallMovementMath.simulatePeakHeight(
+                WallMovementMath.wallJumpInitialVyForScale(scale), WallMovementMath.TACTICAL_EXTRA_GRAVITY), 0.02);
+        }
+        assertEquals(0.0, WallMovementMath.resolveDecayedWallJumpScale(5, 0, 1, 0, 1), 1e-6);
+
+        // 切換至法線夾角 > 60° 的不同牆面（例如 90° 轉角牆或 180° 對向牆）立即重置衰減為 1.0
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(5, 0, 1, 1, 0), 1e-6);
+        assertEquals(1.0, WallMovementMath.resolveDecayedWallJumpScale(5, 0, 1, 0, -1), 1e-6);
+
+        // 2+ 格高牆於大廳與大逃殺一律先進入分階段窺探 (PEEK_EYE_ABOVE = 0.40m)，<= 1.55m 維持流暢直接起跳跨翻
+        assertTrue(WallMovementMath.shouldStagePeekFirst(true, 2.0));
+        assertFalse(WallMovementMath.shouldStagePeekFirst(true, 1.5));
+        assertFalse(WallMovementMath.shouldStagePeekFirst(false, 2.0));
+        assertEquals(0.40, WallClimb.PEEK_EYE_ABOVE, 0.05);
     }
 }

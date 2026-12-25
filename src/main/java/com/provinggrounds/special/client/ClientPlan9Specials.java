@@ -3,7 +3,7 @@ package com.provinggrounds.special.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.ui.PgClientGunOps;
+import com.provinggrounds.compat.ClientGunAim;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.network.Plan9SyncPacket;
 import com.provinggrounds.registry.PGBlocks;
@@ -105,7 +105,7 @@ public final class ClientPlan9Specials {
 
         // 走火詛咒：拿著槍就強制開火
         if (p.hasEffect(SpecialRegistry.MISFIRE.get()) && mc.screen == null && GunCompat.holdsGun(p)) {
-            PgClientGunOps.forceShoot(p);
+            ClientGunAim.forceShoot(p);
         }
 
         // 被害妄想症：假受擊方向指示器＋假敵人地圖紅點
@@ -160,19 +160,12 @@ public final class ClientPlan9Specials {
                             slideSpeed = Math.max(0.24, Math.hypot(dm.x, dm.z));
                             sliding = true;
                         } else {
-                            double dot = slideDirX * ix + slideDirZ * iz;
-                            if (dot < -0.3) {
-                                // 反向輸入：先平順煞車（不轉向、不反向彈射），停到很慢才改朝新方向起步
-                                slideSpeed = Math.max(0.0, slideSpeed - 0.04);
-                                if (slideSpeed <= 0.08) { slideDirX = ix; slideDirZ = iz; slideSpeed = 0.08; }
-                            } else {
-                                // 緩緩轉向＋速度線性上升
-                                slideDirX = slideDirX * (1 - 0.18) + ix * 0.18;
-                                slideDirZ = slideDirZ * (1 - 0.18) + iz * 0.18;
-                                double dl = Math.hypot(slideDirX, slideDirZ);
-                                if (dl > 1e-4) { slideDirX /= dl; slideDirZ /= dl; }
-                                slideSpeed = Math.min(1.45, slideSpeed + 0.014);
-                            }
+                            // 緩緩轉向＋速度線性上升
+                            slideDirX = slideDirX * 0.82 + ix * 0.18;
+                            slideDirZ = slideDirZ * 0.82 + iz * 0.18;
+                            double dl = Math.hypot(slideDirX, slideDirZ);
+                            if (dl > 1e-4) { slideDirX /= dl; slideDirZ /= dl; }
+                            slideSpeed = Math.min(1.45, slideSpeed + 0.014);
                         }
                         p.setDeltaMovement(slideDirX * slideSpeed, dm.y, slideDirZ * slideSpeed);
                     }
@@ -201,10 +194,6 @@ public final class ClientPlan9Specials {
     public static void onNameTag(RenderNameTagEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        if (mc.player.hasEffect(SpecialRegistry.VIEW_SWAP.get())) { // 視角互換：看不到任何人的 ID
-            event.setResult(Event.Result.DENY);
-            return;
-        }
         if (SpecialHooks.showAsSteve(mc.player, event.getEntity())) {
             event.setResult(Event.Result.DENY);
             return;

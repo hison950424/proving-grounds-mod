@@ -7,8 +7,8 @@ import java.util.function.Predicate;
 
 /**
  * 檔案: GunAdapter.java
- * 目的: 槍械適配層介面。核心程式只認這個介面，不直接 import 任何外部槍械模組。
- *       v0.47.0 起全面切換為 provinggrounds 原生 JSON 驅動槍械與配件引擎。
+ * 目的: 槍械適配層介面。核心程式只認這個介面，不直接 import 任何槍械模組。
+ *       目前實作：TaczGunAdapter（TACZ）。之後換成自製槍械時，新增一個實作即可。
  */
 public interface GunAdapter {
 
@@ -48,7 +48,8 @@ public interface GunAdapter {
     /** 子彈打到方塊通知（伺服器端，在槍械模組處理之前，例如打破玻璃之前）。 */
     @FunctionalInterface
     interface BlockHitListener {
-        void onBlockHit(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state);
+        /** damage＝這一發打在玩家身上會顯示的傷害（已含槍械平衡與距離；取不到時為 0）。 */
+        void onBlockHit(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, float damage);
     }
 
     /**
@@ -115,7 +116,7 @@ public interface GunAdapter {
      */
     default boolean registerDamageBalancer() { return false; }
 
-    /** 槍的 ID（例如 provinggrounds:ak47）；不是槍時回傳 null。 */
+    /** 槍的 ID（例如 tacz:ak47）；不是槍時回傳 null。 */
     @javax.annotation.Nullable
     default net.minecraft.resources.ResourceLocation gunId(net.minecraft.world.item.ItemStack stack) { return null; }
 
@@ -130,9 +131,6 @@ public interface GunAdapter {
 
     /** 實體目前的開鏡進度（0 = 腰射、1 = 完全開鏡；兩端都可呼叫）。 */
     default float aimProgress(LivingEntity entity) { return 0f; }
-
-    /** 是否正在換彈（AB-03：附身同步用；取不到就當沒有）。 */
-    default boolean isReloading(LivingEntity entity) { return false; }
 
     /** 中斷開鏡／換彈等持槍動作（例如攀爬收起武器時）。 */
     default void cancelGunAction(LivingEntity entity) {}

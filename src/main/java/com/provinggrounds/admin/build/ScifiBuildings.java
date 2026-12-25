@@ -131,7 +131,7 @@ final class ScifiBuildings {
         // === 雙寬 2 格樓梯＋雙電梯井 ===
         c.staircaseZ(-16, -15, 0, 6, 12, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(15, 16, 0, 6, 12, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-16, -15, 6, 12, 17, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseX(12, 13, 6, 12, -10, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(15, 16, 12, 18, 12, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         // 無電梯，改以對稱雙寬樓梯與增設掩體提升立體交火
         c.bunkerCoverL(-4, 1, 24, 2, -2, Blocks.POLISHED_DEEPSLATE, Blocks.SMOOTH_QUARTZ_SLAB);
@@ -198,12 +198,21 @@ final class ScifiBuildings {
         c.doorway(-1, 2, 22, 3);
         c.stair(-5, 1, 15, Blocks.QUARTZ_STAIRS, Direction.EAST);
         c.stair(5, 1, 15, Blocks.QUARTZ_STAIRS, Direction.WEST);
-        // 艙內兩排戰術座椅掩體
-        c.sofaZ(-2, 2, 11, 19, Blocks.POLISHED_ANDESITE_STAIRS, Direction.EAST);
-        c.sofaZ(2, 2, 11, 19, Blocks.POLISHED_ANDESITE_STAIRS, Direction.WEST);
+        c.doorwaySide(-3, 2, 14, 3); // 內層艙壁也要開，艙門才通
+        c.doorwaySide(3, 2, 14, 3);
+        c.doorway(-1, 2, 21, 3);
+        // 艙內兩排戰術座椅掩體（艙門前留空）
+        for (int[] row : new int[][] { { 11, 13 }, { 17, 19 } }) {
+            c.sofaZ(-2, 2, row[0], row[1], Blocks.POLISHED_ANDESITE_STAIRS, Direction.EAST);
+            c.sofaZ(2, 2, row[0], row[1], Blocks.POLISHED_ANDESITE_STAIRS, Direction.WEST);
+        }
         // 左右雙機翼＋海晶燈引擎尾噴口
         c.box(-10, 2, 12, -5, 2, 19, Blocks.QUARTZ_BLOCK);
         c.box(5, 2, 12, 10, 2, 19, Blocks.QUARTZ_BLOCK);
+        for (int wx : new int[] { -5, 5 }) { // 艙門外降一階，出艙可以走上機翼
+            c.clear(wx, 2, 14, wx, 2, 16);
+            c.box(wx, 1, 14, wx, 1, 16, Blocks.QUARTZ_BLOCK);
+        }
         c.box(-3, 2, 23, -2, 3, 23, Blocks.SEA_LANTERN);
         c.box(2, 2, 23, 3, 3, 23, Blocks.SEA_LANTERN);
 
@@ -446,6 +455,7 @@ final class ScifiBuildings {
         c.staircaseZ(-20, -19, 6, 12, 26, -1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.POLISHED_BLACKSTONE_BRICKS);
         c.staircaseZ(19, 20, 6, 12, 26, -1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.POLISHED_BLACKSTONE_BRICKS);
         c.staircaseZ(-20, -19, 12, 18, 11, 1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_BLACKSTONE_BRICKS);
+        c.staircaseZ(19, 20, 12, 18, 11, 1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_BLACKSTONE_BRICKS);
         c.staircaseZ(19, 20, 18, 23, 26, -1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_BLACKSTONE_BRICKS);
 
         c.ceilingLights(-18, 18, 22, 5, 31, 8, 8, Blocks.SEA_LANTERN);
@@ -519,7 +529,7 @@ final class ScifiBuildings {
 
         c.staircaseZ(-16, -15, 0, 6, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(15, 16, 0, 6, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-16, -15, 6, 12, 23, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(-16, -15, 6, 12, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
 
         c.ceilingLights(-13, 13, 5, 5, 27, 6, 6, Blocks.SEA_LANTERN);
         c.ceilingLights(-13, 13, 11, 5, 27, 6, 6, Blocks.SEA_LANTERN);
@@ -584,7 +594,7 @@ final class ScifiBuildings {
 
         c.staircaseZ(-16, -15, 0, 6, 17, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(15, 16, 0, 6, 17, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-16, -15, 6, 12, 23, -1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(-16, -15, 6, 12, 17, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
 
         c.ceilingLights(-13, 13, 5, 5, 26, 6, 6, Blocks.SEA_LANTERN);
         c.ceilingLights(-13, 13, 11, 5, 26, 6, 6, Blocks.SEA_LANTERN);
@@ -634,9 +644,10 @@ final class ScifiBuildings {
         }
         c.box(-10, 6, 15, -6, 6, 17, Blocks.DEEPSLATE_BRICKS);
         c.box(-10, 12, 15, -5, 12, 17, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-15, -14, 0, 6, 13, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-12, -11, 6, 12, 19, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-15, -14, 12, 18, 13, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
+        for (int fy : new int[] { 1, 7, 13 }) c.doorwaySide(-10, fy, 15, 3); // 地面入口與兩座跨橋的出入口
+        c.cornerStairs(-15, 1, 0, 6, 15, 1, 1, 4, 2, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.cornerStairs(-15, 1, 6, 12, 15, 1, 1, 4, 2, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.cornerStairs(-15, 1, 12, 18, 15, 1, 1, 4, 2, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
 
         // 東翼 2 層飛控中心與地下防爆指揮室 (x=8..18, z=10..24, y=0, 6, 12)
         c.box(8, 0, 10, 18, 0, 24, Blocks.POLISHED_ANDESITE);
@@ -651,8 +662,8 @@ final class ScifiBuildings {
         c.serverRack(15, 1, 14, 3, Blocks.OBSERVER, Blocks.SEA_LANTERN);
         c.counter(11, 7, 14, 7, 14, Blocks.BLACK_CONCRETE);
         c.deskUnit(10, 7, 16, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.WEST);
-        c.staircaseZ(16, 17, 0, 6, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(16, 17, 6, 12, 22, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(16, 17, 0, 6, 17, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(16, 17, 6, 12, 17, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.bunkerCoverL(-4, 1, 6, 2, 2, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.STONE_BRICK_SLAB);
         c.bunkerCoverL(4, 1, 6, -2, 2, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.STONE_BRICK_SLAB);
         c.bunkerCoverL(-4, 1, 26, 2, -2, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.STONE_BRICK_SLAB);

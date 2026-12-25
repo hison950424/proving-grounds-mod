@@ -81,11 +81,10 @@ public final class HotbarRules {
         GunClass g = GunCompat.classify(s);
         if (g == GunClass.LARGE) return Kind.LARGE;
         if (g == GunClass.PISTOL) return Kind.PISTOL;
-        if (s.is(GunCompat.MELEE)) return Kind.MELEE; // 原生近戰武器：可放第 3 格（手槍／近戰格）
+        if (s.is(GunCompat.MELEE)) return Kind.MELEE; // lrtactical 近戰武器：可放第 3 格（手槍格）
         if (s.is(HEALING)) return Kind.HEALING;
         // 團隊模式職業的「大補」「速補」藥水（NBT 有 PgArenaKit）也算補品（計畫書 6 C2）
-        if (s.getItem() instanceof net.minecraft.world.item.PotionItem
-            && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(s, "PgArenaKit")) return Kind.HEALING;
+        if (s.getItem() instanceof net.minecraft.world.item.PotionItem && s.hasTag() && s.getTag().getBoolean("PgArenaKit")) return Kind.HEALING;
         if (s.is(THROWABLE)) return Kind.THROWABLE;
         return Kind.OTHER;
     }
@@ -303,7 +302,6 @@ public final class HotbarRules {
 
     /** 地面撿取（EntityItemPickupEvent 已取消原版撿取後呼叫）。 */
     public static void pickup(ServerPlayer p, ItemEntity entity) {
-        if (com.provinggrounds.special.DomGear.pickupLoot(p, entity)) return; // 佔點：撿到的特殊道具暫時換掉整場道具
         ItemStack original = entity.getItem();
         ItemStack work = original.copy();
         Result r = insert(p, work);

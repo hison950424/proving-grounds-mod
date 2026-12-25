@@ -57,6 +57,8 @@ public final class ProneManager {
     /** AI 穿孔洞跳趴（AE-04）不當飛撲：到這個遊戲刻前不觸發。 */
     private static final Map<UUID, Long> NO_DIVE_UNTIL = new HashMap<>();
     private static boolean dirty;
+    /** 最後一次廣播出去的飛撲滯空名單（第三人稱姿勢用）。 */
+    private static final java.util.Set<UUID> syncedDiving = new java.util.HashSet<>();
 
     private ProneManager() {}
 
@@ -90,6 +92,11 @@ public final class ProneManager {
     public static void toggle(ServerPlayer p, boolean toCrouch, @javax.annotation.Nullable MoveHint hint) {
         if (!PGConfig.SERVER.proneEnabled.get()) return;
         if (toCrouch && !PRONE.contains(p.getUUID())) return;
+        if (com.provinggrounds.special.ActionLock.lagged(p)) return;
+        if (com.provinggrounds.special.ActionLock.sleepy(p)) {
+            actionBar(p, "眼皮太重，爬不起來");
+            return;
+        }
         long now = p.level().getGameTime();
         UUID id = p.getUUID();
         if (PRONE.contains(id)) {
@@ -142,8 +149,14 @@ public final class ProneManager {
 
     /** AT-02：攀爬完成時依牆頂淨空（1.0 ～ <1.5 格）直接切換為趴下姿態，且不附加額外起身冷卻懲罰。 */
     public static void enterProneNoPenalty(ServerPlayer p) {
-        if (!PGConfig.SERVER.proneEnabled.get()) return;
         if (cannotProne(p) != null) return;
+        enterProneForClimb(p);
+    }
+
+    /** 翻越進 1 格高空間：身法進行中就要先趴下，所以不套「身法中不可趴下」的限制。 */
+    public static void enterProneForClimb(ServerPlayer p) {
+        if (!PGConfig.SERVER.proneEnabled.get()) return;
+        if (p.isSpectator() || !p.isAlive() || p.isPassenger() || BRDowned.isDowned(p)) return;
         UUID id = p.getUUID();
         AIR_PRONE.remove(id);
         DIVING.remove(id);
@@ -181,6 +194,7 @@ public final class ProneManager {
     private static void tryStartDive(ServerPlayer p, long now, @javax.annotation.Nullable MoveHint hint) {
         UUID id = p.getUUID();
         if (GROUND_PRONE.contains(id)) return;                        // 趴著直接起跳
+        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return; // 巨大化／縮小化不能飛撲
         Long no = NO_DIVE_UNTIL.get(id);
         if (no != null && now <= no) return;                          // AE-04 穿孔洞：完全不套
         if (p.isFallFlying() || p.getAbilities().flying || p.onClimbable() || p.isInWater() || p.isPassenger()) return;
@@ -216,9 +230,7 @@ public final class ProneManager {
             com.provinggrounds.compat.GunCompat.cancelGunAction(p);
             if (p.isUsingItem() && !DiveLock.throwable(p.getUseItem())) p.stopUsingItem();
         }
-        if (ai) {
-            if (moving) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDive(); // AL-04
-        } else {
+        if (!ai) {
             PGNetwork.sendTo(p, new com.provinggrounds.network.DiveStatePacket(true, air.dive(), dir.x, dir.z, air.base()));
         }
     }
@@ -263,16 +275,17 @@ public final class ProneManager {
 
     /** 新登入的玩家要知道誰正在趴著。 */
     public static void onLogin(ServerPlayer p) {
-        PGNetwork.sendTo(p, new ProneSyncPacket(syncList()));
+        PGNetwork.sendTo(p, new ProneSyncPacket(syncList(), List.copyOf(syncedDiving)));
     }
 
     /** 團隊模式倒地有變（計畫書 7 E）：下一 tick 重新同步趴下名單。 */
     public static void markDirty() { dirty = true; }
 
-    /** 同步給客戶端的趴下名單：自己趴下的人＋團隊模式倒地的人。 */
+    /** 同步給客戶端的趴下名單：自己趴下的人＋團隊模式倒地的人＋GO TO SLEEP 的人。 */
     private static List<UUID> syncList() {
         List<UUID> out = new ArrayList<>(PRONE);
         for (UUID id : com.provinggrounds.modes.arena.ArenaManager.downedIds()) if (!out.contains(id)) out.add(id);
+        for (UUID id : com.provinggrounds.special.PrankSpecials.sleepers()) if (!out.contains(id)) out.add(id);
         return out;
     }
 
@@ -307,7 +320,6 @@ public final class ProneManager {
                     DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
                 } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
                     applyAirPhysics(sp, air);
-                    if (air.dive()) com.provinggrounds.modes.br.ai.AiMatchStatsTracker.midairDiveAirborne(sid, server.getTickCount()); // AN：露頭開火從落地起算
                 }
             }
         }
@@ -329,9 +341,18 @@ public final class ProneManager {
                 Footsteps.setQuiet(id, false);
             }
         }
+        java.util.Set<UUID> diving = new java.util.HashSet<>();
+        for (Map.Entry<UUID, Air> en : DIVING.entrySet()) {
+            if (en.getValue().dive() && PRONE.contains(en.getKey())) diving.add(en.getKey());
+        }
+        if (!diving.equals(syncedDiving)) {
+            syncedDiving.clear();
+            syncedDiving.addAll(diving);
+            dirty = true;
+        }
         if (dirty) {
             dirty = false;
-            PGNetwork.sendToAll(new ProneSyncPacket(syncList()));
+            PGNetwork.sendToAll(new ProneSyncPacket(syncList(), List.copyOf(syncedDiving)));
         }
     }
 

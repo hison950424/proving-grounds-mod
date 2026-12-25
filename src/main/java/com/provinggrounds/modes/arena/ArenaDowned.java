@@ -114,11 +114,11 @@ public final class ArenaDowned {
             mode.onKnock(attacker, k, v.name);
         }
         String kName = attacker != null ? attacker.getGameProfile().getName() : "";
-        var res = com.provinggrounds.core.KillSourceResolver.resolve(attacker, source, null);
+        ItemStack weapon = attacker != null ? attacker.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
         int flags = KillNoticePacket.KNOCK | com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source);
         for (ServerPlayer p : mode.online()) {
             PGNetwork.sendTo(p, new KillNoticePacket(true, p == attacker, kName, k != null ? mode.colorOf(k) : 0xFFFFFF, v.name, mode.colorOf(v),
-                res.weaponIcon(), res.label(), flags, 0));
+                weapon, flags, 0));
         }
         victim.displayClientMessage(Component.literal("你倒地了！等待隊友按 F 扶起｜長按 F 3 秒直接放棄").withStyle(ChatFormatting.RED), true);
         victim.level().playSound(null, victim.blockPosition(), SoundEvents.PLAYER_HURT, SoundSource.PLAYERS, 1f, 0.6f);
@@ -174,7 +174,7 @@ public final class ArenaDowned {
 
     public void tick() {
         PGConfig cfg = c();
-        int baseTotal = com.provinggrounds.core.ReviveConfigHelper.OTHER_TICKS; // 107 tick（計畫書 V-04）
+        int baseTotal = Math.max(1, (int) Math.round(cfg.arena.arenaReviveSeconds.get() * 20.0));
         double range = cfg.brReviveRange.get();
         Set<UUID> busy = new HashSet<>();
         for (UUID id : new ArrayList<>(downed.keySet())) {
@@ -189,10 +189,10 @@ public final class ArenaDowned {
                 if (!helper.getUUID().equals(s.reviver)) { s.reviver = helper.getUUID(); s.reviveTicks = 0; }
                 int total = reviveTicksFor(helper, baseTotal);
                 s.reviveTicks++; // 扶的期間流血暫停
-                if (s.reviveTicks % 2 == 0) { // 和大逃殺同款讀條（取代舊的 ActionBar 文字）
-                    float prog = Math.min(1f, s.reviveTicks / (float) total);
-                    PGNetwork.sendTo(helper, new com.provinggrounds.network.ReviveProgressPacket((byte) 1, prog));
-                    PGNetwork.sendTo(dp, new com.provinggrounds.network.ReviveProgressPacket((byte) 2, prog));
+                int pct = Math.min(100, s.reviveTicks * 100 / total);
+                if (s.reviveTicks % 5 == 0) {
+                    helper.displayClientMessage(Component.literal("扶起中 " + pct + "%").withStyle(ChatFormatting.GREEN), true);
+                    dp.displayClientMessage(Component.literal("隊友扶起中 " + pct + "%").withStyle(ChatFormatting.GREEN), true);
                 }
                 if (s.reviveTicks >= total) revive(dp, helper);
                 continue;
@@ -233,8 +233,6 @@ public final class ArenaDowned {
     }
 
     private void revive(ServerPlayer dp, ServerPlayer helper) {
-        PGNetwork.sendTo(helper, new com.provinggrounds.network.ReviveProgressPacket((byte) 0, 0f));
-        PGNetwork.sendTo(dp, new com.provinggrounds.network.ReviveProgressPacket((byte) 0, 0f));
         clear(dp, dp.getUUID());
         intents.remove(helper.getUUID());
         dp.setHealth((float) Math.min(c().brReviveHealth.get(), dp.getMaxHealth()));

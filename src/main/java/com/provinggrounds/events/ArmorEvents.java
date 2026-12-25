@@ -1,6 +1,7 @@
 package com.provinggrounds.events;
 
 import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.EvoShieldSystem;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
@@ -21,22 +22,18 @@ import java.util.Map;
 
 /**
  * 檔案: ArmorEvents.java
- * 目的: 防彈。被 原生子彈打中時，依身上原版防具材質額外減傷（伺服器端）。
+ * 目的: 判斷傷害打中哪個部位，交給進化護甲（core/EvoShieldSystem）用那個部位的護盾擋（伺服器端）。
  *
- * 原生槍械的子彈傷害流程（已確認 1.1.8）：
+ * TACZ 的子彈傷害流程（已確認 1.1.8）：
  *   1. 算出傷害（距離衰減 × 爆頭倍率），觸發 EntityHurtByGunEvent.Pre（帶爆頭判定）。
- *   2. 依槍的穿甲率拆成兩次扣血：
- *        一般部分 = 傷害 × (1 − 穿甲率)，傷害類型 provinggrounds:bullet / provinggrounds:bullet_void
- *        穿甲部分 = 傷害 × 穿甲率，      傷害類型 provinggrounds:bullet_ignore_armor / provinggrounds:bullet_void_ignore_armor
+ *   2. 依槍的穿甲率拆成「一般」與「穿甲」兩次扣血；兩次都打在同一個部位的護盾上。
  *
- * 我們的做法（使用者回饋：只算被打中部位的那一件，不把全身相加）：
- *   - 只處理「一般部分」，穿甲部分照樣全額打進去 → 穿甲率越高的槍，防彈越沒用。
+ * 規則：
  *   - 被打中的部位（Hitbox.armorSlotHit）：頭 → 頭盔、身體與手 → 胸甲、腳上半 → 護腿、腳下 1/3 → 靴子。
  *     判斷不出來時：爆頭 → 頭盔，其他 → 胸甲。
- *   - 減傷只看那一件：減該材質的防彈比例（bulletproof_*）。bullet_ignores_vanilla_armor 關掉時，才再用那一件自己的護甲值算原版減傷。
- *     原版「全身護甲加總」的減傷與四件一起扣耐久，對子彈不再套用（mixin/ArmorAbsorbMixin）。
- *   - 耐久只扣那一件（跟原版一樣：每 4 點傷害扣 1，至少 1）。
- *   - 爆頭倍率已經包含在傷害裡，防彈是在爆頭倍率之後才減。
+ *   - 玩家與 AI 敵人：先扣該部位護盾，打穿的部分直接扣血；不再用材質防彈百分比，也不扣耐久。
+ *   - 其他實體（分身、斷線留下的身體）沒有護盾：一般子彈照舊減該材質的防彈比例（bulletproof_*），耐久只扣那一件。
+ *   - 原版「全身護甲加總」的減傷不套用（mixin/ArmorAbsorbMixin）。
  */
 public class ArmorEvents {
 
@@ -47,44 +44,55 @@ public class ArmorEvents {
     private record Hit(int bulletId, boolean headshot, long gameTime, @javax.annotation.Nullable EquipmentSlot slot) {}
     private static final Map<Integer, Hit> HITS = new HashMap<>();
 
-    /** 原本 原生槍械 命中事件呼叫紀錄；改為委託內部通用記錄。 */
+    /** TACZ 命中事件（扣血之前）呼叫，記下是否爆頭。 */
     public static void recordHit(Entity target, Entity bullet, boolean headshot) {
         long now = target.level().getGameTime();
-        if (bullet instanceof net.minecraft.world.entity.projectile.Projectile proj
-            && proj.getOwner() instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
-            com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onShotHit(headshot);
-        }
-        if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != now);
+        if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != now); // 清掉舊紀錄
         net.minecraft.world.phys.Vec3 v = bullet.getDeltaMovement();
         EquipmentSlot slot = com.provinggrounds.core.Hitbox.armorSlotHit(target, bullet.position().subtract(v), bullet.position().add(v));
         HITS.put(target.getId(), new Hit(bullet.getId(), headshot, now, slot));
     }
 
-    /** v0.47.0 原生彈道命中前寫入四部位與爆頭資訊（bulletId = -1 代表原生射線結算）。 */
-    public static void recordNativeHit(int targetId, EquipmentSlot slot, boolean headshot, long gameTime) {
-        if (HITS.size() > 512) HITS.values().removeIf(h -> h.gameTime() != gameTime);
-        HITS.put(targetId, new Hit(-1, headshot, gameTime, slot));
+    /** 玩家（含 AI 敵人）：由進化護甲的護盾處理，原版護甲減傷與耐久都不套用（虛空與 /kill 除外）。 */
+    public static boolean handlesArmor(LivingEntity target, DamageSource source) {
+        if (target instanceof net.minecraft.server.level.ServerPlayer) return EvoShieldSystem.handlesDamage(source);
+        return bulletproof(source);
     }
 
-    /** 判斷這次傷害是否由 APEX 護盾系統接管（排除虛空、/kill 與摔落）。 */
-    public static boolean handlesArmor(DamageSource source) {
-        return com.provinggrounds.core.EvoShieldSystem.handlesDamage(source);
+    /** 玩家以外的實體（例如分身、斷線留下的身體）：子彈照舊用材質防彈比例。 */
+    private static boolean bulletproof(DamageSource source) {
+        try {
+            return PGConfig.SERVER.bulletproofEnabled.get() && source.is(BULLETS) && !source.is(DamageTypeTags.BYPASSES_ARMOR);
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
-    @SubscribeEvent(priority = EventPriority.NORMAL)
+    /** 要比職業加減傷、訓練場歸零、擬態解除等（NORMAL 以前）晚跑：護盾只擋最後算出來的傷害。 */
+    @SubscribeEvent(priority = EventPriority.LOW)
     public void onHurt(LivingHurtEvent event) {
         DamageSource source = event.getSource();
-        if (!handlesArmor(source)) return;
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide || event.getAmount() <= 0) return;
+        if (target.level().isClientSide || event.getAmount() <= 0 || !handlesArmor(target, source)) return;
 
-        EquipmentSlot slot = source.is(DamageTypeTags.IS_FALL) ? EquipmentSlot.FEET : lookupSlot(target, source);
-        if (slot == null && !com.provinggrounds.core.EvoShieldSystem.isDistributedDamage(source)) {
-            Boolean headshot = lookupHeadshot(target, source);
-            slot = Boolean.TRUE.equals(headshot) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST;
+        EquipmentSlot slot = lookupSlot(target, source);
+        if (slot == null) slot = Boolean.TRUE.equals(lookupHeadshot(target, source)) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST;
+        float amount = event.getAmount();
+        ItemStack piece = target.getItemBySlot(slot);
+        if (target instanceof net.minecraft.server.level.ServerPlayer) {
+            if (source.is(BULLETS)) amount *= (float) EvoShieldSystem.bulletMultiplier(target.getItemBySlot(EquipmentSlot.CHEST)); // 強化護甲修復包
+            event.setAmount(EvoShieldSystem.processHurt(target, source, amount, slot));
+            return;
         }
-        float remainingHpDamage = com.provinggrounds.core.EvoShieldSystem.processHurt(target, source, event.getAmount(), slot);
-        event.setAmount(remainingHpDamage);
+        if (!(piece.getItem() instanceof ArmorItem armor)) return; // 那個部位沒穿：不減傷
+        PGConfig cfg = PGConfig.SERVER;
+        float reduced = (float) (amount * (1.0 - fullSetReduction(armor.getMaterial(), cfg)));
+        if (!cfg.bulletIgnoresVanillaArmor.get()) { // 預設 true：子彈只算防彈率，不吃原版護甲值
+            reduced = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(reduced, armor.getDefense(), armor.getToughness());
+        }
+        event.setAmount(Math.max(0, reduced));
+        final EquipmentSlot s = slot;
+        piece.hurtAndBreak(Math.max(1, (int) (amount / 4.0f)), target, e -> e.broadcastBreakEvent(s)); // 耐久只扣被打中的那一件
     }
 
     /** 這次傷害打中的部位；沒有紀錄或判斷不出來回傳 null。 */
@@ -93,7 +101,7 @@ public class ArmorEvents {
         Hit hit = HITS.get(target.getId());
         if (hit == null || hit.gameTime() != target.level().getGameTime()) return null;
         Entity direct = source.getDirectEntity();
-        if (hit.bulletId() >= 0 && direct != null && direct.getId() != hit.bulletId()) return null;
+        if (direct != null && direct.getId() != hit.bulletId()) return null;
         return hit.slot();
     }
 
@@ -105,7 +113,7 @@ public class ArmorEvents {
         Hit hit = HITS.get(target.getId());
         if (hit == null || hit.gameTime() != target.level().getGameTime()) return null;
         Entity direct = source.getDirectEntity();
-        if (hit.bulletId() >= 0 && direct != null && direct.getId() != hit.bulletId()) return null;
+        if (direct != null && direct.getId() != hit.bulletId()) return null;
         return hit.headshot();
     }
 

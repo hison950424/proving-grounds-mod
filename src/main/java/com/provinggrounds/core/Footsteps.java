@@ -56,6 +56,10 @@ public final class Footsteps {
     private static final Map<UUID, Integer> SERVER_AIR_TICKS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> SERVER_LAST_LAND_TICK = new ConcurrentHashMap<>();
     private static final Set<UUID> SERVER_WAS_DIVING = ConcurrentHashMap.newKeySet();
+    /** 伺服器：每位玩家上次出腳步聲時的水平步距（walkDist），用來擋掉沒在移動的假腳步。 */
+    private static final Map<UUID, Float> SERVER_LAST_STEP_WALK = new ConcurrentHashMap<>();
+    /** 兩次腳步聲之間水平步距至少要走這麼多（原版正常步伐約 0.6～1.0，趴爬／蹲走也遠大於此）。 */
+    private static final float MIN_WALK_BETWEEN_STEPS = 0.25f;
     private static int clientAirTicks;
     private static boolean clientWasDiving;
     private static long clientLastLandMs;
@@ -72,7 +76,7 @@ public final class Footsteps {
 
     public static boolean quiet(Player p) {
         if (!p.isInWater() && p.getPose() == Pose.SWIMMING) return false;
-        return p.level().isClientSide ? (p.isLocalPlayer() && localQuiet) : QUIET.contains(p.getUUID());
+        return p.level().isClientSide() ? (p.isLocalPlayer() && localQuiet) : QUIET.contains(p.getUUID());
     }
 
     public static void clearClient() {
@@ -89,6 +93,7 @@ public final class Footsteps {
         SERVER_AIR_TICKS.remove(id);
         SERVER_LAST_LAND_TICK.remove(id);
         SERVER_WAS_DIVING.remove(id);
+        SERVER_LAST_STEP_WALK.remove(id);
     }
 
     /** 判定是否屬於高頻尖銳材質（草植、樹葉、砂礫／砂、鐵金屬、玻璃等），套用 0.78x 音量 × 0.92x 音高柔化。 */
@@ -104,7 +109,7 @@ public final class Footsteps {
     }
 
     public static SpatialFootstepMath.PoseKind detectPose(Player p) {
-        if (!p.isInWater() && (p.getPose() == Pose.SWIMMING || (!p.level().isClientSide && ProneManager.isProne(p.getUUID())))) {
+        if (!p.isInWater() && (p.getPose() == Pose.SWIMMING || (!p.level().isClientSide() && ProneManager.isProne(p.getUUID())))) {
             return SpatialFootstepMath.PoseKind.PRONE_CRAWL;
         }
         if (p.isShiftKeyDown() || p.isCrouching()) {
@@ -129,7 +134,7 @@ public final class Footsteps {
         boolean highFreq = isHighFrequencyMaterial(st);
         SpatialFootstepMath.PoseKind pose = detectPose(p);
 
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             if (!p.isLocalPlayer()) return true; // 遠端玩家腳步由伺服器 TacticalStepPacket 精準同步，不重複觸發
             boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !clientWasSprinting;
             clientWasSprinting = (pose == SpatialFootstepMath.PoseKind.SPRINT);
@@ -142,6 +147,12 @@ public final class Footsteps {
         }
 
         if (!(p instanceof ServerPlayer sp)) return false;
+        // 站著不動卻出聲：原版步距 moveDist 含垂直位移，貼地抖動（樓梯、半磚邊緣、位置微調）也會累積出聲。
+        // 水平步距 walkDist 只算水平移動，自上次出聲起沒有真的往前走就不出聲。
+        Float lastWalk = SERVER_LAST_STEP_WALK.get(sp.getUUID());
+        float walkNow = sp.walkDist;
+        if (lastWalk != null && walkNow >= lastWalk && walkNow - lastWalk < MIN_WALK_BETWEEN_STEPS) return true;
+        SERVER_LAST_STEP_WALK.put(sp.getUUID(), walkNow);
         boolean wasSprint = SERVER_WAS_SPRINTING.contains(sp.getUUID());
         boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !wasSprint;
         if (pose == SpatialFootstepMath.PoseKind.SPRINT) SERVER_WAS_SPRINTING.add(sp.getUUID());
@@ -153,7 +164,7 @@ public final class Footsteps {
 
     /** 原版跌落音效攔截入口（LivingSpecialMixin）。 */
     public static void playLandingFromVanillaFall(Player p) {
-        boolean dive = !p.level().isClientSide && ProneManager.isMidairDiving(p);
+        boolean dive = !p.level().isClientSide() && ProneManager.isMidairDiving(p);
         playLanding(p, dive);
     }
 
@@ -171,7 +182,7 @@ public final class Footsteps {
         boolean highFreq = isHighFrequencyMaterial(st);
         SpatialFootstepMath.PoseKind pose = dive ? SpatialFootstepMath.PoseKind.LAND_DIVE : SpatialFootstepMath.PoseKind.LAND_NORMAL;
 
-        if (p.level().isClientSide) {
+        if (p.level().isClientSide()) {
             if (!p.isLocalPlayer()) return;
             long nowMs = System.currentTimeMillis();
             if (nowMs - clientLastLandMs < 180L) return;
@@ -194,7 +205,7 @@ public final class Footsteps {
 
     /** 客戶端每 tick 偵測本人跳躍／飛撲落地（確保低高度跳躍與飛撲砸地不漏播）。 */
     public static void tickClientLanding(Player p, boolean localDivingNow) {
-        if (p == null || !p.level().isClientSide || !p.isLocalPlayer()) return;
+        if (p == null || !p.level().isClientSide() || !p.isLocalPlayer()) return;
         if (!p.isAlive() || p.isSpectator() || p.isInWater() || p.onClimbable() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) {
             clientAirTicks = 0;
             clientWasDiving = false;

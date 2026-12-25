@@ -33,19 +33,10 @@ public final class ClientForgeEvents {
 
     private ClientForgeEvents() {}
 
-    /** AB-03：附身中目標在瞄準，視角依瞄準進度縮小（只調 FOV，不碰 原生槍械的狙擊鏡 PiP）。 */
-    @SubscribeEvent
-    public static void onPossessFov(net.minecraftforge.client.event.ViewportEvent.ComputeFov event) {
-        float a = com.provinggrounds.client.PossessClientState.aimSmooth();
-        if (a <= 0f) return;
-        event.setFOV(event.getFOV() * (1.0 - 0.35 * a));
-    }
-
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        ClientKeyDefaults.enforceDirectionalAudioOff(mc);
         if (mc.player != null) {
             int draft = com.provinggrounds.client.ClientLobbyData.consumePendingDraft();
             var lobby = com.provinggrounds.client.ClientLobbyData.get();
@@ -69,13 +60,8 @@ public final class ClientForgeEvents {
                 && (mc.screen instanceof MainMenuScreen || mc.screen instanceof BigMapScreen)) {
             mc.setScreen(null);
         }
-        com.provinggrounds.client.PossessClientState.tickProxy(); // 附身觀戰：對方的手持物代理到本地第一人稱（計畫書 Y）
         while (ClientModEvents.OPEN_MENU.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
-            if (com.provinggrounds.client.PossessClientState.menuState() != 0) { // 大逃殺陣亡：觀戰／跑酷塔選單
-                mc.setScreen(new PossessMenuScreen());
-                continue;
-            }
             if (ClientBRState.isEliminatedWaitingResult()) {
                 mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("對局尚未結束，結算完成後才能打開選單"), true);
                 continue;
@@ -94,16 +80,18 @@ public final class ClientForgeEvents {
             }
         }
         while (ClientModEvents.PRONE.consumeClick()) {
-            if (mc.player == null || mc.screen != null) continue;
+            if (mc.player == null || mc.screen != null || com.provinggrounds.special.ActionLock.piloting(mc.player)) continue;
             // 本地先擋一次冷卻（避免連按灌封包）；真正的判斷在伺服器
             long now = System.currentTimeMillis();
             if (now - lastProneRequest < 250) continue;
             // 計畫書 10：在空中就可以直接趴下（移除 onGround 限制）
             lastProneRequest = now;
-            PGNetwork.sendToServer(ClientDive.togglePacket(mc.player)); // 計畫書 AM：附實際移動方向
+            PGNetwork.sendToServer(ClientDive.togglePacket(mc.player)); // 附實際移動方向，伺服器決定飛撲或原地趴
         }
-        // 計畫書 AJ-02：趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下；蹲下鍵不會讓人趴下，也沒有連按偵測）
-        boolean sneakDown = mc.options.keyShift.isDown() && mc.screen == null;
+        // 趴著按蹲下鍵 → 請伺服器切成蹲下（只有趴下→蹲下）
+        var sneakKey = mc.player != null && com.provinggrounds.special.client.ClientPrank.keysInverted(mc.player) ? mc.options.keyJump : mc.options.keyShift;
+        boolean sneakDown = sneakKey.isDown() && mc.screen == null
+            && !com.provinggrounds.special.ActionLock.piloting(mc.player); // 遙控無人機時蹲下鍵是下降
         if (sneakDown && !sneakWasDown && mc.player != null && mc.player.onGround()
             && com.provinggrounds.client.ClientProneData.isProne(mc.player.getUUID())) {
             long nowMs = System.currentTimeMillis();
@@ -117,25 +105,11 @@ public final class ClientForgeEvents {
         syncBodyYaw(mc);
         if (mc.player != null) {
             com.provinggrounds.core.Footsteps.tickClientLanding(mc.player, com.provinggrounds.client.ClientDiveData.diving());
-            if (mc.player.hurtTime > 0 && mc.player.getLastDamageSource() != null
-                    && !mc.player.getLastDamageSource().is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) {
-                com.provinggrounds.client.ClientModeAudio.markCombatActivity();
-            }
         }
-        boolean killSoundOn;
-        float killSoundVol;
-        try {
-            killSoundOn = com.provinggrounds.config.PGClientConfig.CLIENT.killSoundEnabled.get();
-            killSoundVol = com.provinggrounds.config.PGClientConfig.CLIENT.killSoundVolume.get().floatValue();
-        } catch (IllegalStateException e) {
-            killSoundOn = true;
-            killSoundVol = 0.78f;
-        }
-        com.provinggrounds.client.ClientModeAudio.flushKillAudio(killSoundOn, killSoundVol);
     }
 
-    private static long lastProneRequest = 0;
     private static boolean sneakWasDown;
+    private static long lastProneRequest = 0;
 
     /**
      * 任何時候（大廳、BR、觀戰）：
@@ -152,9 +126,6 @@ public final class ClientForgeEvents {
                 || event.getOverlay() == VanillaGuiOverlay.ARMOR_LEVEL.type()
                 || event.getOverlay() == VanillaGuiOverlay.FOOD_LEVEL.type()) {
             event.setCanceled(true); // 護甲已改為左側戰術人形護甲 HUD；經驗／飢餓隱藏
-        } else if (event.getOverlay() == VanillaGuiOverlay.CROSSHAIR.type()
-                && com.provinggrounds.gun.GunDataHelper.isNativeGun(mc.player.getMainHandItem())) {
-            event.setCanceled(true); // 手持原生槍械時隱藏原版準心，改由動態準心接管
         } else if (event.getOverlay() == VanillaGuiOverlay.PLAYER_HEALTH.type()) {
             event.setCanceled(true);
             if (mc.gui instanceof ForgeGui gui && gui.shouldDrawSurvivalElements()) {
@@ -164,28 +135,29 @@ public final class ClientForgeEvents {
         }
     }
 
-    /** 第一人稱使用護甲電池：將手持電池舉向鏡頭側邊（頭部旁），並於階段 2 加入微幅電弧振動。 */
+    /** 第一人稱使用護甲電池：手持電池移到胸口前方，往內按壓（胸口插能量核心），越接近完成按得越快。 */
     @SubscribeEvent
     public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
         if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
-        int elapsed = stack.getUseDuration() - mc.player.getUseItemRemainingTicks();
-        float lift = Math.min(1.0f, Math.max(0.0f, (elapsed + event.getPartialTick()) / 10.0f));
+        float t = stack.getUseDuration() - mc.player.getUseItemRemainingTicks() + event.getPartialTick();
+        float lift = Math.min(1.0f, Math.max(0.0f, t / 8.0f));
+        float progress = Math.min(1f, t / (float) stack.getUseDuration());
         float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
             == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
         com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();
-        float pulse = elapsed >= com.provinggrounds.item.ArmorBatteryItem.PHASE1_TICKS
-            ? (float) Math.sin((elapsed + event.getPartialTick()) * 1.4f) * 0.015f : 0f;
-        pose.translate(side * (-0.12f * lift) + pulse, 0.24f * lift + pulse * 0.5f, -0.10f * lift);
-        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * 24.0f * lift));
-        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-18.0f * lift));
+        float press = (float) Math.sin(t * (0.5f + 0.5f * progress)) * 0.03f * progress;
+        // 往畫面中央、往下（胸口方向），按壓時往前後推一點
+        pose.translate(side * (-0.42f * lift), -0.22f * lift, (-0.18f + press) * lift);
+        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * -20.0f * lift));
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(35.0f * lift));
     }
 
     /**
      * 中彈不晃畫面：原版受傷時用 hurtTime 讓鏡頭歪一下。每一幀畫面前檢查，
-     * 如果最近一次受傷是 原生子彈造成的，就把 hurtTime 歸零（設定 [combat] bullet_hurt_shake = false 時）。
+     * 如果最近一次受傷是 TACZ 子彈造成的，就把 hurtTime 歸零（設定 [combat] bullet_hurt_shake = false 時）。
      * 圈外傷害（原版「世界邊界外」傷害類型）一律不晃，避免每秒扣血都像被擊退。
      */
     @SubscribeEvent
@@ -266,7 +238,6 @@ public final class ClientForgeEvents {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientMenuData.clear();
-        com.provinggrounds.client.PossessClientState.reset();
         com.provinggrounds.client.ClientLobbyData.clear();
         com.provinggrounds.client.ClientMapData.clear();
         com.provinggrounds.client.ClientTaskProgress.clear();
@@ -276,30 +247,15 @@ public final class ClientForgeEvents {
         com.provinggrounds.client.ClientProneData.clear();
         ClientStatsBoard.clear();
         SpawnPointRenderer.clear();
-        com.provinggrounds.client.ArenaCampPreview.clear();
         ClientAirStrafe.clear();
-        com.provinggrounds.client.ClientArmorState.clear();
-        com.provinggrounds.client.ClientModeAudio.clear();
         com.provinggrounds.core.Footsteps.clearClient();
+        com.provinggrounds.client.ClientArmorState.clear();
         StairCamera.clear();
+        com.provinggrounds.client.ArenaCampPreview.clear();
         com.provinggrounds.core.WallClimb.clearClient();
-        com.provinggrounds.core.PendingWheelSwitchManager.clearClient();
+        com.provinggrounds.core.DiveLock.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();
         FORCED_CRAWL.clear();
-    }
-
-    /** 進入伺服器或離開選項／音效設定畫面時，強制鎖定關閉原版定向音效（OpenAL HRTF）。 */
-    @SubscribeEvent
-    public static void onClientLogin(ClientPlayerNetworkEvent.LoggingIn event) {
-        ClientKeyDefaults.enforceDirectionalAudioOff(Minecraft.getInstance());
-    }
-
-    @SubscribeEvent
-    public static void onScreenClosing(net.minecraftforge.client.event.ScreenEvent.Closing event) {
-        if (event.getScreen() instanceof net.minecraft.client.gui.screens.SoundOptionsScreen
-                || event.getScreen() instanceof net.minecraft.client.gui.screens.OptionsScreen) {
-            ClientKeyDefaults.enforceDirectionalAudioOff(Minecraft.getInstance());
-        }
     }
 
     /** 客戶端指令 /pgwalk：說明開著介面時會不會接管移動鍵、不接管的原因（只顯示給自己）。 */
@@ -336,13 +292,15 @@ public final class ClientForgeEvents {
                 default -> net.minecraft.ChatFormatting.WHITE;
             };
             event.getToolTip().add(net.minecraft.network.chat.Component.literal(
-                String.format("%s｜部位護盾 %.0f / %.0f", tierLabel, Math.ceil(cur), max)).withStyle(cf));
+                String.format("%s｜全身護盾 %.0f / %.0f", tierLabel, Math.ceil(cur), max)).withStyle(cf));
         }
-        if (com.provinggrounds.data.helper.PgItemDataHelper.getInt(stack, com.provinggrounds.special.SpecialUse.DURA_TAG, 0) > 0) {
-            event.getToolTip().add(net.minecraft.network.chat.Component.literal("護甲強化：耐久上限 +25%").withStyle(net.minecraft.ChatFormatting.AQUA));
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag == null) return;
+        if (tag.getInt(com.provinggrounds.special.SpecialUse.DURA_TAG) > 0) {
+            event.getToolTip().add(net.minecraft.network.chat.Component.literal("護甲強化：護盾上限 +25%").withStyle(net.minecraft.ChatFormatting.AQUA));
         }
-        if (com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(stack, com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) {
-            event.getToolTip().add(net.minecraft.network.chat.Component.literal("護甲強化：抗彈係數 +1.5%").withStyle(net.minecraft.ChatFormatting.GOLD));
+        if (tag.getBoolean(com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) {
+            event.getToolTip().add(net.minecraft.network.chat.Component.literal("護甲強化：多擋 1.5% 子彈傷害").withStyle(net.minecraft.ChatFormatting.GOLD));
         }
     }
 }

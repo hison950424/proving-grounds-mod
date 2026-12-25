@@ -54,18 +54,18 @@ class BRMapLayoutTest {
 
     @Test
     void allFivePlansPackDenseThreeTierStructuresWithoutOverlap() {
-        int[] expectedAltars = { 5, 7, 9, 11, 13 };
+        int[] expectedAltars = { 4, 5, 7, 8, 9 };
         int[] minCompounds = { 2, 4, 6, 8, 10 };
         int[] minCovers = { 50, 90, 140, 200, 260 };
 
-        assertEquals(14, com.provinggrounds.admin.build.WildStructures.SmallKind.values().length, "小房區建築種類應為 14 種");
-        assertEquals(8, com.provinggrounds.admin.build.WildStructures.MicroKind.values().length, "野區微據點種類應為 8 種");
+        assertEquals(32, com.provinggrounds.admin.build.WildStructures.SmallKind.values().length, "小房區建築種類應為 32 種");
+        assertEquals(22, com.provinggrounds.admin.build.WildStructures.MicroKind.values().length, "野區微據點種類應為 22 種");
 
         List<Preset> all = BRMapPresets.all();
         for (int idx = 0; idx < all.size(); idx++) {
             Preset preset = all.get(idx);
             int expectedMajors = preset.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
-            Plan plan = BRMapLayout.buildPlan(preset, 5000, 5000);
+            Plan plan = BRMapLayout.rollPlan(preset, preset.seed(), 5000, 5000);
 
             assertEquals(expectedMajors, plan.buildings.size(),
                 "大城區建築未能全部擺放成功: " + preset.key());
@@ -73,7 +73,7 @@ class BRMapLayoutTest {
                 "復活祭壇數量不符: " + preset.key());
             assertTrue(plan.compounds.size() >= minCompounds[idx],
                 preset.key() + " 小房區過少: " + plan.compounds.size());
-            assertTrue(plan.smallBuildings.size() >= plan.compounds.size() * 2,
+            assertTrue(plan.smallBuildings.size() >= plan.compounds.size(),
                 preset.key() + " 小房區建物過少: " + plan.smallBuildings.size());
             assertTrue(plan.microPois.size() >= 3,
                 preset.key() + " 野區微據點過少: " + plan.microPois.size());

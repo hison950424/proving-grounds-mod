@@ -2,6 +2,7 @@ package com.provinggrounds.data;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.admin.build.BuildingCanvas;
+import com.provinggrounds.admin.build.WildCovers;
 import com.provinggrounds.admin.build.WildStructures;
 import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.core.GameManager;
@@ -68,9 +69,17 @@ public final class BRMapGenerator {
     public static final int LAYER_COVER = 8;
     public static final int LAYER_ALL   = LAYER_MAJOR | LAYER_SMALL | LAYER_WILD | LAYER_COVER;
 
-    private enum Phase { TERRAIN, CLEAR_REGIONS, MAJOR_BUILDINGS, SMALL_BUILDINGS, ALTARS_AND_WILD, RELIGHT, WAIT_RENDER }
+    /** 只搬復活祭壇（單獨使用，不與其他區域混用；LAYER_ALL 不含它，完整重製本來就會重放祭壇）。 */
+    public static final int LAYER_ALTAR = 16;
 
-    private record ClearBox(int minX, int maxX, int minZ, int maxZ, int layerBit) {}
+    /** 遮罩整理：只搬祭壇、部分區域，或（沒勾、全勾）完整重製。 */
+    public static int normalizeMask(int mask) {
+        if (mask == LAYER_ALTAR) return LAYER_ALTAR;
+        int m = mask & LAYER_ALL;
+        return m == 0 ? LAYER_ALL : m;
+    }
+
+    private enum Phase { TERRAIN, CLEAR_REGIONS, MAJOR_BUILDINGS, SMALL_BUILDINGS, ALTARS_AND_WILD, RELIGHT, WAIT_RENDER }
 
     private record QueueItem(Preset preset, @Nullable Integer replaceMapId, @Nullable int[] forcedCenter, int layerMask) {}
 
@@ -82,10 +91,11 @@ public final class BRMapGenerator {
         final Plan plan;
         final boolean isRegen;
         final int layerMask;
+        final List<CoverSpot> coversToBuild;
         final Deque<ChunkPos> terrainChunks = new ArrayDeque<>();
         final int totalChunks;
         int doneChunks;
-        final List<ClearBox> clearBoxes = new ArrayList<>();
+        final List<BRMapLayout.ClearArea> clearBoxes;
         int clearBoxIdx;
         int clearColIdx;
         int clearedCols;
@@ -94,6 +104,8 @@ public final class BRMapGenerator {
         int smallIdx;
         boolean yardWallsDone;
         int lootAdded;
+        double extraLootRatio = -1.0;
+        double extraLootOwed;
         boolean altarsPlaced;
         int microIdx;
         int coverIdx;
@@ -102,21 +114,25 @@ public final class BRMapGenerator {
         Phase phase = Phase.TERRAIN;
         final long startMs = System.currentTimeMillis();
 
-        Job(ServerLevel level, Preset preset, CommandSourceStack src, int mapId, Plan plan, boolean isRegen, int layerMask) {
+        Job(ServerLevel level, Preset preset, CommandSourceStack src, int mapId, Plan plan, boolean isRegen, int layerMask,
+            List<BRMapLayout.ClearArea> clearAreas, java.util.Set<CoverSpot> keptCovers) {
             this.level = level;
             this.preset = preset;
             this.src = src;
             this.mapId = mapId;
             this.plan = plan;
             this.isRegen = isRegen;
-            this.layerMask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
+            this.clearBoxes = clearAreas;
+            this.layerMask = normalizeMask(layerMask);
+            this.coversToBuild = !hasLayer(LAYER_ALTAR) ? plan.covers
+                : plan.covers.stream().filter(c -> !keptCovers.contains(c)).toList();
 
             boolean partial = isRegen && this.layerMask != LAYER_ALL;
             if (partial) {
-                buildClearBoxes();
+                for (BRMapLayout.ClearArea a : clearBoxes) totalClearCols += (a.maxX() - a.minX() + 1) * (a.maxZ() - a.minZ() + 1);
                 this.totalChunks = 0;
                 this.phase = Phase.CLEAR_REGIONS;
-                this.altarsPlaced = true; // 局部區域重製不更動既有復活祭壇
+                this.altarsPlaced = !hasLayer(LAYER_ALTAR); // 其他局部重製不更動既有復活祭壇
                 return;
             }
 
@@ -139,40 +155,6 @@ public final class BRMapGenerator {
 
         boolean hasLayer(int bit) {
             return (layerMask & bit) != 0;
-        }
-
-        private void buildClearBoxes() {
-            if (hasLayer(LAYER_MAJOR)) {
-                for (BRMapLayout.DistrictBox d : plan.districts) {
-                    addBox(d.minX() - 8, d.maxX() + 8, d.minZ() - 8, d.maxZ() + 8, LAYER_MAJOR);
-                }
-                for (PlacedBuilding b : plan.buildings) {
-                    addBox(b.minX() - 2, b.maxX() + 2, b.minZ() - 2, b.maxZ() + 2, LAYER_MAJOR);
-                }
-            }
-            if (hasLayer(LAYER_SMALL)) {
-                for (CompoundBox c : plan.compounds) {
-                    addBox(c.minX() - 5, c.maxX() + 5, c.minZ() - 5, c.maxZ() + 5, LAYER_SMALL);
-                }
-                for (SmallBuilding sb : plan.smallBuildings) {
-                    addBox(sb.minX() - 2, sb.maxX() + 2, sb.minZ() - 2, sb.maxZ() + 2, LAYER_SMALL);
-                }
-            }
-            if (hasLayer(LAYER_WILD)) {
-                for (MicroPoi m : plan.microPois) {
-                    addBox(m.x() - 10, m.x() + 10, m.z() - 10, m.z() + 10, LAYER_WILD);
-                }
-            }
-            if (hasLayer(LAYER_COVER)) {
-                for (BRMapLayout.CoverSpot c : plan.covers) {
-                    addBox(c.x() - 6, c.x() + 6, c.z() - 6, c.z() + 6, LAYER_COVER);
-                }
-            }
-        }
-
-        private void addBox(int minX, int maxX, int minZ, int maxZ, int bit) {
-            clearBoxes.add(new ClearBox(minX, maxX, minZ, maxZ, bit));
-            totalClearCols += (maxX - minX + 1) * (maxZ - minZ + 1);
         }
     }
 
@@ -199,18 +181,17 @@ public final class BRMapGenerator {
     @Nullable
     public static Preset matchPreset(MapRegistry.BRMap map) {
         if (map == null) return null;
-        for (Preset p : BRMapPresets.all()) {
-            if (map.name != null && map.name.equals(p.displayName())) return p;
-        }
-        for (Preset p : BRMapPresets.all()) {
-            if (Math.abs(map.radius - p.radius()) < 1.0) return p;
-        }
-        return null;
+        return BRMapPresets.byDisplayName(map.name);
+    }
+
+    static int[] centerOf(MapRegistry.BRMap m) {
+        return new int[] { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
     }
 
     public static String layerMaskLabel(int mask) {
-        int m = mask & LAYER_ALL;
-        if (m == 0 || m == LAYER_ALL) return "全部區域";
+        int m = normalizeMask(mask);
+        if (m == LAYER_ALTAR) return "只搬祭壇";
+        if (m == LAYER_ALL) return "全部區域";
         List<String> parts = new ArrayList<>();
         if ((m & LAYER_MAJOR) != 0) parts.add("大區域");
         if ((m & LAYER_SMALL) != 0) parts.add("小區域");
@@ -256,18 +237,24 @@ public final class BRMapGenerator {
     public static String startRegenAllLayers(MinecraftServer server, int layerMask, CommandSourceStack src) {
         String guard = checkReady(src);
         if (guard != null) return guard;
-        int mask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
+        int mask = normalizeMask(layerMask);
         MapRegistry reg = MapRegistry.get(server);
         List<QueueItem> matched = new ArrayList<>();
         for (MapRegistry.BRMap m : reg.all()) {
             Preset p = matchPreset(m);
             if (p != null) {
-                int[] center = { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+                int[] center = centerOf(m);
                 matched.add(new QueueItem(p, m.id, center, mask));
             }
         }
         if (matched.isEmpty()) {
             return "找不到已生成的 5 張主題地圖；請先使用 /pg map generate all 生成，或指定編號 /pg map generate regen <編號> <預設>。";
+        }
+        if (mask != LAYER_ALL) {
+            for (QueueItem q : matched) {
+                String err = partialGuard(server, q.replaceMapId(), q.preset(), q.forcedCenter());
+                if (err != null) return err;
+            }
         }
         QUEUE.clear();
         QUEUE.addAll(matched);
@@ -294,12 +281,28 @@ public final class BRMapGenerator {
         if (guard != null) return guard;
         MapRegistry.BRMap m = MapRegistry.get(server).getMap(mapId);
         if (m == null) return "找不到地圖 #" + mapId + "。";
-        int mask = (layerMask & LAYER_ALL) == 0 ? LAYER_ALL : (layerMask & LAYER_ALL);
-        int[] center = { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+        if (matchPreset(m) == null) {
+            return String.format("地圖 #%d「%s」不是程式生成的主題地圖，為避免蓋掉已拒絕重製。確定要蓋的話，請先把它改名為「%s」（/pg map set %d <x> <z> <半徑> %s）。",
+                mapId, m.name, preset.displayName(), mapId, preset.displayName());
+        }
+        int mask = normalizeMask(layerMask);
+        int[] center = centerOf(m);
+        if (mask != LAYER_ALL) {
+            String err = partialGuard(server, mapId, preset, center);
+            if (err != null) return err;
+        }
         QUEUE.clear();
         queueSource = src;
         launchNext(server, new QueueItem(preset, mapId, center, mask), src);
         return null;
+    }
+
+    /** 局部重製要知道舊佈局才清得乾淨；沒有可用的快照就要求先完整重製。 */
+    @Nullable
+    private static String partialGuard(MinecraftServer server, int mapId, Preset preset, int[] center) {
+        if (BRLayoutStore.get(server).find(mapId, preset, center[0], center[1]) != null) return null;
+        return String.format("地圖 #%d「%s」沒有可用的佈局紀錄（舊版生成、規則已更新，或上次重製沒有做完），請先勾選全部四個區域完整重製一次，之後就能只重製部分區域。",
+            mapId, preset.displayName());
     }
 
     @Nullable
@@ -318,7 +321,7 @@ public final class BRMapGenerator {
         if (!isRunning()) return false;
         QUEUE.clear();
         if (current != null) {
-            say(src, String.format("[生成地圖] 已取消「%s」（#%d）與後續排程。",
+            say(src, String.format("[生成地圖] 已取消「%s」（#%d）與後續排程；這張地圖只做到一半，請再完整重製一次。",
                 current.preset.displayName(), current.mapId), ChatFormatting.YELLOW);
             current = null;
         }
@@ -355,10 +358,20 @@ public final class BRMapGenerator {
         Preset preset = item.preset();
         MapRegistry reg = MapRegistry.get(server);
         boolean isRegen = item.replaceMapId() != null;
-        int mask = (item.layerMask() & LAYER_ALL) == 0 ? LAYER_ALL : (item.layerMask() & LAYER_ALL);
+        int mask = normalizeMask(item.layerMask());
         boolean partial = isRegen && mask != LAYER_ALL;
         int id;
         int[] slot;
+        BRLayoutStore store = BRLayoutStore.get(server);
+        long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+        Plan oldPlan = null;
+        if (partial) {
+            oldPlan = store.find(item.replaceMapId(), preset, item.forcedCenter()[0], item.forcedCenter()[1]);
+            if (oldPlan == null) {
+                say(src, partialGuard(server, item.replaceMapId(), preset, item.forcedCenter()), ChatFormatting.RED);
+                return;
+            }
+        }
         if (isRegen) {
             id = item.replaceMapId();
             slot = item.forcedCenter() != null ? item.forcedCenter() : freeSlot(reg, preset.radius());
@@ -382,8 +395,28 @@ public final class BRMapGenerator {
             reg.setMap(id, preset.displayName(), slot[0], slot[1], preset.radius());
         }
 
-        Plan plan = BRMapLayout.buildPlan(preset, slot[0], slot[1]);
-        Job job = new Job(server.overworld(), preset, src, id, plan, isRegen, mask);
+        Plan plan;
+        List<BRMapLayout.ClearArea> clearAreas = List.of();
+        if (partial) {
+            BRMapLayout.Rebuild rebuild = mask == LAYER_ALTAR ? BRMapLayout.relocateAltars(oldPlan, seed) : BRMapLayout.rebuildLayers(oldPlan, (mask & LAYER_MAJOR) != 0,
+                (mask & LAYER_SMALL) != 0, (mask & LAYER_WILD) != 0, (mask & LAYER_COVER) != 0, seed);
+            if (rebuild == null) {
+                say(src, String.format("[搬移祭壇] 地圖 #%d「%s」找不到足夠的空地，這張圖維持原狀。", id, preset.displayName()), ChatFormatting.RED);
+                return;
+            }
+            plan = rebuild.plan();
+            if (mask == LAYER_ALTAR) {
+                AltarLedger ledger = AltarLedger.get(server);
+                for (BlockPos a : oldPlan.altars) ledger.remove(a);
+            }
+            clearAreas = rebuild.areas();
+        } else {
+            plan = BRMapLayout.rollPlan(preset, seed, slot[0], slot[1]);
+        }
+        store.remove(id); // 做完才寫回；中途取消或當機就必須完整重製
+        // 地形與地表都要用這次佈局的種子
+        Job job = new Job(server.overworld(), plan.preset, src, id, plan, isRegen, mask, clearAreas,
+            oldPlan == null ? java.util.Set.of() : new java.util.HashSet<>(oldPlan.covers));
         if (partial) {
             MapRegistry.BRMap oldMap = reg.getMap(id);
             if (oldMap != null) {
@@ -445,7 +478,7 @@ public final class BRMapGenerator {
         long deadline = System.nanoTime() + CHUNK_BUDGET_MS * 1_000_000L;
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         while (job.clearBoxIdx < job.clearBoxes.size() && System.nanoTime() < deadline) {
-            ClearBox box = job.clearBoxes.get(job.clearBoxIdx);
+            BRMapLayout.ClearArea box = job.clearBoxes.get(job.clearBoxIdx);
             int w = box.maxX() - box.minX() + 1;
             int d = box.maxZ() - box.minZ() + 1;
             int total = w * d;
@@ -479,7 +512,7 @@ public final class BRMapGenerator {
 
     private static boolean isInClearBoxes(Job job, int wx, int wz) {
         if (isProtectedByUnselected(job, wx, wz)) return false;
-        for (ClearBox b : job.clearBoxes) {
+        for (BRMapLayout.ClearArea b : job.clearBoxes) {
             if (wx >= b.minX() && wx <= b.maxX() && wz >= b.minZ() && wz <= b.maxZ()) return true;
         }
         return false;
@@ -487,6 +520,19 @@ public final class BRMapGenerator {
 
     /** 保護未被勾選重製的區域（避免重製野區／掩體時誤刪大城區、小房區或祭壇）。 */
     private static boolean isProtectedByUnselected(Job job, int wx, int wz) {
+        if (job.hasLayer(LAYER_ALTAR)) {
+            // 搬祭壇會改到緊鄰城區與聚落的坡地，所以只保護基地本身，不留外圈，否則會剩一圈斷崖
+            for (BRMapLayout.DistrictBox d : job.plan.districts) {
+                if (wx >= d.minX() && wx <= d.maxX() && wz >= d.minZ() && wz <= d.maxZ()) return true;
+            }
+            for (CompoundBox c : job.plan.compounds) {
+                if (wx >= c.minX() && wx <= c.maxX() && wz >= c.minZ() && wz <= c.maxZ()) return true;
+            }
+            for (MicroPoi m : job.plan.microPois) {
+                if (Math.abs(wx - m.x()) <= m.halfX() + 1 && Math.abs(wz - m.z()) <= m.halfZ() + 1) return true;
+            }
+            return false;
+        }
         if (!job.hasLayer(LAYER_MAJOR)) {
             for (BRMapLayout.DistrictBox d : job.plan.districts) {
                 if (wx >= d.minX() - 2 && wx <= d.maxX() + 2 && wz >= d.minZ() - 2 && wz <= d.maxZ() + 2) return true;
@@ -505,7 +551,7 @@ public final class BRMapGenerator {
         }
         if (!job.hasLayer(LAYER_WILD)) {
             for (MicroPoi m : job.plan.microPois) {
-                if (Math.abs(wx - m.x()) <= 7 && Math.abs(wz - m.z()) <= 7) return true;
+                if (Math.abs(wx - m.x()) <= m.halfX() + 2 && Math.abs(wz - m.z()) <= m.halfZ() + 2) return true;
             }
         }
         // 局部重製時一律保護復活祭壇本體與廣場
@@ -582,12 +628,19 @@ public final class BRMapGenerator {
 
         // 先清掉地表以上的舊建築與地下 6 格殘留（徹底清除舊版曾插到地底的玻璃片／鐵柵欄）
         int clearTop = Math.min(level.getMaxBuildHeight() - 1, Math.max(160, sy + 64));
-        for (int y = sy - 6; y <= clearTop; y++) {
+        // 往下補到 12 格：新舊佈局的平地高度不同，墊高時底下不能留空洞
+        boolean bridge = road && sy <= waterLevel;
+        boolean bridgeRail = bridge && (roadEdge || countryPath && roadDist > -0.7) && ((wx + wz) & 1) == 0;
+        for (int y = sy - 12; y <= clearTop; y++) {
             mp.set(wx, y, wz);
             BlockState want;
             if (y < sy) want = sub;
             else if (y == sy) want = top;
-            else if (sy <= waterLevel && y <= waterLevel) want = water;
+            else if (sy <= waterLevel && y <= waterLevel) {
+                want = job.preset.theme() == BRMapPresets.Theme.ARCTIC && y == waterLevel ? Blocks.PACKED_ICE.defaultBlockState() : water;
+            }
+            else if (bridge && y == waterLevel + 2) want = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+            else if (bridgeRail && y == waterLevel + 3) want = Blocks.STONE_BRICK_WALL.defaultBlockState();
             else want = air;
             if (level.getBlockState(mp) != want) {
                 level.removeBlockEntity(mp);
@@ -643,6 +696,7 @@ public final class BRMapGenerator {
         BuildingCanvas canvas = new BuildingCanvas(job.level, new BlockPos(b.originX(), b.y(), b.originZ()), b.facing());
         b.bp().builder().build(canvas);
         canvas.finalizeShapes();
+        topUpLoot(job, b.bp().lootCount(), canvas);
         registerLoot(job, canvas);
 
         if (job.majorIdx % 8 == 0) {
@@ -662,8 +716,9 @@ public final class BRMapGenerator {
         for (int k = 0; k < SMALL_PER_TICK && job.smallIdx < job.plan.smallBuildings.size(); k++) {
             SmallBuilding sb = job.plan.smallBuildings.get(job.smallIdx++);
             BuildingCanvas canvas = new BuildingCanvas(job.level, new BlockPos(sb.originX(), sb.y(), sb.originZ()), sb.facing());
-            WildStructures.buildSmall(sb.kind(), canvas);
+            WildStructures.buildSmall(sb.kind(), canvas, sb.biome());
             canvas.finalizeShapes();
+            topUpLoot(job, sb.kind().lootCount, canvas);
             registerLoot(job, canvas);
         }
         if (job.smallIdx >= job.plan.smallBuildings.size()) {
@@ -679,7 +734,7 @@ public final class BRMapGenerator {
     }
 
     private static boolean tickAltarsAndWild(Job job) {
-        int wildTotal = job.plan.microPois.size() + job.plan.covers.size();
+        int wildTotal = job.plan.microPois.size() + job.coversToBuild.size();
         progress(job, String.format("佈置祭壇與野區 %d / %d", job.microIdx + job.coverIdx, wildTotal),
             0.72f + 0.13f * ratio(job.microIdx + job.coverIdx, wildTotal));
         if (!job.altarsPlaced) {
@@ -690,7 +745,7 @@ public final class BRMapGenerator {
             }
             job.altarsPlaced = true;
             say(job.src, String.format("[#%d %s] 已設置 %d 座祭壇，正在佈置 %d 個野區微據點與 %d 處樹林／野外掩體…",
-                job.mapId, job.preset.displayName(), job.plan.altars.size(), job.plan.microPois.size(), job.plan.covers.size()), ChatFormatting.GRAY);
+                job.mapId, job.preset.displayName(), job.plan.altars.size(), job.hasLayer(LAYER_WILD) ? job.plan.microPois.size() : 0, job.coversToBuild.size()), ChatFormatting.GRAY);
             return false;
         }
         if (job.hasLayer(LAYER_WILD)) {
@@ -706,15 +761,16 @@ public final class BRMapGenerator {
             job.microIdx = job.plan.microPois.size();
         }
 
-        if (job.hasLayer(LAYER_COVER)) {
+        if (job.hasLayer(LAYER_COVER) || job.hasLayer(LAYER_ALTAR)) {
             long deadline = System.nanoTime() + COVER_BUDGET_MS * 1_000_000L;
-            while (job.coverIdx < job.plan.covers.size() && System.nanoTime() < deadline) {
-                buildOutdoorCover(job.level, job.plan, job.plan.covers.get(job.coverIdx++), job.preset.seed());
+            while (job.coverIdx < job.coversToBuild.size() && System.nanoTime() < deadline) {
+                buildOutdoorCover(job.level, job.plan, job.coversToBuild.get(job.coverIdx++), job.preset.seed());
             }
-            if (job.coverIdx < job.plan.covers.size()) return false;
+            if (job.coverIdx < job.coversToBuild.size()) return false;
         } else {
-            job.coverIdx = job.plan.covers.size();
+            job.coverIdx = job.coversToBuild.size();
         }
+        BRLayoutStore.get(job.level.getServer()).put(job.mapId, job.plan);
         job.phase = Phase.RELIGHT;
         return false;
     }
@@ -733,6 +789,14 @@ public final class BRMapGenerator {
         if (MapRelightJob.isRunning()) return false;
         job.phase = Phase.WAIT_RENDER;
         return false;
+    }
+
+    /** 依整張圖的目標密度替這棟補物資點；空間不夠沒補到的數量留給下一棟。 */
+    private static void topUpLoot(Job job, int base, BuildingCanvas canvas) {
+        if (job.extraLootRatio < 0) job.extraLootRatio = job.plan.extraLootRatio();
+        job.extraLootOwed += base * job.extraLootRatio;
+        int want = (int) Math.min(job.extraLootOwed, base * 1.2);
+        job.extraLootOwed -= canvas.addExtraLoot(want, job.preset.seed());
     }
 
     private static void registerLoot(Job job, BuildingCanvas canvas) {
@@ -1067,6 +1131,10 @@ public final class BRMapGenerator {
         Block wallBlk = (c.biome() == RegionBiome.DESERT_SAND || c.biome() == RegionBiome.RED_CANYON)
             ? Blocks.SANDSTONE_WALL
             : (c.biome() == RegionBiome.ARCTIC_SNOW ? Blocks.DEEPSLATE_BRICK_WALL : Blocks.STONE_BRICK_WALL);
+        // 有的聚落沒有圍牆，有的是木柵欄，其餘用石牆
+        double style = BRMapPresets.hash01(c.centerX(), c.centerZ(), seed ^ 0xD00L);
+        if (style < 0.35) return;
+        if (style < 0.60) wallBlk = c.biome() == RegionBiome.ARCTIC_SNOW ? Blocks.SPRUCE_FENCE : Blocks.OAK_FENCE;
         BlockState wall = wallBlk.defaultBlockState();
         int y = c.y() + 1;
         // 沿著聚落外緣放置不封死的轉角護欄掩體（保留大開口進出，提供庭院對槍遮蔽）
@@ -1144,112 +1212,10 @@ public final class BRMapGenerator {
 
     private static void buildOutdoorCover(ServerLevel level, Plan plan, CoverSpot c, long seed) {
         int wx = c.x(), wz = c.z();
-        int wy = plan.surfaceY(wx, wz) + 1;
-        Direction dir = Direction.from2DDataValue(Math.floorMod(wx * 31 + wz * 17, 4));
-        BuildingCanvas canvas = new BuildingCanvas(level, new BlockPos(wx, wy - 1, wz), dir);
-
-        switch (c.kind()) {
-            case 0 -> {
-                Block body = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.TERRACOTTA;
-                    case ARCTIC_SNOW -> Blocks.WHITE_CONCRETE;
-                    default -> Blocks.GREEN_CONCRETE;
-                };
-                canvas.parkedCar(0, 1, 0, body, ((wx + wz) & 1) == 0);
-            }
-            case 1 -> {
-                Block base = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE;
-                    case ARCTIC_SNOW -> Blocks.POLISHED_DIORITE;
-                    default -> Blocks.STONE_BRICKS;
-                };
-                Block slab = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SMOOTH_SANDSTONE_SLAB;
-                    case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
-                    default -> Blocks.STONE_BRICK_SLAB;
-                };
-                canvas.bunkerCoverL(-1, 1, 0, 3, 3, base, slab);
-            }
-            case 2 -> {
-                if (c.biome() == RegionBiome.DESERT_SAND || c.biome() == RegionBiome.RED_CANYON) {
-                    canvas.pillar(-2, 1, 3, 0, Blocks.SANDSTONE);
-                    canvas.pillar(2, 1, 2, 1, Blocks.RED_SANDSTONE);
-                    canvas.box(-1, 1, 0, 1, 1, 0, Blocks.SMOOTH_SANDSTONE_SLAB);
-                } else {
-                    Block col = (c.biome() == RegionBiome.INDUSTRIAL_YARD || c.biome() == RegionBiome.HARBOR_COAST)
-                        ? Blocks.BLUE_CONCRETE : Blocks.CYAN_CONCRETE;
-                    canvas.box(-1, 1, -2, 1, 3, 2, col);
-                    canvas.clear(0, 1, -2, 0, 2, 2);
-                }
-            }
-            case 3 -> {
-                // 成簇樹林帶：3 棵高低交錯樹干＋樹叢＋倒木，有效切斷野外視線
-                Block trunk = switch (c.biome()) {
-                    case ARCTIC_SNOW -> Blocks.SPRUCE_LOG;
-                    case SAKURA_HIGHLAND -> Blocks.CHERRY_LOG;
-                    default -> Blocks.OAK_LOG;
-                };
-                Block leaves = switch (c.biome()) {
-                    case ARCTIC_SNOW -> Blocks.SPRUCE_LEAVES;
-                    case SAKURA_HIGHLAND -> Blocks.CHERRY_LEAVES;
-                    default -> Blocks.OAK_LEAVES;
-                };
-                int[][] trees = { {0, 0, 4}, {-4, -3, 3}, {4, 3, 5} };
-                for (int[] t : trees) {
-                    int tx = t[0], tz = t[1], h = t[2];
-                    canvas.box(tx - 2, h, tz - 2, tx + 2, h + 1, tz + 2, leaves);
-                    canvas.box(tx - 1, h + 2, tz - 1, tx + 1, h + 2, tz + 1, leaves);
-                    canvas.pillar(tx, 1, h, tz, trunk);
-                }
-                // 倒木低掩體＋樹叢
-                canvas.box(-2, 1, 2, 1, 1, 2, trunk);
-                if (BRMapPresets.hash01(wx, wz, seed ^ 0xE01L) > 0.4) {
-                    canvas.box(2, 1, -3, 3, 2, -2, leaves);
-                }
-            }
-            case 4 -> {
-                // 多格不規則巨石／山岩柱／冰丘群
-                Block rock = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.RED_SANDSTONE;
-                    case ARCTIC_SNOW -> Blocks.PACKED_ICE;
-                    default -> Blocks.ANDESITE;
-                };
-                Block slab = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.RED_SANDSTONE_SLAB;
-                    case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
-                    default -> Blocks.ANDESITE_SLAB;
-                };
-                canvas.box(-2, 1, -1, 1, 2, 2, rock);
-                canvas.box(-1, 3, 0, 0, 3, 1, rock);
-                canvas.bottomSlab(2, 1, 0, slab);
-                canvas.bottomSlab(-2, 3, 0, slab);
-            }
-            case 6 -> {
-                // 乾草堆＋木柵半掩體（田園／高原聚落外側）
-                canvas.box(-1, 1, 0, 0, 2, 1, Blocks.HAY_BLOCK);
-                canvas.set(1, 1, 0, Blocks.HAY_BLOCK);
-                canvas.box(-2, 1, -1, -2, 1, 1, Blocks.OAK_FENCE);
-            }
-            case 7 -> {
-                // 工業銅管線／鐵欄遮蔽物
-                canvas.box(-2, 1, 0, 2, 1, 0, Blocks.OXIDIZED_COPPER);
-                canvas.box(-1, 2, 0, 1, 2, 0, Blocks.IRON_BARS);
-            }
-            default -> {
-                // 長條戰術矮牆／田埂半掩體（5 格寬、附半磚探頭位）
-                Block wall = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE;
-                    case ARCTIC_SNOW -> Blocks.DEEPSLATE_BRICKS;
-                    default -> Blocks.COBBLESTONE;
-                };
-                Block slab = switch (c.biome()) {
-                    case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE_SLAB;
-                    case ARCTIC_SNOW -> Blocks.DEEPSLATE_BRICK_SLAB;
-                    default -> Blocks.STONE_BRICK_SLAB;
-                };
-                canvas.tallCover(-2, 0, 2, 0, 1, wall, slab);
-            }
-        }
+        Direction dir = Direction.from2DDataValue((int) (BRMapPresets.hash01(wz, wx, seed ^ 0xE02L) * 4) % 4);
+        BuildingCanvas canvas = new BuildingCanvas(level, new BlockPos(wx, plan.surfaceY(wx, wz), wz), dir);
+        WildCovers.build(WildCovers.byId(c.kind()), canvas, c.biome(), BRMapPresets.hash01(wx, wz, seed ^ 0xE01L),
+            p -> plan.surfaceY(p.getX(), p.getZ()));
         canvas.finalizeShapes();
     }
 

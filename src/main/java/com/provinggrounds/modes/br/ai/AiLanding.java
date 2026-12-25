@@ -15,11 +15,13 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntUnaryOperator;
+import java.util.function.ToDoubleFunction;
 
 /**
  * 檔案: AiLanding.java
- * 目的: 跳傘落點選擇：沿航線兩側挑物資房區，全部 AI 小隊透過 {@link GlobalSquadDropRegistry} 互相排他；
- *   不讀任何敵人的空中位置。
+ * 目的: 跳傘落點選擇：沿航線兩側挑物資多的房區，全部 AI 小隊透過 {@link GlobalSquadDropRegistry} 互相排他；
+ *       不讀任何敵人的空中位置。
  */
 final class AiLanding {
 
@@ -92,7 +94,13 @@ final class AiLanding {
     }
 
     /** 一個房區（48 格方格）：代表點與物資點數。 */
-    private record Area(Vec3 spot, int loot) {}
+    record Area(Vec3 spot, int loot) {}
+
+    /** 選點結果：spot = null 表示前方還有沒人要的房區，等飛機靠近再選。 */
+    record Pick(@Nullable Vec3 spot) {}
+
+    /** 選點規則：互斥距離、航線兩側橫向範圍、離飛機最遠距離。 */
+    record Rules(double exclusive, double lateralMin, double lateralMax, double max) {}
 
     private static List<Area> areas(AiPlayer self, MapRegistry.BRMap map) {
         Map<Long, List<BlockPos>> grid = new HashMap<>();
@@ -101,54 +109,58 @@ final class AiLanding {
             grid.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
         }
         List<Area> out = new ArrayList<>();
-        var random = self.getRandom();
         for (List<BlockPos> list : grid.values()) {
-            out.add(new Area(Vec3.atBottomCenterOf(list.get(random.nextInt(list.size()))), list.size()));
+            out.add(new Area(Vec3.atBottomCenterOf(list.get(self.getRandom().nextInt(list.size()))), list.size()));
         }
         return out;
     }
 
     /**
-     * 在飛機上選落點（只看航線、物資點與全域已登記的 AI 落點，不看任何敵人）。
-     * 先挑目前飛機前方、航線兩側橫向 60～140 格、直線 180 格內、沒被別隊占用的房區；現在沒有但航線前方還有就回傳 null 等一下；
-     * 都被占滿（或快到航線尾端）才挑離所有已占落點最遠的房點。選定立刻登記。
+     * 飛機上的選點：先挑前方、航線兩側、離飛機不太遠、沒被別隊佔用的房區（物資前 3 名隨機）；
+     * 現在沒有但前方還有就等；都被佔滿或快到航線尾端才挑離所有已登記落點最遠的。沒有任何房區回傳 null。
      */
+    @Nullable
+    static Pick select(List<Area> all, Vec3 from, Vec3 dir, double remaining, ToDoubleFunction<Vec3> nearest, Rules rules,
+                       IntUnaryOperator random) {
+        List<Area> side = new ArrayList<>(), near = new ArrayList<>(), reachable = new ArrayList<>();
+        boolean later = false;
+        for (Area a : all) {
+            double dx = a.spot().x - from.x, dz = a.spot().z - from.z;
+            double along = dx * dir.x + dz * dir.z, lateral = Math.abs(dx * dir.z - dz * dir.x);
+            if (along < 0 || along > remaining) continue;
+            boolean close = Math.hypot(dx, dz) <= rules.max();
+            if (close) reachable.add(a);
+            if (nearest.applyAsDouble(a.spot()) < rules.exclusive()) continue;
+            if (close) {
+                near.add(a);
+                if (lateral >= rules.lateralMin() && lateral <= rules.lateralMax()) side.add(a);
+            } else if (lateral <= rules.max()) {
+                later = true;
+            }
+        }
+        List<Area> pool = side.isEmpty() ? near : side;
+        if (!pool.isEmpty()) {
+            pool.sort(Comparator.comparingInt(Area::loot).reversed());
+            return new Pick(pool.get(random.applyAsInt(Math.min(3, pool.size()))).spot());
+        }
+        if (later && remaining > 150) return new Pick(null);
+        Vec3 far = farthest(reachable.isEmpty() ? all : reachable, nearest);
+        return far == null ? null : new Pick(far);
+    }
+
+    /** 飛機上由指揮官選落點，選定立刻登記；回傳 null = 再等一下。 */
     @Nullable
     static Vec3 pickFromPlane(AiPlayer self) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         MapRegistry.BRMap map = br.getMap();
         if (map == null) return null;
         String team = TeamManager.get().teamKey(self.getUUID());
-        Vec3 from = br.planePosition(), dir = br.planeDirection();
-        double remaining = br.planeRemaining();
-        double exclusive = AiConfig.dropExclusive(), max = AiConfig.dropMaxDistance();
-        List<Area> all = areas(self, map);
-        List<Area> side = new ArrayList<>(), near = new ArrayList<>(), reachable = new ArrayList<>();
-        boolean later = false;
-        for (Area a : all) {
-            double dx = a.spot().x - from.x, dz = a.spot().z - from.z;
-            double along = dx * dir.x + dz * dir.z, lateral = Math.abs(dx * dir.z - dz * dir.x), dist = Math.hypot(dx, dz);
-            boolean ahead = along >= 0 && along <= remaining;
-            if (ahead && dist <= max) reachable.add(a);
-            if (GlobalSquadDropRegistry.nearest(team, a.spot().x, a.spot().z) < exclusive) continue;
-            if (ahead && dist <= max) {
-                near.add(a);
-                if (lateral >= AiConfig.dropLateralMin() && lateral <= AiConfig.dropLateralMax()) side.add(a);
-            } else if (ahead && lateral <= max) {
-                later = true;
-            }
-        }
-        List<Area> pool = !side.isEmpty() ? side : near;
-        Vec3 chosen;
-        if (!pool.isEmpty()) {
-            pool.sort(Comparator.comparingInt((Area a) -> a.loot()).reversed());
-            chosen = pool.get(self.getRandom().nextInt(Math.min(3, pool.size()))).spot();
-        } else {
-            if (later && remaining > 150) return null; // 前面還有沒人要的房區：等飛機靠近
-            chosen = farthest(team, reachable.isEmpty() ? all : reachable);
-            if (chosen == null) chosen = new Vec3(map.centerX, 0, map.centerZ);
-        }
-        GlobalSquadDropRegistry.reserve(team, chosen);
+        Pick pick = select(areas(self, map), br.planePosition(), br.planeDirection(), br.planeRemaining(),
+            v -> GlobalSquadDropRegistry.nearest(team, v.x, v.z),
+            new Rules(AiConfig.dropExclusive(), AiConfig.dropLateralMin(), AiConfig.dropLateralMax(), AiConfig.dropMaxDistance()),
+            self.getRandom()::nextInt);
+        Vec3 chosen = pick == null ? new Vec3(map.centerX, 0, map.centerZ) : pick.spot();
+        if (chosen != null) GlobalSquadDropRegistry.reserve(team, chosen);
         return chosen;
     }
 
@@ -162,18 +174,18 @@ final class AiLanding {
         for (Area a : areas(self, map)) {
             if (Math.hypot(a.spot().x - self.getX(), a.spot().z - self.getZ()) < 110) reachable.add(a);
         }
-        Vec3 chosen = farthest(team, reachable);
+        Vec3 chosen = farthest(reachable, v -> GlobalSquadDropRegistry.nearest(team, v.x, v.z));
         if (chosen != null) GlobalSquadDropRegistry.reserve(team, chosen);
         return chosen;
     }
 
     /** 離所有已登記落點最遠的房區；一樣遠挑物資多的。 */
     @Nullable
-    private static Vec3 farthest(String team, List<Area> list) {
+    private static Vec3 farthest(List<Area> list, ToDoubleFunction<Vec3> nearest) {
         Area best = null;
         double bestScore = -1;
         for (Area a : list) {
-            double score = Math.min(1.0e6, GlobalSquadDropRegistry.nearest(team, a.spot().x, a.spot().z)) + a.loot() * 0.01;
+            double score = Math.min(1.0e6, nearest.applyAsDouble(a.spot())) + a.loot() * 0.01;
             if (score > bestScore) {
                 bestScore = score;
                 best = a;

@@ -1,9 +1,8 @@
 package com.provinggrounds.modes.br;
 
+import com.provinggrounds.compat.AmmoCategories;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.WeaponMode;
-import com.provinggrounds.gun.GunDataHelper;
-import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -29,16 +28,16 @@ public final class AirdropLoot {
     private AirdropLoot() {}
 
     public static void fill(Container box, RandomSource random) {
+        Item ammoItem = item("tacz", "ammo");
         boolean guns = WeaponMode.current() != WeaponMode.THROWABLE; // 投擲物模式沒有槍：不放鏡與子彈
         List<List<ItemStack>> groups = new ArrayList<>(); // 保底（同一組放相鄰）
         List<ItemStack> extras = new ArrayList<>();       // 戰利品表抽到的其他東西，放得下才放
-        int min = 2, max = 3, ai2 = 4, car = 2, surv = 1;
+        int min = 2, max = 3, ai2 = 4, surv = 1;
         double netherite = 0.25;
-        List<? extends String> scopes = List.of("scope_4x", "scope_8x");
+        List<? extends String> scopes = List.of("tacz:scope_standard_8x");
         try {
             PGConfig c = PGConfig.SERVER;
             ai2 = c.airdropAi2.get();
-            car = c.airdropCar.get();
             surv = c.airdropSurv.get();
             min = c.airdropAmmoMin.get();
             max = Math.max(min, c.airdropAmmoMax.get());
@@ -51,13 +50,13 @@ public final class AirdropLoot {
         boolean gunPlaced = false;
         for (int i = 0; i < box.getContainerSize(); i++) {
             ItemStack s = box.getItem(i);
-            if (s.isEmpty() || GunDataHelper.isNativeAmmo(s)) continue; // 子彈重新配
-            if (!gunPlaced && GunDataHelper.isNativeGun(s)) {
+            if (s.isEmpty() || s.getItem() == ammoItem) continue; // 子彈重新配
+            if (!gunPlaced && s.getTag() != null && s.getTag().contains("GunId")) {
                 List<ItemStack> group = new ArrayList<>();
                 group.add(s.copy());
                 int stacks = min + random.nextInt(max - min + 1);
                 for (int n = 0; n < stacks; n++) {
-                    ItemStack ammo = PgGunOps.ammoFor(s, random);
+                    ItemStack ammo = AmmoCategories.ammoFor(s, random);
                     if (!ammo.isEmpty()) group.add(ammo);
                 }
                 groups.add(group);
@@ -67,24 +66,19 @@ public final class AirdropLoot {
             }
         }
 
-        medical(groups, PGBlocks.AI2.get(), ai2);
-        medical(groups, PGBlocks.CARFAK.get(), car);
-        medical(groups, PGBlocks.SURV12.get(), surv);
+        medical(groups, "lrtactical:ai2", ai2);
+        medical(groups, "lrtactical:surv12", surv);
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY.get(), 2)));
+        groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY_LARGE.get(), 1)));
         groups.add(List.of(new ItemStack(PGBlocks.BACKPACK_3.get())));
         if (guns && !scopes.isEmpty()) {
-            String sid = scopes.get(random.nextInt(scopes.size()));
-            ItemStack scope = GunDataHelper.createAttachmentStack(sid);
-            if (!scope.isEmpty()) groups.add(List.of(scope));
+            Item attachment = item("tacz", "attachment");
+            if (attachment != null) {
+                ItemStack scope = new ItemStack(attachment);
+                scope.getOrCreateTag().putString("AttachmentId", scopes.get(random.nextInt(scopes.size())));
+                groups.add(List.of(scope));
+            }
         }
-        Item[][] armor = {
-            { Items.DIAMOND_HELMET, Items.NETHERITE_HELMET }, { Items.DIAMOND_CHESTPLATE, Items.NETHERITE_CHESTPLATE },
-            { Items.DIAMOND_LEGGINGS, Items.NETHERITE_LEGGINGS }, { Items.DIAMOND_BOOTS, Items.NETHERITE_BOOTS } };
-        for (Item[] piece : armor) {
-            groups.add(List.of(com.provinggrounds.core.EvoShieldSystem.initializeArmor(
-                new ItemStack(random.nextFloat() < netherite ? piece[1] : piece[0]))));
-        }
-
         // 放得下的前提下加入其他東西，再用空格補滿後整組打亂
         int used = groups.stream().mapToInt(List::size).sum();
         for (ItemStack s : extras) {
@@ -105,14 +99,21 @@ public final class AirdropLoot {
     }
 
     /** 醫療品依堆疊上限拆格。 */
-    private static void medical(List<List<ItemStack>> groups, Item med, int count) {
-        if (med == null || med == Items.AIR) return;
+    private static void medical(List<List<ItemStack>> groups, String id, int count) {
+        Item consumable = item("lrtactical", "consumable");
+        if (consumable == null) return;
         while (count > 0) {
-            ItemStack s = new ItemStack(med);
+            ItemStack s = new ItemStack(consumable);
+            s.getOrCreateTag().putString("ConsumableId", id);
             int n = Math.max(1, Math.min(count, s.getMaxStackSize()));
             s.setCount(n);
             count -= n;
             groups.add(List.of(s));
         }
+    }
+
+    private static Item item(String namespace, String path) {
+        Item found = ForgeRegistries.ITEMS.getValue(new ResourceLocation(namespace, path));
+        return found == Items.AIR ? null : found;
     }
 }

@@ -36,6 +36,8 @@ public final class StairCamera {
     private static final double SMOOTH_TICKS = 3.0;
     private static final double MAX_OFFSET = 0.65;
 
+    static final CameraContinuity CONTINUITY = new CameraContinuity();
+
     private static LocalPlayer owner;
     private static double prevRawY;
     private static double offsetY;
@@ -49,6 +51,7 @@ public final class StairCamera {
     private StairCamera() {}
 
     public static void clear() {
+        CONTINUITY.reset();
         owner = null;
         offsetY = 0.0;
         linearRatePerTick = 0.0;
@@ -63,7 +66,10 @@ public final class StairCamera {
         if (p == null || camera.getEntity() != p) return;
 
         Vec3 raw = camera.getPosition();
-        Vec3 adjusted = computeAdjustedPosition(p, raw, System.nanoTime());
+        long now = System.nanoTime();
+        Vec3 target = computeAdjustedPosition(p, raw, now);
+        double[] c = CONTINUITY.position(WallClimb.clientActiveKind(p.getId()), target.x, target.y, target.z, now);
+        Vec3 adjusted = new Vec3(c[0], c[1], c[2]);
         if (Math.abs(adjusted.x - raw.x) < 1e-6 && Math.abs(adjusted.y - raw.y) < 1e-6 && Math.abs(adjusted.z - raw.z) < 1e-6) {
             return;
         }
@@ -71,6 +77,18 @@ public final class StairCamera {
     }
 
     static Vec3 computeAdjustedPosition(LocalPlayer p, Vec3 raw, long nowNano) {
+        double peekY = WallClimb.clientPeekCameraY(p, raw.y,
+            Minecraft.getInstance().getFrameTime());
+        if (!Double.isNaN(peekY)) {
+            // 窺探：鏡頭高度只由牆緣決定，不沿用進入時的高度（單調遞增鎖只留給翻越）
+            climbMonoY = Double.NaN;
+            owner = p;
+            prevRawY = raw.y;
+            offsetY = 0.0;
+            linearRatePerTick = 0.0;
+            lastNano = nowNano;
+            return pushOffWall(p, raw.x, peekY, raw.z);
+        }
         if (WallClimb.isActivelyVaultingOrPeeking(p.getId())) {
             // [AX-01] 攀爬／窺探期間鎖定相機 Y 單調遞增（防高速下墜回彈抖動），並沿牆面外法線外推 0.15 格防穿模
             if (owner != p || Double.isNaN(climbMonoY) || Math.abs(raw.y - climbMonoY) > 2.5) {
@@ -83,16 +101,9 @@ public final class StairCamera {
             lastNano = nowNano;
             double monoY = WallMovementMath.resolveMonotonicClimbY(climbMonoY, raw.y);
             climbMonoY = monoY;
-            double[] normal = WallClimb.activeClimbOutwardNormal(p);
-            if (normal != null) {
-                double[] shifted = WallMovementMath.offsetCameraAlongNormal(
-                    raw.x, monoY, raw.z, normal[0], normal[1], WallMovementMath.WALL_CLIMB_CAMERA_OUTWARD_BUFFER);
-                Vec3 camOut = new Vec3(shifted[0], shifted[1], shifted[2]);
-                if (!isPointInsideSolid(p.level(), p, CollisionContext.of(p), camOut)) {
-                    return camOut;
-                }
-            }
-            return new Vec3(raw.x, monoY, raw.z);
+            // 階梯：外推會隨微階梯忽開忽關造成高頻抖動，直接沿平滑路徑
+            if (WallClimb.isStairVault(p)) return new Vec3(raw.x, monoY, raw.z);
+            return pushOffWall(p, raw.x, monoY, raw.z);
         }
         climbMonoY = Double.NaN;
         double smoothedY = smoothCameraY(p, raw.y, nowNano);
@@ -101,6 +112,18 @@ public final class StairCamera {
             out = preventProneVoxelClip(p, out);
         }
         return out;
+    }
+
+    /** 沿牆面外法線外推 0.15 格防穿模（外推後會進方塊就維持原位）。 */
+    private static Vec3 pushOffWall(LocalPlayer p, double x, double y, double z) {
+        double[] normal = WallClimb.activeClimbOutwardNormal(p);
+        if (normal != null) {
+            double[] shifted = WallMovementMath.offsetCameraAlongNormal(
+                x, y, z, normal[0], normal[1], WallMovementMath.WALL_CLIMB_CAMERA_OUTWARD_BUFFER);
+            Vec3 camOut = new Vec3(shifted[0], shifted[1], shifted[2]);
+            if (!isPointInsideSolid(p.level(), p, CollisionContext.of(p), camOut)) return camOut;
+        }
+        return new Vec3(x, y, z);
     }
 
     /** 3 ticks（150ms）線性平滑插值：緩衝地面／樓梯／半磚之間 0.5 格階梯躍遷，不影響跳躍與傳送。 */

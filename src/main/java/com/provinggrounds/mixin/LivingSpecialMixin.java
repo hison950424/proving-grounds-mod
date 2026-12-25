@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 檔案: LivingSpecialMixin.java
- * 目的: 靜音靴：有靜音效果的玩家落地時不播落地聲（playBlockFallSound = m_21229_）。
+ * 目的: 靜音靴：有靜音效果的玩家落地時不播落地聲；其他玩家改由 Footsteps 播放（playBlockFallSound = m_21229_）。
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingSpecialMixin {

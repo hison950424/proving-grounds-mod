@@ -586,19 +586,19 @@ public class GuideBookScreen extends Screen {
 
         List<GuideChapter> list = new ArrayList<>();
 
-        // 1. 按鍵總覽：移動・姿態・戰術身法・跳傘
-        list.add(new GuideChapter("1. 移動與姿態按鍵", "移動・窺探／攀爬／滑行・跳傘", 0xFF58E098, List.of(
+        // 1. 按鍵總覽：移動・姿態・爬牆・跳傘
+        list.add(new GuideChapter("1. 移動與姿態按鍵", "移動・爬牆・跳傘・電梯", 0xFF58E098, List.of(
             new GuideCard("基礎移動與自動奔跑", "不需再按疾跑鍵", List.of(
                 "• W / A / S / D：前後左右移動；按住 W 往前會自動奔跑，開鏡／開槍／靜走／蹲下／趴下時自動暫停奔跑。",
                 "• " + quietKey + "（靜走）：按住放慢腳步並大幅降低腳步聲，適合近距離摸點。",
                 "• " + sneakKey + "（蹲下）：壓低身形、縮小受彈面積並穩定瞄準。",
-                "• " + proneKey + "（趴下 / 飛撲）：起跳或蹬牆跳滯空中按此鍵可朝飛行方向飛撲（平地最遠 3.5 格、1.5 倍重力）；飛撲落地前不可轉向亦禁止吸附牆面。"
+                "• " + proneKey + "（趴下）：切換趴地姿勢（極低輪廓與命中框），再按一次或跳躍即可起身；移動中或空中按下會往前飛撲，落地前不能開槍。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, quietKey, 0xFF58E098),
-            new GuideCard("窺探、攀爬、貼牆滑行與蹬牆跳", "180° 視野與大廳全解鎖", List.of(
-                "• 窺探（非大逃殺 >= 1.5 格／大逃殺 0.5 格淨空）：滯空正面（<= 45°）面對牆緣按 " + jumpKey + " 懸掛窺探（最多 5.0 秒）；非大逃殺模式低於 1.5 格可直接單次跳躍跨過。",
-                "• 攀爬（大逃殺 > 1.05 格／大廳 >= 1.5 格）：正面（<= 45°）優先鎖定最近前緣方塊翻上頂部並自動適配姿態（0.5 格轉窺探｜1.0 格趴下｜1.5 格蹲下｜>= 2.0 格站立），大廳內練習免疫摔傷。",
-                "• 貼牆滑行：滯空下降貼近 >= 3.5 格高牆或以 45° ～ 75° 斜角接觸可攀牆面時自動滑行緩降（最多 5.0 秒，過程遇 0.5 格開口轉窺探、>= 1.0 格開口轉攀爬／窺探），期間三者皆享有 180° 廣角視野。",
-                "• 蹬牆跳與鬆手：於窺探、攀爬（完成前）或貼牆滑行時，重新按下方向鍵（W/A/S/D）依 180° 視角朝向全向蹬牆彈射（貼近牆面斜前方自動轉沿牆滑行跳躍，保留 1.0 格高與 2.5 格距離）；重新按下 " + jumpKey + " 則垂直鬆手自由落體。"
+            new GuideCard("翻牆、窺探與蹬牆跳（大逃殺限定）", "空中再按一次跳躍", List.of(
+                "• 跳起後放開再按一次 " + jumpKey + "：低牆直接跨過；較高的牆會先抓住牆緣探頭窺探；抓不到牆緣就貼牆滑行。",
+                "• 窺探中：W＋" + jumpKey + " 翻上去｜A / S / D＋" + jumpKey + " 蹬牆跳｜只按 " + jumpKey + " 放手落下；視角轉向側面再按 W＋" + jumpKey + " 會往前蹬出。",
+                "• 滑行中：方向鍵＋" + jumpKey + " 蹬牆跳（同一面牆連續蹬會越來越弱）｜只按 " + jumpKey + " 抓牆緣或放手。",
+                "• 翻越途中按 A / S / D 可取消；這些動作期間不能開槍、開鏡、換彈，結束後會自動重新舉槍。開槍後 0.75 秒內不能奔跑。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, jumpKey + "×2", 0xFF60C0FF),
             new GuideCard("跳傘、電梯與平滑斜坡", "地形快速移動", List.of(
                 "• 跳傘（" + jumpKey + "）：登機鎖定結束後按 " + jumpKey + " 跳出飛機並進入鞘翅滑翔；空中再按 " + jumpKey + " 開傘／收傘，落地自動收起。",
@@ -619,14 +619,15 @@ public class GuideBookScreen extends Screen {
                 "• 數字鍵 1、2：主副槍械專用格（所有槍械含手槍皆放這兩格，最多攜帶 2 把槍）。",
                 "• 數字鍵 3：近戰武器專用格（匕首／戰術刀等，拔刀移動速度更快）。",
                 "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格，用完自動從背包補位；長按 4 或 5 可開啟輪盤快速切換種類。",
-                "• 醫療用品（單次消耗、用完沒有冷卻、按一下右鍵開始使用（再按一次取消））：AI-2 讀條 2 秒回 20（疊 4）｜CAR 5 秒回 50（疊 2）｜Surv12 8 秒回 100（疊 1）。",
+                "• 醫療用品（單次消耗、用完沒有冷卻、按一下右鍵開始使用（再按一次取消））：大逃殺只有兩種：AI-2 讀條 5 秒回 30（疊 4）｜Surv12 8 秒補滿（疊 1）。",
                 "• 團隊模式身上最多帶 4 個補品（超過會銷毀）；初始手槍是 CZ75（開局或團隊死鬥重生沒槍時放在第 3 格，商店不販售）；商店手槍由弱到強：Glock 17 → 犀牛 .357 → P320 → B93R → 沙漠之鷹。",
                 "• 數字鍵 6 ～ 9：一般物資格（跳傘期間第 9 格固定為降落傘）；背包滿時按 Z 卸配件絕不會塞進第 1～5 專用格。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "1 - 9", 0xFFE8D060),
             new GuideCard("互動鍵（" + interactKey + "）與特殊道具（" + specialKey + "）", "開箱・救援・技能", List.of(
                 "• " + interactKey + "（互動鍵）：準星指著物資箱開箱、對倒地隊友扶起、對復活祭壇復活隊友。",
                 "• 團隊模式倒地放棄：在團隊死鬥／佔點倒地時，長按 " + interactKey + " 3 秒可選擇直接放棄死亡並進入重生。",
-                "• " + specialKey + "（拿取／收起特殊道具）：按 " + specialKey + " 拿取特殊欄位道具至手中（再按 " + specialKey + " 收起、滾輪／1～9 切回武器）；準心指定類同步顯示 3D 青綠／紅預覽範圍，改由滑鼠右鍵施放（投擲類可長按拔銷、鬆開丟出，手持期間右鍵不誤開門箱）。"
+                "• " + specialKey + "（特殊道具）：把「特殊物品欄」（物品欄上方獨立 1 格）的道具拿到手上，再按一次或切換快捷欄就收起。",
+                "• 拿著特殊道具時點右鍵施放；投擲類要按住右鍵預備、放開才丟出。地上的框是施放範圍，紅色代表那裡不能放。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, interactKey + " / " + specialKey, 0xFFD880FF)
         )));
 
@@ -654,7 +655,7 @@ public class GuideBookScreen extends Screen {
         list.add(new GuideChapter("4. 大逃殺與競技排位", "娛樂・競技・AI 敵人", 0xFFE8D060, List.of(
             new GuideCard("標準流程：跳傘 → 搜刮 → 縮圈 → 吃雞", "基本規則", List.of(
                 "• 大廳按 " + menuKey + " 點「準備」，全員準備後進入倒數登機；跳傘後搜刮普通／中階／高階／空投物資箱。",
-                "• 升級 1～3 級背包可解鎖更多物品欄；物資箱被破壞或炸毀時不會掉落箱內物品。玻璃可被子彈或近戰打破。",
+                "• 升級 1～3 級背包可解鎖更多物品欄；物資箱被破壞或炸毀時不會掉落箱內物品。玻璃可被子彈、近戰或徒手（左鍵）打破。",
                 "• 白圈為目前安全區，藍虛線為下一圈，圈外持續扣毒傷；最後存活的隊伍／玩家獲勝。"
             ), VisualKind.ITEM, new ItemStack(PGBlocks.BACKPACK_3.get()), "", 0xFFE8D060),
             new GuideCard("倒地救援與復活祭壇", "50 HP・0.5 HP/秒", List.of(
@@ -712,14 +713,16 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・抗彈・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・護盾・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 拿取／收起、點擊或長按滑鼠右鍵施放（滾輪／1～9 切回武器）；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
-                "• 【可用 2 次】雪牆、彈簧鞋、殘影分身、所有地雷皆可用兩次；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
+                "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷、靜電線圈、臭臭彈、龍息彈、緩速球 2 次，鉤索 3 次，炸彈包 2 顆，絆線 2 條；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
-            new GuideCard("護甲抗彈率（v5 平衡）", "中高階甲差距明確", List.of(
-                "• 皮革／海龜甲：8%｜鎖鏈／金甲：12%｜鐵甲：18%｜鑽石甲：28%｜獄髓甲：36%。",
+            new GuideCard("進化護甲與護甲電池", "四部位獨立護盾", List.of(
+                "• 每件護甲有自己的護盾（頭／胸／腿／靴）：皮革 10/20/14/6｜鐵 15/30/21/9｜鑽石 20/40/28/12｜獄髓 25/50/35/15。子彈只扣打中的部位，打穿才扣血。",
+                "• 大逃殺開局穿白甲，累計傷害 150／450／950 自動升級成藍／紫／紅甲；8 秒沒受傷且在圈內會慢慢回盾。",
+                "• 【護甲電池】單擊右鍵自動充能（每顆 75），依頭→胸→腿→靴補盾，受擊不中斷；再按右鍵或換格取消。",
                 "• 擊倒／擊殺／助攻皆有專屬不同樣式的戰術旗幟與高亮音效，方便即時判斷戰果。"
             ), VisualKind.ITEM, new ItemStack(Items.NETHERITE_CHESTPLATE), "", 0xFF80C8FF),
             new GuideCard("遠距視野與各槍種射程", "雙端 32 區塊（512 格）", List.of(
@@ -774,12 +777,11 @@ public class GuideBookScreen extends Screen {
             "決賽圈必備，可囤積足夠煙霧彈、手榴彈與醫療包。",
             List.of("最大容量", "高階物資")));
         String[][] meds = {
-            { "ai2", "小型醫療用品（AI-2 急救包）", "AI-2", "讀條 2 秒回復 20 HP，單次消耗，最多疊 4 個。" },
-            { "carfak", "中型醫療用品（CAR 急救包）", "CAR First Aid Kit", "讀條 5 秒回復 50 HP，單次消耗，最多疊 2 個。" },
-            { "surv12", "大型醫療用品（Surv12 戰術手術包）", "Surv12 Field Surgical Kit", "讀條 8 秒回復 100 HP，單次消耗，不可堆疊。" } };
+            { "ai2", "小型醫療用品（AI-2 急救包）", "AI-2", "讀條 5 秒回復 30 HP，單次消耗，最多疊 4 個。" },
+            { "surv12", "大型醫療用品（Surv12 戰術手術包）", "Surv12 Field Surgical Kit", "讀條 8 秒補滿血量，單次消耗，不可堆疊。" } };
         for (String[] m : meds) {
             out.add(new ItemEntry("med_" + m[0], m[1], m[2], Category.GEAR,
-                com.provinggrounds.modes.br.RespawnKit.parse("provinggrounds:" + m[0]), 0xFF58E098,
+                com.provinggrounds.modes.br.RespawnKit.parse("lrtactical:consumable{ConsumableId:\"lrtactical:" + m[0] + "\"}"), 0xFF58E098,
                 "大逃殺物資箱與空投；團隊模式固定發放 AI-2",
                 m[3],
                 "按一下右鍵開始使用，使用中再按右鍵或左鍵取消；用完沒有冷卻。",
@@ -844,10 +846,10 @@ public class GuideBookScreen extends Screen {
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
-            tags.add("按 Q 使用");
+            tags.add("Q 拿起・右鍵施放");
             if (t.maxUses() > 1) tags.add("可用 " + t.maxUses() + " 次");
             if (t.isBounceBall()) tags.add("可反彈牆壁");
-            if (t.isMine()) tags.add("地雷陷阱");
+            if (t.isMine() || t.isDevice()) tags.add(t.isMine() ? "地雷陷阱" : "可以被打掉");
             if (t.isFakeCrate()) tags.add("偽裝陷阱");
 
             String tip = buildSpecialTip(t);
@@ -898,15 +900,56 @@ public class GuideBookScreen extends Screen {
         return switch (t) {
             case BLIND_ORB, KNOCKBACK_SHIELD, WIND_BOMB, FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH,
                  RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE, GAS_GRENADE, ROOT_ORB, FIRE_DRILL,
-                 THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, BOMB_PACK,
-                 ACID_RAIN, AIMBOT -> Category.OFFENSE;
+                 THOR_HAMMER, THOR_HAMMER_PLUS, MAGNET_GRENADE, BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE,
+                 FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB, SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM,
+                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE, AIMBOT -> Category.OFFENSE;
             case ADRENALINE, INVIS_CLOAK, SPRING_SHOES, ENEMY_SCANNER_BASIC, ENEMY_SCANNER, ENEMY_SCANNER_PLUS,
                  BLAST_SCANNER_BASIC, BLAST_SCANNER, BLAST_SCANNER_PLUS, WARP_PEARL, SILENT_BOOTS,
                  RADAR_PULSE, DECOY, RECALL, RECALL_PLUS, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET,
-                 ETHEREAL, DASH, GRAPPLE_HOOK, SHOELACE, SHRINK_FORM -> Category.MOBILITY;
+                 ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL,
+                 DRONE, XRAY, SHOELACE -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM -> Category.DEFENSE;
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT,
+                 REFLECT_SHIELD, FAKE_FLARE -> Category.DEFENSE;
             default -> Category.CHAOS;
+        };
+    }
+
+    /** 批 14～16 的用法提示；其他道具回傳 null。 */
+    private static String assaultTip(SpecialType t) {
+        return switch (t) {
+            case BOMB_PACK -> "丟到自己腳下再引爆，可以把自己彈上高處；丟在門口等人經過再引爆，能把他推下樓。1 分鐘沒引爆會消失，重丟不扣次數。";
+            case DRAGON_BOMB -> "丟在門口或樓梯封路；自己和隊友踩進去一樣會受傷。";
+            case CHICKEN_STRIKE -> "1 秒後才開始空降，對躲在掩體後的敵人特別有效；小村民 30 血，落地後可以先打掉。";
+            case BLACK_HOLE -> "飛得很慢，先往敵人的掩體後面丟，再趁他被吸住時開火；自己也會被吸過去。";
+            case FREEZE_BOMB -> "在冰上會一路滑行、很難急停，適合丟在轉角或樓梯口。";
+            case FIRE_WALL -> "成形的 2 秒內轉動視角可以讓火牆轉彎；擋得住敵人和 AI 的視線，擋不住子彈。";
+            case STATIC_COIL -> "丟在扶人或打藥的必經之處；敵人可以先把線圈打掉。";
+            case SONIC_BOMB -> "進房前先丟，裡面的人 10 秒聽不到你的腳步聲；記得離開 8 格，自己也會中。";
+            case SLOW_BALL -> "減速會影響所有人，丟完別急著衝進去。";
+            case STINK_BOMB -> "反胃會讓畫面扭曲，逼蹲點的人離開掩體。";
+            case ACID_RAIN -> "自己也會被淋到，先找好屋頂再用。";
+            case SNOW_STORM -> "所有人都看不遠，適合過空曠地、撤退或貼近狙擊手。";
+            case QUICK_CEMENT -> "空地被打時往敵人方向的地上丟，馬上有掩體；蹲下就能完全遮住。";
+            case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> "門框、走廊兩側各丟一個節點；敵人靠近到 1 格就看得到線，拉在轉角後面最不容易被發現。";
+            case DRONE -> "遙控時本體蹲著不能動，先躲好再放；用不完可以飛到敵人頭上再按一次特殊道具鍵引爆。";
+            case XRAY -> "站著不動的人看不到；衝進房子前先開，隔牆就知道裡面有沒有人在走。";
+            case FAKE_CORPSE -> "被追到轉角後再用；隱身的 5 秒內別開槍、別打藥，馬上換位置。";
+            case FAKE_SOUND -> "放好就離開，從另一側進攻；敵方 AI 也會被聲音騙過去。";
+            case REFLECT_SHIELD -> "只擋正面左右各 60 度，護盾期間要一直面對敵人，背後和側面還是會受傷。";
+            case AIMBOT -> "要開鏡才會鎖頭；隔著牆也會鎖過去，等對方露頭再開火。";
+            case BIG_HEAD -> "自己的頭也會變大，先躲好或趁敵人比較多的時候用。";
+            case KEYBOARD_WET -> "趁敵人站在高處邊緣或正要衝過來時用最有效。";
+            case GO_TO_SLEEP -> "自己也會被強制趴下、畫面漸黑；開槍不受影響，先架好位置再用。";
+            case BLIND_SNIPER -> "自己也不能開鏡，拿衝鋒槍或散彈槍貼近狙擊手時用。";
+            case HEAVY_GUN -> "對方要按住開鏡鍵 0.6 秒才會開鏡，趁這時候露頭先開火。";
+            case EMPTY_MAG -> "開戰的瞬間用，逼敵人換彈或切副武器；換到一半的也會重來。";
+            case HIGH_SENSITIVITY -> "自己也會中；不用瞄準的時候（近戰、丟投擲物、撤退）比較划算。";
+            case FLOOR_LOOK -> "只有 1 秒，先瞄好敵人再用，馬上開火。";
+            case SERVER_LAG -> "斷線期間照最後方向一直走，發動前先站定，別走向懸崖；時間到大家都會回到原位。";
+            case SHOELACE -> "毛線會沿著走得到的路畫，每秒更新一次；隊友也看得到。";
+            case VIEW_SWAP -> "畫面是對方的，但走路和開槍仍是自己的身體；用之前先躲好，再從對方的畫面看他在哪裡。";
+            default -> null;
         };
     }
 
@@ -916,16 +959,20 @@ public class GuideBookScreen extends Screen {
             ? "畫面上方的橘色箭頭指向目標；全場（含敵人）都看得到同一名目標的方位，適合號召隊友集火。"
             : "畫面上方的藍色箭頭指向最近的敵人（箭頭朝上 = 正前方），不會讓敵人發光，只有自己看得到。";
         if (t.isFakeCrate()) return "放在熱門房區或空投附近最容易誘敵上鉤。";
+        String assault = assaultTip(t);
+        if (assault != null) return assault;
+        if (t.bouncesUntilLanding()) return "撞牆會一直反彈，碰到地板才展開；往腳下丟可以立刻脫身，敵人和隊友也都能用。";
+        if (t == SpecialType.DASH) return "空中也能用；途中抓牆或飛撲會提早結束衝刺。";
+        if (t == SpecialType.GRAPPLE_HOOK) return "鉤中敵人會整條用掉，落空只扣 1 次；拉到面前後馬上近戰或散彈收尾。";
+        if (t == SpecialType.PHASE_TUNNEL) return "通道 8 秒後復原，還在裡面的人會被送到另一側；箱子等有內容物的方塊打不穿。";
+        if (t == SpecialType.GIANT_FORM || t == SpecialType.SHRINK_FORM) return "變身期間不能抓牆、窺探和飛撲；時間到會回滿血。";
         if (t.isBounceBall()) return "善用牆壁反彈 1 次的特性，不用露頭就能把球丟進轉角或房間內！";
         if (t == SpecialType.FIRST_AID_SHOT) return "集「瞬扶隊友、倒地自救、即時補血」三合一，建議留到關鍵交火時機。";
         if (t == SpecialType.TOTEM || t == SpecialType.SHIELD_BUBBLE) return "開戰前或進房衝鋒前先開啟，可大幅提高對槍容錯率。";
-        if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時按 Q 閃回。";
-        if (t == SpecialType.FLARE_GUN) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
+        if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時按 Q 拿起、右鍵閃回。";
+        if (t == SpecialType.FLARE_GUN || t == SpecialType.FAKE_FLARE) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
-        if (t == SpecialType.ETHEREAL) return "可以直接穿牆撤退或繞背（厚度不限），但持續 5 秒內無法攻擊。";
-        if (t == SpecialType.BOMB_PACK) return "丟到腳下再引爆可以把自己彈上高處（注意摔落傷害）。";
-        if (t == SpecialType.ACID_RAIN) return "自己也會淋到，先找好屋頂再放。";
-        if (t == SpecialType.SERVER_LAG) return "斷線期間照最後方向一直走，發動前先站定，別走向懸崖。";
-        return "放入物品欄上方的特殊物品欄後，隨時按 Q 鍵即可觸發。";
+        if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
+        return "放入物品欄上方的特殊物品欄後，按 Q 拿到手上，再按右鍵施放。";
     }
 }

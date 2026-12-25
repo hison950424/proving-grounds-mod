@@ -51,6 +51,7 @@ public class AdminPanelScreen extends Screen {
     private int selectedMapIdx;
     private int mapScroll = 0;
     private long deleteConfirmUntil = 0L;
+    private long glassConfirmUntil = 0L;
 
     private boolean layerMajor = true;
     private boolean layerSmall = true;
@@ -199,9 +200,13 @@ public class AdminPanelScreen extends Screen {
             ? "all:" + mask
             : info.brMaps().get(Math.min(selectedMapIdx, info.brMaps().size() - 1)).id() + ":" + mask;
         String regenLabel = selectedMapIdx < 0
-            ? "重製全部 5 張圖（先刪後建）"
-            : "重製 #" + currentMapId() + " 選定區域（先刪後建）";
-        addBtn(x, y, w, 20, regenLabel, true, hasSelection, () -> exec("br_regen_layers", targetArg));
+            ? "重製全部 5 張圖"
+            : "重製 #" + currentMapId() + " 選定區域";
+        int altarW = Math.min(76, w / 3);
+        addBtn(x, y, w - altarW - 4, 20, regenLabel, true, hasSelection, () -> exec("br_regen_layers", targetArg));
+        // 只重新分佈復活祭壇，建築與物資點不動
+        String altarArg = (selectedMapIdx < 0 ? "all" : String.valueOf(currentMapId())) + ":" + BRMapGenerator.LAYER_ALTAR;
+        addBtn(x + w - altarW, y, altarW, 20, "只搬祭壇", false, !info.brMaps().isEmpty(), () -> exec("br_regen_layers", altarArg));
 
         y += 22;
         int tw = (w - 8) / 3;
@@ -485,7 +490,18 @@ public class AdminPanelScreen extends Screen {
         addBtn(x, y, hw, 22, "立即還原比賽破壞方塊", true, true, () -> exec("glass_restore", ""));
         addBtn(x + hw + 8, y, hw, 22, "重置遊戲狀態回大廳", false, true, () -> exec("reset", ""));
         y += 28;
-        addBtn(x, y, w, 20, "修復附近無形方塊（重送已載入區塊）", false, true, () -> exec("sync_chunks", ""));
+        addBtn(x, y, hw, 20, "修復附近無形方塊", false, true, () -> exec("sync_chunks", ""));
+        // 更換全伺服器玻璃不能復原：要按兩下
+        boolean glassConfirming = System.currentTimeMillis() < glassConfirmUntil;
+        addBtn(x + hw + 8, y, hw, 20, glassConfirming ? "⚠ 不能復原，已備份請再按" : "一鍵更換全伺服器玻璃", glassConfirming, true, () -> {
+            if (System.currentTimeMillis() < glassConfirmUntil) {
+                glassConfirmUntil = 0L;
+                exec("glass_migrate_all", "");
+            } else {
+                glassConfirmUntil = System.currentTimeMillis() + 6000L;
+                init();
+            }
+        });
 
         y += 42;
         addBtn(x, y, hw, 22, "重載伺服器設定檔", false, true, () -> exec("reload", ""));

@@ -2,6 +2,7 @@ package com.provinggrounds.mixin;
 
 import com.provinggrounds.special.ActionLock;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +18,7 @@ public abstract class GameRendererBobMixin {
 
     @Inject(method = { "bobView", "m_109138_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$noBobWhileLagged(CallbackInfo ci) {
-        var p = Minecraft.getInstance().player;
+        LocalPlayer p = Minecraft.getInstance().player;
         if (p != null && ActionLock.lagged(p)) ci.cancel();
     }
 }

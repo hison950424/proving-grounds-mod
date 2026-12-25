@@ -31,8 +31,8 @@ import java.util.Map;
  *       那座樓梯 8 秒內算成高成本，改走別條路。
  *       完整尋路要向 AiPathScheduler 排隊拿額度；同一個目標連續兩次走不到就列入黑板黑名單 30 秒。
  *       被矮門楣擋住時先蹲、還過不去就趴；門口與低天花板下不跳；室內原地打轉 2 秒就找通往室外的門、樓梯或玻璃脫困。
- *       受毒圈壓力、撤退或長途轉點而人在封閉室內時（呼叫端設 leaveBuilding），不直接朝遠方目標找路，
- *       先走到走得到的露天位置（或往上一層的樓梯、門）；貼牆磨 1 秒就把那個方向暫時封掉、改找反方向。
+ *       跑圈、撤退或長途轉點而人在封閉室內、直接找路又到不了時（呼叫端設 leaveBuilding），先走到走得到的露天位置
+ *       （或往上一層的樓梯、門）；貼牆磨 1 秒就把那個方向暫時封掉、改找反方向。
  */
 final class AiNavigator {
 
@@ -63,6 +63,8 @@ final class AiNavigator {
     private int unstickTicks;
     private double unstickSide = 1;
     private int climbJumpTicks;
+    /** 正要爬進一格高的矮洞：貼到牆也不要跳（會撞頭或跳過抓取高度）。 */
+    private boolean noHop;
     private int wallTicks, slideTicks;
     private Vec3 slideDir = Vec3.ZERO;
     // 屋簷下退後起跳：0 沒有、1 後退中、2 起跳前衝
@@ -114,29 +116,27 @@ final class AiNavigator {
     @Nullable BlockPos breaking;
     /** 眼前的路需要的姿勢。 */
     AiPathfinder.Posture posture = AiPathfinder.Posture.STAND;
-    @Nullable private AiMovementTacticsEvaluator movementTactics;
-
-    void bindMovementTactics(AiMovementTacticsEvaluator evaluator) {
-        this.movementTactics = evaluator;
-    }
     /** 正在走樓梯（不衝刺、不亂跳）；descending = 往下走。 */
     boolean onStairs, descending;
     /** 正在走樓梯或轉角節點：只能用步行速度。 */
     boolean walkOnly;
 
-    // 出屋脫困
-    /** 呼叫端：這次移動如果人在封閉室內，要先走出去。 */
+    // 室內找出口
+    /** 剛從建築走出來後這段時間照常尋路（路線可能本來就要穿過房子，避免進進出出）。 */
+    private static final int EXIT_GRACE = 300;
+    /** 呼叫端：這次移動如果人在封閉室內又找不到路，要先走出去。 */
     boolean leaveBuilding;
+    /** 最近一次朝目標找路沒有走到底。 */
+    private boolean routeFailed;
     /** 目前的出屋中繼點。 */
     @Nullable private Vec3 exit;
     private long exitUntil, exitSearchAt, exitRequestUntil, exitGraceUntil, enclosedAt = -100;
-    /** 剛從建築走出來後這段時間照常尋路（路線可能本來就要穿過房子，避免進進出出）。 */
-    private static final int EXIT_GRACE = 300;
     private boolean enclosedNow;
     /** 走過的中繼點（避免上了樓又走回頭）。 */
     private final List<Vec3> visitedExits = new ArrayList<>();
+    /** 貼牆磨不動的方向。 */
     @Nullable private Vec3 deadEnd;
-    private long deadEndUntil;
+    private long deadEndUntil, lastBreaking = -100;
     private int scrapeTicks;
     private Vec3 scrapeFrom = Vec3.ZERO, lastDir = Vec3.ZERO;
 
@@ -145,8 +145,20 @@ final class AiNavigator {
         this.board = board;
     }
 
+    @Nullable private AiMovementTacticsEvaluator movement;
+
+    void bindMovement(AiMovementTacticsEvaluator value) { movement = value; }
+
+    /** 依強度與戰況，現在最多翻幾格高的牆。 */
+    private double climbLimit(long now) {
+        return movement == null ? AiMovementTacticsEvaluator.FULL_CLIMB : movement.climbLimit(trappedFor(now));
+    }
+
     /** 正在走出屋中繼點。 */
     boolean exiting() { return exit != null; }
+
+    /** 這一兩 tick 正站著打破擋路的玻璃。 */
+    boolean breakingGlass(long now) { return now - lastBreaking <= 2; }
 
     /** 看門狗：10 秒內的移動一律先找出口。 */
     void requestExit(long now) {
@@ -178,7 +190,7 @@ final class AiNavigator {
             }
         }
         if (ceiling && walls >= 2) return enclosedNow = true;
-        int surface = Integer.MAX_VALUE; // 周圍 24 格外最低的露天高度
+        int surface = Integer.MAX_VALUE; // 四周 24 格外最低的露天高度
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos p = head.relative(side, 24);
             if (level.isLoaded(p)) surface = Math.min(surface,
@@ -187,31 +199,37 @@ final class AiNavigator {
         return enclosedNow = surface != Integer.MAX_VALUE && self.getY() < surface - 2;
     }
 
+    /** 直接朝目標找路到不了，呼叫端又要求先走出建築。 */
+    private boolean mustLeave(long now) { return leaveBuilding && routeFailed && now >= exitGraceUntil; }
+
     /** NONE 照常走；WAIT 等尋路額度、先站著；GO 改走出屋中繼點。 */
     private enum Detour { NONE, WAIT, GO }
 
+    private void leftBuilding(long now) {
+        if (exit != null) path = null;
+        exit = null;
+        exitGraceUntil = now + EXIT_GRACE;
+        exitRequestUntil = 0;
+        visitedExits.clear();
+        scrapeTicks = 0;
+    }
+
     private Detour exitDetour(long now) {
-        if (!((leaveBuilding && now >= exitGraceUntil) || now < exitRequestUntil)) {
+        if (!mustLeave(now) && now >= exitRequestUntil) {
             if (exit != null) path = null;
             exit = null;
             scrapeTicks = 0;
             return Detour.NONE;
         }
-        if (!enclosed(now)) { // 到露天了：切回正常跑圈
-            if (exit != null) {
-                path = null;
-                exitGraceUntil = now + EXIT_GRACE;
-            }
-            exit = null;
-            exitRequestUntil = 0;
-            visitedExits.clear();
-            scrapeTicks = 0;
+        if (!enclosed(now)) {
+            if (exit != null || exitRequestUntil > now) leftBuilding(now); // 到露天了：切回正常路線
             return Detour.NONE;
         }
-        // 連續 20 tick 貼著牆、幾乎沒移動：這個方向是死胡同
-        if (self.horizontalCollision) {
+        if (!self.horizontalCollision) {
+            scrapeTicks = 0;
+        } else {
             if (scrapeTicks++ == 0) scrapeFrom = self.position();
-            if (scrapeTicks >= 20) {
+            if (scrapeTicks >= 20) { // 連續 1 秒貼著牆、幾乎沒移動：這個方向是死胡同
                 double sx = self.getX() - scrapeFrom.x, sz = self.getZ() - scrapeFrom.z;
                 if (sx * sx + sz * sz < 0.4 * 0.4 && lastDir.lengthSqr() > 0.01) {
                     deadEnd = lastDir.normalize();
@@ -222,23 +240,18 @@ final class AiNavigator {
                 }
                 scrapeTicks = 0;
             }
-        } else {
-            scrapeTicks = 0;
         }
         if (exit != null) {
             double ex = exit.x - self.getX(), ez = exit.z - self.getZ();
-            boolean there = ex * ex + ez * ez < 1.0 && Math.abs(exit.y - self.getY()) < 1.5;
-            if (there || now > exitUntil) {
+            if ((ex * ex + ez * ez < 1.0 && Math.abs(exit.y - self.getY()) < 1.5) || now > exitUntil) {
                 visitedExits.add(exit);
                 if (visitedExits.size() > 8) visitedExits.remove(0);
                 exit = null;
                 path = null;
                 exitSearchAt = now;
-                enclosedAt = -100; // 到點了：立刻重看是不是已經在戶外，別用舊的結果又往別處找
+                enclosedAt = -100; // 到點了：立刻重看是不是已經在戶外
                 if (!enclosed(now)) {
-                    exitGraceUntil = now + EXIT_GRACE;
-                    exitRequestUntil = 0;
-                    visitedExits.clear();
+                    leftBuilding(now);
                     return Detour.NONE;
                 }
             }
@@ -258,7 +271,7 @@ final class AiNavigator {
                     if (blocked == null) return true;
                     Vec3 to = at.subtract(here).multiply(1, 0, 1);
                     return to.lengthSqr() > 0.01 && to.normalize().dot(blocked) <= -0.5; // 只看反方向 120～240 度
-                }, dangers(now));
+                }, dangers(now), climbLimit(now));
             if (found == null || found.steps().isEmpty()) {
                 visitedExits.clear();
                 return Detour.NONE;
@@ -290,7 +303,7 @@ final class AiNavigator {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return false;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
-            stairBans, NODES_MULTI_FLOOR, dangers(now)).reached();
+            stairBans, NODES_MULTI_FLOOR, dangers(now), climbLimit(now)).reached();
     }
 
     /** 跟 reachable 一樣，但分得出「沒輪到額度」：1 走得到、-1 走不到、0 這次沒算。 */
@@ -298,7 +311,7 @@ final class AiNavigator {
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return 0;
         boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
         return AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, hasMelee, proneAllowed(),
-            stairBans, NODES_MULTI_FLOOR, dangers(now)).reached() ? 1 : -1;
+            stairBans, NODES_MULTI_FLOOR, dangers(now), climbLimit(now)).reached() ? 1 : -1;
     }
 
     /** 走到 to 附近的路線節點（只用來推算轉角，不改目前路線）；沒配到尋路額度回傳空清單。 */
@@ -306,7 +319,7 @@ final class AiNavigator {
         List<Vec3> out = new ArrayList<>();
         if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return out;
         for (AiPathfinder.Step step : AiPathfinder.find(self.serverLevel(), self.position(), to, 1.5, false, false, false,
-            stairBans, 600, dangers(now)).steps()) out.add(step.pos());
+            stairBans, 600, dangers(now), climbLimit(now)).steps()) out.add(step.pos());
         return out;
     }
 
@@ -396,6 +409,7 @@ final class AiNavigator {
         goal = null;
         path = null;
         exit = null;
+        routeFailed = false;
         waypoint = null;
         usedWaypoints.clear();
         resetOutputs();
@@ -426,6 +440,7 @@ final class AiNavigator {
             if (changed > 36) {
                 stuck = 0;
                 path = null;
+                routeFailed = false;
                 waypoint = null;
                 usedWaypoints.clear();
             }
@@ -454,7 +469,7 @@ final class AiNavigator {
             checkTick = now;
             return false;
         }
-        if (detour == Detour.GO && exit != null) {
+        if (detour == Detour.GO) {
             target = exit;
             near = 0.8;
             anyHeight = false;
@@ -491,6 +506,7 @@ final class AiNavigator {
 
         Vec3 dir = Vec3.ZERO;
         boolean careful = false;
+        noHop = false;
         if (path != null && index < path.size()) {
             AiPathfinder.Step step = path.get(index);
             // 到了（或已經衝過頭）的節點一次推進，避免回頭繞圈；樓梯與轉角一次只推進一格
@@ -513,7 +529,7 @@ final class AiNavigator {
                     if (!pos.equals(glass)) {
                         glass = pos;
                         glassSince = now;
-                    } else if (now - glassSince > 60) { // 一直打不到：放棄這條路
+                    } else if (now - glassSince > 60 + AiReactionHelper.MAX_DELAY) { // 一直打不到：放棄這條路
                         glass = null;
                         penalties.put(pos, now + 200);
                         path = null;
@@ -521,6 +537,7 @@ final class AiNavigator {
                         return false;
                     }
                     breaking = pos;
+                    lastBreaking = now;
                     checkTick = now; // 打玻璃時站著不算卡住
                     return false;
                 }
@@ -535,31 +552,35 @@ final class AiNavigator {
             careful = walkOnly || doorway || posture != AiPathfinder.Posture.STAND || forced != AiPathfinder.Posture.STAND;
             dir = h < 0.05 ? Vec3.ZERO : new Vec3(nx / h, 0, nz / h);
             Vec3 aim = step.pos();
-            if ((onStairs || doorway || self.serverLevel().getBlockState(cell).getBlock() instanceof net.minecraft.world.level.block.SlabBlock) && !falling) {
-                aim = corridorAim(step.pos(), dir); // 計畫書 AL-02：樓梯／半磚／門框：往通道中心偏 0.35 格
-                if (aim != step.pos()) {
+            if (careful && !falling) {
+                if (onStairs || doorway || self.serverLevel().getBlockState(cell).getBlock() instanceof net.minecraft.world.level.block.SlabBlock) {
+                    aim = corridorAim(aim, dir);
                     double ax = aim.x - self.getX(), az = aim.z - self.getZ(), al = Math.hypot(ax, az);
-                    if (al > 0.35) dir = new Vec3(ax / al, 0, az / al);
+                    if (al > 0.05) dir = new Vec3(ax / al, 0, az / al);
                 }
+                dir = centerLine(aim, dir);
             }
-            if (careful && !falling) dir = centerLine(aim, dir);
             openDoorsAhead();
             if (!falling) lowerIfBlocked(dir, step, now);
             if (forced.ordinal() > posture.ordinal()) posture = forced;
-            holeJumpProne(step, ny, dir, now);
             switch (step.move()) {
                 case JUMP -> { if (ny > 0.55 && h < 1.6 && self.onGround()) jump = true; }
-                case CLIMB -> climb(step.pos(), nx, nz, ny, h);
+                case CLIMB -> {
+                    if (step.posture() != AiPathfinder.Posture.STAND && step.pos().y - stepFrom.y < AiPathfinder.JUMP_FREE_LOW) {
+                        noHop = true;
+                        lowClimb(step.pos(), nx, nz, h, now);
+                    } else climb(step.pos(), nx, nz, ny, h, now);
+                }
                 case LADDER -> { if (ny > 0.2) jump = true; }
                 default -> {}
             }
             if (h > 4 || (ny < -6 && step.move() != AiPathfinder.Move.DROP)) path = null; // 偏離路線太遠：重找
         } else if (path == null && !(self.onGround() && stairFooting()) // 樓梯上沒有路線時先站穩
-            && !(leaveBuilding && now >= exitGraceUntil && enclosed(now))) { // 封閉室內不用直線硬推
+            && !(mustLeave(now) && enclosed(now))) { // 封閉室內不朝牆硬推
             dir = new Vec3(dx, 0, dz).normalize(); // 還沒輪到找路：先直走
         }
         // 樓梯與矮通道不亂跳（跳起來會從斜坡側邊滑下去、撞到門框）
-        if (!careful && self.horizontalCollision && self.onGround()) jump = true;
+        if (!careful && !noHop && self.horizontalCollision && self.onGround()) jump = true;
         if (self.isInWater()) jump = true;
         if (unstickTicks > 0 && climbJumpTicks == 0) {
             unstickTicks--;
@@ -720,13 +741,21 @@ final class AiNavigator {
         return straight.subtract(side.scale(3)).normalize();
     }
 
-    /** 目標點兩側只有一側有牆（腳或頭的高度）時，往空的那側偏 0.35 格；兩側一樣就不動。 */
+    /** 樓梯、門框與半磚：目標點只有一側貼牆時，往另一側偏一點（那一側要踩得到東西），免得肩膀擦著牆卡住。 */
     private Vec3 corridorAim(Vec3 to, Vec3 dir) {
         if (dir.lengthSqr() < 0.01) return to;
         Vec3 perp = new Vec3(-dir.z, 0, dir.x);
         boolean left = walled(to.add(perp.scale(0.55))), right = walled(to.add(perp.scale(-0.55)));
-        return left == right ? to : to.add(perp.scale(left ? -0.35 : 0.35));
+        if (left == right) return to;
+        double side = left ? -1 : 1;
+        Vec3 edge = to.add(perp.scale(side * 0.55));
+        boolean floor = !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(edge.x - 0.05, edge.y - 1.0, edge.z - 0.05,
+            edge.x + 0.05, edge.y + 0.1, edge.z + 0.05));
+        return floor ? to.add(perp.scale(side * AIM_SHIFT)) : to; // 另一側懸空：照走正中央
     }
+
+    /** 要小於 reached() 對精確節點的 0.3 格，否則永遠走不到「正中央」。 */
+    static final double AIM_SHIFT = 0.2;
 
     private boolean walled(Vec3 p) {
         ServerLevel level = self.serverLevel();
@@ -737,29 +766,6 @@ final class AiNavigator {
         return false;
     }
 
-    private long holeStepTick = -100;
-
-    /** 計畫書 AE-04：這 tick 正在做「跳進離地 1 格的 1x1 孔洞」（給 AiBrain 的低天花板禁跳規則放行）。 */
-    boolean holeJumping(long now) { return now - holeStepTick <= 2; }
-
-    /**
-     * 計畫書 AE-04：離地 1 格的 1x1 單格孔洞（路線上的 JUMP 步、目的格需要趴下）。
-     * 先站著起跳（不提前趴下，趴著跳不起來）；身體升到孔洞入口高度（還差 0.3 格以內）才切換趴下，並給一點前向推力滑進去；
-     * 穿出孔洞後下一步不再需要趴下，就由原本的姿勢規則（ProneManager 會檢查頭頂 2 格淨空）站起來。
-     */
-    private void holeJumpProne(AiPathfinder.Step step, double ny, Vec3 dir, long now) {
-        if (step.move() != AiPathfinder.Move.JUMP || step.posture() != AiPathfinder.Posture.PRONE) return;
-        holeStepTick = now;
-        com.provinggrounds.core.ProneManager.suppressDive(self.getUUID(), self.level().getGameTime() + 20); // AH-01：穿孔洞的跳趴不算空中飛撲
-        if (ny > 0.3) {
-            posture = AiPathfinder.Posture.STAND;
-            forced = AiPathfinder.Posture.STAND;
-            return;
-        }
-        posture = AiPathfinder.Posture.PRONE;
-        if (dir.lengthSqr() > 0.01) self.setDeltaMovement(self.getDeltaMovement().add(dir.x * 0.05, 0, dir.z * 0.05));
-    }
-
     /** 前方 1.5 格內有矮通道就提前蹲下／趴下。 */
     private void lookAheadPosture() {
         if (path == null) return;
@@ -767,6 +773,7 @@ final class AiNavigator {
             AiPathfinder.Step s = path.get(i);
             double dx = s.pos().x - self.getX(), dz = s.pos().z - self.getZ();
             if (i > index && dx * dx + dz * dz > 2.0 * 2.0) break; // 方塊中心 2 格內 ≈ 入口前 1.5 格
+            if (i >= index && s.move() == AiPathfinder.Move.CLIMB) break; // 要站著才抓得到牆，爬進去的途中才會壓低
             if (s.posture().ordinal() > posture.ordinal()) posture = s.posture();
         }
     }
@@ -783,7 +790,8 @@ final class AiNavigator {
         Vec3 to = waypoint != null ? waypoint : target;
         AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
             waypoint == null && anyHeight, hasMelee, proneAllowed(), costly,
-            exit != null ? AiConfig.indoorExitNodes() : multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now));
+            exit != null ? AiConfig.indoorExitNodes() : multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now), climbLimit(now));
+        if (exit == null) routeFailed = !r.reached();
         path = r.steps();
         index = 0;
         // 一步都走不近：算這個目標失敗一次
@@ -851,11 +859,50 @@ final class AiNavigator {
         return false;
     }
 
+    /** 一格高、上方只剩 1～1.5 格的入口：走到貼牆，直接從地上爬進去。 */
+    private void lowClimb(Vec3 end, double nx, double nz, double h, long now) {
+        if (h > 1.9 || h < 0.05 || !self.onGround()) return;
+        if (!AiPathfinder.lowClimb(1.0, climbLimit(now))) { // 進了交戰或冷卻：換路
+            climbJumpTicks = 0;
+            path = null;
+            nextRepath = now;
+            return;
+        }
+        float yaw = (float) (Mth.atan2(nz, nx) * Mth.RAD_TO_DEG) - 90f;
+        forceYaw = yaw;
+        self.setYRot(yaw);
+        self.setYHeadRot(yaw);
+        WallClimb.ClimbTarget target = WallClimb.findAiGroundLowEntry(self);
+        if (target != null) {
+            WallClimb.startServer(self, target.wallPos(), target.yaw());
+            if (WallClimb.isClimbing(self)) {
+                climbEnd = target.targetPos();
+                if (movement != null) movement.used();
+                climbJumpTicks = 0;
+                path = null;
+                return;
+            }
+        }
+        if (++climbJumpTicks > 30) { // 爬不進去：這個入口先不走
+            climbJumpTicks = 0;
+            penalties.put(BlockPos.containing(end.add(0, 0.01, 0)), now + 300);
+            path = null;
+            stuck++;
+        }
+    }
+
     /** 面向牆、起跳、在空中抓住牆頂翻上去。 */
-    private void climb(Vec3 end, double nx, double nz, double ny, double h) {
-        if (com.provinggrounds.special.ActionLock.rooted(self)) return; // 定身：不能翻爬
+    private void climb(Vec3 end, double nx, double nz, double ny, double h, long now) {
         if (ny < 0.5 || h > (eave > 0 ? 3.0 : 1.7) || h < 0.05) return;
-        if (movementTactics != null && !movementTactics.allowNavigatorClimb(ny, self.serverLevel().getGameTime())) return;
+        // 起跳前再確認一次：路線算好之後可能進了交戰或冷卻，翻不了就重找一條不用翻的路
+        double limit = climbLimit(now);
+        if (eave == 0 && self.onGround() && limit < AiMovementTacticsEvaluator.FULL_CLIMB && ny > limit + 0.05) {
+            climbJumpTicks = 0;
+            climbMove = Vec3.ZERO;
+            path = null;
+            nextRepath = now;
+            return;
+        }
         Vec3 forward = new Vec3(nx / h, 0, nz / h);
         // 頭上有外凸屋簷：先退開一格多，起跳後往前越過屋簷邊緣
         if (eave == 0 && self.onGround() && !self.serverLevel().noCollision(self, new net.minecraft.world.phys.AABB(
@@ -881,11 +928,11 @@ final class AiNavigator {
             } else {
                 self.setYRot(face);
                 WallClimb.ClimbTarget landing = WallClimb.findClimbTarget(self);
-                if (landing != null && landing.kind() != WallClimb.KIND_PEEK && landing.kind() != WallClimb.KIND_SLIDE) {
+                if (landing != null && landing.kind() <= WallClimb.KIND_HIGH) { // 只接翻越，不接窺探／滑牆
                     WallClimb.startServer(self, landing.wallPos(), landing.yaw());
                     if (WallClimb.isClimbing(self)) {
-                        if (movementTactics != null) movementTactics.recordSkillUsed(self.serverLevel().getGameTime());
                         climbEnd = landing.targetPos();
+                        if (movement != null) movement.used();
                         eave = 0;
                         path = null;
                     }
@@ -918,11 +965,11 @@ final class AiNavigator {
         self.setYRot(yaw);
         self.setYHeadRot(yaw);
         WallClimb.ClimbTarget target = WallClimb.findClimbTarget(self);
-        if (target != null && target.kind() != WallClimb.KIND_PEEK && target.kind() != WallClimb.KIND_SLIDE) {
+        if (target != null && target.kind() <= WallClimb.KIND_HIGH) {
             WallClimb.startServer(self, target.wallPos(), target.yaw());
             if (WallClimb.isClimbing(self)) {
-                if (movementTactics != null) movementTactics.recordSkillUsed(self.serverLevel().getGameTime());
                 climbEnd = target.targetPos();
+                if (movement != null) movement.used();
                 climbJumpTicks = 0;
                 path = null;
             }

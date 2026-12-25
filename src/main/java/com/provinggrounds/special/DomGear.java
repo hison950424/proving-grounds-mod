@@ -68,6 +68,17 @@ public final class DomGear {
         gear(1, SpecialType.SNOW_WALL,           6);
         gear(1, SpecialType.ARMOR_REPAIR,        7);
         gear(1, SpecialType.SILENT_BOOTS,        8);
+        gear(1, SpecialType.DASH,                6);
+        gear(1, SpecialType.PHASE_TUNNEL,        8);
+        gear(1, SpecialType.SLOW_BALL,           5);
+        gear(1, SpecialType.SONIC_BOMB,          6);
+        gear(1, SpecialType.QUICK_CEMENT,        7);
+        gear(1, SpecialType.FAKE_SOUND,          5);
+        gear(1, SpecialType.XRAY,                7);
+        gear(1, SpecialType.FLOOR_LOOK,          6);
+        gear(1, SpecialType.BIG_HEAD,            6);
+        gear(1, SpecialType.HEAVY_GUN,           6);
+        gear(1, SpecialType.EMPTY_MAG,           7);
 
         // 中（每 2 回合可用，原一律 +25% → 依實戰價值細分為 +8%～+16%）
         gear(2, SpecialType.ICE_SKATES_ALL,      8);
@@ -97,6 +108,28 @@ public final class DomGear {
         gear(2, SpecialType.ARMOR_REPAIR_PLUS,   15);
         gear(2, SpecialType.ETHEREAL,            15);
         gear(2, SpecialType.INVIS_CLOAK,         16);
+        gear(2, SpecialType.SPRING_PAD,          9);
+        gear(2, SpecialType.UPDRAFT,             11);
+        gear(2, SpecialType.GRAPPLE_HOOK,        14);
+        gear(2, SpecialType.SNOW_STORM,          10);
+        gear(2, SpecialType.STINK_BOMB,          11);
+        gear(2, SpecialType.BOMB_PACK,           11);
+        gear(2, SpecialType.FREEZE_BOMB,         11);
+        gear(2, SpecialType.FIRE_WALL,           11);
+        gear(2, SpecialType.STATIC_COIL,         12);
+        gear(2, SpecialType.FLASH_TRIPWIRE,      12);
+        gear(2, SpecialType.QUAKE_TRIPWIRE,      12);
+        gear(2, SpecialType.ROOT_TRIPWIRE,       12);
+        gear(2, SpecialType.DRAGON_BOMB,         13);
+        gear(2, SpecialType.FAKE_CORPSE,         12);
+        gear(2, SpecialType.DRONE,               13);
+        gear(2, SpecialType.REFLECT_SHIELD,      13);
+        gear(2, SpecialType.KEYBOARD_WET,        9);
+        gear(2, SpecialType.HIGH_SENSITIVITY,    10);
+        gear(2, SpecialType.SHOELACE,            10);
+        gear(2, SpecialType.GO_TO_SLEEP,         10);
+        gear(2, SpecialType.BLIND_SNIPER,        10);
+        gear(2, SpecialType.VIEW_SWAP,           12);
 
         // 強（每 3 回合可用，原一律 +50% → 依實戰價值細分為 +18%～+28%）
         gear(3, SpecialType.GAMBLER_ROD,         18);
@@ -108,56 +141,16 @@ public final class DomGear {
         gear(3, SpecialType.DOMAIN_EXPANSION,    24);
         gear(3, SpecialType.SHIELD_BUBBLE,       25);
         gear(3, SpecialType.TOTEM,               28);
-
-        // v0.44.0 第七項新增
-        gear(1, SpecialType.SLOW_BALL,           5);
-        gear(1, SpecialType.FLOOR_LOOK,          6);
-        gear(1, SpecialType.DASH,                6);
-        gear(2, SpecialType.HIGH_SENSITIVITY,    10);
-        gear(2, SpecialType.SNOW_STORM,          10);
-        gear(2, SpecialType.SHOELACE,            10);
-        gear(2, SpecialType.STINK_BOMB,          11);
-        gear(2, SpecialType.BOMB_PACK,           11);
-        gear(2, SpecialType.DRAGON_BOMB,         13);
-        gear(2, SpecialType.GRAPPLE_HOOK,        14);
         gear(3, SpecialType.SHRINK_FORM,         22);
-        gear(3, SpecialType.SERVER_LAG,          22);
         gear(3, SpecialType.GIANT_FORM,          24);
-        gear(3, SpecialType.AIMBOT,              28);
-
-        // 計畫書 G 批次 2
-        gear(1, SpecialType.BIG_HEAD,            6);
-        gear(1, SpecialType.SONIC_BOMB,          6);
-        gear(1, SpecialType.HEAVY_GUN,           6);
-        gear(1, SpecialType.EMPTY_MAG,           7);
-        gear(2, SpecialType.KEYBOARD_WET,        9);
-        gear(2, SpecialType.GO_TO_SLEEP,         10);
-        gear(2, SpecialType.BLIND_SNIPER,        10);
-
-        gear(1, SpecialType.FAKE_SOUND,          5);
-        gear(1, SpecialType.QUICK_CEMENT,        7);
-        gear(2, SpecialType.SPRING_PAD,          9);
-        gear(2, SpecialType.FREEZE_BOMB,         11);
-        gear(2, SpecialType.UPDRAFT,             11);
         gear(3, SpecialType.BLACK_HOLE,          22);
-
-        gear(1, SpecialType.PHASE_TUNNEL,        8);
-        gear(2, SpecialType.FIRE_WALL,           11);
-        gear(2, SpecialType.STATIC_COIL,         12);
-        gear(2, SpecialType.REFLECT_SHIELD,      13);
-
-        gear(1, SpecialType.XRAY,                7);
-        gear(2, SpecialType.FLASH_TRIPWIRE,      12);
-        gear(2, SpecialType.QUAKE_TRIPWIRE,      12);
-        gear(2, SpecialType.ROOT_TRIPWIRE,       12);
         gear(3, SpecialType.CHICKEN_STRIKE,      24);
-        gear(2, SpecialType.DRONE,               13);
-        gear(2, SpecialType.VIEW_SWAP,           12);
-        gear(2, SpecialType.FAKE_CORPSE,         12);
+        gear(3, SpecialType.AIMBOT,              28);
+        gear(3, SpecialType.SERVER_LAG,          22);
 
         // 沒寫的 = 0（室內團隊模式排除）：
-        //   大逃殺專屬：信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）
-        //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）
+        //   大逃殺專屬：信號槍與假信號槍（無空投）、三種假箱與擬態（無物資箱）、圈外庇護（無毒圈）
+        //   室內戰場不合理：三種重新跳傘（會飛出屋頂／場外）、兩把雷神錘（室內天降落雷與跨樓層雷擊）、硫酸雨（屋頂下完全沒效果）
     }
 
     private static List<? extends String> cachedList;
@@ -165,25 +158,8 @@ public final class DomGear {
     private static List<? extends String> cachedMarkupList;
     private static Map<SpecialType, Integer> cachedMarkupOverrides = Map.of();
 
-    /** 計畫書 AP-06：大逃殺以外的模式一律排除：圈外庇護、信號槍（含長得一樣的假信號槍）、跳傘器、硫酸雨。 */
-    public static boolean battleRoyaleOnly(SpecialType t) {
-        return switch (t) {
-            case ZONE_SHELTER, FLARE_GUN, FAKE_FLARE, RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET, ACID_RAIN -> true;
-            default -> false;
-        };
-    }
-
-    /** 身上有沒有任何特殊道具（特殊物品格、背包，或被領域展開暫時沒收中）。 */
-    public static boolean hasAnySpecial(ServerPlayer p) {
-        if (!SpecialSlot.get(p).isEmpty() || Plan9Specials.holdsSpecial(p.getUUID())) return true;
-        var inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) if (SpecialSlot.isSpecial(inv.getItem(i))) return true;
-        return SpecialSlot.isSpecial(p.containerMenu.getCarried());
-    }
-
     /** 強度：1 弱、2 中、3 強、0 團隊模式不能用。 */
     public static int tier(SpecialType t) {
-        if (battleRoyaleOnly(t)) return 0; // 計畫書 AP-06：大逃殺專屬（連設定覆寫也不行）
         try {
             List<? extends String> list = PGConfig.SERVER.arena.domGearTiers.get();
             if (list != cachedList) {
@@ -264,8 +240,8 @@ public final class DomGear {
 
     /** 從佔點代表物品讀取剩餘冷卻回合數（客戶端 HUD 顯示用）。 */
     public static int cooldownLeft(ItemStack s) {
-        if (!isGearStack(s)) return 0;
-        return Math.max(0, com.provinggrounds.data.helper.PgItemDataHelper.getInt(s, COOLDOWN_TAG, 0));
+        if (!isGearStack(s) || s.getTag() == null) return 0;
+        return Math.max(0, s.getTag().getInt(COOLDOWN_TAG));
     }
 
     /** 團隊模式能用的特殊物品（照強度、再照商店加價由低到高、再照清單順序）。 */
@@ -299,7 +275,7 @@ public final class DomGear {
         if (s.isEmpty()) return;
         SpecialType t = SpecialItem.typeOf(s);
         SpecialSlot.set(p, s);
-        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用）").withStyle(ChatFormatting.GOLD), true);
+        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -383,7 +359,7 @@ public final class DomGear {
             int tier = tier(st.type);
             int cd = cooldownRounds(tier);
             String freq = cd <= 1 ? "每回合可用" : "使用後冷卻 " + cd + " 回合";
-            p.sendSystemMessage(Component.literal("[佔點] 你的特殊道具：" + st.type.zh + "（" + tierName(tier) + "，" + freq + "，按 Q 使用；"
+            p.sendSystemMessage(Component.literal("[佔點] 你的特殊道具：" + st.type.zh + "（" + tierName(tier) + "，" + freq + "，按 Q 拿起、右鍵施放；"
                 + "商店價格 +" + markupPercent(st.type) + "%）。").withStyle(ChatFormatting.AQUA));
         }
     }
@@ -399,42 +375,7 @@ public final class DomGear {
             }
             st.partialUsed = false;
             ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
-            if (p == null) continue;
-            if (holdsLoot(p)) sync(p); // 撿到的道具還沒用：留著，冷卻照算
-            else refreshSlot(p, st);
-        }
-    }
-
-    // ── 撿到的道具（賭徒釣竿掉的）：暫時換掉整場道具，用完換回來 ──────────────
-
-    /** 特殊物品格裡是撿來的道具（不是整場的代表物品）。 */
-    private static boolean holdsLoot(ServerPlayer p) {
-        ItemStack s = SpecialSlot.get(p);
-        return !s.isEmpty() && !isGearStack(s);
-    }
-
-    /** 佔點撿到特殊道具：手上沒有另一個撿來的道具時，放進特殊物品格。回傳 true = 已撿起。 */
-    public static boolean pickupLoot(ServerPlayer p, net.minecraft.world.entity.item.ItemEntity entity) {
-        if (!active(p) || !SpecialSlot.isSpecial(entity.getItem()) || holdsLoot(p)) return false;
-        ItemStack rest = entity.getItem().copy();
-        ItemStack taken = rest.split(1);
-        SpecialType t = SpecialItem.typeOf(taken);
-        SpecialSlot.set(p, taken);
-        p.take(entity, 1);
-        if (rest.isEmpty()) entity.discard();
-        else entity.setItem(rest);
-        p.displayClientMessage(Component.literal("撿到 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 使用，用完換回原本的道具）")
-            .withStyle(ChatFormatting.GOLD), true);
-        return true;
-    }
-
-    /** 撿來的道具用掉後（特殊物品格空了）：換回整場道具，冷卻照原本的。 */
-    static void restoreEmptySlots(MinecraftServer server) {
-        if (dom() == null) return;
-        for (Map.Entry<UUID, State> e : STATES.entrySet()) {
-            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
-            // 領域展開暫時沒收中的不要補，等它歸還
-            if (p != null && SpecialSlot.get(p).isEmpty() && !Plan9Specials.holdsSpecial(e.getKey())) refreshSlot(p, e.getValue());
+            if (p != null) refreshSlot(p, st);
         }
     }
 
@@ -445,7 +386,7 @@ public final class DomGear {
         for (UUID id : ids) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             if (p == null) continue;
-            SpecialSlot.clear(p); // 整場道具與撿到的道具都收回
+            if (isGearStack(SpecialSlot.get(p))) SpecialSlot.clear(p);
             NewSpecials.clearGamble(p);
             sync(p);
         }
@@ -453,14 +394,14 @@ public final class DomGear {
 
     private static void refreshSlot(ServerPlayer p, State st) {
         ItemStack s = new ItemStack(SpecialRegistry.item(st.type));
-        com.provinggrounds.data.helper.PgItemDataHelper.setInt(s, TAG, 1);
-        com.provinggrounds.data.helper.PgItemDataHelper.setInt(s, COOLDOWN_TAG, st.cooldown);
+        s.getOrCreateTag().putInt(TAG, 1);
+        s.getOrCreateTag().putInt(COOLDOWN_TAG, st.cooldown);
         SpecialSlot.set(p, s);
         sync(p);
     }
 
     public static boolean isGearStack(ItemStack s) {
-        return !s.isEmpty() && com.provinggrounds.data.helper.PgItemDataHelper.hasKey(s, TAG);
+        return !s.isEmpty() && s.getTag() != null && s.getTag().contains(TAG);
     }
 
     // ── SpecialUse 的掛鉤 ────────────────────────────────────────────────────
@@ -468,10 +409,7 @@ public final class DomGear {
     /** 現在不能用的原因（null = 可以用）。只處理特殊物品格裡的佔點代表物品。 */
     @Nullable
     public static String blockReason(ServerPlayer p, ItemStack stack) {
-        if (!isGearStack(stack)) {
-            DomMode m = dom();
-            return m != null && STATES.containsKey(p.getUUID()) && !m.fighting() ? "準備階段不能使用特殊道具" : null;
-        }
+        if (!isGearStack(stack)) return null;
         State st = STATES.get(p.getUUID());
         DomMode d = dom();
         if (st == null || d == null) { SpecialSlot.clear(p); return "比賽已經結束"; } // 比賽外殘留的代表物品
@@ -499,36 +437,38 @@ public final class DomGear {
     /** 傳送珠飛不出去等「退回」：這回合可以再用。回傳 true = 已處理。 */
     public static boolean refund(ServerPlayer p) {
         State st = STATES.get(p.getUUID());
-        if (st == null || dom() == null || st.type != SpecialType.WARP_PEARL) return false; // 撿來的珠子照一般方式退還
+        if (st == null || dom() == null) return false;
         st.cooldown = 0;
         refreshSlot(p, st);
         return true;
     }
 
-    /** 多次使用的整場道具放置失敗（閃光絆線）：退回 n 次；已經進冷卻的解除冷卻。回傳 true = 已處理。 */
+    /** 退回 n 次（絆線放置失敗）：這回合可以再用。回傳 true = 已處理。 */
     static boolean refundUses(ServerPlayer p, SpecialType type, int n) {
         State st = STATES.get(p.getUUID());
-        if (st == null || dom() == null || st.type != type || holdsLoot(p)) return false;
+        if (st == null || dom() == null || st.type != type) return false;
         int left = st.cooldown > 0 || SpecialSlot.get(p).isEmpty() ? 0 : SpecialItem.usesLeft(SpecialSlot.get(p));
         left = Math.min(type.maxUses(), left + n);
         st.cooldown = 0;
         st.partialUsed = left < type.maxUses();
         refreshSlot(p, st);
-        SpecialSlot.set(p, PlanGSpecials.withUses(SpecialSlot.get(p).copy(), left));
+        SpecialSlot.set(p, Tripwires.withUses(SpecialSlot.get(p).copy(), left));
         return true;
     }
 
     /** 回溯點逾時自動消失：算已使用並進入對應強度冷卻。回傳 true = 已處理。 */
     public static boolean recallExpired(ServerPlayer p) {
         State st = STATES.get(p.getUUID());
-        if (st == null || dom() == null || !isGearStack(SpecialSlot.get(p))) return false; // 撿來的回溯點：直接消失
+        if (st == null || dom() == null) return false;
         st.cooldown = cooldownRounds(st.type);
         refreshSlot(p, st);
         return true;
     }
 
-    /** 佔點比賽進行中（賭徒釣竿的生命增減要整場補回去）。 */
-    static boolean matchRunning() { return dom() != null; }
+    /** 賭徒釣竿在佔點不會掉出特殊物品（整場只能一種）。回傳 true = 已處理（不掉）。 */
+    public static boolean blockLoot(ServerPlayer p) {
+        return active(p);
+    }
 
     private static void msg(ServerPlayer p, String text) {
         p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);

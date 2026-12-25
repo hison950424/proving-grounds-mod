@@ -1,6 +1,7 @@
 package com.provinggrounds.special;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.special.entity.BoomMelonEntity;
 import com.provinggrounds.special.entity.DecoyEntity;
 import com.provinggrounds.special.entity.MineEntity;
 import com.provinggrounds.special.entity.SpecialProjectile;
@@ -11,6 +12,8 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
@@ -24,7 +27,7 @@ import java.util.Map;
 
 /**
  * 檔案: SpecialRegistry.java
- * 目的: 特殊物品系統要註冊的東西：所有特殊物品（SpecialType）、擊退盾（拿在手上的那一面盾）、自訂效果、實體。
+ * 目的: 特殊物品系統要註冊的東西：34 種特殊物品、擊退盾（拿在手上的那一面盾）、自訂效果、實體。
  *   特殊物品都在物品標籤 provinggrounds:special（data/provinggrounds/tags/items/special.json）。
  */
 public final class SpecialRegistry {
@@ -69,25 +72,27 @@ public final class SpecialRegistry {
     public static final RegistryObject<MobEffect> OVERHEAT      = effect("overheat", MobEffectCategory.HARMFUL, 0xF08020);
     public static final RegistryObject<MobEffect> ETHEREAL      = effect("ethereal", MobEffectCategory.BENEFICIAL, 0xB0E0FF);
     public static final RegistryObject<MobEffect> MIMIC         = effect("mimic", MobEffectCategory.BENEFICIAL, 0xC09040);
-    // v0.44.0 第七項新增效果
-    public static final RegistryObject<MobEffect> HYPERSENSE    = effect("hypersense", MobEffectCategory.HARMFUL, 0xFF60A0);
-    public static final RegistryObject<MobEffect> FLOOR_LOCK    = effect("floor_lock", MobEffectCategory.HARMFUL, 0x907050);
+    // 批 9：體型
     public static final RegistryObject<MobEffect> GIANT         = effect("giant", MobEffectCategory.BENEFICIAL, 0xE08030);
     public static final RegistryObject<MobEffect> SHRUNK        = effect("shrunk", MobEffectCategory.BENEFICIAL, 0x80E060);
+    // 批 14：暴雪（視野變短）
     public static final RegistryObject<MobEffect> BLIZZARD      = effect("blizzard", MobEffectCategory.HARMFUL, 0xE8F4FF);
     public static final RegistryObject<MobEffect> AIMBOT        = effect("aimbot", MobEffectCategory.BENEFICIAL, 0xFF3030);
+    public static final RegistryObject<MobEffect> REFLECT_SHIELD = effect("reflect_shield", MobEffectCategory.BENEFICIAL, 0x60C0FF);
+    /** 正在遙控無人機（跟 ROOTED 一起給）。 */
+    public static final RegistryObject<MobEffect> DRONE_CTRL    = effect("drone_ctrl", MobEffectCategory.NEUTRAL, 0x60A060);
+    // 批 16：干擾類
+    public static final RegistryObject<MobEffect> HYPERSENSE    = effect("hypersense", MobEffectCategory.HARMFUL, 0xFF60A0);
+    public static final RegistryObject<MobEffect> FLOOR_LOCK    = effect("floor_lock", MobEffectCategory.HARMFUL, 0x907050);
     public static final RegistryObject<MobEffect> SERVER_LAG    = effect("server_lag", MobEffectCategory.HARMFUL, 0x707888);
-    // 計畫書 G
     public static final RegistryObject<MobEffect> BIG_HEAD      = effect("big_head", MobEffectCategory.NEUTRAL, 0xF0B080);
     public static final RegistryObject<MobEffect> KEY_INVERT    = effect("key_invert", MobEffectCategory.HARMFUL, 0x60A0D0);
     public static final RegistryObject<MobEffect> SLEEPY        = effect("sleepy", MobEffectCategory.HARMFUL, 0x302060);
     public static final RegistryObject<MobEffect> NO_ADS        = effect("no_ads", MobEffectCategory.HARMFUL, 0x909090);
-    public static final RegistryObject<MobEffect> REFLECT_SHIELD = effect("reflect_shield", MobEffectCategory.BENEFICIAL, 0x60C0FF);
     public static final RegistryObject<MobEffect> VIEW_SWAP     = effect("view_swap", MobEffectCategory.NEUTRAL, 0x80A0FF);
-    public static final RegistryObject<MobEffect> DRONE_CTRL    = effect("drone_ctrl", MobEffectCategory.NEUTRAL, 0x60A060);
-    public static final RegistryObject<MobEffect> HEAVY_GUN    = EFFECTS.register("heavy_gun", () -> new MobEffect(MobEffectCategory.HARMFUL, 0x707070) {}
-        .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, "7c1d8a52-3b0e-4e9f-8a6d-2f4b9c1e5a07", -0.3,
-            net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
+    /** 槍太重：移動速度 -30%（開鏡變慢在 compat/ClientGunAim）。 */
+    public static final RegistryObject<MobEffect> HEAVY_GUN     = EFFECTS.register("heavy_gun", () -> new MobEffect(MobEffectCategory.HARMFUL, 0x707070) {}
+        .addAttributeModifier(Attributes.MOVEMENT_SPEED, "7c1d8a52-3b0e-4e9f-8a6d-2f4b9c1e5a07", -0.3, AttributeModifier.Operation.MULTIPLY_TOTAL));
 
     // ── 實體 ─────────────────────────────────────────────────────────────────
     public static final RegistryObject<EntityType<MineEntity>> MINE = ENTITIES.register("mine",
@@ -96,12 +101,13 @@ public final class SpecialRegistry {
     public static final RegistryObject<EntityType<DecoyEntity>> DECOY = ENTITIES.register("decoy",
         () -> EntityType.Builder.<DecoyEntity>of(DecoyEntity::new, MobCategory.MISC).sized(0.6f, 1.8f)
             .clientTrackingRange(10).build("decoy"));
-    public static final RegistryObject<EntityType<com.provinggrounds.special.entity.BoomMelonEntity>> BOOM_MELON = ENTITIES.register("boom_melon",
-        () -> EntityType.Builder.<com.provinggrounds.special.entity.BoomMelonEntity>of(com.provinggrounds.special.entity.BoomMelonEntity::new, MobCategory.MISC)
-            .sized(0.6f, 1.95f).clientTrackingRange(10).build("boom_melon"));
     public static final RegistryObject<EntityType<SpecialProjectile>> PROJECTILE = ENTITIES.register("special_projectile",
         () -> EntityType.Builder.<SpecialProjectile>of(SpecialProjectile::new, MobCategory.MISC).sized(0.25f, 0.25f)
             .clientTrackingRange(8).updateInterval(2).build("special_projectile"));
+    /** 阿拉花瓜的爆炸小村民。 */
+    public static final RegistryObject<EntityType<BoomMelonEntity>> BOOM_MELON = ENTITIES.register("boom_melon",
+        () -> EntityType.Builder.<BoomMelonEntity>of(BoomMelonEntity::new, MobCategory.MISC).sized(0.6f, 1.95f)
+            .clientTrackingRange(10).build("boom_melon"));
 
     private SpecialRegistry() {}
 
@@ -111,6 +117,16 @@ public final class SpecialRegistry {
 
     /** 音效（assets/provinggrounds/sounds.json）。毒氣咳嗽：公眾領域的咳嗽錄音切出 4 聲並過濾雜音（tools/extract_cough_clips.py，來源見 docs/CREDITS.md）。 */
     public static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ProvingGroundsMod.MOD_ID);
+    /** 進化護甲與護甲電池的音效。 */
+    public static final RegistryObject<net.minecraft.sounds.SoundEvent> ARMOR_BATTERY_START = sound("armor.battery_start"),
+        ARMOR_BATTERY_CHARGE = sound("armor.battery_charge"), ARMOR_BATTERY_COMPLETE = sound("armor.battery_complete"),
+        ARMOR_SHIELD_BREAK = sound("armor.shield_break"), ARMOR_EVO_UPGRADE = sound("armor.evo_upgrade");
+
+    private static RegistryObject<net.minecraft.sounds.SoundEvent> sound(String id) {
+        return SOUNDS.register(id, () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+            new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, id)));
+    }
+
     public static final RegistryObject<net.minecraft.sounds.SoundEvent> GAS_COUGH = SOUNDS.register("gas_cough",
         () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation(ProvingGroundsMod.MOD_ID, "gas_cough")));
 
@@ -125,7 +141,7 @@ public final class SpecialRegistry {
 
     private static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(DECOY.get(), DecoyEntity.createAttributes().build());
-        event.put(BOOM_MELON.get(), com.provinggrounds.special.entity.BoomMelonEntity.createAttributes().build());
+        event.put(BOOM_MELON.get(), BoomMelonEntity.createAttributes().build());
     }
 
     public static Item item(SpecialType t) { return ITEM.get(t).get(); }

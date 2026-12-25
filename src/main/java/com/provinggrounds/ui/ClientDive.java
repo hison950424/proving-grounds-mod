@@ -7,9 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.event.TickEvent;
 
 /**
  * 檔案: ClientDive.java
@@ -60,7 +60,7 @@ public final class ClientDive {
         boolean attack = event.isAttack() && com.provinggrounds.core.DiveLock.fireLocked(p);
         boolean use = event.isUseItem() && !held.isEmpty()
             && ((com.provinggrounds.core.DiveLock.locked(p) && !com.provinggrounds.core.DiveLock.allows(p, held))
-                || (com.provinggrounds.core.MeleeReach.holdingMelee(p) && com.provinggrounds.core.DiveLock.fireLocked(p)));
+                || (com.provinggrounds.compat.GunCompat.isLrtacticalMelee(p.getMainHandItem()) && com.provinggrounds.core.DiveLock.fireLocked(p)));
         if (attack || use) {
             event.setCanceled(true);
             event.setSwingHand(false);
@@ -77,7 +77,6 @@ public final class ClientDive {
                 state = null;
                 ClientDiveData.ended();
                 com.provinggrounds.core.DiveLock.clearClient();
-                com.provinggrounds.client.ClientSpawnShield.set(false);
             }
             return;
         }
@@ -99,7 +98,7 @@ public final class ClientDive {
         if (next != null) {
             state = next;
             owner = p;
-            if (next.dive()) PgClientGunOps.cancelForClimb(p); // AN-01：收鏡、取消換彈
+            if (next.dive()) com.provinggrounds.compat.ClientGunAim.cancelForClimb(p); // AN-01：收鏡、取消換彈
         }
         if (state == null) return;
         if (p != owner || !p.isAlive() || p.isSpectator() || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger()

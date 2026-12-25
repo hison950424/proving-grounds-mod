@@ -7,7 +7,7 @@ import com.provinggrounds.network.LobbyStatePacket;
 /**
  * 檔案: AiTierLabel.java
  * 目的: 計畫書 N：客戶端名稱格式化共用工具。名字是名單裡的 AI 時，後面附上目前生效強度的彩色標籤
- *       （[強] 紅、[中] 黃、[弱] 綠）。只用在「顯示」；隊伍、選取等比對一律用原始名稱。
+ *       （[惡夢] 紫、[強] 紅、[中] 黃、[弱] 綠）。只用在「顯示」；隊伍、選取等比對一律用原始名稱。
  *       資料來自大廳狀態封包（切換強度時伺服器會廣播），所以名條、擊殺播報、記分板、選單同步更新。
  */
 public final class AiTierLabel {
@@ -27,4 +27,10 @@ public final class AiTierLabel {
     }
 
     public static String decorate(String name) { return name + suffix(name); }
+
+    /** 限寬版本：名字太長時只截名字，標籤一定完整。 */
+    public static String fit(net.minecraft.client.gui.Font font, String name, int width) {
+        String tag = suffix(name);
+        return font.plainSubstrByWidth(name, width - font.width(tag)) + tag;
+    }
 }

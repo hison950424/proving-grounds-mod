@@ -78,6 +78,9 @@ public class AltarBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
+        // Forge 會把剛載入區塊的 onLoad 延到下一 tick；重製地圖可能已在這之間把祭壇拆掉，不能再登記回去
+        if (isRemoved() || (level != null && level.isLoaded(getBlockPos())
+            && !(level.getBlockState(getBlockPos()).getBlock() instanceof AltarBlock))) return;
         // 只登記主世界（BR 只在主世界進行），避免其他維度同座標的祭壇被誤認
         if (level != null && !level.isClientSide && level.dimension() == Level.OVERWORLD) {
             LOADED.add(getBlockPos().immutable());

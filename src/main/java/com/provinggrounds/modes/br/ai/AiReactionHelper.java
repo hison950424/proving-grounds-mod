@@ -9,7 +9,7 @@ import java.util.UUID;
  * 檔案: AiReactionHelper.java
  * 目的: 計畫書 AA：全系統唯一的 AI 即時戰術決策反應時間入口。
  *   四檔階梯（tick，含頭尾，20 tick = 1 秒）：惡夢 0～1、強 15～20、中 30～35、弱 45～50。
- *   每個反應通道（遇敵開火、遠距狙擊應變、破玻璃、隊友倒地通報、受擊轉向、手榴彈閃避、切換目標、保命道具）
+ *   每個反應通道（破玻璃、隊友倒地通報、受擊轉向、手榴彈閃避、切換目標、保命道具；首發開火由 AiCombat 每次發現敵人抽一次）
  *   各有獨立的非重置計時器：
  *     - 刺激第一次出現而且通道閒置：依這隻 AI 目前的強度抽一次延遲（抽到 0 就當 tick 放行）；
  *     - 讀秒期間重複呼叫（連續受擊、每 tick 掃描）只比較時間，不重新抽樣、不歸零；
@@ -30,7 +30,7 @@ public final class AiReactionHelper {
     public static final int MAX_DELAY = WEAK_MAX;
 
     /** 反應通道：彼此獨立，「等著破玻璃」不會擋住「背後受擊的轉向」。 */
-    enum Channel { ENGAGE_FIRE, ANTI_SNIPER, GLASS_BREACH, SQUAD_CALLOUT, HIT_TURN, GRENADE_DODGE, TARGET_SWITCH, GADGET_DEFENSE, WALL_BREACH }
+    enum Channel { GLASS_BREACH, SQUAD_CALLOUT, HIT_TURN, GRENADE_DODGE, TARGET_SWITCH, GADGET_DEFENSE, ANTI_SNIPER, WALL_BREACH }
 
     private static final class Slot {
         long due;
@@ -43,12 +43,7 @@ public final class AiReactionHelper {
 
     /** 這隻 AI 目前強度的延遲抽樣（含頭尾）。 */
     public static int sampleDelay(AiPlayer ai) {
-        return sampleDelay(AiDifficultyResolver.getEffectiveTier(ai), ai);
-    }
-
-    static int sampleDelay(AiDifficultyResolver.Tier tier, AiPlayer ai) {
-        int min = tier.reactMin, max = tier.reactMax;
-        return min + (max > min ? ai.getRandom().nextInt(max - min + 1) : 0);
+        return AiDifficultyResolver.sampleReactionTicks(AiDifficultyResolver.getEffectiveTier(ai), ai.getRandom());
     }
 
     /**
@@ -78,8 +73,6 @@ public final class AiReactionHelper {
     }
 
     /** AI 死亡、重生或被移出名單：清空這隻 AI 的所有通道。 */
-    public static void clearEntityReactions(UUID id) { STATE.remove(id); }
-
     static void clear(AiPlayer ai) { STATE.remove(ai.getUUID()); }
 
     /** 對局結束或重置。 */

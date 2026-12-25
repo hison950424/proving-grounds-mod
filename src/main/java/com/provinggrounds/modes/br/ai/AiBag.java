@@ -2,7 +2,6 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.gun.PgGunOps;
 import com.provinggrounds.item.BackpackItem;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
@@ -24,7 +23,7 @@ import java.util.UUID;
 
 /**
  * 檔案: AiBag.java
- * 目的: AI 的背包整理（安全空檔每秒一次）：丟掉用不到口徑的子彈、淘汰下來的低階護甲／背包／配件、超過上限的
+ * 目的: AI 的背包整理（安全空檔每秒一次）：子彈交給 AiAmmoManager、丟掉淘汰下來的低階護甲／背包／配件、超過上限的
  *       醫療品（6）與投擲物（4）、沒有戰術用途的雜物；附近有缺的隊友就改成帶去給他。
  *       自己丟出去的東西 30 秒內不撿回來（隊友照常可以撿）。
  */
@@ -60,13 +59,9 @@ public final class AiBag {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onPickup(EntityItemPickupEvent event) {
         if (!(event.getEntity() instanceof AiPlayer ai)) return;
-        if (ai.ignoresDrop(event.getItem())) {
-            event.setCanceled(true);
-            return;
-        }
-        // U-01：子彈只撿自己槍用得到、而且還沒滿 6 彈匣的（沒有槍時一律不撿，留給別人）
+        // 子彈只撿自己槍用得到、而且還沒滿上限的，其餘留給別人
         ItemStack s = event.getItem().getItem();
-        if (s.is(GunCompat.AMMO) && !AiAmmoManager.accepts(ai, s)) event.setCanceled(true);
+        if (ai.ignoresDrop(event.getItem()) || (s.is(GunCompat.AMMO) && !AiAmmoManager.accepts(ai, s))) event.setCanceled(true);
     }
 
     /** 記住自己丟出去的掉落物。 */
@@ -82,8 +77,7 @@ public final class AiBag {
         if ((brain.now + self.getId()) % 20 != 0 || self.isUsingItem() || brain.support.isHealing() || brain.combat.throwing() || brain.closeThreat()
             || brain.board.altar != null || brain.senses.alert != null
             || brain.senses.contacts.values().stream().anyMatch(c -> brain.now - c.seenTick < 100)) return;
-        if (AiAmmoManager.purgeUnusedAndExcessAmmo(brain)) return; // U-02：用不到的口徑與超額備彈（換槍、開完箱後下一秒就會處理）
-        if (AiAmmoManager.tryRedistributeWithSquad(brain)) return; // U-03：脫戰 6 格內同口徑均分
+        if (AiAmmoManager.purge(brain) || AiAmmoManager.share(brain)) return; // 丟掉用不到與超量的子彈；分給缺彈的隊友
         Inventory inv = self.getInventory();
         int medical = AiItems.countMedical(self), throwables = AiItems.countThrowables(self);
         // 超量醫療品：先丟回復量小的（AI-2），再丟 CAR，Surv12 最後
@@ -107,7 +101,7 @@ public final class AiBag {
         // 其他：只有戰鬥用得到的種類留著
         for (int i = 35; i >= 0 && throwables > MAX_THROWABLES; i--) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(self, i) || !s.is(HotbarRules.THROWABLE)) continue;
+            if (!AiItems.usable(self, i) || !AiItems.isThrowable(s)) continue;
             if (brain.loot.reserved(s)) return;
             discard(s, Math.min(s.getCount(), throwables - MAX_THROWABLES));
             return;
@@ -121,20 +115,12 @@ public final class AiBag {
     }
 
     private boolean useless(ItemStack s) {
+        if (AiItems.isRopeLadder(s)) return true;
         if (s.getItem() instanceof BackpackItem) return Backpack.level(s) <= Backpack.level(self);
         if (s.getItem() instanceof ArmorItem armor) {
             return AiItems.armorScore(s) <= AiItems.armorScore(self.getItemBySlot(armor.getEquipmentSlot())) + 0.1;
         }
-        if (s.is(GunCompat.AMMO)) { // 手上的槍都用不到的口徑；還沒有槍時先留著
-            boolean anyGun = false;
-            for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
-                ItemStack gun = self.getInventory().getItem(g);
-                if (!AiItems.isGun(gun)) continue;
-                anyGun = true;
-                if (PgGunOps.isAmmoFor(gun, s)) return false;
-            }
-            return anyGun;
-        }
+        if (s.is(GunCompat.AMMO)) return false; // 子彈由 AiAmmoManager 處理
         if (GunCompat.isAttachment(s)) {
             for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
                 if (AiItems.attachmentUpgrade(self.getInventory().getItem(g), s)) return false;

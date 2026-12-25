@@ -25,20 +25,10 @@ public final class SpecialHooks {
 
     /** 客戶端同步：體型被放大／縮小的玩家 UUID → 倍率。 */
     public static final Map<UUID, Float> CLIENT_SCALE = new ConcurrentHashMap<>();
+    /** 客戶端同步：外觀旗標（PrankSpecials.FLAG_*），UUID 可能是玩家或村民。 */
+    private static volatile Map<UUID, Integer> clientFlags = Map.of();
     /** 場上有沒有巨大化的玩家（伺服器端／客戶端各一個旗標；實體搜尋範圍要放大）。 */
     public static volatile boolean serverGiant, clientGiant;
-
-    /** 客戶端同步：每位玩家身上的外觀旗標（PlayerFlagsPacket）。 */
-    private static volatile Map<UUID, Integer> clientFlags = Map.of();
-
-    public static void setClientFlags(Map<UUID, Integer> flags) { clientFlags = Map.copyOf(flags); }
-
-    /** 這個玩家身上有沒有某個外觀旗標（客戶端查同步名單，伺服器查效果）。 */
-    public static boolean hasFlag(Entity e, int flag) {
-        if (!(e instanceof Player)) return false;
-        if (e.level().isClientSide) return (clientFlags.getOrDefault(e.getUUID(), 0) & flag) != 0;
-        return flag == PlanGSpecials.FLAG_BIG_HEAD && e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.BIG_HEAD.get());
-    }
 
     private SpecialHooks() {}
 
@@ -47,6 +37,14 @@ public final class SpecialHooks {
         if (!(e instanceof Player) || e.level() == null) return 1f;
         if (e.level().isClientSide) return CLIENT_SCALE.getOrDefault(e.getUUID(), 1f);
         return Plan15Specials.serverScale(e.getUUID());
+    }
+
+    public static void setClientFlags(Map<UUID, Integer> flags) { clientFlags = Map.copyOf(flags); }
+
+    /** 這個實體現在是不是大頭。兩端都能問。 */
+    public static boolean bigHead(Entity e) {
+        if (e instanceof LivingEntity l && l.hasEffect(SpecialRegistry.BIG_HEAD.get())) return true;
+        return e != null && e.level().isClientSide && (clientFlags.getOrDefault(e.getUUID(), 0) & PrankSpecials.FLAG_BIG_HEAD) != 0;
     }
 
     public static boolean isGiant(Entity e) {
@@ -103,8 +101,7 @@ public final class SpecialHooks {
      * 讓玩家撞到領域球殼邊界時像撞到方塊一樣立刻停下（斜走可沿球面滑行），不會有被伺服器拉回的橡皮筋感。
      */
     public static net.minecraft.world.phys.Vec3 clampDomainCollision(Entity self, net.minecraft.world.phys.Vec3 step) {
-        if (!(self instanceof LivingEntity p) || !(self instanceof Player || self instanceof net.minecraft.world.entity.npc.AbstractVillager)
-                || !p.isAlive() || p.isSpectator()) return step;
+        if (!(self instanceof Player p) || !p.isAlive() || p.isSpectator()) return step;
         java.util.List<DomainBarrier> list = self.level().isClientSide
             ? CLIENT_DOMAINS
             : Plan9Specials.barriersIn(self.level());

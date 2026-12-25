@@ -42,7 +42,7 @@ public final class AiManager {
 
     /** 依名單生成全部 AI（BattleRoyaleMode.start 呼叫）。生成失敗的略過並記錄。 */
     public static List<ServerPlayer> spawnAll(MinecraftServer server, List<AiRoster.Entry> roster) {
-        despawn(server);
+        despawn(server); // 不清單體強度：大廳剛設定好的要帶進這一局
         List<ServerPlayer> out = new ArrayList<>();
         for (AiRoster.Entry e : roster) {
             try {
@@ -66,24 +66,24 @@ public final class AiManager {
         p.setGameMode(GameType.ADVENTURE);
         TeamManager.get().assignTeam(p, TeamManager.Team.of(e.team()));
         ACTIVE.put(e.id(), p);
-        AiFrameCache.invalidate();
         return p;
     }
 
-    /** 移除全部 AI（對局結束）：單體強度覆寫一併清空。 */
+    /** 移除全部 AI（對局結束）：單體強度與反應計時一併清空。 */
     public static void despawnAll(MinecraftServer server) {
         AiDifficultyResolver.clearOverrides();
         despawn(server);
     }
 
     private static void despawn(MinecraftServer server) {
+        AiReactionHelper.clearAll();
         if (ACTIVE.isEmpty()) return;
         List<AiPlayer> list = new ArrayList<>(ACTIVE.values());
         ACTIVE.clear();
-        AiFrameCache.invalidate();
         for (AiPlayer p : list) {
             p.getInventory().clearContent();
             TeamManager.get().unassign(p);
+            com.provinggrounds.core.EvoShieldSystem.resetPlayer(p.getUUID());
             if (server.getPlayerList().getPlayer(p.getUUID()) == p) server.getPlayerList().remove(p);
         }
         LobbyManager.get().broadcast();
@@ -96,10 +96,6 @@ public final class AiManager {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.START && !ACTIVE.isEmpty()) { // tick 開頭：重建煙幕與小隊名單快取
-            AiFrameCache.refresh(ACTIVE.values().iterator().next().serverLevel());
-            return;
-        }
         if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()) return;
         MinecraftServer server = event.getServer();
         BattleRoyaleMode br = BattleRoyaleMode.get();
@@ -132,20 +128,17 @@ public final class AiManager {
         }
     }
 
-    /** 閃光彈引爆（原生閃光彈引爆瞬間呼叫）：每位 AI 依距離、遮擋與夾角判定致盲。 */
-    public static void notifyFlashDetonated(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 pos) {
-        if (ACTIVE.isEmpty() || level.isClientSide()) return;
-        for (AiPlayer ai : ACTIVE.values()) {
-            if (ai.level() == level) ai.flashed(pos);
-        }
-    }
-
     /** AI 受傷：只告訴它傷害大約從哪個方向來。 */
     @SubscribeEvent
     public static void onDamage(LivingDamageEvent event) {
         if (event.getEntity() instanceof AiPlayer ai && event.getAmount() > 0) {
             ai.hurtBy(event.getSource(), event.getAmount(), ai.getHealth() - event.getAmount());
         }
+    }
+
+    /** 傷害全被護盾吃掉時沒有扣血事件，由 EvoShieldSystem 直接通知。 */
+    public static void shieldHit(AiPlayer ai, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        ai.hurtBy(source, amount, ai.getHealth());
     }
 
     @SubscribeEvent

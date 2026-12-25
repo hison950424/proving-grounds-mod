@@ -25,22 +25,23 @@ import javax.annotation.Nullable;
  * 檔案: SpecialProjectile.java
  * 目的: 特殊道具丟出去的投擲實體（計畫書 4、6、9）：
  *   - 球類品（臨時雪牆、擊退風暴彈、毒氣彈、定身球、磁人手榴彈）：碰到牆壁或天花板反彈 1 次，碰到地面馬上觸發！
+ *   - 升空風場、彈簧跳板：撞牆與天花板一直反彈，碰到地板才觸發；飛超過 5 秒就地觸發。
+ *   - 批 14：震盪聲波彈碰到就觸發；炸彈包、絆線節點黏在方塊上；微型黑洞不受重力慢慢前進，碰到東西就停。
  *   - 傳送珠：不受重力，飛到盡頭或再按 Q 傳送到正下方。
- *   - 炸彈包：穿過人、黏在碰到的方塊上，等主人再按一次使用鍵引爆（臭臭彈、龍息彈、緩速球也是球類品）。
  *   - 火焰鑽頭：不受重力、穿過玩家；碰到方塊後往內穿透最多 7 格，穿到對面才開始形成扇形灼燒（超過 7 格則失敗）。
  */
 public class SpecialProjectile extends ThrowableItemProjectile {
 
-    /** 可反彈球類彈到地板時，垂直速度低於這個值才算落地；超過這個 tick 數就地觸發（防卡死）。 */
-    private static final double LAND_SPEED = 0.3;
+    /** 一直反彈的球類最久飛多少 tick。 */
     private static final int BOUNCE_TIMEOUT = 100;
+    /** 炸彈包沒引爆時最多留 1 分鐘。 */
+    private static final int BOMB_LIFE = 1200;
 
     private Vec3 start;
     /** 球類品已經反彈的次數（最多反彈牆壁 1 次）。 */
     private int bounces = 0;
     /** 臨時雪牆：記錄上一個格子，沿途升起雪牆。 */
     private long lastSnowCol = Long.MIN_VALUE;
-    private int lastSnowX, lastSnowZ;
     /** 火焰鑽頭：黏住後經過的 tick（-1 = 還在飛）、穿透後的對面出口位置與飛來的方向。 */
     private int stuckTicks = -1;
     private Vec3 drillExit, drillDir;
@@ -60,7 +61,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         return e;
     }
 
-    /** 絆線觸發：在指定位置往下丟出一顆球（主人離線時可以是 null）。 */
+    /** 在 pos 往正下方丟出一顆（絆線觸發時用）。 */
     public static void dropDown(ServerLevel level, SpecialType kind, Vec3 pos, @Nullable ServerPlayer owner) {
         SpecialProjectile e = new SpecialProjectile(SpecialRegistry.PROJECTILE.get(), level);
         if (owner != null) e.setOwner(owner);
@@ -69,6 +70,19 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         e.setDeltaMovement(0, -0.4, 0);
         e.start = e.position();
         level.addFreshEntity(e);
+    }
+
+    /** 線圈與絆線節點擋不住球；炸彈包與絆線節點穿過人，只黏方塊。 */
+    @Override
+    protected boolean canHitEntity(net.minecraft.world.entity.Entity target) {
+        SpecialType k = kind();
+        return !(target instanceof MineEntity) && k != SpecialType.BOMB_PACK && (k == null || !k.isTripwire()) && super.canHitEntity(target);
+    }
+
+    /** 落點觸發：風場與跳板走 PlanGSpecials，批 14 的走 AssaultSpecials。 */
+    private void land(ServerLevel level, SpecialType k, Vec3 at) {
+        if (k == SpecialType.UPDRAFT || k == SpecialType.SPRING_PAD) PlanGSpecials.landed(level, k, at);
+        else AssaultSpecials.landed(level, k, at, getOwner() instanceof ServerPlayer p ? p : null, start == null ? Vec3.ZERO : at.subtract(start));
     }
 
     @Nullable
@@ -83,10 +97,19 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL || k == SpecialType.BLACK_HOLE ? 0f : 0.03f;
     }
 
-    /** 炸彈包穿過生物（只黏方塊）。 */
-    @Override
-    protected boolean canHitEntity(net.minecraft.world.entity.Entity e) {
-        return kind() != SpecialType.BOMB_PACK && super.canHitEntity(e);
+    /** 飛行拖尾的顏色（-1 = 沒有）。 */
+    private static int trailColor(@Nullable SpecialType k) {
+        return k == null ? -1 : switch (k) {
+            case UPDRAFT -> ZoneFx.CYAN;
+            case SPRING_PAD -> ZoneFx.GREEN;
+            case FREEZE_BOMB, STATIC_COIL -> ZoneFx.BLUE_ICE;
+            case QUICK_CEMENT -> ZoneFx.GRAY;
+            case STINK_BOMB -> ZoneFx.OLIVE;
+            case DRAGON_BOMB -> ZoneFx.PURPLE;
+            case SLOW_BALL -> ZoneFx.BLUE;
+            case SONIC_BOMB -> ZoneFx.WHITE;
+            default -> -1;
+        };
     }
 
     @Override
@@ -95,55 +118,48 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
         if (start == null) start = position();
         SpecialType k = kind();
-        if (k != null) { // 飛行拖尾：客戶端畫的小光球（取代伺服器粒子）
-            int trail = switch (k) {
-                case WARP_PEARL -> 0x84F;
-                case FIRE_DRILL -> 0xF82;
-                case GAS_GRENADE, STINK_BOMB -> 0x8A3;
-                case MAGNET_GRENADE, SLOW_BALL -> 0x5AF;
-                case ROOT_ORB -> 0x4DA;
-                case DRAGON_BOMB -> 0xC4F;
-                case SNOW_WALL -> 0xEEF;
-                case BOMB_PACK -> 0x889;
-                default -> -1;
-            };
-            if (trail >= 0 && (k != SpecialType.BOMB_PACK || tickCount % 5 == 0)) com.provinggrounds.special.ZoneFx.zone(level, position(), com.provinggrounds.special.ZoneFx.SPHERE, 0.3, 0, trail, 2);
-        }
-        if (tickCount >= BOUNCE_TIMEOUT && k != null && k.isBounceBall() && k != SpecialType.SNOW_WALL) { // 彈太久：就地觸發
-            burst(level, k, position(), null, getOwner() instanceof ServerPlayer o ? o : null);
-            return;
-        }
         if (k == SpecialType.BLACK_HOLE) {
-            PlanGSpecials.tickBlackHole(level, this);
+            AssaultSpecials.tickBlackHole(level, this);
             return;
         }
-        if (k == SpecialType.BOMB_PACK) {
-            if (tickCount > 20 * 60 || !(getOwner() instanceof ServerPlayer o) || !o.isAlive()) { discard(); return; }
-        } else if (k == SpecialType.STINK_BOMB) {
-        } else if (k == SpecialType.DRAGON_BOMB) {
-        } else if (k == SpecialType.SLOW_BALL) {
-        } else if (k == SpecialType.SNOW_WALL) {
+        if (k == SpecialType.BOMB_PACK && (tickCount > BOMB_LIFE || !(getOwner() instanceof ServerPlayer o && o.isAlive()))) {
+            discard();
+            return;
+        }
+        int trail = trailColor(k);
+        if (trail >= 0) ZoneFx.zone(level, position(), ZoneFx.SPHERE, 0.3, 0, trail, 2); // 飛行拖尾（客戶端畫）
+        if (k != null && k.bouncesUntilLanding()) {
+            if (tickCount >= BOUNCE_TIMEOUT) {
+                land(level, k, position());
+                discard();
+                return;
+            }
+        }
+        if (k == SpecialType.SNOW_WALL) {
             SpecialConfig s = SpecialConfig.get();
             Vec3 pos = position();
             if (Math.hypot(pos.x - start.x, pos.z - start.z) >= s.snowRange.get()) { discard(); return; }
             int x = (int) Math.floor(pos.x), z = (int) Math.floor(pos.z);
             long key = ((long) x << 32) ^ (z & 0xffffffffL);
             if (key != lastSnowCol) {
-                if (lastSnowCol != Long.MIN_VALUE && x != lastSnowX && z != lastSnowZ) // 斜著飛：補中間一格，牆才不會有縫（仍只有 1 格厚）
-                    SpecialWorld.recordSnowColumn(level, x, lastSnowZ, pos.y, getDeltaMovement());
                 lastSnowCol = key;
-                lastSnowX = x;
-                lastSnowZ = z;
-                SpecialWorld.recordSnowColumn(level, x, z, pos.y, getDeltaMovement());
+                SpecialWorld.recordSnowColumn(level, x, z, pos.y);
             }
+            level.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY(), getZ(), 1, 0.05, 0.05, 0.05, 0);
         } else if (k == SpecialType.WARP_PEARL) {
+            level.sendParticles(ParticleTypes.PORTAL, getX(), getY(), getZ(), 3, 0.1, 0.1, 0.1, 0.1);
             SpecialConfig s = SpecialConfig.get();
             double horiz = Math.hypot(getX() - start.x, getZ() - start.z);
             if (horiz >= s.pearlRange.get() || tickCount >= SpecialConfig.ticks(s.pearlSeconds)) warpBelow();
         } else if (k == SpecialType.GAS_GRENADE) {
+            level.sendParticles(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.4f, 0.8f, 0.1f), 1f),
+                getX(), getY(), getZ(), 1, 0, 0, 0, 0);
         } else if (k == SpecialType.MAGNET_GRENADE) {
+            level.sendParticles(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.2f, 0.65f, 1.0f), 1.1f),
+                getX(), getY(), getZ(), 2, 0.05, 0.05, 0.05, 0);
         } else if (k == SpecialType.FIRE_DRILL) {
             if (stuckTicks < 0) {
+                level.sendParticles(ParticleTypes.FLAME, getX(), getY(), getZ(), 1, 0.02, 0.02, 0.02, 0.005);
                 if (tickCount >= NewSpecials.DRILL_FLY_TICKS) { discard(); return; }
             } else {
                 setDeltaMovement(Vec3.ZERO);
@@ -155,8 +171,10 @@ public class SpecialProjectile extends ThrowableItemProjectile {
                 if (++stuckTicks >= NewSpecials.DRILL_STUCK_TICKS) { discard(); return; }
             }
         } else if (k == SpecialType.ROOT_ORB) {
+            level.sendParticles(ParticleTypes.END_ROD, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
         }
         if (getY() < level.getMinBuildHeight() - 16) {
+            if (k != null && k.isTripwire() && getOwner() instanceof ServerPlayer o) Tripwires.refund(o, k, 1);
             if (k == SpecialType.WARP_PEARL) refund("傳送珠掉出世界，已退還");
             discard();
         }
@@ -165,6 +183,20 @@ public class SpecialProjectile extends ThrowableItemProjectile {
     @Override
     protected void onHit(HitResult hit) {
         SpecialType k0 = kind();
+        if (k0 == SpecialType.BLACK_HOLE) { // 碰到東西就停在原地
+            setDeltaMovement(Vec3.ZERO);
+            return;
+        }
+        if (k0 == SpecialType.BOMB_PACK) { // 黏住，等遙控引爆
+            if (!(hit instanceof BlockHitResult bh) || isNoGravity()) return;
+            Vec3 at = bh.getLocation().add(Vec3.atLowerCornerOf(bh.getDirection().getNormal()).scale(0.13));
+            setPos(at.x, at.y, at.z);
+            setDeltaMovement(Vec3.ZERO);
+            if (level().isClientSide) return;
+            setNoGravity(true);
+            level().playSound(null, at.x, at.y, at.z, SoundEvents.SLIME_BLOCK_PLACE, SoundSource.PLAYERS, 0.8f, 0.8f);
+            return;
+        }
         if (k0 == SpecialType.FIRE_DRILL) { // 火焰鑽頭（計畫書 9）：穿過方塊（最厚 7 格）到對面才開始形成扇形傷害
             if (stuckTicks >= 0 || !(hit instanceof BlockHitResult bh) || !(level() instanceof ServerLevel lv)) return;
             Vec3 v = getDeltaMovement();
@@ -188,36 +220,15 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             return;
         }
 
-        if (k0 == SpecialType.BLACK_HOLE) { // 碰到方塊或生物就停下來懸在那裡
-            if (!level().isClientSide) {
-                setDeltaMovement(Vec3.ZERO);
-                setNoGravity(true);
-            }
-            return;
-        }
-        if (k0 == SpecialType.BOMB_PACK) { // 黏在方塊上
-            if (hit instanceof BlockHitResult bh && !level().isClientSide) {
-                Vec3 at = bh.getLocation().add(Vec3.atLowerCornerOf(bh.getDirection().getNormal()).scale(0.13));
-                setNoGravity(true);
-                setDeltaMovement(Vec3.ZERO);
-                setPos(at.x, at.y, at.z);
-                level().playSound(null, at.x, at.y, at.z, SoundEvents.SLIME_BLOCK_PLACE, SoundSource.PLAYERS, 0.8f, 0.8f);
-            }
-            return;
-        }
-
-        // 可反彈的球類（計畫書 G 第二章）：撞牆、天花板一律彈性反射、不提前引爆，彈到地板（垂直速度夠慢）才觸發；
-        // 超過 100 tick 在 tick() 強制觸發。臨時雪牆維持舊規則（反彈 1 次、碰地馬上觸發）。
+        // 球類特殊道具（計畫書 9）：撞到牆壁或天花板可反彈 1 次；撞到地面（UP）則是馬上觸發
         if (k0 != null && k0.isBounceBall() && hit instanceof BlockHitResult bh && level() instanceof ServerLevel lv) {
             Direction face = bh.getDirection();
-            boolean fresh = k0 != SpecialType.SNOW_WALL;
-            boolean landed = face == Direction.UP; // 計畫書 H 一-3：碰到地板一律馬上觸發（不再看垂直速度）
-            if (!landed && (fresh || (face != Direction.UP && bounces < 1))) {
+            if (face != Direction.UP && (bounces < 1 || k0.bouncesUntilLanding())) {
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
                 Vec3 vel = getDeltaMovement();
                 double dot = vel.dot(n);
-                Vec3 refl = vel.subtract(n.scale(2.0 * dot)).scale(face == Direction.UP ? 0.75 : 0.7);
+                Vec3 refl = vel.subtract(n.scale(2.0 * dot)).scale(0.72);
                 Vec3 pos = bh.getLocation().add(n.scale(0.15));
                 setPos(pos.x, pos.y, pos.z);
                 setDeltaMovement(refl);
@@ -228,13 +239,11 @@ public class SpecialProjectile extends ThrowableItemProjectile {
 
         super.onHit(hit);
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
-        burst(level, kind(), hit.getLocation(), hit, getOwner() instanceof ServerPlayer p ? p : null);
-    }
-
-    /** 落地（或超過 5 秒）：依道具種類觸發效果。 */
-    private void burst(ServerLevel level, @Nullable SpecialType k, Vec3 at, @Nullable HitResult hit, @Nullable ServerPlayer owner) {
+        ServerPlayer owner = getOwner() instanceof ServerPlayer p ? p : null;
+        SpecialType k = kind();
+        Vec3 at = hit.getLocation();
         if (k == SpecialType.SNOW_WALL) {
-            SpecialWorld.recordSnowColumn(level, (int) Math.floor(at.x), (int) Math.floor(at.z), at.y, getDeltaMovement());
+            SpecialWorld.recordSnowColumn(level, (int) Math.floor(at.x), (int) Math.floor(at.z), at.y);
             discard();
         } else if (k == SpecialType.WIND_BOMB) {
             Engines.shockwave(level, at, SpecialConfig.get().windShockRadius.get(), owner);
@@ -248,24 +257,11 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         } else if (k == SpecialType.MAGNET_GRENADE) {
             Plan9Specials.magnetBurst(level, at);
             discard();
-        } else if (k == SpecialType.STINK_BOMB) {
-            Plan15Specials.stinkBurst(level, at, owner);
+        } else if (k != null && k.isTripwire()) {
+            Tripwires.nodeLanded(level, k, at, hit instanceof BlockHitResult bh ? bh.getDirection() : Direction.UP, owner);
             discard();
-        } else if (k == SpecialType.DRAGON_BOMB) {
-            Plan15Specials.dragonBurst(level, at, owner);
-            discard();
-        } else if (k == SpecialType.SLOW_BALL) {
-            Plan15Specials.slowBurst(level, at, owner);
-            discard();
-        } else if (k != null && k.isTripwire()) { // 碰到方塊黏住成為絆線節點；打到生物就掉在原地
-            PlanGSpecials.nodeLanded(level, k, at, hit instanceof BlockHitResult bh ? bh.getDirection() : Direction.UP, owner);
-            discard();
-        } else if (k == SpecialType.SONIC_BOMB) {
-            PlanGSpecials.sonicBurst(level, at);
-            discard();
-        } else if (k == SpecialType.UPDRAFT || k == SpecialType.QUICK_CEMENT || k == SpecialType.SPRING_PAD || k == SpecialType.FREEZE_BOMB
-                || k == SpecialType.STATIC_COIL) {
-            PlanGSpecials.landed(level, k, at, owner, start == null ? Vec3.ZERO : at.subtract(start));
+        } else if (k != null && (k.bouncesUntilLanding() || k.isBounceBall() || k == SpecialType.SONIC_BOMB)) {
+            land(level, k, at);
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
             if (hit instanceof BlockHitResult bh) {

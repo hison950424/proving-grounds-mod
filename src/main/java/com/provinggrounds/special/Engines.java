@@ -63,8 +63,7 @@ public final class Engines {
     /** 範圍內的玩家（含分身，分身被衝擊波打到就消失）。 */
     public static List<LivingEntity> livingAround(ServerLevel level, Vec3 c, double r) {
         return level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(r),
-            e -> e.isAlive() && !e.isSpectator() && (e instanceof Player || e instanceof DecoyEntity || e instanceof net.minecraft.world.entity.npc.AbstractVillager)
-                && e.position().distanceTo(c) <= r);
+            e -> e.isAlive() && !e.isSpectator() && (e instanceof Player || e instanceof DecoyEntity) && e.position().distanceTo(c) <= r);
     }
 
     /** 衝擊波：用設定檔的預設值。 */
@@ -95,8 +94,9 @@ public final class Engines {
             e.hurtMarked = true; // 玩家的移動由客戶端決定：要把速度送回去
             if (concussTicks > 0) concuss(e, concussTicks);
         }
-        ZoneFx.ring(level, c, radius, ZoneFx.WHITE, 12); // 衝擊波環（客戶端畫）
-        ZoneFx.burst(level, c.add(0, 0.5, 0), radius * 0.6, ZoneFx.GRAY, 10);
+        level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 0.5, c.z, 3, radius * 0.3, 0.2, radius * 0.3, 0);
+        level.sendParticles(ParticleTypes.SWEEP_ATTACK, c.x, c.y + 0.5, c.z, 12, radius * 0.5, 0.2, radius * 0.5, 0);
+        level.sendParticles(ParticleTypes.CLOUD, c.x, c.y + 0.3, c.z, 30, radius * 0.4, 0.1, radius * 0.4, 0.15);
         level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.0f, 1.4f);
     }
 

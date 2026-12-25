@@ -31,18 +31,15 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     public static final int SIZE = 54;
 
     private String owner = "";
-    /** 死屍偽裝放的假墓碑：打開不是開背包，而是中陷阱（放置者的 UUID）。 */
-    private String fakeOwner = "";
-
-    public void markFake(java.util.UUID owner) { fakeOwner = owner.toString(); setChanged(); }
-
-    public boolean isFake() { return !fakeOwner.isEmpty(); }
-
-    @javax.annotation.Nullable
-    public java.util.UUID fakeOwner() {
-        try { return java.util.UUID.fromString(fakeOwner); } catch (IllegalArgumentException e) { return null; }
+    /** 死屍偽裝留下的假墓碑：使用者（null = 真墓碑）。 */
+    @Nullable private java.util.UUID fakeOwner;
+    /** 墓碑內容；armorTaken＝死後第一次有人整套換走護甲了（之後換甲不再補滿）。 */
+    public static class Items extends SimpleContainer {
+        public boolean armorTaken;
+        Items(int size) { super(size); }
     }
-    private final SimpleContainer items = new SimpleContainer(SIZE) {
+
+    private final Items items = new Items(SIZE) {
         @Override
         public void setChanged() {
             super.setChanged();
@@ -75,6 +72,14 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
         owner = name;
         setChanged();
     }
+
+    public void markFake(java.util.UUID by) {
+        fakeOwner = by;
+        setChanged();
+    }
+
+    @Nullable
+    public java.util.UUID fakeOwner() { return fakeOwner; }
 
     /** 放到指定的格子（墓碑建立時用）；那格已經有東西回傳 false。 */
     public boolean put(int index, ItemStack stack) {
@@ -120,7 +125,8 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.putString("owner", owner);
-        tag.putString("fakeOwner", fakeOwner);
+        if (items.armorTaken) tag.putBoolean("armor_taken", true);
+        if (fakeOwner != null) tag.putUUID("fake_owner", fakeOwner);
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         for (int i = 0; i < SIZE; i++) list.set(i, items.getItem(i));
         ContainerHelper.saveAllItems(tag, list);
@@ -130,7 +136,8 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     public void load(CompoundTag tag) {
         super.load(tag);
         owner = tag.getString("owner");
-        fakeOwner = tag.getString("fakeOwner");
+        items.armorTaken = tag.getBoolean("armor_taken");
+        fakeOwner = tag.hasUUID("fake_owner") ? tag.getUUID("fake_owner") : null;
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, list);
         for (int i = 0; i < SIZE; i++) items.setItem(i, list.get(i));

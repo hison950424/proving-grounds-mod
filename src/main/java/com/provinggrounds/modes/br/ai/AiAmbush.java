@@ -2,8 +2,8 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.item.PgMeleeOps;
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.LrBot;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
@@ -21,7 +21,7 @@ import javax.annotation.Nullable;
  *   沒槍時三段反制：貼臉或被堵住 → 近戰繞圈揮擊；10 格內有槍或物資箱 → 蛇行衝過去搶；否則蛇行逃向掩體並呼叫隊友。
  *   有槍時把敵蹤交給小隊，開火交給交戰行為；只聽到槍聲時架槍朝聲源。
  */
-final class AiAmbush implements IAiTacticalModule {
+final class AiAmbush {
 
     private static final int HOLD = 60;
     private static final double NOTICE = 16, GUN_SOUND = 14, GRAB = 10, MELEE = 4;
@@ -65,18 +65,6 @@ final class AiAmbush implements IAiTacticalModule {
         return fresh;
     }
 
-    @Override
-    public boolean canExecute(Context ctx) {
-        return active() && threat != null && (ctx.target() == null || brain.combat.bestGunSlot(12) < 0);
-    }
-
-    @Override
-    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
-
-    /** 突襲威脅是感知結果，保留；清掉被堵牆角的計時。 */
-    @Override
-    public void onAbort(Context ctx) { cornerSince = 0; }
-
     /** 戰術行為：有需要接管回傳 true。 */
     boolean tick(@Nullable AiSenses.Contact target) {
         if (!active() || threat == null) return false;
@@ -86,7 +74,7 @@ final class AiAmbush implements IAiTacticalModule {
             if (target != null) return false; // 看得到或剛看過：交給交戰行為
             int gun = brain.combat.bestGunSlot(self.position().distanceTo(enemy));
             if (gun >= 0) brain.select(gun, AiBrain.Prio.COMBAT);
-            PgGunOps.aim(self, true);
+            TaczBot.aim(self, true);
             brain.snapLook(enemy.add(0, 1.3, 0));
             brain.holdStill();
             brain.state = "突襲警戒：架槍";
@@ -115,9 +103,9 @@ final class AiAmbush implements IAiTacticalModule {
         brain.snapLook(target.pos.add(target.aim));
         if (brain.now >= nextMelee && dist < 2.6) {
             Player enemy = self.serverLevel().getPlayerByUUID(target.id); // 正看著的敵人
-            if (enemy != null && self.distanceToSqr(enemy) < 3.5 * 3.5) { // 本人真的在旁邊（看到的可能是分身）
+            if (enemy != null) {
                 if (blade) {
-                    PgMeleeOps.swing(self, enemy);
+                    LrBot.swing(self, enemy);
                 } else {
                     self.attack(enemy);
                     self.swing(InteractionHand.MAIN_HAND, true);

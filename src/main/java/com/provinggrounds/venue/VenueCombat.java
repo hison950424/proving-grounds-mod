@@ -62,13 +62,6 @@ public final class VenueCombat {
         return v != null && ("training".equals(v.id()) || v.has("practice"));
     }
 
-    /** [AY-08] 大廳／訓練場／跑酷等非 PvP 安全練習場維持摔落無傷，PvP 迷你死鬥與正式對戰模式啟用減半摔傷。 */
-    public static boolean isSafePracticeFall(ServerPlayer p) {
-        if (!free(p)) return false;
-        Venue v = VenueManager.current(p);
-        return v == null || !v.has("pvp");
-    }
-
     public static boolean inDeathmatch(ServerPlayer p) {
         if (!free(p)) return false;
         Venue v = VenueManager.current(p);
@@ -98,7 +91,9 @@ public final class VenueCombat {
     }
 
     private static boolean negative(MobEffect effect) {
-        return effect.getCategory() == MobEffectCategory.HARMFUL;
+        ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
+        return effect.getCategory() == MobEffectCategory.HARMFUL
+            || (id != null && id.getNamespace().equals("lrtactical") && (id.getPath().equals("blind") || id.getPath().equals("deafened")));
     }
 
     /** 訓練場裡不吃閃光、耳鳴、減速、中毒等負面效果。 */
@@ -139,6 +134,7 @@ public final class VenueCombat {
         List<ItemStack> items = LOADOUT.remove(p.getUUID());
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 還原的是死掉當下的護甲：護盾補滿
         p.clearFire();
         p.inventoryMenu.broadcastChanges();
     }

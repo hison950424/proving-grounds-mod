@@ -6,56 +6,155 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 12,
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"vector\",Ammo:0,FireMode:\"AUTO\"}}"
+              "tag": "{GunId:\"tacz:ai_awp\",GunFireMode:\"SEMI\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 14,
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"m4a1\",Ammo:0,FireMode:\"AUTO\"}}"
+              "tag": "{GunId:\"suffuse:l115a3\",GunFireMode:\"SEMI\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 12,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"akm\",Ammo:0,FireMode:\"AUTO\"}}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
+          "name": "tacz:modern_kinetic_gun",
           "weight": 8,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"mk14_ebr\",Ammo:0,FireMode:\"SEMI\"}}"
+              "tag": "{GunId:\"suffuse:axmc\",GunFireMode:\"SEMI\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_gun",
-          "weight": 5,
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 8,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgGun:{GunId:\"awm\",Ammo:0,FireMode:\"SEMI\"}}"
+              "tag": "{GunId:\"suffuse:axsr\",GunFireMode:\"SEMI\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 6,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:m107\",GunFireMode:\"SEMI\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:m249\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"suffuse:mg338\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:rpk\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:scar_h\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"suffuse:xm7\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"suffuse:rm277\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:hk416d\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:mk14\",GunFireMode:\"AUTO\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 6,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"tacz:hk_g3\",GunFireMode:\"AUTO\"}"
             }
           ]
         }
@@ -66,67 +165,67 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_scope",
-          "weight": 8,
+          "name": "tacz:attachment",
+          "weight": 12,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgAttachmentId:\"scope_4x\"}"
+              "tag": "{AttachmentId:\"tacz:extended_mag_3\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_scope",
-          "weight": 3,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{PgAttachmentId:\"scope_8x\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:pg_muzzle",
+          "name": "tacz:attachment",
           "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgAttachmentId:\"suppressor\"}"
+              "tag": "{AttachmentId:\"tacz:light_extended_mag_3\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_magazine",
-          "weight": 5,
+          "name": "tacz:attachment",
+          "weight": 8,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgAttachmentId:\"drum_mag\"}"
+              "tag": "{AttachmentId:\"tacz:sniper_extended_mag_3\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_magazine",
-          "weight": 6,
+          "name": "tacz:attachment",
+          "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgAttachmentId:\"precision_mag\"}"
+              "tag": "{AttachmentId:\"tacz:muzzle_silencer_wraith\"}"
             }
           ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:pg_stock",
-          "weight": 11,
+          "name": "tacz:attachment",
+          "weight": 8,
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{PgAttachmentId:\"tactical_stock\"}"
+              "tag": "{AttachmentId:\"tacz:muzzle_silencer_vulture\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:attachment",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{AttachmentId:\"tacz:ammo_mod_fmj\"}"
             }
           ]
         }
@@ -141,23 +240,63 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:m67",
-          "weight": 35
+          "name": "lrtactical:throwable",
+          "weight": 30,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{ThrowableId:\"lrtactical:m67\"}"
+            }
+          ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:rgn",
-          "weight": 25
+          "name": "lrtactical:throwable",
+          "weight": 20,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{ThrowableId:\"lrtactical:rgn\"}"
+            }
+          ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:molotov",
-          "weight": 20
+          "name": "lrtactical:throwable",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{ThrowableId:\"suffuse:m24_cluster\"}"
+            }
+          ]
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:smoke_grenade",
-          "weight": 20
+          "name": "lrtactical:throwable",
+          "weight": 20,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{ThrowableId:\"lrtactical:molotov\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "lrtactical:throwable",
+          "weight": 20,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{ThrowableId:\"lrtactical:smoke_grenade\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:rope_ladder",
+          "weight": 16
         }
       ]
     }

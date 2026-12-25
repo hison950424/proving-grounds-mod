@@ -31,10 +31,16 @@ public final class ClientElevator {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         boolean jump = mc.options.keyJump.isDown(), sneak = mc.options.keyShift.isDown();
+        if (p != null && com.provinggrounds.special.client.ClientPrank.keysInverted(p)) { // 鍵盤進水：上下相反
+            boolean t = jump;
+            jump = sneak;
+            sneak = t;
+        }
         boolean jumpPressed = jump && !jumpWas, sneakPressed = sneak && !sneakWas;
         jumpWas = jump;
         sneakWas = sneak;
-        if (p == null || mc.screen != null || p.isSpectator() || p.isPassenger()) return;
+        if (p == null || mc.screen != null || p.isSpectator() || p.isPassenger()
+            || com.provinggrounds.special.ActionLock.piloting(p)) return;
         if (!jumpPressed && !sneakPressed) return;
         if (!onElevator(p)) return;
         if (jumpPressed) PGNetwork.sendToServer(new ElevatorPacket(true));

@@ -21,7 +21,6 @@ public record LobbyStatePacket(
     boolean special, // 特殊道具模式
     boolean friendlyFire, // 所有模式的友軍誤傷（只影響槍械子彈）
     int blockDamage, // 大逃殺：炸毀方塊（0 關、1 全部、2 只有槍械、3 只有投擲物）
-    int matchTime, // 大逃殺：對局時段（0 白天、1 黃昏、2 晚上、3 隨機）
     int weaponModeOrdinal, // 槍械模式（WeaponMode）
     int gameModeOrdinal, // 大廳選的模式（GameManager.GameMode）
     com.provinggrounds.modes.arena.ArenaManager.Settings arena, // 團隊死鬥／佔點／槍王之王設定
@@ -32,11 +31,11 @@ public record LobbyStatePacket(
     int aiSquadSize, // 娛樂模式 AI 每隊人數
     List<AiEntry> ais, // 已加入的 AI
     List<Entry> players,
-    int aiTier // 計畫書 M：全場 AI 槍法強度（0 弱、1 中、2 強）
+    int aiTier // 全場 AI 強度（AiDifficultyResolver.Tier 順序）
 ) {
 
-    /** 一位 AI；team：0 = 孤狼。 */
-    public record AiEntry(UUID id, String name, int team, int tier) {} // tier：-1 跟隨全域，0 弱、1 中、2 強
+    /** 一位 AI；team：0 = 孤狼；tier：-1 = 跟隨全場，其餘為 AiDifficultyResolver.Tier 順序。 */
+    public record AiEntry(UUID id, String name, int team, int tier) {}
 
     /** team：-1 = 未分隊（開局時是孤狼），0 = 孤狼，1… = 隊伍編號。 */
     /** cls：大廳預選的職業（ArenaClass 的順序；團隊死鬥、佔點用）；draftDone：目前強制選擇階段是否已確認。 */
@@ -54,7 +53,6 @@ public record LobbyStatePacket(
         buf.writeBoolean(special);
         buf.writeBoolean(friendlyFire);
         buf.writeVarInt(blockDamage);
-        buf.writeVarInt(matchTime);
         buf.writeVarInt(weaponModeOrdinal);
         buf.writeVarInt(gameModeOrdinal);
         buf.writeVarInt(arena.tdmKills());
@@ -95,7 +93,6 @@ public record LobbyStatePacket(
         boolean special = buf.readBoolean();
         boolean friendlyFire = buf.readBoolean();
         int blockDamage = buf.readVarInt();
-        int matchTime = buf.readVarInt();
         int weapon = buf.readVarInt();
         int gameMode = buf.readVarInt();
         var arena = new com.provinggrounds.modes.arena.ArenaManager.Settings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean());
@@ -120,7 +117,7 @@ public record LobbyStatePacket(
             players.add(new Entry(id, name, team, (f & 1) != 0, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, cls, (f & 16) != 0));
         }
         int aiTier = buf.readVarInt();
-        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, matchTime, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier);
+        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

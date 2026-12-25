@@ -27,6 +27,7 @@ import java.util.UUID;
  * 目的: 地雷引擎（計畫書 4 的 B4）：偵查地雷（藍）、地雷（棕）、燃燒地雷（紅橘）、震爆地雷（白）。
  *   - 只有放置者與隊友看得到（MineRenderer 只對同隊畫出來；不能被點到、不能被打到）。
  *   - 敵人進入 mine_trigger_radius_v2（3 格）內觸發，mine_delay_seconds（0.5 秒）後依型別產生效果，效果半徑 mine_effect_radius（3.5 格）。
+ *   - 批 14：靜電線圈（靠近後展開電弧領域）與三種絆線的節點也是這個實體，可以被打掉，靠近過的敵人看得到。
  *   - 每場開始與結束清除（SpecialWorld.cleanup）。
  */
 public class MineEntity extends Entity {
@@ -35,12 +36,19 @@ public class MineEntity extends Entity {
     private static final EntityDataAccessor<String> TEAM = SynchedEntityData.defineId(MineEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> OWNER = SynchedEntityData.defineId(MineEntity.class, EntityDataSerializers.STRING);
 
-    /** 看得到這顆地雷的敵人（單一發現者永久顯形，計畫書 G 第三章）。 */
+    /** 發現過這個裝置的敵人（逗號隔開的 UUID，"*" = 所有人都看得到）。 */
     private static final EntityDataAccessor<String> REVEALED = SynchedEntityData.defineId(MineEntity.class, EntityDataSerializers.STRING);
+    /** 靜電線圈的電弧領域半徑與持續 tick。 */
+    private static final double FIELD_RADIUS = 6;
+    private static final int FIELD_TICKS = 200;
 
     private int fuse = -1;
-    /** 生命值：任何傷害都能打掉（打掉不爆炸）。 */
+    /** 線圈、絆線的生命值；打掉就拆除，不會發動。 */
     private float hp = 10f;
+    /** 絆線另一端的節點。 */
+    @Nullable private UUID partner;
+    /** 電弧領域剩餘 tick（-1 = 還在待機）。 */
+    private int field = -1;
 
     public MineEntity(EntityType<? extends MineEntity> type, Level level) {
         super(type, level);
@@ -64,18 +72,6 @@ public class MineEntity extends Entity {
         entityData.define(REVEALED, "");
     }
 
-    @Override
-    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
-        if (level().isClientSide || isRemoved() || amount <= 0) return false;
-        hp -= amount;
-        if (hp <= 0 && level() instanceof ServerLevel lv) { // 被打爆：直接消失，不爆炸
-            com.provinggrounds.special.ZoneFx.burst(lv, position().add(0, 0.3, 0), 0.6, com.provinggrounds.special.ZoneFx.GRAY, 8);
-            lv.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8f, 1.2f);
-            discard();
-        }
-        return true;
-    }
-
     public SpecialType mineType() {
         int i = entityData.get(TYPE);
         SpecialType[] all = SpecialType.values();
@@ -95,10 +91,7 @@ public class MineEntity extends Entity {
             case RECON_MINE -> 0x3070F0;
             case FIRE_MINE -> 0xF06020;
             case SHOCK_MINE -> 0xF0F0F0;
-            case STATIC_COIL -> 0x40C0F0;
-            case FLASH_TRIPWIRE -> 0xFF4040;
-            case QUAKE_TRIPWIRE -> 0xA070F0;
-            case ROOT_TRIPWIRE -> 0x50E0B0;
+            case STATIC_COIL, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> mineType().color;
             default -> 0x704020;
         };
     }
@@ -106,7 +99,7 @@ public class MineEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
-        if (!onGround()) {
+        if (!onGround() && !isNoGravity()) { // 絆線節點黏在牆上，不會掉
             setDeltaMovement(getDeltaMovement().add(0, -0.04, 0));
             move(net.minecraft.world.entity.MoverType.SELF, getDeltaMovement());
             setDeltaMovement(getDeltaMovement().scale(0.9));
@@ -114,7 +107,7 @@ public class MineEntity extends Entity {
         if (!(level() instanceof ServerLevel level)) return;
         SpecialConfig s = SpecialConfig.get();
         ServerPlayer owner = ownerPlayer();
-        if (field >= 0) { // 靜電線圈：電弧領域進行中
+        if (field >= 0) {
             tickField(level, owner);
             return;
         }
@@ -126,33 +119,29 @@ public class MineEntity extends Entity {
                 discard();
                 return;
             }
-            if (mineType().isTripwire()) { // 絆線節點：偵測與畫線交給 tickTripwire
+            if (mineType().isTripwire()) {
                 tickTripwire(level, owner);
                 return;
             }
-            // 每 tick 偵測：用「上一 tick 到這一 tick」的移動線段判定，衝刺、高速跑過也不會漏掉
+            if (mineType() == SpecialType.STATIC_COIL) {
+                watchCoil(level, owner, s.mineTriggerRadius.get());
+                return;
+            }
+            if ((tickCount + getId()) % 5 != 0) return; // 每 5 tick 偵測一次（地雷沒有上限，計畫書 7 C11；錯開每顆的時間）
             double r = s.mineTriggerRadius.get();
-            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(r + 4, 3, r + 4), Targets::valid)) {
-                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) { // 村民一律敵對
-                    if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
-                    if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
-                }
-                double dy = e.getY() - getY();
-                if (dy < -2 || dy > 3) continue;
-                double reach = e.getBbWidth() * 0.5 + 0.15;
-                double dist = TrapRules.sweepDistance(e, position());
-                if (dist <= r + 1.0 + reach) reveal(e); // 靠近到「觸發距離 +1 格」：只有他看得到這顆地雷
-                if (dist <= r + reach) {
-                    fuse = SpecialConfig.ticks(s.mineDelaySeconds);
-                    level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
-                    break;
-                }
+            for (LivingEntity e : Engines.livingAround(level, position(), r)) {
+                if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
+                if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
+                fuse = SpecialConfig.ticks(s.mineDelaySeconds);
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
+                break;
             }
             return;
         }
         if (fuse-- > 0) return;
-        if (mineType() == SpecialType.STATIC_COIL) { // 不爆炸：展開 10 秒電弧領域，線圈本身還在（可被打掉）
-            field = 200;
+        if (mineType() == SpecialType.STATIC_COIL) { // 不爆炸：展開電弧領域，線圈本身還在，可以打掉
+            field = FIELD_TICKS;
+            entityData.set(REVEALED, TrapRules.EVERYONE);
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 0.8f, 2f);
             return;
         }
@@ -160,13 +149,49 @@ public class MineEntity extends Entity {
         discard();
     }
 
-    // ── 絆線（閃光／震盪／定身；兩個節點各是一個 MineEntity，互相記對方；一端被打掉整條拆除） ──
-    @Nullable private UUID partner;
-    private final java.util.Map<UUID, Long> tripCool = new java.util.HashMap<>();
-    private static final net.minecraft.core.particles.DustParticleOptions LASER =
-        new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 0.1f, 0.1f), 0.6f);
+    // ── 靜電線圈與絆線（批 14） ───────────────────────────────────────────────
+
+    /** 會觸發這個裝置的人：對戰中的敵人，以及村民。 */
+    private boolean triggers(@Nullable ServerPlayer owner, LivingEntity e) {
+        if (!(e instanceof ServerPlayer p)) return true; // Targets.valid 只會有玩家與村民
+        return Engines.inCombat(p) && !(owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner()));
+    }
+
+    /** 每 tick 用「上一 tick 到這一 tick」的移動線段判定，高速跑過也不會漏掉。 */
+    private void watchCoil(ServerLevel level, @Nullable ServerPlayer owner, double r) {
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(r + 4, 3, r + 4), Targets::valid)) {
+            double dy = e.getY() - getY();
+            if (dy < -2 || dy > 3 || !triggers(owner, e)) continue;
+            double dist = TrapRules.sweepDistance(e, position()) - e.getBbWidth() * 0.5 - 0.15;
+            if (dist <= r + 1) reveal(e); // 靠近到觸發距離 +1 格：只有他看得到
+            if (dist > r) continue;
+            fuse = SpecialConfig.ticks(SpecialConfig.get().mineDelaySeconds);
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIPWIRE_CLICK_ON, SoundSource.BLOCKS, 1f, 1.6f);
+            return;
+        }
+    }
+
+    /** 半徑 6 格：每秒電 1 點、輕微震盪、打斷打藥與扶人、祭壇讀條。 */
+    private void tickField(ServerLevel level, @Nullable ServerPlayer owner) {
+        Vec3 c = position();
+        if (field % 4 == 0) ZoneFx.zone(level, c, ZoneFx.DISC, FIELD_RADIUS, 0, ZoneFx.YELLOW, 6);
+        if (field % 20 == 0) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(FIELD_RADIUS, 3, FIELD_RADIUS), Targets::valid)) {
+                if (e.position().distanceToSqr(c) > FIELD_RADIUS * FIELD_RADIUS || !triggers(owner, e)) continue;
+                if (e instanceof ServerPlayer p) BattleRoyaleMode.get().interruptProgress(p);
+                e.stopUsingItem();
+                e.hurt(Engines.source(level, owner), 1.0f);
+                Engines.concuss(e, 25);
+                level.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 0.4f, 2f);
+            }
+        }
+        if (--field <= 0) discard();
+    }
 
     public void setPartner(UUID id) { partner = id; }
+
+    /** 雷射線的端點。 */
+    public Vec3 wireEnd() { return position().add(0, 0.05, 0); }
 
     private int wireColor() {
         return switch (mineType()) {
@@ -176,60 +201,55 @@ public class MineEntity extends Entity {
         };
     }
 
+    /** 兩個節點各是一個實體、互相記對方；一端不見就整條拆除，只由其中一端偵測與畫線。 */
     private void tickTripwire(ServerLevel level, @Nullable ServerPlayer owner) {
         if (partner == null) return;
-        if (!(level.getEntity(partner) instanceof MineEntity other) || other.isRemoved()) { // 另一端被打掉：整條拆除
+        if (!(level.getEntity(partner) instanceof MineEntity other) || other.isRemoved()) {
             discard();
             return;
         }
-        if (getUUID().compareTo(partner) > 0) return; // 只由其中一端偵測、畫線
-        Vec3 a = position().add(0, 0.1, 0), b = other.position().add(0, 0.1, 0);
+        if (getUUID().compareTo(partner) > 0) return;
+        Vec3 a = wireEnd(), b = other.wireEnd();
         if (tickCount % 4 == 0) { // 雷射線：放置者、隊友、發現過的人才看得到
             for (ServerPlayer v : level.players()) {
-                if (v.distanceToSqr(a.x, a.y, a.z) > 48 * 48 || !(visibleTo(v) || other.visibleTo(v))) continue;
-                com.provinggrounds.special.ZoneFx.beam(v, 0x7000 + getId(), a, b, wireColor(), 6); // 正長方體雷射（客戶端畫，顏色分種類）
+                if (v.distanceToSqr(a) <= 48 * 48 && (visibleTo(v) || other.visibleTo(v))) ZoneFx.beam(v, 0x7000 + getId(), a, b, wireColor(), 6);
             }
         }
-        long now = level.getGameTime();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(a, b).inflate(3), Targets::valid)) {
-            if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
-                if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
-                if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
-            }
+            if (!triggers(owner, e)) continue;
             double dist = TrapRules.bodyToSegment(e, a, b);
-            if (dist <= 1.0 + 0.1) { reveal(e); other.reveal(e); } // 靠近到 1 格：只有他永遠看得到
-            Long cool = tripCool.get(e.getUUID());
-            if (dist <= 0.45 && (cool == null || now >= cool)) { // 碰到線：依種類觸發
-                tripCool.put(e.getUUID(), now + 60);
-                PlanGSpecials.tripTrap(level, mineType(), e, owner != null ? owner : level.getServer().getPlayerList().getPlayer(owner()));
-                other.discard(); // 計畫書 H 二-17(2)：觸發後節點 A、B 與雷射線整組銷毀
-                discard();
-                return;
+            if (dist <= 1.1) { // 靠近到 1 格：只有他看得到
+                reveal(e);
+                other.reveal(e);
             }
+            if (dist > 0.45) continue;
+            other.discard(); // 觸發後整條用掉
+            discard();
+            Tripwires.trigger(level, mineType(), e, owner);
+            return;
         }
     }
 
-    /** 電弧領域剩餘 tick（-1 = 還在待機）。 */
-    private int field = -1;
+    /** 這位敵人發現了這個裝置：之後一直看得到（AI 記進自己的避障記憶，不告訴隊友）。 */
+    private void reveal(LivingEntity e) {
+        String now = entityData.get(REVEALED);
+        if (TrapRules.revealedTo(now, e.getUUID())) return;
+        entityData.set(REVEALED, TrapRules.add(now, e.getUUID()));
+        if (e instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) ai.avoidTrap(position(), 1200);
+        else if (e instanceof ServerPlayer sp) sp.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 0.35f, 1.8f);
+    }
 
-    /** 半徑 6 格：每秒電 1 點、輕微視角抖動、打斷打藥與救援讀條。 */
-    private void tickField(ServerLevel level, @Nullable ServerPlayer owner) {
-        Vec3 c = position();
-        if (field % 4 == 0) com.provinggrounds.special.ZoneFx.zone(level, c, com.provinggrounds.special.ZoneFx.DISC, 6.0, 0, com.provinggrounds.special.ZoneFx.YELLOW, 6); // 電弧領域（客戶端畫）
-        if (field % 20 == 0) {
-            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6, 3, 6), Targets::valid)) {
-                if (e.position().distanceToSqr(c) > 36) continue;
-                if (!(e instanceof net.minecraft.world.entity.npc.AbstractVillager)) {
-                    if (!(e instanceof ServerPlayer p) || !Engines.inCombat(p)) continue;
-                    if (owner != null ? Engines.ally(owner, p) : p.getUUID().equals(owner())) continue;
-                    BattleRoyaleMode.get().interruptProgress(p); // 打藥、救援、開箱讀條全部中斷
-                }
-                e.hurt(Engines.source(level, owner), 1.0f);
-                Engines.concuss(e, 25);
-                level.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 0.4f, 2f);
-            }
+    /** 線圈與絆線可以被子彈、近戰、爆炸打掉；一般地雷不行。 */
+    @Override
+    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (!mineType().isDevice() || isRemoved() || amount <= 0 || !(level() instanceof ServerLevel level)) return false;
+        hp -= amount;
+        if (hp <= 0) {
+            ZoneFx.burst(level, position().add(0, 0.3, 0), 0.6, ZoneFx.GRAY, 8);
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8f, 1.2f);
+            discard();
         }
-        if (--field <= 0) discard();
+        return true;
     }
 
     private void detonate(ServerLevel level, @Nullable ServerPlayer owner) {
@@ -242,11 +262,9 @@ public class MineEntity extends Entity {
                 for (LivingEntity e : Engines.livingAround(level, c, r)) {
                     if (e instanceof ServerPlayer p && owner != null && !Engines.ally(owner, p)) {
                         GlowManager.add(p, GlowManager.Audience.ONE, owner, true, s.glowSeconds.get());
-                    } else if (e instanceof net.minecraft.world.entity.npc.AbstractVillager) {
-                        e.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.glowSeconds), 0, false, false));
                     }
                 }
-                com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.3, 0), r, 0x6FF, 16); // 偵查地雷的探測波
+                level.sendParticles(ParticleTypes.GLOW, c.x, c.y + 0.3, c.z, 30, r * 0.4, 0.3, r * 0.4, 0.02);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
             case LAND_MINE -> {
@@ -259,8 +277,7 @@ public class MineEntity extends Entity {
                 if (BattleRoyaleMode.get().isRunning()) { // 只有大逃殺會炸壞方塊
                     com.provinggrounds.core.BlockProtection.mineBlast(level, c.add(0, 0.2, 0), Math.min(r, 3.0));
                 }
-                com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.5, 0), Math.max(2.5, r * 0.8), com.provinggrounds.special.ZoneFx.ORANGE, 12);
-                com.provinggrounds.special.ZoneFx.ring(level, c, r, com.provinggrounds.special.ZoneFx.WHITE, 12);
+                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 0.3, c.z, 1, 0, 0, 0, 0);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.5f, 1.0f);
             }
             case FIRE_MINE -> {
@@ -268,8 +285,7 @@ public class MineEntity extends Entity {
                     if (!ff && Engines.ally(owner, e)) continue;
                     SpecialWorld.burn(e, owner, SpecialConfig.ticks(s.fireMineSeconds), s.fireMineDamage.get().floatValue());
                 }
-                com.provinggrounds.special.ZoneFx.zone(level, c, com.provinggrounds.special.ZoneFx.DISC, r, 1.2, com.provinggrounds.special.ZoneFx.ORANGE, 30);
-                com.provinggrounds.special.ZoneFx.burst(level, c.add(0, 0.5, 0), r * 0.7, com.provinggrounds.special.ZoneFx.RED, 12);
+                level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.3, c.z, 80, r * 0.4, 0.3, r * 0.4, 0.05);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
             case SHOCK_MINE -> Engines.shockwave(level, c, r, owner);
@@ -283,20 +299,11 @@ public class MineEntity extends Entity {
         return id == null || getServer() == null ? null : getServer().getPlayerList().getPlayer(id);
     }
 
-    /** 這位敵人發現地雷了：永久對他顯形（AI 把它記進自己的避障記憶，不告訴隊友）。 */
-    private void reveal(LivingEntity e) {
-        String now = entityData.get(REVEALED);
-        if (TrapRules.revealedTo(now, e.getUUID())) return;
-        entityData.set(REVEALED, TrapRules.add(now, e.getUUID()));
-        if (e instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) ai.avoidTrap(position());
-        else if (e instanceof ServerPlayer sp) sp.playNotifySound(SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.MASTER, 0.35f, 1.8f);
-    }
+    @Override
+    public boolean isPickable() { return mineType().isDevice(); }
 
     @Override
-    public boolean isPickable() { return true; } // 可以被子彈、近戰打到
-
-    @Override
-    public boolean isAttackable() { return true; }
+    public boolean isAttackable() { return mineType().isDevice(); }
 
     @Override
     public boolean canBeCollidedWith() { return false; }
@@ -318,11 +325,11 @@ public class MineEntity extends Entity {
         tag.putString("Owner", entityData.get(OWNER));
     }
 
-    /** 客戶端：這個地雷要不要畫出來（只有放置者與隊友看得到）。 */
+    /** 這個人看不看得到：放置者與隊友；線圈與絆線放下的前 1 秒所有人都看得到，之後只有發現過的敵人。 */
     public boolean visibleTo(@Nullable Entity viewer) {
         if (viewer == null) return false;
         if (viewer.getStringUUID().equals(entityData.get(OWNER))) return true;
-        if (tickCount < TrapRules.VISIBLE_TICKS || TrapRules.revealedTo(entityData.get(REVEALED), viewer.getUUID())) return true;
+        if (mineType().isDevice() && (tickCount < TrapRules.VISIBLE_TICKS || TrapRules.revealedTo(entityData.get(REVEALED), viewer.getUUID()))) return true;
         String t = team();
         return !t.isEmpty() && viewer.getTeam() != null && t.equals(viewer.getTeam().getName());
     }

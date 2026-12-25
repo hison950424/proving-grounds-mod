@@ -81,7 +81,7 @@ public record BuildingPacket(byte action, String buildingId, int undoCount) {
 
     private static void writeToHeldTool(ItemStack stack, String id) {
         if (stack.is(PGBlocks.ADMIN_TOOLS.get(AdminToolItem.Tool.BUILDING_PLACER).get())) {
-            com.provinggrounds.data.helper.PgItemDataHelper.setString(stack, BuildingCatalog.TOOL_NBT, id);
+            stack.getOrCreateTag().putString(BuildingCatalog.TOOL_NBT, id);
         }
     }
 }

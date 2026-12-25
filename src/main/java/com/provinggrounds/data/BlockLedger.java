@@ -170,8 +170,8 @@ public class BlockLedger extends SavedData {
     }
 
     /**
-     * 這個方塊是不是「會被打破、要記錄」的玻璃類方塊（優先委託 PgGlassHelper 統一判斷原生戰術玻璃，並相容原版與其他玻璃）。
-     * 判斷：原生戰術玻璃、玻璃類別（含子類別）、玻璃片、鐵柵欄、音色 HAT，或方塊 ID 含 glass。
+     * 這個方塊是不是「會被打破、要記錄」的玻璃類方塊（本模組的戰術玻璃、原版與其他模組都算）。
+     * 判斷：戰術玻璃、玻璃類別（含子類別）、玻璃片、鐵柵欄、敲擊音色是「高帽鼓」（原版玻璃的特徵），或方塊 ID 含 glass。
      */
     public static boolean isGlass(BlockState state) {
         if (com.provinggrounds.core.PgGlassHelper.isBreakableTacticalGlass(state)) return true;
@@ -181,16 +181,7 @@ public class BlockLedger extends SavedData {
             || state.instrument() == NoteBlockInstrument.HAT;
     }
 
-    /**
-     * 計畫書 AE-01：子彈打得穿的原版木柵欄與木柵欄門（#minecraft:wooden_fences、#minecraft:fence_gates，開關都算）。
-     * 子彈那邊由槍械包的 provinggrounds:bullet_ignore 標籤放行；AI 視線（AiSenses.canSee）共用這支，確保打得穿的地方也看得穿。
-     * 鐵欄杆與地獄磚柵欄不在這裡。
-     */
-    public static boolean isBulletPassable(BlockState state) {
-        return state.is(net.minecraft.tags.BlockTags.WOODEN_FENCES) || state.is(net.minecraft.tags.BlockTags.FENCE_GATES);
-    }
-
-    /** 近戰武器／揮拳打得破的玻璃：原生戰術玻璃與一般玻璃類方塊，但不含鐵欄杆（鐵欄杆打不破；爆炸仍照一般方塊處理與還原）。 */
+    /** 近戰武器或徒手打得破的玻璃：玻璃類方塊，但不含鐵欄杆（鐵欄杆打不破；爆炸仍照一般方塊處理與還原）。 */
     public static boolean isMeleeBreakable(BlockState state) {
         if (com.provinggrounds.core.PgGlassHelper.isBreakableTacticalGlass(state)) return true;
         if (!isGlass(state)) return false;
@@ -207,6 +198,16 @@ public class BlockLedger extends SavedData {
     }
 
     public int size() { return original.size(); }
+
+    /** 把紀錄裡的舊玻璃改記成戰術玻璃（更換全伺服器玻璃時用，之後才不會還原出舊玻璃）。 */
+    public void migrateGlass() {
+        for (Map.Entry<Long, Entry> e : original.entrySet()) {
+            BlockState now = GlassMigration.replacementFor(e.getValue().state());
+            if (now == null) continue;
+            e.setValue(new Entry(now, e.getValue().blockEntity()));
+            setDirty();
+        }
+    }
 
     // ── 還原 ──
 

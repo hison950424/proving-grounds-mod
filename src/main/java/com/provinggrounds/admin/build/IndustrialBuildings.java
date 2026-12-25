@@ -90,6 +90,7 @@ final class IndustrialBuildings {
         c.box(10, 1, 25, 17, 4, 27, Blocks.WHITE_CONCRETE);
         c.clear(11, 1, 26, 16, 3, 26);
         c.doorway(12, 1, 25, 2);
+        c.doorwaySide(10, 1, 26, 1); // 前門正對貨櫃，另開側門
         c.windowX(11, 2, 25, 11, 3, Blocks.GLASS_PANE);
         c.deskUnit(15, 1, 26, Blocks.SMOOTH_STONE, Blocks.POLISHED_ANDESITE_STAIRS, Direction.NORTH);
 
@@ -228,7 +229,7 @@ final class IndustrialBuildings {
         // 雙寬樓梯 + 電梯
         c.staircaseZ(-15, -14, 0, 6, 17, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
         c.staircaseZ(14, 15, 0, 6, 17, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
-        c.staircaseZ(-15, -14, 6, 12, 22, -1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
+        c.staircaseZ(-15, -14, 6, 12, 17, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
         c.staircaseZ(14, 15, 12, 16, 21, -1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
         c.bunkerCoverL(-12, 1, 18, 2, 2, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
         c.bunkerCoverL(12, 1, 18, -2, 2, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
@@ -330,7 +331,7 @@ final class IndustrialBuildings {
         // 雙寬樓梯（無電梯）
         c.staircaseZ(-13, -12, 0, 6, 15, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(12, 13, 0, 6, 15, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-13, -12, 6, 12, 22, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(-13, -12, 6, 12, 15, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(12, 13, 12, 16, 19, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.bunkerCoverL(-11, 1, 22, 2, -2, Blocks.GRAY_CONCRETE, Blocks.STONE_BRICK_SLAB);
         c.bunkerCoverL(11, 1, 22, -2, -2, Blocks.GRAY_CONCRETE, Blocks.STONE_BRICK_SLAB);
@@ -413,16 +414,25 @@ final class IndustrialBuildings {
         c.windowX(-10, 7, 17, -6, 7, Blocks.IRON_BARS);
         c.windowX(6, 7, 17, 10, 7, Blocks.IRON_BARS);
 
+        // 儲油槽頂的欄杆留開口：接檢修橋與登頂樓梯
+        for (int tx : new int[] { -14, 14 }) {
+            c.doorway(tx - 1, 16, 16, 3);
+            c.doorway(tx - 1, 16, 23, 3);
+            c.doorwaySide(tx < 0 ? -18 : 18, 16, 27, 3);
+        }
+
         // 高聳煉油裂解塔 (後方中央 z=28..32, 高度 y=24)
         c.box(-3, 1, 28, 3, 21, 32, Blocks.DEEPSLATE_BRICKS);
         c.box(-2, 22, 29, 2, 24, 31, Blocks.IRON_BARS);
         c.set(0, 24, 30, Blocks.SEA_LANTERN);
 
         // 多組寬 2 格樓梯 (無電梯)：中控樓 0->6->12 + 儲油槽登頂樓梯 0->6->15
-        c.staircaseZ(-5, -4, 0, 6, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(4, 5, 6, 12, 22, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseX(20, 21, 0, 6, -3, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(1, 2, 6, 12, 16, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(-20, -19, 0, 6, 10, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
         c.staircaseZ(19, 20, 0, 6, 10, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
+        c.box(-20, 6, 17, -16, 6, 18, Blocks.DEEPSLATE_TILES); // 轉接平台：接上儲油槽步道與第二段樓梯
+        c.box(16, 6, 17, 20, 6, 18, Blocks.DEEPSLATE_TILES);
         c.staircaseZ(-20, -19, 6, 15, 19, 1, Blocks.STONE_BRICK_STAIRS, Blocks.GRAY_CONCRETE, Blocks.STONE_BRICKS);
         c.staircaseZ(19, 20, 6, 15, 19, 1, Blocks.STONE_BRICK_STAIRS, Blocks.GRAY_CONCRETE, Blocks.STONE_BRICKS);
 
@@ -644,7 +654,7 @@ final class IndustrialBuildings {
 
         c.staircaseZ(-19, -18, 0, 6, 19, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(18, 19, 0, 6, 19, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-19, -18, 6, 13, 24, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(-19, -18, 6, 13, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
 
         c.ceilingLights(-16, 16, 12, 5, 27, 8, 7, Blocks.SEA_LANTERN);
         c.ceilingLights(-16, 16, 5, 5, 27, 8, 7, Blocks.SHROOMLIGHT);

@@ -58,9 +58,7 @@ public final class AISoundEventBus {
         return !source.isSpectator() && br.isAliveParticipant(source.getUUID()) && !br.isOnPlane(source.getUUID());
     }
 
-    private static void emit(@Nullable UUID owner, Kind kind, Vec3 pos, double radius) {
-        emit(owner, kind, pos, radius, false);
-    }
+    private static void emit(@Nullable UUID owner, Kind kind, Vec3 pos, double radius) { emit(owner, kind, pos, radius, false); }
 
     /** 廣播一個聲音。owner = 發出聲音的人（可以是 null）；同隊與自己聽到也不處理。quiet = 裝了消音器的槍聲。 */
     private static void emit(@Nullable UUID owner, Kind kind, Vec3 pos, double radius, boolean quiet) {
@@ -135,7 +133,7 @@ public final class AISoundEventBus {
                 if (ActionSounds.isMedical(p.getUseItem())) emit(p.getUUID(), Kind.HEAL, p.position(), medical);
                 else if (ActionSounds.isThrowable(p.getUseItem())) emit(p.getUUID(), Kind.THROW, p.position(), throwable);
             }
-            if (com.provinggrounds.gun.PgGunOps.isReloading(p)) emit(p.getUUID(), Kind.RELOAD, p.position(), RELOAD);
+            if (com.provinggrounds.compat.TaczBot.isReloading(p)) emit(p.getUUID(), Kind.RELOAD, p.position(), RELOAD);
             Vec3 before = LAST_POS.put(p.getUUID(), p.position());
             if (before == null) continue;
             double dx = p.getX() - before.x, dz = p.getZ() - before.z, moved = dx * dx + dz * dz;

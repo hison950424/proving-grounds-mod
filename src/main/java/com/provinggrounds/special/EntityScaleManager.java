@@ -3,7 +3,6 @@ package com.provinggrounds.special;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -14,37 +13,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: EntityScaleManager.java
- * 目的: 體型與大頭倍率的唯一數據源（計畫書 V-01～V-03）。
+ * 目的: 體型倍率的唯一數據源。
  *   bodyScale：巨大化 30、縮小化 1/30、正常 1，碰撞箱／眼高（Plan15Specials.onSize）、模型渲染、子彈判定全讀這裡。
- *   headScale：大頭模式 3 倍；客戶端模型放大與伺服器爆頭判定框共用同一個數字，身體走路碰撞箱不變。
  *   也負責體型恢復時卡在方塊裡的安全推擠與 1 秒（20 tick）窒息免疫。
  */
 public final class EntityScaleManager {
 
     public static final float GIANT = 30f, SHRINK = 1f / 30f, NORMAL = 1f;
-    public static final float BIG_HEAD = 3f;
-    /** 頭部標準半寬 0.25；每多 1 倍頭，爆頭判定框每邊多 0.125 格（3 倍 → 0.25，和舊數值一致）。 */
-    private static final double HEAD_EXTRA_PER_SCALE = 0.125;
     public static final int UNSTUCK_RADIUS = 3, UNSTUCK_UP = 2, IN_WALL_IMMUNE_TICKS = 20;
 
     private static final Map<UUID, Long> IMMUNE_UNTIL = new ConcurrentHashMap<>();
+
+    /** 大頭模式的頭部倍率（以脖子為中心，模型與判定共用）。 */
+    public static final float BIG_HEAD = 3f;
 
     private EntityScaleManager() {}
 
     /** 整體體型倍率（兩端都能問）。 */
     public static float bodyScale(Entity e) {
         return SpecialHooks.scaleOf(e);
-    }
-
-    /** 頭部倍率：大頭模式 3，否則 1（兩端都能問）。 */
-    public static float headScale(Entity e) {
-        if (SpecialHooks.hasFlag(e, PlanGSpecials.FLAG_BIG_HEAD)) return BIG_HEAD;
-        return e instanceof LivingEntity l && !l.level().isClientSide && l.hasEffect(SpecialRegistry.BIG_HEAD.get()) ? BIG_HEAD : NORMAL;
-    }
-
-    /** 爆頭判定框每邊額外加寬的格數。 */
-    public static double headExtra(Entity e) {
-        return (headScale(e) - 1f) * HEAD_EXTRA_PER_SCALE;
     }
 
     /** 站得下一個正常大小（0.6×1.8）的人。 */

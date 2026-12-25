@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.SpecialType;
@@ -32,10 +32,9 @@ public final class AiRescue {
     private static final double CLEAR = 20;
     /** 安全：多久沒再中彈（2.5 秒）。 */
     private static final int QUIET = 50;
-    /** Z-04：倒地通報後敵人位置轉成隊伍危險區域（半徑 12 格、200 tick）；決策後主動應對的最長時間。 */
+    /** 倒地通報後敵人位置轉成隊伍危險區域（半徑 12 格、10 秒）；決定應對方式後主動應對的最長時間。 */
     static final double DANGER_RADIUS = 12.0;
     static final int DANGER_TICKS = 200, PLAN_ACTIVE_TICKS = 160;
-    private static final double FAR_RANGE = 45.0, NEAR_RANGE = 25.0;
 
     private final AiBrain brain;
     private final AiPlayer self;
@@ -83,7 +82,7 @@ public final class AiRescue {
         }
         TeamBlackboard squad = TeamBlackboard.of(victim.getUUID());
         if (attacker instanceof ServerPlayer enemy) squad.enemies.note(enemy.getUUID(), from, 2, 1, now); // 兇手寫進敵情表
-        // Z-04：倒地瞬間鎖定攻擊者（距離與手上的槍種）、喚醒同隊存活 AI 重新評估
+        // 報點內容：攻擊者的距離與槍種；叫醒同隊站著的 AI 重新評估
         double range = attacker != null ? attacker.distanceTo(victim) : from.distanceTo(at);
         String weapon = attacker instanceof ServerPlayer shooter && AiItems.isGun(shooter.getMainHandItem())
             ? AiItems.gunType(shooter.getMainHandItem()) : "";
@@ -360,13 +359,13 @@ public final class AiRescue {
     }
 
     /**
-     * 計畫書 03：倒地隊友在室內，或跟所有已知敵人之間視線都被實心方塊完全擋住，
-     * 而且 14 格內沒有直接交火的敵人：不用煙也可以直接去扶（共用 {@link AiCoverEvaluator}）。
+     * 14 格內沒有已知敵人，而且倒地隊友跟所有已知敵人之間都被方塊完全擋住，
+     * 或在室內又沒有人看得到他：不用煙也可以直接去扶。
      */
     private boolean shelteredEnough(DownedAlertInfo info, List<Vec3> threats) {
-        if (AiCoverEvaluator.nearestThreat(info.pos, threats) <= 14) return false;
-        return AiCoverEvaluator.isIndoors(self.serverLevel(), info.pos)
-            || AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), info.pos, threats, AiCoverEvaluator.DOWNED);
+        for (Vec3 eye : threats) if (eye.distanceToSqr(info.pos) <= 14 * 14) return false;
+        boolean indoors = !self.serverLevel().canSeeSky(BlockPos.containing(info.pos).above());
+        return (indoors && !exposed(threats, info.pos)) || AiCover.shieldedDowned(self.serverLevel(), self, info.pos, threats);
     }
 
     /** 這個倒地點在不在生效中的救援禁區裡（順便解除條件已達成的禁區）。 */
@@ -436,7 +435,8 @@ public final class AiRescue {
         AiPlayer best = null;
         for (AiPlayer m : TeamBlackboard.mates(self)) {
             if (BattleRoyaleMode.get().isDowned(m.getUUID()) || m.distanceToSqr(info.pos) > 40 * 40
-                || AiItems.findThrowable(m, AiItems.SMOKE) < 0) continue;
+                || (AiItems.findThrowable(m, AiItems.SMOKE) < 0 && com.provinggrounds.special.SpecialItem.typeOf(
+                    com.provinggrounds.special.SpecialSlot.get(m)) != SpecialType.SNOW_WALL)) continue;
             if (best == null || m.distanceToSqr(info.pos) < best.distanceToSqr(info.pos)) best = m;
         }
         return best;
@@ -461,7 +461,7 @@ public final class AiRescue {
 
     /** 處理倒地隊友。回傳 false = 讓出給戰鬥或其他行為。 */
     boolean tick(@Nullable AiSenses.Contact target) {
-        if (brain.effects.brainwashed()) return false; // 洗腦：不能按互動鍵扶人
+        if (self.pranks.brainwashed()) return false; // 洗腦：不能按互動鍵扶人
         BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         squad.downed.values().removeIf(d -> {
@@ -472,6 +472,10 @@ public final class AiRescue {
             return true;
         });
         if (squad.downed.isEmpty()) return false;
+        for (DownedAlertInfo d : squad.downed.values()) { // 隊友爬到哪裡（自己人的位置本來就看得到）
+            ServerPlayer p = self.server.getPlayerList().getPlayer(d.victim);
+            if (p != null) d.pos = p.position();
+        }
         assign(squad);
         DownedAlertInfo info = squad.rescueVictim == null ? null : squad.downed.get(squad.rescueVictim);
         if (info == null || info.victim.equals(self.getUUID())) return false;
@@ -479,30 +483,20 @@ public final class AiRescue {
         if (mate == null || mate.distanceTo(self) > 64) return false;
         long now = brain.now;
         info.pos = mate.position();
-        // Z-04：還沒人做決定前，兇手位置即時鎖定（有限透視）；第一個啟動下一步決策的隊友一做決定，追蹤就結束並轉成危險區域
-        if (info.plan == null) {
-            if (info.attacker != null && br.isAliveParticipant(info.attacker)) {
-                ServerPlayer enemy = self.server.getPlayerList().getPlayer(info.attacker);
-                if (enemy != null) {
-                    info.attackerPos = enemy.position();
-                    squad.enemies.note(info.attacker, enemy.position(), 2, 1, now);
-                    brain.senses.report(info.attacker, enemy.position(), now);
-                }
-            }
-            // AA：SQUAD_CALLOUT——收到通報後依難度反應時間才啟動下一步決策；等待期間不開始支援行動（正在讀條救人的不受影響）
-            if (br.reviveTargetOf(self.getUUID()) == null
-                && !AiReactionHelper.check(self, AiReactionHelper.Channel.SQUAD_CALLOUT, true, now)) return false;
-            AiReactionHelper.release(self, AiReactionHelper.Channel.SQUAD_CALLOUT);
-            decide(squad, info, now);
-        }
-        if (info.plan != null && now - info.decidedAt < PLAN_ACTIVE_TICKS && br.reviveTargetOf(self.getUUID()) == null
-            && applyPlan(squad, info, now)) return false; // 近距反打：交給戰鬥
-        // 報點的兇手情報分享給自己（15 秒內）
+        // 報點的兇手情報（倒地那一刻的位置）分享給自己，15 秒內有效；之後只靠自己人看到、聽到的更新
         AiSenses.Contact killer = info.attacker == null ? null : brain.senses.contacts.get(info.attacker);
         if (info.attacker != null && now - info.tick < 300 && killer == null && br.isAliveParticipant(info.attacker)) {
             brain.senses.report(info.attacker, info.attackerPos, info.tick);
         }
         if (killer != null && killer.visible) info.attackerPos = killer.pos;
+        boolean reading = br.reviveTargetOf(self.getUUID()) != null;
+        if (info.plan == null) { // 收到通報後，過了強度的反應時間才決定怎麼應對
+            if (!reading && !AiReactionHelper.check(self, AiReactionHelper.Channel.SQUAD_CALLOUT, true, now)) return false;
+            AiReactionHelper.release(self, AiReactionHelper.Channel.SQUAD_CALLOUT);
+            decide(squad, info, now);
+        }
+        if (!reading && !dying(info) && now - info.decidedAt < PLAN_ACTIVE_TICKS && info.plan == DownedAlertInfo.Plan.NEAR
+            && counterAttack(info, now)) return false; // 近距反打：交給戰鬥
         for (AiHearing.Heard h : brain.hearing.recent()) {
             if (h.kind() == AISoundEventBus.Kind.EXPLOSION && h.pos().distanceToSqr(info.pos) < 10 * 10) {
                 info.lastDanger = Math.max(info.lastDanger, h.tick());
@@ -559,8 +553,9 @@ public final class AiRescue {
                 show("[救援判定: 等待倒地爬入掩體]");
                 gaveUp(info, AiMatchStatsTracker.GiveUp.NO_SMOKE);
             }
-            // 沒生效前絕不走進去：看得到敵人交給戰鬥，否則在原地架槍等
-            return smokePending && target == null && holdPost(info);
+            // 沒生效前絕不走進去：看得到敵人交給戰鬥
+            // 自己這裡不暴露就留在附近架槍，不跑去搜刮
+            return target == null && (smokePending || !exposed(threats, self.position())) && holdPost(info);
         }
         boolean quiet = now - info.lastDanger >= QUIET;
         if ((quiet || dying(info)) && !brain.support.reviveDelayed()) { // 敵人視線已由安全閘門（敵情表）把關
@@ -590,8 +585,9 @@ public final class AiRescue {
                 }
                 if (plan.prone()) {
                     brain.wantProne = true;
+                    proneFor = info.victim;
+                    if (now - proneWaitSince > 200) proneWaitSince = now;
                     if (!ProneManager.isProne(self.getUUID()) && now - proneWaitSince < 40) { // 等趴下完成（冷卻或頭頂太矮時最多等 2 秒）
-                        if (proneWaitSince < 0 || now - proneWaitSince > 200) proneWaitSince = now;
                         show("[救援判定: 一格高掩體-趴下]");
                         brain.holdStill();
                         return true;
@@ -616,23 +612,14 @@ public final class AiRescue {
     }
 
     private long proneWaitSince = -1000;
+    /** 趴在一格高掩體後面扶的人（讀條期間要一直趴著）。 */
+    @Nullable private java.util.UUID proneFor;
 
-    /**
-     * Z-04 分流：遠距（&gt;45 格，或持狙擊槍／精準射手步槍且 &gt;25 格）→ FAR；
-     * 近距（≤25 格，或持霰彈槍／衝鋒槍且 ≤45 格）→ NEAR；其餘 → MID。兇手不明（消音冷槍）一律當 MID。
-     */
-    static DownedAlertInfo.Plan classify(DownedAlertInfo info) {
-        if (info.attacker == null) return DownedAlertInfo.Plan.MID;
-        boolean marksman = info.weapon.equals("sniper") || info.weapon.equals("dmr");
-        boolean close = info.weapon.equals("smg") || info.weapon.equals("shotgun");
-        if (info.range > FAR_RANGE || (marksman && info.range > NEAR_RANGE)) return DownedAlertInfo.Plan.FAR;
-        if (info.range <= NEAR_RANGE || close) return DownedAlertInfo.Plan.NEAR;
-        return DownedAlertInfo.Plan.MID;
-    }
+    boolean proneReading(java.util.UUID victim) { return victim.equals(proneFor) && ProneManager.isProne(self.getUUID()); }
 
-    /** 這位隊友啟動下一步決策：分流、指派火力壓制，並把兇手位置轉成小隊危險區域後結束即時追蹤。 */
+    /** 第一個反應過來的隊友決定應對方式：分流、指派火力壓制，並把報點位置標成小隊危險區域。 */
     private void decide(TeamBlackboard squad, DownedAlertInfo info, long now) {
-        DownedAlertInfo.Plan plan = classify(info);
+        DownedAlertInfo.Plan plan = DownedAlertInfo.classify(info.attacker != null, info.range, info.weapon);
         info.plan = plan;
         info.decidedAt = now;
         if (plan == DownedAlertInfo.Plan.MID) {
@@ -652,37 +639,36 @@ public final class AiRescue {
         });
     }
 
-    /**
-     * 決策後的行動。回傳 true＝近距反打中，這 tick 的救援流程讓出給戰鬥
-     * （敵人已經由即時鎖定寫進敵情表，戰鬥會直接盯著他）。
-     */
-    private boolean applyPlan(TeamBlackboard squad, DownedAlertInfo info, long now) {
-        switch (info.plan) {
-            case FAR -> {
-                if (now - info.decidedAt < AiAntiSniper.ACTIVE_TICKS) brain.antiSniper.engage(info.attackerPos, now, false);
-                return false;
-            }
-            case MID -> {
-                if (info.suppressor == null && !self.getUUID().equals(squad.rescuer)
-                    && now - info.decidedAt < AiAntiSniper.ACTIVE_TICKS) brain.antiSniper.engage(info.attackerPos, now, false);
-                return false;
-            }
-            case NEAR -> {
-                boolean enemyAlive = info.attacker == null || (BattleRoyaleMode.get().isAliveParticipant(info.attacker)
-                    && !BattleRoyaleMode.get().isDowned(info.attacker));
-                if (!enemyAlive) return false;
-                double d = self.position().distanceTo(info.attackerPos);
-                if (now >= nextPush && d >= 6 && d <= 28 && !brain.combat.throwing()
-                    && brain.combat.throwPush(info.attackerPos.add(0, 0.2, 0))) { // 閃光彈／手榴彈逼退
-                    nextPush = now + 100;
-                    show("[倒地通報: 近距突擊-投擲物逼退]");
-                    return true;
-                }
-                show("[倒地通報: 近距突擊-架槍反打]");
-                return true;
-            }
+    /** 近距反打：兇手還在附近就先處理他（丟閃光彈或手榴彈逼退，或交給戰鬥）。回傳 false = 他已經不是威脅。 */
+    private boolean counterAttack(DownedAlertInfo info, long now) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (info.attacker == null || !br.isAliveParticipant(info.attacker) || br.isDowned(info.attacker)) return false;
+        double d = self.position().distanceTo(info.attackerPos);
+        if (now >= nextPush && d >= 9 && d <= 28 && !brain.combat.throwing()
+            && (brain.combat.startThrow(AiItems.FLASH, info.attackerPos) || brain.combat.startThrow(AiItems.EXPLOSIVES, info.attackerPos))) {
+            nextPush = now + 100;
+            show("[倒地通報: 近距突擊-投擲物逼退]");
+            return true;
         }
-        return false;
+        show("[倒地通報: 近距突擊-架槍反打]");
+        return true;
+    }
+
+    /** 遠距狙擊：不在開闊地架槍，先躲進掩體。回傳 false = 附近沒有掩體。 */
+    private boolean hideFromSniper(DownedAlertInfo info) {
+        if (info.plan != DownedAlertInfo.Plan.FAR || brain.now - info.decidedAt >= PLAN_ACTIVE_TICKS) return false;
+        if (brain.support.moveToCover(info.attackerPos)) {
+            brain.forceRun();
+        } else if (brain.support.hasCover() || brain.support.coverPending()) {
+            brain.holdStill();
+            brain.lookAt(info.attackerPos.add(0, 1.4, 0));
+        } else {
+            brain.antiSniper.engage(info.attackerPos, brain.now, false); // 空曠處：蛇行閃避，煙留給救援
+            return false;
+        }
+        show("[倒地通報: 遠距威脅-找掩體]");
+        brain.state = "[倒地通報: 找掩體防狙擊]";
+        return true;
     }
 
     /** 救援站位：站在掩體後方的哪一點、要不要趴下（掩體只有 1 格高）。 */
@@ -730,6 +716,7 @@ public final class AiRescue {
             if (mates.indexOf(self) >= AiConfig.reviveOverwatch()) return false;
         }
         if (self.position().distanceToSqr(info.pos) > 24 * 24) return false; // 太遠的人做自己的事
+        if (hideFromSniper(info)) return true;
         return holdPost(info);
     }
 
@@ -752,7 +739,7 @@ public final class AiRescue {
         }
         brain.holdStill();
         brain.wantCrouch = true;
-        PgGunOps.aim(self, true);
+        TaczBot.aim(self, true);
         brain.lookAt(look);
         return true;
     }

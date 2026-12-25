@@ -37,37 +37,19 @@ public final class KillEvents {
 
     public static final int STREAK_ANNOUNCE = 10;
 
-    private record TimedStreak(long lastMs, int streak) {}
-
     private static final Map<UUID, Integer> MINIDM_STREAK = new HashMap<>();
-    private static final Map<UUID, TimedStreak> TIMED_BANNER_STREAK = new HashMap<>();
     private static final Map<UUID, Map<UUID, Long>> MINIDM_DAMAGERS = new HashMap<>();
     @Nullable private static DamageSource lastSource;
 
     private KillEvents() {}
 
-    /** ArenaManager 在轉交死亡事件前記下傷害來源（判斷爆頭與致死來源）。 */
+    /** ArenaManager 在轉交死亡事件前記下傷害來源（判斷爆頭）。 */
     public static void setSource(@Nullable DamageSource source) { lastSource = source; }
 
-    /** 取得並推進非大逃殺模式「8 秒制」連殺數。 */
-    public static int advanceTimedStreak(@Nullable ServerPlayer killer) {
-        if (killer == null) return 1;
-        long now = System.currentTimeMillis();
-        TimedStreak prev = TIMED_BANNER_STREAK.get(killer.getUUID());
-        int next = KillBannerLogic.nextTimedStreak(prev == null ? 0L : prev.lastMs(), now, prev == null ? 0 : prev.streak());
-        TIMED_BANNER_STREAK.put(killer.getUUID(), new TimedStreak(now, next));
-        return next;
-    }
-
-    public static void resetTimedStreak(@Nullable UUID id) {
-        if (id != null) TIMED_BANNER_STREAK.remove(id);
-    }
-
-    /** 擊殺紀錄的旗標（含爆頭／近戰／投擲物／特殊道具）。 */
+    /** 擊殺紀錄的旗標（爆頭；大逃殺的擊殺資訊用）。 */
     public static int flagsFor(@Nullable ServerPlayer killer, ServerPlayer victim, @Nullable DamageSource source) {
         if (killer == null) return 0;
-        var res = KillSourceResolver.resolve(killer, source, null);
-        return KillNoticePacket.flags(headshot(victim, source)) | res.extraFlags();
+        return KillNoticePacket.flags(headshot(victim, source));
     }
 
     private static boolean headshot(ServerPlayer victim, @Nullable DamageSource source) {
@@ -76,35 +58,39 @@ public final class KillEvents {
 
     public static void arenaKill(ArenaMode m, @Nullable ServerPlayer killer, @Nullable ArenaMode.ArenaPlayer k,
                                  ServerPlayer victim, ArenaMode.ArenaPlayer v, int lostStreak) {
-        resetTimedStreak(victim.getUUID());
-        DamageSource src = lastSource;
-        boolean hs = killer != null && headshot(victim, src);
-        var res = KillSourceResolver.resolve(killer, src, null);
+        boolean hs = killer != null && headshot(victim, lastSource);
+        ItemStack weapon = killer != null ? killer.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
         String kName = killer != null ? killer.getGameProfile().getName() : "";
-        int flags = KillNoticePacket.flags(hs) | res.extraFlags();
-        int bannerStreak = killer != null && k != null ? advanceTimedStreak(killer) : 0;
+        int flags = KillNoticePacket.flags(hs);
         int kColor = k != null ? m.colorOf(k) : 0xFFFFFF;
         for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
             if (!m.isParticipant(p.getUUID())) continue;
-            PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, kName, kColor, v.name, m.colorOf(v),
-                res.weaponIcon(), res.label(), flags, bannerStreak));
+            PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, kName, kColor, v.name, m.colorOf(v), weapon, flags, k != null ? k.streak : 0));
         }
         if (lostStreak >= STREAK_ANNOUNCE) announceEnded(victim.server, v.name, lostStreak, kName);
         lastSource = null;
     }
 
+    /** 死屍偽裝：假的擊殺紀錄。假擊殺者自己也看得到，但不給擊殺圖示與音效。 */
+    public static void arenaFakeKill(ArenaMode m, @Nullable ServerPlayer killer, ServerPlayer victim, int flags) {
+        ArenaMode.ArenaPlayer k = killer == null ? null : m.player(killer.getUUID()), v = m.player(victim.getUUID());
+        if (v == null) return;
+        ItemStack weapon = killer != null ? killer.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
+        for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
+            if (!m.isParticipant(p.getUUID())) continue;
+            PGNetwork.sendTo(p, new KillNoticePacket(true, false, k == null ? "" : k.name, k == null ? 0xFFFFFF : m.colorOf(k), v.name, m.colorOf(v), weapon, flags, 0));
+        }
+    }
+
     /** 掉線分身被殺（計畫書 7 D）：沒有被擊殺者的玩家物件，用名字與隊伍顏色。 */
     public static void arenaKillOffline(ArenaMode m, net.minecraft.server.MinecraftServer server, @Nullable ServerPlayer killer,
                                         @Nullable ArenaMode.ArenaPlayer k, ArenaMode.ArenaPlayer v, int lostStreak) {
-        resetTimedStreak(v.id);
-        var res = KillSourceResolver.resolve(killer, null, null);
+        ItemStack weapon = killer != null ? killer.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
         String kName = killer != null ? killer.getGameProfile().getName() : "";
-        int bannerStreak = killer != null && k != null ? advanceTimedStreak(killer) : 0;
         int kColor = k != null ? m.colorOf(k) : 0xFFFFFF;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!m.isParticipant(p.getUUID())) continue;
-            PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, kName, kColor, v.name, m.colorOf(v),
-                res.weaponIcon(), res.label(), res.extraFlags(), bannerStreak));
+            PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, kName, kColor, v.name, m.colorOf(v), weapon, 0, k != null ? k.streak : 0));
         }
         if (lostStreak >= STREAK_ANNOUNCE) announceEnded(server, v.name, lostStreak, kName);
     }
@@ -112,19 +98,16 @@ public final class KillEvents {
     /** 大逃殺擊倒：給擊倒者「擊倒」旗幟與專屬破甲擊倒音效。 */
     public static void brKnock(@Nullable ServerPlayer attacker, ServerPlayer victim, @Nullable DamageSource source) {
         if (attacker == null || attacker == victim) return;
-        var res = KillSourceResolver.resolve(attacker, source, null);
-        int flags = KillNoticePacket.KNOCK | KillNoticePacket.flags(headshot(victim, source)) | res.extraFlags();
+        int flags = KillNoticePacket.KNOCK | KillNoticePacket.flags(headshot(victim, source));
         PGNetwork.sendTo(attacker, new KillNoticePacket(false, true, attacker.getGameProfile().getName(), 0xFFFFFF,
-            victim.getGameProfile().getName(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, 0));
+            victim.getGameProfile().getName(), 0xFFFFFF, attacker.getMainHandItem().copyWithCount(1), flags, 0));
     }
 
-    /** 大逃殺淘汰：只給擊殺者一命制連殺旗幟與音效。 */
+    /** 大逃殺淘汰：只給擊殺者圖示與音效。 */
     public static void brKill(@Nullable ServerPlayer killer, ServerPlayer victim, @Nullable DamageSource source, int streak) {
         if (killer == null) return;
-        var res = KillSourceResolver.resolve(killer, source, null);
-        int flags = KillNoticePacket.flags(headshot(victim, source)) | res.extraFlags();
         PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-            victim.getGameProfile().getName(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, Math.max(1, streak)));
+            victim.getGameProfile().getName(), 0xFFFFFF, killer.getMainHandItem().copyWithCount(1), KillNoticePacket.flags(headshot(victim, source)), streak));
     }
 
     /** 所有模式通用：助攻旗幟與音效（計畫書 10）。 */
@@ -134,7 +117,7 @@ public final class KillEvents {
     }
 
     private static void announceEnded(net.minecraft.server.MinecraftServer server, String name, int streak, String by) {
-        name = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(name); // 計畫書 N：AI 名字後附強度標籤
+        name = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(name); // AI 名字後附強度標籤
         by = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(by);
         Component msg = Component.literal(name + " 的 " + streak + " 連殺被" + (by.isEmpty() ? "" : " " + by + " ") + "終結了！")
             .withStyle(ChatFormatting.GOLD);
@@ -169,14 +152,13 @@ public final class KillEvents {
         int streak = 0;
         if (killer != null) {
             streak = MINIDM_STREAK.merge(killer.getUUID(), 1, Integer::sum);
-            int bannerStreak = advanceTimedStreak(killer);
             boolean hs = headshot(victim, event.getSource());
-            var res = KillSourceResolver.resolve(killer, event.getSource(), null);
-            int flags = KillNoticePacket.flags(hs) | res.extraFlags();
+            ItemStack weapon = killer.getMainHandItem().copyWithCount(1);
+            int flags = KillNoticePacket.flags(hs);
             for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
                 if (!inMiniDm(p)) continue;
                 PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, killer.getGameProfile().getName(), 0xFFFFFF,
-                    victim.getGameProfile().getName(), 0xFFFFFF, res.weaponIcon(), res.label(), flags, bannerStreak));
+                    victim.getGameProfile().getName(), 0xFFFFFF, weapon, flags, streak));
             }
             if (dmgs != null) {
                 long now = victim.level().getGameTime();
@@ -199,30 +181,17 @@ public final class KillEvents {
         if (event.isCanceled() || event.getEntity().level().isClientSide) return;
         if (!(event.getSource().getEntity() instanceof ServerPlayer killer) || killer == event.getEntity()) return;
         net.minecraft.world.entity.LivingEntity victim = event.getEntity();
-        if (victim instanceof com.provinggrounds.special.entity.BoomMelonEntity) return; // 阿拉花瓜的小村民：不計擊殺、不播音效與旗幟
         if (victim instanceof com.provinggrounds.special.entity.DecoyEntity d && d.isBody()) return; // 掉線分身：各模式自己發擊殺提示（計畫書 7 D）
+        if (victim instanceof com.provinggrounds.special.entity.BoomMelonEntity) return; // 阿拉花瓜的小村民不算擊殺
+        if (victim.getTags().contains(com.provinggrounds.special.ReconSpecials.DRONE_TAG)) return; // 無人機不算擊殺
         if (victim instanceof ServerPlayer vp) {
             if (inMiniDm(vp) || com.provinggrounds.modes.BattleRoyaleMode.get().isParticipant(vp.getUUID())
                 || com.provinggrounds.modes.arena.ArenaManager.isParticipant(vp.getUUID())) return;
         }
-        int bannerStreak = advanceTimedStreak(killer);
-        var res = KillSourceResolver.resolve(killer, event.getSource(), null);
         PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-            victim.getName().getString(), 0xFFFFFF, res.weaponIcon(), res.label(), res.extraFlags(), bannerStreak));
+            victim.getName().getString(), 0xFFFFFF, killer.getMainHandItem().copyWithCount(1), 0, 0));
     }
 
     /** 離開迷你死鬥（換場地、離線）就歸零。 */
-    public static void resetMiniDm(UUID id) {
-        MINIDM_STREAK.remove(id);
-        MINIDM_DAMAGERS.remove(id);
-        TIMED_BANNER_STREAK.remove(id);
-    }
-
-    @SubscribeEvent
-    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
-        UUID id = event.getEntity().getUUID();
-        resetMiniDm(id);
-        EvoShieldSystem.resetPlayer(id);
-        com.provinggrounds.item.ArmorBatteryItem.clearPlayerState(id);
-    }
+    public static void resetMiniDm(UUID id) { MINIDM_STREAK.remove(id); MINIDM_DAMAGERS.remove(id); }
 }

@@ -55,8 +55,8 @@ public class GameManager {
             ProvingGroundsMod.LOGGER.warn("startGame called but state is {}; ignoring.", state);
             return false;
         }
-        if (server != null) WallClimb.endAllPeeks(server); // 計畫書 AO：窺探不跨局
-        DiveLock.clearAll(); // 計畫書 AP：落地冷卻與衝刺鎖不跨局
+        if (server != null) WallClimb.endAllPeeks(server); // 窺探不跨局
+        DiveLock.clearAll(); // 落地冷卻與衝刺鎖不跨局
         this.mode = selectedMode;
         this.state = GameState.IN_GAME;
         activePlayers.clear();

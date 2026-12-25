@@ -12,10 +12,9 @@ import java.util.UUID;
 /**
  * 檔案: AiVisibilityHelper.java
  * 目的: 計畫書 AB-02 唯一的多點 Hitbox 可見度查詢。目標身體任何一個部位露出來，AI 就立刻鎖定那個部位：
- *   依序採樣 9 個點——頭部中心、胸口、腰腹、左／右肩臂、左／右膝腿、左／右腳踝（頭優先；頭看得到就一律回頭，
- *   由 AiCombat.tierAim 依強度的爆頭機率決定實際瞄頭或軀幹）。
+ *   依序採樣 9 個點：偏好部位（依強度機率抽頭或胸口）、另一個、腳踝、腰腹、左右肩臂、左右膝腿、左右腳踝。
  *   位置與大小讀目標當前的碰撞箱（AABB，巨大化 30 倍、縮小 1/30 倍與趴下都已經反映在裡面），頭部中心沿用 AiSenses.headCenter（含大頭動態頭框）。
- *   射線經 AiSenses.canSee：可打破的玻璃（BlockLedger.isMeleeBreakable）看得穿，實心方塊與煙幕擋住。
+ *   射線經 AiSenses.canSee：玻璃看得穿，實心方塊與煙幕擋住。
  *   省射線：頭、胸口、腳踝三個基本點都看不到時，才檢查其餘 6 個點，而且這種「全部被擋」的結果快取 5 tick。
  *   只用於大逃殺 AI（專案裡 AI 敵人只存在於大逃殺；其他模式沒有 AI）。
  */
@@ -44,11 +43,11 @@ final class AiVisibilityHelper {
     private final Map<UUID, Pref> prefs = new HashMap<>();
 
     private boolean preferHead(ServerPlayer t, long now) {
+        if (self.hasEffect(com.provinggrounds.special.SpecialRegistry.AIMBOT.get())) return true; // 自動鎖頭：不看強度
         Pref p = prefs.get(t.getUUID());
         if (p == null || now - p.last > PREF_KEEP) {
             AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
-            boolean head = tier == AiDifficultyResolver.Tier.NIGHTMARE
-                || AiDifficultyResolver.roll(tier, self.getRandom()) == AiDifficultyResolver.Part.HEAD;
+            boolean head = AiDifficultyResolver.roll(tier, self.getRandom()) == AiDifficultyResolver.Part.HEAD;
             p = new Pref(head, now);
         } else {
             p = new Pref(p.head, now);

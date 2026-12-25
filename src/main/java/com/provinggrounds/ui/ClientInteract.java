@@ -6,6 +6,7 @@ import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.TombstoneBlock;
 import com.provinggrounds.client.ClientBRState;
+import com.provinggrounds.compat.ClientGunAim;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGClientConfig;
 import com.provinggrounds.events.InteractEvents;
@@ -46,7 +47,7 @@ import javax.annotation.Nullable;
  *   - 互動鍵（預設 F，可在按鍵設定改）：按一下就和準星指著的門、箱子、墓碑、祭壇…互動，或開始扶倒地隊友。
  *   - 拿槍時右鍵不和方塊、實體互動（只開鏡）；空手時右鍵照原版。
  *   - 準星下方小字提示「F 開啟」「F 扶起」…；開鏡時不顯示。
- *   - 點狀準心：空手、拿槍都由這裡畫（原生槍械 準星設成 EMPTY，見 ClientGunAim；開鏡時不畫）。
+ *   - 點狀準心：空手、拿槍都由這裡畫（TACZ 準星設成 EMPTY，見 ClientGunAim；開鏡時不畫）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientInteract {
@@ -92,13 +93,14 @@ public final class ClientInteract {
         giveUpTicks = 0;
         while (INTERACT.consumeClick()) {
             if (p != null && mc.screen == null && mc.gameMode != null
-                && !com.provinggrounds.special.ActionLock.brainwashed(p)) interact(mc, p); // 洗腦中不能互動（計畫書 6 E1）
+                && !com.provinggrounds.special.ActionLock.brainwashed(p)
+                && !com.provinggrounds.special.ActionLock.piloting(p)) interact(mc, p); // 洗腦中不能互動（計畫書 6 E1）
         }
     }
 
     private static void interact(Minecraft mc, LocalPlayer p) {
         if (p.isSpectator()) return;
-        HitResult hit = mc.hitResult;
+        HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         PGNetwork.sendToServer(InteractKeyPacket.mark());
         InteractionResult res = InteractionResult.PASS;
         int entityId = -1;
@@ -158,7 +160,7 @@ public final class ClientInteract {
 
     @Nullable
     private static String currentHint(Minecraft mc, LocalPlayer p) {
-        HitResult hit = mc.hitResult;
+        HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         if (hit instanceof EntityHitResult eh) return downedAlly(p, eh.getEntity()) ? "F 扶起" : null;
         if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK) return label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos());
         return null;
@@ -170,7 +172,7 @@ public final class ClientInteract {
         if (p == null || mc.options.hideGui || mc.screen != null || p.isSpectator() || mc.level == null) return;
         boolean gun = GunCompat.holdsGun(p);
         if (!gun && !PGClientConfig.CLIENT.interactHint.get()) return;
-        if (gun && PgClientGunOps.aiming()) return; // 開鏡時不顯示（按 F 仍然有效）
+        if (gun && ClientGunAim.aiming()) return; // 開鏡時不顯示（按 F 仍然有效）
         String hint = currentHint(mc, p);
         if (hint == null) return;
         String key = INTERACT.getTranslatedKeyMessage().getString();
@@ -187,19 +189,24 @@ public final class ClientInteract {
         HudLayout.pop(g);
     }
 
-    // ── 點狀準心（空手時；拿槍時 原生槍械 會自己畫並取消原版準星）──────────────────
+    // ── 點狀準心（空手時；拿槍時 TACZ 會自己畫並取消原版準星）──────────────────
 
     /**
-     * 點狀準心：未持原生槍時取消原版準星改畫點；持原生槍時交由 ClientGunHudAndAds 動態準心繪製。
+     * 點狀準心：空手時取消原版準星改畫點；拿槍時 TACZ 已經取消原版準星（它只畫命中標記，準星種類被設成 EMPTY），
+     * 這裡一樣畫同一個點（開鏡時不畫）。receiveCanceled：TACZ 先取消了也要收到事件。
      */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.LOW, receiveCanceled = true)
     public static void onCrosshair(RenderGuiOverlayEvent.Pre event) {
         if (event.getOverlay() != VanillaGuiOverlay.CROSSHAIR.type()) return;
         Minecraft mc = Minecraft.getInstance();
         if (!PGClientConfig.CLIENT.crosshairDot.get() || mc.player == null) return;
-        if (GunCompat.holdsGun(mc.player)) return;
-        if (event.isCanceled()) return;
-        event.setCanceled(true);
+        boolean gun = GunCompat.holdsGun(mc.player);
+        if (gun) {
+            if (!ClientGunAim.taczCrosshairEmpty() || ClientGunAim.aiming()) return; // 玩家在 TACZ 選了別的準星：交給 TACZ
+        } else {
+            if (event.isCanceled()) return; // 其他模組已經接手
+            event.setCanceled(true);
+        }
         if (!mc.options.getCameraType().isFirstPerson() || mc.player.isSpectator() || mc.options.renderDebug) return;
         drawDot(event.getGuiGraphics(), event.getWindow());
     }

@@ -140,11 +140,6 @@ public final class ArenaManager {
         return current != null && e instanceof ServerPlayer p && current.blocksFire(p.getUUID());
     }
 
-    /** 計畫書 AP-08：重生區單向無敵中（伺服器端）。 */
-    public static boolean spawnShielded(net.minecraft.world.entity.Entity e) {
-        return current != null && e instanceof ServerPlayer p && current.hasSpawnShield(p.getUUID());
-    }
-
     /** 開槍：結束重生保護。 */
     public static void onShoot(net.minecraft.world.entity.LivingEntity e) {
         if (current != null && e instanceof ServerPlayer p) current.endProtection(p.getUUID());
@@ -159,8 +154,7 @@ public final class ArenaManager {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onAttack(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
         if (current == null || !(event.getEntity() instanceof ServerPlayer victim)) return;
-        if ((current.loadoutOpen() || current.isProtected(victim.getUUID())) && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)
-            && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
+        if ((current.loadoutOpen() || current.isProtected(victim.getUUID())) && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)) {
             event.setCanceled(true);
             return;
         }
@@ -177,13 +171,14 @@ public final class ArenaManager {
     }
 
     static void clear(ArenaMode m) {
-        com.provinggrounds.core.IncendiaryAttributionTracker.clear(); // 計畫書 S：對局結束清空燃燒歸因
+        com.provinggrounds.core.IncendiaryAttributionTracker.clear();
         if (current == m) current = null;
     }
 
     // ── 事件 ─────────────────────────────────────────────────────────────────
 
-    @SubscribeEvent(priority = EventPriority.LOW)
+    /** 要比護盾（ArmorEvents，LOW）晚跑：這裡只記真正扣到血的部分，打在護盾上的由 EvoShieldSystem 登記。 */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
         if (current == null || event.isCanceled() || event.getAmount() <= 0) return;
         if (event.getEntity() instanceof ServerPlayer victim && event.getSource().getEntity() instanceof ServerPlayer attacker) {

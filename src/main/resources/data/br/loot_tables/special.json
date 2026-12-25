@@ -316,23 +316,93 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:view_swap",
-          "weight": 3
+          "name": "provinggrounds:dash",
+          "weight": 10
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:drone",
-          "weight": 4
+          "name": "provinggrounds:grapple_hook",
+          "weight": 7
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:fake_flare",
-          "weight": 4
+          "name": "provinggrounds:updraft",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:spring_pad",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:phase_tunnel",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:bomb_pack",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:dragon_bomb",
+          "weight": 8
         },
         {
           "type": "minecraft:item",
           "name": "provinggrounds:chicken_strike",
           "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:black_hole",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:freeze_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fire_wall",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:static_coil",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:sonic_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:slow_ball",
+          "weight": 9
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:stink_bomb",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:acid_rain",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:snow_storm",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:quick_cement",
+          "weight": 8
         },
         {
           "type": "minecraft:item",
@@ -351,6 +421,16 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:drone",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fake_flare",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:fake_corpse",
           "weight": 6
         },
@@ -361,43 +441,8 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:fire_wall",
-          "weight": 7
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:phase_tunnel",
-          "weight": 6
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:static_coil",
-          "weight": 7
-        },
-        {
-          "type": "minecraft:item",
           "name": "provinggrounds:reflect_shield",
           "weight": 5
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:updraft",
-          "weight": 8
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:quick_cement",
-          "weight": 8
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:spring_pad",
-          "weight": 8
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:freeze_bomb",
-          "weight": 8
         },
         {
           "type": "minecraft:item",
@@ -406,7 +451,7 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:black_hole",
+          "name": "provinggrounds:aimbot",
           "weight": 3
         },
         {
@@ -423,11 +468,6 @@
           "type": "minecraft:item",
           "name": "provinggrounds:go_to_sleep",
           "weight": 7
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:sonic_bomb",
-          "weight": 8
         },
         {
           "type": "minecraft:item",
@@ -456,8 +496,18 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:stink_bomb",
-          "weight": 8
+          "name": "provinggrounds:server_lag",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:shoelace",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:view_swap",
+          "weight": 3
         },
         {
           "type": "minecraft:item",
@@ -467,56 +517,6 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:shrink_form",
-          "weight": 4
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:snow_storm",
-          "weight": 6
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:dragon_bomb",
-          "weight": 8
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:dash",
-          "weight": 10
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:bomb_pack",
-          "weight": 8
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:slow_ball",
-          "weight": 9
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:grapple_hook",
-          "weight": 7
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:aimbot",
-          "weight": 3
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:shoelace",
-          "weight": 7
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:acid_rain",
-          "weight": 6
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:server_lag",
           "weight": 4
         }
       ]

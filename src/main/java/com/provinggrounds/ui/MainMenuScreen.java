@@ -109,7 +109,7 @@ public class MainMenuScreen extends Screen {
     private void initHome() {
         int w = Math.min(220, panelW - 28), x = left + (panelW - w) / 2;
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 6, w, 22, Component.literal("開始遊戲"), true, false,
-            () -> switchTo(isAdminNow() ? View.MODES : View.LOBBY))); // AB-01：非管理員跳過模式選擇頁，直接看伺服器目前模式的大廳頁
+            () -> switchTo(View.MODES)));
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 38, w, 22, Component.literal("場地選擇"), false, false,
             () -> switchTo(View.VENUES)));
         addRenderableWidget(new PGButton(x, top + CONTENT_Y + 70, w, 18, Component.literal("HUD 介面設定"), false, false,
@@ -256,9 +256,6 @@ public class MainMenuScreen extends Screen {
         String[] bdNames = { "關", "全部", "只有槍械", "只有投擲物" };
         int bd = Math.max(0, Math.min(3, blockDamage));
         y = choice(sx, y, sw, "炸毀方塊", comp ? "全部（鎖定）" : bdNames[bd], List.of(bdNames), bd, canEdit && !comp, i -> send(LobbyManager.Action.SET_BLOCK_DAMAGE, i));
-        String[] times = com.provinggrounds.modes.br.MatchTime.NAMES;
-        int time = Math.max(0, Math.min(times.length - 1, lobby == null ? 0 : lobby.matchTime()));
-        y = choice(sx, y, sw, "對局時段", times[time], List.of(times), time, canEdit, i -> send(LobbyManager.Action.SET_MATCH_TIME, i));
         y = aiRows(sx, y + 6, sw, lobby, canEdit, comp, rq);
         }
         y += 6;
@@ -349,13 +346,7 @@ public class MainMenuScreen extends Screen {
             addRenderableWidget(force);
         }
         addRenderableWidget(new PGButton(bx + 3 * (bw + 8), by, bw, BTN_H, Tr.c("common.back"), false, false,
-            () -> switchTo(isAdminNow() ? View.MODES : View.HOME)));
-    }
-
-    /** AB-01：伺服器同步來的管理員標記（hasPermissions(2)）；還沒同步到時當管理員，維持原本的模式選擇流程。 */
-    private static boolean isAdminNow() {
-        MenuDataPacket menu = ClientMenuData.get();
-        return menu == null || menu.isOp();
+            () -> switchTo(View.MODES)));
     }
 
     // ── AI 敵人（大逃殺）─────────────────────────────────────────────────────
@@ -403,12 +394,12 @@ public class MainMenuScreen extends Screen {
                 y += PITCH;
             }
         }
-        y = choice(sx, y, sw, "AI 槍法強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
+        y = choice(sx, y, sw, "AI 強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
             i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
             UUID id = selected;
             int own = lobby.ais().stream().filter(a -> a.id().equals(id)).findFirst().map(LobbyStatePacket.AiEntry::tier).orElse(-1);
-            y = choice(sx, y, sw, "選取 AI 強度", own < 0 ? "跟隨全域" : TIERS.get(own), TIERS_ONE, own + 1, canEdit,
+            y = choice(sx, y, sw, "選取的 AI", TIERS_ONE.get(own + 1), TIERS_ONE, own + 1, canEdit,
                 i -> send(LobbyManager.Action.SET_AI_TIER_ONE, i - 1, id));
             setting(sx, y, sw, comp ? "移除選取的 AI 隊" : "移除選取的 AI", true, () -> {
                 send(LobbyManager.Action.REMOVE_AI, 0, id);
@@ -549,9 +540,10 @@ public class MainMenuScreen extends Screen {
     }
 
     private static final List<String> OFF_ON = List.of("關", "開");
-    /** 計畫書 M：AI 槍法強度（順序＝AiDifficultyResolver.Tier）。 */
-    private static final List<String> TIERS = List.of("弱（30%頭）", "中（60%頭）", "強（90%頭）", "惡夢（100%頭）");
-    private static final List<String> TIERS_ONE = List.of("跟隨全域", "弱（30%頭）", "中（60%頭）", "強（90%頭）", "惡夢（100%頭）");
+    /** AI 強度（順序＝AiDifficultyResolver.Tier）。 */
+    private static final List<String> TIERS = java.util.Arrays.stream(com.provinggrounds.modes.br.ai.AiDifficultyResolver.Tier.values())
+        .map(t -> t.zh + "（" + t.headPct + "%頭）").toList();
+    private static final List<String> TIERS_ONE = java.util.stream.Stream.concat(java.util.stream.Stream.of("跟隨全場"), TIERS.stream()).toList();
     private static final List<String> TEAM_MODES = java.util.Arrays.stream(LobbyManager.TeamMode.values()).map(m -> m.displayName).toList();
 
     /** 一列下拉選單（使用者回饋：取代「點一下換下一個」）。value = 按鈕上顯示的字；點按鈕展開 options，選一個呼叫 pick。 */
@@ -640,8 +632,7 @@ public class MainMenuScreen extends Screen {
             int code = team == 0 ? AI_SOLO_ROW : team;
             aiList.add(new Row(code, (team != 0 && team == selectedAiTeam ? "▶ " : "") + Tr.t("lobby.team_header", title, members.size()), color, null));
             for (LobbyStatePacket.AiEntry a : members) {
-                String tag = com.provinggrounds.modes.br.ai.AiDifficultyResolver.Tier.byOrdinal(a.tier() < 0 ? lobby.aiTier() : a.tier()).suffix(); // 生效強度標籤
-                aiList.add(new Row(code, a.name() + tag, 0xFFFF5555,
+                aiList.add(new Row(code, a.name(), 0xFFFF5555,
                     new LobbyStatePacket.Entry(a.id(), a.name(), -3, true, false, false, false, 0, false)));
             }
         }
@@ -912,10 +903,7 @@ public class MainMenuScreen extends Screen {
 
         switch (view) {
             case HOME -> renderHomeFooter(g, menu);
-            case MODES -> {
-                g.drawString(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
-                renderMovementGuideCard(g, top + CONTENT_Y + 120, top + panelH - 29);
-            }
+            case MODES -> g.drawString(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
             case VENUES -> g.drawString(font, "場地選擇", left + 14, top + 29, TEXT_DIM, false);
             default -> renderLobby(g, mouseX, mouseY);
         }
@@ -925,7 +913,6 @@ public class MainMenuScreen extends Screen {
 
     private void renderHomeFooter(GuiGraphics g, @Nullable MenuDataPacket data) {
         int footY = top + panelH - 30;
-        renderMovementGuideCard(g, top + CONTENT_Y + 142, footY - 4);
         g.fill(left + 10, footY, left + panelW - 10, footY + 1, BORDER);
         String stats = data == null ? Tr.t("stats.loading")
             : Tr.t("stats.summary", String.format("%.2f", data.kd()), data.level(), data.xp(), data.nextLevelXp());
@@ -933,50 +920,6 @@ public class MainMenuScreen extends Screen {
         if (data != null) {
             String sub = Tr.t("stats.detail", data.kills(), data.deaths(), data.assists(), data.wins());
             g.drawString(font, sub, left + 14, footY + 18, TEXT_DIM, false);
-        }
-    }
-
-    /** [AX-05] 在大廳主頁與模式選單下方繪製精簡的「五大戰術身法操作說明」參考卡。 */
-    private void renderMovementGuideCard(GuiGraphics g, int boxTop, int boxBottom) {
-        int availH = boxBottom - boxTop;
-        if (availH < 52) return;
-        int x0 = left + 12, x1 = left + panelW - 12, cardW = x1 - x0;
-        boolean compactTwoCol = availH < 76;
-        int cardH = compactTwoCol ? 48 : 74;
-        int y0 = boxTop + Math.max(0, (availH - cardH) / 2);
-        int y1 = y0 + cardH;
-        g.fill(x0, y0, x1, y1, 0xCC111622);
-        g.fill(x0, y0, x1, y0 + 1, BORDER);
-        g.fill(x0, y1 - 1, x1, y1, BORDER);
-        g.drawString(font, "五大戰術身法操作說明（大廳全域解鎖可自由練習・免摔落傷害）", x0 + 6, y0 + 4, ACCENT, false);
-        String[] tips = {
-            "• 窺探：滯空面對牆緣按跳躍懸掛偵察 180°（最長 5.0 秒，非大逃殺 < 1.5 格可直接跳過）",
-            "• 攀爬：BR > 1.05 格／大廳 >= 1.5 格優先翻上最近前緣並依淨空適配姿態",
-            "• 蹬牆跳：窺探／攀爬中／貼牆滑行時重新按 W/A/S/D 全向（含貼牆滑行）彈射；按空白鍵垂直鬆手",
-            "• 飛撲：起跳或蹬牆跳滯空移動時按趴下鍵向前撲出（高重力，空中鎖牆吸附）",
-            "• 貼牆滑行：滯空下墜貼近 >= 3.5 格高牆自動等速緩降，皆可銜接蹬牆跳"
-        };
-        if (compactTwoCol) {
-            int colW = (cardW - 18) / 2;
-            String[] leftTips = {
-                "• 窺探：對牆按跳躍懸掛 180°（5 秒）",
-                "• 攀爬：BR >1.05／大廳 >=1.5 格",
-                "• 蹬牆跳：W/A/S/D 彈射；空白鍵垂直鬆手"
-            };
-            String[] rightTips = {
-                "• 飛撲：滯空移動按趴下鍵",
-                "• 貼牆滑行：>=3.5 格高牆自動緩降"
-            };
-            for (int i = 0; i < leftTips.length; i++) {
-                g.drawString(font, font.plainSubstrByWidth(leftTips[i], colW), x0 + 6, y0 + 16 + i * 10, TEXT_DIM, false);
-            }
-            for (int i = 0; i < rightTips.length; i++) {
-                g.drawString(font, font.plainSubstrByWidth(rightTips[i], colW), x0 + 12 + colW, y0 + 16 + i * 10, TEXT_DIM, false);
-            }
-        } else {
-            for (int i = 0; i < tips.length; i++) {
-                g.drawString(font, font.plainSubstrByWidth(tips[i], cardW - 12), x0 + 6, y0 + 18 + i * 10, TEXT_DIM, false);
-            }
         }
     }
 
@@ -1072,9 +1015,8 @@ public class MainMenuScreen extends Screen {
                 else if (hover && op) g.fill(x, ry, x + w, ry + ROW_H, 0x20FFFFFF);
                 if (!e.spectator()) g.drawString(font, e.ready() ? "✔" : "·", x + 12, ry + 2, e.ready() ? READY : TEXT_DIM, false);
                 String name = e.name() + (e.op() ? Tr.t("lobby.admin_tag") : "") + (e.joinPending() ? Tr.t("lobby.pending_tag") : "");
-                String tier = e.team() == -3 ? AiTierLabel.suffix(e.name()) : ""; // AI 列：名字後面接強度標籤（先截名字，標籤不被截掉）
-                int tierW = tier.isEmpty() ? 0 : font.width(tier);
-                g.drawString(font, font.plainSubstrByWidth(name, w - 26 - tierW) + tier, x + 22, ry + 2, row.color(), false);
+                String tier = e.team() == -3 ? AiTierLabel.suffix(e.name()) : ""; // AI 列：先截名字，標籤不被截掉
+                g.drawString(font, font.plainSubstrByWidth(name, w - 26 - font.width(tier)) + tier, x + 22, ry + 2, row.color(), false);
             }
         }
         if (list.size() > visible) {

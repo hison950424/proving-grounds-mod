@@ -10,30 +10,14 @@ import static org.junit.jupiter.api.Assertions.*;
 final class EvoShieldSystemTest {
 
     @Test
-    void tierCapacitiesMatchApexFourPartTable() {
-        assertEquals(50.0, EvoShieldSystem.Tier.T1.totalMax(), 1e-6);
-        assertEquals(10.0, EvoShieldSystem.Tier.T1.head, 1e-6);
-        assertEquals(20.0, EvoShieldSystem.Tier.T1.chest, 1e-6);
-        assertEquals(14.0, EvoShieldSystem.Tier.T1.legs, 1e-6);
-        assertEquals(6.0, EvoShieldSystem.Tier.T1.feet, 1e-6);
-
-        assertEquals(75.0, EvoShieldSystem.Tier.T2.totalMax(), 1e-6);
-        assertEquals(15.0, EvoShieldSystem.Tier.T2.head, 1e-6);
-        assertEquals(30.0, EvoShieldSystem.Tier.T2.chest, 1e-6);
-        assertEquals(21.0, EvoShieldSystem.Tier.T2.legs, 1e-6);
-        assertEquals(9.0, EvoShieldSystem.Tier.T2.feet, 1e-6);
-
-        assertEquals(100.0, EvoShieldSystem.Tier.T3.totalMax(), 1e-6);
-        assertEquals(20.0, EvoShieldSystem.Tier.T3.head, 1e-6);
-        assertEquals(40.0, EvoShieldSystem.Tier.T3.chest, 1e-6);
-        assertEquals(28.0, EvoShieldSystem.Tier.T3.legs, 1e-6);
-        assertEquals(12.0, EvoShieldSystem.Tier.T3.feet, 1e-6);
-
-        assertEquals(125.0, EvoShieldSystem.Tier.T4.totalMax(), 1e-6);
-        assertEquals(25.0, EvoShieldSystem.Tier.T4.head, 1e-6);
-        assertEquals(50.0, EvoShieldSystem.Tier.T4.chest, 1e-6);
-        assertEquals(35.0, EvoShieldSystem.Tier.T4.legs, 1e-6);
-        assertEquals(15.0, EvoShieldSystem.Tier.T4.feet, 1e-6);
+    void tierCapacitiesAreWholeBodyPoolOnChest() {
+        double[] expect = { 15.0, 30.0, 45.0, 60.0 };
+        EvoShieldSystem.Tier[] tiers = { EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, EvoShieldSystem.Tier.T3, EvoShieldSystem.Tier.T4 };
+        for (int i = 0; i < 4; i++) {
+            assertEquals(expect[i], tiers[i].totalMax(), 1e-6);
+            assertEquals(expect[i], tiers[i].chest, 1e-6);
+            assertEquals(0.0, tiers[i].head + tiers[i].legs + tiers[i].feet, 1e-6);
+        }
     }
 
     @Test
@@ -45,10 +29,10 @@ final class EvoShieldSystemTest {
         assertEquals(EvoShieldSystem.Tier.T3, EvoShieldSystem.targetTierForDamage(949.9));
         assertEquals(EvoShieldSystem.Tier.T4, EvoShieldSystem.targetTierForDamage(950.0));
 
-        // T1 胸甲 (20) 受傷剩 8（缺口 12）升 T2 (30) → 應變為 18（8 + 10差額，仍留 12 缺口）
-        assertEquals(18.0, EvoShieldSystem.evolvedShield(EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, 1, 8.0), 1e-6);
-        // 頭盔已歸 0 (0/10) 升 T2 (15) → 應獲得差額 5 (5/15)
-        assertEquals(5.0, EvoShieldSystem.evolvedShield(EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, 0, 0.0), 1e-6);
+        // T1 (15) 剩 5（缺口 10）升 T2 (30) → 應變為 20（仍留 10 缺口）
+        assertEquals(20.0, EvoShieldSystem.evolvedShield(EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, 1, 5.0), 1e-6);
+        // 已歸 0 (0/15) 升 T2 (30) → 獲得差額 15 (15/30)
+        assertEquals(15.0, EvoShieldSystem.evolvedShield(EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, 1, 0.0), 1e-6);
     }
 
     @Test
@@ -78,16 +62,18 @@ final class EvoShieldSystemTest {
 
     @Test
     void distributedDamageSplitsBySlotRatioAndDoesNotTransferBrokenShare() {
-        // 頭部已破 (0)，胸/腿/靴滿額 T1
-        double[] shields = { 0.0, 20.0, 14.0, 6.0 };
-
-        // 毒圈／爆炸 10 傷：分配 頭2.0 / 胸4.0 / 腿2.8 / 靴1.2
-        // 頭已 0 → 其 2.0 配額不轉嫁他部，直接進 HP；胸/腿/靴各扣各自配額
+        // 全身制：整池在胸甲 (T1 = 15)，毒圈／爆炸全額先扣這一池
+        double[] shields = { 0.0, 15.0, 0.0, 0.0 };
         var res = EvoShieldSystem.resolveDistributedHit(shields, 10.0);
-        assertEquals(8.0, res.absorbed(), 1e-6);
-        assertEquals(2.0, res.hpDamage(), 1e-6);
+        assertEquals(10.0, res.absorbed(), 1e-6);
+        assertEquals(0.0, res.hpDamage(), 1e-6);
         assertEquals(0, res.brokeMask());
-        assertArrayEquals(new double[] { 0.0, 16.0, 11.2, 4.8 }, shields, 1e-6);
+        assertArrayEquals(new double[] { 0.0, 5.0, 0.0, 0.0 }, shields, 1e-6);
+        // 再 8 傷：吸收 5 碎盾，溢出 3 進 HP
+        var res2 = EvoShieldSystem.resolveDistributedHit(shields, 8.0);
+        assertEquals(5.0, res2.absorbed(), 1e-6);
+        assertEquals(3.0, res2.hpDamage(), 1e-6);
+        assertEquals(2, res2.brokeMask());
     }
 
     @Test

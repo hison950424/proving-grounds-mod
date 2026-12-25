@@ -190,7 +190,7 @@ public final class MapRender {
             float alpha = 1f - Math.min(1f, f.age() / 60f) * 0.7f;
             arrow(g, font, sx, sz, f.yaw(), withAlpha(ENEMY, alpha), ENEMY_RING_IN, ENEMY_RING_OUT);
         }
-        drawDeaths0(g, font, v);
+        drawDeaths0(g, font, v, names);
         drawMarks0(g, font, v, names);
         // 標點（自己黃色、隊友藍色；敵我不分期間隱藏隊友標點）
         for (ClientPing.MapPing p : ClientPing.mapPings()) {
@@ -317,11 +317,12 @@ public final class MapRender {
     }
 
     /** 同隊隊友的死亡位置：骷髏＋「[陣亡] 玩家名稱」（V-06；固定螢幕像素大小）。 */
-    private static void drawDeaths0(GuiGraphics g, Font font, View v) {
+    private static void drawDeaths0(GuiGraphics g, Font font, View v, boolean names) {
         for (com.provinggrounds.network.MapDeathMarkSyncPacket.Mark m : ClientPing.deaths()) {
             int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
             if (sx < v.x() - 40 || sx > v.x() + v.w() + 40 || sz < v.y() - 20 || sz > v.y() + v.h() + 20) continue;
             outlinedText(g, font, "☠", sx - font.width("☠") / 2, sz - 4, 0xFFFFFFFF);
+            if (!names) continue; // 小地圖只畫圖示
             String text = Tr.t("map.death_label", m.name());
             g.drawString(font, text, sx - font.width(text) / 2, sz - 15, 0xFFFF6060, true);
         }

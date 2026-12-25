@@ -41,44 +41,34 @@ public class PGConfig {
         brAiBaitRange, brAiDisciplineRadius, brAiDisciplineRange;
     public final ForgeConfigSpec.IntValue brAiDisciplineStage;
     public final ForgeConfigSpec.IntValue brAiCorpseLootTicks;
-    public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius, brAiDropRadius;
+    public final ForgeConfigSpec.DoubleValue brAiViewCore, brAiViewTotal, brAiViewAlertCore, brAiSilencedRange, brAiWhizRadius;
+    // AI 跳傘與室內找出口
+    public final ForgeConfigSpec.DoubleValue brAiDropExclusive, brAiDropLateralMin, brAiDropLateralMax, brAiDropMaxDistance, brAiDropDive;
+    public final ForgeConfigSpec.IntValue brAiDropSpacing, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
     public final ForgeConfigSpec.BooleanValue brAiPlaybook;
     public final ForgeConfigSpec.DoubleValue brAiZoneSingle, brAiZoneWindow, brAiZoneHealth, brAiRetreatHealth, brAiPressHealth,
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
     public final ForgeConfigSpec.IntValue brAiZoneSeconds;
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
+    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
+    public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiHealTimeout, brAiCqcCooldown, brAiCqcMemory;
+    // 救援、小隊敵情與小隊戰術
+    public final ForgeConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
+        brAiForbiddenRadius, brAiForbiddenRelease, brAiSmokeRadiusRatio, brAiSmokeCenterRatio, brAiLightThrowRange, brAiCoverDownedHeight,
+        brAiIntelDecay, brAiIntelMinConfidence, brAiCoverConfidence, brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
+    public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds, brAiSmokeMinTicks, brAiSmokeExpandTicks,
+        brAiIntelMemory, brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
+    public final ForgeConfigSpec.DoubleValue brAiCoverCrouchHeight, brAiFanOffset, brAiCoverInset, brAiCoverArrive,
+        brAiHealSafeDistance, brAiHealBreach, brAiCqcRange, brAiCqcFlankAngle, brAiCqcSwitchMargin;
     public final ForgeConfigSpec.DoubleValue brAiEmergencyHit, brAiRetreatRatio, brAiPushRatio, brAiCrossfireAngle, brAiLongBurstRange;
     public final ForgeConfigSpec.DoubleValue brAiJiggleChance, brAiCloseArcRange, brAiReloadSwapRange, brAiLongGunRange, brAiShortGunRange;
-    public final ForgeConfigSpec.DoubleValue brAiReviveThreatRange, brAiReviveCoverRadius, brAiReviveCloseThreat, brAiReviveSmokeOffset,
-        brAiForbiddenRadius, brAiForbiddenRelease;
-    public final ForgeConfigSpec.IntValue brAiReviveOverwatch, brAiForbiddenSeconds;
-    public final ForgeConfigSpec.DoubleValue brAiCqcRange, brAiCqcFlankAngle, brAiSmokeRadiusRatio;
-    public final ForgeConfigSpec.IntValue brAiCqcCooldown, brAiSmokeMinTicks, brAiSmokeExpandTicks, brAiCqcMemory;
-    public final ForgeConfigSpec.DoubleValue brAiCqcSwitchMargin;
-    public final ForgeConfigSpec.DoubleValue brAiSmokeCenterRatio, brAiLightThrowRange, brAiCoverCrouchHeight, brAiCoverDownedHeight,
-        brAiIntelDecay, brAiIntelMinConfidence;
-    public final ForgeConfigSpec.IntValue brAiIntelMemory;
-    public final ForgeConfigSpec.DoubleValue brAiDropExclusive, brAiDropLateralMin, brAiDropLateralMax, brAiDropMaxDistance, brAiDropDive;
-    public final ForgeConfigSpec.IntValue brAiDropSpacing;
-    public final ForgeConfigSpec.DoubleValue brAiAdvantageHealth, brAiAdvantageRange, brAiSpacing, brAiPathExposed;
-    public final ForgeConfigSpec.IntValue brAiAdvantageTicks, brAiRoleTicks, brAiAbortSmoke, brAiEmergencyBleed;
-    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
-    public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiExitRadius, brAiExitUp, brAiExitNodes, brAiDeadEndTicks;
-    public final ForgeConfigSpec.DoubleValue brAiFanOffset, brAiCoverInset, brAiCoverArrive, brAiCoverConfidence,
-        brAiHealSafeDistance, brAiHealBreach;
-    public final ForgeConfigSpec.IntValue brAiHealTimeout;
-    public final ForgeConfigSpec.IntValue brMatchTime;
     public final ForgeConfigSpec.IntValue preloadChunksPerTick, boardPerTick;
-    public final ForgeConfigSpec.IntValue airdropAi2, airdropCar, airdropSurv, airdropAmmoMin, airdropAmmoMax;
+    public final ForgeConfigSpec.IntValue airdropAi2, airdropSurv, airdropAmmoMin, airdropAmmoMax;
     public final ForgeConfigSpec.DoubleValue airdropNetheriteChance;
     public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> airdropScopes;
     public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
-    public final ForgeConfigSpec.DoubleValue weaponTtkRifle, weaponTtkSmg, weaponTtkLmg, weaponDamageScale,
-        weaponShotgunFullRange, weaponSniperHeadMax;
-    public final ForgeConfigSpec.BooleanValue weaponKeepSniperLegacy;
-    public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> weaponTtkWhitelist;
     public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
@@ -104,7 +94,6 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue wheelHoldSeconds;
     public final ForgeConfigSpec.BooleanValue uiWalkAllowed;
     public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> randomMelee;
-    public final ForgeConfigSpec.IntValue backpackColumns;
     public final ForgeConfigSpec.DoubleValue mvpKill, mvpAssist, mvpDamagePerPoint, mvpRevive, mvpAltar, mvpWinBonus;
     public final ForgeConfigSpec.DoubleValue adminTextDeleteRange, adminSpawnViewRange;
     public final ForgeConfigSpec.IntValue adminTextUndoMax;
@@ -214,7 +203,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue venueMaxHealth;
     public final ForgeConfigSpec.ConfigValue<String> venueAmmoBox;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> weaponModeThrowables;
-    public final ForgeConfigSpec.DoubleValue autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
+    public final ForgeConfigSpec.DoubleValue rifleTtk, smgTtk, mgTtk, autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
     public final ForgeConfigSpec.DoubleValue cz75HipSpread, cz75AimSpread;
     public final ForgeConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange;
@@ -329,15 +318,19 @@ public class PGConfig {
             .define("hotbar_rules_enabled", true);
         wheelHoldSeconds = builder.comment("長按快捷欄 4、5 開啟補品／投擲物輪盤的門檻（秒），短按維持原版選格")
             .defineInRange("wheel_hold_seconds", 0.25, 0.05, 2.0);
-        randomMelee = builder.comment("開局時沒有自己帶近戰武器的玩家，從這個清單隨機給一把（放第 3 格）。格式同 /give：物品ID",
-                "預設：原生戰術匕首、爪刀與球棒")
+        randomMelee = builder.comment("開局時沒有自己帶近戰武器的玩家，從這個清單隨機給一把（放第 3 格）。格式同 /give：物品ID{NBT}",
+                "預設：lrtactical 的 3 把與 CS2 刀具包的 10 把")
             .defineListAllowEmpty("random_melee", java.util.List.of(
-                "provinggrounds:tactical_dagger", "provinggrounds:karambit", "provinggrounds:baseball_bat"), o -> o instanceof String);
+                "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}", "lrtactical:melee{MeleeWeaponId:\"lrtactical:karambit\"}",
+                "lrtactical:melee{MeleeWeaponId:\"lrtactical:baseball_bat\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:bayonet\"}",
+                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:butterfly\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:css\"}",
+                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:karambit\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:m9\"}",
+                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:push\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:skeleton\"}",
+                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:stiletto\"}", "lrtactical:melee{MeleeWeaponId:\"cs2_wt:tactical\"}",
+                "lrtactical:melee{MeleeWeaponId:\"cs2_wt:talon\"}"), o -> o instanceof String);
         builder.pop();
 
-        builder.comment("背包：一級開主背包最下列、二級加中間列、三級加最上列（沒有背包 = 全鎖，只對 BR 參賽者生效）。").push("backpack");
-        backpackColumns = builder.comment("每一列從左邊開放幾格（9 = 整列）。預設 7：一級 7 格、二級 14 格、三級 21 格")
-            .defineInRange("backpack_columns", 7, 1, 9);
+        builder.comment("背包：每級解鎖一整列：一級最下列（9 格）、二級加中間列（18 格）、三級加最上列（27 格）（沒有背包 = 全鎖，只對 BR 參賽者生效）。").push("backpack");
         builder.pop();
 
         builder.comment("本場數據：MVP 分數 = 擊殺×kill ＋ 助攻×assist ＋ 傷害÷damage_per_point ＋ 扶起×revive ＋ 祭壇復活×altar ＋（獲勝 ＋ win_bonus）").push("result");
@@ -352,7 +345,7 @@ public class PGConfig {
         builder.comment("祭壇復活落地後發的物品（皮革全套之外）。格式同 /give：物品ID{NBT} 數量。槍會自動附一份它用的子彈。",
             "物品依快捷欄規則放置（手槍第 3 格、補品第 4 格）。日後換成自製物品時只改這裡。").push("respawn_kit");
         respawnKitItems = builder.defineListAllowEmpty("items",
-            java.util.List.of("provinggrounds:pg_gun{PgGun:{GunId:\"glock19\",Ammo:15,FireMode:\"SEMI\"}} 1", "provinggrounds:ai2 2"),
+            java.util.List.of("tacz:modern_kinetic_gun{GunId:\"tacz:p320\",GunFireMode:\"SEMI\"} 1", "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"} 2"),
             o -> o instanceof String);
         builder.pop();
 
@@ -362,15 +355,13 @@ public class PGConfig {
         brExplosionBlockDamage = builder.comment("大逃殺：爆炸會不會炸毀方塊（只在這場地圖範圍內；祭壇、墓碑不會被炸掉；被炸掉的方塊不掉落；比賽結束自動還原，物資箱除外）。",
                 "0 = 關、1 = 全部、2 = 只有槍械（爆炸彈、火箭、榴彈）、3 = 只有投擲物（手榴彈等）。大廳選單可以切換（計畫書 6 D3）")
             .defineInRange("explosion_block_damage_mode_v1", 1, 0, 3);
-        brMatchTime = builder.comment("大逃殺對局時段：0 白天、1 黃昏、2 晚上、3 隨機（大廳選單也能改）")
-            .defineInRange("match_time_of_day", 0, 0, 3);
-        brMeleeSpeedMultiplier = builder.comment("BR 內手上拿著近戰武器時的移動速度倍率（1.0 = 原版速度）")
+        brMeleeSpeedMultiplier = builder.comment("BR 內手上拿著近戰武器（lrtactical 近戰）時的移動速度倍率（1.0 = 原版速度）")
             .defineInRange("melee_speed_multiplier", 1.0, 0.1, 2.0);
-        meleeDrawTicks = builder.comment("拿出近戰武器後，拔刀動畫播完才有跑速加成（所有模式）：每把武器的拔刀時間（tick，20 = 1 秒）。",
-                "格式：物品ID=tick；沒列到的用 melee_draw_ticks_default。")
+        meleeDrawTicks = builder.comment("拿出近戰武器後，拔刀動畫播完才有跑速加成（所有模式）：每把武器的拔刀動畫長度（tick，20 = 1 秒）。",
+                "格式：武器ID=tick（武器ID 是 NBT 的 MeleeWeaponId）；沒列到的用 melee_draw_ticks_default。預設值取自各武器拔刀動畫的長度")
             .defineListAllowEmpty("melee_draw_ticks", java.util.List.of(
-                "provinggrounds:tactical_dagger=11", "provinggrounds:karambit=16", "provinggrounds:baseball_bat=22"), o -> o instanceof String);
-        meleeDrawTicksDefault = builder.comment("沒在 melee_draw_ticks 裡的近戰武器，拔刀後多久才有跑速加成（tick）")
+                "lrtactical:dagger=11", "lrtactical:karambit=21", "lrtactical:baseball_bat=25", "cs2_wt:bayonet=23"), o -> o instanceof String);
+        meleeDrawTicksDefault = builder.comment("沒在 melee_draw_ticks 裡的近戰武器，拔刀後多久才有跑速加成（tick；CS2 刀具包的刀都是 20）")
             .defineInRange("melee_draw_ticks_default", 20, 0, 200);
         brJumpHeight = builder.comment("BR 內無藥水時的跳躍高度（格）。原版約 1.25；跳躍藥水依同比例縮小")
             .defineInRange("jump_height", 1.10, 0.5, 3.0);
@@ -405,14 +396,13 @@ public class PGConfig {
         brAirdropFallSpeed = builder.comment("空投下降速度（格/秒）")
             .defineInRange("fall_speed", 8.0, 1.0, 60.0);
         airdropAi2 = builder.comment("空投箱保底 AI-2 數量").defineInRange("guaranteed_ai2", 4, 0, 16);
-        airdropCar = builder.comment("空投箱保底 CAR 急救包數量").defineInRange("guaranteed_car", 2, 0, 8);
         airdropSurv = builder.comment("空投箱保底 Surv12 手術包數量").defineInRange("guaranteed_surv12", 1, 0, 4);
         airdropAmmoMin = builder.comment("空投槍最少附幾組子彈").defineInRange("gun_ammo_stacks_min", 2, 0, 6);
         airdropAmmoMax = builder.comment("空投槍最多附幾組子彈").defineInRange("gun_ammo_stacks_max", 3, 0, 6);
         airdropNetheriteChance = builder.comment("空投防具每一件各自升級成獄髓的機率（沒中就是鑽石）")
             .defineInRange("netherite_upgrade_chance", 0.25, 0.0, 1.0);
         airdropScopes = builder.comment("空投保底高倍鏡抽選清單（配件 ID）").defineList("high_power_scopes",
-            java.util.List.of("scope_4x", "scope_8x"),
+            java.util.List.of("tacz:scope_standard_8x", "tacz:scope_elcan_4x", "suffuse:scope_acogta01", "tacz:scope_vudu"),
             o -> o instanceof String);
         builder.pop();
 
@@ -432,7 +422,7 @@ public class PGConfig {
             .defineInRange("downed_health_v2", 50.0, 1.0, 1024.0);
         brDownedSpeedPenalty = builder.comment("倒地時移動速度減少的比例（0.4 = 減少 40%，剩原本的 60%）。v3：原本 0.7（剩 30%），倒地移動速度改為原本的 2 倍")
             .defineInRange("speed_penalty_v3", 0.4, 0.0, 1.0);
-        brReviveSeconds = builder.comment("（已不使用：扶起時間固定由 ReviveConfigHelper 決定，大逃殺 8 秒、其他模式 5.35 秒）")
+        brReviveSeconds = builder.comment("隊友蹲下扶起需要的秒數")
             .defineInRange("revive_seconds", 10, 1, 60);
         brReviveRange = builder.comment("扶起距離（格）")
             .defineInRange("revive_range", 2.0, 1.0, 6.0);
@@ -453,7 +443,7 @@ public class PGConfig {
             .defineInRange("altar_respawn_height", 250, 100, 318);
         builder.pop();
 
-        builder.comment("原生戰術煙幕彈設定").push("smoke_grenade");
+        builder.comment("煙幕彈（lrtactical）").push("smoke_grenade");
         smokeFuseSeconds = builder.comment("丟出後幾秒開始冒煙").defineInRange("fuse_seconds", 0.5, 0.0, 2.0);
         smokeExtraSeconds = builder.comment("濃煙比原本多持續幾秒").defineInRange("extra_duration_seconds", 3.0, 0.0, 60.0);
         smokeExtraRadius = builder.comment("濃煙半徑比原本多幾格").defineInRange("extra_radius", 2.0, 0.0, 8.0);
@@ -485,24 +475,16 @@ public class PGConfig {
         brAiViewAlertCore = builder.comment("交戰或遭冷槍時的主視錐全角（度）").defineInRange("view_alert_core_degrees", 100.0, 30.0, 180.0);
         brAiSilencedRange = builder.comment("裝消音器的槍聲 AI 聽得到的距離（格）").defineInRange("silenced_hearing_range", 20.0, 4.0, 64.0);
         brAiWhizRadius = builder.comment("子彈從 AI 身邊幾格內掠過會讓它警覺").defineInRange("bullet_whiz_radius", 2.5, 0.5, 8.0);
-        brAiAdvantageHealth = builder.comment("優勢窗口：全隊平均血量與個人血量至少這個比例才壓上")
-            .defineInRange("advantage_min_health_ratio", 0.55, 0.2, 1.0);
-        brAiAdvantageRange = builder.comment("優勢窗口：多近聽到敵人倒地、打藥、換彈算破綻").defineInRange("advantage_hear_range", 25.0, 5.0, 64.0);
-        brAiAdvantageTicks = builder.comment("優勢窗口持續幾 tick").defineInRange("advantage_ticks", 100, 20, 600);
-        brAiRoleTicks = builder.comment("小隊角色分配鎖定幾 tick").defineInRange("role_lock_ticks", 100, 20, 600);
-        brAiSpacing = builder.comment("戰鬥中隊友間距小於幾格就側向推開（0 = 關閉）").defineInRange("squad_spacing_distance", 3.5, 0.0, 8.0);
-        brAiPathExposed = builder.comment("救援路徑連續暴露超過幾格就先遮蔽").defineInRange("revive_path_exposed_limit", 4.0, 1.0, 32.0);
-        brAiAbortSmoke = builder.comment("讀條中：煙剩不到幾 tick 視為快散（剩餘讀條比這短就撐完）")
-            .defineInRange("revive_abort_smoke_ticks", 30, 0, 200);
-        brAiEmergencyBleed = builder.comment("倒地者剩幾 tick 流血死亡時放寬救援條件").defineInRange("revive_emergency_bleed_ticks", 100, 0, 600);
-        brAiDropExclusive = builder.comment("AI 跳傘：別隊已登記的落點幾格內不能再選").defineInRange("drop_exclusive_distance", 160.0, 120.0, 200.0);
+        brAiDropExclusive = builder.comment("AI 跳傘：別隊已登記的落點幾格內不能再選").defineInRange("drop_exclusive_distance", 160.0, 48.0, 400.0);
         brAiDropLateralMin = builder.comment("AI 跳傘：優先挑航線兩側橫向至少幾格的房區").defineInRange("drop_lateral_min", 60.0, 0.0, 180.0);
         brAiDropLateralMax = builder.comment("AI 跳傘：優先挑航線兩側橫向最多幾格的房區").defineInRange("drop_lateral_max", 140.0, 20.0, 300.0);
         brAiDropMaxDistance = builder.comment("AI 跳傘：選點時落點離飛機最遠幾格").defineInRange("drop_max_distance", 180.0, 60.0, 400.0);
-        brAiDropDive = builder.comment("AI 跳傘：水平距離落點幾格內改成快速俯衝").defineInRange("drop_dive_distance", 25.0, 5.0, 80.0);
-        brAiDropSpacing = builder.comment("AI 跳傘：兩支小隊跳機至少隔幾 tick").defineInRange("drop_squad_spacing_ticks", 35, 0, 100);
-        brAiDropRadius = builder.comment("（0.44.0 起不再使用，改看 drop_exclusive_distance）")
-            .defineInRange("drop_exclusion_radius_v2", 240.0, 48.0, 600.0);
+        brAiDropDive = builder.comment("AI 跳傘：水平距離落點幾格內改成快速下降").defineInRange("drop_dive_distance", 25.0, 5.0, 80.0);
+        brAiDropSpacing = builder.comment("AI 跳傘：兩支小隊跳機至少隔幾 tick（隊伍太多時自動縮短）").defineInRange("drop_squad_spacing_ticks", 35, 0, 100);
+        brAiExitRadius = builder.comment("AI 室內找出口：搜尋半徑（格）").defineInRange("indoor_exit_radius", 28, 8, 48);
+        brAiExitUp = builder.comment("AI 室內找出口：出口最多比自己高幾格").defineInRange("indoor_exit_up", 14, 4, 32);
+        brAiExitNodes = builder.comment("AI 室內找出口：尋路節點上限").defineInRange("indoor_exit_max_nodes", 8000, 2000, 20000);
+        brAiDeadEndTicks = builder.comment("AI 室內找出口：貼牆磨不動的方向封鎖幾 tick").defineInRange("indoor_dead_end_ticks", 100, 20, 600);
         brAiPlaybook = builder.comment("AI 小隊使用進攻戰術（夾擊、破點、煙幕、假攻）").define("offense_playbook", true);
         brAiZoneSingle = builder.comment("AI 受擊區域鎖定：單次扣血門檻（實際血量，滿血 100）").defineInRange("zone_single_damage_hp", 25.0, 1.0, 100.0);
         brAiZoneWindow = builder.comment("AI 受擊區域鎖定：3 秒內累計扣血門檻").defineInRange("zone_window_damage_hp", 30.0, 1.0, 200.0);
@@ -515,6 +497,13 @@ public class PGConfig {
         brAiSilencedError = builder.comment("有消音：懷疑區域中心偏移最多幾格").defineInRange("zone_silenced_error", 14.0, 0.0, 60.0);
         brAiSilencedRadius = builder.comment("有消音：懷疑區域半徑").defineInRange("zone_silenced_radius", 22.0, 2.0, 96.0);
         brAiZoneSeconds = builder.comment("懷疑區域維持幾秒").defineInRange("zone_seconds", 8, 2, 60);
+        brAiEnableMicro = builder.comment("AI 微操層開關（蛇行、弧形繞背、閃身騙槍等）。AI 戰術除錯分析儀蹲下右鍵可切換")
+            .define("enableMicroOverlays", true);
+        brAiEnableCqc = builder.comment("AI 貼臉應變開關：5 格內出現敵人或腳步聲就中斷搜刮、打藥與祭壇；近距離突然冒出敵人就解除戰鬥狀態鎖定並反打")
+            .define("enableCqcLockBreak", true);
+        brAiEnableSafeRevive = builder.comment("AI 安全救援開關：已知敵人看不到倒地處、旁邊有掩體或煙遮住、2.5 秒沒中彈才扶，救援者倒下的地方列為禁區。關掉就不檢查遮蔽與禁區")
+            .define("enableSafeRevive", true);
+        brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
         brAiStateLock = builder.comment("AI 戰鬥主狀態切換後至少鎖定幾 tick（實際在這個值 ±5 之間）")
             .defineInRange("combat_state_lock_ticks", 35, 30, 100);
         brAiEmergencyHit = builder.comment("單次扣血達到這個值可以打破主狀態鎖定（實際血量，滿血 100）")
@@ -529,7 +518,32 @@ public class PGConfig {
             .defineInRange("peek_swap_ticks", 70, 40, 200);
         brAiPeekBurstTicks = builder.comment("AI 掩體探頭一次連射幾 tick（實際在這個值到 +8 之間；24 = 1.2～1.6 秒）")
             .defineInRange("peek_burst_ticks", 24, 10, 100);
-        brAiReviveThreatRange = builder.comment("AI 救援安全檢查：倒地點多遠內的已知敵人與懷疑區域算威脅（兇手不限距離）")
+        brAiCoverCrouchHeight = builder.comment("掩體判定：蹲著要遮住的高度（格）。調低會讓一格高的矮牆也算蹲姿掩體，但實際上頭會露出來")
+            .defineInRange("cover_crouch_protect_height", 1.27, 0.5, 1.62);
+        brAiRayBudget = builder.comment("AI 分幀：每位 AI 每 tick 找掩體最多用幾條射線，用完順延下一 tick")
+            .defineInRange("cover_ray_budget_per_tick", 12, 4, 200);
+        brAiSearchCache = builder.comment("AI 掩體搜尋的結果快取幾 tick").defineInRange("cover_search_cache_ticks", 10, 1, 60);
+        brAiFanOffset = builder.comment("撤退／打藥掩體：敵人左右橫移幾格也要看不到（扇形三射線的偏移；0 = 只看正中）")
+            .defineInRange("cover_fan_offset", 1.2, 0.0, 3.0);
+        brAiCoverInset = builder.comment("掩體停靠點往掩體內側縮幾格（後面站不下就不縮）").defineInRange("cover_inset_depth", 0.55, 0.0, 1.2);
+        brAiCoverArrive = builder.comment("走到掩體停靠點幾格內算到位").defineInRange("cover_arrive_radius", 0.75, 0.3, 1.5);
+        brAiHealTimeout = builder.comment("撤退找掩體超過幾 tick 就改在安全的原地打藥（50 = 2.5 秒）")
+            .defineInRange("retreat_heal_timeout_ticks", 50, 10, 400);
+        brAiHealSafeDistance = builder.comment("原地打藥：最近的已知威脅超過這個距離，就算沒遮蔽也開始打")
+            .defineInRange("heal_safe_distance", 18.0, 4.0, 64.0);
+        brAiHealBreach = builder.comment("打藥讀條中這麼近出現看得到的敵人就中斷反打（0 = 關閉）")
+            .defineInRange("heal_breach_cancel_range", 6.5, 0.0, 16.0);
+        brAiAdvantageHealth = builder.comment("優勢窗口：全隊平均血量與個人血量至少這個比例才壓上")
+            .defineInRange("advantage_min_health_ratio", 0.55, 0.2, 1.0);
+        brAiAdvantageRange = builder.comment("優勢窗口：多近聽到敵人倒地、打藥、換彈算破綻").defineInRange("advantage_hear_range", 25.0, 5.0, 64.0);
+        brAiAdvantageTicks = builder.comment("優勢窗口持續幾 tick").defineInRange("advantage_ticks", 100, 20, 600);
+        brAiRoleTicks = builder.comment("小隊角色分配鎖定幾 tick").defineInRange("role_lock_ticks", 100, 20, 600);
+        brAiSpacing = builder.comment("戰鬥中隊友間距小於幾格就側向推開（0 = 關閉）").defineInRange("squad_spacing_distance", 3.5, 0.0, 8.0);
+        brAiPathExposed = builder.comment("救援路徑連續暴露超過幾格就先遮蔽").defineInRange("revive_path_exposed_limit", 4.0, 1.0, 32.0);
+        brAiAbortSmoke = builder.comment("讀條中：煙剩不到幾 tick 視為快散（剩餘讀條比這短就撐完）")
+            .defineInRange("revive_abort_smoke_ticks", 30, 0, 200);
+        brAiEmergencyBleed = builder.comment("倒地者剩幾 tick 流血死亡時放寬救援條件").defineInRange("revive_emergency_bleed_ticks", 100, 0, 600);
+        brAiReviveThreatRange = builder.comment("AI 救援安全檢查：倒地點多遠內的已知敵人與懷疑區域算威脅")
             .defineInRange("revive_threat_range", 45.0, 10.0, 128.0);
         brAiReviveCoverRadius = builder.comment("AI 救援安全檢查：倒地點幾格內要有掩體或煙擋住威脅方向")
             .defineInRange("revive_cover_radius", 3.5, 1.0, 12.0);
@@ -541,8 +555,6 @@ public class PGConfig {
             .defineInRange("revive_smoke_center_ratio", 0.75, 0.2, 1.0);
         brAiLightThrowRange = builder.comment("AI 丟煙：這個距離內用輕拋（初速低、不亂彈）")
             .defineInRange("smoke_light_throw_range", 12.0, 2.0, 32.0);
-        brAiCoverCrouchHeight = builder.comment("掩體判定：蹲著要遮住的高度（格）。調低會讓一格高的矮牆也算蹲姿掩體，但實際上頭會露出來")
-            .defineInRange("cover_crouch_protect_height", 1.27, 0.5, 1.62);
         brAiCoverDownedHeight = builder.comment("掩體判定：倒地爬行要遮住的高度（格）")
             .defineInRange("cover_downed_protect_height", 0.6, 0.2, 1.2);
         brAiIntelMemory = builder.comment("小隊敵情最多記幾 tick（360 = 18 秒）").defineInRange("intel_memory_ticks", 360, 300, 400);
@@ -556,31 +568,13 @@ public class PGConfig {
         brAiForbiddenSeconds = builder.comment("救援禁區持續幾秒").defineInRange("revive_forbidden_seconds", 15, 1, 120);
         brAiForbiddenRelease = builder.comment("禁區周圍這麼近已經沒有已知威脅就提前解除")
             .defineInRange("revive_forbidden_release_range", 40.0, 5.0, 128.0);
-        brAiEnableMicro = builder.comment("AI 微操層開關（蛇行、弧形繞背、閃身騙槍等）。AI 戰術除錯分析儀蹲下右鍵可切換")
-            .define("enableMicroOverlays", true);
-        brAiEnableCqc = builder.comment("AI 貼臉解除戰鬥狀態鎖定開關").define("enableCqcLockBreak", true);
-        brAiEnableSafeRevive = builder.comment("AI 安全救援閘門與救援禁區開關").define("enableSafeRevive", true);
-        brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
-        brAiRayBudget = builder.comment("AI 分幀：每位 AI 每 tick 找掩體、倒地遮蔽點、高點最多用幾條射線，用完順延下一 tick")
-            .defineInRange("cover_ray_budget_per_tick", 12, 4, 200);
-        brAiSearchCache = builder.comment("AI 掩體搜尋與倒地遮蔽檢查的結果快取幾 tick").defineInRange("cover_search_cache_ticks", 10, 1, 60);
-        brAiExitRadius = builder.comment("AI 室內脫困：找出口的水平半徑（格）；撤退或轉點超過這個距離時室內先找出口")
-            .defineInRange("indoor_exit_radius", 28, 8, 48);
-        brAiExitUp = builder.comment("AI 室內脫困：出口最多比自己高幾格").defineInRange("indoor_exit_up", 14, 4, 32);
-        brAiExitNodes = builder.comment("AI 室內脫困：找出口的尋路節點上限").defineInRange("indoor_exit_max_nodes", 8000, 2000, 20000);
-        brAiDeadEndTicks = builder.comment("AI 室內脫困：貼牆磨不動的方向封鎖幾 tick").defineInRange("indoor_dead_end_ticks", 100, 20, 600);
-        brAiFanOffset = builder.comment("撤退／打藥掩體：敵人左右橫移幾格也要看不到（扇形三射線的偏移；0 = 只看正中）")
-            .defineInRange("cover_fan_offset", 1.2, 0.0, 3.0);
-        brAiCoverInset = builder.comment("掩體停靠點往掩體內側縮幾格（後面站不下就不縮）").defineInRange("cover_inset_depth", 0.55, 0.0, 1.2);
-        brAiCoverArrive = builder.comment("走到掩體停靠點幾格內算到位").defineInRange("cover_arrive_radius", 0.75, 0.3, 1.5);
         brAiCoverConfidence = builder.comment("掩體與打藥安全檢查：敵情表信心值高於這個值的威脅才算")
             .defineInRange("cover_threat_min_confidence", 0.5, 0.0, 1.0);
-        brAiHealTimeout = builder.comment("撤退找掩體超過幾 tick 就改在安全的原地打藥（50 = 2.5 秒）")
-            .defineInRange("retreat_heal_timeout_ticks", 50, 10, 400);
-        brAiHealSafeDistance = builder.comment("原地打藥：最近的已知威脅超過這個距離，就算沒遮蔽也開始打")
-            .defineInRange("heal_safe_distance", 18.0, 4.0, 64.0);
-        brAiHealBreach = builder.comment("打藥讀條中這麼近出現看得到的敵人就中斷反打（0 = 關閉）")
-            .defineInRange("heal_breach_cancel_range", 6.5, 0.0, 16.0);
+        brAiSmokeRadiusRatio = builder.comment("救援判定用的煙霧半徑 = 實際半徑 × 這個比例（邊緣太薄不算）")
+            .defineInRange("revive_smoke_radius_ratio", 0.85, 0.3, 1.0);
+        brAiSmokeMinTicks = builder.comment("煙還要能維持幾 tick 以上才算遮得住（100 = 5 秒，夠拉完人）")
+            .defineInRange("revive_smoke_min_remaining_ticks", 100, 0, 600);
+        brAiSmokeExpandTicks = builder.comment("煙引爆後幾 tick 才算展開完成").defineInRange("revive_smoke_expand_ticks", 10, 0, 100);
         brAiCqcRange = builder.comment("貼臉豁免：這麼近出現看得到的敵人（或原本的敵人繞到背後）就立刻解除戰鬥狀態鎖定（0 = 關閉）")
             .defineInRange("cqc_override_range", 8.0, 0.0, 24.0);
         brAiCqcFlankAngle = builder.comment("貼臉豁免：敵人相對朝向的夾角瞬間增加超過幾度算繞背")
@@ -590,11 +584,6 @@ public class PGConfig {
             .defineInRange("cqc_threat_memory_ticks", 30, 0, 200);
         brAiCqcSwitchMargin = builder.comment("近距內換目標：新敵人要比目前目標近幾格以上")
             .defineInRange("cqc_target_switch_margin", 2.0, 0.0, 8.0);
-        brAiSmokeRadiusRatio = builder.comment("救援判定用的煙霧半徑 = 實際半徑 × 這個比例（邊緣太薄不算）")
-            .defineInRange("revive_smoke_radius_ratio", 0.85, 0.3, 1.0);
-        brAiSmokeMinTicks = builder.comment("煙還要能維持幾 tick 以上才算遮得住（100 = 5 秒，夠拉完人）")
-            .defineInRange("revive_smoke_min_remaining_ticks", 100, 0, 600);
-        brAiSmokeExpandTicks = builder.comment("煙引爆後幾 tick 才算展開完成").defineInRange("revive_smoke_expand_ticks", 10, 0, 100);
         brAiCrossfireAngle = builder.comment("兩名掩體對槍員與目標的夾角小於幾度時，一人橫移到側翼")
             .defineInRange("crossfire_min_angle", 30.0, 0.0, 90.0);
         brAiLongBurstRange = builder.comment("超過這個距離改打 3～5 發短點射，敵人剛縮回補 2～3 發")
@@ -633,21 +622,6 @@ public class PGConfig {
         dmrHeadMultiplier = builder.comment("半自動狙擊／射手步槍的爆頭倍率至少多少").defineInRange("dmr_head_multiplier", 2.4, 1.0, 10.0);
         boltHeadMultiplier = builder.comment("栓動狙擊的爆頭倍率至少多少").defineInRange("bolt_head_multiplier", 2.4, 1.0, 10.0);
         builder.pop();
-        builder.comment("擊殺時間（TTK）基準：無甲、100 血、有效距離內全打身體。防具減傷曲線仍在 [bulletproof]。").push("balance");
-        weaponTtkRifle = builder.comment("突擊步槍與射手步槍的目標 TTK（秒）").defineInRange("target_ttk_rifle", 1.5, 0.3, 10.0);
-        weaponTtkSmg = builder.comment("衝鋒槍的目標 TTK（秒）").defineInRange("target_ttk_smg", 1.3, 0.3, 10.0);
-        weaponTtkLmg = builder.comment("輕機槍的目標 TTK（秒）").defineInRange("target_ttk_lmg", 1.55, 0.3, 10.0);
-        weaponDamageScale = builder.comment("上面三類槍算出傷害後再乘的整體倍率（白名單不受影響）").defineInRange("ttk_damage_scale", 1.0, 0.1, 5.0);
-        weaponKeepSniperLegacy = builder.comment("半自動狙擊槍保留特調數值（舊基準 [gun_balance] auto_ttk_v2 × dmr_damage_multiplier）")
-            .define("keep_sniper_legacy", true);
-        weaponTtkWhitelist = builder.comment("白名單：列在這裡的槍沿用舊基準，不受新的 TTK 影響。格式：槍ID，例如 \"provinggrounds:m4a1\"。",
-                "栓動狙擊、霰彈槍、手槍、爆破武器本來就不受新基準影響，不用列。")
-            .defineListAllowEmpty(List.of("ttk_balance_whitelist"), () -> List.<String>of(), o -> o instanceof String);
-        weaponSniperHeadMax = builder.comment("狙擊槍爆頭倍率上限（只在覺得狙擊太強時調低；10 = 不設限）")
-            .defineInRange("sniper_head_multiplier_max", 10.0, 1.0, 10.0);
-        weaponShotgunFullRange = builder.comment("霰彈槍幾格內全額傷害（超過後套 [gun_balance] shotgun_falloff_min_v2）")
-            .defineInRange("shotgun_full_damage_range", 8.0, 0.0, 100.0);
-        builder.pop();
         builder.pop();
 
         builder.comment("槍王之王").push("gun_game");
@@ -680,7 +654,10 @@ public class PGConfig {
         gkRoundTimeSeconds = builder.comment("GK 每回合時間（秒）").defineInRange("round_time_seconds", 120, 30, 600);
         builder.pop();
 
-        builder.comment("防彈：被槍械子彈打中時，依身上防具對應部位護盾扣除。")
+        builder.comment("防彈：被 TACZ 子彈打中時，依身上原版防具額外減傷。",
+                "數值是「穿全套」的減傷比例。只減子彈的一般部分，穿甲部分（依每把槍的穿甲率）不減。",
+                "爆頭只看頭盔；身體中彈看胸甲、護腿、靴子（每件 1/3）。",
+                "原版護甲值本來就會再擋一次一般部分（TACZ 原本的行為）。")
             .push("bulletproof");
         // 2026-11-23：槍械平衡後子彈不再吃原版護甲值，防彈係數重新設定（鍵名 _v3，舊設定檔的數值不會蓋掉新預設）
         bulletIgnoresVanillaArmor = builder.comment("子彈傷害不吃原版護甲值（只算下面的防彈係數），穿什麼甲慢多少對每把槍都一致。改了要重開伺服器").define("bullet_ignores_vanilla_armor", true);
@@ -705,15 +682,20 @@ public class PGConfig {
         meleeLightDamage = builder.comment("刀子左鍵（輕擊）每刀傷害（使用者回饋平衡：原本 40 = 3 刀死；20 = 5 刀約 2.5 秒，跟槍差不多）").defineInRange("melee_light_damage_v1", 20.0, 0.0, 1000.0);
         meleeHeavyDamage = builder.comment("刀子右鍵（重擊）每刀傷害（原本 400 = 一刀死；55 = 兩刀死）").defineInRange("melee_heavy_damage_v1", 55.0, 0.0, 1000.0);
         meleeBackstabMultiplier = builder.comment("刀子打背後的傷害倍率（使用者回饋：雙倍）。背後 = 對方面向的反方向左右各 60 度內").defineInRange("melee_backstab_multiplier_v1", 2.0, 1.0, 10.0);
-        meleeReach = builder.comment("近戰武器的最遠攻擊距離（格，從眼睛量到對方身體）").defineInRange("melee_reach_v1", 1.75, 0.5, 6.0);
+        meleeReach = builder.comment("刀子（lrtactical 近戰）的最遠攻擊距離（格，從眼睛量到對方身體）。原本 2，使用者回饋減 0.25").defineInRange("melee_reach_v1", 1.75, 0.5, 6.0);
         weaponModeThrowables = builder.comment("槍械模式「投擲物」：槍換成這些投擲物（格式同 /give）")
             .defineListAllowEmpty(List.of("weapon_mode_throwables"), () -> List.of(
-                "provinggrounds:m67", "provinggrounds:rgn", "provinggrounds:molotov",
-                "provinggrounds:flash_grenade", "provinggrounds:smoke_grenade"), o -> o instanceof String);
-        autoTtk = builder.comment("舊基準 TTK（秒）：只給白名單、半自動狙擊與爆破武器沿用；步槍、衝鋒槍、機槍改看 [weapons.balance]").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
+                "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
+                "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
+                "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}", "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
+                "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
+        rifleTtk = builder.comment("步槍的目標 TTK（秒）").defineInRange("rifle_ttk_v3", 1.5, 0.2, 20.0);
+        smgTtk = builder.comment("衝鋒槍的目標 TTK（秒）").defineInRange("smg_ttk_v3", 1.3, 0.2, 20.0);
+        mgTtk = builder.comment("機槍的目標 TTK（秒）").defineInRange("mg_ttk_v3", 1.55, 0.2, 20.0);
+        autoTtk = builder.comment("半自動狙擊（射手步槍）與未分類槍種的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
-        pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數）")
-            .defineList("pistol_shots_v2", java.util.List.of("provinggrounds:glock19=12"),
+        pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
+            .defineList("pistol_shots_v2", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4"),
                 o -> o instanceof String);
         cz75HipSpread = builder.comment("CZ75 腰射（站、走、蹲、趴）散布倍率；1 = 原本，越大越不準").defineInRange("cz75_hip_spread_v1", 1.3, 0.1, 10.0);
         cz75AimSpread = builder.comment("CZ75 開鏡散布倍率；1 = 原本，越大越不準").defineInRange("cz75_aim_spread_v1", 1.5, 0.1, 10.0);
@@ -727,7 +709,7 @@ public class PGConfig {
         smgFalloffStart = builder.comment("衝鋒槍、手槍：幾格內全額傷害").defineInRange("smg_falloff_start_v2", 25.0, 0.0, 500.0); // 兩段：25 格內全額
         smgFalloffEnd = builder.comment("衝鋒槍、手槍：到幾格時降到最低").defineInRange("smg_falloff_end", 40.0, 0.0, 500.0);
         smgFalloffMin = builder.comment("衝鋒槍、手槍：最遠的傷害比例").defineInRange("smg_falloff_min_v2", 0.7, 0.0, 1.0); // 超過 25 格 70%
-        shotgunFalloffStart = builder.comment("（0.44.0 起不再使用，改看 [weapons.balance] shotgun_full_damage_range）霰彈槍：幾格內全額傷害").defineInRange("shotgun_falloff_start_v2", 10.0, 0.0, 500.0); // 兩段：10 格內全額
+        shotgunFalloffStart = builder.comment("霰彈槍：幾格內全額傷害").defineInRange("shotgun_falloff_start_v2", 10.0, 0.0, 500.0); // 兩段：10 格內全額
         shotgunFalloffEnd = builder.comment("霰彈槍：到幾格時降到最低").defineInRange("shotgun_falloff_end", 15.0, 0.0, 500.0);
         shotgunFalloffMin = builder.comment("霰彈槍：最遠的傷害比例").defineInRange("shotgun_falloff_min_v2", 0.5, 0.0, 1.0); // 超過 10 格 50%
         builder.pop();
@@ -742,7 +724,7 @@ public class PGConfig {
                     + "170.63 14 14.61; 128.32 14 24.36; 151.47 14 29.44; 175.62 14 23.38; 140.59 14 38.43; 132.37 14 33.41; 181.62 16 38.38",
                 "parkour|跑庫塔|clear|-27.43 -62 416.55"), o -> o instanceof String s && s.contains("|"));
         venueMaxHealth = builder.comment("在場地裡的最大血量（舊版是 100）").defineInRange("max_health", 100.0, 1.0, 1024.0);
-        venueAmmoBox = builder.comment("旗標 ammo 給的預設彈藥補給（格式同 /give）").define("ammo_box", "provinggrounds:light_ammo 64");
+        venueAmmoBox = builder.comment("旗標 ammo 給的無限彈藥箱（格式同 /give）").define("ammo_box", "tacz:ammo_box{AllTypeCreative:1b}");
         builder.pop();
 
         builder.comment("管理員工具物品（浮空文字、箱子生成點）").push("admin_tools");
@@ -751,7 +733,7 @@ public class PGConfig {
         adminSpawnViewRange = builder.comment("顯示箱子生成點：只畫玩家周圍幾格內的點").defineInRange("spawn_view_range", 64.0, 8.0, 512.0);
         builder.pop();
 
-        builder.comment("中彈效果：被子彈打中時的擊退與畫面抖動。").push("combat");
+        builder.comment("中彈效果：被 TACZ 子彈打中時的擊退與畫面抖動。").push("combat");
         bulletKnockback = builder.comment("被子彈打中會不會被擊退（false = 完全不擊退）")
             .define("bullet_knockback", false);
         attackKnockback = builder.comment("被任何攻擊打中（子彈、近戰、爆炸、手榴彈…）會不會被擊退（false = 都不擊退；衝擊波、擊退盾、彈簧鞋照舊會推人）")
@@ -789,13 +771,24 @@ public class PGConfig {
         spotDelayTicks = builder.comment("要連續看到幾 tick 才標記（20 tick = 1 秒；檢查每 5 tick 一次）").defineInRange("spot_delay_ticks", 10, 0, 200);
         builder.pop();
 
-        builder.comment("彈藥分類設定（原生四大彈種由 provinggrounds:light_ammo 等物品提供）。").push("ammo");
+        builder.comment("彈藥分類：把各槍械包的子彈歸成 5 大類，槍改吃對應的大類彈藥。",
+                "大類彈藥由槍械包 provinggrounds_ammo 提供（伺服器與玩家的 tacz 資料夾都要放）。",
+                "清單裡是原本的子彈 ID（命名空間:名稱）；不在任何清單裡的子彈維持原樣。",
+                "修改後要重新進入伺服器才會在玩家端生效。")
+            .push("ammo");
         ammoEnabled = builder.comment("是否啟用彈藥分類").define("enabled", true);
-        ammoLight = ammoList(builder, "light", "輕型彈藥（手槍、衝鋒槍、突擊步槍）", "provinggrounds:light_ammo");
-        ammoMedium = ammoList(builder, "medium", "中型彈藥預留", "provinggrounds:light_ammo");
-        ammoHeavy = ammoList(builder, "heavy", "重型彈藥（重型步槍、射手步槍、狙擊槍）", "provinggrounds:heavy_ammo", "provinggrounds:sniper_ammo");
-        ammoShotgun = ammoList(builder, "shotgun", "霰彈彈藥", "provinggrounds:shotgun_ammo");
-        ammoHeavyWeapon = ammoList(builder, "heavy_weapon", "重火力彈藥預留", "provinggrounds:sniper_ammo");
+        ammoLight = ammoList(builder, "light", "輕型彈藥（手槍、衝鋒槍）",
+            "tacz:9mm", "tacz:45acp", "tacz:57x28", "tacz:762x25", "tacz:46x30", "tacz:22wmr", "suffuse:.22wmr",
+            "suffuse:7.65x20mm", "suffuse:6x35mm", "tacz:357mag", "suffuse:44mag", "tacz:50ae", "tacz:500mag");
+        ammoMedium = ammoList(builder, "medium", "中型彈藥（突擊步槍、輕機槍）",
+            "tacz:556x45", "tacz:545x39", "suffuse:545x39", "tacz:762x39", "tacz:58x42", "suffuse:6.8tvcm", "tacz:68x51fury");
+        ammoHeavy = ammoList(builder, "heavy", "重型彈藥（戰鬥步槍、精確射手步槍、狙擊槍）",
+            "tacz:308", "tacz:30_06", "tacz:338", "suffuse:338nm", "suffuse:.408ct", "tacz:50bmg", "tacz:762x54",
+            "tacz:792x57", "tacz:45_70", "suffuse:14.5x114mm", "suffuse:12.7x55");
+        ammoShotgun = ammoList(builder, "shotgun", "霰彈",
+            "tacz:12g", "suffuse:23mm", "suffuse:boomstickshot");
+        ammoHeavyWeapon = ammoList(builder, "heavy_weapon", "重火力彈藥（榴彈、火箭）",
+            "tacz:40mm", "suffuse:35x32mm", "tacz:rpg_rocket", "suffuse:120mm");
         builder.pop();
 
         special = new com.provinggrounds.special.SpecialConfig(builder); // 特殊物品（計畫書 4）

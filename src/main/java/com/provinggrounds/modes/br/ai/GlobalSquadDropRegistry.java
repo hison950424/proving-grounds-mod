@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * 檔案: GlobalSquadDropRegistry.java
- * 目的: 單局共用的「AI 小隊跳傘落點登記表」與跳機錯峰時間。選定落點立刻登記，別隊在排他距離內不能再選。
+ * 目的: 單局共用的「AI 小隊跳傘落點登記表」與跳機錯開時間。選定落點立刻登記，別隊在互斥距離內不能再選。
  *       換一局自動清空。
  */
 final class GlobalSquadDropRegistry {

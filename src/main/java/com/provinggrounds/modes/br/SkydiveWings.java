@@ -27,15 +27,16 @@ public final class SkydiveWings {
     public static ItemStack create() {
         ItemStack s = new ItemStack(Items.ELYTRA);
         s.enchant(Enchantments.BINDING_CURSE, 1);
-        com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(s, TAG, true);
-        com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(s, "Unbreakable", true);
-        com.provinggrounds.data.helper.PgItemDataHelper.setInt(s, "HideFlags", 127);
+        CompoundTag tag = s.getOrCreateTag();
+        tag.putBoolean(TAG, true);
+        tag.putBoolean("Unbreakable", true);
+        tag.putInt("HideFlags", 127);
         s.setHoverName(Component.literal("跳傘鞘翅").withStyle(ChatFormatting.AQUA));
         return s;
     }
 
     public static boolean isWings(ItemStack s) {
-        return !s.isEmpty() && com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(s, TAG);
+        return !s.isEmpty() && s.getTag() != null && s.getTag().getBoolean(TAG);
     }
 
     /** 暫存胸甲的玩家資料標籤（計畫書 6 E10～E12 重新跳傘：身上穿著護甲時）。 */

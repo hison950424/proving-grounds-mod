@@ -64,7 +64,7 @@ public final class ArenaConfig {
         startMoney = b.comment("開局金錢").defineInRange("start_money", 5, 0, 1_000_000);
         transferCooldown = b.comment("轉帳冷卻（秒；0 = 沒有冷卻）").defineInRange("transfer_cooldown_v2", 0, 0, 3600); // 計畫書 5 改名：舊的 45 秒不會蓋掉新預設
         endSeconds = b.comment("比賽結束後幾秒回大廳").defineInRange("end_seconds", 10, 1, 120);
-        ammoBox = b.comment("無限彈藥箱（格式同 /give）").define("ammo_box", "provinggrounds:ammo_box{AllTypeCreative:1b}");
+        ammoBox = b.comment("無限彈藥箱（格式同 /give）").define("ammo_box", "tacz:ammo_box{AllTypeCreative:1b}");
         antiCamp = b.comment("防蹲點：進入敵方重生點附近（水平距離 anti_camp_radius 格內）先警告，之後每秒受傷、緩速、發光").define("anti_camp", true);
         antiCampRadius = b.comment("防蹲點範圍（格，水平距離；圓形為半徑、方形為半邊長）。只在團隊死鬥有效。原本的鍵 anti_camp_radius（18）已停用，改名後預設 25（計畫書 6 A13）").defineInRange("anti_camp_radius_v2", 25, 2, 128);
         antiCampShape = b.comment("經典場地（default）的重生點保護區形狀：circle（圓形）或 square（方形）；自訂場地如黑曜地堡有各自專屬形狀與大小").define("anti_camp_shape", "circle");
@@ -132,7 +132,7 @@ public final class ArenaConfig {
 
         b.comment("槍王之王（重生點與武器清單在模組內的 data/provinggrounds/arena/gk.json）").push("gk");
         gkMultiplier = b.comment("預設擊殺倍率：每階段需要「隊伍人數 × 倍率」次擊殺（大廳可以調）").defineInRange("multiplier", 1, 1, 20);
-        gkMedkit = b.comment("每人常駐的醫療包（格式同 /give，空字串＝不給）").define("medkit", "provinggrounds:carfak");
+        gkMedkit = b.comment("每人常駐的醫療包（格式同 /give，空字串＝不給）").define("medkit", "lrtactical:consumable{ConsumableId:\"lrtactical:carfak\"}");
         b.pop();
 
         b.pop();

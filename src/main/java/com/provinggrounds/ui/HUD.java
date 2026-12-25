@@ -37,12 +37,7 @@ public final class HUD {
         Font font = mc.font;
         renderTaskProgress(g, font, w);
         BRStatePacket s = ClientBRState.get();
-        if (s.phase() == ClientBRState.PHASE_NONE) {
-            // 非大逃殺模式：扶起讀條沿用大逃殺的畫法與位置（計畫書 V-04）
-            byte rk = com.provinggrounds.client.ClientReviveState.kind();
-            if (rk != 0) renderProgress(g, font, rk, com.provinggrounds.client.ClientReviveState.progress(), w, h - 92 - 26);
-            return;
-        }
+        if (s.phase() == ClientBRState.PHASE_NONE) return;
 
         // 每個元件照原本的位置畫，HudLayout 負責玩家自訂的位置、大小、開關（主選單「HUD 介面設定」）
         renderMinimap(g, font, s, mc, w, h);
@@ -229,12 +224,12 @@ public final class HUD {
             panel(g, x, y, boxW, 20);
             g.drawString(font, hint, x + PAD + 2, y + 6, color, false);
         }
-        renderProgress(g, font, s.progressKind(), s.progress(), w, y - 26);
+        renderProgress(g, font, s, w, y - 26);
     }
 
     /** 讀條：扶起隊友 / 被扶起 / 啟動祭壇。 */
-    private static void renderProgress(GuiGraphics g, Font font, byte kind, float progress, int w, int y) {
-        String label = switch (kind) {
+    private static void renderProgress(GuiGraphics g, Font font, BRStatePacket s, int w, int y) {
+        String label = switch (s.progressKind()) {
             case ClientBRState.PROGRESS_REVIVING -> Tr.t("hud.progress.reviving");
             case ClientBRState.PROGRESS_BEING_REVIVED -> Tr.t("hud.progress.being_revived");
             case ClientBRState.PROGRESS_ALTAR -> Tr.t("hud.progress.altar");
@@ -245,7 +240,7 @@ public final class HUD {
         panel(g, x, y, boxW, 22);
         g.drawString(font, label, x + PAD + 2, y + 3, TEXT, false);
         int barX = x + PAD + 2, barW = boxW - PAD * 2 - 4, barY = y + 15;
-        float p = Math.max(0f, Math.min(1f, progress));
+        float p = Math.max(0f, Math.min(1f, s.progress()));
         g.fill(barX, barY, barX + barW, barY + 3, 0xFF2A3344);
         g.fill(barX, barY, barX + (int) (barW * p), barY + 3, ACCENT);
     }
@@ -254,20 +249,37 @@ public final class HUD {
 
     private static void renderKillFeed(GuiGraphics g, Font font, int w, int topY) {
         ClientBRState.KillEntry[] kills = ClientBRState.kills();
-        if (kills.length == 0) return;
         long now = System.currentTimeMillis();
-        float scale;
-        try { scale = com.provinggrounds.config.PGClientConfig.CLIENT.hudScale.get().floatValue(); }
-        catch (IllegalStateException e) { scale = 1.0f; }
-        java.util.List<DetailedKillfeedRenderer.Row> rows = new java.util.ArrayList<>(kills.length);
+        int y = topY;
         for (ClientBRState.KillEntry k : kills) {
+            long age = now - k.timeMs();
+            float alpha = age > ClientBRState.KILL_SHOW_MS - 1000
+                ? Math.max(0f, (ClientBRState.KILL_SHOW_MS - age) / 1000f) : 1f;
+            if (alpha <= 0.05f) continue;
             KillFeedPacket d = k.data();
-            int flags = d.flags() | (d.knock() ? com.provinggrounds.network.KillNoticePacket.KNOCK : 0);
-            rows.add(new DetailedKillfeedRenderer.Row(
-                d.killer(), d.killerColor(), d.victim(), d.victimColor(),
-                d.weapon(), d.weaponLabel(), flags, k.timeMs()));
+            // 淘汰：「擊殺者 ▸ 被殺者」（非玩家致死：「☠ 被殺者」）；擊倒：「擊倒者 擊倒 被擊倒者」（非玩家：「倒地 被擊倒者」）
+            String sep = d.knock()
+                ? (d.killer().isEmpty() ? Tr.t("hud.feed.downed") + " " : " " + Tr.t("hud.feed.knock") + " ")
+                : (d.killer().isEmpty() ? "☠ " : "  ▸  ");
+            String marks = d.headshot() ? " ◎" : ""; // 爆頭
+            String killer = AiTierLabel.decorate(d.killer()), victim = AiTierLabel.decorate(d.victim());
+            int wKiller = font.width(killer);
+            int wSep = font.width(sep);
+            int wVictim = font.width(victim + marks);
+            int boxW = wKiller + wSep + wVictim + PAD * 2;
+            int x = w - boxW - 8;
+            g.fill(x, y, x + boxW, y + 14, withAlpha(BG, alpha * 0.92f));
+            int tx = x + PAD;
+            if (!d.killer().isEmpty()) {
+                g.drawString(font, killer, tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.killer(), d.killerColor()), alpha), false);
+                tx += wKiller;
+            }
+            g.drawString(font, sep, tx, y + 3, withAlpha(TEXT_DIM, alpha), false);
+            tx += wSep;
+            g.drawString(font, victim, tx, y + 3, withAlpha(0xFF000000 | ClientTeamColors.colorFor(d.victim(), d.victimColor()), alpha), false);
+            if (!marks.isEmpty()) g.drawString(font, marks, tx + font.width(victim), y + 3, withAlpha(0xFFFFD040, alpha), false);
+            y += 16;
         }
-        DetailedKillfeedRenderer.render(g, font, w, topY, now, scale, rows);
     }
 
     // ── 繪圖小工具 ──────────────────────────────────────────────────────────

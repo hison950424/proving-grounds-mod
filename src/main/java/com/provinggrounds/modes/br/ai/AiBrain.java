@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.core.ProneManager;
 import com.provinggrounds.core.TeamManager;
 import com.provinggrounds.modes.br.Backpack;
@@ -105,14 +105,16 @@ final class AiBrain {
     @Nullable private Vec3 wander;
     private boolean wanderFlat;
     private static final float TURN_RATE = 40f, TRAVEL_TURN_RATE = 18f;
-    /** 這 tick 躲在矮掩體後：一定要蹲著（不受姿勢鎖定限制）。 */
+    /** 這 tick 躲在矮掩體後或原地打藥：一定要蹲著（不受姿勢鎖定限制）。 */
     boolean forceCrouch;
+    /** 這 tick 要趴著（一格高掩體後面扶人）。 */
+    boolean wantProne;
     /** 這 tick 正在踩進掩體停靠點最後一小段：微操不可以改移動方向。 */
     boolean precisionStep;
+    /** 每 tick 找掩體的射線預算。 */
+    final AiRayBudget rays = new AiRayBudget();
     /** 這 tick 戰術性蹲下（閃子彈、掩體後換彈）。 */
     boolean wantCrouch;
-    /** 這 tick 要趴下（救援一格高掩體後的倒地隊友）。 */
-    boolean wantProne;
     private long wanderUntil;
 
     AiBrain(AiPlayer self) {
@@ -132,17 +134,17 @@ final class AiBrain {
         this.status = new AiStatus(this);
         this.ambush = new AiAmbush(this);
         this.pro = new AiPro(this);
-        this.peek = new AiCornerPeek(this);
         this.suppression = new AiSuppression(this);
+        this.antiSniper = new AiAntiSniper(this);
         this.playbook = new AiPlaybook(this);
         this.retaliate = new AiRetaliate(this);
         this.threat = new ThreatContext(this);
         this.arbitrator = new AiArbitrator(this);
         this.micro = new AiMicro(this);
-        this.effects = new AiSpecialEffects(this);
-        this.antiSniper = new AiAntiSniper(this);
-        this.movementTactics = new AiMovementTacticsEvaluator(this);
-        this.nav.bindMovementTactics(this.movementTactics);
+        this.peek = new AiCornerPeek(this);
+        this.movement = new AiMovementTacticsEvaluator(this);
+        this.gadgets = new AiGadgets(this);
+        this.nav.bindMovement(movement);
     }
 
     /** 落地後 15 秒內、還沒湊齊槍、防具和藥：專心發育。 */
@@ -162,16 +164,15 @@ final class AiBrain {
         sprint = false;
         dropVelocity = null;
         wantCrouch = false;
-        wantProne = false;
         wantStealthCrouch = false;
         wantCombatDodgeCrouch = false;
         forceCrouch = false;
+        wantProne = false;
         precisionStep = false;
         runForced = false;
         stationary = false;
         nav.priority = 1;
         nav.resetOutputs();
-        AiMatchStatsTracker.gearTick(self); // AL-04 裝備快照／碎甲
         nav.clearRefusal();
         focus = null;
         combatFocus = false;
@@ -180,18 +181,12 @@ final class AiBrain {
         if (!br.isInPlay() || !br.isAliveParticipant(self.getUUID()) || self.isSpectator()) {
             senses.clear();
             threat.clear();
+            peek.reset();
+            movement.reset();
+            gadgets.reset();
             antiSniper.clear();
-            movementTactics.reset();
-            AiReactionHelper.clear(self); // AA：死亡／重生／對局外一律清空反應通道
+            AiReactionHelper.clear(self); // 死亡、重生、對局外：反應計時歸零
             apply();
-            return;
-        }
-        if (effects.lagged()) { // 欸伺服器卡了：暫停所有戰術決策、開火、換彈、打藥
-            state = "伺服器延遲中";
-            loot.interrupt();
-            support.abortHealing();
-            PgGunOps.aim(self, false);
-            apply(); // 慣性滑行在 effects.afterInput
             return;
         }
         TeamBlackboard own = TeamBlackboard.of(self.getUUID());
@@ -207,12 +202,19 @@ final class AiBrain {
             tickDrop(br);
             return;
         }
+        if (self.pranks.lagged()) { // 欸伺服器卡了：不思考，照最後方向滑行
+            state = "斷線";
+            loot.interrupt();
+            self.pranks.coast();
+            return;
+        }
         if (br.isDowned(self.getUUID())) {
             loot.interrupt();
             if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
             senses.update(now);
-            noteSightings(TeamBlackboard.of(self.getUUID()));
+            noteSightings(own);
             state = "倒地求生";
+            antiSniper.clear();
             support.tickDowned();
             apply();
             return;
@@ -221,28 +223,24 @@ final class AiBrain {
             hasLanded = true;
             landedAt = now;
         }
-        if (WallClimb.isClimbing(self)) { // 窺探／攀爬／貼牆滑行中雙手騰不出來
-            if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) {
-                movementTactics.tickFrame(now, target);
-                if (!WallClimb.isClimbing(self)) {
-                    apply();
-                    return;
-                }
-            }
-            if (tryHighTierWallJumpDiveCombo()) {
-                return;
-            }
+        com.provinggrounds.core.AirStrafePhysics.tickAiGroundReset(self); // 落地後恢復可走上台階的高度
+        if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) { // 掛在牆上：只做探頭、放手或蹬牆跳
+            senses.update(now);
+            noteSightings(own);
+            movement.tickHanging();
             self.zza = 0;
             self.xxa = 0;
             self.setJumping(false);
-            state = (WallClimb.isPeeking(self) ? WallClimb.NAME_LEDGE_PEEK
-                : WallClimb.isSliding(self) ? WallClimb.NAME_WALL_SLIDE : WallClimb.NAME_WALL_CLIMB) + "中";
+            self.setShiftKeyDown(false);
             return;
         }
-        if (ProneManager.isMidairDiving(self)) {
-            state = WallClimb.NAME_DIVE + "中";
-        } else if (WallClimb.isWallJumping(self)) {
-            state = WallClimb.NAME_WALL_JUMP + "中";
+        if (WallClimb.isClimbing(self) && !movement.tryClimbEscape()) { // 翻爬中雙手騰不出來
+            if (nav.climbEnd == null) nav.climbEnd = WallClimb.serverClimbTarget(self); // 滑牆滑到開口自動翻進去
+            self.zza = 0;
+            self.xxa = 0;
+            self.setJumping(false);
+            state = "翻爬中";
+            return;
         }
         nav.watchFall(now);
         status.update();
@@ -250,27 +248,29 @@ final class AiBrain {
         senses.setAlerted(suppression.confused() || senses.alert != null
             || now - TeamBlackboard.of(self.getUUID()).lastCombat < 100);
         senses.update(now);
-        noteSightings(TeamBlackboard.of(self.getUUID()));
+        noteSightings(own);
+        support.tickBomb();
         nav.allowEscape = senses.contacts.values().stream().noneMatch(c -> c.visible);
         if ((now + self.getId()) % 10 == 0) {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-            for (AiSenses.Contact c : senses.contacts.values()) {
-                if (!status.jammed && c.visible && !c.shared && !TeamManager.get().isSameTeam(c.id, self.getUUID())) squad.report(self, c);
+            if (!self.pranks.jammed()) { // 顯示干擾中：收不到也送不出小隊情報
+                for (AiSenses.Contact c : senses.contacts.values()) if (c.visible && !c.shared) squad.report(self, c);
+                squad.receive(self, senses.contacts, now);
             }
-            if (!status.jammed) squad.receive(self, senses.contacts, now); // 干擾中：收不到也送不出小隊情報
             noteDangers(squad);
         }
-        effects.tick(now);
+        self.pranks.tick(this);
         think(br);
         micro.apply(target);
-        antiSniper.apply(target); // Z-01：被遠距狙擊時接管這 tick 的蛇行、跳躍、趴下與封煙
-        movementTactics.tickFrame(now, target); // AV-02/AV-03：高樓貼牆滑行、牆緣窺探、二段/三段空中連段
-        AiAmmoManager.guaranteeFloor(this); // AF-01：第 2 圈縮圈起，每口徑不足一組就補一組
-        if (!effects.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
-        if (effects.rooted()) holdStill(); // 定身中不算卡住
+        peek.frame();
+        movement.tickFrame(target);
+        AiAmmoManager.guaranteeFloor(this);
+        if (!self.pranks.brainwashed()) bag.tick(); // 洗腦：不能開物品欄整理
+        if (self.pranks.rooted()) holdStill(); // 定身中不算卡住
         watchdog();
+        sectorWatch();
         apply();
-        AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode(), support.healPhase(), now); // 只記錄，不影響行為
+        AiMatchStatsTracker.tick(self.getUUID(), arbitrator.statsMode()); // 只記錄，不影響行為
     }
 
     // ── 三層狀態機 ───────────────────────────────────────────────────────────
@@ -291,30 +291,26 @@ final class AiBrain {
     @Nullable private BooleanSupplier tactic, goal;
     private long tacticTick, goalTick, tacticStart, goalStart;
 
-    /** 非戰鬥行動的最短鎖定時間（2 秒）。戰鬥行為的維持與打斷只由 AiArbitrator 決定。 */
+    /** 行動最短鎖定時間（2 秒）。 */
     private static final int COMMIT_TICKS = 40;
-    /** tactics 前幾項（致盲～毒火）不受鎖定限制；撤退狀態、扶人與戰鬥狀態在清單中的位置。 */
-    private static final int URGENT_TACTICS = 9, RETREAT_INDEX = 13, REVIVE_INDEX = 15, COMBAT_INDEX = 17;
-    /** 這 tick 的射線預算。 */
-    final AiRayBudget rays = new AiRayBudget();
-    /** 特殊道具的強制效果（真人靠客戶端產生的那些）。 */
-    final AiSpecialEffects effects;
+    /** tactics 前幾項（致盲～毒火）不受鎖定限制；治療中、撤退狀態、扶人與戰鬥狀態在清單中的位置。 */
+    private static final int URGENT_TACTICS = 9, HEALING_INDEX = 9, RETREAT_INDEX = 13, REVIVE_INDEX = 15, COMBAT_INDEX = 17;
 
     private final AiProgress progress = new AiProgress();
     // 以下模組只是戰鬥主狀態的執行者，由 AiArbitrator 呼叫
     final AiAmbush ambush;
     final AiPro pro;
-    final AiCornerPeek peek;
     final AiSuppression suppression;
+    final AiAntiSniper antiSniper;
     final AiPlaybook playbook;
     final AiRetaliate retaliate;
     final AiArbitrator arbitrator;
     /** 微操副層。 */
     final AiMicro micro;
-    /** Z-01 遠距狙擊應變（群組 D 的隊友倒地應變共用）。 */
-    final AiAntiSniper antiSniper;
-    /** AV-02／AV-03：AI 分級身法權限與四大戰術決策控制器。 */
-    final AiMovementTacticsEvaluator movementTactics;
+    /** 轉角側移拉出、依強度的身法。 */
+    final AiCornerPeek peek;
+    final AiMovementTacticsEvaluator movement;
+    final AiGadgets gadgets;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -334,19 +330,21 @@ final class AiBrain {
     // 這 tick 的情境
     private BattleRoyaleMode br;
     @Nullable private AiSenses.Contact target;
-
-    @Nullable AiSenses.Contact target() { return target; }
     @Nullable private Circle circle;
 
     /** 自己小隊被偵測器掃到，提高警覺到這個時間（手上保持拿槍）。 */
     long exposedUntil;
     /** 5 格內有敵人動靜：這段時間不開箱、不整理背包、不開始非緊急讀條。 */
-    private long closeThreatUntil, lastCloseSound;
+    private long closeThreatUntil, lastCloseSound, lastLootAlert;
 
     boolean closeThreat() { return now < closeThreatUntil; }
 
+    @Nullable
+    AiSenses.Contact target() { return target; }
+
     /** 5 格內出現敵方腳步聲或貼臉的敵人：立刻中斷開箱、整理、讀祭壇與血量還夠時的打藥。 */
     private boolean checkCloseThreat() {
+        if (!AiConfig.cqcEnabled()) return false;
         boolean threat = target != null && target.visible && target.pos.distanceToSqr(self.position()) <= 25;
         for (AiHearing.Heard h : hearing.recent()) {
             if (h.tick() <= lastCloseSound || now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 25) continue;
@@ -368,15 +366,16 @@ final class AiBrain {
     }
 
     /**
-     * 計畫書 02：搜刮（開箱、撿東西）時每 5 tick 掃一次 24 格內的敵方腳步聲與槍聲，
-     * 一有近身威脅就中斷搜刮、鎖住 2 秒不准再搜（改由聽聲預瞄與交戰接手，進掩體接戰）。
+     * 搜刮時每 5 tick 聽一次 24 格內的敵方腳步聲與槍聲：一有動靜就蓋上箱子、2 秒內不再搜，改由聽聲預瞄與交戰接手。
+     * 手上還沒有能打的槍時繼續搜（不然只會空手發呆）。
      */
     private boolean checkLootAlert() {
-        if (now % 5 != 0 || (loot.target() == null && loot.groundTarget() == null)) return false;
+        if (now % 5 != 0 || (loot.target() == null && loot.groundTarget() == null) || combat.bestGunSlot(12) < 0) return false;
         for (AiHearing.Heard h : hearing.recent()) {
-            if (now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 24 * 24) continue;
+            if (h.tick() <= lastLootAlert || now - h.tick() > 10 || h.pos().distanceToSqr(self.position()) > 24 * 24) continue;
             AISoundEventBus.Kind k = h.kind();
             if (k != AISoundEventBus.Kind.WALK && k != AISoundEventBus.Kind.SPRINT && k != AISoundEventBus.Kind.GUNFIRE) continue;
+            lastLootAlert = now + 100; // 遠處一直有聲音時，至少讓它搜 3 秒再重新警戒
             loot.interrupt();
             closeThreatUntil = Math.max(closeThreatUntil, now + 40);
             return true;
@@ -387,8 +386,8 @@ final class AiBrain {
     private void think(BattleRoyaleMode mode) {
         br = mode;
         circle = br.circle();
-        // 貼臉突發：解除主狀態鎖定、改盯這個人；打藥中被貼臉：放下藥反打
-        boolean ambushedUpClose = arbitrator.checkCloseQuarters() | arbitrator.checkHealBreach();
+        // 近距離突然冒出敵人：解除主狀態鎖定；打藥中被貼臉：放下藥反打
+        boolean surprised = arbitrator.checkCloseQuarters() | arbitrator.checkHealBreach();
         target = combat.chooseTarget();
         if (target != null) {
             focus = target.predicted(now).add(target.aim);
@@ -396,17 +395,16 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency() | checkCloseThreat() | ambushedUpClose;
+        boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | antiSniper.poll() | surprised;
         if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
         if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
-        interrupt |= checkLootAlert();
         if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
-            TeamBlackboard squadNow = TeamBlackboard.of(self.getUUID());
+            TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
             if (isCommander()) {
-                if (now % 20 == 0) planIntent(squadNow);
+                if (now % 20 == 0) planIntent(squad);
                 if (TeamTactics.advantage(this)) {
-                    squadNow.intent = SquadIntent.ADVANCE;
-                    squadNow.intentPoint = squadNow.advantageAt;
+                    squad.intent = SquadIntent.ADVANCE;
+                    squad.intentPoint = squad.advantageAt;
                 }
             }
             TeamTactics.assignRoles(this);
@@ -419,8 +417,12 @@ final class AiBrain {
             interrupt = true;
         }
         threat.update(target);
-        if (!status.blind && !status.hazard && zoneRunUrgent()) { // AL-01：血量撐不到安全區：中斷打藥、最高優先跑圈
+        if (zoneRunFirst()) {
             support.interruptHealing();
+            if (board.altar != null) {
+                if (br.isReadingAltar(self.getUUID())) br.interruptProgress(self);
+                board.altar = null;
+            }
             if (run(urgentZoneRun)) {
                 choose(urgentZoneRun);
                 return;
@@ -430,12 +432,8 @@ final class AiBrain {
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
         BooleanSupplier held = evaluate ? tactic : null; // 剛跑過又失敗的不再重跑
-        // 行動鎖定：非戰鬥行動切過去後至少做 2 秒；戰鬥行為不另外計時，由仲裁器決定要不要維持。
-        // 維持期間只有保命類戰術、緊急的戰鬥與搶拉能搶走；最高危機時整張清單重新挑
-        int at = held == null ? -1 : tactics.indexOf(held);
-        boolean keep = at == RETREAT_INDEX || at == COMBAT_INDEX ? arbitrator.holds(target)
-            : held != null && now - tacticStart < COMMIT_TICKS && !arbitrator.crisis(target);
-        if (held != null && keep) {
+        // 行動鎖定：切到一個行動後至少做 2 秒；只有保命類戰術、看得到敵人的交戰與三種最高危機能搶走
+        if (held != null && now - tacticStart < COMMIT_TICKS && !crisis()) {
             for (BooleanSupplier option : tactics) {
                 if (option != held && urgent(option) && run(option)) {
                     choose(option);
@@ -458,6 +456,13 @@ final class AiBrain {
 
     private final BooleanSupplier urgentZoneRun = this::doZoneRun;
 
+    /** 要不要放下所有事先跑圈：撐不到安全區，而且不是正在脫困、炸牆、丟東西，手上的藥讀完也救不回來。 */
+    private boolean zoneRunFirst() {
+        if (status.blind || status.hazard || now < settleUntil || now < escapeUntil || detour != null
+            || combat.throwing() || breach.retreating() || !zoneRunUrgent()) return false;
+        return !support.isHealing() || !support.finishingSaves(br.zoneDamagePerSecond(), zoneRunSeconds());
+    }
+
     private void choose(BooleanSupplier option) {
         if (option != tactic) tacticStart = now;
         tactic = option;
@@ -472,12 +477,20 @@ final class AiBrain {
         return done && !moveRefused;
     }
 
-    /** 不受行動鎖定限制的戰術（清單前段的保命項目；緊急的戰鬥與搶拉由仲裁器認定）。 */
+    /** 不受行動鎖定限制的戰術（清單前段的保命項目，加上看得到敵人時的交戰）。 */
     private boolean urgent(BooleanSupplier option) {
         int i = tactics.indexOf(option);
-        return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX
-            || (i == COMBAT_INDEX && arbitrator.combatUrgent(target))
-            || (i == REVIVE_INDEX && arbitrator.rescueUrgent()));
+        // 已經在打藥就一定輪到打藥流程，否則被鎖定的「撤退／開始打藥」只會站著空轉
+        return i >= 0 && (i < URGENT_TACTICS || i == RETREAT_INDEX || (i == HEALING_INDEX && support.isHealing())
+            || (i == REVIVE_INDEX && arbitrator.rescueUrgent())
+            || (i == COMBAT_INDEX && ((target != null && target.visible) || ambush.active() || retaliate.active() || suppression.confused() || antiSniper.active())));
+    }
+
+    /** 三種最高危機：剛被敵人打中、敵人在 6 格內、毒圈正要吞掉自己。 */
+    private boolean crisis() {
+        if (now - lastEnemyHit <= 10) return true;
+        if (target != null && target.visible && target.pos.distanceToSqr(self.position()) < 36) return true;
+        return ambush.active() || zonePressure();
     }
 
     /** 人在圈外，或毒圈正在收、自己還沒進下一圈。 */
@@ -516,27 +529,24 @@ final class AiBrain {
     void relax() {
         focus = null;
         combatFocus = false;
-        PgGunOps.aim(self, false);
+        TaczBot.aim(self, false);
     }
 
-    /**
-     * 計畫書 AL-01：跑圈優先。在圈外（或圈正在收、趕到下一圈＋打藥時間超過收縮倒數）時，
-     * 目前血量撐不住「跑進安全區的預計損血＋4 點餘裕」就回傳 true：禁止原地讀條，全速跑圈。
-     */
-    boolean zoneRunUrgent() {
+    /** 跑進安全區（圈正在收時是下一圈）要幾秒。 */
+    private double zoneRunSeconds() {
+        return AiZoneRun.seconds(outsideZone() ? circle.distanceOutside(self.getX(), self.getZ())
+            : Math.hypot(self.getX() - circle.nextX(), self.getZ() - circle.nextZ()) - circle.nextRadius());
+    }
+
+    /** 人在圈外（或圈正在收、趕到下一圈再加打藥就來不及），照目前血量撐不到安全區。 */
+    private boolean zoneRunUrgent() {
         if (circle == null || !circle.started()) return false;
-        double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
-        if (dps <= 0) return false;
-        final double speed = 5.0, healSeconds = 4.0; // 格／秒、估計醫療讀條秒數
-        double dist;
-        if (outsideZone()) {
-            dist = circle.distanceOutside(self.getX(), self.getZ()) + 2;
-        } else {
-            if (!circle.isShrinking() || !shouldMoveIn(circle) || circle.nextRadius() < 0) return false;
-            dist = Math.max(0, Math.hypot(self.getX() - circle.nextX(), self.getZ() - circle.nextZ()) - circle.nextRadius()) + 2;
-            if (dist / speed + healSeconds <= circle.secondsLeft()) return false;
+        if (!outsideZone()) {
+            final double healSeconds = 4; // 估計一個醫療品的讀條秒數
+            if (!circle.isShrinking() || circle.nextRadius() < 0 || !shouldMoveIn(circle)
+                || zoneRunSeconds() + healSeconds <= circle.secondsLeft()) return false;
         }
-        return self.getHealth() < dist / speed * dps + 4.0;
+        return AiZoneRun.urgent(self.getHealth(), br.zoneDamagePerSecond(), zoneRunSeconds());
     }
 
     private boolean outsideZone() {
@@ -597,7 +607,7 @@ final class AiBrain {
 
     private boolean doHazard() {
         zoneMove = true; // 走出毒火：不過濾
-        return status.tickHazard(target) || effects.tickShelter(target);
+        return status.tickHazard(target) || status.tickShelter(target);
     }
 
     private boolean doThrow() {
@@ -615,16 +625,16 @@ final class AiBrain {
 
     /** 看門狗觸發後的強制脫離：朝一個方向衝跳。 */
     private boolean doWatchdogEscape() {
-        Vec3 around = detour;
-        if (around != null) { // 繞行中：走到或超時、走不到、遇敵就結束
-            if (now >= detourUntil || nav.failed() || (target != null && target.visible)
-                || around.distanceToSqr(self.position()) < 2.25) {
+        if (detour != null) { // 繞行中：走到、超時、走不到或遇敵就結束
+            if (now >= detourUntil || nav.failed() || (target != null && target.visible)) {
                 detour = null;
             } else {
-                zoneMove = true; // 繞路不套用圈外與進展過濾
-                walkTo(around, 1.0);
-                state = "繞路脫困";
-                return true;
+                zoneMove = true; // 不套用圈外與進展過濾
+                if (!walkTo(detour, 1.2)) {
+                    state = "繞路脫困";
+                    return true;
+                }
+                detour = null;
             }
         }
         if (now >= escapeUntil) return false;
@@ -662,12 +672,11 @@ final class AiBrain {
     }
 
     private boolean doZoneRun() {
-        boolean urgentRun = zoneRunUrgent();
-        if (!urgentRun && (!outsideZone() || (target != null && target.visible))) return false;
+        if (!zoneRunUrgent() && (!outsideZone() || (target != null && target.visible))) return false;
         loot.interrupt();
         nav.priority = 2;
         support.zoneSpecials();
-        if (!urgentRun && support.startZoneHealing(circle, target)) {
+        if (support.startZoneHealing(circle, target)) {
             state = "毒圈打藥";
         } else if (breach.tickEscape(circle)) {
             state = "炸牆脫困";
@@ -830,7 +839,7 @@ final class AiBrain {
     private boolean goalIntent() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         Vec3 point = squad.intentPoint;
-        boolean busy = loot.busy() || support.isHealing() || PgGunOps.isReloading(self);
+        boolean busy = loot.busy() || support.isHealing() || TaczBot.isReloading(self);
         boolean want = squad.leader != null && point != null && !busy && squad.intent != SquadIntent.DEVELOP
             && self.position().distanceToSqr(point) > (heeding ? 12 * 12 : 20 * 20);
         if (want != heeding && now - heedSwitch >= 40) {
@@ -985,14 +994,13 @@ final class AiBrain {
             || (mode() == SquadMode.SOLO ? wallSides(2) >= 2 : besideWall());
     }
 
-    /** reach 格內有幾個方向有有效實心掩體（兩格高的完整方塊，假掩體不算）。 */
+    /** reach 格內有幾個方向有兩格高的完整實心方塊（柵欄、樓梯、玻璃等假掩體不算）。 */
     private int wallSides(int reach) {
         BlockPos feet = BlockPos.containing(self.getX(), self.getY() + 0.2, self.getZ());
         int sides = 0;
         for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             for (int d = 1; d <= reach; d++) {
-                if (AiCover.evaluateCoverTier(self.serverLevel(), feet.relative(side, d), self.position())
-                    == AiCover.CoverTier.TIER_2_FULL) {
+                if (AiCover.full(self.serverLevel(), feet.relative(side, d))) {
                     sides++;
                     break;
                 }
@@ -1047,14 +1055,13 @@ final class AiBrain {
     }
 
     /** 兩格內有有效實心掩體（貼著牆或轉角）。 */
-    private boolean besideWall() {
-        return wallSides(2) > 0;
-    }
+    private boolean besideWall() { return wallSides(2) > 0; }
 
     /** 自己親眼看到（或偵測器給的）敵人寫進小隊敵情表。 */
     private void noteSightings(TeamBlackboard squad) {
+        if (self.pranks.jammed()) return;
         for (AiSenses.Contact c : senses.contacts.values()) {
-            if (TeamManager.get().isSameTeam(c.id, self.getUUID())) continue; // 認錯的隊友不寫進敵情表
+            if (senses.mate(c.id)) continue;
             if (c.visible && !c.shared) {
                 if ((now + self.getId()) % 5 == 0) squad.enemies.note(c.id, c.pos, 1, 1, now);
             } else if (c.rough && now - c.seenTick < 2) {
@@ -1126,7 +1133,7 @@ final class AiBrain {
             assignRevive(squad);
         }
         // 目標鎖定 2 秒；之後每 10 tick 重新挑一次
-        if (goal != null && (now - goalTick < STRATEGY_EVERY || (now - goalStart < COMMIT_TICKS && !arbitrator.crisis(target))) && run(goal)) return true;
+        if (goal != null && (now - goalTick < STRATEGY_EVERY || (now - goalStart < COMMIT_TICKS && !crisis())) && run(goal)) return true;
         for (BooleanSupplier option : goals) {
             if (run(option)) {
                 if (option != goal) goalStart = now;
@@ -1264,40 +1271,43 @@ final class AiBrain {
     private Vec3 streakPos = Vec3.ZERO;
     @Nullable private Vec3 detour;
     private long detourUntil;
-    /** 連續脫困幾次、淨移動不到幾格就改繞路；黑名單多久。 */
-    private static final int STREAK_LIMIT = 3, DETOUR_BAN_TICKS = 200;
+    /** 連續脫困幾次、淨移動不到幾格就改繞路；目標與那一帶封多久。 */
+    private static final int STREAK_LIMIT = 2, DETOUR_TICKS = 200;
     private static final double STREAK_RADIUS = 3;
 
-    /**
-     * 跑圈、搜刮時在同一點連續脫困：把目前目標與朝它走的那一帶封 10 秒，改走側向 60～120 度的繞行中繼點。
-     * 回傳 true = 已經改成繞路。
-     */
-    private boolean tryDetour(Vec3 here) {
+    /** 在同一點連續卡住：把目前目標與朝它走的那一帶封 10 秒，改走側向 60～120 度的中繼點。回傳有沒有改成繞路。 */
+    private boolean tryDetour(Vec3 here, @Nullable Vec3 to) {
         if (stuckStreak == 0 || Math.hypot(here.x - streakPos.x, here.z - streakPos.z) >= STREAK_RADIUS) {
             stuckStreak = 0;
             streakPos = here;
         }
-        stuckStreak++;
-        if (stuckStreak < STREAK_LIMIT || (target != null && target.visible)) return false;
-        Vec3 goal = nav.goal();
-        if (goal == null) goal = circle != null ? new Vec3(circle.nextX(), here.y, circle.nextZ()) : here.add(1, 0, 0);
-        Vec3 toward = goal.subtract(here).multiply(1, 0, 1);
+        if (++stuckStreak < STREAK_LIMIT || (target != null && target.visible)) return false;
+        if (to == null) to = circle != null ? new Vec3(circle.nextX(), here.y, circle.nextZ()) : here.add(1, 0, 0);
+        Vec3 toward = to.subtract(here).multiply(1, 0, 1);
         toward = toward.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : toward.normalize();
-        board.ban(BlockPos.containing(goal), now, DETOUR_BAN_TICKS);
-        nav.avoid(here.add(toward.scale(4)), now + DETOUR_BAN_TICKS);
+        board.ban(BlockPos.containing(to), now, DETOUR_TICKS);
+        nav.avoid(here.add(toward.scale(4)), now + DETOUR_TICKS);
         int first = self.getRandom().nextBoolean() ? 1 : -1;
+        Vec3 unsure = null;
         for (int degrees : new int[] { 90, 60, 120 }) {
             for (int side : new int[] { first, -first }) {
                 Vec3 q = here.add(toward.yRot((float) Math.toRadians(side * degrees)).scale(9));
                 BlockPos p = AiNavigator.standPos(self.serverLevel(), q.x, here.y, q.z);
-                if (p == null || Math.abs(p.getY() - here.y) > 4 || board.banned(p, now) || !nav.reachable(Vec3.atBottomCenterOf(p), now)) continue;
-                detour = Vec3.atBottomCenterOf(p);
-                detourUntil = now + DETOUR_BAN_TICKS;
-                stuckStreak = 0;
-                return true;
+                if (p == null || Math.abs(p.getY() - here.y) > 4 || board.banned(p, now)
+                    || (!outsideZone() && !zoneAllows(Vec3.atBottomCenterOf(p)))) continue;
+                int reach = nav.checkReach(Vec3.atBottomCenterOf(p), now);
+                if (reach > 0) return startDetour(Vec3.atBottomCenterOf(p));
+                if (reach == 0 && unsure == null) unsure = Vec3.atBottomCenterOf(p); // 這 tick 尋路額度用完：先記著
             }
         }
-        return false;
+        return unsure != null && startDetour(unsure);
+    }
+
+    private boolean startDetour(Vec3 to) {
+        detour = to;
+        detourUntil = now + DETOUR_TICKS;
+        stuckStreak = 0;
+        return true;
     }
 
     /** 這 tick 是定點架槍、打藥、扶人之類該站著的事，看門狗不計時。 */
@@ -1320,9 +1330,10 @@ final class AiBrain {
         boolean again = now - lastReset < 600;
         lastReset = now;
         resets++;
-        AiMatchStatsTracker.stuck(self.serverLevel(), self.blockPosition(), move.lengthSqr() > 0.01 ? move : self.getLookAngle());
+        AiMatchStatsTracker.stuck();
         dogPos = p;
         dogTick = now;
+        Vec3 blockedGoal = nav.goal();
         loot.abandon();
         highGround.abandon();
         wander = null;
@@ -1334,10 +1345,9 @@ final class AiBrain {
         crouching = false;
         self.setShiftKeyDown(false);
         if (ProneManager.isProne(self.getUUID())) ProneManager.toggle(self);
-        if (tryDetour(p)) return;
+        if (tryDetour(p, blockedGoal)) return;
         if (breach.force(circle)) return;
-        // 室內不朝安全區方向直線硬推（只會貼牆磨）：改找出口
-        if (nav.enclosed(now)) {
+        if (nav.enclosed(now)) { // 室內不朝安全區直線硬推（只會貼牆磨）：改找出口
             nav.requestExit(now);
             return;
         }
@@ -1399,11 +1409,11 @@ final class AiBrain {
         now = self.server.getTickCount();
         List<String> out = new ArrayList<>();
         out.add("§6── AI 診斷：" + self.getGameProfile().getName() + " ──");
-        out.add(String.format("血量 %.0f/%.0f　護甲 %d%s　目前行為：%s", self.getHealth(), self.getMaxHealth(), self.getArmorValue(),
+        out.add(String.format("血量 %.0f/%.0f　護盾 %d%s　目前行為：%s", self.getHealth(), self.getMaxHealth(),
+            (int) java.util.Arrays.stream(com.provinggrounds.core.EvoShieldSystem.readWornShields(self)).sum(),
             mode.isDowned(self.getUUID()) ? "　（倒地）" : "", state));
         out.add("主狀態：" + arbitrator.stateLabel() + "　鎖定剩餘 " + arbitrator.lockRemaining() + " tick　變體：" + arbitrator.variantLabel()
             + "　微操：" + micro.label());
-        out.add("異常狀態：" + status.describeEffects());
         out.add("情報：" + threat.label() + (threat.valid() && threat.type == ThreatContext.Type.SUSPECTED_ZONE
             ? "（懷疑區域半徑 " + (int) threat.radius + " 格）" : "") + "　視覺認知槽最高 " + senses.recognition() + "%");
         StringBuilder guns = new StringBuilder("武器：");
@@ -1411,11 +1421,11 @@ final class AiBrain {
             ItemStack s = self.getInventory().getItem(slot);
             if (s.isEmpty()) continue;
             guns.append(s.getHoverName().getString());
-            if (AiItems.isGun(s)) guns.append(" ").append(PgGunOps.loaded(s)).append("+").append(AiItems.reserve(self, s));
+            if (AiItems.isGun(s)) guns.append(" ").append(TaczBot.loaded(s)).append("+").append(AiItems.reserve(self, s));
             guns.append("　");
         }
         out.add(guns.toString());
-        out.add("醫療品 " + AiItems.countMedical(self) + "　投擲物 " + AiItems.countThrowables(self));
+        out.add("醫療品 " + AiItems.countMedical(self) + "　護甲電池 " + AiItems.countBatteries(self) + "　投擲物 " + AiItems.countThrowables(self));
         out.add("最近放棄救援原因：" + AiMatchStatsTracker.lastGiveUp(self.getUUID()) + "　最近放棄掩體原因："
             + AiMatchStatsTracker.lastCoverReason(self.getUUID()));
         return out;
@@ -1440,6 +1450,7 @@ final class AiBrain {
             "小隊模式：" + squad.modeLabel() + "　交戰熱區：" + squad.dangers.centers(now).size() + " 處　祭壇鎖定："
                 + (board.altar == null ? "無" : board.altar.toShortString()),
             "走不到的黑名單：" + board.bannedCount() + "　看門狗重置：" + resets + " 次　緊急中斷中：" + (board.emergency(now) ? "是" : "否"),
+            "強度：" + AiDifficultyResolver.getEffectiveTier(self).zh + (AiDifficultyResolver.override(self.getUUID()) == null ? "（全場設定）" : "（單獨設定）"),
             "物品：" + items);
     }
 
@@ -1457,27 +1468,22 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         if (amount >= AiConfig.emergencyHit()) arbitrator.interrupt(); // 重創：允許打破主狀態鎖定
-        // AL-04：扇區警戒中（最近 1 秒內）、5 秒內沒挨打過，卻被側面／背後（>60°）開第一槍
-        if (t - lastSectorTick <= 20 && (lastEnemyHit < 0 || t - lastEnemyHit > 100) && source.getEntity() instanceof net.minecraft.server.level.ServerPlayer from
-            && from != self && !TeamManager.get().isSameTeam(from.getUUID(), self.getUUID())) {
-            Vec3 to = from.position().subtract(self.position()).multiply(1, 0, 1);
-            Vec3 face = Vec3.directionFromRotation(0, self.getYHeadRot());
-            if (to.lengthSqr() > 0.01 && to.normalize().dot(face) < 0.5) AiMatchStatsTracker.flankedWithoutAlert();
-        }
-        // 受擊寫進敵情表：近距離知道位置，遠距離只知道偏移過的大概區域
+        // 受擊寫進小隊敵情表：近距離知道位置，遠距離只知道偏移過的大概區域；遠處的消音冷槍完全不寫
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
             && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
-            boolean near = shooter.distanceTo(self) <= 15;
             boolean silenced = GunCompat.isSilenced(shooter.getMainHandItem());
-            double error = near ? 0 : silenced ? AiConfig.silencedError() : AiConfig.loudError();
-            Vec3 about = shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,
-                (self.getRandom().nextDouble() * 2 - 1) * error);
-            TeamBlackboard.of(self.getUUID()).enemies.note(shooter.getUUID(), about,
-                near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
-            now = t;
-            antiSniper.onFire(shooter, about, t); // Z-01：遠距狙擊應變
-            TeamBlackboard.of(self.getUUID()).mateHitAt = t;
-            TeamBlackboard.of(self.getUUID()).mateHitFrom = about;
+            if (!silenced || shooter.distanceTo(self) <= AiSuppression.CONFUSE_RANGE) {
+                boolean near = shooter.distanceTo(self) <= 15;
+                double error = near ? 0 : silenced ? AiConfig.silencedError() : AiConfig.loudError();
+                Vec3 about = shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,
+                    (self.getRandom().nextDouble() * 2 - 1) * error);
+                TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+                squad.enemies.note(shooter.getUUID(), about,
+                    near ? 2 : silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), 1, t);
+                squad.mateHitAt = t;
+                squad.mateHitFrom = about;
+                if (!suppression.hidden(shooter, silenced)) antiSniper.onFire(shooter, about, t);
+            }
         }
         AiSenses.Alert before = senses.alert;
         // 挨打太多：推出懷疑威脅區域並選反制策略（不寫入攻擊者的真實方向）
@@ -1516,10 +1522,10 @@ final class AiBrain {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
         if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
         now = self.server.getTickCount();
-        if (!TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) { // Z-01：子彈擦身也算遭遇遠距狙擊
-            double err = silenced ? AiConfig.silencedError() : AiConfig.loudError();
-            antiSniper.onFire(shooter, shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * err, 0,
-                (self.getRandom().nextDouble() * 2 - 1) * err), now);
+        if (!suppression.hidden(shooter, silenced) && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
+            double error = silenced ? AiConfig.silencedError() : AiConfig.loudError();
+            antiSniper.onFire(shooter, shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,
+                (self.getRandom().nextDouble() * 2 - 1) * error), now);
         }
         suppression.whiz(shooter, silenced, flight);
         if (target == null || !target.visible) {
@@ -1568,7 +1574,7 @@ final class AiBrain {
                 return refuseMove();
             }
         }
-        // 受毒圈壓力、撤退或長途轉點而人在室內：先找出口，不把遠方座標直接餵給尋路
+        // 跑圈、撤退或長途轉點而人在室內：直接找路到不了時先找出口
         double flat = Math.hypot(goal.x - self.getX(), goal.z - self.getZ());
         boolean pressure = zoneMove || outsideZone();
         boolean transfer = target == null || !target.visible || arbitrator.retreating();
@@ -1576,10 +1582,10 @@ final class AiBrain {
             && ((pressure && flat > 12) || (transfer && flat > AiConfig.indoorExitRadius()));
         boolean arrived = nav.moveTo(goal, near, anyHeight, now);
         nav.leaveBuilding = false;
-        if (watch && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算「沒進展」
+        if (watch && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算沒進展
             if (arrived) {
                 progress.arrived(spot);
-            } else if (!status.stunned && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
+            } else if (!status.stunned && !self.pranks.rooted() && nav.breaking == null && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2
                 && progress.stalled(spot, self.position(), nav.pathLeft(), now)) {
                 giveUp(spot);
                 return refuseMove();
@@ -1667,8 +1673,7 @@ final class AiBrain {
      */
     boolean select(int slot, Prio prio) {
         Inventory inv = self.getInventory();
-        if (board.altar != null) return inv.selected == slot; // 讀祭壇中不換手
-        if (effects.brainwashed()) return inv.selected == slot; // 洗腦：不能切換快捷欄
+        if (board.altar != null || self.pranks.brainwashed()) return inv.selected == slot; // 讀祭壇、被洗腦時不換手
         if (grantedTick != now) {
             grantedTick = now;
             granted = prio;
@@ -1681,20 +1686,19 @@ final class AiBrain {
         if (prio.compareTo(Prio.GLASS) < 0 && now < glassUntil) return false; // 打玻璃中
         if (self.isUsingItem() && prio != Prio.USE) return false; // 吃藥、投擲中不能被切走
         boolean urgent = prio == Prio.USE || (prio == Prio.COMBAT
-            && (!AiItems.isGun(inv.getSelected()) || PgGunOps.loaded(inv.getSelected()) == 0)); // 打空了可以立刻換副武器
+            && (!AiItems.isGun(inv.getSelected()) || TaczBot.loaded(inv.getSelected()) == 0)); // 打空了可以立刻換副武器
         if (!urgent && board.held(AIBlackboard.Lock.SLOT, now)) return false;
         self.stopUsingItem();
-        PgGunOps.aim(self, false);
+        TaczBot.aim(self, false);
         inv.selected = slot;
         board.lock(AIBlackboard.Lock.SLOT, now);
-        if (AiItems.isGun(inv.getItem(slot))) PgGunOps.draw(self);
+        if (AiItems.isGun(inv.getItem(slot))) TaczBot.draw(self);
         return true;
     }
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
     void breakGlass(BlockPos pos) {
-        // AA：GLASS_BREACH——先過難度反應時間才動手；等待期間原地等（連續呼叫不重置計時）
-        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GLASS_BREACH, true, now)) {
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GLASS_BREACH, true, now)) { // 依強度的反應時間到了才動手
             move = Vec3.ZERO;
             jump = false;
             return;
@@ -1725,27 +1729,25 @@ final class AiBrain {
         }
     }
 
-    /** AG-04：這 tick 正在看自己的警戒扇區（此時不做原本的左右 45° 擺頭）。 */
+    /** 這 tick 正在看自己的警戒扇區（此時不做原本的左右擺頭）。 */
     private boolean sectorActive;
-    private long lastSectorTick = -1000;
     private float sweepOffset;
     private long nextSweep;
 
     /**
-     * 計畫書 AG-04：同隊至少 2 名 AI 警戒（沒交戰、沒在走、沒有別的模組要看東西）時，依人數均分四面八方扇區，
-     * 各自在扇區中心 ±35° 內每 25～45 tick 換一個微調角緩慢掃視；任何隊員看到敵人、被打或收到通報就立即解除。
+     * 同隊至少 2 名 AI 在附近警戒（沒交戰、沒在走、沒有別的東西要看）時，依人數均分四面八方，
+     * 各自在扇區中心 ±35 度內每 25～45 tick 換一個角度慢慢掃視；任何隊員看到敵人、被打或收到通報就立即解除。
      */
     private void sectorWatch() {
         sectorActive = false;
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        boolean engaged = (target != null && target.visible) || combatFocus || senses.alert != null
-            || squad.alertFor(self, now) != null || senses.contacts.values().stream().anyMatch(c -> c.visible);
-        if (engaged) {
+        if (combatFocus || senses.alert != null || squad.alertFor(self, now) != null
+            || senses.contacts.values().stream().anyMatch(c -> c.visible)) {
             squad.noteEngaged(now);
             return;
         }
         if (hasLook || move.lengthSqr() > 0.01 || !senses.alerted() || self.isUsingItem() || support.isHealing()
-            || loot.opening() || combat.throwing() || nav.forceYaw != null) return;
+            || combat.throwing() || nav.forceYaw != null) return;
         squad.noteWatching(self, now);
         Float center = squad.sectorYaw(self, now);
         if (center == null) return;
@@ -1755,114 +1757,16 @@ final class AiBrain {
         }
         look(center + sweepOffset, 0);
         sectorActive = true;
-        lastSectorTick = now;
-        AiMatchStatsTracker.sectorWatchTick();
     }
 
-    // ── 計畫書 AL-02／AL-03 ──
-    private long nextEvasionSmoke, evadeDiveAt = -1000, microCooldown, stillSince = -1;
-    private long comboDiveAt = -1000, comboDiveCooldown;
-    private Vec3 evadeDir = Vec3.ZERO, stillAt = Vec3.ZERO;
+    private Vec3 stillAt = Vec3.ZERO;
+    private long stillSince = -1, nextUnstick;
 
-    /** AL-03：首次切進撤退打藥的瞬間：有煙且 80 tick 內沒封煙就封煙，否則敵人 25 格內可見、地形安全時朝遠離方向跳趴飛撲。 */
-    void onRetreatStart(@Nullable AiSenses.Contact threat) {
-        if (threat == null) return;
-        Vec3 from = threat.predicted(now);
-        if (now >= nextEvasionSmoke && combat.throwSmoke(combat.selfScreen(from))) {
-            nextEvasionSmoke = now + 80;
-            return;
-        }
-        if (!threat.visible || from.distanceToSqr(self.position()) > 25 * 25 || !self.onGround()
-            || !com.provinggrounds.core.ProneManager.canProneNow(self)) return;
-        AiDifficultyResolver.Tier tier = movementTactics.tier();
-        int rollPct = AiMovementTacticsEvaluator.retreatDiveChancePct(tier);
-        if (!AiMovementTacticsEvaluator.canUseDive(tier, 1000L, true, false, false)
-            || (rollPct < 100 && self.getRandom().nextInt(100) >= rollPct)) return;
-        Vec3 away = self.position().subtract(from).multiply(1, 0, 1);
-        Vec3 spot = combat.coverPosition();
-        if (spot != null && spot.distanceToSqr(self.position()) > 4) away = spot.subtract(self.position()).multiply(1, 0, 1);
-        if (away.lengthSqr() < 0.01) return;
-        Vec3 d = away.normalize();
-        var level = self.serverLevel();
-        if (!level.noCollision(self, self.getBoundingBox().move(0, 1.0, 0))) return; // 頭頂淨空
-        for (double k : new double[] { 1.5, 2.5, 3.5 }) { // 前方立足地（AM-03：檢查到 3.5 格）
-            if (!level.noCollision(self, self.getBoundingBox().move(d.x * k, 0.6, d.z * k))) return;
-            net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(self.getX() + d.x * k, self.getY(), self.getZ() + d.z * k);
-            boolean floor = false;
-            for (int dy = 0; dy <= 2 && !floor; dy++) {
-                net.minecraft.core.BlockPos b = at.below(dy + 1);
-                floor = level.getBlockState(b).isFaceSturdy(level, b, net.minecraft.core.Direction.UP)
-                    && !level.getFluidState(at.below(dy)).is(net.minecraft.tags.FluidTags.LAVA);
-            }
-            if (!floor) return;
-        }
-        evadeDir = d;
-        evadeDiveAt = now;
-        com.provinggrounds.core.ProneManager.setMoveIntent(self, d); // AM-03：撤退方向寫入飛撲採樣
-    }
-
-    /** AT-05：[惡夢] 與 [強] 難度 AI 支援「攀爬／窺探 → 蹬牆跳脫離 → 空中接飛撲」連段機動。 */
-    private boolean tryHighTierWallJumpDiveCombo() {
-        if (WallClimb.isSliding(self) || now < comboDiveCooldown || WallClimb.serverActiveTick(self) < 3) return false;
-        AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
-        if (tier != AiDifficultyResolver.Tier.NIGHTMARE && tier != AiDifficultyResolver.Tier.STRONG) return false;
-        boolean threatened = self.hurtTime > 0 || (lastEnemyHit >= 0 && now - lastEnemyHit <= 20)
-            || senses.contacts.values().stream().anyMatch(c -> c.visible && c.pos.distanceToSqr(self.position()) <= 22.0 * 22.0);
-        if (!threatened || !ProneManager.canProneNow(self)) return false;
-
-        float base = self.getYRot();
-        float[] candidateOffsets = self.getRandom().nextBoolean() ? new float[] { 65.0f, -65.0f, 180.0f } : new float[] { -65.0f, 65.0f, 180.0f };
-        for (float off : candidateOffsets) {
-            float lookYaw = Mth.wrapDegrees(base + off);
-            Vec3 testDir = Vec3.directionFromRotation(0.0f, lookYaw);
-            if (!hasSafeDiveLanding(testDir)) continue;
-            Vec3 jumpDir = WallClimb.triggerAiWallJump(self, lookYaw, 0.0f, 1.0f);
-            if (jumpDir == null) continue;
-            nav.climbEnd = null;
-            nav.forceYaw = null;
-            comboDiveAt = AiMovementTacticsEvaluator.maxComboSteps(tier) >= 3 ? now : -1000L;
-            comboDiveCooldown = now + AiMovementTacticsEvaluator.cooldownTicks(tier);
-            movementTactics.recordSkillUsed(now);
-            ProneManager.setMoveIntent(self, jumpDir);
-            state = WallClimb.NAME_WALL_JUMP + "中";
-            return true;
-        }
-        return false;
-    }
-
-    private boolean hasSafeDiveLanding(Vec3 dir) {
-        net.minecraft.server.level.ServerLevel level = self.serverLevel();
-        for (double dist : new double[] { 2.5, 4.0 }) {
-            net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(
-                self.getX() + dir.x * dist, self.getY(), self.getZ() + dir.z * dist);
-            boolean floor = false;
-            for (int dy = 0; dy <= 3 && !floor; dy++) {
-                net.minecraft.core.BlockPos b = at.below(dy + 1);
-                floor = level.getBlockState(b).isFaceSturdy(level, b, net.minecraft.core.Direction.UP)
-                    && !level.getFluidState(at.below(dy)).is(net.minecraft.tags.FluidTags.LAVA);
-            }
-            if (!floor) return false;
-        }
-        return true;
-    }
-
-    /** AL-03 撤退飛撲／AT-05 蹬牆跳接飛撲進行中：滯空第 1～3 tick 觸發空中趴下（ProneManager 啟動飛撲）。 */
-    private void applyEvadeDive() {
-        if (now - comboDiveAt >= 1 && now - comboDiveAt <= 4 && WallClimb.isWallJumping(self) && !self.onGround()) {
-            wantProne = true;
-            return;
-        }
-        long since = now - evadeDiveAt;
-        if (since < 0 || since > 12 || (since > 4 && self.onGround())) return;
-        move = evadeDir;
-        if (since == 0) jump = true;
-        else wantProne = true;
-    }
-
-    /** AL-02：移動中連續 10 tick 水平位移不到 0.15 格（排除架點、讀條、使用物品）：小跳＋垂直側移 0.35 格，冷卻 20 tick。 */
+    /** 想走卻連續 10 tick 位移不到 0.15 格（卡門框、樓梯邊、半磚角）：往旁邊挪 0.35 格再小跳一下，1 秒最多一次。 */
     private void microUnstick() {
-        if (move.lengthSqr() < 0.04 || stationary || self.isUsingItem() || support.isHealing() || loot.opening() || self.isPassenger()
-            || self.getPose() == Pose.SWIMMING || nav.forceYaw != null || overridesMovement()) {
+        if (move.lengthSqr() < 0.04 || stationary || precisionStep || status.stunned || self.isUsingItem() || support.isHealing()
+            || loot.opening() || self.isPassenger() || self.getPose() == Pose.SWIMMING || nav.forceYaw != null || overridesMovement()
+            || com.provinggrounds.special.ActionLock.rooted(self) || com.provinggrounds.special.ActionLock.sleepy(self)) {
             stillSince = -1;
             return;
         }
@@ -1871,17 +1775,22 @@ final class AiBrain {
             stillAt = self.position();
             return;
         }
-        if (now - stillSince < 10 || now < microCooldown || !self.onGround()) return;
-        microCooldown = now + 20;
+        if (now - stillSince < 10 || now < nextUnstick || !self.onGround()) return;
+        nextUnstick = now + 20;
         stillSince = -1;
         Vec3 side = new Vec3(-move.z, 0, move.x).normalize().scale(self.getRandom().nextBoolean() ? 0.35 : -0.35);
-        if (!self.serverLevel().noCollision(self, self.getBoundingBox().move(side))) side = side.scale(-1);
-        self.move(MoverType.SELF, side);
-        jump = true;
+        if (!nudgeable(side)) side = side.scale(-1);
+        if (nudgeable(side)) self.move(MoverType.SELF, side);
+        if (!nav.stairFooting()) jump = true; // 樓梯上不跳（會從側邊滑下去）；門口與低天花板由下面的規則擋掉
+    }
+
+    /** 往旁邊挪過去不會撞牆，也不會踩空。 */
+    private boolean nudgeable(Vec3 side) {
+        var box = self.getBoundingBox().move(side);
+        return self.serverLevel().noCollision(self, box) && !self.serverLevel().noCollision(self, box.move(0, -0.6, 0));
     }
 
     private void apply() {
-        sectorWatch();
         if (nav.breaking != null) breakGlass(nav.breaking);
         if (nav.forceYaw != null) { // 翻爬要正對牆壁
             float yaw = nav.forceYaw;
@@ -1915,27 +1824,18 @@ final class AiBrain {
             rate = TRAVEL_TURN_RATE;
         }
         if (status.stunned) rate *= 0.25f;
-        boolean twitchy = effects.oversensitive(); // 高敏手感好：轉很快而且一直甩過頭
-        if (twitchy) rate *= 3;
         if (hasLook) {
-            float yaw = Mth.approachDegrees(self.getYRot(), twitchy ? wantYaw + effects.overshoot(now) : wantYaw, rate);
+            float yaw = Mth.approachDegrees(self.getYRot(), wantYaw + self.pranks.overshoot(now), rate);
             float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
             self.setYRot(yaw);
             self.setXRot(pitch);
             self.setYHeadRot(yaw);
             self.setYBodyRot(yaw);
         }
+        if (self.pranks.floorLocked()) self.setXRot(90f);
         // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
         if (!sectorActive && senses.alerted() && (target == null || !target.visible) && !combatFocus) {
             self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
-        }
-        float[] lock = effects.aimLock(); // 自瞄：鎖頭（移動方向照鎖定後的角度換算）
-        if (lock != null) {
-            self.setYRot(lock[0]);
-            self.setXRot(lock[1]);
-            self.setYHeadRot(lock[0]);
-            self.setYBodyRot(lock[0]);
-            if (!self.isUsingItem()) PgGunOps.aim(self, true);
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);
@@ -1954,38 +1854,35 @@ final class AiBrain {
             sprint = true;
         }
         microUnstick();
-        applyEvadeDive();
         // 閃避蹲起不受姿勢鎖定限制；逃逸、轉點時一律不蹲
         boolean crouch = (crouching && !runForced) || (wantCombatDodgeCrouch && !runForced) || (forceCrouch && !runForced)
-            || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH || peek.wantsCrouch();
+            || (peek.wantsCrouch() && !runForced) || combat.lowTossing() || nav.posture == AiPathfinder.Posture.CROUCH;
         boolean prone = nav.posture == AiPathfinder.Posture.PRONE || wantProne || peek.wantsProne();
-        if (!BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
+        boolean sleepy = com.provinggrounds.special.ActionLock.sleepy(self); // 已經被強制趴下，不用自己按
+        if (!sleepy && !BattleRoyaleMode.get().isDowned(self.getUUID()) && prone != ProneManager.isProne(self.getUUID())) {
             ProneManager.toggle(self); // 跟玩家同一個趴下鍵（冷卻、頭頂空間檢查照舊）
         }
         boolean crawling = self.getPose() == Pose.SWIMMING;
         if (crawling) crouch = false;
-        if (effects.keysInverted()) { // 你的鍵盤進水了：前後左右反過來、跳與蹲互換
-            boolean swap = jump;
+        boolean inverted = self.pranks.keysInverted() && nav.forceYaw == null;
+        if (inverted) { // 鍵盤進水：跳蹲互換、方向相反
+            boolean j = jump;
             jump = crouch;
-            crouch = swap;
-            move = move.scale(-1);
+            crouch = j;
         }
-        if (effects.sleepy()) { // GO TO SLEEP：只能潛行慢走
-            jump = false;
-            sprint = false;
-            crouch = true;
-        }
+        if (sleepy) jump = crouch = false;
         self.setShiftKeyDown(crouch);
         // 使用物品、蹲下、趴下時跟玩家一樣變慢
         float slow = self.isUsingItem() ? 0.2f : crouch || crawling ? 0.3f : 1f;
         if (status.stunned) slow *= 0.4f;
+        if (inverted) slow = -slow;
         self.zza = (float) (move.x * -sin + move.z * cos) * slow;
         self.xxa = (float) (move.x * cos + move.z * sin) * slow;
         self.setSprinting(sprint && self.zza > 0.7f && !self.isUsingItem() && !crouch && !crawling && !nav.onStairs && !nav.walkOnly);
         // 門口、低天花板下一律不跳（會撞頭原地蹦）
-        if (jump && nav.forceYaw == null && !nav.holeJumping(now) && nav.jumpForbidden(move)) jump = false;
+        if (jump && nav.forceYaw == null && nav.jumpForbidden(move)) jump = false;
         self.setJumping(jump);
-        effects.afterInput();
+        self.pranks.afterInput(inverted ? move.scale(-1) : move, !BattleRoyaleMode.get().isDowned(self.getUUID()));
     }
 
     // ── 圈與巡邏 ─────────────────────────────────────────────────────────────
@@ -2054,7 +1951,7 @@ final class AiBrain {
     // ── 登機與跳傘 ───────────────────────────────────────────────────────────
 
     /** 空中的目標落點；還沒選好（被航線尾端送下來）就由指揮官在附近挑一個。 */
-    private Vec3 landing(BattleRoyaleMode br) {
+    private Vec3 landing() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (squad.landing != null) return squad.landing;
         if (squad.follower(self.getUUID())) return self.position(); // 落點由指揮官決定
@@ -2069,8 +1966,7 @@ final class AiBrain {
         double remaining = br.planeRemaining();
         double speed = lastRemaining > remaining ? lastRemaining - remaining : 1.5; // 飛機每 tick 前進幾格
         lastRemaining = remaining;
-        if (squad.landing == null) {
-            // 飛到本隊的時段（時間表平均分散在航線上）就由指揮官選落點
+        if (squad.landing == null) { // 飛到本隊的時段（各隊平均分散在航線上）才由指揮官選落點
             double progress = 1 - remaining / Math.max(1, br.planeLength());
             if (!squad.follower(self.getUUID()) && now >= squad.nextLandingPick
                 && (progress >= DropSchedule.progress(TeamManager.get().teamKey(self.getUUID())) - 0.04 || remaining < 200)) {
@@ -2082,13 +1978,13 @@ final class AiBrain {
         if (squad.dropTick < 0) {
             Vec3 from = br.planePosition(), dir = br.planeDirection();
             double along = (squad.landing.x - from.x) * dir.x + (squad.landing.z - from.z) * dir.z;
-            // 飛到航線上離落點最近的位置（正要開始遠離）才跳；各隊之間錯開
-            if (along > speed * 1.5 && remaining > 60) return;
-            if (!GlobalSquadDropRegistry.mayJump(now, AiConfig.dropSpacing()) && remaining > 60) return;
+            // 飛到航線上離落點最近的位置才跳，各隊之間錯開；快到尾端就不再等
+            if (remaining > 60 && (along > speed * 1.5
+                || !GlobalSquadDropRegistry.mayJump(now, DropSchedule.spacing(AiConfig.dropSpacing())))) return;
             squad.dropTick = now;
             GlobalSquadDropRegistry.jumped(now);
         }
-        if (jumpAt < 0) jumpAt = squad.dropTick + self.getRandom().nextInt(8); // 隊友前後幾乎同時跳
+        if (jumpAt < 0) jumpAt = Math.max(now, squad.dropTick + self.getRandom().nextInt(8)); // 隊友前後幾乎同時跳
         if (now >= jumpAt) br.onSkydiveKey(self);
     }
 
@@ -2098,7 +1994,7 @@ final class AiBrain {
             aim = self.position();
         } else {
             List<AiPlayer> mates = TeamBlackboard.mates(self);
-            aim = landing(br);
+            aim = landing();
             Vec3 mine = self.getY() - aim.y < 90 ? AiLanding.memberSpot(self) : null; // 低空：各降各的屋頂
             if (mine != null) {
                 aim = mine;
@@ -2110,14 +2006,13 @@ final class AiBrain {
         double dx = aim.x - self.getX(), dz = aim.z - self.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
         boolean chute = br.isChuteOpen(self.getUUID());
-        double above = self.getY() - aim.y;
-        double dive = AiConfig.dropDiveDistance();
+        double above = self.getY() - aim.y, dive = AiConfig.dropDiveDistance();
         boolean diving = !hasLanded && h <= dive;
-        // 進到落點上方：收傘快速俯衝（跟玩家按空白鍵一樣；跳傘中不吃摔落傷害）
+        // 到落點上方：收傘快速下降（跟玩家按空白鍵一樣，跳傘中不吃摔落傷害）
         if (diving && chute && above > 6) br.onSkydiveKey(self);
-        // 遠處全速滑翔；近處快速下降
+        // 遠處全速滑翔，接近才減速對準
         double speed = h > dive ? (chute ? 0.45 : 1.1) : Math.min(chute ? 0.45 : 1.1, h / 6);
-        double vy = chute ? -0.32 : diving ? -1.2 : -0.45;
+        double vy = chute ? -0.32 : diving ? -1.2 : hasLanded && h < 25 ? -1.0 : -0.45;
         if (!hasLanded && h > 3 && above < h * 0.7) vy = Math.max(vy, -0.14); // 高度不夠：放平滑過去，別落在牆外
         float yaw = self.getYRot();
         if (h > 0.3) yaw = Mth.approachDegrees(yaw, (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f, 15);

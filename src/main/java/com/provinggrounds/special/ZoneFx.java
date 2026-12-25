@@ -20,7 +20,7 @@ public final class ZoneFx {
 
     private ZoneFx() {}
 
-    private static int pack(int shape, double radius, double height, int rgb12) {
+    static int pack(int shape, double radius, double height, int rgb12) {
         int r = Math.max(0, Math.min(255, (int) Math.round(radius * 4)));
         int h = Math.max(0, Math.min(63, (int) Math.round(height * 2)));
         return (shape & 7) | (r << 3) | (h << 11) | ((rgb12 & 0xFFF) << 17);

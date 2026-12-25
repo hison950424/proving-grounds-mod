@@ -35,15 +35,11 @@ public class BREvents {
         if (br.isRunning()) br.onDamaged(victim, event.getSource(), event.getAmount());
     }
 
-    /** 跳傘中（含剛落地緩衝 12 tick 內）、大廳或訓練場等安全練習區不受摔落傷害；其餘對戰模式一律套用減半摔落並優先扣靴子護盾。 */
+    /** 跳傘中（含剛落地緩衝 12 tick 內）不受摔落傷害。 */
     @SubscribeEvent
     public void onFall(LivingFallEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
-        if (com.provinggrounds.core.GameManager.get().isInLobby()
-            || com.provinggrounds.venue.VenueCombat.isSafePracticeFall(p)
-            || BattleRoyaleMode.get().isFallImmune(p.getUUID())) {
-            event.setCanceled(true);
-        }
+        if (BattleRoyaleMode.get().isFallImmune(p.getUUID())) event.setCanceled(true);
     }
 
     /** 飛機上與剛跳機的幾秒內：不會受傷，也不能攻擊別人。 */

@@ -60,7 +60,7 @@ public final class GlassRestore {
             if (now < e.getValue().at) continue;
             if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(e.getKey()),
                     entity -> entity.isAlive() && !entity.isSpectator()).isEmpty()) {
-                e.getValue().at = now + 20; // 有活體（玩家或 AI）站在這格：晚 1 秒
+                e.getValue().at = now + 20; // 有活體（玩家、AI 或生物）站在這格：晚 1 秒
                 continue;
             }
             restore.accept(e.getKey(), e.getValue().state);

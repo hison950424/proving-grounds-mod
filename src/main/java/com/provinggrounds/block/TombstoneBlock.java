@@ -87,20 +87,13 @@ public class TombstoneBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.ENTITYBLOCK_ANIMATED; // 計畫書 AE-02：交給 TombstoneRenderer 畫（可變半透明）；不畫方塊模型
+        return RenderShape.MODEL;
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         return SHAPE;
-    }
-
-    /** 計畫書 AE-02：無實體——玩家、AI、投擲物與子彈直接穿過；互動外框（getShape）保留。 */
-    @Override
-    @SuppressWarnings("deprecation")
-    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return Shapes.empty();
     }
 
     @Nullable
@@ -113,11 +106,13 @@ public class TombstoneBlock extends BaseEntityBlock {
     @SuppressWarnings("deprecation")
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
-        if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity t && t.isFake()) { // 死屍偽裝的假墓碑
-            if (player instanceof net.minecraft.server.level.ServerPlayer sp && !sp.isSpectator()) com.provinggrounds.special.PlanGSpecials.fakeCorpseOpened(sp, pos, t.fakeOwner());
-            return InteractionResult.CONSUME;
+        if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity t && !player.isSpectator()) {
+            if (t.fakeOwner() == null) player.openMenu(t);
+            else if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                if (com.provinggrounds.special.ActionLock.blocksActions(sp)) return InteractionResult.FAIL;
+                com.provinggrounds.special.ReconSpecials.fakeCorpseOpened(sp, pos, t.fakeOwner()); // 死屍偽裝的陷阱
+            }
         }
-        if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity t && !player.isSpectator()) player.openMenu(t);
         return InteractionResult.CONSUME;
     }
 }

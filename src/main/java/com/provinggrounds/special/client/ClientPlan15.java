@@ -1,31 +1,17 @@
 package com.provinggrounds.special.client;
 
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.ui.PgClientGunOps;
 import com.provinggrounds.network.SizeSyncPacket;
-import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.DeathScreen;
-import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.UseAnim;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RenderBlockScreenEffectEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
-import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -38,35 +24,40 @@ import java.util.UUID;
 
 /**
  * 檔案: ClientPlan15.java
- * 目的: v0.44.0 第七項特殊道具的客戶端部分（只在客戶端載入）：
- *   高敏手感好（靈敏度倍率，不改玩家的設定值）、看地板、巨大化／縮小化的體型與畫面、暴雪、
- *   自瞄鎖頭、「欸伺服器卡了」的輸入封鎖與慣性滑行。全部看自己身上的效果，效果沒了就自動還原。
+ * 目的: 巨大化／縮小化的客戶端部分（只在客戶端載入）：套用伺服器同步的體型倍率到碰撞箱與模型、巨人不顯示卡在方塊裡的畫面；
+ *   以及 DASH 衝刺期間的旗標（空中操控的限速要讓開，見 ui/ClientAirStrafe）；批 14 加上螢幕震盪與暴雪的白霧。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientPlan15 {
 
     /** 已經套用到實體上的體型倍率（用來知道誰要重新算碰撞箱）。 */
     private static final Map<UUID, Float> APPLIED = new HashMap<>();
-    private static int aimTarget = -1;
-    private static float blizzard;
-    private static boolean wasLagged;
-    private static Vec3 lastStep = Vec3.ZERO, drift = Vec3.ZERO;
-    /** 斷線那一刻的視角。 */
-    private static float lagYaw, lagPitch;
-    /** 這個畫格有沒有幫某個玩家放大（RenderPlayerEvent 前後要對稱）。 */
+    /** 這個畫格有沒有幫某個玩家縮放（RenderPlayerEvent 前後要對稱）。 */
     private static boolean scaledPose;
+    /** DASH 還剩幾個客戶端 tick。 */
+    private static int dashTicks;
+    /** 螢幕震盪剩幾個 tick（震盪聲波彈）。 */
+    private static int shakeTicks;
+    /** 暴雪濃度 0～1（逐漸變濃、逐漸散開）。 */
+    private static float blizzard;
 
     private ClientPlan15() {}
 
     public static void clear() {
         APPLIED.clear();
-        aimTarget = -1;
+        dashTicks = 0;
+        shakeTicks = 0;
         blizzard = 0;
-        wasLagged = false;
-        lastStep = drift = Vec3.ZERO;
         SpecialHooks.CLIENT_SCALE.clear();
         SpecialHooks.clientGiant = false;
     }
+
+    static void shake(int ticks) { shakeTicks = ticks; }
+
+    public static void startDash(int ticks) { dashTicks = ticks; }
+
+    /** 本地玩家正在 DASH。 */
+    public static boolean dashing() { return dashTicks > 0; }
 
     public static void applySizes(SizeSyncPacket packet) {
         SpecialHooks.CLIENT_SCALE.clear();
@@ -91,146 +82,60 @@ public final class ClientPlan15 {
         }
     }
 
-    public static void setAimTarget(int idPlusOne) { aimTarget = idPlusOne - 1; }
-
-    /** 高敏手感好：滑鼠轉動要乘上多少（等同把靈敏度調到 100%，但不動玩家的設定）。 */
-    public static float turnScale(LocalPlayer p) {
-        if (p == null || !p.hasEffect(SpecialRegistry.HYPERSENSE.get())) return 1f;
-        double s = Minecraft.getInstance().options.sensitivity().get();
-        double now = Math.pow(s * 0.6 + 0.2, 3), max = Math.pow(0.8, 3);
-        return (float) (max / now);
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        if (dashTicks > 0) dashTicks--;
+        Player p = Minecraft.getInstance().player;
+        if (shakeTicks > 0) shakeTicks--;
+        if (p == null) return;
+        if (p.tickCount % 5 == 0) refreshSizes();
+        tickBlizzard(p);
     }
 
-    // ── 每 tick ──────────────────────────────────────────────────────────────
+    // ── 震盪聲波彈：鏡頭抖動；暴雪：大片雪花與白霧 ────────────────────────────────
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
+    public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
+        if (shakeTicks <= 0 || Minecraft.getInstance().level == null) return;
+        float k = Math.min(1f, shakeTicks / 20f) * 3f;
+        RandomSource r = Minecraft.getInstance().level.random;
+        event.setYaw(event.getYaw() + (r.nextFloat() - 0.5f) * k);
+        event.setPitch(event.getPitch() + (r.nextFloat() - 0.5f) * k);
+        event.setRoll(event.getRoll() + (r.nextFloat() - 0.5f) * k * 2f);
+    }
+
+    private static void tickBlizzard(Player p) {
         Minecraft mc = Minecraft.getInstance();
-        LocalPlayer p = mc.player;
-        if (event.phase == TickEvent.Phase.START) {
-            if (p != null && ActionLock.lagged(p)) eatKeys(mc);
-            return;
-        }
-        if (p == null || mc.level == null) {
-            clear();
-            return;
-        }
-        boolean lagged = ActionLock.lagged(p);
-        if (lagged && !wasLagged) { // 剛斷線：記下最後的移動方向與速度，關掉開著的畫面
-            drift = lastStep.lengthSqr() > 0.64 ? lastStep.normalize().scale(0.8) : lastStep;
-            if (mc.screen != null && !allowedWhileLagged(mc.screen)) p.closeContainer();
-            p.stopUsingItem();
-            lagYaw = p.getYRot();
-            lagPitch = p.getXRot();
-        } else if (!lagged && wasLagged) {
-            KeyMapping.setAll(); // 還按著的鍵恢復成按下
-        }
-        wasLagged = lagged;
-        if (!lagged) lastStep = new Vec3(p.getX() - p.xo, 0, p.getZ() - p.zo);
-        if (p.tickCount % 5 == 0) refreshSizes();
-        forceView(p, 1f);
-        tickBlizzard(mc, p);
-    }
-
-    private static void eatKeys(Minecraft mc) {
-        for (KeyMapping k : mc.options.keyMappings) {
-            while (k.consumeClick()) { /* 吃掉 */ }
-            k.setDown(false);
-        }
-    }
-
-    private static void tickBlizzard(Minecraft mc, LocalPlayer p) {
         boolean on = p.hasEffect(SpecialRegistry.BLIZZARD.get());
         blizzard = on ? Math.min(1f, blizzard + 0.05f) : Math.max(0f, blizzard - 0.05f);
         if (!on || mc.isPaused()) return;
         RandomSource r = p.getRandom();
-        for (int i = 0; i < 120; i++) {
-            double x = p.getX() + (r.nextDouble() - 0.5) * 24, y = p.getY() - 1 + r.nextDouble() * 9, z = p.getZ() + (r.nextDouble() - 0.5) * 24;
-            Particle flake = mc.particleEngine.createParticle(ParticleTypes.SNOWFLAKE, x, y, z,
-                0.25 + r.nextDouble() * 0.15, -0.08, (r.nextDouble() - 0.5) * 0.2);
+        for (int i = 0; i < 60; i++) {
+            Particle flake = mc.particleEngine.createParticle(ParticleTypes.SNOWFLAKE, p.getX() + (r.nextDouble() - 0.5) * 24,
+                p.getY() - 1 + r.nextDouble() * 9, p.getZ() + (r.nextDouble() - 0.5) * 24, 0.25 + r.nextDouble() * 0.15, -0.08, (r.nextDouble() - 0.5) * 0.2);
             if (flake != null) flake.scale(7.5f);
         }
     }
 
-    /** 看地板與自瞄：直接把視角固定到該看的地方。 */
-    private static void forceView(LocalPlayer p, float partial) {
-        if (wasLagged && ActionLock.lagged(p)) { // 斷線中：視角固定（包含震盪、咳嗽這類晃動）
-            p.setYRot(lagYaw);
-            p.setXRot(lagPitch);
-            p.yRotO = lagYaw;
-            p.xRotO = lagPitch;
-            return;
-        }
-        if (p.hasEffect(SpecialRegistry.FLOOR_LOCK.get())) {
-            p.setXRot(90f);
-            p.xRotO = 90f;
-            return;
-        }
-        if (aimTarget < 0 || !p.hasEffect(SpecialRegistry.AIMBOT.get()) || !aiming(p)) return;
-        Entity t = p.level().getEntity(aimTarget);
-        if (!(t instanceof LivingEntity l) || !l.isAlive()) return;
-        Vec3 d = t.getEyePosition(partial).subtract(p.getEyePosition(partial));
-        float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
-        float pitch = (float) -(Mth.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)) * Mth.RAD_TO_DEG);
-        yaw = p.getYRot() + Mth.wrapDegrees(yaw - p.getYRot());
-        p.setYRot(yaw);
-        p.setXRot(pitch);
-        p.yRotO = yaw;
-        p.xRotO = pitch;
-        p.setYHeadRot(yaw);
-    }
-
-    /** 開鏡中：槍械模組的開鏡，或拿弓／弩／望遠鏡舉鏡中。 */
-    private static boolean aiming(LocalPlayer p) {
-        if (PgClientGunOps.aiming()) return true;
-        if (!p.isUsingItem()) return false;
-        UseAnim a = p.getUseItem().getUseAnimation();
-        return a == UseAnim.BOW || a == UseAnim.CROSSBOW || a == UseAnim.SPYGLASS;
+    @SubscribeEvent
+    public static void onFog(ViewportEvent.RenderFog event) {
+        if (blizzard <= 0) return;
+        float far = event.getFarPlaneDistance(), near = event.getNearPlaneDistance();
+        event.setFarPlaneDistance(far + (Math.min(far, 24f) - far) * blizzard);
+        event.setNearPlaneDistance(near + (Math.min(near, 1f) - near) * blizzard);
+        event.setCanceled(true); // Forge 要取消事件，改過的霧距離才會生效
     }
 
     @SubscribeEvent
-    public static void onRenderTick(TickEvent.RenderTickEvent event) {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (event.phase != TickEvent.Phase.START || p == null || Minecraft.getInstance().isPaused()) return;
-        forceView(p, event.renderTickTime);
+    public static void onFogColor(ViewportEvent.ComputeFogColor event) {
+        if (blizzard <= 0) return;
+        event.setRed(event.getRed() + (0.86f - event.getRed()) * blizzard);
+        event.setGreen(event.getGreen() + (0.89f - event.getGreen()) * blizzard);
+        event.setBlue(event.getBlue() + (0.93f - event.getBlue()) * blizzard);
     }
 
-    // ── 欸伺服器卡了：輸入封鎖 ────────────────────────────────────────────────
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onMovementInput(MovementInputUpdateEvent event) {
-        if (!(event.getEntity() instanceof LocalPlayer p) || !ActionLock.lagged(p)) return;
-        var in = event.getInput();
-        in.forwardImpulse = 0;
-        in.leftImpulse = 0;
-        in.up = in.down = in.left = in.right = false;
-        in.jumping = false;
-        in.shiftKeyDown = false;
-        // 照斷線前的方向與速度一直走
-        p.setDeltaMovement(drift.x, p.getDeltaMovement().y, drift.z);
-    }
-
-    private static boolean allowedWhileLagged(net.minecraft.client.gui.screens.Screen screen) {
-        return screen instanceof PauseScreen || screen instanceof DeathScreen; // 仍可離開遊戲
-    }
-
-    @SubscribeEvent
-    public static void onScreenOpen(ScreenEvent.Opening event) {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (p != null && event.getNewScreen() != null && ActionLock.lagged(p) && !allowedWhileLagged(event.getNewScreen())) {
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onMouse(InputEvent.MouseButton.Pre event) {
-        Minecraft mc = Minecraft.getInstance();
-        // 只擋按下；放開要讓原版收到，才不會卡住
-        if (mc.player != null && mc.screen == null && event.getAction() == 1 && ActionLock.lagged(mc.player)) event.setCanceled(true);
-    }
-
-    // ── 體型：畫面 ────────────────────────────────────────────────────────────
-
+    // 縮放放在最後一個 Pre：別的處理取消繪製時不會走到這裡，pushPose 與 popPose 才會成對
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         float f = SpecialHooks.scaleOf(event.getEntity());
@@ -247,31 +152,10 @@ public final class ClientPlan15 {
         event.getPoseStack().popPose();
     }
 
-    /** 巨人的頭在方塊裡時，不要整個畫面蓋成方塊貼圖。 */
     @SubscribeEvent
     public static void onBlockOverlay(RenderBlockScreenEffectEvent event) {
-        if ((SpecialHooks.isGiant(event.getPlayer()) || SpecialHooks.isEthereal(event.getPlayer()))
-                && event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.BLOCK) {
+        if (SpecialHooks.isGiant(event.getPlayer()) && event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.BLOCK) {
             event.setCanceled(true);
         }
-    }
-
-    // ── 暴雪：白茫茫的霧 ─────────────────────────────────────────────────────
-
-    @SubscribeEvent
-    public static void onFog(ViewportEvent.RenderFog event) {
-        if (blizzard <= 0) return;
-        float far = event.getFarPlaneDistance(), near = event.getNearPlaneDistance();
-        event.setFarPlaneDistance(far + (Math.min(far, 24f) - far) * blizzard);
-        event.setNearPlaneDistance(near + (Math.min(near, 1f) - near) * blizzard);
-        event.setCanceled(true);
-    }
-
-    @SubscribeEvent
-    public static void onFogColor(ViewportEvent.ComputeFogColor event) {
-        if (blizzard <= 0) return;
-        event.setRed(event.getRed() + (0.86f - event.getRed()) * blizzard);
-        event.setGreen(event.getGreen() + (0.89f - event.getGreen()) * blizzard);
-        event.setBlue(event.getBlue() + (0.93f - event.getBlue()) * blizzard);
     }
 }

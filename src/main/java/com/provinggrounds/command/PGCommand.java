@@ -35,11 +35,12 @@ import java.util.Locale;
  * 檔案: PGCommand.java
  * 目的: 管理員指令（OP 等級 2 以上）。
  *   /pg reload | reset | status | mode <mode>
+ *   /pg migrate_glass [半徑|loaded|br:<id>|arena:<id>]   把外部與原版玻璃換成自製戰術玻璃
+ *   /pg migrate_glass all confirm | status | cancel      一次換完整個伺服器（所有維度、含未載入區塊）
  *   /pg glass [restore]   被打破的玻璃（原版與模組；數量／立刻修復；每局開始自動修）
  *   /pg map  list | set <id> <x> <z> <radius> [name] | here <id> <radius> [name] | remove <id>
  *            | render <id> | render cancel   （產生大地圖／小地圖俯視圖）
  *   /pg loot add [map] | remove [map] | list [map] | count [map] | clear <map> confirm
- *   /pg clearspecial <玩家>  清空特殊道具欄
  *   /pg loot import <map>   舊 Datapack 箱子 marker 轉成點位，存檔確認後刪掉 marker
  *   /pg loot markers import <map> | purge <map> confirm | cancel   （分開做：只匯入／只刪除）
  *   /pg team join <players> <team> | leave <players> | list | clear
@@ -78,21 +79,9 @@ public class PGCommand {
                         ok(ctx.getSource(), "已還原 " + n + " 個方塊。", true);
                         return n;
                     })))
-                // 清空特殊道具欄（/pg clearspecial <玩家>，可用 @a、@s）
-                .then(Commands.literal("clearspecial").requires(OP)
-                    .then(Commands.argument("players", EntityArgument.players()).executes(ctx -> {
-                        int n = 0;
-                        for (ServerPlayer p : EntityArgument.getPlayers(ctx, "players")) {
-                            if (com.provinggrounds.special.SpecialSlot.get(p).isEmpty()) continue;
-                            com.provinggrounds.special.SpecialSlot.clear(p);
-                            n++;
-                        }
-                        ok(ctx.getSource(), "已清空 " + n + " 位玩家的特殊道具欄。", true);
-                        return n;
-                    })))
-                // 原生武器與配件定義檢查
+                // 彈藥分類檢查
                 .then(Commands.literal("ammo").requires(OP).executes(ctx -> {
-                    for (String line : com.provinggrounds.gun.PgGunOps.report()) ok(ctx.getSource(), line, false);
+                    for (String line : com.provinggrounds.compat.AmmoCategories.report()) ok(ctx.getSource(), line, false);
                     return 1;
                 }))
 
@@ -137,10 +126,32 @@ public class PGCommand {
                         ctx.getSource().sendSuccess(() -> com.provinggrounds.admin.build.BuildingCatalog.undo(p), false);
                         return 1;
                     })))
-                // [AZ-03] 遷移原版玻璃為 provinggrounds 原生戰術連接玻璃
+                // 把外部 connectedglass 與原版玻璃換成自製戰術玻璃（要在移除外部玻璃模組之前執行）
                 .then(Commands.literal("migrate_glass").requires(OP)
                     .executes(ctx -> migrateGlass(ctx.getSource(), "256"))
-                    .then(Commands.argument("target", StringArgumentType.word())
+                    .then(Commands.literal("all")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(PREFIX + "這會把整個伺服器（所有地圖、大廳、所有維度）的 connectedglass 與原版玻璃"
+                                + "全部換成自製戰術玻璃，不能復原。請先關服備份 world 資料夾，確定後輸入：").withStyle(ChatFormatting.YELLOW)
+                                .append(Component.literal("/pg migrate_glass all confirm").withStyle(s -> s.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                                    .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/pg migrate_glass all confirm")))), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("confirm").executes(ctx -> {
+                            String err = com.provinggrounds.data.GlassServerJob.start(ctx.getSource().getServer(), ctx.getSource());
+                            if (err != null) { fail(ctx.getSource(), err); return 0; }
+                            return 1;
+                        })))
+                    .then(Commands.literal("status").executes(ctx -> {
+                        ok(ctx.getSource(), com.provinggrounds.data.GlassServerJob.statusText(), false);
+                        return 1;
+                    }))
+                    .then(Commands.literal("cancel").executes(ctx -> {
+                        if (com.provinggrounds.data.GlassServerJob.cancel()) return 1;
+                        fail(ctx.getSource(), com.provinggrounds.data.GlassServerJob.statusText());
+                        return 0;
+                    }))
+                    .then(Commands.argument("target", StringArgumentType.greedyString()) // word() 不收冒號，br:<id> 會打不進去
                         .suggests((ctx, b) -> {
                             b.suggest("256");
                             b.suggest("512");
@@ -182,25 +193,38 @@ public class PGCommand {
     }
 
     private static int migrateGlass(CommandSourceStack src, String target) {
+        if (com.provinggrounds.data.GlassServerJob.isRunning()) {
+            fail(src, com.provinggrounds.data.GlassServerJob.statusText());
+            return 0;
+        }
+        // 對局中轉換會被賽後還原蓋掉；還沒修回的破玻璃先修回，才會一起被轉換
+        if (com.provinggrounds.data.BlockLedger.recording()) {
+            fail(src, "對局進行中（或正在記錄方塊變化），請結束後再轉換玻璃。");
+            return 0;
+        }
+        com.provinggrounds.data.BlockLedger.get(src.getServer()).restoreAll(src.getServer().overworld());
         var res = com.provinggrounds.data.GlassMigration.migrateByArg(src.getLevel(), src.getPosition(), target);
         if (res == null) {
             fail(src, "無效的遷移範圍：「" + target + "」（支援半徑數字如 256、loaded、br:<id> 或 arena:<id>）。");
             return 0;
         }
-        ok(src, "已掃描 " + res.chunksScanned() + " 個區塊，共成功轉換 " + res.convertedCount() + " 塊玻璃方塊為 provinggrounds 原生戰術玻璃。", true);
+        ok(src, "已掃描 " + res.chunksScanned() + " 個區塊，共成功轉換 " + res.convertedCount() + " 塊玻璃方塊為自製戰術玻璃。", true);
+        if (res.chunksSkipped() > 0) {
+            src.sendSuccess(() -> Component.literal(PREFIX + "範圍內還有 " + res.chunksSkipped()
+                + " 個區塊沒載入、沒有轉換。請走到那附近再執行一次，全部轉完才能移除外部玻璃模組。").withStyle(ChatFormatting.YELLOW), false);
+        }
         if (!res.perVariant().isEmpty()) {
             StringBuilder breakdown = new StringBuilder("明細：");
             res.perVariant().forEach((v, c) -> breakdown.append(v.id).append("×").append(c).append(" "));
             ok(src, breakdown.toString().trim(), false);
         }
         if (!res.unmatchedExternal().isEmpty()) {
-            StringBuilder rem = new StringBuilder("未匹配殘留玻璃（例如玻璃片，需手動確認）：");
+            StringBuilder rem = new StringBuilder("未匹配殘留玻璃（需手動更換）：");
             res.unmatchedExternal().forEach((id, c) -> rem.append(id).append("×").append(c).append(" "));
             src.sendSuccess(() -> Component.literal(PREFIX + rem.toString().trim()).withStyle(ChatFormatting.YELLOW), false);
         }
         return res.convertedCount();
     }
-
     // ═════════════════════════════════════════════════════════════════════════
     // 基本
     // ═════════════════════════════════════════════════════════════════════════
@@ -208,6 +232,7 @@ public class PGCommand {
     private static int reload(CommandSourceStack src) {
         try {
             PGConfig.SERVER_SPEC.afterReload();
+            com.provinggrounds.compat.AmmoCategories.rebuild(); // 玩家端要重新進入伺服器才會更新
             ok(src, "設定已重載。", true);
             ProvingGroundsMod.LOGGER.info("Config reloaded by {}", src.getTextName());
         } catch (Exception e) {
@@ -333,6 +358,8 @@ public class PGCommand {
                             .executes(ctx -> mapGenerateRegenOne(ctx.getSource(),
                                 IntegerArgumentType.getInteger(ctx, "id"),
                                 StringArgumentType.getString(ctx, "preset"))))))
+                // 只搬祭壇：建築與物資點不動，不用整張重製
+                .then(Commands.literal("altars").executes(ctx -> mapMoveAltars(ctx.getSource())))
                 .then(Commands.literal("status").executes(ctx -> {
                     ok(ctx.getSource(), com.provinggrounds.data.BRMapGenerator.statusText(), false);
                     return 1;
@@ -416,7 +443,7 @@ public class PGCommand {
         for (var p : com.provinggrounds.data.BRMapPresets.all()) {
             int bldCount = p.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
             ok(src, String.format("  %s (%d 格)「%s」：區數 %d｜大建築 %d 棟｜復活祭壇 %d 座",
-                p.key(), p.radius(), p.displayName(), p.districts().size(), bldCount, p.altars().size()), false);
+                p.key(), p.radius(), p.displayName(), p.districts().size(), bldCount, p.altarCount()), false);
         }
         return com.provinggrounds.data.BRMapPresets.all().size();
     }
@@ -429,6 +456,13 @@ public class PGCommand {
 
     private static int mapGenerateRegenAll(CommandSourceStack src) {
         String err = com.provinggrounds.data.BRMapGenerator.startRegenAll(src.getServer(), src);
+        if (err != null) { fail(src, err); return 0; }
+        return 1;
+    }
+
+    private static int mapMoveAltars(CommandSourceStack src) {
+        String err = com.provinggrounds.data.BRMapGenerator.startRegenAllLayers(src.getServer(),
+            com.provinggrounds.data.BRMapGenerator.LAYER_ALTAR, src);
         if (err != null) { fail(src, err); return 0; }
         return 1;
     }

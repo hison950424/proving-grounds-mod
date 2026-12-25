@@ -19,7 +19,7 @@ final class TeamDangerZoneMap {
 
     static final class Zone {
         final Vec3 center;
-        /** 這一區的半徑（一般交戰熱區 28 格；Z-04 倒地危險區域 12 格）。 */
+        /** 這一區的半徑（一般交戰熱區 28 格；隊友倒地時敵人所在的危險區域 12 格）。 */
         double radius;
         long expires;
         /** 最後一次在這一區看到敵人或聽到槍聲的時間。 */
@@ -43,11 +43,9 @@ final class TeamDangerZoneMap {
         }
     }
 
-    void add(Vec3 center, long now) {
-        add(center, now, RADIUS, duration());
-    }
+    void add(Vec3 center, long now) { add(center, now, RADIUS, duration()); }
 
-    /** Z-04：指定半徑與持續時間的區域（例如隊友倒地後的敵人位置：半徑 12 格、200 tick）。 */
+    /** 指定半徑與持續時間的區域（例如隊友倒地後的敵人位置）。 */
     void add(Vec3 center, long now, double radius, long ticks) {
         prune(now);
         for (Zone z : zones) {

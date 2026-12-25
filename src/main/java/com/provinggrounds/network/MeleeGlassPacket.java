@@ -1,5 +1,7 @@
 package com.provinggrounds.network;
 
+import com.provinggrounds.block.RopeLadderBlock;
+import com.provinggrounds.block.RopeLadderDamage;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.core.BlockProtection;
 import com.provinggrounds.data.BlockLedger;
@@ -19,8 +21,12 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MeleeGlassPacket.java
- * 目的: 拿原生近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）。
- *   由 PgMeleeItem 左／右鍵或 ClientMeleeGlass 在點擊時觸發破壞，伺服器驗證距離、動作鎖與保護後執行，並由 BlockLedger 記錄復原。
+ * 目的: 拿近戰武器或徒手打破玻璃／玻璃片（計畫書 6 A6 擴充；鐵欄杆打不破）；近戰武器另可打斷戰術拋繩梯。
+ *   - lrtactical 刀械：由伺服器端 MeleeGlassMixin 在每把刀各自的真實揮刀命中幀（IMeleeWeapon.attack）
+ *     直接呼叫 tryBreakGlassAtAim，因此完全依照該刀的拔刀時間、左／右鍵與連段揮刀延遲與冷卻判定。
+ *   - 其他非 lrtactical 的 #provinggrounds:melee 近戰武器與徒手（只限左鍵）：由 ClientMeleeGlass 在點擊時傳送此封包作為後備路徑。
+ *   伺服器端驗證：手持近戰武器或空手、距離、未被動作鎖定、目標為玻璃／玻璃片、該位置允許破壞（BlockProtection），
+ *   通過後打破（不掉落，並由 BlockLedger 記錄於賽後／開局還原）。
  */
 public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
 
@@ -37,33 +43,23 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         return new MeleeGlassPacket(buf.readBlockPos(), buf.readBoolean());
     }
 
-    /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片。 */
-    public static void breakLookedGlass(ServerPlayer p, boolean heavy) {
+    /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片（供 lrtactical 真實命中幀呼叫）。 */
+    public static void tryBreakGlassAtAim(ServerPlayer p) {
         if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
-        var held = p.getMainHandItem();
-        if (heavy ? !held.is(GunCompat.MELEE) : (!held.isEmpty() && !held.is(GunCompat.MELEE))) return;
-        long now = p.serverLevel().getGameTime();
-        Long last = LAST.get(p.getUUID());
-        int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;
-        if (last != null && now - last < cd) return;
-        double reach = p.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH;
+        if (!p.getMainHandItem().is(GunCompat.MELEE)) return;
+        double reach = p.isCreative() ? 5.0 : 4.5;
         Vec3 eye = p.getEyePosition();
         Vec3 end = eye.add(p.getLookAngle().scale(reach));
         BlockHitResult hit = p.serverLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (hit.getType() != HitResult.Type.BLOCK) return;
-        if (tryBreakGlass(p, hit.getBlockPos())) {
-            LAST.put(p.getUUID(), now);
-        }
+        tryBreakGlass(p, hit.getBlockPos(), false); // LR 刀的揮刀動作在這裡拿不到，以輕擊傷害計
     }
 
-    public static void tryBreakGlassAtAim(ServerPlayer p) {
-        breakLookedGlass(p, false);
-    }
-
-    private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos) {
+    private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos, boolean heavy) {
         ServerLevel level = p.serverLevel();
         if (!level.isLoaded(targetPos)) return false;
         BlockState state = level.getBlockState(targetPos);
+        if (RopeLadderBlock.is(state)) return tryHitLadder(p, level, targetPos, heavy);
         if (!BlockLedger.isMeleeBreakable(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
         if (!BlockProtection.allowsGlassDamage(level, targetPos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
@@ -72,28 +68,39 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         return level.destroyBlock(targetPos, false, p);
     }
 
+    /** 戰術拋繩梯：要拿近戰武器（徒手不算），打任何一節都扣頂端鉤爪血量（扣的量＝打人的顯示傷害）。 */
+    private static boolean tryHitLadder(ServerPlayer p, ServerLevel level, BlockPos targetPos, boolean heavy) {
+        if (!p.getMainHandItem().is(GunCompat.MELEE)) return false;
+        BlockPos anchor = RopeLadderBlock.findAnchor(level, targetPos);
+        if (anchor == null) return false;
+        float shown;
+        try { // 與 MeleeReach 打人時的傷害同一組設定：輕擊 melee_light_damage_v1、重擊 melee_heavy_damage_v1
+            shown = (float) (double) (heavy ? com.provinggrounds.config.PGConfig.SERVER.meleeHeavyDamage.get()
+                : com.provinggrounds.config.PGConfig.SERVER.meleeLightDamage.get());
+        } catch (IllegalStateException e) {
+            shown = heavy ? 55f : 20f;
+        }
+        RopeLadderBlock.damageAnchor(level, anchor, RopeLadderDamage.toHpDamage(shown), p);
+        return true;
+    }
+
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer p = ctx.get().getSender();
             if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
             var held = p.getMainHandItem();
-            boolean validTool = heavy
-                ? held.is(GunCompat.MELEE)
-                : (held.isEmpty() || held.is(GunCompat.MELEE));
-            if (!validTool) return;
+            boolean melee = held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held);
+            if (!melee && (heavy || !held.isEmpty())) return; // 徒手只能用左鍵打
             ServerLevel level = p.serverLevel();
-            double maxReach = p.isCreative()
-                ? 5.5
-                : com.provinggrounds.core.MeleeReach.REACH + com.provinggrounds.core.MeleeReach.NET_SLACK;
-            var eye = p.getEyePosition();
+            Vec3 eye = p.getEyePosition();
             if (!level.isLoaded(pos) || !com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(
-                    eye.x, eye.y, eye.z, pos.getX(), pos.getY(), pos.getZ(), maxReach)) return;
+                    eye.x, eye.y, eye.z, pos.getX(), pos.getY(), pos.getZ(), p.isCreative() ? 5.5 : 5.0)) return; // 準星距離＋0.5 格網路誤差
             long now = level.getGameTime();
             Long last = LAST.get(p.getUUID());
             int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;
             if (last != null && now - last < cd) return;
             if (!heavy && p.getAttackStrengthScale(0.5f) < 0.9f) return;
-            if (tryBreakGlass(p, pos)) {
+            if (tryBreakGlass(p, pos, heavy)) {
                 LAST.put(p.getUUID(), now);
             }
         });

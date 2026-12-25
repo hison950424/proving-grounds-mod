@@ -276,8 +276,8 @@ final class JapaneseBuildings {
         }
 
         // === 雙寬 2 格樓梯 (1F->2F，無電梯) ===
-        c.staircaseZ(-15, -14, 0, 6, 22, 1, Blocks.CHERRY_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_PLANKS);
-        c.staircaseZ(14, 15, 0, 6, 22, 1, Blocks.CHERRY_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_PLANKS);
+        c.staircaseX(26, 27, 0, 6, -13, 1, Blocks.CHERRY_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_PLANKS);
+        c.staircaseX(26, 27, 0, 6, 13, -1, Blocks.CHERRY_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_PLANKS);
         c.bunkerCoverL(-3, 7, 25, 2, -1, Blocks.CHERRY_PLANKS, Blocks.SPRUCE_SLAB);
         c.bunkerCoverL(3, 7, 25, -2, -1, Blocks.CHERRY_PLANKS, Blocks.SPRUCE_SLAB);
 
@@ -406,11 +406,14 @@ final class JapaneseBuildings {
 
         // 2 樓雙座跨街空中木橋 (z=11..12, 22..23, y=6)＋木欄杆自動相連
         for (int bz : new int[] { 11, 22 }) {
-            c.box(-6, 6, bz, 6, 6, bz + 1, Blocks.SPRUCE_PLANKS);
-            c.windowX(-6, 7, bz, 6, 7, Blocks.DARK_OAK_FENCE);
-            c.windowX(-6, 7, bz + 1, 6, 7, Blocks.DARK_OAK_FENCE);
-            c.air(-5, 7, bz); c.air(-5, 7, bz + 1);
-            c.air(5, 7, bz);  c.air(5, 7, bz + 1);
+            // 橋寬 4 格：兩側欄杆、中間 2 格走道；兩端沿町家之間的窄巷接到二樓側門
+            c.box(-5, 6, bz - 1, 5, 6, bz + 2, Blocks.SPRUCE_PLANKS);
+            c.windowX(-5, 7, bz - 1, 5, 7, Blocks.DARK_OAK_FENCE);
+            c.windowX(-5, 7, bz + 2, 5, 7, Blocks.DARK_OAK_FENCE);
+            c.box(-10, 6, bz + 1, -6, 6, bz + 1, Blocks.SPRUCE_PLANKS);
+            c.box(6, 6, bz + 1, 10, 6, bz + 1, Blocks.SPRUCE_PLANKS);
+            c.set(-10, 7, bz + 1, Blocks.DARK_OAK_FENCE);
+            c.set(10, 7, bz + 1, Blocks.DARK_OAK_FENCE);
         }
 
         // 48 個物資箱點位 (每棟貼近櫃檯／牆面 7 × 6 = 42 + 街道貼攤位與橋欄 6 = 48)
@@ -448,8 +451,7 @@ final class JapaneseBuildings {
         c.tallCover(midX - 2, z1 - 2, midX + 1, z1 - 2, 7, Blocks.BOOKSHELF, Blocks.SPRUCE_SLAB);
         c.sofaX(midX - 1, midX + 1, 7, z0 + 2, Blocks.OAK_STAIRS, Direction.NORTH);
 
-        int stX0 = westSide ? x0 + 1 : x1 - 2;
-        c.staircaseZ(stX0, stX0 + 1, 0, 6, z0 + 2, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
+        c.staircaseX(z0 + 4, z0 + 5, 0, 6, westSide ? x0 + 3 : x1 - 3, westSide ? 1 : -1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
         c.ceilingLights(x0 + 3, x1 - 3, 5, z0 + 3, z1 - 3, 6, 4, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(x0 + 3, x1 - 3, 11, z0 + 3, z1 - 3, 6, 4, Blocks.OCHRE_FROGLIGHT);
     }
@@ -649,9 +651,10 @@ final class JapaneseBuildings {
         c.walls(-19, 13, 21, -11, 16, 29, Blocks.WHITE_CONCRETE);
         c.pagodaRoof(-19, 17, 21, -11, 29, 3, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES);
         c.doorwaySide(-11, 13, 24, 2);
+        c.doorwaySide(-10, 13, 24, 2); // 屋頂圍欄在箭櫓門口留開口
 
-        c.staircaseZ(-2, -1, 0, 6, 23, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
-        c.staircaseZ(8, 9, 6, 12, 27, -1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DARK_OAK_PLANKS);
+        c.staircaseX(26, 27, 0, 6, -6, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
+        c.staircaseX(22, 23, 6, 12, 14, -1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DARK_OAK_PLANKS);
         c.ceilingLights(-16, 16, 5, 23, 27, 8, 4, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(-16, 16, 11, 23, 27, 8, 4, Blocks.OCHRE_FROGLIGHT);
 

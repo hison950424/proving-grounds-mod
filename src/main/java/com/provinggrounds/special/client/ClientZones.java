@@ -85,7 +85,8 @@ public final class ClientZones {
     /** 升空風場（計畫書「特殊道具修復」19）：踏進青白光柱就自動往上加速升空；水平完全自由、離開光柱立刻恢復重力。玩家移動由客戶端決定，所以升力在這裡算。 */
     private static void updraftLift() {
         var p = Minecraft.getInstance().player;
-        if (p == null || p.isSpectator() || p.getAbilities().flying) { liftTicks = 0; return; }
+        if (p == null || p.isSpectator() || p.isPassenger() || p.getAbilities().flying
+            || com.provinggrounds.core.WallClimb.isClientClimbing(p.getId())) { liftTicks = 0; return; } // 攀爬、窺探、滑牆中由身法決定位置
         boolean in = false;
         for (Zone z : ZONES) {
             if (z.shape != 0 || z.rgb != 0x6FF || z.h < 16.9f || z.r > 1.6f || z.r < 1.4f) continue;
@@ -139,7 +140,7 @@ public final class ClientZones {
     private static final net.minecraft.resources.ResourceLocation RAIN_TEX = new net.minecraft.resources.ResourceLocation("textures/environment/rain.png");
 
     /**
-     * 硫酸雨（特殊道具修復計畫 04）：人在酸雨範圍（半徑 35 的綠色大圓柱）內時，用原版下雨的貼圖與畫法（粒子 shader＋rain.png 的垂直雨絲面片），
+     * 硫酸雨：人在酸雨範圍（半徑 35 的綠色大圓柱）內時，用原版下雨的貼圖與畫法（粒子 shader＋rain.png 的垂直雨絲面片），
      * 把顏色乘上深綠色（RGB 20,120,30）。只畫頭上沒有遮蔽的地方；離開範圍或區域結束（伺服器不再送區域）就立刻消失。
      */
     @SubscribeEvent
@@ -247,7 +248,6 @@ public final class ClientZones {
         }
     }
 
-    /** 地面圓盤＋低矮外圈。 */
     /** AX-02：地面圓盤轉為 3D 厚實底盤＋外圈長方體環牆。 */
     private static void disc(VertexConsumer vc, Matrix4f m, Zone z, float r, float g, float b) {
         int n = 24;

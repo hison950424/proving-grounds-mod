@@ -57,6 +57,7 @@ final class MaritimeBuildings {
         c.box(-7, 4, 5, 7, 4, 12, Blocks.DEEPSLATE_TILES);
         c.parapet(-12, 5, 12, 12, 49, Blocks.IRON_BARS, false);
         c.parapet(-7, 5, 5, 7, 12, Blocks.IRON_BARS, false);
+        c.doorway(-1, 1, 12, 3); // 艦首船艙的艙門
         // 碼頭登艦側面舷門
         c.doorwaySide(-12, 1, 20, 3);
         c.doorwaySide(12, 1, 20, 3);
@@ -104,8 +105,8 @@ final class MaritimeBuildings {
         c.staircaseZ(9, 10, 0, 4, 18, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(-6, -5, 4, 10, 29, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
         c.staircaseZ(5, 6, 4, 10, 29, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(-5, -4, 10, 15, 29, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(4, 5, 15, 20, 21, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        c.staircaseZ(-4, -3, 10, 15, 29, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.staircaseZ(4, 5, 15, 20, 25, -1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
 
         c.ceilingLights(-9, 9, 3, 14, 46, 7, 8, Blocks.SEA_LANTERN);
         c.ceilingLights(-6, 6, 9, 18, 35, 6, 6, Blocks.SEA_LANTERN);
@@ -168,8 +169,8 @@ final class MaritimeBuildings {
         c.windowX(-14, 9, 7, 14, 9, Blocks.IRON_BARS);
         c.windowX(-14, 9, 35, 14, 9, Blocks.IRON_BARS);
         // 雙研究帳篷站點
-        c.counter(-16, 19, -15, 22, 9, Blocks.QUARTZ_BLOCK);
-        c.counter(15, 19, 16, 22, 9, Blocks.QUARTZ_BLOCK);
+        c.counter(-16, 22, -16, 25, 9, Blocks.QUARTZ_BLOCK); // 貼外側，環橋才走得過去
+        c.counter(16, 22, 16, 25, 9, Blocks.QUARTZ_BLOCK);
 
         // 寬 2 格鋼橋樓梯 0->8 (無電梯)
         c.staircaseZ(-17, -16, 0, 8, 12, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
@@ -216,7 +217,7 @@ final class MaritimeBuildings {
         c.deskUnit(-15, 7, 10, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
         c.tallCover(-12, 15, -7, 15, 7, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
         c.staircaseZ(-6, -5, 0, 6, 14, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
-        c.staircaseZ(-19, -18, 6, 12, 19, -1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.QUARTZ_BLOCK);
+        c.staircaseZ(-18, -17, 6, 12, 18, -1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.QUARTZ_BLOCK);
 
         // 東翼挑高裝甲雪車庫 (x=3..21, z=5..21, y=0..10)＋2 台極地履帶裝甲車
         c.box(3, 0, 5, 21, 0, 21, Blocks.POLISHED_ANDESITE);
@@ -246,9 +247,9 @@ final class MaritimeBuildings {
         c.tallCover(-6, 26, -2, 26, 1, Blocks.WHITE_CONCRETE, Blocks.SMOOTH_STONE_SLAB);
         c.serverRack(6, 7, 29, 3, Blocks.OBSERVER, Blocks.SEA_LANTERN);
         c.deskUnit(0, 13, 28, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
-        c.staircaseZ(-9, -8, 0, 6, 24, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(8, 9, 6, 12, 31, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(-9, -8, 12, 18, 24, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        c.staircaseX(31, 32, 0, 6, -7, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.staircaseZ(8, 9, 6, 12, 30, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.staircaseZ(-7, -6, 12, 18, 25, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
 
         c.ceilingLights(-19, -6, 5, 7, 19, 6, 6, Blocks.SEA_LANTERN);
         c.ceilingLights(-19, -6, 11, 7, 19, 6, 6, Blocks.SEA_LANTERN);
@@ -295,7 +296,7 @@ final class MaritimeBuildings {
         c.counter(-10, 16, -5, 16, 7, Blocks.DARK_OAK_PLANKS);
         c.bedUnit(-16, 8, -14, 9, 7, Blocks.BLUE_WOOL, Blocks.WHITE_WOOL);
         c.staircaseZ(-16, -15, 0, 6, 12, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.STONE_BRICKS);
-        c.staircaseZ(-5, -4, 6, 12, 19, -1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        c.staircaseX(19, 20, 6, 12, -10, 1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
         c.ceilingLights(-15, -5, 5, 8, 19, 5, 5, Blocks.SEA_LANTERN);
         c.ceilingLights(-15, -5, 11, 8, 19, 5, 5, Blocks.SEA_LANTERN);
 
@@ -320,10 +321,10 @@ final class MaritimeBuildings {
         c.box(8, 24, 10, 18, 24, 20, Blocks.RED_CONCRETE);
         c.parapet(8, 25, 10, 18, 20, Blocks.IRON_BARS, false);
         c.doorwaySide(8, 1, 14, 3);
-        c.staircaseZ(10, 11, 0, 6, 11, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(15, 16, 6, 12, 18, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
-        c.staircaseZ(10, 11, 12, 18, 11, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
-        c.staircaseZ(15, 16, 18, 24, 18, -1, Blocks.STONE_BRICK_STAIRS, Blocks.RED_CONCRETE, Blocks.STONE_BRICKS);
+        c.staircaseZ(10, 11, 0, 6, 13, 1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.staircaseZ(16, 17, 6, 12, 17, -1, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
+        c.staircaseZ(9, 10, 12, 18, 13, 1, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        c.staircaseZ(16, 17, 18, 24, 17, -1, Blocks.STONE_BRICK_STAIRS, Blocks.RED_CONCRETE, Blocks.STONE_BRICKS);
 
         // 42 個物資箱點位（貼近貨櫃／倉牆／繫船柱／燈塔內壁／欄杆）
         c.loot(-15, 1, 8);  c.loot(-5, 1, 8);   c.loot(-13, 1, 11); c.loot(-9, 1, 11);
@@ -387,10 +388,12 @@ final class MaritimeBuildings {
         // 船艙與艦橋雙寬樓梯 + 登櫃階梯 (0->4->9 / 4->10->15)
         c.staircaseZ(-11, -10, 0, 4, 24, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(10, 11, 0, 4, 24, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-2, -1, 4, 9, 10, 1, Blocks.STONE_BRICK_STAIRS, Blocks.ORANGE_CONCRETE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(1, 2, 4, 9, 28, 1, Blocks.STONE_BRICK_STAIRS, Blocks.GREEN_CONCRETE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(-9, -8, 4, 10, 36, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(8, 9, 10, 15, 42, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(-2, -1, 4, 9, 17, -1, Blocks.STONE_BRICK_STAIRS, Blocks.ORANGE_CONCRETE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(1, 2, 4, 9, 15, 1, Blocks.STONE_BRICK_STAIRS, Blocks.BLUE_CONCRETE, Blocks.DEEPSLATE_BRICKS); // 中間天橋
+        c.staircaseX(37, 38, 15, 19, -2, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS); // 艦橋屋頂
+        c.staircaseZ(1, 2, 4, 9, 24, 1, Blocks.STONE_BRICK_STAIRS, Blocks.GREEN_CONCRETE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseX(42, 43, 4, 10, -7, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseX(39, 40, 10, 15, 7, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.ceilingLights(-10, 10, 3, 10, 43, 6, 7, Blocks.SEA_LANTERN);
         c.ceilingLights(-8, 8, 9, 37, 42, 6, 4, Blocks.SEA_LANTERN);
         c.ceilingLights(-8, 8, 14, 37, 42, 6, 4, Blocks.SEA_LANTERN);
@@ -460,7 +463,7 @@ final class MaritimeBuildings {
 
         c.staircaseZ(-16, -15, 0, 6, 17, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
         c.staircaseZ(15, 16, 0, 6, 17, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
-        c.staircaseZ(-16, -15, 6, 12, 23, -1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.QUARTZ_BLOCK);
+        c.staircaseZ(-16, -15, 6, 12, 17, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.QUARTZ_BLOCK);
 
         c.ceilingLights(-14, 14, 5, 6, 26, 7, 6, Blocks.SEA_LANTERN);
         c.ceilingLights(-14, 14, 11, 6, 26, 7, 6, Blocks.SEA_LANTERN);

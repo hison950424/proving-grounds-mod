@@ -46,7 +46,6 @@ final class TeamBlackboard {
     // 空降
     /** 每位隊員在落點房區裡分配到的降落位置。 */
     final Map<UUID, Vec3> spots = new HashMap<>();
-    long nextRedirect;
     /** 比航線最近點早（正）或晚（負）幾 tick 跳機。 */
     final int jumpOffset = java.util.concurrent.ThreadLocalRandom.current().nextInt(-70, 71);
 
@@ -122,7 +121,7 @@ final class TeamBlackboard {
     private Vec3 suppressDir = new Vec3(1, 0, 0);
     private long crossUntil, nextAssign;
     private final Map<UUID, Integer> sides = new HashMap<>();
-    /** 這輪被指派側翼包抄的人（最多 2 位，計畫書 04）；其他非壓制手的人留在掩體對槍。 */
+    /** 這輪被指派側翼包抄的人（最多 2 位）；其他非壓制手的人留在掩體對槍。 */
     private final java.util.Set<UUID> flankers = new java.util.HashSet<>();
     /** 殘血或補血／換彈中的敵人：全隊優先集火（有效 4 秒）。 */
     @Nullable private UUID focusTarget;
@@ -204,9 +203,9 @@ final class TeamBlackboard {
         for (AiPlayer m : standing) {
             for (AiSenses.Contact c : m.contacts().values()) {
                 if (!c.visible || c.shared || TeamManager.get().isSameTeam(c.id, m.getUUID())) continue;
-                // 正面架槍手優先挑「離掩體最近」的人（沒有掩體的人加罰分）
-                Vec3 mc = m.coverSpot();
-                double coverPenalty = mc == null ? 25 : Math.min(25, mc.distanceTo(m.position()) * 2);
+                // 正面架槍手優先挑離掩體最近的人（沒有掩體的人加罰分）
+                Vec3 spot = m.coverSpot();
+                double coverPenalty = spot == null ? 25 : Math.min(25, spot.distanceTo(m.position()) * 2);
                 double score = c.pos.distanceTo(m.position()) + coverPenalty - (c.id.equals(crossEnemy) ? 200 : 0)
                     - (m.getUUID().equals(leader) ? 120 : 0) // 指揮官看到的敵人優先
                     - (m.getUUID().equals(suppressor) ? 100 : 0);
@@ -239,18 +238,18 @@ final class TeamBlackboard {
             others.add(m);
             angle.put(m.getUUID(), Math.abs(cross)); // 離正面軸線越遠，側翼角度越好
         }
-        // 同一時間最多 2 位側翼；角度最好的優先，其餘留在掩體對槍
-        others.sort((a, b) -> Double.compare(angle.get(b.getUUID()), angle.get(a.getUUID())));
+        // 同一時間最多 2 位側翼，其餘留在掩體對槍
+        others.sort(java.util.Comparator.comparingDouble((AiPlayer m) -> -angle.get(m.getUUID())));
         flankers.clear();
         for (int i = 0; i < Math.min(2, others.size()); i++) flankers.add(others.get(i).getUUID());
     }
 
-    /** 計畫書 04：這個人這輪是不是側翼包抄手（只有兩人以上交戰同一目標時才有分工）。 */
+    /** 這個人這輪是不是側翼包抄手（只有兩人以上交戰同一目標時才有分工）。 */
     boolean isFlanker(UUID id, long now) { return now < crossUntil && flankers.contains(id); }
 
     /** 兩人以上正在對付同一個目標、而且這個人不是側翼：留在掩體正面壓制。 */
     boolean mustHoldCover(UUID id, @Nullable UUID enemy, long now) {
-        return now < crossUntil && enemy != null && enemy.equals(crossEnemy) && !flankers.contains(id) && (sides.size() > 0 || suppressor != null);
+        return now < crossUntil && enemy != null && enemy.equals(crossEnemy) && !flankers.contains(id);
     }
 
     /** 標記優先集火目標（4 秒）。 */
@@ -304,10 +303,8 @@ final class TeamBlackboard {
     long mateHitAt = -1000;
     @Nullable Vec3 mateHitFrom;
 
-    /** 本隊決定跳機的時間（-1 = 還沒到）。 */
-    long dropTick = -1;
-    long nextLandingPick;
-
+    /** 本隊決定跳機的時間（-1 = 還沒到）；指揮官下次選落點的時間。 */
+    long dropTick = -1, nextLandingPick;
     /** 本隊的跳傘落點。 */
     @Nullable Vec3 landing;
     private final Map<UUID, Report> reports = new HashMap<>();
@@ -332,7 +329,7 @@ final class TeamBlackboard {
         return alertPoint;
     }
 
-    // ── 計畫書 AG-04：警戒扇區分工 ────────────────────────────────────────────
+    // ── 警戒扇區分工 ────────────────────────────────────────────
 
     /** 正在「警戒中、沒交戰」的隊員 → 最近一次回報的 tick 與位置。 */
     private final Map<UUID, Long> watchTick = new HashMap<>();
@@ -363,7 +360,8 @@ final class TeamBlackboard {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         List<UUID> ids = new ArrayList<>();
         for (Map.Entry<UUID, Long> e : watchTick.entrySet()) {
-            if (now - e.getValue() <= 10 && br.isAliveParticipant(e.getKey()) && !br.isDowned(e.getKey())) ids.add(e.getKey());
+            if (now - e.getValue() <= 10 && br.isAliveParticipant(e.getKey()) && !br.isDowned(e.getKey())
+                && watchPos.get(e.getKey()).distanceToSqr(self.position()) < 30 * 30) ids.add(e.getKey()); // 分散在遠處的人各看各的
         }
         if (ids.size() < 2 || !ids.contains(self.getUUID())) return null;
         java.util.Collections.sort(ids);
@@ -386,8 +384,11 @@ final class TeamBlackboard {
             sectorBase = has && (tx - cx) * (tx - cx) + (tz - cz) * (tz - cz) > 1
                 ? (float) (Math.atan2(tz - cz, tx - cx) * 57.29577951308232) - 90f : 0f;
         }
-        return sectorBase + idx * (360f / n);
+        return sectorOf(sectorBase, idx, n);
     }
+
+    /** n 人均分四面八方時，第 idx 人負責的方位角。 */
+    static float sectorOf(float base, int idx, int n) { return base + idx * (360f / n); }
 
     static TeamBlackboard of(UUID member) {
         long now = BattleRoyaleMode.get().currentGameId();
@@ -400,6 +401,7 @@ final class TeamBlackboard {
 
     /** 把自己親眼看到的情報告訴隊友。 */
     void report(AiPlayer sender, AiSenses.Contact seen) {
+        if (TeamManager.get().isSameTeam(seen.id, sender.getUUID())) return; // 敵我不分時認錯的隊友，不通報
         Report old = reports.get(seen.id);
         if (old != null && old.contact().seenTick >= seen.seenTick) return;
         reports.put(seen.id, new Report(seen.copyShared(), sender.getUUID(), sender.position()));
@@ -420,12 +422,14 @@ final class TeamBlackboard {
 
     /** 同隊還活著的 AI 隊友（含自己），固定順序。 */
     static List<AiPlayer> mates(AiPlayer self) {
-        BattleRoyaleMode br = BattleRoyaleMode.get();
         List<AiPlayer> out = new ArrayList<>();
-        // 名單每 tick 只整理一次（AiFrameCache）；回傳新清單，呼叫端可以自己刪減
-        for (AiPlayer ai : AiFrameCache.team(TeamManager.get().teamKey(self.getUUID()), self.server.getTickCount())) {
-            if (br.isAliveParticipant(ai.getUUID()) && ai.serverLevel() == self.serverLevel() && !ai.isRemoved()) out.add(ai);
+        for (var p : self.serverLevel().players()) {
+            if (p instanceof AiPlayer ai && BattleRoyaleMode.get().isAliveParticipant(ai.getUUID())
+                && (ai == self || TeamManager.get().isSameTeam(ai.getUUID(), self.getUUID()))) {
+                out.add(ai);
+            }
         }
+        out.sort(java.util.Comparator.comparing(AiPlayer::getUUID));
         return out;
     }
 }

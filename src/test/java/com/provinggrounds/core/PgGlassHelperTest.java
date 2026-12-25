@@ -9,7 +9,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 計畫書 AZ Stage 1：原生戰術連接玻璃變體註冊完整性與 /pg migrate_glass 映射規則驗證。 */
+/** 戰術連接玻璃變體註冊完整性與 /pg migrate_glass 映射規則驗證。 */
 final class PgGlassHelperTest {
 
     @Test
@@ -23,7 +23,26 @@ final class PgGlassHelperTest {
     }
 
     @Test
-    void vanillaGlassMapsWithoutAmbiguity() {
+    void externalConnectedGlassAndVanillaGlassMapWithoutAmbiguity() {
+        assertEquals(TacticalGlassVariant.CLEAR,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "clear_glass")));
+        assertEquals(TacticalGlassVariant.CLEAR,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "borderless_glass")));
+        assertEquals(TacticalGlassVariant.TINTED,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "tinted_borderless_glass")));
+
+        // 複合色名不得誤判成單詞色（light_gray != gray、light_blue != blue）
+        assertEquals(TacticalGlassVariant.LIGHT_GRAY,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "borderless_glass_light_gray")));
+        assertEquals(TacticalGlassVariant.GRAY,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "borderless_glass_gray")));
+        assertEquals(TacticalGlassVariant.LIGHT_BLUE,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "clear_glass_light_blue")));
+        assertEquals(TacticalGlassVariant.BLUE,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "clear_glass_blue")));
+        assertEquals(TacticalGlassVariant.CYAN,
+            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "scratched_glass_cyan")));
+
         // 原版整格玻璃映射
         assertEquals(TacticalGlassVariant.CLEAR,
             PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "glass")));
@@ -31,16 +50,21 @@ final class PgGlassHelperTest {
             PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "tinted_glass")));
         assertEquals(TacticalGlassVariant.RED,
             PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "red_stained_glass")));
-        assertEquals(TacticalGlassVariant.LIGHT_GRAY,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "light_gray_stained_glass")));
-        assertEquals(TacticalGlassVariant.GRAY,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "gray_stained_glass")));
+
+        // 玻璃片
+        assertEquals(TacticalGlassVariant.CLEAR,
+            PgGlassHelper.mapPaneBlockIdToVariant(new ResourceLocation("connectedglass", "borderless_glass_pane")));
         assertEquals(TacticalGlassVariant.LIGHT_BLUE,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "light_blue_stained_glass")));
-        assertEquals(TacticalGlassVariant.BLUE,
-            PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "blue_stained_glass")));
+            PgGlassHelper.mapPaneBlockIdToVariant(new ResourceLocation("connectedglass", "clear_glass_light_blue_pane")));
+        assertEquals(TacticalGlassVariant.CLEAR,
+            PgGlassHelper.mapPaneBlockIdToVariant(new ResourceLocation("minecraft", "glass_pane")));
+        assertEquals(TacticalGlassVariant.LIGHT_GRAY,
+            PgGlassHelper.mapPaneBlockIdToVariant(new ResourceLocation("minecraft", "light_gray_stained_glass_pane")));
+        assertNull(PgGlassHelper.mapPaneBlockIdToVariant(new ResourceLocation("minecraft", "iron_bars")));
+        assertNull(PgGlassHelper.mapPaneBlockIdToVariant(new ResourceLocation("minecraft", "glass")));
 
         // 非整格玻璃片與非玻璃方塊應安全回傳 null
+        assertNull(PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("connectedglass", "borderless_glass_pane")));
         assertNull(PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "glass_pane")));
         assertNull(PgGlassHelper.mapBlockIdToVariant(new ResourceLocation("minecraft", "stone")));
     }

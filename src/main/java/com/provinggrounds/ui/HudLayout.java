@@ -37,7 +37,7 @@ public final class HudLayout {
     @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onOverlayPre(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
         if (event.getOverlay() != net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.POTION_ICONS.type()) return;
-        // 開著任何介面（例如 原生槍械 按 Z 的槍械配件改裝畫面、物品欄、選單）時，不移動藥水效果 HUD，避免影響其他介面座標
+        // 開著任何介面（例如 TACZ 按 Z 的槍械配件改裝畫面、物品欄、選單）時，不移動藥水效果 HUD，避免影響其他介面座標
         if (net.minecraft.client.Minecraft.getInstance().screen != null) return;
         int w = event.getWindow().getGuiScaledWidth(), h = event.getWindow().getGuiScaledHeight();
         if (!enabled(El.EFFECTS)) { event.setCanceled(true); return; }
@@ -65,7 +65,7 @@ public final class HudLayout {
 
     /** 縮放支點在方框裡的位置（0 = 左／上，0.5 = 中，1 = 右／下）。 */
     private enum Pivot {
-        TOP_LEFT(0, 0), TOP_CENTER(0.5f, 0), TOP_RIGHT(1, 0), CENTER(0.5f, 0.5f), RIGHT(1, 0.5f),
+        TOP_LEFT(0, 0), BOTTOM_LEFT(0, 1), TOP_CENTER(0.5f, 0), TOP_RIGHT(1, 0), CENTER(0.5f, 0.5f), RIGHT(1, 0.5f),
         BOTTOM_CENTER(0.5f, 1), BOTTOM_RIGHT(1, 1);
         final float fx, fy;
         Pivot(float fx, float fy) { this.fx = fx; this.fy = fy; }
@@ -89,6 +89,8 @@ public final class HudLayout {
         KILL_ICON("擊殺圖示", 2, Pivot.CENTER, (w, h) -> new Box(w / 2 - 36, h / 2 + 12, 72, 20)),
         INTERACT("互動提示", 2, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 40, h / 2 + 11, 80, 10)),
         TITLE("上方標題", 2, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 100, 58, 200, 22)),
+        /** 進化護甲全身護盾（原版飢餓值的位置：快捷欄右上方）。 */
+        ARMOR("護甲護盾", 2, Pivot.BOTTOM_LEFT, (w, h) -> new Box(w / 2 + 10, h - 40, 81, 14)),
         SPECIAL("特殊道具格", 2, Pivot.BOTTOM_CENTER, (w, h) -> new Box(w / 2 + 99, h - 32, 22, 32)),
         /** 原版藥水效果圖示（右上角；計畫書 6 B4）。 */
         EFFECTS("藥水效果圖示", 2, Pivot.TOP_RIGHT, (w, h) -> new Box(w - 126, 0, 126, 52)),

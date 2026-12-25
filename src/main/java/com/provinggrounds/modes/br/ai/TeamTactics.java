@@ -85,16 +85,20 @@ final class TeamTactics {
         squad.advantageWhy = why;
     }
 
-    /** 現在有沒有生效中的優勢窗口。 */
+    /** 離破綻位置太遠的隊員不用趕過來。 */
+    private static final double RUSH_RANGE = 60;
+
+    /** 現在有沒有生效中、而且自己趕得上的優勢窗口。 */
     static boolean advantage(AiBrain brain) {
         TeamBlackboard squad = TeamBlackboard.of(brain.self.getUUID());
-        return brain.now < squad.advantageUntil && squad.advantageAt != null;
+        return brain.now < squad.advantageUntil && squad.advantageAt != null
+            && squad.advantageAt.distanceToSqr(brain.self.position()) < RUSH_RANGE * RUSH_RANGE;
     }
 
     // ── 殘血集火 ─────────────────────────────────────────────────────────────
 
     /**
-     * 計畫書 04：每 5 tick 看自己親眼看到的敵人，血量低於 40%、或旁邊聽到他在補血／換彈，
+     * 每 5 tick 看自己親眼看到的敵人，血量低於 40%、或旁邊聽到他在補血／換彈，
      * 就在小隊黑板標成優先集火目標（4 秒）；25 格內看得到他的隊友會優先轉火。
      * （血量取自「親眼看到」的敵人；看不到的不讀。）
      */

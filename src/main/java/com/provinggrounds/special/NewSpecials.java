@@ -16,7 +16,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -92,7 +91,7 @@ public final class NewSpecials {
     }
 
     /** 同隊（含自己）用一般魔法傷害（隊伍關閉友傷時也一定會受傷）；敵人算在使用者頭上（擊殺紀錄正確）。 */
-    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, LivingEntity victim) {
+    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim) {
         if (owner == null || Engines.ally(owner, victim)) return level.damageSources().magic();
         return level.damageSources().playerAttack(owner);
     }
@@ -142,11 +141,11 @@ public final class NewSpecials {
 
     public static void brainwash(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        for (LivingEntity t : Targets.around(level, p.position(), BRAINWASH_RADIUS)) {
+        for (ServerPlayer t : playersAround(level, p.position(), BRAINWASH_RADIUS)) {
             Engines.effect(t, SpecialRegistry.BRAINWASH.get(), BRAINWASH_TICKS, 0);
-            if (t != p) Targets.msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
+            if (t != p) msg(t, "你被洗腦了！15 秒內不能開物品欄、互動、切換快捷欄", ChatFormatting.LIGHT_PURPLE);
         }
-        ZoneFx.burst(level, p.position().add(0, 1, 0), BRAINWASH_RADIUS, 0xA4C, 18); // 紫色洗腦波
+        level.sendParticles(ParticleTypes.WITCH, p.getX(), p.getY() + 1, p.getZ(), 80, 4, 1, 4, 0.1);
         level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 1f, 1.2f);
     }
 
@@ -155,16 +154,16 @@ public final class NewSpecials {
     // ═════════════════════════════════════════════════════════════════════════
 
     public static void rootBurst(ServerLevel level, Vec3 at) {
-        for (LivingEntity t : Targets.around(level, at, ROOT_RADIUS)) {
+        for (ServerPlayer t : playersAround(level, at, ROOT_RADIUS)) {
             Engines.effect(t, SpecialRegistry.ROOTED.get(), ROOT_TICKS, 0);
             t.setDeltaMovement(0, Math.min(0, t.getDeltaMovement().y), 0);
             t.hurtMarked = true;
         }
+        level.sendParticles(ParticleTypes.ENCHANTED_HIT, at.x, at.y + 0.3, at.z, 40, ROOT_RADIUS * 0.5, 0.2, ROOT_RADIUS * 0.5, 0.05);
         for (int i = 0; i < 48; i++) { // 地上畫一圈範圍
             double a = i * Math.PI * 2 / 48;
+            level.sendParticles(ParticleTypes.END_ROD, at.x + Math.cos(a) * ROOT_RADIUS, at.y + 0.1, at.z + Math.sin(a) * ROOT_RADIUS, 1, 0, 0, 0, 0);
         }
-        ZoneFx.zone(level, at, ZoneFx.DISC, ROOT_RADIUS, 0, 0x4DA, Math.max(20, ROOT_TICKS)); // 地上的藤蔓範圍
-        ZoneFx.burst(level, at.add(0, 0.5, 0), ROOT_RADIUS * 0.6, 0x4DA, 12);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 1.5f, 0.6f);
     }
 
@@ -174,7 +173,8 @@ public final class NewSpecials {
 
     /** 方塊後方的扇形（越往後越寬，最寬 4 格；深度 DRILL_DEPTH）。dir = 鑽頭飛來的方向。 */
     public static void drillBurn(ServerLevel level, Vec3 surface, Vec3 dir, @Nullable ServerPlayer owner) {
-        for (LivingEntity t : Targets.all(level)) {
+        for (ServerPlayer t : level.players()) {
+            if (!t.isAlive() || t.isSpectator()) continue;
             Vec3 v = t.getBoundingBox().getCenter().subtract(surface);
             double along = v.dot(dir);
             if (along < 0 || along > DRILL_DEPTH) continue;
@@ -187,17 +187,15 @@ public final class NewSpecials {
 
     /** 鑽頭穿透到對面時的火焰粒子：從對面出口往後噴成扇形。 */
     public static void drillParticles(ServerLevel level, Vec3 surface, Vec3 dir) {
-        for (int k = 1; k <= 4; k++) { // 往後噴出的扇形火焰（由窄到寬的橘色球）
-            double d = DRILL_DEPTH * k / 4.0;
-            ZoneFx.zone(level, surface.add(dir.scale(d)), ZoneFx.SPHERE, Math.min(DRILL_HALF_WIDTH, 0.6 + d * 0.45), 0, ZoneFx.ORANGE, 5);
-        }
         var r = level.getRandom();
         for (int i = 0; i < 6; i++) {
             double d = 0.2 + r.nextDouble() * (DRILL_DEPTH - 0.2);
             double w = Math.min(DRILL_HALF_WIDTH, 0.6 + d * 0.45);
             Vec3 jitter = new Vec3(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).scale(w * 0.4);
             Vec3 at = surface.add(dir.scale(d)).add(jitter);
+            level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 0, dir.x, dir.y, dir.z, 0.08);
         }
+        level.sendParticles(ParticleTypes.LAVA, surface.x, surface.y, surface.z, 1, 0.1, 0.1, 0.1, 0);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -210,7 +208,7 @@ public final class NewSpecials {
         Recall r = RECALLS.get(p.getUUID());
         if (r == null || r.until() < now) {
             RECALLS.put(p.getUUID(), new Recall(type, p.level().dimension(), p.position(), p.getHealth(), now + RECALL_TICKS));
-            msg(p, "已記錄回溯點：20 秒內再按一次使用鍵回到這裡", ChatFormatting.AQUA);
+            msg(p, "已記錄回溯點：20 秒內再拿起來按右鍵回到這裡", ChatFormatting.AQUA);
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.7f, 1.6f);
             return 0;
         }
@@ -219,12 +217,19 @@ public final class NewSpecials {
         if (to == null || to != p.level()) { RECALLS.remove(p.getUUID()); msg(p, "回溯點在別的世界，已取消", ChatFormatting.RED); return 1; }
         RECALLS.remove(p.getUUID());
         if (p.isPassenger()) p.stopRiding();
-        ZoneFx.burst(to, p.position().add(0, 1, 0), 1.3, 0x84F, 12); // 離開與抵達的傳送閃光
+        to.sendParticles(ParticleTypes.REVERSE_PORTAL, p.getX(), p.getY() + 1, p.getZ(), 40, 0.3, 0.8, 0.3, 0.05);
         p.teleportTo(r.pos().x, r.pos().y, r.pos().z);
         p.fallDistance = 0;
         if (r.type() == SpecialType.RECALL_PLUS) p.setHealth(Math.min(p.getMaxHealth(), Math.max(1f, r.health())));
         to.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1.3f);
         return 1;
+    }
+
+    /** AI 用：同一個世界裡還有效的回溯點位置；沒有回傳 null。 */
+    @javax.annotation.Nullable
+    public static Vec3 recallPoint(ServerPlayer p) {
+        Recall r = RECALLS.get(p.getUUID());
+        return r == null || r.until() < p.server.getTickCount() || r.dim() != p.level().dimension() ? null : r.pos();
     }
 
     private static void tickRecalls(MinecraftServer server, long now) {
@@ -245,11 +250,12 @@ public final class NewSpecials {
             if (now % 5 == 0 && p.level().dimension() == r.dim()) { // 位置的特效（所有人都看得到，計畫書 7 C3）
                 ServerLevel l = p.serverLevel();
                 Vec3 c = r.pos();
-                ZoneFx.zone(l, c, ZoneFx.CYLINDER, 0.4, 2.5, 0x4DF, 12); // 回溯點光柱（所有人都看得到）
+                l.sendParticles(RECALL_DUST, c.x, c.y + 0.1, c.z, 6, 0.3, 0.02, 0.3, 0);
+                l.sendParticles(ParticleTypes.END_ROD, c.x, c.y + 0.2 + (now % 40) / 20.0, c.z, 1, 0.05, 0.05, 0.05, 0);
             }
             if (now % 20 == 0) {
                 long left = (r.until() - now) / 20;
-                msg(p, "回溯點：剩 " + left + " 秒（按使用鍵回去）", ChatFormatting.AQUA);
+                msg(p, "回溯點：剩 " + left + " 秒（拿起來按右鍵回去）", ChatFormatting.AQUA);
             }
         }
     }
@@ -269,21 +275,21 @@ public final class NewSpecials {
                 for (int i = 0; i < items; i++) {
                     ItemStack s = com.provinggrounds.modes.arena.ArenaManager.isRunning()
                         ? DomGear.randomArena(level) : SpecialLoot.roll(level);
-                    if (!s.isEmpty()) HotbarRules.dropAtFeet(p, s);
+                    if (!s.isEmpty() && !DomGear.blockLoot(p)) HotbarRules.dropAtFeet(p, s); // 佔點：整場只有一種，不掉
                 }
                 changeMaxHealth(p, hp);
                 p.heal((float) hp);
                 msg(p, "賭贏了！掉出 " + items + " 個特殊道具，最大生命 +" + (int) hp, ChatFormatting.GOLD);
-                ZoneFx.burst(level, p.position().add(0, 1, 0), 1.6, ZoneFx.YELLOW, 14);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1f, 1.2f);
+                level.sendParticles(ParticleTypes.HAPPY_VILLAGER, p.getX(), p.getY() + 1, p.getZ(), 20, 0.5, 0.6, 0.5, 0);
             }
             default -> {
                 float dmg = (roll == 2 ? 25 : 75) * k;
                 double hp = (roll == 2 ? 5 : 10) * k;
                 changeMaxHealth(p, -hp);
                 msg(p, "賭輸了！受到 " + (int) dmg + " 傷害，最大生命 -" + (int) hp, ChatFormatting.DARK_RED);
-                ZoneFx.burst(level, p.position().add(0, 1, 0), 1.4, ZoneFx.RED, 14);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WITHER_HURT, SoundSource.PLAYERS, 1f, 0.8f);
+                level.sendParticles(ParticleTypes.ANGRY_VILLAGER, p.getX(), p.getY() + 1, p.getZ(), 8, 0.5, 0.6, 0.5, 0);
                 Engines.concuss(p, 5 * 20);
                 p.hurt(level.damageSources().magic(), dmg);
             }
@@ -301,30 +307,6 @@ public final class NewSpecials {
         GAMBLE.put(p.getUUID(), total);
         if (total != 0) attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, "pg_gamble_health", total, AttributeModifier.Operation.ADDITION));
         if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
-    }
-
-    /** 佔點換回合前先記下所有人的賭徒增減（清理會一起清掉）。 */
-    public static Map<UUID, Double> saveGamble() { return new HashMap<>(GAMBLE); }
-
-    /** 清理完把賭徒增減放回去。 */
-    public static void restoreGamble(MinecraftServer server, Map<UUID, Double> saved) {
-        GAMBLE.putAll(saved);
-        reapplyGamble(server);
-    }
-
-    /** 重生、重新連線後身上的屬性會不見：照紀錄補回去（滿血的人補到新的上限）。 */
-    private static void reapplyGamble(MinecraftServer server) {
-        for (Map.Entry<UUID, Double> e : GAMBLE.entrySet()) {
-            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
-            if (p == null || !p.isAlive() || e.getValue() == 0) continue;
-            AttributeInstance attr = p.getAttribute(Attributes.MAX_HEALTH);
-            if (attr == null || attr.getModifier(GAMBLE_MOD) != null) continue;
-            boolean full = p.getHealth() >= p.getMaxHealth() - 0.01f;
-            double total = e.getValue();
-            if (attr.getValue() + total < 2) total = 2 - attr.getValue();
-            attr.addTransientModifier(new AttributeModifier(GAMBLE_MOD, "pg_gamble_health", total, AttributeModifier.Operation.ADDITION));
-            if (full || p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
-        }
     }
 
     /** 移除賭徒釣竿的最大生命增減（祭壇復活、這場結束）。 */
@@ -361,20 +343,19 @@ public final class NewSpecials {
                     double x = s.center.x + Math.cos(a) * d, z = s.center.z + Math.sin(a) * d;
                     Vec3 at = new Vec3(x, groundY(s.level, x, s.center.y, z), z);
                     strike(s.level, at, owner);
-                    for (LivingEntity t : Targets.horizontal(s.level, at, THOR_HIT_RADIUS, 3)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
+                    for (ServerPlayer t : playersHoriz(s.level, at, THOR_HIT_RADIUS, 3)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
                 }
             } else if (s.plus && s.age % 10 == 0) { // 每 0.5 秒：範圍內每個玩家各被一道雷打中
-                for (LivingEntity t : Targets.horizontal(s.level, s.center, THOR_RADIUS, 12)) {
+                for (ServerPlayer t : playersHoriz(s.level, s.center, THOR_RADIUS, 12)) {
                     strike(s.level, t.position(), owner);
                     t.hurt(sourceFor(s.level, owner, t), THOR_PLUS_DAMAGE);
                 }
             }
             if (s.age % 10 == 0) { // 範圍邊框
-                ZoneFx.zone(s.level, s.center, ZoneFx.RING, THOR_RADIUS, 0, ZoneFx.YELLOW, 1); // 電弧圈（客戶端畫）
-                ZoneFx.zone(s.level, s.center, ZoneFx.DISC, THOR_RADIUS, 0, ZoneFx.YELLOW, 12);
                 for (int i = 0; i < 120; i++) {
                     double a = i * Math.PI * 2 / 120;
                     double x = s.center.x + Math.cos(a) * THOR_RADIUS, z = s.center.z + Math.sin(a) * THOR_RADIUS;
+                    s.level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, s.center.y + 0.2, z, 1, 0, 0.1, 0, 0);
                 }
             }
             s.age++;
@@ -484,17 +465,14 @@ public final class NewSpecials {
                 }
             }
             case RESKYDIVE_GROUP -> {
-                for (LivingEntity t : Targets.around(level, me, SKYDIVE_RADIUS)) {
-                    if (t instanceof ServerPlayer sp) launchSkydive(sp, t.getX(), me.y, t.getZ());
-                    else if (t instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.skydive(v, t.getX(), me.y, t.getZ());
+                for (ServerPlayer t : playersAround(level, me, SKYDIVE_RADIUS)) {
+                    launchSkydive(t, t.getX(), me.y, t.getZ());
                 }
             }
             case RESKYDIVE_TARGET -> {
                 Vec3 at = aimPoint(p);
-                for (LivingEntity t : Targets.horizontal(level, at, SKYDIVE_RADIUS, 4)) {
-                    double x = me.x + (t.getX() - at.x), z = me.z + (t.getZ() - at.z);
-                    if (t instanceof ServerPlayer sp) launchSkydive(sp, x, me.y, z);
-                    else if (t instanceof net.minecraft.world.entity.npc.AbstractVillager v) VillagerEffects.skydive(v, x, me.y, z);
+                for (ServerPlayer t : playersHoriz(level, at, SKYDIVE_RADIUS, 4)) {
+                    launchSkydive(t, me.x + (t.getX() - at.x), me.y, me.z + (t.getZ() - at.z));
                 }
             }
             default -> {}
@@ -570,10 +548,6 @@ public final class NewSpecials {
         tickRecalls(server, now);
         tickStorms(server);
         tickFreeDives(server);
-        if (now % 10 == 0 && DomGear.matchRunning()) {
-            reapplyGamble(server);
-            DomGear.restoreEmptySlots(server);
-        }
     }
 
     public static void cleanup(MinecraftServer server) {

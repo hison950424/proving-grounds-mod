@@ -19,6 +19,54 @@ final class AiConfig {
         }
     }
 
+    static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
+    static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
+    static boolean safeReviveEnabled() { return get(PGConfig.SERVER.brAiEnableSafeRevive, true); }
+
+    // 小隊戰術與共享敵情
+    static double advantageHealth() { return get(PGConfig.SERVER.brAiAdvantageHealth, 0.55); }
+    static double advantageHearRange() { return get(PGConfig.SERVER.brAiAdvantageRange, 25.0); }
+    static int advantageTicks() { return get(PGConfig.SERVER.brAiAdvantageTicks, 100); }
+    static int roleTicks() { return get(PGConfig.SERVER.brAiRoleTicks, 100); }
+    static double spacingDistance() { return get(PGConfig.SERVER.brAiSpacing, 3.5); }
+    static int intelMemoryTicks() { return get(PGConfig.SERVER.brAiIntelMemory, 360); }
+    static double intelDecay() { return get(PGConfig.SERVER.brAiIntelDecay, 0.055); }
+    static double intelMinConfidence() { return get(PGConfig.SERVER.brAiIntelMinConfidence, 0.25); }
+    static double coverThreatConfidence() { return get(PGConfig.SERVER.brAiCoverConfidence, 0.5); }
+
+    // 救援
+    static double reviveThreatRange() { return get(PGConfig.SERVER.brAiReviveThreatRange, 45.0); }
+    static double reviveCoverRadius() { return get(PGConfig.SERVER.brAiReviveCoverRadius, 3.5); }
+    static double reviveCloseThreat() { return get(PGConfig.SERVER.brAiReviveCloseThreat, 18.0); }
+    static double reviveSmokeOffset() { return get(PGConfig.SERVER.brAiReviveSmokeOffset, 1.5); }
+    static double reviveSmokeCenterRatio() { return get(PGConfig.SERVER.brAiSmokeCenterRatio, 0.75); }
+    static double reviveSmokeRadiusRatio() { return get(PGConfig.SERVER.brAiSmokeRadiusRatio, 0.85); }
+    static int reviveSmokeMinTicks() { return get(PGConfig.SERVER.brAiSmokeMinTicks, 100); }
+    static int reviveSmokeExpandTicks() { return get(PGConfig.SERVER.brAiSmokeExpandTicks, 10); }
+    static double pathExposedLimit() { return get(PGConfig.SERVER.brAiPathExposed, 4.0); }
+    static int abortSmokeTicks() { return get(PGConfig.SERVER.brAiAbortSmoke, 30); }
+    static int emergencyBleedTicks() { return get(PGConfig.SERVER.brAiEmergencyBleed, 100); }
+    static double lightThrowRange() { return get(PGConfig.SERVER.brAiLightThrowRange, 12.0); }
+    static double coverDownedHeight() { return get(PGConfig.SERVER.brAiCoverDownedHeight, 0.6); }
+    static int reviveOverwatch() { return get(PGConfig.SERVER.brAiReviveOverwatch, 2); }
+    static double forbiddenRadius() { return get(PGConfig.SERVER.brAiForbiddenRadius, 12.0); }
+    static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }
+    static double forbiddenReleaseRange() { return get(PGConfig.SERVER.brAiForbiddenRelease, 40.0); }
+    static boolean autoExportStats() { return get(PGConfig.SERVER.brAiAutoExportStats, true); }
+
+    /** 分析儀切換開關：寫回伺服器設定檔。 */
+    static void setToggles(boolean micro, boolean cqc, boolean safeRevive) {
+        try {
+            PGConfig c = PGConfig.SERVER;
+            c.brAiEnableMicro.set(micro);
+            c.brAiEnableCqc.set(cqc);
+            c.brAiEnableSafeRevive.set(safeRevive);
+            c.brAiEnableSafeRevive.save();
+        } catch (IllegalStateException ignored) {
+            // 設定還沒載入：不處理
+        }
+    }
+
     static boolean crouchSpam() { return get(PGConfig.SERVER.brAiCrouchSpam, true); }
     static boolean velocityLead() { return get(PGConfig.SERVER.brAiVelocityLead, true); }
     static double jitter() { return get(PGConfig.SERVER.brAiAimJitter, 0.12); }
@@ -34,20 +82,16 @@ final class AiConfig {
     static double viewAlertCore() { return get(PGConfig.SERVER.brAiViewAlertCore, 100.0); }
     static double silencedRange() { return get(PGConfig.SERVER.brAiSilencedRange, 20.0); }
     static double whizRadius() { return get(PGConfig.SERVER.brAiWhizRadius, 2.5); }
-    static double advantageHealth() { return get(PGConfig.SERVER.brAiAdvantageHealth, 0.55); }
-    static double advantageHearRange() { return get(PGConfig.SERVER.brAiAdvantageRange, 25.0); }
-    static int advantageTicks() { return get(PGConfig.SERVER.brAiAdvantageTicks, 100); }
-    static int roleTicks() { return get(PGConfig.SERVER.brAiRoleTicks, 100); }
-    static double spacingDistance() { return get(PGConfig.SERVER.brAiSpacing, 3.5); }
-    static double pathExposedLimit() { return get(PGConfig.SERVER.brAiPathExposed, 4.0); }
-    static int abortSmokeTicks() { return get(PGConfig.SERVER.brAiAbortSmoke, 30); }
-    static int emergencyBleedTicks() { return get(PGConfig.SERVER.brAiEmergencyBleed, 100); }
     static double dropExclusive() { return get(PGConfig.SERVER.brAiDropExclusive, 160.0); }
     static double dropLateralMin() { return get(PGConfig.SERVER.brAiDropLateralMin, 60.0); }
     static double dropLateralMax() { return get(PGConfig.SERVER.brAiDropLateralMax, 140.0); }
     static double dropMaxDistance() { return get(PGConfig.SERVER.brAiDropMaxDistance, 180.0); }
     static double dropDiveDistance() { return get(PGConfig.SERVER.brAiDropDive, 25.0); }
     static int dropSpacing() { return get(PGConfig.SERVER.brAiDropSpacing, 35); }
+    static int indoorExitRadius() { return get(PGConfig.SERVER.brAiExitRadius, 28); }
+    static int indoorExitUp() { return get(PGConfig.SERVER.brAiExitUp, 14); }
+    static int indoorExitNodes() { return get(PGConfig.SERVER.brAiExitNodes, 8000); }
+    static int deadEndTicks() { return get(PGConfig.SERVER.brAiDeadEndTicks, 100); }
     static int bigSquad() { return get(PGConfig.SERVER.brSquadBigSize, 4); }
     static int groupSize() { return get(PGConfig.SERVER.brSquadGroupSize, 4); }
     static double zoneSingle() { return get(PGConfig.SERVER.brAiZoneSingle, 25.0); }
@@ -71,59 +115,20 @@ final class AiConfig {
     static int altCoverWeight() { return get(PGConfig.SERVER.brAiAltCoverWeight, 4); }
     static int peekSwapTicks() { return get(PGConfig.SERVER.brAiPeekSwapTicks, 70); }
     static int peekBurstTicks() { return get(PGConfig.SERVER.brAiPeekBurstTicks, 24); }
-    static double reviveThreatRange() { return get(PGConfig.SERVER.brAiReviveThreatRange, 45.0); }
-    static double reviveCoverRadius() { return get(PGConfig.SERVER.brAiReviveCoverRadius, 3.5); }
-    static double reviveCloseThreat() { return get(PGConfig.SERVER.brAiReviveCloseThreat, 18.0); }
-    static double reviveSmokeOffset() { return get(PGConfig.SERVER.brAiReviveSmokeOffset, 1.5); }
-    static double reviveSmokeCenterRatio() { return get(PGConfig.SERVER.brAiSmokeCenterRatio, 0.75); }
-    static double lightThrowRange() { return get(PGConfig.SERVER.brAiLightThrowRange, 12.0); }
     static double coverCrouchHeight() { return get(PGConfig.SERVER.brAiCoverCrouchHeight, 1.27); }
-    static double coverDownedHeight() { return get(PGConfig.SERVER.brAiCoverDownedHeight, 0.6); }
-    static int intelMemoryTicks() { return get(PGConfig.SERVER.brAiIntelMemory, 360); }
-    static double intelDecay() { return get(PGConfig.SERVER.brAiIntelDecay, 0.055); }
-    static double intelMinConfidence() { return get(PGConfig.SERVER.brAiIntelMinConfidence, 0.25); }
-    static int reviveOverwatch() { return get(PGConfig.SERVER.brAiReviveOverwatch, 2); }
-    static double forbiddenRadius() { return get(PGConfig.SERVER.brAiForbiddenRadius, 12.0); }
-    static int forbiddenTicks() { return get(PGConfig.SERVER.brAiForbiddenSeconds, 15) * 20; }
-    static double forbiddenReleaseRange() { return get(PGConfig.SERVER.brAiForbiddenRelease, 40.0); }
-    static double cqcRange() { return get(PGConfig.SERVER.brAiCqcRange, 8.0); }
-    static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
-    static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
-    static boolean safeReviveEnabled() { return get(PGConfig.SERVER.brAiEnableSafeRevive, true); }
-    static boolean autoExportStats() { return get(PGConfig.SERVER.brAiAutoExportStats, true); }
-
-    /** 分析儀切換開關：寫回伺服器設定檔。 */
-    static void setToggles(boolean micro, boolean cqc, boolean safeRevive) {
-        try {
-            PGConfig c = PGConfig.SERVER;
-            c.brAiEnableMicro.set(micro);
-            c.brAiEnableCqc.set(cqc);
-            c.brAiEnableSafeRevive.set(safeRevive);
-            c.brAiEnableSafeRevive.save();
-        } catch (IllegalStateException ignored) {
-            // 設定還沒載入：不處理
-        }
-    }
     static int rayBudget() { return get(PGConfig.SERVER.brAiRayBudget, 12); }
     static int searchCacheTicks() { return get(PGConfig.SERVER.brAiSearchCache, 10); }
-    static int indoorExitRadius() { return get(PGConfig.SERVER.brAiExitRadius, 28); }
-    static int indoorExitUp() { return get(PGConfig.SERVER.brAiExitUp, 14); }
-    static int indoorExitNodes() { return get(PGConfig.SERVER.brAiExitNodes, 8000); }
-    static int deadEndTicks() { return get(PGConfig.SERVER.brAiDeadEndTicks, 100); }
     static double coverFanOffset() { return get(PGConfig.SERVER.brAiFanOffset, 1.2); }
     static double coverInsetDepth() { return get(PGConfig.SERVER.brAiCoverInset, 0.55); }
     static double coverArriveRadius() { return get(PGConfig.SERVER.brAiCoverArrive, 0.75); }
-    static double coverThreatConfidence() { return get(PGConfig.SERVER.brAiCoverConfidence, 0.5); }
     static int healTimeoutTicks() { return get(PGConfig.SERVER.brAiHealTimeout, 50); }
     static double healSafeDistance() { return get(PGConfig.SERVER.brAiHealSafeDistance, 18.0); }
     static double healBreachRange() { return get(PGConfig.SERVER.brAiHealBreach, 6.5); }
+    static double cqcRange() { return get(PGConfig.SERVER.brAiCqcRange, 8.0); }
     static double cqcFlankAngle() { return get(PGConfig.SERVER.brAiCqcFlankAngle, 90.0); }
     static int cqcCooldown() { return get(PGConfig.SERVER.brAiCqcCooldown, 10); }
     static int cqcMemoryTicks() { return get(PGConfig.SERVER.brAiCqcMemory, 30); }
     static double cqcSwitchMargin() { return get(PGConfig.SERVER.brAiCqcSwitchMargin, 2.0); }
-    static double reviveSmokeRadiusRatio() { return get(PGConfig.SERVER.brAiSmokeRadiusRatio, 0.85); }
-    static int reviveSmokeMinTicks() { return get(PGConfig.SERVER.brAiSmokeMinTicks, 100); }
-    static int reviveSmokeExpandTicks() { return get(PGConfig.SERVER.brAiSmokeExpandTicks, 10); }
     static double crossfireAngle() { return get(PGConfig.SERVER.brAiCrossfireAngle, 30.0); }
     static double longBurstRange() { return get(PGConfig.SERVER.brAiLongBurstRange, 35.0); }
     static int verticalWeight() { return get(PGConfig.SERVER.brAiVerticalWeight, 4); }

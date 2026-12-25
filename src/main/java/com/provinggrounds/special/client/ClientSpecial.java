@@ -4,11 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.ui.CuboidRenderUtil;
 import com.provinggrounds.network.GlowSyncPacket;
-import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
-import com.provinggrounds.network.SpecialUsePacket;
 import com.provinggrounds.special.ActionLock;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
@@ -45,7 +42,7 @@ import java.util.Set;
 /**
  * 檔案: ClientSpecial.java
  * 目的: 特殊物品系統的客戶端（只在客戶端載入）：
- *   - 「使用特殊物品」鍵（預設 Q，可在按鍵設定修改）→ 送 SpecialUsePacket，伺服器驗證後使用。
+ *   - 「使用特殊物品」鍵（預設 Q，可在按鍵設定修改）→ 拿到手上／收起，右鍵才施放（SpecialPreviewClient）。
  *   - 動作鎖定的輸入層：倒地、隱形斗篷時，左右鍵在客戶端就先擋掉（手感乾淨；伺服器另外擋）。
  *   - 發光：GlowSyncPacket 的清單 → 畫發光外框（EntitySpecialMixin）與地圖紅點（MapRender）；
  *           殘影分身對使用者與隊友帶淡色輪廓。
@@ -90,9 +87,14 @@ public final class ClientSpecial {
         driftLeft = 0;
         gasLevel = 0;
         SpecialHotbar.pearlFlying = false;
+        SpecialHotbar.bombOut = false;
         radarStart = -1;
         ClientPlan9Specials.clear();
         ClientPlan15.clear();
+        ClientRecon.clear();
+        ClientPrank.clear();
+        ClientZones.clear();
+        ClientFireWall.clear();
         SpecialPreviewClient.clear();
     }
 
@@ -123,20 +125,26 @@ public final class ClientSpecial {
             case SpecialFxPacket.COUGH -> coughTicks = 0;
             case SpecialFxPacket.PEARL -> SpecialHotbar.pearlFlying = fx.a() != 0;
             case SpecialFxPacket.FORCE_LOOK_UP -> ClientPlan9Specials.forceLookUp();
-            case SpecialFxPacket.AIM_TARGET -> ClientPlan15.setAimTarget(fx.a());
-            case SpecialFxPacket.CAMERA -> ClientPlanG.setCamera(fx.a());
-            case SpecialFxPacket.ZONE -> ClientZones.addZone(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
-            case SpecialFxPacket.LINE_A -> ClientZones.lineStart(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
-            case SpecialFxPacket.LINE_B -> ClientZones.lineEnd(fx.a(), fx.x(), fx.y(), fx.z());
-            case SpecialFxPacket.SHAKE -> ClientPlanG.shake(fx.a());
-            case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
-            case SpecialFxPacket.WALL -> ClientFireWall.addPoint(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
             case SpecialFxPacket.DISORIENT -> { } // 舊版伺服器的通知：現在由客戶端在毒氣效果期間自己處理
             case SpecialFxPacket.RADAR -> {
                 radarStart = System.currentTimeMillis();
                 radarCenter = new Vec3(fx.x(), fx.y(), fx.z());
                 radarRadius = fx.a();
             }
+            case SpecialFxPacket.ZONE -> ClientZones.addZone(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.LINE_A -> ClientZones.lineStart(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.LINE_B -> ClientZones.lineEnd(fx.a(), fx.x(), fx.y(), fx.z());
+            case SpecialFxPacket.WALL -> {
+                if (fx.b() > 0) ClientFireWall.addPoint(fx.a(), fx.b(), fx.x(), fx.y(), fx.z());
+                else { ClientFireWall.clear(); ClientZones.clear(); } // 對局清場
+            }
+            case SpecialFxPacket.SHAKE -> ClientPlan15.shake(fx.a());
+            case SpecialFxPacket.AIM_TARGET -> ClientRecon.setAimTarget(fx.a());
+            case SpecialFxPacket.CAMERA -> ClientRecon.setCamera(fx.a());
+            case SpecialFxPacket.VIEW_SWAP -> ClientPrank.setSwap(fx.a());
+            case SpecialFxPacket.BOMB -> SpecialHotbar.bombOut = fx.a() != 0;
+            case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
+            case SpecialFxPacket.DASH -> ClientPlan15.startDash(fx.a());
             default -> {}
         }
     }
@@ -338,14 +346,17 @@ public final class ClientSpecial {
         BufferBuilder buf = Tesselator.getInstance().getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         double r = radarRadius * t;
-        float al = Math.max(0f, Math.min(1f, 0.78f * (1f - t)));
+        int alpha = (int) (200 * (1 - t));
         int seg = 96;
-        double y0 = radarCenter.y + 0.08, y1 = y0 + 1.2;
+        float y0 = (float) radarCenter.y + 0.1f, y1 = y0 + 1.2f;
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
-            double x0 = radarCenter.x + Math.cos(a0) * r, z0 = radarCenter.z + Math.sin(a0) * r;
-            double x1 = radarCenter.x + Math.cos(a1) * r, z1 = radarCenter.z + Math.sin(a1) * r;
-            CuboidRenderUtil.addCuboidWallSegment(buf, m, x0, z0, x1, z1, y0, y1, 0.08, 0.25f, 0.94f, 0.63f, al, 0f, false);
+            float x0 = (float) (radarCenter.x + Math.cos(a0) * r), z0 = (float) (radarCenter.z + Math.sin(a0) * r);
+            float x1 = (float) (radarCenter.x + Math.cos(a1) * r), z1 = (float) (radarCenter.z + Math.sin(a1) * r);
+            buf.vertex(m, x0, y0, z0).color(64, 240, 160, alpha).endVertex();
+            buf.vertex(m, x1, y0, z1).color(64, 240, 160, alpha).endVertex();
+            buf.vertex(m, x1, y1, z1).color(64, 240, 160, 0).endVertex();
+            buf.vertex(m, x0, y1, z0).color(64, 240, 160, 0).endVertex();
         }
         BufferUploader.drawWithShader(buf.end());
         RenderSystem.depthMask(true);

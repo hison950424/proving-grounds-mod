@@ -1,5 +1,8 @@
 package com.provinggrounds.registry;
 
+import com.provinggrounds.block.PgTacticalGlassBlock;
+import com.provinggrounds.block.PgTacticalGlassPaneBlock;
+import com.provinggrounds.block.TacticalGlassVariant;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.AltarBlock;
 import com.provinggrounds.block.AltarBlockEntity;
@@ -32,8 +35,6 @@ public final class PGBlocks {
         DeferredRegister.create(ForgeRegistries.ITEMS, ProvingGroundsMod.MOD_ID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
-    public static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITIES =
-        DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
 
     public static final RegistryObject<Block> CRATE_LOW     = crate("crate_low", MapColor.WOOD, SoundType.WOOD);
     public static final RegistryObject<Block> CRATE_MID     = crate("crate_mid", MapColor.METAL, SoundType.METAL);
@@ -99,6 +100,19 @@ public final class PGBlocks {
         return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
     }
 
+    /** 戰術拋繩梯：垂掛的繩梯方塊（只能用投擲物展開）、投擲物品、飛行中的實體。 */
+    public static final RegistryObject<com.provinggrounds.block.RopeLadderBlock> ROPE_LADDER_BLOCK = BLOCKS.register("rope_ladder",
+        () -> new com.provinggrounds.block.RopeLadderBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD)
+            .strength(0.35f).sound(SoundType.LADDER).noOcclusion().noLootTable()));
+    public static final RegistryObject<Item> ROPE_LADDER = ITEMS.register("rope_ladder",
+        () -> new com.provinggrounds.item.RopeLadderItem(new Item.Properties().stacksTo(4)));
+    public static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITIES =
+        DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.RopeLadderProjectile>> ROPE_LADDER_PROJECTILE =
+        ENTITIES.register("rope_ladder", () -> net.minecraft.world.entity.EntityType.Builder
+            .<com.provinggrounds.item.RopeLadderProjectile>of(com.provinggrounds.item.RopeLadderProjectile::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2).build("rope_ladder"));
+
     public static final RegistryObject<Item> REVIVE_CARD = ITEMS.register("revive_card",
         () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 
@@ -117,7 +131,35 @@ public final class PGBlocks {
     public static final RegistryObject<Item> BACKPACK_3 = ITEMS.register("backpack_3",
         () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
     public static final RegistryObject<Item> ARMOR_BATTERY = ITEMS.register("armor_battery",
-        () -> new com.provinggrounds.item.ArmorBatteryItem(new Item.Properties().rarity(Rarity.UNCOMMON)));
+        () -> new com.provinggrounds.item.ArmorBatteryItem(false, new Item.Properties().rarity(Rarity.UNCOMMON)));
+    public static final RegistryObject<Item> ARMOR_BATTERY_LARGE = ITEMS.register("armor_battery_large",
+        () -> new com.provinggrounds.item.ArmorBatteryItem(true, new Item.Properties().rarity(Rarity.RARE)));
+
+    /** 自製無縫連接戰術玻璃與玻璃片（無色、防眩光與 16 色）。 */
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<PgTacticalGlassPaneBlock>> TACTICAL_GLASS_PANE_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    /** 戰術玻璃物品：先 18 種整格，再 18 種玻璃片（創造分頁順序）。 */
+    public static final java.util.List<RegistryObject<Item>> TACTICAL_GLASS_ITEMS = new java.util.ArrayList<>();
+    static {
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<PgTacticalGlassBlock> b = BLOCKS.register(v.id, () -> new PgTacticalGlassBlock(v));
+            TACTICAL_GLASS_BLOCKS.put(v, b);
+            TACTICAL_GLASS_ITEMS.add(ITEMS.register(v.id, () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<PgTacticalGlassPaneBlock> b = BLOCKS.register(v.paneId, () -> new PgTacticalGlassPaneBlock(v));
+            TACTICAL_GLASS_PANE_BLOCKS.put(v, b);
+            TACTICAL_GLASS_ITEMS.add(ITEMS.register(v.paneId, () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+    }
+
+    public static PgTacticalGlassBlock tacticalGlass(TacticalGlassVariant variant) {
+        return TACTICAL_GLASS_BLOCKS.get(variant).get();
+    }
+
+    public static PgTacticalGlassPaneBlock tacticalGlassPane(TacticalGlassVariant variant) {
+        return TACTICAL_GLASS_PANE_BLOCKS.get(variant).get();
+    }
 
     /** 管理員工具物品（計畫書 B6～B10），放在專屬的創造模式分頁「PG 管理工具」。 */
     public static final java.util.Map<com.provinggrounds.item.AdminToolItem.Tool, RegistryObject<Item>> ADMIN_TOOLS = new java.util.EnumMap<>(com.provinggrounds.item.AdminToolItem.Tool.class);
@@ -125,99 +167,6 @@ public final class PGBlocks {
         for (com.provinggrounds.item.AdminToolItem.Tool t : com.provinggrounds.item.AdminToolItem.Tool.values()) {
             ADMIN_TOOLS.put(t, ITEMS.register(t.id, () -> new com.provinggrounds.item.AdminToolItem(t)));
         }
-    }
-
-    /** [AZ-01] 原生無縫連接戰術玻璃方塊與對應物品（含無色、防眩光與全部 16 種染色）。 */
-    public static final java.util.Map<com.provinggrounds.block.TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgTacticalGlassBlock>> TACTICAL_GLASS_BLOCKS =
-        new java.util.EnumMap<>(com.provinggrounds.block.TacticalGlassVariant.class);
-    public static final java.util.Map<com.provinggrounds.block.TacticalGlassVariant, RegistryObject<Item>> TACTICAL_GLASS_ITEMS =
-        new java.util.EnumMap<>(com.provinggrounds.block.TacticalGlassVariant.class);
-    static {
-        for (com.provinggrounds.block.TacticalGlassVariant v : com.provinggrounds.block.TacticalGlassVariant.values()) {
-            RegistryObject<com.provinggrounds.block.PgTacticalGlassBlock> b = BLOCKS.register(v.id,
-                () -> new com.provinggrounds.block.PgTacticalGlassBlock(v));
-            TACTICAL_GLASS_BLOCKS.put(v, b);
-            TACTICAL_GLASS_ITEMS.put(v, ITEMS.register(v.id, () -> new BlockItem(b.get(), new Item.Properties())));
-        }
-    }
-
-    public static com.provinggrounds.block.PgTacticalGlassBlock tacticalGlass(com.provinggrounds.block.TacticalGlassVariant variant) {
-        return TACTICAL_GLASS_BLOCKS.get(variant).get();
-    }
-
-    /** 戰術槍械、五大配件槽位與四大彈藥（計畫書 v0.47.0 47-01）。 */
-    public static final RegistryObject<Item> PG_GUN = ITEMS.register("pg_gun", com.provinggrounds.gun.PgGunItem::new);
-    public static final RegistryObject<Item> PG_SCOPE = ITEMS.register("pg_scope",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.SCOPE));
-    public static final RegistryObject<Item> PG_MUZZLE = ITEMS.register("pg_muzzle",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.MUZZLE));
-    public static final RegistryObject<Item> PG_GRIP = ITEMS.register("pg_grip",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.GRIP));
-    public static final RegistryObject<Item> PG_MAGAZINE = ITEMS.register("pg_magazine",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.MAGAZINE));
-    public static final RegistryObject<Item> PG_STOCK = ITEMS.register("pg_stock",
-        () -> new com.provinggrounds.gun.PgAttachmentItem(com.provinggrounds.gun.AttachmentSlot.STOCK));
-
-    public static final RegistryObject<Item> LIGHT_AMMO = ITEMS.register("light_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.LIGHT_AMMO));
-    public static final RegistryObject<Item> HEAVY_AMMO = ITEMS.register("heavy_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.HEAVY_AMMO));
-    public static final RegistryObject<Item> SNIPER_AMMO = ITEMS.register("sniper_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SNIPER_AMMO));
-    public static final RegistryObject<Item> SHOTGUN_AMMO = ITEMS.register("shotgun_ammo",
-        () -> new com.provinggrounds.gun.PgAmmoItem(com.provinggrounds.gun.AmmoType.SHOTGUN_AMMO));
-
-    /** 原生醫療用品、投擲物、閃光盾與近戰武器（v0.48.0 徹底取代外部模組依賴）。 */
-    public static final RegistryObject<Item> AI2 = ITEMS.register("ai2",
-        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.AI2));
-    public static final RegistryObject<Item> CARFAK = ITEMS.register("carfak",
-        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.CARFAK));
-    public static final RegistryObject<Item> SURV12 = ITEMS.register("surv12",
-        () -> new com.provinggrounds.item.PgMedkitItem(com.provinggrounds.item.PgMedkitItem.Tier.SURV12));
-
-    public static final RegistryObject<Item> M67 = ITEMS.register("m67",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.M67));
-    public static final RegistryObject<Item> RGN = ITEMS.register("rgn",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.RGN));
-    public static final RegistryObject<Item> MOLOTOV = ITEMS.register("molotov",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.MOLOTOV));
-    public static final RegistryObject<Item> FLASH_GRENADE = ITEMS.register("flash_grenade",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.FLASH_GRENADE));
-    public static final RegistryObject<Item> SMOKE_GRENADE = ITEMS.register("smoke_grenade",
-        () -> new com.provinggrounds.item.PgThrowableItem(com.provinggrounds.item.PgThrowableItem.Kind.SMOKE_GRENADE));
-    public static final RegistryObject<Item> FLASH_SHIELD = ITEMS.register("flash_shield",
-        com.provinggrounds.item.PgFlashShieldItem::new);
-
-    public static final RegistryObject<Item> TACTICAL_DAGGER = ITEMS.register("tactical_dagger",
-        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.DAGGER));
-    public static final RegistryObject<Item> KARAMBIT = ITEMS.register("karambit",
-        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.KARAMBIT));
-    public static final RegistryObject<Item> BASEBALL_BAT = ITEMS.register("baseball_bat",
-        () -> new com.provinggrounds.item.PgMeleeItem(com.provinggrounds.item.PgMeleeItem.Style.BASEBALL_BAT));
-
-    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.PgThrowableEntity>> PG_THROWABLE =
-        ENTITIES.register("pg_throwable",
-            () -> net.minecraft.world.entity.EntityType.Builder.<com.provinggrounds.item.PgThrowableEntity>of(
-                    com.provinggrounds.item.PgThrowableEntity::new, net.minecraft.world.entity.MobCategory.MISC)
-                .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2).build("pg_throwable"));
-
-    public static Item attachmentItem(com.provinggrounds.gun.AttachmentSlot slot) {
-        return switch (slot) {
-            case SCOPE -> PG_SCOPE.get();
-            case MUZZLE -> PG_MUZZLE.get();
-            case GRIP -> PG_GRIP.get();
-            case MAGAZINE -> PG_MAGAZINE.get();
-            case STOCK -> PG_STOCK.get();
-        };
-    }
-
-    public static Item ammoItem(com.provinggrounds.gun.AmmoType type) {
-        return switch (type) {
-            case LIGHT_AMMO -> LIGHT_AMMO.get();
-            case HEAVY_AMMO -> HEAVY_AMMO.get();
-            case SNIPER_AMMO -> SNIPER_AMMO.get();
-            case SHOTGUN_AMMO -> SHOTGUN_AMMO.get();
-        };
     }
 
     /** AI 戰術除錯分析儀（管理員專用，只在創造分頁）。 */
@@ -249,41 +198,13 @@ public final class PGBlocks {
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(ARMOR_BATTERY.get());
+                out.accept(ARMOR_BATTERY_LARGE.get());
                 out.accept(REVIVE_CARD.get());
-                TACTICAL_GLASS_ITEMS.values().forEach(r -> out.accept(r.get()));
+                out.accept(ROPE_LADDER.get());
+                TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
                 out.accept(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get());
-            })
-            .build());
-
-    public static final RegistryObject<net.minecraft.world.item.CreativeModeTab> WEAPONS_TAB = TABS.register("weapons",
-        () -> net.minecraft.world.item.CreativeModeTab.builder()
-            .title(net.minecraft.network.chat.Component.translatable("itemGroup.provinggrounds.weapons"))
-            .icon(() -> new net.minecraft.world.item.ItemStack(PG_GUN.get()))
-            .displayItems((params, out) -> {
-                for (com.provinggrounds.gun.WeaponDefinition w : com.provinggrounds.gun.GunDefinitionRegistry.allWeapons()) {
-                    out.accept(com.provinggrounds.gun.GunDataHelper.createGunStack(w.id(), true));
-                }
-                for (com.provinggrounds.gun.AttachmentDefinition a : com.provinggrounds.gun.GunDefinitionRegistry.allAttachments()) {
-                    out.accept(com.provinggrounds.gun.GunDataHelper.createAttachmentStack(a.id()));
-                }
-                out.accept(LIGHT_AMMO.get());
-                out.accept(HEAVY_AMMO.get());
-                out.accept(SNIPER_AMMO.get());
-                out.accept(SHOTGUN_AMMO.get());
-                out.accept(AI2.get());
-                out.accept(CARFAK.get());
-                out.accept(SURV12.get());
-                out.accept(M67.get());
-                out.accept(RGN.get());
-                out.accept(MOLOTOV.get());
-                out.accept(FLASH_GRENADE.get());
-                out.accept(SMOKE_GRENADE.get());
-                out.accept(FLASH_SHIELD.get());
-                out.accept(TACTICAL_DAGGER.get());
-                out.accept(KARAMBIT.get());
-                out.accept(BASEBALL_BAT.get());
             })
             .build());
 
@@ -325,8 +246,6 @@ public final class PGBlocks {
             event.accept(BACKPACK_2);
             event.accept(BACKPACK_3);
         }
-        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS || event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) {
-            TACTICAL_GLASS_ITEMS.values().forEach(event::accept);
-        }
+        if (event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) TACTICAL_GLASS_ITEMS.forEach(event::accept);
     }
 }

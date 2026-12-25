@@ -19,7 +19,8 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * 檔案: ClientMeleeGlass.java
- * 目的: 徒手或手持原生近戰武器點擊玻璃／玻璃片時傳送 MeleeGlassPacket 給伺服器擊碎。
+ * 目的: 非 lrtactical 的近戰武器（左／右鍵）與徒手（左鍵）打玻璃／玻璃片時送 MeleeGlassPacket 給伺服器打破。
+ *   lrtactical 刀械改由伺服器端 MeleeGlassMixin 在各自真正的揮刀命中幀打破，避免未完成拔刀或揮刀前就提早破玻璃。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientMeleeGlass {
@@ -46,19 +47,14 @@ public final class ClientMeleeGlass {
 
     private static void trySend(Minecraft mc, boolean heavy) {
         if (mc.player == null || mc.level == null || com.provinggrounds.special.ActionLock.blocksActions(mc.player)) return;
+        if (com.provinggrounds.special.SpecialPreviewManager.isPreviewing(mc.player)) return; // 手上拿的是特殊道具
         ItemStack held = mc.player.getMainHandItem();
-        boolean validTool = heavy
-            ? held.is(GunCompat.MELEE)
-            : (held.isEmpty() || held.is(GunCompat.MELEE));
-        if (!validTool) return;
+        boolean melee = held.is(GunCompat.MELEE) && !GunCompat.isLrtacticalMelee(held);
+        if (!melee && (heavy || !held.isEmpty())) return; // 徒手只能用左鍵打
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return;
-        if (!BlockLedger.isMeleeBreakable(mc.level.getBlockState(bh.getBlockPos()))) return;
-        double reach = mc.player.isCreative() ? 5.0 : com.provinggrounds.core.MeleeReach.REACH;
-        var eye = mc.player.getEyePosition();
-        if (!com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(
-                eye.x, eye.y, eye.z, bh.getBlockPos().getX(), bh.getBlockPos().getY(), bh.getBlockPos().getZ(), reach)) {
-            return;
-        }
+        var state = mc.level.getBlockState(bh.getBlockPos());
+        boolean ladder = melee && com.provinggrounds.block.RopeLadderBlock.is(state); // 繩梯要拿近戰武器才打得斷
+        if (!ladder && !BlockLedger.isMeleeBreakable(state)) return;
         long now = System.currentTimeMillis();
         if (now - lastSent < 150) return;
         lastSent = now;

@@ -46,15 +46,12 @@ public final class ClientModEvents {
         event.registerAboveAll("item_wheel", ClientWheel.OVERLAY);
         event.registerAboveAll("enemy_scanner", com.provinggrounds.special.client.ClientScanner.OVERLAY); // 敵人偵測器方位提示
         event.registerAboveAll("compass", Compass.OVERLAY);
-        event.registerAboveAll("possess_hud", PossessHud.OVERLAY); // 附身觀戰的快捷欄與狀態（計畫書 Y-02）
         event.registerAboveAll("damage_indicator", DamageIndicator.OVERLAY);
         event.registerBelowAll("gas_haze", com.provinggrounds.special.client.ClientSpecial.GAS_OVERLAY); // 毒氣薄霧（在所有 HUD 下面）
         event.registerAboveAll("interact_hint", ClientInteract.HINT_OVERLAY); // 準星下方的 F 互動提示
         event.registerAboveAll("kill_hud", KillHud.OVERLAY); // 擊殺圖示與擊殺紀錄
         event.registerAboveAll("arena_world_hint", ArenaWorldRenderer.OVERLAY); // 據點箭頭、敵方重生區提示
-        event.registerAboveAll("armor_paper_doll", ArmorPaperDollHud.OVERLAY); // Phase 2 左側四部位戰術人形護甲 HUD
-        event.registerAboveAll("pg_gun_hud", ClientGunHudAndAds.OVERLAY); // v0.47.0 動態準心、高倍鏡遮罩與右下角彈藥 HUD
-        event.registerAboveAll("pg_hitmarker", PgHitMarkerHud.OVERLAY); // v0.47.0 準心命中標記
+        event.registerAboveAll("armor_paper_doll", ArmorPaperDollHud.OVERLAY); // 左下四部位護盾與電池讀條
         event.registerAboveAll("scoreboard", ScoreboardPanel.OVERLAY); // 戰績面板（Caps Lock）
 
         event.registerAbove(net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.HOTBAR.id(), "special_hotbar", com.provinggrounds.special.client.SpecialHotbar.OVERLAY); // 特殊物品快捷欄
@@ -63,60 +60,41 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void onRegisterRenderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.STATS_BOARD_BE.get(), StatsBoardRenderer::new);
-        event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.TOMBSTONE_BE.get(), TombstoneRenderer::new);
         // 特殊物品的實體（計畫書 4）
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.MINE.get(), com.provinggrounds.special.client.MineRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.DECOY.get(), com.provinggrounds.special.client.DecoyRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.BOOM_MELON.get(), com.provinggrounds.special.client.BoomMelonRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
-        event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.PG_THROWABLE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+        event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.ROPE_LADDER_PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
     }
 
     @SubscribeEvent
     public static void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play); // 本機腳步聲空間定位
+        event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
+            com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new)); // 墓碑畫面
+        // 戰術玻璃貼圖是半透明的，要用半透明圖層；無色玻璃中間全透明，用鏤空圖層（不會擋住後面的水、雲與粒子）
         event.enqueueWork(() -> {
-            net.minecraft.client.gui.screens.MenuScreens.register(
-                com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new); // 墓碑畫面
-            // [AZ-02] 原生戰術連接玻璃統一註冊 RenderType.cutout()，防止多層玻璃重疊閃爍
-            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_BLOCKS.values().forEach(reg ->
-                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(
-                    reg.get(), net.minecraft.client.renderer.RenderType.cutout()));
+            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_BLOCKS.forEach((v, b) ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
+            com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_PANE_BLOCKS.forEach((v, b) ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
         });
         // 降落傘打開時手上的傘包改用看不見的模型（models/item/parachute.json 的 overrides）
         event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
             com.provinggrounds.registry.PGBlocks.PARACHUTE.get(),
             new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "open"),
             (stack, level, entity, seed) -> com.provinggrounds.item.ParachuteItem.isOpen(stack) ? 1f : 0f));
-        // v0.47.0 原生槍枝依分類（AR / SMG / SR / DMR / SG / PISTOL）切換占位槍枝圖示模型
-        event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
-            com.provinggrounds.registry.PGBlocks.PG_GUN.get(),
-            new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "weapon_category"),
-            (stack, level, entity, seed) -> {
-                com.provinggrounds.gun.WeaponDefinition def = com.provinggrounds.gun.GunDataHelper.resolveWeapon(stack);
-                return def != null ? def.category().modelPredicate : 0.0f;
-            }));
-        // v0.48.0 護甲電池依主要消耗電池殘餘電量比例切換多段電量圖示
+        // 護甲電池依最優先那一顆「用掉的比例」換模型（滿／高／中／低，models/item/armor_battery.json 的 overrides）
         event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
             com.provinggrounds.registry.PGBlocks.ARMOR_BATTERY.get(),
-            new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "charge_level"),
-            (stack, level, entity, seed) -> (float) (com.provinggrounds.item.ArmorBatteryItem.primaryCharge(stack)
-                / com.provinggrounds.item.ArmorBatteryItem.MAX_CHARGE)));
-        com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play);
-        com.provinggrounds.modes.br.BRMovement.setClientJumpTakeoffHook(p -> {
-            if (p instanceof net.minecraft.client.player.LocalPlayer lp) {
-                com.provinggrounds.ui.ClientAirStrafe.onJumpTakeoff(lp);
-            }
-        });
-        com.provinggrounds.compat.GunCompat.onShoot(e -> {
-            if (e.level().isClientSide && e == net.minecraft.client.Minecraft.getInstance().player) {
-                com.provinggrounds.client.ClientModeAudio.markCombatActivity();
-            }
-        });
-        com.provinggrounds.compat.GunCompat.setClientTriggerHeld(e -> {
-            var mc = net.minecraft.client.Minecraft.getInstance();
-            return mc.player != null && e == mc.player && mc.screen == null && mc.options.keyAttack.isDown();
-        });
-        ClientGunInput.setEmptyTriggerReloadHook(ClientGunHudAndAds::requestReloadFromTrigger);
+            new net.minecraft.resources.ResourceLocation(com.provinggrounds.ProvingGroundsMod.MOD_ID, "charge_used"),
+            (stack, level, entity, seed) -> 1f - com.provinggrounds.item.ArmorBatteryItem.chargeFraction(stack)));
+    }
+
+    private static net.minecraft.client.renderer.RenderType glassLayer(com.provinggrounds.block.TacticalGlassVariant v) {
+        return v == com.provinggrounds.block.TacticalGlassVariant.CLEAR
+            ? net.minecraft.client.renderer.RenderType.cutout() : net.minecraft.client.renderer.RenderType.translucent();
     }
 
 
@@ -135,8 +113,5 @@ public final class ClientModEvents {
         event.register(ClientInteract.INTERACT); // 互動（預設 F；計畫書 5）
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）
         event.register(ClientPing.KEY); // 標點（預設 X）
-        event.register(ClientGunInput.CYCLE_FIRE_MODE); // 切換射擊模式（預設 B）
-        event.register(ClientGunHudAndAds.RELOAD_KEY); // 戰術／空倉換彈（預設 R）
-        event.register(ClientGunHudAndAds.ATTACH_MENU_KEY); // 原生配件快速改裝（預設 Z）
     }
 }

@@ -20,6 +20,7 @@ import java.util.UUID;
  * 檔案: AiBreach.java
  * 目的: 爆破脫困。AI 被完全封住（尋路確認走不出去）超過 3 秒、大廳「炸毀方塊」允許投擲物、身上有爆破手榴彈時，
  *       朝目標方向 1～2 格厚的牆腳丟手榴彈，然後退開 4.5 格以上、蹲下躲爆炸，炸開後通過。
+ *       敵人躲在薄牆後時也會用同一套方法炸牆打人（wallBang）。
  *       受困的 AI 會通知小隊；牆外拿得到手榴彈又走不進去的隊友會過來從外面炸開，裡面的人先退到另一側。
  */
 final class AiBreach {
@@ -65,31 +66,26 @@ final class AiBreach {
     private long nextWallTry;
 
     /**
-     * 計畫書 AE-04：敵人躲在可破壞的牆後 12 格內（短期視覺記憶、聽覺或小隊通報得來的線索，這 tick 看不到本人），
-     * 手上有爆破手榴彈、規則允許投擲物炸方塊（BlockProtection，與爆破脫困同一個開關）時，
-     * 過了難度反應時間（AiReactionHelper.WALL_BREACH）朝擋在中間的薄牆牆腳丟雷，丟完走既有的退開躲爆流程，
-     * 牆炸開後由原本的追擊／交戰路線自然穿過缺口。回傳 true＝這 tick 丟出去了。
+     * 敵人剛躲到可破壞的薄牆後（3～12 格、看不到本人、位置夠確定）：過了強度反應時間朝中間那面牆的牆腳丟雷，
+     * 丟完照原本流程退開，炸開後由交戰或追擊自然穿過缺口。回傳 true = 這 tick 丟出去了。
      */
     boolean wallBang(AiSenses.Contact c) {
-        if (c.visible || c.rough || blast != null || brain.now < nextWallTry || !allowed() || !armed()) return false;
-        long hidden = brain.now - c.seenTick;
-        if (hidden < 2 || hidden > 120) return false;
+        long now = brain.now;
+        if (c.visible || c.rough || blast != null || now < nextWallTry || (now + self.getId()) % 5 != 0) return false;
+        long hidden = now - c.seenTick;
         double dist = self.position().distanceTo(c.pos);
-        if (dist > 12.0 || dist < 3.0) return false;
-        if (brain.senses.canSee(self.getEyePosition(), c.pos.add(0, 1.2, 0))) return false; // 沒有牆擋著就不用炸
+        if (hidden < 2 || hidden > 120 || dist < 3 || dist > 12 || !allowed() || !armed()) return false;
+        if (brain.senses.canSee(self.getEyePosition(), c.pos.add(0, 1.2, 0))) return false; // 中間沒有東西擋著
         Wall wall = findWall(self.position(), c.pos, true);
-        if (wall == null) return false;
-        if (horizontalSqr(Vec3.atCenterOf(wall.face()), self.position()) >= horizontalSqr(c.pos, self.position())) return false; // 牆要在中間
-        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.WALL_BREACH, true, brain.now)) return false;
-        Vec3 target = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(0.55));
-        if (!brain.combat.throwBreach(target)) {
-            nextWallTry = brain.now + 40;
-            return false;
-        }
+        if (wall == null || horizontalSqr(Vec3.atCenterOf(wall.face()), self.position()) >= horizontalSqr(c.pos, self.position())) return false;
+        Vec3 at = Vec3.atCenterOf(wall.face()).subtract(Vec3.atLowerCornerOf(wall.dir().getNormal()).scale(0.55));
+        if (brain.combat.teammateNear(at, 6)) return false;
+        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.WALL_BREACH, true, now)) return false;
         AiReactionHelper.release(self, AiReactionHelper.Channel.WALL_BREACH);
-        nextWallTry = brain.now + 300;
-        throwingAt(target, 110);
-        return true;
+        boolean thrown = brain.combat.throwBreach(at);
+        nextWallTry = now + (thrown ? 300 : 40);
+        if (thrown) throwingAt(at, 110);
+        return thrown;
     }
 
     /** 丟完正在退開躲爆炸。 */
@@ -157,6 +153,11 @@ final class AiBreach {
             return false;
         }
         squad.trapped.put(self.getUUID(), self.position());
+        Vec3 to = brain.nav.goal();
+        if (brain.now >= nextTry && to != null && brain.gadgets.tryTunnelOut(to)) { // 有穿牆術：開通道走出去，不用炸
+            nextTry = brain.now + 160;
+            return true;
+        }
         if (!allowed()) return false;
         return armed() && brain.now >= nextTry && blow(circle);
     }
@@ -259,11 +260,9 @@ final class AiBreach {
 
     /** 從 from 往四個方向找 1～2 格厚、後面是空地的可破壞牆；挑最薄、最朝向 toward 的。 */
     @Nullable
-    private Wall findWall(Vec3 from, Vec3 toward) {
-        return findWall(from, toward, false);
-    }
+    private Wall findWall(Vec3 from, Vec3 toward) { return findWall(from, toward, false); }
 
-    /** aligned = true：只考慮朝向 toward 的方向（炸牆打敵人用，不炸背後的牆）。 */
+    /** aligned = 只看朝向 toward 的方向（炸牆打人用，不炸背後的牆）。 */
     @Nullable
     private Wall findWall(Vec3 from, Vec3 toward, boolean aligned) {
         BlockPos base = BlockPos.containing(from.x, from.y + 0.1, from.z);

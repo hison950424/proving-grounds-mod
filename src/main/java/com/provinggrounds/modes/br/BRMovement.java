@@ -4,7 +4,6 @@ import com.provinggrounds.client.ClientBRState;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.AirStrafePhysics;
 import com.provinggrounds.network.BRStatePacket;
-import com.provinggrounds.special.SpecialHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -33,18 +32,19 @@ public final class BRMovement {
 
     private static final UUID SPEED_ID = UUID.fromString("6f3c1d2a-8b7e-4c55-9a1e-2b0d7c4e9f10");
 
+    /** 原版玩家預設基礎移速（Attributes.MOVEMENT_SPEED 預設值 0.10000000149011612）。 */
+    public static final double VANILLA_BASE_SPEED = 0.10000000149011612;
+
+    /** 對應原版基值所需的 MULTIPLY_BASE 修飾量（0.85 → -0.15）。 */
+    public static double computeBrMultiplyBaseAmount(double multiplier) {
+        return multiplier - 1.0;
+    }
+
     /** 原版重力與空氣阻力（每 tick）。 */
     private static final double GRAVITY = 0.08, DRAG = 0.98;
     /** 原版無藥水起跳速度。 */
     private static final double VANILLA_JUMP_VELOCITY = 0.42;
     private static final double VANILLA_JUMP_HEIGHT = jumpHeightFor(VANILLA_JUMP_VELOCITY);
-
-    private static volatile @javax.annotation.Nullable java.util.function.Consumer<Player> clientJumpTakeoffHook;
-
-    /** 由客戶端初始化註冊跳躍起跳方向勾子，確保 BRMovement 不直接匯入客戶端類別。 */
-    public static void setClientJumpTakeoffHook(java.util.function.Consumer<Player> hook) {
-        clientJumpTakeoffHook = hook;
-    }
 
     /** 由主類別建立一個實例註冊到事件匯流排（接收跳躍事件）。 */
     public BRMovement() {}
@@ -54,9 +54,11 @@ public final class BRMovement {
     public static void apply(ServerPlayer player) {
         AttributeInstance attr = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr == null) return;
+        // 清掉殘留的移速基值偏移，確保以原版基值為唯一起點
+        if (Math.abs(attr.getBaseValue() - VANILLA_BASE_SPEED) > 1.0e-7) attr.setBaseValue(VANILLA_BASE_SPEED);
         attr.removeModifier(SPEED_ID);
-        attr.addTransientModifier(new AttributeModifier(SPEED_ID, "pg_br_speed", targetMultiplier(player) - 1.0,
-            AttributeModifier.Operation.MULTIPLY_TOTAL));
+        attr.addTransientModifier(new AttributeModifier(SPEED_ID, "pg_br_speed", computeBrMultiplyBaseAmount(targetMultiplier(player)),
+            AttributeModifier.Operation.MULTIPLY_BASE));
     }
 
     /**
@@ -68,8 +70,8 @@ public final class BRMovement {
         if (attr == null) return;
         AttributeModifier cur = attr.getModifier(SPEED_ID);
         if (cur == null) return; // 還沒套用 BR 速度（例如飛機上之前）
-        double want = targetMultiplier(player) - 1.0;
-        if (Math.abs(cur.getAmount() - want) > 1e-6) apply(player);
+        double want = computeBrMultiplyBaseAmount(targetMultiplier(player));
+        if (Math.abs(cur.getAmount() - want) > 1e-6 || Math.abs(attr.getBaseValue() - VANILLA_BASE_SPEED) > 1.0e-7) apply(player);
     }
 
     private static double targetMultiplier(ServerPlayer player) {
@@ -92,6 +94,7 @@ public final class BRMovement {
         attr.removeModifier(SPEED_ID);
         attr.removeModifier(DOWNED_ID);
         attr.removeModifier(DASH_ID);
+        if (Math.abs(attr.getBaseValue() - VANILLA_BASE_SPEED) > 1.0e-7) attr.setBaseValue(VANILLA_BASE_SPEED);
     }
 
     // ── 倒地緩速（伺服器端） ─────────────────────────────────────────────────
@@ -138,11 +141,9 @@ public final class BRMovement {
         if (!(event.getEntity() instanceof Player player)) return;
         if (!player.level().isClientSide) {
             if (player instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) {
-                if (!hasShrinkJump(ai)) {
-                    double jh = GLOBAL_MAX_JUMP_HEIGHT;
-                    try { jh = Math.min(PGConfig.SERVER.brJumpHeight.get(), GLOBAL_MAX_JUMP_HEIGHT); } catch (IllegalStateException ignored) {}
-                    if (jh > 0) adjustJump(ai, jh);
-                }
+                double jh = GLOBAL_MAX_JUMP_HEIGHT;
+                try { jh = Math.min(PGConfig.SERVER.brJumpHeight.get(), GLOBAL_MAX_JUMP_HEIGHT); } catch (IllegalStateException ignored) {}
+                if (jh > 0 && !hasShrinkJump(ai)) adjustJump(ai, jh);
                 AirStrafePhysics.onServerAiJumpTakeoff(ai);
             }
             return;
@@ -156,23 +157,24 @@ public final class BRMovement {
             return;
         }
         // [AX-04] 大逃殺模式保留 <= 1.10 格跳高；非大逃殺模式（大廳／訓練場／TDM／DOM／GK）提升至 1.48 格以直接跨過 < 1.5 格高度
-        if (!hasShrinkJump(player)) {
-            double jh;
-            if (state.selfState() == ClientBRState.SELF_ALIVE) {
-                double cfg = state.jumpHeight() > 0 ? state.jumpHeight() : GLOBAL_MAX_JUMP_HEIGHT;
-                jh = Math.min(cfg, GLOBAL_MAX_JUMP_HEIGHT);
-            } else {
-                jh = LOBBY_JUMP_HEIGHT;
+        double jh;
+        if (state.selfState() == ClientBRState.SELF_ALIVE) {
+            double cfg = state.jumpHeight() > 0 ? state.jumpHeight() : GLOBAL_MAX_JUMP_HEIGHT;
+            jh = Math.min(cfg, GLOBAL_MAX_JUMP_HEIGHT);
+        } else {
+            jh = LOBBY_JUMP_HEIGHT;
+        }
+        if (!hasShrinkJump(player)) adjustJump(player, jh);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+            if (player instanceof net.minecraft.client.player.LocalPlayer lp) {
+                com.provinggrounds.ui.ClientAirStrafe.onJumpTakeoff(lp);
             }
-            adjustJump(player, jh);
-        }
-        if (player.level().isClientSide && clientJumpTakeoffHook != null) {
-            clientJumpTakeoffHook.accept(player);
-        }
+        });
     }
 
+    /** 縮小化：跳躍力由道具決定，不套模式的跳躍高度。 */
     private static boolean hasShrinkJump(Player p) {
-        return SpecialHooks.scaleOf(p) < 0.8f;
+        return com.provinggrounds.special.SpecialHooks.scaleOf(p) < 0.8f;
     }
 
     private static void adjustJump(Player player, double targetHeight) {

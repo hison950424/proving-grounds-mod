@@ -17,7 +17,7 @@ import java.util.Set;
  *         往後方／側方退到擋得住視線的掩體；完全躲好後把血補滿，再換一個角度（繞側翼、另一側掩體）打回去。
  *   撤離：同時被兩個以上方向打中，或隊友陣亡只剩自己面對多人時，在敵我之間放煙幕／雪牆／毒氣，邊打邊脫離戰場。
  */
-final class AiKite implements IAiTacticalModule {
+final class AiKite {
 
     private enum Phase { NONE, RETREAT, HEAL, REPEEK, FLEE }
 
@@ -36,22 +36,6 @@ final class AiKite implements IAiTacticalModule {
     private boolean smokePending;
     /** 撤退掩體自己的分幀搜尋進度（不跟一般搜尋互相蓋掉）。 */
     private final AiSupport.CoverScan scan = new AiSupport.CoverScan();
-
-    @Override
-    public boolean canExecute(Context ctx) { return wants(ctx.target()); }
-
-    @Override
-    public boolean tickExecute(Context ctx) { return tick(ctx.target()); }
-
-    /** 被換掉：結束這一輪拉扯／撤離。 */
-    @Override
-    public void onAbort(Context ctx) {
-        if (phase == Phase.NONE) return;
-        if (phase == Phase.FLEE) nextFlee = ctx.now() + 100;
-        smokePending = false;
-        end(ctx.now(), 40);
-        brain.nav.stop();
-    }
 
     AiKite(AiBrain brain) {
         this.brain = brain;
@@ -269,7 +253,7 @@ final class AiKite implements IAiTacticalModule {
             squad.lastSmoke = now;
             squad.lastSmoker = self.getUUID();
             Vec3 between = self.position().lerp(enemy, 0.35);
-            if (!brain.support.useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
+            if (!brain.support.useSpecialDecided(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
                 && brain.combat.throwSmoke(brain.combat.selfScreen(enemy))) return true;
         }
         Circle circle = BattleRoyaleMode.get().circle();

@@ -1,74 +1,65 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.compat.AmmoCategories;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * 檔案: AiAmmoManager.java
- * 目的: 大逃殺 AI 子彈的單一管理中心（計畫書 U）：
- *   U-01 只拿自己兩把主武器用得到的口徑，單一口徑備彈上限 = 彈匣容量 × 6（箱內可部分拿取）；
- *   U-02 換槍／開箱後把用不到的口徑、超出上限的部分丟在腳下；
- *   U-03 脫戰且隊友在 6 格內時，把富餘同口徑備彈分一半給缺彈隊友（總量守恆）。
- *   所有背包遍歷與口徑判斷集中在這裡，其他檔案只呼叫這裡。
- * 執行者: 各 AI 的 brain 呼叫（self = AI 本人）。
+ * 目的: 大逃殺 AI 子彈的單一管理中心：
+ *   1. 只拿自己兩把主武器用得到的口徑，單一口徑備彈上限 = 彈匣容量 × 6（箱內可部分拿取）；
+ *   2. 換槍、開箱後把用不到的口徑與超出上限的部分丟掉（附近隊友要的就帶去給他）；
+ *   3. 脫戰且隊友在 6 格內時，把富餘的同口徑備彈分一半給缺彈隊友（總量不變）；
+ *   4. 後期補彈：第 2 圈開始縮圈起，備彈不到一組就補一組。
+ * 執行者: 伺服器，各 AI 的 brain 呼叫。
  */
 final class AiAmmoManager {
 
-    static final int MAG_LIMIT = 6, DEFAULT_MAG = 30, SHARE_COOLDOWN = 60;
+    static final int MAG_LIMIT = 6, DEFAULT_MAG = 30;
+    private static final int SHARE_COOLDOWN = 60;
     private static final double SHARE_RANGE = 6.0, SAFE_RANGE = 16.0;
 
-    /** 均分冷卻：AI → 可再均分的 tick。對局換新時清空。 */
+    /** 均分冷卻：AI → 可再均分的 tick。換一局時清空。 */
     private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
     private static long cooldownGame = -1;
 
     private AiAmmoManager() {}
 
-    /** 新的一局開始（或場上換局）時清空冷卻。 */
-    static void clear() {
-        COOLDOWN.clear();
+    // ── 規則（純計算） ───────────────────────────────────────────────────────
+
+    /** 備彈上限；讀不到彈匣容量時用預設 30。 */
+    static int limit(int magazine) { return (magazine > 0 ? magazine : DEFAULT_MAG) * MAG_LIMIT; }
+
+    /** rich 該分幾發給 poor：rich 要超過 2 個彈匣、poor 要不到 1 個彈匣，分到兩人一樣多為止，不超過對方上限。 */
+    static int shareAmount(int rich, int poor, int poorCap) {
+        int mag = poorCap / MAG_LIMIT;
+        if (poorCap <= 0 || rich <= mag * 2 || poor >= mag) return 0;
+        return Math.max(0, Math.min((rich - poor) / 2, poorCap - poor));
     }
 
-    private static void syncGame() {
-        long id = BattleRoyaleMode.get().currentGameId();
-        if (id != cooldownGame) {
-            COOLDOWN.clear();
-            cooldownGame = id;
-        }
-    }
+    // ── 上限 ─────────────────────────────────────────────────────────────────
 
-    /** 單彈匣容量；讀不到時用預設 30。 */
-    static int magSize(ItemStack gun) {
-        int m = GunCompat.magazineSize(gun);
-        return m > 0 ? m : DEFAULT_MAG;
-    }
-
-    /** 兩把主武器裡有任何一把用得到這種子彈。 */
-    static boolean needed(AiPlayer p, ItemStack ammo) {
-        return cap(p, ammo) > 0;
-    }
-
-    /** 這種子彈的備彈上限（用得到它的槍裡，彈匣最大的那把 × 6）；用不到回傳 0。 */
+    /** 這種子彈的備彈上限（用得到它的槍裡彈匣最大的那把 × 6）；用不到回傳 0。 */
     static int cap(AiPlayer p, ItemStack ammo) {
         if (ammo.isEmpty() || !ammo.is(GunCompat.AMMO)) return 0;
-        int best = 0;
         boolean floor = BattleRoyaleMode.get().aiAmmoFloorActive();
+        int best = 0;
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
-            if (AiItems.isGun(gun) && PgGunOps.isAmmoFor(gun, ammo)) best = Math.max(best, magSize(gun) * MAG_LIMIT);
-        }
-        if (floor) { // AF-01：保底補給期間，快捷欄任何槍用得到的口徑都要留，上限至少兩組（不足一組時補一組，不會被當超額丟掉）
-            for (int g = 0; g < 9; g++) {
-                ItemStack gun = p.getInventory().getItem(g);
-                if (AiItems.isGun(gun) && PgGunOps.isAmmoFor(gun, ammo)) best = Math.max(best, ammo.getMaxStackSize() * 2);
-            }
+            if (!AiItems.isGun(gun) || !TaczBot.isAmmoFor(gun, ammo)) continue;
+            best = Math.max(best, limit(GunCompat.magazineSize(gun)));
+            if (floor) best = Math.max(best, ammo.getMaxStackSize() * 2); // 補彈期間：補進來的一組不能又被當成超量丟掉
         }
         return best;
     }
@@ -77,8 +68,7 @@ final class AiAmmoManager {
     private static boolean sameCaliber(AiPlayer p, ItemStack a, ItemStack b) {
         for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = p.getInventory().getItem(g);
-            if (!AiItems.isGun(gun)) continue;
-            if (PgGunOps.isAmmoFor(gun, a) != PgGunOps.isAmmoFor(gun, b)) return false;
+            if (AiItems.isGun(gun) && TaczBot.isAmmoFor(gun, a) != TaczBot.isAmmoFor(gun, b)) return false;
         }
         return true;
     }
@@ -100,35 +90,25 @@ final class AiAmmoManager {
         return cap <= 0 ? 0 : Math.max(0, cap - held(p, ammo));
     }
 
-    /** 能不能撿這疊（地面掉落物／隊友給的）：口徑對而且還沒滿。 */
-    static boolean accepts(AiPlayer p, ItemStack ammo) {
-        return remaining(p, ammo) > 0;
-    }
+    /** 口徑對而且還沒滿。 */
+    static boolean accepts(AiPlayer p, ItemStack ammo) { return remaining(p, ammo) > 0; }
 
-    // ── AF-01 保底彈藥 ───────────────────────────────────────────────────────
+    // ── 後期補彈 ─────────────────────────────────────────────────────────────
 
-    /**
-     * 計畫書 AF-01：第 2 圈開始縮圈起到對局結束，每 20 tick（以及手上那把槍空膛又沒備彈時每 5 tick）巡一次：
-     * 快捷欄每把需要實體彈藥的 原生槍，對應口徑備彈（整個背包、不含槍膛）不到一組（彈藥資料的堆疊上限）就直接給一整組。
-     * 同口徑的多把槍只給一次。滿格時先合併；仍放不下就丟一個非關鍵雜物（不丟：槍、彈藥、補品、投擲物、近戰、背包、特殊物品）騰格。
-     * 只加不減：搜箱、撿墓碑彈藥與隊友均分（U-03）照舊運作。
-     */
+    /** 每秒（手上的槍完全沒子彈時每 5 tick）檢查一次：主武器備彈不到一組就補一整組，同口徑只補一次。 */
     static void guaranteeFloor(AiBrain brain) {
         AiPlayer self = brain.self;
-        if (!BattleRoyaleMode.get().aiAmmoFloorActive() || BattleRoyaleMode.get().isDowned(self.getUUID())) return;
-        long now = brain.now;
-        ItemStack held = self.getMainHandItem();
-        boolean urgent = AiItems.isGun(held) && PgGunOps.loaded(held) == 0 && (now + self.getId()) % 5 == 0;
-        if ((now + self.getId()) % 20 != 0 && !urgent) return;
-        java.util.Set<String> done = new java.util.HashSet<>();
-        for (int g = 0; g < 9; g++) {
+        long turn = brain.now + self.getId();
+        if (turn % 5 != 0 || !BattleRoyaleMode.get().aiAmmoFloorActive()) return;
+        ItemStack hand = self.getMainHandItem();
+        if (turn % 20 != 0 && !(AiItems.isGun(hand) && !AiItems.hasAmmo(self, hand))) return;
+        Set<String> done = new HashSet<>();
+        for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) {
             ItemStack gun = self.getInventory().getItem(g);
             if (!AiItems.isGun(gun)) continue;
-            ItemStack pack = PgGunOps.fullStackFor(gun);
-            String ammoKey = pack.isEmpty() ? "" : String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(pack.getItem()));
-            if (pack.isEmpty() || !done.add(ammoKey)) continue; // 查不到口徑就略過
-            if (AiItems.reserve(self, gun) >= pack.getCount()) continue;
-            give(brain, pack);
+            ItemStack pack = AmmoCategories.fullStackFor(gun);
+            if (pack.isEmpty() || !done.add(pack.getTag().getString("AmmoId"))) continue; // 查不到口徑的特殊武器略過
+            if (AiItems.reserve(self, gun) < pack.getCount()) give(brain, pack);
         }
     }
 
@@ -136,83 +116,59 @@ final class AiAmmoManager {
         AiPlayer self = brain.self;
         HotbarRules.insert(self, pack);
         if (pack.isEmpty()) return;
-        // 滿格：丟一個雜物騰出格子再放一次
+        // 滿格：丟一個雜物騰出格子再放一次。仍放不下就算了（丟在地上會每秒生出一疊）
         Inventory inv = self.getInventory();
-        for (int i = 35; i >= 9; i--) {
+        for (int i = 35; i >= 5; i--) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(self, i) || s.isEmpty() || isKeeper(self, s)) continue;
-            self.drop(inv.removeItemNoUpdate(i), false, true);
+            if (!AiItems.usable(self, i) || s.isEmpty() || keeper(s) || brain.loot.reserved(s)) continue;
+            ItemEntity thrown = self.drop(inv.removeItemNoUpdate(i), false, true);
+            if (thrown != null) brain.bag.remember(thrown);
             HotbarRules.insert(self, pack);
-            break;
+            return;
         }
-        if (!pack.isEmpty()) HotbarRules.dropAtFeet(self, pack); // 仍放不下：落在腳下（不吞掉）
     }
 
-    /** 關鍵物品：槍、任何子彈、補品、投擲物、近戰、背包、特殊物品。 */
-    private static boolean isKeeper(AiPlayer p, ItemStack s) {
-        if (AiItems.isGun(s) || s.is(GunCompat.AMMO) || s.is(GunCompat.MELEE)) return true;
-        HotbarRules.Kind k = HotbarRules.kind(s);
-        return k == HotbarRules.Kind.HEALING || k == HotbarRules.Kind.THROWABLE || k == HotbarRules.Kind.BACKPACK
-            || k == HotbarRules.Kind.SPECIAL || k == HotbarRules.Kind.SHIELD || k == HotbarRules.Kind.LARGE || k == HotbarRules.Kind.PISTOL;
+    /** 不能為了騰格子丟掉的：槍、子彈、補品與電池、投擲物、近戰、背包、特殊物品、復活牌。 */
+    private static boolean keeper(ItemStack s) {
+        return AiItems.isGun(s) || s.is(GunCompat.AMMO) || s.is(com.provinggrounds.registry.PGBlocks.REVIVE_CARD.get())
+            || HotbarRules.kind(s) != HotbarRules.Kind.OTHER;
     }
 
-    // ── U-02 清理 ────────────────────────────────────────────────────────────
+    // ── 清理 ─────────────────────────────────────────────────────────────────
 
-    /** 沒在忙才丟（不在交戰、打藥、開箱、投擲）。 */
-    private static boolean calm(AiBrain brain) {
+    /** 丟掉用不到的口徑與超出上限的部分，一次一疊；回傳有沒有丟。還沒有槍時不動。（安全空檔由 AiBag 判斷） */
+    static boolean purge(AiBrain brain) {
         AiPlayer self = brain.self;
-        if (self.isUsingItem() || brain.support.isHealing() || brain.combat.throwing() || brain.closeThreat() || brain.loot.opening()) return false;
-        return !enemyNear(brain);
-    }
-
-    private static boolean enemyNear(AiBrain brain) {
-        for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (c.pos.distanceTo(brain.self.position()) < SAFE_RANGE) return true;
-        }
-        return false;
-    }
-
-    /**
-     * 丟掉用不到口徑的子彈與同口徑超出上限的部分；一次只丟一組，回傳有沒有丟。
-     * 沒有任何槍時不動（還沒決定要什麼口徑）。
-     */
-    static boolean purgeUnusedAndExcessAmmo(AiBrain brain) {
-        AiPlayer self = brain.self;
-        if (!calm(brain)) return false;
-        boolean anyGun = false;
-        for (int g = HotbarRules.LARGE_A; g <= HotbarRules.LARGE_B; g++) anyGun |= AiItems.isGun(self.getInventory().getItem(g));
-        if (!anyGun) return false;
         Inventory inv = self.getInventory();
+        if (brain.loot.opening()
+            || (!AiItems.isGun(inv.getItem(HotbarRules.LARGE_A)) && !AiItems.isGun(inv.getItem(HotbarRules.LARGE_B)))) return false;
         for (int i = 35; i >= 0; i--) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(self, i) || s.isEmpty() || !s.is(GunCompat.AMMO) || brain.loot.reserved(s)) continue;
+            if (!AiItems.usable(self, i) || !s.is(GunCompat.AMMO) || brain.loot.reserved(s)) continue;
             int cap = cap(self, s);
-            if (cap <= 0) {
-                brain.bag.discard(s, s.getCount());
-                return true;
-            }
-            int excess = held(self, s) - cap;
-            if (excess > 0) {
-                brain.bag.discard(s, Math.min(excess, s.getCount()));
-                return true;
-            }
+            int excess = cap <= 0 ? s.getCount() : held(self, s) - cap;
+            if (excess <= 0) continue;
+            brain.bag.discard(s, Math.min(excess, s.getCount()));
+            return true;
         }
         return false;
     }
 
-    // ── U-03 均分 ────────────────────────────────────────────────────────────
+    // ── 均分 ─────────────────────────────────────────────────────────────────
 
-    /** 脫戰、6 格內有同口徑缺彈的隊友時，把富餘備彈均分。每次最多轉一組。 */
-    static boolean tryRedistributeWithSquad(AiBrain brain) {
+    /** 6 格內有同口徑缺彈的隊友時均分備彈；每次最多轉一種。 */
+    static boolean share(AiBrain brain) {
         AiPlayer self = brain.self;
-        syncGame();
-        long now = self.server.getTickCount();
-        if (COOLDOWN.getOrDefault(self.getUUID(), 0L) > now || !calm(brain)) return false;
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        if (br.isDowned(self.getUUID())) return false;
+        if (br.currentGameId() != cooldownGame) {
+            COOLDOWN.clear();
+            cooldownGame = br.currentGameId();
+        }
+        long now = brain.now;
+        if (COOLDOWN.getOrDefault(self.getUUID(), 0L) > now || brain.loot.opening()) return false;
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
-            if (mate == self || mate.distanceTo(self) > SHARE_RANGE || br.isDowned(mate.getUUID())) continue;
-            if (COOLDOWN.getOrDefault(mate.getUUID(), 0L) > now || mateEngaged(mate)) continue;
+            if (mate == self || mate.distanceTo(self) > SHARE_RANGE || br.isDowned(mate.getUUID()) || !self.hasLineOfSight(mate)
+                || COOLDOWN.getOrDefault(mate.getUUID(), 0L) > now || engaged(mate)) continue;
             if (transfer(self, mate) || transfer(mate, self)) {
                 COOLDOWN.put(self.getUUID(), now + SHARE_COOLDOWN);
                 COOLDOWN.put(mate.getUUID(), now + SHARE_COOLDOWN);
@@ -222,38 +178,29 @@ final class AiAmmoManager {
         return false;
     }
 
-    private static boolean mateEngaged(AiPlayer mate) {
-        for (AiSenses.Contact c : mate.contacts().values()) {
-            if (c.pos.distanceTo(mate.position()) < SAFE_RANGE) return true;
-        }
-        return false;
+    private static boolean engaged(AiPlayer mate) {
+        return mate.contacts().values().stream().anyMatch(c -> c.pos.distanceTo(mate.position()) < SAFE_RANGE);
     }
 
-    /** rich 把同口徑富餘的一半轉給 poor；條件不符回傳 false。先扣來源、成功才寫入接收端，總量守恆。 */
+    /** rich 把富餘的一半轉給 poor。先扣來源再放進接收端，放不下的落在接收端腳邊，總量不變。 */
     private static boolean transfer(AiPlayer rich, AiPlayer poor) {
         Inventory inv = rich.getInventory();
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
-            if (!AiItems.usable(rich, i) || s.isEmpty() || !s.is(GunCompat.AMMO)) continue;
-            int cap = cap(poor, s);
-            if (cap <= 0 || cap(rich, s) <= 0) continue;
-            int mag = cap / MAG_LIMIT;
-            int richCount = held(rich, s), poorCount = held(poor, s);
-            if (richCount <= mag * 2 || poorCount >= mag) continue;
-            int amount = Math.min((richCount - poorCount) / 2, cap - poorCount);
+            if (!AiItems.usable(rich, i) || !s.is(GunCompat.AMMO)) continue;
+            int amount = shareAmount(held(rich, s), held(poor, s), cap(poor, s));
             if (amount <= 0) continue;
-            ItemStack template = s.copyWithCount(1);
-            int taken = take(rich, template, amount);
-            if (taken <= 0) continue;
-            ItemStack part = template.copyWithCount(taken);
+            ItemStack part = s.copyWithCount(1);
+            part.setCount(take(rich, part, amount));
+            if (part.isEmpty()) continue;
             HotbarRules.insert(poor, part);
-            if (!part.isEmpty()) HotbarRules.dropAtFeet(poor, part); // 接收端放不下：落在接收端腳下，不吞掉
+            if (!part.isEmpty()) HotbarRules.dropAtFeet(poor, part);
             return true;
         }
         return false;
     }
 
-    /** 從 p 的可用格子扣掉最多 amount 發同種子彈，回傳實際扣掉的數量。 */
+    /** 從可用格子扣掉最多 amount 發同種子彈，回傳實際扣掉的數量。 */
     private static int take(AiPlayer p, ItemStack template, int amount) {
         Inventory inv = p.getInventory();
         int left = amount;

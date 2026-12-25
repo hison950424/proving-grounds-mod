@@ -10,12 +10,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: GunBalance.java
- * 目的: 槍械傷害平衡（所有模式通用，傷害在伺服器端套用；客戶端只拿同一套算式顯示數值）。
- *   目標：無甲、100 血、有效距離內全打身體約 1.5 秒打死（0.44.0 起；數值在 [weapons.balance]）。
- *   白名單（狙擊槍、爆破武器、ttk_balance_whitelist 列出的槍）沿用改版前的舊基準 [gun_balance] auto_ttk_v2。
+ * 目的: 槍械傷害平衡（所有模式通用，伺服器端）。目標：整體 TTK 約 2.5 秒（穿全套鐵甲、近距離、全部打身體）。
  *
  *   不改槍械包的檔案：子彈命中、扣血之前（槍械適配層的傷害調整），依每把槍自己的射速重新決定每發傷害：
- *     全自動／半自動槍：沒穿甲時 TTK = 類型目標（步槍、衝鋒槍、機槍各自的 [weapons.balance] target_ttk_*；手槍 pistol_ttk）
+ *     全自動／半自動槍：沒穿甲時 TTK = 類型目標（步槍、衝鋒槍、機槍 auto_ttk；手槍 pistol_ttk）
  *       → 需要的發數 n = floor(TTK × 每秒發數) + 1，每發傷害 = 最大血量 ÷ n（多一點點，確保 n 發剛好打死）。
  *       所以射速快的槍每發傷害低、射速慢的每發高，但同類型打死人的時間差不多；手感差異（射速、後座、彈匣）保留。
  *     栓動狙擊槍（射速 ≤ sniper_bolt_rpm）：打身體 sniper_body_shots 發（預設 2），爆頭倍率至少 sniper_head_multiplier（一發爆頭）。
@@ -33,7 +31,7 @@ public final class GunBalance {
                         List<float[]> falloff, int magazine) {}
 
     /** 一把槍算好的結果：每發（每顆彈丸）的倍率、爆頭倍率（0 = 不改）、距離減傷類型。 */
-    private record Plan(double multiplier, float headMultiplier, String falloffKind, List<float[]> rawFalloff, float rawDamage) {}
+    private record Plan(double multiplier, float headMultiplier, String falloffKind, List<float[]> taczFalloff, float rawDamage) {}
 
     private static final Map<ResourceLocation, Plan> CACHE = new ConcurrentHashMap<>();
 
@@ -50,8 +48,8 @@ public final class GunBalance {
         Plan plan = plan(gunId, stats);
         if (plan == null) return baseAmount;
         // 先把槍械包自己的距離減傷還原，再套我們的
-        float rawAt = rawFalloff(plan.rawFalloff(), distance, plan.rawDamage());
-        double undo = rawAt > 0.01f ? plan.rawDamage() / rawAt : 1.0;
+        float taczAt = taczFalloff(plan.taczFalloff(), distance, plan.rawDamage());
+        double undo = taczAt > 0.01f ? plan.rawDamage() / taczAt : 1.0;
         return (float) (baseAmount * undo * plan.multiplier() * ourFalloff(plan.falloffKind(), distance));
     }
 
@@ -66,71 +64,76 @@ public final class GunBalance {
         Plan cached = CACHE.get(gunId);
         if (cached != null) return cached;
         if (s == null || s.damage() <= 0) return null;
-        Plan p = compute(gunId, s);
+        PGConfig c = PGConfig.SERVER;
+        double hp = c.brMaxHealth.get();
+        double rpm = Math.max(1, s.rpm());
+        String type = s.type() == null ? "rifle" : s.type();
+        double target;            // 每發（所有彈丸加起來）要打多少
+        float head = 0;
+        String kind;
+        switch (type) {
+            case "shotgun" -> {
+                target = c.shotgunShotDamage.get();
+                kind = "shotgun";
+            }
+            case "sniper" -> {
+                if (rpm <= c.sniperBoltRpm.get()) {
+                    target = hp / c.sniperBodyShots.get() + 0.5;
+                    head = (float) Math.max(s.headMultiplier(), Math.max(c.sniperHeadMultiplier.get(), c.boltHeadMultiplier.get()));
+                } else {
+                    // 半自動狙擊（射手步槍）：照步槍算再加成，爆頭給高倍率
+                    target = perShot(hp, c.autoTtk.get(), rpm, s.magazine()) * c.dmrDamageMultiplier.get();
+                    head = (float) Math.max(s.headMultiplier(), c.dmrHeadMultiplier.get());
+                }
+                kind = "sniper";
+            }
+            case "pistol" -> {
+                int shots = pistolShots(gunId);
+                target = shots > 0 ? hp / shots + 0.01 : perShot(hp, c.pistolTtk.get(), rpm, s.magazine());
+                kind = "smg";
+            }
+            case "smg" -> {
+                target = perShot(hp, c.smgTtk.get(), rpm, s.magazine());
+                kind = "smg";
+            }
+            case "mg" -> {
+                target = perShot(hp, c.mgTtk.get(), rpm, s.magazine());
+                kind = "rifle";
+            }
+            case "rifle" -> {
+                target = perShot(hp, c.rifleTtk.get(), rpm, s.magazine());
+                kind = "rifle";
+            }
+            default -> { // 其他
+                target = perShot(hp, c.autoTtk.get(), rpm, s.magazine());
+                kind = "rifle";
+            }
+        }
+        // TACZ 的 damage 是一發的總傷害（霰彈會平均分到每顆彈丸），所以倍率 = 目標 ÷ 原始
+        Plan p = new Plan(target / s.damage(), head, kind, s.falloff(), s.damage());
         CACHE.put(gunId, p);
         return p;
     }
 
-    /** 依 APEX 進化護甲重調後的七大槍種目標單發身體傷害與爆頭倍率（純公式，可由單元測試直接驗證）。 */
-    public record ClassTuning(double bodyDamage, float headMultiplier, String falloffKind) {}
-
-    public static ClassTuning tuningFor(Stats s, int boltRpm) {
-        double rpm = Math.max(1, s.rpm());
-        String type = s.type() == null ? "rifle" : s.type();
-        return switch (type) {
-            case "shotgun" -> new ClassTuning(bandInterpolate(rpm, 40.0, 240.0, 105.0, 80.0), 1.25f, "shotgun");
-            case "sniper" -> {
-                if (rpm <= boltRpm) {
-                    yield new ClassTuning(bandInterpolate(rpm, 25.0, Math.max(30.0, boltRpm), 90.0, 75.0), 2.00f, "sniper");
-                }
-                yield new ClassTuning(bandInterpolate(rpm, 120.0, 400.0, 44.0, 36.0), 1.75f, "sniper");
-            }
-            case "pistol" -> new ClassTuning(bandInterpolate(rpm, 180.0, 650.0, 18.0, 14.0), 1.50f, "smg");
-            case "smg" -> new ClassTuning(bandInterpolate(rpm, 650.0, 1200.0, 14.0, 12.0), 1.35f, "smg");
-            case "mg" -> new ClassTuning(bandInterpolate(rpm, 500.0, 900.0, 20.0, 17.0), 1.45f, "rifle");
-            case "rpg" -> new ClassTuning(Math.max(60.0, s.damage()), 1.00f, "rifle");
-            default -> new ClassTuning(bandInterpolate(rpm, 500.0, 900.0, 19.0, 16.0), 1.50f, "rifle");
-        };
+    /** 設定 pistol_shots_v2 指定的「幾發死」；沒指定回傳 0。 */
+    private static int pistolShots(ResourceLocation gunId) {
+        for (String line : PGConfig.SERVER.pistolShots.get()) {
+            String[] kv = line.split("=");
+            if (kv.length != 2 || !kv[0].trim().equals(gunId.toString())) continue;
+            try { return Math.max(1, Integer.parseInt(kv[1].trim())); } catch (NumberFormatException ignored) { return 0; }
+        }
+        return 0;
     }
 
-    private static double bandInterpolate(double value, double lowRef, double highRef, double bodyAtLow, double bodyAtHigh) {
-        double span = Math.max(1.0, highRef - lowRef);
-        double t = Math.max(0.0, Math.min(1.0, (value - lowRef) / span));
-        return bodyAtLow + (bodyAtHigh - bodyAtLow) * t;
-    }
-
-    private static Plan compute(ResourceLocation gunId, Stats s) {
-        int boltRpm = 90;
-        try {
-            boltRpm = PGConfig.SERVER.sniperBoltRpm.get();
-        } catch (IllegalStateException ignored) {}
-        ClassTuning t = tuningFor(s, boltRpm);
-        double safeRaw = Math.max(0.01, s.damage());
-        // 原生槍械的 damage 是一發的總傷害（霰彈會平均分到每顆彈丸），所以倍率 = 目標 ÷ 原始
-        return new Plan(t.bodyDamage() / safeRaw, t.headMultiplier(), t.falloffKind(), s.falloff(), s.damage());
-    }
-
-    /** 給客戶端面板顯示：身體每發傷害（霰彈是所有彈丸加起來）、爆頭倍率、無甲打身體幾發死。 */
-    public record Info(float body, float headMultiplier, int shots, boolean shotgun) {}
-
-    /** 不用快取（客戶端換伺服器後設定可能不同）；槍械平衡關閉或算不出來回傳 null。 */
-    @Nullable
-    public static Info describe(ResourceLocation gunId, @Nullable Stats s) {
-        if (!enabled() || s == null || s.damage() <= 0) return null;
-        double hp = 100.0;
-        try {
-            hp = PGConfig.SERVER.brMaxHealth.get();
-        } catch (IllegalStateException ignored) {}
-        Plan p = compute(gunId, s);
-        float body = (float) (p.multiplier() * p.rawDamage());
-        if (body <= 0) return null;
-        float head = p.headMultiplier() > 0 ? p.headMultiplier() : s.headMultiplier();
-        int shots = (int) Math.ceil(hp / body - 1.0e-4);
-        return new Info(body, head, Math.max(1, shots), "shotgun".equals(s.type()));
+    /** 想在 ttk 秒打死 hp 的每發傷害；需要的發數不超過彈匣容量（一個彈匣一定打得死一個人）。 */
+    private static double perShot(double hp, double ttk, double rpm, int magazine) {
+        int n = (int) Math.floor(ttk * rpm / 60.0) + 1;
+        if (magazine >= 5) n = Math.min(n, magazine); // 單發、雙管這類小彈匣的槍不套用（不然一發就死）
+        return hp / n + 0.01;
     }
 
     /** 槍械包自己的距離減傷（分段常數：第一個「距離 ≥ 目前距離」的段）。 */
-    private static float rawFalloff(List<float[]> table, double dist, float raw) {
+    private static float taczFalloff(List<float[]> table, double dist, float raw) {
         if (table == null || table.isEmpty()) return raw;
         for (float[] seg : table) if (dist <= seg[0]) return seg[1];
         return table.get(table.size() - 1)[1];
@@ -143,7 +146,7 @@ public final class GunBalance {
         double start, end, min;
         switch (kind) {
             case "sniper" -> { return 1.0; }
-            case "shotgun" -> { start = c.weaponShotgunFullRange.get(); end = c.shotgunFalloffEnd.get(); min = c.shotgunFalloffMin.get(); }
+            case "shotgun" -> { start = c.shotgunFalloffStart.get(); end = c.shotgunFalloffEnd.get(); min = c.shotgunFalloffMin.get(); }
             case "smg" -> { start = c.smgFalloffStart.get(); end = c.smgFalloffEnd.get(); min = c.smgFalloffMin.get(); }
             default -> { start = c.rifleFalloffStart.get(); end = c.rifleFalloffEnd.get(); min = c.rifleFalloffMin.get(); }
         }

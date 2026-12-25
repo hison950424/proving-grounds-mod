@@ -3,6 +3,7 @@ package com.provinggrounds;
 import com.provinggrounds.command.PGCommand;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.GameManager;
+import com.provinggrounds.compat.AmmoCategories;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.events.ArmorEvents;
 import com.provinggrounds.events.BREvents;
@@ -40,13 +41,13 @@ public class ProvingGroundsMod {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener(this::setup);
 
-        // 方塊、物品、方塊實體（戰利品箱）與統一音效事件
+        // 方塊、物品、方塊實體（戰利品箱）
         PGBlocks.register(modBus);
-        com.provinggrounds.registry.PgSounds.register(modBus);
         com.provinggrounds.special.SpecialRegistry.register(modBus); // 特殊物品、效果、實體（計畫書 4）
 
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, PGConfig.SERVER_SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, com.provinggrounds.config.PGClientConfig.SPEC); // 客戶端設定（介面中走動）
+        modBus.addListener(AmmoCategories::onConfig); // 彈藥分類對照表
 
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new PlayerEvents());

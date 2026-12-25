@@ -20,7 +20,6 @@ final class ThreatContext {
         Type(String label) { this.label = label; }
     }
 
-
     /** 沒有新情報時，舊情報再保留幾 tick。 */
     private static final int KEEP = 60;
 

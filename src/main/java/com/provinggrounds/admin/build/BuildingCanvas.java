@@ -36,6 +36,7 @@ public final class BuildingCanvas {
     private final LinkedHashSet<BlockPos> lootPoints = new LinkedHashSet<>();
     private final Set<BlockPos> protectedStairs = new HashSet<>();
     private final List<BlockPos> stairEntryAir = new ArrayList<>();
+    private final List<Flight> flights = new ArrayList<>();
     private BlockState foundationBlock = Blocks.STONE_BRICKS.defaultBlockState();
 
     public BuildingCanvas(ServerLevel level, BlockPos origin, Direction facing) {
@@ -49,6 +50,18 @@ public final class BuildingCanvas {
             case WEST -> Rotation.COUNTERCLOCKWISE_90;
             default -> Rotation.NONE;
         };
+    }
+
+    /** 一座樓層連接樓梯的實際位置（世界座標；entry／approach／exit 是腳的位置），給 StairFlightTest 檢查動線。 */
+    static final class Flight {
+        final int lower, upper;
+        final List<BlockPos> entry = new ArrayList<>(), approach = new ArrayList<>(), exit = new ArrayList<>();
+        final List<BlockPos> treads = new ArrayList<>(), platforms = new ArrayList<>();
+
+        Flight(int lower, int upper) {
+            this.lower = lower;
+            this.upper = upper;
+        }
     }
 
     /** 計算放置基準點（玩家前方 2 格；若正在空中飛行，自動往下對齊 24 格內的實心地面）。預覽框與實際生成共用。 */
@@ -335,113 +348,153 @@ public final class BuildingCanvas {
      * 完整樓層連接樓梯（沿 Z 方向上升）：務必在鋪完上層樓板之後呼叫。
      * 最後一階精準落在 y = upperFloorY 與上層地板齊平，自動切開上層開口、預留底部 2 格上梯走道，
      * 並保護整座樓梯不受後續海晶燈／家具／物資點覆蓋。
+     * 擺放規則（StairFlightTest 會檢查）：起點前要有 2 格室內空地，不可靠自動挖牆；上下兩座不可相貼，
+     * 同一位置要往上接就用同方向、同起點疊上去，不要在原地折返。
      */
     public void staircaseZ(int x0, int x1, int lowerFloorY, int upperFloorY, int zStart, int dzStep,
                            Block stairBlock, @Nullable Block landingBlock, @Nullable Block underBlock) {
+        straightStairs(x0, x1, lowerFloorY, upperFloorY, zStart, dzStep, true, stairBlock, landingBlock, underBlock);
+    }
+
+    /** 同 staircaseZ，但沿 X 方向上升（z0..z1 是樓梯寬度）；房間前後太淺時用這個。 */
+    public void staircaseX(int z0, int z1, int lowerFloorY, int upperFloorY, int xStart, int dxStep,
+                           Block stairBlock, @Nullable Block landingBlock, @Nullable Block underBlock) {
+        straightStairs(z0, z1, lowerFloorY, upperFloorY, xStart, dxStep, false, stairBlock, landingBlock, underBlock);
+    }
+
+    private void straightStairs(int side0, int side1, int lowerFloorY, int upperFloorY, int start, int step, boolean alongZ,
+                                Block stairBlock, @Nullable Block landingBlock, @Nullable Block underBlock) {
         int steps = upperFloorY - lowerFloorY;
         if (steps <= 0) return;
-        int minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
-        Direction dir = dzStep > 0 ? Direction.NORTH : Direction.SOUTH;
-        Block baseFloor = landingBlock != null ? landingBlock : foundationBlock.getBlock();
-        int zEntry1 = zStart - dzStep;
-        int zEntry2 = zStart - 2 * dzStep;
-        for (int x = minX; x <= maxX; x++) {
-            BlockPos f1 = toWorld(x, lowerFloorY, zEntry1);
-            if (!level.getBlockState(f1).blocksMotion()) set(x, lowerFloorY, zEntry1, baseFloor);
-            for (int cy = lowerFloorY + 1; cy <= lowerFloorY + 3; cy++) {
-                air(x, cy, zEntry1);
-                BlockPos wp = toWorld(x, cy, zEntry1);
-                protectedStairs.add(wp);
-                stairEntryAir.add(wp);
-            }
-            clearApproachIfInteriorFloor(x, lowerFloorY, zEntry2);
+        Direction dir = alongZ ? (step > 0 ? Direction.NORTH : Direction.SOUTH) : (step > 0 ? Direction.EAST : Direction.WEST);
+        Flight flight = new Flight(lowerFloorY, upperFloorY);
+        for (int side = Math.min(side0, side1); side <= Math.max(side0, side1); side++) {
+            stairEntry(flight, alongZ ? side : start - step, alongZ ? start - step : side,
+                alongZ ? side : start - 2 * step, alongZ ? start - 2 * step : side, landingBlock);
         }
         for (int i = 0; i < steps; i++) {
             int y = lowerFloorY + 1 + i;
-            int z = zStart + i * dzStep;
+            int at = start + i * step;
             int topClear = (i == 0 && steps > 4) ? Math.min(y + 3, upperFloorY - 1) : Math.max(y + 3, upperFloorY + 2);
-            for (int x = minX; x <= maxX; x++) {
-                if (underBlock != null && i > 0) {
-                    set(x, y - 1, z, underBlock);
-                    protectedStairs.add(toWorld(x, y - 1, z));
-                }
-                stair(x, y, z, stairBlock, dir);
-                protectedStairs.add(toWorld(x, y, z));
-                for (int cy = y + 1; cy <= topClear; cy++) {
-                    air(x, cy, z);
-                    protectedStairs.add(toWorld(x, cy, z));
-                }
+            for (int side = Math.min(side0, side1); side <= Math.max(side0, side1); side++) {
+                tread(flight, alongZ ? side : at, y, alongZ ? at : side, dir, stairBlock, i > 0 ? underBlock : null, topClear);
             }
         }
-        int zLanding = zStart + steps * dzStep;
-        for (int x = minX; x <= maxX; x++) {
-            if (landingBlock != null) {
-                set(x, upperFloorY, zLanding, landingBlock);
-                protectedStairs.add(toWorld(x, upperFloorY, zLanding));
+        int landing = start + steps * step;
+        for (int side = Math.min(side0, side1); side <= Math.max(side0, side1); side++) {
+            stairExit(flight, alongZ ? side : landing, alongZ ? landing : side, landingBlock);
+        }
+        flights.add(flight);
+    }
+
+    /**
+     * 小塔樓用的沿牆轉角樓梯：先沿 Z 走 leg1 階，轉角平台後往 dxTurn 方向走最多 leg2 階，再轉一次往回走完剩下的階數。
+     * 每一層用同樣參數往上疊即可，出口與下一層起點自然分開。
+     *
+     * @param outerX 第一段最外側（貼牆）那一欄；寬度往 dxTurn 方向長
+     */
+    public void cornerStairs(int outerX, int width, int lowerFloorY, int upperFloorY, int zStart, int dzStep, int dxTurn,
+                             int leg1, int leg2, Block stairBlock, Block landingBlock, Block underBlock) {
+        int steps = upperFloorY - lowerFloorY;
+        Flight flight = new Flight(lowerFloorY, upperFloorY);
+        for (int w = 0; w < width; w++) {
+            int x = outerX + w * dxTurn;
+            stairEntry(flight, x, zStart - dzStep, x, zStart - 2 * dzStep, landingBlock);
+        }
+        int y = lowerFloorY;
+        int zCorner = zStart + leg1 * dzStep;
+        int xLeg2 = outerX + width * dxTurn;
+        for (int i = 0; i < leg1; i++) {
+            y++;
+            for (int w = 0; w < width; w++) {
+                tread(flight, outerX + w * dxTurn, y, zStart + i * dzStep, dzStep > 0 ? Direction.NORTH : Direction.SOUTH,
+                    stairBlock, i > 0 ? underBlock : null, y + 3);
             }
-            for (int cy = upperFloorY + 1; cy <= upperFloorY + 3; cy++) {
-                air(x, cy, zLanding);
-                BlockPos wp = toWorld(x, cy, zLanding);
-                protectedStairs.add(wp);
-                stairEntryAir.add(wp);
+        }
+        cornerPlatform(flight, outerX, y, zCorner, width, dxTurn, dzStep, underBlock);
+        int second = Math.min(leg2, steps - leg1);
+        for (int i = 0; i < second; i++) {
+            y++;
+            for (int w = 0; w < width; w++) {
+                tread(flight, xLeg2 + i * dxTurn, y, zCorner + w * dzStep, dxTurn > 0 ? Direction.EAST : Direction.WEST,
+                    stairBlock, underBlock, y + 3);
+            }
+        }
+        int xCorner2 = xLeg2 + second * dxTurn;
+        int third = steps - leg1 - second;
+        if (third <= 0) {
+            for (int w = 0; w < width; w++) stairExit(flight, xCorner2, zCorner + w * dzStep, landingBlock);
+        } else {
+            cornerPlatform(flight, xCorner2, y, zCorner, width, dxTurn, dzStep, underBlock);
+            for (int i = 0; i < third; i++) {
+                y++;
+                for (int w = 0; w < width; w++) {
+                    tread(flight, xCorner2 + w * dxTurn, y, zCorner - (i + 1) * dzStep, dzStep > 0 ? Direction.SOUTH : Direction.NORTH,
+                        stairBlock, underBlock, y + 3);
+                }
+            }
+            for (int w = 0; w < width; w++) stairExit(flight, xCorner2 + w * dxTurn, zCorner - (third + 1) * dzStep, landingBlock);
+        }
+        flights.add(flight);
+    }
+
+    private void cornerPlatform(Flight flight, int x0, int y, int z0, int width, int dx, int dz, Block block) {
+        for (int a = 0; a < width; a++) for (int b = 0; b < width; b++) {
+            int x = x0 + a * dx, z = z0 + b * dz;
+            set(x, y, z, block);
+            BlockPos p = toWorld(x, y, z);
+            protectedStairs.add(p);
+            flight.platforms.add(p);
+            for (int cy = y + 1; cy <= y + 3; cy++) {
+                air(x, cy, z);
+                protectedStairs.add(toWorld(x, cy, z));
             }
         }
     }
 
-    /**
-     * 完整樓層連接樓梯（沿 X 方向上升）：務必在鋪完上層樓板之後呼叫。
-     * 最後一階精準落在 y = upperFloorY 與上層地板齊平，自動切開上層開口與底部上梯走道，
-     * 並保護整座樓梯不受後續海晶燈／家具／物資點覆蓋。
-     */
-    public void staircaseX(int z0, int z1, int lowerFloorY, int upperFloorY, int xStart, int dxStep,
-                           Block stairBlock, @Nullable Block landingBlock, @Nullable Block underBlock) {
-        int steps = upperFloorY - lowerFloorY;
-        if (steps <= 0) return;
-        int minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
-        Direction dir = dxStep > 0 ? Direction.EAST : Direction.WEST;
-        Block baseFloor = landingBlock != null ? landingBlock : foundationBlock.getBlock();
-        int xEntry1 = xStart - dxStep;
-        int xEntry2 = xStart - 2 * dxStep;
-        for (int z = minZ; z <= maxZ; z++) {
-            BlockPos f1 = toWorld(xEntry1, lowerFloorY, z);
-            if (!level.getBlockState(f1).blocksMotion()) set(xEntry1, lowerFloorY, z, baseFloor);
-            for (int cy = lowerFloorY + 1; cy <= lowerFloorY + 3; cy++) {
-                air(xEntry1, cy, z);
-                BlockPos wp = toWorld(xEntry1, cy, z);
-                protectedStairs.add(wp);
-                stairEntryAir.add(wp);
-            }
-            clearApproachIfInteriorFloor(xEntry2, lowerFloorY, z);
+    /** 樓梯起點：第 1 格清出 3 格高，第 2 格只清室內家具，不挖牆。 */
+    private void stairEntry(Flight flight, int x1, int z1, int x2, int z2, @Nullable Block landingBlock) {
+        int floorY = flight.lower;
+        if (!level.getBlockState(toWorld(x1, floorY, z1)).blocksMotion()) {
+            set(x1, floorY, z1, landingBlock != null ? landingBlock : foundationBlock.getBlock());
         }
-        for (int i = 0; i < steps; i++) {
-            int y = lowerFloorY + 1 + i;
-            int x = xStart + i * dxStep;
-            int topClear = (i == 0 && steps > 4) ? Math.min(y + 3, upperFloorY - 1) : Math.max(y + 3, upperFloorY + 2);
-            for (int z = minZ; z <= maxZ; z++) {
-                if (underBlock != null && i > 0) {
-                    set(x, y - 1, z, underBlock);
-                    protectedStairs.add(toWorld(x, y - 1, z));
-                }
-                stair(x, y, z, stairBlock, dir);
-                protectedStairs.add(toWorld(x, y, z));
-                for (int cy = y + 1; cy <= topClear; cy++) {
-                    air(x, cy, z);
-                    protectedStairs.add(toWorld(x, cy, z));
-                }
-            }
+        openAbove(x1, floorY, z1);
+        clearApproachIfInteriorFloor(x2, floorY, z2);
+        flight.entry.add(toWorld(x1, floorY + 1, z1));
+        flight.approach.add(toWorld(x2, floorY + 1, z2));
+    }
+
+    private void stairExit(Flight flight, int x, int z, @Nullable Block landingBlock) {
+        if (landingBlock != null) {
+            set(x, flight.upper, z, landingBlock);
+            protectedStairs.add(toWorld(x, flight.upper, z));
         }
-        int xLanding = xStart + steps * dxStep;
-        for (int z = minZ; z <= maxZ; z++) {
-            if (landingBlock != null) {
-                set(xLanding, upperFloorY, z, landingBlock);
-                protectedStairs.add(toWorld(xLanding, upperFloorY, z));
-            }
-            for (int cy = upperFloorY + 1; cy <= upperFloorY + 3; cy++) {
-                air(xLanding, cy, z);
-                BlockPos wp = toWorld(xLanding, cy, z);
-                protectedStairs.add(wp);
-                stairEntryAir.add(wp);
-            }
+        openAbove(x, flight.upper, z);
+        flight.exit.add(toWorld(x, flight.upper + 1, z));
+    }
+
+    /** 樓梯出入口上方 3 格淨空，最後定案時會再清一次。 */
+    private void openAbove(int x, int floorY, int z) {
+        for (int cy = floorY + 1; cy <= floorY + 3; cy++) {
+            air(x, cy, z);
+            BlockPos wp = toWorld(x, cy, z);
+            protectedStairs.add(wp);
+            stairEntryAir.add(wp);
+        }
+    }
+
+    private void tread(Flight flight, int x, int y, int z, Direction dir, Block stairBlock, @Nullable Block underBlock, int topClear) {
+        if (underBlock != null) {
+            set(x, y - 1, z, underBlock);
+            protectedStairs.add(toWorld(x, y - 1, z));
+        }
+        stair(x, y, z, stairBlock, dir);
+        BlockPos p = toWorld(x, y, z);
+        protectedStairs.add(p);
+        flight.treads.add(p);
+        for (int cy = y + 1; cy <= topClear; cy++) {
+            air(x, cy, z);
+            protectedStairs.add(toWorld(x, cy, z));
         }
     }
 
@@ -601,7 +654,8 @@ public final class BuildingCanvas {
     /** 本模組電梯方塊直井（每一層的地板放一顆電梯，站上去跳／蹲直接上下樓）。 */
     public void elevator(int lx, int lz, int... floorYs) {
         for (int y : floorYs) {
-            set(lx, y, lz, PGBlocks.ELEVATOR.get());
+            // 單元測試沒有註冊本模組方塊，用鐵塊代替才蓋得完
+            set(lx, y, lz, PGBlocks.ELEVATOR.isPresent() ? PGBlocks.ELEVATOR.get() : Blocks.IRON_BLOCK);
             air(lx, y + 1, lz);
             air(lx, y + 2, lz);
         }
@@ -746,17 +800,101 @@ public final class BuildingCanvas {
         BlockState st = level.getBlockState(p);
         if (st.isAir() || !st.blocksMotion()) return false;
         Block b = st.getBlock();
-        if (b instanceof StairBlock || b instanceof DoorBlock || b instanceof TrapDoorBlock || st.is(PGBlocks.ELEVATOR.get())) {
+        if (b instanceof StairBlock || b instanceof DoorBlock || b instanceof TrapDoorBlock || isElevator(st)) {
             return false;
         }
         return !(b instanceof SlabBlock && st.getValue(SlabBlock.TYPE) == SlabType.BOTTOM);
+    }
+
+    private static boolean isElevator(BlockState st) {
+        return PGBlocks.ELEVATOR.isPresent() && st.is(PGBlocks.ELEVATOR.get());
+    }
+
+    /**
+     * 從建築外圍走路就到得了的地方再補幾個物資點（finalizeShapes 之後呼叫）：
+     * 只挑貼著掩體、不擋門與樓梯、彼此至少隔 3 格的空位，並盡量離既有物資點遠，讓每一層都分得到。
+     */
+    public int addExtraLoot(int extra, long seed) {
+        if (extra <= 0 || lootPoints.isEmpty()) return 0;
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (BlockPos p : previous.keySet()) {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minZ = Math.min(minZ, p.getZ());
+            maxZ = Math.max(maxZ, p.getZ());
+        }
+        minX--;
+        minZ--;
+        maxX++;
+        maxZ++;
+        // 從外圍一圈的地面開始走（只算走路與跳一格，不算梯子電梯），才不會補到上不去的屋頂或密室
+        Set<BlockPos> seen = new LinkedHashSet<>();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                if (x != minX && x != maxX && z != minZ && z != maxZ) continue;
+                BlockPos p = new BlockPos(x, origin.getY() + 1, z);
+                if (canStand(p)) seen.add(p);
+            }
+        }
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(seen);
+        while (!queue.isEmpty() && seen.size() < 12000) {
+            BlockPos at = queue.poll();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos side = at.relative(d);
+                if (side.getX() < minX || side.getX() > maxX || side.getZ() < minZ || side.getZ() > maxZ) continue;
+                for (int dy = 1; dy >= -1; dy--) {
+                    BlockPos to = side.above(dy);
+                    if (!canStand(to)) continue;
+                    if (dy == 1 && level.getBlockState(at.above(2)).blocksMotion()) continue;
+                    if (dy == -1 && level.getBlockState(side.above()).blocksMotion()) continue;
+                    if (seen.add(to)) queue.add(to);
+                    break;
+                }
+            }
+        }
+        List<BlockPos> pool = new ArrayList<>();
+        for (BlockPos p : seen) {
+            if (previous.containsKey(p.below()) && isValidOpenSlot(p) && countAdjacentCover(p) >= 1 && !isDoorwayPassage(p)) pool.add(p);
+        }
+        int added = 0;
+        while (added < extra) {
+            BlockPos best = null;
+            double bestScore = 0.0;
+            for (BlockPos p : pool) {
+                double near = 144.0;
+                for (BlockPos q : lootPoints) {
+                    double dy = (p.getY() - q.getY()) * 3.0; // 不同樓層視為離得遠
+                    double dx = p.getX() - q.getX(), dz = p.getZ() - q.getZ();
+                    near = Math.min(near, dx * dx + dz * dz + dy * dy);
+                    if (near < 9.0) break;
+                }
+                if (near < 9.0) continue;
+                long h = (p.asLong() ^ seed) * 0x9E3779B97F4A7C15L;
+                double score = near * (0.6 + 0.4 * ((h >>> 40) / (double) (1 << 24)));
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = p;
+                }
+            }
+            if (best == null) break;
+            lootPoints.add(best);
+            added++;
+        }
+        return added;
+    }
+
+    private boolean canStand(BlockPos p) {
+        Block below = level.getBlockState(p.below()).getBlock();
+        if (below instanceof net.minecraft.world.level.block.FenceBlock || below instanceof net.minecraft.world.level.block.WallBlock) return false;
+        return !level.getBlockState(p).blocksMotion() && !level.getBlockState(p.above()).blocksMotion()
+            && level.getBlockState(p.below()).blocksMotion() && level.getBlockState(p).getFluidState().isEmpty();
     }
 
     private boolean isCoverBlock(BlockState st) {
         if (st.isAir() || !st.blocksMotion()) return false;
         Block b = st.getBlock();
         return !(b instanceof DoorBlock || b instanceof StairBlock || b instanceof TrapDoorBlock
-            || b instanceof LadderBlock || st.is(PGBlocks.ELEVATOR.get()));
+            || b instanceof LadderBlock || isElevator(st));
     }
 
     private int countAdjacentCover(BlockPos p) {
@@ -813,6 +951,7 @@ public final class BuildingCanvas {
     }
 
     public Map<BlockPos, BlockState> previousBlocks() { return previous; }
+    List<Flight> flights() { return flights; }
     public Set<BlockPos> lootPoints() { return lootPoints; }
     public ServerLevel level() { return level; }
     public BlockPos origin() { return origin; }

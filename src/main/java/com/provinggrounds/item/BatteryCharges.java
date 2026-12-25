@@ -11,7 +11,7 @@ import java.util.List;
  */
 public final class BatteryCharges {
 
-    public static final double MAX_CHARGE = 75.0;
+    public static final double MAX_CHARGE = 45.0;
     public static final int MAX_STACK = 2;
     public static final int PHASE1_TICKS = 15;
     public static final int PHASE2_TICKS = 47;

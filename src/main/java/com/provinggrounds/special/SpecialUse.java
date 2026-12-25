@@ -5,13 +5,13 @@ import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.SpecialFxPacket;
+import com.provinggrounds.network.SpecialUsePacket;
 import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.special.entity.DecoyEntity;
 import com.provinggrounds.special.entity.MineEntity;
 import com.provinggrounds.special.entity.SpecialProjectile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -38,8 +38,8 @@ import java.util.UUID;
 
 /**
  * 檔案: SpecialUse.java
- * 目的: 按下「使用特殊物品」鍵（預設 Q）時，伺服器端的處理（計畫書 4 的 B2）：
- *   1. 擊退盾穿戴中 → 衝撞；傳送珠飛行中 → 立刻傳送（「再次按使用鍵」）。
+ * 目的: 特殊道具操作的伺服器端處理（計畫書 4 的 B2、AY-09）。玩家按 Q 拿到手上、右鍵施放（SpecialPreviewManager），AI 直接 useNow：
+ *   1. 擊退盾穿戴中 → 衝撞；傳送珠飛行中 → 立刻傳送；炸彈包已丟出或正在遙控無人機 → 引爆（「再次按使用鍵」）。
  *   2. 否則使用特殊物品欄那一格：驗證持有、動作鎖定（ActionLock）、冷卻，成功後物品銷毀。
  *   每個物品只是把參數交給共用引擎（GlowManager、Engines、SpecialWorld、MineEntity…）。
  *   用不了（例如沒有敵人可以偵測）時不消耗，並提示原因。
@@ -77,117 +77,118 @@ public final class SpecialUse {
         return br.isAliveParticipant(p.getUUID()) || (p.isCreative() && p.hasPermissions(2));
     }
 
+    /** 玩家的操作（SpecialUsePacket）。讀條（扶人、祭壇）只有真的使用時才中斷，拿起與收起不影響：扶人時要能掏出急救針。 */
     public static void onAction(ServerPlayer p, byte action) {
-        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_CANCEL) {
-            SpecialPreviewManager.cancelPreview(p, false);
-            return;
+        switch (action) {
+            case SpecialUsePacket.CANCEL -> SpecialPreviewManager.end(p, false);
+            case SpecialUsePacket.CONFIRM -> {
+                if (!SpecialPreviewManager.isPreviewing(p)) { SpecialPreviewManager.reject(p); return; }
+                BattleRoyaleMode.get().interruptProgress(p);
+                if (useNow(p)) SpecialPreviewManager.end(p, true); // 沒用成（例如附近沒有牆）就繼續拿著
+            }
+            case SpecialUsePacket.KEY, SpecialUsePacket.HOLD -> {
+                boolean hold = action == SpecialUsePacket.HOLD;
+                if (ReconSpecials.piloting(p)) { // 遙控無人機中：引爆
+                    if (hold) SpecialPreviewManager.reject(p);
+                    ReconSpecials.detonateDrone(p);
+                    return;
+                }
+                if (KnockbackShield.active(p) || pearlFlying(p) || bombReady(p)) { // 跟進動作：衝撞、傳送、引爆
+                    if (hold) SpecialPreviewManager.reject(p);
+                    BattleRoyaleMode.get().interruptProgress(p);
+                    useNow(p);
+                    return;
+                }
+                String why = blockReason(p);
+                if (why != null) {
+                    msg(p, why);
+                    if (hold) SpecialPreviewManager.reject(p);
+                } else if (hold) {
+                    SpecialPreviewManager.start(p, SpecialItem.typeOf(SpecialSlot.get(p)));
+                }
+            }
+            default -> {}
         }
-        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_PIN_START) {
-            SpecialPreviewManager.setPinPulled(p, true);
-            return;
-        }
-        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_PIN_CANCEL) {
-            SpecialPreviewManager.setPinPulled(p, false);
-            return;
-        }
-        if (action == com.provinggrounds.network.SpecialUsePacket.ACTION_CONFIRM) {
-            handleKeyOrConfirm(p, true);
-            return;
-        }
-        handleKeyOrConfirm(p, false);
     }
 
-    public static void onKey(ServerPlayer p) {
-        handleKeyOrConfirm(p, false);
+    /** 炸彈包已經丟出去：再按一次特殊道具鍵直接引爆，不用拿到手上。 */
+    private static boolean bombReady(ServerPlayer p) {
+        return AssaultSpecials.bombOf(p) != null && SpecialItem.typeOf(SpecialSlot.get(p)) == SpecialType.BOMB_PACK;
     }
 
-    private static void handleKeyOrConfirm(ServerPlayer p, boolean confirmPreview) {
-        boolean dom = DomGear.active(p); // 佔點的整場特殊物品（計畫書 8）
-        if (!SpecialConfig.enabledSafe() && !dom) { msg(p, "特殊道具模式已關閉"); return; }
-        if (!canUseNow(p)) { msg(p, "觀戰中不能使用特殊道具"); return; }
-        if (com.provinggrounds.core.DiveLock.locked(p)) { msg(p, "現在不能使用特殊道具"); return; } // 計畫書 AN／AO
-        if (PlanGSpecials.detonateDrone(p)) return; // 遙控無人偵察機中：特殊道具鍵 = 引爆
-        if (KnockbackShield.active(p)) {
-            if (ActionLock.blocksSpecial(p)) { msg(p, "現在不能使用"); return; }
-            KnockbackShield.charge(p);
-            return;
-        }
+    private static boolean pearlFlying(ServerPlayer p) {
         SpecialProjectile pearl = PEARLS.get(p.getUUID());
-        boolean pearlFlying = pearl != null && !pearl.isRemoved();
-        if (pearlFlying) {
-            SpecialPreviewManager.cancelPreview(p, false);
-            pearl.warpBelow();
-            return;
+        return pearl != null && !pearl.isRemoved();
+    }
+
+    /** 整個特殊道具系統現在能不能用（跟拿哪一種無關）；null = 可以。 */
+    @Nullable
+    private static String modeBlock(ServerPlayer p) {
+        if (!SpecialConfig.enabledSafe() && !DomGear.active(p)) return "特殊道具模式已關閉"; // 佔點的整場特殊物品不受開關影響（計畫書 8）
+        return canUseNow(p) ? null : "觀戰中不能使用特殊道具";
+    }
+
+    /** 為什麼現在不能拿起或施放特殊道具欄裡的東西（不看冷卻）；null = 可以。 */
+    @Nullable
+    static String blockReason(ServerPlayer p) {
+        String mode = modeBlock(p);
+        if (mode != null) return mode;
+        ItemStack stack = SpecialSlot.get(p);
+        if (SpecialItem.typeOf(stack) == null) return "特殊道具欄是空的";
+        if (ActionLock.blocksSpecial(p)) return ActionLock.cloaked(p) ? "隱形中不能使用任何物品" : "現在不能使用特殊道具";
+        String why = DomGear.blockReason(p, stack);
+        if (why != null) return why;
+        return com.provinggrounds.core.DiveLock.locked(p) ? "現在不能使用特殊道具" : null; // 飛撲與窺探中不能使用特殊道具
+    }
+
+    /** 立刻使用（玩家右鍵施放、跟進動作；AI 直接呼叫，不用先拿起）。回傳 false = 沒有用掉。 */
+    public static boolean useNow(ServerPlayer p) {
+        String mode = modeBlock(p);
+        if (mode != null) { msg(p, mode); return false; }
+        if (KnockbackShield.active(p)) {
+            if (ActionLock.blocksSpecial(p)) { msg(p, "現在不能使用"); return false; }
+            KnockbackShield.charge(p);
+            return true;
         }
+        if (pearlFlying(p)) { PEARLS.get(p.getUUID()).warpBelow(); return true; }
         PEARLS.remove(p.getUUID());
 
+        String why = blockReason(p);
+        if (why != null) { msg(p, why); return false; }
         ItemStack stack = SpecialSlot.get(p);
         SpecialType type = SpecialItem.typeOf(stack);
-        if (type == null) {
-            SpecialPreviewManager.cancelPreview(p, false);
-            msg(p, "特殊道具欄是空的");
-            return;
-        }
-        if (ActionLock.blocksSpecial(p)) { msg(p, ActionLock.cloaked(p) ? "隱形中不能使用任何物品" : "現在不能使用特殊道具"); return; }
-        String why = DomGear.blockReason(p, stack);
-        if (why != null) { msg(p, why); return; }
         long now = p.server.getTickCount();
         Long last = LAST_USE.get(p.getUUID());
         int cooldown = SpecialConfig.get().useCooldownTicks.get();
-        if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // DASH 防連點
-        if (type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null) cooldown = 3; // 引爆不用等冷卻
-        if (last != null && now - last < cooldown) return;
-
-        // [AY-09] Q 鍵拿取／再次按 Q 收起（不施放），改由滑鼠右鍵 (ACTION_CONFIRM) 正式施放
-        boolean shieldActive = KnockbackShield.active(p);
-        boolean droneActive = p.hasEffect(SpecialRegistry.DRONE_CTRL.get());
-        boolean holdingInSpecial = SpecialPreviewManager.serverPreviewType(p.getUUID()) != null;
-        if (!confirmPreview) {
-            if (holdingInSpecial) {
-                SpecialPreviewManager.cancelPreview(p, true);
-                return;
-            }
-            if (SpecialPreviewSpec.canHoldWithUseKey(type, false, shieldActive, droneActive)) {
-                SpecialPreviewManager.startPreview(p, type);
-                return;
-            }
-        }
-
+        if (type == SpecialType.DASH) cooldown = Math.max(cooldown, 10); // 上一次還沒衝完，不要連按把兩次都用掉
+        boolean detonating = bombReady(p);
+        if (detonating) cooldown = 3; // 丟出去之後要能馬上引爆
+        if (last != null && now - last < cooldown) return false;
         keepItem = false;
         consumeAll = false;
-        boolean detonating = type == SpecialType.BOMB_PACK && Plan15Specials.bombOf(p) != null; // 要在使用前判斷
-        if (!use(p, type)) {
-            SpecialPreviewManager.setPinPulled(p, false);
-            return;
-        }
+        if (!use(p, type)) return false;
         LAST_USE.put(p.getUUID(), now);
-        int returnSlot = SpecialPreviewManager.completeAndConsumeReturnSlot(p);
-        if (SpecialPreviewSpec.isNormalHotbarSlot(returnSlot)) {
-            p.getInventory().selected = returnSlot;
-            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(returnSlot));
-        }
-        com.provinggrounds.core.PendingWheelSwitchManager.tryExecuteReadyFromClient(p);
-        if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用 2 次者兩次用完才進冷卻）
+        if (DomGear.isGearStack(stack)) { // 佔點：整場的特殊物品用完不刪，依強度進入冷卻（可用多次者全部用完才進冷卻）
             if (!keepItem && !consumeAll && type.maxUses() > 1) {
                 int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
                 if (left > 0) {
                     ItemStack rest = stack.copy();
-                    com.provinggrounds.data.helper.PgItemDataHelper.setInt(rest, SpecialItem.USES_TAG, left);
+                    rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
                     SpecialSlot.set(p, rest);
                     DomGear.markPartialUsed(p);
-                    p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
-                    return;
+                    p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
+                    return true;
                 }
             }
             DomGear.afterUse(p, keepItem);
-            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
-            return;
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
+            return true;
         }
         if (!consumeAll && type.maxUses() > 1) { // 計畫書 7 C11：可以用多次，次數存在物品 NBT
             int left = usesAfter(type, SpecialItem.usesLeft(stack), detonating);
             if (left > 0) {
                 ItemStack rest = stack.copy();
-                com.provinggrounds.data.helper.PgItemDataHelper.setInt(rest, SpecialItem.USES_TAG, left);
+                rest.getOrCreateTag().putInt(SpecialItem.USES_TAG, left);
                 SpecialSlot.container(p).setItem(0, rest);
                 keepItem = true;
             }
@@ -195,24 +196,22 @@ public final class SpecialUse {
         if (!keepItem && (type != SpecialType.FIRST_AID_SHOT || !BattleRoyaleMode.get().isSelfReviving(p.getUUID()))) {
             SpecialSlot.clear(p); // 使用後銷毀（急救針自救要讀條完成才消耗）
         }
-        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 0.92f);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5f, 1.6f);
+        return true;
+    }
+
+    /** 使用後剩幾次。炸彈包剩偶數次 = 下一步是丟、奇數次 = 下一步是引爆；丟出去的炸彈沒引爆就消失時，重丟不扣次數。 */
+    static int usesAfter(SpecialType type, int left, boolean detonating) {
+        return type == SpecialType.BOMB_PACK && detonating != (left % 2 == 1) ? left : left - 1;
     }
 
     /** 這次使用後物品留著（回溯點第一次使用只記錄位置）。 */
     private static boolean keepItem;
-    /** 這次使用把整個物品用掉（鉤索鉤中敵人），不管剩幾次。 */
+
+    /** 這次使用後整個用掉，不看剩餘次數（鉤索鉤中人）。 */
     private static boolean consumeAll;
 
     static void consumeWhole() { consumeAll = true; }
-
-    /**
-     * 這次用完還剩幾次。炸彈包剩偶數次 = 下一步丟、奇數次 = 下一步引爆；
-     * 丟出去的炸彈沒引爆就不見了（超時、回合清理）時，重丟不扣次數，兩顆都保證能引爆。
-     */
-    private static int usesAfter(SpecialType type, int left, boolean detonating) {
-        if (type == SpecialType.BOMB_PACK && detonating != (left % 2 == 1)) return left;
-        return left - 1;
-    }
 
     /** 使用一個特殊物品。回傳 false = 沒有用掉（已提示原因）。 */
     private static boolean use(ServerPlayer p, SpecialType type) {
@@ -260,11 +259,6 @@ public final class SpecialUse {
                         GlowManager.add(t, GlowManager.Audience.ONE, p, true, s.radarSeconds.get(), false); // 敵人不會被通知
                     }
                 }
-                for (net.minecraft.world.entity.LivingEntity v : Targets.around(level, p.position(), r)) {
-                    if (v instanceof net.minecraft.world.entity.npc.AbstractVillager) {
-                        v.addEffect(new MobEffectInstance(MobEffects.GLOWING, SpecialConfig.ticks(s.radarSeconds), 0, false, false));
-                    }
-                }
                 PGNetwork.sendTo(p, new SpecialFxPacket(SpecialFxPacket.RADAR, (int) r, 0, p.getX(), p.getY(), p.getZ()));
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8f, 1.6f);
             }
@@ -272,8 +266,8 @@ public final class SpecialUse {
             case KNOCKBACK_SHIELD -> {
                 if (!KnockbackShield.equip(p)) return false;
             }
-            case WIND_BOMB -> SpecialProjectile.throwFrom(p, SpecialType.WIND_BOMB, 1.4f);
-            case GAS_GRENADE -> SpecialProjectile.throwFrom(p, SpecialType.GAS_GRENADE, 1.2f);
+            case WIND_BOMB, GAS_GRENADE, ROOT_ORB, FIRE_DRILL, UPDRAFT, SPRING_PAD ->
+                SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
             case WARP_PEARL -> {
                 PEARLS.put(p.getUUID(), SpecialProjectile.throwFrom(p, SpecialType.WARP_PEARL, s.pearlSpeed.get().floatValue()));
                 PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.PEARL, 1, 0)); // 快捷欄提示「再按一次傳送」
@@ -289,10 +283,10 @@ public final class SpecialUse {
                 level.addFreshEntity(MineEntity.create(level, type, p, p.position()));
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.PLAYERS, 0.6f, 0.8f);
             }
-            case FLARE_GUN -> {
+            case FLARE_GUN, FAKE_FLARE -> { // 假信號槍：空投看起來完全一樣，落地的是假箱
                 var airdrops = BattleRoyaleMode.get().airdrops();
                 if (airdrops == null || !BattleRoyaleMode.get().isInPlay()) { msg(p, "現在不能召喚空投"); return false; }
-                airdrops.flareDrop(p);
+                airdrops.flareDrop(p, type == SpecialType.FAKE_FLARE);
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 2f, 0.8f);
             }
             case SMOKE_BURST -> SpecialWorld.addSmoke(p);
@@ -305,6 +299,7 @@ public final class SpecialUse {
                     if (!br.startSelfRevive(p)) { msg(p, "已經在自救了"); return false; }
                 } else if (!br.instantRevive(p)) {
                     // 計畫書 7 C7：沒倒地、也沒在扶隊友 → 立刻回復 25 血
+                    if (p.getHealth() >= p.getMaxHealth()) { msg(p, "血量已經是滿的"); return false; }
                     p.heal(25f);
                     level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.4f, 1.8f);
                 }
@@ -314,8 +309,6 @@ public final class SpecialUse {
             case DECOY -> level.addFreshEntity(DecoyEntity.create(level, p));
             // ── 計畫書 6 E 章（邏輯在 NewSpecials） ──
             case BRAINWASH -> NewSpecials.brainwash(p);
-            case ROOT_ORB -> SpecialProjectile.throwFrom(p, SpecialType.ROOT_ORB, 1.3f);
-            case FIRE_DRILL -> SpecialProjectile.throwFrom(p, SpecialType.FIRE_DRILL, 1.2f);
             case RECALL, RECALL_PLUS -> {
                 int r = NewSpecials.recall(p, type);
                 if (r < 0) return false;
@@ -326,30 +319,29 @@ public final class SpecialUse {
             case THOR_HAMMER -> NewSpecials.thor(p, false);
             case THOR_HAMMER_PLUS -> NewSpecials.thor(p, true);
             case RESKYDIVE, RESKYDIVE_GROUP, RESKYDIVE_TARGET -> {
-                if (!BattleRoyaleMode.get().isInPlay()) { msg(p, "跳傘器只能在大逃殺使用"); return false; } // 非大逃殺模式一律禁用
                 if (!NewSpecials.reSkydive(p, type)) return false;
             }
+            // ── 批 9：機動、變身類（邏輯在 Plan15Specials、PlanGSpecials） ──
+            case PHASE_TUNNEL -> { if (!PlanGSpecials.use(p, type)) return false; }
+            case GIANT_FORM, SHRINK_FORM, DASH, GRAPPLE_HOOK -> { if (!Plan15Specials.use(p, type)) return false; }
+            // ── 批 14：攻擊、控場類（邏輯在 AssaultSpecials、Tripwires；線圈與絆線節點是 MineEntity） ──
+            case STATIC_COIL, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> {
+                if (!Engines.inCombat(p) && !p.isCreative()) { msg(p, "只能在對戰中使用"); return false; } // 跟地雷相同
+                SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
+            }
+            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE ->
+                SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
+            case FIRE_WALL, CHICKEN_STRIKE, SNOW_STORM, ACID_RAIN, BOMB_PACK -> { if (!AssaultSpecials.use(p, type)) return false; }
+            // ── 批 15：偵測、欺敵、防護類 ──
+            case DRONE, XRAY, FAKE_CORPSE, FAKE_SOUND, REFLECT_SHIELD, AIMBOT -> { if (!ReconSpecials.use(p, type)) return false; }
+            // ── 批 16：干擾類 ──
+            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, HIGH_SENSITIVITY, FLOOR_LOOK, SERVER_LAG,
+                 SHOELACE, VIEW_SWAP -> { if (!PrankSpecials.use(p, type)) return false; }
             // ── 計畫書 9：新增 17 種特殊道具 ──
             case LOOK_UP_ONE, LOOK_UP_ALL, COCKROACH, DOMAIN_EXPANSION, FRIEND_OR_FOE, PARANOIA,
                  RED_LIGHT, MAGNET_GRENADE, MISFIRE_CURSE, CRUDE_SWAPPER, SPACE_SWAPPER,
                  ICE_SKATES, ICE_SKATES_ALL, HUD_JAMMER, OVERHEAT_CURSE, ETHEREAL, MIMIC -> {
                 if (!Plan9Specials.use(p, type)) return false;
-            }
-            // ── v0.44.0 第七項：15 種全向特殊道具（邏輯在 Plan15Specials） ──
-            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL -> SpecialProjectile.throwFrom(p, type, 1.3f);
-            case SONIC_BOMB -> SpecialProjectile.throwFrom(p, type, 1.4f);
-            case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> SpecialProjectile.throwFrom(p, type, 1.3f);
-            case UPDRAFT, QUICK_CEMENT, SPRING_PAD, FREEZE_BOMB, STATIC_COIL -> SpecialProjectile.throwFrom(p, type, 1.3f);
-            case BLACK_HOLE -> SpecialProjectile.throwFrom(p, type, 0.275f); // 每秒約 5.5 格
-            // ── 計畫書 G：邏輯在 PlanGSpecials ──
-            case BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, FAKE_SOUND,
-                 FIRE_WALL, PHASE_TUNNEL, REFLECT_SHIELD, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, FAKE_FLARE,
-                 VIEW_SWAP, DRONE -> {
-                if (!PlanGSpecials.use(p, type)) return false;
-            }
-            case HIGH_SENSITIVITY, FLOOR_LOOK, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DASH, BOMB_PACK, GRAPPLE_HOOK,
-                 AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG -> {
-                if (!Plan15Specials.use(p, type)) return false;
             }
         }
         return true;
@@ -359,15 +351,15 @@ public final class SpecialUse {
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.8f, 1.8f);
     }
 
-    /** 修復所有護甲：普通版增加耐久上限 +25%（不可疊加）；強化版增加抗彈係數 +1.5%（不可疊加）。 */
+    /** 修復所有護甲：護盾補滿；普通版護盾上限 +25%（不可疊加）；強化版多擋 1.5% 子彈傷害（不可疊加）。 */
     private static void repairArmor(ServerPlayer p, boolean plus) {
         for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
             ItemStack a = p.getItemBySlot(slot);
             if (!(a.getItem() instanceof ArmorItem)) continue;
             if (plus) {
-                com.provinggrounds.data.helper.PgItemDataHelper.setBoolean(a, BULLETPROOF_TAG, true);
+                a.getOrCreateTag().putBoolean(BULLETPROOF_TAG, true);
             } else {
-                com.provinggrounds.data.helper.PgItemDataHelper.setInt(a, DURA_TAG, 1);
+                a.getOrCreateTag().putInt(DURA_TAG, 1);
             }
             a.setDamageValue(0);
         }
@@ -375,7 +367,7 @@ public final class SpecialUse {
         com.provinggrounds.core.EvoShieldSystem.repairAllFull(p);
     }
 
-    /** 護甲修復包耐久上限 +25% 標記（不可疊加，物品 NBT）。 */
+    /** 護甲修復包護盾上限 +25% 標記（不可疊加，物品 NBT）。 */
     public static final String DURA_TAG = "pg_dura_bonus";
     /** 強化護甲修復包抗彈係數 +1.5% 標記（不可疊加，物品 NBT）。 */
     public static final String BULLETPROOF_TAG = "pg_bp_bonus";
@@ -383,40 +375,42 @@ public final class SpecialUse {
     /** 在面前 1 格的地板放假箱（同階真箱的方塊，外觀完全一樣）。 */
     private static boolean placeFakeCrate(ServerPlayer p, SpecialType type) {
         ServerLevel level = p.serverLevel();
-        Direction face = p.getDirection();
-        BlockPos base = p.blockPosition().relative(face);
+        BlockPos pos = fakeCratePos(p);
+        if (pos == null) return false;
         Block block = switch (type) {
             case FAKE_CRATE_MID -> PGBlocks.CRATE_MID.get();
             case FAKE_CRATE_HIGH -> PGBlocks.CRATE_HIGH.get();
             default -> PGBlocks.CRATE_LOW.get();
         };
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+        if (level.getBlockEntity(pos) instanceof CrateBlockEntity c) c.makeFake(p.getUUID());
+        SpecialWorld.rememberFakeCrate(level, pos);
+        level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1f, 1f);
+        return true;
+    }
+
+    /** 假箱會放在哪一格（面前 1 格，高低差 1 格內）；沒有位置回傳 null。客戶端預覽也用。 */
+    @Nullable
+    public static BlockPos fakeCratePos(net.minecraft.world.entity.player.Player p) {
+        var level = p.level();
+        BlockPos base = p.blockPosition().relative(p.getDirection());
         for (int dy : new int[] { 0, 1, -1 }) {
             BlockPos pos = base.above(dy);
             BlockState here = level.getBlockState(pos);
             BlockState below = level.getBlockState(pos.below());
-            if ((here.isAir() || here.canBeReplaced()) && !below.getCollisionShape(level, pos.below()).isEmpty()) {
-                level.setBlockAndUpdate(pos, block.defaultBlockState());
-                if (level.getBlockEntity(pos) instanceof CrateBlockEntity c) c.makeFake(p.getUUID());
-                SpecialWorld.rememberFakeCrate(level, pos);
-                level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1f, 1f);
-                return true;
-            }
+            if ((here.isAir() || here.canBeReplaced()) && !below.getCollisionShape(level, pos.below()).isEmpty()) return pos;
         }
-        return false;
+        return null;
     }
 
     /** 假箱被打開（CrateBlock.use 呼叫）：受傷、發光、震盪，假箱立刻銷毀。放置者與隊友打開也會觸發。 */
     public static void triggerFakeCrate(ServerLevel level, BlockPos pos, ServerPlayer opener, @Nullable UUID ownerId) {
-        if (level.getBlockState(pos).is(PGBlocks.CRATE_AIRDROP.get())) { // 信號彈的假空投：噴臭氣與閃光
-            PlanGSpecials.fakeAirdropOpened(level, pos, opener, ownerId);
-            return;
-        }
         SpecialConfig s = SpecialConfig.get();
         ServerPlayer owner = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
         level.removeBlock(pos, false);
         SpecialWorld.forgetFakeCrate(level, pos);
         Vec3 c = Vec3.atCenterOf(pos);
-        ZoneFx.burst(level, c, 1.8, ZoneFx.ORANGE, 10);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION, c.x, c.y, c.z, 2, 0.3, 0.3, 0.3, 0);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.3f);
         opener.hurt(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(),
             s.fakeCrateDamage.get().floatValue());

@@ -118,10 +118,12 @@ final class CivicBuildings {
         c.pillar(10, 1, 5, 5, Blocks.IRON_BARS);  c.set(10, 5, 6, Blocks.ORANGE_CONCRETE);
         c.pillar(10, 1, 5, 30, Blocks.IRON_BARS); c.set(10, 5, 29, Blocks.ORANGE_CONCRETE);
         for (int s = 0; s < 4; s++) {
-            c.box(22 - s, 1 + s, 7, 22, 1 + s, 28, Blocks.SPRUCE_PLANKS);
+            c.box(19 + s, 1 + s, 7, 22, 1 + s, 28, Blocks.SPRUCE_PLANKS); // 靠場邊最低、靠牆最高
         }
+        c.clear(19, 1, 16, 22, 4, 18); // 側門通道
         c.box(1, 6, 3, 5, 6, 32, Blocks.SMOOTH_STONE);
         c.windowZ(5, 7, 3, 32, 7, Blocks.IRON_BARS);
+        c.staircaseZ(1, 2, 6, 15, 20, 1, Blocks.OAK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.OAK_PLANKS); // 環廊上屋頂
         c.staircaseZ(1, 2, 0, 6, 11, 1, Blocks.OAK_STAIRS, Blocks.SMOOTH_STONE, Blocks.OAK_PLANKS);
         c.bunkerCoverL(9, 1, 14, 2, 2, Blocks.STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
         c.bunkerCoverL(12, 1, 21, -2, -2, Blocks.STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
@@ -227,7 +229,7 @@ final class CivicBuildings {
         c.deskUnit(16, 19, 10, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.SOUTH);
         c.deskUnit(20, 19, 14, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
         c.staircaseZ(16, 17, 0, 6, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(16, 17, 6, 12, 15, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(16, 17, 6, 12, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(16, 17, 12, 18, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.elevator(21, 16, 0, 6, 12, 18);
 
@@ -385,7 +387,7 @@ final class CivicBuildings {
 
         c.staircaseZ(-17, -16, 0, 6, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(16, 17, 0, 6, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
-        c.staircaseZ(-17, -16, 6, 12, 24, -1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
+        c.staircaseZ(-17, -16, 6, 12, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.DARK_OAK_PLANKS);
         c.staircaseZ(16, 17, 12, 17, 19, 1, Blocks.DARK_OAK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DARK_OAK_PLANKS);
 
         c.ceilingLights(-15, 15, 5, 6, 28, 7, 7, Blocks.SEA_LANTERN);
@@ -537,7 +539,7 @@ final class CivicBuildings {
 
         c.staircaseZ(-16, -15, 0, 6, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
         c.staircaseZ(15, 16, 0, 6, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
-        c.staircaseZ(-16, -15, 6, 12, 23, -1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
+        c.staircaseZ(-16, -15, 6, 12, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BLOCK);
         c.staircaseZ(15, 16, 12, 17, 18, 1, Blocks.QUARTZ_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.QUARTZ_BLOCK);
 
         c.ceilingLights(-13, 13, 5, 6, 26, 6, 6, Blocks.SEA_LANTERN);

@@ -13,8 +13,9 @@ import java.util.List;
 
 /**
  * 檔案: AiBallistics.java
- * 目的: AI 投擲物的彈道解算（伺服器端）。原生投擲物 PgThrowableEntity 生成時讀其初速、重力與引信，逐 tick 模擬反推出手角度。
- *   每 tick：先照速度移動，再把速度乘 0.99（空氣阻力），y 減重力。
+ * 目的: AI 投擲物的彈道解算（伺服器端）。投擲物生成時讀它自己的初速、重力與引信，逐 tick 模擬反推出手角度。
+ *   lrtactical ThrowableItemEntity 每 tick：先照速度移動，再把速度乘 0.99（空氣阻力），y 減重力。
+ *   只用反射與類別名稱，不 import 模組類別。
  */
 final class AiBallistics {
 
@@ -27,19 +28,26 @@ final class AiBallistics {
     private record Arc(double angle, int ticks) {}
 
     static boolean isThrowable(Entity e) {
-        return com.provinggrounds.item.PgThrowableEntity.isThrowingProjectile(e);
+        for (Class<?> k = e.getClass(); k != null; k = k.getSuperclass()) {
+            if (k.getName().equals("me.xjqsh.lrtactical.entity.ThrowableItemEntity")) return true;
+        }
+        return false;
     }
 
-    static double gravity(Entity e) {
-        return e instanceof com.provinggrounds.item.PgThrowableEntity p ? p.getGravityValue() : 0.07;
+    private static double number(Entity e, String method, double fallback) {
+        try {
+            return ((Number) e.getClass().getMethod(method).invoke(e)).doubleValue();
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return fallback;
+        }
     }
+
+    static double gravity(Entity e) { return number(e, "getGravity", 0.07); }
 
     /** 引信：實體存活 tick 上限。 */
     private static int life(Entity e) {
-        if (e instanceof com.provinggrounds.item.PgThrowableEntity p) {
-            return Math.max(1, p.getLife() - e.tickCount);
-        }
-        return MAX_TICKS;
+        int life = (int) number(e, "getLife", MAX_TICKS);
+        return life > 0 ? life - e.tickCount : MAX_TICKS;
     }
 
     /** 低拋：固定 n tick 落到 to 的初速。 */
@@ -61,6 +69,47 @@ final class AiBallistics {
         if (h < 0.3) return new Vec3(0, dy > 0 ? speed : -speed, 0);
         double ux = dx / h, uz = dz / h;
 
+        double[] nearest = new double[1];
+        List<Arc> arcs = arcs(h, dy, speed, g, high, nearest);
+        int fuse = life(e);
+        Arc pick = null;
+        for (Arc arc : arcs) {
+            if (!clear(level, e, from, to, velocity(arc.angle(), speed, ux, uz), g)) continue;
+            if (arc.ticks() <= fuse) {
+                pick = arc;
+                break;
+            }
+            if (pick == null) pick = arc;
+        }
+        if (pick == null && !arcs.isEmpty()) pick = arcs.get(0);
+        return velocity(pick != null ? pick.angle() : nearest[0], speed, ux, uz);
+    }
+
+    /** 從 from 丟到 to 實際會走的那條弧線要飛幾 tick（掐雷用，跟 solve 同一套挑法）；打不到或路上被擋住回傳 -1。 */
+    static int flightTicks(ServerLevel level, Entity thrower, Vec3 from, Vec3 to, double speed, double g, boolean high) {
+        double dx = to.x - from.x, dz = to.z - from.z, h = Math.sqrt(dx * dx + dz * dz);
+        if (h < 0.3) return -1;
+        for (Arc arc : arcs(h, to.y - from.y, speed, g, high, new double[1])) {
+            if (clear(level, thrower, from, to, velocity(arc.angle(), speed, dx / h, dz / h), g)) return arc.ticks();
+        }
+        return -1;
+    }
+
+    /** 不看障礙物的低平弧線仰角（弧度，往上為正）；打不到時回傳誤差最小的角度。 */
+    static double angle(double h, double dy, double speed, double g) {
+        double[] nearest = new double[1];
+        List<Arc> arcs = arcs(h, dy, speed, g, false, nearest);
+        return arcs.isEmpty() ? nearest[0] : arcs.get(0).angle();
+    }
+
+    /** 不看障礙物時最先會選的弧線飛幾 tick；打不到回傳 -1。 */
+    static int openFlightTicks(double h, double dy, double speed, double g, boolean high) {
+        List<Arc> arcs = arcs(h, dy, speed, g, high, new double[1]);
+        return arcs.isEmpty() ? -1 : arcs.get(0).ticks();
+    }
+
+    /** 打得到的弧線，依偏好排序（低平或高拋優先）；nearest[0] 放誤差最小的角度。 */
+    private static List<Arc> arcs(double h, double dy, double speed, double g, boolean high, double[] nearest) {
         List<Arc> arcs = new ArrayList<>();
         double bestAngle = Math.toRadians(40), bestError = Double.MAX_VALUE;
         double prevAngle = 0, prevError = Double.NaN;
@@ -92,52 +141,8 @@ final class AiBallistics {
         }
         arcs.sort(Comparator.comparingInt(Arc::ticks)); // 低平的先試
         if (high) java.util.Collections.reverse(arcs);
-
-        int fuse = life(e);
-        Arc pick = null;
-        for (Arc arc : arcs) {
-            if (!clear(level, e, from, to, velocity(arc.angle(), speed, ux, uz), g)) continue;
-            if (arc.ticks() <= fuse) {
-                pick = arc;
-                break;
-            }
-            if (pick == null) pick = arc;
-        }
-        if (pick == null && !arcs.isEmpty()) pick = arcs.get(0);
-        return velocity(pick != null ? pick.angle() : bestAngle, speed, ux, uz);
-    }
-
-    /**
-     * 估算沿拋物線飛到 to 要幾 tick（掐雷用，跟 {@link #solve} 同一套彈道）。
-     * 低平弧線飛行時間短、高拋弧線長；打不到回傳 -1。
-     */
-    static int flightTicks(Vec3 from, Vec3 to, double speed, double g, boolean high) {
-        double dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, h = Math.sqrt(dx * dx + dz * dz);
-        if (h < 0.3) return 0;
-        List<Integer> ticks = new ArrayList<>();
-        double prevAngle = 0, prevError = Double.NaN;
-        for (int deg = -85; deg <= 85; deg++) {
-            double a = Math.toRadians(deg);
-            double[] r = miss(a, speed, g, h, dy);
-            double error = r == null ? Double.NaN : r[0];
-            if (!Double.isNaN(error) && !Double.isNaN(prevError) && (prevError < 0) != (error < 0)) {
-                double lo = prevAngle, hi = a;
-                for (int i = 0; i < 30; i++) {
-                    double mid = (lo + hi) / 2;
-                    double[] m = miss(mid, speed, g, h, dy);
-                    if (m == null) break;
-                    if ((m[0] < 0) == (prevError < 0)) lo = mid;
-                    else hi = mid;
-                }
-                double[] m = miss((lo + hi) / 2, speed, g, h, dy);
-                if (m != null && Math.abs(m[0]) < 0.5) ticks.add((int) m[1]);
-            }
-            prevAngle = a;
-            prevError = error;
-        }
-        if (ticks.isEmpty()) return -1;
-        java.util.Collections.sort(ticks);
-        return high ? ticks.get(ticks.size() - 1) : ticks.get(0);
+        nearest[0] = bestAngle;
+        return arcs;
     }
 
     private static Vec3 velocity(double angle, double speed, double ux, double uz) {

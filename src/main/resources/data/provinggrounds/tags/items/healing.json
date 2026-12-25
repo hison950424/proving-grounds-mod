@@ -1,9 +1,8 @@
 {
   "replace": false,
   "values": [
-    { "id": "provinggrounds:ai2", "required": false },
-    { "id": "provinggrounds:carfak", "required": false },
-    { "id": "provinggrounds:surv12", "required": false },
-    { "id": "provinggrounds:armor_battery", "required": false }
+    { "id": "lrtactical:consumable", "required": false },
+    { "id": "provinggrounds:armor_battery", "required": false },
+    { "id": "provinggrounds:armor_battery_large", "required": false }
   ]
 }

@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 /**
  * 檔案: MapDeathMarkSyncPacket.java
- * 目的: 伺服器 → 客戶端（計畫書 V-06）。自己看得到的同隊隊友死亡位置（整份清單取代舊的）。
+ * 目的: 伺服器 → 客戶端。自己看得到的同隊隊友死亡位置（整份清單取代舊的）。
  *       只會送給陣亡者的同隊成員（含已陣亡觀戰中的隊友），敵隊收不到。
  */
 public record MapDeathMarkSyncPacket(List<Mark> marks) {

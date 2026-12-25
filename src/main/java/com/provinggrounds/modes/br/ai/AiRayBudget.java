@@ -3,7 +3,7 @@ package com.provinggrounds.modes.br.ai;
 /**
  * 檔案: AiRayBudget.java
  * 目的: 每位 AI 每 tick 的射線預算（[battle_royale.ai] cover_ray_budget_per_tick，預設 12 條）。
- *   掩體搜尋、倒地完整遮蔽尋點、打法高點掃描在花完之後把剩下的候選點順延到下一 tick。
+ *   掩體搜尋在花完之後把剩下的候選點順延到下一 tick。
  *   一個候選點一旦開始檢查就檢查完，所以最多只會超出最後那一點需要的幾條。
  */
 final class AiRayBudget {

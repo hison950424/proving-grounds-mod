@@ -57,6 +57,7 @@ public record AdminPanelPacket(
             : MapRenderJob.isRunning() ? "正在繪製大地圖俯視圖…"
             : MarkerScanJob.isRunning() ? "正在掃描轉換舊箱子標記…"
             : ArenaMapGenerator.isRunning() ? ArenaMapGenerator.statusText()
+            : com.provinggrounds.data.GlassServerJob.isRunning() ? com.provinggrounds.data.GlassServerJob.statusText()
             : "無背景作業（閒置）";
         var activeArena = areg.active(com.provinggrounds.config.PGConfig.SERVER.arena);
         String campInfo = buildCampSyncPayload(activeArena);
@@ -135,8 +136,23 @@ public record AdminPanelPacket(
         NetworkEvent.Context c = ctx.get();
         c.enqueueWork(() -> {
             if (c.getDirection().getReceptionSide().isClient()) {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                    com.provinggrounds.client.ClientPacketHandlers.handleAdminPanelClient(open, activeArenaId, action, arg, this));
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                    com.provinggrounds.client.ArenaCampPreview.applyServerSync(activeArenaId, arg);
+                    if (open) {
+                        com.provinggrounds.ui.AdminPanelScreen.open(this);
+                    } else if ("camp_sync".equals(action)) {
+                        com.provinggrounds.ui.AdminPanelScreen.onCampSynced(activeArenaId, arg);
+                    } else if ("camp_toggle".equals(action)) {
+                        boolean on = com.provinggrounds.client.ArenaCampPreview.togglePinnedInWorld();
+                        var mc = net.minecraft.client.Minecraft.getInstance();
+                        if (mc.player != null) {
+                            mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                on ? "[團隊場地] 已開啟重生點保護區世界 3D 預覽框（再輸入一次隱藏）"
+                                    : "[團隊場地] 已關閉重生點保護區世界預覽框")
+                                .withStyle(on ? net.minecraft.ChatFormatting.GREEN : net.minecraft.ChatFormatting.GRAY), false);
+                        }
+                    }
+                });
                 return;
             }
             ServerPlayer p = c.getSender();
@@ -393,7 +409,8 @@ public record AdminPanelPacket(
         int mask = BRMapGenerator.LAYER_ALL;
         if (parts.length > 1) {
             try {
-                mask = Integer.parseInt(parts[1].trim()) & BRMapGenerator.LAYER_ALL;
+                int asked = Integer.parseInt(parts[1].trim());
+                mask = asked == BRMapGenerator.LAYER_ALTAR ? asked : asked & BRMapGenerator.LAYER_ALL;
             } catch (NumberFormatException ignored) {}
         }
         if (mask == 0) {
@@ -444,6 +461,7 @@ public record AdminPanelPacket(
                 if (MapRenderJob.isRunning()) yield "pg map render cancel";
                 if (MarkerScanJob.isRunning()) yield "pg loot markers cancel";
                 if (ArenaMapGenerator.isRunning()) yield "pg arena map cancel";
+                if (com.provinggrounds.data.GlassServerJob.isRunning()) yield "pg migrate_glass cancel";
                 yield "pg map generate status";
             }
             case "arena_gen" -> "pg arena map generate";
@@ -452,6 +470,7 @@ public record AdminPanelPacket(
             case "arena_tp" -> cleanWord.isEmpty() ? "pg arena map tp" : "pg arena map tp " + cleanWord;
             case "arena_info" -> "pg arena info";
             case "glass_restore" -> "pg glass restore";
+            case "glass_migrate_all" -> "pg migrate_glass all confirm";
             case "reload" -> "pg reload";
             case "reset" -> "pg reset";
             case "status" -> "pg status";

@@ -72,6 +72,10 @@ final class DesertBuildings {
         // 南北同側二樓空橋 (z=15..19, x=-14..-12 & 12..14)
         c.box(-15, 6, 15, -12, 6, 19, Blocks.SMOOTH_SANDSTONE);
         c.box(12, 6, 15, 15, 6, 19, Blocks.SMOOTH_SANDSTONE);
+        for (int dz : new int[] { 15, 19 }) {
+            c.doorway(-14, 7, dz, 2);
+            c.doorway(13, 7, dz, 2);
+        }
 
         // 48 個物資箱點位 (每棟堡樓貼牆／掩體各 10 點 + 市集貼攤位與橋欄 8 點 = 48)
         for (int[] reg : new int[][] { { -14, 8 }, { -14, 25 }, { 14, 8 }, { 14, 25 } }) {
@@ -100,7 +104,7 @@ final class DesertBuildings {
         c.doorwaySide(streetX, 7, z0 + 9 - (rear ? 5 : 0), 2);
         c.doorway(midX - 1, 1, rear ? z1 : z0, 3);
         c.windowZ(streetX, 2, z0 + 2, z0 + 4, 3, Blocks.OAK_FENCE);
-        c.windowZ(streetX, 8, z0 + 2, z0 + 4, 3 + 6, Blocks.OAK_FENCE);
+        c.windowZ(streetX, 8, z0 + (rear ? 8 : 2), z0 + (rear ? 10 : 4), 3 + 6, Blocks.OAK_FENCE); // 避開通往木橋的門
         c.bunkerCoverL(midX, 1, midZ + 2, westSide ? -2 : 2, -2, Blocks.RED_SANDSTONE, Blocks.SANDSTONE_SLAB);
         c.counter(midX - 2, z0 + 3, midX + 2, z0 + 3, 7, Blocks.TERRACOTTA);
         c.tallCover(midX - 3, midZ, midX + 3, midZ, 13, Blocks.SANDSTONE, Blocks.SMOOTH_SANDSTONE_SLAB);
@@ -236,7 +240,9 @@ final class DesertBuildings {
         c.staircaseZ(-11, -10, 0, 6, 15, 1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
         c.staircaseZ(10, 11, 0, 6, 15, 1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
         c.staircaseZ(-6, -5, 6, 12, 22, -1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
-        c.staircaseZ(-1, 0, 12, 20, 19, 1, Blocks.SANDSTONE_STAIRS, Blocks.GOLD_BLOCK, Blocks.SANDSTONE);
+        // 塔頂越往上越窄，貼著中心轉角而上才不會穿出斜面
+        c.cornerStairs(-1, 1, 12, 20, 17, 1, 1, 5, 1, Blocks.SANDSTONE_STAIRS, Blocks.GOLD_BLOCK, Blocks.SANDSTONE);
+        c.stair(-1, 15, 15, Blocks.SANDSTONE_STAIRS, Direction.NORTH); // 補回起點上方被清掉的外側石階
 
         c.ceilingLights(-12, 12, 5, 9, 33, 6, 6, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(-8, 8, 11, 13, 29, 5, 5, Blocks.OCHRE_FROGLIGHT);
@@ -376,11 +382,11 @@ final class DesertBuildings {
         c.parapet(9, 18, 18, 17, 28, Blocks.STONE_BRICK_WALL, true);
         c.doorwaySide(9, 1, 22, 3);
 
-        c.staircaseZ(-15, -14, 0, 6, 20, 1, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE, Blocks.SANDSTONE);
+        c.staircaseZ(-11, -10, 0, 6, 21, 1, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE, Blocks.SANDSTONE);
         c.staircaseZ(4, 5, 6, 12, 25, -1, Blocks.SANDSTONE_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.SANDSTONE);
-        c.staircaseZ(11, 12, 0, 6, 20, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(14, 15, 6, 12, 26, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
-        c.staircaseZ(11, 12, 12, 17, 20, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(10, 11, 0, 6, 21, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(15, 16, 6, 12, 25, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
+        c.staircaseZ(10, 11, 12, 17, 21, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
 
         c.ceilingLights(-12, 4, 5, 20, 26, 6, 4, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(-12, 4, 11, 20, 26, 6, 4, Blocks.OCHRE_FROGLIGHT);
@@ -432,7 +438,7 @@ final class DesertBuildings {
             c.windowZ(innerX, 8, 10, 22, 9, Blocks.SANDSTONE_WALL);
             int stX = x0 < 0 ? x0 + 1 : x1 - 2;
             c.staircaseZ(stX, stX + 1, 0, 6, 14, 1, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE, Blocks.SANDSTONE);
-            c.staircaseZ(stX, stX + 1, 6, 12, 22, -1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
+            c.staircaseZ(stX, stX + 1, 6, 12, 14, 1, Blocks.SANDSTONE_STAIRS, Blocks.SMOOTH_SANDSTONE, Blocks.SANDSTONE);
             c.ceilingLights(x0 + 2, x1 - 2, 5, 8, 24, 3, 6, Blocks.OCHRE_FROGLIGHT);
             c.ceilingLights(x0 + 2, x1 - 2, 11, 8, 24, 3, 6, Blocks.OCHRE_FROGLIGHT);
         }

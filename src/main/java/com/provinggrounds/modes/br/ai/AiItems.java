@@ -2,7 +2,7 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunClass;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.modes.br.Backpack;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.entity.player.Inventory;
@@ -18,10 +18,10 @@ import java.util.Set;
  */
 final class AiItems {
 
-    static final Set<String> EXPLOSIVES = Set.of("provinggrounds:m67", "provinggrounds:rgn");
-    static final Set<String> FIRE = Set.of("provinggrounds:molotov");
-    static final Set<String> FLASH = Set.of("provinggrounds:flash_grenade");
-    static final Set<String> SMOKE = Set.of("provinggrounds:smoke_grenade");
+    static final Set<String> EXPLOSIVES = Set.of("lrtactical:m67", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
+    static final Set<String> FIRE = Set.of("lrtactical:molotov");
+    static final Set<String> FLASH = Set.of("lrtactical:flash_grenade");
+    static final Set<String> SMOKE = Set.of("lrtactical:smoke_grenade");
 
     private AiItems() {}
 
@@ -52,7 +52,7 @@ final class AiItems {
         };
     }
 
-    /** 槍上裝的是高倍鏡（原生槍械的 scope_ 系列；sight_ 是紅點之類）。 */
+    /** 槍上裝的是高倍鏡（TACZ 的 scope_ 系列；sight_ 是紅點之類）。 */
     static boolean scoped(ItemStack gun) {
         String id = GunCompat.installedAttachmentId(gun, "SCOPE");
         return id != null && id.contains("scope");
@@ -91,13 +91,13 @@ final class AiItems {
         int n = 0;
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
-            if (usable(p, i) && PgGunOps.isAmmoFor(gun, s)) n += s.getCount();
+            if (usable(p, i) && TaczBot.isAmmoFor(gun, s)) n += s.getCount();
         }
         return n;
     }
 
     static boolean hasAmmo(AiPlayer p, ItemStack gun) {
-        return isGun(gun) && (PgGunOps.loaded(gun) > 0 || reserve(p, gun) > 0);
+        return isGun(gun) && (TaczBot.loaded(gun) > 0 || reserve(p, gun) > 0);
     }
 
     static boolean isBattery(ItemStack s) {
@@ -117,13 +117,26 @@ final class AiItems {
 
     /** 醫療品回復量（AI-2／CAR／Surv12）。 */
     static float healAmount(ItemStack s) {
-        return com.provinggrounds.item.PgMedkitItem.healAmount(s);
+        String id = s.hasTag() ? s.getTag().getString("ConsumableId") : "";
+        return switch (id) {
+            case "lrtactical:ai2" -> 30;
+            case "lrtactical:carfak" -> 65;
+            case "lrtactical:surv12" -> 100;
+            default -> 0;
+        };
+    }
+
+    /** AI 會用的投擲物（不含戰術拋繩梯：AI 不會丟，所以不撿也不留）。 */
+    static boolean isThrowable(ItemStack s) {
+        return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && !isRopeLadder(s);
+    }
+
+    static boolean isRopeLadder(ItemStack s) {
+        return s.getItem() instanceof com.provinggrounds.item.RopeLadderItem;
     }
 
     static String throwableId(ItemStack s) {
-        if (s == null || s.isEmpty() || !s.is(HotbarRules.THROWABLE)) return "";
-        var key = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem());
-        return key == null ? "" : key.toString();
+        return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && s.hasTag() ? s.getTag().getString("ThrowableId") : "";
     }
 
     /** 找符合種類的投擲物所在格子；沒有回傳 -1。 */
@@ -145,7 +158,7 @@ final class AiItems {
     static int countThrowables(AiPlayer p) {
         Inventory inv = p.getInventory();
         int n = 0;
-        for (int i = 0; i < 36; i++) if (usable(p, i) && inv.getItem(i).is(HotbarRules.THROWABLE)) n += inv.getItem(i).getCount();
+        for (int i = 0; i < 36; i++) if (usable(p, i) && isThrowable(inv.getItem(i))) n += inv.getItem(i).getCount();
         return n;
     }
 

@@ -76,7 +76,6 @@ public abstract class ArenaMode {
         @Nullable public Vec3 deathPos;     // 死亡位置（重生倒數時在這裡旁觀）
         public int respawnAt = -1;          // 倒數結束的 tick；-1 = 沒在倒數
         public int protectUntil;            // 重生保護到哪個 tick
-        public boolean spawnShield;         // 計畫書 AP-08：團隊死鬥重生區單向無敵（踏出就沒了）
         public int campTicks;               // 在敵方重生區裡待了幾 tick
         public int offlineSince = -1;       // 掉線的 tick；-1 = 在線
         public int streak;                  // 連殺數
@@ -173,7 +172,6 @@ public abstract class ArenaMode {
         GameManager.get().startGame(kind());
         TeamManager.get().syncVanillaTeams(server, participants);
         com.provinggrounds.special.SpecialWorld.cleanup(server); // 上一場留下的特殊道具效果（地雷、煙霧、領域…）先清掉
-        com.provinggrounds.core.MatchStartCleanup.run(server); // 計畫書 AP-01：地板掉落物與殘留投射物
         beginBlockLedger();
         for (ServerPlayer p : participants) {
             ArenaPlayer ap = players.get(p.getUUID());
@@ -195,7 +193,6 @@ public abstract class ArenaMode {
             // 取消團隊模式套用大逃殺移動速度（跳躍規則仍於 BRMovement.onJump 保留）
             com.provinggrounds.modes.br.BRMovement.remove(p);
             teleport(p, spawnOf(ap));
-            grantSpawnShield(p, ap);
             giveStartSpecial(p);
         }
         syncHud(); // 立即同步一次，讓開局 10 秒選角介面馬上彈出
@@ -247,9 +244,7 @@ public abstract class ArenaMode {
         }
         ensureOne(p, cfg.ammoBox.get());
         if (giveGun) ensureOneBattery(p);
-        for (net.minecraft.world.entity.EquipmentSlot slot : com.provinggrounds.core.EvoShieldSystem.SLOTS) {
-            com.provinggrounds.core.EvoShieldSystem.initializeArmor(p.getItemBySlot(slot));
-        }
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 開局、重生、換職業：身上護甲的護盾補滿
         p.setHealth(p.getMaxHealth());
     }
 
@@ -338,6 +333,15 @@ public abstract class ArenaMode {
         if (vp == null || ap == null || sameSide(vp, ap)) return;
         recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
         ap.damage += Math.min(amount, victim.getHealth() + victim.getAbsorptionAmount());
+    }
+
+    /** 打在護盾上的傷害（EvoShieldSystem 呼叫）：登記助攻並全額計入傷害。 */
+    public void recordShieldDamage(ServerPlayer victim, ServerPlayer attacker, float amount) {
+        if (victim == attacker || endTicks >= 0) return;
+        ArenaPlayer vp = players.get(victim.getUUID()), ap = players.get(attacker.getUUID());
+        if (vp == null || ap == null || sameSide(vp, ap)) return;
+        recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
+        ap.damage += amount;
     }
 
     /** 結算助攻（所有團隊模式＋槍王之王）：15 秒內造成過傷害的非擊殺敵人獲得助攻音效、旗幟，並於團隊模式補滿 AI-2。 */
@@ -466,7 +470,6 @@ public abstract class ArenaMode {
                 else if (ticks % 10 == 0) p.displayClientMessage(Component.literal((ap.respawnAt - ticks + 19) / 20 + " 秒後重生").withStyle(ChatFormatting.GRAY), true);
                 continue;
             }
-            if (ap.spawnShield && (p.isSpectator() || !inSpawnZone(p, ap.team))) setSpawnShield(p, ap, false); // 計畫書 AP-08
             if (ap.respawnKitTicks > 0 && --ap.respawnKitTicks == 0) {
                 ap.respawnKitTicks = -1;
                 onRespawned(p, ap);
@@ -600,16 +603,11 @@ public abstract class ArenaMode {
     /** 在敵方任一個重生點的防蹲點範圍內（依場地設定為圓形或紅藍各自獨立四邊方形；高度差 16 格內以涵蓋二樓／高台）。 */
     public boolean inEnemySpawn(ServerPlayer p, ArenaPlayer ap) {
         if (ap.team != RED && ap.team != BLUE) return false;
-        return inSpawnZone(p, ap.team == RED ? BLUE : RED);
-    }
-
-    /** 在某一隊任一個重生點的重生區範圍內。 */
-    private boolean inSpawnZone(ServerPlayer p, int team) {
-        if (team != RED && team != BLUE) return false;
+        int enemy = ap.team == RED ? BLUE : RED;
         double r = activeArena.antiCampRadius();
         boolean square = activeArena.antiCampSquare();
-        ArenaMapRegistry.CampBounds bounds = team == RED ? activeArena.redCampBounds() : activeArena.blueCampBounds();
-        for (Vec3 s : teamSpawns(team)) {
+        ArenaMapRegistry.CampBounds bounds = enemy == RED ? activeArena.redCampBounds() : activeArena.blueCampBounds();
+        for (Vec3 s : teamSpawns(enemy)) {
             if (Math.abs(p.getY() - s.y) > 16) continue;
             double dx = p.getX() - s.x, dz = p.getZ() - s.z;
             if (square) {
@@ -628,33 +626,14 @@ public abstract class ArenaMode {
     /** 在敵方重生區、而且設定不能開槍。 */
     public boolean blocksFire(UUID id) {
         ArenaPlayer ap = players.get(id);
-        return ap != null && (ap.spawnShield || (cfg.antiCampNoFire.get() && ap.campTicks > 0));
+        return ap != null && cfg.antiCampNoFire.get() && ap.campTicks > 0;
     }
 
     // ── 重生保護（計畫書 5 的 H2）：無敵但不能攻擊，開槍或時間到結束 ──
 
     public boolean isProtected(UUID id) {
         ArenaPlayer ap = players.get(id);
-        return ap != null && (ap.protectUntil > ticks || ap.spawnShield);
-    }
-
-    public boolean hasSpawnShield(UUID id) {
-        ArenaPlayer ap = players.get(id);
-        return ap != null && ap.spawnShield;
-    }
-
-    /** 計畫書 AP-08：團隊死鬥出生在己方重生區內 → 無敵＋不能開火，直到第一次踏出重生區。 */
-    private void grantSpawnShield(ServerPlayer p, ArenaPlayer ap) {
-        setSpawnShield(p, ap, kind() == GameManager.GameMode.TDM && inSpawnZone(p, ap.team));
-    }
-
-    private void setSpawnShield(ServerPlayer p, ArenaPlayer ap, boolean on) {
-        boolean had = ap.spawnShield;
-        ap.spawnShield = on;
-        if (had == on) return;
-        PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnShieldPacket(on));
-        p.displayClientMessage(Component.literal(on ? "重生區保護中（無敵、不能開火），踏出重生區即失效" : "已離開重生區：保護失效")
-            .withStyle(on ? ChatFormatting.AQUA : ChatFormatting.GRAY), true);
+        return ap != null && ap.protectUntil > ticks;
     }
 
     public void endProtection(UUID id) {
@@ -694,7 +673,6 @@ public abstract class ArenaMode {
         ArenaPlayer ap = players.get(p.getUUID());
         if (ap == null) return;
         ap.offlineSince = ticks;
-        ap.spawnShield = false;
         // 計畫書 7 D：比賽中活著的人掉線 → 原地留分身（重生倒數中、旁觀中不留）
         if (endTicks < 0 && !p.isSpectator() && p.isAlive() && ap.respawnAt < 0 && (kind() != GameManager.GameMode.DOM || ap.alive)) {
             com.provinggrounds.core.DisconnectBodies.spawn(p, "arena", downedEnabled && downed.isDowned(p.getUUID()));
@@ -737,7 +715,7 @@ public abstract class ArenaMode {
         if (com.provinggrounds.special.SpecialConfig.enabledSafe()) {
             if (kind() == GameManager.GameMode.TDM) addTdmSpecialCharge(killer, k, 2);
             else if (kind() == GameManager.GameMode.GK) {
-                ItemStack sp = com.provinggrounds.special.DomGear.randomArena(level); // 計畫書 AP-06
+                ItemStack sp = com.provinggrounds.special.SpecialLoot.roll(level);
                 if (!sp.isEmpty()) level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, s.pos.x, s.pos.y + 0.5, s.pos.z, sp));
             }
         }
@@ -781,7 +759,6 @@ public abstract class ArenaMode {
         ArenaPlayer v = players.get(victim.getUUID());
         if (v == null || endTicks >= 0) return;
         v.deaths++;
-        setSpawnShield(victim, v, false);
         v.deathPos = victim.position();
         v.campTicks = 0;
         int lostStreak = v.streak;
@@ -805,7 +782,7 @@ public abstract class ArenaMode {
             // 團隊死鬥：擊殺充能 1 格（+2 半格）、助攻充能 0.5 格（+1 半格），滿 2 格給予 1 個並歸零；重生亦給予 1 個並歸零
             if (kind() == GameManager.GameMode.TDM) addTdmSpecialCharge(killer, k, 2);
             else if (kind() == GameManager.GameMode.GK) {
-                ItemStack sp = com.provinggrounds.special.DomGear.randomArena(level); // 計畫書 AP-06
+                ItemStack sp = com.provinggrounds.special.SpecialLoot.roll(level);
                 if (!sp.isEmpty()) victim.spawnAtLocation(sp);
             }
         }
@@ -886,19 +863,14 @@ public abstract class ArenaMode {
         p.setGameMode(GameType.ADVENTURE);
         teleport(p, spawnOf(ap));
         prepare(p, ap, false);
-        ap.spawnShield = false;
-        PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnShieldPacket(false)); // 新身體：先清掉再重新給
-        grantSpawnShield(p, ap);
         ap.respawnKitTicks = 10;
-        // 團隊死鬥：死亡後重生固定給予 1 個特殊道具（上一個沒用掉的銷毀換新），給予後充能一律從 0 開始計算
+        // 團隊死鬥：死亡後重生固定給予 1 個特殊道具，給予後充能一律從 0 開始計算
         if (kind() == GameManager.GameMode.TDM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
             ap.tdmSpecialHalfCharges = 0;
-            com.provinggrounds.special.SpecialSlot.clear(p);
             com.provinggrounds.special.DomGear.giveRandom(p, "死亡重生補給");
         }
         int protect = cfg.spawnProtect.get();
-        // 團隊死鬥改用重生區單向無敵（AP-08），不再疊計時保護（否則踏出重生區後還會無敵幾秒）
-        ap.protectUntil = protect > 0 && kind() != GameManager.GameMode.TDM ? ticks + protect * 20 : 0;
+        if (protect > 0) ap.protectUntil = ticks + protect * 20;
     }
 
     protected int respawnDelaySeconds() { return cfg.respawnDelay.get(); }
@@ -910,8 +882,6 @@ public abstract class ArenaMode {
         if (ap == null) { if (body != null) com.provinggrounds.core.DisconnectBodies.remove(server, p.getUUID()); return; }
         ap.offlineSince = -1;
         ap.respawnAt = -1;
-        ap.spawnShield = false;
-        PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnShieldPacket(false));
         GameManager.get().addPlayer(p);
         TeamManager.get().syncVanillaTeams(server, online());
         if (body != null && "arena".equals(body.mode) && !body.dead) {
@@ -1172,12 +1142,8 @@ public abstract class ArenaMode {
         endTicks = cfg.endSeconds.get() * 20;
         GameManager.get().endGame();
         broadcastTitle(headline, Component.literal(scoreSummary()).withStyle(ChatFormatting.WHITE), 100);
-        // Phase 4 [P4-03] 結算音效（上限 0.65、Pitch 0.88，立刻切斷殘留連殺與警報音）
-        float setVol = kind() == GameManager.GameMode.GK ? 0.65f : 0.50f;
-        for (ServerPlayer op : online()) {
-            PGNetwork.sendTo(op, new com.provinggrounds.network.TacticalAudioPacket(
-                com.provinggrounds.network.TacticalAudioPacket.KIND_SETTLEMENT, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, setVol));
-        }
+        // 團隊死鬥、佔點的獲勝音效音量 50%（計畫書 6 A3）
+        playAll(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, kind() == GameManager.GameMode.GK ? 1f : 0.5f, 1f);
         server.getPlayerList().broadcastSystemMessage(Component.literal("[PG] ").withStyle(ChatFormatting.GOLD)
             .append(headline.copy()).append(Component.literal("　" + scoreSummary()).withStyle(ChatFormatting.GRAY)), false);
         // 擊殺榜前三
@@ -1199,8 +1165,6 @@ public abstract class ArenaMode {
         }
         com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         for (ServerPlayer p : online()) {
-            ArenaPlayer shielded = players.get(p.getUUID());
-            if (shielded != null) setSpawnShield(p, shielded, false);
             p.setInvulnerable(true);
             p.setGameMode(GameType.ADVENTURE);
             p.setCamera(p);
@@ -1270,7 +1234,6 @@ public abstract class ArenaMode {
         p.setGameMode(GameType.ADVENTURE);
         p.setCamera(p);
         PGNetwork.sendTo(p, ArenaStatePacket.NONE);
-        PGNetwork.sendTo(p, new com.provinggrounds.network.SpawnShieldPacket(false));
         List<com.provinggrounds.venue.Venue> venues = com.provinggrounds.venue.VenueManager.venues();
         com.provinggrounds.venue.Venue lobby = venues.stream().filter(v -> v.has("clear_all")).findFirst().orElse(venues.isEmpty() ? null : venues.get(0));
         if (lobby != null) com.provinggrounds.venue.VenueManager.enter(p, lobby, false);
@@ -1385,7 +1348,7 @@ public abstract class ArenaMode {
     /** 物品相同、而且 template 的 NBT 都在裡面（數量不算）。 */
     protected static boolean matches(ItemStack stack, ItemStack template) {
         if (stack.isEmpty() || !stack.is(template.getItem())) return false;
-        return com.provinggrounds.data.helper.PgItemDataHelper.matchesTemplate(template, stack);
+        return template.getTag() == null || NbtUtils.compareNbt(template.getTag(), stack.getTag(), true);
     }
 
     protected static int count(ServerPlayer p, ItemStack template) {

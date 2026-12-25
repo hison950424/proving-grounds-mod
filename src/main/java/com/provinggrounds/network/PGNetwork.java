@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "51"; // 51 = v0.47.0 Stage 3 Reload/ADS/Attach packets
+    private static final String VERSION = "0.44.0-m10"; // 0.44.0-m10 = AI 強度分級（大廳狀態）、0.44.0-m9 = 進化護甲護盾同步、0.44.0-m8 = 特殊道具第四批（外觀旗標、視角互換）、0.44.0-m7 = 特殊道具第三批（無人機遙控、鎖頭目標）、0.44.0-m6 = 特殊道具第二批（火牆、螢幕震盪、絆線）、0.44.0-m5 = 特殊道具按 Q 拿起、右鍵施放、0.44.0-m4 = 特殊道具第一批（體型同步、區域外觀）、0.44.0-m3 = 重生點保護預覽同步、戰術拋繩梯、0.44.0-m2 = 大地圖隊友死亡標記、0.44.0-m1 = 新版身法（飛撲、窺探、空中變向、樓梯步）、 自 0.44.0 起連線版本標籤改用版本號字串；0.44.0 = AI 戰鬥重構、44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -113,12 +113,6 @@ public final class PGNetwork {
             Plan9SyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 計畫書 9 特殊道具狀態同步
         CHANNEL.registerMessage(id++, IceSkateCrashPacket.class, IceSkateCrashPacket::encode, IceSkateCrashPacket::decode,
             IceSkateCrashPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 計畫書 10：溜冰鞋撞牆速度傷害
-        CHANNEL.registerMessage(id++, SizeSyncPacket.class, SizeSyncPacket::encode, SizeSyncPacket::decode,
-            SizeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 巨大化／縮小化的體型同步
-        CHANNEL.registerMessage(id++, PlayerFlagsPacket.class, PlayerFlagsPacket::encode, PlayerFlagsPacket::decode,
-            PlayerFlagsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 計畫書 G：外觀旗標（大頭等）
-        CHANNEL.registerMessage(id++, DroneInputPacket.class, DroneInputPacket::encode, DroneInputPacket::decode,
-            DroneInputPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 無人機遙控輸入
         CHANNEL.registerMessage(id++, BuildingPacket.class, BuildingPacket::encode, BuildingPacket::decode,
             BuildingPacket::handle, Optional.empty()); // 管理員大逃殺建築生成工具（雙向：開選單／選定建築／復原）
         CHANNEL.registerMessage(id++, ServerStatsRequestPacket.class, ServerStatsRequestPacket::encode, ServerStatsRequestPacket::decode,
@@ -149,42 +143,22 @@ public final class PGNetwork {
             SpectateInvPacket::handle, Optional.empty()); // 觀戰查看附身目標背包（雙向：請求／內容）
         CHANNEL.registerMessage(id++, AiDebugPacket.class, AiDebugPacket::encode, AiDebugPacket::decode,
             AiDebugPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 管理員 AI 行為監控
-        CHANNEL.registerMessage(id++, ReviveProgressPacket.class, ReviveProgressPacket::encode, ReviveProgressPacket::decode,
-            ReviveProgressPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 非大逃殺模式的扶起讀條（計畫書 V-04）
-        CHANNEL.registerMessage(id++, MapDeathMarkSyncPacket.class, MapDeathMarkSyncPacket::encode, MapDeathMarkSyncPacket::decode,
-            MapDeathMarkSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 同隊隊友死亡位置（計畫書 V-06）
-        CHANNEL.registerMessage(id++, SyncPossessedTargetPacket.class, SyncPossessedTargetPacket::encode, SyncPossessedTargetPacket::decode,
-            SyncPossessedTargetPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 附身目標的唯讀快照（計畫書 Y-01，單點定向）
-        CHANNEL.registerMessage(id++, PossessMenuPacket.class, PossessMenuPacket::encode, PossessMenuPacket::decode,
-            PossessMenuPacket::handle, Optional.empty()); // 跑酷塔隊友觀戰選單（計畫書 Y-03，雙向）
         CHANNEL.registerMessage(id++, DiveStatePacket.class, DiveStatePacket::encode, DiveStatePacket::decode,
-            DiveStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 空中趴下移動規則（計畫書 AM）
-        CHANNEL.registerMessage(id++, SpawnShieldPacket.class, SpawnShieldPacket::encode, SpawnShieldPacket::decode,
-            SpawnShieldPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 團隊死鬥重生區保護（計畫書 AP-08）
+            DiveStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 戰術飛撲鎖定狀態
         CHANNEL.registerMessage(id++, AirStrafeSyncPacket.class, AirStrafeSyncPacket::encode, AirStrafeSyncPacket::decode,
-            AirStrafeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // Phase 1 空中旋轉跳／stepHeight 雙端同步
-        CHANNEL.registerMessage(id++, ArmorShieldSyncPacket.class, ArmorShieldSyncPacket::encode, ArmorShieldSyncPacket::decode,
-            ArmorShieldSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 2 四部位進化護甲與碎甲遮罩同步
+            AirStrafeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 空中變向輸入
         CHANNEL.registerMessage(id++, TacticalStepPacket.class, TacticalStepPacket::encode, TacticalStepPacket::decode,
-            TacticalStepPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 3 三段式空間腳步與落地音效同步
-        CHANNEL.registerMessage(id++, TacticalAudioPacket.class, TacticalAudioPacket::encode, TacticalAudioPacket::decode,
-            TacticalAudioPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase 4 [P4-03] 升階／縮圈警報／結算音效統一控制
-        CHANNEL.registerMessage(id++, PendingWheelSwitchSyncPacket.class, PendingWheelSwitchSyncPacket::encode, PendingWheelSwitchSyncPacket::decode,
-            PendingWheelSwitchSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // Phase C [AU-02..04] 輪盤延遲切換佇列同步
-        CHANNEL.registerMessage(id++, S2CGunDefinitionsSyncPacket.class, S2CGunDefinitionsSyncPacket::encode, S2CGunDefinitionsSyncPacket::decode,
-            S2CGunDefinitionsSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // v0.47.0 Stage 1 JSON 武器／配件定義雙端同步
-        CHANNEL.registerMessage(id++, C2SFireWeaponPacket.class, C2SFireWeaponPacket::encode, C2SFireWeaponPacket::decode,
-            C2SFireWeaponPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 2 開火請求與伺服器校驗
-        CHANNEL.registerMessage(id++, C2SCycleFireModePacket.class, C2SCycleFireModePacket::encode, C2SCycleFireModePacket::decode,
-            C2SCycleFireModePacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 2 切換射擊模式
-        CHANNEL.registerMessage(id++, S2CHitMarkerPacket.class, S2CHitMarkerPacket::encode, S2CHitMarkerPacket::decode,
-            S2CHitMarkerPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // v0.47.0 Stage 2 準心命中回饋封包
-        CHANNEL.registerMessage(id++, C2SStartReloadPacket.class, C2SStartReloadPacket::encode, C2SStartReloadPacket::decode,
-            C2SStartReloadPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 3 雙軌換彈請求
-        CHANNEL.registerMessage(id++, C2SSetAdsPacket.class, C2SSetAdsPacket::encode, C2SSetAdsPacket::decode,
-            C2SSetAdsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 3 開鏡狀態與移速同步
-        CHANNEL.registerMessage(id++, C2SAttachActionPacket.class, C2SAttachActionPacket::encode, C2SAttachActionPacket::decode,
-            C2SAttachActionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // v0.47.0 Stage 3 Z鍵五大配件裝卸請求
+            TacticalStepPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 腳步聲空間定位
+        CHANNEL.registerMessage(id++, MapDeathMarkSyncPacket.class, MapDeathMarkSyncPacket::encode, MapDeathMarkSyncPacket::decode,
+            MapDeathMarkSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 同隊隊友死亡位置
+        CHANNEL.registerMessage(id++, SizeSyncPacket.class, SizeSyncPacket::encode, SizeSyncPacket::decode,
+            SizeSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 巨大化／縮小化的體型倍率
+        CHANNEL.registerMessage(id++, DroneInputPacket.class, DroneInputPacket::encode, DroneInputPacket::decode,
+            DroneInputPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 遙控無人機
+        CHANNEL.registerMessage(id++, PlayerFlagsPacket.class, PlayerFlagsPacket::encode, PlayerFlagsPacket::decode,
+            PlayerFlagsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 外觀旗標（大頭）
+        CHANNEL.registerMessage(id++, ArmorShieldSyncPacket.class, ArmorShieldSyncPacket::encode, ArmorShieldSyncPacket::decode,
+            ArmorShieldSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 四部位進化護甲：護盾值、碎甲遮罩、電池充能
 
     }
 

@@ -4,8 +4,6 @@ import com.provinggrounds.core.Hitbox;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.GlowManager;
 import com.provinggrounds.special.ScannerManager;
-import com.provinggrounds.special.SpecialRegistry;
-import com.provinggrounds.special.entity.DecoyEntity;
 import com.provinggrounds.special.SpecialWorld;
 import com.provinggrounds.core.TeamManager;
 import net.minecraft.server.level.ServerLevel;
@@ -55,8 +53,6 @@ final class AiSenses {
         boolean facingAway;
         /** 這次發現後多少 tick 才能開火（舉槍反應）。 */
         int react = AiTuning.REACTION_TICKS;
-        /** 瞄準點是頭部中心（AB-02：只有頭才依強度抽頭／軀幹／腳；露出別的部位就直接打那個部位）。 */
-        boolean aimHead = true;
 
         Contact(UUID id) { this.id = id; }
 
@@ -104,11 +100,9 @@ final class AiSenses {
 
     private final Map<UUID, Meter> meters = new HashMap<>();
     private boolean alerted;
-    /** 這次掃描裡目標在餘光區、遮住一半。 */
+    /** 這次掃描裡目標在餘光區。 */
     private boolean lastPeripheral;
-    /** 最近一次 visibleAim 回傳的瞄準點是不是頭部中心。 */
-    private boolean lastAimHead = true;
-    final AiVisibilityHelper vis;
+    private final AiVisibilityHelper vis;
 
     void setAlerted(boolean value) { alerted = value; }
 
@@ -199,8 +193,8 @@ final class AiSenses {
     private int reaction(UUID id, double dist) {
         Meter m = meters.get(id);
         int react = dist <= 8 || (m != null && m.memory) ? 2 : alerted ? 2 + self.getRandom().nextInt(2) : 5 + self.getRandom().nextInt(4);
-        if (self.confusedSides()) react += 8; // 敵我不分：先猶豫是誰
         if (m != null && m.peripheral && dist > 8) react += 3; // 餘光發現要先轉頭對準
+        if (self.pranks.confusedSides()) react += 8; // 敵我不分：先猶豫是誰
         return react;
     }
 
@@ -212,18 +206,20 @@ final class AiSenses {
         vis.clear();
     }
 
+    /** 這個人其實是隊友（敵我不分時才會出現在 contacts）：不可以寫進小隊情報。 */
+    boolean mate(UUID id) { return TeamManager.get().isSameTeam(id, self.getUUID()); }
+
     void update(long now) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id)
-            || (TeamManager.get().isSameTeam(c.id, self.getUUID()) && !self.confusedSides())); // 效果結束：忘掉認錯的隊友
+            || (mate(c.id) && !self.pranks.confusedSides())); // 效果結束：忘掉認錯的隊友
         if (alert != null && now - alert.tick() > 100) alert = null;
         hits.removeIf(h -> now - h.tick() > 60);
         // 每 3 tick 全面掃描；已經看著的敵人每 tick 追蹤（瞄準才跟得上）
         boolean full = (now + self.getId()) % SCAN_EVERY == 0;
-        if (full && !self.hudJammed()) readScanners(br, now);
+        if (full && !self.pranks.jammed()) readScanners(br, now); // 顯示干擾：看不到偵測器與地圖
         for (ServerPlayer t : self.serverLevel().players()) {
-            if (t == self || !br.isAliveParticipant(t.getUUID())
-                || (TeamManager.get().isSameTeam(t.getUUID(), self.getUUID()) && !self.mistakes(t))) continue;
+            if (t == self || !br.isAliveParticipant(t.getUUID()) || (mate(t.getUUID()) && !self.pranks.mistakes(t))) continue;
             Contact c = contacts.get(t.getUUID());
             Meter pending = meters.get(t.getUUID());
             boolean building = pending != null && pending.value > 0 && pending.value < 1;
@@ -255,7 +251,6 @@ final class AiSenses {
             }
             c.pos = p;
             c.aim = aim;
-            c.aimHead = lastAimHead;
             Vec3 look = Vec3.directionFromRotation(0, t.getYHeadRot());
             Vec3 toMe = new Vec3(self.getX() - p.x, 0, self.getZ() - p.z).normalize();
             c.facingAway = look.dot(toMe) < -0.2;
@@ -264,14 +259,10 @@ final class AiSenses {
             c.shared = false;
             c.rough = false;
         }
-        seeDecoys(br, now);
     }
 
     /** 偵測器（自己用的，或全場可見的爆破系列）與發光地圖紅點：跟玩家 HUD 拿到的資訊一樣多。 */
     private void readScanners(BattleRoyaleMode br, long now) {
-        // 「你的褲子脫線鉤到我的鞋子了」：15 秒內知道被鉤住的敵人在哪（道具允許的穿牆情報）
-        var hooked = com.provinggrounds.special.Plan15Specials.traced(self);
-        if (hooked != null && br.isAliveParticipant(hooked.getUUID())) clue(hooked.getUUID(), hooked.position(), false, now);
         for (ScannerManager.Reading r : ScannerManager.readings(self)) {
             if (!br.isAliveParticipant(r.target()) || TeamManager.get().isSameTeam(r.target(), self.getUUID())) continue;
             double dist = Double.isNaN(r.horizontal()) ? 24 : r.horizontal();
@@ -282,6 +273,8 @@ final class AiSenses {
             if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             if (GlowManager.glowFor(self, t) == 2) clue(t.getUUID(), new Vec3(t.getX(), self.getY(), t.getZ()), false, now); // 地圖只有平面位置
         }
+        // 褲子脫線：沿著毛線就找得到人
+        if (com.provinggrounds.special.PrankSpecials.traced(self) instanceof ServerPlayer t && br.isAliveParticipant(t.getUUID())) clue(t.getUUID(), t.position(), false, now);
     }
 
     /** 隊友倒地報點給的兇手位置。 */
@@ -295,7 +288,6 @@ final class AiSenses {
         c.pos = estimate;
         c.vel = Vec3.ZERO;
         c.aim = new Vec3(0, 1.6, 0);
-        c.aimHead = true;
         c.seenTick = now;
         c.since = now;
         c.visible = false;
@@ -317,43 +309,6 @@ final class AiSenses {
     }
 
     private static final double CLOSE_AWARE = 8;
-    /** 中毒氣時最遠看得清楚幾格。 */
-    private static final double GAS_VIEW = 12;
-    /** 暴雪中最遠看得清楚幾格（跟玩家的白霧一樣）。 */
-    private static final double SNOW_VIEW = 24;
-
-    /** 殘影分身：本人沒被看到時，把看得到的敵方分身當成他本人（會朝分身開火）。 */
-    private void seeDecoys(BattleRoyaleMode br, long now) {
-        if (self.blinded() || self.lookingUp()) return;
-        double range = self.hasEffect(SpecialRegistry.GASSED.get()) ? GAS_VIEW : AiTuning.VIEW_RANGE;
-        if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW);
-        for (DecoyEntity decoy : AiFrameCache.decoys(self.serverLevel())) {
-            UUID owner = decoy.owner();
-            if (decoy.isRemoved() || owner == null || !br.isAliveParticipant(owner)
-                || TeamManager.get().isSameTeam(owner, self.getUUID())) continue;
-            Contact c = contacts.get(owner);
-            if (c != null && c.visible && !c.shared) continue; // 本人（或另一個分身）正看著
-            Vec3 at = decoy.position();
-            if (self.distanceTo(decoy) > range || (self.distanceTo(decoy) > CLOSE_AWARE && offAngle(at) > AiConfig.viewTotal() / 2)
-                || !canSee(self.getEyePosition(), at.add(0, 1.6, 0))) continue;
-            if (c == null) {
-                c = new Contact(owner);
-                contacts.put(owner, c);
-            }
-            if (now - c.seenTick > 3) {
-                c.since = now;
-                c.react = reaction(owner, self.distanceTo(decoy));
-            }
-            c.pos = at;
-            c.vel = decoy.getDeltaMovement().multiply(1, 0, 1);
-            c.aim = new Vec3(0, 1.6, 0);
-            c.seenTick = now;
-            c.visible = true;
-            c.shared = false;
-            c.rough = false;
-            c.facingAway = false;
-        }
-    }
 
     /** 目標偏離頭部朝向幾度（水平）。 */
     private double offAngle(Vec3 point) {
@@ -366,16 +321,13 @@ final class AiSenses {
     /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
-        if (self.blinded() || self.lookingUp() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())
-            || t.hasEffect(SpecialRegistry.MIMIC.get())) return null; // 擬態：看起來就是一個箱子
+        if (self.blinded() || self.pranks.lookingUp() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
         double range = AiTuning.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;
         if (self.hasEffect(MobEffects.BLINDNESS)) range = 4;
-        if (com.provinggrounds.modes.br.MatchTime.night()) range *= 0.75; // 晚上：看不遠
-        if (self.hasEffect(SpecialRegistry.GASSED.get())) range = Math.min(range, GAS_VIEW); // 毒氣：視野模糊
-        if (self.hasEffect(SpecialRegistry.BLIZZARD.get())) range = Math.min(range, SNOW_VIEW); // 暴雪：跟玩家一樣看不遠
-        if (self.hasEffect(SpecialRegistry.SLEEPY.get())) range *= 0.4; // GO TO SLEEP：視距大幅衰減
+        if (self.hasEffect(com.provinggrounds.special.SpecialRegistry.BLIZZARD.get())) range = Math.min(range, 24); // 暴雪裡看不遠
+        range = self.pranks.viewRange(range);
         double dist = self.distanceTo(t);
         boolean glowing = GlowManager.glowFor(self, t) > 0; // 發光外框可以穿牆看到
         if (glowing) range = Math.max(range, AiTuning.VIEW_RANGE);
@@ -385,10 +337,9 @@ final class AiSenses {
         double total = AiConfig.viewTotal() / 2, core = (alerted ? AiConfig.viewAlertCore() : AiConfig.viewCore()) / 2;
         if (dist > CLOSE_AWARE && !glowing && off > total) return null;
         lastPeripheral = off > core;
-        // AB-02：9 點 Hitbox 採樣，任何部位露出就鎖定那個部位（頭優先；不必等頭露出）
+        // 依強度偏好頭或胸口；偏好部位被擋住時打任何露出來的部位
         AiVisibilityHelper.Spot spot = vis.findFirstVisibleHitboxPoint(t);
         if (spot != null) {
-            lastAimHead = spot.head();
             return spot.offset();
         }
         if (glowing) { // 隔著牆看到外框：知道位置，但標記為看不到身體部位（不開槍）
@@ -408,62 +359,62 @@ final class AiSenses {
     /** 兩點之間有沒有視線（玻璃看得穿；煙幕看不穿）。 */
     boolean canSee(Vec3 from, Vec3 to) {
         ServerLevel level = self.serverLevel();
-        Vec3 start = from;
-        Vec3 step = to.subtract(from);
-        step = step.lengthSqr() < 1.0e-6 ? Vec3.ZERO : step.normalize().scale(0.05);
-        boolean clear = false;
-        for (int i = 0; i < 6; i++) { // AB-02：可打破的玻璃（BlockLedger.isMeleeBreakable）看得穿，實心方塊擋住
-            HitResult hit = level.clip(new ClipContext(start, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
-            if (hit.getType() == HitResult.Type.MISS) {
-                clear = true;
-                break;
-            }
-            if (!(hit instanceof net.minecraft.world.phys.BlockHitResult bhr)) return false;
-            net.minecraft.world.level.block.state.BlockState bs = level.getBlockState(bhr.getBlockPos());
-            if (!com.provinggrounds.data.BlockLedger.isMeleeBreakable(bs) && !com.provinggrounds.data.BlockLedger.isBulletPassable(bs)) return false;
-            start = hit.getLocation().add(step);
-        }
-        if (!clear) return false;
+        HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
+        if (hit.getType() != HitResult.Type.MISS) return false;
         if (SpecialWorld.smokeBlocks(level, from, to)) return false;
+        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);
+        for (Entity smoke : level.getEntities(self, box, x -> x.tickCount >= com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK && com.provinggrounds.compat.SmokeTweaks.isSmoke(x))) {
+            double radius = com.provinggrounds.compat.SmokeTweaks.radius();
+            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return false;
+        }
         return true;
     }
 
+    // ── 救援用的嚴格視線判定 ─────────────────────────────────────────────────
 
-    /**
-     * 救援用：from 到 to 的視線是否「安全地」斷掉——被方塊擋住，或穿過已完全展開且剩餘時間足夠的煙。
-     * 剛丟出、還在飛、快散掉的煙都不算。
-     */
-    /** 同上，但煙只要還能維持 minRemaining tick 就算（讀條中監看用）。 */
-    boolean stillBlocked(Vec3 from, Vec3 to, int minRemaining) {
-        if (self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
-            .getType() != HitResult.Type.MISS) return true;
-        return smokeScreens(from, to, minRemaining);
+    /** from 到 to 的視線是否「安全地」斷掉：被方塊擋住，或穿過已展開、剩餘時間足夠的煙。剛丟出、快散掉的煙不算。 */
+    boolean safelyBlocked(Vec3 from, Vec3 to) { return stillBlocked(from, to, AiConfig.reviveSmokeMinTicks()); }
+
+    /** 同上，但煙只要還能維持 left tick 就算（讀條中監看用）。 */
+    boolean stillBlocked(Vec3 from, Vec3 to, int left) {
+        return self.serverLevel().clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self))
+            .getType() != HitResult.Type.MISS || smokeScreens(from, to, left);
     }
 
-    boolean safelyBlocked(Vec3 from, Vec3 to) {
-        ServerLevel level = self.serverLevel();
-        if (level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self)).getType() != HitResult.Type.MISS) {
-            return true;
-        }
-        return smokeScreens(from, to);
-    }
-
-    /** from 到 to 的視線穿過可靠的煙（已展開、剩餘時間足夠）。跟有沒有方塊無關。 */
+    /** from 到 to 的視線穿過可靠的煙，跟有沒有方塊無關。 */
     boolean smokeScreens(Vec3 from, Vec3 to) { return smokeScreens(from, to, AiConfig.reviveSmokeMinTicks()); }
 
     private boolean smokeScreens(Vec3 from, Vec3 to, int left) {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeRadiusRatio();
-        int expand = AiConfig.reviveSmokeExpandTicks();
-        return SpecialWorld.smokeOccludes(level, from, to, ratio, expand, left);
+        if (SpecialWorld.smokeOccludes(level, from, to, ratio, AiConfig.reviveSmokeExpandTicks(), left)) return true;
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
+        for (Entity smoke : reliableSmokes(new AABB(from, to), left)) {
+            if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return true;
+        }
+        return false;
     }
 
     /** 這個點是不是真的被可靠的煙罩住（水平距離在煙半徑的一定比例內），不是只擦到邊緣。 */
     boolean smokeCovers(Vec3 pos) {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeCenterRatio();
-        int expand = AiConfig.reviveSmokeExpandTicks(), left = AiConfig.reviveSmokeMinTicks();
-        return SpecialWorld.smokeCovers(level, pos, ratio, expand, left);
+        int left = AiConfig.reviveSmokeMinTicks();
+        if (SpecialWorld.smokeCovers(level, pos, ratio, AiConfig.reviveSmokeExpandTicks(), left)) return true;
+        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
+        for (Entity smoke : reliableSmokes(new AABB(pos, pos), left)) {
+            double dx = smoke.getX() - pos.x, dz = smoke.getZ() - pos.z;
+            if (Math.abs(smoke.getY() - pos.y) <= 4 && dx * dx + dz * dz <= radius * radius) return true;
+        }
+        return false;
+    }
+
+    /** 附近已經展開、還能維持 left tick 以上的煙幕彈。 */
+    private java.util.List<Entity> reliableSmokes(AABB box, int left) {
+        int open = com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + AiConfig.reviveSmokeExpandTicks();
+        return self.serverLevel().getEntities(self, box.inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1),
+            x -> x.tickCount >= open && com.provinggrounds.compat.SmokeTweaks.isSmoke(x)
+                && com.provinggrounds.compat.SmokeTweaks.remainingTicks(x) >= left);
     }
 
     private static double segmentDistanceSqr(Vec3 a, Vec3 b, Vec3 p) {

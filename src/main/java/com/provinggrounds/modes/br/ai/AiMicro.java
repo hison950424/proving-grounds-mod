@@ -1,7 +1,7 @@
 package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -36,12 +36,6 @@ final class AiMicro {
         this.self = brain.self;
     }
 
-    /** 換戰鬥模組：丟掉進行中的閃身與瞬蹲。 */
-    void abort() {
-        jiggleUntil = 0;
-        crouchUntil = 0;
-    }
-
     void note(String text) {
         note = text;
         noteTick = brain.now;
@@ -55,7 +49,7 @@ final class AiMicro {
         long now = brain.now;
         double min = AiConfig.spacingDistance();
         if (min <= 0 || brain.arbitrator.actedAt != now || brain.combat.throwing() || self.isUsingItem() || brain.nav.stairFooting()
-            || (brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding())
+            || brain.nav.forceYaw != null || (brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding())
             || brain.arbitrator.retreating() // 撤退中不推，免得被擠離路線
             || com.provinggrounds.modes.BattleRoyaleMode.get().reviveTargetOf(self.getUUID()) != null
             || narrowPassage()) return;
@@ -87,7 +81,7 @@ final class AiMicro {
     }
 
     void apply(@Nullable AiSenses.Contact target) {
-        if (brain.precisionStep) return; // 正在踩進掩體：蛇行、側推都停
+        if (brain.precisionStep) return; // 正在踩進掩體：不改移動方向
         spacing();
         if (!AiConfig.microEnabled()) return;
         long now = brain.now;
@@ -111,7 +105,7 @@ final class AiMicro {
         }
 
         // 掩體循環的躲藏／探頭中：位置歸掩體控制，這裡最多原地瞬蹲
-        boolean inCover = brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding();
+        boolean inCover = brain.arbitrator.state != AiArbitrator.State.PUSH && brain.combat.coverHolding();
 
         // 掩體架點時聽到近處拉插銷：換一側探頭
         for (AiHearing.Heard h : brain.hearing.recent()) {
@@ -124,7 +118,7 @@ final class AiMicro {
         if (target == null) return;
         double dist = self.position().distanceTo(target.pos);
         ItemStack held = self.getMainHandItem();
-        boolean reloading = AiItems.isGun(held) && PgGunOps.isReloading(self);
+        boolean reloading = AiItems.isGun(held) && TaczBot.isReloading(self);
 
         // 換彈規避：近距離被正面盯著就蛇行；躲好了就蹲低換
         if (reloading) {

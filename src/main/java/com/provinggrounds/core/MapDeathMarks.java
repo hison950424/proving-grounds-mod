@@ -24,7 +24,7 @@ import java.util.UUID;
 
 /**
  * 檔案: MapDeathMarks.java
- * 目的: 大逃殺同隊隊友死亡位置標記（計畫書 V-06）。陣亡時由 BattleRoyaleMode 登記；每秒同步一次，
+ * 目的: 大逃殺同隊隊友死亡位置標記。陣亡時由 BattleRoyaleMode 登記；每秒同步一次，
  *       只送給陣亡者的同隊成員（敵隊嚴格收不到）。移除時機：該隊友被祭壇復活、墓碑（戰利品箱）消失、
  *       對局開始／結束。AI 隊友一樣登記（AI 是 ServerPlayer，同一套流程）。
  * 執行者：伺服器。

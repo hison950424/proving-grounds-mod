@@ -2,14 +2,16 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.block.AltarBlockEntity;
 import com.provinggrounds.compat.GunCompat;
-import com.provinggrounds.gun.PgGunOps;
-import com.provinggrounds.item.PgMedkitItem;
+import com.provinggrounds.compat.LrMedical;
+import com.provinggrounds.compat.TaczBot;
 
+import com.provinggrounds.core.ProneManager;
 import com.provinggrounds.data.AltarLedger;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Circle;
 import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.special.AssaultSpecials;
 import com.provinggrounds.special.SpecialItem;
 import com.provinggrounds.special.SpecialSlot;
 import com.provinggrounds.special.SpecialType;
@@ -36,7 +38,7 @@ import java.util.Set;
 /**
  * 檔案: AiSupport.java
  * 目的: AI 的生存與合作：撤到掩體吃補品、扶隊友、撿復活牌到祭壇、分享物資、使用特殊道具。
- *       全部呼叫玩家用的同一套入口（使用物品、F 鍵扶起、祭壇、特殊道具鍵）。
+ *       全部呼叫玩家用的同一套入口（使用物品、F 鍵扶起、祭壇；特殊道具直接施放，不用先拿起）。
  */
 final class AiSupport {
 
@@ -69,11 +71,13 @@ final class AiSupport {
     private Vec3 coverThreat = Vec3.ZERO;
     /** 最後一次打藥結束（尋點超時從這之後重新算）。 */
     long healEndedAt = -1000;
+    /** 本次補給是否先用護甲電池、是否在安全狀態（安全時缺 1 點就補）。 */
+    private boolean preferBattery, healSafe;
     /** 最後一次判定「空地沒有掩體也沒有煙、不能站樁補血」的時間（仲裁器看這個決定改邊退邊打）。 */
     long openFieldAt = -1000;
-    private static final int OPEN_FIELD_COOLDOWN = 40;
-    /** 統計用：讀條中而且身邊沒有遮蔽（0.5 秒更新一次）。 */
-    private boolean readingOpen;
+    static final int OPEN_FIELD_COOLDOWN = 40;
+    /** 撤向掩體的前幾 tick：敵人還看得到就側身壓制後退，不把後背丟給他。 */
+    static final int SIDESTEP_TICKS = 30;
     // 掩體定位微調
     @Nullable private Vec3 stopKey, stopPoint;
     private boolean nudged;
@@ -87,31 +91,34 @@ final class AiSupport {
     // ── 治療 ─────────────────────────────────────────────────────────────────
 
     /**
-     * 需要治療就開始。看得到敵人時（血量低於 35%）：有掩體就退回掩體打藥；沒掩體但有煙幕彈就丟煙原地打藥；
-     * 沒掩體又沒煙（或沒藥）就不逃，繼續全力開火。看不到敵人時血量低於 75% 就找掩護補血。
+     * 需要治療就開始。看得到敵人時（血量低於 35%）：10 格內有實心掩體就退過去打藥；沒掩體但有煙幕彈就丟煙原地打藥；
+     * 沒掩體又沒煙（或沒藥）就不逃，繼續全力開火。看不到敵人時血量低於 75% 就找掩護補血，這裡本來就安全則原地蹲著打。
      */
     boolean startHealing(@Nullable AiSenses.Contact threat) {
-        if (com.provinggrounds.core.ProneManager.isMidairDiving(self)) return false; // 計畫書 AN：飛撲中不能打藥
         if (healing) return true;
-        if (brain.zoneRunUrgent()) return false; // AL-01：先跑圈
-        if (breacher() != null || brain.effects.brainwashed()) return false; // 敵人貼臉：先打；洗腦：切不到醫療品
+        if (com.provinggrounds.special.ActionLock.cloaked(self)) return false; // 隱形斗篷期間不能用物品
+        if (breacher() != null || ProneManager.isMidairDiving(self) || self.pranks.brainwashed()) return false; // 敵人貼臉：先打；洗腦：切不到藥
         float hp = self.getHealth() / self.getMaxHealth();
         double missingShield = com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self);
         boolean visible = threat != null && threat.visible;
-        boolean wantHeal = hp < (visible ? LOW_HEALTH : 0.75f) && AiItems.countMedical(self) > 0;
-        boolean wantBattery = !wantHeal && missingShield >= (visible ? 35.0 : 20.0) && AiItems.countBatteries(self) > 0;
-        boolean visibleThreat = visible;
+        // 安全狀態（看不到敵人、近 5 秒沒被敵人打到）：護盾與血量都補滿；交戰中維持原本門檻
+        boolean safe = !visible && (brain.lastEnemyHit < 0 || brain.now - brain.lastEnemyHit > 100);
+        boolean wantHeal = AiItems.countMedical(self) > 0
+            && (safe ? self.getMaxHealth() - self.getHealth() >= 1 : hp < (visible ? LOW_HEALTH : 0.75f));
+        boolean wantBattery = AiItems.countBatteries(self) > 0
+            && missingShield >= (safe ? 1.0 : visible ? 35.0 : 20.0);
+        preferBattery = wantBattery; // 電池優先於回血
+        healSafe = safe;
         if (!wantHeal && !wantBattery) return false;
-        // 剛判定過空地沒辦法補：先不要重複嘗試（讓出去邊退邊打）
-        if (brain.now - openFieldAt < OPEN_FIELD_COOLDOWN) return false;
+        if (brain.now - openFieldAt < OPEN_FIELD_COOLDOWN) return false; // 剛判定過空地沒辦法補：先邊退邊打
         Vec3 spot = null;
         smokeUntil = 0;
         notBefore = 0;
-        if (visibleThreat) {
+        if (visible) {
             Vec3 from = threat.predicted(brain.now);
             spot = brain.combat.coverPosition();
-            if (spot == null) spot = findCoverNow(from); // 半徑 10 格內找實心掩體（計畫書 01：無掩體不開補）
-            if (spot == null) { // 空地：腳下下得了煙才打藥，沒煙就不原地讀條（改邊退邊打）
+            if (spot == null) spot = findCoverNow(from);
+            if (spot == null) { // 沒掩體：只有下得了煙才打藥
                 if (specialIs(SpecialType.SMOKE_BURST) && useSpecial(Set.of(SpecialType.SMOKE_BURST), null)) {
                     notBefore = brain.now + 10;
                 } else {
@@ -130,7 +137,7 @@ final class AiSupport {
                 openFieldAt = brain.now;
                 return false;
             }
-            useSpecial(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
+            useSpecialDecided(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL), from);
         }
         healing = true;
         healStart = brain.now;
@@ -196,9 +203,9 @@ final class AiSupport {
 
     /** 撤退找掩體找太久：目前位置還算安全就原地蹲下打藥。 */
     boolean startHealHere(@Nullable AiSenses.Contact threat) {
-        if (com.provinggrounds.core.ProneManager.isMidairDiving(self)) return false; // 計畫書 AN：飛撲中不能打藥
-        if (healing || brain.zoneRunUrgent() || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null
-            || brain.effects.brainwashed()) return false;
+        if (com.provinggrounds.special.ActionLock.cloaked(self)) return false;
+        if (ProneManager.isMidairDiving(self) || self.pranks.brainwashed()) return false; // 飛撲中不能打藥；洗腦：切不到藥
+        if (healing || self.getMaxHealth() - self.getHealth() < 5 || AiItems.countMedical(self) == 0 || breacher() != null) return false;
         if (!safeHere(threatEyes(threat != null && threat.visible ? threat.predicted(brain.now) : null))) return false;
         healing = true;
         healStart = brain.now;
@@ -264,7 +271,7 @@ final class AiSupport {
     boolean startZoneHealing(Circle circle, @Nullable AiSenses.Contact threat) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         double dps = br.zoneDamagePerSecond();
-        if (healing || dps <= 0 || brain.effects.brainwashed()) return false;
+        if (healing || dps <= 0 || self.pranks.brainwashed()) return false;
         if (threat != null && (threat.visible || (brain.now - threat.seenTick < 60 && threat.pos.distanceToSqr(self.position()) < 15 * 15))) return false;
         if (brain.senses.alert != null && brain.now - brain.senses.alert.tick() < 40) return false;
         double survive = self.getHealth() / dps; // 幾秒後倒地
@@ -277,7 +284,7 @@ final class AiSupport {
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
-            double seconds = Math.max(20, PgMedkitItem.useTicks(s)) / 20.0;
+            double seconds = Math.max(20, LrMedical.useTicks(s)) / 20.0;
             if (seconds + 0.5 >= survive) continue; // 讀不完
             double gain = Math.min(AiItems.healAmount(s), missing + dps * seconds) - dps * seconds;
             if (gain > bestGain + 0.01) {
@@ -285,7 +292,8 @@ final class AiSupport {
                 best = i;
             }
         }
-        if (best < 0) return false;
+        // 打完也跑不進圈就別站著讀條，直接跑
+        if (best < 0 || !AiZoneRun.healSaves(self.getHealth(), self.getMaxHealth(), dps, need, medicines(-1))) return false;
         forcedMedicine = best;
         healing = true;
         healStart = brain.now;
@@ -295,6 +303,33 @@ final class AiSupport {
         cover = null;
         brain.nav.stop();
         return true;
+    }
+
+    /** 身上的醫療品（每個一筆）；skip = 這一格少算一個（正在用的那個）。 */
+    private List<AiZoneRun.Med> medicines(int skip) {
+        List<AiZoneRun.Med> out = new ArrayList<>();
+        Inventory inv = self.getInventory();
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
+            int count = s.getCount() - (i == skip ? 1 : 0);
+            for (int n = 0; n < count; n++) out.add(new AiZoneRun.Med(Math.max(20, LrMedical.useTicks(s)) / 20.0, AiItems.healAmount(s)));
+        }
+        return out;
+    }
+
+    /** 圈外打藥中：把手上這個讀完再跑，進不進得了圈（runSeconds = 跑進圈要幾秒）。 */
+    boolean finishingSaves(double dps, double runSeconds) {
+        if (!healing) return false;
+        boolean started = useTicks >= 0; // 開始讀條後藥已經換到補品格
+        int slot = started ? HotbarRules.HEAL : forcedMedicine;
+        if (slot < 0) return false;
+        ItemStack s = self.getInventory().getItem(slot);
+        if (!AiItems.isMedical(s)) return false;
+        double left = (started ? useTotal - useTicks : Math.max(20, LrMedical.useTicks(s)) + Math.max(0, notBefore - brain.now)) / 20.0;
+        double hp = self.getHealth() - Math.max(0, left) * dps;
+        return hp > 0 && AiZoneRun.healSaves(Math.min(self.getMaxHealth(), hp + AiItems.healAmount(s)), self.getMaxHealth(), dps, runSeconds,
+            medicines(slot));
     }
 
     boolean isHealing() { return healing; }
@@ -314,8 +349,7 @@ final class AiSupport {
      * 依 AI-2 → CAR → Surv12 挑第一個在倒地前讀得完的。
      */
     boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
-        if (com.provinggrounds.core.ProneManager.isMidairDiving(self)) return false; // 計畫書 AN：飛撲中不能打藥
-        if (healing || brain.zoneRunUrgent() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
+        if (healing || self.pranks.brainwashed() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
         double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
         double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;
         Inventory inv = self.getInventory();
@@ -324,7 +358,7 @@ final class AiSupport {
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
             if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
-            if (Math.max(20, PgMedkitItem.useTicks(s)) / 20.0 + 0.3 >= survive) continue;
+            if (Math.max(20, LrMedical.useTicks(s)) / 20.0 + 0.3 >= survive) continue;
             float amount = AiItems.healAmount(s);
             if (amount < bestAmount) { // 回復量小＝讀條短
                 bestAmount = amount;
@@ -349,8 +383,6 @@ final class AiSupport {
         healing = true;
         healStart = brain.now;
         useTicks = -1;
-        inPlace = false;
-        healCrouch = false;
         notBefore = brain.now + wait;
         smokeUntil = smoke == 0 ? 0 : brain.now + smoke;
         cover = null;
@@ -360,7 +392,7 @@ final class AiSupport {
 
     /** 假撤退反殺：原地打回復量最小（讀條最短）的藥。沒藥或不缺血回傳 false。 */
     boolean startQuickHeal() {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
+        if (healing || self.pranks.brainwashed() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
         Inventory inv = self.getInventory();
         int best = -1;
         float bestAmount = Float.MAX_VALUE;
@@ -387,7 +419,7 @@ final class AiSupport {
 
     /** 拉扯躲好之後原地補血：優先 CAR，其次 AI-2，再來才是 Surv12。沒藥或不缺血回傳 false。 */
     boolean startKiteHeal() {
-        if (healing || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null || brain.effects.brainwashed()) return false;
+        if (healing || self.pranks.brainwashed() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
         Inventory inv = self.getInventory();
         int best = -1, bestRank = 0;
         for (int i = 0; i < 36; i++) {
@@ -416,13 +448,8 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
-        if (brain.zoneRunUrgent()) { // AL-01
-            stopHealing();
-            return false;
-        }
-        // 打藥中只有敵人直接打到才中斷（毒圈扣血、以及護甲電池讀條受擊不中斷）；躲在自己放的煙裡時照打
-        boolean usingBattery = AiItems.isBattery(medicine) || AiItems.isBattery(self.getUseItem());
-        if (!usingBattery && brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
+        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算；護甲電池與醫療品一樣被敵人打到就中斷）；躲在自己放的煙裡時照打
+        if (brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
             stopHealing();
             return false;
         }
@@ -463,7 +490,7 @@ final class AiSupport {
         }
         if (healCrouch) brain.forceCrouch = true;
         if (useTicks < 0) {
-            if (brain.effects.brainwashed()) { // 洗腦：切不到醫療品那一格
+            if (self.pranks.brainwashed()) { // 還沒拿出藥就被洗腦
                 stopHealing();
                 return false;
             }
@@ -487,13 +514,12 @@ final class AiSupport {
             }
             medicine = s.copyWithCount(1);
             countBefore = s.getCount();
-            useTotal = AiItems.isBattery(s) ? 72 : Math.max(20, PgMedkitItem.useTicks(s));
+            useTotal = AiItems.isBattery(s) ? s.getUseDuration() : Math.max(20, LrMedical.useTicks(s));
             useTicks = 0;
             self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
             return true;
         }
         useTicks++;
-        if (useTicks % 10 == 1) readingOpen = brain.now >= smokeUntil && !shieldedNow(threat); // 統計用
         if (threat != null) brain.lookAt(threat.predicted(brain.now).add(0, 1.4, 0));
         if (threat != null) crouchBehind(threat.predicted(brain.now));
         else if (brain.threat.valid()) crouchBehind(brain.threat.pos);
@@ -506,7 +532,6 @@ final class AiSupport {
         }
         boolean consumed = held.isEmpty() || held.getCount() < countBefore || !ItemStack.isSameItemSameTags(held, medicine);
         if (consumed) {
-            AiMatchStatsTracker.healCompleted(self.getUUID());
             stopHealing();
         } else if (useTicks > useTotal + 10) {
             // 模組沒有自己結算時：讀條時間已到，照同樣數值消耗一個並回血
@@ -516,27 +541,15 @@ final class AiSupport {
                 held.shrink(1);
                 self.heal(amount);
             }
-            AiMatchStatsTracker.healCompleted(self.getUUID());
             stopHealing();
         }
         return true;
     }
 
-    /** 前幾秒的側身壓制撤退時間。 */
-    private static final int SIDESTEP_TICKS = 30;
-
-    /** 自己跟所有已知敵人之間都有實心方塊擋住（共用 {@link AiCoverEvaluator}）。沒有已知威脅回傳 true。 */
+    /** 自己跟所有已知敵人之間都有方塊擋住。沒有已知威脅回傳 true。 */
     private boolean shieldedNow(@Nullable AiSenses.Contact threat) {
-        List<Vec3> eyes = threatEyes(threat != null && (threat.visible || brain.now - threat.seenTick < 100)
-            ? threat.predicted(brain.now) : null);
-        return AiCoverEvaluator.isPositionShieldedFromThreats(self.serverLevel(), self.position(), eyes);
-    }
-
-    /** 統計用：目前打藥的階段。0 = 沒在打藥、1 = 還在跑向掩體、2 = 有遮蔽讀條、3 = 空地讀條。 */
-    int healPhase() {
-        if (!healing) return 0;
-        if (useTicks < 0) return 1;
-        return readingOpen ? 3 : 2;
+        return AiCover.shielded(self.serverLevel(), self, self.position(),
+            threatEyes(threat != null && (threat.visible || brain.now - threat.seenTick < 100) ? threat.predicted(brain.now) : null));
     }
 
     private boolean hiddenFrom(@Nullable AiSenses.Contact threat) {
@@ -560,9 +573,15 @@ final class AiSupport {
                 || AiItems.isBattery(self.getInventory().getItem(forcedMedicine)))) return forcedMedicine;
         float missing = self.getMaxHealth() - self.getHealth();
         Inventory inv = self.getInventory();
+        // 優先級：護甲電池 > 回血
+        if (preferBattery) {
+            for (int i = 0; i < 36; i++) {
+                if (AiItems.usable(self, i) && AiItems.isBattery(inv.getItem(i))) return i;
+            }
+        }
         int best = -1;
         double bestScore = Double.MAX_VALUE;
-        if (missing >= 5) {
+        if (missing >= (healSafe ? 1 : 5)) {
             for (int i = 0; i < 36; i++) {
                 ItemStack s = inv.getItem(i);
                 if (!AiItems.usable(self, i) || !AiItems.isMedical(s)) continue;
@@ -574,7 +593,7 @@ final class AiSupport {
             }
         }
         if (best >= 0) return best;
-        if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 15.0) {
+        if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= (healSafe ? 1.0 : 15.0)) {
             for (int i = 0; i < 36; i++) {
                 if (AiItems.usable(self, i) && AiItems.isBattery(inv.getItem(i))) return i;
             }
@@ -682,7 +701,8 @@ final class AiSupport {
 
     boolean hasCover() { return cover != null; }
 
-    @Nullable Vec3 coverPos() { return cover; }
+    @Nullable
+    Vec3 coverPos() { return cover; }
 
     boolean moveToCover(Vec3 threat) {
         if (cover == null || brain.now > coverUntil) {
@@ -716,7 +736,7 @@ final class AiSupport {
 
     /** 倒地：放棄所有救援目標，只求活命——爬到敵人打不到的掩體後面躺好等隊友。 */
     void tickDowned() {
-        brain.combat.dropThrow(); // 掐雷中倒地：手雷鬆手掉落
+        brain.combat.dropThrow(); // 掐著雷倒地：鬆手掉在腳邊
         stopHealing();
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (br.isSelfReviving(self.getUUID()) || br.isBeingRevived(self.getUUID())) { // 被扶中：完全不動
@@ -725,7 +745,7 @@ final class AiSupport {
             return;
         }
         if (specialIs(SpecialType.FIRST_AID_SHOT)) {
-            SpecialUse.onKey(self);
+            SpecialUse.useNow(self);
             return;
         }
         if (brain.rescue.tickDownedCrawl()) return; // 有報點：爬向背敵側的掩體
@@ -736,7 +756,7 @@ final class AiSupport {
         }
         if (cover == null || brain.now > coverUntil || !hidden(threat, cover.add(0, 0.4, 0))) {
             Vec3 found = findCover(threat);
-            if (!coverPending()) {
+            if (!coverPending()) { // 還在找：先沿用舊的
                 cover = found;
                 coverUntil = brain.now + 100;
             }
@@ -775,22 +795,23 @@ final class AiSupport {
         if (id == null) return false;
         ServerPlayer mate = self.server.getPlayerList().getPlayer(id);
         if (mate == null) return false;
-        healing = false;
+        if (healing) stopHealing();
         self.stopUsingItem();
-        PgGunOps.aim(self, false);
+        TaczBot.aim(self, false);
         brain.nav.stop();
         brain.rescue.noteReading();
-        for (DownedAlertInfo d : TeamBlackboard.of(self.getUUID()).downed.values()) {
-            if (!d.victim.equals(id)) continue;
-            crouchBehind(d.attackerPos); // 矮掩體後蹲著拉人
-            if (brain.arbitrator.abortReading(d)) { // 煙快散或敵人繞出視線：主動中斷
+        if (brain.rescue.proneReading(id)) brain.wantProne = true;
+        DownedAlertInfo info = TeamBlackboard.of(self.getUUID()).downed.get(id);
+        if (info != null) {
+            if (!brain.wantProne) crouchBehind(info.attackerPos); // 矮掩體後蹲著拉人
+            if (brain.arbitrator.abortReading(info)) { // 煙快散或敵人繞出視線：主動中斷
                 br.interruptProgress(self);
                 delayRevive(brain.now + 40);
                 return false;
             }
         }
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
-        if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.onKey(self);
+        if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.useNow(self);
         return true;
     }
 
@@ -824,7 +845,7 @@ final class AiSupport {
 
     /** 撿隊友的復活牌、帶到祭壇復活。 */
     boolean tickCards() {
-        if (brain.effects.brainwashed()) return false; // 洗腦：不能互動撿牌與讀祭壇
+        if (self.pranks.brainwashed()) return false; // 洗腦：不能撿牌與讀祭壇
         BattleRoyaleMode br = BattleRoyaleMode.get();
         Circle circle = br.circle();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
@@ -924,20 +945,24 @@ final class AiSupport {
 
     private static final Set<SpecialType> SCANNERS = Set.of(SpecialType.ENEMY_SCANNER_BASIC, SpecialType.ENEMY_SCANNER,
         SpecialType.ENEMY_SCANNER_PLUS, SpecialType.BLAST_SCANNER_BASIC, SpecialType.BLAST_SCANNER, SpecialType.BLAST_SCANNER_PLUS,
-        SpecialType.RADAR_PULSE, SpecialType.DRONE);
+        SpecialType.RADAR_PULSE, SpecialType.DRONE, SpecialType.XRAY);
 
     /** AI 會用的特殊道具（不會用的不撿，免得佔住唯一的特殊道具欄）。 */
     static boolean canUse(@Nullable SpecialType type) {
         if (type == null) return false;
-        return SCANNERS.contains(type) || AiGadgetEvaluator.supported(type) || switch (type) {
+        return SCANNERS.contains(type) || switch (type) {
             case SMOKE_BURST, SNOW_WALL, SHIELD_BUBBLE, TOTEM, ROOT_ORB, GAS_GRENADE, WIND_BOMB, MAGNET_GRENADE, THOR_HAMMER,
                  THOR_HAMMER_PLUS, SPACE_SWAPPER, CRUDE_SWAPPER, BRAINWASH, BLIND_ORB, OVERHEAT_CURSE, MISFIRE_CURSE,
                  KNOCKBACK_SHIELD, FIRE_DRILL, LAND_MINE, FIRE_MINE, SHOCK_MINE, RECON_MINE, ZONE_SHELTER, ADRENALINE,
                  FIRST_AID_SHOT, ARMOR_REPAIR, ARMOR_REPAIR_PLUS, FLARE_GUN,
-                 HIGH_SENSITIVITY, FLOOR_LOOK, STINK_BOMB, GIANT_FORM, SHRINK_FORM, SNOW_STORM, DRAGON_BOMB, DASH, BOMB_PACK,
-                 SLOW_BALL, GRAPPLE_HOOK, AIMBOT, SHOELACE, ACID_RAIN, SERVER_LAG,
-                 SONIC_BOMB, KEYBOARD_WET, HEAVY_GUN, EMPTY_MAG, BLIND_SNIPER, FREEZE_BOMB, BLACK_HOLE,
-                 FIRE_WALL, STATIC_COIL, REFLECT_SHIELD, FAKE_CORPSE, XRAY, CHICKEN_STRIKE, VIEW_SWAP -> true;
+                 DASH, GRAPPLE_HOOK, GIANT_FORM, SHRINK_FORM, UPDRAFT, SPRING_PAD,
+                 BOMB_PACK, DRAGON_BOMB, CHICKEN_STRIKE, BLACK_HOLE, FREEZE_BOMB, FIRE_WALL, STATIC_COIL, SONIC_BOMB,
+                 SLOW_BALL, STINK_BOMB, ACID_RAIN, SNOW_STORM, QUICK_CEMENT, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE,
+                 AIMBOT, REFLECT_SHIELD, FAKE_CORPSE, FAKE_SOUND, FAKE_FLARE,
+                 BIG_HEAD, KEYBOARD_WET, GO_TO_SLEEP, BLIND_SNIPER, HEAVY_GUN, EMPTY_MAG, HIGH_SENSITIVITY, FLOOR_LOOK, SERVER_LAG,
+                 SHOELACE, VIEW_SWAP,
+                 PHASE_TUNNEL, INVIS_CLOAK, SILENT_BOOTS, SPRING_SHOES, DECOY, RECALL, RECALL_PLUS, COCKROACH, LOOK_UP_ONE,
+                 FAKE_CRATE_LOW, FAKE_CRATE_MID, FAKE_CRATE_HIGH -> true;
             default -> false;
         };
     }
@@ -948,15 +973,17 @@ final class AiSupport {
         if (noIntel && brain.now - brain.landedAt > 400) useSpecial(SCANNERS, null);
         if (noIntel && self.onGround() && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.RECON_MINE), null);
         if (specialIs(SpecialType.ARMOR_REPAIR) || specialIs(SpecialType.ARMOR_REPAIR_PLUS)) {
-            for (ItemStack s : self.getArmorSlots()) {
-                if (s.isDamageableItem() && s.getDamageValue() > s.getMaxDamage() * 0.35) {
-                    useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
-                    break;
-                }
+            if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 20.0) { // 護盾缺很多才用
+                useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
             }
         }
         if (specialIs(SpecialType.FLARE_GUN)) useSpecial(Set.of(SpecialType.FLARE_GUN), null);
-        gadgetIdle(target, noIntel);
+        if (noIntel && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.FAKE_FLARE), null);
+        if (noIntel && self.onGround() && brain.now - brain.landedAt > 400 && !self.serverLevel().canSeeSky(self.blockPosition())) { // 假箱放在室內才像真的
+            useSpecial(Set.of(SpecialType.FAKE_CRATE_LOW, SpecialType.FAKE_CRATE_MID, SpecialType.FAKE_CRATE_HIGH), null);
+        }
+        if (healing) useSpecial(Set.of(SpecialType.FAKE_SOUND), null); // 打藥時用假聲把敵人引開
+        if (noIntel && !healing) planTripwire();
         if ((brain.now + self.getId()) % 100 == 0) share();
     }
 
@@ -990,14 +1017,14 @@ final class AiSupport {
     private static boolean starving(AiPlayer p, ItemStack ammo) {
         for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
             ItemStack gun = p.getInventory().getItem(slot);
-            if (PgGunOps.isAmmoFor(gun, ammo) && AiItems.reserve(p, gun) < Math.max(5, GunCompat.magazineSize(gun))) return true;
+            if (TaczBot.isAmmoFor(gun, ammo) && AiItems.reserve(p, gun) < Math.max(5, GunCompat.magazineSize(gun))) return true;
         }
         return false;
     }
 
     private static boolean matchesGun(AiPlayer p, ItemStack ammo) {
         for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
-            if (PgGunOps.isAmmoFor(p.getInventory().getItem(slot), ammo)) return true;
+            if (TaczBot.isAmmoFor(p.getInventory().getItem(slot), ammo)) return true;
         }
         return false;
     }
@@ -1010,298 +1037,151 @@ final class AiSupport {
     }
 
     /** 身上的特殊道具在清單裡就使用（target != null 時先朝那裡瞄）。 */
-    boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) {
-        return trigger(types, target == null ? null : target.add(0, 0.8, 0), 100, true);
-    }
+    boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target) { return useSpecial(types, target, true); }
 
-    /** AA：決策本身已經過反應時間（狙擊應變、倒地通報）時用，不再疊一層保命道具的反應延遲。 */
-    boolean useSpecialDecided(Set<SpecialType> types, @Nullable Vec3 target) {
-        return trigger(types, target == null ? null : target.add(0, 0.8, 0), 100, false);
-    }
+    /** 只會問一次的決策（救援、拉扯、開始打藥）用：不再等保命道具的反應時間，否則永遠等不到第二次詢問。 */
+    boolean useSpecialDecided(Set<SpecialType> types, @Nullable Vec3 target) { return useSpecial(types, target, false); }
 
-    /** AA：保命類道具（掩體牆、煙幕、護盾、脫身）施放前要過 GADGET_DEFENSE 反應時間。 */
-    private static boolean defensive(SpecialType t) {
-        return t == SpecialType.SNOW_WALL || t == SpecialType.SMOKE_BURST || t == SpecialType.QUICK_CEMENT || t == SpecialType.REFLECT_SHIELD
-            || AiGadgetEvaluator.of(AiGadgetEvaluator.Tag.RETREAT).contains(t) || AiGadgetEvaluator.of(AiGadgetEvaluator.Tag.COVER).contains(t);
-    }
+    /** 保命類道具：交火中施放前要先過依強度的反應時間。 */
+    private static final Set<SpecialType> DEFENSIVE = Set.of(SpecialType.SNOW_WALL, SpecialType.SMOKE_BURST, SpecialType.QUICK_CEMENT,
+        SpecialType.REFLECT_SHIELD, SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.FAKE_CORPSE,
+        SpecialType.UPDRAFT, SpecialType.SPRING_PAD);
 
-    /** 同上，但直接瞄指定點（不加高度），冷卻可自訂（閃光絆線兩個節點要連著放）。 */
-    private boolean trigger(Set<SpecialType> types, @Nullable Vec3 aimPoint, int cooldown) {
-        return trigger(types, aimPoint, cooldown, true);
-    }
-
-    private boolean trigger(Set<SpecialType> types, @Nullable Vec3 aimPoint, int cooldown, boolean gated) {
+    private boolean useSpecial(Set<SpecialType> types, @Nullable Vec3 target, boolean gated) {
         SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
         if (type == null || !types.contains(type) || brain.now < nextSpecial) return false;
-        if (gated && defensive(type)) {
+        if (!brain.gadgets.safe(type, target)) return false; // 會波及自己或隊友：先留著
+        if (gated && DEFENSIVE.contains(type)) {
             if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GADGET_DEFENSE, true, brain.now)) return false;
             AiReactionHelper.release(self, AiReactionHelper.Channel.GADGET_DEFENSE);
         }
-        if (aimPoint != null) {
-            Vec3 d = aimPoint.subtract(self.getEyePosition());
+        if (target != null) {
+            // 落地才觸發的球瞄腳邊，其他瞄身體；投擲類照初速抬高，才不會半路就掉下來
+            boolean feet = AiGadgets.lobbed(type) && !type.isTripwire() && type != SpecialType.BOMB_PACK;
+            Vec3 d = target.add(0, feet ? 0.3 : 0.8, 0).subtract(self.getEyePosition());
             double h = Math.sqrt(d.x * d.x + d.z * d.z);
             float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
-            float pitch = (float) -(Mth.atan2(d.y, h) * Mth.RAD_TO_DEG);
+            float pitch = AiGadgets.pitch(type, h, d.y);
             self.setYRot(yaw);
             self.setXRot(pitch);
             self.setYHeadRot(yaw);
             brain.look(yaw, pitch);
         }
-        nextSpecial = brain.now + cooldown;
-        AiMatchStatsTracker.gadget("special:" + type.name().toLowerCase());
-        SpecialUse.onKey(self);
-        return true;
+        boolean used = SpecialUse.useNow(self);
+        nextSpecial = brain.now + (used ? 100 : 20); // 沒用成（條件不符、冷卻中）：不當作用過，過一下再試
+        return used;
+    }
+
+    /** 丟出去的炸彈包：看得到的敵人靠近炸彈，或丟出 2 秒後引爆（每 tick）。 */
+    void tickBomb() {
+        var bomb = AssaultSpecials.bombOf(self);
+        if (bomb == null || !specialIs(SpecialType.BOMB_PACK)) return;
+        boolean near = false;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (c.visible && c.pos.distanceToSqr(bomb.position()) < 9) near = true;
+        }
+        if (near || bomb.tickCount > 40) SpecialUse.useNow(self);
+    }
+
+    private static final Set<SpecialType> TRIPWIRES = Set.of(SpecialType.FLASH_TRIPWIRE, SpecialType.QUAKE_TRIPWIRE, SpecialType.ROOT_TRIPWIRE);
+    /** 第二個節點要丟的位置與時間；上一條絆線的位置（不要兩條拉在同一處）。 */
+    @Nullable private Vec3 secondNode, lastWire;
+    private long secondNodeAt;
+
+    /** 沒有敵情、人在室內：找兩面 4.5 格內、相距 1.5～9.5 格的牆拉一條絆線。 */
+    private void planTripwire() {
+        SpecialType type = SpecialItem.typeOf(SpecialSlot.get(self));
+        if (type == null || !type.isTripwire()) return;
+        if (secondNode != null) {
+            if (brain.now < secondNodeAt) return;
+            if (brain.now - secondNodeAt < 40) useSpecial(TRIPWIRES, secondNode.subtract(0, 0.8, 0)); // useSpecial 會瞄高 0.8 格
+            secondNode = null;
+            return;
+        }
+        if (brain.now < nextSpecial || !self.onGround() || self.serverLevel().canSeeSky(self.blockPosition())
+            || (lastWire != null && lastWire.distanceToSqr(self.position()) < 12 * 12)) return;
+        Vec3 eye = self.getEyePosition();
+        Vec3[] hits = new Vec3[8];
+        for (int i = 0; i < 8; i++) {
+            Vec3 dir = new Vec3(Math.cos(i * Math.PI / 4), -0.15, Math.sin(i * Math.PI / 4)).normalize();
+            HitResult h = self.serverLevel().clip(new ClipContext(eye, eye.add(dir.scale(4.5)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+            if (h.getType() != HitResult.Type.MISS) hits[i] = h.getLocation();
+        }
+        for (int i = 0; i < 8; i++) {
+            for (int k = 2; k <= 4; k++) { // 相隔 90～180 度
+                Vec3 a = hits[i], b = hits[(i + k) % 8];
+                if (a == null || b == null || a.distanceTo(b) < 1.5 || a.distanceTo(b) > 9.5) continue;
+                if (!useSpecial(TRIPWIRES, a.subtract(0, 0.8, 0))) return;
+                secondNode = b;
+                lastWire = self.position();
+                secondNodeAt = nextSpecial = brain.now + 12;
+                return;
+            }
+        }
+        nextSpecial = brain.now + 40; // 這裡沒有合適的牆，晚點再找
+    }
+
+    /** 批 14 的攻擊、控場道具。 */
+    private boolean assaultSpecials(AiSenses.Contact c, double dist, Vec3 at) {
+        if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return true;
+        if (dist > 8 && dist < 24 && useSpecial(Set.of(SpecialType.CHICKEN_STRIKE), at)) return true;
+        if (dist > 9 && dist < 30 && useSpecial(Set.of(SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB, SpecialType.SLOW_BALL, SpecialType.SONIC_BOMB,
+            SpecialType.FREEZE_BOMB, SpecialType.BLACK_HOLE, SpecialType.STATIC_COIL, SpecialType.BOMB_PACK), at)) return true;
+        if (c.visible && dist > 6 && dist < 40 && self.getHealth() < self.getMaxHealth() * 0.6f) { // 中彈後在身前 3 格立矮牆
+            Vec3 to = at.subtract(self.position()).multiply(1, 0, 1).normalize();
+            if (useSpecial(Set.of(SpecialType.QUICK_CEMENT), self.position().add(to.scale(3)).subtract(0, 0.8, 0))) return true;
+        }
+        if (dist < 30 && self.getHealth() < self.getMaxHealth() * 0.6f && useSpecial(Set.of(SpecialType.SNOW_STORM), null)) return true;
+        return dist < 30 && !self.serverLevel().canSeeSky(self.blockPosition().above()) && useSpecial(Set.of(SpecialType.ACID_RAIN), null); // 自己有屋頂才下
     }
 
     void combatSpecials(AiSenses.Contact c, double dist) {
         Vec3 at = c.predicted(brain.now);
-        if (gadgetCombat(c, dist, at)) return;
         if (self.getHealth() < 60 && useSpecial(Set.of(SpecialType.SHIELD_BUBBLE, SpecialType.TOTEM, SpecialType.REFLECT_SHIELD), null)) return;
-        if (dist > 4 && dist < 22 && useSpecial(Set.of(SpecialType.FIRE_WALL), at)) return;
-        if (dist > 8 && dist < 24 && useSpecial(Set.of(SpecialType.CHICKEN_STRIKE), at)) return;
-        if (dist < 25 && useSpecial(Set.of(SpecialType.VIEW_SWAP), at)) return;
-        if (self.getHealth() < 50 && useSpecial(Set.of(SpecialType.FAKE_CORPSE), null)) return; // 快撐不住：裝死脫身
+        if (self.getHealth() < 50 && useSpecial(Set.of(SpecialType.FAKE_CORPSE), null)) { // 快撐不住：裝死脫身，隱身期間先不開槍
+            brain.combat.holdFire(80);
+            return;
+        }
+        if (self.getHealth() < self.getMaxHealth() * 0.45f && self.onGround()
+            && useSpecial(Set.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD), self.position())) return; // 殘血：丟在腳下脫身
+        if (assaultSpecials(c, dist, at)) return;
+        if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
+        if (dist < 45 && useSpecial(Set.of(SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM, SpecialType.AIMBOT), null)) return;
+        if (prankSpecials(c, dist)) return;
+        if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), at)) return;
         if (dist > 5 && dist < 30) {
             if (useSpecial(Set.of(SpecialType.ROOT_ORB, SpecialType.GAS_GRENADE, SpecialType.WIND_BOMB, SpecialType.MAGNET_GRENADE,
-                SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS, SpecialType.STINK_BOMB, SpecialType.DRAGON_BOMB,
-                SpecialType.SLOW_BALL, SpecialType.BOMB_PACK, SpecialType.SONIC_BOMB, SpecialType.FREEZE_BOMB, SpecialType.BLACK_HOLE,
-                SpecialType.STATIC_COIL), at)) return;
+                SpecialType.THOR_HAMMER, SpecialType.THOR_HAMMER_PLUS), at)) return;
         }
-        if (dist < 14 && c.visible && useSpecial(Set.of(SpecialType.GRAPPLE_HOOK), at)) return;
-        if (dist < 45 && useSpecial(Set.of(SpecialType.AIMBOT, SpecialType.SHOELACE, SpecialType.GIANT_FORM, SpecialType.SHRINK_FORM), at)) return;
-        if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), at)) return;
         if (dist < 20) {
             useSpecial(Set.of(SpecialType.SPACE_SWAPPER, SpecialType.CRUDE_SWAPPER, SpecialType.BRAINWASH, SpecialType.BLIND_ORB,
-                SpecialType.OVERHEAT_CURSE, SpecialType.MISFIRE_CURSE, SpecialType.KNOCKBACK_SHIELD, SpecialType.FLOOR_LOOK,
-                SpecialType.HIGH_SENSITIVITY, SpecialType.SERVER_LAG, SpecialType.SNOW_STORM, SpecialType.ACID_RAIN,
-                SpecialType.KEYBOARD_WET, SpecialType.HEAVY_GUN, SpecialType.EMPTY_MAG, SpecialType.BLIND_SNIPER), at);
+                SpecialType.OVERHEAT_CURSE, SpecialType.MISFIRE_CURSE, SpecialType.KNOCKBACK_SHIELD), at);
         }
+    }
+
+    /** 干擾類：都不用瞄準。範圍型會影響自己，所以只在看得到敵人、距離夠近時用。 */
+    private boolean prankSpecials(AiSenses.Contact c, double dist) {
+        if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), null)) return true;
+        if (dist < 25 && useSpecial(Set.of(SpecialType.VIEW_SWAP), null)) return true;
+        if (!c.visible) return false;
+        if (dist < 18 && useSpecial(Set.of(SpecialType.COCKROACH, SpecialType.LOOK_UP_ONE), null)) return true;
+        if (dist < 20 && useSpecial(Set.of(SpecialType.FLOOR_LOOK, SpecialType.HIGH_SENSITIVITY, SpecialType.SERVER_LAG), null)) return true;
+        if (dist < 18 && useSpecial(Set.of(SpecialType.BIG_HEAD), null)) return true;
+        if (dist < 15 && useSpecial(Set.of(SpecialType.KEYBOARD_WET, SpecialType.HEAVY_GUN, SpecialType.EMPTY_MAG, SpecialType.BLIND_SNIPER), null)) return true;
+        return dist < 8 && self.getHealth() > self.getMaxHealth() * 0.6f && useSpecial(Set.of(SpecialType.GO_TO_SLEEP), null);
     }
 
     void pursuitSpecials(AiSenses.Contact c, Vec3 estimate, double dist) {
         if (brain.now - c.seenTick < 10) return;
-        if (gadgetPursuit(c, estimate, dist)) return;
+        brain.gadgets.armRecall(c);
         Vec3 ahead = estimate.add(c.vel.scale(20));
-        if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), ahead)) return;
-        if (dist > 10 && useSpecial(Set.of(SpecialType.DASH), ahead)) return;
+        if (dist < 45 && useSpecial(Set.of(SpecialType.SHOELACE), null)) return;
         if (dist < 30 && useSpecial(Set.of(SpecialType.GAS_GRENADE, SpecialType.ROOT_ORB, SpecialType.FIRE_DRILL, SpecialType.SNOW_WALL), ahead)) return;
         if (dist < 16) useSpecial(Set.of(SpecialType.LAND_MINE, SpecialType.FIRE_MINE, SpecialType.SHOCK_MINE, SpecialType.RECON_MINE), ahead);
+        if (dist > 10) useSpecial(Set.of(SpecialType.DASH), ahead);
     }
 
     void zoneSpecials() {
-        useSpecial(Set.of(SpecialType.ZONE_SHELTER, SpecialType.ADRENALINE), null);
-    }
-
-    // ── 計畫書 L：新增特殊道具（分類見 AiGadgetEvaluator）────────────────────────
-    // 規則：只用自己看得到或隊友分享的情報（Contact），不偷看沒看見的敵人座標；
-    //       非大逃殺不使用會動到方塊的穿牆術；效果有時限的道具都由道具本身負責到期與清理。
-
-    private long recallAt;
-    private static final Set<SpecialType> TRIPWIRES = Set.of(SpecialType.FLASH_TRIPWIRE, SpecialType.QUAKE_TRIPWIRE, SpecialType.ROOT_TRIPWIRE);
-
-    private boolean holdsTripwire() {
-        SpecialType t = SpecialItem.typeOf(SpecialSlot.get(self));
-        return t != null && t.isTripwire();
-    }
-
-    @Nullable private Vec3 tripwireB;
-    private long tripwireBAt;
-    private Vec3 motionPos = Vec3.ZERO;
-    private long stillSince;
-    private long motionTick = -1;
-
-    private float hpFrac() { return self.getHealth() / self.getMaxHealth(); }
-
-    private boolean isBr() { return BattleRoyaleMode.get().isInPlay(); }
-
-    /** 每 tick 最多更新一次：水平幾乎沒動的起點（被牆擋住用）。 */
-    private void trackMotion() {
-        if (motionTick == brain.now) return;
-        motionTick = brain.now;
-        if (Math.hypot(self.getX() - motionPos.x, self.getZ() - motionPos.z) > 0.6) {
-            motionPos = self.position();
-            stillSince = brain.now;
-        }
-    }
-
-    /** 目前看得到（且不是只知道大概方向）的敵人數。 */
-    private int visibleEnemies(double radius) {
-        int n = 0;
-        for (AiSenses.Contact k : brain.senses.contacts.values()) {
-            if (k.visible && !k.rough && !k.shared && k.pos.distanceToSqr(self.position()) <= radius * radius) n++;
-        }
-        return n;
-    }
-
-    /** 身邊 r 格內有沒有活著的隊友。 */
-    private boolean mateNear(double r) {
-        for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceTo(self) <= r) return true;
-        }
-        return false;
-    }
-
-    private boolean solidAt(BlockPos pos) {
-        return !self.serverLevel().getBlockState(pos).getCollisionShape(self.serverLevel(), pos).isEmpty();
-    }
-
-    /** 往威脅方向 3 格內有沒有擋身體的方塊（當掩體）。 */
-    private boolean coverToward(Vec3 threat) {
-        Vec3 dir = threat.subtract(self.position()).multiply(1, 0, 1);
-        if (dir.lengthSqr() < 1.0e-4) return false;
-        dir = dir.normalize();
-        for (int i = 1; i <= 3; i++) {
-            BlockPos p = BlockPos.containing(self.getX() + dir.x * i, self.getY() + 0.5, self.getZ() + dir.z * i);
-            if (solidAt(p) && solidAt(p.above())) return true;
-        }
-        return false;
-    }
-
-    /** 沿水平方向從眼睛往前走，量第一道牆的厚度；沒有牆或超過上限回 -1。 */
-    private int wallThickness(Vec3 dirNorm, int max) {
-        Vec3 eye = self.getEyePosition();
-        int start = -1, count = 0;
-        for (int i = 1; i <= 12; i++) {
-            BlockPos p = BlockPos.containing(eye.add(dirNorm.scale(i * 0.5)));
-            boolean solid = solidAt(p);
-            if (start < 0) {
-                if (!solid) continue;
-                if (i > 6) return -1; // 牆太遠（> 3 格）
-                start = i;
-            }
-            if (solid) count++;
-            else return count / 2 <= max ? Math.max(1, count / 2) : -1;
-        }
-        return -1;
-    }
-
-    /** 戰鬥中（combatSpecials 最前面）：回傳 true 表示這一輪已用掉一件。 */
-    private boolean gadgetCombat(AiSenses.Contact c, double dist, Vec3 at) {
-        trackMotion();
-        float hp = hpFrac();
-        boolean vis = c.visible && !c.rough;
-        int near = visibleEnemies(20);
-        // 保命：被圍或殘血 → 風場／彈簧跳板丟腳下；殘血 → 幽靈化、隱形斗篷、回溯點
-        if ((hp < 0.45f || near >= 2) && useSpecial(Set.of(SpecialType.UPDRAFT, SpecialType.SPRING_PAD), self.position())) return true;
-        if (hp < 0.40f && useSpecial(Set.of(SpecialType.ETHEREAL), null)) return true;
-        if (hp < 0.40f && dist < 45 && useSpecial(Set.of(SpecialType.INVIS_CLOAK), null)) return true;
-        if (recallAt != 0 && (hp < 0.35f || (hp < 0.5f && near >= 2)) && useSpecial(Set.of(SpecialType.RECALL, SpecialType.RECALL_PLUS), null)) {
-            recallAt = 0;
-            return true;
-        }
-        if (hp < 0.35f && dist < 20 && useSpecial(Set.of(SpecialType.WARP_PEARL),
-            self.position().add(self.position().subtract(at).multiply(1, 0, 1).normalize().scale(24)))) return true;
-        // 掩體：沒有近掩體就往威脅前方 2 格丟水泥
-        if (vis && dist > 6 && dist < 40 && !coverToward(at)) {
-            Vec3 dir = at.subtract(self.position()).multiply(1, 0, 1);
-            if (dir.lengthSqr() > 1.0e-4 && trigger(Set.of(SpecialType.QUICK_CEMENT),
-                self.position().add(dir.normalize().scale(2)).add(0, 0.2, 0), 100)) return true;
-        }
-        // 擾亂
-        if (vis && dist < 8 && (!mateNear(8) || hp > 0.6f) && useSpecial(Set.of(SpecialType.GO_TO_SLEEP), at)) return true;
-        if (vis && dist < 18 && useSpecial(Set.of(SpecialType.BIG_HEAD), at)) return true;
-        if (vis && dist > 3 && dist < 20 && useSpecial(Set.of(SpecialType.LOOK_UP_ONE, SpecialType.COCKROACH), at)) return true;
-        if (vis && dist < 20 && (hp < 0.4f || near >= 2) && useSpecial(Set.of(SpecialType.LOOK_UP_ALL), at)) return true;
-        if (vis && dist < 20 && near >= 2 && useSpecial(Set.of(SpecialType.FRIEND_OR_FOE), at)) return true;
-        if (vis && dist > 5 && dist < 20 && useSpecial(Set.of(SpecialType.PARANOIA), at)) return true;
-        if (vis && dist < 20 && useSpecial(Set.of(SpecialType.HUD_JAMMER), at)) return true;
-        if (vis && hp > 0.55f && dist < 20 && c.vel.horizontalDistanceSqr() > 0.004 && useSpecial(Set.of(SpecialType.RED_LIGHT), at)) return true;
-        // 欺敵
-        if (vis && dist > 10 && dist < 40 && (hp < 0.7f || !coverToward(at)) && useSpecial(Set.of(SpecialType.DECOY), at)) return true;
-        // 衝鋒：中遠距離瞬移到珍珠落點
-        if (vis && hp > 0.5f && dist > 15 && dist < 30 && useSpecial(Set.of(SpecialType.WARP_PEARL), at)) return true;
-        return false;
-    }
-
-    /** 追人／撤退時：被牆擋住就穿過去。 */
-    private boolean gadgetPursuit(AiSenses.Contact c, Vec3 estimate, double dist) {
-        trackMotion();
-        boolean blocked = brain.now - stillSince > 60;
-        if (blocked && hpFrac() < 0.40f && useSpecial(Set.of(SpecialType.ETHEREAL), null)) return true;
-        if (blocked && isBr() && dist < 40) {
-            Vec3 dir = estimate.subtract(self.position()).multiply(1, 0, 1);
-            if (dir.lengthSqr() > 1.0e-4) {
-                dir = dir.normalize();
-                int t = wallThickness(dir, 5);
-                if (t > 0 && trigger(Set.of(SpecialType.PHASE_TUNNEL), self.getEyePosition().add(dir.scale(3)), 100)) return true;
-            }
-        }
-        if (dist > 15 && dist < 30 && hpFrac() > 0.5f && useSpecial(Set.of(SpecialType.WARP_PEARL), estimate)) return true;
-        if (dist < 20 && hpFrac() > 0.55f && c.vel.horizontalDistanceSqr() > 0.004
-            && useSpecial(Set.of(SpecialType.RED_LIGHT), estimate)) return true;
-        return false;
-    }
-
-    /** 非戰鬥：趕路增益、佈置、欺敵、賭徒釣竿。 */
-    private void gadgetIdle(@Nullable AiSenses.Contact target, boolean noIntel) {
-        trackMotion();
-        // 閃光絆線第二個節點：A 丟出後馬上接著丟 B
-        if (tripwireB != null) {
-            if (brain.now - tripwireBAt > 40) tripwireB = null;
-            else if (brain.now >= tripwireBAt && trigger(TRIPWIRES, tripwireB, 100)) {
-                tripwireB = null;
-                return;
-            }
-        }
-        boolean calm = noIntel;
-        boolean combatNear = target != null && (target.visible || brain.now - target.seenTick < 200);
-        // 回溯點：知道有敵人在 15–50 格內、還沒放過 → 先記位置，之後殘血回來
-        if (recallAt != 0 && brain.now - recallAt > 380) recallAt = 0;
-        if (recallAt == 0 && target != null && !target.rough && self.onGround()) {
-            double d = target.pos.distanceTo(self.position());
-            if (d > 15 && d < 50 && useSpecial(Set.of(SpecialType.RECALL, SpecialType.RECALL_PLUS), null)) {
-                recallAt = brain.now;
-                nextSpecial = brain.now + 20; // 第一次不消耗，第二次要等到殘血，這裡只做短冷卻
-                return;
-            }
-        }
-        // 偽裝：打藥、讀條時放假聲；搶箱時放假箱
-        if (healing && useSpecial(Set.of(SpecialType.FAKE_SOUND), null)) return;
-        if (brain.loot.busy() && useSpecial(Set.of(SpecialType.FAKE_CRATE_LOW, SpecialType.FAKE_CRATE_MID, SpecialType.FAKE_CRATE_HIGH), null)) return;
-        // 殘血被追：擬態或幽靈化躲起來
-        if (combatNear && hpFrac() < 0.5f && !healing && useSpecial(Set.of(SpecialType.MIMIC), null)) return;
-        // 室內／撤退轉角：佈閃光絆線
-        if (!combatNear && !healing && self.onGround() && !self.serverLevel().canSeeSky(self.blockPosition())
-            && holdsTripwire() && brain.now >= nextSpecial && planTripwire()) return;
-        if (!calm) return;
-        // 以下只在沒有敵人情報時用
-        if (isBr() && !brain.zonePressure() && visibleEnemies(25) == 0 && !healing) {
-            if (useSpecial(Set.of(SpecialType.FAKE_FLARE), null)) return;
-        }
-        if (isBr() && visibleEnemies(20) == 0 && !healing && !brain.loot.busy() && self.onGround()
-            && useSpecial(Set.of(SpecialType.GAMBLER_ROD, SpecialType.GAMBLER_ROD_PLUS), null)) return;
-        // 趕路增益：真的在移動時才用
-        if (self.getDeltaMovement().horizontalDistanceSqr() > 0.004 && !healing && !brain.loot.busy()) {
-            useSpecial(AiGadgetEvaluator.of(AiGadgetEvaluator.Tag.BOOST).stream()
-                .filter(t -> t == SpecialType.SPRING_SHOES || t == SpecialType.SILENT_BOOTS
-                    || t == SpecialType.ICE_SKATES || t == SpecialType.ICE_SKATES_ALL)
-                .collect(java.util.stream.Collectors.toSet()), null);
-        }
-    }
-
-    /** 找兩面 4.5 格內、相距 1.5–9.5 格的牆，丟 A 並預約 B。 */
-    private boolean planTripwire() {
-        Vec3 eye = self.getEyePosition();
-        Vec3[] hits = new Vec3[8];
-        for (int i = 0; i < 8; i++) {
-            Vec3 dir = new Vec3(Math.cos(i * Math.PI / 4), -0.15, Math.sin(i * Math.PI / 4));
-            HitResult h = self.serverLevel().clip(new ClipContext(eye, eye.add(dir.normalize().scale(4.5)),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
-            if (h.getType() != HitResult.Type.MISS) hits[i] = h.getLocation();
-        }
-        for (int i = 0; i < 8; i++) {
-            if (hits[i] == null) continue;
-            for (int k = 2; k <= 4; k++) { // 相隔 2–4 個方位（90°–180°）
-                Vec3 b = hits[(i + k) % 8];
-                if (b == null) continue;
-                double d = hits[i].distanceTo(b);
-                if (d >= 1.5 && d <= 9.5 && trigger(TRIPWIRES, hits[i], 20)) {
-                    tripwireB = b;
-                    tripwireBAt = brain.now + 12;
-                    return true;
-                }
-            }
-        }
-        return false;
+        useSpecial(Set.of(SpecialType.ZONE_SHELTER, SpecialType.ADRENALINE, SpecialType.SILENT_BOOTS), null);
     }
 }

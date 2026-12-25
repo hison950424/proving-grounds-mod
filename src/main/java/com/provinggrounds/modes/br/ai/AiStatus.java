@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.special.SpecialRegistry;
 import net.minecraft.resources.ResourceLocation;
@@ -41,64 +41,13 @@ final class AiStatus {
         return e != null && self.hasEffect(e);
     }
 
-    /** 閃光彈：自己判定的致盲到期時間、背對閃光而免疫的到期時間。 */
-    private long flashUntil, flashImmuneUntil;
-    /** 電磁干擾類效果中：收不到也送不出小隊情報。 */
-    boolean jammed;
-    private static final double FLASH_RADIUS = 14, FLASH_FRONT = 75, FLASH_SIDE = 135;
-    private static final int FLASH_FRONT_TICKS = 80, FLASH_SIDE_TICKS = 45;
-
-    /** 閃光彈在 at 引爆：沒被擋住時依夾角決定致盲多久（背對不受影響）。 */
-    void flash(Vec3 at) {
-        Vec3 eye = self.getEyePosition();
-        if (eye.distanceToSqr(at) > FLASH_RADIUS * FLASH_RADIUS || !brain.senses.canSee(eye, at.add(0, 0.2, 0))) return;
-        Vec3 to = at.subtract(eye).normalize();
-        double dot = Math.max(-1, Math.min(1, to.dot(Vec3.directionFromRotation(self.getXRot(), self.getYHeadRot()))));
-        double angle = Math.toDegrees(Math.acos(dot));
-        long now = self.server.getTickCount();
-        if (angle <= FLASH_FRONT) flashUntil = Math.max(flashUntil, now + FLASH_FRONT_TICKS);
-        else if (angle <= FLASH_SIDE) flashUntil = Math.max(flashUntil, now + FLASH_SIDE_TICKS);
-        else flashImmuneUntil = now + 100; // 背對：槍械模組給的致盲也不理
-    }
-
-    /** 身上有沒有名稱含這些字（以底線分隔的詞，flash／blind 之類）的負面效果。 */
-    private boolean harmfulNamed(String... words) {
-        for (var instance : self.getActiveEffects()) {
-            MobEffect effect = instance.getEffect();
-            if (effect.getCategory() != net.minecraft.world.effect.MobEffectCategory.HARMFUL) continue;
-            ResourceLocation key = ForgeRegistries.MOB_EFFECTS.getKey(effect);
-            if (key == null) continue;
-            for (String part : key.getPath().split("_")) {
-                for (String word : words) if (part.startsWith(word)) return true;
-            }
-        }
-        return false;
-    }
-
-    /** 分析儀：目前的異常狀態與剩餘秒數。 */
-    String describeEffects() {
-        StringBuilder out = new StringBuilder();
-        long left = flashUntil - self.server.getTickCount();
-        if (left > 0) out.append("閃光致盲 ").append(String.format("%.1f", left / 20.0)).append("秒　");
-        for (var instance : self.getActiveEffects()) {
-            if (instance.getEffect().getCategory() != net.minecraft.world.effect.MobEffectCategory.HARMFUL) continue;
-            out.append(instance.getEffect().getDisplayName().getString()).append(' ')
-                .append(String.format("%.1f", instance.getDuration() / 20.0)).append("秒　");
-        }
-        return out.length() == 0 ? "無" : out.toString();
-    }
-
     void update() {
-        long now = self.server.getTickCount();
-        blind = self.hasEffect(MobEffects.BLINDNESS) || self.hasEffect(MobEffects.DARKNESS) || now < flashUntil
-            || (now >= flashImmuneUntil && harmfulNamed("blind", "flash"));
-        deaf = self.hasEffect(SpecialRegistry.CONCUSSION.get());
-        stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get())
-            || harmfulNamed("stun", "concuss", "shock", "emp");
-        jammed = self.hasEffect(SpecialRegistry.HUD_JAM.get()) || harmfulNamed("jam", "emp");
+        blind = self.hasEffect(MobEffects.BLINDNESS) || has("lrtactical", "blind");
+        deaf = has("lrtactical", "deafened");
+        stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get());
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
-            || self.hasEffect(MobEffects.WITHER)
-            || com.provinggrounds.special.Plan15Specials.inDragonFire(self, 0.5);
+            || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
+            || com.provinggrounds.special.AssaultSpecials.inDragonFire(self, 0.5);
     }
 
     String labels() {
@@ -153,15 +102,13 @@ final class AiStatus {
         if (cover != null && cover.distanceToSqr(self.position()) > 0.8) brain.walkTo(cover, 0.5);
         else brain.holdStill();
         brain.sprint = false;
-        // 盲射：只對記憶中 8 格內的敵人，方向大幅偏掉（±25～35 度）；中遠距停火
-        if (memory != null && memory.distanceToSqr(self.position()) <= 8 * 8 + 1 && brain.now >= nextBlindShot) {
-            double off = Math.toRadians((self.getRandom().nextBoolean() ? 1 : -1) * (25 + self.getRandom().nextDouble() * 10));
-            Vec3 eye = self.getEyePosition();
-            Vec3 point = eye.add(memory.subtract(eye).yRot((float) off));
+        if (memory != null && brain.now >= nextBlindShot) { // 盲射：散得很開
+            Vec3 point = memory.add((self.getRandom().nextDouble() - 0.5) * 6, (self.getRandom().nextDouble() - 0.5) * 2,
+                (self.getRandom().nextDouble() - 0.5) * 6);
             brain.combat.fireAtPoint(point);
             if (self.getRandom().nextInt(6) == 0) nextBlindShot = brain.now + 12;
         }
-        if (PgGunOps.loaded(self.getMainHandItem()) == 0 && AiItems.isGun(self.getMainHandItem())) PgGunOps.reload(self);
+        if (TaczBot.loaded(self.getMainHandItem()) == 0 && AiItems.isGun(self.getMainHandItem())) TaczBot.reload(self);
         return true;
     }
 
@@ -199,5 +146,46 @@ final class AiStatus {
         }
         brain.state = "脫離毒火區";
         return true;
+    }
+
+    @Nullable private Vec3 shelter;
+    private long nextShelterSearch;
+
+    /** 硫酸雨：淋得到雨就找最近的屋頂；躲好之後沒看到敵人就待著。回傳 true = 這 tick 在處理。 */
+    boolean tickShelter(@Nullable AiSenses.Contact target) {
+        if (!com.provinggrounds.special.AssaultSpecials.inAcidZone(self)) {
+            shelter = null;
+            return false;
+        }
+        boolean seen = target != null && target.visible;
+        if (!self.serverLevel().canSeeSky(self.blockPosition().above())) {
+            if (shelter == null || seen) return false; // 本來就在屋裡，或要應戰：照常行動
+            brain.holdStill();
+            brain.state = "躲酸雨";
+            return true;
+        }
+        if (brain.now >= nextShelterSearch && (shelter == null || brain.nav.failed() || self.position().distanceToSqr(shelter) < 1.5)) {
+            nextShelterSearch = brain.now + 20;
+            shelter = findRoof();
+            brain.nav.stop();
+        }
+        if (shelter == null) return false;
+        brain.walkTo(shelter, 0.5);
+        if (seen) brain.combat.suppress(target);
+        brain.state = "躲酸雨";
+        return true;
+    }
+
+    @Nullable
+    private Vec3 findRoof() {
+        var level = self.serverLevel();
+        for (int r = 2; r <= 20; r += 2) {
+            for (int i = 0; i < 16; i++) {
+                double a = i * Math.PI / 8;
+                var p = AiNavigator.standPos(level, self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
+                if (p != null && !level.canSeeSky(p.above()) && brain.zoneSafe(Vec3.atBottomCenterOf(p))) return Vec3.atBottomCenterOf(p);
+            }
+        }
+        return null;
     }
 }

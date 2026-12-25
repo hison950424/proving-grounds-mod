@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.Backpack;
@@ -91,6 +91,7 @@ final class AiHighGround {
     void abandon() {
         if (spot != null) used.add(spot);
         spot = null;
+        scan = null;
     }
 
     /** 裝備齊全了沒。 */
@@ -101,7 +102,7 @@ final class AiHighGround {
             if (!AiItems.isGun(s)) continue;
             String type = AiItems.gunType(s);
             int need = switch (type) { case "shotgun" -> 12; case "sniper" -> 15; case "pistol", "rpg" -> Integer.MAX_VALUE; default -> 60; };
-            if (PgGunOps.loaded(s) + AiItems.reserve(self, s) >= need) gun = true;
+            if (TaczBot.loaded(s) + AiItems.reserve(self, s) >= need) gun = true;
         }
         return gun && armored(EquipmentSlot.CHEST, 5) && armored(EquipmentSlot.HEAD, 2)
             && Backpack.level(self) >= 2 && AiItems.countMedical(self) >= 2;
@@ -122,9 +123,19 @@ final class AiHighGround {
             spot = null;
         }
         if (spot == null) {
-            if (now < nextSearch) return false;
-            nextSearch = now + 100;
-            spot = find(circle);
+            if (scan == null) { // 分幀掃描：開始新一輪（100 tick 一次），之後每 tick 只處理一小批
+                if (now < nextSearch) return false;
+                nextSearch = now + 100;
+                scan = beginScan(circle);
+                return false;
+            }
+            if (now - scan.startedAt > 200) { // 中途被別的行為打斷太久：資料過期，重來
+                scan = null;
+                return false;
+            }
+            Vec3 found = stepScan(circle);
+            if (scan != null) return false; // 還沒掃完
+            spot = found;
             if (spot == null) return false;
             arrivedAt = -1;
             giveUpAt = now + 600;
@@ -174,11 +185,25 @@ final class AiHighGround {
         return circle != null && circle.started() && circle.isOutside(x, z);
     }
 
+    /** 分幀掃描的進度：第 1 階段挑候選點、第 2 階段每 tick 評分一小批、第 3 階段每 tick 驗證一個可達性。 */
+    private static final class Scan {
+        List<BlockPos> candidates = new ArrayList<>();
+        int index, base, verify;
+        long startedAt;
+        final Map<BlockPos, Double> scores = new HashMap<>();
+        List<BlockPos> best;
+    }
+
+    @Nullable private Scan scan;
+    /** 每 tick 評分幾個候選點。 */
+    private static final int SCORE_PER_TICK = 24;
+
     @Nullable
-    private Vec3 find(@Nullable Circle circle) {
+    private Scan beginScan(@Nullable Circle circle) {
         ServerLevel level = self.serverLevel();
         MapRegistry.BRMap map = BattleRoyaleMode.get().getMap();
-        List<BlockPos> candidates = new ArrayList<>();
+        Scan sc = new Scan();
+        sc.startedAt = brain.now;
         List<Integer> ground = new ArrayList<>();
         for (int dx = -RADIUS; dx <= RADIUS; dx += 6) {
             for (int dz = -RADIUS; dz <= RADIUS; dz += 6) {
@@ -186,44 +211,65 @@ final class AiHighGround {
                 if (!level.hasChunk(x >> 4, z >> 4)) continue;
                 int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
                 ground.add(y);
-                candidates.add(new BlockPos(x, y, z));
+                sc.candidates.add(new BlockPos(x, y, z));
             }
         }
         if (ground.isEmpty()) return null;
         Collections.sort(ground);
-        int base = ground.get(ground.size() / 4); // 偏低的高度當作地面
+        sc.base = ground.get(ground.size() / 4); // 偏低的高度當作地面
         if (map != null) { // 樓上的物資點＝可以站的樓層
             for (BlockPos p : map.lootPoints) {
-                if (p.distSqr(self.blockPosition()) < RADIUS * RADIUS) candidates.add(p);
+                if (p.distSqr(self.blockPosition()) < RADIUS * RADIUS) sc.candidates.add(p);
             }
         }
-        Map<BlockPos, Double> scores = new HashMap<>();
-        for (BlockPos c : candidates) {
-            if (outside(circle, c.getX(), c.getZ())) continue;
-            BlockPos p = AiNavigator.standPos(level, c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
-            if (p == null || Math.abs(p.getY() - c.getY()) > 2 || p.getY() - base < MIN_RISE) continue;
-            Vec3 at = Vec3.atBottomCenterOf(p);
-            if (brain.board.banned(p, brain.now) || !brain.zoneAllows(Vec3.atBottomCenterOf(p)) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)
-                || used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
-            double score = Math.min(20, p.getY() - base) * 4 - Math.sqrt(p.distSqr(self.blockPosition()));
-            if (circle != null) {
-                double fromCenter = Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ());
-                score -= Math.max(0, fromCenter - circle.nextRadius());
-                // 中後期偏好圈邊（背後是毒圈）
-                if (circle.completedStages() >= 2) score += Math.min(1, fromCenter / Math.max(1, circle.nextRadius())) * 12;
+        return sc;
+    }
+
+    /** 做這個 tick 的一小批；掃完（或沒有結果）時把 scan 設成 null，回傳找到的點。 */
+    @Nullable
+    private Vec3 stepScan(@Nullable Circle circle) {
+        Scan sc = scan;
+        if (sc == null) return null;
+        ServerLevel level = self.serverLevel();
+        if (sc.best == null) { // 評分階段
+            int end = Math.min(sc.candidates.size(), sc.index + SCORE_PER_TICK);
+            for (; sc.index < end; sc.index++) {
+                BlockPos c = sc.candidates.get(sc.index);
+                if (outside(circle, c.getX(), c.getZ())) continue;
+                BlockPos p = AiNavigator.standPos(level, c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
+                if (p == null || Math.abs(p.getY() - c.getY()) > 2 || p.getY() - sc.base < MIN_RISE) continue;
+                Vec3 at = Vec3.atBottomCenterOf(p);
+                if (brain.board.banned(p, brain.now) || !brain.zoneAllows(at) || TeamBlackboard.of(self.getUUID()).dangers.inside(p.getX(), p.getZ(), brain.now)
+                    || used.stream().anyMatch(u -> u.distanceToSqr(at) < 36)) continue;
+                double score = Math.min(20, p.getY() - sc.base) * 4 - Math.sqrt(p.distSqr(self.blockPosition()));
+                if (circle != null) {
+                    double fromCenter = Math.hypot(p.getX() - circle.nextX(), p.getZ() - circle.nextZ());
+                    score -= Math.max(0, fromCenter - circle.nextRadius());
+                    // 中後期偏好圈邊（背後是毒圈）
+                    if (circle.completedStages() >= 2) score += Math.min(1, fromCenter / Math.max(1, circle.nextRadius())) * 12;
+                }
+                sc.scores.put(p, score);
             }
-            scores.put(p, score);
+            if (sc.index >= sc.candidates.size()) {
+                sc.best = new ArrayList<>(sc.scores.keySet());
+                sc.best.sort(Comparator.comparingDouble((BlockPos p) -> sc.scores.get(p)).reversed());
+            }
+            return null;
         }
-        List<BlockPos> best = new ArrayList<>(scores.keySet());
-        best.sort(Comparator.comparingDouble((BlockPos p) -> scores.get(p)).reversed());
-        // 只驗證分數最高的幾個走不走得到（尋路很花時間）
-        for (int i = 0; i < Math.min(2, best.size()); i++) {
-            Vec3 at = Vec3.atBottomCenterOf(best.get(i));
-            // 先確認走得到（樓梯、梯子、3 格內可翻的外牆）；到不了的屋頂暫時列入黑名單
-            int checked = brain.nav.checkReach(at, brain.now);
-            if (checked > 0) return at;
-            if (checked < 0) brain.board.ban(best.get(i), brain.now);
+        // 驗證階段：只驗證分數最高的幾個走不走得到（尋路很花時間），每 tick 一個
+        if (sc.verify >= Math.min(2, sc.best.size())) {
+            scan = null;
+            return null;
         }
+        BlockPos pick = sc.best.get(sc.verify++);
+        Vec3 at = Vec3.atBottomCenterOf(pick);
+        // 先確認走得到（樓梯、梯子、3 格內可翻的外牆）；到不了的屋頂暫時列入黑名單
+        int checked = brain.nav.checkReach(at, brain.now);
+        if (checked > 0) {
+            scan = null;
+            return at;
+        }
+        if (checked < 0) brain.board.ban(pick, brain.now);
         return null;
     }
 }

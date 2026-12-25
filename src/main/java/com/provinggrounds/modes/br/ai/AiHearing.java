@@ -1,6 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
-import com.provinggrounds.gun.PgGunOps;
+import com.provinggrounds.compat.TaczBot;
 import com.provinggrounds.modes.br.ai.AISoundEventBus.Kind;
 import net.minecraft.world.phys.Vec3;
 
@@ -67,19 +67,6 @@ final class AiHearing {
     @Nullable private Vec3 prefireAt;
     private long prefireUntil, fireUntil, prefireUsed;
 
-    /** 仲裁器用的模組：轉角提前開火。 */
-    final IAiTacticalModule prefire = IAiTacticalModule.of(c -> wantsPrefire(c.target()), c -> tickPrefire(c.target()), c -> {
-        prefireAt = null;
-        fireUntil = 0;
-    });
-
-    private boolean wantsPrefire(@Nullable AiSenses.Contact target) {
-        if (target != null && target.visible) return false;
-        if (prefireAt != null) return true;
-        return recent().stream().anyMatch(h -> (h.kind() == Kind.HEAL || h.kind() == Kind.RELOAD) && h.tick() > prefireUsed
-            && h.pos().distanceToSqr(brain.self.position()) <= 10 * 10);
-    }
-
     /**
      * 10 格內牆後／門後的敵人正在換彈或打藥：壓上去，繞出轉角、推開門看得到聲源位置的瞬間先開火 0.5 秒。
      */
@@ -127,7 +114,7 @@ final class AiHearing {
     boolean tickEvade() {
         boolean pending = false;
         for (Heard h : recent()) {
-            // AA：GRENADE_DODGE——聽到拉插銷後依難度反應時間才閃；有效期加上最長反應時間，弱 AI 才來得及動作
+            // 依強度的反應時間到了才閃；有效期加上最長反應時間，弱 AI 才來得及動作
             if (h.kind() != Kind.THROW || h.tick() <= evadedTick || brain.now - h.tick() > 20 + AiReactionHelper.MAX_DELAY) continue;
             pending = true;
             if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GRENADE_DODGE, true, brain.now)) continue;
@@ -197,7 +184,7 @@ final class AiHearing {
             if (arrived || brain.nav.failed()) focusUntil = now;
             return "聽到補血聲前壓";
         }
-        PgGunOps.aim(self, dist > 8);
+        TaczBot.aim(self, dist > 8);
         brain.lookAt(at);
         // 近處交火聲：架一下槍後，全隊狀態好就摸過去
         if (priority(focus.kind()) >= 3 && focusUntil - now < 25 && self.getHealth() > self.getMaxHealth() * 0.7f

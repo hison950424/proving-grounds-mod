@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
  * 檔案: BoomMelonEntity.java
  * 目的: 阿拉花瓜的爆炸小村民（計畫書 H 二-16）。自訂實體（繼承 PathfinderMob，不是原版 Animal，直接 addFreshEntity、
  *   不走 MobSpawnType 生成管線，不會被伺服器禁怪攔截）。外觀由 BoomMelonRenderer 畫成帶降落傘的小村民。
- *   行為（降落傘緩降、追敵、貼身自爆）由 PlanGSpecials.tickChickens 驅動；這裡只提供實體本體。
+ *   行為（降落傘緩降、追敵、貼身自爆）由 AssaultSpecials.tickMelons 驅動；這裡只提供實體本體。
  */
 public class BoomMelonEntity extends PathfinderMob {
 
@@ -43,6 +43,10 @@ public class BoomMelonEntity extends PathfinderMob {
     public static BoomMelonEntity create(net.minecraft.server.level.ServerLevel level) {
         return new BoomMelonEntity(SpecialRegistry.BOOM_MELON.get(), level);
     }
+
+    /** 不寫進存檔：伺服器重開後沒有人控制牠。 */
+    @Override
+    public boolean shouldBeSaved() { return false; }
 
     @Override
     public boolean removeWhenFarAway(double dist) { return false; }

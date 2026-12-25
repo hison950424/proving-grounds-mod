@@ -53,7 +53,7 @@ public class AirdropManager {
         double y;
         BlockPos target;
         @Nullable Entity display;
-        /** 信號彈的假空投：放置者（落地後這個箱子是誘餌）。 */
+        /** 假信號槍的使用者：落地變成假箱（null = 真空投）。 */
         @Nullable java.util.UUID fakeOwner;
 
         Drop(int x, double y, int z, BlockPos target) {
@@ -172,11 +172,8 @@ public class AirdropManager {
 
     /**
      * 信號槍（計畫書 4 的 18 號）：在玩家的 x、z 召喚一個空投，不計入每場空投上限，並通知全體玩家。
-     * 空投位置照常顯示在地圖上。
+     * 空投位置照常顯示在地圖上。fake = 假信號槍：廣播、外觀、地圖標記都一樣，落地的是假箱。
      */
-    public void flareDrop(net.minecraft.server.level.ServerPlayer p) { flareDrop(p, false); }
-
-    /** fake = 信號彈的假空投（外觀、通知都跟真的一樣，落地後打開會噴臭氣與閃光）。 */
     public void flareDrop(net.minecraft.server.level.ServerPlayer p, boolean fake) {
         PGConfig c = PGConfig.SERVER;
         int x = Mth.floor(p.getX()), z = Mth.floor(p.getZ());

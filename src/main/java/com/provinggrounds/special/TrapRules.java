@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * 檔案: TrapRules.java
- * 目的: 陷阱類道具（地雷、閃光絆線）共用規則（計畫書 G 第三章）：
+ * 目的: 靜電線圈與絆線的共用規則：
  *   - 單一發現者永久顯形名單：用逗號隔開的 UUID 字串存在實體同步資料裡，兩端都能查；
  *   - 連續碰撞檢測：目標「上一 tick 到這一 tick」的水平移動線段到陷阱的最短距離，高速衝刺也不會漏判。
  */
@@ -16,10 +16,13 @@ public final class TrapRules {
     /** 部署後這麼多 tick 內對所有人可見，之後才隱形。 */
     public static final int VISIBLE_TICKS = 20;
 
+    /** 名單寫成這樣代表所有人都看得到。 */
+    public static final String EVERYONE = "*";
+
     private TrapRules() {}
 
     public static boolean revealedTo(String csv, UUID id) {
-        return !csv.isEmpty() && csv.contains(id.toString());
+        return csv.equals(EVERYONE) || csv.contains(id.toString());
     }
 
     public static String add(String csv, UUID id) {

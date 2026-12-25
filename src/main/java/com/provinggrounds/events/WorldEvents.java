@@ -24,10 +24,13 @@ public class WorldEvents {
         GameManager.get().setServer(server);
         // 讀取跨局玩家資料（world/data/provinggrounds_players.dat）
         PlayerDataManager.get().attach(server);
+        com.provinggrounds.data.AiTierStore.restore(server); // 全場 AI 強度還原
         // 崩潰恢復：一律從大廳開始；參賽者重新登入時依 pg_br 標記還原
         GameManager.get().reset();
-        // 原生武器／配件定義檢查
-        for (String line : com.provinggrounds.gun.PgGunOps.report()) com.provinggrounds.ProvingGroundsMod.LOGGER.info(line);
+        int ghosts = com.provinggrounds.data.AltarLedger.pruneMissing(server);
+        if (ghosts > 0) com.provinggrounds.ProvingGroundsMod.LOGGER.info("Removed {} altar records without an altar block", ghosts);
+        // 彈藥分類檢查（槍械包有沒有放、幾把槍已分類）
+        for (String line : com.provinggrounds.compat.AmmoCategories.report()) com.provinggrounds.ProvingGroundsMod.LOGGER.info(line);
     }
 
     @SubscribeEvent
@@ -38,6 +41,7 @@ public class WorldEvents {
         MarkerScanJob.reset();
         com.provinggrounds.data.MapRenderJob.reset();
         com.provinggrounds.data.MapRelightJob.reset();
+        com.provinggrounds.data.GlassServerJob.reset();
         com.provinggrounds.data.BRMapGenerator.reset();
         com.provinggrounds.modes.arena.ArenaMapGenerator.reset();
         com.provinggrounds.data.MapImageStore.clearCache();
@@ -59,6 +63,7 @@ public class WorldEvents {
         MarkerScanJob.tickCurrent(); // 舊箱子 marker 匯入／刪除（只在大廳啟動）
         com.provinggrounds.data.MapRenderJob.tickCurrent(); // 產生地圖俯視圖（只在大廳啟動）
         com.provinggrounds.data.MapRelightJob.tickCurrent(); // 大逃殺地圖光照重建（只在大廳或建圖中啟動）
+        com.provinggrounds.data.GlassServerJob.tickCurrent(); // 更換全伺服器玻璃（對局中自動暫停）
         com.provinggrounds.data.BRMapGenerator.tickCurrent(); // 程序化大逃殺地圖生成（只在大廳啟動）
         com.provinggrounds.modes.arena.ArenaMapGenerator.tickCurrent(); // 團隊室內地圖生成（只在大廳啟動）
         com.provinggrounds.core.LobbyManager.get().tick(event.getServer()); // 大廳：同步選單、強制開始倒數

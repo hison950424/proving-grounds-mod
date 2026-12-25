@@ -29,8 +29,11 @@ public final class ClientAirStrafe {
 
     private static boolean stepCurveActive;
     private static boolean stepBrakeActive;
+    private static boolean stepSteerActive;
+    private static boolean airSteerUsed;
     private static double preStepSpeed;
     private static float stepYawDelta;
+    private static float stepFwd;
     private static float stepSide;
 
     private static boolean lastSentAir;
@@ -45,13 +48,16 @@ public final class ClientAirStrafe {
         brakedZero = false;
         stepCurveActive = false;
         stepBrakeActive = false;
+        stepSteerActive = false;
+        airSteerUsed = false;
         lastSentAir = false;
         lastSentMode = -1;
     }
 
     public static boolean isExcluded(Player p) {
         if (AirStrafePhysics.isBaseExcluded(p)) return true;
-        return p != null && p.isLocalPlayer() && ClientDiveData.diving();
+        return p != null && p.isLocalPlayer()
+            && (ClientDiveData.diving() || com.provinggrounds.special.client.ClientPlan15.dashing()); // DASH 比跳躍快，不能被空中限速砍掉
     }
 
     public static boolean shouldZeroClientStepHeight(Player p) {
@@ -85,11 +91,13 @@ public final class ClientAirStrafe {
     public static Vec3 beforeTravel(LocalPlayer p, Vec3 travelVector) {
         stepCurveActive = false;
         stepBrakeActive = false;
+        stepSteerActive = false;
         if (p == null || isExcluded(p)) {
             if (active || jumpedThisAir) {
                 active = false;
                 jumpedThisAir = false;
                 brakedZero = false;
+                airSteerUsed = false;
                 syncIfChanged(false, AirStrafePhysics.MODE_NONE);
             }
             if (p != null) {
@@ -104,6 +112,7 @@ public final class ClientAirStrafe {
                 active = false;
                 jumpedThisAir = false;
                 brakedZero = false;
+                airSteerUsed = false;
                 syncIfChanged(false, AirStrafePhysics.MODE_NONE);
             }
             wasOnGround = true;
@@ -131,7 +140,20 @@ public final class ClientAirStrafe {
         float side = p.input.leftImpulse; // A = +1, D = -1
 
         boolean curveInput = (-yawDelta * side) > 0.15f && Math.abs(side) > 0.1f;
-        if (forwardTakeoff && fwd < -0.1f && !curveInput) {
+        boolean counterInput = AirStrafePhysics.isCounterStrafeInput(vel, curYaw, fwd, side);
+        if (counterInput || curveInput || fwd < -0.1f) { // 按住後退一律走空中操控，才能退回來
+            stepSteerActive = true;
+            stepCurveActive = curveInput;
+            airSteerUsed = true;
+            preStepSpeed = Math.hypot(vel.x, vel.z);
+            stepYawDelta = yawDelta;
+            stepFwd = fwd;
+            stepSide = side;
+            syncIfChanged(jumpedThisAir, counterInput ? AirStrafePhysics.MODE_COUNTER_STRAFE : AirStrafePhysics.MODE_STRAFE);
+            return travelVector;
+        }
+
+        if (forwardTakeoff && fwd < -0.1f) {
             stepBrakeActive = true;
             Vec3 decayed = AirStrafePhysics.applyBrakeDecay(vel);
             if (Math.hypot(decayed.x, decayed.z) < 0.04) brakedZero = true;
@@ -140,15 +162,10 @@ public final class ClientAirStrafe {
             return new Vec3(travelVector.x, travelVector.y, Math.max(travelVector.z, -0.25));
         }
 
-        if (curveInput) {
-            stepCurveActive = true;
+        if (airSteerUsed) {
             preStepSpeed = Math.hypot(vel.x, vel.z);
-            stepYawDelta = yawDelta;
-            stepSide = side;
-            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_STRAFE);
-        } else {
-            syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_NORMAL);
         }
+        syncIfChanged(jumpedThisAir, AirStrafePhysics.MODE_NORMAL);
         return travelVector;
     }
 
@@ -161,9 +178,21 @@ public final class ClientAirStrafe {
             p.setDeltaMovement(capped);
             return;
         }
-        if (stepCurveActive) {
-            p.setDeltaMovement(AirStrafePhysics.stepAirCurve(v, p.getYRot(), preStepSpeed, takeoffSpeed, stepYawDelta, stepSide));
+        // 受擊擊退不在限速範圍內
+        if (p.hurtTime > 0) return;
+        double cap = AirStrafePhysics.airSpeedCap(takeoffSpeed);
+        if (stepSteerActive) {
+            v = AirStrafePhysics.stepCounterStrafeAir(v, p.getYRot(), stepFwd, stepSide, takeoffSpeed, stepCurveActive);
+        } else if (airSteerUsed) {
+            // 轉向後平滑保持動量（不超過上限、只衰減不增加）
+            double curH = Math.hypot(v.x, v.z);
+            double holdH = Math.min(cap, preStepSpeed * 0.992);
+            if (curH > 1e-5 && curH < holdH) {
+                double s = holdH / curH;
+                v = new Vec3(v.x * s, v.y, v.z * s);
+            }
         }
+        p.setDeltaMovement(AirStrafePhysics.limitHorizontal(v, cap));
     }
 
     private static void syncIfChanged(boolean airJump, byte mode) {

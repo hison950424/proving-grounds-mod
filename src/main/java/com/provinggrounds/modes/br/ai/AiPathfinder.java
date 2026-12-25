@@ -34,6 +34,7 @@ import javax.annotation.Nullable;
  * 檔案: AiPathfinder.java
  * 目的: 自製的 AI 3D 尋路（A* 演算法），照「玩家能做的動作」找路：
  *       走路、斜走、跳上一格、往下跳（關閉摔落傷害時任意高度，否則 3 格內）、翻爬 1.5～3 格高的牆、爬梯子、
+ *       從站姿爬進 1～3 格高、上方只剩 1～1.5 格的開口（窗戶、矮洞），再從開口另一側落下、
  *       開木門與柵欄門（正對門框直走）、游泳；
  *       1.5 格高的通道要蹲下、1 格高的通道要趴下；樓梯是 45 度斜坡（腳底高度算在中央、順著樓梯方向走）。
  *       高度差的權重很高，目標在別的樓層時會先找通往那一層的路，不會停在正上方打轉。
@@ -93,7 +94,11 @@ final class AiPathfinder {
     private final Map<BlockPos, Long> penalties;
     /** 交戰熱區中心：穿過的節點成本很高。 */
     private List<Vec3> dangers = List.of();
+    /** 最高翻得過幾格高的牆（弱級 AI 較低）。 */
+    private double maxClimb = 3.0;
     private static final double DANGER_COST = 5;
+    /** 矮入口離地不到這個高度：站在地上直接爬，不用先跳。 */
+    static final double JUMP_FREE_LOW = 1.06;
     private final Map<BlockPos, Cell> cells = new HashMap<>();
     private final Map<BlockPos, Node> nodes = new HashMap<>();
     private final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.score, b.score));
@@ -112,13 +117,19 @@ final class AiPathfinder {
      */
     static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
                        boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers) {
+        return find(level, from, goal, near, anyHeight, breakGlass, canProne, penalties, maxNodes, dangers, 3.0);
+    }
+
+    static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
+                       boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers, double maxClimb) {
         AiPathfinder finder = new AiPathfinder(level, breakGlass, canProne, penalties);
         finder.dangers = dangers;
+        finder.maxClimb = maxClimb;
         return finder.search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
     }
 
-    /** 出口搜尋結果：路線、中繼點，open = 中繼點在露天。 */
-    record Exit(List<Step> steps, Vec3 pos, boolean open) {}
+    /** 出口搜尋結果：路線與中繼點。 */
+    record Exit(List<Step> steps, Vec3 pos) {}
 
     /** 這一格頭上完全沒有遮蓋（玻璃屋頂也算有遮蓋，樹葉不算）。 */
     static boolean openSky(ServerLevel level, BlockPos p) {
@@ -126,20 +137,20 @@ final class AiPathfinder {
     }
 
     /**
-     * 找出建築的路（不管安全區方向）：從腳下照路程由近到遠展開，第一個走得到的露天位置就是出口；
-     * 展開完都沒有露天位置，就回傳走得到的、比自己高至少 2 格的樓梯或門（往上一層走）。
-     * 只考慮水平 radius 格內、高度 -2～+up 且 allowed 同意的位置。回傳的位置保證走得到；找不到回傳 null。
+     * 找走出建築的路：從腳下照路程由近到遠展開，第一個走得到的露天位置就是出口；
+     * 都沒有就回傳走得到、比自己高至少 2 格的樓梯或門（往上一層走）。只考慮水平 radius 格內、高度 -2～+up、allowed 同意的位置。
      */
     @Nullable
     static Exit findExit(ServerLevel level, Vec3 from, boolean breakGlass, boolean canProne, Map<BlockPos, Long> penalties,
-                         int maxNodes, int radius, int up, Predicate<Vec3> allowed, List<Vec3> dangers) {
+                         int maxNodes, int radius, int up, Predicate<Vec3> allowed, List<Vec3> dangers, double maxClimb) {
         AiPathfinder finder = new AiPathfinder(level, breakGlass, canProne, penalties);
         finder.dangers = dangers;
+        finder.maxClimb = maxClimb;
         Node start = finder.startNode(from);
         if (start == null) return null;
         finder.nodes.put(start.pos, start);
         finder.open.add(start);
-        Node outside = null, upper = null;
+        Node end = null;
         double upperValue = -Double.MAX_VALUE;
         int expanded = 0;
         while (!finder.open.isEmpty() && expanded < maxNodes) {
@@ -148,28 +159,23 @@ final class AiPathfinder {
             n.closed = true;
             expanded++;
             double dx = n.pos.getX() + 0.5 - from.x, dz = n.pos.getZ() + 0.5 - from.z;
-            if (dx * dx + dz * dz > (double) radius * radius) continue; // 不超出搜尋半徑
+            if (dx * dx + dz * dz > (double) radius * radius) continue;
             double rise = n.cell.floor() - start.cell.floor();
-            if (n != start && rise >= -2 && rise <= up
-                && allowed.test(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5))) {
+            if (n != start && rise >= -2 && rise <= up && allowed.test(new Vec3(n.pos.getX() + 0.5, n.cell.floor(), n.pos.getZ() + 0.5))) {
                 if (openSky(level, n.pos)) {
-                    outside = n;
+                    end = n;
                     break;
                 }
-                if (rise >= 2 && (n.cell.stair() || openable(level.getBlockState(n.pos)))) {
-                    double value = rise * 10 - n.cost * 0.1;
-                    if (value > upperValue) {
-                        upperValue = value;
-                        upper = n;
-                    }
+                double value = rise * 10 - n.cost * 0.1;
+                if (rise >= 2 && value > upperValue && (n.cell.stair() || openable(level.getBlockState(n.pos)))) {
+                    upperValue = value;
+                    end = n;
                 }
             }
             finder.expand(n, null, true); // 沒有目標點：估計值一律 0
         }
-        Node end = outside != null ? outside : upper;
         if (end == null) return null;
-        return new Exit(finder.steps(start, end), new Vec3(end.pos.getX() + 0.5, end.cell.floor(), end.pos.getZ() + 0.5),
-            outside != null);
+        return new Exit(finder.steps(start, end), new Vec3(end.pos.getX() + 0.5, end.cell.floor(), end.pos.getZ() + 0.5));
     }
 
     /** 這格是不是 AI 打得破的玻璃（玻璃、玻璃片，且這個位置允許破壞）。鐵欄杆一律當作打不破。 */
@@ -265,7 +271,7 @@ final class AiPathfinder {
         return null;
     }
 
-    private void expand(Node n, Vec3 goal, boolean anyHeight) {
+    private void expand(Node n, @Nullable Vec3 goal, boolean anyHeight) {
         boolean fromLow = n.cell.posture() != Posture.STAND;
         for (int[] d : DIRS) {
             boolean diagonal = d[0] != 0 && d[1] != 0;
@@ -297,8 +303,18 @@ final class AiPathfinder {
                 Move move;
                 if (Math.abs(diff) <= (stairs ? 1.1 : 0.6)) {
                     move = Move.WALK;
-                } else if (low && !(!fromLow && c.posture() == Posture.PRONE && diff > 0.6 && diff <= 1.25)) {
-                    continue; // 矮通道裡不能跳、不能爬（計畫書 AE-04 例外：從站立格跳進離地 1 格的 1x1 單格趴下孔洞）
+                } else if (!fromLow && low && !diagonal && !stairs && lowClimb(diff, maxClimb)) {
+                    // 頭頂要讓得開：高處的開口要先跳起來抓，一格高的直接爬
+                    double head = diff < JUMP_FREE_LOW ? c.floor() + 1.0 : c.floor() + 1.8;
+                    if (!clear(n.pos.getX(), n.cell.floor() + 1.8, head, n.pos.getZ())) continue;
+                    move = Move.CLIMB;
+                    cost += 5;
+                } else if (fromLow && !diagonal && !stairs && c.posture() == Posture.STAND && diff < -0.6 && (freeFall || diff >= -3.2)) {
+                    if (!clear(x, c.floor() + 1.8, n.cell.floor() + 0.9, z)) continue; // 從窗洞、矮洞邊緣落下
+                    move = Move.DROP;
+                    cost += dropCost(diff);
+                } else if (low) {
+                    continue; // 矮通道裡不能跳、不能往上爬
                 } else if (diff > 0.6 && diff <= 1.25) {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) continue; // 起跳要有頭頂空間
                     move = Move.JUMP;
@@ -307,7 +323,7 @@ final class AiPathfinder {
                     if (!clear(x, c.floor() + 1.8, n.cell.floor() + 1.8, z)) continue; // 往下跳的那一柱不能有東西擋
                     move = Move.DROP;
                     cost += dropCost(diff);
-                } else if (!diagonal && diff >= 1.5 && diff <= 3.0) {
+                } else if (!diagonal && diff >= 1.5 && diff <= maxClimb) {
                     if (!clear(n.pos.getX(), n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ())) {
                         // 頭上是外凸屋簷：退後一格起跳翻得上去才算
                         if (!clear(n.pos.getX() - d[0], n.cell.floor() + 1.8, c.floor() + 1.8, n.pos.getZ() - d[1])
@@ -354,6 +370,9 @@ final class AiPathfinder {
         if (isStair(here) || isStair(under)) return true;
         return here.getCollisionShape(level, side).isEmpty() && under.getCollisionShape(level, side.below()).isEmpty();
     }
+
+    /** 從站姿爬得進「上方只剩 1～1.5 格」的開口：至少接近一格高（更矮的用走的），最高同翻牆上限。 */
+    static boolean lowClimb(double diff, double maxClimb) { return diff >= 0.9 && diff <= maxClimb; }
 
     private double dropCost(double diff) {
         return freeFall ? 0.2 + Math.min(1.5, -diff * 0.05) : 0.35 * -diff;

@@ -27,11 +27,11 @@ public final class ActionSounds {
     private ActionSounds() {}
 
     public static boolean isMedical(ItemStack s) {
-        return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.PgMedkitItem;
+        return !s.isEmpty() && s.getItem().getClass().getName().equals("me.xjqsh.lrtactical.item.ConsumableItem");
     }
 
     public static boolean isThrowable(ItemStack s) {
-        return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.PgThrowableItem;
+        return !s.isEmpty() && s.getItem().getClass().getName().equals("me.xjqsh.lrtactical.item.ThrowableItem");
     }
 
     public static void relay(ServerPlayer p, ResourceLocation sound, float volume, float pitch) {

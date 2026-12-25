@@ -59,11 +59,9 @@ public final class SpecialEvents {
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
         Totem.tick(p);
-        if (p.hasEffect(SpecialRegistry.SLEEPY.get())) p.setPose(net.minecraft.world.entity.Pose.SWIMMING); // GO TO SLEEP：強制趴下（AI 也一樣）
-        else if (p.hasEffect(SpecialRegistry.DRONE_CTRL.get())) p.setPose(net.minecraft.world.entity.Pose.CROUCHING); // 遙控無人機：本體蹲著不動
+        SpecialPreviewManager.tick(p);
         com.provinggrounds.core.Hitbox.record(p); // 精準命中的位置記錄（延遲補償用）
         KnockbackShield.tick(p);
-        SpecialPreviewManager.tickServer(p);
         if (p.tickCount % 20 == 0) KnockbackShield.sanity(p);
         if (p.hasEffect(SpecialRegistry.GASSED.get())) {
             var r = p.getRandom();
@@ -92,11 +90,11 @@ public final class SpecialEvents {
         if (com.provinggrounds.venue.VenueCombat.inTraining(p)) return; // 訓練場不消耗護盾泡泡
         Long popped = BUBBLE_POPPED.get(p.getUUID());
         if (popped != null && p.server.getTickCount() - popped <= 1) {
-            // 護盾泡泡剛擋下的那一下：同一發攻擊的其他部分（例如 原生槍械的穿甲傷害是分開扣的）也一起擋掉
+            // 護盾泡泡剛擋下的那一下：同一發攻擊的其他部分（例如 TACZ 的穿甲傷害是分開扣的）也一起擋掉
             event.setCanceled(true);
             return;
         }
-        // 不能看「無視無敵」標籤：原生槍械的 bullet_void 子彈也在那個標籤裡，會讓護盾泡泡擋不到
+        // 不能看「無視無敵」標籤：TACZ 的 bullet_void 子彈也在那個標籤裡，會讓護盾泡泡擋不到
         if (p.hasEffect(SpecialRegistry.SHIELD_BUBBLE.get())) {
             // 護盾泡泡：第一下傷害完全取消，給額外生命值（不會消失）與加速，只觸發一次
             event.setCanceled(true);
@@ -106,8 +104,8 @@ public final class SpecialEvents {
             Engines.addExtraHealth(p, s.bubbleAbsorption.get().floatValue());
             int speed = SpecialConfig.ticks(s.bubbleSpeedSeconds);
             if (speed > 0) Engines.effect(p, SpecialRegistry.BUBBLE_SPEED.get(), speed, 0);
-            ZoneFx.burst(p.serverLevel(), p.position().add(0, 1, 0), 1.4, 0x6CF, 12);
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 1.2f, 1.2f);
+            p.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GLOW, p.getX(), p.getY() + 1, p.getZ(), 30, 0.5, 0.8, 0.5, 0.05);
             return;
         }
         if (KnockbackShield.tryBlock(p, src, event.getAmount())) event.setCanceled(true);
@@ -124,8 +122,7 @@ public final class SpecialEvents {
         var src = event.getSource();
         if (src.is(DamageTypes.FELL_OUT_OF_WORLD) || src.is(DamageTypes.GENERIC_KILL)) return;
         var off = p.getInventory().offhand.get(0);
-        if (!off.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)
-            || !com.provinggrounds.data.helper.PgItemDataHelper.getBoolean(off, com.provinggrounds.events.OffhandEvents.SYSTEM_TAG)) return;
+        if (!off.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING) || !off.hasTag() || !off.getTag().getBoolean(com.provinggrounds.events.OffhandEvents.SYSTEM_TAG)) return;
         event.setCanceled(true);
         SpecialConfig s = SpecialConfig.get();
         Totem.remove(p);
@@ -134,7 +131,7 @@ public final class SpecialEvents {
         Engines.addExtraHealth(p, s.totemAbsorption.get().floatValue());
         int regen = SpecialConfig.ticks(s.totemRegenSeconds);
         if (regen > 0) p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, regen, 0, false, false, true));
-        ZoneFx.burst(p.serverLevel(), p.position().add(0, 1, 0), 2.2, ZoneFx.YELLOW, 16);
+        p.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.TOTEM_OF_UNDYING, p.getX(), p.getY() + 1, p.getZ(), 60, 0.4, 0.8, 0.4, 0.4);
         float vol = s.totemSoundVolume.get().floatValue();
         if (vol > 0) p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, vol, 1f);
     }
@@ -150,7 +147,7 @@ public final class SpecialEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
-            SpecialPreviewManager.cancelPreview(p, false);
+            SpecialPreviewManager.end(p, false);
             KnockbackShield.restore(p);
             com.provinggrounds.core.Footsteps.setQuiet(p.getUUID(), false);
             com.provinggrounds.core.Hitbox.forget(p.getUUID());

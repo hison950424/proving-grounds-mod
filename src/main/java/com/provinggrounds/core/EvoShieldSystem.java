@@ -39,15 +39,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: EvoShieldSystem.java
- * 目的: APEX 式四部位進化護甲系統（Evo Shield）。
- *   - 四階護甲容量（頭 20% / 胸 40% / 腿 28% / 靴 12%）：
- *       T1 皮革（白）：50（頭 10、胸 20、腿 14、靴 6），累計傷害 150 升 T2
- *       T2 鐵（藍）：  75（頭 15、胸 30、腿 21、靴 9），累計傷害 450（+300）升 T3
- *       T3 鑽石（紫）：100（頭 20、胸 40、腿 28、靴 12），累計傷害 950（+500）升 T4
- *       T4 獄髓（紅）：125（頭 25、胸 50、腿 35、靴 15）
- *   - 單體直接攻擊只扣命中部位護盾，打穿與 0 護盾直擊皆 1:1 進本體 HP。
- *   - 爆炸與毒圈（OUTSIDE_BORDER）依 20% / 40% / 28% / 12% 同時扣除各部位，已碎部位直接進 HP。
- *   - 脫戰滿 8 秒（160 tick）且在安全區內，依 頭 -> 胸 -> 腿 -> 靴 順序每秒被動恢復 3.0 護盾。
+ * 目的: APEX 式全身進化護甲系統（Evo Shield）。
+ *   - 全身制：整套只有一池護盾，存在胸甲的 NBT 上（其他部位只是外觀）。
+ *       T1 皮革（白）15，累計傷害 150 升 T2；T2 鐵（藍）30，450 升 T3；T3 鑽石（紫）45，950 升 T4；T4 獄髓（紅）60
+ *   - 任何傷害（子彈、近戰、爆炸、毒圈）都先扣這一池，打穿與 0 護盾直擊皆 1:1 進本體 HP。
+ *   - （已取消）護甲不再被動恢復，只能靠電池與修復道具。
+ *   - 只管玩家（含 AI 敵人）；倒地中不擋傷害。護甲修復包讓該件護盾上限 +25%、強化版讓該件多擋 1.5% 子彈傷害。
  *   - 僅大逃殺啟用傷害累積進化；非 BR 模式沿用既有固定階護甲與護盾池，不進化。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -56,13 +53,15 @@ public final class EvoShieldSystem {
     public static final String TAG_SHIELD = "pg_evo_shield";
     public static final int PASSIVE_DELAY_TICKS = 8 * 20; // 160 ticks
     public static final double PASSIVE_REGEN_PER_TICK = 3.0 / 20.0; // +3 HP/s
+    /** 被動恢復每幾 tick 結算一次（一次補足這段時間的量，避免每 tick 都同步裝備）。 */
+    public static final int PASSIVE_REGEN_EVERY = 10;
 
     /** 部位順序：0=HEAD, 1=CHEST, 2=LEGS, 3=FEET。 */
     public static final EquipmentSlot[] SLOTS = {
         EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
     /** 部位護盾分攤比例（總和 1.00）：頭 20% / 胸 40% / 腿 28% / 靴 12%。 */
-    public static final double[] SLOT_SHARE = { 0.20, 0.40, 0.28, 0.12 };
+    public static final double[] SLOT_SHARE = { 0.0, 1.0, 0.0, 0.0 };
 
     /** 進化門檻（累計有效對敵傷害）。 */
     public static final double EVO_T2_THRESHOLD = 150.0;
@@ -71,10 +70,10 @@ public final class EvoShieldSystem {
 
     public enum Tier {
         NONE(0, 0, 0, 0, 0, 0xFF666E7A),
-        T1(1, 10, 20, 14, 6, 0xFFF2F5F8),   // 白（皮革）
-        T2(2, 15, 30, 21, 9, 0xFF3FA9F5),   // 藍（鐵）
-        T3(3, 20, 40, 28, 12, 0xFFB066FF),  // 紫（鑽石）
-        T4(4, 25, 50, 35, 15, 0xFFE84848);  // 紅（獄髓）
+        T1(1, 0, 15, 0, 0, 0xFFF2F5F8),   // 白（皮革）
+        T2(2, 0, 30, 0, 0, 0xFF2A5CD6),   // 藍（鐵）
+        T3(3, 0, 45, 0, 0, 0xFF7B2FC9),  // 紫（鑽石）
+        T4(4, 0, 60, 0, 0, 0xFFB01E1E);  // 紅（獄髓）
 
         public final int level;
         public final double head, chest, legs, feet;
@@ -216,8 +215,10 @@ public final class EvoShieldSystem {
 
     /** 單部位進化後保留已損缺口並加上階段差額。 */
     public static double evolvedShield(Tier from, Tier to, int slotIdx, double currentShield) {
-        double oldMax = from.maxForSlot(slotIdx);
-        double newMax = to.maxForSlot(slotIdx);
+        return evolvedShield(from.maxForSlot(slotIdx), to.maxForSlot(slotIdx), currentShield);
+    }
+
+    private static double evolvedShield(double oldMax, double newMax, double currentShield) {
         if (newMax <= oldMax) return Math.max(0.0, Math.min(newMax, currentShield));
         double damagedGap = Math.max(0.0, oldMax - Math.max(0.0, currentShield));
         return Math.max(0.0, Math.min(newMax, newMax - damagedGap));
@@ -301,13 +302,35 @@ public final class EvoShieldSystem {
     public static double maxShield(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)) return 0.0;
         int idx = slotIndex(armor.getEquipmentSlot());
-        return idx < 0 ? 0.0 : tierForMaterial(armor.getMaterial()).maxForSlot(idx);
+        return idx < 0 ? 0.0 : tierForMaterial(armor.getMaterial()).maxForSlot(idx) * (1.0 + capBonus(stack));
+    }
+
+    /** 護甲修復包：該件護盾上限加成（沒用過 = 0）。 */
+    private static double capBonus(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || tag.getInt(com.provinggrounds.special.SpecialUse.DURA_TAG) <= 0) return 0.0;
+        try {
+            return com.provinggrounds.config.PGConfig.SERVER.special.armorRepairDuraBonus.get();
+        } catch (IllegalStateException e) {
+            return 0.25; // 設定還沒載入
+        }
+    }
+
+    /** 強化護甲修復包：打中該部位的子彈傷害要乘上的倍率。 */
+    public static double bulletMultiplier(ItemStack piece) {
+        CompoundTag tag = piece.getTag();
+        if (tag == null || !tag.getBoolean(com.provinggrounds.special.SpecialUse.BULLETPROOF_TAG)) return 1.0;
+        try {
+            return 1.0 - com.provinggrounds.config.PGConfig.SERVER.special.armorPlusBulletproofBonus.get();
+        } catch (IllegalStateException e) {
+            return 0.985;
+        }
     }
 
     public static double getShield(ItemStack stack) {
         double max = maxShield(stack);
         if (max <= 0) return 0.0;
-        CompoundTag tag = com.provinggrounds.data.helper.PgItemDataHelper.getRootOrNull(stack);
+        CompoundTag tag = stack.getTag();
         if (tag == null || !tag.contains(TAG_SHIELD)) return max;
         double val = tag.getDouble(TAG_SHIELD);
         if (val <= 1e-6) return 0.0;
@@ -319,16 +342,15 @@ public final class EvoShieldSystem {
         if (max <= 0) return;
         double clamped = Math.max(0.0, Math.min(max, shield));
         if (clamped <= 1e-6) clamped = 0.0;
-        com.provinggrounds.data.helper.PgItemDataHelper.setDouble(stack, TAG_SHIELD, clamped);
-        stack.setDamageValue(0); // 護盾值改由資料層統一管理，絕不讓原版耐久損毀防具
+        stack.getOrCreateTag().putDouble(TAG_SHIELD, clamped);
+        stack.setDamageValue(0); // 護盾值改由 NBT 管理，絕不讓原版耐久損毀防具
     }
 
     public static ItemStack initializeArmor(ItemStack stack) {
         double max = maxShield(stack);
         if (max > 0) {
-            if (!com.provinggrounds.data.helper.PgItemDataHelper.hasKey(stack, TAG_SHIELD)) {
-                com.provinggrounds.data.helper.PgItemDataHelper.setDouble(stack, TAG_SHIELD, max);
-            }
+            CompoundTag tag = stack.getOrCreateTag();
+            if (!tag.contains(TAG_SHIELD)) tag.putDouble(TAG_SHIELD, max);
             stack.setDamageValue(0);
         }
         return stack;
@@ -359,6 +381,7 @@ public final class EvoShieldSystem {
     public static boolean handlesDamage(DamageSource source) {
         if (source == null) return false;
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return false;
+        if (source.is(DamageTypes.OUTSIDE_BORDER)) return false; // 毒圈直接扣真實血量，護盾不擋（防止拉電撐圈）
         return true;
     }
 
@@ -376,6 +399,8 @@ public final class EvoShieldSystem {
         if (rawAmount <= 0 || target.level().isClientSide || !(target instanceof ServerPlayer victim)) {
             return rawAmount;
         }
+        interruptHealing(victim, source);
+        if (com.provinggrounds.modes.br.BRDowned.isDowned(victim)) return rawAmount; // 倒地中：護盾不擋
         boolean isFall = source.is(DamageTypeTags.IS_FALL);
         double effectiveAmount = isFall ? halveFallDamage(rawAmount) : rawAmount;
         if (effectiveAmount <= 0.0) return 0.0f;
@@ -397,8 +422,7 @@ public final class EvoShieldSystem {
             brokeMask = res.brokeMask();
             hitMask = res.hitMask();
         } else {
-            int idx = isFall ? 3 : slotIndex(hitSlot); // [AY-08] 摔落傷害優先全額扣除靴子 (Slot 3 = FEET) 護盾
-            if (idx < 0) idx = 1; // 無法判定位址時（如純近戰沒射線）預設打擊胸甲
+            int idx = 1; // 全身制：整套護盾存在胸甲上，不分命中部位
             hitMask = (1 << idx);
             SingleHitResult res = resolveSingleHit(shields, idx, effectiveAmount);
             hpDamage = res.hpDamage();
@@ -431,7 +455,16 @@ public final class EvoShieldSystem {
         }
 
         syncPlayerArmorState(victim, true);
-        return (float) Math.max(0.0, hpDamage);
+        if (hpDamage > 1e-4) return (float) hpDamage;
+        if (shieldDealt > 0) onFullyAbsorbed(victim, source, (float) shieldDealt);
+        return 0.0f;
+    }
+
+    /** 傷害全被護盾吃掉時不會有扣血事件：補通知「受傷就要中斷讀條」的系統與 AI。 */
+    private static void onFullyAbsorbed(ServerPlayer victim, DamageSource source, float amount) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (br.isRunning()) br.interruptOnHit(victim);
+        if (victim instanceof AiPlayer ai) com.provinggrounds.modes.br.ai.AiManager.shieldHit(ai, source, amount);
     }
 
     private static void onEffectiveEnemyDamage(ServerPlayer attacker, ServerPlayer victim, double shieldDealt, double effectiveDealt, long now) {
@@ -446,7 +479,9 @@ public final class EvoShieldSystem {
         }
         if (com.provinggrounds.modes.arena.ArenaManager.isRunning() && shieldDealt > 0) {
             var mode = com.provinggrounds.modes.arena.ArenaManager.current();
-            if (mode != null) mode.recordDamage(victim, attacker, (float) shieldDealt);
+            if (mode != null) mode.recordShieldDamage(victim, attacker, (float) shieldDealt);
+        } else if (shieldDealt > 0) {
+            com.provinggrounds.events.ModeStatsEvents.addDamage(attacker, victim, (float) shieldDealt); // 迷你死鬥
         }
     }
 
@@ -469,20 +504,16 @@ public final class EvoShieldSystem {
 
             Item nextItem = armorItemFor(target, slot);
             if (nextItem == null) continue;
-            double oldShield = getShield(cur);
-            double newShield = evolvedShield(curTier, target, i, oldShield);
-
             ItemStack upgraded = new ItemStack(nextItem);
-            com.provinggrounds.data.helper.PgItemDataHelper.copyAll(cur, upgraded);
-            setShield(upgraded, newShield);
+            if (cur.hasTag()) upgraded.setTag(cur.getTag().copy());
+            setShield(upgraded, evolvedShield(maxShield(cur), maxShield(upgraded), getShield(cur)));
             attacker.setItemSlot(slot, upgraded);
             upgradedAny = true;
         }
 
         if (upgradedAny) {
             // 柔和的進化音效（上限 0.65f，不與碎甲 / 擊殺爆音）
-            playNotify(attacker, SoundEvents.AMETHYST_CLUSTER_STEP, 0.55f, 1.35f + target.level * 0.1f);
-            playNotify(attacker, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.45f, 1.15f + target.level * 0.12f);
+            playNotify(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_EVO_UPGRADE.get(), 0.65f, 0.95f + target.level * 0.05f);
             String label = switch (target) {
                 case T2 -> "T2 藍甲";
                 case T3 -> "T3 紫甲";
@@ -510,11 +541,9 @@ public final class EvoShieldSystem {
             case 2 -> 0.98f; // 護腿：中音
             default -> 1.08f; // 靴子：短促中高音
         };
-        playNotify(victim, SoundEvents.GLASS_BREAK, 0.72f, pitch);
-        playNotify(victim, SoundEvents.SHIELD_BREAK, 0.42f, pitch * 0.92f);
+        playNotify(victim, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 0.78f, pitch);
         if (attacker != null && attacker != victim && !(attacker instanceof AiPlayer)) {
-            playNotify(attacker, SoundEvents.GLASS_BREAK, 0.78f, pitch);
-            playNotify(attacker, SoundEvents.AMETHYST_BLOCK_BREAK, 0.48f, pitch * 1.05f);
+            playNotify(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 0.80f, pitch);
         }
     }
 
@@ -542,13 +571,10 @@ public final class EvoShieldSystem {
             PlayerState ps = state(p.getUUID());
             boolean safeZone = !br.isRunning() || !br.isOutsideZone(p);
             boolean batteryActive = isChargingBattery(p, now);
+            if (!batteryActive) com.provinggrounds.item.ArmorBatteryItem.clearSpeedPenalty(p); // 電池用完、切走都要解除減速
             ps.chargingBattery = batteryActive;
 
-            // 脫戰 >= 8s 且在安全區內（非倒地中），按 頭 -> 胸 -> 腿 -> 靴 每秒恢復 3.0 護盾
-            boolean downed = br.isRunning() && br.isDowned(p.getUUID());
-            if (!downed && safeZone && now - ps.lastCombatTick >= PASSIVE_DELAY_TICKS) {
-                rechargePlayerStrictOrder(p, PASSIVE_REGEN_PER_TICK);
-            }
+            // 護甲不再隨時間自然恢復，只能靠護甲電池、修復包等道具補充
 
             if (now >= ps.hitFlashUntilTick) ps.hitSlotMask = 0;
 
@@ -568,7 +594,27 @@ public final class EvoShieldSystem {
         return used;
     }
 
-    public static double totalMissingShield(ServerPlayer p) {
+    /** 這位玩家的護甲是否已經升到最高階（累積升級值已達 T4 門檻）。 */
+    public static boolean isMaxEvo(ServerPlayer p) {
+        return targetTierForDamage(state(p.getUUID()).evoDamage).level >= Tier.T4.level;
+    }
+
+    /** 被槍打中：中斷正在讀條的護甲電池與醫療用品（毒圈、投擲物、摔落不算）。 */
+    private static void interruptHealing(ServerPlayer victim, DamageSource source) {
+        if (!victim.isUsingItem() || !source.is(com.provinggrounds.compat.GunCompat.BULLET_DAMAGE)) return;
+        ItemStack using = victim.getUseItem();
+        boolean battery = using.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem;
+        if (!battery && com.provinggrounds.compat.LrMedical.useTicks(using) <= 0) return;
+        victim.stopUsingItem();
+        victim.displayClientMessage(Component.literal(battery ? "護甲充能被打斷了" : "治療被打斷了").withStyle(ChatFormatting.RED), true);
+    }
+
+    public static boolean hasAnyArmor(LivingEntity e) {
+        for (EquipmentSlot slot : SLOTS) if (maxShield(e.getItemBySlot(slot)) > 0) return true;
+        return false;
+    }
+
+    public static double totalMissingShield(LivingEntity p) {
         double miss = 0.0;
         for (EquipmentSlot slot : SLOTS) {
             ItemStack st = p.getItemBySlot(slot);
@@ -598,16 +644,23 @@ public final class EvoShieldSystem {
         syncPlayerArmorState(p, true);
     }
 
+    /** 離線、AI 移除時清掉記憶體裡的狀態（護盾值本身存在護甲上）。 */
     public static void resetPlayer(UUID id) {
         STATES.remove(id);
+        com.provinggrounds.item.ArmorBatteryItem.clearPlayerState(id);
+    }
+
+    @SubscribeEvent
+    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        // 對局中斷線可能會重連：進化進度留著（下一場登機時 equipStarterT1 會歸零）
+        if (br.isRunning() && br.isParticipant(event.getEntity().getUUID())) return;
+        resetPlayer(event.getEntity().getUUID());
     }
 
     public static boolean isChargingBattery(ServerPlayer p, long now) {
         ItemStack active = p.getUseItem();
-        if (!active.isEmpty() && active.is(PGBlocks.ARMOR_BATTERY.get())) {
-            int elapsed = active.getUseDuration() - p.getUseItemRemainingTicks();
-            return elapsed >= 15 && elapsed < 62;
-        }
+        if (!active.isEmpty() && active.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem) return true;
         PlayerState ps = STATES.get(p.getUUID());
         return ps != null && (now - ps.lastBatteryChargeTick) <= 2;
     }
@@ -643,7 +696,7 @@ public final class EvoShieldSystem {
         int mask = 0;
         for (int i = 0; i < 4; i++) {
             ItemStack st = e.getItemBySlot(SLOTS[i]);
-            if (maxShield(st) > 0 && getShield(st) <= 1e-6) mask |= (1 << i);
+            if (maxShield(st) > 0 && getShield(st) <= 1e-6) return 0b1111; // 全身制：護盾歸零，整套模型一起消失
         }
         return mask;
     }

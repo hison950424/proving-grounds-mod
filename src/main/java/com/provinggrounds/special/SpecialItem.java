@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * 檔案: SpecialItem.java
- * 目的: 特殊物品（計畫書 4 的 B 章）。只能放在特殊物品欄（物品欄上方那 1 格），按「使用特殊物品」鍵（預設 Q）使用，用完就消失。
+ * 目的: 特殊物品（計畫書 4 的 B 章）。只能放在特殊物品欄（物品欄上方那 1 格），按「特殊道具」鍵（預設 Q）拿到手上、右鍵施放，用完就消失。
  *   物品本身沒有右鍵功能，效果全部在 SpecialUse。
  */
 public class SpecialItem extends Item {
@@ -79,7 +79,7 @@ public class SpecialItem extends Item {
     private static final String[] POSITIVE_KEYS = {
         "移動速度 +", "加速", "回復", "回滿血", "回到 50 血", "額外生命", "最大生命 +", "恢復效果",
         "自救", "立刻扶起", "不死也不倒地", "隱身", "不受圈外傷害", "不受傷害", "完全擋下",
-        "耐久度修到滿", "耐久上限 +", "抗彈係數 +", "不會發出聲音", "衝刺", "雪牆",
+        "護盾補滿", "護盾上限 +", "多擋 1.5%", "不會發出聲音", "衝刺", "雪牆",
         "舉起擊退盾", "召喚一個空投", "傳送到", "記錄位置", "回到記錄", "恢復成記錄",
         "顯示在地圖上", "分身", "穿過", "掉 1 個特殊道具", "掉 2 個", "掉 4 個",
         "擴充", "最大容量", "復活", "格擋", "安全降落", "自動配發"
@@ -108,7 +108,7 @@ public class SpecialItem extends Item {
     public static int usesLeft(ItemStack stack) {
         SpecialType t = typeOf(stack);
         if (t == null || t.maxUses() <= 1) return 1;
-        return Math.max(1, com.provinggrounds.data.helper.PgItemDataHelper.getInt(stack, USES_TAG, t.maxUses()));
+        return stack.getTag() != null && stack.getTag().contains(USES_TAG) ? Math.max(1, stack.getTag().getInt(USES_TAG)) : t.maxUses();
     }
 
     @Override
@@ -119,10 +119,10 @@ public class SpecialItem extends Item {
     }
 
     @Override
-    public boolean isBarVisible(ItemStack stack) { return type.maxUses() > 1 && usesLeft(stack) < type.maxUses(); }
+    public boolean isBarVisible(ItemStack stack) { return usesLeft(stack) < type.maxUses(); }
 
     @Override
-    public int getBarWidth(ItemStack stack) { return Math.round(13f * usesLeft(stack) / type.maxUses()); }
+    public int getBarWidth(ItemStack stack) { return Math.round(13f * usesLeft(stack) / (float) type.maxUses()); }
 
     @Override
     public int getBarColor(ItemStack stack) { return 0x55FF55; }

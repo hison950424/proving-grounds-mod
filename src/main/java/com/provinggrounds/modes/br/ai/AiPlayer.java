@@ -19,6 +19,8 @@ public class AiPlayer extends ServerPlayer {
 
     private int errors;
     private final AiBrain brain;
+    /** 干擾類道具的影響。 */
+    final AiPranks pranks = new AiPranks(this);
 
     public AiPlayer(MinecraftServer server, ServerLevel level, GameProfile profile) {
         super(server, level, profile);
@@ -36,9 +38,6 @@ public class AiPlayer extends ServerPlayer {
     @javax.annotation.Nullable
     net.minecraft.world.entity.item.ItemEntity brainItem() { return brain.loot.groundTarget(); }
 
-    /** Z-04：隊友倒地報點，喚醒這位 AI 重新評估戰術。 */
-    void wakeForCallout(long now) { brain.board.raiseEmergency(now); }
-
     void expectGift(net.minecraft.world.entity.item.ItemEntity item) { brain.loot.expectGift(item); }
 
     /** 管理員監控：這位 AI 目前的狀態摘要。 */
@@ -52,6 +51,9 @@ public class AiPlayer extends ServerPlayer {
     /** 聽到敵人的聲音（AISoundEventBus）。 */
     void hear(AISoundEventBus.Kind kind, Vec3 pos) { brain.hearing.add(kind, pos); }
 
+    /** X 光透視眼鏡：隔牆看到移動中的敵人在哪。 */
+    public void xrayClue(java.util.UUID id, Vec3 pos) { brain.senses.report(id, pos, server.getTickCount()); }
+
     boolean geared() { return brain.highGround.geared(); }
 
     /** 裝備與血量評分（選指揮官、分派舔包）。 */
@@ -61,28 +63,16 @@ public class AiPlayer extends ServerPlayer {
     /** 自己小隊被偵測器掃到（只知道暴露了，不知道方位）。 */
     public void scanAlert() { brain.exposedUntil = server.getTickCount() + 100; }
 
+    /** 被「欸你看」叫到：抬頭一下，眼前的人全部跟丟。 */
+    public void forceLookUp() {
+        pranks.lookUp();
+        brain.senses.contacts.values().forEach(c -> c.visible = false);
+    }
+
     boolean blinded() { return brain.status.blind; }
 
-    /** 附近有閃光彈引爆。 */
-    void flashed(Vec3 at) { brain.status.flash(at); }
-
-    /** X 光透視：隔牆知道這位移動中的敵人在哪（只對自己，不廣播）。 */
-    public void xrayClue(java.util.UUID id, net.minecraft.world.phys.Vec3 pos) { brain.senses.report(id, pos, server.getTickCount()); }
-
-    /** 自己發現了一個陷阱：記進個人避障記憶（不廣播給隊友）。 */
-    public void avoidTrap(net.minecraft.world.phys.Vec3 at) { brain.nav.avoid(at, server.getTickCount() + 1200); }
-
-    /** 被「欸你看」叫到抬頭（特殊道具呼叫）。 */
-    public void forceLookUp() { brain.effects.lookUp(); }
-
-    boolean lookingUp() { return brain.effects.lookingUp(); }
-
-    /** 敵我不分：是不是把這位隊友認成敵人。 */
-    boolean mistakes(net.minecraft.server.level.ServerPlayer mate) { return brain.effects.mistakes(mate); }
-
-    boolean hudJammed() { return brain.effects.jammed(); }
-
-    boolean confusedSides() { return brain.effects.confusedSides(); }
+    /** 自己發現的陷阱、火場：尋路繞開 ticks（不告訴隊友）。 */
+    public void avoidTrap(Vec3 at, int ticks) { brain.nav.avoid(at, server.getTickCount() + (long) ticks); }
 
     /** 有子彈從身邊掠過（BulletWatch）。 */
     void bulletNear(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
@@ -112,14 +102,17 @@ public class AiPlayer extends ServerPlayer {
     /** 正在撤退打藥狀態。 */
     boolean retreating() { return brain.arbitrator.retreating() && server.getTickCount() - brain.arbitrator.actedAt < 40; }
 
+    /** 正在進攻（包抄、突入）：不適合被指派去救人。 */
+    boolean pushing() { return brain.arbitrator.state == AiArbitrator.State.PUSH && server.getTickCount() - brain.arbitrator.actedAt < 20; }
+
+    /** 隊友倒地報點：叫醒這位 AI 重新評估戰術。 */
+    void wakeForCallout(long now) { brain.board.raiseEmergency(now); }
+
     /** 聽到敵方槍聲：記進小隊敵情表（只有大概位置）。 */
     void noteGunfire(Vec3 heard, boolean silenced) {
         if (brain.status.deaf || brain.status.blind) return;
         TeamBlackboard.of(getUUID()).enemies.sound(heard, silenced ? AiConfig.silencedRadius() : AiConfig.loudRadius(), server.getTickCount());
     }
-
-    /** 正在進攻（包抄、突入）：不適合被指派去救人。 */
-    boolean pushing() { return brain.arbitrator.state == AiArbitrator.State.PUSH && server.getTickCount() - brain.arbitrator.actedAt < 20; }
 
     /** 正在掩體後跟這個目標對槍。 */
     boolean fightingFromCover(java.util.UUID enemy) {
@@ -153,8 +146,6 @@ public class AiPlayer extends ServerPlayer {
         }
         super.tick();
         doTick(); // 一般玩家這一步由網路封包處理觸發：物理、使用物品、藥水效果
-        com.provinggrounds.core.AirStrafePhysics.tickAiGroundReset(this);
-        brain.peek.tickAirReturn();
         if (brain.overridesMovement()) {
             brain.afterPhysics(before);
         } else {
