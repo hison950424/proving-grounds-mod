@@ -1102,7 +1102,7 @@ public class BattleRoyaleMode {
     /** 記錄傷害來源（助攻判定），並中斷受傷者的祭壇讀條。 */
     public void onDamaged(ServerPlayer victim, DamageSource source, float amount) {
         if (amount <= 0 || !inPlay()) return;
-        interruptOnHit(victim);
+        if (!source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) interruptOnHit(victim); // 0.72.16：毒圈傷害不打斷祭壇讀條與自救，其他傷害照舊
         if (!(source.getEntity() instanceof ServerPlayer attacker) || attacker == victim) return;
         if (!isAliveParticipant(victim.getUUID()) || !isParticipant(attacker.getUUID())) return;
         if (TeamManager.get().isSameTeam(attacker, victim)) return;
