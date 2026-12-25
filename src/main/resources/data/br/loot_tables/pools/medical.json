@@ -10,7 +10,7 @@
         {
           "type": "minecraft:item",
           "name": "lrtactical:consumable",
-          "weight": 600,
+          "weight": 791,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -21,18 +21,7 @@
         {
           "type": "minecraft:item",
           "name": "lrtactical:consumable",
-          "weight": 220,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:carfak\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 90,
+          "weight": 119,
           "functions": [
             {
               "function": "minecraft:set_nbt",
