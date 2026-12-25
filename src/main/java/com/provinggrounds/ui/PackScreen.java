@@ -87,7 +87,6 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         out.add(new Cell(m.slots.get(PackMenu.ARMOR), lx, cy, 22, 22, PANEL_EQUIP, "盔"));
         out.add(new Cell(m.slots.get(PackMenu.BACKPACK), lx, cy + 52, 22, 22, PANEL_EQUIP, "包"));
         out.add(new Cell(m.slots.get(PackMenu.ARMOR + 1), lx, cy + 78, 22, 22, PANEL_EQUIP, "甲"));
-        out.add(new Cell(m.slots.get(PackMenu.SPECIAL), rx, cy, 22, 22, PANEL_EQUIP, "特"));
         out.add(new Cell(m.slots.get(PackMenu.ARMOR + 2), rx, cy + 96, 22, 22, PANEL_EQUIP, "腿"));
         out.add(new Cell(m.slots.get(PackMenu.ARMOR + 3), rx, cy + 128, 22, 22, PANEL_EQUIP, "靴"));
         // 右：主武器 1、2（高格，下面一排配件格）、近戰在最下
@@ -95,6 +94,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + EX, topPos + TOP + i * (WH + 26), EW, WH, PANEL_EQUIP, (i + 1) + "  主武器"));
         }
         out.add(new Cell(m.slots.get(PackMenu.HOTBAR + 2), leftPos + EX, topPos + TOP + 2 * (WH + 26) + 6, EW / 2 - 2, ROW + 6, PANEL_EQUIP, "3  近戰"));
+        out.add(new Cell(m.slots.get(PackMenu.SPECIAL), leftPos + EX + EW / 2 + 2, topPos + TOP + 2 * (WH + 26) + 6, EW / 2 - 2, ROW + 6, PANEL_EQUIP, "特殊道具"));
         return out;
     }
 
