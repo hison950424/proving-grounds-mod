@@ -19,7 +19,29 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
     public record Weights(float kill, float assist, float damagePerPoint, float revive, float altar, float winBonus) {}
 
     public record Row(UUID id, String name, String team, int color, int place, boolean winner, boolean offline,
-                      int kills, int assists, int damage, int aliveSeconds, int revives, int altarRevives, int xp) {}
+                      int kills, int assists, int damage, int aliveSeconds, int revives, int altarRevives, int xp,
+                      String teamKey) {}
+
+    /** 一隊的加總（名次、擊殺、助攻、傷害加總，存活取隊員最長）。 */
+    public record TeamRow(String teamKey, String name, int color, int place, boolean winner, int kills, int assists,
+                          int damage, int aliveSeconds, List<Row> members) {}
+
+    /** 依 teamKey 分組加總，由名次排到後面；孤狼每人一隊（teamKey 不同）。純函式。 */
+    public static List<TeamRow> teamRows(List<Row> rows) {
+        java.util.Map<String, List<Row>> groups = new java.util.LinkedHashMap<>();
+        for (Row r : rows) groups.computeIfAbsent(r.teamKey(), k -> new ArrayList<>()).add(r);
+        List<TeamRow> out = new ArrayList<>();
+        for (var e : groups.entrySet()) {
+            List<Row> ms = new ArrayList<>(e.getValue());
+            ms.sort(Comparator.comparingInt(Row::kills).reversed().thenComparing(Comparator.comparingInt(Row::damage).reversed()));
+            int k = 0, a = 0, d = 0, alive = 0;
+            for (Row r : ms) { k += r.kills(); a += r.assists(); d += r.damage(); alive = Math.max(alive, r.aliveSeconds()); }
+            Row first = ms.get(0);
+            out.add(new TeamRow(e.getKey(), first.team(), first.color(), first.place(), first.winner(), k, a, d, alive, ms));
+        }
+        out.sort(Comparator.comparingInt(TeamRow::place).thenComparing(Comparator.comparingInt(TeamRow::kills).reversed()));
+        return out;
+    }
 
     /** 亮點：標題、名字（最多 3 位，其餘「等 N 人」；沒有人符合時為「無」）、數值文字。 */
     public record Highlight(String title, String names, String value) {}
@@ -95,6 +117,7 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
             buf.writeVarInt(r.place()); buf.writeBoolean(r.winner()); buf.writeBoolean(r.offline());
             buf.writeVarInt(r.kills()); buf.writeVarInt(r.assists()); buf.writeVarInt(r.damage()); buf.writeVarInt(r.aliveSeconds());
             buf.writeVarInt(r.revives()); buf.writeVarInt(r.altarRevives()); buf.writeVarInt(r.xp());
+            buf.writeUtf(r.teamKey());
         }
     }
 
@@ -109,7 +132,8 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
         List<Row> rows = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             rows.add(new Row(buf.readUUID(), buf.readUtf(), buf.readUtf(), buf.readInt(), buf.readVarInt(), buf.readBoolean(), buf.readBoolean(),
-                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                buf.readUtf()));
         }
         return new MatchResult(label, winners, duration, w, rows);
     }
