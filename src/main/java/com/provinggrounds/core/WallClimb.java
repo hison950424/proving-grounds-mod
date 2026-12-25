@@ -449,6 +449,7 @@ public final class WallClimb {
         Level level = p.level();
         wallPos = WallSurface.backingWall(level, wallPos, p.getX(), p.getZ());
         BlockState st = level.getBlockState(wallPos);
+        if (isLeaf(st)) return null; // 樹葉不能攀爬
         if (com.provinggrounds.block.RopeLadderBlock.is(st) || st.getBlock() instanceof StairBlock
             || SlabRampShapes.isRampBlock(level, wallPos, st)) return null; // 樓梯與斜坡用走的
         VoxelShape shape = st.getCollisionShape(level, wallPos);
@@ -731,6 +732,7 @@ public final class WallClimb {
                                                   double groundY, boolean allowTolerance, double stepTop) {
         Level level = p.level();
         BlockState st = level.getBlockState(wallPos);
+        if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
         if (com.provinggrounds.block.RopeLadderBlock.is(st)) return null; // 繩梯不是牆，用爬的
         VoxelShape shape = st.getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
@@ -958,6 +960,7 @@ public final class WallClimb {
         Level level = p.level();
         wallPos = WallSurface.backingWall(level, wallPos, p.getX(), p.getZ());
         BlockState st = level.getBlockState(wallPos);
+        if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
         VoxelShape shape = st.getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
         if (WallSurface.isUprightStair(st)) { // 先看低階面
@@ -1151,6 +1154,7 @@ public final class WallClimb {
         Level level = p.level();
         wallPos = WallSurface.backingWall(level, wallPos, p.getX(), p.getZ());
         BlockState st = level.getBlockState(wallPos);
+        if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
         if (com.provinggrounds.block.RopeLadderBlock.is(st)) return null; // 繩梯不是牆，用爬的
         VoxelShape shape = st.getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
@@ -1686,6 +1690,11 @@ public final class WallClimb {
         if (hang == null) return null;
         Vec3 d = hang.targetPos().subtract(p.position());
         return WallMovementMath.canAdoptClientHang(sliding, jumping, d.x, d.y, d.z, tolerance) ? hang : null;
+    }
+
+    /** 原版樹葉與迷宮樹葉：人走得進去，不能當牆來攀爬或窺探。 */
+    private static boolean isLeaf(BlockState st) {
+        return st.is(net.minecraft.tags.BlockTags.LEAVES) || st.getBlock() instanceof com.provinggrounds.block.MazeLeavesBlock;
     }
 
     private static boolean startPeekServer(ServerPlayer p, BlockPos wallPos, float yaw) {
