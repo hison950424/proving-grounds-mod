@@ -440,7 +440,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
                 dialogCell = c;
                 dialogQty = c.total();
             } else {
-                dropAmount(c, c.total());
+                dropAmount(c, Math.min(c.total(), Math.max(1, c.slot.getItem().getMaxStackSize()))); // 只丟一組（一個堆疊上限量），其餘留著
             }
             return true;
         }
