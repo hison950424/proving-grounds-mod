@@ -86,7 +86,8 @@ def model():
     m = {'texture_size': [256, 256], 'textures': {'item': 'provinggrounds:item/frag_grenade', 'particle': 'provinggrounds:item/frag_grenade'}, 'elements': els,
          'display': {
              'thirdperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 2.5, 1], 'scale': [0.55, 0.55, 0.55]},
-             'firstperson_righthand': {'rotation': [0, 45, 0], 'translation': [0.5, 0, 0], 'scale': [0.55, 0.55, 0.55]},
+             'firstperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 0, 0], 'scale': [1, 1, 1]},  # 第一人稱由 ClientGrenadeHand 程式控制位置
+             'firstperson_lefthand': {'rotation': [0, 0, 0], 'translation': [0, 0, 0], 'scale': [1, 1, 1]},
              'gui': {'rotation': [26, 225, 0], 'translation': [0, -0.5, 0], 'scale': [1.1, 1.1, 1.1]},
              'ground': {'rotation': [0, 0, 0], 'translation': [0, 2, 0], 'scale': [0.6, 0.6, 0.6]},
              'fixed': {'rotation': [0, 90, 0], 'translation': [0, 0, 0], 'scale': [0.9, 0.9, 0.9]}}}
