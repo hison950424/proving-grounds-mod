@@ -20,11 +20,11 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 public class GlassEvents {
 
     /** 子彈打到方塊（伺服器端，在 TACZ 打破玻璃之前）。 */
-    public static void onBulletHit(Level level, BlockPos pos, BlockState state) {
+    public static void onBulletHit(Level level, BlockPos pos, BlockState state, float damage) {
         if (level instanceof ServerLevel sl) {
-            if (RopeLadderBlock.is(state)) { // 打中繩梯任何一節都扣頂端鉤爪的耐久
+            if (RopeLadderBlock.is(state)) { // 打中繩梯任何一節都扣頂端鉤爪的血量（扣顯示傷害）
                 BlockPos anchor = RopeLadderBlock.findAnchor(sl, pos);
-                if (anchor != null) RopeLadderBlock.damageAnchor(sl, anchor, RopeLadderDamage.BULLET_DAMAGE, null);
+                if (anchor != null) RopeLadderBlock.damageAnchor(sl, anchor, RopeLadderDamage.toHpDamage(damage), null);
                 return;
             }
             BlockLedger.get(sl.getServer()).recordGlass(sl, pos, state);

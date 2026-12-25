@@ -144,6 +144,7 @@ public class TaczGunAdapter implements GunAdapter {
             Method getLevel = raw.getMethod("getLevel");
             Method getState = raw.getMethod("getState");
             Method getHit = raw.getMethod("getHitResult");
+            Method getAmmo = raw.getMethod("getAmmo");
             @SuppressWarnings("unchecked")
             Class<Event> type = (Class<Event>) raw;
             MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, type, event -> {
@@ -153,7 +154,7 @@ public class TaczGunAdapter implements GunAdapter {
                             && getHit.invoke(event) instanceof net.minecraft.world.phys.BlockHitResult hit) {
                         // 大逃殺以外：這次事件期間不讓這一格被打破（TACZ 的 DestroyGlassBlock 在之後的優先度處理）
                         com.provinggrounds.core.BlockProtection.beginBulletHit(level, hit.getBlockPos());
-                        listener.onBlockHit(level, hit.getBlockPos(), state);
+                        listener.onBlockHit(level, hit.getBlockPos(), state, shownDamage(event, getAmmo, hit));
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
                     // 取不到資料就不記錄
@@ -167,6 +168,30 @@ public class TaczGunAdapter implements GunAdapter {
         } catch (ClassNotFoundException | NoSuchMethodException e) {
             ProvingGroundsMod.LOGGER.warn("TACZ adapter: cannot hook {} ({}); broken glass will not be restored.", className, e.toString());
             return false;
+        }
+    }
+
+    /**
+     * 子彈打在方塊上時的「顯示傷害」：與打在玩家身上扣血前的數字同一套算式
+     * （子彈 getDamage(命中點)＝槍械包數值含距離減傷與霰彈分攤，再過 GunBalance.adjust，與 registerDamageBalancer 相同）。
+     * 取不到資料回 0。
+     */
+    private float shownDamage(Object event, Method getAmmo, net.minecraft.world.phys.BlockHitResult hit) {
+        try {
+            Object ammo = getAmmo.invoke(event);
+            if (ammo == null) return 0f;
+            net.minecraft.world.phys.Vec3 at = hit.getLocation();
+            float base = ((Number) ammo.getClass().getMethod("getDamage", net.minecraft.world.phys.Vec3.class).invoke(ammo, at)).floatValue();
+            if (!com.provinggrounds.core.GunBalance.enabled()) return base;
+            Object idObj = ammo.getClass().getMethod("getGunId").invoke(ammo);
+            if (!(idObj instanceof net.minecraft.resources.ResourceLocation gunId)) return base;
+            double dist = 0;
+            if (ammo instanceof Entity bullet && bullet instanceof net.minecraft.world.entity.projectile.Projectile proj && proj.getOwner() != null) {
+                dist = proj.getOwner().position().distanceTo(at);
+            }
+            return com.provinggrounds.core.GunBalance.adjust(gunId, gunStats(gunId), base, dist);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0f;
         }
     }
 

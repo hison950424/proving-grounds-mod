@@ -48,7 +48,8 @@ public interface GunAdapter {
     /** 子彈打到方塊通知（伺服器端，在槍械模組處理之前，例如打破玻璃之前）。 */
     @FunctionalInterface
     interface BlockHitListener {
-        void onBlockHit(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state);
+        /** damage＝這一發打在玩家身上會顯示的傷害（已含槍械平衡與距離；取不到時為 0）。 */
+        void onBlockHit(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, float damage);
     }
 
     /**

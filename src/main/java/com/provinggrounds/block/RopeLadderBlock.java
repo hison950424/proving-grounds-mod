@@ -33,10 +33,10 @@ import javax.annotation.Nullable;
 /**
  * 檔案: RopeLadderBlock.java
  * 目的: 戰術可拋繩梯（Tactical Deployable Rope Ladder）：
- *   - 頂部鉤爪節點（anchor=true，具備 4 點耐久 hp=1..4）與下方垂掛繩梯節點（anchor=false，最多向下展開 15 格至實心地面）。
+ *   - 頂部鉤爪節點（anchor=true，整條共用 50 點血量 hp=1..50）與下方垂掛繩梯節點（anchor=false，最多向下展開 15 格至實心地面）。
  *   - 用 climbable 標籤當梯子（AI 尋路也認得），攀爬速度 1.4 倍（RopeLadderEvents）。
  *   - 新版身法不把繩梯當牆：抓牆、窺探、滑牆只看後面的牆（WallClimb）。
- *   - 任何傷害（子彈、近戰、爆炸）打中任何一節，整條立刻崩落（RopeLadderDamage）；打斷、爆炸摧毀或失依時，下方所有繩梯節點連鎖收起消失。
+ *   - 子彈與近戰打中任何一節，都扣頂部鉤爪同一條血量（扣的量＝武器顯示傷害，見 RopeLadderDamage.toHpDamage），歸零整條崩落；爆炸直接整條炸斷；打斷、爆炸摧毀或失依時，下方所有繩梯節點連鎖收起消失。
  */
 public class RopeLadderBlock extends Block {
 
@@ -57,7 +57,7 @@ public class RopeLadderBlock extends Block {
         registerDefaultState(stateDefinition.any()
             .setValue(FACING, Direction.NORTH)
             .setValue(ANCHOR, false)
-            .setValue(HP, 4));
+            .setValue(HP, RopeLadderDamage.MAX_HP));
     }
 
     public static boolean is(BlockState state) {
@@ -177,13 +177,13 @@ public class RopeLadderBlock extends Block {
         BlockState anchorState = PGBlocks.ROPE_LADDER_BLOCK.get().defaultBlockState()
             .setValue(FACING, facing)
             .setValue(ANCHOR, true)
-            .setValue(HP, 4);
+            .setValue(HP, RopeLadderDamage.MAX_HP);
         if (!level.setBlock(anchorPos, anchorState, Block.UPDATE_ALL)) return false;
 
         BlockState rungState = PGBlocks.ROPE_LADDER_BLOCK.get().defaultBlockState()
             .setValue(FACING, facing)
             .setValue(ANCHOR, false)
-            .setValue(HP, 4);
+            .setValue(HP, RopeLadderDamage.MAX_HP);
 
         for (int dy = 1; dy <= MAX_LADDER_DROP_BLOCKS; dy++) {
             BlockPos p = anchorPos.below(dy);
@@ -208,7 +208,7 @@ public class RopeLadderBlock extends Block {
         return dy < 0 ? null : pos.above(dy).immutable();
     }
 
-    /** 子彈或攻擊命中頂部鉤爪耐久：扣血至 0 時擊碎鉤爪並使整條繩梯崩落。 */
+    /** 子彈或攻擊命中頂部鉤爪血量（damage 為整數血量點數）：扣血至 0 時擊碎鉤爪並使整條繩梯崩落。 */
     public static void damageAnchor(ServerLevel level, BlockPos pos, int damage, @Nullable LivingEntity attacker) {
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof RopeLadderBlock) || !state.getValue(ANCHOR)) return;

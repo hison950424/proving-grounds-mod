@@ -52,14 +52,14 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         Vec3 end = eye.add(p.getLookAngle().scale(reach));
         BlockHitResult hit = p.serverLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (hit.getType() != HitResult.Type.BLOCK) return;
-        tryBreakGlass(p, hit.getBlockPos());
+        tryBreakGlass(p, hit.getBlockPos(), false); // LR 刀的揮刀動作在這裡拿不到，以輕擊傷害計
     }
 
-    private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos) {
+    private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos, boolean heavy) {
         ServerLevel level = p.serverLevel();
         if (!level.isLoaded(targetPos)) return false;
         BlockState state = level.getBlockState(targetPos);
-        if (RopeLadderBlock.is(state)) return tryHitLadder(p, level, targetPos);
+        if (RopeLadderBlock.is(state)) return tryHitLadder(p, level, targetPos, heavy);
         if (!BlockLedger.isMeleeBreakable(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
         if (!BlockProtection.allowsGlassDamage(level, targetPos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
@@ -68,12 +68,19 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         return level.destroyBlock(targetPos, false, p);
     }
 
-    /** 戰術拋繩梯：要拿近戰武器（徒手不算），打任何一節都扣頂端鉤爪耐久。 */
-    private static boolean tryHitLadder(ServerPlayer p, ServerLevel level, BlockPos targetPos) {
+    /** 戰術拋繩梯：要拿近戰武器（徒手不算），打任何一節都扣頂端鉤爪血量（扣的量＝打人的顯示傷害）。 */
+    private static boolean tryHitLadder(ServerPlayer p, ServerLevel level, BlockPos targetPos, boolean heavy) {
         if (!p.getMainHandItem().is(GunCompat.MELEE)) return false;
         BlockPos anchor = RopeLadderBlock.findAnchor(level, targetPos);
         if (anchor == null) return false;
-        RopeLadderBlock.damageAnchor(level, anchor, RopeLadderDamage.MELEE_DAMAGE, p);
+        float shown;
+        try { // 與 MeleeReach 打人時的傷害同一組設定：輕擊 melee_light_damage_v1、重擊 melee_heavy_damage_v1
+            shown = (float) (double) (heavy ? com.provinggrounds.config.PGConfig.SERVER.meleeHeavyDamage.get()
+                : com.provinggrounds.config.PGConfig.SERVER.meleeLightDamage.get());
+        } catch (IllegalStateException e) {
+            shown = heavy ? 55f : 20f;
+        }
+        RopeLadderBlock.damageAnchor(level, anchor, RopeLadderDamage.toHpDamage(shown), p);
         return true;
     }
 
@@ -93,7 +100,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
             int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;
             if (last != null && now - last < cd) return;
             if (!heavy && p.getAttackStrengthScale(0.5f) < 0.9f) return;
-            if (tryBreakGlass(p, pos)) {
+            if (tryBreakGlass(p, pos, heavy)) {
                 LAST.put(p.getUUID(), now);
             }
         });

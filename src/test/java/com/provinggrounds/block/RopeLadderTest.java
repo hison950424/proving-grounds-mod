@@ -14,10 +14,35 @@ import static org.junit.jupiter.api.Assertions.*;
 class RopeLadderTest {
 
     @Test
-    void anyHitBreaksTheWholeLadder() {
-        assertEquals(0, RopeLadderDamage.remainingHp(RopeLadderDamage.MAX_HP, RopeLadderDamage.BULLET_DAMAGE));
-        assertEquals(0, RopeLadderDamage.remainingHp(RopeLadderDamage.MAX_HP, RopeLadderDamage.MELEE_DAMAGE));
-        assertEquals(0, RopeLadderDamage.remainingHp(1, 4), "耐久不會變負數");
+    void ladderHasFiftyHpSharedByAllSegments() {
+        assertEquals(50, RopeLadderDamage.MAX_HP);
+        assertEquals(1, RopeLadderDamage.remainingHp(50, 49), "49 點還剩 1 血，不會斷");
+        assertEquals(0, RopeLadderDamage.remainingHp(50, 50), "50 點剛好斷");
+        assertEquals(0, RopeLadderDamage.remainingHp(1, 400), "耐久不會變負數");
+    }
+
+    @Test
+    void damageAccumulatesAcrossHitsAndSegments() {
+        // 不同節被打都扣在同一條（鉤爪）血量上：輕擊 20 + 輕擊 20 + 重擊 55
+        int hp = RopeLadderDamage.MAX_HP;
+        hp = RopeLadderDamage.remainingHp(hp, RopeLadderDamage.toHpDamage(20f));
+        assertEquals(30, hp);
+        hp = RopeLadderDamage.remainingHp(hp, RopeLadderDamage.toHpDamage(20f));
+        assertEquals(10, hp);
+        assertEquals(0, RopeLadderDamage.remainingHp(hp, RopeLadderDamage.toHpDamage(55f)));
+        // 很多發小傷害累計
+        int h = RopeLadderDamage.MAX_HP, shots = 0;
+        while (h > 0) { h = RopeLadderDamage.remainingHp(h, RopeLadderDamage.toHpDamage(9.4f)); shots++; }
+        assertEquals(6, shots, "9 點一發，6 發（54）才歸零");
+    }
+
+    @Test
+    void shownDamageRoundsAndNeverBelowOne() {
+        assertEquals(1, RopeLadderDamage.toHpDamage(0f));
+        assertEquals(1, RopeLadderDamage.toHpDamage(0.4f));
+        assertEquals(1, RopeLadderDamage.toHpDamage(Float.NaN));
+        assertEquals(12, RopeLadderDamage.toHpDamage(11.6f));
+        assertEquals(55, RopeLadderDamage.toHpDamage(55f));
     }
 
     @Test

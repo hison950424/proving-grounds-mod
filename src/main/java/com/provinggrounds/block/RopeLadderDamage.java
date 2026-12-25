@@ -8,12 +8,14 @@ import java.util.function.IntPredicate;
  */
 public final class RopeLadderDamage {
 
-    /** 整條繩梯的耐久。 */
-    public static final int MAX_HP = 4;
-    /** 每發子彈（霰彈每顆彈丸各算一發）扣的耐久：一發就整條崩落。 */
-    public static final int BULLET_DAMAGE = MAX_HP;
-    /** 每次近戰揮擊扣的耐久：一下就整條崩落。輕重擊相同（原生近戰武器的左鍵在伺服器端分不出輕重）。 */
-    public static final int MELEE_DAMAGE = MAX_HP;
+    /** 整條繩梯共用的血量（存在頂端鉤爪的方塊狀態，區塊卸載、存檔都會保留）。 */
+    public static final int MAX_HP = 50;
+
+    /** 把「顯示傷害」（浮點）換成扣的血量：四捨五入，最少 1 點。 */
+    public static int toHpDamage(float shownDamage) {
+        if (Float.isNaN(shownDamage)) return 1;
+        return Math.max(1, Math.round(shownDamage));
+    }
 
     private RopeLadderDamage() {}
 
