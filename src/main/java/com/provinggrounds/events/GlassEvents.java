@@ -39,8 +39,7 @@ public class GlassEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         BlockLedger ledger = BlockLedger.get(level.getServer());
         // 道具放的臨時地形：改扣耐久，不被爆炸直接炸掉（傷害算完才移除，爆炸當下仍擋人）
-        event.getAffectedBlocks().removeIf(p -> com.provinggrounds.special.DeployedStructures.damage(level, p,
-            com.provinggrounds.special.DeployedStructures.EXPLOSION_DAMAGE));
+        event.getAffectedBlocks().removeIf(p -> com.provinggrounds.special.DeployedStructures.explode(level, p));
         for (BlockPos pos : event.getAffectedBlocks()) {
             BlockState state = level.getBlockState(pos);
             if (BlockLedger.isGlass(state)) {

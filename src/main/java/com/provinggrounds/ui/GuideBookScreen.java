@@ -909,7 +909,7 @@ public class GuideBookScreen extends Screen {
                  ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL,
                  DRONE, XRAY, SHOELACE -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT,
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT, FOLD_COVER, STRUCTURAL_FOAM,
                  REFLECT_SHIELD, FAKE_FLARE -> Category.DEFENSE;
             default -> Category.CHAOS;
         };
@@ -930,6 +930,8 @@ public class GuideBookScreen extends Screen {
             case STINK_BOMB -> "反胃會讓畫面扭曲，逼蹲點的人離開掩體。";
             case ACID_RAIN -> "自己也會被淋到，先找好屋頂再用。";
             case SNOW_STORM -> "所有人都看不遠，適合過空曠地、撤退或貼近狙擊手。";
+            case FOLD_COVER -> "被壓制時蹲在它後面可以安心打藥；半磚被打掉後那一欄只剩一格高，蹲著也不安全。";
+            case STRUCTURAL_FOAM -> "封門、補牆、填彈坑；低耐久，被關住的人打得出來；丟到人身上不會包住人。";
             case QUICK_CEMENT -> "空地被打時往敵人方向的地上丟，馬上有掩體；蹲下就能完全遮住。";
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> "門框、走廊兩側各丟一個節點；敵人靠近到 1 格就看得到線，拉在轉角後面最不容易被發現。";
             case DRONE -> "遙控時本體蹲著不能動，先躲好再放；用不完可以飛到敵人頭上再按一次特殊道具鍵引爆。";

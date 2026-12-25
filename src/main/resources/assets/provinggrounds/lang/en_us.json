@@ -426,5 +426,9 @@
   "hud.provinggrounds.special_slot": "Special",
   "key.provinggrounds.quiet_walk": "Quiet Walk",
   "provinggrounds.lobby.special_on": "Special items: ON",
-  "provinggrounds.lobby.special_off": "Special items: OFF"
+  "provinggrounds.lobby.special_off": "Special items: OFF",
+  "item.provinggrounds.fold_cover": "Folding Cover",
+  "item.provinggrounds.fold_cover.desc": "Hold, then right-click: raises a 4-wide, 1.5-tall deepslate brick arc 2 blocks ahead for 60 seconds. Crouch to be fully covered. Breakable.",
+  "item.provinggrounds.structural_foam": "Structural Foam",
+  "item.provinggrounds.structural_foam.desc": "Thrown: fills a 2.5-block radius with light gray foam for 40 seconds on impact. Blocks doors and holes, never covers people or crates. Breakable, 2 uses."
 }

@@ -114,6 +114,7 @@ public final class AssaultSpecials {
             }
             case SONIC_BOMB -> sonicBurst(level, at);
             case QUICK_CEMENT -> cement(level, at, owner, flight);
+            case STRUCTURAL_FOAM -> StructureSpecials.landed(level, k, at, owner);
             case STATIC_COIL -> {
                 if (owner == null) return;
                 if (Tripwires.nearSpawn(at)) {

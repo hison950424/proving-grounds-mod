@@ -406,6 +406,16 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:fold_cover",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:structural_foam",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:flash_tripwire",
           "weight": 6
         },

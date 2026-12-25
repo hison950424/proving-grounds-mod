@@ -426,5 +426,9 @@
   "hud.provinggrounds.special_slot": "特殊道具",
   "key.provinggrounds.quiet_walk": "靜走（慢慢走，腳步聲小）",
   "provinggrounds.lobby.special_on": "特殊道具：開",
-  "provinggrounds.lobby.special_off": "特殊道具：關"
+  "provinggrounds.lobby.special_off": "特殊道具：關",
+  "item.provinggrounds.fold_cover": "摺疊防彈掩體",
+  "item.provinggrounds.fold_cover.desc": "拿起後右鍵：在面前 2 格築起寬 4 格、高 1.5 格的深板岩磚弧形掩體（沒有玻璃）60 秒；蹲下可以完全遮住，站著能從上方觀察射擊；可被打壞",
+  "item.provinggrounds.structural_foam": "結構修補泡沫",
+  "item.provinggrounds.structural_foam.desc": "投出，碰到方塊就在半徑 2.5 格內填滿淺灰色泡沫 40 秒（可封門、補牆、填彈坑；不覆蓋人與箱子；可被打壞，可以用 2 次）"
 }

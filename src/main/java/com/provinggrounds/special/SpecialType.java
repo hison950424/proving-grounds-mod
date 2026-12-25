@@ -115,7 +115,10 @@ public enum SpecialType {
     FLOOR_LOOK("floor_look", "ㄟ你踩到...地板了", "You Stepped On The Floor", "強制半徑 20 格內最近的敵人看向地板，1 秒內抬不起頭", 0x907050),
     SERVER_LAG("server_lag", "欸伺服器卡了", "Server Lag", "場上所有人 5 秒內無法操作、視角固定、沒有走路晃動、照最後方向一直走，時間到全部瞬間回到原位", 0x707888),
     SHOELACE("shoelace", "你的褲子脫線鉤到我的鞋子了", "Loose Thread", "15 秒內顯示一條通往 45 格內最近敵人腳下的毛線（只有你和隊友看得到）；附近沒有敵人也能使用", 0xF040C0),
-    VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF);
+    VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
+    // ── 計畫書 20～29：蓋東西類（新道具只能加在最後，順序會存檔）──
+    FOLD_COVER("fold_cover", "摺疊防彈掩體", "Folding Cover", "拿起後右鍵：在面前 2 格築起寬 4 格、高 1.5 格的深板岩磚弧形掩體（沒有玻璃）60 秒；蹲下可以完全遮住，站著能從上方觀察射擊；可被打壞", 0x4A4A55),
+    STRUCTURAL_FOAM("structural_foam", "結構修補泡沫", "Structural Foam", "投出，碰到方塊就在半徑 2.5 格內填滿淺灰色泡沫 40 秒（可封門、補牆、填彈坑；不覆蓋人與箱子；可被打壞，可以用 2 次）", 0xD0D0D0);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -141,7 +144,7 @@ public enum SpecialType {
             case BOMB_PACK, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> 4;
             case GRAPPLE_HOOK -> 3;
             case SNOW_WALL, SPRING_SHOES, DECOY, DASH, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
-                 STATIC_COIL, STINK_BOMB, DRAGON_BOMB, SLOW_BALL -> 2;
+                 STATIC_COIL, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, STRUCTURAL_FOAM -> 2;
             default -> 1;
         };
     }

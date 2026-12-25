@@ -327,6 +327,12 @@ public final class SpecialPreviewClient {
             Vec3 ahead = Vec3.directionFromRotation(0, p.getViewYRot(1f));
             return new Aim(feet.add(ahead), feet.add(ahead.scale(1 + prof.maxRange())), true);
         }
+        if (type == SpecialType.FOLD_COVER) { // 面前 2 格的弧形掩體，寬面朝向自己
+            Vec3 ahead = Vec3.directionFromRotation(0, p.getViewYRot(1f));
+            Vec3 side = ahead.yRot(Mth.HALF_PI).scale(2);
+            Vec3 mid = feet.add(ahead.scale(2));
+            return new Aim(mid.subtract(side), mid.add(side), true);
+        }
         if (type == SpecialType.CHICKEN_STRIKE) return new Aim(AssaultSpecials.strikeGround(p.level(), p, eye, look), null, true);
         if (type.isBounceBall() || SpecialPreviewSpec.stopsOnHit(type)) {
             Vec3 land = landing(p, type, eye, look);

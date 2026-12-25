@@ -336,9 +336,10 @@ public final class SpecialUse {
                 if (!Engines.inCombat(p) && !p.isCreative()) { msg(p, "只能在對戰中使用"); return false; } // 跟地雷相同
                 SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
             }
-            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE ->
+            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE, STRUCTURAL_FOAM ->
                 SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
             case FIRE_WALL, CHICKEN_STRIKE, SNOW_STORM, ACID_RAIN, BOMB_PACK -> { if (!AssaultSpecials.use(p, type)) return false; }
+            case FOLD_COVER -> { if (!StructureSpecials.use(p, type)) return false; }
             // ── 批 15：偵測、欺敵、防護類 ──
             case DRONE, XRAY, FAKE_CORPSE, FAKE_SOUND, REFLECT_SHIELD, AIMBOT -> { if (!ReconSpecials.use(p, type)) return false; }
             // ── 批 16：干擾類 ──
