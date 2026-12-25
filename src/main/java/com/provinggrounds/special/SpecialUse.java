@@ -100,11 +100,18 @@ public final class SpecialUse {
                     return;
                 }
                 String why = blockReason(p);
+                SpecialType held = SpecialItem.typeOf(SpecialSlot.get(p));
                 if (why != null) {
                     msg(p, why);
                     if (hold) SpecialPreviewManager.reject(p);
                 } else if (hold) {
-                    SpecialPreviewManager.start(p, SpecialItem.typeOf(SpecialSlot.get(p)));
+                    if (SpecialPreviewSpec.needsAim(held)) SpecialPreviewManager.start(p, held);
+                    else SpecialPreviewManager.reject(p); // 不需要瞄準的道具不走拿起流程
+                } else if (held != null && !SpecialPreviewSpec.needsAim(held)) { // 直接使用
+                    BattleRoyaleMode.get().interruptProgress(p);
+                    com.provinggrounds.compat.GunCompat.cancelGunAction(p);
+                    p.stopUsingItem();
+                    useNow(p);
                 }
             }
             default -> {}

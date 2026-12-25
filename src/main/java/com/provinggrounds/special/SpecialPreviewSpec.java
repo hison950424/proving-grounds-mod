@@ -37,6 +37,18 @@ public final class SpecialPreviewSpec {
             || type == SpecialType.BLACK_HOLE || stopsOnHit(type));
     }
 
+    /**
+     * 需要瞄準的道具：丟出類（炸彈包除外，它按一下就丟）與靠準心指定位置的 7 種，維持「按鍵拿起、右鍵施放」並顯示預覽；
+     * 其餘全部按特殊道具鍵立刻使用，不拿起、不畫預覽。
+     */
+    public static boolean needsAim(@Nullable SpecialType type) {
+        if (type == null) return false;
+        if (isThrowable(type) && type != SpecialType.BOMB_PACK) return true;
+        return type == SpecialType.THOR_HAMMER || type == SpecialType.THOR_HAMMER_PLUS || type == SpecialType.RESKYDIVE_TARGET
+            || type == SpecialType.CHICKEN_STRIKE || type == SpecialType.FIRE_WALL || type == SpecialType.GRAPPLE_HOOK
+            || type == SpecialType.PHASE_TUNNEL;
+    }
+
     /** 碰到方塊就停住或觸發、完全不反彈的投擲物。 */
     public static boolean stopsOnHit(SpecialType type) {
         return type == SpecialType.SONIC_BOMB || type == SpecialType.BOMB_PACK || type.isTripwire();

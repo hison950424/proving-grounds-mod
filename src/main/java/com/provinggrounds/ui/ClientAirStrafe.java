@@ -20,6 +20,11 @@ public final class ClientAirStrafe {
     private static final double COS_45 = Math.cos(Math.toRadians(45.0));
 
     private static boolean active;
+    /** 被道具彈飛（水平速度遠超過跳躍）中：不套用空中限速，落地才恢復；最長 5 秒保險。 */
+    private static boolean launched;
+    private static int launchedTicks;
+    /** 比一般跳躍（含衝刺跳）快很多的水平速度（格／tick），超過就視為被彈飛。 */
+    private static final double LAUNCH_SPEED = 0.75;
     private static boolean wasOnGround = true;
     private static boolean jumpedThisAir;
     private static double takeoffSpeed;
@@ -43,6 +48,8 @@ public final class ClientAirStrafe {
 
     public static void clear() {
         active = false;
+        launched = false;
+        launchedTicks = 0;
         wasOnGround = true;
         jumpedThisAir = false;
         brakedZero = false;
@@ -57,7 +64,7 @@ public final class ClientAirStrafe {
     public static boolean isExcluded(Player p) {
         if (AirStrafePhysics.isBaseExcluded(p)) return true;
         return p != null && p.isLocalPlayer()
-            && (ClientDiveData.diving() || com.provinggrounds.special.client.ClientPlan15.dashing()); // DASH 比跳躍快，不能被空中限速砍掉
+            && (launched || ClientDiveData.diving() || com.provinggrounds.special.client.ClientPlan15.dashing()); // DASH 比跳躍快，不能被空中限速砍掉
     }
 
     public static boolean shouldZeroClientStepHeight(Player p) {
@@ -92,6 +99,10 @@ public final class ClientAirStrafe {
         stepCurveActive = false;
         stepBrakeActive = false;
         stepSteerActive = false;
+        if (p != null && launched && (p.onGround() || p.isInWater() || p.onClimbable() || ++launchedTicks > 100)) {
+            launched = false; // 落地、入水、攀爬或超過 5 秒：恢復一般空中限速
+            launchedTicks = 0;
+        }
         if (p == null || isExcluded(p)) {
             if (active || jumpedThisAir) {
                 active = false;
@@ -121,6 +132,17 @@ public final class ClientAirStrafe {
         }
 
         Vec3 vel = p.getDeltaMovement();
+        double horizontal = Math.hypot(vel.x, vel.z);
+        if (!launched && horizontal > Math.max(LAUNCH_SPEED, active ? takeoffSpeed * 1.5 + 0.3 : 0)) {
+            // 炸彈包、風場等沒有傷害的推力：不是自己跳出來的速度，不能被空中限速砍掉
+            launched = true;
+            launchedTicks = 0;
+            active = false;
+            jumpedThisAir = false;
+            syncIfChanged(false, AirStrafePhysics.MODE_NONE);
+            wasOnGround = false;
+            return travelVector;
+        }
         if (wasOnGround && !active && (vel.y > 0.02 || p.input.jumping)) {
             captureTakeoff(vel.x, vel.z, p.getYRot());
             jumpedThisAir = true;

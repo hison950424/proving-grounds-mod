@@ -121,6 +121,10 @@ public final class SpecialPreviewClient {
         }
         ClientGunAim.cancelForClimb(p); // 收鏡、取消換彈
         p.stopUsingItem();
+        if (!SpecialPreviewSpec.needsAim(type)) { // 不需要瞄準：按一下直接使用（伺服器判斷能不能用）
+            send(SpecialUsePacket.KEY);
+            return;
+        }
         pinPulled = false;
         confirmWait = 0;
         heldSlot = p.getInventory().selected;

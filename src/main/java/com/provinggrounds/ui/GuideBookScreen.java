@@ -626,8 +626,8 @@ public class GuideBookScreen extends Screen {
             new GuideCard("互動鍵（" + interactKey + "）與特殊道具（" + specialKey + "）", "開箱・救援・技能", List.of(
                 "• " + interactKey + "（互動鍵）：準星指著物資箱開箱、對倒地隊友扶起、對復活祭壇復活隊友。",
                 "• 團隊模式倒地放棄：在團隊死鬥／佔點倒地時，長按 " + interactKey + " 3 秒可選擇直接放棄死亡並進入重生。",
-                "• " + specialKey + "（特殊道具）：把「特殊物品欄」（物品欄上方獨立 1 格）的道具拿到手上，再按一次或切換快捷欄就收起。",
-                "• 拿著特殊道具時點右鍵施放；投擲類要按住右鍵預備、放開才丟出。地上的框是施放範圍，紅色代表那裡不能放。"
+                "• " + specialKey + "（特殊道具）：使用「特殊物品欄」（物品欄上方獨立 1 格）的道具。",
+                "• 需要瞄準的（丟出類、雷神錘、火牆、鉤索、穿牆術、阿拉花瓜、指定跳傘）：按鍵拿起後點右鍵施放，投擲類要按住右鍵預備、放開才丟出，地上的框是施放範圍；其他道具（含炸彈包）按一下就直接使用。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, interactKey + " / " + specialKey, 0xFFD880FF)
         )));
 
@@ -846,7 +846,7 @@ public class GuideBookScreen extends Screen {
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
-            tags.add("Q 拿起・右鍵施放");
+            tags.add(com.provinggrounds.special.SpecialPreviewSpec.needsAim(t) ? "Q 拿起・右鍵施放" : "按 Q 直接使用");
             if (t.maxUses() > 1) tags.add("可用 " + t.maxUses() + " 次");
             if (t.isBounceBall()) tags.add("可反彈牆壁");
             if (t.isMine() || t.isDevice()) tags.add(t.isMine() ? "地雷陷阱" : "可以被打掉");
@@ -969,10 +969,11 @@ public class GuideBookScreen extends Screen {
         if (t.isBounceBall()) return "善用牆壁反彈 1 次的特性，不用露頭就能把球丟進轉角或房間內！";
         if (t == SpecialType.FIRST_AID_SHOT) return "集「瞬扶隊友、倒地自救、即時補血」三合一，建議留到關鍵交火時機。";
         if (t == SpecialType.TOTEM || t == SpecialType.SHIELD_BUBBLE) return "開戰前或進房衝鋒前先開啟，可大幅提高對槍容錯率。";
-        if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時按 Q 拿起、右鍵閃回。";
+        if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時再按 Q 閃回。";
         if (t == SpecialType.FLARE_GUN || t == SpecialType.FAKE_FLARE) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
         if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
-        return "放入物品欄上方的特殊物品欄後，按 Q 拿到手上，再按右鍵施放。";
+        return com.provinggrounds.special.SpecialPreviewSpec.needsAim(t)
+            ? "放入物品欄上方的特殊物品欄後，按 Q 拿到手上，再按右鍵施放。" : "放入物品欄上方的特殊物品欄後，按 Q 直接使用。";
     }
 }
