@@ -68,6 +68,7 @@ public final class AiRescue {
             && !com.provinggrounds.core.TeamManager.get().isSameTeam(killer.getUUID(), victim.getUUID());
         Vec3 from = attacker != null ? attacker.position() : source.getSourcePosition();
         Vec3 at = victim.position();
+        boolean jittered = false;
         if (from == null) from = at;
         if (attacker instanceof ServerPlayer shooter && shooter.distanceTo(victim) > AiSuppression.CONFUSE_RANGE
             && com.provinggrounds.compat.GunCompat.isSilenced(shooter.getMainHandItem())) {
@@ -76,11 +77,13 @@ public final class AiRescue {
             if (d == null) d = new Vec3(1, 0, 0);
             from = at.add(d.scale(20));
             attacker = null;
+            jittered = true;
         }
-        // 報點位置改為「依強度誤差偏轉過的方向」：15 格內開火者可精準鎖定，更遠的不給精準座標
-        if (from != at && at.distanceTo(from) > 15) {
+        // 報點位置改為「依強度誤差jittered的方向」：15 格內開火者可精準鎖定，更遠的不給精準座標
+        // 超過 15 格不給精準距離：方向偏轉一次後固定放在 20 格外；消音情況前面已jittered，不再偏轉第二次
+        if (!jittered && from != at && at.distanceTo(from) > 15) {
             Vec3 d = AiTuning.jitter(from.subtract(at), AiTuning.hitError(AiDifficultyResolver.getEffectiveTier(victim.getUUID())), victim.getRandom());
-            if (d != null) from = at.add(d.scale(Math.max(8, at.distanceTo(from))));
+            if (d != null) from = at.add(d.scale(20));
         }
         Vec3 dir = new Vec3(from.x - at.x, 0, from.z - at.z);
         dir = dir.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : dir.normalize();
@@ -528,6 +531,13 @@ public final class AiRescue {
         }
         if (killer != null && killer.visible) info.attackerPos = killer.pos;
         boolean reading = br.reviveTargetOf(self.getUUID()) != null;
+        // 狙擊應變中：倒地者未瀕死、且倒地處沒被擋住射手方向，就不開始扶也不走向暴露的倒地點（讓給躲狙守掩體）
+        Vec3 sniper = brain.antiSniper.threatAt();
+        if (!reading && sniper != null && !dying(info)
+            && !brain.senses.safelyBlocked(sniper.add(0, 1.6, 0), info.pos.add(0, 0.9, 0))) {
+            show("[救援判定: 狙擊應變中-暫不暴露]");
+            return false;
+        }
         if (info.plan == null) { // 收到通報後，過了強度的反應時間才決定怎麼應對
             if (!reading && !AiReactionHelper.check(self, AiReactionHelper.Channel.SQUAD_CALLOUT, true, now)) return false;
             AiReactionHelper.release(self, AiReactionHelper.Channel.SQUAD_CALLOUT);

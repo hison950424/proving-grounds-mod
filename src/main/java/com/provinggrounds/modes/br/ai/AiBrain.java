@@ -418,7 +418,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
-        boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | antiSniper.poll() | surprised;
+        boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | antiSniper.poll() | hearing.pollThrown() | surprised;
         if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
         if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
         if (target != null || senses.alert != null) { // 交戰中：指揮官持續更新大方向、分配角色
@@ -1610,7 +1610,8 @@ final class AiBrain {
             AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
             ItemStack held = shooter.getMainHandItem();
             String gun = !silenced && AiItems.isGun(held) ? AiItems.gunType(held) : null;
-            Vec3 dir = AiTuning.jitter(flight.scale(-1), AiTuning.whizError(tier), self.getRandom());
+            double whizErr = silenced && shooter.distanceTo(self) > AiSuppression.CONFUSE_RANGE ? AiTuning.silencedError(tier) : AiTuning.whizError(tier);
+            Vec3 dir = AiTuning.jitter(flight.scale(-1), whizErr, self.getRandom());
             if (dir != null && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
                 threat.lanes.note(dir, ThreatLanes.classify(tier.ordinal(), false, false, gun, shooter.distanceTo(self)), 0f, now, tier.ordinal());
             }

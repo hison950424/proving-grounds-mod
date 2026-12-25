@@ -112,6 +112,8 @@ final class AiCombat {
     private static final int PRE_AIM_TICKS = 80;
     /** 沒有遮蔽（露天）時架槍最多原地多久（1.5 秒）。 */
     private static final int OPEN_HOLD_TICKS = 30;
+    /** 露天目標躲起來後，蹲低找掩體或橫移的總時間（涵蓋仲裁器掩體狀態的 80 tick）。 */
+    private static final int OPEN_HIDE_TICKS = 80;
     /** 躲超過多久用投擲物逼出來（3 秒）。 */
     private static final int FLUSH_TICKS = 60;
     private double avoidAngle;
@@ -286,7 +288,12 @@ final class AiCombat {
 
     /** 看不到人又不追擊：在原地朝最後位置架槍掃視。太舊、太遠的情報或毒圈逼近時回傳 false。 */
     private boolean watchHidden(AiSenses.Contact c) {
-        if (brain.now - c.seenTick > (brain.covered() ? 160 : OPEN_HOLD_TICKS) || brain.zonePressure()) return false; // 露天最多原地架 30 tick
+        boolean open = !brain.covered();
+        if (open && brain.now - c.seenTick > OPEN_HOLD_TICKS && brain.now - c.seenTick <= OPEN_HIDE_TICKS && !brain.zonePressure()
+            && !c.shared && !c.rough && bestGunSlot(self.position().distanceTo(c.predicted(brain.now))) >= 0) {
+            return openHide(c); // 露天目標躲起來：先進掩體再架，沒掩體就蹲低橫移，不放給搜刮或巡邏
+        }
+        if (brain.now - c.seenTick > (open ? OPEN_HOLD_TICKS : 160) || brain.zonePressure()) return false; // 露天最多原地架 30 tick（之後走 openHide）
         Vec3 at = c.predicted(brain.now);
         if (at.distanceToSqr(self.position()) > 60 * 60) return false;
         int slot = bestGunSlot(self.position().distanceTo(at));
@@ -299,6 +306,35 @@ final class AiCombat {
         brain.move = Vec3.ZERO;
         brain.sprint = false;
         brain.holdStill();
+        return true;
+    }
+
+    /** 露天架槍超時後的處理：有掩體走進去架槍；找不到掩體時蹲低並橫移（OPEN_HIDE_TICKS 內不放給 doGoal）。 */
+    private boolean openHide(AiSenses.Contact c) {
+        Vec3 at = c.predicted(brain.now);
+        int slot = bestGunSlot(self.position().distanceTo(at));
+        if (slot < 0) return false;
+        brain.select(slot, AiBrain.Prio.COMBAT);
+        if (brain.support.moveToCover(at)) { // 走向掩體中
+            brain.sprint = false;
+            return true;
+        }
+        TaczBot.aim(self, true);
+        brain.sprint = false;
+        brain.wantCrouch = true;
+        brain.lookAt(at.add(0, 1.4, 0));
+        if (brain.support.hasCover() || brain.support.coverPending()) { // 已在掩體後（或還在找）：定點架槍
+            brain.move = Vec3.ZERO;
+            brain.holdStill();
+            return true;
+        }
+        Vec3 to = at.subtract(self.position()).multiply(1, 0, 1);
+        if (to.lengthSqr() > 0.01) { // 沒掩體：蹲低橫移
+            to = to.normalize();
+            Vec3 side = new Vec3(-to.z, 0, to.x).scale(swPeek.sign(brain.now, self.getRandom()));
+            if (brain.zoneSafe(self.position().add(side.scale(1.5))) && brain.movement.safeStep(side)) brain.move = side;
+            else brain.holdStill();
+        }
         return true;
     }
 

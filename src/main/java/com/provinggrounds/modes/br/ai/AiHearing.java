@@ -118,11 +118,16 @@ final class AiHearing {
         return true;
     }
 
+    /** 每 tick 由 AiBrain.think 呼叫：每 2 tick（依實體 ID 錯開）掃一次，看到會傷到自己的投擲物就回傳 true（緊急中斷戰術重評）。 */
+    boolean pollThrown() {
+        if (brain.now >= evadedTick && (brain.now + self.getId()) % 2 == 0) seenLanding = scanThrown();
+        return seenLanding != null && brain.now >= evadedTick;
+    }
+
     /** 聽到拉插銷：馬上離開掩體死角、拉開距離。 */
     boolean tickEvade() {
         boolean pending = false;
-        // 先看有沒有親眼看到、會落在身邊的投擲物：以預估落點為中心往外躲
-        if (brain.now >= evadedTick && brain.now % 2 == 0) seenLanding = scanThrown();
+        // 親眼看到、會落在身邊的投擲物：由 pollThrown（每 2 tick、依實體 ID 錯開）掃描，這裡只讀同一份結果
         if (seenLanding != null && brain.now >= evadedTick) {
             pending = true;
             if (AiReactionHelper.check(self, AiReactionHelper.Channel.GRENADE_DODGE, true, brain.now)) {
@@ -184,7 +189,7 @@ final class AiHearing {
         var box = self.getBoundingBox().inflate(28);
         for (net.minecraft.world.entity.Entity e : self.serverLevel().getEntities(self, box, AiBallistics::isThrowable)) {
             var key = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.getType());
-            if (key != null && key.getPath().contains("smoke")) continue; // 煙幕不躲
+            if (com.provinggrounds.compat.SmokeTweaks.isSmoke(e)) continue; // 煙幕不躲
             var owner = e instanceof net.minecraft.world.entity.projectile.Projectile pr ? pr.getOwner() : null;
             if (owner != null && (owner == self || brain.senses.mate(owner.getUUID()))) continue;
             Vec3 at = e.position();

@@ -78,6 +78,10 @@ final class AiAntiSniper {
 
     String label() { return label; }
 
+    /** 目前應變中的射手大概位置（帶誤差）；沒在應變回傳 null。 */
+    @Nullable
+    Vec3 threatAt() { return active() ? threat : null; }
+
     void clear() {
         threat = null;
         pending = null;
