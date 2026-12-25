@@ -10,12 +10,8 @@ final class AiTuning {
     static final double VIEW_RANGE = 104;
     /** 水平視野全角（度）。 */
     static final double FOV = 180;
-    /** 看到敵人後多少 tick 才開槍。 */
-    static final int REACTION_TICKS = 4;
     /** 敵人脫離視線後還清楚記得多少 tick（5 秒）。 */
     static final int MEMORY_TICKS = 100;
-    /** 受擊時判斷來源方向的誤差（度）。 */
-    static final float HURT_DIR_ERROR = 10f;
 
     /** 子彈掠過的方向誤差（±度）：弱 45、中 35、強 20、惡夢 12。 */
     static double whizError(AiDifficultyResolver.Tier t) {

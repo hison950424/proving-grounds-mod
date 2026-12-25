@@ -51,9 +51,6 @@ final class AiSenses {
         boolean rough;
         /** 看得到的當下，對方是背對自己的。 */
         boolean facingAway;
-        /** 這次發現後多少 tick 才能開火（舉槍反應）。 */
-        int react = AiTuning.REACTION_TICKS;
-
         Contact(UUID id) { this.id = id; }
 
         Contact copyShared() {
@@ -140,7 +137,6 @@ final class AiSenses {
             c.vel = Vec3.ZERO;
             c.aim = new Vec3(0, 1.3, 0);
             c.since = now;
-            c.react = 2;
         }
         c.seenTick = now;
         c.shared = false;
@@ -189,14 +185,6 @@ final class AiSenses {
         return m.value >= 1;
     }
 
-    /** 舉槍反應時間（tick）。 */
-    private int reaction(UUID id, double dist) {
-        Meter m = meters.get(id);
-        int react = dist <= 8 || (m != null && m.memory) ? 2 : alerted ? 2 + self.getRandom().nextInt(2) : 5 + self.getRandom().nextInt(4);
-        if (m != null && m.peripheral && dist > 8) react += 3; // 餘光發現要先轉頭對準
-        if (self.pranks.confusedSides()) react += 8; // 敵我不分：先猶豫是誰
-        return react;
-    }
 
     void clear() {
         contacts.clear();
@@ -247,7 +235,6 @@ final class AiSenses {
             } else {
                 c.vel = Vec3.ZERO;
                 c.since = now;
-                c.react = reaction(t.getUUID(), self.distanceTo(t));
             }
             c.pos = p;
             c.aim = aim;

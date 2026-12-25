@@ -620,7 +620,7 @@ final class AiSupport {
         private Vec3 threat = Vec3.ZERO, origin = Vec3.ZERO;
         private List<Vec3> eyes = List.of();
         private double minDist;
-        private int next, start;
+        private int next, start, goodAt = -1;
         @Nullable private Cover best;
         private boolean running;
         private long doneAt = -1000, lastStep = -1000;
@@ -652,6 +652,7 @@ final class AiSupport {
             s.origin = self.position();
             s.minDist = minDist;
             s.next = 0;
+            s.goodAt = -1;
             s.best = null;
             s.start = self.getRandom().nextInt(12);
             s.running = true;
@@ -663,6 +664,8 @@ final class AiSupport {
             if (c == null || c.stop.distanceTo(s.threat) < s.minDist) continue;
             if (c.blocked >= c.total) return done(s, c.stop); // 全部槍線都擋得住
             if (s.best == null || c.blocked > s.best.blocked) s.best = c;
+            if (s.goodAt < 0 && enoughCover(s.best.blocked, c.total)) s.goodAt = s.next; // 已找到擋住兩筆以上的：再多看一圈
+            if (s.goodAt >= 0 && s.next >= s.goodAt + EXTRA_LAP) break;
         }
         return done(s, s.best == null ? null : s.best.stop); // 沒有全擋的：用擋住最多（至少擋住主要威脅）的
     }
@@ -675,6 +678,14 @@ final class AiSupport {
         return result;
     }
 
+    /** 找到擋住至少兩筆槍線的掩體後，再多看幾個候選點（一圈 12 個）沒有更好的就收工。 */
+    private static final int EXTRA_LAP = 12;
+
+    /** 純規則：多方向槍線時，已擋住 2 筆以上（而且不是只有 1 筆槍線）就算夠好。 */
+    static boolean enoughCover(int blocked, int total) {
+        return total >= 2 && blocked >= 2;
+    }
+
     /** 不分幀一次找完（只給受擊、開始打藥、致盲這種偶發的一次性決定用）。 */
     @Nullable
     Vec3 findCoverNow(Vec3 threat) {
@@ -682,11 +693,14 @@ final class AiSupport {
         Vec3 origin = self.position();
         int start = self.getRandom().nextInt(12);
         Cover best = null;
+        int goodAt = -1;
         for (int i = 0; i < COVER_RINGS.length * 12; i++) {
             Cover c = coverCandidate(origin, eyes, start, i);
             if (c == null) continue;
             if (c.blocked >= c.total) return c.stop;
             if (best == null || c.blocked > best.blocked) best = c;
+            if (goodAt < 0 && enoughCover(best.blocked, c.total)) goodAt = i;
+            if (goodAt >= 0 && i >= goodAt + EXTRA_LAP) break;
         }
         return best == null ? null : best.stop;
     }
@@ -840,6 +854,8 @@ final class AiSupport {
             }
         }
         brain.snapLookPrecise(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
+        // 讀條中只轉頭（身體與準心仍對著隊友，不影響讀條）：左右小幅掃視周圍
+        self.setYHeadRot(self.getYRot() + (float) Math.sin(brain.now * 0.09 + self.getId()) * 40f);
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.useNow(self);
         return true;
     }

@@ -41,6 +41,16 @@ class ThreatLanesTest {
     }
 
     @Test
+    void 超過上限先丟優先序最低的() {
+        ThreatLanes l = new ThreatLanes();
+        l.note(new Vec3(1, 0, 0), ThreatLanes.Kind.SNIPER, 1, 0, 1); // 中：上限 2
+        l.note(new Vec3(0, 0, 1), ThreatLanes.Kind.GUN, 1, 10, 1);
+        l.note(new Vec3(-1, 0, 0), ThreatLanes.Kind.GUN, 1, 20, 1); // 第 3 條：丟最舊的一般槍，狙擊線保留
+        assertEquals(2, l.count(20));
+        assertEquals(ThreatLanes.Kind.SNIPER, l.active(20).get(0).kind);
+    }
+
+    @Test
     void 同方向合併_不同方向分開_超過上限丟最舊() {
         ThreatLanes l = new ThreatLanes();
         l.note(new Vec3(1, 0, 0), ThreatLanes.Kind.GUN, 5, 0, 2);

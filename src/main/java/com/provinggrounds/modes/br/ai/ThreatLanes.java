@@ -66,6 +66,15 @@ final class ThreatLanes {
         return Math.acos(Math.max(-1, Math.min(1, d))) * 180 / Math.PI;
     }
 
+    /** 純規則：超過上限時要丟哪一條——優先序最低（rank 最大）者，同級取最舊的。 */
+    static Lane dropCandidate(List<Lane> lanes) {
+        Lane drop = lanes.get(0);
+        for (Lane l : lanes) {
+            if (l.kind.rank > drop.kind.rank || (l.kind.rank == drop.kind.rank && l.tick < drop.tick)) drop = l;
+        }
+        return drop;
+    }
+
     /** 記一次威脅（命中給傷害量，只掠過給 0）。dir 是已套誤差的水平方向。 */
     void note(Vec3 dir, Kind kind, float damage, long now, int tier) {
         if (dir == null || dir.lengthSqr() < 1.0e-4) return;
@@ -80,11 +89,7 @@ final class ThreatLanes {
         } else {
             lanes.add(new Lane(dir.normalize(), kind, now, damage));
             int cap = cap(tier);
-            while (lanes.size() > cap) { // 超過上限：丟掉最舊的
-                Lane oldest = lanes.get(0);
-                for (Lane l : lanes) if (l.tick < oldest.tick) oldest = l;
-                lanes.remove(oldest);
-            }
+            while (lanes.size() > cap) lanes.remove(dropCandidate(lanes)); // 超過上限：先丟優先序最低者，同級才丟最舊的
         }
         if (kind != Kind.GUN || locked == null || now >= lockUntil) {
             if (locked == null || now >= lockUntil || canReplace(locked, kind)) {

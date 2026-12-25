@@ -37,6 +37,7 @@
 - AI 方向情報誤差：掠過與命中只給方向，誤差一律問 `AiTuning.whizError／hitError／silencedError`（依強度），同方向連中縮小 `narrowed`；消音遠射用真實方向加大誤差，不用亂數方向。
 - AI 槍線與威脅分類：`ThreatLanes`（`ThreatContext.lanes`，只存帶誤差的方向、10 秒、上限依強度）；分類與鎖定 30 tick 規則在該類別，仲裁器只讀主要威脅（`lanes.main`）；掩體選擇「主要威脅必擋、其餘越多越好」（`AiSupport.coverCandidate`／`threatEyes`），不可回傳沒掩體。
 - AI 狙擊應變與救援安全：躲狙規則 `AiAntiSniper.shouldDodge`（射手拿狙擊就進掩體、其他槍超出射程才脫離，沒有固定距離門檻）；沒有已知敵人也要 `AiRescue.quiet` 才扶；扶人中危險一律由 `AiSupport.reviveDanger(dying)` 立即放手（開始扶之前也問同一個；倒地者瀕死時只有雷火毒會放手）；沒有已知敵人時只有敵方玩家打倒（`DownedAlertInfo.enemyCaused`）且 10 秒內有新傷害才要求遮蔽；狙擊分類回掩體與躲狙共用 `AiAntiSniper.mustHide`；倒地報點位置是帶誤差的估計值。
+- AI 補強（修正規劃）：投擲物由 `AiHearing.pollThrown` 每 2 tick 掃描並觸發緊急中斷；被爆炸傷到走 `AiHearing.evadeBlast`；露天目標躲起來超過 30 tick 走 `AiCombat.openHide`（找掩體或蹲低橫移，共 80 tick）；扶人時隊友在狙擊應變中不暴露去扶（瀕死例外）；槍線超過上限先丟優先序最低者。
 - AI 不站樁：長距離蹲射停步有上限並橫移、隊友擋線側移（`AiCombat.sidestepForLine`）、露天架槍最多 30 tick（`OPEN_HOLD_TICKS`）、高點扇形掃視（`AiHighGround`）。
 - AI 強度數值：保命反應、首發延遲、抖動倍率、最大轉角、變速落後、認知係數一律在 `AiDifficultyResolver.Tier`；保命通道走 `AiReactionHelper.survivalDelay`、首發走 `firstShotDelay`；`snapLook` 有轉角上限（每 tick 總轉角不超過 `Tier.maxTurn`，同 tick 轉向段不重複轉），精準對位用 `snapLookPrecise`；`AiCombat.fire` 夾角超過 `AiTuning.aimedEnough` 就不開槍（8 度，6 格內 20 度）。
 - AI 左右換邊一律用 `SideSwitch`（隨機段長，不可再寫 `(now / N) % 2` 這種固定節拍）。

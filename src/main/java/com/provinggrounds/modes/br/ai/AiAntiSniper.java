@@ -21,8 +21,6 @@ final class AiAntiSniper {
 
     static final double SHORT_RANGE = 30, RIFLE_RANGE = 55;
     static final int ACTIVE_TICKS = 100;
-    /** 趴下避頭線多久後站起、站起後多久才能再趴。 */
-    private static final int DROP_TICKS = 30, DROP_GAP = 20;
 
     private final AiBrain brain;
     private final AiPlayer self;
@@ -30,7 +28,7 @@ final class AiAntiSniper {
     @Nullable private Vec3 threat, pending;
     private long pendingAt;
     private boolean allowSmoke;
-    private long dropUntil = -1, nextDrop, nextJump, nextSwing, nextSmoke;
+    private long nextJump, nextSwing, nextSmoke;
     private int swing = 1;
     private String label = "";
 
@@ -86,7 +84,6 @@ final class AiAntiSniper {
         threat = null;
         pending = null;
         activeUntil = 0;
-        dropUntil = -1;
     }
 
     /** 被敵人打到或子彈擦過。about = 帶誤差的開火位置。 */
@@ -119,7 +116,6 @@ final class AiAntiSniper {
         if (!active()) {
             engagedAt = now;
             nextJump = now + 12;
-            dropUntil = -1;
             brain.arbitrator.interrupt();
         }
         threat = from;
@@ -141,16 +137,6 @@ final class AiAntiSniper {
         if (to.lengthSqr() < 1) return false;
         to = to.normalize();
         brain.nav.priority = 2;
-
-        if (dropUntil >= 0) { // 趴著避頭線：時間到立刻站起來跑
-            if (now < dropUntil) {
-                brain.wantProne = true;
-                brain.holdStill();
-                return done("趴下避頭線");
-            }
-            dropUntil = -1;
-            nextDrop = now + DROP_GAP;
-        }
 
         boolean moving = brain.support.moveToCover(threat);
         brain.acceptRefusal();

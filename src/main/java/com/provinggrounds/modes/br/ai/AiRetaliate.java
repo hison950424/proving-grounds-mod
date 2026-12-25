@@ -35,6 +35,7 @@ final class AiRetaliate {
     private record Hit(long tick, float amount) {}
 
     private final AiBrain brain;
+    private final SideSwitch swHeight = new SideSwitch(30);
     private final SideSwitch swMove = new SideSwitch(8), swCrouch = new SideSwitch(5);
     private final AiPlayer self;
     private final Deque<Hit> recent = new ArrayDeque<>();
@@ -222,7 +223,7 @@ final class AiRetaliate {
         BlockPos at = BlockPos.containing(x, center.y, z);
         double ground = self.serverLevel().isLoaded(at)
             ? self.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) : center.y;
-        double y = (now / 30) % 2 == 0 ? center.y + 1.4 : Math.min(ground + 1.4, center.y + 8);
+        double y = swHeight.sign(now, self.getRandom()) > 0 ? center.y + 1.4 : Math.min(ground + 1.4, center.y + 8);
         return new Vec3(x, y, z);
     }
 }

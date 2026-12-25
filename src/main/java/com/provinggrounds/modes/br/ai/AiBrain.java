@@ -1599,6 +1599,7 @@ final class AiBrain {
         if (dir == null) return;
         ThreatLanes.Kind kind = ThreatLanes.classify(tier.ordinal(), explosion, melee, gun, dist);
         threat.lanes.note(dir, kind, amount, t, tier.ordinal());
+        if (kind == ThreatLanes.Kind.EXPLOSION) hearing.evadeBlast(dir); // 爆炸（含 RPG）：往爆點反方向離開
         if (kind == ThreatLanes.Kind.CLOSE) arbitrator.noteCloseThreat(t); // 貼臉：拉開距離、換近距武器反打
     }
 

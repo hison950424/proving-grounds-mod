@@ -124,6 +124,16 @@ final class AiHearing {
         return seenLanding != null && brain.now >= evadedTick;
     }
 
+    /** 被爆炸傷到：朝爆點（帶誤差的方向）的反方向移動約 30 tick，並換離目前位置。 */
+    void evadeBlast(Vec3 towardBurst) {
+        Vec3 away = new Vec3(-towardBurst.x, 0, -towardBurst.z);
+        away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
+        evadeSpot = brain.zoneClamp(self.position().add(away.scale(8)));
+        evadeUntil = brain.now + 30;
+        brain.combat.dropCover();
+        brain.nav.stop();
+    }
+
     /** 聽到拉插銷：馬上離開掩體死角、拉開距離。 */
     boolean tickEvade() {
         boolean pending = false;
