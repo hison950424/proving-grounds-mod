@@ -136,6 +136,8 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.BackpackItem(3, new Item.Properties().rarity(Rarity.EPIC)));
     public static final RegistryObject<Item> ARMOR_BATTERY = ITEMS.register("armor_battery",
         () -> new com.provinggrounds.item.ArmorBatteryItem(false, new Item.Properties().rarity(Rarity.UNCOMMON)));
+    public static final RegistryObject<Item> EVOLUTION_CORE = ITEMS.register("evolution_core",
+        () -> new com.provinggrounds.item.EvolutionCoreItem(new Item.Properties().rarity(Rarity.EPIC)));
     public static final RegistryObject<Item> ARMOR_BATTERY_LARGE = ITEMS.register("armor_battery_large",
         () -> new com.provinggrounds.item.ArmorBatteryItem(true, new Item.Properties().rarity(Rarity.RARE)));
 
@@ -221,6 +223,7 @@ public final class PGBlocks {
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(ARMOR_BATTERY.get());
                 out.accept(ARMOR_BATTERY_LARGE.get());
+                out.accept(EVOLUTION_CORE.get());
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));

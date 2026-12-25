@@ -131,6 +131,17 @@ final class AiItems {
         return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem;
     }
 
+    static boolean isCore(ItemStack s) {
+        return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
+    }
+
+    /** 背包裡有沒有進化核心（AI 安全時、可用時才用）。 */
+    static int findCore(AiPlayer p) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < 36; i++) if (usable(p, i) && isCore(inv.getItem(i))) return i;
+        return -1;
+    }
+
     static boolean isMedical(ItemStack s) {
         return !s.isEmpty() && s.is(HotbarRules.HEALING) && !isBattery(s);
     }

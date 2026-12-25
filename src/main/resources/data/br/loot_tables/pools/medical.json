@@ -136,6 +136,11 @@
           "type": "minecraft:item",
           "name": "provinggrounds:armor_battery_large",
           "weight": 120
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:evolution_core",
+          "weight": 35
         }
       ]
     }

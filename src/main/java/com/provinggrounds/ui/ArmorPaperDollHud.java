@@ -119,7 +119,7 @@ public final class ArmorPaperDollHud {
 
     private static void renderBatteryVignette(GuiGraphics g, LocalPlayer player, int w, int h) {
         boolean charging = ClientArmorState.isSelfChargingBattery();
-        if (!charging && player.isUsingItem() && player.getUseItem().getItem() instanceof ArmorBatteryItem bat) {
+        if (!charging && player.isUsingItem() && (player.getUseItem().getItem() instanceof ArmorBatteryItem || player.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) {
             charging = true;
         }
         if (!charging) return;
@@ -137,8 +137,9 @@ public final class ArmorPaperDollHud {
 
     /** 畫面中央下方：護甲電池讀條與剩餘秒數。 */
     private static void renderBatteryProgressBar(GuiGraphics g, Font font, LocalPlayer player, int w, int h) {
-        if (!player.isUsingItem() || !(player.getUseItem().getItem() instanceof ArmorBatteryItem bat)) return;
+        if (!player.isUsingItem() || !(player.getUseItem().getItem() instanceof ArmorBatteryItem || player.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return;
         net.minecraft.world.item.ItemStack stack = player.getUseItem();
+        net.minecraft.world.item.Item bat = stack.getItem();
         int elapsed = Math.max(0, bat.getUseDuration(stack) - player.getUseItemRemainingTicks());
         boolean starting = false;
         int total = bat.getUseDuration(stack);

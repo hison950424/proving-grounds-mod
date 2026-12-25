@@ -142,7 +142,7 @@ public final class ClassCombatEvents {
     }
 
     private static boolean isHealingItem(ItemStack stack) {
-        if (stack.isEmpty() || stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem) return false; // 護甲電池不是補血
+        if (stack.isEmpty() || stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || stack.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem) return false; // 護甲電池不是補血
         return stack.is(HotbarRules.HEALING)
             || (stack.getItem() instanceof net.minecraft.world.item.PotionItem && stack.hasTag() && stack.getTag().getBoolean("PgArenaKit"));
     }

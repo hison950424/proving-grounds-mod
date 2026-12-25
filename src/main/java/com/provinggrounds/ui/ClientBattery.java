@@ -35,7 +35,7 @@ public final class ClientBattery {
 
     private static boolean cancel(Minecraft mc) {
         if (mc.screen != null || mc.player == null || mc.gameMode == null || !mc.player.isUsingItem()
-            || !(mc.player.getUseItem().getItem() instanceof ArmorBatteryItem)) return false;
+            || !(mc.player.getUseItem().getItem() instanceof ArmorBatteryItem || mc.player.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return false;
         ArmorBatteryItem.allowNextRelease();
         mc.gameMode.releaseUsingItem(mc.player);
         while (mc.options.keyUse.consumeClick()) { /* 同一下不要立刻重開 */ }

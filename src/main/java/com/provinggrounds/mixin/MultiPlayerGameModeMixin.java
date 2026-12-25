@@ -23,7 +23,7 @@ public abstract class MultiPlayerGameModeMixin {
     }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$keepBatteryAutoChanneling(Player player, CallbackInfo ci) {
         if (player == null || !player.isUsingItem()) return;
-        if (!(player.getUseItem().getItem() instanceof ArmorBatteryItem)) return;
+        if (!(player.getUseItem().getItem() instanceof ArmorBatteryItem) && !(player.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return;
         if (!ArmorBatteryItem.consumeAllowNextRelease()) {
             ci.cancel();
         }

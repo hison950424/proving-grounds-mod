@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 檔案: EvoShieldSystem.java
  * 目的: APEX 式全身進化護甲系統（Evo Shield）。
  *   - 全身制：整套只有一池護盾，存在胸甲的 NBT 上（其他部位只是外觀）。
- *       T1 皮革（白）15，累計傷害 150 升 T2；T2 鐵（藍）30，450 升 T3；T3 鑽石（紫）45，950 升 T4；T4 獄髓（紅）60
+ *       T1 皮革（白）15，進度 150 升 T2；T2 鐵（藍）30，350 升 T3；T3 鑽石（紫）45，650 升 T4（進度＝累計傷害＋擊倒／扶人各 50＋進化核心 150）；T4 獄髓（紅）60
  *   - 任何傷害（子彈、近戰、爆炸、毒圈）都先扣這一池，打穿與 0 護盾直擊皆 1:1 進本體 HP。
  *   - （已取消）護甲不再被動恢復，只能靠電池與修復道具。
  *   - 只管玩家（含 AI 敵人）；倒地中不擋傷害。護甲修復包讓該件護盾上限 +25%、強化版讓該件多擋 1.5% 子彈傷害。
@@ -65,8 +65,8 @@ public final class EvoShieldSystem {
 
     /** 進化門檻（累計有效對敵傷害）。 */
     public static final double EVO_T2_THRESHOLD = 150.0;
-    public static final double EVO_T3_THRESHOLD = 450.0;
-    public static final double EVO_T4_THRESHOLD = 950.0;
+    public static final double EVO_T3_THRESHOLD = 350.0;
+    public static final double EVO_T4_THRESHOLD = 650.0;
 
     public enum Tier {
         NONE(0, 0, 0, 0, 0, 0xFF666E7A),
@@ -484,6 +484,20 @@ public final class EvoShieldSystem {
         }
     }
 
+    /** 擊倒敵人、扶起隊友的進化進度獎勵（0.63.0）。 */
+    public static final double KNOCK_REVIVE_PROGRESS = 50.0;
+
+    /** 非傷害來源的進化進度（擊倒、扶人）：只有大逃殺進行中、存活、沒倒地的參賽者才算。 */
+    public static void awardProgress(@Nullable ServerPlayer p, double amount) {
+        if (p != null && isEvoModeActive(p)) accumulateEvoDamage(p, amount);
+    }
+
+    /** 進化核心能不能用：大逃殺進行中、有護甲、身上不是紅甲、進度還沒滿級。 */
+    public static boolean coreUsable(ServerPlayer p) {
+        return isEvoModeActive(p) && hasAnyArmor(p) && !isMaxEvo(p)
+            && tierOf(p.getItemBySlot(EquipmentSlot.CHEST)) != Tier.T4;
+    }
+
     /** 累積攻擊者的 BR 實質傷害，達門檻瞬間升級低階現存護甲並保留已損缺口＋階段差額。 */
     public static void accumulateEvoDamage(ServerPlayer attacker, double dealt) {
         if (dealt <= 0) return;
@@ -649,7 +663,7 @@ public final class EvoShieldSystem {
 
     public static boolean isChargingBattery(ServerPlayer p, long now) {
         ItemStack active = p.getUseItem();
-        if (!active.isEmpty() && active.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem) return true;
+        if (!active.isEmpty() && (active.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || active.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return true;
         PlayerState ps = STATES.get(p.getUUID());
         return ps != null && (now - ps.lastBatteryChargeTick) <= 2;
     }

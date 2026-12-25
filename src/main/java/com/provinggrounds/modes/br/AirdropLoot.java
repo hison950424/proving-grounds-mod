@@ -70,6 +70,7 @@ public final class AirdropLoot {
         medical(groups, "lrtactical:surv12", surv);
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY.get(), 2)));
         groups.add(List.of(new ItemStack(PGBlocks.ARMOR_BATTERY_LARGE.get(), 1)));
+        groups.add(List.of(new ItemStack(PGBlocks.EVOLUTION_CORE.get(), 1))); // 空投必有一個進化核心
         groups.add(List.of(new ItemStack(PGBlocks.BACKPACK_3.get())));
         if (guns && !scopes.isEmpty()) {
             Item attachment = item("tacz", "attachment");

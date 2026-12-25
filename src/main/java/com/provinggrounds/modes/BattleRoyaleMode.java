@@ -1188,6 +1188,9 @@ public class BattleRoyaleMode {
         part.reviveTicks = 0;
         part.reviver = null;
         part.downedBy = attacker != null ? attacker.getUUID() : null;
+        if (attacker != null && attacker != victim && !TeamManager.get().isSameTeam(attacker, victim)) {
+            com.provinggrounds.core.EvoShieldSystem.awardProgress(attacker, com.provinggrounds.core.EvoShieldSystem.KNOCK_REVIVE_PROGRESS); // 擊倒敵人 +50 進度
+        }
         part.lockedSlot = victim.getInventory().selected;
         part.altarTicks = 0;
         part.altarTarget = null;
@@ -1480,6 +1483,7 @@ public class BattleRoyaleMode {
         dp.setHealth((float) Math.min(PGConfig.SERVER.brReviveHealth.get(), dp.getMaxHealth()));
         Participant hp = participants.get(helper.getUUID());
         if (hp != null) { hp.stats.revives++; hp.reviveIntent = null; }
+        com.provinggrounds.core.EvoShieldSystem.awardProgress(helper, com.provinggrounds.core.EvoShieldSystem.KNOCK_REVIVE_PROGRESS); // 扶起隊友 +50 進度
         String helperName = helper.getGameProfile().getName();
         title(dp, Component.literal("已被扶起").withStyle(ChatFormatting.GREEN),
             Component.literal(helperName + " 把你扶起來了").withStyle(ChatFormatting.WHITE));

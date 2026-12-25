@@ -292,11 +292,8 @@ public class ArmorBatteryItem extends Item {
             return InteractionResultHolder.fail(stack);
         }
         if (EvoShieldSystem.totalMissingShield(player) <= 1e-4) {
-            boolean upgradable = level.isClientSide ? true : canUpgrade(player); // 客戶端不判斷，交給伺服器
-            if (!upgradable) {
-                if (!level.isClientSide) player.displayClientMessage(Component.literal("護甲護盾已滿").withStyle(ChatFormatting.AQUA), true);
-                return InteractionResultHolder.fail(stack);
-            }
+            if (!level.isClientSide) player.displayClientMessage(Component.literal("護甲護盾已滿").withStyle(ChatFormatting.AQUA), true);
+            return InteractionResultHolder.fail(stack); // 0.63.0：電池只回盾，滿盾不能用（升級改用進化核心）
         }
         ACTIVE_PHASE3_LEFT.remove(player.getUUID());
         player.startUsingItem(hand);
@@ -315,7 +312,7 @@ public class ArmorBatteryItem extends Item {
             cancelChannel(p, "未穿戴護甲，已停止充能", ChatFormatting.YELLOW);
             return;
         }
-        if (EvoShieldSystem.totalMissingShield(p) <= 1e-4 && !canUpgrade(p)) { // 讀條中護盾被補滿（例如修復包）
+        if (EvoShieldSystem.totalMissingShield(p) <= 1e-4) { // 讀條中護盾被補滿（例如修復包）
             cancelChannel(p, "護甲護盾已滿", ChatFormatting.AQUA);
             return;
         }
@@ -363,7 +360,7 @@ public class ArmorBatteryItem extends Item {
     }
 
     /** 完成瞬間：一圈光從胸口擴散到全身（多層環往外推＋由下往上掃）。 */
-    private static void burstFromChest(ServerLevel sl, ServerPlayer p) {
+    static void burstFromChest(ServerLevel sl, ServerPlayer p) {
         Vector3f color = coreColor(p);
         for (int ring = 0; ring < 3; ring++) {
             DustParticleOptions dust = new DustParticleOptions(color, 1.1f);
@@ -430,11 +427,6 @@ public class ArmorBatteryItem extends Item {
             if (missing > 1e-4) {
                 double amount = large ? missing : Math.min(missing, SMALL_HEAL);
                 used = EvoShieldSystem.chargeByBattery(p, amount) > 0;
-            } else if (canUpgrade(p)) {
-                EvoShieldSystem.accumulateEvoDamage(p, large ? LARGE_UPGRADE : SMALL_UPGRADE);
-                p.displayClientMessage(Component.literal(String.format("護甲升級值 +%.0f", large ? LARGE_UPGRADE : SMALL_UPGRADE))
-                    .withStyle(ChatFormatting.AQUA), true);
-                used = true;
             }
             if (used) {
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
@@ -466,7 +458,7 @@ public class ArmorBatteryItem extends Item {
         ACTIVE_PHASE3_LEFT.remove(id);
     }
 
-    private static void applySpeedPenalty(LivingEntity entity) {
+    static void applySpeedPenalty(LivingEntity entity) {
         AttributeInstance attr = entity.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attr != null && attr.getModifier(BATTERY_SLOW_MOD) == null) {
             attr.addTransientModifier(new AttributeModifier(
@@ -499,8 +491,8 @@ public class ArmorBatteryItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.literal(large
-            ? "讀條 5 秒，時間到護盾瞬間補滿；護盾已滿時 +70 升級值"
-            : "讀條 3 秒，時間到護盾瞬間補 15；護盾已滿時 +25 升級值").withStyle(ChatFormatting.AQUA));
+            ? "讀條 5 秒，時間到護盾瞬間補滿；護盾已滿時不能用"
+            : "讀條 3 秒，時間到護盾瞬間補 15；護盾已滿時不能用").withStyle(ChatFormatting.AQUA));
         tooltip.add(Component.literal("單擊右鍵開始讀條（再按右鍵／數字鍵取消；被打也不會中斷，倒地、飛撲、攀爬才會）").withStyle(ChatFormatting.GRAY));
     }
 }

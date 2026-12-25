@@ -97,7 +97,7 @@ public abstract class HumanoidArmsMixin {
 
     /** 胸口插能量核心：雙手往前收到胸口前方合握，讀條中隨進度輕輕往內按壓。 */
     private static void applyBatteryArmPose(Player p, HumanoidModel<?> m) {
-        if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
+        if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || p.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return;
         int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
         float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 8.0f));
         float progress = Math.min(1f, elapsed / (float) p.getUseItem().getUseDuration());

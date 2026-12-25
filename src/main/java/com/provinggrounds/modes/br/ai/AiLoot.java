@@ -855,6 +855,7 @@ final class AiLoot {
         if (s.is(GunCompat.AMMO)) return AiAmmoManager.accepts(p, s) && hasRoom(p, s);
         if (AiItems.isMedical(s)) return AiItems.countMedical(p) < AiBag.MAX_MEDICAL && hasRoom(p, s);
         if (AiItems.isBattery(s)) return AiItems.countBatteries(p) < AiBag.MAX_BATTERIES && hasRoom(p, s);
+        if (AiItems.isCore(s)) return AiItems.findCore(p) < 0 && hasRoom(p, s); // 進化核心不能堆疊，身上有一個就不再拿
         return switch (HotbarRules.kind(s)) {
             case THROWABLE -> AiItems.isThrowable(s) && AiItems.countThrowables(p) < AiBag.MAX_THROWABLES && hasRoom(p, s);
             case SPECIAL -> AiSupport.canUse(SpecialItem.typeOf(s)) && SpecialSlot.get(p).isEmpty();
@@ -917,7 +918,8 @@ final class AiLoot {
                     case 4 -> (AiItems.isMedical(s) && AiItems.countMedical(self) < AiBag.MAX_MEDICAL
                         && insert(crate, i, AiBag.MAX_MEDICAL - AiItems.countMedical(self)))
                         || (AiItems.isBattery(s) && AiItems.countBatteries(self) < AiBag.MAX_BATTERIES
-                        && insert(crate, i, AiBag.MAX_BATTERIES - AiItems.countBatteries(self)));
+                        && insert(crate, i, AiBag.MAX_BATTERIES - AiItems.countBatteries(self)))
+                        || (AiItems.isCore(s) && AiItems.findCore(self) < 0 && insert(crate, i, 1));
                     case 5 -> takeOther(crate, i, s);
                     default -> takeAttachment(crate, i, s);
                 };

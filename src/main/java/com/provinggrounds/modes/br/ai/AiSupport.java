@@ -72,7 +72,7 @@ final class AiSupport {
     /** 最後一次打藥結束（尋點超時從這之後重新算）。 */
     long healEndedAt = -1000;
     /** 本次補給是否先用護甲電池、是否在安全狀態（安全時缺 1 點就補）。 */
-    private boolean preferBattery, healSafe;
+    private boolean preferBattery, healSafe, preferCore;
     /** 最後一次判定「空地沒有掩體也沒有煙、不能站樁補血」的時間（仲裁器看這個決定改邊退邊打）。 */
     long openFieldAt = -1000;
     static final int OPEN_FIELD_COOLDOWN = 40;
@@ -107,9 +107,11 @@ final class AiSupport {
             && (safe ? self.getMaxHealth() - self.getHealth() >= 1 : hp < (visible ? LOW_HEALTH : 0.75f));
         boolean wantBattery = AiItems.countBatteries(self) > 0
             && missingShield >= (safe ? 1.0 : visible ? 35.0 : 20.0);
+        // 進化核心：安全（看不到敵人、近 5 秒沒被打）、可以用、身上有就讀條 5 秒
+        preferCore = safe && AiItems.findCore(self) >= 0 && com.provinggrounds.core.EvoShieldSystem.coreUsable(self);
         preferBattery = wantBattery; // 電池優先於回血
         healSafe = safe;
-        if (!wantHeal && !wantBattery) return false;
+        if (!wantHeal && !wantBattery && !preferCore) return false;
         if (brain.now - openFieldAt < OPEN_FIELD_COOLDOWN) return false; // 剛判定過空地沒辦法補：先邊退邊打
         Vec3 spot = null;
         smokeUntil = 0;
@@ -516,13 +518,13 @@ final class AiSupport {
             brain.select(HotbarRules.HEAL, AiBrain.Prio.USE);
             HotbarRules.wheelSelect(self, HotbarRules.HEAL, from);
             ItemStack s = self.getInventory().getItem(HotbarRules.HEAL);
-            if (!AiItems.isMedical(s) && !AiItems.isBattery(s)) {
+            if (!AiItems.isMedical(s) && !AiItems.isBattery(s) && !AiItems.isCore(s)) {
                 stopHealing();
                 return false;
             }
             medicine = s.copyWithCount(1);
             countBefore = s.getCount();
-            useTotal = AiItems.isBattery(s) ? s.getUseDuration() : Math.max(20, LrMedical.useTicks(s));
+            useTotal = AiItems.isBattery(s) || AiItems.isCore(s) ? s.getUseDuration() : Math.max(20, LrMedical.useTicks(s));
             useTicks = 0;
             self.gameMode.useItem(self, self.serverLevel(), s, InteractionHand.MAIN_HAND);
             return true;
@@ -532,6 +534,10 @@ final class AiSupport {
         if (threat != null) crouchBehind(threat.predicted(brain.now));
         else if (brain.threat.valid()) crouchBehind(brain.threat.pos);
         ItemStack held = self.getInventory().getItem(HotbarRules.HEAL);
+        if (AiItems.isCore(medicine)) { // 進化核心：讀條到時間自己消耗；身上換走、不能用了才停
+            if (!self.isUsingItem() || !AiItems.isCore(held) || !com.provinggrounds.core.EvoShieldSystem.coreUsable(self)) stopHealing();
+            return true;
+        }
         if (AiItems.isBattery(medicine)) {
             if (!self.isUsingItem() || com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) <= 1e-3 || !AiItems.isBattery(held)) {
                 stopHealing();
@@ -577,6 +583,10 @@ final class AiSupport {
 
     /** 依缺血量挑醫療品；若優先缺護盾或無缺血則選護甲電池。 */
     private int chooseMedicine() {
+        if (preferCore && forcedMedicine < 0) {
+            int core = AiItems.findCore(self);
+            if (core >= 0) return core;
+        }
         if (forcedMedicine >= 0 && (AiItems.isMedical(self.getInventory().getItem(forcedMedicine))
                 || AiItems.isBattery(self.getInventory().getItem(forcedMedicine)))) return forcedMedicine;
         float missing = self.getMaxHealth() - self.getHealth();
