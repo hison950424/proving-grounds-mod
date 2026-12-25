@@ -121,6 +121,9 @@ public final class Backpack {
         return lv * columns() + (3 - lv);
     }
 
+    /** 計劃書 34：改成容量制，主背包 27 格全部開放（限制改看 Capacity）。 */
+    private static final boolean CAPACITY_MODE = true;
+
     private static boolean rulesActive(Player p) {
         if (p.level().isClientSide) return clientRulesActive && !p.isCreative() && !p.isSpectator();
         return HotbarRules.activeBr(p); // 團隊模式沒有背包系統，所有背包格都能用
@@ -128,7 +131,7 @@ public final class Backpack {
 
     /** 主背包第 slot 格（Inventory 9～35）是否鎖定。 */
     public static boolean locked(Player p, int slot) {
-        if (slot < 9 || slot > 35 || !rulesActive(p)) return false;
+        if (CAPACITY_MODE || slot < 9 || slot > 35 || !rulesActive(p)) return false;
         int row = (slot - 9) / 9, col = (slot - 9) % 9; // row 0 = 最上列
         int fromBottom = 2 - row;                        // 0 = 最下列
         if (col == BASE_COLUMN) return false;            // 最右一直行：初始就開放

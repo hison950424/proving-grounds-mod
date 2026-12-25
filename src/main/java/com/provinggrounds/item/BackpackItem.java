@@ -29,6 +29,6 @@ public class BackpackItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level world, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("provinggrounds.backpack.tooltip", Backpack.slotsFor(level)).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("provinggrounds.backpack.tooltip", com.provinggrounds.modes.br.Capacity.capacityFor(level)).withStyle(ChatFormatting.GRAY));
     }
 }

@@ -865,6 +865,7 @@ final class AiLoot {
     }
 
     private static boolean hasRoom(AiPlayer p, ItemStack s) {
+        if (com.provinggrounds.modes.br.Capacity.fits(p, s) <= 0) return false; // 容量制（計劃書 34）
         Inventory inv = p.getInventory();
         for (int i = 0; i < 36; i++) {
             ItemStack o = inv.getItem(i);

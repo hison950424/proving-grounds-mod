@@ -153,6 +153,7 @@ public final class HotbarRules {
         Inventory inv = p.getInventory();
         int n = 0;
         for (int i = 0; i <= OFFHAND; i++) if (!allowedAt(p, i, inv.getItem(i))) n++;
+        if (Capacity.active(p)) n += Capacity.over(p); // 超出容量的量也算違規：點擊後超重變多就整個還原
         return n;
     }
 
@@ -161,8 +162,19 @@ public final class HotbarRules {
     /** 放置結果：放進去幾個；完全放不進去時的提示（可能是 null）。 */
     public record Result(int moved, @Nullable String message) {}
 
-    /** 依規則把 stack 放進玩家身上（會減少 stack 的數量）。 */
+    /** 依規則把 stack 放進玩家身上（會減少 stack 的數量）。大逃殺中還要受背包容量限制（計劃書 34）。 */
     public static Result insert(ServerPlayer p, ItemStack stack) {
+        int fit = Capacity.fits(p, stack);
+        if (fit >= stack.getCount()) return insertRaw(p, stack);
+        if (fit <= 0) return new Result(0, Capacity.MSG_OVER);
+        ItemStack part = stack.split(fit); // 只放得下一部分：放進去，剩下的留在原堆疊
+        int before = part.getCount();
+        Result r = insertRaw(p, part);
+        stack.grow(part.getCount()); // 沒放成功的退回
+        return new Result(before - part.getCount(), r.moved() == 0 ? r.message() : null);
+    }
+
+    private static Result insertRaw(ServerPlayer p, ItemStack stack) {
         int before = stack.getCount();
         Inventory inv = p.getInventory();
         String fail = null;

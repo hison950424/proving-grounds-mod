@@ -64,6 +64,12 @@ public final class BackpackOverlay {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !Backpack.clientRulesActive) return;
         GuiGraphics g = event.getGuiGraphics();
+        if (mc.player.containerMenu != null && !mc.player.isCreative()) { // 計劃書 34：容量顯示
+            double used = com.provinggrounds.modes.br.Capacity.used(mc.player);
+            int cap = com.provinggrounds.modes.br.Capacity.capacity(mc.player);
+            String t = String.format("背包容量 %d／%d", (int) Math.ceil(used), cap);
+            g.drawString(mc.font, t, screen.getXSize() - mc.font.width(t) - 8, -10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, true);
+        }
         g.pose().pushPose();
         g.pose().translate(0, 0, 300); // 蓋在物品圖示上面
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();

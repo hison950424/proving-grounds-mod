@@ -67,7 +67,7 @@
   "item.provinggrounds.armor_battery": "小型護甲電池",
   "item.provinggrounds.armor_battery_large": "大型護甲電池",
   "item.provinggrounds.evolution_core": "進化核心",
-  "provinggrounds.backpack.tooltip": "裝在背包欄（副手格上方）：主背包開放 %s 格",
+  "provinggrounds.backpack.tooltip": "裝在背包欄（副手格上方）：背包容量 %s",
   "key.categories.provinggrounds": "試煉場",
   "key.provinggrounds.menu": "打開主選單 / 大地圖",
   "item.provinggrounds.rope_ladder": "戰術拋繩梯",
