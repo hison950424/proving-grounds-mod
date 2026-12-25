@@ -121,7 +121,8 @@
   "grenade.explode": {
     "sounds": [
       {
-        "name": "provinggrounds:grenade/explode",
+        "name": "minecraft:entity.generic.explode",
+        "type": "event",
         "volume": 1.0
       }
     ]

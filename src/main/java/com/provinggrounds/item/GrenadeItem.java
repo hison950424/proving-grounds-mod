@@ -55,7 +55,7 @@ public abstract class GrenadeItem extends Item {
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.SPEAR;
+        return UseAnim.NONE; // 第一人稱不做矛的拉弓位移，手榴彈固定在視野右下
     }
 
     @Override

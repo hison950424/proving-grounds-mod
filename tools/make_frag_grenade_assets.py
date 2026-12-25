@@ -21,14 +21,15 @@ def texture():
     px = [[(0, 0, 0, 0)] * 16 for _ in range(16)]
     for y in range(16):
         for x in range(16):
-            if y < 8:  # 上半：橄欖綠彈體（帶格紋）
-                base = np.array([78, 92, 48]) if (x // 2 + y // 2) % 2 else np.array([66, 78, 40])
-            elif y < 12:  # 彈簧夾（金屬灰）
-                base = np.array([120, 124, 130])
-            else:  # 下半：彈體暗色
-                base = np.array([52, 62, 34])
-            v = rng.integers(-5, 6)
-            px[y][x] = (int(np.clip(base[0] + v, 0, 255)), int(np.clip(base[1] + v, 0, 255)), int(np.clip(base[2] + v, 0, 255)), 255)
+            if x < 8 and y < 8:   # 區 A：橄欖綠彈體，每 4 格一條暗溝（鳳梨紋）
+                groove = (x % 4 == 3) or (y % 4 == 3)
+                base = np.array([42, 52, 28]) if groove else np.array([84, 98, 52])
+            elif x >= 8 and y < 8:  # 區 B：金屬灰（保險桿、插銷、環）
+                base = np.array([150, 154, 160]) if (x + y) % 5 else np.array([120, 124, 130])
+            else:                  # 區 C：暗色溝帶
+                base = np.array([46, 56, 30])
+            v = rng.integers(-4, 5)
+            px[y][x] = tuple(int(np.clip(c + v, 0, 255)) for c in base) + (255,)
     png(os.path.join(RES, 'textures', 'item', 'frag_grenade.png'), 16, 16, px)
 
 def face(u0, v0, u1, v1): return {'uv': [u0, v0, u1, v1], 'texture': '#item'}
@@ -36,15 +37,29 @@ def face(u0, v0, u1, v1): return {'uv': [u0, v0, u1, v1], 'texture': '#item'}
 def box(a, b, uv):
     return {'from': a, 'to': b, 'faces': {k: face(*uv) for k in ('north', 'east', 'south', 'west', 'up', 'down')}}
 
+BODY, METAL, DARK = [0, 0, 8, 8], [8, 0, 16, 8], [0, 8, 8, 16]
+
 def model():
-    m = {'textures': {'item': 'provinggrounds:item/frag_grenade', 'particle': 'provinggrounds:item/frag_grenade'},
-         'elements': [box([5.5, 1, 5.5], [10.5, 9, 10.5], [0, 0, 8, 7]),          # 彈體
-                      box([6.5, 9, 6.5], [9.5, 11, 9.5], [0, 8, 8, 11]),          # 頂蓋
-                      box([9.5, 8, 7.5], [11.5, 11.5, 8.5], [0, 8, 8, 11]),       # 握片（彈簧夾）
-                      box([6.8, 11, 7.8], [8.2, 12, 8.2], [0, 8, 8, 11])],        # 插銷
+    els = []
+    # 橢圓彈體（五層疊出鳳梨狀）
+    for y0, y1, r in ((1.0, 2.0, 2.0), (2.0, 3.5, 3.0), (3.5, 6.5, 3.4), (6.5, 8.0, 3.0), (8.0, 9.0, 2.2)):
+        els.append(box([8 - r, y0, 8 - r], [8 + r, y1, 8 + r], BODY))
+    # 兩圈凸起的橫溝帶
+    for y in (3.3, 6.3):
+        els.append(box([4.5, y, 4.5], [11.5, y + 0.4, 11.5], DARK))
+    els.append(box([6.6, 9.0, 6.6], [9.4, 11.0, 9.4], METAL))        # 引信座
+    els.append(box([6.2, 10.6, 6.2], [10.2, 11.6, 9.8], METAL))      # 頂蓋
+    els.append(box([9.6, 2.6, 7.3], [10.6, 11.4, 8.7], METAL))       # 保險桿（長彈片，貼著彈體側面往下）
+    els.append(box([7.0, 11.6, 7.7], [7.4, 12.2, 8.3], METAL))       # 插銷
+    # 拉環（四根細條拼成方環，掛在引信座左側）
+    els.append(box([4.4, 10.0, 7.75], [7.0, 10.4, 8.25], METAL))
+    els.append(box([4.4, 12.6, 7.75], [7.0, 13.0, 8.25], METAL))
+    els.append(box([4.4, 10.0, 7.75], [4.8, 13.0, 8.25], METAL))
+    els.append(box([6.6, 10.0, 7.75], [7.0, 13.0, 8.25], METAL))
+    m = {'textures': {'item': 'provinggrounds:item/frag_grenade', 'particle': 'provinggrounds:item/frag_grenade'}, 'elements': els,
          'display': {
-             'thirdperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 2.5, 1], 'scale': [0.6, 0.6, 0.6]},
-             'firstperson_righthand': {'rotation': [0, -8, 6], 'translation': [-0.5, 3, 0.5], 'scale': [0.65, 0.65, 0.65]},
+             'thirdperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 2.5, 1], 'scale': [0.55, 0.55, 0.55]},
+             'firstperson_righthand': {'rotation': [0, 45, 0], 'translation': [0.5, 0, 0], 'scale': [0.55, 0.55, 0.55]},
              'gui': {'rotation': [26, 225, 0], 'translation': [0, -0.5, 0], 'scale': [1.1, 1.1, 1.1]},
              'ground': {'rotation': [0, 0, 0], 'translation': [0, 2, 0], 'scale': [0.6, 0.6, 0.6]},
              'fixed': {'rotation': [0, 90, 0], 'translation': [0, 0, 0], 'scale': [0.9, 0.9, 0.9]}}}
@@ -85,4 +100,4 @@ def write(ffmpeg, name, data):
 if __name__ == '__main__':
     ff = sys.argv[1] if len(sys.argv) > 1 else 'ffmpeg'
     texture(); model()
-    write(ff, 'pin', pin()); write(ff, 'bounce', bounce()); write(ff, 'explode', explode())
+    write(ff, 'pin', pin()); write(ff, 'bounce', bounce())  # 爆炸音改用原版 TNT 爆炸聲（sounds.json 直接引用 minecraft 事件）

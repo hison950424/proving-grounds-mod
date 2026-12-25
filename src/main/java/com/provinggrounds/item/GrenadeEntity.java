@@ -93,8 +93,14 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         double nz = axis == Direction.Axis.Z ? -d.z * keep : d.z * 0.85;
         Vec3 out = new Vec3(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ()).scale(0.08);
         setPos(hit.getLocation().add(out));
+        // 地面：反彈高度太小就貼地滾動並快速摩擦，不再一直彈
+        if (axis == Direction.Axis.Y && hit.getDirection() == Direction.UP) {
+            if (ny < 0.22) ny = 0;
+            nx *= 0.6;
+            nz *= 0.6;
+        }
         Vec3 nd = new Vec3(nx, ny, nz);
-        if (nd.length() < 0.06) nd = Vec3.ZERO;
+        if (nd.length() < 0.06 || (Math.abs(nx) + Math.abs(nz) < 0.03 && ny == 0)) nd = Vec3.ZERO;
         setDeltaMovement(nd);
         if (!level().isClientSide() && d.length() > 0.2) {
             level().playSound(null, getX(), getY(), getZ(), com.provinggrounds.special.SpecialRegistry.GRENADE_BOUNCE.get(), SoundSource.PLAYERS, 0.8f, 0.9f + random.nextFloat() * 0.2f);
