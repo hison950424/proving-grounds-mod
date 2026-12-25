@@ -430,5 +430,19 @@
   "item.provinggrounds.fold_cover": "Folding Cover",
   "item.provinggrounds.fold_cover.desc": "Hold, then right-click: raises a 4-wide, 1.5-tall deepslate brick arc 2 blocks ahead for 60 seconds. Crouch to be fully covered. Breakable.",
   "item.provinggrounds.structural_foam": "Structural Foam",
-  "item.provinggrounds.structural_foam.desc": "Thrown: fills a 2.5-block radius with light gray foam for 40 seconds on impact. Blocks doors and holes, never covers people or crates. Breakable, 2 uses."
+  "item.provinggrounds.structural_foam.desc": "Thrown: fills a 2.5-block radius with light gray foam for 40 seconds on impact. Blocks doors and holes, never covers people or crates. Breakable, 2 uses.",
+  "item.provinggrounds.sky_bridge": "Tactical Skybridge",
+  "item.provinggrounds.sky_bridge.desc": "Hold, then right-click: builds a 10-long, 2-wide iron trapdoor bridge in your facing direction for 45 seconds, with iron bar rails. Stops at walls. Breakable.",
+  "item.provinggrounds.quick_tower": "Quick Scaffold Tower",
+  "item.provinggrounds.quick_tower.desc": "Raises a 3x3, 5-tall wooden scaffold under you and lifts you onto the platform for 60 seconds (needs 6 blocks of headroom). Collapses when 3 pillars are broken.",
+  "item.provinggrounds.blast_bunker": "Blast Bunker",
+  "item.provinggrounds.blast_bunker.desc": "Thrown: builds a U-shaped sandstone bunker open toward you for 75 seconds. Explosions only chip the outer layer at 20% damage. Breakable.",
+  "item.provinggrounds.illegal_shack": "Illegal Extension",
+  "item.provinggrounds.illegal_shack.desc": "Thrown: drops a 5x5x4 plank-and-cobble shack for 30 seconds with a doorway, cobwebs and a gap in the roof. Thrown onto enemies it traps them. Breakable.",
+  "item.provinggrounds.ground_pillar": "Get Up There!",
+  "item.provinggrounds.ground_pillar.desc": "Thrown: half a second after landing, a 2x2, 6-tall cobblestone pillar erupts for 30 seconds, launching whoever stands above. Breakable.",
+  "item.provinggrounds.roadworks": "Road Works Ahead",
+  "item.provinggrounds.roadworks.desc": "Thrown: sets out a 7-wide roadblock of cones, iron-bar barriers, gravel and cobble for 45 seconds, blocking every column. Breakable, 2 uses.",
+  "item.provinggrounds.hogwarts_stairs": "Hogwarts Stairs",
+  "item.provinggrounds.hogwarts_stairs.desc": "Thrown: a chaotic 4x4, 8-tall spiral staircase tower for 45 seconds, with one guaranteed walkable route to the top. Breakable."
 }

@@ -205,6 +205,7 @@ public final class SpecialWorld {
         Plan15Specials.tick(server);
         PlanGSpecials.tick(server);
         AssaultSpecials.tick(server);
+        DeployedStructures.tick(server);
         ReconSpecials.tick(server);
         PrankSpecials.tick(server);
         if (now % 20 == 0) {
@@ -352,6 +353,7 @@ public final class SpecialWorld {
             if (e.getValue() > now) return false;
             BlockPos p = BlockPos.of(e.getKey());
             if (level.isLoaded(p) && temporary(level.getBlockState(p))) level.removeBlock(p, false);
+            DeployedStructures.forget(p);
             return true;
         });
         if (changed) ledger.setDirty();

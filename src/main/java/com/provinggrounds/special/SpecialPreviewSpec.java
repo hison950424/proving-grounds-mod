@@ -46,12 +46,12 @@ public final class SpecialPreviewSpec {
         if (isThrowable(type) && type != SpecialType.BOMB_PACK) return true;
         return type == SpecialType.THOR_HAMMER || type == SpecialType.THOR_HAMMER_PLUS || type == SpecialType.RESKYDIVE_TARGET
             || type == SpecialType.CHICKEN_STRIKE || type == SpecialType.FIRE_WALL || type == SpecialType.GRAPPLE_HOOK
-            || type == SpecialType.PHASE_TUNNEL || type == SpecialType.FOLD_COVER;
+            || type == SpecialType.PHASE_TUNNEL || type == SpecialType.FOLD_COVER || type == SpecialType.SKY_BRIDGE;
     }
 
     /** 碰到方塊就停住或觸發、完全不反彈的投擲物。 */
     public static boolean stopsOnHit(SpecialType type) {
-        return type == SpecialType.SONIC_BOMB || type == SpecialType.BOMB_PACK || type == SpecialType.STRUCTURAL_FOAM || type.isTripwire();
+        return type == SpecialType.SONIC_BOMB || type == SpecialType.BOMB_PACK || type.isStructureThrow() || type.isTripwire();
     }
 
     /** 投擲初速（格／tick）；0 = 不是固定初速的投擲物（傳送珠看設定檔）。 */
@@ -61,7 +61,7 @@ public final class SpecialPreviewSpec {
             case WIND_BOMB, SONIC_BOMB -> 1.4f;
             case MAGNET_GRENADE -> 1.35f;
             case ROOT_ORB, UPDRAFT, SPRING_PAD, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, QUICK_CEMENT, FREEZE_BOMB, STATIC_COIL,
-                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE, STRUCTURAL_FOAM -> 1.3f;
+                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS -> 1.3f;
             case GAS_GRENADE, FIRE_DRILL -> 1.2f;
             case BOMB_PACK -> 1.1f;
             case BLACK_HOLE -> 0.275f;
@@ -102,6 +102,12 @@ public final class SpecialPreviewSpec {
             case FAKE_SOUND -> new Profile(PreviewShape.ZONE_RING, 0, 15, 0, 0.6);
             case QUICK_CEMENT -> new Profile(PreviewShape.WALL_BOX, 0, 0, 1, 2);
             case STRUCTURAL_FOAM -> new Profile(PreviewShape.ZONE_RING, 0, StructureSpecials.FOAM_RADIUS, 0, 1.6);
+            case BLAST_BUNKER -> new Profile(PreviewShape.ZONE_RING, 0, 3.5, 0, 1.6);
+            case ILLEGAL_SHACK -> new Profile(PreviewShape.ZONE_RING, 0, 2.8, 0, 1.6);
+            case GROUND_PILLAR -> new Profile(PreviewShape.ZONE_RING, 0, 1.4, 0, 1.6);
+            case ROADWORKS -> new Profile(PreviewShape.ZONE_RING, 0, 3.5, 0, 1.0);
+            case HOGWARTS_STAIRS -> new Profile(PreviewShape.ZONE_RING, 0, 2.4, 0, 1.6);
+            case SKY_BRIDGE -> new Profile(PreviewShape.WALL_BOX, 10, 0, 2, 1);
             case FOLD_COVER -> new Profile(PreviewShape.WALL_BOX, 0, 0, 1, 1.5);
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> new Profile(PreviewShape.BEAM_RAY, 0, 0.25, 0, 0.25);
             default -> null;

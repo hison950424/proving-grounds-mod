@@ -2,52 +2,82 @@ package com.provinggrounds.special;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-
-import com.provinggrounds.core.BlockProtection;
-import net.minecraft.ChatFormatting;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
-import java.util.UUID;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 檔案: DeployedStructures.java
- * 目的: 特殊道具生成的臨時地形（雪牆、水泥，之後的掩體、空橋等）共用的「可被打壞」規則（計畫書 19）。
+ * 目的: 特殊道具生成的臨時地形（雪牆、水泥、掩體、空橋、鷹架…）共用的「可被打壞」規則（計畫書 19）。
  *   到期拆除與重開伺服器後清除沿用 SpecialWorld.Ledger（pos → 到期時間）；這裡只管耐久：
  *   子彈、近戰、爆炸都扣同一份耐久（單位＝顯示傷害），歸零就移除（不掉落），不回復。
- *   以「是不是道具放的」決定能不能打壞，不看方塊種類。耐久只存記憶體，重開伺服器後該格回到預設耐久。
- *   新道具：在 TYPES 加方塊、預設耐久加進 defaultHp，放置後呼叫 register。
+ *   以「是不是道具放的」決定能不能打壞，不看方塊種類。耐久只存記憶體，重開伺服器後這些方塊靠 Ledger 清掉。
+ *   新道具：把方塊加進 TYPES，用 place(level, owner, cells, expire) 放，Cell 帶這一格的耐久。
+ *   坍塌組（Group）：某些格（例如鷹架支柱）被毀到門檻就整組移除；延遲工作用 later()。
  */
 public final class DeployedStructures {
 
-    /** 雪塊每格耐久、水泥每格耐久（起始值，實測調整）。 */
+    /** 雪塊每格耐久、水泥每格耐久。 */
     public static final float SNOW_HP = 60f, CEMENT_HP = 150f;
     /** 爆炸波及一格時扣的耐久。 */
     public static final float EXPLOSION_DAMAGE = 150f;
-
-    /** 掩體：磚、半磚（計畫書 20）；泡沫（計畫書 22）。 */
     public static final float COVER_BRICK_HP = 350f, COVER_SLAB_HP = 150f, FOAM_HP = 120f;
     /** 每人同時最多幾組結構、全場最多幾格（計畫書 19）。 */
     public static final int MAX_PER_PLAYER = 3, GLOBAL_CAP = 4000;
 
+    /** 一格：方塊狀態、耐久（>0）、爆炸倍率（0＝不受爆炸傷害，1＝全額）。 */
+    public record Cell(BlockState state, float hp, float blast) {
+        public Cell(BlockState state, float hp) { this(state, hp, 1f); }
+    }
+
     private static final Set<Block> TYPES = new HashSet<>(Set.of(Blocks.SNOW_BLOCK, Blocks.GRAY_CONCRETE,
-        Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICK_SLAB, Blocks.LIGHT_GRAY_CONCRETE));
+        Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICK_SLAB, Blocks.LIGHT_GRAY_CONCRETE,
+        // 空橋、鷹架、碉堡、違章建築、柱、路障、樓梯
+        Blocks.IRON_TRAPDOOR, Blocks.IRON_BARS, Blocks.OAK_FENCE, Blocks.OAK_PLANKS, Blocks.OAK_SLAB, Blocks.LADDER,
+        Blocks.SANDSTONE, Blocks.RED_SANDSTONE_STAIRS, Blocks.COBBLESTONE, Blocks.OAK_TRAPDOOR, Blocks.COBWEB,
+        Blocks.DIRT, Blocks.ORANGE_CONCRETE, Blocks.WHITE_CONCRETE, Blocks.GRAVEL,
+        Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_SLAB, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_SLAB));
     private static final Map<UUID, List<List<Long>>> OWNED = new HashMap<>();
     private static final Map<Long, Float> HP = new HashMap<>();
+    private static final Map<Long, Float> MAX = new HashMap<>();
+    private static final Map<Long, Float> BLAST = new HashMap<>();
+    private static final Map<Long, Group> GROUPS = new HashMap<>();
+    private static final List<Task> TASKS = new ArrayList<>();
 
     private DeployedStructures() {}
+
+    /** 一組會連動坍塌的支柱：每根柱是一串格；斷掉的柱子數達 threshold，1 秒後整組移除。 */
+    public static final class Group {
+        final ServerLevel level;
+        final List<List<Long>> pillars;
+        final List<Long> all = new ArrayList<>();
+        final int threshold;
+        boolean collapsing;
+
+        Group(ServerLevel level, List<List<Long>> pillars, int threshold, List<Long> extra) {
+            this.level = level;
+            this.pillars = pillars;
+            this.threshold = threshold;
+            for (List<Long> p : pillars) all.addAll(p);
+            all.addAll(extra);
+        }
+    }
+
+    private record Task(ServerLevel level, long runAt, Runnable run) {}
 
     /** 這種方塊是不是道具會放的臨時方塊。 */
     public static boolean isTempBlock(BlockState state) {
@@ -62,19 +92,110 @@ public final class DeployedStructures {
         return SNOW_HP;
     }
 
-    /** 爆炸扣的耐久：掩體比其他臨時方塊耐炸（5 折）。 */
-    static float explosionDamage(BlockState state) {
+    /** 爆炸扣的耐久（掩體 5 折；碉堡的倍率記在格子上）。 */
+    static float explosionDamage(ServerLevel level, BlockPos pos, BlockState state) {
+        Float b = BLAST.get(pos.asLong());
+        if (b != null) return EXPLOSION_DAMAGE * b;
         return state.is(Blocks.DEEPSLATE_BRICKS) || state.is(Blocks.DEEPSLATE_BRICK_SLAB) ? EXPLOSION_DAMAGE * 0.5f : EXPLOSION_DAMAGE;
     }
 
     public static boolean explode(ServerLevel level, BlockPos pos) {
-        return damage(level, pos, explosionDamage(level.getBlockState(pos)));
+        return damage(level, pos, explosionDamage(level, pos, level.getBlockState(pos)));
+    }
+
+    /** 放好一格之後登記耐久（到期時間另外記在 SpecialWorld.Ledger）。 */
+    public static void register(ServerLevel level, BlockPos pos, float hp) {
+        long k = pos.asLong();
+        HP.put(k, hp);
+        MAX.put(k, hp);
+    }
+
+    /** 這格現在是不是道具放的臨時方塊（有登記到期時間、而且方塊種類對得上）。 */
+    public static boolean isDeployed(ServerLevel level, BlockPos pos) {
+        SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
+        return l != null && l.snow.containsKey(pos.asLong()) && isTempBlock(level.getBlockState(pos));
+    }
+
+    /** 扣耐久；是臨時方塊就回傳 true（呼叫端不用再做別的處理），歸零時移除。amount 為 0 也算「是臨時方塊」。 */
+    public static boolean damage(ServerLevel level, BlockPos pos, float amount) {
+        if (!isDeployed(level, pos)) return false;
+        if (amount <= 0) return true;
+        BlockState state = level.getBlockState(pos);
+        long key = pos.asLong();
+        float max = MAX.getOrDefault(key, defaultHp(state));
+        float left = HP.getOrDefault(key, max) - amount;
+        if (left <= 0f) {
+            destroy(level, pos);
+            Group g = GROUPS.get(key);
+            if (g != null) groupLost(g);
+        } else {
+            HP.put(key, left);
+            level.destroyBlockProgress(-1 - (int) key, pos, Math.min(9, (int) ((1f - left / max) * 10)));
+        }
+        return true;
+    }
+
+    private static void destroy(ServerLevel level, BlockPos pos) {
+        long key = pos.asLong();
+        forget(pos);
+        SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
+        if (l != null && l.snow.remove(key) != null) l.setDirty();
+        level.destroyBlockProgress(-1 - (int) key, pos, -1);
+        level.destroyBlock(pos, false);
+    }
+
+    private static void groupLost(Group g) {
+        if (g.collapsing) return;
+        int broken = 0;
+        for (List<Long> pillar : g.pillars) {
+            for (long k : pillar) {
+                if (!HP.containsKey(k)) { broken++; break; }
+            }
+        }
+        if (broken < g.threshold) return;
+        g.collapsing = true;
+        later(g.level, 20, () -> { for (long k : g.all) { BlockPos p = BlockPos.of(k); if (isDeployed(g.level, p)) destroy(g.level, p); } });
+    }
+
+    /** 到期、清場、換局時清掉耐久紀錄。 */
+    public static void forget(BlockPos pos) {
+        long k = pos.asLong();
+        HP.remove(k);
+        MAX.remove(k);
+        BLAST.remove(k);
+        GROUPS.remove(k);
+    }
+
+    public static void clearAll() {
+        HP.clear();
+        MAX.clear();
+        BLAST.clear();
+        GROUPS.clear();
+        TASKS.clear();
+        OWNED.clear();
+    }
+
+    /** 過幾 tick 後在伺服器執行緒做某件事（清場時全部取消）。 */
+    public static void later(ServerLevel level, int ticks, Runnable r) {
+        TASKS.add(new Task(level, level.getServer().getTickCount() + ticks, r));
+    }
+
+    /** 每 tick 由 SpecialWorld.tick 呼叫。 */
+    public static void tick(net.minecraft.server.MinecraftServer server) {
+        if (TASKS.isEmpty()) return;
+        long now = server.getTickCount();
+        List<Task> due = new ArrayList<>();
+        for (Iterator<Task> it = TASKS.iterator(); it.hasNext(); ) {
+            Task t = it.next();
+            if (t.runAt <= now) { due.add(t); it.remove(); }
+        }
+        for (Task t : due) t.run.run();
     }
 
     /** 能不能開始部署：只在對戰中（創造模式可測試）、離團隊場地重生點 5 格以上、這人的結構組數未滿、全場格數未滿。回傳原因，null＝可以。 */
-    @javax.annotation.Nullable
+    @Nullable
     public static String blocked(ServerPlayer p, Vec3 at) {
-        if (!com.provinggrounds.special.Engines.inCombat(p) && !p.isCreative()) return "只能在對戰中使用";
+        if (!Engines.inCombat(p) && !p.isCreative()) return "只能在對戰中使用";
         if (Tripwires.nearSpawn(at)) return "重生點附近不能使用";
         if (HP.size() >= GLOBAL_CAP) return "場上的臨時結構太多了";
         ServerLevel level = p.serverLevel();
@@ -86,28 +207,40 @@ public final class DeployedStructures {
         return null;
     }
 
-    /** 這格能不能放：空氣或可取代、沒有方塊實體與任何實體（投擲物本身除外）、已載入。 */
-    public static boolean canFill(ServerLevel level, BlockPos pos) {
+    /** 這格能不能放：空氣或可取代、沒有方塊實體與任何實體（投擲物本身與 ignore 除外）、已載入。 */
+    public static boolean canFill(ServerLevel level, BlockPos pos) { return canFill(level, pos, null); }
+
+    public static boolean canFill(ServerLevel level, BlockPos pos, @Nullable Entity ignore) {
         if (!level.isLoaded(pos) || level.isOutsideBuildHeight(pos)) return false;
         BlockState st = level.getBlockState(pos);
         if (!st.isAir() && !st.canBeReplaced()) return false;
         if (com.provinggrounds.block.RopeLadderBlock.is(st) || level.getBlockEntity(pos) != null) return false;
-        for (Entity e : level.getEntities((Entity) null, new AABB(pos), x -> !x.isSpectator())) {
+        for (Entity e : level.getEntities((Entity) null, new AABB(pos), x -> !x.isSpectator() && x != ignore)) {
             if (!(e instanceof com.provinggrounds.special.entity.SpecialProjectile)) return false;
         }
         return true;
     }
 
-    /** 一次放下一組（記在這位玩家名下）；回傳實際放了幾格。呼叫端自行檢查 blocked()。 */
-    public static int place(ServerLevel level, @javax.annotation.Nullable ServerPlayer owner, Map<BlockPos, BlockState> cells, long expireGameTime) {
+    /** 以預設耐久放一組（掩體、泡沫）。 */
+    public static int place(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, BlockState> cells, long expireGameTime) {
+        Map<BlockPos, Cell> m = new java.util.LinkedHashMap<>();
+        cells.forEach((p, s) -> m.put(p, new Cell(s, defaultHp(s))));
+        return placeCells(level, owner, m, expireGameTime, null);
+    }
+
+    /** 一次放下一組（記在這位玩家名下）；回傳實際放了幾格。呼叫端自行檢查 blocked()。ignore＝不當作阻擋的實體（通常是使用者本人）。 */
+    public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
+                                 @Nullable Entity ignore) {
         SpecialWorld.Ledger l = SpecialWorld.Ledger.get(level);
         List<Long> placed = new ArrayList<>();
-        for (Map.Entry<BlockPos, BlockState> e : cells.entrySet()) {
+        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) {
             BlockPos pos = e.getKey();
-            if (HP.size() >= GLOBAL_CAP || !canFill(level, pos)) continue;
-            level.setBlockAndUpdate(pos, e.getValue());
+            Cell c = e.getValue();
+            if (HP.size() >= GLOBAL_CAP || !canFill(level, pos, ignore)) continue;
+            level.setBlockAndUpdate(pos, c.state);
             l.snow.put(pos.asLong(), expireGameTime);
-            register(level, pos, defaultHp(e.getValue()));
+            register(level, pos, c.hp);
+            if (c.blast != 1f) BLAST.put(pos.asLong(), c.blast);
             placed.add(pos.asLong());
         }
         if (!placed.isEmpty()) {
@@ -117,44 +250,17 @@ public final class DeployedStructures {
         return placed.size();
     }
 
-    /** 放好一格之後登記耐久（到期時間另外記在 SpecialWorld.Ledger）。 */
-    public static void register(ServerLevel level, BlockPos pos, float hp) {
-        if (HP.size() > 6000) HP.clear(); // 保險：異常累積時重來（耐久回到預設值）
-        HP.put(pos.asLong(), hp);
-    }
-
-    /** 這格現在是不是道具放的臨時方塊（有登記到期時間、而且方塊種類對得上）。 */
-    public static boolean isDeployed(ServerLevel level, BlockPos pos) {
-        SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
-        return l != null && l.snow.containsKey(pos.asLong()) && isTempBlock(level.getBlockState(pos));
-    }
-
-    /** 扣耐久；是臨時方塊就回傳 true（呼叫端不用再做別的處理），歸零時移除。 */
-    public static boolean damage(ServerLevel level, BlockPos pos, float amount) {
-        if (amount <= 0 || !isDeployed(level, pos)) return false;
-        BlockState state = level.getBlockState(pos);
-        long key = pos.asLong();
-        float left = HP.getOrDefault(key, defaultHp(state)) - amount;
-        if (left <= 0f) {
-            HP.remove(key);
-            SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
-            if (l != null && l.snow.remove(key) != null) l.setDirty();
-            level.destroyBlockProgress(-1 - (int) key, pos, -1);
-            level.destroyBlock(pos, false);
-        } else {
-            HP.put(key, left);
-            level.destroyBlockProgress(-1 - (int) key, pos, Math.min(9, (int) ((1f - left / defaultHp(state)) * 10)));
+    /** 把已放下的幾根支柱登記成一組坍塌組（只算真的放下的格；沒放成的柱子視為已斷）。 */
+    public static void groupPillars(ServerLevel level, List<List<BlockPos>> pillars, int threshold, List<BlockPos> extra) {
+        List<List<Long>> ps = new ArrayList<>();
+        for (List<BlockPos> p : pillars) {
+            List<Long> l = new ArrayList<>();
+            for (BlockPos b : p) l.add(b.asLong());
+            ps.add(l);
         }
-        return true;
-    }
-
-    /** 到期、清場、換局時清掉耐久紀錄。 */
-    public static void forget(BlockPos pos) {
-        HP.remove(pos.asLong());
-    }
-
-    public static void clearAll() {
-        HP.clear();
-        OWNED.clear();
+        List<Long> ex = new ArrayList<>();
+        for (BlockPos b : extra) ex.add(b.asLong());
+        Group g = new Group(level, ps, threshold, ex);
+        for (long k : g.all) if (HP.containsKey(k)) GROUPS.put(k, g);
     }
 }

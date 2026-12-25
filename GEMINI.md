@@ -17,7 +17,7 @@
 - 團隊死鬥：`modes/arena/TdmMode`；佔點：`DomMode`；槍王之王：`GkMode`；共用 `ArenaMode`、職業 `ArenaClass`。
 - 道具清單 `special/SpecialType`；效果 `SpecialUse`、`NewSpecials`、`Plan9Specials`、`Plan15Specials`（體型、DASH、鉤索）、`PlanGSpecials`（風場、跳板、穿牆術）、`AssaultSpecials`（攻擊控場 12 種：區域、炸彈包、火牆、阿拉花瓜 `BoomMelonEntity`、黑洞、聲波、水泥）、`Tripwires`（絆線連線、返還、觸發；節點與靜電線圈是 `MineEntity`，`SpecialType.isDevice` 可被打掉，規則 `TrapRules`）、`ReconSpecials`（無人偵察機 `DroneInputPacket`、X 光、假聲、死屍偽裝、全反擊護盾、自動鎖頭；客戶端 `client/ClientRecon`；遙控中一律問 `ActionLock.piloting`；假墓碑＝`TombstoneBlockEntity.fakeOwner`）、`PrankSpecials`（干擾 11 種；真人的畫面與按鍵 `client/ClientPrank`、AI 照做 `modes/br/ai/AiPranks`、毛線路線 `AiRoute`；鎖定一律問 `ActionLock.lagged`／`sleepy`，別人的大頭問 `SpecialHooks.bigHead`（`PlayerFlagsPacket`），大頭判定 `Hitbox.bigHeadHit`，直接讀按鍵的程式要看 `ClientPrank.keysInverted`）；體型倍率一律問 `SpecialHooks.scaleOf`；選目標用 `Targets`；區域外觀用 `ZoneFx`→`client/ClientZones`，不用伺服器粒子；次數 `SpecialType.maxUses`；操作：需要瞄準的（`SpecialPreviewSpec.needsAim`：丟出類除炸彈包、雷神錘×2、指定跳傘、阿拉花瓜、火牆、鉤索、穿牆術）按 Q 拿起、右鍵施放（投擲類按住預備、放開丟出），其餘按 Q 直接使用：狀態 `SpecialPreviewManager`、規格 `SpecialPreviewSpec`（新道具自動套用；新的球要補 `throwSpeed`，碰到就停的列進 `stopsOnHit`，要顯示範圍就補 `profileOf`）、客戶端 `special/client/SpecialPreviewClient`，AI 直接呼叫 `SpecialUse.useNow`；炸彈包丟出後按 Q 直接引爆（`AssaultSpecials.bombOf`）；模式規則 `DomGear`。
 - 醫療品三階數值 `compat/LrMedical`（反射改 lrtactical）；團隊初始手槍 `ArenaClass.Kits.STARTER_PISTOL`、補品上限 4。
-- 蓋東西類新道具 `special/StructureSpecials`（計畫書 20～29：摺疊防彈掩體 `FOLD_COVER` 需瞄準、結構修補泡沫 `STRUCTURAL_FOAM` 丟出碰方塊就停；一律走 `DeployedStructures.place`，不直接 setBlock；新道具要補 `blocked`／耐久表 `defaultHp`／`TYPES`；AI 暫不使用）。
+- 蓋東西類新道具 `special/StructureSpecials`（計畫書 20～29：摺疊防彈掩體、戰術空橋 `SKY_BRIDGE` 需瞄準，速成戰術鷹架 `QUICK_TOWER` 直接用，其餘 `isStructureThrow` 丟出碰方塊就停（泡沫、碉堡、違章建築、衝天柱、路障、霍格華茲樓梯）；耐久用 `DeployedStructures.Cell`，支柱坍塌用 `groupPillars`，延遲用 `later`；一律走 `DeployedStructures.place`，不直接 setBlock；新道具要補 `blocked`／耐久表 `defaultHp`／`TYPES`；AI 暫不使用）。
 - 道具臨時地形共用框架 `special/DeployedStructures`（雪牆、水泥等；以「是不是道具放的」決定耐久，子彈／近戰／爆炸都扣同一份耐久，到期與清場仍走 `SpecialWorld.Ledger`；雪塊 60、水泥 150；雪牆 `snow_seconds_v2`＝45 秒、水泥 `cement_seconds`＝40 秒）。
 - 敵人偵測器 `special/ScannerManager`（HUD 方位提示，不發光；被偵測者整隊只收文字警告、收不到任何方位）；地雷炸方塊 `core/BlockProtection.mineBlast`。
 - 伺服器數據介面 `ui/ServerStatsScreen`（各模式累計在 `data/PlayerDataManager`）。
@@ -61,10 +61,10 @@
 - 護甲電池 `item/ArmorBatteryItem`（小型 3 秒補 15、大型 5 秒補滿，讀條到時間才瞬間生效；護盾已滿時加升級值 25／70；讀條不會被受傷打斷（只有倒地、死亡、取消、飛撲、攀爬等會停），醫療品同；堆疊小型 4、大型 2、Surv12 2；數值 `BatteryCharges`；屬 HEALING 標籤但不是補血，AI 判斷用 `AiItems.isBattery`；單擊自動讀條 `ui/ClientBattery`）。
 - AI 戰術除錯分析儀 `item/AiTacticalAnalyzerItem`＋`modes/br/ai/AiMatchStatsTracker`（只收統計，不影響決策；開關在 `AiConfig`；戰報 `logs/provinggrounds/ai_stats/`）。
 
-特殊道具（105 種）：
+特殊道具（112 種）：
 - 偵測：簡略的敵人偵測器、敵人偵測器、敵人偵測器加強版、簡略的爆破敵人偵測器、爆破敵人偵測器、爆破敵人偵測器加強版、雷達脈衝、偵查地雷、無人偵察機、X 光透視眼鏡。
 - 機動：彈簧鞋、靜音靴、傳送珠、回溯點、回溯點加強版、隱形斗篷、強心劑、一雙溜冰鞋、送大家一雙溜冰鞋、無實體化、擬態、殘影分身、重新跳傘器、多人重新跳傘器、多人重新跳傘指定器、DASH、鉤索、升空風場、彈簧跳板、穿牆術、縮小化。
-- 防護：擊退盾、煙幕彈、不死圖騰、護盾泡泡、急救針、護甲修復包、強化護甲修復包、圈外庇護、臨時雪牆、巨大化、全反擊護盾、死屍偽裝、摺疊防彈掩體、結構修補泡沫。
+- 防護：擊退盾、煙幕彈、不死圖騰、護盾泡泡、急救針、護甲修復包、強化護甲修復包、圈外庇護、臨時雪牆、巨大化、全反擊護盾、死屍偽裝、摺疊防彈掩體、結構修補泡沫、戰術空橋、速成戰術鷹架、防爆沙包碉堡、違章建築、給我上去！、前方道路施工、霍格華茲樓梯。
 - 攻擊控場：致盲珠、擊退風暴彈、地雷、燃燒地雷、震爆地雷、毒氣彈、定身球、火焰鑽頭、雷神錘、雷神錘加強版、磁人手榴彈、炸彈包、龍息彈、阿拉花瓜、微型黑洞、冰凍彈、火牆、靜電線圈、震盪聲波彈、緩速球、臭臭彈、硫酸雨、這是我50年不洗頭為你積的一場雪、快乾水泥、閃光絆線、震盪絆線、定身絆線、這不是外掛?。
 - 干擾趣味：假的普通箱、假的中階箱、假的高階箱、信號槍、不可控的洗腦工具、賭徒釣竿、沒救的賭徒釣竿、欸你看、欸你們看、欸幹你手上有蟑螂、領域展開:刀戰、敵我不分、被害妄想症、123木頭人、走火詛咒、簡陋的空間交換器、空間交換器、顯示干擾器、過熱詛咒、假聲產生器、假的信號槍（名稱與說明跟真的完全相同，落地是假箱）、大頭模式、你的鍵盤進水了、GO TO SLEEP、盲狙大師、這把槍太重了、你媽有告訴你你忘記換彈了嗎、高敏手感好、ㄟ你踩到...地板了、欸伺服器卡了、你的褲子脫線鉤到我的鞋子了、這不是我的視角。
 

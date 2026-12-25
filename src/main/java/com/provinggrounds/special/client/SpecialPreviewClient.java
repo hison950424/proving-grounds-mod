@@ -327,6 +327,12 @@ public final class SpecialPreviewClient {
             Vec3 ahead = Vec3.directionFromRotation(0, p.getViewYRot(1f));
             return new Aim(feet.add(ahead), feet.add(ahead.scale(1 + prof.maxRange())), true);
         }
+        if (type == SpecialType.SKY_BRIDGE) { // 四方向最近的朝向，往前 10 格
+            net.minecraft.core.Direction d = net.minecraft.core.Direction.fromYRot(p.getViewYRot(1f));
+            Vec3 ahead = new Vec3(d.getStepX(), 0, d.getStepZ());
+            Vec3 start = new Vec3(Math.floor(p.getX()) + 0.5, feet.y - 0.5, Math.floor(p.getZ()) + 0.5).add(ahead);
+            return new Aim(start, start.add(ahead.scale(prof.maxRange() - 1)), true);
+        }
         if (type == SpecialType.FOLD_COVER) { // 面前 2 格的弧形掩體，寬面朝向自己
             Vec3 ahead = Vec3.directionFromRotation(0, p.getViewYRot(1f));
             Vec3 side = ahead.yRot(Mth.HALF_PI).scale(2);

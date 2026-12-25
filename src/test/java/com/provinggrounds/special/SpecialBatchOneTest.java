@@ -23,7 +23,7 @@ class SpecialBatchOneTest {
 
     @Test
     void newTypesAreAppendedSoOldOrdinalsStay() {
-        assertEquals(105, SpecialType.values().length);
+        assertEquals(112, SpecialType.values().length);
         assertEquals(61, SpecialType.MIMIC.ordinal(), "舊道具的順序不能動（地雷與封包存的是順序）");
         for (SpecialType t : NEW) assertTrue(t.ordinal() > SpecialType.MIMIC.ordinal(), t.id);
     }

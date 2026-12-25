@@ -416,6 +416,41 @@
         },
         {
           "type": "minecraft:item",
+          "name": "provinggrounds:sky_bridge",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:quick_tower",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:blast_bunker",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:illegal_shack",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:ground_pillar",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:roadworks",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:hogwarts_stairs",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
           "name": "provinggrounds:flash_tripwire",
           "weight": 6
         },

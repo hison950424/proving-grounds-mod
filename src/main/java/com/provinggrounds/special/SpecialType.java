@@ -118,7 +118,14 @@ public enum SpecialType {
     VIEW_SWAP("view_swap", "這不是我的視角", "Not My View", "25 格內最近的敵人，6 秒內你們的畫面互相對調，但各自的鍵盤滑鼠仍然控制自己原本的身體", 0x80A0FF),
     // ── 計畫書 20～29：蓋東西類（新道具只能加在最後，順序會存檔）──
     FOLD_COVER("fold_cover", "摺疊防彈掩體", "Folding Cover", "拿起後右鍵：在面前 2 格築起寬 4 格、高 1.5 格的深板岩磚弧形掩體（沒有玻璃）60 秒；蹲下可以完全遮住，站著能從上方觀察射擊；可被打壞", 0x4A4A55),
-    STRUCTURAL_FOAM("structural_foam", "結構修補泡沫", "Structural Foam", "投出，碰到方塊就在半徑 2.5 格內填滿淺灰色泡沫 40 秒（可封門、補牆、填彈坑；不覆蓋人與箱子；可被打壞，可以用 2 次）", 0xD0D0D0);
+    STRUCTURAL_FOAM("structural_foam", "結構修補泡沫", "Structural Foam", "投出，碰到方塊就在半徑 2.5 格內填滿淺灰色泡沫 40 秒（可封門、補牆、填彈坑；不覆蓋人與箱子；可被打壞，可以用 2 次）", 0xD0D0D0),
+    SKY_BRIDGE("sky_bridge", "戰術空橋", "Tactical Skybridge", "拿起後右鍵：朝面向的方向（四方向）架出長 10 格、寬 2 格的鐵活板門空橋 45 秒，兩側有鐵柵欄護欄；遇到牆就停，只拆被打壞的格（可被打壞）", 0x8090A0),
+    QUICK_TOWER("quick_tower", "速成戰術鷹架", "Quick Scaffold Tower", "在自己腳下搭起 3×3 高 5 格的木製鷹架並把你傳上平台 60 秒（頭上要有 6 格空間）；斷 3 根支柱整座坍塌（可被打壞）", 0xB08850),
+    BLAST_BUNKER("blast_bunker", "防爆沙包碉堡", "Blast Bunker", "投出，落地築起開口朝向你的 U 字形砂岩碉堡 75 秒；爆炸只傷最外層、傷害 2 折（可被打壞）", 0xD0A060),
+    ILLEGAL_SHACK("illegal_shack", "違章建築", "Illegal Extension", "投出，落地蓋起 5×5×4 的木板鵝卵石小屋 30 秒（有出口、有蜘蛛網、屋頂缺一角），丟在敵人頭上會罩住對方（可被打壞）", 0x907040),
+    GROUND_PILLAR("ground_pillar", "給我上去！", "Get Up There!", "投出，落地 0.5 秒後長出 2×2 高 6 格的圓石泥土柱 30 秒，正上方的人被往上頂（可被打壞）", 0x707068),
+    ROADWORKS("roadworks", "前方道路施工", "Road Works Ahead", "投出，落地擺出寬 7 格的路障組（三角錐、鐵柵欄拒馬、砂礫堆、鵝卵石墩）45 秒，每一欄都擋路（可被打壞，可以用 2 次）", 0xF08020),
+    HOGWARTS_STAIRS("hogwarts_stairs", "霍格華茲樓梯", "Hogwarts Stairs", "投出，落地長出 4×4 高 8 格的混亂螺旋樓梯塔 45 秒，保證有一條路能走上去（可被打壞）", 0x8060A0);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -136,6 +143,12 @@ public enum SpecialType {
         return null;
     }
 
+    /** 丟出、碰到方塊就蓋東西的結構類（計畫書 22、24～29）。 */
+    public boolean isStructureThrow() {
+        return this == STRUCTURAL_FOAM || this == BLAST_BUNKER || this == ILLEGAL_SHACK || this == GROUND_PILLAR
+            || this == ROADWORKS || this == HOGWARTS_STAIRS;
+    }
+
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }
 
     /** 可以用幾次，剩餘次數存在物品 NBT pg_uses。炸彈包 4 = 丟、引爆各兩次；絆線 4 = 兩條，各兩個節點。 */
@@ -144,7 +157,7 @@ public enum SpecialType {
             case BOMB_PACK, FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> 4;
             case GRAPPLE_HOOK -> 3;
             case SNOW_WALL, SPRING_SHOES, DECOY, DASH, RECON_MINE, LAND_MINE, FIRE_MINE, SHOCK_MINE,
-                 STATIC_COIL, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, STRUCTURAL_FOAM -> 2;
+                 STATIC_COIL, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, STRUCTURAL_FOAM, ROADWORKS -> 2;
             default -> 1;
         };
     }

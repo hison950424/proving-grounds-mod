@@ -909,7 +909,7 @@ public class GuideBookScreen extends Screen {
                  ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL,
                  DRONE, XRAY, SHOELACE -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT, FOLD_COVER, STRUCTURAL_FOAM,
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT, FOLD_COVER, STRUCTURAL_FOAM, SKY_BRIDGE, QUICK_TOWER, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS,
                  REFLECT_SHIELD, FAKE_FLARE -> Category.DEFENSE;
             default -> Category.CHAOS;
         };
@@ -931,6 +931,13 @@ public class GuideBookScreen extends Screen {
             case ACID_RAIN -> "自己也會被淋到，先找好屋頂再用。";
             case SNOW_STORM -> "所有人都看不遠，適合過空曠地、撤退或貼近狙擊手。";
             case FOLD_COVER -> "被壓制時蹲在它後面可以安心打藥；半磚被打掉後那一欄只剩一格高，蹲著也不安全。";
+            case SKY_BRIDGE -> "跨過缺口或爬上屋頂的路；只拆被打壞的格，斷口自然成為阻礙。";
+            case QUICK_TOWER -> "平地決賽圈的制高點；打斷三根支柱整座就垮。";
+            case BLAST_BUNKER -> "扶人或打藥前丟在身邊，爆炸只傷最外層；開口朝向你丟出的方向。";
+            case ILLEGAL_SHACK -> "丟在敵人頭上會把人罩住，但一定留有出口。";
+            case GROUND_PILLAR -> "站在柱子正上方的人會被頂飛；也能拿來爬上屋頂。";
+            case ROADWORKS -> "堵巷口或門口，每一欄都至少擋一格；柵欄不能跳過。";
+            case HOGWARTS_STAIRS -> "一座有路可走的混亂螺旋塔，被打掉的格只缺那一格。";
             case STRUCTURAL_FOAM -> "封門、補牆、填彈坑；低耐久，被關住的人打得出來；丟到人身上不會包住人。";
             case QUICK_CEMENT -> "空地被打時往敵人方向的地上丟，馬上有掩體；蹲下就能完全遮住。";
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> "門框、走廊兩側各丟一個節點；敵人靠近到 1 格就看得到線，拉在轉角後面最不容易被發現。";
