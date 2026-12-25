@@ -34,6 +34,22 @@ public class GlassEvents {
         }
     }
 
+    /**
+     * 計劃書 01 D2：子彈射線碰到玻璃時（TaczBlockShapeMixin 呼叫，伺服器端）。
+     * 回傳 true＝穿過並已打破（射線繼續飛，爆炸彈也不會在玻璃上引爆）；false＝維持原行為（不允許破壞的地方、非玻璃）。
+     * TACZ 的 DestroyGlass 因為不再有命中事件不會執行，破壞、紀錄與團隊場地復原都在這裡做。
+     */
+    public static boolean pierceGlass(ServerLevel level, BlockPos pos, BlockState state) {
+        if (state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock || !BlockLedger.isGlass(state)) return false;
+        if (state.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock && state.getBlock().getClass() == net.minecraft.world.level.block.IronBarsBlock.class) return false; // 鐵柵欄不是玻璃
+        if (!com.provinggrounds.core.BlockProtection.allowsGlassDamage(level, pos)) return false;
+        BlockLedger.get(level.getServer()).recordGlass(level, pos, state);
+        com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, pos, state);
+        com.provinggrounds.core.BlockProtection.endBulletHit();
+        level.destroyBlock(pos, false);
+        return true;
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
