@@ -38,6 +38,10 @@ public abstract class ItemEntityScaleMixin {
         if (GunCompat.classify(st) != GunClass.NONE) return 0.5f;
         if (GunCompat.isAttachment(st)) return 0.6f;
         if (st.is(GunCompat.MELEE)) return 0.6f;
+        // 0.71.6：背包、護甲、降落傘、擊退盾等偏大的模型縮到目前大小的 35%
+        var item = st.getItem();
+        if (item instanceof com.provinggrounds.item.BackpackItem || item instanceof net.minecraft.world.item.ArmorItem
+            || com.provinggrounds.item.ParachuteItem.is(st) || st.is(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get())) return 0.35f;
         return 1f;
     }
 }
