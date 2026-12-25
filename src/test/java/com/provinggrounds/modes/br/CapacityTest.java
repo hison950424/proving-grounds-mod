@@ -9,11 +9,11 @@ class CapacityTest {
 
     @Test
     void capacityByLevel() {
-        assertEquals(150, Capacity.capacityFor(0));
-        assertEquals(300, Capacity.capacityFor(1));
-        assertEquals(450, Capacity.capacityFor(2));
-        assertEquals(600, Capacity.capacityFor(3));
-        assertEquals(600, Capacity.capacityFor(9));
+        assertEquals(250, Capacity.capacityFor(0));
+        assertEquals(400, Capacity.capacityFor(1));
+        assertEquals(550, Capacity.capacityFor(2));
+        assertEquals(700, Capacity.capacityFor(3));
+        assertEquals(700, Capacity.capacityFor(9));
     }
 
     @Test

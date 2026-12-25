@@ -203,6 +203,11 @@ public final class PGBlocks {
         MENUS.register("tombstone", () -> new net.minecraft.world.inventory.MenuType<>(com.provinggrounds.block.TombstoneMenu::new,
             net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS));
 
+    /** 仿 PUBG 的背包畫面（附近所有物資箱與地面物品＋自己的背包與裝備，計劃書 34）。 */
+    public static final RegistryObject<net.minecraft.world.inventory.MenuType<com.provinggrounds.block.PackMenu>> PACK_MENU =
+        MENUS.register("pack", () -> net.minecraftforge.common.extensions.IForgeMenuType.create(
+            (id, inv, buf) -> new com.provinggrounds.block.PackMenu(id, inv, buf)));
+
     public static final DeferredRegister<net.minecraft.world.item.CreativeModeTab> TABS =
         DeferredRegister.create(net.minecraft.core.registries.Registries.CREATIVE_MODE_TAB, ProvingGroundsMod.MOD_ID);
     public static final RegistryObject<net.minecraft.world.item.CreativeModeTab> ADMIN_TAB = TABS.register("admin_tools",

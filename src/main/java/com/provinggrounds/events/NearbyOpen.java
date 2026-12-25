@@ -1,55 +1,123 @@
 package com.provinggrounds.events;
 
 import com.provinggrounds.block.CrateBlock;
+import com.provinggrounds.block.CrateBlockEntity;
+import com.provinggrounds.block.PackMenu;
 import com.provinggrounds.block.TombstoneBlock;
+import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkHooks;
 
-/** 檔案: NearbyOpen.java　目的: 按背包鍵時伺服器找附近的物資箱或墓碑並直接開啟（計劃書 34 階段 2），沿用方塊本身的 use（假箱、準備階段限制都照舊）。 */
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * 檔案: NearbyOpen.java
+ * 目的: 按背包鍵時（0.68.0）：把 4.5 格內看得到的所有物資箱與地上掉落物合成一個 PUBG 風格的背包畫面（PackMenu）。
+ *   準心指著墓碑或假箱時照舊走方塊本身的 use（假箱陷阱、墓碑畫面）；附近只有墓碑時開最近的那個。
+ */
 public final class NearbyOpen {
+
+    private static final int MAX_GROUND = 40;
 
     private NearbyOpen() {}
 
-    /** 回傳 true＝找到並已處理（開箱或觸發）；false＝附近沒有，客戶端要開物品欄。 */
+    /** 回傳 true＝已處理（開畫面、觸發或提示）；false＝附近什麼都沒有，客戶端要開物品欄。 */
     public static boolean tryOpen(ServerPlayer p) {
         if (!HotbarRules.activeBr(p) || !(p.level() instanceof ServerLevel level)) return false;
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
-        BlockPos target = null;
-        // 準心指著的優先
+        // 準心指著的是墓碑或假箱：照舊
         BlockHitResult aim = level.clip(new ClipContext(eye, eye.add(p.getLookAngle().scale(reach)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
-        if (aim.getType() == HitResult.Type.BLOCK && openable(level.getBlockState(aim.getBlockPos()))) target = aim.getBlockPos();
-        if (target == null) {
-            double best = reach * reach;
-            int r = (int) Math.ceil(reach);
-            BlockPos c = BlockPos.containing(eye);
-            for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
-                BlockPos pos = c.offset(dx, dy, dz);
-                if (!openable(level.getBlockState(pos))) continue;
-                Vec3 mid = Vec3.atCenterOf(pos);
-                double d = mid.distanceToSqr(eye);
-                if (d > best) continue;
-                BlockHitResult seen = level.clip(new ClipContext(eye, mid, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-                if (seen.getType() == HitResult.Type.BLOCK && !seen.getBlockPos().equals(pos)) continue; // 被擋住
-                best = d;
-                target = pos;
+        if (aim.getType() == HitResult.Type.BLOCK) {
+            BlockPos ap = aim.getBlockPos();
+            BlockState as = level.getBlockState(ap);
+            if (as.getBlock() instanceof TombstoneBlock || (as.getBlock() instanceof CrateBlock && level.getBlockEntity(ap) instanceof CrateBlockEntity c && c.isFake())) {
+                use(level, p, ap);
+                return true;
             }
         }
-        if (target == null) return false;
-        BlockState st = level.getBlockState(target);
-        st.use(level, p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(target), p.getDirection().getOpposite(), target, false));
+        List<BlockPos> crates = new ArrayList<>();
+        BlockPos tomb = null;
+        double tombD = reach * reach;
+        int r = (int) Math.ceil(reach);
+        BlockPos c0 = BlockPos.containing(eye);
+        for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
+            BlockPos pos = c0.offset(dx, dy, dz);
+            BlockState st = level.getBlockState(pos);
+            boolean crate = st.getBlock() instanceof CrateBlock, tb = st.getBlock() instanceof TombstoneBlock;
+            if (!crate && !tb) continue;
+            Vec3 mid = Vec3.atCenterOf(pos);
+            double d = mid.distanceToSqr(eye);
+            if (d > reach * reach || !visible(level, p, eye, mid, pos)) continue;
+            if (crate) {
+                if (level.getBlockEntity(pos) instanceof CrateBlockEntity ce && !ce.isFake()) crates.add(pos.immutable());
+            } else if (d < tombD) { tombD = d; tomb = pos.immutable(); }
+        }
+        crates.sort(Comparator.comparingDouble(pos -> Vec3.atCenterOf(pos).distanceToSqr(eye)));
+        List<ItemEntity> ground = new ArrayList<>();
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty())) {
+            if (e.position().distanceToSqr(eye) > reach * reach || !visible(level, p, eye, e.position().add(0, 0.15, 0), null)) continue;
+            ground.add(e);
+        }
+        ground.sort(Comparator.comparingDouble(e -> e.position().distanceToSqr(eye)));
+        if (ground.size() > MAX_GROUND) ground = new ArrayList<>(ground.subList(0, MAX_GROUND));
+
+        if (crates.isEmpty() && ground.isEmpty()) {
+            if (tomb == null) return false;
+            use(level, p, tomb);
+            return true;
+        }
+        if (!crates.isEmpty() && BattleRoyaleMode.get().getPhase() == BattleRoyaleMode.Phase.PREPARING) {
+            p.displayClientMessage(Component.literal("物資準備中，還不能開箱"), true);
+            return true;
+        }
+        List<PackMenu.Group> groups = new ArrayList<>();
+        List<Container> containers = new ArrayList<>();
+        int n = 1;
+        for (BlockPos pos : crates) {
+            groups.add(new PackMenu.Group(false, CrateBlockEntity.SIZE, "物資箱 " + n++));
+            containers.add((Container) level.getBlockEntity(pos));
+        }
+        if (!ground.isEmpty()) {
+            groups.add(new PackMenu.Group(true, ground.size(), "地面物品"));
+            containers.add(new PackMenu.GroundContainer(ground));
+        }
+        final List<PackMenu.Group> g = groups;
+        NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, containers, g), Component.literal("背包")),
+            buf -> PackMenu.write(buf, g));
+        if (!crates.isEmpty()) {
+            BlockPos first = crates.get(0);
+            level.playSound(null, first, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1.0f);
+        }
         return true;
     }
 
-    private static boolean openable(BlockState s) {
-        return s.getBlock() instanceof CrateBlock || s.getBlock() instanceof TombstoneBlock;
+    private static void use(ServerLevel level, ServerPlayer p, BlockPos pos) {
+        level.getBlockState(pos).use(level, p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), p.getDirection().getOpposite(), pos, false));
+    }
+
+    /** 視線沒被其他方塊擋住（目標方塊自己不算擋）。 */
+    private static boolean visible(ServerLevel level, ServerPlayer p, Vec3 eye, Vec3 to, BlockPos self) {
+        BlockHitResult seen = level.clip(new ClipContext(eye, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        return seen.getType() != HitResult.Type.BLOCK || (self != null && seen.getBlockPos().equals(self))
+            || seen.getLocation().distanceToSqr(to) < 0.35 * 0.35;
     }
 }

@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class Capacity {
 
-    public static final int BASE = 150, PER_LEVEL = 150;
+    public static final int BASE = 250, PER_LEVEL = 150;
     public static final double OTHER_WEIGHT = 10;
     public static final String MSG_OVER = "超出背包容量，無法拿取";
 

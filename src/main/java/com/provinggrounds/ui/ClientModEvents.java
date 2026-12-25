@@ -74,6 +74,8 @@ public final class ClientModEvents {
         com.provinggrounds.core.Footsteps.setLocalAudioHandler(com.provinggrounds.client.ClientSpatialAudio::play); // 本機腳步聲空間定位
         event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
             com.provinggrounds.registry.PGBlocks.TOMBSTONE_MENU.get(), TombstoneScreen::new)); // 墓碑畫面
+        event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
+            com.provinggrounds.registry.PGBlocks.PACK_MENU.get(), PackScreen::new)); // 仿 PUBG 背包畫面（0.68.0）
         // 戰術玻璃貼圖是半透明的，要用半透明圖層；無色玻璃中間全透明，用鏤空圖層（不會擋住後面的水、雲與粒子）
         event.enqueueWork(() -> {
             com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_BLOCKS.forEach((v, b) ->
