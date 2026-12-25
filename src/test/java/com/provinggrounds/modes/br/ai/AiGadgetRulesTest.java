@@ -13,9 +13,9 @@ class AiGadgetRulesTest {
         double rifle = AiAntiSniper.effectiveRange("rifle"), smg = AiAntiSniper.effectiveRange("smg");
         assertFalse(AiAntiSniper.shouldDodge(40, rifle, false, 1f, false), "步槍 40 格照常對槍");
         assertFalse(AiAntiSniper.shouldDodge(46, rifle, false, 1f, false), "不再有 45 格門檻：射程內就還擊");
-        assertTrue(AiAntiSniper.shouldDodge(56, rifle, false, 1f, false), "超出步槍射程要躲");
-        assertFalse(AiAntiSniper.shouldDodge(30, smg, false, 1f, false));
-        assertTrue(AiAntiSniper.shouldDodge(31, smg, false, 1f, false), "超出衝鋒槍射程要躲");
+        assertTrue(AiAntiSniper.shouldDodge(125, rifle, false, 1f, false), "超出步槍射程要躲");
+        assertFalse(AiAntiSniper.shouldDodge(70, smg, false, 1f, false));
+        assertTrue(AiAntiSniper.shouldDodge(71, smg, false, 1f, false), "超出衝鋒槍射程要躲");
         assertTrue(AiAntiSniper.shouldDodge(31, AiAntiSniper.effectiveRange(""), false, 1f, false), "手上沒槍也要躲");
     }
 

@@ -41,8 +41,11 @@ final class AiAntiSniper {
     static double effectiveRange(String gunType) {
         return switch (gunType) {
             case "sniper", "dmr" -> Double.MAX_VALUE;
-            case "smg", "shotgun", "pistol", "" -> SHORT_RANGE;
-            default -> RIFLE_RANGE;
+            case "shotgun", "" -> 25; // 沒拿槍：和霰彈一樣短
+            case "pistol" -> 50;
+            case "smg" -> 70;
+            case "mg" -> 140;
+            default -> 120; // 步槍
         };
     }
 

@@ -211,6 +211,8 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue rifleFalloffStart, rifleFalloffEnd, rifleFalloffMin;
     public final ForgeConfigSpec.DoubleValue smgFalloffStart, smgFalloffEnd, smgFalloffMin;
     public final ForgeConfigSpec.DoubleValue shotgunFalloffStart, shotgunFalloffEnd, shotgunFalloffMin;
+    public final ForgeConfigSpec.DoubleValue pistolFalloffStart, pistolFalloffEnd, pistolFalloffMin;
+    public final ForgeConfigSpec.DoubleValue mgFalloffStart, mgFalloffEnd, mgFalloffMin;
     public final ForgeConfigSpec.BooleanValue bulletIgnoresVanillaArmor;
     public final com.provinggrounds.modes.arena.ArenaConfig arena; // 團隊死鬥／佔點／槍王之王
 
@@ -705,15 +707,22 @@ public class PGConfig {
         sniperBoltRpm = builder.comment("射速不超過這個值的狙擊槍算栓動狙擊（其餘照步槍算）").defineInRange("sniper_bolt_rpm", 200, 1, 2000);
         sniperBodyShots = builder.comment("栓動狙擊打身體幾發死（沒穿甲）").defineInRange("sniper_body_shots", 2, 1, 20);
         sniperHeadMultiplier = builder.comment("栓動狙擊的爆頭倍率至少多少（2.0 = 沒穿甲一發爆頭）").defineInRange("sniper_head_multiplier", 2.0, 1.0, 10.0);
-        rifleFalloffStart = builder.comment("步槍、機槍：幾格內全額傷害").defineInRange("rifle_falloff_start_v2", 40.0, 0.0, 500.0); // 兩段：40 格內全額
-        rifleFalloffEnd = builder.comment("步槍、機槍：到幾格時降到最低").defineInRange("rifle_falloff_end", 60.0, 0.0, 500.0);
-        rifleFalloffMin = builder.comment("步槍、機槍：最遠的傷害比例").defineInRange("rifle_falloff_min_v2", 0.8, 0.0, 1.0); // 超過 40 格 80%
-        smgFalloffStart = builder.comment("衝鋒槍、手槍：幾格內全額傷害").defineInRange("smg_falloff_start_v2", 25.0, 0.0, 500.0); // 兩段：25 格內全額
-        smgFalloffEnd = builder.comment("衝鋒槍、手槍：到幾格時降到最低").defineInRange("smg_falloff_end", 40.0, 0.0, 500.0);
-        smgFalloffMin = builder.comment("衝鋒槍、手槍：最遠的傷害比例").defineInRange("smg_falloff_min_v2", 0.7, 0.0, 1.0); // 超過 25 格 70%
-        shotgunFalloffStart = builder.comment("霰彈槍：幾格內全額傷害").defineInRange("shotgun_falloff_start_v2", 10.0, 0.0, 500.0); // 兩段：10 格內全額
-        shotgunFalloffEnd = builder.comment("霰彈槍：到幾格時降到最低").defineInRange("shotgun_falloff_end", 15.0, 0.0, 500.0);
-        shotgunFalloffMin = builder.comment("霰彈槍：最遠的傷害比例").defineInRange("shotgun_falloff_min_v2", 0.5, 0.0, 1.0); // 超過 10 格 50%
+        // 槍械有效距離（計劃書 42）：不限最遠射程，全額距離內 100%，之後線性遞減到結束距離，再遠維持最低比例。狙擊槍、爆炸性不遞減。
+        shotgunFalloffStart = builder.comment("霰彈槍：幾格內全額傷害").defineInRange("shotgun_falloff_start_v3", 10.0, 0.0, 500.0);
+        shotgunFalloffEnd = builder.comment("霰彈槍：到幾格時降到最低").defineInRange("shotgun_falloff_end_v3", 30.0, 0.0, 500.0);
+        shotgunFalloffMin = builder.comment("霰彈槍：最遠的傷害比例").defineInRange("shotgun_falloff_min_v3", 0.15, 0.0, 1.0);
+        pistolFalloffStart = builder.comment("手槍：幾格內全額傷害").defineInRange("pistol_falloff_start_v3", 20.0, 0.0, 500.0);
+        pistolFalloffEnd = builder.comment("手槍：到幾格時降到最低").defineInRange("pistol_falloff_end_v3", 60.0, 0.0, 500.0);
+        pistolFalloffMin = builder.comment("手槍：最遠的傷害比例").defineInRange("pistol_falloff_min_v3", 0.4, 0.0, 1.0);
+        smgFalloffStart = builder.comment("衝鋒槍：幾格內全額傷害").defineInRange("smg_falloff_start_v3", 30.0, 0.0, 500.0);
+        smgFalloffEnd = builder.comment("衝鋒槍：到幾格時降到最低").defineInRange("smg_falloff_end_v3", 80.0, 0.0, 500.0);
+        smgFalloffMin = builder.comment("衝鋒槍：最遠的傷害比例").defineInRange("smg_falloff_min_v3", 0.45, 0.0, 1.0);
+        rifleFalloffStart = builder.comment("步槍（與未分類槍種）：幾格內全額傷害").defineInRange("rifle_falloff_start_v3", 50.0, 0.0, 500.0);
+        rifleFalloffEnd = builder.comment("步槍（與未分類槍種）：到幾格時降到最低").defineInRange("rifle_falloff_end_v3", 150.0, 0.0, 500.0);
+        rifleFalloffMin = builder.comment("步槍（與未分類槍種）：最遠的傷害比例").defineInRange("rifle_falloff_min_v3", 0.6, 0.0, 1.0);
+        mgFalloffStart = builder.comment("機槍：幾格內全額傷害").defineInRange("mg_falloff_start_v3", 60.0, 0.0, 500.0);
+        mgFalloffEnd = builder.comment("機槍：到幾格時降到最低").defineInRange("mg_falloff_end_v3", 160.0, 0.0, 500.0);
+        mgFalloffMin = builder.comment("機槍：最遠的傷害比例").defineInRange("mg_falloff_min_v3", 0.6, 0.0, 1.0);
         builder.pop();
 
         builder.comment("場地選擇（M 選單 →「場地選擇」）。一行一個場地：ID|名稱|旗標|x y z; x y z; …（多個座標隨機選一個）",

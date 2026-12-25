@@ -90,7 +90,7 @@ public final class GunBalance {
             case "pistol" -> {
                 int shots = pistolShots(gunId);
                 target = shots > 0 ? hp / shots + 0.01 : perShot(hp, c.pistolTtk.get(), rpm, s.magazine());
-                kind = "smg";
+                kind = "pistol";
             }
             case "smg" -> {
                 target = perShot(hp, c.smgTtk.get(), rpm, s.magazine());
@@ -98,7 +98,7 @@ public final class GunBalance {
             }
             case "mg" -> {
                 target = perShot(hp, c.mgTtk.get(), rpm, s.magazine());
-                kind = "rifle";
+                kind = "mg";
             }
             case "rifle" -> {
                 target = perShot(hp, c.rifleTtk.get(), rpm, s.magazine());
@@ -139,17 +139,26 @@ public final class GunBalance {
         return table.get(table.size() - 1)[1];
     }
 
-    /** 我們的距離減傷（1 = 全額）。 */
+    /** 我們的距離減傷（1 = 全額）：全額距離內 100%，之後線性遞減到結束距離，再遠維持最低比例；狙擊、爆炸性不遞減。 */
     private static double ourFalloff(String kind, double dist) {
         PGConfig c = PGConfig.SERVER;
-        if (!c.gunDistanceFalloff.get()) return 1.0; // 使用者回饋：預設不再有距離減傷
+        if (!c.gunDistanceFalloff.get()) return 1.0;
         double start, end, min;
         switch (kind) {
             case "sniper" -> { return 1.0; }
             case "shotgun" -> { start = c.shotgunFalloffStart.get(); end = c.shotgunFalloffEnd.get(); min = c.shotgunFalloffMin.get(); }
+            case "pistol" -> { start = c.pistolFalloffStart.get(); end = c.pistolFalloffEnd.get(); min = c.pistolFalloffMin.get(); }
             case "smg" -> { start = c.smgFalloffStart.get(); end = c.smgFalloffEnd.get(); min = c.smgFalloffMin.get(); }
+            case "mg" -> { start = c.mgFalloffStart.get(); end = c.mgFalloffEnd.get(); min = c.mgFalloffMin.get(); }
             default -> { start = c.rifleFalloffStart.get(); end = c.rifleFalloffEnd.get(); min = c.rifleFalloffMin.get(); }
         }
-        return dist <= start ? 1.0 : min; // 兩段（使用者回饋）：門檻內全額，超過固定比例（*_falloff_end 已不使用）
+        return linearFalloff(dist, start, end, min);
+    }
+
+    /** 純函式：start 內 1.0，到 end 線性降到 min，再遠維持 min。 */
+    static double linearFalloff(double dist, double start, double end, double min) {
+        if (dist <= start) return 1.0;
+        if (end <= start || dist >= end) return min;
+        return 1.0 + (min - 1.0) * (dist - start) / (end - start);
     }
 }

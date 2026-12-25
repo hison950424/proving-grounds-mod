@@ -14,11 +14,7 @@ import java.lang.reflect.Field;
  * 檔案: TaczRangeScaler.java
  * 目的: 依槍種放大 TACZ 子彈最遠飛行射程（配合雙端 32 區塊／512 格追蹤與渲染距離）：
  *   - 狙擊槍（sniper）／重武器（rpg，爆炸性）：無限（存活 6000 tick）
- *   - 機槍（mg）：256 格
- *   - 步槍（rifle）：220 格
- *   - 衝鋒槍（smg）：120 格
- *   - 手槍（pistol）：80 格
- *   - 散彈槍（shotgun）：48 格
+ *   - 其他槍（機槍、步槍、衝鋒槍、手槍、霰彈）：不限射程，子彈最多存活 10 秒，靠 GunBalance 的線性距離減傷平衡（計劃書 42）
  *   僅透過反射操作 EntityKineticBullet.life（保留 TACZ 原生距離傷害衰減與彈道下墜），符合 checkGunModIsolation 隔離規則。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -28,6 +24,8 @@ public final class TaczRangeScaler {
     /** 「無限射程」：子彈存活 6000 tick（5 分鐘），實際只受區塊未載入、撞到東西或出世界限制。 */
     public static final double UNLIMITED = Double.POSITIVE_INFINITY;
     public static final int UNLIMITED_LIFE = 6000;
+    /** 其他槍的子彈最多存在 10 秒（實際上等於無限，又不會堆積）。 */
+    public static final int BULLET_LIFE = 200;
     private static Field lifeField;
     private static boolean fieldAttempted;
 
@@ -35,15 +33,10 @@ public final class TaczRangeScaler {
 
     /** 依槍種回傳目標最遠射程（格）。 */
     public static double targetRangeForGunType(String gunType) {
-        if (gunType == null) return 160.0;
+        if (gunType == null) return 0.0;
         return switch (gunType.toLowerCase(java.util.Locale.ROOT)) {
             case "sniper", "rpg" -> UNLIMITED;
-            case "mg" -> 256.0;
-            case "rifle" -> 220.0;
-            case "smg" -> 120.0;
-            case "pistol" -> 80.0;
-            case "shotgun" -> 48.0;
-            default -> 160.0;
+            default -> 0.0; // 其他槍不限射程，靠距離減傷平衡（子彈最多存活 BULLET_LIFE）
         };
     }
 
@@ -60,9 +53,7 @@ public final class TaczRangeScaler {
             gunType = GunCompat.gunType(shooter.getMainHandItem());
         }
         double targetRange = targetRangeForGunType(gunType);
-        double speedPerTick = Math.max(1.0, entity.getDeltaMovement().length());
-        int wantLife = targetRange == UNLIMITED ? UNLIMITED_LIFE
-            : Math.min(300, Math.max(10, (int) Math.ceil(targetRange / speedPerTick) + 2));
+        int wantLife = targetRange == UNLIMITED ? UNLIMITED_LIFE : BULLET_LIFE;
 
         try {
             int curLife = lf.getInt(entity);
