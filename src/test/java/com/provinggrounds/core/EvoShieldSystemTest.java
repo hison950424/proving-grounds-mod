@@ -11,7 +11,7 @@ final class EvoShieldSystemTest {
 
     @Test
     void tierCapacitiesAreWholeBodyPoolOnChest() {
-        double[] expect = { 15.0, 30.0, 45.0, 60.0 };
+        double[] expect = { 30.0, 45.0, 60.0, 75.0 }; // 0.71.7 起各級 +15
         EvoShieldSystem.Tier[] tiers = { EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, EvoShieldSystem.Tier.T3, EvoShieldSystem.Tier.T4 };
         for (int i = 0; i < 4; i++) {
             assertEquals(expect[i], tiers[i].totalMax(), 1e-6);
