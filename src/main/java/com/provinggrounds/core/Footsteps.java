@@ -58,6 +58,10 @@ public final class Footsteps {
     private static final Set<UUID> SERVER_WAS_DIVING = ConcurrentHashMap.newKeySet();
     /** 伺服器：每位玩家上次出腳步聲時的水平步距（walkDist），用來擋掉沒在移動的假腳步。 */
     private static final Map<UUID, Float> SERVER_LAST_STEP_WALK = new ConcurrentHashMap<>();
+    /** 上一次出聲時的位置：原地來回抖動（AI 卡住來回、被拉扯的隊友）累積的步距不算，淨位移太小就不出聲。 */
+    private static final Map<UUID, net.minecraft.world.phys.Vec3> SERVER_LAST_STEP_POS = new ConcurrentHashMap<>();
+    private static final double MIN_NET_BETWEEN_STEPS = 0.4;
+    private static final boolean DEBUG = Boolean.getBoolean("pg.footstepDebug");
     /** 兩次腳步聲之間水平步距至少要走這麼多（原版正常步伐約 0.6～1.0，趴爬／蹲走也遠大於此）。 */
     private static final float MIN_WALK_BETWEEN_STEPS = 0.25f;
     private static int clientAirTicks;
@@ -94,6 +98,7 @@ public final class Footsteps {
         SERVER_LAST_LAND_TICK.remove(id);
         SERVER_WAS_DIVING.remove(id);
         SERVER_LAST_STEP_WALK.remove(id);
+        SERVER_LAST_STEP_POS.remove(id);
     }
 
     /** 判定是否屬於高頻尖銳材質（草植、樹葉、砂礫／砂、鐵金屬、玻璃等），套用 0.78x 音量 × 0.92x 音高柔化。 */
@@ -158,6 +163,13 @@ public final class Footsteps {
         Float lastWalk = SERVER_LAST_STEP_WALK.get(sp.getUUID());
         float walkNow = sp.walkDist;
         if (lastWalk != null && walkNow >= lastWalk && walkNow - lastWalk < MIN_WALK_BETWEEN_STEPS) return true;
+        net.minecraft.world.phys.Vec3 lastPos = SERVER_LAST_STEP_POS.get(sp.getUUID());
+        if (lastPos != null && Math.hypot(sp.getX() - lastPos.x, sp.getZ() - lastPos.z) < MIN_NET_BETWEEN_STEPS) {
+            if (DEBUG) com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 擋下原地腳步 {} ai={} walkDist={} net={}", sp.getGameProfile().getName(), sp instanceof AiPlayer, walkNow, Math.hypot(sp.getX() - lastPos.x, sp.getZ() - lastPos.z));
+            return true;
+        }
+        SERVER_LAST_STEP_POS.put(sp.getUUID(), sp.position());
+        if (DEBUG) com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 發聲 {} ai={} pose={} walkDist={} pos={}", sp.getGameProfile().getName(), sp instanceof AiPlayer, pose, walkNow, sp.position());
         SERVER_LAST_STEP_WALK.put(sp.getUUID(), walkNow);
         boolean wasSprint = SERVER_WAS_SPRINTING.contains(sp.getUUID());
         boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !wasSprint;
