@@ -125,7 +125,7 @@ public final class NearbyOpen {
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         List<ItemEntity> ground = new ArrayList<>();
-        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty())) {
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty() && !BattleRoyaleMode.isForeignCard(x.getItem(), p))) {
             if (e.position().distanceToSqr(eye) > reach * reach || !visible(level, p, eye, e.position().add(0, 0.15, 0), null)) continue;
             ground.add(e);
         }

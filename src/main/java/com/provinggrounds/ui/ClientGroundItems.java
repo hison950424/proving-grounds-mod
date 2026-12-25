@@ -32,6 +32,17 @@ public final class ClientGroundItems {
 
     private ClientGroundItems() {}
 
+    /** 別隊的復活牌（客戶端判斷：死者名字不是自己或隊友）。 */
+    public static boolean foreignCard(ItemStack st) {
+        if (st.isEmpty() || !st.is(com.provinggrounds.registry.PGBlocks.REVIVE_CARD.get())) return false;
+        var tag = st.getTag();
+        Minecraft mc = Minecraft.getInstance();
+        if (tag == null || !tag.hasUUID(com.provinggrounds.modes.BattleRoyaleMode.CARD_TAG) || mc.getConnection() == null) return false;
+        var info = mc.getConnection().getPlayerInfo(tag.getUUID(com.provinggrounds.modes.BattleRoyaleMode.CARD_TAG));
+        if (info == null) return true;
+        return !com.provinggrounds.ui.ClientTeamColors.isMate(info.getProfile().getName());
+    }
+
     /** 準心指著的掉落物（沒有或被方塊／實體擋住回傳 null）。 */
     @Nullable
     public static ItemEntity target(Minecraft mc, LocalPlayer p) {
@@ -40,7 +51,7 @@ public final class ClientGroundItems {
         Vec3 eye = p.getEyePosition(), look = p.getViewVector(1.0f), end = eye.add(look.scale(reach));
         ItemEntity best = null;
         double bestD = Double.MAX_VALUE;
-        for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), ItemEntity::isAlive)) {
+        for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), e0 -> e0.isAlive() && !foreignCard(e0.getItem()))) {
             AABB box = e.getBoundingBox().inflate(0.45, 0.35, 0.45); // 準心看到物品任何地方都算（0.70.10）
             Optional<Vec3> hit = box.contains(eye) ? Optional.of(eye) : box.clip(eye, end);
             if (hit.isEmpty()) continue;

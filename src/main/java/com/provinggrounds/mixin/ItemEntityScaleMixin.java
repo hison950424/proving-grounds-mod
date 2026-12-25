@@ -25,7 +25,7 @@ public abstract class ItemEntityScaleMixin {
     @Inject(method = { "render" + SIG, "m_7392_" + SIG }, at = @At("HEAD"), remap = false)
     private void provinggrounds$scaleIn(ItemEntity e, float yaw, float partial, PoseStack pose, MultiBufferSource buf, int light, CallbackInfo ci) {
         pose.pushPose();
-        float s = scaleOf(e.getItem());
+        float s = com.provinggrounds.ui.ClientGroundItems.foreignCard(e.getItem()) ? 0.0001f : scaleOf(e.getItem()); // 敵隊復活牌不顯示
         if (s != 1f) pose.scale(s, s, s);
     }
 

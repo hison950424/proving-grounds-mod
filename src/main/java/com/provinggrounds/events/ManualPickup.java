@@ -53,6 +53,7 @@ public final class ManualPickup {
         if (!(ent instanceof ItemEntity item) || !item.isAlive()) return;
         double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.75; // 比客戶端略寬，吸收延遲
         if (p.getEyePosition().distanceToSqr(item.position().add(0, 0.15, 0)) > reach * reach) return;
+        if (com.provinggrounds.modes.BattleRoyaleMode.isForeignCard(item.getItem(), p)) return;
         Vec3 from = p.getEyePosition(), to = item.position().add(0, 0.15, 0);
         if (p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS) return;
         manual = true;

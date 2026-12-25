@@ -1990,6 +1990,14 @@ public class BattleRoyaleMode {
         return false; // 倒地也可以吸取物品（計畫書 4 的 C 章）
     }
 
+    /** 這張掉落物是不是「別隊的復活牌」（0.72.5：敵隊的牌看不到、撿不到、不列入附近清單）。 */
+    public static boolean isForeignCard(ItemStack stack, ServerPlayer viewer) {
+        if (!stack.is(PGBlocks.REVIVE_CARD.get())) return false;
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.hasUUID(CARD_TAG)) return false;
+        return !TeamManager.get().isSameTeam(viewer.getUUID(), tag.getUUID(CARD_TAG));
+    }
+
     /** 撿牌的人與死者在原版計分板上是不是同一隊（雙重確認，避免隊伍資料不同步時被敵人吸走）。 */
     private boolean sameVanillaTeam(ServerPlayer player, UUID victimId) {
         Participant v = participants.get(victimId);
