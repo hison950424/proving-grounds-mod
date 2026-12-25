@@ -44,6 +44,31 @@
       }
     ]
   },
+  "armor.hit_self": {
+    "sounds": [
+      { "name": "provinggrounds:armor/hit_self", "volume": 1.0 }
+    ]
+  },
+  "armor.hit_enemy": {
+    "sounds": [
+      { "name": "provinggrounds:armor/hit_enemy", "volume": 1.0 }
+    ]
+  },
+  "armor.break_self": {
+    "sounds": [
+      { "name": "provinggrounds:armor/break_self", "volume": 1.0 }
+    ]
+  },
+  "body.hit_self": {
+    "sounds": [
+      { "name": "provinggrounds:body/hit_self", "volume": 1.0 }
+    ]
+  },
+  "body.hit_enemy": {
+    "sounds": [
+      { "name": "provinggrounds:body/hit_enemy", "volume": 1.0 }
+    ]
+  },
   "armor.shield_break": {
     "subtitle": "provinggrounds.subtitle.armor.shield_break",
     "sounds": [

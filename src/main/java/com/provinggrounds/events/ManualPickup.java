@@ -1,0 +1,65 @@
+package com.provinggrounds.events;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.modes.br.ai.AiPlayer;
+import com.provinggrounds.registry.PGBlocks;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/**
+ * 檔案: ManualPickup.java
+ * 目的: 計劃書 38：真人不再碰到掉落物就自動撿，要對準心指著的掉落物按鍵（右鍵或 F）才撿。
+ *   - 自動撿取事件在最高優先度取消；手動撿取時設旗標放行，再呼叫 ItemEntity.playerTouch，讓原本的撿取規則（背包、快捷欄、模式過濾）照舊處理。
+ *   - 不影響：AI（照舊靠碰撞撿）、創造與旁觀、復活牌（同隊碰到就吸）。
+ *   - 大逃殺進行中掉落物壽命延長到 30 分鐘（原版 5 分鐘）。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+public final class ManualPickup {
+
+    private static boolean manual;
+    private static final int BR_LIFESPAN = 30 * 60 * 20;
+
+    private ManualPickup() {}
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onPickup(EntityItemPickupEvent event) {
+        if (manual) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p instanceof AiPlayer || p.isCreative() || p.isSpectator()) return;
+        if (event.getItem().getItem().is(PGBlocks.REVIVE_CARD.get())) return; // 復活牌：同隊碰到就吸走
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onJoin(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide || !(event.getEntity() instanceof ItemEntity e)) return;
+        if (com.provinggrounds.modes.BattleRoyaleMode.get().isRunning() && e.lifespan < BR_LIFESPAN) e.lifespan = BR_LIFESPAN;
+    }
+
+    /** 伺服器端檢查：距離（可互動距離）、視線、狀態。通過才撿。 */
+    public static void tryPickup(ServerPlayer p, int entityId) {
+        if (p.isSpectator() || !p.isAlive() || p instanceof AiPlayer) return;
+        if (com.provinggrounds.special.ActionLock.brainwashed(p) || com.provinggrounds.special.ActionLock.piloting(p)) return;
+        if (com.provinggrounds.modes.br.BRDowned.isDowned(p)) return;
+        Entity ent = p.level().getEntity(entityId);
+        if (!(ent instanceof ItemEntity item) || !item.isAlive()) return;
+        double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.75; // 比客戶端略寬，吸收延遲
+        if (p.getEyePosition().distanceToSqr(item.position().add(0, 0.15, 0)) > reach * reach) return;
+        Vec3 from = p.getEyePosition(), to = item.position().add(0, 0.15, 0);
+        if (p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS) return;
+        manual = true;
+        try {
+            item.playerTouch(p);
+        } finally {
+            manual = false;
+        }
+    }
+}

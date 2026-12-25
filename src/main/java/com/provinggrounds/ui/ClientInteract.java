@@ -100,6 +100,11 @@ public final class ClientInteract {
 
     private static void interact(Minecraft mc, LocalPlayer p) {
         if (p.isSpectator()) return;
+        net.minecraft.world.entity.item.ItemEntity ground = ClientGroundItems.target(mc, p);
+        if (ground != null) { // 準心指著掉落物：F 一定可撿（計劃書 38）
+            PGNetwork.sendToServer(new com.provinggrounds.network.PickupItemPacket(ground.getId()));
+            return;
+        }
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         PGNetwork.sendToServer(InteractKeyPacket.mark());
         InteractionResult res = InteractionResult.PASS;
@@ -131,6 +136,15 @@ public final class ClientInteract {
         if (!event.isUseItem()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        if (event.getHand() == InteractionHand.MAIN_HAND && mc.screen == null && ClientGroundItems.rightClickPicks(mc.player)) {
+            net.minecraft.world.entity.item.ItemEntity ground = ClientGroundItems.target(mc, mc.player);
+            if (ground != null) { // 右鍵撿起（手上拿槍、盾、補品、投擲物時不會走到這裡）
+                PGNetwork.sendToServer(new com.provinggrounds.network.PickupItemPacket(ground.getId()));
+                event.setCanceled(true);
+                event.setSwingHand(false);
+                return;
+            }
+        }
         boolean blocked = event.getHand() == InteractionHand.OFF_HAND
             || (GunCompat.holdsGun(mc.player) && mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS);
         if (!blocked) return;

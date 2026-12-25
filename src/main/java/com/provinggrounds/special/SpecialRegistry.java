@@ -120,7 +120,9 @@ public final class SpecialRegistry {
     /** 進化護甲與護甲電池的音效。 */
     public static final RegistryObject<net.minecraft.sounds.SoundEvent> ARMOR_BATTERY_START = sound("armor.battery_start"),
         ARMOR_BATTERY_CHARGE = sound("armor.battery_charge"), ARMOR_BATTERY_COMPLETE = sound("armor.battery_complete"),
-        ARMOR_SHIELD_BREAK = sound("armor.shield_break"), ARMOR_EVO_UPGRADE = sound("armor.evo_upgrade");
+        ARMOR_SHIELD_BREAK = sound("armor.shield_break"), ARMOR_EVO_UPGRADE = sound("armor.evo_upgrade"),
+        ARMOR_HIT_SELF = sound("armor.hit_self"), ARMOR_HIT_ENEMY = sound("armor.hit_enemy"), ARMOR_BREAK_SELF = sound("armor.break_self"),
+        BODY_HIT_SELF = sound("body.hit_self"), BODY_HIT_ENEMY = sound("body.hit_enemy");
 
     private static RegistryObject<net.minecraft.sounds.SoundEvent> sound(String id) {
         return SOUNDS.register(id, () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(

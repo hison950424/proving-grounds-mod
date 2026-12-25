@@ -34,6 +34,17 @@ public final class ClientSounds {
         if (s == null) return;
         double mul;
         var dmg = currentDamage;
+        // 自己被子彈、近戰、爆炸打到：關掉原版受傷聲（改聽模組的護甲／血肉受擊音，伺服器送）；摔落、火、圈外維持原版
+        if (dmg != null && s.getLocation().getPath().startsWith("entity.player.hurt")) {
+            var me = net.minecraft.client.Minecraft.getInstance().player;
+            if (me != null && me.distanceToSqr(s.getX(), s.getY(), s.getZ()) < 4.0
+                    && (dmg.is(com.provinggrounds.events.BulletHitEvents.BULLETS)
+                        || dmg.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)
+                        || dmg.getEntity() instanceof net.minecraft.world.entity.player.Player)) {
+                event.setSound(null);
+                return;
+            }
+        }
         if (dmg != null && dmg.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) {
             mul = BORDER_HURT_VOLUME; // 圈外傷害的受傷聲
         } else {

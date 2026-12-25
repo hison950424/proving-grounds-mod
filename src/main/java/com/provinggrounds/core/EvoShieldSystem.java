@@ -451,9 +451,7 @@ public final class EvoShieldSystem {
 
         // 四部位碎甲音效（打穿最後一擊且敵人將立刻被擊殺時，不重疊過響）
         boolean lethalSoon = victim.getHealth() - hpDamage <= 0.01f;
-        if (brokeMask != 0 && !lethalSoon) {
-            playBreakAudio(victim, attacker, brokeMask);
-        }
+        playHitSounds(victim, attacker, source, isFall, shieldDealt, hpDamage, brokeMask != 0 && !lethalSoon);
 
         syncPlayerArmorState(victim, true);
         if (hpDamage > 1e-4) return (float) hpDamage;
@@ -561,6 +559,45 @@ public final class EvoShieldSystem {
         if (attacker != null && attacker != victim && !(attacker instanceof AiPlayer)) {
             playNotify(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 0.80f, pitch);
         }
+    }
+
+    private static final Map<String, Long> HIT_SOUND_TICK = new ConcurrentHashMap<>();
+
+    private static boolean hitSoundFree(UUID id, int kind, long now) {
+        String key = id + ":" + kind;
+        Long last = HIT_SOUND_TICK.get(key);
+        if (last != null && last == now) return false; // 同一 tick 每人每種只播一次（霰彈、爆炸）
+        HIT_SOUND_TICK.put(key, now);
+        if (HIT_SOUND_TICK.size() > 512) HIT_SOUND_TICK.values().removeIf(v -> v < now - 40);
+        return true;
+    }
+
+    /** 受擊音效：護甲、爆甲、血肉各一種；自己被打與打中敵人的聲音不同（只有當事人聽到）。 */
+    private static void playHitSounds(ServerPlayer victim, @Nullable ServerPlayer attacker, DamageSource source, boolean isFall,
+                                      double shieldDealt, double hpDamage, boolean broke) {
+        if (isFall || source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) return;
+        long now = victim.server.getTickCount();
+        boolean realAttacker = attacker != null && attacker != victim && !(attacker instanceof AiPlayer);
+        float pitch = 0.95f + victim.getRandom().nextFloat() * 0.1f;
+        if (broke) {
+            if (hitSoundFree(victim.getUUID(), 1, now)) playLoud(victim, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch);
+            if (realAttacker && hitSoundFree(attacker.getUUID(), 2, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 0.85f, pitch);
+        } else if (shieldDealt > 0) {
+            if (hitSoundFree(victim.getUUID(), 3, now)) playLoud(victim, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_SELF.get(), 0.65f, pitch);
+            if (realAttacker && hitSoundFree(attacker.getUUID(), 4, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_ENEMY.get(), 0.65f, pitch);
+        }
+        if (hpDamage > 1e-4) {
+            if (hitSoundFree(victim.getUUID(), 5, now)) playLoud(victim, com.provinggrounds.special.SpecialRegistry.BODY_HIT_SELF.get(), 0.65f, pitch);
+            if (realAttacker && hitSoundFree(attacker.getUUID(), 6, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.BODY_HIT_ENEMY.get(), 0.65f, pitch);
+        }
+    }
+
+    /** 和 playNotify 相同，但音量上限 1.0（自己爆甲要最響）。 */
+    private static void playLoud(ServerPlayer target, net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {
+        if (target == null || target instanceof AiPlayer || target.connection == null) return;
+        target.connection.send(new ClientboundSoundPacket(
+            BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.PLAYERS,
+            target.getX(), target.getY() + 1.0, target.getZ(), Math.min(1.0f, vol), pitch, target.getRandom().nextLong()));
     }
 
     private static void playNotify(ServerPlayer target, net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {

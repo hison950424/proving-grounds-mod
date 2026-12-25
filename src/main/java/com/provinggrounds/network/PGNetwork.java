@@ -159,6 +159,8 @@ public final class PGNetwork {
             PlayerFlagsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 外觀旗標（大頭）
         CHANNEL.registerMessage(id++, ArmorShieldSyncPacket.class, ArmorShieldSyncPacket::encode, ArmorShieldSyncPacket::decode,
             ArmorShieldSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 四部位進化護甲：護盾值、碎甲遮罩、電池充能
+        CHANNEL.registerMessage(id++, PickupItemPacket.class, PickupItemPacket::encode, PickupItemPacket::decode,
+            PickupItemPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 手動撿取掉落物
 
     }
 
