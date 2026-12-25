@@ -32,8 +32,12 @@ public final class PickupSound {
         long now = p.serverLevel().getGameTime();
         Long last = LAST.put(p.getUUID(), now);
         if (last != null && last == now) return;
-        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS,
-            0.2f, (p.getRandom().nextFloat() - p.getRandom().nextFloat()) * 1.4f + 2.0f);
+        float pitch = (p.getRandom().nextFloat() - p.getRandom().nextFloat()) * 0.3f + 1.4f;
+        // 別人拿東西要聽得到：音量 1.0（約 16 格內聽得到，有距離與方向感）；自己維持小聲。AI 拿取同樣會發聲。
+        p.serverLevel().playSound(p, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 1.0f, pitch);
+        if (!(p instanceof com.provinggrounds.modes.br.ai.AiPlayer) && p.connection != null) {
+            p.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2f, pitch);
+        }
     }
 
     public static void forget(UUID id) { LAST.remove(id); }

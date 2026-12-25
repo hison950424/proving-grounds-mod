@@ -56,9 +56,14 @@ public final class ManualPickup {
         Vec3 from = p.getEyePosition(), to = item.position().add(0, 0.15, 0);
         if (p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS) return;
         manual = true;
+        boolean wasSilent = item.isSilent();
+        int before = item.getItem().getCount();
         try {
+            item.setSilent(true); // 聲音改走 PickupSound（別人也聽得到）
             item.playerTouch(p);
+            if (!item.isAlive() || item.getItem().getCount() < before) com.provinggrounds.modes.br.PickupSound.play(p);
         } finally {
+            if (item.isAlive()) item.setSilent(wasSilent);
             manual = false;
         }
     }

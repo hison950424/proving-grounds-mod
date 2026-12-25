@@ -288,7 +288,6 @@ final class AiLoot {
             box.startOpen(self);
             if (be instanceof CrateBlockEntity crate) crate.unpackLootTable(self);
             open = box;
-            self.serverLevel().playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1f);
             nextTake = brain.now + 15;
             return true;
         }
@@ -691,6 +690,7 @@ final class AiLoot {
         if (takeOne(box)) {
             ItemStack rest = box.getItem(0);
             self.take(e, 1);
+            com.provinggrounds.modes.br.PickupSound.play(self);
             if (rest.isEmpty()) {
                 e.discard();
             } else {
@@ -939,6 +939,7 @@ final class AiLoot {
         ItemStack part = s.copyWithCount(Math.min(count, s.getCount()));
         int moved = HotbarRules.insert(self, part).moved();
         if (moved <= 0) return false;
+        com.provinggrounds.modes.br.PickupSound.play(self); // 拿東西的聲音（別人聽得到）
         ItemStack rest = s.copy();
         rest.shrink(moved);
         crate.setItem(slot, rest);
