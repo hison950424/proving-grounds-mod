@@ -486,8 +486,39 @@ final class AiBrain {
         return !support.isHealing() || !support.finishingSaves(br.zoneDamagePerSecond(), zoneRunSeconds());
     }
 
+    /** 與 tactics 清單同順序的戰術名稱（監控器與切換日誌用）。 */
+    private static final String[] TACTIC_NAMES = {
+        "致盲", "扶人鎖定", "祭壇鎖定", "投擲", "爆破撤退", "看門狗脫困", "落地整備",
+        "躲雷", "毒火", "治療中", "先打藥再跑圈", "跑圈", "衝刺", "撤退", "開始打藥", "救援",
+        "單人跑圈", "戰鬥", "爆破脫困", "爆破救援", "戰略目標" };
+    private long flipWindowStart;
+    private int flipCount;
+
+    /** 目前控制中的戰術名稱。 */
+    String tacticName() {
+        int i = tactic == null ? -1 : tactics.indexOf(tactic);
+        return i >= 0 && i < TACTIC_NAMES.length ? TACTIC_NAMES[i] : "無";
+    }
+
+    /** 除錯：1 秒內切換超過 3 次寫一筆日誌（預設關，只收統計）。 */
+    private void noteFlip(BooleanSupplier next) {
+        if (!AiConfig.logTacticFlip()) return;
+        if (now - flipWindowStart > 20) {
+            flipWindowStart = now;
+            flipCount = 0;
+        }
+        if (++flipCount == 4) {
+            int i = tactics.indexOf(next);
+            com.provinggrounds.ProvingGroundsMod.LOGGER.info("AI {} 戰術 1 秒內切換超過 3 次，最新：{}（{}）",
+                self.getGameProfile().getName(), i >= 0 && i < TACTIC_NAMES.length ? TACTIC_NAMES[i] : "?", state);
+        }
+    }
+
     private void choose(BooleanSupplier option) {
-        if (option != tactic) tacticStart = now;
+        if (option != tactic) {
+            tacticStart = now;
+            noteFlip(option);
+        }
         tactic = option;
         tacticTick = now;
     }
@@ -1447,7 +1478,7 @@ final class AiBrain {
         }
         line1 += status.labels() + senses.label();
         // 第二列固定三段式：主狀態(變體)｜情報｜微操
-        line1 += "\n[主狀態: " + arbitrator.stateLabel() + "] | [情報: " + threat.label() + "] | [微操: " + micro.label() + "]";
+        line1 += "\n[戰術: " + tacticName() + "] [主狀態: " + arbitrator.stateLabel() + "] | [情報: " + threat.label() + "] | [微操: " + micro.label() + "]";
         String rescueLabel = rescue.label();
         if (!rescueLabel.isEmpty()) line1 += "\n" + rescueLabel;
         boolean stuck = nav.stuckCount() >= 3 || nav.trappedFor(now) > 0;

@@ -50,7 +50,7 @@ public class PGConfig {
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
     public final ForgeConfigSpec.IntValue brAiZoneSeconds;
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
-    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats;
+    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats, brAiLogTacticFlip;
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiHealTimeout, brAiCqcCooldown, brAiCqcMemory;
@@ -503,6 +503,8 @@ public class PGConfig {
             .define("enableCqcLockBreak", true);
         brAiEnableSafeRevive = builder.comment("AI 安全救援開關：已知敵人看不到倒地處、旁邊有掩體或煙遮住、2.5 秒沒中彈才扶，救援者倒下的地方列為禁區。關掉就不檢查遮蔽與禁區")
             .define("enableSafeRevive", true);
+        brAiLogTacticFlip = builder.comment("除錯：同一隻 AI 1 秒內戰術切換超過 3 次就寫一筆日誌（只收統計，不影響決策）")
+            .define("logTacticFlipping", false);
         brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);
         brAiStateLock = builder.comment("AI 戰鬥主狀態切換後至少鎖定幾 tick（實際在這個值 ±5 之間）")
             .defineInRange("combat_state_lock_ticks", 35, 30, 100);

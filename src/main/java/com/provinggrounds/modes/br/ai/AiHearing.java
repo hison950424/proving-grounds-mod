@@ -126,6 +126,13 @@ final class AiHearing {
 
     /** 被爆炸傷到：朝爆點（帶誤差的方向）的反方向移動約 30 tick，並換離目前位置。 */
     void evadeBlast(Vec3 towardBurst) {
+        blastDir = towardBurst; // 依強度的保命反應時間到了才動（tickEvade 處理）
+    }
+
+    /** 等反應時間的爆炸方向；null＝沒有待處理。 */
+    @Nullable private Vec3 blastDir;
+
+    private void startBlastEvade(Vec3 towardBurst) {
         Vec3 away = new Vec3(-towardBurst.x, 0, -towardBurst.z);
         away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
         evadeSpot = brain.zoneClamp(self.position().add(away.scale(8)));
@@ -137,6 +144,15 @@ final class AiHearing {
     /** 聽到拉插銷：馬上離開掩體死角、拉開距離。 */
     boolean tickEvade() {
         boolean pending = false;
+        if (blastDir != null) { // 被爆炸傷到：保命反應時間到了才離開（弱慢、惡夢幾乎立刻）
+            pending = true;
+            if (AiReactionHelper.check(self, AiReactionHelper.Channel.GRENADE_DODGE, true, brain.now)) {
+                AiReactionHelper.release(self, AiReactionHelper.Channel.GRENADE_DODGE);
+                Vec3 dir = blastDir;
+                blastDir = null;
+                startBlastEvade(dir);
+            }
+        }
         // 親眼看到、會落在身邊的投擲物：由 pollThrown（每 2 tick、依實體 ID 錯開）掃描，這裡只讀同一份結果
         if (seenLanding != null && brain.now >= evadedTick) {
             pending = true;
