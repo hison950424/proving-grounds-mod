@@ -26,7 +26,10 @@ public final class ArmorPaperDollHud {
     private static void render(GuiGraphics g, Font font, int w, int h) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.options.hideGui || mc.player == null) return;
-        if (mc.gameMode != null && mc.gameMode.getPlayerMode() == GameType.SPECTATOR) return;
+        if (mc.gameMode != null && mc.gameMode.getPlayerMode() == GameType.SPECTATOR) {
+            renderSpectateTarget(g, font, mc, w, h); // 附身別人時顯示對方血量與護盾
+            return;
+        }
         if (ClientBRState.isEliminatedWaitingResult()) return;
 
         // 護甲電池階段 2：螢幕邊緣淡青色電弧掃描光暈
@@ -39,6 +42,42 @@ public final class ArmorPaperDollHud {
         if (!HudLayout.push(g, HudLayout.El.ARMOR, w, h)) return; // 自訂位置、大小、開關（HUD 介面設定）
         renderPanel(g, font, HudLayout.El.ARMOR.defaultBox(w, h));
         HudLayout.pop(g);
+    }
+
+    /**
+     * 附身玩家或 AI 時：畫面下方中央顯示對方名字、血量與護盾。
+     * 護盾直接讀對方胸甲上同步來的 NBT（裝備封包本來就會帶 NBT，與碎甲隱藏同一份資料），不需要另外的封包。
+     */
+    private static void renderSpectateTarget(GuiGraphics g, Font font, Minecraft mc, int w, int h) {
+        if (!(mc.getCameraEntity() instanceof net.minecraft.world.entity.player.Player t) || t == mc.player) return;
+        net.minecraft.world.item.ItemStack chest = t.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+        float shield = (float) EvoShieldSystem.getShield(chest);
+        float shieldMax = (float) EvoShieldSystem.maxShield(chest);
+        int tier = EvoShieldSystem.tierOf(chest).level;
+        float hp = Math.max(0f, t.getHealth());
+        float hpMax = Math.max(1f, t.getMaxHealth());
+
+        int bw = 150, x = (w - bw) / 2, y = h - 62;
+        g.fill(x - 4, y - 14, x + bw + 4, y + 26, 0x90101622);
+        g.drawString(font, t.getName().getString(), x, y - 11, 0xFFFFFFFF, true);
+        String hpText = (int) Math.ceil(hp) + "/" + Math.round(hpMax);
+        g.drawString(font, hpText, x + bw - font.width(hpText), y - 11, 0xFFFF6B6B, true);
+        g.fill(x, y, x + bw, y + 6, 0xB01C222D);
+        g.fill(x + 1, y + 1, x + 1 + Math.max(0, Math.round((bw - 2) * Math.min(1f, hp / hpMax))), y + 5, 0xFFE05252);
+        outline(g, x, y, bw, 6, 0xB0FFFFFF);
+
+        int sy = y + 10;
+        if (tier <= 0 || shieldMax <= 0) {
+            drawScaledString(g, font, "沒有護甲", x, sy, 0xFF9AA4B2, 0.8f);
+            return;
+        }
+        int color = tierColor(tier);
+        boolean broken = shield <= 1e-4f;
+        String text = "護盾 " + (broken ? 0 : (int) Math.ceil(shield)) + "/" + Math.round(shieldMax) + "  T" + tier;
+        drawScaledString(g, font, text, x, sy, broken ? 0xFFFF4D4D : color, 0.8f);
+        g.fill(x, sy + 9, x + bw, sy + 13, 0xB01C222D);
+        if (!broken) g.fill(x + 1, sy + 10, x + 1 + Math.max(1, Math.round((bw - 2) * Math.min(1f, shield / shieldMax))), sy + 12, (0xFF << 24) | (color & 0x00FFFFFF));
+        outline(g, x, sy + 9, bw, 4, broken ? 0xFFE83A3A : (0xB0 << 24) | (color & 0x00FFFFFF));
     }
 
     /** 全身制護甲值：畫在原版飢餓值的位置，一條護盾條＋數字，顏色隨護甲等級（皮革白、鐵深藍、鑽石深紫、獄髓深紅）。 */

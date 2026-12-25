@@ -68,14 +68,16 @@ public final class ClientWallClimb {
         // [AX-05] 大逃殺存活時或大廳內皆允許完整攀爬；非大逃殺其它模式（訓練場／TDM／DOM／GK）觸發窺探
         WallClimb.setClientBrMatchAllowed(p ->
             com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE);
+        // 與伺服器 climbModeAllowed 同規則：存活參賽者、沒參賽者、已淘汰（含等結算）都可以；團隊場地、跳傘、倒地不行
         WallClimb.setClientModeAllowed(p -> {
-            if (com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE) return true;
-            if (com.provinggrounds.client.ClientBRState.get().selfState() != com.provinggrounds.client.ClientBRState.SELF_NONE) return false;
-            var lobby = com.provinggrounds.client.ClientLobbyData.get();
-            return lobby != null && lobby.inLobby();
+            byte st = com.provinggrounds.client.ClientBRState.get().selfState();
+            if (p.isSpectator() || com.provinggrounds.client.ClientArenaState.active()) return false;
+            return st == com.provinggrounds.client.ClientBRState.SELF_ALIVE
+                || st == com.provinggrounds.client.ClientBRState.SELF_NONE
+                || st == com.provinggrounds.client.ClientBRState.SELF_DEAD;
         });
         // v0.52.14：全非創造模式皆允許「邊緣探頭」（大廳／大逃殺高牆先探頭，再按一次跳躍翻越）
-        WallClimb.setClientPeekAllowed(p -> !p.isCreative());
+        WallClimb.setClientPeekAllowed(p -> true);
     }
 
     private static boolean jumpWas;

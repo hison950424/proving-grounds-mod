@@ -1382,19 +1382,23 @@ public final class WallClimb {
         return br.isInPlay() && br.isAliveParticipant(p.getUUID());
     }
 
-    /** [AX-05] 大逃殺進行中（活著參賽者）或大廳自由練習皆允許完整翻爬（大廳創造模式不介入）。 */
+    /**
+     * 完整翻爬：大逃殺存活參賽者（實戰規則）；不在任何進行中對局裡的人（大廳、已淘汰送回大廳、沒參賽者）也可以。
+     * 團隊場地參賽者、旁觀者、BR 準備／跳傘中的人不行。創造模式一樣可以（飛行中由 canStartPosture 擋掉）。
+     */
     private static boolean climbModeAllowed(Player p) {
-        if (p.isCreative()) return false;
         if (p.level().isClientSide()) {
             java.util.function.Predicate<Player> allowed = clientModeAllowed;
             return allowed != null && allowed.test(p);
         }
-        return isBrMatchClimb(p) || GameManager.get().isInLobby();
+        if (p.isSpectator() || com.provinggrounds.modes.arena.ArenaManager.isParticipant(p.getUUID())) return false;
+        BattleRoyaleMode br = BattleRoyaleMode.get();
+        if (br.isParticipant(p.getUUID()) && br.isAliveParticipant(p.getUUID())) return isBrMatchClimb(p);
+        return true;
     }
 
-    /** 窺探全模式皆可啟用（包含大逃殺 2+ 格高牆先探頭再主動 W+Space 翻越）；創造模式不介入。 */
+    /** 窺探全模式皆可啟用（包含大逃殺 2+ 格高牆先探頭再主動 W+Space 翻越）；創造模式也可以。 */
     private static boolean peekModeAllowed(Player p) {
-        if (p.isCreative()) return false;
         if (p.level().isClientSide()) {
             java.util.function.Predicate<Player> allowed = clientPeekAllowed;
             return allowed != null && allowed.test(p);
@@ -1911,7 +1915,7 @@ public final class WallClimb {
     }
 
     private static boolean peekStillAllowed(ServerPlayer p) {
-        return !p.isCreative() && (climbModeAllowed(p) || peekModeAllowed(p));
+        return climbModeAllowed(p) || peekModeAllowed(p);
     }
 
     private static void tickPeek(ServerPlayer p, ClimbState s) {
