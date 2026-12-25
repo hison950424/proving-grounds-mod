@@ -583,14 +583,14 @@ public final class EvoShieldSystem {
         float pitch = 0.95f + victim.getRandom().nextFloat() * 0.1f;
         if (broke) {
             if (hitSoundFree(victim.getUUID(), 1, now)) { // 爆甲提示疊三層：模組音效兩份（音量疊加）＋原版盾牌破裂，比一般受擊音明顯很多
+                // 0.72.10：音檔重做成高頻脆響（RMS 約 0.4、峰值 0.97），疊兩份就夠，原版盾牌破裂降音量當底
                 playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch);
-                playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch * 0.9f);
-                playLoud(victim, from, net.minecraft.sounds.SoundEvents.SHIELD_BREAK, 1.0f, 0.85f);
+                playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch * 1.05f);
+                playLoud(victim, from, net.minecraft.sounds.SoundEvents.SHIELD_BREAK, 0.6f, 0.85f);
             }
             if (realAttacker && hitSoundFree(attacker.getUUID(), 2, now)) {
                 playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 1.0f, pitch);
-                playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 1.0f, pitch * 1.1f);
-                playLoud(attacker, net.minecraft.sounds.SoundEvents.SHIELD_BREAK, 0.9f, 1.15f);
+                playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 1.0f, pitch * 1.05f);
             }
         } else if (shieldDealt > 0) {
             if (hitSoundFree(victim.getUUID(), 3, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_SELF.get(), 0.65f, pitch);

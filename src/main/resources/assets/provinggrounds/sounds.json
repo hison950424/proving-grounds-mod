@@ -74,7 +74,7 @@
     "sounds": [
       {
         "name": "provinggrounds:armor/shield_break",
-        "volume": 0.92
+        "volume": 1.0
       }
     ]
   },
