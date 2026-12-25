@@ -1871,7 +1871,7 @@ final class AiBrain {
         if (now >= nextSwing) {
             nextSwing = now + 14;
             self.swing(InteractionHand.MAIN_HAND, true);
-            MeleeGlassPacket.tryBreakGlassAtAim(self);
+            MeleeGlassPacket.tryBreakGlassAtAim(self, false);
         }
     }
 

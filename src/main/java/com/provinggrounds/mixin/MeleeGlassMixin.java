@@ -37,9 +37,12 @@ public abstract class MeleeGlassMixin {
         remap = false,
         require = 0
     )
-    private void provinggrounds$breakGlassOnMeleeHit(CallbackInfo ci) {
+    private void provinggrounds$breakGlassOnMeleeHit(@org.spongepowered.asm.mixin.injection.Coerce Object action, int count,
+                                                     java.util.List<?> targets, CallbackInfo ci) {
         if (this.entity instanceof ServerPlayer sp) {
-            MeleeGlassPacket.tryBreakGlassAtAim(sp);
+            // 不可 import lrtactical：用列舉名稱判斷右鍵（重擊）
+            boolean heavy = action instanceof Enum<?> e && e.name().equals("RIGHT");
+            MeleeGlassPacket.tryBreakGlassAtAim(sp, heavy);
         }
     }
 }

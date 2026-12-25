@@ -44,7 +44,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
     }
 
     /** 依玩家目前準星視線射線檢查並破壞範圍內的玻璃／玻璃片（供 lrtactical 真實命中幀呼叫）。 */
-    public static void tryBreakGlassAtAim(ServerPlayer p) {
+    public static void tryBreakGlassAtAim(ServerPlayer p, boolean heavy) {
         if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
         if (!p.getMainHandItem().is(GunCompat.MELEE)) return;
         double reach = p.isCreative() ? 5.0 : 4.5;
@@ -52,7 +52,8 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         Vec3 end = eye.add(p.getLookAngle().scale(reach));
         BlockHitResult hit = p.serverLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (hit.getType() != HitResult.Type.BLOCK) return;
-        tryBreakGlass(p, hit.getBlockPos(), false); // LR 刀的揮刀動作在這裡拿不到，以輕擊傷害計
+        com.provinggrounds.ProvingGroundsMod.LOGGER.debug("melee aim hit heavy={} block={}", heavy, p.serverLevel().getBlockState(hit.getBlockPos()).getBlock()); // 確認右鍵有走到這裡
+        tryBreakGlass(p, hit.getBlockPos(), heavy);
     }
 
     private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos, boolean heavy) {

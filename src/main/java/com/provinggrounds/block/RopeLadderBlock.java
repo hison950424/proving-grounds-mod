@@ -126,7 +126,20 @@ public class RopeLadderBlock extends Block {
     public static boolean hasAnchorSupport(LevelReader level, BlockPos anchorPos, Direction facing) {
         BlockPos back = anchorPos.relative(facing.getOpposite());
         if (isSolidAnchorSurface(level, back)) return true;
-        return isSolidAnchorSurface(level, back.below());
+        if (isSolidAnchorSurface(level, back.below())) return true;
+        return isSolidAnchorSurface(level, anchorPos.above()); // 天花板、屋簷底：掛在正上方的方塊下面
+    }
+
+    /** 沿牆往上找：只要上一格是空的而且背後還有支撐，鉤爪就往上提，丟在牆的任何高度都得到整面的梯子。 */
+    private static BlockPos raiseAnchor(ServerLevel level, BlockPos start, Direction facing) {
+        BlockPos anchor = start;
+        for (int i = 0; i < 64; i++) {
+            BlockPos next = anchor.above();
+            if (next.getY() >= level.getMaxBuildHeight() - 1) break;
+            if (!level.getBlockState(next).canBeReplaced() || !hasAnchorSupport(level, next, facing)) break;
+            anchor = next;
+        }
+        return anchor;
     }
 
     private static boolean isSolidAnchorSurface(LevelReader level, BlockPos pos) {
@@ -146,7 +159,13 @@ public class RopeLadderBlock extends Block {
 
         if (hitDir.getAxis().isHorizontal()) {
             facing = hitDir;
-            anchorPos = hitBlock.relative(facing);
+            anchorPos = raiseAnchor(level, hitBlock.relative(facing), facing);
+        } else if (hitDir == Direction.DOWN) {
+            // 打在天花板、屋簷底：鉤爪掛在該方塊下方，梯子朝向丟的人
+            Vec3 toward = origin.subtract(hit.getLocation());
+            facing = Direction.getNearest(toward.x, 0.0, toward.z);
+            if (!facing.getAxis().isHorizontal()) facing = Direction.NORTH;
+            anchorPos = hitBlock.below();
         } else if (hitDir == Direction.UP) {
             // 擊中平台／窗台頂面時：優先沿拋擲來源水平方向尋找可懸垂的外側邊緣
             Vec3 away = origin.subtract(hit.getLocation());
@@ -168,6 +187,22 @@ public class RopeLadderBlock extends Block {
             if (facing == null && level.getBlockState(hitBlock.relative(order[0])).canBeReplaced()) {
                 facing = order[0];
                 anchorPos = hitBlock.relative(facing);
+            }
+        }
+        if (facing == null && hitDir == Direction.UP) {
+            // 平地：在命中點水平 3 格內找最近的直立牆面，找到就照打牆處理
+            BlockPos ground = hitBlock.above();
+            search:
+            for (int r = 1; r <= 3; r++) {
+                for (Direction d : Direction.Plane.HORIZONTAL) {
+                    BlockPos cell = ground.relative(d, r);
+                    BlockPos wall = cell.relative(d);
+                    if (level.getBlockState(cell).canBeReplaced() && isSolidAnchorSurface(level, wall)) {
+                        facing = d.getOpposite();
+                        anchorPos = raiseAnchor(level, cell, facing);
+                        break search;
+                    }
+                }
             }
         }
         if (facing == null || anchorPos == null) return false;
