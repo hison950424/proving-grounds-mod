@@ -143,7 +143,7 @@ final class AiItems {
     }
 
     static boolean isMedical(ItemStack s) {
-        return !s.isEmpty() && s.is(HotbarRules.HEALING) && !isBattery(s);
+        return !s.isEmpty() && s.is(HotbarRules.HEALING) && !isBattery(s) && !isCore(s);
     }
 
     static int countBatteries(AiPlayer p) {

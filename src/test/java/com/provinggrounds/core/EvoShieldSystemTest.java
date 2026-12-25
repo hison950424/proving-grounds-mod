@@ -24,10 +24,10 @@ final class EvoShieldSystemTest {
     void evoThresholdsAndUpgradePreserveDamagedGap() {
         assertEquals(EvoShieldSystem.Tier.T1, EvoShieldSystem.targetTierForDamage(149.9));
         assertEquals(EvoShieldSystem.Tier.T2, EvoShieldSystem.targetTierForDamage(150.0));
-        assertEquals(EvoShieldSystem.Tier.T2, EvoShieldSystem.targetTierForDamage(349.9));
-        assertEquals(EvoShieldSystem.Tier.T3, EvoShieldSystem.targetTierForDamage(350.0));
-        assertEquals(EvoShieldSystem.Tier.T3, EvoShieldSystem.targetTierForDamage(649.9));
-        assertEquals(EvoShieldSystem.Tier.T4, EvoShieldSystem.targetTierForDamage(650.0));
+        assertEquals(EvoShieldSystem.Tier.T2, EvoShieldSystem.targetTierForDamage(449.9));
+        assertEquals(EvoShieldSystem.Tier.T3, EvoShieldSystem.targetTierForDamage(450.0));
+        assertEquals(EvoShieldSystem.Tier.T3, EvoShieldSystem.targetTierForDamage(899.9));
+        assertEquals(EvoShieldSystem.Tier.T4, EvoShieldSystem.targetTierForDamage(900.0));
 
         // T1 (15) 剩 5（缺口 10）升 T2 (30) → 應變為 20（仍留 10 缺口）
         assertEquals(20.0, EvoShieldSystem.evolvedShield(EvoShieldSystem.Tier.T1, EvoShieldSystem.Tier.T2, 1, 5.0), 1e-6);

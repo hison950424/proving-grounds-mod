@@ -2,8 +2,6 @@ package com.provinggrounds.item;
 
 import com.provinggrounds.core.EvoShieldSystem;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
@@ -322,18 +320,6 @@ public class ArmorBatteryItem extends Item {
         if (level instanceof ServerLevel sl) {
             int total = getUseDuration(stack);
             float progress = Math.min(1f, elapsed / (float) total);
-            Vector3f color = coreColor(p);
-            // 胸口能量核心：粒子由外圍螺旋收進胸口，越接近完成收得越緊、越密
-            if (elapsed % 2 == 0) {
-                DustParticleOptions dust = new DustParticleOptions(color, 0.8f + 0.5f * progress);
-                double radius = 0.75 * (1.0 - progress) + 0.12;
-                for (int i = 0; i < 2; i++) {
-                    double ang = elapsed * 0.5 + i * Math.PI;
-                    sl.sendParticles(dust,
-                        p.getX() + Math.cos(ang) * radius, p.getY() + 1.15 + Math.sin(elapsed * 0.3 + i) * 0.1, p.getZ() + Math.sin(ang) * radius,
-                        1, 0.02, 0.02, 0.02, 0.0);
-                }
-            }
             // 音效隨讀秒升高：每 5 tick 一聲，音調 0.7 → 1.9
             if (elapsed % 5 == 0) {
                 level.playSound(null, p.getX(), p.getY() + 1.2, p.getZ(),
@@ -357,27 +343,6 @@ public class ArmorBatteryItem extends Item {
         float r = ((c >> 16) & 0xFF) / 255f, g = ((c >> 8) & 0xFF) / 255f, b = (c & 0xFF) / 255f;
         if (t != EvoShieldSystem.Tier.T1) { r = Math.min(1f, r * 1.3f + 0.1f); g = Math.min(1f, g * 1.3f + 0.1f); b = Math.min(1f, b * 1.3f + 0.1f); }
         return new Vector3f(r, g, b);
-    }
-
-    /** 完成瞬間：一圈光從胸口擴散到全身（多層環往外推＋由下往上掃）。 */
-    static void burstFromChest(ServerLevel sl, ServerPlayer p) {
-        Vector3f color = coreColor(p);
-        for (int ring = 0; ring < 3; ring++) {
-            DustParticleOptions dust = new DustParticleOptions(color, 1.1f);
-            double radius = 0.25 + ring * 0.3;
-            for (int i = 0; i < 16; i++) {
-                double ang = i * Math.PI / 8;
-                sl.sendParticles(dust, p.getX() + Math.cos(ang) * radius, p.getY() + 1.15, p.getZ() + Math.sin(ang) * radius, 1, 0, 0, 0, 0);
-            }
-        }
-        for (int i = 0; i < 20; i++) {
-            double ang = i * Math.PI / 10;
-            sl.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1.15, p.getZ(), 0, Math.cos(ang), 0.0, Math.sin(ang), 0.25);
-        }
-        for (int i = 0; i < 10; i++) { // 全身上下掃
-            DustParticleOptions dust = new DustParticleOptions(color, 1.0f);
-            sl.sendParticles(dust, p.getX(), p.getY() + 0.1 + i * 0.19, p.getZ(), 3, 0.35, 0.03, 0.35, 0.0);
-        }
     }
 
     private static void cancelChannel(ServerPlayer p, String msg, ChatFormatting color) {
@@ -431,7 +396,6 @@ public class ArmorBatteryItem extends Item {
             if (used) {
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
                     com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 1.0f);
-                if (level instanceof ServerLevel sl) burstFromChest(sl, p);
                 // 只移除用掉的那一顆，其餘殘量電池保留原電量（不可整個清掉 NBT，否則剩下的會變滿電）
                 List<Double> left = readCharges(stack);
                 if (!left.isEmpty()) left.remove(0);

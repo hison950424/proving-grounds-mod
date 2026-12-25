@@ -112,6 +112,7 @@ final class AiSupport {
         preferBattery = wantBattery; // 電池優先於回血
         healSafe = safe;
         if (!wantHeal && !wantBattery && !preferCore) return false;
+        if (preferCore && !wantHeal && !wantBattery && threat != null) return false; // 只為了讀核心：還有記得的敵人就不冒險
         if (brain.now - openFieldAt < OPEN_FIELD_COOLDOWN) return false; // 剛判定過空地沒辦法補：先邊退邊打
         Vec3 spot = null;
         smokeUntil = 0;

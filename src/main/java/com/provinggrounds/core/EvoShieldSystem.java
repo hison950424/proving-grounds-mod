@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 檔案: EvoShieldSystem.java
  * 目的: APEX 式全身進化護甲系統（Evo Shield）。
  *   - 全身制：整套只有一池護盾，存在胸甲的 NBT 上（其他部位只是外觀）。
- *       T1 皮革（白）15，進度 150 升 T2；T2 鐵（藍）30，350 升 T3；T3 鑽石（紫）45，650 升 T4（進度＝累計傷害＋擊倒／扶人各 50＋進化核心 150）；T4 獄髓（紅）60
+ *       T1 皮革（白）15，進度 150 升 T2；T2 鐵（藍）30，450 升 T3；T3 鑽石（紫）45，900 升 T4（進度＝累計傷害＋擊倒／扶人各 50＋進化核心 150）；T4 獄髓（紅）60
  *   - 任何傷害（子彈、近戰、爆炸、毒圈）都先扣這一池，打穿與 0 護盾直擊皆 1:1 進本體 HP。
  *   - （已取消）護甲不再被動恢復，只能靠電池與修復道具。
  *   - 只管玩家（含 AI 敵人）；倒地中不擋傷害。護甲修復包讓該件護盾上限 +25%、強化版讓該件多擋 1.5% 子彈傷害。
@@ -65,8 +65,8 @@ public final class EvoShieldSystem {
 
     /** 進化門檻（累計有效對敵傷害）。 */
     public static final double EVO_T2_THRESHOLD = 150.0;
-    public static final double EVO_T3_THRESHOLD = 350.0;
-    public static final double EVO_T4_THRESHOLD = 650.0;
+    public static final double EVO_T3_THRESHOLD = 450.0;
+    public static final double EVO_T4_THRESHOLD = 900.0;
 
     public enum Tier {
         NONE(0, 0, 0, 0, 0, 0xFF666E7A),

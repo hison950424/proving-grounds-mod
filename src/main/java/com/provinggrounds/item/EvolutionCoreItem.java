@@ -2,7 +2,6 @@ package com.provinggrounds.item;
 
 import com.provinggrounds.core.EvoShieldSystem;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,7 +16,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
-import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -78,16 +76,6 @@ public class EvolutionCoreItem extends Item {
         ArmorBatteryItem.applySpeedPenalty(p);
         if (level instanceof ServerLevel sl) {
             float progress = Math.min(1f, elapsed / (float) USE_TICKS);
-            Vector3f color = ArmorBatteryItem.coreColor(p);
-            if (elapsed % 2 == 0) {
-                DustParticleOptions dust = new DustParticleOptions(color, 0.8f + 0.5f * progress);
-                double radius = 0.75 * (1.0 - progress) + 0.12;
-                for (int i = 0; i < 2; i++) {
-                    double ang = elapsed * 0.5 + i * Math.PI;
-                    sl.sendParticles(dust, p.getX() + Math.cos(ang) * radius, p.getY() + 1.15 + Math.sin(elapsed * 0.3 + i) * 0.1,
-                        p.getZ() + Math.sin(ang) * radius, 1, 0.02, 0.02, 0.02, 0.0);
-                }
-            }
             if (elapsed % 5 == 0) {
                 level.playSound(null, p.getX(), p.getY() + 1.2, p.getZ(), com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_CHARGE.get(),
                     SoundSource.PLAYERS, 0.35f + 0.25f * progress, ArmorBatteryItem.chargePitch(progress) * 0.85f);
@@ -120,7 +108,6 @@ public class EvolutionCoreItem extends Item {
                 p.displayClientMessage(Component.literal(String.format("進化進度 +%.0f", PROGRESS)).withStyle(ChatFormatting.LIGHT_PURPLE), true);
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
                     com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 0.85f);
-                if (level instanceof ServerLevel sl) ArmorBatteryItem.burstFromChest(sl, p);
                 stack.shrink(1);
             }
             EvoShieldSystem.syncPlayerArmorState(p, true);
