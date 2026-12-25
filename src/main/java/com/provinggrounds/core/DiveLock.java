@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class DiveLock {
 
     /** AP-09：飛撲碰地後的武器冷卻（tick）。 */
-    public static final int LAND_COOLDOWN = 5;
+    public static final int LAND_COOLDOWN = 2; // 0.63.1：原 5 tick，減半（2.5 取整數 2）
     /** AT-05：平地飛撲 3.5 格校準水平速度上限（取代舊版 13 格／秒）。 */
     public static final double MAX_HORIZONTAL = WallMovementMath.DIVE_HORIZ_SPEED;
     /** 衝刺剛開始的幾 tick 不看接地旗標（可能還是舊值）。 */

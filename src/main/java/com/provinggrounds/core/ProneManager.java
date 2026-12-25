@@ -315,7 +315,7 @@ public final class ProneManager {
                 if (grounded || !PRONE.contains(sid) || sp.isFallFlying()) {
                     if (air.dive() && sp.onGround()) {
                         Footsteps.playLanding(sp, true);
-                        DiveLock.startLandCooldown(sp); // AP-09：碰地後 5 tick 不能用武器
+                        DiveLock.startLandCooldown(sp); // AP-09：碰地後 2 tick 不能用武器
                     }
                     DIVING.remove(sid); // 落地當 tick 立刻結束（客戶端自己也在落地當 tick 停）
                 } else if (sp instanceof com.provinggrounds.modes.br.ai.AiPlayer) {
