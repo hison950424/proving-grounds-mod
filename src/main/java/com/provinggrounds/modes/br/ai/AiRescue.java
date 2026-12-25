@@ -532,11 +532,13 @@ public final class AiRescue {
         if (killer != null && killer.visible) info.attackerPos = killer.pos;
         boolean reading = br.reviveTargetOf(self.getUUID()) != null;
         // 狙擊應變中：倒地者未瀕死、且倒地處沒被擋住射手方向，就不開始扶也不走向暴露的倒地點（讓給躲狙守掩體）
+        // 只擋「走過去扶」；丟煙照常進行（S2），之後的流程用 approachBlocked 擋掉靠近與開始扶
         Vec3 sniper = brain.antiSniper.threatAt();
+        boolean approachBlocked = false;
         if (!reading && sniper != null && !dying(info)
             && !brain.senses.safelyBlocked(sniper.add(0, 1.6, 0), info.pos.add(0, 0.9, 0))) {
             show("[救援判定: 狙擊應變中-暫不暴露]");
-            return false;
+            approachBlocked = true;
         }
         if (info.plan == null) { // 收到通報後，過了強度的反應時間才決定怎麼應對
             if (!reading && !AiReactionHelper.check(self, AiReactionHelper.Channel.SQUAD_CALLOUT, true, now)) return false;
@@ -603,10 +605,10 @@ public final class AiRescue {
             }
             // 沒生效前絕不走進去：看得到敵人交給戰鬥
             // 自己這裡不暴露就留在附近架槍，不跑去搜刮
-            return target == null && (smokePending || !exposed(threats, self.position())) && holdPost(info);
+            return target == null && (smokePending || !exposed(threats, self.position())) && holdPostUnlessEnemy(info, target);
         }
         boolean quiet = now - info.lastDanger >= QUIET;
-        if ((quiet || dying(info)) && !brain.support.reviveDelayed()) { // 敵人視線已由安全閘門（敵情表）把關
+        if ((quiet || dying(info)) && !approachBlocked && !brain.support.reviveDelayed()) { // 敵人視線已由安全閘門（敵情表）把關
             // 走過去的路會長段暴露：先丟煙遮路，沒煙就等
             Vec3 gap = AiConfig.safeReviveEnabled() && !dying(info) && mate.distanceTo(self) > 3 ? exposedStretch(info, threats) : null;
             if (gap != null) {
@@ -616,7 +618,7 @@ public final class AiRescue {
                     squad.rescueSmoke.put(info.victim, now);
                     return true;
                 }
-                if (!shelteredEnough(info, threats)) return holdPost(info); // 隊友已躲好：沒煙也直接過去
+                if (!shelteredEnough(info, threats)) return holdPostUnlessEnemy(info, target); // 隊友已躲好：沒煙也直接過去
             }
             show(smokeUp ? "[救援判定: 煙幕掩護生效-執行安全救援]" : "[救援判定: 掩體遮蔽-執行安全救援]");
             squad.rescueActive = now;
@@ -652,7 +654,7 @@ public final class AiRescue {
             }
             if (brain.support.reviveDanger(dying(info))) { // 開始條件與扶人中的中斷條件一致，避免扶一下放一下
                 show("[救援判定: 遇險-暫不開始扶]");
-                return holdPost(info);
+                return false; // 敵人、中彈或雷火毒：交給戰鬥與閃避流程，不原地架槍（S1）
             }
             brain.nav.stop();
             brain.snapLookPrecise(info.pos.add(0, 0.4, 0));
@@ -660,6 +662,15 @@ public final class AiRescue {
             return true;
         }
         show("[救援判定: 等待槍線安靜]");
+        return holdPostUnlessEnemy(info, target);
+    }
+
+    /**
+     * 非瀕死時看得到敵人（或剛看到 80 tick 內）就讓出控制權給戰鬥，不蹲著架槍不還手（S1）。
+     * 瀕死搶拉不受影響。
+     */
+    private boolean holdPostUnlessEnemy(DownedAlertInfo info, @Nullable AiSenses.Contact target) {
+        if (!dying(info) && target != null && (target.visible || brain.now - target.seenTick < 80)) return false;
         return holdPost(info);
     }
 
