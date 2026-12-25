@@ -93,7 +93,8 @@ public final class HotbarRules {
     public static boolean wheelOther(ItemStack s) {
         if (s.isEmpty()) return false;
         Kind k = kind(s);
-        if (k != Kind.OTHER && k != Kind.SHIELD) return false;
+        // 0.72.2：只排除槍、背包、特殊道具；補品、護甲電池、進化核心、投擲物、近戰都能放（原本只收「雜項」，BR 裡幾乎沒東西可選）
+        if (k == Kind.LARGE || k == Kind.PISTOL || k == Kind.BACKPACK || k == Kind.SPECIAL) return false;
         return !GunCompat.isAttachment(s) && !s.is(GunCompat.AMMO) && !(s.getItem() instanceof net.minecraft.world.item.ArmorItem);
     }
 
