@@ -30,7 +30,7 @@ public final class SpecialConfig {
     public final ForgeConfigSpec.DoubleValue adrenalineSeconds, adrenalineBonus;
     public final ForgeConfigSpec.DoubleValue cloakSeconds, cloakBonus;
     public final ForgeConfigSpec.DoubleValue springPower;
-    public final ForgeConfigSpec.DoubleValue snowRange, snowSeconds;
+    public final ForgeConfigSpec.DoubleValue snowRange, snowSeconds, cementSeconds;
     public final ForgeConfigSpec.IntValue snowHeight;
     public final ForgeConfigSpec.IntValue shieldDurability;
     public final ForgeConfigSpec.DoubleValue shieldChargeRange, shieldShockRadius, shieldSpeedPenalty;
@@ -87,7 +87,8 @@ public final class SpecialConfig {
         springPower = b.comment("彈簧鞋：衝刺力道（計畫書 7 C4：原本 1.3 約 8 格，×3 約 24 格）").defineInRange("spring_power_v2", 3.9, 0.1, 10.0);
         snowRange = b.comment("臨時雪牆：雪球最遠水平飛行距離（格）").defineInRange("snow_range", 15.0, 1.0, 100.0);
         snowHeight = b.comment("臨時雪牆：雪牆最高幾格").defineInRange("snow_height", 4, 1, 16);
-        snowSeconds = b.comment("臨時雪牆：雪塊幾秒後消失").defineInRange("snow_seconds", 15.0, 1.0, 600.0);
+        snowSeconds = b.comment("臨時雪牆：雪塊幾秒後消失（鍵名 v2：舊設定檔的 15 秒不會蓋掉新預設）").defineInRange("snow_seconds_v2", 45.0, 1.0, 600.0);
+        cementSeconds = b.comment("快乾水泥：水泥牆幾秒後消失").defineInRange("cement_seconds", 40.0, 1.0, 600.0);
         shieldDurability = b.comment("擊退盾：耐久度（擋下的傷害會扣耐久）").defineInRange("shield_durability", 500, 1, 100000);
         shieldChargeRange = b.comment("擊退盾：衝撞最遠距離（格）").defineInRange("shield_charge_range", 25.0, 1.0, 100.0);
         shieldShockRadius = b.comment("擊退盾：衝撞的衝擊波半徑（格）").defineInRange("shield_shock_radius", 2.5, 0.5, 20.0);

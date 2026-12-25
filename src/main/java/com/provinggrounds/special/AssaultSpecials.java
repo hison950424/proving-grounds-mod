@@ -328,7 +328,7 @@ public final class AssaultSpecials {
         if (f.lengthSqr() < 0.01) f = Vec3.directionFromRotation(0, owner == null ? 0 : owner.getYRot());
         f = f.normalize();
         int y = BlockPos.containing(at.x, at.y + 0.2, at.z).getY();
-        long expire = level.getGameTime() + CEMENT_TICKS;
+        long expire = level.getGameTime() + SpecialConfig.ticks(SpecialConfig.get().cementSeconds);
         for (long key : cementCells(at.x, at.z, f.x, f.z)) {
             for (int dy = 0; dy <= 1; dy++) {
                 BlockPos pos = new BlockPos(BlockPos.getX(key), y + dy, BlockPos.getZ(key));

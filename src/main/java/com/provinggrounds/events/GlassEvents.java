@@ -27,6 +27,7 @@ public class GlassEvents {
                 if (anchor != null) RopeLadderBlock.damageAnchor(sl, anchor, RopeLadderDamage.toHpDamage(damage), null);
                 return;
             }
+            if (com.provinggrounds.special.DeployedStructures.damage(sl, pos, damage)) return; // 道具放的臨時地形（雪牆、水泥…）
             if (com.provinggrounds.core.BlockDurability.hit(sl, pos, state, damage)) return; // 木製方塊與鐵柵欄：累積傷害到硬度就破壞
             BlockLedger.get(sl.getServer()).recordGlass(sl, pos, state);
             if (BlockLedger.isGlass(state)) com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(sl, pos, state);
@@ -37,6 +38,9 @@ public class GlassEvents {
     public void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         BlockLedger ledger = BlockLedger.get(level.getServer());
+        // 道具放的臨時地形：改扣耐久，不被爆炸直接炸掉（傷害算完才移除，爆炸當下仍擋人）
+        event.getAffectedBlocks().removeIf(p -> com.provinggrounds.special.DeployedStructures.damage(level, p,
+            com.provinggrounds.special.DeployedStructures.EXPLOSION_DAMAGE));
         for (BlockPos pos : event.getAffectedBlocks()) {
             BlockState state = level.getBlockState(pos);
             if (BlockLedger.isGlass(state)) {

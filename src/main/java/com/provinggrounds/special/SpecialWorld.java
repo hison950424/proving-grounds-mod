@@ -166,10 +166,11 @@ public final class SpecialWorld {
         Ledger l = Ledger.get(level);
         l.snow.put(pos.asLong(), expireGameTime);
         l.setDirty();
+        DeployedStructures.register(level, pos, DeployedStructures.CEMENT_HP);
     }
 
     /** 雪牆或水泥（到期、清場時要拆的臨時方塊）。 */
-    private static boolean temporary(BlockState st) { return st.is(Blocks.SNOW_BLOCK) || st.is(CEMENT); }
+    private static boolean temporary(BlockState st) { return DeployedStructures.isTempBlock(st); }
 
     /** 臨時雪牆投擲物飛過一格時呼叫：0.5 秒後在該格地面升起雪牆。 */
     public static void recordSnowColumn(ServerLevel level, int x, int z, double ballY) {
@@ -337,6 +338,7 @@ public final class SpecialWorld {
             if (!st.isAir() && !st.canBeReplaced()) break;
             level.setBlockAndUpdate(p, Blocks.SNOW_BLOCK.defaultBlockState());
             ledger.snow.put(p.asLong(), expire);
+            DeployedStructures.register(level, p, DeployedStructures.SNOW_HP);
         }
         ledger.setDirty();
         level.playSound(null, c.x() + 0.5, ground + 1, c.z() + 0.5, SoundEvents.SNOW_PLACE, SoundSource.BLOCKS, 0.6f, 0.8f);
@@ -383,6 +385,7 @@ public final class SpecialWorld {
         SNOW.clear();
         COLUMNS.clear();
         NO_FALL.clear();
+        DeployedStructures.clearAll();
         GlowManager.clearAll(server);
         ScannerManager.clearAll(server);
         KnockbackShield.restoreAll(server);
