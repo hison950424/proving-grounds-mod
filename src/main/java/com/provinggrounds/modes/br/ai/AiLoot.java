@@ -379,6 +379,8 @@ final class AiLoot {
     /** 個人「我看過」的建築 id → 到期 tick；沒槍的人忽略全隊 searched，改靠這份避免繞圈。 */
     private final java.util.Map<Integer, Long> seen = new java.util.HashMap<>();
     private static final int SEEN_TICKS = 2400;
+    private int lookSpan = 20, lookSign = 1;
+    private float lookBase;
 
     /** 這棟建築對我來說是不是已搜過：自己看過；有槍的人另外相信全隊紀錄。 */
     boolean searchedFor(int id) {
@@ -445,9 +447,10 @@ final class AiLoot {
             roomsLeft.addAll(house.rooms(self.serverLevel()));
             houseUntil = brain.now + 900;
         }
-        if (brain.now < lookUntil) { // 站定轉頭看一圈
+        if (brain.now < lookUntil) { // 只看門口方向與左右各一個角落，看完就走
             brain.holdStill();
-            lookYaw += 14;
+            boolean firstHalf = lookUntil - brain.now > lookSpan / 2;
+            lookYaw = lookBase + (firstHalf ? 70 : -60) * lookSign;
             brain.look(lookYaw, 12);
             return true;
         }
@@ -481,8 +484,11 @@ final class AiLoot {
         if (arrived || brain.nav.failed()) {
             roomsLeft.remove(next);
             if (arrived) {
-                lookUntil = brain.now + 26;
-                lookYaw = self.getYRot();
+                lookSpan = 16 + self.getRandom().nextInt(9);
+                lookUntil = brain.now + lookSpan;
+                lookBase = self.getYRot();
+                lookYaw = lookBase;
+                lookSign = self.getRandom().nextBoolean() ? 1 : -1;
             }
             brain.nav.stop();
         }

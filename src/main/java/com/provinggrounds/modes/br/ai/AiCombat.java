@@ -42,6 +42,7 @@ final class AiCombat {
     private enum Stance { APPROACH, HIDE, PEEK }
 
     private final AiBrain brain;
+    private final SideSwitch swPeek = new SideSwitch(6), swAlert = new SideSwitch(8), swThrow = new SideSwitch(10);
     private final AiPlayer self;
 
     private long holdFireUntil;
@@ -787,7 +788,7 @@ final class AiCombat {
                     // 一次探頭連射 1.2～1.6 秒：夠完成一次擊殺，被反打時也來得及縮回
                     if (burstUntil == 0) burstUntil = now + AiConfig.peekBurstTicks() + self.getRandom().nextInt(9);
                     Vec3 to = new Vec3(enemy.x - self.getX(), 0, enemy.z - self.getZ()).normalize();
-                    brain.move = new Vec3(-to.z, 0, to.x).scale((now / 6) % 2 == 0 ? 0.35 : -0.35);
+                    brain.move = new Vec3(-to.z, 0, to.x).scale(0.35 * swPeek.sign(now, self.getRandom()));
                 }
                 if (empty || reloading || (burstUntil > 0 && now >= burstUntil)) { // 打空或換彈就縮回掩體（血量過低由治療流程接手、看不到人由 engage 處理）
                     stance = Stance.APPROACH;
@@ -1096,7 +1097,7 @@ final class AiCombat {
         if (brain.now - alert.tick() > 20) {
             brain.walkTo(point, 3);
         } else { // 剛被打：橫移，不站著挨打
-            brain.move = new Vec3(-alert.dir().z, 0, alert.dir().x).scale((brain.now / 8) % 2 == 0 ? 1 : -1);
+            brain.move = new Vec3(-alert.dir().z, 0, alert.dir().x).scale(swAlert.sign(brain.now, self.getRandom()));
         }
         brain.snapLook(point.add(0, 1.4, 0));
     }
@@ -1297,7 +1298,7 @@ final class AiCombat {
         float pitch = (float) (-(Mth.atan2(dy, h) * Mth.RAD_TO_DEG) - Math.min(30, h * 0.8)); // 拋物線抬高
         brain.look(yaw, pitch);
         // 預備投擲時也左右移動
-        brain.move = new Vec3(-dz, 0, dx).normalize().scale((brain.now / 10) % 2 == 0 ? 0.6 : -0.6);
+        brain.move = new Vec3(-dz, 0, dx).normalize().scale(0.6 * swThrow.sign(brain.now, self.getRandom()));
         throwTicks++;
         if (releaseReady(yaw, pitch)) release(false);
         return true;

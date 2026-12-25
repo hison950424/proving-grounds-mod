@@ -19,6 +19,7 @@ final class AiSuppression {
     static final double CONFUSE_RANGE = 15;
 
     private final AiBrain brain;
+    private final SideSwitch swSnake = new SideSwitch(6);
     private final AiPlayer self;
     private long confusedUntil, confusedSince, lockedUntil, lastTrigger;
     private float baseYaw;
@@ -106,7 +107,7 @@ final class AiSuppression {
         if (moving && now - confusedSince < 25) { // 先全速蛇行
             brain.forceRun();
             Vec3 m = brain.move.lengthSqr() < 0.01 ? Vec3.ZERO : brain.move.normalize();
-            double swing = (now / 6) % 2 == 0 ? 0.45 : -0.45;
+            double swing = 0.45 * swSnake.sign(now, self.getRandom());
             if (m != Vec3.ZERO) brain.move = m.add(new Vec3(-m.z, 0, m.x).scale(swing)).normalize();
         } else { // 左右大幅度張望找槍線
             double phase = Math.sin((now - confusedSince) * 0.18);

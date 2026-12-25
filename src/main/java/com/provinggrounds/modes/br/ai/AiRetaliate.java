@@ -35,6 +35,7 @@ final class AiRetaliate {
     private record Hit(long tick, float amount) {}
 
     private final AiBrain brain;
+    private final SideSwitch swMove = new SideSwitch(8), swCrouch = new SideSwitch(5);
     private final AiPlayer self;
     private final Deque<Hit> recent = new ArrayDeque<>();
     @Nullable private Plan plan;
@@ -195,8 +196,8 @@ final class AiRetaliate {
         if (plan == Plan.PRESS) {
             if (dist <= 30) {
                 Vec3 to = center.subtract(self.position()).multiply(1, 0, 1).normalize();
-                brain.move = new Vec3(-to.z, 0, to.x).scale((now / 8) % 2 == 0 ? 1 : -1);
-                brain.wantCombatDodgeCrouch = (now / 5) % 2 == 0;
+                brain.move = new Vec3(-to.z, 0, to.x).scale(swMove.sign(now, brain.self.getRandom()));
+                brain.wantCombatDodgeCrouch = swCrouch.positive(now, brain.self.getRandom());
             } else {
                 brain.holdStill();
             }

@@ -130,4 +130,24 @@ class AiBatch1RulesTest {
             assertEquals(1, AiDifficultyResolver.around(AiDifficultyResolver.Tier.NIGHTMARE, 1, rnd));
         }
     }
+
+    @Test
+    void 換邊節奏隨機且不固定() {
+        var rnd = net.minecraft.util.RandomSource.create(3);
+        java.util.Set<Integer> spans = new java.util.HashSet<>();
+        for (int i = 0; i < 100; i++) {
+            int v = SideSwitch.span(10, rnd);
+            assertTrue(v >= 5 && v <= 15);
+            spans.add(v);
+        }
+        assertTrue(spans.size() > 3, "段長要有變化");
+        SideSwitch sw = new SideSwitch(6);
+        int flips = 0, last = sw.sign(0, rnd);
+        for (long t = 1; t < 300; t++) {
+            int cur = sw.sign(t, rnd);
+            if (cur != last) flips++;
+            last = cur;
+        }
+        assertTrue(flips > 20 && flips < 100);
+    }
 }

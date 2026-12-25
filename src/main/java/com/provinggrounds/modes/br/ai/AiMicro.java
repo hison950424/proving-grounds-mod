@@ -17,6 +17,7 @@ import javax.annotation.Nullable;
 final class AiMicro {
 
     private final AiBrain brain;
+    private final SideSwitch swReload = new SideSwitch(5);
     private final AiPlayer self;
 
     private String note = "";
@@ -123,7 +124,7 @@ final class AiMicro {
         // 換彈規避：近距離被正面盯著就蛇行；躲好了就蹲低換
         if (reloading) {
             if (target.visible && !target.facingAway && dist <= AiConfig.reloadSwapRange() && brain.combat.coverPosition() == null) {
-                if (steer(perpendicular(target.pos).scale((now / 5) % 2 == 0 ? 1 : -1))) note("換彈蛇行");
+                if (steer(perpendicular(target.pos).scale(swReload.sign(now, brain.self.getRandom())))) note("換彈蛇行");
             } else if (!target.visible && brain.combat.coverPosition() != null && !moving) {
                 brain.wantCrouch = true;
                 note("掩體低頭換彈");

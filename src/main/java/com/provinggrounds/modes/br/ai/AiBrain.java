@@ -1083,7 +1083,7 @@ final class AiBrain {
             walkTo(soloCover, 1.0);
             if (!nav.stairFooting() && move.lengthSqr() > 0.01) { // 蛇行
                 Vec3 m = move.normalize();
-                move = m.add(new Vec3(-m.z, 0, m.x).scale((now / 6) % 2 == 0 ? 0.45 : -0.45)).normalize();
+                move = m.add(new Vec3(-m.z, 0, m.x).scale(0.45 * swSnake.sign(now, self.getRandom()))).normalize();
             }
         } else {
             travel(soloCover, 1.0);
@@ -1804,6 +1804,10 @@ final class AiBrain {
     }
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
+    private final SideSwitch swSnake = new SideSwitch(6);
+    private long nextHeadAt;
+    private float headCur, headGoal;
+
     /** 破玻璃拔刀後的額外延遲（弱、中、強、惡夢）。 */
     private static final int[] GLASS_EXTRA = { 8, 5, 3, 0 };
 
@@ -1940,7 +1944,13 @@ final class AiBrain {
         if (self.pranks.floorLocked()) self.setXRot(90f);
         // 戒備中（交戰或遭冷槍）沒看著敵人時，每 1.5 秒左右擺頭掃側翼
         if (!sectorActive && senses.alerted() && (target == null || !target.visible) && !combatFocus) {
-            self.setYHeadRot(self.getYRot() + ((now / 30) % 2 == 0 ? 45f : -45f));
+            // 平滑掃視：每 20～60 tick 隨機挑一個 ±45 度的目標角度，頭慢慢轉過去
+            if (now >= nextHeadAt) {
+                nextHeadAt = now + 20 + self.getRandom().nextInt(41);
+                headGoal = (self.getRandom().nextFloat() * 2f - 1f) * 45f;
+            }
+            headCur = Mth.approach(headCur, headGoal, 3f);
+            self.setYHeadRot(self.getYRot() + headCur);
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);

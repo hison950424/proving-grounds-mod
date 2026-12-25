@@ -27,6 +27,7 @@ final class AiAmbush {
     private static final double NOTICE = 16, GUN_SOUND = 14, GRAB = 10, MELEE = 4;
 
     private final AiBrain brain;
+    private final SideSwitch swSide = new SideSwitch(14);
     private final AiPlayer self;
     private long until, heardTick, nextReport, nextMelee, cornerSince;
     @Nullable private Vec3 threat;
@@ -98,7 +99,7 @@ final class AiAmbush {
         if (blade) brain.select(HotbarRules.PISTOL, AiBrain.Prio.COMBAT);
         Vec3 to = target.pos.subtract(self.position()).multiply(1, 0, 1);
         to = to.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : to.normalize();
-        Vec3 side = new Vec3(-to.z, 0, to.x).scale((brain.now / 14) % 2 == 0 ? 1 : -1);
+        Vec3 side = new Vec3(-to.z, 0, to.x).scale(swSide.sign(brain.now, brain.self.getRandom()));
         brain.move = to.scale(dist > 1.8 ? 1 : 0).add(side.scale(0.7)).normalize();
         brain.snapLook(target.pos.add(target.aim));
         if (brain.now >= nextMelee && dist < 2.6) {
