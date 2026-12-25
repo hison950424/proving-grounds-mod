@@ -208,6 +208,8 @@ public final class Backpack {
             if (stack.isEmpty() || !(stack.getItem() instanceof BackpackItem) || stack.getCount() != 1 || !slot.mayPickup(sp)) {
                 return false;
             }
+            // 0.72.7：背包介面（PackMenu）或不比身上這個高級的背包：走一般撿取，放進背包帶著走（原本一律強制換裝，等於撿不進背包）
+            if (menu instanceof com.provinggrounds.block.PackMenu || level(stack) <= level(sp)) return false;
             SimpleContainer bpCont = container(sp);
             ItemStack old = bpCont.getItem(0).copy();
             if (old.isEmpty()) {
