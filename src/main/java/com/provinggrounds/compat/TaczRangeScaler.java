@@ -13,7 +13,7 @@ import java.lang.reflect.Field;
 /**
  * 檔案: TaczRangeScaler.java
  * 目的: 依槍種放大 TACZ 子彈最遠飛行射程（配合雙端 32 區塊／512 格追蹤與渲染距離）：
- *   - 狙擊槍（sniper）／重武器（rpg）：512 格
+ *   - 狙擊槍（sniper）／重武器（rpg，爆炸性）：無限（存活 6000 tick）
  *   - 機槍（mg）：256 格
  *   - 步槍（rifle）：220 格
  *   - 衝鋒槍（smg）：120 格
@@ -25,6 +25,9 @@ import java.lang.reflect.Field;
 public final class TaczRangeScaler {
 
     private static final String BULLET_CLASS = "com.tacz.guns.entity.EntityKineticBullet";
+    /** 「無限射程」：子彈存活 6000 tick（5 分鐘），實際只受區塊未載入、撞到東西或出世界限制。 */
+    public static final double UNLIMITED = Double.POSITIVE_INFINITY;
+    public static final int UNLIMITED_LIFE = 6000;
     private static Field lifeField;
     private static boolean fieldAttempted;
 
@@ -34,7 +37,7 @@ public final class TaczRangeScaler {
     public static double targetRangeForGunType(String gunType) {
         if (gunType == null) return 160.0;
         return switch (gunType.toLowerCase(java.util.Locale.ROOT)) {
-            case "sniper", "rpg" -> 512.0;
+            case "sniper", "rpg" -> UNLIMITED;
             case "mg" -> 256.0;
             case "rifle" -> 220.0;
             case "smg" -> 120.0;
@@ -58,7 +61,8 @@ public final class TaczRangeScaler {
         }
         double targetRange = targetRangeForGunType(gunType);
         double speedPerTick = Math.max(1.0, entity.getDeltaMovement().length());
-        int wantLife = Math.min(300, Math.max(10, (int) Math.ceil(targetRange / speedPerTick) + 2));
+        int wantLife = targetRange == UNLIMITED ? UNLIMITED_LIFE
+            : Math.min(300, Math.max(10, (int) Math.ceil(targetRange / speedPerTick) + 2));
 
         try {
             int curLife = lf.getInt(entity);
