@@ -79,6 +79,12 @@ public final class GunCompat {
         return active == null ? null : active.installAttachment(p, gun, attachment);
     }
 
+    /** 拆下槍上所有配件（有配件鎖或查不到回傳空清單）。 */
+    public static java.util.List<net.minecraft.world.item.ItemStack> removeAttachments(net.minecraft.world.entity.player.Player p,
+            net.minecraft.world.item.ItemStack gun) {
+        return active == null ? java.util.List.of() : active.removeAttachments(p, gun);
+    }
+
     @javax.annotation.Nullable
     public static String gunType(net.minecraft.world.item.ItemStack stack) { return active == null ? null : active.gunType(stack); }
 

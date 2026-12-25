@@ -87,6 +87,13 @@ public interface GunAdapter {
     default net.minecraft.world.item.ItemStack installAttachment(net.minecraft.world.entity.player.Player player,
             net.minecraft.world.item.ItemStack gun, net.minecraft.world.item.ItemStack attachment) { return null; }
 
+    /**
+     * 把槍上所有配件拆下來（伺服器端；會改動 gun）。有配件鎖的槍不拆（回傳空清單）。
+     * 拆下擴充彈匣時，槍裡的子彈照 TACZ 行為退給玩家。
+     */
+    default java.util.List<net.minecraft.world.item.ItemStack> removeAttachments(net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.item.ItemStack gun) { return java.util.List.of(); }
+
     /** 這把槍有沒有裝消音器（槍口配件 ID 含 silencer／suppressor）。兩端都可呼叫。 */
     default boolean isSilenced(net.minecraft.world.item.ItemStack gun) { return false; }
 

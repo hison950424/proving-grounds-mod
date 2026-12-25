@@ -480,7 +480,8 @@ public class TaczGunAdapter implements GunAdapter {
     // 跟 TACZ 改裝畫面（ClientMessageRefitGun）同樣的步驟：檢查配件鎖與相容 → 取出同類型的舊配件 → 裝上新配件
     // → 通知配件屬性變更；換的是擴充彈匣時把槍裡的子彈退出來（TACZ 原本的行為）。
 
-    private static Method hasAttachmentLock, getAttachmentType, getAttachmentOfType, installAttachmentM, postChangeEvent, dropAllAmmo;
+    private static Method hasAttachmentLock, getAttachmentType, getAttachmentOfType, installAttachmentM, postChangeEvent, dropAllAmmo, unloadAttachmentM;
+    private static Object[] attachmentTypes;
     private static boolean installReady, installFailed;
 
     private static synchronized boolean installApi() {
@@ -498,6 +499,8 @@ public class TaczGunAdapter implements GunAdapter {
             postChangeEvent = Class.forName("com.tacz.guns.resource.modifier.AttachmentPropertyManager")
                 .getMethod("postChangeEvent", net.minecraft.world.entity.LivingEntity.class, stack);
             dropAllAmmo = gun.getMethod("dropAllAmmo", net.minecraft.world.entity.player.Player.class, stack);
+            unloadAttachmentM = gun.getMethod("unloadAttachment", stack, type);
+            attachmentTypes = java.util.Arrays.stream(type.getEnumConstants()).filter(t -> !"NONE".equals(String.valueOf(t))).toArray();
             installReady = true;
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -526,6 +529,32 @@ public class TaczGunAdapter implements GunAdapter {
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
+    }
+
+    @Override
+    public java.util.List<net.minecraft.world.item.ItemStack> removeAttachments(net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.item.ItemStack gunStack) {
+        java.util.List<net.minecraft.world.item.ItemStack> out = new java.util.ArrayList<>();
+        if (gunStack.isEmpty() || !installApi()) return out;
+        try {
+            Object iGun = getIGun.invoke(null, gunStack);
+            if (iGun == null || Boolean.TRUE.equals(hasAttachmentLock.invoke(iGun, gunStack))) return out;
+            boolean hadMag = false;
+            for (Object type : attachmentTypes) {
+                Object old = getAttachmentOfType.invoke(iGun, gunStack, type);
+                if (!(old instanceof net.minecraft.world.item.ItemStack s) || s.isEmpty()) continue;
+                if ("EXTENDED_MAG".equals(String.valueOf(type))) {
+                    dropAllAmmo.invoke(iGun, player, gunStack); // 先退子彈，避免彈匣縮小後槍裡子彈超過容量
+                    hadMag = true;
+                }
+                unloadAttachmentM.invoke(iGun, gunStack, type);
+                out.add(s.copy());
+            }
+            if (!out.isEmpty()) postChangeEvent.invoke(null, player, gunStack);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 拆不下來就維持原樣
+        }
+        return out;
     }
 
     @Override

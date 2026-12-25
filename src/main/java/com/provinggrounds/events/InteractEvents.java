@@ -77,10 +77,19 @@ public final class InteractEvents {
         return isShield(p.getMainHandItem()) || isShield(p.getOffhandItem());
     }
 
-    /** 這次右鍵要不要擋：副手一律擋；主手拿槍、盾牌或手上拿著特殊道具、不是 F 鍵就擋。 */
+    /** 主手拿醫療用品（含護甲電池、進化核心）或投擲物（含拋繩梯）：右鍵只用手上的東西，要互動按 F。 */
+    private static boolean holdsConsumable(Player p) {
+        net.minecraft.world.item.ItemStack s = p.getMainHandItem();
+        if (s.isEmpty()) return false;
+        if (s.getItem() instanceof com.provinggrounds.item.RopeLadderItem) return true;
+        com.provinggrounds.modes.br.HotbarRules.Kind k = com.provinggrounds.modes.br.HotbarRules.kind(s);
+        return k == com.provinggrounds.modes.br.HotbarRules.Kind.HEALING || k == com.provinggrounds.modes.br.HotbarRules.Kind.THROWABLE;
+    }
+
+    /** 這次右鍵要不要擋：副手一律擋；主手拿槍、盾牌、醫療品、投擲物或手上拿著特殊道具、不是 F 鍵就擋。 */
     private static boolean block(Player p, InteractionHand hand) {
         if (hand == InteractionHand.OFF_HAND) return true;
-        return (GunCompat.holdsGun(p) || holdsShield(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) && !byKey(p);
+        return (GunCompat.holdsGun(p) || holdsShield(p) || holdsConsumable(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) && !byKey(p);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

@@ -22,10 +22,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ContainerMenuMixin {
 
     private static final ThreadLocal<HotbarRules.Snapshot> provinggrounds$snapshot = new ThreadLocal<>();
+    private static final ThreadLocal<net.minecraft.world.item.ItemStack[]> provinggrounds$stripBefore = new ThreadLocal<>();
 
     @Inject(method = { "clicked", "m_150399_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$beforeClick(int slotId, int button, ClickType type, Player player, CallbackInfo ci) {
         provinggrounds$snapshot.remove();
+        provinggrounds$stripBefore.remove();
         // 副手不能主動放東西（計畫書 4 的 A6）：物品欄裡把游標指著的格子和副手對調（F 鍵）一律取消，兩端都擋，畫面不會閃
         if (type == ClickType.SWAP && button == 40) { ci.cancel(); return; }
         // 拿著配件右鍵點槍：裝上配件（換下來的舊配件留在游標上）。兩端都取消原版的右鍵，伺服器負責真正裝上
@@ -44,6 +46,7 @@ public abstract class ContainerMenuMixin {
             ci.cancel();
             return;
         }
+        if (player instanceof ServerPlayer sp0) provinggrounds$stripBefore.set(com.provinggrounds.modes.br.AttachmentStrip.before((AbstractContainerMenu) (Object) this, sp0));
         if (!(player instanceof ServerPlayer sp) || !HotbarRules.active(sp)) return;
         HotbarRules.Snapshot[] out = new HotbarRules.Snapshot[1];
         if (HotbarRules.beforeClick((AbstractContainerMenu) (Object) this, slotId, type, sp, out)) {
@@ -58,5 +61,8 @@ public abstract class ContainerMenuMixin {
         HotbarRules.Snapshot snap = provinggrounds$snapshot.get();
         provinggrounds$snapshot.remove();
         if (snap != null && player instanceof ServerPlayer sp) HotbarRules.afterClick((AbstractContainerMenu) (Object) this, slotId, sp, snap);
+        net.minecraft.world.item.ItemStack[] strip = provinggrounds$stripBefore.get();
+        provinggrounds$stripBefore.remove();
+        if (strip != null && player instanceof ServerPlayer sp2) com.provinggrounds.modes.br.AttachmentStrip.after((AbstractContainerMenu) (Object) this, sp2, strip);
     }
 }

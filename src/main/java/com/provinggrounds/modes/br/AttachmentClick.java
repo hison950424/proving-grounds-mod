@@ -27,6 +27,7 @@ public final class AttachmentClick {
         Slot slot = menu.slots.get(slotId);
         ItemStack gun = slot.getItem();
         if (carried.isEmpty() || gun.isEmpty() || !slot.mayPickup(player)) return false;
+        if (slot.container != player.getInventory() && !player.isCreative()) return false; // 容器裡的槍不能直接改裝（放進去也會被拆）
         if (!GunCompat.isAttachment(carried) || !GunCompat.canAttach(gun, carried)) return false;
         if (!(player instanceof ServerPlayer sp)) return true; // 客戶端：只取消原版右鍵，等伺服器結果
         ItemStack old = GunCompat.installAttachment(sp, gun, carried);
