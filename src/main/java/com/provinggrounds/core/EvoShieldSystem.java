@@ -11,6 +11,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -578,26 +579,45 @@ public final class EvoShieldSystem {
         if (isFall || source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) return;
         long now = victim.server.getTickCount();
         boolean realAttacker = attacker != null && attacker != victim && !(attacker instanceof AiPlayer);
+        Vec3 from = hurtOrigin(victim, source); // 受傷聲放在攻擊來的方向（原本放在自己身上，聽不出方向）
         float pitch = 0.95f + victim.getRandom().nextFloat() * 0.1f;
         if (broke) {
-            if (hitSoundFree(victim.getUUID(), 1, now)) playLoud(victim, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch);
+            if (hitSoundFree(victim.getUUID(), 1, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch);
             if (realAttacker && hitSoundFree(attacker.getUUID(), 2, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 0.85f, pitch);
         } else if (shieldDealt > 0) {
-            if (hitSoundFree(victim.getUUID(), 3, now)) playLoud(victim, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_SELF.get(), 0.65f, pitch);
+            if (hitSoundFree(victim.getUUID(), 3, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_SELF.get(), 0.65f, pitch);
             if (realAttacker && hitSoundFree(attacker.getUUID(), 4, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_ENEMY.get(), 0.65f, pitch);
         }
         if (hpDamage > 1e-4) {
-            if (hitSoundFree(victim.getUUID(), 5, now)) playLoud(victim, com.provinggrounds.special.SpecialRegistry.BODY_HIT_SELF.get(), 0.65f, pitch);
+            if (hitSoundFree(victim.getUUID(), 5, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.BODY_HIT_SELF.get(), 0.65f, pitch);
             if (realAttacker && hitSoundFree(attacker.getUUID(), 6, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.BODY_HIT_ENEMY.get(), 0.65f, pitch);
         }
     }
 
+    /** 傷害來源方向上、離受害者 2.5 格的點（水平）；沒有來源位置就回傳 null（聲音放在自己身上）。 */
+    @Nullable
+    private static Vec3 hurtOrigin(ServerPlayer victim, DamageSource source) {
+        Vec3 src = source.getSourcePosition();
+        if (src == null && source.getEntity() != null) src = source.getEntity().position();
+        if (src == null) return null;
+        Vec3 d = new Vec3(src.x - victim.getX(), 0, src.z - victim.getZ());
+        if (d.lengthSqr() < 1.0e-4) return null;
+        d = d.normalize().scale(2.5);
+        return new Vec3(victim.getX() + d.x, victim.getY() + 1.0, victim.getZ() + d.z);
+    }
+
     /** 和 playNotify 相同，但音量上限 1.0（自己爆甲要最響）。 */
     private static void playLoud(ServerPlayer target, net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {
+        playLoud(target, null, sound, vol, pitch);
+    }
+
+    /** at 不是 null 就把聲音放在那個點（受傷方向提示）。 */
+    private static void playLoud(ServerPlayer target, @Nullable Vec3 at, net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {
         if (target == null || target instanceof AiPlayer || target.connection == null) return;
+        double x = at == null ? target.getX() : at.x, y = at == null ? target.getY() + 1.0 : at.y, z = at == null ? target.getZ() : at.z;
         target.connection.send(new ClientboundSoundPacket(
             BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.PLAYERS,
-            target.getX(), target.getY() + 1.0, target.getZ(), Math.min(1.0f, vol), pitch, target.getRandom().nextLong()));
+            x, y, z, Math.min(1.0f, vol), pitch, target.getRandom().nextLong()));
     }
 
     private static void playNotify(ServerPlayer target, net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {
