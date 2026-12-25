@@ -212,6 +212,8 @@ public class BattleRoyaleMode {
     private final java.util.Deque<UUID> boarding = new java.util.ArrayDeque<>();
     private boolean boardingStarted;
     /** 沒設定等待區時搭的屏障平台方塊，全員登機後清除。 */
+    /** 等待區屏障圍牆高度（格）：身法最高翻越 3 格、可連續蹬牆，所以取 16 格。 */
+    private static final int WAITING_WALL_HEIGHT = 16;
     private final List<BlockPos> waitingBarriers = new ArrayList<>();
     /** 開局前的生物自然生成設定（結束時還原）；null = 沒改過。 */
     private Boolean savedMobSpawning;
@@ -639,7 +641,7 @@ public class BattleRoyaleMode {
                 if (d > radius + 0.5) continue;
                 level.setBlock(center.offset(dx, -1, dz), barrier, 2);
                 waitingBarriers.add(center.offset(dx, -1, dz));
-                if (d > radius - 0.5) for (int h = 0; h <= 3; h++) { // 圍牆，避免走下平台
+                if (d > radius - 0.5) for (int h = 0; h <= WAITING_WALL_HEIGHT; h++) { // 圍牆，避免走下平台（高到攀爬、蹬牆跳也翻不出去）
                     level.setBlock(center.offset(dx, h, dz), barrier, 2);
                     waitingBarriers.add(center.offset(dx, h, dz));
                 }
