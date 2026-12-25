@@ -74,7 +74,10 @@ public abstract class GrenadeItem extends Item {
     public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remaining) {
         if (level.isClientSide() || getUseDuration(stack) - remaining < fuseTicks()) return;
         entity.stopUsingItem();
-        GrenadeEntity g = GrenadeEntity.create(level, entity, stack, 0f, 0);
+        // 時間到：瞬間丟出並爆炸（在眼前約 0.8 格處引爆，同時播出手音效）
+        GrenadeEntity g = GrenadeEntity.create(level, entity, stack, throwSpeed(), 1);
+        g.setPos(entity.getEyePosition().add(entity.getLookAngle().scale(0.8)).add(0, -0.12, 0));
+        level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
             p.awardStat(Stats.ITEM_USED.get(this));
             if (!p.getAbilities().instabuild) stack.shrink(1);
