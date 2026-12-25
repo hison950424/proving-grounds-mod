@@ -79,6 +79,8 @@
   "provinggrounds.subtitle.armor.evo_upgrade": "進化護甲升級",
   "item.provinggrounds.parachute_canopy": "傘衣（模型）",
   "key.provinggrounds.ping": "標點（準星指的位置，隊友看得到）",
+  "key.provinggrounds.spectate_next": "旁觀：切換到下一位",
+  "key.provinggrounds.spectate_prev": "旁觀：切換到上一位",
   "key.provinggrounds.interact": "互動（開門、開箱、扶起隊友、祭壇）",
   "key.provinggrounds.scoreboard": "戰績面板（按住顯示）",
   "key.provinggrounds.prone":

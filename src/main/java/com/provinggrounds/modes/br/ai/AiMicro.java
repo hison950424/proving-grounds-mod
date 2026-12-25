@@ -197,7 +197,7 @@ final class AiMicro {
                 jiggleDir = dir;
                 jiggleStart = now;
                 jiggleUntil = now + PEEK_TICKS * 2;
-                if (self.getRandom().nextInt(4) == 0) brain.jump = true;
+                if (self.hurtTime <= 0 && self.tickCount - self.getLastHurtByMobTimestamp() > 20 && self.getRandom().nextInt(4) == 0) brain.jump = true;
                 brain.move = dir;
                 note("閃身騙槍");
                 return;

@@ -2269,6 +2269,30 @@ public class BattleRoyaleMode {
         }
     }
 
+    /** 計劃書 9：旁觀者切換到下一位／上一位存活參賽者（競技的參賽觀察者只能看存活隊友；管理員與非參賽者可看任何人）。 */
+    public void cycleSpectate(ServerPlayer spec, int dir) {
+        if (level == null || !inPlay()) return;
+        boolean restrict = variant == Variant.COMPETITIVE && participants.containsKey(spec.getUUID());
+        List<ServerPlayer> cands = new ArrayList<>();
+        for (Participant part : participants.values()) {
+            if (!part.alive || part.id.equals(spec.getUUID())) continue;
+            if (restrict && !TeamManager.get().isSameTeam(part.id, spec.getUUID())) continue;
+            ServerPlayer sp = player(part.id);
+            if (sp != null && sp.isAlive() && !sp.isSpectator()) cands.add(sp);
+        }
+        if (cands.isEmpty()) {
+            if (spec.getCamera() != spec) spec.setCamera(spec);
+            return;
+        }
+        cands.sort(java.util.Comparator.comparing(x -> x.getGameProfile().getName()));
+        int cur = -1;
+        Entity cam = spec.getCamera();
+        for (int i = 0; i < cands.size(); i++) if (cands.get(i) == cam) cur = i;
+        int next = cur < 0 ? (dir > 0 ? 0 : cands.size() - 1) : Math.floorMod(cur + dir, cands.size());
+        ServerPlayer target = cands.get(next);
+        com.provinggrounds.events.SpectateFollow.attach(spec, target);
+    }
+
     /** 把觀察者鎖到一位存活隊友的視角；整隊淘汰時放開成自由觀察者。 */
     private void attachToTeammate(ServerPlayer spectator) {
         for (Participant other : participants.values()) {

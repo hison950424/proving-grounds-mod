@@ -45,6 +45,11 @@ public class BulletHitEvents {
         if (!e.level().isClientSide) ALLOWED.add(e.getId());
     }
 
+    /** 本 tick 這個實體是否在允許被推的名單內。 */
+    public static boolean isAllowed(Entity e) {
+        return ALLOWED.contains(e.getId());
+    }
+
     public static boolean noKnockback() {
         try {
             return !PGConfig.SERVER.attackKnockback.get();

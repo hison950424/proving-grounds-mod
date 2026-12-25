@@ -32,7 +32,8 @@
     "EntitySectionStorageMixin",
     "TaczBigHeadMixin",
     "TaczBlockShapeMixin",
-    "TaczUnloadDropMixin"
+    "TaczUnloadDropMixin",
+    "EntityMarkHurtMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
