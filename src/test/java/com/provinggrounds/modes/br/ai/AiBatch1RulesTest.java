@@ -37,4 +37,23 @@ class AiBatch1RulesTest {
         assertEquals(18, AiBrain.dropSpot(4)[0], 1e-9);
         assertEquals(Math.PI / 4, AiBrain.dropSpot(4)[1], 1e-9);
     }
+
+    @Test
+    void 保命反應依強度遞減() {
+        assertEquals(14, AiReactionHelper.survivalBase(AiDifficultyResolver.Tier.WEAK));
+        assertEquals(9, AiReactionHelper.survivalBase(AiDifficultyResolver.Tier.MEDIUM));
+        assertEquals(5, AiReactionHelper.survivalBase(AiDifficultyResolver.Tier.STRONG));
+        assertEquals(1, AiReactionHelper.survivalBase(AiDifficultyResolver.Tier.NIGHTMARE));
+    }
+
+    @Test
+    void 躲雷以落點為中心往外() {
+        net.minecraft.world.phys.Vec3 land = new net.minecraft.world.phys.Vec3(10, 64, 10);
+        net.minecraft.world.phys.Vec3 me = new net.minecraft.world.phys.Vec3(12, 64, 10);
+        assertTrue(AiHearing.threatens(land, me));
+        assertFalse(AiHearing.threatens(land, new net.minecraft.world.phys.Vec3(30, 64, 10)));
+        net.minecraft.world.phys.Vec3 spot = AiHearing.dodgeSpot(land, me, 9);
+        assertTrue(spot.distanceTo(land) >= 4 + 7); // 離落點遠超過 4 格
+        assertEquals(me.y, spot.y, 1e-9);
+    }
 }

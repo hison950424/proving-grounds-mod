@@ -30,7 +30,7 @@ public final class AiReactionHelper {
     public static final int MAX_DELAY = WEAK_MAX;
 
     /** 反應通道：彼此獨立，「等著破玻璃」不會擋住「背後受擊的轉向」。 */
-    enum Channel { GLASS_BREACH, SQUAD_CALLOUT, HIT_TURN, GRENADE_DODGE, TARGET_SWITCH, GADGET_DEFENSE, ANTI_SNIPER, WALL_BREACH }
+    enum Channel { GLASS_BREACH, SQUAD_CALLOUT, HIT_TURN, GRENADE_DODGE, TARGET_SWITCH, AIM_SWITCH, GADGET_DEFENSE, ANTI_SNIPER, WALL_BREACH }
 
     private static final class Slot {
         long due;
@@ -40,6 +40,19 @@ public final class AiReactionHelper {
     private static final Map<UUID, Map<Channel, Slot>> STATE = new HashMap<>();
 
     private AiReactionHelper() {}
+
+    /** 保命反應基準（tick）：弱 14、中 9、強 5、惡夢 1；每次抽樣 ±2，最少 1。躲雷這類來不及就受傷的通道用。 */
+    static int survivalBase(AiDifficultyResolver.Tier tier) {
+        return switch (tier) { case WEAK -> 14; case MEDIUM -> 9; case STRONG -> 5; case NIGHTMARE -> 1; };
+    }
+
+    /** 保命反應抽樣：基準 ±2（惡夢固定 1）。 */
+    static int survivalDelay(AiPlayer ai) {
+        AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(ai);
+        int base = survivalBase(tier);
+        if (tier == AiDifficultyResolver.Tier.NIGHTMARE) return base;
+        return Math.max(1, base + ai.getRandom().nextInt(5) - 2);
+    }
 
     /** 這隻 AI 目前強度的延遲抽樣（含頭尾）。 */
     public static int sampleDelay(AiPlayer ai) {
@@ -59,7 +72,7 @@ public final class AiReactionHelper {
         Slot s = slots.get(channel);
         if (s == null || now - s.last > GAP) {
             s = new Slot();
-            s.due = now + sampleDelay(ai);
+            s.due = now + (channel == Channel.GRENADE_DODGE ? survivalDelay(ai) : channel == Channel.AIM_SWITCH ? Math.max(1, sampleDelay(ai) / 2) : sampleDelay(ai));
             slots.put(channel, s);
         }
         s.last = now;

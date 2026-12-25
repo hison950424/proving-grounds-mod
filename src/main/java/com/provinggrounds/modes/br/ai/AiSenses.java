@@ -425,10 +425,20 @@ final class AiSenses {
     }
 
     /** 受到傷害（AiManager 轉來）。來源是自己、隊友或沒有來源位置時不處理。 */
+    /** 最近打中我的人（身分 → tick），只給選目標評分用。 */
+    private final Map<UUID, Long> hitBy = new HashMap<>();
+
+    /** 這個人上次打中我的 tick；沒有紀錄回傳極小值。 */
+    long lastHitBy(UUID id) { return hitBy.getOrDefault(id, -1_000_000L); }
+
     void onHurt(DamageSource source, long now) {
         Entity attacker = source.getEntity();
         if (attacker == self) return;
         if (attacker != null && TeamManager.get().isSameTeam(attacker.getUUID(), self.getUUID())) return;
+        if (attacker != null) { // 只記身分與時間（供選目標評分），不取得座標
+            hitBy.put(attacker.getUUID(), now);
+            if (hitBy.size() > 16) hitBy.values().removeIf(t -> now - t > 100);
+        }
         Vec3 from = source.getSourcePosition();
         if (from == null) return;
         Vec3 dir = new Vec3(from.x - self.getX(), 0, from.z - self.getZ());

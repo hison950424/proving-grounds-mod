@@ -121,8 +121,22 @@ final class AiHearing {
     /** 聽到拉插銷：馬上離開掩體死角、拉開距離。 */
     boolean tickEvade() {
         boolean pending = false;
+        // 先看有沒有親眼看到、會落在身邊的投擲物：以預估落點為中心往外躲
+        if (brain.now >= evadedTick && brain.now % 2 == 0) seenLanding = scanThrown();
+        if (seenLanding != null && brain.now >= evadedTick) {
+            pending = true;
+            if (AiReactionHelper.check(self, AiReactionHelper.Channel.GRENADE_DODGE, true, brain.now)) {
+                AiReactionHelper.release(self, AiReactionHelper.Channel.GRENADE_DODGE);
+                evadedTick = brain.now + 60;
+                evadeSpot = brain.zoneClamp(dodgeSpot(seenLanding, self.position(), 9));
+                evadeUntil = brain.now + 50;
+                seenLanding = null;
+                brain.combat.dropCover();
+                brain.nav.stop();
+            }
+        }
         for (Heard h : recent()) {
-            // 依強度的反應時間到了才閃；有效期加上最長反應時間，弱 AI 才來得及動作
+            // 聲音備援：依保命反應時間到了才閃；有效期加上最長反應時間，弱 AI 才來得及動作
             if (h.kind() != Kind.THROW || h.tick() <= evadedTick || brain.now - h.tick() > 20 + AiReactionHelper.MAX_DELAY) continue;
             pending = true;
             if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GRENADE_DODGE, true, brain.now)) continue;
@@ -142,6 +156,53 @@ final class AiHearing {
             return false;
         }
         return true;
+    }
+
+    @Nullable private Vec3 seenLanding;
+    /** 手榴彈的殺傷半徑估計（格）；落點在這範圍內才需要躲。 */
+    static final double BLAST_RADIUS = 8;
+
+    /** 純規則：以落點為中心，把自己往外推 dist 格（水平）；剛好在落點上就往東。 */
+    static Vec3 dodgeSpot(Vec3 landing, Vec3 me, double dist) {
+        Vec3 away = new Vec3(me.x - landing.x, 0, me.z - landing.z);
+        away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
+        return me.add(away.scale(dist));
+    }
+
+    /** 純規則：落點在殺傷半徑內才算威脅。 */
+    static boolean threatens(Vec3 landing, Vec3 me) {
+        return landing.distanceToSqr(me) <= BLAST_RADIUS * BLAST_RADIUS;
+    }
+
+    /** 掃描附近親眼看得到、不是煙幕、不是隊友丟的投擲物，回傳會傷到自己的預估落點。 */
+    @Nullable
+    private Vec3 scanThrown() {
+        var box = self.getBoundingBox().inflate(28);
+        for (net.minecraft.world.entity.Entity e : self.serverLevel().getEntities(self, box, AiBallistics::isThrowable)) {
+            var key = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.getType());
+            if (key != null && key.getPath().contains("smoke")) continue; // 煙幕不躲
+            var owner = e instanceof net.minecraft.world.entity.projectile.Projectile pr ? pr.getOwner() : null;
+            if (owner != null && (owner == self || brain.senses.mate(owner.getUUID()))) continue;
+            Vec3 at = e.position();
+            if (!brain.senses.inView(at) || !brain.senses.canSee(self.getEyePosition(), at)) continue;
+            Vec3 land = predictLanding(e);
+            if (threatens(land, self.position())) return land;
+        }
+        return null;
+    }
+
+    /** 沿目前速度、重力與阻力模擬飛行，遇到方塊就是落點；最多 80 tick。 */
+    private Vec3 predictLanding(net.minecraft.world.entity.Entity e) {
+        Vec3 pos = e.position(), v = e.getDeltaMovement();
+        for (int i = 0; i < 80; i++) {
+            Vec3 next = pos.add(v);
+            var hit = self.serverLevel().clip(new net.minecraft.world.level.ClipContext(pos, next,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, e));
+            if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) return hit.getLocation();
+            pos = next;
+            v = new Vec3(v.x * 0.99, (v.y - 0.03) * 0.99, v.z * 0.99);
+        }
+        return pos;
     }
 
     private static int priority(Kind kind) {

@@ -16,6 +16,8 @@ final class AiTuning {
     static final int MEMORY_TICKS = 100;
     /** 受擊時判斷來源方向的誤差（度）。 */
     static final float HURT_DIR_ERROR = 10f;
+    /** 選目標：剛（2 秒內）打中我的人、且看得到時的加分（分數越低越優先）。 */
+    static final double HIT_ME_SCORE = 40;
 
     private AiTuning() {}
 }

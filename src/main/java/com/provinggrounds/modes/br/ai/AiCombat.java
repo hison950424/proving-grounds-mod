@@ -133,6 +133,7 @@ final class AiCombat {
             if (c.shared) score += 20;
             if (BattleRoyaleMode.get().isDowned(c.id)) score += 60; // 站著的敵人優先
             if (c.id.equals(squadFocus)) score -= 12; // 小隊集火目標
+            if (c.visible && brain.now - brain.senses.lastHitBy(c.id) <= 40) score -= AiTuning.HIT_ME_SCORE; // 剛打中我的人（看得到時優先回擊）
             if (c.visible && c.id.equals(priority) && c.pos.distanceToSqr(self.position()) <= 25 * 25) score -= 70; // 殘血、補血或換彈中：優先收掉
             if (score < bestScore) {
                 bestScore = score;
@@ -153,7 +154,13 @@ final class AiCombat {
             && !(best != null && best.visible && best.pos.distanceToSqr(self.position()) < 36)) return held;
         if (best != null && !best.id.equals(board.target)) {
             // 原本有目標、現在要換人：先過反應時間。第一次索敵不套用（由首發開火處理）
-            if (held != null && !AiReactionHelper.check(self, AiReactionHelper.Channel.TARGET_SWITCH, true, brain.now)) return held;
+            // 舊目標看不到、新目標看得到：只需短的瞄準反應（首發延遲的一半），不走完整換目標延遲
+            boolean quick = held != null && !held.visible && best.visible;
+            if (quick) {
+                if (!AiReactionHelper.check(self, AiReactionHelper.Channel.AIM_SWITCH, true, brain.now)) return held;
+                AiReactionHelper.release(self, AiReactionHelper.Channel.AIM_SWITCH);
+                quickFor = best.id;
+            } else if (held != null && !AiReactionHelper.check(self, AiReactionHelper.Channel.TARGET_SWITCH, true, brain.now)) return held;
             AiReactionHelper.release(self, AiReactionHelper.Channel.TARGET_SWITCH);
             board.target = best.id;
             board.lock(AIBlackboard.Lock.TARGET, brain.now);
@@ -162,6 +169,9 @@ final class AiCombat {
         }
         return best;
     }
+
+    /** 剛因為舊目標消失而快速換上的新目標：首發只需短反應。 */
+    @Nullable private UUID quickFor;
 
     boolean throwing() { return throwTicks >= 0; }
 
@@ -483,7 +493,8 @@ final class AiCombat {
             boolean recent = c.id.equals(delayTarget) && now - delayLastSeen <= 60;
             delayTarget = c.id;
             delaySince = c.since;
-            delayTicks = recent ? 2 + self.getRandom().nextInt(3) : AiReactionHelper.sampleDelay(self);
+            delayTicks = recent ? 2 + self.getRandom().nextInt(3)
+                : c.id.equals(quickFor) ? Math.max(1, AiReactionHelper.sampleDelay(self) / 2) : AiReactionHelper.sampleDelay(self);
         }
         delayLastSeen = now;
         return delayTicks;
