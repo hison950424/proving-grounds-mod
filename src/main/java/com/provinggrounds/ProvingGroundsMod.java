@@ -38,6 +38,7 @@ public class ProvingGroundsMod {
     }
 
     public ProvingGroundsMod() {
+        com.provinggrounds.core.QuietTagErrors.install(); // 隱藏第三方槍包 immersive_ballistic 的標籤載入錯誤（0.73.6）
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener(this::setup);
 
