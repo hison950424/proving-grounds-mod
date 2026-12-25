@@ -76,6 +76,9 @@ public final class Plan15Specials {
 
     static final int DASH_TICKS = 8;
     static final double DASH_SPEED = 1.25;
+    /** 0.64.1：空中衝刺結束後保留的水平速度（格／tick，約衝刺速度的 48%），靠空氣阻力（每 tick ×0.91）自然衰減；客戶端限速讓開 DASH_COAST_TICKS。 */
+    static final double DASH_AIR_COAST = 0.6;
+    static final int DASH_COAST_TICKS = 14;
     private static final class Dash {
         final Vec3 dir;
         int left = DASH_TICKS;
@@ -255,8 +258,11 @@ public final class Plan15Specials {
             }
             if (en.getValue().left <= 0) { // 衝完：把速度收掉，不要多滑出去
                 BulletHitEvents.allow(p);
-                p.setDeltaMovement(en.getValue().dir.x * 0.2, p.getDeltaMovement().y, en.getValue().dir.z * 0.2);
+                boolean airborne = !p.onGround() && !p.isInWater() && !p.onClimbable();
+                double keep = airborne ? DASH_AIR_COAST : 0.2; // 空中衝完保留往前的慣性，之後由空氣阻力自然衰減；地面照舊收速
+                p.setDeltaMovement(en.getValue().dir.x * keep, p.getDeltaMovement().y, en.getValue().dir.z * keep);
                 p.hurtMarked = true;
+                if (airborne) PGNetwork.sendTo(p, SpecialFxPacket.of(SpecialFxPacket.DASH, DASH_COAST_TICKS, 0)); // 客戶端空中限速再讓開一段
                 it.remove();
                 continue;
             }
