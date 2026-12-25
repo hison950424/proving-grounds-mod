@@ -598,6 +598,8 @@ final class AiCombat {
         double h = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
+        // 還沒轉到對準目標就不開槍（轉角受強度限制，弱 AI 背對時要先轉身）
+        if (!AiTuning.aimedEnough(Mth.wrapDegrees(yaw - self.getYRot()), pitch - self.getXRot(), aim.distanceTo(self.getEyePosition()))) return;
         yaw += self.pranks.aimError() + self.pranks.aimDrift(now);
         pitch = Mth.clamp(pitch + self.pranks.aimError() * 0.5f + self.pranks.aimDrift(now + 9) * 0.4f, -90f, 90f);
         self.setSprinting(false);

@@ -255,7 +255,9 @@ final class AiArbitrator {
         if (brain.antiSniper.active()) return State.COVER;
         // 優勢窗口：沒有殘血的人一起壓上
         if (rushing()) return State.PUSH;
-        if (brain.threat.lanes.main(now) == ThreatLanes.Kind.SNIPER) return State.COVER; // 主要威脅是狙擊：進掩體、換探頭位置
+        // 主要威脅是狙擊：進掩體、換探頭位置；但自己能對狙且血量夠就留著對狙（與躲狙共用 mustHide）
+        if (brain.threat.lanes.main(now) == ThreatLanes.Kind.SNIPER
+            && AiAntiSniper.mustHide(brain.antiSniper.canDuel(), self.getHealth() / self.getMaxHealth())) return State.COVER;
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
         // 多人交戰同一目標時只有被指派的側翼手繞過去，其他人留在掩體壓制
         if (flankAllowed(target) && (canPursue(target) || (!seen && brain.retaliate.flanking()) || splitFlank(target))) return State.PUSH;

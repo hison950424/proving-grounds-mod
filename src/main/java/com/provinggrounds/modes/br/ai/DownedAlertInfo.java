@@ -20,6 +20,8 @@ final class DownedAlertInfo {
     final Vec3 dir;
     final float yaw;
     @Nullable final UUID attacker;
+    /** 是敵方玩家打倒的（毒圈、摔落不算；消音遠射看不到來源仍算）；不可用 attacker == null 代替。 */
+    boolean enemyCaused;
     /** 兇手最後目擊座標。 */
     Vec3 attackerPos;
     /** 倒地時間。 */

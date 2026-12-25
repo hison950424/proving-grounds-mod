@@ -819,7 +819,8 @@ final class AiSupport {
         if (id == null) return false;
         ServerPlayer mate = self.server.getPlayerList().getPlayer(id);
         if (mate == null) return false;
-        if (reviveDanger()) { // 扶人中遇到危險：立刻放手，讓閃避與反擊接手
+        DownedAlertInfo info = TeamBlackboard.of(self.getUUID()).downed.get(id);
+        if (reviveDanger(info != null && brain.rescue.dying(info))) { // 扶人中遇到危險：立刻放手，讓閃避與反擊接手（瀕死者只有雷、火、毒才放手）
             br.interruptProgress(self);
             delayRevive(brain.now + 40);
             return false;
@@ -830,7 +831,6 @@ final class AiSupport {
         brain.nav.stop();
         brain.rescue.noteReading();
         if (brain.rescue.proneReading(id)) brain.wantProne = true;
-        DownedAlertInfo info = TeamBlackboard.of(self.getUUID()).downed.get(id);
         if (info != null) {
             if (!brain.wantProne) crouchBehind(info.attackerPos); // 矮掩體後蹲著拉人
             if (brain.arbitrator.abortReading(info)) { // 煙快散或敵人繞出視線：主動中斷
@@ -844,16 +844,27 @@ final class AiSupport {
         return true;
     }
 
-    /** 扶人中的危險：手榴彈快落下、著火中毒、直接中彈、看到敵人進入 25 格。瀕死的緊急放寬不在這裡處理（見 AiRescue）。 */
-    private boolean reviveDanger() {
+    /**
+     * 扶人的危險判斷（開始與中斷共用）：手榴彈快落下、著火中毒、直接中彈、看到敵人進入 25 格。
+     * 倒地者瀕死（dying）時只有雷、火、毒會中斷，「看得到敵人」與「剛中彈」不放手。
+     */
+    boolean reviveDanger(boolean dying) {
         long now = brain.now;
-        if (self.isOnFire() || self.hasEffect(net.minecraft.world.effect.MobEffects.POISON) || self.hasEffect(net.minecraft.world.effect.MobEffects.WITHER)) return true;
-        if (brain.lastEnemyHit >= 0 && now - brain.lastEnemyHit <= 10) return true;
-        if (now % 2 == 0 && brain.hearing.grenadeThreat()) return true;
-        for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (c.visible && !c.shared && !c.rough && c.pos.distanceToSqr(self.position()) <= 25 * 25) return true;
+        boolean hazard = self.isOnFire() || self.hasEffect(net.minecraft.world.effect.MobEffects.POISON) || self.hasEffect(net.minecraft.world.effect.MobEffects.WITHER);
+        boolean grenade = now % 2 == 0 && brain.hearing.grenadeThreat();
+        boolean hit = brain.lastEnemyHit >= 0 && now - brain.lastEnemyHit <= 10;
+        boolean seen = false;
+        if (!dying) {
+            for (AiSenses.Contact c : brain.senses.contacts.values()) {
+                if (c.visible && !c.shared && !c.rough && c.pos.distanceToSqr(self.position()) <= 25 * 25) { seen = true; break; }
+            }
         }
-        return false;
+        return dangerRule(dying, hazard || grenade, hit, seen);
+    }
+
+    /** 純規則：hazard＝雷、火、毒；瀕死時只有 hazard 會中斷。 */
+    static boolean dangerRule(boolean dying, boolean hazard, boolean hit, boolean seen) {
+        return hazard || (!dying && (hit || seen));
     }
 
     boolean reviveDelayed() { return brain.now < nextRevive; }

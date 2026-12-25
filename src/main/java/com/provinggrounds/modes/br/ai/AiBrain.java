@@ -88,6 +88,8 @@ final class AiBrain {
 
     // 本 tick 的輸入
     private boolean hasLook;
+    /** 這個 tick 已經由 snapLook 轉過準心（轉向段不再重複轉，避免一 tick 轉兩次超過強度轉角上限）。 */
+    private long snapTick = -1;
     private float wantYaw, wantPitch;
     Vec3 move = Vec3.ZERO;
     boolean jump, sprint;
@@ -1740,6 +1742,7 @@ final class AiBrain {
         lookAt(target);
         float rate = AiDifficultyResolver.getEffectiveTier(self).maxTurn;
         if (status.stunned) rate = Math.min(rate, TURN_RATE * 0.25f);
+        snapTick = now;
         float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, rate);
         float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
         self.setYRot(yaw);
@@ -1752,6 +1755,7 @@ final class AiBrain {
     void snapLookPrecise(Vec3 target) {
         lookAt(target);
         float yaw = wantYaw, pitch = wantPitch;
+        snapTick = now;
         if (status.stunned) { // 震盪中轉不快
             yaw = Mth.approachDegrees(self.getYRot(), yaw, TURN_RATE * 0.25f);
             pitch = Mth.approachDegrees(self.getXRot(), pitch, TURN_RATE * 0.25f);
@@ -1933,7 +1937,7 @@ final class AiBrain {
             rate = TRAVEL_TURN_RATE;
         }
         if (status.stunned) rate *= 0.25f;
-        if (hasLook) {
+        if (hasLook && snapTick != now) { // 開槍瞄準（snapLook）本 tick 已轉過，不再轉第二次
             float yaw = Mth.approachDegrees(self.getYRot(), wantYaw + self.pranks.overshoot(now), rate);
             float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
             self.setYRot(yaw);

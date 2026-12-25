@@ -54,15 +54,19 @@ final class AiAntiSniper {
      * 射手拿其他槍：距離在自己的有效射程內就留在掩體還擊（仍要找掩體），超出射程才脫離。
      */
     static boolean shouldDodge(double distance, double ownRange, boolean canDuel, float health, boolean shooterSniper) {
-        boolean healthyDuel = canDuel && health >= 0.7f;
-        if (shooterSniper) return !healthyDuel;
+        if (shooterSniper) return mustHide(canDuel, health);
         if (distance <= ownRange) return false;
-        return !healthyDuel;
+        return mustHide(canDuel, health);
+    }
+
+    /** 純規則（躲狙與仲裁器共用）：不能對狙或血量低於 70% 就必須躲。 */
+    static boolean mustHide(boolean canDuel, float health) {
+        return !(canDuel && health >= 0.7f);
     }
 
     private static String heldType(ItemStack held) { return AiItems.isGun(held) ? AiItems.gunType(held) : ""; }
 
-    private boolean canDuel() {
+    boolean canDuel() {
         for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
             ItemStack gun = self.getInventory().getItem(slot);
             if (AiItems.hasAmmo(self, gun) && effectiveRange(AiItems.gunType(gun)) == Double.MAX_VALUE) return true;

@@ -47,5 +47,14 @@ final class AiTuning {
     /** 選目標：剛（2 秒內）打中我的人、且看得到時的加分（分數越低越優先）。 */
     static final double HIT_ME_SCORE = 40;
 
+    /** 開槍前準心與目標方向的容許夾角（度）；6 格內放寬。 */
+    static final float FIRE_CONE = 8f, FIRE_CONE_CLOSE = 20f, FIRE_CONE_CLOSE_RANGE = 6f;
+
+    /** 目前視線與目標方向的夾角是否夠小可以開槍（轉身還沒到位就不開）。 */
+    static boolean aimedEnough(float yawDiff, float pitchDiff, double dist) {
+        float cone = dist <= FIRE_CONE_CLOSE_RANGE ? FIRE_CONE_CLOSE : FIRE_CONE;
+        return Math.hypot(yawDiff, pitchDiff) <= cone;
+    }
+
     private AiTuning() {}
 }

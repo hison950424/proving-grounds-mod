@@ -63,6 +63,9 @@ public final class AiRescue {
         if (AiManager.all().isEmpty()) return;
         long now = victim.server.getTickCount();
         Entity attacker = source.getEntity() == victim ? null : source.getEntity();
+        // 先在消音遠射清除 attacker 之前判定是不是敵方玩家造成的
+        boolean enemyCaused = attacker instanceof ServerPlayer killer && killer != victim
+            && !com.provinggrounds.core.TeamManager.get().isSameTeam(killer.getUUID(), victim.getUUID());
         Vec3 from = attacker != null ? attacker.position() : source.getSourcePosition();
         Vec3 at = victim.position();
         if (from == null) from = at;
@@ -102,8 +105,10 @@ public final class AiRescue {
             squad.rescuer = null;
             squad.rescueVictim = null;
         }
-        squad.downed.put(victim.getUUID(), new DownedAlertInfo(victim.getUUID(), at, now + bleed, dir,
-            attacker instanceof ServerPlayer p ? p.getUUID() : null, from, now, range, weapon));
+        DownedAlertInfo made = new DownedAlertInfo(victim.getUUID(), at, now + bleed, dir,
+            attacker instanceof ServerPlayer p ? p.getUUID() : null, from, now, range, weapon);
+        made.enemyCaused = enemyCaused;
+        squad.downed.put(victim.getUUID(), made);
     }
 
     /** 自己中彈：倒在附近的隊友那裡還不安全。 */
@@ -136,7 +141,7 @@ public final class AiRescue {
     }
 
     /** 流血快死了（預設剩 5 秒內）。 */
-    private boolean dying(DownedAlertInfo info) { return info.bleedUntil - brain.now <= AiConfig.emergencyBleedTicks(); }
+    boolean dying(DownedAlertInfo info) { return info.bleedUntil - brain.now <= AiConfig.emergencyBleedTicks(); }
 
     /** 讀條中：快拉起來了就撐完；否則有威脅重新看得到倒地者（含煙快散掉）就中斷。 */
     boolean shouldAbortReading(DownedAlertInfo info) {
@@ -370,6 +375,11 @@ public final class AiRescue {
         return now - lastDanger >= 80 && (lastSelfHit < 0 || now - lastSelfHit >= 60) && shielded;
     }
 
+    /** 純規則：沒有已知威脅時要不要求遮蔽——敵人打倒的才要，且最近 10 秒（200 tick）內有新傷害；毒圈、摔落沒有來源方向。 */
+    static boolean needShield(boolean enemyCaused, long now, long lastDanger) {
+        return enemyCaused && now - lastDanger <= 200;
+    }
+
     private boolean safeToRevive(DownedAlertInfo info) {
         if (!AiConfig.safeReviveEnabled()) return true; // 開關關閉：不做安全閘門（原本的清點條件仍在）
         List<Vec3> threats = threatEyes(info);
@@ -378,7 +388,7 @@ public final class AiRescue {
             if (dying(info)) return true;
             Vec3 toward = info.pos.add(info.dir.scale(20)).add(0, 1.6, 0);
             boolean shielded = brain.senses.safelyBlocked(toward, info.pos.add(0, 0.9, 0)) || brain.senses.smokeCovers(info.pos);
-            return quiet(brain.now, info.lastDanger, brain.lastEnemyHit, shielded);
+            return quiet(brain.now, info.lastDanger, brain.lastEnemyHit, shielded || !needShield(info.enemyCaused, brain.now, info.lastDanger));
         }
         // 瀕死緊急放寬：只要有矮掩體擋著，或一顆煙罩在人身上就搶拉
         if (dying(info) && (solidCovered(threats, info.pos, 2.0) || brain.senses.smokeCovers(info.pos))) return true;
@@ -629,6 +639,10 @@ public final class AiRescue {
             if (mate.distanceTo(self) > 1.8) {
                 brain.travel(info.pos, 1.5);
                 return true;
+            }
+            if (brain.support.reviveDanger(dying(info))) { // 開始條件與扶人中的中斷條件一致，避免扶一下放一下
+                show("[救援判定: 遇險-暫不開始扶]");
+                return holdPost(info);
             }
             brain.nav.stop();
             brain.snapLookPrecise(info.pos.add(0, 0.4, 0));
