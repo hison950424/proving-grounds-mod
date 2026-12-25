@@ -271,6 +271,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
                 g.drawString(font, font.plainSubstrByWidth(st.getHoverName().getString(), Math.max(10, nameW)), c.x + 20, c.y + 5, 0xFFFFFFFF, false);
             }
         }
+        drawHints(g, mx, my);
         // 容量條
         double used = Capacity.used(minecraft.player);
         int cap = Capacity.capacity(minecraft.player);
@@ -279,6 +280,50 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         g.fill(leftPos + CX + 4, by, leftPos + CX + 4 + (int) ((CW - 8) * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
         g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX + 4, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
         g.drawString(font, "拖曳或雙擊移動　右鍵丟棄　滾輪捲動清單　停在物品上按 6～9 放入快捷欄　背包鍵關閉", leftPos + AX, topPos + H, DIM, false);
+    }
+
+    /** 黃色外框（兩格粗），最後一輪畫，不會被後面的格子蓋掉。 */
+    private void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
+        g.fill(x - 2, y - 2, x + w + 2, y, color);
+        g.fill(x - 2, y + h, x + w + 2, y + h + 2, color);
+        g.fill(x - 2, y, x, y + h, color);
+        g.fill(x + w, y, x + w + 2, y + h, color);
+    }
+
+    /**
+     * 可安裝提示（仿 PUBG）：停在槍上，清單裡裝得上的配件亮黃框；停在（或拖著）配件上，裝得上的槍與對應配件格亮黃框。
+     * 滑鼠停留的槍與配件本身也在最上層畫黃框，不會被相鄰列蓋掉。
+     */
+    private void drawHints(GuiGraphics g, int mx, int my) {
+        final int YEL = 0xFFFFE070;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 200);
+        boolean dragging = dragCell != null && dragCell.slot != null && Math.hypot(mx - dragX, my - dragY) > 5;
+        Cell hc = cellAt(mx, my);
+        ItemStack hs = dragging ? dragCell.slot.getItem() : !menu.getCarried().isEmpty() ? menu.getCarried()
+            : hc != null && hc.slot != null ? hc.slot.getItem() : ItemStack.EMPTY;
+        if (hc != null && hc.slot != null && !dragging && hc.slot.hasItem() && isGunOrAtt(hc.slot.getItem())) outline(g, hc.x, hc.y, hc.w, hc.h, YEL);
+        Box hb = boxAt(mx, my);
+        if (hb != null && GunCompat.allowedAttachmentTypes(hb.gun.getItem()).contains(ATT_TYPES[hb.type])) outline(g, hb.x, hb.y, 22, 21, YEL);
+        if (!hs.isEmpty()) {
+            if (GunCompat.classify(hs) != GunClass.NONE) {
+                for (Cell c : cells()) {
+                    if (c.slot == null || c.panel == PANEL_EQUIP || !c.slot.hasItem()) continue;
+                    ItemStack st = c.slot.getItem();
+                    if (GunCompat.isAttachment(st) && GunCompat.canAttach(hs, st)) outline(g, c.x, c.y, c.w, c.h, YEL);
+                }
+            } else if (GunCompat.isAttachment(hs)) {
+                String type = GunCompat.attachmentType(hs);
+                for (Cell c : cells()) {
+                    if (c.slot == null || c.panel != PANEL_EQUIP || !isMyGun(c.slot)) continue;
+                    if (GunCompat.canAttach(c.slot.getItem(), hs)) outline(g, c.x, c.y, c.w, c.h, YEL);
+                }
+                for (Box b : boxes()) {
+                    if (ATT_TYPES[b.type].equals(type) && GunCompat.canAttach(b.gun.getItem(), hs)) outline(g, b.x, b.y, 22, 21, YEL);
+                }
+            }
+        }
+        g.pose().popPose();
     }
 
     private boolean isGunOrAtt(ItemStack st) {
