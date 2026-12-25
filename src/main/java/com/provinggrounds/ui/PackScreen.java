@@ -55,7 +55,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     // ── 排版 ────────────────────────────────────────────────────────────────
 
-    private int visibleRows() { return (H - 8 - TOP) / ROW; }
+    private int visibleRows() { return (H - 8 - TOP - 32) / ROW; }
 
     private List<Cell> cells() {
         List<Cell> out = new ArrayList<>();
@@ -79,9 +79,13 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         // 中：背包（主背包＋快捷欄 3～8；1、2 槍與近戰顯示在裝備欄）
         List<Cell> b = new ArrayList<>();
         for (int i = 0; i < 27; i++) if (m.slots.get(PackMenu.MAIN + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.MAIN + i), 0, 0, BW, ROW, PANEL_PACK, ""));
-        for (int i = 3; i < 9; i++) if (m.slots.get(PackMenu.HOTBAR + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), 0, 0, BW, ROW, PANEL_PACK, ""));
+        for (int i = 3; i < 5; i++) if (m.slots.get(PackMenu.HOTBAR + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), 0, 0, BW, ROW, PANEL_PACK, ""));
         countB = b.size();
         place(out, b, leftPos + BX, scrollB);
+        // 背包欄底下：快捷欄 6～9 四格（可拖進來；停在背包物品上按 6～9 也能直接放進去）
+        for (int i = 5; i < 9; i++) {
+            out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + BX + 4 + (i - 5) * 28, topPos + H - 6 - 29, 24, 24, PANEL_EQUIP, String.valueOf(i + 1)));
+        }
         // 中：角色預覽左側由上到下＝頭盔、背包、防彈背心；右側＝特殊道具在上、護腿與靴子在下（仿 PUBG 截圖）
         int cy = topPos + TOP + 4, lx = leftPos + CX + 3, rx = leftPos + CX + CW - 25;
         out.add(new Cell(m.slots.get(PackMenu.ARMOR), lx, cy, 22, 22, PANEL_EQUIP, "盔"));
@@ -383,6 +387,11 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             return true;
         }
         Cell t = cellAt(mx, my);
+        if (t != null && t.slot != null && t.slot.index >= PackMenu.HOTBAR + 5 && t.slot.index <= PackMenu.HOTBAR + 8
+            && !com.provinggrounds.modes.br.HotbarRules.wheelOther(src.slot.getItem())) {
+            if (minecraft.player != null) minecraft.player.displayClientMessage(Component.literal("快捷欄 6～9 只能放雜項（不含槍、補品、投擲物、配件、彈藥、防具）").withStyle(net.minecraft.ChatFormatting.RED), true);
+            return true;
+        }
         if (t != null && t.panel == PANEL_EQUIP && t.slot != null) {
             if (t.slot != src.slot) moveBetween(src.slot, t.slot);
             return true;
