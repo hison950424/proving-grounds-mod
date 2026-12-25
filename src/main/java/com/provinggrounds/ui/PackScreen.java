@@ -37,8 +37,37 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     private static final int BG = 0xC0101620, HEAD = 0xFFE8D060, DIM = 0xFFA0A8B8, HOVER = 0x40FFFFFF, ROWBG = 0x30FFFFFF;
 
     /** 一個可點的格子或群組標題（slot 為 null 就是標題）。 */
-    private record Cell(@Nullable Slot slot, int x, int y, int w, int h, int panel, String label) {
+    private record Cell(@Nullable Slot slot, List<Slot> all, int x, int y, int w, int h, int panel, String label) {
+        Cell(@Nullable Slot slot, int x, int y, int w, int h, int panel, String label) {
+            this(slot, slot == null ? List.of() : List.of(slot), x, y, w, h, panel, label);
+        }
+
         boolean has(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+
+        /** 合併列的總數量（單格就是那格的數量）。 */
+        int total() {
+            int n = 0;
+            for (Slot s : all) n += s.getItem().getCount();
+            return n;
+        }
+    }
+
+    /** 同種可堆疊物品合併成一列（顯示總數；不可堆疊的每格各一列）。 */
+    private static List<Cell> merged(List<Slot> slots, int w, int panel) {
+        List<List<Slot>> groups = new ArrayList<>();
+        for (Slot s : slots) {
+            if (!s.hasItem()) continue;
+            ItemStack st = s.getItem();
+            List<Slot> into = null;
+            if (st.getMaxStackSize() > 1) {
+                for (List<Slot> g : groups) if (g.get(0).getItem().getMaxStackSize() > 1 && ItemStack.isSameItemSameTags(g.get(0).getItem(), st)) { into = g; break; }
+            }
+            if (into == null) { into = new ArrayList<>(); groups.add(into); }
+            into.add(s);
+        }
+        List<Cell> out = new ArrayList<>();
+        for (List<Slot> g : groups) out.add(new Cell(g.get(0), g, 0, 0, w, ROW, panel, ""));
+        return out;
     }
 
     private int scrollA, scrollB, countA, countB;
@@ -71,11 +100,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             boolean ground = m.groups.get(g).ground();
             int kind = ground ? 3 : m.kind(g);
             if (kind == 0) continue; // 沒綁到箱子的欄位不顯示
-            List<Cell> items = new ArrayList<>();
-            for (int i = 0; i < m.groups.get(g).size(); i++) {
-                Slot s = m.slots.get(start + i);
-                if (s.hasItem()) items.add(new Cell(s, 0, 0, AW, ROW, PANEL_NEAR, ""));
-            }
+            List<Slot> gs = new ArrayList<>();
+            for (int i = 0; i < m.groups.get(g).size(); i++) gs.add(m.slots.get(start + i));
+            List<Cell> items = merged(gs, AW, PANEL_NEAR);
             String title = ground ? "地面物品" : kind == 1 ? "物資箱 " + (++crateN) : "墓碑";
             a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, title + (items.isEmpty() ? "（空）" : "")));
             a.addAll(items);
@@ -85,8 +112,10 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         place(out, a, leftPos + AX, scrollA, visibleRowsA());
         // 中：背包（主背包＋快捷欄 3～8；1、2 槍與近戰顯示在裝備欄）
         List<Cell> b = new ArrayList<>();
-        for (int i = 0; i < 27; i++) if (m.slots.get(PackMenu.MAIN + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.MAIN + i), 0, 0, BW, ROW, PANEL_PACK, ""));
-        for (int i = 3; i < 5; i++) if (m.slots.get(PackMenu.HOTBAR + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), 0, 0, BW, ROW, PANEL_PACK, ""));
+        List<Slot> bs = new ArrayList<>();
+        for (int i = 0; i < 27; i++) bs.add(m.slots.get(PackMenu.MAIN + i));
+        for (int i = 3; i < 5; i++) bs.add(m.slots.get(PackMenu.HOTBAR + i));
+        b.addAll(merged(bs, BW, PANEL_PACK));
         countB = b.size();
         place(out, b, leftPos + BX, scrollB, visibleRows());
         // 背包欄底下：快捷欄 6～9 四格（可拖進來；停在背包物品上按 6～9 也能直接放進去）
@@ -112,7 +141,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     private void place(List<Cell> out, List<Cell> list, int x, int scroll, int vis) {
         for (int i = 0; i < vis && scroll + i < list.size(); i++) {
             Cell c = list.get(scroll + i);
-            out.add(new Cell(c.slot, x, topPos + TOP + i * ROW, c.w, c.h - 1, c.panel, c.label));
+            out.add(new Cell(c.slot, c.all, x, topPos + TOP + i * ROW, c.w, c.h - 1, c.panel, c.label));
         }
     }
 
@@ -231,8 +260,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
                 }
             } else {
                 g.renderItem(st, c.x + 1, c.y + 1);
-                String cnt = st.getCount() > 1 ? "×" + st.getCount() : "";
-                double w = Capacity.weightOf(st) * st.getCount();
+                int tot = Math.max(st.getCount(), c.total());
+                String cnt = tot > 1 ? "×" + tot : "";
+                double w = Capacity.weightOf(st) * tot;
                 String wt = (int) Math.ceil(w) + "";
                 int right = c.x + c.w - 3;
                 g.drawString(font, wt, right - font.width(wt), c.y + 5, DIM, false);
@@ -311,6 +341,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         g.pose().translate(ox, oy, 0);
         g.pose().scale(sc, sc, 1f);
         super.render(g, mx, my, partial);
+        drawDialog(g, mx, my);
         boolean dragging = dragCell != null && dragCell.slot != null && Math.hypot(mx - dragX, my - dragY) > 5;
         if (dragging) {
             g.pose().pushPose();
@@ -345,6 +376,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     public boolean mouseClicked(double mx, double my, int button) {
         mx = (mx - ox) / sc;
         my = (my - oy) / sc;
+        if (dialogCell != null) return dialogClick(mx, my);
         Box bx = boxAt(mx, my);
         if (bx != null && button == 0) { // 點配件格：拆下那個部位的配件放進背包
             if (!GunCompat.installedAttachmentStack(bx.gun.getItem(), ATT_TYPES[bx.type]).isEmpty()) {
@@ -354,10 +386,17 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         }
         Cell c = cellAt(mx, my);
         if (c == null || c.slot == null || !c.slot.hasItem()) return false;
-        if (button == 1) { // 右鍵丟棄（附近清單的不丟）
+        if (button == 1) { // 右鍵丟棄一組（附近清單的不丟）；Shift＋右鍵選丟棄數量
             if (c.panel == PANEL_NEAR) return true;
-            click(c.slot, ClickType.PICKUP);
-            slotClicked(null, -999, 0, ClickType.PICKUP);
+            if (c.panel == PANEL_EQUIP) { // 裝備格：照舊整件丟
+                click(c.slot, ClickType.PICKUP);
+                slotClicked(null, -999, 0, ClickType.PICKUP);
+            } else if (hasShiftDown() && c.total() > 1) {
+                dialogCell = c;
+                dialogQty = c.total();
+            } else {
+                dropAmount(c, c.total());
+            }
             return true;
         }
         if (button != 0) return false;
@@ -381,8 +420,72 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             Slot e = firstEmpty(PackMenu.MAIN, PackMenu.MAIN + 27, c.slot.getItem());
             if (e != null) moveBetween(c.slot, e);
         } else {
-            click(c.slot, ClickType.QUICK_MOVE);
+            for (Slot s : c.all) click(s, ClickType.QUICK_MOVE); // 合併列：整組一起移
         }
+    }
+
+    /** 從這一列丟出 n 個（跨多格時依序扣）；伺服器一次一格，丟成一個掉落物。 */
+    private void dropAmount(Cell c, int n) {
+        int left = n;
+        for (Slot s : c.all) {
+            if (left <= 0) break;
+            int take = Math.min(left, s.getItem().getCount());
+            if (take <= 0) continue;
+            PGNetwork.sendToServer(new com.provinggrounds.network.DropAmountPacket(menu.containerId, s.index, take));
+            left -= take;
+        }
+    }
+
+    // ── 丟棄數量視窗（Shift＋右鍵）──
+    @Nullable private Cell dialogCell;
+    private int dialogQty;
+    private static final int DLG_W = 170, DLG_H = 64;
+
+    private int dlgX() { return leftPos + (W - DLG_W) / 2; }
+    private int dlgY() { return topPos + (H - DLG_H) / 2; }
+
+    private static final String[] DLG_BTN = { "-10", "-1", "+1", "+10", "全部" };
+
+    private void drawDialog(GuiGraphics g, int mx, int my) {
+        if (dialogCell == null) return;
+        int x = dlgX(), y = dlgY();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        g.fill(x - 2, y - 2, x + DLG_W + 2, y + DLG_H + 2, 0xFF2A3344);
+        g.fill(x, y, x + DLG_W, y + DLG_H, 0xF0101620);
+        g.drawString(font, "丟棄 " + dialogCell.slot.getItem().getHoverName().getString(), x + 6, y + 5, HEAD, false);
+        g.drawCenteredString(font, dialogQty + " ／ " + dialogCell.total(), x + DLG_W / 2, y + 20, 0xFFFFFFFF);
+        for (int i = 0; i < DLG_BTN.length; i++) {
+            int bx = x + 6 + i * 32;
+            g.fill(bx, y + 33, bx + 30, y + 45, mx >= bx && mx < bx + 30 && my >= y + 33 && my < y + 45 ? 0x80FFFFFF : 0x40FFFFFF);
+            g.drawCenteredString(font, DLG_BTN[i], bx + 15, y + 35, 0xFFFFFFFF);
+        }
+        g.fill(x + 6, y + 48, x + 80, y + 60, mx >= x + 6 && mx < x + 80 && my >= y + 48 && my < y + 60 ? 0xB040C060 : 0x7040C060);
+        g.drawCenteredString(font, "丟棄", x + 43, y + 50, 0xFFFFFFFF);
+        g.fill(x + 90, y + 48, x + 164, y + 60, mx >= x + 90 && mx < x + 164 && my >= y + 48 && my < y + 60 ? 0xB0C04040 : 0x70C04040);
+        g.drawCenteredString(font, "取消", x + 127, y + 50, 0xFFFFFFFF);
+        g.pose().popPose();
+    }
+
+    /** 視窗開著時吃掉所有點擊。 */
+    private boolean dialogClick(double mx, double my) {
+        int x = dlgX(), y = dlgY();
+        int tot = dialogCell.total();
+        if (my >= y + 33 && my < y + 45) {
+            for (int i = 0; i < DLG_BTN.length; i++) {
+                int bx = x + 6 + i * 32;
+                if (mx >= bx && mx < bx + 30) {
+                    dialogQty = switch (i) { case 0 -> dialogQty - 10; case 1 -> dialogQty - 1; case 2 -> dialogQty + 1; case 3 -> dialogQty + 10; default -> tot; };
+                    dialogQty = Math.max(1, Math.min(tot, dialogQty));
+                }
+            }
+        } else if (my >= y + 48 && my < y + 60) {
+            if (mx >= x + 6 && mx < x + 80) { dropAmount(dialogCell, dialogQty); dialogCell = null; }
+            else if (mx >= x + 90 && mx < x + 164) dialogCell = null;
+        } else if (mx < x || mx > x + DLG_W || my < y || my > y + DLG_H) {
+            dialogCell = null;
+        }
+        return true;
     }
 
     @Nullable
@@ -392,6 +495,16 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             if (!s.hasItem() && s.mayPlace(stack)) return s;
         }
         return null;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (dialogCell != null) {
+            if (key == 256) dialogCell = null; // Esc 只關視窗
+            else if (key == 257 || key == 335) { dropAmount(dialogCell, dialogQty); dialogCell = null; }
+            return true;
+        }
+        return super.keyPressed(key, scan, mods);
     }
 
     @Override
@@ -428,11 +541,6 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             return true;
         }
         Cell t = cellAt(mx, my);
-        if (t != null && t.slot != null && t.slot.index >= PackMenu.HOTBAR + 5 && t.slot.index <= PackMenu.HOTBAR + 8
-            && !com.provinggrounds.modes.br.HotbarRules.wheelOther(src.slot.getItem())) {
-            if (minecraft.player != null) minecraft.player.displayClientMessage(Component.literal("快捷欄 6～9 只能放雜項（不含槍、補品、投擲物、配件、彈藥、防具）").withStyle(net.minecraft.ChatFormatting.RED), true);
-            return true;
-        }
         if (t != null && t.panel == PANEL_EQUIP && t.slot != null) {
             if (t.slot != src.slot) moveBetween(src.slot, t.slot);
             return true;
@@ -440,13 +548,13 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         int panel = t != null ? t.panel : panelAt(mx);
         if (panel == src.panel || panel == PANEL_EQUIP) return true;
         if (panel == PANEL_NEAR) {
-            if (src.panel == PANEL_PACK) click(src.slot, ClickType.QUICK_MOVE); // 背包 → 附近的箱子
+            if (src.panel == PANEL_PACK) { for (Slot gs : src.all) click(gs, ClickType.QUICK_MOVE); } // 背包 → 附近的箱子（整組）
             else {
                 Slot e = firstEmpty(PackMenu.NEARBY, menu.slots.size(), src.slot.getItem());
                 if (e != null) moveBetween(src.slot, e);
             }
         } else { // 到背包欄
-            if (src.panel == PANEL_NEAR) click(src.slot, ClickType.QUICK_MOVE);
+            if (src.panel == PANEL_NEAR) { for (Slot gs : src.all) click(gs, ClickType.QUICK_MOVE); }
             else {
                 Slot e = firstEmpty(PackMenu.MAIN, PackMenu.MAIN + 27, src.slot.getItem());
                 if (e != null) moveBetween(src.slot, e);
@@ -459,6 +567,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     public boolean mouseScrolled(double mx, double my, double delta) {
         mx = (mx - ox) / sc;
         my = (my - oy) / sc;
+        if (dialogCell != null) { dialogQty = Math.max(1, Math.min(dialogCell.total(), dialogQty + (delta > 0 ? 1 : -1))); return true; }
         int vis = visibleRows();
         int d = delta > 0 ? -1 : 1;
         if (panelAt(mx) == PANEL_NEAR) scrollA = Math.max(0, Math.min(Math.max(0, countA - visibleRowsA()), scrollA + d));

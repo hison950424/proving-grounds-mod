@@ -1253,6 +1253,20 @@ final class AiCombat {
         ItemStack gun = self.getMainHandItem();
         if (!AiItems.isGun(gun)) return;
         if (TaczBot.loaded(gun) == 0 && !TaczBot.isReloading(self) && AiItems.reserve(self, gun) > 0) TaczBot.reload(self);
+        // 看不到人時不可以往推算出來的精準位置打：只能朝「最後看到的位置」補幾發（躲進掩體後 1.5 秒內，間隔 5 tick），
+        // 隊友分享或大概位置的情報完全不開槍（修正：躲在掩體後仍被精準射擊）
+        if (!c.visible) {
+            Vec3 last = c.pos.add(c.aim).add(0, drop(gun, c.pos), 0);
+            brain.snapLook(last);
+            TaczBot.aim(self, dist > 8);
+            brain.sprint = false;
+            if (!c.shared && !c.rough && brain.now - c.seenTick <= 30 && TaczBot.loaded(gun) > 0 && brain.now >= holdFireUntil
+                && brain.now >= nextSuppress && !teammateInLine(last)) {
+                nextSuppress = brain.now + 5;
+                fire(last);
+            }
+            return;
+        }
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
