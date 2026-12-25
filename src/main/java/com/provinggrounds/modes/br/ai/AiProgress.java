@@ -13,7 +13,7 @@ import java.util.List;
  */
 final class AiProgress {
 
-    private static final int LIMIT = 60, FORGET = 200, ANCHORS = 6;
+    private static final int LIMIT = 40, FORGET = 200, ANCHORS = 6;
     private static final double GAIN = 1.5;
 
     private static final class Record {

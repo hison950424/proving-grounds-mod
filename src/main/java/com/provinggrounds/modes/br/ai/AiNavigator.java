@@ -37,7 +37,7 @@ import java.util.Map;
 final class AiNavigator {
 
     private static final int NODES = 2000, NODES_MULTI_FLOOR = 5000;
-    private static final int STUCK_TICKS = 30;
+    private static final int STUCK_TICKS = 20;
     /** 摔落超過這個高度就算從樓梯上掉下來；那座樓梯懲罰多久。 */
     private static final double FALL_LIMIT = 1.5;
     private static final int STAIR_BAN_TICKS = 160;
@@ -577,7 +577,9 @@ final class AiNavigator {
             if (h > 4 || (ny < -6 && step.move() != AiPathfinder.Move.DROP)) path = null; // 偏離路線太遠：重找
         } else if (path == null && !(self.onGround() && stairFooting()) // 樓梯上沒有路線時先站穩
             && !(mustLeave(now) && enclosed(now))) { // 封閉室內不朝牆硬推
-            dir = new Vec3(dx, 0, dz).normalize(); // 還沒輪到找路：先直走
+            // 還沒輪到找路（排隊中）：只有正前方淨空又有地面才直走，否則原地等，不撞牆也不走下懸崖
+            Vec3 straight = new Vec3(dx, 0, dz).normalize();
+            if (frontClear(straight)) dir = straight;
         }
         // 樓梯與矮通道不亂跳（跳起來會從斜坡側邊滑下去、撞到門框）
         if (!careful && !noHop && self.horizontalCollision && self.onGround()) jump = true;
@@ -764,6 +766,15 @@ final class AiNavigator {
             if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) return true;
         }
         return false;
+    }
+
+    /** 正前方 0.9 格淨空而且腳下有地面（排隊等尋路時才敢直走）。 */
+    private boolean frontClear(Vec3 dir) {
+        if (dir.lengthSqr() < 1.0e-6) return false;
+        var box = self.getBoundingBox();
+        var level = self.serverLevel();
+        return level.noCollision(self, box.move(dir.x * 0.9, 0.05, dir.z * 0.9))
+            && !level.noCollision(self, box.move(dir.x * 0.9, -1.05, dir.z * 0.9));
     }
 
     /** 前方 1.5 格內有矮通道就提前蹲下／趴下。 */
@@ -987,7 +998,7 @@ final class AiNavigator {
         double dx = self.getX() - checkPos.x, dz = self.getZ() - checkPos.z;
         // 蹲、趴、用物品時 1.5 秒本來就走不到 2 格，避免誤判
         boolean slow = self.isShiftKeyDown() || self.getPose() == net.minecraft.world.entity.Pose.SWIMMING || self.isUsingItem();
-        double limit = slow ? 0.5 : 2.0;
+        double limit = (slow ? 0.5 : 2.0) * STUCK_TICKS / 30.0; // 檢查週期縮短，門檻等比縮小
         // 旋轉樓梯水平繞小圈但高度有在變，不算卡住
         if (dx * dx + dz * dz < limit * limit && Math.abs(self.getY() - checkPos.y) < 1.0) {
             stuck++;
