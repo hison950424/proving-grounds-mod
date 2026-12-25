@@ -185,7 +185,7 @@ final class AiPro {
         if (!brain.support.moveToCover(downedAt)) brain.holdStill();
         brain.acceptRefusal();
         TaczBot.aim(self, true);
-        brain.snapLook(downedAt.add(0, 0.7, 0));
+        brain.snapLookPrecise(downedAt.add(0, 0.7, 0));
         brain.state = "[戰術: 架屍釣魚]";
         return true;
     }

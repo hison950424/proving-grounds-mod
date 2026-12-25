@@ -839,7 +839,7 @@ final class AiSupport {
                 return false;
             }
         }
-        brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
+        brain.snapLookPrecise(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.useNow(self);
         return true;
     }
@@ -910,7 +910,7 @@ final class AiSupport {
             brain.nav.stop();
             brain.move = Vec3.ZERO;
             brain.holdStill();
-            brain.snapLook(look);
+            brain.snapLookPrecise(look);
             br.onAltarUse(self, altar);
             if (br.isReadingAltar(self.getUUID())) {
                 brain.board.altar = altar.immutable();

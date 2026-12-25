@@ -599,7 +599,7 @@ final class AiBrain {
         jump = false;
         sprint = false;
         wantCrouch = false;
-        snapLook(Vec3.atBottomCenterOf(altar).add(0, 0.8, 0));
+        snapLookPrecise(Vec3.atBottomCenterOf(altar).add(0, 0.8, 0));
         holdStill();
         focus = null;
         combatFocus = false;
@@ -1735,8 +1735,21 @@ final class AiBrain {
         }
     }
 
-    /** 立刻把準心對到某一點（開槍瞄準用，沒有轉身速度限制）。 */
+    /** 把準心轉向某一點（開槍瞄準用）：每 tick 最多轉強度對應的角度（弱 15、中 25、強 40、惡夢 70 度）。 */
     void snapLook(Vec3 target) {
+        lookAt(target);
+        float rate = AiDifficultyResolver.getEffectiveTier(self).maxTurn;
+        if (status.stunned) rate = Math.min(rate, TURN_RATE * 0.25f);
+        float yaw = Mth.approachDegrees(self.getYRot(), wantYaw, rate);
+        float pitch = Mth.approachDegrees(self.getXRot(), wantPitch, rate);
+        self.setYRot(yaw);
+        self.setXRot(pitch);
+        self.setYHeadRot(yaw);
+        self.setYBodyRot(yaw);
+    }
+
+    /** 立刻把準心對到某一點（讀祭壇、扶人、拿物品這類需要精準對位的動作，沒有轉身速度限制）。 */
+    void snapLookPrecise(Vec3 target) {
         lookAt(target);
         float yaw = wantYaw, pitch = wantPitch;
         if (status.stunned) { // 震盪中轉不快

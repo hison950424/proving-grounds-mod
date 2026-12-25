@@ -526,19 +526,18 @@ final class AiCombat {
             var random = self.getRandom();
             jitter = new Vec3(random.nextDouble() * 2 - 1, (random.nextDouble() * 2 - 1) * 0.5, random.nextDouble() * 2 - 1);
         }
-        return point.add(jitter.scale(AiConfig.jitter() * Math.min(3, dist / LONG_RANGE)));
+        return point.add(jitter.scale(AiConfig.jitter() * AiDifficultyResolver.getEffectiveTier(self).jitterMul * Math.min(3, dist / LONG_RANGE)));
     }
 
     /** 首發反應時間依強度，每次重新發現（c.since 改變）抽一次；持續交火不重抽。 */
     private int firstShotDelay(AiSenses.Contact c) {
         long now = brain.now;
         if (!c.id.equals(delayTarget) || c.since != delaySince) {
-            // 同一個人 3 秒（60 tick）內重新出現：幾乎立刻反應（2～4 tick）；超過才完整抽樣首發反應
             boolean recent = c.id.equals(delayTarget) && now - delayLastSeen <= 60;
             delayTarget = c.id;
             delaySince = c.since;
-            delayTicks = recent ? 2 + self.getRandom().nextInt(3)
-                : c.id.equals(quickFor) ? Math.max(1, AiReactionHelper.sampleDelay(self) / 2) : AiReactionHelper.sampleDelay(self);
+            // 同一個人 60 tick 內重新出現、或舊目標消失後換上的新目標：只要首發延遲的一半
+            delayTicks = recent || c.id.equals(quickFor) ? Math.max(1, AiReactionHelper.firstShotDelay(self) / 2) : AiReactionHelper.firstShotDelay(self);
         }
         delayLastSeen = now;
         return delayTicks;
@@ -553,7 +552,7 @@ final class AiCombat {
         } else if (c.vel.distanceToSqr(leadVel) > 0.08 * 0.08) {
             if (velChangedAt < 0) {
                 velChangedAt = brain.now;
-                velLag = 4 + self.getRandom().nextInt(3);
+                velLag = Math.max(1, AiDifficultyResolver.getEffectiveTier(self).leadLag - 1 + self.getRandom().nextInt(3));
             }
             if (brain.now - velChangedAt >= velLag) {
                 leadVel = c.vel;

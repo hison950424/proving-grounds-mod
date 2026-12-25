@@ -106,4 +106,28 @@ class AiBatch1RulesTest {
         assertFalse(AiRescue.quiet(1000, 900, 980, true)); // 救援者 1 秒前中彈
         assertFalse(AiRescue.quiet(1000, 900, -1, false)); // 受擊方向沒掩體也沒煙
     }
+
+    @Test
+    void 強度表照規劃() {
+        var W = AiDifficultyResolver.Tier.WEAK; var M = AiDifficultyResolver.Tier.MEDIUM;
+        var S = AiDifficultyResolver.Tier.STRONG; var N = AiDifficultyResolver.Tier.NIGHTMARE;
+        assertArrayEquals(new int[] { 14, 9, 5, 1 }, new int[] { W.survival, M.survival, S.survival, N.survival });
+        assertArrayEquals(new int[] { 16, 11, 6, 1 }, new int[] { W.firstShot, M.firstShot, S.firstShot, N.firstShot });
+        assertArrayEquals(new double[] { 2.0, 1.3, 0.7, 0.0 }, new double[] { W.jitterMul, M.jitterMul, S.jitterMul, N.jitterMul }, 1e-9);
+        assertArrayEquals(new float[] { 15f, 25f, 40f, 70f }, new float[] { W.maxTurn, M.maxTurn, S.maxTurn, N.maxTurn }, 1e-6f);
+        assertArrayEquals(new int[] { 8, 6, 4, 2 }, new int[] { W.leadLag, M.leadLag, S.leadLag, N.leadLag });
+        assertArrayEquals(new double[] { 1.4, 1.0, 0.8, 0.6 }, new double[] { W.awareMul, M.awareMul, S.awareMul, N.awareMul }, 1e-9);
+        assertEquals(30, W.headPct);
+        assertEquals(100, N.headPct);
+    }
+
+    @Test
+    void 抽樣基準加減二_惡夢固定() {
+        var rnd = net.minecraft.util.RandomSource.create(7);
+        for (int i = 0; i < 200; i++) {
+            int v = AiDifficultyResolver.around(AiDifficultyResolver.Tier.MEDIUM, 11, rnd);
+            assertTrue(v >= 9 && v <= 13);
+            assertEquals(1, AiDifficultyResolver.around(AiDifficultyResolver.Tier.NIGHTMARE, 1, rnd));
+        }
+    }
 }

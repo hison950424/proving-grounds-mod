@@ -43,16 +43,23 @@ public final class AiReactionHelper {
 
     /** 保命反應基準（tick）：弱 14、中 9、強 5、惡夢 1；每次抽樣 ±2，最少 1。躲雷這類來不及就受傷的通道用。 */
     static int survivalBase(AiDifficultyResolver.Tier tier) {
-        return switch (tier) { case WEAK -> 14; case MEDIUM -> 9; case STRONG -> 5; case NIGHTMARE -> 1; };
+        return tier.survival;
     }
 
     /** 保命反應抽樣：基準 ±2（惡夢固定 1）。 */
     static int survivalDelay(AiPlayer ai) {
         AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(ai);
-        int base = survivalBase(tier);
-        if (tier == AiDifficultyResolver.Tier.NIGHTMARE) return base;
-        return Math.max(1, base + ai.getRandom().nextInt(5) - 2);
+        return AiDifficultyResolver.around(tier, survivalBase(tier), ai.getRandom());
     }
+
+    /** 瞄準首發延遲抽樣：弱 16、中 11、強 6、惡夢 1（±2）。 */
+    static int firstShotDelay(AiPlayer ai) {
+        AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(ai);
+        return AiDifficultyResolver.around(tier, tier.firstShot, ai.getRandom());
+    }
+
+    /** 保命通道：躲雷、躲狙、受擊轉向。 */
+    static boolean isSurvival(Channel c) { return c == Channel.GRENADE_DODGE || c == Channel.ANTI_SNIPER || c == Channel.HIT_TURN; }
 
     /** 這隻 AI 目前強度的延遲抽樣（含頭尾）。 */
     public static int sampleDelay(AiPlayer ai) {
@@ -72,7 +79,7 @@ public final class AiReactionHelper {
         Slot s = slots.get(channel);
         if (s == null || now - s.last > GAP) {
             s = new Slot();
-            s.due = now + (channel == Channel.GRENADE_DODGE ? survivalDelay(ai) : channel == Channel.AIM_SWITCH ? Math.max(1, sampleDelay(ai) / 2) : sampleDelay(ai));
+            s.due = now + (isSurvival(channel) ? survivalDelay(ai) : channel == Channel.AIM_SWITCH ? Math.max(1, firstShotDelay(ai) / 2) : sampleDelay(ai));
             slots.put(channel, s);
         }
         s.last = now;

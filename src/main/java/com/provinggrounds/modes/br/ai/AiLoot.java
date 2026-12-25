@@ -786,7 +786,7 @@ final class AiLoot {
     void give(AiPlayer mate, ItemStack from, int count) {
         if (from.isEmpty()) return;
         ItemStack part = from.split(Math.min(count, from.getCount()));
-        brain.snapLook(mate.position().add(0, 1.0, 0));
+        brain.snapLookPrecise(mate.position().add(0, 1.0, 0));
         ItemEntity thrown = self.drop(part, false, true);
         if (thrown == null) return;
         ignored.add(thrown.getUUID());

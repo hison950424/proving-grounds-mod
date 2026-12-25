@@ -180,7 +180,7 @@ final class AiSenses {
         boolean running = t.isSprinting();
         if (lastPeripheral && dist > 20 && !running) return false;
         double ticks = dist <= 12 ? 4 : dist <= 25 ? 4 + (dist - 12) / 13 * 5 : dist <= 50 ? 9 + (dist - 25) / 25 * 6 : 15 + Math.min(1, (dist - 50) / 40) * 9;
-        double rate = dt / ticks;
+        double rate = dt / (ticks * AiDifficultyResolver.getEffectiveTier(self).awareMul);
         if (running) rate *= 1.3;
         else if (t.isCrouching() || t.getPose() == Pose.SWIMMING) rate *= 0.5;
         if (lastPeripheral) rate *= 0.35;

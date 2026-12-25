@@ -631,7 +631,7 @@ public final class AiRescue {
                 return true;
             }
             brain.nav.stop();
-            brain.snapLook(info.pos.add(0, 0.4, 0));
+            brain.snapLookPrecise(info.pos.add(0, 0.4, 0));
             br.startReviveByKey(self, mate, false);
             return true;
         }

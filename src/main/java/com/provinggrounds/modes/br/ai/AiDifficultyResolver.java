@@ -18,11 +18,12 @@ public final class AiDifficultyResolver {
 
     /** 順序固定（網路與選單用 ordinal）：弱 0、中 1、強 2、惡夢 3。 */
     public enum Tier {
-        WEAK("弱", 30, 49, 'a', AiReactionHelper.WEAK_MIN, AiReactionHelper.WEAK_MAX),
-        MEDIUM("中", 60, 28, 'e', AiReactionHelper.MEDIUM_MIN, AiReactionHelper.MEDIUM_MAX),
-        STRONG("強", 90, 7, 'c', AiReactionHelper.STRONG_MIN, AiReactionHelper.STRONG_MAX),
-        /** 計畫書 O：最高難度，100% 鎖頭、反應 0～1 tick；放最後（網路與選單用 ordinal）。 */
-        NIGHTMARE("惡夢", 100, 0, '5', AiReactionHelper.NIGHTMARE_MIN, AiReactionHelper.NIGHTMARE_MAX);
+        //                      瞄頭% 鎖身% 色  反應(舊通道)                                  保命 首發 抖動倍率 每tick最大轉角 目標變速落後 認知係數
+        WEAK("弱", 30, 49, 'a', AiReactionHelper.WEAK_MIN, AiReactionHelper.WEAK_MAX, 14, 16, 2.0, 15f, 8, 1.4),
+        MEDIUM("中", 60, 28, 'e', AiReactionHelper.MEDIUM_MIN, AiReactionHelper.MEDIUM_MAX, 9, 11, 1.3, 25f, 6, 1.0),
+        STRONG("強", 90, 7, 'c', AiReactionHelper.STRONG_MIN, AiReactionHelper.STRONG_MAX, 5, 6, 0.7, 40f, 4, 0.8),
+        /** 計畫書 O：最高難度，100% 鎖頭、反應 1 tick；放最後（網路與選單用 ordinal）。 */
+        NIGHTMARE("惡夢", 100, 0, '5', AiReactionHelper.NIGHTMARE_MIN, AiReactionHelper.NIGHTMARE_MAX, 1, 1, 0.0, 70f, 2, 0.6);
 
         public final String zh;
         /** 名稱後綴的顏色碼：弱綠、中黃、強紅、惡夢紫。 */
@@ -34,7 +35,21 @@ public final class AiDifficultyResolver {
         /** 鎖身體機率（%）；其餘是腳。 */
         public final int torsoPct;
 
-        Tier(String zh, int headPct, int torsoPct, char color, int reactMin, int reactMax) {
+        /** 保命反應（躲雷、躲狙、受擊轉向）與瞄準首發延遲（tick，基準值，每次抽樣 ±2）。 */
+        public final int survival, firstShot;
+        /** 瞄準抖動倍率（乘 aim_jitter）、每 tick 最大轉角（度）、目標變速後多少 tick 才跟上、認知累積時間係數。 */
+        public final double jitterMul, awareMul;
+        public final float maxTurn;
+        public final int leadLag;
+
+        Tier(String zh, int headPct, int torsoPct, char color, int reactMin, int reactMax,
+             int survival, int firstShot, double jitterMul, float maxTurn, int leadLag, double awareMul) {
+            this.survival = survival;
+            this.firstShot = firstShot;
+            this.jitterMul = jitterMul;
+            this.maxTurn = maxTurn;
+            this.leadLag = leadLag;
+            this.awareMul = awareMul;
             this.reactMin = reactMin;
             this.reactMax = reactMax;
             this.zh = zh;
@@ -91,6 +106,12 @@ public final class AiDifficultyResolver {
     /** 反應時間抽樣（tick，含頭尾）。 */
     public static int sampleReactionTicks(Tier tier, RandomSource random) {
         return tier.reactMin + (tier.reactMax > tier.reactMin ? random.nextInt(tier.reactMax - tier.reactMin + 1) : 0);
+    }
+
+    /** 基準值 ±2 的抽樣（最少 1；惡夢固定基準值）。 */
+    public static int around(Tier tier, int base, RandomSource random) {
+        if (tier == Tier.NIGHTMARE) return base;
+        return Math.max(1, base + random.nextInt(5) - 2);
     }
 
     /** 依強度抽一個瞄準部位。 */
