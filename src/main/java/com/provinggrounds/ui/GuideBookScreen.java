@@ -23,7 +23,7 @@ import java.util.Locale;
  * 目的: 遊戲內「圖文教學＋道具圖鑑」互動介面。
  *   - 分頁 1（圖文教學）：5 大章節（大逃殺流程、團隊模式、戰術操作與快捷鍵、特殊道具機制、管理員工具），
  *     搭配真實物品圖示、按鍵徽章與戰術示意圖。
- *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、103 種特殊道具與 11 種管理工具，
+ *   - 分頁 2（道具圖鑑）：收錄本模組所有戰術裝備、方塊、113 種特殊道具與 11 種管理工具，
  *     支援分類篩選、中英文關鍵字搜尋與右側詳情卡片（放大圖示、取得來源、效果說明、使用提示）。
  */
 public class GuideBookScreen extends Screen {
@@ -587,19 +587,14 @@ public class GuideBookScreen extends Screen {
         List<GuideChapter> list = new ArrayList<>();
 
         // 1. 按鍵總覽：移動・姿態・爬牆・跳傘
-        list.add(new GuideChapter("1. 移動與姿態按鍵", "移動・爬牆・跳傘・電梯", 0xFF58E098, List.of(
+        list.add(new GuideChapter("1. 移動與姿態按鍵", "移動・姿態・跳傘・電梯", 0xFF58E098, List.of(
             new GuideCard("基礎移動與自動奔跑", "不需再按疾跑鍵", List.of(
                 "• W / A / S / D：前後左右移動；按住 W 往前會自動奔跑，開鏡／開槍／靜走／蹲下／趴下時自動暫停奔跑。",
                 "• " + quietKey + "（靜走）：按住放慢腳步並大幅降低腳步聲，適合近距離摸點。",
                 "• " + sneakKey + "（蹲下）：壓低身形、縮小受彈面積並穩定瞄準。",
-                "• " + proneKey + "（趴下）：切換趴地姿勢（極低輪廓與命中框），再按一次或跳躍即可起身；移動中或空中按下會往前飛撲，落地前不能開槍。"
+                "• " + proneKey + "（趴下）：切換趴地姿勢（極低輪廓與命中框），再按一次或跳躍即可起身；起身與再趴下各有 0.5 秒冷卻。起跳後在空中按下會飛撲，詳見「身法教學」。",
+                "• 開槍後 0.75 秒內不能奔跑；倒地、飛機上、跳傘中不能趴下。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, quietKey, 0xFF58E098),
-            new GuideCard("翻牆、窺探與蹬牆跳（大逃殺限定）", "空中再按一次跳躍", List.of(
-                "• 跳起後放開再按一次 " + jumpKey + "：低牆直接跨過；較高的牆會先抓住牆緣探頭窺探；抓不到牆緣就貼牆滑行。",
-                "• 窺探中：W＋" + jumpKey + " 翻上去｜A / S / D＋" + jumpKey + " 蹬牆跳｜只按 " + jumpKey + " 放手落下；視角轉向側面再按 W＋" + jumpKey + " 會往前蹬出。",
-                "• 滑行中：方向鍵＋" + jumpKey + " 蹬牆跳（同一面牆連續蹬會越來越弱）｜只按 " + jumpKey + " 抓牆緣或放手。",
-                "• 翻越途中按 A / S / D 可取消；這些動作期間不能開槍、開鏡、換彈，結束後會自動重新舉槍。開槍後 0.75 秒內不能奔跑。"
-            ), VisualKind.KEY_BADGE, ItemStack.EMPTY, jumpKey + "×2", 0xFF60C0FF),
             new GuideCard("跳傘、電梯與平滑斜坡", "地形快速移動", List.of(
                 "• 跳傘（" + jumpKey + "）：登機鎖定結束後按 " + jumpKey + " 跳出飛機並進入鞘翅滑翔；空中再按 " + jumpKey + " 開傘／收傘，落地自動收起。",
                 "• 電梯方塊：站上電梯按 " + jumpKey + " 傳送至正上方電梯，按 " + sneakKey + " 傳送至正下方電梯。",
@@ -607,35 +602,85 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.ITEM, new ItemStack(PGBlocks.PARACHUTE.get()), "", 0xFFE8D060)
         )));
 
-        // 2. 按鍵總覽：戰鬥・槍械・快捷欄
-        list.add(new GuideChapter("2. 戰鬥與槍械按鍵", "射擊・改裝・專用格", 0xFFFF7058, List.of(
+        // 身法教學（0.72.0 新增）
+        list.add(new GuideChapter("2. 身法教學", "攀爬・窺探・蹬牆跳・飛撲・繩梯", 0xFF58E098, List.of(
+            new GuideCard("攀爬與窺探", "面向牆跳起", List.of(
+                "• 面向牆跳起（大逃殺牆高超過約 1 格就能攀，其他模式 1.5 格以上）：低牆（不到 2 格）快速跨翻、2～2.5 格雙手撐起、更高的牆全力攀拉；完成時依牆頂空間自動變成站立、蹲下或趴下。",
+                "• 高 1.5～3 格的牆會先抓住牆緣「窺探」：眼睛探出牆頂看外面，最久 5 秒，視角限制在面向牆的 ±90°。",
+                "• 窺探中：W＋" + jumpKey + " 翻上去｜A / S / D＋" + jumpKey + " 蹬牆跳｜只按 " + jumpKey + " 放手落下（落下後要著地才能再用身法）。",
+                "• 攀爬、窺探途中不能開槍、開鏡、換彈，結束後自動重新舉槍；樹葉不能窺探或攀爬，但走得進去、會緩速緩降。"
+            ), VisualKind.KEY_BADGE, ItemStack.EMPTY, jumpKey + "×2", 0xFF58E098),
+            new GuideCard("貼牆滑行與蹬牆跳", "空中貼近高牆", List.of(
+                "• 在空中貼近 3.5 格以上的高牆，會等速緩降貼牆滑行（最久 5 秒），途中遇到牆頂開口會自動轉成窺探或攀爬。",
+                "• 滑行、窺探、攀爬中：方向鍵＋" + jumpKey + " 蹬牆跳，往上約 1 格、往外約 3 格；方向依你的視角與按的方向鍵決定，朝牆內蹬會自動往外偏折至少 35 度。",
+                "• 蹬牆跳後可以在空中連鎖到下一面牆，但同一面牆連續蹬會越來越弱，最多連續 5 次。",
+                "• 窺探與貼牆滑行的視角限制在面朝牆的 ±90°；繩梯不算牆。"
+            ), VisualKind.KEY_BADGE, ItemStack.EMPTY, jumpKey, 0xFF60C0FF),
+            new GuideCard("飛撲、空中操控與趴下", proneKey + " 在空中", List.of(
+                "• 飛撲：起跳後有水平移動時，在空中按 " + proneKey + "，沿移動方向飛出（水平約 3 倍速、約 3.5 格遠、可轉頭），落地即結束。",
+                "• 原地垂直跳起再按 " + proneKey + " 是「跳趴」：不飛撲，只是空中操控加強 2 倍。",
+                "• 飛撲滯空時不能開槍、開鏡、換彈、近戰，也不能用補品與特殊道具；投擲物可以丟，落地後約 0.25 秒武器才解鎖。",
+                "• 空中只能改變方向，水平速度鎖在起跳速度，甩視角或切方向鍵不會疊速；空中反方向按會急停。",
+                "• 地面趴下：極低輪廓、移動變慢、可以照常開槍；下樓梯也有腳步聲。"
+            ), VisualKind.KEY_BADGE, ItemStack.EMPTY, proneKey, 0xFFFF7058),
+            new GuideCard("戰術拋繩梯", "第 5 格投擲物", List.of(
+                "• 放在第 5 格（投擲物輪盤）：按住右鍵 0.25 秒再放開，鉤住 8 格內的牆面或窗沿，往下展開最長 15 格的繩梯。",
+                "• 爬繩梯速度為一般梯子的 1.4 倍；整條繩梯共用 50 點血量，子彈與近戰打中任何一節都會扣，歸零整條崩落，爆炸直接炸斷。",
+                "• 攀爬、窺探、貼牆滑行、飛撲中不能丟；AI 會爬繩梯但不會撿也不會丟。"
+            ), VisualKind.ITEM, new ItemStack(PGBlocks.ROPE_LADDER.get()), "", 0xFFE8D060)
+        )));
+
+        // 3. 按鍵總覽：戰鬥・槍械・快捷欄
+        list.add(new GuideChapter("3. 戰鬥與槍械按鍵", "射擊・改裝・專用格", 0xFFFF7058, List.of(
             new GuideCard("射擊、開鏡與戰術動作", "奔跑即時開火", List.of(
                 "• 滑鼠左鍵（開火）：奔跑中按左鍵可零延遲立即開火，並瞬間將槍口由奔跑歪斜姿勢擺正朝前。",
                 "• 滑鼠右鍵（開鏡瞄準）：奔跑中開鏡會強制切換為走路模式以確保射擊穩定。",
                 "• R（換彈）｜B（切換射擊模式：單發／連發／全自動）｜V（切換倍鏡倍率）。",
                 "• Z（槍械改裝）：開啟配件介面裝卸瞄具／彈匣／槍口等配件；Y（槍托近戰）；" + dropKey + "（丟棄手上物品）。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "R / Z", 0xFFFF7058),
-            new GuideCard("快捷欄 1 ～ 9 專用格規則", "防誤放＋自動補位", List.of(
+            new GuideCard("快捷欄 1 ～ 9 專用格規則", "防誤放＋輪盤", List.of(
                 "• 數字鍵 1、2：主副槍械專用格（所有槍械含手槍皆放這兩格，最多攜帶 2 把槍）。",
                 "• 數字鍵 3：近戰武器專用格（匕首／戰術刀等，拔刀移動速度更快）。",
-                "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格，用完自動從背包補位；長按 4 或 5 可開啟輪盤快速切換種類。",
-                "• 醫療用品（單次消耗、用完沒有冷卻、按一下右鍵開始使用（再按一次取消））：大逃殺只有兩種：AI-2 讀條 5 秒回 30（疊 4）｜Surv12 8 秒補滿（疊 1）。",
-                "• 團隊模式身上最多帶 4 個補品（超過會銷毀）；初始手槍是 CZ75（開局或團隊死鬥重生沒槍時放在第 3 格，商店不販售）；商店手槍由弱到強：Glock 17 → 犀牛 .357 → P320 → B93R → 沙漠之鷹。",
-                "• 數字鍵 6 ～ 9：一般物資格（跳傘期間第 9 格固定為降落傘）；背包滿時按 Z 卸配件絕不會塞進第 1～5 專用格。"
+                "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格；長按 4 或 5 開輪盤，按住滑鼠指向、放開按鍵就選取，按住時仍可移動。",
+                "• 數字鍵 6 ～ 9：一般物資格，長按 6～9 開「其他物品」輪盤（不含配件、彈藥、護甲）；背包畫面裡停在物品上按 6～9 也能直接放入，或直接拖到下方 4 個快捷格。",
+                "• 醫療用品（單次消耗、用完沒有冷卻、按一下右鍵開始使用，再按一次取消）：AI-2 讀條 5 秒回 30（疊 4）｜Surv12 讀條 8 秒補滿（疊 1）；讀條不會被受傷打斷。",
+                "• 團隊模式身上最多帶 4 個補品；初始手槍是 CZ75（開局或團隊死鬥重生沒槍時放在第 3 格，商店不販售）。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "1 - 9", 0xFFE8D060),
             new GuideCard("互動鍵（" + interactKey + "）與特殊道具（" + specialKey + "）", "開箱・救援・技能", List.of(
-                "• " + interactKey + "（互動鍵）：準星指著物資箱開箱、對倒地隊友扶起、對復活祭壇復活隊友。",
+                "• " + interactKey + "（互動鍵）：準星指著物資箱開箱、對倒地隊友扶起、對復活祭壇復活隊友；準星碰到地上物品任何部位就會顯示名稱與撿取提示，按互動鍵撿取（可互動距離內）。",
                 "• 團隊模式倒地放棄：在團隊死鬥／佔點倒地時，長按 " + interactKey + " 3 秒可選擇直接放棄死亡並進入重生。",
                 "• " + specialKey + "（特殊道具）：使用「特殊物品欄」（物品欄上方獨立 1 格）的道具。",
                 "• 需要瞄準的（丟出類、雷神錘、火牆、鉤索、穿牆術、阿拉花瓜、指定跳傘）：按鍵拿起後點右鍵施放，投擲類要按住右鍵預備、放開才丟出，地上的框是施放範圍；其他道具（含炸彈包）按一下就直接使用。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, interactKey + " / " + specialKey, 0xFFD880FF)
         )));
 
-        // 3. 按鍵總覽：介面・地圖・溝通・防誤觸
-        list.add(new GuideChapter("3. 介面與資訊按鍵", "選單・地圖・標點・HUD", 0xFF60C0FF, List.of(
+        // 4. 背包介面（0.72.0 新增）
+        list.add(new GuideChapter("4. 背包與物資介面", "PUBG 式背包・容量・配件", 0xFF60C0FF, List.of(
+            new GuideCard("三欄背包畫面", "按 " + invKey + " 開啟（大逃殺）", List.of(
+                "• 全螢幕半透明背包：左「附近」、中「背包」、右「裝備」，外面的情況仍看得到；打開箱子也是同一個畫面。",
+                "• 附近：4.5 格內看得到的物資箱、墓碑與地上物品，走近會自動加入並打開箱蓋，走遠自動消失並關上；最多同時 6 個容器。",
+                "• 背包與附近清單同種可堆疊物品合併成一列，顯示總數與重量。",
+                "• 裝備欄：頭盔、背包、護甲、腿、靴、主武器 1／2、近戰、特殊道具，下方 4 格是快捷 6～9。"
+            ), VisualKind.ITEM, new ItemStack(PGBlocks.BACKPACK_3.get()), "", 0xFF60C0FF),
+            new GuideCard("操作方式", "拖曳・雙擊・丟棄", List.of(
+                "• 拖曳物品到另一欄或雙擊：在附近、背包、裝備之間搬移（整組一起搬）。",
+                "• 右鍵：丟棄整組；Shift＋右鍵：開視窗選擇要丟的數量（-10／-1／+1／+10／全部、滾輪、Enter 確認）。",
+                "• 滑鼠停在槍或配件上會亮黃框；停在槍上，附近與背包裡裝得上的配件亮黃框；停在或拖著配件，能裝它的槍與配件格亮黃框。",
+                "• 配件拖到槍或槍下方的配件格就裝上，點配件格拆下放回背包；每種槍各有可裝的部位。",
+                "• 倒地也可以開背包整理與丟棄，但看不到附近物品，不能撿、不能搜箱。"
+            ), VisualKind.KEY_BADGE, ItemStack.EMPTY, invKey, 0xFFE8D060),
+            new GuideCard("容量與重量", "超重放不進去", List.of(
+                "• 沒背包 250，一／二／三級背包各加 150（400／550／700）；放不下的部分會留在原處，點擊後超重會被還原。",
+                "• 重量例：輕型彈 0.4、中型彈 0.5、霰彈 1.25、重型彈 1.5；補品 8（Surv12 30）、投擲物 12～25、護甲電池 小 8／大 20、進化核心 25、繩梯 30、近戰 30、背包 40 起。",
+                "• 地上物品大小已統一縮小，方便辨認；槍械與配件掉在地上也比原本小。"
+            ), VisualKind.PROGRESS_BADGE, ItemStack.EMPTY, "", 0xFF58E098)
+        )));
+
+        // 5. 按鍵總覽：介面・地圖・溝通・防誤觸
+        list.add(new GuideChapter("5. 介面與資訊按鍵", "選單・地圖・標點・HUD", 0xFF60C0FF, List.of(
             new GuideCard("選單、背包與戰績畫面", "核心介面入口", List.of(
                 "• " + menuKey + "（主選單／商店）：大廳時開啟模式與分隊選單；團隊死鬥／佔點位於基地內時開啟武器防具商店。",
-                "• " + invKey + "（物品欄／背包）：檢視背包欄位、裝備護甲與上方「特殊物品欄」，支援 Shift 快速搬移。",
+                "• " + invKey + "（物品欄／背包）：大逃殺開啟 PUBG 式三欄背包（見第 4 章），其他模式是一般物品欄。",
                 "• " + boardKey + "（戰績面板）：查看本場各隊存活／擊殺／助攻／經濟或陣亡統計。",
                 "• " + playerListKey + "（玩家列表）：原版線上玩家名單；輸入 /pg rank 可隨時查詢自己的四種競技排位段位。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, menuKey, 0xFF60C0FF),
@@ -652,14 +697,14 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 4. 大逃殺玩法（娛樂／競技排位）
-        list.add(new GuideChapter("4. 大逃殺與競技排位", "娛樂・競技・AI 敵人", 0xFFE8D060, List.of(
+        list.add(new GuideChapter("6. 大逃殺與競技排位", "娛樂・競技・AI 敵人", 0xFFE8D060, List.of(
             new GuideCard("標準流程：跳傘 → 搜刮 → 縮圈 → 吃雞", "基本規則", List.of(
                 "• 大廳按 " + menuKey + " 點「準備」，全員準備後進入倒數登機；跳傘後搜刮普通／中階／高階／空投物資箱。",
                 "• 升級 1～3 級背包可解鎖更多物品欄；物資箱被破壞或炸毀時不會掉落箱內物品。玻璃可被子彈、近戰或徒手（左鍵）打破。",
                 "• 白圈為目前安全區，藍虛線為下一圈，圈外持續扣毒傷；最後存活的隊伍／玩家獲勝。"
             ), VisualKind.ITEM, new ItemStack(PGBlocks.BACKPACK_3.get()), "", 0xFFE8D060),
             new GuideCard("倒地救援與復活祭壇", "50 HP・0.5 HP/秒", List.of(
-                "• 隊伍尚有存活成員時受致命傷會進入倒地（50 HP、每秒流血 0.5 HP），隊友靠近按 " + interactKey + " 即可扶起。",
+                "• 隊伍尚有存活成員時受致命傷會進入倒地（50 HP、每秒流血 0.5 HP），可以爬行（比原本快一倍）、開背包整理丟棄；隊友靠近按 " + interactKey + " 即可扶起。",
                 "• 淘汰後現場掉落「復活牌」（不佔背包格），隊友撿起後帶至大地圖紫色十字「復活祭壇」按 " + interactKey + " 即可空降歸隊。"
             ), VisualKind.ITEM, new ItemStack(PGBlocks.ALTAR_ITEM.get()), "", 0xFFB070FF),
             new GuideCard("競技模式規則鎖定與四種排位", "單／雙／三／四排獨立積分", List.of(
@@ -671,13 +716,13 @@ public class GuideBookScreen extends Screen {
                 "• 娛樂模式：設定「AI 人數」後按「加入 AI 敵人」；競技模式按隊伍數量加入滿編 AI 隊。AI 只和 AI 組隊。",
                 "• AI 只能靠前方 180 度親眼看到或被打到才知道你在哪裡：煙幕、牆壁、隱形、繞背都對 AI 有效。",
                 "• AI 聽得到槍聲、打藥、拉手榴彈、破窗與腳步聲；蹲走、趴行、靜走它聽不到。",
-                "• AI 沒有難度分級：會分物資給隊友、搜空投、搶制高點、毒圈裡打藥，被封住時用手榴彈炸牆脫困。",
+                "• AI 分四級強度（弱／中／強／惡夢，預設中，管理員可全場或單獨設定）：強度決定瞄頭機率與反應時間，名字上方會顯示等級；AI 會分物資給隊友、搜空投、搶制高點、毒圈裡打藥，被封住時用手榴彈炸牆脫困，也會躲掩體、拉扯換點、救隊友。",
                 "• 管理員：觀戰附身任何人時按背包鍵可看他的物品；「AI 行為除錯監控器」或 /pg debug ai 顯示 AI 狀態。"
             ), VisualKind.TEAM_BADGE, ItemStack.EMPTY, "", 0xFF80C8FF)
         )));
 
         // 5. 團隊模式玩法（死鬥・佔點・槍王）
-        list.add(new GuideChapter("5. 團隊模式玩法", "死鬥・佔點・槍王之王", 0xFFFF9048, List.of(
+        list.add(new GuideChapter("7. 團隊模式玩法", "死鬥・佔點・槍王之王", 0xFFFF9048, List.of(
             new GuideCard("團隊死鬥（TDM）", "20% 前／30% 中／50% 後", List.of(
                 "• 紅藍兩隊對抗，率先達標擊殺數或時間結束分高者勝；階段倍率為 ×1（前期 20%）→ ×2（中期 30%）→ ×4（後期 50%）。",
                 "• 擊殺、助攻（50%）、擊倒（25%）皆有金錢收入；特殊道具改為死亡重生送 1 個，擊殺充能 1 格／助攻 0.5 格滿 2 格再送 1 個。",
@@ -694,7 +739,7 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 6. 團隊九大職業詳解
-        list.add(new GuideChapter("6. 團隊九大職業", "前排・輸出・偵查・輔助", 0xFF80C8FF, List.of(
+        list.add(new GuideChapter("8. 團隊九大職業", "前排・輸出・偵查・輔助", 0xFF80C8FF, List.of(
             new GuideCard("全能與突擊前排", "自由人・突擊兵・重裝兵", List.of(
                 "• 自由人（100 HP）：商店 9 折、全槍械解鎖，配裝最彈性。",
                 "• 突擊兵（90 HP）：移動速度 +12%、擊殺回復 20 HP（限步槍／手槍）。",
@@ -713,17 +758,17 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 7. 特殊道具、護甲與槍械射程
-        list.add(new GuideChapter("7. 道具・護甲・射程", "103 種技能・護盾・32 區塊", 0xFFD880FF, List.of(
+        list.add(new GuideChapter("9. 道具・護甲・射程", "113 種技能・護盾・32 區塊", 0xFFD880FF, List.of(
             new GuideCard("特殊道具與特性標籤", "預設按 " + specialKey + " 施放", List.of(
-                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 103 種道具。",
+                "• 特殊道具專用「特殊物品欄」（1 格），按 " + specialKey + " 即時施放；點擊本頁上方「道具圖鑑」可搜尋全部 113 種道具。",
                 "• 【可用多次】雪牆、彈簧鞋、殘影分身、DASH、所有地雷、靜電線圈、臭臭彈、龍息彈、緩速球 2 次，鉤索 3 次，炸彈包 2 顆，絆線 2 條；【反彈牆壁】雪牆／風暴彈／毒氣彈／定身球／磁人雷撞牆反彈 1 次，升空風場／彈簧跳板一直反彈到碰地板。",
                 "• 娛樂大逃殺開放全道具池，競技大逃殺僅出純戰術型道具池。"
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
-            new GuideCard("進化護甲與護甲電池", "四部位獨立護盾", List.of(
-                "• 每件護甲有自己的護盾（頭／胸／腿／靴）：皮革 10/20/14/6｜鐵 15/30/21/9｜鑽石 20/40/28/12｜獄髓 25/50/35/15。子彈只扣打中的部位，打穿才扣血。",
-                "• 大逃殺開局穿白甲，累計傷害 150／450／950 自動升級成藍／紫／紅甲；8 秒沒受傷且在圈內會慢慢回盾。",
-                "• 【護甲電池】單擊右鍵自動充能（每顆 75），依頭→胸→腿→靴補盾，受擊不中斷；再按右鍵或換格取消。",
-                "• 擊倒／擊殺／助攻皆有專屬不同樣式的戰術旗幟與高亮音效，方便即時判斷戰果。"
+            new GuideCard("進化護甲與護甲電池", "全身一池護盾", List.of(
+                "• 全身只有一池護盾（存在胸甲，頭、腿、靴是外觀）：皮革 30｜鐵 45｜鑽石 60｜獄髓 75。任何傷害先扣這一池，打穿才扣血；護盾歸零整套模型一起消失。",
+                "• 大逃殺開局穿白甲，進化進度累計到 150／450／900 升級成藍／紫／紅甲；進度＝累計傷害，加上擊倒敵人與扶起隊友各 +50，以及「進化核心」（讀條 5 秒 +150，紅甲不能用，空投必有一個）。",
+                "• 護甲不會自己回復：靠【護甲電池】——小型讀條 3 秒補 15、大型 5 秒補滿，護盾已滿時不能用，單擊右鍵自動讀條，受傷不中斷，再按右鍵或換格取消；也可用護甲修復包。",
+                "• 擊倒／擊殺／助攻皆有專屬不同樣式的戰術旗幟與高亮音效；被打時受擊聲會從攻擊來的方向傳來，爆甲有特別明顯的提示音。"
             ), VisualKind.ITEM, new ItemStack(Items.NETHERITE_CHESTPLATE), "", 0xFF80C8FF),
             new GuideCard("遠距視野與各槍種射程", "雙端 32 區塊（512 格）", List.of(
                 "• 伺服器與客戶端玩家及子彈追蹤渲染上限鎖定為 32 區塊（512 格），搭配原生距離傷害衰減與下墜。",
@@ -732,7 +777,7 @@ public class GuideBookScreen extends Screen {
         )));
 
         // 8. 管理員建圖與維護工具
-        list.add(new GuideChapter("8. 管理員工具與指令", "控制台・場地・維護", 0xFFFFB040, List.of(
+        list.add(new GuideChapter("10. 管理員工具與指令", "控制台・場地・維護", 0xFFFFB040, List.of(
             new GuideCard("管理員控制台工具", "免背指令一鍵操作", List.of(
                 "• 透過創造模式「Proving Grounds」分頁或 /pg give tool admin_panel 取得「管理員控制台」。",
                 "• 右鍵開啟 4 分頁面板：大逃殺地圖（新建／分區重製／獨立光照修復／獨立無形方塊修復）、團隊場地、建圖工具與系統維護。",
@@ -761,19 +806,19 @@ public class GuideBookScreen extends Screen {
         out.add(new ItemEntry("backpack_1", "一級背包", "Level 1 Backpack", Category.GEAR,
             new ItemStack(PGBlocks.BACKPACK_1.get()), 0xFF60C0FF,
             "大逃殺各類物資箱（普通～高階）",
-            "提供基礎額外背包欄位容量，讓你攜帶更多彈藥、醫療品與配件。",
-            "撿到更高等級背包時會自動替換；在其他介面替換時舊背包會放回該介面。",
+            "背包容量由 250 提高到 400，讓你攜帶更多彈藥、醫療品與配件。",
+            "撿到更高等級背包時自動替換；容量用滿後放不進去的東西要丟掉或換成更重要的。",
             List.of("擴充容量", "大逃殺")));
         out.add(new ItemEntry("backpack_2", "二級背包", "Level 2 Backpack", Category.GEAR,
             new ItemStack(PGBlocks.BACKPACK_2.get()), 0xFF60C0FF,
             "大逃殺中階／高階物資箱",
-            "提供中階背包容量，兼顧多把武器備彈與投擲物攜帶需求。",
+            "背包容量 550，兼顧多把武器備彈與投擲物攜帶需求。",
             "建議中期前務必升級至二級以上背包。",
             List.of("擴充容量", "中階物資")));
         out.add(new ItemEntry("backpack_3", "三級背包", "Level 3 Backpack", Category.GEAR,
             new ItemStack(PGBlocks.BACKPACK_3.get()), 0xFFD880FF,
             "大逃殺高階物資箱／空投箱",
-            "最高容量戰術背包，完整解鎖所有物品欄格位。",
+            "最高容量戰術背包（700），完整解鎖所有物品欄格位。",
             "決賽圈必備，可囤積足夠煙霧彈、手榴彈與醫療包。",
             List.of("最大容量", "高階物資")));
         String[][] meds = {
@@ -784,13 +829,13 @@ public class GuideBookScreen extends Screen {
                 com.provinggrounds.modes.br.RespawnKit.parse("lrtactical:consumable{ConsumableId:\"lrtactical:" + m[0] + "\"}"), 0xFF58E098,
                 "大逃殺物資箱與空投；團隊模式固定發放 AI-2",
                 m[3],
-                "按一下右鍵開始使用，使用中再按右鍵或左鍵取消；用完沒有冷卻。",
+                "按一下右鍵開始使用，使用中再按右鍵或左鍵取消；用完沒有冷卻，讀條不會被受傷打斷。",
                 List.of("醫療", "單次消耗")));
         }
         out.add(new ItemEntry("parachute", "降落傘", "Parachute", Category.GEAR,
             new ItemStack(PGBlocks.PARACHUTE.get()), 0xFF60C0FF,
             "大逃殺開局跳傘／重新跳傘器自動配發",
-            "跳傘期間固定於快捷欄第 9 格，按空白鍵展開傘衣減緩墜落並滑翔降落。",
+            "跳傘期間固定於快捷欄第 9 格，按跳躍鍵展開傘衣減緩墜落並滑翔降落。",
             "接近屋頂或目標區域時提早開傘可精準落點。",
             List.of("跳傘", "自動配發")));
         out.add(new ItemEntry("revive_card", "復活牌", "Revive Card", Category.GEAR,
@@ -802,14 +847,14 @@ public class GuideBookScreen extends Screen {
         out.add(new ItemEntry("altar", "復活祭壇", "Revival Altar", Category.GEAR,
             new ItemStack(PGBlocks.ALTAR_ITEM.get()), 0xFFB070FF,
             "散佈於大逃殺地圖各區（大地圖與預覽圖以紫色十字標示）",
-            "攜帶隊友復活牌對祭壇按 F 互動，即可讓隊友從高空重新跳傘返場；使用後進入冷卻。",
+            "攜帶隊友復活牌對祭壇按互動鍵，即可讓隊友從高空重新跳傘返場；使用後進入冷卻。",
             "大廳預覽地圖也能先看祭壇分布，規劃開局跳傘路線！",
             List.of("復活點", "地圖可見")));
         out.add(new ItemEntry("crate_low", "普通物資箱", "Common Crate", Category.GEAR,
             new ItemStack(PGBlocks.CRATE_LOW.get()), 0xFFA07040,
             "大逃殺地圖各建築與野區",
             "基礎物資箱，內含常見槍械、彈藥、基礎防具與醫療品。",
-            "按 F 快速開啟；小心別開到外觀相似的「假的普通箱」！",
+            "按互動鍵或背包鍵開啟；小心別開到外觀相似的「假的普通箱」！",
             List.of("物資箱", "基礎")));
         out.add(new ItemEntry("crate_mid", "中階物資箱", "Mid-Tier Crate", Category.GEAR,
             new ItemStack(PGBlocks.CRATE_MID.get()), 0xFF8090A0,
@@ -829,6 +874,30 @@ public class GuideBookScreen extends Screen {
             "頂級物資箱，落地時有顯眼標記並顯示於大地圖，內含頂配武器與高階防具。",
             "先丟煙霧彈掩護再舔空投最安全。",
             List.of("空投", "頂級物資")));
+        out.add(new ItemEntry("armor_battery", "護甲電池（小型）", "Armor Battery", Category.GEAR,
+            new ItemStack(PGBlocks.ARMOR_BATTERY.get()), 0xFF58E098,
+            "大逃殺物資箱與空投",
+            "讀條 3 秒補 15 點護盾；單擊右鍵自動開始，讀條到時間才生效，受傷不中斷。護盾已滿時不能用，最多疊 4 個。",
+            "再按右鍵或換格可取消；護盾要升級請用進化核心。",
+            List.of("補護盾", "讀條 3 秒")));
+        out.add(new ItemEntry("armor_battery_large", "護甲電池（大型）", "Large Armor Battery", Category.GEAR,
+            new ItemStack(PGBlocks.ARMOR_BATTERY_LARGE.get()), 0xFF58E098,
+            "大逃殺物資箱與空投（較稀有）",
+            "讀條 5 秒把護盾補滿，最多疊 2 個。",
+            "較重（20），決賽圈前先補滿再進圈。",
+            List.of("補護盾", "讀條 5 秒")));
+        out.add(new ItemEntry("evolution_core", "進化核心", "Evolution Core", Category.GEAR,
+            new ItemStack(PGBlocks.EVOLUTION_CORE.get()), 0xFFB070FF,
+            "大逃殺物資箱（稀有）與空投（必有一個）",
+            "讀條 5 秒，護甲進化進度 +150，不能堆疊；紅甲（滿級）不能使用。",
+            "進化進度 150／450／900 升級，用核心可以快速升甲。",
+            List.of("護甲進化", "不能堆疊")));
+        out.add(new ItemEntry("rope_ladder", "戰術拋繩梯", "Tactical Rope Ladder", Category.GEAR,
+            new ItemStack(PGBlocks.ROPE_LADDER.get()), 0xFFE8D060,
+            "大逃殺物資箱",
+            "按住右鍵 0.25 秒再放開，鉤住 8 格內的牆面或窗沿，往下展開最長 15 格的繩梯，爬速 1.4 倍；整條 50 點血量，可被子彈、近戰打斷或爆炸炸斷。",
+            "放在第 5 格（投擲物）；身法中不能丟。",
+            List.of("垂直移動", "可被打斷")));
         out.add(new ItemEntry("elevator", "電梯方塊", "Elevator Block", Category.GEAR,
             new ItemStack(PGBlocks.ELEVATOR_ITEM.get()), 0xFF90A8C0,
             "地圖內高樓或建築配置",
@@ -842,7 +911,7 @@ public class GuideBookScreen extends Screen {
             "只有 OP 或創造模式可以放置與破壞。",
             List.of("戰績展示", "大廳方塊")));
 
-        // 2. 103 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
+        // 2. 113 種特殊道具（直接從 SpecialType 動態讀取，永不過時）
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
