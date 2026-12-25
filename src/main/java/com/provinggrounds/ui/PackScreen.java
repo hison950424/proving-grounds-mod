@@ -34,7 +34,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     private static final String[] ATT_TYPES = { "SCOPE", "MUZZLE", "GRIP", "LASER", "STOCK", "EXTENDED_MAG" };
     private static final String[] ATT_NAMES = { "瞄準鏡", "槍口", "握把", "雷射", "槍托", "擴容彈匣" };
     private static final int PANEL_NEAR = 0, PANEL_PACK = 1, PANEL_EQUIP = 2;
-    private static final int BG = 0xA0101620, HEAD = 0xFFE8D060, DIM = 0xFFA0A8B8, HOVER = 0x40FFFFFF, ROWBG = 0x30FFFFFF;
+    private static final int BG = 0xC0101620, HEAD = 0xFFE8D060, DIM = 0xFFA0A8B8, HOVER = 0x40FFFFFF, ROWBG = 0x30FFFFFF;
 
     /** 一個可點的格子或群組標題（slot 為 null 就是標題）。 */
     private record Cell(@Nullable Slot slot, int x, int y, int w, int h, int panel, String label) {
@@ -242,7 +242,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         g.fill(leftPos + CX + 4, by, leftPos + CX + CW - 4, by + 5, 0xFF303844);
         g.fill(leftPos + CX + 4, by, leftPos + CX + 4 + (int) ((CW - 8) * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
         g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX + 4, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
-        if (countA > visibleRows() || countB > visibleRows()) g.drawString(font, "滾輪捲動　拖曳或雙擊移動　右鍵丟棄", leftPos + AX, topPos + H - 4 + 2, DIM, false);
+        g.drawString(font, "拖曳或雙擊移動　右鍵丟棄　滾輪捲動清單　停在物品上按 6～9 放入快捷欄　背包鍵關閉", leftPos + AX, topPos + H, DIM, false);
     }
 
     private boolean isGunOrAtt(ItemStack st) {
@@ -278,21 +278,48 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     @Override
     protected void renderLabels(GuiGraphics g, int mx, int my) {}
 
+    // ── 全螢幕縮放：版面用固定的設計座標（W×H），畫面依視窗大小整體放大或縮小並置中 ──
+    private float sc = 1f, ox, oy;
+
+    private void fitScale() {
+        sc = Math.max(0.5f, Math.min(2.6f, Math.min(width / (float) (W + 16), height / (float) (H + 24))));
+        ox = (width - W * sc) / 2f;
+        oy = (height - H * sc) / 2f;
+    }
+
     @Override
-    public void render(GuiGraphics g, int mx, int my, float partial) {
+    protected void init() {
+        super.init();
+        leftPos = 0;
+        topPos = 0;
+        fitScale();
+    }
+
+    @Override
+    public void render(GuiGraphics g, int rmx, int rmy, float partial) {
+        fitScale();
+        g.fill(0, 0, width, height, 0x99060A12); // 全螢幕半透明深色底（仍看得到外面）
+        int mx = (int) ((rmx - ox) / sc), my = (int) ((rmy - oy) / sc);
+        hoveredSlot = null;
+        g.pose().pushPose();
+        g.pose().translate(ox, oy, 0);
+        g.pose().scale(sc, sc, 1f);
         super.render(g, mx, my, partial);
-        if (dragCell != null && dragCell.slot != null && Math.hypot(mx - dragX, my - dragY) > 5) {
+        boolean dragging = dragCell != null && dragCell.slot != null && Math.hypot(mx - dragX, my - dragY) > 5;
+        if (dragging) {
             g.pose().pushPose();
             g.pose().translate(0, 0, 400);
             g.renderItem(dragCell.slot.getItem(), mx - 8, my - 8);
             g.pose().popPose();
-        } else {
+        }
+        g.pose().popPose();
+        if (!dragging) {
             Cell c = cellAt(mx, my);
-            hoveredSlot = c == null ? null : c.slot; // 原版的 findSlot 是 private，這裡自己設定懸停格再畫提示
+            hoveredSlot = c == null ? null : c.slot; // 原版的 findSlot 是 private，這裡自己設定懸停格再畫提示（提示用真實座標，才不會超出畫面）
             Box bx = boxAt(mx, my);
             ItemStack inst = bx != null ? GunCompat.installedAttachmentStack(bx.gun.getItem(), ATT_TYPES[bx.type]) : ItemStack.EMPTY;
-            if (!inst.isEmpty()) g.renderTooltip(font, inst, mx, my);
-            else renderTooltip(g, mx, my);
+            if (!inst.isEmpty()) g.renderTooltip(font, inst, rmx, rmy);
+            else renderTooltip(g, rmx, rmy);
         }
     }
 
@@ -310,6 +337,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        mx = (mx - ox) / sc;
+        my = (my - oy) / sc;
         Box bx = boxAt(mx, my);
         if (bx != null && button == 0) { // 點配件格：拆下那個部位的配件放進背包
             if (!GunCompat.installedAttachmentStack(bx.gun.getItem(), ATT_TYPES[bx.type]).isEmpty()) {
@@ -361,11 +390,17 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        mx = (mx - ox) / sc;
+        my = (my - oy) / sc;
+        dx /= sc;
+        dy /= sc;
         return dragCell != null || super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
+        mx = (mx - ox) / sc;
+        my = (my - oy) / sc;
         Cell src = dragCell;
         dragCell = null;
         if (src == null || button != 0 || src.slot == null) return super.mouseReleased(mx, my, button);
@@ -416,6 +451,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double delta) {
+        mx = (mx - ox) / sc;
+        my = (my - oy) / sc;
         int vis = visibleRows();
         int d = delta > 0 ? -1 : 1;
         if (panelAt(mx) == PANEL_NEAR) scrollA = Math.max(0, Math.min(Math.max(0, countA - vis), scrollA + d));
