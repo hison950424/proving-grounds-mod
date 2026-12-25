@@ -339,6 +339,27 @@ final class AiBrain {
 
     boolean closeThreat() { return now < closeThreatUntil; }
 
+    /** 手上沒有能用的槍（沒槍或沒子彈）；空手的人優先搜刮，不跟小隊意向走。 */
+    boolean unarmed() { return combat.bestGunSlot(20) < 0; }
+
+    /** 純規則：小隊意向（重整、集合）是否適用於這個人。沒槍時只有「正在跑圈」例外。 */
+    static boolean intentApplies(boolean unarmed, boolean advancingIntoZone) {
+        return !unarmed || advancingIntoZone;
+    }
+
+    /** 純規則：換成拿刀趕路前的「平靜」條件；有警報、倒地通報、近 10 秒聽到槍爆聲都不拿刀。 */
+    static boolean calmForMelee(boolean noAlert, boolean notExposed, boolean noRecentContact, boolean noSquadAlert, boolean noDowned, boolean noRecentCombatSound) {
+        return noAlert && notExposed && noRecentContact && noSquadAlert && noDowned && noRecentCombatSound;
+    }
+
+    /** 純規則：低空備用落點（第 i 人）的半徑與角度；每滿 4 人外擴一圈、角度偏 45 度，避免第 5 人起重疊。 */
+    static double[] dropSpot(int index) {
+        int i = Math.max(0, index);
+        double radius = 9 + 9 * (i / 4);
+        double angle = (i % 4) * Math.PI / 2 + (i / 4) * Math.PI / 4;
+        return new double[] { radius, angle };
+    }
+
     @Nullable
     AiSenses.Contact target() { return target; }
 
@@ -813,7 +834,7 @@ final class AiBrain {
 
     /** 隊友殘血又沒藥：身上有兩個以上就帶一個過去。 */
     private boolean goalMedic() {
-        if (AiItems.countMedical(self) < 2) return false;
+        if (unarmed() || AiItems.countMedical(self) < 2) return false; // 沒槍先去找槍，不送藥
         for (AiPlayer m : TeamBlackboard.mates(self)) {
             if (m == self || br.isDowned(m.getUUID()) || m.getHealth() >= m.getMaxHealth() * 0.4f
                 || AiItems.countMedical(m) > 0 || m.distanceToSqr(self) > 48 * 48 || !zoneAllows(m.position())) continue;
@@ -838,6 +859,11 @@ final class AiBrain {
      */
     private boolean goalIntent() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        // 沒槍的人不跟意向走（先搜刮）；只有「跑圈」例外，跑圈本身由 goalZone 處理
+        if (!intentApplies(unarmed(), squad.intent == SquadIntent.ADVANCE && circle != null && shouldMoveIn(circle))) {
+            heeding = false;
+            return false;
+        }
         Vec3 point = squad.intentPoint;
         boolean busy = loot.busy() || support.isHealing() || TaczBot.isReloading(self);
         boolean want = squad.leader != null && point != null && !busy && squad.intent != SquadIntent.DEVELOP
@@ -1105,6 +1131,7 @@ final class AiBrain {
 
     /** 雙人模式：分開超過 13 格就靠攏（後面的人跟上，前面的人等）。 */
     private boolean goalRegroup() {
+        if (unarmed()) return false; // 沒槍先搜刮，不為了靠攏放下找槍
         AiPlayer mate = partner();
         // 房區發育時各自分棟搜刮，不拉近距離
         if (mate == null || !zoneAllows(mate.position()) || TeamBlackboard.of(self.getUUID()).intent == SquadIntent.DEVELOP || loot.busy()
@@ -1632,7 +1659,10 @@ final class AiBrain {
 
     private void equipForTravel(Vec3 goal) {
         double dist = goal.distanceTo(self.position());
-        boolean calm = senses.alert == null && now >= exposedUntil && senses.contacts.values().stream().noneMatch(c -> now - c.seenTick < 100);
+        TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
+        boolean calm = calmForMelee(senses.alert == null, now >= exposedUntil,
+            senses.contacts.values().stream().noneMatch(c -> now - c.seenTick < 100),
+            squad.alertFor(self, now) == null, squad.downed.isEmpty(), !hearing.recentCombat(200));
         if (calm && dist > 8 && self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE)) {
             select(HotbarRules.PISTOL, Prio.TRAVEL);
         } else {
@@ -1697,12 +1727,10 @@ final class AiBrain {
     }
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
+    /** 破玻璃拔刀後的額外延遲（弱、中、強、惡夢）。 */
+    private static final int[] GLASS_EXTRA = { 8, 5, 3, 0 };
+
     void breakGlass(BlockPos pos) {
-        if (!AiReactionHelper.check(self, AiReactionHelper.Channel.GLASS_BREACH, true, now)) { // 依強度的反應時間到了才動手
-            move = Vec3.ZERO;
-            jump = false;
-            return;
-        }
         glassUntil = now + 10;
         if (self.getInventory().selected != HotbarRules.PISTOL) {
             if (!select(HotbarRules.PISTOL, Prio.GLASS)) { // 切換冷卻中：先站著等
@@ -1710,7 +1738,7 @@ final class AiBrain {
                 jump = false;
                 return;
             }
-            nextSwing = now + 8; // 拔刀時間
+            nextSwing = now + 8 + GLASS_EXTRA[AiDifficultyResolver.getEffectiveTier(self).ordinal()]; // 拔刀時間＋依強度 0～8 tick 的微差
         }
         Vec3 d = Vec3.atCenterOf(pos).subtract(self.getEyePosition());
         float yaw = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90f;
@@ -1924,7 +1952,7 @@ final class AiBrain {
             TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
             for (LootBuildings.Building b : LootBuildings.all()) { // 往還沒搜過的建築走（只知道建築，不知道箱子）
                 BlockPos p = BlockPos.containing(b.center());
-                if (squad.searched.contains(b.id) || board.banned(p, now) || !zoneAllows(b.center())) continue;
+                if (loot.searchedFor(b.id) || board.banned(p, now) || !zoneAllows(b.center())) continue;
                 double d = p.distSqr(self.blockPosition());
                 if (d <= 20 * 20 || d >= 140 * 140) continue;
                 BlockPos door = BlockPos.containing(b.entrance(self.serverLevel(), self.position()));
@@ -1999,8 +2027,8 @@ final class AiBrain {
             if (mine != null) {
                 aim = mine;
             } else {
-                double a = Math.max(0, mates.indexOf(self)) * Math.PI / 2;
-                aim = aim.add(Math.cos(a) * 9, 0, Math.sin(a) * 9);
+                double[] spot = dropSpot(mates.indexOf(self));
+                aim = aim.add(Math.cos(spot[1]) * spot[0], 0, Math.sin(spot[1]) * spot[0]);
             }
         }
         double dx = aim.x - self.getX(), dz = aim.z - self.getZ();

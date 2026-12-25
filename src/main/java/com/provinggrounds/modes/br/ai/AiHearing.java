@@ -54,6 +54,14 @@ final class AiHearing {
 
     int count() { return sounds.size(); }
 
+    /** 最近 ticks 內是否聽到槍聲、爆炸或倒地聲（用來判斷附近是不是交火區）。 */
+    boolean recentCombat(int ticks) {
+        for (Heard h : sounds) {
+            if (brain.now - h.tick() <= ticks && (h.kind() == Kind.GUNFIRE || h.kind() == Kind.EXPLOSION || h.kind() == Kind.DOWNED)) return true;
+        }
+        return false;
+    }
+
     /** 有還沒處理的投擲預備聲（緊急中斷）。 */
     boolean newThrow() {
         for (Heard h : sounds) {

@@ -376,11 +376,31 @@ final class AiLoot {
     }
 
     /** 沒看到任何箱子時：挑一棟還沒搜過的建築，從入口進去一間一間看；看完記成搜過。 */
+    /** 個人「我看過」的建築 id → 到期 tick；沒槍的人忽略全隊 searched，改靠這份避免繞圈。 */
+    private final java.util.Map<Integer, Long> seen = new java.util.HashMap<>();
+    private static final int SEEN_TICKS = 2400;
+
+    /** 這棟建築對我來說是不是已搜過：自己看過；有槍的人另外相信全隊紀錄。 */
+    boolean searchedFor(int id) {
+        Long until = seen.get(id);
+        if (until != null) {
+            if (until > brain.now) return true;
+            seen.remove(id);
+        }
+        return !brain.unarmed() && TeamBlackboard.of(self.getUUID()).searched.contains(id);
+    }
+
     private boolean explore() {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
-        if (house != null && (squad.searched.contains(house.id) || brain.now > houseUntil || !brain.zoneAllows(house.center()))) {
-            squad.searched.add(house.id); // 搜完、超時或落到圈外：永久不再去
-            house = null;
+        if (house != null) {
+            if (brain.now > houseUntil || !brain.zoneAllows(house.center())) {
+                // 超時或落到圈外：只記個人（暫時不再去），不寫進全隊「已搜過」
+                brain.board.ban(BlockPos.containing(house.center()), brain.now);
+                seen.put(house.id, brain.now + SEEN_TICKS);
+                house = null;
+            } else if (squad.searched.contains(house.id) && !brain.unarmed()) {
+                house = null; // 隊友已搜完；沒槍的人不信這個紀錄，自己看完
+            }
         }
         if (house != null && (brain.board.banned(BlockPos.containing(house.center()), brain.now)
             || off(BattleRoyaleMode.get().circle(), BlockPos.containing(house.center())))) {
@@ -396,7 +416,7 @@ final class AiLoot {
                 for (LootBuildings.Building b : LootBuildings.all()) {
                     if (pass == 0 && taken.contains(b.id)) continue;
                     double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
-                    if (d >= best || squad.searched.contains(b.id) || off(circle, BlockPos.containing(b.center()))
+                    if (d >= best || searchedFor(b.id) || off(circle, BlockPos.containing(b.center()))
                         || brain.board.banned(BlockPos.containing(b.entrance(self.serverLevel(), self.position())), brain.now)) continue;
                     best = d;
                     house = b;
@@ -449,7 +469,8 @@ final class AiLoot {
             }
         }
         if (next == null) {
-            squad.searched.add(house.id);
+            squad.searched.add(house.id); // 房間真的走完才算全隊搜過
+            seen.put(house.id, brain.now + SEEN_TICKS);
             house = null;
             return true;
         }
@@ -847,14 +868,23 @@ final class AiLoot {
     }
 
 
+    /** 64 格內有站著、沒槍的 AI 隊友。 */
+    private static boolean mateUnarmedNear(AiPlayer p) {
+        for (AiPlayer m : TeamBlackboard.mates(p)) {
+            if (m != p && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceToSqr(p) <= 64 * 64 && m.unarmed()) return true;
+        }
+        return false;
+    }
+
     /** 兩把主武器：盡量一近一遠；手槍只在完全沒槍時拿。回傳要放進哪一格，不要回傳 -1。 */
     private static int gunSlotFor(AiPlayer p, ItemStack s) {
         Inventory inv = p.getInventory();
         ItemStack a = inv.getItem(HotbarRules.LARGE_A), b = inv.getItem(HotbarRules.LARGE_B);
         String type = AiItems.gunType(s);
         if (type.equals("pistol")) return a.isEmpty() && b.isEmpty() ? HotbarRules.LARGE_A : -1;
-        if (a.isEmpty()) return HotbarRules.LARGE_A;
-        if (b.isEmpty()) return HotbarRules.LARGE_B;
+        // 拿「第二把」主武器前先讓給附近沒槍的隊友；另一格是手槍（換主武器）不受限
+        if (a.isEmpty()) return !b.isEmpty() && !AiItems.gunType(b).equals("pistol") && mateUnarmedNear(p) ? -1 : HotbarRules.LARGE_A;
+        if (b.isEmpty()) return !AiItems.gunType(a).equals("pistol") && mateUnarmedNear(p) ? -1 : HotbarRules.LARGE_B;
         if (AiItems.gunType(a).equals("pistol")) return HotbarRules.LARGE_A;
         if (AiItems.gunType(b).equals("pistol")) return HotbarRules.LARGE_B;
         boolean ca = AiItems.isCloseRange(AiItems.gunType(a)), cb = AiItems.isCloseRange(AiItems.gunType(b));
