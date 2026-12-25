@@ -28,7 +28,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGrenadeHand {
     private static final float THROW_TICKS = 7f;
-    private static final float SCALE = 1.6f;
+    private static final float SCALE = 0.9f;
 
     private static ItemStack lastStack = ItemStack.EMPTY;
     private static boolean wasUsing;
@@ -74,7 +74,7 @@ public final class ClientGrenadeHand {
         int light = event.getPackedLight();
 
         // 預設：拿在手上（右下，放大）
-        float ix = 0.5f, iy = -0.42f, iz = -0.8f, scale = SCALE, rot = 0f;
+        float ix = 0.45f, iy = -0.4f, iz = -0.75f, scale = SCALE, rot = 0f;
         float mx = 0.64f, my = -0.6f, mz = -0.72f, mrot = 0f;       // 主手臂位置
         float ox = 0.64f, oy = -1.3f, oz = -0.72f;                    // 副手臂（預設在畫面外）
         float tremble = 0f;
@@ -84,20 +84,20 @@ public final class ClientGrenadeHand {
             float pin = Mth.clamp((t - 3f) / 2.5f, 0f, 1f);        // 右手伸向插銷
             float pull = Mth.clamp((t - 5.5f) / 3f, 0f, 1f);       // 把插銷拉出來
             float fuse = Mth.clamp(t / 50f, 0f, 1f);
-            ix = Mth.lerp(lift, 0.5f, 0.05f); iy = Mth.lerp(lift, -0.42f, -0.34f); iz = Mth.lerp(lift, -0.8f, -0.72f);
-            ox = Mth.lerp(lift, 0.64f, 0.18f); oy = Mth.lerp(lift, -1.3f, -0.62f); oz = -0.7f;   // 副手托住彈體
-            float reachX = Mth.lerp(pin, 0.64f, 0.12f), reachY = Mth.lerp(pin, -0.6f, -0.12f);
-            mx = Mth.lerp(pull, reachX, 0.52f); my = Mth.lerp(pull, reachY, -0.42f); mz = -0.72f - 0.06f * pin * (1f - pull);
+            ix = Mth.lerp(lift, 0.45f, 0.0f); iy = Mth.lerp(lift, -0.4f, -0.3f); iz = Mth.lerp(lift, -0.75f, -0.7f);
+            ox = Mth.lerp(lift, 0.64f, 0.5f); oy = Mth.lerp(lift, -1.3f, -0.72f); oz = -0.7f;   // 副手托住彈體
+            float reachX = Mth.lerp(pin, 0.64f, 0.22f), reachY = Mth.lerp(pin, -0.6f, -0.3f);
+            mx = Mth.lerp(pull, reachX, 0.55f); my = Mth.lerp(pull, reachY, -0.62f); mz = -0.72f - 0.06f * pin * (1f - pull);
             mrot = -20f * pin * (1f - pull);
             tremble = 0.004f + 0.012f * fuse * fuse;
             rot = -8f * lift;
         }
         if (throwing) {
             float a = throwAge / THROW_TICKS;
-            iz = -0.75f - a * 1.8f; iy = -0.34f + a * 0.45f; ix = 0.05f + a * 0.1f;
+            iz = -0.7f - a * 1.8f; iy = -0.3f + a * 0.45f; ix = a * 0.1f;
             scale = SCALE * (1f - 0.55f * a);
             mx = 0.45f; my = -0.4f + 0.1f * a; mz = -0.72f - a * 0.45f; mrot = -55f * a;
-            ox = Mth.lerp(a, 0.18f, 0.6f); oy = Mth.lerp(a, -0.62f, -1.3f); oz = -0.7f;
+            ox = Mth.lerp(a, 0.5f, 0.64f); oy = Mth.lerp(a, -0.72f, -1.3f); oz = -0.7f;
         }
         float shakeX = tremble == 0 ? 0 : Mth.sin((p.tickCount + pt) * 2.3f) * tremble;
         float shakeY = tremble == 0 ? 0 : Mth.cos((p.tickCount + pt) * 2.9f) * tremble;

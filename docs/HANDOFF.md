@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-25　目前版本：**0.73.6**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-25　目前版本：**0.73.7**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.73.7（最新，待實測）**：看使用者 0.73.6 錄影：手榴彈太大、彈體掉出畫面下緣、雙手看不到。`ClientGrenadeHand` 縮小（SCALE 1.6→0.9）、彈體上移到畫面中下，雙手改在彈體兩側下方（副手 x 0.5、主手 x 0.55，y 約 -0.7），位置仍是估的。
 - **0.73.6（最新，待測）**：第三方槍包 immersive_ballistic 的標籤錯誤（缺 doomsday_decoration、connectedglass 方塊）使用者決定隱藏：`core/QuietTagErrors` 對 `net.minecraft.tags.TagLoader` 加 log4j 過濾，只擋 `Couldn't load tag immersive_ballistic:` 開頭的訊息，其他標籤錯誤照常顯示；`ProvingGroundsMod` 建構式呼叫 `install()`。是否生效要看啟動日誌（沒測）。
 - **0.73.5（最新，待實測看姿勢）**：使用者給 M67 對比影片（雙手動畫：拿起放大、左手托彈體、右手拉插銷、甩出）。新增 `ui/ClientGrenadeHand`（RenderHandEvent HIGH，取消原版手部）：拿起時放大在右下；按住＝左手托住彈體、右手伸向插銷再收回、依引信越握越抖；放開或引信滿＝右手甩出、彈體往前飛出視野。手臂用 PlayerRenderer.renderRightHand／LeftHand，位置參數在檔案內各階段，全是估的，要依實測微調。手榴彈模型 firstperson display 改成中性（位置完全由程式控制）。
 - **0.73.4（最新，待測）**：自製手榴彈掐雷：①準心下方引信進度條（`ui/ClientGrenadeBar`，紅色由左往右填滿，超過 80% 轉亮紅）②引信滿時「瞬間丟出並爆炸」：`GrenadeItem.onUseTick` 生成實體後移到眼前 0.8 格立刻 `detonate`，並播出手音（不再是掉在腳邊）。
@@ -147,4 +148,3 @@
 4. AI 會躲龍息火場與酸雨、會引爆炸彈包，在室內會拉絆線。
 ## 批 15 重點（特殊道具第三批：偵測、欺敵、防護類 7 種，共 92 種，版本維持 0.48.1，取自 0cbf2ed）
 - 新道具：無人偵察機、X 光透視眼鏡、死屍偽裝、假的信號槍、假聲產生器、全反擊護盾、這不是外掛?。都是 Q 拿起、右鍵施放。已進戰利品表、佔點自選（假信號槍除外）、圖鑑；競技道具池沒加。AI 會撿會用。
-- 無人機遙控中本體蹲著不動，再按 Q 引爆。身法、電梯、趴下、互動都用 `ActionLock.piloting` 擋掉。
