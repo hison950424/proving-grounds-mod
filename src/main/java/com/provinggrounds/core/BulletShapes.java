@@ -33,7 +33,7 @@ public final class BulletShapes {
         if (state.getBlock() instanceof FenceGateBlock) return fenceGate(
             state.getValue(FenceGateBlock.FACING), state.getValue(BlockStateProperties.OPEN));
         if (state.getBlock() instanceof IronBarsBlock && state.getBlock().getClass() == IronBarsBlock.class) return ironBars();
-        return null;
+        return DoorHoles.shape(state); // 有窗洞的門與活板門（計劃書 01）
     }
 
     /** 柵欄：中柱 6～10 像素＋朝連接方向的兩條橫桿（y 6～9、12～15，寬 2 像素）。 */
