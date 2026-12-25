@@ -425,6 +425,10 @@ final class AiSenses {
     }
 
     /** 受到傷害（AiManager 轉來）。來源是自己、隊友或沒有來源位置時不處理。 */
+    @Nullable private Vec3 lastHitDir;
+    private long lastHitDirTick;
+    private int hitRepeats;
+
     /** 最近打中我的人（身分 → tick），只給選目標評分用。 */
     private final Map<UUID, Long> hitBy = new HashMap<>();
 
@@ -443,8 +447,15 @@ final class AiSenses {
         if (from == null) return;
         Vec3 dir = new Vec3(from.x - self.getX(), 0, from.z - self.getZ());
         if (dir.lengthSqr() < 0.01) return;
-        double err = (self.getRandom().nextDouble() * 2 - 1) * AiTuning.HURT_DIR_ERROR * Mth.DEG_TO_RAD;
-        alert = new Alert(dir.normalize().yRot((float) err), now);
+        // 依強度的命中誤差；3 秒內同方向再中一次，誤差縮小（×0.7，下限一半）
+        double base = AiTuning.hitError(AiDifficultyResolver.getEffectiveTier(self));
+        Vec3 trueDir = dir.normalize();
+        if (lastHitDir != null && now - lastHitDirTick <= 60
+            && Math.acos(Mth.clamp(trueDir.dot(lastHitDir), -1, 1)) * Mth.RAD_TO_DEG <= AiTuning.narrowed(base, hitRepeats)) hitRepeats++;
+        else hitRepeats = 0;
+        lastHitDir = trueDir;
+        lastHitDirTick = now;
+        alert = new Alert(AiTuning.jitter(trueDir, AiTuning.narrowed(base, hitRepeats), self.getRandom()), now);
         if (hits.size() >= 12) hits.remove(0);
         hits.add(alert);
     }

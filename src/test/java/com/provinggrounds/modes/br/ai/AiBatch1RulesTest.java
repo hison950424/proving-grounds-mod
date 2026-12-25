@@ -79,4 +79,23 @@ class AiBatch1RulesTest {
         assertFalse(AiBrain.soloMayChase(3, 1.0, 2));
         assertFalse(AiBrain.soloMayChase(0, 1.0, 1));
     }
+
+    @Test
+    void 方向誤差依強度() {
+        var W = AiDifficultyResolver.Tier.WEAK;
+        var N = AiDifficultyResolver.Tier.NIGHTMARE;
+        assertEquals(45, AiTuning.whizError(W));
+        assertEquals(12, AiTuning.whizError(N));
+        assertEquals(30, AiTuning.hitError(W));
+        assertEquals(4, AiTuning.hitError(N));
+        assertEquals(90, AiTuning.silencedError(W));
+        assertEquals(25, AiTuning.silencedError(N));
+    }
+
+    @Test
+    void 連續同方向命中誤差縮小但有下限() {
+        assertEquals(20, AiTuning.narrowed(20, 0), 1e-9);
+        assertEquals(14, AiTuning.narrowed(20, 1), 1e-9);
+        assertEquals(10, AiTuning.narrowed(20, 5), 1e-9); // 下限為原值一半
+    }
 }

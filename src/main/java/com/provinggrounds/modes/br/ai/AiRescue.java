@@ -68,8 +68,10 @@ public final class AiRescue {
         if (from == null) from = at;
         if (attacker instanceof ServerPlayer shooter && shooter.distanceTo(victim) > AiSuppression.CONFUSE_RANGE
             && com.provinggrounds.compat.GunCompat.isSilenced(shooter.getMainHandItem())) {
-            double a = victim.getRandom().nextDouble() * Math.PI * 2;
-            from = at.add(Math.cos(a) * 20, 0, Math.sin(a) * 20);
+            // 消音遠射：真實方向加上依強度的較大誤差，不再用亂數方向
+            Vec3 d = AiTuning.jitter(from.subtract(at), AiTuning.silencedError(AiDifficultyResolver.getEffectiveTier(victim.getUUID())), victim.getRandom());
+            if (d == null) d = new Vec3(1, 0, 0);
+            from = at.add(d.scale(20));
             attacker = null;
         }
         Vec3 dir = new Vec3(from.x - at.x, 0, from.z - at.z);

@@ -50,8 +50,8 @@ final class AiSuppression {
     void whiz(ServerPlayer shooter, boolean silenced, Vec3 flight) {
         long now = self.server.getTickCount();
         if (brain.senses.sees(shooter.getUUID())) return;
-        if (hidden(shooter, silenced)) confuse(now);
-        else brain.senses.alertFrom(flight.scale(-1), 20, now);
+        if (hidden(shooter, silenced)) confuse(now, flight.scale(-1));
+        else brain.senses.alertFrom(flight.scale(-1), AiTuning.whizError(AiDifficultyResolver.getEffectiveTier(self)), now);
     }
 
     /** 中彈。回傳 true = 消音冷槍，方向已由這裡處理（不要再寫入真實方向）。 */
@@ -69,19 +69,21 @@ final class AiSuppression {
             lockedUntil = now + 60;
             confusedUntil = 0;
         } else {
-            confuse(now);
+            confuse(now, shooter.position().subtract(self.position()));
         }
         return true;
     }
 
-    private void confuse(long now) {
+    private void confuse(long now, Vec3 toward) {
         if (now < lockedUntil || now - lastTrigger < 10) return;
         lastTrigger = now;
         if (now >= confusedUntil) {
             confusedSince = now;
             baseYaw = self.getYRot();
-            double a = self.getRandom().nextDouble() * Math.PI * 2; // 不知道敵人在哪：隨便挑一邊找掩體
-            retreat = self.position().add(Math.cos(a) * 20, 0, Math.sin(a) * 20);
+            // 不知道敵人在哪：用真實方向加上較大的誤差（依強度），不再亂挑一邊跑向射手
+            Vec3 d = AiTuning.jitter(toward, AiTuning.silencedError(AiDifficultyResolver.getEffectiveTier(self)), self.getRandom());
+            if (d == null) d = new Vec3(1, 0, 0);
+            retreat = self.position().add(d.scale(20));
         }
         confusedUntil = now + 80;
     }
