@@ -157,6 +157,8 @@ public final class ClientZones {
             if (dx * dx + dz * dz < z.r * z.r) { in = true; break; }
         }
         if (!in) return;
+        // 0.72.13：自己頭上有遮蔽（室內）就完全不畫雨
+        if (level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(cam.x), (int) Math.floor(cam.z)) > cam.y + 0.5) return;
         com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getParticleShader);
         com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, RAIN_TEX);
         com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
@@ -176,13 +178,13 @@ public final class ClientZones {
                 int x = cx0 + ox, zz = cz0 + oz;
                 int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, zz);
                 double yMin = Math.max(top, cam.y - 8), yMax = cam.y + 10;
-                if (yMax - yMin < 1.0) continue; // 頭上有屋頂：這一格沒有雨
+                if (yMax - yMin < 1.0 || top > cam.y + 2) continue; // 頭上有屋頂：這一格沒有雨（室內窗外也不畫）
                 double px = x + 0.5 - cam.x, pz = zz + 0.5 - cam.z;
                 double len = Math.max(0.001, Math.hypot(px, pz));
                 double ax = -pz / len * 0.5, az = px / len * 0.5;
                 float alpha = (float) ((1.0 - d2 / 81.0) * 0.6 + 0.2);
                 int light = net.minecraft.client.renderer.LevelRenderer.getLightColor(level, new net.minecraft.core.BlockPos(x, (int) yMax, zz));
-                float v0 = (float) yMin * 0.25f + ft, v1 = (float) yMax * 0.25f + ft;
+                float v0 = (float) yMin * 0.25f - ft * 2f, v1 = (float) yMax * 0.25f - ft * 2f; // 減：材質往下捲，雨由上往下落（原本加，變成往上飄；2 為整數，每 20 tick 循環接得上）
                 float r = 20 / 255f, g = 120 / 255f, b = 30 / 255f;
                 bb.vertex(px - ax, yMin - cam.y, pz - az).uv(0f, v1).color(r, g, b, alpha).uv2(light).endVertex();
                 bb.vertex(px + ax, yMin - cam.y, pz + az).uv(1f, v1).color(r, g, b, alpha).uv2(light).endVertex();
