@@ -58,6 +58,11 @@ public final class DeployedStructures {
     private static final Map<Long, Float> BLAST = new HashMap<>();
     private static final Map<Long, Group> GROUPS = new HashMap<>();
     private static final List<Task> TASKS = new ArrayList<>();
+    /** 0.65.0：每格放下的時間（裂痕隨存活時間加深）與最後送出的裂痕階段。 */
+    private record Life(ServerLevel level, long start) {}
+    private static final Map<Long, Life> LIFE = new HashMap<>();
+    private static final Map<Long, long[]> SHOWN = new HashMap<>(); // [階段, 送出的 tick]
+    private static final int CRACK_EVERY = 10, CRACK_RESEND = 200;
 
     private DeployedStructures() {}
 
@@ -109,6 +114,55 @@ public final class DeployedStructures {
         long k = pos.asLong();
         HP.put(k, hp);
         MAX.put(k, hp);
+        LIFE.put(k, new Life(level, level.getGameTime()));
+    }
+
+    /** 裂痕進度（0～1以上）：已存活時間佔總存活時間的比例＋已受傷害佔耐久的比例，兩者相加；≥1 就是壞了。 */
+    private static double progress(ServerLevel level, long key, double[] parts) {
+        Life life = LIFE.get(key);
+        SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
+        Long expire = l == null ? null : l.snow.get(key);
+        double time = 0;
+        if (life != null && expire != null && expire > life.start) {
+            time = Math.max(0, Math.min(1, (level.getGameTime() - life.start) / (double) (expire - life.start)));
+        }
+        Float max = MAX.get(key), hp = HP.get(key);
+        double dmg = max != null && hp != null && max > 0 ? Math.max(0, Math.min(1, 1.0 - hp / max)) : 0;
+        if (parts != null) { parts[0] = time; parts[1] = dmg; }
+        return time + dmg;
+    }
+
+    /** 把裂痕畫出來（階段沒變就不重送，但每 CRACK_RESEND tick 補送一次，避免客戶端 400 tick 後丟掉）。 */
+    private static void showCrack(ServerLevel level, BlockPos pos, double total) {
+        long key = pos.asLong();
+        int stage = Math.min(9, (int) (total * 10));
+        long now = level.getGameTime();
+        long[] last = SHOWN.get(key);
+        if (stage <= 0 && last == null) return;
+        if (last != null && last[0] == stage && now - last[1] < CRACK_RESEND) return;
+        level.destroyBlockProgress(-1 - (int) key, pos, stage <= 0 ? -1 : stage);
+        SHOWN.put(key, new long[] { stage, now });
+    }
+
+    /** 每 CRACK_EVERY tick：所有臨時方塊的裂痕跟著存活時間加深；時間＋傷害加到滿就提早壞。 */
+    private static void tickCracks(net.minecraft.server.MinecraftServer server) {
+        if (LIFE.isEmpty() || server.getTickCount() % CRACK_EVERY != 0) return;
+        double[] parts = new double[2];
+        for (Map.Entry<Long, Life> en : new ArrayList<>(LIFE.entrySet())) {
+            long key = en.getKey();
+            ServerLevel level = en.getValue().level;
+            BlockPos pos = BlockPos.of(key);
+            if (!level.isLoaded(pos)) continue;
+            if (!isDeployed(level, pos)) { LIFE.remove(key); SHOWN.remove(key); continue; } // 到期、被拆走：交給原本的清場
+            double total = progress(level, key, parts);
+            if (total >= 1.0 && parts[0] < 0.98) { // 時間加傷害滿了：提早壞（時間本身快到期就交給原本的到期清除）
+                destroy(level, pos);
+                Group g = GROUPS.get(key);
+                if (g != null) groupLost(g);
+                continue;
+            }
+            showCrack(level, pos, total);
+        }
     }
 
     /** 這格現在是不是道具放的臨時方塊（有登記到期時間、而且方塊種類對得上）。 */
@@ -131,7 +185,7 @@ public final class DeployedStructures {
             if (g != null) groupLost(g);
         } else {
             HP.put(key, left);
-            level.destroyBlockProgress(-1 - (int) key, pos, Math.min(9, (int) ((1f - left / max) * 10)));
+            showCrack(level, pos, progress(level, key, null));
         }
         return true;
     }
@@ -142,6 +196,7 @@ public final class DeployedStructures {
         SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
         if (l != null && l.snow.remove(key) != null) l.setDirty();
         level.destroyBlockProgress(-1 - (int) key, pos, -1);
+        SHOWN.remove(key);
         level.destroyBlock(pos, false);
     }
 
@@ -165,6 +220,8 @@ public final class DeployedStructures {
         MAX.remove(k);
         BLAST.remove(k);
         GROUPS.remove(k);
+        LIFE.remove(k);
+        SHOWN.remove(k);
     }
 
     public static void clearAll() {
@@ -172,6 +229,8 @@ public final class DeployedStructures {
         MAX.clear();
         BLAST.clear();
         GROUPS.clear();
+        LIFE.clear();
+        SHOWN.clear();
         TASKS.clear();
         OWNED.clear();
     }
@@ -183,6 +242,7 @@ public final class DeployedStructures {
 
     /** 每 tick 由 SpecialWorld.tick 呼叫。 */
     public static void tick(net.minecraft.server.MinecraftServer server) {
+        tickCracks(server);
         if (TASKS.isEmpty()) return;
         long now = server.getTickCount();
         List<Task> due = new ArrayList<>();
