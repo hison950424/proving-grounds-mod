@@ -41,7 +41,7 @@ public class RopeLadderItem extends Item {
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.SPEAR;
+        return UseAnim.NONE; // 與自製手榴彈同一套第一人稱持握（無矛的拉弓位移）
     }
 
     @Override

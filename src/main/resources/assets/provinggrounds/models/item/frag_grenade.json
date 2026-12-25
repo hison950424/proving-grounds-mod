@@ -1,4 +1,8 @@
 {
+  "texture_size": [
+    256,
+    256
+  ],
   "textures": {
     "item": "provinggrounds:item/frag_grenade",
     "particle": "provinggrounds:item/frag_grenade"

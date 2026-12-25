@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-25　目前版本：**0.73.2**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-25　目前版本：**0.73.3**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.73.3（最新，待測）**：使用者定下模型美術規則：以後模型貼圖比照 TACZ 解析度（小型物件 256、槍 512）與金屬質感。①手榴彈貼圖重畫成 256x256（鳳梨紋斜面高光、磨損、拉絲不鏽鋼，仍是原創，只參考 TACZ 的解析度與質感，不使用其素材）②戰術繩梯套用同一套第一人稱持握（`RopeLadderItem` 用 `UseAnim.NONE`，模型 firstperson display 與手榴彈一致；手榴彈位置微調時繩梯一起改）。
 - **0.73.2（最新，待測）**：自製手榴彈依實測回饋修改：①持握姿勢（`GrenadeItem` 用 `UseAnim.NONE`，第一人稱不再有矛的位移；模型 display 改成方塊式置中）②落地不再瘋狂彈跳（`GrenadeEntity.onHitBlock`：往上彈的速度小於 0.22 就貼地、水平摩擦 ×0.6，靜止即停）③外觀重做成 Mk2 鳳梨型（五層橢圓彈體、橫溝帶、引信座、長保險桿、拉環，`tools/make_frag_grenade_assets.py`）④爆炸音改用原版 TNT（`sounds.json` grenade.explode 直接引用 minecraft:entity.generic.explode，刪除 explode.ogg）。第一人稱位置是估的，要實測微調 display。階段 4 仍待使用者決定。
 - **0.73.1（最新，待測）**：使用者決定：單人 AI 不一律對正面敵人開火（維持受傷、貼臉 12 格內、背對、有掩體才開），決賽圈忍耐保留（已依場上隊伍數 ≥3 判斷）。`AiArbitrator.engage` 獨狼不開火時，看得到敵人又沒掩體就 `moveToCover`，不站著當靶（記錄在 noFire 原因）。階段 4（換掉 M67）使用者要先測試，暫不做。
 - **0.73.0（最新，待測）**：三份計畫書一次實作。①計畫書 45：背包左鍵單擊補品／電池／核心＝換到第 4 格並自動開始使用（背包不關，`ui/ClientPackUse` 等手上拿到才 useItem，最多等 20 tick）、投擲物單擊換到第 5 格；這三類不再雙擊搬運；讀條中再點同物品取消；使用中的列畫進度條與剩餘秒數；丟棄視窗改水平拉桿（右鍵或拖出背包，總數>1 才開）。lrtactical 醫療品關背包後是否中斷要實測。②計畫書 43：AI 開闊地發呆——`AiCombat.noFireSummary` 記最後沒開槍原因（ai_debug 詳細資料），`[battle_royale.ai] logIdleInCombat`（預設關）40 tick 沒開槍沒移動寫日誌；`AiPro.tickDiscipline` 被子彈掠過即解除、忍耐前先找掩體；`openHide` 掩體搜尋中不再蹲原地（橫移，超過 20 tick 後退）。待使用者確認：單人 AI 是否一律對正面敵人開火、決賽圈忍耐是否保留（`final_circle_discipline`）；`AiArbitrator.engage` 的單人限制這次沒改。③計畫書 44 階段 1～3：自製 `provinggrounds:frag_grenade`（`item/GrenadeItem` 基底＋`FragGrenadeItem`＋`GrenadeEntity`，數值照 M67，素材由 `tools/make_frag_grenade_assets.py` 原創合成，AI 已接入）；階段 4（掉落表／商店／職業／PGConfig 預設清單換用）未做，等使用者實測，場上 M67 照舊。創造分頁可拿。
@@ -147,4 +148,3 @@
 - 與 0cbf2ed 不同：全反擊護盾別人也看得到、連發每一發都反彈；假墓碑與死訊在佔點也能用，被打開、開槍、近戰打到人、用物品都會現形；X 光改比對位置判斷有沒有在動；AI 的自動鎖頭只對親眼看到的目標有效；AI 不碰隊友放的假箱與假墓碑。
 ## 批 15 待測項目
 1. 無人機：右鍵後畫面切過去，WASD、空白、蹲下、滑鼠都能飛；看到的敵人只有自己隊伍看得到外框；Q 引爆、被打爆、10 秒到、本體死亡或倒地後畫面都回到自己，視角正常。
-2. 遙控中本體被打會扣血、被炸飛或腳下方塊消失時位置正確；不能開槍、開箱、抓牆。鏡頭貼牆時畫面變黑。
