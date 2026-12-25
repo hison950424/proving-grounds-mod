@@ -251,9 +251,10 @@ final class AiArbitrator {
         if (!standGround() && !openField && ((meds && (ratio() < AiConfig.retreatRatio() || exposed)) || brain.kite.wants(target) || brain.retaliate.retreating()
             || (variant == Variant.FAKE_RETREAT && now < variantUntil))) return State.RETREAT;
         if (guarding() || (seen && now < closeUntil)) return State.COVER; // 近距離突然冒出敵人：先反打
+        // 被遠距狙擊：不繞側翼，先躲（排在壓上之前，狙擊威脅存在時壓上讓位）
+        if (brain.antiSniper.active()) return State.COVER;
         // 優勢窗口：沒有殘血的人一起壓上
         if (rushing()) return State.PUSH;
-        if (brain.antiSniper.active()) return State.COVER; // 被遠距狙擊：不繞側翼，先躲
         if (brain.threat.lanes.main(now) == ThreatLanes.Kind.SNIPER) return State.COVER; // 主要威脅是狙擊：進掩體、換探頭位置
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
         // 多人交戰同一目標時只有被指派的側翼手繞過去，其他人留在掩體壓制

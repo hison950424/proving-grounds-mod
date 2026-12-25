@@ -19,7 +19,7 @@ import java.util.Set;
  */
 final class AiAntiSniper {
 
-    static final double FAR = 45, SHORT_RANGE = 30, RIFLE_RANGE = 55;
+    static final double SHORT_RANGE = 30, RIFLE_RANGE = 55;
     static final int ACTIVE_TICKS = 100;
     /** 趴下避頭線多久後站起、站起後多久才能再趴。 */
     private static final int DROP_TICKS = 30, DROP_GAP = 20;
@@ -48,10 +48,16 @@ final class AiAntiSniper {
         };
     }
 
-    /** 這個距離的攻擊要不要躲（而不是照常對槍）。 */
-    static boolean shouldDodge(double distance, double ownRange, boolean canDuel, float health) {
-        if (distance <= FAR && distance <= ownRange) return false;
-        return !canDuel || health < 0.7f;
+    /**
+     * 要不要躲（進掩體）而不是照常對槍。不再看固定距離門檻：
+     * 射手拿狙擊槍：除非自己能對狙且血量 ≥ 70%，否則進掩體，不看距離；
+     * 射手拿其他槍：距離在自己的有效射程內就留在掩體還擊（仍要找掩體），超出射程才脫離。
+     */
+    static boolean shouldDodge(double distance, double ownRange, boolean canDuel, float health, boolean shooterSniper) {
+        boolean healthyDuel = canDuel && health >= 0.7f;
+        if (shooterSniper) return !healthyDuel;
+        if (distance <= ownRange) return false;
+        return !healthyDuel;
     }
 
     private static String heldType(ItemStack held) { return AiItems.isGun(held) ? AiItems.gunType(held) : ""; }
@@ -77,8 +83,12 @@ final class AiAntiSniper {
 
     /** 被敵人打到或子彈擦過。about = 帶誤差的開火位置。 */
     void onFire(ServerPlayer shooter, Vec3 about, long now) {
+        ItemStack theirs = shooter.getMainHandItem();
+        int tier = AiDifficultyResolver.getEffectiveTier(self).ordinal();
+        boolean sniper = ThreatLanes.classify(tier, false, false, AiItems.isGun(theirs) ? AiItems.gunType(theirs) : null,
+            shooter.distanceTo(self)) == ThreatLanes.Kind.SNIPER;
         if (!shouldDodge(shooter.distanceTo(self), effectiveRange(heldType(self.getMainHandItem())), canDuel(),
-            self.getHealth() / self.getMaxHealth())) return;
+            self.getHealth() / self.getMaxHealth(), sniper)) return;
         pending = about;
         pendingAt = now;
     }
@@ -160,14 +170,6 @@ final class AiAntiSniper {
         // 踩進掩體的最後一段、樓梯、翻牆、打玻璃：方向交給尋路
         boolean guided = brain.precisionStep || brain.nav.stairFooting() || brain.nav.forceYaw != null || brain.nav.breaking != null;
         if (!guided) {
-            if (now >= nextDrop && self.onGround() && self.getRandom().nextInt(40) == 0) {
-                dropUntil = now + DROP_TICKS;
-                brain.wantProne = true;
-                brain.move = Vec3.ZERO;
-                brain.jump = false;
-                brain.holdStill();
-                return done("趴下避頭線");
-            }
             weave(to, cover != null);
             if (now >= nextJump && self.onGround()) {
                 nextJump = now + 12 + self.getRandom().nextInt(14);

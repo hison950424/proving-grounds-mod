@@ -74,6 +74,11 @@ public final class AiRescue {
             from = at.add(d.scale(20));
             attacker = null;
         }
+        // 報點位置改為「依強度誤差偏轉過的方向」：15 格內開火者可精準鎖定，更遠的不給精準座標
+        if (from != at && at.distanceTo(from) > 15) {
+            Vec3 d = AiTuning.jitter(from.subtract(at), AiTuning.hitError(AiDifficultyResolver.getEffectiveTier(victim.getUUID())), victim.getRandom());
+            if (d != null) from = at.add(d.scale(Math.max(8, at.distanceTo(from))));
+        }
         Vec3 dir = new Vec3(from.x - at.x, 0, from.z - at.z);
         dir = dir.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : dir.normalize();
         long bleed;
@@ -333,8 +338,18 @@ public final class AiRescue {
         for (SquadIntel.SharedIntelEntry e : known) {
             if (e.lastKnownPos.distanceToSqr(info.pos) < range * range) out.add(e.lastKnownPos.add(0, 1.6, 0));
         }
+        // 槍線記憶（只有方向）：10 秒內打過我們的方向也算威脅
+        for (ThreatLanes.Lane lane : brain.threat.lanes.active(now)) {
+            Vec3 eye = info.pos.add(lane.dir.scale(30)).add(0, 1.6, 0);
+            boolean dup = false;
+            for (Vec3 o : out) {
+                Vec3 d = o.subtract(info.pos);
+                if (ThreatLanes.angleDeg(new Vec3(d.x, 0, d.z), lane.dir) < ThreatLanes.MERGE_DEG) { dup = true; break; }
+            }
+            if (!dup) out.add(eye);
+        }
         // 兇手不明（消音冷槍）：剛倒下的幾秒把猜的方向當威脅
-        if (out.isEmpty() && info.attacker == null && now - info.tick < 160) out.add(info.attackerPos.add(0, 1.6, 0));
+        if (out.isEmpty() && info.attacker == null && now - info.tick < 300) out.add(info.attackerPos.add(0, 1.6, 0));
         return out;
     }
 
@@ -350,10 +365,21 @@ public final class AiRescue {
         AiMatchStatsTracker.giveUp(self.getUUID(), info.victim, reason, brain.now);
     }
 
+    /** 純規則：沒有已知威脅時能不能扶——倒地處 80 tick（4 秒）沒新傷害、救援者 60 tick（3 秒）沒中彈、受擊方向被擋住。 */
+    static boolean quiet(long now, long lastDanger, long lastSelfHit, boolean shielded) {
+        return now - lastDanger >= 80 && (lastSelfHit < 0 || now - lastSelfHit >= 60) && shielded;
+    }
+
     private boolean safeToRevive(DownedAlertInfo info) {
         if (!AiConfig.safeReviveEnabled()) return true; // 開關關閉：不做安全閘門（原本的清點條件仍在）
         List<Vec3> threats = threatEyes(info);
-        if (threats.isEmpty()) return true;
+        if (threats.isEmpty()) {
+            // 沒有已知敵人不代表安全：還要倒地處 4 秒內沒新傷害、自己 3 秒內沒中彈、受擊方向有掩體或煙
+            if (dying(info)) return true;
+            Vec3 toward = info.pos.add(info.dir.scale(20)).add(0, 1.6, 0);
+            boolean shielded = brain.senses.safelyBlocked(toward, info.pos.add(0, 0.9, 0)) || brain.senses.smokeCovers(info.pos);
+            return quiet(brain.now, info.lastDanger, brain.lastEnemyHit, shielded);
+        }
         // 瀕死緊急放寬：只要有矮掩體擋著，或一顆煙罩在人身上就搶拉
         if (dying(info) && (solidCovered(threats, info.pos, 2.0) || brain.senses.smokeCovers(info.pos))) return true;
         if (!exposed(threats, info.pos) && (brain.now - info.shelteredAt < 20 || covered(threats, info.pos))) return true;

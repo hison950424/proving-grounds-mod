@@ -158,6 +158,9 @@ final class AiHearing {
         return true;
     }
 
+    /** 有看得到、會落在身邊的投擲物（扶人中止用）。 */
+    boolean grenadeThreat() { return scanThrown() != null; }
+
     @Nullable private Vec3 seenLanding;
     /** 手榴彈的殺傷半徑估計（格）；落點在這範圍內才需要躲。 */
     static final double BLAST_RADIUS = 8;

@@ -11,18 +11,19 @@ class AiGadgetRulesTest {
     @Test
     void dodgesOnlyBeyondOwnRange() {
         double rifle = AiAntiSniper.effectiveRange("rifle"), smg = AiAntiSniper.effectiveRange("smg");
-        assertFalse(AiAntiSniper.shouldDodge(40, rifle, false, 1f), "步槍 40 格照常對槍");
-        assertTrue(AiAntiSniper.shouldDodge(46, rifle, false, 1f), "超過 45 格要躲");
-        assertFalse(AiAntiSniper.shouldDodge(30, smg, false, 1f));
-        assertTrue(AiAntiSniper.shouldDodge(31, smg, false, 1f), "超出衝鋒槍射程要躲");
-        assertTrue(AiAntiSniper.shouldDodge(31, AiAntiSniper.effectiveRange(""), false, 1f), "手上沒槍也要躲");
+        assertFalse(AiAntiSniper.shouldDodge(40, rifle, false, 1f, false), "步槍 40 格照常對槍");
+        assertFalse(AiAntiSniper.shouldDodge(46, rifle, false, 1f, false), "不再有 45 格門檻：射程內就還擊");
+        assertTrue(AiAntiSniper.shouldDodge(56, rifle, false, 1f, false), "超出步槍射程要躲");
+        assertFalse(AiAntiSniper.shouldDodge(30, smg, false, 1f, false));
+        assertTrue(AiAntiSniper.shouldDodge(31, smg, false, 1f, false), "超出衝鋒槍射程要躲");
+        assertTrue(AiAntiSniper.shouldDodge(31, AiAntiSniper.effectiveRange(""), false, 1f, false), "手上沒槍也要躲");
     }
 
     @Test
     void marksmanDuelsWhileHealthy() {
         double sniper = AiAntiSniper.effectiveRange("sniper");
-        assertFalse(AiAntiSniper.shouldDodge(80, sniper, true, 0.7f));
-        assertTrue(AiAntiSniper.shouldDodge(80, sniper, true, 0.69f), "血量不到七成就不對狙");
+        assertFalse(AiAntiSniper.shouldDodge(80, sniper, true, 0.7f, true));
+        assertTrue(AiAntiSniper.shouldDodge(80, sniper, true, 0.69f, true), "血量不到七成就不對狙");
     }
 
     @Test
@@ -60,5 +61,13 @@ class AiGadgetRulesTest {
         assertEquals(1, turned.length(), 1.0e-6);
         assertTrue(turned.x > turned.z && turned.z > 0, "一 tick 只轉一點");
         assertEquals(1, AiPranks.skateTurn(new Vec3(1, 0, 0), new Vec3(-1, 0, 0)).length(), 1.0e-6);
+    }
+
+    @Test
+    void sniperShooterAlwaysForcesCoverUnlessHealthyDuel() {
+        double rifle = AiAntiSniper.effectiveRange("rifle");
+        assertTrue(AiAntiSniper.shouldDodge(20, rifle, false, 1f, true), "對方拿狙擊槍：不看距離都進掩體");
+        assertFalse(AiAntiSniper.shouldDodge(80, AiAntiSniper.effectiveRange("sniper"), true, 0.9f, true), "能對狙且血量夠");
+        assertTrue(AiAntiSniper.shouldDodge(80, AiAntiSniper.effectiveRange("sniper"), true, 0.5f, true));
     }
 }

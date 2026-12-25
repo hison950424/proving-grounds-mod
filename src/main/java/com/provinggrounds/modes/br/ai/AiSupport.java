@@ -819,6 +819,11 @@ final class AiSupport {
         if (id == null) return false;
         ServerPlayer mate = self.server.getPlayerList().getPlayer(id);
         if (mate == null) return false;
+        if (reviveDanger()) { // 扶人中遇到危險：立刻放手，讓閃避與反擊接手
+            br.interruptProgress(self);
+            delayRevive(brain.now + 40);
+            return false;
+        }
         if (healing) stopHealing();
         self.stopUsingItem();
         TaczBot.aim(self, false);
@@ -837,6 +842,18 @@ final class AiSupport {
         brain.snapLook(mate.position().add(0, Math.min(0.5, mate.getBbHeight() * 0.5), 0));
         if (specialIs(SpecialType.FIRST_AID_SHOT)) SpecialUse.useNow(self);
         return true;
+    }
+
+    /** 扶人中的危險：手榴彈快落下、著火中毒、直接中彈、看到敵人進入 25 格。瀕死的緊急放寬不在這裡處理（見 AiRescue）。 */
+    private boolean reviveDanger() {
+        long now = brain.now;
+        if (self.isOnFire() || self.hasEffect(net.minecraft.world.effect.MobEffects.POISON) || self.hasEffect(net.minecraft.world.effect.MobEffects.WITHER)) return true;
+        if (brain.lastEnemyHit >= 0 && now - brain.lastEnemyHit <= 10) return true;
+        if (now % 2 == 0 && brain.hearing.grenadeThreat()) return true;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (c.visible && !c.shared && !c.rough && c.pos.distanceToSqr(self.position()) <= 25 * 25) return true;
+        }
+        return false;
     }
 
     boolean reviveDelayed() { return brain.now < nextRevive; }

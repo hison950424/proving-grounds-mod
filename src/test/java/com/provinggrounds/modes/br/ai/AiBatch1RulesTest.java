@@ -98,4 +98,12 @@ class AiBatch1RulesTest {
         assertEquals(14, AiTuning.narrowed(20, 1), 1e-9);
         assertEquals(10, AiTuning.narrowed(20, 5), 1e-9); // 下限為原值一半
     }
+
+    @Test
+    void 沒有已知威脅也要安靜夠久才扶() {
+        assertTrue(AiRescue.quiet(1000, 900, -1, true));
+        assertFalse(AiRescue.quiet(1000, 950, -1, true)); // 倒地處 2.5 秒前才有傷害
+        assertFalse(AiRescue.quiet(1000, 900, 980, true)); // 救援者 1 秒前中彈
+        assertFalse(AiRescue.quiet(1000, 900, -1, false)); // 受擊方向沒掩體也沒煙
+    }
 }
