@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class MatchResultTeamRowsTest {
 
     private static MatchResult.Row row(String name, String team, String key, int place, int kills, int dmg, int alive) {
-        return new MatchResult.Row(UUID.randomUUID(), name, team, 0xFFFFFF, place, place == 1, false, kills, 0, dmg, alive, 0, 0, 0, key);
+        return new MatchResult.Row(UUID.randomUUID(), name, team, 0xFFFFFF, place, place == 1, false, kills, 0, dmg, alive, 0, 0, 0, key, false, 0);
     }
 
     @Test

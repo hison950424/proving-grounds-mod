@@ -31,7 +31,9 @@ public class MatchResultScreen extends Screen {
     private final MatchResult result;
     private final boolean closeWithGame; // 結算時開的：BR 狀態回到「無」就自動關
     private final List<MatchResult.Highlight> highlights; // 開畫面時算一次，不用每幀重算
-    private final List<MatchResult.Row> sortedRows;
+    private List<MatchResult.Row> sortedRows;
+    private int sortKey;
+    private boolean sortDesc;
     private int scroll;
     private int left, top, w, h, tableTop, visibleRows;
 
@@ -41,6 +43,7 @@ public class MatchResultScreen extends Screen {
         this.closeWithGame = closeWithGame;
         this.highlights = result.highlights();
         this.sortedRows = result.sortedRows();
+        this.sortKey = 0;
         this.teams = MatchResult.teamRows(result.rows());
         this.hasGroups = teams.stream().anyMatch(t -> t.members().size() > 1);
         this.tab = lastTab >= 0 && (lastTab != 0 || hasGroups) ? lastTab : (hasGroups ? 0 : 1);
@@ -107,6 +110,18 @@ public class MatchResultScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
+        if (tab == 1 && my >= tableTop - 2 && my < tableTop + 11) { // 點欄位標題排序：名次、擊殺、傷害、MVP 分
+            int[] cx = colX();
+            int col = -1;
+            for (int i = 0; i < cx.length; i++) if (mx >= cx[i] && (i + 1 >= cx.length || mx < cx[i + 1])) col = i;
+            int key = switch (col) { case 0 -> 0; case 3 -> 1; case 5 -> 2; case 7 -> 3; default -> -1; };
+            if (key < 0) return false;
+            sortDesc = key == sortKey ? !sortDesc : key != 0;
+            sortKey = key;
+            sortedRows = result.sortedRows(sortKey, sortDesc);
+            scroll = 0;
+            return true;
+        }
         if (tab != 0 || my < tableTop + 13) return false;
         int idx = scroll + (int) ((my - (tableTop + 13)) / ROW_H);
         if (idx < 0 || idx >= lines.size() || (idx - scroll) >= visibleRows) return false;
@@ -137,7 +152,8 @@ public class MatchResultScreen extends Screen {
         MatchResult.Row me = null;
         for (MatchResult.Row r : result.rows()) if (r.id().equals(self)) me = r;
         if (me != null) {
-            String mine = String.format("我：第 %d 名／共 %d 隊　擊殺 %d　助攻 %d　傷害 %d　XP +%d", me.place(), teams.size(), me.kills(), me.assists(), me.damage(), me.xp());
+            String mine = String.format("我：第 %d 名／共 %d 隊　擊殺 %d　助攻 %d　傷害 %d　XP +%d", me.place(), teams.size(), me.kills(), me.assists(), me.damage(), me.xp())
+                + (me.ranked() ? String.format("　RP %s%d", me.rp() >= 0 ? "+" : "", me.rp()) : "");
             g.fill(left + 6, top + 41, left + w - 6, top + 53, SELF);
             g.drawString(f, trim(f, mine, w - 20), left + 10, top + 43, me.winner() ? WIN : ACCENT, false);
         }
@@ -165,6 +181,13 @@ public class MatchResultScreen extends Screen {
             g.drawString(f, x.title(), cx + 4, cy + 3, TEXT_DIM, false);
             g.drawString(f, trim(f, x.names(), cw - 8), cx + 4, cy + 12, x.names().equals("無") ? TEXT_DIM : TEXT, false);
             if (!x.value().isEmpty()) g.drawString(f, x.value(), cx + 4, cy + 21, ACCENT, false);
+            if (big) { // MVP 分數構成：擊殺／助攻／傷害／扶起／祭壇／獲勝各得幾分
+                MatchResult.Row mv = result.mvp();
+                if (mv != null) {
+                    String parts = String.join("　", result.scoreBreakdown(mv));
+                    g.drawString(f, trim(f, parts, cw - 90), cx + 80, cy + 21, TEXT_DIM, false);
+                }
+            }
         }
     }
 
@@ -174,8 +197,13 @@ public class MatchResultScreen extends Screen {
 
     private void renderPlayers(GuiGraphics g, Font f, @Nullable UUID self) {
         int[] colX = colX();
-        String[] head = { "名次", "玩家", "隊伍", "擊殺", "助攻", "傷害", "存活", "XP" };
-        for (int i = 0; i < head.length; i++) g.drawString(f, head[i], colX[i], tableTop, TEXT_DIM, false);
+        String[] head = { "名次", "玩家", "隊伍", "擊殺", "助攻", "傷害", "存活", "MVP分", "XP" };
+        int[] sortCol = { 0, -1, -1, 1, -1, 2, -1, 3, -1 };
+        for (int i = 0; i < head.length; i++) {
+            boolean active = sortCol[i] == sortKey && sortCol[i] >= 0;
+            String label = head[i] + (active ? (sortDesc ? "▼" : "▲") : (sortCol[i] >= 0 ? "·" : ""));
+            g.drawString(f, label, colX[i], tableTop, active ? ACCENT : TEXT_DIM, false);
+        }
         g.fill(left + 6, tableTop + 10, left + w - 6, tableTop + 11, BORDER);
         List<MatchResult.Row> rows = sortedRows;
         scroll = Math.min(scroll, Math.max(0, rows.size() - visibleRows));
@@ -191,7 +219,8 @@ public class MatchResultScreen extends Screen {
             g.drawString(f, String.valueOf(r.assists()), colX[4], y, color, false);
             g.drawString(f, String.valueOf(r.damage()), colX[5], y, color, false);
             g.drawString(f, MatchResult.mmss(r.aliveSeconds()), colX[6], y, color, false);
-            g.drawString(f, "+" + r.xp(), colX[7], y, color, false);
+            g.drawString(f, String.format("%.1f", result.score(r)), colX[7], y, color, false);
+            g.drawString(f, "+" + r.xp(), colX[8], y, color, false);
         }
         scrollHint(g, f, rows.size());
     }
@@ -205,7 +234,7 @@ public class MatchResultScreen extends Screen {
         }
         lines = ls;
         int[] colX = colX();
-        String[] head = { "名次", "隊伍（點一下展開）", "", "擊殺", "助攻", "傷害", "存活", "" };
+        String[] head = { "名次", "隊伍（點一下展開）", "", "擊殺", "助攻", "傷害", "存活", "", "" };
         for (int i = 0; i < head.length; i++) g.drawString(f, head[i], colX[i], tableTop, TEXT_DIM, false);
         g.fill(left + 6, tableTop + 10, left + w - 6, tableTop + 11, BORDER);
         scroll = Math.min(scroll, Math.max(0, ls.size() - visibleRows));
@@ -246,7 +275,7 @@ public class MatchResultScreen extends Screen {
 
     private int[] colX() {
         // 名次、玩家（寬）、隊伍、擊殺、助攻、傷害、存活、XP
-        double[] frac = { 0, 0.08, 0.38, 0.52, 0.61, 0.70, 0.80, 0.90 };
+        double[] frac = { 0, 0.07, 0.31, 0.45, 0.53, 0.61, 0.71, 0.80, 0.91 };
         int[] x = new int[frac.length];
         for (int i = 0; i < frac.length; i++) x[i] = left + 8 + (int) ((w - 16) * frac[i]);
         return x;

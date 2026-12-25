@@ -20,7 +20,7 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
 
     public record Row(UUID id, String name, String team, int color, int place, boolean winner, boolean offline,
                       int kills, int assists, int damage, int aliveSeconds, int revives, int altarRevives, int xp,
-                      String teamKey) {}
+                      String teamKey, boolean ranked, int rp) {}
 
     /** 一隊的加總（名次、擊殺、助攻、傷害加總，存活取隊員最長）。 */
     public record TeamRow(String teamKey, String name, int color, int place, boolean winner, int kills, int assists,
@@ -58,6 +58,33 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
         list.sort(Comparator.comparingInt(Row::place).thenComparing(Comparator.comparingInt(Row::kills).reversed())
             .thenComparing(Comparator.comparingInt(Row::damage).reversed()));
         return list;
+    }
+
+    /** 排序後的排行表。key：0 名次、1 擊殺、2 傷害、3 MVP 分；desc＝由大到小（名次預設由小到大）。純函式。 */
+    public List<Row> sortedRows(int key, boolean desc) {
+        List<Row> list = sortedRows();
+        Comparator<Row> c = switch (key) {
+            case 1 -> Comparator.comparingInt(Row::kills);
+            case 2 -> Comparator.comparingInt(Row::damage);
+            case 3 -> Comparator.comparingDouble(this::score);
+            default -> Comparator.comparingInt(Row::place);
+        };
+        if (desc) c = c.reversed(); // desc＝由大到小（名次則是由後往前）
+        list.sort(c);
+        return list;
+    }
+
+    /** MVP 分數拆解：擊殺、助攻、傷害、扶起、祭壇、獲勝加成各得幾分（只列有分的）。 */
+    public List<String> scoreBreakdown(Row r) {
+        Weights w = weights;
+        List<String> out = new ArrayList<>();
+        if (r.kills() > 0) out.add(String.format("擊殺 %.1f", r.kills() * w.kill()));
+        if (r.assists() > 0) out.add(String.format("助攻 %.1f", r.assists() * w.assist()));
+        if (r.damage() > 0) out.add(String.format("傷害 %.1f", r.damage() / Math.max(1f, w.damagePerPoint())));
+        if (r.revives() > 0) out.add(String.format("扶起 %.1f", r.revives() * w.revive()));
+        if (r.altarRevives() > 0) out.add(String.format("祭壇 %.1f", r.altarRevives() * w.altar()));
+        if (r.winner() && w.winBonus() > 0) out.add(String.format("獲勝 %.1f", w.winBonus()));
+        return out;
     }
 
     /** MVP（從所有參與者選，不限獲勝隊伍）；沒有參與者時為 null。 */
@@ -118,6 +145,7 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
             buf.writeVarInt(r.kills()); buf.writeVarInt(r.assists()); buf.writeVarInt(r.damage()); buf.writeVarInt(r.aliveSeconds());
             buf.writeVarInt(r.revives()); buf.writeVarInt(r.altarRevives()); buf.writeVarInt(r.xp());
             buf.writeUtf(r.teamKey());
+            buf.writeBoolean(r.ranked()); buf.writeVarInt(r.rp() + 100000);
         }
     }
 
@@ -133,7 +161,7 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
         for (int i = 0; i < n; i++) {
             rows.add(new Row(buf.readUUID(), buf.readUtf(), buf.readUtf(), buf.readInt(), buf.readVarInt(), buf.readBoolean(), buf.readBoolean(),
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                buf.readUtf()));
+                buf.readUtf(), buf.readBoolean(), buf.readVarInt() - 100000));
         }
         return new MatchResult(label, winners, duration, w, rows);
     }

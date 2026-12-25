@@ -2418,15 +2418,14 @@ public class BattleRoyaleMode {
             int place = winner ? 1 : order.indexOf(teamLast.get(key)) + 1;
             TeamManager.Team team = tm.getTeamOrSolo(part.id);
             var s = part.stats;
-            rows.add(new com.provinggrounds.modes.br.MatchResult.Row(part.id, part.name,
-                team == TeamManager.Team.SOLO ? "孤狼" : team.displayName, colorOf(part.id), place, winner, player(part.id) == null,
-                s.kills, s.assists, Math.round(s.damage), s.aliveTicks / 20, s.revives, s.altarRevives, s.xp, key));
+            Integer rpDelta = null; // 競技才有
             data.addMatch(part.id, part.name, PlayerDataManager.MODE_BR, winner, s.kills, s.deaths, s.assists, s.damage, s.aliveTicks);
             // 另外分開記：娛樂、競技各排位（伺服器數據介面用）
             data.addMatch(part.id, part.name, variant == Variant.COMPETITIVE ? "br_ranked_" + rankQueue.key : "br_casual",
                 winner, s.kills, s.deaths, s.assists, s.damage, s.aliveTicks);
             if (variant == Variant.COMPETITIVE) {
                 var rd = data.applyRankedMatch(part.id, part.name, rankQueue, place, startTeamCount, s.kills, s.assists);
+                rpDelta = rd.delta();
                 ServerPlayer sp = player(part.id);
                 if (sp != null) {
                     String sign = rd.delta() >= 0 ? "+" : "";
@@ -2444,6 +2443,9 @@ public class BattleRoyaleMode {
                         .withStyle(rd.delta() >= 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
                 }
             }
+            rows.add(new com.provinggrounds.modes.br.MatchResult.Row(part.id, part.name,
+                team == TeamManager.Team.SOLO ? "孤狼" : team.displayName, colorOf(part.id), place, winner, player(part.id) == null,
+                s.kills, s.assists, Math.round(s.damage), s.aliveTicks / 20, s.revives, s.altarRevives, s.xp, key, rpDelta != null, rpDelta == null ? 0 : rpDelta));
         }
         var weights = new com.provinggrounds.modes.br.MatchResult.Weights(c.mvpKill.get().floatValue(), c.mvpAssist.get().floatValue(),
             c.mvpDamagePerPoint.get().floatValue(), c.mvpRevive.get().floatValue(), c.mvpAltar.get().floatValue(), c.mvpWinBonus.get().floatValue());
