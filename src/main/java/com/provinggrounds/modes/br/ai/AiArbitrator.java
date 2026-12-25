@@ -373,7 +373,12 @@ final class AiArbitrator {
             double d = target.predicted(brain.now).distanceToSqr(self.position());
             boolean may = AiBrain.soloMayFire(AiDifficultyResolver.getEffectiveTier(self).ordinal(), Math.sqrt(d),
                 brain.combat.coverPosition() != null || brain.covered(), target.visible && target.facingAway);
-            if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35) && !may) return false;
+            if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35) && !may) {
+                // 不開火也不能站著當靶：看得到敵人就找掩體躲（計畫書 43）
+                if (target.visible && !brain.covered() && brain.support.moveToCover(target.pos)) brain.combat.noFire("獨狼不開火：先找掩體");
+                else brain.combat.noFire("獨狼不暴露位置");
+                return false;
+            }
         }
         // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
         if (brain.thirdParty.holding() && brain.senses.hits.isEmpty() && !brain.ambush.active() && !brain.retaliate.active()
