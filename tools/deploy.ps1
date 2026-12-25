@@ -110,6 +110,13 @@ foreach ($dir in $modsDirs) {
     Write-Host "  已放入：$dir" -ForegroundColor Green
 }
 
+# 刪除目錄裡舊版本的單一模組 zip（只認 provinggrounds-數字.數字.數字.zip，且不是這次的檔名；其他檔案一律不碰）
+function Remove-OldModZips([string]$dir, [string]$keepName) {
+    Get-ChildItem -LiteralPath $dir -Filter 'provinggrounds-*.zip' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^provinggrounds-\d+\.\d+\.\d+\.zip$' -and $_.Name -ne $keepName } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force; Write-Host "  刪除舊版壓縮檔：$($_.FullName)" }
+}
+
 # ── 3. 打包客戶端模組包 ──
 Write-Host '[3/4] 打包客戶端模組包到桌面' -ForegroundColor Cyan
 $packName = $cfg.packName
@@ -160,6 +167,7 @@ try {
 } finally { $zip.Dispose() }
 Move-Item -LiteralPath $modTmp -Destination $modZip -Force
 Write-Host "  單一模組：$modZip" -ForegroundColor Green
+Remove-OldModZips (Split-Path -Parent $modZip) (Split-Path -Leaf $modZip)
 
 Export-ReleaseNotes $version
 
