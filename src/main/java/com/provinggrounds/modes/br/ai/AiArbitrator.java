@@ -927,6 +927,15 @@ final class AiArbitrator {
             detail = "掃視懷疑區域";
             return true;
         }
+        // 先進掩體再架槍（0.69.0）：敵人看不到、只是警戒架角時，附近有掩體就先走進去，到了再架槍
+        if (target != null && !target.visible && armed()
+            && target.predicted(brain.now).distanceToSqr(self.position()) > 8 * 8
+            && brain.support.moveToCover(target.predicted(brain.now))) {
+            brain.sprint = false;
+            detail = "先進掩體再架槍";
+            brain.state = "移入掩體";
+            return true;
+        }
         if (engage(target, false)) { // 只架槍掃視，不追出去
             detail = "架槍掃視";
             return true;

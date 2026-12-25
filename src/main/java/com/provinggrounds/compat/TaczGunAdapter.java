@@ -595,6 +595,66 @@ public class TaczGunAdapter implements GunAdapter {
         }
     }
 
+    private static final String[] ATT_TYPES = { "SCOPE", "MUZZLE", "GRIP", "LASER", "STOCK", "EXTENDED_MAG" };
+    private static Object typeConst(String name) throws ReflectiveOperationException {
+        Class<?> typeClass = Class.forName("com.tacz.guns.api.item.attachment.AttachmentType");
+        return typeClass.getMethod("valueOf", String.class).invoke(null, name);
+    }
+
+    @Override
+    public net.minecraft.world.item.ItemStack installedAttachmentStack(net.minecraft.world.item.ItemStack gunStack, String type) {
+        if (gunStack.isEmpty() || !installApi()) return net.minecraft.world.item.ItemStack.EMPTY;
+        try {
+            Object iGun = getIGun.invoke(null, gunStack);
+            if (iGun == null) return net.minecraft.world.item.ItemStack.EMPTY;
+            Object old = getAttachmentOfType.invoke(iGun, gunStack, typeConst(type));
+            return old instanceof net.minecraft.world.item.ItemStack s ? s.copy() : net.minecraft.world.item.ItemStack.EMPTY;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        }
+    }
+
+    private static Method allowAttachmentTypeM;
+
+    @Override
+    public java.util.List<String> allowedAttachmentTypes(net.minecraft.world.item.ItemStack gunStack) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (gunStack.isEmpty() || !installApi()) return out;
+        try {
+            Object iGun = getIGun.invoke(null, gunStack);
+            if (iGun == null) return out;
+            if (allowAttachmentTypeM == null) {
+                allowAttachmentTypeM = Class.forName("com.tacz.guns.api.item.IGun").getMethod("allowAttachmentType",
+                    net.minecraft.world.item.ItemStack.class, Class.forName("com.tacz.guns.api.item.attachment.AttachmentType"));
+            }
+            for (String t : ATT_TYPES) {
+                if (Boolean.TRUE.equals(allowAttachmentTypeM.invoke(iGun, gunStack, typeConst(t)))) out.add(t);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return new java.util.ArrayList<>(java.util.List.of(ATT_TYPES));
+        }
+        return out;
+    }
+
+    @Override
+    public net.minecraft.world.item.ItemStack removeAttachment(net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.item.ItemStack gunStack, String type) {
+        if (gunStack.isEmpty() || !installApi()) return net.minecraft.world.item.ItemStack.EMPTY;
+        try {
+            Object iGun = getIGun.invoke(null, gunStack);
+            if (iGun == null || Boolean.TRUE.equals(hasAttachmentLock.invoke(iGun, gunStack))) return net.minecraft.world.item.ItemStack.EMPTY;
+            Object t = typeConst(type);
+            Object old = getAttachmentOfType.invoke(iGun, gunStack, t);
+            if (!(old instanceof net.minecraft.world.item.ItemStack s) || s.isEmpty()) return net.minecraft.world.item.ItemStack.EMPTY;
+            if ("EXTENDED_MAG".equals(type)) dropAllAmmo.invoke(iGun, player, gunStack);
+            unloadAttachmentM.invoke(iGun, gunStack, t);
+            postChangeEvent.invoke(null, player, gunStack);
+            return s.copy();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        }
+    }
+
     // ── 假槍聲（第四份計畫書 33 號）────────────────────────────────────────────
     // 用 TACZ 自己的封包 ServerMessageSound（槍 ID、聲音名稱 "shoot"）綁在一個實體上，送給追蹤那個實體的玩家。
 

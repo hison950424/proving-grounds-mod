@@ -68,6 +68,9 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
         return items;
     }
 
+    /** 墓碑主人的名字（空字串＝沒有）。 */
+    public String ownerName() { return owner; }
+
     public void setOwner(String name) {
         owner = name;
         setChanged();

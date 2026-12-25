@@ -4,6 +4,7 @@ import com.provinggrounds.block.CrateBlock;
 import com.provinggrounds.block.CrateBlockEntity;
 import com.provinggrounds.block.PackMenu;
 import com.provinggrounds.block.TombstoneBlock;
+import com.provinggrounds.block.TombstoneBlockEntity;
 import com.provinggrounds.modes.BattleRoyaleMode;
 import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
@@ -47,14 +48,15 @@ public final class NearbyOpen {
         if (aim.getType() == HitResult.Type.BLOCK) {
             BlockPos ap = aim.getBlockPos();
             BlockState as = level.getBlockState(ap);
-            if (as.getBlock() instanceof TombstoneBlock || (as.getBlock() instanceof CrateBlock && level.getBlockEntity(ap) instanceof CrateBlockEntity c && c.isFake())) {
+            if ((as.getBlock() instanceof TombstoneBlock && level.getBlockEntity(ap) instanceof TombstoneBlockEntity tb0 && tb0.fakeOwner() != null) || (as.getBlock() instanceof CrateBlock && level.getBlockEntity(ap) instanceof CrateBlockEntity c && c.isFake())) {
                 use(level, p, ap);
                 return true;
             }
         }
         List<BlockPos> crates = new ArrayList<>();
-        BlockPos tomb = null;
-        double tombD = reach * reach;
+        List<BlockPos> tombs = new ArrayList<>();
+        BlockPos fakeTomb = null;
+        double fakeD = reach * reach;
         int r = (int) Math.ceil(reach);
         BlockPos c0 = BlockPos.containing(eye);
         for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
@@ -67,9 +69,13 @@ public final class NearbyOpen {
             if (d > reach * reach || !visible(level, p, eye, mid, pos)) continue;
             if (crate) {
                 if (level.getBlockEntity(pos) instanceof CrateBlockEntity ce && !ce.isFake()) crates.add(pos.immutable());
-            } else if (d < tombD) { tombD = d; tomb = pos.immutable(); }
+            } else if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity te) {
+                if (te.fakeOwner() == null) tombs.add(pos.immutable());
+                else if (d < fakeD) { fakeD = d; fakeTomb = pos.immutable(); } // 死屍偽裝：只有附近沒別的東西時才觸發
+            }
         }
         crates.sort(Comparator.comparingDouble(pos -> Vec3.atCenterOf(pos).distanceToSqr(eye)));
+        tombs.sort(Comparator.comparingDouble(pos -> Vec3.atCenterOf(pos).distanceToSqr(eye)));
         List<ItemEntity> ground = new ArrayList<>();
         for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty())) {
             if (e.position().distanceToSqr(eye) > reach * reach || !visible(level, p, eye, e.position().add(0, 0.15, 0), null)) continue;
@@ -78,9 +84,9 @@ public final class NearbyOpen {
         ground.sort(Comparator.comparingDouble(e -> e.position().distanceToSqr(eye)));
         if (ground.size() > MAX_GROUND) ground = new ArrayList<>(ground.subList(0, MAX_GROUND));
 
-        if (crates.isEmpty() && ground.isEmpty()) {
-            if (tomb == null) return false;
-            use(level, p, tomb);
+        if (crates.isEmpty() && ground.isEmpty() && tombs.isEmpty()) {
+            if (fakeTomb == null) return false;
+            use(level, p, fakeTomb);
             return true;
         }
         if (!crates.isEmpty() && BattleRoyaleMode.get().getPhase() == BattleRoyaleMode.Phase.PREPARING) {
@@ -93,6 +99,11 @@ public final class NearbyOpen {
         for (BlockPos pos : crates) {
             groups.add(new PackMenu.Group(false, CrateBlockEntity.SIZE, "物資箱 " + n++));
             containers.add((Container) level.getBlockEntity(pos));
+        }
+        for (BlockPos pos : tombs) { // 墓碑併入清單（0.69.0）
+            if (!(level.getBlockEntity(pos) instanceof TombstoneBlockEntity te)) continue;
+            groups.add(new PackMenu.Group(false, TombstoneBlockEntity.SIZE, te.ownerName().isEmpty() ? "墓碑" : te.ownerName() + " 的墓碑"));
+            containers.add(te.contents());
         }
         if (!ground.isEmpty()) {
             groups.add(new PackMenu.Group(true, ground.size(), "地面物品"));

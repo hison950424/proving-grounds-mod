@@ -24,8 +24,6 @@ import javax.annotation.Nullable;
  */
 public class SpectateInventoryScreen extends Screen {
 
-    private static final int W = 176, H = 156;
-
     @Nullable private SpectateInvPacket data;
     private int ticks;
 
@@ -91,54 +89,64 @@ public class SpectateInventoryScreen extends Screen {
     @Override
     public boolean isPauseScreen() { return false; }
 
+    private static final int BG = 0xF00A0E16, EDGE = 0xFF2A3344, HEAD = 0xFFE8D060, DIM = 0xFFA0A8B8;
+
+    /** 跟背包畫面（PackScreen）同一套深色風格：左＝裝備與快捷欄，右＝背包格（鎖住的打叉變暗）。 */
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        int x = (width - W) / 2, y = (height - H) / 2;
-        ChestSideLayout.panel(g, x, y, W, H);
+        int w = 330, h = 168;
+        int x = (width - w) / 2, y = (height - h) / 2;
+        g.fill(x - 4, y - 4, x + w + 4, y + h + 4, EDGE);
+        g.fill(x - 3, y - 3, x + w + 3, y + h + 3, BG);
         SpectateInvPacket d = data;
         if (d == null || d.items().size() < SpectateInvPacket.SIZE) {
-            g.drawString(font, "讀取中…", x + 8, y + 8, 0xFF303030, false);
+            g.drawString(font, "讀取中…", x + 8, y + 8, HEAD, false);
             return;
         }
         ItemStack hover = ItemStack.EMPTY;
-        g.drawString(font, d.name() + "（唯讀）", x + 8, y + 6, 0xFF303030, false);
-        g.drawString(font, "頭胸腿腳　副手　背包　特殊", x + 8, y + 18, 0xFF404040, false);
-        int row = y + 28;
-        ItemStack h;
+        g.drawString(font, d.name() + "（唯讀）", x + 6, y + 6, HEAD, false);
+        g.fill(x + 4, y + 18, x + w - 4, y + 19, EDGE);
+        // 左：裝備
+        g.drawString(font, "裝備", x + 6, y + 24, DIM, false);
+        ItemStack t;
         for (int i = 0; i < 4; i++) { // 36 腳、37 腿、38 胸、39 頭
-            h = slot(g, d.items().get(39 - i), x + 8 + i * 18, row, false, mouseX, mouseY);
-            if (!h.isEmpty()) hover = h;
+            t = slot(g, d.items().get(39 - i), x + 8 + i * 20, y + 36, false, mouseX, mouseY);
+            if (!t.isEmpty()) hover = t;
         }
-        h = slot(g, d.items().get(40), x + 88, row, false, mouseX, mouseY);
-        if (!h.isEmpty()) hover = h;
-        h = slot(g, d.backpack(), x + 116, row, false, mouseX, mouseY);
-        if (!h.isEmpty()) hover = h;
-        h = slot(g, d.special(), x + 144, row, false, mouseX, mouseY);
-        if (!h.isEmpty()) hover = h;
-        g.drawString(font, "背包", x + 8, y + 50, 0xFF404040, false);
-        for (int i = 9; i <= 35; i++) {
-            h = slot(g, d.items().get(i), x + 8 + ((i - 9) % 9) * 18, y + 60 + ((i - 9) / 9) * 18, (d.lockedMask() & (1L << i)) != 0, mouseX, mouseY);
-            if (!h.isEmpty()) hover = h;
-        }
-        g.drawString(font, "快捷欄 1～9（槍、槍、近戰、補品、投擲物…）", x + 8, y + 118, 0xFF404040, false);
+        t = slot(g, d.items().get(40), x + 96, y + 36, false, mouseX, mouseY);
+        if (!t.isEmpty()) hover = t;
+        t = slot(g, d.backpack(), x + 118, y + 36, false, mouseX, mouseY);
+        if (!t.isEmpty()) hover = t;
+        t = slot(g, d.special(), x + 140, y + 36, false, mouseX, mouseY);
+        if (!t.isEmpty()) hover = t;
+        g.drawString(font, "頭　胸　腿　腳　　副手 背包 特殊", x + 8, y + 56, DIM, false);
+        g.drawString(font, "快捷欄（1～2 槍、3 近戰、其餘補品與投擲物）", x + 6, y + 76, DIM, false);
         for (int i = 0; i < 9; i++) {
-            int sx = x + 8 + i * 18;
-            h = slot(g, d.items().get(i), sx, y + 130, false, mouseX, mouseY);
-            if (!h.isEmpty()) hover = h;
-            g.drawCenteredString(font, String.valueOf(i + 1), sx + 8, y + 147, 0xFFFFFFFF);
+            int sx = x + 8 + (i % 5) * 20, sy = y + 90 + (i / 5) * 24;
+            t = slot(g, d.items().get(i), sx, sy, false, mouseX, mouseY);
+            if (!t.isEmpty()) hover = t;
+            g.drawString(font, String.valueOf(i + 1), sx + 1, sy + 17, DIM, false);
         }
+        // 右：背包
+        g.fill(x + 168, y + 22, x + 169, y + h - 4, EDGE);
+        g.drawString(font, "背包", x + 176, y + 24, DIM, false);
+        for (int i = 9; i <= 35; i++) {
+            t = slot(g, d.items().get(i), x + 176 + ((i - 9) % 9) * 17, y + 38 + ((i - 9) / 9) * 19, (d.lockedMask() & (1L << i)) != 0, mouseX, mouseY);
+            if (!t.isEmpty()) hover = t;
+        }
+        g.drawString(font, "按背包鍵關閉", x + 176, y + h - 14, DIM, false);
         if (!hover.isEmpty()) g.renderTooltip(font, hover, mouseX, mouseY);
     }
 
     /** 畫一格；滑鼠在上面時回傳裡面的物品。 */
     private ItemStack slot(GuiGraphics g, ItemStack s, int x, int y, boolean locked, int mx, int my) {
-        g.fill(x - 1, y - 1, x + 17, y + 17, 0xFF555555);
-        g.fill(x, y, x + 16, y + 16, locked ? 0xFF505050 : 0xFF8B8B8B);
+        g.fill(x - 1, y - 1, x + 17, y + 17, EDGE);
+        g.fill(x, y, x + 16, y + 16, locked ? 0xFF1A1E28 : 0xFF202838);
         if (!s.isEmpty()) {
             g.renderItem(s, x, y);
             g.renderItemDecorations(font, s, x, y);
         } else if (locked) {
-            g.drawCenteredString(font, "×", x + 8, y + 4, 0xFF909090);
+            g.drawCenteredString(font, "×", x + 8, y + 4, 0xFF707888);
         }
         return mx >= x && mx < x + 16 && my >= y && my < y + 16 ? s : ItemStack.EMPTY;
     }

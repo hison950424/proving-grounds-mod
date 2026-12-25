@@ -94,6 +94,16 @@ public interface GunAdapter {
     default java.util.List<net.minecraft.world.item.ItemStack> removeAttachments(net.minecraft.world.entity.player.Player player,
             net.minecraft.world.item.ItemStack gun) { return java.util.List.of(); }
 
+    /** 槍上某部位目前裝的配件（複本；空著或查不到回傳空物品）。兩端都可呼叫。 */
+    default net.minecraft.world.item.ItemStack installedAttachmentStack(net.minecraft.world.item.ItemStack gun, String type) { return net.minecraft.world.item.ItemStack.EMPTY; }
+
+    /** 這把槍有哪些配件部位可以裝（SCOPE、MUZZLE…）；查不到回傳空清單。兩端都可呼叫。 */
+    default java.util.List<String> allowedAttachmentTypes(net.minecraft.world.item.ItemStack gun) { return java.util.List.of(); }
+
+    /** 只拆槍上某個部位的配件（伺服器端；會改動 gun）。回傳拆下的配件，拆不下回傳空物品。 */
+    default net.minecraft.world.item.ItemStack removeAttachment(net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.item.ItemStack gun, String type) { return net.minecraft.world.item.ItemStack.EMPTY; }
+
     /** 這把槍有沒有裝消音器（槍口配件 ID 含 silencer／suppressor）。兩端都可呼叫。 */
     default boolean isSilenced(net.minecraft.world.item.ItemStack gun) { return false; }
 

@@ -59,6 +59,19 @@ public final class GunCompat {
         return active == null || gun.isEmpty() ? null : active.installedAttachmentId(gun, type);
     }
 
+    public static net.minecraft.world.item.ItemStack installedAttachmentStack(net.minecraft.world.item.ItemStack gun, String type) {
+        return active == null || gun.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : active.installedAttachmentStack(gun, type);
+    }
+
+    public static java.util.List<String> allowedAttachmentTypes(net.minecraft.world.item.ItemStack gun) {
+        return active == null || gun.isEmpty() ? java.util.List.of() : active.allowedAttachmentTypes(gun);
+    }
+
+    public static net.minecraft.world.item.ItemStack removeAttachment(net.minecraft.world.entity.player.Player p,
+            net.minecraft.world.item.ItemStack gun, String type) {
+        return active == null || gun.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : active.removeAttachment(p, gun, type);
+    }
+
     /** 這把槍一個彈匣的容量；查不到回傳 0。 */
     public static int magazineSize(net.minecraft.world.item.ItemStack gun) {
         if (active == null || gun.isEmpty()) return 0;
