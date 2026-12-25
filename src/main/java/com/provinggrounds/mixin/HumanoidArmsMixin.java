@@ -95,20 +95,21 @@ public abstract class HumanoidArmsMixin {
         applyBatteryArmPose(p, m);
     }
 
+    /** 胸口插能量核心：雙手往前收到胸口前方合握，讀條中隨進度輕輕往內按壓。 */
     private static void applyBatteryArmPose(Player p, HumanoidModel<?> m) {
         if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
         int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
-        float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 10.0f));
-        boolean right = (p.getUsedItemHand() == InteractionHand.MAIN_HAND)
-            == (p.getMainArm() == HumanoidArm.RIGHT);
-        ModelPart arm = right ? m.rightArm : m.leftArm;
-        float wobble = elapsed >= 15 ? (float) Math.sin(elapsed * 0.6f) * 0.045f : 0f;
-        float targetX = -1.92f + wobble;
-        float targetY = m.head.yRot + (right ? -0.35f : 0.35f);
-        float targetZ = right ? -0.52f : 0.52f;
-        arm.xRot = arm.xRot + (targetX - arm.xRot) * lift;
-        arm.yRot = arm.yRot + (targetY - arm.yRot) * lift;
-        arm.zRot = arm.zRot + (targetZ - arm.zRot) * lift;
+        float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 8.0f));
+        float progress = Math.min(1f, elapsed / (float) p.getUseItem().getUseDuration());
+        float press = (float) Math.sin(elapsed * (0.5f + 0.5f * progress)) * 0.05f * progress;
+        float targetX = -1.15f + press;
+        for (int i = 0; i < 2; i++) {
+            ModelPart arm = i == 0 ? m.rightArm : m.leftArm;
+            float yaw = i == 0 ? -0.55f : 0.55f;
+            arm.xRot = arm.xRot + (targetX - arm.xRot) * lift;
+            arm.yRot = arm.yRot + (yaw - arm.yRot) * lift;
+            arm.zRot = arm.zRot * (1f - lift);
+        }
     }
 
     private static void copyToPart(Hitbox.PartTransform src, ModelPart dst) {

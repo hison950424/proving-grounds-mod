@@ -320,19 +320,63 @@ public class ArmorBatteryItem extends Item {
         int elapsed = getUseDuration(stack) - remainingUseTicks;
         applySpeedPenalty(p);
         if (level instanceof ServerLevel sl) {
+            int total = getUseDuration(stack);
+            float progress = Math.min(1f, elapsed / (float) total);
+            Vector3f color = coreColor(p);
+            // 胸口能量核心：粒子由外圍螺旋收進胸口，越接近完成收得越緊、越密
             if (elapsed % 2 == 0) {
-                DustParticleOptions cyanDust = new DustParticleOptions(CYAN, 0.85f);
-                double t = (elapsed % 14) / 14.0;
-                double py = p.getY() + 1.75 - t * 1.45;
-                double ang = elapsed * 0.55;
-                sl.sendParticles(cyanDust,
-                    p.getX() + Math.cos(ang) * 0.34, py, p.getZ() + Math.sin(ang) * 0.34,
-                    2, 0.08, 0.05, 0.08, 0.01);
+                DustParticleOptions dust = new DustParticleOptions(color, 0.8f + 0.5f * progress);
+                double radius = 0.75 * (1.0 - progress) + 0.12;
+                for (int i = 0; i < 2; i++) {
+                    double ang = elapsed * 0.5 + i * Math.PI;
+                    sl.sendParticles(dust,
+                        p.getX() + Math.cos(ang) * radius, p.getY() + 1.15 + Math.sin(elapsed * 0.3 + i) * 0.1, p.getZ() + Math.sin(ang) * radius,
+                        1, 0.02, 0.02, 0.02, 0.0);
+                }
             }
-            if (elapsed % 10 == 0) {
+            // 音效隨讀秒升高：每 5 tick 一聲，音調 0.7 → 1.9
+            if (elapsed % 5 == 0) {
                 level.playSound(null, p.getX(), p.getY() + 1.2, p.getZ(),
-                    com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_CHARGE.get(), SoundSource.PLAYERS, 0.45f, 1.05f);
+                    com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_CHARGE.get(), SoundSource.PLAYERS,
+                    0.35f + 0.25f * progress, chargePitch(progress));
             }
+        }
+    }
+
+    /** 讀條音調：進度 0→1 對應 0.7→1.9（升高）。 */
+    public static float chargePitch(float progress) {
+        return 0.7f + 1.2f * Math.max(0f, Math.min(1f, progress));
+    }
+
+    /** 能量核心光色：依胸甲護盾等級（白／藍／紫／紅），沒穿甲用青色。 */
+    public static Vector3f coreColor(LivingEntity e) {
+        EvoShieldSystem.Tier t = EvoShieldSystem.tierOf(e.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST));
+        if (t == EvoShieldSystem.Tier.NONE) return CYAN;
+        int c = t.color;
+        // 白、深藍、深紫、深紅在粒子上偏暗，往亮處提一點
+        float r = ((c >> 16) & 0xFF) / 255f, g = ((c >> 8) & 0xFF) / 255f, b = (c & 0xFF) / 255f;
+        if (t != EvoShieldSystem.Tier.T1) { r = Math.min(1f, r * 1.3f + 0.1f); g = Math.min(1f, g * 1.3f + 0.1f); b = Math.min(1f, b * 1.3f + 0.1f); }
+        return new Vector3f(r, g, b);
+    }
+
+    /** 完成瞬間：一圈光從胸口擴散到全身（多層環往外推＋由下往上掃）。 */
+    private static void burstFromChest(ServerLevel sl, ServerPlayer p) {
+        Vector3f color = coreColor(p);
+        for (int ring = 0; ring < 3; ring++) {
+            DustParticleOptions dust = new DustParticleOptions(color, 1.1f);
+            double radius = 0.25 + ring * 0.3;
+            for (int i = 0; i < 16; i++) {
+                double ang = i * Math.PI / 8;
+                sl.sendParticles(dust, p.getX() + Math.cos(ang) * radius, p.getY() + 1.15, p.getZ() + Math.sin(ang) * radius, 1, 0, 0, 0, 0);
+            }
+        }
+        for (int i = 0; i < 20; i++) {
+            double ang = i * Math.PI / 10;
+            sl.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1.15, p.getZ(), 0, Math.cos(ang), 0.0, Math.sin(ang), 0.25);
+        }
+        for (int i = 0; i < 10; i++) { // 全身上下掃
+            DustParticleOptions dust = new DustParticleOptions(color, 1.0f);
+            sl.sendParticles(dust, p.getX(), p.getY() + 0.1 + i * 0.19, p.getZ(), 3, 0.35, 0.03, 0.35, 0.0);
         }
     }
 
@@ -392,6 +436,7 @@ public class ArmorBatteryItem extends Item {
             if (used) {
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
                     com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 1.0f);
+                if (level instanceof ServerLevel sl) burstFromChest(sl, p);
                 stack.shrink(1);
                 stack.removeTagKey(TAG_CHARGES);
             }

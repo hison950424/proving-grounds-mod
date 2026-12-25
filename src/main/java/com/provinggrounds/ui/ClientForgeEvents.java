@@ -135,23 +135,24 @@ public final class ClientForgeEvents {
         }
     }
 
-    /** 第一人稱使用護甲電池：將手持電池舉向鏡頭側邊（頭部旁），並於階段 2 加入微幅電弧振動。 */
+    /** 第一人稱使用護甲電池：手持電池移到胸口前方，往內按壓（胸口插能量核心），越接近完成按得越快。 */
     @SubscribeEvent
     public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
         if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
-        int elapsed = stack.getUseDuration() - mc.player.getUseItemRemainingTicks();
-        float lift = Math.min(1.0f, Math.max(0.0f, (elapsed + event.getPartialTick()) / 10.0f));
+        float t = stack.getUseDuration() - mc.player.getUseItemRemainingTicks() + event.getPartialTick();
+        float lift = Math.min(1.0f, Math.max(0.0f, t / 8.0f));
+        float progress = Math.min(1f, t / (float) stack.getUseDuration());
         float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
             == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
         com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();
-        float pulse = elapsed >= com.provinggrounds.item.ArmorBatteryItem.PHASE1_TICKS
-            ? (float) Math.sin((elapsed + event.getPartialTick()) * 1.4f) * 0.015f : 0f;
-        pose.translate(side * (-0.12f * lift) + pulse, 0.24f * lift + pulse * 0.5f, -0.10f * lift);
-        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * 24.0f * lift));
-        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-18.0f * lift));
+        float press = (float) Math.sin(t * (0.5f + 0.5f * progress)) * 0.03f * progress;
+        // 往畫面中央、往下（胸口方向），按壓時往前後推一點
+        pose.translate(side * (-0.42f * lift), -0.22f * lift, (-0.18f + press) * lift);
+        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * -20.0f * lift));
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(35.0f * lift));
     }
 
     /**
