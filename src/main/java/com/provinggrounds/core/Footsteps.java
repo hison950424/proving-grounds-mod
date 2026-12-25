@@ -124,6 +124,8 @@ public final class Footsteps {
         return SpatialFootstepMath.PoseKind.WALK;
     }
 
+    private static float clientLastStepWalk = -1f;
+
     /** 玩家腳步聲主入口（EntitySpecialMixin 攔截原版 playStepSound 後呼叫）。 */
     public static boolean play(Player p, BlockPos pos, BlockState state) {
         if (state.liquid()) return false;
@@ -136,6 +138,10 @@ public final class Footsteps {
 
         if (p.level().isClientSide()) {
             if (!p.isLocalPlayer()) return true; // 遠端玩家腳步由伺服器 TacticalStepPacket 精準同步，不重複觸發
+            // 站著不動卻出聲（蹬牆跳後殘留的位移讓 moveDist 一直累積）：跟伺服器一樣，自上次出聲起水平步距沒增加夠就不出聲
+            float walkNow = p.walkDist;
+            if (clientLastStepWalk >= 0 && walkNow >= clientLastStepWalk && walkNow - clientLastStepWalk < MIN_WALK_BETWEEN_STEPS) return true;
+            clientLastStepWalk = walkNow;
             boolean firstSprint = (pose == SpatialFootstepMath.PoseKind.SPRINT) && !clientWasSprinting;
             clientWasSprinting = (pose == SpatialFootstepMath.PoseKind.SPRINT);
             LocalAudioHandler h = localHandler;

@@ -2333,6 +2333,9 @@ public final class WallClimb {
                 CLIENT_JUMP_ANIM.remove(entityId);
                 return;
             }
+            // 蹬牆跳開始＝這個人的窺探／攀爬／滑牆已經結束：非本地的殘留身法狀態一併清掉（否則別人看你、或你自己的模型會卡在攀爬姿勢直到計時跑完）
+            ClimbState stale = CLIENT_ACTIVE.get(entityId);
+            if (stale != null && !stale.local) CLIENT_ACTIVE.remove(entityId);
             if (entityId != localPlayerId || !CLIENT_JUMP_ANIM.containsKey(entityId)) {
                 CLIENT_JUMP_ANIM.put(entityId, new JumpAnimState(yaw, duration));
             }
@@ -2352,6 +2355,7 @@ public final class WallClimb {
         if (entityId == localPlayerId) {
             ClimbState existing = CLIENT_ACTIVE.get(entityId);
             if (existing != null && existing.local) return;
+            if (CLIENT_JUMP_ANIM.containsKey(entityId)) return; // 本地剛蹬牆跳：伺服器晚到的舊攀爬同步不要再建狀態
         }
         CLIENT_ACTIVE.put(entityId, new ClimbState(BlockPos.ZERO, start, target, yaw, Math.max(0, stowTicks), duration, false,
             Math.max(KIND_LOW, Math.min(KIND_SLIDE, kind)), WallMovementMath.PostClimbPose.NONE));
@@ -2740,6 +2744,7 @@ public final class WallClimb {
                 Map.Entry<Integer, ClimbState> e = it.next();
                 ClimbState s = e.getValue();
                 if (s.local && e.getKey() == localPlayerId) continue;
+                if (!s.local && e.getKey() == localPlayerId && localPlayer != null && localPlayer.onGround() && s.tick > 5) { it.remove(); continue; } // 自己的非本地狀態只是伺服器同步殘留，著地就清
                 s.tick++;
                 if (s.tick >= s.totalTicks()) it.remove();
             }
