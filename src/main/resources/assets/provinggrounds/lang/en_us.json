@@ -70,6 +70,8 @@
   "provinggrounds.backpack.tooltip": "裝在背包欄（副手格上方）：背包容量 %s",
   "key.categories.provinggrounds": "試煉場",
   "key.provinggrounds.menu": "打開主選單 / 大地圖",
+  "item.provinggrounds.frag_grenade": "Frag Grenade",
+  "entity.provinggrounds.grenade": "Frag Grenade",
   "item.provinggrounds.rope_ladder": "Tactical Deployable Rope Ladder",
   "block.provinggrounds.rope_ladder": "Tactical Rope Ladder",
   "entity.provinggrounds.rope_ladder": "Tactical Rope Ladder",

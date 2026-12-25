@@ -1234,6 +1234,7 @@ final class AiCombat {
 
     // 掐雷：可以掐的定時手雷 { 預備 tick, 引信 tick, 出手初速, 重力 }，數值同各手雷的資料檔
     private static final Map<String, double[]> COOK = Map.of(
+        "provinggrounds:frag_grenade", new double[] { 5, 50, 1.1, 0.07 },
         "lrtactical:m67", new double[] { 5, 50, 1.1, 0.07 },
         "suffuse:m24", new double[] { 5, 55, 0.9, 0.07 },
         "suffuse:m24_cluster", new double[] { 5, 55, 0.7, 0.09 });

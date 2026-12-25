@@ -117,6 +117,14 @@ public final class PGBlocks {
             .<com.provinggrounds.item.RopeLadderProjectile>of(com.provinggrounds.item.RopeLadderProjectile::new, net.minecraft.world.entity.MobCategory.MISC)
             .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(2).build("rope_ladder"));
 
+    /** 自製破片手榴彈（計畫書 44）：物品與共用的飛行實體。 */
+    public static final RegistryObject<Item> FRAG_GRENADE = ITEMS.register("frag_grenade",
+        () -> new com.provinggrounds.item.FragGrenadeItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.GrenadeEntity>> GRENADE_ENTITY =
+        ENTITIES.register("grenade", () -> net.minecraft.world.entity.EntityType.Builder
+            .<com.provinggrounds.item.GrenadeEntity>of(com.provinggrounds.item.GrenadeEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(1).build("grenade"));
+
     public static final RegistryObject<Item> REVIVE_CARD = ITEMS.register("revive_card",
         () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 
@@ -231,6 +239,7 @@ public final class PGBlocks {
                 out.accept(EVOLUTION_CORE.get());
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());
+                out.accept(FRAG_GRENADE.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 PASS_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到

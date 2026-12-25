@@ -28,6 +28,7 @@ final class AiBallistics {
     private record Arc(double angle, int ticks) {}
 
     static boolean isThrowable(Entity e) {
+        if (e instanceof com.provinggrounds.item.GrenadeEntity) return true; // 自製手榴彈
         for (Class<?> k = e.getClass(); k != null; k = k.getSuperclass()) {
             if (k.getName().equals("me.xjqsh.lrtactical.entity.ThrowableItemEntity")) return true;
         }

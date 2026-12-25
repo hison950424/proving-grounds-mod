@@ -18,7 +18,7 @@ import java.util.Set;
  */
 final class AiItems {
 
-    static final Set<String> EXPLOSIVES = Set.of("lrtactical:m67", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
+    static final Set<String> EXPLOSIVES = Set.of("provinggrounds:frag_grenade", "lrtactical:m67", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
     static final Set<String> FIRE = Set.of("lrtactical:molotov");
     static final Set<String> FLASH = Set.of("lrtactical:flash_grenade");
     static final Set<String> SMOKE = Set.of("lrtactical:smoke_grenade");
@@ -174,6 +174,7 @@ final class AiItems {
     }
 
     static String throwableId(ItemStack s) {
+        if (s.getItem() instanceof com.provinggrounds.item.GrenadeItem g) return g.throwableId(); // 自製手榴彈（計畫書 44）
         return !s.isEmpty() && s.is(HotbarRules.THROWABLE) && s.hasTag() ? s.getTag().getString("ThrowableId") : "";
     }
 

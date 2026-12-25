@@ -70,6 +70,8 @@
   "provinggrounds.backpack.tooltip": "裝在背包欄（副手格上方）：背包容量 %s",
   "key.categories.provinggrounds": "試煉場",
   "key.provinggrounds.menu": "打開主選單 / 大地圖",
+  "item.provinggrounds.frag_grenade": "破片手榴彈",
+  "entity.provinggrounds.grenade": "破片手榴彈",
   "item.provinggrounds.rope_ladder": "戰術拋繩梯",
   "block.provinggrounds.rope_ladder": "戰術拋繩梯",
   "entity.provinggrounds.rope_ladder": "戰術拋繩梯",

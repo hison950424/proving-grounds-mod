@@ -1,0 +1,98 @@
+package com.provinggrounds.item;
+
+import com.provinggrounds.core.DiveLock;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.Level;
+
+/**
+ * 檔案: GrenadeItem.java（計畫書 44）
+ * 目的: 本模組自製定時手榴彈的共用基底：按住右鍵拉環（準備 prepareTicks 之後才丟得出去），繼續按住會掐雷（引信照握住的時間燒，
+ *   燒完在手上爆），放開投出 {@link GrenadeEntity}。之後的閃光、燃燒瓶等只要繼承這裡、實作 {@link #explode}。
+ *   屬於 provinggrounds:throwable 標籤（第 5 格、投擲物輪盤）。身法中不能丟。
+ */
+public abstract class GrenadeItem extends Item {
+
+    protected GrenadeItem(Properties props) {
+        super(props);
+    }
+
+    /** 物品代號（AI 辨認與掐雷表用，格式同 lrtactical 的 ThrowableId）。 */
+    public abstract String throwableId();
+
+    public int prepareTicks() { return 5; }
+
+    public int fuseTicks() { return 50; }
+
+    public float throwSpeed() { return 1.1f; }
+
+    public float gravity() { return 0.07f; }
+
+    /** 反彈後保留的速度比例。 */
+    public float bounce() { return 0.7f; }
+
+    /** 引信燒完時的爆炸（伺服器端）。 */
+    public abstract void explode(ServerLevel level, GrenadeEntity grenade);
+
+    /** 直接打中人的傷害；0＝不算。 */
+    public float directDamage() { return 0; }
+
+    protected SoundEvent pinSound() { return com.provinggrounds.special.SpecialRegistry.GRENADE_PIN.get(); }
+
+    @Override
+    public int getUseDuration(ItemStack stack) {
+        return 72000;
+    }
+
+    @Override
+    public UseAnim getUseAnimation(ItemStack stack) {
+        return UseAnim.SPEAR;
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (DiveLock.weaponsLocked(player)) return InteractionResultHolder.fail(stack);
+        player.startUsingItem(hand);
+        if (!level.isClientSide()) {
+            level.playSound(null, player.getX(), player.getY() + 1.4, player.getZ(), pinSound(), SoundSource.PLAYERS, 0.8f, 1.0f);
+        }
+        return InteractionResultHolder.consume(stack);
+    }
+
+    /** 掐到引信燒完：在手上爆炸。 */
+    @Override
+    public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remaining) {
+        if (level.isClientSide() || getUseDuration(stack) - remaining < fuseTicks()) return;
+        entity.stopUsingItem();
+        GrenadeEntity g = GrenadeEntity.create(level, entity, stack, 0f, 0);
+        if (entity instanceof Player p) {
+            p.awardStat(Stats.ITEM_USED.get(this));
+            if (!p.getAbilities().instabuild) stack.shrink(1);
+        } else stack.shrink(1);
+        g.detonate();
+    }
+
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeLeft) {
+        int held = getUseDuration(stack) - timeLeft;
+        if (held < prepareTicks() || DiveLock.weaponsLocked(entity) || level.isClientSide()) return;
+        GrenadeEntity.create(level, entity, stack, throwSpeed(), Math.max(1, fuseTicks() - held));
+        level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
+        if (entity instanceof Player p) {
+            p.getCooldowns().addCooldown(this, 8);
+            p.awardStat(Stats.ITEM_USED.get(this));
+            if (p.getAbilities().instabuild) return;
+        }
+        stack.shrink(1);
+    }
+}

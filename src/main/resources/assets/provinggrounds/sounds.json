@@ -46,27 +46,42 @@
   },
   "armor.hit_self": {
     "sounds": [
-      { "name": "provinggrounds:armor/hit_self", "volume": 1.0 }
+      {
+        "name": "provinggrounds:armor/hit_self",
+        "volume": 1.0
+      }
     ]
   },
   "armor.hit_enemy": {
     "sounds": [
-      { "name": "provinggrounds:armor/hit_enemy", "volume": 1.0 }
+      {
+        "name": "provinggrounds:armor/hit_enemy",
+        "volume": 1.0
+      }
     ]
   },
   "armor.break_self": {
     "sounds": [
-      { "name": "provinggrounds:armor/break_self", "volume": 1.0 }
+      {
+        "name": "provinggrounds:armor/break_self",
+        "volume": 1.0
+      }
     ]
   },
   "body.hit_self": {
     "sounds": [
-      { "name": "provinggrounds:body/hit_self", "volume": 1.0 }
+      {
+        "name": "provinggrounds:body/hit_self",
+        "volume": 1.0
+      }
     ]
   },
   "body.hit_enemy": {
     "sounds": [
-      { "name": "provinggrounds:body/hit_enemy", "volume": 1.0 }
+      {
+        "name": "provinggrounds:body/hit_enemy",
+        "volume": 1.0
+      }
     ]
   },
   "armor.shield_break": {
@@ -84,6 +99,30 @@
       {
         "name": "provinggrounds:armor/evo_upgrade",
         "volume": 0.82
+      }
+    ]
+  },
+  "grenade.pin": {
+    "sounds": [
+      {
+        "name": "provinggrounds:grenade/pin",
+        "volume": 0.8
+      }
+    ]
+  },
+  "grenade.bounce": {
+    "sounds": [
+      {
+        "name": "provinggrounds:grenade/bounce",
+        "volume": 0.8
+      }
+    ]
+  },
+  "grenade.explode": {
+    "sounds": [
+      {
+        "name": "provinggrounds:grenade/explode",
+        "volume": 1.0
       }
     ]
   }
