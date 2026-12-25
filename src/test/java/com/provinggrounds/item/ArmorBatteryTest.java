@@ -52,6 +52,23 @@ final class ArmorBatteryTest {
     }
 
     @Test
+    void fourStackSplitKeepsTheRestInOrder() {
+        List<Double> four = List.of(45.0, 10.0, 45.0, 30.0);
+        double[] left = BatteryCharges.splitChargeList(four, false);
+        assertArrayEquals(new double[] { 10.0, 30.0, 45.0, 45.0 }, left, 1e-6);
+        double[] right = BatteryCharges.splitChargeList(four, true);
+        assertArrayEquals(new double[] { 45.0, 10.0, 30.0, 45.0 }, right, 1e-6);
+        assertNull(BatteryCharges.splitChargeList(List.of(45.0, 45.0, 45.0, 45.0), false));
+        assertNull(BatteryCharges.splitChargeList(List.of(45.0), false));
+    }
+
+    @Test
+    void stackLimitsAreFourSmallTwoLarge() {
+        assertEquals(4, BatteryCharges.SMALL_STACK);
+        assertEquals(2, BatteryCharges.LARGE_STACK);
+    }
+
+    @Test
     void consumingDrainsLowestPartialFirstAndRollsIntoNextBatterySeamlessly() {
         List<Double> stack = new ArrayList<>(List.of(45.0, 20.0));
         // 先扣 15 → 消耗在較低的 20 上，剩 [5, 45]

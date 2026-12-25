@@ -12,7 +12,10 @@ import java.util.List;
 public final class BatteryCharges {
 
     public static final double MAX_CHARGE = 45.0;
-    public static final int MAX_STACK = 2;
+    /** 同格上限：小型 4 顆、大型 2 顆；MAX_STACK 是兩者最大值（供清單截斷的上界）。 */
+    public static final int SMALL_STACK = 4;
+    public static final int LARGE_STACK = 2;
+    public static final int MAX_STACK = SMALL_STACK;
     public static final int PHASE1_TICKS = 15;
     public static final int PHASE2_TICKS = 47;
     public static final int PHASE3_TICKS = 8;
@@ -36,17 +39,21 @@ public final class BatteryCharges {
      * 混合電量列表分拆：
      * - rightClick == false（左鍵）：拿取最低殘量電池
      * - rightClick == true （右鍵）：拿取最高電量（滿電）電池
-     * 若雙滿電或非 2 顆則回傳 null（交由原版左鍵整疊／右鍵單顆處理）。
+     * 全滿電或不到 2 顆則回傳 null（交由原版左鍵整疊／右鍵單顆處理）。
+     * 回傳：[0]＝拿起的那一顆電量，其後是留在格內的其餘電量（由低到高，2～4 顆都適用）。
      */
     @Nullable
     public static double[] splitChargeList(List<Double> charges, boolean rightClick) {
-        if (charges == null || charges.size() != 2) return null;
+        if (charges == null || charges.size() < 2 || charges.size() > MAX_STACK) return null;
         List<Double> sorted = new ArrayList<>(charges);
         Collections.sort(sorted);
         boolean anyPartial = sorted.stream().anyMatch(v -> v < MAX_CHARGE - 1e-4);
         if (!anyPartial) return null;
         double taken = rightClick ? sorted.remove(sorted.size() - 1) : sorted.remove(0);
-        return new double[] { taken, sorted.get(0) };
+        double[] out = new double[sorted.size() + 1];
+        out[0] = taken;
+        for (int i = 0; i < sorted.size(); i++) out[i + 1] = sorted.get(i);
+        return out;
     }
 
     /** 從電量清單優先消耗最低殘量（index 0），用罄自動移除並無縫推升下一顆；回傳實際扣除量。 */

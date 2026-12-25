@@ -1,6 +1,7 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-25　目前版本：**0.55.8**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
 > 工作分支：`main`（12/25 由 `port/tacz-1.20.1` 合併）。`feat/upgrade-mc26` 留給 26.3，`backups/` 不可動。
+- **計劃書第 1 批：05、04、06（0.55.9，最新，待測）**（依 `docs/plans/`，共 31 份，索引 `00_README.md`，後續依序做）：05 堆疊上限小電 4、大電 2（`BatteryCharges.SMALL_STACK／LARGE_STACK`，改用 `stack.getMaxStackSize()`；`splitChargeList` 支援 2～4 顆，回傳 [拿起, 其餘…]；用掉一顆只移除那一筆電量）、Surv12 堆疊 2（`LrMedical`）。04 `pools/medical.json` 重分權重：AI-2 600、CAR 220（**恢復出現，推翻先前「補品改 2 種」**）、Surv12 90、小電 420、大電 120，其餘不變；空投保底沒動。06 受傷不再中斷電池／醫療品讀條（刪 `EvoShieldSystem.interruptHealing`），AI 的 `tickHealing` 也不再因被打停止；倒地、死亡、取消、飛撲、攀爬照舊。待測：撿取合併、背包拖曳、左右鍵拆分；中彈、爆炸、近戰時讀條完成；平衡若太強再調讀條秒數。
 - **AI 衝突修正 S5、S6＋選做（0.55.8，最新，待測）**：S6 監控器第二列最前面加 `[戰術: 名稱]`（`AiBrain.tacticName`，名稱表 `TACTIC_NAMES` 與 `tactics` 清單同順序，新增戰術要一起改）；`[battle_royale.ai] logTacticFlipping`（預設關）開啟後，同一 AI 1 秒內戰術切換超過 3 次寫一筆日誌。選做：`AiHearing.evadeBlast` 改走 `survivalDelay`（透過 GRENADE_DODGE 通道，弱慢、惡夢幾乎立刻）；`snapLook` 同 tick 不重轉在 0.55.3 已做，沒再改。S5 檢查結果（只列出不改）：呼叫 `holdStill()` 且可能在看得到敵人時仍站著的候選有 `AiBrain` 掩護重整、掩護等隊友（約 886、1163 行）、`AiLoot` 開箱與搜房（265、451 行）、`AiSupport` 約 1009 行、`AiThirdParty` 241 行、`AiHighGround` 171 行；這些在戰術清單裡是否排在戰鬥之後、或本身有看到敵人就放行的判斷，尚未逐一確認，實測有「看得到敵人卻站著」再查。待測：監控器顯示戰術名稱；被 RPG 炸到弱 AI 約慢 0.5 秒才離開。
 - **AI 衝突修正 S3、S4（0.55.7，待測）**：S3 `AiSupport.moveToCover` 新威脅與 `coverThreat` 夾角超過 `AiTuning.COVER_REDIRECT_DEGREES`（45°，純規則 `threatTurned`）就作廢舊掩體重找；`findCover` 掃描中又來不同方向（差 4 格以上）的呼叫改用第二組進度 `scanAlt`，不互相打斷重掃。S4 `AiMicro` 在 `antiSniper.active()` 時跳過 `jiggle` 與 `spacing`（換彈蛇行、近戰繞背保留）。待測：打藥躲 A 方向被 B 方向狙擊直接換掩體；躲狙時不被閃身推出。
 - **AI 衝突修正 S1、S2（0.55.6，待測）**（依 `docs/AI_CONFLICT_PLAN.md`）：S1 `AiRescue` 非瀕死時看得到敵人（可見或 80 tick 內）一律讓出給戰鬥（`holdPostUnlessEnemy`），「遇險暫不扶」改回傳 false，瀕死搶拉不變。S2 狙擊應變只擋走過去與開始扶（`approachBlocked`），丟煙照常。待測：救援者等待中被遠處敵人打會還擊或進掩體；空地被狙時有煙的 AI 會封煙再扶。S3～S6 依序進行。
@@ -19,7 +20,6 @@
 - **護盾條移位（待測）**：全身護盾條由血量條上方移到原版飢餓值位置（`HudLayout.El.ARMOR` 預設 `w/2+10, h-40`；HUD 設定裡自訂過位置的人要按重設）。
 - **背包整列解鎖（待測）**：背包每級解鎖主背包一整列（9／18／27 格），`Backpack.columns()` 固定 9，已移除 `backpack_columns` 設定。　- **貼牆滑行修正（待測）**：空中再按跳躍面對任何夠高的垂直牆（牆高 ≥1.06／1.45 格；攀爬與窺探構不到時），不論牆頂有沒有空間、牆高在 3.05～3.45 格之間，都會貼牆滑行；上升中也能切入；離地淨空門檻由 1.15 降為 0.30 格。
 - **護甲／電池／破甲音（待測）**：護甲不再被動恢復（`EvoShieldSystem.onServerTick`）；電池單顆電量 75→45（`BatteryCharges.MAX_CHARGE`，讀條 47 tick 補 45 點，依頭→胸→腿→靴）；破甲音效換成自己合成的新音（`tools/make_shield_break_sound.py` → `sounds/armor/shield_break.ogg`，約 0.85 秒；墜落吸收仍用原版盾牌格擋音）。程式在 `core/WallClimb.computeSlideTargetAtSample` 與 `findWallSlideTargetImpl`。
-- **大小電池外觀（待測）**：大型電池模型加粗加高並換黃色發光貼圖，小型維持原樣。待測：物品欄、手持、掉地上一眼分得出大小。
 ## 規則摘要
 - 一律繁體中文；不 push、不 reset --hard、不執行部署腳本（`一鍵部署.bat`、`tools/deploy.ps1` 由使用者手動執行）。
 - 一次只開一個施工討論串；完成建置測試 → 更新本檔 → 本機 commit 後停止。

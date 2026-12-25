@@ -460,11 +460,7 @@ final class AiSupport {
     /** 治療流程進行中回傳 true。 */
     boolean tickHealing(@Nullable AiSenses.Contact threat) {
         if (!healing) return false;
-        // 打藥中只有敵人直接打到才中斷（毒圈扣血不算；護甲電池與醫療品一樣被敵人打到就中斷）；躲在自己放的煙裡時照打
-        if (brain.lastEnemyHit > healStart && brain.now >= smokeUntil && useTicks > 0) {
-            stopHealing();
-            return false;
-        }
+        // 讀條不會因為受傷被打斷（與玩家一致）；AI 自己決定放下藥反擊（貼臉、突襲）才會停
         // 敵人又看得到我（煙散了、掩體失效）：停止打藥、立刻回去戰鬥
         boolean covered = brain.now < smokeUntil || (cover != null && brain.now < coverUntil);
         boolean shielded = cover == null && smokeUntil == 0 ? hiddenFrom(threat) : covered;

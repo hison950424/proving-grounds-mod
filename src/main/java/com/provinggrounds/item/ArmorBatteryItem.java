@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 檔案: ArmorBatteryItem.java
- * 目的: APEX 式萬用「護甲電池」（單顆電量 45、同格上限堆疊 2 顆，支援殘量＋滿電混合堆疊）。
+ * 目的: APEX 式萬用「護甲電池」（單顆電量 45、小型同格堆疊 4 顆、大型 2 顆，支援殘量＋滿電混合堆疊）。
  *   - 階段 1（0~15 tick）：舉至頭側並釋放電弧粒子（不耗電、可正常移動）。
  *   - 階段 2（15~62 tick）：線性 45/47 每 tick 依「頭 -> 胸 -> 腿 -> 靴」補盾，移動速度降至 60%，受擊不中斷。
  *     殘量用罄且身上仍有電芯／護盾仍未滿時無縫切入下一顆；全滿或用盡立刻進階段 3。
@@ -70,7 +70,7 @@ public class ArmorBatteryItem extends Item {
     }
 
     public ArmorBatteryItem(boolean large, Properties props) {
-        super(props.stacksTo(MAX_STACK));
+        super(props.stacksTo(large ? BatteryCharges.LARGE_STACK : BatteryCharges.SMALL_STACK));
         this.large = large;
     }
 
@@ -80,7 +80,7 @@ public class ArmorBatteryItem extends Item {
         if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorBatteryItem)) {
             return new ArrayList<>();
         }
-        int count = Math.min(MAX_STACK, Math.max(1, stack.getCount()));
+        int count = Math.min(stack.getMaxStackSize(), Math.max(1, stack.getCount()));
         List<Double> out = new ArrayList<>(count);
         CompoundTag tag = stack.getTag();
         if (tag != null && tag.contains(TAG_CHARGES, Tag.TAG_LIST)) {
@@ -102,7 +102,8 @@ public class ArmorBatteryItem extends Item {
             if (d > 1e-4) clean.add(Math.min(MAX_CHARGE, d));
         }
         Collections.sort(clean);
-        if (clean.size() > MAX_STACK) clean = new ArrayList<>(clean.subList(0, MAX_STACK));
+        int cap = stack.getMaxStackSize();
+        if (clean.size() > cap) clean = new ArrayList<>(clean.subList(0, cap));
         if (clean.isEmpty()) {
             stack.setCount(0);
             stack.removeTagKey(TAG_CHARGES);
@@ -160,14 +161,14 @@ public class ArmorBatteryItem extends Item {
     public static boolean canMerge(ItemStack a, ItemStack b) {
         if (a == null || b == null || a.isEmpty() || b.isEmpty()) return false;
         if (!(a.getItem() instanceof ArmorBatteryItem) || a.getItem() != b.getItem()) return false;
-        return a.getCount() + b.getCount() <= MAX_STACK;
+        return a.getCount() + b.getCount() <= a.getMaxStackSize();
     }
 
     public static int mergeInto(ItemStack target, ItemStack source, int maxMove) {
         if (target.getItem() != source.getItem() || !(target.getItem() instanceof ArmorBatteryItem)) {
             return 0;
         }
-        int room = MAX_STACK - target.getCount();
+        int room = target.getMaxStackSize() - target.getCount();
         int move = Math.min(room, Math.min(maxMove, source.getCount()));
         if (move <= 0) return 0;
 
@@ -204,11 +205,13 @@ public class ArmorBatteryItem extends Item {
         ItemStack taken = slotStack.copy();
         writeCharges(taken, List.of(res[0]));
         ItemStack remain = slotStack.copy();
-        writeCharges(remain, List.of(res[1]));
+        List<Double> rest = new ArrayList<>();
+        for (int i = 1; i < res.length; i++) rest.add(res[i]);
+        writeCharges(remain, rest);
         return new ItemStack[] { taken, remain };
     }
 
-    /** 處理容器點擊中的「殘量／滿電分拿」與「同類電池 2 顆內合併」。回傳 true 代表攔截並取消原版點擊。 */
+    /** 處理容器點擊中的「殘量／滿電分拿」與「同類電池在堆疊上限內合併」。回傳 true 代表攔截並取消原版點擊。 */
     public static boolean handleMenuClick(AbstractContainerMenu menu, int slotId, int button, ClickType type, Player player) {
         if (type != ClickType.PICKUP || (button != 0 && button != 1)) return false;
         if (slotId < 0 || slotId >= menu.slots.size()) return false;
@@ -228,10 +231,10 @@ public class ArmorBatteryItem extends Item {
             return true;
         }
 
-        // 情況 B：游標拿著電池點到另一格電池 → 支援殘量與滿電混合合併成最多 2 顆
+        // 情況 B：游標拿著電池點到另一格電池 → 支援殘量與滿電混合合併成最多堆疊上限顆
         if (!carried.isEmpty() && carried.getItem() instanceof ArmorBatteryItem
                 && slotStack.getItem() == carried.getItem() && slot.mayPlace(carried)) {
-            if (slotStack.getCount() + carried.getCount() > MAX_STACK) return false;
+            if (slotStack.getCount() + carried.getCount() > slotStack.getMaxStackSize()) return false;
             int want = button == 1 ? 1 : carried.getCount();
             int moved = mergeInto(slotStack, carried, want);
             if (moved > 0) {
@@ -437,8 +440,10 @@ public class ArmorBatteryItem extends Item {
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
                     com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 1.0f);
                 if (level instanceof ServerLevel sl) burstFromChest(sl, p);
-                stack.shrink(1);
-                stack.removeTagKey(TAG_CHARGES);
+                // 只移除用掉的那一顆，其餘殘量電池保留原電量（不可整個清掉 NBT，否則剩下的會變滿電）
+                List<Double> left = readCharges(stack);
+                if (!left.isEmpty()) left.remove(0);
+                writeCharges(stack, left);
             }
             EvoShieldSystem.syncPlayerArmorState(p, true);
         }
@@ -496,6 +501,6 @@ public class ArmorBatteryItem extends Item {
         tooltip.add(Component.literal(large
             ? "讀條 5 秒，時間到護盾瞬間補滿；護盾已滿時 +70 升級值"
             : "讀條 3 秒，時間到護盾瞬間補 15；護盾已滿時 +25 升級值").withStyle(ChatFormatting.AQUA));
-        tooltip.add(Component.literal("單擊右鍵開始讀條（再按右鍵／數字鍵取消；被槍打中會中斷，毒圈與投擲物不會）").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("單擊右鍵開始讀條（再按右鍵／數字鍵取消；被打也不會中斷，倒地、飛撲、攀爬才會）").withStyle(ChatFormatting.GRAY));
     }
 }
