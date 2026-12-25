@@ -29,13 +29,12 @@ import java.util.List;
  */
 public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
-    private static final int W = 460, H = 224, ROW = 18, TOP = 26;
-    private static final int AX = 0, AW = 132, BX = 136, BW = 132, CX = 272, CW = 94;
-    private static final int DX = 370, DW = 90; // 第四欄：配件（0.69.0）
+    private static final int W = 520, H = 224, ROW = 18, TOP = 26;
+    private static final int AX = 0, AW = 118, BX = 122, BW = 118, CX = 244, CW = 124, EX = 372, EW = 148;
     private static final String[] ATT_TYPES = { "SCOPE", "MUZZLE", "GRIP", "LASER", "STOCK", "EXTENDED_MAG" };
     private static final String[] ATT_NAMES = { "瞄準鏡", "槍口", "握把", "雷射", "槍托", "擴容彈匣" };
     private static final int PANEL_NEAR = 0, PANEL_PACK = 1, PANEL_EQUIP = 2;
-    private static final int BG = 0xD0101620, HEAD = 0xFFE8D060, DIM = 0xFFA0A8B8, HOVER = 0x40FFFFFF, ROWBG = 0x30FFFFFF;
+    private static final int BG = 0xA0101620, HEAD = 0xFFE8D060, DIM = 0xFFA0A8B8, HOVER = 0x40FFFFFF, ROWBG = 0x30FFFFFF;
 
     /** 一個可點的格子或群組標題（slot 為 null 就是標題）。 */
     private record Cell(@Nullable Slot slot, int x, int y, int w, int h, int panel, String label) {
@@ -45,7 +44,6 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     private int scrollA, scrollB, countA, countB;
     @Nullable private Cell dragCell;
     private double dragX, dragY;
-    @Nullable private Slot attachGun; // 配件欄目前顯示哪把槍（滑過或點到槍就換）
     private long lastClickAt;
     @Nullable private Slot lastClickSlot;
 
@@ -75,6 +73,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, m.groups.get(g).title() + (items.isEmpty() ? "（空）" : "")));
             a.addAll(items);
         }
+        if (m.groups.isEmpty()) a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, "附近沒有東西"));
         countA = a.size();
         place(out, a, leftPos + AX, scrollA);
         // 中：背包（主背包＋快捷欄 3～8；1、2 槍與近戰顯示在裝備欄）
@@ -83,17 +82,18 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         for (int i = 3; i < 9; i++) if (m.slots.get(PackMenu.HOTBAR + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), 0, 0, BW, ROW, PANEL_PACK, ""));
         countB = b.size();
         place(out, b, leftPos + BX, scrollB);
-        // 右：裝備
-        int y = topPos + TOP;
-        String[] armorNames = { "頭盔", "胸甲", "護腿", "靴子" };
-        for (int i = 0; i < 4; i++, y += ROW) out.add(new Cell(m.slots.get(PackMenu.ARMOR + i), leftPos + CX, y, CW, ROW - 1, PANEL_EQUIP, armorNames[i]));
-        y += 4;
+        // 中：角色預覽四周的防具與背包、特殊道具（只有圖示的方格）
+        String[] armorNames = { "頭", "胸", "腿", "腳" };
+        for (int i = 0; i < 4; i++) out.add(new Cell(m.slots.get(PackMenu.ARMOR + i), leftPos + CX + 3, topPos + TOP + 4 + i * 24, 22, 22, PANEL_EQUIP, armorNames[i]));
+        out.add(new Cell(m.slots.get(PackMenu.BACKPACK), leftPos + CX + CW - 25, topPos + TOP + 4, 22, 22, PANEL_EQUIP, "包"));
+        out.add(new Cell(m.slots.get(PackMenu.SPECIAL), leftPos + CX + CW - 25, topPos + TOP + 28, 22, 22, PANEL_EQUIP, "特"));
+        // 右：武器（主武器 1、2 各帶一排配件格，近戰在最下）
         String[] wn = { "主武器 1", "主武器 2", "近戰" };
-        for (int i = 0; i < 3; i++, y += ROW + 2) out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + CX, y, CW, ROW + 1, PANEL_EQUIP, wn[i]));
-        y += 4;
-        out.add(new Cell(m.slots.get(PackMenu.BACKPACK), leftPos + CX, y, CW, ROW - 1, PANEL_EQUIP, "背包"));
-        y += ROW;
-        out.add(new Cell(m.slots.get(PackMenu.SPECIAL), leftPos + CX, y, CW, ROW - 1, PANEL_EQUIP, "特殊道具"));
+        int y = topPos + TOP;
+        for (int i = 0; i < 3; i++) {
+            out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + EX, y, EW, ROW + 2, PANEL_EQUIP, wn[i]));
+            y += ROW + 4 + (i < 2 ? 26 : 0);
+        }
         return out;
     }
 
@@ -117,76 +117,53 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         return PANEL_EQUIP;
     }
 
-    // ── 配件欄 ──────────────────────────────────────────────────────────────
+    // ── 配件格（每把槍下面一排，仿 PUBG）──────────────────────────────────────
 
     private boolean isMyGun(@Nullable Slot s) {
         return s != null && s.hasItem() && s.container == minecraft.player.getInventory() && GunCompat.classify(s.getItem()) != GunClass.NONE;
     }
 
-    /** 目前顯示配件的槍：滑過或點過的；沒有就取主武器 1、2。 */
-    @Nullable
-    private Slot shownGun() {
-        if (isMyGun(attachGun)) return attachGun;
-        for (int i = 0; i < 2; i++) {
-            Slot s = menu.slots.get(PackMenu.HOTBAR + i);
-            if (isMyGun(s)) return s;
-        }
-        for (int i = 3; i < 9; i++) {
-            Slot s = menu.slots.get(PackMenu.HOTBAR + i);
-            if (isMyGun(s)) return s;
-        }
-        return null;
+    /** 一個配件格：哪把槍、哪個部位、位置。 */
+    private record Box(Slot gun, int type, int x, int y) {
+        boolean has(double mx, double my) { return mx >= x && mx < x + 23 && my >= y && my < y + 22; }
     }
 
-    /** 配件欄一列的位置；不能裝的部位不列。 */
-    private int attachRowY(int index) { return topPos + TOP + 20 + index * (ROW + 3); }
-
-    private List<Integer> attachRows(@Nullable Slot gun) {
-        List<Integer> out = new ArrayList<>();
-        if (gun == null) return out;
-        List<String> allowed = GunCompat.allowedAttachmentTypes(gun.getItem());
-        for (int i = 0; i < ATT_TYPES.length; i++) if (allowed.contains(ATT_TYPES[i])) out.add(i);
+    private List<Box> boxes() {
+        List<Box> out = new ArrayList<>();
+        int y = topPos + TOP + ROW + 2;
+        for (int i = 0; i < 2; i++, y += ROW + 4 + 26) {
+            Slot gun = menu.slots.get(PackMenu.HOTBAR + i);
+            if (!isMyGun(gun)) continue;
+            for (int t = 0; t < ATT_TYPES.length; t++) out.add(new Box(gun, t, leftPos + EX + t * 24, y + 1));
+        }
         return out;
     }
 
-    /** 滑鼠在配件欄的第幾個部位（0～5），沒有回 -1。 */
-    private int attachTypeAt(double mx, double my) {
-        Slot gun = shownGun();
-        if (gun == null || mx < leftPos + DX || mx >= leftPos + DX + DW) return -1;
-        List<Integer> rows = attachRows(gun);
-        for (int r = 0; r < rows.size(); r++) {
-            int y = attachRowY(r);
-            if (my >= y && my < y + ROW + 1) return rows.get(r);
-        }
-        return -1;
+    @Nullable
+    private Box boxAt(double mx, double my) {
+        for (Box b : boxes()) if (b.has(mx, my)) return b;
+        return null;
     }
 
-    private void drawAttachPanel(GuiGraphics g, int mx, int my) {
-        panel(g, DX, DW, "配件");
-        Slot gun = shownGun();
-        if (gun == null) {
-            g.drawString(font, "沒有槍", leftPos + DX + 4, topPos + TOP + 4, DIM, false);
-            return;
-        }
-        g.drawString(font, font.plainSubstrByWidth(gun.getItem().getHoverName().getString(), DW - 8), leftPos + DX + 4, topPos + TOP + 4, 0xFFFFFFFF, false);
+    /** 拖著（或拿著）的配件；沒有回空。 */
+    private ItemStack heldAttachment() {
         ItemStack held = menu.getCarried().isEmpty() && dragCell != null && dragCell.slot != null ? dragCell.slot.getItem() : menu.getCarried();
-        boolean holdingAtt = !held.isEmpty() && GunCompat.isAttachment(held);
-        String heldType = holdingAtt ? GunCompat.attachmentType(held) : null;
-        boolean fits = holdingAtt && GunCompat.canAttach(gun.getItem(), held);
-        List<Integer> rows = attachRows(gun);
-        for (int r = 0; r < rows.size(); r++) {
-            int t = rows.get(r);
-            int y = attachRowY(r), x = leftPos + DX + 2;
-            ItemStack inst = GunCompat.installedAttachmentStack(gun.getItem(), ATT_TYPES[t]);
-            boolean hover = mx >= x && mx < x + DW - 4 && my >= y && my < y + ROW + 1;
-            int bg = hover ? 0x60FFFFFF : ROWBG;
-            if (holdingAtt) bg = fits && ATT_TYPES[t].equals(heldType) ? 0x8040C060 : 0x20FFFFFF; // 拖著配件：能裝的部位亮綠
-            g.fill(x, y, x + DW - 4, y + ROW + 1, bg);
-            g.drawString(font, ATT_NAMES[t], x + 3, y + 5, inst.isEmpty() ? DIM : 0xFF707888, false);
-            if (!inst.isEmpty()) g.renderItem(inst, x + DW - 22, y + 1);
+        return !held.isEmpty() && GunCompat.isAttachment(held) ? held : ItemStack.EMPTY;
+    }
+
+    private void drawBoxes(GuiGraphics g, int mx, int my) {
+        ItemStack held = heldAttachment();
+        String heldType = held.isEmpty() ? null : GunCompat.attachmentType(held);
+        for (Box b : boxes()) {
+            ItemStack gun = b.gun.getItem();
+            boolean allowed = GunCompat.allowedAttachmentTypes(gun).contains(ATT_TYPES[b.type]);
+            ItemStack inst = GunCompat.installedAttachmentStack(gun, ATT_TYPES[b.type]);
+            int bg = allowed ? (b.has(mx, my) ? 0x60FFFFFF : ROWBG) : 0x10FFFFFF;
+            if (!held.isEmpty() && allowed && ATT_TYPES[b.type].equals(heldType)) bg = GunCompat.canAttach(gun, held) ? 0x9040C060 : 0x60C04040;
+            g.fill(b.x, b.y, b.x + 22, b.y + 21, bg);
+            if (inst.isEmpty()) g.drawCenteredString(font, ATT_NAMES[b.type].substring(0, 1), b.x + 11, b.y + 7, allowed ? DIM : 0xFF505868);
+            else g.renderItem(inst, b.x + 3, b.y + 3);
         }
-        if (!holdingAtt) g.drawString(font, "點配件欄拆下", leftPos + DX + 4, topPos + H - 22, DIM, false);
-        else g.drawString(font, fits ? "放開即裝上" : "這把槍不能裝", leftPos + DX + 4, topPos + H - 22, fits ? 0xFF60E080 : 0xFFFF6060, false);
     }
 
     /** 把背包或附近的配件裝到槍上：拿起 → 右鍵點槍（伺服器處理，換下的舊配件在游標上）→ 剩下的放回原格。 */
@@ -199,8 +176,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         }
         click(src, ClickType.PICKUP);
         slotClicked(gun, gun.index, 1, ClickType.PICKUP);
-        click(src, ClickType.PICKUP); // 游標上剩下的（多的配件或換下的舊配件）放回原格
-        attachGun = gun;
+        click(src, ClickType.PICKUP);
     }
 
     // ── 繪製 ────────────────────────────────────────────────────────────────
@@ -212,7 +188,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         panel(g, AX, AW, "附近");
         panel(g, BX, BW, "背包");
         panel(g, CX, CW, "裝備");
-        drawAttachPanel(g, mx, my);
+        panel(g, EX, EW, "武器");
+        drawPreview(g, mx, my);
+        drawBoxes(g, mx, my);
         for (Cell c : cells()) {
             boolean hover = c.has(mx, my);
             if (c.slot == null) { // 群組標題
@@ -221,11 +199,14 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             }
             ItemStack st = c.slot.getItem();
             g.fill(c.x, c.y, c.x + c.w, c.y + c.h, hover ? 0x60FFFFFF : ROWBG);
-            if (c.panel == PANEL_EQUIP) {
+            if (c.panel == PANEL_EQUIP && c.w < 30) { // 只有圖示的方格
+                if (st.isEmpty()) g.drawCenteredString(font, c.label, c.x + c.w / 2, c.y + 7, DIM);
+                else g.renderItem(st, c.x + 3, c.y + 3);
+            } else if (c.panel == PANEL_EQUIP) {
                 g.drawString(font, c.label, c.x + 3, c.y + (c.h - 8) / 2, st.isEmpty() ? DIM : 0xFF707888, false);
                 if (!st.isEmpty()) {
-                    g.renderItem(st, c.x + c.w - 17, c.y + (c.h - 16) / 2);
-                    g.renderItemDecorations(font, st, c.x + c.w - 17, c.y + (c.h - 16) / 2);
+                    g.renderItem(st, c.x + c.w - 18, c.y + (c.h - 16) / 2);
+                    g.renderItemDecorations(font, st, c.x + c.w - 18, c.y + (c.h - 16) / 2);
                 }
             } else {
                 g.renderItem(st, c.x + 1, c.y + 1);
@@ -243,11 +224,21 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         double used = Capacity.used(minecraft.player);
         int cap = Capacity.capacity(minecraft.player);
         int by = topPos + H - 14;
-        g.fill(leftPos + CX, by, leftPos + CX + CW, by + 5, 0xFF303844);
-        g.fill(leftPos + CX, by, leftPos + CX + (int) (CW * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
-        g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
+        g.fill(leftPos + CX + 4, by, leftPos + CX + CW - 4, by + 5, 0xFF303844);
+        g.fill(leftPos + CX + 4, by, leftPos + CX + 4 + (int) ((CW - 8) * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
+        g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX + 4, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
         if (countA > visibleRows() || countB > visibleRows()) g.drawString(font, "滾輪捲動　拖曳或雙擊移動　右鍵丟棄", leftPos + AX, topPos + H - 4 + 2, DIM, false);
     }
+
+    private void drawPreview(GuiGraphics g, int mx, int my) {
+        int cx = leftPos + CX + CW / 2, base = topPos + TOP + 140;
+        g.fill(leftPos + CX + 28, topPos + TOP + 2, leftPos + CX + CW - 28, topPos + TOP + 150, 0x30000000);
+        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(g, cx, base, 58, cx - mx, base - 52 - my, minecraft.player);
+    }
+
+    /** 不要原版的變暗背景：半透明面板直接蓋在遊戲畫面上（遊戲不暫停）。 */
+    @Override
+    public void renderBackground(GuiGraphics g) {}
 
     private void panel(GuiGraphics g, int x, int w, String title) {
         g.fill(leftPos + x, topPos, leftPos + x + w, topPos + H - 6, BG);
@@ -269,9 +260,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         } else {
             Cell c = cellAt(mx, my);
             hoveredSlot = c == null ? null : c.slot; // 原版的 findSlot 是 private，這裡自己設定懸停格再畫提示
-            if (c != null && isMyGun(c.slot)) attachGun = c.slot;
-            int at = attachTypeAt(mx, my);
-            ItemStack inst = at >= 0 && shownGun() != null ? GunCompat.installedAttachmentStack(shownGun().getItem(), ATT_TYPES[at]) : ItemStack.EMPTY;
+            Box bx = boxAt(mx, my);
+            ItemStack inst = bx != null ? GunCompat.installedAttachmentStack(bx.gun.getItem(), ATT_TYPES[bx.type]) : ItemStack.EMPTY;
             if (!inst.isEmpty()) g.renderTooltip(font, inst, mx, my);
             else renderTooltip(g, mx, my);
         }
@@ -291,16 +281,14 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        int at = attachTypeAt(mx, my);
-        if (at >= 0 && button == 0) { // 點配件欄：拆下那個部位的配件放進背包
-            Slot gun = shownGun();
-            if (gun != null && !GunCompat.installedAttachmentStack(gun.getItem(), ATT_TYPES[at]).isEmpty()) {
-                PGNetwork.sendToServer(new DetachAttachmentPacket(menu.containerId, gun.index, ATT_TYPES[at]));
+        Box bx = boxAt(mx, my);
+        if (bx != null && button == 0) { // 點配件格：拆下那個部位的配件放進背包
+            if (!GunCompat.installedAttachmentStack(bx.gun.getItem(), ATT_TYPES[bx.type]).isEmpty()) {
+                PGNetwork.sendToServer(new DetachAttachmentPacket(menu.containerId, bx.gun.index, ATT_TYPES[bx.type]));
             }
             return true;
         }
         Cell c = cellAt(mx, my);
-        if (c != null && isMyGun(c.slot)) attachGun = c.slot;
         if (c == null || c.slot == null || !c.slot.hasItem()) return false;
         if (button == 1) { // 右鍵丟棄（附近清單的不丟）
             if (c.panel == PANEL_NEAR) return true;
@@ -356,7 +344,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         if (!src.slot.hasItem()) return true;
         if (GunCompat.isAttachment(src.slot.getItem())) { // 配件拖到槍或配件欄：裝上去
             Slot gun = null;
-            if (attachTypeAt(mx, my) >= 0 || (mx >= leftPos + DX && mx < leftPos + DX + DW)) gun = shownGun();
+            Box bx = boxAt(mx, my);
+            if (bx != null) gun = bx.gun;
             else { Cell tc = cellAt(mx, my); if (tc != null && isMyGun(tc.slot)) gun = tc.slot; }
             if (gun != null) { installTo(src.slot, gun); return true; }
         }

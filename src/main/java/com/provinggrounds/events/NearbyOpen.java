@@ -84,11 +84,11 @@ public final class NearbyOpen {
         ground.sort(Comparator.comparingDouble(e -> e.position().distanceToSqr(eye)));
         if (ground.size() > MAX_GROUND) ground = new ArrayList<>(ground.subList(0, MAX_GROUND));
 
-        if (crates.isEmpty() && ground.isEmpty() && tombs.isEmpty()) {
-            if (fakeTomb == null) return false;
+        if (crates.isEmpty() && ground.isEmpty() && tombs.isEmpty() && fakeTomb != null) {
             use(level, p, fakeTomb);
             return true;
         }
+        // 附近什麼都沒有也開同一個畫面（0.70.0）：附近欄顯示空的，背包與裝備照常操作
         if (!crates.isEmpty() && BattleRoyaleMode.get().getPhase() == BattleRoyaleMode.Phase.PREPARING) {
             p.displayClientMessage(Component.literal("物資準備中，還不能開箱"), true);
             return true;
