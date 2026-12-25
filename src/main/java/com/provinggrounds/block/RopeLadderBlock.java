@@ -136,7 +136,11 @@ public class RopeLadderBlock extends Block {
         for (int i = 0; i < 64; i++) {
             BlockPos next = anchor.above();
             if (next.getY() >= level.getMaxBuildHeight() - 1) break;
-            if (!level.getBlockState(next).canBeReplaced() || !hasAnchorSupport(level, next, facing)) break;
+            if (!level.getBlockState(next).canBeReplaced()) break;
+            // 往上提的時候只認「同一層背後有牆」或「正上方有天花板」：
+            // 不能因為背後下一格有牆就再提一格，否則鉤爪會比牆頂多出一格（0.72.6）
+            BlockPos back = next.relative(facing.getOpposite());
+            if (!isSolidAnchorSurface(level, back) && !isSolidAnchorSurface(level, next.above())) break;
             anchor = next;
         }
         return anchor;
