@@ -597,8 +597,8 @@ public final class EvoShieldSystem {
             if (realAttacker && hitSoundFree(attacker.getUUID(), 4, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_ENEMY.get(), 0.65f, pitch);
         }
         if (hpDamage > 1e-4) {
-            if (hitSoundFree(victim.getUUID(), 5, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.BODY_HIT_SELF.get(), 0.65f, pitch);
-            if (realAttacker && hitSoundFree(attacker.getUUID(), 6, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.BODY_HIT_ENEMY.get(), 0.65f, pitch);
+            if (hitSoundFree(victim.getUUID(), 5, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.BODY_HIT_SELF.get(), 0.9f, pitch);
+            if (realAttacker && hitSoundFree(attacker.getUUID(), 6, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.BODY_HIT_ENEMY.get(), 0.9f, pitch);
         }
     }
 
