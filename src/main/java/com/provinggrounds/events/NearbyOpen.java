@@ -10,8 +10,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleMenuProvider;
@@ -103,10 +101,6 @@ public final class NearbyOpen {
         final List<PackMenu.Group> g = groups;
         NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, containers, g), Component.literal("背包")),
             buf -> PackMenu.write(buf, g));
-        if (!crates.isEmpty()) {
-            BlockPos first = crates.get(0);
-            level.playSound(null, first, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1.0f);
-        }
         return true;
     }
 

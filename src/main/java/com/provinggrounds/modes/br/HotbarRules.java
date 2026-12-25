@@ -427,6 +427,7 @@ public final class HotbarRules {
         if (r.moved() > 0) {
             ItemStack taken = slot.remove(r.moved());
             slot.onTake(p, taken);
+            if (!(slot.container instanceof Inventory)) PickupSound.play(p); // 從箱子、地面拿到東西
         } else if (r.message() != null) {
             message(p, r.message());
         }

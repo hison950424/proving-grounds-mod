@@ -61,7 +61,6 @@ public class CrateBlock extends BaseEntityBlock {
                 return InteractionResult.CONSUME;
             }
             player.openMenu(crate);
-            level.playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5f, 1.0f);
         }
         return InteractionResult.CONSUME;
     }
