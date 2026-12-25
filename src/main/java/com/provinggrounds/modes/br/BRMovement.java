@@ -150,7 +150,8 @@ public final class BRMovement {
         }
         if (!player.isLocalPlayer()) return;
         BRStatePacket state = ClientBRState.get();
-        if (state.selfState() == ClientBRState.SELF_DOWNED || com.provinggrounds.client.ClientProneData.isProne(player.getUUID())) {
+        boolean notStoodUp = !player.isInWater() && player.getPose() == net.minecraft.world.entity.Pose.SWIMMING; // 起身動畫還沒完成（姿勢仍是趴著）
+        if (state.selfState() == ClientBRState.SELF_DOWNED || com.provinggrounds.client.ClientProneData.isProne(player.getUUID()) || notStoodUp) {
             // 倒地、趴下都不能跳：把起跳的垂直速度歸零
             Vec3 v = player.getDeltaMovement();
             player.setDeltaMovement(v.x, Math.min(v.y, 0), v.z);

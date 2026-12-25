@@ -73,6 +73,7 @@ public abstract class HumanoidArmsMixin {
             );
             Hitbox.LimbPose pose = Hitbox.computeLimbPose(input);
             copyToPart(pose.head, m.head);
+            m.hat.copyFrom(m.head); // 皮膚外層（帽子層）跟著頭走，否則趴下與攀爬時會看到兩顆頭
             copyToPart(pose.body, m.body);
             copyToPart(pose.rightArm, m.rightArm);
             copyToPart(pose.leftArm, m.leftArm);

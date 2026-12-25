@@ -101,6 +101,18 @@ public final class ClientForgeEvents {
             }
         }
         sneakWasDown = sneakDown;
+        // 趴著按跳躍＝起身（那一下不會跳）；完整站起來之後才能正常跳（BRMovement.onJump 擋掉還沒站直的起跳）
+        var jumpKey = mc.player != null && com.provinggrounds.special.client.ClientPrank.keysInverted(mc.player) ? mc.options.keyShift : mc.options.keyJump;
+        boolean jumpDown = jumpKey.isDown() && mc.screen == null;
+        if (jumpDown && !jumpWasDown && mc.player != null && mc.player.onGround()
+            && com.provinggrounds.client.ClientProneData.isProne(mc.player.getUUID())) {
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - lastProneRequest >= 250) {
+                lastProneRequest = nowMs;
+                PGNetwork.sendToServer(new com.provinggrounds.network.ProneTogglePacket(false));
+            }
+        }
+        jumpWasDown = jumpDown;
         updateCrawlPoses(mc);
         syncBodyYaw(mc);
         if (mc.player != null) {
@@ -108,7 +120,7 @@ public final class ClientForgeEvents {
         }
     }
 
-    private static boolean sneakWasDown;
+    private static boolean sneakWasDown, jumpWasDown;
     private static long lastProneRequest = 0;
 
     /**
