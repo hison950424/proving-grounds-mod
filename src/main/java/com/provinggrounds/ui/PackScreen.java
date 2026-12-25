@@ -29,8 +29,8 @@ import java.util.List;
  */
 public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
-    private static final int W = 520, H = 224, ROW = 18, TOP = 26;
-    private static final int AX = 0, AW = 118, BX = 122, BW = 118, CX = 244, CW = 124, EX = 372, EW = 148;
+    private static final int W = 558, H = 224, ROW = 18, TOP = 26;
+    private static final int AX = 0, AW = 118, BX = 122, BW = 118, CX = 244, CW = 156, EX = 404, EW = 150, WH = 34;
     private static final String[] ATT_TYPES = { "SCOPE", "MUZZLE", "GRIP", "LASER", "STOCK", "EXTENDED_MAG" };
     private static final String[] ATT_NAMES = { "瞄準鏡", "槍口", "握把", "雷射", "槍托", "擴容彈匣" };
     private static final int PANEL_NEAR = 0, PANEL_PACK = 1, PANEL_EQUIP = 2;
@@ -82,18 +82,19 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         for (int i = 3; i < 9; i++) if (m.slots.get(PackMenu.HOTBAR + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), 0, 0, BW, ROW, PANEL_PACK, ""));
         countB = b.size();
         place(out, b, leftPos + BX, scrollB);
-        // 中：角色預覽四周的防具與背包、特殊道具（只有圖示的方格）
-        String[] armorNames = { "頭", "胸", "腿", "腳" };
-        for (int i = 0; i < 4; i++) out.add(new Cell(m.slots.get(PackMenu.ARMOR + i), leftPos + CX + 3, topPos + TOP + 4 + i * 24, 22, 22, PANEL_EQUIP, armorNames[i]));
-        out.add(new Cell(m.slots.get(PackMenu.BACKPACK), leftPos + CX + CW - 25, topPos + TOP + 4, 22, 22, PANEL_EQUIP, "包"));
-        out.add(new Cell(m.slots.get(PackMenu.SPECIAL), leftPos + CX + CW - 25, topPos + TOP + 28, 22, 22, PANEL_EQUIP, "特"));
-        // 右：武器（主武器 1、2 各帶一排配件格，近戰在最下）
-        String[] wn = { "主武器 1", "主武器 2", "近戰" };
-        int y = topPos + TOP;
-        for (int i = 0; i < 3; i++) {
-            out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + EX, y, EW, ROW + 2, PANEL_EQUIP, wn[i]));
-            y += ROW + 4 + (i < 2 ? 26 : 0);
+        // 中：角色預覽左側由上到下＝頭盔、背包、防彈背心；右側＝特殊道具在上、護腿與靴子在下（仿 PUBG 截圖）
+        int cy = topPos + TOP + 4, lx = leftPos + CX + 3, rx = leftPos + CX + CW - 25;
+        out.add(new Cell(m.slots.get(PackMenu.ARMOR), lx, cy, 22, 22, PANEL_EQUIP, "盔"));
+        out.add(new Cell(m.slots.get(PackMenu.BACKPACK), lx, cy + 52, 22, 22, PANEL_EQUIP, "包"));
+        out.add(new Cell(m.slots.get(PackMenu.ARMOR + 1), lx, cy + 78, 22, 22, PANEL_EQUIP, "甲"));
+        out.add(new Cell(m.slots.get(PackMenu.SPECIAL), rx, cy, 22, 22, PANEL_EQUIP, "特"));
+        out.add(new Cell(m.slots.get(PackMenu.ARMOR + 2), rx, cy + 96, 22, 22, PANEL_EQUIP, "腿"));
+        out.add(new Cell(m.slots.get(PackMenu.ARMOR + 3), rx, cy + 128, 22, 22, PANEL_EQUIP, "靴"));
+        // 右：主武器 1、2（高格，下面一排配件格）、近戰在最下
+        for (int i = 0; i < 2; i++) {
+            out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + EX, topPos + TOP + i * (WH + 26), EW, WH, PANEL_EQUIP, (i + 1) + "  主武器"));
         }
+        out.add(new Cell(m.slots.get(PackMenu.HOTBAR + 2), leftPos + EX, topPos + TOP + 2 * (WH + 26) + 6, EW / 2 - 2, ROW + 6, PANEL_EQUIP, "3  近戰"));
         return out;
     }
 
@@ -130,8 +131,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     private List<Box> boxes() {
         List<Box> out = new ArrayList<>();
-        int y = topPos + TOP + ROW + 2;
-        for (int i = 0; i < 2; i++, y += ROW + 4 + 26) {
+        for (int i = 0; i < 2; i++) {
+            int y = topPos + TOP + i * (WH + 26) + WH + 2;
             Slot gun = menu.slots.get(PackMenu.HOTBAR + i);
             if (!isMyGun(gun)) continue;
             for (int t = 0; t < ATT_TYPES.length; t++) out.add(new Box(gun, t, leftPos + EX + t * 24, y + 1));
@@ -205,8 +206,16 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             } else if (c.panel == PANEL_EQUIP) {
                 g.drawString(font, c.label, c.x + 3, c.y + (c.h - 8) / 2, st.isEmpty() ? DIM : 0xFF707888, false);
                 if (!st.isEmpty()) {
-                    g.renderItem(st, c.x + c.w - 18, c.y + (c.h - 16) / 2);
-                    g.renderItemDecorations(font, st, c.x + c.w - 18, c.y + (c.h - 16) / 2);
+                    if (c.h >= 30) { // 主武器大格：圖示放大
+                        g.pose().pushPose();
+                        g.pose().translate(c.x + c.w - 40, c.y + 1, 0);
+                        g.pose().scale(2f, 2f, 1f);
+                        g.renderItem(st, 0, 0);
+                        g.pose().popPose();
+                    } else {
+                        g.renderItem(st, c.x + c.w - 18, c.y + (c.h - 16) / 2);
+                        g.renderItemDecorations(font, st, c.x + c.w - 18, c.y + (c.h - 16) / 2);
+                    }
                 }
             } else {
                 g.renderItem(st, c.x + 1, c.y + 1);
