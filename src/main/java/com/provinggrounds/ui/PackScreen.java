@@ -162,6 +162,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             int bg = allowed ? (b.has(mx, my) ? 0x60FFFFFF : ROWBG) : 0x10FFFFFF;
             if (!held.isEmpty() && allowed && ATT_TYPES[b.type].equals(heldType)) bg = GunCompat.canAttach(gun, held) ? 0x9040C060 : 0x60C04040;
             g.fill(b.x, b.y, b.x + 22, b.y + 21, bg);
+            if (b.has(mx, my) && allowed) glow(g, b.x, b.y, 22, 21, true);
             if (inst.isEmpty()) g.drawCenteredString(font, ATT_NAMES[b.type].substring(0, 1), b.x + 11, b.y + 7, allowed ? DIM : 0xFF505868);
             else g.renderItem(inst, b.x + 3, b.y + 3);
         }
@@ -200,6 +201,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             }
             ItemStack st = c.slot.getItem();
             g.fill(c.x, c.y, c.x + c.w, c.y + c.h, hover ? 0x60FFFFFF : ROWBG);
+            if (hover && !st.isEmpty()) glow(g, c.x, c.y, c.w, c.h, isGunOrAtt(st));
             if (c.panel == PANEL_EQUIP && c.w < 30) { // 只有圖示的方格
                 if (st.isEmpty()) g.drawCenteredString(font, c.label, c.x + c.w / 2, c.y + 7, DIM);
                 else g.renderItem(st, c.x + 3, c.y + 3);
@@ -237,6 +239,20 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         g.fill(leftPos + CX + 4, by, leftPos + CX + 4 + (int) ((CW - 8) * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
         g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX + 4, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
         if (countA > visibleRows() || countB > visibleRows()) g.drawString(font, "滾輪捲動　拖曳或雙擊移動　右鍵丟棄", leftPos + AX, topPos + H - 4 + 2, DIM, false);
+    }
+
+    private boolean isGunOrAtt(ItemStack st) {
+        return GunCompat.classify(st) != GunClass.NONE || GunCompat.isAttachment(st);
+    }
+
+    /** 滑鼠停在上面時發光：外圈金色邊框＋內側亮光；槍與配件更亮。 */
+    private void glow(GuiGraphics g, int x, int y, int w, int h, boolean strong) {
+        int edge = strong ? 0xFFFFE070 : 0xB0FFFFFF;
+        g.fill(x, y, x + w, y + h, strong ? 0x40FFE070 : 0x20FFFFFF);
+        g.fill(x - 1, y - 1, x + w + 1, y, edge);
+        g.fill(x - 1, y + h, x + w + 1, y + h + 1, edge);
+        g.fill(x - 1, y, x, y + h, edge);
+        g.fill(x + w, y, x + w + 1, y + h, edge);
     }
 
     private void drawPreview(GuiGraphics g, int mx, int my) {
