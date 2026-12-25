@@ -52,6 +52,9 @@ public class PackMenu extends AbstractContainerMenu {
     /** 伺服器。 */
     /** 伺服器端：開著背包時，離這些箱子或墓碑超過距離就自動關閉畫面（箱蓋跟著關上）。 */
     private List<net.minecraft.world.phys.Vec3> anchors = List.of();
+    /** 每組目前是不是在範圍內開著（只有伺服器端會變；超出距離的箱子物品從清單消失、箱蓋關上，回到範圍內再開）。 */
+    private boolean[] open;
+    private Player user;
 
     public PackMenu withAnchors(List<net.minecraft.world.phys.Vec3> a) { this.anchors = a; return this; }
 
@@ -60,6 +63,9 @@ public class PackMenu extends AbstractContainerMenu {
         this.containers = containers;
         this.groups = groups;
         Player owner = inv.player;
+        this.user = owner;
+        this.open = new boolean[groups.size()];
+        java.util.Arrays.fill(open, true);
         for (int i = 0; i < 27; i++) addSlot(new Slot(inv, 9 + i, HIDE, HIDE));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inv, i, HIDE, HIDE));
         for (int i = 0; i < 4; i++) {
@@ -107,9 +113,19 @@ public class PackMenu extends AbstractContainerMenu {
             Container c = containers.get(g);
             boolean ground = groups.get(g).ground();
             for (int i = 0; i < groups.get(g).size(); i++) {
+                final int gi = g;
                 addSlot(new Slot(c, i, HIDE, HIDE) {
                     @Override
-                    public boolean mayPlace(ItemStack s) { return !ground; }
+                    public boolean mayPlace(ItemStack s) { return !ground && open[gi]; }
+
+                    @Override
+                    public boolean mayPickup(Player p) { return open[gi] && super.mayPickup(p); }
+
+                    @Override
+                    public ItemStack getItem() { return open[gi] ? super.getItem() : ItemStack.EMPTY; }
+
+                    @Override
+                    public boolean hasItem() { return open[gi] && super.hasItem(); }
                 });
             }
             c.startOpen(owner);
@@ -156,17 +172,29 @@ public class PackMenu extends AbstractContainerMenu {
         return copy;
     }
 
+    /** 每 tick：離箱子超過 5.5 格就關那一組（物品從清單消失、箱蓋關上），走回 4.5 格內再開。 */
+    @Override
+    public void broadcastChanges() {
+        if (user instanceof net.minecraft.server.level.ServerPlayer sp) {
+            for (int g = 0; g < anchors.size() && g < open.length; g++) {
+                double d = sp.getEyePosition().distanceToSqr(anchors.get(g));
+                if (open[g] && d > 5.5 * 5.5) { open[g] = false; containers.get(g).stopOpen(sp); }
+                else if (!open[g] && d <= 4.5 * 4.5) { open[g] = true; containers.get(g).startOpen(sp); }
+            }
+        }
+        super.broadcastChanges();
+    }
+
     @Override
     public boolean stillValid(Player player) {
-        for (net.minecraft.world.phys.Vec3 a : anchors) if (player.getEyePosition().distanceToSqr(a) > 5.5 * 5.5) return false;
-        for (Container c : containers) if (!c.stillValid(player)) return false;
+        for (int g = 0; g < containers.size(); g++) if (open[g] && !containers.get(g).stillValid(player)) return false;
         return true;
     }
 
     @Override
     public void removed(Player player) {
         super.removed(player);
-        for (Container c : containers) c.stopOpen(player);
+        for (int g = 0; g < containers.size(); g++) if (open[g]) containers.get(g).stopOpen(player);
     }
 
     /** 地面物品容器：格子對應到附近的掉落物實體，拿走就讓實體消失。 */
