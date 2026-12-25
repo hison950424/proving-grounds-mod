@@ -87,27 +87,35 @@ public final class NearbyOpen {
             p.displayClientMessage(Component.literal("物資準備中，還不能開箱"), true);
             return true;
         }
-        List<PackMenu.Group> groups = new ArrayList<>();
-        List<Container> containers = new ArrayList<>();
-        List<Vec3> anchors = new ArrayList<>();
-        int n = 1;
-        for (BlockPos pos : crates) {
-            groups.add(new PackMenu.Group(false, CrateBlockEntity.SIZE, "物資箱 " + n++));
-            containers.add((Container) level.getBlockEntity(pos));
-            anchors.add(Vec3.atCenterOf(pos));
-        }
-        for (BlockPos pos : tombs) { // 墓碑併入清單（0.69.0）
-            if (!(level.getBlockEntity(pos) instanceof TombstoneBlockEntity te)) continue;
-            groups.add(new PackMenu.Group(false, TombstoneBlockEntity.SIZE, te.ownerName().isEmpty() ? "墓碑" : te.ownerName() + " 的墓碑"));
-            containers.add(te.contents());
-            anchors.add(Vec3.atCenterOf(pos));
-        }
-        groups.add(new PackMenu.Group(true, PackMenu.GroundContainer.CAP, "地面物品")); // 常駐：開著背包丟東西或走近新掉落物都會即時出現
-        containers.add(new PackMenu.GroundContainer(ground));
-        final List<PackMenu.Group> g = groups;
-        NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, containers, g).withAnchors(anchors), Component.literal("背包")),
+        List<PackMenu.Group> g = PackMenu.dynGroups(); // 箱子、墓碑、地面物品都是即時綁定（開著背包時走近的新箱子也會加進來）
+        NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, PackMenu.dynContainers(), g), Component.literal("背包")),
             buf -> PackMenu.write(buf, g));
         return true;
+    }
+
+    /** 一個附近的真箱子或真墓碑。 */
+    public record Found(BlockPos pos, boolean tomb, Container container) {}
+
+    /** 可互動距離內、看得到的真物資箱與真墓碑，由近到遠（準備階段不含物資箱）。 */
+    public static List<Found> scanBlocks(ServerLevel level, ServerPlayer p) {
+        double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
+        Vec3 eye = p.getEyePosition();
+        boolean preparing = BattleRoyaleMode.get().getPhase() == BattleRoyaleMode.Phase.PREPARING;
+        List<Found> out = new ArrayList<>();
+        int r = (int) Math.ceil(reach);
+        BlockPos c0 = BlockPos.containing(eye);
+        for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
+            BlockPos pos = c0.offset(dx, dy, dz);
+            BlockState st = level.getBlockState(pos);
+            boolean crate = st.getBlock() instanceof CrateBlock, tb = st.getBlock() instanceof TombstoneBlock;
+            if (!crate && !tb) continue;
+            Vec3 mid = Vec3.atCenterOf(pos);
+            if (mid.distanceToSqr(eye) > reach * reach || !visible(level, p, eye, mid, pos)) continue;
+            if (crate && !preparing && level.getBlockEntity(pos) instanceof CrateBlockEntity ce && !ce.isFake()) out.add(new Found(pos.immutable(), false, ce));
+            else if (tb && level.getBlockEntity(pos) instanceof TombstoneBlockEntity te && te.fakeOwner() == null) out.add(new Found(pos.immutable(), true, te.contents()));
+        }
+        out.sort(Comparator.comparingDouble(f -> Vec3.atCenterOf(f.pos()).distanceToSqr(eye)));
+        return out;
     }
 
     /** 附近（可互動距離內、看得到）的地面物品，由近到遠，最多 CAP 個。開著背包時每 tick 重掃。 */

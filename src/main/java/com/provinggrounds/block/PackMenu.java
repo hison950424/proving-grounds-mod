@@ -50,13 +50,28 @@ public class PackMenu extends AbstractContainerMenu {
     }
 
     /** 伺服器。 */
-    /** 伺服器端：開著背包時，離這些箱子或墓碑超過距離就自動關閉畫面（箱蓋跟著關上）。 */
-    private List<net.minecraft.world.phys.Vec3> anchors = List.of();
-    /** 每組目前是不是在範圍內開著（只有伺服器端會變；超出距離的箱子物品從清單消失、箱蓋關上，回到範圍內再開）。 */
-    private boolean[] open;
+    /** 動態箱子欄位數：開著背包時走近的箱子與墓碑即時綁進來（0.70.11），走遠就解開。 */
+    public static final int DYN = 6, DYN_SIZE = 54;
     private Player user;
+    private final net.minecraft.world.inventory.DataSlot[] kinds;
 
-    public PackMenu withAnchors(List<net.minecraft.world.phys.Vec3> a) { this.anchors = a; return this; }
+    /** 預設的群組：DYN 個動態箱子欄位＋地面物品。 */
+    public static List<Group> dynGroups() {
+        List<Group> g = new ArrayList<>();
+        for (int i = 0; i < DYN; i++) g.add(new Group(false, DYN_SIZE, ""));
+        g.add(new Group(true, GroundContainer.CAP, "地面物品"));
+        return g;
+    }
+
+    public static List<Container> dynContainers() {
+        List<Container> c = new ArrayList<>();
+        for (int i = 0; i < DYN; i++) c.add(new DynContainer());
+        c.add(new GroundContainer(List.of()));
+        return c;
+    }
+
+    /** 第 g 組目前是什麼：0 沒有、1 物資箱、2 墓碑。 */
+    public int kind(int g) { return g < kinds.length && kinds[g] != null ? kinds[g].get() : 0; }
 
     public PackMenu(int id, Inventory inv, List<Container> containers, List<Group> groups) {
         super(PGBlocks.PACK_MENU.get(), id);
@@ -64,8 +79,7 @@ public class PackMenu extends AbstractContainerMenu {
         this.groups = groups;
         Player owner = inv.player;
         this.user = owner;
-        this.open = new boolean[groups.size()];
-        java.util.Arrays.fill(open, true);
+        this.kinds = new net.minecraft.world.inventory.DataSlot[groups.size()];
         for (int i = 0; i < 27; i++) addSlot(new Slot(inv, 9 + i, HIDE, HIDE));
         for (int i = 0; i < 9; i++) addSlot(new Slot(inv, i, HIDE, HIDE));
         for (int i = 0; i < 4; i++) {
@@ -113,23 +127,14 @@ public class PackMenu extends AbstractContainerMenu {
             Container c = containers.get(g);
             boolean ground = groups.get(g).ground();
             for (int i = 0; i < groups.get(g).size(); i++) {
-                final int gi = g;
                 addSlot(new Slot(c, i, HIDE, HIDE) {
                     @Override
-                    public boolean mayPlace(ItemStack s) { return !ground && open[gi]; }
-
-                    @Override
-                    public boolean mayPickup(Player p) { return open[gi] && super.mayPickup(p); }
-
-                    @Override
-                    public ItemStack getItem() { return open[gi] ? super.getItem() : ItemStack.EMPTY; }
-
-                    @Override
-                    public boolean hasItem() { return open[gi] && super.hasItem(); }
+                    public boolean mayPlace(ItemStack s) { return !ground && (!(container instanceof DynContainer d) || d.canPlace(getContainerSlot())); }
                 });
             }
-            c.startOpen(owner);
         }
+        for (int g = 0; g < groups.size(); g++) if (!groups.get(g).ground()) { kinds[g] = net.minecraft.world.inventory.DataSlot.standalone(); addDataSlot(kinds[g]); }
+        if (owner instanceof net.minecraft.server.level.ServerPlayer) refreshBlocks();
     }
 
     private static List<Container> emptyContainers(List<Group> groups) {
@@ -172,17 +177,11 @@ public class PackMenu extends AbstractContainerMenu {
         return copy;
     }
 
-    /** 每 tick：離箱子超過 5.5 格就關那一組（物品從清單消失、箱蓋關上），走回 4.5 格內再開。 */
+    /** 每 tick：重掃附近的箱子與墓碑（走近的新箱子綁進空欄位並開蓋，走遠超過 5.5 格的解開並關蓋）與地面物品。 */
     @Override
     public void broadcastChanges() {
-        if (user instanceof net.minecraft.server.level.ServerPlayer sp) {
-            for (int g = 0; g < anchors.size() && g < open.length; g++) {
-                double d = sp.getEyePosition().distanceToSqr(anchors.get(g));
-                if (open[g] && d > 5.5 * 5.5) { open[g] = false; containers.get(g).stopOpen(sp); }
-                else if (!open[g] && d <= 4.5 * 4.5) { open[g] = true; containers.get(g).startOpen(sp); }
-            }
-        }
         if (user instanceof net.minecraft.server.level.ServerPlayer sp2 && sp2.level() instanceof net.minecraft.server.level.ServerLevel lv) {
+            refreshBlocks();
             for (Container c : containers) {
                 if (c instanceof GroundContainer gc) gc.refresh(com.provinggrounds.events.NearbyOpen.scanGround(lv, sp2));
             }
@@ -190,16 +189,74 @@ public class PackMenu extends AbstractContainerMenu {
         super.broadcastChanges();
     }
 
+    private void refreshBlocks() {
+        if (!(user instanceof net.minecraft.server.level.ServerPlayer sp) || !(sp.level() instanceof net.minecraft.server.level.ServerLevel lv)) return;
+        net.minecraft.world.phys.Vec3 eye = sp.getEyePosition();
+        for (int g = 0; g < groups.size(); g++) {
+            if (!(containers.get(g) instanceof DynContainer d) || d.pos == null) continue;
+            boolean there = d.stillThere(lv);
+            if (!there || eye.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(d.pos)) > 5.5 * 5.5) {
+                if (there) d.target.stopOpen(sp);
+                d.unbind();
+                kinds[g].set(0);
+            }
+        }
+        for (com.provinggrounds.events.NearbyOpen.Found f : com.provinggrounds.events.NearbyOpen.scanBlocks(lv, sp)) {
+            boolean bound = false;
+            DynContainer free = null;
+            int freeG = -1;
+            for (int g = 0; g < groups.size(); g++) {
+                if (!(containers.get(g) instanceof DynContainer d)) continue;
+                if (f.pos().equals(d.pos)) bound = true;
+                else if (d.pos == null && free == null) { free = d; freeG = g; }
+            }
+            if (bound || free == null) continue;
+            free.bind(f.pos(), f.container(), f.tomb());
+            f.container().startOpen(sp);
+            kinds[freeG].set(f.tomb() ? 2 : 1);
+        }
+    }
+
     @Override
     public boolean stillValid(Player player) {
-        for (int g = 0; g < containers.size(); g++) if (open[g] && !containers.get(g).stillValid(player)) return false;
         return true;
     }
 
     @Override
     public void removed(Player player) {
         super.removed(player);
-        for (int g = 0; g < containers.size(); g++) if (open[g]) containers.get(g).stopOpen(player);
+        for (Container c : containers) if (c instanceof DynContainer d && d.pos != null) d.target.stopOpen(player);
+    }
+
+    /** 動態箱子欄位：綁到一個物資箱或墓碑的內容（沒綁時是空的、不能放）。 */
+    public static final class DynContainer implements Container {
+        private Container target;
+        private net.minecraft.core.BlockPos pos;
+        private boolean tomb;
+
+        void bind(net.minecraft.core.BlockPos p, Container c, boolean tomb) { pos = p; target = c; this.tomb = tomb; }
+
+        void unbind() { pos = null; target = null; }
+
+        boolean canPlace(int i) { return target != null && i < target.getContainerSize(); }
+
+        boolean stillThere(net.minecraft.server.level.ServerLevel lv) {
+            var be = lv.getBlockEntity(pos);
+            if (be == null) return false;
+            return tomb ? be instanceof TombstoneBlockEntity t && t.contents() == target : be == target;
+        }
+
+        private boolean ok(int i) { return target != null && i >= 0 && i < target.getContainerSize(); }
+
+        @Override public int getContainerSize() { return DYN_SIZE; }
+        @Override public boolean isEmpty() { return target == null || target.isEmpty(); }
+        @Override public ItemStack getItem(int i) { return ok(i) ? target.getItem(i) : ItemStack.EMPTY; }
+        @Override public ItemStack removeItem(int i, int n) { return ok(i) ? target.removeItem(i, n) : ItemStack.EMPTY; }
+        @Override public ItemStack removeItemNoUpdate(int i) { return ok(i) ? target.removeItemNoUpdate(i) : ItemStack.EMPTY; }
+        @Override public void setItem(int i, ItemStack s) { if (ok(i)) target.setItem(i, s); }
+        @Override public void setChanged() { if (target != null) target.setChanged(); }
+        @Override public boolean stillValid(Player p) { return true; }
+        @Override public void clearContent() {}
     }
 
     /** 地面物品容器：格子對應到附近的掉落物實體，拿走就讓實體消失。 */

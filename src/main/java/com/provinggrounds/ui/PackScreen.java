@@ -65,15 +65,19 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         PackMenu m = menu;
         // 左：附近
         List<Cell> a = new ArrayList<>();
+        int crateN = 0;
         for (int g = 0; g < m.groups.size(); g++) {
             int start = m.groupStart(g);
-            boolean any = false;
+            boolean ground = m.groups.get(g).ground();
+            int kind = ground ? 3 : m.kind(g);
+            if (kind == 0) continue; // 沒綁到箱子的欄位不顯示
             List<Cell> items = new ArrayList<>();
             for (int i = 0; i < m.groups.get(g).size(); i++) {
                 Slot s = m.slots.get(start + i);
                 if (s.hasItem()) items.add(new Cell(s, 0, 0, AW, ROW, PANEL_NEAR, ""));
             }
-            a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, m.groups.get(g).title() + (items.isEmpty() ? "（空）" : "")));
+            String title = ground ? "地面物品" : kind == 1 ? "物資箱 " + (++crateN) : "墓碑";
+            a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, title + (items.isEmpty() ? "（空）" : "")));
             a.addAll(items);
         }
         if (m.groups.isEmpty()) a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, "附近沒有東西"));
