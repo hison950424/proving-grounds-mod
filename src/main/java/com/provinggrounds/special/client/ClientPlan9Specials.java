@@ -138,7 +138,11 @@ public final class ClientPlan9Specials {
 
         // 溜冰鞋（計畫書 10）：未撞到牆壁時速度線性上漲，速度過快撞牆會依速度比例受傷
         if (p.hasEffect(SpecialRegistry.ICE_SKATES.get())) {
-            if (p.horizontalCollision) {
+            // 真的撞牆才算：碰撞旗標亮著、而且這 tick 的水平速度被吃掉大半（地面摩擦後正常約剩 5 成以上）。
+            // 只有旗標亮著（樓梯、半磚、矮牆擦邊）不重置，否則滑行每 tick 歸零、永遠加不了速（0.68.2）
+            Vec3 dmNow = p.getDeltaMovement();
+            boolean hitWall = p.horizontalCollision && (!sliding || Math.hypot(dmNow.x, dmNow.z) < slideSpeed * 0.3);
+            if (hitWall) {
                 if (sliding && slideSpeed >= 0.45) {
                     com.provinggrounds.network.PGNetwork.sendToServer(new com.provinggrounds.network.IceSkateCrashPacket((float) slideSpeed));
                 }
