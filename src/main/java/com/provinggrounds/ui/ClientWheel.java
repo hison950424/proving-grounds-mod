@@ -40,8 +40,8 @@ public final class ClientWheel {
     /** 輪盤上的一種物品：代表的那一疊在第幾格、總數。 */
     private record Entry(ItemStack stack, int slot, int total) {}
 
-    private static final int[] holdTicks = new int[2];
-    private static int openTarget = -1; // 3 或 4；-1 = 沒開
+    private static final int[] holdTicks = new int[6];
+    private static int openTarget = -1; // 3～8（第 4～9 格）；-1 = 沒開
     private static List<Entry> entries = List.of();
     private static int hovered = -1;
 
@@ -61,19 +61,19 @@ public final class ClientWheel {
             while (mc.options.keyUse.consumeClick()) { /* 丟掉 */ }
             mc.options.keyUse.setDown(false);
             if (mc.player.isUsingItem() && !usingHealing(mc)) mc.player.stopUsingItem();
-            entries = collect(mc.player.getInventory(), tagOf(openTarget), openTarget);
+            entries = collect(mc.player.getInventory(), predOf(openTarget), openTarget);
             if (entries.isEmpty()) { close(false); return; }
             if (!key.isDown()) close(true);
             return;
         }
 
         int threshold = Math.max(1, (int) Math.round(holdSeconds() * 20));
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 6; i++) {
             int target = HotbarRules.HEAL + i;
             if (!mc.options.keyHotbarSlots[target].isDown()) { holdTicks[i] = 0; continue; }
             holdTicks[i]++;
             if (holdTicks[i] == threshold && mc.screen == null && allowed(mc)) {
-                List<Entry> list = collect(mc.player.getInventory(), tagOf(target), target);
+                List<Entry> list = collect(mc.player.getInventory(), predOf(target), target);
                 if (!list.isEmpty()) {
                     entries = list;
                     openTarget = target;
@@ -119,7 +119,7 @@ public final class ClientWheel {
         pendingTarget = -1;
         pendingStack = ItemStack.EMPTY;
         if (!allowed(mc)) return;
-        for (Entry e : collect(mc.player.getInventory(), tagOf(target), target)) {
+        for (Entry e : collect(mc.player.getInventory(), predOf(target), target)) {
             if (ItemStack.isSameItemSameTags(e.stack(), want)) {
                 PGNetwork.sendToServer(new WheelSelectPacket(target, e.slot()));
                 return;
@@ -141,21 +141,23 @@ public final class ClientWheel {
         openTarget = -1;
         entries = List.of();
         hovered = -1;
-        holdTicks[0] = holdTicks[1] = 0;
+        java.util.Arrays.fill(holdTicks, 0);
         if (mc.screen == null && !mc.mouseHandler.isMouseGrabbed()) mc.mouseHandler.grabMouse();
     }
 
-    private static TagKey<Item> tagOf(int target) {
-        return target == HotbarRules.HEAL ? HotbarRules.HEALING : HotbarRules.THROWABLE;
+    private static java.util.function.Predicate<ItemStack> predOf(int target) {
+        if (target == HotbarRules.HEAL) return st -> st.is(HotbarRules.HEALING);
+        if (target == HotbarRules.THROW) return st -> st.is(HotbarRules.THROWABLE);
+        return HotbarRules::wheelOther; // 第 6～9 格：其他能用的雜項
     }
 
     /** 身上第 0～35 格裡這一類的每一種物品（同物品同 NBT 算一種）。代表格優先用專用格本身。 */
-    private static List<Entry> collect(Inventory inv, TagKey<Item> tag, int target) {
+    private static List<Entry> collect(Inventory inv, java.util.function.Predicate<ItemStack> tag, int target) {
         List<ItemStack> kinds = new ArrayList<>();
         List<int[]> info = new ArrayList<>(); // [代表格, 總數]
         for (int i = 0; i <= 35; i++) {
             ItemStack s = inv.getItem(i);
-            if (s.isEmpty() || !s.is(tag)) continue;
+            if (s.isEmpty() || !tag.test(s)) continue;
             int k = -1;
             for (int j = 0; j < kinds.size(); j++) if (ItemStack.isSameItemSameTags(kinds.get(j), s)) { k = j; break; }
             if (k < 0) { kinds.add(s); info.add(new int[] { i, s.getCount() }); }
@@ -210,7 +212,7 @@ public final class ClientWheel {
             g.renderItem(e.stack(), x, y);
             g.renderItemDecorations(mc.font, e.stack(), x, y, String.valueOf(e.total()));
         }
-        String title = Tr.t(openTarget == HotbarRules.HEAL ? "wheel.healing" : "wheel.throwable");
+        String title = openTarget >= 5 ? "其他物品" : Tr.t(openTarget == HotbarRules.HEAL ? "wheel.healing" : "wheel.throwable");
         g.drawCenteredString(mc.font, title, cx, cy - 4, 0xFFFFFF);
         if (hovered >= 0) {
             g.drawCenteredString(mc.font, entries.get(hovered).stack().getHoverName(), cx, cy + RADIUS + 26, 0xFFFF80);

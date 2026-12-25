@@ -89,6 +89,14 @@ public final class HotbarRules {
         return Kind.OTHER;
     }
 
+    /** 快捷欄 6～9 輪盤收的東西：專用格以外、能拿在手上用的雜項（排除配件、彈藥、防具、背包與特殊道具）。 */
+    public static boolean wheelOther(ItemStack s) {
+        if (s.isEmpty()) return false;
+        Kind k = kind(s);
+        if (k != Kind.OTHER && k != Kind.SHIELD) return false;
+        return !GunCompat.isAttachment(s) && !s.is(GunCompat.AMMO) && !(s.getItem() instanceof net.minecraft.world.item.ArmorItem);
+    }
+
     public static boolean isGun(ItemStack s) {
         return GunCompat.classify(s) != GunClass.NONE;
     }
@@ -640,15 +648,17 @@ public final class HotbarRules {
      * 原本在專用格的物品換到 fromSlot（剛空出來，一定放得下）。
      */
     public static void wheelSelect(ServerPlayer p, int target, int fromSlot) {
-        if (target != HEAL && target != THROW) return;
+        boolean other = target >= 5 && target <= 8; // 第 6～9 格：雜項輪盤
+        if (target != HEAL && target != THROW && !other) return;
         if (fromSlot < 0 || fromSlot > 35) return;
         p.stopUsingItem(); // 換物品前一定先中斷使用中的補品/投擲物，避免用到一半換成別的物品
         Inventory inv = p.getInventory();
         if (fromSlot != target) {
             ItemStack from = inv.getItem(fromSlot);
             Kind want = target == HEAL ? Kind.HEALING : Kind.THROWABLE;
-            if (from.isEmpty() || kind(from) != want) return;
+            if (from.isEmpty() || (other ? !wheelOther(from) : kind(from) != want)) return;
             ItemStack old = inv.getItem(target);
+            if (!allowedAt(p, fromSlot, old)) return; // 原本那格的東西放不回去就不換
             inv.setItem(target, from);
             inv.setItem(fromSlot, old);
         }
