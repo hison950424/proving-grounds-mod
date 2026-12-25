@@ -107,7 +107,9 @@ public class TombstoneBlock extends BaseEntityBlock {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity t && !player.isSpectator()) {
-            if (t.fakeOwner() == null) player.openMenu(t);
+            if (t.fakeOwner() == null) {
+                if (!(player instanceof net.minecraft.server.level.ServerPlayer sp1 && com.provinggrounds.events.NearbyOpen.tryOpen(sp1))) player.openMenu(t);
+            }
             else if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
                 if (com.provinggrounds.special.ActionLock.blocksActions(sp)) return InteractionResult.FAIL;
                 com.provinggrounds.special.ReconSpecials.fakeCorpseOpened(sp, pos, t.fakeOwner()); // 死屍偽裝的陷阱

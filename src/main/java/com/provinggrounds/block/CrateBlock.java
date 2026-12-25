@@ -60,6 +60,7 @@ public class CrateBlock extends BaseEntityBlock {
                 com.provinggrounds.special.SpecialUse.triggerFakeCrate(sl, pos, sp, crate.fakeOwner()); // 假箱：觸發陷阱並銷毀
                 return InteractionResult.CONSUME;
             }
+            if (player instanceof net.minecraft.server.level.ServerPlayer sp2 && com.provinggrounds.events.NearbyOpen.tryOpen(sp2)) return InteractionResult.CONSUME; // 大逃殺：直接開箱也是新背包畫面（0.70.5）
             player.openMenu(crate);
         }
         return InteractionResult.CONSUME;
