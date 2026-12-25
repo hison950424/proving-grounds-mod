@@ -72,6 +72,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     private int scrollA, scrollB, countA, countB;
     @Nullable private Cell dragCell;
+    /** 從槍上的配件格開始拖的配件（0.72.11）。 */
+    @Nullable private Box dragBox;
     private double dragX, dragY;
     private long lastClickAt;
     @Nullable private Slot lastClickSlot;
@@ -187,6 +189,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     /** 拖著（或拿著）的配件；沒有回空。 */
     private ItemStack heldAttachment() {
+        if (dragBox != null) return GunCompat.installedAttachmentStack(dragBox.gun.getItem(), ATT_TYPES[dragBox.type]);
         ItemStack held = menu.getCarried().isEmpty() && dragCell != null && dragCell.slot != null ? dragCell.slot.getItem() : menu.getCarried();
         return !held.isEmpty() && GunCompat.isAttachment(held) ? held : ItemStack.EMPTY;
     }
@@ -394,6 +397,13 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             g.renderItem(dragCell.slot.getItem(), mx - 8, my - 8);
             g.pose().popPose();
         }
+        if (dragBox != null && Math.hypot(mx - dragX, my - dragY) > 5) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 400);
+            g.renderItem(GunCompat.installedAttachmentStack(dragBox.gun.getItem(), ATT_TYPES[dragBox.type]), mx - 8, my - 8);
+            g.pose().popPose();
+            dragging = true;
+        }
         g.pose().popPose();
         if (!dragging) {
             Cell c = cellAt(mx, my);
@@ -425,7 +435,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         Box bx = boxAt(mx, my);
         if (bx != null && button == 0) { // 點配件格：拆下那個部位的配件放進背包
             if (!GunCompat.installedAttachmentStack(bx.gun.getItem(), ATT_TYPES[bx.type]).isEmpty()) {
-                PGNetwork.sendToServer(new DetachAttachmentPacket(menu.containerId, bx.gun.index, ATT_TYPES[bx.type]));
+                dragBox = bx; // 點一下＝拆下（放開時判斷）；拖到另一把槍＝搬過去或交換
+                dragX = mx;
+                dragY = my;
             }
             return true;
         }
@@ -558,13 +570,32 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         my = (my - oy) / sc;
         dx /= sc;
         dy /= sc;
-        return dragCell != null || super.mouseDragged(mx, my, button, dx, dy);
+        return dragCell != null || dragBox != null || super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         mx = (mx - ox) / sc;
         my = (my - oy) / sc;
+        if (dragBox != null && button == 0) {
+            Box from = dragBox;
+            dragBox = null;
+            String type = ATT_TYPES[from.type];
+            if (Math.hypot(mx - dragX, my - dragY) <= 5) { // 只是點一下：拆下放進背包
+                PGNetwork.sendToServer(new DetachAttachmentPacket(menu.containerId, from.gun.index, type));
+                return true;
+            }
+            Slot dst = null;
+            Box tb = boxAt(mx, my);
+            if (tb != null) dst = tb.gun;
+            else { Cell tc = cellAt(mx, my); if (tc != null && isMyGun(tc.slot)) dst = tc.slot; }
+            if (dst != null && dst != from.gun) {
+                PGNetwork.sendToServer(new com.provinggrounds.network.MoveAttachmentPacket(menu.containerId, from.gun.index, dst.index, type));
+            } else if (dst == null && panelAt(mx) == PANEL_PACK) { // 拖回背包清單：拆下
+                PGNetwork.sendToServer(new DetachAttachmentPacket(menu.containerId, from.gun.index, type));
+            }
+            return true;
+        }
         Cell src = dragCell;
         dragCell = null;
         if (src == null || button != 0 || src.slot == null) return super.mouseReleased(mx, my, button);
