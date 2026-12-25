@@ -120,6 +120,19 @@ public final class ClientForgeEvents {
         }
     }
 
+    /**
+     * 趴著（或還沒站直）時，這一 tick 的跳躍輸入直接清掉。
+     * 否則按下跳躍的同一 tick 客戶端已經離地，伺服器收到「起身」封包時玩家已在空中，會回「落地後才能站起來」而起身失敗。
+     */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void onMovementInput(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
+        if (!(event.getEntity() instanceof net.minecraft.client.player.LocalPlayer p) || !p.isAlive()) return;
+        boolean notStoodUp = !p.isInWater() && p.getPose() == net.minecraft.world.entity.Pose.SWIMMING;
+        if (event.getInput().jumping && (notStoodUp || com.provinggrounds.client.ClientProneData.isProne(p.getUUID()))) {
+            event.getInput().jumping = false;
+        }
+    }
+
     private static boolean sneakWasDown, jumpWasDown;
     private static long lastProneRequest = 0;
 
