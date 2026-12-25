@@ -38,4 +38,14 @@ class AiFixPlanRulesTest {
         assertTrue(AiAntiSniper.mustHide(false, 1.0f)); // 沒狙擊槍
         assertEquals(AiAntiSniper.mustHide(true, 0.9f), AiAntiSniper.shouldDodge(80, 30, true, 0.9f, true));
     }
+
+    @Test
+    void 威脅換方向超過四十五度才作廢掩體() {
+        var me = new net.minecraft.world.phys.Vec3(0, 0, 0);
+        var a = new net.minecraft.world.phys.Vec3(20, 0, 0);
+        assertFalse(AiSupport.threatTurned(me, a, new net.minecraft.world.phys.Vec3(20, 0, 10), 45)); // 約 27 度
+        assertTrue(AiSupport.threatTurned(me, a, new net.minecraft.world.phys.Vec3(10, 0, 20), 45)); // 約 63 度
+        assertTrue(AiSupport.threatTurned(me, a, new net.minecraft.world.phys.Vec3(-20, 0, 0), 45)); // 反方向
+        assertFalse(AiSupport.threatTurned(me, net.minecraft.world.phys.Vec3.ZERO, a, 45)); // 沒有舊方向
+    }
 }

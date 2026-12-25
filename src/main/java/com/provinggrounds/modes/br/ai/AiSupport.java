@@ -632,12 +632,33 @@ final class AiSupport {
 
     /** 一般用的掩體搜尋進度。 */
     private final CoverScan scan = new CoverScan();
+    /** 第二組搜尋進度：兩個呼叫端交替、威脅方向不同時各用各的，不互相打斷重頭掃（S3）。 */
+    private final CoverScan scanAlt = new CoverScan();
+    private CoverScan lastScan = scan;
 
-    boolean coverPending() { return scan.pending(); }
+    boolean coverPending() { return lastScan.pending(); }
 
     /** 找附近一個敵人看不到的站位。回傳 null 而 coverPending() 為 true 代表還在分幀搜尋。 */
     @Nullable
-    Vec3 findCover(Vec3 threat) { return findCover(scan, threat, 0); }
+    Vec3 findCover(Vec3 threat) {
+        CoverScan s = scan;
+        if (scan.running && brain.now - scan.lastStep <= 10 && scan.threat.distanceToSqr(threat) >= 4 * 4) s = scanAlt;
+        lastScan = s;
+        return findCover(s, threat, 0);
+    }
+
+    /**
+     * 純規則：新威脅相對自己的水平方向與舊威脅夾角是否超過門檻（度）。
+     * 任一方向太近（不到 0.5 格）算沒有方向資訊，不作廢。
+     */
+    static boolean threatTurned(Vec3 self, Vec3 oldThreat, Vec3 newThreat, double degrees) {
+        double ax = oldThreat.x - self.x, az = oldThreat.z - self.z;
+        double bx = newThreat.x - self.x, bz = newThreat.z - self.z;
+        double la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+        if (la < 0.5 || lb < 0.5) return false;
+        double cos = (ax * bx + az * bz) / (la * lb);
+        return cos < Math.cos(Math.toRadians(degrees));
+    }
 
     /** minDist = 掩體離威脅至少幾格。 */
     @Nullable
@@ -743,6 +764,11 @@ final class AiSupport {
     Vec3 coverPos() { return cover; }
 
     boolean moveToCover(Vec3 threat) {
+        // 換方向的新威脅：舊掩體多半擋不到，作廢重找，不要先走過去才發現（S3）
+        if (cover != null && brain.now <= coverUntil
+            && threatTurned(self.position(), coverThreat, threat, AiTuning.COVER_REDIRECT_DEGREES)) {
+            cover = null;
+        }
         if (cover == null || brain.now > coverUntil) {
             Vec3 found = findCover(threat);
             if (!coverPending()) { // 還在找：先沿用舊的掩體

@@ -53,6 +53,7 @@ final class AiMicro {
             || brain.nav.forceYaw != null || (brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding())
             || brain.arbitrator.retreating() // 撤退中不推，免得被擠離路線
             || com.provinggrounds.modes.BattleRoyaleMode.get().reviveTargetOf(self.getUUID()) != null
+            || brain.antiSniper.active() // 躲狙中不被隊友間距推出掩體（S4）
             || narrowPassage()) return;
         for (AiPlayer m : TeamBlackboard.mates(self)) {
             if (m == self || m.distanceToSqr(self) >= min * min || com.provinggrounds.modes.BattleRoyaleMode.get().isDowned(m.getUUID())) continue;
@@ -159,7 +160,7 @@ final class AiMicro {
             return;
         }
 
-        if (!inCover) jiggle(target, dist, moving);
+        if (!inCover && !brain.antiSniper.active()) jiggle(target, dist, moving); // 躲狙中不閃身騙槍（S4）
     }
 
     /** 瞬蹲 0.2～0.35 秒。 */

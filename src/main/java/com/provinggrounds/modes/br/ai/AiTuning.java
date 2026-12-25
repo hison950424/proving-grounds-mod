@@ -46,6 +46,9 @@ final class AiTuning {
     /** 開槍前準心與目標方向的容許夾角（度）；6 格內放寬。 */
     static final float FIRE_CONE = 8f, FIRE_CONE_CLOSE = 20f, FIRE_CONE_CLOSE_RANGE = 6f;
 
+    /** 新威脅與掩體當初對應的威脅方向夾角超過此度數，舊掩體就作廢重找（S3）。 */
+    static final double COVER_REDIRECT_DEGREES = 45;
+
     /** 目前視線與目標方向的夾角是否夠小可以開槍（轉身還沒到位就不開）。 */
     static boolean aimedEnough(float yawDiff, float pitchDiff, double dist) {
         float cone = dist <= FIRE_CONE_CLOSE_RANGE ? FIRE_CONE_CLOSE : FIRE_CONE;
