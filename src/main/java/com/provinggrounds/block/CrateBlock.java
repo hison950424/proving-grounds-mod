@@ -50,6 +50,10 @@ public class CrateBlock extends BaseEntityBlock {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (com.provinggrounds.modes.BattleRoyaleMode.get().getPhase() == com.provinggrounds.modes.BattleRoyaleMode.Phase.PREPARING) {
+            if (player instanceof net.minecraft.server.level.ServerPlayer sp) sp.displayClientMessage(net.minecraft.network.chat.Component.literal("物資準備中，還不能開箱"), true);
+            return InteractionResult.FAIL;
+        }
         if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
             if (crate.isFake() && player instanceof net.minecraft.server.level.ServerPlayer sp && level instanceof net.minecraft.server.level.ServerLevel sl) {
                 if (com.provinggrounds.special.ActionLock.blocksActions(sp)) return InteractionResult.FAIL;

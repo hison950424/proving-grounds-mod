@@ -335,6 +335,11 @@ public class PGCommand {
                         .then(Commands.argument("name", StringArgumentType.greedyString())
                             .executes(ctx -> mapSet(ctx, ctx.getSource().getPosition().x, ctx.getSource().getPosition().z,
                                 StringArgumentType.getString(ctx, "name")))))))
+            // 開局等待區（計畫書 10）：站在要當等待區的地方執行；clear 改回自動搭屏障平台
+            .then(Commands.literal("waiting").requires(OP)
+                .then(Commands.argument("id", IntegerArgumentType.integer(1))
+                    .executes(ctx -> mapWaiting(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id"), false))
+                    .then(Commands.literal("clear").executes(ctx -> mapWaiting(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id"), true)))))
             .then(Commands.literal("remove")
                 .then(Commands.argument("id", IntegerArgumentType.integer(1))
                     .executes(ctx -> mapRemove(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id")))))
@@ -565,6 +570,15 @@ public class PGCommand {
         MapRegistry.BRMap m = reg.setMap(id, name != null ? name : (existed ? null : "地圖 " + id), x, z, radius);
         ok(src, String.format("%s地圖 #%d %s：中心 (%.0f, %.0f)，半徑 %.0f",
             existed ? "已更新" : "已新增", m.id, m.name, m.centerX, m.centerZ, m.radius), true);
+        return 1;
+    }
+
+    private static int mapWaiting(CommandSourceStack src, int id, boolean clear) {
+        MapRegistry reg = MapRegistry.get(src.getServer());
+        MapRegistry.BRMap target = reg.getMap(id);
+        if (target == null) { fail(src, "沒有 #" + id + " 這張地圖。"); return 0; }
+        reg.setWaiting(target, clear ? null : BlockPos.containing(src.getPosition()));
+        ok(src, clear ? "已清除 #" + id + " 的等待區，開局時自動搭平台。" : "已設定 #" + id + " 的等待區：" + target.waitingPos.toShortString(), true);
         return 1;
     }
 

@@ -29,6 +29,8 @@ public class MapRegistry extends SavedData {
         public double centerX, centerZ, radius;
         public final LinkedHashSet<BlockPos> lootPoints = new LinkedHashSet<>();
         public final List<RegionLabel> labels = new ArrayList<>();
+        /** 開局等待區（計畫書 10）；null＝自動在地圖中心上空搭屏障平台。 */
+        @Nullable public BlockPos waitingPos;
 
         BRMap(int id, String name, double cx, double cz, double radius) {
             this.id = id; this.name = name; this.centerX = cx; this.centerZ = cz; this.radius = radius;
@@ -130,6 +132,11 @@ public class MapRegistry extends SavedData {
         return before - map.lootPoints.size();
     }
 
+    public void setWaiting(BRMap map, @Nullable BlockPos pos) {
+        map.waitingPos = pos;
+        setDirty();
+    }
+
     public void setLabels(BRMap map, List<RegionLabel> labels) {
         map.labels.clear();
         map.labels.addAll(labels);
@@ -176,6 +183,7 @@ public class MapRegistry extends SavedData {
                 lbls.add(lt);
             }
             t.put("labels", lbls);
+            if (m.waitingPos != null) t.putLong("waiting", m.waitingPos.asLong());
             list.add(t);
         }
         tag.put("maps", list);
@@ -195,6 +203,7 @@ public class MapRegistry extends SavedData {
                 CompoundTag lt = lbls.getCompound(j);
                 m.labels.add(new RegionLabel(lt.getString("n"), lt.getDouble("x"), lt.getDouble("z")));
             }
+            if (t.contains("waiting")) m.waitingPos = BlockPos.of(t.getLong("waiting"));
             r.maps.put(m.id, m);
         }
         return r;

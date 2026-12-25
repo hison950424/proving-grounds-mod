@@ -50,6 +50,17 @@ public final class ChunkPreloadQueue {
         }
     }
 
+    /** 排入的區塊都已送出載入票。 */
+    public boolean allQueued() { return pending.isEmpty(); }
+
+    /** 已載入完成的比例（0～1）；沒有要預熱的區塊視為 1。 */
+    public double loadedRatio() {
+        if (level == null || held.isEmpty()) return 1.0;
+        int ok = 0;
+        for (ChunkPos c : held) if (level.hasChunk(c.x, c.z)) ok++;
+        return (double) ok / held.size();
+    }
+
     public void release() {
         if (level != null) {
             for (ChunkPos c : held) level.getChunkSource().removeRegionTicket(TICKET, c, 0, c);

@@ -204,6 +204,10 @@ public class BattleRoyaleMode {
     private double planeLength, planeTravelled;
     /** 開局倒數時分批預熱區塊。 */
     private final com.provinggrounds.modes.br.ChunkPreloadQueue preload = new com.provinggrounds.modes.br.ChunkPreloadQueue();
+    /** 計畫書 10：PREPARING 的子階段。0＝載入地圖、1＝擺放物資、2＝登機倒數。 */
+    private int prepStage = 0;
+    private int prepStageTicks = 0;
+    private static final int PREP_MIN_LOAD_TICKS = 100, PREP_MAX_LOAD_TICKS = 600;
     /** 正在分批登機。 */
     private final java.util.Deque<UUID> boarding = new java.util.ArrayDeque<>();
     private boolean boardingStarted;
@@ -499,6 +503,9 @@ public class BattleRoyaleMode {
         savedMobSpawning = rules.getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING);
         rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, server);
         phase = Phase.PREPARING;
+        prepStage = 0;
+        prepStageTicks = 0;
+        gatherAtWaitingArea(players);
         phaseTicks = com.provinggrounds.core.LobbyManager.ALL_READY_SECONDS * 20; // 計畫書 7 A3：開局後 10 秒倒數就登機（沒有前置準備階段）
 
         broadcast(Component.literal("▸ 大逃殺").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
@@ -610,11 +617,62 @@ public class BattleRoyaleMode {
         }
     }
 
+    /** 把參賽者（真人與 AI）傳到等待區並設為無敵；沒設定等待區就在地圖中心上空搭一個屏障平台（賽後由 BlockLedger 還原）。 */
+    private void gatherAtWaitingArea(List<ServerPlayer> players) {
+        if (level == null || map == null || players.isEmpty()) return;
+        int radius = Math.max(4, Math.min(12, (int) Math.ceil(Math.sqrt(players.size())) + 3));
+        BlockPos center;
+        if (map.waitingPos != null) {
+            center = map.waitingPos;
+            radius = 3;
+        } else {
+            int cx = (int) Math.floor(map.centerX), cz = (int) Math.floor(map.centerZ);
+            level.getChunk(cx >> 4, cz >> 4);
+            int y = Math.min(level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, cx, cz) + 40, level.getMaxBuildHeight() - 8);
+            center = new BlockPos(cx, y, cz);
+            net.minecraft.world.level.block.state.BlockState barrier = net.minecraft.world.level.block.Blocks.BARRIER.defaultBlockState();
+            for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+                double d = Math.sqrt(dx * dx + dz * dz);
+                if (d > radius + 0.5) continue;
+                level.setBlock(center.offset(dx, -1, dz), barrier, 2);
+                if (d > radius - 0.5) for (int h = 0; h <= 3; h++) level.setBlock(center.offset(dx, h, dz), barrier, 2); // 圍牆，避免走下平台
+            }
+        }
+        RandomSource rnd = level.getRandom();
+        for (ServerPlayer p : players) {
+            double a = rnd.nextDouble() * Math.PI * 2, r = rnd.nextDouble() * Math.max(1, radius - 1.5);
+            p.teleportTo(level, center.getX() + 0.5 + Math.cos(a) * r, center.getY(), center.getZ() + 0.5 + Math.sin(a) * r, p.getYRot(), 0);
+            p.resetFallDistance();
+            p.setInvulnerable(true);
+        }
+    }
+
     private void tickPreparing() {
-        if (loot != null) loot.tick();
         try {
             preload.tick(PGConfig.SERVER.preloadChunksPerTick.get());
         } catch (IllegalStateException ignored) {}
+        if (prepStage == 0) { // 載入：區塊排完且載入九成以上（最少 5 秒、最多 30 秒）
+            prepStageTicks++;
+            boolean timeout = prepStageTicks >= PREP_MAX_LOAD_TICKS;
+            double ratio = preload.allQueued() ? preload.loadedRatio() : 0;
+            if (prepStageTicks % 20 == 0) actionbarAll("地圖載入中… " + (int) (ratio * 100) + "%");
+            if (timeout || (prepStageTicks >= PREP_MIN_LOAD_TICKS && preload.allQueued() && ratio >= 0.9)) {
+                if (timeout) ProvingGroundsMod.LOGGER.warn("BR prepare: chunk preload timed out at {}%", (int) (ratio * 100));
+                prepStage = 1;
+                prepStageTicks = 0;
+            }
+            return;
+        }
+        if (loot != null) loot.tick();
+        if (prepStage == 1) { // 擺放物資
+            if (loot == null || loot.isDone()) {
+                prepStage = 2;
+                broadcast(Component.literal("物資就緒，" + (phaseTicks / 20) + " 秒後登機。").withStyle(ChatFormatting.GRAY));
+            } else if (tickCount % 20 == 0) {
+                actionbarAll("物資擺放中… 剩 " + loot.remaining() + " 個點位");
+            }
+            return;
+        }
         if (phaseTicks > 0) {
             phaseTicks--;
             int sec = phaseTicks / 20;
@@ -711,6 +769,7 @@ public class BattleRoyaleMode {
         level.getChunk((int) Math.floor(planeStart.x) >> 4, (int) Math.floor(planeStart.z) >> 4);
         com.provinggrounds.modes.br.HotbarRules.clearKeepMelee(p); // 登機時再清一次，只留近戰武器（第 3 格）
         com.provinggrounds.core.EvoShieldSystem.equipStarterT1(p); // 大逃殺起始全員穿著 T1 皮革進化護甲
+        p.setInvulnerable(false); // 等待區期間的無敵到登機為止
         p.teleportTo(level, planeStart.x, planeStart.y, planeStart.z, yaw, 0);
         Display.ItemDisplay carrier = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
         carrier.moveTo(planeStart.x, planeStart.y, planeStart.z, yaw, 0);
@@ -2487,6 +2546,10 @@ public class BattleRoyaleMode {
         }
     }
 
+    private void actionbarAll(String text) {
+        for (ServerPlayer p : participantPlayers()) p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.YELLOW), true);
+    }
+
     /** 還原成原版狀態：移除速度修改與倒地姿勢、清空背包、恢復遊戲模式、傳回世界出生點。 */
     public void restore(ServerPlayer p) {
         CompoundTag tag = p.getPersistentData().getCompound(RESTORE_TAG);
@@ -2494,6 +2557,7 @@ public class BattleRoyaleMode {
         p.getPersistentData().remove(RESTORE_TAG);
         com.provinggrounds.core.ProneManager.clear(p);
 
+        p.setInvulnerable(false);
         p.stopRiding();
         SkydiveWings.removeAll(p);
         com.provinggrounds.item.ParachuteItem.removeAll(p);
