@@ -24,13 +24,15 @@ public abstract class ContainerMenuMixin {
     private static final ThreadLocal<HotbarRules.Snapshot> provinggrounds$snapshot = new ThreadLocal<>();
     private static final ThreadLocal<net.minecraft.world.item.ItemStack[]> provinggrounds$stripBefore = new ThreadLocal<>();
     private static final ThreadLocal<Integer> provinggrounds$countBefore = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> provinggrounds$carriedBefore = new ThreadLocal<>();
 
     @Inject(method = { "clicked", "m_150399_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$beforeClick(int slotId, int button, ClickType type, Player player, CallbackInfo ci) {
         provinggrounds$snapshot.remove();
         provinggrounds$stripBefore.remove();
         provinggrounds$countBefore.remove();
-        if (player instanceof ServerPlayer spc && !(player.containerMenu instanceof net.minecraft.world.inventory.InventoryMenu)) provinggrounds$countBefore.set(com.provinggrounds.modes.br.PickupSound.count(spc));
+        provinggrounds$carriedBefore.remove();
+        if (player instanceof ServerPlayer spc && !(player.containerMenu instanceof net.minecraft.world.inventory.InventoryMenu)) { provinggrounds$countBefore.set(com.provinggrounds.modes.br.PickupSound.count(spc)); provinggrounds$carriedBefore.set(((AbstractContainerMenu) (Object) this).getCarried().getCount()); }
         // 副手不能主動放東西（計畫書 4 的 A6）：物品欄裡把游標指著的格子和副手對調（F 鍵）一律取消，兩端都擋，畫面不會閃
         if (type == ClickType.SWAP && button == 40) { ci.cancel(); return; }
         // 拿著配件右鍵點槍：裝上配件（換下來的舊配件留在游標上）。兩端都取消原版的右鍵，伺服器負責真正裝上
@@ -66,7 +68,15 @@ public abstract class ContainerMenuMixin {
         if (snap != null && player instanceof ServerPlayer sp) HotbarRules.afterClick((AbstractContainerMenu) (Object) this, slotId, sp, snap);
         Integer cb = provinggrounds$countBefore.get();
         provinggrounds$countBefore.remove();
-        if (cb != null && player instanceof ServerPlayer spc && com.provinggrounds.modes.br.PickupSound.count(spc) > cb) com.provinggrounds.modes.br.PickupSound.play(spc); // 拿到東西才有聲音
+        Integer carriedB = provinggrounds$carriedBefore.get();
+        provinggrounds$carriedBefore.remove();
+        if (cb != null && player instanceof ServerPlayer spc) {
+            int now = com.provinggrounds.modes.br.PickupSound.count(spc);
+            if (now > cb) com.provinggrounds.modes.br.PickupSound.play(spc); // 拿到東西才有聲音
+            // 放進箱子：身上加游標的總數變少，而且不是丟到畫面外或丟棄（0.72.4，附近的人都聽得到）
+            else if (carriedB != null && slotId != -999 && type != ClickType.THROW
+                && now + ((AbstractContainerMenu) (Object) this).getCarried().getCount() < cb + carriedB) com.provinggrounds.modes.br.PickupSound.playPut(spc);
+        }
         net.minecraft.world.item.ItemStack[] strip = provinggrounds$stripBefore.get();
         provinggrounds$stripBefore.remove();
         if (strip != null && player instanceof ServerPlayer sp2) com.provinggrounds.modes.br.AttachmentStrip.after((AbstractContainerMenu) (Object) this, sp2, strip);

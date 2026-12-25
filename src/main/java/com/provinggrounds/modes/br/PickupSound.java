@@ -40,5 +40,17 @@ public final class PickupSound {
         }
     }
 
+    /** 放進箱子的聲音：音量 1.0（約 16 格內聽得到、有方向感），自己小聲；同一 tick 只播一次。 */
+    public static void playPut(ServerPlayer p) {
+        long now = p.serverLevel().getGameTime();
+        Long last = LAST.put(p.getUUID(), now);
+        if (last != null && last == now) return;
+        float pitch = 0.9f + p.getRandom().nextFloat() * 0.2f;
+        p.serverLevel().playSound(p, p.getX(), p.getY(), p.getZ(), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.PLAYERS, 1.0f, pitch);
+        if (!(p instanceof com.provinggrounds.modes.br.ai.AiPlayer) && p.connection != null) {
+            p.playNotifySound(SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.PLAYERS, 0.3f, pitch);
+        }
+    }
+
     public static void forget(UUID id) { LAST.remove(id); }
 }
