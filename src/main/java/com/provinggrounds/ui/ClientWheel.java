@@ -53,13 +53,14 @@ public final class ClientWheel {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) { close(false); return; }
 
+        tickPending(mc);
         if (openTarget >= 0) {
             KeyMapping key = mc.options.keyHotbarSlots[openTarget];
             if (mc.screen != null || !allowed(mc) || mc.mouseHandler.isMouseGrabbed()) { close(false); return; }
             // 輪盤開著時不能使用物品（不能邊選邊吃補品、邊丟投擲物）
             while (mc.options.keyUse.consumeClick()) { /* 丟掉 */ }
             mc.options.keyUse.setDown(false);
-            if (mc.player.isUsingItem()) mc.player.stopUsingItem();
+            if (mc.player.isUsingItem() && !usingHealing(mc)) mc.player.stopUsingItem();
             entries = collect(mc.player.getInventory(), tagOf(openTarget), openTarget);
             if (entries.isEmpty()) { close(false); return; }
             if (!key.isDown()) close(true);
@@ -79,8 +80,11 @@ public final class ClientWheel {
                     hovered = -1;
                     mc.mouseHandler.releaseMouse(); // 游標放開（回到畫面中央），用來指向扇形
                     // 長按開輪盤時，取消手上正在使用的補品／投擲物（客戶端停止動作，伺服器也中斷，不會觸發丟出）
-                    mc.player.stopUsingItem();
-                    PGNetwork.sendToServer(new WheelSelectPacket(target, WheelSelectPacket.OPENED));
+                    // 正在使用醫療品／電池時不中斷：選好的物品等用完或取消才換（pending）
+                    if (!usingHealing(mc)) {
+                        mc.player.stopUsingItem();
+                        PGNetwork.sendToServer(new WheelSelectPacket(target, WheelSelectPacket.OPENED));
+                    }
                 }
             }
         }
@@ -94,11 +98,45 @@ public final class ClientWheel {
             || (com.provinggrounds.client.ClientArenaState.active() && mc.player.isAlive());
     }
 
+    private static int pendingTarget = -1;
+    private static ItemStack pendingStack = ItemStack.EMPTY;
+
+    /** 手上正在使用的是醫療品、護甲電池或進化核心。 */
+    private static boolean usingHealing(Minecraft mc) {
+        if (mc.player == null || !mc.player.isUsingItem()) return false;
+        ItemStack u = mc.player.getUseItem();
+        return u.is(HotbarRules.HEALING) || u.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem
+            || u.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
+    }
+
+    /** 輪盤選好但還在使用醫療品：用完或取消後才送出更換（重新找那種物品目前在哪一格）。 */
+    private static void tickPending(Minecraft mc) {
+        if (pendingTarget < 0) return;
+        if (mc.player == null) { pendingTarget = -1; return; }
+        if (usingHealing(mc)) return;
+        int target = pendingTarget;
+        ItemStack want = pendingStack;
+        pendingTarget = -1;
+        pendingStack = ItemStack.EMPTY;
+        if (!allowed(mc)) return;
+        for (Entry e : collect(mc.player.getInventory(), tagOf(target), target)) {
+            if (ItemStack.isSameItemSameTags(e.stack(), want)) {
+                PGNetwork.sendToServer(new WheelSelectPacket(target, e.slot()));
+                return;
+            }
+        }
+    }
+
     private static void close(boolean select) {
         if (openTarget < 0) return;
         Minecraft mc = Minecraft.getInstance();
         if (select && hovered >= 0 && hovered < entries.size()) {
-            PGNetwork.sendToServer(new WheelSelectPacket(openTarget, entries.get(hovered).slot()));
+            if (mc.player != null && usingHealing(mc)) {
+                pendingTarget = openTarget;
+                pendingStack = entries.get(hovered).stack().copy();
+            } else {
+                PGNetwork.sendToServer(new WheelSelectPacket(openTarget, entries.get(hovered).slot()));
+            }
         }
         openTarget = -1;
         entries = List.of();
