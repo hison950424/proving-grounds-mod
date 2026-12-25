@@ -437,6 +437,7 @@ public final class EvoShieldSystem {
             vs.hitFlashUntilTick = now + 5;
             if (!source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) vs.pulse |= 4; // 圈外不亮邊框
         }
+        if (brokeMask != 0 && !source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) vs.pulse |= 8; // 8 = 爆甲：整個畫面邊框顯示護甲顏色
         if (isFall && shieldDealt > 0 && brokeMask == 0) {
             playNotify(victim, SoundEvents.SHIELD_BLOCK, 0.45f, 1.35f);
         }
@@ -583,17 +584,17 @@ public final class EvoShieldSystem {
         float pitch = 0.95f + victim.getRandom().nextFloat() * 0.1f;
         if (broke) {
             if (hitSoundFree(victim.getUUID(), 1, now)) { // 爆甲提示疊三層：模組音效兩份（音量疊加）＋原版盾牌破裂，比一般受擊音明顯很多
-                // 0.72.10：音檔重做成高頻脆響（RMS 約 0.4、峰值 0.97），疊兩份就夠，原版盾牌破裂降音量當底
+                // 0.72.10：音檔重做成高頻脆響（RMS 約 0.4、峰值 0.97），疊兩份就夠；0.72.17 拿掉原版盾牌破裂層（偏低頻）
                 playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch);
                 playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_BREAK_SELF.get(), 1.0f, pitch * 1.05f);
-                playLoud(victim, from, net.minecraft.sounds.SoundEvents.SHIELD_BREAK, 0.6f, 0.85f);
             }
             if (realAttacker && hitSoundFree(attacker.getUUID(), 2, now)) {
                 playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 1.0f, pitch);
                 playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_SHIELD_BREAK.get(), 1.0f, pitch * 1.05f);
             }
         } else if (shieldDealt > 0) {
-            if (hitSoundFree(victim.getUUID(), 3, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_SELF.get(), 0.65f, pitch);
+            // 0.72.17：自己受傷只用一種音效（有沒有護甲都一樣），不再有「護甲受擊」那個音；打中敵人護甲的命中音保留
+            if (hitSoundFree(victim.getUUID(), 5, now)) playLoud(victim, from, com.provinggrounds.special.SpecialRegistry.BODY_HIT_SELF.get(), 0.9f, pitch);
             if (realAttacker && hitSoundFree(attacker.getUUID(), 4, now)) playLoud(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_HIT_ENEMY.get(), 0.65f, pitch);
         }
         if (hpDamage > 1e-4) {

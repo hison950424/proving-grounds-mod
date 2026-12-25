@@ -1,6 +1,6 @@
 # 檔案: make_armor_break_sounds.py
 # 目的: 重做「護甲破壞」兩個音檔（原創合成，不取樣），要在槍聲裡聽得出來：
-#   armor/break_self.ogg   自己的護甲被打爆：玻璃爆裂＋金屬脆響＋短低頻衝擊，尾巴有一聲往下掉的「裂」。
+#   armor/break_self.ogg   自己的護甲被打爆：玻璃爆裂＋金屬脆響（無低頻），尾巴有一聲往下掉的「裂」。
 #   armor/shield_break.ogg 打爆敵人的護甲：更亮、更短的「叮」＋碎片閃光往上衝，跟自己破甲明顯不同。
 #   做法：能量集中在 2～9 kHz（槍聲主要在低中頻，高頻脆響才穿得出來）；用 tanh 軟削波推高平均響度再正規化到峰值 0.97。
 #   單聲道（遊戲裡才有方向感）、44.1 kHz；固定亂數種子。
@@ -52,15 +52,14 @@ def self_break():
     n = int(SR * 0.9)
     t = np.arange(n) / SR
     out = np.zeros(n)
-    f = 70 + 110 * np.exp(-t / 0.03)
-    out += 0.7 * np.sin(2 * np.pi * np.cumsum(f) / SR) * env(t, 0.002, 0.07)          # 低頻衝擊
+    # 0.72.17：拿掉低頻衝擊（重低音在混音裡聽不出方向）
     out += 1.3 * band(rng.standard_normal(n), 2500, 11000) * env(t, 0.0003, 0.012)    # 玻璃爆點
     for fr, dec, amp in [(2350, 0.32, 0.5), (3700, 0.26, 0.5), (5300, 0.20, 0.42), (7100, 0.14, 0.32)]:
         out += amp * np.sin(2 * np.pi * fr * t + rng.uniform(0, 6.28)) * env(t, 0.0008, dec)  # 金屬脆響
     out += grains(rng, n, 160, 0.5, 2500, 9000, (0.003, 0.016), 1.1, 0.22)             # 碎片
     # 尾巴一聲往下掉的「裂」
     fc = 4200 * np.exp(-t / 0.18)
-    out += 0.4 * np.sin(2 * np.pi * np.cumsum(fc + 600) / SR) * env(t - 0.12, 0.004, 0.12) * (t > 0.12)
+    out += 0.4 * np.sin(2 * np.pi * np.cumsum(fc + 1800) / SR) * env(t - 0.12, 0.004, 0.12) * (t > 0.12)
     return finish(out, 2.6)
 
 

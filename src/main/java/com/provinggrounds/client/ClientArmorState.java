@@ -105,9 +105,10 @@ public final class ClientArmorState {
                     for (int i = 0; i < 4; i++) maxTier = Math.max(maxTier, tiers[i]);
                     int rgb = tierRgb(maxTier);
                     if ((pulse & 4) != 0) { lastShieldHitMs = now; lastShieldHitRgb = rgb; }
-                    if ((pulse & 2) != 0) trigger(rgb, 1200L, 0.42f, true);
+                    if ((pulse & 8) != 0) trigger(rgb, 1000L, 0.6f, false);          // 爆甲：整圈邊框護甲顏色
+                    else if ((pulse & 2) != 0) trigger(rgb, 1200L, 0.42f, true);
                     else if ((pulse & 1) != 0) trigger(rgb, 800L, 0.34f, true);
-                    else trigger(rgb, 400L, 0.34f, false);
+                    else if ((pulse & 4) != 0) trigger(RED, 400L, 0.35f, false);     // 有護甲時受傷一樣是紅色（0.72.17）
                 }
             }
         }

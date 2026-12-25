@@ -1,6 +1,6 @@
 # 檔案: make_body_hit_sounds.py
 # 目的: 重做「打中身體」兩個音檔（原創合成），原本只有低頻悶響，被槍聲蓋掉：
-#   body/hit_self.ogg   自己被打中身體：中頻的「啪」（1.5～4 kHz 爆點）疊低頻肉質撞擊，短而重，跟高頻玻璃感的破甲音不同。
+#   body/hit_self.ogg   自己受傷（有沒有護甲都用這個）：1.5～6 kHz 的「啪」，沒有低頻，跟玻璃感的破甲音不同。
 #   body/hit_enemy.ogg  自己打中敵人身體：乾脆的雙音「嗒」（約 1.9 kHz 與 3.1 kHz 衰減很快的短音）＋一點中頻噪音，像命中提示，不像破甲的亮叮聲。
 #   能量主要在 1.5～4 kHz（比破甲的 2～9 kHz 低、比原本低頻悶響高），tanh 軟削波推高響度後正規化到峰值 0.97。單聲道、44.1 kHz、固定亂數種子。
 # 用法: py tools/make_body_hit_sounds.py <ffmpeg 絕對路徑>
@@ -29,14 +29,14 @@ def finish(o, drive):
 
 
 def hit_self():
+    # 0.72.17：不用重低音（混在槍聲、腳步、手榴彈裡聽不出方向），能量全在 1.5～6 kHz；自己受傷（有沒有護甲）一律用這個
     rng = np.random.default_rng(20261228)
-    n = int(SR * 0.22)
+    n = int(SR * 0.2)
     t = np.arange(n) / SR
-    f = 55 + 120 * np.exp(-t / 0.025)
-    o = 0.8 * np.sin(2 * np.pi * np.cumsum(f) / SR) * env(t, 0.002, 0.06)               # 肉質撞擊
-    o += 1.3 * band(rng.standard_normal(n), 1500, 4200) * env(t, 0.0004, 0.022)          # 中頻「啪」
-    o += 0.6 * band(rng.standard_normal(n), 250, 800) * env(t, 0.001, 0.05)              # 悶的身體
-    o += 0.5 * np.sin(2 * np.pi * 2200 * t) * env(t, 0.0005, 0.02)
+    o = 1.4 * band(rng.standard_normal(n), 1500, 5500) * env(t, 0.0004, 0.024)           # 中高頻「啪」
+    o += 0.7 * band(rng.standard_normal(n), 3000, 9000) * env(t, 0.0003, 0.012)          # 銳利的前緣，好辨方向
+    o += 0.6 * np.sin(2 * np.pi * 2300 * t) * env(t, 0.0005, 0.03)
+    o += 0.45 * np.sin(2 * np.pi * 3400 * t) * env(t - 0.012, 0.0004, 0.025) * (t > 0.012)
     return finish(o, 2.8)
 
 
@@ -46,8 +46,7 @@ def hit_enemy():
     t = np.arange(n) / SR
     o = 1.0 * np.sin(2 * np.pi * 1900 * t) * env(t, 0.0003, 0.028)
     o += 0.9 * np.sin(2 * np.pi * 3100 * t) * env(t - 0.018, 0.0003, 0.022) * (t > 0.018)   # 第二個音，像「嗒—嗒」
-    o += 0.6 * band(rng.standard_normal(n), 1200, 4000) * env(t, 0.0003, 0.012)
-    o += 0.4 * np.sin(2 * np.pi * 140 * t) * env(t, 0.001, 0.03)                           # 一點低頻實感
+    o += 0.6 * band(rng.standard_normal(n), 1500, 5000) * env(t, 0.0003, 0.012)
     return finish(o, 2.6)
 
 

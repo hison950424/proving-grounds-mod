@@ -118,8 +118,7 @@ public final class DamageIndicator {
                 double sx = right * c - (-fwd) * s;
                 double sy = right * s + (-fwd) * c;
                 float alpha = (float) (1.0 - age / life);
-                int near = com.provinggrounds.client.ClientArmorState.shieldColorNear(h.startMs());
-                drawEdge(g, width, height, sx, sy, alpha, h.silenced() ? 220 : 100, near != 0 ? near : com.provinggrounds.client.ClientArmorState.RED);
+                drawEdge(g, width, height, sx, sy, alpha, h.silenced() ? 220 : 100, com.provinggrounds.client.ClientArmorState.RED); // 有護甲也是紅色（0.72.17）
             }
         }
     }
