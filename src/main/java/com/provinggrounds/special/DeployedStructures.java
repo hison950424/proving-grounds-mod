@@ -29,6 +29,7 @@ import java.util.UUID;
  *   新道具：把方塊加進 TYPES，用 place(level, owner, cells, expire) 放，Cell 帶這一格的耐久。
  *   坍塌組（Group）：某些格（例如鷹架支柱）被毀到門檻就整組移除；延遲工作用 later()。
  */
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = com.provinggrounds.ProvingGroundsMod.MOD_ID)
 public final class DeployedStructures {
 
     /** 雪塊每格耐久、水泥每格耐久。 */
@@ -192,12 +193,26 @@ public final class DeployedStructures {
 
     private static void destroy(ServerLevel level, BlockPos pos) {
         long key = pos.asLong();
+        // 子彈命中當下，非大逃殺範圍的方塊會被 BlockProtection 護住（setBlock 被取消）：道具方塊要自己能被拆，
+        // 否則紀錄清掉了、方塊還在，變成永遠打不壞也不會到期消失的殘留（0.65.1 修）
+        com.provinggrounds.core.BlockProtection.endBulletHit();
+        level.destroyBlockProgress(-1 - (int) key, pos, -1);
+        level.destroyBlock(pos, false);
+        if (isTempBlock(level.getBlockState(pos))) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3); // 保險：還在就強制拆
         forget(pos);
         SpecialWorld.Ledger l = SpecialWorld.Ledger.getIfLoaded(level);
         if (l != null && l.snow.remove(key) != null) l.setDirty();
-        level.destroyBlockProgress(-1 - (int) key, pos, -1);
         SHOWN.remove(key);
-        level.destroyBlock(pos, false);
+    }
+
+    /** 道具放的方塊被拆掉（到期、打壞、坍塌）時，旁邊梯子等依附方塊被連帶弄掉不該掉落物品：在這份方塊位置生出的掉落物一律取消。 */
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void onItemJoin(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() || !(event.getLevel() instanceof ServerLevel sl)
+            || !(event.getEntity() instanceof net.minecraft.world.entity.item.ItemEntity item)) return;
+        if (LIFE.isEmpty()) return;
+        BlockPos at = BlockPos.containing(item.position());
+        if (LIFE.containsKey(at.asLong())) event.setCanceled(true);
     }
 
     private static void groupLost(Group g) {

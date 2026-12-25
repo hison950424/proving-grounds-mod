@@ -264,7 +264,8 @@ public final class BlockProtection {
     public static void beginBulletHit(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         boolean allowed = allowsDamage(level, pos) || com.provinggrounds.block.RopeLadderBlock.is(state) // 繩梯到處都能打斷
-            || (com.provinggrounds.data.BlockLedger.isGlass(state) && allowsGlassDamage(level, pos));
+            || (com.provinggrounds.data.BlockLedger.isGlass(state) && allowsGlassDamage(level, pos))
+            || (level instanceof net.minecraft.server.level.ServerLevel sl && com.provinggrounds.special.DeployedStructures.isDeployed(sl, pos)); // 道具放的臨時方塊到處都能打壞（耐久由 DeployedStructures 管）
         guarded = allowed ? null : pos.immutable();
     }
 
