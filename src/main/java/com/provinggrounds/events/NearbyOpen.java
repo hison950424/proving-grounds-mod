@@ -95,22 +95,25 @@ public final class NearbyOpen {
         }
         List<PackMenu.Group> groups = new ArrayList<>();
         List<Container> containers = new ArrayList<>();
+        List<Vec3> anchors = new ArrayList<>();
         int n = 1;
         for (BlockPos pos : crates) {
             groups.add(new PackMenu.Group(false, CrateBlockEntity.SIZE, "物資箱 " + n++));
             containers.add((Container) level.getBlockEntity(pos));
+            anchors.add(Vec3.atCenterOf(pos));
         }
         for (BlockPos pos : tombs) { // 墓碑併入清單（0.69.0）
             if (!(level.getBlockEntity(pos) instanceof TombstoneBlockEntity te)) continue;
             groups.add(new PackMenu.Group(false, TombstoneBlockEntity.SIZE, te.ownerName().isEmpty() ? "墓碑" : te.ownerName() + " 的墓碑"));
             containers.add(te.contents());
+            anchors.add(Vec3.atCenterOf(pos));
         }
         if (!ground.isEmpty()) {
             groups.add(new PackMenu.Group(true, ground.size(), "地面物品"));
             containers.add(new PackMenu.GroundContainer(ground));
         }
         final List<PackMenu.Group> g = groups;
-        NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, containers, g), Component.literal("背包")),
+        NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, containers, g).withAnchors(anchors), Component.literal("背包")),
             buf -> PackMenu.write(buf, g));
         return true;
     }

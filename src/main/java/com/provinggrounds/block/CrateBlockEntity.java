@@ -59,8 +59,6 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
         if (--openers <= 0) {
             openers = 0;
             setOpen(false);
-            if (level != null) level.playSound(null, worldPosition, net.minecraft.sounds.SoundEvents.BARREL_CLOSE,
-                net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, 1.0f);
         }
     }
 

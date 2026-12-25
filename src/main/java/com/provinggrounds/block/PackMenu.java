@@ -50,6 +50,11 @@ public class PackMenu extends AbstractContainerMenu {
     }
 
     /** 伺服器。 */
+    /** 伺服器端：開著背包時，離這些箱子或墓碑超過距離就自動關閉畫面（箱蓋跟著關上）。 */
+    private List<net.minecraft.world.phys.Vec3> anchors = List.of();
+
+    public PackMenu withAnchors(List<net.minecraft.world.phys.Vec3> a) { this.anchors = a; return this; }
+
     public PackMenu(int id, Inventory inv, List<Container> containers, List<Group> groups) {
         super(PGBlocks.PACK_MENU.get(), id);
         this.containers = containers;
@@ -153,6 +158,7 @@ public class PackMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
+        for (net.minecraft.world.phys.Vec3 a : anchors) if (player.getEyePosition().distanceToSqr(a) > 5.5 * 5.5) return false;
         for (Container c : containers) if (!c.stillValid(player)) return false;
         return true;
     }
