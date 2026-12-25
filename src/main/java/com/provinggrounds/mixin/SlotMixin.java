@@ -29,6 +29,13 @@ public abstract class SlotMixin {
 
     @Inject(method = { "mayPickup", "m_8010_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$lockedPickup(Player player, CallbackInfoReturnable<Boolean> cir) {
+        Slot me = (Slot) (Object) this;
+        // 防具欄（36～39）：只能換不能脫。手上沒拿合適的防具時不能拿走（拖出、Shift 點擊、丟出都被擋）；創造模式不受限
+        if (me.container instanceof Inventory && me.getContainerSlot() >= 36 && me.getContainerSlot() <= 39
+            && me.hasItem() && !player.isCreative() && !player.isSpectator()) {
+            ItemStack carried = player.containerMenu == null ? ItemStack.EMPTY : player.containerMenu.getCarried();
+            if (carried.isEmpty() || !me.mayPlace(carried)) { cir.setReturnValue(false); return; }
+        }
         if (provinggrounds$locked()) cir.setReturnValue(false);
     }
 

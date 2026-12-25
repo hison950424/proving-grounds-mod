@@ -17,7 +17,7 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class LeavesEvents {
-    private static final Vec3 SLOW = new Vec3(0.6, 0.5, 0.6);
+    private static final Vec3 SLOW = new Vec3(0.99, 0.825, 0.99); // 原 0.6／0.5，0.62.2 起速度 ×1.65
 
     private LeavesEvents() {}
 

@@ -57,8 +57,29 @@ public record SpectateInvPacket(String name, List<ItemStack> items, ItemStack ba
         c.setPacketHandled(true);
     }
 
+    private static final java.util.Map<java.util.UUID, java.util.UUID> LAST = new java.util.HashMap<>();
+
+    /** 一般旁觀者沒有附身時：依名字順序輪流附身同世界的存活玩家（含 AI，AI 不在原版旁觀選單裡）。競技對局的參賽者不可用，避免偷看敵人。 */
+    private static void attachNext(ServerPlayer viewer) {
+        com.provinggrounds.modes.BattleRoyaleMode br = com.provinggrounds.modes.BattleRoyaleMode.get();
+        if (br.isCompetitiveActive() && br.isParticipant(viewer.getUUID())) return;
+        List<ServerPlayer> list = new ArrayList<>();
+        for (ServerPlayer p : viewer.serverLevel().players()) {
+            if (p != viewer && !p.isSpectator() && p.isAlive()) list.add(p);
+        }
+        if (list.isEmpty()) return;
+        list.sort(java.util.Comparator.comparing(p -> p.getGameProfile().getName()));
+        java.util.UUID last = LAST.get(viewer.getUUID());
+        int idx = 0;
+        for (int i = 0; i < list.size(); i++) if (list.get(i).getUUID().equals(last)) idx = (i + 1) % list.size();
+        ServerPlayer t = list.get(idx);
+        LAST.put(viewer.getUUID(), t.getUUID());
+        viewer.setCamera(t);
+    }
+
     private static void reply(ServerPlayer viewer) {
         if (viewer == null || !viewer.isSpectator()) return;
+        if (viewer.getCamera() == viewer) { attachNext(viewer); return; } // 自由旁觀按背包鍵：附身下一位（含 AI）
         if (!(viewer.getCamera() instanceof ServerPlayer target) || target == viewer || target.isSpectator() || !target.isAlive()) return;
         List<ItemStack> items = new ArrayList<>(SIZE);
         long locked = 0;

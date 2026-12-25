@@ -211,6 +211,8 @@ public class BattleRoyaleMode {
     /** 正在分批登機。 */
     private final java.util.Deque<UUID> boarding = new java.util.ArrayDeque<>();
     private boolean boardingStarted;
+    /** 沒設定等待區時搭的屏障平台方塊，全員登機後清除。 */
+    private final List<BlockPos> waitingBarriers = new ArrayList<>();
     /** 開局前的生物自然生成設定（結束時還原）；null = 沒改過。 */
     private Boolean savedMobSpawning;
 
@@ -631,11 +633,16 @@ public class BattleRoyaleMode {
             int y = Math.min(level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, cx, cz) + 40, level.getMaxBuildHeight() - 8);
             center = new BlockPos(cx, y, cz);
             net.minecraft.world.level.block.state.BlockState barrier = net.minecraft.world.level.block.Blocks.BARRIER.defaultBlockState();
+            waitingBarriers.clear();
             for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
                 double d = Math.sqrt(dx * dx + dz * dz);
                 if (d > radius + 0.5) continue;
                 level.setBlock(center.offset(dx, -1, dz), barrier, 2);
-                if (d > radius - 0.5) for (int h = 0; h <= 3; h++) level.setBlock(center.offset(dx, h, dz), barrier, 2); // 圍牆，避免走下平台
+                waitingBarriers.add(center.offset(dx, -1, dz));
+                if (d > radius - 0.5) for (int h = 0; h <= 3; h++) { // 圍牆，避免走下平台
+                    level.setBlock(center.offset(dx, h, dz), barrier, 2);
+                    waitingBarriers.add(center.offset(dx, h, dz));
+                }
             }
         }
         RandomSource rnd = level.getRandom();
@@ -757,9 +764,20 @@ public class BattleRoyaleMode {
         TeamManager.get().syncVanillaTeams(level.getServer(), online);
         startTeamCount = countAliveTeams();
 
+        clearWaitingPlatform();
         matchStartTick = tickCount;
         phase = Phase.PLANE;
         broadcast(Component.literal("飛機起飛！任何時候按空白鍵跳出，飛到尾端會自動跳出。").withStyle(ChatFormatting.AQUA));
+    }
+
+    /** 遊戲開始（全員登機）後移除等待區屏障平台，避免殘留在空中。 */
+    private void clearWaitingPlatform() {
+        if (level == null) { waitingBarriers.clear(); return; }
+        net.minecraft.world.level.block.state.BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        for (BlockPos bp : waitingBarriers) {
+            if (level.getBlockState(bp).is(net.minecraft.world.level.block.Blocks.BARRIER)) level.setBlock(bp, air, 2);
+        }
+        waitingBarriers.clear();
     }
 
     /** 一位參賽者登機。 */

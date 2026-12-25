@@ -41,8 +41,15 @@ public class SpectateInventoryScreen extends Screen {
 
         @SubscribeEvent
         public static void onOpening(ScreenEvent.Opening event) {
-            if (event.getNewScreen() instanceof InventoryScreen && watching() != null) {
+            if (!(event.getNewScreen() instanceof InventoryScreen)) return;
+            if (watching() != null) {
                 event.setNewScreen(new SpectateInventoryScreen());
+            } else {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null && mc.player.isSpectator()) { // 自由旁觀：請伺服器附身下一位，不開空的物品欄
+                    PGNetwork.sendToServer(SpectateInvPacket.request());
+                    event.setCanceled(true);
+                }
             }
         }
     }
