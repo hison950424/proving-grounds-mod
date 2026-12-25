@@ -422,8 +422,8 @@ public class PGConfig {
             .defineInRange("bleed_per_second_v2", 0.5, 0.05, 100.0);
         brDownedHealth = builder.comment("倒地時的血量（所有模式共用，預設 50 HP）。會隨時間流血，敵人也可以直接打掉")
             .defineInRange("downed_health_v2", 50.0, 1.0, 1024.0);
-        brDownedSpeedPenalty = builder.comment("倒地時移動速度減少的比例（0.4 = 減少 40%，剩原本的 60%）。v3：原本 0.7（剩 30%），倒地移動速度改為原本的 2 倍")
-            .defineInRange("speed_penalty_v3", 0.4, 0.0, 1.0);
+        brDownedSpeedPenalty = builder.comment("倒地時移動速度減少的比例（0.4 = 減少 40%，剩原本的 60%；負數代表加快）。v4：目前（剩 60%）再變成 2 倍＝原本的 120%，所以是 -0.2")
+            .defineInRange("speed_penalty_v4", -0.2, -1.0, 1.0);
         brReviveSeconds = builder.comment("隊友蹲下扶起需要的秒數")
             .defineInRange("revive_seconds", 10, 1, 60);
         brReviveRange = builder.comment("扶起距離（格）")

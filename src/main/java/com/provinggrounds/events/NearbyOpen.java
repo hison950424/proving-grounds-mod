@@ -98,6 +98,7 @@ public final class NearbyOpen {
 
     /** 可互動距離內、看得到的真物資箱與真墓碑，由近到遠（準備階段不含物資箱）。 */
     public static List<Found> scanBlocks(ServerLevel level, ServerPlayer p) {
+        if (com.provinggrounds.modes.br.BRDowned.isDowned(p)) return new ArrayList<>(); // 倒地不能搜箱子
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         boolean preparing = BattleRoyaleMode.get().getPhase() == BattleRoyaleMode.Phase.PREPARING;
@@ -120,6 +121,7 @@ public final class NearbyOpen {
 
     /** 附近（可互動距離內、看得到）的地面物品，由近到遠，最多 CAP 個。開著背包時每 tick 重掃。 */
     public static List<ItemEntity> scanGround(ServerLevel level, ServerPlayer p) {
+        if (com.provinggrounds.modes.br.BRDowned.isDowned(p)) return new ArrayList<>(); // 倒地不能撿
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         List<ItemEntity> ground = new ArrayList<>();

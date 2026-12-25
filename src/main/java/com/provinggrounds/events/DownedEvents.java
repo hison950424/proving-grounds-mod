@@ -104,7 +104,10 @@ public class DownedEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onOpenContainer(PlayerContainerEvent.Open event) {
-        if (event.getEntity() instanceof ServerPlayer p && downed(p)) p.closeContainer();
+        if (!(event.getEntity() instanceof ServerPlayer p) || !downed(p)) return;
+        // 倒地可以開自己的背包畫面（只能整理與丟棄；附近箱子與地面物品不會列出），其他容器照舊關閉
+        if (p.containerMenu instanceof com.provinggrounds.block.PackMenu && BRDowned.isDowned(p) && !com.provinggrounds.special.ActionLock.cloaked(p)) return;
+        p.closeContainer();
     }
 
     /** 倒地不會自然回血（食物、藥水都一樣）。 */
