@@ -348,8 +348,7 @@ public final class LobbyManager {
 
     public void onLogin(ServerPlayer p) {
         if (GameManager.get().isInLobby()) {
-            if (isJoinPending(p)) leaveSpectate(p);
-            else if (isSpectator(p)) p.setGameMode(GameType.SPECTATOR);
+            if (isJoinPending(p) || isSpectator(p)) leaveSpectate(p); // 觀戰只在對局進行中；大廳時一律正常模式
             sendLobbyMapImage(p);
         }
         dirty = true;
@@ -370,8 +369,7 @@ public final class LobbyManager {
         dirty = true;
         if (server == null) return;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (isJoinPending(p)) leaveSpectate(p);
-            else if (isSpectator(p)) p.setGameMode(GameType.SPECTATOR);
+            if (isJoinPending(p) || isSpectator(p)) leaveSpectate(p); // 一局結束：觀戰者也傳回大廳、恢復正常模式
         }
         broadcastLobbyMapImage(server);
     }
@@ -650,9 +648,10 @@ public final class LobbyManager {
                     target.getPersistentData().putBoolean(SPECTATOR_TAG, true);
                     target.getPersistentData().remove(JOIN_AFTER_TAG);
                     ready.remove(target.getUUID());
-                    target.setGameMode(GameType.SPECTATOR);
-                    target.sendSystemMessage(Component.literal("[PG] 管理員把你設為觀戰。打開選單（M）按「加入遊戲」可以回到大廳。")
-                        .withStyle(ChatFormatting.GRAY));
+                    if (!GameManager.get().isInLobby()) target.setGameMode(GameType.SPECTATOR); // 只有對局進行中才是旁觀模式
+                    target.sendSystemMessage(Component.literal("[PG] 管理員把你設為觀戰。" + (GameManager.get().isInLobby()
+                        ? "下一局開始時你會進入觀戰模式，這局結束後會自動回到大廳。"
+                        : "打開選單（M）按「加入遊戲」可以回到大廳；這局結束後也會自動回到大廳。")).withStyle(ChatFormatting.GRAY));
                 } else {
                     leaveSpectate(target);
                 }
