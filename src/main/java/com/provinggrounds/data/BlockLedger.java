@@ -174,6 +174,7 @@ public class BlockLedger extends SavedData {
      * 判斷：戰術玻璃、玻璃類別（含子類別）、玻璃片、鐵柵欄、敲擊音色是「高帽鼓」（原版玻璃的特徵），或方塊 ID 含 glass。
      */
     public static boolean isGlass(BlockState state) {
+        if (com.provinggrounds.core.PgGlassHelper.isPassGlass(state)) return false; // 穿透戰術玻璃打不壞，不記錄
         if (com.provinggrounds.core.PgGlassHelper.isBreakableTacticalGlass(state)) return true;
         Block b = state.getBlock();
         if (BuiltInRegistries.BLOCK.getKey(b).getPath().contains("glass")) return true;
@@ -183,6 +184,7 @@ public class BlockLedger extends SavedData {
 
     /** 近戰武器或徒手打得破的玻璃：玻璃類方塊，但不含鐵欄杆（鐵欄杆打不破；爆炸仍照一般方塊處理與還原）。 */
     public static boolean isMeleeBreakable(BlockState state) {
+        if (com.provinggrounds.core.PgGlassHelper.isPassGlass(state)) return false;
         if (com.provinggrounds.core.PgGlassHelper.isBreakableTacticalGlass(state)) return true;
         if (!isGlass(state)) return false;
         Block b = state.getBlock();

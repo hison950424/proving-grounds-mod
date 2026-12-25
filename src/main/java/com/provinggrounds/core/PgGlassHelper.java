@@ -56,8 +56,14 @@ public final class PgGlassHelper {
 
     private PgGlassHelper() {}
 
+    /** 計畫書 30 的穿透戰術玻璃（子彈穿過、打不壞）；不算「可擊碎」的任何一類。 */
+    public static boolean isPassGlass(BlockState state) {
+        return state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock || state.getBlock() instanceof com.provinggrounds.block.PgPassGlassPaneBlock;
+    }
+
     /** 是不是本模組的戰術玻璃（整格或玻璃片）。 */
     public static boolean isTacticalGlass(BlockState state) {
+        if (isPassGlass(state)) return false;
         return state.getBlock() instanceof PgTacticalGlassBlock || state.getBlock() instanceof PgTacticalGlassPaneBlock;
     }
 

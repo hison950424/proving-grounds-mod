@@ -108,6 +108,12 @@ public abstract class BlockCollisionMixin {
             return;
         }
 
+        // 計畫書 31：原版樹葉對生物沒有碰撞（走得進去；緩速與緩降在 LeavesEvents）
+        if (ctx instanceof EntityCollisionContext ecc && ecc.getEntity() instanceof LivingEntity && state.is(BlockTags.LEAVES)) {
+            cir.setReturnValue(Shapes.empty());
+            return;
+        }
+
         // 半磚與相鄰高差方塊只針對生物提供平滑斜坡過渡（保留子彈與空查詢的方正碰撞邊界）
         if (ctx instanceof EntityCollisionContext ecc && ecc.getEntity() instanceof LivingEntity) {
             VoxelShape slabRamp = SlabRampShapes.getRampShape(level, pos, state);
@@ -125,6 +131,13 @@ public abstract class BlockCollisionMixin {
                 cir.setReturnValue(normalized);
             }
         }
+    }
+
+    /** 樹葉的視覺形狀維持整格（原版預設等於碰撞形狀），AI 的視線射線（VISUAL 模式）才不會看穿樹葉。 */
+    @Inject(method = { "getVisualShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
+                       "m_60768_" }, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    private void provinggrounds$leavesVisual(BlockGetter level, BlockPos pos, CollisionContext ctx, CallbackInfoReturnable<VoxelShape> cir) {
+        if ((Object) this instanceof BlockState state && state.is(BlockTags.LEAVES)) cir.setReturnValue(Shapes.block());
     }
 
     /**

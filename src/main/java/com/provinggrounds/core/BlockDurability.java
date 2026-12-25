@@ -31,6 +31,18 @@ public final class BlockDurability {
     private BlockDurability() {}
 
     /** 這個方塊的硬度；0＝打不壞。純規則，方便單元測試。 */
+    /** 子彈穿過樹葉時每發扣的耐久（樹葉耐久 12，約 2 發一格）。 */
+    public static final float LEAF_BULLET_DAMAGE = 6f;
+    private static long leafTick = -1;
+    private static final java.util.Set<Long> LEAF_SEEN = new java.util.HashSet<>();
+
+    /** 射線穿過一格樹葉：同一格同一 tick 只算一次（射線可能重複走到）。 */
+    public static void bulletThroughLeaves(ServerLevel level, BlockPos pos, BlockState state) {
+        long now = level.getServer().getTickCount();
+        if (now != leafTick) { leafTick = now; LEAF_SEEN.clear(); }
+        if (LEAF_SEEN.add(pos.asLong())) hit(level, pos, state, LEAF_BULLET_DAMAGE);
+    }
+
     public static float hardnessOf(BlockState s) {
         if (s.is(BlockTags.LEAVES)) return 12f;
         if (s.is(BlockTags.WOODEN_TRAPDOORS) || (s.is(BlockTags.FENCE_GATES))) return 100f;

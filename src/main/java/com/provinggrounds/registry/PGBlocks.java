@@ -153,6 +153,23 @@ public final class PGBlocks {
         }
     }
 
+    /** 計畫書 30：穿透戰術玻璃（整格與玻璃片各 18 種，只在創造分頁）。 */
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgPassGlassBlock>> PASS_GLASS_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgPassGlassPaneBlock>> PASS_GLASS_PANE_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    public static final java.util.List<RegistryObject<Item>> PASS_GLASS_ITEMS = new java.util.ArrayList<>();
+    static {
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<com.provinggrounds.block.PgPassGlassBlock> b = BLOCKS.register(com.provinggrounds.block.PgPassGlassBlock.idOf(v), () -> new com.provinggrounds.block.PgPassGlassBlock(v));
+            PASS_GLASS_BLOCKS.put(v, b);
+            PASS_GLASS_ITEMS.add(ITEMS.register(com.provinggrounds.block.PgPassGlassBlock.idOf(v), () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<com.provinggrounds.block.PgPassGlassPaneBlock> b = BLOCKS.register(com.provinggrounds.block.PgPassGlassPaneBlock.paneIdOf(v), () -> new com.provinggrounds.block.PgPassGlassPaneBlock(v));
+            PASS_GLASS_PANE_BLOCKS.put(v, b);
+            PASS_GLASS_ITEMS.add(ITEMS.register(com.provinggrounds.block.PgPassGlassPaneBlock.paneIdOf(v), () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+    }
+
     public static PgTacticalGlassBlock tacticalGlass(TacticalGlassVariant variant) {
         return TACTICAL_GLASS_BLOCKS.get(variant).get();
     }
@@ -202,6 +219,7 @@ public final class PGBlocks {
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
+                PASS_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));
                 out.accept(com.provinggrounds.special.SpecialRegistry.SHIELD_HELD.get());
@@ -246,6 +264,6 @@ public final class PGBlocks {
             event.accept(BACKPACK_2);
             event.accept(BACKPACK_3);
         }
-        if (event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) TACTICAL_GLASS_ITEMS.forEach(event::accept);
+        if (event.getTabKey() == CreativeModeTabs.COLORED_BLOCKS) { TACTICAL_GLASS_ITEMS.forEach(event::accept); PASS_GLASS_ITEMS.forEach(event::accept); }
     }
 }
