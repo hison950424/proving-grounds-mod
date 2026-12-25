@@ -1,0 +1,77 @@
+package com.provinggrounds.core;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/**
+ * 檔案: BlockDurability.java
+ * 目的: 子彈打在木製方塊與鐵柵欄上累積傷害，達到硬度就破壞（計畫書 01 D）。傷害單位＝子彈「顯示傷害」。
+ *   只在大逃殺可破壞範圍（BlockProtection.allowsDamage）生效；有方塊實體的方塊（箱子、墓碑、祭壇…）一律不處理；
+ *   鐵門、鐵活板門、石頭與地形打不壞。10 秒（200 tick）沒再中彈就歸零。破壞經 destroyBlock，賽後由 BlockLedger 還原。
+ *   硬度數值是起始值，要實測調整。
+ */
+public final class BlockDurability {
+
+    private static final int RESET_TICKS = 200;
+
+    private record Entry(float damage, long lastHit) {}
+
+    private static final Map<BlockPos, Entry> DAMAGE = new HashMap<>();
+
+    private BlockDurability() {}
+
+    /** 這個方塊的硬度；0＝打不壞。純規則，方便單元測試。 */
+    public static float hardnessOf(BlockState s) {
+        if (s.is(BlockTags.LEAVES)) return 12f;
+        if (s.is(BlockTags.WOODEN_TRAPDOORS) || (s.is(BlockTags.FENCE_GATES))) return 100f;
+        if (s.is(BlockTags.WOODEN_FENCES)) return 120f;
+        if (s.is(BlockTags.WOODEN_DOORS)) return 150f;
+        if (s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOODEN_STAIRS) || s.is(BlockTags.WOODEN_SLABS)) return 200f;
+        if (s.getBlock() instanceof IronBarsBlock && s.getBlock().getClass() == IronBarsBlock.class) return 400f;
+        return 0f;
+    }
+
+    /** 子彈打到方塊：累積傷害，達到硬度就破壞。回傳是否破壞了。 */
+    public static boolean hit(ServerLevel level, BlockPos pos, BlockState state, float damage) {
+        float hardness = hardnessOf(state);
+        if (hardness <= 0 || damage <= 0 || state.hasBlockEntity()) return false;
+        if (!BlockProtection.allowsDamage(level, pos)) return false;
+        BlockPos key = state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? pos.below() : pos; // 門上下兩格共用
+        long now = level.getGameTime();
+        if (DAMAGE.size() > 512) DAMAGE.values().removeIf(e -> now - e.lastHit > RESET_TICKS);
+        Entry old = DAMAGE.get(key);
+        float total = (old != null && now - old.lastHit <= RESET_TICKS ? old.damage : 0f) + damage;
+        if (total >= hardness) {
+            DAMAGE.remove(key);
+            level.destroyBlockProgress(key.hashCode(), key, -1);
+            level.destroyBlock(key, false);
+            return true;
+        }
+        DAMAGE.put(key.immutable(), new Entry(total, now));
+        level.destroyBlockProgress(key.hashCode(), key, Math.min(9, (int) (total / hardness * 10)));
+        return false;
+    }
+
+    /** 比賽開始、結束或強制停止時清空。 */
+    public static void clear() {
+        DAMAGE.clear();
+    }
+
+    /** 清掉過期的紀錄（測試用）。 */
+    static int size() {
+        Iterator<Entry> it = DAMAGE.values().iterator();
+        int n = 0;
+        while (it.hasNext()) { it.next(); n++; }
+        return n;
+    }
+}

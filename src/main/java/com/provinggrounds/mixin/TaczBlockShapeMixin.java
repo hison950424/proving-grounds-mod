@@ -1,0 +1,35 @@
+package com.provinggrounds.mixin;
+
+import com.provinggrounds.core.BulletShapes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * 檔案: TaczBlockShapeMixin.java
+ * 目的: 子彈射線碰到柵欄、柵欄門、鐵柵欄時，改用 BulletShapes 的形狀判定（打在橫桿或立柱才算打中，縫隙穿過去）。
+ *   搭配 data/tacz/tags/blocks/bullet_ignore.json（不再整格忽略這些方塊）。
+ *   沒有自訂形狀的方塊一律維持 TACZ 原本的結果。沒裝 TACZ 或方法對不上時略過（@Pseudo、require = 0）。
+ *   不用取消 AmmoHitBlockEvent 的方式穿透：那樣該 tick 方塊後方不會再找實體，會漏判。
+ */
+@Pseudo
+@Mixin(targets = "com.tacz.guns.util.block.BlockRayTrace", remap = false)
+public abstract class TaczBlockShapeMixin {
+
+    @Inject(method = "getBlockHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ClipContext;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/phys/BlockHitResult;",
+        at = @At("RETURN"), cancellable = true, remap = false, require = 0)
+    private static void provinggrounds$bulletShape(Level level, ClipContext context, BlockPos pos, BlockState state,
+                                                   CallbackInfoReturnable<BlockHitResult> cir) {
+        VoxelShape shape = BulletShapes.shape(state);
+        if (shape == null) return;
+        cir.setReturnValue(shape.clip(context.getFrom(), context.getTo(), pos)); // 沒打到形狀就回 null，射線繼續往後飛
+    }
+}

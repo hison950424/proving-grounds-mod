@@ -27,6 +27,7 @@ public class GlassEvents {
                 if (anchor != null) RopeLadderBlock.damageAnchor(sl, anchor, RopeLadderDamage.toHpDamage(damage), null);
                 return;
             }
+            if (com.provinggrounds.core.BlockDurability.hit(sl, pos, state, damage)) return; // 木製方塊與鐵柵欄：累積傷害到硬度就破壞
             BlockLedger.get(sl.getServer()).recordGlass(sl, pos, state);
             if (BlockLedger.isGlass(state)) com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(sl, pos, state);
         }
