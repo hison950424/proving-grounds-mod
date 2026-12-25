@@ -343,12 +343,14 @@ public final class NewSpecials {
                     double x = s.center.x + Math.cos(a) * d, z = s.center.z + Math.sin(a) * d;
                     Vec3 at = new Vec3(x, groundY(s.level, x, s.center.y, z), z);
                     strike(s.level, at, owner);
-                    for (ServerPlayer t : playersHoriz(s.level, at, THOR_HIT_RADIUS, 3)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
+                    for (ServerPlayer t : playersHoriz(s.level, at, THOR_HIT_RADIUS, 3)) {
+                        if (!DeployedStructures.shielded(s.level, at.add(0, 0.5, 0), t)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
+                    }
                 }
             } else if (s.plus && s.age % 10 == 0) { // 每 0.5 秒：範圍內每個玩家各被一道雷打中
                 for (ServerPlayer t : playersHoriz(s.level, s.center, THOR_RADIUS, 12)) {
                     strike(s.level, t.position(), owner);
-                    t.hurt(sourceFor(s.level, owner, t), THOR_PLUS_DAMAGE);
+                    if (!DeployedStructures.shielded(s.level, t.position().add(0, 6, 0), t)) t.hurt(sourceFor(s.level, owner, t), THOR_PLUS_DAMAGE);
                 }
             }
             if (s.age % 10 == 0) { // 範圍邊框

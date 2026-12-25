@@ -165,6 +165,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
                 setDeltaMovement(Vec3.ZERO);
                 if (stuckTicks % 20 == 0) {
                     NewSpecials.drillBurn(level, drillExit, drillDir, getOwner() instanceof ServerPlayer o ? o : null);
+                    com.provinggrounds.special.DeployedStructures.ignite(level, drillExit, 2.5);
                     level.playSound(null, drillExit.x, drillExit.y, drillExit.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.7f, 0.7f);
                 }
                 if (stuckTicks % 2 == 0) NewSpecials.drillParticles(level, drillExit, drillDir);

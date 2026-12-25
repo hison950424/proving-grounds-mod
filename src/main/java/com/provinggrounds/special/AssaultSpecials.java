@@ -147,6 +147,7 @@ public final class AssaultSpecials {
 
     private static void dragonBurst(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
         addZone(level, SpecialType.DRAGON_BOMB, at, DRAGON_TICKS, owner);
+        DeployedStructures.ignite(level, at, DRAGON_RADIUS);
         AreaEffectCloud breath = new AreaEffectCloud(level, at.x, at.y, at.z); // 沒有藥水效果，傷害由上面的區域算
         breath.setRadius((float) DRAGON_RADIUS);
         breath.setDuration(DRAGON_TICKS);
@@ -271,6 +272,7 @@ public final class AssaultSpecials {
         for (LivingEntity t : Targets.all(level)) {
             Vec3 center = t.getBoundingBox().getCenter();
             if (center.distanceTo(at) > BOMB_RADIUS && t.position().distanceTo(at) > BOMB_RADIUS) continue;
+            if (DeployedStructures.shielded(level, at.add(0, 0.3, 0), t)) continue; // 被碉堡、掩體擋住的不被推
             if (t instanceof ServerPlayer sp) WallClimb.cancelServer(sp); // 掛在牆上的人也要被炸下來
             Vec3 flat = new Vec3(center.x - at.x, 0, center.z - at.z);
             flat = flat.lengthSqr() < 1.0e-4 ? Vec3.ZERO : flat.normalize();
@@ -389,6 +391,7 @@ public final class AssaultSpecials {
             ServerPlayer owner = server.getPlayerList().getPlayer(w.owner);
             long age = now - w.start;
             if (age < WALL_FORM) extend(w, owner, (int) (WALL_FORM + WALL_HOLD - age));
+            if (age % 10 == 0) for (int i = 0; i < w.points.size(); i += 2) DeployedStructures.ignite(w.level, w.points.get(i).add(0, 1, 0), 1.2); // 火牆燒迷宮
             for (LivingEntity t : Targets.all(w.level)) { // 穿過或碰到的人（含自己）灼燒 3 秒、每秒 5 傷害
                 Long last = w.burned.get(t.getUUID());
                 if ((last != null && now - last < 20) || !touches(w, t)) continue;

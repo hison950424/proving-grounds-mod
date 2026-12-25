@@ -105,6 +105,19 @@ public final class DeployedStructures {
         return state.is(Blocks.DEEPSLATE_BRICKS) || state.is(Blocks.DEEPSLATE_BRICK_SLAB) ? EXPLOSION_DAMAGE * 0.5f : EXPLOSION_DAMAGE;
     }
 
+    /** 從爆點到目標之間有沒有被道具放的臨時方塊（碉堡、掩體、雪牆…）擋住：爆炸類傷害與推力用來判斷遮擋。 */
+    public static boolean shielded(ServerLevel level, net.minecraft.world.phys.Vec3 from, net.minecraft.world.entity.LivingEntity target) {
+        if (HP.isEmpty()) return false;
+        net.minecraft.world.phys.Vec3 to = target.getBoundingBox().getCenter();
+        for (int i = 0; i < 2; i++) { // 打中心與眼睛兩條線，任何一條沒被擋就算有暴露
+            net.minecraft.world.phys.Vec3 end = i == 0 ? to : target.getEyePosition();
+            net.minecraft.world.phys.BlockHitResult hit = level.clip(new net.minecraft.world.level.ClipContext(from, end,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, target));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || !HP.containsKey(hit.getBlockPos().asLong())) return false;
+        }
+        return true;
+    }
+
     public static boolean explode(ServerLevel level, BlockPos pos) {
         return damage(level, pos, explosionDamage(level, pos, level.getBlockState(pos)));
     }
@@ -247,6 +260,37 @@ public final class DeployedStructures {
         SHOWN.clear();
         TASKS.clear();
         OWNED.clear();
+    }
+
+    private static final java.util.Set<Long> BURNING = new java.util.HashSet<>();
+
+    /** 計劃書 27：火焰類道具命中範圍時呼叫。範圍內的迷宮樹葉開始燒，相鄰格每 0.3 秒（6 tick）擴散，只燒迷宮自己的格，燒掉即移除（不用原版火）。 */
+    public static void ignite(ServerLevel level, Vec3 center, double radius) {
+        if (HP.isEmpty()) return;
+        int r = (int) Math.ceil(radius);
+        BlockPos c = BlockPos.containing(center);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                    igniteBlock(level, c.offset(dx, dy, dz));
+                }
+            }
+        }
+    }
+
+    private static void igniteBlock(ServerLevel level, BlockPos pos) {
+        long key = pos.asLong();
+        if (BURNING.contains(key) || !HP.containsKey(key) || !level.getBlockState(pos).is(com.provinggrounds.registry.PGBlocks.MAZE_LEAVES.get())) return;
+        BURNING.add(key);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.02);
+        later(level, 6, () -> {
+            BURNING.remove(key);
+            if (!level.getBlockState(pos).is(com.provinggrounds.registry.PGBlocks.MAZE_LEAVES.get())) return;
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5, 4, 0.3, 0.3, 0.3, 0.01);
+            destroy(level, pos);
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) igniteBlock(level, pos.relative(d));
+        });
     }
 
     /** 過幾 tick 後在伺服器執行緒做某件事（清場時全部取消）。 */
