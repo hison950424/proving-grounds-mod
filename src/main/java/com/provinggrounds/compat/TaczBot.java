@@ -131,6 +131,31 @@ public final class TaczBot {
         }
     }
 
+    private static final java.util.Map<net.minecraft.resources.ResourceLocation, Integer> MAG_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 這把槍的基礎彈匣容量（讀 TACZ 槍械資料）；查不到回傳 0，由呼叫端依槍種給預設值。 */
+    public static int magCapacity(ItemStack gun) {
+        if (!init() || gun.isEmpty()) return 0;
+        try {
+            Object g = getIGun.invoke(null, gun);
+            if (g == null) return 0;
+            net.minecraft.resources.ResourceLocation id = (net.minecraft.resources.ResourceLocation) g.getClass().getMethod("getGunId", ItemStack.class).invoke(g, gun);
+            Integer cached = MAG_CACHE.get(id);
+            if (cached != null) return cached;
+            Class<?> api = Class.forName("com.tacz.guns.api.TimelessAPI");
+            Object opt = api.getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, id);
+            int cap = 0;
+            if (opt instanceof java.util.Optional<?> o && o.isPresent()) {
+                Object data = o.get().getClass().getMethod("getGunData").invoke(o.get());
+                cap = (Integer) data.getClass().getMethod("getAmmoAmount").invoke(data);
+            }
+            MAG_CACHE.put(id, cap);
+            return cap;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return 0;
+        }
+    }
+
     /** 槍裡（彈匣＋槍膛）的子彈數。 */
     public static int loaded(ItemStack gun) {
         if (!init() || gun.isEmpty()) return 0;

@@ -978,9 +978,23 @@ final class AiBrain {
     }
 
     /** 不追擊：獨狼、雙人離隊友超過 14 格、雙人面對三人以上。 */
+    /** 純規則：中強度以上、血量健康、只有 1 個敵人時，單人也可以追擊。 */
+    static boolean soloMayChase(int tier, double hpRatio, int enemies) {
+        return tier >= 1 && hpRatio >= 0.7 && enemies == 1;
+    }
+
+    /** 純規則：單人中強度以上，30 格內、自己有掩體或敵人沒看到自己（背對）時可以開火。 */
+    static boolean soloMayFire(int tier, double dist, boolean hasCover, boolean enemyUnaware) {
+        return tier >= 1 && dist < 30 && (hasCover || enemyUnaware);
+    }
+
     boolean restrained() {
         SquadMode m = mode();
-        if (m == SquadMode.SOLO) return !(thirdParty.striking() || strong());
+        if (m == SquadMode.SOLO) {
+            int enemies = (int) senses.contacts.values().stream().filter(c -> now - c.seenTick < 100 && !c.rough).count();
+            if (soloMayChase(AiDifficultyResolver.getEffectiveTier(self).ordinal(), self.getHealth() / self.getMaxHealth(), enemies)) return false;
+            return !(thirdParty.striking() || strong());
+        }
         if (m != SquadMode.DUO) return false;
         AiPlayer mate = partner();
         if (mate != null && mate.distanceToSqr(self) > 14 * 14) return true;
@@ -1151,7 +1165,18 @@ final class AiBrain {
     }
 
 
+    /** 脫戰（5 秒沒看到敵人、沒受擊）且手上的槍低於彈匣 70% 就補彈。 */
+    private void idleReload() {
+        if (now % 10 != 0 || self.isUsingItem() || TaczBot.isReloading(self)) return;
+        ItemStack gun = self.getMainHandItem();
+        if (!AiItems.isGun(gun) || AiItems.reserve(self, gun) <= 0) return;
+        boolean calm = senses.alert == null && now >= exposedUntil && senses.hits.stream().noneMatch(h -> now - h.tick() < 100)
+            && senses.contacts.values().stream().noneMatch(c -> c.visible || now - c.seenTick < 100);
+        if (calm && AiItems.lowForIdle(TaczBot.loaded(gun), AiItems.magSize(gun))) TaczBot.reload(self);
+    }
+
     private boolean doGoal() {
+        idleReload();
         relax();
         support.idle(target);
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());

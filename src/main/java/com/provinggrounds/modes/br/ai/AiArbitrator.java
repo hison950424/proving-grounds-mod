@@ -364,7 +364,9 @@ final class AiArbitrator {
         if (brain.mode() == SquadMode.SOLO && brain.senses.hits.isEmpty() && !brain.thirdParty.striking() && !brain.ambush.active()
             && !brain.strong() && !brain.retaliate.active()) {
             double d = target.predicted(brain.now).distanceToSqr(self.position());
-            if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35)) return false;
+            boolean may = AiBrain.soloMayFire(AiDifficultyResolver.getEffectiveTier(self).ordinal(), Math.sqrt(d),
+                brain.combat.coverPosition() != null || brain.covered(), target.visible && target.facingAway);
+            if (d >= 12 * 12 && !(target.visible && target.facingAway && d < 35 * 35) && !may) return false;
         }
         // 勸架等時機中：遠處的敵人先不開槍（被打或敵人靠近就照常交戰）
         if (brain.thirdParty.holding() && brain.senses.hits.isEmpty() && !brain.ambush.active() && !brain.retaliate.active()

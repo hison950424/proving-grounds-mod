@@ -56,4 +56,27 @@ class AiBatch1RulesTest {
         assertTrue(spot.distanceTo(land) >= 4 + 7); // 離落點遠超過 4 格
         assertEquals(me.y, spot.y, 1e-9);
     }
+
+    @Test
+    void 換彈門檻看彈匣大小() {
+        assertFalse(AiItems.lowForCombat(4, 5)); // 5 發狙擊槍剩 4 發不換
+        assertTrue(AiItems.lowForCombat(1, 5));
+        assertFalse(AiItems.lowForCombat(9, 30));
+        assertTrue(AiItems.lowForCombat(8, 30));
+        assertTrue(AiItems.lowForIdle(20, 30));
+        assertFalse(AiItems.lowForIdle(22, 30));
+    }
+
+    @Test
+    void 單人中強度以上較積極() {
+        assertFalse(AiBrain.soloMayFire(0, 20, true, false)); // 弱維持保守
+        assertTrue(AiBrain.soloMayFire(1, 25, true, false));
+        assertTrue(AiBrain.soloMayFire(2, 25, false, true));
+        assertFalse(AiBrain.soloMayFire(2, 25, false, false));
+        assertFalse(AiBrain.soloMayFire(2, 35, true, true));
+        assertTrue(AiBrain.soloMayChase(1, 0.8, 1));
+        assertFalse(AiBrain.soloMayChase(1, 0.5, 1));
+        assertFalse(AiBrain.soloMayChase(3, 1.0, 2));
+        assertFalse(AiBrain.soloMayChase(0, 1.0, 1));
+    }
 }

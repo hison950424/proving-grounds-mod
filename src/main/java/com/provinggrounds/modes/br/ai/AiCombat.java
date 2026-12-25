@@ -311,7 +311,7 @@ final class AiCombat {
             brain.select(close >= 0 ? close : bestGunSlot(dist), AiBrain.Prio.COMBAT);
         }
         ItemStack gun = self.getMainHandItem();
-        if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 8 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+        if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
             TaczBot.reload(self);
         }
         boolean hiding = TaczBot.isReloading(self);
@@ -721,7 +721,7 @@ final class AiCombat {
             case HIDE -> {
                 brain.wantCrouch = true;
                 if (horizontalSqr(cover) > 0.5) brain.walkTo(cover, 0.4);
-                if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 10 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+                if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
                     TaczBot.reload(self);
                 }
                 if (now >= stanceUntil && !TaczBot.isReloading(self) && !empty) {
@@ -971,7 +971,7 @@ final class AiCombat {
         int slot = bestGunSlot(Math.min(dist, 15));
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
-        if (AiItems.isGun(gun) && TaczBot.loaded(gun) < 8 && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+        if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
             TaczBot.reload(self);
         }
         Vec3 goal = estimate;

@@ -181,7 +181,7 @@ final class AiPro {
         // 架屍釣魚：躲到掩體，準心守著倒地者身邊，不開槍
         if (br.isBeingRevived(downed)
             && (brain.combat.startThrow(AiItems.EXPLOSIVES, downedAt) || brain.combat.startThrow(AiItems.FIRE, downedAt))) return true;
-        if (AiItems.isGun(held) && TaczBot.loaded(held) < 8 && AiItems.reserve(self, held) > 0 && !TaczBot.isReloading(self)) TaczBot.reload(self);
+        if (AiItems.isGun(held) && AiItems.needsReload(held) && AiItems.reserve(self, held) > 0 && !TaczBot.isReloading(self)) TaczBot.reload(self);
         if (!brain.support.moveToCover(downedAt)) brain.holdStill();
         brain.acceptRefusal();
         TaczBot.aim(self, true);

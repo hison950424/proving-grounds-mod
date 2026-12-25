@@ -39,6 +39,33 @@ final class AiItems {
         return t != null ? t : GunCompat.classify(gun) == GunClass.PISTOL ? "pistol" : "rifle";
     }
 
+    /** 查不到彈匣容量時，依槍種給預設值。 */
+    static int defaultMag(String type) {
+        return switch (type) {
+            case "sniper" -> 5;
+            case "shotgun" -> 6;
+            case "pistol" -> 12;
+            case "dmr" -> 15;
+            case "rpg" -> 1;
+            case "mg" -> 60;
+            default -> 30;
+        };
+    }
+
+    /** 彈匣容量：優先讀槍械資料，查不到用槍種預設。 */
+    static int magSize(ItemStack gun) {
+        int cap = TaczBot.magCapacity(gun);
+        return cap > 0 ? cap : defaultMag(gunType(gun));
+    }
+
+    /** 純規則：交戰中是否該換彈（剩彈低於彈匣的 30%）。 */
+    static boolean lowForCombat(int loaded, int mag) { return loaded < mag * 0.3; }
+
+    /** 純規則：脫戰時是否該補彈（低於彈匣的 70%）。 */
+    static boolean lowForIdle(int loaded, int mag) { return loaded < mag * 0.7; }
+
+    static boolean needsReload(ItemStack gun) { return lowForCombat(TaczBot.loaded(gun), magSize(gun)); }
+
     /** 想維持的交戰距離。 */
     static double preferredRange(String type) {
         return switch (type) {
