@@ -90,11 +90,12 @@ public final class ClientWheel {
         }
     }
 
-    /** BR 進行中自己在地面存活（沒倒地），或團隊模式中（計畫書 6 C2），而且不是創造／旁觀模式時能開。 */
+    /** BR 進行中自己存活（含倒地），或團隊模式中（計畫書 6 C2），而且不是創造／旁觀模式時能開。 */
     private static boolean allowed(Minecraft mc) {
         if (mc.player.isCreative() || mc.player.isSpectator()) return false;
         if (com.provinggrounds.special.ActionLock.brainwashed(mc.player)) return false; // 洗腦中不能切換（計畫書 6 E1）
-        return ClientBRState.get().selfState() == ClientBRState.SELF_ALIVE
+        byte st = ClientBRState.get().selfState();
+        return st == ClientBRState.SELF_ALIVE || st == ClientBRState.SELF_DOWNED // 0.72.12：倒地也能開輪盤換格（物品照樣不能用，DownedEvents 擋）
             || (com.provinggrounds.client.ClientArenaState.active() && mc.player.isAlive());
     }
 
