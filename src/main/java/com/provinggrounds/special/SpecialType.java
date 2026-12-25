@@ -125,7 +125,8 @@ public enum SpecialType {
     ILLEGAL_SHACK("illegal_shack", "違章建築", "Illegal Extension", "投出，落地蓋起 5×5×4 的木板鵝卵石小屋 30 秒（有出口、有蜘蛛網、屋頂缺一角），丟在敵人頭上會罩住對方（可被打壞）", 0x907040),
     GROUND_PILLAR("ground_pillar", "給我上去！", "Get Up There!", "投出，落地 0.5 秒後長出 2×2 高 6 格的圓石泥土柱 30 秒，正上方的人被往上頂（可被打壞）", 0x707068),
     ROADWORKS("roadworks", "前方道路施工", "Road Works Ahead", "投出，落地擺出寬 7 格的路障組（三角錐、鐵柵欄拒馬、砂礫堆、鵝卵石墩）45 秒，每一欄都擋路（可被打壞，可以用 2 次）", 0xF08020),
-    HOGWARTS_STAIRS("hogwarts_stairs", "霍格華茲樓梯", "Hogwarts Stairs", "投出，落地長出 4×4 高 8 格的混亂螺旋樓梯塔 45 秒，保證有一條路能走上去（可被打壞）", 0x8060A0);
+    HOGWARTS_STAIRS("hogwarts_stairs", "霍格華茲樓梯", "Hogwarts Stairs", "投出，落地長出 4×4 高 8 格的混亂螺旋樓梯塔 45 秒，保證有一條路能走上去（可被打壞）", 0x8060A0),
+    HEDGE_MAZE("hedge_maze", "鬼打牆", "Ghost Wall Maze", "投出，落地長出 9×9、高 3 格的樹葉迷宮 40 秒（保證有出口、有死路）；擋視線和人，子彈穿過並打壞樹葉（約 2 發一格，可被打壞）", 0x30A030);
 
     public final String id, zh, en, desc;
     public final int color;
@@ -146,7 +147,7 @@ public enum SpecialType {
     /** 丟出、碰到方塊就蓋東西的結構類（計畫書 22、24～29）。 */
     public boolean isStructureThrow() {
         return this == STRUCTURAL_FOAM || this == BLAST_BUNKER || this == ILLEGAL_SHACK || this == GROUND_PILLAR
-            || this == ROADWORKS || this == HOGWARTS_STAIRS;
+            || this == ROADWORKS || this == HOGWARTS_STAIRS || this == HEDGE_MAZE;
     }
 
     public boolean isFakeCrate() { return this == FAKE_CRATE_LOW || this == FAKE_CRATE_MID || this == FAKE_CRATE_HIGH; }

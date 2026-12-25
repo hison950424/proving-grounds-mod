@@ -61,7 +61,7 @@ public final class SpecialPreviewSpec {
             case WIND_BOMB, SONIC_BOMB -> 1.4f;
             case MAGNET_GRENADE -> 1.35f;
             case ROOT_ORB, UPDRAFT, SPRING_PAD, STINK_BOMB, DRAGON_BOMB, SLOW_BALL, QUICK_CEMENT, FREEZE_BOMB, STATIC_COIL,
-                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS -> 1.3f;
+                 FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS, HEDGE_MAZE -> 1.3f;
             case GAS_GRENADE, FIRE_DRILL -> 1.2f;
             case BOMB_PACK -> 1.1f;
             case BLACK_HOLE -> 0.275f;
@@ -107,6 +107,7 @@ public final class SpecialPreviewSpec {
             case GROUND_PILLAR -> new Profile(PreviewShape.ZONE_RING, 0, 1.4, 0, 1.6);
             case ROADWORKS -> new Profile(PreviewShape.ZONE_RING, 0, 3.5, 0, 1.0);
             case HOGWARTS_STAIRS -> new Profile(PreviewShape.ZONE_RING, 0, 2.4, 0, 1.6);
+            case HEDGE_MAZE -> new Profile(PreviewShape.ZONE_RING, 0, 4.5, 0, 1.6);
             case SKY_BRIDGE -> new Profile(PreviewShape.WALL_BOX, 10, 0, 2, 1);
             case FOLD_COVER -> new Profile(PreviewShape.WALL_BOX, 0, 0, 1, 1.5);
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> new Profile(PreviewShape.BEAM_RAY, 0, 0.25, 0, 0.25);

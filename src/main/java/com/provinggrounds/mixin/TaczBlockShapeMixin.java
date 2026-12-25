@@ -33,6 +33,13 @@ public abstract class TaczBlockShapeMixin {
             cir.setReturnValue(null);
             return;
         }
+        if (state.getBlock() instanceof com.provinggrounds.block.MazeLeavesBlock) { // 計畫書 27：迷宮樹葉也穿過並扣耐久
+            if (level instanceof net.minecraft.server.level.ServerLevel sl) {
+                if (com.provinggrounds.core.BlockDurability.mazeSeen(sl, pos)) com.provinggrounds.special.DeployedStructures.damage(sl, pos, com.provinggrounds.core.BlockDurability.LEAF_BULLET_DAMAGE);
+            }
+            cir.setReturnValue(null);
+            return;
+        }
         VoxelShape shape = BulletShapes.shape(state);
         if (shape == null) return;
         cir.setReturnValue(shape.clip(context.getFrom(), context.getTo(), pos)); // 沒打到形狀就回 null，射線繼續往後飛

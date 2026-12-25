@@ -47,6 +47,10 @@ public final class PGBlocks {
             CRATE_LOW.get(), CRATE_MID.get(), CRATE_HIGH.get(), CRATE_AIRDROP.get()).build(null));
 
     /** 復活祭壇（兩格高，就緒時亮度 7）。 */
+    /** 計畫書 27：迷宮樹葉（只由道具放置）。 */
+    public static final RegistryObject<Block> MAZE_LEAVES = BLOCKS.register("maze_leaves", com.provinggrounds.block.MazeLeavesBlock::new);
+    public static final RegistryObject<Item> MAZE_LEAVES_ITEM = ITEMS.register("maze_leaves", () -> new BlockItem(MAZE_LEAVES.get(), new Item.Properties()));
+
     public static final RegistryObject<Block> ALTAR = BLOCKS.register("altar", () -> new AltarBlock(
         BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(3.0f, 1200f).sound(SoundType.STONE)
             .lightLevel(s -> s.getValue(AltarBlock.READY) ? 7 : 0)));
@@ -210,6 +214,7 @@ public final class PGBlocks {
                 out.accept(STATS_BOARD_ITEM.get());
                 out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
                 out.accept(ALTAR_ITEM.get());
+                out.accept(MAZE_LEAVES_ITEM.get());
                 out.accept(ELEVATOR_ITEM.get());
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());

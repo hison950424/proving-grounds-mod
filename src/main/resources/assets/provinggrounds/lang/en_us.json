@@ -480,5 +480,8 @@
   "block.provinggrounds.tactical_pass_pink_glass": "Tactical Pass Pink Glass",
   "block.provinggrounds.tactical_pass_pink_glass_pane": "Tactical Pass Pink Glass Pane",
   "block.provinggrounds.tactical_pass_brown_glass": "Tactical Pass Brown Glass",
-  "block.provinggrounds.tactical_pass_brown_glass_pane": "Tactical Pass Brown Glass Pane"
+  "block.provinggrounds.tactical_pass_brown_glass_pane": "Tactical Pass Brown Glass Pane",
+  "item.provinggrounds.hedge_maze": "Ghost Wall Maze",
+  "item.provinggrounds.hedge_maze.desc": "Thrown: grows a 9x9, 3-tall leaf maze for 40 seconds with a guaranteed exit and dead ends. Blocks sight and movement; bullets pass through and chip the leaves.",
+  "block.provinggrounds.maze_leaves": "Maze Leaves"
 }

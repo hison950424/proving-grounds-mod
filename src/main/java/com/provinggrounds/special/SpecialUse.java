@@ -336,7 +336,7 @@ public final class SpecialUse {
                 if (!Engines.inCombat(p) && !p.isCreative()) { msg(p, "只能在對戰中使用"); return false; } // 跟地雷相同
                 SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
             }
-            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS ->
+            case STINK_BOMB, DRAGON_BOMB, SLOW_BALL, SONIC_BOMB, QUICK_CEMENT, FREEZE_BOMB, BLACK_HOLE, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS, HEDGE_MAZE ->
                 SpecialProjectile.throwFrom(p, type, SpecialPreviewSpec.throwSpeed(type));
             case FIRE_WALL, CHICKEN_STRIKE, SNOW_STORM, ACID_RAIN, BOMB_PACK -> { if (!AssaultSpecials.use(p, type)) return false; }
             case FOLD_COVER, SKY_BRIDGE, QUICK_TOWER -> { if (!StructureSpecials.use(p, type)) return false; }

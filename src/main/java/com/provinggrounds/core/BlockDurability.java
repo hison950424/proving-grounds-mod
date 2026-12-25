@@ -43,6 +43,13 @@ public final class BlockDurability {
         if (LEAF_SEEN.add(pos.asLong())) hit(level, pos, state, LEAF_BULLET_DAMAGE);
     }
 
+    /** 迷宮樹葉的同 tick 去重（同 bulletThroughLeaves）；回傳 true＝這次要算。 */
+    public static boolean mazeSeen(ServerLevel level, BlockPos pos) {
+        long now = level.getServer().getTickCount();
+        if (now != leafTick) { leafTick = now; LEAF_SEEN.clear(); }
+        return LEAF_SEEN.add(pos.asLong());
+    }
+
     public static float hardnessOf(BlockState s) {
         if (s.is(BlockTags.LEAVES)) return 12f;
         if (s.is(BlockTags.WOODEN_TRAPDOORS) || (s.is(BlockTags.FENCE_GATES))) return 100f;

@@ -480,5 +480,8 @@
   "block.provinggrounds.tactical_pass_pink_glass": "戰術粉紅色玻璃",
   "block.provinggrounds.tactical_pass_pink_glass_pane": "戰術粉紅色玻璃片",
   "block.provinggrounds.tactical_pass_brown_glass": "戰術棕色玻璃",
-  "block.provinggrounds.tactical_pass_brown_glass_pane": "戰術棕色玻璃片"
+  "block.provinggrounds.tactical_pass_brown_glass_pane": "戰術棕色玻璃片",
+  "item.provinggrounds.hedge_maze": "鬼打牆",
+  "item.provinggrounds.hedge_maze.desc": "投出，落地長出 9×9、高 3 格的樹葉迷宮 40 秒（保證有出口、有死路）；擋視線和人，子彈穿過並打壞樹葉（約 2 發一格，可被打壞）",
+  "block.provinggrounds.maze_leaves": "迷宮樹葉"
 }

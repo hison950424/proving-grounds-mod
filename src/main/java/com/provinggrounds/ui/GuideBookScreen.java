@@ -909,7 +909,7 @@ public class GuideBookScreen extends Screen {
                  ETHEREAL, DASH, GRAPPLE_HOOK, SHRINK_FORM, UPDRAFT, SPRING_PAD, PHASE_TUNNEL,
                  DRONE, XRAY, SHOELACE -> Category.MOBILITY;
             case SNOW_WALL, FLARE_GUN, SMOKE_BURST, TOTEM, SHIELD_BUBBLE, FIRST_AID_SHOT,
-                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT, FOLD_COVER, STRUCTURAL_FOAM, SKY_BRIDGE, QUICK_TOWER, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS,
+                 ARMOR_REPAIR, ARMOR_REPAIR_PLUS, ZONE_SHELTER, MIMIC, GIANT_FORM, QUICK_CEMENT, FOLD_COVER, STRUCTURAL_FOAM, SKY_BRIDGE, QUICK_TOWER, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS, HEDGE_MAZE,
                  REFLECT_SHIELD, FAKE_FLARE -> Category.DEFENSE;
             default -> Category.CHAOS;
         };
@@ -931,6 +931,7 @@ public class GuideBookScreen extends Screen {
             case ACID_RAIN -> "自己也會被淋到，先找好屋頂再用。";
             case SNOW_STORM -> "所有人都看不遠，適合過空曠地、撤退或貼近狙擊手。";
             case FOLD_COVER -> "被壓制時蹲在它後面可以安心打藥；半磚被打掉後那一欄只剩一格高，蹲著也不安全。";
+            case HEDGE_MAZE -> "進房前或撤退時丟出；擋視線和人，但子彈打得穿，兩邊都能盲射。";
             case SKY_BRIDGE -> "跨過缺口或爬上屋頂的路；只拆被打壞的格，斷口自然成為阻礙。";
             case QUICK_TOWER -> "平地決賽圈的制高點；打斷三根支柱整座就垮。";
             case BLAST_BUNKER -> "扶人或打藥前丟在身邊，爆炸只傷最外層；開口朝向你丟出的方向。";

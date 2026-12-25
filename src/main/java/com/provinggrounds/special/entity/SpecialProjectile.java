@@ -103,7 +103,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             case UPDRAFT -> ZoneFx.CYAN;
             case SPRING_PAD -> ZoneFx.GREEN;
             case FREEZE_BOMB, STATIC_COIL -> ZoneFx.BLUE_ICE;
-            case QUICK_CEMENT, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS -> ZoneFx.GRAY;
+            case QUICK_CEMENT, STRUCTURAL_FOAM, BLAST_BUNKER, ILLEGAL_SHACK, GROUND_PILLAR, ROADWORKS, HOGWARTS_STAIRS, HEDGE_MAZE -> ZoneFx.GRAY;
             case STINK_BOMB -> ZoneFx.OLIVE;
             case DRAGON_BOMB -> ZoneFx.PURPLE;
             case SLOW_BALL -> ZoneFx.BLUE;

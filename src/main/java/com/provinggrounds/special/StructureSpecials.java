@@ -38,7 +38,7 @@ import java.util.Map;
  */
 public final class StructureSpecials {
     public static final long COVER_TICKS = 60 * 20L, FOAM_TICKS = 40 * 20L, BRIDGE_TICKS = 45 * 20L, TOWER_TICKS = 60 * 20L,
-        BUNKER_TICKS = 75 * 20L, SHACK_TICKS = 30 * 20L, PILLAR_TICKS = 30 * 20L, ROAD_TICKS = 45 * 20L, STAIRS_TICKS = 45 * 20L;
+        MAZE_TICKS = 40 * 20L, BUNKER_TICKS = 75 * 20L, SHACK_TICKS = 30 * 20L, PILLAR_TICKS = 30 * 20L, ROAD_TICKS = 45 * 20L, STAIRS_TICKS = 45 * 20L;
     public static final double FOAM_RADIUS = 2.5;
     public static final int BRIDGE_LENGTH = 10;
     /** 鷹架：斷幾根支柱就整座坍塌。 */
@@ -79,6 +79,7 @@ public final class StructureSpecials {
             case GROUND_PILLAR -> pillar(level, at, owner);
             case ROADWORKS -> roadworks(level, at, owner, dir);
             case HOGWARTS_STAIRS -> hogwarts(level, at, owner);
+            case HEDGE_MAZE -> maze(level, at, owner);
             default -> true;
         };
         if (!ok && owner != null) { Tripwires.refund(owner, k, 1); msg(owner, "這裡放不下，已返還"); }
@@ -377,6 +378,62 @@ public final class StructureSpecials {
         }
         if (!any || DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + ROAD_TICKS, null) == 0) return false;
         sound(level, at, SoundEvents.STONE_PLACE, 0.9f);
+        return true;
+    }
+
+    // ── 27 鬼打牆（樹葉迷宮）─────────────────────────────────────────────────
+
+    /** 9×9、高 3：4×4 格的生成樹迷宮（每格 1 寬通道），外牆開 2 個出口，再隨機打通幾處；每格樹葉耐久 12。 */
+    private static boolean maze(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        BlockPos land = BlockPos.containing(at);
+        RandomSource rnd = RandomSource.create(land.asLong() ^ level.getGameTime());
+        boolean[][] open = new boolean[9][9]; // true = 通道
+        boolean[][] seen = new boolean[4][4];
+        java.util.ArrayDeque<int[]> stack = new java.util.ArrayDeque<>();
+        int[] start = {rnd.nextInt(4), rnd.nextInt(4)};
+        seen[start[0]][start[1]] = true;
+        open[1 + 2 * start[0]][1 + 2 * start[1]] = true;
+        stack.push(start);
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!stack.isEmpty()) {
+            int[] c = stack.peek();
+            List<int[]> next = new ArrayList<>();
+            for (int[] d : dirs) {
+                int nx = c[0] + d[0], nz = c[1] + d[1];
+                if (nx >= 0 && nx < 4 && nz >= 0 && nz < 4 && !seen[nx][nz]) next.add(new int[]{nx, nz});
+            }
+            if (next.isEmpty()) { stack.pop(); continue; }
+            int[] n = next.get(rnd.nextInt(next.size()));
+            seen[n[0]][n[1]] = true;
+            open[1 + 2 * n[0]][1 + 2 * n[1]] = true;
+            open[1 + c[0] + n[0]][1 + c[1] + n[1]] = true; // 兩格之間的牆打通
+            stack.push(n);
+        }
+        // 兩個外牆出口（通往最近的通道格），再隨機打通幾處內牆
+        for (int i = 0; i < 2; i++) {
+            int e = 1 + 2 * rnd.nextInt(4);
+            switch (rnd.nextInt(4)) {
+                case 0 -> open[0][e] = true;
+                case 1 -> open[8][e] = true;
+                case 2 -> open[e][0] = true;
+                default -> open[e][8] = true;
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            int x = 1 + rnd.nextInt(7), z = 1 + rnd.nextInt(7);
+            if (x % 2 != z % 2) open[x][z] = true; // 只打通「牆段」（偶數與奇數座標相接處），不破壞柱子
+        }
+        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        BlockState leaves = com.provinggrounds.registry.PGBlocks.MAZE_LEAVES.get().defaultBlockState();
+        for (int dx = 0; dx < 9; dx++) for (int dz = 0; dz < 9; dz++) {
+            if (open[dx][dz]) continue;
+            int x = land.getX() - 4 + dx, z = land.getZ() - 4 + dz;
+            int gy = groundY(level, x, z, land.getY(), 2, 2, null);
+            if (gy == Integer.MIN_VALUE) continue; // 落差太大的欄略過
+            for (int dy = 0; dy < 3; dy++) put(cells, new BlockPos(x, gy + dy, z), leaves, 12f);
+        }
+        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + MAZE_TICKS, null) == 0) return false;
+        sound(level, at, SoundEvents.AZALEA_LEAVES_PLACE, 0.8f);
         return true;
     }
 
