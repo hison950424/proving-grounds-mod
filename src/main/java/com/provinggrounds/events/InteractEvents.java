@@ -64,10 +64,23 @@ public final class InteractEvents {
         if (!interacted) br.startAltarByKey(p);
     }
 
-    /** 這次右鍵要不要擋：副手一律擋；主手拿槍或手上拿著特殊道具、不是 F 鍵就擋。 */
+    /** 這個物品是不是盾牌（原版盾牌、閃光盾等模組盾、擊退盾）。 */
+    public static boolean isShield(net.minecraft.world.item.ItemStack s) {
+        if (s.isEmpty()) return false;
+        return s.canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK)
+            || s.getItem() instanceof com.provinggrounds.special.KnockbackShieldItem
+            || s.getItem().getClass().getName().endsWith("FlashShieldItem");
+    }
+
+    /** 主手或副手拿著盾牌：右鍵不和方塊、實體互動（盾牌自己的右鍵舉盾照舊）；要互動按 F。 */
+    private static boolean holdsShield(Player p) {
+        return isShield(p.getMainHandItem()) || isShield(p.getOffhandItem());
+    }
+
+    /** 這次右鍵要不要擋：副手一律擋；主手拿槍、盾牌或手上拿著特殊道具、不是 F 鍵就擋。 */
     private static boolean block(Player p, InteractionHand hand) {
         if (hand == InteractionHand.OFF_HAND) return true;
-        return (GunCompat.holdsGun(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) && !byKey(p);
+        return (GunCompat.holdsGun(p) || holdsShield(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) && !byKey(p);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

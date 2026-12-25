@@ -69,6 +69,16 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
             } catch (IllegalStateException e) { shown = heavy ? 55f : 20f; }
             return com.provinggrounds.special.DeployedStructures.damage(level, targetPos, shown);
         }
+        if (p.getMainHandItem().is(GunCompat.MELEE) && com.provinggrounds.core.BlockDurability.hardnessOf(state) > 0) {
+            // 子彈能打壞的木製方塊、鐵柵欄、樹葉：近戰也扣同一份累積傷害（扣的量＝打人的顯示傷害）
+            float shown;
+            try {
+                shown = (float) (double) (heavy ? com.provinggrounds.config.PGConfig.SERVER.meleeHeavyDamage.get()
+                    : com.provinggrounds.config.PGConfig.SERVER.meleeLightDamage.get());
+            } catch (IllegalStateException e) { shown = heavy ? 55f : 20f; }
+            com.provinggrounds.core.BlockDurability.hit(level, targetPos, state, shown);
+            return true;
+        }
         if (!BlockLedger.isMeleeBreakable(state) || state.getDestroySpeed(level, targetPos) < 0) return false;
         if (!BlockProtection.allowsGlassDamage(level, targetPos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
