@@ -52,7 +52,6 @@ public final class DeployedStructures {
         Blocks.SANDSTONE, Blocks.RED_SANDSTONE_STAIRS, Blocks.COBBLESTONE, Blocks.OAK_TRAPDOOR, Blocks.COBWEB,
         Blocks.DIRT, Blocks.ORANGE_CONCRETE, Blocks.WHITE_CONCRETE, Blocks.GRAVEL,
         Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_SLAB, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_SLAB));
-    static { TYPES.add(com.provinggrounds.registry.PGBlocks.MAZE_LEAVES.get()); }
     private static final Map<UUID, List<List<Long>>> OWNED = new HashMap<>();
     private static final Map<Long, Float> HP = new HashMap<>();
     private static final Map<Long, Float> MAX = new HashMap<>();
@@ -88,7 +87,7 @@ public final class DeployedStructures {
 
     /** 這種方塊是不是道具會放的臨時方塊。 */
     public static boolean isTempBlock(BlockState state) {
-        return TYPES.contains(state.getBlock());
+        return TYPES.contains(state.getBlock()) || state.getBlock() == com.provinggrounds.registry.PGBlocks.MAZE_LEAVES.get();
     }
 
     static float defaultHp(BlockState state) {
