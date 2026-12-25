@@ -97,6 +97,9 @@ final class AiCombat {
     private long pendingTossUntil;
     /** 同一側掩體對同一個目標打多久了。 */
     private long peekSince;
+    private long longHoldStart = -1, longStrafeUntil, lineSideUntil, lineSideAt;
+    private int longHoldLimit = 20;
+    private int lineSide = 1;
     @Nullable private Vec3 lastPeek;
     private int peekRepeats;
     private boolean swapNow;
@@ -106,6 +109,8 @@ final class AiCombat {
     private int farNext = -1;
     /** 目標躲起來後槍口鎖在消失點多久（4 秒）。 */
     private static final int PRE_AIM_TICKS = 80;
+    /** 沒有遮蔽（露天）時架槍最多原地多久（1.5 秒）。 */
+    private static final int OPEN_HOLD_TICKS = 30;
     /** 躲超過多久用投擲物逼出來（3 秒）。 */
     private static final int FLUSH_TICKS = 60;
     private double avoidAngle;
@@ -264,7 +269,7 @@ final class AiCombat {
         if (brain.breach.wallBang(c)) return true; // 躲在薄牆後：丟雷炸開
         long hidden = brain.now - c.seenTick;
         double gap = self.position().distanceTo(c.pos);
-        if (hidden <= PRE_AIM_TICKS && !c.shared && !c.rough && gap > 2.5 && gap < 40 && bestGunSlot(gap) >= 0) return holdAngle(c, gap);
+        if (hidden <= (brain.covered() ? PRE_AIM_TICKS : OPEN_HOLD_TICKS) && !c.shared && !c.rough && gap > 2.5 && gap < 40 && bestGunSlot(gap) >= 0) return holdAngle(c, gap);
         // 剛縮回掩體看不到人：繼續掩體循環；探出去超過 1 秒都看不到（失去視線）才放棄掩體去追
         if (coverPos != null && stance == Stance.PEEK && brain.now - c.seenTick > 20) coverPos = null;
         if (coverPos != null && c.id.equals(coverTarget) && brain.now - c.seenTick < 80 && bestGunSlot(20) >= 0) {
@@ -280,7 +285,7 @@ final class AiCombat {
 
     /** 看不到人又不追擊：在原地朝最後位置架槍掃視。太舊、太遠的情報或毒圈逼近時回傳 false。 */
     private boolean watchHidden(AiSenses.Contact c) {
-        if (brain.now - c.seenTick > 160 || brain.zonePressure()) return false;
+        if (brain.now - c.seenTick > (brain.covered() ? 160 : OPEN_HOLD_TICKS) || brain.zonePressure()) return false; // 露天最多原地架 30 tick
         Vec3 at = c.predicted(brain.now);
         if (at.distanceToSqr(self.position()) > 60 * 60) return false;
         int slot = bestGunSlot(self.position().distanceTo(at));
@@ -435,9 +440,22 @@ final class AiCombat {
         }
         brain.sprint = false;
         // 遠距離開火時停止左右橫移（移動中散布大）；走向掩體的路線照走
+        // 但最多停 15～25 tick，之後橫移約 10 tick 再停，不站著當靶
         if (dist >= LONG_RANGE && now >= holdFireUntil && TaczBot.loaded(gun) > 0 && brain.move != brain.nav.move) {
-            brain.move = Vec3.ZERO;
-            brain.wantCrouch = true;
+            if (now < longStrafeUntil) {
+                // 橫移中：沿用走位
+            } else if (longHoldStart < 0 || now - longHoldStart > 60) {
+                longHoldStart = now;
+                longHoldLimit = 15 + self.getRandom().nextInt(11);
+                brain.move = Vec3.ZERO;
+                brain.wantCrouch = true;
+            } else if (now - longHoldStart >= longHoldLimit) {
+                longStrafeUntil = now + 10;
+                longHoldStart = -1;
+            } else {
+                brain.move = Vec3.ZERO;
+                brain.wantCrouch = true;
+            }
         }
 
         Vec3 aim = leadPoint(c, gun);
@@ -448,9 +466,33 @@ final class AiCombat {
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
             && !teammateInLine(aim)) {
             fire(aim);
+        } else if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && teammateInLine(aim)) {
+            sidestepForLine(aim); // 隊友擋在射線上：側移 1～2 格找射線
         }
         if (!conserving(dist)) brain.support.combatSpecials(c, dist);
         return true;
+    }
+
+    /** 隊友擋住射線時橫移一小段（約 8 tick）；走不安全就換邊。 */
+    private void sidestepForLine(Vec3 aim) {
+        long now = brain.now;
+        if (now >= lineSideUntil && now - lineSideAt > 20) {
+            lineSideAt = now;
+            lineSideUntil = now + 8;
+            lineSide = self.getRandom().nextBoolean() ? 1 : -1;
+        }
+        if (now >= lineSideUntil) return;
+        Vec3 to = aim.subtract(self.getEyePosition()).multiply(1, 0, 1);
+        if (to.lengthSqr() < 0.01) return;
+        to = to.normalize();
+        for (int i = 0; i < 2; i++) {
+            Vec3 side = new Vec3(-to.z, 0, to.x).scale(lineSide);
+            if (brain.zoneSafe(self.position().add(side.scale(1.5))) && brain.movement.safeStep(side)) {
+                brain.move = side;
+                return;
+            }
+            lineSide = -lineSide;
+        }
     }
 
     /** 超過這個距離站定點射。 */

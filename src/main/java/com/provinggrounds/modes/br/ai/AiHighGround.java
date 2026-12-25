@@ -177,9 +177,23 @@ final class AiHighGround {
         double cx = circle != null ? circle.nextX() : self.getX(), cz = circle != null ? circle.nextZ() : self.getZ() + 10;
         Vec3 to = new Vec3(cx - self.getX(), 0, cz - self.getZ());
         if (to.lengthSqr() < 64) to = new Vec3(self.getX() - cx, 0, self.getZ() - cz + 0.01);
-        brain.lookAt(self.getEyePosition().add(to.normalize().scale(20)).add(0, -3, 0));
+        // 扇形掃視（±40 度、每 40～80 tick 換一個角度）；受擊或聽到動靜時轉向那邊
+        Vec3 face = to.normalize();
+        if (brain.senses.alert != null && now - brain.senses.alert.tick() < 60) {
+            face = brain.senses.alert.dir();
+        } else {
+            if (now >= nextSweep) {
+                nextSweep = now + 40 + self.getRandom().nextInt(41);
+                sweepYaw = (self.getRandom().nextFloat() * 2f - 1f) * 40f;
+            }
+            face = face.yRot((float) Math.toRadians(sweepYaw));
+        }
+        brain.lookAt(self.getEyePosition().add(face.scale(20)).add(0, -3, 0));
         return true;
     }
+
+    private long nextSweep;
+    private float sweepYaw;
 
     private static boolean outside(@Nullable Circle circle, double x, double z) {
         return circle != null && circle.started() && circle.isOutside(x, z);

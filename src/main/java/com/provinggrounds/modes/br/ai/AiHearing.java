@@ -161,6 +161,7 @@ final class AiHearing {
     /** 有看得到、會落在身邊的投擲物（扶人中止用）。 */
     boolean grenadeThreat() { return scanThrown() != null; }
 
+    private static final int OPEN_HOLD = 30;
     @Nullable private Vec3 seenLanding;
     /** 手榴彈的殺傷半徑估計（格）；落點在這範圍內才需要躲。 */
     static final double BLAST_RADIUS = 8;
@@ -240,7 +241,8 @@ final class AiHearing {
             }
             if (p < 5 && handled != null && now < handledUntil && handled.distanceToSqr(h.pos()) < 100) continue;
             focus = h;
-            focusUntil = now + (h.kind() == Kind.HEAL ? 100 : h.kind() == Kind.WALK ? 40 : 60);
+            int hold = h.kind() == Kind.HEAL ? 100 : h.kind() == Kind.WALK ? 40 : 60;
+            focusUntil = now + (brain.covered() ? hold : Math.min(hold, OPEN_HOLD)); // 露天最多原地架 30 tick
         }
         if (focus == null) return null;
         Vec3 at = focus.pos().add(0, 1.3, 0);
