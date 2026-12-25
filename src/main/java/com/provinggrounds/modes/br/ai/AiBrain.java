@@ -1520,6 +1520,7 @@ final class AiBrain {
             support.delayRevive(t + 40);
         }
         if (amount >= AiConfig.emergencyHit()) arbitrator.interrupt(); // 重創：允許打破主狀態鎖定
+        noteLane(source, amount, t);
         // 受擊寫進小隊敵情表：近距離知道位置，遠距離只知道偏移過的大概區域；遠處的消音冷槍完全不寫
         if (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter && shooter != self
             && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
@@ -1570,10 +1571,48 @@ final class AiBrain {
     }
 
     /** 子彈掠過身邊：放下搜刮、進入戒備。 */
+    /** 受擊記一條槍線：方向套依強度的誤差（不記座標），類型取自打中自己的那一發。 */
+    private void noteLane(DamageSource source, float amount, long t) {
+        Vec3 from = source.getSourcePosition();
+        net.minecraft.world.entity.Entity attacker = source.getEntity();
+        if (attacker == self || (attacker != null && TeamManager.get().isSameTeam(attacker.getUUID(), self.getUUID()))) return;
+        boolean explosion = source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION);
+        if (from == null && attacker != null) from = attacker.position();
+        if (from == null) return;
+        AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
+        String gun = null;
+        boolean melee = false, silenced = false;
+        double dist = from.distanceTo(self.position());
+        if (attacker instanceof net.minecraft.server.level.ServerPlayer shooter) {
+            ItemStack held = shooter.getMainHandItem();
+            if (AiItems.isGun(held)) {
+                gun = AiItems.gunType(held);
+                silenced = GunCompat.isSilenced(held);
+            } else {
+                melee = !explosion && dist < 6;
+            }
+        }
+        double err = silenced && dist > AiSuppression.CONFUSE_RANGE ? AiTuning.silencedError(tier) : AiTuning.hitError(tier);
+        Vec3 dir = AiTuning.jitter(from.subtract(self.position()), err, self.getRandom());
+        if (dir == null) return;
+        ThreatLanes.Kind kind = ThreatLanes.classify(tier.ordinal(), explosion, melee, gun, dist);
+        threat.lanes.note(dir, kind, amount, t, tier.ordinal());
+        if (kind == ThreatLanes.Kind.CLOSE) arbitrator.noteCloseThreat(t); // 貼臉：拉開距離、換近距武器反打
+    }
+
     void onWhiz(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
         if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
         now = self.server.getTickCount();
+        { // 掠過也記槍線：只有聽得出的（未消音）才分類，其餘當一般槍
+            AiDifficultyResolver.Tier tier = AiDifficultyResolver.getEffectiveTier(self);
+            ItemStack held = shooter.getMainHandItem();
+            String gun = !silenced && AiItems.isGun(held) ? AiItems.gunType(held) : null;
+            Vec3 dir = AiTuning.jitter(flight.scale(-1), AiTuning.whizError(tier), self.getRandom());
+            if (dir != null && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
+                threat.lanes.note(dir, ThreatLanes.classify(tier.ordinal(), false, false, gun, shooter.distanceTo(self)), 0f, now, tier.ordinal());
+            }
+        }
         if (!suppression.hidden(shooter, silenced) && !TeamManager.get().isSameTeam(shooter.getUUID(), self.getUUID())) {
             double error = silenced ? AiConfig.silencedError() : AiConfig.loudError();
             antiSniper.onFire(shooter, shooter.position().add((self.getRandom().nextDouble() * 2 - 1) * error, 0,

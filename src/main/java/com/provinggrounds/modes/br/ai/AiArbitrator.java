@@ -226,6 +226,9 @@ final class AiArbitrator {
         }
     }
 
+    /** 貼臉類威脅（8 格內霰彈、近戰）：2 秒內走貼臉反打（有槍對射並換近距武器）。 */
+    void noteCloseThreat(long now) { counterUntil = Math.max(counterUntil, now + 40); }
+
     private State desired(@Nullable AiSenses.Contact target, boolean cornered) {
         long now = brain.now;
         boolean seen = target != null && target.visible;
@@ -251,6 +254,7 @@ final class AiArbitrator {
         // 優勢窗口：沒有殘血的人一起壓上
         if (rushing()) return State.PUSH;
         if (brain.antiSniper.active()) return State.COVER; // 被遠距狙擊：不繞側翼，先躲
+        if (brain.threat.lanes.main(now) == ThreatLanes.Kind.SNIPER) return State.COVER; // 主要威脅是狙擊：進掩體、換探頭位置
         if ((variant == Variant.SILENT_BACK && now < variantUntil) || canBackstab(target) || brain.playbook.wants(target)) return State.PUSH;
         // 多人交戰同一目標時只有被指派的側翼手繞過去，其他人留在掩體壓制
         if (flankAllowed(target) && (canPursue(target) || (!seen && brain.retaliate.flanking()) || splitFlank(target))) return State.PUSH;

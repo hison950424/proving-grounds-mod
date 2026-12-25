@@ -97,6 +97,8 @@ final class AiCombat {
     private long pendingTossUntil;
     /** 同一側掩體對同一個目標打多久了。 */
     private long peekSince;
+    @Nullable private Vec3 lastPeek;
+    private int peekRepeats;
     private boolean swapNow;
     private long rushedAt = -10, nextFarSearch;
     /** 空地對槍時慢慢靠過去的較遠掩體；掃到第幾個候選點（-1 = 沒在掃）。 */
@@ -727,6 +729,14 @@ final class AiCombat {
                 if (now >= stanceUntil && !TaczBot.isReloading(self) && !empty) {
                     stance = Stance.PEEK;
                     burstUntil = 0;
+                    // 同一個探頭點連續探出超過 2 次、又有槍線記憶：下一輪換邊
+                    if (peekPos != null && lastPeek != null && peekPos.distanceToSqr(lastPeek) < 0.1) peekRepeats++;
+                    else peekRepeats = 1;
+                    lastPeek = peekPos;
+                    if (peekRepeats > 2 && brain.threat.lanes.count(now) > 0) {
+                        swapNow = true;
+                        peekRepeats = 0;
+                    }
                 }
             }
             case PEEK -> {

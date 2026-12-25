@@ -35,6 +35,7 @@
 - AI 躲雷與選目標（第 1 批之二）：躲雷看得到的投擲物落點（`AiHearing.scanThrown`／`dodgeSpot`），聲音只是備援，反應走保命反應 `AiReactionHelper.survivalDelay`；舊目標消失換看得到的新目標走 `AIM_SWITCH`；剛打中我的人（`AiSenses.lastHitBy`，只記身分）看得到時選目標加分。
 - AI 換彈與單人交戰（第 1 批之三）：換彈門檻一律問 `AiItems.needsReload`（彈匣容量 `TaczBot.magCapacity`，查不到用 `defaultMag`）；脫戰補彈 `AiBrain.idleReload`；單人中強度以上的開火與追擊放寬見 `AiBrain.soloMayFire／soloMayChase`。
 - AI 方向情報誤差：掠過與命中只給方向，誤差一律問 `AiTuning.whizError／hitError／silencedError`（依強度），同方向連中縮小 `narrowed`；消音遠射用真實方向加大誤差，不用亂數方向。
+- AI 槍線與威脅分類：`ThreatLanes`（`ThreatContext.lanes`，只存帶誤差的方向、10 秒、上限依強度）；分類與鎖定 30 tick 規則在該類別，仲裁器只讀主要威脅（`lanes.main`）；掩體選擇「主要威脅必擋、其餘越多越好」（`AiSupport.coverCandidate`／`threatEyes`），不可回傳沒掩體。
 - AI 掩體與打藥：掩體好壞一律問 `AiCover`（分級、扇形三射線、內縮停靠），找掩體用 `AiSupport.findCover`（分幀，射線預算 `AiRayBudget`；回 null 先看 `coverPending()`，一次性決定才用 `findCoverNow`），走進掩體用 `approachCover`（這段設 `precisionStep`，微操不可改方向）、必須蹲著用 `forceCrouch`；貼臉反打 `AiArbitrator.checkCloseQuarters／checkHealBreach`，換人只能走 `focusOn`（保留強度反應時間）；追擊只在進攻狀態（`engage(目標, true)`）。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 遠距狙擊應變 `AiAntiSniper`（仲裁器在掩體與警戒狀態呼叫；只收帶誤差的開火位置）；掐雷 `AiCombat.releaseReady`（手雷引信、初速在 `COOK` 表，換槍包或改資料檔要同步）；炸牆打人 `AiBreach.wallBang`；道具對 AI 的強制效果一律加在 `AiPranks`（`afterInput` 為移動與走火），敵我不分認錯的隊友會在 `contacts` 裡，寫小隊情報前先問 `AiSenses.mate`；燃燒瓶餘火擊殺歸屬 `core/IncendiaryAttributionTracker`。

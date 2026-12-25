@@ -26,6 +26,9 @@ final class ThreatContext {
     private final AiBrain brain;
     private final AiPlayer self;
 
+    /** 槍線記憶與威脅分類（只存方向，不存座標）。 */
+    final ThreatLanes lanes = new ThreatLanes();
+
     @Nullable Type type;
     /** 精準目標的玩家 ID（懷疑區域時是 null）。 */
     @Nullable UUID entity;
@@ -43,6 +46,7 @@ final class ThreatContext {
     boolean valid() { return type != null && brain.now - lastUpdateTick <= KEEP; }
 
     void clear() {
+        lanes.clear();
         type = null;
         entity = null;
         threatLevel = 0;

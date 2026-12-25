@@ -186,6 +186,18 @@ final class AiSupport {
             out.add(e.lastKnownPos.add(0, 1.6, 0));
             added++;
         }
+        // 槍線記憶（只有方向）：沒有已知主要威脅就拿主要槍線當第一筆，其餘依序補上
+        for (ThreatLanes.Lane lane : brain.threat.lanes.active(now)) {
+            Vec3 eye = self.position().add(lane.dir.scale(30)).add(0, 1.6, 0);
+            boolean dup = false;
+            for (Vec3 o : out) {
+                Vec3 d = o.subtract(self.getEyePosition());
+                if (ThreatLanes.angleDeg(new Vec3(d.x, 0, d.z), lane.dir) < ThreatLanes.MERGE_DEG) { dup = true; break; }
+            }
+            if (dup) continue;
+            out.add(eye);
+            if (out.size() >= 5) break;
+        }
         return out;
     }
 
@@ -609,6 +621,7 @@ final class AiSupport {
         private List<Vec3> eyes = List.of();
         private double minDist;
         private int next, start;
+        @Nullable private Cover best;
         private boolean running;
         private long doneAt = -1000, lastStep = -1000;
         @Nullable private Vec3 result;
@@ -639,16 +652,19 @@ final class AiSupport {
             s.origin = self.position();
             s.minDist = minDist;
             s.next = 0;
+            s.best = null;
             s.start = self.getRandom().nextInt(12);
             s.running = true;
         }
         s.lastStep = now;
         while (s.next < COVER_RINGS.length * 12) {
             if (!brain.rays.available(now)) return null; // 射線用完：下一 tick 繼續
-            Vec3 at = coverCandidate(s.origin, s.eyes, s.start, s.next++);
-            if (at != null && at.distanceTo(s.threat) >= s.minDist) return done(s, at);
+            Cover c = coverCandidate(s.origin, s.eyes, s.start, s.next++);
+            if (c == null || c.stop.distanceTo(s.threat) < s.minDist) continue;
+            if (c.blocked >= c.total) return done(s, c.stop); // 全部槍線都擋得住
+            if (s.best == null || c.blocked > s.best.blocked) s.best = c;
         }
-        return done(s, null);
+        return done(s, s.best == null ? null : s.best.stop); // 沒有全擋的：用擋住最多（至少擋住主要威脅）的
     }
 
     @Nullable
@@ -665,19 +681,25 @@ final class AiSupport {
         List<Vec3> eyes = threatEyes(threat);
         Vec3 origin = self.position();
         int start = self.getRandom().nextInt(12);
+        Cover best = null;
         for (int i = 0; i < COVER_RINGS.length * 12; i++) {
-            Vec3 at = coverCandidate(origin, eyes, start, i);
-            if (at != null) return at;
+            Cover c = coverCandidate(origin, eyes, start, i);
+            if (c == null) continue;
+            if (c.blocked >= c.total) return c.stop;
+            if (best == null || c.blocked > best.blocked) best = c;
         }
-        return null;
+        return best == null ? null : best.stop;
     }
 
     /**
      * 第 index 個候選點合格就回傳停靠點（已往掩體內側縮）。eyes 第一筆是主要威脅。
      * 先做不花射線的檢查，再要求每筆威脅的扇形三射線都被擋住。
      */
+    /** 掩體候選：停靠點、擋住幾筆威脅（第一筆主要威脅一定要擋住）、共幾筆。 */
+    private record Cover(Vec3 stop, int blocked, int total) {}
+
     @Nullable
-    private Vec3 coverCandidate(Vec3 origin, List<Vec3> eyes, int start, int index) {
+    private Cover coverCandidate(Vec3 origin, List<Vec3> eyes, int start, int index) {
         int radius = COVER_RINGS[index / 12];
         double a = (start + index % 12) * Math.PI / 6;
         BlockPos p = AiNavigator.standPos(self.serverLevel(), origin.x + Math.cos(a) * radius, origin.y, origin.z + Math.sin(a) * radius);
@@ -692,11 +714,13 @@ final class AiSupport {
         if (tier.ordinal() < AiCover.CoverTier.TIER_1_CROUCH.ordinal()) return null;
         // 全身掩體看站姿眼高，矮掩體看蹲姿眼高
         double height = tier == AiCover.CoverTier.TIER_2_FULL ? AiCover.STAND_EYE : AiConfig.coverCrouchHeight();
-        for (Vec3 threatEye : eyes) {
+        int blocked = 0;
+        for (int i = 0; i < eyes.size(); i++) {
             brain.rays.spend(brain.now, 3);
-            if (!AiCover.fanBlocked(self.serverLevel(), self, stop, threatEye, height)) return null;
+            if (AiCover.fanBlocked(self.serverLevel(), self, stop, eyes.get(i), height)) blocked++;
+            else if (i == 0) return null; // 主要威脅一定要擋住
         }
-        return stop;
+        return new Cover(stop, blocked, eyes.size());
     }
 
     boolean hasCover() { return cover != null; }
