@@ -36,6 +36,8 @@ public final class DamageIndicator {
     private static final List<Hit> HITS = new ArrayList<>();
     private static final java.util.Random RNG = new java.util.Random();
     private static DamageSource lastSeen;
+    /** 新傷害等護盾同步判斷顏色：到時間仍沒有護盾受擊脈衝才亮紅。 */
+    private static long pendingRedAt = 0L;
     private static final int MAX_HITS = 6;
 
     private DamageIndicator() {}
@@ -63,6 +65,7 @@ public final class DamageIndicator {
         DamageSource src = p.getLastDamageSource();
         if (src == null || src == lastSeen) return;
         lastSeen = src;
+        if (!src.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) pendingRedAt = System.currentTimeMillis();
         Vec3 from = sourcePos(src, p);
         if (from == null) return;
         // 開槍的人的槍裝了消音器：指示器寬 3 倍，並大幅隨機偏移中心角度（無法靠正中央精準定位）
@@ -96,6 +99,7 @@ public final class DamageIndicator {
             // 用預設值
         }
         long now = System.currentTimeMillis();
+        renderBorder(g, width, height, now);
         double life = seconds * 1000;
         float yaw = Mth.lerp(partial, p.yRotO, p.getYRot()) * Mth.DEG_TO_RAD;
         Vec3 me = p.getPosition(partial);
@@ -114,8 +118,40 @@ public final class DamageIndicator {
                 double sx = right * c - (-fwd) * s;
                 double sy = right * s + (-fwd) * c;
                 float alpha = (float) (1.0 - age / life);
-                drawEdge(g, width, height, sx, sy, alpha, h.silenced() ? 3 : 1);
+                int near = com.provinggrounds.client.ClientArmorState.shieldColorNear(h.startMs());
+                drawEdge(g, width, height, sx, sy, alpha, h.silenced() ? 220 : 100, near != 0 ? near : com.provinggrounds.client.ClientArmorState.RED);
             }
+        }
+    }
+
+    /** 畫面邊框：薄薄一圈往內漸淡；先處理「沒有護盾吃到傷害」的紅色。 */
+    private static void renderBorder(GuiGraphics g, int w, int h, long now) {
+        double opacity = 1.0;
+        try {
+            if (!PGClientConfig.CLIENT.screenBorderEnabled.get()) return;
+            opacity = PGClientConfig.CLIENT.screenBorderOpacity.get();
+        } catch (IllegalStateException ignored) {
+            // 用預設值
+        }
+        if (pendingRedAt > 0 && now - pendingRedAt >= 120L) {
+            if (!com.provinggrounds.client.ClientArmorState.shieldHitSince(pendingRedAt - 400L)) {
+                com.provinggrounds.client.ClientArmorState.trigger(com.provinggrounds.client.ClientArmorState.RED, 400L, 0.35f, false);
+            }
+            pendingRedAt = 0L;
+        }
+        float a = (float) (com.provinggrounds.client.ClientArmorState.borderAlpha(now) * opacity);
+        if (a <= 0.004f) return;
+        int rgb = com.provinggrounds.client.ClientArmorState.borderRgb();
+        int thick = Math.max(10, Math.min(16, Math.round(Math.min(w, h) * 0.04f)));
+        int steps = 6;
+        for (int i = 0; i < steps; i++) {
+            int alpha = Math.min(255, Math.round(255 * a * (steps - i) / steps));
+            int color = (alpha << 24) | rgb;
+            int d0 = thick * i / steps, d1 = thick * (i + 1) / steps;
+            g.fill(d0, d0, w - d0, d1, color);            // 上
+            g.fill(d0, h - d1, w - d0, h - d0, color);    // 下
+            g.fill(d0, d1, d1, h - d1, color);            // 左
+            g.fill(w - d1, d1, w - d0, h - d1, color);    // 右
         }
     }
 
@@ -123,7 +159,7 @@ public final class DamageIndicator {
      * 從畫面中央往 (sx, sy) 方向延伸到螢幕邊緣，在那裡畫一塊紅色方塊，往畫面中央漸淡。
      * 碰到上下邊就畫橫向的方塊、碰到左右邊就畫直向的方塊。
      */
-    private static void drawEdge(GuiGraphics g, int w, int h, double sx, double sy, float alpha, int widthMul) {
+    private static void drawEdge(GuiGraphics g, int w, int h, double sx, double sy, float alpha, int size, int rgb) {
         double len = Math.sqrt(sx * sx + sy * sy);
         sx /= len;
         sy /= len;
@@ -134,11 +170,11 @@ public final class DamageIndicator {
         int px = (int) Math.round(cx + sx * t), py = (int) Math.round(cy + sy * t);
         int a = Math.max(0, Math.min(255, Math.round(alpha * 240))); // 最不透明約 94%（原本 78%）
         final int depth = 18, steps = 8;
-        int size = 50 * widthMul; // 消音器：寬 3 倍 // 紅色細長方形：沿著邊緣長 50（原本 40 的 125%）、從邊緣往內 18 像素漸淡（原本 24 的 75%）
+        // 長條沿著邊緣長 100（消音器 220）、從邊緣往內 18 像素漸淡
         boolean horizontalEdge = ty <= tx; // 碰到上下邊
         for (int i = 0; i < steps; i++) {
             int stripA = a * (steps - i) / steps;
-            int color = (stripA << 24) | 0xE02020;
+            int color = (stripA << 24) | rgb;
             int d0 = depth * i / steps, d1 = depth * (i + 1) / steps;
             if (horizontalEdge) {
                 int s = Math.min(size, w), x0 = Mth.clamp(px - s / 2, 0, w - s), x1 = x0 + s;

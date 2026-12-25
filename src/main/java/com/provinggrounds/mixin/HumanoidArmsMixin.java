@@ -102,8 +102,10 @@ public abstract class HumanoidArmsMixin {
         int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
         float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 8.0f));
         float progress = Math.min(1f, elapsed / (float) p.getUseItem().getUseDuration());
-        float press = (float) Math.sin(elapsed * (0.5f + 0.5f * progress)) * 0.05f * progress;
+        float press = (float) Math.sin(elapsed * (0.5f + 0.5f * progress)) * 0.15f * Math.max(0.35f, progress);
         float targetX = -1.15f + press;
+        boolean core = p.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
+        if (core) targetX -= 0.25f * lift; // 核心舉得更高
         for (int i = 0; i < 2; i++) {
             ModelPart arm = i == 0 ? m.rightArm : m.leftArm;
             float yaw = i == 0 ? -0.55f : 0.55f;
@@ -111,6 +113,10 @@ public abstract class HumanoidArmsMixin {
             arm.yRot = arm.yRot + (yaw - arm.yRot) * lift;
             arm.zRot = arm.zRot * (1f - lift);
         }
+        // 身體略前傾、頭看向胸口
+        m.body.xRot = 0.15f * lift;
+        m.head.xRot = m.head.xRot + (0.35f - m.head.xRot) * 0.5f * lift;
+        m.hat.copyFrom(m.head);
     }
 
     private static void copyToPart(Hitbox.PartTransform src, ModelPart dst) {

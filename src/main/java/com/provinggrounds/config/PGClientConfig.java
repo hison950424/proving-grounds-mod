@@ -38,6 +38,8 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.DoubleValue compatHighlightOpacity;
     public final ForgeConfigSpec.BooleanValue damageIndicatorEnabled;
     public final ForgeConfigSpec.DoubleValue damageIndicatorSeconds;
+    public final ForgeConfigSpec.BooleanValue screenBorderEnabled;
+    public final ForgeConfigSpec.DoubleValue screenBorderOpacity;
     // 計畫書 5：準星、互動提示、戰鬥提示
     public final ForgeConfigSpec.BooleanValue crosshairDot, crosshairDotTaczApplied, crosshairDotTaczV2Applied, defaultKeysV2Applied, defaultKeysV3Applied;
     public final ForgeConfigSpec.BooleanValue interactHint, killIconEnabled, killFeedEnabled, killSoundEnabled, domBeacon, antiCampWall;
@@ -101,6 +103,8 @@ public final class PGClientConfig {
         builder.comment("受擊方向指示器：受傷時在螢幕邊緣對應攻擊方向的位置顯示紅色方塊（上 = 前方、下 = 後方）").push("damage_indicator");
         damageIndicatorEnabled = builder.comment("是否啟用").define("damage_indicator_enabled", true);
         damageIndicatorSeconds = builder.comment("顯示幾秒後淡出").defineInRange("damage_indicator_seconds", 1.5, 0.3, 10.0);
+        screenBorderEnabled = builder.comment("受傷、護甲升級、電池完成時畫面邊框亮色").define("screen_border_enabled", true);
+        screenBorderOpacity = builder.comment("邊框透明度倍率（1.0＝預設，約 35%）").defineInRange("screen_border_opacity", 1.0, 0.0, 2.0);
         builder.pop();
 
         builder.comment("戰鬥提示（計畫書 5）：所有提示都放在畫面邊緣、小字、短時間淡出，不擋視野").push("hud");

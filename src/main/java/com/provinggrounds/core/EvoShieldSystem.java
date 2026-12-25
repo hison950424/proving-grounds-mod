@@ -122,6 +122,7 @@ public final class EvoShieldSystem {
         int hitSlotMask = 0;
         long hitFlashUntilTick = 0L;
         boolean chargingBattery = false;
+        int pulse = 0; // 一次性畫面邊框脈衝：1 電池／核心完成、2 升級、4 護盾吃到傷害
         int lastSyncHash = Integer.MIN_VALUE;
         long lastSyncTick = -100L;
     }
@@ -433,6 +434,7 @@ public final class EvoShieldSystem {
         if (shieldDealt > 0 && hitMask != 0) {
             vs.hitSlotMask |= hitMask;
             vs.hitFlashUntilTick = now + 5;
+            if (!source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) vs.pulse |= 4; // 圈外不亮邊框
         }
         if (isFall && shieldDealt > 0 && brokeMask == 0) {
             playNotify(victim, SoundEvents.SHIELD_BLOCK, 0.45f, 1.35f);
@@ -525,6 +527,7 @@ public final class EvoShieldSystem {
         }
 
         if (upgradedAny) {
+            state(attacker.getUUID()).pulse |= 2;
             // 柔和的進化音效（上限 0.65f，不與碎甲 / 擊殺爆音）
             playNotify(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_EVO_UPGRADE.get(), 0.65f, 0.95f + target.level * 0.05f);
             String label = switch (target) {
@@ -715,6 +718,11 @@ public final class EvoShieldSystem {
         return h;
     }
 
+    /** 要求本人畫面亮一次護甲色邊框（1 電池／核心完成）。下一次完整同步時送出並清除。 */
+    public static void pulse(ServerPlayer p, int kind) {
+        state(p.getUUID()).pulse |= kind;
+    }
+
     public static void syncPlayerArmorState(ServerPlayer p, boolean force) {
         PlayerState ps = state(p.getUUID());
         int brokenMask = computeBrokenMask(p);
@@ -742,7 +750,8 @@ public final class EvoShieldSystem {
             float nextDmg = evoActive ? (float) nextThresholdForDamage(ps.evoDamage) : 0f;
             float curDmg = evoActive ? (float) ps.evoDamage : 0f;
             PGNetwork.sendTo(p, ArmorShieldSyncPacket.ownerFull(
-                p.getId(), brokenMask, ps.chargingBattery, tiers, cur, max, ps.hitSlotMask, curDmg, nextDmg));
+                p.getId(), brokenMask, ps.chargingBattery, tiers, cur, max, ps.hitSlotMask, curDmg, nextDmg, ps.pulse));
+            ps.pulse = 0;
         }
     }
 

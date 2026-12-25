@@ -27,11 +27,59 @@ public final class ClientArmorState {
     private static boolean selfChargingBattery = false;
     private static boolean hasServerData = false;
 
+    // ── 畫面邊框（受傷、升級、電池完成）──
+    private static long borderStartMs = 0L, borderDurMs = 1L;
+    private static int borderRgb = 0;
+    private static float borderPeak = 0f;
+    private static boolean borderSoft = false;
+    private static long lastShieldHitMs = -100000L;
+    private static int lastShieldHitRgb = 0xE02020;
+    public static final int RED = 0xE02020;
+
     private ClientArmorState() {}
+
+    /** 階級顏色：1 白、2 藍、3 紫、4 紅（紅甲用深紅，和沒護甲的亮紅分開）；0 回傳亮紅。 */
+    public static int tierRgb(int level) {
+        return switch (level) {
+            case 1 -> 0xF2F5F8;
+            case 2 -> 0x3A74F0;
+            case 3 -> 0x9B4DE8;
+            case 4 -> 0xB01E1E;
+            default -> RED;
+        };
+    }
+
+    /** 觸發邊框；重複觸發只重置時間不疊加。soft＝淡入淡出，否則直接亮起再淡出。 */
+    public static void trigger(int rgb, long durMs, float peak, boolean soft) {
+        borderStartMs = System.currentTimeMillis();
+        borderDurMs = Math.max(1L, durMs);
+        borderRgb = rgb;
+        borderPeak = peak;
+        borderSoft = soft;
+    }
+
+    /** 目前邊框的 ARGB 強度（0～peak）；沒有回傳 0。 */
+    public static float borderAlpha(long now) {
+        long age = now - borderStartMs;
+        if (age < 0 || age >= borderDurMs || borderPeak <= 0f) return 0f;
+        float t = age / (float) borderDurMs;
+        float f = borderSoft ? (t < 0.25f ? t / 0.25f : (1f - t) / 0.75f) : 1f - t;
+        return borderPeak * f;
+    }
+
+    public static int borderRgb() { return borderRgb; }
+
+    /** 這一刻（毫秒）附近有沒有護盾吃到傷害；有就回傳護甲顏色，沒有回傳 0。 */
+    public static int shieldColorNear(long ms) {
+        return Math.abs(ms - lastShieldHitMs) <= 400L ? lastShieldHitRgb : 0;
+    }
+
+    public static boolean shieldHitSince(long ms) { return lastShieldHitMs >= ms; }
+
 
     public static void applySync(int entityId, int brokenMask, boolean charging, boolean full,
                                  int[] tiers, float[] cur, float[] max, int hitMask,
-                                 float evoDmg, float evoNext) {
+                                 float evoDmg, float evoNext, int pulse) {
         BROKEN_MASK.put(entityId, brokenMask);
         if (charging) BATTERY_CHARGING.put(entityId, true);
         else BATTERY_CHARGING.remove(entityId);
@@ -52,6 +100,15 @@ public final class ClientArmorState {
                 }
                 evoDamage = evoDmg;
                 evoNextThreshold = evoNext;
+                if (pulse != 0) {
+                    int maxTier = 0;
+                    for (int i = 0; i < 4; i++) maxTier = Math.max(maxTier, tiers[i]);
+                    int rgb = tierRgb(maxTier);
+                    if ((pulse & 4) != 0) { lastShieldHitMs = now; lastShieldHitRgb = rgb; }
+                    if ((pulse & 2) != 0) trigger(rgb, 1200L, 0.42f, true);
+                    else if ((pulse & 1) != 0) trigger(rgb, 800L, 0.34f, true);
+                    else trigger(rgb, 400L, 0.34f, false);
+                }
             }
         }
     }
@@ -123,5 +180,6 @@ public final class ClientArmorState {
         evoNextThreshold = 0f;
         selfChargingBattery = false;
         hasServerData = false;
+        borderPeak = 0f;
     }
 }

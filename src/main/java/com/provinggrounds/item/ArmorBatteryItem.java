@@ -396,6 +396,7 @@ public class ArmorBatteryItem extends Item {
             if (used) {
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
                     com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 1.0f);
+                EvoShieldSystem.pulse(p, 1);
                 // 只移除用掉的那一顆，其餘殘量電池保留原電量（不可整個清掉 NBT，否則剩下的會變滿電）
                 List<Double> left = readCharges(stack);
                 if (!left.isEmpty()) left.remove(0);

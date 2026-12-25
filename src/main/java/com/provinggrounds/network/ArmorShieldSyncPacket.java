@@ -25,10 +25,11 @@ public final class ArmorShieldSyncPacket {
     private final int hitMask;
     private final float evoDamage;
     private final float evoNextThreshold;
+    private final int pulse;
 
     private ArmorShieldSyncPacket(int entityId, int brokenMask, boolean batteryCharging, boolean hasOwnerDetails,
                                   int[] tiers, float[] cur, float[] max, int hitMask,
-                                  float evoDamage, float evoNextThreshold) {
+                                  float evoDamage, float evoNextThreshold, int pulse) {
         this.entityId = entityId;
         this.brokenMask = brokenMask;
         this.batteryCharging = batteryCharging;
@@ -39,18 +40,19 @@ public final class ArmorShieldSyncPacket {
         this.hitMask = hitMask;
         this.evoDamage = evoDamage;
         this.evoNextThreshold = evoNextThreshold;
+        this.pulse = pulse;
     }
 
     public static ArmorShieldSyncPacket publicMask(int entityId, int brokenMask, boolean batteryCharging) {
         return new ArmorShieldSyncPacket(entityId, brokenMask, batteryCharging, false,
-            new int[4], new float[4], new float[4], 0, 0f, 0f);
+            new int[4], new float[4], new float[4], 0, 0f, 0f, 0);
     }
 
     public static ArmorShieldSyncPacket ownerFull(int entityId, int brokenMask, boolean batteryCharging,
                                                   int[] tiers, float[] cur, float[] max, int hitMask,
-                                                  float evoDamage, float evoNextThreshold) {
+                                                  float evoDamage, float evoNextThreshold, int pulse) {
         return new ArmorShieldSyncPacket(entityId, brokenMask, batteryCharging, true,
-            tiers, cur, max, hitMask, evoDamage, evoNextThreshold);
+            tiers, cur, max, hitMask, evoDamage, evoNextThreshold, pulse);
     }
 
     public static void encode(ArmorShieldSyncPacket msg, FriendlyByteBuf buf) {
@@ -67,6 +69,7 @@ public final class ArmorShieldSyncPacket {
             buf.writeByte(msg.hitMask & 0xF);
             buf.writeFloat(msg.evoDamage);
             buf.writeFloat(msg.evoNextThreshold);
+            buf.writeByte(msg.pulse & 0x7);
         }
     }
 
@@ -80,6 +83,7 @@ public final class ArmorShieldSyncPacket {
         float[] max = new float[4];
         int hitMask = 0;
         float evoDmg = 0f, evoNext = 0f;
+        int pulse = 0;
         if (full) {
             for (int i = 0; i < 4; i++) {
                 tiers[i] = buf.readByte();
@@ -89,14 +93,15 @@ public final class ArmorShieldSyncPacket {
             hitMask = buf.readByte() & 0xF;
             evoDmg = buf.readFloat();
             evoNext = buf.readFloat();
+            pulse = buf.readByte() & 0x7;
         }
-        return new ArmorShieldSyncPacket(entityId, brokenMask, charging, full, tiers, cur, max, hitMask, evoDmg, evoNext);
+        return new ArmorShieldSyncPacket(entityId, brokenMask, charging, full, tiers, cur, max, hitMask, evoDmg, evoNext, pulse);
     }
 
     public static void handle(ArmorShieldSyncPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
             ClientArmorState.applySync(msg.entityId, msg.brokenMask, msg.batteryCharging, msg.hasOwnerDetails,
-                msg.tiers, msg.cur, msg.max, msg.hitMask, msg.evoDamage, msg.evoNextThreshold)));
+                msg.tiers, msg.cur, msg.max, msg.hitMask, msg.evoDamage, msg.evoNextThreshold, msg.pulse)));
         ctx.get().setPacketHandled(true);
     }
 }

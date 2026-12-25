@@ -166,18 +166,26 @@ public final class ClientForgeEvents {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
-        if (!(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
-        float t = stack.getUseDuration() - mc.player.getUseItemRemainingTicks() + event.getPartialTick();
-        float lift = Math.min(1.0f, Math.max(0.0f, t / 8.0f));
-        float progress = Math.min(1f, t / (float) stack.getUseDuration());
+        boolean core = stack.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
+        if (!core && !(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
+        int total = stack.getUseDuration();
+        float t = total - mc.player.getUseItemRemainingTicks() + event.getPartialTick();
+        float lift = Math.min(1.0f, Math.max(0.0f, t / 8.0f));              // 舉起：0～0.4 秒
+        float progress = Math.min(1f, t / (float) total);
+        float push = Math.min(1f, Math.max(0f, (t - (total - 10f)) / 10f)); // 最後 0.5 秒往胸口用力一推
         float side = (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND)
             == (mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1.0f : -1.0f;
         com.mojang.blaze3d.vertex.PoseStack pose = event.getPoseStack();
-        float press = (float) Math.sin(t * (0.5f + 0.5f * progress)) * 0.03f * progress;
-        // 往畫面中央、往下（胸口方向），按壓時往前後推一點
-        pose.translate(side * (-0.42f * lift), -0.22f * lift, (-0.18f + press) * lift);
-        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * -20.0f * lift));
+        float wave = (float) Math.sin(t * (0.5f + 0.5f * progress));
+        float press = wave * 0.10f * Math.max(0.35f, progress);              // 按壓幅度 0.03 → 0.10
+        float wrist = wave > 0.9f ? 10.0f : 0.0f;                            // 按到底時手腕轉一下
+        // 往畫面中央、往下（胸口方向），按壓與最後一推往前後動
+        pose.translate(side * (-0.42f * lift), (core ? -0.10f : -0.22f) * lift, (-0.18f + press - 0.14f * push) * lift);
+        pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(side * (-20.0f + wrist) * lift));
         pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(35.0f * lift));
+        float grow = 1.0f + 0.2f * lift - 0.08f * push; // 舉起時放大到約 1.2 倍，推進時縮回
+        pose.scale(grow, grow, grow);
+        if (core) pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(360.0f * Math.min(1f, t / 14f))); // 核心：舉高轉一圈再插入
     }
 
     /**

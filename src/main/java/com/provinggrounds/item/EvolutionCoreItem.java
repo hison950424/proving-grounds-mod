@@ -108,6 +108,7 @@ public class EvolutionCoreItem extends Item {
                 p.displayClientMessage(Component.literal(String.format("進化進度 +%.0f", PROGRESS)).withStyle(ChatFormatting.LIGHT_PURPLE), true);
                 level.playSound(null, p.getX(), p.getY() + 1.4, p.getZ(),
                     com.provinggrounds.special.SpecialRegistry.ARMOR_BATTERY_COMPLETE.get(), SoundSource.PLAYERS, 0.72f, 0.85f);
+                EvoShieldSystem.pulse(p, 1);
                 stack.shrink(1);
             }
             EvoShieldSystem.syncPlayerArmorState(p, true);
