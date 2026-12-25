@@ -269,6 +269,11 @@ public final class LobbyManager {
         dirty = true;
     }
 
+    /** 管理員強制開始的「純 AI 對局」倒數：沒有真人參賽，不能因為「沒有人準備」被取消。 */
+    private boolean aiOnlyCountdown(MinecraftServer server) {
+        return forcedCountdown && countdownTicks >= 0 && participants(server).isEmpty();
+    }
+
     /** 全員準備後倒數幾秒開始（所有模式；計畫書 6 A20）。 */
     public static final int ALL_READY_SECONDS = 10;
 
@@ -293,7 +298,7 @@ public final class LobbyManager {
                     broadcastChat(server, Component.literal("[PG] 全員已準備，" + ALL_READY_SECONDS + " 秒後開始遊戲！").withStyle(ChatFormatting.GREEN));
                 }
                 dirty = true;
-            } else if (!all && (countdownTicks >= 0 || draftPhase != DRAFT_NONE)) {
+            } else if (!all && (countdownTicks >= 0 || draftPhase != DRAFT_NONE) && !aiOnlyCountdown(server)) {
                 countdownTicks = -1;
                 forcedCountdown = false;
                 draftPhase = DRAFT_NONE;
@@ -660,6 +665,17 @@ public final class LobbyManager {
             case FORCE_START -> {
                 // 計畫書 6 A20：強制開始改成「強制所有人準備」，接著走正常準備後流程（團隊模式先選角再倒數）
                 if (countdownTicks >= 0 || draftPhase != DRAFT_NONE) return false;
+                if (participants(server).isEmpty()) { // 沒有真人參賽：只有娛樂大逃殺且 AI 名單非空才能純 AI 開局
+                    if (gameMode != GameManager.GameMode.BATTLE_ROYALE || isCompetitiveLobby() || !aiEnabled || AiRoster.size() == 0) {
+                        deny(sender, "沒有真人參賽：只有娛樂大逃殺且 AI 名單不為空時才能開純 AI 對局。");
+                        return false;
+                    }
+                    countdownTicks = ALL_READY_SECONDS * 20;
+                    forcedCountdown = true;
+                    broadcastChat(server, Component.literal("[PG] 管理員強制開始純 AI 對局，" + ALL_READY_SECONDS + " 秒後登機。").withStyle(ChatFormatting.GOLD));
+                    dirty = true;
+                    return true;
+                }
                 for (ServerPlayer p : participants(server)) ready.add(p.getUUID());
                 forcedCountdown = true;
                 broadcastChat(server, Component.literal("[PG] 管理員讓所有人進入準備狀態。").withStyle(ChatFormatting.GOLD));

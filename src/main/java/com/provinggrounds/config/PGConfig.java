@@ -387,8 +387,8 @@ public class PGConfig {
             .defineInRange("phase_chance_step", 0.1, 0.0, 1.0);
         brAirdropTwoChance = builder.comment("（已停用：改為每個階段結束各抽一次）")
             .defineInRange("two_chance", 0.5, 0.0, 1.0);
-        brAirdropMinGapSeconds = builder.comment("兩個空投之間至少間隔幾秒（占位）")
-            .defineInRange("min_gap_seconds", 30, 0, 600);
+        brAirdropMinGapSeconds = builder.comment("任何兩個空投（階段、信號槍、假信號槍、管理員指令）開始掉落的最短間隔（秒）；太近的會排隊延後")
+            .defineInRange("min_interval_seconds", 90, 0, 600);
         brAirdropRadiusFactor = builder.comment("落點範圍：當前圈半徑的幾倍以內（占位 0.7）")
             .defineInRange("radius_factor", 0.7, 0.0, 1.0);
         brAirdropHeight = builder.comment("空投開始掉落的高度（Y）")

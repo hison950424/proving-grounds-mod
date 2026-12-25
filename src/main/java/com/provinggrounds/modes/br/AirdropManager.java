@@ -69,6 +69,35 @@ public class AirdropManager {
     /** 信號槍召喚的空投（不計入每場空投上限，可以和一般空投同時掉）。 */
     private final List<Drop> flares = new ArrayList<>();
 
+    /** 排隊中的空投（等間隔到了才開始掉）。 */
+    private static final class Pending {
+        final long at;
+        final boolean stage; // true＝階段／管理員空投（落點在開始時才抽）；false＝信號槍（座標是發射當下的）
+        final double cx, cz, radius;
+        final int x, z;
+        @Nullable final java.util.UUID fakeOwner;
+
+        Pending(long at, double cx, double cz, double radius) {
+            this.at = at; this.stage = true; this.cx = cx; this.cz = cz; this.radius = radius; this.x = 0; this.z = 0; this.fakeOwner = null;
+        }
+
+        Pending(long at, int x, int z, @Nullable java.util.UUID fakeOwner) {
+            this.at = at; this.stage = false; this.x = x; this.z = z; this.fakeOwner = fakeOwner; this.cx = 0; this.cz = 0; this.radius = 0;
+        }
+    }
+
+    private final List<Pending> pending = new ArrayList<>();
+    /** 下一個空投最早能開始掉的遊戲時間（所有來源共用，間隔放設定 min_interval_seconds）。 */
+    private long nextFree = 0;
+
+    /** 預約一個開始時間：不早於現在，也不早於上一個空投開始後的最短間隔。 */
+    private long reserve() {
+        long now = level.getGameTime();
+        long at = Math.max(now, nextFree);
+        nextFree = at + PGConfig.SERVER.brAirdropMinGapSeconds.get() * 20L;
+        return at;
+    }
+
     public AirdropManager(ServerLevel level) {
         this.level = level;
         this.random = level.getRandom();
@@ -103,7 +132,11 @@ public class AirdropManager {
         double chance = Math.min(1, c.brAirdropPhaseChance.get() + c.brAirdropPhaseStep.get() * (stage - 1));
         boolean drop = random.nextDouble() < chance;
         ProvingGroundsMod.LOGGER.info("Airdrop roll after stage {}: chance={} drop={}", stage, chance, drop);
-        if (drop && falling == null) spawn(circle.centerX(), circle.centerZ(), circle.radius());
+        if (drop) {
+            long at = reserve();
+            if (at <= level.getGameTime()) spawn(circle.centerX(), circle.centerZ(), circle.radius());
+            else pending.add(new Pending(at, circle.centerX(), circle.centerZ(), circle.radius())); // 太近：延後投下，不取消
+        }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -111,6 +144,15 @@ public class AirdropManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     public void tick(Circle circle) {
+        long now = level.getGameTime();
+        for (java.util.Iterator<Pending> it = pending.iterator(); it.hasNext(); ) {
+            Pending q = it.next();
+            if (q.at > now) continue;
+            if (q.stage && falling != null) continue; // 前一個還沒落地：再等
+            it.remove();
+            if (!q.stage) startFlare(q.x, q.z, q.fakeOwner);
+            else if (!circle.inFinal() && !circle.finished()) spawn(q.cx, q.cz, q.radius); // 決賽圈不投排定空投
+        }
         if (falling != null) tickFalling();
         tickFlares();
         tickSmoke();
@@ -131,8 +173,15 @@ public class AirdropManager {
     /** 管理員測試用：立刻投下一個（不影響排定的空投）。已有空投在掉落時回傳 false。 */
     public boolean forceDrop(Circle circle) {
         if (falling != null) return false;
-        spawn(circle.centerX(), circle.centerZ(), circle.radius());
+        long at = reserve();
+        if (at <= level.getGameTime()) spawn(circle.centerX(), circle.centerZ(), circle.radius());
+        else pending.add(new Pending(at, circle.centerX(), circle.centerZ(), circle.radius()));
         return true;
+    }
+
+    /** 距離下一個空投能開始掉還要幾秒（0＝現在就能）。 */
+    public int secondsUntilFree() {
+        return (int) Math.max(0, Math.ceil((nextFree - level.getGameTime()) / 20.0));
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -175,22 +224,38 @@ public class AirdropManager {
      * 空投位置照常顯示在地圖上。fake = 假信號槍：廣播、外觀、地圖標記都一樣，落地的是假箱。
      */
     public void flareDrop(net.minecraft.server.level.ServerPlayer p, boolean fake) {
-        PGConfig c = PGConfig.SERVER;
         int x = Mth.floor(p.getX()), z = Mth.floor(p.getZ());
+        long at = reserve();
+        long now = level.getGameTime();
+        // 真假信號槍的訊息一模一樣；太近的先排隊，道具照常消耗、座標用發射當下的位置
+        java.util.UUID owner = fake ? p.getUUID() : null;
+        if (at <= now) {
+            startFlare(x, z, owner);
+            broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                .append(Component.literal(String.format("有人發射了信號槍，正在召喚空投！座標：X=%d  Z=%d", x, z)).withStyle(ChatFormatting.YELLOW)));
+        } else {
+            pending.add(new Pending(at, x, z, owner));
+            int secs = (int) Math.ceil((at - now) / 20.0);
+            broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                .append(Component.literal(String.format("有人發射了信號槍，空投將在 %d 秒後投下！座標：X=%d  Z=%d", secs, x, z)).withStyle(ChatFormatting.YELLOW)));
+        }
+        for (net.minecraft.server.level.ServerPlayer o : level.getServer().getPlayerList().getPlayers()) {
+            o.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1.2f);
+        }
+        level.sendParticles(ParticleTypes.FIREWORK, p.getX(), p.getY() + 2, p.getZ(), 40, 0.2, 3, 0.2, 0.05);
+    }
+
+    /** 信號槍空投真正開始掉落。 */
+    private void startFlare(int x, int z, @Nullable java.util.UUID fakeOwner) {
+        PGConfig c = PGConfig.SERVER;
         level.setChunkForced(x >> 4, z >> 4, true);
         BlockPos target = groundAt(x, z);
         int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxBuildHeight() - 2));
         AirdropLedger.get(level.getServer()).add(target);
         Drop d = new Drop(x, startY, z, target);
         d.display = createDisplay(x, startY, z);
-        if (fake) d.fakeOwner = p.getUUID();
+        d.fakeOwner = fakeOwner;
         flares.add(d);
-        broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-            .append(Component.literal(String.format("有人發射了信號槍，正在召喚空投！座標：X=%d  Z=%d", x, z)).withStyle(ChatFormatting.YELLOW)));
-        for (net.minecraft.server.level.ServerPlayer o : level.getServer().getPlayerList().getPlayers()) {
-            o.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1.2f);
-        }
-        level.sendParticles(ParticleTypes.FIREWORK, p.getX(), p.getY() + 2, p.getZ(), 40, 0.2, 3, 0.2, 0.05);
     }
 
     private void tickFlares() {

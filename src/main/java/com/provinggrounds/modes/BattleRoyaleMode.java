@@ -441,7 +441,8 @@ public class BattleRoyaleMode {
         }
         com.provinggrounds.modes.br.RankSystem.Queue resolvedQueue = queue != null ? queue : com.provinggrounds.modes.br.RankSystem.Queue.SOLO;
         List<AiRoster.Entry> ais = com.provinggrounds.core.LobbyManager.get().aiEnabled() ? AiRoster.entries() : List.of();
-        if (!ais.isEmpty() && players.isEmpty()) return "至少要有 1 位真人參賽才能開始 AI 對局。";
+        // 沒有真人參賽：只有娛樂模式的純 AI 對局（管理員強制開始）可以；競技需要真人（排位資料）
+        if (!ais.isEmpty() && players.isEmpty() && variant == Variant.COMPETITIVE) return "競技模式至少要有 1 位真人參賽。";
         int min = PGConfig.SERVER.minPlayersToStart.get();
         if (players.size() + ais.size() < min) return "人數不足：需要至少 " + min + " 人，目前 " + (players.size() + ais.size()) + " 人。";
         if (variant == Variant.COMPETITIVE) {
