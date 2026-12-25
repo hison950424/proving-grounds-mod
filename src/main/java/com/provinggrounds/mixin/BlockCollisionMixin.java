@@ -135,7 +135,7 @@ public abstract class BlockCollisionMixin {
 
     /** 樹葉的視覺形狀維持整格（原版預設等於碰撞形狀），AI 的視線射線（VISUAL 模式）才不會看穿樹葉。 */
     @Inject(method = { "getVisualShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
-                       "m_60768_" }, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+                       "m_60771_" }, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void provinggrounds$leavesVisual(BlockGetter level, BlockPos pos, CollisionContext ctx, CallbackInfoReturnable<VoxelShape> cir) {
         if ((Object) this instanceof BlockState state && state.is(BlockTags.LEAVES)) cir.setReturnValue(Shapes.block());
     }
