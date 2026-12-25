@@ -507,6 +507,54 @@ public final class HotbarRules {
         if (dropped) message(p, MSG_DROPPED);
     }
 
+    // ── 自動合併未滿的堆疊 ─────────────────────────────────────────────────
+
+    /**
+     * 把同物品同 NBT 的未滿堆疊併起來（撿取、拆疊後留下的零散堆疊）。
+     * 目的格優先序：第 4、5 專用格 → 手上那格 → 其他快捷欄 → 背包；只動快捷欄與可用背包格。
+     * 開著任何畫面、游標拿著東西、正在使用物品時都不合併，避免剛拆開又合回。回傳是否有改動。
+     */
+    public static boolean compact(ServerPlayer p) {
+        if (p.containerMenu != p.inventoryMenu || !p.containerMenu.getCarried().isEmpty() || p.isUsingItem()) return false;
+        Inventory inv = p.getInventory();
+        int[] order = new int[9 + 27];
+        int n = 0;
+        order[n++] = HEAL;
+        order[n++] = THROW;
+        if (inv.selected != HEAL && inv.selected != THROW) order[n++] = inv.selected;
+        for (int i = 0; i <= 8; i++) if (i != HEAL && i != THROW && i != inv.selected) order[n++] = i;
+        for (int i = 9; i <= 35; i++) if (backpackUsable(p, i)) order[n++] = i;
+        boolean changed = false;
+        for (int a = 0; a < n; a++) {
+            ItemStack target = inv.getItem(order[a]);
+            if (target.isEmpty() || target.getCount() >= Math.min(target.getMaxStackSize(), inv.getMaxStackSize())) continue;
+            for (int b = a + 1; b < n && target.getCount() < target.getMaxStackSize(); b++) {
+                ItemStack src = inv.getItem(order[b]);
+                if (src.isEmpty()) continue;
+                int before = src.getCount();
+                if (target.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem) {
+                    if (src.getItem() != target.getItem()) continue;
+                    com.provinggrounds.item.ArmorBatteryItem.mergeInto(target, src, src.getCount());
+                    if (src.isEmpty()) inv.setItem(order[b], ItemStack.EMPTY);
+                } else {
+                    if (!ItemStack.isSameItemSameTags(target, src)) continue;
+                    int room = Math.min(target.getMaxStackSize(), inv.getMaxStackSize()) - target.getCount();
+                    int move = Math.min(room, src.getCount());
+                    if (move <= 0) continue;
+                    target.grow(move);
+                    src.shrink(move);
+                    if (src.isEmpty()) inv.setItem(order[b], ItemStack.EMPTY);
+                }
+                if (inv.getItem(order[b]).getCount() != before) changed = true;
+            }
+        }
+        if (changed) {
+            inv.setChanged();
+            p.inventoryMenu.broadcastChanges();
+        }
+        return changed;
+    }
+
     // ── 自動補位（第 4、5 格）───────────────────────────────────────────────
 
     /** 每位玩家上一 tick 第 4、5 格的物品（比較用）。 */

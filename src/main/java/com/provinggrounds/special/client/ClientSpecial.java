@@ -298,7 +298,7 @@ public final class ClientSpecial {
     @SubscribeEvent
     public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
         LocalPlayer p = Minecraft.getInstance().player;
-        if (p == null || !ActionLock.blocksActions(p)) return;
+        if (p == null || p.isSpectator() || !ActionLock.blocksActions(p)) return;
         event.setCanceled(true);
         event.setSwingHand(false);
     }

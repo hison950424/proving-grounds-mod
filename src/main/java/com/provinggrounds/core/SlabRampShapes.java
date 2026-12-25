@@ -95,6 +95,22 @@ public final class SlabRampShapes {
         return getRampShape(level, pos, state) != null;
     }
 
+    /**
+     * 只給「不推擠」判定用：完整方塊雖然四個水平鄰格沒有下半磚（沒有斜坡碰撞箱），
+     * 但斜角相鄰有下半磚時，玩家踩上去的過程腳會短暫進入該格，客戶端會被反向推。碰撞形狀不受影響。
+     */
+    public static boolean isNearRamp(BlockGetter level, BlockPos pos, BlockState state) {
+        if (level == null || pos == null || state == null) return false;
+        if (!isEligibleFullBlock(level, pos, state)) return false;
+        if (level.getBlockState(pos.above()).blocksMotion()) return false;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if ((dx != 0 || dz != 0) && isBottomSlab(level.getBlockState(pos.offset(dx, 0, dz)))) return true;
+            }
+        }
+        return false;
+    }
+
     private static int bottomRampMask(BlockGetter level, BlockPos pos) {
         int mask = 0;
         if (isLowerWalkableFloor(level, pos, Direction.NORTH)) mask |= BIT_N;

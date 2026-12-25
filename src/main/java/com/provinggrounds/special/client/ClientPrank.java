@@ -232,7 +232,7 @@ public final class ClientPrank {
     /** 原版的左右鍵會用鏡頭找目標，可能打到自己而被伺服器踢出，所以擋掉；槍械模組的開火不走這裡。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
-        if (!swapActive()) return;
+        if (!swapActive() || (net.minecraft.client.Minecraft.getInstance().player != null && net.minecraft.client.Minecraft.getInstance().player.isSpectator())) return; // 旁觀者要能點實體附身
         event.setCanceled(true);
         event.setSwingHand(false);
     }

@@ -55,7 +55,7 @@ public final class ClientDive {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
     public static void onInteract(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         LocalPlayer p = Minecraft.getInstance().player;
-        if (p == null) return;
+        if (p == null || p.isSpectator()) return;
         var held = p.getItemInHand(event.getHand());
         boolean attack = event.isAttack() && com.provinggrounds.core.DiveLock.fireLocked(p);
         boolean use = event.isUseItem() && !held.isEmpty()

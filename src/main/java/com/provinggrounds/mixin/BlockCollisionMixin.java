@@ -136,7 +136,7 @@ public abstract class BlockCollisionMixin {
                        "m_60828_" }, at = @At("HEAD"), cancellable = true, remap = false)
     private void provinggrounds$noSuffocateOnSlabRamp(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
         if (!((Object) this instanceof BlockState state)) return;
-        if (SlabRampShapes.isRampBlock(level, pos, state)) {
+        if (SlabRampShapes.isRampBlock(level, pos, state) || SlabRampShapes.isNearRamp(level, pos, state)) {
             cir.setReturnValue(false);
         }
     }

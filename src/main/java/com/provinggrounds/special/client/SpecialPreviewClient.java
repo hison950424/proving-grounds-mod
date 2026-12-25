@@ -184,7 +184,7 @@ public final class SpecialPreviewClient {
     /** 原本就按著的左右鍵也不能動到手上原本的武器、補品（F 互動不走這個事件，照常可用）。 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
-        if (localType == null || event.isPickBlock()) return;
+        if (localType == null || event.isPickBlock() || (net.minecraft.client.Minecraft.getInstance().player != null && net.minecraft.client.Minecraft.getInstance().player.isSpectator())) return;
         event.setCanceled(true);
         event.setSwingHand(false);
     }
