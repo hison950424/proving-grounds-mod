@@ -32,10 +32,11 @@ public final class LeavesEvents {
                 for (int z = (int) Math.floor(box.minZ); z <= (int) Math.floor(box.maxZ - 1e-6); z++) {
                     m.set(x, y, z);
                     if (e.level().getBlockState(m).is(BlockTags.LEAVES)) {
-                        e.makeStuckInBlock(e.level().getBlockState(m), SLOW);
+                        // 0.72.14：不再用 makeStuckInBlock——它每次移動後會把速度整個歸零，起跳速度被吃掉，在葉子裡跳不高。
+                        // 改成只輕微縮減水平速度，垂直只限制下降（跳躍高度跟平常一樣）。
                         e.resetFallDistance();
                         Vec3 d = e.getDeltaMovement();
-                        if (d.y < -0.15) e.setDeltaMovement(d.x, -0.15, d.z); // 緩降
+                        e.setDeltaMovement(d.x * SLOW.x, Math.max(d.y, -0.15), d.z * SLOW.z); // 緩降
                         return;
                     }
                 }
