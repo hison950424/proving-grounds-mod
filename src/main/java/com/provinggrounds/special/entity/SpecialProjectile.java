@@ -260,7 +260,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         } else if (k != null && k.isTripwire()) {
             Tripwires.nodeLanded(level, k, at, hit instanceof BlockHitResult bh ? bh.getDirection() : Direction.UP, owner);
             discard();
-        } else if (k != null && (k.bouncesUntilLanding() || k.isBounceBall() || k == SpecialType.SONIC_BOMB)) {
+        } else if (k != null && (k.bouncesUntilLanding() || k.isBounceBall() || k.isStructureThrow() || k == SpecialType.SONIC_BOMB)) {
             land(level, k, at);
             discard();
         } else if (k == SpecialType.WARP_PEARL) {
