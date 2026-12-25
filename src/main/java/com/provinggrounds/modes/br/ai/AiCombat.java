@@ -315,6 +315,8 @@ final class AiCombat {
         int slot = bestGunSlot(self.position().distanceTo(at));
         if (slot < 0) return false;
         brain.select(slot, AiBrain.Prio.COMBAT);
+        if (brain.now - openHideLast > 5) openHideSince = brain.now; // 新的一段露天躲藏
+        openHideLast = brain.now;
         if (brain.support.moveToCover(at)) { // 走向掩體中
             brain.sprint = false;
             return true;
@@ -323,16 +325,20 @@ final class AiCombat {
         brain.sprint = false;
         brain.wantCrouch = true;
         brain.lookAt(at.add(0, 1.4, 0));
-        if (brain.support.hasCover() || brain.support.coverPending()) { // 已在掩體後（或還在找）：定點架槍
+        if (brain.support.hasCover()) { // 已在掩體後：定點架槍
             brain.move = Vec3.ZERO;
             brain.holdStill();
             return true;
         }
+        // 掩體還在找、或根本沒有：蹲低橫移，不蹲在空地不動（0.73.0，計畫書 43 C）；搜尋最多等 20 tick，超過就往敵人反方向退
         Vec3 to = at.subtract(self.position()).multiply(1, 0, 1);
-        if (to.lengthSqr() > 0.01) { // 沒掩體：蹲低橫移
+        if (to.lengthSqr() > 0.01) {
             to = to.normalize();
+            boolean waitedLong = brain.now - openHideSince > 20;
             Vec3 side = new Vec3(-to.z, 0, to.x).scale(swPeek.sign(brain.now, self.getRandom()));
-            if (brain.zoneSafe(self.position().add(side.scale(1.5))) && brain.movement.safeStep(side)) brain.move = side;
+            Vec3 back = to.scale(-1);
+            if (waitedLong && brain.zoneSafe(self.position().add(back.scale(1.5))) && brain.movement.safeStep(back)) { brain.move = back; noFire("露天躲藏：後退找掩體"); }
+            else if (brain.zoneSafe(self.position().add(side.scale(1.5))) && brain.movement.safeStep(side)) brain.move = side;
             else brain.holdStill();
         }
         return true;
@@ -431,6 +437,28 @@ final class AiCombat {
 
     // ── 看得到敵人 ───────────────────────────────────────────────────────────
 
+    /** 最後一次沒開槍的原因（ai_debug 詳細資料與閒置日誌用，計畫書 43 第 0 步）。 */
+    private String noFireWhy = "";
+    private long noFireWhyAt = -1;
+    private long idleSince = -1;
+    private Vec3 idleAt = Vec3.ZERO;
+    private long openHideSince = -1, openHideLast = -1;
+
+    void noFire(String why) { noFireWhy = why; noFireWhyAt = brain.now; }
+
+    String noFireSummary() { return noFireWhyAt < 0 ? "（還沒有紀錄）" : noFireWhy + "（" + (brain.now - noFireWhyAt) + " tick 前）"; }
+
+    /** 有敵情卻 40 tick 沒開槍也沒移動：寫一行日誌（設定開關，預設關）。 */
+    private void idleWatch(boolean fired) {
+        long now = brain.now;
+        if (fired || self.position().distanceToSqr(idleAt) > 0.04) { idleSince = now; idleAt = self.position(); return; }
+        if (idleSince < 0) { idleSince = now; idleAt = self.position(); return; }
+        if (now - idleSince >= 40 && now % 40 == 0 && AiConfig.logIdle()) {
+            com.provinggrounds.ProvingGroundsMod.LOGGER.info("[AI 閒置] {} 有敵情但 {} tick 沒開槍也沒移動；最後沒開槍原因：{}；主狀態 {}",
+                self.getGameProfile().getName(), now - idleSince, noFireSummary(), brain.arbitrator.state);
+        }
+    }
+
     private boolean fight(AiSenses.Contact c) {
         long now = brain.now;
         Vec3 pos = c.predicted(now);
@@ -454,7 +482,7 @@ final class AiCombat {
         // 其他情況彈匣打空時不急著換另一把：同一把一邊換彈一邊撤
         else if (!keepHeld && (!TaczBot.isReloading(self) || !AiItems.isGun(held))) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
-        if (!AiItems.isGun(gun)) return true;
+        if (!AiItems.isGun(gun)) { noFire("手上不是槍"); idleWatch(false); return true; }
         String type = AiItems.gunType(gun);
         boolean reloading = TaczBot.isReloading(self);
         if (wasReloading && !reloading) nextCoverSearch = 0; // 換好了：馬上重新找掩體、探頭
@@ -498,6 +526,12 @@ final class AiCombat {
         Vec3 aim = leadPoint(c, gun);
         brain.snapLook(aim);
         TaczBot.aim(self, dist > 8);
+        long shotBefore = lastShotTick;
+        if (TaczBot.loaded(gun) == 0) noFire(reloading ? "換彈中" : "彈匣空了");
+        else if (now < holdFireUntil) noFire("停火等待中（拔槍／故障）");
+        else if (!(c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : firstShotDelay(c)))) noFire("反應延遲中");
+        else if (!(dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())) noFire("鏡頭還沒舉好");
+        else if (teammateInLine(aim)) noFire("隊友擋線");
         if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && (c.shared || now - c.since >= (brain.pro.preAiming() ? 2 : firstShotDelay(c)))
             // 遠距離等鏡頭舉好再打（最多等半秒多）
             && (dist <= 8 || GunCompat.aimProgress(self) > 0.9f || now - c.since > 12 || brain.pro.preAiming())
@@ -506,6 +540,7 @@ final class AiCombat {
         } else if (TaczBot.loaded(gun) > 0 && now >= holdFireUntil && teammateInLine(aim)) {
             sidestepForLine(aim); // 隊友擋在射線上：側移 1～2 格找射線
         }
+        idleWatch(lastShotTick != shotBefore);
         if (!conserving(dist)) brain.support.combatSpecials(c, dist);
         return true;
     }
@@ -623,7 +658,7 @@ final class AiCombat {
     /** 開一槍；沒有點放停頓，只受槍本身射速限制。 */
     private void fire(Vec3 aim) {
         long now = brain.now;
-        if (self.pranks.lookingUp()) return;
+        if (self.pranks.lookingUp()) { noFire("抬頭中（欸你看）"); return; }
         if (brain.status.stunned) { // 準心晃動
             aim = aim.add((self.getRandom().nextDouble() - 0.5) * 2.4, (self.getRandom().nextDouble() - 0.5) * 1.6,
                 (self.getRandom().nextDouble() - 0.5) * 2.4);
@@ -635,7 +670,7 @@ final class AiCombat {
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90f;
         float pitch = (float) -(Mth.atan2(delta.y, h) * Mth.RAD_TO_DEG);
         // 還沒轉到對準目標就不開槍（轉角受強度限制，弱 AI 背對時要先轉身）
-        if (!AiTuning.aimedEnough(Mth.wrapDegrees(yaw - self.getYRot()), pitch - self.getXRot(), aim.distanceTo(self.getEyePosition()))) return;
+        if (!AiTuning.aimedEnough(Mth.wrapDegrees(yaw - self.getYRot()), pitch - self.getXRot(), aim.distanceTo(self.getEyePosition()))) { noFire("角度還沒對準"); return; }
         yaw += self.pranks.aimError() + self.pranks.aimDrift(now);
         pitch = Mth.clamp(pitch + self.pranks.aimError() * 0.5f + self.pranks.aimDrift(now + 9) * 0.4f, -90f, 90f);
         self.setSprinting(false);
@@ -647,7 +682,7 @@ final class AiCombat {
             }
             case NEED_BOLT -> TaczBot.bolt(self);
             case NO_AMMO -> TaczBot.reload(self);
-            case FAILED -> holdFireUntil = now + 10;
+            case FAILED -> { holdFireUntil = now + 10; noFire("TaczBot.shoot 失敗"); }
             case FIRED -> lastShotTick = now; // 不設發數上限：連射由彈匣、換彈與後座力自然決定
             default -> {}
         }

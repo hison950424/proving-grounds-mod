@@ -21,6 +21,8 @@ final class AiConfig {
 
     static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
     static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
+    static boolean logIdle() { return get(PGConfig.SERVER.brAiLogIdle, false); }
+
     static boolean logTacticFlip() { return get(PGConfig.SERVER.brAiLogTacticFlip, false); }
     static boolean safeReviveEnabled() { return get(PGConfig.SERVER.brAiEnableSafeRevive, true); }
 

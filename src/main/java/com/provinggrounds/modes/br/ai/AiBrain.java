@@ -1535,6 +1535,7 @@ final class AiBrain {
             "小隊模式：" + squad.modeLabel() + "　交戰熱區：" + squad.dangers.centers(now).size() + " 處　祭壇鎖定："
                 + (board.altar == null ? "無" : board.altar.toShortString()),
             "走不到的黑名單：" + board.bannedCount() + "　看門狗重置：" + resets + " 次　緊急中斷中：" + (board.emergency(now) ? "是" : "否"),
+            "最後沒開槍原因：" + combat.noFireSummary(),
             "強度：" + AiDifficultyResolver.getEffectiveTier(self).zh + (AiDifficultyResolver.override(self.getUUID()) == null ? "（全場設定）" : "（單獨設定）"),
             "物品：" + items);
     }
@@ -1634,6 +1635,9 @@ final class AiBrain {
         if (kind == ThreatLanes.Kind.CLOSE) arbitrator.noteCloseThreat(t); // 貼臉：拉開距離、換近距武器反打
     }
 
+    /** 最後一次子彈掠過自己的 tick（決賽圈忍耐解除用）。 */
+    long lastWhizTick = -1_000_000L;
+
     void onWhiz(net.minecraft.server.level.ServerPlayer shooter, boolean silenced, Vec3 flight) {
         BattleRoyaleMode mode = BattleRoyaleMode.get();
         if (!mode.isInPlay() || !mode.isAliveParticipant(self.getUUID()) || mode.isDowned(self.getUUID())) return;
@@ -1654,6 +1658,7 @@ final class AiBrain {
                 (self.getRandom().nextDouble() * 2 - 1) * error), now);
         }
         suppression.whiz(shooter, silenced, flight);
+        lastWhizTick = now;
         if (target == null || !target.visible) {
             loot.interrupt();
             board.raiseEmergency(now);

@@ -217,6 +217,10 @@ final class AiPro {
                 return false;
             }
         }
+        if (now - brain.lastWhizTick < 40) { // 自己被子彈掠過（不只命中）也算被發現（計畫書 43 B）
+            release(squad, target);
+            return false;
+        }
         double range = AiConfig.disciplineRange();
         if (target != null && target.visible) {
             double dist = target.pos.distanceTo(self.position());
@@ -246,6 +250,10 @@ final class AiPro {
         }
         // 靠近的敵人不在忍耐範圍
         if (target != null && target.visible && target.pos.distanceTo(self.position()) <= range) return false;
+        if (!brain.covered() && brain.support.moveToCover(hot)) { // 忍耐前要先躲好：不在掩體裡就先走進去（計畫書 43 B）
+            brain.state = "[決賽圈: 忍耐前先找掩體]";
+            return true;
+        }
         TaczBot.aim(self, true);
         brain.lookAt(hot.add(0, 1.3, 0));
         brain.move = Vec3.ZERO;
