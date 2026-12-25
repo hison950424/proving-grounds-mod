@@ -41,7 +41,7 @@ public final class ClientGroundItems {
         ItemEntity best = null;
         double bestD = Double.MAX_VALUE;
         for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), ItemEntity::isAlive)) {
-            AABB box = e.getBoundingBox().inflate(0.3, 0.2, 0.3);
+            AABB box = e.getBoundingBox().inflate(0.45, 0.35, 0.45); // 準心看到物品任何地方都算（0.70.10）
             Optional<Vec3> hit = box.contains(eye) ? Optional.of(eye) : box.clip(eye, end);
             if (hit.isEmpty()) continue;
             double d = hit.get().distanceToSqr(eye);

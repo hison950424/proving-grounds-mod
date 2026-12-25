@@ -76,13 +76,7 @@ public final class NearbyOpen {
         }
         crates.sort(Comparator.comparingDouble(pos -> Vec3.atCenterOf(pos).distanceToSqr(eye)));
         tombs.sort(Comparator.comparingDouble(pos -> Vec3.atCenterOf(pos).distanceToSqr(eye)));
-        List<ItemEntity> ground = new ArrayList<>();
-        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty())) {
-            if (e.position().distanceToSqr(eye) > reach * reach || !visible(level, p, eye, e.position().add(0, 0.15, 0), null)) continue;
-            ground.add(e);
-        }
-        ground.sort(Comparator.comparingDouble(e -> e.position().distanceToSqr(eye)));
-        if (ground.size() > MAX_GROUND) ground = new ArrayList<>(ground.subList(0, MAX_GROUND));
+        List<ItemEntity> ground = scanGround(level, p);
 
         if (crates.isEmpty() && ground.isEmpty() && tombs.isEmpty() && fakeTomb != null) {
             use(level, p, fakeTomb);
@@ -108,14 +102,26 @@ public final class NearbyOpen {
             containers.add(te.contents());
             anchors.add(Vec3.atCenterOf(pos));
         }
-        if (!ground.isEmpty()) {
-            groups.add(new PackMenu.Group(true, ground.size(), "地面物品"));
-            containers.add(new PackMenu.GroundContainer(ground));
-        }
+        groups.add(new PackMenu.Group(true, PackMenu.GroundContainer.CAP, "地面物品")); // 常駐：開著背包丟東西或走近新掉落物都會即時出現
+        containers.add(new PackMenu.GroundContainer(ground));
         final List<PackMenu.Group> g = groups;
         NetworkHooks.openScreen(p, new SimpleMenuProvider((id, inv, pl) -> new PackMenu(id, inv, containers, g).withAnchors(anchors), Component.literal("背包")),
             buf -> PackMenu.write(buf, g));
         return true;
+    }
+
+    /** 附近（可互動距離內、看得到）的地面物品，由近到遠，最多 CAP 個。開著背包時每 tick 重掃。 */
+    public static List<ItemEntity> scanGround(ServerLevel level, ServerPlayer p) {
+        double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
+        Vec3 eye = p.getEyePosition();
+        List<ItemEntity> ground = new ArrayList<>();
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty())) {
+            if (e.position().distanceToSqr(eye) > reach * reach || !visible(level, p, eye, e.position().add(0, 0.15, 0), null)) continue;
+            ground.add(e);
+        }
+        ground.sort(Comparator.comparingDouble(e -> e.position().distanceToSqr(eye)));
+        if (ground.size() > PackMenu.GroundContainer.CAP) ground = new ArrayList<>(ground.subList(0, PackMenu.GroundContainer.CAP));
+        return ground;
     }
 
     private static void use(ServerLevel level, ServerPlayer p, BlockPos pos) {

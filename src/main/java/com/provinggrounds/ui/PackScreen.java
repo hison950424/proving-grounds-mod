@@ -57,6 +57,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     private int visibleRows() { return (H - 8 - TOP - 32) / ROW; }
 
+    /** 左側「附近」整個高度都能用。 */
+    private int visibleRowsA() { return (H - 8 - TOP) / ROW; }
+
     private List<Cell> cells() {
         List<Cell> out = new ArrayList<>();
         PackMenu m = menu;
@@ -75,13 +78,13 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         }
         if (m.groups.isEmpty()) a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, "附近沒有東西"));
         countA = a.size();
-        place(out, a, leftPos + AX, scrollA);
+        place(out, a, leftPos + AX, scrollA, visibleRowsA());
         // 中：背包（主背包＋快捷欄 3～8；1、2 槍與近戰顯示在裝備欄）
         List<Cell> b = new ArrayList<>();
         for (int i = 0; i < 27; i++) if (m.slots.get(PackMenu.MAIN + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.MAIN + i), 0, 0, BW, ROW, PANEL_PACK, ""));
         for (int i = 3; i < 5; i++) if (m.slots.get(PackMenu.HOTBAR + i).hasItem()) b.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), 0, 0, BW, ROW, PANEL_PACK, ""));
         countB = b.size();
-        place(out, b, leftPos + BX, scrollB);
+        place(out, b, leftPos + BX, scrollB, visibleRows());
         // 背包欄底下：快捷欄 6～9 四格（可拖進來；停在背包物品上按 6～9 也能直接放進去）
         for (int i = 5; i < 9; i++) {
             out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + BX + 4 + (i - 5) * 28, topPos + H - 6 - 29, 24, 24, PANEL_EQUIP, String.valueOf(i + 1)));
@@ -102,8 +105,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         return out;
     }
 
-    private void place(List<Cell> out, List<Cell> list, int x, int scroll) {
-        int vis = visibleRows();
+    private void place(List<Cell> out, List<Cell> list, int x, int scroll, int vis) {
         for (int i = 0; i < vis && scroll + i < list.size(); i++) {
             Cell c = list.get(scroll + i);
             out.add(new Cell(c.slot, x, topPos + TOP + i * ROW, c.w, c.h - 1, c.panel, c.label));
@@ -455,7 +457,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         my = (my - oy) / sc;
         int vis = visibleRows();
         int d = delta > 0 ? -1 : 1;
-        if (panelAt(mx) == PANEL_NEAR) scrollA = Math.max(0, Math.min(Math.max(0, countA - vis), scrollA + d));
+        if (panelAt(mx) == PANEL_NEAR) scrollA = Math.max(0, Math.min(Math.max(0, countA - visibleRowsA()), scrollA + d));
         else if (panelAt(mx) == PANEL_PACK) scrollB = Math.max(0, Math.min(Math.max(0, countB - vis), scrollB + d));
         return true;
     }

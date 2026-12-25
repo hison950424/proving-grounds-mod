@@ -58,7 +58,8 @@
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
     "MultiPlayerGameModeMixin",
-    "TaczUnloadClientMixin"
+    "TaczUnloadClientMixin",
+    "ItemEntityScaleMixin"
   ],
   "injectors": {
     "defaultRequire": 0

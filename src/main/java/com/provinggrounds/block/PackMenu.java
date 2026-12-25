@@ -182,6 +182,11 @@ public class PackMenu extends AbstractContainerMenu {
                 else if (!open[g] && d <= 4.5 * 4.5) { open[g] = true; containers.get(g).startOpen(sp); }
             }
         }
+        if (user instanceof net.minecraft.server.level.ServerPlayer sp2 && sp2.level() instanceof net.minecraft.server.level.ServerLevel lv) {
+            for (Container c : containers) {
+                if (c instanceof GroundContainer gc) gc.refresh(com.provinggrounds.events.NearbyOpen.scanGround(lv, sp2));
+            }
+        }
         super.broadcastChanges();
     }
 
@@ -199,28 +204,43 @@ public class PackMenu extends AbstractContainerMenu {
 
     /** 地面物品容器：格子對應到附近的掉落物實體，拿走就讓實體消失。 */
     public static final class GroundContainer implements Container {
-        private final List<ItemEntity> items;
+        /** 地面物品最多同時列幾個。 */
+        public static final int CAP = 48;
+        private final ItemEntity[] items = new ItemEntity[CAP];
 
-        public GroundContainer(List<ItemEntity> items) { this.items = items; }
+        public GroundContainer(List<ItemEntity> initial) { refresh(initial); }
 
-        @Override public int getContainerSize() { return items.size(); }
+        /** 即時更新：已經在清單的留在原格（不會跳位置）、不見的清掉、新的放進空格。 */
+        public void refresh(List<ItemEntity> found) {
+            for (int i = 0; i < CAP; i++) if (items[i] != null && (!items[i].isAlive() || !found.contains(items[i]))) items[i] = null;
+            for (ItemEntity e : found) {
+                boolean has = false;
+                for (ItemEntity x : items) if (x == e) { has = true; break; }
+                if (has) continue;
+                for (int i = 0; i < CAP; i++) if (items[i] == null) { items[i] = e; break; }
+            }
+        }
+
+        private ItemEntity at(int i) { return items[i] != null && items[i].isAlive() ? items[i] : null; }
+
+        @Override public int getContainerSize() { return CAP; }
 
         @Override
         public boolean isEmpty() {
-            for (ItemEntity e : items) if (e.isAlive() && !e.getItem().isEmpty()) return false;
+            for (int i = 0; i < CAP; i++) if (at(i) != null && !at(i).getItem().isEmpty()) return false;
             return true;
         }
 
         @Override
         public ItemStack getItem(int i) {
-            ItemEntity e = items.get(i);
-            return e.isAlive() ? e.getItem() : ItemStack.EMPTY;
+            ItemEntity e = at(i);
+            return e == null ? ItemStack.EMPTY : e.getItem();
         }
 
         @Override
         public ItemStack removeItem(int i, int n) {
-            ItemEntity e = items.get(i);
-            if (!e.isAlive()) return ItemStack.EMPTY;
+            ItemEntity e = at(i);
+            if (e == null) return ItemStack.EMPTY;
             ItemStack st = e.getItem();
             ItemStack out = st.split(n);
             if (st.isEmpty()) e.discard(); else e.setItem(st);
@@ -229,8 +249,8 @@ public class PackMenu extends AbstractContainerMenu {
 
         @Override
         public ItemStack removeItemNoUpdate(int i) {
-            ItemEntity e = items.get(i);
-            if (!e.isAlive()) return ItemStack.EMPTY;
+            ItemEntity e = at(i);
+            if (e == null) return ItemStack.EMPTY;
             ItemStack st = e.getItem().copy();
             e.discard();
             return st;
@@ -238,8 +258,8 @@ public class PackMenu extends AbstractContainerMenu {
 
         @Override
         public void setItem(int i, ItemStack stack) {
-            ItemEntity e = items.get(i);
-            if (!e.isAlive()) return;
+            ItemEntity e = at(i);
+            if (e == null) return;
             if (stack.isEmpty()) e.discard(); else e.setItem(stack);
         }
 

@@ -5,7 +5,7 @@
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
 - 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange,TaczDiveAim,LrDiveMelee,DashSpeedCap,AirStepHeight,LivingSprintLock,StairStepSound,EntitySectionStorage,TaczBigHead
-- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,CameraSmooth,LocalPlayerPush,TaczDiveClientAim,TaczDiveClientShoot,LrDiveClientMelee,GameRendererBob,LocalPlayerCamera,MultiPlayerGameMode
+- 客戶端：EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,CameraSmooth,LocalPlayerPush,TaczDiveClientAim,TaczDiveClientShoot,LrDiveClientMelee,GameRendererBob,LocalPlayerCamera,MultiPlayerGameMode,ItemEntityScale
 
 ## 2. 註冊表
 - 方塊、方塊實體、選單、創造分頁、一般物品：`registry/PGBlocks`
