@@ -14,23 +14,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class RopeLadderTest {
 
     @Test
-    void fourBulletsOrTwoSwingsBreakTheLadder() {
-        int hp = RopeLadderDamage.MAX_HP;
-        for (int i = 0; i < 3; i++) hp = RopeLadderDamage.remainingHp(hp, RopeLadderDamage.BULLET_DAMAGE);
-        assertEquals(1, hp);
-        assertEquals(0, RopeLadderDamage.remainingHp(hp, RopeLadderDamage.BULLET_DAMAGE));
-        int afterOneSwing = RopeLadderDamage.remainingHp(RopeLadderDamage.MAX_HP, RopeLadderDamage.MELEE_DAMAGE);
-        assertTrue(afterOneSwing > 0);
-        assertEquals(0, RopeLadderDamage.remainingHp(afterOneSwing, RopeLadderDamage.MELEE_DAMAGE));
+    void anyHitBreaksTheWholeLadder() {
+        assertEquals(0, RopeLadderDamage.remainingHp(RopeLadderDamage.MAX_HP, RopeLadderDamage.BULLET_DAMAGE));
+        assertEquals(0, RopeLadderDamage.remainingHp(RopeLadderDamage.MAX_HP, RopeLadderDamage.MELEE_DAMAGE));
         assertEquals(0, RopeLadderDamage.remainingHp(1, 4), "耐久不會變負數");
     }
 
     @Test
     void findsAnchorOnlyWithinTheSameLadder() {
-        assertEquals(0, RopeLadderDamage.anchorOffset(n -> true, n -> n == 0, 10), "直接打中鉤爪");
-        assertEquals(10, RopeLadderDamage.anchorOffset(n -> n <= 10, n -> n == 10, 10), "最底下那一節");
-        assertEquals(-1, RopeLadderDamage.anchorOffset(n -> n < 3, n -> n == 5, 10), "中間斷開就不跨到上面那條");
-        assertEquals(-1, RopeLadderDamage.anchorOffset(n -> false, n -> { throw new AssertionError("非繩梯不讀狀態"); }, 10));
+        assertEquals(0, RopeLadderDamage.anchorOffset(n -> true, n -> n == 0, 15), "直接打中鉤爪");
+        assertEquals(15, RopeLadderDamage.anchorOffset(n -> n <= 15, n -> n == 15, 15), "最底下那一節");
+        assertEquals(-1, RopeLadderDamage.anchorOffset(n -> n < 3, n -> n == 5, 15), "中間斷開就不跨到上面那條");
+        assertEquals(-1, RopeLadderDamage.anchorOffset(n -> false, n -> { throw new AssertionError("非繩梯不讀狀態"); }, 15));
     }
 
     @Test

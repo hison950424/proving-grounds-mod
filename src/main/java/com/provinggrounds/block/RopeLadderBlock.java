@@ -33,10 +33,10 @@ import javax.annotation.Nullable;
 /**
  * 檔案: RopeLadderBlock.java
  * 目的: 戰術可拋繩梯（Tactical Deployable Rope Ladder）：
- *   - 頂部鉤爪節點（anchor=true，具備 4 點耐久 hp=1..4）與下方垂掛繩梯節點（anchor=false，最多向下展開 10 格至實心地面）。
+ *   - 頂部鉤爪節點（anchor=true，具備 4 點耐久 hp=1..4）與下方垂掛繩梯節點（anchor=false，最多向下展開 15 格至實心地面）。
  *   - 用 climbable 標籤當梯子（AI 尋路也認得），攀爬速度 1.4 倍（RopeLadderEvents）。
  *   - 新版身法不把繩梯當牆：抓牆、窺探、滑牆只看後面的牆（WallClimb）。
- *   - 子彈與近戰打中任何一節都扣頂部鉤爪耐久（RopeLadderDamage）；打斷、爆炸摧毀或失依時，下方所有繩梯節點連鎖收起消失。
+ *   - 任何傷害（子彈、近戰、爆炸）打中任何一節，整條立刻崩落（RopeLadderDamage）；打斷、爆炸摧毀或失依時，下方所有繩梯節點連鎖收起消失。
  */
 public class RopeLadderBlock extends Block {
 
@@ -45,7 +45,7 @@ public class RopeLadderBlock extends Block {
     public static final IntegerProperty HP = IntegerProperty.create("hp", 1, RopeLadderDamage.MAX_HP);
 
     public static final double MAX_THROW_RANGE_BLOCKS = 8.5;
-    public static final int MAX_LADDER_DROP_BLOCKS = 10;
+    public static final int MAX_LADDER_DROP_BLOCKS = 15;
 
     private static final VoxelShape SHAPE_NORTH = Block.box(0.0, 0.0, 12.5, 16.0, 16.0, 16.0);
     private static final VoxelShape SHAPE_SOUTH = Block.box(0.0, 0.0, 0.0, 16.0, 16.0, 3.5);
@@ -135,7 +135,7 @@ public class RopeLadderBlock extends Block {
         return !s.isAir() && !s.getCollisionShape(level, pos).isEmpty();
     }
 
-    /** 命中 8 格內牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下展開最多 10 格（遇實心方塊提前停止）。 */
+    /** 命中 8 格內牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下展開最多 15 格（遇實心方塊提前停止）。 */
     public static boolean deployFromImpact(ServerLevel level, BlockHitResult hit, Vec3 origin) {
         if (origin.distanceTo(hit.getLocation()) > MAX_THROW_RANGE_BLOCKS) return false;
 

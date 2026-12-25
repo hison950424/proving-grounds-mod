@@ -10,10 +10,10 @@ public final class RopeLadderDamage {
 
     /** 整條繩梯的耐久。 */
     public static final int MAX_HP = 4;
-    /** 每發子彈（霰彈每顆彈丸各算一發）扣的耐久：4 發打斷。 */
-    public static final int BULLET_DAMAGE = 1;
-    /** 每次近戰揮擊扣的耐久：2 下打斷。輕重擊相同（原生近戰武器的左鍵在伺服器端分不出輕重）。 */
-    public static final int MELEE_DAMAGE = 2;
+    /** 每發子彈（霰彈每顆彈丸各算一發）扣的耐久：一發就整條崩落。 */
+    public static final int BULLET_DAMAGE = MAX_HP;
+    /** 每次近戰揮擊扣的耐久：一下就整條崩落。輕重擊相同（原生近戰武器的左鍵在伺服器端分不出輕重）。 */
+    public static final int MELEE_DAMAGE = MAX_HP;
 
     private RopeLadderDamage() {}
 

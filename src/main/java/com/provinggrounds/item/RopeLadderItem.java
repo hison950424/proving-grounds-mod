@@ -69,6 +69,6 @@ public class RopeLadderItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("按住右鍵後放開投出，鉤住 8 格內牆面／窗沿，向下展開最多 10 格繩梯").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("按住右鍵後放開投出，鉤住 8 格內牆面／窗沿，向下展開最多 15 格繩梯，受到任何傷害整條崩落").withStyle(ChatFormatting.GRAY));
     }
 }
