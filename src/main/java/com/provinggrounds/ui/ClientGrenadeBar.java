@@ -5,8 +5,7 @@ import com.provinggrounds.item.GrenadeItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -19,8 +18,7 @@ public final class ClientGrenadeBar {
     private ClientGrenadeBar() {}
 
     @SubscribeEvent
-    public static void onOverlay(RenderGuiOverlayEvent.Post event) {
-        if (event.getOverlay() != VanillaGuiOverlay.CROSSHAIR.type()) return;
+    public static void onOverlay(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         var p = mc.player;
         if (p == null || !p.isUsingItem() || !(p.getUseItem().getItem() instanceof GrenadeItem g)) return;

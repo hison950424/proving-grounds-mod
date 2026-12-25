@@ -67,7 +67,7 @@ public final class ClientModEvents {
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.BOOM_MELON.get(), com.provinggrounds.special.client.BoomMelonRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.ROPE_LADDER_PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
-        event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.GRENADE_ENTITY.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+        event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.GRENADE_ENTITY.get(), GrenadeRenderer::new);
     }
 
     @SubscribeEvent

@@ -29,6 +29,8 @@ public class FragGrenadeItem extends GrenadeItem {
 
     public static final String ID = "provinggrounds:frag_grenade";
     public static final double RADIUS = 3.5, CENTER_DAMAGE = 185;
+    /** 傷害範圍（照原版爆炸的算法為半徑的 2 倍，中心 185 往外線性衰減）；炸方塊仍用 RADIUS。 */
+    public static final double DAMAGE_RANGE = RADIUS * 2;
 
     public FragGrenadeItem(Properties props) {
         super(props);
@@ -44,11 +46,11 @@ public class FragGrenadeItem extends GrenadeItem {
     public void explode(ServerLevel level, GrenadeEntity g) {
         Vec3 c = g.position().add(0, 0.1, 0);
         net.minecraft.world.damagesource.DamageSource src = level.damageSources().explosion(g, g.getOwner() instanceof LivingEntity o ? o : null);
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, g.getBoundingBox().inflate(RADIUS + 1))) {
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, g.getBoundingBox().inflate(DAMAGE_RANGE + 1))) {
             if (!e.isAlive() || e.isSpectator()) continue;
             double d = e.getBoundingBox().getCenter().distanceTo(c);
-            if (d > RADIUS || !exposed(level, c, e)) continue;
-            e.hurt(src, (float) (CENTER_DAMAGE * (1.0 - d / RADIUS)));
+            if (d > DAMAGE_RANGE || !exposed(level, c, e)) continue;
+            e.hurt(src, (float) (CENTER_DAMAGE * (1.0 - d / DAMAGE_RANGE)));
         }
         BlockProtection.mineBlast(level, c, RADIUS);
         level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y, c.z, 3, 0.8, 0.5, 0.8, 0.0);
@@ -68,6 +70,6 @@ public class FragGrenadeItem extends GrenadeItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("按住右鍵拉環、放開投出；繼續按住可以掐雷（引信 2.5 秒，燒完在手上爆）。半徑 3.5 格，中心 185 傷害隨距離衰減，隔牆不受傷").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("按住右鍵拉環、放開投出；繼續按住可以掐雷（引信 2.5 秒，燒完在手上爆）。傷害範圍約 7 格，中心 185 傷害隨距離衰減，隔牆不受傷").withStyle(ChatFormatting.GRAY));
     }
 }

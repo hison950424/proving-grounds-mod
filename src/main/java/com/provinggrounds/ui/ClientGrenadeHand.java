@@ -34,6 +34,8 @@ public final class ClientGrenadeHand {
     private static boolean wasUsing;
     private static int lastHeld, lastPrepare = 5;
     private static int throwStart = -1000;
+    private static int equipStart = -1000;
+    private static boolean wasHolding;
 
     private ClientGrenadeHand() {}
 
@@ -42,6 +44,9 @@ public final class ClientGrenadeHand {
         if (event.phase != TickEvent.Phase.END) return;
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) { wasUsing = false; return; }
+        boolean holdingNow = p.getMainHandItem().getItem() instanceof GrenadeItem;
+        if (holdingNow && !wasHolding) equipStart = p.tickCount; // 剛拿起：播舉起動畫
+        wasHolding = holdingNow;
         boolean using = p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
         if (using) {
             lastStack = p.getUseItem().copy();
@@ -78,6 +83,9 @@ public final class ClientGrenadeHand {
         float mx = 0.64f, my = -0.6f, mz = -0.72f, mrot = 0f;       // 主手臂位置
         float ox = 0.64f, oy = -1.3f, oz = -0.72f;                    // 副手臂（預設在畫面外）
         float tremble = 0f;
+        float equip = Mth.clamp((p.tickCount - equipStart + pt) / 6f, 0f, 1f);
+        float raise = (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
+        iy -= 0.7f * raise; my -= 0.7f * raise;
         if (using) {
             float t = p.getTicksUsingItem() + pt;
             float lift = Mth.clamp(t / 5f, 0f, 1f);               // 拿到胸前
@@ -86,8 +94,8 @@ public final class ClientGrenadeHand {
             float fuse = Mth.clamp(t / 50f, 0f, 1f);
             ix = Mth.lerp(lift, 0.45f, 0.0f); iy = Mth.lerp(lift, -0.4f, -0.3f); iz = Mth.lerp(lift, -0.75f, -0.7f);
             ox = Mth.lerp(lift, 0.64f, 0.5f); oy = Mth.lerp(lift, -1.3f, -0.72f); oz = -0.7f;   // 副手托住彈體
-            float reachX = Mth.lerp(pin, 0.64f, 0.22f), reachY = Mth.lerp(pin, -0.6f, -0.3f);
-            mx = Mth.lerp(pull, reachX, 0.55f); my = Mth.lerp(pull, reachY, -0.62f); mz = -0.72f - 0.06f * pin * (1f - pull);
+            float reachX = Mth.lerp(pin, 0.64f, ix - 0.1f), reachY = Mth.lerp(pin, -0.6f, iy + 0.2f);   // 手停在彈體頂端的拉環旁
+            mx = Mth.lerp(pull, reachX, ix + 0.4f); my = Mth.lerp(pull, reachY, iy - 0.2f);   // 拉出插銷後右手握住握片 mz = -0.72f - 0.06f * pin * (1f - pull);
             mrot = -20f * pin * (1f - pull);
             tremble = 0.004f + 0.012f * fuse * fuse;
             rot = -8f * lift;
@@ -103,7 +111,8 @@ public final class ClientGrenadeHand {
         float shakeY = tremble == 0 ? 0 : Mth.cos((p.tickCount + pt) * 2.9f) * tremble;
 
         if (using || throwing) arm(ps, buf, light, p, !mainRight, -s * ox, oy, oz, 0f);
-        // 手榴彈本體
+        // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
+        if (!throwing) {
         ps.pushPose();
         ps.translate(s * ix + shakeX, iy + shakeY, iz);
         ps.mulPose(Axis.XP.rotationDegrees(rot));
@@ -112,6 +121,7 @@ public final class ClientGrenadeHand {
         mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(p, stack,
             mainRight ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND, !mainRight, ps, buf, light);
         ps.popPose();
+        }
         arm(ps, buf, light, p, mainRight, mx * s, my, mz, mrot);
     }
 
