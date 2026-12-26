@@ -97,6 +97,8 @@ final class AiPathfinder {
     /** 最高翻得過幾格高的牆（弱級 AI 較低）。 */
     private double maxClimb = 3.0;
     private static final double DANGER_COST = 5;
+    /** 暴露代價權重（計畫書 46）：每步暴露度×權重×步長；0＝不啟用。權重＝繞路上限比例。 */
+    private double exposure;
     /** 矮入口離地不到這個高度：站在地上直接爬，不用先跳。 */
     static final double JUMP_FREE_LOW = 1.06;
     private final Map<BlockPos, Cell> cells = new HashMap<>();
@@ -122,9 +124,15 @@ final class AiPathfinder {
 
     static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
                        boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers, double maxClimb) {
+        return find(level, from, goal, near, anyHeight, breakGlass, canProne, penalties, maxNodes, dangers, maxClimb, 0);
+    }
+
+    static Result find(ServerLevel level, Vec3 from, Vec3 goal, double near, boolean anyHeight, boolean breakGlass,
+                       boolean canProne, Map<BlockPos, Long> penalties, int maxNodes, List<Vec3> dangers, double maxClimb, double exposure) {
         AiPathfinder finder = new AiPathfinder(level, breakGlass, canProne, penalties);
         finder.dangers = dangers;
         finder.maxClimb = maxClimb;
+        finder.exposure = exposure;
         return finder.search(from, goal, Math.max(0.8, near), anyHeight, maxNodes);
     }
 
@@ -459,6 +467,7 @@ final class AiPathfinder {
                 break;
             }
         }
+        if (exposure > 0 && move == Move.WALK) cost += exposure * stepCost * AiExposure.of(level, pos);
         if (n.closed || cost >= n.cost) return;
         open.remove(n);
         n.cost = cost;

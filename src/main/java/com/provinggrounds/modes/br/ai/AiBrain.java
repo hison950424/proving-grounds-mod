@@ -1751,14 +1751,30 @@ final class AiBrain {
     /** 非交戰的長距離移動：切近戰武器拿移速，接近了再換回槍。目標高度是確定的（會找路到那一層）。 */
     void travel(Vec3 goal, double near) {
         equipForTravel(goal);
+        nav.exposureWeight = coverRouteWeight();
         walk(goal, near, false);
+        nav.exposureWeight = 0;
     }
 
     /** 同上，但目標只有水平位置（高度不重要）。 */
     void travelFlat(Vec3 goal, double near) {
         Vec3 flat = new Vec3(goal.x, self.getY(), goal.z);
         equipForTravel(flat);
+        nav.exposureWeight = coverRouteWeight();
         walk(flat, near, true);
+        nav.exposureWeight = 0;
+    }
+
+    /**
+     * 沿掩體走的暴露代價權重（計畫書 46）：只給平靜轉點（travel／travelFlat）。跑圈緊急、倒地、空投降落不用；
+     * 決賽圈與剛被打過各強度上提一級（上限仍 60%）。
+     */
+    private double coverRouteWeight() {
+        if (!AiConfig.coverRoute() || zoneRunUrgent() || BattleRoyaleMode.get().isDowned(self.getUUID())) return 0;
+        Circle c = BattleRoyaleMode.get().circle();
+        boolean finalCircle = c != null && c.started() && (c.completedStages() >= AiConfig.disciplineStage() || c.radius() <= AiConfig.disciplineRadius());
+        boolean hitRecently = now < exposedUntil || senses.hits.stream().anyMatch(h -> now - h.tick() < 200);
+        return AiConfig.coverRouteCap(AiDifficultyResolver.getEffectiveTier(self).ordinal(), finalCircle || hitRecently);
     }
 
     private void equipForTravel(Vec3 goal) {

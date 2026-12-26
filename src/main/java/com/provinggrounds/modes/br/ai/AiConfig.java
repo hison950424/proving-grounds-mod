@@ -21,6 +21,18 @@ final class AiConfig {
 
     static boolean microEnabled() { return get(PGConfig.SERVER.brAiEnableMicro, true); }
     static boolean cqcEnabled() { return get(PGConfig.SERVER.brAiEnableCqc, true); }
+    static boolean coverRoute() { return get(PGConfig.SERVER.brAiCoverRoute, true); }
+    /** 依強度（0 弱～3 惡夢）取繞路上限比例；boost＝上提一級。 */
+    static double coverRouteCap(int tier, boolean boost) {
+        int t = Math.min(3, tier + (boost ? 1 : 0));
+        int pct = switch (t) {
+            case 0 -> get(PGConfig.SERVER.brAiCoverWeak, 15);
+            case 1 -> get(PGConfig.SERVER.brAiCoverMedium, 35);
+            case 2 -> get(PGConfig.SERVER.brAiCoverStrong, 50);
+            default -> get(PGConfig.SERVER.brAiCoverNightmare, 60);
+        };
+        return Math.min(60, pct) / 100.0;
+    }
     static boolean logIdle() { return get(PGConfig.SERVER.brAiLogIdle, false); }
 
     static boolean logTacticFlip() { return get(PGConfig.SERVER.brAiLogTacticFlip, false); }

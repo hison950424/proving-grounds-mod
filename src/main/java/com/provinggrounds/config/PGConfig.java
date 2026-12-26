@@ -50,7 +50,8 @@ public class PGConfig {
         brAiLoudError, brAiLoudRadius, brAiSilencedError, brAiSilencedRadius;
     public final ForgeConfigSpec.IntValue brAiZoneSeconds;
     public final ForgeConfigSpec.IntValue brAiLockCooldown;
-    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats, brAiLogTacticFlip, brAiLogIdle;
+    public final ForgeConfigSpec.BooleanValue brAiEnableMicro, brAiEnableCqc, brAiEnableSafeRevive, brAiAutoExportStats, brAiLogTacticFlip, brAiLogIdle, brAiCoverRoute;
+    public final ForgeConfigSpec.IntValue brAiCoverWeak, brAiCoverMedium, brAiCoverStrong, brAiCoverNightmare;
     public final ForgeConfigSpec.IntValue brAiStateLock, brAiFakeRetreatWeight, brAiSmokeDivertWeight, brAiAltCoverWeight,
         brAiPeekSwapTicks, brAiPeekBurstTicks, brAiVerticalWeight, brAiBreachWeight, brAiSmokeWallWeight;
     public final ForgeConfigSpec.IntValue brAiRayBudget, brAiSearchCache, brAiHealTimeout, brAiCqcCooldown, brAiCqcMemory;
@@ -507,6 +508,12 @@ public class PGConfig {
             .define("enableSafeRevive", true);
         brAiLogTacticFlip = builder.comment("除錯：同一隻 AI 1 秒內戰術切換超過 3 次就寫一筆日誌（只收統計，不影響決策）")
             .define("logTacticFlipping", false);
+        brAiCoverRoute = builder.comment("計畫書 46：AI 平靜轉點、跑圈（時間充裕）時沿掩體走（尋路加暴露代價），預設開")
+            .define("coverRoute", true);
+        brAiCoverWeak = builder.comment("沿掩體走的繞路上限（%），弱").defineInRange("coverRouteWeak", 15, 0, 100);
+        brAiCoverMedium = builder.comment("沿掩體走的繞路上限（%），中").defineInRange("coverRouteMedium", 35, 0, 100);
+        brAiCoverStrong = builder.comment("沿掩體走的繞路上限（%），強").defineInRange("coverRouteStrong", 50, 0, 100);
+        brAiCoverNightmare = builder.comment("沿掩體走的繞路上限（%），惡夢；決賽圈與剛被打過時各強度上提一級").defineInRange("coverRouteNightmare", 60, 0, 100);
         brAiLogIdle = builder.comment("除錯：AI 有敵情卻連續 40 tick 沒開槍也沒移動時寫一行日誌（附最後沒開槍的原因，計畫書 43）")
             .define("logIdleInCombat", false);
         brAiAutoExportStats = builder.comment("對局結束自動匯出 AI 統計到 logs/provinggrounds/ai_stats/").define("autoExportStatsJson", true);

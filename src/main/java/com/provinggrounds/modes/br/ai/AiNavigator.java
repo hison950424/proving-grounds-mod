@@ -419,6 +419,9 @@ final class AiNavigator {
     }
 
     /** 往目標走一步（每 tick 呼叫）。anyHeight = 目標高度不重要。回傳 true = 已到達 near 格以內。 */
+    /** 平靜轉點時由 AiBrain 設定：沿掩體走的暴露代價權重（0＝直線）。 */
+    double exposureWeight;
+
     boolean moveTo(Vec3 target, double near, boolean anyHeight, long now) {
         resetOutputs();
         refused = false;
@@ -801,7 +804,7 @@ final class AiNavigator {
         Vec3 to = waypoint != null ? waypoint : target;
         AiPathfinder.Result r = AiPathfinder.find(self.serverLevel(), self.position(), to, waypoint != null ? 1.0 : near,
             waypoint == null && anyHeight, hasMelee, proneAllowed(), costly,
-            exit != null ? AiConfig.indoorExitNodes() : multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now), climbLimit(now));
+            exit != null ? AiConfig.indoorExitNodes() : multiFloor ? NODES_MULTI_FLOOR : NODES, dangers(now), climbLimit(now), exit != null || waypoint != null ? 0 : exposureWeight);
         if (exit == null) routeFailed = !r.reached();
         path = r.steps();
         index = 0;
