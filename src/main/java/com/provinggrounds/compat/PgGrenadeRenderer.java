@@ -26,10 +26,15 @@ import org.luaj.vm2.LuaTable;
  *   資產放 assets/provinggrounds（含 gunpack_info.json，TaCZ 會從模組 jar 載入）。TaCZ 升版出問題時要重新相容。
  */
 public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedModel, PgGrenadeContext> {
-    static final ResourceLocation MODEL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade_geo");
+    final ResourceLocation MODEL;
     static final ResourceLocation ANIMATION = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade");
     static final ResourceLocation SCRIPT = new ResourceLocation(ProvingGroundsMod.MOD_ID, "frag_grenade_state_machine");
-    static final ResourceLocation TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/item/frag_grenade.png");
+    final ResourceLocation TEXTURE;
+
+    PgGrenadeRenderer(String asset) {
+        MODEL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/" + asset + "_geo");
+        TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/item/" + asset + ".png");
+    }
 
     private BedrockModelPOJO builtFrom;
     private BedrockAnimatedModel builtModel;

@@ -21,7 +21,7 @@ import java.util.List;
 
 /**
  * 檔案: FragGrenadeItem.java（計畫書 44）
- * 目的: 破片手榴彈（數值照 lrtactical M67）：準備 5 tick、引信 50 tick（可掐雷）、出手 1.1／重力 0.07、反彈 70%、
+ * 目的: 破片手榴彈（數值照 lrtactical M67）：準備 5 tick、引信 60 tick（可掐雷）、出手 1.1／重力 0.07、反彈 70%、
  *   半徑 3.5、中心傷害 185 隨距離線性衰減、直擊 6。爆炸中心到目標被方塊（含道具臨時地形）完整擋住就不受傷；
  *   炸不炸方塊走 {@link BlockProtection#mineBlast}（大廳「炸毀方塊」設定：全部或只有投擲物）。
  */
@@ -41,6 +41,11 @@ public class FragGrenadeItem extends GrenadeItem {
     @Override
     public String throwableId() { return ID; }
 
+    /** 引信 60 tick（3 秒；原 2.5 秒 +0.5 秒，使用者指示）。 */
+    @Override public int fuseTicks() { return 60; }
+
+    protected double centerDamage() { return CENTER_DAMAGE; }
+
     @Override
     public float directDamage() { return 6; }
 
@@ -52,7 +57,7 @@ public class FragGrenadeItem extends GrenadeItem {
             if (!e.isAlive() || e.isSpectator()) continue;
             double d = e.getBoundingBox().getCenter().distanceTo(c);
             if (d > DAMAGE_RANGE || !exposed(level, c, e)) continue;
-            e.hurt(src, (float) (CENTER_DAMAGE * (1.0 - d / DAMAGE_RANGE)));
+            e.hurt(src, (float) (centerDamage() * (1.0 - d / DAMAGE_RANGE)));
         }
         BlockProtection.mineBlast(level, c, BLOCK_RADIUS);
         // 特效散布範圍與傷害範圍一致
@@ -75,6 +80,6 @@ public class FragGrenadeItem extends GrenadeItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("按住右鍵拉環、放開投出；繼續按住可以掐雷（引信 2.5 秒，燒完在手上爆）。傷害範圍約 7 格，中心 185 傷害隨距離衰減，隔牆不受傷").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("按住右鍵拉環、放開投出；繼續按住可以掐雷（引信 3 秒，燒完在手上爆）。傷害範圍約 7 格，中心 185 傷害隨距離衰減，隔牆不受傷").withStyle(ChatFormatting.GRAY));
     }
 }

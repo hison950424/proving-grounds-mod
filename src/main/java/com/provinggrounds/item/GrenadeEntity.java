@@ -113,6 +113,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
             double nx = v.x, ny = v.y, nz = v.z;
             boolean ground = by && v.y < 0;
             boolean impact = bx || by || bz;
+            if (impact && !level().isClientSide() && grenade() != null && grenade().impactDetonate()) { detonate(); return; }
             if (impact) {
                 nx = bx ? -v.x * keep : v.x * 0.85;
                 ny = by ? -v.y * keep : v.y * 0.85;
@@ -154,6 +155,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         GrenadeItem g = grenade();
         if (level().isClientSide() || g == null || !(hit.getEntity() instanceof LivingEntity target)) return;
         if (g.directDamage() > 0) target.hurt(damageSources().thrown(this, getOwner()), g.directDamage());
+        if (g.impactDetonate()) { detonate(); return; }
         setDeltaMovement(getDeltaMovement().scale(-0.25));
     }
 

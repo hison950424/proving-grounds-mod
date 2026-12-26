@@ -38,13 +38,22 @@ public abstract class GrenadeItem extends Item {
         consumer.accept(new net.minecraftforge.client.extensions.common.IClientItemExtensions() {
             @Override
             public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer r = com.provinggrounds.compat.PgGrenadeClient.renderer();
+                net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer r = com.provinggrounds.compat.PgGrenadeClient.renderer(assetName());
                 return r != null ? r : net.minecraftforge.client.extensions.common.IClientItemExtensions.super.getCustomRenderer();
             }
         });
     }
 
     public int fuseTicks() { return 50; }
+
+    /** 資產名稱（TaCZ 模型 throwable/<名>_geo、貼圖 textures/item/<名>.png）。動畫與狀態機所有手榴彈共用。 */
+    public String assetName() { return "frag_grenade"; }
+
+    /** 可不可以掐雷（準備完繼續按住會燒引信）。 */
+    public boolean cookable() { return true; }
+
+    /** 碰到方塊或活人就立刻爆（撞擊式）。 */
+    public boolean impactDetonate() { return false; }
 
     /** 出手速度（高拋）；低拋再乘 {@link GrenadeMode#LOW_SPEED_FACTOR}。1.54＝最初 1.1 的 1.4 倍（使用者指示，計畫書 49）。 */
     public float throwSpeed() { return 1.54f; }
@@ -89,7 +98,7 @@ public abstract class GrenadeItem extends Item {
     @Override
     public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remaining) {
         // 引信從拔銷完成（prepareTicks）之後才開始燒
-        if (level.isClientSide() || getUseDuration(stack) - remaining - prepareTicks() < fuseTicks()) return;
+        if (!cookable() || level.isClientSide() || getUseDuration(stack) - remaining - prepareTicks() < fuseTicks()) return;
         entity.stopUsingItem();
         // 時間到：瞬間丟出並爆炸（在眼前約 0.8 格處引爆，同時播出手音效）
         GrenadeEntity g = GrenadeEntity.create(level, entity, stack, throwSpeed(), 1);
@@ -107,7 +116,7 @@ public abstract class GrenadeItem extends Item {
         int held = getUseDuration(stack) - timeLeft;
         if (held < prepareTicks() || DiveLock.weaponsLocked(entity) || level.isClientSide()) return;
         boolean low = entity instanceof Player lp && GrenadeMode.isLow(lp);
-        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, fuseTicks() - (held - prepareTicks())), low);
+        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, cookable() ? fuseTicks() - (held - prepareTicks()) : fuseTicks()), low);
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
             if (!p.getAbilities().instabuild) com.provinggrounds.core.EquipLock.lockGrenade(p, 7 + com.provinggrounds.core.EquipLock.GRENADE_DRAW); // 甩出＋收手 7＋取下一顆（取出時間），和第一人稱動畫同長

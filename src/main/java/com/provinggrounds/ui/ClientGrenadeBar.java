@@ -34,7 +34,7 @@ public final class ClientGrenadeBar {
         int x = cx - 15 - w, bottom = cy + len / 2;
         float prep = Math.min(1f, t / g.prepareTicks());
         gg.fill(x, bottom - Math.round(len * prep), x + w, bottom, 0x80FFFFFF);
-        if (t > g.prepareTicks()) {
+        if (g.cookable() && t > g.prepareTicks()) {
             float fuse = Math.min(1f, (t - g.prepareTicks()) / g.fuseTicks());
             gg.fill(x, bottom - Math.round(len * fuse), x + w, bottom, fuse > 0.8f ? 0xFFFF3030 : 0xFFE04848);
         }

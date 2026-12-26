@@ -122,6 +122,8 @@ public final class PGBlocks {
     /** 自製破片手榴彈（計畫書 44）：物品與共用的飛行實體。 */
     public static final RegistryObject<Item> FRAG_GRENADE = ITEMS.register("frag_grenade",
         () -> new com.provinggrounds.item.FragGrenadeItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<Item> IMPACT_GRENADE = ITEMS.register("impact_grenade",
+        () -> new com.provinggrounds.item.ImpactGrenadeItem(new Item.Properties().stacksTo(2)));
     public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.GrenadeEntity>> GRENADE_ENTITY =
         ENTITIES.register("grenade", () -> net.minecraft.world.entity.EntityType.Builder
             .<com.provinggrounds.item.GrenadeEntity>of(com.provinggrounds.item.GrenadeEntity::new, net.minecraft.world.entity.MobCategory.MISC)
@@ -259,6 +261,7 @@ public final class PGBlocks {
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());
                 out.accept(FRAG_GRENADE.get());
+                out.accept(IMPACT_GRENADE.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 REINFORCED_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 PASS_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
