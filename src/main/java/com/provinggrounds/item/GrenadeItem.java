@@ -96,7 +96,7 @@ public abstract class GrenadeItem extends Item {
         GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, fuseTicks() - (held - prepareTicks())), low);
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
-            if (!p.getAbilities().instabuild) p.getCooldowns().addCooldown(this, 17); // 甩出＋收手 7＋取下一顆 10，和第一人稱動畫同長
+            if (!p.getAbilities().instabuild) p.getCooldowns().addCooldown(this, 7 + com.provinggrounds.core.EquipLock.GRENADE_DRAW); // 甩出＋收手 7＋取下一顆（取出時間），和第一人稱動畫同長
             p.awardStat(Stats.ITEM_USED.get(this));
             if (p.getAbilities().instabuild) return;
         }

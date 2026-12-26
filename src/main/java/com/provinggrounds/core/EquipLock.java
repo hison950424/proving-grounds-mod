@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Mod.EventBusSubscriber(modid = com.provinggrounds.ProvingGroundsMod.MOD_ID)
 public final class EquipLock {
-    public static final int GRENADE_DRAW = 10, GRENADE_PUT = 5, ITEM_DRAW = 8, ITEM_PUT = 4;
+    public static final int GRENADE_DRAW = 20, GRENADE_PUT = 15, ITEM_DRAW = 8, ITEM_PUT = 4;
 
     /** 每位玩家的切換狀態：上一 tick 拿的、正在收起的物品（shown）與收起結束時間（phaseEnd）。 */
     private static final class State {
