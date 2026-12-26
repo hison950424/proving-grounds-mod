@@ -27,7 +27,7 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGrenadeHand {
-    private static final float THROW_TICKS = 4f;   // 丟出動畫很快：快速甩出就結束
+    private static final float THROW_TICKS = 6f;   // 甩出 0.1 秒＋收手 0.2 秒
     private static final float SCALE = 0.9f;
 
     private static ItemStack lastStack = ItemStack.EMPTY;
@@ -45,6 +45,11 @@ public final class ClientGrenadeHand {
         if (event.phase != TickEvent.Phase.END) return;
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) { wasUsing = false; return; }
+        float target = ClientGrenadeMode.low() ? 1f : 0f;   // 高拋↔低拋姿勢約 0.2 秒過渡
+        lowAmt += Mth.clamp(target - lowAmt, -0.25f, 0.25f);
+        swayO = sway;
+        boolean idleNow = !(p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem) && p.tickCount - throwStart > THROW_TICKS;
+        sway += Mth.clamp((idleNow ? 1f : 0f) - sway, -0.25f, 0.25f);
         boolean holdingNow = p.getMainHandItem().getItem() instanceof GrenadeItem;
         if (holdingNow && !wasHolding) equipStart = p.tickCount; // 剛拿起：播舉起動畫
         wasHolding = holdingNow;
@@ -55,7 +60,7 @@ public final class ClientGrenadeHand {
             lastPrepare = ((GrenadeItem) lastStack.getItem()).prepareTicks();
         } else if (wasUsing && lastHeld >= lastPrepare) {
             throwStart = p.tickCount; // 放開（或引信滿）＝丟出
-            equipStart = p.tickCount + (int) THROW_TICKS; // 丟完後若還有下一顆，再從下方舉起
+            equipStart = p.tickCount + (int) THROW_TICKS - 2; // 丟完後若還有下一顆，再從下方舉起
         } else if (wasUsing && lastHeld > 0) {
             cancelStart = p.tickCount; cancelHeld = lastHeld; // 插銷沒拔完就放開：倒著播回持握姿勢
         }
@@ -82,56 +87,88 @@ public final class ClientGrenadeHand {
         MultiBufferSource buf = event.getMultiBufferSource();
         int light = event.getPackedLight();
 
-        // ===== 動畫：主手（右）拿雷，副手（左）拔插銷 =====
-        // 按下右鍵後依「準備時間」(prepareTicks) 排程：①兩手往中間靠攏 ②副手轉一轉拔出插銷 ③副手往左下角移出畫面，
-        // 主手順勢把手榴彈舉到右上方呈投擲預備姿勢。所有位置在「右手為主手」的座標下寫，左撇子由 s 鏡射。
-        final float DX = 0.45f, DY = -0.4f, DZ = -0.75f;      // 平常拿在手上
-        final float CX = 0.12f, CY = -0.32f, CZ = -0.7f;      // 兩手靠攏的中間位置
-        final float RX = 0.42f, RY = 0.1f, RZ = -1.0f;      // 投擲預備（右上）
-        float ix = DX, iy = DY, iz = DZ, scale = SCALE, rot = 0f;
-        float mrot = 0f, lx = -0.64f, ly = -1.3f, lz = -0.72f, lroll = 0f;
+        // ===== 動畫：主手（右）拿雷，副手（左）拔插銷；高拋與低拋各一套關鍵位置（右手為主手的座標，左撇子由 s 鏡射） =====
+        // 待機 D＝預備拔插銷（雙手都看得到）→ C＝兩手靠攏拔銷 → R＝投擲預備；丟出：F＝甩出終點。格式 {x, y, z, 傾角}
+        final float[] DH = {0.36f, -0.36f, -0.74f, 0f},   DL = {0.36f, -0.55f, -0.74f, 22f};
+        final float[] CH = {0.12f, -0.32f, -0.70f, -4f},  CL = {0.22f, -0.60f, -0.70f, 20f};
+        final float[] RH = {0.42f, 0.10f, -1.00f, -12f},  RL = {0.62f, -0.85f, -0.50f, 32f};
+        final float[] FH = {0.05f, -0.40f, -2.80f, 25f},  FL = {0.10f, -0.15f, -2.40f, -35f};
+        float[] D = mix(DH, DL), C = mix(CH, CL), R = mix(RH, RL), F = mix(FH, FL);
+        float ix = D[0], iy = D[1], iz = D[2], scale = SCALE, rot = D[3];
+        float mrot = 0f, lroll = 0f, lz = -0.72f;
+        float lx = D[0] - 0.3f, ly = D[1] + 0.12f;               // 副手待機：在彈體左側準備拔銷
         float tremble = 0f, readyAmt = 0f;
         float equip = Mth.clamp((p.tickCount - equipStart + pt) / 6f, 0f, 1f);
         float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
+        boolean idle = !using && !cancelling && !throwing;
         if (using || cancelling) {
             float t = using ? p.getTicksUsingItem() + pt : cancelHeld * (1f - cancelAge);
             float prep = Math.max(1, using ? ((GrenadeItem) p.getUseItem().getItem()).prepareTicks() : lastPrepare);
             float u = Mth.clamp(t / prep, 0f, 1f);
             float a1 = Mth.clamp(u / 0.3f, 0f, 1f);                 // 靠攏
-            float a2 = Mth.clamp((u - 0.3f) / 0.4f, 0f, 1f);       // 轉動並拔出
+            float a2 = Mth.clamp((u - 0.3f) / 0.4f, 0f, 1f);       // 指尖碰到插銷、往外拉
             float a3 = Mth.clamp((u - 0.7f) / 0.3f, 0f, 1f);        // 副手離開、主手舉起
             float e1 = a1 * a1 * (3f - 2f * a1), e3 = a3 * a3 * (3f - 2f * a3);
-            ix = Mth.lerp(e3, Mth.lerp(e1, DX, CX), RX); iy = Mth.lerp(e3, Mth.lerp(e1, DY, CY), RY); iz = Mth.lerp(e3, Mth.lerp(e1, DZ, CZ), RZ);
-            rot = Mth.lerp(e3, -4f * e1, -12f);
-            float tx = CX - 0.3f, ty = CY + 0.12f;                   // 副手只用指尖碰到彈體頂端的插銷
+            ix = Mth.lerp(e3, Mth.lerp(e1, D[0], C[0]), R[0]); iy = Mth.lerp(e3, Mth.lerp(e1, D[1], C[1]), R[1]); iz = Mth.lerp(e3, Mth.lerp(e1, D[2], C[2]), R[2]);
+            rot = Mth.lerp(e3, Mth.lerp(e1, D[3], C[3]), R[3]);
+            float tx = C[0] - 0.3f, ty = C[1] + 0.12f;               // 副手只用指尖碰到彈體頂端的插銷
             float pull = Mth.clamp((a2 - 0.55f) / 0.45f, 0f, 1f);   // 後段把插銷往外抽
-            lx = Mth.lerp(e1, -0.64f, tx) - 0.3f * pull * pull;   // 不轉動，直接往外拉
-            ly = Mth.lerp(e1, -1.3f, ty) + 0.05f * pull;
-                        lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
+            lx = Mth.lerp(e1, lx, tx) - 0.3f * pull * pull;          // 不轉動，直接往外拉
+            ly = Mth.lerp(e1, ly, ty) + 0.05f * pull;
+            lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
             readyAmt = e3;
             if (using && u >= 1f) tremble = 0.02f;   // 掐雷：只有上下抖動，固定頻率（每秒 3 下），不隨時間加快
         }
+        float handX = 0f, handY = 0f, handZ = 0f;   // 主手額外位移（丟出後的收手用）
         if (throwing) {
-            float a0 = Mth.clamp(throwAge / THROW_TICKS, 0f, 1f);
-            float a = 1f - (1f - a0) * (1f - a0);   // 一開始就很快，甩出去
-            ix = Mth.lerp(a, RX, 0.05f); iy = Mth.lerp(a, RY, -0.4f); iz = RZ - a * 1.8f;
-            rot = Mth.lerp(a, -12f, 25f);
+            // 甩出 0.1 秒（2 tick）→ 收手 0.2 秒（4 tick）：收手時彈體不畫，兩手回到待機位置並垂到畫面下方等下一顆
+            float swing = Mth.clamp(throwAge / 2f, 0f, 1f);
+            float a = 1f - (1f - swing) * (1f - swing);
+            ix = Mth.lerp(a, R[0], F[0]); iy = Mth.lerp(a, R[1], F[1]); iz = Mth.lerp(a, R[2], F[2]);
+            rot = Mth.lerp(a, R[3], F[3]);
             scale = SCALE * (1f - 0.5f * a);
             mrot = 50f * a;
+            float rec = Mth.clamp((throwAge - 2f) / (THROW_TICKS - 2f), 0f, 1f);
+            if (rec > 0f) {
+                float e = rec * rec * (3f - 2f * rec);
+                float dx = D[0] - ix, dy = D[1] - 0.7f - iy, dz = D[2] - iz;
+                handX = dx * e; handY = dy * e; handZ = dz * e;
+                lx = Mth.lerp(e, -0.95f, D[0] - 0.3f); ly = Mth.lerp(e, -1.5f, D[1] + 0.12f - 0.7f);
+            } else { lx = -0.95f; ly = -1.5f; }
         }
         iy -= 0.7f * raise;
+        // 走路擺手：只抵銷「手上那份」原版晃動，再加左右手前後交叉擺動（拔銷、預備、丟出時不擺）
+        float swayFade = idle ? Mth.lerp(pt, swayO, sway) : 0f;
+        float swayAmp = 0f, swayPhase = 0f;
+        if (swayFade > 0.01f) {
+            swayAmp = Mth.clamp(Mth.lerp(pt, p.oBob, p.bob) / 0.1f, 0f, 1f) * (p.isSprinting() ? 1.6f : 1f) * swayFade;
+            float f = p.walkDist - p.walkDistO;
+            swayPhase = -(p.walkDist + f * pt) * (float) Math.PI;
+        }
+        float rSwayZ = swayAmp * 0.05f * Mth.sin(swayPhase), rSwayY = swayAmp * 0.02f * Mth.abs(Mth.cos(swayPhase));
+        float lSwayZ = -rSwayZ, lSwayY = swayAmp * 0.02f * Mth.abs(Mth.sin(swayPhase));
+        ix += 0f; iy += rSwayY; iz += rSwayZ;
+        ly += lSwayY; lz += lSwayZ;
         // 主手握在彈體右下方，一路跟著彈體走
         float ready = throwing ? 1f : readyAmt;   // 預備姿勢時雷握在手的前端：手往鏡頭方向收、在彈體後下方
-        float mx = ix + 0.19f + 0.05f * ready, my = iy - 0.2f - 0.12f * ready, mz = iz - 0.02f + 0.3f * ready;
+        float mx = ix + 0.19f + 0.05f * ready + handX, my = iy - 0.2f - 0.12f * ready + handY, mz = iz - 0.02f + 0.3f * ready + handZ;
         float ox = -lx, oy = ly - 0.7f * raise, oz = lz;
-        // 多個不同頻率的正弦疊加，看起來像不規則的隨機晃動；手臂與彈體一起晃，避免手和彈體分離
         float tt = p.tickCount + pt;
         float shakeX = 0f, shakeR = 0f;
         float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.942f) * tremble;   // 每秒 3 個來回（20 tick/秒）
 
-        if (using || cancelling || throwing) arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
+        ps.pushPose();
+        if (swayFade > 0.01f && mc.options.bobView().get() && !com.provinggrounds.special.ActionLock.lagged(p)) {
+            // 反向套用原版 bobView 的變換（只影響這裡畫的手，畫面晃動不動）
+            float f = p.walkDist - p.walkDistO;
+            float f1 = -(p.walkDist + f * pt), f2 = Mth.lerp(pt, p.oBob, p.bob);
+            ps.mulPose(Axis.XP.rotationDegrees(-Math.abs(Mth.cos(f1 * (float) Math.PI - 0.2f) * f2) * 5f));
+            ps.mulPose(Axis.ZP.rotationDegrees(-Mth.sin(f1 * (float) Math.PI) * f2 * 3f));
+            ps.translate(-Mth.sin(f1 * (float) Math.PI) * f2 * 0.5f, Math.abs(Mth.cos(f1 * (float) Math.PI) * f2), 0f);
+        }
+        arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
@@ -144,6 +181,31 @@ public final class ClientGrenadeHand {
         ps.popPose();
         }
         arm(ps, buf, light, p, mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
+        ps.popPose();
+    }
+
+    private static float lowAmt, swayO, sway;
+
+    private static float[] mix(float[] h, float[] l) {
+        float[] r = new float[4];
+        for (int i = 0; i < 4; i++) r[i] = Mth.lerp(lowAmt, h[i], l[i]);
+        return r;
+    }
+
+    /** 鏡頭輕晃：拔銷抽出的瞬間與丟出時各一下，幅度約 1 度。 */
+    @SubscribeEvent
+    public static void onCamera(net.minecraftforge.client.event.ViewportEvent.ComputeCameraAngles event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || Minecraft.getInstance().options.getCameraType() != net.minecraft.client.CameraType.FIRST_PERSON) return;
+        float pt = (float) event.getPartialTick();
+        float k = 0f, roll = 0f;
+        if (p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem g) {
+            float u = (p.getTicksUsingItem() + pt) / g.prepareTicks();
+            if (u > 0.45f && u < 0.7f) { float w = Mth.sin((u - 0.45f) / 0.25f * (float) Math.PI); k += 0.8f * w; roll += 0.6f * w; }
+        }
+        float ta = p.tickCount - throwStart + pt;
+        if (ta >= 0f && ta < THROW_TICKS) { float w = Mth.sin(Mth.clamp(ta / 4f, 0f, 1f) * (float) Math.PI); k += (ClientGrenadeMode.low() ? -1.0f : 1.0f) * w; }
+        if (k != 0f || roll != 0f) { event.setPitch(event.getPitch() + k); event.setRoll(event.getRoll() + roll); }
     }
 
     /** 畫一隻手臂：照原版 renderPlayerArm 的變換，x 已含左右方向。 */
