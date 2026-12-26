@@ -119,6 +119,23 @@
       }
     ]
   },
+  "grenade.flash": {
+    "sounds": [
+      {
+        "name": "provinggrounds:grenade/flash",
+        "volume": 1.0,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "tinnitus": {
+    "sounds": [
+      {
+        "name": "provinggrounds:grenade/tinnitus",
+        "volume": 1.0
+      }
+    ]
+  },
   "grenade.explode": {
     "sounds": [
       {

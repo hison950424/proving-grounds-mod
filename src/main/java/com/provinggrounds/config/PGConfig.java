@@ -71,6 +71,8 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
     public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
+    public final ForgeConfigSpec.DoubleValue flashRadius, flashMaxAngle, flashViewFactor;
+    public final ForgeConfigSpec.IntValue flashBlindMax, flashBlindMin, flashTinnitusExtra;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
     public final ForgeConfigSpec.IntValue brFastFinalHold, brStandardFinalHold, brSlowFinalHold, brCustomFinalHold;
@@ -447,6 +449,15 @@ public class PGConfig {
         smokeFuseSeconds = builder.comment("丟出後幾秒開始冒煙").defineInRange("fuse_seconds", 0.5, 0.0, 2.0);
         smokeExtraSeconds = builder.comment("濃煙比原本多持續幾秒").defineInRange("extra_duration_seconds", 3.0, 0.0, 60.0);
         smokeExtraRadius = builder.comment("濃煙半徑比原本多幾格").defineInRange("extra_radius", 2.0, 0.0, 8.0);
+        builder.pop();
+
+        builder.comment("自製閃光彈（數值照 lrtactical 閃光彈）").push("flash_grenade");
+        flashRadius = builder.comment("最大影響範圍（格）").defineInRange("radius", 48.0, 1.0, 128.0);
+        flashBlindMax = builder.comment("致盲最長時間（tick，貼臉）；依距離在最長與最短之間線性遞減").defineInRange("blind_max_ticks", 180, 1, 2400);
+        flashBlindMin = builder.comment("致盲最短時間（tick，範圍邊緣）").defineInRange("blind_min_ticks", 120, 1, 2400);
+        flashMaxAngle = builder.comment("目標視線與爆點的最大夾角（度），超過不致盲（仍會耳鳴）").defineInRange("max_angle", 85.0, 1.0, 180.0);
+        flashViewFactor = builder.comment("夾角剛好是最大夾角時，致盲時間剩幾成（0～1）").defineInRange("view_angle_factor", 0.35, 0.0, 1.0);
+        flashTinnitusExtra = builder.comment("耳鳴比致盲多幾 tick（預設 20＝1 秒）").defineInRange("tinnitus_extra_ticks", 20, 0, 600);
         builder.pop();
 
         builder.comment("大逃殺 AI 敵人").push("ai");

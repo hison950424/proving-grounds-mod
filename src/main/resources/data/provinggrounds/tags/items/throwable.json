@@ -5,6 +5,7 @@
     "provinggrounds:rope_ladder",
     "provinggrounds:frag_grenade",
     "provinggrounds:impact_grenade",
-    "provinggrounds:smoke_grenade"
+    "provinggrounds:smoke_grenade",
+    "provinggrounds:flash_grenade"
   ]
 }

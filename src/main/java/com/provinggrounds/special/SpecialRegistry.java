@@ -51,6 +51,8 @@ public final class SpecialRegistry {
 
     // ── 效果（都沒有粒子；套用時一律 visible=false） ─────────────────────────
     public static final RegistryObject<MobEffect> CONCUSSION   = effect("concussion", MobEffectCategory.HARMFUL, 0xC0C0C0);
+    public static final RegistryObject<MobEffect> FLASH_BLIND  = effect("flash_blind", MobEffectCategory.HARMFUL, 0xFFFFFF); // 自製閃光彈：致盲（客戶端畫全螢幕白／黑）
+    public static final RegistryObject<MobEffect> TINNITUS     = effect("tinnitus", MobEffectCategory.HARMFUL, 0xB0B0B0);   // 自製閃光彈：耳鳴（聽不到聲音）
     public static final RegistryObject<MobEffect> CLOAK        = effect("cloak", MobEffectCategory.BENEFICIAL, 0x8080C0);
     public static final RegistryObject<MobEffect> ADRENALINE   = effect("adrenaline", MobEffectCategory.BENEFICIAL, 0xE04040);
     public static final RegistryObject<MobEffect> SILENT       = effect("silent", MobEffectCategory.BENEFICIAL, 0x404060);
@@ -123,7 +125,7 @@ public final class SpecialRegistry {
         ARMOR_SHIELD_BREAK = sound("armor.shield_break"), ARMOR_EVO_UPGRADE = sound("armor.evo_upgrade"),
         ARMOR_HIT_SELF = sound("armor.hit_self"), ARMOR_HIT_ENEMY = sound("armor.hit_enemy"), ARMOR_BREAK_SELF = sound("armor.break_self"),
         BODY_HIT_SELF = sound("body.hit_self"), BODY_HIT_ENEMY = sound("body.hit_enemy"),
-        GRENADE_PIN = sound("grenade.pin"), GRENADE_BOUNCE = sound("grenade.bounce"), GRENADE_EXPLODE = sound("grenade.explode");
+        GRENADE_PIN = sound("grenade.pin"), GRENADE_BOUNCE = sound("grenade.bounce"), GRENADE_EXPLODE = sound("grenade.explode"), GRENADE_FLASH = sound("grenade.flash"), TINNITUS_RING = sound("tinnitus");
 
     private static RegistryObject<net.minecraft.sounds.SoundEvent> sound(String id) {
         return SOUNDS.register(id, () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(

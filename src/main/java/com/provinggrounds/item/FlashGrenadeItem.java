@@ -1,0 +1,106 @@
+package com.provinggrounds.item;
+
+import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.special.SpecialRegistry;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractGlassBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.List;
+
+/**
+ * 檔案: FlashGrenadeItem.java
+ * 目的: 自製閃光彈（動畫、拔銷、高低拋、切換鎖定與破片手榴彈共用）：引信 1.5 秒（30 tick）、可掐雷；掐到時間到還沒丟，
+ *   會先丟出並在持有者眼前爆炸，所以自己會被自盲（沿用 {@link GrenadeItem#onUseTick}）。不傷人、不炸方塊。
+ *   爆炸時範圍內「看得到爆點」的活人（玩家與 AI）獲得兩個效果：
+ *   致盲 {@link SpecialRegistry#FLASH_BLIND}（客戶端畫全螢幕白／黑，快結束時由外往內消散）與
+ *   耳鳴 {@link SpecialRegistry#TINNITUS}（聽不到聲音、只有耳鳴聲；比致盲多 [flash_grenade] tinnitus_extra_ticks，預設 20 tick＝1 秒）。
+ *   數值照 lrtactical 閃光彈（使用者調整過）：範圍 48 格；致盲 180→120 tick 依距離線性遞減；
+ *   目標視線與爆點夾角超過 85 度不致盲，夾角內再依 view_angle_factor（0.35）縮短。穿過玻璃算看得到。
+ */
+public class FlashGrenadeItem extends GrenadeItem {
+    public static final String ID = "provinggrounds:flash_grenade";
+
+    public FlashGrenadeItem(Properties props) { super(props); }
+
+    @Override public String throwableId() { return ID; }
+    @Override public String assetName() { return "flash_grenade"; }
+    @Override public int fuseTicks() { return 30; }
+
+    @Override
+    public void explode(ServerLevel level, GrenadeEntity g) {
+        Vec3 c = g.position().add(0, 0.15, 0);
+        double radius = PGConfig.SERVER.flashRadius.get();
+        level.playSound(null, c.x, c.y, c.z, SpecialRegistry.GRENADE_FLASH.get(), SoundSource.PLAYERS, 5.0f, 1.0f);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.FLASH, c.x, c.y, c.z, 1, 0, 0, 0, 0);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(radius))) {
+            if (!e.isAlive()) continue;
+            Vec3 eye = e.getEyePosition();
+            double dist = eye.distanceTo(c);
+            if (dist > radius || !canSee(level, c, eye)) continue;
+            int base = (int) Math.round(lerp(PGConfig.SERVER.flashBlindMax.get(), PGConfig.SERVER.flashBlindMin.get(), dist / radius));
+            int blind = 0;
+            Vec3 to = c.subtract(eye);
+            if (dist < 1.0e-3) blind = base; // 貼在眼睛上（掐雷自盲）：一定全額
+            else {
+                double ang = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, e.getLookAngle().dot(to.normalize())))));
+                double maxAng = PGConfig.SERVER.flashMaxAngle.get();
+                if (ang <= maxAng) blind = (int) Math.round(base * (1.0 - ang * (1.0 - PGConfig.SERVER.flashViewFactor.get()) / maxAng));
+            }
+            int ring = base + PGConfig.SERVER.flashTinnitusExtra.get();
+            if (blind > 0) apply(e, SpecialRegistry.FLASH_BLIND.get(), blind);
+            apply(e, SpecialRegistry.TINNITUS.get(), Math.max(ring, blind + PGConfig.SERVER.flashTinnitusExtra.get()));
+        }
+    }
+
+    private static double lerp(double max, double min, double f) { return max - (max - min) * Math.max(0, Math.min(1, f)); }
+
+    /** 沒有更長的才覆蓋（連續閃光不縮短）；不顯示圖示與粒子。 */
+    private static void apply(LivingEntity e, net.minecraft.world.effect.MobEffect eff, int ticks) {
+        MobEffectInstance cur = e.getEffect(eff);
+        if (cur != null && cur.getDuration() >= ticks) return;
+        e.addEffect(new MobEffectInstance(eff, ticks, 0, false, false, false));
+    }
+
+    /** 爆點到眼睛之間沒有實心方塊擋住（玻璃、玻璃片、鐵欄杆不擋）。 */
+    private static boolean canSee(ServerLevel level, Vec3 from, Vec3 to) {
+        Vec3 start = from;
+        for (int i = 0; i < 10; i++) {
+            var r = level.clip(new ClipContext(start, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, null));
+            if (r.getType() == HitResult.Type.MISS) return true;
+            BlockPos p = r.getBlockPos();
+            if (!seeThrough(level.getBlockState(p))) return false;
+            Vec3 dir = to.subtract(start);
+            if (dir.lengthSqr() < 1.0e-6) return true;
+            start = r.getLocation().add(dir.normalize().scale(0.05));
+        }
+        return false;
+    }
+
+    private static boolean seeThrough(BlockState s) {
+        Object b = s.getBlock();
+        return b instanceof AbstractGlassBlock || b instanceof IronBarsBlock || BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath().contains("glass");
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.literal("按住右鍵拔銷、放開投出；引信 1.5 秒，爆炸時看得到爆點的人會被閃白（或閃黑）並耳鳴、暫時聽不到聲音。").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("掐雷超過 1.5 秒會在自己眼前爆炸，自己也會被閃到。").withStyle(ChatFormatting.DARK_GRAY));
+    }
+}

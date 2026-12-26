@@ -15,10 +15,11 @@ local function mainTrack(context)
 end
 
 -- 播放收起動畫：過渡時長取自物品的收起時間
-local function runPutAwayAnimation(context)
+-- name：idle 用 put_away；拔銷之後（左手已垂下）用 put_away_dn，左手直接往下收，不會先回待機位置而往上偏
+local function runPutAwayAnimation(context, name)
     local put_away_time = context:getPutAwayTime()
     local track = mainTrack(context)
-    context:runAnimation("put_away", track, false, PLAY_ONCE_HOLD, put_away_time * 0.5)
+    context:runAnimation(name or "put_away", track, false, PLAY_ONCE_HOLD, put_away_time * 0.5)
     context:setAnimationProgress(track, 1, true)
     context:adjustAnimationProgress(track, -put_away_time, false)
 end
@@ -67,7 +68,7 @@ end
 
 function main_track_states.using.transition(this, context, input)
     if input == INPUT_PUT_AWAY then
-        runPutAwayAnimation(context)
+        runPutAwayAnimation(context, "put_away_dn")
         return this.main_track_states.final
     elseif input == "cancel" then
         context:stopAnimation(mainTrack(context))
@@ -89,7 +90,7 @@ end
 
 function main_track_states.using_hold.transition(this, context, input)
     if input == INPUT_PUT_AWAY then
-        runPutAwayAnimation(context)
+        runPutAwayAnimation(context, "put_away_dn")
         return this.main_track_states.final
     elseif input == "switch_mode" then
         this.main_track_states.holdLow = context:isLow()
@@ -111,7 +112,7 @@ end
 
 function main_track_states.after_use.transition(this, context, input)
     if input == INPUT_PUT_AWAY then
-        runPutAwayAnimation(context)
+        runPutAwayAnimation(context, "put_away_dn")
         return this.main_track_states.final
     elseif input == "end_throw" then
         if context:getStackCount() > 0 then

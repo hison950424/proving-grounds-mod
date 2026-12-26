@@ -42,8 +42,8 @@ final class AiStatus {
     }
 
     void update() {
-        blind = self.hasEffect(MobEffects.BLINDNESS) || has("lrtactical", "blind");
-        deaf = has("lrtactical", "deafened");
+        blind = self.hasEffect(MobEffects.BLINDNESS) || has("lrtactical", "blind") || self.hasEffect(SpecialRegistry.FLASH_BLIND.get());
+        deaf = has("lrtactical", "deafened") || self.hasEffect(SpecialRegistry.TINNITUS.get());
         stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get());
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
             || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
