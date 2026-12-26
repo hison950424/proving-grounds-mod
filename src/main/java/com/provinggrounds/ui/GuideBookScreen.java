@@ -766,7 +766,7 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.ITEM, new ItemStack(SpecialRegistry.item(SpecialType.FLARE_GUN)), "", 0xFFD880FF),
             new GuideCard("進化護甲與護甲電池", "全身一池護盾", List.of(
                 "• 全身只有一池護盾（存在胸甲，頭、腿、靴是外觀）：皮革 30｜鐵 45｜鑽石 60｜獄髓 75。任何傷害先扣這一池，打穿才扣血；護盾歸零整套模型一起消失。",
-                "• 大逃殺開局穿白甲，進化進度累計到 150／450／900 升級成藍／紫／紅甲；進度＝累計傷害，加上擊倒敵人與扶起隊友各 +50，以及「進化核心」（讀條 5 秒 +150，紅甲不能用，空投必有一個）。",
+                "• 大逃殺開局穿白甲，進化進度累計到 150／450／900 升級成藍／紫／紅甲；進度＝累計傷害，加上擊倒敵人與扶起隊友各 +50，以及「進化核心」（讀條約 1.7 秒 +150，紅甲不能用，空投必有一個）。",
                 "• 護甲不會自己回復：靠【護甲電池】——小型讀條 3 秒補 15、大型 5 秒補滿，護盾已滿時不能用，單擊右鍵自動讀條，受傷不中斷，再按右鍵或換格取消；也可用護甲修復包。",
                 "• 擊倒／擊殺／助攻皆有專屬不同樣式的戰術旗幟與高亮音效；被打時受擊聲會從攻擊來的方向傳來，爆甲有特別明顯的提示音。"
             ), VisualKind.ITEM, new ItemStack(Items.NETHERITE_CHESTPLATE), "", 0xFF80C8FF),
@@ -889,7 +889,7 @@ public class GuideBookScreen extends Screen {
         out.add(new ItemEntry("evolution_core", "進化核心", "Evolution Core", Category.GEAR,
             new ItemStack(PGBlocks.EVOLUTION_CORE.get()), 0xFFB070FF,
             "大逃殺物資箱（稀有）與空投（必有一個）",
-            "讀條 5 秒，護甲進化進度 +150，不能堆疊；紅甲（滿級）不能使用。",
+            "讀條約 1.7 秒，護甲進化進度 +150，不能堆疊；紅甲（滿級）不能使用。",
             "進化進度 150／450／900 升級，用核心可以快速升甲。",
             List.of("護甲進化", "不能堆疊")));
         out.add(new ItemEntry("rope_ladder", "戰術拋繩梯", "Tactical Rope Ladder", Category.GEAR,

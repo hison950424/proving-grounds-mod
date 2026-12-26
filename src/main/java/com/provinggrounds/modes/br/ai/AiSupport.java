@@ -107,7 +107,7 @@ final class AiSupport {
             && (safe ? self.getMaxHealth() - self.getHealth() >= 1 : hp < (visible ? LOW_HEALTH : 0.75f));
         boolean wantBattery = AiItems.countBatteries(self) > 0
             && missingShield >= (safe ? 1.0 : visible ? 35.0 : 20.0);
-        // 進化核心：安全（看不到敵人、近 5 秒沒被打）、可以用、身上有就讀條 5 秒
+        // 進化核心：安全（看不到敵人、近 5 秒沒被打）、可以用、身上有就讀條（約 1.7 秒）
         preferCore = safe && AiItems.findCore(self) >= 0 && com.provinggrounds.core.EvoShieldSystem.coreUsable(self);
         preferBattery = wantBattery; // 電池優先於回血
         healSafe = safe;

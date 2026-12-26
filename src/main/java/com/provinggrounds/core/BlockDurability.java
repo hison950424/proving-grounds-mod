@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -57,6 +58,14 @@ public final class BlockDurability {
         if (s.is(BlockTags.WOODEN_DOORS)) return 150f;
         if (s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOODEN_STAIRS) || s.is(BlockTags.WOODEN_SLABS)) return 200f;
         if (s.getBlock() instanceof IronBarsBlock && s.getBlock().getClass() == IronBarsBlock.class) return 400f;
+        // 脆／軟方塊（計畫書 49）：子彈打幾發就破
+        if (s.is(BlockTags.WOOL_CARPETS)) return 10f;
+        Block b = s.getBlock();
+        if (b == Blocks.SEA_LANTERN || b == Blocks.GLOWSTONE || b == Blocks.REDSTONE_LAMP || b == Blocks.SHROOMLIGHT
+            || b == Blocks.OCHRE_FROGLIGHT || b == Blocks.VERDANT_FROGLIGHT || b == Blocks.PEARLESCENT_FROGLIGHT) return 30f;
+        if (s.is(BlockTags.WOOL) || s.is(BlockTags.WART_BLOCKS) || b == Blocks.SPONGE || b == Blocks.WET_SPONGE || b == Blocks.HAY_BLOCK
+            || b == Blocks.PUMPKIN || b == Blocks.CARVED_PUMPKIN || b == Blocks.JACK_O_LANTERN || b == Blocks.MELON
+            || b == Blocks.BROWN_MUSHROOM_BLOCK || b == Blocks.RED_MUSHROOM_BLOCK || b == Blocks.MUSHROOM_STEM || b == Blocks.CACTUS) return 60f;
         return 0f;
     }
 

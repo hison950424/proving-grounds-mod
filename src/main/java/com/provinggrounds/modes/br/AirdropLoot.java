@@ -20,7 +20,7 @@ import java.util.Random;
 /**
  * 檔案: AirdropLoot.java
  * 目的: 空投箱的保底內容（伺服器端，打開時生成）：醫療品三階、三級背包、高倍鏡、空投槍＋2～3 組子彈、
- *       全套鑽石甲（每件各自 25% 升級獄髓）。戰利品表（br:crates/airdrop）抽到的槍、其他配件與投擲物保留。
+ *       （空投箱不出護甲）。戰利品表（br:crates/airdrop）抽到的槍、其他配件與投擲物保留。
  *       同一把槍和它的子彈放在相鄰格子，其餘位置打亂。數量與機率在 [battle_royale.airdrop]。
  */
 public final class AirdropLoot {
@@ -33,7 +33,6 @@ public final class AirdropLoot {
         List<List<ItemStack>> groups = new ArrayList<>(); // 保底（同一組放相鄰）
         List<ItemStack> extras = new ArrayList<>();       // 戰利品表抽到的其他東西，放得下才放
         int min = 2, max = 3, ai2 = 4, surv = 1;
-        double netherite = 0.25;
         List<? extends String> scopes = List.of("tacz:scope_standard_8x");
         try {
             PGConfig c = PGConfig.SERVER;
@@ -41,7 +40,6 @@ public final class AirdropLoot {
             surv = c.airdropSurv.get();
             min = c.airdropAmmoMin.get();
             max = Math.max(min, c.airdropAmmoMax.get());
-            netherite = c.airdropNetheriteChance.get();
             scopes = c.airdropScopes.get();
         } catch (IllegalStateException ignored) {
             // 設定還沒載入：用預設值

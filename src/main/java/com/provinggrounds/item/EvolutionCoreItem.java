@@ -22,13 +22,13 @@ import java.util.List;
 
 /**
  * 檔案: EvolutionCoreItem.java
- * 目的: 進化核心（0.63.0）：讀條 5 秒，時間到護甲進化進度 +150，消耗一個；不能堆疊；紅甲（或進度滿級）時不能用。
+ * 目的: 進化核心（0.63.0）：讀條約 1.7 秒，時間到護甲進化進度 +150，消耗一個；不能堆疊；紅甲（或進度滿級）時不能用。
  *   讀條姿勢、粒子、減速與取消方式都沿用護甲電池（胸口插核心；被打不中斷，倒地、飛撲、攀爬、取消才停）。
  *   只有大逃殺進行中、存活的參賽者能用。
  */
 public class EvolutionCoreItem extends Item {
 
-    public static final int USE_TICKS = 100;
+    public static final int USE_TICKS = 33; // 約 1.7 秒
     public static final double PROGRESS = 150.0;
 
     public EvolutionCoreItem(Properties props) {
@@ -127,7 +127,7 @@ public class EvolutionCoreItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("讀條 5 秒，進化進度 +150；紅甲時不能用，不能堆疊").withStyle(ChatFormatting.LIGHT_PURPLE));
+        tooltip.add(Component.literal("讀條約 1.7 秒，進化進度 +150；紅甲時不能用，不能堆疊").withStyle(ChatFormatting.LIGHT_PURPLE));
         tooltip.add(Component.literal("單擊右鍵開始讀條（再按右鍵／數字鍵取消；被打也不會中斷）").withStyle(ChatFormatting.GRAY));
     }
 }
