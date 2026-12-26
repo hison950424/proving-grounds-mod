@@ -30,6 +30,8 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.DoubleValue smokeDissipateVolume;
     public final ForgeConfigSpec.BooleanValue defaultKeysApplied;
     public final ForgeConfigSpec.BooleanValue directionalAudioApplied;
+    public final ForgeConfigSpec.BooleanValue dirAudioEnabled;
+    public final ForgeConfigSpec.DoubleValue dirAudioPan, dirAudioRear, dirAudioOccluded, dirAudioSelfRadius, dirAudioVertical, dirAudioVertTint;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
     public final ForgeConfigSpec.DoubleValue compassScale;
     public final ForgeConfigSpec.IntValue compassYOffset;
@@ -86,6 +88,20 @@ public final class PGClientConfig {
         builder.comment("音效").push("sound");
         smokeDissipateVolume = builder.comment("煙霧彈消散聲（lrtactical 煙霧彈結束時的聲音）的音量倍率，0.5 = 原本的一半")
             .defineInRange("smoke_dissipate_volume", 0.5, 0.0, 1.0);
+        dirAudioEnabled = builder.comment("強化方向感：別人發出的聲音左右分離更明顯、後方聽起來更遠、隔牆聽起來更遠（自己發出的聲音不受影響）")
+            .define("directional_audio_enabled", true);
+        dirAudioPan = builder.comment("左右分離強度：1.0 = 原版，越大越偏向左右聲道（只動方向，不改音量與音色）")
+            .defineInRange("directional_audio_pan", 1.5, 1.0, 3.0);
+        dirAudioRear = builder.comment("後方聲音額外變遠的比例：0.5 = 正後方聽起來遠 50%（只靠距離衰減，不加重低音）")
+            .defineInRange("directional_audio_rear_farther", 0.5, 0.0, 3.0);
+        dirAudioOccluded = builder.comment("聲源和你之間被方塊擋住時額外變遠的比例：0.4 = 遠 40%")
+            .defineInRange("directional_audio_occluded_farther", 0.4, 0.0, 3.0);
+        dirAudioVertical = builder.comment("上下方向強度：1.0 = 原版，越大聲源的仰角／俯角越被放大（開啟原版「方向性音訊」HRTF、戴耳機時最明顯）")
+            .defineInRange("directional_audio_vertical", 1.6, 1.0, 4.0);
+        dirAudioVertTint = builder.comment("上下音色提示：聲源在上方音高微微升高、在下方微微降低（0.05 = 最多 ±5%；0 = 關閉；降低不會加重低音）")
+            .defineInRange("directional_audio_vertical_tint", 0.05, 0.0, 0.15);
+        dirAudioSelfRadius = builder.comment("距離自己眼睛或腳多近（格）內的聲音算自己發出的，不套用方向處理")
+            .defineInRange("directional_audio_self_radius", 2.0, 0.5, 6.0);
         builder.pop();
 
         builder.comment("大逃殺指北針（畫面上方中央的方位條，只在對局中顯示）").push("compass");
