@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-26　目前版本：**0.78.0**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.78.0 批 4（本機提交，待實測）**：計畫書 49 §1：舉起動畫與取出冷卻同長。新 `ui/ClientEquipAnim`（偵測換格／同格換物，條件與 `EquipLock` 相同；收起段手下壓 0.6、取出段 smoothstep 舉回；手榴彈的 `ClientGrenadeHand` 向 `raised` 問進度，拿掉 wasHolding 觸發）；`GrenadeItem` 丟完冷卻 8→17 tick（甩出＋收手 7＋取雷 10）；創造模式沒有取出冷卻、丟完冷卻與舉起動畫（`EquipLock.onTick`、`GrenadeItem`、動畫皆判斷）。`EquipLock.putAway／draw` 改 public。未確認：lrtactical 醫療品自帶動畫與下壓位移疊起來的樣子；空手『取出』0.25 秒未做。
 - **0.78.0 批 3（本機提交，待實測）**：計畫書 49 §2～4：①樹葉：新 `mixin/LeavesMoveMixin`（Entity.move 的 MoverType.SELF 水平移動量 ×0.5，本機玩家／AI／伺服器生物；伺服器真人 PLAYER 不動），`LeavesEvents` 改成下降超過 0.2 格／tick 時逐 tick 留 70% 煞車（拿掉 0.15 硬上限與 0.99 水平縮減）②冰塊：`ClientAirStrafe.fromIce`（腳下滑度>0.9 起跳或滑出）時空中速度上限 0.44→0.75（`AirStrafePhysics.MAX_ICE_AIR_SPEED`，airSpeedCap／stepCounterStrafeAir 加多載）③新方塊 `parkour_stop`（跑酷終止方塊，踩到放棄本輪、清 actionbar、不記成績；沒在跑沒效果）。
 - **0.78.0 批 2（本機提交，待實測）**：計畫書 49 §6～9 護甲：①`EvoShieldSystem` 每 tick 讓頭盔／護腿／靴子跟胸甲同階（胸甲脫掉就清空）、每 10 tick 清掉背包／副手／游標／容器格裡的單件、`ItemTossEvent` 取消丟單件（只限大逃殺）②`PackScreen` 裝備欄只留背包＋胸甲，比身上高階的背包／胸甲該列與身上對應格畫黃框；配件空格顯示完整名稱（超過兩字分兩行）③`Tombstones.place／placeOffline`：死者穿著的護甲補滿護盾、頭盔／護腿／靴子不進墓碑；`TombstoneMenu` 只顯示與互換胸甲，拿掉 `armorTaken` 首次補滿與存檔欄位。待實測：原版物品欄脫頭盔不複製、AI 不因單件卡住、舊墓碑相容。
 - **0.78.0 批 1（本機提交，待實測）**：計畫書 49 §5、§10、§11、§12：①手榴彈出手速度 2.2→1.54（`GrenadeItem`、`AiCombat.COOK`，低拋 0.77；落地滾動需實測）②`BlockDurability.hardnessOf` 加脆軟方塊（地毯 10；海燈籠／螢光石／紅石燈／菌光體／蛙光體 30；羊毛／疣／海綿／乾草／南瓜／西瓜／蘑菇方塊／仙人掌 60）③空投箱註解清理、刪 `airdropNetheriteChance` 設定 ④進化核心讀條 100→33 tick（約 1.7 秒，提示與圖鑑文字同步）。
@@ -147,4 +148,3 @@
 - **之後批次的道具自動套用**：新的球補 `throwSpeed`（漏補測試會失敗），要顯示範圍就補 `profileOf`。AI 直接呼叫 `SpecialUse.useNow`，不用先拿起。
 ## 批 13 待測項目
 1. 持槍（含開鏡、換彈中）按 Q：槍收起、顯示道具；右鍵不會開鏡、左鍵不會開火；收起或用完後槍立刻能用。 投擲類按住不放不會自己丟出，放開才丟；按住時按 Q 取消；落點框與實際落點接近。
-2. 對著門、箱子按右鍵只會施放，F 照常互動；丟棄鍵不會丟掉手上原本的武器。 扶隊友時 Q＋右鍵用急救針會立刻扶起；倒地時也能用。DASH、地雷等多次道具每次都要重新拿起。

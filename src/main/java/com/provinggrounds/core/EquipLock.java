@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   做法：伺服器偵測到快捷欄切換（或手上物品直接換成另一種），就用原版「物品冷卻」把新物品鎖住——
  *   冷卻已由原版同步給客戶端，右鍵使用、放方塊、吃喝全部沿用原版擋法，AI 走同一套；左鍵攻擊另外在這裡擋。
  *   時間（tick）：手榴彈取 10／收 5；其他非槍物品取 8／收 4；空手收 5（取出沒有東西可用）；槍與近戰刀照 TaCZ／lrtactical 原本的時間，不另加。
- *   空格換空格不鎖。全模式、全時段都套用（倒地也不例外）。
+ *   創造模式沒有取出／收起冷卻。空格換空格不鎖。全模式、全時段都套用（倒地也不例外）。
  */
 @Mod.EventBusSubscriber(modid = com.provinggrounds.ProvingGroundsMod.MOD_ID)
 public final class EquipLock {
@@ -39,13 +39,13 @@ public final class EquipLock {
         return s.isEmpty() || HotbarRules.isGun(s) || s.is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(s);
     }
 
-    private static int putAway(ItemStack old) {
+    public static int putAway(ItemStack old) {
         if (old.isEmpty()) return EMPTY_PUT;
         if (exempt(old)) return 0;
         return old.getItem() instanceof GrenadeItem ? GRENADE_PUT : ITEM_PUT;
     }
 
-    private static int draw(ItemStack now) {
+    public static int draw(ItemStack now) {
         return now.getItem() instanceof GrenadeItem ? GRENADE_DRAW : ITEM_DRAW;
     }
 
@@ -64,7 +64,7 @@ public final class EquipLock {
         if (last == null) return;
         boolean switched = last.slot != p.getInventory().selected
             || (!last.stack.isEmpty() && !now.isEmpty() && !ItemStack.isSameItem(last.stack, now));
-        if (!switched || exempt(now) || (last.stack.isEmpty() && now.isEmpty())) return;
+        if (!switched || e.player.isCreative() || exempt(now) || (last.stack.isEmpty() && now.isEmpty())) return;
         if (!p.getCooldowns().isOnCooldown(now.getItem())) p.getCooldowns().addCooldown(now.getItem(), putAway(last.stack) + draw(now));
     }
 

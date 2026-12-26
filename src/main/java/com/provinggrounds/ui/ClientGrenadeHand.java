@@ -38,7 +38,6 @@ public final class ClientGrenadeHand {
     private static int throwStart = -1000;
     private static int equipStart = -1000;
     private static int cancelStart = -1000, cancelHeld;
-    private static boolean wasHolding;
 
     private ClientGrenadeHand() {}
 
@@ -52,9 +51,6 @@ public final class ClientGrenadeHand {
         swayO = sway;
         boolean idleNow = !(p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem) && p.tickCount - throwStart > THROW_TICKS;
         sway += Mth.clamp((idleNow ? 1f : 0f) - sway, -0.25f, 0.25f);
-        boolean holdingNow = p.getMainHandItem().getItem() instanceof GrenadeItem;
-        if (holdingNow && !wasHolding) equipStart = p.tickCount; // 剛拿起：播舉起動畫
-        wasHolding = holdingNow;
         boolean using = p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
         if (using) {
             lastStack = p.getUseItem().copy();
@@ -101,7 +97,8 @@ public final class ClientGrenadeHand {
         float lx = -(D[0] + 0.19f), ly = D[1] - 0.2f;            // 副手待機：和右手左右對稱，放在畫面左下（不擋中央）
         float tremble = 0f, readyAmt = 0f;
         final float lx0 = lx, ly0 = ly;
-        float equip = Mth.clamp((p.tickCount - equipStart + pt) / EQUIP_TICKS, 0f, 1f);   // 取雷 0.5 秒
+        // 取雷 0.5 秒：丟完接下一顆看 equipStart；切換快捷欄看 ClientEquipAnim（先等收舊物品，再舉起，結束＝冷卻結束）；創造模式沒有
+        float equip = p.isCreative() ? 1f : Math.min(Mth.clamp((p.tickCount - equipStart + pt) / EQUIP_TICKS, 0f, 1f), ClientEquipAnim.raised(p, pt));
         float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 取出：從畫面下方升上來
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
