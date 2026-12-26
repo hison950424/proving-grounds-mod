@@ -69,7 +69,7 @@ def cloud():
         r = r * (1.0 + noise(16, 0.10) + noise(8, 0.05))                   # 邊界起伏成團狀
         cells = (xx // 2, yy // 2)                                          # 2px 一格的點狀鏤空
         dither = np.random.default_rng(100 + tile).random((T // 2 + 1, T // 2 + 1))[cells[1], cells[0]]
-        edge = np.clip((r - 0.50) / 0.42, 0, 1)                             # 0.5 以內全實心，0.5～0.92 逐漸變稀疏
+        edge = np.clip((r - 0.70) / 0.25, 0, 1)                             # 0.7 以內全實心，只有最外緣（0.7～0.95）才逐漸變稀疏
         alpha = np.where(r >= 0.95, 0, np.where(dither > edge, 255, 0)).astype(np.uint8)
         light = 0.92 + 0.10 * (1 - (yy / T)) - 0.10 * np.clip(r, 0, 1) + noise(6, 0.025) + noise(20, 0.035)
         gray = np.clip(188 * light, 0, 255)

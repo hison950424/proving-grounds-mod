@@ -26,7 +26,9 @@ import org.joml.Matrix4f;
  */
 public class SmokeCloudRenderer extends EntityRenderer<SmokeCloudEntity> {
     public static final ResourceLocation TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/entity/smoke_cloud.png");
-    private static final int PATCHES = 30;
+    private static int patches() {
+        try { return com.provinggrounds.config.PGClientConfig.CLIENT.smokePatches.get(); } catch (RuntimeException e) { return 50; }
+    }
 
     public SmokeCloudRenderer(EntityRendererProvider.Context ctx) { super(ctx); }
 
@@ -51,10 +53,12 @@ public class SmokeCloudRenderer extends EntityRenderer<SmokeCloudEntity> {
         int packed = LightTexture.pack(Math.max(LightTexture.block(light), 11), Math.max(LightTexture.sky(light), 11)); // 煙不會黑掉
         int alpha = (int) (fade * 0.96f * 255);
         double R = SmokeCloudEntity.RADIUS * 0.85;
-        for (int i = 0; i < PATCHES; i++) {
+        int n = patches();
+        for (int i = 0; i < n; i++) {
             // 每張貼片的固定隨機屬性：位置（球內、上下壓扁）、大小、使用哪張圖、起始角度、旋轉速度、起伏相位
-            double u = rnd.nextDouble(), cos = rnd.nextDouble() * 2 - 1, th = rnd.nextDouble() * Math.PI * 2;
-            double rr = R * Math.cbrt(u), sin = Math.sqrt(1 - cos * cos);
+            // 方向用費氏螺旋均勻分佈（各角度沒有缺口）；一半在外殼（半徑 75%～100%，從外面看不到裡面），其餘在內部
+            double cos = 1 - 2 * (i + 0.5) / n, th = i * 2.399963 + rnd.nextDouble() * 0.5;
+            double rr = (i % 2 == 0) ? R * (0.75 + 0.25 * rnd.nextDouble()) : R * 0.7 * Math.cbrt(rnd.nextDouble()), sin = Math.sqrt(1 - cos * cos);
             double ox = rr * sin * Math.cos(th), oz = rr * sin * Math.sin(th), oy = 2.0 + rr * cos * 0.55;
             float size = 3.4f + rnd.nextFloat() * 1.8f;
             int tile = rnd.nextInt(3);
