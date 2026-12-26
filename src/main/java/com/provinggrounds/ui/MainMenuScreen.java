@@ -27,7 +27,7 @@ import java.util.UUID;
 /**
  * 檔案: MainMenuScreen.java
  * 目的: 主選單（只在客戶端使用）。按 M 打開。CS2 / Valorant 深色風格。
- *   首頁：開始遊戲、場地選擇、HUD 介面設定（HudEditScreen）、底部戰績欄。以介面大小 3 排版（ClientGuiScale 固定）。
+ *   首頁：開始遊戲大按鈕＋三類（地圖：場地選擇／預覽大逃殺地圖；資料：圖文教學與道具圖鑑／伺服器數據；設定：HUD 介面設定），底部戰績欄。以介面大小 3 排版（ClientGuiScale 固定）。
  *   大廳頁（所有人都看得到，資料由伺服器 LobbyStatePacket 即時同步）：
  *     左欄：地圖、縮圈、一般／競技、分隊方式、隊伍數、自動分隊、全部移出隊伍（只有管理員能改）
  *     右欄：各隊名單（✔ = 已準備）。點隊伍標題 = 加入那一隊；
@@ -105,30 +105,47 @@ public class MainMenuScreen extends Screen {
 
     // ── 首頁 ────────────────────────────────────────────────────────────────
 
-    /** 首頁：「開始遊戲」「場地選擇」「HUD 介面設定」三個按鈕（置中、不佔滿整個寬度）。 */
+    /** 首頁分類小標題（x、y、名稱、寬度）：initHome 排版時填入，renderHomeFooter 畫出。 */
+    private final List<Object[]> homeHeads = new ArrayList<>();
+
+    /** 首頁：「開始遊戲」大按鈕，下面分三類（地圖、資料、設定）；同一頁加分類小標題，不多點一層。 */
     private void initHome() {
-        int w = Math.min(220, panelW - 28), x = left + (panelW - w) / 2;
-        addRenderableWidget(new PGButton(x, top + CONTENT_Y + 6, w, 22, Component.literal("開始遊戲"), true, false,
-            () -> switchTo(View.MODES)));
-        addRenderableWidget(new PGButton(x, top + CONTENT_Y + 38, w, 22, Component.literal("場地選擇"), false, false,
-            () -> switchTo(View.VENUES)));
-        addRenderableWidget(new PGButton(x, top + CONTENT_Y + 70, w, 18, Component.literal("HUD 介面設定"), false, false,
-            () -> minecraft.setScreen(new HudEditScreen(this))));
-        int half = (w - 6) / 2;
-        addRenderableWidget(new PGButton(x, top + CONTENT_Y + 94, half, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
-            () -> minecraft.setScreen(new GuideBookScreen(this))));
-        addRenderableWidget(new PGButton(x + half + 6, top + CONTENT_Y + 94, w - half - 6, 18, Component.literal("查看伺服器數據"), false, false,
-            () -> minecraft.setScreen(new ServerStatsScreen(this))));
+        homeHeads.clear();
+        int w = Math.min(240, panelW - 28), x = left + (panelW - w) / 2;
+        int y = top + CONTENT_Y + 2;
+        addRenderableWidget(new PGButton(x, y, w, 22, Component.literal("開始遊戲"), true, false, () -> switchTo(View.MODES)));
+        y += 22 + 10;
+        // 地圖
+        homeHeads.add(new Object[] { x, y, "地圖", w });
+        y += 12;
+        addRenderableWidget(new PGButton(x, y, w, 18, Component.literal("場地選擇"), false, false, () -> switchTo(View.VENUES)));
+        y += 22;
         LobbyStatePacket lobby = ClientLobbyData.get();
         if (lobby != null && lobby.inLobby() && lobby.gameModeOrdinal() == GameManager.GameMode.BATTLE_ROYALE.ordinal()) {
             MenuDataPacket menu = ClientMenuData.get();
             MenuDataPacket.MapEntry map = menu != null ? findMap(menu.maps(), lobby.mapId()) : null;
             String label = map != null ? "預覽大逃殺地圖（" + map.name() + "）" : "預覽大逃殺地圖";
-            addRenderableWidget(new PGButton(x, top + CONTENT_Y + 118, w, 18, Component.literal(label), false, false, () -> {
+            addRenderableWidget(new PGButton(x, y, w, 18, Component.literal(label), false, false, () -> {
                 PGNetwork.sendToServer(new MenuRequestPacket());
                 if (minecraft != null) minecraft.setScreen(new BigMapScreen());
             }));
+            y += 22;
         }
+        y += 6;
+        // 資料
+        homeHeads.add(new Object[] { x, y, "資料", w });
+        y += 12;
+        int half = (w - 6) / 2;
+        addRenderableWidget(new PGButton(x, y, half, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
+            () -> minecraft.setScreen(new GuideBookScreen(this))));
+        addRenderableWidget(new PGButton(x + half + 6, y, w - half - 6, 18, Component.literal("查看伺服器數據"), false, false,
+            () -> minecraft.setScreen(new ServerStatsScreen(this))));
+        y += 22 + 6;
+        // 設定
+        homeHeads.add(new Object[] { x, y, "設定", w });
+        y += 12;
+        addRenderableWidget(new PGButton(x, y, w, 18, Component.literal("HUD 介面設定"), false, false,
+            () -> minecraft.setScreen(new HudEditScreen(this))));
     }
 
     /** 開始遊戲 → 選模式。管理員在大廳時點了就換成這個模式；其他人點了看目前的大廳。 */
@@ -912,6 +929,12 @@ public class MainMenuScreen extends Screen {
     }
 
     private void renderHomeFooter(GuiGraphics g, @Nullable MenuDataPacket data) {
+        for (Object[] h : homeHeads) { // 分類小標題：金色字＋右邊一條線（與大廳左欄的分區標題同風格）
+            int hx = (Integer) h[0], hy = (Integer) h[1], hw = (Integer) h[3];
+            String name = (String) h[2];
+            g.drawString(font, name, hx, hy, ACCENT, false);
+            g.fill(hx + font.width(name) + 4, hy + 4, hx + hw, hy + 5, BORDER);
+        }
         int footY = top + panelH - 30;
         g.fill(left + 10, footY, left + panelW - 10, footY + 1, BORDER);
         String stats = data == null ? Tr.t("stats.loading")
