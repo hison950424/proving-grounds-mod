@@ -137,7 +137,14 @@ public enum ArenaClass {
         public static final List<String> SUPPORT_THROWABLES = List.of("m67", "rgn", "molotov", "flash_grenade", "smoke_grenade");
 
         public static String throwable(String id) {
-            return "lrtactical:throwable{ThrowableId:\"lrtactical:" + id + "\"}";
+            return switch (id) { // 團隊模式投擲物：全部用自製手榴彈
+                case "m67" -> "provinggrounds:frag_grenade";
+                case "rgn" -> "provinggrounds:impact_grenade";
+                case "molotov" -> "provinggrounds:incendiary_grenade";
+                case "flash_grenade" -> "provinggrounds:flash_grenade";
+                case "smoke_grenade" -> "provinggrounds:smoke_grenade";
+                default -> "provinggrounds:frag_grenade";
+            };
         }
     }
 }

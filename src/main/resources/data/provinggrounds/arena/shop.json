@@ -1687,10 +1687,10 @@
   },
   {
    "id": "smoke_grenade",
-   "name": "M18 煙霧彈",
+   "name": "煙霧彈",
    "price": 48,
    "free": 48,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}",
+   "item": "provinggrounds:smoke_grenade",
    "count": 1,
    "cat": "投擲物"
   },
@@ -1699,34 +1699,25 @@
    "name": "閃光彈",
    "price": 48,
    "free": 48,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
+   "item": "provinggrounds:flash_grenade",
    "count": 1,
    "cat": "投擲物"
   },
   {
    "id": "m67",
-   "name": "M67 手榴彈",
+   "name": "破片手榴彈",
    "price": 64,
    "free": 64,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}",
+   "item": "provinggrounds:frag_grenade",
    "count": 1,
    "cat": "投擲物"
   },
   {
    "id": "rgn",
-   "name": "RGN 手榴彈",
+   "name": "瞬爆手榴彈",
    "price": 64,
    "free": 64,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
-   "count": 1,
-   "cat": "投擲物"
-  },
-  {
-   "id": "m24",
-   "name": "柄式手榴彈",
-   "price": 64,
-   "free": 64,
-   "item": "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
+   "item": "provinggrounds:impact_grenade",
    "count": 1,
    "cat": "投擲物"
   },
@@ -1735,16 +1726,7 @@
    "name": "燃燒彈",
    "price": 72,
    "free": 72,
-   "item": "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}",
-   "count": 1,
-   "cat": "投擲物"
-  },
-  {
-   "id": "m24_cluster",
-   "name": "集束手榴彈",
-   "price": 160,
-   "free": 160,
-   "item": "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}",
+   "item": "provinggrounds:incendiary_grenade",
    "count": 1,
    "cat": "投擲物"
   },

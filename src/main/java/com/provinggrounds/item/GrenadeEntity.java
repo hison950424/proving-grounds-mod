@@ -46,6 +46,18 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         return e;
     }
 
+    /** 在指定位置生成（不是從手上丟出）：絆線等用。fuse＝幾 tick 後引爆。 */
+    public static GrenadeEntity spawnAt(Level level, LivingEntity owner, ItemStack stack, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.phys.Vec3 motion, int fuse) {
+        GrenadeEntity e = new GrenadeEntity(PGBlocks.GRENADE_ENTITY.get(), level);
+        e.setOwner(owner);
+        e.setItem(stack.copyWithCount(1));
+        e.fuse = fuse;
+        e.setPos(pos.x, pos.y, pos.z);
+        e.setDeltaMovement(motion);
+        level.addFreshEntity(e);
+        return e;
+    }
+
     private GrenadeItem grenade() {
         return getItem().getItem() instanceof GrenadeItem g ? g : null;
     }

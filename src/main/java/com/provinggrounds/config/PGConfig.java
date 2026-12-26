@@ -706,11 +706,9 @@ public class PGConfig {
         meleeBackstabMultiplier = builder.comment("刀子打背後的傷害倍率（使用者回饋：雙倍）。背後 = 對方面向的反方向左右各 60 度內").defineInRange("melee_backstab_multiplier_v1", 2.0, 1.0, 10.0);
         meleeReach = builder.comment("刀子（lrtactical 近戰）的最遠攻擊距離（格，從眼睛量到對方身體）。打人與打方塊（挖方塊聲、破玻璃、扣耐久）共用這個距離。曾改成 1.75，使用者回饋整體再加 0.25＝2.0（v2 起），lrtactical 自己的上限也是 2").defineInRange("melee_reach_v2", 2.0, 0.5, 6.0);
         weaponModeThrowables = builder.comment("槍械模式「投擲物」：槍換成這些投擲物（格式同 /give）")
-            .defineListAllowEmpty(List.of("weapon_mode_throwables"), () -> List.of(
-                "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
-                "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:flash_grenade\"}",
-                "lrtactical:throwable{ThrowableId:\"lrtactical:smoke_grenade\"}", "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
-                "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}"), o -> o instanceof String);
+            .defineListAllowEmpty(List.of("weapon_mode_throwables_v2"), () -> List.of(
+                "provinggrounds:frag_grenade", "provinggrounds:impact_grenade", "provinggrounds:incendiary_grenade",
+                "provinggrounds:flash_grenade", "provinggrounds:smoke_grenade"), o -> o instanceof String);
         rifleTtk = builder.comment("步槍的目標 TTK（秒）").defineInRange("rifle_ttk_v3", 1.5, 0.2, 20.0);
         smgTtk = builder.comment("衝鋒槍的目標 TTK（秒）").defineInRange("smg_ttk_v3", 1.3, 0.2, 20.0);
         mgTtk = builder.comment("機槍的目標 TTK（秒）").defineInRange("mg_ttk_v3", 1.55, 0.2, 20.0);

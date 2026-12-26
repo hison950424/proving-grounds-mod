@@ -1,6 +1,5 @@
 package com.provinggrounds.special;
 
-import com.provinggrounds.compat.LrGrenades;
 import com.provinggrounds.modes.br.HotbarRules;
 import com.provinggrounds.special.entity.MineEntity;
 import com.provinggrounds.special.entity.SpecialProjectile;
@@ -125,7 +124,10 @@ public final class Tripwires {
 
     /** 在 pos 放一顆 delay tick 後引爆的閃光彈；主人離線或沒有 LR Tactical 時用原版失明代替。 */
     static void flashAt(ServerLevel level, Vec3 pos, @Nullable ServerPlayer owner, Vec3 motion, int delay) {
-        if (owner != null && LrGrenades.spawnFlash(level, pos, owner, motion, delay)) return;
+        if (owner != null) { // 自製閃光彈（算在主人頭上）
+            com.provinggrounds.item.GrenadeEntity.spawnAt(level, owner, new net.minecraft.world.item.ItemStack(com.provinggrounds.registry.PGBlocks.FLASH_GRENADE.get()), pos, motion, delay);
+            return;
+        }
         FLASHES.add(new Flash(level, pos, level.getServer().getTickCount() + (long) delay));
     }
 

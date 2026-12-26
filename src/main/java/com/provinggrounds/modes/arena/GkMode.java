@@ -292,7 +292,7 @@ public final class GkMode extends ArenaMode {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
             String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem()));
-            if (GunCompat.gunId(s) != null || id.equals("tacz:attachment") || id.equals("lrtactical:melee") || id.equals("lrtactical:throwable")) {
+            if (GunCompat.gunId(s) != null || id.equals("tacz:attachment") || id.equals("lrtactical:melee") || s.is(com.provinggrounds.modes.br.HotbarRules.THROWABLE)) {
                 inv.setItem(i, ItemStack.EMPTY);
             }
         }
@@ -328,7 +328,7 @@ public final class GkMode extends ArenaMode {
                 continue;
             }
             ArenaData.GkEntry e = weapons.get(Math.min(safeTier(pr.stage - 1), weapons.size() - 1));
-            if (e.gun() == null && e.item() != null && e.item().startsWith("lrtactical:throwable")) {
+            if (e.gun() == null && e.item() != null && com.provinggrounds.modes.br.RespawnKit.parse(e.item()).is(com.provinggrounds.modes.br.HotbarRules.THROWABLE)) {
                 ItemStack t = RespawnKit.parse(e.item());
                 if (!t.isEmpty() && count(p, t) == 0) give(p, t);
                 unarmedSeconds.remove(p.getUUID());

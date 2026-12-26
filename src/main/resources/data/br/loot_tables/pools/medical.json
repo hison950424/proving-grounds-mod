@@ -56,18 +56,8 @@
         },
         {
           "type": "minecraft:item",
-          "name": "provinggrounds:frag_grenade",
-          "weight": 20
-        },
-        {
-          "type": "minecraft:item",
           "name": "provinggrounds:impact_grenade",
           "weight": 20
-        },
-        {
-          "type": "minecraft:item",
-          "name": "provinggrounds:frag_grenade",
-          "weight": 5
         },
         {
           "type": "minecraft:item",

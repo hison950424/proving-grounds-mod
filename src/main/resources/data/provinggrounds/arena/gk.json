@@ -384,23 +384,15 @@
    "name": "投擲物",
    "items": [
     {
-     "item": "lrtactical:throwable{ThrowableId:\"lrtactical:molotov\"}",
+     "item": "provinggrounds:incendiary_grenade",
      "count": 3
     },
     {
-     "item": "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}",
+     "item": "provinggrounds:frag_grenade",
      "count": 3
     },
     {
-     "item": "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",
-     "count": 3
-    },
-    {
-     "item": "lrtactical:throwable{ThrowableId:\"suffuse:m24_cluster\"}",
-     "count": 3
-    },
-    {
-     "item": "lrtactical:throwable{ThrowableId:\"suffuse:m24\"}",
+     "item": "provinggrounds:impact_grenade",
      "count": 3
     }
    ]
