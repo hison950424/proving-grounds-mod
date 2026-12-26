@@ -9,13 +9,13 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 檔案: ClientFovLock.java（只在客戶端）
- * 目的: 全體玩家的視野（FOV 設定）固定 103：每 tick 把選項值設回 103（改了也會被拉回）。
+ * 目的: 全體玩家的視野（FOV 設定）固定 70：每 tick 把選項值設回 70（改了也會被拉回）。
  *   只鎖「選項值」；衝刺、藥水、TaCZ 開鏡縮放等動態調整照常。手持動畫（第一人稱手臂）依這個視野廣度設計。
  *   可在客戶端設定 [video] fov_lock（預設開）關掉，方便除錯。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientFovLock {
-    public static final int FIXED_FOV = 103;
+    public static final int FIXED_FOV = 70;
 
     private ClientFovLock() {}
 
