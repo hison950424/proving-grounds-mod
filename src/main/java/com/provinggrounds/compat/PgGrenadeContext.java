@@ -11,13 +11,16 @@ public class PgGrenadeContext extends ItemAnimationStateContext {
     private int usingTick;
     private int prepareTime;
     private int stackCount;
+    private boolean low;
 
     public boolean isUsing() { return using; }
     public int getUsingTick() { return usingTick; }
     public int getPrepareTime() { return prepareTime; }
     public int getStackCount() { return stackCount; }
+    /** 目前是不是低拋姿勢（左鍵切換）。 */
+    public boolean isLow() { return low; }
 
-    void set(boolean using, int usingTick, int prepareTime, int stackCount) {
-        this.using = using; this.usingTick = usingTick; this.prepareTime = prepareTime; this.stackCount = stackCount;
+    void set(boolean using, int usingTick, int prepareTime, int stackCount, boolean low) {
+        this.low = low; this.using = using; this.usingTick = usingTick; this.prepareTime = prepareTime; this.stackCount = stackCount;
     }
 }

@@ -36,6 +36,10 @@ public final class ClientGrenadeHand {
     private static boolean wasUsing;
     private static int lastHeld, lastPrepare = 16;
     private static int throwStart = -1000;
+
+    /** 距離上次丟出過了幾 tick（給 ClientGrenadeBusy 用）。 */
+    public static int sinceThrow(LocalPlayer p) { return p.tickCount - throwStart; }
+
     private static int equipStart = -1000;
     private static int useSlot = -1;
     private static int cancelStart = -1000, cancelHeld;
@@ -221,6 +225,14 @@ public final class ClientGrenadeHand {
         float[] r = new float[4];
         for (int i = 0; i < 4; i++) r[i] = Mth.lerp(lowShow, h[i], l[i]);
         return r;
+    }
+
+    /** TaCZ 動畫引擎接手時，不讓原版用物品 JSON 模型畫出舊版手榴彈（切換瞬間會閃一下）。最後才跑，TaCZ 已處理的就不動。 */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderHandGuard(RenderHandEvent event) {
+        if (!event.isCanceled() && event.getItemStack().getItem() instanceof GrenadeItem && com.provinggrounds.compat.PgGrenadeClient.active()) {
+            event.setCanceled(true);
+        }
     }
 
     /** 鏡頭輕晃：拔銷抽出的瞬間與丟出時各一下，幅度約 1 度。 */

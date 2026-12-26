@@ -33,6 +33,16 @@ public final class EquipLock {
     private static final class State {
         int slot; ItemStack stack = ItemStack.EMPTY; ItemStack shown = ItemStack.EMPTY; long phaseEnd;
     }
+    /** 手榴彈的伺服器端「還不能用」時間（遊戲 tick）。第一人稱動畫交給 TaCZ，不再用原版物品冷卻（會出現冷卻遮罩）。 */
+    private static final Map<UUID, Long> GRENADE_READY = new ConcurrentHashMap<>();
+
+    public static void lockGrenade(net.minecraft.world.entity.player.Player p, int ticks) { GRENADE_READY.put(p.getUUID(), p.tickCount + (long) ticks); }
+
+    public static boolean grenadeLocked(net.minecraft.world.entity.player.Player p) {
+        Long r = GRENADE_READY.get(p.getUUID());
+        return r != null && p.tickCount < r;
+    }
+
     private static final Map<UUID, State> LAST = new ConcurrentHashMap<>();
 
     private EquipLock() {}
@@ -54,6 +64,7 @@ public final class EquipLock {
     /** 鎖定的剩餘 tick（只看冷卻，給客戶端與 AI 用）。 */
     public static boolean locked(net.minecraft.world.entity.player.Player p) {
         ItemStack h = p.getMainHandItem();
+        if (h.getItem() instanceof GrenadeItem) return grenadeLocked(p);
         return !exempt(h) && p.getCooldowns().isOnCooldown(h.getItem());
     }
 
@@ -76,7 +87,7 @@ public final class EquipLock {
             }
             if (!p.isCreative() && !exempt(now) && !(st.shown.isEmpty() && now.isEmpty())) {
                 int lock = (int) Math.max(0, st.phaseEnd - tick) + draw(now);
-                p.getCooldowns().addCooldown(now.getItem(), lock);
+                if (now.getItem() instanceof GrenadeItem) lockGrenade(p, lock); else p.getCooldowns().addCooldown(now.getItem(), lock);
             }
         }
         st.slot = p.getInventory().selected;
@@ -86,6 +97,7 @@ public final class EquipLock {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         LAST.remove(e.getEntity().getUUID());
+        GRENADE_READY.remove(e.getEntity().getUUID());
     }
 
     /** 左鍵打人、打方塊：取出完成前不行（槍與刀、空手除外）。 */

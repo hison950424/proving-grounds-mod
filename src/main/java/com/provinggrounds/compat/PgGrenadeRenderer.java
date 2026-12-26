@@ -29,7 +29,7 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
     static final ResourceLocation MODEL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade_geo");
     static final ResourceLocation ANIMATION = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade");
     static final ResourceLocation SCRIPT = new ResourceLocation(ProvingGroundsMod.MOD_ID, "frag_grenade_state_machine");
-    static final ResourceLocation TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/throwable/frag_grenade.png");
+    static final ResourceLocation TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/item/frag_grenade.png");
 
     private BedrockModelPOJO builtFrom;
     private BedrockAnimatedModel builtModel;
@@ -44,7 +44,7 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
             if (pojo == null || anim == null || script == null) return false;
             if (pojo == builtFrom && builtModel != null) return true;
             BedrockVersion ver = BedrockVersion.isLegacyVersion(pojo) ? BedrockVersion.LEGACY : BedrockVersion.NEW;
-            BedrockAnimatedModel model = new BedrockAnimatedModel(pojo, ver);
+            BedrockAnimatedModel model = new HandModel(pojo, ver);
             AnimationController controller = Animations.createControllerFromBedrock(anim, model);
             LuaAnimationStateMachine<PgGrenadeContext> machine = new LuaStateMachineFactory<PgGrenadeContext>()
                 .setController(controller).setLuaScripts(script).build();
@@ -57,6 +57,15 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
         }
     }
 
+    /** 讓 lefthand_pos／righthand_pos 兩個節點畫出玩家的手臂（TaCZ 的標準做法）。 */
+    private static final class HandModel extends BedrockAnimatedModel {
+        HandModel(BedrockModelPOJO pojo, BedrockVersion ver) {
+            super(pojo, ver);
+            setFunctionalRenderer("lefthand_pos", part -> new com.tacz.guns.client.model.functional.LeftHandRender(this));
+            setFunctionalRenderer("righthand_pos", part -> new com.tacz.guns.client.model.functional.RightHandRender(this));
+        }
+    }
+
     @Override public PgGrenadeContext initContext(ItemStack stack, Player player, float pt) {
         PgGrenadeContext ctx = new PgGrenadeContext();
         updateContext(ctx, stack, player, pt);
@@ -66,7 +75,7 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
     @Override public void updateContext(PgGrenadeContext ctx, ItemStack stack, Player player, float pt) {
         boolean using = player.isUsingItem() && player.getUseItem().getItem() instanceof GrenadeItem;
         int prepare = stack.getItem() instanceof GrenadeItem g ? g.prepareTicks() : 16;
-        ctx.set(using, using ? player.getTicksUsingItem() : 0, prepare, stack.getCount());
+        ctx.set(using, using ? player.getTicksUsingItem() : 0, prepare, stack.getCount(), com.provinggrounds.item.GrenadeMode.isLow(player));
         ctx.setPartialTicks(pt);
     }
 

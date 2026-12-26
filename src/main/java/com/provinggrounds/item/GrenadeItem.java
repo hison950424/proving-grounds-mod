@@ -76,6 +76,8 @@ public abstract class GrenadeItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (DiveLock.weaponsLocked(player)) return InteractionResultHolder.fail(stack);
+        // 取出／丟完要等動畫（TaCZ 流程）：伺服器擋住提早使用；客戶端用同一套時間預測，避免畫面先拔銷
+        if (!level.isClientSide() ? com.provinggrounds.core.EquipLock.grenadeLocked(player) : com.provinggrounds.ui.ClientGrenadeBusy.busy(player)) return InteractionResultHolder.fail(stack);
         player.startUsingItem(hand);
         if (!level.isClientSide()) {
             level.playSound(null, player.getX(), player.getY() + 1.4, player.getZ(), pinSound(), SoundSource.PLAYERS, 0.8f, 1.0f);
@@ -108,7 +110,7 @@ public abstract class GrenadeItem extends Item {
         GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, fuseTicks() - (held - prepareTicks())), low);
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
-            if (!p.getAbilities().instabuild) p.getCooldowns().addCooldown(this, 7 + com.provinggrounds.core.EquipLock.GRENADE_DRAW); // 甩出＋收手 7＋取下一顆（取出時間），和第一人稱動畫同長
+            if (!p.getAbilities().instabuild) com.provinggrounds.core.EquipLock.lockGrenade(p, 7 + com.provinggrounds.core.EquipLock.GRENADE_DRAW); // 甩出＋收手 7＋取下一顆（取出時間），和第一人稱動畫同長
             p.awardStat(Stats.ITEM_USED.get(this));
             if (p.getAbilities().instabuild) return;
         }

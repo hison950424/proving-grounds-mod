@@ -1,4 +1,4 @@
--- 破片手榴彈狀態機（原創）：取出 → 閒置；收起 → 最終態。拔銷、丟出動畫由後續批次補上。
+-- 破片手榴彈狀態機（原創）：取出 → 閒置 → 拔銷 → 掐住（高拋／低拋姿勢）→ 丟出 → 再取出。
 local track_line_top = {value = 0}
 local static_track_top = {value = 0}
 local function increment(obj)
@@ -10,16 +10,20 @@ local STATIC_TRACK_LINE = increment(track_line_top)
 local BASE_TRACK = increment(static_track_top)
 local MAIN_TRACK = increment(static_track_top)
 
+local function mainTrack(context)
+    return context:getTrack(STATIC_TRACK_LINE, MAIN_TRACK)
+end
+
 -- 播放收起動畫：過渡時長取自物品的收起時間
 local function runPutAwayAnimation(context)
     local put_away_time = context:getPutAwayTime()
-    local track = context:getTrack(STATIC_TRACK_LINE, MAIN_TRACK)
+    local track = mainTrack(context)
     context:runAnimation("put_away", track, false, PLAY_ONCE_HOLD, put_away_time * 0.75)
     context:setAnimationProgress(track, 1, true)
     context:adjustAnimationProgress(track, -put_away_time, false)
 end
 
-local main_track_states = { start = {}, idle = {}, final = {} }
+local main_track_states = { start = {}, idle = {}, using = {}, using_hold = {}, after_use = {}, final = {}, holdLow = false }
 
 local base_track_state = {}
 function base_track_state.entry(this, context)
@@ -32,8 +36,14 @@ end
 
 function main_track_states.start.transition(this, context, input)
     if input == INPUT_DRAW then
-        context:runAnimation("draw", context:getTrack(STATIC_TRACK_LINE, MAIN_TRACK), false, PLAY_ONCE_STOP, 0)
+        context:runAnimation("draw", mainTrack(context), false, PLAY_ONCE_STOP, 0)
         return this.main_track_states.idle
+    end
+end
+
+function main_track_states.idle.update(this, context)
+    if context:isUsing() then
+        context:trigger("start_use")
     end
 end
 
@@ -41,6 +51,75 @@ function main_track_states.idle.transition(this, context, input)
     if input == INPUT_PUT_AWAY then
         runPutAwayAnimation(context)
         return this.main_track_states.final
+    elseif input == "start_use" then
+        context:runAnimation("pull_pin", mainTrack(context), false, PLAY_ONCE_HOLD, 0.05)
+        return this.main_track_states.using
+    end
+end
+
+function main_track_states.using.update(this, context)
+    if not context:isUsing() then
+        context:trigger("cancel")
+    elseif context:getUsingTick() >= context:getPrepareTime() then
+        context:trigger("pin_out")
+    end
+end
+
+function main_track_states.using.transition(this, context, input)
+    if input == INPUT_PUT_AWAY then
+        runPutAwayAnimation(context)
+        return this.main_track_states.final
+    elseif input == "cancel" then
+        context:stopAnimation(mainTrack(context))
+        return this.main_track_states.idle
+    elseif input == "pin_out" then
+        this.main_track_states.holdLow = context:isLow()
+        context:runAnimation(this.main_track_states.holdLow and "pin_hold_low" or "pin_hold", mainTrack(context), false, LOOP, 0.15)
+        return this.main_track_states.using_hold
+    end
+end
+
+function main_track_states.using_hold.update(this, context)
+    if not context:isUsing() then
+        context:trigger("throw")
+    elseif context:isLow() ~= this.main_track_states.holdLow then
+        context:trigger("switch_mode")
+    end
+end
+
+function main_track_states.using_hold.transition(this, context, input)
+    if input == INPUT_PUT_AWAY then
+        runPutAwayAnimation(context)
+        return this.main_track_states.final
+    elseif input == "switch_mode" then
+        this.main_track_states.holdLow = context:isLow()
+        context:runAnimation(this.main_track_states.holdLow and "pin_hold_low" or "pin_hold", mainTrack(context), false, LOOP, 0.2)
+        return this.main_track_states.using_hold
+    elseif input == "throw" then
+        local track = mainTrack(context)
+        context:stopAnimation(track)
+        context:runAnimation(this.main_track_states.holdLow and "throw_low" or "throw", track, false, PLAY_ONCE_HOLD, 0.01)
+        return this.main_track_states.after_use
+    end
+end
+
+function main_track_states.after_use.update(this, context)
+    if context:isHolding(mainTrack(context)) then
+        context:trigger("end_throw")
+    end
+end
+
+function main_track_states.after_use.transition(this, context, input)
+    if input == INPUT_PUT_AWAY then
+        runPutAwayAnimation(context)
+        return this.main_track_states.final
+    elseif input == "end_throw" then
+        if context:getStackCount() > 0 then
+            local track = mainTrack(context)
+            context:stopAnimation(track)
+            context:runAnimation("draw", track, false, PLAY_ONCE_STOP, 0)
+            return this.main_track_states.idle
+        end
     end
 end
 
