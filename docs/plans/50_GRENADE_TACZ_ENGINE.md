@@ -20,3 +20,10 @@
 ## 風險
 - TaCZ 1.1.8 內部 API 改版會壞（要鎖版本）。
 - 渲染器用到 TaCZ 內部類別，需實機測試；無法在建置階段驗證畫面。
+
+## 批 1 查證紀錄（0.78.9）
+- TaCZ 從模組 jar 載入資源包的方式：jar 內放 `assets/<命名空間>/gunpack_info.json`（lrtactical 也這樣），之後 `ClientAssetsManager.getBedrockModelPOJO／getBedrockAnimations／getScript(id)` 就能取得模型、動畫、Lua。所以我們在 `assets/provinggrounds/` 放 `gunpack_info.json`、`geo_models/`、`animations/`、`scripts/`。
+- 建立方式（對照 lrtactical `ThrowableDisplayInstance.create`）：`new BedrockAnimatedModel(pojo, version)`（`BedrockVersion.isLegacyVersion` 決定版本）→ `Animations.createControllerFromBedrock(動畫檔, model)` → `new LuaStateMachineFactory().setController(..).setLuaScripts(script).build()`。
+- 渲染器繼承 `AnimateGeoItemRenderer<BedrockAnimatedModel, CTX>`：`initContext／updateContext／getStateMachine／getModel／getTextureLocation／getPutAwayTime／renderFirstPerson`，第一人稱時 `stateMachine.processContextIfExist(更新 context)`→`update()`→`model.render(...)`→`cleanAnimationTransform()`。
+- 收槍相容：渲染器的 `getPutAwayTime` 與 TaCZ 的切換流程相連，這是從槍切到手榴彈會播收槍的關鍵。
+- 狀態：已加 `compileOnly` TaCZ；渲染器與資產尚未寫。
