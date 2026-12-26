@@ -22,12 +22,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * 目的: 手持物品的「收起舊的、取出新的」要花時間，期間新物品不能用（玩家與 AI 一樣）。
  *   做法：伺服器偵測到快捷欄切換（或手上物品直接換成另一種），就用原版「物品冷卻」把新物品鎖住——
  *   冷卻已由原版同步給客戶端，右鍵使用、放方塊、吃喝全部沿用原版擋法，AI 走同一套；左鍵攻擊另外在這裡擋。
- *   時間（tick）：手榴彈取 10／收 5；其他非槍物品取 8／收 4；空手收 5（取出沒有東西可用）；槍與近戰刀照 TaCZ／lrtactical 原本的時間，不另加。
+ *   時間（tick）：手榴彈取 10／收 5；其他非槍物品取 8／收 4；空手不加；槍與近戰刀照 TaCZ／lrtactical 原本的時間，不另加。
  *   創造模式沒有取出／收起冷卻。空格換空格不鎖。全模式、全時段都套用（倒地也不例外）。
  */
 @Mod.EventBusSubscriber(modid = com.provinggrounds.ProvingGroundsMod.MOD_ID)
 public final class EquipLock {
-    public static final int GRENADE_DRAW = 10, GRENADE_PUT = 5, ITEM_DRAW = 8, ITEM_PUT = 4, EMPTY_PUT = 5;
+    public static final int GRENADE_DRAW = 10, GRENADE_PUT = 5, ITEM_DRAW = 8, ITEM_PUT = 4;
 
     private record Last(int slot, ItemStack stack) {}
     private static final Map<UUID, Last> LAST = new ConcurrentHashMap<>();
@@ -40,8 +40,7 @@ public final class EquipLock {
     }
 
     public static int putAway(ItemStack old) {
-        if (old.isEmpty()) return EMPTY_PUT;
-        if (exempt(old)) return 0;
+        if (exempt(old)) return 0; // 空手、槍、刀都不另外等
         return old.getItem() instanceof GrenadeItem ? GRENADE_PUT : ITEM_PUT;
     }
 

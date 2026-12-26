@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-26　目前版本：**0.78.0**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.78.0 空手全部移除（本機提交，未推送）**：使用者決定空手不改。刪除 `ui/ClientEmptyHand`（空手手臂回原版）、`EquipLock` 空手收起 5 tick 等待（`EMPTY_PUT`）；手榴彈雙手的肩點畫法保留。
 - **0.78.0 批 5＋收尾（本機提交，未推送，待實測）**：計畫書 48 手臂以肩為支點：新 `ui/ShoulderArm`（肩點 ±0.6,-0.5,0；靜止＝原版姿勢，目標點只決定方向、臂長固定；`reach` 算手掌位置、`draw` 畫臂、`cancelBob` 抵銷原版晃動）；`ClientGrenadeHand` 兩手改用它、雷掛在右手掌上；新 `ui/ClientEmptyHand`（空手待機／走路／跑步前後擺／揮拳都繞肩，優先權 LOW，別的處理取消事件時不跑）。未做：`ClientWallClimb` 窺探／滑牆／飛撲手臂是否露肩端、空手取出收起 0.25 秒；角度正負號與幅度都是估計。CLAUDE.md／GEMINI.md 已同步；計畫書 49 已刪除（內容全部實作於 0.78.0 批 1～4）。0.78.0 尚未推送、標籤與 Release，等使用者確認。
 - **0.78.0 批 4（本機提交，待實測）**：計畫書 49 §1：舉起動畫與取出冷卻同長。新 `ui/ClientEquipAnim`（偵測換格／同格換物，條件與 `EquipLock` 相同；收起段手下壓 0.6、取出段 smoothstep 舉回；手榴彈的 `ClientGrenadeHand` 向 `raised` 問進度，拿掉 wasHolding 觸發）；`GrenadeItem` 丟完冷卻 8→17 tick（甩出＋收手 7＋取雷 10）；創造模式沒有取出冷卻、丟完冷卻與舉起動畫（`EquipLock.onTick`、`GrenadeItem`、動畫皆判斷）。`EquipLock.putAway／draw` 改 public。未確認：lrtactical 醫療品自帶動畫與下壓位移疊起來的樣子；空手『取出』0.25 秒未做。
 - **0.78.0 批 3（本機提交，待實測）**：計畫書 49 §2～4：①樹葉：新 `mixin/LeavesMoveMixin`（Entity.move 的 MoverType.SELF 水平移動量 ×0.5，本機玩家／AI／伺服器生物；伺服器真人 PLAYER 不動），`LeavesEvents` 改成下降超過 0.2 格／tick 時逐 tick 留 70% 煞車（拿掉 0.15 硬上限與 0.99 水平縮減）②冰塊：`ClientAirStrafe.fromIce`（腳下滑度>0.9 起跳或滑出）時空中速度上限 0.44→0.75（`AirStrafePhysics.MAX_ICE_AIR_SPEED`，airSpeedCap／stepCounterStrafeAir 加多載）③新方塊 `parkour_stop`（跑酷終止方塊，踩到放棄本輪、清 actionbar、不記成績；沒在跑沒效果）。
@@ -147,4 +148,3 @@
 - 全部 69 種都套用：Q 拿起／再按收起；右鍵施放，投擲類（反彈球、傳送珠、火焰鑽頭）按住預備、放開丟出。滾輪、數字鍵、開畫面、開始飛撲或攀爬、死亡會收起。沒用成（例如附近沒有牆）會繼續拿著。擊退盾衝撞、傳送珠傳送仍是直接按 Q。
 - 快捷欄選的格子不變，只鎖武器：`SpecialPreviewManager`（伺服器狀態）、`SpecialPreviewClient`（輸入、手上模型、綠／紅範圍框）、`SpecialPreviewSpec`（規格）。`DiveLock.weaponsLocked` 包含拿著道具，`maneuvering` 不包含。
 - **之後批次的道具自動套用**：新的球補 `throwSpeed`（漏補測試會失敗），要顯示範圍就補 `profileOf`。AI 直接呼叫 `SpecialUse.useNow`，不用先拿起。
-## 批 13 待測項目
