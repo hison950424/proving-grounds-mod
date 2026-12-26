@@ -91,6 +91,7 @@ public final class ClientEquipAnim {
         pushed = 0f;
         ItemStack h = p.getMainHandItem();
         if (p.isCreative() || h.isEmpty() || h.getItem() instanceof GrenadeItem || EquipLock.exempt(h)) return;
+        if (h.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem && com.provinggrounds.compat.PgGrenadeClient.coreRenderer() != null) return;
         if (h.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem b && com.provinggrounds.compat.PgGrenadeClient.batteryRenderer(b.isLarge()) != null) return; // 由 TaCZ 動畫處理
         float r = raised(p, e.getPartialTick());
         if (r >= 1f) return;

@@ -51,14 +51,19 @@ function main_track_states.idle.transition(this, context, input)
         runPutAwayAnimation(context)
         return this.main_track_states.final
     elseif input == "start_use" then
-        context:runAnimation("use", mainTrack(context), false, LOOP, 0.2)
+        context:runAnimation("use", mainTrack(context), false, PLAY_ONCE_HOLD, 0.15)
         return this.main_track_states.using
     end
 end
 
+-- 使用中：動畫進度＝使用進度（0～1），一路把物品壓進胸口，進度滿時完全壓入
 function main_track_states.using.update(this, context)
     if not context:isUsing() then
         context:trigger("end_use")
+    else
+        local p = context:getUsingProgress()
+        if p > 0.999 then p = 0.999 end
+        context:setAnimationProgress(mainTrack(context), p, true)
     end
 end
 
@@ -67,7 +72,11 @@ function main_track_states.using.transition(this, context, input)
         runPutAwayAnimation(context)
         return this.main_track_states.final
     elseif input == "end_use" then
-        context:stopAnimation(mainTrack(context))
+        local track = mainTrack(context)
+        context:stopAnimation(track)
+        if context:getStackCount() > 0 then
+            context:runAnimation("draw", track, false, PLAY_ONCE_STOP, 0)
+        end
         return this.main_track_states.idle
     end
 end

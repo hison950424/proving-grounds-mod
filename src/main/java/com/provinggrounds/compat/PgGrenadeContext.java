@@ -13,12 +13,19 @@ public class PgGrenadeContext extends ItemAnimationStateContext {
     private int stackCount;
     private boolean low;
 
+    private float usingProgress;
+
+    /** 使用進度 0～1（含 partial tick；電池與進化核心的壓入動畫用）。 */
+    public float getUsingProgress() { return usingProgress; }
+
     public boolean isUsing() { return using; }
     public int getUsingTick() { return usingTick; }
     public int getPrepareTime() { return prepareTime; }
     public int getStackCount() { return stackCount; }
     /** 目前是不是低拋姿勢（左鍵切換）。 */
     public boolean isLow() { return low; }
+
+    void setProgress(float p) { this.usingProgress = p; }
 
     void set(boolean using, int usingTick, int prepareTime, int stackCount, boolean low) {
         this.low = low; this.using = using; this.usingTick = usingTick; this.prepareTime = prepareTime; this.stackCount = stackCount;

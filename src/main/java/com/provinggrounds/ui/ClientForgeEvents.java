@@ -168,6 +168,7 @@ public final class ClientForgeEvents {
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
         boolean core = stack.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
         if (!core && !(stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem)) return;
+        if (core && com.provinggrounds.compat.PgGrenadeClient.coreRenderer() != null) return;
         if (stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem b && com.provinggrounds.compat.PgGrenadeClient.batteryRenderer(b.isLarge()) != null) return; // TaCZ 動畫自己有按壓動作
         int total = stack.getUseDuration();
         float t = total - mc.player.getUseItemRemainingTicks() + event.getPartialTick();

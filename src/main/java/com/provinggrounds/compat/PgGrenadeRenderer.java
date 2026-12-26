@@ -91,6 +91,10 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
         boolean using = player.isUsingItem() && player.getUseItem().getItem() == stack.getItem();
         int prepare = stack.getItem() instanceof GrenadeItem g ? g.prepareTicks() : 16;
         ctx.set(using, using ? player.getTicksUsingItem() : 0, prepare, stack.getCount(), com.provinggrounds.ui.ClientGrenadeMode.low());
+        if (using && !(stack.getItem() instanceof GrenadeItem)) {
+            int total = Math.max(1, stack.getUseDuration());
+            ctx.setProgress(Math.min(1f, (player.getTicksUsingItem() + pt) / total));
+        } else ctx.setProgress(0f);
         ctx.setPartialTicks(pt);
     }
 

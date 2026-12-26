@@ -48,6 +48,23 @@ public final class PgGrenadeClient {
         }
     }
 
+    /** 進化核心：同一套電池動畫（壓進胸口），模型是原創的水晶。 */
+    public static BlockEntityWithoutLevelRenderer coreRenderer() {
+        if (broken || !ModList.get().isLoaded("tacz")) return null;
+        try {
+            PgGrenadeRenderer renderer = RENDERERS.computeIfAbsent("evolution_core", k -> new PgGrenadeRenderer(
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "item/evolution_core_geo"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "textures/item/evolution_core.png"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "item/battery"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "battery_state_machine"),
+                null, com.provinggrounds.core.EquipLock.ITEM_PUT * 50L * 2));
+            return renderer.ensureBuilt() ? renderer : null;
+        } catch (Throwable t) {
+            broken = true;
+            return null;
+        }
+    }
+
     /** 新版渲染器是否正在接手（ClientGrenadeHand 據此停用自己的畫法）。 */
     public static boolean active() { return renderer("frag_grenade") != null; }
 }

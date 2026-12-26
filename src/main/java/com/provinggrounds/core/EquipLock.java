@@ -71,7 +71,8 @@ public final class EquipLock {
 
     /** 有自己的 TaCZ 動畫（取出／收起時間比照手榴彈）的物品。 */
     public static boolean tacz(ItemStack s) {
-        return s.getItem() instanceof GrenadeItem || s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem;
+        return s.getItem() instanceof GrenadeItem || s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem
+            || s.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
     }
 
     public static int putAway(ItemStack old) {
