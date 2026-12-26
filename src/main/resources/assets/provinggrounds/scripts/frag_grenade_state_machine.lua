@@ -18,7 +18,7 @@ end
 local function runPutAwayAnimation(context)
     local put_away_time = context:getPutAwayTime()
     local track = mainTrack(context)
-    context:runAnimation("put_away", track, false, PLAY_ONCE_HOLD, put_away_time * 0.75)
+    context:runAnimation("put_away", track, false, PLAY_ONCE_HOLD, put_away_time * 0.5)
     context:setAnimationProgress(track, 1, true)
     context:adjustAnimationProgress(track, -put_away_time, false)
 end
