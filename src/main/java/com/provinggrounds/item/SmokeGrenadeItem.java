@@ -41,6 +41,6 @@ public class SmokeGrenadeItem extends GrenadeItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("按住右鍵拔銷、放開投出；丟出後 0.3 秒內形成煙團（半徑 6 格，持續約 21 秒）。可以掐雷（1 秒），掐到爆會直接在腳下冒煙。不傷人").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("按住右鍵拔銷、放開投出；丟出後 0.3 秒內形成煙團（半徑 7 格，持續約 21 秒）。可以掐雷（1 秒），掐到爆會直接在腳下冒煙。不傷人").withStyle(ChatFormatting.GRAY));
     }
 }

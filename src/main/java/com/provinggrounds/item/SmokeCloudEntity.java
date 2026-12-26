@@ -16,7 +16,7 @@ import net.minecraftforge.network.NetworkHooks;
  */
 public class SmokeCloudEntity extends Entity {
     public static final int RELEASE_TICK = 40, DURATION = 420, LIFE = RELEASE_TICK + DURATION;
-    public static final double RADIUS = 6.0;
+    public static final double RADIUS = 7.0;
 
     public SmokeCloudEntity(EntityType<? extends SmokeCloudEntity> type, Level level) {
         super(type, level);

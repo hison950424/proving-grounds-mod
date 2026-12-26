@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_impact_grenade_assets import png, RES
 
 def item_texture():
+    # 參考 M84 閃光彈：橄欖綠圓筒＋排氣孔（孔內透出亮點）、乳白色標示帶、六角頭與六角底座、拉環與保險桿
     N = 256; H = N // 2
     rng = np.random.default_rng(11)
     img = np.zeros((N, N, 4)); img[..., 3] = 255
@@ -19,48 +20,48 @@ def item_texture():
     def noise(scale, amp):
         g = rng.standard_normal((H // scale + 2, H // scale + 2))
         return np.kron(g, np.ones((scale, scale)))[:H, :H] * amp
-    # A：霧黑烤漆圓筒＋一排排氣孔
-    shade = 1.0 + 0.10 * np.cos(yy / H * np.pi) + noise(4, 0.03) + noise(16, 0.04) + rng.standard_normal((H, H)) * 0.015
-    col = np.array([58.0, 60.0, 64.0])[None, None, :] * shade[..., None]
-    for cy in (22, 42, 62, 82, 102):
-        for cx in range(8, H, 16):
-            r = np.hypot(xx - cx, yy - cy)
-            col[r < 3.4] = [14, 14, 16]
-            col[(r >= 3.4) & (r < 4.6)] = [96, 98, 104]
-    img[:H, :H, :3] = col
-    # B：暗鋼
-    m = 118 + noise(6, 4) + rng.standard_normal((H, H)) * 3
-    img[:H, H:, 0] = np.clip(m, 0, 255); img[:H, H:, 1] = np.clip(m + 2, 0, 255); img[:H, H:, 2] = np.clip(m + 6, 0, 255)
-    # C：黃白斜紋標示帶
-    stripe = ((xx + yy) // 10) % 2 == 0
-    c = np.zeros((H, H, 3)); c[stripe] = [236, 200, 36]; c[~stripe] = [236, 236, 232]
-    c += noise(6, 2)[..., None]
-    img[H:, :H, :3] = np.clip(c, 0, 255)
+    def holes(col, base):
+        for cy in (30, 64, 98):
+            for cx in (22, 64, 106):
+                r = np.hypot((xx - cx) / 0.8, (yy - cy) / 1.25)
+                col[r < 8.5] = [18, 20, 18]
+                col[r < 3.6] = [214, 176, 70]
+        return col
+    shade = 1.0 + 0.08 * np.cos(yy / H * np.pi) + noise(4, 0.03) + noise(16, 0.04) + rng.standard_normal((H, H)) * 0.015
+    col = np.array([66.0, 78.0, 56.0])[None, None, :] * shade[..., None]
+    img[:H, :H, :3] = holes(col, 0)
+    m = np.array([54.0, 62.0, 46.0])[None, None, :] + noise(6, 3)[..., None] + rng.standard_normal((H, H, 1)) * 2
+    img[:H, H:, :3] = np.clip(m, 0, 255)
+    band = np.array([226.0, 228.0, 204.0])[None, None, :] * (1.0 + noise(6, 0.02)[..., None])
+    band = holes(band, 1)
+    img[H:, :H, :3] = np.clip(band, 0, 255)
     img[H:, H:, :3] = 0; img[H:, H:, 3] = 0
     png(os.path.join(RES, 'textures', 'item', 'flash_grenade.png'), N, N, [[tuple(int(v) for v in img[y, x]) for x in range(N)] for y in range(N)])
 
 A, B, C = (0, 0), (128, 0), (0, 128)
+# 彈體各塊：(名稱, from, to, 貼圖區)；model()／geo() 共用。座標以圓筒中心為原點（geo）；物品模型再平移到 (8,0,8)
+PARTS = [
+    ('nut',   [-3.0, 0.4, -3.0], [3.0, 1.9, 3.0], B),        # 六角底座
+    ('body',  [-2.4, 1.9, -2.4], [2.4, 8.6, 2.4], A),        # 圓筒本體（開孔）
+    ('band',  [-2.55, 4.0, -2.55], [2.55, 6.2, 2.55], C),    # 乳白標示帶
+    ('head',  [-3.0, 8.6, -3.0], [3.0, 10.6, 3.0], B),       # 六角頭
+    ('neck',  [-1.3, 10.6, -1.3], [1.3, 11.8, 1.3], B),      # 引信座
+    ('lever', [2.7, 2.4, -1.0], [3.3, 11.8, 1.0], B),        # 保險桿（貼著筒身）
+    ('hook',  [1.0, 11.2, -1.0], [3.3, 12.0, 1.0], B),       # 保險桿上端鉤住引信
+]
 def geo():
     g = json.load(open(os.path.join(RES, 'geo_models', 'throwable', 'frag_grenade_geo.json')))
     G = g['minecraft:geometry'][0]; G['description']['identifier'] = 'geometry.pg_flash_grenade'
     def cube(a, b, reg):
         f = {'uv': list(reg), 'uv_size': [128, 128]}
         return {'origin': a, 'size': [round(b[i] - a[i], 3) for i in range(3)], 'uv': {k: dict(f) for k in ('north', 'east', 'south', 'west', 'up', 'down')}}
-    cs = [cube([-2.6, 1.0, -2.6], [2.6, 8.8, 2.6], A),      # 圓筒本體
-          cube([-2.8, 6.2, -2.8], [2.8, 7.8, 2.8], C),      # 黃白標示帶
-          cube([-2.2, 8.8, -2.2], [2.2, 9.6, 2.2], B),      # 肩部
-          cube([-1.2, 9.6, -1.2], [1.2, 10.8, 1.2], B),     # 頸
-          cube([3.0, 2.6, -0.9], [3.5, 10.4, 0.9], B),      # 彈片
-          cube([1.0, 10.0, -0.9], [3.5, 10.6, 0.9], B)]     # 彈片的鉤
     for b in G['bones']:
-        if b['name'] == 'base': b['cubes'] = cs
+        if b['name'] == 'base': b['cubes'] = [cube(p[1], p[2], p[3]) for p in PARTS]
     json.dump(g, open(os.path.join(RES, 'geo_models', 'throwable', 'flash_grenade_geo.json'), 'w'), indent=1)
 
 def model():
-    def box(a, b, uv): return {'from': a, 'to': b, 'faces': {k: {'uv': uv, 'texture': '#item'} for k in ('north', 'east', 'south', 'west', 'up', 'down')}}
-    BODY, METAL, BAND = [0, 0, 8, 8], [8, 0, 16, 8], [0, 8, 8, 16]
-    els = [box([5.4, 1.0, 5.4], [10.6, 8.8, 10.6], BODY), box([5.2, 6.2, 5.2], [10.8, 7.8, 10.8], BAND), box([5.8, 8.8, 5.8], [10.2, 9.6, 10.2], METAL),
-           box([6.8, 9.6, 6.8], [9.2, 10.8, 9.2], METAL), box([11.0, 2.6, 7.1], [11.5, 10.4, 8.9], METAL), box([9.0, 10.0, 7.1], [11.5, 10.6, 8.9], METAL)]
+    def box(a, b, uv): return {'from': [a[0] + 8, a[1], a[2] + 8], 'to': [b[0] + 8, b[1], b[2] + 8], 'faces': {k: {'uv': {A: [0, 0, 8, 8], B: [8, 0, 16, 8], C: [0, 8, 8, 16]}[uv], 'texture': '#item'} for k in ('north', 'east', 'south', 'west', 'up', 'down')}}
+    els = [box(p[1], p[2], p[3]) for p in PARTS]
     m = {'texture_size': [256, 256], 'textures': {'item': 'provinggrounds:item/flash_grenade', 'particle': 'provinggrounds:item/flash_grenade'}, 'elements': els,
          'display': json.load(open(os.path.join(RES, 'models', 'item', 'frag_grenade.json')))['display']}
     json.dump(m, open(os.path.join(RES, 'models', 'item', 'flash_grenade.json'), 'w', encoding='utf-8'), indent=2)

@@ -54,7 +54,7 @@ public final class ClientFlashbang {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null) { blindMax = 0; lastBlind = 0; deaf = false; ring = null; return; }
+        if (p == null) { blindMax = 0; lastBlind = 0; deaf = false; if (ring != null) ring.stopNow(); ring = null; return; }
         int b = remaining(p, SpecialRegistry.FLASH_BLIND.get());
         if (b > lastBlind) blindMax = b; // 新的或被延長
         if (b == 0) blindMax = 0;
@@ -67,7 +67,7 @@ public final class ClientFlashbang {
             ring = new RingSound();
             sm.play(ring);
         }
-        if (!now) ring = null;
+        if (!now && ring != null) { ring.stopNow(); ring = null; } // 耳鳴結束：一定要停掉循環的耳鳴聲，不然會一直響
         deaf = now;
         if (ring != null) ring.update(t);
     }
@@ -136,12 +136,17 @@ public final class ClientFlashbang {
             this.volume = 0.01f;
         }
 
+
         void update(int remainingTicks) {
             age++;
-            float in = Math.min(1f, age / 4f), out = Math.min(1f, remainingTicks / (float) RING_FADE_TICKS);
-            this.volume = 0.55f * in * out;
-            if (remainingTicks <= 0) stopped = true;
+            float out = Math.min(1f, remainingTicks / (float) RING_FADE_TICKS);
+            // 剛被閃到的那一拍：較大聲的「哔」（約 0.4 秒內降到平常音量），不要太大聲
+            float beep = 0.40f * Math.max(0f, 1f - age / 8f);
+            this.volume = Math.min(1f, (0.45f + beep) * out);
+            if (remainingTicks <= 0) stopNow();
         }
+
+        void stopNow() { stopped = true; this.looping = false; this.volume = 0f; }
 
         @Override public boolean isStopped() { return stopped; }
         @Override public void tick() {}
