@@ -15,8 +15,8 @@ import net.minecraft.world.phys.Vec3;
  * 目的: 判斷「玩家看不看得到被他打中的目標」。看不到時不顯示擊中提示與擊中音效（擊殺提示照常）。
  *   看不到的條件（任一）：
  *   1. 玩家被自製閃光彈致盲（FLASH_BLIND 效果）。
- *   2. 從玩家眼睛到目標的三個點（眼睛、身體中心、腳邊）每一條視線都被擋住：被方塊擋（用視覺形狀，玻璃不擋）或穿過已展開的煙幕（煙半徑 85% 以內）。
- *   只要有一點看得到就算看得到。
+ *   2. 從玩家眼睛到目標的六個點（頭、身體中心、左右手、左右腳）每一條視線都被擋住：被方塊擋（用視覺形狀，玻璃不擋）或穿過已展開的煙幕（煙半徑 85% 以內）。
+ *   取樣點跟著目標實際姿勢（站、蹲、趴、倒地）：高度與寬度取自目前的碰撞箱，頭用目前的眼睛位置，左右用身體朝向。只要有一點看得到就算看得到。
  */
 public final class HitVisibility {
     private HitVisibility() {}
@@ -26,7 +26,17 @@ public final class HitVisibility {
         Vec3 eye = viewer.getEyePosition();
         double h = target.getBbHeight();
         Vec3 base = target.position();
-        Vec3[] points = { base.add(0, target.getEyeHeight(), 0), base.add(0, h * 0.5, 0), base.add(0, Math.min(0.3, h), 0) };
+        double w = target.getBbWidth();
+        float yaw = target instanceof LivingEntity le ? le.yBodyRot : target.getYRot();
+        Vec3 right = new Vec3(-Math.cos(Math.toRadians(yaw)), 0, -Math.sin(Math.toRadians(yaw))); // 身體右側（水平）
+        double side = w * 0.5, footY = Math.min(0.15, h * 0.2);
+        Vec3[] points = {
+            base.add(0, Math.min(target.getEyeHeight(), h), 0),            // 頭
+            base.add(0, h * 0.5, 0),                                         // 身體中心
+            base.add(right.scale(side)).add(0, h * 0.55, 0),                 // 右手
+            base.add(right.scale(-side)).add(0, h * 0.55, 0),                // 左手
+            base.add(right.scale(w * 0.25)).add(0, footY, 0),                // 右腳
+            base.add(right.scale(-w * 0.25)).add(0, footY, 0) };             // 左腳
         for (Vec3 p : points) {
             if (level.clip(new ClipContext(eye, p, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, viewer)).getType() != HitResult.Type.MISS) continue;
             if (smokeBetween(level, viewer, eye, p)) continue;
