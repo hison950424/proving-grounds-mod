@@ -367,8 +367,8 @@ final class AiPathfinder {
     /** 這個軸向只有一側貼牆時，往另一側偏 0.12 格。 */
     private double awayFromWall(BlockPos p, int dx, int dz) {
         BlockPos plus = p.offset(dx, 1, dz), minus = p.offset(-dx, 1, -dz);
-        boolean a = !level.getBlockState(plus).getCollisionShape(level, plus).isEmpty();
-        boolean b = !level.getBlockState(minus).getCollisionShape(level, minus).isEmpty();
+        boolean a = !AiPathfinder.shape(level.getBlockState(plus), level, plus).isEmpty();
+        boolean b = !AiPathfinder.shape(level.getBlockState(minus), level, minus).isEmpty();
         return a == b ? 0 : a ? -0.12 : 0.12;
     }
 
@@ -376,7 +376,7 @@ final class AiPathfinder {
     private boolean cutsLedge(BlockPos side) {
         BlockState here = level.getBlockState(side), under = level.getBlockState(side.below());
         if (isStair(here) || isStair(under)) return true;
-        return here.getCollisionShape(level, side).isEmpty() && under.getCollisionShape(level, side.below()).isEmpty();
+        return AiPathfinder.shape(here, level, side).isEmpty() && AiPathfinder.shape(under, level, side.below()).isEmpty();
     }
 
     /** 從站姿爬得進「上方只剩 1～1.5 格」的開口：至少接近一格高（更矮的用走的），最高同翻牆上限。 */
@@ -404,7 +404,7 @@ final class AiPathfinder {
                 return;
             }
             BlockState s = level.getBlockState(p);
-            if (hazard(s) || !s.getCollisionShape(level, p).isEmpty()) return; // 落點不能站
+            if (hazard(s) || !AiPathfinder.shape(s, level, p).isEmpty()) return; // 落點不能站
         }
     }
 
@@ -503,14 +503,14 @@ final class AiPathfinder {
             return posture == null ? NONE : new Cell(f, posture, true);
         }
         if (isStair(under)) return NONE; // 樓梯正上方由樓梯那一格代表
-        VoxelShape shape = openable(here) || (breakGlass && breakable(level, p)) ? null : here.getCollisionShape(level, p);
+        VoxelShape shape = openable(here) || (breakGlass && breakable(level, p)) ? null : AiPathfinder.shape(here, level, p);
         double f;
         if (shape != null && !shape.isEmpty()) {
             double top = shape.bounds().maxY;
             if (top > 0.75) return NONE; // 整格方塊：站在上面屬於上一格
             f = p.getY() + top;
-        } else if (!openable(under) && !under.getCollisionShape(level, p.below()).isEmpty()) {
-            double top = p.getY() - 1 + under.getCollisionShape(level, p.below()).bounds().maxY;
+        } else if (!openable(under) && !AiPathfinder.shape(under, level, p.below()).isEmpty()) {
+            double top = p.getY() - 1 + AiPathfinder.shape(under, level, p.below()).bounds().maxY;
             if (top < p.getY() - 0.01) return NONE; // 半磚類：屬於下一格
             f = top;
         } else if (here.getFluidState().is(FluidTags.WATER) || here.is(BlockTags.CLIMBABLE)) {
@@ -548,13 +548,19 @@ final class AiPathfinder {
             BlockState s = level.getBlockState(p);
             if (s.isAir() || openable(s) || (throughGlass && y >= (int) Math.floor(y0) && breakable(level, p))) continue;
             if (hazard(s) && y >= (int) Math.floor(y0)) return false;
-            VoxelShape shape = s.getCollisionShape(level, p);
+            VoxelShape shape = AiPathfinder.shape(s, level, p);
             if (shape.isEmpty()) continue;
             for (AABB part : shape.toAabbs()) {
                 if (part.move(p).intersects(box)) return false;
             }
         }
         return true;
+    }
+
+    /** 碰撞形狀（AI 規劃用）：原版樹葉對生物沒有碰撞（BlockCollisionMixin），但方塊狀態的預設形狀仍是整格，AI 必須當成空氣，否則身在樹葉裡或旁邊有樹葉時找不到路而卡住。
+     *  樹葉不能站（會緩降穿過）也不能當牆攀爬；迷宮樹葉不在樹葉標籤內，維持實心。 */
+    static VoxelShape shape(BlockState s, net.minecraft.world.level.BlockGetter level, BlockPos p) {
+        return s.is(BlockTags.LEAVES) ? net.minecraft.world.phys.shapes.Shapes.empty() : s.getCollisionShape(level, p);
     }
 
     static boolean openable(BlockState s) {

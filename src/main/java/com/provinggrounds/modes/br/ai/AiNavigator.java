@@ -177,7 +177,7 @@ final class AiNavigator {
         boolean ceiling = false;
         for (int dy = 1; dy <= 6 && !ceiling; dy++) {
             BlockPos p = head.above(dy);
-            ceiling = !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+            ceiling = !AiPathfinder.shape(level.getBlockState(p), level, p).isEmpty();
         }
         int walls = 0;
         for (Direction side : Direction.Plane.HORIZONTAL) {
@@ -766,7 +766,7 @@ final class AiNavigator {
         ServerLevel level = self.serverLevel();
         for (double h : new double[] { 0.7, 1.4 }) {
             BlockPos b = BlockPos.containing(p.x, p.y + h, p.z);
-            if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) return true;
+            if (!AiPathfinder.shape(level.getBlockState(b), level, b).isEmpty()) return true;
         }
         return false;
     }
@@ -1029,9 +1029,9 @@ final class AiNavigator {
         for (int i = 0; i <= 16; i++) {
             for (int s = 0; s < 2; s++) {
                 BlockPos p = base.above(s == 0 ? i : -i);
-                if (!level.getBlockState(p.below()).getCollisionShape(level, p.below()).isEmpty()
-                    && level.getBlockState(p).getCollisionShape(level, p).isEmpty()
-                    && level.getBlockState(p.above()).getCollisionShape(level, p.above()).isEmpty()) {
+                if (!AiPathfinder.shape(level.getBlockState(p.below()), level, p.below()).isEmpty()
+                    && AiPathfinder.shape(level.getBlockState(p), level, p).isEmpty()
+                    && AiPathfinder.shape(level.getBlockState(p.above()), level, p.above()).isEmpty()) {
                     return p;
                 }
             }
@@ -1067,7 +1067,7 @@ final class AiNavigator {
             BlockPos p = BlockPos.containing(self.getX() + dir.x * ahead, self.getY() + 0.1, self.getZ() + dir.z * ahead);
             if (AiPathfinder.openable(level.getBlockState(p))) return true;
             BlockPos head = p.above(2);
-            if (!level.getBlockState(head).getCollisionShape(level, head).isEmpty()) return true;
+            if (!AiPathfinder.shape(level.getBlockState(head), level, head).isEmpty()) return true;
         }
         return false;
     }
@@ -1151,7 +1151,7 @@ final class AiNavigator {
             for (Direction side : Direction.Plane.HORIZONTAL) {
                 BlockPos out = p.relative(side, AiPathfinder.isStair(s) ? 2 : 1);
                 if (AiPathfinder.isStair(s)) out = out.above();
-                if (!level.canSeeSky(out.above()) || !level.getBlockState(out).getCollisionShape(level, out).isEmpty()) continue;
+                if (!level.canSeeSky(out.above()) || !AiPathfinder.shape(level.getBlockState(out), level, out).isEmpty()) continue;
                 double d = out.distSqr(base);
                 if (entrance && d < doorDist) {
                     doorDist = d;

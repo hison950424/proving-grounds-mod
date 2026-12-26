@@ -351,8 +351,8 @@ final class AiMovementTacticsEvaluator {
             if (d.getStepX() * to.x + d.getStepZ() * to.z < 0.4) continue;
             BlockPos wall = feet.relative(d);
             if (!AiCover.full(level, wall)) continue;
-            int height = level.getBlockState(wall.above(2)).getCollisionShape(level, wall.above(2)).isEmpty() ? 2 : 3;
-            if (!level.getBlockState(wall.above(height)).getCollisionShape(level, wall.above(height)).isEmpty()) continue;
+            int height = AiPathfinder.shape(level.getBlockState(wall.above(2)), level, wall.above(2)).isEmpty() ? 2 : 3;
+            if (!AiPathfinder.shape(level.getBlockState(wall.above(height)), level, wall.above(height)).isEmpty()) continue;
             if (!level.noCollision(self, self.getBoundingBox().move(0, height - 1.0, 0))) continue;
             Vec3 eye = new Vec3(self.getX(), feet.getY() + height + WallClimb.PEEK_EYE_ABOVE, self.getZ());
             if (brain.senses.canSee(eye, chest)) return d;
@@ -496,7 +496,7 @@ final class AiMovementTacticsEvaluator {
         for (int i = 0; i <= 7; i++) {
             BlockPos p = base.above(i);
             if (!solid(level, p) || solid(level, p.above())) continue;
-            double top = p.getY() + level.getBlockState(p).getCollisionShape(level, p).max(Direction.Axis.Y);
+            double top = p.getY() + AiPathfinder.shape(level.getBlockState(p), level, p).max(Direction.Axis.Y);
             if (top <= self.getY() + 0.5) continue;
             AABB column = new AABB(self.getX() - 0.25, self.getY() + 0.5, self.getZ() - 0.25, self.getX() + 0.25, top + 0.9, self.getZ() + 0.25);
             return level.noCollision(self, column) ? top : Double.NaN;
@@ -618,6 +618,6 @@ final class AiMovementTacticsEvaluator {
     }
 
     private static boolean solid(BlockGetter level, BlockPos p) {
-        return !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+        return !AiPathfinder.shape(level.getBlockState(p), level, p).isEmpty();
     }
 }
