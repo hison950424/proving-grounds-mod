@@ -47,6 +47,41 @@ public abstract class ItemInHandLayerMixin {
         if (entity instanceof Player p && com.provinggrounds.core.Hitbox.handsStowedForManeuver(p, 0.0f)
                 && WallClimb.maneuverBlend(p, 0.0f) >= 0.5f) { // 手臂過渡到一半才藏起槍
             ci.cancel();
+            return;
+        }
+        // 0.88.21：使用護甲電池／進化核心：物品隨進度以肩膀為中心縮小並往胸口收，時間到剛好完全壓入（與第一人稱一致）
+        if (entity instanceof Player p && p.isUsingItem() && ItemStack.isSameItem(stack, p.getUseItem())
+                && (stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || stack.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) {
+            int total = Math.max(1, stack.getUseDuration());
+            float elapsed = total - p.getUseItemRemainingTicks() + net.minecraft.client.Minecraft.getInstance().getFrameTime();
+            float progress = Math.min(1f, Math.max(0f, elapsed / total));
+            float k = Math.min(1f, Math.max(0f, (progress - 0.3f) / 0.7f));
+            if (progress >= 0.995f) { ci.cancel(); return; }
+            float s = Math.max(0.02f, 1f - k * k * (3f - 2f * k)); // smoothstep：後段才明顯壓入
+            net.minecraft.client.model.HumanoidModel<?> model = ((ItemInHandLayer<?, ?>) (Object) this).getParentModel() instanceof net.minecraft.client.model.HumanoidModel<?> hm ? hm : null;
+            if (model != null) {
+                net.minecraft.client.model.geom.ModelPart part = arm == HumanoidArm.RIGHT ? model.rightArm : model.leftArm;
+                float sx = part.x / 16f, sy = part.y / 16f, sz = part.z / 16f;
+                poseStack.pushPose();
+                poseStack.translate(sx, sy, sz);
+                poseStack.scale(s, s, s);
+                poseStack.translate(-sx, -sy, -sz);
+                PG_PUSHED.set(Boolean.TRUE);
+            }
+        }
+    }
+
+    private static final ThreadLocal<Boolean> PG_PUSHED = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    @Inject(method = {
+        "renderArmWithItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+        "m_117184_(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"
+    }, at = @At("RETURN"), remap = false)
+    private void provinggrounds$popPress(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx, HumanoidArm arm,
+                                         PoseStack poseStack, MultiBufferSource buf, int light, CallbackInfo ci) {
+        if (PG_PUSHED.get()) {
+            PG_PUSHED.set(Boolean.FALSE);
+            poseStack.popPose();
         }
     }
 }

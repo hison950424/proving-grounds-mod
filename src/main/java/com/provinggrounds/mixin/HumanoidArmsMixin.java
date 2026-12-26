@@ -96,19 +96,19 @@ public abstract class HumanoidArmsMixin {
         applyBatteryArmPose(p, m);
     }
 
-    /** 胸口插能量核心：雙手往前收到胸口前方合握，讀條中隨進度輕輕往內按壓。 */
+    /** 胸口插能量核心：雙手往前收到胸口前方合握，讀條中隨進度逐漸往胸口收攏。 */
     private static void applyBatteryArmPose(Player p, HumanoidModel<?> m) {
         if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || p.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return;
         int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
         float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 8.0f));
         float progress = Math.min(1f, elapsed / (float) p.getUseItem().getUseDuration());
-        float press = (float) Math.sin(elapsed * (0.5f + 0.5f * progress)) * 0.15f * Math.max(0.35f, progress);
-        float targetX = -1.15f + press;
+        // 0.88.21：改成進度驅動（與第一人稱一致）：雙手隨進度一路往胸口收攏，沒有來回震動；物品縮進胸口在 ItemInHandLayerMixin
+        float targetX = -1.15f + 0.22f * progress;
         boolean core = p.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
         if (core) targetX -= 0.25f * lift; // 核心舉得更高
         for (int i = 0; i < 2; i++) {
             ModelPart arm = i == 0 ? m.rightArm : m.leftArm;
-            float yaw = i == 0 ? -0.55f : 0.55f;
+            float yaw = (i == 0 ? -1f : 1f) * (0.55f + 0.4f * progress);
             arm.xRot = arm.xRot + (targetX - arm.xRot) * lift;
             arm.yRot = arm.yRot + (yaw - arm.yRot) * lift;
             arm.zRot = arm.zRot * (1f - lift);
