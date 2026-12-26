@@ -141,7 +141,7 @@ public final class PGBlocks {
     public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.GrenadeEntity>> GRENADE_ENTITY =
         ENTITIES.register("grenade", () -> net.minecraft.world.entity.EntityType.Builder
             .<com.provinggrounds.item.GrenadeEntity>of(com.provinggrounds.item.GrenadeEntity::new, net.minecraft.world.entity.MobCategory.MISC)
-            .sized(0.18f, 0.18f).clientTrackingRange(8).updateInterval(1).build("grenade"));
+            .sized(0.135f, 0.135f).clientTrackingRange(8).updateInterval(1).build("grenade"));
 
     public static final RegistryObject<Item> REVIVE_CARD = ITEMS.register("revive_card",
         () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));

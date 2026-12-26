@@ -63,7 +63,8 @@
     "MultiPlayerGameModeMixin",
     "TaczUnloadClientMixin",
     "ItemEntityScaleMixin",
-    "TextDisplayDepthMixin"
+    "TextDisplayDepthMixin",
+    "TaczHitMarkMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-26　目前版本：**0.88.10**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-26　目前版本：**0.88.11**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.88.11（本機提交，未推送，待實測）**：①自製手榴彈碰撞箱 0.18→0.135（小 25%）。②看不到目標時打中不顯示擊中提示／音效／傷害數字（TaczHitMarkMixin＋HitVisibility：閃盲、或視線被方塊／煙擋住）；擊殺照常。
 - **0.88.10（本機提交，未推送，待實測）**：自己著火時取消原版火焰畫面，只留 ClientFireVignette 的邊緣紅橘（isOnFire 就觸發）。
 - **0.88.9（本機提交，未推送，待實測）**：①物資箱與空投 M24、M24 集束掉落項目整個移除（不再併入破片權重）。②模組內所有 lrtactical 投擲物換自製：團隊商店 shop.json（m67→破片、rgn→瞬爆、molotov→燃燒、煙霧、閃光；M24、集束刪）、槍王 gk.json（M24 類刪）、ArenaClass.Kits.throwable、槍械模式 weapon_mode_throwables 改 v2 鍵（預設自製五種，舊設定檔自動換新）、閃光絆線改丟自製閃光彈（GrenadeEntity.spawnAt），刪 compat/LrGrenades。GkMode 清舊階段投擲物改認標籤。
 - **0.88.8（本機提交，未推送，待實測）**：大逃殺物資箱（pools general/high/medical/attach＋crates/airdrop）的 lrtactical／suffuse 投擲物全換成自製（m67、m24、m24_cluster→破片；rgn→瞬爆；smoke→煙霧；flash→閃光；molotov→燃燒），權重不變。AiItems 集合與 Capacity 重量加上自製 id，AI 可撿可丟（flash/smoke/fire/impact 的 AI 丟法是沿用既有流程，未實測）。arena 團隊／商店仍用 lrtactical。
@@ -147,4 +148,3 @@
 - 0.65.0（待測）：道具放的臨時方塊（雪牆、快乾水泥、摺疊掩體、泡沫、空橋、鷹架、碉堡、違章建築、衝天柱、路障、霍格華茲樓梯、鬼打牆迷宮，凡走 `DeployedStructures.register`）的裂痕隨存活時間加深：`DeployedStructures.progress`＝存活時間比例＋已受傷害比例，每 10 tick（`tickCracks`）用 `destroyBlockProgress` 送階段（階段變了才送，每 200 tick 補送一次，客戶端 400 tick 會丟掉）；兩者相加≥1 且時間還沒到 98% 就提早壞（**受傷的牆會比原本早壞**，若覺得太狠改成只看時間）。`LIFE`／`SHOWN` 只存記憶體，重開伺服器後舊方塊沒有裂痕（到期清除照舊）。
 - 0.64.1（待測）：DASH 在空中結束時保留慣性（`Plan15Specials.DASH_AIR_COAST`＝0.6 格／tick，約衝刺 1.25 的 48%，之後空氣阻力每 tick ×0.91 自然衰減，約 14 tick 剩 0.16；客戶端 DASH 旗標再讓開 `DASH_COAST_TICKS`＝14 tick 的空中限速，否則 `ClientAirStrafe` 會立刻壓掉）；地面結束仍收到 0.2。若實測滑太遠調小 `DASH_AIR_COAST`。
 - 0.64.0（待測）：(1) 近戰也能破壞子彈打得壞的方塊：`MeleeGlassPacket.tryBreakGlass` 對有 `BlockDurability.hardnessOf` 的方塊（木板、原木、木門、活板門、柵欄、鐵柵欄、樹葉）呼叫 `BlockDurability.hit`，傷害＝近戰輕／重擊顯示傷害（20／55），和子彈共用同一份累積耐久、同樣只在大逃殺可破壞範圍；玻璃與道具臨時地形本來就能近戰打。徒手不算。(2) 主手或副手拿盾牌（原版盾、閃光盾、擊退盾）時右鍵不能和方塊／實體互動（`InteractEvents.block` 加 `holdsShield`，F 鍵互動仍可，舉盾照舊）。**沒做**：牆、石頭等子彈本來也打不壞的方塊不變。
-- 0.63.0～0.63.3（都待測）：0.63.0 進化核心（進度 150／350／650、擊倒與扶人 +50、核心讀條 5 秒 +150、紅甲不能用、電池滿盾不能用，AI 安全時用；貼圖暫用）；0.63.1 飛撲碰地武器冷卻 `DiveLock.LAND_COOLDOWN` 5→2；0.63.2 趴著按跳躍＝起身（`ClientForgeEvents`＋`BRMovement.onJump` 擋未站直）、`HumanoidArmsMixin` 的 `hat` 跟著 `head`；0.63.3 醫療品只剩 AI-2／Surv12（CAR 移出 `pools/medical.json`，權重併入 791／119）。
