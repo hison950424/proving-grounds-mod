@@ -48,6 +48,9 @@ public final class ClientEquipAnim {
             }
             draw = p.isCreative() || EquipLock.exempt(now) ? 0 : EquipLock.draw(now);
             if (p.isCreative()) phaseEnd = phaseStart = -1000;
+            // 客戶端先預測鎖定：不等伺服器的冷卻封包回來（那段延遲裡的點擊原本會穿過去）；手榴彈與槍另有自己的預測
+            else if (!(now.getItem() instanceof GrenadeItem) && EquipLock.lockable(now) && !(shown.isEmpty() && now.isEmpty()))
+                p.getCooldowns().addCooldown(now.getItem(), Math.max(0, phaseEnd - p.tickCount) + draw);
         }
         lastSlot = slot;
         lastStack = now.copy();

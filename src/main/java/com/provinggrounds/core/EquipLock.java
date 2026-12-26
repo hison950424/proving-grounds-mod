@@ -80,6 +80,14 @@ public final class EquipLock {
     @SubscribeEvent
     public static void onTick(TickEvent.PlayerTickEvent e) {
         if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p)) return;
+        update(p);
+    }
+
+    /**
+     * 立刻處理切換（0.81.4 修漏洞）：切換快捷欄的封包與右鍵／左鍵封包常在同一個 tick 處理，
+     * 但原本要等這一 tick 的玩家 tick 結尾才加鎖，那一下的點擊會直接穿過去。所以每個互動事件開頭都先呼叫這裡。
+     */
+    public static void update(ServerPlayer p) {
         ItemStack now = p.getMainHandItem();
         long tick = p.tickCount;
         State st = LAST.computeIfAbsent(p.getUUID(), k -> { State n = new State(); n.slot = p.getInventory().selected; n.stack = now.copy(); n.shown = now.copy(); return n; });
@@ -99,6 +107,21 @@ public final class EquipLock {
         st.stack = now.copy();
     }
 
+    /** 唯讀：有還沒處理的切換（給網路執行緒上的封包檢查用，不改任何狀態）。 */
+    public static boolean pendingSwitch(net.minecraft.world.entity.player.Player p) {
+        State st = LAST.get(p.getUUID());
+        if (st == null || p.isCreative()) return false;
+        ItemStack now = p.getMainHandItem();
+        boolean switched = st.slot != p.getInventory().selected
+            || (!st.stack.isEmpty() && !now.isEmpty() && !ItemStack.isSameItem(st.stack, now));
+        return switched && lockable(now);
+    }
+
+    /** 這個玩家現在不能用左右鍵（已鎖定，或剛切換還沒來得及加鎖）。 */
+    public static boolean blocked(net.minecraft.world.entity.player.Player p) {
+        return locked(p) || pendingSwitch(p);
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         LAST.remove(e.getEntity().getUUID());
@@ -106,13 +129,43 @@ public final class EquipLock {
     }
 
     /** 左鍵打人、打方塊：取出完成前不行（槍與刀、空手除外）。 */
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onAttack(AttackEntityEvent e) {
+        if (e.getEntity() instanceof ServerPlayer sp) update(sp);
         if (locked(e.getEntity())) e.setCanceled(true);
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock e) {
+        if (e.getEntity() instanceof ServerPlayer sp) update(sp);
         if (locked(e.getEntity())) e.setCanceled(true);
+    }
+
+    /** 右鍵：空中使用、對方塊使用、對實體使用（原版冷卻也會擋，這裡是同一 tick 切換的保險）。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRightClickItem(PlayerInteractEvent.RightClickItem e) {
+        if (e.getEntity() instanceof ServerPlayer sp) update(sp);
+        if (locked(e.getEntity())) { e.setCanceled(true); e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL); }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock e) {
+        if (e.getEntity() instanceof ServerPlayer sp) update(sp);
+        if (locked(e.getEntity()) && lockable(e.getItemStack())) { e.setCanceled(true); e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL); }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract e) {
+        if (e.getEntity() instanceof ServerPlayer sp) update(sp);
+        if (locked(e.getEntity()) && lockable(e.getItemStack())) { e.setCanceled(true); e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL); }
+    }
+
+    /** 開始吃喝、讀條、舉盾等持續使用（醫療品與電池走這條）。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onUseStart(net.minecraftforge.event.entity.living.LivingEntityUseItemEvent.Start e) {
+        if (e.getEntity() instanceof ServerPlayer sp) {
+            update(sp);
+            if (locked(sp) && lockable(e.getItem())) e.setCanceled(true);
+        }
     }
 }
