@@ -29,8 +29,8 @@ public abstract class GrenadeItem extends Item {
     /** 物品代號（AI 辨認與掐雷表用，格式同 lrtactical 的 ThrowableId）。 */
     public abstract String throwableId();
 
-    /** 準備時間：與第一人稱拔插銷動畫（0.6 秒）同步，拔完前放開不會投出。 */
-    public int prepareTicks() { return 12; }
+    /** 準備時間：與第一人稱拔插銷動畫（0.8 秒）同步，拔完前放開不會投出。 */
+    public int prepareTicks() { return 16; }
 
     public int fuseTicks() { return 50; }
 
@@ -73,7 +73,8 @@ public abstract class GrenadeItem extends Item {
     /** 掐到引信燒完：在手上爆炸。 */
     @Override
     public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remaining) {
-        if (level.isClientSide() || getUseDuration(stack) - remaining < fuseTicks()) return;
+        // 引信從拔銷完成（prepareTicks）之後才開始燒
+        if (level.isClientSide() || getUseDuration(stack) - remaining - prepareTicks() < fuseTicks()) return;
         entity.stopUsingItem();
         // 時間到：瞬間丟出並爆炸（在眼前約 0.8 格處引爆，同時播出手音效）
         GrenadeEntity g = GrenadeEntity.create(level, entity, stack, throwSpeed(), 1);
@@ -90,7 +91,8 @@ public abstract class GrenadeItem extends Item {
     public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeLeft) {
         int held = getUseDuration(stack) - timeLeft;
         if (held < prepareTicks() || DiveLock.weaponsLocked(entity) || level.isClientSide()) return;
-        GrenadeEntity.create(level, entity, stack, throwSpeed(), Math.max(1, fuseTicks() - held));
+        boolean low = entity instanceof Player lp && GrenadeMode.isLow(lp);
+        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, fuseTicks() - (held - prepareTicks())), low);
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
             p.getCooldowns().addCooldown(this, 8);

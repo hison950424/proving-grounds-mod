@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "0.44.0-m17"; // 0.44.0-m17 = 背包槍間搬移配件封包、0.44.0-m16 = 背包丟指定數量封包、0.44.0-m15 = 背包拆配件封包、0.44.0-m14 = 容量背包、 0.44.0-m13 = 結算 Row 加 RP 欄位、0.44.0-m12 = 護甲同步多畫面邊框脈衝欄位、0.44.0-m11 = 結算面板加隊伍分組（Row 多 teamKey）、0.44.0-m10 = AI 強度分級（大廳狀態）、0.44.0-m9 = 進化護甲護盾同步、0.44.0-m8 = 特殊道具第四批（外觀旗標、視角互換）、0.44.0-m7 = 特殊道具第三批（無人機遙控、鎖頭目標）、0.44.0-m6 = 特殊道具第二批（火牆、螢幕震盪、絆線）、0.44.0-m5 = 特殊道具按 Q 拿起、右鍵施放、0.44.0-m4 = 特殊道具第一批（體型同步、區域外觀）、0.44.0-m3 = 重生點保護預覽同步、戰術拋繩梯、0.44.0-m2 = 大地圖隊友死亡標記、0.44.0-m1 = 新版身法（飛撲、窺探、空中變向、樓梯步）、 自 0.44.0 起連線版本標籤改用版本號字串；0.44.0 = AI 戰鬥重構、44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "0.44.0-m18"; // 0.44.0-m18 = 手榴彈高低拋封包、0.44.0-m17 = 背包槍間搬移配件封包、0.44.0-m16 = 背包丟指定數量封包、0.44.0-m15 = 背包拆配件封包、0.44.0-m14 = 容量背包、 0.44.0-m13 = 結算 Row 加 RP 欄位、0.44.0-m12 = 護甲同步多畫面邊框脈衝欄位、0.44.0-m11 = 結算面板加隊伍分組（Row 多 teamKey）、0.44.0-m10 = AI 強度分級（大廳狀態）、0.44.0-m9 = 進化護甲護盾同步、0.44.0-m8 = 特殊道具第四批（外觀旗標、視角互換）、0.44.0-m7 = 特殊道具第三批（無人機遙控、鎖頭目標）、0.44.0-m6 = 特殊道具第二批（火牆、螢幕震盪、絆線）、0.44.0-m5 = 特殊道具按 Q 拿起、右鍵施放、0.44.0-m4 = 特殊道具第一批（體型同步、區域外觀）、0.44.0-m3 = 重生點保護預覽同步、戰術拋繩梯、0.44.0-m2 = 大地圖隊友死亡標記、0.44.0-m1 = 新版身法（飛撲、窺探、空中變向、樓梯步）、 自 0.44.0 起連線版本標籤改用版本號字串；0.44.0 = AI 戰鬥重構、44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -171,6 +171,8 @@ public final class PGNetwork {
             MoveAttachmentPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 背包拖移槍上配件到另一把槍
         CHANNEL.registerMessage(id++, DetachAttachmentPacket.class, DetachAttachmentPacket::encode, DetachAttachmentPacket::decode,
             DetachAttachmentPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 背包畫面拆槍上配件
+        CHANNEL.registerMessage(id++, GrenadeModePacket.class, GrenadeModePacket::encode, GrenadeModePacket::decode,
+            GrenadeModePacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 手榴彈左鍵切換高拋／低拋
         CHANNEL.registerMessage(id++, OpenInventoryPacket.class, OpenInventoryPacket::encode, OpenInventoryPacket::decode,
             OpenInventoryPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 附近沒有箱子：照常開物品欄
 

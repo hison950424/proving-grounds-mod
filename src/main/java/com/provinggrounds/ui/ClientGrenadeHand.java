@@ -32,7 +32,7 @@ public final class ClientGrenadeHand {
 
     private static ItemStack lastStack = ItemStack.EMPTY;
     private static boolean wasUsing;
-    private static int lastHeld, lastPrepare = 12;
+    private static int lastHeld, lastPrepare = 16;
     private static int throwStart = -1000;
     private static int equipStart = -1000;
     private static int cancelStart = -1000, cancelHeld;

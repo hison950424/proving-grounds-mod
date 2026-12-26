@@ -31,12 +31,17 @@ public class GrenadeEntity extends ThrowableItemProjectile {
 
     /** 從 owner 眼睛前方生成並丟出；speed 0＝直接掉在腳邊（手上爆用）。 */
     static GrenadeEntity create(Level level, LivingEntity owner, ItemStack stack, float speed, int fuse) {
+        return create(level, owner, stack, speed, fuse, false);
+    }
+
+    /** low＝低拋：從腰部高度出手、不加上拋量（速度由呼叫端決定）。 */
+    static GrenadeEntity create(Level level, LivingEntity owner, ItemStack stack, float speed, int fuse, boolean low) {
         GrenadeEntity e = new GrenadeEntity(PGBlocks.GRENADE_ENTITY.get(), level);
         e.setOwner(owner);
         e.setItem(stack.copyWithCount(1));
         e.fuse = fuse;
-        e.setPos(owner.getX(), owner.getEyeY() - 0.12, owner.getZ());
-        if (speed > 0) e.setDeltaMovement(owner.getLookAngle().scale(speed).add(0.0, 0.08, 0.0));
+        e.setPos(owner.getX(), owner.getEyeY() - (low ? 0.65 : 0.12), owner.getZ());
+        if (speed > 0) e.setDeltaMovement(owner.getLookAngle().scale(speed).add(0.0, low ? 0.0 : 0.08, 0.0));
         level.addFreshEntity(e);
         return e;
     }

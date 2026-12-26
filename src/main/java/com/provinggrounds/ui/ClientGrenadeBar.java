@@ -10,8 +10,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 檔案: ClientGrenadeBar.java（只在客戶端，計畫書 44）
- * 目的: 拿著自製手榴彈按住右鍵時，在準心下方畫引信進度條（紅色由左往右填滿，滿了＝爆炸），讓玩家看得出掐雷還剩多久。
+ * 檔案: ClientGrenadeBar.java（只在客戶端，計畫書 44、47）
+ * 目的: 拿著自製手榴彈時：準心上下兩段圓弧（上＝高拋、下＝低拋，選中的實白、另一條淡白）；按住右鍵時準心左側直立進度條
+ *   （長 30、寬 3、無黑框、由下往上）：白色半透明＝拔銷進度（prepareTicks），拔完後紅色從底部往上蓋，蓋滿＝爆炸。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGrenadeBar {
@@ -21,16 +22,32 @@ public final class ClientGrenadeBar {
     public static void onOverlay(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         var p = mc.player;
-        if (p == null || !p.isUsingItem() || !(p.getUseItem().getItem() instanceof GrenadeItem g)) return;
-        int held = p.getTicksUsingItem();
-        float prog = Math.min(1f, (held + event.getPartialTick()) / g.fuseTicks());
+        if (p == null || mc.screen != null || !(p.getMainHandItem().getItem() instanceof GrenadeItem g)) return;
         GuiGraphics gg = event.getGuiGraphics();
-        int w = 60, h = 5;
-        int x = event.getWindow().getGuiScaledWidth() / 2 - w / 2;
-        int y = event.getWindow().getGuiScaledHeight() / 2 + 24;
-        gg.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xC0000000);
-        gg.fill(x, y, x + w, y + h, 0xFF303030);
-        boolean ready = held >= g.prepareTicks();
-        gg.fill(x, y, x + (int) (w * prog), y + h, prog > 0.8f ? 0xFFFF3030 : ready ? 0xFFE04848 : 0xFF909090);
+        int cx = event.getWindow().getGuiScaledWidth() / 2, cy = event.getWindow().getGuiScaledHeight() / 2;
+        boolean low = ClientGrenadeMode.low();
+        arc(gg, cx, cy, true, low ? 0x50FFFFFF : 0xFFFFFFFF);
+        arc(gg, cx, cy, false, low ? 0xFFFFFFFF : 0x50FFFFFF);
+        if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof GrenadeItem)) return;
+        float t = p.getTicksUsingItem() + event.getPartialTick();
+        int len = 30, w = 3;
+        int x = cx - 15 - w, bottom = cy + len / 2;
+        float prep = Math.min(1f, t / g.prepareTicks());
+        gg.fill(x, bottom - Math.round(len * prep), x + w, bottom, 0x80FFFFFF);
+        if (t > g.prepareTicks()) {
+            float fuse = Math.min(1f, (t - g.prepareTicks()) / g.fuseTicks());
+            gg.fill(x, bottom - Math.round(len * fuse), x + w, bottom, fuse > 0.8f ? 0xFFFF3030 : 0xFFE04848);
+        }
+    }
+
+    /** 準心上方（up）或下方的一段圓弧。 */
+    private static void arc(GuiGraphics gg, int cx, int cy, boolean up, int color) {
+        int r = 11;
+        for (int a = 35; a <= 145; a += 5) {
+            double rad = Math.toRadians(a);
+            int px = cx + (int) Math.round(Math.cos(rad) * r) - 1;
+            int py = cy + (int) Math.round((up ? -1 : 1) * Math.sin(rad) * r) - 1;
+            gg.fill(px, py, px + 2, py + 2, color);
+        }
     }
 }
