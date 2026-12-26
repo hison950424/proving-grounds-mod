@@ -266,10 +266,10 @@ public class ArmorBatteryItem extends Item {
 
     // ── Item 行為：讀條到時間才一次生效 ──────────────────────────────────────
 
-    /** 小電讀條 3 秒、大電 5 秒（與 APEX 相同）；時間到才瞬間補盾，期間被槍打中就中斷。 */
-    public static final int SMALL_USE_TICKS = 60, LARGE_USE_TICKS = 100;
+    /** 小電讀條 2 秒、大電 4 秒（0.88.14 各減 1 秒）；時間到才瞬間補盾，期間被槍打中就中斷。 */
+    public static final int SMALL_USE_TICKS = 40, LARGE_USE_TICKS = 80;
     /** 小電一次補的護盾；大電直接補滿。 */
-    public static final double SMALL_HEAL = 15.0;
+    public static final double SMALL_HEAL = 30.0;
     /** 護盾已滿時再用電池得到的升級值（累積傷害）。 */
     public static final double SMALL_UPGRADE = 25.0, LARGE_UPGRADE = 70.0;
 
@@ -468,8 +468,8 @@ public class ArmorBatteryItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.literal(large
-            ? "讀條 5 秒，時間到護盾瞬間補滿；護盾已滿時不能用"
-            : "讀條 3 秒，時間到護盾瞬間補 15；護盾已滿時不能用").withStyle(ChatFormatting.AQUA));
+            ? "讀條 4 秒，時間到護盾瞬間補滿；護盾已滿時不能用"
+            : "讀條 2 秒，時間到護盾瞬間補 30；護盾已滿時不能用").withStyle(ChatFormatting.AQUA));
         tooltip.add(Component.literal("單擊右鍵開始讀條（再按右鍵／數字鍵取消；被打也不會中斷，倒地、飛撲、攀爬才會）").withStyle(ChatFormatting.GRAY));
     }
 }

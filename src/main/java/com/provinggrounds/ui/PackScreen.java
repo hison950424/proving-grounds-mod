@@ -709,10 +709,11 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         int panel = t != null ? t.panel : panelAt(mx);
         if (panel == src.panel || panel == PANEL_EQUIP) return true;
         if (panel == PANEL_NEAR) {
-            if (src.panel == PANEL_PACK) { for (Slot gs : src.all) click(gs, ClickType.QUICK_MOVE); } // 背包 → 附近的箱子（整組）
-            else {
-                Slot e = firstEmpty(PackMenu.NEARBY, menu.slots.size(), src.slot.getItem());
-                if (e != null) moveBetween(src.slot, e);
+            // 0.88.14：拖到左邊「附近」欄一律整組丟到地上（不論有沒有開箱子；要放進箱子用 Shift 點擊或雙擊）。原本不能丟的照舊（伺服器的 mayPickup／丟棄規則）
+            if (src.panel == PANEL_PACK) dropAmount(src, src.total());
+            else if (src.panel != PANEL_NEAR) {
+                click(src.slot, ClickType.PICKUP);
+                slotClicked(null, -999, 0, ClickType.PICKUP);
             }
         } else { // 到背包欄
             if (src.panel == PANEL_NEAR) { for (Slot gs : src.all) click(gs, ClickType.QUICK_MOVE); }
