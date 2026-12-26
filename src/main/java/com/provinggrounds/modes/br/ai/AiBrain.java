@@ -1198,14 +1198,28 @@ final class AiBrain {
     }
 
 
-    /** 脫戰（5 秒沒看到敵人、沒受擊）且手上的槍低於彈匣 70% 就補彈。 */
+    /**
+     * 脫戰（5 秒沒看到敵人、沒受擊）時補彈：先看手上的槍；手上不是槍、或手上的槍不缺彈，就找第 1、2 格裡
+     * 低於彈匣 70% 且身上有備彈的槍（含副槍），切過去（下一輪就會裝填）。0.88.18：原本只認手上那把，
+     * 從箱子拿到槍與子彈、槍還在快捷欄沒拿在手上時要拖到第一次交戰才補。
+     */
     private void idleReload() {
         if (now % 10 != 0 || self.isUsingItem() || TaczBot.isReloading(self)) return;
-        ItemStack gun = self.getMainHandItem();
-        if (!AiItems.isGun(gun) || AiItems.reserve(self, gun) <= 0) return;
         boolean calm = senses.alert == null && now >= exposedUntil && senses.hits.stream().noneMatch(h -> now - h.tick() < 100)
             && senses.contacts.values().stream().noneMatch(c -> c.visible || now - c.seenTick < 100);
-        if (calm && AiItems.lowForIdle(TaczBot.loaded(gun), AiItems.magSize(gun))) TaczBot.reload(self);
+        if (!calm) return;
+        ItemStack gun = self.getMainHandItem();
+        if (AiItems.isGun(gun) && AiItems.reserve(self, gun) > 0 && AiItems.lowForIdle(TaczBot.loaded(gun), AiItems.magSize(gun))) {
+            TaczBot.reload(self);
+            return;
+        }
+        for (int slot = HotbarRules.LARGE_A; slot <= HotbarRules.LARGE_B; slot++) {
+            ItemStack other = self.getInventory().getItem(slot);
+            if (other == gun || !AiItems.isGun(other) || AiItems.reserve(self, other) <= 0) continue;
+            if (!AiItems.lowForIdle(TaczBot.loaded(other), AiItems.magSize(other))) continue;
+            select(slot, Prio.TRAVEL); // 切過去；拔槍完成後下一輪由上面那段裝填
+            return;
+        }
     }
 
     private boolean doGoal() {
