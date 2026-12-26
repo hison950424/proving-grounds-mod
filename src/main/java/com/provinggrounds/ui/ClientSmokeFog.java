@@ -25,7 +25,7 @@ public final class ClientSmokeFog {
         var cam = mc.gameRenderer.getMainCamera().getPosition();
         float best = 0f;
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (!(e instanceof SmokeCloudEntity c) || c.visualOnly()) continue; // 特殊道具煙幕彈的外觀不起霧（維持原本沒有霧的行為）
+            if (!(e instanceof SmokeCloudEntity c)) continue;
             double d = Math.sqrt(c.distanceToSqr(cam.x, cam.y - 2.0, cam.z)); // 煙團中心在實體上方約 2 格
             // 只有鏡頭確實在煙團內部才起霧：半徑 60% 以外完全沒有，往中心 30% 才到全濃（煙邊不起霧）
             float inside = (float) Mth.clamp((c.radius() * 0.6 - d) / (c.radius() * 0.3), 0.0, 1.0);

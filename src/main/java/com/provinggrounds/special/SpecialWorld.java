@@ -57,10 +57,7 @@ public final class SpecialWorld {
 
     private static final Map<UUID, Burn> BURNS = new HashMap<>();
     private static final List<Cloud> BLIND = new ArrayList<>();
-    private static final List<Area> SMOKES = new ArrayList<>();
     private static final List<Entity> SMOKE_FX = new ArrayList<>();
-    /** 煙幕彈圓柱的高度（格）：比人高一點，站著蹲著都被遮住。 */
-    private static final double SMOKE_HEIGHT = 3.2;
     private static final List<Area> GASES = new ArrayList<>();
     private static final List<SnowTrail> SNOW = new ArrayList<>();
     private static final List<SnowColumn> COLUMNS = new ArrayList<>();
@@ -86,13 +83,11 @@ public final class SpecialWorld {
     }
 
     public static void addSmoke(ServerPlayer p) {
-        long end = p.server.getTickCount() + SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
-        SMOKES.add(new Area(p.serverLevel(), p.position(), end, p.getUUID()));
-        // 0.88.22：外觀改用自製煙霧彈的貼片煙團（只畫外觀；擋視線、AI 判定仍是上面這個 Area 圓柱）
+        // 0.88.22：整套改用自製煙霧彈的煙團實體（貼片外觀、起霧、擋視線與擊中提示、AI 判定），形狀是球形；半徑與持續時間照特殊道具設定
         var fx = com.provinggrounds.registry.PGBlocks.SMOKE_CLOUD.get().create(p.serverLevel());
         if (fx != null) {
             fx.setPos(p.getX(), p.getY(), p.getZ());
-            fx.configure(SpecialConfig.get().smokeRadius.get(), SpecialConfig.ticks(SpecialConfig.get().smokeSeconds), true);
+            fx.configure(SpecialConfig.get().smokeRadius.get(), SpecialConfig.ticks(SpecialConfig.get().smokeSeconds), true); // special＝判定半徑用自己的
             p.serverLevel().addFreshEntity(fx);
             SMOKE_FX.add(fx);
         }
@@ -105,60 +100,10 @@ public final class SpecialWorld {
         level.playSound(null, at.x, at.y, at.z, SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 1f, 0.7f);
     }
 
-    /** from 到 to 的視線有沒有穿過煙幕彈的煙或火牆（AI 感知用）。 */
+    /** from 到 to 的視線有沒有穿過煙幕彈的煙或火牆（偵察用）。煙幕彈現在是跟自製煙霧彈同一套的煙團實體（球形）。 */
     public static boolean smokeBlocks(ServerLevel level, Vec3 from, Vec3 to) {
         if (AssaultSpecials.wallBlocks(level, from, to)) return true; // 火牆
-        if (SMOKES.isEmpty()) return false;
-        double r = SpecialConfig.get().smokeRadius.get();
-        Vec3 d = to.subtract(from);
-        int steps = Math.max(1, (int) Math.ceil(d.length() / 0.75));
-        for (Area a : SMOKES) {
-            if (a.level() != level) continue;
-            for (int i = 0; i <= steps; i++) {
-                Vec3 p = from.add(d.scale(i / (double) steps));
-                double dx = p.x - a.center().x, dz = p.z - a.center().z, dy = p.y - a.center().y;
-                if (dy >= -0.5 && dy <= SMOKE_HEIGHT + 0.3 && dx * dx + dz * dz <= r * r) return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 救援用的嚴格版：視線要穿過「已展開至少 expandTicks、還能維持 minRemaining 以上」的煙，
-     * 半徑打 radiusRatio 折（煙邊緣太薄不算）。
-     */
-    public static boolean smokeOccludes(ServerLevel level, Vec3 from, Vec3 to, double radiusRatio, int expandTicks, int minRemaining) {
-        if (SMOKES.isEmpty()) return false;
-        double r = SpecialConfig.get().smokeRadius.get() * radiusRatio;
-        long total = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
-        long now = level.getServer().getTickCount();
-        Vec3 d = to.subtract(from);
-        int steps = Math.max(1, (int) Math.ceil(d.length() / 0.75));
-        for (Area a : SMOKES) {
-            long left = a.end() - now;
-            if (a.level() != level || left < minRemaining || total - left < expandTicks) continue;
-            for (int i = 0; i <= steps; i++) {
-                Vec3 p = from.add(d.scale(i / (double) steps));
-                double dx = p.x - a.center().x, dz = p.z - a.center().z, dy = p.y - a.center().y;
-                if (dy >= -0.5 && dy <= SMOKE_HEIGHT + 0.3 && dx * dx + dz * dz <= r * r) return true;
-            }
-        }
-        return false;
-    }
-
-    /** 這個點在不在某團可靠煙霧的中心範圍內（水平距離 ≤ 半徑 × centerRatio）。 */
-    public static boolean smokeCovers(ServerLevel level, Vec3 pos, double centerRatio, int expandTicks, int minRemaining) {
-        if (SMOKES.isEmpty()) return false;
-        double r = SpecialConfig.get().smokeRadius.get() * centerRatio;
-        long total = SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
-        long now = level.getServer().getTickCount();
-        for (Area a : SMOKES) {
-            long left = a.end() - now;
-            if (a.level() != level || left < minRemaining || total - left < expandTicks) continue;
-            double dx = pos.x - a.center().x, dz = pos.z - a.center().z, dy = pos.y - a.center().y;
-            if (dy >= -1 && dy <= SMOKE_HEIGHT && dx * dx + dz * dz <= r * r) return true;
-        }
-        return false;
+        return com.provinggrounds.compat.SmokeTweaks.segmentThroughSmoke(level, from, to);
     }
 
     public static void addSnowTrail(ServerPlayer p) {
@@ -260,9 +205,7 @@ public final class SpecialWorld {
     }
 
     private static void tickSmoke(long now) {
-        if (SMOKES.isEmpty()) { SMOKE_FX.clear(); return; }
-        SMOKES.removeIf(a -> a.end() <= now);
-        SMOKE_FX.removeIf(fx -> fx.isRemoved()); // 外觀實體自己到時間會消失；這裡只清掉已移除的參照
+        SMOKE_FX.removeIf(fx -> fx.isRemoved()); // 煙團實體自己到時間會消失；這裡只清掉已移除的參照
     }
 
     private static void tickGas(MinecraftServer server, long now) {
@@ -367,7 +310,6 @@ public final class SpecialWorld {
     public static void cleanup(MinecraftServer server) {
         BURNS.clear();
         BLIND.clear();
-        SMOKES.clear();
         for (Entity fx : SMOKE_FX) fx.discard();
         SMOKE_FX.clear();
         GASES.clear();

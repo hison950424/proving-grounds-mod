@@ -46,9 +46,9 @@ public final class HitVisibility {
     }
 
     private static boolean smokeBetween(Level level, Entity viewer, Vec3 a, Vec3 b) {
-        double radius = SmokeTweaks.radius() * 0.85;
-        AABB box = new AABB(a, b).inflate(radius + 1);
+        AABB box = new AABB(a, b).inflate(SmokeTweaks.maxRadius() + 1);
         for (Entity s : level.getEntities(viewer, box, x -> SmokeTweaks.isSmoke(x) && x.tickCount >= SmokeTweaks.RELEASE_TICK)) {
+            double radius = SmokeTweaks.radiusOf(s) * 0.85;
             Vec3 ab = b.subtract(a);
             double len = ab.lengthSqr();
             double t = len < 1e-6 ? 0 : Math.max(0, Math.min(1, s.position().subtract(a).dot(ab) / len));

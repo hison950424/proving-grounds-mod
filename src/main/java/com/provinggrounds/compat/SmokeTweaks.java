@@ -29,7 +29,7 @@ public final class SmokeTweaks {
     private SmokeTweaks() {}
 
     public static boolean isSmoke(Entity e) {
-        return isLrtSmoke(e) || (e instanceof com.provinggrounds.item.SmokeCloudEntity c && !c.visualOnly()); // 自製煙團的 tickCount 從 40 起算、getLife＝460，AI 判定直接適用
+        return isLrtSmoke(e) || e instanceof com.provinggrounds.item.SmokeCloudEntity; // 自製煙團的 tickCount 從 40 起算、getLife＝460，AI 判定直接適用
     }
 
     /** 只有 lrtactical 的煙幕彈（要調引信、壽命、補粒子的那種）。 */
@@ -51,6 +51,30 @@ public final class SmokeTweaks {
 
     public static double extraRadius() {
         return config(() -> PGConfig.SERVER.smokeExtraRadius.get(), 2.0);
+    }
+
+    /** 這團煙實際的判定半徑：特殊道具煙幕彈用自己的半徑，其餘（lrtactical 與自製煙霧彈）照原本的固定值。 */
+    public static double radiusOf(Entity e) {
+        return e instanceof com.provinggrounds.item.SmokeCloudEntity c && c.special() ? c.radius() : radius();
+    }
+
+    /** 場上可能出現的最大煙半徑（搜尋範圍用）。 */
+    public static double maxRadius() {
+        double sp = 8.0;
+        try { sp = com.provinggrounds.special.SpecialConfig.get().smokeRadius.get(); } catch (RuntimeException ignored) { }
+        return Math.max(radius(), sp);
+    }
+
+    /** from 到 to 的視線有沒有穿過已經冒煙的煙團（球形，中心在實體上方 1.5 格）；AI 以外的偵察用。 */
+    public static boolean segmentThroughSmoke(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 to) {
+        net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(from, to).inflate(maxRadius() + 1);
+        for (Entity s : level.getEntities((Entity) null, box, x -> isSmoke(x) && x.tickCount >= RELEASE_TICK)) {
+            net.minecraft.world.phys.Vec3 ab = to.subtract(from), c = s.position().add(0, 1.5, 0);
+            double len = ab.lengthSqr(), t = len < 1e-6 ? 0 : Math.max(0, Math.min(1, c.subtract(from).dot(ab) / len));
+            double r = radiusOf(s);
+            if (from.add(ab.scale(t)).distanceToSqr(c) < r * r) return true;
+        }
+        return false;
     }
 
     /** 加大後的濃煙半徑。 */

@@ -349,9 +349,9 @@ final class AiSenses {
         HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self));
         if (hit.getType() != HitResult.Type.MISS) return false;
         if (SpecialWorld.smokeBlocks(level, from, to)) return false;
-        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1);
+        AABB box = new AABB(from, to).inflate(com.provinggrounds.compat.SmokeTweaks.maxRadius() + 1);
         for (Entity smoke : level.getEntities(self, box, x -> x.tickCount >= com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK && com.provinggrounds.compat.SmokeTweaks.isSmoke(x))) {
-            double radius = com.provinggrounds.compat.SmokeTweaks.radius();
+            double radius = com.provinggrounds.compat.SmokeTweaks.radiusOf(smoke);
             if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return false;
         }
         return true;
@@ -374,9 +374,8 @@ final class AiSenses {
     private boolean smokeScreens(Vec3 from, Vec3 to, int left) {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeRadiusRatio();
-        if (SpecialWorld.smokeOccludes(level, from, to, ratio, AiConfig.reviveSmokeExpandTicks(), left)) return true;
-        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
         for (Entity smoke : reliableSmokes(new AABB(from, to), left)) {
+            double radius = com.provinggrounds.compat.SmokeTweaks.radiusOf(smoke) * ratio;
             if (segmentDistanceSqr(from, to, smoke.position().add(0, 1.5, 0)) < radius * radius) return true;
         }
         return false;
@@ -387,9 +386,8 @@ final class AiSenses {
         ServerLevel level = self.serverLevel();
         double ratio = AiConfig.reviveSmokeCenterRatio();
         int left = AiConfig.reviveSmokeMinTicks();
-        if (SpecialWorld.smokeCovers(level, pos, ratio, AiConfig.reviveSmokeExpandTicks(), left)) return true;
-        double radius = com.provinggrounds.compat.SmokeTweaks.radius() * ratio;
         for (Entity smoke : reliableSmokes(new AABB(pos, pos), left)) {
+            double radius = com.provinggrounds.compat.SmokeTweaks.radiusOf(smoke) * ratio;
             double dx = smoke.getX() - pos.x, dz = smoke.getZ() - pos.z;
             if (Math.abs(smoke.getY() - pos.y) <= 4 && dx * dx + dz * dz <= radius * radius) return true;
         }
@@ -399,7 +397,7 @@ final class AiSenses {
     /** 附近已經展開、還能維持 left tick 以上的煙幕彈。 */
     private java.util.List<Entity> reliableSmokes(AABB box, int left) {
         int open = com.provinggrounds.compat.SmokeTweaks.RELEASE_TICK + AiConfig.reviveSmokeExpandTicks();
-        return self.serverLevel().getEntities(self, box.inflate(com.provinggrounds.compat.SmokeTweaks.radius() + 1),
+        return self.serverLevel().getEntities(self, box.inflate(com.provinggrounds.compat.SmokeTweaks.maxRadius() + 1),
             x -> x.tickCount >= open && com.provinggrounds.compat.SmokeTweaks.isSmoke(x)
                 && com.provinggrounds.compat.SmokeTweaks.remainingTicks(x) >= left);
     }

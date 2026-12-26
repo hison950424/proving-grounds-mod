@@ -18,23 +18,23 @@ public class SmokeCloudEntity extends Entity {
     public static final int RELEASE_TICK = 40, DURATION = 420, LIFE = RELEASE_TICK + DURATION;
     public static final double RADIUS = 7.0;
 
-    // 0.88.22：半徑與持續時間可調（特殊道具「煙幕彈」共用這套貼片外觀）；visualOnly＝只畫外觀，不算自製煙霧彈的遊戲判定（AI、擊中提示照原本走特殊道具自己的煙）
+    // 0.88.22：半徑與持續時間可調（特殊道具「煙幕彈」共用整套煙團：外觀、起霧、擋視線、擋擊中提示、AI 判定）；special＝半徑用自己的（遊戲判定讀 SmokeTweaks.radiusOf）
     private static final net.minecraft.network.syncher.EntityDataAccessor<Float> DATA_RADIUS =
         net.minecraft.network.syncher.SynchedEntityData.defineId(SmokeCloudEntity.class, net.minecraft.network.syncher.EntityDataSerializers.FLOAT);
     private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> DATA_DURATION =
         net.minecraft.network.syncher.SynchedEntityData.defineId(SmokeCloudEntity.class, net.minecraft.network.syncher.EntityDataSerializers.INT);
-    private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> DATA_VISUAL =
+    private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> DATA_SPECIAL =
         net.minecraft.network.syncher.SynchedEntityData.defineId(SmokeCloudEntity.class, net.minecraft.network.syncher.EntityDataSerializers.BOOLEAN);
 
     public double radius() { return entityData.get(DATA_RADIUS); }
     public int duration() { return entityData.get(DATA_DURATION); }
-    public boolean visualOnly() { return entityData.get(DATA_VISUAL); }
+    public boolean special() { return entityData.get(DATA_SPECIAL); }
 
-    /** 伺服器端生成後呼叫：改半徑、持續時間（tick）、是不是只有外觀。 */
-    public void configure(double radius, int durationTicks, boolean visualOnly) {
+    /** 伺服器端生成後呼叫：改半徑、持續時間（tick）、是不是特殊道具的煙。 */
+    public void configure(double radius, int durationTicks, boolean special) {
         entityData.set(DATA_RADIUS, (float) radius);
         entityData.set(DATA_DURATION, Math.max(PATCH_LIFE * 2, durationTicks));
-        entityData.set(DATA_VISUAL, visualOnly);
+        entityData.set(DATA_SPECIAL, special);
     }
 
     public SmokeCloudEntity(EntityType<? extends SmokeCloudEntity> type, Level level) {
@@ -111,7 +111,7 @@ public class SmokeCloudEntity extends Entity {
     @Override protected void defineSynchedData() {
         entityData.define(DATA_RADIUS, (float) RADIUS);
         entityData.define(DATA_DURATION, DURATION);
-        entityData.define(DATA_VISUAL, false);
+        entityData.define(DATA_SPECIAL, false);
     }
     @Override protected void readAdditionalSaveData(CompoundTag tag) { tickCount = tag.getInt("Age") + RELEASE_TICK; }
     @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("Age", age()); }
