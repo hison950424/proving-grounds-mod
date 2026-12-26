@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-26　目前版本：**0.79.1**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-26　目前版本：**0.79.2**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.79.2（本機提交，未推送，待實測）**：手榴彈手臂修正（0.79.1 手臂懸空、倒立）：原因是手臂節點的方塊要像 TaCZ 慣例做成 3×12×4 的手臂形狀、樞軸在手端，並且骨骼要旋轉約 -281°／縮放 y×1.5 才會橫著伸進畫面（數值取自 lrtactical 動畫檔的『約定』，位置改成對我們的雷重算：右手端在雷心前方、左手待機 (17,-13.3,6)、握持 (10,-14,5)、插銷 (3.7,-7.5,5)）。丟出改成 0.5 秒快速版：0.1 秒放開當下雷就消失（scale→0）、之後手往下收出畫面、再取下一顆。拔銷：左手伸到插銷→抽出→回待機，環一起帶走。動畫座標約定：模型 +x＝畫面左，y 向上為正。
 - **0.79.1（本機提交，未推送，待實測）**：計畫書 50 批 1～2：①手榴彈模型改用物品 JSON 的 15 個方塊轉成基岩模型（同一張貼圖 textures/item/frag_grenade.png，骨架 grenade／base／ring 插銷），鏡頭節點 idle_view 改 (10,12.5,33)（遠一點）②雙手：`PgGrenadeRenderer.HandModel` 把 lefthand_pos／righthand_pos 註冊成 TaCZ 的 LeftHandRender／RightHandRender（0.79.0 沒有手是因為少了這步）③動畫＋Lua：draw（雙手握雷升起、左手交出）、put_away、pull_pin（左手到插銷拔出）、pin_hold／pin_hold_low（高低拋，`isLow`）、throw／throw_low、丟完再 draw④取消手榴彈的原版冷卻：`EquipLock.lockGrenade／grenadeLocked`（伺服器擋提早使用）＋`ClientGrenadeBusy`（客戶端預測），其他非 TaCZ 物品照舊用冷卻⑤切到空手閃舊模型：`ClientGrenadeHand.onRenderHandGuard`（LOWEST，TaCZ 沒處理就取消）。全部位置與動作都是估的，待實測回報。
 - **0.79.0（本機提交，未推送，待實測）**：計畫書 50 批 1：自製手榴彈第一人稱改用 TaCZ 動畫引擎最小版。`compat/PgGrenadeRenderer`（繼承 `AnimateGeoItemRenderer`）＋`PgGrenadeContext`＋`PgGrenadeClient`；`GrenadeItem.initializeClient` 回傳它；資產 `assets/provinggrounds/{gunpack_info.json,geo_models/throwable,animations/throwable,scripts/frag_grenade_state_machine.lua,textures/throwable}`（原創，目前只有取出 1.0 秒／收起 0.75 秒／閒置，雙手跟雷一起升降；拔銷、丟出、高低拋動畫待批 2）。TaCZ 接手時 `ClientGrenadeHand` 不畫（`PgGrenadeClient.active()`）；資產載入失敗自動退回舊畫法。build.gradle 加 TaCZ 與內嵌函式庫（`libs/tacz-deps`，由 TaCZ jar 的 META-INF/jarjar 解出，libs 不進 git，換電腦要重解 simplebedrockmodel、luaj-core）。待測：載得進去嗎（client log 看『手榴彈 TaCZ 動畫初始化失敗』）、手雷位置與雙手位置（全是估的）、槍→手榴彈有沒有先播收槍。
 - **0.78.9（本機提交，未推送）**：計畫書 50 批 1 前置：build.gradle 加 `compileOnly` TaCZ；查證 TaCZ 載入流程寫入計畫書（jar 內 `assets/<ns>/gunpack_info.json`＋`ClientAssetsManager`；`BedrockAnimatedModel`＋`LuaStateMachineFactory`＋`AnimateGeoItemRenderer`）。渲染器與資產尚未寫，之後要使用者實機驗證。以後新物品一律要相容 TaCZ；TaCZ 升版時使用者會要求重新相容。
@@ -147,4 +148,3 @@
 1. 2～3 格牆側面在不同高度貼開啟的地板門：能抓牆緣、W＋空白翻上去；高牆滑行經過地板門不會停在上緣。
 2. 樓梯上壓方塊、方塊上放倒放樓梯、側放樓梯：跳起後再按空白鍵能掛住，不抖、不被伺服器拉回；滑牆經過會停在窺探。 4 格以上、有多道樓梯縫的高牆不能一路爬上去。
 ## 批 11 重點（窺探修正，版本維持 0.48.1）
-- 連續蹬牆後抓不到牆緣：牆緣高度改從「最後一次蹬牆的高度」算起（落地清除），人在高牆半空時牆緣再近也先窺探。滑行中蹬牆次數用完後，方向＋空白一律放手落下（只按空白仍可窺探構得到的牆緣）。樓梯半格縫仍從地面算。
