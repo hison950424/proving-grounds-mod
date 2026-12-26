@@ -61,7 +61,7 @@ public final class Capacity {
         if (s.is(HotbarRules.THROWABLE)) {
             String t = s.hasTag() ? s.getTag().getString("ThrowableId") : "";
             if (t.equals("suffuse:m24_cluster")) return 25;
-            if (t.equals("lrtactical:smoke_grenade") || t.equals("lrtactical:flash_grenade")) return 12;
+            if (t.equals("lrtactical:smoke_grenade") || t.equals("lrtactical:flash_grenade") || id.endsWith(":smoke_grenade") || id.endsWith(":flash_grenade")) return 12;
             return 15;
         }
         if (s.is(GunCompat.MELEE)) return 30;

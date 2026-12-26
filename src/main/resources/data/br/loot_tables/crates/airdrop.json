@@ -240,58 +240,28 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 30,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:m67\"}"
-            }
-          ]
+          "name": "provinggrounds:frag_grenade",
+          "weight": 30
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:rgn\"}"
-            }
-          ]
+          "name": "provinggrounds:impact_grenade",
+          "weight": 20
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 10,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"suffuse:m24_cluster\"}"
-            }
-          ]
+          "name": "provinggrounds:frag_grenade",
+          "weight": 10
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:molotov\"}"
-            }
-          ]
+          "name": "provinggrounds:incendiary_grenade",
+          "weight": 20
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:throwable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ThrowableId:\"lrtactical:smoke_grenade\"}"
-            }
-          ]
+          "name": "provinggrounds:smoke_grenade",
+          "weight": 20
         },
         {
           "type": "minecraft:item",

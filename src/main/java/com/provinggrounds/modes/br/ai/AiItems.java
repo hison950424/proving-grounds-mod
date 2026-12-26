@@ -18,10 +18,10 @@ import java.util.Set;
  */
 final class AiItems {
 
-    static final Set<String> EXPLOSIVES = Set.of("provinggrounds:frag_grenade", "lrtactical:m67", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
-    static final Set<String> FIRE = Set.of("lrtactical:molotov");
-    static final Set<String> FLASH = Set.of("lrtactical:flash_grenade");
-    static final Set<String> SMOKE = Set.of("lrtactical:smoke_grenade");
+    static final Set<String> EXPLOSIVES = Set.of("provinggrounds:frag_grenade", "lrtactical:m67", "provinggrounds:impact_grenade", "lrtactical:rgn", "suffuse:m24", "suffuse:m24_cluster");
+    static final Set<String> FIRE = Set.of("provinggrounds:incendiary_grenade", "lrtactical:molotov");
+    static final Set<String> FLASH = Set.of("provinggrounds:flash_grenade", "lrtactical:flash_grenade");
+    static final Set<String> SMOKE = Set.of("provinggrounds:smoke_grenade", "lrtactical:smoke_grenade");
 
     private AiItems() {}
 
