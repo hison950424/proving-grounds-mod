@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-26　目前版本：**0.88.16**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-26　目前版本：**0.88.17**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.88.17（本機提交，未推送，待實測）**：背包附近欄：不合併一格一列、分類鈕（全武彈補投配）、有用排前標黃／用不到排後變暗（PackScreen.rank／filter、AmmoCategories.usesAmmo）。
 - **0.88.16（本機提交，未推送，待實測）**：AI 卡在樹葉：尋路用無實體 getCollisionShape 得整格，把樹葉當實心；新增 AiPathfinder.shape（樹葉標籤＝空）並套用於 AiPathfinder／AiNavigator／AiMovementTacticsEvaluator 的碰撞判斷。
 - **0.88.15（本機提交，未推送，待實測）**：觀戰查看背包改 PUBG 式三欄唯讀版面（SpectateInventoryScreen：背包清單可捲動、裝備、快捷 6～9、容量條、武器與配件、近戰），不改封包與伺服器限制；Capacity.counted 改 public。
 - **0.88.14（本機提交，未推送，待實測）**：①小電池 讀條 3→2 秒、補 15→30；大電池 5→4 秒（ArmorBatteryItem、說明文字、圖鑑）。②背包畫面拖到左邊附近欄一律整組丟地上（PackScreen），不再放進箱子（用 Shift 點擊／雙擊）。醫療品減 1 秒尚未做（有 3 種，等使用者指定哪兩種）。
@@ -147,4 +148,3 @@
 - 0.65.6（待測）：趴下按跳躍起身無效。推測原因（靜態推導，未能進遊戲驗證）：按下跳躍的同一 tick 客戶端已經離地，伺服器收到起身封包時 `p.onGround()` 為 false，回「落地後才能站起來」。修法：`ClientForgeEvents.onMovementInput`（LOWEST）在趴著或還沒站直時清掉 `input.jumping`，不讓那一下跳起來。若仍無效，看伺服器 actionbar 訊息與 `ProneManager.toggle`。
 - 0.65.5（待測）：補品輪盤（`ui/ClientWheel`）在使用醫療品／電池／進化核心時不再中斷；選好的物品記成 pending，用完或取消後（`tickPending`）才重新找那種物品所在格再送 `WheelSelectPacket`。投擲物輪盤與未在使用時行為不變。
 - 0.65.4（待測）：狙擊槍與爆炸性（rpg）子彈射程改無限：`TaczRangeScaler` 對這兩類把子彈 `life` 設 6000 tick（實際受區塊未載入／撞擊限制）；其他槍不變：機槍 256、步槍 220、衝鋒槍 120、手槍 80、散彈 48 格。
-- 0.65.3（待測）：緊急修正伺服器啟動崩潰（`Registry Object not present: provinggrounds:maze_leaves`）。原因：0.65.1 讓 `DeployedStructures` 掛上 `@Mod.EventBusSubscriber`，模組建構階段就載入該類別，其 `static {}` 對 `PGBlocks.MAZE_LEAVES.get()` 太早取用。已移除靜態區塊，改在 `isTempBlock` 執行時才查。0.65.1、0.65.2 受影響（會崩潰）。規則：靜態初始化不可呼叫 RegistryObject.get()。

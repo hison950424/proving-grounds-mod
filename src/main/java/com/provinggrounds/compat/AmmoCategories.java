@@ -157,6 +157,14 @@ public final class AmmoCategories {
         return ammo;
     }
 
+    /** 這個彈藥物品是不是這把槍吃的（客戶端背包畫面標亮用；查不到回 false）。 */
+    public static boolean usesAmmo(net.minecraft.world.item.ItemStack gun, net.minecraft.world.item.ItemStack ammo) {
+        if (gun.getTag() == null || ammo.getTag() == null) return false;
+        ResourceLocation gunId = ResourceLocation.tryParse(gun.getTag().getString("GunId"));
+        ResourceLocation want = gunId != null ? ammoOfGun(gunId) : null;
+        return want != null && want.toString().equals(ammo.getTag().getString("AmmoId"));
+    }
+
     /** 這把槍吃的子彈 ID（已套用大類對照）。 */
     @Nullable
     private static ResourceLocation ammoOfGun(ResourceLocation gunId) {
