@@ -26,6 +26,7 @@
     "TaczDiveAimMixin",
     "LrDiveMeleeMixin",
     "DashSpeedCapMixin",
+    "LeavesMoveMixin",
     "AirStepHeightMixin",
     "LivingSprintLockMixin",
     "StairStepSoundMixin",

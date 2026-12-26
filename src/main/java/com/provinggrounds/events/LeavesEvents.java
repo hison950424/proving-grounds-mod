@@ -17,9 +17,21 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class LeavesEvents {
-    private static final Vec3 SLOW = new Vec3(0.99, 0.825, 0.99); // 原 0.6／0.5，0.62.2 起速度 ×1.65
+    /** 下降速度超過這個值就逐漸煞車（格／tick）。 */
+    private static final double FALL_CAP = 0.2;
 
     private LeavesEvents() {}
+
+    /** 身體有沒有碰到原版樹葉（水平移動 50% 由 LeavesMoveMixin 處理）。 */
+    public static boolean inLeaves(net.minecraft.world.entity.Entity e) {
+        AABB box = e.getBoundingBox();
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int x = (int) Math.floor(box.minX); x <= (int) Math.floor(box.maxX - 1e-6); x++)
+            for (int y = (int) Math.floor(box.minY); y <= (int) Math.floor(box.maxY - 1e-6); y++)
+                for (int z = (int) Math.floor(box.minZ); z <= (int) Math.floor(box.maxZ - 1e-6); z++)
+                    if (e.level().getBlockState(m.set(x, y, z)).is(BlockTags.LEAVES)) return true;
+        return false;
+    }
 
     @SubscribeEvent
     public static void onTick(LivingEvent.LivingTickEvent event) {
@@ -36,7 +48,8 @@ public final class LeavesEvents {
                         // 改成只輕微縮減水平速度，垂直只限制下降（跳躍高度跟平常一樣）。
                         e.resetFallDistance();
                         Vec3 d = e.getDeltaMovement();
-                        e.setDeltaMovement(d.x * SLOW.x, Math.max(d.y, -0.15), d.z * SLOW.z); // 緩降
+                        // 水平移動 50% 在 LeavesMoveMixin；掉落逐漸煞車：超過 0.2 格／tick 的部分每 tick 只留 70%
+                        if (d.y < -FALL_CAP) e.setDeltaMovement(d.x, Math.min(-FALL_CAP, d.y * 0.7), d.z);
                         return;
                     }
                 }

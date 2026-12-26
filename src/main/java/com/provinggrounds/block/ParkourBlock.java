@@ -28,7 +28,7 @@ import javax.annotation.Nullable;
  */
 public class ParkourBlock extends Block {
 
-    public enum Kind { START, CHECKPOINT, RETURN, END }
+    public enum Kind { START, CHECKPOINT, RETURN, END, STOP }
 
     private final Kind kind;
 

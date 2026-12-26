@@ -190,6 +190,13 @@ public final class ParkourCourse {
             }
             return;
         }
+        if (kind == ParkourBlock.Kind.STOP) { // 終止：放棄本輪、取消顯示，不記成績；沒在跑就沒效果
+            if (r == null) return;
+            RUNS.remove(id);
+            HINT_UNTIL.remove(id);
+            p.displayClientMessage(Component.empty(), true);
+            return;
+        }
         if (r == null) {
             if (now >= HINT_UNTIL.getOrDefault(id, 0L)) hint(p, "請先踩踏跑酷起點方塊", ChatFormatting.RED);
             return;

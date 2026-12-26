@@ -59,6 +59,19 @@ public final class ClientAirStrafe {
         airSteerUsed = false;
         lastSentAir = false;
         lastSentMode = -1;
+        fromIce = false;
+    }
+
+    /** 這次滯空是從冰塊（滑度 > 0.9）起跳或滑出的：空中速度上限放寬到 0.75。 */
+    private static boolean fromIce;
+
+    private static boolean iceUnder(Player p) {
+        net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(p.getX(), p.getBoundingBox().minY - 0.500001, p.getZ());
+        return p.level().getBlockState(pos).getFriction(p.level(), pos, p) > 0.9f;
+    }
+
+    private static double sysMax() {
+        return fromIce ? AirStrafePhysics.MAX_ICE_AIR_SPEED : AirStrafePhysics.MAX_SYSTEM_AIR_SPEED;
     }
 
     public static boolean isExcluded(Player p) {
@@ -72,7 +85,9 @@ public final class ClientAirStrafe {
     }
 
     public static void onJumpTakeoff(LocalPlayer p) {
-        if (p == null || isExcluded(p)) return;
+        if (p == null) return;
+        if (p.onGround()) fromIce = iceUnder(p);
+        if (isExcluded(p)) return;
         Vec3 v = p.getDeltaMovement();
         captureTakeoff(v.x, v.z, p.getYRot());
         jumpedThisAir = true;
@@ -99,6 +114,7 @@ public final class ClientAirStrafe {
         stepCurveActive = false;
         stepBrakeActive = false;
         stepSteerActive = false;
+        if (p != null) fromIce = p.onGround() ? iceUnder(p) : fromIce && !p.isInWater() && !p.onClimbable();
         if (p != null && launched && (p.onGround() || p.isInWater() || p.onClimbable() || ++launchedTicks > 100)) {
             launched = false; // 落地、入水、攀爬或超過 5 秒：恢復一般空中限速
             launchedTicks = 0;
@@ -202,9 +218,9 @@ public final class ClientAirStrafe {
         }
         // 受擊擊退不在限速範圍內
         if (p.hurtTime > 0) return;
-        double cap = AirStrafePhysics.airSpeedCap(takeoffSpeed);
+        double cap = AirStrafePhysics.airSpeedCap(takeoffSpeed, sysMax());
         if (stepSteerActive) {
-            v = AirStrafePhysics.stepCounterStrafeAir(v, p.getYRot(), stepFwd, stepSide, takeoffSpeed, stepCurveActive);
+            v = AirStrafePhysics.stepCounterStrafeAir(v, p.getYRot(), stepFwd, stepSide, takeoffSpeed, stepCurveActive, sysMax());
         } else if (airSteerUsed) {
             // 轉向後平滑保持動量（不超過上限、只衰減不增加）
             double curH = Math.hypot(v.x, v.z);

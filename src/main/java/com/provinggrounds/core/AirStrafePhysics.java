@@ -27,6 +27,8 @@ public final class AirStrafePhysics {
 
     public static final double STRAFE_CAP_MULT = 1.0;
     public static final double MAX_SYSTEM_AIR_SPEED = 0.44;
+    /** 從冰塊起跳／滑出時放寬的空中速度上限（超過 0.75 原本就視為被彈飛、不限速）。 */
+    public static final double MAX_ICE_AIR_SPEED = 0.75;
     public static final double BRAKE_DECAY = 0.78; // 每 tick 衰減 22%
     public static final double REVERSE_CAP = 0.08;
     public static final byte MODE_NONE = 0, MODE_NORMAL = 1, MODE_STRAFE = 2, MODE_BRAKE = 3, MODE_COUNTER_STRAFE = 4;
@@ -197,7 +199,12 @@ public final class AirStrafePhysics {
 
     /** 本次滯空的水平速度上限＝起跳速度（夾在步行速度與系統上限之間），整段滯空固定不變。 */
     public static double airSpeedCap(double takeoffSpeed) {
-        return Math.min(MAX_SYSTEM_AIR_SPEED, Math.max(takeoffSpeed, MIN_AIR_CONTROL_SPEED) * STRAFE_CAP_MULT);
+        return airSpeedCap(takeoffSpeed, MAX_SYSTEM_AIR_SPEED);
+    }
+
+    /** 同上，系統上限可指定（冰上起跳用 {@link #MAX_ICE_AIR_SPEED}）。 */
+    public static double airSpeedCap(double takeoffSpeed, double systemMax) {
+        return Math.min(systemMax, Math.max(takeoffSpeed, MIN_AIR_CONTROL_SPEED) * STRAFE_CAP_MULT);
     }
 
     /** 水平合速度超過上限時等比縮回（垂直速度不動）。 */
@@ -216,7 +223,12 @@ public final class AirStrafePhysics {
      */
     public static Vec3 stepCounterStrafeAir(Vec3 vel, float yawDeg, float fwdInput, float strafeInput,
                                             double takeoffSpeed, boolean curveStrafe) {
-        double cap = airSpeedCap(takeoffSpeed);
+        return stepCounterStrafeAir(vel, yawDeg, fwdInput, strafeInput, takeoffSpeed, curveStrafe, MAX_SYSTEM_AIR_SPEED);
+    }
+
+    public static Vec3 stepCounterStrafeAir(Vec3 vel, float yawDeg, float fwdInput, float strafeInput,
+                                            double takeoffSpeed, boolean curveStrafe, double systemMax) {
+        double cap = airSpeedCap(takeoffSpeed, systemMax);
         Vec3 wish = wishDirWorldXZ(yawDeg, fwdInput, strafeInput);
         if (wish.lengthSqr() < 1e-6) return limitHorizontal(vel, cap);
 

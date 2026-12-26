@@ -90,6 +90,8 @@ public final class PGBlocks {
     public static final RegistryObject<Block> PARKOUR_CHECKPOINT = parkour("parkour_checkpoint", com.provinggrounds.block.ParkourBlock.Kind.CHECKPOINT, MapColor.GOLD);
     public static final RegistryObject<Block> PARKOUR_FUNCTION = parkour("parkour_function", com.provinggrounds.block.ParkourBlock.Kind.RETURN, MapColor.LAPIS);
     public static final RegistryObject<Block> PARKOUR_END = parkour("parkour_end", com.provinggrounds.block.ParkourBlock.Kind.END, MapColor.COLOR_RED);
+    public static final RegistryObject<Block> PARKOUR_STOP = parkour("parkour_stop", com.provinggrounds.block.ParkourBlock.Kind.STOP, MapColor.COLOR_GRAY);
+    public static final RegistryObject<Item> PARKOUR_STOP_ITEM = parkourItem("parkour_stop", PARKOUR_STOP);
     public static final RegistryObject<Item> PARKOUR_START_ITEM = parkourItem("parkour_start", PARKOUR_START);
     public static final RegistryObject<Item> PARKOUR_CHECKPOINT_ITEM = parkourItem("parkour_checkpoint", PARKOUR_CHECKPOINT);
     public static final RegistryObject<Item> PARKOUR_FUNCTION_ITEM = parkourItem("parkour_function", PARKOUR_FUNCTION);
@@ -232,7 +234,7 @@ public final class PGBlocks {
                 out.accept(MAZE_LEAVES_ITEM.get());
                 out.accept(ELEVATOR_ITEM.get());
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
-                out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get());
+                out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get()); out.accept(PARKOUR_STOP_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(ARMOR_BATTERY.get());
                 out.accept(ARMOR_BATTERY_LARGE.get());
@@ -280,6 +282,7 @@ public final class PGBlocks {
             event.accept(PARKOUR_CHECKPOINT_ITEM);
             event.accept(PARKOUR_FUNCTION_ITEM);
             event.accept(PARKOUR_END_ITEM);
+            event.accept(PARKOUR_STOP_ITEM);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(BACKPACK_1);
