@@ -50,7 +50,8 @@ public final class ClientGrenadeHand {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) { wasUsing = false; return; }
         float target = ClientGrenadeMode.low() ? 1f : 0f;   // 高拋↔低拋姿勢約 0.2 秒過渡
-        lowAmt += Mth.clamp(target - lowAmt, -0.25f, 0.25f);
+        lowAmtO = lowAmt;
+        lowAmt += Mth.clamp(target - lowAmt, -0.2f, 0.2f);   // 約 5 tick 過渡；畫面上用 partialTick 內插，不會一格一格跳
         swayO = sway;
         boolean idleNow = !(p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem) && p.tickCount - throwStart > THROW_TICKS;
         sway += Mth.clamp((idleNow ? 1f : 0f) - sway, -0.25f, 0.25f);
@@ -81,6 +82,8 @@ public final class ClientGrenadeHand {
         LocalPlayer p = mc.player;
         if (p == null) return;
         float pt = event.getPartialTick();
+        float lowT = Mth.lerp(pt, lowAmtO, lowAmt);
+        lowShow = lowT * lowT * (3f - 2f * lowT);   // 高拋↔低拋姿勢：逐幀內插＋緩動
         float throwAge = p.tickCount - throwStart + pt;
         boolean throwing = throwAge >= 0 && throwAge < THROW_TICKS && !lastStack.isEmpty();
         boolean holding = p.getMainHandItem().getItem() instanceof GrenadeItem;
@@ -196,11 +199,11 @@ public final class ClientGrenadeHand {
         ps.popPose();
     }
 
-    private static float lowAmt, swayO, sway;
+    private static float lowAmt, lowAmtO, lowShow, swayO, sway;
 
     private static float[] mix(float[] h, float[] l) {
         float[] r = new float[4];
-        for (int i = 0; i < 4; i++) r[i] = Mth.lerp(lowAmt, h[i], l[i]);
+        for (int i = 0; i < 4; i++) r[i] = Mth.lerp(lowShow, h[i], l[i]);
         return r;
     }
 
