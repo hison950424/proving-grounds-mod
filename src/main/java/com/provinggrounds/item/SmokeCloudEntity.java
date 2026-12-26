@@ -18,6 +18,25 @@ public class SmokeCloudEntity extends Entity {
     public static final int RELEASE_TICK = 40, DURATION = 420, LIFE = RELEASE_TICK + DURATION;
     public static final double RADIUS = 7.0;
 
+    // 0.88.22：半徑與持續時間可調（特殊道具「煙幕彈」共用這套貼片外觀）；visualOnly＝只畫外觀，不算自製煙霧彈的遊戲判定（AI、擊中提示照原本走特殊道具自己的煙）
+    private static final net.minecraft.network.syncher.EntityDataAccessor<Float> DATA_RADIUS =
+        net.minecraft.network.syncher.SynchedEntityData.defineId(SmokeCloudEntity.class, net.minecraft.network.syncher.EntityDataSerializers.FLOAT);
+    private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> DATA_DURATION =
+        net.minecraft.network.syncher.SynchedEntityData.defineId(SmokeCloudEntity.class, net.minecraft.network.syncher.EntityDataSerializers.INT);
+    private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> DATA_VISUAL =
+        net.minecraft.network.syncher.SynchedEntityData.defineId(SmokeCloudEntity.class, net.minecraft.network.syncher.EntityDataSerializers.BOOLEAN);
+
+    public double radius() { return entityData.get(DATA_RADIUS); }
+    public int duration() { return entityData.get(DATA_DURATION); }
+    public boolean visualOnly() { return entityData.get(DATA_VISUAL); }
+
+    /** 伺服器端生成後呼叫：改半徑、持續時間（tick）、是不是只有外觀。 */
+    public void configure(double radius, int durationTicks, boolean visualOnly) {
+        entityData.set(DATA_RADIUS, (float) radius);
+        entityData.set(DATA_DURATION, Math.max(PATCH_LIFE * 2, durationTicks));
+        entityData.set(DATA_VISUAL, visualOnly);
+    }
+
     public SmokeCloudEntity(EntityType<? extends SmokeCloudEntity> type, Level level) {
         super(type, level);
         this.tickCount = RELEASE_TICK;
@@ -32,7 +51,7 @@ public class SmokeCloudEntity extends Entity {
     public final java.util.ArrayList<Patch> patches = new java.util.ArrayList<>();
 
     private Patch spawn(int slot, int slots, int life) {
-        double r6 = RADIUS * 0.85;
+        double r6 = radius() * 0.85;
         double cos = 1 - 2 * (slot + 0.5) / slots, th = slot * 2.399963 + random.nextDouble() * 0.5, sin = Math.sqrt(1 - cos * cos);
         double rr = isShell(slot) ? r6 * (0.75 + 0.25 * random.nextDouble()) : r6 * 0.7 * Math.cbrt(random.nextDouble());
         Patch p = new Patch();
@@ -53,7 +72,7 @@ public class SmokeCloudEntity extends Entity {
         patches.removeIf(p -> tickCount - p.born >= p.life);
         int age = age();
         for (int i = 0; i < slots; i++) {
-            int stopAt = isShell(i) ? DURATION - 2 * PATCH_LIFE : DURATION - PATCH_LIFE; // 之後不再補生
+            int stopAt = isShell(i) ? duration() - 2 * PATCH_LIFE : duration() - PATCH_LIFE; // 之後不再補生
             if (age > stopAt) continue;
             Patch newest = null;
             for (Patch p : patches) if (p.slot == i && (newest == null || p.born > newest.born)) newest = p;
@@ -72,7 +91,7 @@ public class SmokeCloudEntity extends Entity {
     public void follow(int entityId) { followId = entityId; }
 
     /** AI 與 SmokeTweaks.remainingTicks 用反射讀。 */
-    public int getLife() { return LIFE; }
+    public int getLife() { return RELEASE_TICK + duration(); }
 
     /** 已經冒煙多少 tick（客戶端畫淡入淡出用）。 */
     public int age() { return tickCount - RELEASE_TICK; }
@@ -81,7 +100,7 @@ public class SmokeCloudEntity extends Entity {
     public void tick() {
         super.tick();
         if (level().isClientSide()) { clientTick(); return; }
-        if (tickCount >= LIFE) { discard(); return; }
+        if (tickCount >= RELEASE_TICK + duration()) { discard(); return; }
         if (followId >= 0) {
             Entity g = level().getEntity(followId);
             if (g == null || g.isRemoved()) { discard(); return; }
@@ -89,7 +108,11 @@ public class SmokeCloudEntity extends Entity {
         }
     }
 
-    @Override protected void defineSynchedData() {}
+    @Override protected void defineSynchedData() {
+        entityData.define(DATA_RADIUS, (float) RADIUS);
+        entityData.define(DATA_DURATION, DURATION);
+        entityData.define(DATA_VISUAL, false);
+    }
     @Override protected void readAdditionalSaveData(CompoundTag tag) { tickCount = tag.getInt("Age") + RELEASE_TICK; }
     @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("Age", age()); }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }

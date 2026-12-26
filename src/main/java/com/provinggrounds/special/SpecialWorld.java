@@ -58,6 +58,7 @@ public final class SpecialWorld {
     private static final Map<UUID, Burn> BURNS = new HashMap<>();
     private static final List<Cloud> BLIND = new ArrayList<>();
     private static final List<Area> SMOKES = new ArrayList<>();
+    private static final List<Entity> SMOKE_FX = new ArrayList<>();
     /** 煙幕彈圓柱的高度（格）：比人高一點，站著蹲著都被遮住。 */
     private static final double SMOKE_HEIGHT = 3.2;
     private static final List<Area> GASES = new ArrayList<>();
@@ -87,6 +88,14 @@ public final class SpecialWorld {
     public static void addSmoke(ServerPlayer p) {
         long end = p.server.getTickCount() + SpecialConfig.ticks(SpecialConfig.get().smokeSeconds);
         SMOKES.add(new Area(p.serverLevel(), p.position(), end, p.getUUID()));
+        // 0.88.22：外觀改用自製煙霧彈的貼片煙團（只畫外觀；擋視線、AI 判定仍是上面這個 Area 圓柱）
+        var fx = com.provinggrounds.registry.PGBlocks.SMOKE_CLOUD.get().create(p.serverLevel());
+        if (fx != null) {
+            fx.setPos(p.getX(), p.getY(), p.getZ());
+            fx.configure(SpecialConfig.get().smokeRadius.get(), SpecialConfig.ticks(SpecialConfig.get().smokeSeconds), true);
+            p.serverLevel().addFreshEntity(fx);
+            SMOKE_FX.add(fx);
+        }
         p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1f, 0.6f);
     }
 
@@ -250,33 +259,10 @@ public final class SpecialWorld {
         }
     }
 
-    @Nullable
-    private static ParticleOptions smokeParticle() {
-        var t = ForgeRegistries.PARTICLE_TYPES.getValue(new ResourceLocation("lrtactical", "smoke_cloud"));
-        return t instanceof SimpleParticleType st ? st : null;
-    }
-
     private static void tickSmoke(long now) {
-        if (SMOKES.isEmpty()) return;
+        if (SMOKES.isEmpty()) { SMOKE_FX.clear(); return; }
         SMOKES.removeIf(a -> a.end() <= now);
-        double r = SpecialConfig.get().smokeRadius.get();
-        ParticleOptions lr = smokeParticle();
-        for (Area a : SMOKES) {
-            RandomSource rnd = a.level().getRandom();
-            int n = Math.max(4, (int) Math.round(r * r * 0.6)); // 面積越大，每 tick 的煙越多
-            for (int i = 0; i < n; i++) {
-                // 平放的圓柱（計畫書 6 A17）：水平方向在半徑 r 的圓裡均勻取點，高度貼地 0～SMOKE_HEIGHT 格，整片實心
-                double dx = (rnd.nextDouble() * 2 - 1) * r, dz = (rnd.nextDouble() * 2 - 1) * r;
-                if (dx * dx + dz * dz > r * r) continue;
-                double dy = 0.2 + rnd.nextDouble() * SMOKE_HEIGHT;
-                double x = a.center().x + dx, y = a.center().y + dy, z = a.center().z + dz;
-                if (lr != null) {
-                    for (ServerPlayer p : a.level().players()) a.level().sendParticles(p, lr, true, x, y, z, 1, 0, 0, 0, 0);
-                } else {
-                    a.level().sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y, z, 1, 0.2, 0.2, 0.2, 0.005);
-                }
-            }
-        }
+        SMOKE_FX.removeIf(fx -> fx.isRemoved()); // 外觀實體自己到時間會消失；這裡只清掉已移除的參照
     }
 
     private static void tickGas(MinecraftServer server, long now) {
@@ -382,6 +368,8 @@ public final class SpecialWorld {
         BURNS.clear();
         BLIND.clear();
         SMOKES.clear();
+        for (Entity fx : SMOKE_FX) fx.discard();
+        SMOKE_FX.clear();
         GASES.clear();
         for (SnowTrail t : SNOW) t.ball.discard();
         SNOW.clear();

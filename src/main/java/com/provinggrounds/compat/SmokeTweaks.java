@@ -29,7 +29,7 @@ public final class SmokeTweaks {
     private SmokeTweaks() {}
 
     public static boolean isSmoke(Entity e) {
-        return isLrtSmoke(e) || e instanceof com.provinggrounds.item.SmokeCloudEntity; // 自製煙團的 tickCount 從 40 起算、getLife＝460，AI 判定直接適用
+        return isLrtSmoke(e) || (e instanceof com.provinggrounds.item.SmokeCloudEntity c && !c.visualOnly()); // 自製煙團的 tickCount 從 40 起算、getLife＝460，AI 判定直接適用
     }
 
     /** 只有 lrtactical 的煙幕彈（要調引信、壽命、補粒子的那種）。 */

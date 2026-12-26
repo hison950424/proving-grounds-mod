@@ -35,7 +35,7 @@ public class SmokeCloudRenderer extends EntityRenderer<SmokeCloudEntity> {
     /** 淡入淡出係數 0..1（0.5 秒淡入、最後 2 秒淡出）。 */
     public static float fade(SmokeCloudEntity e, float pt) {
         float age = e.age() + pt;
-        float in = Mth.clamp(age / 10f, 0f, 1f), out = Mth.clamp((SmokeCloudEntity.DURATION - age) / 40f, 0f, 1f);
+        float in = Mth.clamp(age / 10f, 0f, 1f), out = Mth.clamp((e.duration() - age) / 40f, 0f, 1f);
         return Math.min(in, out);
     }
 
