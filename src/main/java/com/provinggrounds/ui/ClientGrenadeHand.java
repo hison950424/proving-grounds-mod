@@ -38,6 +38,9 @@ public final class ClientGrenadeHand {
     private static int throwStart = -1000;
     private static int equipStart = -1000;
     private static int cancelStart = -1000, cancelHeld;
+    private static int holsterStart = -1000;   // 切走手榴彈：雙手合併把雷收進胸口（5 tick＝EquipLock.GRENADE_PUT）
+    private static boolean wasHolding;
+    private static final float HOLSTER_TICKS = com.provinggrounds.core.EquipLock.GRENADE_PUT;
 
     private ClientGrenadeHand() {}
 
@@ -51,6 +54,13 @@ public final class ClientGrenadeHand {
         swayO = sway;
         boolean idleNow = !(p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem) && p.tickCount - throwStart > THROW_TICKS;
         sway += Mth.clamp((idleNow ? 1f : 0f) - sway, -0.25f, 0.25f);
+        boolean holdingNow = p.getMainHandItem().getItem() instanceof GrenadeItem;
+        if (holdingNow) lastStack = p.getMainHandItem().copy();
+        else if (wasHolding && !p.isCreative() && p.tickCount - throwStart > THROW_TICKS) {
+            ItemStack now = p.getMainHandItem();
+            if (now.isEmpty() || !com.provinggrounds.core.EquipLock.exempt(now)) holsterStart = p.tickCount; // 切到槍或刀時不佔畫面
+        }
+        wasHolding = holdingNow;
         boolean using = p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
         if (using) {
             lastStack = p.getUseItem().copy();
@@ -74,12 +84,14 @@ public final class ClientGrenadeHand {
         float throwAge = p.tickCount - throwStart + pt;
         boolean throwing = throwAge >= 0 && throwAge < THROW_TICKS && !lastStack.isEmpty();
         boolean holding = p.getMainHandItem().getItem() instanceof GrenadeItem;
-        if (!holding && !throwing) return;
+        float holsterAge = (p.tickCount - holsterStart + pt) / HOLSTER_TICKS;
+        boolean holstering = !holding && !throwing && holsterAge >= 0f && holsterAge < 1f && !lastStack.isEmpty();
+        if (!holding && !throwing && !holstering) return;
         event.setCanceled(true);
         if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
         boolean mainRight = p.getMainArm() == HumanoidArm.RIGHT;
         float s = mainRight ? 1f : -1f;
-        boolean using = p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
+        boolean using = holding && p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
         ItemStack stack = holding && !throwing ? p.getMainHandItem() : lastStack;
         PoseStack ps = event.getPoseStack();
         MultiBufferSource buf = event.getMultiBufferSource();
@@ -88,7 +100,7 @@ public final class ClientGrenadeHand {
         // ===== 動畫：主手（右）拿雷，副手（左）拔插銷；高拋與低拋各一套關鍵位置（右手為主手的座標，左撇子由 s 鏡射） =====
         // 待機 D＝預備拔插銷（雙手都看得到）→ C＝兩手靠攏拔銷 → R＝投擲預備；丟出：F＝甩出終點。格式 {x, y, z, 傾角}
         final float[] DH = {0.36f, -0.36f, -0.74f, 0f},   DL = {0.36f, -0.55f, -0.74f, 22f};
-        final float[] CH = {0.12f, -0.32f, -0.70f, -4f},  CL = {0.22f, -0.60f, -0.70f, 20f};
+        final float[] CH = {-0.02f, -0.30f, -0.70f, -4f}, CL = {0.05f, -0.58f, -0.70f, 20f};
         final float[] RH = {0.42f, 0.10f, -1.00f, -12f},  RL = {0.62f, -0.85f, -0.50f, 32f};
         final float[] FH = {-0.65f, -0.10f, -2.80f, 25f}, FL = {-0.55f, 0.00f, -2.40f, -35f};   // 甩出終點：肩固定、整隻手臂往前偏左甩
         float[] D = mix(DH, DL), C = mix(CH, CL), R = mix(RH, RL), F = mix(FH, FL);
@@ -99,7 +111,8 @@ public final class ClientGrenadeHand {
         final float lx0 = lx, ly0 = ly;
         // 取雷 0.5 秒：丟完接下一顆看 equipStart；切換快捷欄看 ClientEquipAnim（先等收舊物品，再舉起，結束＝冷卻結束）；創造模式沒有
         float equip = p.isCreative() ? 1f : Math.min(Mth.clamp((p.tickCount - equipStart + pt) / EQUIP_TICKS, 0f, 1f), ClientEquipAnim.raised(p, pt));
-        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 取出：從畫面下方升上來
+        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 掏出：從畫面下方升上來（起點完全看不到手）
+        if (holstering) raise = holsterAge * holsterAge;   // 收彈：雙手合併往胸口收、往下離開畫面（終點看不到手）
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
         boolean idle = !using && !cancelling && !throwing;
@@ -113,7 +126,7 @@ public final class ClientGrenadeHand {
             float e1 = a1 * a1 * (3f - 2f * a1), e3 = a3 * a3 * (3f - 2f * a3);
             ix = Mth.lerp(e3, Mth.lerp(e1, D[0], C[0]), R[0]); iy = Mth.lerp(e3, Mth.lerp(e1, D[1], C[1]), R[1]); iz = Mth.lerp(e3, Mth.lerp(e1, D[2], C[2]), R[2]);
             rot = Mth.lerp(e3, Mth.lerp(e1, D[3], C[3]), R[3]);
-            float tx = C[0] - 0.3f, ty = C[1] + 0.12f;               // 副手只用指尖碰到彈體頂端的插銷
+            float tx = C[0] + 0.07f, ty = C[1] + 0.10f;              // 副手移到彈體頂端的插銷上（兩手在胸前中間碰頭）
             float pull = Mth.clamp((a2 - 0.55f) / 0.45f, 0f, 1f);   // 後段把插銷往外抽
             lx = Mth.lerp(e1, lx, tx) - 0.5f * pull * pull;          // 手臂繞肩橫向往外拉
             ly = Mth.lerp(e1, ly, ty) + 0.05f * pull;
@@ -137,7 +150,9 @@ public final class ClientGrenadeHand {
                 lx = Mth.lerp(e, -0.95f, lx0); ly = Mth.lerp(e, -1.5f, ly0 - 1.0f);
             } else { lx = -0.95f; ly = -1.5f; }
         }
-        iy -= 0.9f * raise;
+        iy -= 1.4f * raise;
+        ix = Mth.lerp(0.8f * raise, ix, 0.0f);   // 從胸口掏出／收回：右手往中間
+        lx = Mth.lerp(0.8f * raise, lx, 0.0f);   // 左手往中間
         rot += 55f * raise; // 取雷：帶著新雷從下方轉腕升上來
         // 走路擺手：只抵銷「手上那份」原版晃動，再加左右手前後交叉擺動（拔銷、預備、丟出時不擺）
         float swayFade = idle ? Mth.lerp(pt, swayO, sway) : 0f;
@@ -154,7 +169,7 @@ public final class ClientGrenadeHand {
         // 主手握在彈體右下方，一路跟著彈體走
         float ready = throwing ? 1f : readyAmt;   // 預備姿勢時雷握在手的前端：手往鏡頭方向收、在彈體後下方
         float mx = ix + 0.19f + 0.05f * ready + handX, my = iy - 0.2f - 0.12f * ready + handY, mz = iz - 0.02f + 0.3f * ready + handZ;
-        float ox = -lx, oy = ly - 0.9f * raise, oz = lz;
+        float ox = -lx, oy = ly - 1.4f * raise, oz = lz;
         float tt = p.tickCount + pt;
         float shakeX = 0f, shakeR = 0f;
         float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.471f) * tremble;   // 每秒 1.5 個來回（20 tick/秒），幅度 0.01

@@ -36,7 +36,7 @@ public final class ClientGrenadeMode {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null || !holding(mc) || !mc.options.keyAttack.matchesMouse(event.getButton())) return;
         event.setCanceled(true); // 連按下都不讓原版收到，就不會揮手、攻擊或開始破壞方塊
-        if (event.getAction() == GLFW.GLFW_PRESS && !mc.player.isUsingItem()) {
+        if (event.getAction() == GLFW.GLFW_PRESS) {
             low = !low;
             PGNetwork.sendToServer(new GrenadeModePacket(low));
         }

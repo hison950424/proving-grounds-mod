@@ -19,7 +19,7 @@ import org.joml.Vector3f;
  */
 public final class ShoulderArm {
     /** 肩點（右手；左手 x 取負）。起始估計，實測再調。 */
-    public static final float SHOULDER_X = 0.6f, SHOULDER_Y = -0.5f, SHOULDER_Z = 0.0f;
+    public static final float SHOULDER_X = 0.4f, SHOULDER_Y = -0.5f, SHOULDER_Z = 0.0f;
     // 原版右臂幾何（算出來的）：肩端在放置點座標系的位置 GS、掌心端相對放置點 HAND、臂長 LEN；左手 x 鏡射。
     private static final float GS_X = -0.155f, GS_Y = -0.231f, GS_Z = 0.195f;
     private static final float HAND_X = 0.095f, HAND_Y = 0.121f, HAND_Z = -0.418f;

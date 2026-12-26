@@ -23,7 +23,6 @@ public record GrenadeModePacket(boolean low) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer p = ctx.get().getSender();
             if (p == null || !(p.getMainHandItem().getItem() instanceof GrenadeItem)) return;
-            if (p.isUsingItem()) return; // 拔銷後不能再換拋法
             GrenadeMode.set(p, low);
         });
         ctx.get().setPacketHandled(true);
