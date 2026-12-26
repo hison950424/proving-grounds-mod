@@ -1863,6 +1863,47 @@ final class AiBrain {
 
     /** 拿近戰武器打破擋路的玻璃（跟玩家用刀打玻璃同一個判定）。 */
     private final SideSwitch swSnake = new SideSwitch(6);
+    // 平靜移動中的張望（計畫書 46）：短瞄只轉頭、回頭看整個轉身
+    private long nextGlance, glanceHoldUntil, lookBackUntil, nextLookBack;
+    private float glanceCur, glanceGoal, lookBackYaw;
+
+    /** 平靜地沿路徑移動、沒有別的東西要看，也不在需要精準步伐的地方。 */
+    private boolean calmTravel() {
+        return move.lengthSqr() > 0.01 && move == nav.move && senses.alert == null && !senses.alerted() && !combatFocus
+            && (target == null || !target.visible) && nav.forceYaw == null && !precisionStep && nav.breaking == null
+            && !nav.stairFooting() && nav.posture == AiPathfinder.Posture.STAND && self.onGround()
+            && !self.isUsingItem() && !support.isHealing() && !combat.throwing() && !status.stunned && !overridesMovement()
+            && !BattleRoyaleMode.get().isDowned(self.getUUID()) && !self.pranks.keysInverted() && !loot.opening();
+    }
+
+    private void tickCalmGlance() {
+        int tier = AiDifficultyResolver.getEffectiveTier(self).ordinal();
+        var rnd = self.getRandom();
+        boolean urgent = zoneRunUrgent();
+        if (now < glanceHoldUntil) {
+            glanceCur = Mth.approach(glanceCur, glanceGoal, 6f);
+        } else if (now >= glanceHoldUntil && glanceGoal != 0f) {
+            glanceGoal = 0f; // 看完收回
+            glanceCur = Mth.approach(glanceCur, 0f, 6f);
+        } else {
+            glanceCur = Mth.approach(glanceCur, 0f, 6f);
+        }
+        if (now >= nextGlance) {
+            // 每 3～6 秒短瞄一次（弱 AI 頻率減半）；左右 30～45 度，停 0.5～1 秒；沒回頭看時才排
+            nextGlance = now + (60 + rnd.nextInt(61)) * (tier == 0 ? 2 : 1);
+            glanceGoal = (rnd.nextBoolean() ? 1f : -1f) * (30f + rnd.nextInt(16));
+            glanceHoldUntil = now + 8 + 10 + rnd.nextInt(11);
+        }
+        // 每 12～20 秒回頭看一次（弱 AI 不回頭、毒圈緊急只短瞄）：整個轉 90～135 度，停約 0.5 秒
+        if (tier >= 1 && !urgent && now >= nextLookBack) {
+            nextLookBack = now + 240 + rnd.nextInt(161);
+            lookBackYaw = self.getYRot() + (rnd.nextBoolean() ? 1f : -1f) * (90f + rnd.nextInt(46));
+            lookBackUntil = now + 8 + 10;
+            glanceGoal = 0f;
+            glanceHoldUntil = 0;
+        }
+    }
+
     private long nextHeadAt;
     private float headCur, headGoal;
 
@@ -1987,6 +2028,7 @@ final class AiBrain {
             }
             float yaw = (float) (Mth.atan2(fz, fx) * Mth.RAD_TO_DEG) - 90f;
             if (Math.abs(Mth.wrapDegrees(yaw - self.getYRot())) < 4) yaw = self.getYRot();
+            if (now < lookBackUntil && calmTravel()) yaw = lookBackYaw; // 回頭看：整個轉身（這段掉衝刺）
             look(yaw, 0);
             rate = TRAVEL_TURN_RATE;
         }
@@ -2009,6 +2051,12 @@ final class AiBrain {
             }
             headCur = Mth.approach(headCur, headGoal, 3f);
             self.setYHeadRot(self.getYRot() + headCur);
+        } else if (calmTravel()) {
+            tickCalmGlance();
+            self.setYHeadRot(self.getYRot() + glanceCur);
+        } else {
+            glanceCur = Mth.approach(glanceCur, 0f, 6f);
+            lookBackUntil = 0;
         }
         float rad = self.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(rad), cos = Mth.cos(rad);
