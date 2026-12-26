@@ -114,8 +114,9 @@ public final class ClientGrenadeHand {
         final float lx0 = lx, ly0 = ly;
         // 取雷 0.5 秒：丟完接下一顆看 equipStart；切換快捷欄看 ClientEquipAnim（先等收舊物品，再舉起，結束＝冷卻結束）；創造模式沒有
         float equip = p.isCreative() ? 1f : Math.min(Mth.clamp((p.tickCount - equipStart + pt) / EQUIP_TICKS, 0f, 1f), ClientEquipAnim.raised(p, pt));
-        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 掏出：從畫面下方升上來（起點完全看不到手）
-        if (holstering) raise = holsterAge * holsterAge;   // 收彈：雙手合併往胸口收、往下離開畫面（終點看不到手）
+        float eq1 = 1f - equip;
+        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : eq1 * eq1 * (3f - 2f * eq1);   // 掏出：從畫面下方升上來（起點完全看不到手）
+        if (holstering) raise = holsterAge * holsterAge * (3f - 2f * holsterAge);   // 收彈：雙手合併往胸口收、往下離開畫面（終點看不到手）
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
         boolean idle = !using && !cancelling && !throwing;
@@ -153,7 +154,6 @@ public final class ClientGrenadeHand {
                 lx = Mth.lerp(e, -0.95f, lx0); ly = Mth.lerp(e, -1.5f, ly0 - 1.0f);
             } else { lx = -0.95f; ly = -1.5f; }
         }
-        iy -= 1.4f * raise;
         ix = Mth.lerp(0.8f * raise, ix, 0.0f);   // 從胸口掏出／收回：右手往中間
         lx = Mth.lerp(0.8f * raise, lx, 0.0f);   // 左手往中間
         rot += 55f * raise; // 取雷：帶著新雷從下方轉腕升上來
@@ -172,12 +172,14 @@ public final class ClientGrenadeHand {
         // 主手握在彈體右下方，一路跟著彈體走
         float ready = throwing ? 1f : readyAmt;   // 預備姿勢時雷握在手的前端：手往鏡頭方向收、在彈體後下方
         float mx = ix + 0.19f + 0.05f * ready + handX, my = iy - 0.2f - 0.12f * ready + handY, mz = iz - 0.02f + 0.3f * ready + handZ;
-        float ox = -lx, oy = ly - 1.4f * raise, oz = lz;
+        float ox = -lx, oy = ly, oz = lz;
         float tt = p.tickCount + pt;
         float shakeX = 0f, shakeR = 0f;
         float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.471f) * tremble;   // 每秒 1.5 個來回（20 tick/秒），幅度 0.01
 
         ps.pushPose();
+        // 掏出／收彈：整個肩膀（兩隻手和雷）一起從畫面下方升起／沉下去。手臂繞肩轉動時手最低只到肩下 0.75 格，單靠旋轉看不到從下方出現，所以這裡整體位移
+        ps.translate(0f, -0.8f * raise, 0f);
         if (swayFade > 0.01f && mc.options.bobView().get() && !com.provinggrounds.special.ActionLock.lagged(p)) {
             ShoulderArm.cancelBob(ps, p, pt); // 只影響這裡畫的手，畫面晃動不動
         }
