@@ -16,7 +16,8 @@ import net.minecraftforge.fml.common.Mod;
  * 檔案: MeleeReach.java
  * 目的: 刀子的攻擊距離（使用者回饋：比原本少 0.25 格）。lrtactical 的每把刀都寫死最遠 2 格（物品資料的 max_range），
  *   這裡在伺服器擋：拿著近戰武器、直接打（不是丟出去的東西）時，從攻擊者眼睛到對方身體最近一點的距離超過
- *   melee_reach_v1（預設 1.75 格）就取消這次傷害。只會縮短，不會讓本來打不到的變打得到。
+ *   melee_reach_v2（預設 2.0 格，使用者回饋整體加 0.25）就取消這次傷害。只會縮短，不會讓本來打不到的變打得到（lrtactical 自己的上限就是 2）。
+ *   打方塊（MeleeGlassPacket）用同一個距離。
  *   傷害平衡（使用者回饋）：lrtactical 每把刀都是左鍵 40、右鍵 400（倍率 10），這裡改成固定的
  *   melee_light_damage_v1（預設 20）與 melee_heavy_damage_v1（預設 55）。原始傷害 ≥ 100 的算右鍵重擊。之後照原版護甲計算。
  *   背刺（使用者回饋）：從背後打（對方面向的反方向左右 60 度內）傷害 × melee_backstab_multiplier_v1（預設 2）。

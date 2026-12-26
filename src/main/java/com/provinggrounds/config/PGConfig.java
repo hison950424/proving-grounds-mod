@@ -704,7 +704,7 @@ public class PGConfig {
         meleeLightDamage = builder.comment("刀子左鍵（輕擊）每刀傷害（使用者回饋平衡：原本 40 = 3 刀死；20 = 5 刀約 2.5 秒，跟槍差不多）").defineInRange("melee_light_damage_v1", 20.0, 0.0, 1000.0);
         meleeHeavyDamage = builder.comment("刀子右鍵（重擊）每刀傷害（原本 400 = 一刀死；55 = 兩刀死）").defineInRange("melee_heavy_damage_v1", 55.0, 0.0, 1000.0);
         meleeBackstabMultiplier = builder.comment("刀子打背後的傷害倍率（使用者回饋：雙倍）。背後 = 對方面向的反方向左右各 60 度內").defineInRange("melee_backstab_multiplier_v1", 2.0, 1.0, 10.0);
-        meleeReach = builder.comment("刀子（lrtactical 近戰）的最遠攻擊距離（格，從眼睛量到對方身體）。原本 2，使用者回饋減 0.25").defineInRange("melee_reach_v1", 1.75, 0.5, 6.0);
+        meleeReach = builder.comment("刀子（lrtactical 近戰）的最遠攻擊距離（格，從眼睛量到對方身體）。打人與打方塊（挖方塊聲、破玻璃、扣耐久）共用這個距離。曾改成 1.75，使用者回饋整體再加 0.25＝2.0（v2 起），lrtactical 自己的上限也是 2").defineInRange("melee_reach_v2", 2.0, 0.5, 6.0);
         weaponModeThrowables = builder.comment("槍械模式「投擲物」：槍換成這些投擲物（格式同 /give）")
             .defineListAllowEmpty(List.of("weapon_mode_throwables"), () -> List.of(
                 "lrtactical:throwable{ThrowableId:\"lrtactical:m67\"}", "lrtactical:throwable{ThrowableId:\"lrtactical:rgn\"}",

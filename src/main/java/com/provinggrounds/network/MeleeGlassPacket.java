@@ -47,13 +47,27 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
     public static void tryBreakGlassAtAim(ServerPlayer p, boolean heavy) {
         if (p == null || p.isSpectator() || ActionLock.blocksActions(p)) return;
         if (!p.getMainHandItem().is(GunCompat.MELEE)) return;
-        double reach = p.isCreative() ? 5.0 : 4.5;
+        double reach = meleeReach(); // 打方塊與打人同距離（MeleeReach）
         Vec3 eye = p.getEyePosition();
         Vec3 end = eye.add(p.getLookAngle().scale(reach));
         BlockHitResult hit = p.serverLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (hit.getType() != HitResult.Type.BLOCK) return;
+        playHitSound(p.serverLevel(), hit.getBlockPos());
         com.provinggrounds.ProvingGroundsMod.LOGGER.debug("melee aim hit heavy={} block={}", heavy, p.serverLevel().getBlockState(hit.getBlockPos()).getBlock()); // 確認右鍵有走到這裡
         tryBreakGlass(p, hit.getBlockPos(), heavy);
+    }
+
+    /** 近戰打方塊的距離：與打人相同（melee_reach_v2）。設定未載入時 2.0。 */
+    public static double meleeReach() {
+        try { return com.provinggrounds.config.PGConfig.SERVER.meleeReach.get(); } catch (IllegalStateException e) { return 2.0; }
+    }
+
+    /** 近戰武器打到方塊：播該方塊的「挖掘」聲（原版挖方塊時的敲擊聲，音量 (v+1)/8、音高 ×0.5）。 */
+    private static void playHitSound(ServerLevel level, BlockPos pos) {
+        BlockState st = level.getBlockState(pos);
+        if (st.isAir()) return;
+        var t = st.getSoundType();
+        level.playSound(null, pos, t.getHitSound(), net.minecraft.sounds.SoundSource.BLOCKS, (t.getVolume() + 1.0f) / 4.0f, t.getPitch() * 0.5f);
     }
 
     private static boolean tryBreakGlass(ServerPlayer p, BlockPos targetPos, boolean heavy) {
@@ -113,12 +127,13 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
             ServerLevel level = p.serverLevel();
             Vec3 eye = p.getEyePosition();
             if (!level.isLoaded(pos) || !com.provinggrounds.core.PgGlassHelper.isWithinBlockReach(
-                    eye.x, eye.y, eye.z, pos.getX(), pos.getY(), pos.getZ(), p.isCreative() ? 5.5 : 5.0)) return; // 準星距離＋0.5 格網路誤差
+                    eye.x, eye.y, eye.z, pos.getX(), pos.getY(), pos.getZ(), melee ? meleeReach() + 0.5 : (p.isCreative() ? 5.5 : 5.0))) return; // 準星距離＋0.5 格網路誤差；近戰武器與打人同距離
             long now = level.getGameTime();
             Long last = LAST.get(p.getUUID());
             int cd = heavy ? COOLDOWN_HEAVY : COOLDOWN_LIGHT;
             if (last != null && now - last < cd) return;
             if (!heavy && p.getAttackStrengthScale(0.5f) < 0.9f) return;
+            if (melee) playHitSound(level, pos);
             if (tryBreakGlass(p, pos, heavy)) {
                 LAST.put(p.getUUID(), now);
             }
