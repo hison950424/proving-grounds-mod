@@ -30,7 +30,7 @@ public abstract class GrenadeItem extends Item {
     public abstract String throwableId();
 
     /** 準備時間：與第一人稱拔插銷動畫（0.8 秒）同步，拔完前放開不會投出。 */
-    public int prepareTicks() { return 16; }
+    public int prepareTicks() { return 8; }
 
     /** 第一人稱交給 TaCZ 動畫引擎（計畫書 50）；沒裝 TaCZ 或資產沒載入時回傳 null，照舊用 ClientGrenadeHand。 */
     @Override
