@@ -131,7 +131,7 @@ public final class BlockProtection {
     private static final java.util.List<Pending> PENDING = new java.util.ArrayList<>();
 
     @SubscribeEvent
-    public static void onServerTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+    public static void onBlastBatchTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || PENDING.isEmpty()) return;
         long now = event.getServer().getTickCount();
         for (java.util.Iterator<Pending> it = PENDING.iterator(); it.hasNext(); ) {
