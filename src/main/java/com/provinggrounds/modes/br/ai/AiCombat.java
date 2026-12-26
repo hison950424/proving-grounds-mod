@@ -977,10 +977,10 @@ final class AiCombat {
             if (self.getRandom().nextInt(4) != 0) strafe = -strafe;
             strafeUntil = now + 4 + self.getRandom().nextInt(10);
         }
-        if (AiConfig.crouchSpam()) { // 每 4～7 tick 蹲起一次
+        if (AiConfig.crouchSpam()) { // 每 10～16 tick 蹲起一次（0.88.19：原 4～7 tick 看起來像瘋狂連按蹲下）
             if (now >= nextCrouchToggle) {
                 dodgeDown = !dodgeDown;
-                nextCrouchToggle = now + 4 + self.getRandom().nextInt(4);
+                nextCrouchToggle = now + 10 + self.getRandom().nextInt(7);
             }
             brain.wantCombatDodgeCrouch = dodgeDown;
             dodgedAt = now;

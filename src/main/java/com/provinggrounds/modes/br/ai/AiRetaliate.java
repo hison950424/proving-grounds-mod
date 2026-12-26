@@ -36,7 +36,7 @@ final class AiRetaliate {
 
     private final AiBrain brain;
     private final SideSwitch swHeight = new SideSwitch(30);
-    private final SideSwitch swMove = new SideSwitch(8), swCrouch = new SideSwitch(5);
+    private final SideSwitch swMove = new SideSwitch(8), swCrouch = new SideSwitch(14);
     private final AiPlayer self;
     private final Deque<Hit> recent = new ArrayDeque<>();
     @Nullable private Plan plan;

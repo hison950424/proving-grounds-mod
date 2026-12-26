@@ -163,11 +163,11 @@ final class AiMicro {
         if (!inCover && !brain.antiSniper.active()) jiggle(target, dist, moving); // 躲狙中不閃身騙槍（S4）
     }
 
-    /** 瞬蹲 0.2～0.35 秒。 */
+    /** 瞬蹲 0.4～0.6 秒，間隔 1.5～2.5 秒（0.88.19 放慢：原 0.2～0.35 秒、間隔 0.6～1.3 秒會像連按）。 */
     private void crouchNow(long now) {
         if (now >= nextCrouch) {
-            crouchUntil = now + 4 + self.getRandom().nextInt(4);
-            nextCrouch = now + 12 + self.getRandom().nextInt(14);
+            crouchUntil = now + 8 + self.getRandom().nextInt(5);
+            nextCrouch = now + 30 + self.getRandom().nextInt(21);
         }
         brain.wantCombatDodgeCrouch = AiConfig.crouchSpam() && now < crouchUntil;
     }

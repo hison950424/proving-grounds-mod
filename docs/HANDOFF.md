@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-26　目前版本：**0.88.18**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-26　目前版本：**0.88.19**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.88.19（本機提交，未推送，待實測）**：AI 瘋狂蹲下：combat_crouch_spam 設計每 4～7 tick 切換，放慢為 10～16 tick；AiMicro 瞬蹲 8～12 tick／間隔 30～50；AiRetaliate swCrouch 5→14。
 - **0.88.18（本機提交，未推送，待實測）**：AI 脫戰補彈 idleReload 也處理沒拿在手上的第 1、2 格槍（缺彈且有備彈就切過去再裝填）。
 - **0.88.17（本機提交，未推送，待實測）**：背包附近欄：不合併一格一列、分類鈕（全武彈補投配）、有用排前標黃／用不到排後變暗（PackScreen.rank／filter、AmmoCategories.usesAmmo）。
 - **0.88.16（本機提交，未推送，待實測）**：AI 卡在樹葉：尋路用無實體 getCollisionShape 得整格，把樹葉當實心；新增 AiPathfinder.shape（樹葉標籤＝空）並套用於 AiPathfinder／AiNavigator／AiMovementTacticsEvaluator 的碰撞判斷。
@@ -147,4 +148,3 @@
 > 工作分支：`main`（12/25 由 `port/tacz-1.20.1` 合併）。`feat/upgrade-mc26` 留給 26.3，`backups/` 不可動。
 - **0.65.7（最新，待測）**：開賽前自動搭的等待平台（沒設定 `/pg map waiting` 時）屏障圍牆從 4 格加高到 17 格（`WAITING_WALL_HEIGHT`＝16），攀爬、蹬牆跳翻不出去。管理員自己設定的等待區不是程式搭的，高度要自己建。
 - 0.65.6（待測）：趴下按跳躍起身無效。推測原因（靜態推導，未能進遊戲驗證）：按下跳躍的同一 tick 客戶端已經離地，伺服器收到起身封包時 `p.onGround()` 為 false，回「落地後才能站起來」。修法：`ClientForgeEvents.onMovementInput`（LOWEST）在趴著或還沒站直時清掉 `input.jumping`，不讓那一下跳起來。若仍無效，看伺服器 actionbar 訊息與 `ProneManager.toggle`。
-- 0.65.5（待測）：補品輪盤（`ui/ClientWheel`）在使用醫療品／電池／進化核心時不再中斷；選好的物品記成 pending，用完或取消後（`tickPending`）才重新找那種物品所在格再送 `WheelSelectPacket`。投擲物輪盤與未在使用時行為不變。
