@@ -69,13 +69,18 @@ public final class EquipLock {
         return !s.isEmpty() && !HotbarRules.isGun(s);
     }
 
+    /** 有自己的 TaCZ 動畫（取出／收起時間比照手榴彈）的物品。 */
+    public static boolean tacz(ItemStack s) {
+        return s.getItem() instanceof GrenadeItem || s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem;
+    }
+
     public static int putAway(ItemStack old) {
         if (exempt(old)) return 0; // 空手、槍、刀都不另外等
-        return old.getItem() instanceof GrenadeItem ? GRENADE_PUT : ITEM_PUT;
+        return tacz(old) ? GRENADE_PUT : ITEM_PUT;
     }
 
     public static int draw(ItemStack now) {
-        return now.getItem() instanceof GrenadeItem ? GRENADE_DRAW : ITEM_DRAW;
+        return tacz(now) ? GRENADE_DRAW : ITEM_DRAW;
     }
 
     /** 鎖定的剩餘 tick（只看冷卻，給客戶端與 AI 用）。 */

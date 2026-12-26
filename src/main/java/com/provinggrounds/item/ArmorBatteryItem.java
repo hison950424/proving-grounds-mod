@@ -72,6 +72,18 @@ public class ArmorBatteryItem extends Item {
         this.large = large;
     }
 
+    /** 第一人稱交給 TaCZ 動畫引擎（0.84.0）：取出／收起走 TaCZ 的切換流程；沒裝 TaCZ 或資產沒載入就回到原本的畫法。 */
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        consumer.accept(new net.minecraftforge.client.extensions.common.IClientItemExtensions() {
+            @Override
+            public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer r = com.provinggrounds.compat.PgGrenadeClient.batteryRenderer(large);
+                return r != null ? r : net.minecraftforge.client.extensions.common.IClientItemExtensions.super.getCustomRenderer();
+            }
+        });
+    }
+
     // ── BatteryCharges NBT 讀寫與混合堆疊工具（可獨立單測）────────────────────
 
     public static List<Double> readCharges(ItemStack stack) {

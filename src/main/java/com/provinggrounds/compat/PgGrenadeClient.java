@@ -26,6 +26,28 @@ public final class PgGrenadeClient {
         }
     }
 
+    /** 護甲電池（小型／大型）：同一套 TaCZ 動畫流程，貼圖依電量換（與物品模型的 charge_used 門檻一致）。 */
+    public static BlockEntityWithoutLevelRenderer batteryRenderer(boolean large) {
+        if (broken || !ModList.get().isLoaded("tacz")) return null;
+        try {
+            String key = large ? "battery_large" : "battery";
+            PgGrenadeRenderer renderer = RENDERERS.computeIfAbsent(key, k -> new PgGrenadeRenderer(
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "item/" + (large ? "armor_battery_large" : "armor_battery") + "_geo"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "textures/item/" + (large ? "armor_battery_large" : "armor_battery") + ".png"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "item/battery"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "battery_state_machine"),
+                large ? null : stack -> {
+                    float used = 1f - com.provinggrounds.item.ArmorBatteryItem.chargeFraction(stack);
+                    String n = used >= 0.66f ? "armor_battery_low" : used >= 0.33f ? "armor_battery_mid" : used >= 0.01f ? "armor_battery_high" : "armor_battery";
+                    return new net.minecraft.resources.ResourceLocation("provinggrounds", "textures/item/" + n + ".png");
+                }, com.provinggrounds.core.EquipLock.ITEM_PUT * 50L * 2));
+            return renderer.ensureBuilt() ? renderer : null;
+        } catch (Throwable t) {
+            broken = true;
+            return null;
+        }
+    }
+
     /** 新版渲染器是否正在接手（ClientGrenadeHand 據此停用自己的畫法）。 */
     public static boolean active() { return renderer("frag_grenade") != null; }
 }

@@ -27,13 +27,23 @@ import org.luaj.vm2.LuaTable;
  */
 public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedModel, PgGrenadeContext> {
     final ResourceLocation MODEL;
-    static final ResourceLocation ANIMATION = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade");
-    static final ResourceLocation SCRIPT = new ResourceLocation(ProvingGroundsMod.MOD_ID, "frag_grenade_state_machine");
+    final ResourceLocation ANIMATION;
+    final ResourceLocation SCRIPT;
     final ResourceLocation TEXTURE;
+    private final java.util.function.Function<ItemStack, ResourceLocation> textureFn;
+    private final long putAwayMs;
 
     PgGrenadeRenderer(String asset) {
-        MODEL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/" + asset + "_geo");
-        TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/item/" + asset + ".png");
+        this(new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/" + asset + "_geo"),
+            new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/item/" + asset + ".png"),
+            new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade"),
+            new ResourceLocation(ProvingGroundsMod.MOD_ID, "frag_grenade_state_machine"), null, EquipLock.GRENADE_PUT * 50L);
+    }
+
+    /** 通用版（0.84.0）：電池等非手榴彈物品共用同一個渲染器類別，只換模型、動畫、腳本與貼圖。 */
+    PgGrenadeRenderer(ResourceLocation model, ResourceLocation texture, ResourceLocation animation, ResourceLocation script,
+                      java.util.function.Function<ItemStack, ResourceLocation> textureFn, long putAwayMs) {
+        MODEL = model; TEXTURE = texture; ANIMATION = animation; SCRIPT = script; this.textureFn = textureFn; this.putAwayMs = putAwayMs;
     }
 
     private BedrockModelPOJO builtFrom;
@@ -78,7 +88,7 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
     }
 
     @Override public void updateContext(PgGrenadeContext ctx, ItemStack stack, Player player, float pt) {
-        boolean using = player.isUsingItem() && player.getUseItem().getItem() instanceof GrenadeItem;
+        boolean using = player.isUsingItem() && player.getUseItem().getItem() == stack.getItem();
         int prepare = stack.getItem() instanceof GrenadeItem g ? g.prepareTicks() : 16;
         ctx.set(using, using ? player.getTicksUsingItem() : 0, prepare, stack.getCount(), com.provinggrounds.ui.ClientGrenadeMode.low());
         ctx.setPartialTicks(pt);
@@ -86,7 +96,7 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
 
     @Override public BedrockAnimatedModel getModel(ItemStack stack) { return builtModel; }
     @Override public LuaAnimationStateMachine<PgGrenadeContext> getStateMachine(ItemStack stack) { return builtMachine; }
-    @Override public ResourceLocation getTextureLocation(ItemStack stack) { return TEXTURE; }
+    @Override public ResourceLocation getTextureLocation(ItemStack stack) { return textureFn != null ? textureFn.apply(stack) : TEXTURE; }
     /** 收起時間（毫秒）：和伺服器的 EquipLock 同一個數字。 */
-    @Override public long getPutAwayTime(ItemStack stack) { return EquipLock.GRENADE_PUT * 50L; }
+    @Override public long getPutAwayTime(ItemStack stack) { return putAwayMs; }
 }
