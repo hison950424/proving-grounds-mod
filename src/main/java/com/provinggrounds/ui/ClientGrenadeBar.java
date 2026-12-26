@@ -43,11 +43,11 @@ public final class ClientGrenadeBar {
     /** 準心上方（up）或下方的一段圓弧。 */
     private static void arc(GuiGraphics gg, int cx, int cy, boolean up, int color) {
         int r = 11;
-        for (int a = 35; a <= 145; a += 5) {
+        for (int a = 35; a <= 145; a += 3) {
             double rad = Math.toRadians(a);
-            int px = cx + (int) Math.round(Math.cos(rad) * r) - 1;
-            int py = cy + (int) Math.round((up ? -1 : 1) * Math.sin(rad) * r) - 1;
-            gg.fill(px, py, px + 2, py + 2, color);
+            int px = cx + (int) Math.round(Math.cos(rad) * r);
+            int py = cy + (int) Math.round((up ? -1 : 1) * Math.sin(rad) * r);
+            gg.fill(px, py, px + 1, py + 1, color);
         }
     }
 }
