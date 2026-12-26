@@ -27,7 +27,7 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGrenadeHand {
-    private static final float THROW_TICKS = 7f;
+    private static final float THROW_TICKS = 4f;   // 丟出動畫很快：快速甩出就結束
     private static final float SCALE = 0.9f;
 
     private static ItemStack lastStack = ItemStack.EMPTY;
@@ -55,6 +55,7 @@ public final class ClientGrenadeHand {
             lastPrepare = ((GrenadeItem) lastStack.getItem()).prepareTicks();
         } else if (wasUsing && lastHeld >= lastPrepare) {
             throwStart = p.tickCount; // 放開（或引信滿）＝丟出
+            equipStart = p.tickCount + (int) THROW_TICKS; // 丟完後若還有下一顆，再從下方舉起
         } else if (wasUsing && lastHeld > 0) {
             cancelStart = p.tickCount; cancelHeld = lastHeld; // 插銷沒拔完就放開：倒著播回持握姿勢
         }
@@ -86,12 +87,12 @@ public final class ClientGrenadeHand {
         // 主手順勢把手榴彈舉到右上方呈投擲預備姿勢。所有位置在「右手為主手」的座標下寫，左撇子由 s 鏡射。
         final float DX = 0.45f, DY = -0.4f, DZ = -0.75f;      // 平常拿在手上
         final float CX = 0.12f, CY = -0.32f, CZ = -0.7f;      // 兩手靠攏的中間位置
-        final float RX = 0.5f, RY = -0.08f, RZ = -0.82f;      // 投擲預備（右上）
+        final float RX = 0.42f, RY = 0.1f, RZ = -1.0f;      // 投擲預備（右上）
         float ix = DX, iy = DY, iz = DZ, scale = SCALE, rot = 0f;
         float mrot = 0f, lx = -0.64f, ly = -1.3f, lz = -0.72f, lroll = 0f;
-        float tremble = 0f;
+        float tremble = 0f, readyAmt = 0f;
         float equip = Mth.clamp((p.tickCount - equipStart + pt) / 6f, 0f, 1f);
-        float raise = (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
+        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
         if (using || cancelling) {
@@ -103,31 +104,32 @@ public final class ClientGrenadeHand {
             float a3 = Mth.clamp((u - 0.7f) / 0.3f, 0f, 1f);        // 副手離開、主手舉起
             float e1 = a1 * a1 * (3f - 2f * a1), e3 = a3 * a3 * (3f - 2f * a3);
             ix = Mth.lerp(e3, Mth.lerp(e1, DX, CX), RX); iy = Mth.lerp(e3, Mth.lerp(e1, DY, CY), RY); iz = Mth.lerp(e3, Mth.lerp(e1, DZ, CZ), RZ);
-            rot = Mth.lerp(e3, -4f * e1, -26f);
-            float tx = CX - 0.17f, ty = CY + 0.24f;                  // 副手停在彈體頂端的插銷旁
+            rot = Mth.lerp(e3, -4f * e1, -12f);
+            float tx = CX - 0.3f, ty = CY + 0.12f;                   // 副手只用指尖碰到彈體頂端的插銷
             float pull = Mth.clamp((a2 - 0.55f) / 0.45f, 0f, 1f);   // 後段把插銷往外抽
-            lx = Mth.lerp(e1, -0.64f, tx) - 0.3f * pull * pull;
+            lx = Mth.lerp(e1, -0.64f, tx) - 0.3f * pull * pull;   // 不轉動，直接往外拉
             ly = Mth.lerp(e1, -1.3f, ty) + 0.05f * pull;
-            lroll = Mth.sin(a2 * 3f * (float) Math.PI) * 30f * (1f - pull); // 真的拔插銷會左右轉一轉
-            lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
-            tremble = 0.004f + (u >= 1f ? 0.012f + 0.03f * Mth.clamp(t / 50f, 0f, 1f) * Mth.clamp(t / 50f, 0f, 1f) : 0f);
+                        lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
+            readyAmt = e3;
+            if (using && u >= 1f) tremble = 0.02f;   // 掐雷：只有上下抖動，固定頻率（每秒 3 下），不隨時間加快
         }
         if (throwing) {
-            float a = throwAge / THROW_TICKS;
-            ix = Mth.lerp(a, RX, 0.1f); iy = Mth.lerp(a, RY, -0.28f); iz = RZ - a * 1.6f;
-            rot = Mth.lerp(a, -26f, 10f);
-            scale = SCALE * (1f - 0.55f * a);
-            mrot = 40f * a;
+            float a0 = Mth.clamp(throwAge / THROW_TICKS, 0f, 1f);
+            float a = 1f - (1f - a0) * (1f - a0);   // 一開始就很快，甩出去
+            ix = Mth.lerp(a, RX, 0.05f); iy = Mth.lerp(a, RY, -0.4f); iz = RZ - a * 1.8f;
+            rot = Mth.lerp(a, -12f, 25f);
+            scale = SCALE * (1f - 0.5f * a);
+            mrot = 50f * a;
         }
         iy -= 0.7f * raise;
         // 主手握在彈體右下方，一路跟著彈體走
-        float mx = ix + 0.19f, my = iy - 0.2f, mz = iz - 0.02f;
+        float ready = throwing ? 1f : readyAmt;   // 預備姿勢時雷握在手的前端：手往鏡頭方向收、在彈體後下方
+        float mx = ix + 0.19f + 0.05f * ready, my = iy - 0.2f - 0.12f * ready, mz = iz - 0.02f + 0.3f * ready;
         float ox = -lx, oy = ly - 0.7f * raise, oz = lz;
         // 多個不同頻率的正弦疊加，看起來像不規則的隨機晃動；手臂與彈體一起晃，避免手和彈體分離
         float tt = p.tickCount + pt;
-        float shakeX = tremble == 0 ? 0 : (Mth.sin(tt * 2.3f) * 0.6f + Mth.sin(tt * 5.1f + 1.7f) * 0.3f + Mth.sin(tt * 0.9f + 0.4f) * 0.5f) * tremble;
-        float shakeY = tremble == 0 ? 0 : (Mth.cos(tt * 2.9f) * 0.6f + Mth.sin(tt * 4.3f + 0.8f) * 0.3f + Mth.cos(tt * 1.1f + 2.1f) * 0.5f) * tremble;
-        float shakeR = tremble == 0 ? 0 : Mth.sin(tt * 3.7f + 0.5f) * tremble * 120f;
+        float shakeX = 0f, shakeR = 0f;
+        float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.942f) * tremble;   // 每秒 3 個來回（20 tick/秒）
 
         if (using || cancelling || throwing) arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
