@@ -41,7 +41,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         e.setItem(stack.copyWithCount(1));
         e.fuse = fuse;
         e.setPos(owner.getX(), owner.getEyeY() - (low ? 0.65 : 0.12), owner.getZ());
-        if (speed > 0) e.setDeltaMovement(owner.getLookAngle().scale(speed).add(0.0, low ? 0.0 : 0.08, 0.0));
+        if (speed > 0) e.setDeltaMovement(owner.getLookAngle().scale(speed).add(0.0, low ? 0.20 : 0.08, 0.0));
         level.addFreshEntity(e);
         return e;
     }
