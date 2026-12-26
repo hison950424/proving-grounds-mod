@@ -1904,6 +1904,7 @@ final class AiBrain {
         }
     }
 
+    private long lastCalmTick = -1000, lastHitCounted = -1;
     private long nextHeadAt;
     private float headCur, headGoal;
 
@@ -1999,6 +2000,11 @@ final class AiBrain {
     }
 
     private void apply() {
+        long lastHit = senses.hits.stream().mapToLong(AiSenses.Alert::tick).max().orElse(-1);
+        if (lastHit > lastHitCounted) { // 移動中中彈：當下有沒有掩體（計畫書 46 指標）
+            lastHitCounted = lastHit;
+            if (now - lastCalmTick <= 40) AiMatchStatsTracker.travelHit(AiExposure.of(self.serverLevel(), self.blockPosition()) >= 0.5f);
+        }
         if (nav.breaking != null) breakGlass(nav.breaking);
         if (nav.forceYaw != null) { // 翻爬要正對牆壁
             float yaw = nav.forceYaw;
@@ -2053,6 +2059,8 @@ final class AiBrain {
             self.setYHeadRot(self.getYRot() + headCur);
         } else if (calmTravel()) {
             tickCalmGlance();
+            lastCalmTick = now;
+            AiMatchStatsTracker.calmTick(AiExposure.of(self.serverLevel(), self.blockPosition()) >= 0.5f);
             self.setYHeadRot(self.getYRot() + glanceCur);
         } else {
             glanceCur = Mth.approach(glanceCur, 0f, 6f);

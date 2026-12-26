@@ -60,6 +60,13 @@ public final class AiMatchStatsTracker {
     private static final Map<String, Long> SEEN = new HashMap<>();
     private static final Map<UUID, String> LAST_GIVE_UP = new HashMap<>(), LAST_COVER = new HashMap<>();
     private static int switches, kills, deaths, openDeaths, stuck, revives, interrupted;
+    /** 計畫書 46：平靜移動的總 tick 與其中暴露（離掩體 6 格以上、露天）的 tick；移動中中彈次數與其中當下暴露的次數。 */
+    private static long calmTicks, calmExposedTicks;
+    private static int travelHits, travelHitsExposed;
+
+    public static void calmTick(boolean exposed) { calmTicks++; if (exposed) calmExposedTicks++; }
+
+    public static void travelHit(boolean exposed) { travelHits++; if (exposed) travelHitsExposed++; }
 
     private AiMatchStatsTracker() {}
 
@@ -73,6 +80,7 @@ public final class AiMatchStatsTracker {
 
     private static void clear() {
         TICKS.clear();
+        calmTicks = 0; calmExposedTicks = 0; travelHits = 0; travelHitsExposed = 0;
         DEATH_BY_MODE.clear();
         GIVE_UPS.clear();
         LAST.clear();
@@ -190,6 +198,7 @@ public final class AiMatchStatsTracker {
         double rate = switchesPerMinute();
         out.add(String.format("狀態切換：%d 次，平均每位 AI 戰鬥中 %.1f 次/分%s", switches, rate, rate > SWITCH_WARN ? " §c⚠ 切換過頻警告" : ""));
         out.add(String.format("AI 擊殺 %d　死亡 %d　尋路卡住脫困 %d 次", kills, deaths, stuck));
+        out.add(String.format("平靜移動：暴露 %.1f%%（%d／%d tick）　移動中中彈 %d 次，當下暴露 %d 次", calmTicks == 0 ? 0 : calmExposedTicks * 100.0 / calmTicks, calmExposedTicks, calmTicks, travelHits, travelHitsExposed));
         StringBuilder where = new StringBuilder("死亡時的狀態：");
         for (Mode m : Mode.values()) where.append(String.format("%s %d　", m.label, DEATH_BY_MODE.getOrDefault(m, 0)));
         where.append("（其中空地對槍 ").append(openDeaths).append("）");
@@ -226,6 +235,10 @@ public final class AiMatchStatsTracker {
         root.addProperty("deaths", deaths);
         root.addProperty("openGroundCombatDeaths", openDeaths);
         root.addProperty("stuckEscapes", stuck);
+        root.addProperty("calmMoveTicks", calmTicks);
+        root.addProperty("calmMoveExposedTicks", calmExposedTicks);
+        root.addProperty("travelHits", travelHits);
+        root.addProperty("travelHitsExposed", travelHitsExposed);
         root.addProperty("revivesSucceeded", revives);
         root.addProperty("revivesInterrupted", interrupted);
         JsonObject why = new JsonObject();

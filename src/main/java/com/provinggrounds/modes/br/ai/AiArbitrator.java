@@ -7,7 +7,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
+import com.provinggrounds.special.SpecialType;
 import net.minecraft.world.phys.Vec3;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -658,11 +660,34 @@ final class AiArbitrator {
         }
         if (target != null && target.visible && crossfire(target)) return true;
         if (!engage(target, false)) return brain.retaliate.tick(target);
+        noCoverBackup(target);
         boolean far = target != null && target.pos.distanceTo(self.position()) >= AiConfig.longBurstRange() && brain.combat.holdingLongGun();
         if (brain.combat.coverPosition() == null) detail = "空地橫移";
         else if (brain.combat.rushingCover()) detail = "移入掩體";
         else detail = far ? "遠距點射" : "換位游擊";
         return true;
+    }
+
+    private long nextBackup;
+
+    /**
+     * 計畫書 46：剛被打、附近（掩體搜尋範圍內）找不到掩體時的備援：先丟煙，再放防護類道具（走 useSpecial）；
+     * 橫移加跳由 engage 的「空地橫移」負責。160 tick 最多一次，沒成功 40 tick 後再試。
+     */
+    private void noCoverBackup(@Nullable AiSenses.Contact target) {
+        long now = brain.now;
+        if (now < nextBackup || brain.support.coverPending() || brain.combat.coverPosition() != null) return;
+        if (brain.senses.hits.stream().noneMatch(h -> now - h.tick() < 40)) return;
+        Vec3 from = target != null && target.visible ? target.pos : squad().threatCenter;
+        if (from == null) return;
+        Vec3 to = from.subtract(self.position()).multiply(1, 0, 1);
+        if (to.lengthSqr() < 1) return;
+        Vec3 at = self.position().add(to.normalize().scale(4));
+        boolean placed = brain.combat.throwSmoke(at)
+            || brain.support.useSpecialDecided(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.QUICK_CEMENT,
+                SpecialType.REFLECT_SHIELD), at);
+        nextBackup = now + (placed ? 160 : 40);
+        if (placed) detail = "無掩體備援";
     }
 
     /** 遠距狙擊應變（掩體對槍與警戒狀態共用）。 */
