@@ -59,7 +59,7 @@ public class FragGrenadeItem extends GrenadeItem {
             if (d > DAMAGE_RANGE || !exposed(level, c, e)) continue;
             e.hurt(src, (float) (centerDamage() * (1.0 - d / DAMAGE_RANGE)));
         }
-        BlockProtection.mineBlast(level, c, BLOCK_RADIUS);
+        BlockProtection.mineBlast(level, c, BLOCK_RADIUS, true); // 0.88.23：方塊直接消失，沒有粒子與掉落
         // 特效散布範圍與傷害範圍一致
         double sp = DAMAGE_RANGE * 0.4;
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 1, 0, 0, 0, 0.0);

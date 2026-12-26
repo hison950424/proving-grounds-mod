@@ -85,9 +85,19 @@ public final class BlockProtection {
      * 物資箱、祭壇、墓碑等有資料的方塊與基岩不會被炸；炸掉的方塊不掉落物品，賽後由方塊帳本復原。
      */
     public static void mineBlast(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 center, double radius) {
+        mineBlast(level, center, radius, false);
+    }
+
+    /**
+     * silent＝true（自製手榴彈）：範圍內方塊直接消失，沒有方塊破壞粒子與破壞音、沒有掉落物；
+     * 附著在它們身上、少了支撐就站不住的方塊（火把、植物、告示牌、地毯、鐵軌等）也直接清掉，不掉落、不噴粒子。
+     * 有方塊實體的容器（箱子、桶等）本來就不會被炸（上面的 getBlockEntity 判斷），所以內容物不會噴出。
+     */
+    public static void mineBlast(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 center, double radius, boolean silent) {
         int mode = explosionMode();
         if (mode != BOOM_ALL && mode != BOOM_THROWABLES) return;
         double r2 = radius * radius;
+        java.util.List<BlockPos> gone = new java.util.ArrayList<>();
         BlockPos base = BlockPos.containing(center);
         int n = (int) Math.ceil(radius);
         for (BlockPos p : BlockPos.betweenClosed(base.offset(-n, -n, -n), base.offset(n, n, n))) {
@@ -97,7 +107,32 @@ public final class BlockProtection {
             BlockState st = level.getBlockState(p);
             if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue;
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
-            level.destroyBlock(p.immutable(), false);
+            if (silent) {
+                gone.add(p.immutable());
+                level.setBlock(p.immutable(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16 | 32); // 不通知鄰居、不掉落
+            } else {
+                level.destroyBlock(p.immutable(), false);
+            }
+        }
+        if (silent) clearUnsupported(level, gone);
+    }
+
+    /** 炸掉方塊後，鄰近站不住的附著方塊一併安靜清掉（連鎖往外，最多 400 格）。 */
+    private static void clearUnsupported(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> start) {
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(start);
+        int removed = 0;
+        while (!queue.isEmpty() && removed < 400) {
+            BlockPos at = queue.poll();
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                BlockPos n = at.relative(d);
+                BlockState st = level.getBlockState(n);
+                if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(n) != null || st.canSurvive(level, n)) continue;
+                if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, n)) continue;
+                if (holdsTombstone(level, n) || st.getDestroySpeed(level, n) < 0f) continue;
+                level.setBlock(n, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
+                queue.add(n);
+                removed++;
+            }
         }
     }
 
