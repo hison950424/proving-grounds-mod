@@ -29,6 +29,7 @@ public class GlassEvents {
             }
             if (com.provinggrounds.special.DeployedStructures.damage(sl, pos, damage)) return; // 道具放的臨時地形（雪牆、水泥…）
             if (com.provinggrounds.core.BlockDurability.hit(sl, pos, state, damage)) return; // 木製方塊與鐵柵欄：累積傷害到硬度就破壞
+            if (com.provinggrounds.core.PgGlassHelper.isReinforcedGlass(state)) return; // 強化玻璃：沒破就不記錄，破了由 BlockDurability 記錄
             BlockLedger.get(sl.getServer()).recordGlass(sl, pos, state);
             if (BlockLedger.isGlass(state)) com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(sl, pos, state);
         }
@@ -40,7 +41,7 @@ public class GlassEvents {
      * TACZ 的 DestroyGlass 因為不再有命中事件不會執行，破壞、紀錄與團隊場地復原都在這裡做。
      */
     public static boolean pierceGlass(ServerLevel level, BlockPos pos, BlockState state) {
-        if (state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock || !BlockLedger.isGlass(state)) return false;
+        if (state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock || com.provinggrounds.core.PgGlassHelper.isReinforcedGlass(state) || !BlockLedger.isGlass(state)) return false;
         if (state.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock && state.getBlock().getClass() == net.minecraft.world.level.block.IronBarsBlock.class) return false; // 鐵柵欄不是玻璃
         if (!com.provinggrounds.core.BlockProtection.allowsGlassDamage(level, pos)) return false;
         BlockLedger.get(level.getServer()).recordGlass(level, pos, state);
@@ -56,6 +57,13 @@ public class GlassEvents {
         BlockLedger ledger = BlockLedger.get(level.getServer());
         // 道具放的臨時地形：改扣耐久，不被爆炸直接炸掉（傷害算完才移除，爆炸當下仍擋人）
         event.getAffectedBlocks().removeIf(p -> com.provinggrounds.special.DeployedStructures.explode(level, p));
+        // 強化玻璃：爆炸不直接炸掉，改扣耐久（傷害已 ×2）
+        event.getAffectedBlocks().removeIf(p -> {
+            BlockState st = level.getBlockState(p);
+            if (!com.provinggrounds.core.PgGlassHelper.isReinforcedGlass(st)) return false;
+            com.provinggrounds.core.BlockDurability.hit(level, p, st, com.provinggrounds.core.BlockDurability.REINFORCED_BLAST_DAMAGE);
+            return true;
+        });
         for (BlockPos pos : event.getAffectedBlocks()) {
             BlockState state = level.getBlockState(pos);
             if (BlockLedger.isGlass(state)) {

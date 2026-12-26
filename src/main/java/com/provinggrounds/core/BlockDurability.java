@@ -51,7 +51,13 @@ public final class BlockDurability {
         return LEAF_SEEN.add(pos.asLong());
     }
 
+    /** 強化戰術玻璃的耐久（顯示傷害）；爆炸傷害另乘 2。 */
+    public static final float REINFORCED_GLASS_HP = 300f;
+    /** 爆炸對強化玻璃一格造成的傷害（已含 ×2）。 */
+    public static final float REINFORCED_BLAST_DAMAGE = 120f;
+
     public static float hardnessOf(BlockState s) {
+        if (PgGlassHelper.isReinforcedGlass(s)) return REINFORCED_GLASS_HP;
         if (s.is(BlockTags.LEAVES)) return 12f;
         if (s.is(BlockTags.WOODEN_TRAPDOORS) || (s.is(BlockTags.FENCE_GATES))) return 100f;
         if (s.is(BlockTags.WOODEN_FENCES)) return 120f;
@@ -73,7 +79,8 @@ public final class BlockDurability {
     public static boolean hit(ServerLevel level, BlockPos pos, BlockState state, float damage) {
         float hardness = hardnessOf(state);
         if (hardness <= 0 || damage <= 0 || state.hasBlockEntity()) return false;
-        if (!BlockProtection.allowsDamage(level, pos)) return false;
+        boolean glass = PgGlassHelper.isReinforcedGlass(state);
+        if (!(glass ? BlockProtection.allowsGlassDamage(level, pos) : BlockProtection.allowsDamage(level, pos))) return false;
         BlockPos key = state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? pos.below() : pos; // 門上下兩格共用
         long now = level.getGameTime();
         if (DAMAGE.size() > 512) DAMAGE.values().removeIf(e -> now - e.lastHit > RESET_TICKS);
@@ -82,6 +89,11 @@ public final class BlockDurability {
         if (total >= hardness) {
             DAMAGE.remove(key);
             level.destroyBlockProgress(key.hashCode(), key, -1);
+            if (glass) { // 強化玻璃：先記錄（賽後復原）、解除 TACZ 的保護才破壞
+                com.provinggrounds.data.BlockLedger.get(level.getServer()).recordGlass(level, key, state);
+                com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, key, state);
+                BlockProtection.endBulletHit();
+            }
             level.destroyBlock(key, false);
             return true;
         }

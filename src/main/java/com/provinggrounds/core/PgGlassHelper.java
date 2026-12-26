@@ -61,6 +61,11 @@ public final class PgGlassHelper {
         return state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock || state.getBlock() instanceof com.provinggrounds.block.PgPassGlassPaneBlock;
     }
 
+    /** 是不是強化戰術玻璃（整格或玻璃片）：子彈打不穿、累積傷害才破。 */
+    public static boolean isReinforcedGlass(BlockState state) {
+        return state.getBlock() instanceof com.provinggrounds.block.PgReinforcedGlassBlock || state.getBlock() instanceof com.provinggrounds.block.PgReinforcedGlassPaneBlock;
+    }
+
     /** 是不是本模組的戰術玻璃（整格或玻璃片）。 */
     public static boolean isTacticalGlass(BlockState state) {
         if (isPassGlass(state)) return false;

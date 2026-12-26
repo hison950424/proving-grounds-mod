@@ -42,7 +42,7 @@ public abstract class TaczBlockShapeMixin {
         }
         if (state.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock && !(state.getBlock().getClass() == net.minecraft.world.level.block.IronBarsBlock.class)
             || state.getBlock() instanceof net.minecraft.world.level.block.AbstractGlassBlock) { // 計劃書 01 D2：玻璃與玻璃片穿過並打破
-            if (level instanceof net.minecraft.server.level.ServerLevel sl && !(state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock)
+            if (level instanceof net.minecraft.server.level.ServerLevel sl && !(state.getBlock() instanceof com.provinggrounds.block.PgPassGlassBlock) && !com.provinggrounds.core.PgGlassHelper.isReinforcedGlass(state)
                 && com.provinggrounds.data.BlockLedger.isGlass(state)) {
                 if (state.getBlock() instanceof net.minecraft.world.level.block.AbstractGlassBlock
                     || state.getCollisionShape(level, pos).clip(context.getFrom(), context.getTo(), pos) != null) { // 玻璃片只在打到板子本身時才破

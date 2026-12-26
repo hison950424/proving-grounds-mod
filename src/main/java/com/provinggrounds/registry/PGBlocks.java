@@ -186,6 +186,23 @@ public final class PGBlocks {
         }
     }
 
+    /** 強化戰術玻璃（整格與玻璃片各 18 種，只在創造分頁）：子彈打不穿、累積傷害才會破。 */
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgReinforcedGlassBlock>> REINFORCED_GLASS_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    public static final java.util.Map<TacticalGlassVariant, RegistryObject<com.provinggrounds.block.PgReinforcedGlassPaneBlock>> REINFORCED_GLASS_PANE_BLOCKS = new java.util.EnumMap<>(TacticalGlassVariant.class);
+    public static final java.util.List<RegistryObject<Item>> REINFORCED_GLASS_ITEMS = new java.util.ArrayList<>();
+    static {
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<com.provinggrounds.block.PgReinforcedGlassBlock> b = BLOCKS.register(com.provinggrounds.block.PgReinforcedGlassBlock.idOf(v), () -> new com.provinggrounds.block.PgReinforcedGlassBlock(v));
+            REINFORCED_GLASS_BLOCKS.put(v, b);
+            REINFORCED_GLASS_ITEMS.add(ITEMS.register(com.provinggrounds.block.PgReinforcedGlassBlock.idOf(v), () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+        for (TacticalGlassVariant v : TacticalGlassVariant.values()) {
+            RegistryObject<com.provinggrounds.block.PgReinforcedGlassPaneBlock> b = BLOCKS.register(com.provinggrounds.block.PgReinforcedGlassPaneBlock.paneIdOf(v), () -> new com.provinggrounds.block.PgReinforcedGlassPaneBlock(v));
+            REINFORCED_GLASS_PANE_BLOCKS.put(v, b);
+            REINFORCED_GLASS_ITEMS.add(ITEMS.register(com.provinggrounds.block.PgReinforcedGlassPaneBlock.paneIdOf(v), () -> new BlockItem(b.get(), new Item.Properties())));
+        }
+    }
+
     public static PgTacticalGlassBlock tacticalGlass(TacticalGlassVariant variant) {
         return TACTICAL_GLASS_BLOCKS.get(variant).get();
     }
@@ -243,6 +260,7 @@ public final class PGBlocks {
                 out.accept(ROPE_LADDER.get());
                 out.accept(FRAG_GRENADE.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
+                REINFORCED_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 PASS_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 // 特殊物品（計畫書 4）與擊退盾：本模組所有物品都可以在創造模式拿到
                 com.provinggrounds.special.SpecialRegistry.ITEM.values().forEach(r -> out.accept(r.get()));

@@ -184,7 +184,7 @@ public class BlockLedger extends SavedData {
 
     /** 近戰武器或徒手打得破的玻璃：玻璃類方塊，但不含鐵欄杆（鐵欄杆打不破；爆炸仍照一般方塊處理與還原）。 */
     public static boolean isMeleeBreakable(BlockState state) {
-        if (com.provinggrounds.core.PgGlassHelper.isPassGlass(state)) return false;
+        if (com.provinggrounds.core.PgGlassHelper.isPassGlass(state) || com.provinggrounds.core.PgGlassHelper.isReinforcedGlass(state)) return false;
         if (com.provinggrounds.core.PgGlassHelper.isBreakableTacticalGlass(state)) return true;
         if (!isGlass(state)) return false;
         Block b = state.getBlock();

@@ -59,7 +59,7 @@ public class PgTacticalGlassPaneBlock extends IronBarsBlock {
     }
 
     private boolean connectsVerticallyTo(BlockState adjacentState) {
-        return adjacentState.getBlock() instanceof PgTacticalGlassPaneBlock other && other.variant == this.variant;
+        return adjacentState.getBlock() instanceof PgTacticalGlassPaneBlock other && other.variant == this.variant && other.getClass() == this.getClass();
     }
 
     @Override

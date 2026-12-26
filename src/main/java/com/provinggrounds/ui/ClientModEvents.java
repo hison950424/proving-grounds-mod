@@ -83,6 +83,10 @@ public final class ClientModEvents {
                 net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
             com.provinggrounds.registry.PGBlocks.TACTICAL_GLASS_PANE_BLOCKS.forEach((v, b) ->
                 net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
+            com.provinggrounds.registry.PGBlocks.REINFORCED_GLASS_BLOCKS.forEach((v, b) ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
+            com.provinggrounds.registry.PGBlocks.REINFORCED_GLASS_PANE_BLOCKS.forEach((v, b) ->
+                net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
             com.provinggrounds.registry.PGBlocks.PASS_GLASS_BLOCKS.forEach((v, b) ->
                 net.minecraft.client.renderer.ItemBlockRenderTypes.setRenderLayer(b.get(), glassLayer(v)));
             com.provinggrounds.registry.PGBlocks.PASS_GLASS_PANE_BLOCKS.forEach((v, b) ->

@@ -95,7 +95,7 @@ public class PgTacticalGlassBlock extends AbstractGlassBlock {
     }
 
     private boolean connectsTo(BlockState adjacentState) {
-        return adjacentState.getBlock() instanceof PgTacticalGlassBlock other && other.variant == this.variant;
+        return adjacentState.getBlock() instanceof PgTacticalGlassBlock other && other.variant == this.variant && other.getClass() == this.getClass();
     }
 
     @Override

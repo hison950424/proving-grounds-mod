@@ -1,1 +1,1 @@
-{"parent":"minecraft:item/generated","textures":{"layer0":"provinggrounds:block/tactical_blue_glass"}}
+{"parent": "minecraft:item/generated", "textures": {"layer0": "provinggrounds:block/tactical_pass_blue_glass"}}
