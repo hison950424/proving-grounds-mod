@@ -32,9 +32,10 @@ public final class ClientGrenadeHand {
 
     private static ItemStack lastStack = ItemStack.EMPTY;
     private static boolean wasUsing;
-    private static int lastHeld, lastPrepare = 5;
+    private static int lastHeld, lastPrepare = 9;
     private static int throwStart = -1000;
     private static int equipStart = -1000;
+    private static int cancelStart = -1000, cancelHeld;
     private static boolean wasHolding;
 
     private ClientGrenadeHand() {}
@@ -54,6 +55,8 @@ public final class ClientGrenadeHand {
             lastPrepare = ((GrenadeItem) lastStack.getItem()).prepareTicks();
         } else if (wasUsing && lastHeld >= lastPrepare) {
             throwStart = p.tickCount; // 放開（或引信滿）＝丟出
+        } else if (wasUsing && lastHeld > 0) {
+            cancelStart = p.tickCount; cancelHeld = lastHeld; // 插銷沒拔完就放開：倒著播回持握姿勢
         }
         wasUsing = using;
     }
@@ -86,8 +89,10 @@ public final class ClientGrenadeHand {
         float equip = Mth.clamp((p.tickCount - equipStart + pt) / 6f, 0f, 1f);
         float raise = (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
         iy -= 0.7f * raise; my -= 0.7f * raise;
-        if (using) {
-            float t = p.getTicksUsingItem() + pt;
+        float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
+        boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
+        if (using || cancelling) {
+            float t = using ? p.getTicksUsingItem() + pt : cancelHeld * (1f - cancelAge);
             float lift = Mth.clamp(t / 5f, 0f, 1f);               // 拿到胸前
             float pin = Mth.clamp((t - 3f) / 2.5f, 0f, 1f);        // 右手伸向插銷
             float pull = Mth.clamp((t - 5.5f) / 3f, 0f, 1f);       // 把插銷拉出來
@@ -95,9 +100,10 @@ public final class ClientGrenadeHand {
             ix = Mth.lerp(lift, 0.45f, 0.0f); iy = Mth.lerp(lift, -0.4f, -0.3f); iz = Mth.lerp(lift, -0.75f, -0.7f);
             ox = Mth.lerp(lift, 0.64f, 0.5f); oy = Mth.lerp(lift, -1.3f, -0.72f); oz = -0.7f;   // 副手托住彈體
             float reachX = Mth.lerp(pin, 0.64f, ix - 0.1f), reachY = Mth.lerp(pin, -0.6f, iy + 0.2f);   // 手停在彈體頂端的拉環旁
-            mx = Mth.lerp(pull, reachX, ix + 0.4f); my = Mth.lerp(pull, reachY, iy - 0.2f);   // 拉出插銷後右手握住握片 mz = -0.72f - 0.06f * pin * (1f - pull);
+            mx = Mth.lerp(pull, reachX, ix + 0.4f); my = Mth.lerp(pull, reachY, iy - 0.2f);   // 拉出插銷後右手握住握片
+            mz = -0.72f - 0.06f * pin * (1f - pull);
             mrot = -20f * pin * (1f - pull);
-            tremble = 0.004f + 0.012f * fuse * fuse;
+            tremble = 0.014f + 0.03f * fuse * fuse;   // 掐雷期間持續晃動，越接近爆炸越大
             rot = -8f * lift;
         }
         if (throwing) {
@@ -107,22 +113,25 @@ public final class ClientGrenadeHand {
             mx = 0.45f; my = -0.4f + 0.1f * a; mz = -0.72f - a * 0.45f; mrot = -55f * a;
             ox = Mth.lerp(a, 0.5f, 0.64f); oy = Mth.lerp(a, -0.72f, -1.3f); oz = -0.7f;
         }
-        float shakeX = tremble == 0 ? 0 : Mth.sin((p.tickCount + pt) * 2.3f) * tremble;
-        float shakeY = tremble == 0 ? 0 : Mth.cos((p.tickCount + pt) * 2.9f) * tremble;
+        // 多個不同頻率的正弦疊加，看起來像不規則的隨機晃動；手臂與彈體一起晃，避免手和彈體分離
+        float tt = p.tickCount + pt;
+        float shakeX = tremble == 0 ? 0 : (Mth.sin(tt * 2.3f) * 0.6f + Mth.sin(tt * 5.1f + 1.7f) * 0.3f + Mth.sin(tt * 0.9f + 0.4f) * 0.5f) * tremble;
+        float shakeY = tremble == 0 ? 0 : (Mth.cos(tt * 2.9f) * 0.6f + Mth.sin(tt * 4.3f + 0.8f) * 0.3f + Mth.cos(tt * 1.1f + 2.1f) * 0.5f) * tremble;
+        float shakeR = tremble == 0 ? 0 : Mth.sin(tt * 3.7f + 0.5f) * tremble * 120f;
 
-        if (using || throwing) arm(ps, buf, light, p, !mainRight, -s * ox, oy, oz, 0f);
+        if (using || cancelling || throwing) arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
         ps.translate(s * ix + shakeX, iy + shakeY, iz);
-        ps.mulPose(Axis.XP.rotationDegrees(rot));
+        ps.mulPose(Axis.XP.rotationDegrees(rot + shakeR));
         ps.mulPose(Axis.YP.rotationDegrees(-20f * s));
         ps.scale(scale, scale, scale);
         mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(p, stack,
             mainRight ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND, !mainRight, ps, buf, light);
         ps.popPose();
         }
-        arm(ps, buf, light, p, mainRight, mx * s, my, mz, mrot);
+        arm(ps, buf, light, p, mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR);
     }
 
     /** 畫一隻手臂：照原版 renderPlayerArm 的變換，x 已含左右方向。 */

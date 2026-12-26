@@ -31,6 +31,8 @@ public class FragGrenadeItem extends GrenadeItem {
     public static final double RADIUS = 3.5, CENTER_DAMAGE = 185;
     /** 傷害範圍（照原版爆炸的算法為半徑的 2 倍，中心 185 往外線性衰減）；炸方塊仍用 RADIUS。 */
     public static final double DAMAGE_RANGE = RADIUS * 2;
+    /** 炸方塊範圍：與傷害範圍相同。 */
+    public static final double BLOCK_RADIUS = DAMAGE_RANGE;
 
     public FragGrenadeItem(Properties props) {
         super(props);
@@ -52,9 +54,12 @@ public class FragGrenadeItem extends GrenadeItem {
             if (d > DAMAGE_RANGE || !exposed(level, c, e)) continue;
             e.hurt(src, (float) (CENTER_DAMAGE * (1.0 - d / DAMAGE_RANGE)));
         }
-        BlockProtection.mineBlast(level, c, RADIUS);
-        level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y, c.z, 3, 0.8, 0.5, 0.8, 0.0);
-        level.sendParticles(ParticleTypes.SMOKE, c.x, c.y + 0.3, c.z, 14, 0.7, 0.5, 0.7, 0.03);
+        BlockProtection.mineBlast(level, c, BLOCK_RADIUS);
+        // 特效散布範圍與傷害範圍一致
+        double sp = DAMAGE_RANGE * 0.4;
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 1, 0, 0, 0, 0.0);
+        level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y, c.z, 40, sp, sp * 0.7, sp, 0.0);
+        level.sendParticles(ParticleTypes.SMOKE, c.x, c.y + 0.3, c.z, 80, sp, sp * 0.7, sp, 0.04);
         level.playSound(null, c.x, c.y, c.z, SpecialRegistry.GRENADE_EXPLODE.get(), SoundSource.PLAYERS, 5.0f, 1.0f);
     }
 
