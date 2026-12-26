@@ -40,7 +40,7 @@ public class FireFieldRenderer extends EntityRenderer<FireFieldEntity> {
         double ex = Mth.lerp(pt, e.xo, e.getX()), ey = Mth.lerp(pt, e.yo, e.getY()), ez = Mth.lerp(pt, e.zo, e.getZ());
         float age = e.age() + pt;
         float lifeFade = Mth.clamp(age / 6f, 0f, 1f);
-        VertexConsumer vc = buf.getBuffer(RenderType.entityTranslucent(TEXTURE));
+        VertexConsumer vc = buf.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         int full = LightTexture.FULL_BRIGHT;
         // 地面光暈（整體隨最後熄滅一起變淡）

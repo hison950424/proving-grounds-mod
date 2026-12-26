@@ -30,8 +30,8 @@ public final class ClientFireVignette {
         target = 0;
         if (p != null && p.isAlive()) {
             for (FireFieldEntity f : p.level().getEntitiesOfClass(FireFieldEntity.class, new AABB(p.blockPosition()).inflate(FireFieldEntity.RADIUS + 2, 6, FireFieldEntity.RADIUS + 2))) {
-                if (Math.hypot(p.getX() - f.getX(), p.getZ() - f.getZ()) <= FireFieldEntity.RADIUS
-                    && p.getY() <= f.getY() + FireFieldEntity.MAX_RISE && p.getY() >= f.getY() - 3.0 && f.age() < FireFieldEntity.LIFE) { target = 1; break; }
+                f.build();
+                if (f.age() < FireFieldEntity.LIFE && f.covers(p)) { target = 1; break; }
             }
         }
         level += (target - level) * (target > level ? 0.5f : 0.25f);

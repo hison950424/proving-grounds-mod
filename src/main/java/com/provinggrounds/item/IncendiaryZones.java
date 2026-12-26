@@ -6,8 +6,6 @@ import com.provinggrounds.special.Targets;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
@@ -30,23 +28,20 @@ public final class IncendiaryZones {
     public static final double RADIUS = 4.0;
     public static final int DURATION = 200;
     public static final float DAMAGE = 2.0f;
-    /** 腳比落點高超過這個高度（格）＝站在高處，火不往高處燒；比落點低最多算到 -3 格（往低處燒）。 */
-    public static final double MAX_RISE = 0.6, MAX_DROP = 3.0;
 
-    private record Zone(ServerLevel level, Vec3 c, @Nullable UUID owner, long end) {}
+    private record Zone(ServerLevel level, Vec3 c, @Nullable UUID owner, long end, java.util.Map<Long, Double> reach) {}
     private static final List<Zone> ZONES = new ArrayList<>();
 
     private IncendiaryZones() {}
 
     public static void start(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
-        ZONES.add(new Zone(level, at, owner == null ? null : owner.getUUID(), level.getServer().getTickCount() + DURATION));
+        ZONES.add(new Zone(level, at, owner == null ? null : owner.getUUID(), level.getServer().getTickCount() + DURATION, FireSpread.compute(level, at, RADIUS)));
     }
 
     /** AI 用：腳下是不是（或快要踩進）火場。 */
     public static boolean inside(ServerPlayer p, double margin) {
         for (Zone z : ZONES) {
-            if (z.level == p.serverLevel() && p.getY() <= z.c.y + MAX_RISE && p.getY() >= z.c.y - MAX_DROP
-                && Math.hypot(p.getX() - z.c.x, p.getZ() - z.c.z) <= RADIUS + margin) return true;
+            if (z.level == p.serverLevel() && FireSpread.covers(z.reach, p)) return true;
         }
         return false;
     }
@@ -62,10 +57,7 @@ public final class IncendiaryZones {
             if (left % 20 == 0) z.level.playSound(null, z.c.x, z.c.y, z.c.z, net.minecraft.sounds.SoundEvents.FIRE_AMBIENT, net.minecraft.sounds.SoundSource.BLOCKS, 2.5f, 0.9f + z.level.random.nextFloat() * 0.2f); // 劈啪燃燒聲
             ServerPlayer owner = z.owner == null ? null : e.getServer().getPlayerList().getPlayer(z.owner);
             for (LivingEntity t : Targets.all(z.level)) {
-                if (Math.hypot(t.getX() - z.c.x, t.getZ() - z.c.z) > RADIUS || t.getY() < z.c.y - MAX_DROP || t.getY() > z.c.y + MAX_RISE) continue;
-                Vec3 mid = t.position().add(0, t.getBbHeight() * 0.5, 0);
-                var hit = z.level.clip(new ClipContext(z.c.add(0, 0.4, 0), mid, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, t));
-                if (hit.getType() != HitResult.Type.MISS && hit.getLocation().distanceToSqr(mid) > 0.8) continue; // 隔牆不燒
+                if (!FireSpread.covers(z.reach, t)) continue; // 只有火焰蔓延得到的地方（同高或低處、沒被牆擋）才燒
                 t.invulnerableTime = 0;
                 t.hurt(NewSpecials.sourceFor(z.level, owner, t), DAMAGE);
                 t.setSecondsOnFire(2);
