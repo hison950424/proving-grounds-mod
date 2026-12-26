@@ -63,6 +63,11 @@ public final class ClientEquipAnim {
         return t >= phaseStart && t < phaseEnd ? (t - phaseStart) / (phaseEnd - phaseStart) : -1f;
     }
 
+    /** 手上是槍而且舊的非槍物品還在收起（槍不能開火、開鏡、換彈；伺服器端同一套 EquipLock.gunPutting）。 */
+    public static boolean gunPutting(net.minecraft.world.entity.player.Player p) {
+        return p.tickCount < phaseEnd && !p.isCreative() && com.provinggrounds.modes.br.HotbarRules.isGun(p.getMainHandItem());
+    }
+
     /** 收起流程中正在收的物品。 */
     public static ItemStack shown() { return shown; }
 

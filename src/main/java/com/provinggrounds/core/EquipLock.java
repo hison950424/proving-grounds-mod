@@ -43,6 +43,18 @@ public final class EquipLock {
         return r != null && p.tickCount < r;
     }
 
+    /**
+     * 槍的伺服器端「舊物品還沒收完」時間（0.83.3）：TaCZ 的取槍時間從切換當下就開始算，但我們要先把舊的非槍物品（手榴彈 8、其他 4 tick）收完，
+     * 這段期間槍不能開火、換彈、揮擊、開鏡（由 DiveLock.weaponsLocked → GunCompat 阻擋器與開鏡 mixin 套用）。
+     */
+    private static final Map<UUID, Long> GUN_READY = new ConcurrentHashMap<>();
+
+    public static boolean gunPutting(net.minecraft.world.entity.player.Player p) {
+        if (!HotbarRules.isGun(p.getMainHandItem())) return false;
+        Long r = GUN_READY.get(p.getUUID());
+        return r != null && p.tickCount < r;
+    }
+
     private static final Map<UUID, State> LAST = new ConcurrentHashMap<>();
 
     private EquipLock() {}
@@ -98,6 +110,7 @@ public final class EquipLock {
                 st.shown = st.stack.copy();
                 st.phaseEnd = tick + putAway(st.shown);
             }
+            if (!p.isCreative() && HotbarRules.isGun(now) && st.phaseEnd > tick) GUN_READY.put(p.getUUID(), st.phaseEnd);
             if (!p.isCreative() && lockable(now) && !(st.shown.isEmpty() && now.isEmpty())) {
                 int lock = (int) Math.max(0, st.phaseEnd - tick) + draw(now);
                 if (now.getItem() instanceof GrenadeItem) lockGrenade(p, lock); else p.getCooldowns().addCooldown(now.getItem(), lock);
@@ -114,7 +127,7 @@ public final class EquipLock {
         ItemStack now = p.getMainHandItem();
         boolean switched = st.slot != p.getInventory().selected
             || (!st.stack.isEmpty() && !now.isEmpty() && !ItemStack.isSameItem(st.stack, now));
-        return switched && lockable(now);
+        return switched && (lockable(now) || (HotbarRules.isGun(now) && st.phaseEnd > p.tickCount));
     }
 
     /** 這個玩家現在不能用左右鍵（已鎖定，或剛切換還沒來得及加鎖）。 */
@@ -126,6 +139,7 @@ public final class EquipLock {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         LAST.remove(e.getEntity().getUUID());
         GRENADE_READY.remove(e.getEntity().getUUID());
+        GUN_READY.remove(e.getEntity().getUUID());
     }
 
     /** 左鍵打人、打方塊：取出完成前不行（槍與刀、空手除外）。 */

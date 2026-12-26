@@ -130,6 +130,7 @@ public final class DiveLock {
         if (!(e instanceof Player p)) return false;
         if (p.level().isClientSide() && !p.isLocalPlayer()) return false;
         if (p.level().isClientSide() && clientRetracting) return true; // 身法收尾：雙手收出畫面、槍還沒舉起
+        if (p.level().isClientSide() ? com.provinggrounds.ui.ClientEquipAnim.gunPutting(p) : EquipLock.gunPutting(p)) return true; // 換槍時舊的非槍物品還沒收完（0.83.3）
         return maneuvering(p) || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p); // 手上拿著特殊道具
     }
 
