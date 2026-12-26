@@ -33,9 +33,8 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     private String owner = "";
     /** 死屍偽裝留下的假墓碑：使用者（null = 真墓碑）。 */
     @Nullable private java.util.UUID fakeOwner;
-    /** 墓碑內容；armorTaken＝死後第一次有人整套換走護甲了（之後換甲不再補滿）。 */
+    /** 墓碑內容。 */
     public static class Items extends SimpleContainer {
-        public boolean armorTaken;
         Items(int size) { super(size); }
     }
 
@@ -128,7 +127,6 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.putString("owner", owner);
-        if (items.armorTaken) tag.putBoolean("armor_taken", true);
         if (fakeOwner != null) tag.putUUID("fake_owner", fakeOwner);
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         for (int i = 0; i < SIZE; i++) list.set(i, items.getItem(i));
@@ -139,7 +137,6 @@ public class TombstoneBlockEntity extends BlockEntity implements MenuProvider {
     public void load(CompoundTag tag) {
         super.load(tag);
         owner = tag.getString("owner");
-        items.armorTaken = tag.getBoolean("armor_taken");
         fakeOwner = tag.hasUUID("fake_owner") ? tag.getUUID("fake_owner") : null;
         NonNullList<ItemStack> list = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, list);

@@ -62,7 +62,7 @@ public class TombstoneScreen extends AbstractContainerScreen<TombstoneMenu> {
         g.drawCenteredString(font, owner, tx + 50, y + 46, 0xFFFFFFFF);
         // 空格提示圖示
         RenderSystem.enableBlend();
-        for (int i = 0; i < 4; i++) emptyIcon(g, TombstoneMenu.ARMOR + i, ARMOR_ICONS[i], x, y);
+        emptyIcon(g, TombstoneMenu.ARMOR + 1, ARMOR_ICONS[1], x, y); // 只有胸甲格
         emptyIcon(g, TombstoneMenu.OFFHAND, OFFHAND_ICON, x, y);
         emptyIcon(g, TombstoneMenu.SPECIAL, SPECIAL_ICON, x, y);
         RenderSystem.disableBlend();

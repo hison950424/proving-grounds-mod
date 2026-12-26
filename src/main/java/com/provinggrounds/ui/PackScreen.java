@@ -126,11 +126,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         }
         // 中：角色預覽左側由上到下＝頭盔、背包、防彈背心；右側＝特殊道具在上、護腿與靴子在下（仿 PUBG 截圖）
         int cy = topPos + TOP + 4, lx = leftPos + CX + 3, rx = leftPos + CX + CW - 25;
-        out.add(new Cell(m.slots.get(PackMenu.ARMOR), lx, cy, 22, 22, PANEL_EQUIP, "盔"));
+        // 護甲只留胸甲一格（換一格＝全身替換，頭盔／護腿／靴子由伺服器跟著胸甲同階）
         out.add(new Cell(m.slots.get(PackMenu.BACKPACK), lx, cy + 52, 22, 22, PANEL_EQUIP, "包"));
         out.add(new Cell(m.slots.get(PackMenu.ARMOR + 1), lx, cy + 78, 22, 22, PANEL_EQUIP, "甲"));
-        out.add(new Cell(m.slots.get(PackMenu.ARMOR + 2), rx, cy + 96, 22, 22, PANEL_EQUIP, "腿"));
-        out.add(new Cell(m.slots.get(PackMenu.ARMOR + 3), rx, cy + 128, 22, 22, PANEL_EQUIP, "靴"));
         // 右：主武器 1、2（高格，下面一排配件格）、近戰在最下
         for (int i = 0; i < 2; i++) {
             out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + EX, topPos + TOP + i * (WH + 26), EW, WH, PANEL_EQUIP, (i + 1) + "  主武器"));
@@ -205,7 +203,16 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             if (!held.isEmpty() && allowed && ATT_TYPES[b.type].equals(heldType)) bg = GunCompat.canAttach(gun, held) ? 0x9040C060 : 0x60C04040;
             g.fill(b.x, b.y, b.x + 22, b.y + 21, bg);
             if (b.has(mx, my) && allowed) glow(g, b.x, b.y, 22, 21, true);
-            if (inst.isEmpty()) g.drawCenteredString(font, ATT_NAMES[b.type].substring(0, 1), b.x + 11, b.y + 7, allowed ? DIM : 0xFF505868);
+            if (inst.isEmpty()) {
+                String nm = ATT_NAMES[b.type];
+                int col = allowed ? DIM : 0xFF505868;
+                if (nm.length() <= 2) g.drawCenteredString(font, nm, b.x + 11, b.y + 7, col);
+                else { // 超過兩字分兩行（瞄準／鏡、擴容／彈匣）
+                    int cut = nm.length() / 2;
+                    g.drawCenteredString(font, nm.substring(0, cut), b.x + 11, b.y + 2, col);
+                    g.drawCenteredString(font, nm.substring(cut), b.x + 11, b.y + 11, col);
+                }
+            }
             else g.renderItem(inst, b.x + 3, b.y + 3);
         }
     }
@@ -305,6 +312,14 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
      * 可安裝提示（仿 PUBG）：停在槍上，清單裡裝得上的配件亮黃框；停在（或拖著）配件上，裝得上的槍與對應配件格亮黃框。
      * 滑鼠停留的槍與配件本身也在最上層畫黃框，不會被相鄰列蓋掉。
      */
+    /** 這件背包或胸甲比身上的高階。 */
+    private static boolean betterGear(ItemStack st, ItemStack wornChest, int myPackLevel) {
+        if (st.getItem() instanceof com.provinggrounds.item.BackpackItem b) return b.level() > myPackLevel;
+        if (st.getItem() instanceof net.minecraft.world.item.ArmorItem a && a.getEquipmentSlot() == net.minecraft.world.entity.EquipmentSlot.CHEST)
+            return com.provinggrounds.core.EvoShieldSystem.tierOf(st).ordinal() > com.provinggrounds.core.EvoShieldSystem.tierOf(wornChest).ordinal();
+        return false;
+    }
+
     private void drawHints(GuiGraphics g, int mx, int my) {
         final int YEL = 0xFFFFE070;
         g.pose().pushPose();
@@ -314,6 +329,21 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         ItemStack hs = dragging ? dragCell.slot.getItem() : !menu.getCarried().isEmpty() ? menu.getCarried()
             : hc != null && hc.slot != null ? hc.slot.getItem() : ItemStack.EMPTY;
         if (hc != null && hc.slot != null && !dragging && hc.slot.hasItem() && isGunOrAtt(hc.slot.getItem())) outline(g, hc.x, hc.y, hc.w, hc.h, YEL);
+        // 背包、胸甲：比身上高階的，該列與身上對應格畫黃框
+        if (minecraft.player != null) {
+            ItemStack wornChest = minecraft.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+            int myPack = com.provinggrounds.modes.br.Backpack.level(minecraft.player);
+            List<Cell> all = cells();
+            if (hc != null && hc.slot != null && hc.panel != PANEL_EQUIP && hc.slot.hasItem() && !dragging && betterGear(hc.slot.getItem(), wornChest, myPack))
+                outline(g, hc.x, hc.y, hc.w, hc.h, YEL);
+            if (!hs.isEmpty() && betterGear(hs, wornChest, myPack)) {
+                for (Cell c : all) {
+                    if (c.slot == null || c.panel != PANEL_EQUIP) continue;
+                    boolean isPack = hs.getItem() instanceof com.provinggrounds.item.BackpackItem;
+                    if ((isPack && c.slot.index == PackMenu.BACKPACK) || (!isPack && c.slot.index == PackMenu.ARMOR + 1)) outline(g, c.x, c.y, c.w, c.h, YEL);
+                }
+            }
+        }
         Box hb = boxAt(mx, my);
         if (hb != null && GunCompat.allowedAttachmentTypes(hb.gun.getItem()).contains(ATT_TYPES[hb.type])) outline(g, hb.x, hb.y, 22, 21, YEL);
         if (!hs.isEmpty()) {

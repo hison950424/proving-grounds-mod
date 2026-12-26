@@ -46,7 +46,11 @@ public class TombstoneMenu extends AbstractContainerMenu {
         tomb.startOpen(inv.player);
         for (int i = 0; i < 4; i++) {
             EquipmentSlot es = ARMOR_SLOTS[i];
+            final boolean chestSlot = i == 1;
             addSlot(new Slot(tomb, ARMOR + i, TX + 8, 8 + i * 18) {
+                @Override
+                public boolean isActive() { return chestSlot; } // 墓碑只看得到胸甲
+
                 @Override
                 public boolean mayPlace(ItemStack s) { return Mob.getEquipmentSlotForItem(s) == es; }
 
@@ -73,8 +77,7 @@ public class TombstoneMenu extends AbstractContainerMenu {
     }
 
     /**
-     * 點墓碑的防具格：整套互換。自己身上四件換到墓碑（保留護盾缺口），墓碑四件穿到自己身上；
-     * 死後第一次有人換走時，換到的那套護盾補滿。
+     * 點墓碑的胸甲格：只互換胸甲（護盾值隨物品保留；死者穿著的在建立墓碑時已補滿）。
      */
     @Override
     public void clicked(int slotId, int button, net.minecraft.world.inventory.ClickType type, Player player) {
@@ -88,19 +91,11 @@ public class TombstoneMenu extends AbstractContainerMenu {
     }
 
     private void swapArmorSet(net.minecraft.server.level.ServerPlayer sp) {
-        boolean first = tomb instanceof TombstoneBlockEntity.Items it && !it.armorTaken;
-        for (int i = 0; i < 4; i++) {
-            int invIdx = 3 - i; // Inventory.armor：0 腳、1 腿、2 胸、3 頭
-            ItemStack mine = sp.getInventory().armor.get(invIdx);
-            ItemStack theirs = tomb.getItem(ARMOR + i);
-            if (first && !theirs.isEmpty()) {
-                theirs = theirs.copy();
-                com.provinggrounds.core.EvoShieldSystem.setShield(theirs, com.provinggrounds.core.EvoShieldSystem.maxShield(theirs));
-            }
-            sp.getInventory().armor.set(invIdx, theirs);
-            tomb.setItem(ARMOR + i, mine);
-        }
-        if (tomb instanceof TombstoneBlockEntity.Items it) it.armorTaken = true;
+        // 只換胸甲；頭盔、護腿、靴子由 EvoShieldSystem 跟著胸甲同階補上（墓碑裡舊的單件不處理）
+        ItemStack mine = sp.getInventory().armor.get(2); // Inventory.armor：0 腳、1 腿、2 胸、3 頭
+        ItemStack theirs = tomb.getItem(ARMOR + 1);
+        sp.getInventory().armor.set(2, theirs);
+        tomb.setItem(ARMOR + 1, mine);
         tomb.setChanged();
         com.provinggrounds.core.EvoShieldSystem.syncPlayerArmorState(sp, true);
         sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON,

@@ -639,6 +639,57 @@ public final class EvoShieldSystem {
 
     // ── 被動恢復 + 玩家電池讀條狀態 + 雙端同步 ───────────────────────────────
 
+    // ── 大逃殺護甲單格：整套跟著胸甲、不允許單件（計畫書 49 §6）──────────────
+
+    /** 頭盔、護腿、靴子：每 tick 跟胸甲同階；胸甲脫掉就清空。 */
+    @SubscribeEvent
+    public static void onPlayerTickMatchSet(TickEvent.PlayerTickEvent e) {
+        if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p) || !p.isAlive()) return;
+        if (!com.provinggrounds.modes.br.HotbarRules.activeBr(p)) return;
+        net.minecraft.world.entity.player.Inventory inv = p.getInventory();
+        ItemStack chest = inv.armor.get(2);
+        Tier t = tierOf(chest);
+        boolean changed = false;
+        for (EquipmentSlot es : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
+            int idx = es == EquipmentSlot.FEET ? 0 : es == EquipmentSlot.LEGS ? 1 : 3;
+            ItemStack cur = inv.armor.get(idx);
+            if (t == Tier.NONE) {
+                if (cur.getItem() instanceof ArmorItem) { inv.armor.set(idx, ItemStack.EMPTY); changed = true; }
+                continue;
+            }
+            if (!cur.isEmpty() && !(cur.getItem() instanceof ArmorItem)) continue; // 南瓜等非護甲不動
+            if (tierOf(cur) == t) continue;
+            Item it = armorItemFor(t, es);
+            if (it == null) continue;
+            inv.armor.set(idx, initializeArmor(new ItemStack(it)));
+            changed = true;
+        }
+        if (p.tickCount % 10 == 0) purgeLoosePieces(p);
+        if (changed) syncPlayerArmorState(p, true);
+    }
+
+    private static boolean loose(ItemStack s) {
+        return !s.isEmpty() && s.getItem() instanceof ArmorItem a && a.getEquipmentSlot() != EquipmentSlot.CHEST;
+    }
+
+    /** 非胸甲的護甲只允許穿在身上三格；背包、副手、游標、打開中的容器格一律清掉（避免脫下後自動補穿造成複製）。 */
+    private static void purgeLoosePieces(ServerPlayer p) {
+        net.minecraft.world.entity.player.Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.items.size(); i++) if (loose(inv.items.get(i))) inv.items.set(i, ItemStack.EMPTY);
+        for (int i = 0; i < inv.offhand.size(); i++) if (loose(inv.offhand.get(i))) inv.offhand.set(i, ItemStack.EMPTY);
+        if (loose(p.containerMenu.getCarried())) p.containerMenu.setCarried(ItemStack.EMPTY);
+        for (net.minecraft.world.inventory.Slot s : p.containerMenu.slots) {
+            if (s.container == inv || !s.hasItem()) continue;
+            if (loose(s.getItem())) s.set(ItemStack.EMPTY);
+        }
+    }
+
+    /** 大逃殺不能丟單件護甲。 */
+    @SubscribeEvent
+    public static void onTossLoosePiece(net.minecraftforge.event.entity.item.ItemTossEvent e) {
+        if (e.getPlayer() instanceof ServerPlayer p && com.provinggrounds.modes.br.HotbarRules.activeBr(p) && loose(e.getEntity().getItem())) e.setCanceled(true);
+    }
+
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;

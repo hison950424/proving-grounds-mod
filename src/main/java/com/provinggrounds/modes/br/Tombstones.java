@@ -47,11 +47,15 @@ public final class Tombstones {
         t.setOwner(p.getGameProfile().getName());
         List<ItemStack> leftovers = new ArrayList<>();
         Inventory inv = p.getInventory();
+        for (ItemStack worn : inv.armor) { // 死者穿著的護甲掉落時護盾全滿
+            if (!worn.isEmpty()) com.provinggrounds.core.EvoShieldSystem.setShield(worn, com.provinggrounds.core.EvoShieldSystem.maxShield(worn));
+        }
         // 照死者身上的位置放：快捷欄 → 墓碑快捷欄、背包 → 墓碑背包、防具 → 防具格、副手 → 副手格（見 TombstoneMenu）
         List<ItemStack> later = new ArrayList<>();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.removeItemNoUpdate(i);
             if (s.isEmpty()) continue;
+            if (isLoosePiece(i, s)) continue; // 墓碑只放胸甲：頭盔、護腿、靴子直接消失
             int at;
             if (i <= 8) at = com.provinggrounds.block.TombstoneMenu.HOTBAR + i;
             else if (i <= 35) at = com.provinggrounds.block.TombstoneMenu.MAIN + (i - 9);
@@ -90,6 +94,11 @@ public final class Tombstones {
             for (var e : items.entrySet()) {
                 int i = e.getKey();
                 ItemStack s = e.getValue();
+                if (isLoosePiece(i, s)) continue;
+                if (i >= 36 && i <= 39 && !s.isEmpty()) { // 穿著的護甲補滿護盾
+                    s = s.copy();
+                    com.provinggrounds.core.EvoShieldSystem.setShield(s, com.provinggrounds.core.EvoShieldSystem.maxShield(s));
+                }
                 int at;
                 if (i <= 8) at = com.provinggrounds.block.TombstoneMenu.HOTBAR + i;
                 else if (i <= 35) at = com.provinggrounds.block.TombstoneMenu.MAIN + (i - 9);
@@ -106,6 +115,11 @@ public final class Tombstones {
             net.minecraft.world.entity.item.ItemEntity ie = new net.minecraft.world.entity.item.ItemEntity(level, corpse.x, corpse.y + 0.5, corpse.z, s);
             level.addFreshEntity(ie);
         }
+    }
+
+    /** 身上防具格（36 腳、37 腿、39 頭）的護甲：不進墓碑。 */
+    private static boolean isLoosePiece(int invIndex, ItemStack s) {
+        return (invIndex == 36 || invIndex == 37 || invIndex == 39) && s.getItem() instanceof net.minecraft.world.item.ArmorItem;
     }
 
     /** 往上找第一格可以放墓碑的位置（空氣或可取代的方塊，例如草、雪）。 */
