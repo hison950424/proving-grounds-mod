@@ -31,7 +31,7 @@ import java.util.List;
  *   爆炸時範圍內「看得到爆點」的活人（玩家與 AI）獲得兩個效果：
  *   致盲 {@link SpecialRegistry#FLASH_BLIND}（客戶端畫全螢幕白／黑，快結束時由外往內消散）與
  *   耳鳴 {@link SpecialRegistry#TINNITUS}（聽不到聲音、只有耳鳴聲；比致盲多 [flash_grenade] tinnitus_extra_ticks，預設 20 tick＝1 秒）。
- *   數值照 lrtactical 閃光彈（使用者調整過）：範圍 48 格；致盲 180→120 tick 依距離線性遞減；
+ *   數值：範圍 48 格（照 lrtactical）；致盲 100→2 tick（5 秒→0.1 秒）依距離線性遞減；
  *   目標視線與爆點夾角超過 85 度不致盲，夾角內再依 view_angle_factor（0.35）縮短。穿過玻璃算看得到。
  */
 public class FlashGrenadeItem extends GrenadeItem {
@@ -63,9 +63,9 @@ public class FlashGrenadeItem extends GrenadeItem {
                 double maxAng = PGConfig.SERVER.flashMaxAngle.get();
                 if (ang <= maxAng) blind = (int) Math.round(base * (1.0 - ang * (1.0 - PGConfig.SERVER.flashViewFactor.get()) / maxAng));
             }
-            int ring = base + PGConfig.SERVER.flashTinnitusExtra.get();
+            int ring = (blind > 0 ? blind : base) + PGConfig.SERVER.flashTinnitusExtra.get(); // 耳鳴＝致盲＋1 秒（視角外沒致盲時用距離時間）
             if (blind > 0) apply(e, SpecialRegistry.FLASH_BLIND.get(), blind);
-            apply(e, SpecialRegistry.TINNITUS.get(), Math.max(ring, blind + PGConfig.SERVER.flashTinnitusExtra.get()));
+            apply(e, SpecialRegistry.TINNITUS.get(), ring);
         }
     }
 

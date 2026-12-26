@@ -453,8 +453,8 @@ public class PGConfig {
 
         builder.comment("自製閃光彈（數值照 lrtactical 閃光彈）").push("flash_grenade");
         flashRadius = builder.comment("最大影響範圍（格）").defineInRange("radius", 48.0, 1.0, 128.0);
-        flashBlindMax = builder.comment("致盲最長時間（tick，貼臉）；依距離在最長與最短之間線性遞減").defineInRange("blind_max_ticks", 180, 1, 2400);
-        flashBlindMin = builder.comment("致盲最短時間（tick，範圍邊緣）").defineInRange("blind_min_ticks", 120, 1, 2400);
+        flashBlindMax = builder.comment("致盲最長時間（tick，貼臉）；依距離在最長與最短之間線性遞減").defineInRange("blind_max_ticks", 100, 1, 2400);
+        flashBlindMin = builder.comment("致盲最短時間（tick，範圍邊緣）").defineInRange("blind_min_ticks", 2, 1, 2400);
         flashMaxAngle = builder.comment("目標視線與爆點的最大夾角（度），超過不致盲（仍會耳鳴）").defineInRange("max_angle", 85.0, 1.0, 180.0);
         flashViewFactor = builder.comment("夾角剛好是最大夾角時，致盲時間剩幾成（0～1）").defineInRange("view_angle_factor", 0.35, 0.0, 1.0);
         flashTinnitusExtra = builder.comment("耳鳴比致盲多幾 tick（預設 20＝1 秒）").defineInRange("tinnitus_extra_ticks", 20, 0, 600);
