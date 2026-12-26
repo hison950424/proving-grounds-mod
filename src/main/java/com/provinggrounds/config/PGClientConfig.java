@@ -31,7 +31,7 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.BooleanValue defaultKeysApplied;
     public final ForgeConfigSpec.BooleanValue directionalAudioApplied;
     public final ForgeConfigSpec.BooleanValue dirAudioEnabled;
-    public final ForgeConfigSpec.DoubleValue dirAudioPan, dirAudioRear, dirAudioOccluded, dirAudioSelfRadius, dirAudioVertical, dirAudioVertTint;
+    public final ForgeConfigSpec.DoubleValue dirAudioPan, dirAudioRear, dirAudioOccluded, dirAudioSelfRadius, dirAudioVertical, dirAudioVertTint, stepOthersBoost;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
     public final ForgeConfigSpec.DoubleValue compassScale;
     public final ForgeConfigSpec.IntValue compassYOffset;
@@ -100,6 +100,8 @@ public final class PGClientConfig {
             .defineInRange("directional_audio_vertical", 1.6, 1.0, 4.0);
         dirAudioVertTint = builder.comment("上下音色提示：聲源在上方音高微微升高、在下方微微降低（0.05 = 最多 ±5%；0 = 關閉；降低不會加重低音）")
             .defineInRange("directional_audio_vertical_tint", 0.05, 0.0, 0.15);
+        stepOthersBoost = builder.comment("別人跑步、走路腳步聲的音量倍率（蹲走、趴行、自己的不變；1.0 = 不放大）。原版音量最高 1.0，超過的部分用疊一層同樣的聲音補上，所以 2.0 約是兩倍")
+            .defineInRange("step_others_boost", 1.5, 1.0, 2.0);
         dirAudioSelfRadius = builder.comment("距離自己眼睛或腳多近（格）內的聲音算自己發出的，不套用方向處理")
             .defineInRange("directional_audio_self_radius", 2.0, 0.5, 6.0);
         builder.pop();

@@ -53,14 +53,47 @@ public final class ClientSpatialAudio {
         }
 
         SpatialFootstepMath.AudioOutput out = SpatialFootstepMath.computeOutput(
-            pose, actualRel, distance, firstSprintStep, occluded, highFreqMaterial);
+            pose, actualRel, distance, firstSprintStep, occluded, false); // 不再對高頻材質柔化（0.82.1：改成各材質各有特色）
         if (!out.audible()) return;
+        float[] mat = material(soundId);
+        double contrast;
+        try { contrast = com.provinggrounds.config.PGConfig.SERVER.stepMaterialContrast.get(); } catch (RuntimeException e) { contrast = 1.0; }
+        double vol = out.volume() * (1.0 + (mat[0] - 1.0) * contrast);
+        if (actualRel != SpatialFootstepMath.Relation.SELF && (pose == SpatialFootstepMath.PoseKind.SPRINT || pose == SpatialFootstepMath.PoseKind.WALK)) {
+            try { vol *= com.provinggrounds.config.PGClientConfig.CLIENT.stepOthersBoost.get(); } catch (RuntimeException e) { vol *= 1.5; }
+        }
+        float pit = (float) Math.max(0.4, out.pitch() * (1.0 + (mat[1] - 1.0) * contrast));
+        out = new SpatialFootstepMath.AudioOutput((float) Math.min(1.0, vol), pit);
+        double extra = vol - 1.0; // 原版音量上限 1.0，超過的部分疊第二層補上
 
         // AttenuationType.NONE：由我們精準的三段式曲線完全控管音量，同時 relative = false + 世界座標保留 3D 方位感
         mc.getSoundManager().play(new SimpleSoundInstance(
             soundId, SoundSource.PLAYERS, out.volume(), out.pitch(),
             SoundInstance.createUnseededRandom(), false, 0,
             SoundInstance.Attenuation.NONE, x, y, z, false));
+        if (extra > 0.02) mc.getSoundManager().play(new SimpleSoundInstance(
+            soundId, SoundSource.PLAYERS, (float) Math.min(1.0, extra), out.pitch(),
+            SoundInstance.createUnseededRandom(), false, 0,
+            SoundInstance.Attenuation.NONE, x, y, z, false));
+    }
+
+    /**
+     * 材質特色 { 音量倍率, 音高倍率 }（腳步與落地聲，依聲音 ID 判斷，contrast 設定可整體放大或縮小差異）。
+     * 硬而亮的材質（金屬、玻璃、石頭）更大聲、音高微升，聽起來更清脆；軟的（羊毛、雪、草）更小聲；
+     * 音高最低只到 0.97，不往低頻推，避免變悶或轟隆。
+     */
+    static float[] material(ResourceLocation id) {
+        String p = id.getPath();
+        if (p.contains(".metal") || p.contains(".anvil") || p.contains(".chain") || p.contains(".copper") || p.contains(".netherite") || p.contains(".lantern") || p.contains(".iron")) return new float[] {1.35f, 1.12f};
+        if (p.contains(".glass") || p.contains(".amethyst") || p.contains(".calcite")) return new float[] {1.30f, 1.15f};
+        if (p.contains(".stone") || p.contains(".deepslate") || p.contains(".basalt") || p.contains(".tuff") || p.contains("brick") || p.contains(".nether_ore") || p.contains(".bone_block")) return new float[] {1.15f, 1.03f};
+        if (p.contains(".gravel")) return new float[] {1.20f, 1.0f};
+        if (p.contains(".wood") || p.contains(".bamboo") || p.contains("planks")) return new float[] {1.10f, 0.98f};
+        if (p.contains(".sand")) return new float[] {1.0f, 1.0f};
+        if (p.contains(".grass") || p.contains(".moss") || p.contains(".leaves") || p.contains(".vine") || p.contains(".crop") || p.contains(".roots")) return new float[] {0.85f, 1.0f};
+        if (p.contains(".snow")) return new float[] {0.80f, 1.0f};
+        if (p.contains(".wool") || p.contains(".carpet") || p.contains(".cloth")) return new float[] {0.70f, 0.97f};
+        return new float[] {1.0f, 1.0f};
     }
 
     private static boolean isTeammate(Player a, Player b) {
