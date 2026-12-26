@@ -161,18 +161,15 @@ public final class ClientGrenadeHand {
 
         ps.pushPose();
         if (swayFade > 0.01f && mc.options.bobView().get() && !com.provinggrounds.special.ActionLock.lagged(p)) {
-            // 反向套用原版 bobView 的變換（只影響這裡畫的手，畫面晃動不動）
-            float f = p.walkDist - p.walkDistO;
-            float f1 = -(p.walkDist + f * pt), f2 = Mth.lerp(pt, p.oBob, p.bob);
-            ps.mulPose(Axis.XP.rotationDegrees(-Math.abs(Mth.cos(f1 * (float) Math.PI - 0.2f) * f2) * 5f));
-            ps.mulPose(Axis.ZP.rotationDegrees(-Mth.sin(f1 * (float) Math.PI) * f2 * 3f));
-            ps.translate(-Mth.sin(f1 * (float) Math.PI) * f2 * 0.5f, Math.abs(Mth.cos(f1 * (float) Math.PI) * f2), 0f);
+            ShoulderArm.cancelBob(ps, p, pt); // 只影響這裡畫的手，畫面晃動不動
         }
+        // 肩點畫法（計畫書 48）：手臂繞固定肩點旋轉、長度不變；手榴彈掛在右手掌上，隨手走
         arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
+        org.joml.Vector3f hand = ShoulderArm.reach(mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
-        ps.translate(s * ix + shakeX, iy + shakeY, iz);
+        ps.translate(hand.x - s * (mx - ix), hand.y - (my - iy), hand.z - (mz - iz));
         ps.mulPose(Axis.XP.rotationDegrees(rot + shakeR));
         ps.mulPose(Axis.YP.rotationDegrees(-20f * s));
         ps.scale(scale, scale, scale);
@@ -208,21 +205,8 @@ public final class ClientGrenadeHand {
         if (k != 0f || roll != 0f) { event.setPitch(event.getPitch() + k); event.setRoll(event.getRoll() + roll); }
     }
 
-    /** 畫一隻手臂：照原版 renderPlayerArm 的變換，x 已含左右方向。 */
+    /** 畫一隻手臂：繞固定肩點旋轉（見 {@link ShoulderArm}）。 */
     private static void arm(PoseStack ps, MultiBufferSource buf, int light, LocalPlayer p, boolean right, float x, float y, float z, float rotX, float roll) {
-        float f = right ? 1f : -1f;
-        ps.pushPose();
-        ps.translate(x, y, z);
-        ps.mulPose(Axis.YP.rotationDegrees(f * 45f));
-        ps.mulPose(Axis.ZP.rotationDegrees(roll));
-        ps.mulPose(Axis.XP.rotationDegrees(rotX));
-        ps.translate(f * -1.0f, 3.6f, 3.5f);
-        ps.mulPose(Axis.ZP.rotationDegrees(f * 120f));
-        ps.mulPose(Axis.XP.rotationDegrees(200f));
-        ps.mulPose(Axis.YP.rotationDegrees(f * -135f));
-        ps.translate(f * 5.6f, 0f, 0f);
-        PlayerRenderer r = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
-        if (right) r.renderRightHand(ps, buf, light, p); else r.renderLeftHand(ps, buf, light, p);
-        ps.popPose();
+        ShoulderArm.draw(ps, buf, light, p, right, x, y, z, rotX, roll);
     }
 }
