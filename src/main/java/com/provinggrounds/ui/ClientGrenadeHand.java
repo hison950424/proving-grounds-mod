@@ -165,11 +165,11 @@ public final class ClientGrenadeHand {
         }
         // 肩點畫法（計畫書 48）：手臂繞固定肩點旋轉、長度不變；手榴彈掛在右手掌上，隨手走
         arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
-        org.joml.Vector3f hand = ShoulderArm.reach(mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
+        org.joml.Vector3f hand = ShoulderArm.palm(mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
-        ps.translate(hand.x - s * 0.03f, hand.y + 0.06f, hand.z + 0.10f); // 握在掌心端稍後
+        ps.translate(hand.x, hand.y + 0.03f, hand.z); // 握在手掌中心（用手臂自己的變換算出，隨手走）
         ps.mulPose(Axis.XP.rotationDegrees(rot + shakeR));
         ps.mulPose(Axis.YP.rotationDegrees(-20f * s));
         ps.scale(scale, scale, scale);

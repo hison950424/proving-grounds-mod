@@ -48,11 +48,9 @@ public final class ShoulderArm {
         return p.add(f * SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
     }
 
-    /** 畫一隻手臂：肩端固定在肩點 → 只旋轉 → 沿手臂接出整隻手，內部照原版 renderPlayerArm 的變換。 */
-    public static void draw(PoseStack ps, MultiBufferSource buf, int light, LocalPlayer p, boolean right,
-                            float x, float y, float z, float rotX, float roll) {
+    /** 把「肩端固定在肩點、繞肩旋轉、照原版 renderPlayerArm 變換」疊到 ps 上；之後的座標就是手臂模型空間（單位＝方塊，y 朝手掌）。 */
+    private static void applyArm(PoseStack ps, boolean right, float x, float y, float z, float rotX, float roll) {
         float f = right ? 1f : -1f;
-        ps.pushPose();
         ps.translate(f * SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
         ps.mulPose(rotation(right, x, y, z, rotX, roll));
         ps.translate(-f * GS_X, -GS_Y, -GS_Z); // 肩端（左手鏡射）移到原點
@@ -62,6 +60,21 @@ public final class ShoulderArm {
         ps.mulPose(Axis.XP.rotationDegrees(200f));
         ps.mulPose(Axis.YP.rotationDegrees(f * -135f));
         ps.translate(f * 5.6f, 0f, 0f);
+    }
+
+    /** 手掌中心在手部空間的位置（手臂模型 y=10px 處，距手臂末端 2px；用同一串變換算，所以雷握在真正的手上）。 */
+    public static Vector3f palm(boolean right, float x, float y, float z, float rotX, float roll) {
+        PoseStack tmp = new PoseStack();
+        applyArm(tmp, right, x, y, z, rotX, roll);
+        float f = right ? 1f : -1f;
+        return tmp.last().pose().transformPosition(new Vector3f(f * -6f / 16f, 10f / 16f, 0f), new Vector3f());
+    }
+
+    /** 畫一隻手臂：肩端固定在肩點、只旋轉、沿手臂接出整隻手。 */
+    public static void draw(PoseStack ps, MultiBufferSource buf, int light, LocalPlayer p, boolean right,
+                            float x, float y, float z, float rotX, float roll) {
+        ps.pushPose();
+        applyArm(ps, right, x, y, z, rotX, roll);
         PlayerRenderer r = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(p);
         if (right) r.renderRightHand(ps, buf, light, p); else r.renderLeftHand(ps, buf, light, p);
         ps.popPose();
