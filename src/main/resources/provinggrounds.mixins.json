@@ -55,6 +55,7 @@
     "LocalPlayerPushMixin",
     "TaczDiveClientAimMixin",
     "TaczDiveClientShootMixin",
+    "TaczClientBulletStopMixin",
     "LrDiveClientMeleeMixin",
     "GameRendererBobMixin",
     "LocalPlayerCameraMixin",
