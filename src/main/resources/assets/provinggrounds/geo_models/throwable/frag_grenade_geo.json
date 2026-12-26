@@ -24,8 +24,17 @@
      ]
     },
     {
-     "name": "r",
+     "name": "rarm",
      "parent": "root",
+     "pivot": [
+      -3.0072,
+      -2.866,
+      9.7439
+     ]
+    },
+    {
+     "name": "r",
+     "parent": "rarm",
      "pivot": [
       0,
       0,
@@ -1268,8 +1277,17 @@
      ]
     },
     {
-     "name": "l",
+     "name": "larm",
      "parent": "root",
+     "pivot": [
+      4.7262,
+      3.2508,
+      8.8705
+     ]
+    },
+    {
+     "name": "l",
+     "parent": "larm",
      "pivot": [
       0,
       0,
@@ -1374,7 +1392,7 @@
      "name": "idle_view",
      "pivot": [
       10,
-      21,
+      23.0,
       33
      ]
     },
@@ -1382,7 +1400,7 @@
      "name": "camera",
      "pivot": [
       10,
-      21,
+      23.0,
       33
      ]
     }
