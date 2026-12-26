@@ -4,7 +4,7 @@
 - MC 1.20.1／Forge 47.3.0（伺服器 47.4.8）／Java 17；ID `provinggrounds`。以下路徑省略 `src/main/java/com/provinggrounds/`。
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
-- 雙端：GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange,TaczDiveAim,LrDiveMelee,DashSpeedCap,AirStepHeight,LivingSprintLock,StairStepSound,EntitySectionStorage,TaczBigHead,LeavesMove
+- 雙端：TaczBulletHoleRange,GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange,TaczDiveAim,LrDiveMelee,DashSpeedCap,AirStepHeight,LivingSprintLock,StairStepSound,EntitySectionStorage,TaczBigHead,LeavesMove
 - 客戶端：TextDisplayDepth,EntityRenderRange,HumanoidArms,ProneAnim,ItemInHandLayer,EntityTurn,StairMovement,DamageSound,ContainerScreenBg,GuiGraphicsFill,PlayerSkin,ArmorHide,LivingRenderer,CameraSmooth,LocalPlayerPush,TaczDiveClientAim,TaczDiveClientShoot,LrDiveClientMelee,GameRendererBob,LocalPlayerCamera,MultiPlayerGameMode,ItemEntityScale,TaczClientBulletStop
 
 ## 2. 註冊表
