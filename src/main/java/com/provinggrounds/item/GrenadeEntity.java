@@ -74,7 +74,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
     }
 
     // ===== 自製物理（計畫書 47）：不用原版射線移動，改整個碰撞箱 move，牆角兩面同 tick 一起處理，落地後靜止不抽動 =====
-    private static final double ROLL_FRICTION = 0.75, LAND_KEEP_XZ = 0.5, REST_SPEED = 0.02, BOUNCE_MIN_UP = 0.22;
+    private static final double ROLL_FRICTION = 0.7, LAND_KEEP_XZ = 0.35, REST_SPEED = 0.02, BOUNCE_MIN_UP = 0.22;
     private int lastEntityHit = -100;
     /** 渲染用的累積翻滾角（只在客戶端更新）；靜止時凍結，不歸零。 */
     private float spin, spinO;

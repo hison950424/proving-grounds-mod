@@ -34,7 +34,8 @@ public abstract class GrenadeItem extends Item {
 
     public int fuseTicks() { return 50; }
 
-    public float throwSpeed() { return 1.1f; }
+    /** 出手速度（高拋）；低拋再乘 {@link GrenadeMode#LOW_SPEED_FACTOR}。2.2＝使用者要求整體調高 2 倍（計畫書 47）。 */
+    public float throwSpeed() { return 2.2f; }
 
     public float gravity() { return 0.07f; }
 

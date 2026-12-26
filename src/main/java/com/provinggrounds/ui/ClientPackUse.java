@@ -13,7 +13,7 @@ import net.minecraftforge.fml.common.Mod;
 /**
  * 檔案: ClientPackUse.java（只在客戶端，計畫書 45）
  * 目的: 背包畫面左鍵單擊補品／電池／核心：先送輪盤封包把物品換到第 4 格，等伺服器把快捷欄切過去、手上拿到那個物品，
- *   再呼叫一次 useItem 開始使用（背包不關）。最多等 20 tick；倒地、死亡或手上不是那個物品就放棄。
+ *   再呼叫一次 useItem 開始使用（背包不關）。等手上拿到最多 20 tick、再等取出完成（約 0.5～0.6 秒）；倒地、死亡或手上不是那個物品就放棄。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientPackUse {
@@ -32,10 +32,11 @@ public final class ClientPackUse {
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || target < 0) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.gameMode == null || ++waited > 20 || ClientBRState.get().selfState() != ClientBRState.SELF_ALIVE) { target = -1; return; }
+        if (mc.player == null || mc.gameMode == null || ++waited > 70 || ClientBRState.get().selfState() != ClientBRState.SELF_ALIVE) { target = -1; return; }
         if (mc.player.getInventory().selected != target) return;
         ItemStack hand = mc.player.getMainHandItem();
         if (hand.isEmpty() || !ItemStack.isSameItemSameTags(hand, want)) return; // 伺服器還沒把物品換過來
+        if (com.provinggrounds.core.EquipLock.locked(mc.player)) return; // 取出動畫還沒完成：等到可以用
         target = -1;
         if (!mc.player.isUsingItem()) mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
     }

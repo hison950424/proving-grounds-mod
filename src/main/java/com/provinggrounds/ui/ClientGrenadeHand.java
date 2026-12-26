@@ -27,8 +27,10 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientGrenadeHand {
-    private static final float THROW_TICKS = 6f;   // 甩出 0.1 秒＋收手 0.2 秒
+    private static final float THROW_TICKS = 7f;   // 甩出 0.1 秒（2 tick）＋收手 0.25 秒（5 tick）；之後若還有下一顆，接 10 tick 的取雷（equipStart）
     private static final float SCALE = 0.9f;
+    /** 取出手榴彈 0.5 秒（與 EquipLock.GRENADE_DRAW 一致）。 */
+    private static final float EQUIP_TICKS = com.provinggrounds.core.EquipLock.GRENADE_DRAW;
 
     private static ItemStack lastStack = ItemStack.EMPTY;
     private static boolean wasUsing;
@@ -60,7 +62,7 @@ public final class ClientGrenadeHand {
             lastPrepare = ((GrenadeItem) lastStack.getItem()).prepareTicks();
         } else if (wasUsing && lastHeld >= lastPrepare) {
             throwStart = p.tickCount; // 放開（或引信滿）＝丟出
-            equipStart = p.tickCount + (int) THROW_TICKS - 2; // 丟完後若還有下一顆，再從下方舉起
+            equipStart = p.tickCount + (int) THROW_TICKS; // 丟完後若還有下一顆，再從下方舉起
         } else if (wasUsing && lastHeld > 0) {
             cancelStart = p.tickCount; cancelHeld = lastHeld; // 插銷沒拔完就放開：倒著播回持握姿勢
         }
@@ -96,10 +98,11 @@ public final class ClientGrenadeHand {
         float[] D = mix(DH, DL), C = mix(CH, CL), R = mix(RH, RL), F = mix(FH, FL);
         float ix = D[0], iy = D[1], iz = D[2], scale = SCALE, rot = D[3];
         float mrot = 0f, lroll = 0f, lz = -0.72f;
-        float lx = D[0] - 0.3f, ly = D[1] + 0.12f;               // 副手待機：在彈體左側準備拔銷
+        float lx = -(D[0] + 0.19f), ly = D[1] - 0.2f;            // 副手待機：和右手左右對稱，放在畫面左下（不擋中央）
         float tremble = 0f, readyAmt = 0f;
-        float equip = Mth.clamp((p.tickCount - equipStart + pt) / 6f, 0f, 1f);
-        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
+        final float lx0 = lx, ly0 = ly;
+        float equip = Mth.clamp((p.tickCount - equipStart + pt) / EQUIP_TICKS, 0f, 1f);   // 取雷 0.5 秒
+        float raise = throwAge >= 0f && throwAge < THROW_TICKS ? 0f : (1f - equip) * (1f - equip);   // 取出：從畫面下方升上來
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
         boolean idle = !using && !cancelling && !throwing;
@@ -130,15 +133,15 @@ public final class ClientGrenadeHand {
             rot = Mth.lerp(a, R[3], F[3]);
             scale = SCALE * (1f - 0.5f * a);
             mrot = 50f * a;
-            float rec = Mth.clamp((throwAge - 2f) / (THROW_TICKS - 2f), 0f, 1f);
+            float rec = Mth.clamp((throwAge - 2f) / (THROW_TICKS - 2f), 0f, 1f);   // 收手：兩手往下移出畫面
             if (rec > 0f) {
                 float e = rec * rec * (3f - 2f * rec);
-                float dx = D[0] - ix, dy = D[1] - 0.7f - iy, dz = D[2] - iz;
-                handX = dx * e; handY = dy * e; handZ = dz * e;
-                lx = Mth.lerp(e, -0.95f, D[0] - 0.3f); ly = Mth.lerp(e, -1.5f, D[1] + 0.12f - 0.7f);
+                handX = (D[0] - ix) * e; handY = (D[1] - 1.1f - iy) * e; handZ = (D[2] - iz) * e;
+                lx = Mth.lerp(e, -0.95f, lx0); ly = Mth.lerp(e, -1.5f, ly0 - 1.0f);
             } else { lx = -0.95f; ly = -1.5f; }
         }
-        iy -= 0.7f * raise;
+        iy -= 0.9f * raise;
+        rot += 55f * raise; // 取雷：帶著新雷從下方轉腕升上來
         // 走路擺手：只抵銷「手上那份」原版晃動，再加左右手前後交叉擺動（拔銷、預備、丟出時不擺）
         float swayFade = idle ? Mth.lerp(pt, swayO, sway) : 0f;
         float swayAmp = 0f, swayPhase = 0f;
@@ -154,7 +157,7 @@ public final class ClientGrenadeHand {
         // 主手握在彈體右下方，一路跟著彈體走
         float ready = throwing ? 1f : readyAmt;   // 預備姿勢時雷握在手的前端：手往鏡頭方向收、在彈體後下方
         float mx = ix + 0.19f + 0.05f * ready + handX, my = iy - 0.2f - 0.12f * ready + handY, mz = iz - 0.02f + 0.3f * ready + handZ;
-        float ox = -lx, oy = ly - 0.7f * raise, oz = lz;
+        float ox = -lx, oy = ly - 0.9f * raise, oz = lz;
         float tt = p.tickCount + pt;
         float shakeX = 0f, shakeR = 0f;
         float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.942f) * tremble;   // 每秒 3 個來回（20 tick/秒）
