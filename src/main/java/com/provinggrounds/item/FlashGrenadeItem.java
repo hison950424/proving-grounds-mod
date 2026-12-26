@@ -32,7 +32,7 @@ import java.util.List;
  *   致盲 {@link SpecialRegistry#FLASH_BLIND}（客戶端畫全螢幕白／黑，快結束時由外往內消散）與
  *   耳鳴 {@link SpecialRegistry#TINNITUS}（聽不到聲音、只有耳鳴聲；比致盲多 [flash_grenade] tinnitus_extra_ticks，預設 20 tick＝1 秒）。
  *   數值：範圍 48 格（照 lrtactical）；致盲 100→2 tick（5 秒→0.1 秒）依距離線性遞減；
- *   目標視線與爆點夾角超過 85 度不致盲，夾角內再依 view_angle_factor（0.35）縮短。穿過玻璃算看得到。
+ *   爆點不在目標的螢幕上就不致盲（仍會耳鳴）；在螢幕邊緣（距中心超過 75%）致盲時間減半。穿過玻璃算看得到。
  */
 public class FlashGrenadeItem extends GrenadeItem {
     public static final String ID = "provinggrounds:flash_grenade";
@@ -56,17 +56,30 @@ public class FlashGrenadeItem extends GrenadeItem {
             if (dist > radius || !canSee(level, c, eye)) continue;
             int base = (int) Math.round(lerp(PGConfig.SERVER.flashBlindMax.get(), PGConfig.SERVER.flashBlindMin.get(), dist / radius));
             int blind = 0;
-            Vec3 to = c.subtract(eye);
             if (dist < 1.0e-3) blind = base; // 貼在眼睛上（掐雷自盲）：一定全額
             else {
-                double ang = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, e.getLookAngle().dot(to.normalize())))));
-                double maxAng = PGConfig.SERVER.flashMaxAngle.get();
-                if (ang <= maxAng) blind = (int) Math.round(base * (1.0 - ang * (1.0 - PGConfig.SERVER.flashViewFactor.get()) / maxAng));
+                double edge = screenEdge(e, c.subtract(eye));
+                if (edge >= 0) blind = edge > PGConfig.SERVER.flashEdge.get() ? base / 2 : base; // 螢幕邊緣減半；不在螢幕上（<0）不致盲
             }
             int ring = (blind > 0 ? blind : base) + PGConfig.SERVER.flashTinnitusExtra.get(); // 耳鳴＝致盲＋1 秒（視角外沒致盲時用距離時間）
             if (blind > 0) apply(e, SpecialRegistry.FLASH_BLIND.get(), blind);
             apply(e, SpecialRegistry.TINNITUS.get(), ring);
         }
+    }
+
+    /** 爆點在目標螢幕上的位置：回傳 0（正中心）～1（螢幕邊緣，取水平垂直較大者）；不在螢幕內回傳 -1。以固定視野 90、寬高比設定值估算。 */
+    private static double screenEdge(LivingEntity e, Vec3 to) {
+        Vec3 f = e.getLookAngle();
+        Vec3 r = f.cross(new Vec3(0, 1, 0));
+        r = r.lengthSqr() < 1.0e-6 ? new Vec3(1, 0, 0) : r.normalize();
+        Vec3 u = r.cross(f).normalize();
+        double z = to.dot(f);
+        if (z <= 1.0e-3) return -1;
+        double halfV = Math.tan(Math.toRadians(PGConfig.SERVER.flashFov.get() / 2.0));
+        double nx = Math.abs(to.dot(r) / z) / (halfV * PGConfig.SERVER.flashAspect.get());
+        double ny = Math.abs(to.dot(u) / z) / halfV;
+        double m = Math.max(nx, ny);
+        return m <= 1.0 ? m : -1;
     }
 
     private static double lerp(double max, double min, double f) { return max - (max - min) * Math.max(0, Math.min(1, f)); }

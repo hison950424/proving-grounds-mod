@@ -71,7 +71,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue dmrDamageMultiplier, dmrHeadMultiplier, boltHeadMultiplier;
     public final ForgeConfigSpec.IntValue brSquadMaxAi, brSquadBigSize, brSquadGroupSize, glassRestoreSeconds;
     public final ForgeConfigSpec.DoubleValue smokeFuseSeconds, smokeExtraSeconds, smokeExtraRadius;
-    public final ForgeConfigSpec.DoubleValue flashRadius, flashMaxAngle, flashViewFactor;
+    public final ForgeConfigSpec.DoubleValue flashRadius, flashFov, flashAspect, flashEdge;
     public final ForgeConfigSpec.IntValue flashBlindMax, flashBlindMin, flashTinnitusExtra;
     public final ForgeConfigSpec.DoubleValue brFastSpeed, brStandardSpeed, brSlowSpeed;
     public final ForgeConfigSpec.IntValue brFastFirstWait, brStandardFirstWait, brSlowFirstWait;
@@ -455,8 +455,9 @@ public class PGConfig {
         flashRadius = builder.comment("最大影響範圍（格）").defineInRange("radius", 48.0, 1.0, 128.0);
         flashBlindMax = builder.comment("致盲最長時間（tick，貼臉）；依距離在最長與最短之間線性遞減").defineInRange("blind_max_ticks", 100, 1, 2400);
         flashBlindMin = builder.comment("致盲最短時間（tick，範圍邊緣）").defineInRange("blind_min_ticks", 2, 1, 2400);
-        flashMaxAngle = builder.comment("目標視線與爆點的最大夾角（度），超過不致盲（仍會耳鳴）").defineInRange("max_angle", 85.0, 1.0, 180.0);
-        flashViewFactor = builder.comment("夾角剛好是最大夾角時，致盲時間剩幾成（0～1）").defineInRange("view_angle_factor", 0.35, 0.0, 1.0);
+        flashFov = builder.comment("判斷「閃光彈有沒有在螢幕上」用的垂直視野（度）（遊戲固定 90）").defineInRange("screen_fov", 90.0, 30.0, 150.0);
+        flashAspect = builder.comment("判斷「閃光彈有沒有在螢幕上」用的螢幕寬高比").defineInRange("screen_aspect", 1.78, 1.0, 4.0);
+        flashEdge = builder.comment("爆點落在螢幕邊緣（距中心超過這個比例，0～1）時，致盲時間減半；沒在螢幕上不致盲（仍會耳鳴）").defineInRange("edge_start", 0.75, 0.0, 1.0);
         flashTinnitusExtra = builder.comment("耳鳴比致盲多幾 tick（預設 20＝1 秒）").defineInRange("tinnitus_extra_ticks", 20, 0, 600);
         builder.pop();
 
