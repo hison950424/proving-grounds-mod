@@ -47,7 +47,8 @@ final class AiStatus {
         stunned = self.hasEffect(MobEffects.CONFUSION) || self.hasEffect(SpecialRegistry.CONCUSSION.get());
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
             || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
-            || com.provinggrounds.special.AssaultSpecials.inDragonFire(self, 0.5);
+            || com.provinggrounds.special.AssaultSpecials.inDragonFire(self, 0.5)
+            || com.provinggrounds.item.IncendiaryZones.inside(self, 0.5);
     }
 
     String labels() {

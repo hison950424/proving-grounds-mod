@@ -6,6 +6,7 @@
     "provinggrounds:frag_grenade",
     "provinggrounds:impact_grenade",
     "provinggrounds:smoke_grenade",
-    "provinggrounds:flash_grenade"
+    "provinggrounds:flash_grenade",
+    "provinggrounds:incendiary_grenade"
   ]
 }

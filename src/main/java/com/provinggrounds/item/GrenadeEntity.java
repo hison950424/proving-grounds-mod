@@ -116,6 +116,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
             boolean ground = by && v.y < 0;
             boolean impact = bx || by || bz;
             if (impact && !level().isClientSide() && grenade() != null && grenade().impactDetonate()) { detonate(); return; }
+            if (ground && !level().isClientSide() && grenade() != null && grenade().groundDetonate()) { detonate(); return; }
             if (impact) {
                 nx = bx ? -v.x * keep : v.x * 0.85;
                 ny = by ? -v.y * keep : v.y * 0.85;

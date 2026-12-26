@@ -61,6 +61,9 @@ public abstract class GrenadeItem extends Item {
     /** 掐到引信燒完在手上爆時，是不是改成垂直掉在腳下（煙霧彈用）。 */
     public boolean dropAtFeetOnCook() { return false; }
 
+    /** 往下落地（撞到地板）就立刻爆；撞牆與天花板照常反彈（燃燒彈用）。 */
+    public boolean groundDetonate() { return false; }
+
     /** 碰到方塊或活人就立刻爆（撞擊式）。 */
     public boolean impactDetonate() { return false; }
 
