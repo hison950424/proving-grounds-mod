@@ -67,6 +67,20 @@ public final class EquipLock {
         if (!p.getCooldowns().isOnCooldown(now.getItem())) p.getCooldowns().addCooldown(now.getItem(), putAway(last.stack) + draw(now));
     }
 
+    /**
+     * 掐雷中（拔銷已完成）切換快捷欄：直接丟出（用當下的高拋／低拋，引信照已燒的時間）。
+     * 原版切格只會清掉使用狀態、不會呼叫 releaseUsing，所以要在 tick 開頭（使用狀態被清掉之前）自己放。拔銷未完成就切換＝取消。
+     */
+    @SubscribeEvent
+    public static void onTickStartThrow(TickEvent.PlayerTickEvent e) {
+        if (e.phase != TickEvent.Phase.START || !(e.player instanceof ServerPlayer p) || !p.isUsingItem()) return;
+        ItemStack use = p.getUseItem();
+        if (!(use.getItem() instanceof GrenadeItem g) || ItemStack.isSameItem(p.getItemInHand(p.getUsedItemHand()), use)) return;
+        int left = p.getUseItemRemainingTicks();
+        if (use.getUseDuration() - left >= g.prepareTicks()) g.releaseUsing(use, p.level(), p, left);
+        p.stopUsingItem();
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         LAST.remove(e.getEntity().getUUID());
