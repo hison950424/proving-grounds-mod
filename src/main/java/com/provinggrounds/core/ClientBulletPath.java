@@ -25,6 +25,9 @@ import javax.annotation.Nullable;
 public final class ClientBulletPath {
     private static final TagKey<Block> IGNORE = TagKey.create(Registries.BLOCK, new ResourceLocation("tacz", "bullet_ignore"));
 
+    /** 伺服器告知：玩家目前所在位置，一般玻璃能被子彈打破穿過嗎（GlassZonePacket）。預設 true（與舊行為一致）。 */
+    public static volatile boolean glassBreakable = true;
+
     private ClientBulletPath() {}
 
     /** from→to 之間第一個會擋子彈的位置；沒有回傳 null。 */
@@ -52,6 +55,9 @@ public final class ClientBulletPath {
         if (state.getBlock() instanceof com.provinggrounds.block.MazeLeavesBlock) return true;
         if (state.getBlock() instanceof com.provinggrounds.block.PgReinforcedGlassBlock
             || state.getBlock() instanceof com.provinggrounds.block.PgReinforcedGlassPaneBlock) return false;
-        return com.provinggrounds.data.BlockLedger.isGlass(state);
+        // 純鐵柵欄伺服器一律擋（GlassEvents.pierceGlass）
+        if (state.getBlock().getClass() == net.minecraft.world.level.block.IronBarsBlock.class) return false;
+        // 其他玻璃：只有在能破壞玻璃的區域（大逃殺範圍、團隊死鬥／佔點）才穿過，其他地方玻璃會擋子彈
+        return glassBreakable && com.provinggrounds.data.BlockLedger.isGlass(state);
     }
 }
