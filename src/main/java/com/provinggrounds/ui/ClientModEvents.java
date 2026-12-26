@@ -68,6 +68,7 @@ public final class ClientModEvents {
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.ROPE_LADDER_PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.GRENADE_ENTITY.get(), GrenadeRenderer::new);
+        event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.SMOKE_CLOUD.get(), SmokeCloudRenderer::new);
     }
 
     @SubscribeEvent

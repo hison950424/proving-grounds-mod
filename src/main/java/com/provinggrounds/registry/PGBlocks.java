@@ -124,6 +124,12 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.FragGrenadeItem(new Item.Properties().stacksTo(2)));
     public static final RegistryObject<Item> IMPACT_GRENADE = ITEMS.register("impact_grenade",
         () -> new com.provinggrounds.item.ImpactGrenadeItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<Item> SMOKE_GRENADE = ITEMS.register("smoke_grenade",
+        () -> new com.provinggrounds.item.SmokeGrenadeItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.SmokeCloudEntity>> SMOKE_CLOUD =
+        ENTITIES.register("smoke_cloud", () -> net.minecraft.world.entity.EntityType.Builder
+            .<com.provinggrounds.item.SmokeCloudEntity>of(com.provinggrounds.item.SmokeCloudEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(1f, 1f).clientTrackingRange(10).updateInterval(20).fireImmune().build("smoke_cloud"));
     public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.GrenadeEntity>> GRENADE_ENTITY =
         ENTITIES.register("grenade", () -> net.minecraft.world.entity.EntityType.Builder
             .<com.provinggrounds.item.GrenadeEntity>of(com.provinggrounds.item.GrenadeEntity::new, net.minecraft.world.entity.MobCategory.MISC)
@@ -262,6 +268,7 @@ public final class PGBlocks {
                 out.accept(ROPE_LADDER.get());
                 out.accept(FRAG_GRENADE.get());
                 out.accept(IMPACT_GRENADE.get());
+                out.accept(SMOKE_GRENADE.get());
                 TACTICAL_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 REINFORCED_GLASS_ITEMS.forEach(r -> out.accept(r.get()));
                 PASS_GLASS_ITEMS.forEach(r -> out.accept(r.get()));

@@ -114,7 +114,8 @@
     "sounds": [
       {
         "name": "provinggrounds:grenade/bounce",
-        "volume": 0.8
+        "volume": 1.0,
+        "attenuation_distance": 40
       }
     ]
   },

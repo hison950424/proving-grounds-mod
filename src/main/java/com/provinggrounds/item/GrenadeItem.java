@@ -52,6 +52,12 @@ public abstract class GrenadeItem extends Item {
     /** 可不可以掐雷（準備完繼續按住會燒引信）。 */
     public boolean cookable() { return true; }
 
+    /** 丟出時的引信：remaining＝掐雷後剩下的引信 tick（預設照剩餘時間）。 */
+    public int throwFuse(int remaining) { return remaining; }
+
+    /** 掐到引信燒完在手上爆時，是不是改成垂直掉在腳下（煙霧彈用）。 */
+    public boolean dropAtFeetOnCook() { return false; }
+
     /** 碰到方塊或活人就立刻爆（撞擊式）。 */
     public boolean impactDetonate() { return false; }
 
@@ -102,7 +108,8 @@ public abstract class GrenadeItem extends Item {
         entity.stopUsingItem();
         // 時間到：瞬間丟出並爆炸（在眼前約 0.8 格處引爆，同時播出手音效）
         GrenadeEntity g = GrenadeEntity.create(level, entity, stack, throwSpeed(), 1);
-        g.setPos(entity.getEyePosition().add(entity.getLookAngle().scale(0.8)).add(0, -0.12, 0));
+        if (dropAtFeetOnCook()) { g.setPos(entity.getX(), entity.getY() + 0.1, entity.getZ()); g.setDeltaMovement(0, 0, 0); }
+        else g.setPos(entity.getEyePosition().add(entity.getLookAngle().scale(0.8)).add(0, -0.12, 0));
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
             p.awardStat(Stats.ITEM_USED.get(this));
@@ -116,7 +123,7 @@ public abstract class GrenadeItem extends Item {
         int held = getUseDuration(stack) - timeLeft;
         if (held < prepareTicks() || DiveLock.weaponsLocked(entity) || level.isClientSide()) return;
         boolean low = entity instanceof Player lp && GrenadeMode.isLow(lp);
-        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, cookable() ? fuseTicks() - (held - prepareTicks()) : fuseTicks()), low);
+        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, throwFuse(cookable() ? fuseTicks() - (held - prepareTicks()) : fuseTicks())), low);
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
             if (!p.getAbilities().instabuild) com.provinggrounds.core.EquipLock.lockGrenade(p, 7 + com.provinggrounds.core.EquipLock.GRENADE_DRAW); // 甩出＋收手 7＋取下一顆（取出時間），和第一人稱動畫同長

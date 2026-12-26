@@ -29,6 +29,11 @@ public final class SmokeTweaks {
     private SmokeTweaks() {}
 
     public static boolean isSmoke(Entity e) {
+        return isLrtSmoke(e) || e instanceof com.provinggrounds.item.SmokeCloudEntity; // 自製煙團的 tickCount 從 40 起算、getLife＝460，AI 判定直接適用
+    }
+
+    /** 只有 lrtactical 的煙幕彈（要調引信、壽命、補粒子的那種）。 */
+    public static boolean isLrtSmoke(Entity e) {
         return "me.xjqsh.lrtactical.entity.SmokeGrenadeEntity".equals(e.getClass().getName());
     }
 
@@ -66,7 +71,7 @@ public final class SmokeTweaks {
     @SubscribeEvent
     public static void onSpawn(EntityJoinLevelEvent event) {
         Entity e = event.getEntity();
-        if (!isSmoke(e) || e.tickCount > 1) return; // 只處理剛丟出來的
+        if (!isLrtSmoke(e) || e.tickCount > 1) return; // 只處理剛丟出來的
         e.tickCount = Math.max(0, RELEASE_TICK - fuseTicks());
         if (event.getLevel().isClientSide() || lifeFailed) return;
         try {

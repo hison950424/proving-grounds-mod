@@ -4,6 +4,7 @@
     { "id": "lrtactical:throwable", "required": false },
     "provinggrounds:rope_ladder",
     "provinggrounds:frag_grenade",
-    "provinggrounds:impact_grenade"
+    "provinggrounds:impact_grenade",
+    "provinggrounds:smoke_grenade"
   ]
 }

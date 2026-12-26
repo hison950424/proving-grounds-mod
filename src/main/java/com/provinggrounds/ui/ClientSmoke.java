@@ -27,7 +27,7 @@ public final class ClientSmoke {
         Minecraft mc = Minecraft.getInstance();
         if (event.phase != TickEvent.Phase.END || mc.level == null || mc.isPaused() || SmokeTweaks.extraRadius() <= 0) return;
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (!SmokeTweaks.isSmoke(e) || e.tickCount < SmokeTweaks.RELEASE_TICK) continue;
+            if (!SmokeTweaks.isLrtSmoke(e) || e.tickCount < SmokeTweaks.RELEASE_TICK) continue;
             var type = ForgeRegistries.PARTICLE_TYPES.getValue(new ResourceLocation("lrtactical", "smoke_cloud"));
             if (!(type instanceof ParticleOptions options)) return;
             RandomSource random = mc.level.random;

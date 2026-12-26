@@ -125,7 +125,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
                     nx *= f; nz *= f;
                 }
                 if (!level().isClientSide() && speed > 0.25) {
-                    level().playSound(null, getX(), getY(), getZ(), com.provinggrounds.special.SpecialRegistry.GRENADE_BOUNCE.get(), SoundSource.PLAYERS, 2.5f, 0.9f + random.nextFloat() * 0.2f); // 音量 2.5＝約 40 格內聽得到（原 0.8≈13 格）
+                    level().playSound(null, getX(), getY(), getZ(), com.provinggrounds.special.SpecialRegistry.GRENADE_BOUNCE.get(), SoundSource.PLAYERS, 0.5f, 0.9f + random.nextFloat() * 0.2f); // 音量 0.5（比 0.81.3 小一半）；傳播距離由 sounds.json 的 attenuation_distance 40 決定
                 }
             }
             double drag = isInWaterOrBubble() ? 0.8 : 0.99;

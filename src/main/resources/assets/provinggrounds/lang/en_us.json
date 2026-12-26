@@ -73,6 +73,8 @@
   "key.provinggrounds.menu": "打開主選單 / 大地圖",
   "item.provinggrounds.frag_grenade": "Frag Grenade",
   "item.provinggrounds.impact_grenade": "Impact Grenade",
+  "item.provinggrounds.smoke_grenade": "Smoke Grenade",
+  "entity.provinggrounds.smoke_cloud": "Smoke Cloud",
   "entity.provinggrounds.grenade": "Frag Grenade",
   "item.provinggrounds.rope_ladder": "Tactical Deployable Rope Ladder",
   "block.provinggrounds.rope_ladder": "Tactical Rope Ladder",
