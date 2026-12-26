@@ -24,6 +24,34 @@ public class SmokeCloudEntity extends Entity {
         this.noPhysics = true;
     }
 
+    /** 客戶端煙霧貼片（每張壽命約 1 秒，持續從目前位置生成，同時最多 N 張）。 */
+    public static final class Patch {
+        public double x, y, z; public int born, tile; public float size, ang0, spin, bob;
+    }
+    public static final int PATCH_LIFE = 20;
+    public final java.util.ArrayList<Patch> patches = new java.util.ArrayList<>();
+    private int spawnCounter;
+
+    /** 客戶端每 tick：淘汰過期貼片、補生新貼片（方向用費氏螺旋輪流排，每個方向輪到時舊的剛好過期，所以靜止時永遠是完整球形）。 */
+    private void clientTick() {
+        int cap;
+        try { cap = com.provinggrounds.config.PGClientConfig.CLIENT.smokePatches.get(); } catch (RuntimeException e) { cap = 30; }
+        patches.removeIf(p -> tickCount - p.born >= PATCH_LIFE);
+        if (age() > DURATION - PATCH_LIFE) return; // 快散了：不再補，剩下的 1 秒內淡出
+        int perTick = age() < 10 ? 3 : 2; // 剛開始快一點堆起來
+        double r6 = RADIUS * 0.85;
+        for (int k = 0; k < perTick && patches.size() < cap; k++) {
+            int i = spawnCounter++ % cap;
+            double cos = 1 - 2 * (i + 0.5) / cap, th = i * 2.399963 + random.nextDouble() * 0.5, sin = Math.sqrt(1 - cos * cos);
+            double rr = (i % 2 == 0) ? r6 * (0.75 + 0.25 * random.nextDouble()) : r6 * 0.7 * Math.cbrt(random.nextDouble());
+            Patch p = new Patch();
+            p.x = getX() + rr * sin * Math.cos(th); p.y = getY() + 2.0 + rr * cos * 0.55; p.z = getZ() + rr * sin * Math.sin(th);
+            p.born = tickCount; p.tile = random.nextInt(3); p.size = 3.4f + random.nextFloat() * 1.8f;
+            p.ang0 = random.nextFloat() * 6.2831855f; p.spin = (random.nextFloat() - 0.5f) * 0.5f; p.bob = random.nextFloat() * 6.2831855f;
+            patches.add(p);
+        }
+    }
+
     private int followId = -1;
 
     /** 跟著哪個實體（煙霧彈彈體）走；只在伺服器端記，位置靠一般實體同步送給客戶端。 */
@@ -38,7 +66,7 @@ public class SmokeCloudEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide()) return;
+        if (level().isClientSide()) { clientTick(); return; }
         if (tickCount >= LIFE) { discard(); return; }
         if (followId >= 0) {
             Entity g = level().getEntity(followId);
