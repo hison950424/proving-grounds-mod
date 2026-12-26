@@ -48,7 +48,7 @@ public class SmokeCloudRenderer extends EntityRenderer<SmokeCloudEntity> {
         int packed = LightTexture.pack(Math.max(LightTexture.block(light), 11), Math.max(LightTexture.sky(light), 11)); // 煙不會黑掉
         for (SmokeCloudEntity.Patch p : e.patches) {
             float a = e.tickCount - p.born + pt;                       // 貼片年齡（tick）
-            float env = Math.min(Math.min(1f, a / 3f), Math.min(1f, (SmokeCloudEntity.PATCH_LIFE - a) / 3f));
+            float env = Math.min(Math.min(1f, a / 4f), Math.min(1f, (p.life - a) / 4f));
             if (env <= 0.01f) continue;
             float time = a / 20f;
             int alpha = (int) (env * 0.96f * 255);

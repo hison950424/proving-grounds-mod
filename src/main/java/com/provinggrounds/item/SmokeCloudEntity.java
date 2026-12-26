@@ -24,31 +24,45 @@ public class SmokeCloudEntity extends Entity {
         this.noPhysics = true;
     }
 
-    /** 客戶端煙霧貼片（每張壽命約 1 秒，持續從目前位置生成，同時最多 N 張）。 */
+    /** 客戶端煙霧貼片（每張壽命約 2 秒；每個方向槽位在舊的快淡出時先補上新的，新的完全顯現後舊的才消失，不留空隙）。 */
     public static final class Patch {
-        public double x, y, z; public int born, tile; public float size, ang0, spin, bob;
+        public double x, y, z; public int born, life, slot, tile; public float size, ang0, spin, bob;
     }
-    public static final int PATCH_LIFE = 20;
+    public static final int PATCH_LIFE = 40, OVERLAP = 6;
     public final java.util.ArrayList<Patch> patches = new java.util.ArrayList<>();
-    private int spawnCounter;
 
-    /** 客戶端每 tick：淘汰過期貼片、補生新貼片（方向用費氏螺旋輪流排，每個方向輪到時舊的剛好過期，所以靜止時永遠是完整球形）。 */
-    private void clientTick() {
-        int cap;
-        try { cap = com.provinggrounds.config.PGClientConfig.CLIENT.smokePatches.get(); } catch (RuntimeException e) { cap = 30; }
-        patches.removeIf(p -> tickCount - p.born >= PATCH_LIFE);
-        if (age() > DURATION - PATCH_LIFE) return; // 快散了：不再補，剩下的 1 秒內淡出
-        int perTick = age() < 10 ? 3 : 2; // 剛開始快一點堆起來
+    private Patch spawn(int slot, int slots, int life) {
         double r6 = RADIUS * 0.85;
-        for (int k = 0; k < perTick && patches.size() < cap; k++) {
-            int i = spawnCounter++ % cap;
-            double cos = 1 - 2 * (i + 0.5) / cap, th = i * 2.399963 + random.nextDouble() * 0.5, sin = Math.sqrt(1 - cos * cos);
-            double rr = (i % 2 == 0) ? r6 * (0.75 + 0.25 * random.nextDouble()) : r6 * 0.7 * Math.cbrt(random.nextDouble());
-            Patch p = new Patch();
-            p.x = getX() + rr * sin * Math.cos(th); p.y = getY() + 2.0 + rr * cos * 0.55; p.z = getZ() + rr * sin * Math.sin(th);
-            p.born = tickCount; p.tile = random.nextInt(3); p.size = 3.4f + random.nextFloat() * 1.8f;
-            p.ang0 = random.nextFloat() * 6.2831855f; p.spin = (random.nextFloat() - 0.5f) * 0.5f; p.bob = random.nextFloat() * 6.2831855f;
-            patches.add(p);
+        double cos = 1 - 2 * (slot + 0.5) / slots, th = slot * 2.399963 + random.nextDouble() * 0.5, sin = Math.sqrt(1 - cos * cos);
+        double rr = isShell(slot) ? r6 * (0.75 + 0.25 * random.nextDouble()) : r6 * 0.7 * Math.cbrt(random.nextDouble());
+        Patch p = new Patch();
+        p.x = getX() + rr * sin * Math.cos(th); p.y = getY() + 2.0 + rr * cos * 0.55; p.z = getZ() + rr * sin * Math.sin(th);
+        p.born = tickCount; p.life = life; p.slot = slot; p.tile = random.nextInt(3); p.size = 3.4f + random.nextFloat() * 1.8f;
+        p.ang0 = random.nextFloat() * 6.2831855f; p.spin = (random.nextFloat() - 0.5f) * 0.5f; p.bob = random.nextFloat() * 6.2831855f;
+        return p;
+    }
+
+    /** 偶數槽位在外殼（擋住外面視線），奇數在內部。 */
+    private static boolean isShell(int slot) { return slot % 2 == 0; }
+
+    /** 客戶端每 tick：淘汰過期貼片、依槽位補生。結束時外殼先停補、內部再撐 40 tick，所以煙從外圈往內收、中心留到最後。 */
+    private void clientTick() {
+        int slots;
+        try { slots = com.provinggrounds.config.PGClientConfig.CLIENT.smokePatches.get() - 4; } catch (RuntimeException e) { slots = 26; } // 保留 4 張給換手重疊，同時不超過上限
+        slots = Math.max(10, slots);
+        patches.removeIf(p -> tickCount - p.born >= p.life);
+        int age = age();
+        for (int i = 0; i < slots; i++) {
+            int stopAt = isShell(i) ? DURATION - 2 * PATCH_LIFE : DURATION - PATCH_LIFE; // 之後不再補生
+            if (age > stopAt) continue;
+            Patch newest = null;
+            for (Patch p : patches) if (p.slot == i && (newest == null || p.born > newest.born)) newest = p;
+            if (newest == null) {
+                if (age < i / 3) continue; // 開頭每 tick 約 3 個槽位開始冒，0.4 秒內堆滿
+                patches.add(spawn(i, slots, PATCH_LIFE - random.nextInt(14))); // 第一代壽命錯開，之後的換手時間就不會齊步
+            } else if (tickCount - newest.born >= newest.life - OVERLAP) {
+                patches.add(spawn(i, slots, PATCH_LIFE));
+            }
         }
     }
 
