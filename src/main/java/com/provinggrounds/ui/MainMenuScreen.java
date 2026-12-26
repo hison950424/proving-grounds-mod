@@ -144,8 +144,10 @@ public class MainMenuScreen extends Screen {
         // 設定
         homeHeads.add(new Object[] { x, y, "設定", w });
         y += 12;
-        addRenderableWidget(new PGButton(x, y, w, 18, Component.literal("HUD 介面設定"), false, false,
+        addRenderableWidget(new PGButton(x, y, half, 18, Component.literal("HUD 介面設定"), false, false,
             () -> minecraft.setScreen(new HudEditScreen(this))));
+        addRenderableWidget(new PGButton(x + half + 6, y, w - half - 6, 18, Component.literal("遊戲設定（閃光顏色）"), false, false,
+            () -> minecraft.setScreen(new ClientSettingsScreen(this))));
     }
 
     /** 開始遊戲 → 選模式。管理員在大廳時點了就換成這個模式；其他人點了看目前的大廳。 */
