@@ -110,7 +110,16 @@ final class AiPro {
 
     // ── 倒地補殺／架屍釣魚 ───────────────────────────────────────────────────
 
+    /** 沒有交戰狀態時的補殺入口（0.88.20，AiBrain 的目標清單用）：只做「安全補殺」，不做架屍釣魚（那是交戰中的掩體戰術）。 */
+    boolean tickFinish() {
+        return tickDowned(null, true);
+    }
+
     boolean tickDowned(@Nullable AiSenses.Contact target) {
+        return tickDowned(target, false);
+    }
+
+    private boolean tickDowned(@Nullable AiSenses.Contact target, boolean finishOnly) {
         long now = brain.now;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (now < reloadUntil) { // 補殺完：縮回掩體換彈
@@ -173,11 +182,22 @@ final class AiPro {
                 downed = null;
                 return false;
             }
+            // 反應時間：各強度照反應檔位等一下才開槍（弱的比較慢）；等的時候先瞄準
+            if (!AiReactionHelper.check(self, AiReactionHelper.Channel.FINISH_DOWNED, true, now)) {
+                TaczBot.aim(self, true);
+                brain.snapLook(victim.pos.add(0, 0.5, 0));
+                brain.holdStill();
+                brain.state = "[戰術: 安全補殺（反應中）]";
+                return true;
+            }
             brain.combat.suppress(victim);
             brain.holdStill();
             brain.state = "[戰術: 安全補殺]";
             return true;
         }
+        AiReactionHelper.release(self, AiReactionHelper.Channel.FINISH_DOWNED);
+        if (finishOnly) return false; // 附近不安全或彈藥不足：不為了補人耗彈，也不在非交戰時架屍
+
         // 架屍釣魚：躲到掩體，準心守著倒地者身邊，不開槍
         if (br.isBeingRevived(downed)
             && (brain.combat.startThrow(AiItems.EXPLOSIVES, downedAt) || brain.combat.startThrow(AiItems.FIRE, downedAt))) return true;

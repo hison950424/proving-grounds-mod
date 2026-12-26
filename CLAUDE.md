@@ -24,7 +24,7 @@
 - 跑酷方塊 `block/ParkourBlock`／`ParkourCourse`（parkour_start／checkpoint／function／end／stop（stop＝踩到放棄本輪、不記成績）；放置不可在伺服器端取消；存檔名 provinggrounds_parkour_blocks，勿與跑庫塔 `venue/Parkour` 的 provinggrounds_parkour 重名）。
 - 大廳子區域戰鬥 `venue/VenueCombat`（訓練場傷害歸零、迷你死鬥快速重生與配裝還原；30 格內依最近場地座標換區）。
 - AI 突襲應急 `AiAmbush`（由仲裁器呼叫，威脅持續 60 tick）；跳傘選點 `AiLanding.select`＋`GlobalSquadDropRegistry`（互斥與跳機間隔，不讀敵人空中位置）；子彈上限、均分、補彈一律走 `AiAmmoManager`；先跑圈還是先打藥問 `AiZoneRun`；室內找出口 `AiNavigator.exitDetour`（`leaveBuilding`／`requestExit`）；箱子佔用 `AiLoot.CrateLocks`；游擊 `AiBrain.goalGuerrilla`。
-- AI 高分段戰術 `AiPro`（轉角預瞄、補殺／架屍、決賽圈忍耐）；開關與數值在 `AiConfig`（[battle_royale.ai]）。蹲姿分三種旗標：`wantCrouch`（定點）、`wantStealthCrouch`（靜步）、`wantCombatDodgeCrouch`（蹲射，不受姿勢鎖定）。
+- AI 高分段戰術 `AiPro`（轉角預瞄、補殺／架屍、決賽圈忍耐；0.88.20：沒有交戰狀態時由目標清單 `goalFinishDowned`→`AiPro.tickFinish` 補倒地敵人，只做安全補殺不架屍，開槍前走反應通道 `FINISH_DOWNED`）；開關與數值在 `AiConfig`（[battle_royale.ai]）。蹲姿分三種旗標：`wantCrouch`（定點）、`wantStealthCrouch`（靜步）、`wantCombatDodgeCrouch`（蹲射，不受姿勢鎖定）。
 - AI 感知：視錐與認知累積在 `AiSenses`（總視野 150 度、8 格內瞬發）；子彈掠過與槍口火光 `BulletWatch`；消音冷槍 `AiSuppression`（不可把攻擊者座標寫進記憶）。
 - AI 進攻戰術 `AiPlaybook`；戰後舔包分派 `AiThirdParty.tickGuard`；新增戰術要同步改 `URGENT_TACTICS`／`RETREAT_INDEX`／`COMBAT_INDEX`。
 - 大廳分隊：陣營隔離 `core/SquadValidator`（AI 隊編號 >= 1000）；AI 名單與上限 `AiRoster`（[battle_royale.squad]）。對戰玻璃復原 `modes/arena/GlassRestore`（[gun_game] glass_restore_seconds）。

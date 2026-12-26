@@ -288,7 +288,7 @@ final class AiBrain {
         this::doSoloRun, this::doCombat, this::doBreachEscape, this::doBreachRescue, this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         this::goalZone, this::goalSoloCards, this::goalRegroup, this::goalGuerrilla, this::goalHearing, this::goalThirdParty,
-        this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalLoot, this::goalSupport,
+        this::goalCards, this::goalGuard, this::goalMedic, this::goalIntent, this::goalFinishDowned, this::goalLoot, this::goalSupport,
         this::goalHighGround, this::goalPatrol);
     @Nullable private BooleanSupplier tactic, goal;
     private long tacticTick, goalTick, tacticStart, goalStart;
@@ -1326,6 +1326,11 @@ final class AiBrain {
     private boolean goalGuard() {
         if (!thirdParty.tickGuard()) return false;
         return true;
+    }
+
+    /** 沒有站著的威脅時，順手補掉看得到、附近安全的倒地敵人（規則在 AiPro.tickDowned；排在搜刮之前、交戰之後）。 */
+    private boolean goalFinishDowned() {
+        return pro.tickFinish();
     }
 
     private boolean goalLoot() {
