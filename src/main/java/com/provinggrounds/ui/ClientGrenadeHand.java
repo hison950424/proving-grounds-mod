@@ -32,7 +32,7 @@ public final class ClientGrenadeHand {
 
     private static ItemStack lastStack = ItemStack.EMPTY;
     private static boolean wasUsing;
-    private static int lastHeld, lastPrepare = 9;
+    private static int lastHeld, lastPrepare = 12;
     private static int throwStart = -1000;
     private static int equipStart = -1000;
     private static int cancelStart = -1000, cancelHeld;
@@ -81,45 +81,55 @@ public final class ClientGrenadeHand {
         MultiBufferSource buf = event.getMultiBufferSource();
         int light = event.getPackedLight();
 
-        // 預設：拿在手上（右下，放大）
-        float ix = 0.45f, iy = -0.4f, iz = -0.75f, scale = SCALE, rot = 0f;
-        float mx = 0.64f, my = -0.6f, mz = -0.72f, mrot = 0f;       // 主手臂位置
-        float ox = 0.64f, oy = -1.3f, oz = -0.72f;                    // 副手臂（預設在畫面外）
+        // ===== 動畫：主手（右）拿雷，副手（左）拔插銷 =====
+        // 按下右鍵後依「準備時間」(prepareTicks) 排程：①兩手往中間靠攏 ②副手轉一轉拔出插銷 ③副手往左下角移出畫面，
+        // 主手順勢把手榴彈舉到右上方呈投擲預備姿勢。所有位置在「右手為主手」的座標下寫，左撇子由 s 鏡射。
+        final float DX = 0.45f, DY = -0.4f, DZ = -0.75f;      // 平常拿在手上
+        final float CX = 0.12f, CY = -0.32f, CZ = -0.7f;      // 兩手靠攏的中間位置
+        final float RX = 0.5f, RY = -0.08f, RZ = -0.82f;      // 投擲預備（右上）
+        float ix = DX, iy = DY, iz = DZ, scale = SCALE, rot = 0f;
+        float mrot = 0f, lx = -0.64f, ly = -1.3f, lz = -0.72f, lroll = 0f;
         float tremble = 0f;
         float equip = Mth.clamp((p.tickCount - equipStart + pt) / 6f, 0f, 1f);
         float raise = (1f - equip) * (1f - equip);   // 舉起：從畫面下方升上來
-        iy -= 0.7f * raise; my -= 0.7f * raise;
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
         if (using || cancelling) {
             float t = using ? p.getTicksUsingItem() + pt : cancelHeld * (1f - cancelAge);
-            float lift = Mth.clamp(t / 5f, 0f, 1f);               // 拿到胸前
-            float pin = Mth.clamp((t - 3f) / 2.5f, 0f, 1f);        // 右手伸向插銷
-            float pull = Mth.clamp((t - 5.5f) / 3f, 0f, 1f);       // 把插銷拉出來
-            float fuse = Mth.clamp(t / 50f, 0f, 1f);
-            ix = Mth.lerp(lift, 0.45f, 0.0f); iy = Mth.lerp(lift, -0.4f, -0.3f); iz = Mth.lerp(lift, -0.75f, -0.7f);
-            ox = Mth.lerp(lift, 0.64f, 0.5f); oy = Mth.lerp(lift, -1.3f, -0.72f); oz = -0.7f;   // 副手托住彈體
-            float reachX = Mth.lerp(pin, 0.64f, ix - 0.1f), reachY = Mth.lerp(pin, -0.6f, iy + 0.2f);   // 手停在彈體頂端的拉環旁
-            mx = Mth.lerp(pull, reachX, ix + 0.4f); my = Mth.lerp(pull, reachY, iy - 0.2f);   // 拉出插銷後右手握住握片
-            mz = -0.72f - 0.06f * pin * (1f - pull);
-            mrot = -20f * pin * (1f - pull);
-            tremble = 0.014f + 0.03f * fuse * fuse;   // 掐雷期間持續晃動，越接近爆炸越大
-            rot = -8f * lift;
+            float prep = Math.max(1, using ? ((GrenadeItem) p.getUseItem().getItem()).prepareTicks() : lastPrepare);
+            float u = Mth.clamp(t / prep, 0f, 1f);
+            float a1 = Mth.clamp(u / 0.3f, 0f, 1f);                 // 靠攏
+            float a2 = Mth.clamp((u - 0.3f) / 0.4f, 0f, 1f);       // 轉動並拔出
+            float a3 = Mth.clamp((u - 0.7f) / 0.3f, 0f, 1f);        // 副手離開、主手舉起
+            float e1 = a1 * a1 * (3f - 2f * a1), e3 = a3 * a3 * (3f - 2f * a3);
+            ix = Mth.lerp(e3, Mth.lerp(e1, DX, CX), RX); iy = Mth.lerp(e3, Mth.lerp(e1, DY, CY), RY); iz = Mth.lerp(e3, Mth.lerp(e1, DZ, CZ), RZ);
+            rot = Mth.lerp(e3, -4f * e1, -26f);
+            float tx = CX - 0.17f, ty = CY + 0.24f;                  // 副手停在彈體頂端的插銷旁
+            float pull = Mth.clamp((a2 - 0.55f) / 0.45f, 0f, 1f);   // 後段把插銷往外抽
+            lx = Mth.lerp(e1, -0.64f, tx) - 0.3f * pull * pull;
+            ly = Mth.lerp(e1, -1.3f, ty) + 0.05f * pull;
+            lroll = Mth.sin(a2 * 3f * (float) Math.PI) * 30f * (1f - pull); // 真的拔插銷會左右轉一轉
+            lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
+            tremble = 0.004f + (u >= 1f ? 0.012f + 0.03f * Mth.clamp(t / 50f, 0f, 1f) * Mth.clamp(t / 50f, 0f, 1f) : 0f);
         }
         if (throwing) {
             float a = throwAge / THROW_TICKS;
-            iz = -0.7f - a * 1.8f; iy = -0.3f + a * 0.45f; ix = a * 0.1f;
+            ix = Mth.lerp(a, RX, 0.1f); iy = Mth.lerp(a, RY, -0.28f); iz = RZ - a * 1.6f;
+            rot = Mth.lerp(a, -26f, 10f);
             scale = SCALE * (1f - 0.55f * a);
-            mx = 0.45f; my = -0.4f + 0.1f * a; mz = -0.72f - a * 0.45f; mrot = -55f * a;
-            ox = Mth.lerp(a, 0.5f, 0.64f); oy = Mth.lerp(a, -0.72f, -1.3f); oz = -0.7f;
+            mrot = 40f * a;
         }
+        iy -= 0.7f * raise;
+        // 主手握在彈體右下方，一路跟著彈體走
+        float mx = ix + 0.19f, my = iy - 0.2f, mz = iz - 0.02f;
+        float ox = -lx, oy = ly - 0.7f * raise, oz = lz;
         // 多個不同頻率的正弦疊加，看起來像不規則的隨機晃動；手臂與彈體一起晃，避免手和彈體分離
         float tt = p.tickCount + pt;
         float shakeX = tremble == 0 ? 0 : (Mth.sin(tt * 2.3f) * 0.6f + Mth.sin(tt * 5.1f + 1.7f) * 0.3f + Mth.sin(tt * 0.9f + 0.4f) * 0.5f) * tremble;
         float shakeY = tremble == 0 ? 0 : (Mth.cos(tt * 2.9f) * 0.6f + Mth.sin(tt * 4.3f + 0.8f) * 0.3f + Mth.cos(tt * 1.1f + 2.1f) * 0.5f) * tremble;
         float shakeR = tremble == 0 ? 0 : Mth.sin(tt * 3.7f + 0.5f) * tremble * 120f;
 
-        if (using || cancelling || throwing) arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR);
+        if (using || cancelling || throwing) arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
@@ -131,15 +141,16 @@ public final class ClientGrenadeHand {
             mainRight ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND, !mainRight, ps, buf, light);
         ps.popPose();
         }
-        arm(ps, buf, light, p, mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR);
+        arm(ps, buf, light, p, mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
     }
 
     /** 畫一隻手臂：照原版 renderPlayerArm 的變換，x 已含左右方向。 */
-    private static void arm(PoseStack ps, MultiBufferSource buf, int light, LocalPlayer p, boolean right, float x, float y, float z, float rotX) {
+    private static void arm(PoseStack ps, MultiBufferSource buf, int light, LocalPlayer p, boolean right, float x, float y, float z, float rotX, float roll) {
         float f = right ? 1f : -1f;
         ps.pushPose();
         ps.translate(x, y, z);
         ps.mulPose(Axis.YP.rotationDegrees(f * 45f));
+        ps.mulPose(Axis.ZP.rotationDegrees(roll));
         ps.mulPose(Axis.XP.rotationDegrees(rotX));
         ps.translate(f * -1.0f, 3.6f, 3.5f);
         ps.mulPose(Axis.ZP.rotationDegrees(f * 120f));

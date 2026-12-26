@@ -29,8 +29,8 @@ public abstract class GrenadeItem extends Item {
     /** 物品代號（AI 辨認與掐雷表用，格式同 lrtactical 的 ThrowableId）。 */
     public abstract String throwableId();
 
-    /** 準備時間：與第一人稱拔插銷動畫（約 8.5 tick）同步，拔完前放開不會投出。 */
-    public int prepareTicks() { return 9; }
+    /** 準備時間：與第一人稱拔插銷動畫（0.6 秒）同步，拔完前放開不會投出。 */
+    public int prepareTicks() { return 12; }
 
     public int fuseTicks() { return 50; }
 
