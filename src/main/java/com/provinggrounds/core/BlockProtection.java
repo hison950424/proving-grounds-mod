@@ -91,13 +91,15 @@ public final class BlockProtection {
     /**
      * silent＝true（自製手榴彈）：範圍內方塊直接消失，沒有方塊破壞粒子與破壞音、沒有掉落物；
      * 附著在它們身上、少了支撐就站不住的方塊（火把、植物、告示牌、地毯、鐵軌等）也直接清掉，不掉落、不噴粒子。
+     * 哪些方塊會被炸在爆炸當下就決定；實際拆除由中心往外分 4 批（第 1 批同一 tick，之後每 tick 一批）降低瞬間卡頓。
+     * 每批拆完照常通知鄰居（沙子掉落、水流動、連接類方塊更新外觀）。
      * 有方塊實體的容器（箱子、桶等）本來就不會被炸（上面的 getBlockEntity 判斷），所以內容物不會噴出。
      */
     public static void mineBlast(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 center, double radius, boolean silent) {
         int mode = explosionMode();
         if (mode != BOOM_ALL && mode != BOOM_THROWABLES) return;
         double r2 = radius * radius;
-        java.util.List<BlockPos> gone = new java.util.ArrayList<>();
+        java.util.List<BlockPos> hit = new java.util.ArrayList<>();
         BlockPos base = BlockPos.containing(center);
         int n = (int) Math.ceil(radius);
         for (BlockPos p : BlockPos.betweenClosed(base.offset(-n, -n, -n), base.offset(n, n, n))) {
@@ -107,19 +109,71 @@ public final class BlockProtection {
             BlockState st = level.getBlockState(p);
             if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue;
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
-            if (silent) {
-                gone.add(p.immutable());
-                level.setBlock(p.immutable(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16 | 32); // 不通知鄰居、不掉落
-            } else {
-                level.destroyBlock(p.immutable(), false);
-            }
+            hit.add(p.immutable());
         }
-        if (silent) clearUnsupported(level, gone);
+        if (!silent) {
+            for (BlockPos p : hit) level.destroyBlock(p, false);
+            return;
+        }
+        hit.sort(java.util.Comparator.comparingDouble(p -> p.distToCenterSqr(center.x, center.y, center.z)));
+        int per = Math.max(1, (hit.size() + BLAST_BATCHES - 1) / BLAST_BATCHES);
+        long now = level.getServer().getTickCount();
+        boolean rec = com.provinggrounds.data.BlockLedger.recording();
+        for (int i = 0; i * per < hit.size(); i++) {
+            java.util.List<BlockPos> batch = new java.util.ArrayList<>(hit.subList(i * per, Math.min(hit.size(), (i + 1) * per)));
+            if (i == 0) runBatch(level, batch);
+            else PENDING.add(new Pending(level, batch, now + i, rec));
+        }
     }
 
-    /** 炸掉方塊後，鄰近站不住的附著方塊一併安靜清掉（連鎖往外，最多 400 格）。 */
-    private static void clearUnsupported(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> start) {
-        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(start);
+    private static final int BLAST_BATCHES = 4;
+    private record Pending(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> batch, long at, boolean recorded) {}
+    private static final java.util.List<Pending> PENDING = new java.util.ArrayList<>();
+
+    @SubscribeEvent
+    public static void onServerTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || PENDING.isEmpty()) return;
+        long now = event.getServer().getTickCount();
+        for (java.util.Iterator<Pending> it = PENDING.iterator(); it.hasNext(); ) {
+            Pending pj = it.next();
+            if (pj.at() > now) continue;
+            it.remove();
+            // 對局已結束（帳本停止記錄、場地已還原）就不再拆，否則賽後會留下炸壞的洞
+            if (pj.recorded() && !com.provinggrounds.data.BlockLedger.recording()) continue;
+            runBatch(pj.level(), pj.batch());
+        }
+    }
+
+    /** 拆一批：先安靜清掉（不通知、不掉落、無粒子）、連同站不住的附著方塊，再通知鄰居讓沙子、水、連接類方塊更新。 */
+    private static void runBatch(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> batch) {
+        net.minecraft.world.level.block.state.BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        java.util.List<BlockPos> gone = new java.util.ArrayList<>();
+        for (BlockPos p : batch) {
+            BlockState st = level.getBlockState(p);
+            if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue; // 這幾 tick 內已經被別的東西改過
+            level.setBlock(p, air, 2 | 16 | 32);
+            gone.add(p);
+        }
+        clearUnsupported(level, gone);
+        java.util.Set<BlockPos> goneSet = new java.util.HashSet<>(gone);
+        for (BlockPos p : gone) {
+            boolean boundary = false;
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                BlockPos nb = p.relative(d);
+                if (goneSet.contains(nb)) continue;
+                BlockState st = level.getBlockState(nb);
+                if (st.isAir()) continue;
+                boundary = true;
+                BlockState updated = st.updateShape(d.getOpposite(), air, level, nb, p);
+                if (updated != st && !updated.isAir()) level.setBlock(nb, updated, 2 | 32);
+            }
+            if (boundary) level.updateNeighborsAt(p, air.getBlock());
+        }
+    }
+
+    /** 炸掉方塊後，鄰近站不住的附著方塊一併安靜清掉（連鎖往外，最多 400 格）；清掉的位置也加進 gone。 */
+    private static void clearUnsupported(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> gone) {
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(gone);
         int removed = 0;
         while (!queue.isEmpty() && removed < 400) {
             BlockPos at = queue.poll();
@@ -130,6 +184,7 @@ public final class BlockProtection {
                 if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, n)) continue;
                 if (holdsTombstone(level, n) || st.getDestroySpeed(level, n) < 0f) continue;
                 level.setBlock(n, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
+                gone.add(n);
                 queue.add(n);
                 removed++;
             }
