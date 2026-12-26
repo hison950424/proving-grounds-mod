@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Mod.EventBusSubscriber(modid = com.provinggrounds.ProvingGroundsMod.MOD_ID)
 public final class EquipLock {
-    public static final int GRENADE_DRAW = 20, GRENADE_PUT = 15, ITEM_DRAW = 8, ITEM_PUT = 4;
+    public static final int GRENADE_DRAW = 10, GRENADE_PUT = 8, ITEM_DRAW = 8, ITEM_PUT = 4;
 
     /** 每位玩家的切換狀態：上一 tick 拿的、正在收起的物品（shown）與收起結束時間（phaseEnd）。 */
     private static final class State {
@@ -52,6 +52,11 @@ public final class EquipLock {
         return s.isEmpty() || HotbarRules.isGun(s) || s.is(GunCompat.MELEE) || GunCompat.isLrtacticalMelee(s);
     }
 
+    /** 取出完成前要鎖住左右鍵的物品：除了空手與槍（槍照 TaCZ 自己的取槍時間，它在伺服器端就不准開火）之外全部，含近戰刀。 */
+    public static boolean lockable(ItemStack s) {
+        return !s.isEmpty() && !HotbarRules.isGun(s);
+    }
+
     public static int putAway(ItemStack old) {
         if (exempt(old)) return 0; // 空手、槍、刀都不另外等
         return old.getItem() instanceof GrenadeItem ? GRENADE_PUT : ITEM_PUT;
@@ -65,7 +70,7 @@ public final class EquipLock {
     public static boolean locked(net.minecraft.world.entity.player.Player p) {
         ItemStack h = p.getMainHandItem();
         if (h.getItem() instanceof GrenadeItem) return grenadeLocked(p);
-        return !exempt(h) && p.getCooldowns().isOnCooldown(h.getItem());
+        return lockable(h) && p.getCooldowns().isOnCooldown(h.getItem());
     }
 
     /**
@@ -85,7 +90,7 @@ public final class EquipLock {
                 st.shown = st.stack.copy();
                 st.phaseEnd = tick + putAway(st.shown);
             }
-            if (!p.isCreative() && !exempt(now) && !(st.shown.isEmpty() && now.isEmpty())) {
+            if (!p.isCreative() && lockable(now) && !(st.shown.isEmpty() && now.isEmpty())) {
                 int lock = (int) Math.max(0, st.phaseEnd - tick) + draw(now);
                 if (now.getItem() instanceof GrenadeItem) lockGrenade(p, lock); else p.getCooldowns().addCooldown(now.getItem(), lock);
             }
