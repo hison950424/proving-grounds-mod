@@ -90,7 +90,7 @@ public final class ClientGrenadeHand {
         final float[] DH = {0.36f, -0.36f, -0.74f, 0f},   DL = {0.36f, -0.55f, -0.74f, 22f};
         final float[] CH = {0.12f, -0.32f, -0.70f, -4f},  CL = {0.22f, -0.60f, -0.70f, 20f};
         final float[] RH = {0.42f, 0.10f, -1.00f, -12f},  RL = {0.62f, -0.85f, -0.50f, 32f};
-        final float[] FH = {0.05f, -0.40f, -2.80f, 25f},  FL = {0.10f, -0.15f, -2.40f, -35f};
+        final float[] FH = {-0.65f, -0.10f, -2.80f, 25f}, FL = {-0.55f, 0.00f, -2.40f, -35f};   // 甩出終點：肩固定、整隻手臂往前偏左甩
         float[] D = mix(DH, DL), C = mix(CH, CL), R = mix(RH, RL), F = mix(FH, FL);
         float ix = D[0], iy = D[1], iz = D[2], scale = SCALE, rot = D[3];
         float mrot = 0f, lroll = 0f, lz = -0.72f;
@@ -115,11 +115,11 @@ public final class ClientGrenadeHand {
             rot = Mth.lerp(e3, Mth.lerp(e1, D[3], C[3]), R[3]);
             float tx = C[0] - 0.3f, ty = C[1] + 0.12f;               // 副手只用指尖碰到彈體頂端的插銷
             float pull = Mth.clamp((a2 - 0.55f) / 0.45f, 0f, 1f);   // 後段把插銷往外抽
-            lx = Mth.lerp(e1, lx, tx) - 0.3f * pull * pull;          // 不轉動，直接往外拉
+            lx = Mth.lerp(e1, lx, tx) - 0.5f * pull * pull;          // 手臂繞肩橫向往外拉
             ly = Mth.lerp(e1, ly, ty) + 0.05f * pull;
             lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
             readyAmt = e3;
-            if (using && u >= 1f) tremble = 0.02f;   // 掐雷：只有上下抖動，固定頻率（每秒 3 下），不隨時間加快
+            if (using && u >= 1f) tremble = 0.01f;   // 掐雷：只有上下抖動，固定頻率（每秒 3 下），不隨時間加快
         }
         float handX = 0f, handY = 0f, handZ = 0f;   // 主手額外位移（丟出後的收手用）
         if (throwing) {
@@ -129,7 +129,7 @@ public final class ClientGrenadeHand {
             ix = Mth.lerp(a, R[0], F[0]); iy = Mth.lerp(a, R[1], F[1]); iz = Mth.lerp(a, R[2], F[2]);
             rot = Mth.lerp(a, R[3], F[3]);
             scale = SCALE * (1f - 0.5f * a);
-            mrot = 50f * a;
+            mrot = 0f; // 甩的動作由手臂指向 R→F 的轉動完成（繞肩），不再額外旋轉
             float rec = Mth.clamp((throwAge - 2f) / (THROW_TICKS - 2f), 0f, 1f);   // 收手：兩手往下移出畫面
             if (rec > 0f) {
                 float e = rec * rec * (3f - 2f * rec);
@@ -157,7 +157,7 @@ public final class ClientGrenadeHand {
         float ox = -lx, oy = ly - 0.9f * raise, oz = lz;
         float tt = p.tickCount + pt;
         float shakeX = 0f, shakeR = 0f;
-        float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.942f) * tremble;   // 每秒 3 個來回（20 tick/秒）
+        float shakeY = tremble == 0 ? 0 : Mth.sin(tt * 0.471f) * tremble;   // 每秒 1.5 個來回（20 tick/秒），幅度 0.01
 
         ps.pushPose();
         if (swayFade > 0.01f && mc.options.bobView().get() && !com.provinggrounds.special.ActionLock.lagged(p)) {
@@ -169,7 +169,7 @@ public final class ClientGrenadeHand {
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
-        ps.translate(hand.x - s * (mx - ix), hand.y - (my - iy), hand.z - (mz - iz));
+        ps.translate(hand.x - s * 0.03f, hand.y + 0.06f, hand.z + 0.10f); // 握在掌心端稍後
         ps.mulPose(Axis.XP.rotationDegrees(rot + shakeR));
         ps.mulPose(Axis.YP.rotationDegrees(-20f * s));
         ps.scale(scale, scale, scale);

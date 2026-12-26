@@ -15,40 +15,47 @@ import org.joml.Vector3f;
  * 目的: 第一人稱手臂的共同畫法：手臂從固定的肩點出發，所有動作都是「繞肩點旋轉整隻手臂」，手臂長度不變（構不到就只是方向到不了）。
  *   肩點在畫面外（鏡頭平面上），所以任何一格都看不到手臂後端。以後新增的手部動畫都用 {@link #reach}／{@link #draw}。
  *   座標＝第一人稱手部空間（x 往右為正，y 往上，z 往前為負）；左手的 x 傳負值（鏡射）。
- *   靜止姿勢＝原版第一人稱手臂（placement 0.64, -0.6, -0.72），傳入該點且不加旋轉時畫面與原版一樣。
+ *   手臂的肩端永遠釘在肩點；呼叫端傳的 (x,y,z) 沿用舊的「手臂放置點」關鍵位置，只用來決定手臂指向哪裡。
  */
 public final class ShoulderArm {
     /** 肩點（右手；左手 x 取負）。起始估計，實測再調。 */
     public static final float SHOULDER_X = 0.6f, SHOULDER_Y = -0.5f, SHOULDER_Z = 0.0f;
-    private static final float REST_X = 0.64f, REST_Y = -0.6f, REST_Z = -0.72f;
+    // 原版右臂幾何（算出來的）：肩端在放置點座標系的位置 GS、掌心端相對放置點 HAND、臂長 LEN；左手 x 鏡射。
+    private static final float GS_X = -0.155f, GS_Y = -0.231f, GS_Z = 0.195f;
+    private static final float HAND_X = 0.095f, HAND_Y = 0.121f, HAND_Z = -0.418f;
+    private static final float LEN = 0.75f;
 
     private ShoulderArm() {}
 
+    /** 手臂靜止時肩端指向掌心端的方向（單位向量，右手）。 */
+    private static Vector3f rest(float f) {
+        return new Vector3f(f * (HAND_X - GS_X), HAND_Y - GS_Y, HAND_Z - GS_Z).normalize();
+    }
+
+    /** 呼叫端的 (x,y,z)＝手臂放置點（沿用舊關鍵位置）；掌心的目標點＝放置點＋原版手掌偏移，只決定方向。 */
     private static Quaternionf rotation(boolean right, float x, float y, float z, float rotX, float roll) {
         float f = right ? 1f : -1f;
-        Vector3f v0 = new Vector3f(f * REST_X - f * SHOULDER_X, REST_Y - SHOULDER_Y, REST_Z - SHOULDER_Z).normalize();
-        Vector3f d = new Vector3f(x - f * SHOULDER_X, y - SHOULDER_Y, z - SHOULDER_Z);
-        if (d.lengthSquared() < 1e-6f) d.set(v0); else d.normalize();
-        Quaternionf q = new Quaternionf().rotationTo(v0, d);
+        Vector3f d = new Vector3f(x + f * HAND_X - f * SHOULDER_X, y + HAND_Y - SHOULDER_Y, z + HAND_Z - SHOULDER_Z);
+        if (d.lengthSquared() < 1e-6f) d.set(rest(f)); else d.normalize();
+        Quaternionf q = new Quaternionf().rotationTo(rest(f), d);
         return new Quaternionf().rotateZ((float) Math.toRadians(roll)).rotateX((float) Math.toRadians(rotX)).mul(q);
     }
 
-    /** 手（掌心位置）實際到達的點：肩點＋固定臂長朝目標方向。 */
+    /** 掌心端實際到達的點：肩點＋固定臂長朝目標方向。 */
     public static Vector3f reach(boolean right, float x, float y, float z, float rotX, float roll) {
         float f = right ? 1f : -1f;
-        Vector3f v0 = new Vector3f(f * REST_X - f * SHOULDER_X, REST_Y - SHOULDER_Y, REST_Z - SHOULDER_Z);
-        Vector3f p = rotation(right, x, y, z, rotX, roll).transform(v0);
+        Vector3f p = rotation(right, x, y, z, rotX, roll).transform(rest(f).mul(LEN));
         return p.add(f * SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
     }
 
-    /** 畫一隻手臂：移到肩點 → 只旋轉 → 沿手臂接出整隻手，內部照原版 renderPlayerArm 的變換。 */
+    /** 畫一隻手臂：肩端固定在肩點 → 只旋轉 → 沿手臂接出整隻手，內部照原版 renderPlayerArm 的變換。 */
     public static void draw(PoseStack ps, MultiBufferSource buf, int light, LocalPlayer p, boolean right,
                             float x, float y, float z, float rotX, float roll) {
         float f = right ? 1f : -1f;
         ps.pushPose();
         ps.translate(f * SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
         ps.mulPose(rotation(right, x, y, z, rotX, roll));
-        ps.translate(f * (REST_X - SHOULDER_X), REST_Y - SHOULDER_Y, REST_Z - SHOULDER_Z);
+        ps.translate(-f * GS_X, -GS_Y, -GS_Z); // 肩端（左手鏡射）移到原點
         ps.mulPose(Axis.YP.rotationDegrees(f * 45f));
         ps.translate(f * -1.0f, 3.6f, 3.5f);
         ps.mulPose(Axis.ZP.rotationDegrees(f * 120f));
