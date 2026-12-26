@@ -17,15 +17,17 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 檔案: ClientEquipAnim.java（只在客戶端，計畫書 49 §1）
- * 目的: 讓第一人稱「舉起」動畫和 {@link EquipLock} 的冷卻一樣長：收起時間內手往下壓，取出時間內慢慢舉回原位。
- *   偵測條件與伺服器相同（換格，或同格換成另一種物品）；新物品是槍、刀、空手，或是創造模式就不播。
- *   手榴彈自己的手臂動畫（{@link ClientGrenadeHand}）向 {@link #raised} 問進度；其他非槍物品由這裡把手往下壓。
+ * 目的: 切換物品的「收起→取出」流程，和伺服器 {@link EquipLock} 完全同一套：
+ *   切換快捷欄後先強制播完收起目前顯示的物品；收起期間再切格不重算，收完才看當下選的那一格、再播它的取出。
+ *   所以瘋狂切換不會閃爍。手榴彈的手臂動畫向 {@link #holsterProgress}／{@link #shown}／{@link #raised} 問；其他非槍物品由這裡把手往下壓。
+ *   創造模式沒有收起與取出。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientEquipAnim {
     private static int lastSlot = -1;
     private static ItemStack lastStack = ItemStack.EMPTY;
-    private static int start = -1000, put, draw;
+    private static ItemStack shown = ItemStack.EMPTY;
+    private static int phaseStart = -1000, phaseEnd = -1000, draw;
     private static float pushed;
 
     private ClientEquipAnim() {}
@@ -34,24 +36,39 @@ public final class ClientEquipAnim {
     public static void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         LocalPlayer p = Minecraft.getInstance().player;
-        if (p == null) { lastSlot = -1; lastStack = ItemStack.EMPTY; start = -1000; return; }
+        if (p == null) { lastSlot = -1; lastStack = ItemStack.EMPTY; shown = ItemStack.EMPTY; phaseStart = phaseEnd = -1000; draw = 0; return; }
         ItemStack now = p.getMainHandItem();
         int slot = p.getInventory().selected;
         boolean switched = lastSlot >= 0 && (slot != lastSlot || (!lastStack.isEmpty() && !now.isEmpty() && !ItemStack.isSameItem(lastStack, now)));
-        if (switched && !p.isCreative() && !EquipLock.exempt(now) && !(lastStack.isEmpty() && now.isEmpty())) {
-            start = p.tickCount;
-            put = EquipLock.putAway(lastStack);
-            draw = EquipLock.draw(now);
+        if (switched) {
+            if (p.tickCount >= phaseEnd) { // 沒有收起流程：開始收起剛才顯示的物品
+                shown = lastStack.copy();
+                phaseStart = p.tickCount;
+                phaseEnd = p.tickCount + EquipLock.putAway(shown);
+            }
+            draw = p.isCreative() || EquipLock.exempt(now) ? 0 : EquipLock.draw(now);
+            if (p.isCreative()) phaseEnd = phaseStart = -1000;
         }
         lastSlot = slot;
         lastStack = now.copy();
     }
 
+    /** 收起流程的進度 0～1；不在收起流程回 -1。 */
+    public static float holsterProgress(LocalPlayer p, float pt) {
+        if (p.isCreative() || phaseEnd <= phaseStart) return -1f;
+        float t = p.tickCount + pt;
+        return t >= phaseStart && t < phaseEnd ? (t - phaseStart) / (phaseEnd - phaseStart) : -1f;
+    }
+
+    /** 收起流程中正在收的物品。 */
+    public static ItemStack shown() { return shown; }
+
     /** 取出進度 0（還在收舊的）～1（完成）；沒有切換、創造模式回 1。 */
     public static float raised(LocalPlayer p, float pt) {
         if (p.isCreative() || draw <= 0) return 1f;
-        float t = (p.tickCount - start + pt - put) / draw;
-        return Mth.clamp(t, 0f, 1f);
+        float t = p.tickCount + pt;
+        if (t < phaseEnd) return 0f;
+        return Mth.clamp((t - phaseEnd) / draw, 0f, 1f);
     }
 
     /** 非手榴彈的主手物品：手往下壓（收起段壓到最低、取出段慢慢舉回）。 */

@@ -29,8 +29,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class EquipLock {
     public static final int GRENADE_DRAW = 10, GRENADE_PUT = 5, ITEM_DRAW = 8, ITEM_PUT = 4;
 
-    private record Last(int slot, ItemStack stack) {}
-    private static final Map<UUID, Last> LAST = new ConcurrentHashMap<>();
+    /** 每位玩家的切換狀態：上一 tick 拿的、正在收起的物品（shown）與收起結束時間（phaseEnd）。 */
+    private static final class State {
+        int slot; ItemStack stack = ItemStack.EMPTY; ItemStack shown = ItemStack.EMPTY; long phaseEnd;
+    }
+    private static final Map<UUID, State> LAST = new ConcurrentHashMap<>();
 
     private EquipLock() {}
 
@@ -54,31 +57,30 @@ public final class EquipLock {
         return !exempt(h) && p.getCooldowns().isOnCooldown(h.getItem());
     }
 
+    /**
+     * 切換流程（與客戶端 ClientEquipAnim 同一套）：切換快捷欄後，先**強制播完**「收起目前顯示的物品」，收完才看當下選的是哪一格、
+     * 再取出那一格。收起期間再切格不重算收起時間，只更新要取出的物品；所以新物品的鎖定＝收起剩餘時間＋取出時間。
+     */
     @SubscribeEvent
     public static void onTick(TickEvent.PlayerTickEvent e) {
         if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p)) return;
         ItemStack now = p.getMainHandItem();
-        Last last = LAST.get(p.getUUID());
-        LAST.put(p.getUUID(), new Last(p.getInventory().selected, now.copy()));
-        if (last == null) return;
-        boolean switched = last.slot != p.getInventory().selected
-            || (!last.stack.isEmpty() && !now.isEmpty() && !ItemStack.isSameItem(last.stack, now));
-        if (!switched || e.player.isCreative() || exempt(now) || (last.stack.isEmpty() && now.isEmpty())) return;
-        if (!p.getCooldowns().isOnCooldown(now.getItem())) p.getCooldowns().addCooldown(now.getItem(), putAway(last.stack) + draw(now));
-    }
-
-    /**
-     * 掐雷中（拔銷已完成）切換快捷欄：直接丟出（用當下的高拋／低拋，引信照已燒的時間）。
-     * 原版切格只會清掉使用狀態、不會呼叫 releaseUsing，所以要在 tick 開頭（使用狀態被清掉之前）自己放。拔銷未完成就切換＝取消。
-     */
-    @SubscribeEvent
-    public static void onTickStartThrow(TickEvent.PlayerTickEvent e) {
-        if (e.phase != TickEvent.Phase.START || !(e.player instanceof ServerPlayer p) || !p.isUsingItem()) return;
-        ItemStack use = p.getUseItem();
-        if (!(use.getItem() instanceof GrenadeItem g) || ItemStack.isSameItem(p.getItemInHand(p.getUsedItemHand()), use)) return;
-        int left = p.getUseItemRemainingTicks();
-        if (use.getUseDuration() - left >= g.prepareTicks()) g.releaseUsing(use, p.level(), p, left);
-        p.stopUsingItem();
+        long tick = p.tickCount;
+        State st = LAST.computeIfAbsent(p.getUUID(), k -> { State n = new State(); n.slot = p.getInventory().selected; n.stack = now.copy(); n.shown = now.copy(); return n; });
+        boolean switched = st.slot != p.getInventory().selected
+            || (!st.stack.isEmpty() && !now.isEmpty() && !ItemStack.isSameItem(st.stack, now));
+        if (switched) {
+            if (tick >= st.phaseEnd) { // 目前沒有收起流程：開始收起剛才顯示的物品
+                st.shown = st.stack.copy();
+                st.phaseEnd = tick + putAway(st.shown);
+            }
+            if (!p.isCreative() && !exempt(now) && !(st.shown.isEmpty() && now.isEmpty())) {
+                int lock = (int) Math.max(0, st.phaseEnd - tick) + draw(now);
+                p.getCooldowns().addCooldown(now.getItem(), lock);
+            }
+        }
+        st.slot = p.getInventory().selected;
+        st.stack = now.copy();
     }
 
     @SubscribeEvent

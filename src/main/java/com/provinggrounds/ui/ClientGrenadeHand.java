@@ -37,10 +37,8 @@ public final class ClientGrenadeHand {
     private static int lastHeld, lastPrepare = 16;
     private static int throwStart = -1000;
     private static int equipStart = -1000;
+    private static int useSlot = -1;
     private static int cancelStart = -1000, cancelHeld;
-    private static int holsterStart = -1000;   // 切走手榴彈：雙手合併把雷收進胸口（5 tick＝EquipLock.GRENADE_PUT）
-    private static boolean wasHolding;
-    private static final float HOLSTER_TICKS = com.provinggrounds.core.EquipLock.GRENADE_PUT;
 
     private ClientGrenadeHand() {}
 
@@ -57,20 +55,16 @@ public final class ClientGrenadeHand {
         sway += Mth.clamp((idleNow ? 1f : 0f) - sway, -0.25f, 0.25f);
         boolean holdingNow = p.getMainHandItem().getItem() instanceof GrenadeItem;
         if (holdingNow) lastStack = p.getMainHandItem().copy();
-        else if (wasHolding && !p.isCreative() && p.tickCount - throwStart > THROW_TICKS) {
-            ItemStack now = p.getMainHandItem();
-            if (now.isEmpty() || !com.provinggrounds.core.EquipLock.exempt(now)) holsterStart = p.tickCount; // 切到槍或刀時不佔畫面
-        }
-        wasHolding = holdingNow;
         boolean using = p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
         if (using) {
             lastStack = p.getUseItem().copy();
             lastHeld = p.getTicksUsingItem();
+            useSlot = p.getInventory().selected;
             lastPrepare = ((GrenadeItem) lastStack.getItem()).prepareTicks();
-        } else if (wasUsing && lastHeld >= lastPrepare) {
+        } else if (wasUsing && lastHeld >= lastPrepare && holdingNow && p.getInventory().selected == useSlot) {
             throwStart = p.tickCount; // 放開（或引信滿）＝丟出
             equipStart = p.tickCount + (int) THROW_TICKS; // 丟完後若還有下一顆，再從下方舉起
-        } else if (wasUsing && lastHeld > 0) {
+        } else if (wasUsing && lastHeld > 0 && holdingNow) {
             cancelStart = p.tickCount; cancelHeld = lastHeld; // 插銷沒拔完就放開：倒著播回持握姿勢
         }
         wasUsing = using;
@@ -87,15 +81,15 @@ public final class ClientGrenadeHand {
         float throwAge = p.tickCount - throwStart + pt;
         boolean throwing = throwAge >= 0 && throwAge < THROW_TICKS && !lastStack.isEmpty();
         boolean holding = p.getMainHandItem().getItem() instanceof GrenadeItem;
-        float holsterAge = (p.tickCount - holsterStart + pt) / HOLSTER_TICKS;
-        boolean holstering = !holding && !throwing && holsterAge >= 0f && holsterAge < 1f && !lastStack.isEmpty();
+        float holsterAge = ClientEquipAnim.holsterProgress(p, pt);   // 收起流程（和伺服器同一套：先強制收完，再取出當下選的那格）
+        boolean holstering = !throwing && holsterAge >= 0f && ClientEquipAnim.shown().getItem() instanceof GrenadeItem;
         if (!holding && !throwing && !holstering) return;
         event.setCanceled(true);
         if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
         boolean mainRight = p.getMainArm() == HumanoidArm.RIGHT;
         float s = mainRight ? 1f : -1f;
-        boolean using = holding && p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
-        ItemStack stack = holding && !throwing ? p.getMainHandItem() : lastStack;
+        boolean using = holding && !holstering && p.isUsingItem() && p.getUseItem().getItem() instanceof GrenadeItem;
+        ItemStack stack = holstering ? ClientEquipAnim.shown() : holding && !throwing ? p.getMainHandItem() : lastStack;
         PoseStack ps = event.getPoseStack();
         MultiBufferSource buf = event.getMultiBufferSource();
         int light = event.getPackedLight();
@@ -103,7 +97,7 @@ public final class ClientGrenadeHand {
         // ===== 動畫：主手（右）拿雷，副手（左）拔插銷；高拋與低拋各一套關鍵位置（右手為主手的座標，左撇子由 s 鏡射） =====
         // 待機 D＝預備拔插銷（雙手都看得到）→ C＝兩手靠攏拔銷 → R＝投擲預備；丟出：F＝甩出終點。格式 {x, y, z, 傾角}
         final float[] DH = {0.36f, -0.36f, -0.74f, 0f},   DL = {0.36f, -0.55f, -0.74f, 22f};
-        final float[] CH = {-0.02f, -0.30f, -0.70f, -4f}, CL = {0.05f, -0.58f, -0.70f, 20f};
+        final float[] CH = {-0.235f, -0.341f, -0.012f, -4f}, CL = {-0.235f, -0.471f, -0.012f, 20f};   // 手掌目標（0.05,-0.42,-0.45）／低拋（0.05,-0.55,-0.45）：左手掌夠得到的距離內（臂長 0.625）
         final float[] RH = {0.42f, 0.10f, -1.00f, -12f},  RL = {0.62f, -0.85f, -0.50f, 32f};
         final float[] FH = {-0.65f, -0.10f, -2.80f, 25f}, FL = {-0.55f, 0.00f, -2.40f, -35f};   // 甩出終點：肩固定、整隻手臂往前偏左甩
         float[] D = mix(DH, DL), C = mix(CH, CL), R = mix(RH, RL), F = mix(FH, FL);
@@ -120,6 +114,7 @@ public final class ClientGrenadeHand {
         float cancelAge = (p.tickCount - cancelStart + pt) / 4f;
         boolean cancelling = !using && !throwing && cancelAge >= 0f && cancelAge < 1f;
         boolean idle = !using && !cancelling && !throwing;
+        float pinW = 0f, pinPull = 0f;   // 拔銷：左手掌對準插銷的權重與外拉量（用手臂實際變換算位置）
         if (using || cancelling) {
             float t = using ? p.getTicksUsingItem() + pt : cancelHeld * (1f - cancelAge);
             float prep = Math.max(1, using ? ((GrenadeItem) p.getUseItem().getItem()).prepareTicks() : lastPrepare);
@@ -132,6 +127,7 @@ public final class ClientGrenadeHand {
             rot = Mth.lerp(e3, Mth.lerp(e1, D[3], C[3]), R[3]);
             float tx = C[0] + 0.07f, ty = C[1] + 0.10f;              // 副手移到彈體頂端的插銷上（兩手在胸前中間碰頭）
             float pull = Mth.clamp((a2 - 0.55f) / 0.45f, 0f, 1f);   // 後段把插銷往外抽
+            pinW = e1 * (1f - e3); pinPull = pull;
             lx = Mth.lerp(e1, lx, tx) - 0.5f * pull * pull;          // 手臂繞肩橫向往外拉
             ly = Mth.lerp(e1, ly, ty) + 0.05f * pull;
             lx = Mth.lerp(e3, lx, -0.95f); ly = Mth.lerp(e3, ly, -1.5f);
@@ -154,8 +150,9 @@ public final class ClientGrenadeHand {
                 lx = Mth.lerp(e, -0.95f, lx0); ly = Mth.lerp(e, -1.5f, ly0 - 1.0f);
             } else { lx = -0.95f; ly = -1.5f; }
         }
-        ix = Mth.lerp(0.8f * raise, ix, 0.0f);   // 從胸口掏出／收回：右手往中間
-        lx = Mth.lerp(0.8f * raise, lx, 0.0f);   // 左手往中間
+        float conv = Mth.clamp(raise / 0.4f, 0f, 1f);
+        conv = conv * conv * (3f - 2f * conv);                   // 掏出／收起時雙手一起握著雷在中間，快到定位才交給右手
+        ix = Mth.lerp(conv, ix, -0.235f); iy = Mth.lerp(conv, iy, -0.341f); iz = Mth.lerp(conv, iz, -0.012f);   // 握雷位置＝胸前中下方，左手掌也構得到
         rot += 55f * raise; // 取雷：帶著新雷從下方轉腕升上來
         // 走路擺手：只抵銷「手上那份」原版晃動，再加左右手前後交叉擺動（拔銷、預備、丟出時不擺）
         float swayFade = idle ? Mth.lerp(pt, swayO, sway) : 0f;
@@ -184,8 +181,19 @@ public final class ClientGrenadeHand {
             ShoulderArm.cancelBob(ps, p, pt); // 只影響這裡畫的手，畫面晃動不動
         }
         // 肩點畫法（計畫書 48）：手臂繞固定肩點旋轉、長度不變；手榴彈掛在右手掌上，隨手走
-        arm(ps, buf, light, p, !mainRight, -s * ox + shakeX, oy + shakeY, oz, shakeR, s * lroll);
         org.joml.Vector3f hand = ShoulderArm.palm(mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
+        // 左手：預設位置 → 拔銷時手掌移到插銷上 → 掏出／收起時手掌托住雷（目標＝右手掌＋偏移，用實際手掌位置換算，不再用估的偏移）
+        float fo = mainRight ? -1f : 1f;   // 副手那隻手臂的左右符號
+        float[] lt = {-s * ox + shakeX, oy + shakeY, oz};
+        if (pinW > 0f) {
+            float[] pin = palmToOrigin(hand.x - s * 0.10f - s * 0.5f * pinPull * pinPull, hand.y + 0.10f, hand.z, fo);
+            for (int i = 0; i < 3; i++) lt[i] = Mth.lerp(pinW, lt[i], pin[i]);
+        }
+        if (conv > 0f) {
+            float[] hold = palmToOrigin(hand.x - s * 0.09f, hand.y - 0.05f, hand.z + 0.02f, fo);
+            for (int i = 0; i < 3; i++) lt[i] = Mth.lerp(conv, lt[i], hold[i]);
+        }
+        arm(ps, buf, light, p, !mainRight, lt[0], lt[1], lt[2], shakeR, s * lroll);
         // 手榴彈本體（丟出動畫期間不畫：真正的投擲物實體會從這裡飛出去，避免兩顆重疊的飄移感）
         if (!throwing) {
         ps.pushPose();
@@ -199,6 +207,11 @@ public final class ClientGrenadeHand {
         }
         arm(ps, buf, light, p, mainRight, mx * s + shakeX, my + shakeY, mz, mrot - shakeR, 0f);
         ps.popPose();
+    }
+
+    /** 想讓某隻手的手掌到 (x,y,z) 時，要傳給 ShoulderArm 的目標點（扣掉原版掌心端偏移）；fo＝該手臂左右符號。 */
+    private static float[] palmToOrigin(float x, float y, float z, float fo) {
+        return new float[] { x - fo * 0.095f, y - 0.121f, z + 0.418f };
     }
 
     private static float lowAmt, lowAmtO, lowShow, swayO, sway;
