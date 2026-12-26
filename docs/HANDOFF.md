@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-26　目前版本：**0.88.14**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-26　目前版本：**0.88.15**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+- **0.88.15（本機提交，未推送，待實測）**：觀戰查看背包改 PUBG 式三欄唯讀版面（SpectateInventoryScreen：背包清單可捲動、裝備、快捷 6～9、容量條、武器與配件、近戰），不改封包與伺服器限制；Capacity.counted 改 public。
 - **0.88.14（本機提交，未推送，待實測）**：①小電池 讀條 3→2 秒、補 15→30；大電池 5→4 秒（ArmorBatteryItem、說明文字、圖鑑）。②背包畫面拖到左邊附近欄一律整組丟地上（PackScreen），不再放進箱子（用 Shift 點擊／雙擊）。醫療品減 1 秒尚未做（有 3 種，等使用者指定哪兩種）。
 - **0.88.13（本機提交，未推送，待實測）**：HitVisibility 視線取樣由 3 點改 6 點（頭、身體中心、左右手、左右腳），高度寬度取自目前碰撞箱（站蹲趴倒地自動跟著）、左右用身體朝向；任一點看得到就算看得到。
 - **0.88.12（本機提交，未推送，待實測）**：重生後手榴彈無法使用：EquipLock 的鎖定時間用 player.tickCount，重生新玩家 tickCount 歸零，舊值（上一世 tick）讓 grenadeLocked 長時間為真；客戶端 ClientEquipAnim/ClientGrenadeHand 同理。修：伺服器死亡／重生／Clone 清狀態，客戶端 ClientRespawnReset 重設（含 0.88.2 放開右鍵鎖）。
@@ -147,4 +148,3 @@
 - 0.65.4（待測）：狙擊槍與爆炸性（rpg）子彈射程改無限：`TaczRangeScaler` 對這兩類把子彈 `life` 設 6000 tick（實際受區塊未載入／撞擊限制）；其他槍不變：機槍 256、步槍 220、衝鋒槍 120、手槍 80、散彈 48 格。
 - 0.65.3（待測）：緊急修正伺服器啟動崩潰（`Registry Object not present: provinggrounds:maze_leaves`）。原因：0.65.1 讓 `DeployedStructures` 掛上 `@Mod.EventBusSubscriber`，模組建構階段就載入該類別，其 `static {}` 對 `PGBlocks.MAZE_LEAVES.get()` 太早取用。已移除靜態區塊，改在 `isTempBlock` 執行時才查。0.65.1、0.65.2 受影響（會崩潰）。規則：靜態初始化不可呼叫 RegistryObject.get()。
 - 0.65.2（待測）：計劃書 20～29 的 7 樣丟出類（泡沫、碉堡、違章建築、衝天柱、路障、霍格華茲樓梯、鬼打牆）完全沒反應：根本原因是 `SpecialProjectile.onHit` 最後的落地分支只認 `bouncesUntilLanding／isBounceBall／SONIC_BOMB`，`isStructureThrow` 的球掉進 `else discard()`，從沒呼叫 `AssaultSpecials.landed`→`StructureSpecials.landed`（0.58.0 起就是這樣，不是近期改動造成）；已加上 `k.isStructureThrow()`。摺疊掩體、空橋、鷹架是直接用，不經投擲物所以本來就正常。新增投擲類道具要同時改 `onHit` 的落地分支。
-- 0.65.1（待測）：修道具方塊兩個 bug。(1) 打壞後殘留、打不壞也不到期：根本原因是非大逃殺範圍（團隊場地等）子彈命中時 `BlockProtection.beginBulletHit` 會設 `guarded`，`LevelSetBlockMixin` 取消該格 setBlock，`DeployedStructures.destroy` 先清耐久與到期紀錄、`destroyBlock` 卻被取消，方塊變成沒登記的殘留；現在 `beginBulletHit` 對 `isDeployed` 的格放行，`destroy` 也先 `endBulletHit`、先拆再清紀錄、還在就強制拆。(2) 梯子掉落：支撐方塊被拆（到期、打壞、坍塌）時，旁邊的梯子被原版 `Block.updateOrDestroy` 連帶以「有掉落」拆掉；`DeployedStructures.onItemJoin` 取消生在登記中道具方塊位置的掉落物。沒改：不走 `DeployedStructures` 的生成方塊（穿牆術、火牆等）。

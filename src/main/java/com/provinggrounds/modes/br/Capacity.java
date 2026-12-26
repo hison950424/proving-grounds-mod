@@ -78,7 +78,7 @@ public final class Capacity {
     }
 
     /** 這個物品堆疊（含數量）算不算容量。快捷欄 1～3 的槍／近戰不算。 */
-    private static boolean counted(int slot, ItemStack s) {
+    public static boolean counted(int slot, ItemStack s) {
         if (s.isEmpty()) return false;
         if (slot >= 36) return false;                  // 防具、副手
         if (HotbarRules.isGun(s)) return false;        // 槍本身
