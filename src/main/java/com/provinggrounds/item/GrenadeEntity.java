@@ -64,12 +64,74 @@ public class GrenadeEntity extends ThrowableItemProjectile {
 
     @Override
     protected boolean canHitEntity(Entity target) {
-        return target instanceof LivingEntity && super.canHitEntity(target);
+        if (!(target instanceof LivingEntity) || !target.isAlive() || target.isSpectator() || !target.canBeHitByProjectile()) return false;
+        return !(target == getOwner() && tickCount < 8); // 剛出手不會打到自己
+    }
+
+    // ===== 自製物理（計畫書 47）：不用原版射線移動，改整個碰撞箱 move，牆角兩面同 tick 一起處理，落地後靜止不抽動 =====
+    private static final double ROLL_FRICTION = 0.75, LAND_KEEP_XZ = 0.5, REST_SPEED = 0.02, BOUNCE_MIN_UP = 0.22;
+    private int lastEntityHit = -100;
+    /** 渲染用的累積翻滾角（只在客戶端更新）；靜止時凍結，不歸零。 */
+    private float spin, spinO;
+
+    public float spin(float pt) { return net.minecraft.util.Mth.lerp(pt, spinO, spin); }
+
+    private boolean resting() {
+        return onGround() && getDeltaMovement().equals(Vec3.ZERO);
     }
 
     @Override
     public void tick() {
-        super.tick();
+        baseTick();
+        spinO = spin;
+        Vec3 v = getDeltaMovement();
+        if (resting()) {
+            // 腳下的方塊還在才算躺平，被炸掉就繼續掉
+            if (level().noCollision(this, getBoundingBox().move(0, -0.03, 0))) setOnGround(false);
+        } else {
+            if (!level().isClientSide() && tickCount - lastEntityHit > 4) {
+                Vec3 from = position(), end = from.add(v);
+                net.minecraft.world.phys.HitResult blk = level().clip(new net.minecraft.world.level.ClipContext(from, end,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, this));
+                if (blk.getType() != net.minecraft.world.phys.HitResult.Type.MISS) end = blk.getLocation();
+                EntityHitResult eh = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(level(), this, from, end,
+                    getBoundingBox().expandTowards(v).inflate(1.0), this::canHitEntity);
+                if (eh != null) { onHitEntity(eh); lastEntityHit = tickCount; v = getDeltaMovement(); }
+            }
+            double speed = v.length();
+            Vec3 before = position();
+            move(net.minecraft.world.entity.MoverType.SELF, v);
+            double keep = grenade() == null ? 0.7 : grenade().bounce();
+            // 想走的位移與實際位移不同的軸＝被擋住（牆角兩面會同時被偵測到）
+            Vec3 moved = position().subtract(before);
+            boolean bx = Math.abs(moved.x - v.x) > 1e-5, by = Math.abs(moved.y - v.y) > 1e-5, bz = Math.abs(moved.z - v.z) > 1e-5;
+            double nx = v.x, ny = v.y, nz = v.z;
+            boolean ground = by && v.y < 0;
+            boolean impact = bx || by || bz;
+            if (impact) {
+                nx = bx ? -v.x * keep : v.x * 0.85;
+                ny = by ? -v.y * keep : v.y * 0.85;
+                nz = bz ? -v.z * keep : v.z * 0.85;
+                if (ground) {
+                    boolean hard = -v.y > 0.35 || speed > 0.5;
+                    if (ny < BOUNCE_MIN_UP) ny = 0;
+                    double f = hard ? LAND_KEEP_XZ : ROLL_FRICTION;
+                    nx *= f; nz *= f;
+                }
+                if (!level().isClientSide() && speed > 0.25) {
+                    level().playSound(null, getX(), getY(), getZ(), com.provinggrounds.special.SpecialRegistry.GRENADE_BOUNCE.get(), SoundSource.PLAYERS, 0.8f, 0.9f + random.nextFloat() * 0.2f);
+                }
+            }
+            double drag = isInWaterOrBubble() ? 0.8 : 0.99;
+            nx *= drag; nz *= drag; ny *= drag;
+            if (ground && ny == 0 && Math.abs(nx) + Math.abs(nz) < REST_SPEED) {
+                nx = 0; nz = 0; // 躺平：不加重力、不動
+            } else {
+                ny -= getGravity();
+            }
+            setDeltaMovement(nx, ny, nz);
+            if (level().isClientSide()) spin += (float) Math.min(38.0, Math.sqrt(nx * nx + ny * ny + nz * nz) * 140.0);
+        }
         if (level().isClientSide() || isRemoved()) return;
         if (--fuse <= 0) detonate();
     }
@@ -80,31 +142,6 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         GrenadeItem g = grenade();
         discard();
         if (g != null) g.explode(sl, this);
-    }
-
-    @Override
-    protected void onHitBlock(BlockHitResult hit) {
-        GrenadeItem g = grenade();
-        Vec3 d = getDeltaMovement();
-        Direction.Axis axis = hit.getDirection().getAxis();
-        double keep = g == null ? 0.7 : g.bounce();
-        double nx = axis == Direction.Axis.X ? -d.x * keep : d.x * 0.85;
-        double ny = axis == Direction.Axis.Y ? -d.y * keep : d.y * 0.85;
-        double nz = axis == Direction.Axis.Z ? -d.z * keep : d.z * 0.85;
-        Vec3 out = new Vec3(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ()).scale(0.08);
-        setPos(hit.getLocation().add(out));
-        // 地面：反彈高度太小就貼地滾動並快速摩擦，不再一直彈
-        if (axis == Direction.Axis.Y && hit.getDirection() == Direction.UP) {
-            if (ny < 0.22) ny = 0;
-            nx *= 0.6;
-            nz *= 0.6;
-        }
-        Vec3 nd = new Vec3(nx, ny, nz);
-        if (nd.length() < 0.06 || (Math.abs(nx) + Math.abs(nz) < 0.03 && ny == 0)) nd = Vec3.ZERO;
-        setDeltaMovement(nd);
-        if (!level().isClientSide() && d.length() > 0.2) {
-            level().playSound(null, getX(), getY(), getZ(), com.provinggrounds.special.SpecialRegistry.GRENADE_BOUNCE.get(), SoundSource.PLAYERS, 0.8f, 0.9f + random.nextFloat() * 0.2f);
-        }
     }
 
     @Override

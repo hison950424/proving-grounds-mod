@@ -25,8 +25,7 @@ public class GrenadeRenderer extends EntityRenderer<GrenadeEntity> {
     public void render(GrenadeEntity e, float yaw, float pt, PoseStack ps, MultiBufferSource buf, int light) {
         ps.pushPose();
         ps.translate(0, 0.1, 0);
-        float speed = (float) e.getDeltaMovement().length();
-        float spin = (e.tickCount + pt) * (speed > 0.05f ? 38f : 0f); // 靜止就不轉
+        float spin = e.spin(pt); // 累積角度：停下時凍結在原本那一面，不歸零
         ps.mulPose(Axis.YP.rotationDegrees(e.getYRot()));
         ps.mulPose(Axis.XP.rotationDegrees(spin));
         ps.scale(0.45f, 0.45f, 0.45f);
