@@ -60,7 +60,7 @@ public final class PGClientConfig {
                 "有輸入框正在輸入、按鍵設定、聊天、死亡、載入、斷線畫面本來就不會接管。")
             .defineListAllowEmpty(List.of("ui_walk_excluded_screens"), List::of, o -> o instanceof String);
         smokePatches = builder.comment("自製煙霧彈煙團的貼片數量（越多越密、從外面越看不到裡面，但越吃顯卡）")
-            .defineInRange("smoke_patches", 50, 20, 120);
+            .defineInRange("smoke_patches", 30, 20, 120);
         builder.pop();
 
         builder.comment("介面大小").push("gui");
