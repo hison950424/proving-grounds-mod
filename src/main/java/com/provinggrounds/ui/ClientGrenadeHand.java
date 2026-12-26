@@ -72,6 +72,7 @@ public final class ClientGrenadeHand {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderHand(RenderHandEvent event) {
+        if (com.provinggrounds.compat.PgGrenadeClient.active()) return;   // 計畫書 50：TaCZ 動畫引擎接手時，舊畫法不畫
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;

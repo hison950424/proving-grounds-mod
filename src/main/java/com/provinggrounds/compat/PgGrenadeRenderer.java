@@ -1,0 +1,78 @@
+package com.provinggrounds.compat;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.core.EquipLock;
+import com.provinggrounds.item.GrenadeItem;
+import com.tacz.guns.api.client.animation.AnimationController;
+import com.tacz.guns.api.client.animation.Animations;
+import com.tacz.guns.api.client.animation.statemachine.LuaAnimationStateMachine;
+import com.tacz.guns.api.client.animation.statemachine.LuaStateMachineFactory;
+import com.tacz.guns.client.model.BedrockAnimatedModel;
+import com.tacz.guns.client.renderer.item.AnimateGeoItemRenderer;
+import com.tacz.guns.client.resource.ClientAssetsManager;
+import com.tacz.guns.client.resource.pojo.animation.bedrock.BedrockAnimationFile;
+import com.tacz.guns.client.resource.pojo.model.BedrockModelPOJO;
+import com.tacz.guns.client.resource.pojo.model.BedrockVersion;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import org.luaj.vm2.LuaTable;
+
+/**
+ * 檔案: PgGrenadeRenderer.java（只在客戶端，計畫書 50）
+ * 目的: 自製手榴彈的第一人稱渲染，直接用 TaCZ 的動畫引擎（和槍同一套流程）：
+ *   TaCZ 的 FirstPersonRenderEvent 看到物品的自訂渲染器是 AnimateGeoItemRenderer 就接手，
+ *   從槍切到手榴彈時由 TaCZ 先播完槍的收起動畫，再初始化這個渲染器播取出（getPutAwayTime 決定收起多久）。
+ *   資產放 assets/provinggrounds（含 gunpack_info.json，TaCZ 會從模組 jar 載入）。TaCZ 升版出問題時要重新相容。
+ */
+public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedModel, PgGrenadeContext> {
+    static final ResourceLocation MODEL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade_geo");
+    static final ResourceLocation ANIMATION = new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade");
+    static final ResourceLocation SCRIPT = new ResourceLocation(ProvingGroundsMod.MOD_ID, "frag_grenade_state_machine");
+    static final ResourceLocation TEXTURE = new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/throwable/frag_grenade.png");
+
+    private BedrockModelPOJO builtFrom;
+    private BedrockAnimatedModel builtModel;
+    private LuaAnimationStateMachine<PgGrenadeContext> builtMachine;
+
+    /** 資產載入好且能組出模型與狀態機才回 true（否則不要接手，維持原本的手榴彈畫面）。 */
+    boolean ensureBuilt() {
+        try {
+            BedrockModelPOJO pojo = ClientAssetsManager.INSTANCE.getBedrockModelPOJO(MODEL);
+            BedrockAnimationFile anim = ClientAssetsManager.INSTANCE.getBedrockAnimations(ANIMATION);
+            LuaTable script = ClientAssetsManager.INSTANCE.getScript(SCRIPT);
+            if (pojo == null || anim == null || script == null) return false;
+            if (pojo == builtFrom && builtModel != null) return true;
+            BedrockVersion ver = BedrockVersion.isLegacyVersion(pojo) ? BedrockVersion.LEGACY : BedrockVersion.NEW;
+            BedrockAnimatedModel model = new BedrockAnimatedModel(pojo, ver);
+            AnimationController controller = Animations.createControllerFromBedrock(anim, model);
+            LuaAnimationStateMachine<PgGrenadeContext> machine = new LuaStateMachineFactory<PgGrenadeContext>()
+                .setController(controller).setLuaScripts(script).build();
+            builtFrom = pojo; builtModel = model; builtMachine = machine;
+            this.model = model; this.stateMachine = machine;
+            return true;
+        } catch (Throwable t) {
+            ProvingGroundsMod.LOGGER.warn("手榴彈 TaCZ 動畫初始化失敗，改用內建畫面：{}", t.toString());
+            return false;
+        }
+    }
+
+    @Override public PgGrenadeContext initContext(ItemStack stack, Player player, float pt) {
+        PgGrenadeContext ctx = new PgGrenadeContext();
+        updateContext(ctx, stack, player, pt);
+        return ctx;
+    }
+
+    @Override public void updateContext(PgGrenadeContext ctx, ItemStack stack, Player player, float pt) {
+        boolean using = player.isUsingItem() && player.getUseItem().getItem() instanceof GrenadeItem;
+        int prepare = stack.getItem() instanceof GrenadeItem g ? g.prepareTicks() : 16;
+        ctx.set(using, using ? player.getTicksUsingItem() : 0, prepare, stack.getCount());
+        ctx.setPartialTicks(pt);
+    }
+
+    @Override public BedrockAnimatedModel getModel(ItemStack stack) { return builtModel; }
+    @Override public LuaAnimationStateMachine<PgGrenadeContext> getStateMachine(ItemStack stack) { return builtMachine; }
+    @Override public ResourceLocation getTextureLocation(ItemStack stack) { return TEXTURE; }
+    /** 收起時間（毫秒）：和伺服器的 EquipLock 同一個數字。 */
+    @Override public long getPutAwayTime(ItemStack stack) { return EquipLock.GRENADE_PUT * 50L; }
+}

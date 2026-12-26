@@ -1,0 +1,36 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.pg_frag_grenade",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 2.5,
+        "visible_bounds_offset": [0, 0.75, 0]
+      },
+      "bones": [
+        { "name": "root", "pivot": [0, 2, 0] },
+        { "name": "r", "parent": "root", "pivot": [0, 2, 0] },
+        { "name": "righthand", "parent": "r", "pivot": [4, 2, 0] },
+        { "name": "righthand_pos", "parent": "righthand", "pivot": [4, 2, 0],
+          "cubes": [ { "origin": [3.5, 1.5, -0.5], "size": [1, 1, 1], "uv": [0, 0] } ] },
+        { "name": "grenade", "parent": "r", "pivot": [0, 0, 0] },
+        { "name": "base", "parent": "grenade", "pivot": [0, 3, 0],
+          "cubes": [
+            { "origin": [-2, 0, -2], "size": [4, 6, 4], "uv": [0, 0] },
+            { "origin": [-1, 6, -1], "size": [2, 1, 2], "uv": [0, 8] }
+          ] },
+        { "name": "ring", "parent": "grenade", "pivot": [0, 7, 0],
+          "cubes": [ { "origin": [-0.5, 7, -2], "size": [1, 1, 2], "uv": [8, 8] } ] },
+        { "name": "l", "parent": "root", "pivot": [0, 2, 0] },
+        { "name": "lefthand", "parent": "l", "pivot": [-4, 2, 0] },
+        { "name": "lefthand_pos", "parent": "lefthand", "pivot": [-4, 2, 0],
+          "cubes": [ { "origin": [-4.5, 1.5, -0.5], "size": [1, 1, 1], "uv": [0, 0] } ] },
+        { "name": "idle_view", "pivot": [5, 9, 12] },
+        { "name": "camera", "pivot": [5, 9, 12] }
+      ]
+    }
+  ]
+}

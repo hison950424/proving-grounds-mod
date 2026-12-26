@@ -32,6 +32,18 @@ public abstract class GrenadeItem extends Item {
     /** 準備時間：與第一人稱拔插銷動畫（0.8 秒）同步，拔完前放開不會投出。 */
     public int prepareTicks() { return 16; }
 
+    /** 第一人稱交給 TaCZ 動畫引擎（計畫書 50）；沒裝 TaCZ 或資產沒載入時回傳 null，照舊用 ClientGrenadeHand。 */
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        consumer.accept(new net.minecraftforge.client.extensions.common.IClientItemExtensions() {
+            @Override
+            public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer r = com.provinggrounds.compat.PgGrenadeClient.renderer();
+                return r != null ? r : net.minecraftforge.client.extensions.common.IClientItemExtensions.super.getCustomRenderer();
+            }
+        });
+    }
+
     public int fuseTicks() { return 50; }
 
     /** 出手速度（高拋）；低拋再乘 {@link GrenadeMode#LOW_SPEED_FACTOR}。1.54＝最初 1.1 的 1.4 倍（使用者指示，計畫書 49）。 */
