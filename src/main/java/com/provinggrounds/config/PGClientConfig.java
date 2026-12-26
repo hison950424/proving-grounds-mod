@@ -33,6 +33,7 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.BooleanValue dirAudioEnabled;
     public final ForgeConfigSpec.DoubleValue dirAudioPan, dirAudioRear, dirAudioOccluded, dirAudioSelfRadius, dirAudioVertical, dirAudioVertTint, stepOthersBoost;
     public final ForgeConfigSpec.IntValue smokePatches;
+    public final ForgeConfigSpec.BooleanValue fovLock;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
     public final ForgeConfigSpec.DoubleValue compassScale;
     public final ForgeConfigSpec.IntValue compassYOffset;
@@ -59,6 +60,7 @@ public final class PGClientConfig {
                 "不接管移動鍵的畫面類別名稱（可寫完整名稱或只寫類別名稱）。",
                 "有輸入框正在輸入、按鍵設定、聊天、死亡、載入、斷線畫面本來就不會接管。")
             .defineListAllowEmpty(List.of("ui_walk_excluded_screens"), List::of, o -> o instanceof String);
+        fovLock = builder.comment("視野（FOV）固定 103（手持動畫依這個視野設計）；關掉可自由調整").define("fov_lock", true);
         smokePatches = builder.comment("自製煙霧彈煙團的貼片數量（越多越密、從外面越看不到裡面，但越吃顯卡）")
             .defineInRange("smoke_patches", 30, 20, 120);
         builder.pop();
