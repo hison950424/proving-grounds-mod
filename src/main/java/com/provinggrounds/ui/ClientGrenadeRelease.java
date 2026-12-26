@@ -27,6 +27,9 @@ public final class ClientGrenadeRelease {
 
     private ClientGrenadeRelease() {}
 
+    /** 重生時清掉（死亡當下右鍵還按著也不會留著鎖）。 */
+    public static void reset() { wasUsing = false; locked = false; }
+
     private static boolean throwable(ItemStack s) { return !s.isEmpty() && s.is(THROWABLE); }
 
     @SubscribeEvent

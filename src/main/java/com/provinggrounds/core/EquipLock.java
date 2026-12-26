@@ -141,6 +141,31 @@ public final class EquipLock {
         return locked(p) || pendingSwitch(p);
     }
 
+    /**
+     * 死亡／重生：清掉這個玩家的鎖定與切換狀態。這些時間都是用 player.tickCount 算的，重生後會是全新的 ServerPlayer、tickCount 從 0 重算，
+     * 舊的「還不能用到第 N tick」會一直留著（N＝上一世的存活 tick，可能幾千），重生後手榴彈就長時間被鎖住。
+     */
+    private static void clear(java.util.UUID id) {
+        LAST.remove(id);
+        GRENADE_READY.remove(id);
+        GUN_READY.remove(id);
+    }
+
+    @SubscribeEvent
+    public static void onDeath(net.minecraftforge.event.entity.living.LivingDeathEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) clear(p.getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
+        clear(e.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone e) {
+        clear(e.getEntity().getUUID());
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         LAST.remove(e.getEntity().getUUID());

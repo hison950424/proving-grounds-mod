@@ -32,6 +32,9 @@ public final class ClientEquipAnim {
 
     private ClientEquipAnim() {}
 
+    /** 重生（新的 LocalPlayer，tickCount 從 0）時清掉狀態：舊的 phaseEnd 是上一世的 tick，不清會讓手榴彈一直被判「還在舉起」。 */
+    public static void reset() { lastSlot = -1; lastStack = ItemStack.EMPTY; shown = ItemStack.EMPTY; phaseStart = phaseEnd = -1000; draw = 0; pushed = 0; }
+
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;

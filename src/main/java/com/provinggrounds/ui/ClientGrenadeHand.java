@@ -46,6 +46,12 @@ public final class ClientGrenadeHand {
 
     private ClientGrenadeHand() {}
 
+    /** 重生（新的 LocalPlayer，tickCount 從 0）時清掉狀態：舊的丟出／舉起時間是上一世的 tick。 */
+    public static void reset() {
+        lastStack = ItemStack.EMPTY; wasUsing = false; lastHeld = 0; lastPrepare = 16;
+        throwStart = -1000; equipStart = -1000; useSlot = -1; cancelStart = -1000; cancelHeld = 0;
+    }
+
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
