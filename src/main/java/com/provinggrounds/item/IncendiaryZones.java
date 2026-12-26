@@ -3,7 +3,6 @@ package com.provinggrounds.item;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.special.NewSpecials;
 import com.provinggrounds.special.Targets;
-import com.provinggrounds.special.ZoneFx;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -31,6 +30,8 @@ public final class IncendiaryZones {
     public static final double RADIUS = 4.0;
     public static final int DURATION = 200;
     public static final float DAMAGE = 2.0f;
+    /** 腳比落點高超過這個高度（格）＝站在高處，火不往高處燒；比落點低最多算到 -3 格（往低處燒）。 */
+    public static final double MAX_RISE = 0.6, MAX_DROP = 3.0;
 
     private record Zone(ServerLevel level, Vec3 c, @Nullable UUID owner, long end) {}
     private static final List<Zone> ZONES = new ArrayList<>();
@@ -44,7 +45,7 @@ public final class IncendiaryZones {
     /** AI 用：腳下是不是（或快要踩進）火場。 */
     public static boolean inside(ServerPlayer p, double margin) {
         for (Zone z : ZONES) {
-            if (z.level == p.serverLevel() && Math.abs(p.getY() - z.c.y) < 3
+            if (z.level == p.serverLevel() && p.getY() <= z.c.y + MAX_RISE && p.getY() >= z.c.y - MAX_DROP
                 && Math.hypot(p.getX() - z.c.x, p.getZ() - z.c.z) <= RADIUS + margin) return true;
         }
         return false;
@@ -58,10 +59,10 @@ public final class IncendiaryZones {
         for (Zone z : new ArrayList<>(ZONES)) {
             long left = z.end - now;
             if (left % 10 != 0) continue;
-            ZoneFx.zone(z.level, z.c, ZoneFx.DISC, RADIUS, 0, ZoneFx.ORANGE, 12);
+            if (left % 20 == 0) z.level.playSound(null, z.c.x, z.c.y, z.c.z, net.minecraft.sounds.SoundEvents.FIRE_AMBIENT, net.minecraft.sounds.SoundSource.BLOCKS, 2.5f, 0.9f + z.level.random.nextFloat() * 0.2f); // 劈啪燃燒聲
             ServerPlayer owner = z.owner == null ? null : e.getServer().getPlayerList().getPlayer(z.owner);
             for (LivingEntity t : Targets.all(z.level)) {
-                if (Math.hypot(t.getX() - z.c.x, t.getZ() - z.c.z) > RADIUS || t.getY() < z.c.y - 1.5 || t.getY() > z.c.y + 2.5) continue;
+                if (Math.hypot(t.getX() - z.c.x, t.getZ() - z.c.z) > RADIUS || t.getY() < z.c.y - MAX_DROP || t.getY() > z.c.y + MAX_RISE) continue;
                 Vec3 mid = t.position().add(0, t.getBbHeight() * 0.5, 0);
                 var hit = z.level.clip(new ClipContext(z.c.add(0, 0.4, 0), mid, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, t));
                 if (hit.getType() != HitResult.Type.MISS && hit.getLocation().distanceToSqr(mid) > 0.8) continue; // 隔牆不燒

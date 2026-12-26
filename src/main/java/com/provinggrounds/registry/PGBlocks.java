@@ -130,6 +130,10 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.IncendiaryGrenadeItem(new Item.Properties().stacksTo(2)));
     public static final RegistryObject<Item> FLASH_GRENADE = ITEMS.register("flash_grenade",
         () -> new com.provinggrounds.item.FlashGrenadeItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.FireFieldEntity>> FIRE_FIELD =
+        ENTITIES.register("fire_field", () -> net.minecraft.world.entity.EntityType.Builder
+            .<com.provinggrounds.item.FireFieldEntity>of(com.provinggrounds.item.FireFieldEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(1f, 1f).clientTrackingRange(10).updateInterval(20).fireImmune().build("fire_field"));
     public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.SmokeCloudEntity>> SMOKE_CLOUD =
         ENTITIES.register("smoke_cloud", () -> net.minecraft.world.entity.EntityType.Builder
             .<com.provinggrounds.item.SmokeCloudEntity>of(com.provinggrounds.item.SmokeCloudEntity::new, net.minecraft.world.entity.MobCategory.MISC)

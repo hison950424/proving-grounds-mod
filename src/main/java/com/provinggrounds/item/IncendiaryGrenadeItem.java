@@ -35,6 +35,9 @@ public class IncendiaryGrenadeItem extends GrenadeItem {
     public void explode(ServerLevel level, GrenadeEntity g) {
         ServerPlayer owner = g.getOwner() instanceof ServerPlayer sp ? sp : null;
         IncendiaryZones.start(level, g.position(), owner);
+        FireFieldEntity field = new FireFieldEntity(com.provinggrounds.registry.PGBlocks.FIRE_FIELD.get(), level);
+        field.setPos(g.getX(), g.getY(), g.getZ());
+        level.addFreshEntity(field); // 外觀（客戶端畫火焰貼片）
         level.playSound(null, g.getX(), g.getY(), g.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 3.0f, 0.6f);
         level.playSound(null, g.getX(), g.getY(), g.getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.2f, 1.6f);
         for (ServerPlayer t : level.players()) { // 附近的 AI 聽到就繞開火場
