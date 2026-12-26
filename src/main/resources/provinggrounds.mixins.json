@@ -61,7 +61,8 @@
     "LocalPlayerCameraMixin",
     "MultiPlayerGameModeMixin",
     "TaczUnloadClientMixin",
-    "ItemEntityScaleMixin"
+    "ItemEntityScaleMixin",
+    "TextDisplayDepthMixin"
   ],
   "injectors": {
     "defaultRequire": 0
