@@ -24,6 +24,11 @@ public class SmokeCloudEntity extends Entity {
         this.noPhysics = true;
     }
 
+    private int followId = -1;
+
+    /** 跟著哪個實體（煙霧彈彈體）走；只在伺服器端記，位置靠一般實體同步送給客戶端。 */
+    public void follow(int entityId) { followId = entityId; }
+
     /** AI 與 SmokeTweaks.remainingTicks 用反射讀。 */
     public int getLife() { return LIFE; }
 
@@ -33,7 +38,13 @@ public class SmokeCloudEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide() && tickCount >= LIFE) discard();
+        if (level().isClientSide()) return;
+        if (tickCount >= LIFE) { discard(); return; }
+        if (followId >= 0) {
+            Entity g = level().getEntity(followId);
+            if (g == null || g.isRemoved()) { discard(); return; }
+            setPos(g.getX(), g.getY(), g.getZ());
+        }
     }
 
     @Override protected void defineSynchedData() {}

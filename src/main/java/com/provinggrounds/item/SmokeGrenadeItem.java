@@ -28,11 +28,13 @@ public class SmokeGrenadeItem extends GrenadeItem {
     @Override public int fuseTicks() { return 20; }
     @Override public int throwFuse(int remaining) { return Math.min(remaining, MAX_AFTER_THROW); }
     @Override public boolean dropAtFeetOnCook() { return true; }
+    @Override public boolean lingers() { return true; }
 
     @Override
     public void explode(ServerLevel level, GrenadeEntity g) {
         SmokeCloudEntity c = new SmokeCloudEntity(PGBlocks.SMOKE_CLOUD.get(), level);
         c.setPos(g.getX(), g.getY(), g.getZ());
+        c.follow(g.getId());
         level.addFreshEntity(c);
         level.playSound(null, g.getX(), g.getY(), g.getZ(), net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH, net.minecraft.sounds.SoundSource.PLAYERS, 2.5f, 0.7f);
     }

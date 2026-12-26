@@ -27,8 +27,9 @@ public final class ClientSmokeFog {
         for (Entity e : mc.level.entitiesForRendering()) {
             if (!(e instanceof SmokeCloudEntity c)) continue;
             double d = Math.sqrt(c.distanceToSqr(cam.x, cam.y - 2.0, cam.z)); // 煙團中心在實體上方約 2 格
-            float inside = (float) Mth.clamp(1.0 - d / (SmokeCloudEntity.RADIUS * 0.85), 0.0, 1.0);
-            best = Math.max(best, Math.min(1f, inside * 2.2f) * SmokeCloudRenderer.fade(c, pt));
+            // 只有鏡頭確實在煙團內部才起霧：半徑 60% 以外完全沒有，往中心 30% 才到全濃（煙邊不起霧）
+            float inside = (float) Mth.clamp((SmokeCloudEntity.RADIUS * 0.6 - d) / (SmokeCloudEntity.RADIUS * 0.3), 0.0, 1.0);
+            best = Math.max(best, inside * SmokeCloudRenderer.fade(c, pt));
         }
         return best;
     }
@@ -37,8 +38,8 @@ public final class ClientSmokeFog {
     public static void onFog(ViewportEvent.RenderFog event) {
         float d = depth((float) event.getPartialTick());
         if (d <= 0.01f) return;
-        float far = Mth.lerp(d * d, event.getFarPlaneDistance(), 2.5f);
-        event.setNearPlaneDistance(0f);
+        float far = Mth.lerp(d * d, event.getFarPlaneDistance(), 5.0f); // 最濃也看得到 5 格，1 格內完全清楚
+        event.setNearPlaneDistance(Mth.lerp(d, 0f, 1.0f));
         event.setFarPlaneDistance(far);
         event.setFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);
         event.setCanceled(true);

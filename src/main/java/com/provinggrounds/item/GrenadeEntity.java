@@ -76,6 +76,8 @@ public class GrenadeEntity extends ThrowableItemProjectile {
     // ===== 自製物理（計畫書 47）：不用原版射線移動，改整個碰撞箱 move，牆角兩面同 tick 一起處理，落地後靜止不抽動 =====
     private static final double ROLL_FRICTION = 0.7, LAND_KEEP_XZ = 0.35, REST_SPEED = 0.02, BOUNCE_MIN_UP = 0.22;
     private int lastEntityHit = -100;
+    /** 已經起煙、彈體留場中（fuse 變成煙的剩餘時間）。 */
+    private boolean smoking;
     /** 渲染用的累積翻滾角（只在客戶端更新）；靜止時凍結，不歸零。 */
     private float spin, spinO;
 
@@ -145,7 +147,14 @@ public class GrenadeEntity extends ThrowableItemProjectile {
     /** 立刻爆炸並移除。 */
     public void detonate() {
         if (isRemoved() || !(level() instanceof ServerLevel sl)) return;
+        if (smoking) { discard(); return; } // 煙已經散完（fuse 倒數到 0）
         GrenadeItem g = grenade();
+        if (g != null && g.lingers()) { // 彈體留在場上：繼續物理（反彈、滾動），煙散完才移除
+            smoking = true;
+            fuse = SmokeCloudEntity.DURATION + 20;
+            g.explode(sl, this);
+            return;
+        }
         discard();
         if (g != null) g.explode(sl, this);
     }

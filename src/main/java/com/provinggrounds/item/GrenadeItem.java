@@ -55,6 +55,9 @@ public abstract class GrenadeItem extends Item {
     /** 丟出時的引信：remaining＝掐雷後剩下的引信 tick（預設照剩餘時間）。 */
     public int throwFuse(int remaining) { return remaining; }
 
+    /** 爆炸後彈體是不是留在場上（煙霧彈：煙散完才移除，煙跟著彈體走）。 */
+    public boolean lingers() { return false; }
+
     /** 掐到引信燒完在手上爆時，是不是改成垂直掉在腳下（煙霧彈用）。 */
     public boolean dropAtFeetOnCook() { return false; }
 
