@@ -1,1 +1,1 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "provinggrounds:block/tactical_reinforced_black_glass"}}
+{"parent": "minecraft:block/cube_all", "textures": {"all": "provinggrounds:block/tactical_reinforced_black_glass", "particle": "provinggrounds:block/tactical_reinforced_black_glass"}}
