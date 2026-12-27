@@ -168,7 +168,6 @@ public final class SpecialPreviewClient {
             if (taczHand(localType) && System.currentTimeMillis() - heldSince < com.provinggrounds.compat.PgSpecialHand.drawMs()) return; // 取出動畫還沒播完
             pinPulled = true;
             pinTicks = 0;
-            p.playSound(SoundEvents.LEVER_CLICK, 0.55f, 1.45f);
         } else {
             confirm();
         }

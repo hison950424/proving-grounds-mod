@@ -35,8 +35,8 @@ public final class PgSpecialHand {
 
     private PgSpecialHand() {}
 
-    /** 準備時間（tick）：和手榴彈一樣，拔銷動畫跑完才算預備好。 */
-    public static final int PREPARE = 8;
+    /** 準備時間（tick）：特殊道具沒有插銷，按下就能丟（0.88.31）。 */
+    public static final int PREPARE = 0;
 
     public static void setUsing(boolean u, int tick) { using = u; usingTick = tick; }
 
@@ -59,7 +59,7 @@ public final class PgSpecialHand {
             super(new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/special_throw_geo"),
                 new ResourceLocation(ProvingGroundsMod.MOD_ID, "textures/item/frag_grenade.png"),
                 new ResourceLocation(ProvingGroundsMod.MOD_ID, "throwable/frag_grenade"),
-                new ResourceLocation(ProvingGroundsMod.MOD_ID, "frag_grenade_state_machine"),
+                new ResourceLocation(ProvingGroundsMod.MOD_ID, "special_throw_state_machine"),
                 PgSpecialHand::texture, putAwayMs());
         }
 
