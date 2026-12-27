@@ -110,7 +110,11 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     private int[] nearOrderNow() {
         int[] o = order(false);
         boolean isDefault = true;
+        boolean shortGuns = minecraft != null && minecraft.player != null && gunCount() < 2;
+        boolean on = true;
+        try { on = com.provinggrounds.config.PGClientConfig.CLIENT.nearGunFirst.get(); } catch (RuntimeException ignored) { /* 設定未載入 */ }
         for (int i = 0; i < o.length; i++) if (o[i] != i) isDefault = false;
+        if (isDefault && shortGuns && !on) return new int[] { 1, 2, 3, 4, 0, 5 }; // 關閉「缺槍置頂」：槍照一般順位排後面
         if (isDefault && minecraft != null && minecraft.player != null && gunCount() >= 2) return new int[] { 1, 2, 3, 4, 0, 5 };
         return o;
     }

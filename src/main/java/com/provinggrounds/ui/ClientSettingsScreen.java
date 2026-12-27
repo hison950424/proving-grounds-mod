@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 public class ClientSettingsScreen extends Screen {
     private static final int BG = 0xEB0F141E, BORDER = 0xFF2A3344, ACCENT = 0xFFE8D060, TEXT_DIM = 0xFFA0A8B8;
     @Nullable private final Screen parent;
-    private PGButton flashBtn;
+    private PGButton flashBtn, gunBtn;
     private int panelW, panelH, left, top;
 
     public ClientSettingsScreen(@Nullable Screen parent) {
@@ -37,7 +37,17 @@ public class ClientSettingsScreen extends Screen {
             flashBtn.setMessage(label());
         });
         addRenderableWidget(flashBtn);
+        gunBtn = new PGButton(x, top + 100, w, 18, gunLabel(), false, false, () -> {
+            PGClientConfig.CLIENT.nearGunFirst.set(!PGClientConfig.CLIENT.nearGunFirst.get());
+            PGClientConfig.CLIENT.nearGunFirst.save();
+            gunBtn.setMessage(gunLabel());
+        });
+        addRenderableWidget(gunBtn);
         addRenderableWidget(new PGButton(left + 12, top + panelH - 23, 72, 16, Component.literal("返回"), false, false, this::onClose));
+    }
+
+    private static Component gunLabel() {
+        return Component.literal("缺槍（不到兩把）時附近清單槍置頂：" + (PGClientConfig.CLIENT.nearGunFirst.get() ? "開" : "關"));
     }
 
     private static Component label() {
@@ -57,6 +67,7 @@ public class ClientSettingsScreen extends Screen {
         g.drawString(font, "遊戲設定", left + 12, top + 10, ACCENT, false);
         g.fill(left + 10, top + 24, left + panelW - 10, top + 25, BORDER);
         g.drawString(font, "點按鈕切換；被閃光彈閃到時畫面是白色或黑色。", left + 14, top + 34, TEXT_DIM, false);
+        g.drawString(font, "背包畫面：身上槍不到兩把時，左側清單把槍排第一、子彈第二。", left + 14, top + 84, TEXT_DIM, false);
         super.render(g, mouseX, mouseY, partialTick);
     }
 }
