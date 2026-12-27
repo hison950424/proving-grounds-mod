@@ -117,6 +117,12 @@ public final class VenueCombat {
         recordKill(p, event.getSource().getEntity() instanceof ServerPlayer k && k != p ? k : null);
     }
 
+    /** 迷你死鬥：取消所有回血（原版飽食回血、再生效果、模組回血都走 heal）；補血包用 setHealth 不受影響。離開後自然恢復。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onHeal(net.minecraftforge.event.entity.living.LivingHealEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && inDeathmatch(p)) event.setCanceled(true);
+    }
+
     // ── 迷你死鬥積分板（畫面右側清單，用原版計分板側邊欄；全大廳都看得到）──
     private static final String BOARD = "pgmdm_board";
     private static final Map<UUID, int[]> STATS = new HashMap<>();   // [殺, 死]
