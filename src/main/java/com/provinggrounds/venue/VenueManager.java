@@ -148,13 +148,19 @@ public final class VenueManager {
         p.inventoryMenu.broadcastChanges();
     }
 
+    /** 創造彈藥箱只留一個：已經有（只比物品種類，不比 NBT，TaCZ 會改寫標籤）就不給，多出來的收掉。 */
     private static void giveAmmoBox(ServerPlayer p) {
         ItemStack box = com.provinggrounds.modes.br.RespawnKit.parse(PGConfig.SERVER.venueAmmoBox.get());
         if (box.isEmpty()) return;
         Inventory inv = p.getInventory();
+        boolean have = false;
         for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (ItemStack.isSameItemSameTags(inv.getItem(i), box)) return; // 已經有了
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty() || !s.is(box.getItem())) continue;
+            if (have) inv.setItem(i, ItemStack.EMPTY); // 重複的收掉
+            else have = true;
         }
+        if (have) return;
         if (!inv.add(box)) p.drop(box, false);
     }
 
