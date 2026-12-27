@@ -24,7 +24,7 @@ public record GrenadeModePacket(boolean low) {
             ServerPlayer p = ctx.get().getSender();
             if (p == null) return;
             boolean heldSpecial = com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p); // 特殊道具丟出類也用同一個高低拋狀態
-            if (!heldSpecial && !(p.getMainHandItem().getItem() instanceof GrenadeItem)) return;
+            if (!heldSpecial && !(p.getMainHandItem().getItem() instanceof GrenadeItem) && !(p.getMainHandItem().getItem() instanceof com.provinggrounds.item.RopeLadderItem)) return;
             GrenadeMode.set(p, low);
         });
         ctx.get().setPacketHandled(true);

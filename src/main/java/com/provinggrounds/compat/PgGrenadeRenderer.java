@@ -89,9 +89,10 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
 
     @Override public void updateContext(PgGrenadeContext ctx, ItemStack stack, Player player, float pt) {
         boolean using = player.isUsingItem() && player.getUseItem().getItem() == stack.getItem();
-        int prepare = stack.getItem() instanceof GrenadeItem g ? g.prepareTicks() : 16;
+        boolean rope = stack.getItem() instanceof com.provinggrounds.item.RopeLadderItem; // 戰術拋繩梯：沒有插銷，預備時間 0
+        int prepare = stack.getItem() instanceof GrenadeItem g ? g.prepareTicks() : rope ? 0 : 16;
         ctx.set(using, using ? player.getTicksUsingItem() : 0, prepare, stack.getCount(), com.provinggrounds.ui.ClientGrenadeMode.low());
-        if (using && !(stack.getItem() instanceof GrenadeItem)) {
+        if (using && !rope && !(stack.getItem() instanceof GrenadeItem)) {
             int total = Math.max(1, stack.getUseDuration());
             ctx.setProgress(Math.min(1f, (player.getTicksUsingItem() + pt) / total));
         } else ctx.setProgress(0f);

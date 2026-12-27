@@ -48,6 +48,23 @@ public final class PgGrenadeClient {
         }
     }
 
+    /** 戰術拋繩梯：與特殊道具丟出類同一套（方塊彈體貼繩梯圖示、破片手榴彈動畫、沒有插銷的狀態機）。 */
+    public static BlockEntityWithoutLevelRenderer ropeRenderer() {
+        if (broken || !ModList.get().isLoaded("tacz")) return null;
+        try {
+            PgGrenadeRenderer renderer = RENDERERS.computeIfAbsent("rope_ladder", k -> new PgGrenadeRenderer(
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "throwable/special_throw_geo"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "textures/item/rope_ladder.png"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "throwable/frag_grenade"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "special_throw_state_machine"),
+                null, com.provinggrounds.core.EquipLock.GRENADE_PUT * 50L));
+            return renderer.ensureBuilt() ? renderer : null;
+        } catch (Throwable t) {
+            broken = true;
+            return null;
+        }
+    }
+
     /** 進化核心：同一套電池動畫（壓進胸口），模型是原創的水晶。 */
     public static BlockEntityWithoutLevelRenderer coreRenderer() {
         if (broken || !ModList.get().isLoaded("tacz")) return null;

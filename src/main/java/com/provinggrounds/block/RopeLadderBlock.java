@@ -154,70 +154,70 @@ public class RopeLadderBlock extends Block {
 
     /** 命中 8 格內牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下展開最多 15 格（遇實心方塊提前停止）。 */
     public static boolean deployFromImpact(ServerLevel level, BlockHitResult hit, Vec3 origin) {
-        if (origin.distanceTo(hit.getLocation()) > MAX_THROW_RANGE_BLOCKS) return false;
+        return deployReason(level, hit, origin) == null;
+    }
+
+    /** 一個可能的架設位置：梯子朝向、起點格、要不要沿牆往上提鉤爪。 */
+    private record Candidate(Direction facing, BlockPos start, boolean raise) {}
+
+    /**
+     * 架設；成功回 null，失敗回原因（給投擲者看的提示，退回繩梯）。
+     * 0.88.36：不再只看命中面那一個方向。凹凸不平的牆打到的常是凸塊的側面、頂面或底面，原本只試一種就放棄；
+     * 現在依序試「命中面」「命中方塊朝向投擲者的那幾面」，第一個放得下的就用（只會更容易成功，不改距離與長度規則）。
+     */
+    @Nullable
+    public static String deployReason(ServerLevel level, BlockHitResult hit, Vec3 origin) {
+        if (origin.distanceTo(hit.getLocation()) > MAX_THROW_RANGE_BLOCKS) return "距離太遠（超過 8.5 格），繩梯收回";
 
         Direction hitDir = hit.getDirection();
         BlockPos hitBlock = hit.getBlockPos();
-        Direction facing = null;
-        BlockPos anchorPos = null;
+        Vec3 toward = origin.subtract(hit.getLocation());
+        Direction preferred = Direction.getNearest(toward.x, 0.0, toward.z);
+        if (!preferred.getAxis().isHorizontal()) preferred = Direction.NORTH;
+        Direction[] order = new Direction[] { preferred, preferred.getClockWise(), preferred.getCounterClockWise(), preferred.getOpposite() };
 
+        java.util.List<Candidate> list = new java.util.ArrayList<>();
         if (hitDir.getAxis().isHorizontal()) {
-            facing = hitDir;
-            anchorPos = raiseAnchor(level, hitBlock.relative(facing), facing);
+            list.add(new Candidate(hitDir, hitBlock.relative(hitDir), true));
         } else if (hitDir == Direction.DOWN) {
             // 打在天花板、屋簷底：鉤爪掛在該方塊下方，梯子朝向丟的人
-            Vec3 toward = origin.subtract(hit.getLocation());
-            facing = Direction.getNearest(toward.x, 0.0, toward.z);
-            if (!facing.getAxis().isHorizontal()) facing = Direction.NORTH;
-            anchorPos = hitBlock.below();
-        } else if (hitDir == Direction.UP) {
-            // 擊中平台／窗台頂面時：優先沿拋擲來源水平方向尋找可懸垂的外側邊緣
-            Vec3 away = origin.subtract(hit.getLocation());
-            Direction preferred = Direction.getNearest(away.x, 0.0, away.z);
-            Direction[] order = new Direction[] {
-                preferred.getAxis().isHorizontal() ? preferred : Direction.NORTH,
-                preferred.getClockWise(),
-                preferred.getCounterClockWise(),
-                preferred.getOpposite()
-            };
+            list.add(new Candidate(preferred, hitBlock.below(), false));
+        } else {
+            // 擊中平台／窗台頂面：優先沿拋擲來源方向尋找可懸垂的外側邊緣
             for (Direction d : order) {
                 BlockPos side = hitBlock.relative(d);
-                if (level.getBlockState(side).canBeReplaced() && level.getBlockState(side.below()).canBeReplaced()) {
-                    facing = d;
-                    anchorPos = side;
-                    break;
-                }
+                if (level.getBlockState(side).canBeReplaced() && level.getBlockState(side.below()).canBeReplaced()) list.add(new Candidate(d, side, true));
             }
-            if (facing == null && level.getBlockState(hitBlock.relative(order[0])).canBeReplaced()) {
-                facing = order[0];
-                anchorPos = hitBlock.relative(facing);
-            }
-        }
-        if (facing == null && hitDir == Direction.UP) {
+            list.add(new Candidate(order[0], hitBlock.relative(order[0]), true));
             // 平地：在命中點水平 3 格內找最近的直立牆面，找到就照打牆處理
             BlockPos ground = hitBlock.above();
-            search:
             for (int r = 1; r <= 3; r++) {
                 for (Direction d : Direction.Plane.HORIZONTAL) {
                     BlockPos cell = ground.relative(d, r);
-                    BlockPos wall = cell.relative(d);
-                    if (level.getBlockState(cell).canBeReplaced() && isSolidAnchorSurface(level, wall)) {
-                        facing = d.getOpposite();
-                        anchorPos = raiseAnchor(level, cell, facing);
-                        break search;
-                    }
+                    if (level.getBlockState(cell).canBeReplaced() && isSolidAnchorSurface(level, cell.relative(d))) list.add(new Candidate(d.getOpposite(), cell, true));
                 }
             }
         }
-        if (facing == null || anchorPos == null) return false;
-        if (!level.getBlockState(anchorPos).canBeReplaced()) return false;
-        if (!hasAnchorSupport(level, anchorPos, facing)) return false;
+        // 備援：命中方塊自己朝向投擲者的各個側面（凹凸牆打到凸塊側面、頂面、底面時用）
+        for (Direction d : order) list.add(new Candidate(d, hitBlock.relative(d), true));
 
+        boolean blocked = false;
+        for (Candidate c : list) {
+            BlockPos anchorPos = c.raise() ? raiseAnchor(level, c.start(), c.facing()) : c.start();
+            if (!level.getBlockState(anchorPos).canBeReplaced()) { blocked = true; continue; }
+            if (!hasAnchorSupport(level, anchorPos, c.facing())) continue;
+            place(level, c.facing(), anchorPos);
+            return null;
+        }
+        return blocked ? "鉤爪的位置被擋住，繩梯收回" : "找不到可以鉤住的牆面或屋簷，繩梯收回";
+    }
+
+    private static void place(ServerLevel level, Direction facing, BlockPos anchorPos) {
         BlockState anchorState = PGBlocks.ROPE_LADDER_BLOCK.get().defaultBlockState()
             .setValue(FACING, facing)
             .setValue(ANCHOR, true)
             .setValue(HP, RopeLadderDamage.MAX_HP);
-        if (!level.setBlock(anchorPos, anchorState, Block.UPDATE_ALL)) return false;
+        level.setBlock(anchorPos, anchorState, Block.UPDATE_ALL);
 
         BlockState rungState = PGBlocks.ROPE_LADDER_BLOCK.get().defaultBlockState()
             .setValue(FACING, facing)
@@ -234,7 +234,6 @@ public class RopeLadderBlock extends Block {
 
         level.playSound(null, anchorPos, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1.05f, 1.15f);
         level.sendParticles(ParticleTypes.CRIT, anchorPos.getX() + 0.5, anchorPos.getY() + 0.7, anchorPos.getZ() + 0.5, 6, 0.15, 0.15, 0.15, 0.02);
-        return true;
     }
 
     /** 找出這一節繩梯所屬的頂端鉤爪；這格不是繩梯或沒有鉤爪時回傳 null。 */

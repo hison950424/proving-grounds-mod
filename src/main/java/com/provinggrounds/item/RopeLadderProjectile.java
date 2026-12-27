@@ -75,7 +75,11 @@ public class RopeLadderProjectile extends ThrowableItemProjectile {
     @Override
     protected void onHitBlock(BlockHitResult hit) {
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
-        if (!RopeLadderBlock.deployFromImpact(level, hit, origin != null ? origin : position())) refund();
+        String why = RopeLadderBlock.deployReason(level, hit, origin != null ? origin : position());
+        if (why != null) {
+            if (getOwner() instanceof ServerPlayer p) p.displayClientMessage(net.minecraft.network.chat.Component.literal(why), true); // 告訴投擲者為什麼被退回
+            refund();
+        }
         discard();
     }
 

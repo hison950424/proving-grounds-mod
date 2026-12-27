@@ -28,7 +28,8 @@ public final class ClientGrenadeBar {
         boolean low = ClientGrenadeMode.low();
         if (!(p.getMainHandItem().getItem() instanceof GrenadeItem g)) {
             // 特殊道具丟出類拿在手上：同樣的高拋／低拋圓弧
-            if (com.provinggrounds.special.SpecialPreviewSpec.isThrowable(com.provinggrounds.special.client.SpecialPreviewClient.localType())) {
+            if (p.getMainHandItem().getItem() instanceof com.provinggrounds.item.RopeLadderItem
+                || com.provinggrounds.special.SpecialPreviewSpec.isThrowable(com.provinggrounds.special.client.SpecialPreviewClient.localType())) {
                 arc(gg, cx, cy, true, low ? 0x50FFFFFF : 0xFFFFFFFF);
                 arc(gg, cx, cy, false, low ? 0xFFFFFFFF : 0x50FFFFFF);
             }

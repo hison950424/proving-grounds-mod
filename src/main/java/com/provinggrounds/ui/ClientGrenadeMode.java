@@ -34,7 +34,7 @@ public final class ClientGrenadeMode {
     }
 
     private static boolean holding(Minecraft mc) {
-        return mc.player != null && mc.player.getMainHandItem().getItem() instanceof GrenadeItem;
+        return mc.player != null && (mc.player.getMainHandItem().getItem() instanceof GrenadeItem || mc.player.getMainHandItem().getItem() instanceof com.provinggrounds.item.RopeLadderItem);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)

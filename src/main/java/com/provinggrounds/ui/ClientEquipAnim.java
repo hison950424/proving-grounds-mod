@@ -96,6 +96,7 @@ public final class ClientEquipAnim {
         if (p.isCreative() || h.isEmpty() || h.getItem() instanceof GrenadeItem || EquipLock.exempt(h)) return;
         if (h.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem && com.provinggrounds.compat.PgGrenadeClient.coreRenderer() != null) return;
         if (h.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem b && com.provinggrounds.compat.PgGrenadeClient.batteryRenderer(b.isLarge()) != null) return; // 由 TaCZ 動畫處理
+        if (h.getItem() instanceof com.provinggrounds.item.RopeLadderItem && com.provinggrounds.compat.PgGrenadeClient.ropeRenderer() != null) return; // 由 TaCZ 動畫處理
         float r = raised(p, e.getPartialTick());
         if (r >= 1f) return;
         float down = 0.6f * (1f - r * r * (3f - 2f * r));

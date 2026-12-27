@@ -36,7 +36,7 @@ public final class GrenadeMode {
     }
 
     private static boolean holding(Player p) {
-        return p.getMainHandItem().getItem() instanceof GrenadeItem;
+        return p.getMainHandItem().getItem() instanceof GrenadeItem || p.getMainHandItem().getItem() instanceof RopeLadderItem;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
