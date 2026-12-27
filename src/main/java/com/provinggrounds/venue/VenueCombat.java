@@ -29,6 +29,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
+import net.minecraft.world.scores.Scoreboard;
 import java.util.*;
 
 /**
@@ -113,6 +114,60 @@ public final class VenueCombat {
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) items.add(p.getInventory().getItem(i).copy());
         LOADOUT.put(p.getUUID(), items);
         spawnHealPack(p);
+        recordKill(p, event.getSource().getEntity() instanceof ServerPlayer k && k != p ? k : null);
+    }
+
+    // ── 迷你死鬥積分板（畫面右側清單，用原版計分板側邊欄；全大廳都看得到）──
+    private static final String BOARD = "pgmdm_board";
+    private static final Map<UUID, int[]> STATS = new HashMap<>();   // [殺, 死]
+    private static final Map<UUID, String> NAMES = new HashMap<>();
+    private static boolean boardDirty;
+    private static boolean boardShown;
+
+    private static void recordKill(ServerPlayer victim, @Nullable ServerPlayer killer) {
+        STATS.computeIfAbsent(victim.getUUID(), k -> new int[2])[1]++;
+        NAMES.put(victim.getUUID(), victim.getGameProfile().getName());
+        if (killer != null) {
+            STATS.computeIfAbsent(killer.getUUID(), k -> new int[2])[0]++;
+            NAMES.put(killer.getUUID(), killer.getGameProfile().getName());
+        }
+        boardDirty = true;
+    }
+
+    /** 正式遊戲開始：隱藏並清零；回大廳後從零累計。 */
+    private static boolean matchRunning() {
+        return BattleRoyaleMode.get().isRunning() || ArenaManager.isRunning();
+    }
+
+    private static void refreshBoard(net.minecraft.server.MinecraftServer server) {
+        var sb = server.getScoreboard();
+        var obj = sb.getObjective(BOARD);
+        if (matchRunning()) {
+            if (!STATS.isEmpty()) { STATS.clear(); NAMES.clear(); }
+            if (obj != null) sb.removeObjective(obj);
+            boardShown = false;
+            boardDirty = false;
+            return;
+        }
+        if (STATS.isEmpty()) return;
+        if (!boardDirty && boardShown && obj != null) return;
+        if (obj != null) sb.removeObjective(obj);
+        obj = sb.addObjective(BOARD, net.minecraft.world.scores.criteria.ObjectiveCriteria.DUMMY,
+            net.minecraft.network.chat.Component.literal("迷你死鬥（殺／死）"), net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.INTEGER);
+        sb.setDisplayObjective(Scoreboard.DISPLAY_SLOT_SIDEBAR, obj);
+        for (var en : STATS.entrySet()) {
+            String name = NAMES.getOrDefault(en.getKey(), "?");
+            // 分數＝擊殺數（側邊欄依分數由高到低排）；死亡數寫在名字後面
+            sb.getOrCreatePlayerScore(name + "  死" + en.getValue()[1], obj).setScore(en.getValue()[0]);
+        }
+        boardShown = true;
+        boardDirty = false;
+    }
+
+    @SubscribeEvent
+    public static void onBoardTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 20 != 0) return;
+        refreshBoard(event.getServer());
     }
 
     // ── 迷你死鬥：死亡處留下補血包 ──
