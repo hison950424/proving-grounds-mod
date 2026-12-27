@@ -19,6 +19,7 @@ src=src.replace("""            Gc=Rm@(np.array([0,6,0.])-S)+S
             if caps>0.05: faces+=box(Gc-ay_*(5.6+1.0)+Rt@capoff,(ax_,ay_,az_),(0.9,1.6,0.9),(240,200,40)) # 針帽
             faces+=box(Gc+ay_*(7.0-push),(ax_,ay_,az_),(1.6,0.4,1.6),(210,40,40))  # 推桿壓盤""")
 LX=1.0
+BIG=1.7   # 治療用品在使用動畫中放大（實機測試發現太小看不清楚）
 src=src.replace("Hh=S+Rm@(arm.Hb-S); R=Rm@M(arm.rot)","Hh=S+Rm@((arm.Hb-S)*LX); R=Rm@M(arm.rot)").replace("c=Hh+d*L/2","c=Hh+d*L*LX/2").replace("(2*SC,L/2,2*SC)","(2*SC,L*LX/2,2*SC)")
 g={'LX':LX}; exec(compile(src,'render_head','exec'),g)
 ns=runpy.run_path('arms.py',init_globals={'WRITE':False})
@@ -95,7 +96,7 @@ def syringe():
         0.15:left.rel(topAt(cf,rf,0)+np.array([14,6,0])),0.235:left.rel(topAt(cf,rf,0)),0.27:left.rel(topAt(cf,rf,0)),
         0.29:left.rel(topAt(cb,rb,0)),PUSH0:left.rel(topAt(cb,rb,0)),1.0:left.rel(topAt(cb,rb,push))}
     gp={0.0:(0.0,[0,0,0]),0.08:(1.0,[0,0,0]),1.0:(1.0,[0,0,0])}
-    gscale={"0.0":[1,1,1],"0.995":[1,1,1],"1.0":[0,0,0]}
+    gscale={"0.0":[1,1,1],"0.06":[BIG,BIG,BIG],"0.995":[BIG,BIG,BIG],"1.0":[0,0,0]}
     plunger={"position":{"0.0":[0,0,0],str(PUSH0):[0,0,0],"1.0":[0,-push,0]}}
     fluid={"scale":{"0.0":[1,1,1],str(PUSH0):[1,1,1],"1.0":[1,0.02,1]}}
     R=M(ra)@M(gr[0.06])
@@ -128,7 +129,7 @@ def bandage():
     ll[0.92]=left.rel(handL); ll[1.0]=[0,0,0]
     gp={0.0:(0.0,[0,0,0]),0.08:(1.0,[0,0,0]),0.94:(1.0,[0,0,0]),1.0:(0.0,[0,0,0])}
     k=lambda d:{str(t):v for t,v in sorted(d.items())}
-    gs={"scale":{"0.0":[1,1,1],"0.88":[1,1,1],"0.95":[0.1,0.1,0.1],"1.0":[0,0,0]},"position":gpk(sorted(gp.items()))}
+    gs={"scale":{"0.0":[1,1,1],"0.08":[BIG,BIG,BIG],"0.88":[BIG,BIG,BIG],"0.95":[0.1,0.1,0.1],"1.0":[0,0,0]},"position":gpk(sorted(gp.items()))}
     base={"rotation":{"0.14":[0,0,0],"0.84":[0,1080,0]}}
     return {"loop":"hold_on_last_frame","animation_length":1.0,"bones":bones({"rotation":k(rr)},{"rotation":k(ll)},{"grenade":gs,"base":base})}
 
