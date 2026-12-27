@@ -107,6 +107,7 @@ public final class BlockProtection {
             if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, p)) continue;
             if (holdsTombstone(level, p)) continue;
             BlockState st = level.getBlockState(p);
+            if (st.is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) { knockAirdrop(level, p.immutable(), center); continue; } // 空投箱炸不壞，被衝擊飛走
             if (st.isAir() || !st.getFluidState().isEmpty() || (level.getBlockEntity(p) != null && !isCrate(level, p))) continue;
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
             hit.add(p.immutable());
@@ -293,6 +294,7 @@ public final class BlockProtection {
                             BlockPos bp = new BlockPos(x, y, z);
                             if (existing.contains(bp) || !allowsExplosion(level, bp, ex)) continue;
                             BlockState st = level.getBlockState(bp);
+                            if (st.is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) continue; // 由下面統一處理
                             if (st.isAir() || !st.getFluidState().isEmpty()) continue;
                             if (st.getDestroySpeed(level, bp) < 0f) continue; // 基岩等不可破壞方塊
                             if (level.getBlockEntity(bp) != null && !isCrate(level, bp)) continue;
@@ -308,6 +310,17 @@ public final class BlockProtection {
         if (level instanceof net.minecraft.server.level.ServerLevel sl) breakRopeLadders(sl, ex);
         // 不能炸的：大逃殺範圍外、大廳關掉；祭壇、墓碑等非物資箱方塊實體也不炸，避免祭壇或墓碑消失
         // 物資箱可以被炸掉，但箱子與內容物皆不掉落（比賽結束不修復物資箱）
+        if (level instanceof net.minecraft.server.level.ServerLevel sl2) { // 空投箱：不炸掉，改成被衝擊飛走
+            net.minecraft.world.phys.Vec3 c0 = ex.getPosition();
+            double kr = Math.min(16f, Math.max(3f, explosionRadius(ex)));
+            java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+            for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(c0.x - kr, c0.y - kr, c0.z - kr), BlockPos.containing(c0.x + kr, c0.y + kr, c0.z + kr))) {
+                if (q.distToCenterSqr(c0) <= kr * kr && sl2.getBlockState(q).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) seen.add(q.immutable());
+            }
+            for (BlockPos q : event.getAffectedBlocks()) if (sl2.getBlockState(q).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) seen.add(q.immutable());
+            for (BlockPos q : seen) if (allowsExplosion(level, q, ex)) knockAirdrop(sl2, q, c0);
+            event.getAffectedBlocks().removeIf(q -> sl2.getBlockState(q).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get()));
+        }
         event.getAffectedBlocks().removeIf(pos -> !allowsExplosion(level, pos, ex) || holdsTombstone(level, pos)
             || (level.dimension() == Level.OVERWORLD && level.getBlockEntity(pos) != null && !isCrate(level, pos)));
         if (level.dimension() == Level.OVERWORLD) {
@@ -316,6 +329,12 @@ public final class BlockProtection {
             }
         }
         if (before > 0 && event.getAffectedBlocks().isEmpty()) ProvingGroundsMod.LOGGER.debug("Explosion block damage blocked ({} blocks).", before);
+    }
+
+    /** 空投箱被爆炸衝擊：交給大逃殺的空投管理員處理（沒有進行中的對局就不動）。 */
+    private static void knockAirdrop(net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.world.phys.Vec3 center) {
+        com.provinggrounds.modes.br.AirdropManager m = com.provinggrounds.modes.BattleRoyaleMode.get().airdrops();
+        if (m != null) m.knock(pos, center);
     }
 
     /** 爆炸波及戰術拋繩梯的鉤爪：不管那裡能不能炸方塊，整條繩梯都收起。 */

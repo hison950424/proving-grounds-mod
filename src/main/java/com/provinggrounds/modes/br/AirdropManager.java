@@ -366,6 +366,38 @@ public class AirdropManager {
         return p.immutable();
     }
 
+    /**
+     * 空投箱被爆炸衝擊（0.89.3）：炸不壞，而是立刻往爆炸反方向飛 6～10 格，內容物保留。
+     * 落點不限制（可能飛出毒圈）；那一欄沒有地面（虛空）就掉下去消失。回傳新位置（消失回 null）。
+     */
+    @Nullable
+    public BlockPos knock(BlockPos pos, net.minecraft.world.phys.Vec3 center) {
+        if (!level.getBlockState(pos).is(PGBlocks.CRATE_AIRDROP.get())) return null;
+        double dx = pos.getX() + 0.5 - center.x, dz = pos.getZ() + 0.5 - center.z;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 0.3) { double a = random.nextDouble() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); len = 1; }
+        double dist = 6 + random.nextDouble() * 4;
+        int tx = Mth.floor(pos.getX() + 0.5 + dx / len * dist), tz = Mth.floor(pos.getZ() + 0.5 + dz / len * dist);
+        level.getChunk(tx >> 4, tz >> 4);
+        int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, tx, tz);
+        CompoundTag data = level.getBlockEntity(pos) instanceof CrateBlockEntity be ? be.saveWithoutMetadata() : null;
+        AirdropLedger ledger = AirdropLedger.get(level.getServer());
+        ledger.remove(pos);
+        smoke.remove(pos);
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL); // CrateBlock.onRemove 會清空舊的，資料已先存起來
+        if (h <= level.getMinBuildHeight() || data == null) return null; // 掉進虛空
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(tx, h, tz);
+        while (!level.getBlockState(p).canBeReplaced() && p.getY() < level.getMaxBuildHeight() - 2) p.move(0, 1, 0);
+        BlockPos np = p.immutable();
+        level.setBlock(np, PGBlocks.CRATE_AIRDROP.get().defaultBlockState(), Block.UPDATE_ALL);
+        if (level.getBlockEntity(np) instanceof CrateBlockEntity nb) { nb.load(data); nb.setChanged(); }
+        ledger.add(np);
+        smoke.put(np, level.getGameTime() + 1200);
+        level.sendParticles(ParticleTypes.CLOUD, np.getX() + 0.5, np.getY() + 0.8, np.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.02);
+        level.playSound(null, np, SoundEvents.GENERIC_EXPLODE, SoundSource.MASTER, 0.4f, 1.4f);
+        return np;
+    }
+
     /** 建立發光的空投箱展示實體（和 /summon block_display 相同的方式）。 */
     @Nullable
     private Entity createDisplay(int x, double y, int z) {
