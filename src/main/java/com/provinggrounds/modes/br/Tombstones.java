@@ -122,14 +122,37 @@ public final class Tombstones {
         return (invIndex == 36 || invIndex == 37 || invIndex == 39) && s.getItem() instanceof net.minecraft.world.item.ArmorItem;
     }
 
-    /** 往上找第一格可以放墓碑的位置（空氣或可取代的方塊，例如草、雪）。 */
+    /** 這格上下是不是已經有墓碑（0.89.2：墓碑不可上下疊在一起）。 */
+    private static boolean nextToTombstone(ServerLevel level, BlockPos p) {
+        return level.getBlockState(p.above()).getBlock() instanceof com.provinggrounds.block.TombstoneBlock
+            || level.getBlockState(p.below()).getBlock() instanceof com.provinggrounds.block.TombstoneBlock;
+    }
+
+    /**
+     * 往上找第一格可以放墓碑的位置（空氣或可取代的方塊，例如草、雪），且上下不能緊貼另一座墓碑。
+     * 原地沒有合適位置（或會疊在別的墓碑上）就往旁邊找：半徑 1～3 格，由近到遠，每欄在腳下 1 格到上方 2 格內找有地面支撐的空格。
+     */
     @Nullable
     private static BlockPos findSpot(ServerLevel level, BlockPos start) {
         if (start.getY() < level.getMinBuildHeight() || start.getY() >= level.getMaxBuildHeight() - 1) return null;
         BlockPos.MutableBlockPos m = start.mutable();
         for (int i = 0; i < 8 && m.getY() < level.getMaxBuildHeight() - 1; i++, m.move(0, 1, 0)) {
             BlockState state = level.getBlockState(m);
-            if (state.isAir() || state.canBeReplaced()) return m.immutable();
+            if ((state.isAir() || state.canBeReplaced()) && !nextToTombstone(level, m)) return m.immutable();
+        }
+        java.util.List<int[]> ring = new ArrayList<>();
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) if (dx != 0 || dz != 0) ring.add(new int[] { dx, dz });
+        ring.sort(java.util.Comparator.comparingInt(o -> o[0] * o[0] + o[1] * o[1]));
+        for (int[] o : ring) {
+            for (int dy = -1; dy <= 2; dy++) {
+                BlockPos c = start.offset(o[0], dy, o[1]);
+                if (c.getY() <= level.getMinBuildHeight() || c.getY() >= level.getMaxBuildHeight() - 1) continue;
+                BlockState st = level.getBlockState(c);
+                if (!(st.isAir() || st.canBeReplaced()) || nextToTombstone(level, c)) continue;
+                BlockState below = level.getBlockState(c.below());
+                if (below.isAir() || below.canBeReplaced() || !below.getFluidState().isEmpty()) continue; // 要有地面撐著，不然墓碑會掉
+                return c;
+            }
         }
         return null;
     }
