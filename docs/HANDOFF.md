@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-26　目前版本：**0.89.3**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+附近清單改回缺槍才置頂（有兩把槍且未自訂時槍排在可用類別之後）（未升版，本機提交，待實測）
 背包畫面：自己背包與附近清單分區帶標題、▲▼ 自訂順序並存客戶端設定（未升版，本機提交，待實測）
 物資箱改兩段式抽法（先大類再小類）、PTRD-41 入池（未升版，本機提交，待實測）
 全武器可出自任何箱子：一般池、高階池、空投池補齊 98 把槍，只差權重（未升版，本機提交，待實測）
@@ -147,4 +148,3 @@
 - **0.73.6（最新，待測）**：第三方槍包 immersive_ballistic 的標籤錯誤（缺 doomsday_decoration、connectedglass 方塊）使用者決定隱藏：`core/QuietTagErrors` 對 `net.minecraft.tags.TagLoader` 加 log4j 過濾，只擋 `Couldn't load tag immersive_ballistic:` 開頭的訊息，其他標籤錯誤照常顯示；`ProvingGroundsMod` 建構式呼叫 `install()`。是否生效要看啟動日誌（沒測）。
 - **0.73.5（最新，待實測看姿勢）**：使用者給 M67 對比影片（雙手動畫：拿起放大、左手托彈體、右手拉插銷、甩出）。新增 `ui/ClientGrenadeHand`（RenderHandEvent HIGH，取消原版手部）：拿起時放大在右下；按住＝左手托住彈體、右手伸向插銷再收回、依引信越握越抖；放開或引信滿＝右手甩出、彈體往前飛出視野。手臂用 PlayerRenderer.renderRightHand／LeftHand，位置參數在檔案內各階段，全是估的，要依實測微調。手榴彈模型 firstperson display 改成中性（位置完全由程式控制）。
 - **0.73.4（最新，待測）**：自製手榴彈掐雷：①準心下方引信進度條（`ui/ClientGrenadeBar`，紅色由左往右填滿，超過 80% 轉亮紅）②引信滿時「瞬間丟出並爆炸」：`GrenadeItem.onUseTick` 生成實體後移到眼前 0.8 格立刻 `detonate`，並播出手音（不再是掉在腳邊）。
-- **0.73.3（最新，待測）**：使用者定下模型美術規則：以後模型貼圖比照 TACZ 解析度（小型物件 256、槍 512）與金屬質感。①手榴彈貼圖重畫成 256x256（鳳梨紋斜面高光、磨損、拉絲不鏽鋼，仍是原創，只參考 TACZ 的解析度與質感，不使用其素材）②戰術繩梯套用同一套第一人稱持握（`RopeLadderItem` 用 `UseAnim.NONE`，模型 firstperson display 與手榴彈一致；手榴彈位置微調時繩梯一起改）。

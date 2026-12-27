@@ -106,6 +106,15 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         }
     }
 
+    /** 附近清單目前生效的順序：玩家沒自訂且身上已有兩把槍時，槍不置頂（排在可使用類別之後）；否則照設定。 */
+    private int[] nearOrderNow() {
+        int[] o = order(false);
+        boolean isDefault = true;
+        for (int i = 0; i < o.length; i++) if (o[i] != i) isDefault = false;
+        if (isDefault && minecraft != null && minecraft.player != null && gunCount() >= 2) return new int[] { 1, 2, 3, 4, 0, 5 };
+        return o;
+    }
+
     private static int posOf(int[] ord, int sec) {
         for (int i = 0; i < ord.length; i++) if (ord[i] == sec) return i;
         return sec;
@@ -125,6 +134,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         int[] ord = order(pack);
         java.util.Set<Integer> present = new java.util.HashSet<>();
         for (Cell c : cells()) if (c.panel == panel) { int s = sectionOf(c); if (s >= 0) present.add(s); }
+        if (!pack) ord = nearOrderNow(); // 以目前畫面上的順序為準，存檔後即成為自訂順序
         int i = posOf(ord, sec);
         int j = i + dir;
         while (j >= 0 && j < ord.length && !present.contains(ord[j])) j += dir;
@@ -266,7 +276,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             // 0.88.17：附近一格一列不合併；依分類篩選；有用的排前面、用不到的排後面（同等級維持原順序）
             List<Cell> items = new ArrayList<>();
             for (Slot s : gs) if (s.hasItem() && inFilter(s.getItem())) items.add(new Cell(s, 0, 0, AW, ROW, PANEL_NEAR, ""));
-            int[] ordN = order(false);
+            int[] ordN = nearOrderNow();
             items.sort((x, y) -> {
                 int sx = posOf(ordN, nearSection(x.slot.getItem())), sy = posOf(ordN, nearSection(y.slot.getItem()));
                 if (sx != sy) return Integer.compare(sx, sy);
