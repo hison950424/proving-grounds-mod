@@ -112,6 +112,56 @@ public final class VenueCombat {
         List<ItemStack> items = new ArrayList<>();
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) items.add(p.getInventory().getItem(i).copy());
         LOADOUT.put(p.getUUID(), items);
+        spawnHealPack(p);
+    }
+
+    // ── 迷你死鬥：死亡處留下補血包 ──
+    private record HealPack(net.minecraft.world.entity.item.ItemEntity visual, long expire) {}
+    private static final List<HealPack> PACKS = new ArrayList<>();
+    private static final long PACK_TICKS = 600; // 約 30 秒沒人拿就消失
+
+    private static void spawnHealPack(ServerPlayer p) {
+        ItemStack vis = new ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE);
+        vis.getOrCreateTag().putBoolean("pg_healpack", true);
+        var e = new net.minecraft.world.entity.item.ItemEntity(p.level(), p.getX(), p.getY() + 0.3, p.getZ(), vis);
+        e.setPickUpDelay(32767);
+        e.setNeverPickUp();
+        e.setUnlimitedLifetime();
+        e.setGlowingTag(true);
+        e.setDeltaMovement(0, 0, 0);
+        e.setCustomName(net.minecraft.network.chat.Component.literal("補血包"));
+        e.setCustomNameVisible(true);
+        p.level().addFreshEntity(e);
+        PACKS.add(new HealPack(e, p.server.getTickCount() + PACK_TICKS));
+    }
+
+    /** 每 tick：碰到的人（含 AI、任何隊伍）血量沒滿就回滿並消失；滿血的人碰到不消耗；逾時或離開迷你死鬥清掉。 */
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || PACKS.isEmpty()) return;
+        long now = event.getServer().getTickCount();
+        for (var it = PACKS.iterator(); it.hasNext(); ) {
+            HealPack hp = it.next();
+            var e = hp.visual();
+            if (!e.isAlive()) { it.remove(); continue; }
+            Vec3 at = e.position();
+            boolean gone = now >= hp.expire();
+            if (!gone) {
+                boolean anyInDm = false;
+                for (ServerPlayer q : ((net.minecraft.server.level.ServerLevel) e.level()).players()) {
+                    if (!inDeathmatch(q)) continue;
+                    anyInDm = true;
+                    if (!q.isAlive() || q.isSpectator() || q.getHealth() >= q.getMaxHealth()) continue;
+                    if (Math.abs(q.getX() - at.x) > 1.0 || Math.abs(q.getZ() - at.z) > 1.0 || q.getY() > at.y + 1.8 || q.getY() < at.y - 1.5) continue;
+                    q.setHealth(q.getMaxHealth());
+                    q.level().playSound(null, q.getX(), q.getY(), q.getZ(), net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 1.5f);
+                    gone = true;
+                    break;
+                }
+                if (!anyInDm) gone = true; // 沒人在迷你死鬥（都離開了）就清掉
+            }
+            if (gone) { e.discard(); it.remove(); }
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -168,30 +218,37 @@ public final class VenueCombat {
     private static final String MDM_PREFIX = "pgmdm_";
 
     /**
-     * 迷你死鬥：未分隊（孤狼）的人各自放進一個原版隊伍並設「只對自己隊伍顯示名條」，
-     * 於是未分隊與孤狼彼此看不到頭上名條（蹲下、隔牆、準心指到都一樣，伺服器端就不送顯示）。
-     * 有編隊的玩家不動（同隊照舊）。離開迷你死鬥或進入對局時移出。
+     * 迷你死鬥：每個人放進原版隊伍並設「名條只對同隊顯示」：同隊看得到，不同隊與孤狼彼此都看不到
+     * （蹲下、隔牆、準心指到都一樣，伺服器端就不送顯示）。離開迷你死鬥或進入對局時移出。
      */
     private static void hideSoloName(ServerPlayer p, boolean inDm) {
         var sb = p.server.getScoreboard();
         String me = p.getScoreboardName();
         var cur = sb.getPlayersTeam(me);
         boolean mine = cur != null && cur.getName().startsWith(MDM_PREFIX);
-        boolean solo = inDm && com.provinggrounds.core.TeamManager.get().getTeamOrSolo(p.getUUID()) == com.provinggrounds.core.TeamManager.Team.SOLO;
-        if (solo && !mine) {
-            if (cur != null) return; // 已在別的原版隊伍（例如對局用的），不干涉
-            String name = MDM_PREFIX + p.getUUID().toString().substring(0, 8);
-            var t = sb.getPlayerTeam(name);
+        String want = null;
+        if (inDm) {
+            // 同隊共用一個原版隊伍（同隊看得到）；孤狼每人一隊（誰都看不到）；名條一律只給同隊顯示
+            String key = com.provinggrounds.core.TeamManager.get().teamKey(p.getUUID());
+            want = MDM_PREFIX + (key.startsWith("solo:") ? "s" + p.getUUID().toString().substring(0, 8) : "t" + key.substring(5));
+        }
+        if (want != null && (cur == null || mine) && !(mine && cur.getName().equals(want))) {
+            if (mine) removeFrom(sb, me, cur);
+            var t = sb.getPlayerTeam(want);
             if (t == null) {
-                t = sb.addPlayerTeam(name);
+                t = sb.addPlayerTeam(want);
                 t.setNameTagVisibility(net.minecraft.world.scores.Team.Visibility.HIDE_FOR_OTHER_TEAMS);
                 t.setAllowFriendlyFire(true);
             }
             sb.addPlayerToTeam(me, t);
-        } else if (!solo && mine) {
-            sb.removePlayerFromTeam(me, (net.minecraft.world.scores.PlayerTeam) cur);
-            if (cur.getPlayers().isEmpty()) sb.removePlayerTeam((net.minecraft.world.scores.PlayerTeam) cur);
+        } else if (want == null && mine) {
+            removeFrom(sb, me, cur);
         }
+    }
+
+    private static void removeFrom(net.minecraft.world.scores.Scoreboard sb, String me, net.minecraft.world.scores.PlayerTeam t) {
+        sb.removePlayerFromTeam(me, t);
+        if (t.getPlayers().isEmpty()) sb.removePlayerTeam(t);
     }
 
     @Nullable

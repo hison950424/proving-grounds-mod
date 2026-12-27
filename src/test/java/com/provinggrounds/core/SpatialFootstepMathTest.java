@@ -22,7 +22,7 @@ final class SpatialFootstepMathTest {
         assertEquals(0.96, PoseKind.WALK.basePitch, 1e-6);
 
         assertEquals(9.0, PoseKind.SLOW_WALK.maxRange, 1e-6);
-        assertEquals(0.45, PoseKind.SLOW_WALK.baseVolume, 1e-6);
+        assertEquals(0.195, PoseKind.SLOW_WALK.baseVolume, 1e-6);
         assertEquals(0.90, PoseKind.SLOW_WALK.basePitch, 1e-6);
 
         assertEquals(6.0, PoseKind.PRONE_CRAWL.maxRange, 1e-6);

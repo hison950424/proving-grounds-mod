@@ -51,6 +51,7 @@ public final class ManualPickup {
         if (com.provinggrounds.modes.br.BRDowned.isDowned(p)) return;
         Entity ent = p.level().getEntity(entityId);
         if (!(ent instanceof ItemEntity item) || !item.isAlive()) return;
+        if (item.getItem().hasTag() && item.getItem().getTag().getBoolean("pg_healpack")) return; // 迷你死鬥補血包（碰到才吃，不能撿）
         double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.75; // 比客戶端略寬，吸收延遲
         if (p.getEyePosition().distanceToSqr(item.position().add(0, 0.15, 0)) > reach * reach) return;
         if (com.provinggrounds.modes.BattleRoyaleMode.isForeignCard(item.getItem(), p)) return;

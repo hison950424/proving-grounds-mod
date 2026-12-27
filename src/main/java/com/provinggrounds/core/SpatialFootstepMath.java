@@ -10,7 +10,7 @@ public final class SpatialFootstepMath {
     public enum PoseKind {
         SPRINT(28.0, 0.95, 1.05),
         WALK(18.0, 0.78, 0.96),
-        SLOW_WALK(9.0, 0.45, 0.90),
+        SLOW_WALK(9.0, 0.195, 0.90),
         PRONE_CRAWL(6.0, 0.38, 0.80),
         SNEAK(4.0, 0.28, 0.85),
         LAND_NORMAL(22.0, 0.88, 0.82),
