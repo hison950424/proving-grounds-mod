@@ -115,8 +115,17 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         };
     }
 
+    private final com.provinggrounds.core.NetLerp netLerp = new com.provinggrounds.core.NetLerp();
+
+    /** 客戶端只跟著伺服器位置走，不自己預測（見 NetLerp）。 */
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+        netLerp.target(x, y, z, Math.max(2, steps));
+    }
+
     @Override
     public void tick() {
+        if (level().isClientSide) { baseTick(); netLerp.step(this); return; }
         super.tick();
         if (!(level() instanceof ServerLevel level) || isRemoved()) return;
         if (start == null) start = position();

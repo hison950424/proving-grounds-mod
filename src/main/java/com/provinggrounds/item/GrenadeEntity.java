@@ -99,10 +99,24 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         return onGround() && getDeltaMovement().equals(Vec3.ZERO);
     }
 
+    private final com.provinggrounds.core.NetLerp netLerp = new com.provinggrounds.core.NetLerp();
+
+    /** 客戶端只跟著伺服器位置走，不自己預測（見 NetLerp）。 */
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+        netLerp.target(x, y, z, Math.max(2, steps));
+    }
+
     @Override
     public void tick() {
         baseTick();
         spinO = spin;
+        if (level().isClientSide()) {
+            netLerp.step(this);
+            Vec3 cv = getDeltaMovement();
+            if (!resting()) spin += (float) Math.min(38.0, cv.length() * 140.0);
+            return;
+        }
         Vec3 v = getDeltaMovement();
         if (resting()) {
             // 腳下的方塊還在才算躺平，被炸掉就繼續掉
