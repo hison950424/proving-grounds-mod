@@ -2730,13 +2730,15 @@ public final class WallClimb {
         if (!WallMovementMath.isWithinClimbReach(topY, takeoffGroundY(p))) return null;
 
         // 確認開口靠玩家側在 topY 上方至少有 0.5 格可探頭／進入空間
-        if (measureTopClearance(level, p, p.getX() + inX * 0.34, topY, p.getZ() + inZ * 0.34, 0.22) < WallMovementMath.CLEARANCE_PEEK) {
+        // 0.89.4：玩家空隙剛好 0.5 格也成立（窺探時眼睛壓低，見 buildPeekTarget）
+        double needClear = isAi(p) ? WallMovementMath.CLEARANCE_PEEK : 0.5 - 1.0e-4;
+        if (measureTopClearance(level, p, p.getX() + inX * 0.34, topY, p.getZ() + inZ * 0.34, 0.22) < needClear) {
             return null;
         }
         double cx = (minX + maxX) * 0.5;
         double cz = (minZ + maxZ) * 0.5;
         double centerClear = measureTopClearance(level, p, cx, topY, cz, 0.26);
-        if (centerClear < WallMovementMath.CLEARANCE_PEEK) {
+        if (centerClear < needClear) {
             return null;
         }
         // 避免剛從露天屋頂跨出進入貼牆滑行時，立刻被起始點上方的露天屋頂吸回去；有上方天花板的開口（窗戶／門洞）不受此限
