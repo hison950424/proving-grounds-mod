@@ -157,12 +157,17 @@ def syringe_icon():
             v = (x + (31 - y) - 31) / 1.414  # 垂直座標
             c = None
             if 0 <= u < 6 and abs(v) < 0.8: c = (205, 210, 216)
-            elif 6 <= u < 8 and abs(v) < 1.8: c = (222, 232, 238)
+            elif 6 <= u < 8 and abs(v) < 1.8: c = (236, 168, 184)   # 粉色針座
             elif 8 <= u < 9.5 and abs(v) < 3.2: c = (222, 232, 238)
-            elif 9.5 <= u < 20 and abs(v) < 2.6: c = (196, 36, 48) if abs(v) < 2.0 else ol
+            elif 9.5 <= u < 20 and abs(v) < 2.6:
+                if abs(v) >= 2.0: c = ol
+                elif v > 1.1 and int(u) % 2 == 0: c = (40, 44, 52)                 # 刻度線
+                elif v < -1.0: c = (232, 96, 104)                                  # 藥液高光
+                else: c = (196, 36, 48)
             elif 20 <= u < 21.5 and abs(v) < 3.2: c = (222, 232, 238)
             elif 21.5 <= u < 22.5 and abs(v) < 6.2: c = (222, 232, 238)
-            elif 22.5 <= u < 27 and abs(v) < 0.9: c = (48, 50, 56)
+            elif 20 <= u < 22.5 and abs(v) < 2.6: c = (40, 42, 48)                # 黑橡膠塞
+            elif 22.5 <= u < 27 and abs(v) < 0.9: c = (206, 216, 224)
             elif 27 <= u < 28.5 and abs(v) < 3.8: c = (222, 232, 238)
             if c: img[y, x] = (*c, 255)
     # 描邊
