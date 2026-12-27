@@ -72,6 +72,83 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     private int scrollA, scrollB, countA, countB;
 
+    private static final String[] PACK_SECTIONS = { "回復", "投擲物", "配件", "彈藥", "其他" };
+    private static final String[] NEAR_SECTIONS = { "槍", "彈藥", "回復", "投擲物", "配件", "其他" };
+
+    /** 附近清單分區：0 槍／近戰、1 彈藥、2 回復、3 投擲物、4 配件、5 其他。 */
+    private static int nearSection(ItemStack st) {
+        if (GunCompat.classify(st) != GunClass.NONE || st.is(GunCompat.MELEE)) return 0;
+        if (st.is(GunCompat.AMMO)) return 1;
+        int p = packSection(st);
+        return p == 0 ? 2 : p == 1 ? 3 : p == 2 ? 4 : 5;
+    }
+
+    /** 讀玩家自訂的分區順序（客戶端設定）；格式不對就用預設。 */
+    private static int[] order(boolean pack) {
+        int n = pack ? 5 : 6;
+        int[] d = new int[n];
+        for (int i = 0; i < n; i++) d[i] = i;
+        try {
+            String s = (pack ? com.provinggrounds.config.PGClientConfig.CLIENT.packOrder : com.provinggrounds.config.PGClientConfig.CLIENT.nearOrder).get();
+            String[] parts = s.split(",");
+            if (parts.length != n) return d;
+            int[] o = new int[n];
+            boolean[] seen = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                int v = Integer.parseInt(parts[i].trim());
+                if (v < 0 || v >= n || seen[v]) return d;
+                seen[v] = true;
+                o[i] = v;
+            }
+            return o;
+        } catch (RuntimeException e) {
+            return d;
+        }
+    }
+
+    private static int posOf(int[] ord, int sec) {
+        for (int i = 0; i < ord.length; i++) if (ord[i] == sec) return i;
+        return sec;
+    }
+
+    /** 標題列代表哪個分區（不是分區標題回 -1）。 */
+    private static int sectionOf(Cell c) {
+        if (c.slot != null || c.panel == PANEL_EQUIP) return -1;
+        String[] names = c.panel == PANEL_PACK ? PACK_SECTIONS : NEAR_SECTIONS;
+        for (int i = 0; i < names.length; i++) if (names[i].equals(c.label)) return i;
+        return -1;
+    }
+
+    /** 把某分區往前（dir＝-1）或往後（+1）移一格，跳過目前沒出現的分區，存進客戶端設定。 */
+    private void moveSection(int panel, int sec, int dir) {
+        boolean pack = panel == PANEL_PACK;
+        int[] ord = order(pack);
+        java.util.Set<Integer> present = new java.util.HashSet<>();
+        for (Cell c : cells()) if (c.panel == panel) { int s = sectionOf(c); if (s >= 0) present.add(s); }
+        int i = posOf(ord, sec);
+        int j = i + dir;
+        while (j >= 0 && j < ord.length && !present.contains(ord[j])) j += dir;
+        if (j < 0 || j >= ord.length) return;
+        int t = ord[i]; ord[i] = ord[j]; ord[j] = t;
+        StringBuilder sb = new StringBuilder();
+        for (int k = 0; k < ord.length; k++) sb.append(k == 0 ? "" : ",").append(ord[k]);
+        var v = pack ? com.provinggrounds.config.PGClientConfig.CLIENT.packOrder : com.provinggrounds.config.PGClientConfig.CLIENT.nearOrder;
+        v.set(sb.toString());
+        v.save();
+        scrollA = scrollA; // 版面由 cells() 每次重算
+    }
+
+    /** 自己背包的分區：0 回復（電池、核心、繃帶、針頭、補品）、1 投擲物、2 配件、3 彈藥、4 其他。 */
+    private static int packSection(ItemStack st) {
+        net.minecraft.world.item.Item it = st.getItem();
+        if (it instanceof com.provinggrounds.item.ArmorBatteryItem || it instanceof com.provinggrounds.item.EvolutionCoreItem
+            || com.provinggrounds.modes.br.HotbarRules.kind(st) == com.provinggrounds.modes.br.HotbarRules.Kind.HEALING) return 0;
+        if (com.provinggrounds.modes.br.HotbarRules.kind(st) == com.provinggrounds.modes.br.HotbarRules.Kind.THROWABLE) return 1;
+        if (GunCompat.isAttachment(st)) return 2;
+        if (st.is(GunCompat.AMMO)) return 3;
+        return 4;
+    }
+
     // ── 附近欄分類與排序（0.88.17）──
     private static final String[] FILTERS = { "全", "武", "彈", "補", "投", "配" };
     private static final String[] FILTER_NAMES = { "全部", "武器", "彈藥", "補給", "投擲", "配件" };
@@ -189,10 +266,24 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             // 0.88.17：附近一格一列不合併；依分類篩選；有用的排前面、用不到的排後面（同等級維持原順序）
             List<Cell> items = new ArrayList<>();
             for (Slot s : gs) if (s.hasItem() && inFilter(s.getItem())) items.add(new Cell(s, 0, 0, AW, ROW, PANEL_NEAR, ""));
-            items.sort((x, y) -> Integer.compare(sortKey(y.slot.getItem()), sortKey(x.slot.getItem())));
+            int[] ordN = order(false);
+            items.sort((x, y) -> {
+                int sx = posOf(ordN, nearSection(x.slot.getItem())), sy = posOf(ordN, nearSection(y.slot.getItem()));
+                if (sx != sy) return Integer.compare(sx, sy);
+                return Integer.compare(sortKey(y.slot.getItem()), sortKey(x.slot.getItem()));
+            });
+            List<Cell> withHeads = new ArrayList<>();
+            int lastNs = -1;
+            for (Cell it : items) {
+                int ns = nearSection(it.slot.getItem());
+                if (ns != lastNs) { withHeads.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, NEAR_SECTIONS[ns])); lastNs = ns; }
+                withHeads.add(it);
+            }
+            items = withHeads;
             String title = ground ? "地面物品" : kind == 1 ? "物資箱 " + (++crateN) : "墓碑";
             if (filter != 0 && items.isEmpty()) continue;
-            a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, title + (items.isEmpty() ? "（空）" : "")));
+            boolean noItems = items.isEmpty();
+            a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, title + (noItems ? "（空）" : "")));
             a.addAll(items);
         }
         if (m.groups.isEmpty()) a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, "附近沒有東西"));
@@ -203,7 +294,20 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         List<Slot> bs = new ArrayList<>();
         for (int i = 0; i < 27; i++) bs.add(m.slots.get(PackMenu.MAIN + i));
         for (int i = 3; i < 5; i++) bs.add(m.slots.get(PackMenu.HOTBAR + i));
-        b.addAll(merged(bs, BW, PANEL_PACK));
+        // 0.89.5：自己背包分區塊帶小標題，戰鬥中能用的在前：回復→投擲物→配件→彈藥→其他（區內能用的排前）
+        int[] ordP = order(true);
+        List<Cell> mine = merged(bs, BW, PANEL_PACK);
+        mine.sort((x, y) -> {
+            int sx = posOf(ordP, packSection(x.slot.getItem())), sy = posOf(ordP, packSection(y.slot.getItem()));
+            if (sx != sy) return Integer.compare(sx, sy);
+            return Integer.compare(rank(y.slot.getItem()), rank(x.slot.getItem()));
+        });
+        int lastSec = -1;
+        for (Cell c : mine) {
+            int sec = packSection(c.slot.getItem());
+            if (sec != lastSec) { b.add(new Cell(null, 0, 0, BW, ROW, PANEL_PACK, PACK_SECTIONS[sec])); lastSec = sec; }
+            b.add(c);
+        }
         countB = b.size();
         place(out, b, leftPos + BX, scrollB, visibleRows());
         // 背包欄底下：快捷欄 6～9 四格（可拖進來；停在背包物品上按 6～9 也能直接放進去）
@@ -338,6 +442,10 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             boolean hover = c.has(mx, my);
             if (c.slot == null) { // 群組標題
                 g.drawString(font, c.label, c.x + 3, c.y + 5, HEAD, false);
+                if (sectionOf(c) >= 0) { // 分區標題：右側 ▲▼ 調整順序
+                    g.drawString(font, "▲", c.x + c.w - 24, c.y + 5, DIM, false);
+                    g.drawString(font, "▼", c.x + c.w - 12, c.y + 5, DIM, false);
+                }
                 continue;
             }
             ItemStack st = c.slot.getItem();
@@ -582,6 +690,10 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             return true;
         }
         Cell c = cellAt(mx, my);
+        if (c != null && c.slot == null && button == 0 && sectionOf(c) >= 0 && mx >= c.x + c.w - 26) {
+            moveSection(c.panel, sectionOf(c), mx < c.x + c.w - 13 ? -1 : 1);
+            return true;
+        }
         if (c == null || c.slot == null || !c.slot.hasItem()) return false;
         if (button == 1) { // 右鍵丟棄一組（附近清單的不丟）；Shift＋右鍵選丟棄數量
             if (c.panel == PANEL_NEAR) return true;

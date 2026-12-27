@@ -35,6 +35,7 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.IntValue smokePatches;
     public final ForgeConfigSpec.DoubleValue groundItemScale, handItemScale;
     public final ForgeConfigSpec.BooleanValue fovLock;
+    public final ForgeConfigSpec.ConfigValue<String> packOrder, nearOrder;
     public final ForgeConfigSpec.ConfigValue<String> flashColor;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
     public final ForgeConfigSpec.DoubleValue compassScale;
@@ -68,6 +69,10 @@ public final class PGClientConfig {
             .defineInRange("smoke_patches", 60, 20, 200);
         groundItemScale = builder.comment("地上掉落物的整體大小倍率（在原有縮放之上再乘；0.5＝一半大小）")
             .defineInRange("ground_item_scale", 0.5, 0.1, 1.0);
+        packOrder = builder.comment("背包畫面：自己背包各分區的排列順序（0回復 1投擲物 2配件 3彈藥 4其他），在畫面上用小標題旁的箭頭調整")
+            .define("pack_section_order", "0,1,2,3,4");
+        nearOrder = builder.comment("背包畫面：左側附近清單各分區的排列順序（0槍 1彈藥 2回復 3投擲物 4配件 5其他）")
+            .define("near_section_order", "0,1,2,3,4,5");
         handItemScale = builder.comment("手上拿的一般物品（不含槍、近戰、投擲物）第一人稱的大小倍率；1.0＝原版大小")
             .defineInRange("hand_item_scale", 1.3, 0.5, 2.0);
         builder.pop();
