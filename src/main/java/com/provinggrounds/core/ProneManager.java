@@ -255,6 +255,20 @@ public final class ProneManager {
         GROUND_PRONE.remove(id); DIVING.remove(id); NO_DIVE_UNTIL.remove(id); INTENT.remove(id);
     }
 
+    /** 重生、跳傘落地：清掉飛撲紀錄與冷卻，並一律通知客戶端重設飛撲旗標（不動趴下姿勢）。 */
+    public static void resetDive(ServerPlayer p) {
+        if (!(p instanceof com.provinggrounds.modes.br.ai.AiPlayer)) {
+            PGNetwork.sendTo(p, new com.provinggrounds.network.DiveStatePacket(false, false, 0, 0, 0));
+        }
+        forget(p.getUUID());
+    }
+
+    /** 偵錯用：這個玩家目前是否還有飛撲紀錄、是否是飛撲、是否趴著。 */
+    public static String debugState(UUID id) {
+        Air air = DIVING.get(id);
+        return "DIVING=" + (air != null) + (air != null ? "(dive=" + air.dive() + ")" : "") + " prone=" + PRONE.contains(id);
+    }
+
     /** 立刻解除趴下（遊戲開始／結束還原時用）；不動姿勢以外的東西。 */
     public static void clear(ServerPlayer p) {
         if (DIVING.containsKey(p.getUUID()) && !(p instanceof com.provinggrounds.modes.br.ai.AiPlayer)) {

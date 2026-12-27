@@ -65,6 +65,8 @@ public final class Footsteps {
     /** 兩次腳步聲之間水平步距至少要走這麼多（原版正常步伐約 0.6～1.0，趴爬／蹲走也遠大於此）。 */
     private static final float MIN_WALK_BETWEEN_STEPS = 0.25f;
     /** 伺服器：本次滯空期間的最高 Y（落地聲要求落差夠大，貼地 onGround 抖動不算落地）。 */
+    /** 伺服器：已確實離地（滯空 ≥3 tick 或飛撲滯空）而尚未播過落地聲的玩家。沒有這個紀錄就不播落地聲（飛撲落地也一樣）。 */
+    private static final Set<UUID> LAND_ARMED = ConcurrentHashMap.newKeySet();
     private static final Map<UUID, Double> SERVER_AIR_MAX_Y = new ConcurrentHashMap<>();
     /** 落地聲最少要有這麼多的垂直落差（原版起跳約 1.25，貼地抖動遠小於此）。 */
     private static final double MIN_LAND_DROP = 0.3;
@@ -107,13 +109,17 @@ public final class Footsteps {
         SERVER_LAST_STEP_WALK.remove(id);
         SERVER_LAST_STEP_POS.remove(id);
         SERVER_AIR_MAX_Y.remove(id);
+        LAND_ARMED.remove(id);
         DBG.remove(id);
         DBG_LAST_GROUND.remove(id);
     }
 
     /** 重生、換維度、登入、跳傘落地：伺服器端每人的步距與落地基準全部重設（舊玩家物件的 walkDist 與位置不可沿用）。 */
     @SubscribeEvent
-    public static void onRespawn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerRespawnEvent e) { clearServerPlayer(e.getEntity().getUUID()); }
+    public static void onRespawn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerRespawnEvent e) {
+        clearServerPlayer(e.getEntity().getUUID());
+        if (e.getEntity() instanceof ServerPlayer sp) ProneManager.resetDive(sp); // 飛撲紀錄與客戶端飛撲旗標一併重設
+    }
     @SubscribeEvent
     public static void onDimChange(net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent e) { clearServerPlayer(e.getEntity().getUUID()); }
     @SubscribeEvent
@@ -235,11 +241,16 @@ public final class Footsteps {
         }
 
         if (!(p instanceof ServerPlayer sp)) return;
+        if (!LAND_ARMED.remove(sp.getUUID())) { // 沒有真的離地過就不播（飛撲紀錄卡住、onGround 抖動都擋在這）
+            if (DEBUG) com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 擋下落地聲（未離地過） {} dive={} {}", sp.getGameProfile().getName(), dive, ProneManager.debugState(sp.getUUID()));
+            return;
+        }
         long now = sp.server.getTickCount();
         Long last = SERVER_LAST_LAND_TICK.get(sp.getUUID());
         if (last != null && now - last < 4L) return;
         SERVER_LAST_LAND_TICK.put(sp.getUUID(), now);
         dbg(sp.getUUID(), 2);
+        if (DEBUG) com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 發落地聲 {} 飛撲={} {} pos={}", sp.getGameProfile().getName(), dive, ProneManager.debugState(sp.getUUID()), sp.position());
         dispatchFromServer(sp, soundId, pose, false, highFreq);
     }
 
@@ -294,14 +305,18 @@ public final class Footsteps {
                 boolean droppedEnough = maxY != null && maxY - sp.getY() >= MIN_LAND_DROP;
                 if ((air >= 4 && droppedEnough) || dive) {
                     playLanding(sp, dive);
-                } else if (DEBUG && air >= 4) {
+                } else if (air < 4 || !droppedEnough) {
+                    LAND_ARMED.remove(sp.getUUID()); // 沒有真的落地（落差不足的抖動），解除
+                }
+                if (DEBUG && air >= 4 && !((air >= 4 && droppedEnough) || dive)) {
                     com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 擋下落地聲（落差不足） {} air={} drop={}", sp.getGameProfile().getName(), air, maxY == null ? null : maxY - sp.getY());
                 }
                 SERVER_AIR_TICKS.put(sp.getUUID(), 0);
             } else {
                 SERVER_AIR_MAX_Y.merge(sp.getUUID(), sp.getY(), Math::max);
-                SERVER_AIR_TICKS.merge(sp.getUUID(), 1, Integer::sum);
-                if (ProneManager.isMidairDiving(sp)) SERVER_WAS_DIVING.add(sp.getUUID());
+                int airNow = SERVER_AIR_TICKS.merge(sp.getUUID(), 1, Integer::sum);
+                if (airNow >= 3) LAND_ARMED.add(sp.getUUID());
+                if (ProneManager.isMidairDiving(sp)) { SERVER_WAS_DIVING.add(sp.getUUID()); LAND_ARMED.add(sp.getUUID()); }
             }
         }
     }
