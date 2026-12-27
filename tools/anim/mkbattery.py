@@ -24,11 +24,11 @@ os.makedirs(B+'animations/item',exist_ok=True)
 json.dump(anim,open(B+'animations/item/battery.animation.json','w'),indent=1)
 # ── 幾何：從物品模型的 elements 轉成 bedrock cubes（TaCZ 手臂骨架沿用手榴彈）
 K=2.4   # 手持放大：原 0.8 的 3 倍（0.89.6）
-def make(model,name,yoff=0.0,xoff=0.0):
+def make(model,name,yoff=0.0,xoff=0.0,scale=1.0):
     m=json.load(open(B+'models/item/%s.json'%model)); tex=m['texture_size'][0]
     g=json.load(open(B+'geo_models/throwable/frag_grenade_geo.json'))
     G=g['minecraft:geometry'][0]; G['description'].update({'identifier':'geometry.pg_'+name,'texture_width':tex,'texture_height':tex})
-    k=K
+    k=K*scale
     cubes=[]
     for e in m['elements']:
         f,t=e['from'],e['to']
@@ -46,7 +46,7 @@ def make(model,name,yoff=0.0,xoff=0.0):
         if bn['name']=='ring': bn['cubes']=[]
     json.dump(g,open(B+'geo_models/item/%s_geo.json'%name,'w'),indent=1)
 os.makedirs(B+'geo_models/item',exist_ok=True)
-make('armor_battery','armor_battery',-2.9,4.8); make('armor_battery_large','armor_battery_large',-12.0,0.5)
+make('armor_battery','armor_battery',-2.9,4.8); make('armor_battery_large','armor_battery_large',-6.32,0.5,2/3)  # 0.89.x：大型縮為 2/3（中心位置不變，xoff=中心 x 保持）
 print('ok')
 
 def core():
