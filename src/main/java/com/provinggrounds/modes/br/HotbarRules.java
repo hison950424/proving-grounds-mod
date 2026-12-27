@@ -253,7 +253,7 @@ public final class HotbarRules {
     }
 
     /** 從設定 [battle_royale.hotbar].random_melee 隨機挑一把近戰武器（格式同 /give）；清單是空的或都解析失敗時回傳空物品。 */
-    private static ItemStack randomMelee(ServerPlayer p) {
+    public static ItemStack randomMelee(ServerPlayer p) {
         java.util.List<? extends String> list;
         try {
             list = com.provinggrounds.config.PGConfig.SERVER.randomMelee.get();

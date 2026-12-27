@@ -268,12 +268,47 @@ public final class VenueCombat {
         }
         boolean want = inDeathmatch(p);
         hideSoloName(p, want);
+        if (want) keepKnifeSlot(p);
         if (want && IMMEDIATE.add(p.getUUID())) {
+            stripArmor(p);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, 1f));
         } else if (!want && IMMEDIATE.remove(p.getUUID())) { // 離開：改回伺服器的遊戲規則
             boolean rule = p.level().getGameRules().getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, rule ? 1f : 0f));
         }
+    }
+
+    /** 進迷你死鬥：脫掉身上與物品欄裡所有防具（創造模式管理員不受影響）。 */
+    private static void stripArmor(ServerPlayer p) {
+        if (p.isCreative()) return;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).getItem() instanceof net.minecraft.world.item.ArmorItem) inv.setItem(i, ItemStack.EMPTY);
+        }
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    /** 區域內快捷欄第 3 格固定是刀：身上有刀就移到第 3 格（原本第 3 格的東西換到刀原來的位置，不刪），沒有就隨機給一把。 */
+    private static void keepKnifeSlot(ServerPlayer p) {
+        if (p.isCreative()) return;
+        var inv = p.getInventory();
+        int slot = com.provinggrounds.modes.br.HotbarRules.PISTOL;
+        if (inv.getItem(slot).is(com.provinggrounds.compat.GunCompat.MELEE)) return;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (i != slot && inv.getItem(i).is(com.provinggrounds.compat.GunCompat.MELEE)) {
+                ItemStack knife = inv.getItem(i), other = inv.getItem(slot);
+                inv.setItem(slot, knife);
+                inv.setItem(i, other);
+                p.inventoryMenu.broadcastChanges();
+                return;
+            }
+        }
+        ItemStack knife = com.provinggrounds.modes.br.HotbarRules.randomMelee(p);
+        if (knife.isEmpty()) return;
+        ItemStack other = inv.getItem(slot);
+        inv.setItem(slot, knife);
+        if (!other.isEmpty() && !inv.add(other)) p.drop(other, false);
+        p.inventoryMenu.broadcastChanges();
     }
 
     private static final String MDM_PREFIX = "pgmdm_";
