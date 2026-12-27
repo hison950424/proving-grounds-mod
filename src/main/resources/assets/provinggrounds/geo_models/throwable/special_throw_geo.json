@@ -1,0 +1,373 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.pg_special_throw",
+    "texture_width": 16,
+    "texture_height": 16,
+    "visible_bounds_width": 4,
+    "visible_bounds_height": 4,
+    "visible_bounds_offset": [
+     0,
+     0.75,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "rarm",
+     "parent": "root",
+     "pivot": [
+      -9.7795,
+      -4.3995,
+      16.8952
+     ]
+    },
+    {
+     "name": "r",
+     "parent": "rarm",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "righthand",
+     "parent": "r",
+     "pivot": [
+      6,
+      19,
+      -4
+     ]
+    },
+    {
+     "name": "righthand_pos",
+     "parent": "righthand",
+     "pivot": [
+      0,
+      8,
+      -4
+     ],
+     "cubes": [
+      {
+       "origin": [
+        4,
+        8,
+        -6
+       ],
+       "size": [
+        3,
+        12,
+        4
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "east": {
+         "uv": [
+          1,
+          0
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "south": {
+         "uv": [
+          2,
+          0
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "west": {
+         "uv": [
+          0,
+          3
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "up": {
+         "uv": [
+          3,
+          0
+         ],
+         "uv_size": [
+          1,
+          1
+         ]
+        },
+        "down": {
+         "uv": [
+          1,
+          4
+         ],
+         "uv_size": [
+          1,
+          -1
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "grenade",
+     "parent": "r",
+     "pivot": [
+      0,
+      6,
+      0
+     ]
+    },
+    {
+     "name": "base",
+     "parent": "grenade",
+     "pivot": [
+      0,
+      6,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -2.5,
+        3.5,
+        -2.5
+       ],
+       "size": [
+        5,
+        5,
+        5
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          16,
+          16
+         ]
+        },
+        "east": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          16,
+          16
+         ]
+        },
+        "south": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          16,
+          16
+         ]
+        },
+        "west": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          16,
+          16
+         ]
+        },
+        "up": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          16,
+          16
+         ]
+        },
+        "down": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          16,
+          16
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "ring",
+     "parent": "grenade",
+     "pivot": [
+      2.3,
+      11.5,
+      0
+     ],
+     "cubes": []
+    },
+    {
+     "name": "larm",
+     "parent": "root",
+     "pivot": [
+      29.7795,
+      -4.3995,
+      16.8952
+     ]
+    },
+    {
+     "name": "l",
+     "parent": "larm",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "lefthand",
+     "parent": "l",
+     "pivot": [
+      -6,
+      19,
+      -4
+     ]
+    },
+    {
+     "name": "lefthand_pos",
+     "parent": "lefthand",
+     "pivot": [
+      0,
+      8,
+      -4
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -7,
+        8,
+        -6
+       ],
+       "size": [
+        3,
+        12,
+        4
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "east": {
+         "uv": [
+          1,
+          0
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "south": {
+         "uv": [
+          2,
+          0
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "west": {
+         "uv": [
+          0,
+          3
+         ],
+         "uv_size": [
+          1,
+          3
+         ]
+        },
+        "up": {
+         "uv": [
+          3,
+          0
+         ],
+         "uv_size": [
+          1,
+          1
+         ]
+        },
+        "down": {
+         "uv": [
+          1,
+          4
+         ],
+         "uv_size": [
+          1,
+          -1
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "idle_view",
+     "pivot": [
+      10,
+      13.0,
+      33.0
+     ]
+    },
+    {
+     "name": "camera",
+     "pivot": [
+      10,
+      13.0,
+      33.0
+     ]
+    }
+   ]
+  }
+ ]
+}

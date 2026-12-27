@@ -67,7 +67,18 @@ public final class SpecialPreviewClient {
     private static long animSince;
     private static boolean animThrow;
     private static final float THROW_MS = 220f, STOW_MS = 150f;
-    private static int heldSlot, confirmWait;
+    /** 丟出類走 TaCZ 動畫時的尾段：甩出動畫約 0.5 秒、收起 0.4 秒。 */
+    private static final float TACZ_THROW_MS = 700f;
+
+    private static boolean taczHand(@Nullable SpecialType t) {
+        return t != null && SpecialPreviewSpec.isThrowable(t) && com.provinggrounds.compat.PgSpecialHand.available();
+    }
+
+    private static float tailMs(SpecialType t, boolean thrown) {
+        if (taczHand(t)) return thrown ? TACZ_THROW_MS : com.provinggrounds.compat.PgSpecialHand.putAwayMs();
+        return thrown ? THROW_MS : STOW_MS;
+    }
+    private static int heldSlot, confirmWait, pinTicks;
     private static long heldSince;
     /** 其他人手上的特殊道具（實體編號 → 種類）。 */
     private static final Map<Integer, SpecialType> OTHERS = new ConcurrentHashMap<>();
@@ -131,7 +142,10 @@ public final class SpecialPreviewClient {
             return;
         }
         pinPulled = false;
+        pinTicks = 0;
         confirmWait = 0;
+        if (SpecialPreviewSpec.isThrowable(type)) com.provinggrounds.compat.PgSpecialHand.reset(new ItemStack(SpecialRegistry.item(type)));
+        animType = null;
         heldSlot = p.getInventory().selected;
         heldSince = System.currentTimeMillis();
         localType = type;
@@ -140,6 +154,7 @@ public final class SpecialPreviewClient {
 
     private static void stow() {
         if (localType == null) return;
+        if (taczHand(localType)) com.provinggrounds.compat.PgSpecialHand.exit(new ItemStack(SpecialRegistry.item(localType)));
         startAnim(localType, false);
         drop();
         if (Minecraft.getInstance().getConnection() != null) send(SpecialUsePacket.CANCEL);
@@ -150,7 +165,9 @@ public final class SpecialPreviewClient {
     private static void pressUse(LocalPlayer p) {
         if (confirmWait > 0 || pinPulled) return;
         if (SpecialPreviewSpec.isThrowable(localType)) {
+            if (taczHand(localType) && System.currentTimeMillis() - heldSince < com.provinggrounds.compat.PgSpecialHand.drawMs()) return; // 取出動畫還沒播完
             pinPulled = true;
+            pinTicks = 0;
             p.playSound(SoundEvents.LEVER_CLICK, 0.55f, 1.45f);
         } else {
             confirm();
@@ -162,7 +179,15 @@ public final class SpecialPreviewClient {
     }
 
     private static void confirm() {
-        if (SpecialPreviewSpec.isThrowable(localType)) startAnim(localType, true);
+        if (SpecialPreviewSpec.isThrowable(localType)) {
+            if (taczHand(localType) && pinTicks < com.provinggrounds.compat.PgSpecialHand.PREPARE) { // 拔銷還沒完成：放開只是取消
+                pinPulled = false;
+                com.provinggrounds.compat.PgSpecialHand.setUsing(false, 0);
+                return;
+            }
+            startAnim(localType, true);
+            com.provinggrounds.compat.PgSpecialHand.setUsing(false, 0);
+        }
         pinPulled = false;
         confirmWait = CONFIRM_WAIT;
         send(SpecialUsePacket.CONFIRM);
@@ -230,6 +255,8 @@ public final class SpecialPreviewClient {
             return;
         }
         if (confirmWait > 0) confirmWait--;
+        if (pinPulled) pinTicks++;
+        com.provinggrounds.compat.PgSpecialHand.setUsing(pinPulled, pinTicks);
         if (!p.isAlive() || p.isSpectator() || p.getInventory().selected != heldSlot
             || SpecialItem.typeOf(SpecialSlot.get(p)) != localType || handsBusy(p)) {
             stow();
@@ -253,7 +280,7 @@ public final class SpecialPreviewClient {
         LocalPlayer p = mc.player;
         if (p == null) return;
         SpecialType shown = localType;
-        float animT = animType == null ? 1f : (System.currentTimeMillis() - animSince) / (animThrow ? THROW_MS : STOW_MS);
+        float animT = animType == null ? 1f : (System.currentTimeMillis() - animSince) / tailMs(animType, animThrow);
         if (shown == null) { // 已經收起／丟出：把剩下的動畫畫完
             if (animType == null || animT >= 1f) return;
             shown = animType;
@@ -261,6 +288,8 @@ public final class SpecialPreviewClient {
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         boolean right = p.getMainArm() == HumanoidArm.RIGHT;
+        if (taczHand(shown) && com.provinggrounds.compat.PgSpecialHand.render(p, new ItemStack(SpecialRegistry.item(shown)), right,
+            event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick())) return; // TaCZ 動畫引擎
         float raise = 1f - Math.min(1f, (System.currentTimeMillis() - heldSince) / RAISE_MS);
         float bob = Mth.sin((p.tickCount + event.getPartialTick()) * 0.14f) * 0.012f;
         float pull = pinPulled ? 1f : 0f; // 投擲預備：往上往後收
