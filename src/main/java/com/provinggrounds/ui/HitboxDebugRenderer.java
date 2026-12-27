@@ -56,7 +56,7 @@ public final class HitboxDebugRenderer {
             double x = Mth.lerp(pt, p.xo, p.getX()) - cam.x;
             double y = Mth.lerp(pt, p.yo, p.getY()) - cam.y;
             double z = Mth.lerp(pt, p.zo, p.getZ()) - cam.z;
-            List<Hitbox.PartBox> parts = Hitbox.computeParts(p, pt);
+            List<Hitbox.PartBox> parts = Hitbox.withBigHead(p, Hitbox.computeParts(p, pt));
             for (Hitbox.PartBox part : parts) {
                 drawPart(lines, m, x, y, z, part, part.kind() == 5 ? 0xFF4040 : 0xFFE040);
             }

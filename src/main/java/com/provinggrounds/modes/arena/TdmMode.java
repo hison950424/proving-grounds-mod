@@ -176,6 +176,11 @@ public final class TdmMode extends ArenaMode {
     @Override
     protected void onRespawned(ServerPlayer p, ArenaPlayer ap) {
         if (!hasGun(p)) giveStarterPistol(p, ap); // 身上沒有任何槍：補發初始手槍到第 3 格
+        // 重生後身上所有槍械的彈匣回滿（備彈由彈藥箱 ensureOne 每秒維持）
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (com.provinggrounds.compat.GunCompat.gunId(inv.getItem(i)) != null) com.provinggrounds.compat.GunCompat.fillAmmo(inv.getItem(i));
+        }
         refillConsumables(p, ap, false);
         refillTeamHeals(p, false);
         giveSupportRespawnThrowable(p, ap);

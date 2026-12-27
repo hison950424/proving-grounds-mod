@@ -249,7 +249,7 @@ public final class ClientPrank {
 
     // ── 大頭模式 ─────────────────────────────────────────────────────────────
 
-    private static float headScale(Entity e) { return SpecialHooks.bigHead(e) ? EntityScaleManager.BIG_HEAD : 1f; }
+    private static float headScale(Entity e) { return SpecialHooks.bigHead(e) ? EntityScaleManager.BIG_HEAD : (e instanceof net.minecraft.world.entity.player.Player ? EntityScaleManager.HEAD_NORMAL : 1f); }
 
     private static void scale(ModelPart part, float s) { part.xScale = part.yScale = part.zScale = s; }
 

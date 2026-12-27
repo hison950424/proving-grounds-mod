@@ -593,11 +593,13 @@ public final class Hitbox {
             kind);
     }
 
-    /** 大頭模式：頭部以脖子（局部原點）為中心放大；其他人原樣回傳。 */
-    private static List<PartBox> withBigHead(Entity e, List<PartBox> parts) {
-        if (!com.provinggrounds.special.SpecialHooks.bigHead(e)) return parts;
+    /** 頭部判定：頭以脖子（局部原點）為中心縮放；大頭模式 3 倍，平常 0.65 倍（與渲染同步）。 */
+    public static List<PartBox> withBigHead(Entity e, List<PartBox> parts) {
+        float s = com.provinggrounds.special.SpecialHooks.bigHead(e)
+            ? com.provinggrounds.special.EntityScaleManager.BIG_HEAD : com.provinggrounds.special.EntityScaleManager.HEAD_NORMAL;
+        if (s == 1f) return parts;
         List<PartBox> out = new ArrayList<>(parts.size());
-        for (PartBox p : parts) out.add(p.kind() == 5 ? enlarge(p, com.provinggrounds.special.EntityScaleManager.BIG_HEAD) : p);
+        for (PartBox p : parts) out.add(p.kind() == 5 ? enlarge(p, s) : p);
         return out;
     }
 
