@@ -98,16 +98,24 @@ if (-not (Test-Path -LiteralPath $jar)) { Stop-Deploy "找不到編譯好的 $ja
 
 # ── 2. 替換模組 ──
 Write-Host "[2/4] 替換模組（$version）" -ForegroundColor Cyan
-$running = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
-    Where-Object { $_.CommandLine -match 'forge/1\.20\.1-[\d.]+/win_args\.txt|Proving Grounds_Client_Mod' }
-if ($running) { Stop-Deploy '伺服器或 Minecraft 客戶端還開著，請全部關閉後再執行一次。' }
+# 伺服器與客戶端分開偵測：開著的那一邊只跳過它的步驟並提示，其他步驟照常做完，最後列出結果。
+$procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'")
+$serverRunning = @($procs | Where-Object { $_.CommandLine -match 'forge/1\.20\.1-[\d.]+/win_args\.txt' }).Count -gt 0
+$clientRunning = @($procs | Where-Object { $_.CommandLine -match 'Proving Grounds_Client_Mod' }).Count -gt 0
+$summary = New-Object System.Collections.Generic.List[string]
+if ($serverRunning) { Write-Host '  偵測到伺服器還開著：會跳過伺服器的模組替換與測試伺服器啟動（其他步驟照常）。' -ForegroundColor Yellow }
+if ($clientRunning) { Write-Host '  偵測到 Minecraft 客戶端還開著：會跳過客戶端的模組替換與整包打包（其他步驟照常）。' -ForegroundColor Yellow }
 foreach ($dir in $modsDirs) { if (-not (Test-Path -LiteralPath $dir)) { Stop-Deploy "找不到資料夾：$dir" } }
 foreach ($dir in $modsDirs) {
+    $isClientDir = $dir.StartsWith($instance, [StringComparison]::OrdinalIgnoreCase)
+    if ($isClientDir -and $clientRunning) { Write-Host "  跳過（客戶端還開著）：$dir" -ForegroundColor Yellow; $summary.Add("跳過：客戶端模組替換（客戶端還開著）"); continue }
+    if (-not $isClientDir -and $serverRunning) { Write-Host "  跳過（伺服器還開著）：$dir" -ForegroundColor Yellow; $summary.Add("跳過：伺服器模組替換（伺服器還開著）"); continue }
     Get-ChildItem -LiteralPath $dir -File -Filter '*.jar' |
         Where-Object { $_.Name -like 'provinggrounds-*.jar' -or $_.Name -like 'proving-grounds-mod*.jar' } |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force; Write-Host "  刪除舊版：$($_.FullName)" }
     Copy-Item -LiteralPath $jar -Destination $dir -Force
     Write-Host "  已放入：$dir" -ForegroundColor Green
+    $summary.Add($(if ($isClientDir) { '已部署：客戶端模組' } else { '已部署：伺服器模組' }))
 }
 
 # 刪除目錄裡舊版本的單一模組 zip（只認 provinggrounds-數字.數字.數字.zip，且不是這次的檔名；其他檔案一律不碰）
@@ -132,6 +140,10 @@ $exclude = @('mods-backup', 'tacz_backup', 'logs', 'crash-reports', 'saves', 'sc
              'coremods', 'texturepacks', 'server-resource-packs', '.fabric', 'downloads')
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $tmp = "$zipPath.tmp"
+if ($clientRunning) {
+    Write-Host '  跳過整包打包（客戶端還開著，裡面的模組還是舊版）；桌面上原有的整包不動。' -ForegroundColor Yellow
+    $summary.Add('跳過：客戶端整包 zip（客戶端還開著）')
+} else {
 if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
 $zip = [System.IO.Compression.ZipFile]::Open($tmp, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
@@ -155,6 +167,8 @@ try {
 } finally { $zip.Dispose() }
 Move-Item -LiteralPath $tmp -Destination $zipPath -Force
 Write-Host "  完成：$zipPath" -ForegroundColor Green
+$summary.Add('已完成：客戶端整包 zip')
+}
 
 # 另外打包一份只有本模組 jar 的 zip（給已經有整包、只需要更新模組的玩家）
 $modZip = Join-Path ([Environment]::GetFolderPath('Desktop')) "provinggrounds-$version.zip"
@@ -167,9 +181,23 @@ try {
 } finally { $zip.Dispose() }
 Move-Item -LiteralPath $modTmp -Destination $modZip -Force
 Write-Host "  單一模組：$modZip" -ForegroundColor Green
+$summary.Add('已完成：單一模組 zip')
 Remove-OldModZips (Split-Path -Parent $modZip) (Split-Path -Leaf $modZip)
 
 Export-ReleaseNotes $version
+$summary.Add('已執行：抓更新內容 txt（抓不到只提示）')
+
+function Show-Summary {
+    Write-Host ''
+    Write-Host '── 部署結果 ──' -ForegroundColor Cyan
+    foreach ($line in $summary) { Write-Host "  $line" -ForegroundColor $(if ($line.StartsWith('跳過')) { 'Yellow' } else { 'Green' }) }
+}
+if ($serverRunning) {
+    Write-Host '[4/4] 跳過啟動測試伺服器（伺服器還開著）。' -ForegroundColor Yellow
+    $summary.Add('跳過：啟動測試伺服器（伺服器還開著）')
+    Show-Summary
+    exit 0
+}
 
 # ── 4. 啟動測試伺服器，只顯示報錯 ──
 $serverDir = Split-Path -Parent $modsDirs[0]
@@ -197,3 +225,5 @@ try {
     }
 } finally { $writer.Dispose() }
 Write-Host "伺服器已結束，共篩出 $count 行報錯／相關訊息。" -ForegroundColor Cyan
+$summary.Add('已完成：測試伺服器啟動與報錯篩選')
+Show-Summary
