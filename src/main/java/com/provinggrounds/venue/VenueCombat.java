@@ -156,11 +156,41 @@ public final class VenueCombat {
             }
         }
         boolean want = inDeathmatch(p);
+        hideSoloName(p, want);
         if (want && IMMEDIATE.add(p.getUUID())) {
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, 1f));
         } else if (!want && IMMEDIATE.remove(p.getUUID())) { // 離開：改回伺服器的遊戲規則
             boolean rule = p.level().getGameRules().getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, rule ? 1f : 0f));
+        }
+    }
+
+    private static final String MDM_PREFIX = "pgmdm_";
+
+    /**
+     * 迷你死鬥：未分隊（孤狼）的人各自放進一個原版隊伍並設「只對自己隊伍顯示名條」，
+     * 於是未分隊與孤狼彼此看不到頭上名條（蹲下、隔牆、準心指到都一樣，伺服器端就不送顯示）。
+     * 有編隊的玩家不動（同隊照舊）。離開迷你死鬥或進入對局時移出。
+     */
+    private static void hideSoloName(ServerPlayer p, boolean inDm) {
+        var sb = p.server.getScoreboard();
+        String me = p.getScoreboardName();
+        var cur = sb.getPlayersTeam(me);
+        boolean mine = cur != null && cur.getName().startsWith(MDM_PREFIX);
+        boolean solo = inDm && com.provinggrounds.core.TeamManager.get().getTeamOrSolo(p.getUUID()) == com.provinggrounds.core.TeamManager.Team.SOLO;
+        if (solo && !mine) {
+            if (cur != null) return; // 已在別的原版隊伍（例如對局用的），不干涉
+            String name = MDM_PREFIX + p.getUUID().toString().substring(0, 8);
+            var t = sb.getPlayerTeam(name);
+            if (t == null) {
+                t = sb.addPlayerTeam(name);
+                t.setNameTagVisibility(net.minecraft.world.scores.Team.Visibility.HIDE_FOR_OTHER_TEAMS);
+                t.setAllowFriendlyFire(true);
+            }
+            sb.addPlayerToTeam(me, t);
+        } else if (!solo && mine) {
+            sb.removePlayerFromTeam(me, (net.minecraft.world.scores.PlayerTeam) cur);
+            if (cur.getPlayers().isEmpty()) sb.removePlayerTeam((net.minecraft.world.scores.PlayerTeam) cur);
         }
     }
 
@@ -183,6 +213,7 @@ public final class VenueCombat {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         IMMEDIATE.remove(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer sp) hideSoloName(sp, false);
         LOADOUT.remove(event.getEntity().getUUID());
     }
 }

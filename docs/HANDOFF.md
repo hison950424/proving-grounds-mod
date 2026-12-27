@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
-> 最後更新：2026-12-26　目前版本：**0.54.1**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+> 最後更新：2026-12-26　目前版本：**0.55.0**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+迷你死鬥：未分隊（＝孤狼）玩家各放進原版隊伍並設名條只對自己隊伍顯示，彼此看不到頭上名條（VenueCombat.hideSoloName；離開或進對局移出）（未升版，本機提交，待實測）
 護甲修復包→鳳凰修復包（讀條 6 秒、自己血量護盾全滿）／鳳凰團隊修復包（讀條 8 秒、含 3 格內隊友、娛樂池權重 4→2、不進競技池）：沿用原 ID，拿掉永久加成；被打中中斷、讀條減速、動作列進度；AI 閒置時血量<60% 也會用。競技池擴到 37 種（未升版，本機提交，待實測）
 影響大的特殊道具 18 種改為使用後讀條 1 秒才施放（special/SpecialCast，攔在 SpecialUse.useNow，AI 同路徑；換道具／倒地／死亡取消不消耗，再按一次取消；動作列進度條）（未升版，本機提交，待實測）
 競技特殊道具池移除靜音靴（剩 17 種）；SpecialLoot.roll 在競技模式一律走競技池（堵賭徒釣竿等途徑）（未升版，本機提交，待實測）
@@ -147,4 +148,3 @@
 - **0.79.0（本機提交，未推送，待實測）**：計畫書 50 批 1：自製手榴彈第一人稱改用 TaCZ 動畫引擎最小版。`compat/PgGrenadeRenderer`（繼承 `AnimateGeoItemRenderer`）＋`PgGrenadeContext`＋`PgGrenadeClient`；`GrenadeItem.initializeClient` 回傳它；資產 `assets/provinggrounds/{gunpack_info.json,geo_models/throwable,animations/throwable,scripts/frag_grenade_state_machine.lua,textures/throwable}`（原創，目前只有取出 1.0 秒／收起 0.75 秒／閒置，雙手跟雷一起升降；拔銷、丟出、高低拋動畫待批 2）。TaCZ 接手時 `ClientGrenadeHand` 不畫（`PgGrenadeClient.active()`）；資產載入失敗自動退回舊畫法。build.gradle 加 TaCZ 與內嵌函式庫（`libs/tacz-deps`，由 TaCZ jar 的 META-INF/jarjar 解出，libs 不進 git，換電腦要重解 simplebedrockmodel、luaj-core）。待測：載得進去嗎（client log 看『手榴彈 TaCZ 動畫初始化失敗』）、手雷位置與雙手位置（全是估的）、槍→手榴彈有沒有先播收槍。
 - **0.78.9（本機提交，未推送）**：計畫書 50 批 1 前置：build.gradle 加 `compileOnly` TaCZ；查證 TaCZ 載入流程寫入計畫書（jar 內 `assets/<ns>/gunpack_info.json`＋`ClientAssetsManager`；`BedrockAnimatedModel`＋`LuaStateMachineFactory`＋`AnimateGeoItemRenderer`）。渲染器與資產尚未寫，之後要使用者實機驗證。以後新物品一律要相容 TaCZ；TaCZ 升版時使用者會要求重新相容。
 - **0.78.8（本機提交，未推送，待實測）**：手榴彈取出／收起各延長 0.5 秒：`EquipLock.GRENADE_DRAW` 10→20、`GRENADE_PUT` 5→15（動畫、冷卻同步；丟完冷卻＝7＋取出時間）。調查結論（待使用者選）：TaCZ 槍包格式不含投擲物；lrtactical 的投擲物是它自己的資料驅動格式（data/<命名空間>/index/throwable、assets/.../display/throwable、animations、Lua 狀態機 default_grenade_state_machine，put_away_time 等），TaCZ 的動畫引擎與 JsonDataManager 是它的底層。切槍→手榴彈不播收槍：目前 `EquipLock.putAway(槍)=0`，槍的收起畫面由 TaCZ 管，我們沒有畫。
-- **0.78.7（本機提交，未推送，待實測）**：①切換流程伺服器與客戶端同一套（`EquipLock.State`／`ClientEquipAnim`）：切格後先強制播完收起『目前顯示的物品』，收起中再切格不重算，收完才取出當下選的那格；新物品鎖定＝收起剩餘＋取出，瘋狂切換不再閃爍②手榴彈掏出／收起：雙手握雷在胸前中下方（握雷位置＝手掌目標 0.02,-0.41,-0.49），升到定位才交給右手、左手回待機；收起流程改由 `ClientEquipAnim.holsterProgress／shown` 驅動③拔銷：左手掌用實際手臂變換算（`ShoulderArm.palm`）對準插銷（右手掌＋(-0.10,+0.10,0)，插銷位置是看截圖估的），C 關鍵位置改成左手臂長 0.625 構得到的距離（Python 模擬左手掌與插銷差 1.2 公分）④掐雷中切格改成收彈、保留手榴彈、不丟出（取消 0.78.5 的 `onTickStartThrow`，客戶端切格時不播丟出動畫），引信因使用被中斷而重置。
