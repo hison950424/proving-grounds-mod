@@ -453,7 +453,7 @@ public class PGConfig {
 
         builder.comment("自製閃光彈（數值照 lrtactical 閃光彈）").push("flash_grenade");
         flashRadius = builder.comment("最大影響範圍（格）").defineInRange("radius", 48.0, 1.0, 128.0);
-        flashBlindMax = builder.comment("致盲最長時間（tick，貼臉）；依距離在最長與最短之間線性遞減").defineInRange("blind_max_ticks", 100, 1, 2400);
+        flashBlindMax = builder.comment("致盲最長時間（tick，貼臉；0.88.33 由 100 改 120＝6 秒，改名 _v2 讓舊設定檔不蓋掉新值）；依距離在最長與最短之間線性遞減").defineInRange("blind_max_ticks_v2", 120, 1, 2400);
         flashBlindMin = builder.comment("致盲最短時間（tick，範圍邊緣）").defineInRange("blind_min_ticks", 2, 1, 2400);
         flashFov = builder.comment("判斷「閃光彈有沒有在螢幕上」用的垂直視野（度）（遊戲固定 90）").defineInRange("screen_fov", 90.0, 30.0, 150.0);
         flashAspect = builder.comment("判斷「閃光彈有沒有在螢幕上」用的螢幕寬高比").defineInRange("screen_aspect", 1.78, 1.0, 4.0);
