@@ -217,6 +217,8 @@ public class BattleRoyaleMode {
     private final List<BlockPos> waitingBarriers = new ArrayList<>();
     /** 開局前的生物自然生成設定（結束時還原）；null = 沒改過。 */
     private Boolean savedMobSpawning;
+    /** 開局時記下的原本日夜循環設定（結束還原）；null＝沒改過。 */
+    private Boolean savedDaylightCycle;
 
     private BattleRoyaleMode() {}
 
@@ -506,6 +508,11 @@ public class BattleRoyaleMode {
         net.minecraft.world.level.GameRules rules = server.getGameRules();
         savedMobSpawning = rules.getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING);
         rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, server);
+        // 開局天色：白天／晚霞／晚上（競技每場隨機）；比賽期間固定不流動，結束還原日夜循環
+        int tod = variant == Variant.COMPETITIVE ? level.getRandom().nextInt(3) : PGConfig.SERVER.brTimeOfDay.get();
+        savedDaylightCycle = rules.getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
+        rules.getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(false, server);
+        level.setDayTime(new long[] { 6000L, 12600L, 18000L }[Math.max(0, Math.min(2, tod))]);
         phase = Phase.PREPARING;
         prepStage = 0;
         prepStageTicks = 0;
@@ -2573,6 +2580,10 @@ public class BattleRoyaleMode {
         if (savedMobSpawning != null && running != null) {
             running.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(savedMobSpawning, running);
             savedMobSpawning = null;
+        }
+        if (savedDaylightCycle != null && running != null) {
+            running.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(savedDaylightCycle, running);
+            savedDaylightCycle = null;
         }
         com.provinggrounds.core.MapDeathMarks.clear(); // 正常結束與強制停止都會走到這裡
         phase = Phase.IDLE;

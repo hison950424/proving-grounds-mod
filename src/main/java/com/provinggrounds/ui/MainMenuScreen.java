@@ -271,6 +271,10 @@ public class MainMenuScreen extends Screen {
         y = choice(sx, y, sw, "特殊道具", comp ? "戰術池（鎖定）" : (special ? "開" : "關"), OFF_ON, special ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         boolean ff = lobby != null && lobby.friendlyFire();
         y = choice(sx, y, sw, "友軍誤傷", comp ? "開（競技鎖定）" : (ff ? "開" : "關"), OFF_ON, ff ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
+        int tod = lobby == null ? 0 : lobby.timeOfDay();
+        String[] todNames = { "白天", "晚霞", "晚上" };
+        y = choice(sx, y, sw, "時間", comp || tod > 2 ? "隨機（競技）" : todNames[Math.max(0, tod)], List.of(todNames), Math.max(0, Math.min(2, tod)), canEdit && !comp,
+            i -> send(LobbyManager.Action.SET_TIME_OF_DAY, i));
         int blockDamage = lobby == null ? 1 : lobby.blockDamage(); // 爆炸炸毀方塊（比賽結束自動還原；計畫書 6 D3）
         String[] bdNames = { "關", "全部", "只有槍械", "只有投擲物" };
         int bd = Math.max(0, Math.min(3, blockDamage));

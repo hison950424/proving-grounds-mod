@@ -60,6 +60,7 @@ public final class LobbyManager {
         END_GAME,           // 管理員：強制結束進行中的遊戲、全員回大廳
         CLEAR_TEAMS,        // 管理員：所有人移出隊伍（變成未分隊）
         SET_SPECIAL,        // 管理員：特殊物品模式開（arg 1）／關（arg 0）
+        SET_TIME_OF_DAY,    // 管理員：大逃殺開局天色（arg 0 白天、1 晚霞、2 晚上；競技模式隨機不能選）
         SET_BLOCK_DAMAGE,   // 管理員：大逃殺炸毀方塊（arg 0 關、1 全部、2 只有槍械、3 只有投擲物）
         SET_CIRCLE_STAGES, SET_CIRCLE_INTERVAL, SET_CIRCLE_SPEED, SET_CIRCLE_WAIT, SET_CIRCLE_FINAL, // 管理員：自訂縮圈（計畫書 6 D2；速度 arg = 倍率 × 10）
         SET_MY_CLASS,       // 自己：開始前先選職業（arg = ArenaClass 的順序；團隊死鬥、佔點用）
@@ -575,6 +576,12 @@ public final class LobbyManager {
                 PGConfig.SERVER.brCustomSpeed.set(v);
                 PGConfig.SERVER.brCustomSpeed.save();
             }
+            case SET_TIME_OF_DAY -> {
+                if (isCompetitiveLobby()) { deny(sender, "競技模式的時間每場隨機，不能自選。"); return false; }
+                if (arg < 0 || arg > 2) return false;
+                PGConfig.SERVER.brTimeOfDay.set(arg);
+                PGConfig.SERVER.brTimeOfDay.save();
+            }
             case SET_BLOCK_DAMAGE -> {
                 if (isCompetitiveLobby()) { deny(sender, "競技模式固定為全部爆炸破壞方塊。"); return false; }
                 if (arg < 0 || arg > 3) return false;
@@ -868,6 +875,6 @@ public final class LobbyManager {
             shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
-            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal());
+            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get());
     }
 }

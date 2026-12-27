@@ -31,7 +31,8 @@ public record LobbyStatePacket(
     int aiSquadSize, // 娛樂模式 AI 每隊人數
     List<AiEntry> ais, // 已加入的 AI
     List<Entry> players,
-    int aiTier // 全場 AI 強度（AiDifficultyResolver.Tier 順序）
+    int aiTier, // 全場 AI 強度（AiDifficultyResolver.Tier 順序）
+    int timeOfDay // 大逃殺開局天色：0 白天、1 晚霞、2 晚上、3 隨機（競技）
 ) {
 
     /** 一位 AI；team：0 = 孤狼；tier：-1 = 跟隨全場，其餘為 AiDifficultyResolver.Tier 順序。 */
@@ -83,6 +84,7 @@ public record LobbyStatePacket(
             buf.writeVarInt(e.cls());
         }
         buf.writeVarInt(aiTier);
+        buf.writeVarInt(timeOfDay);
     }
 
     public static LobbyStatePacket decode(FriendlyByteBuf buf) {
@@ -117,7 +119,8 @@ public record LobbyStatePacket(
             players.add(new Entry(id, name, team, (f & 1) != 0, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, cls, (f & 16) != 0));
         }
         int aiTier = buf.readVarInt();
-        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier);
+        int timeOfDay = buf.readVarInt();
+        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier, timeOfDay);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

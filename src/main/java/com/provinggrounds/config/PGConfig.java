@@ -104,6 +104,8 @@ public class PGConfig {
     // ── BR：移動 ──────────────────────────────────────────────────────────────
     public final ForgeConfigSpec.DoubleValue brSpeedMultiplier, brMeleeSpeedMultiplier;
     public final ForgeConfigSpec.IntValue brExplosionBlockDamage;
+    /** 大逃殺開局的天色：0 白天、1 晚霞、2 晚上（競技玩法每場隨機，不吃這個設定）。 */
+    public final ForgeConfigSpec.IntValue brTimeOfDay;
     public final ForgeConfigSpec.IntValue brCustomStages, brCustomInterval, brCustomFirstWait, brCustomFinal;
     public final ForgeConfigSpec.DoubleValue brCustomSpeed;
     public final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> meleeDrawTicks;
@@ -356,6 +358,8 @@ public class PGConfig {
         builder.push("movement");
         brSpeedMultiplier = builder.comment("BR／團隊死鬥內移動速度倍率（走路與疾跑都套用；速度藥水照原版相乘；v2 預設改為原版 85%）")
             .defineInRange("speed_multiplier_v2", 0.85, 0.1, 2.0);
+        brTimeOfDay = builder.comment("大逃殺開局的天色（0 = 白天、1 = 晚霞、2 = 晚上）；比賽期間時間固定不流動，結束後還原原本的日夜循環。競技玩法每場隨機挑一個、不吃這個設定。")
+            .defineInRange("time_of_day_v1", 0, 0, 2);
         brExplosionBlockDamage = builder.comment("大逃殺：爆炸會不會炸毀方塊（只在這場地圖範圍內；祭壇、墓碑不會被炸掉；被炸掉的方塊不掉落；比賽結束自動還原，物資箱除外）。",
                 "0 = 關、1 = 全部、2 = 只有槍械（爆炸彈、火箭、榴彈）、3 = 只有投擲物（手榴彈等）。大廳選單可以切換（計畫書 6 D3）")
             .defineInRange("explosion_block_damage_mode_v1", 1, 0, 3);
