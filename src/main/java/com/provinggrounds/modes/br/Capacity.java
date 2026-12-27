@@ -50,20 +50,20 @@ public final class Capacity {
             };
         }
         if (s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem b) return b.isLarge() ? 20 : 8;
-        if (s.getItem() instanceof com.provinggrounds.item.MedicalItem m) return m.isLarge() ? 30 : 8;
+        if (s.getItem() instanceof com.provinggrounds.item.MedicalItem m) return m.isLarge() ? 20 : 8;
         if (s.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem) return 25;
         if (s.getItem() instanceof com.provinggrounds.item.BackpackItem b) return 40 + 20 * Math.max(0, b.level() - 1);
-        if (s.getItem() instanceof com.provinggrounds.item.RopeLadderItem) return 30;
+        if (s.getItem() instanceof com.provinggrounds.item.RopeLadderItem) return 15;
         if (s.getItem() instanceof ArmorItem) return 60;
         if (s.is(HotbarRules.HEALING)) {
             String c = s.hasTag() ? s.getTag().getString("ConsumableId") : "";
-            return c.equals("lrtactical:surv12") ? 30 : 8;
+            return c.equals("lrtactical:surv12") ? 20 : 8;
         }
         if (s.is(HotbarRules.THROWABLE)) {
             String t = s.hasTag() ? s.getTag().getString("ThrowableId") : "";
             if (t.equals("suffuse:m24_cluster")) return 25;
             if (t.equals("lrtactical:smoke_grenade") || t.equals("lrtactical:flash_grenade") || id.endsWith(":smoke_grenade") || id.endsWith(":flash_grenade")) return 12;
-            return 15;
+            return 12; // 破片、瞬爆、燃燒等其餘投擲物與煙霧、閃光一致
         }
         if (s.is(GunCompat.MELEE)) return 30;
         if (id.contains("flash_shield") || id.contains("shield")) return 60;
