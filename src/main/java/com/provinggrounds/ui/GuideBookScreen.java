@@ -624,7 +624,7 @@ public class GuideBookScreen extends Screen {
                 "• 地面趴下：極低輪廓、移動變慢、可以照常開槍；下樓梯也有腳步聲。"
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, proneKey, 0xFFFF7058),
             new GuideCard("戰術拋繩梯", "第 5 格投擲物", List.of(
-                "• 放在第 5 格（投擲物輪盤）：按住右鍵 0.25 秒再放開，鉤住牆面（不限距離）或窗沿，往下展開最長 15 格的繩梯。",
+                "• 放在第 5 格（投擲物輪盤）：按住右鍵 0.25 秒再放開，鉤住牆面（不限距離）或窗沿，落點為最上端、一路往下展開的繩梯。",
                 "• 爬繩梯速度為一般梯子的 1.4 倍；整條繩梯共用 50 點血量，子彈與近戰打中任何一節都會扣，歸零整條崩落，爆炸直接炸斷。",
                 "• 攀爬、窺探、貼牆滑行、飛撲中不能丟；AI 會爬繩梯但不會撿也不會丟。"
             ), VisualKind.ITEM, new ItemStack(PGBlocks.ROPE_LADDER.get()), "", 0xFFE8D060)
@@ -895,7 +895,7 @@ public class GuideBookScreen extends Screen {
         out.add(new ItemEntry("rope_ladder", "戰術拋繩梯", "Tactical Rope Ladder", Category.GEAR,
             new ItemStack(PGBlocks.ROPE_LADDER.get()), 0xFFE8D060,
             "大逃殺物資箱",
-            "按住右鍵 0.25 秒再放開，鉤住牆面（不限距離）或窗沿，往下展開最長 15 格的繩梯，爬速 1.4 倍；整條 50 點血量，可被子彈、近戰打斷或爆炸炸斷。",
+            "按住右鍵 0.25 秒再放開，鉤住牆面（不限距離）或窗沿，落點為最上端、一路往下展開的繩梯，爬速 1.4 倍；整條 50 點血量，可被子彈、近戰打斷或爆炸炸斷。",
             "放在第 5 格（投擲物）；身法中不能丟。",
             List.of("垂直移動", "可被打斷")));
         out.add(new ItemEntry("elevator", "電梯方塊", "Elevator Block", Category.GEAR,
