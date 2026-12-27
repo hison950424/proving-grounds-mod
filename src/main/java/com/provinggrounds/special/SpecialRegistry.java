@@ -104,7 +104,7 @@ public final class SpecialRegistry {
         () -> EntityType.Builder.<DecoyEntity>of(DecoyEntity::new, MobCategory.MISC).sized(0.6f, 1.8f)
             .clientTrackingRange(10).build("decoy"));
     public static final RegistryObject<EntityType<SpecialProjectile>> PROJECTILE = ENTITIES.register("special_projectile",
-        () -> EntityType.Builder.<SpecialProjectile>of(SpecialProjectile::new, MobCategory.MISC).sized(0.25f, 0.25f)
+        () -> EntityType.Builder.<SpecialProjectile>of(SpecialProjectile::new, MobCategory.MISC).sized(0.15f, 0.15f)
             .clientTrackingRange(8).updateInterval(2).build("special_projectile"));
     /** 阿拉花瓜的爆炸小村民。 */
     public static final RegistryObject<EntityType<BoomMelonEntity>> BOOM_MELON = ENTITIES.register("boom_melon",
