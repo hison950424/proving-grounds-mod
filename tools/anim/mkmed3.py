@@ -20,6 +20,7 @@ src=src.replace("""            Gc=Rm@(np.array([0,6,0.])-S)+S
             faces+=box(Gc+ay_*(7.0-push),(ax_,ay_,az_),(1.6,0.4,1.6),(210,40,40))  # 推桿壓盤""")
 import os
 LX=float(os.environ.get("LX","1.0"))
+GRIP=4.5   # 反握時握點離物品中心的距離（geo）
 BIG=1.7   # 治療用品在使用動畫中放大（實機測試發現太小看不清楚）
 src=src.replace("Hh=S+Rm@(arm.Hb-S); R=Rm@M(arm.rot)","Hh=S+Rm@((arm.Hb-S)*LX); R=Rm@M(arm.rot)").replace("c=Hh+d*L/2","c=Hh+d*L*LX/2").replace("(2*SC,L/2,2*SC)","(2*SC,L*LX/2,2*SC)")
 g={'LX':LX}; exec(compile(src,'render_head','exec'),g)
@@ -88,7 +89,8 @@ def syringe():
     def axis_y(rot,grot): return (M(rot)@M(grot))[:,1]
     Ge=G0+DR
     def center(rot): return M(rot)@(Ge-SR)+SR
-    ca=center(ra); cb=center(rb); cf=center(rf)
+    SH=GRIP*BIG   # 反握：物品沿自身軸往針尖方向移，拳頭握在推桿桿身，筒身與針露在拳外
+    ca=center(ra)-axis_y(ra,gr[0.06])*SH; cb=center(rb)-axis_y(rb,gtip)*SH; cf=center(rf)-axis_y(rf,gtip)*SH
     tipA=ca-axis_y(ra,gr[0.06])*6.8
     push=4.5
     topAt=lambda c,r,p:c+axis_y(r,gtip)*(7.4-p)+axis_y(r,gtip)*1.8
@@ -96,7 +98,15 @@ def syringe():
     ll={0.0:[0,0,0],0.05:left.rel(tipA+np.array([5,2,2])),0.085:left.rel(tipA),0.115:left.rel(Pout),
         0.15:left.rel(topAt(cf,rf,0)+np.array([14,6,0])),0.235:left.rel(topAt(cf,rf,0)),0.27:left.rel(topAt(cf,rf,0)),
         0.29:left.rel(topAt(cb,rb,0)),PUSH0:left.rel(topAt(cb,rb,0)),1.0:left.rel(topAt(cb,rb,push))}
-    gp={0.0:(0.0,[0,0,0]),0.08:(1.0,[0,0,0]),1.0:(1.0,[0,0,0])}
+    def shift(g_,t_):
+        v=-GRIP*BIG*(M(M_r[t_])@M(g_))[:,1]   # 父骨架座標下的位移（物品軸向 -y）
+        # 位移加在 grenade 骨的 position（父骨架空間），需與右臂旋轉同框：用 r 骨的局部軸
+        return [round(float(x),3) for x in (M(g_)@np.array([0,-GRIP*BIG,0.]))]
+    M_r=rr
+    gp={0.0:(0.0,[0,0,0])}
+    for t_,g_ in sorted(gr.items()):
+        if t_>=0.06: gp[t_]=(1.0,shift(g_,t_))
+    gp[0.08]=(1.0,shift(gr[0.06],0.06)); gp[1.0]=(1.0,shift(gtip,1.0))
     gscale={"0.0":[1,1,1],"0.06":[BIG,BIG,BIG],"0.995":[BIG,BIG,BIG],"1.0":[0,0,0]}
     plunger={"position":{"0.0":[0,0,0],str(PUSH0):[0,0,0],"1.0":[0,-push,0]}}
     fluid={"scale":{"0.0":[1,1,1],str(PUSH0):[1,1,1],"1.0":[1,0.02,1]}}
@@ -197,5 +207,17 @@ if __name__=='__main__':
         B='../../src/main/resources/assets/provinggrounds/'
         d=json.load(open(B+'animations/throwable/frag_grenade.animation.json'))
         d['animations']={k:g['A'][k] for k in ('static_idle','draw','put_away')}; d['animations']['use']=use
+        if which=='syringe':   # 反握：待機／取出／收起也把物品往針尖方向移，握在推桿桿身
+            for an in ('static_idle','draw','put_away'):
+                gb=d['animations'][an].setdefault('bones',{}).setdefault('grenade',{})
+                pos=gb.get('position')
+                off=[0,-GRIP*BIG,0.]
+                if isinstance(pos,dict): gb['position']={t_:[round(float(v[i]+off[i]),3) for i in range(3)] for t_,v in pos.items()}
+                else: gb['position']={"0.0":[round(off[i]+(pos[i] if pos else 0),3) for i in range(3)]}
+        if which=='bandage':   # 其他動畫（待機／取出／收起）要把繞行捲與手臂繃帶層藏起來（骨架預設可見）
+            for an in ('static_idle','draw','put_away'):
+                bb=d['animations'][an].setdefault('bones',{})
+                for nm in ['orb']+['wrap%d'%j for j in range(WRAP_N)]:
+                    bb[nm]={"scale":{"0.0":[0,0,0]}}
         json.dump(d,open(B+'animations/item/medical_%s.animation.json'%which,'w'),indent=1)
     print('ok')
