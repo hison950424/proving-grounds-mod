@@ -183,6 +183,7 @@ public final class SpecialUse {
         if (why != null) { msg(p, why); return false; }
         ItemStack stack = SpecialSlot.get(p);
         SpecialType type = SpecialItem.typeOf(stack);
+        if (SpecialCast.needsCast(type)) return SpecialCast.begin(p, type); // 影響大的道具：先讀條
         long now = p.server.getTickCount();
         Long last = LAST_USE.get(p.getUUID());
         int cooldown = SpecialConfig.get().useCooldownTicks.get();
