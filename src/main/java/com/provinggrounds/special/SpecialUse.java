@@ -118,6 +118,25 @@ public final class SpecialUse {
         }
     }
 
+    /** 地雷放置點：面向（水平）前方一格的地面；那格有牆或沒有地面（懸崖）就回 null，高低差 1 格內會貼著地面。 */
+    @javax.annotation.Nullable
+    public static Vec3 mineSpot(ServerPlayer p) {
+        Vec3 dir = Vec3.directionFromRotation(0, p.getYRot());
+        Vec3 at = p.position().add(dir.x, 0, dir.z);
+        var level = p.level();
+        for (int dy : new int[]{0, 1, -1}) {
+            BlockPos feet = BlockPos.containing(at.x, p.getY() + dy + 0.01, at.z);
+            if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) continue;           // 站的那格要是空的
+            if (!level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) continue;
+            BlockPos below = feet.below();
+            var shape = level.getBlockState(below).getCollisionShape(level, below);
+            if (shape.isEmpty()) continue;                                                                // 下面要有地面
+            double top = below.getY() + shape.max(net.minecraft.core.Direction.Axis.Y);
+            return new Vec3(at.x, top, at.z);
+        }
+        return null;
+    }
+
     /** 炸彈包已經丟出去：再按一次特殊道具鍵直接引爆，不用拿到手上。 */
     private static boolean bombReady(ServerPlayer p) {
         return AssaultSpecials.bombOf(p) != null && SpecialItem.typeOf(SpecialSlot.get(p)) == SpecialType.BOMB_PACK;
@@ -286,8 +305,10 @@ public final class SpecialUse {
                 if (!p.onGround()) { msg(p, "要站在地上才能放地雷"); return false; }
                 if (!Engines.inCombat(p) && !p.isCreative()) { msg(p, "只能在對戰中放地雷"); return false; }
                 var arena = com.provinggrounds.modes.arena.ArenaManager.current();
-                if (arena != null && arena.nearSpawn(p.position(), 5.0)) { msg(p, "重生點附近不能放地雷"); return false; }
-                level.addFreshEntity(MineEntity.create(level, type, p, p.position()));
+                Vec3 spot = mineSpot(p); // 0.88.28：放在玩家面前一格
+                if (spot == null) { msg(p, "面前一格沒有可以放地雷的地面"); return false; }
+                if (arena != null && arena.nearSpawn(spot, 5.0)) { msg(p, "重生點附近不能放地雷"); return false; }
+                level.addFreshEntity(MineEntity.create(level, type, p, spot));
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.PLAYERS, 0.6f, 0.8f);
             }
             case FLARE_GUN, FAKE_FLARE -> { // 假信號槍：空投看起來完全一樣，落地的是假箱

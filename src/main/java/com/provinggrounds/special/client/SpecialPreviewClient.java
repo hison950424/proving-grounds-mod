@@ -286,13 +286,18 @@ public final class SpecialPreviewClient {
     /** at = 圖形底部中心（直線類是終點）；end = 牆或通道的另一端；null 代表用不到。 */
     private record Aim(Vec3 at, @Nullable Vec3 end, boolean valid) {}
 
+    /** 0.88.28：只有「準心指定位置」的道具畫範圍預覽（雷神錘×2、跳傘指定器、小雞空襲），其餘一律不畫。 */
+    private static boolean showsLandingMark(@Nullable SpecialType t) {
+        return t == SpecialType.THOR_HAMMER || t == SpecialType.THOR_HAMMER_PLUS || t == SpecialType.RESKYDIVE_TARGET || t == SpecialType.CHICKEN_STRIKE;
+    }
+
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         SpecialType type = localType;
         LocalPlayer p = Minecraft.getInstance().player;
         SpecialPreviewSpec.Profile prof = SpecialPreviewSpec.profileOf(type);
-        if (p == null || prof == null) return;
+        if (p == null || prof == null || !showsLandingMark(type)) return;
         float pt = event.getPartialTick();
         Vec3 eye = p.getEyePosition(pt), look = p.getViewVector(pt);
         Aim aim = aim(p, type, prof, eye, look, p.getPosition(pt));
