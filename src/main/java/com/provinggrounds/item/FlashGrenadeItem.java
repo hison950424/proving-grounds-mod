@@ -91,14 +91,19 @@ public class FlashGrenadeItem extends GrenadeItem {
         e.addEffect(new MobEffectInstance(eff, ticks, 0, false, false, false));
     }
 
-    /** 爆點到眼睛之間沒有實心方塊擋住（玻璃、玻璃片、鐵欄杆不擋）。 */
+    /** 爆點到眼睛之間沒有擋住：整塊透明的玻璃與玻璃片不擋；有鏤空的方塊照子彈的貼圖像素判定（BulletShapes）。 */
     private static boolean canSee(ServerLevel level, Vec3 from, Vec3 to) {
         Vec3 start = from;
         for (int i = 0; i < 10; i++) {
             var r = level.clip(new ClipContext(start, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, null));
             if (r.getType() == HitResult.Type.MISS) return true;
             BlockPos p = r.getBlockPos();
-            if (!seeThrough(level.getBlockState(p))) return false;
+            BlockState hit = level.getBlockState(p);
+            // 0.88.32：有鏤空的方塊（柵欄、柵欄門、鐵柵欄、有窗洞的門）與子彈同一套判定：視線只要穿得過空洞就算看得到，被實心像素擋住就不算
+            var holes = com.provinggrounds.core.BulletShapes.shape(hit);
+            if (holes != null) {
+                if (holes.clip(start, to, p) != null) return false;
+            } else if (!seeThrough(hit)) return false;
             Vec3 dir = to.subtract(start);
             if (dir.lengthSqr() < 1.0e-6) return true;
             start = r.getLocation().add(dir.normalize().scale(0.05));
