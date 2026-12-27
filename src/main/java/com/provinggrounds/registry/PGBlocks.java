@@ -164,6 +164,8 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.ArmorBatteryItem(false, new Item.Properties().rarity(Rarity.UNCOMMON)));
     public static final RegistryObject<Item> EVOLUTION_CORE = ITEMS.register("evolution_core",
         () -> new com.provinggrounds.item.EvolutionCoreItem(new Item.Properties().rarity(Rarity.EPIC)));
+    /** 迷你死鬥死亡補血包的外觀物品（綠色加號，只當掉落物外觀，不進任何分頁）。 */
+    public static final RegistryObject<Item> HEAL_PACK = ITEMS.register("heal_pack", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> MEDICAL_BANDAGE = ITEMS.register("medical_bandage",
         () -> new com.provinggrounds.item.MedicalItem(false, new Item.Properties()));
     public static final RegistryObject<Item> MEDICAL_SYRINGE = ITEMS.register("medical_syringe",

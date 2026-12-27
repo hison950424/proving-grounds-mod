@@ -30,6 +30,17 @@ public final class FlatItemRenderer extends EntityRenderer<ItemEntity> {
         ItemStack st = e.getItem();
         if (st.isEmpty()) return;
         BakedModel model = itemRenderer.getModel(st, e.level(), null, e.getId());
+        if (st.hasTag() && st.getTag().getBoolean("pg_healpack")) { // 迷你死鬥補血包：浮在地上、上下飄動、慢轉，10 秒（200 tick）逐漸縮小
+            float t = e.getAge() + partial;
+            float k = Math.max(0.05f, 1f - t / 200f);
+            ps.pushPose();
+            ps.translate(0.0, 0.55 + 0.08 * Math.sin(t * 0.12), 0.0);
+            ps.mulPose(Axis.YP.rotationDegrees(t * 3f));
+            ps.scale(1.1f * k, 1.1f * k, 1.1f * k);
+            itemRenderer.render(st, ItemDisplayContext.FIXED, false, ps, buf, light, OverlayTexture.NO_OVERLAY, model);
+            ps.popPose();
+            return;
+        }
         float g;
         try { g = com.provinggrounds.config.PGClientConfig.CLIENT.groundItemScale.get().floatValue(); } catch (RuntimeException ex) { g = 0.5f; }
         float s = 1.5f * g; // 0.89.5：原本固定 1.5 倍；整體再乘設定 ground_item_scale（預設 0.5）

@@ -179,16 +179,16 @@ public final class VenueCombat {
     // ── 迷你死鬥：死亡處留下補血包 ──
     private record HealPack(net.minecraft.world.entity.item.ItemEntity visual, long expire) {}
     private static final List<HealPack> PACKS = new ArrayList<>();
-    private static final long PACK_TICKS = 600; // 約 30 秒沒人拿就消失
+    private static final long PACK_TICKS = 200; // 10 秒沒人拿就消失（外觀逐漸縮小）
 
     private static void spawnHealPack(ServerPlayer p) {
-        ItemStack vis = new ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE);
+        ItemStack vis = new ItemStack(com.provinggrounds.registry.PGBlocks.HEAL_PACK.get());
         vis.getOrCreateTag().putBoolean("pg_healpack", true);
         var e = new net.minecraft.world.entity.item.ItemEntity(p.level(), p.getX(), p.getY() + 0.3, p.getZ(), vis);
         e.setPickUpDelay(32767);
         e.setNeverPickUp();
-        e.setUnlimitedLifetime();
-        e.setGlowingTag(true);
+        e.setNoGravity(true);
+        e.lifespan = 260; // 客戶端用 age 算縮小，不能設無限壽命
         e.setDeltaMovement(0, 0, 0);
         e.setCustomName(net.minecraft.network.chat.Component.literal("補血包"));
         e.setCustomNameVisible(true);
