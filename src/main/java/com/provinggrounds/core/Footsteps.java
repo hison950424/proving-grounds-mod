@@ -64,6 +64,13 @@ public final class Footsteps {
     private static final boolean DEBUG = Boolean.getBoolean("pg.footstepDebug");
     /** 兩次腳步聲之間水平步距至少要走這麼多（原版正常步伐約 0.6～1.0，趴爬／蹲走也遠大於此）。 */
     private static final float MIN_WALK_BETWEEN_STEPS = 0.25f;
+    /** 伺服器：本次滯空期間的最高 Y（落地聲要求落差夠大，貼地 onGround 抖動不算落地）。 */
+    private static final Map<UUID, Double> SERVER_AIR_MAX_Y = new ConcurrentHashMap<>();
+    /** 落地聲最少要有這麼多的垂直落差（原版起跳約 1.25，貼地抖動遠小於此）。 */
+    private static final double MIN_LAND_DROP = 0.3;
+    /** 偵錯：每人每秒統計（onGround 切換次數、腳步聲次數、落地聲次數），只在有事件時才寫一行。 */
+    private static final Map<UUID, int[]> DBG = new ConcurrentHashMap<>();
+    private static final Map<UUID, Boolean> DBG_LAST_GROUND = new ConcurrentHashMap<>();
     private static int clientAirTicks;
     private static boolean clientWasDiving;
     private static long clientLastLandMs;
@@ -99,7 +106,20 @@ public final class Footsteps {
         SERVER_WAS_DIVING.remove(id);
         SERVER_LAST_STEP_WALK.remove(id);
         SERVER_LAST_STEP_POS.remove(id);
+        SERVER_AIR_MAX_Y.remove(id);
+        DBG.remove(id);
+        DBG_LAST_GROUND.remove(id);
     }
+
+    /** 重生、換維度、登入、跳傘落地：伺服器端每人的步距與落地基準全部重設（舊玩家物件的 walkDist 與位置不可沿用）。 */
+    @SubscribeEvent
+    public static void onRespawn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerRespawnEvent e) { clearServerPlayer(e.getEntity().getUUID()); }
+    @SubscribeEvent
+    public static void onDimChange(net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent e) { clearServerPlayer(e.getEntity().getUUID()); }
+    @SubscribeEvent
+    public static void onLogin(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) { clearServerPlayer(e.getEntity().getUUID()); }
+
+    private static void dbg(UUID id, int idx) { if (DEBUG) DBG.computeIfAbsent(id, k -> new int[3])[idx]++; }
 
     /** 判定是否屬於高頻尖銳材質（草植、樹葉、砂礫／砂、鐵金屬、玻璃等），套用 0.78x 音量 × 0.92x 音高柔化。 */
     public static boolean isHighFrequencyMaterial(SoundType st) {
@@ -169,6 +189,7 @@ public final class Footsteps {
             return true;
         }
         SERVER_LAST_STEP_POS.put(sp.getUUID(), sp.position());
+        dbg(sp.getUUID(), 1);
         if (DEBUG) com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 發聲 {} ai={} pose={} walkDist={} pos={}", sp.getGameProfile().getName(), sp instanceof AiPlayer, pose, walkNow, sp.position());
         SERVER_LAST_STEP_WALK.put(sp.getUUID(), walkNow);
         boolean wasSprint = SERVER_WAS_SPRINTING.contains(sp.getUUID());
@@ -218,6 +239,7 @@ public final class Footsteps {
         Long last = SERVER_LAST_LAND_TICK.get(sp.getUUID());
         if (last != null && now - last < 4L) return;
         SERVER_LAST_LAND_TICK.put(sp.getUUID(), now);
+        dbg(sp.getUUID(), 2);
         dispatchFromServer(sp, soundId, pose, false, highFreq);
     }
 
@@ -246,6 +268,7 @@ public final class Footsteps {
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = event.getServer();
+        debugFlush(server);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             if (!sp.isAlive() || sp.isSpectator()) {
                 SERVER_AIR_TICKS.remove(sp.getUUID());
@@ -256,20 +279,42 @@ public final class Footsteps {
             if (!sp.isSprinting()) SERVER_WAS_SPRINTING.remove(sp.getUUID());
             if (sp.isInWater() || sp.onClimbable() || sp.isPassenger() || sp.isFallFlying() || sp.getAbilities().flying) {
                 SERVER_AIR_TICKS.remove(sp.getUUID());
+                SERVER_AIR_MAX_Y.remove(sp.getUUID());
                 SERVER_WAS_DIVING.remove(sp.getUUID());
                 continue;
+            }
+            if (DEBUG) {
+                Boolean lg = DBG_LAST_GROUND.put(sp.getUUID(), sp.onGround());
+                if (lg != null && lg != sp.onGround()) dbg(sp.getUUID(), 0);
             }
             if (sp.onGround()) {
                 int air = SERVER_AIR_TICKS.getOrDefault(sp.getUUID(), 0);
                 boolean dive = SERVER_WAS_DIVING.remove(sp.getUUID()) || ProneManager.divePendingLanding(sp);
-                if (air >= 4 || dive) {
+                Double maxY = SERVER_AIR_MAX_Y.remove(sp.getUUID());
+                boolean droppedEnough = maxY != null && maxY - sp.getY() >= MIN_LAND_DROP;
+                if ((air >= 4 && droppedEnough) || dive) {
                     playLanding(sp, dive);
+                } else if (DEBUG && air >= 4) {
+                    com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 擋下落地聲（落差不足） {} air={} drop={}", sp.getGameProfile().getName(), air, maxY == null ? null : maxY - sp.getY());
                 }
                 SERVER_AIR_TICKS.put(sp.getUUID(), 0);
             } else {
+                SERVER_AIR_MAX_Y.merge(sp.getUUID(), sp.getY(), Math::max);
                 SERVER_AIR_TICKS.merge(sp.getUUID(), 1, Integer::sum);
                 if (ProneManager.isMidairDiving(sp)) SERVER_WAS_DIVING.add(sp.getUUID());
             }
+        }
+    }
+
+    /** 偵錯日誌：每人每秒最多一行（有 onGround 切換、腳步聲或落地聲才寫）。 */
+    private static void debugFlush(MinecraftServer server) {
+        if (!DEBUG || server.getTickCount() % 20 != 0) return;
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            int[] c = DBG.get(sp.getUUID());
+            if (c == null || (c[0] == 0 && c[1] == 0 && c[2] == 0)) continue;
+            com.provinggrounds.ProvingGroundsMod.LOGGER.info("[footstep] 每秒統計 {} ai={} pos={} onGround切換={} 腳步聲={} 落地聲={} fallFlying={} vel={}",
+                sp.getGameProfile().getName(), sp instanceof AiPlayer, sp.position(), c[0], c[1], c[2], sp.isFallFlying(), sp.getDeltaMovement());
+            c[0] = c[1] = c[2] = 0;
         }
     }
 

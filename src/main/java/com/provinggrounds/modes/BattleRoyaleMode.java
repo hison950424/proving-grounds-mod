@@ -1011,6 +1011,7 @@ public class BattleRoyaleMode {
                 part.state = PlayerState.GROUND;
                 p.fallDistance = 0;
                 p.stopFallFlying();
+                com.provinggrounds.core.Footsteps.clearServerPlayer(p.getUUID()); // 跳傘落地：腳步與落地聲基準重設
                 SkydiveWings.removeAll(p); // 落地：移除鞘翅（沒開傘就落地時也會清掉）
                 com.provinggrounds.item.ParachuteItem.removeAll(p); // 落地：收回降落傘
                 if (part.kitOnLanding) { part.kitOnLanding = false; RespawnKit.give(p); } // 祭壇復活：落地才發裝備
