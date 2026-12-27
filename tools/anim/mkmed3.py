@@ -116,7 +116,7 @@ def bandage():
     handL=SL+L*LX*unit(Hl-SL); a=unit(SL-handL)
     up=np.array([0,1.,0]); u=unit(up-a*(up@a)); v=np.cross(a,u)
     Ge=G0+DR
-    def at(th,sd,r=6.0): return handL+np.array([0,2.0,-1.0])+a*sd+r*(math.cos(th)*u+math.sin(th)*v)
+    def at(th,sd,r=8.0): return handL+np.array([4.0,5.0,-1.0])+a*sd+r*(math.cos(th)*u+math.sin(th)*v)
     rr={0.0:idr["rotation"]}; ll={0.0:[0,0,0]}
     P0=at(0,2.0)+np.array([0,2,2])
     rr[0.1]=rigid(P0); ll[0.06]=left.rel(handL+np.array([3,-2,0])); ll[0.12]=left.rel(handL)
