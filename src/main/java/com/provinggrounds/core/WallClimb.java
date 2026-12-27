@@ -854,14 +854,26 @@ public final class WallClimb {
 
     @Nullable
     private static ClimbTarget buildPeekTarget(Player p, BlockPos wallPos, Ledge l) {
+        ClimbTarget t = buildPeekTarget(p, wallPos, l, PEEK_EYE_ABOVE);
+        // 0.89.4：牆頂到天花板只剩約 0.5 格時（玩家）把眼睛壓低到牆頂上 0.25 格，頭頂（眼睛上 0.18）剛好不碰天花板，鏡頭也不會穿進去
+        if (t == null && !isAi(p)) t = buildPeekTarget(p, wallPos, l, LOW_GAP_EYE_ABOVE);
+        return t;
+    }
+
+    /** 牆頂上方空隙只有約 0.5 格時的眼睛高度（高出牆頂）。 */
+    public static final double LOW_GAP_EYE_ABOVE = 0.25;
+
+    @Nullable
+    private static ClimbTarget buildPeekTarget(Player p, BlockPos wallPos, Ledge l, double eyeAbove) {
         Level level = p.level();
+        boolean lowEye = eyeAbove < PEEK_EYE_ABOVE;
         BlockPos above = wallPos.above();
         // 上面是實心方塊，不是牆緣；地毯、薄板的空間在自己那一格裡，交給下面的淨空檢查
         if (l.topY() >= wallPos.getY() + 0.95 && level.getBlockState(above).isCollisionShapeFullBlock(level, above)) return null;
         // 視高基準＝玩家實際碰得到的碰撞箱頂面（不是方塊快取形狀）
         double top = WallMovementMath.shapeTopY(wallPos.getY(),
             level.getBlockState(wallPos).getCollisionShape(level, wallPos, CollisionContext.of(p)), l.topY());
-        double hy = WallMovementMath.peekFeetY(top, PEEK_EYE_ABOVE, p.getEyeHeight(Pose.STANDING));
+        double hy = WallMovementMath.peekFeetY(top, eyeAbove, p.getEyeHeight(Pose.STANDING));
         double tang = alignHang(p, l, top, hy);
         double hx, hz, headX, headZ;
         if (Math.abs(l.normal().normalX()) > 0.5) {
@@ -877,8 +889,9 @@ public final class WallClimb {
             headX = hx;
             headZ = north ? l.minZ() + 0.2 : l.maxZ() - 0.2;
         }
-        if (measureTopClearance(level, p, headX, top, headZ, 0.15) < WallMovementMath.CLEARANCE_PEEK
-            && !lipClear(level, p, above, l, top, tang)) return null;
+        double clr = measureTopClearance(level, p, headX, top, headZ, 0.15);
+        if (lowEye ? clr < 0.5 - 1.0e-4 || clr >= WallMovementMath.CLEARANCE_PEEK
+            : clr < WallMovementMath.CLEARANCE_PEEK && !lipClear(level, p, above, l, top, tang)) return null;
         Vec3 clear = clearOfAttachments(level, l, hx, hz, hy, top);
         hx = clear.x;
         hz = clear.z;
