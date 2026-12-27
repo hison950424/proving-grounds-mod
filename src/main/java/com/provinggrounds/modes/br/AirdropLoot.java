@@ -97,13 +97,11 @@ public final class AirdropLoot {
         }
     }
 
-    /** 醫療品依堆疊上限拆格。 */
+    /** 醫療品依堆疊上限拆格（0.89.x 起發自製繃帶與治療針，取代 lrtactical 的 AI-2／Surv12）。 */
     private static void medical(List<List<ItemStack>> groups, String id, int count) {
-        Item consumable = item("lrtactical", "consumable");
-        if (consumable == null) return;
+        Item it = id.endsWith("surv12") ? PGBlocks.MEDICAL_SYRINGE.get() : PGBlocks.MEDICAL_BANDAGE.get();
         while (count > 0) {
-            ItemStack s = new ItemStack(consumable);
-            s.getOrCreateTag().putString("ConsumableId", id);
+            ItemStack s = new ItemStack(it);
             int n = Math.max(1, Math.min(count, s.getMaxStackSize()));
             s.setCount(n);
             count -= n;

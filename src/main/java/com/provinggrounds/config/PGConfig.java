@@ -351,7 +351,7 @@ public class PGConfig {
         builder.comment("祭壇復活落地後發的物品（皮革全套之外）。格式同 /give：物品ID{NBT} 數量。槍會自動附一份它用的子彈。",
             "物品依快捷欄規則放置（手槍第 3 格、補品第 4 格）。日後換成自製物品時只改這裡。").push("respawn_kit");
         respawnKitItems = builder.defineListAllowEmpty("items",
-            java.util.List.of("tacz:modern_kinetic_gun{GunId:\"tacz:p320\",GunFireMode:\"SEMI\"} 1", "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"} 2"),
+            java.util.List.of("tacz:modern_kinetic_gun{GunId:\"tacz:p320\",GunFireMode:\"SEMI\"} 1", "provinggrounds:medical_bandage 2"),
             o -> o instanceof String);
         builder.pop();
 

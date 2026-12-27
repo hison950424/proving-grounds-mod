@@ -130,7 +130,7 @@ public enum ArenaClass {
         public static final String STARTER_PISTOL = "tacz:cz75";
 
         /** 團隊模式補品（計畫書 10）：兩個 AI-2 急救包。 */
-        public static final String AI2_MEDKIT = "lrtactical:consumable{ConsumableId:\"lrtactical:ai2\"}";
+        public static final String AI2_MEDKIT = "provinggrounds:medical_bandage";
         public static final int TEAM_HEAL_COUNT = 2;
         public static final String DAGGER = "lrtactical:melee{MeleeWeaponId:\"lrtactical:dagger\"}";
 

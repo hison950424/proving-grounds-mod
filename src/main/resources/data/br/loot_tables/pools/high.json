@@ -842,25 +842,13 @@
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 30,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
+          "name": "provinggrounds:medical_syringe",
+          "weight": 30
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 20,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
+          "name": "provinggrounds:medical_syringe",
+          "weight": 20
         },
         {
           "type": "minecraft:item",

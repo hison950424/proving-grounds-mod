@@ -6,25 +6,13 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 791,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:ai2\"}"
-            }
-          ]
+          "name": "provinggrounds:medical_bandage",
+          "weight": 791
         },
         {
           "type": "minecraft:item",
-          "name": "lrtactical:consumable",
-          "weight": 119,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{ConsumableId:\"lrtactical:surv12\"}"
-            }
-          ]
+          "name": "provinggrounds:medical_syringe",
+          "weight": 119
         }
       ]
     }
