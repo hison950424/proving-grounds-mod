@@ -138,7 +138,7 @@ public final class ProneManager {
             p.setSprinting(false);
             if (inAir) {
                 AIR_PRONE.add(id);          // 落地當 tick 才開始倒數起身冷卻
-                STAND_AT.put(id, Long.MAX_VALUE);
+                STAND_AT.put(id, now + cooldownTicks()); // 0.89.5：起身冷卻從趴下（飛撲）那刻起算，空中時間也計入；站起還要等落地
                 tryStartDive(p, now, hint);
             } else {
                 STAND_AT.put(id, now + cooldownTicks());
@@ -308,7 +308,7 @@ public final class ProneManager {
             boolean grounded = sp.onGround() || sp.isInWater() || sp.onClimbable() || sp.isPassenger();
             if (grounded) {
                 if (PRONE.contains(sid)) GROUND_PRONE.add(sid); else GROUND_PRONE.remove(sid);
-                if (AIR_PRONE.remove(sid)) STAND_AT.put(sid, now + cooldownTicks()); // 第一段：落地當 tick 才開始倒數
+                AIR_PRONE.remove(sid); // 0.89.5：落地不重算冷卻（已從飛撲時開始算）；落地且冷卻到才能站起
             }
             Air air = DIVING.get(sid);
             if (air != null) {
