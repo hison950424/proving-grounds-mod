@@ -382,19 +382,22 @@ public final class SpecialUse {
     }
 
     /** 修復所有護甲：護盾補滿；普通版護盾上限 +25%（不可疊加）；強化版多擋 1.5% 子彈傷害（不可疊加）。 */
+    /** 鳳凰修復包：讀條完成後自己（團隊版再加 3 格內隊友）血量與護盾全滿；沒有永久加成。 */
     private static void repairArmor(ServerPlayer p, boolean plus) {
-        for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
-            ItemStack a = p.getItemBySlot(slot);
-            if (!(a.getItem() instanceof ArmorItem)) continue;
-            if (plus) {
-                a.getOrCreateTag().putBoolean(BULLETPROOF_TAG, true);
-            } else {
-                a.getOrCreateTag().putInt(DURA_TAG, 1);
+        phoenixFull(p);
+        if (plus) {
+            var tm = com.provinggrounds.core.TeamManager.get();
+            for (ServerPlayer o : p.serverLevel().players()) {
+                if (o == p || !o.isAlive() || o.isSpectator() || o.distanceTo(p) > 3.0) continue;
+                if (tm.teamKey(o.getUUID()).equals(tm.teamKey(p.getUUID()))) phoenixFull(o);
             }
-            a.setDamageValue(0);
         }
-        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1.4f);
-        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p);
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7f, 1.3f);
+    }
+
+    private static void phoenixFull(ServerPlayer o) {
+        o.setHealth(o.getMaxHealth());
+        com.provinggrounds.core.EvoShieldSystem.repairAllFull(o);
     }
 
     /** 護甲修復包護盾上限 +25% 標記（不可疊加，物品 NBT）。 */

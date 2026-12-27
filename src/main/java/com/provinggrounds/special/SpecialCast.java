@@ -42,7 +42,11 @@ public final class SpecialCast {
             SpecialType.RESKYDIVE_TARGET, SpecialType.BRAINWASH, SpecialType.MISFIRE_CURSE, SpecialType.FRIEND_OR_FOE,
             SpecialType.PARANOIA, SpecialType.RED_LIGHT, SpecialType.HUD_JAMMER, SpecialType.OVERHEAT_CURSE,
             SpecialType.ICE_SKATES_ALL, SpecialType.LOOK_UP_ALL }) TICKS.put(t, 20);
+        TICKS.put(SpecialType.ARMOR_REPAIR, 120);
+        TICKS.put(SpecialType.ARMOR_REPAIR_PLUS, 160);
     }
+
+    private static boolean phoenix(SpecialType t) { return t == SpecialType.ARMOR_REPAIR || t == SpecialType.ARMOR_REPAIR_PLUS; }
 
     private SpecialCast() {}
 
@@ -54,6 +58,7 @@ public final class SpecialCast {
     static boolean begin(ServerPlayer p, SpecialType t) {
         if (CASTS.remove(p.getUUID()) != null) { end(p, "已取消"); return true; }
         CASTS.put(p.getUUID(), new Cast(t, p.server.getTickCount(), TICKS.get(t)));
+        if (phoenix(t)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, TICKS.get(t) + 5, 1, false, false, false));
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.PLAYERS, 0.8f, 1.2f);
         return true;
     }
@@ -63,6 +68,7 @@ public final class SpecialCast {
     }
 
     private static void end(ServerPlayer p, String msg) {
+        p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
         p.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.GRAY), true);
     }
 
@@ -75,6 +81,7 @@ public final class SpecialCast {
             ServerPlayer p = e.getServer().getPlayerList().getPlayer(en.getKey());
             Cast c = en.getValue();
             if (p == null) { it.remove(); continue; }
+            if (phoenix(en.getValue().type()) && !p.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 1, false, false, false));
             BattleRoyaleMode br = BattleRoyaleMode.get();
             boolean bad = !p.isAlive() || p.isSpectator() || SpecialItem.typeOf(SpecialSlot.get(p)) != c.type
                 || (br.isRunning() && (br.isDowned(p.getUUID()) || !br.isAliveParticipant(p.getUUID())));
@@ -82,6 +89,7 @@ public final class SpecialCast {
             int elapsed = (int) (now - c.start);
             if (elapsed >= c.total) {
                 it.remove();
+                p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
                 completing = true;
                 try { SpecialUse.useNow(p); } finally { completing = false; }
                 continue;
@@ -97,6 +105,8 @@ public final class SpecialCast {
 
     @SubscribeEvent
     public static void onHurt(LivingDamageEvent e) {
-        // 之後鳳凰修復包用：被打中中斷（目前一般道具不因受傷中斷）
+        if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0) return;
+        Cast c = CASTS.get(p.getUUID());
+        if (c != null && phoenix(c.type())) cancel(p, "被打中，讀條中斷");
     }
 }

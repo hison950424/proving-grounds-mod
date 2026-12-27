@@ -1074,7 +1074,7 @@ final class AiSupport {
         if (noIntel && brain.now - brain.landedAt > 400) useSpecial(SCANNERS, null);
         if (noIntel && self.onGround() && brain.now - brain.landedAt > 400) useSpecial(Set.of(SpecialType.RECON_MINE), null);
         if (specialIs(SpecialType.ARMOR_REPAIR) || specialIs(SpecialType.ARMOR_REPAIR_PLUS)) {
-            if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 20.0) { // 護盾缺很多才用
+            if (com.provinggrounds.core.EvoShieldSystem.totalMissingShield(self) >= 20.0 || self.getHealth() < self.getMaxHealth() * 0.6) { // 護盾或血量缺很多才用（鳳凰修復包要讀條，只在閒置時用）
                 useSpecial(Set.of(SpecialType.ARMOR_REPAIR, SpecialType.ARMOR_REPAIR_PLUS), null);
             }
         }

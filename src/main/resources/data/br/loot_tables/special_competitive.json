@@ -27,7 +27,7 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:armor_repair",
-          "weight": 10
+          "weight": 8
         },
         {
           "type": "minecraft:item",
@@ -88,6 +88,106 @@
           "type": "minecraft:item",
           "name": "provinggrounds:flare_gun",
           "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:dash",
+          "weight": 9
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:spring_shoes",
+          "weight": 9
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:grapple_hook",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:spring_pad",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:updraft",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fold_cover",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:quick_cement",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:structural_foam",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:sky_bridge",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:flash_tripwire",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:quake_tripwire",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:root_tripwire",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:static_coil",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:slow_ball",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:sonic_bomb",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fire_wall",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:drone",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:radar_pulse",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:fake_sound",
+          "weight": 6
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:shield_bubble",
+          "weight": 8
         }
       ]
     }
