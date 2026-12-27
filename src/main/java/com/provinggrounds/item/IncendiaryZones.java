@@ -27,12 +27,16 @@ import java.util.UUID;
 public final class IncendiaryZones {
     public static final double RADIUS = 4.0;
     public static final int DURATION = 200;
-    public static final float DAMAGE = 2.0f;
+    public static final float DAMAGE = 4.0f; // 灼傷：每 10 tick 4 點＝每秒 8
     /** 離開火場後的灼燒：5 秒，傷害為場內的一半（場內約每秒 5＝2×2 加原版燒傷 1；灼燒＝原版燒傷 1 加每 10 tick 0.75×2＝1.5，合計約 2.5）。 */
     public static final int AFTERBURN_TICKS = 100;
-    public static final float AFTERBURN_DAMAGE = 0.75f;
+    public static final float AFTERBURN_DAMAGE = 1.5f; // 燃燒：原版 1／秒＋每 10 tick 1.5（3／秒）＝每秒 4
 
-    private record After(LivingEntity victim, @Nullable UUID owner, long end) {}
+    /** 灼傷中（在火場）burning＝false；離開後才點燃進入燃燒 5 秒，兩者不同時存在。 */
+    private static final class After {
+        final LivingEntity victim; @Nullable final UUID owner; boolean burning; long end;
+        After(LivingEntity v, @Nullable UUID o) { victim = v; owner = o; }
+    }
     private static final java.util.Map<UUID, After> AFTER = new java.util.HashMap<>();
 
     /** 火焰傷害來源：火燒類型（受擊聲是燙傷聲，不是護甲聲），有投擲者且不是隊友／自己時算他的擊殺。 */
@@ -67,12 +71,14 @@ public final class IncendiaryZones {
             java.util.Iterator<After> it = AFTER.values().iterator();
             while (it.hasNext()) {
                 After a = it.next();
-                LivingEntity v = a.victim();
-                if (!v.isAlive() || a.end() <= now || !v.isOnFire() || !(v.level() instanceof ServerLevel vl)) { it.remove(); continue; } // 死亡、到期、泡水熄火都停
+                LivingEntity v = a.victim;
+                if (!v.isAlive() || !(v.level() instanceof ServerLevel vl)) { it.remove(); continue; }
+                if (a.burning && (a.end <= now || !v.isOnFire())) { it.remove(); continue; } // 燃燒到期或泡水熄火
                 boolean inZone = false;
                 for (Zone z : ZONES) if (z.level == vl && FireSpread.covers(z.reach, v)) { inZone = true; break; }
-                if (inZone) continue; // 還站在火場裡：由火場本身計傷，並刷新灼燒時間
-                ServerPlayer owner = a.owner() == null ? null : e.getServer().getPlayerList().getPlayer(a.owner());
+                if (inZone) continue; // 還站在火場裡：灼傷由火場本身計
+                if (!a.burning) { a.burning = true; a.end = now + AFTERBURN_TICKS; v.setSecondsOnFire(AFTERBURN_TICKS / 20); } // 灼傷結束才點燃
+                ServerPlayer owner = a.owner == null ? null : e.getServer().getPlayerList().getPlayer(a.owner);
                 v.invulnerableTime = 0;
                 v.hurt(fireSource(vl, owner, v), AFTERBURN_DAMAGE);
             }
@@ -86,8 +92,10 @@ public final class IncendiaryZones {
                 if (!FireSpread.covers(z.reach, t)) continue; // 只有火焰蔓延得到的地方（同高或低處、沒被牆擋）才燒
                 t.invulnerableTime = 0;
                 t.hurt(fireSource(z.level, owner, t), DAMAGE);
-                t.setSecondsOnFire(AFTERBURN_TICKS / 20); // 原版燒傷維持 5 秒，離開火場後繼續燒
-                AFTER.put(t.getUUID(), new After(t, z.owner, now + AFTERBURN_TICKS)); // 在場內每次都刷新，離開才開始倒數
+                t.clearFire(); // 灼傷期間不燃燒（原版燒傷與灼傷不同時出現）
+                After af = AFTER.get(t.getUUID());
+                if (af == null || af.victim != t) AFTER.put(t.getUUID(), af = new After(t, z.owner));
+                af.burning = false; // 回到火場＝重新灼傷
             }
         }
     }
