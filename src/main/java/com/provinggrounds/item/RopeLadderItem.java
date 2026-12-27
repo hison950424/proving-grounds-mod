@@ -82,6 +82,6 @@ public class RopeLadderItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("按住右鍵後放開投出，鉤住牆面（不限距離）／窗沿，一路向下展開到碰到方塊，整條共 50 血，打任何一節都扣同一條，爆炸直接炸斷").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("按住右鍵後放開投出，鉤住牆面（不限距離）／窗沿，向下最多展開 15 格，整條共 50 血，打任何一節都扣同一條，爆炸直接炸斷").withStyle(ChatFormatting.GRAY));
     }
 }

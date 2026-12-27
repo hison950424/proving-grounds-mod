@@ -46,7 +46,7 @@ public class RopeLadderBlock extends Block {
 
     /** 0.88.39 起不限制架設距離（保留常數供舊程式參考，不再使用）。 */
     public static final double MAX_THROW_RANGE_BLOCKS = Double.MAX_VALUE;
-    public static final int MAX_LADDER_DROP_BLOCKS = 400; // 0.88.39：不限長度，一律往下鋪到碰到方塊（400 只是世界高度的安全上限）
+    public static final int MAX_LADDER_DROP_BLOCKS = 15; // 0.88.41：從落點往下最多 15 格，先碰到方塊就停
 
     private static final VoxelShape SHAPE_NORTH = Block.box(0.0, 0.0, 12.5, 16.0, 16.0, 16.0);
     private static final VoxelShape SHAPE_SOUTH = Block.box(0.0, 0.0, 0.0, 16.0, 16.0, 3.5);
@@ -155,7 +155,7 @@ public class RopeLadderBlock extends Block {
         return !s.isAir() && !s.getCollisionShape(level, pos).isEmpty();
     }
 
-    /** 命中牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下一路展開到碰到方塊為止。 */
+    /** 命中牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下最多展開 15 格（遇實心方塊提前停止）。 */
     public static boolean deployFromImpact(ServerLevel level, BlockHitResult hit, Vec3 origin) {
         return deployReason(level, hit, origin) == null;
     }
