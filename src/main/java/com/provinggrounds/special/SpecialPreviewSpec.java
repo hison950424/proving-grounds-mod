@@ -107,7 +107,7 @@ public final class SpecialPreviewSpec {
             case GROUND_PILLAR -> new Profile(PreviewShape.ZONE_RING, 0, 1.4, 0, 1.6);
             case ROADWORKS -> new Profile(PreviewShape.ZONE_RING, 0, 3.5, 0, 1.0);
             case HOGWARTS_STAIRS -> new Profile(PreviewShape.ZONE_RING, 0, 2.4, 0, 1.6);
-            case HEDGE_MAZE -> new Profile(PreviewShape.ZONE_RING, 0, 4.5, 0, 1.6);
+            case HEDGE_MAZE -> new Profile(PreviewShape.ZONE_RING, 0, 6.5, 0, 3.5);
             case SKY_BRIDGE -> new Profile(PreviewShape.WALL_BOX, 10, 0, 2, 1);
             case FOLD_COVER -> new Profile(PreviewShape.WALL_BOX, 0, 0, 1, 1.5);
             case FLASH_TRIPWIRE, QUAKE_TRIPWIRE, ROOT_TRIPWIRE -> new Profile(PreviewShape.BEAM_RAY, 0, 0.25, 0, 0.25);

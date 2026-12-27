@@ -383,14 +383,15 @@ public final class StructureSpecials {
 
     // ── 27 鬼打牆（樹葉迷宮）─────────────────────────────────────────────────
 
-    /** 9×9、高 3：4×4 格的生成樹迷宮（每格 1 寬通道），外牆開 2 個出口，再隨機打通幾處；每格樹葉耐久 12。 */
+    /** 13×13、高 7（0.88.45，原 9×9 高 3）：6×6 格的生成樹迷宮（每格 1 寬通道），外牆開 2 個出口，再隨機打通幾處；每格樹葉耐久 12。高 7 爬不上去（樹葉本來就不能攀爬、窺探、貼牆滑行）。 */
     private static boolean maze(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
         BlockPos land = BlockPos.containing(at);
         RandomSource rnd = RandomSource.create(land.asLong() ^ level.getGameTime());
-        boolean[][] open = new boolean[9][9]; // true = 通道
-        boolean[][] seen = new boolean[4][4];
+        final int cellsN = 6, size = 2 * cellsN + 1, half = size / 2, wallH = 7;
+        boolean[][] open = new boolean[size][size]; // true = 通道
+        boolean[][] seen = new boolean[cellsN][cellsN];
         java.util.ArrayDeque<int[]> stack = new java.util.ArrayDeque<>();
-        int[] start = {rnd.nextInt(4), rnd.nextInt(4)};
+        int[] start = {rnd.nextInt(cellsN), rnd.nextInt(cellsN)};
         seen[start[0]][start[1]] = true;
         open[1 + 2 * start[0]][1 + 2 * start[1]] = true;
         stack.push(start);
@@ -400,7 +401,7 @@ public final class StructureSpecials {
             List<int[]> next = new ArrayList<>();
             for (int[] d : dirs) {
                 int nx = c[0] + d[0], nz = c[1] + d[1];
-                if (nx >= 0 && nx < 4 && nz >= 0 && nz < 4 && !seen[nx][nz]) next.add(new int[]{nx, nz});
+                if (nx >= 0 && nx < cellsN && nz >= 0 && nz < cellsN && !seen[nx][nz]) next.add(new int[]{nx, nz});
             }
             if (next.isEmpty()) { stack.pop(); continue; }
             int[] n = next.get(rnd.nextInt(next.size()));
@@ -411,26 +412,26 @@ public final class StructureSpecials {
         }
         // 兩個外牆出口（通往最近的通道格），再隨機打通幾處內牆
         for (int i = 0; i < 2; i++) {
-            int e = 1 + 2 * rnd.nextInt(4);
+            int e = 1 + 2 * rnd.nextInt(cellsN);
             switch (rnd.nextInt(4)) {
                 case 0 -> open[0][e] = true;
-                case 1 -> open[8][e] = true;
+                case 1 -> open[size - 1][e] = true;
                 case 2 -> open[e][0] = true;
-                default -> open[e][8] = true;
+                default -> open[e][size - 1] = true;
             }
         }
-        for (int i = 0; i < 4; i++) {
-            int x = 1 + rnd.nextInt(7), z = 1 + rnd.nextInt(7);
+        for (int i = 0; i < 6; i++) {
+            int x = 1 + rnd.nextInt(size - 2), z = 1 + rnd.nextInt(size - 2);
             if (x % 2 != z % 2) open[x][z] = true; // 只打通「牆段」（偶數與奇數座標相接處），不破壞柱子
         }
         Map<BlockPos, Cell> cells = new LinkedHashMap<>();
         BlockState leaves = com.provinggrounds.registry.PGBlocks.MAZE_LEAVES.get().defaultBlockState();
-        for (int dx = 0; dx < 9; dx++) for (int dz = 0; dz < 9; dz++) {
+        for (int dx = 0; dx < size; dx++) for (int dz = 0; dz < size; dz++) {
             if (open[dx][dz]) continue;
-            int x = land.getX() - 4 + dx, z = land.getZ() - 4 + dz;
+            int x = land.getX() - half + dx, z = land.getZ() - half + dz;
             int gy = groundY(level, x, z, land.getY(), 2, 2, null);
             if (gy == Integer.MIN_VALUE) continue; // 落差太大的欄略過
-            for (int dy = 0; dy < 3; dy++) put(cells, new BlockPos(x, gy + dy, z), leaves, 12f);
+            for (int dy = 0; dy < wallH; dy++) put(cells, new BlockPos(x, gy + dy, z), leaves, 12f);
         }
         if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + MAZE_TICKS, null) == 0) return false;
         sound(level, at, SoundEvents.AZALEA_LEAVES_PLACE, 0.8f);
