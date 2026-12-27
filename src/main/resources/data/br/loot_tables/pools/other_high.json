@@ -37,12 +37,12 @@
         {
           "type": "minecraft:item",
           "name": "provinggrounds:backpack_2",
-          "weight": 100
+          "weight": 178
         },
         {
           "type": "minecraft:item",
           "name": "provinggrounds:backpack_3",
-          "weight": 80
+          "weight": 44
         }
       ]
     }

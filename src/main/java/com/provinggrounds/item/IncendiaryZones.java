@@ -100,6 +100,9 @@ public final class IncendiaryZones {
         }
     }
 
+    /** 一局結束／強制結束：火場與灼燒後的燃燒狀態全部清掉（外觀實體由 SpecialWorld.cleanup 移除）。 */
+    public static void clearAll() { ZONES.clear(); AFTER.clear(); }
+
     @SubscribeEvent
     public static void onStopping(ServerStoppingEvent e) { ZONES.clear(); AFTER.clear(); }
 }

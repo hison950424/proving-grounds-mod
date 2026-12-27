@@ -35,7 +35,7 @@
         {
           "type": "minecraft:loot_table",
           "name": "br:pools/other_low",
-          "weight": 10
+          "weight": 16
         }
       ]
     }

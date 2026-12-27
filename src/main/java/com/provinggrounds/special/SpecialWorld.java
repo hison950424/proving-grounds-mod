@@ -333,6 +333,7 @@ public final class SpecialWorld {
     // ═════════════════════════════════════════════════════════════════════════
 
     public static void cleanup(MinecraftServer server) {
+        com.provinggrounds.item.IncendiaryZones.clearAll(); // 燃燒彈火場與餘燃
         BURNS.clear();
         BLIND.clear();
         for (Entity fx : SMOKE_FX) fx.discard();
@@ -371,7 +372,9 @@ public final class SpecialWorld {
             }
             List<Entity> remove = new ArrayList<>();
             for (Entity e : level.getAllEntities()) {
-                if (e instanceof MineEntity || e instanceof DecoyEntity || e instanceof SpecialProjectile
+                if (e instanceof com.provinggrounds.item.GrenadeEntity || e instanceof com.provinggrounds.item.SmokeCloudEntity
+                    || e instanceof com.provinggrounds.item.FireFieldEntity || e instanceof com.provinggrounds.item.RopeLadderProjectile // 投擲物：飛行中、落地未爆、煙團、火場外觀一律清掉
+                    || e instanceof MineEntity || e instanceof DecoyEntity || e instanceof SpecialProjectile
                     || e instanceof com.provinggrounds.special.entity.BoomMelonEntity || e.getTags().contains(ANCHOR_TAG)
                     || e.getTags().contains(ReconSpecials.DRONE_TAG)) remove.add(e);
             }

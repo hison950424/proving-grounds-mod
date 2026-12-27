@@ -37,9 +37,24 @@ public final class RespawnKit {
         }
     }
 
+    /**
+     * 舊設定檔相容：設定檔裡寫死的舊醫療品（lrtactical 的 AI-2／Surv12、曾經誤寫的 provinggrounds:ai2／surv12）
+     * 一律換成自製繃帶／治療針，不必手動改設定檔。
+     */
+    public static String migrateLegacy(String spec) {
+        String bandage = "provinggrounds:medical_bandage";
+        String syringe = "provinggrounds:medical_syringe";
+        String s = spec;
+        s = s.replaceAll("lrtactical:consumable\\{[^}]*lrtactical:ai2[^}]*\\}", bandage);
+        s = s.replaceAll("lrtactical:consumable\\{[^}]*lrtactical:surv12[^}]*\\}", syringe);
+        s = s.replaceAll("^(provinggrounds|lrtactical):ai2(?![a-z0-9_])", bandage);
+        s = s.replaceAll("^(provinggrounds|lrtactical):surv12(?![a-z0-9_])", syringe);
+        return s;
+    }
+
     /** 解析「物品ID{NBT} 數量」（同 /give 的寫法）；格式錯誤或物品不存在時回傳空物品。 */
     public static ItemStack parse(String spec) {
-        String s = spec.trim();
+        String s = migrateLegacy(spec.trim());
         int count = 1;
         int space = s.lastIndexOf(' ');
         if (space > 0 && s.substring(space + 1).matches("\\d+")) {
