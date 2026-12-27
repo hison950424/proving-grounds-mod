@@ -144,15 +144,16 @@ public final class ArmorPaperDollHud {
         boolean starting = false;
         int total = bat.getUseDuration(stack);
         float progress = total <= 0 ? 1f : Math.min(1f, elapsed / (float) total);
-        String text = String.format("護甲充能中  %.1fs", Math.max(0, total - elapsed) / 20f);
+        boolean heal = bat instanceof com.provinggrounds.item.MedicalItem; // 回血（紅色）與護甲（藍色）分開
+        String text = String.format(heal ? "治療中  %.1fs" : "護甲充能中  %.1fs", Math.max(0, total - elapsed) / 20f);
 
         int barW = 116, barH = 8, bx = (w - barW) / 2, by = h / 2 + 34;
         g.fill(bx - 4, by - 14, bx + barW + 4, by + barH + 4, 0x90101622);
-        outline(g, bx - 4, by - 14, barW + 8, barH + 18, 0x9038D9F5);
-        g.drawString(font, text, (w - font.width(text)) / 2, by - 10, 0xFFE0F7FF, true);
+        outline(g, bx - 4, by - 14, barW + 8, barH + 18, heal ? 0x90F54A4A : 0x9038D9F5);
+        g.drawString(font, text, (w - font.width(text)) / 2, by - 10, heal ? 0xFFFFE0E0 : 0xFFE0F7FF, true);
         g.fill(bx, by, bx + barW, by + barH, 0xB0182230);
-        g.fill(bx, by, bx + Math.max(2, Math.round(barW * progress)), by + barH, starting ? 0xCC7DD3FC : 0xEE38D9F5);
-        outline(g, bx, by, barW, barH, 0xC05CE6FF);
+        g.fill(bx, by, bx + Math.max(2, Math.round(barW * progress)), by + barH, heal ? 0xEEE53935 : starting ? 0xCC7DD3FC : 0xEE38D9F5);
+        outline(g, bx, by, barW, barH, heal ? 0xC0FF6B6B : 0xC05CE6FF);
     }
 
     private static int tierColor(int tier) {

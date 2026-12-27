@@ -78,12 +78,13 @@ def syringe_cubes():
     return [cube([a[0] * s, a[1] * s, a[2] * s], [b * s for b in sz], r) for a, sz, r in parts]
 
 def geo(name, ident, cubes, extra=None):
-    g = json.load(open(os.path.join(RES, 'geo_models', 'item', 'evolution_core_geo.json')))
+    g = json.load(open(os.path.join(RES, 'geo_models', 'throwable', 'frag_grenade_geo.json')))
     G = g['minecraft:geometry'][0]
     G['description']['identifier'] = ident
     G['description']['texture_width'] = 64; G['description']['texture_height'] = 64
     for b in G['bones']:
         if b['name'] == 'base': b['cubes'] = cubes
+        if b['name'] == 'ring': b['cubes'] = []  # 破片手榴彈的插銷拉環不要
     for e in (extra or []): G['bones'].append(e)
     json.dump(g, open(os.path.join(RES, 'geo_models', 'item', name + '_geo.json'), 'w'), indent=1)
 
@@ -142,16 +143,6 @@ def syringe_icon():
                     if 0 <= xx < 32 and 0 <= yy < 32 and img[yy, xx, 3] > 0: out[y, x] = (*ol, 255)
     return out
 
-def animations():
-    """沿用電池的雙手動作（舉到胸前往內壓），另外加上物品自己的動作：繃帶捲轉三圈、針筒推桿推到底且藥液減少；進度結束物品縮到 0。"""
-    src = json.load(open(os.path.join(RES, 'animations', 'item', 'battery.animation.json')))
-    for name, extra in (('medical_bandage', {'base': {'rotation': {'0.0': [0, 0, 0], '0.9': [0, 1080, 0]}}}),
-                        ('medical_syringe', {'plunger': {'position': {'0.0': [0, 0, 0], '0.2': [0, 0, 0], '0.85': [0, -3.9, 0]}},
-                                             'fluid': {'scale': {'0.0': [1, 1, 1], '0.2': [1, 1, 1], '0.85': [1, 0.04, 1]}}})):
-        a = json.loads(json.dumps(src))
-        a['animations']['use']['bones'].update(extra)
-        json.dump(a, open(os.path.join(RES, 'animations', 'item', name + '.animation.json'), 'w'), indent=1)
-
 def models():
     for n in ('medical_bandage', 'medical_syringe'):
         json.dump({'parent': 'minecraft:item/generated', 'textures': {'layer0': 'provinggrounds:item/' + n}},
@@ -162,6 +153,6 @@ if __name__ == '__main__':
     geo('medical_bandage', 'geometry.pg_medical_bandage', bandage_cubes())
     sbase, sextra = syringe_split()
     geo('medical_syringe', 'geometry.pg_medical_syringe', sbase, sextra)
-    animations()
     save_icon(bandage_icon(), 'medical_bandage'); save_icon(syringe_icon(), 'medical_syringe')
     models()
+    print('動畫請另外執行 tools/anim/mkmed.py bandage／syringe（骨架與破片手榴彈相同，需要 arms.py 的手臂模型）')

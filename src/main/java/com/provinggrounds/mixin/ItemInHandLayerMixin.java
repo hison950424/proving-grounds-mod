@@ -51,6 +51,7 @@ public abstract class ItemInHandLayerMixin {
         }
         // 0.88.21：使用護甲電池／進化核心：物品隨進度以肩膀為中心縮小並往胸口收，時間到剛好完全壓入（與第一人稱一致）
         if (entity instanceof Player p && p.isUsingItem() && ItemStack.isSameItem(stack, p.getUseItem())
+                && !(stack.getItem() instanceof com.provinggrounds.item.MedicalItem)
                 && (stack.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || stack.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) {
             int total = Math.max(1, stack.getUseDuration());
             float elapsed = total - p.getUseItemRemainingTicks() + net.minecraft.client.Minecraft.getInstance().getFrameTime();

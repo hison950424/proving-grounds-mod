@@ -21,6 +21,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class ClientUseFlash {
     private static boolean wasUsing;
     private static float lastProgress;
+    private static boolean lastMedical, flashMedical;
     private static long startMs = -1;
 
     private ClientUseFlash() {}
@@ -30,11 +31,13 @@ public final class ClientUseFlash {
         if (e.phase != TickEvent.Phase.END) return;
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) { wasUsing = false; return; }
-        boolean using = p.isUsingItem() && !(p.getUseItem().getItem() instanceof com.provinggrounds.item.MedicalItem) && (p.getUseItem().getItem() instanceof ArmorBatteryItem || p.getUseItem().getItem() instanceof EvolutionCoreItem);
+        boolean using = p.isUsingItem() && (p.getUseItem().getItem() instanceof ArmorBatteryItem || p.getUseItem().getItem() instanceof EvolutionCoreItem);
         if (using) {
+            lastMedical = p.getUseItem().getItem() instanceof com.provinggrounds.item.MedicalItem;
             lastProgress = Math.min(1f, (float) p.getTicksUsingItem() / Math.max(1, p.getUseItem().getUseDuration()));
         } else if (wasUsing && lastProgress >= 0.9f) {
             startMs = System.currentTimeMillis();
+            flashMedical = lastMedical;
         }
         wasUsing = using;
     }
@@ -45,7 +48,7 @@ public final class ClientUseFlash {
         float t = (System.currentTimeMillis() - startMs) / 600f;
         if (t >= 1f) { startMs = -1; return; }
         int tier = com.provinggrounds.client.ClientArmorState.tier(1); // 現在的護甲等級（核心升級後會是新等級）
-        int rgb = tier > 0 ? com.provinggrounds.client.ClientArmorState.tierRgb(tier) : 0x38D8F5;
+        int rgb = flashMedical ? 0xE53935 : tier > 0 ? com.provinggrounds.client.ClientArmorState.tierRgb(tier) : 0x38D8F5;
         int a = (int) (200 * (1f - t) * (1f - t));
         if (a <= 2) return;
         GuiGraphics g = e.getGuiGraphics();

@@ -98,6 +98,22 @@ public abstract class HumanoidArmsMixin {
 
     /** 胸口插能量核心：雙手往前收到胸口前方合握，讀條中隨進度逐漸往胸口收攏。 */
     private static void applyBatteryArmPose(Player p, HumanoidModel<?> m) {
+        if (p.isUsingItem() && p.getUseItem().getItem() instanceof com.provinggrounds.item.MedicalItem med) {
+            // 治療用品：左前臂橫舉在身前，右手在前臂上繞圈（繃帶）或貼近前臂（針頭），不做胸口壓入
+            int el = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
+            float lf = Math.min(1.0f, Math.max(0.0f, el / 6.0f));
+            float prog = Math.min(1f, el / (float) p.getUseItem().getUseDuration());
+            float wob = med.isLarge() ? 0.04f * (float) Math.sin(el * 0.5f) : 0.18f * (float) Math.sin(prog * 6.2832f * 3f);
+            m.leftArm.xRot += (-1.25f - m.leftArm.xRot) * lf;
+            m.leftArm.yRot += (-0.45f - m.leftArm.yRot) * lf;
+            m.leftArm.zRot *= (1f - lf);
+            m.rightArm.xRot += (-1.25f + wob - m.rightArm.xRot) * lf;
+            m.rightArm.yRot += (0.55f - m.rightArm.yRot) * lf;
+            m.rightArm.zRot *= (1f - lf);
+            m.head.xRot += (0.3f - m.head.xRot) * 0.5f * lf;
+            m.hat.copyFrom(m.head);
+            return;
+        }
         if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || p.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return;
         int elapsed = p.getUseItem().getUseDuration() - p.getUseItemRemainingTicks();
         float lift = Math.min(1.0f, Math.max(0.0f, elapsed / 8.0f));
