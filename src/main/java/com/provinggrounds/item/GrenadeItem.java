@@ -69,6 +69,8 @@ public abstract class GrenadeItem extends Item {
 
     /** 出手速度（高拋）；低拋再乘 {@link GrenadeMode#LOW_SPEED_FACTOR}。1.54＝最初 1.1 的 1.4 倍（使用者指示，計畫書 49）。 */
     public float throwSpeed() { return 1.54f; }
+    /** 高拋再乘的倍數（使用者指示：高拋初速 +1/4）；低拋的速度仍是 throwSpeed()×0.65，不受影響。 */
+    public static final float HIGH_SPEED_FACTOR = 1.25f;
 
     public float gravity() { return 0.07f; }
 
@@ -129,7 +131,7 @@ public abstract class GrenadeItem extends Item {
         int held = getUseDuration(stack) - timeLeft;
         if (held < prepareTicks() || DiveLock.weaponsLocked(entity) || level.isClientSide()) return;
         boolean low = entity instanceof Player lp && GrenadeMode.isLow(lp);
-        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : 1f), Math.max(1, throwFuse(cookable() ? fuseTicks() - (held - prepareTicks()) : fuseTicks())), low);
+        GrenadeEntity.create(level, entity, stack, throwSpeed() * (low ? GrenadeMode.LOW_SPEED_FACTOR : HIGH_SPEED_FACTOR), Math.max(1, throwFuse(cookable() ? fuseTicks() - (held - prepareTicks()) : fuseTicks())), low);
         level.playSound(null, entity.getX(), entity.getY() + 1.4, entity.getZ(), net.minecraft.sounds.SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.8f, 0.8f);
         if (entity instanceof Player p) {
             if (!p.getAbilities().instabuild) com.provinggrounds.core.EquipLock.lockGrenade(p, 7 + com.provinggrounds.core.EquipLock.GRENADE_DRAW); // 甩出＋收手 7＋取下一顆（取出時間），和第一人稱動畫同長

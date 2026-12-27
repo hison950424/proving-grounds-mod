@@ -270,7 +270,39 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         // 左：附近
         List<Cell> a = new ArrayList<>();
         int crateN = 0;
-        for (int g = 0; g < m.groups.size(); g++) {
+        // 附近有兩個以上容器（箱子、墓碑）時合併成一份清單，依物品分類統一顯示；
+        // 每一格仍是原來那個容器的 Slot，拿取走原本的點擊流程，所以一定對應到正確的箱子或墓碑（容器消失時該格自然從清單消失）。
+        int containerGroups = 0;
+        for (int g = 0; g < m.groups.size(); g++) if (!m.groups.get(g).ground() && m.kind(g) != 0) containerGroups++;
+        boolean mergeNear = containerGroups >= 2;
+        if (mergeNear) {
+            List<Cell> items = new ArrayList<>();
+            int nonEmptyAll = 0;
+            for (int g = 0; g < m.groups.size(); g++) {
+                if (!m.groups.get(g).ground() && m.kind(g) == 0) continue;
+                int start = m.groupStart(g);
+                for (int i = 0; i < m.groups.get(g).size(); i++) {
+                    Slot sl = m.slots.get(start + i);
+                    if (!sl.hasItem()) continue;
+                    nonEmptyAll++;
+                    if (inFilter(sl.getItem())) items.add(new Cell(sl, 0, 0, AW, ROW, PANEL_NEAR, ""));
+                }
+            }
+            int[] ordM = nearOrderNow();
+            items.sort((x, y) -> {
+                int sx = posOf(ordM, nearSection(x.slot.getItem())), sy = posOf(ordM, nearSection(y.slot.getItem()));
+                if (sx != sy) return Integer.compare(sx, sy);
+                return Integer.compare(sortKey(y.slot.getItem()), sortKey(x.slot.getItem()));
+            });
+            a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, "附近物品（" + containerGroups + " 個容器）" + (nonEmptyAll == 0 ? "（空）" : "")));
+            int lastM = -1;
+            for (Cell it : items) {
+                int ns = nearSection(it.slot.getItem());
+                if (ns != lastM) { a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, NEAR_SECTIONS[ns])); lastM = ns; }
+                a.add(it);
+            }
+        }
+        for (int g = 0; g < m.groups.size() && !mergeNear; g++) {
             int start = m.groupStart(g);
             boolean ground = m.groups.get(g).ground();
             int kind = ground ? 3 : m.kind(g);
