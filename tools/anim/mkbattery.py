@@ -54,8 +54,7 @@ def core():
     G=g['minecraft:geometry'][0]; G['description'].update({'identifier':'geometry.pg_evolution_core','texture_width':16,'texture_height':16})
     f={'uv':[0,0],'uv_size':[16,16]}
     face={k:dict(f) for k in ('north','east','south','west','up','down')}
-    cubes=[{'origin':[-7.8-1.0,-1.8,-7.8],'size':[15.6,15.6,15.6],'pivot':[-1.0,6,0],'rotation':[45,45,0],'uv':face},
-           {'origin':[-5.1-1.0,0.9,-5.1],'size':[10.2,10.2,10.2],'pivot':[-1.0,6,0],'rotation':[0,45,45],'uv':face}]
+    cubes=[{'origin':[-7.8-1.0,-1.8,-1.5],'size':[15.6,15.6,3.0],'pivot':[-1.0,6,0],'rotation':[0,0,0],'uv':face}]
     for bn in G['bones']:
         if bn['name']=='base': bn['cubes']=cubes
         if bn['name']=='ring': bn['cubes']=[]

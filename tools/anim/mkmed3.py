@@ -126,12 +126,22 @@ def bandage():
         rr[round(t,3)]=rigid(at(th,sd))
         ll[round(t,3)]=left.rel(handL+0.9*(math.cos(th)*u+math.sin(th)*v))   # 左手隨纏繞的方向小幅轉動
     rr[0.92]=rigid(at(0,6.5)+np.array([4,-3,0])); rr[1.0]=idr["rotation"]
+    # 繃帶捲的軸（物品 y 軸）對齊左前臂方向 a，沿手臂纏繞
+    Y=np.array([0,1.,0]); gr={0.0:[0,0,0]}; prev=None
+    for t in sorted(rr):
+        if t<0.1 or t>0.92: continue
+        gm=euler(M(rr[t]).T@short(Y,a))
+        if prev is not None:
+            gm=[float(gm[i])+360*round((prev[i]-float(gm[i]))/360) for i in range(3)]
+        prev=gm; gr[t]=[round(float(v),2) for v in gm]
+    gr[1.0]=[0,0,0]
+    print('grot',max(abs(gr[t][i]-gr[u][i]) for t,u in zip(sorted(gr)[1:-1],sorted(gr)[2:-1]) for i in range(3)))
     ll[0.92]=left.rel(handL); ll[1.0]=[0,0,0]
     gp={0.0:(0.0,[0,0,0]),0.08:(1.0,[0,0,0]),0.94:(1.0,[0,0,0]),1.0:(0.0,[0,0,0])}
     k=lambda d:{str(t):v for t,v in sorted(d.items())}
     gs={"scale":{"0.0":[1,1,1],"0.08":[BIG,BIG,BIG],"0.88":[BIG,BIG,BIG],"0.95":[0.1,0.1,0.1],"1.0":[0,0,0]},"position":gpk(sorted(gp.items()))}
     base={"rotation":{"0.14":[0,0,0],"0.84":[0,1080,0]}}
-    return {"loop":"hold_on_last_frame","animation_length":1.0,"bones":bones({"rotation":k(rr)},{"rotation":k(ll)},{"grenade":gs,"base":base})}
+    return {"loop":"hold_on_last_frame","animation_length":1.0,"bones":bones({"rotation":k(rr)},{"rotation":k(ll)},{"grenade":dict(gs,rotation=k(gr)),"base":base})}
 
 if __name__=='__main__':
     which=sys.argv[1]
