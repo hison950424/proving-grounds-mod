@@ -211,6 +211,7 @@ public final class DeployedStructures {
         // 子彈命中當下，非大逃殺範圍的方塊會被 BlockProtection 護住（setBlock 被取消）：道具方塊要自己能被拆，
         // 否則紀錄清掉了、方塊還在，變成永遠打不壞也不會到期消失的殘留（0.65.1 修）
         com.provinggrounds.core.BlockProtection.endBulletHit();
+        com.provinggrounds.core.NoDropZones.mark(level, pos);
         level.destroyBlockProgress(-1 - (int) key, pos, -1);
         level.destroyBlock(pos, false);
         if (isTempBlock(level.getBlockState(pos))) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3); // 保險：還在就強制拆

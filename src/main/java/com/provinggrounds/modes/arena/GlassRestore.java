@@ -93,6 +93,7 @@ public final class GlassRestore {
             BlockState state = level.getBlockState(p);
             BlockLedger.get(level.getServer()).recordGlass(level, p, state);
             ArenaManager.onGlassBroken(level, p, state);
+            com.provinggrounds.core.NoDropZones.mark(level, p);
             level.destroyBlock(p, false);
         }
     }

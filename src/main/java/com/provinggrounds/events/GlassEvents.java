@@ -47,6 +47,7 @@ public class GlassEvents {
         BlockLedger.get(level.getServer()).recordGlass(level, pos, state);
         com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, pos, state);
         com.provinggrounds.core.BlockProtection.endBulletHit();
+        com.provinggrounds.core.NoDropZones.mark(level, pos);
         level.destroyBlock(pos, false);
         return true;
     }

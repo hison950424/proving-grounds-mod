@@ -94,6 +94,7 @@ public final class BlockDurability {
                 com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, key, state);
                 BlockProtection.endBulletHit();
             }
+            NoDropZones.mark(level, key);
             level.destroyBlock(key, false);
             return true;
         }

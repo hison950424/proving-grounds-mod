@@ -98,6 +98,7 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
         BlockLedger.get(level.getServer()).recordGlass(level, targetPos, state);
         com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, targetPos, state);
         com.provinggrounds.modes.br.ai.AISoundEventBus.noise(p, targetPos.getCenter()); // AI 聽得到破窗聲
+        com.provinggrounds.core.NoDropZones.mark(level, targetPos);
         return level.destroyBlock(targetPos, false, p);
     }
 

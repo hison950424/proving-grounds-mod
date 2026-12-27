@@ -302,7 +302,10 @@ public final class SpecialWorld {
         for (int i = 0; i < allow; i++) {
             long key = due.get(i);
             BlockPos p = BlockPos.of(key);
-            if (level.isLoaded(p) && temporary(level.getBlockState(p))) level.removeBlock(p, false);
+            if (level.isLoaded(p) && temporary(level.getBlockState(p))) {
+                com.provinggrounds.core.NoDropZones.mark(level, p);
+                level.removeBlock(p, false);
+            }
             DeployedStructures.forget(p);
             ledger.snow.remove(key);
         }

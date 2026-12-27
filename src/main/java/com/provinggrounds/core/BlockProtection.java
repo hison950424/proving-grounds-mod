@@ -144,6 +144,11 @@ public final class BlockProtection {
 
     /** 拆一批：先安靜清掉（不通知、不掉落、無粒子）、連同站不住的附著方塊，再通知鄰居讓沙子、水、連接類方塊更新。 */
     private static void runBatch(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> batch, boolean silent) {
+        if (!batch.isEmpty()) { // 這批的範圍加邊界：連鎖掉落物一律不掉
+            int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+            for (BlockPos q : batch) { x0 = Math.min(x0, q.getX()); y0 = Math.min(y0, q.getY()); z0 = Math.min(z0, q.getZ()); x1 = Math.max(x1, q.getX()); y1 = Math.max(y1, q.getY()); z1 = Math.max(z1, q.getZ()); }
+            NoDropZones.mark(level, new net.minecraft.world.phys.AABB(x0 - 5, y0 - 8, z0 - 5, x1 + 6, y1 + 9, z1 + 6), 60);
+        }
         if (!silent) { for (BlockPos p : batch) level.destroyBlock(p, false); return; }
         net.minecraft.world.level.block.state.BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
         java.util.List<BlockPos> gone = new java.util.ArrayList<>();
