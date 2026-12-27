@@ -92,6 +92,25 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         };
     }
 
+    /** 0.89.5 附近排序：身上槍未滿兩把時槍排第一、我的槍吃的子彈第二，其餘照 rank（有用／一般／用不到）。 */
+    private int sortKey(ItemStack st) {
+        if (minecraft == null || minecraft.player == null) return rank(st);
+        if (GunCompat.classify(st) != GunClass.NONE && gunCount() < 2) return 5;
+        if (st.is(GunCompat.AMMO) && rank(st) == 2) return 4;
+        return rank(st);
+    }
+
+    private int gunCountCache = -1, gunCountTick = -1;
+    private int gunCount() {
+        int t = minecraft.player.tickCount;
+        if (t != gunCountTick) {
+            int n = 0;
+            for (int i = 0; i < 36; i++) if (GunCompat.classify(minecraft.player.getInventory().getItem(i)) != GunClass.NONE) n++;
+            gunCountCache = n; gunCountTick = t;
+        }
+        return gunCountCache;
+    }
+
     /** 2＝有用（我的槍吃的子彈、我的槍裝得上的配件、比身上好的護甲／背包）、0＝用不到（沒有對應槍的子彈、裝不上的配件、較差的護甲／背包）、1＝一般。 */
     private int rank(ItemStack st) {
         if (minecraft == null || minecraft.player == null) return 1;
@@ -170,7 +189,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             // 0.88.17：附近一格一列不合併；依分類篩選；有用的排前面、用不到的排後面（同等級維持原順序）
             List<Cell> items = new ArrayList<>();
             for (Slot s : gs) if (s.hasItem() && inFilter(s.getItem())) items.add(new Cell(s, 0, 0, AW, ROW, PANEL_NEAR, ""));
-            items.sort((x, y) -> Integer.compare(rank(y.slot.getItem()), rank(x.slot.getItem())));
+            items.sort((x, y) -> Integer.compare(sortKey(y.slot.getItem()), sortKey(x.slot.getItem())));
             String title = ground ? "地面物品" : kind == 1 ? "物資箱 " + (++crateN) : "墓碑";
             if (filter != 0 && items.isEmpty()) continue;
             a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, title + (items.isEmpty() ? "（空）" : "")));
@@ -361,7 +380,11 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
                 if (!cnt.isEmpty()) g.drawString(font, cnt, right - font.width(wt) - 4 - font.width(cnt), c.y + 5, 0xFFFFFFFF, false);
                 int nameW = c.w - 20 - font.width(wt) - font.width(cnt) - 10;
                 g.drawString(font, font.plainSubstrByWidth(st.getHoverName().getString(), Math.max(10, nameW)), c.x + 20, c.y + 5, 0xFFFFFFFF, false);
-                if (nearRank == 0 && !hover) g.fill(c.x, c.y, c.x + c.w, c.y + c.h, 0x90101620); // 用不到的變暗，仍可拿
+                // 0.89.5：附近的物品背包裝不下（一個都放不進去）就變暗並標紅字；不相容的配件不再變暗，只排後面
+                if (c.panel == PANEL_NEAR && minecraft.player != null && Capacity.fits(minecraft.player, st) <= 0) {
+                    if (!hover) g.fill(c.x, c.y, c.x + c.w, c.y + c.h, 0x90101620);
+                    g.drawString(font, "放不下", right - font.width(wt) - 4 - font.width(cnt) - 6 - font.width("放不下"), c.y + 5, 0xFFFF6060, false);
+                }
             }
         }
         drawHints(g, mx, my);
