@@ -121,7 +121,7 @@ public final class NewSpecials {
         ServerLevel level = p.serverLevel();
         Vec3 eye = p.getEyePosition();
         Vec3 end = eye.add(p.getLookAngle().scale(AIM_RANGE));
-        BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        BlockHitResult hit = com.provinggrounds.core.GapShapes.clip(level, new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
         if (hit.getType() == HitResult.Type.BLOCK) return hit.getLocation();
         return new Vec3(end.x, groundY(level, end.x, end.y, end.z), end.z);
     }

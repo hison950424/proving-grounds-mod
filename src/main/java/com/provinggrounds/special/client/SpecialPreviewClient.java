@@ -438,7 +438,7 @@ public final class SpecialPreviewClient {
     }
 
     private static BlockHitResult clip(LocalPlayer p, Vec3 from, Vec3 to) {
-        return p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        return com.provinggrounds.core.GapShapes.clip(p.level(), new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
     }
 
     /** 照 SpecialProjectile 的規則推算球的落點：重力 0.03、阻力 0.99、撞牆反彈（速度剩 72%）、碰地板觸發。 */

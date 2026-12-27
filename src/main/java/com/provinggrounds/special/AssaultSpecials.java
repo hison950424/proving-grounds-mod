@@ -455,7 +455,7 @@ public final class AssaultSpecials {
     }
 
     private static BlockHitResult clip(Level level, Entity p, Vec3 from, Vec3 to) {
-        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        return com.provinggrounds.core.GapShapes.clip(level, new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
     }
 
     private static void tickStrikes(long now) {

@@ -96,6 +96,15 @@ public abstract class BlockCollisionMixin {
 
         if (!((Object) this instanceof BlockState state)) return;
 
+        // 0.89.4：投擲物與丟出類道具（含瞄準射線）穿過鏤空處，形狀同子彈
+        if (com.provinggrounds.core.GapShapes.passes(ctx)) {
+            VoxelShape gap = com.provinggrounds.core.BulletShapes.shape(state);
+            if (gap != null) {
+                cir.setReturnValue(gap);
+                return;
+            }
+        }
+
         // 正放樓梯改為 45° 斜坡碰撞箱
         if (state.getBlock() instanceof StairBlock && state.hasProperty(StairBlock.HALF) && state.getValue(StairBlock.HALF) == Half.BOTTOM) {
             // 翻越階梯途中：路徑上的樓梯暫時不擋本人，避免側面被推擠、伺服器把位置拉回
@@ -126,9 +135,10 @@ public abstract class BlockCollisionMixin {
         // 柵欄、石牆與關閉的柵欄門碰撞高度統一為精確 1 格（單層或疊兩層皆為每格 1.0 高，可從 1 格牆順利跳上 2 格牆）
         if (state.is(BlockTags.FENCES) || state.is(BlockTags.WALLS)
                 || (state.is(BlockTags.FENCE_GATES) && state.hasProperty(FenceGateBlock.OPEN) && !state.getValue(FenceGateBlock.OPEN))) {
-            VoxelShape normalized = provinggrounds$normalizeOneBlockHeight(state, level, pos, ctx);
-            if (!normalized.isEmpty()) {
-                cir.setReturnValue(normalized);
+            // 0.89.4：改成完全照外觀（石牆柱 1.0、矮牆側臂 0.875、柵欄柱 1.0），不再拉齊成整格
+            VoxelShape visual = state.getShape(level, pos, ctx);
+            if (!visual.isEmpty()) {
+                cir.setReturnValue(visual);
             }
         }
     }
