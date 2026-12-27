@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-26　目前版本：**0.89.3**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+掉落物改在 FlatItemRenderer 縮放貼地（找到真正的渲染路徑）、立體方塊不再側立；手持一般物品放大 1.3（未升版，本機提交，待實測）
 治療用品動畫重做（繃帶繞左前臂、針頭拔帽後雙手扎胸口）與模型貼圖寫實化（刻度針筒、織紋繃帶＋方框扣夾）（未升版，本機提交，待實測）
 貼牆滑行進窺探也放寬到 0.5 格空隙（未升版，本機提交，待實測）
 掉落物依模型包圍盒縮放並墊高不穿地，整體再乘設定 ground_item_scale=0.5（未升版，本機提交，待實測）
@@ -147,4 +148,3 @@
 - **0.72.17（最新，待測）**：音效去重低音＋受傷指示統一。自己受傷只用一種音（`body/hit_self`，有護甲也是），不再播 `armor/hit_self`；爆甲音保留（自己：疊兩份 `break_self`，拿掉原版盾牌破裂層與低頻衝擊；打爆敵人：`shield_break`）；打中敵人護甲 `armor/hit_enemy` 本來就是高頻，保留。`tools/make_body_hit_sounds.py`、`make_armor_break_sounds.py` 改成 1.5～9 kHz 無低頻。畫面：方向指示器有護甲也一律紅色；`EvoShieldSystem` 爆甲時 pulse 加 8，`ClientArmorState` 收到 8 才用護甲顏色畫整圈邊框（1 秒），一般護盾受擊是紅色邊框。
 - **0.72.16（最新，待測）**：毒圈（圈外）傷害不再打斷祭壇讀條：`BattleRoyaleMode.onDamaged` 對 `OUTSIDE_BORDER` 不呼叫 `interruptOnHit`（這裡原本會清 altarTicks 與取消自救）；其他傷害照舊打斷。連帶：圈外受傷也不取消自救。AI 的祭壇判斷（AiBrain 用自己的受擊紀錄）沒動。
 - **0.72.15（最新，待測）**：打中身體音檔重做：`tools/make_body_hit_sounds.py <ffmpeg 絕對路徑>` 合成 body/hit_self.ogg（自己被打：中頻啪＋肉質撞擊）與 body/hit_enemy.ogg（打中敵人：乾脆雙音嗒），能量 1.5～4 kHz（原本只有低頻悶響被槍聲蓋掉）、tanh 軟削波、峰值 0.97、單聲道；`EvoShieldSystem.playHitSounds` 音量 0.65→0.9。方向感沿用 hurtOrigin。沒聽過成品，請實測。
-- **0.72.14（最新，待測）**：在原版樹葉裡跳不高：`LeavesEvents` 用 `makeStuckInBlock`，原版會在移動後把速度歸零，起跳速度被吃掉。改成只縮水平速度（×0.99）並限制下降速度 -0.15，垂直上升不動。鬼打牆樹葉是整格實心擋人，沒有身處其中的情況，不受影響。樹葉不能攀爬／窺探的 0.68.1 行為沒動。

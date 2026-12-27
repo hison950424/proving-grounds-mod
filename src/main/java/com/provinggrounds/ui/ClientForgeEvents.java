@@ -161,9 +161,28 @@ public final class ClientForgeEvents {
     }
 
     /** 第一人稱使用護甲電池：手持電池移到胸口前方，往內按壓（胸口插能量核心），越接近完成按得越快。 */
+    /** 0.89.5：手上拿的一般物品（方塊、補給等，不含槍、近戰、投擲物與有專用動畫的道具）放大，倍率 [general] hand_item_scale（預設 1.3）；以原版持物位置為中心放大。 */
+    private static void enlargeHeldItem(net.minecraftforge.client.event.RenderHandEvent event) {
+        net.minecraft.world.item.ItemStack st = event.getItemStack();
+        if (st.isEmpty() || st.getItem() instanceof net.minecraft.world.item.MapItem) return;
+        var it = st.getItem();
+        if (com.provinggrounds.compat.GunCompat.classify(st) != com.provinggrounds.compat.GunClass.NONE || st.is(com.provinggrounds.compat.GunCompat.MELEE)
+            || it instanceof com.provinggrounds.item.GrenadeItem || it instanceof com.provinggrounds.item.ArmorBatteryItem
+            || it instanceof com.provinggrounds.item.EvolutionCoreItem || it instanceof com.provinggrounds.item.RopeLadderItem
+            || com.provinggrounds.compat.GunCompat.isAttachment(st)) return;
+        float k;
+        try { k = com.provinggrounds.config.PGClientConfig.CLIENT.handItemScale.get().floatValue(); } catch (RuntimeException ex) { return; }
+        if (Math.abs(k - 1f) < 1e-3) return;
+        var pose = event.getPoseStack();
+        pose.translate(0.0, -0.1, -0.5);   // 大約是手持物在畫面中的位置
+        pose.scale(k, k, k);
+        pose.translate(0.0, 0.1, 0.5);
+    }
+
     @SubscribeEvent
     public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
+        enlargeHeldItem(event);
         if (mc.player == null || !mc.player.isUsingItem() || mc.player.getUsedItemHand() != event.getHand()) return;
         net.minecraft.world.item.ItemStack stack = event.getItemStack();
         boolean core = stack.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;

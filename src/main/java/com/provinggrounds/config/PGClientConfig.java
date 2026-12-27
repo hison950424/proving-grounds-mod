@@ -33,7 +33,7 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.BooleanValue dirAudioEnabled;
     public final ForgeConfigSpec.DoubleValue dirAudioPan, dirAudioRear, dirAudioOccluded, dirAudioSelfRadius, dirAudioVertical, dirAudioVertTint, stepOthersBoost;
     public final ForgeConfigSpec.IntValue smokePatches;
-    public final ForgeConfigSpec.DoubleValue groundItemScale;
+    public final ForgeConfigSpec.DoubleValue groundItemScale, handItemScale;
     public final ForgeConfigSpec.BooleanValue fovLock;
     public final ForgeConfigSpec.ConfigValue<String> flashColor;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
@@ -68,6 +68,8 @@ public final class PGClientConfig {
             .defineInRange("smoke_patches", 60, 20, 200);
         groundItemScale = builder.comment("地上掉落物的整體大小倍率（在原有縮放之上再乘；0.5＝一半大小）")
             .defineInRange("ground_item_scale", 0.5, 0.1, 1.0);
+        handItemScale = builder.comment("手上拿的一般物品（不含槍、近戰、投擲物）第一人稱的大小倍率；1.0＝原版大小")
+            .defineInRange("hand_item_scale", 1.3, 0.5, 2.0);
         builder.pop();
 
         builder.comment("介面大小").push("gui");
