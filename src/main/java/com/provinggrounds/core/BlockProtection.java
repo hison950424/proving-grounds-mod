@@ -93,7 +93,7 @@ public final class BlockProtection {
      * 附著在它們身上、少了支撐就站不住的方塊（火把、植物、告示牌、地毯、鐵軌等）也直接清掉，不掉落、不噴粒子。
      * 哪些方塊會被炸在爆炸當下就決定；實際拆除由中心往外分 4 批（第 1 批同一 tick，之後每 tick 一批）降低瞬間卡頓。
      * 每批拆完照常通知鄰居（沙子掉落、水流動、連接類方塊更新外觀）。
-     * 有方塊實體的容器（箱子、桶等）本來就不會被炸（上面的 getBlockEntity 判斷），所以內容物不會噴出。
+     * 有方塊實體的容器（箱子、桶等）不會被炸；例外是本模組物資箱（含空投箱），會被炸掉且內容物清空不掉落（0.89.1）；墓碑永遠不炸。
      */
     public static void mineBlast(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 center, double radius, boolean silent) {
         int mode = explosionMode();
@@ -107,7 +107,7 @@ public final class BlockProtection {
             if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, p)) continue;
             if (holdsTombstone(level, p)) continue;
             BlockState st = level.getBlockState(p);
-            if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue;
+            if (st.isAir() || !st.getFluidState().isEmpty() || (level.getBlockEntity(p) != null && !isCrate(level, p))) continue;
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
             hit.add(p.immutable());
         }
@@ -154,7 +154,7 @@ public final class BlockProtection {
         java.util.List<BlockPos> gone = new java.util.ArrayList<>();
         for (BlockPos p : batch) {
             BlockState st = level.getBlockState(p);
-            if (st.isAir() || !st.getFluidState().isEmpty() || level.getBlockEntity(p) != null) continue; // 這幾 tick 內已經被別的東西改過
+            if (st.isAir() || !st.getFluidState().isEmpty() || (level.getBlockEntity(p) != null && !isCrate(level, p))) continue; // 這幾 tick 內已經被別的東西改過
             level.setBlock(p, air, 2 | 16 | 32);
             gone.add(p);
         }
