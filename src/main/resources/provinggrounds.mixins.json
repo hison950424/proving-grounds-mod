@@ -39,6 +39,7 @@
   ],
   "client": [
     "SoundPlayManagerMixin",
+    "ParticleOrderMixin",
     "ObjectAnimationRunnerMixin",
     "EntityRenderRangeMixin",
     "HumanoidArmsMixin",
