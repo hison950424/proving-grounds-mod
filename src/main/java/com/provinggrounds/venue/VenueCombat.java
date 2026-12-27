@@ -269,8 +269,11 @@ public final class VenueCombat {
         boolean want = inDeathmatch(p);
         hideSoloName(p, want);
         if (want) keepKnifeSlot(p);
+        if (want) enforceTwoGuns(p);
         if (want && IMMEDIATE.add(p.getUUID())) {
             stripArmor(p);
+            enforceTwoGuns(p);
+            if (!p.isCreative() && countGuns(p) == 0) giveTwoRandomGuns(p);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, 1f));
         } else if (!want && IMMEDIATE.remove(p.getUUID())) { // 離開：改回伺服器的遊戲規則
             boolean rule = p.level().getGameRules().getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
@@ -308,6 +311,47 @@ public final class VenueCombat {
         ItemStack other = inv.getItem(slot);
         inv.setItem(slot, knife);
         if (!other.isEmpty() && !inv.add(other)) p.drop(other, false);
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    private static int countGuns(ServerPlayer p) {
+        var inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) if (com.provinggrounds.compat.GunCompat.gunId(inv.getItem(i)) != null) n++;
+        return n;
+    }
+
+    /** 迷你死鬥最多兩把槍：依快捷欄由左到右、再物品欄、再其餘格（含副手）數，前兩把保留，其餘刪除。創造管理員除外。 */
+    private static void enforceTwoGuns(ServerPlayer p) {
+        if (p.isCreative()) return;
+        var inv = p.getInventory();
+        int kept = 0;
+        boolean changed = false;
+        for (int i = 0; i < inv.getContainerSize(); i++) { // 容器順序＝快捷欄 0～8、背包 9～35、護甲、副手
+            if (com.provinggrounds.compat.GunCompat.gunId(inv.getItem(i)) == null) continue;
+            if (kept < 2) kept++;
+            else { inv.setItem(i, ItemStack.EMPTY); changed = true; }
+        }
+        if (changed) {
+            p.inventoryMenu.broadcastChanges();
+            p.displayClientMessage(net.minecraft.network.chat.Component.literal("迷你死鬥最多帶兩把槍，多的已移除").withStyle(net.minecraft.ChatFormatting.RED), true);
+        }
+    }
+
+    /** 進場身上沒有槍：隨機給兩把不同的長槍（彈匣裝滿），放快捷欄第 1、2 格。 */
+    private static void giveTwoRandomGuns(ServerPlayer p) {
+        List<String> ids = new ArrayList<>(com.provinggrounds.compat.GunCompat.allGunIds());
+        java.util.Collections.shuffle(ids, new java.util.Random(p.getRandom().nextLong()));
+        int slot = 0;
+        for (String id : ids) {
+            if (slot >= 2) break;
+            ItemStack g = com.provinggrounds.compat.GunCompat.createLoadedGun(new net.minecraft.resources.ResourceLocation(id), null);
+            if (g.isEmpty() || com.provinggrounds.compat.GunCompat.classify(g) != com.provinggrounds.compat.GunClass.LARGE) continue;
+            ItemStack old = p.getInventory().getItem(slot);
+            p.getInventory().setItem(slot, g);
+            if (!old.isEmpty() && !p.getInventory().add(old)) p.drop(old, false);
+            slot++;
+        }
         p.inventoryMenu.broadcastChanges();
     }
 
