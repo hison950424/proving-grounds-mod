@@ -81,8 +81,8 @@ public class SmokeCloudEntity extends Entity {
             Patch newest = null;
             for (Patch p : patches) if (p.slot == i && (newest == null || p.born > newest.born)) newest = p;
             if (newest == null) {
-                if (age < i / 3) continue; // 開頭每 tick 約 3 個槽位開始冒，0.4 秒內堆滿
-                patches.add(spawn(i, slots, PATCH_LIFE - random.nextInt(14))); // 第一代壽命錯開，之後的換手時間就不會齊步
+                if (age < i * PATCH_LIFE / slots) continue; // 每張間隔＝存活時間÷總數，均勻錯開（0.89.4：原本開頭一次冒 30 張，飛行中煙會斷斷續續）
+                patches.add(spawn(i, slots, PATCH_LIFE)); // 壽命相同、換手週期固定，之後的生成時間也一直保持均勻
             } else if (tickCount - newest.born >= newest.life - OVERLAP) {
                 patches.add(spawn(i, slots, PATCH_LIFE));
             }
