@@ -67,9 +67,16 @@ public final class ClientGunAim {
         if (!GunCompat.holdsGun(p) || !init() || drawGun == null) return;
         try {
             Object cop = fromLocal.invoke(null, p);
-            if (cop != null) drawGun.invoke(cop, net.minecraft.world.item.ItemStack.EMPTY);
+            if (cop != null) {
+                drawGun.invoke(cop, net.minecraft.world.item.ItemStack.EMPTY);
+                awaitDrawUntil = System.currentTimeMillis() + AWAIT_DRAW_MS; // 0.89.5：伺服器的切槍冷卻還沒同步回來前，先當作舉槍中
+            }
         } catch (ReflectiveOperationException | RuntimeException ignored) {}
     }
+
+    /** 身法後重新舉槍：叫了 draw 但伺服器同步的冷卻還沒到，這段期間視為「舉槍中」，避免剛落地就先開鏡、而伺服器還不讓射擊。 */
+    private static long awaitDrawUntil;
+    private static final long AWAIT_DRAW_MS = 600L;
 
     private static Class<?> animateRendererClass;
     private static Method tryInitRenderer;
@@ -123,7 +130,8 @@ public final class ClientGunAim {
     private static boolean drawing(LocalPlayer p) {
         try {
             Object op = fromLiving.invoke(null, p);
-            return op != null && ((Number) getDrawCoolDown.invoke(op)).longValue() > 0;
+            if (op != null && ((Number) getDrawCoolDown.invoke(op)).longValue() > 0) { awaitDrawUntil = 0L; return true; }
+            return System.currentTimeMillis() < awaitDrawUntil;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
         }
