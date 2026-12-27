@@ -31,7 +31,7 @@ public final class SpecialConfig {
     public final ForgeConfigSpec.DoubleValue cloakSeconds, cloakBonus;
     public final ForgeConfigSpec.DoubleValue springPower;
     public final ForgeConfigSpec.DoubleValue snowRange, snowSeconds, cementSeconds;
-    public final ForgeConfigSpec.IntValue mazeCells;
+    public final ForgeConfigSpec.IntValue mazeCells, blockOpsPerTick;
     public final ForgeConfigSpec.IntValue snowHeight;
     public final ForgeConfigSpec.IntValue shieldDurability;
     public final ForgeConfigSpec.DoubleValue shieldChargeRange, shieldShockRadius, shieldSpeedPenalty;
@@ -90,6 +90,7 @@ public final class SpecialConfig {
         snowHeight = b.comment("臨時雪牆：雪牆最高幾格").defineInRange("snow_height", 4, 1, 16);
         snowSeconds = b.comment("臨時雪牆：雪塊幾秒後消失（鍵名 v2：舊設定檔的 15 秒不會蓋掉新預設）").defineInRange("snow_seconds_v2", 45.0, 1.0, 600.0);
         mazeCells = b.comment("鬼打牆：迷宮每邊幾個格子（邊長＝2×格數+1；19 → 39×39，原本 4 → 9×9）；方塊量與格數平方成正比，分批放置與還原").defineInRange("maze_cells", 19, 3, 40);
+        blockOpsPerTick = b.comment("全場合計每 tick 最多生成＋破壞幾格方塊（道具結構、到期拆除、手榴彈地雷炸方塊共用，從中心往外；掉幀就調低）").defineInRange("block_ops_per_tick", 300, 20, 5000);
         cementSeconds = b.comment("快乾水泥：水泥牆幾秒後消失").defineInRange("cement_seconds", 40.0, 1.0, 600.0);
         shieldDurability = b.comment("擊退盾：耐久度（擋下的傷害會扣耐久）").defineInRange("shield_durability", 500, 1, 100000);
         shieldChargeRange = b.comment("擊退盾：衝撞最遠距離（格）").defineInRange("shield_charge_range", 25.0, 1.0, 100.0);

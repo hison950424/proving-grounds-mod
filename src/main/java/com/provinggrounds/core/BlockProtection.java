@@ -111,41 +111,40 @@ public final class BlockProtection {
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
             hit.add(p.immutable());
         }
-        if (!silent) {
-            for (BlockPos p : hit) level.destroyBlock(p, false);
-            return;
-        }
+        // 0.88.47：由中心往外、全場每 tick 額度（BlockBudget）內拆，拆不完的排到後面的 tick
         hit.sort(java.util.Comparator.comparingDouble(p -> p.distToCenterSqr(center.x, center.y, center.z)));
-        int per = Math.max(1, (hit.size() + BLAST_BATCHES - 1) / BLAST_BATCHES);
-        long now = level.getServer().getTickCount();
         boolean rec = com.provinggrounds.data.BlockLedger.recording();
-        for (int i = 0; i * per < hit.size(); i++) {
-            java.util.List<BlockPos> batch = new java.util.ArrayList<>(hit.subList(i * per, Math.min(hit.size(), (i + 1) * per)));
-            if (i == 0) runBatch(level, batch);
-            else PENDING.add(new Pending(level, batch, now + i, rec));
-        }
+        int now = com.provinggrounds.core.BlockBudget.take(hit.size());
+        if (now > 0) runBatch(level, new java.util.ArrayList<>(hit.subList(0, now)), silent);
+        if (now < hit.size()) PENDING.add(new Pending(level, hit, now, silent, rec));
     }
 
-    private static final int BLAST_BATCHES = 4;
-    private record Pending(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> batch, long at, boolean recorded) {}
+    private static final class Pending {
+        final net.minecraft.server.level.ServerLevel level; final java.util.List<BlockPos> hit; int next; final boolean silent, recorded;
+        Pending(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> hit, int next, boolean silent, boolean recorded) {
+            this.level = level; this.hit = hit; this.next = next; this.silent = silent; this.recorded = recorded;
+        }
+    }
     private static final java.util.List<Pending> PENDING = new java.util.ArrayList<>();
 
     @SubscribeEvent
     public static void onBlastBatchTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || PENDING.isEmpty()) return;
-        long now = event.getServer().getTickCount();
         for (java.util.Iterator<Pending> it = PENDING.iterator(); it.hasNext(); ) {
             Pending pj = it.next();
-            if (pj.at() > now) continue;
-            it.remove();
             // 對局已結束（帳本停止記錄、場地已還原）就不再拆，否則賽後會留下炸壞的洞
-            if (pj.recorded() && !com.provinggrounds.data.BlockLedger.recording()) continue;
-            runBatch(pj.level(), pj.batch());
+            if (pj.recorded && !com.provinggrounds.data.BlockLedger.recording()) { it.remove(); continue; }
+            int n = com.provinggrounds.core.BlockBudget.take(pj.hit.size() - pj.next);
+            if (n <= 0) return; // 這個 tick 額度用完
+            runBatch(pj.level, new java.util.ArrayList<>(pj.hit.subList(pj.next, pj.next + n)), pj.silent);
+            pj.next += n;
+            if (pj.next >= pj.hit.size()) it.remove();
         }
     }
 
     /** 拆一批：先安靜清掉（不通知、不掉落、無粒子）、連同站不住的附著方塊，再通知鄰居讓沙子、水、連接類方塊更新。 */
-    private static void runBatch(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> batch) {
+    private static void runBatch(net.minecraft.server.level.ServerLevel level, java.util.List<BlockPos> batch, boolean silent) {
+        if (!silent) { for (BlockPos p : batch) level.destroyBlock(p, false); return; }
         net.minecraft.world.level.block.state.BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
         java.util.List<BlockPos> gone = new java.util.ArrayList<>();
         for (BlockPos p : batch) {

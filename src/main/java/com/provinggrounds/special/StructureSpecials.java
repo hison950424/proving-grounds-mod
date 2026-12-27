@@ -401,7 +401,7 @@ public final class StructureSpecials {
     /**
      * 39×39、高 7（0.88.46，原 9×9 高 3）：預設 19×19 格（設定 [special] maze_cells）的生成樹迷宮（每格 1 寬通道），外牆開 4 個出口，
      * 再隨機打通幾處；每格樹葉耐久 12。每一欄各自從當地地面起算 7 格高（跟著高低差）；高 7 爬不上去（樹葉不能攀爬、窺探、貼牆滑行）。
-     * 方塊量上千，分批放置（每 tick 700 格）。
+     * 方塊量上千，走全場每 tick 方塊額度（BlockBudget）從中心往外分批放。
      */
     private static boolean maze(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
         BlockPos land = BlockPos.containing(at);
@@ -456,7 +456,7 @@ public final class StructureSpecials {
                 if (level.getBlockState(bp).isAir()) put(cells, bp, leaves, 12f); // 只放在空氣格：原有方塊與花草一律不取代
             }
         }
-        if (DeployedStructures.placeCellsBatched(level, owner, cells, level.getGameTime() + MAZE_TICKS, null, 700) == 0) return false;
+        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + MAZE_TICKS, null) == 0) return false;
         sound(level, at, SoundEvents.AZALEA_LEAVES_PLACE, 0.8f);
         return true;
     }

@@ -260,6 +260,7 @@ public final class DeployedStructures {
         LIFE.clear();
         SHOWN.clear();
         TASKS.clear();
+        PLACE_QUEUE.clear();
         OWNED.clear();
     }
 
@@ -301,6 +302,7 @@ public final class DeployedStructures {
 
     /** 每 tick 由 SpecialWorld.tick 呼叫。 */
     public static void tick(net.minecraft.server.MinecraftServer server) {
+        tickPlaceQueue();
         tickCracks(server);
         if (TASKS.isEmpty()) return;
         long now = server.getTickCount();
@@ -349,34 +351,45 @@ public final class DeployedStructures {
     }
 
     /** 一次放下一組（記在這位玩家名下）；回傳實際放了幾格。呼叫端自行檢查 blocked()。ignore＝不當作阻擋的實體（通常是使用者本人）。 */
-    /** 大量方塊分批放：第一批當下放（回傳數量，0＝放不下），其餘每 tick 一批；整組仍只算一組（玩家數量上限）。 */
-    public static int placeCellsBatched(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
-                                        @Nullable Entity ignore, int perTick) {
-        List<Map<BlockPos, Cell>> batches = new ArrayList<>();
-        Map<BlockPos, Cell> cur = new LinkedHashMap<>();
-        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) {
-            cur.put(e.getKey(), e.getValue());
-            if (cur.size() >= perTick) { batches.add(cur); cur = new LinkedHashMap<>(); }
+    /** 排隊中的放置工作：還沒放的格（已照離中心由近到遠排好）。 */
+    private static final class PlaceJob {
+        final ServerLevel level; final List<Map.Entry<BlockPos, Cell>> rest; int next; final long expire; @Nullable final Entity ignore; final List<Long> group;
+        PlaceJob(ServerLevel level, List<Map.Entry<BlockPos, Cell>> rest, long expire, @Nullable Entity ignore, List<Long> group) {
+            this.level = level; this.rest = rest; this.expire = expire; this.ignore = ignore; this.group = group;
         }
-        if (!cur.isEmpty()) batches.add(cur);
-        if (batches.isEmpty()) return 0;
+    }
+    private static final List<PlaceJob> PLACE_QUEUE = new ArrayList<>();
+
+    /** 全場每 tick 方塊額度（BlockBudget）內由近到遠放，放不完的排隊到後面的 tick。 */
+    public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
+                                 @Nullable Entity ignore) {
+        List<Map.Entry<BlockPos, Cell>> order = new ArrayList<>(cells.entrySet());
+        if (order.isEmpty()) return 0;
+        double cx = 0, cy = 0, cz = 0;
+        for (Map.Entry<BlockPos, Cell> e : order) { cx += e.getKey().getX(); cy += e.getKey().getY(); cz += e.getKey().getZ(); }
+        final double mx = cx / order.size(), my = cy / order.size(), mz = cz / order.size();
+        order.sort(java.util.Comparator.comparingDouble(e -> e.getKey().distToCenterSqr(mx + 0.5, my + 0.5, mz + 0.5)));
         List<Long> group = new ArrayList<>();
-        int first = placeInto(level, batches.get(0), expireGameTime, ignore, group);
-        if (first == 0) return 0;
+        int now = com.provinggrounds.core.BlockBudget.take(order.size());
+        int placed = placeRange(level, order, 0, now, expireGameTime, ignore, group);
+        int left = order.size() - now;
+        if (placed == 0 && left == 0) return 0;
         if (owner != null) OWNED.computeIfAbsent(owner.getUUID(), k -> new ArrayList<>()).add(group);
-        for (int i = 1; i < batches.size(); i++) {
-            Map<BlockPos, Cell> b = batches.get(i);
-            later(level, i, () -> placeInto(level, b, expireGameTime, ignore, group));
+        if (left > 0) {
+            PlaceJob job = new PlaceJob(level, order, expireGameTime, ignore, group);
+            job.next = now;
+            PLACE_QUEUE.add(job);
         }
-        return first;
+        return placed + left;
     }
 
-    private static int placeInto(ServerLevel level, Map<BlockPos, Cell> cells, long expireGameTime, @Nullable Entity ignore, List<Long> placed) {
+    private static int placeRange(ServerLevel level, List<Map.Entry<BlockPos, Cell>> order, int from, int count, long expireGameTime,
+                                  @Nullable Entity ignore, List<Long> placed) {
         SpecialWorld.Ledger l = SpecialWorld.Ledger.get(level);
         int n = 0;
-        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) {
-            BlockPos pos = e.getKey();
-            Cell c = e.getValue();
+        for (int i = from; i < from + count && i < order.size(); i++) {
+            BlockPos pos = order.get(i).getKey();
+            Cell c = order.get(i).getValue();
             if (HP.size() >= GLOBAL_CAP || !canFill(level, pos, ignore)) continue;
             level.setBlockAndUpdate(pos, c.state);
             l.snow.put(pos.asLong(), expireGameTime);
@@ -389,25 +402,15 @@ public final class DeployedStructures {
         return n;
     }
 
-    public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
-                                 @Nullable Entity ignore) {
-        SpecialWorld.Ledger l = SpecialWorld.Ledger.get(level);
-        List<Long> placed = new ArrayList<>();
-        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) {
-            BlockPos pos = e.getKey();
-            Cell c = e.getValue();
-            if (HP.size() >= GLOBAL_CAP || !canFill(level, pos, ignore)) continue;
-            level.setBlockAndUpdate(pos, c.state);
-            l.snow.put(pos.asLong(), expireGameTime);
-            register(level, pos, c.hp);
-            if (c.blast != 1f) BLAST.put(pos.asLong(), c.blast);
-            placed.add(pos.asLong());
+    private static void tickPlaceQueue() {
+        for (Iterator<PlaceJob> it = PLACE_QUEUE.iterator(); it.hasNext(); ) {
+            PlaceJob j = it.next();
+            int n = com.provinggrounds.core.BlockBudget.take(j.rest.size() - j.next);
+            if (n <= 0) return; // 這個 tick 額度用完
+            placeRange(j.level, j.rest, j.next, n, j.expire, j.ignore, j.group);
+            j.next += n;
+            if (j.next >= j.rest.size()) it.remove();
         }
-        if (!placed.isEmpty()) {
-            l.setDirty();
-            if (owner != null) OWNED.computeIfAbsent(owner.getUUID(), k -> new ArrayList<>()).add(placed);
-        }
-        return placed.size();
     }
 
     /** 把已放下的幾根支柱登記成一組坍塌組（只算真的放下的格；沒放成的柱子視為已斷）。 */

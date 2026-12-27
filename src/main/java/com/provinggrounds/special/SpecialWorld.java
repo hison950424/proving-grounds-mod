@@ -162,8 +162,9 @@ public final class SpecialWorld {
         DeployedStructures.tick(server);
         ReconSpecials.tick(server);
         PrankSpecials.tick(server);
-        if (now % 20 == 0) {
-            NO_FALL.values().removeIf(t -> t < now);
+        if (now % 20 == 0) NO_FALL.values().removeIf(t -> t < now);
+        if (now % 20 == 0 || expireBacklog) {
+            expireBacklog = false;
             for (ServerLevel l : server.getAllLevels()) expireSnow(l);
         }
     }
@@ -274,20 +275,39 @@ public final class SpecialWorld {
         level.playSound(null, c.x() + 0.5, ground + 1, c.z() + 0.5, SoundEvents.SNOW_PLACE, SoundSource.BLOCKS, 0.6f, 0.8f);
     }
 
+    /** 到期但這個 tick 額度不夠沒拆完：下個 tick 繼續（不用等每秒一次的檢查）。 */
+    private static boolean expireBacklog;
+
     private static void expireSnow(ServerLevel level) {
         Ledger ledger = Ledger.getIfLoaded(level);
         if (ledger == null || ledger.snow.isEmpty()) return;
         long now = level.getGameTime();
-        int[] budget = { 1500 }; // 0.88.46：一次最多拆 1500 格，大型結構（鬼打牆）分幾秒拆完，不卡一個 tick
-        boolean changed = ledger.snow.entrySet().removeIf(e -> {
-            if (e.getValue() > now) return false;
-            if (budget[0]-- <= 0) return false;
+        // 0.88.47：到期的方塊同一組（同到期時間）以組中心為圓心由近到遠拆，全場每 tick 額度內拆，拆不完下個 tick 繼續
+        java.util.List<Long> due = new java.util.ArrayList<>();
+        java.util.Map<Long, double[]> cen = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Long, Long> e : ledger.snow.entrySet()) {
+            if (e.getValue() > now) continue;
+            due.add(e.getKey());
             BlockPos p = BlockPos.of(e.getKey());
+            double[] c = cen.computeIfAbsent(e.getValue(), k -> new double[4]);
+            c[0] += p.getX(); c[1] += p.getY(); c[2] += p.getZ(); c[3]++;
+        }
+        if (due.isEmpty()) return;
+        java.util.Map<Long, Long> expireOf = ledger.snow;
+        due.sort(java.util.Comparator.<Long, Long>comparing(expireOf::get).thenComparingDouble(k -> {
+            double[] c = cen.get(expireOf.get(k));
+            return BlockPos.of(k).distToCenterSqr(c[0] / c[3] + 0.5, c[1] / c[3] + 0.5, c[2] / c[3] + 0.5);
+        }));
+        int allow = com.provinggrounds.core.BlockBudget.take(due.size());
+        for (int i = 0; i < allow; i++) {
+            long key = due.get(i);
+            BlockPos p = BlockPos.of(key);
             if (level.isLoaded(p) && temporary(level.getBlockState(p))) level.removeBlock(p, false);
             DeployedStructures.forget(p);
-            return true;
-        });
-        if (changed) ledger.setDirty();
+            ledger.snow.remove(key);
+        }
+        expireBacklog = allow < due.size();
+        ledger.setDirty();
     }
 
     // ═════════════════════════════════════════════════════════════════════════
