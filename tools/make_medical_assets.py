@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_impact_grenade_assets import png, RES
 
-REG = {'beige': (0, 0), 'top': (16, 0), 'metal': (32, 0), 'strap': (48, 0), 'plastic': (0, 16), 'fluid': (16, 16), 'rubber': (32, 16)}
+REG = {'beige': (0, 0), 'top': (16, 0), 'metal': (32, 0), 'strap': (48, 0), 'plastic': (0, 16), 'fluid': (16, 16), 'rubber': (32, 16), 'grad': (48, 16), 'hub': (0, 32), 'clip': (16, 32), 'wall': (32, 32)}
 
 def atlas():
     rng = np.random.default_rng(89)
@@ -29,6 +29,29 @@ def atlas():
     fill('plastic', lambda x, y: np.array([222.0, 232.0, 238.0]) * (1.0 + (0.05 if x < 2 else (-0.08 if x > 13 else 0)) + n(0.015)))
     fill('fluid', lambda x, y: np.array([196.0, 36.0, 48.0]) * (1.0 + (0.18 if x < 3 else (-0.12 if x > 12 else 0)) + n(0.02)))
     fill('rubber', lambda x, y: np.array([48.0, 50.0, 56.0]) * (1.0 + n(0.03)))
+    # 0.89.5 之三：更寫實的材質（照使用者給的繃帶與針筒照片）
+    # 繃帶：粗織紋（縱線＋橫向壓紋）、深淺不一的線頭
+    fill('beige', lambda x, y: np.array([218.0, 176.0, 142.0]) * (1.0 + (0.10 if (x + (y // 3)) % 3 == 0 else (-0.07 if (x + y // 3) % 3 == 1 else 0.0)) + (0.06 if y % 4 == 0 else (-0.05 if y % 4 == 3 else 0.0)) + n(0.04)))
+    fill('strap', lambda x, y: np.array([170.0, 140.0, 132.0]) * (1.0 + (0.08 if y % 3 == 0 else -0.05) + n(0.03)))
+    # 金屬扣夾：銀色方框，中間一個黑色長孔，邊緣高光
+    def clipfn(x, y):
+        hole = 5 <= x <= 10 and 3 <= y <= 12
+        if hole: return np.array([40.0, 36.0, 38.0])
+        edge = x < 2 or y < 2
+        return np.array([214.0, 218.0, 224.0]) * (1.08 if edge else (0.78 if (x > 13 or y > 13) else 1.0)) + n(2.5)
+    fill('clip', clipfn)
+    # 針筒壁（透明塑膠）：淡藍灰，兩側高光
+    fill('wall', lambda x, y: np.array([206.0, 224.0, 234.0]) * (1.0 + (0.08 if x < 2 else (-0.1 if x > 13 else 0)) + n(0.012)))
+    # 刻度面：淡藍灰底，右側黑色刻度線（短線每 2 格、長線每 4 格）、中間數字以細點表示
+    def gradfn(x, y):
+        c = np.array([206.0, 224.0, 234.0])
+        if y % 2 == 0 and x >= 9: c = np.array([30.0, 34.0, 40.0]) if (y % 4 == 0 or x >= 11) else c
+        if y % 4 == 0 and x >= 7: c = np.array([30.0, 34.0, 40.0])
+        if x == 3 and y % 4 == 2: c = np.array([60.0, 66.0, 74.0])
+        return c + n(1.5)
+    fill('grad', gradfn)
+    fill('hub', lambda x, y: np.array([232.0, 196.0, 200.0]) * (1.0 + (0.07 if x < 2 else (-0.1 if x > 13 else 0)) + n(0.012)))
+    fill('rubber', lambda x, y: np.array([26.0, 28.0, 32.0]) * (1.0 + (0.5 if y < 2 else 0) + n(0.04)))
     img = np.clip(img, 0, 255)
     png(os.path.join(RES, 'textures', 'item', 'medical_atlas.png'), 64, 64, [[tuple(int(v) for v in img[y, x]) for x in range(64)] for y in range(64)])
 
@@ -48,21 +71,27 @@ def bandage_cubes():
         zz = 2.62 if z > 0 else -2.82
         for y in (4.4, 7.0):
             out.append(cube([-1.9, y, zz], [3.8, 0.8, 0.2], 'strap'))      # 鬆緊帶
-            out.append(cube([-0.9, y - 0.25, zz + (0.2 if z > 0 else -0.15)], [1.6, 1.3, 0.15], 'metal'))  # 金屬扣夾
+            out.append(cube([-1.6, y - 0.35, zz + (0.2 if z > 0 else -0.35)], [1.9, 1.5, 0.15], 'clip'))  # 方框金屬扣夾（中間有孔）
     return out
 
 def syringe_split():
-    """針頭拆成三個骨：base（針、座、筒環、凸緣）、fluid（藥液，往下縮）、plunger（推桿與壓盤，往下推）。"""
+    """針筒：base（細針、針座、透明筒壁含刻度、凸緣）、fluid（藥液）、plunger（黑橡膠塞、十字推桿、壓盤，往下推）、cap（針帽）。"""
     k = 0.8
     def sc(a, sz, reg): return cube([v * k for v in a], [v * k for v in sz], reg)
-    base = [sc([-0.2, 0.0, -0.2], [0.4, 2.6, 0.4], 'metal'), sc([-0.7, 2.6, -0.7], [1.4, 0.9, 1.4], 'plastic'),
-            sc([-1.3, 3.5, -1.3], [2.6, 0.7, 2.6], 'plastic'), sc([-1.3, 9.4, -1.3], [2.6, 0.7, 2.6], 'plastic'),
-            sc([-2.6, 9.7, -0.5], [5.2, 0.6, 1.0], 'plastic')]
-    fluid = {'name': 'fluid', 'parent': 'grenade', 'pivot': [0, 4.2 * k, 0], 'cubes': [sc([-1.05, 4.2, -1.05], [2.1, 5.2, 2.1], 'fluid')]}
+    base = [sc([-0.15, 0.0, -0.15], [0.3, 3.4, 0.3], 'metal'),                 # 細針
+            sc([-0.55, 3.4, -0.55], [1.1, 1.0, 1.1], 'hub'),                   # 針座（粉色）
+            sc([-0.8, 4.4, -0.8], [1.6, 0.5, 1.6], 'metal'),                   # 接頭
+            sc([-1.25, 4.9, -1.25], [0.3, 6.4, 2.5], 'wall'), sc([0.95, 4.9, -1.25], [0.3, 6.4, 2.5], 'wall'),   # 筒壁左右
+            sc([-0.95, 4.9, -1.25], [1.9, 6.4, 0.3], 'wall'), sc([-0.95, 4.9, 0.95], [1.9, 6.4, 0.3], 'grad'),  # 筒壁前後（前面帶刻度）
+            sc([-0.95, 4.9, -0.95], [1.9, 0.5, 1.9], 'rubber'),                # 筒底橡膠圈
+            sc([-2.6, 11.2, -0.6], [5.2, 0.5, 1.2], 'wall')]                   # 手指凸緣
+    fluid = {'name': 'fluid', 'parent': 'grenade', 'pivot': [0, 5.4 * k, 0], 'cubes': [sc([-0.95, 5.4, -0.95], [1.9, 5.3, 1.9], 'fluid')]}
     plunger = {'name': 'plunger', 'parent': 'grenade', 'pivot': [0, 6, 0],
-               'cubes': [sc([-0.45, 10.3, -0.45], [0.9, 3.2, 0.9], 'rubber'), sc([-1.6, 13.5, -1.6], [3.2, 0.6, 3.2], 'plastic')]}
+               'cubes': [sc([-0.95, 10.7, -0.95], [1.9, 0.9, 1.9], 'rubber'),    # 黑橡膠塞
+                         sc([-0.25, 11.6, -0.9], [0.5, 3.0, 1.8], 'wall'), sc([-0.9, 11.6, -0.25], [1.8, 3.0, 0.5], 'wall'),  # 十字推桿
+                         sc([-1.7, 14.6, -1.7], [3.4, 0.5, 3.4], 'wall')]}     # 壓盤
     cap = {'name': 'cap', 'parent': 'grenade', 'pivot': [0, 0, 0],
-           'cubes': [sc([-0.55, -0.1, -0.55], [1.1, 3.0, 1.1], 'plastic')]}  # 針帽（左手拔掉丟走）
+           'cubes': [sc([-0.6, -0.1, -0.6], [1.2, 3.7, 1.2], 'hub')]}          # 針帽（粉色）
     return base, [fluid, plunger, cap]
 
 def syringe_cubes():
@@ -157,4 +186,4 @@ if __name__ == '__main__':
     geo('medical_syringe', 'geometry.pg_medical_syringe', sbase, sextra)
     save_icon(bandage_icon(), 'medical_bandage'); save_icon(syringe_icon(), 'medical_syringe')
     models()
-    print('動畫請另外執行 tools/anim/mkmed.py bandage／syringe（骨架與破片手榴彈相同，需要 arms.py 的手臂模型）')
+    print('動畫請另外執行 tools/anim/mkmed2.py bandage／syringe（骨架與破片手榴彈相同，需要 arms.py 的手臂模型）')
