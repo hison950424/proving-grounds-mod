@@ -30,6 +30,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 import net.minecraft.world.scores.Scoreboard;
+import com.provinggrounds.special.SpecialType;
 import java.util.*;
 
 /**
@@ -114,6 +115,7 @@ public final class VenueCombat {
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) items.add(p.getInventory().getItem(i).copy());
         LOADOUT.put(p.getUUID(), items);
         spawnHealPack(p);
+        spawnSpecialDrop(p);
         recordKill(p, event.getSource().getEntity() instanceof ServerPlayer k && k != p ? k : null);
     }
 
@@ -174,6 +176,62 @@ public final class VenueCombat {
     public static void onBoardTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 20 != 0) return;
         refreshBoard(event.getServer());
+        sweepMdmSpecial(event.getServer(), false);
+    }
+
+    // ── 迷你死鬥特殊道具掉落（管理員開關，預設關）──
+    private static final String MDM_SPECIAL_TAG = "pg_mdm_special";
+    /** 只抽能在迷你死鬥正常運作、不破壞地形、不依賴大逃殺（空投、跳傘、圈外、護甲、假箱、隊伍規則、造結構等）的道具。 */
+    static final SpecialType[] MDM_POOL = {
+        SpecialType.ADRENALINE, SpecialType.SPRING_SHOES, SpecialType.DASH, SpecialType.GRAPPLE_HOOK, SpecialType.SMOKE_BURST,
+        SpecialType.SHIELD_BUBBLE, SpecialType.INVIS_CLOAK, SpecialType.SILENT_BOOTS, SpecialType.BLIND_ORB, SpecialType.GAS_GRENADE,
+        SpecialType.ROOT_ORB, SpecialType.WIND_BOMB, SpecialType.SLOW_BALL, SpecialType.STINK_BOMB, SpecialType.SONIC_BOMB,
+        SpecialType.DECOY, SpecialType.REFLECT_SHIELD, SpecialType.KNOCKBACK_SHIELD, SpecialType.KEYBOARD_WET, SpecialType.HEAVY_GUN,
+        SpecialType.EMPTY_MAG, SpecialType.HIGH_SENSITIVITY, SpecialType.FLOOR_LOOK, SpecialType.VIEW_SWAP, SpecialType.ICE_SKATES,
+        SpecialType.WARP_PEARL, SpecialType.BIG_HEAD, SpecialType.GO_TO_SLEEP };
+    private static boolean specialGiven;
+
+    private static boolean specialEnabled() {
+        try { return com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.get(); } catch (IllegalStateException e) { return false; }
+    }
+
+    private static void spawnSpecialDrop(ServerPlayer p) {
+        if (!specialEnabled() || matchRunning()) return;
+        SpecialType t = MDM_POOL[p.getRandom().nextInt(MDM_POOL.length)];
+        var item = com.provinggrounds.special.SpecialRegistry.ITEM.get(t);
+        if (item == null) return;
+        ItemStack st = new ItemStack(item.get());
+        st.getOrCreateTag().putBoolean(MDM_SPECIAL_TAG, true);
+        var e = new net.minecraft.world.entity.item.ItemEntity(p.level(), p.getX() + 0.5, p.getY() + 0.3, p.getZ(), st);
+        e.setPickUpDelay(10);
+        e.lifespan = 200; // 10 秒沒人撿就消失（比照補血包）
+        p.level().addFreshEntity(e);
+        specialGiven = true;
+    }
+
+    private static boolean isMdmSpecial(ItemStack s) { return !s.isEmpty() && s.hasTag() && s.getTag().getBoolean(MDM_SPECIAL_TAG); }
+
+    /** 收掉這個玩家身上（含特殊道具欄）迷你死鬥掉的特殊道具。 */
+    private static void stripMdmSpecial(ServerPlayer p) {
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) if (isMdmSpecial(inv.getItem(i))) inv.setItem(i, ItemStack.EMPTY);
+        if (isMdmSpecial(com.provinggrounds.special.SpecialSlot.get(p))) com.provinggrounds.special.SpecialSlot.clear(p);
+    }
+
+    /** 關閉開關、正式遊戲開始、或沒人在迷你死鬥：收掉所有人身上與地上的，並清除場上殘留的道具效果與實體。 */
+    private static void sweepMdmSpecial(net.minecraft.server.MinecraftServer server, boolean force) {
+        if (!specialGiven) return;
+        boolean anyIn = false;
+        for (ServerPlayer q : server.getPlayerList().getPlayers()) if (inDeathmatch(q)) { anyIn = true; break; }
+        if (!force && specialEnabled() && !matchRunning() && anyIn) return;
+        for (ServerPlayer q : server.getPlayerList().getPlayers()) stripMdmSpecial(q);
+        for (var lvl : server.getAllLevels()) {
+            for (var ent : lvl.getAllEntities()) {
+                if (ent instanceof net.minecraft.world.entity.item.ItemEntity ie && isMdmSpecial(ie.getItem())) ie.discard();
+            }
+        }
+        com.provinggrounds.special.SpecialWorld.cleanup(server);
+        specialGiven = false;
     }
 
     // ── 迷你死鬥：死亡處留下補血包 ──
@@ -269,6 +327,7 @@ public final class VenueCombat {
         boolean want = inDeathmatch(p);
         hideSoloName(p, want);
         if (want) keepKnifeSlot(p);
+        else if (specialGiven) stripMdmSpecial(p);
         if (want) enforceTwoGuns(p);
         if (want && IMMEDIATE.add(p.getUUID())) {
             stripArmor(p);

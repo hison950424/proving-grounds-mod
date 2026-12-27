@@ -80,6 +80,18 @@ public class PGCommand {
                         return n;
                     })))
                 // 彈藥分類檢查
+                .then(Commands.literal("minidm_special").requires(OP)
+                    .then(Commands.argument("on", com.mojang.brigadier.arguments.BoolArgumentType.bool()).executes(ctx -> {
+                        boolean on = com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "on");
+                        com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.set(on);
+                        com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.save();
+                        ok(ctx.getSource(), "迷你死鬥特殊道具掉落：" + (on ? "開啟" : "關閉"), true);
+                        return 1;
+                    }))
+                    .executes(ctx -> {
+                        ok(ctx.getSource(), "迷你死鬥特殊道具掉落目前：" + (com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.get() ? "開啟" : "關閉") + "（/pg minidm_special true|false 切換）", false);
+                        return 1;
+                    }))
                 .then(Commands.literal("ammo").requires(OP).executes(ctx -> {
                     for (String line : com.provinggrounds.compat.AmmoCategories.report()) ok(ctx.getSource(), line, false);
                     return 1;
