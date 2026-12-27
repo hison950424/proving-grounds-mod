@@ -47,8 +47,12 @@ public final class ClientGrenadeRelease {
 
     @SubscribeEvent
     public static void onUse(InputEvent.InteractionKeyMappingTriggered e) {
-        if (!locked || !e.isUseItem()) return;
+        if (!e.isUseItem()) return;
         LocalPlayer p = Minecraft.getInstance().player;
+        // 0.88.41：按鍵處理比 ClientTickEvent.END 早。手上爆炸的那個 tick，使用狀態剛結束、onTick 還沒來得及上鎖，
+        // 右鍵還按著就會在同一個 tick 直接拔下一顆；所以這裡先用同樣的條件現場判斷一次。
+        if (p != null && wasUsing && Minecraft.getInstance().options.keyUse.isDown() && !(p.isUsingItem() && throwable(p.getUseItem()))) locked = true;
+        if (!locked) return;
         if (p != null && (throwable(p.getMainHandItem()) || throwable(p.getOffhandItem()))) {
             e.setCanceled(true);
             e.setSwingHand(false);
