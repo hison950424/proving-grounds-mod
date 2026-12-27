@@ -135,18 +135,57 @@ def save_icon(img, name):
     png(os.path.join(RES, 'textures', 'item', name + '.png'), 32, 32, [[tuple(int(v) for v in img[y, x]) for x in range(32)] for y in range(32)])
 
 def bandage_icon():
-    img = px_canvas(); ol = (96, 64, 48)
-    body, hi, dk = (222, 184, 150), (236, 202, 170), (190, 150, 120)
-    rect(img, 9, 8, 24, 28, ol); rect(img, 10, 9, 23, 27, body)
-    for y in range(10, 27, 2): rect(img, 10, y, 23, y + 1, dk if y % 4 == 0 else (230, 194, 160))
-    rect(img, 10, 9, 12, 27, hi); rect(img, 21, 9, 23, 27, dk)
-    for y in range(4, 9):  # 頂面橢圓
-        w = [6, 8, 8, 8, 7][y - 4]
-        rect(img, 16 - w, y, 16 + w + 1 - 1, y + 1, ol if y in (4,) else hi)
-    rect(img, 9, 7, 24, 9, ol); rect(img, 10, 7, 23, 8, hi)
-    for y0 in (13, 21):  # 金屬扣夾
-        rect(img, 13, y0, 20, y0 + 1, (150, 120, 112)); rect(img, 12, y0 - 2, 15, y0 + 3, ol); rect(img, 13, y0 - 1, 14, y0 + 2, (205, 210, 216))
-    return img
+    """彈性繃帶捲：斜上視角的圓柱（頂面橢圓帶螺旋、側面依圓柱法線打光並有織紋），中段兩條鬆緊帶與方框金屬扣夾。"""
+    import math
+    img = px_canvas(); ol = (84, 56, 44)
+    cx, rx, ry = 15.5, 10.5, 3.6        # 圓柱中心、半寬、頂面橢圓半高
+    top_y, bot_y = 7.5, 25.0            # 頂面中心 y、底面中心 y
+    for y in range(32):
+        for x in range(32):
+            dx = (x + 0.5 - cx) / rx
+            if abs(dx) > 1: continue
+            # 頂面橢圓
+            ey = (y + 0.5 - top_y) / ry
+            if dx * dx + ey * ey <= 1.0:
+                r = math.sqrt(dx * dx + ey * ey)
+                ring = int(r * 7.0) % 2
+                shade = 1.08 if ring else 0.97
+                c = (236 * shade, 204 * shade, 172 * shade)
+                if r < 0.16: c = (120, 92, 76)                      # 中心孔
+                img[y, x] = (*[min(255, int(v)) for v in c], 255); continue
+            # 側面：上緣為頂面橢圓下半、下緣為底面橢圓下半
+            top_edge = top_y + ry * math.sqrt(max(0.0, 1 - dx * dx))
+            bot_edge = bot_y + ry * math.sqrt(max(0.0, 1 - dx * dx))
+            if top_edge - 0.5 <= y + 0.5 <= bot_edge:
+                lit = 1.0 - 0.38 * (dx + 1) / 2 + 0.10 * (1 - abs(dx - (-0.45)))   # 左亮右暗
+                weave = 1.0 + (0.07 if (x + y // 2) % 3 == 0 else (-0.06 if (x + y // 2) % 3 == 1 else 0.0)) + (0.04 if y % 4 == 0 else 0)
+                s = lit * weave
+                img[y, x] = (min(255, int(222 * s)), min(255, int(182 * s)), min(255, int(148 * s)), 255)
+    # 兩條鬆緊帶（含弧度）與方框金屬扣夾
+    for by in (13, 19):
+        for x in range(32):
+            dx = (x + 0.5 - cx) / rx
+            if abs(dx) > 1 or img[by, x, 3] == 0: continue
+            yy = int(round(by + ry * math.sqrt(max(0.0, 1 - dx * dx)) - ry * 0.6))
+            for k in (0, 1):
+                if 0 <= yy + k < 32 and img[yy + k, x, 3] > 0:
+                    sh = 1.0 - 0.3 * (dx + 1) / 2
+                    img[yy + k, x] = (int(172 * sh), int(142 * sh), int(134 * sh), 255)
+        # 扣夾：銀色方框＋黑色長孔，貼在正面偏左
+        yc = int(round(by + ry * 0.55))
+        rect(img, 12, yc - 1, 19, yc + 3, ol)
+        rect(img, 13, yc, 18, yc + 2, (206, 212, 220))
+        rect(img, 14, yc + 1, 17, yc + 2, (40, 36, 38))
+        rect(img, 13, yc, 18, yc + 1, (236, 240, 244))
+    # 外輪廓
+    out = img.copy()
+    for y in range(32):
+        for x in range(32):
+            if img[y, x, 3] == 0:
+                for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    xx, yy2 = x + ddx, y + ddy
+                    if 0 <= xx < 32 and 0 <= yy2 < 32 and img[yy2, xx, 3] > 0: out[y, x] = (*ol, 255)
+    return out
 
 def syringe_icon():
     img = px_canvas(); ol = (50, 52, 60)
