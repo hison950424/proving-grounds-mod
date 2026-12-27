@@ -578,6 +578,7 @@ public final class EvoShieldSystem {
     private static void playHitSounds(ServerPlayer victim, @Nullable ServerPlayer attacker, DamageSource source, boolean isFall,
                                       double shieldDealt, double hpDamage, boolean broke) {
         if (isFall || source.is(net.minecraft.world.damagesource.DamageTypes.OUTSIDE_BORDER)) return;
+        if (source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)) return; // 火燒只聽原版燙傷聲，不播護甲／受擊的金屬聲（0.88.37）
         long now = victim.server.getTickCount();
         boolean realAttacker = attacker != null && attacker != victim && !(attacker instanceof AiPlayer);
         Vec3 from = hurtOrigin(victim, source); // 受傷聲放在攻擊來的方向（原本放在自己身上，聽不出方向）

@@ -38,6 +38,7 @@ public final class ClientSounds {
         if (dmg != null && s.getLocation().getPath().startsWith("entity.player.hurt")) {
             var me = net.minecraft.client.Minecraft.getInstance().player;
             if (me != null && me.distanceToSqr(s.getX(), s.getY(), s.getZ()) < 4.0
+                    && !dmg.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) // 火燒傷害保留原版燙傷聲
                     && (dmg.is(com.provinggrounds.events.BulletHitEvents.BULLETS)
                         || dmg.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)
                         || dmg.getEntity() instanceof net.minecraft.world.entity.player.Player)) {
