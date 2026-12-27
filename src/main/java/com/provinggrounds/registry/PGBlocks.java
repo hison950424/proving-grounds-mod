@@ -164,6 +164,10 @@ public final class PGBlocks {
         () -> new com.provinggrounds.item.ArmorBatteryItem(false, new Item.Properties().rarity(Rarity.UNCOMMON)));
     public static final RegistryObject<Item> EVOLUTION_CORE = ITEMS.register("evolution_core",
         () -> new com.provinggrounds.item.EvolutionCoreItem(new Item.Properties().rarity(Rarity.EPIC)));
+    public static final RegistryObject<Item> MEDICAL_BANDAGE = ITEMS.register("medical_bandage",
+        () -> new com.provinggrounds.item.MedicalItem(false, new Item.Properties()));
+    public static final RegistryObject<Item> MEDICAL_SYRINGE = ITEMS.register("medical_syringe",
+        () -> new com.provinggrounds.item.MedicalItem(true, new Item.Properties().rarity(Rarity.RARE)));
     public static final RegistryObject<Item> ARMOR_BATTERY_LARGE = ITEMS.register("armor_battery_large",
         () -> new com.provinggrounds.item.ArmorBatteryItem(true, new Item.Properties().rarity(Rarity.RARE)));
 
@@ -271,6 +275,7 @@ public final class PGBlocks {
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
                 out.accept(ARMOR_BATTERY.get());
                 out.accept(ARMOR_BATTERY_LARGE.get());
+                out.accept(MEDICAL_BANDAGE.get()); out.accept(MEDICAL_SYRINGE.get());
                 out.accept(EVOLUTION_CORE.get());
                 out.accept(REVIVE_CARD.get());
                 out.accept(ROPE_LADDER.get());

@@ -132,7 +132,7 @@ final class AiItems {
     }
 
     static boolean isCore(ItemStack s) {
-        return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem;
+        return !s.isEmpty() && s.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem && !(s.getItem() instanceof com.provinggrounds.item.MedicalItem);
     }
 
     /** 背包裡有沒有進化核心（AI 安全時、可用時才用）。 */
@@ -155,6 +155,7 @@ final class AiItems {
 
     /** 醫療品回復量（AI-2／CAR／Surv12）。 */
     static float healAmount(ItemStack s) {
+        if (s.getItem() instanceof com.provinggrounds.item.MedicalItem m) return m.isLarge() ? 100 : m.heal();
         String id = s.hasTag() ? s.getTag().getString("ConsumableId") : "";
         return switch (id) {
             case "lrtactical:ai2" -> 30;

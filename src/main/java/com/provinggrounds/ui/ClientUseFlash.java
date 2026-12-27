@@ -30,7 +30,7 @@ public final class ClientUseFlash {
         if (e.phase != TickEvent.Phase.END) return;
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) { wasUsing = false; return; }
-        boolean using = p.isUsingItem() && (p.getUseItem().getItem() instanceof ArmorBatteryItem || p.getUseItem().getItem() instanceof EvolutionCoreItem);
+        boolean using = p.isUsingItem() && !(p.getUseItem().getItem() instanceof com.provinggrounds.item.MedicalItem) && (p.getUseItem().getItem() instanceof ArmorBatteryItem || p.getUseItem().getItem() instanceof EvolutionCoreItem);
         if (using) {
             lastProgress = Math.min(1f, (float) p.getTicksUsingItem() / Math.max(1, p.getUseItem().getUseDuration()));
         } else if (wasUsing && lastProgress >= 0.9f) {

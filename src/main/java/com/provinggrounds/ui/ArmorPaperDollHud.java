@@ -119,7 +119,7 @@ public final class ArmorPaperDollHud {
 
     private static void renderBatteryVignette(GuiGraphics g, LocalPlayer player, int w, int h) {
         boolean charging = ClientArmorState.isSelfChargingBattery();
-        if (!charging && player.isUsingItem() && (player.getUseItem().getItem() instanceof ArmorBatteryItem || player.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) {
+        if (!charging && player.isUsingItem() && !(player.getUseItem().getItem() instanceof com.provinggrounds.item.MedicalItem) && (player.getUseItem().getItem() instanceof ArmorBatteryItem || player.getUseItem().getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) {
             charging = true;
         }
         if (!charging) return;

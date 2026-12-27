@@ -101,6 +101,7 @@ public final class LrMedical {
 
     /** 這個 lrtactical 消耗品的讀條 tick 數；不是的話回傳 0。 */
     public static int useTicks(ItemStack stack) {
+        if (stack.getItem() instanceof com.provinggrounds.item.MedicalItem m) return m.useTicks(); // 自製醫療用品
         if (!init()) return 0;
         try {
             Optional<?> index = (Optional<?>) getIndex.invoke(null, stack);

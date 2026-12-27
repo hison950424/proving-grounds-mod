@@ -50,6 +50,7 @@ public final class Capacity {
             };
         }
         if (s.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem b) return b.isLarge() ? 20 : 8;
+        if (s.getItem() instanceof com.provinggrounds.item.MedicalItem m) return m.isLarge() ? 30 : 8;
         if (s.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem) return 25;
         if (s.getItem() instanceof com.provinggrounds.item.BackpackItem b) return 40 + 20 * Math.max(0, b.level() - 1);
         if (s.getItem() instanceof com.provinggrounds.item.RopeLadderItem) return 30;

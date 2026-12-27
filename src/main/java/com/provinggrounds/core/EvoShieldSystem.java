@@ -784,7 +784,7 @@ public final class EvoShieldSystem {
 
     public static boolean isChargingBattery(ServerPlayer p, long now) {
         ItemStack active = p.getUseItem();
-        if (!active.isEmpty() && (active.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || active.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return true;
+        if (!active.isEmpty() && !(active.getItem() instanceof com.provinggrounds.item.MedicalItem) && (active.getItem() instanceof com.provinggrounds.item.ArmorBatteryItem || active.getItem() instanceof com.provinggrounds.item.EvolutionCoreItem)) return true;
         PlayerState ps = STATES.get(p.getUUID());
         return ps != null && (now - ps.lastBatteryChargeTick) <= 2;
     }

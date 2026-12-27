@@ -65,6 +65,24 @@ public final class PgGrenadeClient {
         }
     }
 
+    /** 自製醫療用品（繃帶／針頭）：同一套電池動畫（雙手把東西壓進胸口），模型原創。 */
+    public static BlockEntityWithoutLevelRenderer medicalRenderer(boolean large) {
+        if (broken || !ModList.get().isLoaded("tacz")) return null;
+        try {
+            String n = large ? "medical_syringe" : "medical_bandage";
+            PgGrenadeRenderer renderer = RENDERERS.computeIfAbsent(n, k -> new PgGrenadeRenderer(
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "item/" + n + "_geo"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "textures/item/medical_atlas.png"),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "item/" + n),
+                new net.minecraft.resources.ResourceLocation("provinggrounds", "battery_state_machine"),
+                null, com.provinggrounds.core.EquipLock.ITEM_PUT * 50L * 2));
+            return renderer.ensureBuilt() ? renderer : null;
+        } catch (Throwable t) {
+            broken = true;
+            return null;
+        }
+    }
+
     /** 進化核心：同一套電池動畫（壓進胸口），模型是原創的水晶。 */
     public static BlockEntityWithoutLevelRenderer coreRenderer() {
         if (broken || !ModList.get().isLoaded("tacz")) return null;
