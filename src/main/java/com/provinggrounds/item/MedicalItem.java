@@ -18,7 +18,7 @@ import java.util.List;
 /**
  * 檔案: MedicalItem.java（0.89.5）
  * 目的: 自製醫療用品，取代 lrtactical 的 AI-2 與 Surv12：
- *   小型＝繃帶：讀條 4 秒回復 30、堆疊 4；大型＝針頭：讀條 7 秒補滿、堆疊 2。
+ *   小型＝繃帶：讀條 4 秒回復 30、堆疊 4；大型＝治療針：讀條 7 秒補滿、堆疊 2。
  *   繼承進化核心（EvolutionCoreItem）以共用「單擊開始讀條、胸口收攏的第一／第三人稱動畫、讀條中取消、不被受傷打斷」的整套流程，
  *   只換成：血量沒缺不能用、讀條到時間回血並消耗一個。TaCZ 動畫沿用電池的狀態機，模型是原創（geo_models/item/medical_*_geo.json）。
  *   AI 判斷「進化核心」一律用 AiItems.isCore（已排除本類別）。
