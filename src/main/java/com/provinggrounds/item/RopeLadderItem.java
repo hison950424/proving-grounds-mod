@@ -21,7 +21,7 @@ import java.util.List;
 
 /**
  * 檔案: RopeLadderItem.java
- * 目的: 戰術拋繩梯（投擲物）：按住右鍵 0.25 秒後放開投出，鉤住 8 格內的牆面／窗沿並往下展開繩梯。
+ * 目的: 戰術拋繩梯（投擲物）：按住右鍵 0.25 秒後放開投出，鉤住牆面／窗沿並往下展開繩梯。
  *   屬於 provinggrounds:throwable 標籤（放第 5 格、投擲物輪盤）。身法中（飛撲、窺探、攀爬、滑牆）不能丟。
  */
 public class RopeLadderItem extends Item {
@@ -82,6 +82,6 @@ public class RopeLadderItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("按住右鍵後放開投出，鉤住 8 格內牆面／窗沿，向下展開最多 15 格繩梯，整條共 50 血，打任何一節都扣同一條，爆炸直接炸斷").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("按住右鍵後放開投出，鉤住牆面（不限距離）／窗沿，向下展開最多 15 格繩梯，整條共 50 血，打任何一節都扣同一條，爆炸直接炸斷").withStyle(ChatFormatting.GRAY));
     }
 }

@@ -44,7 +44,8 @@ public class RopeLadderBlock extends Block {
     public static final BooleanProperty ANCHOR = BooleanProperty.create("anchor");
     public static final IntegerProperty HP = IntegerProperty.create("hp", 1, RopeLadderDamage.MAX_HP);
 
-    public static final double MAX_THROW_RANGE_BLOCKS = 8.5;
+    /** 0.88.39 起不限制架設距離（保留常數供舊程式參考，不再使用）。 */
+    public static final double MAX_THROW_RANGE_BLOCKS = Double.MAX_VALUE;
     public static final int MAX_LADDER_DROP_BLOCKS = 15;
 
     private static final VoxelShape SHAPE_NORTH = Block.box(0.0, 0.0, 12.5, 16.0, 16.0, 16.0);
@@ -127,7 +128,9 @@ public class RopeLadderBlock extends Block {
         BlockPos back = anchorPos.relative(facing.getOpposite());
         if (isSolidAnchorSurface(level, back)) return true;
         if (isSolidAnchorSurface(level, back.below())) return true;
-        return isSolidAnchorSurface(level, anchorPos.above()); // 天花板、屋簷底：掛在正上方的方塊下面
+        if (isSolidAnchorSurface(level, anchorPos.above())) return true; // 天花板、屋簷底：掛在正上方的方塊下面
+        // 0.88.39：凸塊邊緣：鉤爪左右任一側（同層）有實心方塊也可以鉤住
+        return isSolidAnchorSurface(level, anchorPos.relative(facing.getClockWise())) || isSolidAnchorSurface(level, anchorPos.relative(facing.getCounterClockWise()));
     }
 
     /** 沿牆往上找：只要上一格是空的而且背後還有支撐，鉤爪就往上提，丟在牆的任何高度都得到整面的梯子。 */
@@ -152,7 +155,7 @@ public class RopeLadderBlock extends Block {
         return !s.isAir() && !s.getCollisionShape(level, pos).isEmpty();
     }
 
-    /** 命中 8 格內牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下展開最多 15 格（遇實心方塊提前停止）。 */
+    /** 命中牆面／窗沿／屋簷時，在頂端錨定鋼爪並向下展開最多 15 格（遇實心方塊提前停止）。 */
     public static boolean deployFromImpact(ServerLevel level, BlockHitResult hit, Vec3 origin) {
         return deployReason(level, hit, origin) == null;
     }
@@ -167,7 +170,6 @@ public class RopeLadderBlock extends Block {
      */
     @Nullable
     public static String deployReason(ServerLevel level, BlockHitResult hit, Vec3 origin) {
-        if (origin.distanceTo(hit.getLocation()) > MAX_THROW_RANGE_BLOCKS) return "距離太遠（超過 8.5 格），繩梯收回";
 
         Direction hitDir = hit.getDirection();
         BlockPos hitBlock = hit.getBlockPos();
