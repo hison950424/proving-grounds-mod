@@ -33,6 +33,7 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.BooleanValue dirAudioEnabled;
     public final ForgeConfigSpec.DoubleValue dirAudioPan, dirAudioRear, dirAudioOccluded, dirAudioSelfRadius, dirAudioVertical, dirAudioVertTint, stepOthersBoost;
     public final ForgeConfigSpec.IntValue smokePatches;
+    public final ForgeConfigSpec.DoubleValue groundItemScale;
     public final ForgeConfigSpec.BooleanValue fovLock;
     public final ForgeConfigSpec.ConfigValue<String> flashColor;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
@@ -65,6 +66,8 @@ public final class PGClientConfig {
         flashColor = builder.comment("閃光彈致盲畫面的顏色：white（白）或 black（黑）").defineInList("flash_color", "white", List.of("white", "black"));
         smokePatches = builder.comment("自製煙霧彈煙團的貼片數量（越多越密、從外面越看不到裡面，但越吃顯卡）")
             .defineInRange("smoke_patches", 60, 20, 200);
+        groundItemScale = builder.comment("地上掉落物的整體大小倍率（在原有縮放之上再乘；0.5＝一半大小）")
+            .defineInRange("ground_item_scale", 0.5, 0.1, 1.0);
         builder.pop();
 
         builder.comment("介面大小").push("gui");
