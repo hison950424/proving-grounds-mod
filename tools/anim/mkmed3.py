@@ -18,7 +18,7 @@ src=src.replace("""            Gc=Rm@(np.array([0,6,0.])-S)+S
             faces+=box(Gc-ay_*(5.6+2.0),(ax_,ay_,az_),(0.4,2.0,0.4),(230,230,230))   # 針
             if caps>0.05: faces+=box(Gc-ay_*(5.6+1.0)+Rt@capoff,(ax_,ay_,az_),(0.9,1.6,0.9),(240,200,40)) # 針帽
             faces+=box(Gc+ay_*(7.0-push),(ax_,ay_,az_),(1.6,0.4,1.6),(210,40,40))  # 推桿壓盤""")
-LX=1.5
+LX=1.0
 src=src.replace("Hh=S+Rm@(arm.Hb-S); R=Rm@M(arm.rot)","Hh=S+Rm@((arm.Hb-S)*LX); R=Rm@M(arm.rot)").replace("c=Hh+d*L/2","c=Hh+d*L*LX/2").replace("(2*SC,L/2,2*SC)","(2*SC,L*LX/2,2*SC)")
 g={'LX':LX}; exec(compile(src,'render_head','exec'),g)
 ns=runpy.run_path('arms.py',init_globals={'WRITE':False})
@@ -122,39 +122,41 @@ def syringe():
     cands={a:tip_dir(0,a)[2] for a in (-28,28)}
     rx_chest=max(cands,key=lambda a:cands[a])      # 針尖朝向鏡頭（胸口）的那個符號
     rz_left=-75
-    Wa=np.array([11.0,16.0,3.0]); Wb=np.array([10.0,17.0,4.0]); Wc=np.array([10.0,16.5,4.0])
+    Wa=np.array([11.0,9.0,10.0]); Wb=np.array([10.0,6.5,13.0]); Wc=np.array([10.0,7.5,11.0])
     ra=rigid(Wa); rb=rigid(Wb); rb2=rigid(Wb+np.array([0,-0.8,1.0])); rc=rigid(Wc)
     idle=idr["rotation"]
-    rr={0.0:idle,0.1:ra,0.4:ra,0.5:rb,0.54:rb,1.0:rb2}
-    gr={0.0:[0,0,0],0.1:[0,0,rz_left],0.4:[0,0,rz_left],0.5:[rx_chest,0,0],1.0:[rx_chest,0,0]}
+    rr={0.0:idle,0.06:ra,0.2:ra,0.235:rb,0.25:rb,0.27:rb,1.0:rb2}
+    gr={0.0:[0,0,0],0.06:[0,0,rz_left],0.2:[0,0,rz_left],0.235:[rx_chest,0,0],1.0:[rx_chest,0,0]}
     def axis_y(rot,grot): return (M(rot)@M(grot))[:,1]
     Ge=G0+DR
     def center(rot): return M(rot)@(Ge-SR)+SR
     ca=center(ra); cb=center(rb); cb2=center(rb2)
-    tipA=ca-axis_y(ra,gr[0.1])*6.8
+    tipA=ca-axis_y(ra,gr[0.06])*6.8
     push=4.5
-    topB=lambda c,r,p:c+axis_y(r,gr[0.5])*(7.4-p)+axis_y(r,gr[0.5])*1.8
-    ll={0.0:[0,0,0],0.08:left.rel(tipA+np.array([5,2,2])),0.18:left.rel(tipA),0.24:left.rel(tipA),
-        0.27:left.rel(tipA+np.array([5,-1,1])),0.34:left.rel(tipA+np.array([16,-9,3])),
-        0.43:left.rel(topB(cb,rb,0)+np.array([5,2,0])),0.54:left.rel(topB(cb,rb,0)),
+    topB=lambda c,r,p:c+axis_y(r,gr[0.235])*(7.4-p)+axis_y(r,gr[0.235])*1.8
+    ll={0.0:[0,0,0],0.05:left.rel(tipA+np.array([5,2,2])),0.085:left.rel(tipA),0.1:left.rel(tipA),   # 抓帽
+        0.115:left.rel(tipA+np.array([8,-5,2])),                                                      # 猛拔（約 0.1 秒）
+        0.14:left.rel(tipA+np.array([26,-16,4])),0.17:left.rel(tipA+np.array([40,-34,6])),             # 甩出
+        0.2:left.rel(topB(cb,rb,0)+np.array([14,10,0])),0.235:left.rel(topB(cb,rb,0)),0.27:left.rel(topB(cb,rb,0)),
         1.0:left.rel(topB(cb2,rb2,push))}
     gp={0.0:(0.0,[0,0,0]),0.08:(1.0,[0,0,0]),1.0:(1.0,[0,0,0])}
     gscale={"0.0":[1,1,1],"0.995":[1,1,1],"1.0":[0,0,0]}
-    plunger={"position":{"0.0":[0,0,0],"0.54":[0,0,0],"1.0":[0,-push,0]}}   # 推桿與藥液同時在讀條結束時到位
-    fluid={"scale":{"0.0":[1,1,1],"0.54":[1,1,1],"1.0":[1,0.02,1]}}
-    cap={"position":{"0.0":[0,0,0],"0.24":[0,0,0],"0.3":[0,-4,0]},"scale":{"0.0":[1,1,1],"0.3":[1,1,1],"0.31":[0,0,0]}}
+    plunger={"position":{"0.0":[0,0,0],"0.27":[0,0,0],"1.0":[0,-push,0]}}   # 推桿與藥液同時在讀條結束時到位
+    fluid={"scale":{"0.0":[1,1,1],"0.27":[1,1,1],"1.0":[1,0.02,1]}}
+    cap={"position":{"0.0":[0,0,0],"0.1":[0,0,0],"0.115":[0,-5,0],"0.14":[-9,-9,0],"0.17":[-20,-6,0],"0.19":[-30,-20,0]},
+         "rotation":{"0.1":[0,0,0],"0.19":[540,0,360]},"scale":{"0.0":[1,1,1],"0.19":[1,1,1],"0.2":[0,0,0]}}
     k=lambda d:{str(t):v for t,v in sorted(d.items())}
     return {"loop":"hold_on_last_frame","animation_length":1.0,"bones":bones({"rotation":k(rr)},{"rotation":k(ll)},
         {"grenade":{"rotation":k(gr),"position":gpk(sorted(gp.items())),"scale":gscale},"plunger":plunger,"fluid":fluid,"cap":cap})}
 
 def bandage():
-    Hl=np.array([9.0,11.0,6.0])
+    Hl=np.array([9.0,7.0,8.0])
     hand0=left.hand(Hl)
     # 手臂加長後左手真的到得了 Hl：手端＝S+L'*unit
     handL=SL+L*LX*unit(Hl-SL); a=unit(SL-handL)
     up=np.array([0,1.,0]); u=unit(up-a*(up@a)); v=np.cross(a,u)
     Ge=G0+DR
-    def at(th,sd,r=8.5): return handL+a*sd+r*(math.cos(th)*u+math.sin(th)*v)
+    def at(th,sd,r=5.0): return handL+np.array([0,4.0,5.0])+a*sd+r*(math.cos(th)*u+math.sin(th)*v)
     rr={0.0:idr["rotation"]}; ll={0.0:[0,0,0]}
     P0=at(0,3.0)+np.array([0,2,0])
     rr[0.1]=rigid(P0); ll[0.06]=left.rel(handL+np.array([3,-2,0])); ll[0.12]=left.rel(handL)
