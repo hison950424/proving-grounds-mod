@@ -1,0 +1,50 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:smoke_grenade",
+          "weight": 90
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:rope_ladder",
+          "weight": 96
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:flash_grenade",
+          "weight": 75
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:incendiary_grenade",
+          "weight": 120
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:frag_grenade",
+          "weight": 150
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:impact_grenade",
+          "weight": 135
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:backpack_2",
+          "weight": 100
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:backpack_3",
+          "weight": 80
+        }
+      ]
+    }
+  ]
+}

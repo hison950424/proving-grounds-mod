@@ -1081,6 +1081,17 @@
               "tag": "{GunId:\"suffuse:spas12\",GunFireMode:\"SEMI\"}"
             }
           ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 27,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{GunId:\"suffuse:ptrd41\",GunFireMode:\"SEMI\"}"
+            }
+          ]
         }
       ]
     },

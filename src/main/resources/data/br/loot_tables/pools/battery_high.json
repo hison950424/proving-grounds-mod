@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:armor_battery",
+          "weight": 280
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:armor_battery_large",
+          "weight": 200
+        },
+        {
+          "type": "minecraft:item",
+          "name": "provinggrounds:evolution_core",
+          "weight": 90
+        }
+      ]
+    }
+  ]
+}
