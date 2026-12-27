@@ -86,7 +86,8 @@ public final class LobbyManager {
         AI_TEAM_REMOVE,     // 管理員：解散 AI 隊（arg = 隊伍編號）
         SET_AI_TEAM,        // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
         SET_AI_TIER,        // 管理員：全場 AI 強度（arg = AiDifficultyResolver.Tier 順序：0 弱、1 中、2 強、3 惡夢）
-        SET_AI_TIER_ONE     // 管理員：單一 AI 強度（target = AI；arg -1 跟隨全場，其餘同上）
+        SET_AI_TIER_ONE,    // 管理員：單一 AI 強度（target = AI；arg -1 跟隨全場，其餘同上）
+        SET_MINIDM_SPECIAL  // 管理員：迷你死鬥特殊道具掉落開（arg 1）／關（arg 0）；與 /pg minidm_special 同一個設定
     }
 
     /** 團隊模式可選場地（id, 名稱），第一個固定是設定檔的經典場地，其餘依 id 排序；客戶端以相同順序顯示。 */
@@ -377,12 +378,23 @@ public final class LobbyManager {
 
     // ── 操作 ────────────────────────────────────────────────────────────────
 
+    private static boolean minidmSpecialOn() {
+        try { return PGConfig.SERVER.venueSpecialDrops.get(); } catch (IllegalStateException e) { return false; }
+    }
+
     public void handle(ServerPlayer sender, Action action, int arg, @Nullable UUID targetId) {
         MinecraftServer server = sender.server;
         boolean op = sender.hasPermissions(2);
         boolean lobby = GameManager.get().isInLobby();
         ServerPlayer target = targetId != null ? server.getPlayerList().getPlayer(targetId) : null;
 
+        if (action == Action.SET_MINIDM_SPECIAL) { // 只有管理員；任何時候都能切（不看大廳狀態）
+            if (!op) { deny(sender, "只有管理員能切換迷你死鬥特殊道具。"); return; }
+            PGConfig.SERVER.venueSpecialDrops.set(arg != 0);
+            PGConfig.SERVER.venueSpecialDrops.save();
+            broadcast();
+            return;
+        }
         if (action == Action.GOTO_VENUE) { // 場地選擇：對局中沒參賽的人也可以用
             com.provinggrounds.venue.VenueManager.goTo(sender, arg);
             return;
@@ -875,6 +887,6 @@ public final class LobbyManager {
             shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
-            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get());
+            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get(), minidmSpecialOn());
     }
 }

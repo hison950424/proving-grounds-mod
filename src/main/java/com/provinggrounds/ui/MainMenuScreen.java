@@ -269,6 +269,10 @@ public class MainMenuScreen extends Screen {
         y = choice(sx, y, sw, "槍械", weapon.displayName, java.util.Arrays.stream(com.provinggrounds.core.WeaponMode.values()).map(m -> m.displayName).toList(),
             weapon.ordinal(), canEdit, i -> send(LobbyManager.Action.SET_WEAPON_MODE, i));
         y = choice(sx, y, sw, "特殊道具", comp ? "戰術池（鎖定）" : (special ? "開" : "關"), OFF_ON, special ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
+        if (menu != null && menu.isOp()) { // 只有管理員看得到
+            boolean md = lobby != null && lobby.minidmSpecial();
+            y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
+        }
         boolean ff = lobby != null && lobby.friendlyFire();
         y = choice(sx, y, sw, "友軍誤傷", comp ? "開（競技鎖定）" : (ff ? "開" : "關"), OFF_ON, ff ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
         int tod = lobby == null ? 0 : lobby.timeOfDay();
@@ -479,6 +483,10 @@ public class MainMenuScreen extends Screen {
         y = choice(sx, y, sw, "倒地", downedOn ? "開" : "關", OFF_ON, downedOn ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_ARENA_DOWNED, i));
         boolean ff = lobby != null && lobby.friendlyFire(); // 計畫書 9：所有模式皆可設定友軍誤傷（只影響槍械子彈）
         y = choice(sx, y, sw, "友軍誤傷", ff ? "開" : "關", OFF_ON, ff ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
+        if (ClientMenuData.get() != null && ClientMenuData.get().isOp()) { // 迷你死鬥特殊道具：只有管理員看得到
+            boolean md = lobby != null && lobby.minidmSpecial();
+            y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
+        }
         boolean special = lobby == null || lobby.special(); // 特殊道具模式
         y = choice(sx, y, sw, "特殊道具", special ? "開" : "關", OFF_ON, special ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         // 計畫書 10：移除「我的職業」「我的特殊道具」下拉選單，改為「更改職業」「更改特殊道具」按鈕（點開專用視覺化 UI）

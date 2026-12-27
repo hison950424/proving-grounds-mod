@@ -85,6 +85,7 @@ public class PGCommand {
                         boolean on = com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "on");
                         com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.set(on);
                         com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.save();
+                        com.provinggrounds.core.LobbyManager.get().broadcast();
                         ok(ctx.getSource(), "迷你死鬥特殊道具掉落：" + (on ? "開啟" : "關閉"), true);
                         return 1;
                     }))
