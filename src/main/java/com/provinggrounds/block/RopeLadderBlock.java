@@ -207,11 +207,25 @@ public class RopeLadderBlock extends Block {
         for (Candidate c : list) {
             BlockPos anchorPos = c.start(); // 0.88.39：不再往上提，落點就是梯子最上端
             if (!level.getBlockState(anchorPos).canBeReplaced()) { blocked = true; continue; }
-            if (!hasAnchorSupport(level, anchorPos, c.facing())) continue;
-            place(level, c.facing(), anchorPos);
+            // 0.89.6：朝向一律由掛載的牆面決定（背貼牆、正面朝外），不再跟著投擲方向轉
+            Direction face = wallFacing(level, anchorPos, c.facing());
+            if (!hasAnchorSupport(level, anchorPos, face)) continue;
+            place(level, face, anchorPos);
             return null;
         }
         return blocked ? "鉤爪的位置被擋住，繩梯收回" : "找不到可以鉤住的牆面或屋簷，繩梯收回";
+    }
+
+    /**
+     * 依實際可掛的牆決定朝向：先看偏好方向的背後（同層、再看下一格）有沒有實心；沒有就換其他水平方向；
+     * 都沒有（只剩左右凸塊邊緣）就背對那側的實心方塊；全都沒有才用偏好方向（例如只靠天花板）。
+     */
+    private static Direction wallFacing(LevelReader level, BlockPos anchorPos, Direction pref) {
+        Direction[] order = { pref, pref.getClockWise(), pref.getCounterClockWise(), pref.getOpposite() };
+        for (Direction f : order) if (isSolidAnchorSurface(level, anchorPos.relative(f.getOpposite()))) return f;
+        for (Direction f : order) if (isSolidAnchorSurface(level, anchorPos.relative(f.getOpposite()).below())) return f;
+        for (Direction f : order) if (isSolidAnchorSurface(level, anchorPos.relative(f))) return f.getOpposite();
+        return pref;
     }
 
     private static void place(ServerLevel level, Direction facing, BlockPos anchorPos) {
