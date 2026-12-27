@@ -84,7 +84,7 @@ public final class SpecialHotbar {
         if (holding != null) {
             String use = mc.options.keyUse.getTranslatedKeyMessage().getString();
             hint = !SpecialPreviewSpec.isThrowable(holding) ? "[" + use + "] 施放　[" + key + "] 收起"
-                : SpecialPreviewClient.pinPulled() ? "放開丟出　[" + key + "] 收起" : "按住 [" + use + "] 預備　[" + key + "] 收起";
+                : SpecialPreviewClient.pinPulled() ? "放開丟出　[" + key + "] 收起" : "按住 [" + use + "] 預備　左鍵 " + (com.provinggrounds.ui.ClientGrenadeMode.low() ? "低拋" : "高拋") + "　[" + key + "] 收起";
         }
         else if (com.provinggrounds.special.ActionLock.piloting(p)) hint = "[" + key + "] 引爆";
         else if (holdingShield(p)) hint = "[" + key + "] 衝撞";

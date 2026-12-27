@@ -22,10 +22,18 @@ public final class ClientGrenadeBar {
     public static void onOverlay(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         var p = mc.player;
-        if (p == null || mc.screen != null || !(p.getMainHandItem().getItem() instanceof GrenadeItem g)) return;
+        if (p == null || mc.screen != null) return;
         GuiGraphics gg = event.getGuiGraphics();
         int cx = event.getWindow().getGuiScaledWidth() / 2, cy = event.getWindow().getGuiScaledHeight() / 2;
         boolean low = ClientGrenadeMode.low();
+        if (!(p.getMainHandItem().getItem() instanceof GrenadeItem g)) {
+            // 特殊道具丟出類拿在手上：同樣的高拋／低拋圓弧
+            if (com.provinggrounds.special.SpecialPreviewSpec.isThrowable(com.provinggrounds.special.client.SpecialPreviewClient.localType())) {
+                arc(gg, cx, cy, true, low ? 0x50FFFFFF : 0xFFFFFFFF);
+                arc(gg, cx, cy, false, low ? 0xFFFFFFFF : 0x50FFFFFF);
+            }
+            return;
+        }
         arc(gg, cx, cy, true, low ? 0x50FFFFFF : 0xFFFFFFFF);
         arc(gg, cx, cy, false, low ? 0xFFFFFFFF : 0x50FFFFFF);
         if (!p.isUsingItem() || !(p.getUseItem().getItem() instanceof GrenadeItem)) return;
@@ -47,7 +55,7 @@ public final class ClientGrenadeBar {
             double rad = Math.toRadians(a);
             int px = cx + (int) Math.round(Math.cos(rad) * r);
             int py = cy + (int) Math.round((up ? -1 : 1) * Math.sin(rad) * r);
-            gg.fill(px, py, px + 1, py + 1, color);
+            gg.fill(px, py, px + 2, py + 2, color); // 0.88.26：線條由 1 像素加粗為 2 像素
         }
     }
 }

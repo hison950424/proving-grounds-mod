@@ -55,6 +55,9 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         e.setOwner(owner);
         e.setPos(owner.getX(), owner.getEyeY() - 0.1, owner.getZ());
         e.setItem(new ItemStack(SpecialRegistry.item(kind)));
+        // 拿在手上丟的丟出類：照手榴彈的高拋／低拋（低拋速度 ×0.65）；AI 與直接丟的不受影響
+        if (com.provinggrounds.special.SpecialPreviewManager.isPreviewing(owner) && com.provinggrounds.item.GrenadeMode.isLow(owner)
+            && com.provinggrounds.special.SpecialPreviewSpec.isThrowable(kind)) speed *= com.provinggrounds.item.GrenadeMode.LOW_SPEED_FACTOR;
         e.shootFromRotation(owner, owner.getXRot(), owner.getYRot(), 0, speed, 0.5f);
         e.start = e.position();
         owner.level().addFreshEntity(e);

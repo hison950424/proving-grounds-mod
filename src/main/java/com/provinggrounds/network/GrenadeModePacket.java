@@ -22,7 +22,9 @@ public record GrenadeModePacket(boolean low) {
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer p = ctx.get().getSender();
-            if (p == null || !(p.getMainHandItem().getItem() instanceof GrenadeItem)) return;
+            if (p == null) return;
+            boolean heldSpecial = com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p); // 特殊道具丟出類也用同一個高低拋狀態
+            if (!heldSpecial && !(p.getMainHandItem().getItem() instanceof GrenadeItem)) return;
             GrenadeMode.set(p, low);
         });
         ctx.get().setPacketHandled(true);

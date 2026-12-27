@@ -27,6 +27,12 @@ public final class ClientGrenadeMode {
 
     public static boolean low() { return low; }
 
+    /** 特殊道具丟出類拿在手上時左鍵也切換同一個狀態。 */
+    public static void toggle() {
+        low = !low;
+        PGNetwork.sendToServer(new GrenadeModePacket(low));
+    }
+
     private static boolean holding(Minecraft mc) {
         return mc.player != null && mc.player.getMainHandItem().getItem() instanceof GrenadeItem;
     }

@@ -62,6 +62,11 @@ public final class SpecialPreviewClient {
 
     private static volatile @Nullable SpecialType localType;
     private static boolean pinPulled;
+    /** 丟出後的甩手、收起的放下動畫（只畫外觀）：種類與開始時間。 */
+    private static @Nullable SpecialType animType;
+    private static long animSince;
+    private static boolean animThrow;
+    private static final float THROW_MS = 220f, STOW_MS = 150f;
     private static int heldSlot, confirmWait;
     private static long heldSince;
     /** 其他人手上的特殊道具（實體編號 → 種類）。 */
@@ -72,7 +77,7 @@ public final class SpecialPreviewClient {
     private SpecialPreviewClient() {}
 
     @Nullable
-    static SpecialType localType() { return localType; }
+    public static SpecialType localType() { return localType; }
 
     static boolean pinPulled() { return pinPulled; }
 
@@ -135,6 +140,7 @@ public final class SpecialPreviewClient {
 
     private static void stow() {
         if (localType == null) return;
+        startAnim(localType, false);
         drop();
         if (Minecraft.getInstance().getConnection() != null) send(SpecialUsePacket.CANCEL);
     }
@@ -151,7 +157,12 @@ public final class SpecialPreviewClient {
         }
     }
 
+    private static void startAnim(SpecialType t, boolean thrown) {
+        animType = t; animThrow = thrown; animSince = System.currentTimeMillis();
+    }
+
     private static void confirm() {
+        if (SpecialPreviewSpec.isThrowable(localType)) startAnim(localType, true);
         pinPulled = false;
         confirmWait = CONFIRM_WAIT;
         send(SpecialUsePacket.CONFIRM);
@@ -169,8 +180,10 @@ public final class SpecialPreviewClient {
         if (!active(mc)) return;
         boolean use = mc.options.keyUse.matchesMouse(event.getButton());
         if (event.getAction() == GLFW.GLFW_PRESS) {
-            if (use || mc.options.keyAttack.matchesMouse(event.getButton())) event.setCanceled(true);
+            boolean attack = mc.options.keyAttack.matchesMouse(event.getButton());
+            if (use || attack) event.setCanceled(true);
             if (use) pressUse(mc.player);
+            else if (attack && SpecialPreviewSpec.isThrowable(localType) && !pinPulled) com.provinggrounds.ui.ClientGrenadeMode.toggle(); // 左鍵切高拋／低拋
         } else if (event.getAction() == GLFW.GLFW_RELEASE && use && pinPulled) {
             confirm(); // 放開的事件不取消，讓按鍵狀態照常歸零
         }
@@ -238,18 +251,31 @@ public final class SpecialPreviewClient {
     public static void onRenderHand(RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || localType == null) return;
+        if (p == null) return;
+        SpecialType shown = localType;
+        float animT = animType == null ? 1f : (System.currentTimeMillis() - animSince) / (animThrow ? THROW_MS : STOW_MS);
+        if (shown == null) { // 已經收起／丟出：把剩下的動畫畫完
+            if (animType == null || animT >= 1f) return;
+            shown = animType;
+        }
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         boolean right = p.getMainArm() == HumanoidArm.RIGHT;
         float raise = 1f - Math.min(1f, (System.currentTimeMillis() - heldSince) / RAISE_MS);
         float bob = Mth.sin((p.tickCount + event.getPartialTick()) * 0.14f) * 0.012f;
         float pull = pinPulled ? 1f : 0f; // 投擲預備：往上往後收
+        float swing = 0f, sink = 0f;
+        if (localType == null && animType != null) {
+            raise = 0f; pull = 0f;
+            if (animThrow) swing = Mth.sin(Mth.clamp(animT, 0f, 1f) * (float) Math.PI); // 往前甩出再收回
+            else sink = Mth.clamp(animT, 0f, 1f); // 放下
+        }
         PoseStack ps = event.getPoseStack();
         ps.pushPose();
-        ps.translate((right ? 0.5f : -0.5f), -0.44f + bob + pull * 0.08f - raise * 0.6f, -0.68f + pull * 0.06f);
+        ps.translate((right ? 0.5f : -0.5f), -0.44f + bob + pull * 0.08f - raise * 0.6f - sink * 0.6f + swing * 0.12f, -0.68f + pull * 0.06f - swing * 0.35f);
+        if (swing > 0f) ps.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-swing * 55f));
         ps.scale(0.85f, 0.85f, 0.85f);
-        mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(p, heldStack(p),
+        mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(p, new ItemStack(SpecialRegistry.item(shown)),
             right ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND,
             !right, ps, event.getMultiBufferSource(), event.getPackedLight());
         ps.popPose();
@@ -386,7 +412,8 @@ public final class SpecialPreviewClient {
     private static Vec3 landing(LocalPlayer p, SpecialType type, Vec3 eye, Vec3 look) {
         Vec3 pos = eye.subtract(0, 0.1, 0);
         Vec3 own = p.getDeltaMovement();
-        Vec3 vel = look.scale(SpecialPreviewSpec.throwSpeed(type)).add(own.x, p.onGround() ? 0 : own.y, own.z);
+        float speed = SpecialPreviewSpec.throwSpeed(type) * (com.provinggrounds.ui.ClientGrenadeMode.low() ? com.provinggrounds.item.GrenadeMode.LOW_SPEED_FACTOR : 1f);
+        Vec3 vel = look.scale(speed).add(own.x, p.onGround() ? 0 : own.y, own.z);
         int bounces = 0;
         for (int t = 0; t < SIM_TICKS; t++) {
             BlockHitResult hit = clip(p, pos, pos.add(vel));
