@@ -278,8 +278,10 @@ public final class SpecialWorld {
         Ledger ledger = Ledger.getIfLoaded(level);
         if (ledger == null || ledger.snow.isEmpty()) return;
         long now = level.getGameTime();
+        int[] budget = { 1500 }; // 0.88.46：一次最多拆 1500 格，大型結構（鬼打牆）分幾秒拆完，不卡一個 tick
         boolean changed = ledger.snow.entrySet().removeIf(e -> {
             if (e.getValue() > now) return false;
+            if (budget[0]-- <= 0) return false;
             BlockPos p = BlockPos.of(e.getKey());
             if (level.isLoaded(p) && temporary(level.getBlockState(p))) level.removeBlock(p, false);
             DeployedStructures.forget(p);

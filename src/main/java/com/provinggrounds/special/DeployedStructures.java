@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +39,7 @@ public final class DeployedStructures {
     public static final float EXPLOSION_DAMAGE = 150f;
     public static final float COVER_BRICK_HP = 350f, COVER_SLAB_HP = 150f, FOAM_HP = 120f;
     /** 每人同時最多幾組結構、全場最多幾格（計畫書 19）。 */
-    public static final int MAX_PER_PLAYER = 3, GLOBAL_CAP = 4000;
+    public static final int MAX_PER_PLAYER = 3, GLOBAL_CAP = 12000; // 0.88.46：鬼打牆放大後單組就可能上千格，原 4000 不夠
 
     /** 一格：方塊狀態、耐久（>0）、爆炸倍率（0＝不受爆炸傷害，1＝全額）。 */
     public record Cell(BlockState state, float hp, float blast) {
@@ -348,6 +349,46 @@ public final class DeployedStructures {
     }
 
     /** 一次放下一組（記在這位玩家名下）；回傳實際放了幾格。呼叫端自行檢查 blocked()。ignore＝不當作阻擋的實體（通常是使用者本人）。 */
+    /** 大量方塊分批放：第一批當下放（回傳數量，0＝放不下），其餘每 tick 一批；整組仍只算一組（玩家數量上限）。 */
+    public static int placeCellsBatched(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
+                                        @Nullable Entity ignore, int perTick) {
+        List<Map<BlockPos, Cell>> batches = new ArrayList<>();
+        Map<BlockPos, Cell> cur = new LinkedHashMap<>();
+        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) {
+            cur.put(e.getKey(), e.getValue());
+            if (cur.size() >= perTick) { batches.add(cur); cur = new LinkedHashMap<>(); }
+        }
+        if (!cur.isEmpty()) batches.add(cur);
+        if (batches.isEmpty()) return 0;
+        List<Long> group = new ArrayList<>();
+        int first = placeInto(level, batches.get(0), expireGameTime, ignore, group);
+        if (first == 0) return 0;
+        if (owner != null) OWNED.computeIfAbsent(owner.getUUID(), k -> new ArrayList<>()).add(group);
+        for (int i = 1; i < batches.size(); i++) {
+            Map<BlockPos, Cell> b = batches.get(i);
+            later(level, i, () -> placeInto(level, b, expireGameTime, ignore, group));
+        }
+        return first;
+    }
+
+    private static int placeInto(ServerLevel level, Map<BlockPos, Cell> cells, long expireGameTime, @Nullable Entity ignore, List<Long> placed) {
+        SpecialWorld.Ledger l = SpecialWorld.Ledger.get(level);
+        int n = 0;
+        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) {
+            BlockPos pos = e.getKey();
+            Cell c = e.getValue();
+            if (HP.size() >= GLOBAL_CAP || !canFill(level, pos, ignore)) continue;
+            level.setBlockAndUpdate(pos, c.state);
+            l.snow.put(pos.asLong(), expireGameTime);
+            register(level, pos, c.hp);
+            if (c.blast != 1f) BLAST.put(pos.asLong(), c.blast);
+            placed.add(pos.asLong());
+            n++;
+        }
+        if (n > 0) l.setDirty();
+        return n;
+    }
+
     public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
                                  @Nullable Entity ignore) {
         SpecialWorld.Ledger l = SpecialWorld.Ledger.get(level);

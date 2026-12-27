@@ -97,6 +97,21 @@ public final class StructureSpecials {
         return Integer.MIN_VALUE;
     }
 
+    /**
+     * 鬼打牆專用地面：往下找「腳下是實心地面」的第一格；那格是空氣就從那格起算，是草、花等可取代的植物就從它上面一格起算
+     * （植物原封不動留著）；找不到回 Integer.MIN_VALUE。
+     */
+    private static int mazeGround(ServerLevel level, int x, int z, int startY) {
+        for (int y = startY + 4; y >= startY - 12; y--) {
+            BlockPos at = new BlockPos(x, y, z);
+            if (!level.isLoaded(at) || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) continue;
+            BlockState st = level.getBlockState(at);
+            if (st.isAir()) return y;
+            if (st.canBeReplaced() && st.getFluidState().isEmpty() && level.getBlockState(at.above()).isAir()) return y + 1;
+        }
+        return Integer.MIN_VALUE;
+    }
+
     private static void put(Map<BlockPos, Cell> cells, BlockPos p, BlockState s, float hp) { cells.put(p, new Cell(s, hp)); }
 
     private static BlockPos rel(BlockPos origin, Direction fwd, int along, int lateral, int dy) {
@@ -383,11 +398,15 @@ public final class StructureSpecials {
 
     // ── 27 鬼打牆（樹葉迷宮）─────────────────────────────────────────────────
 
-    /** 13×13、高 7（0.88.45，原 9×9 高 3）：6×6 格的生成樹迷宮（每格 1 寬通道），外牆開 2 個出口，再隨機打通幾處；每格樹葉耐久 12。高 7 爬不上去（樹葉本來就不能攀爬、窺探、貼牆滑行）。 */
+    /**
+     * 39×39、高 7（0.88.46，原 9×9 高 3）：預設 19×19 格（設定 [special] maze_cells）的生成樹迷宮（每格 1 寬通道），外牆開 4 個出口，
+     * 再隨機打通幾處；每格樹葉耐久 12。每一欄各自從當地地面起算 7 格高（跟著高低差）；高 7 爬不上去（樹葉不能攀爬、窺探、貼牆滑行）。
+     * 方塊量上千，分批放置（每 tick 700 格）。
+     */
     private static boolean maze(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
         BlockPos land = BlockPos.containing(at);
         RandomSource rnd = RandomSource.create(land.asLong() ^ level.getGameTime());
-        final int cellsN = 6, size = 2 * cellsN + 1, half = size / 2, wallH = 7;
+        final int cellsN = SpecialConfig.get().mazeCells.get(), size = 2 * cellsN + 1, half = size / 2, wallH = 7;
         boolean[][] open = new boolean[size][size]; // true = 通道
         boolean[][] seen = new boolean[cellsN][cellsN];
         java.util.ArrayDeque<int[]> stack = new java.util.ArrayDeque<>();
@@ -411,7 +430,7 @@ public final class StructureSpecials {
             stack.push(n);
         }
         // 兩個外牆出口（通往最近的通道格），再隨機打通幾處內牆
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 4; i++) {
             int e = 1 + 2 * rnd.nextInt(cellsN);
             switch (rnd.nextInt(4)) {
                 case 0 -> open[0][e] = true;
@@ -420,7 +439,7 @@ public final class StructureSpecials {
                 default -> open[e][size - 1] = true;
             }
         }
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < cellsN; i++) {
             int x = 1 + rnd.nextInt(size - 2), z = 1 + rnd.nextInt(size - 2);
             if (x % 2 != z % 2) open[x][z] = true; // 只打通「牆段」（偶數與奇數座標相接處），不破壞柱子
         }
@@ -429,11 +448,15 @@ public final class StructureSpecials {
         for (int dx = 0; dx < size; dx++) for (int dz = 0; dz < size; dz++) {
             if (open[dx][dz]) continue;
             int x = land.getX() - half + dx, z = land.getZ() - half + dz;
-            int gy = groundY(level, x, z, land.getY(), 2, 2, null);
-            if (gy == Integer.MIN_VALUE) continue; // 落差太大的欄略過
-            for (int dy = 0; dy < wallH; dy++) put(cells, new BlockPos(x, gy + dy, z), leaves, 12f);
+            if (!level.isLoaded(new BlockPos(x, land.getY(), z))) continue;
+            int gy = mazeGround(level, x, z, land.getY()); // 每欄各自找當地地面：有高低差就跟著高低差
+            if (gy == Integer.MIN_VALUE) continue; // 落差太大或沒地面的欄略過
+            for (int dy = 0; dy < wallH; dy++) {
+                BlockPos bp = new BlockPos(x, gy + dy, z);
+                if (level.getBlockState(bp).isAir()) put(cells, bp, leaves, 12f); // 只放在空氣格：原有方塊與花草一律不取代
+            }
         }
-        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + MAZE_TICKS, null) == 0) return false;
+        if (DeployedStructures.placeCellsBatched(level, owner, cells, level.getGameTime() + MAZE_TICKS, null, 700) == 0) return false;
         sound(level, at, SoundEvents.AZALEA_LEAVES_PLACE, 0.8f);
         return true;
     }
