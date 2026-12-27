@@ -47,6 +47,7 @@ public final class RespawnKit {
         String s = spec;
         s = s.replaceAll("lrtactical:consumable\\{[^}]*lrtactical:ai2[^}]*\\}", bandage);
         s = s.replaceAll("lrtactical:consumable\\{[^}]*lrtactical:surv12[^}]*\\}", syringe);
+        s = s.replaceAll("lrtactical:consumable\\{[^}]*lrtactical:carfak[^}]*\\}", bandage); // 早已移除的 CAR（槍王設定檔還寫著）當小型醫療品處理
         s = s.replaceAll("^(provinggrounds|lrtactical):ai2(?![a-z0-9_])", bandage);
         s = s.replaceAll("^(provinggrounds|lrtactical):surv12(?![a-z0-9_])", syringe);
         return s;
