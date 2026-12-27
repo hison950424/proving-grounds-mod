@@ -63,16 +63,22 @@ def syringe():
     rows_l.append((0.16,larm(handL)))
     rows_r.append((0.16,rarm(solve_right(hover+np.array([2,0,0])))))
     rows_r.append((0.26,rarm(solve_right(hover))))
-    rows_r.append((0.34,rarm(solve_right(top-up*0.8))))        # 扎入
-    rows_r.append((0.84,rarm(solve_right(top-up*0.8+np.array([0,0.15,0])))))
+    tip=hover+np.array([0,-6.0,0])
+    rows_l.append((0.2,larm(tip))); rows_l.append((0.27,larm(tip)))      # 左手握住針帽
+    rows_l.append((0.33,larm(tip+np.array([7,-5,0]))))                   # 拔開
+    rows_l.append((0.4,larm(handL)))                                      # 針帽丟走，回到前臂
+    rows_r.append((0.46,rarm(solve_right(top-up*0.8))))        # 扎入
+    rows_r.append((0.86,rarm(solve_right(top-up*0.8+np.array([0,0.15,0])))))
     rows_r.append((0.9,rarm(solve_right(hover+np.array([2,2,0])))))  # 拔出
     rows_r.append((0.95,rarm(solve_right(hover+np.array([8,-2,0])))))  # 甩開
     rows_r.append((1.0,rarm(IDL)))
     rows_l.append((0.9,larm(handL))); rows_l.append((1.0,zero))
+    rows_l.sort(key=lambda r:r[0])
     gr={"scale":{"0.0":[1,1,1],"0.93":[1,1,1],"0.97":[0.1,0.1,0.1],"1.0":[0,0,0]}}
-    plunger={"position":{"0.0":[0,0,0],"0.34":[0,0,0],"0.84":[0,-3.9,0]}}
-    fluid={"scale":{"0.0":[1,1,1],"0.34":[1,1,1],"0.84":[1,0.04,1]}}
-    return {"loop":"hold_on_last_frame","animation_length":1.0,"bones":bones(kfr(rows_r),kfr(rows_l),{"grenade":gr,"plunger":plunger,"fluid":fluid})}
+    plunger={"position":{"0.0":[0,0,0],"0.46":[0,0,0],"0.86":[0,-3.9,0]}}
+    fluid={"scale":{"0.0":[1,1,1],"0.46":[1,1,1],"0.86":[1,0.04,1]}}
+    cap={"position":{"0.0":[0,0,0],"0.27":[0,0,0],"0.33":[-4,-5,0]},"scale":{"0.0":[1,1,1],"0.33":[1,1,1],"0.34":[0,0,0]}}
+    return {"loop":"hold_on_last_frame","animation_length":1.0,"bones":bones(kfr(rows_r),kfr(rows_l),{"grenade":gr,"plunger":plunger,"fluid":fluid,"cap":cap})}
 
 if __name__=='__main__':
     which=sys.argv[1]

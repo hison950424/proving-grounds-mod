@@ -61,7 +61,9 @@ def syringe_split():
     fluid = {'name': 'fluid', 'parent': 'grenade', 'pivot': [0, 4.2 * k, 0], 'cubes': [sc([-1.05, 4.2, -1.05], [2.1, 5.2, 2.1], 'fluid')]}
     plunger = {'name': 'plunger', 'parent': 'grenade', 'pivot': [0, 6, 0],
                'cubes': [sc([-0.45, 10.3, -0.45], [0.9, 3.2, 0.9], 'rubber'), sc([-1.6, 13.5, -1.6], [3.2, 0.6, 3.2], 'plastic')]}
-    return base, [fluid, plunger]
+    cap = {'name': 'cap', 'parent': 'grenade', 'pivot': [0, 0, 0],
+           'cubes': [sc([-0.55, -0.1, -0.55], [1.1, 3.0, 1.1], 'plastic')]}  # 針帽（左手拔掉丟走）
+    return base, [fluid, plunger, cap]
 
 def syringe_cubes():
     parts = [
