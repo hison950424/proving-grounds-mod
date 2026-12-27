@@ -46,7 +46,8 @@ public final class SpecialLoot {
 
     /** 從權重表抽一件。 */
     public static ItemStack roll(ServerLevel level) {
-        return roll(level, TABLE);
+        // 競技模式：任何途徑（賭徒釣竿等）抽特殊道具都只從競技池抽
+        return roll(level, com.provinggrounds.modes.BattleRoyaleMode.get().isCompetitiveActive() ? COMPETITIVE_TABLE : TABLE);
     }
 
     /** 從指定權重表抽一件。 */
