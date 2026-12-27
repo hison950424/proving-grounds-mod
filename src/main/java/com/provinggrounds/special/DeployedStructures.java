@@ -74,6 +74,8 @@ public final class DeployedStructures {
         final List<Long> all = new ArrayList<>();
         final int threshold;
         boolean collapsing;
+        /** 0.88.48：還在分批放置中：整組不做坍塌判定，放完才判定一次（放置期間被打壞的柱子照樣算）。 */
+        boolean placing;
 
         Group(ServerLevel level, List<List<Long>> pillars, int threshold, List<Long> extra) {
             this.level = level;
@@ -229,7 +231,7 @@ public final class DeployedStructures {
     }
 
     private static void groupLost(Group g) {
-        if (g.collapsing) return;
+        if (g.collapsing || g.placing) return;
         int broken = 0;
         for (List<Long> pillar : g.pillars) {
             for (long k : pillar) {
@@ -353,17 +355,21 @@ public final class DeployedStructures {
     /** 一次放下一組（記在這位玩家名下）；回傳實際放了幾格。呼叫端自行檢查 blocked()。ignore＝不當作阻擋的實體（通常是使用者本人）。 */
     /** 排隊中的放置工作：還沒放的格（已照離中心由近到遠排好）。 */
     private static final class PlaceJob {
+        final List<Group> groups = new ArrayList<>();
         final ServerLevel level; final List<Map.Entry<BlockPos, Cell>> rest; int next; final long expire; @Nullable final Entity ignore; final List<Long> group;
         PlaceJob(ServerLevel level, List<Map.Entry<BlockPos, Cell>> rest, long expire, @Nullable Entity ignore, List<Long> group) {
             this.level = level; this.rest = rest; this.expire = expire; this.ignore = ignore; this.group = group;
         }
     }
     private static final List<PlaceJob> PLACE_QUEUE = new ArrayList<>();
+    /** 最近一次 placeCells 排進佇列的工作（沒排隊就是 null）；緊接著呼叫的 groupPillars 靠它知道這組還在放。 */
+    private static PlaceJob lastJob;
 
     /** 全場每 tick 方塊額度（BlockBudget）內由近到遠放，放不完的排隊到後面的 tick。 */
     public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
                                  @Nullable Entity ignore) {
         List<Map.Entry<BlockPos, Cell>> order = new ArrayList<>(cells.entrySet());
+        lastJob = null;
         if (order.isEmpty()) return 0;
         double cx = 0, cy = 0, cz = 0;
         for (Map.Entry<BlockPos, Cell> e : order) { cx += e.getKey().getX(); cy += e.getKey().getY(); cz += e.getKey().getZ(); }
@@ -379,6 +385,7 @@ public final class DeployedStructures {
             PlaceJob job = new PlaceJob(level, order, expireGameTime, ignore, group);
             job.next = now;
             PLACE_QUEUE.add(job);
+            lastJob = job;
         }
         return placed + left;
     }
@@ -409,7 +416,10 @@ public final class DeployedStructures {
             if (n <= 0) return; // 這個 tick 額度用完
             placeRange(j.level, j.rest, j.next, n, j.expire, j.ignore, j.group);
             j.next += n;
-            if (j.next >= j.rest.size()) it.remove();
+            if (j.next >= j.rest.size()) {
+                it.remove();
+                for (Group g : j.groups) { g.placing = false; groupLost(g); } // 放完才判定一次
+            }
         }
     }
 
@@ -424,6 +434,8 @@ public final class DeployedStructures {
         List<Long> ex = new ArrayList<>();
         for (BlockPos b : extra) ex.add(b.asLong());
         Group g = new Group(level, ps, threshold, ex);
-        for (long k : g.all) if (HP.containsKey(k)) GROUPS.put(k, g);
+        PlaceJob job = lastJob;
+        if (job != null && PLACE_QUEUE.contains(job)) { g.placing = true; job.groups.add(g); }
+        for (long k : g.all) if (g.placing || HP.containsKey(k)) GROUPS.put(k, g); // 放置中的格還沒進 HP，先全部登記
     }
 }
