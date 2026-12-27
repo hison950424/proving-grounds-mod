@@ -162,6 +162,7 @@ public final class WallSurface {
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(probe.minX, probe.minY, probe.minZ),
                 BlockPos.containing(probe.maxX, probe.maxY, probe.maxZ))) {
             BlockState st = level.getBlockState(pos);
+            if (st.is(net.minecraft.tags.BlockTags.LEAVES)) continue; // 0.88.43：縫裡的樹葉當空氣（玩家本來就穿得過；迷宮樹葉不在標籤內，維持實心）
             boolean isStair = st.getBlock() instanceof StairBlock || st.getBlock() instanceof net.minecraft.world.level.block.SlabBlock; // 0.88.43：半磚與方塊之間的縫也算
             VoxelShape sh = isStair ? st.getShape(level, pos) : st.getCollisionShape(level, pos);
             for (AABB b : sh.toAabbs()) {

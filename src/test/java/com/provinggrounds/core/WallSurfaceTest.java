@@ -116,5 +116,8 @@ class WallSurfaceTest {
         World bottom = new World().put(0, 1, 1, Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM))
             .put(0, 2, 1, stone());
         assertTrue(WallSurface.isStairGap(gap(bottom, 0.5, 1.5)), "下半磚上面放方塊的縫可以窺探");
+        World leaves = new World().put(0, 1, 1, Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM))
+            .put(0, 1, 2, Blocks.OAK_LEAVES.defaultBlockState()).put(0, 2, 1, stone());
+        assertTrue(WallSurface.isStairGap(gap(leaves, 0.5, 1.5)), "縫旁的樹葉不影響");
     }
 }
