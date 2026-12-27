@@ -1,5 +1,6 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-26　目前版本：**0.89.3**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
+飛撲落地持槍冷卻改為 0（未升版，本機提交，待實測）
 飛撲起身冷卻從飛撲時起算（需落地才能站）、落地持槍冷卻 2→1 tick（未升版，本機提交，待實測）
 缺槍置頂可在遊戲設定開關（預設開）（未升版，本機提交，待實測）
 附近清單改回缺槍才置頂（有兩把槍且未自訂時槍排在可用類別之後）（未升版，本機提交，待實測）
@@ -147,4 +148,3 @@
 - **0.73.9（最新，待實測）**：①插銷沒拔完放開右鍵不丟出：`GrenadeItem.prepareTicks` 5→9（對齊拔銷動畫約 8.5 tick），`ClientGrenadeHand` 加 4 tick 倒著播回持握姿勢；順手修了 `mz` 被註解吃掉的錯 ②爆炸特效與炸方塊範圍都改成傷害範圍 7 格（`FragGrenadeItem.BLOCK_RADIUS`＝`DAMAGE_RANGE`，特效改 EXPLOSION_EMITTER＋散布 2.8 格；炸方塊 7 格球形很大，若嫌過大改回 `RADIUS`）③掐雷晃動加大並疊多頻率正弦（手臂、副手、彈體一起晃，越接近爆炸越大）。
 - **0.73.8（最新，待實測）**：依使用者對比影片（沒拿起動畫、拔插銷位置不對、丟出飄移、範圍小、沒進度條）：①進度條改掛 `RenderGuiEvent.Post`（原本掛準心 overlay，準心被取消時不會畫；0.73.4 起就有，影片是否為舊版未確認）②`ClientGrenadeHand` 加拿起動畫（6 tick 從下方升起），右手位置改相對彈體（停在頂端拉環旁→拉出後握握片），丟出動畫期間不再畫手上的假彈體（原本與真實投擲物重疊造成飄移）③新 `ui/GrenadeRenderer`：飛行中畫 3D 模型並翻滾（原用 ThrownItemRenderer 的 2D 圖）④傷害範圍改 7 格（`FragGrenadeItem.DAMAGE_RANGE`＝半徑×2，中心 185 線性衰減；lrtactical 的 radius 3.5 資料沒變，但原版爆炸算法傷害範圍是兩倍，使用者覺得 3.5 太小）；炸方塊仍 3.5。
 - **0.73.7（最新，待實測）**：看使用者 0.73.6 錄影：手榴彈太大、彈體掉出畫面下緣、雙手看不到。`ClientGrenadeHand` 縮小（SCALE 1.6→0.9）、彈體上移到畫面中下，雙手改在彈體兩側下方（副手 x 0.5、主手 x 0.55，y 約 -0.7），位置仍是估的。
-- **0.73.6（最新，待測）**：第三方槍包 immersive_ballistic 的標籤錯誤（缺 doomsday_decoration、connectedglass 方塊）使用者決定隱藏：`core/QuietTagErrors` 對 `net.minecraft.tags.TagLoader` 加 log4j 過濾，只擋 `Couldn't load tag immersive_ballistic:` 開頭的訊息，其他標籤錯誤照常顯示；`ProvingGroundsMod` 建構式呼叫 `install()`。是否生效要看啟動日誌（沒測）。
