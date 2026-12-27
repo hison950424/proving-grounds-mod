@@ -117,6 +117,12 @@ public final class VenueCombat {
         spawnHealPack(p);
         spawnSpecialDrop(p);
         recordKill(p, event.getSource().getEntity() instanceof ServerPlayer k && k != p ? k : null);
+        if (event.getSource().getEntity() instanceof ServerPlayer k && k != p) { // 擊殺者身上所有槍的彈匣補滿
+            var kin = k.getInventory();
+            for (int i = 0; i < kin.getContainerSize(); i++) {
+                if (com.provinggrounds.compat.GunCompat.gunId(kin.getItem(i)) != null) com.provinggrounds.compat.GunCompat.fillAmmo(kin.getItem(i));
+            }
+        }
     }
 
     /** 迷你死鬥：取消所有回血（原版飽食回血、再生效果、模組回血都走 heal）；補血包用 setHealth 不受影響。離開後自然恢復。 */
