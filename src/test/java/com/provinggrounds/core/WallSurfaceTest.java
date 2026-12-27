@@ -112,6 +112,9 @@ class WallSurfaceTest {
         assertEquals(0.0, gap(open, 0.5, 1.5), 1.0e-6, "上面沒有東西，走一般牆緣判定");
         World slab = new World().put(0, 1, 1, stone())
             .put(0, 2, 1, Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
-        assertEquals(0.0, gap(slab, 0.5, 2.0), 1.0e-6, "半磚夾縫維持不能抓");
+        assertTrue(WallSurface.isStairGap(gap(slab, 0.5, 2.0)), "0.88.43：半磚夾縫現在可以窺探");
+        World bottom = new World().put(0, 1, 1, Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM))
+            .put(0, 2, 1, stone());
+        assertTrue(WallSurface.isStairGap(gap(bottom, 0.5, 1.5)), "下半磚上面放方塊的縫可以窺探");
     }
 }

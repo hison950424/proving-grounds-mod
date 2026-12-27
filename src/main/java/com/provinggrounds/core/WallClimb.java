@@ -488,7 +488,27 @@ public final class WallClimb {
     public static ClimbTarget findPeekTarget(Player p) {
         if (!canStartBase(p) || isFreeFallLocked(p) || !peekModeAllowed(p)) return null;
         ClimbTarget ledge = scanLedges(p, true, false, false);
-        return ledge != null ? ledge : scanStairGaps(p, false);
+        ClimbTarget gap = scanStairGaps(p, false);
+        if (ledge != null && gap != null) return chooseByView(p, java.util.List.of(ledge, gap)); // 上下都有：看哪邊選哪邊
+        return ledge != null ? ledge : gap;
+    }
+
+    /**
+     * 0.88.43：前方上下兩個相近的點，依視線高度選：視線在伸手距離（0.6 格）處的高度，離哪個牆頂近就選哪個。
+     * AI 不看視角（維持原本的優先順序）。
+     */
+    private static ClimbTarget chooseByView(Player p, java.util.List<ClimbTarget> list) {
+        if (list.size() == 1 || isAi(p)) return list.get(0);
+        double pitch = Math.toRadians(p.getXRot());
+        double rayY = p.getEyeY() - Math.tan(Mth.clamp(pitch, -1.2, 1.2)) * 0.6;
+        ClimbTarget best = null;
+        double bestD = Double.MAX_VALUE;
+        for (ClimbTarget t : list) {
+            double top = t.kind() == KIND_PEEK ? t.targetPos().y + p.getEyeHeight(Pose.STANDING) - PEEK_EYE_ABOVE : t.targetPos().y;
+            double d = Math.abs(top - rayY);
+            if (d < bestD - 1e-6) { bestD = d; best = t; }
+        }
+        return best != null ? best : list.get(0);
     }
 
     /** v0.52.14：貼牆滑行靠近牆頂邊緣按空白鍵升級為「邊緣探頭（Ledge Peek）」。 */
@@ -667,13 +687,20 @@ public final class WallClimb {
             int yBot = Math.min(Mth.floor(groundY + 0.85),
                 Mth.floor(sampleY + p.getEyeHeight(Pose.STANDING) - WallMovementMath.LEDGE_TOP_ABOVE_TOLERANCE - 0.5));
             for (double dist : reachDists) {
+                java.util.List<ClimbTarget> found = null;
                 for (int by = yBot; by <= yTop; by++) {
                     BlockPos wallPos = BlockPos.containing(p.getX() + fx * dist, by + 0.5, p.getZ() + fz * dist);
                     ClimbTarget target = peekOnly
                         ? computePeekAtSample(p, wallPos, sampleY, fx, fz, groundY, allowTol)
                         : computeLandingAtSample(p, wallPos, sampleY, fx, fz, groundY, allowTol, allowStagedHighBrVault);
-                    if (target != null) return target;
+                    if (target == null) continue;
+                    if (isAi(p)) return target; // AI 維持原本的第一個
+                    if (found == null) found = new java.util.ArrayList<>();
+                    boolean dup = false;
+                    for (ClimbTarget f : found) if (Math.abs(f.targetPos().y - target.targetPos().y) < 0.2) { dup = true; break; }
+                    if (!dup) found.add(target);
                 }
+                if (found != null) return chooseByView(p, found); // 0.88.43：上下都有可攀爬／窺探的點，依視角選
             }
         }
         if (allowTol) {
@@ -963,11 +990,12 @@ public final class WallClimb {
         if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
         VoxelShape shape = st.getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
-        if (WallSurface.isUprightStair(st)) { // 先看低階面
+        if (WallSurface.isUprightStair(st) || WallSurface.isBottomSlab(st)) { // 先看低階面（0.88.43：下半磚上面放方塊也有縫）
             ClimbTarget step = computeStairGapAtTop(p, wallPos, wallPos.getY() + 0.5, sampleY, fx, fz, groundY, allowTolerance);
             if (step != null) return step;
         }
-        if (!(level.getBlockState(wallPos.above()).getBlock() instanceof StairBlock)) return null;
+        net.minecraft.world.level.block.Block upB = level.getBlockState(wallPos.above()).getBlock();
+        if (!(upB instanceof StairBlock) && !(upB instanceof net.minecraft.world.level.block.SlabBlock)) return null;
         return computeStairGapAtTop(p, wallPos, wallPos.getY() + shape.max(Direction.Axis.Y), sampleY, fx, fz, groundY, allowTolerance);
     }
 

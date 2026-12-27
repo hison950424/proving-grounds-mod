@@ -141,6 +141,12 @@ public final class WallSurface {
     }
 
     /** 正放樓梯。 */
+    /** 下半磚（單片、下半）：上面再放方塊時，中間會有半格空間。 */
+    public static boolean isBottomSlab(BlockState st) {
+        return st.getBlock() instanceof net.minecraft.world.level.block.SlabBlock
+            && st.getValue(net.minecraft.world.level.block.SlabBlock.TYPE) == net.minecraft.world.level.block.state.properties.SlabType.BOTTOM;
+    }
+
     public static boolean isUprightStair(BlockState st) {
         return st.getBlock() instanceof StairBlock && st.getValue(StairBlock.HALF) == Half.BOTTOM;
     }
@@ -156,7 +162,7 @@ public final class WallSurface {
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(probe.minX, probe.minY, probe.minZ),
                 BlockPos.containing(probe.maxX, probe.maxY, probe.maxZ))) {
             BlockState st = level.getBlockState(pos);
-            boolean isStair = st.getBlock() instanceof StairBlock;
+            boolean isStair = st.getBlock() instanceof StairBlock || st.getBlock() instanceof net.minecraft.world.level.block.SlabBlock; // 0.88.43：半磚與方塊之間的縫也算
             VoxelShape sh = isStair ? st.getShape(level, pos) : st.getCollisionShape(level, pos);
             for (AABB b : sh.toAabbs()) {
                 AABB w = b.move(pos);
