@@ -64,7 +64,7 @@ public final class PGClientConfig {
         fovLock = builder.comment("視野（FOV）固定 90（手部動畫與 FOV 無關）；關掉可自由調整").define("fov_lock", true);
         flashColor = builder.comment("閃光彈致盲畫面的顏色：white（白）或 black（黑）").defineInList("flash_color", "white", List.of("white", "black"));
         smokePatches = builder.comment("自製煙霧彈煙團的貼片數量（越多越密、從外面越看不到裡面，但越吃顯卡）")
-            .defineInRange("smoke_patches", 30, 20, 120);
+            .defineInRange("smoke_patches", 60, 20, 200);
         builder.pop();
 
         builder.comment("介面大小").push("gui");

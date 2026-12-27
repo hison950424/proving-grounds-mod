@@ -38,7 +38,7 @@ public final class ClientSmokeFog {
     public static void onFog(ViewportEvent.RenderFog event) {
         float d = depth((float) event.getPartialTick());
         if (d <= 0.01f) return;
-        float far = Mth.lerp(d * d, event.getFarPlaneDistance(), 5.0f); // 最濃也看得到 5 格，1 格內完全清楚
+        float far = Mth.lerp(d * d, event.getFarPlaneDistance(), 2.5f); // 0.88.30：最濃只看得到 2.5 格（原 5 格），1 格內清楚
         event.setNearPlaneDistance(Mth.lerp(d, 0f, 1.0f));
         event.setFarPlaneDistance(far);
         event.setFogShape(com.mojang.blaze3d.shaders.FogShape.SPHERE);

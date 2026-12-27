@@ -51,12 +51,16 @@ public class SmokeCloudEntity extends Entity {
     public final java.util.ArrayList<Patch> patches = new java.util.ArrayList<>();
 
     private Patch spawn(int slot, int slots, int life) {
+        // 0.88.30：貼片集中在地面到 2.5 格高（人的視線 1.6 格在最濃處），外殼補一圈貼地的邊緣；每 4 個槽位 3 個在低層、1 個在上層
         double r6 = radius() * 0.85;
-        double cos = 1 - 2 * (slot + 0.5) / slots, th = slot * 2.399963 + random.nextDouble() * 0.5, sin = Math.sqrt(1 - cos * cos);
-        double rr = isShell(slot) ? r6 * (0.75 + 0.25 * random.nextDouble()) : r6 * 0.7 * Math.cbrt(random.nextDouble());
+        double th = slot * 2.399963 + random.nextDouble() * 0.5;
+        boolean upper = slot % 4 == 2;
+        double rr = isShell(slot) ? r6 * (0.85 + 0.15 * random.nextDouble()) : r6 * 0.8 * Math.sqrt(random.nextDouble());
+        double h = upper ? 2.5 + random.nextDouble() * Math.max(0.5, r6 * 0.35) : 0.15 + random.nextDouble() * 2.35;
+        if (upper) rr *= 0.9; // 上層略收，煙團頂部圓一點
         Patch p = new Patch();
-        p.x = getX() + rr * sin * Math.cos(th); p.y = getY() + 2.0 + rr * cos * 0.55; p.z = getZ() + rr * sin * Math.sin(th);
-        p.born = tickCount; p.life = life; p.slot = slot; p.tile = random.nextInt(3); p.size = 3.4f + random.nextFloat() * 1.8f;
+        p.x = getX() + rr * Math.cos(th); p.y = getY() + h; p.z = getZ() + rr * Math.sin(th);
+        p.born = tickCount; p.life = life; p.slot = slot; p.tile = random.nextInt(3); p.size = (upper ? 3.4f : 3.8f) + random.nextFloat() * 1.8f;
         p.ang0 = random.nextFloat() * 6.2831855f; p.spin = (random.nextFloat() - 0.5f) * 0.5f; p.bob = random.nextFloat() * 6.2831855f;
         return p;
     }
