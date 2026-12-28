@@ -298,7 +298,7 @@ public final class GkMode extends ArenaMode {
         Collections.shuffle(classes, rand);
         for (Object cls : classes) {
             if (cls instanceof String) {
-                stageList.add(new Stage("特殊道具", knives.get(rand.nextInt(knives.size())), true, List.of()));
+                stageList.add(new Stage("特殊道具（隨機）", knives.get(rand.nextInt(knives.size())), true, List.of()));
                 break;
             }
             ArenaData.GkCategory c = (ArenaData.GkCategory) cls;
@@ -307,7 +307,7 @@ public final class GkMode extends ArenaMode {
             if (left.isEmpty()) continue; // 這類沒有別把可抽，換下一類
             ArenaData.GkEntry pick = left.get(rand.nextInt(left.size()));
             usedGuns.add(pick.gun());
-            stageList.add(new Stage(c.name(), pick, false, rollAttachments(pools, rand)));
+            stageList.add(new Stage(c.name() + "（隨機）", pick, false, rollAttachments(pools, rand)));
             break;
         }
         Collections.shuffle(stageList, rand);

@@ -607,7 +607,7 @@ public final class Hitbox {
             kind);
     }
 
-    /** 頭部判定：頭以脖子（局部原點）為中心縮放；大頭模式 3 倍，平常 0.65 倍（與渲染同步）。 */
+    /** 頭部判定：頭以脖子（局部原點）為中心縮放；大頭模式 3 倍，平常 0.8 倍（與渲染同步）。 */
     public static List<PartBox> withBigHead(Entity e, List<PartBox> parts) {
         float s = com.provinggrounds.special.SpecialHooks.bigHead(e)
             ? com.provinggrounds.special.EntityScaleManager.BIG_HEAD : com.provinggrounds.special.EntityScaleManager.HEAD_NORMAL;

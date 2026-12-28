@@ -29,6 +29,7 @@
 - 開局強制關介面：`core/ScreenCloser.closeAll(p)`（新增遊戲模式的開局流程要對每位真人呼叫一次）。
 - 大量放置／拆除方塊走 `core/BlockBudget` 與 `DeployedStructures`，不自己迴圈 `setBlock`；破壞後呼叫 `NoDropZones.mark`。
 - 身體縮細：「打不打得到人」問 `core/SlimBody.hitBox／pickBox`（子彈走 `Hitbox.hitsModel`），「會不會卡住、走不走得過」才用 `getBoundingBox`；第三人稱模型的粗細只在 `ui/ClientSlimBody` 的 begin／end 之間改，新的手臂姿勢要確認肩膀內收後兩手位置。
+- AI 看得到與躲得住（第 10 批）：掩體扇形射線 `AiCover.fanBlocked` 與 `shielded` 除中心線外，另測左右肩膀外緣（`AiCover.SIDE`＝5 像素×`SlimBody.WIDTH`）與腿腳；看見判定 `AiVisibilityHelper` 的取樣含手肘與前伸的手（沿目標 `yBodyRot`）。自認安全卻被同一槍線（夾角 35 度內）打到：`AiSupport.noteHitWhileSafe` 要求再往掩體深處退 0.5 格，每個停靠點最多 2 次。改身寬只動 `SlimBody.WIDTH` 與 `EntityScaleManager.HEAD_NORMAL`，`GUN_LEFT_YAW` 要跟著重估（模型實測 gap≈0 為準）。
 - 回合制團隊模式的商店與購買視窗（佔點範例 `DomMode`＋`DomShop`）：規則放純資料類別方便單測；「花錢＝扣錢＋立刻發物」要先確認放得進去再扣；退款只認「本回合買的、沒丟過的」（丟出走 `onTossed` 歸零，撿來的不增加可退數，定期取 min(可退, 持有)）；持有上限同時擋購買、撿取（`handlePickup`）與定期收超額（`enforceCaps`）。
 - 陣亡收進墓碑用 `Tombstones.placeDom`（只放指定物品，槍與配件留身上），掉線分身被殺走 `ArenaMode.onDeadBodyLogin`；護甲耐久上限損耗存胸甲 NBT（`EvoShieldSystem.capLoss`），算 `maxShield` 一律問它。
 - 特殊道具在團隊模式預設丟出即銷毀；要可丟的模式覆寫 `ArenaMode.specialsDroppable`。

@@ -82,6 +82,13 @@ final class AiSupport {
     @Nullable private Vec3 stopKey, stopPoint;
     private boolean nudged;
     private long nearSince = -1, stopStep = -1000;
+    // 自認安全卻被同一槍線打到：往深處再退
+    static final int SAFE_WINDOW = 40, DEEPEN_MAX = 2;
+    static final double DEEPEN_STEP = 0.5, SAME_LANE_DEG = 35;
+    private long safeTick = -1000;
+    private Vec3 safeFrom = Vec3.ZERO;
+    private int deepen;
+    private boolean deepenPending;
 
     AiSupport(AiBrain brain) {
         this.brain = brain;
@@ -244,6 +251,8 @@ final class AiSupport {
             stopKey = spot;
             stopPoint = spot;
             nudged = false;
+            deepen = 0;
+            deepenPending = false;
             nearSince = -1;
         }
         stopStep = now;
@@ -266,17 +275,48 @@ final class AiSupport {
             return false;
         }
         Vec3 eye = threat.add(0, 1.6, 0);
-        if (AiCover.fanBlocked(self.serverLevel(), self, self.position(), eye, AiConfig.coverCrouchHeight())) return true;
+        boolean covered = AiCover.fanBlocked(self.serverLevel(), self, self.position(), eye, AiConfig.coverCrouchHeight());
+        if (covered && !deepenPending) {
+            noteSafe(now, threat);
+            return true;
+        }
         if (!nudged) {
-            Vec3 deeper = AiCover.inset(self.serverLevel(), self, self.position(), eye);
+            // 被同一槍線打到要求再深入：每次多退 DEEPEN_STEP，不然照一般內縮深度
+            double depth = deepenPending ? DEEPEN_STEP : AiConfig.coverInsetDepth();
+            Vec3 deeper = AiCover.inset(self.serverLevel(), self, self.position(), eye, depth);
             if (deeper.distanceToSqr(self.position()) > 0.1 * 0.1 && brain.zoneSafe(deeper)) {
                 nudged = true;
+                deepenPending = false;
                 stopPoint = deeper;
                 nearSince = -1;
                 return false;
             }
         }
+        deepenPending = false; // 後面沒空間：就留在原地
+        if (covered) noteSafe(now, threat);
         return true;
+    }
+
+    /** 記下「剛判定安全」的時間與當時的威脅位置（被打到時判斷是不是同一條槍線）。 */
+    private void noteSafe(long now, Vec3 threat) {
+        safeTick = now;
+        safeFrom = threat;
+    }
+
+    /**
+     * 自認安全（掩體停靠點已通過檢查）卻又被打到：如果來向與當時的威脅同一條槍線（夾角 {@link #SAME_LANE_DEG} 內），
+     * 就往掩體深處再退一點（每個停靠點最多 {@link #DEEPEN_MAX} 次）。dir 是已套誤差的水平槍線方向。
+     */
+    void noteHitWhileSafe(Vec3 dir, long now) {
+        if (now - safeTick > SAFE_WINDOW || deepen >= DEEPEN_MAX || stopKey == null || deepenPending) return;
+        Vec3 toThreat = safeFrom.subtract(self.position()).multiply(1, 0, 1);
+        Vec3 flat = dir.multiply(1, 0, 1);
+        if (toThreat.lengthSqr() < 0.01 || flat.lengthSqr() < 0.01) return;
+        if (ThreatLanes.angleDeg(toThreat, flat) > SAME_LANE_DEG) return;
+        deepen++;
+        deepenPending = true;
+        nudged = false;
+        safeTick = -1000;
     }
 
     /**
@@ -758,7 +798,7 @@ final class AiSupport {
         double height = tier == AiCover.CoverTier.TIER_2_FULL ? AiCover.STAND_EYE : AiConfig.coverCrouchHeight();
         int blocked = 0;
         for (int i = 0; i < eyes.size(); i++) {
-            brain.rays.spend(brain.now, 3);
+            brain.rays.spend(brain.now, 6); // 扇形三條＋肩膀左右與腿腳三條
             if (AiCover.fanBlocked(self.serverLevel(), self, stop, eyes.get(i), height)) blocked++;
             else if (i == 0) return null; // 主要威脅一定要擋住
         }

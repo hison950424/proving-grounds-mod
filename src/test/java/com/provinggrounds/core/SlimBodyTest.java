@@ -48,11 +48,11 @@ class SlimBodyTest {
     void standingBodyIsThinnerButNotShorter() {
         List<Hitbox.PartBox> parts = Hitbox.computeParts(0, pose(false, 0, false));
         AABB torso = bounds(parts, 2), all = bounds(parts, 0, 1, 2, 3, 4), legs = bounds(parts, 0, 1);
-        assertEquals(8 * PX * 0.65, torso.getXsize(), 1e-4);
-        assertEquals(4 * PX * 0.65, torso.getZsize(), 1e-4);
+        assertEquals(8 * PX * SlimBody.WIDTH, torso.getXsize(), 1e-4);
+        assertEquals(4 * PX * SlimBody.WIDTH, torso.getZsize(), 1e-4);
         assertEquals(12 * PX, torso.getYsize(), 1e-4);
-        assertEquals(16 * PX * 0.65, all.getXsize(), 1e-3, "手臂貼著身體，全寬也是 0.65 倍");
-        assertEquals(7.8 * PX * 0.65, legs.getXsize(), 1e-3);
+        assertEquals(16 * PX * SlimBody.WIDTH, all.getXsize(), 1e-3, "手臂貼著身體，全寬也是 WIDTH 倍");
+        assertEquals(7.8 * PX * SlimBody.WIDTH, legs.getXsize(), 1e-3);
         assertEquals(24 * PX, all.getYsize(), 2e-3, "高度不變");
     }
 
@@ -79,8 +79,8 @@ class SlimBodyTest {
     @Test
     void narrowKeepsHeightAndCenter() {
         AABB b = SlimBody.narrow(new AABB(1, 5, 1, 1.6, 6.8, 1.6));
-        assertEquals(0.39, b.getXsize(), 1e-6);
-        assertEquals(0.39, b.getZsize(), 1e-6);
+        assertEquals(0.6 * SlimBody.WIDTH, b.getXsize(), 1e-6);
+        assertEquals(0.6 * SlimBody.WIDTH, b.getZsize(), 1e-6);
         assertEquals(1.8, b.getYsize(), 1e-6);
         assertEquals(1.3, b.getCenter().x, 1e-6);
     }
@@ -101,7 +101,7 @@ class SlimBodyTest {
             Hitbox.LimbPose p = Hitbox.computeLimbPose(pose(false, swim, true));
             SlimBody.tuck(p);
             float gap = hand(p.leftArm).x - hand(p.rightArm).x;
-            assertTrue(gap > -0.6f && gap < 3.5f, "swim=" + swim + " 兩手左右相距 " + gap + " 像素");
+            assertTrue(gap > -0.6f && gap < 3.5f + (SlimBody.WIDTH - 0.65f) * 10f, "swim=" + swim + " 兩手左右相距 " + gap + " 像素");
         }
     }
 
@@ -130,9 +130,9 @@ class SlimBodyTest {
         assertEquals(p.rightLeg.x, m.rightLeg.x, 1e-5);
         assertEquals(p.leftLeg.x, m.leftLeg.x, 1e-5);
         for (ModelPart part : new ModelPart[] { m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg, m.jacket, m.rightSleeve, m.leftSleeve, m.rightPants, m.leftPants }) {
-            assertEquals(0.65f, part.xScale);
+            assertEquals(SlimBody.WIDTH, part.xScale);
             assertEquals(1f, part.yScale);
-            assertEquals(0.65f, part.zScale);
+            assertEquals(SlimBody.WIDTH, part.zScale);
         }
         ClientSlimBody.end(m);
     }
@@ -144,8 +144,8 @@ class SlimBodyTest {
         for (int i = 0; i < 5; i++) {
             ClientSlimBody.begin(m);
             ClientSlimBody.apply(m);
-            assertEquals(-3.25f, m.rightArm.x, 1e-5);
-            assertEquals(1.235f, m.leftLeg.x, 1e-5);
+            assertEquals(-5f * SlimBody.WIDTH, m.rightArm.x, 1e-5);
+            assertEquals(1.9f * SlimBody.WIDTH, m.leftLeg.x, 1e-5);
             ClientSlimBody.end(m);
         }
         ClientSlimBody.apply(m); // 第一人稱：沒有 begin

@@ -1,5 +1,6 @@
 package com.provinggrounds.modes.br.ai;
 
+import com.provinggrounds.core.SlimBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
@@ -66,21 +67,37 @@ final class AiCover {
             .getType() != HitResult.Type.MISS;
     }
 
+    /** 身體左右邊緣離中線的距離：肩膀與手臂外緣（原版 5 像素 × 縮細倍率）。 */
+    static final double SIDE = SlimBody.WIDTH * 5.0 / 16.0;
+    /** 腿腳取樣高度（腳踝與小腿之間）。 */
+    static final double LEG_Y = 0.25;
+
     /**
-     * 扇形三射線：威脅眼睛原位、往左、往右各偏移一段（模擬敵人橫移探頭），三條射向 stop 上方 height 的線都被擋住才算安全。
+     * 扇形射線：威脅眼睛原位、往左、往右各偏移一段（模擬敵人橫移探頭），三條射向 stop 上方 height 的線都被擋住才算安全。
+     * 再補三條（只從威脅眼睛原位射）：左右肩膀外緣（高度 height×0.8，蹲姿約 1.0）與腿腳，
+     * 避免只擋住身體中心線、肩膀手腳還露在掩體外。
      */
     static boolean fanBlocked(BlockGetter level, Entity self, Vec3 stop, Vec3 threatEye, double height) {
         Vec3 to = stop.add(0, height, 0);
         Vec3 line = to.subtract(threatEye).multiply(1, 0, 1);
         if (line.lengthSqr() < 0.01) return false;
         Vec3 side = new Vec3(-line.z, 0, line.x).normalize().scale(AiConfig.coverFanOffset());
-        return blocked(level, self, threatEye, to) && blocked(level, self, threatEye.subtract(side), to)
-            && blocked(level, self, threatEye.add(side), to);
+        if (!(blocked(level, self, threatEye, to) && blocked(level, self, threatEye.subtract(side), to)
+            && blocked(level, self, threatEye.add(side), to))) return false;
+        Vec3 lat = new Vec3(-line.z, 0, line.x).normalize().scale(SIDE);
+        double shoulder = height * 0.8;
+        return blocked(level, self, threatEye, stop.add(lat).add(0, shoulder, 0))
+            && blocked(level, self, threatEye, stop.subtract(lat).add(0, shoulder, 0))
+            && blocked(level, self, threatEye, stop.add(0, Math.min(LEG_Y, height), 0));
     }
 
     /** 從 at 往背離威脅的方向內縮；那裡站不下（牆、懸空）就回傳原本的 at。 */
     static Vec3 inset(Level level, Entity self, Vec3 at, Vec3 threatEye) {
-        double depth = AiConfig.coverInsetDepth();
+        return inset(level, self, at, threatEye, AiConfig.coverInsetDepth());
+    }
+
+    /** 同上，內縮深度由呼叫端指定（被同一槍線打到時再往深處移一點）。 */
+    static Vec3 inset(Level level, Entity self, Vec3 at, Vec3 threatEye, double depth) {
         Vec3 away = at.subtract(threatEye).multiply(1, 0, 1);
         if (depth <= 0 || away.lengthSqr() < 0.01) return at;
         Vec3 deeper = at.add(away.normalize().scale(depth));
@@ -143,9 +160,21 @@ final class AiCover {
     /** 同上，對倒地的身體。 */
     static boolean shieldedDowned(BlockGetter level, Entity self, Vec3 feet, List<Vec3> eyes) { return shielded(level, self, feet, eyes, DOWNED); }
 
+    /** 蹲姿肩膀、手臂外緣的取樣高度；腿腳用 LEG_Y。 */
+    private static final double SHOULDER_Y = 1.0;
+
     private static boolean shielded(BlockGetter level, Entity self, Vec3 feet, List<Vec3> eyes, double[] heights) {
+        boolean upright = heights == BODY;
         for (Vec3 eye : eyes) {
             for (double h : heights) if (!blocked(level, self, eye, feet.add(0, h, 0))) return false;
+            // 左右各 SIDE 的點：站蹲看肩膀與腿腳，倒地只看身體中段（躺平時左右是肩與髖）
+            Vec3 line = feet.subtract(eye).multiply(1, 0, 1);
+            if (line.lengthSqr() < 0.01) continue;
+            Vec3 lat = new Vec3(-line.z, 0, line.x).normalize().scale(SIDE);
+            double y = upright ? SHOULDER_Y : heights[0];
+            if (!blocked(level, self, eye, feet.add(lat).add(0, y, 0))
+                || !blocked(level, self, eye, feet.subtract(lat).add(0, y, 0))) return false;
+            if (upright && !blocked(level, self, eye, feet.add(0, LEG_Y, 0))) return false;
         }
         return true;
     }

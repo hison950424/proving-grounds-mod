@@ -27,7 +27,7 @@ public final class EntityScaleManager {
     /** 大頭模式的頭部倍率（以脖子為中心，模型與判定共用）。 */
     public static final float BIG_HEAD = 3f;
     /** 平常的頭部倍率（所有玩家與 AI；模型與爆頭判定共用，以脖子為中心）。 */
-    public static final float HEAD_NORMAL = 0.65f;
+    public static final float HEAD_NORMAL = 0.8f;
 
     private EntityScaleManager() {}
 

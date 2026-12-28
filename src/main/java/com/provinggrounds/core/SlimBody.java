@@ -17,15 +17,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SlimBody {
 
-    /** 身體與四肢的粗度倍率（頭也是 0.65）。 */
-    public static final float WIDTH = 0.65f;
+    /** 身體與四肢的粗度倍率（頭也是 0.8）。 */
+    public static final float WIDTH = 0.8f;
     /** 原版腿根離中線的距離（像素）；原版 setupAnim 不會重設它，所以要用固定值算。 */
     public static final float LEG_X = 1.9f;
 
     /** TaCZ 第三人稱持槍時左手內收的角度（相對頭部朝向）。 */
     public static final float TACZ_LEFT_YAW = 0.8f;
     /** 肩膀內收後，左手要少轉一點才會停在槍上，不會穿過槍身。 */
-    public static final float GUN_LEFT_YAW = 0.37f;
+    public static final float GUN_LEFT_YAW = 0.55f;
 
     private SlimBody() {}
 
