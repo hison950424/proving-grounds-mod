@@ -65,7 +65,7 @@ public final class TaczRedraw {
             if (until == null || System.currentTimeMillis() > until) return;
             Object operator = fromLiving.invoke(null, p);
             Object data = operator == null ? null : getDataHolder.invoke(operator);
-            if (data != null) drawTimestamp.setLong(data, System.currentTimeMillis()); // 不算收槍時間
+            if (data != null) drawTimestamp.setLong(data, TaczTime.nowMillis()); // 不算收槍時間
         } catch (ReflectiveOperationException | RuntimeException ignored) {}
     }
 }

@@ -60,7 +60,7 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
 
     // 編譯期可見 TACZ（計畫書 50：手榴彈用 TACZ 動畫引擎；com.tacz 只能在 compat/ 使用，由 checkImports 檢查）
-    compileOnly fg.deobf('blank:tacz-1.20.1:1.1.8-hotfix')
+    compileOnly fg.deobf('blank:tacz-1.20.1:1.2.0-hotfix2')
     // TaCZ 內嵌的函式庫（jar-in-jar，編譯時要看得到：基岩模型、Lua）
     compileOnly fileTree(dir: 'libs/tacz-deps', include: ['*.jar'])
 
@@ -68,7 +68,7 @@ dependencies {
     // fg.deobf 會把正式版 jar 轉成開發環境的名稱，直接丟進 run/mods 會開不起來。
     // 加上 -PnoGunMods 可以不載入槍械模組，測試「移除 TACZ 與 lrtactical 後仍能啟動」（計畫書 C）
     if (!project.hasProperty('noGunMods')) {
-        runtimeOnly fg.deobf('blank:tacz-1.20.1:1.1.8-hotfix')
+        runtimeOnly fg.deobf('blank:tacz-1.20.1:1.2.0-hotfix2')
         runtimeOnly fg.deobf('blank:lrtactical-1.20.1:0.4.3')
     }
 

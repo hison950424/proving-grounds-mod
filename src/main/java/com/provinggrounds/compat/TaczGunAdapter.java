@@ -302,7 +302,7 @@ public class TaczGunAdapter implements GunAdapter {
             Object opt = api.getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, gunId);
             if (!(opt instanceof java.util.Optional<?> o) || o.isEmpty()) return java.util.Optional.empty();
             Object index = o.get();
-            String type = String.valueOf(index.getClass().getMethod("getType").invoke(index));
+            String type = normalizeType(String.valueOf(index.getClass().getMethod("getType").invoke(index)));
             Object gunData = index.getClass().getMethod("getGunData").invoke(index);
             int rpm = ((Number) gunData.getClass().getMethod("getRoundsPerMinute").invoke(gunData)).intValue();
             int mag = ((Number) gunData.getClass().getMethod("getAmmoAmount").invoke(gunData)).intValue();
@@ -378,6 +378,14 @@ public class TaczGunAdapter implements GunAdapter {
         return s == null ? null : s.type();
     }
 
+    /**
+     * 槍種名稱正規化：TACZ 1.2.0 新增「dmr」（射手步槍）類別，把 MK14、戰術 SKS、SPR-15HB 等從 rifle 移過去；
+     * 我們的平衡數值、AI、槍械模式、團隊選槍都是照舊版的 rifle 調的，所以一律當成 rifle，行為和 1.1.8 時完全一樣。
+     */
+    static String normalizeType(String type) {
+        return "dmr".equals(type) ? "rifle" : type;
+    }
+
     private volatile java.util.Map<String, java.util.List<net.minecraft.resources.ResourceLocation>> byType;
 
     @Override
@@ -396,7 +404,7 @@ public class TaczGunAdapter implements GunAdapter {
                 for (Object o : (java.util.Set<?>) set) {
                     java.util.Map.Entry<?, ?> e = (java.util.Map.Entry<?, ?>) o;
                     if (!(e.getKey() instanceof net.minecraft.resources.ResourceLocation id)) continue;
-                    String t = String.valueOf(e.getValue().getClass().getMethod("getType").invoke(e.getValue()));
+                    String t = normalizeType(String.valueOf(e.getValue().getClass().getMethod("getType").invoke(e.getValue())));
                     map.computeIfAbsent(t, k -> new java.util.ArrayList<>()).add(id);
                 }
             } catch (ReflectiveOperationException | RuntimeException ex) {
@@ -484,6 +492,15 @@ public class TaczGunAdapter implements GunAdapter {
 
     private volatile java.util.Map<String, java.util.List<String>> attachmentsByType;
 
+    /** 配件索引是否標了 builtin_attachment（TACZ 1.2.0 新增；舊版沒有這個方法就當 false）。 */
+    private static boolean isBuiltinFactory(Object pojo) {
+        try {
+            return Boolean.TRUE.equals(pojo.getClass().getMethod("isBuiltinAttachment").invoke(pojo));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
     @Override
     public java.util.List<String> attachmentsOfType(String type) {
         if (attachmentsByType == null) {
@@ -496,6 +513,7 @@ public class TaczGunAdapter implements GunAdapter {
                     Object index = e.getValue();
                     Object pojo = index.getClass().getMethod("getPojo").invoke(index);
                     if (Boolean.TRUE.equals(pojo.getClass().getMethod("isHidden").invoke(pojo))) continue; // 槍的內建配件
+                    if (isBuiltinFactory(pojo)) continue; // TACZ 1.2.0 的出廠內建配件（oem_*）：只能在 TACZ 改裝畫面切換，不列為可選／可掉落配件
                     String id = String.valueOf(e.getKey());
                     sort.put(id, ((Number) index.getClass().getMethod("getSort").invoke(index)).intValue());
                     map.computeIfAbsent(String.valueOf(index.getClass().getMethod("getType").invoke(index)), k -> new java.util.ArrayList<>()).add(id);
@@ -561,6 +579,12 @@ public class TaczGunAdapter implements GunAdapter {
     // 跟 TACZ 改裝畫面（ClientMessageRefitGun）同樣的步驟：檢查配件鎖與相容 → 取出同類型的舊配件 → 裝上新配件
     // → 通知配件屬性變更；換的是擴充彈匣時把槍裡的子彈退出來（TACZ 原本的行為）。
 
+    /** TACZ 1.2.0 起，出廠內建配件裝上槍時會在配件物品上標 VirtualOemAttachment＝true（不是玩家身上真有的物品）。 */
+    private static boolean isVirtualOem(Object stack) {
+        return stack instanceof net.minecraft.world.item.ItemStack st && st.getTag() != null
+            && st.getTag().getBoolean("VirtualOemAttachment");
+    }
+
     private static Method hasAttachmentLock, getAttachmentType, getAttachmentOfType, installAttachmentM, postChangeEvent, dropAllAmmo, unloadAttachmentM;
     private static Object[] attachmentTypes;
     private static boolean installReady, installFailed;
@@ -606,6 +630,7 @@ public class TaczGunAdapter implements GunAdapter {
             installAttachmentM.invoke(iGun, gunStack, attachment.copyWithCount(1));
             postChangeEvent.invoke(null, player, gunStack);
             if ("EXTENDED_MAG".equals(String.valueOf(type))) dropAllAmmo.invoke(iGun, player, gunStack);
+            if (isVirtualOem(old)) return net.minecraft.world.item.ItemStack.EMPTY; // 出廠內建配件被換下就消失，不當實體物品還給玩家（TACZ 1.2.0 同做法）
             return old instanceof net.minecraft.world.item.ItemStack s ? s.copy() : net.minecraft.world.item.ItemStack.EMPTY;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
@@ -629,7 +654,7 @@ public class TaczGunAdapter implements GunAdapter {
                     hadMag = true;
                 }
                 unloadAttachmentM.invoke(iGun, gunStack, type);
-                out.add(s.copy());
+                if (!isVirtualOem(s)) out.add(s.copy()); // 出廠內建配件拆掉就沒了，不還實體物品
             }
             if (!out.isEmpty()) postChangeEvent.invoke(null, player, gunStack);
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -727,6 +752,7 @@ public class TaczGunAdapter implements GunAdapter {
             Object t = typeConst(type);
             Object old = getAttachmentOfType.invoke(iGun, gunStack, t);
             if (!(old instanceof net.minecraft.world.item.ItemStack s) || s.isEmpty()) return net.minecraft.world.item.ItemStack.EMPTY;
+            if (isVirtualOem(s)) return net.minecraft.world.item.ItemStack.EMPTY; // 出廠內建配件不是實體物品，這裡不拆（要換請用 TACZ 改裝畫面），避免憑空多出一個配件
             if ("EXTENDED_MAG".equals(type)) dropAllAmmo.invoke(iGun, player, gunStack);
             unloadAttachmentM.invoke(iGun, gunStack, t);
             postChangeEvent.invoke(null, player, gunStack);

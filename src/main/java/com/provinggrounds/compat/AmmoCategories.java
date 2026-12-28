@@ -49,6 +49,11 @@ public final class AmmoCategories {
         } catch (IllegalStateException e) {
             return; // 設定尚未載入
         }
+        if (c.ammoEnabled.get()) {
+            // TACZ 1.2.0 新增的子彈：既有設定檔不會自動補新預設值，沒列在任何分類時補上預設大類（使用者自己列過就照使用者的）
+            ResourceLocation medium = new ResourceLocation(NAMESPACE, "medium");
+            map.putIfAbsent(new ResourceLocation("tacz", "300blk"), medium);
+        }
         table = Map.copyOf(map);
         ProvingGroundsMod.LOGGER.info("Ammo categories: {} ammo types mapped.", map.size());
     }

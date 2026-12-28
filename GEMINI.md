@@ -2,6 +2,7 @@
 
 ## 1. 環境與架構
 - MC 1.20.1／Forge 47.3.0（伺服器 47.4.8）／Java 17；ID `provinggrounds`。以下路徑省略 `src/main/java/com/provinggrounds/`。
+- TaCZ 1.2.0-hotfix2 相容（第 7 批）：時間一律問 `compat/TaczTime.nowMillis()`（TaCZ 的 `GunTime`，偏移 100000ms，不可用 System.currentTimeMillis 與 `baseTimestamp`／`drawTimestamp` 比）；槍種 `dmr` 由 `TaczGunAdapter.normalizeType` 併入 rifle；出廠內建配件（NBT `VirtualOemAttachment`、pojo `builtin_attachment`）拆下與被替換時不回傳物品；彈孔距離由 `TaczBulletHoleRangeMixin` 重導 `sendBulletHitBlockEffect` 的距離設定為 0；`TaczUnloadClientMixin` 的 lambda 編號範圍 $10～$30 要在 TaCZ 更新後重核對（Mixin 0.8.5 無正規式選擇器）；simplebedrockmodel 內含在 TaCZ 不用另裝。
 - 主程式 `ProvingGroundsMod.java`；封包 `network/`（註冊 `PGNetwork`，改格式要升 VERSION）。
 - Mixin 設定 `src/main/resources/provinggrounds.mixins.json`，類別在 `mixin/`（省略字尾 Mixin；不用 refmap：remap=false，開發名與 SRG 名並寫）。
 - 雙端：TaczBulletHoleRange,GunData,ItemStack,ContainerMenu,InventoryMenu,Slot,PlayerPose,EntitySprint,EntitySpecial,LivingSpecial,CreativeSlot,LevelSetBlock,ExplosionHitPlayers,FlashShield,MeleeGlass,ChestMenu,ArmorAbsorb,BlockCollision,PlayerInventory,EntityTrackingRange,TaczDiveAim,LrDiveMelee,DashSpeedCap,AirStepHeight,LivingSprintLock,StairStepSound,EntitySectionStorage,TaczBigHead,LeavesMove,ProjectileUtil,LrMeleeSlim

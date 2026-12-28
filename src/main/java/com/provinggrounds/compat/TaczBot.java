@@ -113,7 +113,7 @@ public final class TaczBot {
         if (com.provinggrounds.core.DiveLock.fireLocked(e)) return Shot.WAIT; // 身法中與落地冷卻中不開火
         try {
             Object operator = op(e);
-            long timestamp = System.currentTimeMillis() - baseTimestamp.getLong(dataHolder.invoke(operator));
+            long timestamp = TaczTime.nowMillis() - baseTimestamp.getLong(dataHolder.invoke(operator));
             Supplier<Float> p = () -> pitch;
             Supplier<Float> y = () -> yaw;
             String r = String.valueOf(shoot.invoke(operator, p, y, timestamp));
