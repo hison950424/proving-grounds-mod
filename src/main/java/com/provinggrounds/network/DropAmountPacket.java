@@ -29,9 +29,22 @@ public record DropAmountPacket(int containerId, int slotId, int amount) {
             var slot = p.containerMenu.slots.get(slotId);
             if (slot.container != p.getInventory() || !slot.hasItem() || !slot.mayPickup(p)) return;
             ItemStack st = slot.getItem();
+            // 團隊模式：照各模式的丟棄規則（槍、刀、投擲物、補品等不能丟；特殊道具丟出即銷毀）
+            var arena = com.provinggrounds.modes.arena.ArenaManager.current();
+            boolean inArena = arena != null && arena.isParticipant(p.getUUID());
+            boolean isSpecial = HotbarRules.kind(st) == HotbarRules.Kind.SPECIAL;
+            if (inArena && !isSpecial && arena.handleToss(p, st)) {
+                p.displayClientMessage(net.minecraft.network.chat.Component.literal("這個物品不能丟棄").withStyle(net.minecraft.ChatFormatting.RED), true);
+                return;
+            }
             ItemStack out = st.split(Math.min(amount, st.getCount()));
             if (st.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged();
-            HotbarRules.dropAtFeet(p, out);
+            if (inArena && isSpecial) {
+                p.displayClientMessage(net.minecraft.network.chat.Component.literal("特殊道具已銷毀").withStyle(net.minecraft.ChatFormatting.GRAY), true);
+            } else {
+                var dropped = HotbarRules.dropAtFeet(p, out);
+                if (inArena) arena.onTossed(p, dropped); // 槍王之王：丟出的槍只有自己能撿
+            }
             p.containerMenu.broadcastChanges();
         });
         ctx.get().setPacketHandled(true);

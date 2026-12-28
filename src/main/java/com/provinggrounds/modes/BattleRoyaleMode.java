@@ -481,6 +481,7 @@ public class BattleRoyaleMode {
         com.provinggrounds.core.MapMarks.clear(); // 大廳裡標的點不帶進對局
         com.provinggrounds.core.MapDeathMarks.clear();
         com.provinggrounds.core.WallClimb.clearAllDash(server); // 翻爬取消的衝刺不跨局
+        for (ServerPlayer p : players) com.provinggrounds.core.ScreenCloser.closeAll(p); // 開局強制關閉所有人的介面（先於後續畫面同步）
         for (ServerPlayer p : players) join(p);
         TeamManager.get().syncVanillaTeams(server, players);
         spotted.clear();

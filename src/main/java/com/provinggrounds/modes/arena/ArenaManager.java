@@ -247,11 +247,19 @@ public final class ArenaManager {
     public static void onToss(ItemTossEvent event) {
         if (current == null || !(event.getPlayer() instanceof ServerPlayer p)) return;
         ItemStack stack = event.getEntity().getItem();
+        if (current.isParticipant(p.getUUID()) && com.provinggrounds.modes.br.HotbarRules.kind(stack) == com.provinggrounds.modes.br.HotbarRules.Kind.SPECIAL
+                && !com.provinggrounds.special.Plan9Specials.isForcedDrop(p)) {
+            event.setCanceled(true); // 特殊道具丟掉即銷毀（取消丟棄事件＝這個物品不會生成也不會回到身上）
+            p.displayClientMessage(net.minecraft.network.chat.Component.literal("特殊道具已銷毀").withStyle(net.minecraft.ChatFormatting.GRAY), true);
+            p.inventoryMenu.broadcastChanges();
+            return;
+        }
         if (!current.handleToss(p, stack)) {
             current.onTossed(p, event.getEntity());
             return;
         }
         event.setCanceled(true);
+        if (current.isParticipant(p.getUUID())) p.displayClientMessage(net.minecraft.network.chat.Component.literal("這個物品不能丟棄").withStyle(net.minecraft.ChatFormatting.RED), true);
         ItemStack back = stack.copy();
         if (!p.getInventory().add(back)) {
             // 背包放不下：直接生成只有本人撿得起來的掉落物。

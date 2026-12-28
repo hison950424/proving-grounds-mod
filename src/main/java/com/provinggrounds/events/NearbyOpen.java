@@ -40,7 +40,7 @@ public final class NearbyOpen {
 
     /** 回傳 true＝已處理（開畫面、觸發或提示）；false＝附近什麼都沒有，客戶端要開物品欄。 */
     public static boolean tryOpen(ServerPlayer p) {
-        if (!HotbarRules.activeBr(p) || !(p.level() instanceof ServerLevel level)) return false;
+        if (!HotbarRules.active(p) || !(p.level() instanceof ServerLevel level)) return false; // 大逃殺與團隊模式共用同一個背包畫面
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         // 準心指著的是墓碑或假箱：照舊
@@ -125,7 +125,7 @@ public final class NearbyOpen {
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         List<ItemEntity> ground = new ArrayList<>();
-        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty() && !BattleRoyaleMode.isForeignCard(x.getItem(), p))) {
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, eye).inflate(reach), x -> x.isAlive() && !x.getItem().isEmpty() && !BattleRoyaleMode.isForeignCard(x.getItem(), p) && !ManualPickup.lockedToOther(x, p) && !(x.getItem().hasTag() && x.getItem().getTag().getBoolean("pg_healpack")))) {
             if (e.position().distanceToSqr(eye) > reach * reach || !visible(level, p, eye, e.position().add(0, 0.15, 0), null)) continue;
             ground.add(e);
         }

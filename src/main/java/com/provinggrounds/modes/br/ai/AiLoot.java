@@ -645,7 +645,7 @@ final class AiLoot {
             for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
-                if (d >= bestDist || ignored.contains(e.getUUID()) || brain.bag.ignores(e) || off(circle, e.blockPosition())
+                if (d >= bestDist || ignored.contains(e.getUUID()) || com.provinggrounds.events.ManualPickup.lockedToOther(e, self) || brain.bag.ignores(e) || off(circle, e.blockPosition())
                     || brain.board.banned(e.blockPosition(), brain.now) || brain.board.banned(e.getUUID(), brain.now)
                     || !brain.zoneAllows(e.position())) continue;
                 if (d > 36 && !brain.senses.inView(e.position())) continue;

@@ -236,7 +236,20 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     private static final int FX = 32, FW = 14;
 
+    /** 團隊模式沒有搜刮：附近沒有任何掉落物時整個「附近」欄不顯示（大逃殺照舊一直顯示）。 */
+    private boolean nearHidden() {
+        if (!com.provinggrounds.client.ClientArenaState.active()) return false;
+        PackMenu m = menu;
+        for (int g = 0; g < m.groups.size(); g++) {
+            if (!m.groups.get(g).ground() && m.kind(g) != 0) return false;
+            int start = m.groupStart(g);
+            for (int i = 0; i < m.groups.get(g).size(); i++) if (m.groups.get(g).ground() && m.slots.get(start + i).hasItem()) return false;
+        }
+        return true;
+    }
+
     private int filterAt(double mx, double my) {
+        if (nearHidden()) return -1;
         if (my < topPos + 4 || my >= topPos + 18) return -1;
         for (int i = 0; i < FILTERS.length; i++) {
             int x0 = leftPos + AX + FX + i * FW;
@@ -333,6 +346,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             a.addAll(items);
         }
         if (m.groups.isEmpty()) a.add(new Cell(null, 0, 0, AW, ROW, PANEL_NEAR, "附近沒有東西"));
+        if (nearHidden()) a.clear();
         countA = a.size();
         place(out, a, leftPos + AX, scrollA, visibleRowsA());
         // 中：背包（主背包＋快捷欄 3～8；1、2 槍與近戰顯示在裝備欄）
@@ -363,8 +377,14 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         // 中：角色預覽左側由上到下＝頭盔、背包、防彈背心；右側＝特殊道具在上、護腿與靴子在下（仿 PUBG 截圖）
         int cy = topPos + TOP + 4, lx = leftPos + CX + 3, rx = leftPos + CX + CW - 25;
         // 護甲只留胸甲一格（換一格＝全身替換，頭盔／護腿／靴子由伺服器跟著胸甲同階）
-        out.add(new Cell(m.slots.get(PackMenu.BACKPACK), lx, cy + 52, 22, 22, PANEL_EQUIP, "包"));
-        out.add(new Cell(m.slots.get(PackMenu.ARMOR + 1), lx, cy + 78, 22, 22, PANEL_EQUIP, "甲"));
+        if (com.provinggrounds.client.ClientArenaState.active()) {
+            // 團隊模式：沒有背包等級（容量固定），改列出頭盔、胸甲、護腿、靴子四格（商店是單件購買）
+            String[] an = { "盔", "甲", "腿", "靴" };
+            for (int i = 0; i < 4; i++) out.add(new Cell(m.slots.get(PackMenu.ARMOR + i), lx, cy + 26 + i * 26, 22, 22, PANEL_EQUIP, an[i]));
+        } else {
+            out.add(new Cell(m.slots.get(PackMenu.BACKPACK), lx, cy + 52, 22, 22, PANEL_EQUIP, "包"));
+            out.add(new Cell(m.slots.get(PackMenu.ARMOR + 1), lx, cy + 78, 22, 22, PANEL_EQUIP, "甲"));
+        }
         // 右：主武器 1、2（高格，下面一排配件格）、近戰在最下
         for (int i = 0; i < 2; i++) {
             out.add(new Cell(m.slots.get(PackMenu.HOTBAR + i), leftPos + EX, topPos + TOP + i * (WH + 26), EW, WH, PANEL_EQUIP, (i + 1) + "  主武器"));
@@ -472,8 +492,9 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     protected void renderBg(GuiGraphics g, float partial, int mx, int my) {
         g.fill(leftPos - 4, topPos - 4, leftPos + W + 4, topPos + H + 4, 0xFF2A3344);
         g.fill(leftPos - 3, topPos - 3, leftPos + W + 3, topPos + H + 3, 0xF00A0E16);
-        panel(g, AX, AW, "附近");
-        for (int i = 0; i < FILTERS.length; i++) {
+        boolean hideNear = nearHidden();
+        if (!hideNear) panel(g, AX, AW, "附近");
+        for (int i = 0; i < FILTERS.length && !hideNear; i++) {
             int x0 = leftPos + AX + FX + i * FW;
             boolean on = i == filter, over = filterAt(mx, my) == i;
             g.fill(x0, topPos + 5, x0 + FW - 1, topPos + 17, on ? 0xB0E8D060 : over ? 0x60FFFFFF : ROWBG);
@@ -853,7 +874,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
     // ── 左鍵單擊直接使用（計畫書 45）──
 
     private boolean brAlive() {
-        return com.provinggrounds.client.ClientBRState.get().selfState() == com.provinggrounds.client.ClientBRState.SELF_ALIVE;
+        return ClientPackUse.playing();
     }
 
     /** 這一列單擊會動作：背包清單或快捷欄 6～9 格裡的補品、電池、核心、投擲物（只限大逃殺存活時）。 */

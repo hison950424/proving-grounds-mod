@@ -148,8 +148,20 @@ public abstract class ArenaMode {
     public boolean usesShop() { return true; }
     public boolean usesClasses() { return true; }
     protected boolean keepInventory() { return true; }
-    /** 能不能丟東西（佔點可以丟槍給隊友）。 */
-    protected boolean allowToss(ItemStack stack) { return false; }
+    /**
+     * 能不能丟東西。預設（團隊死鬥）：槍、近戰、投擲物、補品（繃帶、治療針）、護甲、擊退盾、背包、彈藥箱不能丟，
+     * 其餘（配件、護甲電池、散裝彈藥等）可以丟給隊友。特殊道具不走這裡：丟出即銷毀（ArenaManager.onToss）。
+     */
+    protected boolean allowToss(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        switch (com.provinggrounds.modes.br.HotbarRules.kind(stack)) {
+            case LARGE, PISTOL, MELEE, THROWABLE, HEALING, SHIELD, BACKPACK, SPECIAL -> { return false; }
+            default -> { }
+        }
+        if (stack.getItem() instanceof net.minecraft.world.item.ArmorItem) return false;
+        ItemStack box = RespawnKit.parse(cfg.ammoBox.get());
+        return box.isEmpty() || !matches(stack, box);
+    }
     /** 金錢上限（0 = 沒有上限）。 */
     protected int moneyCap() { return 0; }
     /** 現在能不能買東西（另外還要在基地裡）。 */
@@ -173,6 +185,7 @@ public abstract class ArenaMode {
         TeamManager.get().syncVanillaTeams(server, participants);
         com.provinggrounds.special.SpecialWorld.cleanup(server); // 上一場留下的特殊道具效果（地雷、煙霧、領域…）先清掉
         beginBlockLedger();
+        for (ServerPlayer p : participants) com.provinggrounds.core.ScreenCloser.closeAll(p); // 開局強制關閉所有人的介面
         for (ServerPlayer p : participants) {
             ArenaPlayer ap = players.get(p.getUUID());
             GameManager.get().addPlayer(p);

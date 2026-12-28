@@ -68,7 +68,7 @@ public final class DomMode extends ArenaMode {
     @Override protected boolean keepInventory() { return false; }
     @Override protected int moneyCap() { return cfg.domMoneyCap.get(); }
     /** 可以丟槍給隊友。 */
-    @Override protected boolean allowToss(ItemStack stack) { return GunCompat.gunId(stack) != null; }
+    @Override protected boolean allowToss(ItemStack stack) { return GunCompat.gunId(stack) != null || super.allowToss(stack); }
 
     private int captureMax() { return cfg.domCaptureSeconds.get(); }
 

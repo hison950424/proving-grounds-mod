@@ -216,7 +216,11 @@ public final class Plan9Specials {
             FORCED_DROP.add(target.getUUID());
             try {
                 ItemEntity dropped = target.drop(copy, true, false);
-                if (dropped != null) dropped.setPickUpDelay(35); // 1.75 秒後才撿得回來
+                if (dropped != null) { // 只有本人撿得起來（別人看得到、撿不了）；沒有撿取冷卻，本人按撿取鍵就能撿回（不會自動回身上）
+                    dropped.setTarget(target.getUUID());
+                    dropped.getPersistentData().putUUID(com.provinggrounds.events.ManualPickup.ONLY_OWNER_TAG, target.getUUID()); // 伺服器端自己再擋一次（原版的限定撿取者過一段時間會失效）
+                    dropped.setPickUpDelay(target instanceof com.provinggrounds.modes.br.ai.AiPlayer ? 35 : 0); // AI 靠碰撞撿，保留 1.75 秒避免立刻撿回
+                }
             } finally {
                 FORCED_DROP.remove(target.getUUID());
             }

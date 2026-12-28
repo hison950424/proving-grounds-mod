@@ -29,7 +29,7 @@ public final class ClientNearbyOpen {
         if (!(event.getNewScreen() instanceof InventoryScreen)) return;
         if (bypass) { bypass = false; return; }
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || !Backpack.clientRulesActive || mc.player.isCreative() || mc.player.isSpectator()) return;
+        if (mc.player == null || mc.level == null || !(Backpack.clientRulesActive || com.provinggrounds.client.ClientArenaState.active()) || mc.player.isCreative() || mc.player.isSpectator()) return;
         if (mc.screen != null) return; // 只處理在遊戲畫面按鍵的情況
         event.setCanceled(true);
         long now = mc.level.getGameTime();

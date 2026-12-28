@@ -636,10 +636,11 @@ public final class HotbarRules {
     }
 
     /** 掉在腳邊。不用 player.drop()：那會觸發丟棄事件（倒地時會被放回背包而無限循環）。 */
-    public static void dropAtFeet(ServerPlayer p, ItemStack stack) {
+    public static ItemEntity dropAtFeet(ServerPlayer p, ItemStack stack) {
         ItemEntity e = new ItemEntity(p.level(), p.getX(), p.getY() + 0.3, p.getZ(), stack);
         e.setPickUpDelay(40);
         p.level().addFreshEntity(e);
+        return e;
     }
 
     // ── 輪盤 ────────────────────────────────────────────────────────────────

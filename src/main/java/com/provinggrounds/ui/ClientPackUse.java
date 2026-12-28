@@ -22,6 +22,13 @@ public final class ClientPackUse {
 
     private ClientPackUse() {}
 
+    /** 正在對局中且存活：大逃殺存活，或團隊模式參賽中。 */
+    public static boolean playing() {
+        if (ClientBRState.get().selfState() == ClientBRState.SELF_ALIVE) return true;
+        Minecraft mc = Minecraft.getInstance();
+        return com.provinggrounds.client.ClientArenaState.active() && mc.player != null && mc.player.isAlive() && !mc.player.isSpectator();
+    }
+
     public static void begin(int slot, ItemStack stack) {
         target = slot;
         want = stack.copyWithCount(1);
@@ -32,7 +39,7 @@ public final class ClientPackUse {
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || target < 0) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.gameMode == null || ++waited > 70 || ClientBRState.get().selfState() != ClientBRState.SELF_ALIVE) { target = -1; return; }
+        if (mc.player == null || mc.gameMode == null || ++waited > 70 || !playing()) { target = -1; return; }
         if (mc.player.getInventory().selected != target) return;
         ItemStack hand = mc.player.getMainHandItem();
         if (hand.isEmpty() || !ItemStack.isSameItemSameTags(hand, want)) return; // 伺服器還沒把物品換過來

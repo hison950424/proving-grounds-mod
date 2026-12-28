@@ -1,0 +1,41 @@
+# 開發慣例（施工串開工前先讀）
+> 補充 `CLAUDE.md`（細節以它為準，衝突時 CLAUDE.md 優先）與 `docs/HANDOFF.md`（目前進度）。
+
+## 1. 工作流程
+- 專案路徑 `C:\mcdatapack\proving-grounds-mod`，工作分支 `main`（1.20.1 Forge 47.3.0＋TaCZ＋Java 17，模組 ID `provinggrounds`）。
+- 開工先讀 `docs/HANDOFF.md`；非發佈不讀不改 `CHANGELOG.md`、`docs/CHANGELOG_ARCHIVE.md`。
+- 每項需求先查現有功能（grep 類似類別）再決定新增或修改，不重複造輪子。
+- 改完：`./gradlew.bat clean check build --no-daemon --offline --console=plain` 全過 → 更新 `docs/HANDOFF.md`（上限 150 行）→ `git add -A` ＋繁體中文 commit。平時不推送、不升版號；「發佈」才升版推送。
+- 不執行 `一鍵部署.bat`、`tools/deploy.ps1`、`git reset --hard`、強制推送，不碰 `backups/`。部署由使用者手動做（部署時同時 clean build 會兩邊失敗）。
+- 全程繁體中文（對話、註解、commit）。`.json`／`.mcfunction` 用 UTF-8 無 BOM。
+- 一次只開一個改碼討論串；與其他 AI 輪流，不切分支、不覆蓋他人未提交修改。
+
+## 2. 目錄與命名（`src/main/java/com/provinggrounds/`）
+- `modes/` 大逃殺（`BattleRoyaleMode`、`br/`、`br/ai/`）、`modes/arena/` 團隊模式（`ArenaMode` 基底；`TdmMode`、`DomMode`、`GkMode`）。
+- `special/` 特殊道具（註冊 `SpecialRegistry`、清單 `SpecialType`）；方塊／選單／一般物品註冊在 `registry/PGBlocks`。
+- `network/` 封包（註冊在 `PGNetwork`，**改封包格式或新增封包要升 `VERSION` 字串尾碼 m…**，伺服器與客戶端要一起更新）。
+- `ui/`、`client/`、`special/client/` 只在客戶端；`core/` 雙端共用規則；`compat/` 是外部模組（TACZ、lrtactical）反射封裝，**TACZ 只能在 `compat/` 以反射存取**。
+- `mixin/` 類別字尾 `Mixin`，設定 `src/main/resources/provinggrounds.mixins.json`；不用 refmap（`remap=false`，開發名與 SRG 名並寫）；優先 `@Inject`／`@ModifyVariable`，嚴禁 `@Overwrite`，原版類別不用 `@Shadow`。
+- 檔頭註解格式：`檔案: X.java　目的: …`；新物品或機制要同步更新 CLAUDE.md 與 GEMINI.md 第 3 節。
+
+## 3. 常用寫法
+- 規則判斷入口：`HotbarRules.active(p)`＝大逃殺或團隊模式參賽中（槍械放置規則）；`HotbarRules.activeBr(p)`＝只有大逃殺。物品分類 `HotbarRules.kind(stack)`。
+- 背包畫面（PUBG 式，三欄）：伺服器 `events/NearbyOpen`→`block/PackMenu`，客戶端 `ui/PackScreen`、`ui/ClientNearbyOpen`；容量 `modes/br/Capacity`（大逃殺依背包等級，團隊模式固定 `Capacity.BASE`，客戶端旗標 `Capacity.clientFixed`）。
+- 撿取：任何真人不自動吸取，一律對準心按使用鍵／F（`events/ManualPickup`＋`PickupItemPacket`）；AI 照舊（`AiLoot`）；「只有某人能撿」用 `ManualPickup.ONLY_OWNER_TAG`＋`lockedToOther`。
+- 丟棄：團隊模式規則在 `ArenaMode.allowToss`（各模式覆寫）；特殊道具丟出即銷毀（`ArenaManager.onToss`）；背包畫面丟指定數量走 `DropAmountPacket`（同一套規則）。
+- 開局強制關介面：`core/ScreenCloser.closeAll(p)`（新增遊戲模式的開局流程要對每位真人呼叫一次）。
+- 大量放置／拆除方塊走 `core/BlockBudget` 與 `DeployedStructures`，不自己迴圈 `setBlock`；破壞後呼叫 `NoDropZones.mark`。
+- 計時用 `player.tickCount` 的狀態要在重生／Clone 時重設（見 CLAUDE.md 0.88.12）。
+- AI 規則：AI 不可直接讀敵人座標；新目標先過 `AiBrain.zoneAllows`；移動走 `walkTo／travel`；改 AI 前先看 CLAUDE.md 第 3 節 AI 各條。
+- 設定：伺服器 `config/PGConfig`，客戶端設定 `provinggrounds-client.toml`；新設定要有預設值並寫在對應段落。
+
+## 4. 使用者長期規則
+- **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。
+- 素材原創，不使用 lrtactical／TaCZ 素材（自製手榴彈、醫療品等）。
+- 使用者常要求「慢慢做、求穩、不要有 BUG，不確定就提出」：有歧義的規則先選保守做法並在回報中列出請使用者確認。
+- 新增或改動物品後，回報要列出「需要使用者實測的項目」。
+- 計劃書做完就刪，只保留 AI 接手還需要的文件。
+
+## 5. 測試
+- 單元測試在 `src/test`（`gradlew check` 會跑）；地圖建築另有走訪測試（`WildStructuresWalkTest`、`StairFlightTest`）。
+- 遊戲內實測清單寫進 `docs/HANDOFF.md` 的「待測」，細項見 `docs/TESTING.md`。

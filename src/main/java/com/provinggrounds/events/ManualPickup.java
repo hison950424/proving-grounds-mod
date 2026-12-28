@@ -25,6 +25,8 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
 public final class ManualPickup {
 
+    /** 只有這個 UUID 的玩家能撿（「欸幹你手上有蟑螂」被丟出的東西）。 */
+    public static final String ONLY_OWNER_TAG = "pg_only_owner";
     private static boolean manual;
     private static final int BR_LIFESPAN = 30 * 60 * 20;
 
@@ -44,6 +46,12 @@ public final class ManualPickup {
         if (com.provinggrounds.modes.BattleRoyaleMode.get().isRunning() && e.lifespan < BR_LIFESPAN) e.lifespan = BR_LIFESPAN;
     }
 
+    /** 這個掉落物是被迫丟出、只有別人能撿（對 who 來說撿不了）。 */
+    public static boolean lockedToOther(ItemEntity e, net.minecraft.world.entity.player.Player who) {
+        var d = e.getPersistentData();
+        return d.hasUUID(ONLY_OWNER_TAG) && !d.getUUID(ONLY_OWNER_TAG).equals(who.getUUID());
+    }
+
     /** 伺服器端檢查：距離（可互動距離）、視線、狀態。通過才撿。 */
     public static void tryPickup(ServerPlayer p, int entityId) {
         if (p.isSpectator() || !p.isAlive() || p instanceof AiPlayer) return;
@@ -52,6 +60,7 @@ public final class ManualPickup {
         Entity ent = p.level().getEntity(entityId);
         if (!(ent instanceof ItemEntity item) || !item.isAlive()) return;
         if (item.getItem().hasTag() && item.getItem().getTag().getBoolean("pg_healpack")) return; // 迷你死鬥補血包（碰到才吃，不能撿）
+        if (lockedToOther(item, p)) return; // 別人被迫丟出的東西：看得到、撿不了
         double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.75; // 比客戶端略寬，吸收延遲
         if (p.getEyePosition().distanceToSqr(item.position().add(0, 0.15, 0)) > reach * reach) return;
         if (com.provinggrounds.modes.BattleRoyaleMode.isForeignCard(item.getItem(), p)) return;
