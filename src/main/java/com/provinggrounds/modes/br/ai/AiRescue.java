@@ -137,7 +137,7 @@ public final class AiRescue {
         if (squad.downed.isEmpty() || (squad.rescuer != null && !squad.rescuer.equals(self.getUUID()))) return false;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         for (DownedAlertInfo d : squad.downed.values()) {
-            if (!d.victim.equals(self.getUUID()) && br.isDowned(d.victim) && dying(d)
+            if (!d.victim.equals(self.getUUID()) && AiMatch.isDowned(d.victim) && dying(d)
                 && d.pos.distanceToSqr(self.position()) < 24 * 24) return true;
         }
         return false;
@@ -149,7 +149,7 @@ public final class AiRescue {
     /** 讀條中：快拉起來了就撐完；否則有威脅重新看得到倒地者（含煙快散掉）就中斷。 */
     boolean shouldAbortReading(DownedAlertInfo info) {
         if (!AiConfig.safeReviveEnabled() || dying(info)
-            || BattleRoyaleMode.get().reviveTicksLeft(info.victim) <= AiConfig.abortSmokeTicks()) return false;
+            || AiMatch.reviveTicksLeft(info.victim) <= AiConfig.abortSmokeTicks()) return false;
         Vec3 body = info.pos.add(0, 0.5, 0);
         for (Vec3 eye : threatEyes(info)) {
             if (!brain.senses.stillBlocked(eye, body, AiConfig.abortSmokeTicks())) return true;
@@ -283,7 +283,7 @@ public final class AiRescue {
             }
             double score = r + Math.max(0, at.subtract(crawlOrigin).normalize().dot(info.dir)) * 8; // 不朝敵人爬
             for (AiPlayer m : mates) {
-                if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID())) score += Math.min(30, m.position().distanceTo(at)) * 0.2;
+                if (m != self && !AiMatch.isDowned(m.getUUID())) score += Math.min(30, m.position().distanceTo(at)) * 0.2;
             }
             if (score < crawlBest) {
                 crawlBest = score;
@@ -444,7 +444,7 @@ public final class AiRescue {
         squad.nextRescueAssign = now + 10;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         AiPlayer current = squad.rescuer == null ? null : AiManager.get(squad.rescuer);
-        if (current != null && br.reviveTargetOf(current.getUUID()) != null) return; // 讀條中不換人
+        if (current != null && AiMatch.reviveTargetOf(current.getUUID()) != null) return; // 讀條中不換人
         DownedAlertInfo bestInfo = null;
         AiPlayer best = null;
         double bestScore = Double.MAX_VALUE;
@@ -452,7 +452,7 @@ public final class AiRescue {
             boolean blocked = forbidden(squad, d);
             boolean safe = !blocked && safeToRevive(d);
             for (AiPlayer m : TeamBlackboard.mates(self)) {
-                if (br.isDowned(m.getUUID()) || m.getUUID().equals(d.victim) || m.distanceToSqr(d.pos) > 64 * 64) continue;
+                if (AiMatch.isDowned(m.getUUID()) || m.getUUID().equals(d.victim) || m.distanceToSqr(d.pos) > 64 * 64) continue;
                 float ratio = m.getHealth() / m.getMaxHealth();
                 double score = Math.sqrt(m.distanceToSqr(d.pos)) - ratio * 20 + (m.pushing() ? 30 : 0)
                     - (TeamTactics.role(m) == TeamTactics.Role.MEDIC_REARGUARD ? 20 : 0)
@@ -475,7 +475,7 @@ public final class AiRescue {
     private AiPlayer smoker(DownedAlertInfo info) {
         AiPlayer best = null;
         for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (BattleRoyaleMode.get().isDowned(m.getUUID()) || m.distanceToSqr(info.pos) > 40 * 40
+            if (AiMatch.isDowned(m.getUUID()) || m.distanceToSqr(info.pos) > 40 * 40
                 || (AiItems.findThrowable(m, AiItems.SMOKE) < 0 && com.provinggrounds.special.SpecialItem.typeOf(
                     com.provinggrounds.special.SpecialSlot.get(m)) != SpecialType.SNOW_WALL)) continue;
             if (best == null || m.distanceToSqr(info.pos) < best.distanceToSqr(info.pos)) best = m;
@@ -506,8 +506,8 @@ public final class AiRescue {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         squad.downed.values().removeIf(d -> {
-            if (br.isAliveParticipant(d.victim) && br.isDowned(d.victim)) return false;
-            if (!br.isAliveParticipant(d.victim)) {
+            if (AiMatch.isAliveParticipant(d.victim) && AiMatch.isDowned(d.victim)) return false;
+            if (!AiMatch.isAliveParticipant(d.victim)) {
                 AiMatchStatsTracker.giveUp(self.getUUID(), d.victim, AiMatchStatsTracker.GiveUp.VICTIM_DEAD, brain.now);
             }
             return true;
@@ -526,11 +526,11 @@ public final class AiRescue {
         info.pos = mate.position();
         // 報點的兇手情報（倒地那一刻的位置）分享給自己，15 秒內有效；之後只靠自己人看到、聽到的更新
         AiSenses.Contact killer = info.attacker == null ? null : brain.senses.contacts.get(info.attacker);
-        if (info.attacker != null && now - info.tick < 300 && killer == null && br.isAliveParticipant(info.attacker)) {
+        if (info.attacker != null && now - info.tick < 300 && killer == null && AiMatch.isAliveParticipant(info.attacker)) {
             brain.senses.report(info.attacker, info.attackerPos, info.tick);
         }
         if (killer != null && killer.visible) info.attackerPos = killer.pos;
-        boolean reading = br.reviveTargetOf(self.getUUID()) != null;
+        boolean reading = AiMatch.reviveTargetOf(self.getUUID()) != null;
         // 狙擊應變中：倒地者未瀕死、且倒地處沒被擋住射手方向，就不開始扶也不走向暴露的倒地點（讓給躲狙守掩體）
         // 只擋「走過去扶」；丟煙照常進行（S2），之後的流程用 approachBlocked 擋掉靠近與開始扶
         Vec3 sniper = brain.antiSniper.threatAt();
@@ -558,7 +558,7 @@ public final class AiRescue {
         double close = dying(info) ? 12 : AiConfig.reviveCloseThreat();
         double near = dying(info) ? 12 : CLEAR;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (c.visible && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < close * close) {
+            if (c.visible && !AiMatch.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < close * close) {
                 if (rescuer) gaveUp(info, AiMatchStatsTracker.GiveUp.CLOSE_THREAT);
                 return false;
             }
@@ -658,7 +658,7 @@ public final class AiRescue {
             }
             brain.nav.stop();
             brain.snapLookPrecise(info.pos.add(0, 0.4, 0));
-            br.startReviveByKey(self, mate, false);
+            AiMatch.startReviveByKey(self, mate);
             return true;
         }
         show("[救援判定: 等待槍線安靜]");
@@ -687,7 +687,7 @@ public final class AiRescue {
         info.decidedAt = now;
         if (plan == DownedAlertInfo.Plan.MID) {
             List<AiPlayer> others = TeamBlackboard.mates(self);
-            others.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()) || m.getUUID().equals(info.victim));
+            others.removeIf(m -> AiMatch.isDowned(m.getUUID()) || m.getUUID().equals(info.victim));
             if (others.size() >= 2) { // 2 人以上：1 人火力壓制、另 1 人封煙救援
                 others.removeIf(m -> m.getUUID().equals(squad.rescuer));
                 others.sort(Comparator.comparingDouble(m -> m.position().distanceToSqr(info.attackerPos)));
@@ -705,7 +705,7 @@ public final class AiRescue {
     /** 近距反打：兇手還在附近就先處理他（丟閃光彈或手榴彈逼退，或交給戰鬥）。回傳 false = 他已經不是威脅。 */
     private boolean counterAttack(DownedAlertInfo info, long now) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        if (info.attacker == null || !br.isAliveParticipant(info.attacker) || br.isDowned(info.attacker)) return false;
+        if (info.attacker == null || !AiMatch.isAliveParticipant(info.attacker) || AiMatch.isDowned(info.attacker)) return false;
         double d = self.position().distanceTo(info.attackerPos);
         if (now >= nextPush && d >= 9 && d <= 28 && !brain.combat.throwing()
             && (brain.combat.startThrow(AiItems.FLASH, info.attackerPos) || brain.combat.startThrow(AiItems.EXPLOSIVES, info.attackerPos))) {
@@ -771,7 +771,7 @@ public final class AiRescue {
     private boolean overwatch(TeamBlackboard squad, DownedAlertInfo info, @Nullable AiSenses.Contact target) {
         if (target != null && (target.visible || brain.now - target.seenTick < 80)) return false;
         List<AiPlayer> mates = TeamBlackboard.mates(self);
-        mates.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()) || m.getUUID().equals(squad.rescuer));
+        mates.removeIf(m -> AiMatch.isDowned(m.getUUID()) || m.getUUID().equals(squad.rescuer));
         boolean suppressor = self.getUUID().equals(info.suppressor);
         if (suppressor) show("[倒地通報: 火力壓制掩護]");
         if (!suppressor && mates.size() + 1 > AiConfig.groupSize()) {

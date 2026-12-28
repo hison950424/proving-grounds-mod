@@ -52,11 +52,11 @@ final class AiMicro {
         if (min <= 0 || brain.arbitrator.actedAt != now || brain.combat.throwing() || self.isUsingItem() || brain.nav.stairFooting()
             || brain.nav.forceYaw != null || (brain.arbitrator.state == AiArbitrator.State.COVER && brain.combat.coverHolding())
             || brain.arbitrator.retreating() // 撤退中不推，免得被擠離路線
-            || com.provinggrounds.modes.BattleRoyaleMode.get().reviveTargetOf(self.getUUID()) != null
+            || AiMatch.reviveTargetOf(self.getUUID()) != null
             || brain.antiSniper.active() // 躲狙中不被隊友間距推出掩體（S4）
             || narrowPassage()) return;
         for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (m == self || m.distanceToSqr(self) >= min * min || com.provinggrounds.modes.BattleRoyaleMode.get().isDowned(m.getUUID())) continue;
+            if (m == self || m.distanceToSqr(self) >= min * min || AiMatch.isDowned(m.getUUID())) continue;
             Vec3 away = self.position().subtract(m.position()).multiply(1, 0, 1);
             away = away.lengthSqr() < 0.01 ? new Vec3(self.getId() % 2 == 0 ? 1 : -1, 0, 0) : away.normalize();
             Vec3 want = brain.move.lengthSqr() > 0.01 ? brain.move.normalize().add(away.scale(0.5)) : away.scale(0.6);

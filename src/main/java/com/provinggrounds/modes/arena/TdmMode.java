@@ -144,6 +144,9 @@ public final class TdmMode extends ArenaMode {
     }
 
     @Override
+    protected boolean aiRollsLoadout() { return true; }
+
+    @Override
     protected boolean equipKit(ServerPlayer p, ArenaPlayer ap) {
         com.provinggrounds.special.KnockbackShield.restore(p); // 擊退盾佔用的那一格先還原，再整個清掉
         Inventory inv = p.getInventory();

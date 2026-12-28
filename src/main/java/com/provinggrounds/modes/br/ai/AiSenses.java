@@ -199,7 +199,7 @@ final class AiSenses {
 
     void update(long now) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !br.isAliveParticipant(c.id)
+        contacts.values().removeIf(c -> now - c.seenTick > FORGET_TICKS || !AiMatch.isAliveParticipant(c.id)
             || (mate(c.id) && !self.pranks.confusedSides())); // 效果結束：忘掉認錯的隊友
         if (alert != null && now - alert.tick() > 100) alert = null;
         hits.removeIf(h -> now - h.tick() > 60);
@@ -207,7 +207,7 @@ final class AiSenses {
         boolean full = (now + self.getId()) % SCAN_EVERY == 0;
         if (full && !self.pranks.jammed()) readScanners(br, now); // 顯示干擾：看不到偵測器與地圖
         for (ServerPlayer t : self.serverLevel().players()) {
-            if (t == self || !br.isAliveParticipant(t.getUUID()) || (mate(t.getUUID()) && !self.pranks.mistakes(t))) continue;
+            if (t == self || !AiMatch.isAliveParticipant(t.getUUID()) || (mate(t.getUUID()) && !self.pranks.mistakes(t))) continue;
             Contact c = contacts.get(t.getUUID());
             Meter pending = meters.get(t.getUUID());
             boolean building = pending != null && pending.value > 0 && pending.value < 1;
@@ -251,17 +251,17 @@ final class AiSenses {
     /** 偵測器（自己用的，或全場可見的爆破系列）與發光地圖紅點：跟玩家 HUD 拿到的資訊一樣多。 */
     private void readScanners(BattleRoyaleMode br, long now) {
         for (ScannerManager.Reading r : ScannerManager.readings(self)) {
-            if (!br.isAliveParticipant(r.target()) || TeamManager.get().isSameTeam(r.target(), self.getUUID())) continue;
+            if (!AiMatch.isAliveParticipant(r.target()) || TeamManager.get().isSameTeam(r.target(), self.getUUID())) continue;
             double dist = Double.isNaN(r.horizontal()) ? 24 : r.horizontal();
             double dy = Double.isNaN(r.dy()) ? 0 : r.dy();
             clue(r.target(), self.position().add(r.dirX() * dist, dy, r.dirZ() * dist), Double.isNaN(r.horizontal()), now);
         }
         for (ServerPlayer t : self.serverLevel().players()) {
-            if (t == self || !br.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
+            if (t == self || !AiMatch.isAliveParticipant(t.getUUID()) || TeamManager.get().isSameTeam(t.getUUID(), self.getUUID())) continue;
             if (GlowManager.glowFor(self, t) == 2) clue(t.getUUID(), new Vec3(t.getX(), self.getY(), t.getZ()), false, now); // 地圖只有平面位置
         }
         // 褲子脫線：沿著毛線就找得到人
-        if (com.provinggrounds.special.PrankSpecials.traced(self) instanceof ServerPlayer t && br.isAliveParticipant(t.getUUID())) clue(t.getUUID(), t.position(), false, now);
+        if (com.provinggrounds.special.PrankSpecials.traced(self) instanceof ServerPlayer t && AiMatch.isAliveParticipant(t.getUUID())) clue(t.getUUID(), t.position(), false, now);
     }
 
     /** 隊友倒地報點給的兇手位置。 */
@@ -308,7 +308,7 @@ final class AiSenses {
     /** 看得到目標時回傳瞄準點位移（優先頭部中心）；看不到回傳 null。 */
     @Nullable
     private Vec3 visibleAim(ServerPlayer t) {
-        if (self.blinded() || self.pranks.lookingUp() || t.isSpectator() || t.isInvisible() || BattleRoyaleMode.get().isProtected(t.getUUID())) return null;
+        if (self.blinded() || self.pranks.lookingUp() || t.isSpectator() || t.isInvisible() || AiMatch.isProtected(t.getUUID())) return null;
         double range = AiTuning.VIEW_RANGE;
         if (t.getPose() == Pose.SWIMMING) range *= 0.55;
         else if (t.isCrouching()) range *= 0.75;

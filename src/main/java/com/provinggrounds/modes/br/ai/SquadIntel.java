@@ -74,7 +74,7 @@ final class SquadIntel {
     List<SharedIntelEntry> active(long now, double min) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         entries.values().removeIf(e -> now - e.lastSeenTick >= AiConfig.intelMemoryTicks() || e.confidence(now) <= 0.1
-            || (e.identified && (!br.isAliveParticipant(e.intelId) || br.isDowned(e.intelId))));
+            || (e.identified && (!AiMatch.isAliveParticipant(e.intelId) || AiMatch.isDowned(e.intelId))));
         List<SharedIntelEntry> out = new ArrayList<>();
         for (SharedIntelEntry e : entries.values()) if (e.confidence(now) >= min) out.add(e);
         return out;

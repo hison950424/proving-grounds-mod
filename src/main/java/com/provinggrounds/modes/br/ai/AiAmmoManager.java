@@ -160,14 +160,14 @@ final class AiAmmoManager {
     static boolean share(AiBrain brain) {
         AiPlayer self = brain.self;
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        if (br.currentGameId() != cooldownGame) {
+        if (AiMatch.currentGameId() != cooldownGame) {
             COOLDOWN.clear();
-            cooldownGame = br.currentGameId();
+            cooldownGame = AiMatch.currentGameId();
         }
         long now = brain.now;
         if (COOLDOWN.getOrDefault(self.getUUID(), 0L) > now || brain.loot.opening()) return false;
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
-            if (mate == self || mate.distanceTo(self) > SHARE_RANGE || br.isDowned(mate.getUUID()) || !self.hasLineOfSight(mate)
+            if (mate == self || mate.distanceTo(self) > SHARE_RANGE || AiMatch.isDowned(mate.getUUID()) || !self.hasLineOfSight(mate)
                 || COOLDOWN.getOrDefault(mate.getUUID(), 0L) > now || engaged(mate)) continue;
             if (transfer(self, mate) || transfer(mate, self)) {
                 COOLDOWN.put(self.getUUID(), now + SHARE_COOLDOWN);

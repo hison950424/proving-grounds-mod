@@ -195,7 +195,25 @@ public final class ArenaManager {
         if (downedBy != null && downedBy != victim && current.enemies(downedBy.getUUID(), victim.getUUID())) killer = downedBy;
         com.provinggrounds.core.KillEvents.setSource(event.getSource().getEntity() == killer ? event.getSource() : null); // 別人補掉的不算擊倒者爆頭
         current.handleDeath(victim, killer);
+        if (victim instanceof com.provinggrounds.modes.br.ai.AiPlayer && !current.isEnding()) {
+            event.setCanceled(true);
+            reviveAi(victim); // AI 沒有客戶端按不了「重生」：就地復活，再走一次跟真人重生完全相同的事件
+            return;
+        }
         pinRespawnInArena(victim);
+    }
+
+    /** AI 陣亡後就地復活（取消死亡、補滿血、清狀態），並觸發原版重生事件讓各模式的重生流程照常執行。 */
+    private static void reviveAi(ServerPlayer ai) {
+        ai.setHealth(ai.getMaxHealth());
+        ai.removeAllEffects();
+        ai.clearFire();
+        ai.fallDistance = 0;
+        ai.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        ai.setPose(net.minecraft.world.entity.Pose.STANDING);
+        ai.deathTime = 0;
+        ai.invulnerableTime = 0;
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(ai, false));
     }
 
     /** 原重生點備份（重生後還原，避免影響大廳）。 */

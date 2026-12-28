@@ -24,9 +24,9 @@ final class DropSchedule {
     /** 這隊該在航線進度（0～1）多少時跳機。 */
     static double progress(String team) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        if (br.currentGameId() != gameId) {
+        if (AiMatch.currentGameId() != gameId) {
             SLOTS.clear();
-            gameId = br.currentGameId();
+            gameId = AiMatch.currentGameId();
         }
         Double slot = SLOTS.get(team);
         if (slot == null) {

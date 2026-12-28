@@ -30,7 +30,7 @@ final class TeamTactics {
 
     private static List<AiPlayer> standing(AiPlayer self) {
         List<AiPlayer> out = TeamBlackboard.mates(self);
-        out.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
+        out.removeIf(m -> AiMatch.isDowned(m.getUUID()));
         return out;
     }
 
@@ -50,7 +50,7 @@ final class TeamTactics {
         Vec3 at = null;
         String why = null;
         for (AiSenses.Contact c : brain.senses.contacts.values()) { // 親眼看到倒地的敵人
-            if (c.visible && br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < 45 * 45) {
+            if (c.visible && AiMatch.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < 45 * 45) {
                 at = c.pos;
                 why = "敵人倒地";
             }
@@ -108,7 +108,7 @@ final class TeamTactics {
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         BattleRoyaleMode br = BattleRoyaleMode.get();
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (!c.visible || c.shared || br.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > 40 * 40) continue;
+            if (!c.visible || c.shared || AiMatch.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > 40 * 40) continue;
             net.minecraft.server.level.ServerPlayer p = self.server.getPlayerList().getPlayer(c.id);
             boolean weak = p != null && p.getHealth() < p.getMaxHealth() * 0.4f;
             if (!weak) {
@@ -190,7 +190,7 @@ final class TeamTactics {
             }
         }
         if (worst == null) return;
-        Circle circle = BattleRoyaleMode.get().circle();
+        Circle circle = AiMatch.circle();
         if (circle != null) {
             Vec3 zone = new Vec3(circle.nextX() - center.x, 0, circle.nextZ() - center.z);
             if (zone.lengthSqr() > 1) away = away.add(zone.normalize().scale(0.5));

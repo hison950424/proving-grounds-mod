@@ -655,6 +655,66 @@ public final class DomMode extends ArenaMode {
         syncHud();
     }
 
+    // ── AI（第 5 批）────────────────────────────────────────────────────────
+
+    /** 佔點只有戰鬥階段、本回合還活著的人能打（準備、結算時 AI 不思考，只買東西）。 */
+    @Override protected boolean fightingNow(ArenaPlayer ap) { return phase == Phase.ROUND && ap.alive; }
+
+    /** 這回合開著的據點；ownSide＝已經被我方佔了一部分（進度與我方同號）。 */
+    @Override
+    public List<AiPoint> aiPoints(int team) {
+        if (phase != Phase.ROUND) return List.of();
+        List<AiPoint> out = new ArrayList<>();
+        for (Point pt : points) {
+            if (!pt.open) continue;
+            boolean mine = team == RED ? pt.progress > 0 : pt.progress < 0;
+            out.add(new AiPoint(pt.name, pt.center, pt.radius, pt.progress, mine));
+        }
+        return out;
+    }
+
+    /** AI 準備階段：照 DomAiShop 一次買一件，沒事做就按準備；來不及（鎖定前）直接視為已準備，不拖慢開局。 */
+    @Override
+    public void aiPrepare(ServerPlayer ai) {
+        ArenaPlayer ap = players.get(ai.getUUID());
+        if (ap == null || phase != Phase.PREP) return;
+        Rec r = rec(ai.getUUID());
+        if (r.ready) return;
+        if (prepTicks <= DomShop.READY_LOCK_SECONDS * 20 + 20) { // 快到鎖定時間：不再買、直接準備
+            r.ready = true;
+            syncHud();
+            return;
+        }
+        List<DomShop.Product> prefs = new ArrayList<>();
+        GunLoadout l = GunLoadouts.get(ai);
+        for (String id : new String[] { l.throwA, l.throwB }) {
+            DomShop.Product pr = BY_ID.get(id);
+            if (pr != null) prefs.add(pr);
+        }
+        for (int step = 0; step < 4; step++) { // 每次最多 4 件，避免一個 tick 做太多
+            DomAiShop.Action act = DomAiShop.next(ap.money, r.level, r.loss,
+                heldUnits(ai, DomShop.Cat.THROW) + pendingUnits(r, DomShop.Cat.THROW),
+                heldUnits(ai, DomShop.Cat.HEAL) + pendingUnits(r, DomShop.Cat.HEAL),
+                heldUnits(ai, DomShop.Cat.BATTERY) + pendingUnits(r, DomShop.Cat.BATTERY), prefs);
+            int money = ap.money, h = heldUnits(ai, DomShop.Cat.HEAL) + heldUnits(ai, DomShop.Cat.THROW) + heldUnits(ai, DomShop.Cat.BATTERY);
+            switch (act.kind()) {
+                case ARMOR -> domBuyArmor(ai, act.arg());
+                case REPAIR -> domRepair(ai);
+                case BUY -> domBuy(ai, act.arg());
+                case NONE -> {
+                    domToggleReady(ai);
+                    return;
+                }
+            }
+            // 這一步沒成功（錢沒變、東西也沒多，例如背包滿）：不要卡住，直接準備
+            int h2 = heldUnits(ai, DomShop.Cat.HEAL) + heldUnits(ai, DomShop.Cat.THROW) + heldUnits(ai, DomShop.Cat.BATTERY);
+            if (ap.money == money && h2 == h) {
+                if (ticks - r.lastReadyTick >= DomShop.READY_COOLDOWN_TICKS) domToggleReady(ai);
+                return;
+            }
+        }
+    }
+
     // ── 商店 ────────────────────────────────────────────────────────────────
 
     private boolean canBuyNow(ArenaPlayer ap) {

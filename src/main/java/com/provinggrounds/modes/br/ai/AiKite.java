@@ -206,9 +206,9 @@ final class AiKite {
         int standing = 0, dead = 0;
         for (var p : self.serverLevel().players()) {
             if (!com.provinggrounds.core.TeamManager.get().isSameTeam(p.getUUID(), self.getUUID()) || p == self
-                || !br.isParticipant(p.getUUID())) continue;
-            if (!br.isAliveParticipant(p.getUUID())) dead++;
-            else if (!br.isDowned(p.getUUID())) standing++;
+                || !AiMatch.isParticipant(p.getUUID())) continue;
+            if (!AiMatch.isAliveParticipant(p.getUUID())) dead++;
+            else if (!AiMatch.isDowned(p.getUUID())) standing++;
         }
         return dead > 0 && standing == 0;
     }
@@ -256,7 +256,7 @@ final class AiKite {
             if (!brain.support.useSpecialDecided(Set.of(SpecialType.SMOKE_BURST, SpecialType.SNOW_WALL, SpecialType.GAS_GRENADE), between)
                 && brain.combat.throwSmoke(brain.combat.selfScreen(enemy))) return true;
         }
-        Circle circle = BattleRoyaleMode.get().circle();
+        Circle circle = AiMatch.circle();
         Vec3 dir = away;
         if (circle != null) { // 往安全區的方向偏（但不能朝著敵人跑）
             Vec3 zone = new Vec3(circle.nextX() - self.getX(), 0, circle.nextZ() - self.getZ());

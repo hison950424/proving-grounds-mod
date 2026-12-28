@@ -79,6 +79,32 @@ public final class ArenaDowned {
 
     public boolean isDowned(UUID id) { return downed.containsKey(id); }
 
+    // ── 給 AI 查詢與取消（AiMatch）──────────────────────────────────────────
+
+    /** 這位參賽者正在扶（已按 F 開始）的倒地隊友；沒有回傳 null。 */
+    @Nullable
+    public UUID reviveTargetOf(UUID helper) {
+        UUID target = intents.get(helper);
+        return target != null && downed.containsKey(target) && !downed.containsKey(helper) ? target : null;
+    }
+
+    /** 倒地中而且有隊友正在扶（含剛按下 F）。 */
+    public boolean isBeingRevived(UUID id) {
+        State s = downed.get(id);
+        if (s == null) return false;
+        return (s.reviver != null && s.reviveTicks > 0) || intents.containsValue(id);
+    }
+
+    /** 這位倒地者還要讀條幾 tick 才會被扶起來（沒人在扶就是完整時間）。 */
+    public int reviveTicksLeft(UUID id) {
+        int total = Math.max(1, (int) Math.round(mode.reviveSeconds() * 20.0));
+        State s = downed.get(id);
+        return s == null ? total : Math.max(0, total - s.reviveTicks);
+    }
+
+    /** 放棄扶人（AI 扶到一半遇到危險）。 */
+    public void cancelIntent(UUID helper) { intents.remove(helper); }
+
     public Set<UUID> ids() { return downed.keySet(); }
 
     private static PGConfig c() { return PGConfig.SERVER; }
@@ -114,6 +140,7 @@ public final class ArenaDowned {
             mode.onKnock(attacker, k, v.name);
         }
         mode.onKnocked(v, s.downedBy);
+        com.provinggrounds.modes.br.ai.AiRescue.onDowned(victim, source); // 同隊 AI 的倒地報點（沒有 AI 時直接略過）
         String kName = attacker != null ? attacker.getGameProfile().getName() : "";
         ItemStack weapon = attacker != null ? attacker.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
         int flags = KillNoticePacket.KNOCK | com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source);

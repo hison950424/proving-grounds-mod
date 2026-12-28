@@ -275,7 +275,7 @@ final class AiLoot {
                 finish();
                 return true;
             }
-            LOCKS.sync(BattleRoyaleMode.get().currentGameId());
+            LOCKS.sync(AiMatch.currentGameId());
             if (!LOCKS.acquire(pos, self.getUUID(), brain.now)) { // 別的 AI 正開著：先去別的
                 leave(pos, BUSY_TICKS);
                 return true;
@@ -355,7 +355,7 @@ final class AiLoot {
     private BlockPos findCrate() {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         MapRegistry.BRMap map = br.getMap();
-        return map == null ? null : findAmong(br, map, br.circle());
+        return map == null ? null : findAmong(br, map, AiMatch.circle());
     }
 
     // ── 找房子、進屋巡房 ─────────────────────────────────────────────────────
@@ -404,11 +404,11 @@ final class AiLoot {
             }
         }
         if (house != null && (brain.board.banned(BlockPos.containing(house.center()), brain.now)
-            || off(BattleRoyaleMode.get().circle(), BlockPos.containing(house.center())))) {
+            || off(AiMatch.circle(), BlockPos.containing(house.center())))) {
             house = null; // 暫時去不了：換一棟
         }
         if (house == null) {
-            Circle circle = BattleRoyaleMode.get().circle();
+            Circle circle = AiMatch.circle();
             // 先避開隊友正在巡的建築；一棟都沒有才放寬，不原地發呆
             Set<Integer> taken = new HashSet<>();
             for (AiPlayer mate : TeamBlackboard.mates(self)) if (mate != self) taken.add(mate.brainHouse());
@@ -641,7 +641,7 @@ final class AiLoot {
             }
         }
         if (best == null) {
-            Circle circle = BattleRoyaleMode.get().circle();
+            Circle circle = AiMatch.circle();
             for (ItemEntity e : self.serverLevel().getEntitiesOfClass(ItemEntity.class,
                     self.getBoundingBox().inflate(GROUND_SEARCH, 8, GROUND_SEARCH), ItemEntity::isAlive)) {
                 double d = e.distanceToSqr(self);
@@ -716,7 +716,7 @@ final class AiLoot {
     private List<AiPlayer> standingMates() {
         List<AiPlayer> out = new ArrayList<>();
         for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID())) out.add(m);
+            if (m != self && !AiMatch.isDowned(m.getUUID())) out.add(m);
         }
         return out;
     }
@@ -772,11 +772,11 @@ final class AiLoot {
         for (int i = parcels.size() - 1; i >= 0; i--) {
             Parcel p = parcels.get(i);
             AiPlayer mate = AiManager.get(p.to());
-            if (mate == null || !BattleRoyaleMode.get().isAliveParticipant(p.to()) || !wants(mate, p.item())) {
+            if (mate == null || !AiMatch.isAliveParticipant(p.to()) || !wants(mate, p.item())) {
                 parcels.remove(i);
                 continue;
             }
-            if (BattleRoyaleMode.get().isDowned(p.to()) || mate.distanceTo(self) > 4 || !self.hasLineOfSight(mate)) continue;
+            if (AiMatch.isDowned(p.to()) || mate.distanceTo(self) > 4 || !self.hasLineOfSight(mate)) continue;
             Inventory inv = self.getInventory();
             for (int slot = 0; slot < 36; slot++) {
                 if (ItemStack.isSameItemSameTags(inv.getItem(slot), p.item())) {
@@ -820,7 +820,7 @@ final class AiLoot {
     private boolean walkToDeliver() {
         for (Parcel p : parcels) {
             AiPlayer mate = AiManager.get(p.to());
-            if (mate == null || mate.distanceTo(self) > 64 || BattleRoyaleMode.get().isDowned(p.to())
+            if (mate == null || mate.distanceTo(self) > 64 || AiMatch.isDowned(p.to())
                 || !brain.zoneAllows(mate.position())) continue;
             brain.travel(mate.position(), 3);
             return true;
@@ -879,7 +879,7 @@ final class AiLoot {
     /** 64 格內有站著、沒槍的 AI 隊友。 */
     private static boolean mateUnarmedNear(AiPlayer p) {
         for (AiPlayer m : TeamBlackboard.mates(p)) {
-            if (m != p && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceToSqr(p) <= 64 * 64 && m.unarmed()) return true;
+            if (m != p && !AiMatch.isDowned(m.getUUID()) && m.distanceToSqr(p) <= 64 * 64 && m.unarmed()) return true;
         }
         return false;
     }

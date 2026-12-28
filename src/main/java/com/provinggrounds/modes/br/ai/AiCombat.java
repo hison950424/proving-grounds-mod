@@ -141,7 +141,7 @@ final class AiCombat {
             if (!c.visible && age > keep) continue;
             double score = c.predicted(brain.now).distanceTo(self.position()) + (c.visible ? 0 : 100 + age * 0.5);
             if (c.shared) score += 20;
-            if (BattleRoyaleMode.get().isDowned(c.id)) score += 60; // 站著的敵人優先
+            if (AiMatch.isDowned(c.id)) score += 60; // 站著的敵人優先
             if (c.id.equals(squadFocus)) score -= 12; // 小隊集火目標
             if (c.visible && brain.now - brain.senses.lastHitBy(c.id) <= 40) score -= AiTuning.HIT_ME_SCORE; // 剛打中我的人（看得到時優先回擊）
             if (c.visible && c.id.equals(priority) && c.pos.distanceToSqr(self.position()) <= 25 * 25) score -= 70; // 殘血、補血或換彈中：優先收掉
@@ -154,7 +154,7 @@ final class AiCombat {
         AIBlackboard board = brain.board;
         AiSenses.Contact held = board.target == null ? null : brain.senses.contacts.get(board.target);
         // 目標遲滯：近距離內兩個都看得到，另一位要明顯更近（預設 2 格）才換，不再左右搖擺
-        if (held != null && best != null && held != best && held.visible && best.visible && !BattleRoyaleMode.get().isDowned(held.id)) {
+        if (held != null && best != null && held != best && held.visible && best.visible && !AiMatch.isDowned(held.id)) {
             double range = AiConfig.cqcRange();
             double mine = held.pos.distanceTo(self.position()), other = best.pos.distanceTo(self.position());
             if (mine <= range && other <= range && other >= mine - AiConfig.cqcSwitchMargin()) return held;
@@ -1061,7 +1061,7 @@ final class AiCombat {
         // 沒雷也沒閃光：燃燒瓶優先丟倒地敵人身邊（他的隊友會去扶），再來封退路
         Vec3 block = exits.isEmpty() ? c.pos : exits.get(0);
         for (AiSenses.Contact other : brain.senses.contacts.values()) {
-            if (BattleRoyaleMode.get().isDowned(other.id) && brain.now - other.seenTick < 100
+            if (AiMatch.isDowned(other.id) && brain.now - other.seenTick < 100
                 && other.pos.distanceToSqr(c.pos) < 15 * 15) block = other.pos;
         }
         return startThrow(AiItems.FIRE, block);
@@ -1083,7 +1083,7 @@ final class AiCombat {
 
         Vec3 escape = null;
         if (!c.rough && dist < 48) {
-            escape = AiTactics.escapeDir(c.pos, c.vel, self.position(), BattleRoyaleMode.get().circle());
+            escape = AiTactics.escapeDir(c.pos, c.vel, self.position(), AiMatch.circle());
             if (now >= nextExitScan) {
                 nextExitScan = now + 40;
                 exits = AiTactics.exits(self.serverLevel(), c.pos, escape);
@@ -1334,7 +1334,7 @@ final class AiCombat {
 
     /** 決賽圈守高點時先把投擲物留著（等毒圈收縮逼人移動）。 */
     private boolean conserving(double dist) {
-        Circle circle = BattleRoyaleMode.get().circle();
+        Circle circle = AiMatch.circle();
         return dist > 12 && circle != null && !circle.isShrinking() && AiHighGround.finale(circle) && brain.highGround.holding();
     }
 

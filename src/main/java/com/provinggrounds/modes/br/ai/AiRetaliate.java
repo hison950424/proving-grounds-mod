@@ -121,7 +121,7 @@ final class AiRetaliate {
     private void assignFlankers(TeamBlackboard s) {
         if (!s.zoneFlankers.isEmpty()) return;
         List<AiPlayer> mates = new ArrayList<>(TeamBlackboard.mates(self));
-        mates.removeIf(m -> m == self || BattleRoyaleMode.get().isDowned(m.getUUID()));
+        mates.removeIf(m -> m == self || AiMatch.isDowned(m.getUUID()));
         for (int i = 0; i < Math.min(2, mates.size()); i++) s.zoneFlankers.put(mates.get(i).getUUID(), i == 0 ? 1 : -1);
     }
 

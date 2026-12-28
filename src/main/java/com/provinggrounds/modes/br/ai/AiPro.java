@@ -123,7 +123,7 @@ final class AiPro {
         long now = brain.now;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         if (now < reloadUntil) { // 補殺完：縮回掩體換彈
-            if (target != null && target.visible && !br.isDowned(target.id)) return false;
+            if (target != null && target.visible && !AiMatch.isDowned(target.id)) return false;
             ItemStack held = self.getMainHandItem();
             if (AiItems.isGun(held) && AiItems.reserve(self, held) > 0 && !TaczBot.isReloading(self)) TaczBot.reload(self);
             brain.support.moveToCover(downedAt);
@@ -133,14 +133,14 @@ final class AiPro {
         }
         if (!AiConfig.thirsting()) return false;
         AiSenses.Contact victim = downed == null ? null : brain.senses.contacts.get(downed);
-        if (downed != null && (!br.isAliveParticipant(downed) || !br.isDowned(downed) || now > downedUntil)) {
-            if (!br.isAliveParticipant(downed)) reloadUntil = now + 40;
+        if (downed != null && (!AiMatch.isAliveParticipant(downed) || !AiMatch.isDowned(downed) || now > downedUntil)) {
+            if (!AiMatch.isAliveParticipant(downed)) reloadUntil = now + 40;
             downed = null;
             victim = null;
         }
         if (downed == null) {
             for (AiSenses.Contact c : brain.senses.contacts.values()) {
-                if (!c.visible || !br.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > 30 * 30) continue;
+                if (!c.visible || !AiMatch.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > 30 * 30) continue;
                 downed = c.id;
                 victim = c;
                 downedUntil = now + 300;
@@ -156,7 +156,7 @@ final class AiPro {
         AiSenses.Contact rescuer = null;
         boolean direct = false, nearbyEnemy = false;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (br.isDowned(c.id) || now - c.seenTick > 100) continue;
+            if (AiMatch.isDowned(c.id) || now - c.seenTick > 100) continue;
             double d = c.pos.distanceToSqr(self.position());
             if (c.visible && !c.facingAway && d < threatRange * threatRange) direct = true;
             if (d < baitRange * baitRange) nearbyEnemy = true;
@@ -167,7 +167,7 @@ final class AiPro {
             brain.board.lock(AIBlackboard.Lock.TARGET, now);
             return false;
         }
-        if (direct || (target != null && target.visible && !br.isDowned(target.id))) return false; // 先打站著的
+        if (direct || (target != null && target.visible && !AiMatch.isDowned(target.id))) return false; // 先打站著的
         for (AiHearing.Heard h : brain.hearing.recent()) {
             AISoundEventBus.Kind k = h.kind();
             if (now - h.tick() < 100 && (k == AISoundEventBus.Kind.WALK || k == AISoundEventBus.Kind.SPRINT
@@ -199,7 +199,7 @@ final class AiPro {
         if (finishOnly) return false; // 附近不安全或彈藥不足：不為了補人耗彈，也不在非交戰時架屍
 
         // 架屍釣魚：躲到掩體，準心守著倒地者身邊，不開槍
-        if (br.isBeingRevived(downed)
+        if (AiMatch.isBeingRevived(downed)
             && (brain.combat.startThrow(AiItems.EXPLOSIVES, downedAt) || brain.combat.startThrow(AiItems.FIRE, downedAt))) return true;
         if (AiItems.isGun(held) && AiItems.needsReload(held) && AiItems.reserve(self, held) > 0 && !TaczBot.isReloading(self)) TaczBot.reload(self);
         if (!brain.support.moveToCover(downedAt)) brain.holdStill();
@@ -224,7 +224,7 @@ final class AiPro {
         long now = brain.now;
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        Circle circle = br.circle();
+        Circle circle = AiMatch.circle();
         if (!AiConfig.discipline() || circle == null || now < squad.releaseUntil
             || (circle.completedStages() < AiConfig.disciplineStage() && !(circle.started() && circle.radius() <= AiConfig.disciplineRadius()))
             || br.aliveTeamCount() < 3) {

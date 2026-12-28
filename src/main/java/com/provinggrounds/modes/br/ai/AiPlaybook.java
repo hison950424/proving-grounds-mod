@@ -41,7 +41,7 @@ final class AiPlaybook {
 
     private List<AiPlayer> standing() {
         List<AiPlayer> out = TeamBlackboard.mates(self);
-        out.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
+        out.removeIf(m -> AiMatch.isDowned(m.getUUID()));
         return out;
     }
 

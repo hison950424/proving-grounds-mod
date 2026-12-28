@@ -71,7 +71,7 @@ public final class AiMatchStatsTracker {
     private AiMatchStatsTracker() {}
 
     private static void ensure() {
-        long now = BattleRoyaleMode.get().currentGameId();
+        long now = AiMatch.currentGameId();
         if (now != gameId) {
             gameId = now;
             clear();

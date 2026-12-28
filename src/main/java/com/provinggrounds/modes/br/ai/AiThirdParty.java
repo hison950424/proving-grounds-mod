@@ -41,7 +41,7 @@ final class AiThirdParty {
 
     private List<AiPlayer> standing() {
         List<AiPlayer> out = new ArrayList<>(TeamBlackboard.mates(self));
-        out.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
+        out.removeIf(m -> AiMatch.isDowned(m.getUUID()));
         return out;
     }
 
@@ -181,7 +181,7 @@ final class AiThirdParty {
             return false;
         }
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (now - c.seenTick < 60 && !br.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < 18 * 18) return false;
+            if (now - c.seenTick < 60 && !AiMatch.isDowned(c.id) && c.pos.distanceToSqr(self.position()) < 18 * 18) return false;
         }
         BlockPos site = squad.lootSite;
         if (site != null && (!Tombstones.positions(self.serverLevel()).contains(site)

@@ -120,12 +120,12 @@ final class AiArbitrator {
         knownCqcThreats.values().removeIf(seen -> now - seen > AiConfig.cqcMemoryTicks());
         AiSenses.Contact newcomer = null;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (!c.visible || c.shared || BattleRoyaleMode.get().isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
+            if (!c.visible || c.shared || AiMatch.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
             if (knownCqcThreats.put(c.id, now) == null
                 && (newcomer == null || c.pos.distanceToSqr(self.position()) < newcomer.pos.distanceToSqr(self.position()))) newcomer = c;
         }
         AiSenses.Contact held = brain.board.target == null ? null : brain.senses.contacts.get(brain.board.target);
-        if (held != null && (!held.visible || BattleRoyaleMode.get().isDowned(held.id))) held = null;
+        if (held != null && (!held.visible || AiMatch.isDowned(held.id))) held = null;
         boolean flanked = false;
         if (held != null && held.pos.distanceToSqr(self.position()) <= range * range) {
             Vec3 to = held.pos.subtract(self.position());
@@ -478,7 +478,7 @@ final class AiArbitrator {
         if (d > 6 * 6) return mine;
         if (d <= 0.8 * 0.8 || !team.retreatSlots.containsKey(self.getUUID())) return null;
         for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceToSqr(self) < 1.5 * 1.5) return mine;
+            if (m != self && !AiMatch.isDowned(m.getUUID()) && m.distanceToSqr(self) < 1.5 * 1.5) return mine;
         }
         return null;
     }
@@ -614,7 +614,7 @@ final class AiArbitrator {
     @Nullable
     private AiPlayer healthierMate() {
         for (AiPlayer m : TeamBlackboard.mates(self)) {
-            if (m != self && !BattleRoyaleMode.get().isDowned(m.getUUID()) && m.distanceToSqr(self) < 20 * 20
+            if (m != self && !AiMatch.isDowned(m.getUUID()) && m.distanceToSqr(self) < 20 * 20
                 && m.getHealth() / m.getMaxHealth() >= ratio() + 0.2f && m.hasGun()) return m;
         }
         return null;

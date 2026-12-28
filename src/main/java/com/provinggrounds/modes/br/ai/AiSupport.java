@@ -163,7 +163,7 @@ final class AiSupport {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         AiSenses.Contact best = null;
         for (AiSenses.Contact c : brain.senses.contacts.values()) {
-            if (!c.visible || c.shared || br.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
+            if (!c.visible || c.shared || AiMatch.isDowned(c.id) || c.pos.distanceToSqr(self.position()) > range * range) continue;
             if (best == null || c.pos.distanceToSqr(self.position()) < best.pos.distanceToSqr(self.position())) best = c;
         }
         return best;
@@ -285,7 +285,7 @@ final class AiSupport {
      */
     boolean startZoneHealing(Circle circle, @Nullable AiSenses.Contact threat) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        double dps = br.zoneDamagePerSecond();
+        double dps = AiMatch.zoneDamagePerSecond();
         if (healing || dps <= 0 || self.pranks.brainwashed()) return false;
         if (threat != null && (threat.visible || (brain.now - threat.seenTick < 60 && threat.pos.distanceToSqr(self.position()) < 15 * 15))) return false;
         if (brain.senses.alert != null && brain.now - brain.senses.alert.tick() < 40) return false;
@@ -365,7 +365,7 @@ final class AiSupport {
      */
     boolean startZonePriorityHeal(@Nullable AiSenses.Contact threat) {
         if (healing || self.pranks.brainwashed() || self.getMaxHealth() - self.getHealth() < 5 || breacher() != null) return false;
-        double dps = BattleRoyaleMode.get().zoneDamagePerSecond();
+        double dps = AiMatch.zoneDamagePerSecond();
         double survive = dps > 0 ? self.getHealth() / dps : Double.MAX_VALUE;
         Inventory inv = self.getInventory();
         int best = -1;
@@ -810,7 +810,7 @@ final class AiSupport {
         brain.combat.dropThrow(); // 掐著雷倒地：鬆手掉在腳邊
         stopHealing();
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        if (br.isSelfReviving(self.getUUID()) || br.isBeingRevived(self.getUUID())) { // 被扶中：完全不動
+        if (AiMatch.isSelfReviving(self.getUUID()) || AiMatch.isBeingRevived(self.getUUID())) { // 被扶中：完全不動
             cover = null;
             brain.nav.stop();
             return;
@@ -862,13 +862,13 @@ final class AiSupport {
     /** 正在扶隊友：每 tick 站定、準心固定對著隊友，直到扶起完成或中斷。 */
     boolean tickReviveLock() {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        java.util.UUID id = br.reviveTargetOf(self.getUUID());
+        java.util.UUID id = AiMatch.reviveTargetOf(self.getUUID());
         if (id == null) return false;
         ServerPlayer mate = self.server.getPlayerList().getPlayer(id);
         if (mate == null) return false;
         DownedAlertInfo info = TeamBlackboard.of(self.getUUID()).downed.get(id);
         if (reviveDanger(info != null && brain.rescue.dying(info))) { // 扶人中遇到危險：立刻放手，讓閃避與反擊接手（瀕死者只有雷、火、毒才放手）
-            br.interruptProgress(self);
+            AiMatch.interruptProgress(self);
             delayRevive(brain.now + 40);
             return false;
         }
@@ -881,7 +881,7 @@ final class AiSupport {
         if (info != null) {
             if (!brain.wantProne) crouchBehind(info.attackerPos); // 矮掩體後蹲著拉人
             if (brain.arbitrator.abortReading(info)) { // 煙快散或敵人繞出視線：主動中斷
-                br.interruptProgress(self);
+                AiMatch.interruptProgress(self);
                 delayRevive(brain.now + 40);
                 return false;
             }
@@ -920,6 +920,7 @@ final class AiSupport {
 
     /** 有隊友的復活牌要處理（手上有，或掉在地上）。 */
     boolean cardsPending() {
+        if (AiMatch.arena()) return false; // 復活牌只有大逃殺有
         BattleRoyaleMode br = BattleRoyaleMode.get();
         return br.teamHeldCards(self.getUUID()) > 0 || !br.teamGroundCards(self.getUUID()).isEmpty();
     }
@@ -940,15 +941,16 @@ final class AiSupport {
 
     /** 最後一圈、沒箱子可搜、牌快過期：允許沒裝備硬撿。 */
     private boolean desperate(Vec3 card) {
-        Circle circle = BattleRoyaleMode.get().circle();
+        Circle circle = AiMatch.circle();
         return circle != null && circle.inFinal() && brain.loot.target() == null && BattleRoyaleMode.get().cardSecondsLeft(card) < 12;
     }
 
     /** 撿隊友的復活牌、帶到祭壇復活。 */
     boolean tickCards() {
+        if (AiMatch.arena()) return false;
         if (self.pranks.brainwashed()) return false; // 洗腦：不能撿牌與讀祭壇
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        Circle circle = br.circle();
+        Circle circle = AiMatch.circle();
         TeamBlackboard squad = TeamBlackboard.of(self.getUUID());
         if (br.teamHeldCards(self.getUUID()) > 0) {
             if (!combatReady()) return false;
@@ -972,7 +974,7 @@ final class AiSupport {
             brain.holdStill();
             brain.snapLookPrecise(look);
             br.onAltarUse(self, altar);
-            if (br.isReadingAltar(self.getUUID())) {
+            if (AiMatch.isReadingAltar(self.getUUID())) {
                 brain.board.altar = altar.immutable();
                 brain.board.altarStart = brain.now;
             }
@@ -1085,14 +1087,14 @@ final class AiSupport {
         }
         if (healing) useSpecial(Set.of(SpecialType.FAKE_SOUND), null); // 打藥時用假聲把敵人引開
         if (noIntel && !healing) planTripwire();
-        if ((brain.now + self.getId()) % 100 == 0) share();
+        if ((brain.now + self.getId()) % 100 == 0 && !AiMatch.arena()) share(); // 團隊模式的裝備與份數由模式管，不互相送
     }
 
     /** 把多餘的醫療品、對方槍的子彈、比對方好的備用護甲交給身邊的隊友。 */
     private void share() {
         Inventory inv = self.getInventory();
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
-            if (mate == self || mate.distanceTo(self) > 4 || BattleRoyaleMode.get().isDowned(mate.getUUID())) continue;
+            if (mate == self || mate.distanceTo(self) > 4 || AiMatch.isDowned(mate.getUUID())) continue;
             boolean mateNeedsMed = AiItems.countMedical(mate) == 0 && AiItems.countMedical(self) >= 2;
             for (int i = 3; i < 36; i++) {
                 ItemStack s = inv.getItem(i);

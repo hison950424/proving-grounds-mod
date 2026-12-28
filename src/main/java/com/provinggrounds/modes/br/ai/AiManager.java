@@ -54,7 +54,47 @@ public final class AiManager {
         return out;
     }
 
+    /**
+     * 團隊模式（團隊死鬥、佔點）開局前呼叫：生成名單裡的 AI，不預先分隊（由 ArenaMode.assignTeams 與真人一起平均分到紅藍），
+     * 並替每位 AI 抽一組隨機配槍（走真人同一份規則）。AI 已在玩家清單裡，所以隨後的 participants(server) 會包含它們。
+     */
+    public static List<ServerPlayer> spawnArena(MinecraftServer server, List<AiRoster.Entry> roster) {
+        despawn(server);
+        List<ServerPlayer> out = new ArrayList<>();
+        for (AiRoster.Entry e : roster) {
+            try {
+                AiPlayer p = spawn(server, e, false);
+                rollLoadout(p);
+                out.add(p);
+            } catch (RuntimeException ex) {
+                ProvingGroundsMod.LOGGER.error("Failed to spawn AI {}", e.name(), ex);
+            }
+        }
+        return out;
+    }
+
+    /** 抽一組隨機配槍（一把大槍、一把小槍、兩種不同投擲物）。只用團隊死鬥槍庫裡的槍，配件用該槍的預設。 */
+    public static void rollLoadout(ServerPlayer ai) {
+        var rnd = ai.getRandom();
+        com.provinggrounds.modes.arena.GunLoadout l = new com.provinggrounds.modes.arena.GunLoadout();
+        var arsenal = com.provinggrounds.modes.arena.GunLoadouts.ARSENAL;
+        List<String> large = new ArrayList<>(), small = new ArrayList<>();
+        arsenal.guns(true).values().forEach(large::addAll);
+        arsenal.guns(false).values().forEach(small::addAll);
+        if (!large.isEmpty()) l.large = large.get(rnd.nextInt(large.size()));
+        if (!small.isEmpty()) l.small = small.get(rnd.nextInt(small.size()));
+        List<String> th = new ArrayList<>(com.provinggrounds.modes.arena.GunLoadout.THROWABLES);
+        java.util.Collections.shuffle(th, new java.util.Random(rnd.nextLong()));
+        l.setThrowable(true, th.get(0));
+        l.setThrowable(false, th.get(1));
+        com.provinggrounds.modes.arena.GunLoadouts.set(ai, l);
+    }
+
     private static AiPlayer spawn(MinecraftServer server, AiRoster.Entry e) {
+        return spawn(server, e, true);
+    }
+
+    private static AiPlayer spawn(MinecraftServer server, AiRoster.Entry e, boolean assign) {
         AiIds.add(e.id());
         AiPlayer p = new AiPlayer(server, server.overworld(), new GameProfile(e.id(), e.name()));
         server.getPlayerList().placeNewPlayer(new AiConnection(), p);
@@ -64,7 +104,7 @@ public final class AiManager {
         p.getPersistentData().remove(BattleRoyaleMode.RESTORE_TAG);
         p.stopRiding();
         p.setGameMode(GameType.ADVENTURE);
-        TeamManager.get().assignTeam(p, TeamManager.Team.of(e.team()));
+        if (assign) TeamManager.get().assignTeam(p, TeamManager.Team.of(e.team()));
         ACTIVE.put(e.id(), p);
         return p;
     }
@@ -99,11 +139,13 @@ public final class AiManager {
         if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()) return;
         MinecraftServer server = event.getServer();
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        if (!br.isRunning()) {
+        boolean arena = com.provinggrounds.modes.arena.ArenaManager.isRunning();
+        if (!br.isRunning() && !arena) {
             despawnAll(server); // 保險：比賽已經結束
         } else if (!anyHumanOnline(server)) {
             ProvingGroundsMod.LOGGER.info("No human players online; stopping the AI match.");
-            br.forceStop(true);
+            if (arena) com.provinggrounds.modes.arena.ArenaManager.forceStop();
+            else br.forceStop(true);
             GameManager.get().reset();
         }
     }

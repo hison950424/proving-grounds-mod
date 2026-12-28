@@ -196,7 +196,7 @@ final class AiBreach {
         if (rescuing == null) {
             if (brain.now < nextTry || (brain.now + self.getId()) % 20 != 0) return false;
             for (Map.Entry<UUID, Vec3> e : squad.trapped.entrySet()) {
-                if (e.getKey().equals(self.getUUID()) || !BattleRoyaleMode.get().isAliveParticipant(e.getKey())) continue;
+                if (e.getKey().equals(self.getUUID()) || !AiMatch.isAliveParticipant(e.getKey())) continue;
                 Vec3 in = e.getValue();
                 if (in.distanceToSqr(self.position()) > 48 * 48 || brain.nav.reachable(in, brain.now)) continue;
                 Wall wall = findWall(in, self.position());
@@ -211,7 +211,7 @@ final class AiBreach {
         }
         Wall wall = rescueWall;
         AiPlayer inside = AiManager.get(rescuing);
-        if (wall == null || inside == null || brain.now > rescueUntil || !BattleRoyaleMode.get().isAliveParticipant(rescuing)) {
+        if (wall == null || inside == null || brain.now > rescueUntil || !AiMatch.isAliveParticipant(rescuing)) {
             endRescue();
             return false;
         }

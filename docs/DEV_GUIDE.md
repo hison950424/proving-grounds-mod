@@ -36,6 +36,8 @@
 - AI 規則：AI 不可直接讀敵人座標；新目標先過 `AiBrain.zoneAllows`；移動走 `walkTo／travel`；改 AI 前先看 CLAUDE.md 第 3 節 AI 各條。
 - 設定：伺服器 `config/PGConfig`，客戶端設定 `provinggrounds-client.toml`；新設定要有預設值並寫在對應段落。
 
+- AI 與比賽模式：AI 問比賽狀況走 `AiMatch`（不直接問 `BattleRoyaleMode`）；新模式讓 AI 參戰的步驟見 CLAUDE.md §3「AI 加入團隊模式」。
+
 ## 4. 使用者長期規則
 - **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。
 - 素材原創，不使用 lrtactical／TaCZ 素材（自製手榴彈、醫療品等）。

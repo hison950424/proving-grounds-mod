@@ -50,12 +50,12 @@ public final class AISoundEventBus {
     private AISoundEventBus() {}
 
     private static boolean listening() {
-        return BattleRoyaleMode.get().isInPlay() && !AiManager.all().isEmpty();
+        return AiMatch.isInPlay() && !AiManager.all().isEmpty();
     }
 
     private static boolean audible(ServerPlayer source) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
-        return !source.isSpectator() && br.isAliveParticipant(source.getUUID()) && !br.isOnPlane(source.getUUID());
+        return !source.isSpectator() && AiMatch.isAliveParticipant(source.getUUID()) && !AiMatch.isOnPlane(source.getUUID());
     }
 
     private static void emit(@Nullable UUID owner, Kind kind, Vec3 pos, double radius) { emit(owner, kind, pos, radius, false); }
@@ -66,7 +66,7 @@ public final class AISoundEventBus {
         TeamManager teams = TeamManager.get();
         BattleRoyaleMode br = BattleRoyaleMode.get();
         for (AiPlayer ai : AiManager.all()) {
-            if (!br.isAliveParticipant(ai.getUUID()) || ai.position().distanceToSqr(pos) > radius * radius) continue;
+            if (!AiMatch.isAliveParticipant(ai.getUUID()) || ai.position().distanceToSqr(pos) > radius * radius) continue;
             if (owner != null && (owner.equals(ai.getUUID()) || teams.isSameTeam(owner, ai.getUUID()))) continue;
             var random = ai.getRandom();
             Vec3 heard = pos.add((random.nextDouble() * 2 - 1) * ERROR, (random.nextDouble() - 0.5), (random.nextDouble() * 2 - 1) * ERROR);

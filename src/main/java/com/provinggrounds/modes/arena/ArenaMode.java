@@ -508,6 +508,7 @@ public abstract class ArenaMode {
                 else if (ticks % 10 == 0) p.displayClientMessage(Component.literal((ap.respawnAt - ticks + 19) / 20 + " 秒後重生").withStyle(ChatFormatting.GRAY), true);
                 continue;
             }
+            if (ticks % 10 == 3 && com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null) aiPrepare(p); // AI 買東西、按準備
             if (ap.respawnKitTicks > 0 && --ap.respawnKitTicks == 0) {
                 ap.respawnKitTicks = -1;
                 onRespawned(p, ap);
@@ -640,14 +641,18 @@ public abstract class ArenaMode {
 
     /** 在敵方任一個重生點的防蹲點範圍內（依場地設定為圓形或紅藍各自獨立四邊方形；高度差 16 格內以涵蓋二樓／高台）。 */
     public boolean inEnemySpawn(ServerPlayer p, ArenaPlayer ap) {
-        if (ap.team != RED && ap.team != BLUE) return false;
-        int enemy = ap.team == RED ? BLUE : RED;
+        return inCampOf(ap.team == RED ? BLUE : (ap.team == BLUE ? RED : 0), p.getX(), p.getY(), p.getZ());
+    }
+
+    /** 這個位置在 campTeam 那一隊的重生區（防蹲點範圍）內。 */
+    public boolean inCampOf(int campTeam, double x, double y, double z) {
+        if (campTeam != RED && campTeam != BLUE) return false;
         double r = activeArena.antiCampRadius();
         boolean square = activeArena.antiCampSquare();
-        ArenaMapRegistry.CampBounds bounds = enemy == RED ? activeArena.redCampBounds() : activeArena.blueCampBounds();
-        for (Vec3 s : teamSpawns(enemy)) {
-            if (Math.abs(p.getY() - s.y) > 16) continue;
-            double dx = p.getX() - s.x, dz = p.getZ() - s.z;
+        ArenaMapRegistry.CampBounds bounds = campTeam == RED ? activeArena.redCampBounds() : activeArena.blueCampBounds();
+        for (Vec3 s : teamSpawns(campTeam)) {
+            if (Math.abs(y - s.y) > 16) continue;
+            double dx = x - s.x, dz = z - s.z;
             if (square) {
                 if (bounds.contains(dx, dz)) return true;
             } else {
@@ -900,6 +905,9 @@ public abstract class ArenaMode {
         assistLog.clear(p.getUUID());
         p.setGameMode(GameType.ADVENTURE);
         teleport(p, spawnOf(ap));
+        if (aiRollsLoadout() && com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null) {
+            com.provinggrounds.modes.br.ai.AiManager.rollLoadout(p); // AI 沒有選槍畫面：每次重生換一組隨機配槍
+        }
         prepare(p, ap, false);
         ap.respawnKitTicks = 10;
         // 團隊死鬥：死亡後重生固定給予 1 個特殊道具（身上已有就不給；擊殺進度保留，不歸零）
@@ -972,6 +980,50 @@ public abstract class ArenaMode {
     }
 
     public boolean isParticipant(UUID id) { return players.containsKey(id); }
+
+    // ── 給 AI 用的查詢與掛勾（modes/br/ai/AiMatch、AiArena）──────────────────
+
+    private static long matchCounter;
+    /** 本場識別碼（負數，和大逃殺的場次編號不會撞；AI 小隊黑板換場時用它清空）。 */
+    private final long matchId = -(++matchCounter);
+
+    public long matchId() { return matchId; }
+
+    /** 現在能不能打：參賽者、活著、不是旁觀（重生倒數中是旁觀）、比賽沒結束；佔點另外要求本回合沒陣亡且在戰鬥階段。 */
+    public boolean isFighting(UUID id) {
+        ArenaPlayer ap = players.get(id);
+        if (ap == null || endTicks >= 0) return false;
+        ServerPlayer p = server.getPlayerList().getPlayer(id);
+        return p != null && p.isAlive() && !p.isSpectator() && fightingNow(ap);
+    }
+
+    protected boolean fightingNow(ArenaPlayer ap) { return true; }
+
+    /** AI 可以去佔的據點（只有佔點有；團隊死鬥沒有）。 */
+    public record AiPoint(String name, Vec3 center, int radius, int progress, boolean ownSide) {}
+
+    /** 這位 AI 這回合要處理的開放據點（含各隊佔領進度，正＝紅隊）。預設沒有。 */
+    public List<AiPoint> aiPoints(int team) { return List.of(); }
+
+    /** 準備階段 AI 要做的事（買東西、按準備）；開局後每 10 tick 呼叫一次，只在需要的階段動作。 */
+    public void aiPrepare(ServerPlayer ai) {}
+
+    /** AI 這場配槍：開局與每次重生前換一組隨機的（走真人同一份規則，只用槍包裡有的槍與配件）。 */
+    protected boolean aiRollsLoadout() { return false; }
+
+    /** 這個模式要不要讓 AI 在重生、準備時重抽配槍。 */
+    public final boolean rollsAiLoadout() { return aiRollsLoadout(); }
+
+    /** 防蹲點會懲罰這個位置嗎（敵方重生區；只有團隊死鬥有）。AI 選巡戰點時要避開。 */
+    public boolean punishesCamp(int myTeam, Vec3 at) {
+        return usesAntiCamp() && inCampOf(myTeam == RED ? BLUE : (myTeam == BLUE ? RED : 0), at.x, at.y, at.z);
+    }
+
+    /** 這位玩家屬於哪一邊（紅 1／藍 2；不是參賽者回傳 0）。 */
+    public int sideOf(UUID id) {
+        ArenaPlayer ap = players.get(id);
+        return ap == null ? 0 : ap.team;
+    }
 
     @Nullable
     public ArenaPlayer player(UUID id) { return players.get(id); }

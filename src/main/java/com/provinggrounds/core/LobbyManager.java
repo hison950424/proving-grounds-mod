@@ -521,7 +521,7 @@ public final class LobbyManager {
             case ADD_AI -> {
                 if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
                 if (isCompetitiveLobby()) { deny(sender, "競技模式請用「確認加入 AI 隊伍」。"); return false; }
-                if (AiRoster.addCasual(Math.max(1, Math.min(AiRoster.maxAi(), arg)), aiSquadSize) == 0) {
+                if (AiRoster.addCasual(Math.max(1, Math.min(AiRoster.maxAi(), arg)), gameMode == GameManager.GameMode.BATTLE_ROYALE ? aiSquadSize : 1) == 0) { // 團隊模式 AI 不分小隊，開局時跟真人一起平均分紅藍
                     deny(sender, "AI 最多 " + AiRoster.maxAi() + " 位。");
                     return false;
                 }
@@ -749,7 +749,12 @@ public final class LobbyManager {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 if (isSpectator(p)) p.setGameMode(GameType.SPECTATOR);
             }
+            // 團隊死鬥、佔點：名單裡的 AI 先生成（進玩家清單），participants 才會包含它們；開局失敗就收回
+            boolean withAi = aiEnabled && AiRoster.size() > 0
+                && (gameMode == GameManager.GameMode.TDM || gameMode == GameManager.GameMode.DOM);
+            if (withAi) com.provinggrounds.modes.br.ai.AiManager.spawnArena(server, AiRoster.entries());
             String error = com.provinggrounds.modes.arena.ArenaManager.start(server, gameMode, participants(server), arenaSettings());
+            if (error != null && withAi) com.provinggrounds.modes.br.ai.AiManager.despawnAll(server);
             if (error == null) {
                 ready.clear();
                 countdownTicks = -1;

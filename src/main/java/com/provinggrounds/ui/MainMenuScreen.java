@@ -509,8 +509,32 @@ public class MainMenuScreen extends Screen {
             });
             y += PITCH;
         }
+        if (gm == GameManager.GameMode.TDM || gm == GameManager.GameMode.DOM) y = arenaAiRows(sx, y + 6, sw, lobby, canEdit);
         return y;
 
+    }
+
+    /** 團隊死鬥／佔點的 AI 設定：AI 不分小隊，開局時跟真人一起平均分到紅藍；強度沿用大逃殺的設定。 */
+    private int arenaAiRows(int sx, int y, int sw, @Nullable LobbyStatePacket lobby, boolean canEdit) {
+        boolean on = lobby != null && lobby.aiEnabled();
+        int count = lobby != null ? lobby.ais().size() : 0;
+        section(sx, y, "AI 隊友與敵人");
+        y += 12;
+        y = choice(sx, y, sw, "AI", on ? "開（已加入 " + count + "）" : "關", OFF_ON, on ? 1 : 0, canEdit,
+            i -> send(LobbyManager.Action.SET_AI_ENABLED, i));
+        if (!on || !canEdit) return y;
+        y = localStepper(sx, y, sw, "AI 人數", aiCountDraft + " 位",
+            () -> aiCountDraft = Math.max(1, aiCountDraft - 1),
+            () -> aiCountDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft + 1));
+        setting(sx, y, sw, "加入 AI", true, () -> send(LobbyManager.Action.ADD_AI, aiCountDraft));
+        y += PITCH;
+        y = choice(sx, y, sw, "AI 強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
+            i -> send(LobbyManager.Action.SET_AI_TIER, i));
+        if (count > 0) {
+            setting(sx, y, sw, "移除全部 AI", true, () -> send(LobbyManager.Action.CLEAR_AI, 0));
+            y += PITCH;
+        }
+        return y;
     }
 
     /** 數字類設定（計畫書 10）：中間為可直接輸入數字的輸入框，左右保留 －／＋ 微調；按 Enter 或移開焦點即套用。 */

@@ -20,7 +20,7 @@ final class GlobalSquadDropRegistry {
     private GlobalSquadDropRegistry() {}
 
     private static void sync() {
-        long now = BattleRoyaleMode.get().currentGameId();
+        long now = AiMatch.currentGameId();
         if (now != gameId) {
             RESERVED.clear();
             lastJump = -1000;

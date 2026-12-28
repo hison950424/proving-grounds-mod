@@ -57,15 +57,16 @@ final class TeamBlackboard {
         TeamManager teams = TeamManager.get();
         int total = 0, living = 0, standing = 0;
         for (var p : self.server.getPlayerList().getPlayers()) {
-            if (!br.isParticipant(p.getUUID()) || (p != self && !teams.isSameTeam(p.getUUID(), self.getUUID()))) continue;
+            if (!AiMatch.isParticipant(p.getUUID()) || (p != self && !teams.isSameTeam(p.getUUID(), self.getUUID()))) continue;
             total++;
-            if (!br.isAliveParticipant(p.getUUID())) continue;
+            if (!AiMatch.isAliveParticipant(p.getUUID())) continue;
             living++;
-            if (!br.isDowned(p.getUUID())) standing++;
+            if (!AiMatch.isDowned(p.getUUID())) standing++;
         }
         size = Math.max(1, total);
         alive = living;
-        mode = standing <= 1 ? SquadMode.SOLO : standing == 2 ? SquadMode.DUO : SquadMode.FULL;
+        // 團隊死鬥、佔點會重生、人數多：一律當滿編積極作戰（不套用大逃殺的獨狼／雙人保守規則）
+        mode = AiMatch.arena() || standing >= 3 ? SquadMode.FULL : standing <= 1 ? SquadMode.SOLO : SquadMode.DUO;
     }
 
     String modeLabel() { return "[" + mode.label + " " + alive + "/" + size + "]"; }
@@ -90,7 +91,7 @@ final class TeamBlackboard {
         nextElect = now + 10;
         BattleRoyaleMode br = BattleRoyaleMode.get();
         List<AiPlayer> standing = mates(self);
-        standing.removeIf(m -> br.isDowned(m.getUUID()));
+        standing.removeIf(m -> AiMatch.isDowned(m.getUUID()));
         if (standing.size() < 2) {
             leader = null;
             intent = null;
@@ -100,7 +101,7 @@ final class TeamBlackboard {
         }
         if (leader != null && standing.stream().anyMatch(m -> m.getUUID().equals(leader))) return;
         AiPlayer best = standing.get(0);
-        if (!br.isOnPlane(best.getUUID()) && !br.isAirborne(best.getUUID())) {
+        if (!AiMatch.isOnPlane(best.getUUID()) && !AiMatch.isAirborne(best.getUUID())) {
             for (AiPlayer m : standing) if (m.fitness() > best.fitness()) best = m;
         }
         leader = best.getUUID();
@@ -187,7 +188,7 @@ final class TeamBlackboard {
     void coordinate(AiPlayer self, long now) {
         if (now < nextAssign) return;
         List<AiPlayer> standing = mates(self);
-        standing.removeIf(m -> BattleRoyaleMode.get().isDowned(m.getUUID()));
+        standing.removeIf(m -> AiMatch.isDowned(m.getUUID()));
         // 有指揮官時只有指揮官分配集火與包抄
         if (standing.isEmpty() || (leader != null ? !self.getUUID().equals(leader) : standing.get(0) != self)) return;
         nextAssign = now + 20;
@@ -360,7 +361,7 @@ final class TeamBlackboard {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         List<UUID> ids = new ArrayList<>();
         for (Map.Entry<UUID, Long> e : watchTick.entrySet()) {
-            if (now - e.getValue() <= 10 && br.isAliveParticipant(e.getKey()) && !br.isDowned(e.getKey())
+            if (now - e.getValue() <= 10 && AiMatch.isAliveParticipant(e.getKey()) && !AiMatch.isDowned(e.getKey())
                 && watchPos.get(e.getKey()).distanceToSqr(self.position()) < 30 * 30) ids.add(e.getKey()); // 分散在遠處的人各看各的
         }
         if (ids.size() < 2 || !ids.contains(self.getUUID())) return null;
@@ -379,7 +380,7 @@ final class TeamBlackboard {
             double tx, tz;
             boolean has = true;
             if (threat != null) { tx = threat.x; tz = threat.z; }
-            else if (br.circle() != null) { tx = br.circle().nextX(); tz = br.circle().nextZ(); }
+            else if (AiMatch.circle() != null) { tx = AiMatch.circle().nextX(); tz = AiMatch.circle().nextZ(); }
             else { tx = cx; tz = cz; has = false; }
             sectorBase = has && (tx - cx) * (tx - cx) + (tz - cz) * (tz - cz) > 1
                 ? (float) (Math.atan2(tz - cz, tx - cx) * 57.29577951308232) - 90f : 0f;
@@ -391,7 +392,7 @@ final class TeamBlackboard {
     static float sectorOf(float base, int idx, int n) { return base + idx * (360f / n); }
 
     static TeamBlackboard of(UUID member) {
-        long now = BattleRoyaleMode.get().currentGameId();
+        long now = AiMatch.currentGameId();
         if (now != gameId) {
             SQUADS.clear();
             gameId = now;
@@ -409,7 +410,7 @@ final class TeamBlackboard {
 
     /** 收隊友的情報（比自己知道的新才收）。 */
     void receive(AiPlayer self, Map<UUID, AiSenses.Contact> contacts, long now) {
-        reports.values().removeIf(r -> now - r.contact().seenTick > 200 || !BattleRoyaleMode.get().isAliveParticipant(r.contact().id));
+        reports.values().removeIf(r -> now - r.contact().seenTick > 200 || !AiMatch.isAliveParticipant(r.contact().id));
         for (Report r : reports.values()) {
             if (r.sender().equals(self.getUUID())) continue;
 
@@ -424,7 +425,7 @@ final class TeamBlackboard {
     static List<AiPlayer> mates(AiPlayer self) {
         List<AiPlayer> out = new ArrayList<>();
         for (var p : self.serverLevel().players()) {
-            if (p instanceof AiPlayer ai && BattleRoyaleMode.get().isAliveParticipant(ai.getUUID())
+            if (p instanceof AiPlayer ai && AiMatch.isAliveParticipant(ai.getUUID())
                 && (ai == self || TeamManager.get().isSameTeam(ai.getUUID(), self.getUUID()))) {
                 out.add(ai);
             }

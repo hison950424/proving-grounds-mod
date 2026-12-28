@@ -107,8 +107,8 @@ final class LootBuildings {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         MapRegistry.BRMap map = br.getMap();
         if (map == null) return List.of();
-        if (gameId != br.currentGameId()) {
-            gameId = br.currentGameId();
+        if (gameId != AiMatch.currentGameId()) {
+            gameId = AiMatch.currentGameId();
             ALL.clear();
             for (BlockPos p : map.lootPoints) {
                 Building into = null;

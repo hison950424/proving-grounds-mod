@@ -134,7 +134,7 @@ public final class AiBag {
     /** 丟掉；附近有缺這樣東西的隊友就改成帶去給他。 */
     void discard(ItemStack s, int count) {
         for (AiPlayer mate : TeamBlackboard.mates(self)) {
-            if (mate == self || mate.distanceTo(self) > 24 || BattleRoyaleMode.get().isDowned(mate.getUUID())
+            if (mate == self || mate.distanceTo(self) > 24 || AiMatch.isDowned(mate.getUUID())
                 || !AiLoot.wants(mate, s)) continue;
             if (brain.loot.queueParcel(mate, s, count)) return;
         }

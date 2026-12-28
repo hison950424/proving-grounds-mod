@@ -57,7 +57,7 @@ final class AiStatus {
 
     /** 手上正在做的事全部中斷。 */
     private void interrupt() {
-        BattleRoyaleMode.get().interruptProgress(self);
+        AiMatch.interruptProgress(self);
         brain.support.abortHealing();
         brain.loot.interrupt();
         brain.board.altar = null;
